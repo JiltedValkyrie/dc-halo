@@ -6122,10 +6122,6 @@
    "tr": "Κράτα "
   },
   {
-   "text": "Hold %s to use your flashlight",
-   "tr": "Κρατήστε %s για να ανάψετε τον φακό"
-  },
-  {
    "text": "Hold on to something!",
    "tr": "Κρατήσου από κάτι!"
   },
@@ -20673,6 +20669,46 @@
   {
    "text": "The selected content is on Disc %u. Please insert it now.",
    "tr": "Το επιλεγμένο περιεχόμενο βρίσκεται στο δίσκο %u. Παρακαλώ βάλτε τον τώρα."
-  }
+  },
+{
+"text": "A: change it. Y: put this one back.",
+"tr": "A: αλλαγή. Y: επαναφορά αυτού του κουμπιού."
+},
+{
+"text": "LEFT / RIGHT: tap or hold. A: change it. Y: put this one back.",
+"tr": "ΑΡΙΣΤΕΡΑ / ΔΕΞΙΑ: πάτημα ή κράτημα. A: αλλαγή. Y: επαναφορά αυτού του κουμπιού."
+},
+{
+"text": "LEFT / RIGHT: pick what the hold does. A: keep it. B: cancel.",
+"tr": "ΑΡΙΣΤΕΡΑ / ΔΕΞΙΑ: διάλεξε τι κάνει το κράτημα. A: κράτησέ το. B: ακύρωση."
+},
+{
+"text": "LEFT / RIGHT: pick what the tap does. A: keep it. B: cancel.",
+"tr": "ΑΡΙΣΤΕΡΑ / ΔΕΞΙΑ: διάλεξε τι κάνει το πάτημα. A: κράτησέ το. B: ακύρωση."
+},
+{
+"text": "Y: only the hold goes back to %s. The tap stays.",
+"tr": "Y: μόνο το κράτημα γυρνά σε %s. Το πάτημα μένει."
+},
+{
+"text": "Y: only the tap goes back to %s. The hold stays.",
+"tr": "Y: μόνο το πάτημα γυρνά σε %s. Το κράτημα μένει."
+},
+{
+"text": "L TRIGGER",
+"tr": "L TRIGGER"
+},
+{
+"text": "R TRIGGER",
+"tr": "R TRIGGER"
+},
+{
+"text": "[Hold %s]",
+"tr": "[Κράτα %s]"
+},
+{
+"text": "[Tap %s]",
+"tr": "[Πάτημα %s]"
+}
 ]
 }

@@ -1484,6 +1484,7 @@ unsigned menu_pad_input(const controls_input_t *in) {
     }
     if (in->pad & (1u << PAD_A)) input |= INPUT_ACCEPT;
     if (in->pad & (1u << PAD_B)) input |= INPUT_BACK;
+    if (in->pad & (1u << PAD_Y)) input |= INPUT_DEFAULT;
     if (in->pad & (1u << PAD_L)) input |= INPUT_TAB_PREV;   /* the VIDEO page's tabs */
     if (in->pad & (1u << PAD_R)) input |= INPUT_TAB_NEXT;
     return input;
@@ -1493,6 +1494,7 @@ unsigned menu_key_input(const controls_input_t *in) {
         { 0x52, INPUT_UP }, { 0x51, INPUT_DOWN }, { 0x50, INPUT_LEFT }, { 0x4f, INPUT_RIGHT },
         { 0x28, INPUT_ACCEPT }, { 0x2c, INPUT_ACCEPT }, { 0x29, INPUT_BACK }, { 0x2a, INPUT_BACK },
         { 0x14, INPUT_TAB_PREV }, { 0x4b, INPUT_TAB_PREV }, { 0x08, INPUT_TAB_NEXT }, { 0x4e, INPUT_TAB_NEXT },   /* Q / PgUp, E / PgDn */
+        { 0x07, INPUT_DEFAULT },   /* D */
     };
     unsigned input = 0;
     for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
@@ -1615,6 +1617,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (m->filter_pop && (m->page != PAGE_VIDEO || now - m->filter_pop_at >= MENU_FILTER_POP_MS)) m->filter_pop = 0;   /* #199 the FILTER note card: 4 s, this page only */
     if (m->filter_pop && (pressed & (INPUT_ACCEPT | INPUT_BACK))) { m->filter_pop = 0; return MENU_SILENT; }   /* A or B: the card goes, nothing else */
     if (m->filter_pop && movement) m->filter_pop = 0;   /* an arrow: the card goes, the arrow works (a new value opens its own) */
+    if (m->page == PAGE_REMAP && m->remap_pick && (pressed & INPUT_BACK)) { m->remap_pick = 0; return MENU_BACK; }   /* #516: B leaves the picker, not the page */
+    if (m->page != PAGE_REMAP) m->remap_pick = 0;
     if (m->page == PAGE_HELP) {   /* a modal screen: A or B closes it (the player_help widget's single button) */
         int last = menu_help_lines(m->help) - MENU_HELP_VISIBLE;
         if (last < 0) last = 0;
@@ -2027,14 +2031,47 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (m->page == PAGE_REMAP) {
         if (m->remap_row < 0 || m->remap_row >= REMAP_ROWS) m->remap_row = 0;
+        const int by_button = menu_remap_by_button(m->controls.scheme);
+        controls_map_t *map = &m->controls.maps[m->controls.scheme];
+        if (by_button && m->remap_pick) {   /* #516: LEFT / RIGHT step through what the slot can do, A keeps it, B (above) cancels */
+            int choices[ACT_COUNT + 1];
+            const int n = menu_remap_choices(m->remap_slot & 1, choices);
+            if (movement & (INPUT_LEFT|INPUT_RIGHT)) { m->remap_choice = (m->remap_choice + ((movement & INPUT_RIGHT) ? 1 : n - 1)) % n; return MENU_MOVE; }
+            if (pressed & INPUT_ACCEPT) {
+                controls_button_set(map, menu_remap_button_input(m->remap_row), m->remap_slot & 1, choices[m->remap_choice % n]);
+                m->remap_pick = 0;
+                m->dirty = 1;
+                return MENU_ACCEPT;
+            }
+            return MENU_SILENT;
+        }
         if (movement & (INPUT_UP|INPUT_DOWN)) {
             m->remap_row = (m->remap_row + ((movement & INPUT_DOWN) ? 1 : REMAP_ROWS - 1)) % REMAP_ROWS;
+            if (by_button && (m->remap_row >= PAD_DIGITALS && m->remap_row != REMAP_BUTTONS)) m->remap_slot = 0;   /* a stick direction has no hold */
             return MENU_MOVE;
         }
-        if (movement & (INPUT_LEFT|INPUT_RIGHT)) { m->remap_slot ^= 1; return MENU_MOVE; }
+        if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+            if (by_button && m->remap_row >= PAD_DIGITALS) return MENU_SILENT;   /* a stick direction has only a TAP */
+            m->remap_slot ^= 1;
+            return MENU_MOVE;
+        }
+        if (by_button && (pressed & INPUT_DEFAULT) && m->remap_row < REMAP_BUTTONS) {   /* Y: this slot back to the scheme's default, the other slot stays */
+            const unsigned input = menu_remap_button_input(m->remap_row);
+            controls_button_set(map, input, m->remap_slot & 1, controls_button_default(m->controls.scheme, input, m->remap_slot & 1));
+            m->dirty = 1;
+            return MENU_ACCEPT;
+        }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->remap_row == ACT_COUNT) {   /* restore this scheme only */
             controls_scheme_defaults(&m->controls.maps[m->controls.scheme], m->controls.scheme);
+            return MENU_ACCEPT;
+        }
+        if (by_button) {   /* open the picker on what the slot does now */
+            int choices[ACT_COUNT + 1];
+            const int n = menu_remap_choices(m->remap_slot & 1, choices), now = controls_button_action(map, menu_remap_button_input(m->remap_row), m->remap_slot & 1);
+            m->remap_choice = 0;
+            for (int i = 0; i < n; i++) if (choices[i] == now) m->remap_choice = i;
+            m->remap_pick = 1;
             return MENU_ACCEPT;
         }
         m->remap_capture = 1;
@@ -3082,6 +3119,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!accept || m->controls.scheme == SCHEME_CLASSIC_MOUSE) return MENU_SILENT;   /* CLASSIC + MOUSE is a fixed layout (settings.c: the save has no room for its map) */
                 m->page = PAGE_REMAP;
                 m->remap_row = 0;
+                m->remap_slot = 0;
+                m->remap_pick = 0;
                 break;
             case CROW_GUIDE:
                 if (!accept) return MENU_SILENT;
@@ -3168,6 +3207,19 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             break;
     }
     return MENU_ACCEPT;
+}
+
+unsigned menu_remap_button_input(int row) {
+    static const uint8_t order[REMAP_BUTTONS] = { PAD_DUP, PAD_DLEFT, PAD_DRIGHT, PAD_DDOWN, PAD_L, PAD_R, PAD_A, PAD_B, PAD_X, PAD_Y,
+                                                  PAD_LS_UP, PAD_LS_DOWN, PAD_LS_LEFT, PAD_LS_RIGHT, PAD_RS_UP, PAD_RS_DOWN, PAD_RS_LEFT, PAD_RS_RIGHT };
+    return IN_PAD + order[row >= 0 && row < REMAP_BUTTONS ? row : 0];
+}
+
+int menu_remap_choices(int hold, int *out) {
+    int n = 0;
+    out[n++] = -1;
+    for (int a = 0; a < ACT_COUNT; a++) if (!hold || controls_action_holdable(a)) out[n++] = a;
+    return n;
 }
 
 unsigned menu_remap_settle(menu_t *m, unsigned input) {

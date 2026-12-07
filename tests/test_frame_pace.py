@@ -46,7 +46,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("VROW_RESOLUTION, VROW_FRAME_RATE, VROW_TEXTURE_FILTER, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_DEFAULTS", menu)
         self.assertIn("pending.frame_rate = VIDEO_FPS_CAP30;", menu, "RESTORE DEFAULTS")
         self.assertNotIn("frame_rate", text("src/menu.c").split("video_presets[VIDEO_PRESETS]")[1].split("};")[0], "no preset sets it")
-        self.assertIn("#define VERSION 44", settings)   # v38 the AGE byte (f2), after v37 Balanced (user 2026-10-22) and v35 the chest motion rows
+        self.assertIn("#define VERSION 45", settings)   # v38 the AGE byte (f2), after v37 Balanced (user 2026-10-22) and v35 the chest motion rows
         self.assertIn("(m->video.frame_rate != 0) << 7", settings)
         draw = text("src/menu_draw.c")
         for needle in ('"FRAME RATE"', '"30 CAP"', '"UNCAPPED"'):

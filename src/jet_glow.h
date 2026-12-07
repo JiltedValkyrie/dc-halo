@@ -82,7 +82,7 @@ typedef struct { float origin[3], axis[3], length, radius; uint8_t node, fade_sr
 int jet_glow_part_nozzles(const uint8_t *vb, uint32_t count, const float (*marks)[3], unsigned marks_n, uint8_t fade_src, jet_nozzle_t *out, unsigned room);
 
 /* The on-screen cap: the radius that keeps a glow at `depth` no wider than max_px (px_per_wu = the projection scale at that depth). A glow
- * filling the screen costs about one screen of additive fill (graphics: PVR fill budget), so the caller clamps with this (160 px as LIFT_DISC_MAX_PX). */
+ * filling the screen costs about one screen of additive fill (graphics: PVR fill budget), so the caller clamps with this (160 px). */
 float jet_glow_radius_cap(float radius, float px_per_wu, float max_px);
 
 #endif /* JET_GLOW_H */

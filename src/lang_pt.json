@@ -11456,10 +11456,6 @@
    "tr": "Segure "
   },
   {
-   "text": "Hold %s to use your flashlight",
-   "tr": "Segure %s para usar a lanterna"
-  },
-  {
    "text": "Lead Designer",
    "tr": "Designer-Chefe"
   },
@@ -21288,6 +21284,46 @@
   {
    "text": "The selected content is on Disc %u. Please insert it now.",
    "tr": "O conteúdo selecionado está no Disco %u. Insira-o agora."
+  },
+  {
+   "text": "A: change it. Y: put this one back.",
+   "tr": "A: trocar. Y: devolver este ao padrão."
+  },
+  {
+   "text": "LEFT / RIGHT: tap or hold. A: change it. Y: put this one back.",
+   "tr": "ESQUERDA / DIREITA: tocar ou segurar. A: trocar. Y: devolver este ao padrão."
+  },
+  {
+   "text": "LEFT / RIGHT: pick what the hold does. A: keep it. B: cancel.",
+   "tr": "ESQUERDA / DIREITA: escolha o que o segurar faz. A: manter. B: cancelar."
+  },
+  {
+   "text": "LEFT / RIGHT: pick what the tap does. A: keep it. B: cancel.",
+   "tr": "ESQUERDA / DIREITA: escolha o que o tocar faz. A: manter. B: cancelar."
+  },
+  {
+   "text": "Y: only the hold goes back to %s. The tap stays.",
+   "tr": "Y: só o segurar volta a %s. O tocar fica."
+  },
+  {
+   "text": "Y: only the tap goes back to %s. The hold stays.",
+   "tr": "Y: só o tocar volta a %s. O segurar fica."
+  },
+  {
+   "text": "L TRIGGER",
+   "tr": "GATILHO E"
+  },
+  {
+   "text": "R TRIGGER",
+   "tr": "GATILHO D"
+  },
+  {
+   "text": "[Hold %s]",
+   "tr": "[Segure %s]"
+  },
+  {
+   "text": "[Tap %s]",
+   "tr": "[Toque %s]"
   }
  ]
 }

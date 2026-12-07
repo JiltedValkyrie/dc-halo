@@ -135,7 +135,7 @@ class Disc3(unittest.TestCase):
         sys.path[:0] = sys_path
         import bake_reuse
         closure = bake_reuse.script_closure(["tools/assets/build_map.py"], ROOT)
-        self.assertIn("tools/stage_discs.py", closure)   # the trap this wrapper avoids
+        self.assertNotIn("tools/stage_discs.py", closure)   # a gate / staging script: step_stamps.NOT_INPUTS keeps it out (it was the trap this wrapper avoided)
         self.assertNotIn("tools/disc3_ff.py", closure)   # outside every map's bake fingerprint
 
 

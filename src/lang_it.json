@@ -6124,10 +6124,6 @@
    "tr": "Tieni premuto "
   },
   {
-   "text": "Hold %s to use your flashlight",
-   "tr": "Tieni premuto %s per usare la torcia"
-  },
-  {
    "text": "Hold on to something!",
    "tr": "Tenetevi a qualcosa!"
   },
@@ -21288,6 +21284,46 @@
   {
    "text": "The selected content is on Disc %u. Please insert it now.",
    "tr": "Il contenuto selezionato si trova sul disco %u. Inserisci ora questo disco."
-  }
+  },
+{
+"text": "A: change it. Y: put this one back.",
+"tr": "A: cambia. Y: ripristina questo."
+},
+{
+"text": "LEFT / RIGHT: tap or hold. A: change it. Y: put this one back.",
+"tr": "SINISTRA / DESTRA: tocca o tieni. A: cambia. Y: ripristina questo."
+},
+{
+"text": "LEFT / RIGHT: pick what the hold does. A: keep it. B: cancel.",
+"tr": "SINISTRA / DESTRA: scegli cosa fa la pressione lunga. A: mantieni. B: annulla."
+},
+{
+"text": "LEFT / RIGHT: pick what the tap does. A: keep it. B: cancel.",
+"tr": "SINISTRA / DESTRA: scegli cosa fa il tocco. A: mantieni. B: annulla."
+},
+{
+"text": "Y: only the hold goes back to %s. The tap stays.",
+"tr": "Y: solo la pressione lunga torna a %s. Il tocco resta."
+},
+{
+"text": "Y: only the tap goes back to %s. The hold stays.",
+"tr": "Y: solo il tocco torna a %s. La pressione lunga resta."
+},
+{
+"text": "L TRIGGER",
+"tr": "GRILLETTO SX"
+},
+{
+"text": "R TRIGGER",
+"tr": "GRILLETTO DX"
+},
+{
+"text": "[Hold %s]",
+"tr": "[Tieni %s]"
+},
+{
+"text": "[Tap %s]",
+"tr": "[Tocca %s]"
+}
 ]
 }

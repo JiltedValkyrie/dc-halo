@@ -6866,10 +6866,6 @@
    "tr": "Maintenez "
   },
   {
-   "text": "Hold %s to use your flashlight",
-   "tr": "Maintenez %s : lampe torche"
-  },
-  {
    "text": "Hold on to something!",
    "tr": "Accroche-toi à quelque chose !"
   },
@@ -21273,6 +21269,46 @@
   {
    "text": "The selected content is on Disc %u. Please insert it now.",
    "tr": "Le contenu sélectionné se trouve sur le disque %u. Veuillez insérer ce disque maintenant."
-  }
+  },
+{
+"text": "A: change it. Y: put this one back.",
+"tr": "A : changer. Y : remettre celui-ci par défaut."
+},
+{
+"text": "LEFT / RIGHT: tap or hold. A: change it. Y: put this one back.",
+"tr": "GAUCHE / DROITE : appui ou maintien. A : changer. Y : remettre celui-ci par défaut."
+},
+{
+"text": "LEFT / RIGHT: pick what the hold does. A: keep it. B: cancel.",
+"tr": "GAUCHE / DROITE : choisissez ce que fait le maintien. A : garder. B : annuler."
+},
+{
+"text": "LEFT / RIGHT: pick what the tap does. A: keep it. B: cancel.",
+"tr": "GAUCHE / DROITE : choisissez ce que fait l'appui. A : garder. B : annuler."
+},
+{
+"text": "Y: only the hold goes back to %s. The tap stays.",
+"tr": "Y : seul le maintien revient à %s. L'appui reste."
+},
+{
+"text": "Y: only the tap goes back to %s. The hold stays.",
+"tr": "Y : seul l'appui revient à %s. Le maintien reste."
+},
+{
+"text": "L TRIGGER",
+"tr": "GÂCHETTE G"
+},
+{
+"text": "R TRIGGER",
+"tr": "GÂCHETTE D"
+},
+{
+"text": "[Hold %s]",
+"tr": "[Maintenir %s]"
+},
+{
+"text": "[Tap %s]",
+"tr": "[Appuyer %s]"
+}
 ]
 }

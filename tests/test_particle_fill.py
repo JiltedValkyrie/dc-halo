@@ -48,23 +48,15 @@ class ParticleFillTests(unittest.TestCase):
     def test_verbose_row_shows_the_dynamic_controller(self):
         self.assertIn("draw %d%%  DYN %s ema %.1f ms target %.0f ceil %.0f%% s1 %s", LEVEL)   # a50: is DYNAMIC on, its smoothed ms, its target, and S1 saturated or still dropping
 
-    def test_a50_lift_is_halos_not_sprites(self):
-        # her decision 2026-10-29: 16 big soft SH4DER halos replace the ~150 additive sprites of a50's gravity lift; its emitter never runs
-        self.assertIn("#define LIFT_HALOS 16", LEVEL)
-        i = LEVEL.index("static void draw_lift_halos(void) {")
-        halos = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
-        self.assertIn("vlight_halo(c, radius, rgb, 0.45f * fade)", halos)  # the Warthog light / Cortana disc, additive, depth tested
-        self.assertIn("float radius = LIFT_HALO_RADIUS", halos)            # ... of the lift's own radius,
-        self.assertIn("LIFT_FILL_SCREENS", halos)                          # ... under a per-frame fill budget
-        self.assertIn("LIFT_DISC_MAX_PX", halos)                           # ... and a largest disc on screen
-        self.assertIn("verts_left <= 24 + 54 * LIFT_HALOS", halos)         # the shared vertex budget
-        self.assertIn("vis_bits[c0 >> 5]", halos)                          # only while its cluster is in view
-        self.assertIn("LIFT_REACH", halos)
+    def test_lift_has_no_particles(self):
+        # her order 2026-12-07 (perf): the a50 / d20 gravity lift draws only its energy column; the halos that stood in for its ~150 sprites (her 2026-10-29 decision) are gone
+        self.assertNotIn("draw_lift_halos", LEVEL)
+        self.assertNotIn("#define LIFT_HALOS", LEVEL)
         j = LEVEL.index("static void att_update(float dt) {")
         att = LEVEL[j:LEVEL.index(chr(10) + "}" + chr(10), j)]
-        self.assertIn("lift_model_find()", att)                            # the lift's emitter is skipped
-        self.assertIn("FX_TIMED(2, draw_lift_halos())", LEVEL)
+        self.assertIn("lift_model_find()", att)                            # the lift's emitter is still skipped (a50 and d20 carry the same tag)
         self.assertIn("levels" + chr(92) * 2 + "a50" + chr(92) * 2 + "devices" + chr(92) * 2 + "grav_lift_particles", LEVEL)
+        self.assertIn("mp_lift_fx_draw()", LEVEL)                          # the hosted arenas' lift discs stay
 
     def test_gameplay_particles_are_not_counted(self):
         fx = body("draw_fx")

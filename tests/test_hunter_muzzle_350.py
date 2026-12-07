@@ -34,7 +34,12 @@ class HunterMuzzle(unittest.TestCase):
         held = body(read("src/level.c"), "static void capture_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {")
         gate = held.index("if (w == -2 && a->state != GP_DEAD && a->weapon == GP_WEAPON_UNKNOWN && a->vlink == GP_VLINK_LINKED && !(a->ai_flags & GP_AI_SEATED)) {")
         self.assertLess(gate, held.index("if (w == -2 || a->state == GP_DEAD || held_count >= GP_MAX_ACTORS) return;"))
-        self.assertIn("if (v && !v->hand_marker[0] && (skin || !ally)) body_muzzle_capture((model_t *)m, pl, skin, pl->actor, a->weapon);", held)
+        self.assertIn("if (v && !v->hand_marker[0] && skin) body_muzzle_capture((model_t *)m, pl, skin, pl->actor, a->weapon);", held)   # #518: never the bind pose
+        self.assertIn("static void actor_muzzle_refresh(int slot) {", read("src/level.c"))   # #518: a stale muzzle is posed from the gameplay animator
+        self.assertIn("pose_actor(m, &a->anim, actor_fire[slot].id == a->id ? &actor_fire[slot] : NULL, a, skin);\n    body_muzzle_capture(m, pl, skin, slot, a->weapon);", read("src/level.c"))
+        self.assertIn("gameplay_muzzle_refresh = actor_muzzle_refresh;", read("src/level.c"))
+        self.assertIn("gameplay_muzzle_refresh(slot);", read("src/gameplay.c"))
+        self.assertIn("actor_muzzle_refresh(i);   /* #518", read("src/level.c"))   # the charge glow
 
     def test_the_shot_and_the_glow_read_the_captured_muzzle(self):
         gp = read("src/gameplay.c")

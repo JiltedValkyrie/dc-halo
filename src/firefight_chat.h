@@ -664,7 +664,7 @@ static inline int ffc_wheel_pad(const controls_map_t *map) {
         int used = 0;
         for (int a = 0; a < ACT_COUNT && !used; a++)
             for (int s = 0; s < CONTROLS_SLOTS && !used; s++)
-                if (map->slot[a][s].input == IN_PAD + candidates[k] || map->slot[a][s].modifier == IN_PAD + candidates[k]) used = 1;
+                if (controls_bind_input(map->slot[a][s].input) == IN_PAD + candidates[k] || map->slot[a][s].modifier == IN_PAD + candidates[k]) used = 1;
         if (!used) return candidates[k];
     }
     return -1;
@@ -675,7 +675,7 @@ static inline int ffc_wheel_b(const controls_map_t *map) {
     int melee = 0;
     for (int a = 0; a < ACT_COUNT; a++)
         for (int s = 0; s < CONTROLS_SLOTS; s++)
-            if (map->slot[a][s].input == IN_PAD + PAD_B) { if (a != ACT_MELEE) return 0; melee = 1; }
+            if (controls_bind_input(map->slot[a][s].input) == IN_PAD + PAD_B) { if (a != ACT_MELEE || controls_bind_is_hold(&map->slot[a][s])) return 0; melee = 1; }   /* #516: a HOLD on B (CLASSIC: switch grenade) is not free for the wheel */
     return melee;
 }
 /* The B button as the wheel's: B is held back from the game until it is known whether it is a tap or a hold. A press of B alone (no L or R held: those make the grenade chords) is "undecided" and

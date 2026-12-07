@@ -2,7 +2,7 @@
 
 The state machine is compiled with the host gcc and fed synthetic frame times: it enters only after a full second of frames over 100 ms (one frame at or under 100 ms starts the second again),
 holds on frames between 50 and 100 ms, leaves after 3 frames in a row under 50 ms, never moves at 30 fps (or 20 fps), and treats a 1 s frame (a load, a pause) as no evidence either way.
-The cap is half the full cap rounded up (campaign 2 -> 1, MP 6 -> 3). The behaviour of gameplay_update under a halved cap is tests/gameplay_test.c (run by test_weapons). The row formats
+MP: the cap is half the full cap rounded up (6 -> 3). Campaign (F-ONE-TICK): 1 tick, 2 only while frames are over 66.7 ms (on after one, off after 3 in a row under 60 ms). The behaviour of gameplay_update under a halved cap is tests/gameplay_test.c (run by test_weapons). The row formats
 and the wiring (reset at a level start, AI / FIREFIGHT / MP walk dt follow the cap, the ring is filled inside the hitch frame and printed a frame later) are source pins."""
 import os
 from pathlib import Path
@@ -58,6 +58,17 @@ int main(void) {
     CHECK(catchup_frame(&c, 49000000u) == 0 && !c.reduced && c.slow_us == 0, "a 49 s load frame does not enter and clears the run");
     feed(&c, 9, 110000);
     CHECK(!c.reduced, "the 9 frames after a load: still a run of 9 only");
+    /* F-ONE-TICK campaign floor: 1 tick at 30 / 20 / 15 fps, 2 after one frame over 66.7 ms, back to 1 after 3 in a row under 60 ms */
+    catchup_t f; catchup_reset(&f);
+    int fl = 0;
+    for (int i = 0; i < 500; i++) fl += catchup_floor_frame(&f, i % 2 ? 33333 : 66667);
+    CHECK(fl == 0 && !f.floor && catchup_campaign_cap(&f) == 1, "30 to 15 fps: 1 tick (slow motion)");
+    CHECK(catchup_floor_frame(&f, 70000) == 1 && f.floor && catchup_campaign_cap(&f) == 2, "one frame over 66.7 ms: the 2nd tick");
+    CHECK(catchup_floor_frame(&f, 62000) == 0 && f.floor, "60..66.7 ms holds");
+    CHECK(catchup_floor_frame(&f, 50000) == 0 && catchup_floor_frame(&f, 50000) == 0 && f.floor, "2 fast frames: not yet");
+    CHECK(catchup_floor_frame(&f, 61000) == 0 && f.floor, "a 61 ms frame restarts the count");
+    CHECK(catchup_floor_frame(&f, 40000) == 0 && catchup_floor_frame(&f, 40000) == 0 && catchup_floor_frame(&f, 40000) == 1 && !f.floor && catchup_campaign_cap(&f) == 1, "3 in a row under 60 ms: 1 tick");
+    CHECK(catchup_floor_frame(&f, 49000000u) == 0 && !f.floor, "a load frame is no evidence");
     feed(&c, 1, 110000);
     CHECK(c.reduced, "the 10th after the load enters");
     CHECK(catchup_frame(&c, 49000000u) == 0 && c.reduced, "a load while reduced keeps the state");
@@ -116,10 +127,11 @@ class CatchupWiring(unittest.TestCase):
         self.assertIn("if (due > GP_MAX_STEPS) due = 1u;", LEVEL)   # the load test of mp_level_tick keeps the MAXIMUM: a halved cap must not read a full frame as a load
 
     def test_state_is_fed_once_a_frame_and_reset_at_a_level_start(self):
-        self.assertIn("catchup_reset(&catchup);gameplay_step_cap=GP_MAX_STEPS;", LEVEL)
+        self.assertIn("catchup_reset(&catchup);gameplay_step_cap=DCE_MULTIPLAYER ? GP_MAX_STEPS : 1u;", LEVEL)
         end = LEVEL[LEVEL.index("static void ft_frame_end(void) {"):]
         end = end[:end.index("\n}\n")]
-        self.assertIn("if (catchup_frame(&catchup, f_us)) catchup_apply();", end)
+        self.assertIn("if (catchup_frame(&catchup, f_us)) catchup_apply();", end)   # MP
+        self.assertIn("if (catchup_floor_frame(&catchup, f_us)) catchup_apply();", end)   # campaign, F-ONE-TICK
         self.assertIn("const uint32_t f_us = (uint32_t)frame_profile.last_total;", end)
         self.assertIn("ft_frame_diag(f_us);", end)
         self.assertEqual(LEVEL.count("ft_frame_end();"), 1)
@@ -127,6 +139,7 @@ class CatchupWiring(unittest.TestCase):
         apply = LEVEL[LEVEL.index("static void catchup_apply(void) {"):]
         apply = apply[:apply.index("\n}\n")]
         self.assertIn("gameplay_step_cap = catchup_cap(&catchup, GP_MAX_STEPS);", apply)
+        self.assertIn("gameplay_step_cap = catchup_campaign_cap(&catchup);", apply)
         self.assertIn("if (catchup_rows >= 8u) return;", apply)   # one row a change, 8 a session, in every image
         self.assertIn('"CATCHUP cap %u -> %u: %lu frames over %u ms in %lu ms (mean %lu ms)\\n"', apply)
         self.assertIn('"CATCHUP cap %u -> %u: %u frames in a row under %u ms\\n"', apply)

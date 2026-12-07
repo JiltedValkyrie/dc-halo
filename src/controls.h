@@ -2,9 +2,10 @@
  * Maple devices into a controls_input_t and the level asks controls_eval() what the player is doing.
  *
  * Schemes (CONTROLS page, SCHEME):
- *   CLASSIC      stick moves (forward/back and strafe); the D-pad looks; the face buttons are the action diamond (Y jump on top, A tap crouch / hold swap at the bottom, X reload, B melee)
- *   FACE MOVE    southpaw, the DEFAULT (user 2026-10-23): face buttons move (Y forward, A back, X left, B right); stick looks both ways; the D-pad is the action diamond
- *                (up jump, down tap crouch / hold swap, left reload, right melee)
+ *   CLASSIC      stick moves (forward/back and strafe); the D-pad looks; the face buttons are the action diamond, each a TAP and a HOLD (#516): Y jump / flashlight, X reload / throw grenade,
+ *                B melee / switch grenade, A crouch / swap weapon
+ *   FACE MOVE    southpaw, the DEFAULT (user 2026-10-23): face buttons move (Y forward, A back, X left, B right); stick looks both ways; the D-pad is the action diamond with the same
+ *                tap / hold pairs (#516): up jump / flashlight, left reload / throw grenade, right melee / switch grenade, down crouch / swap weapon
  *   DUAL STICK   left stick moves and strafes, second stick looks; D-pad left grenade, right grenade type, down toggle crouch
  *                (up unused); A jump, B melee, X reload/action, Y swap weapon (no Y-hold crouch)
  *   KEY + MOUSE  OpenCE's own defaults (port/linux/README.md "Controls"): W A S D, mouse aim, left mouse fire, ...
@@ -30,7 +31,10 @@ enum {
 enum { SCHEME_CLASSIC, SCHEME_FACE_MOVE, SCHEME_DUAL_STICK, SCHEME_KEY_MOUSE, SCHEME_CLASSIC_MOUSE, CONTROLS_SCHEMES };
 #define CONTROLS_SCHEMES_LEGACY SCHEME_CLASSIC_MOUSE   /* the schemes the HALOCFG binding table holds from byte 16 (settings.c); CLASSIC + MOUSE (#347 b8) sits in the save's tail */
 #define CONTROLS_SLOTS 2
-#define CONTROLS_TAP_TIME 0.3f   /* shared crouch/swap button: tap crouch, hold swap; melee tap on release; #276 reload / flashlight: hold toggles the light */
+#define CONTROLS_TAP_TIME 0.3f   /* #516: a button that has a HOLD binding fires its TAP binding on release (held shorter than this) and its HOLD binding once held this long */
+/* #516 TAP / HOLD: a binding whose input id has this bit set is the HOLD of that input (the plain id is its TAP). Only pad digital buttons (PAD_A..PAD_R) take one. Bit 15 of the 16 bit id the
+ * save already stores, so HALOCFG grows by no byte. Code that reads a binding's input for a device reads controls_bind_input(). */
+#define BIND_HOLD 0x8000u
 
 /* Input ids. 0 is none. */
 enum {
@@ -44,6 +48,7 @@ enum {
     PAD_LS_UP, PAD_LS_DOWN, PAD_LS_LEFT, PAD_LS_RIGHT, PAD_RS_UP, PAD_RS_DOWN, PAD_RS_LEFT, PAD_RS_RIGHT,   /* sticks, analog */
     PAD_INPUTS
 };
+#define PAD_DIGITALS PAD_LS_UP   /* the digital buttons PAD_A..PAD_R: the ones that take a HOLD binding (#516) */
 enum {
     MOUSE_BTN_LEFT, MOUSE_BTN_MIDDLE, MOUSE_BTN_RIGHT, MOUSE_BTN_SIDE, MOUSE_WHEEL_UP, MOUSE_WHEEL_DOWN, MOUSE_WHEEL_ANY,
     MOUSE_MOVE_LEFT, MOUSE_MOVE_RIGHT, MOUSE_MOVE_UP, MOUSE_MOVE_DOWN, MOUSE_INPUTS
@@ -86,6 +91,8 @@ typedef struct {
     uint32_t held_prev, phys_prev;
     float hold[ACT_COUNT];
     uint8_t cancelled[ACT_COUNT];
+    float btn_hold[PAD_DIGITALS];   /* #516: how long each pad button that has a HOLD binding has been down (s) */
+    uint16_t btn_prev, btn_cancel;  /* bit per button: down last frame; this press is a chord's, so neither its tap nor its hold counts */
 } controls_state_t;
 
 typedef struct {
@@ -101,8 +108,7 @@ void controls_scheme_defaults(controls_map_t *map, int scheme);
 const controls_map_t *controls_key_mouse_pad_map(void);
 /* The extra map every pad scheme evaluates beside the player's own: the keyboard and mouse defaults (unplugged devices read zero). */
 const controls_map_t *controls_keyboard_mouse_extra_map(void);
-void controls_classic_defaults_v38(controls_map_t *m);   /* the CLASSIC layout before 2026-10-23, for the settings migration (settings.c) */
-void controls_defaults_v39(controls_map_t *m, int scheme);   /* CLASSIC / SOUTHPAW before jump moved to the top and crouch to the bottom of the diamond (settings migration, by content) */
+void controls_classic_defaults_v38(controls_map_t *m);   /* the CLASSIC layout before 2026-10-23: the model viewer's map on a single stick pad (level.c) */
 
 void controls_state_reset(controls_state_t *state);
 /* One frame. extra may be NULL. dt in seconds. */
@@ -178,7 +184,7 @@ static inline void controls_rod_filter(controls_input_t *in) {
     in->second_stick = 0;
 }
 /* FISHING ROD (EXP) (her order 2026-11-14, Senior's rod_spec; no OpenCE counterpart: DEPARTURE "Dreamcast hardware: rod input"). A layer on top of the player's scheme, never a scheme:
- * tilt = look (rate past a dead zone; roll turns, the sensor cannot see yaw), a flick = melee, the reel turning = fire, the scheme's melee button (B) a tap = grenade (its hold stays the light).
+ * tilt = look (rate past a dead zone; roll turns, the sensor cannot see yaw), a flick = melee, the reel turning = fire, the scheme's melee button (B) a tap = grenade (its hold stays the switch grenade, #516).
  * Counts: +-10 G over 0x11..0xF0, so 1 G = about 11 counts (spec Rev 0.80 via Junior; the signs and whether the sensor reports gravity at rest wait for her rod: ROD_SIGN_*). */
 #define ROD_G_COUNTS 11.0f       /* full tilt (90 degrees, 1 G) in counts, ESTIMATE */
 #define ROD_DEAD 0.15f           /* of full tilt */
@@ -221,10 +227,21 @@ void controls_hint_text(const controls_map_t *map, int action, char *out, size_t
 void controls_device_text(const controls_map_t *map, int action, char *out, size_t size);
 /* The sprite of the messaging icon sheet for a pad input (A B X Y = 0..3, L R = 6 7), -1 when the input has no icon. */
 int controls_input_icon(unsigned input);
-/* Whether any slot of action a and of action b hold the same plain input. */
-int controls_actions_share_input(const controls_map_t *map, int a, int b);
-/* #292: the action the flashlight's pad button also does (ACT_MELEE, else ACT_RELOAD), -1 when it has a button of its own: the light then takes a HOLD. */
-int controls_light_partner(const controls_map_t *map);
+/* #516 TAP / HOLD. controls_bind_input: the device input of a binding (the HOLD bit cleared). controls_bind_is_hold: the binding is a HOLD. */
+static inline int controls_bind_input(unsigned id) { return (int)(id & ~(unsigned)BIND_HOLD); }
+static inline int controls_bind_is_hold(const controls_binding_t *b) { return (b->input & BIND_HOLD) != 0; }
+/* The action on pad input `input`'s TAP (hold 0) or HOLD (hold 1) in this map, -1 none. A chord binding (modifier set) is not a slot. */
+int controls_button_action(const controls_map_t *map, unsigned input, int hold);
+/* Puts action (-1: none) on pad input's TAP or HOLD: the slot's old action loses it, the new one takes a free slot (else its second). Keeps the other actions as they are. */
+void controls_button_set(controls_map_t *map, unsigned input, int hold, int action);
+/* What scheme's defaults put on pad input's TAP or HOLD, -1 none. */
+int controls_button_default(int scheme, unsigned input, int hold);
+/* An action that can be the HOLD of a button: not fire, zoom, move or look. */
+int controls_action_holdable(int action);
+/* The pad input of an action's first TAP / HOLD binding (IN_PAD + ...), 0 none; hold != 0 asks for the HOLD. */
+unsigned controls_action_input(const controls_map_t *map, int action, int hold);
+/* The action's pad button also has a HOLD binding: its TAP fires on release (the button that also holds the flashlight, a grenade, ...). */
+int controls_action_tap_deferred(const controls_map_t *map, int action);
 /* The same actions read for a seated player (vehicles spec D10, docs/CONTROLS.md "In a vehicle"): the physical controls keep their meaning, the
  * actions that drive a unit on foot become the driver's. Forward minus back is the throttle (-1..1, analog on a stick, +-1 on a button or key),
  * the strafe pair the slide (the Warthog has none), the look pair and the look vector turn the facing, jump is the handbrake (_unit_control_jump_bit),

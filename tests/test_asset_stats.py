@@ -42,9 +42,19 @@ class WiringTests(unittest.TestCase):
     def test_the_table_is_filled_only_while_the_tier_is_on(self):
         self.assertIn("if (show_stats == STATS_ASSETS) asset_stats_part(&asset_stats, m->tag, vertex_count, index_count / 3);", LEVEL)
         self.assertIn("if (!translucent && show_stats == STATS_ASSETS && prof_parts != parts_before) asset_stats_instance(&asset_stats, m->tag, mode == IMPOSTOR_DRAW_FAR);", LEVEL)
-        self.assertIn("if (show_stats == STATS_ASSETS) asset_stats_clear(&asset_stats);", LEVEL)
+        self.assertIn("if (show_stats == STATS_ASSETS) asset_stats_clear(&asset_stats);\n#if DEV_OVERLAYS\n    if (show_stats == STATS_ASSETS) bsp_view_chunks = bsp_view_tris = bsp_view_verts = bsp_all_tris = bsp_all_verts = 0;\n#endif", LEVEL)
         reset = re.search(r"static void frame_counters_reset\(void\) \{\n(.*?)\n    frame_triangles = 0;", LEVEL, re.S).group(1)
         self.assertIn("asset_stats_clear", reset)
+
+    def test_the_bsp_row_counts_only_in_a_dev_image(self):   # a release image (DEV_OVERLAYS 0) compiles the counting out: 0 B
+        self.assertIn("#if DEV_OVERLAYS\nstatic uint32_t bsp_view_chunks,", LEVEL)   # the counters exist only in a dev image
+        self.assertIn("#if DEV_OVERLAYS\n    if (show_stats == STATS_ASSETS) {   /* the ASSETS tier's BSP row", LEVEL)
+        ranked = LEVEL[LEVEL.index("static void draw_chunk_ranked("):]
+        ranked = ranked[:ranked.index("\n}\n")]
+        self.assertIn("const int base = !detail_mode && !world_env_mode && surf_xf_chunk != c;", ranked)
+        self.assertIn("bsp_all_tris += frame_triangles - t0;", ranked)
+        build = LEVEL[LEVEL.index("static void assets_build("):LEVEL.index("static void draw_assets(")]
+        self.assertIn('"BSP in view %lu chunks', build)
 
     def test_nothing_but_the_overlay_reads_the_table(self):
         uses = [m.start() for m in re.finditer(r"\basset_stats\b(?![_.])", LEVEL)]   # the table itself, not asset_stats_part() or the header's name

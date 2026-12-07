@@ -26,7 +26,7 @@ int main(void) {
             video_cost_t c;
             CHECK(!video_cost_value(row, n, &c) && !video_cost_value(row, -1, &c));
         }
-    CHECK(listed == 13 + (PVR_FX_SUBSET ? 4 : 0));   /* the rows with a figure (#307: the SHINE rows left the menu; OBJECT LIGHTING is back, #437; BLOOM, GODRAYS, VIGNETTE, GRAIN are On / Off rows (EYE ADAPT's figure left with #218, 2026-12-02) of the SH4DER subset); QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL, BRIGHTNESS, CONTRAST, FOV have none */
+    CHECK(listed == 12 + (PVR_FX_SUBSET ? 4 : 0));   /* the rows with a figure (ANTI-ALIASING left the tabs with #510/#511, 2026-12-07; #307: the SHINE rows left the menu; OBJECT LIGHTING is back, #437; BLOOM, GODRAYS, VIGNETTE, GRAIN are On / Off rows (EYE ADAPT's figure left with #218, 2026-12-02) of the SH4DER subset); QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL, BRIGHTNESS, CONTRAST, FOV have none */
     { video_cost_t c; CHECK(!video_cost_value(VROW_AGE, 0, &c) && !video_cost_value(VROW_QUALITY, 0, &c) && !video_cost_value(VROW_FLASHLIGHT, 0, &c)); }
 
 #if PVR_FX_SUBSET
@@ -95,7 +95,7 @@ int main(void) {
         video_cost_t c;
         v.object_shadows = VIDEO_SHADOW_SOFT; CHECK(video_cost_of(&v, VROW_OBJECT_SHADOWS, &c) && c.cpu == 2 && c.gpu == 1);   /* a deprecated value reads as FOGGY HILL */
         v.reflection_environment = VIDEO_WALL_GLASS; CHECK(video_cost_of(&v, VROW_WALL_REFLECTIONS, &c) && c.cpu == 1);
-        v.anti_aliasing = VIDEO_AA_2X; CHECK(video_cost_of(&v, VROW_ANTI_ALIASING, &c) && c.gpu == 4 && c.vram == 4);
+        /* ANTI-ALIASING left the menu (#510/#511, 2026-12-07): no cost row to read */
         CHECK(!video_cost_of(&v, VROW_AGE, &c));
     }
     {   /* OBJECT DETAIL (HALOCFG v39): a pip set per menu value, DYNAMIC first; DYNAMIC costs MEDIUM's at most (its models are MEDIUM's, lighter while frames are slow) */

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include "assets.h"
 #include "hud.h"
 #include "map.h"
@@ -628,6 +629,8 @@ static const char *button_label(int icon) {
     return NULL;
 }
 static void put_text(dc_run_t *r, const char *text) { r->icon = -1; snprintf(r->text, sizeof(r->text), "%s", text); }
+static int hp_kind;         /* #516: the last expand_action named a [Tap ..] (1) or [Hold ..] (2) input, 0 none: the "Press " before it goes */
+static int hp_force_hold;   /* #516: the put-down prompt names the HOLD of the action button */
 
 static int expand_icon(int data, const char *message, dc_run_t *out);
 /* #33: "Press [action] to pick up the X skull." / "Hold [action] to put down the X skull." (Gouache's words): the action button is the swap message's own (icon 18, OpenCE's X button, also reload). */
@@ -635,7 +638,11 @@ static int skull_prompt_runs(dc_run_t *runs) {
     char text[RUN_TEXT];
     snprintf(text, sizeof(text), "%s", skull_drop_prompt ? "Hold " : "Press ");
     put_text(&runs[0], text);
+    hp_kind = 0;
+    hp_force_hold = skull_drop_prompt;   /* #516: the action button has a HOLD of its own: the pick-up is its tap, the put-down its long press */
     int count = 1 + expand_icon(18, "swap_weapon", &runs[1]);
+    hp_force_hold = 0;
+    if (hp_kind) trim_press_word(&runs[0]);   /* #516: the bracket ("[Tap X]" / "[Hold X]") carries the verb */
     snprintf(text, sizeof(text), LH(" to %s the %s skull"), LH(skull_drop_prompt ? "put down" : "pick up"), LH(skull_name));
     put_text(&runs[count], text);
     return count + 1;
@@ -692,11 +699,46 @@ static void describe(const int *actions, int n, char *out, size_t size) {
     for (int i = 0; i < n; i++) used += (size_t)snprintf(out + used, size - used, "%s%s", i ? " / " : "", name[i]);
 }
 
+/* "D-PAD LEFT" as "D-Pad Left": the words of an ASCII name past two letters take a small tail (LT, RT, X and the translations stay as they are). */
+static void title_case(char *name) {
+    for (char *w = name; *w;) {
+        char *e = w;
+        while (*e && *e != ' ' && *e != '-') e++;
+        int upper = e - w > 2;
+        for (char *c = w; c < e; c++) if ((unsigned char)*c >= 0x80 || (*c >= 'a' && *c <= 'z')) upper = 0;
+        if (upper) for (char *c = w + 1; c < e; c++) *c = (char)(*c + ('a' - 'A'));
+        w = *e ? e + 1 : e;
+    }
+}
+/* #516: an action on a button that also has a TAP / HOLD partner names the exact input: "[Tap D-Pad Left]", "[Hold X]" (the same button's other action is a different prompt). */
+static int hold_prompt(int action, dc_run_t *out) {
+    if (!controls_map) return 0;
+    const unsigned hold = controls_action_input(controls_map, action, 1), tap = hold ? 0 : controls_action_tap_deferred(controls_map, action) ? controls_action_input(controls_map, action, 0) : 0;
+    if (!hold && !tap) return 0;
+    const int as_hold = hold || hp_force_hold;
+    char name[24], text[RUN_TEXT];
+    controls_input_name_lang(hold ? hold : tap, name, sizeof(name));
+    title_case(name);
+    snprintf(text, sizeof(text), as_hold ? LH("[Hold %s]") : LH("[Tap %s]"), name);
+    hp_kind = as_hold ? 2 : 1;
+    put_text(&out[0], text);
+    return 1;
+}
+/* The sentence before a [Tap ..] / [Hold ..] says "Press " or "Hold ": the bracket carries that word, so it goes (prev is the run before). */
+static void trim_press_word(dc_run_t *prev) {
+    if (!prev || prev->icon >= 0) return;
+    const size_t n = strlen(prev->text);
+    if (n >= 6 && !strcasecmp(prev->text + n - 6, "press ")) prev->text[n - 6] = 0;
+    else if (n >= 5 && !strcasecmp(prev->text + n - 5, "hold ")) prev->text[n - 5] = 0;
+}
+
 /* One action: a pad button's own icon where it has one, a chord as its two icons, anything else as text. */
 static int expand_action(int action, dc_run_t *out) {
+    hp_kind = 0;
+    if (hold_prompt(action, out)) return 1;
     const controls_binding_t *b = primary(action);
     if (!b) { put_text(&out[0], "NOT SET"); return 1; }
-    int icon = controls_input_icon(b->input), mod = b->modifier ? controls_input_icon(b->modifier) : -1;
+    int icon = controls_input_icon(controls_bind_input(b->input)), mod = b->modifier ? controls_input_icon(b->modifier) : -1;
     if (icon >= 0 && (!b->modifier || mod >= 0)) {
         int n = 0;
         if (b->modifier) { put_icon(&out[n++], mod); put_text(&out[n++], "+"); }
@@ -869,17 +911,14 @@ static void draw_messages(int now) {
                     }
                     count++;
                 }
-                else if (count < 18) count += expand_icon(raw[i].icon, message, &runs[count]);
+                else if (count < 18) {
+                    const int first = count;
+                    hp_kind = 0;
+                    count += expand_icon(raw[i].icon, message, &runs[count]);
+                    if (first > 0 && hp_kind) trim_press_word(&runs[first - 1]);   /* #516: an action named by [Tap ..] / [Hold ..] */
+                }
             }
-            /* a10 light_1 tutorial (OpenCE: "Press <integrated light> to use your flashlight", icon 21). #276: a light held on a shared button (melee, #292) reads "Hold"
-             * (controls_hint_text's HOLD). Otherwise the sentence is OpenCE's, the icon the binding (expand_icon). */
-            if (!strcmp(message, "light_1") && controls_map && controls_light_partner(controls_map) >= 0) {   /* #292: the melee button (or a reload remap) */
-                char key[24];
-                count = 1;
-                runs[0].icon = -1;
-                controls_input_name(controls_map->slot[ACT_FLASHLIGHT][0].input ? controls_map->slot[ACT_FLASHLIGHT][0].input : controls_map->slot[ACT_FLASHLIGHT][1].input, key, sizeof(key));
-                snprintf(runs[0].text, sizeof(runs[0].text), LH("Hold %s to use your flashlight"), key);
-            }
+            /* a10 light_1 tutorial (OpenCE: "Press <integrated light> to use your flashlight", icon 21): a light on a button that has a TAP too reads "[Hold Y] to use your flashlight" (expand_action, #516). */
             /* hud_messaging.c:1463: flashing help takes get_flash_color of the messaging colour from the flash start */
             uint32_t color = help_flash_on && swap_item < 0 && !skull_name[0] && !veh_prompt ? hud_color_alpha(hud_flash_color(&g->messaging.color, help_flash_start, now))
                                                             : hud_color_alpha(g->messaging.color.color);

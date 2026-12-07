@@ -37,7 +37,7 @@ class FarPropsTests(unittest.TestCase):
         settings = read("settings.c")
         self.assertIn("(m->video.far_props != 0) << 1", settings)
         self.assertIn("m->video.far_props = version >= 40 ? (data[VIDEO_MORE_AT + 15] >> 1) & 1 : 1;", settings)
-        self.assertIn("#define VERSION 44", settings)   # v40 (user 2026-10-29): a v39 save, written when every preset was OFF, loads ON once
+        self.assertIn("#define VERSION 45", settings)   # v40 (user 2026-10-29): a v39 save, written when every preset was OFF, loads ON once
         menu = read("menu.c")
         self.assertIn("VROW_OBJECT_DISTANCE, VROW_FAR_PROPS", menu)
         self.assertIn("v->far_props == p->far_props", menu)

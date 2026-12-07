@@ -61,7 +61,7 @@ class LevelWiringTests(unittest.TestCase):
         self.assertNotRegex(frame, r"for\(ai_acc\+=dt;ai_acc>=GP_STEP;")
 
     def test_sim_row_shows_dormant_actors(self):
-        self.assertIn('"SIM ai %lu gp %lu drop %lu dorm %u  MOVE %s', self.level)   # the OpenCE mover's counters share the row (tests/test_actor_mover.py)
+        self.assertIn('"SIM ai %lu gp%c%lu drop %lu dorm %u MOVE %s', self.level)   # the OpenCE mover's counters share the row (tests/test_actor_mover.py)
 
     def test_shared_cap_is_two(self):
         header = (ROOT / "src/gameplay.h").read_text(encoding="utf8")

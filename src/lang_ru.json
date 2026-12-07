@@ -6754,10 +6754,6 @@
    "tr": "Удерживайте "
   },
   {
-   "text": "Hold %s to use your flashlight",
-   "tr": "Удерживайте %s — фонарь"
-  },
-  {
    "text": "Hold on to something!",
    "tr": "Держитесь за что-нибудь!"
   },
@@ -21277,6 +21273,46 @@
   {
    "text": "The selected content is on Disc %u. Please insert it now.",
    "tr": "Выбранное содержимое находится на диске %u. Пожалуйста, вставьте диск сейчас."
+  },
+  {
+   "text": "A: change it. Y: put this one back.",
+   "tr": "A: сменить. Y: вернуть этот по умолчанию."
+  },
+  {
+   "text": "LEFT / RIGHT: tap or hold. A: change it. Y: put this one back.",
+   "tr": "ВЛЕВО / ВПРАВО: нажатие или удержание. A: сменить. Y: вернуть этот по умолчанию."
+  },
+  {
+   "text": "LEFT / RIGHT: pick what the hold does. A: keep it. B: cancel.",
+   "tr": "ВЛЕВО / ВПРАВО: выберите действие удержания. A: оставить. B: отмена."
+  },
+  {
+   "text": "LEFT / RIGHT: pick what the tap does. A: keep it. B: cancel.",
+   "tr": "ВЛЕВО / ВПРАВО: выберите действие нажатия. A: оставить. B: отмена."
+  },
+  {
+   "text": "Y: only the hold goes back to %s. The tap stays.",
+   "tr": "Y: только удержание вернётся к %s. Нажатие останется."
+  },
+  {
+   "text": "Y: only the tap goes back to %s. The hold stays.",
+   "tr": "Y: только нажатие вернётся к %s. Удержание останется."
+  },
+  {
+   "text": "L TRIGGER",
+   "tr": "ЛЕВЫЙ ТРИГГЕР"
+  },
+  {
+   "text": "R TRIGGER",
+   "tr": "ПРАВЫЙ ТРИГГЕР"
+  },
+  {
+   "text": "[Hold %s]",
+   "tr": "[Держать %s]"
+  },
+  {
+   "text": "[Tap %s]",
+   "tr": "[Нажать %s]"
   }
  ]
 }

@@ -36,8 +36,9 @@
 #define GP_STEP (1.0f / 30.0f)
 /* Catch-up cap, shared by gameplay_update and the level's AI tick loop (one policy, so AI and gameplay never run different tick counts).
  * PERF_PLAN phase 6 item 7, a Dreamcast departure: OpenCE runs every 30 Hz tick it owes. Below ~15 fps each extra tick lengthens the frame that
- * pays for it (2-3x sim cost per frame), so the port runs at most 2 ticks a frame and drops the rest (brief slow motion; dropped_ticks counts it).
- * The 30 Hz tick itself is unchanged. Was 4 (gameplay) and uncapped (AI). */
+ * pays for it (2-3x sim cost per frame), so the port caps the ticks a frame and drops the rest (slow motion; dropped_ticks counts it).
+ * The 30 Hz tick itself is unchanged. Campaign (F-ONE-TICK, her rule 2026-12-07, DEPARTURE, perf): 2 is the MAXIMUM; the cap in force is 1 tick a frame (slow
+ * motion between 15 and 30 fps) and 2 only while frames are under 15 fps (catchup_cap.h catchup_floor_frame). OpenCE game_time.c:420-452 runs every owed tick, up to 7. */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 /* MP ELF only; the campaign ELF keeps 2 (her ask 2026-11-03: a player who hitches must not lose out; Lead phase 1 D): 6 ticks a frame, a 200 ms frame
  * still keeps the 30 Hz game time (OpenCE game_time.c:420-452 runs every owed tick up to 7 a frame on a local game, :419-420; 30 on a network game,
@@ -697,6 +698,7 @@ void gameplay_update(gameplay_t *g, float dt, const float player_feet[3], const 
 /* F-FRAMETIME-CATCHUP (catchup_cap.h): the catch-up cap in force, 1..GP_MAX_STEPS (GP_MAX_STEPS at rest, half of it while a console is sustained-slow), and the optional per-tick timing hook. */
 extern unsigned gameplay_step_cap;
 extern void (*gameplay_tick_hook)(unsigned step, int end);
+extern void (*gameplay_muzzle_refresh)(int slot);   /* #518: refresh a stale actor muzzle from the gameplay pose (level.c), NULL = none */
 #if DCE_MULTIPLAYER
 /* Client presentation time only: no shield/camo rules, AI, combat, projectile,
  * pickup or physics callbacks. Authoritative positions/vitality stay intact. */

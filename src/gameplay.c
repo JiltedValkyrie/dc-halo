@@ -24,6 +24,7 @@ static float actor_aim_scale[GP_MAX_ACTORS][2];  /* per actor slot (gameplay_set
 #include "perception.h"   /* stage 1 enemy perception from the actor tags, behind gameplay_set_perception (default off) */
 
 _Static_assert(GP_KINDS == CP_ACTOR_KINDS, "coll_prof.h names the actor kinds");
+void (*gameplay_muzzle_refresh)(int slot);   /* #518: level.c actor_muzzle_refresh; NULL in host tests */
 unsigned gameplay_step_cap = GP_MAX_STEPS;   /* F-FRAMETIME-CATCHUP: the ticks a frame may run now (catchup_cap.h lowers it while the frames are sustained-slow), never above GP_MAX_STEPS */
 void (*gameplay_tick_hook)(unsigned step, int end);   /* diagnostics: called before (end 0) and after (end 1) each tick of gameplay_update when set (level.c, SERIAL FULL) */
 cp_ctx_t cp_ctx = { CW_OTHER, CP_ENT_NONE };   /* who the traces and moves in progress are for (coll_prof.h) */
@@ -1893,7 +1894,10 @@ static float turn_step_of(int kind) {
  * STANDING bit. As read by the investigation behind this change (the actr tags were not re-read by me): elite, grunt and the armored marine have
  * neither bit, the captain has both, the crewman the crouching bit only, so only the captain turns to its movement and plays move-front. The port
  * has no captain kind (it is a GP_MARINE here and strafes: a difference) and no crouching move, so every kind uses the aimed facing and there is
- * no per-kind switch; add one here the day a kind with the standing bit exists. */
+ * no per-kind switch; add one here the day a kind with the standing bit exists.
+ * #518 (tags re-read, tools/assets/probe_actor_kinds.py a50): the HUNTER's actr has standing_must_move_forward (with crouch_when_guarding and
+ * start_firing_before_aligned), so it never strafes or backs up: it faces its movement and plays move-front (must_move_forward below). */
+static int must_move_forward(const gameplay_actor_t *a) { return a->kind == GP_HUNTER; }
 
 static float wrap_pi(float angle) {
     if (!(angle > -1000.0f && angle < 1000.0f)) return 0.0f;   /* NaN, infinity or a runaway yaw: never spin in the loops below */
@@ -2409,7 +2413,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
      * movement vector by the aim (pick_move_facing). The world movement `delta` stays along the movement vector either way. */
     float desired;
     int dir = GP_MOVE_FRONT;
-    if (engaged_armed(a) && !(a->ai_flags & GP_AI_OBEY)) {
+    if (engaged_armed(a) && !(a->ai_flags & GP_AI_OBEY) && !must_move_forward(a)) {   /* #518: actor_moving.c:3338-3349, the standing bit clears moving_forced_by_aiming */
         float ax = a->last_target[0] - a->pos[0], ay = a->last_target[1] - a->pos[1];
         shz_vec2_t aim = shz_vec2_init(ax, ay);
         if (shz_vec2_magnitude_sqr(aim) > 1.0e-8f) {   /* actor_look_decode_direction: a degenerate aim leaves the movement facing */
@@ -2908,6 +2912,9 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     if (ai_fire_step(&a->fire, &in, &g->rng, fire_line_clear, &line, aim)) {
         if (seated) gameplay_seat_clip_aim(&seat, from, aim);   /* 9c P2: units.c:5880 the aiming vector is clipped to the seat's aiming screen; the shot goes where the unit can aim */
         float muzzle[3];   /* weapons.c:2452: the shot starts at the weapon's `primary trigger` marker, the aim point stays the burst target's */
+        if (!seated && slot >= 0 && slot < GP_MAX_ACTORS && gameplay_muzzle_refresh &&
+            !held_muzzle_usable(g->tick, g->actor_muzzle_tick[slot], g->actor_muzzle_weapon[slot], a->weapon, g->actor_muzzle[slot], from))
+            gameplay_muzzle_refresh(slot);   /* #518: a stale drawn muzzle: the level poses the body from this animator (integrated weapons only) */
         const int at_muzzle = !seated && slot >= 0 && slot < GP_MAX_ACTORS &&
             held_muzzle_usable(g->tick, g->actor_muzzle_tick[slot], g->actor_muzzle_weapon[slot], a->weapon, g->actor_muzzle[slot], from);
         if (at_muzzle) memcpy(muzzle, g->actor_muzzle[slot], sizeof(muzzle));

@@ -5779,10 +5779,6 @@
 "tr": "Halte"
 },
 {
-"text": "Hold %s to use your flashlight",
-"tr": "Halte %s für die Taschenlampe"
-},
-{
 "text": "Lead Designer",
 "tr": "Lead Designer"
 },
@@ -21273,6 +21269,46 @@
   {
    "text": "The selected content is on Disc %u. Please insert it now.",
    "tr": "Der gewählte Inhalt ist auf Disc %u. Bitte jetzt einlegen."
-  }
+  },
+{
+"text": "A: change it. Y: put this one back.",
+"tr": "A: ändern. Y: diese Taste zurücksetzen."
+},
+{
+"text": "LEFT / RIGHT: tap or hold. A: change it. Y: put this one back.",
+"tr": "LINKS / RECHTS: Tippen oder Halten. A: ändern. Y: diese Taste zurücksetzen."
+},
+{
+"text": "LEFT / RIGHT: pick what the hold does. A: keep it. B: cancel.",
+"tr": "LINKS / RECHTS: wählen, was das Halten tut. A: behalten. B: abbrechen."
+},
+{
+"text": "LEFT / RIGHT: pick what the tap does. A: keep it. B: cancel.",
+"tr": "LINKS / RECHTS: wählen, was das Tippen tut. A: behalten. B: abbrechen."
+},
+{
+"text": "Y: only the hold goes back to %s. The tap stays.",
+"tr": "Y: nur das Halten wird wieder %s. Tippen bleibt."
+},
+{
+"text": "Y: only the tap goes back to %s. The hold stays.",
+"tr": "Y: nur das Tippen wird wieder %s. Halten bleibt."
+},
+{
+"text": "L TRIGGER",
+"tr": "L-TRIGGER"
+},
+{
+"text": "R TRIGGER",
+"tr": "R-TRIGGER"
+},
+{
+"text": "[Hold %s]",
+"tr": "[Halten %s]"
+},
+{
+"text": "[Tap %s]",
+"tr": "[Tippen %s]"
+}
 ]
 }

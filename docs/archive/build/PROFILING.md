@@ -261,6 +261,7 @@ no gameplay, drawing or budget code reads the table (`src/asset_stats.h`, `level
 
 ```
 ASSETS 41 models  9120 verts  5390 tris  (Nx placements, f far, ~ both)   [made-up numbers]
+BSP in view 212 chunks  18460 tris  20110 verts  (all passes 31200 tris  33050 verts)   [made-up numbers]
 h oxy tank     59x  4412v 2950t | door blast     12x  3610v 2411t
 ```
 
@@ -271,7 +272,8 @@ h oxy tank     59x  4412v 2950t | door blast     12x  3610v 2411t
 - **verts** = vertices transformed for the model this frame, **every pass included**: a reflection, detail or matcap pass transforms the same part again,
   which is real SH4 cost. **tris** = triangles the part loops looked at (the PARTS row's count; backface and plane rejects are inside it). `k` units from 10000.
 - Two assets to a row, 22 rows (44 models) by triangles, then vertices; a `+ N more models` tail sums the rest. The table keeps 64 models, any later one
-  is only counted in the header and the tail. Rebuilt twice a second like VERBOSE. The BSP, sky, HUD and cards are not in it (VERBOSE has their rows).
+  is only counted in the header and the tail. Rebuilt twice a second like VERBOSE. The sky, HUD and cards are not in the model list (VERBOSE has their rows).
+- **BSP in view** (the second row, a dev image only: a release image has no ASSETS tier): the world's chunks as submitted this frame, after the PVS, portal and chunk-visibility cuts, back faces and clipping. The first pair is the base pass (the surfaces you see: chunks, triangles, vertices sent); the pair in brackets adds every extra pass over the same chunks (detail, lightmap, reflection and glass layers), which is the real load on the graphics chip. Triangles are the strip loop's own count, vertices are what it sent.
 - Use: stand where the frame is slow, switch to ASSETS, read the top rows. A prop listed far (`f`) that still costs a lot means its far mesh is Halo's own whole
   mesh ([docs/archive/graphics/PROP_REDUCTIONS.md](../graphics/PROP_REDUCTIONS.md)); add it there if it needs a cut.
 

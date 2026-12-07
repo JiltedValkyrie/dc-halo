@@ -1,5 +1,5 @@
 """F-AI-HENS-EYES: AI-only hens-eyes look-ahead (1 ray ahead + 2 feelers) + 2D clearance grid + corridor safe-ball.
-Gated behind session-only, unsaved, default-OFF DEBUG > AI > AI HENS EYES (campaign + Firefight AI only, user ruling 2026-11-27;
+Default ON (her order 2026-12-07); a dev image's session-only, unsaved DEBUG > AI > AI HENS EYES bit turns it OFF (campaign + Firefight AI only, user ruling 2026-11-27;
 player mover and all multiplayer stay untouched and exact)."""
 import unittest
 from pathlib import Path
@@ -21,7 +21,9 @@ class AiHensEyesPins(unittest.TestCase):
         self.assertIn("MENU_DBG_AI_HENS_EYES = 16777216u", mh)
         self.assertIn("VROW_DEBUG_AI_HENS_EYES", mh)
         self.assertNotIn("AI_HENS_EYES", st)
-        self.assertIn("amove_set_hens_ai(menu_dev_image && (dbg_bits & MENU_DBG_AI_HENS_EYES) && !mp_mode && !cinema_mode && !cinematic_on && (campaign_mode || firefight_mode));", lv)
+        self.assertIn("const int hens_on = ai_base && !(menu_dev_image && (dbg_bits & MENU_DBG_AI_HENS_EYES));", lv)   # default ON (her order 2026-12-07); ai_base = campaign / Firefight, no MP, no cinema
+        self.assertIn("amove_set_hens_ai(hens_on);", lv)
+        self.assertIn('v->debug_bits & MENU_DBG_AI_HENS_EYES ? "OFF" : "ON"', md)
         self.assertIn('*label = "AI HENS EYES";', md)
         note = "Enemies look ahead on flat floors. Not saved."
         self.assertIn('*note = "%s";' % note, md)

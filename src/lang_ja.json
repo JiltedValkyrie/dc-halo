@@ -8875,10 +8875,6 @@
    "tr": "長押し "
   },
   {
-   "text": "Hold %s to use your flashlight",
-   "tr": "%sの長押しで懐中電灯を使用"
-  },
-  {
    "text": "Hold on to something!",
    "tr": "何かに掴まれ!"
   },
@@ -20673,6 +20669,46 @@
   {
    "text": "The selected content is on Disc %u. Please insert it now.",
    "tr": "選択した内容はディスク %u にあります。ディスクをセットしてください。"
-  }
+  },
+{
+"text": "A: change it. Y: put this one back.",
+"tr": "A: 変更。Y: これを初期値に戻す。"
+},
+{
+"text": "LEFT / RIGHT: tap or hold. A: change it. Y: put this one back.",
+"tr": "左 / 右: タップかホールド。A: 変更。Y: これを初期値に戻す。"
+},
+{
+"text": "LEFT / RIGHT: pick what the hold does. A: keep it. B: cancel.",
+"tr": "左 / 右: ホールドの動作を選ぶ。A: 決定。B: キャンセル。"
+},
+{
+"text": "LEFT / RIGHT: pick what the tap does. A: keep it. B: cancel.",
+"tr": "左 / 右: タップの動作を選ぶ。A: 決定。B: キャンセル。"
+},
+{
+"text": "Y: only the hold goes back to %s. The tap stays.",
+"tr": "Y: ホールドだけ %s に戻る。タップはそのまま。"
+},
+{
+"text": "Y: only the tap goes back to %s. The hold stays.",
+"tr": "Y: タップだけ %s に戻る。ホールドはそのまま。"
+},
+{
+"text": "L TRIGGER",
+"tr": "Lトリガー"
+},
+{
+"text": "R TRIGGER",
+"tr": "Rトリガー"
+},
+{
+"text": "[Hold %s]",
+"tr": "[%s ホールド]"
+},
+{
+"text": "[Tap %s]",
+"tr": "[%s タップ]"
+}
 ]
 }

@@ -77,7 +77,8 @@ typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_CAMPAIGN_START, PAGE_S
                PAGE_THEME_ASK, PAGE_EXPERIENCE, PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_RECORDINGS, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS, PAGE_OP_ROSTER_NOTE, PAGE_OP_SQUAD_ASK, PAGE_AUDIO, PAGE_CONSOLE, PAGE_DEBUG } menu_page_t;   /* PAGE_OP_FIELDOPS (docs/archive/feature/VMU_MINIGAME.md): the FIELD OPS (VMU) report of the auto-check; B and A go back to the hub */   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
-       INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
+       INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128,   /* the L and R triggers (PAGE_VIDEO's tabs) */
+       INPUT_DEFAULT=256 };   /* Y (keyboard D): REMAP puts the highlighted slot back (#516) */
 typedef enum { MENU_SILENT=-1, MENU_MOVE, MENU_ACCEPT, MENU_BACK } menu_sound_t;
 /* Gameplay input options (CONTROLS page), read by the level viewer. */
 #define MENU_MP_NAME_LEN 8   /* UI-09 CUSTOMISE NAME (mp_name); in both ELFs: the campaign's settings save keeps it */
@@ -97,7 +98,14 @@ typedef struct {
     int8_t rod_rest[3];   /* the rod's low-passed vector held level, counts (X, Y, Z) */
 } controls_t;
 enum { CROW_SCHEME, CROW_SECOND_STICK, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_HEARTBEAT, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CROW_ROD, CONTROLS_ROWS };   /* SETTINGS > CONTROLS; WEAPON SHAKE (#173) moved to VIDEO > EFFECTS (#197) */
-#define REMAP_ROWS (ACT_COUNT + 1)   /* every action, then "restore this scheme" */
+#define REMAP_ROWS (ACT_COUNT + 1)   /* the action rows (KEYBOARD + MOUSE, DUAL STICK) or the button rows (CLASSIC, SOUTHPAW, #516: menu_remap_buttons), then "restore this scheme" */
+#define REMAP_BUTTONS 18             /* #516: the pad inputs a button row can be: the ten buttons, then the two sticks' directions */
+/* #516: CLASSIC and SOUTHPAW's REMAP page is one row per pad input with a TAP and a HOLD slot; the others keep one row per action. */
+static inline int menu_remap_by_button(int scheme) { return scheme == SCHEME_CLASSIC || scheme == SCHEME_FACE_MOVE; }
+/* The pad input (IN_PAD + ...) of button row r (0 .. REMAP_BUTTONS - 1): the D-pad, the triggers, the face buttons, the stick. */
+unsigned menu_remap_button_input(int row);
+/* The actions a slot can take, in the order LEFT / RIGHT steps through them: 0 is none, then each action the slot allows (a HOLD has no fire, zoom, move or look). Returns the count; out holds -1 / ACT_*. */
+int menu_remap_choices(int hold, int *out);
 
 /* Video options (VIDEO page), read by the menu scene, intro and level viewer. */
 typedef struct {
@@ -183,7 +191,7 @@ typedef struct {
 } video_t;
 enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_QUADS_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
        MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_BOULDER_HULLS = 8192u, MENU_DBG_REJECT_OFF = 16384u, MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,
-       MENU_DBG_GRENADE_FLEE = 65536u, MENU_DBG_DETOUR_MEMO = 131072u, MENU_DBG_AI_UNREACHABLE = 262144u, MENU_DBG_AI_SWARM = 524288u, MENU_DBG_AI_DETOUR_BUDGET = 1048576u, MENU_DBG_AI_SKIP_ASYNC = 2097152u, MENU_DBG_BSP_CHUNKS = 4194304u, MENU_DBG_AI_FAST_COLL = 8388608u /* set = AI FAST COLL OFF (default ON, 2026-12-05) */, MENU_DBG_AI_HENS_EYES = 16777216u };   /* #122: above MENU_DBG_ALL, so settings.c never saves or loads it: every boot starts OFF */   /* GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF and KEEP_ON are this session only (settings.c) */
+       MENU_DBG_GRENADE_FLEE = 65536u, MENU_DBG_DETOUR_MEMO = 131072u, MENU_DBG_AI_UNREACHABLE = 262144u, MENU_DBG_AI_SWARM = 524288u, MENU_DBG_AI_DETOUR_BUDGET = 1048576u, MENU_DBG_AI_SKIP_ASYNC = 2097152u, MENU_DBG_BSP_CHUNKS = 4194304u, MENU_DBG_AI_FAST_COLL = 8388608u /* set = AI FAST COLL OFF (default ON, 2026-12-05) */, MENU_DBG_AI_HENS_EYES = 16777216u /* set = AI HENS EYES OFF (default ON, 2026-12-07) */ };   /* #122: above MENU_DBG_ALL, so settings.c never saves or loads it: every boot starts OFF */   /* GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF and KEEP_ON are this session only (settings.c) */
 /* MULTIPLAYER (her order 2026-11-05: every debug enhancement and cheat is OFF in a match, a match shows debug INFORMATION only). INFO = the bits that only show or log:
  * MEMLOG, LOGSCREEN, KEEPNAMES (with DEBUG INFO, SERIAL LOG and UPFAILS, which are not bits). CHEAT = every other bit: they change what is drawn, simulated or given (HIDE_OFF, QUADS_OFF,
  * ROCKS_OFF, BALANCED_OFF, SPHERE_OFF, GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF, KEEP_ON), and with them the cards, FORCE RAM LADDER, TELEPORT and GIVE.
@@ -693,7 +701,8 @@ typedef struct {
     int pause_row, debug_info; /* diagnostics persistent. debug_info: 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
     int vmu_screen[VMU_SLOTS], vmu_row;  /* VMU SCREENS: the screens persistent (as saved: vmu_screen_effective says what shows), the cursor session only */
     uint8_t vmu_spare;   /* HALOCFG byte 314: the old VMU 3 / 4 nibbles as read, VMU_SPARE_CHOSEN after a pick, RESTORE DEFAULTS or migration */
-    int remap_row, remap_slot;      /* REMAP page cursor */
+    int remap_row, remap_slot;      /* REMAP page cursor; remap_slot 0 TAP, 1 HOLD on the button rows (the action rows: slot 1 / 2) */
+    int remap_pick, remap_choice;   /* #516: a slot's action is being picked (A opened it): remap_choice indexes menu_remap_choices */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */
     int remap_settle;               /* 1: a capture just ended; the menu sees no input until every button is let go (menu_remap_settle) */
     int wide_choice;                /* PAGE_WIDE_TEST: 0 ACCEPT CHANGES (left), 1 CANCEL (right; where the focus starts) */

@@ -192,6 +192,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "coll_prof.h"   /* the perf overlay's Collision and Models pages */
 #include "mover_prof.h"   /* ... and its Mover page */
 #include "catchup_cap.h"   /* F-FRAMETIME-CATCHUP: the adaptive catch-up cap, level.c ft_frame_end */
+static catchup_t catchup;   /* F-FRAMETIME-CATCHUP / F-ONE-TICK state (the block below, ft_frame_end); here so the SIM row can read it */
 #include "io_prof.h"       /* ... the game thread's disc time by caller (IOPROF rows, the IO ms on a Hitch row) */
 #include <stddef.h>
 #include "portal_adj.h"
@@ -1578,7 +1579,7 @@ static const mp_lift_t *mp_lift_rows;   /* the running match's lifts (level_mult
 static unsigned mp_lift_n;
 /* #499 (her order 2026-12-03: "we cannot have invisible / unsounded lifts") and F15.tele's cue for everyone: the lifts' glow and hum, the pads' flash. DEPARTURE (CE: the lifts are Halo 2 phantoms with no look or sound,
  * and the teleporter is heard and seen by the jumper only: game_engine.c:4502-4712): her ask. Resident assets only: vlight_halo discs (no bitmap), the plasma rifle's charge hum loop (block wpncharge, pitched down),
- * teleporter_activate. State below; draw next to draw_lift_halos, the hum next to mp_level_teleport. */
+ * teleporter_activate. State below; draw in mp_lift_fx_draw, the hum next to mp_level_teleport. */
 #define MP_TELE_FX 4
 static struct { float pos[3]; uint32_t tick; } mp_tele_fx[MP_TELE_FX];   /* the last jumps' two ends (a ring), a flash 12 game ticks long */
 static uint8_t mp_tele_fx_n;                                              /* flashes made this match */
@@ -2051,6 +2052,9 @@ static void decal_dist_row(const float pos[3], const float normal[3], int blood)
 void level_set_debug_info(int level) { show_stats=level<0?0:level>=DEBUG_INFO_TIERS?DEBUG_INFO_TIERS-1:level; fx_decal_hook=DEV_OVERLAYS && show_stats>=2 ? decal_dist_row : NULL; }   /* 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
 #define STATS_ASSETS 3
 #define STATS_FOGGY DEBUG_INFO_FOGGY
+#if DEV_OVERLAYS
+static uint32_t bsp_view_chunks, bsp_view_tris, bsp_view_verts, bsp_all_tris, bsp_all_verts;   /* ASSETS tier (DEV_OVERLAYS only): the world's chunks as submitted this frame; view = the base pass (no detail, lightmap, reflection or glass layer), all = every pass */
+#endif
 static asset_stats_t asset_stats;   /* ASSETS tier: the models drawn this frame, cleared by frame_counters_reset, filled only while show_stats == STATS_ASSETS */
 static uint32_t frame_triangles, frame_vertices, visible_clusters;
 static float fps_shown;
@@ -7200,7 +7204,17 @@ static void draw_chunk_ranked(const bsp_chunk *c) {
     const float rung = detail_mode && !cinema_mode ? ms * (nm_layer ? BSP_TORCH_Z_BIAS : BSP_LAYER_Z_BIAS) : ms;   /* F-DETAIL-TIE: env_reflect.h */
     if (nm_layer) { detail_spread = BSP_TORCH_SPREAD; detail_cap = BSP_TORCH_SPREAD_MAX; }
     strip_z_scale = sz * rung; emit_z_scale = ez * rung;
+#if DEV_OVERLAYS
+    if (show_stats == STATS_ASSETS) {   /* the ASSETS tier's BSP row: what the strip loop kept of this chunk (frame_triangles / frame_vertices already follow PVS, portals, chunk-vis, back faces and clipping) */
+        const uint32_t t0 = frame_triangles, v0 = frame_vertices;
+        const int base = !detail_mode && !world_env_mode && surf_xf_chunk != c;
+        draw_chunk(c);
+        bsp_all_tris += frame_triangles - t0; bsp_all_verts += frame_vertices - v0;
+        if (base) { bsp_view_chunks++; bsp_view_tris += frame_triangles - t0; bsp_view_verts += frame_vertices - v0; }
+    } else draw_chunk(c);
+#else
     draw_chunk(c);
+#endif
     strip_z_scale = sz; emit_z_scale = ez;
     detail_spread = BSP_DETAIL_SPREAD; detail_cap = BSP_DETAIL_SPREAD_MAX;
 }
@@ -12065,6 +12079,10 @@ static uint32_t vehicle_armed_types(void) {
 }
 
 /* One frame of the vehicles: reconcile, then the 30 Hz solver (vehicles_advance accumulates, 4 ticks at most). The focus is the player. */
+#if !DCE_MULTIPLAYER
+static void objpvs_refresh(void);   /* OBJPVS, beside world_coarse_vis */
+static void objpvs_reset(void);
+#endif
 static void vehicles_frame(float dt, float focus[3]) {
 #if DCE_MULTIPLAYER
     if (mp_level_guest()) { mp_level_vehicles_guest(dt, focus); return; }
@@ -12076,6 +12094,9 @@ static void vehicles_frame(float dt, float focus[3]) {
     if (!vehicle_ready || !coll_loaded()) { memset(actor_vehicle, 0, sizeof(actor_vehicle)); return; }
     vehicle_defs.armed_mask = vehicle_armed_types();   /* CE fidelity G / V1: an armed gun turret takes the player (vehicle_find_seat) */
     vehicles_reconcile();
+#if !DCE_MULTIPLAYER
+    objpvs_refresh();   /* OBJPVS: the vehicles out of the players' PVS run no physics (objects.c:4615-4650) */
+#endif
     int traces = 0;
     vehicle_world_t world = { vehicle_trace, NULL };
     /* VEHICLES P4: an actor in the driver seat of a Ghost or a Wraith drives it (actor_move_update -> unit_control -> unit_update copies the throttle and
@@ -19360,12 +19381,14 @@ static void actor_veil_frame(float dt) {
     ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);   /* #122 DEBUG RENDER: GRENADE FLEE (session only, default off: units ignore grenades) */
     const unsigned ai_base = (campaign_mode || firefight_mode) && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u;   /* F-AI-RELEASE-ON: the five ON in the campaign; Lead call 2026-12-05 (her order): FIREFIGHT and dev / PARITYTEST images too */
     const unsigned ai_bits = menu_dev_image ? ai_base & ~dbg_bits : ai_base;   /* a dev image's DEBUG > AI bit set = that switch OFF (session only, never saved) */
+    const int hens_on = ai_base && !(menu_dev_image && (dbg_bits & MENU_DBG_AI_HENS_EYES));   /* F-AI-HENS-EYES: ON by default in campaign + Firefight (her order 2026-12-07, release too); a dev image's DEBUG bit set = OFF (session only, never saved); player, MP and cinema exact */
     {   /* serial: the AI switches, on a change only (a load, the DEBUG rows) */
         static unsigned ai_shown = ~0u;
-        if (ai_bits != ai_shown) {
-            ai_shown = ai_bits;
-            printf("AI SWITCHES detour_memo %d unreachable %d swarm %d detour_budget %d skip_async %d\n", !!(ai_bits & MENU_DBG_DETOUR_MEMO), !!(ai_bits & MENU_DBG_AI_UNREACHABLE),
-                   !!(ai_bits & MENU_DBG_AI_SWARM), !!(ai_bits & MENU_DBG_AI_DETOUR_BUDGET), !!(ai_bits & MENU_DBG_AI_SKIP_ASYNC));
+        const unsigned ai_key = ai_bits | (hens_on ? 0x80000000u : 0u);
+        if (ai_key != ai_shown) {
+            ai_shown = ai_key;
+            printf("AI SWITCHES detour_memo %d unreachable %d swarm %d detour_budget %d skip_async %d hens_eyes %d\n", !!(ai_bits & MENU_DBG_DETOUR_MEMO), !!(ai_bits & MENU_DBG_AI_UNREACHABLE),
+                   !!(ai_bits & MENU_DBG_AI_SWARM), !!(ai_bits & MENU_DBG_AI_DETOUR_BUDGET), !!(ai_bits & MENU_DBG_AI_SKIP_ASYNC), hens_on);
         }
     }
     ai_set_unreachable((ai_bits & MENU_DBG_AI_UNREACHABLE) != 0);   /* #441 DEBUG AI > AI UNREACHABLE (session only, default off = today): OpenCE actor_perception_unreachable's 150 tick rule for the firing positions a unit could not walk to */
@@ -19374,7 +19397,7 @@ static void actor_veil_frame(float dt) {
     ai_set_infection_swarm((ai_bits & MENU_DBG_AI_SWARM) != 0);   /* #441 DEBUG AI > AI INFECTION SWARM (session only, default off = today): the infection form walks at its target in a direct vector, OpenCE actor_type_infection.c:643-657 */
     ai_set_detour_memo((ai_bits & MENU_DBG_DETOUR_MEMO) != 0);   /* #441 DEBUG AI > AI DETOUR MEMO (session only, default off = the detour rings, byte for byte) */
     amove_set_fast_ai(!(menu_dev_image && (dbg_bits & MENU_DBG_AI_FAST_COLL)) && !mp_mode && !cinema_mode && !cinematic_on && (campaign_mode || firefight_mode));   /* F-AI-FAST-COLL: ON by default (her console compare 2026-12-05, release too); the DEBUG bit set = OFF (exact); campaign + Firefight AI only; player and MP exact */
-    amove_set_hens_ai(menu_dev_image && (dbg_bits & MENU_DBG_AI_HENS_EYES) && !mp_mode && !cinema_mode && !cinematic_on && (campaign_mode || firefight_mode));   /* F-AI-HENS-EYES: campaign + Firefight AI only (user ruling 2026-11-27); player and MP exact */
+    amove_set_hens_ai(hens_on);   /* F-AI-HENS-EYES: campaign + Firefight AI only (user ruling 2026-11-27), default ON (her order 2026-12-07); player and MP exact */
     gameplay_set_move_groups(menu_dev_image && campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? (unsigned)((30 + menu_ai_move_hz_value() / 2) / menu_ai_move_hz_value()) : 1u);   /* #441 DEBUG AI > AI MOVE HZ: n = round(30 / Hz) (session only; 30 Hz = 1 = every tick, OpenCE: gameplay.c gp_move_groups) */
     gameplay_set_rate_tiers(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && rate_video_ok && menu_ai_move_hz_tiers());   /* F-AI-RATE-TIER (her order 2026-11-20): the enemy walk NEAR 30 / FAR 20 / SUPER FAR 10 Hz by range, drawn interpolated; on at Performance, Balanced and a hand mix, off at Fidelity and Xtreme; DEBUG AI MOVE HZ other than TIERS = off (a release image always TIERS) */
     bipmove_set_surface_reject(!(dbg_bits & MENU_DBG_REJECT_OFF));   /* DEBUG COMPARE: SURFACE REJECT OFF (session only, default off = the reject is ON): the exact early out of q_test_surface */
@@ -19963,6 +19986,45 @@ static void body_muzzle_capture(model_t *m, const placement_t *pl, const anim_ma
     gameplay_set_actor_muzzle(&gameplay, actor, world.elem + 9, weapon_kind);
 }
 
+/* #518: the integrated weapon's muzzle from the GAMEPLAY pose when the drawn one is stale (not drawn for more than HELD_MUZZLE_MAX_AGE ticks, or a card):
+ * the animator (a->anim, actor_fire) is current for every living actor (sync_actor_models), so pose it as body_test_slot does and take the body's `primary trigger`
+ * marker (weapons.c:2452; the Hunter's right forearm, node 26). Called by gameplay's shot (gameplay_muzzle_refresh) and the charge glow, only on a stale muzzle.
+ * RAM 0 (the muzzle cache and the model's trig fields); stack: one skin[ANIM_MAX_NODES], as body_test_slot. Serial: one MUZZLE POSE row a load (its time). */
+static int16_t actor_pl_index[GP_MAX_ACTORS];   /* the placement row sync_actor_models made for this actor slot this frame (checked against placements[].actor before use) */
+#if SERIAL_VERBOSE
+static struct { uint32_t calls, us, max_us, second; uint8_t rows; } muzzle_pose_stat;   /* MUZZLE POSE row: calls / total / max us a second, 30 rows a load */
+#endif
+static void actor_muzzle_refresh(int slot) {
+    if (DCE_MULTIPLAYER || slot < 0 || slot >= GP_MAX_ACTORS) return;   /* campaign ELF only: MP peers stay identical */
+    const gameplay_actor_t *a = &gameplay.actors[slot];
+    if (!a->occupied || a->state == GP_DEAD || a->weapon != GP_WEAPON_UNKNOWN || a->vlink != GP_VLINK_LINKED || (a->ai_flags & GP_AI_SEATED)) return;
+    const wpn_variant_t *v = wpn_variant_at(a->variant);
+    if (!v || v->hand_marker[0]) return;   /* integrated weapons only (capture_held's #350 gate) */
+    const int pi = actor_pl_index[slot];
+    if (pi < 0 || (uint32_t)pi >= placement_count || placements[pi].actor != slot) return;   /* no placement this frame: the head fallback stays */
+    const placement_t *pl = &placements[pi];
+    model_t *m = &models[pl->model];
+    if (!m->data || !m->graph || !m->rig || m->nodes > ANIM_MAX_NODES) return;
+#if SERIAL_VERBOSE
+    const uint64_t t0 = timer_us_gettime64();
+#endif
+    anim_mat_t skin[ANIM_MAX_NODES];
+    pose_actor(m, &a->anim, actor_fire[slot].id == a->id ? &actor_fire[slot] : NULL, a, skin);
+    body_muzzle_capture(m, pl, skin, slot, a->weapon);
+#if SERIAL_VERBOSE
+    const uint32_t us = (uint32_t)(timer_us_gettime64() - t0);
+    const uint32_t sec = gameplay.tick / 30u;
+    if (sec != muzzle_pose_stat.second) {   /* once a second while poses run, 30 rows a load */
+        if (muzzle_pose_stat.calls && muzzle_pose_stat.rows < 30u) {
+            muzzle_pose_stat.rows++;
+            printf("MUZZLE POSE %lu calls/s total %lu us max %lu us\n", (unsigned long)muzzle_pose_stat.calls, (unsigned long)muzzle_pose_stat.us, (unsigned long)muzzle_pose_stat.max_us);
+        }
+        muzzle_pose_stat.second = sec; muzzle_pose_stat.calls = muzzle_pose_stat.us = muzzle_pose_stat.max_us = 0;
+    }
+    muzzle_pose_stat.calls++; muzzle_pose_stat.us += us; if (us > muzzle_pose_stat.max_us) muzzle_pose_stat.max_us = us;   /* after the print: each second's totals are its own calls */
+#endif
+}
+
 /* #385 (Lead GO 2026-11-15; OpenCE units.c unit_throw_grenade_move_to_hand :7928 creates the grenade at the "left hand" marker when the wind-up ends, and holds it there to the release):
  * an actor in the wind-up of a throw holds its grenade card (grenade_models, resident for the thrown grenades) at the left hand marker of this frame's pose, looked up each time (no RAM kept).
  * No left hand marker on the model: the weapon hand's (hand_local, when resolved). DEPARTURE kept: the throw clip is not played (gameplay.c grenade_update), so the hand holds the card still.
@@ -20002,7 +20064,8 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     if (w == -2 && a->state != GP_DEAD && a->weapon == GP_WEAPON_UNKNOWN && a->vlink == GP_VLINK_LINKED && !(a->ai_flags & GP_AI_SEATED)) {   /* #350: an integrated weapon */
         const wpn_variant_t *v = wpn_variant_at(a->variant);
         const int ally = !gameplay_factions_hostile(&gameplay, a->faction, GP_PLAYER_FACTION);
-        if (v && !v->hand_marker[0] && (skin || !ally)) body_muzzle_capture((model_t *)m, pl, skin, pl->actor, a->weapon);   /* allies only from a posed body, as held_muzzle_capture */
+        (void)ally;
+        if (v && !v->hand_marker[0] && skin) body_muzzle_capture((model_t *)m, pl, skin, pl->actor, a->weapon);   /* #518: a posed body only; a card (no skin) leaves it to actor_muzzle_refresh, never the bind pose */
         return;
     }
     if (w == -2 || a->state == GP_DEAD || held_count >= GP_MAX_ACTORS) return;
@@ -22772,6 +22835,8 @@ static void draw_hunter_charge_glow(void) {
         if (!ct || !energy_charge_near(a->pos[0] - cam[0], a->pos[1] - cam[1], a->pos[2] - cam[2])) continue;
         if (verts_left < ENERGY_CHARGE_VERTS + ENERGY_HALO_VERTS || !fx_sheet_ready(FX_SHEET_FLASH)) { energy_drop_halo++; continue; }
         float m[3];
+        if (!(gameplay.actor_muzzle_tick[i] && gameplay.tick >= gameplay.actor_muzzle_tick[i] && gameplay.tick - gameplay.actor_muzzle_tick[i] <= HELD_MUZZLE_MAX_AGE))
+            actor_muzzle_refresh(i);   /* #518: the gameplay pose's trigger marker, not the ready point (a no-op in the MP ELF) */
         const uint32_t stamp = gameplay.actor_muzzle_tick[i];
         if (stamp && gameplay.tick >= stamp && gameplay.tick - stamp <= HELD_MUZZLE_MAX_AGE && gameplay.actor_muzzle_weapon[i] == a->weapon) memcpy(m, gameplay.actor_muzzle[i], sizeof(m));
         else {
@@ -23550,19 +23615,11 @@ static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {
     return n;
 }
 
-/* A50 GRAVITY LIFT AS HALOS (her decision 2026-10-29, Halo: DCE DEPARTURE): OpenCE's levels\a50\devices\grav_lift_particles emits ~150 live additive screen facing sprites (30 an
- * event, life 5 s, radius 0.6-0.7 wu): translucent fill the PVR pays up close (docs/PERF_NOTES.md "Particle fill budget"). The port draws LIFT_HALOS big soft SH4DER halos instead
- * (vlight_halo, the discs of the Warthog lights and Cortana's halos: 54 vertices each, 16 of them under a thousand vertices), rising along the column on the same 5 s cycle and
- * fading in and out like the sprites' fade (1.5 s in, 0.5 s out), pale blue-white. Its emitter is never run (att_update skips every emitter of the lift's model), so the particle
- * pool keeps its slots. The FX_FILL_SCREENS budget stays as the safety net for every other tagged sprite. Drawn with the vehicle lights in the FX pass. */
-#define LIFT_HALOS 16
+/* A50 AND D20 GRAVITY LIFT, NO PARTICLES (Halo: DCE DEPARTURE; her decision 2026-10-29 swapped the sprites for halos, her order 2026-12-07 removed the halos too, perf):
+ * OpenCE's levels\a50\devices\grav_lift_particles (d20 places it too) emits ~150 live additive screen facing sprites (30 an event, life 5 s, radius 0.6-0.7 wu):
+ * translucent fill the PVR pays up close (docs/PERF_NOTES.md "Particle fill budget"). The port draws only the lift's energy column (the BSP material); its emitter is
+ * never run (att_update skips every emitter of the lift's model, lift_model_find), so the particle pool keeps its slots. */
 #define LIFT_TAG_NAME "levels\\a50\\devices\\grav_lift_particles\\grav_lift_particles"
-#define LIFT_COLUMN_HEIGHT 24.5f   /* wu: the grav lift energy column's box (the BSP material 15 chunk, z 101 to 125.5) */
-#define LIFT_CYCLE_S 5.0f
-#define LIFT_HALO_RADIUS 0.9f
-#define LIFT_REACH 120.0f
-#define LIFT_FILL_SCREENS 1.5f     /* PORT: the discs of one frame cover at most this many screens (area pi r^2 each, the screen caps one disc): the 150 sprites they stand for are budgeted at FX_FILL_SCREENS 3 */
-#define LIFT_DISC_MAX_PX 160.0f    /* PORT: one disc's largest radius in pixels at 640 wide: a halo at the camera cannot cover the screen */
 static unsigned model_epoch;   /* KEEP ACROSS BSP: bumped when models[] slots are freed into holes (a filled hole keeps the array and the count) */
 static int lift_model_find(void) {   /* the model index of the lift scenery, -1 none; cached per load (models array identity, count and model_epoch) */
     static const void *key; static uint32_t key_count; static unsigned key_epoch; static int cached = -1;
@@ -23575,48 +23632,10 @@ static int lift_model_find(void) {   /* the model index of the lift scenery, -1 
     }
     return cached;
 }
-static void draw_lift_halos(void) {
-    if (CPERF_OFF(CP_LIGHTS) || (dbg_bits & MENU_DBG_LIFT_OFF)) return;   /* CINEMA PERF; DEBUG TOOLS HIDE GRAV LIFT */
-    const int lm = lift_model_find();
-    if (lm < 0 || !(walk_mode || cinema_mode) || verts_left <= 24 + 54 * LIFT_HALOS) return;
-    static const float rgb[3] = { 0.55f, 0.78f, 1.0f };
-    const float t = (float)(timer_ms_gettime64() % 1000000u) * 0.001f;
-    const float screen = 640.0f * rscale * 480.0f * rscale;
-    float fill_left = LIFT_FILL_SCREENS * screen;   /* px of disc area this frame */
-    for (uint32_t k = 0; k < placement_count; k++) {
-        const placement_t *pl = &placements[k];
-        if (pl->model != (uint16_t)lm || pl->hidden || pl->absent) continue;
-        const int c0 = pl->cluster;
-        if (c0 >= 0 && !(vis_bits[c0 >> 5] >> (c0 & 31) & 1u)) continue;   /* its cluster is not in view */
-        const float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1];
-        if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) > LIFT_REACH * LIFT_REACH) continue;
-        for (int h = 0; h < LIFT_HALOS; h++) {
-            const float phase = shz_fractf(t * (1.0f / LIFT_CYCLE_S) + (float)h * (1.0f / LIFT_HALOS));
-            const float age = phase * LIFT_CYCLE_S;
-            const float fade = age < 1.5f ? age * (1.0f / 1.5f) : age > LIFT_CYCLE_S - 0.5f ? (LIFT_CYCLE_S - age) * 2.0f : 1.0f;
-            const float ang = (float)h * 2.39996f;   /* golden angle: the halos spread round the axis */
-            const shz_sincos_t sc = shz_sincosf(ang);
-            const float ring = 0.9f * (0.4f + 0.6f * (float)((h * 7) % LIFT_HALOS) * (1.0f / LIFT_HALOS));
-            const float w[3] = { pl->pos[0] + sc.cos * ring, pl->pos[1] + sc.sin * ring, pl->pos[2] + phase * LIFT_COLUMN_HEIGHT };
-            float c[3];
-            to_camera(w, c);
-            if (c[2] <= near_z || c[2] >= FAR_Z) continue;
-            float radius = LIFT_HALO_RADIUS * (0.8f + 0.4f * fade);
-            const float px = radius * focal * shz_invf_fsrra(c[2]) * rscale;   /* the disc's radius on screen */
-            if (px > LIFT_DISC_MAX_PX * rscale) radius *= LIFT_DISC_MAX_PX * rscale / px;
-            const float r_px = shz_fminf(px, LIFT_DISC_MAX_PX * rscale);
-            const float area = shz_fminf(3.14159265f * r_px * r_px, screen);
-            if (area > fill_left) continue;   /* the frame's fill budget for the discs is spent */
-            fill_left -= area;
-            vlight_halo(c, radius, rgb, 0.45f * fade);
-        }
-    }
-}
-
 #if DCE_MULTIPLAYER
 /* #499 the hosted Halo 2 arenas' gravity lifts (mp_h2_lifts.h: Midship 0-4, Lockout 5-6, Cyclotron 7-12), table driven: a pale blue-white pad glow on the column's foot and MP_LIFT_HALOS soft discs rising along its push
- * direction on a MP_LIFT_CYCLE_S cycle (the a50 lift's halos, draw_lift_halos: vlight_halo discs, 54 vertices each, no bitmap). Only a lift within MP_LIFT_REACH wu of the camera draws; the frame's discs share
- * MP_LIFT_FILL_SCREENS of screen area (a50: 1.5) and no disc is wider than MP_LIFT_DISC_MAX_PX on screen. The pads' flash (F15.tele, mp_tele_fx) rides the same budget. Campaign: not compiled. */
+ * direction on a MP_LIFT_CYCLE_S cycle (vlight_halo discs, 54 vertices each, no bitmap). Only a lift within MP_LIFT_REACH wu of the camera draws; the frame's discs share
+ * MP_LIFT_FILL_SCREENS of screen area and no disc is wider than MP_LIFT_DISC_MAX_PX on screen. The pads' flash (F15.tele, mp_tele_fx) rides the same budget. Campaign: not compiled. */
 #define MP_LIFT_REACH 40.0f
 #define MP_LIFT_HALOS 3
 #define MP_LIFT_CYCLE_S 2.0f
@@ -24550,7 +24569,7 @@ static void att_update(float dt) {
             }
         }
         if (!alive) { att_running[i] = 0; continue; }   /* gone: it starts afresh when the object exists again (attachments_new) */
-        if (i < att_insts && att_owner[i] >= 0 && placements[att_owner[i]].model == (uint16_t)lift_model_find() && lift_model_find() >= 0) { att_running[i] = 0; continue; }   /* a50's lift: halos (draw_lift_halos), never sprites */
+        if (i < att_insts && att_owner[i] >= 0 && placements[att_owner[i]].model == (uint16_t)lift_model_find() && lift_model_find() >= 0) { att_running[i] = 0; continue; }   /* a50 / d20 lift: no particles (her order 2026-12-07) */
         const int c = att_cluster[i];
         if (c < 0 || !(vis_bits[c >> 5] >> (c & 31) & 1u)) { att_cull_cluster++; continue; }
         float at[3];
@@ -26927,7 +26946,6 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_projectiles()));
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_loot_beacons()));   /* FIREFIGHT: the loot's light shafts */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_vehicle_lights()));   /* the vehicles' headlights and taillights */
-        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lift_halos()));   /* a50's gravity lift: a few big soft halos instead of ~150 sprites */
 #if DCE_MULTIPLAYER
         PROFILE_JOB(FP_FX, FX_TIMED(2, mp_lift_fx_draw()));   /* #499: the hosted arenas' lifts (glow + rising halos) and the teleporters' flash */
 #endif
@@ -27403,7 +27421,7 @@ static void verbose_build(float y) {
     vb_row(y+126,line);
     unsigned dormant_actors=0;   /* PERF_PLAN phase 7: living resident actors asleep outside the player's PVS */
     for(int i=0;i<GP_MAX_ACTORS;i++) dormant_actors+=gameplay.actors[i].occupied && gameplay.actors[i].state!=GP_DEAD && gameplay.actors[i].dormant;
-    snprintf(line,sizeof(line),"SIM ai %lu gp %lu drop %lu dorm %u  MOVE %s %lu+%u mv %lu pr %luus rst %lu/%lu",(unsigned long)sim_ai_f,(unsigned long)sim_gp_f,(unsigned long)gameplay.dropped_ticks,dormant_actors,
+    snprintf(line,sizeof(line),"SIM ai %lu gp%c%lu drop %lu dorm %u MOVE %s %lu+%u mv %lu pr %luus rst %lu/%lu",(unsigned long)sim_ai_f,catchup.floor ? 'F' : ' ',(unsigned long)sim_gp_f,(unsigned long)gameplay.dropped_ticks,dormant_actors,
              amove_mode(),(unsigned long)(amove_f.moves+amove_f.settles-amove_f.player_steps),amove_f.player_steps>99u ? 99u : (unsigned)amove_f.player_steps,(unsigned long)amove_f.probes,(unsigned long)amove_f.us,(unsigned long)amove_f.resets,(unsigned long)amove_f.fallback_rows);   /* OpenCE mover (src/actor_mover.c) for the actors AND the player: mode (bip = OpenCE mover, old = the trace mover: no .dcm, a stale one or a short heap), actor steps this frame (+ gravity settles) + the player's steps (1 per frame while it walks on the mover), stateless probes, microseconds in it, state resets / rows that fell back to the GP kind */
     vb_row(y+140,line);
     snprintf(line,sizeof(line),"FXSPLIT update %.1f fx %.1f proj %.1f hud %.1f emit %.1f ms (last render)",fx_us_f[0]*.001f,fx_us_f[1]*.001f,fx_us_f[2]*.001f,fx_us_f[3]*.001f,fx_us_f[4]*.001f);
@@ -27601,6 +27619,12 @@ static void assets_build(float y) {
     snprintf(line,sizeof(line),"ASSETS %u models  %lu verts  %lu tris  (Nx placements, f far, ~ both)",n+(unsigned)asset_stats.over_models,
              (unsigned long)asset_stats.total_verts,(unsigned long)asset_stats.total_tris);
     vb_row(y,line);
+#if DEV_OVERLAYS
+    snprintf(line,sizeof(line),"BSP in view %lu chunks  %lu tris  %lu verts  (all passes %lu tris  %lu verts)",(unsigned long)bsp_view_chunks,(unsigned long)bsp_view_tris,
+             (unsigned long)bsp_view_verts,(unsigned long)bsp_all_tris,(unsigned long)bsp_all_verts);
+    vb_row(y+14.0f,line);
+    y+=14.0f;   /* the model rows start under it */
+#endif
     unsigned shown=0;
     for(unsigned row=0;row<ASSET_LIST_ROWS && shown<n;row++) {
         const int pair=shown+1<n;   /* the last row may hold one asset */
@@ -29591,6 +29615,9 @@ static void frame_counters_reset(void) {
     bsd_dstores = bsd_tries = bsd_held = bsd_packs = 0;
     bsd_up0 = prof_uploads; bsd_upf0 = prof_upload_fails;
     if (show_stats == STATS_ASSETS) asset_stats_clear(&asset_stats);
+#if DEV_OVERLAYS
+    if (show_stats == STATS_ASSETS) bsp_view_chunks = bsp_view_tris = bsp_view_verts = bsp_all_tris = bsp_all_verts = 0;
+#endif
     frame_triangles = 0;
     frame_vertices = 0;
     frame_chunks = 0;
@@ -31940,13 +31967,21 @@ static void camdiag_print(const char *why, uint64_t frame_us) {
  * gameplay_step_cap (gameplay.c: the ticks a frame may run) and sends ONE "CATCHUP" row (8 a session). The diagnostics below are compiled ONLY into SERIAL_VERBOSE images (PARITYTEST, debug): the per-frame
  * step and tick timing, the HITCHX rows of a hitch (> 100 ms) and the FRAMESUM row of 120 frames. A release image has none of that code (stubs). The HITCHX rows are built inside the hitch frame
  * into a small ring (FT_RING_LINES x FT_LINE B, malloc'd on the first hitch) and sent one a frame by ft_pump, never inside the frame that built them: 115200 baud is 1 KB in 94 ms. */
-static catchup_t catchup;
 static uint8_t catchup_rows;
 static void catchup_apply(void) {   /* the state changed: set the cap, one row (8 a session, every image) */
     const unsigned old = gameplay_step_cap;
+#if DCE_MULTIPLAYER
     gameplay_step_cap = catchup_cap(&catchup, GP_MAX_STEPS);
+#else
+    gameplay_step_cap = catchup_campaign_cap(&catchup);   /* F-ONE-TICK: 1, 2 under 15 fps */
+#endif
     if (catchup_rows >= 8u) return;
     catchup_rows++;
+#if !DCE_MULTIPLAYER
+    printf("CATCHUP cap %u -> %u: floor %s (frames %s %u ms)\n", old, gameplay_step_cap, catchup.floor ? "on" : "off", catchup.floor ? "over" : "under",
+           catchup.floor ? FLOOR_ENTER_US / 1000u : FLOOR_LEAVE_US / 1000u);   /* F-ONE-TICK */
+    return;
+#endif
     if (catchup.reduced)
         printf("CATCHUP cap %u -> %u: %lu frames over %u ms in %lu ms (mean %lu ms)\n", old, gameplay_step_cap, (unsigned long)catchup.slow_frames, CATCHUP_ENTER_US / 1000u,
                (unsigned long)(catchup.slow_us / 1000u), (unsigned long)(catchup.slow_us / 1000u / (catchup.slow_frames ? catchup.slow_frames : 1u)));
@@ -32231,7 +32266,11 @@ static void ft_frame_diag(const uint32_t f_us) {   /* the histogram, the 120-fra
 #endif
 static void ft_frame_end(void) {   /* the last thing a frame does, after frame_profile_finish and the hitch log */
     const uint32_t f_us = (uint32_t)frame_profile.last_total;
+#if DCE_MULTIPLAYER
     if (catchup_frame(&catchup, f_us)) catchup_apply();
+#else
+    if (catchup_floor_frame(&catchup, f_us)) catchup_apply();   /* F-ONE-TICK: the 2nd tick under 15 fps */
+#endif
     ft_frame_diag(f_us);
 }
 /* PHYSDIAG (diagnostic only, no gameplay change): every 120 frames at DEBUG INFO VERBOSE or higher (or -DCAMDIAG=1), the "Collision + physics" phase split by
@@ -34167,6 +34206,54 @@ static int world_coarse_vis(void *user,int a,int b) {
     if(ca<0 || cb<0 || (uint32_t)ca>=pvs_count || (uint32_t)cb>=pvs_count) return 1;
     return (int)(pvs[(uint32_t)ca*pvs_words+((uint32_t)cb>>5)]>>((uint32_t)cb&31u)&1u);
 }
+
+/* OBJPVS: OpenCE object PVS deactivation for the vehicles (objects/objects.c:4615-4650; every created object carries automatic deactivation, :3632). Once a second
+ * (the pace of the encounter activation pass, encounters.c:2301) and whenever the player's cluster changes, each created, unoccupied, uncarried vehicle whose cluster is not in the players' combined PVS (the player's row OR
+ * the activating object's, as a == -2 above) is deactivated: vehicle.c select_awake runs no physics for it. Not touched: a driven or ridden vehicle (DEPARTURE, Lead
+ * 2026-12-07: OpenCE turns automatic deactivation off only for the actor's own unit, ai/actors.c:3691, not its vehicle; an awake driver in a frozen vehicle strands), a carried one (a child, objects.c:4641), the baked ship paths (kinematic_pass: recordings and cutscene ships keep running,
+ * cutscene/recorded_animations.c:755), and the AI actors (their dormancy is gameplay.c tick_dormancy). Unknown cluster (no PVS, a probe in solid): active.
+ * A name still resolves to a deactivated vehicle (OpenCE keeps the object; only the update stops). OpenCE skips an object not connected to the map (objects.c:4626); a port vehicle with no cluster (outside the BSP) stays active, the same
+ * result: its state is never changed. RAM: 19 B static here + 8 B vehicle.c (also in the MP ELF) = 27 B, no cache (up to 36 point descents a refresh). */
+#if !DCE_MULTIPLAYER
+static uint64_t objpvs_mask;
+static uint32_t objpvs_changes,objpvs_at;
+static uint8_t objpvs_rows;
+static int16_t objpvs_me;   /* the player's cluster at the last refresh */
+static void objpvs_reset(void) {
+    vehicles_set_pvs_inactive(0);objpvs_mask=0;objpvs_changes=0;objpvs_at=0;objpvs_rows=0;objpvs_me=-1;
+    printf("OBJPVS on: vehicles out of the players' PVS run no physics\n");   /* once a load */
+}
+static void objpvs_refresh(void) {
+    if(pvs && vis_cluster_pvs!=pvs) { vis_cluster_pvs=pvs;vis_epoch++; }
+    const int me=pvs ? body_cluster(-1) : -1;   /* cached: a point descent only once the player moved 0.25 wu */
+    if(me==objpvs_me && (gameplay.tick%30u || gameplay.tick==objpvs_at)) return;   /* once a second (TICKS_PER_SECOND), or at once on a new player cluster; a paused game does not repeat it */
+    objpvs_at=gameplay.tick;objpvs_me=(int16_t)me;
+    uint64_t mask=0;
+    if(pvs && vehicle_ready) {
+        const int act=activating_cluster();
+        if(me>=0 && (uint32_t)me<pvs_count) {
+            for(int i=0;i<VEHICLE_MAX;i++) {
+                const vehicle_t *v=&vehicles.v[i];
+                if(!v->created || v->parent || v->driver>=0 || vehicle_occupied(v)) continue;
+                const int c=cluster_at(v->com);
+                if(c<0 || (uint32_t)c>=pvs_count) continue;
+                const uint32_t w=(uint32_t)c>>5,b=(uint32_t)c&31u;
+                if(pvs[(uint32_t)me*pvs_words+w]>>b&1u) continue;
+                if(act>=0 && (uint32_t)act<pvs_count && (pvs[(uint32_t)act*pvs_words+w]>>b&1u)) continue;
+                mask|=1ull<<i;
+            }
+        }
+    }
+    if(mask==objpvs_mask) return;
+    objpvs_changes++;objpvs_mask=mask;vehicles_set_pvs_inactive(mask);
+#if SERIAL_VERBOSE
+    if(objpvs_rows<8u) {   /* 8 a load, PARITYTEST / debug images */
+        unsigned n=0;for(uint64_t m=mask;m;m&=m-1u) n++;
+        objpvs_rows++;printf("OBJPVS map %d: %u vehicles inactive (change %lu)\n",(int)map_current(),n,(unsigned long)objpvs_changes);
+    }
+#endif
+}
+#endif
 
 /* gameplay.c find_hit asks world_trace_n for the hit and its normal, and on a hit asks world_trace_m for the struck surface's material along the SAME segment
  * at once (nothing moves in between): two BSP and device sweeps of one segment. OpenCE answers both from one test (physics/collisions.c:479 collision_test_vector
@@ -39890,6 +39977,7 @@ static void sync_actor_models(void) {
         if(placement_count>=placement_capacity) { if(!loading_error) printf("Actor placements full (%u of %u)\n",(unsigned)placement_count,(unsigned)placement_capacity);loading_error=1;return; }
         placement_t *p=&placements[placement_count++];
         memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=(int16_t)i;p->device=-1;p->scale=1;
+        actor_pl_index[i]=(int16_t)(p-placements);   /* #518: actor_muzzle_refresh finds it without a scan */
         /* the spawn's dce-map-editor LOD (campaign spawn flags bits 1-2; spawn id == row index, campaign.c validate) */
         if(a->id<campaign.spawn_count && campaign.spawns && campaign.spawns[a->id].id==a->id) {
             p->lod=(uint8_t)((campaign.spawns[a->id].flags&CAMPAIGN_SPAWN_LOD_MASK)>>CAMPAIGN_SPAWN_LOD_SHIFT);
@@ -40337,7 +40425,7 @@ static float reload_hold;
 static uint8_t swap_latched;
 static uint32_t drop_serial;
 
-static uint8_t reload_light_shared;   /* #276: the live map's reload button also holds the flashlight (controls_actions_share_input; KEYBOARD + MOUSE: R and Q, not shared) */
+static uint8_t reload_light_shared;   /* #276, #516: the live map's reload button also has a HOLD (controls_action_tap_deferred): the reload is the release of a short press (KEYBOARD + MOUSE: R alone, not shared) */
 static int reload_command(int held,float dt) {
     int tap=0;
     const int offer=swap_slot>=0 || skull_offer || skull_held;
@@ -44295,7 +44383,16 @@ resident_fallback:
 #endif
     load_files_report();
     io_prof_reset(&io_prof);io_prof.read_worst_us=0;   /* the load's reads are not the first frame's IO (IOPROF / Hitch rows, AUD IO) */
-    catchup_reset(&catchup);gameplay_step_cap=GP_MAX_STEPS;   /* F-FRAMETIME-CATCHUP: a new level starts at the full catch-up cap */
+    catchup_reset(&catchup);gameplay_step_cap=DCE_MULTIPLAYER ? GP_MAX_STEPS : 1u;   /* F-FRAMETIME-CATCHUP: a new level starts at the full catch-up cap (campaign: 1, F-ONE-TICK) */
+#if !DCE_MULTIPLAYER
+    objpvs_reset();   /* OBJPVS: every vehicle active at a load, one row */
+#endif
+#if !DCE_MULTIPLAYER
+    gameplay_muzzle_refresh = actor_muzzle_refresh;   /* #518: a stale muzzle is posed from the animator (campaign ELF only: MP peers stay identical) */
+#endif
+#if SERIAL_VERBOSE
+    memset(&muzzle_pose_stat, 0, sizeof(muzzle_pose_stat));
+#endif
     /* ... and the load's time is not the first frame's (b15 'Hitch #2 49333ms: update 38172' was the 49 s load counted as one frame): the frame clock starts here */
     memset(frame_profile.us, 0, sizeof(frame_profile.us)); frame_profile.start = frame_profile.last = timer_us_gettime64(); frame_profile.job = FP_UPDATE;
 #if DCE_OPENCE_WORLD_PROBE
@@ -44411,7 +44508,7 @@ resident_fallback:
         const controls_map_t *scheme_map=controls_effective_map(ctl->maps,ctl->scheme,&cin);   /* DUAL STICK on a pad without a second stick plays as CLASSIC (controls.h) */
         const int scheme_eff=controls_scheme_effective(ctl->scheme,&cin);   /* ... and CLASSIC + MOUSE with no mouse */
         hud_controls=scheme_map;
-        reload_light_shared=(uint8_t)controls_actions_share_input(scheme_map,ACT_RELOAD,ACT_FLASHLIGHT);   /* #276 */
+        reload_light_shared=(uint8_t)controls_action_tap_deferred(scheme_map,ACT_RELOAD);   /* #276, #516: the reload button also has a HOLD (its tap is the release) */
         ff_scheme_now=ctl->scheme;
         int ff_start_tap=0;
         const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame; HOLD B takes B out of cin.pad first */
@@ -44591,7 +44688,7 @@ resident_fallback:
                     if(fp_ready) fp_message(&fp,FP_MSG_MELEE);   /* the skull in hand too: the weapon's melee clip swings the arms and the skull rides the grip (F-SKULL-HELD-FIX) */
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4366) */
                 }
-                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw; #331: the ball (weapon flags 216, bit 6) too: a held skull throws nothing, OpenCE weapon_prevents_grenade_throwing */
+                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && !(reload_light_shared && ((co.held>>ACT_RELOAD)&1) && (swap_slot>=0 || skull_offer || skull_held || swap_latched || control_latch)) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw; #516: the grenade is the HOLD of the action button, so the hold that swaps for a weapon on the ground (or works a switch) is not a throw; #331: the ball (weapon flags 216, bit 6) too: a held skull throws nothing, OpenCE weapon_prevents_grenade_throwing */
                     /* units.c:4520-4634 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
 #if DCE_MULTIPLAYER
                     mp_fx_note(-1, NET_SNAP_EV_THROW);

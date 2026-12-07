@@ -57,7 +57,7 @@ class Pins(unittest.TestCase):
         self.assertIn("out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.hud_size & 3) << 4 | (m->heartbeat ? 0 : 0x80));", st)   # F-RUMBLE-HEARTBEAT: bit 7 = OFF   # #276: bit 6 RETIRED (AUTO FLASHLIGHT removed)   # #234 HUD SIZE: bits 4-5 (bits 0-3 shake / filter_asked / eye adapt kept)   # #218: bits 2-3 beside them   # #212: bit 1 beside it
         self.assertIn("m->weapon_shake = size > SETTINGS_SIZE_OPTIONAL_SHAKE ? !(data[SETTINGS_SIZE_OPTIONAL_SHAKE] & 1) : 1;", st)
         self.assertIn("m->video.hud_size = size > SETTINGS_SIZE_OPTIONAL_SHAKE && (data[SETTINGS_SIZE_OPTIONAL_SHAKE] >> 4 & 3) <= HUD_SIZE_MAX ? data[SETTINGS_SIZE_OPTIONAL_SHAKE] >> 4 & 3 : 0;", st)   # #234: bits 4-5 read back, an older save 0 (100 %)
-        self.assertIn("#define VERSION 44", st)   # no version step
+        self.assertIn("#define VERSION 45", st)   # no version step
 
     def test_fire_hook_first_person(self):
         lv = read("src/level.c")

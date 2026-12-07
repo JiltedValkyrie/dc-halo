@@ -58,7 +58,7 @@ class Wiring(unittest.TestCase):
     def test_actor_fire_starts_at_the_muzzle_unless_seated(self):
         src = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
         i = src.index("if (ai_fire_step(&a->fire")
-        block = src[i:i + 1400]
+        block = src[i:i + 1800]   # #518 added the stale-muzzle refresh
         self.assertIn("!seated &&", block)   # a seat keeps its own hand (9c P2)
         self.assertIn("held_muzzle_usable(g->tick", block)
         self.assertIn("held_ready_point(a->pos, actor_height_now(a), aim, a->yaw, muzzle)", block)   # no marker: past the hands, never the hip (2026-10-27)

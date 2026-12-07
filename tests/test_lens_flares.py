@@ -29,8 +29,8 @@ class LensFlareDraw(unittest.TestCase):
         self.assertNotIn("vlight_halo", fn)                         # not the 13 vertex halo
         self.assertIn("f->far_fade > 0.0f ? f->far_fade : LENS_FLARE_REACH", fn)   # the lens far fade is the reach
 
-    def test_called_in_the_translucent_pass_after_the_halos(self):
-        i = LEVEL.index("FX_TIMED(2, draw_lift_halos())")
+    def test_called_in_the_translucent_pass_after_the_vehicle_lights(self):
+        i = LEVEL.index("FX_TIMED(2, draw_vehicle_lights())")
         self.assertLess(i, LEVEL.index("FX_TIMED(2, draw_lens_flares())"))
         self.assertLess(LEVEL.index("FX_TIMED(2, draw_lens_flares())"), LEVEL.index("FX_TIMED(2, draw_plasma_floor())"))   # before the plasma floor (the sentinel beams moved before the particle pool)
 

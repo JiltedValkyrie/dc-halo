@@ -1221,6 +1221,36 @@ int main(void) {
     assert(m.controls.maps[SCHEME_DUAL_STICK].slot[ACT_JUMP][0].input == IN_PAD + PAD_A);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_CONTROLS && m.controls_row == CROW_REMAP);
+    {   /* #516: SOUTHPAW's REMAP is a row per pad button with a TAP and a HOLD slot: A opens a slot's list, LEFT / RIGHT steps it, A keeps, B cancels, Y puts that slot back */
+        controls_map_t *sp = &m.controls.maps[SCHEME_FACE_MOVE];
+        m.controls.scheme = SCHEME_FACE_MOVE;
+        controls_scheme_defaults(sp, SCHEME_FACE_MOVE);
+        m.remap_slot = 1;   /* a stale slot from another page: the page opens on the TAP */
+        tap(&m, INPUT_ACCEPT);
+        assert(m.page == PAGE_REMAP && m.remap_row == 0 && m.remap_slot == 0 && !m.remap_pick && menu_remap_button_input(0) == IN_PAD + PAD_DUP);
+        tap(&m, INPUT_RIGHT);
+        assert(m.remap_slot == 1);
+        tap(&m, INPUT_ACCEPT);
+        assert(m.remap_pick);
+        tap(&m, INPUT_BACK);
+        assert(!m.remap_pick && m.page == PAGE_REMAP && controls_button_action(sp, IN_PAD + PAD_DUP, 1) == ACT_FLASHLIGHT);   /* B cancels the list, not the page */
+        tap(&m, INPUT_ACCEPT);
+        tap(&m, INPUT_RIGHT);   /* past the last action: NONE */
+        m.dirty = 0;
+        tap(&m, INPUT_ACCEPT);
+        assert(!m.remap_pick && m.dirty && controls_button_action(sp, IN_PAD + PAD_DUP, 1) == -1 && controls_button_action(sp, IN_PAD + PAD_DUP, 0) == ACT_JUMP);
+        tap(&m, INPUT_DEFAULT);   /* Y: this slot back, the tap untouched */
+        assert(controls_button_action(sp, IN_PAD + PAD_DUP, 1) == ACT_FLASHLIGHT && controls_button_action(sp, IN_PAD + PAD_DUP, 0) == ACT_JUMP);
+        tap(&m, INPUT_LEFT);
+        assert(m.remap_slot == 0);
+        for (int i = 0; i < PAD_DIGITALS; i++) tap(&m, INPUT_DOWN);   /* the first stick direction: no hold slot */
+        assert(m.remap_row == PAD_DIGITALS && menu_remap_button_input(m.remap_row) == IN_PAD + PAD_LS_UP);
+        tap(&m, INPUT_RIGHT);
+        assert(m.remap_slot == 0);
+        tap(&m, INPUT_BACK);
+        assert(m.page == PAGE_CONTROLS);
+        m.controls.scheme = SCHEME_DUAL_STICK;
+    }
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_GUIDE);
@@ -1237,7 +1267,7 @@ int main(void) {
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && video_res_width[m.video.res_index] == 640);
     assert(video_res_width[0] == 320);   /* the 320x240 video mode */
     /* the tabs (menu.h video_tab_rows): at most 6 rows, QUALITY only on DISPLAY, every option on exactly one tab */
-    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 9 && video_tab_row_count[VIDEO_TAB_CAMERA] == 3 + (PVR_FX_SUBSET ? 2 : 0));   /* DISPLAY 8 rows (FILTER on EFFECTS since 2026-11-13), CAMERA 3 (#307; EYE ADAPT left the menu, her order 2026-11-20) */
+    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 8 && video_tab_row_count[VIDEO_TAB_CAMERA] == 1 && video_tab_rows[VIDEO_TAB_CAMERA][0] == VROW_CAMPAIGN_FOV);   /* DISPLAY 8 rows (FILTER on EFFECTS since 2026-11-13; ANTI-ALIASING gone 2026-12-05), CAMERA 1: FIELD OF VIEW alone (#307; BRIGHTNESS / CONTRAST #510 and VIGNETTE / GRAIN #511 gone) */
     assert(video_tab_row_count[VIDEO_TAB_DISTANCE] == 5 && video_tab_rows[VIDEO_TAB_DISTANCE][1] == VROW_OBJECT_DISTANCE && video_tab_rows[VIDEO_TAB_DISTANCE][2] == VROW_FAR_PROPS);
     /* FAR PROPS (user 2026-10-29): every preset ON, a new install ON, the row toggles and reads CUSTOM */
     for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].far_props == 1);
@@ -1289,8 +1319,8 @@ int main(void) {
         for (int r = 0; r < video_tab_row_count[t]; ++r) if (video_tab_rows[t][r] <= VROW_SHADER_LAST) seen[video_tab_rows[t][r]]++;
     }
     assert(seen[VROW_QUALITY] == 1);
-    for (int id = VROW_QUALITY + 1; id <= VROW_SHADER_LAST; ++id)   /* every option on exactly one tab, but the three SHINE rows (locked) and FLASHLIGHT ON OBJECTS (always on) are on none (her spec 2026-11-12) */
-        assert(seen[id] == (id == VROW_WALL_REFLECTIONS || id == VROW_VEHICLE_REFLECTIONS || id == VROW_ARMOUR_REFLECTIONS || id == VROW_FLASHLIGHT ? 0 : 1));   /* OBJECT LIGHTING: a row again (#437) */
+    for (int id = VROW_QUALITY + 1; id <= VROW_SHADER_LAST; ++id)   /* every option on exactly one tab, but the three SHINE rows (locked), FLASHLIGHT ON OBJECTS (always on) and ANTI-ALIASING (removed 2026-12-05) are on none (her spec 2026-11-12) */
+        assert(seen[id] == (id == VROW_WALL_REFLECTIONS || id == VROW_VEHICLE_REFLECTIONS || id == VROW_ARMOUR_REFLECTIONS || id == VROW_FLASHLIGHT || id == VROW_ANTI_ALIASING ? 0 : 1));   /* OBJECT LIGHTING: a row again (#437) */
     assert(tap(&m, INPUT_TAB_PREV) == MENU_MOVE && m.video_tab == VIDEO_TABS - 1 && m.video_row == 0);   /* L wraps to the last tab */
     assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.video_tab == VIDEO_TAB_DISPLAY);                    /* R wraps back */
     tap(&m, INPUT_UP);
@@ -1306,7 +1336,7 @@ int main(void) {
     tap(&m, INPUT_TAB_PREV);
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);
     /* QUALITY preset row: Balanced by default, LEFT/RIGHT step and stop at the ends, A wraps, any single change reads CUSTOM */
-    assert(m.video_row == 0 && video_preset_of(&m.video) == 1 && m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced and up: 2X */
+    assert(m.video_row == 0 && video_preset_of(&m.video) == 1 && m.video.anti_aliasing == VIDEO_AA_OFF);   /* ANTI-ALIASING 2X removed (2026-12-05): OFF on Balanced too */
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0 && m.video.anti_aliasing == VIDEO_AA_OFF);   /* Performance: OFF (v25: cheapest first) */
     assert(m.video.res_index == VIDEO_RES_DEFAULT && m.video.draw_distance == VIDEO_DRAW_DYNAMIC_STRONG && m.video.object_detail == VIDEO_OBJECT_DYNAMIC && m.video.particles == 0 &&   /* #333 (her b6): DYNAMIC (STRONG) draw distance; OBJECT DETAIL DYNAMIC (her rule 2026-11-15: two values) */
            m.video.flash_objects && m.video.detail_distance == 3 && video_detail_distance[3] == 9.0f &&   /* #333: 27 m detail (3 wu since v25); LIGHT ON OBJECTS ON (v43) */
@@ -1318,7 +1348,7 @@ int main(void) {
     tap(&m, INPUT_RIGHT);
     assert(video_preset_of(&m.video) == VIDEO_PRESET_DEFAULT && m.video.res_index == VIDEO_RES_DEFAULT && m.video.flash_objects &&
            m.video.reflection_environment == VIDEO_SHINE_LOCK_WALL && m.video.reflection_vehicles == VIDEO_SHINE_LOCK_VEHICLE && m.video.reflection_armour == VIDEO_SHINE_LOCK_ARMOUR &&   /* the locked SHINE (her spec 2026-11-12) */
-           m.video.anti_aliasing == VIDEO_AA_2X && m.video.armour_detail);
+           m.video.anti_aliasing == VIDEO_AA_OFF && m.video.armour_detail);
     assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY);   /* v44 (her spec 2026-11-20): FIDELITY is a preset again above BALANCED; XTREME stays out */
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* FIDELITY is the last preset */
     {   /* TEXTURE FILTER (her pick 2026-11-27): every preset sets FAKE AF; OFF and BILINEAR read CUSTOM */
@@ -1389,8 +1419,8 @@ int main(void) {
     for (int i = 0; i < 4; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.hud_size == 0);
     /* FILTER (#155): EFFECTS' last row since her order 2026-11-13 (DISPLAY row 8 before). OFF / CRT (FLATSCREEN) / AERIALS (was DAD'S TV) / REC ROOM (#199, was GRAMPA'S TV): LEFT / RIGHT stop at the ends, A wraps (as HUD MARGIN) */
-    assert(video_tab_rows[VIDEO_TAB_DISPLAY][5] == VROW_TEXTURE_FILTER && video_tab_rows[VIDEO_TAB_DISPLAY][6] == VROW_HUD_MARGIN && video_tab_rows[VIDEO_TAB_DISPLAY][7] == VROW_HUD_SIZE && video_tab_rows[VIDEO_TAB_DISPLAY][8] == VROW_DEFAULTS &&
-           video_tab_row_count[VIDEO_TAB_DISPLAY] == 9 && video_tab_rows[VIDEO_TAB_EFFECTS][video_tab_row_count[VIDEO_TAB_EFFECTS] - 1] == VROW_FILTER);
+    assert(video_tab_rows[VIDEO_TAB_DISPLAY][4] == VROW_TEXTURE_FILTER && video_tab_rows[VIDEO_TAB_DISPLAY][5] == VROW_HUD_MARGIN && video_tab_rows[VIDEO_TAB_DISPLAY][6] == VROW_HUD_SIZE && video_tab_rows[VIDEO_TAB_DISPLAY][7] == VROW_DEFAULTS &&
+           video_tab_row_count[VIDEO_TAB_DISPLAY] == 8 && video_tab_rows[VIDEO_TAB_EFFECTS][video_tab_row_count[VIDEO_TAB_EFFECTS] - 1] == VROW_FILTER);
     { menu_t f; menu_init(&f); assert(f.video.crt_filter == VIDEO_CRT_OFF && VIDEO_CRT_COUNT == 4); }   /* default OFF */
     vgo(&m, VROW_FILTER);
     assert(m.video.crt_filter == VIDEO_CRT_OFF);
@@ -1414,18 +1444,18 @@ int main(void) {
     menu_update(&m, 0, now += MENU_FILTER_POP_MS); assert(!m.filter_pop && m.video.crt_filter == VIDEO_CRT_TV);   /* gone by itself after 4 s */
     tap(&m, INPUT_DOWN); tap(&m, INPUT_UP); assert(!m.filter_pop);   /* no second show on the same stop */
     m.video.crt_filter = VIDEO_CRT_OFF;
-    /* #199 b5 v2 (her order): AERIALS plays without 2X, REC ROOM at 320x240; the stored values stay, the rows grey (nothing changes them) */
+    /* #199 b5 v2 (her order), RESOLUTION part: REC ROOM plays at 320x240; the stored values stay, the rows grey (nothing changes them). ANTI-ALIASING is never on (2X removed 2026-12-05), so AERIALS has nothing to grey */
     {
         menu_t g; menu_init(&g);
-        assert(g.video.anti_aliasing == VIDEO_AA_2X && g.video.res_index == VIDEO_RES_DEFAULT && video_aa_on(&g.video) && video_res_effective(&g.video) == VIDEO_RES_DEFAULT);
+        assert(g.video.anti_aliasing == VIDEO_AA_OFF && g.video.res_index == VIDEO_RES_DEFAULT && !video_aa_on(&g.video) && video_res_effective(&g.video) == VIDEO_RES_DEFAULT);
         for (int f = VIDEO_CRT_OFF; f < VIDEO_CRT_COUNT; f++) {
             g.video.crt_filter = f;
-            const int aer = f == VIDEO_CRT_TV, rec = f == VIDEO_CRT_GRAMPA;
-            assert(video_aa_on(&g.video) == !aer && video_aa_locked(&g.video) == aer && video_res_locked(&g.video) == rec);
-            assert(video_res_effective(&g.video) == (rec ? 0 : VIDEO_RES_DEFAULT) && g.video.res_index == VIDEO_RES_DEFAULT && g.video.anti_aliasing == VIDEO_AA_2X);
+            const int rec = f == VIDEO_CRT_GRAMPA;
+            assert(!video_aa_on(&g.video) && video_res_locked(&g.video) == rec);
+            assert(video_res_effective(&g.video) == (rec ? 0 : VIDEO_RES_DEFAULT) && g.video.res_index == VIDEO_RES_DEFAULT && g.video.anti_aliasing == VIDEO_AA_OFF);
         }
-        g.video.crt_filter = VIDEO_CRT_OFF; assert(video_aa_on(&g.video) && video_res_effective(&g.video) == VIDEO_RES_DEFAULT);   /* back: the player's own, nothing to restore */
-        g.video.res_index = VIDEO_RES_WIDE; assert(!video_aa_on(&g.video) && video_aa_locked(&g.video));
+        g.video.crt_filter = VIDEO_CRT_OFF; assert(!video_aa_on(&g.video) && video_res_effective(&g.video) == VIDEO_RES_DEFAULT);   /* back: the player's own, nothing to restore */
+        g.video.res_index = VIDEO_RES_WIDE; assert(!video_aa_on(&g.video));
         g.video.crt_filter = VIDEO_CRT_GRAMPA; assert(video_res_effective(&g.video) == 0);   /* REC ROOM wins over 768x480 */
     }
     m.video.crt_filter = VIDEO_CRT_TV;
@@ -1671,32 +1701,23 @@ int main(void) {
     for (int i = 0; i < 9; ++i) tap(&m, INPUT_RIGHT);
     assert(m.video.vehicle_particles == VIDEO_VEHICLE_PARTICLE_COUNT - 1 && video_vehicle_particle_pct[7] == 100);   /* and at OpenCE's counts */
     assert(m.video.flash_objects);   /* FLASHLIGHT ON OBJECTS: no row, ON for every preset (her spec 2026-11-12) */
-    vgo(&m, VROW_ANTI_ALIASING);   /* OFF, 2X; Balanced (this menu's preset) set 2X; DISPLAY, after FRAME RATE */
-    assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 4 && m.video.anti_aliasing == VIDEO_AA_2X);
-    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);
-    m.dirty = 0;
-    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.anti_aliasing == VIDEO_AA_OFF && m.dirty);
-    assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
-    /* #199 b5 v2: with AERIALS the row is greyed: no key changes it, the stored value stays */
-    tap(&m, INPUT_RIGHT); assert(m.video.anti_aliasing == VIDEO_AA_2X);
-    m.video.crt_filter = VIDEO_CRT_TV; m.dirty = 0;
-    assert(tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.video.anti_aliasing == VIDEO_AA_2X && !m.dirty);
-    m.video.crt_filter = VIDEO_CRT_GRAMPA;   /* REC ROOM keeps it live */
-    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.anti_aliasing == VIDEO_AA_OFF);
+    /* ANTI-ALIASING 2X removed (2026-12-05): no row on any tab, and the value stays OFF through every filter (AERIALS has nothing to grey) */
+    assert(m.video.anti_aliasing == VIDEO_AA_OFF && !video_aa_on(&m.video));
+    m.video.crt_filter = VIDEO_CRT_GRAMPA;   /* REC ROOM: RESOLUTION greyed (below) */
     vgo(&m, VROW_RESOLUTION); m.dirty = 0;   /* ... and greys RESOLUTION */
     { const int res = m.video.res_index; assert(tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.res_index == res && !m.dirty); }
     m.video.crt_filter = VIDEO_CRT_OFF;
     /* her order 2026-11-23: in a running game the rows that need a load are locked (menu_pause_locked: no key does anything, the saved value stays), QUALITY and RESTORE DEFAULTS leave them as they are; v2: FILTER joins (REC ROOM needs a load), OBJECT SHADOWS stays live except across the volume bit, FAR PROPS / BUMP lock in the campaign only */
     {
-        static const video_row_id_t held[] = { VROW_RESOLUTION, VROW_ANTI_ALIASING, VROW_FILTER, VROW_FAR_PROPS
+        static const video_row_id_t held[] = { VROW_RESOLUTION, VROW_FILTER, VROW_FAR_PROPS
 #if PVR_FX_SUBSET
                                               , VROW_NORMAL_MAPS   /* the EFFECTS row exists in the SH4DER subset only */
 #endif
         };
         const video_t keep = m.video;
-        assert(!menu_pause_locked(&m, VROW_ANTI_ALIASING));   /* on a title menu they act */
+        assert(!menu_pause_locked(&m, VROW_RESOLUTION) && !menu_pause_locked(&m, VROW_FILTER));   /* on a title menu they act */
         m.campaign_active = 1;
-        m.video.anti_aliasing = VIDEO_AA_2X; m.video.far_props = 0; m.video.crt_filter = VIDEO_CRT_GRAMPA;
+        m.video.far_props = 0; m.video.crt_filter = VIDEO_CRT_GRAMPA;
 #if PVR_FX_SUBSET
         m.video.fx_normal = 1;
 #endif
@@ -1709,7 +1730,7 @@ int main(void) {
         }
         assert(!menu_pause_locked(&m, VROW_OBJECT_SHADOWS) && !menu_pause_locked(&m, VROW_QUALITY) && !menu_pause_locked(&m, VROW_FRAME_RATE));
         menu_match_fx_off = 1;   /* OUTPOST / FIREFIGHT: FAR PROPS and BUMP are not read there, so no lock */
-        assert(!menu_pause_locked(&m, VROW_FAR_PROPS) && !menu_pause_locked(&m, VROW_NORMAL_MAPS) && menu_pause_locked(&m, VROW_ANTI_ALIASING));
+        assert(!menu_pause_locked(&m, VROW_FAR_PROPS) && !menu_pause_locked(&m, VROW_NORMAL_MAPS) && menu_pause_locked(&m, VROW_RESOLUTION));
         menu_match_fx_off = 0;
         {   /* OBJECT SHADOWS: the type steps live, the volume bit (video_shadow_volume) waits for the main menu */
             int first_vol = -1, first_no = -1;
@@ -1738,7 +1759,6 @@ int main(void) {
         m.campaign_active = 0;
         m.video = keep; m.dirty = 0;
     }
-    vgo(&m, VROW_ANTI_ALIASING);
     /* QUALITY lives on DISPLAY: switch back to apply a preset to every option. */
     vgo(&m, VROW_VEHICLE_PARTICLES);
     assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == 1);   /* SHADERS tab gone; the WATER RIPPLES row that stood here went 2026-12-02 */
@@ -1760,7 +1780,8 @@ int main(void) {
       vgo(&m, VROW_DIFFRACTION); tap(&m, INPUT_ACCEPT); assert(m.video.fx_diffraction == 0);   /* greyed with GODRAYS off: no change */
       vgo(&m, VROW_GODRAYS_ON); tap(&m, INPUT_ACCEPT); assert(m.video.fx_rays_on == 1 && m.video.fx_diffraction == 1); }
 #endif
-    /* #311: PERFORMANCE draws no post-processing layer and no live light: EYE ADAPT, BLOOM, GODRAYS, VIGNETTE, GRAIN OFF, OBJECT LIGHTING SIMPLE (the lightmap); BALANCED keeps FULL lights and bloom / godrays */
+    /* #311: PERFORMANCE draws no post-processing layer and no live light: EYE ADAPT, BLOOM, GODRAYS OFF, OBJECT LIGHTING SIMPLE (the lightmap); BALANCED keeps FULL lights and bloom / godrays.
+     * VIGNETTE and GRAIN are gone (#511): a stray value in either one changes no preset */
     { video_t p = m.video;
 #if PVR_FX_SUBSET
       p.fx_vig = p.fx_grain = 1;
@@ -1768,16 +1789,19 @@ int main(void) {
       video_apply_preset(&p, VIDEO_PRESET_PERFORMANCE);
       assert(p.eye_adapt == 0 && p.object_lighting == VIDEO_LIGHTING_LIGHTMAP && p.object_lighting != VIDEO_LIGHTING_LIGHTS_FULL && video_preset_of(&p) == VIDEO_PRESET_PERFORMANCE);
 #if PVR_FX_SUBSET
-      assert(p.fx_bloom_on == 0 && p.fx_rays_on == 0 && p.fx_vig == 0 && p.fx_grain == 1);   /* GRAIN stays the player's on PERFORMANCE too (her order 2026-11-15) */
-      p.fx_vig = 1; assert(video_preset_of(&p) == VIDEO_PRESET_CUSTOM);   /* the vignette switched on by hand: CUSTOM, never PERFORMANCE */
-      p.fx_vig = 0; p.fx_grain = 0; assert(video_preset_of(&p) == VIDEO_PRESET_PERFORMANCE);   /* GRAIN either way: still PERFORMANCE */
+      assert(p.fx_bloom_on == 0 && p.fx_rays_on == 0 && video_preset_of(&p) == VIDEO_PRESET_PERFORMANCE);   /* the stray VIGNETTE and GRAIN: still PERFORMANCE */
       p.fx_bloom_on = 1; assert(video_preset_of(&p) == VIDEO_PRESET_CUSTOM);
       video_apply_preset(&p, VIDEO_PRESET_DEFAULT); p.fx_vig = 1; assert(video_preset_of(&p) == VIDEO_PRESET_DEFAULT && p.fx_bloom_on == 0 && p.fx_rays_on == 0);   /* BALANCED: the lens rows stay the player's; #333 BLOOM / GODRAYS OFF */
 #endif
     }
     /* #510 (her order 2026-12-05): BRIGHTNESS / CONTRAST removed: no row on any tab, always 0 / 0 (neutral); menu_sanitize clears a stray value */
     for (int tb = 0; tb < VIDEO_TABS_ALL; tb++) for (int r = 0; r < VIDEO_TAB_MAX_ROWS; r++) assert(video_tab_rows[tb][r] != VROW_BRIGHTNESS && video_tab_rows[tb][r] != VROW_CONTRAST);
+    /* the same for the other removed picture options: ANTI-ALIASING (2X removed 2026-12-05) and VIGNETTE and GRAIN (#511) */
+    for (int tb = 0; tb < VIDEO_TABS_ALL; tb++) for (int r = 0; r < VIDEO_TAB_MAX_ROWS; r++) assert(video_tab_rows[tb][r] != VROW_ANTI_ALIASING && video_tab_rows[tb][r] != VROW_FX_VIG && video_tab_rows[tb][r] != VROW_FX_GRAIN);
     assert(m.video.grade_brightness == 0 && m.video.grade_contrast == 0);
+#if PVR_FX_SUBSET
+    assert(m.video.fx_vig == 0 && m.video.fx_grain == 0);   /* VIGNETTE and GRAIN removed: always 0 */
+#endif
     { menu_t s = m; s.video.grade_brightness = 4; s.video.grade_contrast = -3; menu_sanitize(&s); assert(s.video.grade_brightness == 0 && s.video.grade_contrast == 0); }
     m.video.grade_brightness = 3;   /* RESTORE DEFAULTS (below) gives 0 / 0 back */
     vgo(&m, VROW_WEAPON_SHAKE);   /* back to EFFECTS, the last tab */
@@ -1786,19 +1810,19 @@ int main(void) {
     tap(&m, INPUT_RIGHT);   /* from CUSTOM: Balanced */
     assert(video_preset_of(&m.video) == 1 && m.video.particles == VIDEO_PARTICLE_BALANCED && m.video.flash_objects &&
            m.video.reflection_armour == VIDEO_SHINE_LOCK_ARMOUR && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
-    assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* the preset sets it back */
+    assert(m.video.anti_aliasing == VIDEO_AA_OFF);   /* the preset keeps it OFF (2X removed 2026-12-05) */
     /* DISPLAY again; RESTORE DEFAULTS restores every tab's options (and the display ones), the last row of DISPLAY */
     m.video.particles = 0; m.video.reflection_vehicles = VIDEO_REFL_BASIC; m.video.draw_distance = 2;
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);
-    for (int i = 0; i < 8; ++i) tap(&m, INPUT_DOWN);
-    assert(m.video_row == 8 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
+    for (int i = 0; i < 7; ++i) tap(&m, INPUT_DOWN);
+    assert(m.video_row == 7 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* an action row: only A */
     m.video.crt_filter = VIDEO_CRT_TV;   /* FILTER is a video option too: RESTORE DEFAULTS sets it OFF */
     assert(m.weapon_shake == 0);   /* WEAPON SHAKE (#197): EFFECTS row, RESTORE DEFAULTS sets it ON */
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT && m.video.hud_size == 0 && m.video.crt_filter == VIDEO_CRT_OFF && m.weapon_shake == 1);
     assert(m.video.grade_brightness == 0 && m.video.grade_contrast == 0);   /* #510: RESTORE DEFAULTS gives neutral */
-    assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced's */
+    assert(m.video.anti_aliasing == VIDEO_AA_OFF);   /* Balanced's: OFF (2X removed 2026-12-05) */
     assert(m.video.draw_distance == VIDEO_DRAW_DEFAULT && m.video.object_detail == VIDEO_OBJECT_DETAIL_DEFAULT &&
            m.video.particles == VIDEO_PARTICLE_BALANCED && m.video.flash_objects &&
            m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT &&
@@ -1813,10 +1837,10 @@ int main(void) {
     m.video.reflection_environment = 7; m.video.reflection_vehicles = 7; m.video.reflection_armour = -2;
     m.video.object_lighting = 9; m.video.object_shadows = -3; m.video.anti_aliasing = 9;
     menu_sanitize(&m);
-    assert(m.video.res_index == VIDEO_RES_WIDE && m.video.anti_aliasing == VIDEO_AA_OFF);   /* 99 clamps to the last resolution, 768x480, which takes 2X anti-aliasing off */
+    assert(m.video.res_index == VIDEO_RES_WIDE && m.video.anti_aliasing == VIDEO_AA_OFF);   /* 99 clamps to the last resolution, 768x480 (no anti-aliasing there either) */
     m.video.res_index = VIDEO_RES_DEFAULT; m.video.anti_aliasing = 9;
     menu_sanitize(&m);
-    assert(m.video.anti_aliasing == VIDEO_AA_COUNT - 1);
+    assert(m.video.anti_aliasing == VIDEO_AA_OFF);   /* a stored value of any kind reads OFF: no 2X (removed 2026-12-05) */
     m.video.res_index = VIDEO_RES_COUNT - 1;
     assert(m.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && m.video.object_shadows == 0);   /* 9 clamps to the last stored value, LAMPS, which reads FULL (#282) */
     assert(m.video.res_index == VIDEO_RES_COUNT - 1 && m.video.hud_margin == HUD_MARGIN_MAX);
@@ -2003,8 +2027,8 @@ int main(void) {
     assert(video_preset_match(&m.video, 2) == VIDEO_PRESET_PERFORMANCE && m.video.res_index == 0 && m.page == PAGE_VIDEO);
     tap(&m, INPUT_RIGHT);
     assert(video_preset_match(&m.video, 2) == VIDEO_PRESET_DEFAULT && m.video.res_index == 0);   /* FIDELITY and XTREME are gone (her spec 2026-11-12): BALANCED is the last preset */
-    m.video.res_index = 1; m.video_row = 8;   /* RESTORE DEFAULTS keeps the running game's resolution */
-    assert(video_tab_rows[0][8] == VROW_DEFAULTS);
+    m.video.res_index = 1; m.video_row = 7;   /* RESTORE DEFAULTS keeps the running game's resolution */
+    assert(video_tab_rows[0][7] == VROW_DEFAULTS);
     tap(&m, INPUT_ACCEPT);
     assert(video_preset_match(&m.video, 2) == VIDEO_PRESET_DEFAULT && m.video.res_index == 1 && m.page == PAGE_VIDEO);
     m.video.res_index = 0; tap(&m, INPUT_ACCEPT);
@@ -2026,19 +2050,18 @@ int main(void) {
     }
     /* 768x480 WIDE: a test first, the value only on ACCEPT; 2X anti-aliasing forced off and greyed; the shape loses 4:3 */
     {
-        menu_init(&m); m.page = PAGE_VIDEO; m.video_row = 2; m.video.anti_aliasing = VIDEO_AA_2X;   /* DISPLAY row 2: RESOLUTION */
+        menu_init(&m); m.page = PAGE_VIDEO; m.video_row = 2; m.video.anti_aliasing = VIDEO_AA_OFF;   /* DISPLAY row 2: RESOLUTION (ANTI-ALIASING is OFF, 2X removed 2026-12-05) */
         tap(&m, INPUT_RIGHT);
-        assert(m.wide_test == 1 && m.video.res_index == 1 && m.video.anti_aliasing == VIDEO_AA_2X && !m.dirty);   /* ... then the test is asked for, nothing set */
+        assert(m.wide_test == 1 && m.video.res_index == 1 && m.video.anti_aliasing == VIDEO_AA_OFF && !m.dirty);   /* ... then the test is asked for, nothing set */
         menu_wide_result(&m, 0);   /* cancelled / timed out */
-        assert(!m.wide_test && m.video.res_index == 1 && m.video.anti_aliasing == VIDEO_AA_2X && !m.dirty);
+        assert(!m.wide_test && m.video.res_index == 1 && m.video.anti_aliasing == VIDEO_AA_OFF && !m.dirty);
         m.video.widescreen = VIDEO_SHAPE_43;
         m.wide_test = 1;
         menu_wide_result(&m, 1);
         assert(!m.wide_test && m.video.res_index == VIDEO_RES_WIDE && m.video.anti_aliasing == VIDEO_AA_OFF && m.video.widescreen == VIDEO_SHAPE_1610 && m.dirty);
         tap(&m, INPUT_RIGHT);
         assert(m.video.res_index == VIDEO_RES_WIDE && !m.wide_test);   /* the end of the list */
-        /* AA row is dead at 768x480; SCREEN SHAPE (row 1) offers 16:10 and 16:9 only */
-        vgo(&m, VROW_ANTI_ALIASING);
+        /* RESOLUTION (row 2) is at its end, and A does nothing on it; SCREEN SHAPE (row 1) offers 16:10 and 16:9 only. ANTI-ALIASING is gone and stays OFF */
         assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.video.anti_aliasing == VIDEO_AA_OFF);
         m.video_tab = VIDEO_TAB_DISPLAY; m.video_row = 1;
         tap(&m, INPUT_LEFT);

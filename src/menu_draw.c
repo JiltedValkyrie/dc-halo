@@ -1386,7 +1386,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
         case VROW_DEBUG_AI_HENS_EYES:   /* F-AI-HENS-EYES */
             *label = "AI HENS EYES";
             *note = "Enemies look ahead on flat floors. Not saved.";
-            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_HENS_EYES ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_HENS_EYES ? "OFF" : "ON"); break;   /* ON by default (2026-12-07): the bit set = OFF */
         case VROW_DEBUG_GRENADE_FLEE:
             *label = "GRENADE FLEE";
             *note = "Enemies dive or run from a live grenade. Uses more CPU. At once.";
@@ -4493,9 +4493,6 @@ static void page_guide(page_t *p, const menu_t *m) {
         char binding[64];
         int col = a / 6, base = 178 + (a % 6) * 38, x = LIST_X + col * (col_w + 12);
         controls_binding_text(map, a, binding, sizeof(binding));
-        const int shared = (a == ACT_CROUCH || a == ACT_SWITCH_WEAPON) && controls_actions_share_input(map, ACT_CROUCH, ACT_SWITCH_WEAPON);   /* one button, tap crouch / hold swap (controls.h CONTROLS_TAP_TIME) */
-        if (shared && strlen(binding) + 8 < sizeof(binding)) strncat(binding, LT(a == ACT_CROUCH ? " (TAP)" : " (HOLD)"), sizeof(binding) - 1 - strlen(binding));
-        if ((a == ACT_FLASHLIGHT || a == controls_light_partner(map)) && controls_light_partner(map) >= 0 && strlen(binding) + 8 < sizeof(binding)) strncat(binding, LT(a == ACT_FLASHLIGHT ? " (HOLD)" : " (TAP)"), sizeof(binding) - 1 - strlen(binding));   /* #276 / #292: tap melee (or reload) / hold the flashlight, as the crouch / swap pair */
         mw_text_fit(s, MW_FONT_ITEM, x, base, controls_action_name(a), MW_ITEM, col_w, MD_ROW_SCALE, 72, 0);
         mw_text_fit(s, MW_FONT_SMALL, x, base + 16, binding, MW_VALUE, col_w, 100, 80, 0);
     }
@@ -4742,6 +4739,22 @@ static void binding_name(const controls_binding_t *b, char *name, size_t cap) {
     } else controls_input_name_lang(b->input, name, cap);
 }
 
+/* #516: a button row's name: the D-pad, the triggers, the face buttons, the stick */
+static const char *remap_button_name(int row, char *buf, size_t cap) {
+    const unsigned in = menu_remap_button_input(row);
+    if (in == IN_PAD + PAD_L) return LT("L TRIGGER");
+    if (in == IN_PAD + PAD_R) return LT("R TRIGGER");
+    controls_input_name_lang(in, buf, cap);
+    return buf;
+}
+
+static void remap_slot_word(const char *t, char *out, size_t cap) {
+    while (*t == ' ' || *t == '(') t++;
+    size_t n = 0;
+    while (t[n] && t[n] != ')' && n + 1 < cap) { out[n] = t[n]; n++; }
+    out[n] = 0;
+}
+
 #define REMAP_VISIBLE 9
 #define REMAP_PITCH 26
 static void page_remap(page_t *p, const menu_t *m) {
@@ -4751,10 +4764,12 @@ static void page_remap(page_t *p, const menu_t *m) {
     const int visible = md_panel ? 6 : REMAP_VISIBLE, pitch = md_panel ? PANEL_PITCH : REMAP_PITCH;   /* the panel: six actions, the slots under them */
     if (md_panel) md_net_shown = 1;   /* the scheme name takes the header end: no version here */
     mw_text_fit(s, MW_FONT_SMALL, LIST_X + p->header_w + 12, md_panel ? 134 : HEADER_BASE, controls_scheme_name(m->controls.scheme), MW_MUTE, LIST_X + LIST_W + 14 - 8 - (LIST_X + p->header_w + 12), 100, 70, 0);   /* beside the header, inside the panel */
+    const int by_button = menu_remap_by_button(m->controls.scheme);   /* #516: CLASSIC and SOUTHPAW: a row per button, a TAP and a HOLD slot */
     const int first = mw_window_first(m->remap_row, visible, REMAP_ROWS);
     for (int k = 0; k < visible && first + k < REMAP_ROWS; k++) {
         const int row = first + k;
-        list_row(p, k, row == ACT_COUNT ? "RESTORE THIS SCHEME" : controls_action_name(row), NULL, row == m->remap_row);
+        char bname[24];
+        list_row(p, k, row == ACT_COUNT ? "RESTORE THIS SCHEME" : by_button ? remap_button_name(row, bname, sizeof(bname)) : controls_action_name(row), NULL, row == m->remap_row);
     }
     mw_scrollbar_t bar;
     mw_scrollbar_layout(&bar, md_panel ? PANEL_PAGE_W - 6 : LIST_X + LIST_W + 4, p->list_top - (md_panel ? PANEL_ROW_OFF : 18), visible * pitch - 4, first, visible, REMAP_ROWS);
@@ -4766,27 +4781,54 @@ static void page_remap(page_t *p, const menu_t *m) {
         if (!md_panel) mw_wrap(s, MW_FONT_ITEM, CARD_X, top + 54, "RESTORE THIS SCHEME", MW_HEAD, CARD_W, 22, 2, 100);
         mw_wrap(s, MW_FONT_SMALL, CARD_X, md_panel ? top + 58 : top + 100, "Put every button of this scheme back to its default.", MW_BODY, CARD_W, 16, 3, 100);
     } else {
-        if (!md_panel) mw_text_fit(s, MW_FONT_ITEM, CARD_X, top + 54, controls_action_name(m->remap_row), MW_HEAD, CARD_W, 100, 75, 0);
+        char bname[24];
+        if (!md_panel) mw_text_fit(s, MW_FONT_ITEM, CARD_X, top + 54, by_button ? remap_button_name(m->remap_row, bname, sizeof(bname)) : controls_action_name(m->remap_row), MW_HEAD, CARD_W, 100, 75, 0);
         const controls_map_t *map = &m->controls.maps[m->controls.scheme];
+        const unsigned button = by_button ? menu_remap_button_input(m->remap_row) : 0;
         for (int slot = 0; slot < CONTROLS_SLOTS; slot++) {
-            char name[40];
+            char name[40], tag[48];
             const int active = slot == m->remap_slot, y = top + 100 + slot * (md_panel ? 50 : 58);
-            binding_name(&map->slot[m->remap_row][slot], name, sizeof(name));
+            const int no_hold = by_button && slot == 1 && m->remap_row >= PAD_DIGITALS;   /* a stick direction has only a TAP */
+            tag[0] = 0;
+            if (by_button) {   /* the action the slot does, and what the scheme's default would put there */
+                int act = controls_button_action(map, button, slot);
+                const int def = controls_button_default(m->controls.scheme, button, slot);
+                if (m->remap_pick && active) { int choices[ACT_COUNT + 1]; const int n = menu_remap_choices(slot, choices); act = choices[m->remap_choice % n]; }   /* the picker shows the one it is on */
+                if (no_hold) lang_snprintf(name, sizeof(name), "-");
+                else lang_snprintf(name, sizeof(name), "%s", act >= 0 ? LT(controls_action_name(act)) : "-");
+                if (!no_hold) { if (act == def) lang_snprintf(tag, sizeof(tag), "%s", LT("DEFAULT")); else lang_snprintf(tag, sizeof(tag), "%s: %s", LT("DEFAULT"), def >= 0 ? LT(controls_action_name(def)) : "-"); }
+            } else binding_name(&map->slot[m->remap_row][slot], name, sizeof(name));
             const uint32_t edge = active && !md_panel ? MW_ACCENT : mw_theme->hair;   /* pass 2 (Gouache): a hairline box, no filled panel */
             s->rect(s->user, CARD_X, y - 18, CARD_W, 1, edge); s->rect(s->user, CARD_X, y + 23, CARD_W, 1, edge);
             s->rect(s->user, CARD_X, y - 18, 1, 42, edge); s->rect(s->user, CARD_R - 1, y - 18, 1, 42, edge);
-            char label[8];
-            lang_snprintf(label, sizeof(label), "SLOT %d", slot + 1);
+            char label[24];
+            if (by_button) remap_slot_word(LT(slot ? " (HOLD)" : " (TAP)"), label, sizeof(label));   /* the guide's " (TAP)" / " (HOLD)" words, without their brackets */
+            else lang_snprintf(label, sizeof(label), "SLOT %d", slot + 1);
             s->text(s->user, MW_FONT_SMALL, CARD_X + 10, y - 2, label, MW_MUTE, 100);
+            if (tag[0]) mw_text_right(s, MW_FONT_SMALL, CARD_R - 10, y - 2, tag, MW_MUTE, 100);
             mw_text_fit(s, MW_FONT_ITEM, CARD_X + 10, y + 17, name, active ? MW_WHITE : MW_BODY, CARD_W - 20 - (active ? 36 : 0), 100, 75, 0);
-            if (active && md_panel) { s->rect(s->user, CARD_X, y - 18, 3, 42, MW_ACCENT); mw_text_right(s, MW_FONT_SMALL, CARD_R - 10, y + 17, "< >", MW_MUTE, 100); }   /* UI-11: a hair box, the accent bar at its left */
+            if (m->remap_pick && active && by_button) { mw_text_right(s, MW_FONT_SMALL, CARD_R - 10, y + 17, "< >", MW_ACCENT, 100); }   /* the picker: LEFT / RIGHT step through the actions */
+            else if (active && md_panel) { s->rect(s->user, CARD_X, y - 18, 3, 42, MW_ACCENT); mw_text_right(s, MW_FONT_SMALL, CARD_R - 10, y + 17, "< >", MW_MUTE, 100); }   /* UI-11: a hair box, the accent bar at its left */
             else if (active) { mw_chevron(s, CARD_R - 26, y - 2, 10, MW_LEFT, MW_ACCENT); mw_chevron(s, CARD_R - 14, y - 2, 10, MW_RIGHT, MW_ACCENT); }
         }
-        if (m->remap_capture) mw_wrap(s, MW_FONT_SMALL, CARD_X, md_panel ? top + 50 : top + 240, "PRESS THE NEW BUTTON, KEY OR MOUSE ...  START / ESC: CLEAR", MW_ACCENT,   /* DOSSIER: a prompt, not a failure: paper */ CARD_W, 16, 3, 100);
-        else mw_wrap(s, MW_FONT_SMALL, CARD_X, md_panel ? top + 50 : top + 240, mw_keyboard_keys() ? "LEFT / RIGHT: slot 1 or 2. ENTER: change it, then press the new button." : "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.", MW_BODY, CARD_W, 16, 3, 100);
+        const int note_y = md_panel ? top + 50 : top + 240;
+        if (m->remap_capture) mw_wrap(s, MW_FONT_SMALL, CARD_X, note_y, "PRESS THE NEW BUTTON, KEY OR MOUSE ...  START / ESC: CLEAR", MW_ACCENT,   /* DOSSIER: a prompt, not a failure: paper */ CARD_W, 16, 3, 100);
+        else if (by_button && m->remap_pick) mw_wrap(s, MW_FONT_SMALL, CARD_X, note_y, m->remap_slot ? "LEFT / RIGHT: pick what the hold does. A: keep it. B: cancel." : "LEFT / RIGHT: pick what the tap does. A: keep it. B: cancel.", MW_ACCENT, CARD_W, 16, 3, 100);
+        else if (by_button) {   /* Y puts back only the slot the cursor is on: once it differs from the default the note says which and what it goes back to */
+            const int act = controls_button_action(map, button, m->remap_slot), def = controls_button_default(m->controls.scheme, button, m->remap_slot);
+            char note[96];
+            if (act != def) lang_snprintf(note, sizeof(note), m->remap_slot ? "Y: only the hold goes back to %s. The tap stays." : "Y: only the tap goes back to %s. The hold stays.", def >= 0 ? LT(controls_action_name(def)) : "-");
+            else lang_snprintf(note, sizeof(note), m->remap_row >= PAD_DIGITALS ? "A: change it. Y: put this one back." : "LEFT / RIGHT: tap or hold. A: change it. Y: put this one back.");
+            mw_wrap(s, MW_FONT_SMALL, CARD_X, note_y, note, MW_BODY, CARD_W, 16, 3, 100);
+        }
+        else mw_wrap(s, MW_FONT_SMALL, CARD_X, note_y, mw_keyboard_keys() ? "LEFT / RIGHT: slot 1 or 2. ENTER: change it, then press the new button." : "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.", MW_BODY, CARD_W, 16, 3, 100);
     }
     static const mw_hint_t hints[3] = { { MW_BTN_UPDOWN, "ACTION" }, { MW_BTN_A, "CHANGE" }, { MW_BTN_B, "BACK" } };
-    footer(p, hints, m->remap_capture ? 0 : 3, m->remap_capture ? "WAITING FOR AN INPUT" : NULL, 0);
+    static const mw_hint_t hints_button[3] = { { MW_BTN_A, "CHANGE" }, { MW_BTN_Y, "DEFAULT" }, { MW_BTN_B, "BACK" } };
+    static const mw_hint_t hints_pick[2] = { { MW_BTN_A, "KEEP" }, { MW_BTN_B, "CANCEL" } };
+    if (by_button && m->remap_pick) footer(p, hints_pick, 2, NULL, 0);
+    else if (by_button) footer(p, hints_button, 3, NULL, 0);
+    else footer(p, hints, m->remap_capture ? 0 : 3, m->remap_capture ? "WAITING FOR AN INPUT" : NULL, 0);
 }
 
 /* DISCOGRAPHY (a Halo: DCE extra): PLAY ALL and the albums, an album's tracks, the player (src/discography.h, discog_player.h). The track's title is shown exactly as

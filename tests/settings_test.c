@@ -46,6 +46,7 @@ int main(void) {
     a.music_enabled = 0; a.music_volume = 3; a.effects_enabled = 0;
     a.controls.scheme = SCHEME_FACE_MOVE; a.controls.invert_y = 1; a.controls.look_sens = 9;
     controls_bind(&a.controls.maps[SCHEME_FACE_MOVE], ACT_JUMP, 1, IN_KEY + KEY_SPACE);
+    a.controls.maps[SCHEME_DUAL_STICK].slot[ACT_GRENADE][0].modifier = IN_PAD + PAD_R;   /* a chord (no default uses one since #516) */
     controls_bind(&a.controls.maps[SCHEME_KEY_MOUSE], ACT_FIRE, 0, IN_MOUSE + MOUSE_BTN_MIDDLE);
     a.video.hud_margin = 3;
     a.video.hud_size = 2;   /* HUD SIZE: byte 344 bits 4-5 */
@@ -72,16 +73,16 @@ int main(void) {
         assert(settings_unpack(&tr, tb, sizeof(tb)) == 0 && tr.theme == 0 && tr.theme_asked == 1);
         assert(settings_unpack(&tr, tb, SETTINGS_SIZE_V42 - 1) == 0 && tr.theme == 0 && tr.theme_asked == 1);
     }
-    assert((blob[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK) == 3 && blob[4] == 44 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 3);
+    assert((blob[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK) == 3 && blob[4] == 45 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 3);
     a.unlocks = 0; settings_pack(&a, blob); settings_unpack(&b, blob, sizeof(blob));
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_JUMP][1].input == IN_KEY + KEY_SPACE);
-    assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_GRENADE][0].modifier == IN_PAD + PAD_DRIGHT);
+    assert(b.controls.maps[SCHEME_DUAL_STICK].slot[ACT_GRENADE][0].modifier == IN_PAD + PAD_R && b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_GRENADE][0].input == ((IN_PAD + PAD_DLEFT) | BIND_HOLD));
     assert(b.video.widescreen && b.video.res_index == 0 && b.debug_info == 2);   /* 320x240 round trips */
-    assert(b.video.anti_aliasing == VIDEO_AA_2X && blob[15] == VIDEO_AA_2X);
+    assert(b.video.anti_aliasing == VIDEO_AA_OFF && blob[15] == VIDEO_AA_OFF);   /* a 2X in memory (a.video, set above) is saved OFF: ANTI-ALIASING 2X removed (2026-12-05) */
     blob[15] = 0;   /* a save from before ANTI-ALIASING: byte 15 was zero padding, OFF */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_OFF);
     blob[15] = 200;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_COUNT - 1);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_OFF);   /* any stored value reads OFF */
     {   /* a release image has no DEBUG INFO row: a saved value goes */
         menu_dev_image = 0; blob[13] = 2;
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.debug_info == 0);
@@ -173,42 +174,38 @@ int main(void) {
     assert(settings_unpack(&b, old, sizeof(old)) == 0);
     assert(b.controls.scheme == SCHEME_DUAL_STICK && b.controls.look_sens == 7 && b.video.hud_margin == HUD_MARGIN_DEFAULT);
     assert(b.controls.maps[SCHEME_CLASSIC].slot[ACT_JUMP][0].input == IN_PAD + PAD_Y);   /* CLASSIC now: the D-pad looks, Y (top of the diamond) jumps, A crouches / swaps */
-    /* (user 2026-10-23, by content, no version step): a save whose CLASSIC map is still the old default (face buttons looked) loads the new one (the D-pad looks); a remapped one is kept */
+    /* #516 TAP / HOLD (v45): the HOLD bit (BIND_HOLD, bit 15 of a binding's id) is saved in the ids the blob already holds: the new default maps round trip, no byte grows; a remapped hold too */
     {
         menu_t o, n;
         menu_init(&o);
-        controls_classic_defaults_v38(&o.controls.maps[SCHEME_CLASSIC]);
+        controls_button_set(&o.controls.maps[SCHEME_FACE_MOVE], IN_PAD + PAD_DDOWN, 1, ACT_GRENADE);   /* the hold of D-pad down throws */
         settings_pack(&o, blob);
         menu_init(&n);
-        assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
-        assert(n.controls.maps[SCHEME_CLASSIC].slot[ACT_LOOK_UP][0].input == IN_PAD + PAD_DUP && n.controls.maps[SCHEME_CLASSIC].slot[ACT_JUMP][0].input == IN_PAD + PAD_Y);
-        controls_classic_defaults_v38(&o.controls.maps[SCHEME_CLASSIC]);
-        controls_bind(&o.controls.maps[SCHEME_CLASSIC], ACT_JUMP, 0, IN_PAD + PAD_DUP);   /* one remap: it keeps its whole map */
-        settings_pack(&o, blob);
-        menu_init(&n);
-        assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
-        assert(n.controls.maps[SCHEME_CLASSIC].slot[ACT_JUMP][0].input == IN_PAD + PAD_DUP && n.controls.maps[SCHEME_CLASSIC].slot[ACT_LOOK_UP][0].input == IN_PAD + PAD_Y);
+        assert(blob[4] == 45 && settings_unpack(&n, blob, sizeof(blob)) == 0);
+        for (int sc = SCHEME_CLASSIC; sc <= SCHEME_FACE_MOVE; sc++) {
+            controls_map_t d;
+            controls_scheme_defaults(&d, sc);
+            if (sc == SCHEME_FACE_MOVE) continue;
+            assert(!memcmp(&d, &n.controls.maps[sc], sizeof(d)));
+        }
+        assert(controls_button_action(&n.controls.maps[SCHEME_FACE_MOVE], IN_PAD + PAD_DDOWN, 1) == ACT_GRENADE && controls_button_action(&n.controls.maps[SCHEME_FACE_MOVE], IN_PAD + PAD_DLEFT, 1) == ACT_GRENADE);
+        assert(n.controls.maps[SCHEME_CLASSIC].slot[ACT_FLASHLIGHT][0].input == ((IN_PAD + PAD_Y) | BIND_HOLD));
     }
-    /* (user 2026-10-23, by content, no version step): jump on TOP and crouch / swap on the BOTTOM of the action diamond. A CLASSIC (A jump, Y crouch + swap) or SOUTHPAW (D-pad down jump, D-pad up crouch + swap)
-     * map that is still exactly the batch-16 default loads the new one; a remapped one is kept whole; the saved scheme byte is kept. */
+    /* a save before v45 takes the new CLASSIC and SOUTHPAW defaults (the diamond's buttons have new jobs); DUAL STICK, KEYBOARD + MOUSE and CLASSIC + MOUSE keep their maps; the scheme byte is kept */
     for (int sc = SCHEME_CLASSIC; sc <= SCHEME_FACE_MOVE; sc++) {
         menu_t o, n;
         menu_init(&o);
         o.controls.scheme = SCHEME_KEY_MOUSE;
-        controls_defaults_v39(&o.controls.maps[sc], sc);
-        assert(o.controls.maps[sc].slot[ACT_JUMP][0].input == (sc == SCHEME_CLASSIC ? IN_PAD + PAD_A : IN_PAD + PAD_DDOWN));
+        controls_bind(&o.controls.maps[sc], ACT_RELOAD, 0, IN_PAD + PAD_L);   /* a remap of the old days: gone */
+        controls_bind(&o.controls.maps[SCHEME_DUAL_STICK], ACT_RELOAD, 0, IN_PAD + PAD_L);   /* this one stays */
         settings_pack(&o, blob);
+        blob[4] = 44;
         menu_init(&n);
         assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
-        assert(n.controls.scheme == SCHEME_KEY_MOUSE);   /* an existing save keeps its scheme */
-        assert(n.controls.maps[sc].slot[ACT_JUMP][0].input == (sc == SCHEME_CLASSIC ? IN_PAD + PAD_Y : IN_PAD + PAD_DUP));
-        assert(n.controls.maps[sc].slot[ACT_CROUCH][0].input == (sc == SCHEME_CLASSIC ? IN_PAD + PAD_A : IN_PAD + PAD_DDOWN) && n.controls.maps[sc].slot[ACT_SWITCH_WEAPON][0].input == n.controls.maps[sc].slot[ACT_CROUCH][0].input);
-        controls_defaults_v39(&o.controls.maps[sc], sc);
-        controls_bind(&o.controls.maps[sc], ACT_RELOAD, 0, IN_PAD + PAD_L);   /* one remap: the whole map is kept, the old jump included */
-        settings_pack(&o, blob);
-        menu_init(&n);
-        assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
-        assert(n.controls.maps[sc].slot[ACT_JUMP][0].input == (sc == SCHEME_CLASSIC ? IN_PAD + PAD_A : IN_PAD + PAD_DDOWN) && n.controls.maps[sc].slot[ACT_RELOAD][0].input == IN_PAD + PAD_L);
+        controls_map_t d;
+        controls_scheme_defaults(&d, sc);
+        assert(n.controls.scheme == SCHEME_KEY_MOUSE && !memcmp(&d, &n.controls.maps[sc], sizeof(d)));
+        assert(n.controls.maps[SCHEME_DUAL_STICK].slot[ACT_RELOAD][0].input == IN_PAD + PAD_L);
     }
     {   /* #347 CLASSIC + MOUSE: the scheme byte (4) is kept; its layout is FIXED, the save has no room for a map (one VMU block: 128 + SETTINGS_SIZE of 512, 18 B free, a scheme needs 76),
          * so the blob is the size it was and the four saved tables are byte for byte where they were */
@@ -241,7 +238,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_LIGHTS_FULL; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;   /* FULL LIGHTING (stored 3) round trips: the row is back (#437) and the byte carries bit 7 (SETTINGS_LIGHTING_CHOSEN) */
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 44 && blob[318] == 4 && blob[319] == (2 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[320] == VIDEO_AGE_DEFAULT &&   /* AGE has its own byte (v38), byte 319 holds armour detail 0, VEHICLE PARTICLES + 1 in bits 3-6 (Balanced's 70 %) and frame rate 0 */
+    assert(blob[4] == 45 && blob[318] == 4 && blob[319] == (2 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[320] == VIDEO_AGE_DEFAULT &&   /* AGE has its own byte (v38), byte 319 holds armour detail 0, VEHICLE PARTICLES + 1 in bits 3-6 (Balanced's 70 %) and frame rate 0 */
            blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == (VMU_SCREEN_LEADERBOARD | VMU_SCREEN_CORTANA << 4) && blob[314] == VMU_SPARE_DEFAULT &&   /* the default VMU screens, a nibble each; byte 314 the old VMU 3 / 4 defaults for an older build */
            blob[315] == (VIDEO_LIGHTING_LIGHTS_FULL | 0x80) && blob[316] == 3 && blob[317] == 5);
@@ -250,14 +247,15 @@ int main(void) {
     assert(!memcmp(&a.video, &b.video, sizeof(a.video)));
     assert(!memcmp(&a.controls, &b.controls, sizeof(a.controls)));
     /* Version 11: QUALITY sets ANTI-ALIASING. A version 10 save that was a preset with anti-aliasing OFF (QUALITY left it) takes the preset's;
-     * a version 10 custom mix, and a version 11 Balanced with OFF chosen by hand, keep OFF. */
+     * a version 10 custom mix, and a version 11 Balanced with OFF chosen by hand, keep OFF. ANTI-ALIASING 2X is gone (2026-12-05), so every
+     * version below reads OFF; the asserts keep the same save shapes and check the other knobs (the 2X results are now OFF). */
     menu_init(&a);
     a.video.anti_aliasing = VIDEO_AA_OFF;
     settings_pack(&a, blob); blob[4] = 10;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.anti_aliasing == VIDEO_AA_2X);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.anti_aliasing == VIDEO_AA_OFF);   /* the v11 step would give 2X; 2X is gone, so OFF */
     blob[4] = 11;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.anti_aliasing == VIDEO_AA_OFF);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.anti_aliasing == VIDEO_AA_OFF);   /* OFF is every preset's value now (2X removed 2026-12-05) and no longer part of the preset match: Balanced */
     a.video.particles = 0;
     settings_pack(&a, blob); blob[4] = 10;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_OFF);
@@ -422,7 +420,7 @@ int main(void) {
            b.video.reflection_environment == video_preset_rows[VIDEO_PRESET_DEFAULT].reflection_environment &&
            b.video.reflection_vehicles == video_preset_rows[VIDEO_PRESET_DEFAULT].reflection_vehicles &&
            b.video.reflection_armour == video_preset_rows[VIDEO_PRESET_DEFAULT].reflection_armour &&
-           b.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced's; byte 15 was zero padding in version 2, the v11 step gives Balanced its 2X */
+           b.video.anti_aliasing == VIDEO_AA_OFF);   /* Balanced's: OFF (ANTI-ALIASING 2X removed 2026-12-05; byte 15 is written OFF) */
     /* byte 304: the percent; a save from before the 5% steps held the index of 60 / 80 / 100% */
     menu_init(&a);
     for (int i = 0; i < VIDEO_DRAW_VALUES; i++) {
@@ -455,8 +453,8 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 45;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused (v44 is this build's: her spec 2026-11-20) */
+    blob[4] = 46;
+    assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused (v45 is this build's: #516) */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35 - 1) == -1);
     /* Version 19: ARMOUR DETAIL (byte 319). A version 18 save that was a preset takes that preset's (Performance off, Balanced on), a hand-picked
@@ -719,7 +717,7 @@ int main(void) {
            a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_reflection_distance[a.video.reflection_distance] == 7.2f &&   /* her values 2026-11-10: 27 m, ROOM + LAMPS (FULL since #282), 128 */
            a.video.reflection_armour == VIDEO_SHINE_LOCK_ARMOUR && a.video.reflection_vehicles == VIDEO_REFL_BASIC &&
            a.video.reflection_environment == VIDEO_WALL_GLASS && a.video.object_lighting == VIDEO_LIGHTING_BALANCED && a.video.object_detail == VIDEO_OBJECT_DYNAMIC &&
-           a.video.particles == VIDEO_PARTICLE_BALANCED && a.video.flash_objects && a.video.anti_aliasing == VIDEO_AA_2X && a.video.armour_detail);
+           a.video.particles == VIDEO_PARTICLE_BALANCED && a.video.flash_objects && a.video.anti_aliasing == VIDEO_AA_OFF && a.video.armour_detail);
     a.video.draw_distance = VIDEO_DRAW_INDEX(60); a.video.detail_distance = 2; a.video.bump_distance = 2; a.video.object_distance = 3;
     a.video.object_shadows = 2; a.video.reflection_distance = 1; a.video.reflection_armour = VIDEO_REFL_MEDIUM;   /* the v27 Balanced */
     a.video.object_detail = VIDEO_OBJECT_BALANCED;   /* MEDIUM, as the old Balanced stored it */
@@ -745,7 +743,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_SOFT_FULL;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 44 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);   /* since 2026-10-24 stored 9 is FOGGY HILL (HIGH) itself: on Balanced a mix (it loaded as FOGGY HILL before) */
+    assert(blob[4] == 45 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);   /* since 2026-10-24 stored 9 is FOGGY HILL (HIGH) itself: on Balanced a mix (it loaded as FOGGY HILL before) */
     a.video.object_shadows = VIDEO_SHADOW_SOFT_LIGHT;
     settings_pack(&a, blob);
     menu_init(&b);
@@ -754,7 +752,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_WORLD_SERIES;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 44 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    assert(blob[4] == 45 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     settings_pack(&a, blob);
     menu_init(&b);
@@ -786,7 +784,7 @@ int main(void) {
         assert(a.unlocks == (int)MENU_FLAGS_NEW);   /* a new profile: the 2026-10-24 shadow presets need no move */
         a.unlocks = MENU_UNLOCK_H2_CHIEF;
         settings_pack(&a, blob);
-        assert(blob[4] == 44 && (blob[321] & MENU_UNLOCK_MASK) == MENU_UNLOCK_H2_CHIEF);
+        assert(blob[4] == 45 && (blob[321] & MENU_UNLOCK_MASK) == MENU_UNLOCK_H2_CHIEF);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == MENU_UNLOCK_H2_CHIEF);
         b.unlocks = 7;
@@ -794,7 +792,7 @@ int main(void) {
         a.unlocks = (int)(MENU_UNLOCK_H2_CHIEF | MENU_FLAG_SCHEME_ASKED | MENU_FLAG_ALT_CHIEF);   /* SETTINGS > MASTER CHIEF = HALO 2: bit 2, no version step */
         settings_pack(&a, blob);
         menu_init(&b);
-        assert(blob[4] == 44 && (blob[321] & MENU_UNLOCK_MASK) == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 7);
+        assert(blob[4] == 45 && (blob[321] & MENU_UNLOCK_MASK) == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 7);
         menu_sanitize(&b);
         assert((b.unlocks & ~(int)MENU_FLAGS_NEW) == 7);   /* found and chosen: kept */
         a.unlocks = (int)MENU_FLAG_ALT_CHIEF;   /* chosen but never found: the first model */
@@ -851,7 +849,7 @@ int main(void) {
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
                 settings_pack(&a, blob);
-                assert(blob[4] == 44 && blob[320] == age && blob[319] == ((age & 1) | 2 | (VIDEO_VEH_DEFAULT + 1) << 3 | fr << 7));   /* bit 1 is FAR PROPS (default ON), bit 2 is no longer written */
+                assert(blob[4] == 45 && blob[320] == age && blob[319] == ((age & 1) | 2 | (VIDEO_VEH_DEFAULT + 1) << 3 | fr << 7));   /* bit 1 is FAR PROPS (default ON), bit 2 is no longer written */
                 menu_init(&b); b.video.age = -1;
                 assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.age == age && b.video.armour_detail == (age & 1) && b.video.frame_rate == fr);
             }
@@ -944,7 +942,7 @@ int main(void) {
             menu_init(&a);
             a.video.widescreen = shape;
             settings_pack(&a, blob);
-            assert(blob[4] == 44 && blob[11] == shape);
+            assert(blob[4] == 45 && blob[11] == shape);
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.widescreen == shape);
         }
@@ -974,7 +972,7 @@ int main(void) {
         assert(!(blob[319] & 0x80));
         a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.age = 0; a.video.armour_detail = 1;
         settings_pack(&a, blob);
-        assert(blob[319] == (0x83 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[4] == 44);   /* armour detail bit 0, uncapped bit 7, chest motion clear */
+        assert(blob[319] == (0x83 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[4] == 45);   /* armour detail bit 0, uncapped bit 7, chest motion clear */
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.frame_rate == VIDEO_FPS_UNCAPPED && !b.video.age && b.video.armour_detail);
         for (int old = 2; old <= 33; old++) {   /* an older version never has the bit: whatever the byte holds, 30 CAP */
@@ -994,7 +992,7 @@ int main(void) {
                nb->reflection_distance == 1 && video_reflection_distance[1] == 7.2f);   /* 9 wu before the settings diet */
         assert(nb->draw_distance == VIDEO_DRAW_DYNAMIC && nb->detail_distance == 5 && nb->bump_distance == 1 && nb->particles == VIDEO_PARTICLE_BALANCED && nb->object_lighting == VIDEO_LIGHTING_BALANCED &&
                nb->reflection_environment == VIDEO_WALL_GLASS && nb->reflection_vehicles == VIDEO_REFL_BASIC && nb->reflection_armour == VIDEO_SHINE_LOCK_ARMOUR &&
-               nb->anti_aliasing == VIDEO_AA_2X && nb->armour_detail == 1 && nb->object_detail == VIDEO_OBJECT_DYNAMIC && nb->flash_objects == 1);   /* every other knob as in v36 (OBJECT DETAIL MEDIUM until v39's DYNAMIC) */
+               nb->anti_aliasing == VIDEO_AA_2X && nb->armour_detail == 1 && nb->object_detail == VIDEO_OBJECT_DYNAMIC && nb->flash_objects == 1);   /* every other knob as in v36 (OBJECT DETAIL MEDIUM until v39's DYNAMIC); the table's 2X is history only: video_apply_preset sets OFF */
         menu_init(&a);
         assert(a.video.object_distance == 1 && a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && a.video.reflection_distance == VIDEO_REFLECTION_BALANCED && video_preset_of(&a.video) == VIDEO_PRESET_DEFAULT);
         /* RESTORE DEFAULTS / a new game: video_defaults is the new Balanced */
@@ -1024,7 +1022,7 @@ int main(void) {
         a.video.particles = 1; a.video.reflection_distance = 2; a.video.object_lighting = VIDEO_LIGHTING_LIGHTMAP;
         settings_pack(&a, blob);
         blob[315] &= 0x7f;   /* a save of the no row days: no bit 7 (#437), so the value is the preset's */
-        assert(blob[4] == 44);
+        assert(blob[4] == 45);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM &&
                b.video.particles == 1 && b.video.reflection_distance == 2 && b.video.object_lighting == video_preset_rows[VIDEO_PRESET_DEFAULT].object_lighting);   /* OBJECT LIGHTING: no row, the preset's value (her decision 2026-11-12) */
@@ -1039,7 +1037,7 @@ int main(void) {
                 case 2: a.video.reflection_distance = 3; break;                   /* 16 wu */
                 case 3: a.video.particles = 1; break;                             /* another knob (64; Balanced is 128 since 2026-11-10) */
                 case 4: a.video.draw_distance = VIDEO_DRAW_INDEX(45); break;
-                case 5: a.video.anti_aliasing = VIDEO_AA_OFF; break;
+                case 5: a.video.armour_detail = !a.video.armour_detail; break;   /* ARMOUR DETAIL flipped: this case was ANTI-ALIASING OFF, which is every preset's value now (2X removed 2026-12-05) */
                 case 6: a.video.object_shadows = VIDEO_SHADOW_FAIRY; break;       /* the new shadows with the old distances */
                 default: a.video.object_distance = 1; a.video.reflection_distance = 2; a.video.object_shadows = VIDEO_SHADOW_WORLD_SERIES; break;
             }
@@ -1086,7 +1084,7 @@ int main(void) {
             menu_init(&a);
             a.video.armour_detail = i & 1; a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.vehicle_particles = i;
             settings_pack(&a, blob);
-            assert((blob[319] >> 3 & 15) == i + 1 && (blob[319] & 1) == (i & 1) && (blob[319] >> 7) == 1 && blob[4] == 44);
+            assert((blob[319] >> 3 & 15) == i + 1 && (blob[319] & 1) == (i & 1) && (blob[319] >> 7) == 1 && blob[4] == 45);
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.vehicle_particles == i && b.video.armour_detail == (i & 1) && b.video.frame_rate == VIDEO_FPS_UNCAPPED);
         }
@@ -1141,7 +1139,7 @@ int main(void) {
         menu_init(&a);
         assert(a.rumble_strength == RUMBLE_STRENGTH_DEFAULT && menu_rumble_percent(a.rumble_strength) == 75);   /* a new profile: 75 % */
         settings_pack(&a, blob);
-        assert(blob[4] == 44 && blob[321] == (MENU_FLAGS_NEW | (RUMBLE_STRENGTH_DEFAULT + 1) << MENU_RUMBLE_SHIFT) && blob[320] == a.video.age);   /* no other byte moved */
+        assert(blob[4] == 45 && blob[321] == (MENU_FLAGS_NEW | (RUMBLE_STRENGTH_DEFAULT + 1) << MENU_RUMBLE_SHIFT) && blob[320] == a.video.age);   /* no other byte moved */
         for (int i = 0; i < RUMBLE_STRENGTH_STEPS; i++) {
             menu_init(&a);
             a.rumble_strength = i; a.unlocks = (int)(MENU_UNLOCK_H2_CHIEF | MENU_FLAG_ALT_CHIEF);
@@ -1215,7 +1213,7 @@ int main(void) {
             b.video.draw_distance = VIDEO_DRAW_INDEX(90);
             settings_pack(&b, blob);
             menu_init(&a);
-            assert(blob[4] == 44 && settings_unpack(&a, blob, sizeof(blob)) == 0 && a.video.draw_distance == VIDEO_DRAW_INDEX(90));
+            assert(blob[4] == 45 && settings_unpack(&a, blob, sizeof(blob)) == 0 && a.video.draw_distance == VIDEO_DRAW_INDEX(90));
             assert((video_preset_of(&a.video) == p) == (p == VIDEO_PRESET_XTREME));   /* Xtreme IS 90%; for Balanced and Fidelity (75 % since v43) it is a choice (CUSTOM) */
         }
         assert(video_preset_rows[VIDEO_PRESET_DEFAULT].draw_distance == VIDEO_DRAW_DYNAMIC && video_preset_rows[VIDEO_PRESET_FIDELITY].draw_distance == VIDEO_DRAW_INDEX(75) &&
@@ -1279,7 +1277,7 @@ int main(void) {
             menu_init(&a); a.video.object_detail = od;
             settings_pack(&a, blob);
             menu_init(&b);
-            assert(blob[4] == 44 && blob[305] == od && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_detail == od);
+            assert(blob[4] == 45 && blob[305] == od && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_detail == od);
         }
         menu_init(&a);   /* a v39 Balanced with MEDIUM picked by hand is a choice: CUSTOM, stays MEDIUM */
         a.video.object_detail = VIDEO_OBJECT_BALANCED;
@@ -1296,9 +1294,9 @@ int main(void) {
         menu_init(&a);
         assert(a.video.far_props == 1 && video_preset_of(&a.video) == VIDEO_PRESET_DEFAULT);
         settings_pack(&a, blob);
-        assert((blob[319] & 2) && blob[4] == 44);
+        assert((blob[319] & 2) && blob[4] == 45);
         a.video.far_props = 0; settings_pack(&a, blob);
-        assert(!(blob[319] & 2) && blob[4] == 44);
+        assert(!(blob[319] & 2) && blob[4] == 45);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.far_props == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
         for (int ver = 19; ver < 40; ver++) {
@@ -1318,7 +1316,7 @@ int main(void) {
         a.video.draw_distance = VIDEO_DRAW_INDEX(85); a.video.object_detail = VIDEO_OBJECT_FIDELITY; a.video.detail_distance = 2; a.video.object_shadows = VIDEO_SHADOW_WORLD_SERIES;
         a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.armour_detail = 0; a.video.age = 12; a.video.campaign_fov = 75; a.video.far_props = 0;
         settings_pack(&a, blob);
-        assert(blob[4] == 44 && !(blob[319] & 2));
+        assert(blob[4] == 45 && !(blob[319] & 2));
         menu_init(&c);
         assert(settings_unpack(&c, blob, sizeof(blob)) == 0 && c.video.far_props == 0 && video_preset_of(&c.video) == VIDEO_PRESET_CUSTOM);   /* v40: the bit is read, OFF stays OFF */
         blob[4] = 39;
@@ -1348,9 +1346,10 @@ int main(void) {
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && !memcmp(&b.controls.maps, &a.controls.maps, sizeof(a.controls.maps)));
         controls_bind(&a.controls.maps[SCHEME_FACE_MOVE], ACT_RELOAD, 0, IN_PAD + PAD_B);   /* an old save with a remapped reload */
         settings_pack(&a, blob);
+        blob[4] = 44;   /* a save from before #516 (and before the flashlight bindings): CLASSIC and SOUTHPAW take the TAP / HOLD defaults whatever the old light or reload was */
         menu_init(&b);
         assert(settings_unpack(&b, blob, SETTINGS_SIZE_FLASH_KEYS) == 0);
-        assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_FLASHLIGHT][0].input == IN_PAD + PAD_DRIGHT && b.controls.maps[SCHEME_CLASSIC].slot[ACT_FLASHLIGHT][0].input == IN_PAD + PAD_B);   /* #292: a light that was the reload button (#276's fill, even a remapped reload) takes the scheme's melee-hold default */
+        assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_FLASHLIGHT][0].input == ((IN_PAD + PAD_DUP) | BIND_HOLD) && b.controls.maps[SCHEME_CLASSIC].slot[ACT_FLASHLIGHT][0].input == ((IN_PAD + PAD_Y) | BIND_HOLD));
         assert(b.controls.maps[SCHEME_KEY_MOUSE].slot[ACT_FLASHLIGHT][0].input == IN_KEY + 0x14 && !b.controls.maps[SCHEME_DUAL_STICK].slot[ACT_FLASHLIGHT][1].input);
         controls_map_t d;
         controls_scheme_defaults(&d, SCHEME_CLASSIC);
@@ -1361,7 +1360,7 @@ int main(void) {
         menu_t a, b, c; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
         menu_init(&a);
         settings_pack(&a, blob);
-        assert(SETTINGS_SIZE == 371 && blob[SETTINGS_SIZE_GRADE] == 10 && blob[SETTINGS_SIZE_GRADE + 1] == 12 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 44);
+        assert(SETTINGS_SIZE == 371 && blob[SETTINGS_SIZE_GRADE] == VIDEO_GRADE_RANGE && blob[SETTINGS_SIZE_GRADE + 1] == VIDEO_GRADE_RANGE && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 45);   /* BRIGHTNESS / CONTRAST bytes: neutral (#510) */
         memcpy(old, blob, sizeof(old)); old[SETTINGS_SIZE_OPTIONAL_SHAKE] |= 64;   /* the #276 build's AUTO bit */
         menu_init(&b); menu_init(&c);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, old, sizeof(old)) == 0 && !memcmp(&b.video, &c.video, sizeof(b.video)) && b.weapon_shake == c.weapon_shake);
@@ -1462,7 +1461,7 @@ int main(void) {
         menu_init(&a);
         assert(VIDEO_CRT_COUNT == 4 && VIDEO_CRT_GRAMPA == 3 && a.video.crt_filter == VIDEO_CRT_OFF);   /* #199: GRAMPA'S TV appended: an old save's 0-2 keep their meaning */
         settings_pack(&a, blob);
-        assert(blob[343] == VIDEO_CRT_OFF && blob[4] == 44);
+        assert(blob[343] == VIDEO_CRT_OFF && blob[4] == 45);
         for (int i = 0; i < VIDEO_CRT_COUNT; i++) {
             a.video.crt_filter = i; settings_pack(&a, blob);
             assert(blob[343] == i);
@@ -1593,7 +1592,7 @@ int main(void) {
         menu_init(&a);
         assert(video_preset_of(&a.video) == VIDEO_PRESET_DEFAULT);
 #if PVR_FX_SUBSET
-        assert(a.video.fx_vig == 1 && a.video.fx_grain == 1 && a.video.fx_bloom_on == 0 && a.video.fx_rays_on == 0);   /* a new profile: VIGNETTE and GRAIN ON (GRAIN: her order 2026-11-15), BLOOM / GODRAYS OFF */
+        assert(a.video.fx_vig == 0 && a.video.fx_grain == 0 && a.video.fx_bloom_on == 0 && a.video.fx_rays_on == 0);   /* a new profile: VIGNETTE and GRAIN removed (#511), both 0; BLOOM / GODRAYS OFF */
 #endif
         video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
         assert(a.video.draw_distance == VIDEO_DRAW_DYNAMIC_STRONG && a.video.object_detail == VIDEO_OBJECT_DYNAMIC && video_detail_distance[a.video.detail_distance] == 9.0f);   /* OBJECT DETAIL DYNAMIC in every preset (her rule 2026-11-15) */
@@ -1657,7 +1656,7 @@ int main(void) {
         video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
         assert(a.video.vehicle_particles == VIDEO_VEH_PERFORMANCE && a.video.particles == 0 && video_particle_cap[0] == 32 && a.video.reflection_distance == 0 && video_reflection_distance[0] == 6.0f);
         video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
-        assert(video_detail_distance[a.video.detail_distance] == 16.0f && a.video.anti_aliasing == VIDEO_AA_2X);   /* DETAIL DISTANCE 49 m and 2X stay (her word) */
+        assert(video_detail_distance[a.video.detail_distance] == 16.0f && a.video.anti_aliasing == VIDEO_AA_OFF);   /* DETAIL DISTANCE 49 m stays; ANTI-ALIASING is OFF (2X removed 2026-12-05) */
     }
     {   /* her spec 2026-11-12 (#307; three presets from 2026-11-20): QUALITY presets, the SHINE rows locked, FLASHLIGHT ON OBJECTS always on, the SH4DER subset's On / Off byte */
         video_presets_active = VIDEO_PRESETS_ACTIVE;
@@ -1689,15 +1688,15 @@ int main(void) {
         assert(a.video.flash_objects == 1);
         for (int p = 0; p < VIDEO_PRESETS_ACTIVE; p++) assert(video_presets[p].flash_objects == 1);
 #if PVR_FX_SUBSET
-        /* byte 363: BLOOM / GODRAYS / VIGNETTE / GRAIN, bit 7 = written; a save without it: BLOOM / GODRAYS by preset (OFF Performance), VIGNETTE and GRAIN OFF */
+        /* byte 363: BLOOM / GODRAYS / (VIGNETTE and GRAIN, bits 2-3: removed #511, always written 0), bit 7 = written; a save without it: BLOOM / GODRAYS by preset (OFF Performance), VIGNETTE and GRAIN 0 */
         menu_init(&a);
-        assert(a.video.fx_bloom_on == 1 && a.video.fx_rays_on == 1 && a.video.fx_vig == 0 && a.video.fx_grain == 0);   /* VIGNETTE and GRAIN OFF by default (her change 2026-11-12: with both off the grain tile and the vignette mesh are not initialised) */
+        assert(a.video.fx_bloom_on == 1 && a.video.fx_rays_on == 1 && a.video.fx_vig == 0 && a.video.fx_grain == 0);   /* VIGNETTE and GRAIN: no rows and no value any more (#511) */
         assert(a.video.fx_bloom == SH4DER_FX_BLOOM_DEFAULT && a.video.fx_rays == SH4DER_FX_RAYS_DEFAULT && a.video.fx_shafts == SH4DER_FX_SHAFTS_DEFAULT && a.video.fx_box == SH4DER_FX_BOX_DEFAULT && a.video.fx_edge == 0 && a.video.fx_read == SH4DER_FX_READ_DEFAULT);
-        a.video.fx_bloom_on = 0; a.video.fx_grain = 1;
+        a.video.fx_bloom_on = 0; a.video.fx_grain = 1;   /* a stray GRAIN in memory is not written */
         settings_pack(&a, blob);
-        assert(blob[SETTINGS_SIZE_FX] == (128 | 2 | 8));
+        assert(blob[SETTINGS_SIZE_FX] == (128 | 2));   /* bit 3 (GRAIN) written 0 (#511) */
         menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.fx_bloom_on == 0 && b.video.fx_rays_on == 1 && b.video.fx_vig == 0 && b.video.fx_grain == 1);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.fx_bloom_on == 0 && b.video.fx_rays_on == 1 && b.video.fx_vig == 0 && b.video.fx_grain == 0);
         blob[SETTINGS_SIZE_FX] = 0;   /* no bit 7: the defaults */
         menu_init(&b); b.video.fx_vig = 1;
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.fx_vig == 0 && b.video.fx_grain == 0 && b.video.fx_bloom_on == 1 && b.video.fx_rays_on == 1);

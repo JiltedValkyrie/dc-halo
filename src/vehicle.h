@@ -420,6 +420,10 @@ int vehicles_update_budget(vehicles_t *vs, const vehicle_defs_t *defs, const veh
  * One call is one frame: the ticks share one VEHICLE_TRACE_BUDGET. */
 int vehicles_advance(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_world_t *world, const vehicle_control_t ctl[VEHICLE_MAX], const float focus[3],
                      float dt, float *accum, int *traces);
+/* OpenCE object PVS deactivation (objects/objects.c:4615-4650, object_deactivate :1215-1228): bit i set = slot i is out of the players' combined PVS and runs
+ * no physics (it holds its pose, mid-air too, until its cluster is seen again). A driven vehicle ignores the bit (the actor's unit leaves automatic deactivation
+ * off, ai/actors.c:3691). The level sets it; it is derived state, not in vehicles_t or the checkpoint. 0 = every vehicle active (the old behaviour). */
+void vehicles_set_pvs_inactive(uint64_t mask);
 
 /* ---- pose and level of detail (P-B3, docs/archive/feature/VEHICLES.md "Placement and drawing") ----
  * OpenCE: objects/objects.c object_compute_node_matrices (the node chain starts at translation(object.position) * rotation(forward, up) *

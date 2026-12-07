@@ -1027,6 +1027,8 @@ static float dist2_focus(const vehicles_t *vs, const vehicle_t *v) {
     return sqrf(v->com[0] - vs->focus[0]) + sqrf(v->com[1] - vs->focus[1]) + sqrf(v->com[2] - vs->focus[2]);
 }
 
+static uint64_t pvs_inactive;   /* vehicles_set_pvs_inactive: slots out of the players' PVS (objects.c:4615-4650) */
+void vehicles_set_pvs_inactive(uint64_t mask) { pvs_inactive = mask; }
 /* D13: which vehicles run physics this tick.  Occupied vehicles always; then the nearest in-range vehicles that are not at rest up to
  * VEHICLE_MAX_AWAKE; a vehicle that is not on the ground (fewer than 3 contacts) keeps running for VEHICLE_AIR_SETTLE_TICKS so it never floats. */
 static uint64_t select_awake(vehicles_t *vs, const vehicle_defs_t *defs) {   /* bit i: slot i (G0: VEHICLE_MAX 36 > 32) */
@@ -1038,7 +1040,7 @@ static uint64_t select_awake(vehicles_t *vs, const vehicle_defs_t *defs) {   /* 
         vehicle_t *v = &vs->v[i];
         if (!v->created || v->parent || !vehicle_type_simulated(&defs->types[v->type])) continue;
         if (v->driver >= 0) { mask |= 1ull << i; slots--; v->air_ticks = 0; continue; }
-        if (v->at_rest) continue;
+        if (v->at_rest || ((pvs_inactive >> i) & 1ull)) continue;   /* deactivated: objects.c:4662-4680 updates active objects only */
         float d2 = dist2_focus(vs, v);
         if (!vs->has_focus || d2 <= sqrf(VEHICLE_SIM_RADIUS)) { cand[nc] = i; cd[nc++] = d2; }
         else if (v->ground_points < 3 && v->air_ticks < VEHICLE_AIR_SETTLE_TICKS) { mask |= 1ull << i; v->air_ticks++; }

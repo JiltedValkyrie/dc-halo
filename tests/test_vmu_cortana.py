@@ -41,7 +41,7 @@ class CortanaTests(unittest.TestCase):
         self.assertNotIn("_Static_assert(VMU_SCREEN_COUNT > VMU_SLOTS", menu_c)
         self.assertIn("vmu_screen_note(vmu_screen_effective(m->vmu_screen, m->vmu_row))", read("src/menu_draw.c"))   # the card says what the picked screen is
         self.assertNotIn("No screen shows on two VMUs", read("src/menu_draw.c") + read("docs/archive/build/PROFILING.md") + menu_h)
-        self.assertIn("#define VERSION 44", read("src/settings.c"))   # no byte changed: an older save keeps its picks
+        self.assertIn("#define VERSION 45", read("src/settings.c"))   # no byte changed: an older save keeps its picks
 
     def test_wiring(self):
         vmu, level = read("src/vmu.c"), read("src/level.c")

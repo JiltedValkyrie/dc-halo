@@ -201,7 +201,7 @@ class ReleaseOn(unittest.TestCase):
         self.assertIn("#define AI_RELEASE_ON (MENU_DBG_DETOUR_MEMO | MENU_DBG_AI_UNREACHABLE | MENU_DBG_AI_SWARM | MENU_DBG_AI_DETOUR_BUDGET | MENU_DBG_AI_SKIP_ASYNC)", level)
         self.assertIn("const unsigned ai_base = (campaign_mode || firefight_mode) && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u;", level)   # Lead call 2026-12-05: FIREFIGHT too
         self.assertIn("const unsigned ai_bits = menu_dev_image ? ai_base & ~dbg_bits : ai_base;", level)   # dev / PARITYTEST: ON by default, the DEBUG bit = OFF
-        self.assertIn('printf("AI SWITCHES detour_memo %d unreachable %d swarm %d detour_budget %d skip_async %d', level)   # serial, on a change
+        self.assertIn('printf("AI SWITCHES detour_memo %d unreachable %d swarm %d detour_budget %d skip_async %d hens_eyes %d', level)   # serial, on a change
         draw = read("src/menu_draw.c")
         for bit in ("DETOUR_MEMO", "AI_UNREACHABLE", "AI_SWARM", "AI_DETOUR_BUDGET", "AI_SKIP_ASYNC"):
             self.assertIn(f'v->debug_bits & MENU_DBG_{bit} ? "OFF" : "ON"', draw)   # the rows show ON when the bit is clear

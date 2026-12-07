@@ -3992,6 +3992,7 @@ typedef struct { int melees, pings, queries, swing_ticks, hard_frames, dead, sid
 static sp_run_t sp_go(unsigned kind, unsigned faction, uint32_t tag, const float at[3], int frame_ticks, int mode, int hit, unsigned total) {
     sp_run_t r;
     memset(&r, 0, sizeof(r));
+    if (frame_ticks > (int)GP_MAX_STEPS) frame_ticks = (int)GP_MAX_STEPS;   /* F-ONE-TICK: campaign runs 1 tick a frame, a "2 tick frame" is no longer possible there */
     gameplay_init(&game, 1, 90);
     int s = spawn_tag(1, kind, faction, tag, at, 3.14159f);
     game.actors[s].cooldown = 1000;   /* no shots: the damage is the blow's */
@@ -4031,7 +4032,7 @@ static void ping_vs_swing(void) {
     bind_weapon_tables();
     const float near_by[3] = { 1.0f, 0, 0 };
     /* the unarmed human form swings 50 frames (key 15, 20..30 damage) from 1 wu; a hard ping in the tick it begins */
-    for (int frame = 1; frame <= 2; frame++) {
+    for (int frame = 1; frame <= (GP_MAX_STEPS < 2 ? 1 : 2); frame++) {   /* F-ONE-TICK: campaign has no 2 tick frame */
         sp_run_t base = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, frame, SP_NO_QUERY, 0, 58);
         CHECK(base.melees == 1 && base.pings == 0 && base.loss >= 18.0f && base.loss <= 34.0f && abs(base.swing_ticks - 50) <= 2, "baseline, %d tick frames: one swing of 50 frames, the blow lands (%d, %f, %d)", frame, base.melees, base.loss, base.swing_ticks);
         sp_run_t none = sp_go(GP_FLOODCOMBAT, GP_FLOOD, C40_HUMAN_UNARMED, near_by, frame, SP_NO_CLIP, 1, 58);
@@ -4051,7 +4052,7 @@ static void ping_vs_swing(void) {
         sp_same_story("clip", &b1, &b2, 58);
     }
     /* the carrier's swing is its dying state (units.c:4431-4436): a hard ping, clip or not, is not accepted, and it pops at the end of its 40 frames */
-    for (int frame = 1; frame <= 2; frame++) {
+    for (int frame = 1; frame <= (GP_MAX_STEPS < 2 ? 1 : 2); frame++) {   /* F-ONE-TICK: campaign has no 2 tick frame */
         sp_run_t c = sp_go(GP_CARRIER, GP_FLOOD, C40_CARRIER, near_by, frame, SP_CLIP, 1, 80);
         CHECK(c.pings == 0 && c.hard_frames == 0 && c.hard_age == 255, "carrier, %d tick frames: the hard ping is refused (%d, %d)", frame, c.pings, c.hard_frames);
         CHECK(c.dead && c.melees == 1 && abs(c.swing_ticks - 40) <= 2, "its swing is not interrupted and it dies at the end of it (%d, %d ticks)", c.dead, c.swing_ticks);
@@ -4066,7 +4067,7 @@ static void hunter_ping_swing(void) {
     if (idx < 0) { puts("SKIP hunter ping: the weapons.bin given is not b30's"); return; }
     bind_weapon_tables();
     const float near_by[3] = { 1.5f, 0, 0 };
-    for (int frame = 1; frame <= 2; frame++) {
+    for (int frame = 1; frame <= (GP_MAX_STEPS < 2 ? 1 : 2); frame++) {   /* F-ONE-TICK: campaign has no 2 tick frame */
         /* 66 ticks: the first swing ends at tick 63 and the hunter's melee delay is short, a second one begins at 68 */
         sp_run_t none = sp_go(GP_HUNTER, GP_COVENANT, B30_HUNTER, near_by, frame, SP_NO_CLIP, 1, 66);
         CHECK(none.melees == 1 && none.pings == 0 && abs(none.swing_ticks - 61) <= 2 && none.loss >= 30.0f && none.loss <= 50.0f, "hunter, no clip, %d tick frames: the swing runs 61 frames and the blow costs 35..45 (%d, %d ticks, %f)", frame, none.melees, none.swing_ticks, none.loss);

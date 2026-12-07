@@ -15,7 +15,7 @@ class DevOverlays(unittest.TestCase):
         make = read("Makefile")
         self.assertIn("DEV_OVERLAYS ?= $(SERIAL_VERBOSE)", make)            # PARITYTEST in CDI_OUT = 1, every other image 0
         self.assertIn("build/level.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(DEV_OVERLAYS)", make)
-        self.assertIn('@echo "$(SERIAL_VERBOSE) $(PVR_FX) $(DEV_OVERLAYS)" > $@.tmp', make)   # the stamp rebuilds level.o when it changes
+        self.assertIn('@echo "$(SERIAL_VERBOSE) $(PVR_FX) $(DEV_OVERLAYS) $(SERIAL_BOOT)" > $@.tmp', make)   # the stamp rebuilds level.o when it changes
         mp = read("mk/mp.mk")
         self.assertIn("MP_DEV_OVERLAYS ?= $(MP_SERIAL_VERBOSE)", mp)
         self.assertIn("build/mp/level.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(MP_DEV_OVERLAYS)", mp)

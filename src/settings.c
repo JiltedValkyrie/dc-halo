@@ -5,7 +5,8 @@
 #include "theatre.h"
 #include "video_grade.h"   /* VIDEO BRIGHTNESS / CONTRAST: the step range (plain header) */
 
-#define VERSION 44   /* v44 (her spec 2026-11-20): FIDELITY is a preset again (active: Performance, Balanced, Fidelity); EFFECTS NORMAL MAPS and DIFFRACTION in byte 363 bits 4-5; SH4DER EYE, SH4FTS and BOX at OFF (hidden defaults). Every save before it is dropped: SETTINGS_GENERATION 3 (settings.h), so the defaults load and only the unlocks, RECORDINGS and the MULTIPLAYER name carry over. An older build refuses a v44 save.
+#define VERSION 45   /* v45 (#516, her order 2026-12-07): TAP / HOLD. A binding's 16 bit id may carry BIND_HOLD (bit 15, controls.h): the HOLD of that pad button. No byte grows. CLASSIC and SOUTHPAW take the new default maps (a save before v45 loses its remaps of those two; the other schemes keep theirs). An older build refuses a v45 save.
+                      * v44 (her spec 2026-11-20): FIDELITY is a preset again (active: Performance, Balanced, Fidelity); EFFECTS NORMAL MAPS and DIFFRACTION in byte 363 bits 4-5; SH4DER EYE, SH4FTS and BOX at OFF (hidden defaults). Every save before it is dropped: SETTINGS_GENERATION 3 (settings.h), so the defaults load and only the unlocks, RECORDINGS and the MULTIPLAYER name carry over. An older build refuses a v44 save.
                       * v43 (her picks 2026-11-02, F-PRESETS-V43): new presets (menu.c video_presets; the v42 rows are v42_presets), DRAW DISTANCE value DYNAMIC (byte 304 = 102; 101 is now
                       * DYNAMIC (STRONG), the v39-42 DYNAMIC), OBJECT DETAIL value 5 = DYNAMIC (0 is now DYNAMIC (STRONG)), WATER RIPPLES a QUALITY knob, byte 327 bit 2 the
                       * EXPERIENCE question. A v42 (or older) save that is exactly a v42 preset (WATER RIPPLES not compared) takes the v43 preset, its WATER RIPPLES and, when the lens was
@@ -549,24 +550,9 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
                 else b->input = (uint16_t)(k ? 0 : m->controls.maps[s].slot[ACT_RELOAD][0].input);
             }
     }
-    if (version >= 2) {   /* the CLASSIC swap of the D-pad and the face buttons (2026-10-23) reaches a save that never remapped it; by content, so no version step */
-        controls_map_t legacy;
-        controls_classic_defaults_v38(&legacy);
-        if (!memcmp(&legacy, &m->controls.maps[SCHEME_CLASSIC], sizeof(legacy))) controls_scheme_defaults(&m->controls.maps[SCHEME_CLASSIC], SCHEME_CLASSIC);
-    }
-    if (version >= 2) {   /* jump on top and crouch / swap on the bottom of the diamond (2026-10-23): a CLASSIC or SOUTHPAW map still exactly the batch-16 default takes the new one; a remapped map is kept; by content, no version step */
-        for (int sc = 0; sc < 2; sc++) {   /* SCHEME_CLASSIC, SCHEME_FACE_MOVE */
-            controls_map_t old;
-            controls_defaults_v39(&old, sc);
-            if (!memcmp(&old, &m->controls.maps[sc], sizeof(old))) controls_scheme_defaults(&m->controls.maps[sc], sc);
-        }
-    }
-    for (int sc = 0; sc < CONTROLS_SCHEMES_LEGACY; sc++) {   /* #292: a pad map whose flashlight is still #276's (its reload button, slot 2 empty) takes the scheme's new one; by content, no version step */
-        controls_map_t *c = &m->controls.maps[sc];
-        if (sc == SCHEME_KEY_MOUSE || !c->slot[ACT_RELOAD][0].input || c->slot[ACT_FLASHLIGHT][1].input || c->slot[ACT_FLASHLIGHT][0].input != c->slot[ACT_RELOAD][0].input) continue;
-        controls_map_t d;
-        controls_scheme_defaults(&d, sc);
-        c->slot[ACT_FLASHLIGHT][0] = d.slot[ACT_FLASHLIGHT][0];
+    if (version < 45) {   /* #516: CLASSIC and SOUTHPAW play with TAP / HOLD pairs; an older save of either takes the new default (the d-pad / face buttons had other jobs), DUAL STICK, KEYBOARD + MOUSE and CLASSIC + MOUSE keep their maps */
+        controls_scheme_defaults(&m->controls.maps[SCHEME_CLASSIC], SCHEME_CLASSIC);
+        controls_scheme_defaults(&m->controls.maps[SCHEME_FACE_MOVE], SCHEME_FACE_MOVE);
     }
     if (version == 9) {
         static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };
