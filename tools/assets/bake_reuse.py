@@ -34,7 +34,7 @@ from pathlib import Path
 
 import step_stamps
 
-VERSION = 1
+VERSION = 1   # bump on any logic change in this file or step_stamps.py: the rules part hashes constants only, not function bodies
 RECORD = "bake_reuse.json"
 ROOT = step_stamps.ROOT
 B = step_stamps.B
@@ -52,11 +52,15 @@ DATA_DIRS = ("tools/assets", "tools/audio", "tools/mapeditor", "import", "assets
 # --if-stale stamp (the stage runs it). The ONE per-map output that reads text is the 'subtitles' step's Japanese blob and glyph file (convert_subtitles.py): the ids are
 # indexes into the charset of all of lang_ja.json, and the map's glyph file holds the characters of its H / T text. text_part() hashes exactly that, for the maps that run the step.
 TEXT_TTF = "third_party/ibm-plex-sans-jp/*.ttf"   # the glyph bitmaps of the ja glyph file
-DATA_FILES = (step_stamps.TAG_DEFS, *step_stamps.VEHICLE_C)
+DATA_FILES = (step_stamps.TAG_DEFS,)
+# the sources the vehicle and plane probes are built from (step_stamps.VEHICLE_C): data of the maps whose table runs one of these steps only (cinematics: build_cinematics ->
+# cinematic_vehicles; vehicle-paths: recorded_paths), hashed as c_normal reads them (comments and layout move nothing). The 13 MULTIPLAYER maps run neither.
+PROBE_STEPS = ("cinematics", "vehicle-paths")
+PROBE_DATA = step_stamps.VEHICLE_C
 # the C files cinematic_vehicles / recorded_paths compile into host DLLs: their #include "..." closure is data too (VEHICLE_C names the first level only)
 PROBE_C = ("tests/vehicle_bake_probe.c", "tests/plane_probe.c", "src/vehicle.c", "src/collision.c")
 INCLUDE_DIRS = ("src", "tests", "third_party/sh4zam/include")
-INCLUDE = re.compile(rb'^\s*#\s*include\s*"([^"]+)"', re.M)
+INCLUDE = re.compile(rb'^[ \t]*(?:#|%:)[ \t]*include[ \t]*(?:"([^"]+)"|<([^>]+)>)', re.M)   # "own folder, then INCLUDE_DIRS"; <INCLUDE_DIRS only>
 CORTANA2 = re.compile(r"^\s*#define\s+CORTANA2\s+(\S+)", re.M)   # src/level.c's engine switch (apply_preferred_models.CORTANA2_ENGINE): b40 / c40 / d40's look
 EDITOR_MAPS = "assets_editable/dce-map-editor/maps"   # one folder per map: another map's folder never moves this one
 # settings that change a bake's bytes (step_stamps.setting: environment first, then config.local; values hashed, never written)
@@ -86,14 +90,15 @@ class Hasher:
         self.cache = dict(cache or {})
         self.seen = {}
 
-    def __call__(self, path: Path, key: str) -> str:
+    def __call__(self, path: Path, key: str, digest_of=None) -> str:
+        """digest_of: another hash of the file than its bytes' sha1 (step_stamps.c_sha1: a C source without its comments and layout); the key then says so."""
         st = path.stat()
         old = self.cache.get(key)
-        memo = (str(Path(path).resolve()), st.st_size, st.st_mtime_ns)
+        memo = (str(Path(path).resolve()), st.st_size, st.st_mtime_ns, digest_of is not None)
         if old and old[0] == st.st_size and old[1] == st.st_mtime_ns:
             digest = old[2]
         else:
-            digest = _MEMO.get(memo) or _sha1(path)
+            digest = _MEMO.get(memo) or (digest_of or _sha1)(path)
         _MEMO[memo] = digest
         self.seen[key] = [st.st_size, st.st_mtime_ns, digest]
         return digest
@@ -152,8 +157,9 @@ def _script_of(command) -> str:
     return next((str(c).replace("\\", "/") for c in command if str(c).endswith(".py")), "")
 
 
-def data_files(name: str, hasher: Hasher, root=None) -> dict:
-    """{repo path: sha1} of the tracked non-code inputs of a map bake (DATA_DIRS without .py, DATA_FILES); other maps' editor folders left out."""
+def data_files(name: str, hasher: Hasher, root=None, table=None) -> dict:
+    """{repo path: sha1} of the tracked non-code inputs of a map bake (DATA_DIRS without .py, DATA_FILES); other maps' editor folders left out. The probe sources (PROBE_DATA and the
+    #include closure of PROBE_C) only for a map whose `table` runs a PROBE_STEPS step (every map when no table is given); their C files as step_stamps.c_sha1 reads them."""
     root = Path(ROOT if root is None else root)
     root = Path(root)
     out = {}
@@ -177,9 +183,23 @@ def data_files(name: str, hasher: Hasher, root=None) -> dict:
             if p.is_file():
                 rel = p.relative_to(root).as_posix()
                 out[rel] = hasher(p, "data:" + rel)
+    if table is not None and not any(s in table for s in PROBE_STEPS):
+        return out
+    for g in PROBE_DATA:
+        for p in sorted(root.glob(g)):
+            if p.is_file():
+                out[p.relative_to(root).as_posix()] = _probe_hash(hasher, p, root)
     for rel in include_closure(PROBE_C, root):
-        out.setdefault(rel, hasher(root / rel, "data:" + rel))
+        if rel not in out:
+            out[rel] = _probe_hash(hasher, root / rel, root)
     return out
+
+
+def _probe_hash(hasher: Hasher, p: Path, root: Path) -> str:
+    rel = p.relative_to(root).as_posix()
+    if p.suffix in step_stamps.C_SUFFIXES:
+        return hasher(p, "cdata:" + rel, step_stamps.c_sha1)
+    return hasher(p, "data:" + rel)
 
 
 def text_part(name: str, table: dict, hasher: Hasher, root=None) -> dict:
@@ -196,13 +216,16 @@ def text_part(name: str, table: dict, hasher: Hasher, root=None) -> dict:
     import lang_strings
     import subtitle_blob
     charset = hashlib.sha1("".join(subtitle_blob._ja_charset()).encode("utf-8")).hexdigest()[:16]
-    level = hashlib.sha1(json.dumps(lang_strings.ja_level_text(name), ensure_ascii=True).encode()).hexdigest()[:16]
+    # the glyph file holds the ids of the non-ASCII characters of this map's H / T text (convert_subtitles.ja_glyph_file), never the text: a new HUD row made of known characters moves no map
+    level = hashlib.sha1("".join(sorted({ch for t in lang_strings.ja_level_text(name) for ch in t if ord(ch) > 126})).encode("utf-8")).hexdigest()[:16]
     ttf = {p.relative_to(root).as_posix(): hasher(p, "data:" + p.relative_to(root).as_posix()) for p in sorted(root.glob(TEXT_TTF)) if p.is_file()}
     return {"charset": charset, "level": level, **ttf}
 
 
 def include_closure(files, root=None) -> list:
-    """Repo paths of the C files and every #include "..." they reach (own folder first, then INCLUDE_DIRS); a missing header is left out."""
+    """Repo paths of the C files and every header they reach: #include "..." from the file's own folder first, then INCLUDE_DIRS; #include <...> from
+    INCLUDE_DIRS only (the probe DLLs' -I folders), as the compiler looks. A header in none of them (the C library's) is left out. Every branch of an
+    #if is followed: a header the host build never compiles is still an input (more maps move, never fewer)."""
     root = Path(ROOT if root is None else root)
     found, todo = set(), [f for f in files if (root / f).is_file()]
     while todo:
@@ -214,9 +237,9 @@ def include_closure(files, root=None) -> list:
             text = (root / rel).read_bytes()
         except OSError:
             continue
-        for inc in INCLUDE.findall(text):
-            inc = inc.decode("utf-8", "replace")
-            for base in (Path(rel).parent.as_posix(), *INCLUDE_DIRS):
+        for quoted, angled in INCLUDE.findall(text):
+            inc = (quoted or angled).decode("utf-8", "replace")
+            for base in ((Path(rel).parent.as_posix(),) if quoted else ()) + INCLUDE_DIRS:
                 p = root / base / inc
                 if p.is_file():
                     todo.append(p.resolve().relative_to(root.resolve()).as_posix())
@@ -346,6 +369,19 @@ def externals_part(name: str, table: dict, hasher: Hasher, built=None) -> dict:
     return out
 
 
+def rules_part() -> str:
+    """sha of the rules that decide what a map's bake is made from. This module and step_stamps.py are not inputs (step_stamps.NOT_INPUTS), so an
+    edit of their code (a message, the gate's own logic) moves nothing; an edit of a rule (a step's inputs, the data folders, the probe set, the
+    include rules, what is no input) moves every map once."""
+    rules = {"version": VERSION, "data_dirs": DATA_DIRS, "data_files": DATA_FILES, "text_ttf": TEXT_TTF, "probe_steps": PROBE_STEPS, "probe_data": PROBE_DATA,
+             "probe_c": PROBE_C, "include_dirs": INCLUDE_DIRS, "include": INCLUDE.pattern.decode("utf-8"), "editor_maps": EDITOR_MAPS, "settings": SETTINGS,
+             "tools": TOOLS, "packages": PACKAGES, "volatile": [sorted(VOLATILE_NAMES), sorted(VOLATILE_DIRS), VOLATILE_SUFFIXES],
+             "steps": step_stamps.STEPS, "module_dirs": step_stamps.MODULE_DIRS, "vehicle_c": step_stamps.VEHICLE_C, "nav": step_stamps.NAV,
+             "tag_defs": step_stamps.TAG_DEFS, "disc_keys": step_stamps.DISC_KEYS, "not_inputs": step_stamps.NOT_INPUTS, "partial": step_stamps.PARTIAL_INPUTS,
+             "c_suffixes": step_stamps.C_SUFFIXES, "c_raw": step_stamps.C_RAW.pattern.decode("utf-8"), "process_only": step_stamps.PROCESS_ONLY}
+    return hashlib.sha256(json.dumps(rules, sort_keys=True, default=list).encode()).hexdigest()[:16]
+
+
 def fingerprint(name: str, table: dict, flags: dict, hasher: Hasher, root=None, built=None) -> dict:
     """{"stamp", "parts"}: what the map's bake is made from (VERSION, steps and their code, data, settings, tools, flags, external files)."""
     root = Path(ROOT if root is None else root)
@@ -354,9 +390,10 @@ def fingerprint(name: str, table: dict, flags: dict, hasher: Hasher, root=None, 
     steps = {s: step_stamps.command_key(c) for s, c in table.items()}
     parts = {
         "version": VERSION,
+        "rules": rules_part(),
         "steps": steps,
-        "sources": {s: step_stamps.sha16(Path(root) / s) for s in script_closure(scripts, root)},
-        "data": data_files(name, hasher, root),
+        "sources": {s: step_stamps.source_sha(s, root) for s in script_closure(scripts, root)},
+        "data": data_files(name, hasher, root, table),
         "text": text_part(name, table, hasher, root),
         "settings": settings_part(),
         "tools": tools_part(),
@@ -376,6 +413,8 @@ def read(map_dir: Path) -> dict:
 def _first_difference(old: dict, new: dict) -> str:
     if old.get("version") != new.get("version"):
         return f"record version {old.get('version')} (now {new.get('version')})"
+    if old.get("rules") != new.get("rules"):
+        return "bake rules changed (bake_reuse.py / step_stamps.py rules)"
     for part in ("steps", "sources", "data", "text", "settings", "tools", "flags", "externals"):
         a, b = old.get(part, {}), new.get(part, {})
         moved = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))

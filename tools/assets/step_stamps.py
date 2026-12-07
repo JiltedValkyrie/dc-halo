@@ -30,6 +30,7 @@ import functools
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -57,6 +58,18 @@ NAV = {"sources": ("tools/assets/mp_nav_bake.py",)}
 TAG_DEFS = "third_party/invader/src/tag/hek/definition/*.json"   # halotags' tag schema
 IMPORT_3D = "import/3d/**/*"   # import_3d reads the map's folder and the shared ones (characters, weapons, vehicles, ...); a10 all of it: the whole tree (40 MB)
 CACHE_DIR = ".step_cache"      # assets_build/<map>/.step_cache/<step>/: a cached step's outputs as it wrote them (PC only: staging copies named files only)
+# Scripts the import walk reaches (build_map.py imports verify_build_inputs, whose string literals name stage_discs.py, release_gate.py, ...) that never write a byte of a
+# map: the gates and checks that judge a bake, the disc stage, the build number and the lock files. They are neither hashed nor followed, so editing a gate
+# does not rebake a map (a release_gate.py edit rebaked all 13 MULTIPLAYER maps). What a check decides still reaches the verdict: bake_reuse.check() asks
+# verify_build_inputs.stale_bake_steps on every map, and make disc runs the gates itself. A script that writes map bytes belongs NOT here.
+NOT_INPUTS = ("tools/release_gate.py", "tools/release_build.py", "tools/verify_build_inputs.py", "tools/stage_discs.py", "tools/mp_exec_image.py",
+              "tools/scrub_build_identity.py", "tools/audio_consistency.py", "tools/build_number.py", "tools/build_lock.py", "tools/devmode.py",
+              "tools/extract-menu-audio.py", "tools/extract-menu-graphics.py",
+              "tools/assets/bake_reuse.py", "tools/assets/step_stamps.py")   # the last two decide whether a bake is current; they write no map byte
+# Scripts that are an input through a few names only: the file is hashed as the source of those top-level functions / constants, and its imports are not followed.
+# tools/lang_strings.py stages the language tables and the fonts (disabled_codes, bake, DCE_LANG_ALL, ...: not map bytes); a map's ja subtitle blob and glyph file read
+# only these names (subtitle_blob._ja_charset / encode, convert_subtitles.ja_glyph_file, bake_reuse.text_part).
+PARTIAL_INPUTS = {"tools/lang_strings.py": ("JA_NAME_CHARS", "ja_subtitle_text", "ja_level_text", "blob_of", "ja_charset", "encode_ja")}
 
 # step -> {"sources", "data", "inputs", "settings", "tools", "outputs"}; {map} and {arena} are filled per map / hosted arena. Traced 2026-11-12
 # (build_map.steps and the step scripts, file:line in the #315 S1 patch note). Only these steps can ever be current; every other step always runs.
@@ -140,10 +153,83 @@ def sha16(path):
     return h.hexdigest()[:16]
 
 
+def source_sha(rel, root=None):
+    """sha16 of a closure file: the whole file, or for a PARTIAL_INPUTS file the source of its named top-level functions / constants only (a missing name hashes as such)."""
+    root = ROOT if root is None else Path(root)
+    names = PARTIAL_INPUTS.get(rel)
+    if not names:
+        return sha16(root / rel)
+    text = (root / rel).read_text(encoding="utf-8", errors="replace")
+    found = {}
+    for node in ast.parse(text).body:
+        for name in ([node.name] if isinstance(node, (ast.FunctionDef, ast.ClassDef)) else [t.id for t in getattr(node, "targets", ()) if isinstance(t, ast.Name)]):
+            found[name] = ast.get_source_segment(text, node) or ""
+    return hashlib.sha256("\n".join(f"{n}:{found.get(n, 'missing')}" for n in names).encode("utf-8")).hexdigest()[:16]
+
+
+C_SUFFIXES = (".c", ".h")
+# What c_normal does not parse: a raw string literal (R"( ... )": asm blocks, which run over lines), a directive spelled %:, a trigraph. A file
+# with one is hashed byte for byte (any edit moves it: never fewer maps, only more).
+C_RAW = re.compile(rb'(?:^|[^A-Za-z0-9_])(?:u8|u|U|L)?R"|^[ \t]*%:|\?\?[=/\'()!<>-]', re.M)
+
+
+def c_normal(data):
+    """A C source without its comments and with every run of white space folded, line breaks too, except where a preprocessor line (and its continuation lines) ends. String and
+    character literals are copied as written. What the host DLLs of the vehicle bake are made from, minus what the compiler throws away: an edit of a comment or of the layout moves
+    nothing."""
+    if C_RAW.search(data):
+        return data
+    s = data.decode("utf-8", "replace")
+    out, literals, i, n = [], [], 0, len(s)
+    while i < n:
+        c = s[i]
+        if s.startswith("//", i):
+            j = s.find("\n", i)
+            i = n if j < 0 else j
+        elif s.startswith("/*", i):
+            j = s.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            out.append(" ")
+        elif c in "\"'":
+            j = i + 1
+            while j < n and s[j] != c and s[j] != "\n":
+                j += 2 if s[j] == "\\" else 1
+            out.append(f"\0{len(literals)}\0")   # folded around, then put back as written
+            literals.append(s[i:j + 1])
+            i = j + 1
+        else:
+            out.append(c)
+            i += 1
+    rows, code, directive = [], [], False
+    for line in "".join(out).splitlines():
+        line = " ".join(line.split())
+        if not line:
+            continue
+        if directive or line.startswith("#"):   # a directive keeps its own line; a trailing backslash carries it on
+            if code:
+                rows.append(" ".join(code))
+                code = []
+            rows.append(line)
+            directive = line.endswith("\\")
+        else:
+            code.append(line)
+    if code:
+        rows.append(" ".join(code))
+    text = "\n".join(rows)
+    for k in range(len(literals) - 1, -1, -1):   # highest first: "\x001\x00" is no prefix of "\x0012\x00"
+        text = text.replace(f"\0{k}\0", literals[k])
+    return text.encode("utf-8")
+
+
+def c_sha1(path):
+    """sha1 of a C file as c_normal reads it."""
+    return hashlib.sha1(c_normal(Path(path).read_bytes())).hexdigest()
+
+
 def files(base, globs):
-    """{posix path relative to base: sha16} of every file the globs match, sorted."""
+    """{posix path relative to base: sha16 of the file} of every file the globs match, sorted; a C source or header as c_normal reads it."""
     found = sorted({p for g in globs for p in Path(base).glob(g) if p.is_file()})
-    return {p.relative_to(base).as_posix(): sha16(p) for p in found}
+    return {p.relative_to(base).as_posix(): (c_sha1(p)[:16] if p.suffix in C_SUFFIXES else sha16(p)) for p in found}
 
 
 def setting(key):
@@ -213,10 +299,10 @@ def _closure(scripts, root, leaf=()):
     while todo:
         path = todo.pop()
         rel = path.relative_to(root).as_posix()
-        if rel in seen:
+        if rel in seen or rel in NOT_INPUTS:
             continue
         seen.add(rel)
-        if rel in leaf:
+        if rel in leaf or rel in PARTIAL_INPUTS:
             continue
         try:
             with warnings.catch_warnings():   # another tool's old escape sequences are not this stamp's business
@@ -298,7 +384,7 @@ def stamp(map_dir, step, command=None):
     map_dir = Path(map_dir)
     name = map_dir.name
     parts = {
-        "sources": {s: sha16(ROOT / s) for s in source_closure(_fill(row.get("sources", ()), name, row), leaf=row.get("leaf", ()))},
+        "sources": {s: source_sha(s) for s in source_closure(_fill(row.get("sources", ()), name, row), leaf=row.get("leaf", ()))},
         "data": files(ROOT, _fill(row.get("data", ()), name, row)),
         "inputs": _inputs(map_dir, _fill(row.get("inputs", ()), name, row)),
         "settings": {k: setting(k) for k in row.get("settings", ())},

@@ -348,10 +348,12 @@ class Inputs(Fake):
         (src / "vehicle.h").write_text('#include "deep.h"\n#include "absent.h"\n', encoding="utf-8")
         (src / "deep.h").write_text("int d;\n", encoding="utf-8")
         self.assertEqual(br.include_closure(br.PROBE_C, self.root), ["src/deep.h", "src/vehicle.c", "src/vehicle.h"])
-        self.assertIn("src/deep.h", br.data_files("m1", br.Hasher(), self.root))
-        self.bake(["m1"])
+        self.tables["m1"] = dict(self.tables["m1"], cinematics=["tools/assets/shared_bsp.py", "--map", "m1"])   # m1 runs a probe step, m2 does not
+        self.assertIn("src/deep.h", br.data_files("m1", br.Hasher(), self.root, self.tables["m1"]))
+        self.assertNotIn("src/deep.h", br.data_files("m2", br.Hasher(), self.root, self.tables["m2"]))
+        self.bake(["m1", "m2"])
         self.touch(src / "deep.h", "int e;\n")   # a header the probe DLL compiles in, two levels down
-        self.assertEqual(self.bake(["m1"]), ["m1"])
+        self.assertEqual(self.bake(["m1", "m2"]), ["m1"])   # only the map that runs the probe
 
 
 class BuildBatches(Fake):

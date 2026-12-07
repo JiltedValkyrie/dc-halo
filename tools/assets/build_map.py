@@ -446,7 +446,7 @@ def impostor_card_record(name):
     tags = set(cc.cinematic_card_tags(root / "campaign" / "cinematics.bin", cc.held_weapons(root), cc.model_names(root)))
     tags |= set(cc.placement_card_tags(root / "bsp"))
     return {"packs": pack_fingerprint(name), "tags": sorted(tags),
-            "sources": {s: step_stamps.sha16(ROOT / s) for s in step_stamps.source_closure(IMPOSTOR_CARD_SOURCES)},   # #315 S1: every import, lazy too
+            "sources": {s: step_stamps.source_sha(s) for s in step_stamps.source_closure(IMPOSTOR_CARD_SOURCES)},   # #315 S1: every import, lazy too
             "disc": step_stamps.setting("HALO_XISO")}
 
 
