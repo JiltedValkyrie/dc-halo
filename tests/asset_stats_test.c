@@ -45,11 +45,16 @@ int main(void) {
 
     asset_stat_t sorted[ASSET_STATS_ROWS];
     assert(asset_stats_sorted(&s, sorted) == 3);
-    assert(sorted[0].tag == 20 && sorted[1].tag == 10 && sorted[2].tag == 30);   /* triangles, most first */
+    assert(sorted[0].tag == 20 && sorted[1].tag == 10 && sorted[2].tag == 30);   /* vertices (every pass), most first */
     asset_stats_clear(&s);
-    asset_stats_part(&s, 5, 10, 7); asset_stats_part(&s, 4, 10, 7); asset_stats_part(&s, 6, 11, 7);
+    asset_stats_part(&s, 5, 7, 10); asset_stats_part(&s, 4, 7, 10); asset_stats_part(&s, 6, 7, 11);
     asset_stats_sorted(&s, sorted);
-    assert(sorted[0].tag == 6 && sorted[1].tag == 4 && sorted[2].tag == 5);      /* ties: vertices, then the lower tag first */
+    assert(sorted[0].tag == 6 && sorted[1].tag == 4 && sorted[2].tag == 5);      /* ties: triangles, then the lower tag first */
+    asset_stats_clear(&s);
+    asset_stats_part(&s, 7, 10, 90); asset_stats_part(&s, 8, 20, 1);
+    asset_stats_sorted(&s, sorted);
+    assert(sorted[0].tag == 8 && sorted[1].tag == 7);                              /* vertices beat triangles */
+    assert(asset_stats_part(&s, 7, 1, 1) == asset_stats_find(&s, 7));             /* the row comes back, so the caller can mark its pass */
 
     /* the table fills up: later models are summed in over_*, the frame totals stay whole */
     asset_stats_clear(&s);
@@ -63,13 +68,19 @@ int main(void) {
     asset_stats_part(&s, 3, 1, 1);             /* a model already in the table still adds to its own row when the table is full */
     assert(asset_stats_find(&s, 3)->tris == 4);
     assert(asset_stats_sorted(&s, sorted) == ASSET_STATS_ROWS);
-    for (unsigned i = 1; i < ASSET_STATS_ROWS; i++) assert(sorted[i - 1].tris >= sorted[i].tris);
+    for (unsigned i = 1; i < ASSET_STATS_ROWS; i++) assert(sorted[i - 1].verts >= sorted[i].verts);
+    assert(asset_stats_part(&s, 9999, 1, 1) == NULL);                              /* a model past the full table has no row */
 
     /* cells: fixed width, near / far / both flag, k units */
     asset_stat_t r = { .tag = 1, .verts = 4412, .tris = 2950, .inst = 59, .far_inst = 0 };
     char cell[ASSET_CELL_WIDTH + 8];
     asset_cell(cell, sizeof(cell), &r, "h oxy tank");
-    assert(!strcmp(cell, "h oxy tank     59x  4412v 2950t") && strlen(cell) == ASSET_CELL_WIDTH);
+    assert(!strcmp(cell, "h oxy tank     59x  4412v 2950t        ") && strlen(cell) == ASSET_CELL_WIDTH);   /* no pass marked: blank letters */
+    r.passes = ASSET_PASS_BASE | ASSET_PASS_DETAIL | ASSET_PASS_MATCAP; asset_cell(cell, sizeof(cell), &r, "h oxy tank");
+    assert(!strcmp(cell, "h oxy tank     59x  4412v 2950t BDM    ") && strlen(cell) == ASSET_CELL_WIDTH);
+    r.passes = 0x3ffu; asset_cell(cell, sizeof(cell), &r, "h oxy tank");
+    assert(!strcmp(cell + 32, "BAIGDR+") && strlen(cell) == ASSET_CELL_WIDTH);  /* all ten: six letters, then '+' */
+    r.passes = 0;
     r.far_inst = 59; asset_cell(cell, sizeof(cell), &r, "h oxy tank");
     assert(cell[18] == 'f' && strlen(cell) == ASSET_CELL_WIDTH);
     r.far_inst = 3; r.verts = 12345; r.tris = 123456; asset_cell(cell, sizeof(cell), &r, "h oxy tank");

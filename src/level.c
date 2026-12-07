@@ -2055,7 +2055,9 @@ void level_set_debug_info(int level) { show_stats=level<0?0:level>=DEBUG_INFO_TI
 #if DEV_OVERLAYS
 static uint32_t bsp_view_chunks, bsp_view_tris, bsp_view_verts, bsp_all_tris, bsp_all_verts;   /* ASSETS tier (DEV_OVERLAYS only): the world's chunks as submitted this frame; view = the base pass (no detail, lightmap, reflection or glass layer), all = every pass */
 #endif
-static asset_stats_t asset_stats;   /* ASSETS tier: the models drawn this frame, cleared by frame_counters_reset, filled only while show_stats == STATS_ASSETS */
+#if DEV_OVERLAYS
+static asset_stats_t asset_stats;   /* ASSETS tier (DEV_OVERLAYS only, release 0 B): the models drawn this frame, cleared by frame_counters_reset, filled only while show_stats == STATS_ASSETS */
+#endif
 static uint32_t frame_triangles, frame_vertices, visible_clusters;
 static float fps_shown;
 /* profiling counters shown by draw_stats(): see docs/archive/build/PROFILING.md for the row layout */
@@ -5633,14 +5635,21 @@ static inline void mstrip_send(uint32_t i, uint32_t flags) {
     if (ta_mod2) ta_vertex_inside(o[3], o[4], xf_argb[i], ship_fog_oargb);   /* WORLD SERIES (HIGH) */
 }
 
-static inline void mstrip_close(void) {
+/* Dev / PARITYTEST images only: there the ASSETS hook shifts GCC's inlining of draw_part and these two became calls per strip vertex. A release image
+ * keeps GCC's own choice (already inlined; release draw_part unchanged, Lead 2026-12-07). */
+#if DEV_OVERLAYS
+#define MSTRIP_INLINE __attribute__((always_inline))
+#else
+#define MSTRIP_INLINE
+#endif
+static inline MSTRIP_INLINE void mstrip_close(void) {
     if (mstrip_open) {
         mstrip_send(mstrip_pending, PVR_CMD_VERTEX_EOL);
         mstrip_open = 0;
     }
 }
 
-static inline void mstrip_put(uint32_t i) {
+static inline MSTRIP_INLINE void mstrip_put(uint32_t i) {
     if (mstrip_open)
         mstrip_send(mstrip_pending, PVR_CMD_VERTEX);
     mstrip_pending = i;
@@ -15337,6 +15346,20 @@ static int mc_cache_restore(const uint8_t *part, uint32_t n) {
     return 0;
 }
 LEVEL_HOT
+#if DEV_OVERLAYS
+/* The ASSETS tier's pass of the part being drawn, from the same state TRP_END reads (env_mode first: a layer pass over the model; then the detail layer; then the
+ * part's own blend). */
+static unsigned asset_pass_bits(void) {
+    if (env_mode) return env_mode == 1 ? ASSET_PASS_REFL : env_mode == 2 ? ASSET_PASS_SHEEN : env_mode == 3 ? ASSET_PASS_MATCAP : env_mode == 6 ? ASSET_PASS_FLARE : ASSET_PASS_GLASS;
+    if (detail_mode) return ASSET_PASS_DETAIL;
+    return draw_kind == 4 ? ASSET_PASS_GLASS : draw_kind == 2 ? ASSET_PASS_ADD : draw_kind == 1 ? ASSET_PASS_ALPHA : ASSET_PASS_BASE;
+}
+/* Out of line and cold: the debug page's bookkeeping stays out of draw_part's hot body (mstrip_put / mstrip_close are always_inline in a dev image for the same reason). */
+static __attribute__((noinline, cold)) void asset_mark_part(uint32_t tag, uint32_t verts, uint32_t tris, int receiver) {
+    asset_stat_t *ar = asset_stats_part(&asset_stats, tag, verts, tris);
+    if (ar) ar->passes |= (uint16_t)(asset_pass_bits() | (receiver ? ASSET_PASS_SHADOW : 0u));
+}
+#endif
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     uint16_t part_flags;
@@ -15540,7 +15563,9 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
     const uint16_t *idx = (const uint16_t *)(m->data + m->off[8]) + first_index;
     prof_parts++;
     prof_part_tris += index_count / 3;
-    if (show_stats == STATS_ASSETS) asset_stats_part(&asset_stats, m->tag, vertex_count, index_count / 3);
+#if DEV_OVERLAYS
+    if (show_stats == STATS_ASSETS) asset_mark_part(m->tag, vertex_count, index_count / 3, receiver_header != NULL);   /* the ASSETS tier: this part's vertices and triangles, and which kind of pass drew them (asset_stats.h ASSET_PASS_*) */
+#endif
     const uint32_t receiver_cmd = prim_mod_cmd;
     const uint64_t clear_head = receiver_header && receiver_cmd && MESH_WORLD_SERIES ? m->ws_head_nodes : 0;
     uint32_t s1 = UINT32_MAX, s2 = UINT32_MAX;   /* the running strip's last two vertices */
@@ -21437,7 +21462,9 @@ static void draw_models(int translucent) {
         if (pl->vehicle || pl->seated) vehicle_tris_frame += frame_triangles - tris_before;   /* the stats box: what the vehicles and their riders cost */
         if (counted_char) char_verts += frame_vertices - verts_before;   /* VERBOSE CHARS */
         mt_tris = frame_triangles - tris_before;
+#if DEV_OVERLAYS
         if (!translucent && show_stats == STATS_ASSETS && prof_parts != parts_before) asset_stats_instance(&asset_stats, m->tag, mode == IMPOSTOR_DRAW_FAR);
+#endif
         if (!translucent) {
             uint32_t tris = frame_triangles - tris_before;
             if (tris > hot_model[1].tris) {
@@ -27587,9 +27614,12 @@ static void draw_verbose(float y) {
     for(int i=0;i<vb_n;i++) verbose_row(vb_y[i],vb_text[i]);
 }
 
-/* The ASSETS tier (asset_stats.h, docs/archive/build/PROFILING.md "ASSETS"): a header, then the models drawn this frame by triangles, two to a row, and a tail for the ones the
- * table or the rows left out. Rebuilt twice a second like VERBOSE. Diagnostics only: it reads the counters and changes nothing the game does. */
-#define ASSET_LIST_ROWS 22
+/* The ASSETS tier (asset_stats.h, docs/archive/build/PROFILING.md "ASSETS"; DEV_OVERLAYS images only, a release image keeps 0 B of it): a header, the BSP in view,
+ * the model totals, the pass legend, then the models drawn this frame by vertices sent (every pass), two to a row, and a tail for the ones the table or the rows left out.
+ * Rebuilt twice a second like VERBOSE. Diagnostics only: it reads the counters and changes nothing the game does. */
+#if DEV_OVERLAYS
+#define ASSET_LIST_ROWS 20
+static uint32_t model_vertex_block(const model_t *m) { return m->data && m->off[8] > m->off[7] ? (m->off[8] - m->off[7]) / 24u : 0u; }   /* every LOD and permutation: 24 B a vertex */
 static void assets_build(float y) {
     char line[160],name[2][ASSET_CODENAME+4],cell[2][ASSET_CELL_WIDTH+8];
     asset_stat_t sorted[ASSET_STATS_ROWS];
@@ -27597,12 +27627,20 @@ static void assets_build(float y) {
     snprintf(line,sizeof(line),"ASSETS %u models  %lu verts  %lu tris  (Nx placements, f far, ~ both)",n+(unsigned)asset_stats.over_models,
              (unsigned long)asset_stats.total_verts,(unsigned long)asset_stats.total_tris);
     vb_row(y,line);
-#if DEV_OVERLAYS
     snprintf(line,sizeof(line),"BSP in view %lu chunks  %lu tris  %lu verts  (all passes %lu tris  %lu verts)",(unsigned long)bsp_view_chunks,(unsigned long)bsp_view_tris,
              (unsigned long)bsp_view_verts,(unsigned long)bsp_all_tris,(unsigned long)bsp_all_verts);
     vb_row(y+14.0f,line);
-    y+=14.0f;   /* the model rows start under it */
-#endif
+    {   /* the model totals: loaded (each model's whole vertex block), placed (each placement's model, all LODs: an upper bound), sent this frame (all models, all passes) */
+        unsigned loaded=0;
+        uint32_t loaded_v=0,placed_v=0;
+        for(unsigned i=0;i<model_count;i++) { const uint32_t v=model_vertex_block(&models[i]); if(v) { loaded++;loaded_v+=v; } }
+        for(uint32_t i=0;i<placement_count;i++) if(placements[i].model<model_count) placed_v+=model_vertex_block(&models[placements[i].model]);
+        snprintf(line,sizeof(line),"MODELS loaded %u %lu v  placed %lu %lu v  sent %lu v (all passes)",loaded,(unsigned long)loaded_v,(unsigned long)placement_count,
+                 (unsigned long)placed_v,(unsigned long)asset_stats.total_verts);
+        vb_row(y+28.0f,line);
+    }
+    vb_row(y+42.0f,"passes B base A alpha I additive G glass D detail R refl S sheen M matcap F flare H shadow");
+    y+=42.0f;   /* the model rows start under them */
     unsigned shown=0;
     for(unsigned row=0;row<ASSET_LIST_ROWS && shown<n;row++) {
         const int pair=shown+1<n;   /* the last row may hold one asset */
@@ -27634,6 +27672,7 @@ static void draw_assets(float y) {
     age++;
     for(int i=0;i<vb_n;i++) verbose_row(vb_y[i],vb_text[i]);
 }
+#endif
 
 /* FOGGY tier: Foggy Hill only. Tubes are the limb columns. Times are milliseconds. */
 static void foggy_build(float y) {
@@ -28800,7 +28839,9 @@ static void draw_stats(void) {
         }
     }
     if(show_stats==2) draw_verbose(y+(cinema_mode?44:20));
+#if DEV_OVERLAYS
     else if(show_stats==STATS_ASSETS) draw_assets(y+(cinema_mode?44:20));
+#endif
 }
 
 /* Highest surface below zmax under (x, y) among the visible chunks, or -1e30. Fallback floor when no collision BSP loaded. */
@@ -29592,8 +29633,8 @@ static void frame_counters_reset(void) {
     memset(bsd_part, 0, sizeof(bsd_part));
     bsd_dstores = bsd_tries = bsd_held = bsd_packs = 0;
     bsd_up0 = prof_uploads; bsd_upf0 = prof_upload_fails;
-    if (show_stats == STATS_ASSETS) asset_stats_clear(&asset_stats);
 #if DEV_OVERLAYS
+    if (show_stats == STATS_ASSETS) asset_stats_clear(&asset_stats);
     if (show_stats == STATS_ASSETS) bsp_view_chunks = bsp_view_tris = bsp_view_verts = bsp_all_tris = bsp_all_verts = 0;
 #endif
     frame_triangles = 0;

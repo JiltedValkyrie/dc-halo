@@ -40,9 +40,21 @@ class WiringTests(unittest.TestCase):
         self.assertIn("show_stats = (show_stats + 1) % DEBUG_INFO_TIERS", LEVEL)
 
     def test_the_table_is_filled_only_while_the_tier_is_on(self):
-        self.assertIn("if (show_stats == STATS_ASSETS) asset_stats_part(&asset_stats, m->tag, vertex_count, index_count / 3);", LEVEL)
-        self.assertIn("if (!translucent && show_stats == STATS_ASSETS && prof_parts != parts_before) asset_stats_instance(&asset_stats, m->tag, mode == IMPOSTOR_DRAW_FAR);", LEVEL)
-        self.assertIn("if (show_stats == STATS_ASSETS) asset_stats_clear(&asset_stats);\n#if DEV_OVERLAYS\n    if (show_stats == STATS_ASSETS) bsp_view_chunks = bsp_view_tris = bsp_view_verts = bsp_all_tris = bsp_all_verts = 0;\n#endif", LEVEL)
+        self.assertIn("if (show_stats == STATS_ASSETS) asset_mark_part(m->tag, vertex_count, index_count / 3, receiver_header != NULL);", LEVEL)
+        self.assertIn("static __attribute__((noinline, cold)) void asset_mark_part(", LEVEL)   # the bookkeeping stays out of draw_part's hot body
+        self.assertIn("asset_stat_t *ar = asset_stats_part(&asset_stats, tag, verts, tris);", LEVEL)
+        self.assertIn("if (ar) ar->passes |= (uint16_t)(asset_pass_bits() | (receiver ? ASSET_PASS_SHADOW : 0u));", LEVEL)
+        self.assertIn("#if DEV_OVERLAYS\n        if (!translucent && show_stats == STATS_ASSETS && prof_parts != parts_before) asset_stats_instance(&asset_stats, m->tag, mode == IMPOSTOR_DRAW_FAR);\n#endif", LEVEL)
+        self.assertIn("#if DEV_OVERLAYS\n    if (show_stats == STATS_ASSETS) asset_stats_clear(&asset_stats);\n    if (show_stats == STATS_ASSETS) bsp_view_chunks = bsp_view_tris = bsp_view_verts = bsp_all_tris = bsp_all_verts = 0;\n#endif", LEVEL)
+
+    def test_the_whole_tier_is_dev_overlays_only(self):   # a release image (DEV_OVERLAYS 0): no table, no hooks, no page (Lead 2026-12-07: release -1 KB)
+        self.assertIn("#if DEV_OVERLAYS\nstatic asset_stats_t asset_stats;", LEVEL)
+        self.assertIn("#if DEV_OVERLAYS\n#define ASSET_LIST_ROWS 20", LEVEL)
+        self.assertIn("#if DEV_OVERLAYS\n    else if(show_stats==STATS_ASSETS) draw_assets(", LEVEL)
+        self.assertIn("#if DEV_OVERLAYS\n    if (show_stats == STATS_ASSETS) asset_mark_part(", LEVEL)
+        build = LEVEL[LEVEL.index("static void assets_build("):LEVEL.index("static void draw_assets(")]
+        self.assertIn('"MODELS loaded %u %lu v  placed %lu %lu v  sent %lu v (all passes)"', build)   # loaded, placed and sent vertex totals
+        self.assertIn('"passes B base A alpha I additive G glass D detail R refl S sheen M matcap F flare H shadow"', build)
         reset = re.search(r"static void frame_counters_reset\(void\) \{\n(.*?)\n    frame_triangles = 0;", LEVEL, re.S).group(1)
         self.assertIn("asset_stats_clear", reset)
 

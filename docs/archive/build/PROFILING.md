@@ -257,12 +257,15 @@ overlay snprintf rows were already VERBOSE-only (`draw_stats` is gated on `show_
 DEBUG INFO has a fourth value, **ASSETS** (OFF, SIMPLE, VERBOSE, ASSETS; the pause menu, SETTINGS and the fly-mode shortcut all step through it). It
 shows the SIMPLE line and, under it, one compact row per model drawn this frame, biggest first, to find which asset eats the vertex budget. It replaces
 the VERBOSE rows rather than adding to them; the VERBOSE timers keep running (they gate on `show_stats >= 2`), nothing else changes. Diagnostics only:
-no gameplay, drawing or budget code reads the table (`src/asset_stats.h`, `level.c assets_build`; `tests/test_asset_stats.py` pins that).
+no gameplay, drawing or budget code reads the table (`src/asset_stats.h`, `level.c assets_build`; `tests/test_asset_stats.py` pins that). The whole tier is in
+dev and PARITYTEST images only (DEV_OVERLAYS): a release image has no table, no counting and no page.
 
 ```
 ASSETS 41 models  9120 verts  5390 tris  (Nx placements, f far, ~ both)   [made-up numbers]
 BSP in view 212 chunks  18460 tris  20110 verts  (all passes 31200 tris  33050 verts)   [made-up numbers]
-h oxy tank     59x  4412v 2950t | door blast     12x  3610v 2411t
+MODELS loaded 96 412300 v  placed 388 905120 v  sent 9120 v (all passes)   [made-up numbers]
+passes B base A alpha I additive G glass D detail R refl S sheen M matcap F flare H shadow
+h oxy tank     59x  4412v 2950t BDM     | door blast     12x  3610v 2411t BR
 ```
 
 - **Codename** = the last component of the model's tag path (`levels\a10\devices\h oxy tank\h oxy tank` -> `h oxy tank`), cut to 13 characters. A component
@@ -271,7 +274,13 @@ h oxy tank     59x  4412v 2950t | door blast     12x  3610v 2411t
   one of them was the far mesh, `~`: some. `-x`: no placement (the first person weapon, held weapons, anything drawn outside `draw_models`).
 - **verts** = vertices transformed for the model this frame, **every pass included**: a reflection, detail or matcap pass transforms the same part again,
   which is real SH4 cost. **tris** = triangles the part loops looked at (the PARTS row's count; backface and plane rejects are inside it). `k` units from 10000.
-- Two assets to a row, 22 rows (44 models) by triangles, then vertices; a `+ N more models` tail sums the rest. The table keeps 64 models, any later one
+- **Pass letters** at the end of each cell: which kinds of pass drew a part of that model this frame. B base, A alpha test, I additive (self-illumination,
+  glows), G glass (tint, veil or its reflection), D detail layer, R reflection, S ring sheen, M matcap sheen, F shield flare, H shadow receiver. Six letters show;
+  a `+` after them means more.
+- **MODELS** (the third row): `loaded` = models in memory and their whole vertex blocks (every LOD and permutation); `placed` = placements this frame and the
+  vertices of their models (an upper bound: every LOD counted); `sent` = the vertices actually sent for models this frame, every pass, the header's figure.
+  Read it next to the BSP row above it for the whole frame.
+- Two assets to a row, 20 rows (40 models) by vertices sent, then triangles; a `+ N more models` tail sums the rest. The table keeps 64 models, any later one
   is only counted in the header and the tail. Rebuilt twice a second like VERBOSE. The sky, HUD and cards are not in the model list (VERBOSE has their rows).
 - **BSP in view** (the second row, a dev image only: a release image has no ASSETS tier): the world's chunks as submitted this frame, after the PVS, portal and chunk-visibility cuts, back faces and clipping. The first pair is the base pass (the surfaces you see: chunks, triangles, vertices sent); the pair in brackets adds every extra pass over the same chunks (detail, lightmap, reflection and glass layers), which is the real load on the graphics chip. Triangles are the strip loop's own count, vertices are what it sent.
 - Use: stand where the frame is slow, switch to ASSETS, read the top rows. A prop listed far (`f`) that still costs a lot means its far mesh is Halo's own whole
