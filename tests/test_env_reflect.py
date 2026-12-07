@@ -252,7 +252,7 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(er.ENV_SPECS[er.VISOR], er.EnvSpec(1, True, True, None))     # the visor: level 1, tessellated, exempt from the triangle budget, any model
         # the armor: level 3, the base mesh only, in the budget like the rest of the body, the Chief's own model only (not the cryotube's baked copy)
         self.assertEqual(er.ENV_SPECS[er.ARMOR], er.EnvSpec(3, False, False, ("characters\\cyborg\\cyborg",)))
-        self.assertEqual(er.TESS_LEVELS, (1, 2))
+        self.assertEqual(er.TESS_LEVELS, (1,))   # the 4x only: the 16x is no longer baked (her order 2026-12-07, F-VISOR-4X-CAP)
         self.assertEqual(er.spec_for(visor_soso()), er.ENV_SPECS[er.VISOR])
         self.assertIsNone(er.spec_for(None))
 
@@ -279,19 +279,19 @@ class RecordTests(unittest.TestCase):
         pads = {sh: set(vertices["pad"][fv:fv + nv].tolist()) for sh, _, fv, nv, _, _, _, _ in parts}
         self.assertEqual(pads, {0: {0}, 1: {255}})
 
-    def test_visor_gets_two_tessellated_alternatives_no_geometry_lists(self):
+    def test_visor_gets_one_tessellated_alternative_no_geometry_lists(self):
         blob, stats, _ = convert([soso(bitmap(5), index=1), visor_soso(index=2)])
         parts = part_rows(blob)
-        self.assertEqual(len(parts), 4)    # the two shader parts of the geometry + the visor's two alternatives, at the end of the table
+        self.assertEqual(len(parts), 3)    # the two shader parts of the geometry + the visor's 4x alternative, at the end of the table (F-VISOR-4X-CAP: no 16x)
         self.assertEqual(struct.unpack_from("<HH", blob, struct.unpack_from("<9I", blob, 36)[5]), (0, 2))   # the geometry still lists 2 parts
         self.assertEqual((parts[0][6], parts[0][7]), (0, 0))         # the plain shader has none
-        self.assertEqual((parts[1][6], parts[1][7]), (3, 4))         # index + 1 of the 4x and the 16x alternative
-        self.assertEqual([p[0] for p in parts], [0, 1, 1, 1])        # the same shader as the part they replace
-        self.assertEqual([p[5] // 3 for p in parts], [2, 2, 8, 32])  # the fixture's quad is 2 triangles; 4x, 16x
+        self.assertEqual((parts[1][6], parts[1][7]), (3, 0))         # index + 1 of the 4x alternative; the 16x slot stays 0
+        self.assertEqual([p[0] for p in parts], [0, 1, 1])           # the same shader as the part it replaces
+        self.assertEqual([p[5] // 3 for p in parts], [2, 2, 8])      # the fixture's quad is 2 triangles; 4x
         self.assertEqual(stats["triangles"], 4)                      # the geometry only: test_vehicle_draw's seated Chief gate reads this
         self.assertEqual(stats["vertices"], 8)
-        self.assertEqual(stats["env_extra_triangles"], 40)
-        self.assertEqual([(t["level"], t["triangles"]) for t in stats["env_tess"]], [(1, 8), (2, 32)])
+        self.assertEqual(stats["env_extra_triangles"], 8)                # the 4x only (F-VISOR-4X-CAP)
+        self.assertEqual([(t["level"], t["triangles"]) for t in stats["env_tess"]], [(1, 8)])
         offs = struct.unpack_from("<9I", blob, 36)
         nverts = struct.unpack_from("<I", blob, 20)[0]
         nindex = struct.unpack_from("<I", blob, 24)[0]
@@ -315,7 +315,7 @@ class RecordTests(unittest.TestCase):
         rows = [er.ENV_ENTRY.unpack_from(blob, env_off + er.ENV_ENTRY.size * i) for i in range(env_count)]
         self.assertEqual([(r[0], r[14]) for r in rows], [(222, 1), (43, 3)])
         parts = part_rows(blob)
-        self.assertEqual(len(parts), 4)                              # the visor's two alternatives only
+        self.assertEqual(len(parts), 3)                              # the visor's 4x alternative only
         self.assertEqual((parts[1][6], parts[1][7]), (0, 0))         # the armor part: base mesh
         self.assertEqual({p[0] for p in parts[2:]}, {0})
         self.assertEqual(sorted(e["cube"] for e in stats["env"]), [43, 222])
@@ -645,12 +645,12 @@ int main(void) {
         self.assertNotIn("TEXCAP_SCOPE", env)                                  # never decides a texture's cap scope
         self.assertIn("texture_for(env_texture(ev, level))", env)
         self.assertIn("env_alt_part(m, part, 1)", env)
-        self.assertIn("env_alt_part(m, part, 2)", env)
-        self.assertIn("env_mesh_for_level(level, alt1 != NULL, alt2 != NULL)", env)
+        self.assertNotIn("env_alt_part(m, part, 2)", env)                   # the 16x is never read (F-VISOR-4X-CAP)
+        self.assertIn("env_mesh_for_level(level, alt1 != NULL)", env)
         self.assertIn("env_shade_pole(&env_shade, mesh);", env)               # the mesh's own pole fade
         self.assertIn("env_header(t, &entries[ev->tex], &header);", env)
         self.assertIn("env_mode = 1;", env)
-        self.assertIn("part = mesh == 2 ? alt2 : alt1;", env)
+        self.assertIn("part = alt1;", env)
         self.assertIn("draw_part(m, part, 0, m->cull[shader], NULL);", env)         # use_nrm 0: the flat position loop of the base pass
         self.assertIn("env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff)", env)
         alt = self.body(text, "static const uint8_t *env_alt_part(")
@@ -820,7 +820,7 @@ int main(void) {
         self.assertEqual(macro(levels, "ENV_LEVEL_VISOR"), er.ENV_SPECS[er.VISOR].min_level)
         self.assertEqual(macro(levels, "ENV_LEVEL_FULL"), er.ENV_SPECS[er.ARMOR].min_level)
         self.assertEqual(macro(levels, "ENV_LEVELS"), 3)
-        self.assertEqual(len(er.TESS_LEVELS) + 1, macro(levels, "ENV_LEVELS"))   # the part itself + one alternative per level above the first
+        self.assertEqual(len(er.TESS_LEVELS) + 2, macro(levels, "ENV_LEVELS"))   # the part itself + the 4x for levels 2 and 3 (F-VISOR-4X-CAP: no 16x)
 
 
 GAME = ROOT / "config" / "config.local"
@@ -903,13 +903,13 @@ class RealDataTests(unittest.TestCase):
         visor = [i for i, p in enumerate(parts) if p[0] == 3 and p[6]]
         self.assertEqual(len({parts[i][2:] for i in visor}), 4)   # every near geometry (low, medium, high, super high) has its own visor
         base = [parts[i] for i in visor if parts[i][5] // 3 == 104][0]   # the super high visor (Xtreme)
-        alt1, alt2 = parts[base[6] - 1], parts[base[7] - 1]
-        self.assertEqual((alt1[0], alt2[0]), (3, 3))
-        self.assertEqual((base[5] // 3, alt1[5] // 3, alt2[5] // 3), (104, 416, 1664))
-        self.assertEqual((base[3], alt1[3], alt2[3]), (69, 241, 897))
+        alt1 = parts[base[6] - 1]
+        self.assertEqual((alt1[0], base[7]), (3, 0))   # the 4x; the 16x slot is 0 (F-VISOR-4X-CAP: no longer baked)
+        self.assertEqual((base[5] // 3, alt1[5] // 3), (104, 416))
+        self.assertEqual((base[3], alt1[3]), (69, 241))
         self.assertTrue(all(p[6] == 0 and p[7] == 0 for i, p in enumerate(parts) if i not in visor))   # nothing else has alternatives (the armor's base mesh is the pass)
-        self.assertEqual([(t["part"], t["level"]) for t in stats["env_tess"]], [(i, level) for i in visor for level in (1, 2)])
-        self.assertEqual([t["triangles"] for t in stats["env_tess"]], [32, 128, 128, 512, 160, 640, 416, 1664])   # 4x / 16x of the 8, 32, 40, 104 visors
+        self.assertEqual([(t["part"], t["level"]) for t in stats["env_tess"]], [(i, 1) for i in visor])
+        self.assertEqual([t["triangles"] for t in stats["env_tess"]], [32, 128, 160, 416])   # 4x of the 8, 32, 40, 104 visors
 
     def test_chief_is_halo_lods_whatever_the_budget(self):
         """User ruling 2026-10-21 (convert_models HALO_LODS): no budget decimates the Chief. lod0 is Halo's low geometry (644 triangles, 653 with the
@@ -919,8 +919,7 @@ class RealDataTests(unittest.TestCase):
         with mock.patch.dict(cm.BUDGETS, {1386: 1200, -1: 0}, clear=True):
             blob, stats, _ = cm.convert(self.m, tag)
         self.assertEqual((stats["triangles"], stats["vertices"]), (653 + 313, 636 + 507))
-        self.assertEqual((stats["env_extra_vertices"], stats["env_extra_triangles"]), (30 + 90 + 79 + 285 + 103 + 365 + 241 + 897,
-                                                                                       32 + 128 + 128 + 512 + 160 + 640 + 416 + 1664))
+        self.assertEqual((stats["env_extra_vertices"], stats["env_extra_triangles"]), (30 + 79 + 103 + 241, 32 + 128 + 160 + 416))   # the 4x only (F-VISOR-4X-CAP)
         rows = part_rows(blob)
         env_off = struct.unpack_from("<I", blob, 80)[0]
         visor_shader = [i for i in range(4) if er.ENV_ENTRY.unpack_from(blob, env_off + 56 * i)[0] == 222][0]
@@ -930,7 +929,7 @@ class RealDataTests(unittest.TestCase):
         armor = [r[5] // 3 for r in rows[:5] if r[0] == armor_shader]
         self.assertEqual(armor, [613, 313])                      # near (low) and far (super low), whole
         self.assertEqual(len(self.tris) // 3, 104)
-        self.assertEqual(len(rows), 5 + 2 + 3 * (4 + 2))   # low + super low, its visor's 2 alternatives, then medium / high / super high: 4 parts + 2 each
+        self.assertEqual(len(rows), 5 + 1 + 3 * (4 + 1))   # low + super low, its visor's 4x alternative, then medium / high / super high: 4 parts + 1 each (F-VISOR-4X-CAP)
 
     def test_pole_fade_removes_the_sphere_map_streaks(self):
         """Review 1, defect 1, extended to the tessellations: the real visor meshes from cameras all around and up to 80 degrees above.  A pixel's uv from the

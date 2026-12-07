@@ -140,14 +140,14 @@ class FrameFarTests(unittest.TestCase):
         self.assertLess(step.index("if (f->arms_low) f->arms_low = 0;"), step.index("else if (up >= 0) framefar_remove(f, (unsigned)framefar_find(f, f->seen[up].id));"))   # arms first
         self.assertIn("if (!arms_drawn) f->arms_low = 0;", step)
         frame = body("static void frame_far_frame(void) {")
-        self.assertIn("framefar_step(&ff_ctl, work, dt, FRAME_FAR_ARMS_DROPPABLE, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));", frame)
+        self.assertIn("framefar_step(&ff_ctl, work, dt, FRAME_FAR_ARMS_DROPPABLE, 0, !dd_on || dyndist_s1_may_recover(&dd_ctl));", frame)   # hands_drawn 0: no hands' detail pass (F-FP-ARMS-NO-DETAIL)
         self.assertNotIn("arms_cost_us", frame)   # F85: the arms are Halo's low at every preset: no restore cost is ever set (the controller can never take a last drop that is already taken)
         self.assertIn("#define FRAME_FAR_ARMS_DROPPABLE 0", LEVEL)
         view = body("static void draw_viewmodel(int translucent) {")
-        self.assertIn("fp_arms_tier = MODEL_TIER_PERFORMANCE; }", view)   # F85 (her ruling 2026-10-31): Halo's low hands at every preset, latched on the opaque pass; the last FRAME FAR drop has nothing left to take
+        self.assertIn("if (!translucent) fp_arms_tier = MODEL_TIER_PERFORMANCE;", view)   # F85 (her ruling 2026-10-31): Halo's low hands at every preset, latched on the opaque pass; the last FRAME FAR drop has nothing left to take
         self.assertIn("draw_tier = fp_arms_tier;", view)
         self.assertNotIn("fp_arms_drawn", LEVEL)   # set only, never read once the arms became low at every preset
-        self.assertIn("draw_tier = fp_arms_tier;", body("static void draw_hero_detail(void) {"))   # the hands' detail pass draws the geometry the opaque pass drew (restored, S1-gated)
+        self.assertNotIn("fp_arms_tier", body("static void draw_hero_detail(void) {"))   # no hands' detail pass (F-FP-ARMS-NO-DETAIL, her order 2026-12-07)
         # nothing about the arms in the character rule: the Chief body, Cortana and vehicles stay excluded
         self.assertNotIn("armsmodel", body("static inline int frame_far_eligible("))
 
@@ -181,27 +181,16 @@ class FrameFarTests(unittest.TestCase):
         self.assertLess(dd.index("dyndist_s1_shed(&dd_ctl, frame_far_hands_shed"), dd.index("if (!dd_on || gallery_on"))   # every frame, held or not
         self.assertNotIn("hands_shed", body("static void draw_hero_detail(void) {"))   # the draw side reads dyndist_s1_active only
 
-    def test_hand_detail_draw_gate(self):
-        """Step 0 sheds nothing unless the draw side skips the pass: draw_hero_detail's hands branch and the opaque pass's fp_arms_detail both carry
-        !dyndist_s1_active(&dd_ctl) (propstrees' lane; this pin fails while the gate is missing)."""
-        self.assertIn("if (fp_arms_detail && armsmodel && armsmodel->detail && !dyndist_s1_active(&dd_ctl)) {", body("static void draw_hero_detail(void) {"))
-        view = body("static void draw_viewmodel(int translucent) {")
-        line = next(l for l in view.splitlines() if "fp_arms_detail = armsmodel->detail" in l)
-        self.assertIn("!dyndist_s1_active(&dd_ctl)", line)
-
-    def test_hand_detail_only_when_drawn(self):
-        """Step 0 is spent only while the hands' armour pass would be drawn (ARMOUR DETAIL on, arms drawn, a detail map), and only in campaign play;
-        the shed reaching dd_ctl is cleared off DYNAMIC, in FIREFIGHT / OUTPOST, paused, in cutscenes and the gallery."""
+    def test_hand_detail_gone(self):
+        """Her order 2026-12-07 (F-FP-ARMS-NO-DETAIL): the hands' armour detail pass is gone, so step 0 never runs: frame_far_frame passes hands_drawn 0,
+        and framefar_step's hands_shed only follows "anything shed" (the framefar.h logic stays, idle). The draw side has no hands branch."""
         step = FRAMEFAR[FRAMEFAR.index("static inline int framefar_step("):]
         self.assertIn("int arms_drawn, int hands_drawn, int may_recover)", step)
         self.assertIn("if (!hands_drawn) f->hands_shed = f->n > 0 || f->arms_low;", step)
         self.assertLess(step.index("if (!hands_drawn) f->hands_shed"), step.index("f->sat = "))
-        view = body("static void draw_viewmodel(int translucent) {")
-        self.assertIn("fp_arms_detail = 0; fp_arms_detail_pass = 0;", view)   # cleared every opaque pass: hidden arms = no pass
-        self.assertIn("if (!translucent) fp_arms_detail_pass = DETAIL_PASS && armsmodel->detail && armour_detail && verts_left > 6;", view)
-        self.assertNotIn("dyndist_s1_active", next(l for l in view.splitlines() if "fp_arms_detail_pass = DETAIL_PASS" in l))   # the pass but for S1
-        self.assertLess(view.index("return;   /* seated"), view.index("fp_arms_detail_pass = DETAIL_PASS"))
-        live = body("static inline int frame_far_hands_live(void) {")
+        self.assertNotIn("fp_arms_detail", LEVEL)
+        self.assertNotIn("armsmodel", body("static void draw_hero_detail(void) {"))
+        live = body("static inline int frame_far_hands_live(void) {")   # still gates the shed report to dd_ctl
         for term in ("frame_far_on", "campaign_mode", "!firefight_mode", "!gallery_on", "!pause_active", "!cinema_mode", "!cinematic_on"):
             self.assertIn(term, live)
 

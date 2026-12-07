@@ -1328,7 +1328,7 @@ def convert(m, tag, only_low=False):
     for k, v in alias.items():
         geom_map[k] = geom_map[v]
     geom_parts, geom_vcount, geom_icount = list(parts), vcount, icount
-    alt_of = {}   # part index -> (part index + 1 of the 4x alternative, of the 16x alternative): bytes 32..35 of the part record
+    alt_of = {}   # part index -> (part index + 1 of the 4x alternative, of the 16x alternative, 0 since F-VISOR-4X-CAP): bytes 32..35 of the part record
     tess_report = []
 
     def tessellate():
@@ -1351,7 +1351,7 @@ def convert(m, tag, only_low=False):
                 icount += len(t2)
                 alts.append(len(parts))
                 tess_report.append(dict(part=part_index, level=level, vertices=len(v2), triangles=len(t2) // 3))
-            alt_of[part_index] = tuple(alts)
+            alt_of[part_index] = tuple(alts) + (0,) * (2 - len(alts))   # the 16x slot stays 0 (env_reflect.TESS_LEVELS, F-VISOR-4X-CAP)
         tess_jobs.clear()
     tessellate()
     tier_geom, tier_report = {}, []   # (tier, source geometry) -> output geometry

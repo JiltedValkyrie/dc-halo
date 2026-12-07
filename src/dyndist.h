@@ -139,7 +139,7 @@ static inline void dyndist_stages(dyndist_t *d, int s1_on, int s1_sat, int vehic
 /* level.c's FRAME FAR reports whether S1 has taken any step down (hand detail first, then characters, the arms last). */
 static inline void dyndist_s1_shed(dyndist_t *d, int shed) { d->s1_shed = shed; }
 
-/* 1 while S1 is shedding: the FP hands' armour detail pass is skipped, and drawn again only after S1's last step back (with S1 recovery). */
+/* 1 while S1 is shedding (it gated the FP hands' armour detail pass, removed 2026-12-07, F-FP-ARMS-NO-DETAIL: no reader in play now). */
 static inline int dyndist_s1_active(const dyndist_t *d) { return d->s1_on && d->s1_shed; }
 
 /* 1: S1 may give a character (or the arms) back: S2 at its top (or pinned) and S3 at the chosen distance (or absent). */

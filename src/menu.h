@@ -152,8 +152,8 @@ typedef struct {
     int cutscene_detail;  /* CUTSCENE DETAIL (user 2026-10-28), 0 low .. 3 super high (MODEL_TIER_*): the hero geometry (Chief, Cortana, Johnson, first person hands excluded) and the character pak of a baked cutscene.
                            * Performance and Balanced Medium, Fidelity High, Xtreme Super high. Gameplay characters: Low at Performance and Balanced (level.c play_tier). Byte 323 bits 5-7 (value + 1; 0 = never stored:
                            * settings_unpack takes OBJECT DETAIL's value or the preset). VIDEO_CUT_ANY is the wildcard of the migration (never held by the menu) */
-    int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour and the first person hands, level.c draw_hero_detail; the hands drop it while the dynamic controller's S1 sheds load); QUALITY: Performance
-                           * off, Balanced and up on (the user's ruling 2026-10-21). Inside DETAIL DISTANCE like every detail layer */
+    int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour, level.c draw_hero_detail; the first person hands never draw it in play, F-FP-ARMS-NO-DETAIL); QUALITY: Performance
+                           * off, Balanced and up on (the user's ruling 2026-10-21); no menu row since her order 2026-12-07, the preset sets it */
     /* DEBUG (dev images only, menu_dev_image; her decision 2026-10-27): settings byte 322 bits 0-2, default OFF, cleared in a release image (menu_sanitize).
      * debug_ship_cards: DISABLE VEHICLE CARDS (no enemy ship far card; a ship too small for its LOD draws its far mesh); debug_all_cards: DISABLE ALL CARDS (no
      * impostor card of any kind); debug_upfails: UPFAILS (every upload / load failure listed on screen and on the serial log). The cards take effect at the next load. */
@@ -377,7 +377,7 @@ enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_CAMERA, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECT
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS,    /* DISPLAY (FIELD OF VIEW sits on CAMERA since #307; the id kept) */
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
-    VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
+    VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE); ARMOUR DETAIL has no row (her order 2026-12-07) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
     VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING, VROW_TEXTURE_FILTER, /* SHADERS: */ VROW_WEAPON_SHAKE /* #197: menu_t weapon_shake, not a video_t value */,
 #if SHADERS_TEST

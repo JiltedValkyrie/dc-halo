@@ -996,9 +996,6 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                 lang_snprintf(value, cap, "< %s >", names[s]);
             }
             break;
-        case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and the first person hands (the hands' shed under load, S1 of dyndist.h, is FRAME FAR step 0: the hands lose the grain first, OBJECT DETAIL DYNAMIC only) */
-            *label = "ARMOUR DETAIL"; *note = "Fine detail on the armour. OFF: plain.";
-            lang_snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
         case VROW_AGE:   /* level.c jig_prepare: Cortana's chest springs, a few vertices a frame; AGE is a general setting, today it drives Cortana's physics; not a QUALITY knob */
             *label = "AGE";
             *note = "The \"Tomonobu Itagaki would be proud\" option.";
@@ -4610,7 +4607,6 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         }
         case VROW_CUTSCENE_DETAIL: chips_from(c, levels, 4, v->cutscene_detail); break;
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_MENU, video_lighting_pos(v)); break;
-        case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
         case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
         case VROW_OBJECT_SHADOWS: {   /* the six values of the menu in video_shadow_order; the names never fit the card, the list needs them to choose its layout */
             const char *names[VIDEO_SHADOW_MENU];

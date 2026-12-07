@@ -774,10 +774,6 @@
    "tr": "アーカイブ"
   },
   {
-   "text": "ARMOUR DETAIL",
-   "tr": "アーマーの詳細"
-  },
-  {
    "text": "ARMOUR UP",
    "tr": "アーマー強化"
   },
@@ -1884,10 +1880,6 @@
   {
    "text": "Finding matches...",
    "tr": "対戦を探しています..."
-  },
-  {
-   "text": "Fine detail on the armour. OFF: plain.",
-   "tr": "アーマーの細かい模様。OFFで無地。"
   },
   {
    "text": "Fine surface detail on walls this close.",

@@ -779,6 +779,14 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         w.vehicle_particles = VIDEO_VEH_BALANCED;
         if (video_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video.vehicle_particles = VIDEO_VEH_BALANCED;
     }
+    {   /* ARMOUR DETAIL has no menu row (her order 2026-12-07, F-FP-ARMS-NO-DETAIL): the preset sets it. A save that is a preset but for the bit takes the
+         * preset's (Performance off, the rest on); any other mix keeps its bit, the byte stays where it is; no version step */
+        video_t w = m->video;
+        for (int p = 0; p < VIDEO_PRESETS; p++) {
+            w.armour_detail = video_presets[p].armour_detail;
+            if (video_preset_of(&w) == p) { m->video.armour_detail = w.armour_detail; break; }
+        }
+    }
     return 0;
 }
 

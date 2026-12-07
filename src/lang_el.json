@@ -1490,10 +1490,6 @@
    "tr": "ΑΡΕΝΑ"
   },
   {
-   "text": "ARMOUR DETAIL",
-   "tr": "ΛΕΠΤΟΜΕΡΕΙΑ ΘΩΡΑΚΙΣΗΣ"
-  },
-  {
    "text": "ARMOUR UP",
    "tr": "ΘΩΡΑΚΙΣΗ"
   },
@@ -4988,10 +4984,6 @@
   {
    "text": "Finding matches...",
    "tr": "Αναζήτηση αγώνων..."
-  },
-  {
-   "text": "Fine detail on the armour. OFF: plain.",
-   "tr": "Λεπτομέρεια στην πανοπλία. OFF: απλή."
   },
   {
    "text": "Fine shooting.",

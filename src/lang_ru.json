@@ -2021,10 +2021,6 @@
    "tr": "АРЕНА"
   },
   {
-   "text": "ARMOUR DETAIL",
-   "tr": "ДЕТАЛИ БРОНИ"
-  },
-  {
    "text": "ARMOUR UP",
    "tr": "НОВАЯ БРОНЯ"
   },
@@ -5620,10 +5616,6 @@
   {
    "text": "Finding matches...",
    "tr": "Поиск матчей..."
-  },
-  {
-   "text": "Fine detail on the armour. OFF: plain.",
-   "tr": "Мелкие детали брони. ВЫКЛ: гладкая."
   },
   {
    "text": "Fine shooting.",

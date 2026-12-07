@@ -1273,8 +1273,8 @@ int main(void) {
     for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].far_props == 1);
     assert(m.video.far_props == 1 && video_preset_of(&m.video) != VIDEO_PRESET_CUSTOM);
     { video_t t = m.video; t.far_props = 0; assert(video_preset_of(&t) == VIDEO_PRESET_CUSTOM); video_apply_preset(&t, VIDEO_PRESET_DEFAULT); assert(t.far_props == 1); }
-    /* her spec 2026-11-12: OBJECTS = OBJECT DETAIL, CUTSCENE DETAIL, OBJECT SHADOWS, ARMOUR DETAIL, CHEST MOTION; OBJECT LIGHTING sits on LIGHTING (was SHINE), FLASHLIGHT ON OBJECTS has no row (ON everywhere), the three SHINE rows are gone */
-    assert(video_tab_row_count[VIDEO_TAB_OBJECTS] == 6 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_AGE && video_tab_rows[VIDEO_TAB_OBJECTS][2] == VROW_OBJECT_LIGHTING);   /* OBJECT LIGHTING: a row again (her order 2026-11-18, #437; no row 2026-11-12 (the LIGHTING tab is gone) */
+    /* her spec 2026-11-12: OBJECTS = OBJECT DETAIL, CUTSCENE DETAIL, OBJECT SHADOWS, CHEST MOTION (ARMOUR DETAIL: no row since her order 2026-12-07); OBJECT LIGHTING sits on LIGHTING (was SHINE), FLASHLIGHT ON OBJECTS has no row (ON everywhere), the three SHINE rows are gone */
+    assert(video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && video_tab_rows[VIDEO_TAB_OBJECTS][4] == VROW_AGE && video_tab_rows[VIDEO_TAB_OBJECTS][2] == VROW_OBJECT_LIGHTING);   /* OBJECT LIGHTING: a row again (her order 2026-11-18, #437; no row 2026-11-12 (the LIGHTING tab is gone) */
     assert(video_tab_row_count[VIDEO_TAB_RENDER] == 11 && video_tab_rows[VIDEO_TAB_RENDER][2] == VROW_DEBUG_GRENADE_FLEE);   /* #122 GRENADE FLEE, the RENDER tab's third row; then the six flashlight rows and the two lamp rows (F-LIGHT-MODES) */
     {   /* F-FLASH-TUNE: DEBUG > RENDER rows 4..9 (BEAM, then the five values), a dev image only, LEFT / RIGHT step, A does nothing, never saved, never CUSTOM, a release image keeps the release look */
         menu_t t; menu_init(&t);
@@ -1628,13 +1628,8 @@ int main(void) {
         tap(&m, INPUT_LEFT);
         assert(m.video.object_shadows == VIDEO_SHADOW_ITALIAN);
     }
-    tap(&m, INPUT_DOWN);   /* ARMOUR DETAIL: the Chief's detail map, on / off; Balanced on */
-    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 6 && m.video.armour_detail);
-    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.video.armour_detail);
-    tap(&m, INPUT_RIGHT);
-    assert(m.video.armour_detail);
     vgo(&m, VROW_AGE);   /* CHEST MOTION: the AGE slider (v38), 0 = OFF .. 99, default 35 (her word 2026-11-10), no QUALITY preset sets it, the last row */
-    assert(m.video_row == 5 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 6 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_AGE &&
+    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && video_tab_rows[VIDEO_TAB_OBJECTS][4] == VROW_AGE &&
            m.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_MAX == 99 && VIDEO_AGE_OFF == 0);
     {
         const int before = video_preset_of(&m.video);

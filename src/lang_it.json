@@ -1490,10 +1490,6 @@
    "tr": "ARENA"
   },
   {
-   "text": "ARMOUR DETAIL",
-   "tr": "DETTAGLIO ARMATURA"
-  },
-  {
    "text": "ARMOUR UP",
    "tr": "ARMATURA+"
   },
@@ -4990,10 +4986,6 @@
   {
    "text": "Finding matches...",
    "tr": "Ricerca partite..."
-  },
-  {
-   "text": "Fine detail on the armour. OFF: plain.",
-   "tr": "Dettaglio fine sull'armatura. OFF: liscia."
   },
   {
    "text": "Fine shooting.",

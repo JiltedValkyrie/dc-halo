@@ -43,10 +43,9 @@ static void level_checks(void) {
     CHECK(env_record_min_level(3) == ENV_LEVEL_FULL && env_record_min_level(0xFFFFFF01u) == 1, "ext bits 0..7 only");
     CHECK(env_level_draws(1, 1) && !env_level_draws(1, 3) && !env_level_draws(2, 3) && env_level_draws(3, 3), "the armor (min level 3) needs the full level");
     CHECK(!env_level_draws(0, 1) && !env_level_draws(3, 0) && !env_level_draws(3, 4), "levels outside 1..3 draw nothing");
-    /* env_mesh_for_level: 0 the part, 1 / 2 its alternatives; a missing alternative falls back to the next lower one, an old pak has none */
-    CHECK(env_mesh_for_level(1, 1, 1) == 0 && env_mesh_for_level(2, 1, 1) == 1 && env_mesh_for_level(3, 1, 1) == 2, "mesh per level");
-    CHECK(env_mesh_for_level(3, 1, 0) == 1 && env_mesh_for_level(3, 0, 1) == 2 && env_mesh_for_level(2, 0, 1) == 0, "missing alternative: next lower (level 3 may take alt 2 without alt 1)");
-    CHECK(env_mesh_for_level(3, 0, 0) == 0 && env_mesh_for_level(2, 0, 0) == 0, "an old pak draws the base mesh at any level");
+    /* env_mesh_for_level: 0 the part, 1 its 4x alternative; the visor caps at 4x (F-VISOR-4X-CAP: the 16x is never drawn), an old pak without one draws the part */
+    CHECK(env_mesh_for_level(1, 1) == 0 && env_mesh_for_level(2, 1) == 1 && env_mesh_for_level(3, 1) == 1, "mesh per level: 4x at levels 2 and 3");
+    CHECK(env_mesh_for_level(3, 0) == 0 && env_mesh_for_level(2, 0) == 0, "no 4x: the base mesh at any level");
     /* env_level_for: a cutscene is always full; a seated gameplay driver never gets the armor; out of range clamps */
     CHECK(env_level_for(1, 1, 0) == 3 && env_level_for(2, 1, 1) == 3, "cutscene: full");
     CHECK(env_level_for(3, 0, 0) == 3 && env_level_for(3, 0, 1) == 2 && env_level_for(2, 0, 1) == 2 && env_level_for(1, 0, 1) == 1, "seated driver capped at the visor tessellation");

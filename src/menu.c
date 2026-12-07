@@ -347,7 +347,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_TEXTURE_FILTER, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_DEFAULTS },   /* FILTER: EFFECTS since her order 2026-11-13 */
     { VROW_CAMPAIGN_FOV },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY; BRIGHTNESS / CONTRAST removed (#510, her order 2026-12-05: no grade pass at all) */
     { VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
-    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL },   /* OBJECT LIGHTING back (her order 2026-11-18, #437) */
+    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS },   /* OBJECT LIGHTING back (her order 2026-11-18, #437); ARMOUR DETAIL gone (her order 2026-12-07: the preset sets it) */
 #if SHADERS_TEST
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_WEAPON_SHAKE, VROW_FILTER },
 #else
@@ -362,9 +362,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT, VROW_SKULL_ALL },   /* SKULLS (off in a match, greyed) */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1, 4, 4, 6, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1, 4, 3, 6, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1, 4, 4, 4, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1, 4, 3, 4, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
 #endif
 #else
 #if PVR_FX_LIVE
@@ -387,7 +387,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_TEXTURE_FILTER, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_DEFAULTS },   /* FILTER: EFFECTS since her order 2026-11-13 */
     { VROW_CAMPAIGN_FOV PVR_FX_CAMERA_ROWS },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY; BRIGHTNESS / CONTRAST removed (#510); her spec 2026-11-12: VIGNETTE, GRAIN (with the SH4DER subset) (EYE ADAPT left the menu, her order 2026-11-20) */
     { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
-    { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },   /* OBJECT LIGHTING back (her order 2026-11-18, #437: she had removed the row 2026-11-12) */
+    { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_AGE },   /* OBJECT LIGHTING back (her order 2026-11-18, #437: she had removed the row 2026-11-12); ARMOUR DETAIL gone (her order 2026-12-07: the preset sets it) */
 #if SHADERS_TEST
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_WEAPON_SHAKE, VROW_FILTER },
 #else
@@ -405,9 +405,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT, VROW_SKULL_ALL },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 6, 6, 9 + XF_INFO_N, 11, 11, 10, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* SKULLS: GRUNT + ALL SKULLS (#473); the test image's EFFECTS has no BLOOM / GODRAYS rows (10 + 2 fits VIDEO_TAB_MAX_ROWS) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 5, 6, 9 + XF_INFO_N, 11, 11, 10, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* SKULLS: GRUNT + ALL SKULLS (#473); the test image's EFFECTS has no BLOOM / GODRAYS rows (10 + 2 fits VIDEO_TAB_MAX_ROWS) */
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 6, 4 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 5, 4 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_WEAPONS, VIDEO_LIGHTING_LIGHTS_FULL };   /* ROOM LIGHTS, ROOM + WEAPONS, FULL LIGHTING (#437) */
@@ -429,7 +429,8 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * Fidelity: a 640x480 middle tier with high objects / effects, full reflections and 16 wu detail/reflection range. Xtreme recommends 320x240,
  * adding 24 wu detail, 24 wu reflections and the Chief's super high geometry (OBJECT DETAIL XTREME, src/model_tier.h). Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap)
  * and the attachment emitters (steam, fire, smoke: 4 / 8 / 16 nearest, Xtreme every visible one at the tag's rate; HALOCFG v21).
- * ARMOUR DETAIL (the Chief's detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21).
+ * ARMOUR DETAIL (the Chief's detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21); no menu row since her order 2026-12-07, the preset sets it,
+ * and the first person hands never draw it in play (F-FP-ARMS-NO-DETAIL).
  * OBJECT SHADOWS (user 2026-10-24): Performance FAIRY, Balanced FOGGY HILL (LOW), Fidelity and Xtreme FOGGY HILL (HIGH). Before (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), Balanced too since 2026-10-23 (FAIRY in v37-38)
  * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (WORLD SERIES stays selectable by hand). Only the FOGGY HILL values have the soft self-shadow in cutscenes (video_shadow_soft).
  * OBJECT LIGHTING (#282, her order 2026-11-11): Performance SIMPLE (the lightmap), Balanced, Fidelity and Xtreme FULL (+ the placed objects' dynamic lights on models and every wall
@@ -2842,7 +2843,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_FAR_PROPS: m->video.far_props ^= 1; break;
 
             case VROW_WEAPON_SHAKE: m->weapon_shake ^= 1; break;   /* #173 / #197: ON / OFF, LEFT / RIGHT or A; the same saved byte as on CONTROLS before */
-            case VROW_ARMOUR_DETAIL: m->video.armour_detail ^= 1; break;
             case VROW_AGE: {   /* LEFT / RIGHT repeat one step; A toggles OFF / the default. */
                 if (horizontal) {
                     const int step = 1;

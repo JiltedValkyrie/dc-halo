@@ -72,7 +72,8 @@ def sheen_env_source(shader, model_path):
     if float(n["perpendicular brightness"]) <= 0.0 and float(n["parallel brightness"]) <= 0.0:
         return None
     return src
-TESS_LEVELS = (1, 2)   # midpoint subdivisions of the visor part stored as alternatives: 4x and 16x triangles (measured in the docs): levels 2 and 3 of env_levels.h
+TESS_LEVELS = (1,)   # midpoint subdivisions of the visor part stored as alternatives: 4x triangles, level 2 of env_levels.h. The 16x one (subdivision 2, level 3) is
+# no longer baked (her order 2026-12-07, F-VISOR-4X-CAP: the visor caps at 4x everywhere, cutscenes too): its slot (part bytes 34..35) is written 0
 
 
 class EnvError(ValueError):

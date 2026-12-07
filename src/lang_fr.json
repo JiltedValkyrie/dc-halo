@@ -2034,10 +2034,6 @@
    "tr": "ARÈNE"
   },
   {
-   "text": "ARMOUR DETAIL",
-   "tr": "DÉTAIL ARMURE"
-  },
-  {
    "text": "ARMOUR UP",
    "tr": "ARMURE +"
   },
@@ -5696,10 +5692,6 @@
   {
    "text": "Finding matches...",
    "tr": "Recherche de parties..."
-  },
-  {
-   "text": "Fine detail on the armour. OFF: plain.",
-   "tr": "Détail fin sur l'armure. DÉSACTIVÉ : uni."
   },
   {
    "text": "Fine shooting.",

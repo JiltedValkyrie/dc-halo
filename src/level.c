@@ -8150,7 +8150,7 @@ static uint32_t card_count;
  * first, with the LOD it drew. draw_detail lays the detail layers over exactly those parts (same draw_part, same z). */
 #define MODEL_DETAIL_MAX 64
 #define MODEL_DETAIL_VERTEX_BUDGET 3000   /* TR list vertices object detail may spend, ahead of the BSP detail */
-/* The Chief's detail (VIDEO OBJECTS ARMOUR DETAIL; OpenCE draws it on every soso pass, rasterizer_xbox_models.c:2300-2330): a posed body
+/* The Chief's detail (armour_detail, the QUALITY preset's; OpenCE draws it on every soso pass, rasterizer_xbox_models.c:2300-2330): a posed body
  * queues its pose too (draw_detail rebuilds draw_ctx from the copy: the opaque pass's matrices, so the same z); the first person hands
  * are not laid again (draw_viewmodel draws them once). The Chief goes first, inside HERO_DETAIL_VERTEX_BUDGET, on top of the scenery and BSP shares (Dreamcast
  * vertex budget: the detail pass sends three vertices per triangle; the Xtreme Chief faces ~1000 triangles at the camera). */
@@ -8163,8 +8163,7 @@ static anim_mat_t model_detail_skin[MODEL_DETAIL_SKIN_SLOTS][ANIM_MAX_NODES];
 static uint32_t model_detail_skin_used;
 static float jig_viewer_scale = 1.0f;   /* 1 in the game, JIG_VIEWER_SCALE in DREAMCAST MAGIC (jig_set_viewer_scale) */
 static int chest_age = JIG_AGE_DEFAULT;   /* AGE (video_apply_options, jig_set_age): 0 off, 1..99 how lively Cortana's chest springs are (secondary_motion.h age_to_chest) */
-static int armour_detail = 1;   /* VIDEO ARMOUR DETAIL (video_apply_options): the Chief's and his hands' detail layer */
-static int fp_arms_detail;      /* draw_viewmodel's opaque pass drew the hands this frame (draw_hero_detail lays them again) */
+static int armour_detail = 1;   /* the Chief's detail layer (video_apply_options: the QUALITY preset's, Performance off; no menu row since her order 2026-12-07); the first person hands never get one in play (F-FP-ARMS-NO-DETAIL) */
 static uint32_t prof_hero_detail, hero_detail_f;   /* VERBOSE DRAW chief: TR list vertices the Chief's detail layer sent */
 /* The farthest any of a model's layers draws (squared): its converter far_sq, where the Xbox mips are grey (convert_bsp.detail_far). */
 static float model_detail_reach_sq(const model_t *m) {
@@ -8618,7 +8617,6 @@ static void unload_models(void) {
     models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_kept = NULL; placement_floor_far = NULL; placement_matcap = NULL; placement_light = NULL; placement_halo = NULL;
     card_count = 0;
     model_detail_count = model_detail_skin_used = 0;
-    fp_arms_detail = 0;
     lod_pressure = lod_calm_frames = 0; viewmodel = armsmodel = NULL; model_count = placement_count = 0; player_foot_placement = -1;
     frame_far_level_reset();
     memset(gun_models,0,sizeof(gun_models)); memset(hand_models,0,sizeof(hand_models)); ball_gun = ball_hands = NULL;
@@ -8652,7 +8650,6 @@ static void unload_models_resident(void) {
 #endif
     ws_shake.valid = 0;   /* #173: no weapon shake from the last level */
     model_detail_count = model_detail_skin_used = 0;
-    fp_arms_detail = 0;
     lod_pressure = lod_calm_frames = 0;
     frame_far_level_reset();
     placement_count = static_placement_count = 0; player_foot_placement = -1;
@@ -17304,8 +17301,8 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
     }
 }
 
-/* One part's reflection pass (the Chief's visor and armor, env_reflect.h): the part, or at level 2 / 3 its tessellated alternative (same surface, 4x / 16x
- * triangles, masks fitted again), through draw_part in env mode: the base pass's exact transform, outcodes, cull and clip. Needs the base map resident (the
+/* One part's reflection pass (the Chief's visor and armor, env_reflect.h): the part, or at level 2 / 3 its tessellated alternative (same surface,
+ * 4x triangles, masks fitted again; the 16x is never drawn, F-VISOR-4X-CAP), through draw_part in env mode: the base pass's exact transform, outcodes, cull and clip. Needs the base map resident (the
  * opaque pass skips a part without it) and the sphere map. #186: in gameplay every model but the Chief (the monitor, b30's 45 c_storage crates at CHARACTER
  * SHINE FULL) shares MATCAP_MODEL_BUDGET with the matcap passes and keeps FX_VERTEX_RESERVE; a baked scene and the Chief draw as before. */
 static uint32_t matcap_model_left;   /* MATCAP_MODEL_BUDGET left this frame: set when the translucent model pass starts */
@@ -17320,13 +17317,13 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
     gpu_texture *t = texture_for(env_texture(ev, level));
     if (!t)
         return;
-    const uint8_t *alt1 = level >= ENV_LEVEL_TESS ? env_alt_part(m, part, 1) : NULL, *alt2 = level >= ENV_LEVEL_FULL ? env_alt_part(m, part, 2) : NULL;
-    unsigned mesh = env_mesh_for_level(level, alt1 != NULL, alt2 != NULL);
-    if (pose_part_culled(m, mesh ? (mesh == 2 ? alt2 : alt1) : part))   /* the part draw_part would take */
+    const uint8_t *alt1 = level >= ENV_LEVEL_TESS ? env_alt_part(m, part, 1) : NULL;   /* the visor caps at 4x (F-VISOR-4X-CAP): the 16x alternative is never read */
+    unsigned mesh = env_mesh_for_level(level, alt1 != NULL);
+    if (pose_part_culled(m, mesh ? alt1 : part))   /* the part draw_part would take */
         return;
     const int budgeted = !cinema_mode && !m->chief;   /* #186 */
     uint32_t vertex_count;
-    memcpy(&vertex_count, (mesh ? (mesh == 2 ? alt2 : alt1) : part) + 8, 4);
+    memcpy(&vertex_count, (mesh ? alt1 : part) + 8, 4);
     if (budgeted && (vertex_count > matcap_model_left || verts_left <= FX_VERTEX_RESERVE + vertex_count))
         return;
     float perp[3], para[3];   /* shader tint x lighting.reflection_tint.rgb (rasterizer_xbox_models.c:1748-1800), per channel with the lightmap lit tint */
@@ -17338,7 +17335,7 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
     env_header(t, &entries[ev->tex], &header);
     pvr_prim(&header, sizeof(header));
     if (mesh)
-        part = mesh == 2 ? alt2 : alt1;   /* the tessellated alternative replaces the part; draw_part below is the one call site (test_object_detail_runtime counts them) */
+        part = alt1;   /* the tessellated alternative replaces the part; draw_part below is the one call site (test_object_detail_runtime counts them) */
     env_mode = 1;
     draw_part(m, part, 0, m->cull[shader], NULL);
     env_mode = 0;
@@ -20348,13 +20345,9 @@ static uint32_t frame_far_row_tick;
  * per frame so the opaque, translucent and detail passes lay the same geometry. */
 #define FRAME_FAR_ARMS_DROPPABLE 0   /* framefar_step's arms_drawn argument: no arms drop to take */
 static int frame_far_arms_low;
-/* Step 0 of FRAME FAR (her ruling 2026-10-29, framefar.h hands_shed): the first person hands' armour detail pass (draw_hero_detail, about FF_HANDS_TRIS triangles a
- * frame) is the FIRST thing S1 sheds and the LAST it gives back. dd_frame hands it to dd_ctl (dyndist_s1_shed); the draw reads dyndist_s1_active(&dd_ctl). */
+/* Step 0 of FRAME FAR (framefar.h hands_shed) shed the first person hands' armour detail pass; that pass is gone (her order 2026-12-07, F-FP-ARMS-NO-DETAIL), so
+ * framefar_step gets hands_drawn 0 and step 0 never runs. hands_shed still follows "S1 has shed anything" (framefar.h); dd_frame still reports it (dyndist_s1_shed), nothing in play reads it now. */
 static int frame_far_hands_shed;
-/* fp_arms_detail_pass: draw_viewmodel's opaque pass drew the hands and their armour detail pass would follow but for step 0 (ARMOUR DETAIL on, a detail map,
- * vertex room); 0 (ARMOUR DETAIL off, arms hidden in a vehicle / zoomed / FIREFIGHT's third person, no detail map) = nothing to shed, framefar_step's
- * hands_drawn 0: no step 0, the characters first. Step 0 runs in campaign play only (frame_far_hands_live): elsewhere the shed is never reported. */
-static int fp_arms_detail_pass;
 static inline int frame_far_hands_live(void) {   /* the shed reaches the draw only here: OBJECT DETAIL DYNAMIC, the campaign (not FIREFIGHT / OUTPOST), not held */
     return frame_far_on && campaign_mode && !firefight_mode && !gallery_on && !pause_active && !cinema_mode && !cinematic_on;
 }
@@ -20437,7 +20430,7 @@ static void frame_far_frame(void) {   /* once a frame (render_world, before dd_f
     }
     frame_far_seen = ff_ctl.seen_n;
     const unsigned ff_before = ff_ctl.n + (unsigned)ff_ctl.arms_low * 100u + (unsigned)ff_ctl.hands_shed * 1000u;
-    framefar_step(&ff_ctl, work, dt, FRAME_FAR_ARMS_DROPPABLE, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));
+    framefar_step(&ff_ctl, work, dt, FRAME_FAR_ARMS_DROPPABLE, 0, !dd_on || dyndist_s1_may_recover(&dd_ctl));   /* hands_drawn 0: no hands' detail pass to shed (F-FP-ARMS-NO-DETAIL) */
     frame_far_arms_low = ff_ctl.arms_low;
     frame_far_hands_shed = ff_ctl.hands_shed;
     if (ff_before != ff_ctl.n + (unsigned)ff_ctl.arms_low * 100u + (unsigned)ff_ctl.hands_shed * 1000u) dyn_step_row("S1 far", (float)ff_ctl.n, ff_ctl.ema_ms);
@@ -21460,7 +21453,7 @@ static void draw_models(int translucent) {
 #if DETAIL_PASS
         /* Object detail: only a placement drawn whole (verts_left never fell to draw_part's stop, else the layer would land on
          * whatever lies behind a missing triangle), opaque (not fading) and unposed (draw_detail rebuilds the bind-pose draw_ctx: same z),
-         * or the Chief posed with a free pose slot (the copy rebuilds the same draw_ctx). The Chief (ARMOUR DETAIL; OFF: none) reaches as
+         * or the Chief posed with a free pose slot (the copy rebuilds the same draw_ctx). The Chief (armour_detail: the preset's, Performance none) reaches as
          * far as his layers' grey mips (OpenCE has no distance cut), everything else DETAIL DISTANCE. */
         if (!translucent && m->detail && verts_left > 6 && !pose_skip && fade >= 1.0f && model_detail_count < MODEL_DETAIL_MAX &&
             (m->chief ? armour_detail && chief_knob(GH_CH_WEAR) > 0.5f : detail_far > 0.0f) && (!posed || (m->chief && model_detail_skin_used < MODEL_DETAIL_SKIN_SLOTS))) {
@@ -22275,7 +22268,7 @@ static void skull_hand_draw(int arms, int translucent, const objlight_lighting_t
 #endif
 }
 static void draw_viewmodel(int translucent) {
-    if (!translucent) { fp_arms_detail = 0; fp_arms_detail_pass = 0; fp_arms_tier = MODEL_TIER_PERFORMANCE; }   /* F85 (her ruling 2026-10-31: 'you can't even really see his arms'): Halo's low hands at every preset; FRAME FAR's last drop is already taken */
+    if (!translucent) fp_arms_tier = MODEL_TIER_PERFORMANCE;   /* F85 (her ruling 2026-10-31: 'you can't even really see his arms'): Halo's low hands at every preset; FRAME FAR's last drop is already taken */
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:672 render_update shows it only when the
      * director's perspective is first person, and the dead camera is neutral, camera/director.c:309-335) */
     if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || (scam.on && scam.have) || player_vehicle >= 0 || chasecam_busy(&chase_cam) || (firefight_mode && chase_view_on) || zoom_level >= 0)   /* FIREFIGHT's third person view shows the Chief, not his hands */
@@ -22334,8 +22327,6 @@ static void draw_viewmodel(int translucent) {
             draw_tier = fp_arms_tier;
             draw_regions(armsmodel, 0, translucent, 0);
             if (translucent && gameplay.player.shield_damage > 0.0f) draw_shield_arms(armsmodel);   /* zero cost while the shield was not hit (one compare) */
-            if (!translucent) fp_arms_detail_pass = DETAIL_PASS && armsmodel->detail && armour_detail && verts_left > 6;   /* FRAME FAR step 0's input: the pass but for S1 */
-            if (!translucent) fp_arms_detail = armsmodel->detail && armour_detail && verts_left > 6 && !dyndist_s1_active(&dd_ctl);   /* drawn whole: draw_hero_detail lays them again; shed while S1 sheds load (dyndist.h; FRAME FAR step 0 sheds the hands' detail first) */
             draw_tier = hero_tier;
         }
         if (skull) skull_hand_draw(arms, translucent, light);
@@ -25765,23 +25756,10 @@ static void draw_model_detail(int heroes) {
     verts_left += rest;
 }
 
-/* The Chief's detail (ARMOUR DETAIL): the queued Chief bodies, from their copied skins. The first person hands are not laid again here:
- * draw_viewmodel's opaque pass draws them once (OpenCE draws them once: render/render_objects.c:344-366 first_person_weapon_draw,
- * interface/first_person_weapons.c render_model once: the shader's detail stage is one draw, render/render_objects.c:344-366). The PVR has no second
- * texture stage, so the hands get a second transform and pass here, the detail layer only (Dreamcast departure, see docs/archive/graphics/DETAIL_MAPS.md): under load,
- * while the dynamic controller's S1 is shedding (dyndist_s1_active), that pass is skipped and the hands keep their base texture (FRAME FAR step 0, framefar.h hands_shed: the first thing shed under load, the last given back). */
+/* The Chief's detail (the preset's, Performance off): the queued Chief bodies, from their copied skins. The first person hands get no detail layer in play
+ * (DEPARTURE, her order 2026-12-07, F-FP-ARMS-NO-DETAIL, perf: about FF_HANDS_TRIS triangles a frame). OpenCE draws their shader's detail stage in the one draw
+ * (render/render_objects.c:344-366 first_person_weapon_draw); the PVR has no second texture stage, so it would be a second transform and pass. */
 static void draw_hero_detail(void) {
-    if (fp_arms_detail && armsmodel && armsmodel->detail && !dyndist_s1_active(&dd_ctl)) {
-        placement_t pl;
-        viewmodel_place(&pl);
-        near_z = VM_NEAR;
-        model_detail_near_sq = 0.0f;
-        build_ctx(armsmodel, &pl, fp_skin_arms, NULL);
-        draw_tier = fp_arms_tier;   /* the geometry the opaque pass drew */
-        draw_regions(armsmodel, 0, 0, 0);
-        draw_tier = hero_tier;
-        near_z = world_near_z;
-    }
     draw_model_detail(1);
 }
 
@@ -25844,12 +25822,12 @@ static int bump_setup(const bsp_chunk *c) {
 
 static void draw_detail(void) {
     if (CPERF_OFF(CP_DETAIL)) return;   /* CINEMA PERF */
-    if ((!material_detail_texture && !model_detail_count && !fp_arms_detail) || verts_left <= DETAIL_RESERVE + 6)
+    if ((!material_detail_texture && !model_detail_count) || verts_left <= DETAIL_RESERVE + 6)
         return;
     detail_mode = 1;
     draw_alpha = 255;
     draw_kind = 0;
-    if (fp_arms_detail || model_detail_count) {   /* the Chief first, in its own HERO_DETAIL_VERTEX_BUDGET share, at any DETAIL DISTANCE */
+    if (model_detail_count) {   /* the Chief first, in its own HERO_DETAIL_VERTEX_BUDGET share, at any DETAIL DISTANCE */
         /* No runtime fade (OpenCE has none): the layer's mips turn grey as on Xbox (convert_bitmaps.detail_fade), far_sq cuts where they are */
         detail_fade_p = (detail_fade_t){ 0.0f, 0.0f };
         uint32_t share = verts_left - DETAIL_RESERVE;
@@ -32442,7 +32420,7 @@ static void dd_cine_frame(void) {
 }
 
 static void dd_frame(void) {
-    /* S1's step 0 reaches dd_ctl every frame, held or not, DRAW DISTANCE DYNAMIC or not: dyndist_s1_active (the FP hands' armour detail pass) reads it. Without
+    /* S1's shed flag reaches dd_ctl every frame, held or not, DRAW DISTANCE DYNAMIC or not (dyndist_s1_active; no draw reads it since F-FP-ARMS-NO-DETAIL). Without
      * DRAW DISTANCE DYNAMIC only S1's inputs are set (S2 / S3 absent, dd_ctl is not stepped). shed = framefar.h hands_shed: set on S1's first step, cleared after its last,
      * and reported only while frame_far_hands_live (OBJECT DETAIL DYNAMIC, campaign play): off, FIREFIGHT / OUTPOST, paused, a cutscene or the gallery clear it. */
     if (!dd_on) dyndist_stages(&dd_ctl, frame_far_on, frame_far_sat, 0, 0);

@@ -237,6 +237,8 @@ the pole fade is narrowed per mesh instead of a second pole-flipped map (two map
 OBJECT DETAIL (`impostor_detail_t.env_level`, `src/env_levels.h`): Performance = base visor, Balanced = visor 4x, Fidelity and every cutscene = visor 16x + armor; a seated gameplay
 driver never gets the armor. Old paks keep working (no table / no alternatives / plain 128 px map: the old look).
 
+**Cap 2026-12-07 (F-VISOR-4X-CAP, her order, perf):** the visor is never finer than the 4x alternative; the 16x is not drawn (cutscenes included) and not baked any more, so the levels above read "visor 4x" wherever they say 16x. The 16x row in the table below is kept as the measurement it was.
+
 ## What OpenCE does (CONFIRMED from source)
 
 | Step | Source | What it establishes |

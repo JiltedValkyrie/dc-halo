@@ -140,7 +140,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_first_person_hands_are_low_at_every_preset(self):
         view = body(LEVEL, "static void draw_viewmodel(int translucent) {")
-        self.assertIn("fp_arms_tier = MODEL_TIER_PERFORMANCE; }", view)
+        self.assertIn("if (!translucent) fp_arms_tier = MODEL_TIER_PERFORMANCE;", view)
         self.assertNotIn("frame_far_arms_low ? MODEL_TIER_PERFORMANCE : hero_tier", LEVEL)
         frame = body(LEVEL, "static void frame_far_frame(void) {")
         self.assertNotIn("arms_cost_us", frame)

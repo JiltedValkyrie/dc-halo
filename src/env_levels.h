@@ -6,7 +6,8 @@
  * costs one more pass over about 1500 vertices; those are the CPU limits that make a quality knob necessary.
  *   level 1  ENV_LEVEL_VISOR  the visor on its base mesh (104 triangles)                             PERFORMANCE
  *   level 2  ENV_LEVEL_TESS   the visor on its first tessellation (4x triangles)                      BALANCED
- *   level 3  ENV_LEVEL_FULL   the visor on its second tessellation (16x) and the armor reflection      FIDELITY and every cutscene */
+ *   level 3  ENV_LEVEL_FULL   the visor on its first tessellation (4x) and the armor reflection        FIDELITY and every cutscene
+ * The visor's second tessellation (16x) is never drawn and no longer baked (her order 2026-12-07, F-VISOR-4X-CAP, perf: 1,248 triangles a cutscene Chief). */
 #ifndef ENV_LEVELS_H
 #define ENV_LEVELS_H
 
@@ -60,15 +61,11 @@ static inline int env_level_draws(unsigned level, unsigned min_level) {
 }
 
 /* DCMD part record bytes 32..35 (the old pad): the alternative, tessellated parts of a part that has a reflection: u16 index + 1 of the first tessellation
- * (4x triangles, level 2) at 32 and of the second (16x, level 3) at 34; 0: none. The alternatives are parts at the END of the part table that no geometry
- * lists, with the same shader, so they are only reachable from here. -> the mesh to draw: 0 the part itself, 1 or 2 an alternative. A level whose
- * alternative is absent falls back to the next lower one. */
-static inline unsigned env_mesh_for_level(unsigned level, unsigned alt1, unsigned alt2) {
-    if (level >= ENV_LEVEL_FULL && alt2)
-        return 2;
-    if (level >= ENV_LEVEL_TESS && alt1)
-        return 1;
-    return 0;
+ * (4x triangles, level 2) at 32 and of the second (16x) at 34; 0: none. The alternatives are parts at the END of the part table that no geometry
+ * lists, with the same shader, so they are only reachable from here. -> the mesh to draw: 0 the part itself, 1 the 4x alternative. The 16x one is never
+ * drawn (F-VISOR-4X-CAP; an older pak still holds it, a new bake writes 0): level 2 and 3 both take the 4x; no 4x, the part itself. */
+static inline unsigned env_mesh_for_level(unsigned level, unsigned alt1) {
+    return level >= ENV_LEVEL_TESS && alt1 ? 1 : 0;
 }
 
 /* Gameplay never shows the Chief's armor reflection on a seated driver (the a30 Warthog): dropping to the visor tessellation there keeps the object

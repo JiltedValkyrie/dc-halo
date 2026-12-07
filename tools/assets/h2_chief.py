@@ -237,7 +237,7 @@ class Model:
         return index, v, tris
 
     def tessellate(self, part_index: int, v, tris, mask_fn):
-        """The visor's 4x / 16x alternatives (env_reflect.subdivide), after every geometry part, linked from bytes 32..35 of the part record."""
+        """The visor's 4x alternative (env_reflect.subdivide; the 16x is no longer baked, F-VISOR-4X-CAP), after every geometry part, linked from bytes 32..35 of the part record."""
         sh = self.parts[part_index][0]
         alts = []
         for level in self.er.TESS_LEVELS:
@@ -251,7 +251,7 @@ class Model:
             self.vcount += len(v2)
             self.icount += len(t2)
             alts.append(len(self.parts))
-        self.alt_of[part_index] = tuple(alts)
+        self.alt_of[part_index] = tuple(alts) + (0,) * (2 - len(alts))   # the 16x slot stays 0 (env_reflect.TESS_LEVELS, F-VISOR-4X-CAP)
 
     def blob(self, geometry_parts, tiers=None, lods=(0, 0), markers=(b"", 0), tier_head=None) -> bytes:
         """geometry_parts: the part count of the one geometry (an int, parts 0..n-1) or [(first part, count), ...] one per geometry. tiers: None, or one

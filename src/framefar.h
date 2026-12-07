@@ -12,7 +12,7 @@
  * constantly: at 30 CAP the wall time is 33.37 ms plus the change in AI / gameplay work, so a 0.63 ms rise counted as slow with no missed vblank, and the
  * re-rank swapped meshes between characters (perf-T census). Adaptation, every step a change must not cost more than it saves:
  *  - input = the frame's own work (level.c: last_total less the vblank idle and the overlay, as dd_frame), EMA FF_EMA_S, frames over 100 ms skipped;
- *  - step 0 (her ruling 2026-10-29): the first slow decision sheds the first person hands' armour detail pass (hands_shed; level.c draw_hero_detail is
+ *  - step 0 (her ruling 2026-10-29; idle since 2026-12-07: the hands' pass is gone, level.c passes hands_drawn 0, F-FP-ARMS-NO-DETAIL): the first slow decision sheds the first person hands' armour detail pass (hands_shed; level.c draw_hero_detail is
  *    skipped while dyndist_s1_active) before any character goes far; it is the first thing S1 sheds and the LAST it gives back (after every character
  *    and the arms), under the same headroom rule with its own cost FF_HANDS_COST_US; only while that pass is drawn (hands_drawn: ARMOUR DETAIL off, arms
  *    hidden in a vehicle / zoomed / FIREFIGHT's third person, or no detail map = nothing to shed, so no step 0, no dwell, no restore step, and sat does

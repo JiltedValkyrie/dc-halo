@@ -982,10 +982,6 @@
    "tr": "ARENA"
   },
   {
-   "text": "ARMOUR DETAIL",
-   "tr": "DETALHE DA ARMADURA"
-  },
-  {
    "text": "ARMOUR UP",
    "tr": "NOVA ARMADURA"
   },
@@ -2753,10 +2749,6 @@
   {
    "text": "Finding matches...",
    "tr": "Buscando partidas..."
-  },
-  {
-   "text": "Fine detail on the armour. OFF: plain.",
-   "tr": "Detalhe fino na armadura. DESLIGADO: lisa."
   },
   {
    "text": "Fine surface detail on walls this close.",

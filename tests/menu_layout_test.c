@@ -129,14 +129,14 @@ int main(int argc, char **argv) {
                 beside++;
             }
             CHECK(beside == 1);
-            { const text_t *armour = find_text("ARMOUR DETAIL"); CHECK(armour && armour->pct == label->pct && armour->width > 0); }   /* every label at the page's one size, OBJECT SHADOWS too (Gouache 2026-12-01) */
+            { const text_t *cut = find_text("CUTSCENE DETAIL"); CHECK(cut && cut->pct == label->pct && cut->width > 0); }   /* every label at the page's one size, OBJECT SHADOWS too (Gouache 2026-12-01) */
         }
     menu_init(&m);
-    m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = 4;   /* ARMOUR DETAIL (OFF / ON): every value fits: one line */
+    m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = 1;   /* CUTSCENE DETAIL: every value fits: one line (ARMOUR DETAIL has no row since her order 2026-12-07) */
     strcpy(g_what, "object detail");
     draw(&m);
     {
-        const text_t *label = find_text("ARMOUR DETAIL");
+        const text_t *label = find_text("CUTSCENE DETAIL");
         CHECK(label);
         int beside = 0;
         for (int i = 0; i < text_count; i++) if (texts[i].x < MD_CARD_X - 10 && texts[i].base == label->base && texts[i].x > label->x + label->width) beside = 1;
@@ -445,7 +445,7 @@ int main(int argc, char **argv) {
         {   /* full size, the note's own pitch, the lines her note takes, none starts with a stop */
             int lines = 0;
             for (int i = 0; i < text_count; i++)
-                if (texts[i].x == last->x && texts[i].font == MW_FONT_SMALL && texts[i].base > 300 && texts[i].base <= last->base) {
+                if (texts[i].x == last->x && texts[i].font == MW_FONT_SMALL && texts[i].base > 276 && texts[i].base <= last->base) {   /* 276: OBJECTS lost a row (ARMOUR DETAIL, 2026-12-07), the note sits 14 px higher */
                     CHECK(texts[i].pct == 100 && (last->base - texts[i].base) % 14 == 0 && texts[i].text[0] != '.' && texts[i].text[0] != ';');
                     lines++;
                 }

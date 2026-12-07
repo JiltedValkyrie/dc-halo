@@ -476,6 +476,16 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.armour_detail == 1);
     blob[4] = 19;   /* the same bytes at v19: byte 319 as saved */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.armour_detail == 0);
+    /* ARMOUR DETAIL has no menu row (her order 2026-12-07, F-FP-ARMS-NO-DETAIL): a save of this version that is a preset but for the bit loads the preset's; a mix keeps its bit */
+    menu_init(&a); video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE); a.video.armour_detail = 1;
+    settings_pack(&a, blob); menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.armour_detail == 0);
+    menu_init(&a); a.video.armour_detail = 0;
+    settings_pack(&a, blob); menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.armour_detail == 1);
+    a.video.particles = 0;   /* a hand-picked mix */
+    settings_pack(&a, blob); menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.armour_detail == 0);
     /* Version 20: OBJECT SHADOWS 4 = 16 CAST (Fidelity, Xtreme). A v19 Fidelity save stored 3: it stays Fidelity and takes 16 CAST; a v19
      * hand-picked mix with 16 keeps straight-down 16. */
     menu_init(&a);
@@ -845,6 +855,7 @@ int main(void) {
     {
         menu_init(&a);
         assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 371 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        a.video.draw_distance = VIDEO_DRAW_INDEX(45);   /* a hand-picked mix: the ARMOUR DETAIL bit round trips (a preset but for it takes the preset's, F-FP-ARMS-NO-DETAIL) */
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -1082,6 +1093,7 @@ int main(void) {
         /* every step round trips, and the byte keeps the bits that were already there */
         for (int i = 0; i < VIDEO_VEHICLE_PARTICLE_COUNT; i++) {
             menu_init(&a);
+            a.video.draw_distance = VIDEO_DRAW_INDEX(45);   /* a hand-picked mix: the ARMOUR DETAIL bit round trips */
             a.video.armour_detail = i & 1; a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.vehicle_particles = i;
             settings_pack(&a, blob);
             assert((blob[319] >> 3 & 15) == i + 1 && (blob[319] & 1) == (i & 1) && (blob[319] >> 7) == 1 && blob[4] == 45);

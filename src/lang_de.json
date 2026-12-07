@@ -810,10 +810,6 @@
 "tr": "ARENA"
 },
 {
-"text": "ARMOUR DETAIL",
-"tr": "RÜSTUNGSDETAILS"
-},
-{
 "text": "ARMOUR UP",
 "tr": "AUFRÜSTEN"
 },
@@ -2092,10 +2088,6 @@
 {
 "text": "Finding matches...",
 "tr": "Matches werden gesucht..."
-},
-{
-"text": "Fine detail on the armour. OFF: plain.",
-"tr": "Feine Details an der Rüstung. AUS: schlicht."
 },
 {
 "text": "Fine surface detail on walls this close.",
