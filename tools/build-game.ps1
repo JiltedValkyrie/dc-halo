@@ -107,7 +107,7 @@ else {
         foreach ($a in $MakeArgs) { if ($a -match "^$switchKey=(.+)$") { $switchImage = $Matches[1] } }
         if (-not $switchImage) { $switchImage = (Get-Item "env:$switchKey" -ErrorAction SilentlyContinue).Value }
         if (-not $switchImage) {   # the name this build will get (the same call as below; it only reads)
-            $switchNameArgs = if ($switchKey -eq "MP_CDI_OUT") { @("--content", "multiplayer") } else { @(if ($Content -eq "both") { "--content", "both" }) + @(if ($Tester) { "--tester" }) }
+            $switchNameArgs = @(if ($switchKey -eq "MP_CDI_OUT") { @("--content", "multiplayer") } else { @(if ($Content -eq "both") { "--content", "both" }) + @(if ($Tester) { "--tester" }) })   # @(): one argument alone must stay an array, or the splat spells it letter by letter
             $switchImage = (& $py (Join-Path $PSScriptRoot "build_number.py") name @switchNameArgs).Trim()
             if ($LASTEXITCODE -ne 0 -or -not $switchImage) { throw "tools/build_number.py name failed (exit $LASTEXITCODE): no image name to check the make switches against" }
         }
