@@ -28,3 +28,4 @@ label in the image names and the title text, never a build counter.
 | 2026-12-02 | staging (b29 image: no MP change; nothing MP booted since b27) | 77 (stands) | 77 (stands) | Lead: HOLD MP 0.77 |
 | 2026-12-02 | staging (b30 image: no MP change; nothing MP booted since b27) | 77 (stands) | 77 (stands) | Lead: HOLD MP 0.77 |
 | 2026-12-02 | staging (b31 image: no MP change; nothing MP booted since b27) | 77 (stands) | 77 (stands) | Lead: HOLD MP 0.77 |
+| 2026-12-08 | staging fd0708b9 (b45 image: shared render paths coded, not booted; nothing MP booted since b27) | not asked (Scholar not running) | 77 (stands) | Lead: HOLD MP 0.77 |
