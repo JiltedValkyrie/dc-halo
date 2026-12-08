@@ -1,5 +1,6 @@
 #include "subtitles.h"
 #include "ja_glyphs.h"
+#include "glyph_pool.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -374,7 +375,7 @@ int subtitles_open(const char *blob_path, const char *font_path, int lang, size_
     if (!why && subs.high && lang == LANG_JA) {   /* ja: the level's glyph file and the pool (ja_glyphs.c, shared with the HUD text; the level opens it first when ja HUD text is on) */
         if (!ja_glyphs_ready()) { why = ja_glyphs_open(font_path, ram_floor, vram_reserve); own_ja = why == NULL; }
         if (!why) subs_set_pair_advance(ja_pair_advance);
-        printf("VRAM LEDGER: subtitle glyph pool 8 KB%s, %lu KB free (reserve %lu KB)\n", why ? " NOT loaded" : "", (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(vram_reserve / 1024));
+        printf("VRAM LEDGER: subtitle glyph pool %u KB%s, %lu KB free (reserve %lu KB)\n", (unsigned)(GLYPH_POOL_BYTES / 1024u), why ? " NOT loaded" : "", (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(vram_reserve / 1024));
     } else if (!why && subs.high) {   /* letters past ASCII: the language's row, or no subtitles at all (never '?' in their place) */
         const long fsize = file_size(font_path);
         uint8_t *pak = NULL;
@@ -394,7 +395,7 @@ int subtitles_open(const char *blob_path, const char *font_path, int lang, size_
     language = lang;
     blob_bytes = (size_t)size;
     dialogue_line_hook = line_hook;
-    printf("SUBS: %u lines, %lu B RAM, font row %lu KB VRAM%s\n", (unsigned)subs.count, (unsigned long)subtitles_ram(), (unsigned long)((ja_glyphs_ready() ? 8u * 1024u : row_vram) / 1024), ja_glyphs_ready() ? " (ja pool)" : "");
+    printf("SUBS: %u lines, %lu B RAM, font row %lu KB VRAM%s\n", (unsigned)subs.count, (unsigned long)subtitles_ram(), (unsigned long)((ja_glyphs_ready() ? GLYPH_POOL_BYTES : row_vram) / 1024), ja_glyphs_ready() ? " (ja pool)" : "");
     return 0;
 }
 
