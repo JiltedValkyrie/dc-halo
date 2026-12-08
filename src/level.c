@@ -1334,7 +1334,7 @@ static float view_eye[3];   /* the eye every DRAW pass sees (set_camera): cam pl
  * ACCEPTED (Lead 2026-11-05): a DEPTH dot of a cam based vector with fwd_axis (tier, LOD, sort, fog and cull decisions: enemy_ship_fog, balanced_note, draw_models, firefight_seals_draw,
  * gallery_model_pass, mp_cloth_draw) stays on cam. Its error is dot(eye shift, fwd), under the shake's own size, and a shake must not flip a model between two detail levels.
  * A pass that PROJECTS a point to the screen with the axes takes view_eye (tests/test_view_axes_split.py DEPTH_ON_CAM lists the accepted ones). */
-static float aim_right[3], aim_up[3], aim_fwd[3];   /* the same axes WITHOUT the shake: aim, fire, walk, collision rays, the audio listener (OpenCE's observer camera, sound/game_sound.c:955) */
+static float aim_right[3], aim_up[3], aim_fwd[3];   /* the same axes WITHOUT the shake: aim, fire, walk, collision rays, the audio listener (OpenCE's observer camera: sound/sound_manager.c:3882-3883 and 3945-3952: the listener matrix from observer_get_camera, camera/observer.c:395, which carries no shake; main/main.c:1186-1199 shakes only the render camera) */
 static shz_mat3x4_t view_mat;   /* world -> view (x right, y up, z depth), loaded into XMTRX for every transform */
 static float brightness = 1.0f;   /* multiplies baked vertex colours */
 

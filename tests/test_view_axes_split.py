@@ -1,7 +1,7 @@
 """One camera for every draw pass (F-VIEW-SHAKE, 2026-11-05). level.c keeps two sets of view axes: right_axis / up_axis / fwd_axis are the camera the frame DRAWS (set_camera: the player
 effect's shake included, the axes view_mat holds), aim_right / aim_up / aim_fwd are the same camera WITHOUT the shake (aim, fire, walk, collision rays, the audio listener). OpenCE has one
 shaken camera for every draw (main/main.c:1161-1220 set_window_camera_values; sky render/render_sky.c:216-278; first person weapon first_person_weapons.c:1161; HUD markers
-interface/hud.c:925) and the listener takes the observer (sound/game_sound.c:955). Source pins: the number of reader lines of each set in each function is listed below, so a new reader
+interface/hud.c:925) and the listener takes the observer (sound/sound_manager.c:3882-3883 and 3945-3952: the listener matrix from observer_get_camera, camera/observer.c:395, which carries no shake; main/main.c:1186-1199 shakes only the render camera). Source pins: the number of reader lines of each set in each function is listed below, so a new reader
 fails until it is classified on purpose. The scanner matches braces (comments, strings and preprocessor lines do not count), so a function with a signature over several lines is its own function."""
 from pathlib import Path
 from functools import lru_cache
@@ -25,6 +25,7 @@ AIM = {
     "firefight_spawn_spot": 2, "flashlight_aim_update": 1, "level_view": 20, "mp_deathvox_play": 1, "mp_target_step": 1, "player_died": 1, "player_hand_muzzle": 1,
     "player_melee_blow": 1, "script_camera_set_dead": 1, "scripted_effect": 1, "skull_drop": 2, "cam_cut_since": 2, "sun_ray_clear": 1, "vehicle_seated_input": 3, "vehicle_sound_frame": 1,
     "voice_clip_play": 1, "voice_frame": 1, "world_sound": 1,   # #191: the impulse's pan and fade (spatial_gains) hear the unshaken listener, as world_sound does
+    "mp_lift_hum_tick": 1, "mp_pos_cue": 1,   # #499: the lift hum and the teleporter cue hear the unshaken listener (their ears), as world_sound does
 }
 # statements that read a shaken axis together with cam (or a value taken from cam) and not view_eye: the ACCEPTED depth dots of tier, LOD, sort, fog and cull decisions (tracker F-VIEW-SHAKE)
 DEPTH_ON_CAM = {
@@ -140,11 +141,41 @@ def _function_of_each_line(text):
     return owner
 
 
+def mp_ff_release(text):
+    """text with the release side of each `#if defined(DCE_MP_FF) && DCE_MP_FF` guard (the PARITYTEST-only FIREFIGHT switch, mk/mp.mk MP_FF): the
+    guarded lines up to its #else, or to its #endif when it has none, are blanked, and so is its #endif. Line numbers are kept. ff_hosts opens its
+    table in both branches and closes it once after the #endif, which would otherwise swallow every following function."""
+    lines = text.split("\n")
+    k = 0
+    while k < len(lines):
+        if not re.match(r"\s*#\s*if\s+defined\(DCE_MP_FF\)\s*&&\s*DCE_MP_FF\b", lines[k]):
+            k += 1
+            continue
+        depth, j, cut = 0, k + 1, None
+        while j < len(lines):
+            d = re.match(r"\s*#\s*(if|ifdef|ifndef|else|elif|endif)\b", lines[j])
+            if d and d.group(1) in ("if", "ifdef", "ifndef"):
+                depth += 1
+            elif d and d.group(1) == "endif":
+                if depth == 0:
+                    break
+                depth -= 1
+            elif d and depth == 0 and cut is None:   # #else (or #elif) of this guard: the release side starts after it
+                cut = j
+            j += 1
+        for m in list(range(k, (cut if cut is not None else j) + 1)) + [j]:
+            if m < len(lines):
+                lines[m] = ""
+        k = j + 1
+    return "\n".join(lines)
+
+
 @lru_cache(maxsize=4)
 def function_of_each_line(text):
     # Inspect BOTH marked crossplay branches. Mutually exclusive opening braces
     # must not swallow every following function in the unpreprocessed source.
     owner = {}
+    text = mp_ff_release(text)
     for mp in (False, True):
         for native in (False, True):
             branch = multiplayer_branch(poc_branch(text, native), mp)

@@ -316,7 +316,11 @@ class TwoVolumeTests(unittest.TestCase):
             body = body[:body.index("\n}\n")]
             self.assertIn("ta_vertex_inside(", body, fn)
         self.assertIn("chunk_strips(c, idx, cull, reject, SM_BASE, 1)", level)
-        self.assertIn("if (m2) ta_vertex_inside(vu, vv, argb, oargb);", level)
+        send = level[level.index("static inline __attribute__((always_inline)) void strip_send("):]
+        send = send[:send.index("\n}\n")]
+        two = send[send.index("    if (m2) {"):send.index("    } else {")]   # F-WORLD-SQSEND: the 64 B two-volume vertex stays on KallistiOS's direct render
+        self.assertLess(two.index("pvr_dr_commit(out);"), two.index("ta_vertex_inside(vu, vv, argb, oargb);"))   # its second half follows the first
+        self.assertNotIn("ta_vertex_inside(", send[send.index("    } else {"):])   # the store-queue branch is the 32 B single-volume vertex only
         # an UNTEXTURED receiver (the viewer's floor) is the 32 B pvr_vertex_pcm_t (KOS: argb0, argb1 in words 4-5), never the 64 B textured pair
         self.assertIn("static inline __attribute__((always_inline)) void pcm_colours(pvr_vertex_t *d, uint32_t argb) {", level)
         for fn in ("static inline __attribute__((always_inline)) void ta_vertex(", "static void emit("):
