@@ -184,6 +184,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include <sh4zam/shz_sh4zam.h>
 #include <ksma_xform.h>   /* ksma_xform_vertex32: the BSP position transform with two vertices in flight (xform_positions) */
 #include <ksma_sqsend.h>  /* ksma_sqsend_vtx_oargb: the model strips' vertices straight into the store queue (part_strips_fast) */
+#include <ksma_skin.h>    /* ksma_skin_blend2: a skinned part's positions, 32 vertices at a time (skin_chunk) */
 #include "vmu.h"
 #include "rumble.h"
 #include "weapon_shake.h"   /* #173 F-WEAPON-SHAKE: the view kick of each shot (OpenCE player_effects.c camera shake) */
@@ -13934,6 +13935,16 @@ static inline int pose_part_culled(const model_t *m, const uint8_t *part) {
  * the general loop below (which the object detail pass still uses), up to the rounding of the folded shade constants. */
 enum { PV_FLAT, PV_SHADE, PV_FLASH, PV_LIT, PV_LIT_FLASH };   /* PV_LIT: OpenCE's ambient + light 0 + light 1 (draw_ctx.lit), one FIPR pair */
 
+/* A skinned part's view-space positions, SKIN_CHUNK vertices at a time, which part_vertices reads back (KOSMOS Maths' two-bone skin:
+ * node 0's image by FTRV, its matrix reloaded only when node 0 changes, node 1's by three FIPRs, blended by the weight). The record's
+ * bytes 20..23 (node 0, node 1, weight) are its skin word and draw_ctx.row its bones. The same cut (weight 0.999) and out-of-range
+ * rules as the loop it replaces, and the same bits for a vertex on one node. XMTRX is left on the last vertex's node 0, as before. */
+#define SKIN_CHUNK 32u
+static float skin_pos[SKIN_CHUNK * 3] __attribute__((aligned(32)));
+static void __attribute__((noinline)) skin_chunk(const uint8_t *src, unsigned nodes, uint32_t count) {
+    ksma_skin_blend2(skin_pos, 12, src, 24, 20, (const ksma_skin_bone_t *)draw_ctx.row, nodes, count);
+}
+
 static inline __attribute__((always_inline)) void part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count,
                                                                  const int skinned, const int mode, const float fr, const float fg,
                                                                  const float fb, const float sh_base, const float sh_mul, const int jig) {
@@ -13964,22 +13975,12 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
         const float *vs = (const float *)vb;
         unsigned n0 = 0;
         shz_vec3_t p;
-        if (skinned) {   /* two node blend: node0 * weight0 + node1 * (1 - weight0) */
+        if (skinned) {   /* two node blend, node0 * weight0 + node1 * (1 - weight0), by skin_chunk; node 0 still picks the light */
+            if (!(i & (SKIN_CHUNK - 1))) skin_chunk(vb, nodes, vertex_count - i < SKIN_CHUNK ? vertex_count - i : SKIN_CHUNK);
+            const float *sp = &skin_pos[(i & (SKIN_CHUNK - 1)) * 3];
+            p = shz_vec3_init(sp[0], sp[1], sp[2]);
             n0 = vb[20];
-            unsigned n1 = vb[21];
-            float w = *(const uint16_t *)(vb + 22) * (1.0f / 32767.0f);
             if (n0 >= nodes) n0 = 0;
-            if (n1 >= nodes) n1 = n0;
-            if (n0 != loaded) {   /* vertices are stored by node (convert_models.py): a reload per node, not per vertex */
-                shz_xmtrx_load_3x4(&c->node[n0]);
-                loaded = n0;
-            }
-            p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
-            if (w < 0.999f && n1 != n0) {   /* node 1's image by three dot products: XMTRX keeps node 0 */
-                shz_vec4_t v4 = shz_vec4_init(vs[0], vs[1], vs[2], 1.0f);
-                shz_vec3_t q = shz_vec3_init(shz_vec4_dot(c->row[n1][0], v4), shz_vec4_dot(c->row[n1][1], v4), shz_vec4_dot(c->row[n1][2], v4));
-                p = shz_vec3_add(shz_vec3_scale(p, w), shz_vec3_scale(q, 1.0f - w));
-            }
         } else {
             if (loaded) { shz_xmtrx_load_3x4(&c->node[0]); loaded = 0; }
             p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
@@ -15501,23 +15502,17 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         const float *vs = (const float *)vb;
         const int8_t *n = (const int8_t *)(vb + 12);
         const int16_t *uv = (const int16_t *)(vb + 16);
-        unsigned n0 = 0, n1 = 0;
-        float w = 1.0f;
-        if (c->skinned) {   /* two node blend: node0 * weight0 + node1 * (1 - weight0) */
-            n0 = vb[20]; n1 = vb[21];
-            w = *(const uint16_t *)(vb + 22) * (1.0f / 32767.0f);   /* 2-aligned like the int16 uv above (it was a real _memcpy call per vertex) */
+        unsigned n0 = 0;
+        shz_vec3_t p;
+        if (c->skinned) {   /* two node blend by skin_chunk: the base pass's bits, which these passes draw GEQUAL on; node 0 still picks the light */
+            if (!(i & (SKIN_CHUNK - 1))) skin_chunk(vb, m->nodes, vertex_count - i < SKIN_CHUNK ? vertex_count - i : SKIN_CHUNK);
+            const float *sp = &skin_pos[(i & (SKIN_CHUNK - 1)) * 3];
+            p = shz_vec3_init(sp[0], sp[1], sp[2]);
+            n0 = vb[20];
             if (n0 >= m->nodes) n0 = 0;
-            if (n1 >= m->nodes) n1 = n0;
-        }
-        if ((int)n0 != loaded) {
-            shz_xmtrx_load_3x4(&c->node[n0]);
-            loaded = (int)n0;
-        }
-        shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
-        if (w < 0.999f && n1 != n0) {   /* node 1's image by three dot products: XMTRX keeps node 0 for the next vertex */
-            shz_vec4_t v4 = shz_vec4_init(vs[0], vs[1], vs[2], 1.0f);
-            shz_vec3_t q = shz_vec3_init(shz_vec4_dot(c->row[n1][0], v4), shz_vec4_dot(c->row[n1][1], v4), shz_vec4_dot(c->row[n1][2], v4));
-            p = shz_vec3_add(shz_vec3_scale(p, w), shz_vec3_scale(q, 1.0f - w));
+        } else {
+            if (loaded) { shz_xmtrx_load_3x4(&c->node[0]); loaded = 0; }
+            p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
         }
         float *o = &xf[i * XF_STRIDE];
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
