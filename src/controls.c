@@ -83,14 +83,15 @@ static void pad_actions(controls_map_t *m, unsigned melee_button) {
     chord(m, ACT_SWITCH_GRENADE, PAD(PAD_R), melee_button);
 }
 
-/* #516 the action diamond of CLASSIC (the face buttons) and SOUTHPAW (the D-pad): fire R, zoom L, and on each of the four buttons a TAP and a HOLD: top jump / flashlight, left reload /
- * throw grenade, right melee / switch grenade, bottom crouch / swap weapon. OpenCE throws a grenade on the press (units.c); the hold is a DEPARTURE (a button that also does something else
- * cannot tell a press from a hold before it is let go or held long enough). */
+/* #516 the action diamond of CLASSIC (the face buttons) and SOUTHPAW (the D-pad): fire R, zoom the TAP of L, throw grenade the HOLD of L (her order 2026-12-08: OpenCE's grenade is the left
+ * trigger, input_abstraction.c:906; zoom keeps L, so it fires on the release), and on each of the four buttons a TAP and a HOLD: top jump / flashlight, left reload / nothing, right melee /
+ * switch grenade, bottom crouch / swap weapon. OpenCE throws a grenade on the press (units.c); the hold is a DEPARTURE (a button that also does something else cannot tell a press from a
+ * hold before it is let go or held long enough). */
 static void diamond(controls_map_t *m, unsigned top, unsigned left, unsigned right, unsigned bottom) {
     set(m, ACT_FIRE, PAD(PAD_R), 0);
-    set(m, ACT_ZOOM, PAD(PAD_L), 0);
+    set(m, ACT_ZOOM, PAD(PAD_L), 0);        set(m, ACT_GRENADE, PAD(PAD_L) | BIND_HOLD, 0);
     set(m, ACT_JUMP, PAD(top), 0);          set(m, ACT_FLASHLIGHT, PAD(top) | BIND_HOLD, 0);
-    set(m, ACT_RELOAD, PAD(left), 0);       set(m, ACT_GRENADE, PAD(left) | BIND_HOLD, 0);
+    set(m, ACT_RELOAD, PAD(left), 0);       /* its HOLD is empty (her pick): reload is a plain press again, the pick-up hold (level.c reload_command) times the button itself */
     set(m, ACT_MELEE, PAD(right), 0);       set(m, ACT_SWITCH_GRENADE, PAD(right) | BIND_HOLD, 0);
     set(m, ACT_CROUCH, PAD(bottom), 0);     set(m, ACT_SWITCH_WEAPON, PAD(bottom) | BIND_HOLD, 0);
 }
@@ -391,8 +392,9 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
         if (plain_down) phys |= 1u << a;
         if (plain_modifier) deferred |= 1u << a;
         if (tap_fire) tap_bits |= 1u << a;
-        /* the jump (a vehicle's handbrake) and the reload / action (level.c reload_command times it itself) read the button while it is down; their tap is still the release's press */
-        if (tap_down && (a == ACT_JUMP || a == ACT_RELOAD)) stay_bits |= 1u << a;
+        /* the jump (a vehicle's handbrake), the reload / action (level.c reload_command times it itself) and the zoom (the horn, controls_vehicle_map) read the button while it is down;
+         * their tap is still the release's press */
+        if (tap_down && (a == ACT_JUMP || a == ACT_RELOAD || a == ACT_ZOOM)) stay_bits |= 1u << a;
     }
     uint32_t held = 0;
     for (int a = 0; a < ACT_COUNT; a++) {

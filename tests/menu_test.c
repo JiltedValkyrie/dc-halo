@@ -60,7 +60,7 @@ int main(void) {
         menu_t f; menu_init(&f);
         for (int p = 0; p < VIDEO_PRESETS_ACTIVE; p++) {
             video_apply_preset(&f.video, p);
-            assert(f.video.campaign_fov == (p == VIDEO_PRESET_XTREME ? 70 : 60));
+            assert(f.video.campaign_fov == (p == VIDEO_PRESET_PERFORMANCE || p == VIDEO_PRESET_XTREME ? 70 : 60));   /* Performance: OpenCE's own 70 (2026-12-08) */
             assert(video_preset_of(&f.video) == p);
         }
         video_apply_preset(&f.video, VIDEO_PRESET_DEFAULT);

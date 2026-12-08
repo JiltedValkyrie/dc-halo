@@ -29,7 +29,7 @@ int main(void) {
         for (int p = 0; p < VIDEO_PRESETS; p++) {
             video_apply_preset(&f.video, p); settings_pack(&f, saved); saved[4] = 39;   /* a save this short is v39 (no lens byte, no WATER RIPPLES byte) */
             assert(settings_unpack(&g, saved, 324) == 0);
-            assert(g.video.campaign_fov == (p == VIDEO_PRESET_XTREME ? 70 : 60));
+            assert(g.video.campaign_fov == (p == VIDEO_PRESET_PERFORMANCE || p == VIDEO_PRESET_XTREME ? 70 : 60));   /* Performance: OpenCE's own 70 (2026-12-08) */
             assert(video_preset_of(&g.video) == p);
         }
         f.video.campaign_fov = 79; settings_pack(&f, saved);
@@ -76,7 +76,7 @@ int main(void) {
     assert((blob[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK) == 3 && blob[4] == 45 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 3);
     a.unlocks = 0; settings_pack(&a, blob); settings_unpack(&b, blob, sizeof(blob));
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_JUMP][1].input == IN_KEY + KEY_SPACE);
-    assert(b.controls.maps[SCHEME_DUAL_STICK].slot[ACT_GRENADE][0].modifier == IN_PAD + PAD_R && b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_GRENADE][0].input == ((IN_PAD + PAD_DLEFT) | BIND_HOLD));
+    assert(b.controls.maps[SCHEME_DUAL_STICK].slot[ACT_GRENADE][0].modifier == IN_PAD + PAD_R && b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_GRENADE][0].input == ((IN_PAD + PAD_L) | BIND_HOLD));   /* 2026-12-08: the grenade is the hold of LT */
     assert(b.video.widescreen && b.video.res_index == 0 && b.debug_info == 2);   /* 320x240 round trips */
     assert(b.video.anti_aliasing == VIDEO_AA_OFF && blob[15] == VIDEO_AA_OFF);   /* a 2X in memory (a.video, set above) is saved OFF: ANTI-ALIASING 2X removed (2026-12-05) */
     blob[15] = 0;   /* a save from before ANTI-ALIASING: byte 15 was zero padding, OFF */
@@ -188,7 +188,7 @@ int main(void) {
             if (sc == SCHEME_FACE_MOVE) continue;
             assert(!memcmp(&d, &n.controls.maps[sc], sizeof(d)));
         }
-        assert(controls_button_action(&n.controls.maps[SCHEME_FACE_MOVE], IN_PAD + PAD_DDOWN, 1) == ACT_GRENADE && controls_button_action(&n.controls.maps[SCHEME_FACE_MOVE], IN_PAD + PAD_DLEFT, 1) == ACT_GRENADE);
+        assert(controls_button_action(&n.controls.maps[SCHEME_FACE_MOVE], IN_PAD + PAD_DDOWN, 1) == ACT_GRENADE && controls_button_action(&n.controls.maps[SCHEME_FACE_MOVE], IN_PAD + PAD_L, 1) == ACT_GRENADE);   /* the default hold (LT since 2026-12-08) keeps it too */
         assert(n.controls.maps[SCHEME_CLASSIC].slot[ACT_FLASHLIGHT][0].input == ((IN_PAD + PAD_Y) | BIND_HOLD));
     }
     /* a save before v45 takes the new CLASSIC and SOUTHPAW defaults (the diamond's buttons have new jobs); DUAL STICK, KEYBOARD + MOUSE and CLASSIC + MOUSE keep their maps; the scheme byte is kept */

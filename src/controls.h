@@ -2,10 +2,10 @@
  * Maple devices into a controls_input_t and the level asks controls_eval() what the player is doing.
  *
  * Schemes (CONTROLS page, SCHEME):
- *   CLASSIC      stick moves (forward/back and strafe); the D-pad looks; the face buttons are the action diamond, each a TAP and a HOLD (#516): Y jump / flashlight, X reload / throw grenade,
- *                B melee / switch grenade, A crouch / swap weapon
- *   FACE MOVE    southpaw, the DEFAULT (user 2026-10-23): face buttons move (Y forward, A back, X left, B right); stick looks both ways; the D-pad is the action diamond with the same
- *                tap / hold pairs (#516): up jump / flashlight, left reload / throw grenade, right melee / switch grenade, down crouch / swap weapon
+ *   CLASSIC      stick moves (forward/back and strafe); the D-pad looks; RT fire, LT a tap zoom / a hold throw grenade (2026-12-08); the face buttons are the action diamond, each a TAP
+ *                and a HOLD (#516): Y jump / flashlight, X reload / nothing, B melee / switch grenade, A crouch / swap weapon
+ *   FACE MOVE    southpaw, the DEFAULT (user 2026-10-23): face buttons move (Y forward, A back, X left, B right); stick looks both ways; the triggers as CLASSIC; the D-pad is the action
+ *                diamond with the same tap / hold pairs (#516): up jump / flashlight, left reload / nothing, right melee / switch grenade, down crouch / swap weapon
  *   DUAL STICK   left stick moves and strafes, second stick looks; D-pad left grenade, right grenade type, down toggle crouch
  *                (up unused); A jump, B melee, X reload/action, Y swap weapon (no Y-hold crouch)
  *   KEY + MOUSE  OpenCE's own defaults (port/linux/README.md "Controls"): W A S D, mouse aim, left mouse fire, ...

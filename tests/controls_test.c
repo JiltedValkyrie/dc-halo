@@ -58,10 +58,10 @@ static void test_classic(void) {   /* CLASSIC (STICK MOVES), user 2026-10-23: th
     assert(PRESSED(ACT_JUMP) && !HELD(ACT_JUMP));
     button(IN_PAD + PAD_X, 1);
     frame(0.033f);
-    assert(!PRESSED(ACT_RELOAD) && HELD(ACT_RELOAD) && !HELD(ACT_LOOK_LEFT));   /* X is reload / use: a tap on the release; the level reads it while it is down */
+    assert(PRESSED(ACT_RELOAD) && HELD(ACT_RELOAD) && !HELD(ACT_LOOK_LEFT));   /* X is reload / use: a plain press (its hold is empty since 2026-12-08); the level reads it while it is down */
     button(IN_PAD + PAD_X, 0);
     frame(0.033f);
-    assert(PRESSED(ACT_RELOAD));
+    assert(!PRESSED(ACT_RELOAD) && !HELD(ACT_RELOAD));
     button(IN_PAD + PAD_B, 1);
     frame(0.033f);
     button(IN_PAD + PAD_B, 0);
@@ -100,10 +100,10 @@ static void test_face_move(void) {   /* the requested scheme: X left, Y forward,
     assert(HELD(ACT_JUMP) && !PRESSED(ACT_JUMP));
     button(IN_PAD + PAD_DUP, 0); button(IN_PAD + PAD_DLEFT, 1);
     frame(0.033f);
-    assert(PRESSED(ACT_JUMP) && !HELD(ACT_JUMP) && !PRESSED(ACT_RELOAD));
+    assert(PRESSED(ACT_JUMP) && !HELD(ACT_JUMP) && PRESSED(ACT_RELOAD));   /* D-pad left reloads on the press: its hold is empty since 2026-12-08 */
     button(IN_PAD + PAD_DLEFT, 0);
     frame(0.033f);
-    assert(PRESSED(ACT_RELOAD));
+    assert(!PRESSED(ACT_RELOAD) && !HELD(ACT_RELOAD));
 }
 
 /* #516: every button of the D-pad diamond is a TAP (fires on the release, under CONTROLS_TAP_TIME) and a HOLD (fires once at CONTROLS_TAP_TIME, held until let go). */
@@ -130,21 +130,71 @@ static void hold_pair(int scheme, unsigned pad, int tap, int hold) {
 }
 static void test_tap_and_hold(void) {
     hold_pair(SCHEME_FACE_MOVE, IN_PAD + PAD_DUP, ACT_JUMP, ACT_FLASHLIGHT);
-    hold_pair(SCHEME_FACE_MOVE, IN_PAD + PAD_DLEFT, ACT_RELOAD, ACT_GRENADE);
+    hold_pair(SCHEME_FACE_MOVE, IN_PAD + PAD_L, ACT_ZOOM, ACT_GRENADE);   /* 2026-12-08: LT a tap zooms, a hold throws */
     hold_pair(SCHEME_FACE_MOVE, IN_PAD + PAD_DRIGHT, ACT_MELEE, ACT_SWITCH_GRENADE);
     hold_pair(SCHEME_FACE_MOVE, IN_PAD + PAD_DDOWN, ACT_CROUCH, ACT_SWITCH_WEAPON);
     hold_pair(SCHEME_CLASSIC, IN_PAD + PAD_Y, ACT_JUMP, ACT_FLASHLIGHT);
-    hold_pair(SCHEME_CLASSIC, IN_PAD + PAD_X, ACT_RELOAD, ACT_GRENADE);
+    hold_pair(SCHEME_CLASSIC, IN_PAD + PAD_L, ACT_ZOOM, ACT_GRENADE);
     hold_pair(SCHEME_CLASSIC, IN_PAD + PAD_B, ACT_MELEE, ACT_SWITCH_GRENADE);
     hold_pair(SCHEME_CLASSIC, IN_PAD + PAD_A, ACT_CROUCH, ACT_SWITCH_WEAPON);
-    /* fire and zoom stay as they were: RT fires at once, LT zooms at once, no chord with the diamond */
+    /* the reload button's hold is empty: a plain press, reload at once and held while down (the pick-up hold times it), no grenade however long */
+    for (int s = 0; s < 2; s++) {
+        const unsigned reload = IN_PAD + (s ? PAD_X : PAD_DLEFT);
+        begin(s ? SCHEME_CLASSIC : SCHEME_FACE_MOVE);
+        assert(controls_button_action(&map, reload, 1) == -1 && controls_button_action(&map, reload, 0) == ACT_RELOAD);
+        button(reload, 1);
+        frame(0.033f);
+        assert(PRESSED(ACT_RELOAD) && HELD(ACT_RELOAD));
+        frame(0.5f);
+        assert(HELD(ACT_RELOAD) && !PRESSED(ACT_RELOAD) && !HELD(ACT_GRENADE) && !PRESSED(ACT_GRENADE));
+        button(reload, 0);
+        frame(0.033f);
+        assert(!HELD(ACT_RELOAD) && !PRESSED(ACT_RELOAD) && !PRESSED(ACT_GRENADE));
+    }
+    /* RT fires at once; LT's zoom is its tap (on the release) and is held while LT is down (the horn reads it); no chord with the diamond */
     begin(SCHEME_FACE_MOVE);
     button(IN_PAD + PAD_R, 1);
     frame(0.033f);
     assert(HELD(ACT_FIRE) && PRESSED(ACT_FIRE));
     button(IN_PAD + PAD_R, 0); button(IN_PAD + PAD_L, 1);
     frame(0.033f);
+    assert(HELD(ACT_ZOOM) && !PRESSED(ACT_ZOOM) && !PRESSED(ACT_GRENADE));
+    {
+        controls_vehicle_t cv;
+        controls_vehicle_map(&out, &cv);
+        assert(cv.horn);                                          /* the Warthog's horn sounds from the press, as before */
+        frame(0.4f);
+        controls_vehicle_map(&out, &cv);
+        assert(cv.horn && HELD(ACT_GRENADE));                     /* held on: still the horn (a driver throws nothing) */
+        button(IN_PAD + PAD_R, 1);
+        frame(0.033f);
+        controls_vehicle_map(&out, &cv);
+        assert(!cv.horn && HELD(ACT_FIRE));                       /* RT held: no horn (the LT + RT debug chord) */
+        button(IN_PAD + PAD_R, 0); button(IN_PAD + PAD_L, 0);
+        frame(0.033f);
+        assert(!HELD(ACT_ZOOM) && !PRESSED(ACT_ZOOM));            /* a hold is no zoom */
+    }
+    button(IN_PAD + PAD_L, 1);
+    frame(0.033f);
+    button(IN_PAD + PAD_L, 0);
+    frame(0.033f);
     assert(PRESSED(ACT_ZOOM) && !PRESSED(ACT_GRENADE));
+    /* the LT + RT perf chord (level.c perf_pad_poll) cancels LT's press: no zoom tap and no grenade hold after it */
+    begin(SCHEME_CLASSIC);
+    button(IN_PAD + PAD_L, 1); button(IN_PAD + PAD_R, 1);
+    frame(0.1f);
+    st.btn_cancel |= (uint16_t)(1u << PAD_L);
+    button(IN_PAD + PAD_R, 0);
+    frame(0.4f);
+    assert(!HELD(ACT_GRENADE) && !PRESSED(ACT_GRENADE));
+    begin(SCHEME_CLASSIC);
+    button(IN_PAD + PAD_L, 1); button(IN_PAD + PAD_R, 1);
+    frame(0.1f);
+    st.btn_cancel |= (uint16_t)(1u << PAD_L);
+    button(IN_PAD + PAD_L, 0); button(IN_PAD + PAD_R, 0);
+    frame(0.033f);
+    assert(!PRESSED(ACT_ZOOM) && !PRESSED(ACT_GRENADE));
+    begin(SCHEME_FACE_MOVE);
     button(IN_PAD + PAD_DRIGHT, 1); button(IN_PAD + PAD_R, 1);
     frame(0.033f);
     assert(HELD(ACT_FIRE) && !PRESSED(ACT_SWITCH_GRENADE));       /* RT with the melee button held is a shot (the old chord is gone) */
@@ -158,9 +208,10 @@ static void test_tap_and_hold(void) {
     /* a remapped hold: the grenade moves to the hold of D-pad down, the swap loses it */
     begin(SCHEME_FACE_MOVE);
     controls_button_set(&map, IN_PAD + PAD_DDOWN, 1, ACT_GRENADE);
-    assert(controls_button_action(&map, IN_PAD + PAD_DDOWN, 1) == ACT_GRENADE && controls_button_action(&map, IN_PAD + PAD_DLEFT, 1) == ACT_GRENADE);
-    controls_button_set(&map, IN_PAD + PAD_DLEFT, 1, -1);
-    assert(controls_button_action(&map, IN_PAD + PAD_DLEFT, 1) == -1 && controls_button_action(&map, IN_PAD + PAD_DLEFT, 0) == ACT_RELOAD);
+    assert(controls_button_action(&map, IN_PAD + PAD_DDOWN, 1) == ACT_GRENADE && controls_button_action(&map, IN_PAD + PAD_L, 1) == ACT_GRENADE);
+    assert(controls_action_tap_deferred(&map, ACT_ZOOM));
+    controls_button_set(&map, IN_PAD + PAD_L, 1, -1);
+    assert(controls_button_action(&map, IN_PAD + PAD_L, 1) == -1 && controls_button_action(&map, IN_PAD + PAD_L, 0) == ACT_ZOOM);
     assert(!controls_action_tap_deferred(&map, ACT_ZOOM) && controls_action_tap_deferred(&map, ACT_CROUCH));
     controls_button_set(&map, IN_PAD + PAD_DDOWN, 1, ACT_FIRE);   /* a hold cannot be fire */
     assert(controls_button_action(&map, IN_PAD + PAD_DDOWN, 1) == -1);   /* the slot was cleared, the new action refused */
@@ -283,11 +334,11 @@ static void test_remap(void) {
     frame(0.033f);
     assert(HELD(ACT_JUMP));
     controls_binding_text(&map, ACT_GRENADE, text, sizeof(text));
-    assert(!strcmp(text, "X (HOLD)"));
+    assert(!strcmp(text, "LT (HOLD)"));   /* 2026-12-08: the grenade is the hold of LT */
     controls_binding_text(&map, ACT_SWITCH_GRENADE, text, sizeof(text));
     assert(!strcmp(text, "B (HOLD)"));
     controls_binding_text(&map, ACT_RELOAD, text, sizeof(text));
-    assert(!strcmp(text, "X (TAP)"));
+    assert(!strcmp(text, "X"));           /* X has no hold: no TAP mark */
     controls_bind(&map, ACT_GRENADE, 0, 0);
     controls_bind(&map, ACT_GRENADE, 1, 0);
     controls_binding_text(&map, ACT_GRENADE, text, sizeof(text));
@@ -506,12 +557,17 @@ static void test_flashlight(void) {
         controls_map_t m;
         controls_scheme_defaults(&m, s);
         assert(m.slot[ACT_FLASHLIGHT][0].input == light_of[s] && !m.slot[ACT_FLASHLIGHT][1].input);
-        assert(controls_action_tap_deferred(&m, ACT_RELOAD) == (s == SCHEME_CLASSIC || s == SCHEME_FACE_MOVE));   /* the reload is the release of a short press where its button has a hold */
+        assert(!controls_action_tap_deferred(&m, ACT_RELOAD));   /* 2026-12-08: no scheme puts a hold on the reload button (its press reloads at once) */
+        assert(controls_action_tap_deferred(&m, ACT_ZOOM) == (s == SCHEME_CLASSIC || s == SCHEME_FACE_MOVE));   /* LT also holds the grenade there: the zoom is the release of a short press */
     }
     char t[64];
     controls_map_t m;
     controls_scheme_defaults(&m, SCHEME_CLASSIC); controls_hint_text(&m, ACT_FLASHLIGHT, t, sizeof(t)); assert(!strcmp(t, "HOLD Y"));
-    controls_scheme_defaults(&m, SCHEME_FACE_MOVE); controls_hint_text(&m, ACT_GRENADE, t, sizeof(t)); assert(!strcmp(t, "HOLD D-PAD LEFT"));
+    controls_scheme_defaults(&m, SCHEME_FACE_MOVE); controls_hint_text(&m, ACT_GRENADE, t, sizeof(t)); assert(!strcmp(t, "HOLD LT"));
+    controls_scheme_defaults(&m, SCHEME_CLASSIC); controls_hint_text(&m, ACT_GRENADE, t, sizeof(t)); assert(!strcmp(t, "HOLD LT"));
+    controls_binding_text(&m, ACT_GRENADE, t, sizeof(t)); assert(!strcmp(t, "LT (HOLD)"));
+    controls_binding_text(&m, ACT_ZOOM, t, sizeof(t)); assert(!strcmp(t, "LT (TAP)"));
+    controls_binding_text(&m, ACT_RELOAD, t, sizeof(t)); assert(!strcmp(t, "X"));
     controls_scheme_defaults(&m, SCHEME_DUAL_STICK); controls_hint_text(&m, ACT_FLASHLIGHT, t, sizeof(t)); assert(!strcmp(t, "D-PAD UP"));
     controls_scheme_defaults(&m, SCHEME_KEY_MOUSE); controls_hint_text(&m, ACT_FLASHLIGHT, t, sizeof(t)); assert(!strcmp(t, "Q"));
     assert(!strcmp(controls_action_name(ACT_FLASHLIGHT), "FLASHLIGHT"));

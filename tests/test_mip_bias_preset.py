@@ -44,7 +44,7 @@ class MipBiasPreset(unittest.TestCase):
         self.assertIn(note, draw)
         self.assertLessEqual(len(note), 60)
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        self.assertIn("if (tf_point) f.mode2 &= ~(3u << 13);", level)   # OFF: nearest, no mip bias; the filter bits are PVR_TA_PM2_FILTER
+        self.assertIn("if (tf_point) f->mode2 &= ~(3u << 13);", level)   # OFF: nearest, no mip bias; the filter bits are PVR_TA_PM2_FILTER (world_header writes through a pointer since F-FX-CARD-SQSEND)
         for lang in ("en", "pt", "ru", "fr", "it", "de", "ja", "el"):
             self.assertIn(note if lang == "en" else '"text": "%s"' % note,
                           (ROOT / ("src/lang_%s.json" % lang)).read_text(encoding="utf-8"), lang)

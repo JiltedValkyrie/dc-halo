@@ -142,8 +142,9 @@ class Wiring(unittest.TestCase):
         self.assertIn("st->ltrig <= 64 || st->rtrig <= 64", poll)
         self.assertIn("CONT_X", poll)
         self.assertIn("CONT_Y", poll)
-        self.assertIn("if(perf_pad_poll(st)) memset(&co,0,sizeof(co));", level)
-        self.assertLess(level.index("if(perf_pad_poll(st)) memset(&co,0,sizeof(co));"), level.index("const controls_out_t raw=co;"))
+        chord = "if(perf_pad_poll(st)) { memset(&co,0,sizeof(co)); cstate.btn_cancel|=(uint16_t)(1u<<PAD_L); }"   # F-LT-GRENADE: the L press was the chord's, no zoom tap or grenade hold after it
+        self.assertIn(chord, level)
+        self.assertLess(level.index(chord), level.index("const controls_out_t raw=co;"))
 
     def test_no_float_printing_in_the_per_frame_path(self):
         level = text("src/level.c")
