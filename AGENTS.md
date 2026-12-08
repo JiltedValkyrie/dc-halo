@@ -42,6 +42,10 @@ Each session keep one name. New session replace old. No contact or wake session 
 - New note only if session need later. Finished note: archive (never delete) in same change that close item. Lead sweep docs every image build.
 - Fixed path: FEATURE_GAPS.md, BUILDS.md, GAME_GUIDE.md, CONTROLS.md, VERSIONING.md, PERF_PLAN.md, PERF_NOTES.md.
 
+## No invisible subagents (user, 2026-12-08)
+
+No session spawn subagent, Agent tool, workflow, "lens", "skeptic" or fan-out. Do work in own session, where user see it.
+
 ## Minor things never gate (user, 2026-12-08)
 
 Review BLOCK only for: crash or hang, wrong gameplay vs OpenCE not accepted, memory gate below, alignment, broken build or test. Wording, docs, labels, comments, stale pins, small accepted behaviour = NOTE, fix in same or next change, no NOT PASS, no resend for it. Lead commit with notes open.
