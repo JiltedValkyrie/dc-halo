@@ -42,6 +42,10 @@ Each session keep one name. New session replace old. No contact or wake session 
 - New note only if session need later. Finished note: archive (never delete) in same change that close item. Lead sweep docs every image build.
 - Fixed path: FEATURE_GAPS.md, BUILDS.md, GAME_GUIDE.md, CONTROLS.md, VERSIONING.md, PERF_PLAN.md, PERF_NOTES.md.
 
+## Minor things never gate (user, 2026-12-08)
+
+Review BLOCK only for: crash or hang, wrong gameplay vs OpenCE not accepted, memory gate below, alignment, broken build or test. Wording, docs, labels, comments, stale pins, small accepted behaviour = NOTE, fix in same or next change, no NOT PASS, no resend for it. Lead commit with notes open.
+
 ## Review gate RAM and VRAM (HARD)
 
 Every review say RAM, VRAM, audio-chip cost in numbers (KB, per map if differ). Send BACK if: resident memory grow no offset, gameplay map end load under 2 MB free, UPFAIL above 0, VRAM free under reserve. No memory line = not PASS. Check newest serial log (LOADRAM, HEAP after load, VRAM LEDGER, Texture upload failed, SFX block ... NOT loaded). Release images log QUIET (errors + one-line summaries; LOADRAM and census lists need PARITYTEST image or debug row SERIAL LOG = FULL). Gameplay is gate. Cutscene keep own budget.
