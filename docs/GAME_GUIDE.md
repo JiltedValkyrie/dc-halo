@@ -76,7 +76,7 @@ shine.
 | Character textures in cutscenes | stay at their normal size | up to 512 px for the main characters (the Master Chief, Cortana, Keyes, Johnson); everyone else, and any that do not fit, keep their normal size (256 px at most) | up to 512 px for the main characters, as Balanced |
 | Lighting (a row on the Objects tab again, her order 2026-11-18, #437) | Room Lights | Room + Weapons | Room + Weapons |
 | Shadows | Fairy (Rockfort high in cutscenes) | Rockfort low | Rockfort high. In MULTIPLAYER and FIREFIGHT the row is dim and every character gets the foot cones (Fairy), whatever you picked; your pick comes back in the campaign (her standing rule 2026-11-30, docs/EXECUTIVEACTIONS.md). |
-| Armour detail (the Chief's detail map; no menu row, the preset sets it) | off | on | on |
+| Armour detail (the Chief's detail map; no menu row: part of his armour texture at every preset, cutscenes and multiplayer included) | on | on | on |
 | Moving beach surf (Silent Cartographer) | 1 wave layer | 2 | 2 |
 | TEXTURE FILTER | FAKE AF | FAKE AF | FAKE AF |
 

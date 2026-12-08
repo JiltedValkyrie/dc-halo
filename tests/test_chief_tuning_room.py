@@ -78,8 +78,9 @@ class Reads(unittest.TestCase):
         update = body(LEVEL, "static void env_light_update(const model_t *m")
         self.assertIn("memcpy(draw_env_light, t, sizeof(draw_env_light)); env_light_from_tint = 1; draw_env_light[0] *= chief_refl_scale(m);", update)
 
-    def test_wear_toggle_gates_only_the_chiefs_layer(self):
-        self.assertIn("(m->chief ? armour_detail && chief_knob(GH_CH_WEAR) > 0.5f : detail_far > 0.0f)", LEVEL)
+    def test_the_chief_draws_no_detail_layer(self):
+        self.assertIn("&& model_detail_count < MODEL_DETAIL_MAX && detail_far > 0.0f && !posed) {", LEVEL)   # F-CHIEF-DETAIL-BAKE: his layers are dropped at load, baked into his maps
+        self.assertNotIn("chief_detail_row", LEVEL)
 
 
 class RoomTable(unittest.TestCase):

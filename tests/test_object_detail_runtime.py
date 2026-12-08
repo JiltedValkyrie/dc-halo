@@ -118,11 +118,10 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         models = self.body(text, "static void draw_models(int translucent) {")
         self.assertIn("model_detail_count = 0;", models)
         self.assertRegex(models, r"!translucent && m->detail && verts_left > 6 && !pose_skip && fade >= 1\.0f")
-        # posed: only the Chief (ARMOUR DETAIL on), with a copy of the opaque pass's skin
-        self.assertIn("(m->chief ? armour_detail && chief_knob(GH_CH_WEAR) > 0.5f : detail_far > 0.0f) && (!posed || (m->chief && model_detail_skin_used < MODEL_DETAIL_SKIN_SLOTS))", models)
-        # the Chief reaches his layers' grey-mip distance (OpenCE has no distance cut), the rest DETAIL DISTANCE
-        self.assertIn("if (m->chief ? d <= 0.0f || d * d < model_detail_reach_sq(m) : d < detail_far) {", models)
-        self.assertIn("memcpy(model_detail_skin[model_detail_skin_used], skin,", models)
+        # unposed only, as far as DETAIL DISTANCE; the Chief has no layers (F-CHIEF-DETAIL-BAKE: chief_model_loaded drops them, his maps carry the detail baked)
+        self.assertIn("&& model_detail_count < MODEL_DETAIL_MAX && detail_far > 0.0f && !posed) {", models)
+        self.assertIn("if (d < detail_far) {", models)
+        self.assertNotIn("model_detail_skin[model_detail_skin_used]", models)
         queue = self.body(text, "static void draw_model_detail(int heroes) {")
         self.assertIn("build_ctx(m, pl, q->skin ? model_detail_skin[q->skin - 1] : NULL, NULL);", queue)   # the opaque draw's pose (no lighting: the base pass has it)
         self.assertIn("draw_regions(m, q->lod, 0, pl_variant_key(pl));", queue)

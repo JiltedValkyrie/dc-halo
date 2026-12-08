@@ -387,15 +387,18 @@ int main(void) {
             for (int t = 0; t < GUI_TABS; t++) {   /* short labels: the strip scrolls past the panel, but none is longer than SWORD */
                 CHECK(strlen(gallery_ui_tab_names[t]) <= 6, "tab label %s is short", gallery_ui_tab_names[t]);
             }
-            int total = 0;
+            int total = 0, at = 0;
             for (int t = GUI_TAB_HALO; t <= GUI_TAB_CHIP_XYZ; t++) {
                 ui.tab = t;
                 const int n = gallery_ui_rows(&ui, 1, rows);
                 CHECK(n >= 1 && n <= 5, "tab %d: 1 to 5 sliders (%d)", t, n);
-                for (int i = 0; i < n; i++) CHECK(rows[i] == GUI_ROW_HALO_FIRST + total + i, "the sliders in order");
+                for (int i = 0; i < n; i++, at++) {
+                    if (at == GH_CH_WEAR) at++;   /* hidden: the Chief's detail is baked (F-CHIEF-DETAIL-BAKE) */
+                    CHECK(rows[i] == GUI_ROW_HALO_FIRST + at, "the sliders in order");
+                }
                 total += n;
             }
-            CHECK(total == GALLERY_HALO_SLIDERS, "every slider on a tab (%d)", total);
+            CHECK(total == GALLERY_HALO_SLIDERS - 1, "every slider on a tab but WEAR (%d)", total);
             ui.tab = GUI_TAB_INNER; ui.row = 3;   /* LEVEL */
             gallery_ui_event_t ev = gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1);
             CHECK(ev.act == GUI_HALO && ev.value == 1 && ev.which == GH_LEVEL, "RIGHT on LEVEL steps it");

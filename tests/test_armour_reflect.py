@@ -38,7 +38,8 @@ class Bake(unittest.TestCase):
 
     def test_order_after_the_tint_in_every_path(self):
         src = (ROOT / "tools" / "assets" / "convert_bitmaps.py").read_text(encoding="utf-8")
-        self.assertGreaterEqual(src.count("img = apply_reflection(m, img, REFLECT[tag.index])"), 3)   # the bot copy, the player's map, the hero 512
+        self.assertEqual(src.count("img = detail_and_reflection(m, img, tag.index, "), 3)   # the bot copy, the player's map, the hero 512 (F-CHIEF-DETAIL-BAKE: with the detail, in the shader's order)
+        self.assertIn("        img = apply_reflection(m, img, REFLECT[index])", src)
         self.assertIn("REFLECT.update(reflect_table(m))", src)
 
 

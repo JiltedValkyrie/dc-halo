@@ -8159,11 +8159,9 @@ static uint32_t card_count;
  * first, with the LOD it drew. draw_detail lays the detail layers over exactly those parts (same draw_part, same z). */
 #define MODEL_DETAIL_MAX 64
 #define MODEL_DETAIL_VERTEX_BUDGET 3000   /* TR list vertices object detail may spend, ahead of the BSP detail */
-/* The Chief's detail (armour_detail, the QUALITY preset's; OpenCE draws it on every soso pass, rasterizer_xbox_models.c:2300-2330): a posed body
- * queues its pose too (draw_detail rebuilds draw_ctx from the copy: the opaque pass's matrices, so the same z); the first person hands
- * are not laid again (draw_viewmodel draws them once). The Chief goes first, inside HERO_DETAIL_VERTEX_BUDGET, on top of the scenery and BSP shares (Dreamcast
- * vertex budget: the detail pass sends three vertices per triangle; the Xtreme Chief faces ~1000 triangles at the camera). */
-#define MODEL_DETAIL_SKIN_SLOTS 2
+/* The Chief draws no detail pass (OpenCE draws it on every soso pass, rasterizer_xbox_models.c:2300-2330; DEPARTURE F-CHIEF-DETAIL-BAKE: baked into his maps,
+ * chief_model_loaded). The viewer's posed model queues its pose (draw_detail rebuilds draw_ctx from the copy: the opaque pass's matrices, so the same z). */
+#define MODEL_DETAIL_SKIN_SLOTS 1
 #define HERO_DETAIL_VERTEX_BUDGET 4000
 typedef struct { uint16_t placement; uint8_t lod, skin, tier; float near_sq; } model_detail_queue_t;   /* skin: 0 bind pose, else model_detail_skin slot + 1; tier: the draw_tier it drew */
 static model_detail_queue_t model_detail_queue[MODEL_DETAIL_MAX];
@@ -8172,15 +8170,7 @@ static anim_mat_t model_detail_skin[MODEL_DETAIL_SKIN_SLOTS][ANIM_MAX_NODES];
 static uint32_t model_detail_skin_used;
 static float jig_viewer_scale = 1.0f;   /* 1 in the game, JIG_VIEWER_SCALE in DREAMCAST MAGIC (jig_set_viewer_scale) */
 static int chest_age = JIG_AGE_DEFAULT;   /* AGE (video_apply_options, jig_set_age): 0 off, 1..99 how lively Cortana's chest springs are (secondary_motion.h age_to_chest) */
-static int armour_detail = 1;   /* the Chief's detail layer (video_apply_options: the QUALITY preset's, Performance off; no menu row since her order 2026-12-07); the first person hands never get one in play (F-FP-ARMS-NO-DETAIL) */
 static uint32_t prof_hero_detail, hero_detail_f;   /* VERBOSE DRAW chief: TR list vertices the Chief's detail layer sent */
-/* The farthest any of a model's layers draws (squared): its converter far_sq, where the Xbox mips are grey (convert_bsp.detail_far). */
-static float model_detail_reach_sq(const model_t *m) {
-    float r = 0.0f;
-    for (unsigned i = 0; m->detail && i < m->shaders; i++)
-        if (m->detail[i].tex >= 0) r = shz_fmaxf(r, m->detail[i].far_sq);
-    return r;
-}
 static float model_detail_near_sq;   /* the placement being drawn: squared distance to its bounding sphere (per-shader far_sq cut) */
 /* Object shadows (shadow.h, draw_shadows): the opaque model pass queues the casters it draws, nearest first, at most shadow_cap
  * (VIDEO MORE OBJECT SHADOWS). OpenCE has no cap (render_object_shadows over every rendered object); the cap is the Dreamcast's
@@ -10100,6 +10090,30 @@ static void model_slot_failed(model_t *m) {
     memset(m, 0, sizeof(model_t));
     if (m != &models[model_count]) m->tag = KEEP_HOLE_TAG;
 }
+/* F-CHIEF-DETAIL-BAKE (her calls 2026-12-07): every map the Chief draws carries his armour detail baked (convert_bitmaps.py DETAIL_BAKE: play 256, cutscenes and matches
+ * the 512 twin), so his model drops its detail layers: no pass in play, cutscenes, matches or the viewer, and his detail map is not loaded for him (a vehicle hull may
+ * still use it). The viewer's Halo 2 Chief is another model (not m->chief) and keeps its own layer. A match draws every Spartan with the 512 twin (HERO512_DATA_INDEX)
+ * in place of the 256 map, which is never uploaded: one map for all, the team colours are a vertex tint (cc_colour_prepare). TEXCAP_F_KEEP512 lets it past
+ * TEXCAP_MAX_SIDE; the Performance actor cap (128) still applies, so VRAM +65,536 B a match map at Balanced and up. The fit shrink may halve it only as a last
+ * resort: a match had 1,047 KB (hangemhigh, b35 match log) and 1,050 KB (ratrace, docs/PERF_NOTES.md) free after load, about 980 KB with the copy. A map without
+ * the twin keeps the 256. One row a load: how many 512 copies the match took. */
+static void chief_model_loaded(model_t *m) {
+    free(m->detail);
+    m->detail = NULL;
+    unsigned n = 0;
+#if DCE_MULTIPLAYER
+    for (unsigned s = 0; mp_mode && s < m->shaders; s++) {
+        const int base = m->tex[s];
+        if (base < 0 || entries[base].data_index != 0) continue;
+        const int hi = find_entry(entries[base].tag, HERO512_DATA_INDEX);
+        if (hi < 0) continue;
+        entries[hi].flags |= TEXCAP_F_KEEP512;
+        m->tex[s] = hi;
+        n++;
+    }
+#endif
+    printf("CHIEF MAPS: %u 512 copies (detail baked, no pass)\n", n);
+}
 LEVEL_COLD
 static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key) {
     model_t *m = models ? model_slot_next() : NULL;
@@ -10116,6 +10130,8 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     for (unsigned h = 0; name && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
         if (!strcmp(name, HERO_MODELS[h])) m->hero = 1;
     m->chief = name && !strcmp(name, CHIEF_MODEL_NAME);
+    if (m->chief) chief_model_loaded(m);
+    else if (name && !strcmp(name, HANDS_MODEL_NAME)) { free(m->detail); m->detail = NULL; }   /* the first person hands: both layers baked into their map, never drawn (F-FP-ARMS-NO-DETAIL): not loaded */
     m->cortana = is_cortana_model_name(name);
     soft_model_flags(m);
     m->holo_flip = holo_flip_type_of(name);
@@ -10309,6 +10325,7 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
     }
     m->tag = mtag;
     m->hero = 1; m->chief = 1; m->character = 1;   /* HERO_MODELS: it keeps its near version under LOD pressure */
+    if (!own) chief_model_loaded(m);   /* a shared mesh has the placed Chief's maps already */
     m->card_tried = m->motion_tried = 1;   /* never an impostor atlas: the VRAM is the 7.5 KB texture only */
     if (firefight_mode) ff_body_merge(gtag);   /* TP2b: FIREFIGHT's extra clips of the Chief (melee, turns) before his clip columns are read */
     load_anims_graph(m, mtag, gtag);
@@ -12822,6 +12839,7 @@ static int load_models(const char *name) {
                 if (!strcmp(tn, HERO_MODELS[h]))
                     nm->hero = 1;
             nm->chief = tn && !strcmp(tn, CHIEF_MODEL_NAME);
+            if (nm->chief) chief_model_loaded(nm);
             nm->cortana = is_cortana_model_name(tn);
             nm->holo_flip = holo_flip_type_of(tn);
             nm->add_full = tn && !strcmp(tn, "levels\\b40\\devices\\holo halo control\\holo halo control");   /* #108 */
@@ -21479,22 +21497,16 @@ static void draw_models(int translucent) {
         else if (!translucent && (int)placement_order[k].i == player_foot_placement && !pl->corpse && !cinema_mode) capture_player_held(&models[pl->model], pl, posed ? skin : NULL, 0);   /* the third person player on foot */
 #if DETAIL_PASS
         /* Object detail: only a placement drawn whole (verts_left never fell to draw_part's stop, else the layer would land on
-         * whatever lies behind a missing triangle), opaque (not fading) and unposed (draw_detail rebuilds the bind-pose draw_ctx: same z),
-         * or the Chief posed with a free pose slot (the copy rebuilds the same draw_ctx). The Chief (armour_detail: the preset's, Performance none) reaches as
-         * far as his layers' grey mips (OpenCE has no distance cut), everything else DETAIL DISTANCE. */
-        if (!translucent && m->detail && verts_left > 6 && !pose_skip && fade >= 1.0f && model_detail_count < MODEL_DETAIL_MAX &&
-            (m->chief ? armour_detail && chief_knob(GH_CH_WEAR) > 0.5f : detail_far > 0.0f) && (!posed || (m->chief && model_detail_skin_used < MODEL_DETAIL_SKIN_SLOTS))) {
+         * whatever lies behind a missing triangle), opaque (not fading) and unposed (draw_detail rebuilds the bind-pose draw_ctx: same z), as far as
+         * DETAIL DISTANCE. The Chief has no layers (chief_model_loaded: baked into his maps). */
+        if (!translucent && m->detail && verts_left > 6 && !pose_skip && fade >= 1.0f && model_detail_count < MODEL_DETAIL_MAX && detail_far > 0.0f && !posed) {
             float rad = m->radius * pl->scale, d = shz_sqrtf(dist2) - rad;
-            if (m->chief ? d <= 0.0f || d * d < model_detail_reach_sq(m) : d < detail_far) {
+            if (d < detail_far) {
                 model_detail_queue_t *q = &model_detail_queue[model_detail_count++];
                 q->placement = placement_order[k].i;
                 q->lod = mode == IMPOSTOR_DRAW_FAR;
                 q->tier = (uint8_t)drawn_tier;
                 q->skin = 0;
-                if (posed) {
-                    memcpy(model_detail_skin[model_detail_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
-                    q->skin = (uint8_t)++model_detail_skin_used;
-                }
                 q->near_sq = d > 0.0f ? d * d : 0.0f;
             }
         }
@@ -25783,7 +25795,7 @@ static void draw_model_detail(int heroes) {
     verts_left += rest;
 }
 
-/* The Chief's detail (the preset's, Performance off): the queued Chief bodies, from their copied skins. The first person hands get no detail layer in play
+/* The queued object detail (the Chief has none: baked into his maps, F-CHIEF-DETAIL-BAKE). The first person hands get no detail layer in play
  * (DEPARTURE, her order 2026-12-07, F-FP-ARMS-NO-DETAIL, perf: about FF_HANDS_TRIS triangles a frame). OpenCE draws their shader's detail stage in the one draw
  * (render/render_objects.c:344-366 first_person_weapon_draw); the PVR has no second texture stage, so it would be a second transform and pass. */
 static void draw_hero_detail(void) {
@@ -29366,7 +29378,6 @@ static void video_apply_options(const video_t *video) {
     fx_set_decal_quality(&fx_pool, decal_quality);
     flash_objects = video ? video->flash_objects != 0 : 1;
     flash_models = flash_objects;
-    armour_detail = video ? video->armour_detail != 0 : 1;
     tf_point = video && video->texture_filter == VIDEO_TF_OFF; tf_fakeaf = video && video->texture_filter == VIDEO_TF_FAKE_AF;   /* TEXTURE FILTER (her order 2026-11-27): live, a10 and every map, MP too; the mip bias of every image since 2026-11-02 (0.75, her call) is BILINEAR's and FAKE AF's base, OFF is 1.00 and point sampled, VIDEO_TF_PLAIN (the gallery) none */
     gallery_bias = !video ? 0u : video->texture_filter == VIDEO_TF_OFF ? 4u : video->texture_filter == VIDEO_TF_PLAIN ? 0u : 3u;
 #if !DCE_MULTIPLAYER

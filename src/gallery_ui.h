@@ -590,7 +590,8 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
         case GUI_TAB_HAND: case GUI_TAB_HAND_XYZ: case GUI_TAB_SHADE: case GUI_TAB_BONE1: case GUI_TAB_BONE2: case GUI_TAB_BONE3: case GUI_TAB_FACE: case GUI_TAB_SWORD: case GUI_TAB_TIP:
         case GUI_TAB_TINT: case GUI_TAB_ROT: case GUI_TAB_TPOS: case GUI_TAB_OSC: case GUI_TAB_BRIDGE: case GUI_TAB_PULSE: case GUI_TAB_HOLO: case GUI_TAB_READ: case GUI_TAB_LAMPS: case GUI_TAB_CARHD: case GUI_TAB_CARHD2: case GUI_TAB_CARHD3: case GUI_TAB_CARTL: case GUI_TAB_CARTL2: case GUI_TAB_CARTL3: case GUI_TAB_JETS: case GUI_TAB_JG_GLOW: case GUI_TAB_JG_SHAPE: case GUI_TAB_JG_LOOK: case GUI_TAB_CH_LIGHT: case GUI_TAB_CH_L0: case GUI_TAB_CH_ARM: case GUI_TAB_CH_FX: case GUI_TAB_CHIP: case GUI_TAB_CHIP_XYZ: {
             const int k = u->tab - GUI_TAB_HALO, end = gallery_halo_tab_first[k + 1];
-            for (int i = gallery_halo_tab_first[k]; i < end; i++) out[n++] = GUI_ROW_HALO_FIRST + i;
+            for (int i = gallery_halo_tab_first[k]; i < end; i++)
+                if (i != GH_CH_WEAR) out[n++] = GUI_ROW_HALO_FIRST + i;   /* WEAR hidden: the Chief's detail is baked into his maps, no layer to switch (F-CHIEF-DETAIL-BAKE) */
             break;
         }
         case GUI_TAB_MODEL:

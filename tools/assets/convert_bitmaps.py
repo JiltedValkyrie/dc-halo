@@ -768,6 +768,114 @@ def apply_wear(m, img, wear):
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
+# THE ARMOUR DETAIL, BAKED (F-CHIEF-DETAIL-BAKE, her calls 2026-12-07, DEPARTURE perf): the Chief's armour detail layer and the first person hands' two detail layers go into
+# their base maps, so no detail pass is drawn for them anywhere (src/level.c chief_model_loaded). OpenCE's soso model pass, per pixel (rasterizer_xbox_models.c:729-863,
+# set_environment_shader_pixel_shader): colour = base x T x 2 for the double biased multiply (x 1 for multiply), T = the detail map at the
+# base uv x the detail scale, under a mask: T = (1 - k) neutral + k detail, k = the multipurpose RED for "reflection mask" (the Chief's armour), 1 - RED for its inverse,
+# 1 for none (the hands). Only the texels the shader's own uv triangles cover take it (the Chief's visor shares his map and keeps it plain), dilated a texel for the filter.
+# The detail is box filtered down to the texel rate first (one 128 px tile spans 25.6 texels of the Chief's 256 map, 51 / 85 of the hands' 512): the mip the PVR would sample.
+# Applied after the tint, in the shader's order against the reflection bake (detail_and_reflection): "detail after reflection" (shader model flags bit 0, models/models.c:162,
+# read at rasterizer_xbox_models.c:2319-2332) lays it over the reflection (a30: the Chief's armour, 1), else under it (the hands, 0). DETAIL_BAKE_ON False: the maps as before.
+DETAIL_BAKE_ON = True
+DETAIL_BAKE_SHADERS = (chr(92).join(("characters", "cyborg", "shaders", "armor")), chr(92).join(("characters", "cyborg", "fp", "shaders", "")))   # exact path, or a folder prefix
+DETAIL_BAKE = {}   # base bitmap tag index -> [(uv triangles, detail tag, scale u, scale v, function index, mask index, multipurpose tag or None, detail after reflection), ...]
+
+
+def detail_bake_shader(path):
+    exact, folder = DETAIL_BAKE_SHADERS
+    return path == exact or path.startswith(folder)
+
+
+def shader_polys(m, shader_path, base_index):
+    """The uv triangles (3 x 2 floats each, uv in 0..1 of the base map) of every model part that draws `shader_path` over base map `base_index`."""
+    import convert_models as cm
+    out = []
+    for model in m.find("mode"):
+        n = model.node
+        uscale, vscale = n["base map u scale"] or 1.0, n["base map v scale"] or 1.0
+        for si, sh in enumerate(n["shaders"]):
+            shader = sh["shader"]
+            if not shader or shader.path != shader_path:
+                continue
+            soso = shader.tag.node
+            if not soso["base map"] or soso["base map"].tag.index != base_index:
+                continue
+            for g in n["geometries"]:
+                for part in g["parts"]:
+                    if part["shader index"] != si:
+                        continue
+                    v, tris = cm.read_part(m, part)
+                    uv = v["uv"].astype(np.float64) / 32767.0 * np.array([uscale * (soso["map u scale"] or 1.0), vscale * (soso["map v scale"] or 1.0)])
+                    out.append(uv[np.asarray(tris, np.int64).reshape(-1, 3)])
+    return out
+
+
+def detail_bake_table(m):
+    import convert_models as cm
+    out = {}
+    for t in m.find("soso"):
+        n = t.node
+        if not detail_bake_shader(t.path) or not n["base map"] or not n["detail map"]:
+            continue
+        func = cm.enum_index(n["detail function"], cm.DETAIL_FUNCS)
+        mask = cm.enum_index(n["detail mask"], cm.DETAIL_MASKS)
+        if func not in (0, 1) or mask not in (0, 1, 2) or (mask and not n["multipurpose map"]):
+            continue   # only what the runtime layer drew (convert_models.detail_entry): 2ab or ab, no mask or the reflection mask
+        scale = float(n["detail map scale"] or 1.0)
+        base = n["base map"].tag.index
+        polys = shader_polys(m, t.path, base)
+        if polys:
+            out.setdefault(base, []).append((polys, n["detail map"].tag, scale, scale * float(n["detail map v scale"] or 1.0), func, mask,
+                                             n["multipurpose map"].tag if mask else None, bool(int(n["shader model flags"] or 0) & 1)))
+    return out
+
+
+def detail_and_reflection(m, img, index, reflect):
+    """After the tint: the baked detail layers of base map `index` and (reflect) its reflection bake, in each shader's order: a "detail after reflection" layer
+    over the reflection, the rest under it. No layer: the reflection alone, as before."""
+    layers = DETAIL_BAKE.get(index, ()) if DETAIL_BAKE_ON else ()
+    under = [l for l in layers if not l[7]]
+    over = [l for l in layers if l[7]]
+    if under:
+        img = apply_armour_detail(m, img, under)
+    if reflect and index in REFLECT:
+        img = apply_reflection(m, img, REFLECT[index])
+    if over:
+        img = apply_armour_detail(m, img, over)
+    return img
+
+
+def apply_armour_detail(m, img, layers):
+    """img x each layer's T (x 2 for 2ab) on the texels of that layer's uv triangles."""
+    a = np.asarray(img.convert("RGBA")).astype(np.float32)
+    h, w = a.shape[:2]
+    for polys, dtag, su, sv, func, mask, mp, *_ in layers:
+        det = decode(m, dtag.node["bitmap data"][0])
+        if det is None:
+            continue
+        tile = (max(2, int(round(w / su))), max(2, int(round(h / sv))))
+        if tile[0] < det.size[0] or tile[1] < det.size[1]:
+            det = det.resize(tile, Image.BOX)   # the texel rate: one tile of the detail spans w / su texels
+        d = np.asarray(det.convert("RGB")).astype(np.float32) / 255.0
+        dh, dw = d.shape[:2]
+        x = ((np.arange(w, dtype=np.float32) + 0.5) / w * su) * dw - 0.5
+        y = ((np.arange(h, dtype=np.float32) + 0.5) / h * sv) * dh - 0.5
+        x0, y0 = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
+        fx, fy = (x - x0)[None, :, None], (y - y0)[:, None, None]
+        x0, x1, y0, y1 = x0 % dw, (x0 + 1) % dw, y0 % dh, (y0 + 1) % dh
+        k = (d[y0][:, x0] * (1 - fx) + d[y0][:, x1] * fx) * (1 - fy) + (d[y1][:, x0] * (1 - fx) + d[y1][:, x1] * fx) * fy
+        neutral = 0.5 if func == 0 else 1.0
+        if mask:
+            r = decode(m, mp.node["bitmap data"][0])
+            r = np.asarray((r.resize((w, h), Image.BILINEAR) if r.size != (w, h) else r).convert("RGB"))[..., 0].astype(np.float32)[..., None] / 255.0
+            r = 1.0 - r if mask == 1 else r
+            k = (1.0 - r) * neutral + r * k
+        gain = k * (2.0 if func == 0 else 1.0)
+        cover = visor_cover(polys, (w, h))[..., None]
+        a[..., :3] = np.where(cover, np.clip(a[..., :3] * gain, 0, 255), a[..., :3])
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+
+
 # THE FAR PELICAN'S BAKED DETAIL (#175, her answer 2026-11-08: "bake it into the low and disable the detail from low"). The hull's detail layer (a per-SHADER row of models.pak, drawn only
 # inside DETAIL DISTANCE, at most 22.6 wu) never reaches the far Pelican (the port's far cut, below 115 px, about 44.5 wu). So the far geometry draws a TWIN of the hull's base map:
 # base x the detail map at the shader's own tiling, a SECOND entry of the same tag at FAR_TWIN_DATA_INDEX (7,510 B at 128 px, VQ), and its detail pass is skipped (src/level.c
@@ -1945,15 +2053,14 @@ def convert_tag(m, tag, cc=None, twin=None, legacy=False):
             img = apply_texture_override(tag, img)
         if bi == 0 and cc is not None and len(cc) == 3:   # a Chief bot's armour: the UNTINTED map tinted with the bot's colour, as the player's own bake is (not the olive map times a colour)
             img = apply_tint(m, img.convert("RGBA"), (cc[1], cc[0]))
-            if tag.index in REFLECT:
-                img = apply_reflection(m, img, REFLECT[tag.index])
+            img = detail_and_reflection(m, img, tag.index, True)   # F-CHIEF-DETAIL-BAKE: the bots' Chief maps too
             if WEAR_BAKE_ON and tag.index in WEAR:
                 img = apply_wear(m, img, WEAR[tag.index])
         else:
             if bi == 0 and tag.index in TINT:
                 img = apply_tint(m, img, TINT[tag.index])
-                if tag.index in REFLECT:
-                    img = apply_reflection(m, img, REFLECT[tag.index])
+            if bi == 0:   # F-CHIEF-DETAIL-BAKE: the detail and a tinted map's reflection in the shader's order (the hands: detail only)
+                img = detail_and_reflection(m, img, tag.index, tag.index in TINT)
             if bi == 0 and tag.index in GLOW_BAKE:   # #102
                 img = apply_glow(m, img, GLOW_BAKE[tag.index])
                 if WEAR_BAKE_ON and tag.index in WEAR:
@@ -2092,8 +2199,7 @@ def hero512_entry(m, tag, floor_side=0):
         img = apply_texture_override(tag, img)
     if tag.index in TINT:
         img = apply_tint(m, img, TINT[tag.index])
-        if tag.index in REFLECT:
-            img = apply_reflection(m, img, REFLECT[tag.index])
+    img = detail_and_reflection(m, img, tag.index, tag.index in TINT)   # F-CHIEF-DETAIL-BAKE: as the gameplay map; cutscenes and matches draw no pass
     if tag.index in GLOW_BAKE:   # #102
         img = apply_glow(m, img, GLOW_BAKE[tag.index])
         if WEAR_BAKE_ON and tag.index in WEAR:
@@ -2550,6 +2656,8 @@ def main(argv):
     REFLECT.update(reflect_table(m))   # the baked armour reflection (REFLECT_K, her Option 1)
     WEAR.clear()
     WEAR.update(wear_table(m))   # the low-frequency wear (Plan A)
+    DETAIL_BAKE.clear()
+    DETAIL_BAKE.update(detail_bake_table(m))   # F-CHIEF-DETAIL-BAKE: the Chief's and the hands' detail layers in their gameplay maps
     if USE_IMPORT:
         check_texture_edits(m, name)
     ENV_CUBES.clear()
