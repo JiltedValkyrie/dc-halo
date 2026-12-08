@@ -6683,6 +6683,7 @@ typedef struct {
     float cx, cy, sx, sy;
     float zs;   /* the depth scale (strip_z_scale): 1 for every pass but the wall and glass reflection layers (inv x 1 is bit identical) */
     float imax;   /* #460: detail_imax (the generic mode's detail layers only; 0 = none) */
+    uint32_t sq;  /* the store queue address while chunk_strips runs (ksma_sqsend_begin / _end); not used by the WORLD SERIES vertex */
 } strip_ctx;
 /* The BSP's own rung on the depth ladder (env_reflect.h): the wall and glass reflection passes (draw_world_reflections, draw_glass_chunk) draw the
  * base pass's chunks again, GEQUAL, at the very same 1/w; the real PVR (and Flycast) let that tie flicker (user 2026-10-23: "the reflection layer
@@ -6706,18 +6707,24 @@ static inline __attribute__((always_inline)) void strip_send(strip_ctx *s, uint3
 #else   /* host test builds (tests/test_bsp_stream.py, strict IEEE): the order the old strip_put was written in */
     const float sx_ = s->cx + vx * inv * s->sx, sy_ = s->cy - vy * inv * s->sy;
 #endif
-    pvr_vertex_t *out = pvr_dr_target();
-    out->flags = flags;
-    out->argb = argb;
-    out->oargb = oargb;
-    out->x = sx_;
-    out->y = sy_;
-    out->z = inv * s->zs;
-    if (mode == SM_GENERIC && s->imax > 0.0f) out->z += detail_zextra(inv);   /* #460: the base mode compiles without it */
-    out->u = vu;
-    out->v = vv;
-    pvr_dr_commit(out);
-    if (m2) ta_vertex_inside(vu, vv, argb, oargb);
+    if (m2) {   /* WORLD SERIES (HIGH): the 64 B vertex stays on KallistiOS's direct render */
+        pvr_vertex_t *out = pvr_dr_target();
+        out->flags = flags;
+        out->argb = argb;
+        out->oargb = oargb;
+        out->x = sx_;
+        out->y = sy_;
+        out->z = inv * s->zs;
+        if (mode == SM_GENERIC && s->imax > 0.0f) out->z += detail_zextra(inv);   /* #460: the base mode compiles without it */
+        out->u = vu;
+        out->v = vv;
+        pvr_dr_commit(out);
+        ta_vertex_inside(vu, vv, argb, oargb);
+    } else {    /* the same 32 bytes in the same order, the store queue address in a register (KOSMOS Maths ksma_sqsend_vtx_oargb) */
+        float z = inv * s->zs;
+        if (mode == SM_GENERIC && s->imax > 0.0f) z += detail_zextra(inv);   /* #460: the base mode compiles without it */
+        s->sq = ksma_sqsend_vtx_oargb(s->sq, flags, sx_, sy_, z, vu, vv, argb, oargb);
+    }
 }
 
 /* The loop state lives in one struct of locals (the inlined code keeps it in registers): s the send context, vl the list's vertex budget
@@ -6741,10 +6748,12 @@ static inline __attribute__((always_inline)) void strip_tri(strip_state *t, cons
     }
     if ((oa | ob | oc) & (OUT_NEAR | OUT_GUARD)) {
         if (t->pending >= 0) { strip_send(&t->s, (uint32_t)t->pending, PVR_CMD_VERTEX_EOL, mode, m2); t->pending = -1; }
-        verts_left = t->vl;   /* clip_emit -> emit sends through the global state */
+        if (!m2) ksma_sqsend_end(t->s.sq);   /* clip_emit -> emit sends through KallistiOS's pvr_dr_addr and the global state */
+        verts_left = t->vl;
         if (xf_clip_alpha && !detail_mode) { if (odd) clip_emit_alpha(b, a, cc, ib, ia, ic); else clip_emit_alpha(a, b, cc, ia, ib, ic); }
         else if (odd) clip_emit(b, a, cc); else clip_emit(a, b, cc);
         t->vl = verts_left;
+        if (!m2) t->s.sq = ksma_sqsend_begin();
         return;
     }
     if (t->pending < 0) {   /* a new strip: a, b, then c (a is sent when b is held, b when c is) */
@@ -6760,7 +6769,8 @@ static inline __attribute__((always_inline)) void strip_tri(strip_state *t, cons
 }
 
 static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *c, const uint16_t *idx, const int cull, const uint8_t reject, const int mode, const int m2) {
-    strip_state t = { { xf, xf_argb, bump_parameters, scr_cx, scr_cy, scr_sx, scr_sy, strip_z_scale, detail_mode ? detail_imax : 0.0f }, verts_left, 0, -1 };
+    strip_state t = { { xf, xf_argb, bump_parameters, scr_cx, scr_cy, scr_sx, scr_sy, strip_z_scale, detail_mode ? detail_imax : 0.0f, 0 }, verts_left, 0, -1 };
+    if (!m2) t.s.sq = ksma_sqsend_begin();   /* the polygon header went before this call, through pvr_prim */
     const uint8_t *xo = xf_out;
     const uint16_t *p = idx, *const end = idx + c->index_count;
     while (p < end && t.vl > 6) {
@@ -6783,6 +6793,7 @@ static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *
             t.pending = -1;
         }
     }
+    if (!m2) ksma_sqsend_end(t.s.sq);
     verts_left = t.vl;
     frame_triangles += t.acc & 0xfffffu;
     frame_vertices += (t.acc & 0xfffffu) + 2 * (t.acc >> 20);

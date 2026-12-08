@@ -53,13 +53,28 @@ void bsp_stream_push(const void *p, size_t n);
 /* poisoned scratch ring: a field the code does not write shows as 0xA5A5A5A5 in the stream, so OLD and NEW must agree on every field */
 static pvr_vertex_t bsp_dr_ring[8];
 static unsigned bsp_dr_next;
+/* KallistiOS's store queue address and KOSMOS Maths' senders that keep it in a register between ksma_sqsend_begin and _end (chunk_strips). Inside such a
+ * run every other sender, a header included, would write the queue the run's copy does not know about: the shim aborts on one (the run's fences are
+ * complete), and on a begin inside a run or an end or vertex outside one. Each vertex flips bit 5 either way, so the queues alternate as before. */
+static uint32_t pvr_dr_addr = 0xe0000000u;
+static int bsp_sq_open;
 static inline pvr_vertex_t *pvr_dr_target(void) {
+    if (bsp_sq_open) abort();
+    pvr_dr_addr ^= 32u;
     pvr_vertex_t *v = &bsp_dr_ring[bsp_dr_next++ & 7u];
     memset(v, 0xA5, sizeof(*v));
     return v;
 }
 static inline void pvr_dr_commit(pvr_vertex_t *v) { bsp_stream_push(v, sizeof(*v)); }
-static inline void pvr_prim(const void *p, size_t n) { bsp_stream_push(p, n); }
+static inline void pvr_prim(const void *p, size_t n) { if (bsp_sq_open) abort(); bsp_stream_push(p, n); }
+static inline uint32_t ksma_sqsend_begin(void) { if (bsp_sq_open) abort(); bsp_sq_open = 1; return pvr_dr_addr; }
+static inline void ksma_sqsend_end(uint32_t sq) { if (!bsp_sq_open) abort(); bsp_sq_open = 0; pvr_dr_addr = sq; }
+static inline uint32_t ksma_sqsend_vtx_oargb(uint32_t sq, uint32_t flags, float x, float y, float z, float u, float v, uint32_t argb, uint32_t oargb) {
+    if (!bsp_sq_open) abort();
+    const pvr_vertex_t o = { flags, x, y, z, u, v, argb, oargb };
+    bsp_stream_push(&o, sizeof(o));
+    return sq ^ 32u;
+}
 
 #define __attribute_unused__ __attribute__((unused))
 
