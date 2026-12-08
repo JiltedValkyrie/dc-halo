@@ -75,8 +75,16 @@ def dossier_ships(header=MENU_WIDGETS_H):
     return m.group(1) == "1"
 
 
-def pack(glyphs):
-    """Shelf-pack glyph bitmaps into an ATLAS_W-wide atlas with 1px gutters; returns positions, height."""
+def pack(glyphs, dense=False):
+    """Shelf-pack glyph bitmaps into an ATLAS_W-wide atlas with 1px gutters; returns positions (in the order of `glyphs`), height.
+    dense: the tallest glyphs first, so a shelf holds glyphs of one height (the Greek pause pak: 52 rows in the small row, not 66, which a 256 x 64 atlas holds)."""
+    if dense:
+        order = sorted(range(len(glyphs)), key=lambda i: (-glyphs[i][1], i))
+        placed, height = pack([glyphs[i] for i in order])
+        pos = [None] * len(glyphs)
+        for i, p in zip(order, placed):
+            pos[i] = p
+        return pos, height
     x = y = shelf = 0
     pos = []
     for w, h, _ in glyphs:
@@ -163,7 +171,7 @@ def ru_codes(row, text=None):
             + [(c, ch, None) for c, ch in RU_NAME_GLYPHS] + [(c, ch, (PLEX_JP, JA_EM[row])) for c, ch in (*(JA_NAME_PLEX_RU if row < 2 else ()), *EL_NAME_LAMBDA_RU)])
 
 
-def build_saira(path, size, track, codes=None, weight=EXO2_WEIGHT, wide=False, exo_track=None):
+def build_saira(path, size, track, codes=None, weight=EXO2_WEIGHT, wide=False, exo_track=None, dense=False):
     """One font blob of a TTF at em `size`: PIL's BASIC layout, rounded advance + track. codes: (byte, character, Exo 2 em or None for this TTF), default
     the Latin pak's row. The line metrics are always this TTF's: another face's letters never widen a row."""
     from PIL import Image, ImageDraw, ImageFont
@@ -189,7 +197,7 @@ def build_saira(path, size, track, codes=None, weight=EXO2_WEIGHT, wide=False, e
             continue
         x0, y0, x1, y1 = box
         glyphs.append((x1 - x0, y1 - y0, (code, -(l - 1 + x0), -(t - 1 + y0), advance, im.crop(box))))
-    pos, height = pack(glyphs)
+    pos, height = pack(glyphs, dense)
     atlas = bytearray((ATLAS_W + 1) // 2 * height)
     mapping = [NONE] * 256
     table = bytearray()
@@ -334,8 +342,8 @@ def el_codes(row):
 
 
 def build_el_pak():
-    """The menu / pause pak of Greek: three rows (JA_EM), 1-byte cp1253 map. Exo 2 ASCII keeps the DOSSIER tracking (EXO2_TRACK), Greek is tracked EL_TRACK."""
-    return [build_saira(PLEX_EL, em, EL_TRACK, codes=el_codes(row), weight=None, exo_track=EXO2_TRACK) for row, em in enumerate(JA_EM)]
+    """The menu / pause pak of Greek: three rows (JA_EM), 1-byte cp1253 map; packed dense so the pause's 40 KB of VRAM holds it (the loose pack made 125 + 98 + 66 rows: 48 KB, refused every pause). Exo 2 ASCII keeps the DOSSIER tracking (EXO2_TRACK), Greek is tracked EL_TRACK."""
+    return [build_saira(PLEX_EL, em, EL_TRACK, codes=el_codes(row), weight=None, exo_track=EXO2_TRACK, dense=True) for row, em in enumerate(JA_EM)]   # dense: the three atlases pad to 128 + 128 + 64 rows, the 40 KB the pause uploads (menu_sink_hud.c DOSSIER_VRAM_MAX)
 
 
 

@@ -23,6 +23,7 @@ int font_parse(const uint8_t *pak, size_t size);   /* pak must stay alive; 0 = o
 int font_load(const char *path);                   /* read whole pack from disc; 0 = ok */
 int font_ready(void);                              /* all fonts available */
 void font_shutdown(void);
+size_t font_pak_size(const char *path);           /* the file's bytes, 0 when it is missing: a pak is sized before it is read (menu_sink_hud.c DOSSIER_PAK_RAM) */
 int font_dossier_load(const char *path);           /* F-DOSSIER-SAIRA: 0 = ok; never resident: loaded for the DOSSIER theme, freed before a level */
 void font_dossier_free(void);
 const uint8_t *font_atlas(font_id_t id, int *w, int *h);   /* the raw atlas of a packed font (its row is (w + 1) / 2 bytes), for a PVR copy */

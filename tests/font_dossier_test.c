@@ -9,6 +9,7 @@ int main(int argc, char **argv) {
     int w, h;
     font_dossier_free();
     CHECK(!font_dossier_ready());
+    CHECK(font_pak_size("no such pak") == 0 && font_pak_size(argv[1]) > 8 && font_pak_size(argv[1]) < 48u * 1024u);   /* #522: sized before it is read */
     CHECK(font_dossier_load("no such pak") == -1 && !font_dossier_ready());
     CHECK(font_dossier_load(argv[1]) == 0 && font_dossier_ready());
     CHECK(font_glyph(FONT_DOSSIER_TITLE, 'H', NULL, NULL) && font_glyph(FONT_DOSSIER_TEXT, '~', NULL, NULL) && font_glyph(FONT_DOSSIER_SMALL, 'a', NULL, NULL));

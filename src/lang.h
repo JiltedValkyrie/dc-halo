@@ -71,6 +71,7 @@ int lang_step(int lang, int dir);        /* the next (dir 1) or previous (-1) of
 void lang_probe(void);                   /* boot: lang_offered from the disc's files (opens them, reads nothing) */
 int lang_table_open(void);               /* the language in use's table into memory and the hook on: 0, or -1 and English text (one serial line; asked again only
                                            after lang_table_close / lang_set). English: 0, nothing read */
+int lang_table_open_paused(void);        /* #522: the same inside a pause, against LANG_PAUSE_FLOOR (the game is frozen; the pause font pak was gated on the full floor first) */
 void lang_table_close(void);             /* the table freed and English text; the language in use stays */
 size_t lang_table_release(void);         /* menu_buffers owner: lang_table_close, the bytes it freed */
 const char *lang_dossier_pak(void);      /* the menu / pause Saira pak of the language in use: Russian has its own (Cyrillic, CP1251 map) */
@@ -84,6 +85,7 @@ void lang_level_close(void);             /* unload_assets: H, T, B freed, the le
 void lang_hud_glyphs(int on);            /* O3: hud.c's atlas holds the language's letters (hud_init 1, a refused atlas or hud_shutdown 0): lang_level_open reads only then */
 size_t lang_free_ram(void);              /* the heap's free bytes (level.c sys_free_ram's number); the host build: no guard */
 #define LANG_RAM_FLOOR (2048u * 1024u)   /* the gameplay rule: a map keeps 2 MB free; a table never takes it below (as menu_sink_hud.c DOSSIER_RAM_FLOOR) */
+#define LANG_PAUSE_FLOOR (LANG_RAM_FLOOR - 128u * 1024u)   /* #522: a pause's table (at most 64 KB) after the pause font pak (at most 48 KB, gated on LANG_RAM_FLOOR + 64 KB): never refused for the few KB the pak took */
 /* D2b: the OUTPOST table is the menu's (OUTPOST draws on menu pages): LANG_MODE_OUTPOST reads /cd/lang_<code>_op.bin beside the menu table (only with it,
  * 2,048 KB free after it, never over a level's B: the pause of a FIREFIGHT level keeps its own), any other mode frees it. Refused: English text, one
  * serial line, not asked again until the pages close. lang_table_close / lang_table_release free it too. Returns 0, or -1 refused. */

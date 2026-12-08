@@ -237,7 +237,7 @@ class TableTests(unittest.TestCase):
         self.assertIn('{ "language table", lang_table_release },', lv)
         sync = lv[lv.index("static void pause_lang_sync(int open) {"):lv.index("static int save_write_ex(int won,int quiet);")]
         self.assertIn("if (!open) lang_table_close();", sync)
-        self.assertIn("else if (mw_dossier_loaded) lang_table_open();", sync)
+        self.assertIn("else if (mw_dossier_loaded) { if (mp_mode) lang_table_open(); else lang_table_open_paused(); }", sync)   # #522: a frozen pause has its own floor
         self.assertIn("if (mp_mode) { pause_lang_sync(open); return; }", sync)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertIn("if (id == SROW_LANGUAGE) return !m->campaign_active && !lang_locked() && (lang_offered & ~(1u << LANG_EN)) != 0;", menu)

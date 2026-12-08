@@ -52,6 +52,7 @@ import outpost_story
 import pack_bsp         # F-BSP-VPACK (#138): the packed disc copy of the BSPs it names (a50 interiors)
 import step_stamps      # #315: per-step stamps (record after a step; a current step is skipped; DCE_STEP_STAMPS=dry reports, =off runs every step)
 import bake_reuse       # whole-map reuse (the user 2026-11-29): --all / --mp-all keep a map whose bake is current (assets_build/<map>/bake_reuse.json)
+import subtitle_blob     # F-SUBTITLES-DCSB: the ONE list of the subtitle files (disc_file_names), shared with disc_sort and verify_build_inputs
 import static_bakes     # #310 locked chunk visibility: the approved .vis of every locked BSP, no ray for an unchanged map
 import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
 # the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
@@ -596,7 +597,14 @@ def strip_sbsp(data):
     return b"DCTG" + struct.pack("<I", len(keep)) + bytes(table) + b"\0" * (at - head) + bytes(body)
 
 
-SUBTITLE_FILES = ("subtitles_en.bin", "subtitles_pt_br.bin", "subtitles_ru.bin")   # F-SUBTITLES-DCSB (tools/assets/subtitle_blob.py file_name): baked by the separate 'subtitles' localisation step; absent without it, so nothing is staged (the copy loops skip a missing file)
+
+
+def subtitle_files():
+    """The subtitle files this disc takes: every language's blob (and the ja glyph file) but those switched off (src/lang.h LANG_DISABLED_MASK, DCE_LANG_ALL=1 turns none off). Baked by the
+    separate 'subtitles' localisation step; absent without it, so nothing is staged (the copy loops skip a missing file)."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import lang_strings
+    return subtitle_blob.disc_file_names(lang_strings.disabled_codes())
 
 
 def stage_map(name, disc):
@@ -611,7 +619,7 @@ def stage_map(name, disc):
     if (src / "bodymesh.bin").exists() and (src / "campaign" / "runtime_audit.json").exists():
         import body_mesh   # the lead's rule: a map over the floor tripwire drops its largest non-hero body mesh, never raises the tripwire
         body_mesh.fit(name)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "decals.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", *SUBTITLE_FILES, "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin", "mpcamo.bin", "spartan_f.bin", *(f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav")), *(f"vehicles_{h2}.bin" for h2 in mp_maps.MP_H2_VEHICLES)):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "decals.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", *subtitle_files(), "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin", "mpcamo.bin", "spartan_f.bin", *(f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav")), *(f"vehicles_{h2}.bin" for h2 in mp_maps.MP_H2_VEHICLES)):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():
@@ -650,8 +658,7 @@ def stage_map(name, disc):
     if index_rows and (name in DIALOGUE_MAPS or index_rows != b"\0\0\0\0"):   # the streamed campaign audio (a30, F4); aivox.bin and the manifest stay on the PC. A host's index emptied by discography_pack.py (c40, d40: the fight music is /cd/ffmusic now) stays off the disc
         for f in ("dialogue_index.bin", "music.bin", "dialog.bin", "cutscene.bin") if name in DIALOGUE_MAPS else ("dialogue_index.bin", "music.bin"):   # a host with only the DISCOGRAPHY arena songs (d40) has no dialog or cutscene stream: its stale PC-side files stay off the disc
             copy(src / "audio" / f, dst / "audio" / f)
-    for f in sorted(src.glob("subtitles_*.bin")):   # F-SUBTITLES: the map's lines per language (tools/assets/subtitle_blob.py, baked by the separate localisation step), keyed by the tags of audio/dialogue_index.bin
-        copy(f, dst / f.name)
+    # F-SUBTITLES: the map's lines per language (subtitle_files above, baked by the separate localisation step), keyed by the tags of audio/dialogue_index.bin; a file of a switched-off language stays in assets_build
     for f in ("cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak", "scripted_impostors.pak"):   # a map with baked cutscenes (build_cinematics.py); cinematics_report.json stays on the PC
         if (src / "campaign" / f).exists():
             copy(src / "campaign" / f, dst / "campaign" / f)
@@ -1482,7 +1489,7 @@ def stage_a10_disc():
         import body_mesh   # floor fit before staging (body_mesh.fit: drops the largest non-hero body mesh over the tripwire)
         body_mesh.fit("a10")
     for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cutscene_cards.pak", "anims.pak", 
-                 *SUBTITLE_FILES, "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin",
+                 *subtitle_files(), "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin",
                  "ffbody.bin"):   # F-A10-BODY-LOCO: the Chief's FIREFIGHT clips (stand moves, turns, crouch, landings, aim, melee) for an a10 OUTPOST contract body; level.c ff_body_merge, firefight_mode only: the campaign never opens it
         if (a / name).exists():
             copy(a / name, A10 / name)

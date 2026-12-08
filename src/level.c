@@ -33679,10 +33679,10 @@ static void vram_check(const char *why, int summary) {
 #endif
 
 /* H3: the language's table only while a pause page is up, and only over that language's pause fonts (the Halo fonts have no Cyrillic: English text). Called every
- * paused frame: lang_table_open reads once and, refused, logs one line and is not asked again until the close. */
+ * paused frame: lang_table_open_paused reads once and, refused, logs one line and is not asked again until the close. */
 static void pause_lang_sync(int open) {
     if (!open) lang_table_close();
-    else if (mw_dossier_loaded) lang_table_open();
+    else if (mw_dossier_loaded) { if (mp_mode) lang_table_open(); else lang_table_open_paused(); }   /* #522: a campaign pause freezes the game: its own floor, the pak passed its gate; a match runs on behind its pause: the full floor */
 }
 static void pause_fonts_sync(int open) {
     static int refused;

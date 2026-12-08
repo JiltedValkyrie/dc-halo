@@ -237,7 +237,7 @@ size_t lang_table_release(void) {
 }
 
 /* One table from the disc into its slot, past the 2 MB floor. 0 read; 1 not on the disc (silent: a language may have no H / T / B); -1 refused (*why). */
-static int slot_read(int blob, const char *path, const char **why) {
+static int slot_read_floor(int blob, const char *path, const char **why, size_t floor) {
     FILE *f = fopen(path, "rb");
     long size = -1;
     void *data = NULL;
@@ -246,7 +246,7 @@ static int slot_read(int blob, const char *path, const char **why) {
     if (!fseek(f, 0, SEEK_END)) size = ftell(f);
     if (size > 12 && size <= 12 + 8 * 0x2000 + 0x10000) {   /* a table: header, keys, at most a 64 KB blob */
         *why = "RAM short";
-        if (lang_free_ram() >= (size_t)size + LANG_RAM_FLOOR && !fseek(f, 0, SEEK_SET) && (data = malloc((size_t)size))) {
+        if (lang_free_ram() >= (size_t)size + floor && !fseek(f, 0, SEEK_SET) && (data = malloc((size_t)size))) {
             *why = "bad table";
             if (fread(data, 1, (size_t)size, f) != (size_t)size || lang_use_blob(blob, data, (size_t)size)) { free(data); data = NULL; }
         }
@@ -258,18 +258,23 @@ static int slot_read(int blob, const char *path, const char **why) {
     return 0;
 }
 
-int lang_table_open(void) {
+static int slot_read(int blob, const char *path, const char **why) { return slot_read_floor(blob, path, why, LANG_RAM_FLOOR); }
+
+static int table_open_floor(size_t floor) {
     if (lang_now == LANG_EN) return 0;
     if (lang_slots[LANG_BLOB_M].owned) return 0;
     if (lang_refused) return -1;
     const char *path = lang_files[lang_now], *why;
-    if (slot_read(LANG_BLOB_M, path, &why)) {
+    if (slot_read_floor(LANG_BLOB_M, path, &why, floor)) {
         lang_refused = 1;
         printf("LANG: %s not loaded (%s, RAM %lu KB free): English text\n", path + 4, why, (unsigned long)(lang_free_ram() / 1024));
         return -1;
     }
     return 0;
 }
+
+int lang_table_open(void) { return table_open_floor(LANG_RAM_FLOOR); }
+int lang_table_open_paused(void) { return table_open_floor(LANG_PAUSE_FLOOR); }
 
 int lang_menu_mode_open(int mode) {
     if (mode != LANG_MODE_OUTPOST) { if (lang_menu_mode || lang_menu_refused) lang_menu_mode_close(); return 0; }

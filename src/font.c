@@ -94,6 +94,15 @@ static uint8_t *read_pak(const char *path, size_t *got) {
     return data;
 }
 
+size_t font_pak_size(const char *path) {
+    FILE *f = fopen(path, "rb");
+    long size = -1;
+    if (!f) return 0;
+    if (!fseek(f, 0, SEEK_END)) size = ftell(f);
+    fclose(f);
+    return size > 0 ? (size_t)size : 0;
+}
+
 int font_load(const char *path) {
     size_t size;
     uint8_t *data = read_pak(path, &size);

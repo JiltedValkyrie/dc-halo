@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The subtitle bake from OUR translations (F-SUBTITLES-BAKE, #327): assets_editable/subtitles/<code>/<map>.json -> assets_build/<map>/subtitles_<code>.bin (DCSB, tools/assets/subtitle_blob.py).
 
-  python tools/assets/convert_subtitles.py --map a30 [--languages en,pt_br,ru]     (build_map.steps: the "subtitles" step, after "dialogue")
+  python tools/assets/convert_subtitles.py --map a30 [--languages en,pt_br,ru,fr,it,de,ja,el]     (default: all; build_map.steps: the "subtitles" step, after "dialogue")
 
 A committed file is a JSON list of rows, one per clip permutation: {"folder", "clip", "tag", "perm_name"?, "seconds"?, "speaker", "text"} (the translators' files carry the text under its language key,
 "en" / "pt_br" (or "pt-br", "pt") / "ru", and the speaker as "speaker_<code>"; both shapes are read). The row names its clip; this step finds the clip in the build's audio_manifest.json
@@ -102,7 +102,7 @@ def clip_permutation(row, manifest, offsets):
     return row["tag"], held.index(offset)
 
 
-JA_FONT_FILE = "subtitles_ja_font.bin"   # the staged 'subtitles_*.bin' glob carries it to the disc beside the blob
+JA_FONT_FILE = sb.JA_FONT_FILE   # staged beside the ja blob (subtitle_blob.disc_file_names)
 
 
 def ja_glyph_file(rows, map_name=None):
@@ -147,14 +147,14 @@ def bake(map_name, language, rows, manifest, index, root=None):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--map", default="a10")
-    p.add_argument("--languages", default="en,pt_br,ru")
+    p.add_argument("--languages", default=",".join(c for c in CODES.values()))   # every language: subtitle_blob.LANGUAGES order; one with no committed file is skipped
     p.add_argument("--source", default=str(SOURCE), help="the committed translation folder (tests)")
     p.add_argument("--out", default=str(BUILT), help="the assets_build folder (tests)")
     a = p.parse_args(argv)
     wanted = [l.strip().upper() for l in a.languages.split(",") if l.strip()]
     unknown = [l for l in wanted if l not in CODES]
     if unknown:
-        raise SystemExit(f"subtitles: unknown language {', '.join(unknown)} (en, pt_br, ru)")
+        raise SystemExit(f"subtitles: unknown language {', '.join(unknown)} ({', '.join(CODES.values())})")
     todo = {l: Path(a.source) / CODES[l] / f"{a.map}.json" for l in wanted}
     todo = {l: path for l, path in todo.items() if path.is_file()}
     for l in wanted:

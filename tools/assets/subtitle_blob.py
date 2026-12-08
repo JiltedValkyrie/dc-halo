@@ -44,6 +44,23 @@ def file_name(language):
     return f"subtitles_{language.lower()}.bin"
 
 
+JA_FONT_FILE = "subtitles_ja_font.bin"   # the map's ja glyph file (convert_subtitles.ja_glyph_file), baked and staged with the ja blob
+
+
+def disc_file_names(disabled=()):
+    """THE list of every file the subtitle bake leaves in a map folder that a disc may carry, in language order (en, pt_br, ru, fr, it, de, ja + its glyph file, el).
+    The bake default (convert_subtitles), the stage (build_map), the disc order (disc_sort) and the stage check (verify_build_inputs) all read it, so no language is named twice.
+    disabled: lang_strings.disabled_codes() (src/lang.h LANG_DISABLED_MASK, 'pt' for PT_BR): those languages are left out."""
+    names = []
+    for language in LANGUAGES:
+        if {"PT_BR": "pt"}.get(language, language.lower()) in disabled:
+            continue
+        names.append(file_name(language))
+        if language == "JA":
+            names.append(JA_FONT_FILE)
+    return tuple(names)
+
+
 def _lang_strings():
     import sys
     from pathlib import Path

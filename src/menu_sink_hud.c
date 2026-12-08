@@ -106,6 +106,12 @@ int menu_hud_dossier_open(int paused) {
         menu_hud_dossier_close();
         return -1;
     }
+    const size_t pak = font_pak_size(lang_dossier_pak());   /* #522: sized before it is read; the Japanese pak (617 KB, 768 KB of atlas) never fits the pause: no read, no hitch */
+    if (pak > DOSSIER_PAK_RAM) {
+        printf("DOSSIER: pause keeps the HUD fonts (%s is %lu KB, the pause takes %lu KB)\n", lang_dossier_pak() + 4, (unsigned long)(pak / 1024), (unsigned long)(DOSSIER_PAK_RAM / 1024));
+        menu_hud_dossier_close();
+        return -1;
+    }
     if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX || font_dossier_load(lang_dossier_pak()) ||
         dossier_upload(&dossier_atlas[0], FONT_DOSSIER_TITLE) || dossier_upload(&dossier_atlas[1], FONT_DOSSIER_TEXT) || dossier_upload(&dossier_atlas[2], FONT_DOSSIER_SMALL)) {
         printf("DOSSIER: pause keeps the HUD fonts (VRAM %lu KB free)\n", (unsigned long)(pvr_mem_available() / 1024));

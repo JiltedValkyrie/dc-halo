@@ -24,6 +24,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+import subtitle_blob  # noqa: E402  (the ONE list of the subtitle files)
 WEIGHT_TOP = 1_000_000_000   # libisofs: higher = lower block; the padding file holds INT_MAX (mkdcdisc build_cd.cpp:130)
 BOOT_FILE = "/1ST_READ.BIN"   # not in the folder: mkdcdisc adds the -e executable under this name, before it applies the sort file
 
@@ -33,7 +35,7 @@ ROOT_STREAMS = ("music.dat", "gallery_night.dcm", "gallery_opening.dcm", "galler
 START_FILES = ("map.bin", "weapons.bin", "bodymesh.bin", "tagindex.bin", "shield.bin", "vehicles.bin", "vehpaths.bin")
 BSP_EXTENSIONS = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".vis", ".dyl", ".dcf", ".dcw", ".att", ".pl", ".dcm")
 PAK_FILES = ("tags.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "decals.pak", "bitmaps.pak", "anims.pak", "anims_ff.pak", "hud_sprites.pak", "impostors.pak",
-             "vehcoll.pak", "vehfeat.pak", "objcoll.pak", "objfeat.pak", "subtitles_en.bin", "subtitles_pt_br.bin", "subtitles_ru.bin")   # subtitles_<code>.bin: F-SUBTITLES-DCSB, read once per level load; right after the paks (seek ESTIMATE, not measured)
+             "vehcoll.pak", "vehfeat.pak", "objcoll.pak", "objfeat.pak") + subtitle_blob.disc_file_names()   # subtitles_<code>.bin: F-SUBTITLES-DCSB, read once per level load; right after the paks (seek ESTIMATE, not measured)
 SMALL_DIRS = ("sfx", "aivox", "ambient")
 FIREFIGHT_FOLDERS = ("ffmaw", "ffc40")   # build_map.FIREFIGHT_HOST_FOLDER / FIREFIGHT_FLOOD_FOLDER: a disc 1 folder laid out like a map, ordered after the maps
 FIREFIGHT_BSPS = {"ffc40": ["c40_a"]}      # build_map.FIREFIGHT_FLOOD_BSPS: ffc40's arena BSP, loaded as a map's

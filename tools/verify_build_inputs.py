@@ -108,7 +108,14 @@ def step_sources(step: str, map_name: str) -> tuple:
 STEP_OUTPUTS = (("models.pak", "models"), ("bitmaps.pak", "bitmaps"), ("vehcoll.pak", "vehicle-collision"), ("vehfeat.pak", "vehicle-collision"),
                 ("sfx/matfx.bin", "matfx"), ("sfx/vehsfx.bin", "vehicle-audio"), ("tagindex.bin", "audio"), ("anims.pak", "anims"),
                 ("placements.json", "placements"), ("campaign/runtime_audit.json", "campaign-runtime"))   # the last two are never staged (.json audit files, PC only): the make-disc gate skips them, --refresh-stale reads them   # the fanfare wrapper rewrites tagindex.bin on every audio run (a10 keeps its audio in assets_build/audio, so the manifest cannot be the output)
-STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "decals.pak", "cutscene_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin", "subtitles_en.bin", "subtitles_pt_br.bin", "subtitles_ru.bin")   # staged == built, byte for byte; the subtitle blobs exist only after the sister repo's step (F-SUBTITLES-DCSB)
+STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "decals.pak", "cutscene_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte; the subtitle blobs (staged_same()) exist only after the 'subtitles' step (F-SUBTITLES-DCSB)
+
+
+def staged_same():
+    """STAGED_SAME plus the subtitle files of the languages this disc takes (subtitle_blob.disc_file_names, the list the stage reads)."""
+    import subtitle_blob   # tools/assets is on sys.path (line 54)
+    import lang_strings
+    return STAGED_SAME + subtitle_blob.disc_file_names(lang_strings.disabled_codes())
 RECORD = "bake_record.json"
 # gallery.pak's inputs (tools/assets/build_gallery.py and what it imports or reads); build_gallery.py records their hashes in GALLERY_RECORD
 GALLERY_SOURCES = tuple("tools/assets/" + n for n in (
@@ -786,7 +793,7 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
         if (built / map_name / "models.pak").is_file() and DISC_OF[map_name] in discs and map_name not in staged_maps:
             bad.append(f"{map_name}: the map is built but not staged in {disc}. Fix: {stage_cmd()}")
     for map_name in staged_maps:
-        for rel in STAGED_SAME:
+        for rel in staged_same():
             src, dst = built / map_name / rel, disc / map_name / rel
             if src.is_file() and not dst.is_file():
                 bad.append(f"{map_name}: {rel} is built but not staged. Fix: {stage_cmd()}")

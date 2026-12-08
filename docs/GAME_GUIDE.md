@@ -553,6 +553,8 @@ Controls: [CONTROLS.md](CONTROLS.md#discography-controls).
 
 On a disc that carries another language or subtitles, SETTINGS starts with two rows. LANGUAGE lists the languages on the disc, each written in the language the menus use now, always in the same order (English first); LEFT / RIGHT / A change it and the menus change at once. LANGUAGE is there only when SETTINGS is opened from the title, not during a game: the game keeps the language you started it in. SUBTITLES is ON or OFF; until you pick, it is ON in any language but English and OFF in English. RESTORE ALL DEFAULTS keeps the language and sets SUBTITLES back to that rule. With SUBTITLES ON, a spoken line shows at the bottom of the screen while it plays, two lines at most, with the speaker's name during play (no name in cutscenes); a level without baked lines, or without the memory for them, plays without. A disc with English only and no baked lines shows neither row.
 
+Subtitles exist for the languages whose lines are written: English, Portuguese, Russian, French, Greek and Japanese. Italian and German show none yet. With Greek picked the pause menu is in Greek. With Japanese picked the pause menu stays English (its characters do not fit the pause menu's font memory); the objective line under it and the subtitles are Japanese.
+
 ## VMU screens (SETTINGS > CONSOLE > VMU SCREENS)
 
 Two VMUs: VMU 1 is the first VMU found (port A first), VMU 2 the next. Each shows one screen while you play; LEFT / RIGHT or A picks it, RESTORE DEFAULTS puts back LEADERBOARD and CORTANA. Saved with the settings.
