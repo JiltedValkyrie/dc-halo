@@ -1,4 +1,4 @@
-"""tools/run_tests.py: the 10-shard runner (AGENTS.md: the full suite is ALWAYS 10 shards). The plan covers every test module exactly once, keeps tools/test_serial.txt out of the
+"""tools/run_tests.py: the 4-shard runner (AGENTS.md: 4 shards, below-normal priority). The plan covers every test module exactly once, keeps tools/test_serial.txt out of the
 shards, is the same on every run, and balances by file size; the log readers find the failing tests and the MemoryError modules the runner reruns alone."""
 import shutil
 import subprocess
@@ -17,7 +17,8 @@ class Plan(unittest.TestCase):
         modules = rt.discover()
         serial = rt.serial_modules()
         shards, alone = rt.plan(modules, serial)
-        self.assertEqual(len(shards), 10)
+        self.assertEqual(len(shards), 4)
+        self.assertIn("CREATE_NO_WINDOW | BELOW_NORMAL", (rt.ROOT / "tools" / "run_tests.py").read_text(encoding="utf-8"))   # her 2026-12-08: workers yield to her programs
         flat = [m for s in shards for m in s]
         self.assertEqual(len(flat), len(set(flat)))
         self.assertEqual(sorted(flat + alone), sorted(modules))

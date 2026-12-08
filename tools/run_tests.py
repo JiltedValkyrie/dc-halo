@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The full test suite in 10 shards (AGENTS.md: ALWAYS 10 shards, never one by one: 48 min serial).
+"""The test suite in 4 shards at below-normal priority (AGENTS.md: 4 shards, so the machine stays usable; never one by one: 48 min serial).
 
-    python tools/run_tests.py                 run every tests/test_*.py module: 10 shards at once, then the serial list, one summary
+    python tools/run_tests.py                 run every tests/test_*.py module: 4 shards at once, then the serial list, one summary
     python tools/run_tests.py --plan          print which module goes to which shard and stop
     python tools/run_tests.py --modules a b   only these test modules (still sharded)
     python tools/run_tests.py --out DIR       where the logs go (default build/test-logs, git-ignored)
@@ -24,7 +24,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 SERIAL_LIST = ROOT / "tools" / "test_serial.txt"
-SHARDS = 10
+SHARDS = 4   # her 2026-12-08: no more runs that fill every core
+BELOW_NORMAL = 0x00004000 if os.name == "nt" else 0   # BELOW_NORMAL_PRIORITY_CLASS: the workers and every compiler they start yield to her programs
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0   # hidden workers: no console window (tests/test_quiet_proc_322.py reads the name)
 
 
@@ -82,7 +83,7 @@ def start(modules, log, tmp):
     """One hidden unittest worker over `modules`; stdout and stderr go to `log`."""
     handle = open(log, "wb")
     argv = [sys.executable, "-B", "-m", "unittest", *["tests." + m for m in modules]]
-    proc = subprocess.Popen(argv, cwd=ROOT, env=worker_env(tmp), stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
+    proc = subprocess.Popen(argv, cwd=ROOT, env=worker_env(tmp), stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW | BELOW_NORMAL)
     return proc, handle
 
 
@@ -109,7 +110,7 @@ def failures(log_text):
     return [(k, t, q) for k, t, q in FAIL_LINE.findall(log_text)]
 
 
-# What a failing block says when the machine, not the code, ran short (10 shards at once): Python's MemoryError, the Windows allocator, and a host gcc killed for memory.
+# What a failing block says when the machine, not the code, ran short (several shards at once): Python's MemoryError, the Windows allocator, and a host gcc killed for memory.
 # F-SUITE-CEXE-RERUN (Lead 2026-12-02, b29 suite: test_door_collision "FAIL: pak read", its slurp NULL on the 3.5 MB models.pak, alone OK in 4.9 s): a host C exe prints its
 # own read / malloc failure, crashes on a NULL (Windows 0xC0000005 = 3221225477) or hits its subprocess timeout. A real bug fails alone too, so the rerun only costs time.
 LOAD_SIGNS = ("MemoryError", "VirtualAlloc failed", "VirtualProtect failed", "out of memory allocating", "internal compiler error",

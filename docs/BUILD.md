@@ -447,7 +447,7 @@ Test environment:
 - Put the repo and `tests` folders on PYTHONPATH.
 - MinGW `bin` FIRST on PATH: the Git Bash gcc fails silently otherwise.
 - TMP and TEMP on the data drive, never the system drive.
-- Full suite ALWAYS in 10 shards, never serial (48 min). A shard with MemoryError (or VirtualAlloc / VirtualProtect failed, out of memory allocating, a host compiler crash) reruns only those modules, serially; a module that passes alone is not a failure.
+- Tests run in 4 shards at below-normal priority (the machine stays usable), never one module after another (48 min). A shard with MemoryError (or VirtualAlloc / VirtualProtect failed, out of memory allocating, a host compiler crash) reruns only those modules, serially; a module that passes alone is not a failure.
 - Real KOS compile flags are `-m4-single`. The `-m4-single-only` fallback hides compiler crashes; the Makefile guard refuses it.
 
 Images:
