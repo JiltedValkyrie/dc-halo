@@ -230,7 +230,7 @@ class Dependencies(Tree):
         (self.tmp / "third_party" / "SH4DER-PVR" / ".git").mkdir()
         left = fd.problems("campaign", run=FakeGit(recorded={"third_party/kosmaths": "2" * 40}))
         self.assertEqual(["SH4DER-PVR"], [n for n, _, _ in left])
-        self.assertIn("records 2222222 and the game pins 6a16913", left[0][1])
+        self.assertIn(f"records 2222222 and the game pins {fd.SUBMODULES['third_party/kosmaths'][0][:7]}", left[0][1])
 
     def test_a_part_folder_that_keeps_failing_is_named(self):
         """A stopped fetch can leave SH4DER-PVR.part unusable (a lock file git left): when git fails again, the fix names that folder."""
