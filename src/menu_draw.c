@@ -1038,6 +1038,13 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "Stick look speed on a diagonal. 0% before, 100% the original. Not saved.";
             lang_snprintf(value, cap, "< %d%% >", VIDEO_LOOK_DIAG_PCT(v->look_diag));
             break;
+        case VROW_TOOL_DETAIL_DEPTH: {   /* #460 (dev images only): the world detail layer's lift over its base pass (level.c detail_depth_layer) */
+            static const char *const depth_name[5] = { "NORMAL", "SAME Z", "x4", "x16", "ALWAYS" };
+            *label = "DETAIL DEPTH";
+            *note = "Detail layer lift. ALWAYS ignores depth. Not saved.";
+            lang_snprintf(value, cap, "< %s >", depth_name[v->detail_depth < 5 ? v->detail_depth : 0]);
+            break;
+        }
         /* LANG DEV END */
 #if PVR_FX_SUBSET
         case VROW_BLOOM_ON: *label = "BLOOM"; *note = "Glow round bright spots."; lang_snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */

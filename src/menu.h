@@ -172,6 +172,7 @@ typedef struct {
                                     * nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
     int8_t look_diag;     /* (last) #266 b3 DEBUG > TOOLS LOOK DIAGONAL (dev images only): a step from AIM_LOOK_DIAG_K, -2 .. 2 = 0 / 25 / 50 / 75 / 100 %. This session only:
                            * settings.c neither saves nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
+    uint8_t detail_depth;   /* (last) #460 DEBUG > TOOLS DETAIL DEPTH (dev images only): 0 NORMAL, 1 SAME Z, 2 x4, 3 x16, 4 ALWAYS (level.c detail_depth_layer). This session only, as LOOK DIAGONAL */
     int8_t grade_brightness, grade_contrast;   /* (last) VIDEO BRIGHTNESS / CONTRAST (video_grade.h): a step from neutral, -10 .. 10 (0 = the plain picture, so a zeroed video_t is neutral), shown as 0 .. 100, 50 = normal; defaults 50 / 60 (menu.c video_defaults, video_grade.h). Not a QUALITY knob:
                             * no preset sets it and changing it never reads CUSTOM. HALOCFG bytes 361-362 (step + 10, optional, no version step; a save without them: neutral). Both ELFs; level.c video_grade_draw */
 #if PVR_FX_SUBSET
@@ -389,7 +390,7 @@ typedef enum {
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
     , VROW_EYE_ADAPT                                                                                /* EYE ADAPT (#218): left the menu (her order 2026-11-20); the id stays so no other id moves, no table lists it */
-    , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX, VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END
+    , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DETAIL_DEPTH, VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END
     , VROW_DEBUG_ENEMY_CAP, VROW_DEBUG_ENEMY_FADE   /* INFO (#265, the campaign ELF's table only): after every id that existed, so none moves before them */
     , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_FX_VIG, VROW_FX_GRAIN   /* EFFECTS BLOOM / GODRAYS and CAMERA VIGNETTE / GRAIN (her spec 2026-11-12: On / Off player rows, the SH4DER subset; ids always present, a build without the subset never lists them) */
     , VROW_BRIGHTNESS, VROW_CONTRAST   /* CAMERA (VIDEO BRIGHTNESS / CONTRAST, video_grade.h, #307): after the campaign rows; the PVR_FX_ROW_ENUM ids (dev images) come two later than before: nothing stores a row id (settings.c saves values, not rows; m->video_row is a position, the tab tables name the ids by name) */
@@ -397,7 +398,7 @@ typedef enum {
     , VROW_DEBUG_CTL_A, VROW_DEBUG_CTL_B, VROW_DEBUG_CTL_C, VROW_DEBUG_CTL_D, VROW_DEBUG_CTL_SECOND, VROW_DEBUG_CTL_SUBS   /* CONTROLLERS (#442, read only, both ELFs' tables): after every id that existed */
     , VROW_SKULL_ALL   /* SKULLS (DEBUG page): ALL SKULLS dev override (#473), session only; after every id that existed */
     , VROW_DIFFRACTION, VROW_NORMAL_MAPS   /* EFFECTS (her spec 2026-11-20, the SH4DER subset only): DIFFRACTION (child of GODRAYS) and NORMAL MAPS; after every id that existed */
-    PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278) left the menu (F-FX-CARD-SQSEND: every particle goes through the store queues), the id stays so no other id moves; LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
+    PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: LOOK DIAGONAL (#266 b3) and DETAIL DEPTH (#460, in the slot DIRECT RENDER #278 left: no other id moves), the campaign ELF's table only, last. RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     , VROW_DEBUG_XF_MOVCA   /* RENDER FAST CACHE WRITES (#438 / #436, a PARITYTEST image only): last, after every id that existed; a release ELF has no such id */
 #endif

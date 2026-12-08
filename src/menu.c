@@ -398,16 +398,16 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
       VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP },   /* F-FLASH-TUNE: the flashlight's look, this session only */
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON,
       VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END },   /* COMPARE + the flashlight's CARVE rows (#293: RENDER is full at 11) */
-    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE, VROW_TOOL_LOOK_DIAG },   /* TOOLS (LOOK DIAGONAL #266 b3) */
+    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DETAIL_DEPTH },   /* TOOLS (LOOK DIAGONAL #266 b3, DETAIL DEPTH #460) */
     { VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC, VROW_DEBUG_BSP_CHUNKS, VROW_DEBUG_AI_FAST_COLL, VROW_DEBUG_AI_HENS_EYES },   /* AI (#441): MOVE HZ, DETOUR MEMO, UNREACHABLE, INFECTION SWARM, DETOUR BUDGET, SKIP ASYNC, BSP CHUNKS, FAST COLL, HENS EYES, session only */
     { VROW_DEBUG_CTL_A, VROW_DEBUG_CTL_B, VROW_DEBUG_CTL_C, VROW_DEBUG_CTL_D, VROW_DEBUG_CTL_SECOND, VROW_DEBUG_CTL_SUBS },   /* CONTROLLERS (#442): what Maple answers, live, read only */
     PVR_FX_TAB_ROWS
     { VROW_SKULL_GRUNT, VROW_SKULL_ALL },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 5, 6, 9 + XF_INFO_N, 11, 11, 10, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* SKULLS: GRUNT + ALL SKULLS (#473); the test image's EFFECTS has no BLOOM / GODRAYS rows (10 + 2 fits VIDEO_TAB_MAX_ROWS) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 5, 6, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* SKULLS: GRUNT + ALL SKULLS (#473); the test image's EFFECTS has no BLOOM / GODRAYS rows (10 + 2 fits VIDEO_TAB_MAX_ROWS) */
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 5, 4 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 10, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 5, 4 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_WEAPONS, VIDEO_LIGHTING_LIGHTS_FULL };   /* ROOM LIGHTS, ROOM + WEAPONS, FULL LIGHTING (#437) */
@@ -945,6 +945,7 @@ void menu_sanitize(menu_t *m) {
 #endif
 #endif
     m->video.look_diag = menu_dev_image && m->video.look_diag >= -2 && m->video.look_diag <= 2 ? m->video.look_diag : 0;   /* #266 b3: a release image looks at AIM_LOOK_DIAG_K */
+    m->video.detail_depth = menu_dev_image && m->video.detail_depth <= 4 ? m->video.detail_depth : 0;   /* #460: a release image keeps NORMAL */
 #if PVR_FX_SUBSET
     video_fx_sanitize(&m->video);   /* her spec 2026-11-12: the strengths are her fixed values unless a dev image's DEBUG rows moved them; the player rows keep what they hold */
 #endif
@@ -1058,6 +1059,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_FLASH_BEAM: { const int b = flt_beam_of(v->flash_tune); return b < 0 ? 0u : ends_at(b, FLT_BEAMS); }   /* CUSTOM: both ways lead to SPOT A */
         case VROW_TOOL_THEATRE: return ends_at(menu_theatre_pick, THEATRE_SCENES);
         case VROW_TOOL_LOOK_DIAG: return ends_at(v->look_diag + 2, 5);
+        case VROW_TOOL_DETAIL_DEPTH: return ends_at(v->detail_depth, 5);
 #if PVR_FX_LIVE
         case VROW_FX_BLOOM: return ends_at(v->fx_bloom, SH4DER_FX_BLOOM_STEPS);   /* #303 */
         case VROW_FX_RAYS: return ends_at(v->fx_rays, SH4DER_FX_RAYS_STEPS);
@@ -2776,7 +2778,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!step_option(&m->video.frame_rate, VIDEO_FPS_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_EYE_ADAPT: break;   /* #218: no row any more (her order 2026-11-20); the id stays, nothing to step */
-            case VROW_TOOL_DIRECT_FX: break;   /* #278: no row any more (F-FX-CARD-SQSEND: every particle goes through the store queues); the id stays, nothing to step */
             case VROW_BRIGHTNESS: case VROW_CONTRAST: break;   /* #510: no rows any more (her order 2026-12-05); the ids stay, nothing to step */
             case VROW_HUD_MARGIN: {
                 if (!horizontal && !accept) return MENU_SILENT;
@@ -2906,6 +2907,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 const int to = m->video.look_diag + ((movement & INPUT_LEFT) ? -1 : 1);
                 if (!menu_dev_image || accept || to < -2 || to > 2) return MENU_SILENT;
                 m->video.look_diag = (int8_t)to;
+                break;
+            }
+            case VROW_TOOL_DETAIL_DEPTH: {   /* #460: LEFT / RIGHT step NORMAL .. ALWAYS, A does nothing; applies at once (level.c video_apply_options), never saved */
+                const int to = m->video.detail_depth + ((movement & INPUT_LEFT) ? -1 : 1);
+                if (!menu_dev_image || accept || to < 0 || to > 4) return MENU_SILENT;
+                m->video.detail_depth = (uint8_t)to;
                 break;
             }
 #if PVR_FX_SUBSET

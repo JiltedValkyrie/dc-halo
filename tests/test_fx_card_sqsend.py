@@ -85,11 +85,10 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("direct_fx", (ROOT / "src/menu.h").read_text(encoding="utf-8"))
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertNotIn("direct_fx", menu_c)
-        self.assertNotIn("VROW_TOOL_DIRECT_FX }", menu_c)   # on no tab
-        self.assertIn("case VROW_TOOL_DIRECT_FX: break;", menu_c)   # the step switch takes the retired id as a no-op
-        self.assertEqual(menu_c.count("9 + XF_INFO_N, 11, 11, 10, 9, 6, PVR_FX_TAB_COUNTS 2 };"), 2)   # TOOLS: 10 rows in both campaign tables
+        self.assertNotIn("VROW_TOOL_DIRECT_FX", menu_c)   # #460: DETAIL DEPTH took the slot
+        self.assertEqual(menu_c.count("9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };"), 2)   # TOOLS: 11 rows in both campaign tables (#460 DETAIL DEPTH last)
         self.assertNotIn("DIRECT RENDER", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))
-        self.assertIn("VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX, VROW_FLASH_CARVE_START", (ROOT / "src/menu.h").read_text(encoding="utf-8"))   # the id stays: no other id moves
+        self.assertIn("VROW_TOOL_LOOK_DIAG, VROW_TOOL_DETAIL_DEPTH, VROW_FLASH_CARVE_START", (ROOT / "src/menu.h").read_text(encoding="utf-8"))   # #460 reuses the slot: no other id moves
 
 
 if __name__ == "__main__":

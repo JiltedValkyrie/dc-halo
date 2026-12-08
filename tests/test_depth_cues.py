@@ -334,8 +334,7 @@ class VideoTabsTests(unittest.TestCase):
         ids = re.findall(r"\b(VROW_[A-Z_]+)\b", block)
         self.assertGreaterEqual(len(ids), 17)
         # RETIRED ids keep their enum slot (no other id moves) and sit on no tab; the step handler in menu.c takes them as a no-op
-        retired = ("VROW_TOOL_DIRECT_FX",   # F-FX-CARD-SQSEND: the #278 DIRECT RENDER row left the menu, every particle goes through the store queues
-                   "VROW_EYE_ADAPT",   # e650a964 (F-FIDELITY-FX, her order 2026-11-20): the EYE ADAPT row left the menu
+        retired = ("VROW_EYE_ADAPT",   # e650a964 (F-FIDELITY-FX, her order 2026-11-20): the EYE ADAPT row left the menu
                    "VROW_ANTI_ALIASING",   # 5c2d3331 (F-VIDEO-AA-REMOVED, her order 2026-12-05): no ANTI-ALIASING row, always off
                    "VROW_FX_VIG", "VROW_FX_GRAIN", "VROW_BRIGHTNESS", "VROW_CONTRAST")   # 5c2d3331 (#510, #511, her order 2026-12-05): VIGNETTE, GRAIN, BRIGHTNESS and CONTRAST rows removed
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")

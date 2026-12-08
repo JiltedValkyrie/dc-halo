@@ -5576,6 +5576,29 @@ static float emit_z_scale = 1.0f;
 static float detail_imax;
 static float detail_spread = BSP_DETAIL_SPREAD;   /* #497: the spread of the layer being drawn, the NORMAL MAP layer's wider one round its draw (draw_chunk_ranked) */
 static float detail_cap = BSP_DETAIL_SPREAD_MAX;   /* #497: the layer's far-vertex clamp, the NORMAL MAP layer's own (under one rank step) round its draw */
+static float detail_rung = BSP_LAYER_Z_BIAS;   /* #460: the world detail layer's rung (draw_chunk_ranked), detail_depth_layer's round its draw; every other detail_mode pass keeps BSP_LAYER_Z_BIAS */
+/* #460 DETAIL DEPTH (DEBUG > TOOLS, dev images only; video_apply_options): how far the world detail layer sits over its base pass, to read the real chip's depth error on a boot.
+ * The lift (L) scales the layer's rung over 1 (BSP_LAYER_Z_BIAS - 1) and its spread (BSP_DETAIL_SPREAD) together; the far-vertex clamp (BSP_DETAIL_SPREAD_MAX) stays, but x4 / x16 scale it too.
+ *   0 NORMAL   L = 1 (the release)                                     2 x4    L = 4
+ *   1 SAME Z   L = 0: the layer's corners are the base pass's, bit for bit  3 x16   L = 16
+ *   4 ALWAYS   NORMAL's lift, depth compare ALWAYS: the layer draws on whatever is in front of it (depth or not: the stipple goes, nearer walls take the pattern)
+ * A layer 1 drawn after its chunk's layer 0 (a material's second detail map: a30, b30a, d20_exterior, c10 exteriors, outdoor MP) takes a rung of 2L, its spread stays L: it sits exactly one
+ * rung (1.2e-6 x its own 1/w at L = 1) over layer 0 at every vertex, so the auto sorted TR list keeps OpenCE's order (layer 0, then 1) instead of a per-pixel pick of two equal depths
+ * (2ab clamps at 1: the order shows). Its total lift at L = 1 is 1.2e-6 x (1 + r) of its own 1/w (r = the chunk's nearest 1/w over the vertex's), under one rank step (5e-6) to r = 3.17
+ * (layer 0: r = 4.17). A material with a layer 1 alone keeps L. Water, bump and NORMAL MAP layers keep their own (L = 1, no step). */
+static uint8_t detail_depth_mode;
+static pvr_poly_hdr_t detail_depth_hdr __attribute__((aligned(32)));   /* ALWAYS's header copy: pvr_prim's sq_fast_cpy reads its source 8 bytes at a time (KOS sq.h) */
+static const pvr_poly_hdr_t *detail_depth_layer(const pvr_poly_hdr_t *h, pvr_poly_hdr_t *tmp, const int step, const int plain) {
+    static const float k[4] = { 1.0f, 0.0f, 4.0f, 16.0f };
+    const float lift = plain ? 1.0f : k[detail_depth_mode & 3u], rung = plain ? 1.0f : lift * (float)(1 + step);   /* the step doubles the rung only (Parity): layer 1 sits one rung over layer 0 at every vertex */
+    detail_rung = rung == 1.0f ? BSP_LAYER_Z_BIAS : 1.0f + rung * (BSP_LAYER_Z_BIAS - 1.0f);
+    detail_spread = BSP_DETAIL_SPREAD * lift;
+    if (!plain && (detail_depth_mode == 2 || detail_depth_mode == 3)) detail_cap = BSP_DETAIL_SPREAD_MAX * k[detail_depth_mode];   /* x4 / x16: the far-vertex clamp too (a decal 0.0012 wu proud loses to the layer beyond about 7.5 / 1.9 wu) */
+    if (detail_depth_mode != 4 || plain || !h) return h;
+    *tmp = *h;
+    tmp->mode1 = (tmp->mode1 & ~(7u << 29)) | (7u << 29);   /* ISP word bits 31-29 depth compare: 7 PVR_DEPTHCMP_ALWAYS (KOS pvr_header.h m1.depth_cmp) */
+    return tmp;
+}
 static inline __attribute__((always_inline)) float detail_zextra(const float inv) {
     const float want = detail_spread * (detail_imax - inv);   /* the vertex with the nearest 1/w gets 0: the rung (BSP_LAYER_Z_BIAS) already gives it SPREAD */
     const float cap = detail_cap * inv;
@@ -7230,7 +7253,7 @@ static void draw_chunk_ranked(const bsp_chunk *c) {
 #else
     const int nm_layer = 0;
 #endif
-    const float rung = detail_mode && !cinema_mode ? ms * (nm_layer ? BSP_TORCH_Z_BIAS : BSP_LAYER_Z_BIAS) : ms;   /* F-DETAIL-TIE: env_reflect.h */
+    const float rung = detail_mode && !cinema_mode ? ms * (nm_layer ? BSP_TORCH_Z_BIAS : detail_rung) : ms;   /* F-DETAIL-TIE: env_reflect.h; #460 detail_rung (BSP_LAYER_Z_BIAS but round a world detail layer) */
     if (nm_layer) { detail_spread = BSP_TORCH_SPREAD; detail_cap = BSP_TORCH_SPREAD_MAX; }
     strip_z_scale = sz * rung; emit_z_scale = ez * rung;
 #if DEV_OVERLAYS
@@ -7245,7 +7268,7 @@ static void draw_chunk_ranked(const bsp_chunk *c) {
     draw_chunk(c);
 #endif
     strip_z_scale = sz; emit_z_scale = ez;
-    detail_spread = BSP_DETAIL_SPREAD; detail_cap = BSP_DETAIL_SPREAD_MAX;
+    detail_spread = BSP_DETAIL_SPREAD; detail_cap = BSP_DETAIL_SPREAD_MAX; detail_rung = BSP_LAYER_Z_BIAS;
 }
 
 
@@ -25937,6 +25960,7 @@ static void draw_detail(void) {
             detail_scroll_u = detail_scroll_v = 0.0f;
         detail_spread_on = !wrow && !cinema_mode;   /* #460: water keeps its own nudge, a baked scene its own ladder */
         detail_nudge = wrow != NULL && !(wrow->flags & FLOW_ROW);   /* a water ripple (WATER_ROW) only: a flowing picture has no detail layer any more (convert_bsp base_map) */
+        int drawn0 = 0;   /* #460: this chunk's layer 0 went out, so a layer 1 steps over it */
         for (int l = 0; l < 2 && verts_left > 6; l++) {
             const bsp_detail_layer *layer = &detail_layers[c->material * 2 + l];
             int is_bump = (layer->func & DETAIL_LAYER_BUMP) != 0;
@@ -25977,8 +26001,10 @@ static void draw_detail(void) {
             if (torch_c_cur) torch_l_gate(c);   /* #498 the light layer */
 #endif
 #endif
+            header = detail_depth_layer(header, &detail_depth_hdr, l == 1 && drawn0, is_bump || wrow != NULL);   /* #460: the layer's lift (a layer 1 one rung over a drawn layer 0); ALWAYS sends a copy */
             if (header) pvr_prim(header, sizeof(*header));
             draw_chunk_ranked(c);
+            drawn0 |= l == 0;
             bump_parameters = 0;
 #if TORCH_BUMP
             if (torch_bump_vertex) { torch_bump_vertex = 0; detail_xf_chunk = NULL; }
@@ -29287,6 +29313,14 @@ static void video_apply_options(const video_t *video) {
     }
 #endif
     look_diag_k = AIM_LOOK_DIAG_K + (video && menu_dev_image && !mp_mode ? (float)video->look_diag * AIM_LOOK_DIAG_STEP : 0.0f);   /* #266 b3 LOOK DIAGONAL (dev images, the campaign, this session) */
+    {   /* #460 DETAIL DEPTH (dev images, the campaign, this session): one serial row a change */
+        const uint8_t mode = video && menu_dev_image && !mp_mode && video->detail_depth < 5 ? video->detail_depth : 0;
+        if (mode != detail_depth_mode) {
+            static const char *const name[5] = { "NORMAL", "SAME Z", "x4", "x16", "ALWAYS" };
+            printf("DETAIL DEPTH: %s (#460)\n", name[mode]);
+        }
+        detail_depth_mode = mode;
+    }
     flashlight_look_steps(video && menu_dev_image && !mp_mode ? video->flash_tune : NULL);   /* F-FLASH-TUNE: the DEBUG > RENDER rows (dev images, the campaign, this session); else the release look */
     {   /* F-LIGHT-MODES: the lamp rows (dev images, the campaign, this session), else their defaults */
         const int tune = video && menu_dev_image && !mp_mode;

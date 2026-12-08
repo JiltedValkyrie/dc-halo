@@ -347,6 +347,9 @@ static void draw_list_like(int translucent, const cfg_t *c) {
 #endif
 }
 
+#ifdef DETAIL_DEPTH_TEST
+static int detail_depth_env;   /* #460: env DETAIL_DEPTH_MODE (0 NORMAL .. 4 ALWAYS), read once in main */
+#endif
 static void detail_pass_like(const cfg_t *c) {
     verts_left = (uint32_t)(c->budget < 1200 ? c->budget : 1200 + (uint32_t)c->budget / 4);
     detail_mode = 1;
@@ -365,8 +368,21 @@ static void detail_pass_like(const cfg_t *c) {
             detail_fade_p = detail_fade_init(dfar);
             detail_offset_n = is_bump ? 0.0f : l ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
             bump_parameters = is_bump ? 0x80402010u + (uint32_t)chunk_order[k].i : 0;   /* the chunk index, not the position k: dropped chunks shift k */
+#if defined DETAIL_DEPTH_TEST   /* #460 (tests/test_detail_depth_460.py): the world detail loop as draw_detail runs it, the spread on, the layer's lift (DETAIL_DEPTH_MODE, the row) */
+            detail_spread_on = 1;
+            detail_depth_mode = (uint8_t)detail_depth_env;
+            { const pvr_poly_hdr_t *h = detail_depth_layer(&hdr_det, &detail_depth_hdr, l, is_bump); pvr_prim(h, sizeof(*h)); }
+            draw_chunk_ranked(ch);
+            detail_spread_on = 0;
+#elif defined DETAIL_DEPTH_OLD   /* #460: the same loop in a level.c before DETAIL DEPTH (the old draw_detail: its header, draw_chunk_ranked, the spread on) */
+            detail_spread_on = 1;
+            pvr_prim(&hdr_det, sizeof(hdr_det));
+            draw_chunk_ranked(ch);
+            detail_spread_on = 0;
+#else
             pvr_prim(&hdr_det, sizeof(hdr_det));
             draw_chunk(ch);
+#endif
             bump_parameters = 0;
         }
     }
@@ -431,6 +447,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--bench") && i + 1 < argc) bench_reps = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--only") && i + 1 < argc) mask = atoi(argv[++i]);
     }
+#ifdef DETAIL_DEPTH_TEST
+    if (getenv("DETAIL_DEPTH_MODE")) detail_depth_env = atoi(getenv("DETAIL_DEPTH_MODE"));
+#endif
     if (load_bsp(argv[1]) < 0) { fprintf(stderr, "cannot load %s.dcb\n", argv[1]); return 3; }
     hook_setup();
     printf("B %s chunks=%u vertices=%u materials=%u clusters=%u wound=%d strips=%d cone=%d owner=%d pvs=%d\n", argv[1], counts[2], counts[3], counts[0], counts[1],

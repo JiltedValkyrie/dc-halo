@@ -65,7 +65,7 @@ class WorldLadder(unittest.TestCase):
         i = LEVEL.index("static void draw_chunk_ranked(const bsp_chunk *c) {")
         wrapper = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
         self.assertIn("strip_z_scale = sz * rung; emit_z_scale = ez * rung;", wrapper)
-        self.assertIn("const float rung = detail_mode && !cinema_mode ? ms * (nm_layer ? BSP_TORCH_Z_BIAS : BSP_LAYER_Z_BIAS) : ms;", wrapper)   # a10 too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
+        self.assertIn("const float rung = detail_mode && !cinema_mode ? ms * (nm_layer ? BSP_TORCH_Z_BIAS : detail_rung) : ms;", wrapper)   # a10 too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
         self.assertIn("draw_chunk(c);", wrapper)
         self.assertNotIn("draw_chunk(c);", LEVEL.replace(wrapper, ""))   # every pass goes through the ranked wrapper
         self.assertIn("strip_z_scale = sz; emit_z_scale = ez;", wrapper)
@@ -99,7 +99,7 @@ class NormalMapRung(unittest.TestCase):
 
     def test_wiring(self):
         self.assertIn("if (nm_layer) { detail_spread = BSP_TORCH_SPREAD; detail_cap = BSP_TORCH_SPREAD_MAX; }", LEVEL)
-        self.assertIn("    detail_spread = BSP_DETAIL_SPREAD; detail_cap = BSP_DETAIL_SPREAD_MAX;" + chr(10) + "}", LEVEL)   # restored after the draw: every other layer keeps 1.2e-6
+        self.assertIn("    detail_spread = BSP_DETAIL_SPREAD; detail_cap = BSP_DETAIL_SPREAD_MAX; detail_rung = BSP_LAYER_Z_BIAS;" + chr(10) + "}", LEVEL)   # restored after the draw: every other layer keeps 1.2e-6 (#460: and its rung)
         self.assertIn("const int nm_layer = torch_bump_vertex;", LEVEL)   # dot3 and multi-pass alike
         self.assertIn("const float want = detail_spread * (detail_imax - inv);", LEVEL)
 
@@ -141,7 +141,7 @@ class DetailSpread(unittest.TestCase):
         self.assertIn("detail_cap * inv", helper)
         self.assertIn("if (detail_imax > 0.0f) out->z += detail_zextra(inv);", LEVEL)   # clipped triangles (emit)
         self.assertIn("if (mode == SM_GENERIC && s->imax > 0.0f) out->z += detail_zextra(inv);", LEVEL)   # strips: the base mode compiles without it
-        self.assertIn("detail_mode ? detail_imax : 0.0f }, verts_left, 0, -1 };", LEVEL)
+        self.assertIn("detail_mode ? detail_imax : 0.0f, 0 }, verts_left, 0, -1 };", LEVEL)   # the strip context ends with the store queue address (F-WORLD-SQSEND)
         self.assertIn("detail_spread_on = !wrow && !cinema_mode;", LEVEL)   # water keeps its nudge, a baked scene its ladder
         j = LEVEL.index("static void draw_detail(void) {")
         body = LEVEL[j:LEVEL.index(chr(10) + "}" + chr(10), j)]
@@ -169,7 +169,10 @@ class LadderCost(unittest.TestCase):
         body = LEVEL[j:LEVEL.index(chr(10) + "}" + chr(10), j)]
         self.assertNotIn("for (", body)
         self.assertNotIn("while (", body)
-        self.assertEqual(body.count("draw_chunk(c);"), 1)
+        self.assertEqual(body.count("draw_chunk(c);"), 3)   # one call a build, each pinned below
+        self.assertIn("const int base = !detail_mode && !world_env_mode && surf_xf_chunk != c;" + chr(10) + "        draw_chunk(c);", body)   # DEV_OVERLAYS, the ASSETS view: counted
+        self.assertIn("    } else draw_chunk(c);" + chr(10) + "#else", body)   # DEV_OVERLAYS, any other view
+        self.assertIn("#else" + chr(10) + "    draw_chunk(c);" + chr(10) + "#endif", body)   # a release build
 
 
 if __name__ == "__main__":
