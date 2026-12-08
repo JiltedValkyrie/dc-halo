@@ -1,6 +1,6 @@
 /* tests/ja_pause_dump <dossier_fonts_ja.pak> <lang_ja.bin>: every text the Japanese pause pages really draw (#522 follow-up, tools/assets/ja_pause_paks.py).
  * The pages are drawn through a recording sink with the Japanese menu table in and the Japanese menu pak's widths, in every state a page has, and each text that reaches the
- * sink goes out as "T <page> <hex of its bytes>". Two texts of the pause card are level text, not menu text (the OBJECTIVE line, the SAVE result): they are drawn through
+ * sink goes out as "T <page>/<font row> <hex of its bytes>" (the row: font_id_t FONT_DOSSIER_TITLE, TEXT or SMALL). Two texts of the pause card are level text, not menu text (the OBJECTIVE line, the SAVE result): they are drawn through
  * the HUD's own glyphs (menu_sink_hud.c), so they carry a marker here and the dump leaves them out. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,9 +24,10 @@ static int rec_width(void *u, mw_font_t f, const char *s, int pct) {
     return font_width_scaled(id, s, p);
 }
 static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {
-    (void)u; (void)f; (void)x; (void)b; (void)argb; (void)pct;
+    (void)u; (void)x; (void)b; (void)argb;
     if (!s[0] || strstr(s, MARK_OBJECTIVE) || strstr(s, MARK_SAVE)) return;
-    printf("T %s ", label);
+    int p = pct;
+    printf("T %s/%d ", label, (int)menu_page_font(f, &p));
     for (const unsigned char *c = (const unsigned char *)s; *c; c++) printf("%02x", *c);
     printf("\n");
 }

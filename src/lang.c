@@ -342,7 +342,11 @@ void lang_level_close(void) {
 
 const char *lang_dossier_pak(void) { return lang_now == LANG_RU ? "/cd/dossier_fonts_ru.pak" : lang_now == LANG_JA ? "/cd/dossier_fonts_ja.pak" : lang_now == LANG_EL ? "/cd/dossier_fonts_el.pak" : "/cd/dossier_fonts.pak"; }
 
-const char *lang_pause_pak(int pause_page) { return lang_now == LANG_JA ? (pause_page ? "/cd/ja_pause.pak" : NULL) : lang_dossier_pak(); }
+const char *lang_pause_pak(int group) {
+    static const char *const ja[LANG_PAUSE_PAKS] = { NULL, "/cd/ja_pause.pak", "/cd/ja_settings.pak", "/cd/ja_controls.pak", "/cd/ja_video.pak", "/cd/ja_wide.pak" };
+    if (lang_now != LANG_JA) return lang_dossier_pak();
+    return group > 0 && group < LANG_PAUSE_PAKS ? ja[group] : NULL;
+}
 
 int lang_dossier_changed(const char **loaded) {
     const char *pak = lang_dossier_pak();

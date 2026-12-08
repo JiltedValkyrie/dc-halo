@@ -174,8 +174,8 @@ void menu_hud_text_f(mw_font_t font, int x, float baseline, const char *s, uint3
     hud_text((float)x, baseline - 14.0f * (float)pct / 100.0f, s, (float)pct / 150.0f, 100, argb);
 }
 
-/* The pause pak of Japanese holds only the glyphs of the pause page (tools/assets/ja_pause_paks.py): a text with another glyph, the level's objective, is drawn and measured
- * whole by the HUD fonts and the level's glyph pool. The other paks hold every glyph a text can have. */
+/* The pause paks of Japanese hold only the glyphs of their pages, one list per font row (tools/assets/ja_pause_paks.py): a text with another glyph, the level's objective, is drawn and
+ * measured whole by the HUD fonts and the level's glyph pool. The other paks hold every glyph a text can have. */
 static int dossier_covers(mw_font_t font, const char *s) {
     int pct = 100;
     return font_has_text(menu_page_font(font, &pct), s);

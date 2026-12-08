@@ -33685,13 +33685,26 @@ static void pause_lang_sync(int open) {
     else if (mw_dossier_loaded) { if (mp_mode) lang_table_open(); else lang_table_open_paused(); }   /* #522: a campaign pause freezes the game: its own floor, the pak passed its gate; a match runs on behind its pause: the full floor */
     else lang_table_close();   /* no pak (Japanese on a page the small pak does not hold): English text, not the table over the Halo fonts; the table comes back with the pak */
 }
-/* The pak the pause draws with: a page of the campaign's pause (lang_pause_pak: Japanese has a small pak for PAGE_PAUSE only). A page change closes the pak of the last one and
- * opens the next page's (one 34 KB read and a 40 KB upload, the game is frozen). */
+/* The pak group of a pause page (lang_pause_pak): the pause page itself, the SETTINGS hub with AUDIO / CONSOLE / VMU and the restore card, CONTROLS with REMAP and the BUTTON GUIDE,
+ * VIDEO with its confirm card, the resolution test. A page in none of them has no Japanese pak: English text. Which page is in which group is tools/assets/ja_pause_paks.py PAGE_GROUPS. */
+static int pause_pak_group(const menu_t *m) {
+    if (!m) return LANG_PAUSE_PAK_NONE;
+    switch (m->page) {
+    case PAGE_PAUSE: return LANG_PAUSE_PAK_PAUSE;
+    case PAGE_SETTINGS: case PAGE_AUDIO: case PAGE_CONSOLE: case PAGE_VMU: case PAGE_DEFAULTS_CONFIRM: return LANG_PAUSE_PAK_SETTINGS;
+    case PAGE_CONTROLS: case PAGE_REMAP: case PAGE_GUIDE: return LANG_PAUSE_PAK_CONTROLS;
+    case PAGE_VIDEO: case PAGE_VIDEO_CONFIRM: return LANG_PAUSE_PAK_VIDEO;
+    case PAGE_WIDE_TEST: return LANG_PAUSE_PAK_WIDE;
+    default: return LANG_PAUSE_PAK_NONE;
+    }
+}
+/* The pak the pause draws with: a page of the campaign's pause (lang_pause_pak: Japanese has a small pak per group of pages, at most 36,864 B of VRAM and 36,008 B of RAM). A page change to
+ * another group closes the pak of the last one and opens the next (one read of 12 to 44 KB and an upload, the game is frozen). */
 static void pause_fonts_sync(int open) {
     static int refused;
     if (mp_mode) { pause_lang_sync(open); return; }   /* F-MP-SAIRA: a match holds its own copy (mp_fonts_open .. mp_fonts_close); its pause never loads or frees it (campaign: mp_mode is 0, folds away) */
     static const char *loaded_pak;   /* the pak of the last frame (a page change swaps it) */
-    const char *pak = open && MW_DOSSIER_SAIRA ? lang_pause_pak(pause_menu && pause_menu->page == PAGE_PAUSE) : NULL;   /* UI-11: both themes */
+    const char *pak = open && MW_DOSSIER_SAIRA ? lang_pause_pak(pause_pak_group(pause_menu)) : NULL;   /* UI-11: both themes */
     const int want = pak != NULL;
     const int closing = !want && mw_dossier_loaded;   /* #263 VRAM CHECK: the sums before the pause atlases land and after they go */
     if (loaded_pak && loaded_pak != pak && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* the page changed to one with another pak: this one goes, that one comes */

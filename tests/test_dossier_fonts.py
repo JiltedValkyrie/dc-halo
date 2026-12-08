@@ -233,7 +233,7 @@ class Lifetime(unittest.TestCase):
         header = (SRC / "menu_widgets.h").read_text(encoding="utf-8", errors="replace")
         self.assertIn("#define MW_DOSSIER_SAIRA 1", header)
         self.assertIn("const int want = MW_DOSSIER_SAIRA;", MAIN)
-        self.assertIn("lang_pause_pak(pause_menu && pause_menu->page == PAGE_PAUSE) : NULL;   /* UI-11: both themes */", LEVEL)
+        self.assertIn("lang_pause_pak(pause_pak_group(pause_menu)) : NULL;   /* UI-11: both themes */", LEVEL)
         self.assertIn("#define DOSSIER_ATLASES 3", HUD)
         self.assertIn("#define DOSSIER_VRAM_MAX (40u * 1024u)", HUD)
         self.assertIn("int menu_hud_dossier_open(int paused, const char *pak_path) { (void)paused; (void)pak_path; return -1; }", HUD)
@@ -247,7 +247,7 @@ class Lifetime(unittest.TestCase):
         self.assertIn("    if dossier_ships():\n        print(f\"DOSSIER fonts: {DOSSIER_OUT} ({write_pak(DOSSIER_OUT,", conv)
         stage = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
         stage = stage[stage.index("def stage_a10_disc("):stage.index("def main(")]
-        self.assertIn("skip = RETIRED_MENU_FILES + switched_off + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name, convert_fonts.DOSSIER_JA_PAUSE_OUT.name))", stage)   # H3: the Russian pak goes with it
+        self.assertIn("skip = RETIRED_MENU_FILES + switched_off + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name, *convert_fonts.ja_pause_names()))", stage)   # H3: the Russian pak goes with it
         self.assertIn("f.name not in skip:", stage)
         credits = (SRC / "credits_text.c").read_text(encoding="utf-8")
         self.assertLess(credits.index("#if MW_DOSSIER_SAIRA"), credits.index('H("Typeface"), N("Saira Semi Condensed")'))

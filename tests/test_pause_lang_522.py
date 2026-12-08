@@ -69,7 +69,7 @@ class PauseGates(unittest.TestCase):
         self.assertIn('printf("LANG: %s not loaded (%s, RAM %lu KB free): English text\\n"', LANG_C)
 
     def test_the_japanese_pak_does_not_fit_the_pause(self):
-        """617 KB of pak and 768 KB of atlas against 48 KB and 40 KB: the whole Japanese pak never fits the pause (its first page has a small pak of its own, tests/test_ja_pause_pak.py); it is only sized, never read, there."""
+        """617 KB of pak and 768 KB of atlas against 48 KB and 40 KB: the whole Japanese pak never fits the pause (its pages have small paks of their own, tests/test_ja_pause_pak.py); it is only sized, never read, there."""
         pak = ROOT / "assets_build" / "menu" / "dossier_fonts_ja.pak"
         if not pak.is_file():
             self.skipTest("no ja pak built")
