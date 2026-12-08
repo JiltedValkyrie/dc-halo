@@ -50,16 +50,16 @@ class GreekPak(unittest.TestCase):
         self.assertLess(cf.pack(glyphs, True)[1], cf.pack(glyphs)[1] + 1)
 
     def test_the_other_paks_keep_the_loose_pack(self):
-        """Latin, Russian and Japanese pak bytes are pinned elsewhere: only the Greek menu pak asks for dense packing."""
+        """Latin, Russian and the whole Japanese pak bytes are pinned elsewhere: only the Greek menu pak and the Japanese pause pak ask for dense packing."""
         text = (ROOT / "tools" / "assets" / "convert_fonts.py").read_text(encoding="utf-8")
-        self.assertEqual(text.count("dense=True"), 1)
+        self.assertEqual(text.count("dense=True"), 2)   # the Greek menu pak and the Japanese pause pak
         self.assertIn("exo_track=EXO2_TRACK, dense=True) for row, em in enumerate(JA_EM)]", text)
 
 
 class PauseGates(unittest.TestCase):
     def test_a_big_pak_is_refused_before_it_is_read(self):
-        gate = HUD.index("const size_t pak = font_pak_size(lang_dossier_pak());")
-        self.assertLess(gate, HUD.index("font_dossier_load(lang_dossier_pak())"))
+        gate = HUD.index("const size_t pak = font_pak_size(pak_path);")
+        self.assertLess(gate, HUD.index("font_dossier_load(pak_path)"))
         self.assertIn("if (pak > DOSSIER_PAK_RAM) {", HUD)
         self.assertIn('printf("DOSSIER: pause keeps the HUD fonts (%s is %lu KB, the pause takes %lu KB)\\n"', HUD)
 
@@ -69,7 +69,7 @@ class PauseGates(unittest.TestCase):
         self.assertIn('printf("LANG: %s not loaded (%s, RAM %lu KB free): English text\\n"', LANG_C)
 
     def test_the_japanese_pak_does_not_fit_the_pause(self):
-        """617 KB of pak and 768 KB of atlas against 48 KB and 40 KB: the Japanese pause stays English (docs/GAME_GUIDE.md); the pak is only sized, never read, there."""
+        """617 KB of pak and 768 KB of atlas against 48 KB and 40 KB: the whole Japanese pak never fits the pause (its first page has a small pak of its own, tests/test_ja_pause_pak.py); it is only sized, never read, there."""
         pak = ROOT / "assets_build" / "menu" / "dossier_fonts_ja.pak"
         if not pak.is_file():
             self.skipTest("no ja pak built")

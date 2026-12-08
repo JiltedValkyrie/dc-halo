@@ -15,8 +15,10 @@ typedef struct {
     uint16_t ascent, descent, line, count, atlas_w, atlas_h, space;
     const uint8_t *map, *glyphs, *atlas;   /* little-endian blob data (SH4 is little-endian too) */
     uint16_t packed;   /* bit FONT_WIDE (0x100): ja (F-LANG-JA, #418), a text byte >= 0x80 and the next one are one glyph index (see code_at); the low byte as below. The atlas is 4 bits a pixel (tools/assets/convert_fonts.py): 1 font_levels, 2 linear coverage (Saira: its soft edges have no place in Halo's levels) */
+    const uint8_t *ids;   /* FONT_SPARSE: count u16 glyph ids, ascending (a glyph 256 + id is the entry at that place; the entries of the map's codes carry 0xFFFF, last) */
 } font_t;
 #define FONT_WIDE 0x100u
+#define FONT_SPARSE 0x200u   /* #522 follow-up: a ja pak with only some of the glyphs (the pause's): the entries are looked up by id (ids), not by place */
 
 static font_t fonts[FONT_ALL];
 static uint8_t *owned;
@@ -36,14 +38,21 @@ static unsigned atlas_read(const font_t *f, unsigned x, unsigned y) {
 
 static int parse_font(font_t *f, const uint8_t *b, size_t size) {
     if (size < HEAD + MAP_BYTES) return -1;
-    font_t t = {rd16(b), rd16(b + 2), rd16(b + 4), rd16(b + 6), rd16(b + 8), rd16(b + 10), rd16(b + 12), 0, 0, 0, 0};
+    font_t t = {rd16(b), rd16(b + 2), rd16(b + 4), rd16(b + 6), rd16(b + 8), rd16(b + 10), rd16(b + 12), 0, 0, 0, 0, NULL};
     size_t glyph_end = HEAD + MAP_BYTES + (size_t)t.count * GLYPH_BYTES;
     t.packed = rd16(b + 14);
+    const size_t ids_at = glyph_end;
+    if (t.packed & FONT_SPARSE) glyph_end += (size_t)t.count * 2;
     size_t atlas_bytes = (size_t)(t.packed & 0xFFu ? (t.atlas_w + 1) / 2 : t.atlas_w) * t.atlas_h;
     if (glyph_end > size || atlas_bytes > size - glyph_end || !t.atlas_w) return -1;
     t.map = b + HEAD;
     t.glyphs = b + HEAD + MAP_BYTES;
     t.atlas = b + glyph_end;
+    if (t.packed & FONT_SPARSE) {
+        t.ids = b + ids_at;
+        for (unsigned g = 1; g < t.count; g++)
+            if (rd16(t.ids + g * 2) < rd16(t.ids + (g - 1) * 2)) return -1;   /* the search needs them in order */
+    }
     for (unsigned c = 0; c < 256; c++) {
         unsigned g = rd16(t.map + c * 2);
         if (g == NONE) continue;
@@ -198,13 +207,24 @@ static unsigned code_at(const font_t *f, const char **t) {
     return c;
 }
 
+/* the entry of a ja glyph id: its place in a whole pak, a search of the ids in a sparse one (a text may hold an id the pak lacks: NONE) */
+static unsigned glyph_of_id(const font_t *f, unsigned id) {
+    if (!(f->packed & FONT_SPARSE)) return id < f->count ? id : NONE;
+    unsigned lo = 0, hi = f->count;
+    while (lo < hi) {
+        const unsigned mid = (lo + hi) >> 1;
+        if (rd16(f->ids + mid * 2) < id) lo = mid + 1; else hi = mid;
+    }
+    return lo < f->count && rd16(f->ids + lo * 2) == id ? lo : NONE;
+}
+
 const font_glyph_t *font_glyph(font_id_t id, unsigned c, const uint8_t **atlas, int *atlas_w) {
     static font_glyph_t g;
     if (!usable(id)) return NULL;
     const font_t *f = &fonts[id];
     const int ghost = c < 256 && (c == (unsigned char)FONT_GHOST_LT || c == (unsigned char)FONT_GHOST_GT);
     if (ghost) c = c == (unsigned char)FONT_GHOST_LT ? '<' : '>';
-    unsigned i = c >= 256 ? (c - 256 < f->count ? c - 256 : NONE) : rd16(f->map + c * 2);
+    unsigned i = c >= 256 ? glyph_of_id(f, c - 256) : rd16(f->map + c * 2);
     if (i == NONE) i = rd16(f->map + '?' * 2);
     if (i == NONE) return NULL;
     const uint8_t *p = f->glyphs + i * GLYPH_BYTES;
@@ -219,6 +239,18 @@ const font_glyph_t *font_glyph(font_id_t id, unsigned c, const uint8_t **atlas, 
     if (atlas) *atlas = f->atlas;
     if (atlas_w) *atlas_w = f->atlas_w;
     return &g;
+}
+
+int font_has_text(font_id_t id, const char *text) {
+    if (!usable(id)) return 0;
+    const font_t *f = &fonts[id];
+    if (!(f->packed & FONT_SPARSE)) return 1;   /* a whole pak: a missing glyph is the '?' as it always was */
+    for (; text && *text; text++) {
+        if (*text == '\n') continue;
+        const unsigned c = code_at(f, &text);
+        if ((c >= 256 ? glyph_of_id(f, c - 256) : rd16(f->map + c * 2)) == NONE) return 0;
+    }
+    return 1;
 }
 
 int font_width(font_id_t id, const char *text) {

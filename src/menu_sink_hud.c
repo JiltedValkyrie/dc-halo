@@ -97,7 +97,7 @@ void menu_hud_dossier_palette(void) {
     for (unsigned n = 0; n < 16; n++) pvr_set_pal_entry(DOSSIER_PAL_BANK * 16 + n, wide ? (n * 17u) << 24 | 0x00ffffffu : n << 12 | 0x0fffu);   /* linear coverage */
 }
 
-int menu_hud_dossier_open(int paused) {
+int menu_hud_dossier_open(int paused, const char *pak_path) {
     const uint64_t start = timer_ms_gettime64();
     const size_t before = pvr_mem_available(), ram = dossier_free_ram();
     if (ram < DOSSIER_PAK_RAM + DOSSIER_UPLOAD_RAM + DOSSIER_RAM_FLOOR) {   /* RAM first: the pak is read before the VRAM upload */
@@ -106,13 +106,13 @@ int menu_hud_dossier_open(int paused) {
         menu_hud_dossier_close();
         return -1;
     }
-    const size_t pak = font_pak_size(lang_dossier_pak());   /* #522: sized before it is read; the Japanese pak (617 KB, 768 KB of atlas) never fits the pause: no read, no hitch */
+    const size_t pak = font_pak_size(pak_path);   /* #522: sized before it is read; the whole Japanese pak (617 KB, 768 KB of atlas) never fits the pause: no read, no hitch (the pause has its own: lang_pause_pak) */
     if (pak > DOSSIER_PAK_RAM) {
-        printf("DOSSIER: pause keeps the HUD fonts (%s is %lu KB, the pause takes %lu KB)\n", lang_dossier_pak() + 4, (unsigned long)(pak / 1024), (unsigned long)(DOSSIER_PAK_RAM / 1024));
+        printf("DOSSIER: pause keeps the HUD fonts (%s is %lu KB, the pause takes %lu KB)\n", pak_path + 4, (unsigned long)(pak / 1024), (unsigned long)(DOSSIER_PAK_RAM / 1024));
         menu_hud_dossier_close();
         return -1;
     }
-    if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX || font_dossier_load(lang_dossier_pak()) ||
+    if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX || font_dossier_load(pak_path) ||
         dossier_upload(&dossier_atlas[0], FONT_DOSSIER_TITLE) || dossier_upload(&dossier_atlas[1], FONT_DOSSIER_TEXT) || dossier_upload(&dossier_atlas[2], FONT_DOSSIER_SMALL)) {
         printf("DOSSIER: pause keeps the HUD fonts (VRAM %lu KB free)\n", (unsigned long)(pvr_mem_available() / 1024));
         menu_hud_dossier_close();
@@ -156,7 +156,7 @@ void menu_hud_dossier_close(void) { mw_dossier_loaded = 0; }
 #if SERIAL_VERBOSE
 uintptr_t menu_hud_dossier_atlas(int i, uint32_t *bytes) { (void)i; *bytes = 0; return 0; }
 #endif
-int menu_hud_dossier_open(int paused) { (void)paused; return -1; }
+int menu_hud_dossier_open(int paused, const char *pak_path) { (void)paused; (void)pak_path; return -1; }
 void menu_hud_dossier_palette(void) {}
 #endif
 
@@ -174,17 +174,24 @@ void menu_hud_text_f(mw_font_t font, int x, float baseline, const char *s, uint3
     hud_text((float)x, baseline - 14.0f * (float)pct / 100.0f, s, (float)pct / 150.0f, 100, argb);
 }
 
+/* The pause pak of Japanese holds only the glyphs of the pause page (tools/assets/ja_pause_paks.py): a text with another glyph, the level's objective, is drawn and measured
+ * whole by the HUD fonts and the level's glyph pool. The other paks hold every glyph a text can have. */
+static int dossier_covers(mw_font_t font, const char *s) {
+    int pct = 100;
+    return font_has_text(menu_page_font(font, &pct), s);
+}
+
 static void hud_line(void *user, mw_font_t font, int x, int baseline, const char *s, uint32_t argb, int pct) {
     (void)user;
 #if MW_DOSSIER_SAIRA
-    if (mw_dossier_text()) { dossier_text(font, x, (float)baseline, s, argb, pct); return; }
+    if (mw_dossier_text() && dossier_covers(font, s)) { dossier_text(font, x, (float)baseline, s, argb, pct); return; }   /* else the HUD's own glyphs: a text the Japanese pause pak lacks a glyph of (the objective) */
 #endif
     menu_hud_text_f(font, x, (float)baseline, s, argb, pct);
 }
 
 static int hud_width(void *user, mw_font_t font, const char *s, int pct) {
     (void)user;
-    if (mw_dossier_text()) { const font_id_t id = menu_page_font(font, &pct); return font_width_scaled(id, s, pct); }
+    if (mw_dossier_text() && dossier_covers(font, s)) { const font_id_t id = menu_page_font(font, &pct); return font_width_scaled(id, s, pct); }
     return font == MW_FONT_SMALL ? font_width_scaled(FONT_SMALL, s, pct) : (int)(hud_text_width(s, (float)pct / 150.0f) + 0.5f);
 }
 

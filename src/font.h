@@ -28,6 +28,7 @@ int font_dossier_load(const char *path);           /* F-DOSSIER-SAIRA: 0 = ok; n
 void font_dossier_free(void);
 const uint8_t *font_atlas(font_id_t id, int *w, int *h);   /* the raw atlas of a packed font (its row is (w + 1) / 2 bytes), for a PVR copy */
 int font_dossier_ready(void);
+int font_has_text(font_id_t id, const char *text);   /* a sparse pak (the Japanese pause's, some of the glyphs): every character of text has its own glyph in it; a whole pak: always 1 */
 int font_hud_ru_load(const char *path);            /* O3: hud_fonts_ru.pak into FONT_HUD_RU_*: 0 = ok; hud.c reads it while it builds the RU atlas, then frees it */
 void font_hud_ru_free(void);
 

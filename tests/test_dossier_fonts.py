@@ -157,7 +157,7 @@ class Lifetime(unittest.TestCase):
 
     def test_one_font_per_page(self):
         self.assertEqual(SINK.count("menu_page_font(font, &scale_pct)"), 2)
-        self.assertEqual(HUD.count("menu_page_font(font, &pct)"), 2)
+        self.assertEqual(HUD.count("menu_page_font(font, &pct)"), 3)   # the draw, the width and the coverage test (dossier_covers)
 
     def test_pause_opens_and_closes(self):
         body = LEVEL[LEVEL.index("static int resident_pause(void) {"):]
@@ -178,16 +178,16 @@ class Lifetime(unittest.TestCase):
         self.assertLessEqual(DOSSIER_PAK_BYTES, 48 * 1024)   # DOSSIER_PAK_RAM
         self.assertIn("#define DOSSIER_PAK_RAM (48u * 1024u)", HUD)
         self.assertIn("#define DOSSIER_UPLOAD_RAM (16u * 1024u)", HUD)   # 256 x 128 / 2
-        open_fn = HUD[HUD.index("int menu_hud_dossier_open(int paused) {"):]
+        open_fn = HUD[HUD.index("int menu_hud_dossier_open(int paused, const char *pak_path) {"):]
         guard = open_fn.index("if (ram < DOSSIER_PAK_RAM + DOSSIER_UPLOAD_RAM + DOSSIER_RAM_FLOOR) {")
         self.assertLess(guard, open_fn.index("font_dossier_load("))
         self.assertIn("DOSSIER: pause keeps the HUD fonts (RAM %lu KB free, %lu KB needed)", open_fn[guard:open_fn.index("font_dossier_load(")])
-        self.assertIn("menu_hud_dossier_open(0);", LEVEL)   # the match: the game runs
+        self.assertIn("menu_hud_dossier_open(0, lang_dossier_pak());", LEVEL)   # the match: the game runs
         self.assertIn("DOSSIER: pause fonts freed, VRAM %lu KB free", HUD)   # the boot check: freed equals the open row before
         self.assertIn("if (bytes > DOSSIER_VRAM_MAX - dossier_vram) return -1;", HUD)
-        self.assertIn("{ render_drain(); refused = menu_hud_dossier_open(1) != 0; }", LEVEL)
+        self.assertIn("{ render_drain(); refused = menu_hud_dossier_open(1, pak) != 0; }", LEVEL)
         self.assertIn("#define DOSSIER_RESERVE (448u * 1024u)", HUD)
-        self.assertIn("if (mw_dossier_text()) { dossier_text(", HUD)
+        self.assertIn("if (mw_dossier_text() && dossier_covers(font, s)) { dossier_text(", HUD)
 
     def test_palette_bank_is_free(self):
         for name in SRC.iterdir():
@@ -208,7 +208,7 @@ class Lifetime(unittest.TestCase):
         body = body[:body.index("\n}\n")]
         self.assertIn("if (!mw_dossier_loaded) return;", body)
         self.assertIn("(n * 17u) << 24 | 0x00ffffffu : n << 12 | 0x0fffu", body)
-        opener = HUD[HUD.index("int menu_hud_dossier_open(int paused) {"):]
+        opener = HUD[HUD.index("int menu_hud_dossier_open(int paused, const char *pak_path) {"):]
         self.assertIn("mw_dossier_loaded = 1;\n    menu_hud_dossier_palette();", opener[:opener.index("\n}\n")])
         self.assertIn("void menu_hud_dossier_palette(void) {}", HUD)   # MW_DOSSIER_SAIRA 0
         calls = [m.start() for m in re.finditer(r"pvr_set_pal_format\(", LEVEL)]
@@ -233,10 +233,10 @@ class Lifetime(unittest.TestCase):
         header = (SRC / "menu_widgets.h").read_text(encoding="utf-8", errors="replace")
         self.assertIn("#define MW_DOSSIER_SAIRA 1", header)
         self.assertIn("const int want = MW_DOSSIER_SAIRA;", MAIN)
-        self.assertIn("const int want = MW_DOSSIER_SAIRA && open;", LEVEL)
+        self.assertIn("lang_pause_pak(pause_menu && pause_menu->page == PAGE_PAUSE) : NULL;   /* UI-11: both themes */", LEVEL)
         self.assertIn("#define DOSSIER_ATLASES 3", HUD)
         self.assertIn("#define DOSSIER_VRAM_MAX (40u * 1024u)", HUD)
-        self.assertIn("int menu_hud_dossier_open(int paused) { (void)paused; return -1; }", HUD)
+        self.assertIn("int menu_hud_dossier_open(int paused, const char *pak_path) { (void)paused; (void)pak_path; return -1; }", HUD)
 
     def test_the_pak_and_its_credit_ship_with_the_flag(self):
         # F-DOSSIER-SAIRA-DISC (Lead 11-03): MW_DOSSIER_SAIRA 0 writes no dossier_fonts.pak, stages none (23,422 B off the disc) and rolls no Saira credit
@@ -247,7 +247,7 @@ class Lifetime(unittest.TestCase):
         self.assertIn("    if dossier_ships():\n        print(f\"DOSSIER fonts: {DOSSIER_OUT} ({write_pak(DOSSIER_OUT,", conv)
         stage = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
         stage = stage[stage.index("def stage_a10_disc("):stage.index("def main(")]
-        self.assertIn("skip = RETIRED_MENU_FILES + switched_off + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name))", stage)   # H3: the Russian pak goes with it
+        self.assertIn("skip = RETIRED_MENU_FILES + switched_off + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name, convert_fonts.DOSSIER_JA_PAUSE_OUT.name))", stage)   # H3: the Russian pak goes with it
         self.assertIn("f.name not in skip:", stage)
         credits = (SRC / "credits_text.c").read_text(encoding="utf-8")
         self.assertLess(credits.index("#if MW_DOSSIER_SAIRA"), credits.index('H("Typeface"), N("Saira Semi Condensed")'))

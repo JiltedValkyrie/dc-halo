@@ -2899,7 +2899,7 @@ static void mp_fonts_open(void) {
     if (mp_fonts_tried || mw_dossier_loaded) return;
     mp_fonts_tried = 1;
     render_drain();   /* no upload under a frame in flight */
-    menu_hud_dossier_open(0);   /* its own serial row: loaded, or refused with the free KB; the game runs: the full reserve stays */
+    menu_hud_dossier_open(0, lang_dossier_pak());   /* its own serial row: loaded, or refused with the free KB; the game runs: the full reserve stays */
 }
 static void mp_fonts_close(void) {
     mp_fonts_tried = 0;
@@ -33683,17 +33683,25 @@ static void vram_check(const char *why, int summary) {
 static void pause_lang_sync(int open) {
     if (!open) lang_table_close();
     else if (mw_dossier_loaded) { if (mp_mode) lang_table_open(); else lang_table_open_paused(); }   /* #522: a campaign pause freezes the game: its own floor, the pak passed its gate; a match runs on behind its pause: the full floor */
+    else lang_table_close();   /* no pak (Japanese on a page the small pak does not hold): English text, not the table over the Halo fonts; the table comes back with the pak */
 }
+/* The pak the pause draws with: a page of the campaign's pause (lang_pause_pak: Japanese has a small pak for PAGE_PAUSE only). A page change closes the pak of the last one and
+ * opens the next page's (one 34 KB read and a 40 KB upload, the game is frozen). */
 static void pause_fonts_sync(int open) {
     static int refused;
     if (mp_mode) { pause_lang_sync(open); return; }   /* F-MP-SAIRA: a match holds its own copy (mp_fonts_open .. mp_fonts_close); its pause never loads or frees it (campaign: mp_mode is 0, folds away) */
-    const int want = MW_DOSSIER_SAIRA && open;   /* UI-11: both themes */
+    static const char *loaded_pak;   /* the pak of the last frame (a page change swaps it) */
+    const char *pak = open && MW_DOSSIER_SAIRA ? lang_pause_pak(pause_menu && pause_menu->page == PAGE_PAUSE) : NULL;   /* UI-11: both themes */
+    const int want = pak != NULL;
     const int closing = !want && mw_dossier_loaded;   /* #263 VRAM CHECK: the sums before the pause atlases land and after they go */
+    if (loaded_pak && loaded_pak != pak && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* the page changed to one with another pak: this one goes, that one comes */
+    if (loaded_pak != pak) refused = 0;
     if (want && !mw_dossier_loaded && !refused) vram_check("pause open", 0);
-    if (want && !mw_dossier_loaded && !refused) { render_drain(); refused = menu_hud_dossier_open(1) != 0; }   /* no upload under a frame in flight */
+    if (want && !mw_dossier_loaded && !refused) { render_drain(); refused = menu_hud_dossier_open(1, pak) != 0; }   /* no upload under a frame in flight */
     else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* both TA banks may still hold the atlases */
     if (closing) vram_check("pause close", 1);
     if (!open) refused = 0;
+    loaded_pak = pak;
     pause_lang_sync(open);
 }
 

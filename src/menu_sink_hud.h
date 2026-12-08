@@ -16,7 +16,7 @@ void menu_hud_sink_grad(mw_sink_t *sink, menu_hud_t *state, menu_hud_rect_fn rec
 /* The same text at a fractional baseline (sub-pixel scrolling). */
 void menu_hud_text_f(mw_font_t font, int x, float baseline, const char *s, uint32_t argb, int pct);
 /* F-DOSSIER-SAIRA: dossier_fonts.pak and its two 4 bit atlases, only while a pause page is open (RAM and VRAM back to the byte on close). Refused (no pak, no heap, VRAM under the reserve): -1, the HUD fonts, one serial line. The caller waits for the PVR before close. */
-int menu_hud_dossier_open(int paused);   /* paused 1 (#201): the gate is the atlases + 64 KB (a paused game uploads nothing, the close gives it back); 0 (a match, the game runs): the reserve + the atlases */
+int menu_hud_dossier_open(int paused, const char *pak_path);   /* pak_path: lang_pause_pak() or lang_dossier_pak() */   /* paused 1 (#201): the gate is the atlases + 64 KB (a paused game uploads nothing, the close gives it back); 0 (a match, the game runs): the reserve + the atlases */
 void menu_hud_dossier_close(void);
 #if SERIAL_VERBOSE
 uintptr_t menu_hud_dossier_atlas(int i, uint32_t *bytes);   /* #263 VRAM CHECK: pause atlas i (0..2), 0 none */

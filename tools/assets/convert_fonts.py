@@ -23,6 +23,8 @@ tools/assets/build_map.py never stages one (23,422 B off the disc); the credits'
 And the subtitle rows (F-SUBTITLES, src/subtitles.c): assets_build/menu/subtitle_font_latin.pak and subtitle_font_ru.pak, one row each, the bytes >= 0x80 only
 (ASCII draws from the HUD's large font atlas), packed 2: the Latin row is the large font's own Latin-1 glyphs (its level index as linear coverage, as the HUD
 atlas reads it), the Russian row Exo 2 SemiBold (600) at em 19 by CP1251 byte (Gouache 2026-11-13: x-height 10 as the large font's, cap 14).
+And assets_build/menu/ja_pause.pak (#522 follow-up): the Japanese pause page's own pak, three rows like dossier_fonts_ja.pak but only the glyphs tools/assets/ja_pause_pages.json lists (86) and the
+ASCII A and B; header packed bit 0x200: the glyph ids follow the glyph table (u16 each, ascending, 0xFFFF for the ASCII entries), src/font.c looks a glyph up by id. Packed dense (the 40 KB of the pause).
 Pen model: draw the glyph at (pen_x - origin_x, baseline_y - origin_y), then pen_x += advance.
 """
 import argparse
@@ -171,7 +173,7 @@ def ru_codes(row, text=None):
             + [(c, ch, None) for c, ch in RU_NAME_GLYPHS] + [(c, ch, (PLEX_JP, JA_EM[row])) for c, ch in (*(JA_NAME_PLEX_RU if row < 2 else ()), *EL_NAME_LAMBDA_RU)])
 
 
-def build_saira(path, size, track, codes=None, weight=EXO2_WEIGHT, wide=False, exo_track=None, dense=False):
+def build_saira(path, size, track, codes=None, weight=EXO2_WEIGHT, wide=False, exo_track=None, dense=False, sparse=False):
     """One font blob of a TTF at em `size`: PIL's BASIC layout, rounded advance + track. codes: (byte, character, Exo 2 em or None for this TTF), default
     the Latin pak's row. The line metrics are always this TTF's: another face's letters never widen a row."""
     from PIL import Image, ImageDraw, ImageFont
@@ -213,7 +215,10 @@ def build_saira(path, size, track, codes=None, weight=EXO2_WEIGHT, wide=False, e
                 x, n = gx + col, (px[row * w + col] + 8) // 17
                 atlas[(gy + row) * (ATLAS_W // 2) + x // 2] |= n << 4 if x & 1 else n
     space = glyphs[0][2][3]
-    return struct.pack("<8H", asc, desc, asc + desc, len(glyphs), ATLAS_W, height, space, 2 | (0x100 if wide else 0)) + struct.pack("<256H", *mapping) + bytes(table) + bytes(atlas)
+    ids = b""
+    if sparse:   # src/font.c FONT_SPARSE: the ja ids of the entries, ascending, the entries of the map's codes (ASCII) last as 0xFFFF
+        ids = struct.pack(f"<{len(glyphs)}H", *[g[2][0] - 256 if g[2][0] >= 256 else NONE for g in glyphs])
+    return struct.pack("<8H", asc, desc, asc + desc, len(glyphs), ATLAS_W, height, space, 2 | (0x100 if wide else 0) | (0x200 if sparse else 0)) + struct.pack("<256H", *mapping) + bytes(table) + ids + bytes(atlas)
 
 
 def subtitle_latin(large):
@@ -318,6 +323,25 @@ def ja_glyph_pak(charset, ids, ttf=PLEX_JP):
 LANG_EL_JSON = ROOT / "src" / "lang_el.json"
 DOSSIER_JA_OUT = OUT.with_name("dossier_fonts_ja.pak")   # F-LANG-JA (#418): the Japanese menu / pause rows, 2-byte glyph codes (build_ja_pak), only with src/lang_ja.json
 LANG_JA_JSON = ROOT / "src" / "lang_ja.json"
+JA_PAUSE_PAGES = ROOT / "tools" / "assets" / "ja_pause_pages.json"   # {pak name: {"glyphs": the Japanese characters, "ascii": the ASCII characters}}: what the pause pages draw (tools/assets/ja_pause_paks.py reads it off the real menu)
+DOSSIER_JA_PAUSE_OUT = OUT.with_name("ja_pause.pak")   # the pause menu's own Japanese pak (#522 follow-up): the pause page and its confirm card, 3 rows, sparse, dense-packed
+
+
+def build_ja_pause_pak(json_path=LANG_JA_JSON, pages=JA_PAUSE_PAGES, name="pause"):
+    """The pause page's Japanese pak: only the glyphs the page and its confirm card draw (`pages`), by glyph id as in the whole pak (ja_charset), so the one menu table serves both.
+    Sparse (src/font.c FONT_SPARSE: the ids ascending, then the ASCII of the map) and packed dense: the three atlases pad to 128 + 128 + 64 rows, the pause's 40 KB of VRAM.
+    Returns (blobs, glyph count, ASCII count)."""
+    charset = ja_charset_of(json_path)
+    page = json.loads(Path(pages).read_text(encoding="utf-8"))[name]
+    ids = sorted({charset.index(ch) for ch in page["glyphs"]})   # a character the table lacks raises: the page was made for another table
+    ascii_chars = sorted(set(page["ascii"]))
+    blobs = []
+    for row, em in enumerate(JA_EM):
+        codes = [(256 + i, charset[i], None) for i in ids] + [(ord(c), c, EXO2_EM[row]) for c in ascii_chars]
+        blobs.append(build_saira(PLEX_JP, em, JA_TRACK, codes=codes, weight=JA_WEIGHT, wide=True, dense=True, sparse=True))
+    return blobs, len(ids), len(ascii_chars)
+
+
 DOSSIER_EL_OUT = OUT.with_name("dossier_fonts_el.pak")   # F-LANG-EL (#420): the Greek menu / pause rows by cp1253 byte
 EL_TRACK = 0   # px on every Greek advance (Gouache 2026-11-16: Plex Sans Greek proportional, track 0 first)
 EL_NAME = "ΕΛΛΗΝΙΚΑ"   # the language's own name in cp1253
@@ -397,6 +421,8 @@ def outputs():
             out.append(DOSSIER_EL_OUT)
         if LANG_JA_JSON.is_file():
             out.append(DOSSIER_JA_OUT)
+            if JA_PAUSE_PAGES.is_file():
+                out.append(DOSSIER_JA_PAUSE_OUT)
     if LANG_RU_JSON.is_file():
         out.append(HUD_RU_OUT)
     if LANG_EL_JSON.is_file():
@@ -408,7 +434,7 @@ def outputs():
 def stamp(map_name):
     """What the paks are made from: {repo path: sha16 or None}, the map and the disc image setting."""
     import step_stamps
-    paths = [*step_stamps.source_closure(["tools/assets/convert_fonts.py"]), MENU_WIDGETS_H, LANG_RU_JSON, LANG_EL_JSON, LANG_JA_JSON, EXO2, PLEX_EL, PLEX_JP,
+    paths = [*step_stamps.source_closure(["tools/assets/convert_fonts.py"]), MENU_WIDGETS_H, LANG_RU_JSON, LANG_EL_JSON, LANG_JA_JSON, JA_PAUSE_PAGES, EXO2, PLEX_EL, PLEX_JP,
              *sorted(SAIRA.glob("*.ttf"))]   # LANG_JA_JSON / PLEX_JP: lang_ja_hud.bin (build_ja_pak), LANG_EL_JSON / PLEX_EL: the Greek paks (Parity 2026-11-29)
     def rel(p):
         p = Path(p)
@@ -466,6 +492,9 @@ def main():
         if LANG_JA_JSON.is_file():   # F-LANG-JA
             ja, glyphs = build_ja_pak(LANG_JA_JSON)
             print(f"DOSSIER fonts JA: {DOSSIER_JA_OUT} ({write_pak(DOSSIER_JA_OUT, ja)} bytes, {glyphs} glyphs)")
+            if JA_PAUSE_PAGES.is_file():
+                pause, glyphs, asc = build_ja_pause_pak()
+                print(f"DOSSIER fonts JA pause: {DOSSIER_JA_PAUSE_OUT} ({write_pak(DOSSIER_JA_PAUSE_OUT, pause)} bytes, {glyphs} glyphs + {asc} ASCII)")
         if LANG_EL_JSON.is_file():   # F-LANG-EL
             print(f"DOSSIER fonts EL: {DOSSIER_EL_OUT} ({write_pak(DOSSIER_EL_OUT, build_el_pak())} bytes)")
     else:

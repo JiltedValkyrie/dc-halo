@@ -75,6 +75,7 @@ int lang_table_open_paused(void);        /* #522: the same inside a pause, again
 void lang_table_close(void);             /* the table freed and English text; the language in use stays */
 size_t lang_table_release(void);         /* menu_buffers owner: lang_table_close, the bytes it freed */
 const char *lang_dossier_pak(void);      /* the menu / pause Saira pak of the language in use: Russian has its own (Cyrillic, CP1251 map) */
+const char *lang_pause_pak(int pause_page);   /* the pak a pause page draws with: Japanese has a small one for the pause page itself (ja_pause.pak, 86 glyphs) and none for the pages under it (English); the other languages: lang_dossier_pak */
 int lang_dossier_changed(const char **loaded);   /* #431: 1 when the pak in use is not *loaded (a LANGUAGE switch to or from any language with its own pak); *loaded takes it */
 enum { LANG_MODE_CAMPAIGN, LANG_MODE_FIREFIGHT, LANG_MODE_OUTPOST };   /* lang_level_open's mode: which B file (lang_<code>_ff.bin, lang_<code>_op.bin) */
 /* D2: the level's tables, read after the level's load (before the HEAP row): H, T (map_dir/lang_<code>.bin), B for a FIREFIGHT or OUTPOST mode. Each keeps

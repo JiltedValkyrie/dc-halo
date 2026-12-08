@@ -1461,9 +1461,9 @@ def stage_a10_disc():
     import convert_fonts
     sys.path.insert(0, str(ROOT / "tools"))
     import lang_strings
-    off = {"ja": (convert_fonts.DOSSIER_JA_OUT.name,), "el": (convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.HUD_EL_OUT.name, convert_fonts.SUBTITLE_EL_OUT.name)}
+    off = {"ja": (convert_fonts.DOSSIER_JA_OUT.name, convert_fonts.DOSSIER_JA_PAUSE_OUT.name), "el": (convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.HUD_EL_OUT.name, convert_fonts.SUBTITLE_EL_OUT.name)}
     switched_off = tuple(n for c in lang_strings.disabled_codes() for n in off.get(c, ()))   # LANG_DISABLED_MASK: those fonts stay in assets_build, off the disc
-    skip = RETIRED_MENU_FILES + switched_off + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name))
+    skip = RETIRED_MENU_FILES + switched_off + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name, convert_fonts.DOSSIER_JA_PAUSE_OUT.name))
     for f in (B / "menu").glob("*"):
         if f.is_file() and disc_file(f) and f.name not in skip:
             copy(f, DISC / f.name)

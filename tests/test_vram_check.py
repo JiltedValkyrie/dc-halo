@@ -35,7 +35,7 @@ class VramCheck(unittest.TestCase):
 
     def test_hooks(self):
         sync = body(LEVEL, "static void pause_fonts_sync(int open) {")
-        self.assertLess(sync.index('vram_check("pause open", 0);'), sync.index("refused = menu_hud_dossier_open(1) != 0;"))
+        self.assertLess(sync.index('vram_check("pause open", 0);'), sync.index("refused = menu_hud_dossier_open(1, pak) != 0;"))
         self.assertGreater(sync.index('if (closing) vram_check("pause close", 1);'), sync.index("menu_hud_dossier_close();"))
         self.assertIn('if(!first_frame && ++vram_frames%VRAM_WATCH_FRAMES==0) vram_check("scene",0);', LEVEL)
         self.assertIn("    vram_check_forget();   /* #263: the watched addresses go with the pool's textures */\n    unload_bsp();", LEVEL)
