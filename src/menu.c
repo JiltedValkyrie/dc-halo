@@ -1579,7 +1579,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_SILENT;
     }
     if (m->page != PAGE_TITLE) m->code_pos = 0;
-    else if (!menu_dev_image && pressed) {   /* DEBUG MODE unlock (DEPARTURE, not OpenCE; her ask 2026-10-28, so a release player can report issues): the code on the PRESS START screen only. One new press a step; a wrong press starts over (and counts as the first step when it is one). The last UP plays the accept sound and stays on the title (no START in the code: the player presses it once, to go on). Session only: the next boot is a release again. */
+    else if (SERIAL_VERBOSE && !menu_dev_image && pressed) {   /* DEBUG MODE unlock (DEPARTURE, not OpenCE): the code on the PRESS START screen only. One new press a step; a wrong press starts over (and counts as the first step when it is one). The last UP plays the accept sound and stays on the title (no START in the code: the player presses it once, to go on). Session only: the next boot is a release again.
+         * F-DEBUG-CODE-RELEASE: only a PARITYTEST image (SERIAL_VERBOSE) takes the code. On a release or tester image the block compiles out, menu_dev_image stays 0, every debug gate
+         * stays shut, and menu_sanitize / vmu_screen_effective read a save's debug values as off. */
         static const unsigned code[] = { INPUT_UP, INPUT_UP, INPUT_DOWN, INPUT_DOWN, INPUT_UP, INPUT_UP, INPUT_UP, INPUT_UP };
         const unsigned steps = (unsigned)(sizeof(code) / sizeof(code[0]));
         if (pressed == code[m->code_pos]) {

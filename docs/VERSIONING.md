@@ -103,7 +103,7 @@ available) is never written by a build; a short file or no file is also a releas
 `tools/promote_image.py` (copied numbered image to `out/halo-dce.cdi`, patched flag to `RELS`) is gone: every image already `RELS`, nothing to do.
 Sent to Recycle Bin on her yes, 2026-10-28; git history has it.
 
-Release player can still turn debug menu on for one session (her ask 2026-10-28, so issues can be reported): on the PRESS START title, UP UP DOWN DOWN UP UP UP UP (keyboard: arrows). Last UP plays accept sound, title stays; START goes on as usual, "Debug Mode" shows next to build. Wrong press restarts code; works on title only; next boot is release again (`src/menu.c` update, `tests/menu_test.c`).
+PARITYTEST image only (F-DEBUG-CODE-RELEASE: release and tester image, code do nothing): debug menu on for one session: on the PRESS START title, UP UP DOWN DOWN UP UP UP UP (keyboard: arrows). Last UP plays accept sound, title stays; START goes on as usual, "Debug Mode" shows next to build. Wrong press restarts code; works on title only; next boot is release again (`src/menu.c` update, `tests/debug_code_test.c`).
 
 ## Build number rules
 

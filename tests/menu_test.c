@@ -84,44 +84,7 @@ int main(void) {
         menu_update(&f, INPUT_RIGHT, 5070); assert(f.video.campaign_fov == VIDEO_FOV_MAX);
     }
 
-    { /* DEBUG MODE code on the title: up up down down up up up up (the last UP unlocks; START afterwards enters the menu as usual). */
-        menu_t c; menu_init(&c);
-        menu_dev_image = 0;
-        static const unsigned code[] = { INPUT_UP, INPUT_UP, INPUT_DOWN, INPUT_DOWN, INPUT_UP, INPUT_UP, INPUT_UP, INPUT_UP };
-        for (int i = 0; i < 7; i++) assert(tap(&c, code[i]) == MENU_SILENT);
-        assert(!menu_dev_image && c.page == PAGE_TITLE);
-        assert(tap(&c, code[7]) == MENU_ACCEPT && menu_dev_image && c.page == PAGE_TITLE);   /* the last UP: the accept sound, still on the title */
-        assert(tap(&c, INPUT_ACCEPT) == MENU_ACCEPT && c.page == PAGE_SCHEME_ASK);   /* START then goes on as usual */
-        menu_dev_image = 0;
-        /* a wrong press starts over; the first step counts again; another page never counts */
-        menu_init(&c);
-        tap(&c, INPUT_UP); tap(&c, INPUT_UP); tap(&c, INPUT_LEFT);
-        for (int i = 2; i < 8; i++) tap(&c, code[i]);
-        assert(!menu_dev_image);   /* UP UP LEFT then the last 6 steps: no unlock */
-        menu_init(&c);
-        tap(&c, INPUT_UP); tap(&c, INPUT_UP); tap(&c, INPUT_LEFT);
-        for (int i = 0; i < 8; i++) tap(&c, code[i]);
-        assert(menu_dev_image && c.page == PAGE_TITLE);   /* a wrong press, then the whole code: unlocks */
-        menu_dev_image = 0;
-        menu_init(&c);
-        tap(&c, INPUT_UP); tap(&c, INPUT_UP); tap(&c, INPUT_DOWN); tap(&c, INPUT_UP);   /* the wrong UP is step 1 again */
-        for (int i = 1; i < 8; i++) tap(&c, code[i]);
-        assert(menu_dev_image);
-        assert(menu_settings_rows(&c) == SETTINGS_ROWS + 1);   /* the DEBUG row is there */
-        menu_dev_image = 0;
-        menu_init(&c);
-        for (int i = 0; i < 7; i++) tap(&c, code[i]);
-        menu_update(&c, 0, now += 20);
-        menu_update(&c, INPUT_UP | INPUT_LEFT, now += 20);   /* two buttons at once, not the code's last UP */
-        assert(c.code_pos == 0 && !menu_dev_image);
-        menu_init(&c); c.page = PAGE_MAIN;
-        for (int i = 0; i < 8; i++) tap(&c, code[i]);
-        assert(!menu_dev_image);
-        menu_init(&c);
-        for (int i = 0; i < 7; i++) tap(&c, code[i]);
-        c.page = PAGE_MAIN; menu_update(&c, 0, now += 20); c.page = PAGE_TITLE;
-        assert(c.code_pos == 0);
-    }
+    /* The DEBUG MODE code on the title: tests/debug_code_test.c (F-DEBUG-CODE-RELEASE), built as a release and as a PARITYTEST image. */
 
     menu_t m;
     menu_init(&m);
