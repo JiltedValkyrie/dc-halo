@@ -154,7 +154,13 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("#define BALL_IN_HAND() ((skull_held && skull_world_ok() && skull_art_model >= 0) || MP_BALL_HELD())", level)
         self.assertIn("weapon_melee_begin_with(&weapon,zoom_level>=0,SKULL_IN_HAND() ? &skull_melee : &ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0)", level)
         self.assertIn("(!MP_CARRYING() || MP_BALL_HELD())", level)   # the flag refuses a melee, the ball does not (CE ball tag: prevents melee not set)
-        self.assertIn("&& !MP_CARRYING() && (gameplay.player.grenades", level)   # the grenade refusal stays for the Oddball ball and the flag (CE bit 6); the campaign skull throws (her design 2026-11-14)
+        throw = level[level.index("if(((co.pressed>>ACT_GRENADE)&1)"):]
+        throw = throw[:throw.index(" && player_throw_begin())")]
+        self.assertIn("&& !MP_CARRYING() &&", throw)   # the grenade refusal stays for the Oddball ball and the flag (CE bit 6); the campaign skull throws (her design 2026-11-14)
+        self.assertIn("&& (gameplay.player.grenades || gameplay.player.plasma_grenades) &&", throw)
+        hold = "!(reload_light_shared && ((co.held>>ACT_RELOAD)&1) && (swap_slot>=0 || skull_offer || skull_held || swap_latched || control_latch))"
+        self.assertIn(hold, throw)   # #516: holding RELOAD to swap or pick up (a held skull included) is not a throw
+        self.assertNotIn("skull_held", throw.replace(hold, ""))   # outside that hold a held skull refuses no throw of its own
         self.assertIn("if(skull_held && gameplay.player.dead) skull_drop(feet);", level)   # death drops it
         entry = level[level.index("    if (skull_held && !skull_head_start()) {   /* #33: a seat is not on foot"):]
         self.assertLess(entry.index("skull_drop(stood);"), entry.index("player_vehicle = vi; player_seat = seat;"))   # entering a vehicle puts the skull down first

@@ -163,7 +163,7 @@ class LevelWiring(unittest.TestCase):
         # 2026-10-27: the viewer's Cortana RIM pass was removed on her verdict (no rim_pass left)
         self.assertNotIn("cortana_shade.rim_pass", regions)
         env = function("draw_env_part")
-        self.assertLess(env.index("pose_part_culled(m, mesh ? (mesh == 2 ? alt2 : alt1) : part)"), env.index("pvr_prim(&header"))
+        self.assertLess(env.index("pose_part_culled(m, mesh ? alt1 : part)"), env.index("pvr_prim(&header"))
         ring = function("draw_ring_part")
         self.assertLess(ring.index("pose_part_culled(m, part)"), ring.index("pvr_prim(&header"))
         matcap = function("draw_matcap_part")

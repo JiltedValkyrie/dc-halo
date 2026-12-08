@@ -435,6 +435,8 @@ int main(int argc, char **argv) {
     hook_setup();
     printf("B %s chunks=%u vertices=%u materials=%u clusters=%u wound=%d strips=%d cone=%d owner=%d pvs=%d\n", argv[1], counts[2], counts[3], counts[0], counts[1],
            bsp_wound, bsp_strips, chunk_cone != NULL, chunk_owner != NULL, pvs_rows != NULL);
+    if (!counts[2])   /* a set without surfaces (d40_space, convert_bsp.py convert_set): no chunk to stand in or draw, nothing on the vertex path */
+        return 0;
     if (bench_reps > 0) {
         bench_mode = 1;
         double best_order = 1e30, best_draw = 1e30;   /* the minimum over the repetitions: the least disturbed run */

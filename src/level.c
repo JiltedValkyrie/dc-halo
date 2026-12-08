@@ -15376,7 +15376,6 @@ static int mc_cache_restore(const uint8_t *part, uint32_t n) {
     }
     return 0;
 }
-LEVEL_HOT
 #if DEV_OVERLAYS
 /* The ASSETS tier's pass of the part being drawn, from the same state TRP_END reads (env_mode first: a layer pass over the model; then the detail layer; then the
  * part's own blend). */
@@ -15391,6 +15390,7 @@ static __attribute__((noinline, cold)) void asset_mark_part(uint32_t tag, uint32
     if (ar) ar->passes |= (uint16_t)(asset_pass_bits() | (receiver ? ASSET_PASS_SHADOW : 0u));
 }
 #endif
+LEVEL_HOT
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     uint16_t part_flags;

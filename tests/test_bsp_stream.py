@@ -334,6 +334,13 @@ def run_maps(old_text, new_text, maps, frames, seed, extra=(), skip=(), markers=
             jobs = {(m, w): pool.submit(run_exe, exe, b, args) for m, b in todo for w, exe in (("old", exe_old), ("new", exe_new))}
             for m, b in todo:
                 out_old, out_new = jobs[(m, "old")].result(), jobs[(m, "new")].result()
+                if " chunks=0 " in out_old.partition("\n")[0] or " chunks=0 " in out_new.partition("\n")[0]:
+                    if m == "d40_space" and " chunks=0 " in out_old.partition("\n")[0] and " chunks=0 " in out_new.partition("\n")[0]:
+                        lines.append("%s: no chunks (the set the space shots fly through, built without surfaces): nothing on the vertex path, skipped" % m)
+                        continue
+                    ok = False   # only d40_space is built without surfaces: a zero-chunk set anywhere else is a converter bug
+                    lines.append("%s: no chunks (only d40_space may have none)" % m)
+                    continue
                 report, totals = compare(exe_old, exe_new, b, out_old, out_new, seed, work, strict_counters, vertex_only=vertex_only)
                 head = parse_frames(out_old)[0]
                 if report:
