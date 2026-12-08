@@ -415,7 +415,7 @@ typedef enum {
 #define VIDEO_FOV_MIN 40
 #define VIDEO_FOV_MAX 90
 #define VIDEO_FOV_ANY (-1)
-static inline int video_preset_fov(int preset) { return preset == 0 || preset == 3 ? 70 : 60; }   /* VIDEO_PRESET_PERFORMANCE (her order 2026-12-08: OpenCE's own 70, game/player_control.c:496-521) and XTREME 70, Balanced and Fidelity 60 (HALOCFG v43: Fidelity was 70) */
+static inline int video_preset_fov(int preset) { return preset == 0 || preset == 3 ? 70 : 60; }   /* VIDEO_PRESET_PERFORMANCE (F-LT-GRENADE: OpenCE's default 70, game/player_control.c:500, then the unit tag's camera FOV) and XTREME 70, Balanced and Fidelity 60 (HALOCFG v43: Fidelity was 70) */
 #define VIDEO_EYE_ANY (-1)   /* #218 EYE ADAPT: settings_unpack's wildcard for a save without it (never a value the menu holds) */
 /* Balanced's own values (her word 2026-11-10, HALOCFG v44 note in menu.c video_presets). The *_DEFAULT macros above stay: they are the
  * fallback for an unset value (level.c video_option) and the v42 table. */

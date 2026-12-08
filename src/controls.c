@@ -83,7 +83,7 @@ static void pad_actions(controls_map_t *m, unsigned melee_button) {
     chord(m, ACT_SWITCH_GRENADE, PAD(PAD_R), melee_button);
 }
 
-/* #516 the action diamond of CLASSIC (the face buttons) and SOUTHPAW (the D-pad): fire R, zoom the TAP of L, throw grenade the HOLD of L (her order 2026-12-08: OpenCE's grenade is the left
+/* #516 the action diamond of CLASSIC (the face buttons) and SOUTHPAW (the D-pad): fire R, zoom the TAP of L, throw grenade the HOLD of L (F-LT-GRENADE; OpenCE's grenade is the left
  * trigger, input_abstraction.c:906; zoom keeps L, so it fires on the release), and on each of the four buttons a TAP and a HOLD: top jump / flashlight, left reload / nothing, right melee /
  * switch grenade, bottom crouch / swap weapon. OpenCE throws a grenade on the press (units.c); the hold is a DEPARTURE (a button that also does something else cannot tell a press from a
  * hold before it is let go or held long enough). */
@@ -91,7 +91,7 @@ static void diamond(controls_map_t *m, unsigned top, unsigned left, unsigned rig
     set(m, ACT_FIRE, PAD(PAD_R), 0);
     set(m, ACT_ZOOM, PAD(PAD_L), 0);        set(m, ACT_GRENADE, PAD(PAD_L) | BIND_HOLD, 0);
     set(m, ACT_JUMP, PAD(top), 0);          set(m, ACT_FLASHLIGHT, PAD(top) | BIND_HOLD, 0);
-    set(m, ACT_RELOAD, PAD(left), 0);       /* its HOLD is empty (her pick): reload is a plain press again, the pick-up hold (level.c reload_command) times the button itself */
+    set(m, ACT_RELOAD, PAD(left), 0);       /* its HOLD is empty: reload is a plain press, the pick-up hold (level.c reload_command) times the button itself */
     set(m, ACT_MELEE, PAD(right), 0);       set(m, ACT_SWITCH_GRENADE, PAD(right) | BIND_HOLD, 0);
     set(m, ACT_CROUCH, PAD(bottom), 0);     set(m, ACT_SWITCH_WEAPON, PAD(bottom) | BIND_HOLD, 0);
 }

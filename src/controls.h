@@ -11,8 +11,8 @@
  *   KEY + MOUSE  OpenCE's own defaults (port/linux/README.md "Controls"): W A S D, mouse aim, left mouse fire, ...
  *   CLASSIC + MOUSE  the pad is the left hand (stick moves, LT jumps, D-pad crouch / reload / grenade type / light, START pauses), the mouse the right (look, left click fire, right click
  *                grenade, side button melee, wheel click zoom, wheel switches weapon: the OpenCE mouse buttons). No mouse plugged in: it plays as CLASSIC.
- * Every action takes two bindings that the REMAP page changes. A binding may need a modifier held (the default grenade is L
- * with the melee button held, as before the remap existed). OpenCE: player_control.c (look, zoom), input_abstraction.c. */
+ * Every action takes two bindings that the REMAP page changes. A binding may need a modifier held (the model viewer's single stick map,
+ * controls_classic_defaults_v38: grenade L with D-pad right held). OpenCE: player_control.c (look, zoom), input_abstraction.c. */
 #ifndef HALO_CONTROLS_H
 #define HALO_CONTROLS_H
 
@@ -246,7 +246,8 @@ int controls_action_tap_deferred(const controls_map_t *map, int action);
  * actions that drive a unit on foot become the driver's. Forward minus back is the throttle (-1..1, analog on a stick, +-1 on a button or key),
  * the strafe pair the slide (the Warthog has none), the look pair and the look vector turn the facing, jump is the handbrake (_unit_control_jump_bit),
  * crouch is passed on. The action button exits (a press; it enters on foot). Zoom is the horn (Halo: DCE DEPARTURE, no CE source): held, and not
- * while fire is held (LT with RT is the debug chord). Grenade, melee and the two switches do nothing. */
+ * while fire is held (LT with RT is the debug chord). Melee and the two switches do nothing; the grenade held pulls the secondary trigger of a seat the player
+ * guns from (level.c vehicle_gun_player_held: the Banshee's fuel rod, the tank's machine gun). */
 typedef struct {
     float throttle, strafe;       /* -1..1; strafe positive LEFT, as OpenCE's throttle.j (input_abstraction.c :643-651; the Ghost slides along +left) */
     float look_yaw, look_pitch;   /* -1..1, right and up positive; the same values the on-foot look reads */

@@ -40504,13 +40504,13 @@ static float reload_hold;
 static uint8_t swap_latched;
 static uint32_t drop_serial;
 
-static uint8_t reload_light_shared;   /* #276, #516: the live map's reload button also has a HOLD (controls_action_tap_deferred): the reload is the release of a short press (KEYBOARD + MOUSE: R alone, not shared) */
+static uint8_t reload_light_shared;   /* #276, #516: the live map's reload button also has a HOLD (controls_action_tap_deferred): the reload is the release of a short press. No default map gives it one since F-LT-GRENADE; a REMAP can */
 static int reload_command(int held,float dt) {
     int tap=0;
     const int offer=swap_slot>=0 || skull_offer || skull_held;
     if(held) reload_hold+=dt;
     else { tap=reload_hold>0 && reload_hold<(offer || !reload_light_shared ? SWAP_HOLD_TICKS*GP_STEP : CONTROLS_TAP_TIME) && !swap_latched; reload_hold=0;swap_latched=0; }   /* a press that already did something (took or dropped a skull, a menu's key) is no tap */
-    return offer || reload_light_shared ? tap : held;   /* #276: a button that also holds the flashlight reloads on a short press's release, as with a swap on offer */   /* #33: with a skull on offer or in hand the reload is the short press's release, like a swap on offer: the press that takes it, and the hold that puts it down, never reload */
+    return offer || reload_light_shared || swap_latched ? tap : held;   /* a latched press (the hold that dropped a skull or swapped a weapon) never reloads, even once nothing is on offer while it is still held */   /* #276: a button that also holds the flashlight reloads on a short press's release, as with a swap on offer */   /* #33: with a skull on offer or in hand the reload is the short press's release, like a swap on offer: the press that takes it, and the hold that puts it down, never reload */
 }
 
 /* Takes a collected or swapped-for weapon pickup into the inventory. */
@@ -44587,7 +44587,7 @@ resident_fallback:
         const controls_map_t *scheme_map=controls_effective_map(ctl->maps,ctl->scheme,&cin);   /* DUAL STICK on a pad without a second stick plays as CLASSIC (controls.h) */
         const int scheme_eff=controls_scheme_effective(ctl->scheme,&cin);   /* ... and CLASSIC + MOUSE with no mouse */
         hud_controls=scheme_map;
-        reload_light_shared=(uint8_t)controls_action_tap_deferred(scheme_map,ACT_RELOAD);   /* #276, #516: the reload button also has a HOLD (its tap is the release) */
+        reload_light_shared=(uint8_t)controls_action_tap_deferred(scheme_map,ACT_RELOAD);   /* #276, #516: the reload button also has a HOLD (its tap is the release); only after a REMAP gives it one since F-LT-GRENADE */
         ff_scheme_now=ctl->scheme;
         int ff_start_tap=0;
         const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame; HOLD B takes B out of cin.pad first */
@@ -44767,7 +44767,7 @@ resident_fallback:
                     if(fp_ready) fp_message(&fp,FP_MSG_MELEE);   /* the skull in hand too: the weapon's melee clip swings the arms and the skull rides the grip (F-SKULL-HELD-FIX) */
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4366) */
                 }
-                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && !(reload_light_shared && ((co.held>>ACT_RELOAD)&1) && (swap_slot>=0 || skull_offer || skull_held || swap_latched || control_latch)) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw; #516: the grenade is the HOLD of the action button, so the hold that swaps for a weapon on the ground (or works a switch) is not a throw; #331: the ball (weapon flags 216, bit 6) too: a held skull throws nothing, OpenCE weapon_prevents_grenade_throwing */
+                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && !(reload_light_shared && ((co.held>>ACT_RELOAD)&1) && (swap_slot>=0 || skull_offer || skull_held || swap_latched || control_latch)) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw; #516: a REMAP can put the grenade on the HOLD of the action button: then the hold that swaps for a weapon on the ground (or works a switch) is not a throw; #331: the ball (weapon flags 216, bit 6) too: a held skull throws nothing, OpenCE weapon_prevents_grenade_throwing */
                     /* units.c:4520-4634 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
 #if DCE_MULTIPLAYER
                     mp_fx_note(-1, NET_SNAP_EV_THROW);

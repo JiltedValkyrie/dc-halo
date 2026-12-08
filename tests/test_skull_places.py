@@ -81,7 +81,7 @@ class SkullPlaces(unittest.TestCase):
         # the release of a press that took / dropped a skull is still no tap. Behaviour: test_skull_tap_behaviour_276 below compiles the function.
         self.assertIn("const int offer=swap_slot>=0 || skull_offer || skull_held;", level)
         self.assertIn("tap=reload_hold>0 && reload_hold<(offer || !reload_light_shared ? SWAP_HOLD_TICKS*GP_STEP : CONTROLS_TAP_TIME) && !swap_latched;", level)
-        self.assertIn("return offer || reload_light_shared ? tap : held;", level)   # tap-on-release whenever a skull is on offer or in hand (Parity BACK 2026-11-06)
+        self.assertIn("return offer || reload_light_shared || swap_latched ? tap : held;", level)   # tap-on-release whenever a skull is on offer or in hand (Parity BACK 2026-11-06)
         # the shared button's flashlight hold never fires while it takes / holds / drops a skull or swaps
         self.assertIn("((co.pressed>>ACT_FLASHLIGHT)&1) && !(((co.held>>ACT_RELOAD)&1) && (swap_slot>=0 || skull_offer || skull_held || swap_latched || control_latch))", level)
         # menu / pause / cutscene exits latch the button
@@ -103,14 +103,17 @@ class SkullPlaces(unittest.TestCase):
                    "  printf(\"%d %d %d \", press(3,0), press(10,0), press(3,1));\n"   # offer: tap on release, a hold none, a latched press none; never while held
                    "  skull_offer=0; skull_held=1; printf(\"%d %d \", press(3,0), press(10,0));\n"
                    "  skull_held=0; printf(\"%d %d \", press(6,0), press(12,0));\n"   # shared, no offer: 0.2 s taps, 0.4 s is the flashlight's
-                   "  reload_light_shared=0; printf(\"%d\\n\", press(3,0));\n"        # unshared, no offer: reload while held (OpenCE)
+                   "  reload_light_shared=0; printf(\"%d \", press(3,0));\n"        # unshared, no offer: reload while held (OpenCE)
+                   "  skull_held=1; int d=0; for (int k=0;k<SWAP_HOLD_TICKS;k++) d|=reload_command(1,GP_STEP);\n"   # unshared, a skull in hand: the hold that drops it
+                   "  swap_latched=1; skull_held=0; d|=reload_command(1,GP_STEP)<<1; d|=reload_command(0,GP_STEP)<<2;\n"   # dropped: nothing on offer, still held one frame, then let go
+                   "  printf(\"%d\\n\", d);\n"   # no reload on any of them
                    "  return 0;\n}\n")
         with tempfile.TemporaryDirectory() as tmp:
             src, exe = Path(tmp) / "tap.c", Path(tmp) / "tap.exe"
             src.write_text(harness, encoding="utf-8")
             subprocess.run(["gcc", "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", str(src), "-o", str(exe)], check=True, capture_output=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
-        self.assertEqual(out, ["1", "0", "0", "1", "0", "1", "0", "2"])
+        self.assertEqual(out, ["1", "0", "0", "1", "0", "1", "0", "2", "0"])
 
     def test_skull_model_is_the_map_paks_ball(self):
         level = read("src/level.c")

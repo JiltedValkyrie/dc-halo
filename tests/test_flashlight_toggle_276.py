@@ -33,7 +33,7 @@ class FlashlightToggle(unittest.TestCase):
         self.assertIn('hold ? LA(" (HOLD)") : tap ? LA(" (TAP)") : ""', read("src/controls.c"))   # #516: the BUTTON GUIDE names a button that has a hold: this one is its TAP or its HOLD
         self.assertIn("mw_text_fit(s, MW_FONT_SMALL, LIST_X + (col_w + 12), 178 + 6 * 38, wheel,", draw)
         self.assertIn("reload_light_shared=(uint8_t)controls_action_tap_deferred(scheme_map,ACT_RELOAD);", level)
-        self.assertIn("return offer || reload_light_shared ? tap : held;", level)
+        self.assertIn("return offer || reload_light_shared || swap_latched ? tap : held;", level)
         self.assertIn('"sound\\\\sfx\\\\weapons\\\\assault rifle\\\\flashlight"', level)
         self.assertIn("flashlight_unit_reset(&chief_light);", level)
         self.assertNotIn("const float head_on = head_power;", level)   # b5: the Warthog lamps are the player's switch, not the luminance switch
