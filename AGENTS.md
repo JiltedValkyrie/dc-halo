@@ -44,7 +44,7 @@ Each session keep one name. New session replace old. No contact or wake session 
 
 ## No invisible subagents (user, 2026-12-08)
 
-No session spawn subagent, Agent tool, workflow, "lens", "skeptic" or fan-out. Do work in own session, where user see it.
+Agents and workflows OK, but user MUST see them: give each a name (shows in her agent list), say in own chat when it start, what for, how many; result summary in own chat. No hidden background fan-out.
 
 ## Minor things never gate (user, 2026-12-08)
 
