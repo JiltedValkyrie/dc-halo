@@ -21,7 +21,7 @@ class CreditsTest(unittest.TestCase):
         for flags in ((), ("-DDCE_MULTIPLAYER=1",), ("-DDCE_MULTIPLAYER=1", "-DMP_CHUPATHINGY=1", "-DDCE_LICENSES_TXT=1"), ("-DDCE_LICENSES_TXT=1",)):
             with self.subTest(flags=flags), tempfile.TemporaryDirectory() as t:
                 exe = Path(t) / "credits_test.exe"
-                subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                                 str(ROOT / "tests/credits_test.c"), str(ROOT / "src/credits.c"), str(ROOT / "src/credits_text.c"), "-lm", "-o", str(exe)], check=True)
                 subprocess.run([str(exe)], check=True)
 

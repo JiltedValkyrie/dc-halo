@@ -1,4 +1,4 @@
-"""#441 SH4ZAM-DCE gather in the mover (src/bipmove.c q_test_surface, bipmove_gather): the polygon's vertices are read by shz_dce_gather_block_ (lord-sh4zam, third_party/sh4zam-dce) where the loader
+"""#441 KOSMOS Maths gather in the mover (src/bipmove.c q_test_surface, bipmove_gather): the polygon's vertices are read by ksma_gather_block_ (lord-sh4zam, third_party/SH4DER-PVR/third_party/kosmaths) where the loader
 proved it (b->vgather), and the answers are the byte reader's, bit for bit. tests/bipmove_gather_test.c asks every built BSP (.dcc + .dcm in assets_build) 400 random sphere queries and 400 pill moves with
 the gather on and off and compares the bytes (the found surfaces, edges, vertices; the clipped position, velocity and hits)."""
 import glob
@@ -23,9 +23,9 @@ class Wiring(unittest.TestCase):
         self.assertIn("b->vgather = (uint16_t)(w <= 31 ? 1u : 2u);", c)
         self.assertIn("b->vgather = 3u;", c)
         self.assertIn("if (bipmove_gather && b->vgather) {", c)
-        self.assertIn("shz_dce_gather_block_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);", c)
-        self.assertIn("shz_dce_gather_block_wide_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);", c)
-        self.assertIn("shz_dce_gather_copy3_block_(p, (const float *)b->vert_bits, idx, n);", c)
+        self.assertIn("ksma_gather_block_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);", c)
+        self.assertIn("ksma_gather_block_wide_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);", c)
+        self.assertIn("ksma_gather_copy3_block_(p, (const float *)b->vert_bits, idx, n);", c)
         self.assertIn("#define BIPMOVE_GATHER 1", c)   # the rollback switch
         self.assertIn("uint16_t vmode, vgather;", read("src/bipmove.h"))   # the flag shares the 4 bytes vmode had: the struct does not grow (tools/assets/build_map.py MOVER_PART_BYTES)
 
@@ -40,7 +40,7 @@ class Exact(unittest.TestCase):
     def setUpClass(cls):
         cls.dir = tempfile.TemporaryDirectory()
         cls.exe = Path(cls.dir.name) / "t.exe"
-        subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+        subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                         str(ROOT / "tests/bipmove_gather_test.c"), str(ROOT / "src/bipmove.c"), "-lm", "-o", str(cls.exe)], check=True)
 
     @classmethod

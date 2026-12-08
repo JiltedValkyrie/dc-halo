@@ -126,15 +126,15 @@ int main(void) {
         CHECK(fabsf(jig_soft(t) - tanhf(t)) < 0.025f, "soft(%g) %g vs tanh %g", t, jig_soft(t), tanhf(t));
         CHECK(jig_soft(t + 0.01f) >= jig_soft(t) - 1e-6f && fabsf(jig_soft(t)) <= 1.0f, "monotonic and bounded at %g", t);
     }
-    /* jig_age_params: the slider ends 1 / 30 / 99 = the curve's 1 / 25 / 50, continuous and monotone in gain and limit, the turn gain from 2.5 up to 10, clamped outside, nothing above 99 */
+    /* jig_age_params: the slider ends 1 / 30 / 99 = the curve's 1 / 25 / 50, continuous and monotone in gain and limit, the turn gain from 2.0 up to 10, clamped outside, nothing above 99 */
     {
         jig_params_t p1 = jig_age_params(1), p30 = jig_age_params(30), p99 = jig_age_params(99);   /* her 2026-11-05 remap: slider 30 shows the curve's AGE 25, slider 99 the curve's AGE 50, linear between */
         CHECK(JIG_AGE_DEFAULT == 35 && JIG_AGE_ANCHOR == 30 && JIG_AGE_MAX == 99 && NEAR(JIG_VIEWER_SCALE, 0.50f, 1e-6f), "default 35, anchor 30, top 99, viewer 50 %%");
         CHECK(JIG_AGE_DEFAULT_EQUIV == 25 && JIG_AGE_TOP_EQUIV == 50, "slider 30 = curve 25, slider 99 = curve 50");
-        CHECK(NEAR(p1.gain, 0.03f, 1e-5f) && NEAR(p1.turn, 2.5f, 1e-5f) && NEAR(p1.limit, 0.0054f, 1e-6f), "AGE 1 (%g %g %g)", p1.gain, p1.turn, p1.limit);
+        CHECK(NEAR(p1.gain, 0.03f, 1e-5f) && NEAR(p1.turn, 2.0f, 1e-5f) && NEAR(p1.limit, 0.0054f, 1e-6f), "AGE 1 (%g %g %g)", p1.gain, p1.turn, p1.limit);   /* turn 2.5 before SH4ZAM 60eda9e's atan2f (same look) */
         /* slider 30 (the default) = the curve at 25, between the anchors 1 and 30: v0 * (v1 / v0) ^ (24 / 29), worked out here with libm, not with the header's helper */
         const float t25 = 24.0f / 29.0f;
-        CHECK(NEAR(p30.gain, JIG_G1 * powf(JIG_G30 / JIG_G1, t25), 1e-4f) && NEAR(p30.turn, 2.5f, 1e-5f) && NEAR(p30.limit, JIG_L1 * powf(JIG_L30 / JIG_L1, t25), 1e-5f),
+        CHECK(NEAR(p30.gain, JIG_G1 * powf(JIG_G30 / JIG_G1, t25), 1e-4f) && NEAR(p30.turn, 2.0f, 1e-5f) && NEAR(p30.limit, JIG_L1 * powf(JIG_L30 / JIG_L1, t25), 1e-5f),
               "slider 30 = the curve's AGE 25 (%g %g %g)", p30.gain, p30.turn, p30.limit);
         CHECK(p30.gain < 1.0f && p30.limit < JIG_L30 && NEAR(p30.gain, 0.546f, 5e-3f) && NEAR(p30.limit, 0.0983f, 1e-3f), "slider 30 is calmer than the old default (gain 1.0, limit 0.18): %g %g", p30.gain, p30.limit);
         /* slider 99 = the curve's AGE 50 anchor exactly: the v1 amount */

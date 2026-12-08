@@ -1,6 +1,6 @@
 /* Host test of src/ambient.c on top of the real src/sfx.c (hardware seam faked, as in tests/sfx_test.c) and a bank + sfx index that
  * tests/test_ambient.py writes with tools/assets/ambient_bank.py and tools/assets/sfx_areas.py.
- *   gcc -std=gnu11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/ambient_test.c -lm -o out/ambient_test.exe
+ *   gcc -std=gnu11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/ambient_test.c -lm -o out/ambient_test.exe
  * Run: ambient_test <fixture dir>   (a relative name: sfx.c keeps 64 byte path buffers)
  * Fixture (see tests/test_ambient.py): area bspA with 4 clusters, bspB with 2; loop clips tags 101..106 (A B C D E F), detail tag 900. */
 #undef NDEBUG

@@ -26,7 +26,7 @@ class Host(unittest.TestCase):
             self.skipTest("needs a compiler")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/rumble_fire_test.c"), "-o", str(exe), "-lm"], check=True)
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/rumble_fire_test.c"), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)
         self.assertIn("rumble_fire_test: ok", out.stdout)
@@ -34,11 +34,11 @@ class Host(unittest.TestCase):
 
     def test_pack_behaviour(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
-        if not cc or not (ROOT / "third_party/sh4zam/include/sh4zam/shz_sh4zam.h").exists():
+        if not cc or not (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include/sh4zam/shz_sh4zam.h").exists():
             self.skipTest("needs a compiler and SH4ZAM")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "b.exe"
-            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "tests/rumble_stub"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"),
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "tests/rumble_stub"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/include"),
                             str(ROOT / "tests/rumble_behavior_test.c"), "-o", str(exe), "-lm"], check=True)   # src/rumble.c itself, with a stubbed purupuru_rumble
             out = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)

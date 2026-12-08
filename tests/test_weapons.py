@@ -28,7 +28,7 @@ def run_c(test, sources, args=(), defines=()):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "t.exe"
         subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *defines, "-I", str(ROOT / "src"),
-                        "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests" / test),
+                        "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests" / test),
                         *[str(ROOT / "src" / s) for s in sources], "-lm", "-o", str(exe)], check=True)
         return subprocess.run([str(exe), *map(str, args)], capture_output=True, text=True, cwd=ROOT).stdout
 

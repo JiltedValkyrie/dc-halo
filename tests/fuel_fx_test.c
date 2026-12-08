@@ -1,5 +1,5 @@
 /* Host test for the fuel rod ball, the Hunter charge glow and the Banshee wingtip ribbon numbers in src/energy_glow.h (her order 2026-11-04; tests/test_fuel_fx.py builds and runs it).
- * gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/fuel_fx_test.c -lm */
+ * gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/fuel_fx_test.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include "energy_glow.h"

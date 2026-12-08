@@ -4,7 +4,7 @@
  * units/units.c unit_open :5436 / unit_close :5448 -> unit_animation_set_state (:10551: nothing happens when the state does not change; the clip is the `stand` unit
  * seat's animation slot 27 / 28, :10656), unit_animation_update :10419 (opening / closing hold their last frame), unit_animation_compute_interpolation_frame_count
  * :10027 (6 ticks), objects/objects.c object_scripting_set_collideable :763.
- *   gcc -std=gnu17 -Isrc -Ithird_party/sh4zam/include tests/ship_door_test.c src/anim.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm */
+ *   gcc -std=gnu17 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/ship_door_test.c src/anim.c third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -6,8 +6,11 @@ OpenCE checkout gets the pinned commit the multiplayer directory TLS / crypto is
 What cannot be fetched stops here with one line that says what and how, never after the compile. Standard library only.
 
 Fresh-clone dependency audit (who provides each, what happens when it is missing):
-  in the repo           sh4der-core (SH4DER-PVR with SH4DOW-DC), kcp, JBrooksBSI, saira-semi-condensed, exo2 (third_party/, tracked): nothing to fetch
-  REPOS below           SH4ZAM v0.10.0 (cloned at the tag; an existing folder is checked: shz_version.h says 0.10.0 and every tools/sh4zam_lib.mk source is there),
+  in the repo           kcp, JBrooksBSI, saira-semi-condensed, exo2 (third_party/, tracked): nothing to fetch
+  REPOS below           SH4DER-PVR at one pinned commit (the effect library with SH4DOW-DC) and the two submodules that commit records, KOSMOS Maths
+                        (third_party/SH4DER-PVR/third_party/kosmaths) and SH4ZAM (.../third_party/sh4zam): the game's only copy of each. Fetched by commit;
+                        an existing folder is checked: each of the three trees is that commit's, byte for byte (TREES), each submodule is the commit
+                        SH4DER-PVR records (when the folder is a git checkout), and every tools/sh4zam_lib.mk source is there,
                         OpenCE + pinned commit (MP directory), Invader definitions (tag schema; existence only): --ensure clones / fetches
   launcher install      KallistiOS + sh-elf toolchain (install kos; build_problem stops first), mkdcdisc (install mkdcdisc; prepare_build_env asks)
   launcher automatic    build Python packages (tools/setup_build_venv.py; numpy, Pillow, pymeshlab), numba (build-game.ps1: speed only)
@@ -17,6 +20,7 @@ Fresh-clone dependency audit (who provides each, what happens when it is missing
 usage: fresh_deps.py --check [--content campaign|multiplayer|both]    the problems, exit 1 when any (reads only, no network)
        fresh_deps.py --ensure [--content ...]                         clone / fetch what is missing, then --check"""
 import argparse
+import hashlib
 import os
 import re
 import subprocess
@@ -24,13 +28,53 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# name -> folder, url, ref (a tag cloned with --branch; None = the default branch), the file that proves it is there, which builds need it.
+# name -> folder, url, ref (a tag cloned with --branch, a 40-digit commit fetched by itself; None = the default branch), the file that proves it is there,
+# which builds need it.
 # tools/setup-repos.ps1 holds the same names, folders, urls and refs (tests/test_fresh_deps.py keeps them equal).
 REPOS = {
-    "SH4ZAM": ("third_party/sh4zam", "https://github.com/gyrovorbis/sh4zam.git", "v0.10.0", "include/sh4zam/shz_sh4zam.h", ("campaign", "multiplayer", "both")),
+    "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "8dcfde3b910b823c0f88be10287d8587ffd3a5bc", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
     "Invader definitions": ("third_party/invader", "https://github.com/SnowyMouse/invader.git", None, "src/tag/hek/definition", ("campaign", "multiplayer", "both")),
     "OpenCE": ("third_party/OpenCE", "https://github.com/OpenCommunityEdition/OpenCE.git", None, ".git", ("multiplayer", "both")),
 }
+
+
+# The submodules of the pinned SH4DER-PVR commit that the game builds from (its dc-forerunner folder is plain content, nothing to initialise):
+# folder inside SH4DER-PVR -> (the commit SH4DER-PVR records for it, the file that proves it is there). Moving SH4DER-PVR's pin moves these.
+SUBMODULES = {
+    "third_party/kosmaths": ("6a16913ef28ac30eade70d5b49b98a007da61e01", "include/ksma.h"),
+    "third_party/sh4zam": ("60eda9edcba941c4f9e0be57aeae9a1c5e24d8ee", "include/sh4zam/shz_sh4zam.h"),
+}
+# sha256 (tree_digest) of the parts of each pinned tree the game compiles or its tests read: a copy without .git is checked by its content.
+TREES = {
+    "": (("include", "src", "test", "bench", "example", "Makefile", "README.md", "LICENSE", "AGENTS.md"),
+         "0038771021ca4982ac312b9b48826d1900e9ac15a579ec8ae6252b93c6c47989"),
+    "third_party/kosmaths": (("include", "tests", "LICENSE"), "178ba4767c0cc5cb0bdca717a91ca8c225e7c5cd2052574ef858b3d7eb545c07"),
+    "third_party/sh4zam": (("include", "source"), "a8b288cf3336396512e01106d002230e5442a50831eda88b9967831adc5f2204"),
+}
+COMMIT = re.compile(r"^[0-9a-f]{40}$")
+
+
+def tree_digest(root, parts):
+    """sha256 over the given folders and files of a tree: each file's path (sorted, / separators) and bytes, CRLF folded to LF (a Windows checkout).
+    Python's __pycache__ is left out (running a library's own check script writes one)."""
+    h = hashlib.sha256()
+    files = []
+    for part in parts:
+        p = root / part
+        files += [p] if p.is_file() else [f for f in p.rglob("*") if f.is_file() and "__pycache__" not in f.relative_to(root).parts]
+    for rel, p in sorted((f.relative_to(root).as_posix(), f) for f in files):
+        h.update(rel.encode() + b"\0" + p.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return h.hexdigest()
+
+
+def sh4der_pvr(sub=""):
+    """The fetched SH4DER-PVR folder, or one of its submodules (sub: a SUBMODULES key)."""
+    return ROOT / REPOS["SH4DER-PVR"][0] / sub
+
+
+def sh4zam_tree(root):
+    """The SH4ZAM part of TREES: include/ and source/."""
+    return tree_digest(root, TREES["third_party/sh4zam"][0])
 
 
 def opence_revision():
@@ -70,24 +114,32 @@ def opence_source():
     return own_opence() or ROOT / REPOS["OpenCE"][0]
 
 
-def sh4zam_problem():
-    """Why third_party/sh4zam is not the SH4ZAM the build compiles ('' when it is): include/sh4zam/shz_version.h must say the pinned version and every
-    source tools/sh4zam_lib.mk compiles must be there. An existing folder is never changed here; a stale one is named, not replaced."""
-    folder, _, ref, _, _ = REPOS["SH4ZAM"]
-    root = ROOT / folder
-    try:
-        text = (root / "include" / "sh4zam" / "shz_version.h").read_text(encoding="utf-8", errors="replace")
-        have = ".".join(re.search(rf"#define SHZ_VERSION_{k}\s+(\d+)", text).group(1) for k in ("MAJOR", "MINOR", "PATCH"))
-    except (OSError, AttributeError):
-        return "has no readable include/sh4zam/shz_version.h"
-    if "v" + have != ref:
-        return f"is SH4ZAM v{have}, the build compiles {ref}"
+def sh4der_pvr_problem(run=subprocess.run):
+    """Why third_party/SH4DER-PVR is not the tree the build compiles ('' when it is): each submodule is there, SH4DER-PVR and each submodule
+    hold the pinned commit's content (TREES), every source tools/sh4zam_lib.mk compiles is there, and in a git checkout each submodule is the
+    commit SH4DER-PVR records. A version string is not read (several SH4ZAM commits carry one). An existing folder is never changed here; a
+    stale one is named, not replaced."""
+    ref = REPOS["SH4DER-PVR"][2]
+    for sub, (_, proof) in SUBMODULES.items():
+        if not (sh4der_pvr(sub) / proof).is_file():
+            return f"has no {sub} (its submodule; a clone without --recurse-submodules)"
     try:
         mk = (ROOT / "tools" / "sh4zam_lib.mk").read_text(encoding="utf-8")
     except OSError:
-        return ""
-    missing = [m for m in re.findall(r"\$\(SHZ_DIR\)/(source/[^\s%]+\.[cs])", mk) if not (root / m).is_file()]
-    return f"lacks {missing[0]} (tools/sh4zam_lib.mk compiles it)" if missing else ""
+        mk = ""
+    missing = [m for m in re.findall(r"\$\(SHZ_DIR\)/(source/[^\s%]+\.[cs])", mk) if not (sh4der_pvr("third_party/sh4zam") / m).is_file()]
+    if missing:
+        return f"lacks third_party/sh4zam/{missing[0]} (tools/sh4zam_lib.mk compiles it)"
+    for sub, (parts, digest) in TREES.items():
+        if tree_digest(sh4der_pvr(sub), parts) != digest:
+            return f"is not SH4DER-PVR {ref[:7]} ({sub or 'the library'}: {', '.join(parts)} differ from that commit's)"
+    if (sh4der_pvr() / ".git").exists():
+        for sub, (commit, _) in SUBMODULES.items():
+            recorded = git(["-c", "safe.directory=*", "-C", str(sh4der_pvr()), "ls-tree", "HEAD", sub], run).stdout.split()
+            held = git(["-c", "safe.directory=*", "-C", str(sh4der_pvr(sub)), "rev-parse", "HEAD"], run).stdout.strip()
+            if recorded[2:3] != [commit] or held != commit:
+                return f"{sub} is at {held[:7] or 'no commit'}, SH4DER-PVR {ref[:7]} records {(recorded[2:3] or ['nothing'])[0][:7]} and the game pins {commit[:7]}"
+    return ""
 
 
 def git(args, run=subprocess.run):
@@ -108,12 +160,17 @@ def problems(content="campaign", run=subprocess.run, failed=None):
     for name, (folder, url, ref, proof, needed) in REPOS.items():
         if content not in needed or (name == "OpenCE" and own_opence()):
             continue
-        if not (ROOT / folder / proof).exists():
+        part = f"{folder}.part"
+        if (ROOT / folder).exists() and not (ROOT / folder / proof).exists():   # clone() never touches an existing folder, so "Build clones it" would repeat forever
+            out.append((name, f"{folder} is there but incomplete (no {proof})", f"move {folder} away (Recycle Bin), then Build clones it"))
+        elif not (ROOT / folder / proof).exists():
             out.append((name, f"{folder} is missing{said(name)}",
-                        f"check the network, then Build again (it clones {url}{' at ' + ref if ref else ''})" if name in failed
+                        f"check the network, then Build again (it clones {url}{' at ' + ref if ref else ''}); if the same git error comes back, "
+                        f"move {part} away (Recycle Bin): a fetch that was stopped can leave it unusable" if name in failed and (ROOT / part).exists()
+                        else f"check the network, then Build again (it clones {url}{' at ' + ref if ref else ''})" if name in failed
                         else "Build clones it (or: python launcher/launcher.py repos)"))
-        elif name == "SH4ZAM" and sh4zam_problem():
-            out.append((name, f"{folder} {sh4zam_problem()}", f"move {folder} away (Recycle Bin), then Build clones {ref}"))
+        elif name == "SH4DER-PVR" and sh4der_pvr_problem(run):
+            out.append((name, f"{folder} {sh4der_pvr_problem(run)}", f"move {folder} away (Recycle Bin), then Build clones {ref} with its submodules"))
     if content in ("multiplayer", "both") and not any(n == "OpenCE" for n, _, _ in out):   # a missing clone is one line, not two
         src, rev = opence_source(), opence_revision()
         if not src.exists():
@@ -139,6 +196,17 @@ def clone(name, run=subprocess.run, say=print):
         return ""
     say(f"[clone] {name}: {url}{' at ' + ref if ref else ''}")
     dest.parent.mkdir(parents=True, exist_ok=True)
+    if ref and COMMIT.match(ref):   # a commit, not a tag: --branch cannot name it; fetch that one commit (GitHub serves it by its full id) and check it out
+        part = dest.with_name(dest.name + ".part")   # built beside the folder and renamed into place last, so a failed fetch never leaves a half-made folder that later runs keep
+        subs = list(SUBMODULES) if name == "SH4DER-PVR" else []   # only the submodules the game builds from, each at the commit SH4DER-PVR records
+        for argv in (["git", "init", "-q", str(part)], ["git", "-C", str(part), "fetch", "--depth", "1", url, ref],
+                     ["git", "-C", str(part), "checkout", "-q", "-f", "--detach", "FETCH_HEAD"],
+                     *([["git", "-C", str(part), "submodule", "update", "--init", "--force", "--depth", "1", "--", *subs]] if subs else [])):
+            result = run(argv, capture_output=True, text=True)
+            if result.returncode != 0:
+                return last_error(result)   # the next run reuses the .part folder: git init on it only reinitialises, and -f / --force check out over files a stopped checkout left
+        part.rename(dest)
+        return ""
     result = run(["git", "clone", "--depth", "1", *(["--branch", ref] if ref else []), url, str(dest)], capture_output=True, text=True)
     return "" if result.returncode == 0 else last_error(result)
 

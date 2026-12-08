@@ -4,7 +4,7 @@
  * What it shows: the form walks the BSP's portals to the player (the shared chase / steering, not a firing position) and cuts it; before the change src/ai.c held
  * it at the firing position. Same world as tests/ai_walk_test.c (level.c actor_move); door panels and scenery are not modelled.
  *
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\) tests/ai_flood_walk_test.c src/ai.c src/ai_nav.c
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\) tests/ai_flood_walk_test.c src/ai.c src/ai_nav.c
  *       src/campaign.c src/gameplay.c src/weapon.c src/collision.c src/actor_mover.c src/bipmove.c -lm
  *   ai_flood_walk_test <a10a.dcc> <a10a.dcb> <a10a.dcv> <a10 ai.bin> <c40 weapons.bin> [<a10a.dcm with the c40 biped rows>]
  * With the sixth argument the forms walk on OpenCE's biped mover (src/actor_mover.c) with their real rows: the infection form is the climbs_anything biped (flood_infection), the

@@ -118,7 +118,7 @@ class DifferentialTests(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = Path(cls.tmp.name) / ("objfeat_test.exe" if os.name == "nt" else "objfeat_test")
         cls.env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
-        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)", "tests/objfeat_test.c",
+        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)", "tests/objfeat_test.c",
                         "src/objcoll.c", "src/bipmove.c", "src/collision.c", "-lm", "-o", str(cls.exe)], cwd=ROOT, env=cls.env, check=True)
 
     @classmethod

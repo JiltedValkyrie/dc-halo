@@ -1,6 +1,6 @@
 /* Host test for src/aim_line.h (the player's shot goes where the reticle is: OpenCE game/aim_assist.c player_aim_projectile :542-638), its wiring in
  * src/vehweapon.c (the player gunner) and src/gameplay.c gameplay_player_aim_point (what the camera ray strikes).
- *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/aim_line_test.c src/aim.c src/gameplay.c src/weapon.c src/collision.c
+ *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/aim_line_test.c src/aim.c src/gameplay.c src/weapon.c src/collision.c
  *       src/vehweapon.c -Dmemalign(a,n)=malloc(n) -lm
  *   ./a.out [assets_build/b40/weapons.bin]   (the Warthog gunner part needs the b40 v6 weapons.bin; skipped without it)
  * A known camera and the reticle -> the camera ray -> its trace point -> the shot's direction from the muzzle, which must pass through that same world point at every range:

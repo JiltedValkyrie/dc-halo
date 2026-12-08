@@ -37,7 +37,7 @@ int main(void) {
 class ShotFx(unittest.TestCase):
     def test_codec(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
-        sh4 = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        sh4 = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         with tempfile.TemporaryDirectory(prefix="shot-fx-") as t:
             src = Path(t) / "t.c"
             src.write_text(C)

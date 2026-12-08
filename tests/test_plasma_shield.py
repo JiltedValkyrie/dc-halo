@@ -51,8 +51,8 @@ class HostMathTests(unittest.TestCase):
             exe = Path(folder) / "plasma_shield_test.exe"
             env = dict(os.environ, PATH=str(Path(CC).parent) + os.pathsep + os.environ.get("PATH", ""))
             build = subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "src"),
-                                    "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/plasma_shield_test.c"),
-                                    str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
+                                    "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/plasma_shield_test.c"),
+                                    str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True, cwd=ROOT, env=env)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe), str(BIN)], capture_output=True, text=True, cwd=ROOT, env=env)

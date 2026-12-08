@@ -1,4 +1,4 @@
-/* Host: cc -std=gnu17 -Isrc -Ithird_party/sh4zam/include tests/savegame_test.c src/savegame.c -lm */
+/* Host: cc -std=gnu17 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/savegame_test.c src/savegame.c -lm */
 #include "savegame.h"
 #include <assert.h>
 #include <math.h>

@@ -4,7 +4,7 @@
  * the move against a wrong face and the body stood still with a free way along the prop. OpenCE (physics/collisions.c collision_move_point :1273, clip_velocity_to_plane :1227) only
  * stops a move INTO the face the point lies on and keeps the rest of the move along it. Here: real b30 prop kinds placed by ff_props_place (40 seeds), bodies walk straight lines
  * for 150 ticks; a tick that moves (almost) nothing while the wish projected on the touched face is free counts as a stick, and no body may stick 3 ticks in a row.
- * gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Dmemalign\(a,n\)=malloc\(n\) -Isrc -Ithird_party/sh4zam/include tests/firefight_props_slide_test.c src/collision.c -lm */
+ * gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Dmemalign\(a,n\)=malloc\(n\) -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_props_slide_test.c src/collision.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

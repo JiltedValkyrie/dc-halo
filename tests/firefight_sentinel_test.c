@@ -1,5 +1,5 @@
 /* Host test of src/firefight_sentinel.h (OUTPOST O10: QUARANTINE's sentinels fly) and the side's roster and wave kinds (firefight_waves.h, firefight_mix.h).
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/firefight_sentinel_test.c -lm */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_sentinel_test.c -lm */
 #include <stdio.h>
 #include <string.h>
 #include "firefight_sentinel.h"

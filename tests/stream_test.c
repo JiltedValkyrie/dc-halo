@@ -1,5 +1,5 @@
 /* Host test, vehicles spec P-A5: the 250 spawns of a30 stream through GP_MAX_ACTORS 32.
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\)
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\)
  *       tests/stream_test.c src/campaign.c src/gameplay.c src/weapon.c src/collision.c -lm        then   stream_test assets_build/a30/campaign/a30.dccp
  * The residency rule is src/level.c populate_actors (the GP_MAX_ACTORS nearest live spawns of the loaded BSP to the camera are resident, the others are suspended into
  * gameplay's persistent records); the selection below mirrors it line for line (it is static in level.c, which no host test links). Everything it calls is the real

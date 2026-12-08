@@ -16,7 +16,7 @@ class NativeTick(unittest.TestCase):
     def test_actual_tick_boundaries(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         self.assertIsNotNone(cc, "host C compiler required")
-        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         self.assertTrue((sh4zam / "sh4zam/shz_sh4zam.h").is_file())
         clang = any(word in subprocess.check_output([cc, "--version"], text=True).lower()
                     for word in ("clang", "zig"))

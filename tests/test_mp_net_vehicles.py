@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class NetVehicles(unittest.TestCase):
     def test_c(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
-        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         with tempfile.TemporaryDirectory(prefix="mp-nv-") as temp:
             exe = Path(temp) / "t"
             subprocess.run([cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",

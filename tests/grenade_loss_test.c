@@ -1,5 +1,5 @@
 /* Host: the GRENADE LOST diagnostics (gameplay.c grenade_trail_push / gameplay_last_grenade_loss).
- *   gcc -std=gnu17 -O2 -Isrc -Ithird_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/grenade_loss_test.c src/gameplay.c src/weapon.c src/collision.c -lm
+ *   gcc -std=gnu17 -O2 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/grenade_loss_test.c src/gameplay.c src/weapon.c src/collision.c -lm
  *   ./grenade_loss_test assets_build/a10/weapons.bin
  * A frag grenade thrown into an empty world (every trace misses) falls without end: the safety net gives it back and the trail names its last eight ticks, oldest first. With a floor
  * under it the net never fires and the grenade goes off on its fuse. */

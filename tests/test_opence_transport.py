@@ -58,8 +58,8 @@ class TransportTests(unittest.TestCase):
         flags = {"strict": [], "fast": ["-ffast-math", "-ffp-contract=fast"],
                  "sanitize": ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]}[mode]
         exe = cls.directory / (mode + ".exe")
-        result = subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                                 "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_session.c"),
+        result = subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                                 "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_session.c"),
                                  str(ROOT / "src/net/opence_transport.c"), str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"),
                                  str(ROOT / "tests/opence_transport_test.c"), "-lm", "-o", str(exe)],
                                 capture_output=True, text=True, timeout=60)

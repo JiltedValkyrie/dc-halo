@@ -1,7 +1,7 @@
 /* Host test of FIREFIGHT's cover posts (69, her second playtest item 20; src/firefight.h ff_cover_place): 8 short walls of one low, cheap kind each, round the arena between 0.45 and
  * 0.75 of the radius, every prop on a legal spot (the cells' rule) with no overlap, only cover kinds, deterministic in the seed, on the plane and on a BSP arena's floor; a body behind a
  * post's middle prop is hidden from the arena's centre by it.
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/firefight_cover_test.c -lm */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_cover_test.c -lm */
 #include <stdio.h>
 #include <string.h>
 #include "firefight_arena_set.h"

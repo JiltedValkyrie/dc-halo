@@ -18,12 +18,12 @@ class OutpostProps(unittest.TestCase):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
             self.skipTest("needs a compiler")
-        inc = ROOT / "third_party/sh4zam/include"
+        inc = ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"
         if not (inc / "sh4zam/shz_sh4zam.h").exists():
-            self.skipTest("needs third_party/sh4zam")
+            self.skipTest("needs third_party/SH4DER-PVR/third_party/sh4zam")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_props_test.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_props_test.c"), "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("outpost_props_test: ok", result.stdout)

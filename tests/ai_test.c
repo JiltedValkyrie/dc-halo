@@ -1,4 +1,4 @@
-/* Host test for src/ai.c: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\)
+/* Host test for src/ai.c: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\)
  *   tests/ai_test.c src/ai.c src/ai_nav.c src/campaign.c src/gameplay.c src/weapon.c src/collision.c -lm */
 #include <math.h>
 #include <stdio.h>

@@ -19,7 +19,7 @@ class SunGlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "sun_glow_test.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/sun_glow_test.c"), str(ROOT / "src/sun_glow.c"),
                             "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout
@@ -32,7 +32,7 @@ class SunGlowTests(unittest.TestCase):
             self.skipTest("host gcc or baked a30 unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "sun_ray_test.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-w", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-w", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/sun_ray_test.c"), str(ROOT / "src/sun_glow.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe), str(dcc)], capture_output=True, text=True, check=True).stdout
         self.assertIn("sun_ray_test: ok", out)

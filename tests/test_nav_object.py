@@ -78,7 +78,7 @@ class NavObjectTests(unittest.TestCase):
             src = Path(tmp) / "t.c"
             src.write_text(body % helper, encoding="utf8")
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), str(ROOT / "src/campaign.c"), "-lm",
+            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src), str(ROOT / "src/campaign.c"), "-lm",
                             "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

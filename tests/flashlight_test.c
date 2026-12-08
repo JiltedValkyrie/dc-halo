@@ -1,5 +1,5 @@
 /* Host test for src/flashlight.c (power ramp, auto switch, beam term, ambient floor).
- *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/flashlight_test.c src/flashlight.c -lm
+ *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/flashlight_test.c src/flashlight.c -lm
  *       -o build/flashlight_test && build/flashlight_test */
 #include <math.h>
 #include <stdio.h>

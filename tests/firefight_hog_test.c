@@ -1,4 +1,4 @@
-/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/firefight_hog_test.c -lm
+/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_hog_test.c -lm
  * FIREFIGHT / OUTPOST HOGDRV (Halo: DCE DEPARTURE): the bots' seat choice for the Warthog (src/firefight_hog.h): who drives, who guns, who rides, who gets out. */
 #include <stdio.h>
 #include <string.h>

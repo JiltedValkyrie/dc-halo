@@ -39,7 +39,7 @@ def run_harness(extra=(), mover="bip", props=None, env_extra=None):
         env["AI_PROPS"] = props
     with tempfile.TemporaryDirectory() as temp:
         binary = Path(temp) / ("ai_walk" + (".exe" if os.name == "nt" else ""))
-        subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include",
+        subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include",
                         "-Dmemalign(a,n)=malloc(n)", "tests/ai_walk_test.c", "src/ai.c", "src/ai_nav.c", "src/campaign.c", "src/gameplay.c",
                         "src/weapon.c", "src/collision.c", "src/actor_mover.c", "src/bipmove.c", "src/objcoll.c", "-lm", "-o", str(binary)], cwd=ROOT, env=env, check=True)
         out = subprocess.run([str(binary), str(BSP / "a10a.dcc"), str(BSP / "a10a.dcb"), str(BSP / "a10a.dcv"), str(AIBIN), *extra],

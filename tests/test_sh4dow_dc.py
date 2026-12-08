@@ -1,4 +1,4 @@
-"""SH4DOW-DC (part of third_party/sh4der-core/ since 2026-11-26: include/sh4dow_dc.h, src/sh4dow_dc.c, src/sh4dow_foot.c, include/sh4dow_heightfield.h): the soft limb self-shadow and foot cones, and the game as its client."""
+"""SH4DOW-DC (part of third_party/SH4DER-PVR/ since 2026-11-26: include/sh4dow_dc.h, src/sh4dow_dc.c, src/sh4dow_foot.c, include/sh4dow_heightfield.h): the soft limb self-shadow and foot cones, and the game as its client."""
 import getpass
 import os
 import re
@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / "third_party" / "sh4der-core"
+LIB = ROOT / "third_party" / "SH4DER-PVR"
 SH4DOW_FILES = ["include/sh4dow_dc.h", "include/sh4dow_heightfield.h", "src/sh4dow_dc.c", "src/sh4dow_foot.c", "test/shade_test.c", "test/foot_test.c",
                 "example/example.c", "example/quickstart.c", "example/feet.c"]
 
@@ -25,15 +25,15 @@ def sh4dow_section():
 
 def build_and_run(sources, shz=False, defines=()):
     """Build library sources and run: the plain C path (-DSH4DOW_DC_NO_SH4ZAM), or with shz=True the SH4ZAM path on the host (SH4ZAM's software back-end,
-    third_party/sh4zam: the same steps the Dreamcast build takes, minus the SH-4 instructions)."""
+    third_party/SH4DER-PVR/third_party/sh4zam: the same steps the Dreamcast build takes, minus the SH-4 instructions)."""
     cc = shutil.which(os.environ.get("CC", "gcc"))
     if not cc:
         raise unittest.SkipTest("host gcc unavailable")
-    mode = ["-I", str(ROOT / "third_party" / "sh4zam" / "include"), "-I", str(ROOT / "third_party" / "sh4zam-dce" / "include")]   # 2026-11-30 sync: SH4ZAM only
+    mode = ["-I", str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "include"), "-I", str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "kosmaths" / "include")]   # 2026-11-30 sync: SH4ZAM only
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "t.exe"
         subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *mode, *defines, "-I", str(LIB / "include"),
-                        *[str(LIB / s) for s in sources], *([str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")] if not any("xmtrx" in x for x in sources) else []), "-lm", "-o", str(exe)], check=True)
+                        *[str(LIB / s) for s in sources], *([str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")] if not any("xmtrx" in x for x in sources) else []), "-lm", "-o", str(exe)], check=True)
         return subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout
 
 
@@ -66,7 +66,7 @@ class LibraryTests(unittest.TestCase):
         # One vertex in 40,000 random thin-column vertices sits 2.5e-4 apart, list loop against every-column loop (the list loop's expanded square; the SH4ZAM path rounds a
         # little differently): 5e-4 is a tenth of a colour step. The unmodified library at the base commit does the same on this path. The census test below keeps 2e-4 and
         # 1/255 on the shipped models.
-        xmtrx_sw = str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")   # the host's XMTRX, for sh4dow_load_xmtrx() and one transform
+        xmtrx_sw = str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")   # the host's XMTRX, for sh4dow_load_xmtrx() and one transform
         self.assertIn("ok", build_and_run(["test/shade_test.c", "src/sh4dow_dc.c", xmtrx_sw], shz=True, defines=["-DSH4DOW_TEST_TOL=0.0005f"]))
 
     def test_foot_test(self):
@@ -106,7 +106,7 @@ class LibraryTests(unittest.TestCase):
                     continue
                 src = Path(tmp) / f"block{i}.c"
                 src.write_text(block if '#include "sh4dow_dc.h"' in block else '#include "sh4dow_dc.h"\n' + block, encoding="utf-8")
-                subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-I", str(ROOT / "third_party" / "sh4zam" / "include"), "-I", str(ROOT / "third_party" / "sh4zam-dce" / "include"), "-I", str(LIB / "include"), str(src)], check=True)
+                subprocess.run([cc, "-std=c99", "-fasm", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-I", str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "include"), "-I", str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "kosmaths" / "include"), "-I", str(LIB / "include"), str(src)], check=True)
 
     def test_readme_tuning_table_matches_header(self):
         """The Tuning table's Default column is the header's SH4DOW_* value, and every tuning macro of the header is in the table."""
@@ -161,7 +161,7 @@ class LibraryTests(unittest.TestCase):
                                     or inc.endswith("sh4dow_dc.h"), f"{path.name} includes {inc}")
             self.assert_no_private_path(text, path.name)
         self.assert_no_private_path(sh4dow_section(), "README sh4dow section")
-        self.assertTrue((LIB / "sh4dow-dc" / "LICENSE").is_file())   # the text SH4DOW-DC came with: the credits name its author as it gives
+        self.assertTrue((LIB / "LICENSE").read_text(encoding="utf-8").startswith("SH4DER-PVR\nCopyright (c) 2026 Jilted Valkyrie"))   # SH4DOW-DC is under the library's own licence (same holder; the credits give one line)
         self.assertFalse((ROOT / "third_party" / "sh4dow-dc").exists())   # one copy: the library's
 
 
@@ -174,9 +174,9 @@ class FootParityTests(unittest.TestCase):
             raise unittest.SkipTest("host gcc unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "parity.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *extra, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *extra, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/include"),
                             "-I", str(LIB / "include"), str(ROOT / "tests/sh4dow_foot_parity.c"), str(ROOT / "src/shadow.c"), str(ROOT / "src/dynlight.c"), str(ROOT / "src/objfunc.c"), str(LIB / "src/sh4dow_foot.c"),
-                            *([] if "-DSH4DOW_DC_NO_SH4ZAM" in extra else [str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")]), "-lm", "-o", str(exe)], check=True)
+                            *([] if "-DSH4DOW_DC_NO_SH4ZAM" in extra else [str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")]), "-lm", "-o", str(exe)], check=True)
             return subprocess.run([str(exe)], capture_output=True, text=True).stdout
 
     def test_parity_on_the_sh4zam_path(self):
@@ -243,8 +243,8 @@ class ClientTests(unittest.TestCase):
             raise unittest.SkipTest("no built models.pak or no host gcc")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "census.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            "-I", str(LIB / "include"), str(ROOT / "tests/sh4dow_census.c"), str(LIB / "src/sh4dow_dc.c"), str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
+                            "-I", str(LIB / "include"), str(ROOT / "tests/sh4dow_census.c"), str(LIB / "src/sh4dow_dc.c"), str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe), *[str(p) for p in paks]], capture_output=True, text=True).stdout
         self.assertIn("TOTAL", out, out)
         self.assertRegex(out, r"TOTAL .*mismatches 0 ", out)

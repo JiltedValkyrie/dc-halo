@@ -155,7 +155,7 @@ class CompiledMathTests(unittest.TestCase):
         if not cc:
             self.skipTest("host gcc unavailable")
         exe = Path(tmp) / "env_reflect_test.exe"
-        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                         str(ROOT / "tests/env_reflect_test.c"), "-lm", "-o", str(exe)], check=True)
         return exe
 
@@ -782,8 +782,8 @@ int main(void) {
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
             c.write_text(harness, encoding="utf-8")
-            build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c),
-                            str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
+            build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c),
+                            str(ROOT / "src/anim.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
             if build.returncode:
                 self.fail("host gcc failed:\n" + build.stderr[-2500:])   # the compiler's words, not just 'exit status 1' (the night's gate: a new symbol in level.c)
             out = subprocess.run([str(exe)], input="\n".join(" ".join(f"{v:.9g}" for v in row) for row in rows) + "\n", capture_output=True,

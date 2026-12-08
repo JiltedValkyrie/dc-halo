@@ -28,8 +28,8 @@ class LoaderFuzz(unittest.TestCase):
     def build(self, tmp, cc, sources, exe, extra=()):
         env = dict(os.environ)
         env["PATH"] = str(Path(cc).parent) + os.pathsep + env.get("PATH", "")
-        inc = ROOT / "third_party/sh4zam/include"
-        self.assertTrue((inc / "sh4zam/shz_sh4zam.h").exists(), "third_party/sh4zam is missing: the host tests need it")
+        inc = ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"
+        self.assertTrue((inc / "sh4zam/shz_sh4zam.h").exists(), "third_party/SH4DER-PVR/third_party/sh4zam is missing: the host tests need it")
         subprocess.run([cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), *extra, *sources, "-o", str(exe), "-lm"], check=True, env=env)
         return env
 

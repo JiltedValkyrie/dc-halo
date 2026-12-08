@@ -18,7 +18,7 @@ class NativeVehicles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "opence_vehicles.exe"
             subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_XP_VEHICLES=1", *flags,
-                            "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
+                            "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                             str(ROOT / "src/net/opence_vehicles.c"), str(ROOT / "src/net/opence_world.c"),
                             str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"),
                             str(ROOT / "src/net/opence_player_state.c"),

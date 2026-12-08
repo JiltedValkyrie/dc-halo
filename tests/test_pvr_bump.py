@@ -74,7 +74,7 @@ int main(void) {
             c, exe = Path(tmp) / "bump.c", Path(tmp) / "bump.exe"
             c.write_text(fixture + body + cases)
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)], check=True)
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
 

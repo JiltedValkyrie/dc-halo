@@ -2,7 +2,7 @@
  * (the minor timer that counts down twice, the major one that never does), death / scream / sighted / idle speech, the scripted-line
  * gate, the team clocks and repeat delays, distance volume and pan, and the three live voices.
  * The sfx seam is faked: the test defines the sfx_* functions aivox.c calls.
- *   gcc -std=gnu17 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/aivox_test.c src/aivox.c -lm -o out/aivox_test.exe
+ *   gcc -std=gnu17 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/aivox_test.c src/aivox.c -lm -o out/aivox_test.exe
  * Optional argument: a DCAV file written by tools/assets/aivox.py (tests/test_aivox.py) to check the two sides agree. */
 #undef NDEBUG
 #include <assert.h>

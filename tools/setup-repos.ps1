@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $Repos = @(
     @{ Name = 'KallistiOS'; Destination = (Join-Path $Root 'third_party/KallistiOS'); Url = 'https://github.com/KallistiOS/KallistiOS.git'; Note = 'SDK and dc-chain source' },
-    @{ Name = 'SH4ZAM'; Destination = (Join-Path $Root 'third_party/sh4zam'); Url = 'https://github.com/gyrovorbis/sh4zam.git'; Ref = 'v0.10.0'; Note = 'MIT SH-4 math library (tools/sh4zam_lib.mk builds the v0.10.0 source list)' },
+    @{ Name = 'SH4DER-PVR'; Destination = (Join-Path $Root 'third_party/SH4DER-PVR'); Url = 'https://github.com/JiltedValkyrie/SH4DER-PVR.git'; Ref = '8dcfde3b910b823c0f88be10287d8587ffd3a5bc'; Submodules = @('third_party/kosmaths', 'third_party/sh4zam'); Note = 'effect library, pinned by commit, with the two submodules it records: KOSMOS Maths and SH4ZAM (the game builds from these copies only; tools/fresh_deps.py checks them)' },
     @{ Name = 'Invader definitions'; Destination = (Join-Path $Root 'third_party/invader'); Url = 'https://github.com/SnowyMouse/invader.git'; Note = 'GPLv3 build-time tag schema reference; never shipped' },
     @{ Name = 'OpenCE'; Destination = (Join-Path $Root 'third_party/OpenCE'); Url = 'https://github.com/OpenCommunityEdition/OpenCE.git'; Note = 'behavior reference source' },
     @{ Name = 'mkdcdisc'; Destination = (Join-Path $Root 'third_party/mkdcdisc'); Url = 'https://gitlab.com/simulant/mkdcdisc.git'; Note = 'Dreamcast disc-image builder source' }
@@ -42,8 +42,18 @@ foreach ($Repo in $Repos) {
         $Container = Split-Path -Parent $Destination
         New-Item -ItemType Directory -Force -Path $Container | Out-Null
         Write-Host "[clone] $($Repo.Name): $($Repo.Url)"
-        if ($Repo.Ref) { & git clone --depth 1 --branch $Repo.Ref $Repo.Url $Destination } else { & git clone --depth 1 $Repo.Url $Destination }
-        if ($LASTEXITCODE -ne 0) { throw "Clone failed: $($Repo.Name)" }
+        if ($Repo.Ref -match '^[0-9a-f]{40}$') {   # a commit: --branch cannot name it; fetch that one commit and check it out (tools/fresh_deps.py clone)
+            $Part = "$Destination.part"   # built beside the folder, renamed into place only when the checkout worked; a failed run leaves only .part, reused next time
+            & git init -q $Part
+            if ($LASTEXITCODE -eq 0) { & git -C $Part fetch --depth 1 $Repo.Url $Repo.Ref }
+            if ($LASTEXITCODE -eq 0) { & git -C $Part checkout -q -f --detach FETCH_HEAD }   # -f / --force: check out over files a stopped run left in .part
+            if ($LASTEXITCODE -eq 0 -and $Repo.Submodules) { & git -C $Part submodule update --init --force --depth 1 -- @($Repo.Submodules) }   # only these, each at the commit the pinned commit records
+            if ($LASTEXITCODE -eq 0) { Rename-Item -LiteralPath $Part -NewName (Split-Path -Leaf $Destination) }
+        } elseif ($Repo.Ref) { & git clone --depth 1 --branch $Repo.Ref $Repo.Url $Destination } else { & git clone --depth 1 $Repo.Url $Destination }
+        if ($LASTEXITCODE -ne 0) {
+            if (Test-Path -LiteralPath "$Destination.part") { throw "Clone failed: $($Repo.Name). Run again; if the same git error comes back, move $Destination.part away (Recycle Bin)." }
+            throw "Clone failed: $($Repo.Name)"
+        }
     }
 }
 

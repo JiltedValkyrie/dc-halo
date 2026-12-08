@@ -17,7 +17,7 @@ WEAPON_H = (ROOT / "src" / "weapon.h").read_text(encoding="utf-8")
 
 def build_and_run(test, sources, tmp, extra=()):
     exe = Path(tmp) / (test.replace(".c", "") + ".exe")
-    build = subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", *extra, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+    build = subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", *extra, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests" / test), *[str(ROOT / "src" / s) for s in sources], "-lm", "-o", str(exe)], capture_output=True, text=True)
     return build, exe
 

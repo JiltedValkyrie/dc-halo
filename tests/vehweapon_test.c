@@ -1,5 +1,5 @@
 /* Host test for src/vehweapon.c (CE fidelity G / V1) over the real b40 weapons.bin v6:
- *   gcc -Isrc -Ithird_party/sh4zam/include tests/vehweapon_test.c src/vehweapon.c src/weapon.c src/collision.c -lm
+ *   gcc -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/vehweapon_test.c src/vehweapon.c src/weapon.c src/collision.c -lm
  *   ./vehweapon_test assets_build/b40/weapons.bin
  * OpenCE numbers (items/weapons.c, units/units.c) are the tag values export_weapons.py baked: the hog gun ramps 8 -> 15 rounds a second, the Banshee
  * bolts come out of two markers, the fuel rod and the tank cannon chamber 4 s after every shot, the ghost reloads 50 at once and chambers 0.3 s, the

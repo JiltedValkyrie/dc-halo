@@ -63,7 +63,7 @@ class Format(unittest.TestCase):
             src = Path(tmp) / "t.c"
             src.write_text(LOADER)
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), str(ROOT / "src/ai.c"),
+            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src), str(ROOT / "src/ai.c"),
                             str(ROOT / "src/gameplay.c"), str(ROOT / "src/ai_nav.c"), str(ROOT / "src/campaign.c"), str(ROOT / "src/weapon.c"), str(ROOT / "src/collision.c"),
                             "-Dmemalign(a,n)=malloc(n)", "-lm", "-o", str(exe)], check=True, capture_output=True)
             two = subprocess.run([str(exe), str(Path(tmp) / "v2.bin")], capture_output=True, text=True)
@@ -110,7 +110,7 @@ class Align(unittest.TestCase):
             src = Path(tmp) / "t.c"
             src.write_text(ALIGN_LOADER)
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), str(ROOT / "src/ai.c"),
+            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src), str(ROOT / "src/ai.c"),
                             str(ROOT / "src/gameplay.c"), str(ROOT / "src/ai_nav.c"), str(ROOT / "src/campaign.c"), str(ROOT / "src/weapon.c"), str(ROOT / "src/collision.c"),
                             "-Dmemalign(a,n)=malloc(n)", "-lm", "-o", str(exe)], check=True, capture_output=True)
             r = subprocess.run([str(exe), str(Path(tmp) / "odd.bin")], capture_output=True, text=True)

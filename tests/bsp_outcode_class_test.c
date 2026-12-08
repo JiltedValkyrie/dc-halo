@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "bsp_xform.h"
-#include <sh4zam_dce/shz_dce_xform.h>   /* level.c includes it: xform_positions runs shz_dce_xform_vertex32 (its software form on the host: the plain loop) */
+#include <ksma_xform.h>   /* level.c includes it: xform_positions runs ksma_xform_vertex32 (its software form on the host: the plain loop) */
 
 typedef struct { uint16_t cluster, material; uint32_t first_index, index_count, first_vertex, vertex_count; float lo[3], hi[3]; uint32_t pad; } bsp_chunk;
 static float *xf;

@@ -3,7 +3,7 @@
  * (amove_player_step: 3 wu at 3 wu/s, 30 Hz, the frame model of the analysis). tests/data/hardblock_places.txt: places where a player walked 3 wu WITH the old redo and stopped
  * before half without it.
  *
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/hardblock_places_test.c src/actor_mover.c src/bipmove.c
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/hardblock_places_test.c src/actor_mover.c src/bipmove.c
  *       src/collision.c -lm
  *   hardblock_places_test <tests/data/hardblock_places.txt> <assets_build dir> [ticks=90] [step=0.0333]
  * Prints per map: places, those the old mover walks (>= 2.5 of 3 wu), those the new mover walks (>= 80% of what the old one made, or 2.5), and those it does not.

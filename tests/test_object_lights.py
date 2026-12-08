@@ -123,7 +123,7 @@ class Compiled:
             raise unittest.SkipTest("host gcc unavailable")
         cls.tmp = tempfile.mkdtemp(prefix="objlight_")
         cls.exe = Path(cls.tmp) / "objlight_test.exe"
-        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                         str(ROOT / "tests/objlight_test.c"), str(ROOT / "src/objlight.c"), "-lm", "-o", str(cls.exe)], check=True)
         return cls.exe
 

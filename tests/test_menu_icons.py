@@ -40,7 +40,7 @@ class MenuIcons(unittest.TestCase):
             self.skipTest("needs compiler and fonts.pak")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "menu_icons_test.exe"
-            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/menu_icons_test.c"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/menu_icons_test.c"),
                             *[str(ROOT / "src" / s) for s in SOURCES], "-o", str(exe), "-lm"], check=True, env=host_env(cc))
             result = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True, env=host_env(cc))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

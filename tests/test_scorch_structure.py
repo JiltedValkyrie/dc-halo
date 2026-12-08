@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc")) or (r"C:\msys64\mingw64\bin\gcc.exe" if Path(r"C:\msys64\mingw64\bin\gcc.exe").exists() else None)
-CFLAGS = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), "-I" + str(ROOT / "third_party/sh4der-core/include"), ]
+CFLAGS = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I" + str(ROOT / "third_party/SH4DER-PVR/include"), ]
 
 
 def _body(src, start, end):

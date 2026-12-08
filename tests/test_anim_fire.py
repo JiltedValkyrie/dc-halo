@@ -431,8 +431,8 @@ class HostTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "anim_test.exe"
             subprocess.run([cc, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/anim_test.c"), str(ROOT / "src/anim.c"),
-                            str(ROOT / "src/fp_weapon.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/anim_test.c"), str(ROOT / "src/anim.c"),
+                            str(ROOT / "src/fp_weapon.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
                            check=True, cwd=ROOT)
             out = subprocess.run([str(exe), "assets_build/a10/models.pak", str(A10_ANIMS)], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)

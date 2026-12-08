@@ -1,5 +1,5 @@
 /* a30 start vs the crashed pod (docs/archive/feature/VEHICLES.md "a30 start inside pod_of_death"). Host build:
- * gcc -O1 -Dmemalign\(a,n\)=malloc\(n\) -Isrc -Ithird_party/sh4zam/include tests/pod_start_test.c src/objcoll.c src/collision.c src/bipmove.c -lm
+ * gcc -O1 -Dmemalign\(a,n\)=malloc\(n\) -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/pod_start_test.c src/objcoll.c src/collision.c src/bipmove.c -lm
  * usage: pod_start_test <a30_a.dcc> <objcoll.pak> <scenery.txt: model_tag x y z yaw pitch roll per line> <mode> <sx> <sy> <sz>
  * mode 0 no scenery, 1 all scenery (src/level.c add_object_collision order), 2 only model 29 (lifepod_crashed).
  * prints 16 lines "reach <deg> <wu>": how far the body slides from the start in 8 wu along that heading (rotation() of level.c).

@@ -25,7 +25,7 @@ class BansheeAimTests(unittest.TestCase):
             exe = Path(directory) / "vehicle_banshee_aim_test"
             for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]):
                 subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-Dmemalign(a,n)=malloc(n)", "-I" + str(ROOT / "src"),
-                                "-I" + str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/vehicle_banshee_aim_test.c"),
+                                "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/vehicle_banshee_aim_test.c"),
                                 *[str(ROOT / "src" / s) for s in ("vehweapon.c", "weapon.c", "collision.c")], "-lm", "-o", str(exe)], check=True, capture_output=True, text=True)
                 run = subprocess.run([str(exe), str(built)], capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stdout[-3000:] + run.stderr)

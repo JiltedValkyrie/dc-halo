@@ -1,5 +1,5 @@
 /* Host test for src/objcoll.c with a synthetic objcoll.pak (DCOC v2, DCCB v3 box blobs):
- * gcc -O2 -Dmemalign\(a,n\)=malloc\(n\) -Isrc -Ithird_party/sh4zam/include tests/object_collision_test.c src/objcoll.c src/collision.c -lm */
+ * gcc -O2 -Dmemalign\(a,n\)=malloc\(n\) -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/object_collision_test.c src/objcoll.c src/collision.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -18,7 +18,7 @@ class FxTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:   # temp dir: no host .o left in build/
             exe = Path(tmp) / "t.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/fx_test.c"),
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/fx_test.c"),
                             str(ROOT / "src/fx.c"), "-lm", "-o", str(exe)], check=True)
             # the exporter's real emitter tables (tools/assets/export_attachments.py), when built: they must parse and run
             atts = sorted(str(p) for p in (ROOT / "assets_build").glob("*/bsp/*.att"))

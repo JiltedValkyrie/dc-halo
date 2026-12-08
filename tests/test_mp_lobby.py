@@ -14,14 +14,14 @@ class MpLobbyHost(unittest.TestCase):
     def run_lobby(self, flags, draw=False):
         if not CC:
             self.skipTest("needs a host compiler")
-        include = Path(os.environ.get("SH4ZAM", str(ROOT / "third_party/sh4zam"))) / "include"
+        include = Path(os.environ.get("SH4ZAM", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam"))) / "include"
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "mp_lobby.exe"
             sources = ["menu.c", "lang.c", "controls.c", "map.c"]
             if draw:
                 sources += ["menu_draw.c", "menu_widgets.c", "font.c", "video_costs.c"]
             tag = "mp_lobby_draw" if draw else "mp_lobby"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wundef",
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-Wundef",
                             "-DDCE_MULTIPLAYER=1", *flags, "-I", str(ROOT / "src"), "-I", str(include),
                             str(ROOT / "tests" / (tag + "_test.c")),
                             *(str(ROOT / "src" / name) for name in sources),

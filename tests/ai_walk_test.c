@@ -7,7 +7,7 @@
  * loads the BSP's props the way level.c does (objcoll_load + objcoll_load_features + objcoll_add + objcoll_build, coll_set_extra(objcoll_trace)) before the mover loads, so the
  * actors walk their legs and encounters with the props as features of collision_move_pill (AI_MOVER=bip) or as the old sphere sweep (AI_MOVER=old).
  *
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/ai_walk_test.c src/ai.c src/ai_nav.c src/campaign.c
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/ai_walk_test.c src/ai.c src/ai_nav.c src/campaign.c
  *       src/gameplay.c src/weapon.c src/collision.c src/actor_mover.c src/bipmove.c src/objcoll.c -lm
  *   ai_walk_test <a10a.dcc> <a10a.dcb> <a10a.dcv> <ai.bin>
  *

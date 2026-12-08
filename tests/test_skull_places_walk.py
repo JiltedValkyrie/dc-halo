@@ -41,7 +41,7 @@ def exe():
         _TMP = tempfile.mkdtemp(prefix="skull_walk_")
         out = str(Path(_TMP) / "skull_walk_test.exe")
         cmd = [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-               "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4zam-dce/include"), "-ffp-contract=off",
+               "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/kosmaths/include"), "-ffp-contract=off",
                str(ROOT / "tests/skull_walk_test.c"), str(ROOT / "src/collision.c"), str(ROOT / "src/bipmove.c"), "-lm", "-o", out]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode:

@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import build_menu_banners as bmb  # noqa: E402
 import build_credits_art as bca  # noqa: E402
 
-SH4ZAM = Path(os.environ.get("SH4ZAM", str(ROOT / "third_party" / "sh4zam"))) / "include"
+SH4ZAM = Path(os.environ.get("SH4ZAM", str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam"))) / "include"
 
 
 def read(path):
@@ -118,7 +118,7 @@ class Tool(unittest.TestCase):
         if not cc:
             self.skipTest("host gcc unavailable")
         if not SH4ZAM.is_dir():
-            self.skipTest("third_party/sh4zam is not in this tree (the frame sink includes it)")
+            self.skipTest("third_party/SH4DER-PVR/third_party/sh4zam is not in this tree (the frame sink includes it)")
         rows = [(name, bmb.banner_from_art(art_with_window(), 17)) for name in bmb.CAMPAIGN]
         with tempfile.TemporaryDirectory() as tmp:
             pak = Path(tmp) / "menu_banners_sp.pak"
@@ -126,7 +126,7 @@ class Tool(unittest.TestCase):
             exe = Path(tmp) / "menu_banner_test.exe"
             env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
             sources = ("menu_draw.c", "menu_widgets.c", "menu_sink_frame.c", "font.c", "menu.c", "lang.c", "controls.c", "map.c", "video_costs.c")
-            subprocess.run([cc, "-std=c11", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
                             "-I", str(SH4ZAM), str(ROOT / "tests" / "menu_banner_test.c"), *[str(ROOT / "src" / s) for s in sources], "-o", str(exe), "-lm"],
                            check=True, env=env)
             result = subprocess.run([str(exe), str(pak)], capture_output=True, text=True, env=env, timeout=60)

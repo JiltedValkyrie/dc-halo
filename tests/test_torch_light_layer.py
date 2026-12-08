@@ -99,7 +99,7 @@ class TorchLightLayerRun(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / "tl.c", Path(tmp) / "tl.exe"
             c.write_text(HARNESS.replace("/*CELL*/", cell), encoding="utf-8")
-            incs = ["-I", str(ROOT / "third_party/sh4zam/include")]
+            incs = ["-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include")]
             b = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", *incs, str(c), "-lm", "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(b.returncode, 0, b.stdout + b.stderr)
             r = subprocess.run([str(exe)], capture_output=True, text=True)

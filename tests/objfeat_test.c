@@ -1,6 +1,6 @@
 /* Differential test of the placed objects as FEATURES of collision_move_pill (K2 stage 6: src/objcoll.c objcoll_gather + src/bipmove.c append_part).
  *
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/objfeat_test.c src/objcoll.c src/bipmove.c src/collision.c -lm
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/objfeat_test.c src/objcoll.c src/bipmove.c src/collision.c -lm
  *   objfeat_test <objcoll.pak> <objfeat.pak> <structure.dcc> <structure.dcm> [samples]
  *
  * For random instances of the pak's models (random yaw / pitch / roll and a scale of 1 and 1.3), random points near them and random pill widths and heights, the deepest feature

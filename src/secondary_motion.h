@@ -17,7 +17,7 @@
  * how lively the springs are (gain, turn gain, soft limit), log-linear between four anchors, monotone, nothing above 99. These are the CURVE's ages (the slider reaches them through the ramp
  * below, not one to one); the slider's default 30 and top 99 show the curve's 25 and 50:
  *     curve 1    barely moves (3 % of curve 30)
- *     curve 30   the v2 NORMAL amplitude: gain 1.0, turn gain 2.5, soft limit 18 % of her chest width (walk 9 %, a 240 deg/s snap stop 6 %); the slider's 30 was here until 2026-11-05
+ *     curve 30   the v2 NORMAL amplitude: gain 1.0, turn gain 2.0 (2.5 before SH4ZAM 60eda9e's atan2f, same look), soft limit 18 % of her chest width (walk 9 %, a 240 deg/s snap stop 6 %); the slider's 30 was here until 2026-11-05
  *     curve 50   the original v1 amount (5 % of her height): calibrated against the v1 header (D-Pad snap stop and landing within 1 %); the slider's top 99 since 2026-11-05
  *     curve 99   the v2 HIGH amplitude: gain 2.2, turn gain 10, soft limit 45 %. DEAD since 2026-11-05: no slider age reaches the curve past 50, so JIG_G99 / JIG_T99 never enter the lerp (the table
  *                keeps the row closed; JIG_L99 still sizes JIG_PAD, 1.8 x what a slider can show, harmless)
@@ -52,9 +52,9 @@
  *   axis gain             x 0.55, y 0.7, z 1.0
  *   centre from anchor    x 0.006, y +-0.009, z 0 (model units)
  *   AGE anchors           gain    turn gain   soft limit (fraction of chest width 0.036)   (the table of peaks is printed by tests/secondary_motion_test.c)
- *   1                     0.030   2.5         0.0054
- *   30  (v38-42 default)  1.000   2.5         0.18        (the v2 NORMAL)
- *   50                    1.100   8.4         0.25        (the v1 amount)
+ *   1                     0.030   2.0         0.0054
+ *   30  (v38-42 default)  1.000   2.0         0.18        (the v2 NORMAL)
+ *   50                    1.100   6.75        0.25        (the v1 amount)
  *   99  (the top)         2.200   10.0        0.45        (the v2 HIGH) */
 #define JIG_AGE_MAX 99
 #define JIG_AGE_DEFAULT 35   /* menu.h VIDEO_AGE_DEFAULT (35, her word 2026-11-10) */
@@ -82,13 +82,13 @@
 #define JIG_ARM_Z 0.0f
 #define JIG_AGE_ANCHORS 4
 #define JIG_G1 0.03f               /* AGE 1: 3 % of AGE 30 */
-#define JIG_T1 2.5f
-#define JIG_L1 0.0054f
+#define JIG_T1 2.0f                /* the turn gains were 2.5 / 2.5 / 8.4 until SH4ZAM 60eda9e: its atan2f reads the chest's turn rate about 10-25 % higher (the old fit */
+#define JIG_L1 0.0054f             /* was off by up to 0.01 rad, a large part of one frame's turn), so 2.0 / 2.0 / 6.75 keep the approved table: every printed AGE row equal */
 #define JIG_G30 1.0f               /* AGE 30, the default: v2 NORMAL */
-#define JIG_T30 2.5f
+#define JIG_T30 2.0f
 #define JIG_L30 0.18f
 #define JIG_G50 1.1f               /* AGE 50: the v1 amount (calibrated: D-Pad snap stop side 19.3 % of the chest width, landing 25 %) */
-#define JIG_T50 8.4f
+#define JIG_T50 6.75f
 #define JIG_L50 0.25f
 #define JIG_G99 2.2f               /* AGE 99: v2 HIGH, nothing above it */
 #define JIG_T99 10.0f

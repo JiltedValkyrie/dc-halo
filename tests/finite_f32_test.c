@@ -1,6 +1,6 @@
 /* Host test for the NaN / infinity checks of savegame.c getf, chunkvis.c chunkvis_parse, dmgtarget.c dmgt_load, dynlight.c finite_all and jet_glow.c range_or, built with the GAME's float flags
  * (-ffast-math: -ffinite-math-only, under which isfinite() and `v == v` fold to 1 and `!(x >= 0)` becomes `0 > x`, so the old checks accepted a NaN). One source file included per build:
- *   cc -std=gnu17 -O2 -ffast-math -ffp-contract=fast -fno-math-errno -Isrc -Ithird_party/sh4zam/include -DWHICH=1..5 tests/finite_f32_test.c [src/objfunc.c] -lm
+ *   cc -std=gnu17 -O2 -ffast-math -ffp-contract=fast -fno-math-errno -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -DWHICH=1..5 tests/finite_f32_test.c [src/objfunc.c] -lm
  * WHICH 1 savegame, 2 chunkvis, 3 dmgtarget, 4 dynlight (link src/objfunc.c too), 5 jet_glow. Bad values are bit patterns (a quiet NaN, a signalling NaN, +inf, -inf) so no constant can be folded at compile time. */
 #include <stdio.h>
 #include <stdlib.h>

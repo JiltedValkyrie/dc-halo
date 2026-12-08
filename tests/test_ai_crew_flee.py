@@ -46,7 +46,7 @@ def run_harness():
     env["PATH"] = str(Path(compiler).parent) + os.pathsep + env.get("PATH", "")
     with tempfile.TemporaryDirectory() as temp:
         binary = Path(temp) / ("ai_crew_flee" + (".exe" if os.name == "nt" else ""))
-        subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
+        subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
                         "tests/ai_crew_flee_test.c", "src/ai.c", "src/ai_nav.c", "src/campaign.c", "src/gameplay.c", "src/weapon.c", "src/collision.c",
                         "src/actor_mover.c", "src/bipmove.c", "src/objcoll.c", "-lm", "-o", str(binary)], cwd=ROOT, env=env, check=True)
         args = [str(BSP / "a10a.dcc"), str(BSP / "a10a.dcb"), str(BSP / "a10a.dcv"), str(AIBIN)] + ["%.4f" % v for v in (*spawn, *lo, *hi)]

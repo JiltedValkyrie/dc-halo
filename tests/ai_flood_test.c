@@ -1,5 +1,5 @@
 /* Host test: src/ai.c and src/gameplay.c running together on the Flood against the player (lane C, 2026-10-20).
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\)
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\)
  *       tests/ai_flood_test.c src/ai.c src/ai_nav.c src/campaign.c src/gameplay.c src/weapon.c src/collision.c -lm
  *   ./ai_flood_test assets_build/c40/weapons.bin
  *

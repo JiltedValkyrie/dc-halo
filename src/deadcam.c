@@ -32,7 +32,7 @@ void deadcam_up_from_forward(const float forward[3], float up[3]) {
     store3(up, shz_vec3_cross(right, f));
 }
 
-/* The pose as a quaternion, built exactly as shz_quat_from_look_axis (third_party/sh4zam/source/shz_quat.c, not inline so the host test
+/* The pose as a quaternion, built exactly as shz_quat_from_look_axis (SH4ZAM's source/shz_quat.c, not inline so the host test
  * would need that object) from the inline pieces: columns left = up x forward (Halo's left), up, forward. Stored (w, x, y, z). */
 static void pose_quat(const float fwd[3], const float up[3], float q[4]) {
     shz_mat4x4_t m;

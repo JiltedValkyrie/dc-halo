@@ -27,7 +27,7 @@ def compile_harness(tmp):
     if not cc:
         raise unittest.SkipTest("host gcc unavailable")
     exe = Path(tmp) / "bm.exe"
-    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                     str(ROOT / "tests/body_mesh_test.c"), str(ROOT / "src/body_mesh.c"), "-lm", "-o", str(exe)], check=True)
     return exe
 

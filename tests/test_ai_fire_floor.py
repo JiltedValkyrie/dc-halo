@@ -20,7 +20,7 @@ class AiFireFloorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/ai_fire_floor_test.c"), str(ROOT / "src/weapon.c"),
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/ai_fire_floor_test.c"), str(ROOT / "src/weapon.c"),
                             str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe), *map(str, bins)], capture_output=True, text=True, cwd=ROOT).stdout
         self.assertIn("ai fire floor: checked", out, out)

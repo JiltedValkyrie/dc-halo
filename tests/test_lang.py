@@ -306,7 +306,7 @@ class HostTests(unittest.TestCase):
             hud = Path(d) / "pt_hud.lang"
             hud.write_bytes(ls.bake(rows, tr, blob="H"))   # D2: WAVE %d and JUMP only
             exe = Path(d) / "lang_test.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/lang_test.c"), str(ROOT / "src/lang.c"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/lang_test.c"), str(ROOT / "src/lang.c"),
                             "-o", str(exe)], check=True, env=env_of(cc))
             run = subprocess.run([str(exe), str(table), str(hud)], capture_output=True, text=True, env=env_of(cc))
             self.assertEqual(run.returncode, 0, run.stdout)
@@ -320,7 +320,7 @@ class HostTests(unittest.TestCase):
             (Path(d) / "m.lang").write_bytes(ls.bake(rows, tr))
             (Path(d) / "o.lang").write_bytes(ls.bake(rows, tr, blob="O"))
             exe = Path(d) / "lang_o2_test.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/lang_o2_test.c"), "-o", str(exe)],
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/lang_o2_test.c"), "-o", str(exe)],
                            check=True, env=env_of(cc))
             run = subprocess.run([str(exe), str(Path(d) / "m.lang"), str(Path(d) / "o.lang")], capture_output=True, text=True, env=env_of(cc))
             self.assertEqual(run.returncode, 0, run.stdout)
@@ -341,14 +341,14 @@ class HostTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             src, exe = Path(d) / "oct_lower.c", Path(d) / "oct_lower.exe"
             src.write_text(main, encoding="utf-8")
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", str(src), "-o", str(exe)], check=True, env=env_of(cc))
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", str(src), "-o", str(exe)], check=True, env=env_of(cc))
             run = subprocess.run([str(exe)], capture_output=True, text=True, env=env_of(cc))
             self.assertEqual(run.returncode, 0, run.stdout)
 
 
 def build(cc, src, tmp, main, files, flags, name):
     exe = Path(tmp) / f"{name}.exe"
-    subprocess.run([cc, "-std=c11", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(src), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests" / main),
+    subprocess.run([cc, "-std=c11", "-fasm", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(src), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests" / main),
                     *[str(Path(src) / s) for s in files], "-o", str(exe), "-lm"], check=True, env=env_of(cc))
     return exe
 

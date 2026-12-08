@@ -1,6 +1,6 @@
 /* Host test of a friend's imported bot in the field (the Friend ID, M3a / M3b / the safe part of M3c; a Halo: DCE DEPARTURE): src/outpost_team.h ot_apply with import ids 21..28, src/outpost_import_bot.h (role, voice,
  * body, trust), src/firefight_chat.h (the names a typed line addresses them by), src/outpost_chat.h oct_event_line_import (never an owner id, no flirt, trust capped).
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/outpost_import_team_test.c */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/outpost_import_team_test.c */
 #include <stdio.h>
 #include <string.h>
 #include "outpost_team.h"

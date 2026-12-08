@@ -32,7 +32,7 @@ class BakedLoad(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             main, exe = Path(d) / "main.c", Path(d) / "load.exe"
             main.write_text(MAIN, encoding="utf-8")
-            subprocess.run([cc, "-std=gnu17", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(main), str(ROOT / "src/cinematic.c"), str(ROOT / "src/map.c"), "-lm", "-o", str(exe)],
+            subprocess.run([cc, "-std=gnu17", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(main), str(ROOT / "src/cinematic.c"), str(ROOT / "src/map.c"), "-lm", "-o", str(exe)],
                            check=True, creationflags=HIDE)
             out = subprocess.run([str(exe), *map(str, built)], check=True, capture_output=True, text=True, creationflags=HIDE).stdout.split("\n")
         for f, row in zip(built, out):

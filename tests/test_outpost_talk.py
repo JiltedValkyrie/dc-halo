@@ -16,7 +16,7 @@ def read(path):
 
 
 def sh4zam_include():
-    for candidate in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
+    for candidate in (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
         if (candidate / "sh4zam/shz_sh4zam.h").exists():
             return candidate
     return None
@@ -36,7 +36,7 @@ class OutpostTalk(unittest.TestCase):
             image = Path(directory) / "lines.bin"
             image.write_bytes(lines.pack(lines.load(ROOT / "tools/assets/outpost_lines")))
             exe = Path(directory) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_talk_test.c"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_talk_test.c"),
                             *[str(ROOT / "src" / s) for s in ("outpost_talk.c", "menu.c", "lang.c", "controls.c", "map.c")], "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe), str(image)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

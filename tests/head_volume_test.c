@@ -1,5 +1,5 @@
 /* Host: the shot volume of every biped kind against its own collision model (Halo: DCE, gameplay.c "The shot volume").
- *   gcc -std=gnu17 -O2 -Isrc -Ithird_party/sh4zam/include tests/head_volume_test.c src/gameplay.c src/weapon.c src/collision.c -lm
+ *   gcc -std=gnu17 -O2 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/head_volume_test.c src/gameplay.c src/weapon.c src/collision.c -lm
  *   ./head_volume_test assets_build/a10/weapons.bin [assets_build/c40/weapons.bin [assets_build/b30/weapons.bin]]
  * OpenCE tests a shot against the unit's collision model, which stands as tall as the drawn model (`top`), and reads the struck material from the model's z.
  * weapons.bin's height bands are fractions of the biped tag's standing collision height. A pistol shot at the visible head must hit, read the head band and kill

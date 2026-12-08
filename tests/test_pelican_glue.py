@@ -331,8 +331,8 @@ class PelicanGlueTests(unittest.TestCase):
             exe = Path(folder) / "pelican.exe"
             c.write_text(HARNESS)
             build = subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "src"),
-                                    "-I", str(ROOT / "third_party/sh4zam/include"), str(c), str(ROOT / "src/vehicle.c"), str(ROOT / "src/controls.c"), str(ROOT / "src/anim.c"),
-                                    str(ROOT / "src/campaign.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-o", str(exe), "-lm"],
+                                    "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), str(ROOT / "src/vehicle.c"), str(ROOT / "src/controls.c"), str(ROOT / "src/anim.c"),
+                                    str(ROOT / "src/campaign.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-o", str(exe), "-lm"],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe), str(A30 / "vehicles.bin"), str(A30 / "vehpaths.bin")], capture_output=True, text=True)
@@ -350,7 +350,7 @@ class PelicanRouteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             exe = Path(folder) / "pelican_route.exe"
             build = subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Wno-unused-function", "-I", str(ROOT / "src"),
-                                    "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/pelican_route_test.c"), str(ROOT / "src/campaign.c"), "-lm", "-o", str(exe)],
+                                    "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/pelican_route_test.c"), str(ROOT / "src/campaign.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe), str(A30 / "campaign/a30.dccp"), str(A30 / "vehicles.bin"), str(A30 / "vehpaths.bin")], capture_output=True, text=True)

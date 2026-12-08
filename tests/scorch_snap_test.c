@@ -1,6 +1,6 @@
 /* src/scorch_probe.h + src/fx.c: a blast's scorch lies ON the surface its 1 wu ray meets (F-DECAL-SURFACE, OpenCE decals.c:2273-2330 decal_new), not at the blast
  * centre, and none in the open. The BSP's coll_trace is stood in by two planes (floor z = 0, wall x = 2).
- *   gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/scorch_snap_test.c src/fx.c -lm */
+ *   gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/scorch_snap_test.c src/fx.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

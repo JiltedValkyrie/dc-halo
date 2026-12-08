@@ -127,7 +127,7 @@ class GroundProbe:
             cc = shutil.which("gcc")
             if not cc:
                 raise RuntimeError("the vehicle bake needs a host gcc (PATH with mingw64/bin)")
-            cmd = [cc, "-std=gnu17", "-O2", "-shared", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            cmd = [cc, "-std=gnu17", "-O2", "-shared", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                    str(ROOT / "tests/vehicle_bake_probe.c"), str(ROOT / "src/collision.c"), "-o", str(dll), "-lm"]
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode:

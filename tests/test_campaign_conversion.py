@@ -526,8 +526,8 @@ class HostRuntimeTests(unittest.TestCase):
         cls.binary=Path(cls.temp.name)/('campaign.exe' if os.name=='nt' else 'campaign')
         cls.env=os.environ.copy()
         cls.env['PATH']=str(Path(compiler).parent)+os.pathsep+cls.env.get('PATH','')
-        cls.sh4zam=Path(os.environ.get('SH4ZAM',ROOT/'third_party/sh4zam'))
-        subprocess.run([compiler,'-std=c99','-O2','-ffast-math','-Wall','-Wextra','-Werror','-Isrc',
+        cls.sh4zam=Path(os.environ.get('SH4ZAM',ROOT/'third_party/SH4DER-PVR/third_party/sh4zam'))
+        subprocess.run([compiler,'-std=c99', '-fasm','-O2','-ffast-math','-Wall','-Wextra','-Werror','-Isrc',
                         f'-I{cls.sh4zam / "include"}',
                         'tests/campaign_test.c','src/campaign.c','-lm','-o',str(cls.binary)],cwd=ROOT,env=cls.env,check=True)
 
@@ -561,7 +561,7 @@ class HostRuntimeTests(unittest.TestCase):
     def test_autosave_state_machine(self):
         # OpenCE main.c checkpoint request: safe checks every 11 ticks, four in a row, 240 tick give-up, unsafe and cancel
         binary=Path(self.temp.name)/('autosave.exe' if os.name=='nt' else 'autosave')
-        subprocess.run([self.compiler,'-std=c99','-O2','-Wall','-Wextra','-Werror','-Isrc','tests/autosave_test.c','src/autosave.c','-o',str(binary)],
+        subprocess.run([self.compiler,'-std=c99', '-fasm','-O2','-Wall','-Wextra','-Werror','-Isrc','tests/autosave_test.c','src/autosave.c','-o',str(binary)],
                        cwd=ROOT,env=self.env,check=True)
         subprocess.run([str(binary)],cwd=ROOT,env=self.env,check=True)
 

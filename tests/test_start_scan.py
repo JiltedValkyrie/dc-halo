@@ -47,7 +47,7 @@ class StartScan(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = Path(cls.tmp.name) / ("start_scan_test.exe" if os.name == "nt" else "start_scan_test")
         cls.env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
-        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)", "tests/start_scan_test.c", "src/actor_mover.c",
+        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)", "tests/start_scan_test.c", "src/actor_mover.c",
                         "src/bipmove.c", "src/objcoll.c", "src/collision.c", "-lm", "-o", str(cls.exe)], cwd=ROOT, env=cls.env, check=True)
         cls.cache = {}
 

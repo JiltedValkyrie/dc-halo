@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / "third_party" / "sh4der-core"
-SHZ = ROOT / "third_party" / "sh4zam"
+LIB = ROOT / "third_party" / "SH4DER-PVR"
+SHZ = ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam"
 
 
 def run(defines=(), paks=()):

@@ -1,4 +1,4 @@
-/* Host: cc -std=gnu17 -Isrc -Ithird_party/sh4zam/include tests/savegame_b40_test.c src/savegame.c -lm
+/* Host: cc -std=gnu17 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/savegame_b40_test.c src/savegame.c -lm
  * Work item L1: the b40 save against the 14208 byte cap, measured like tests/savegame_test.c test_a50_worst_case. b40 compiles to 170 tracks (CAMPAIGN_VERSION 6, 192 track table; every dormant script has its own track), 649 spawns (the old count, a little pessimistic), 94 devices, no vehicle table
  * (VEHICLES False). "Late game": every spawn placed once, 300 alive, every device busy, all 170 tracks asleep, two encounters blind and one deaf with a target, 94 devices and 32 groups changed, 200 units asked. */
 #include "savegame.h"

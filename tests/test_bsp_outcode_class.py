@@ -11,8 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 SOURCE = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace").replace(chr(13) + chr(10), chr(10))
-FLAGS = ["-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), "-I" + str(ROOT / "third_party/sh4zam-dce/include"), "-I" + str(ROOT / "third_party/sh4der-core/include"), ]
-SW = [str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_complex_sw.c")]
+FLAGS = ["-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/kosmaths/include"), "-I" + str(ROOT / "third_party/SH4DER-PVR/include"), ]
+SW = [str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_complex_sw.c")]
 
 
 def slice_text():
@@ -55,17 +55,17 @@ class Wiring(unittest.TestCase):
         self.assertIn("const uint8_t oc = cls == 0 ? 0 : cls == 1 ? outcode_sides(p.x, p.y, p.z, kx, ky) : outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz);", s)
         for piece in ("shz_xmtrx_load_3x4(&view_mat);", "if (i + 2 < c->vertex_count) SHZ_PREFETCH(&src[i + 2]);", "XF_LINE_PARTIAL(o);", "shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z))"):
             self.assertIn(piece, s)   # the hardware-proven direct transform (2026-10-23 containment) is the loop that stays
-        # SH4ZAM-DCE shz_dce_xform_vertex32 (lord-sh4zam, bit-identical to the loop above; the host harness runs its software form over the same random chunks): the call, its 32 byte record assert and the switch back
+        # KOSMOS Maths ksma_xform_vertex32 (lord-sh4zam, bit-identical to the loop above; the host harness runs its software form over the same random chunks): the call, its 32 byte record assert and the switch back
         self.assertIn("#if XF_MOVCA_PARTIAL && XFORM_DCE", s)
-        self.assertIn("return shz_dce_xform_vertex32(xf, xf_out, &src->x, c->vertex_count, cls, &clip);", s)
+        self.assertIn("return ksma_xform_vertex32(xf, xf_out, &src->x, c->vertex_count, cls, &clip);", s)
         self.assertIn("_Static_assert(sizeof(bsp_vertex) == 32 && XF_STRIDE == 8", s)
-        self.assertIn("#include <sh4zam_dce/shz_dce_xform.h>", SOURCE)
-        self.assertIn("-I$(SH4ZAM_DCE)/include", (ROOT / "Makefile").read_text(encoding="utf-8"))
+        self.assertIn("#include <ksma_xform.h>", SOURCE)
+        self.assertIn("-I$(KOSMATHS)/include", (ROOT / "Makefile").read_text(encoding="utf-8"))
         self.assertNotIn("xfp_loop(", SOURCE)   # the batch loop that cost 286 ms on the console stays out of level.c
 
     def test_the_far_guard_and_fipr_off(self):
         self.assertIn("#define XFORM_CLASS_FAR 1000.0f", SOURCE)
-        fipr = (ROOT / "third_party/sh4zam/include/sh4zam/inline/sh4/shz_scalar_sh4.inl.h").read_text(encoding="utf-8", errors="replace")
+        fipr = (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include/sh4zam/inline/sh4/shz_scalar_sh4.inl.h").read_text(encoding="utf-8", errors="replace")
         self.assertRegex(fipr, r"(?m)^//#define SHZ_SH4_DOT_FIPR")   # bsp_xform.h's plane dots need the plain fmac sums
 
 

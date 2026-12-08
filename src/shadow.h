@@ -160,7 +160,7 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
  * farther the light the fainter the shadow; the room's own light (a distant one, no position) takes SHADOW_FOOT_LAYER_FAR. Overlapping cones are all drawn (her
  * ruling 2026-10-27: no 15 degree merge in level.c fairy_layers; SHADOW_FOOT_LAYER_COS and shadow_foot_layer_distinct stay for the library's parity only). SHADOW_FOOT_LAYER_RANGE: only a character this near the camera pays for them
  * (hardware adaptation: 4 vertices a layer a foot; the cones past it are the single main cone as before). These numbers are the library's
- * (third_party/sh4der-core sh4dow_foot_layer_weight / sh4dow_foot_layer_distinct; tests/sh4dow_foot_parity.c keeps the two equal). */
+ * (third_party/SH4DER-PVR sh4dow_foot_layer_weight / sh4dow_foot_layer_distinct; tests/sh4dow_foot_parity.c keeps the two equal). */
 /* The tiers (her ruling 2026-10-25): "Each character gets one cone per foot bone, so all bipeds get 2 cones on FAIRY. FAIRY high gives them up to 8 because of up to 4
  * lights": cones = feet x lights. FAIRY, both FOGGY HILL values (LOW too since her ruling 2026-10-26, one cone a foot before), and WORLD SERIES for the
  * characters past their volume range (they take FAIRY's behaviour): within SHADOW_FOOT_LAYER_RANGE, half of SHADOW_FAIRY_RANGE, up to SHADOW_FOOT_LIGHTS lights a foot,

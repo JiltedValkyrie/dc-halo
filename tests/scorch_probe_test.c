@@ -1,6 +1,6 @@
 /* src/scorch_probe.h: the scorch rule of OpenCE decals.c:2305-2329 (structure and media only, never an object), with the probe swept against a real
  * door panel of src/devices.c (plain box: the closed panel of a small door).
- *   gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/scorch_probe_test.c src/devices.c -lm */
+ *   gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/scorch_probe_test.c src/devices.c -lm */
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>

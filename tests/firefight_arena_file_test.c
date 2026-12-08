@@ -1,6 +1,6 @@
 /* Host test of src/firefight_arena_file.h (OUTPOST M2): a contract piece read from the arenas file into one block and nothing resident: the round trip of a made-up record (with and without
  * the kill volume), the index rules (ascending contracts, records after the index and inside the file), and that every short, odd or hostile file is refused with the piece cleared.
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/firefight_arena_file_test.c -lm */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_arena_file_test.c -lm */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

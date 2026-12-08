@@ -138,7 +138,7 @@ class RuntimeTests(unittest.TestCase):
             (tmp / "bad_index.bin").write_bytes(fixture(bad_index=True))
             exe = tmp / "matfx_test.exe"
             subprocess.run([compiler, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"),
-                            "-I" + str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/matfx_test.c"), str(ROOT / "src/matfx.c"), str(ROOT / "src/vehicle_fx_density.c"),
+                            "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/matfx_test.c"), str(ROOT / "src/matfx.c"), str(ROOT / "src/vehicle_fx_density.c"),
                             str(ROOT / "src/fx.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe), "good.bin", "truncated.bin", "bad_index.bin"], capture_output=True, text=True, cwd=tmp)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

@@ -20,7 +20,7 @@ class Prediction(unittest.TestCase):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         self.assertIsNotNone(cc)
         version = subprocess.check_output([cc, "--version"], text=True).lower()
-        include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         self.assertTrue((include / "sh4zam/shz_sh4zam.h").is_file())
         with tempfile.TemporaryDirectory(prefix="mp-prediction-") as temp:
             for fast in (False, True):

@@ -15,7 +15,7 @@ class HumanDamage(unittest.TestCase):
         self.assertIsNotNone(cc)
         version = subprocess.run([cc, "--version"], capture_output=True, text=True, check=True).stdout.lower()
         clang = "clang" in version or "zig" in version
-        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         self.assertTrue((sh4zam / "sh4zam/shz_sh4zam.h").is_file())
         with tempfile.TemporaryDirectory(prefix="mp-human-damage-") as temp:
             for fast in (False, True):

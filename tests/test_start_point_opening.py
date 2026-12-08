@@ -25,7 +25,7 @@ class Maps(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = Path(cls.tmp.name) / "playthrough.exe"
-        subprocess.run([CC, "-std=c99", "-O2", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/campaign_playthrough_test.c"),
+        subprocess.run([CC, "-std=c99", "-fasm", "-O2", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/campaign_playthrough_test.c"),
                         str(ROOT / "src/campaign.c"), str(ROOT / "src/autosave.c"), "-lm", "-o", str(cls.exe)], check=True)
 
     @classmethod

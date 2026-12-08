@@ -85,8 +85,8 @@ class RealTurretTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "vehicle_aim_test"
             for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]):
-                subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
-                                str(ROOT / "tests/vehicle_aim_test.c"), str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
+                subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
+                                str(ROOT / "tests/vehicle_aim_test.c"), str(ROOT / "src/anim.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
                                 "-lm", "-o", str(exe)], check=True, capture_output=True, text=True)
                 run = subprocess.run([str(exe), str(built)], capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stdout[-3000:] + run.stderr)

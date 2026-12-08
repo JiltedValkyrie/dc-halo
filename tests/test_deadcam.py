@@ -17,7 +17,7 @@ class HostTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "deadcam_test.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/deadcam_test.c"),
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/deadcam_test.c"),
                             str(ROOT / "src/deadcam.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

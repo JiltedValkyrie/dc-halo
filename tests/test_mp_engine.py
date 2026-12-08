@@ -34,7 +34,7 @@ def active_cpp_guards(text, end):
 
 
 def sh4zam_include():
-    for candidate in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
+    for candidate in (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
         if (candidate / "sh4zam/shz_sh4zam.h").exists():
             return candidate
     return None
@@ -44,7 +44,7 @@ class MpEngineHost(unittest.TestCase):
     def run_c(self, flags, test="mp_engine_test.c", tag="mp_engine", sources=()):
         inc = sh4zam_include()
         if not CC or not inc:
-            self.skipTest("needs a host compiler and SH4ZAM (third_party/sh4zam or SH4ZAM)")
+            self.skipTest("needs a host compiler and SH4ZAM (third_party/SH4DER-PVR/third_party/sh4zam or SH4ZAM)")
         flags = list(flags)
         if "-ffast-math" in flags:
             version = subprocess.check_output([CC, "--version"], text=True, timeout=30).lower()
@@ -54,7 +54,7 @@ class MpEngineHost(unittest.TestCase):
                 flags.append("-Wno-nan-infinity-disabled")
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc),
                             str(ROOT / "tests" / test), *(str(ROOT / s) for s in sources), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -530,7 +530,7 @@ class MpLoadout(unittest.TestCase):
             self.skipTest("needs a host compiler, SH4ZAM and a baked MP map's weapons.bin")
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(inc),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(inc),
                             str(ROOT / "tests/mp_loadout_test.c"), str(ROOT / "src/weapon.c"), str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], check=True)
             for m in maps:
                 run = subprocess.run([str(exe), str(m)], capture_output=True, text=True)

@@ -137,7 +137,7 @@ class Host(unittest.TestCase):
             story = Path(t) / "outpost_story.bin"
             story.write_bytes(outpost_story.story_bytes())
             exe = Path(t) / "t.exe"
-            subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/outpost_story_art_test.c"), str(ROOT / "src/outpost_story_art.c"), str(ROOT / "src/credits_art.c"),
                             str(ROOT / "src/outpost_intro_text.c"), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe), str(pak), str(story)], capture_output=True, text=True)

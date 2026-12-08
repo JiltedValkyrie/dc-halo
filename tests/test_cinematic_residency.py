@@ -394,7 +394,7 @@ int main(void) {
             c = folder / "residency.c"
             exe = folder / "residency.exe"
             c.write_text(fixture + functions + cases)
-            subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", str(c), "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=c99", "-fasm", "-Wall", "-Wextra", str(c), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
     def test_real_load_cards_and_load_motion_cards(self):
@@ -566,7 +566,7 @@ int main(int argc, char **argv) {
             c, exe = folder / "real_cards.c", folder / "real_cards.exe"
             c.write_text(harness)
             subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-I", str(ROOT / "src"), str(c),
-                            str(ROOT / "src/impostor.c"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"),
+                            str(ROOT / "src/impostor.c"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/include"),
                             "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe), str(folder / "impostors.pak"), str(folder / "scripted.pak")],
                                     capture_output=True, text=True)
@@ -594,7 +594,7 @@ int main(int argc, char **argv) {
             c.write_text(MIXED_HARNESS + functions + MIXED_CASES)
             subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(c),
                             str(ROOT / "src/cinematic.c"), str(ROOT / "src/impostor.c"), str(ROOT / "src/map.c"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), "-lm", "-o", str(exe)], check=True)
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe), str(bin_path)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("ok", result.stdout)

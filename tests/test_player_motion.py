@@ -16,7 +16,7 @@ class PlayerMotion(unittest.TestCase):
         if not cc: self.skipTest("host gcc unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "pm.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/player_motion_test.c"), str(ROOT / "src/bipmove.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)

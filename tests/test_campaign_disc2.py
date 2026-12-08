@@ -236,7 +236,7 @@ class _MapCase:
         p = cc.read_package(self.source / f"{self.NAME}.dccp")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / ("sg.exe" if os.name == "nt" else "sg")
-            subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
+            subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
                             "tests/savegame_disc2_test.c", "src/savegame.c", "-lm", "-o", str(exe)], cwd=ROOT, check=True)
             out = subprocess.run([str(exe), str(self.MAP_INDEX), str(len(p["tracks"])), str(min(len(p["spawns"]) + 24, cc.MAX_SPAWNS)), str(min(len(p["doors"]), self.SAVE_DEVICES))],
                                  cwd=ROOT, check=True, capture_output=True, text=True).stdout

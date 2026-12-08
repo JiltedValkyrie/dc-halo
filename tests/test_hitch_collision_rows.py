@@ -44,7 +44,7 @@ class ReleaseKeepsItsCode(unittest.TestCase):
             for name, syms in (("collision", ("coll_set_observer", "coll_stats_peek")), ("objcoll", ("objcoll_last_hit",))):
                 for v in (0, 1):
                     out = Path(d) / ("%s%d.o" % (name, v))
-                    r = subprocess.run([CC, "-c", "-O1", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-DSERIAL_VERBOSE=%d" % v, "-D", "memalign(a,n)=malloc(n)", "-include", "stdlib.h",
+                    r = subprocess.run([CC, "-c", "-O1", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-DSERIAL_VERBOSE=%d" % v, "-D", "memalign(a,n)=malloc(n)", "-include", "stdlib.h",
                                         str(ROOT / "src" / (name + ".c")), "-o", str(out)], capture_output=True, text=True)
                     if r.returncode:
                         self.skipTest("host compile of %s failed: %s" % (name, r.stderr[:200]))

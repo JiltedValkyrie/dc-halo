@@ -39,8 +39,8 @@ class HeldStart(unittest.TestCase):
     def test_held_start_presses_again_with_the_link_up_and_gives_up_with_a_reason(self):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "mp_host_wait.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-DDCE_MULTIPLAYER=1", "-Wundef", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party" / "sh4zam" / "include"), str(ROOT / "tests" / "mp_host_wait_test.c"),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-DDCE_MULTIPLAYER=1", "-Wundef", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
+                            "-I", str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "include"), str(ROOT / "tests" / "mp_host_wait_test.c"),
                             *(str(ROOT / "src" / n) for n in ("menu.c", "lang.c", "controls.c", "map.c")), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

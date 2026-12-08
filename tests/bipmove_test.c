@@ -1,7 +1,7 @@
 /* Host tests for src/bipmove.c (OpenCE's biped movement over the .dcm collision features). Driven by tests/test_bipmove.py; every mode prints
  * one verdict line starting with PASS or FAIL (and numbers) and exits non-zero on a failure.
  *
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Dmemalign\(a,n\)=malloc\(n\) -Isrc -Itests -Ithird_party/sh4zam/include -DBIPMOVE_STATS \
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Dmemalign\(a,n\)=malloc\(n\) -Isrc -Itests -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -DBIPMOVE_STATS \
  *       tests/bipmove_test.c src/bipmove.c src/collision.c tests/bipmove_oracle.c -lm -o bipmove_test
  *
  * modes (<dcc> <dcm> are the paired files of one BSP, assets_build/<map>/bsp/<name>.dcc / .dcm; <oceb> the raw sbsp tables for the oracle):

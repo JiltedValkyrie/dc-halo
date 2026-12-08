@@ -168,7 +168,7 @@ class RuntimeTests(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory(dir=ROOT / "build")
         cls.dir = Path(cls.temp.name)
         cls.exe = cls.dir / "cinematic_test.exe"
-        subprocess.run([CC, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/cinematic_test.c"),
+        subprocess.run([CC, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/cinematic_test.c"),
                         str(ROOT / "src/cinematic.c"), str(ROOT / "src/map.c"), "-lm", "-o", str(cls.exe)], check=True)
         cls.timeline, cls.side, cls.expected, cls.blobs = vpath_fixture()
 

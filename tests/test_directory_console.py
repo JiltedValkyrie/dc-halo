@@ -34,7 +34,7 @@ class DirectoryConsole(unittest.TestCase):
             # The key is only known after a run, so the challenge is formed in two passes.
             for name, flags in host_cc.runnable(self,[('strict', []), ('sanitize', ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'])],cc):
                 exe = temp/name
-                subprocess.run([host_cc.cc_for(flags, cc), '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections', *flags, '-DDIRECTORY_CONSOLE_SETUP=1',
+                subprocess.run([host_cc.cc_for(flags, cc), '-std=c11', '-fasm', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections', *flags, '-DDIRECTORY_CONSOLE_SETUP=1',
                                 '-DMBEDTLS_CONFIG_FILE="directory_tls_profile.h"', '-I'+str(ROOT/'src'), '-I'+str(n),
                                 '-I'+str(deps/'mbedtls/include'), '-I'+str(deps/'mbedtls/library'), '-I'+str(deps/'native'),
                                 *map(str, sources), '-o', str(exe)], check=True)
@@ -88,11 +88,11 @@ class DirectoryConsole(unittest.TestCase):
     def test_online_setup_page_through_the_real_menu(self):
         """The hub row, the page, its action and B (tests/online_setup_page_test.c, real menu.c, the network side stubbed)."""
         cc = shutil.which(os.environ.get('CC', 'gcc'))
-        sh4zam = Path(os.environ.get('SH4ZAM', ROOT/'third_party/sh4zam'))/'include'
+        sh4zam = Path(os.environ.get('SH4ZAM', ROOT/'third_party/SH4DER-PVR/third_party/sh4zam'))/'include'
         if not cc or not sh4zam.is_dir(): self.skipTest('needs a host compiler and SH4ZAM')
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp)/'t.exe'
-            subprocess.run([cc, '-std=c11', '-O2', '-DDCE_MULTIPLAYER=1', '-DDIRECTORY_CONSOLE_SETUP=1', '-Wundef', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT/'src'), '-I', str(sh4zam),
+            subprocess.run([cc, '-std=c11', '-fasm', '-O2', '-DDCE_MULTIPLAYER=1', '-DDIRECTORY_CONSOLE_SETUP=1', '-Wundef', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT/'src'), '-I', str(sh4zam),
                             str(ROOT/'tests/online_setup_page_test.c'), str(ROOT/'src/menu.c'), str(ROOT/'src/lang.c'), str(ROOT/'src/controls.c'), str(ROOT/'src/map.c'), '-lm', '-o', str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -103,11 +103,11 @@ class DirectoryConsole(unittest.TestCase):
         no bar on a status row, the row names what A does (TRY AGAIN, CHECK VMU only on a VMU fault), A SELECT and the version in the footer,
         the dial and the lost link in the note, the hub row's value never blank, LEAVE's two hints."""
         cc = shutil.which(os.environ.get('CC', 'gcc'))
-        sh4zam = Path(os.environ.get('SH4ZAM', ROOT/'third_party/sh4zam'))/'include'
+        sh4zam = Path(os.environ.get('SH4ZAM', ROOT/'third_party/SH4DER-PVR/third_party/sh4zam'))/'include'
         if not cc or not sh4zam.is_dir(): self.skipTest('needs a host compiler and SH4ZAM')
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp)/'t.exe'
-            subprocess.run([cc, '-std=c11', '-O2', '-DDCE_MULTIPLAYER=1', '-DDIRECTORY_CONSOLE_SETUP=1', '-Wundef', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT/'src'), '-I', str(sh4zam),
+            subprocess.run([cc, '-std=c11', '-fasm', '-O2', '-DDCE_MULTIPLAYER=1', '-DDIRECTORY_CONSOLE_SETUP=1', '-Wundef', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT/'src'), '-I', str(sh4zam),
                             str(ROOT/'tests/online_setup_look_test.c'), *(str(ROOT/'src'/n) for n in ('menu_draw.c', 'menu.c', 'lang.c', 'menu_widgets.c', 'font.c', 'controls.c', 'map.c')), '-lm', '-o', str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

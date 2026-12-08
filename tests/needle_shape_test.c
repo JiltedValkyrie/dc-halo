@@ -1,5 +1,5 @@
 /* Host test for src/needle_shape.h (the needler's CE shape; tests/test_needle_shape.py builds and runs it).
- * gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/needle_shape_test.c -lm */
+ * gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/needle_shape_test.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include "needle_shape.h"

@@ -213,9 +213,9 @@ class RuntimeHarness(unittest.TestCase):
             (Path(tmp) / "level_allegiance_block.h").write_text(source[start:end], encoding="utf8")
             exe = Path(tmp) / "allegiance_test.exe"
             subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Dmemalign(a,n)=malloc(n)",
-                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", tmp, str(ROOT / "tests/allegiance_test.c"),
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", tmp, str(ROOT / "tests/allegiance_test.c"),
                             *[str(ROOT / "src" / n) for n in ("campaign.c", "savegame.c", "gameplay.c", "weapon.c", "collision.c")],
-                            str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+                            str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT, env=dict(os.environ, TEMP=tmp, TMPDIR=tmp))
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("allegiance: ok", run.stdout)

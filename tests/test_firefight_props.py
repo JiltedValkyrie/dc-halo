@@ -19,7 +19,7 @@ class FirefightPropsCollision(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "firefight_props_collide_test.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)",
-                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/firefight_props_collide_test.c"), str(ROOT / "src/objcoll.c"), str(ROOT / "src/bipmove.c"),
                             str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)] + [str(p) for p in paks], capture_output=True, text=True)

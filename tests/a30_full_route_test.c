@@ -1,7 +1,7 @@
 /* Host test, mission chain (work item I): the whole a30 mission from the opening to game_won on the built data, one run, nothing woken by hand.
  *   a30_full_route_test <a30.dccp> <vehicles.bin> <vehpaths.bin> <controls.bin>
- *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Wno-unused-function -Dmemalign(a,n)=malloc(n) -Isrc -Ithird_party/sh4zam/include tests/a30_full_route_test.c src/campaign.c \
- *       src/devices.c src/collision.c src/anim.c src/save_world.c src/savegame.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm
+ *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Wno-unused-function -Dmemalign(a,n)=malloc(n) -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/a30_full_route_test.c src/campaign.c \
+ *       src/devices.c src/collision.c src/anim.c src/save_world.c src/savegame.c third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm
  * It includes tests/checkpoint_route_test.c (CHECKPOINT_ROUTE_LIBRARY: its route to the cave exit with the REAL device model src/devices.c, the bridge control pulled through
  * device_control_touch, the dropship waves with the REAL vehicle table src/vehicle.c, checkpoints) and adds what the earlier routes tested apart: the marines that WALK to the
  * vehicles they are sent to (tests/pelican_route_test.c work item E), the Pelican's cargo and player seat ops, and the part of the mission after the cave: the jeep drive, the three

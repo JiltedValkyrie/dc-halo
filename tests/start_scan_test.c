@@ -1,6 +1,6 @@
 /* Starts beside placed scenery on OpenCE's mover: does a body that is put down within a metre of a prop's hull get shoved or end up in the ground / in the prop? (K2-C4)
  *
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/start_scan_test.c src/actor_mover.c src/bipmove.c src/objcoll.c src/collision.c -lm
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/start_scan_test.c src/actor_mover.c src/bipmove.c src/objcoll.c src/collision.c -lm
  *   start_scan_test <bsp.dcc> <bsp.dcm> <objcoll.pak> <objfeat.pak> <scenery.txt: model_tag x y z yaw pitch roll placement per line> scan <legal|overlap|inside> <starts per instance> <frames> [dmin dmax [sink]]
  *   start_scan_test ...same five files... repro <x> <y> <z> <placement> <ring_lo> <ring_hi>
  *

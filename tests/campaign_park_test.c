@@ -1,5 +1,5 @@
 /* Host test (MAP_STARTS P4): CAMP_WAKE aux 1 parks another thread (hs_evaluate_sleep, (sleep -1 <script>)), a plain wake resumes it, and the parked state is in the snapshot.
- * gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/campaign_park_test.c src/campaign.c -lm */
+ * gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/campaign_park_test.c src/campaign.c -lm */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

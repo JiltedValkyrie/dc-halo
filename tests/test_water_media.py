@@ -27,7 +27,7 @@ class WaterTest(unittest.TestCase):
             raise unittest.SkipTest("host gcc unavailable")
         cls.tmp = tempfile.mkdtemp()
         cls.exe = Path(cls.tmp) / "water_test.exe"
-        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                         str(ROOT / "tests/water_test.c"), "-lm", "-o", str(cls.exe)], check=True)
 
     @classmethod

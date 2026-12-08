@@ -867,7 +867,7 @@ class CinematicTests(unittest.TestCase):
             path = tmp / "cinematics.bin"
             path.write_bytes(fixture())
             exe = tmp / "cinematic_test.exe"
-            subprocess.run([gcc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/cinematic_test.c"),
+            subprocess.run([gcc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/cinematic_test.c"),
                             str(ROOT / "src/cinematic.c"), str(ROOT / "src/map.c"), "-lm", "-o", str(exe)], check=True)   # cinematic.c samples vehicle paths with SH4ZAM
             subprocess.run([str(exe), str(path)], check=True)
             stalled = bytearray(fixture())

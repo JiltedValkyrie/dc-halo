@@ -20,8 +20,8 @@ class CamObserverTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "cam_observer_test.exe"
             env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "tests/cam_observer_test.c",
-                            "src/cam_observer.c", "third_party/sh4zam/source/sw/shz_xmtrx_sw.c", "-lm", "-o", str(exe)], cwd=ROOT, env=env, check=True)
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include", "tests/cam_observer_test.c",
+                            "src/cam_observer.c", "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c", "-lm", "-o", str(exe)], cwd=ROOT, env=env, check=True)
             out = subprocess.run([str(exe)], cwd=ROOT, env=env, capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 

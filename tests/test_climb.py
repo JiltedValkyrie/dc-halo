@@ -39,9 +39,9 @@ class Climb(unittest.TestCase):
             (d / f"step_{c:02d}.dcc").write_bytes(b"DCCB" + struct.pack("<III", 3, nn, npl) + nodes + b"\0" * (-len(nodes) % 16) + b.pl.astype("<f4").tobytes() + struct.pack("<4I", 0, 0, 0, 0))
             (d / f"step_{c:02d}.dcm").write_bytes(data)
         cls.exe = d / "climb.exe"
-        subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+        subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                         str(ROOT / "tests/climb_test.c"), str(ROOT / "src/actor_mover.c"), str(ROOT / "src/bipmove.c"), str(ROOT / "src/collision.c"),
-                        str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(cls.exe)], check=True)
+                        str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(cls.exe)], check=True)
 
     @classmethod
     def tearDownClass(cls):

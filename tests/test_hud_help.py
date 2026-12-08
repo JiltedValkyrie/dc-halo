@@ -44,7 +44,7 @@ class HudHelpTests(unittest.TestCase):
                     for kind, b in blobs(d):
                         f.write(struct.pack("<B7sI", kind, d.name.encode(), len(b)) + b)
             exe = Path(tmp) / "t.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/hud_help_test.c"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/hud_help_test.c"),
                             *[str(ROOT / "src" / s) for s in ("hud_help.c", "hud_layout.c", "controls.c")], "-lm", "-o", str(exe)], check=True)
             r = subprocess.run([str(exe), str(rec)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout[-4000:])

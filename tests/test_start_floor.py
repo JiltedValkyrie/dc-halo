@@ -63,7 +63,7 @@ class StartFloor(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         src, cls.exe = Path(cls.tmp.name) / "t.c", Path(cls.tmp.name) / "t.exe"
         src.write_text(PROGRAM, encoding="utf-8")
-        subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-Dmemalign(a,n)=malloc(n)",
+        subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-Dmemalign(a,n)=malloc(n)",
                         str(src), str(ROOT / "src/collision.c"), "-lm", "-o", str(cls.exe)], check=True)
 
     @classmethod

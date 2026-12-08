@@ -59,7 +59,7 @@ def build(tmp):
         raise unittest.SkipTest("host gcc unavailable")
     c, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
     c.write_text(HARNESS, encoding="utf-8")
-    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c),
+    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c),
                     *[str(ROOT / "src" / s) for s in ("hud_help.c", "hud_layout.c", "controls.c")], "-lm", "-o", str(exe)], check=True)
     return exe
 

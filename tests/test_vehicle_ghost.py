@@ -16,7 +16,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 B30 = ROOT / "assets_build/b30/vehicles.bin"
 CC = shutil.which(os.environ.get("CC", "gcc"))
-BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include")]
+BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include")]
 
 
 @unittest.skipUnless(CC, "host compiler unavailable")

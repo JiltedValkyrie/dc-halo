@@ -112,7 +112,7 @@ class HostUnpack(unittest.TestCase):
             exe = Path(work) / "bsp_vpack_test.exe"
             env = dict(os.environ)
             env["PATH"] = os.pathsep.join([str(Path(cc).parent), env.get("PATH", "")])
-            build = subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Ithird_party/sh4der-core/include",
+            build = subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include", "-Ithird_party/SH4DER-PVR/include",
                                     "tests/bsp_vpack_test.c", "-lm", "-o", str(exe)], cwd=ROOT, capture_output=True, text=True, env=env)
             self.assertEqual(build.returncode, 0, build.stderr[-3000:])
             files = [synthetic()[0]]
@@ -147,18 +147,18 @@ class Wiring(unittest.TestCase):
 
 
 class DceUnpack(unittest.TestCase):
-    """bsp_unpack runs SH4ZAM-DCE's shz_dce_vertex20_unpack (lord-sh4zam; bit-identical to the plain loop; MOVCA on a 32 aligned output): the host test above runs the routine's software form against the Python
+    """bsp_unpack runs KOSMOS Maths' ksma_vertex20_unpack (lord-sh4zam; bit-identical to the plain loop; MOVCA on a 32 aligned output): the host test above runs the routine's software form against the Python
     reference over both packed a50 interiors; these pins keep the wiring and the alignment proof (the input is read by 32 bit words: level.c refuses a packed file whose vertex section is not on a multiple of 4)."""
 
     def test_wiring_and_the_loader_alignment_proof(self):
         vp = (ROOT / "src" / "bsp_vpack.h").read_text(encoding="utf-8")
         self.assertIn("#define BSP_UNPACK_DCE 1", vp)   # BSP_UNPACK_DCE 0 = the plain loop (rollback)
-        self.assertIn("shz_dce_vertex20_unpack((shz_dce_vertex32_t *)o, (const shz_dce_vertex20_t *)s, n, &grid);", vp)
-        self.assertIn("_Static_assert(sizeof(bsp_vpack_t) == sizeof(shz_dce_vertex20_t) && sizeof(bsp_vertex) == sizeof(shz_dce_vertex32_t)", vp)
+        self.assertIn("ksma_vertex20_unpack((ksma_vertex32_t *)o, (const ksma_vertex20_t *)s, n, &grid);", vp)
+        self.assertIn("_Static_assert(sizeof(bsp_vpack_t) == sizeof(ksma_vertex20_t) && sizeof(bsp_vertex) == sizeof(ksma_vertex32_t)", vp)
         self.assertIn("(uint32_t)sx, 1.0f / 1024.0f, bsp_vpack_pow2(-(int)r->eu), r->u0, bsp_vpack_pow2(-(int)r->ev), r->v0, 1.0f / 32767.0f", vp)   # the grid in the routine's field order
         level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
         self.assertIn("((uintptr_t)(bsp + offsets[3]) & 3) ||", level)   # alignment: the packed vertex section is on a multiple of 4, else LOAD FAILED
-        self.assertIn("} SHZ_ALIASING shz_dce_vertex32_t;", (ROOT / "third_party/sh4zam-dce/include/sh4zam_dce/shz_dce_vertex.h").read_text(encoding="utf-8"))   # the output may be read back through bsp_vertex at -O2 strict aliasing
+        self.assertIn("} SHZ_ALIASING ksma_vertex32_t;", (ROOT / "third_party/SH4DER-PVR/third_party/kosmaths/include/ksma_vertex.h").read_text(encoding="utf-8"))   # the output may be read back through bsp_vertex at -O2 strict aliasing
 
 
 if __name__ == "__main__":

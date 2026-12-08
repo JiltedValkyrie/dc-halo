@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import recorded_paths as rp  # noqa: E402
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
-BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include")]
+BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include")]
 
 
 class ContainerTests(unittest.TestCase):

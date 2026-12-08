@@ -1,5 +1,5 @@
 /* Host test for src/anim.c PERF #2: the clip data read with typed loads (4 aligned) and with memcpy (not aligned) must give BIT-IDENTICAL orientations.
- *   gcc -std=gnu17 -Ithird_party/sh4zam/include -Isrc tests/anim_typed_loads_test.c src/anim.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm -o anim_typed_loads_test
+ *   gcc -std=gnu17 -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Isrc tests/anim_typed_loads_test.c src/anim.c third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm -o anim_typed_loads_test
  * Every graph (DCN2 blob) of the anims.pak files given on the command line is read twice: from a 4 aligned copy (the typed path) and from a copy 2 bytes off (the memcpy path, the
  * old code's reads); every clip is evaluated by anim_orient_base (several times, blends and the end), anim_orient_overlay (scales 1 and 0.6), anim_orient_overlay_continuous and
  * anim_orient_overlay_grid, and the output bytes are hashed. Prints "graphs G clips C hash H"; exit 1 when the two copies differ. With no pak given only a synthetic graph is checked.

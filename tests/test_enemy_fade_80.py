@@ -86,7 +86,7 @@ int main(void) {
             start = menu_h.index("#define MENU_ENEMY_CAP_STEPS")
             (Path(directory) / "enemy_rows.h").write_text(menu_h[start:menu_h.index("extern int menu_theatre_pick;", start)], encoding="utf-8")
             c.write_text(src.replace('#include "model_tier.h"', '#include "model_tier.h"\n#include "enemy_rows.h"'), encoding="utf-8")
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), "-I" + directory,
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I" + directory,
                             str(c), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

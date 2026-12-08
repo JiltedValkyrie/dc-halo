@@ -1,4 +1,4 @@
-/* gcc -std=gnu17 -Wall -Wextra -Isrc -Ithird_party/sh4zam/include tests/cortana_flash_test.c src/fx.c -lm
+/* gcc -std=gnu17 -Wall -Wextra -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/cortana_flash_test.c src/fx.c -lm
  * Cortana's holo emitter flash (effe `cinematics\effects\cortana effects\cortana on off`, the one tag for emit up and emit down, hs effect_new):
  * one scripted instance (owner_kind 2) of the map's .att, started as level.c att_effect_start starts it and updated as att_script_update does.
  * Pins what the runtime draws: the part sprites are the `cortana projections` sheet (bitmap tag 1770, data 0 / 1), the particles appear within

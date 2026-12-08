@@ -255,8 +255,8 @@ class ReachRuleTests(unittest.TestCase):
             c = Path(folder) / "object_distance.c"
             exe = Path(folder) / "object_distance.exe"
             c.write_text(source)
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I",
-                            str(ROOT / "third_party/sh4zam/include"), str(c), "-o", str(exe), "-lm"], check=True)
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I",
+                            str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), "-o", str(exe), "-lm"], check=True)
             subprocess.run([str(exe)], check=True)
 
 

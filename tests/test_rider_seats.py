@@ -131,8 +131,8 @@ int main(int argc, char **argv) {
             (Path(d) / "r.c").write_text(prog)
             (Path(d) / "m.bin").write_bytes(blob)
             exe = Path(d) / "r.exe"
-            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(Path(d) / "r.c"),
-                            str(ROOT / "src/anim.c"), str(ROOT / "src/fp_weapon.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(Path(d) / "r.c"),
+                            str(ROOT / "src/anim.c"), str(ROOT / "src/fp_weapon.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe), str(Path(d) / "m.bin"), "W-Passenger", "w-driver", "P-riderLF", "P-riderRB01", "nothing"], capture_output=True, text=True).stdout.split("\n")
         def want(label, ok):
             r = rows[label]

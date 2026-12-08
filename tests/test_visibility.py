@@ -126,7 +126,7 @@ int main(void) {
             path = Path(tmp) / 'visibility.c'
             path.write_text(harness)
             exe = Path(tmp) / 'visibility.exe'
-            subprocess.run([cc, '-std=c11', '-Wall', '-Wextra', str(path), '-o', str(exe)], check=True)
+            subprocess.run([cc, '-std=c11', '-fasm', '-Wall', '-Wextra', str(path), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
     def test_object_clusters_flood_through_portals(self):
@@ -167,7 +167,7 @@ int main(void) {
             path = Path(tmp) / 'clusters.c'
             path.write_text(harness)
             exe = Path(tmp) / 'clusters.exe'
-            subprocess.run([cc, '-std=gnu17', '-Wall', '-Wextra', '-I' + str(ROOT / 'src'), '-I' + str(ROOT / 'third_party/sh4zam/include'), str(path), '-lm', '-o', str(exe)], check=True)
+            subprocess.run([cc, '-std=gnu17', '-Wall', '-Wextra', '-I' + str(ROOT / 'src'), '-I' + str(ROOT / 'third_party/SH4DER-PVR/third_party/sh4zam/include'), str(path), '-lm', '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
 
@@ -236,7 +236,7 @@ class CullWalkRuntime(unittest.TestCase):
             path = Path(tmp) / 'walk.c'
             path.write_text(cull_program(depth, body))
             exe = Path(tmp) / 'walk.exe'
-            subprocess.run([cc, '-std=c11', '-Wall', '-Wno-unused-variable', '-Wno-unused-function', str(path), '-o', str(exe)], check=True)
+            subprocess.run([cc, '-std=c11', '-fasm', '-Wall', '-Wno-unused-variable', '-Wno-unused-function', str(path), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
     def test_a1_route_after_overrun_widens_the_narrow_cluster(self):

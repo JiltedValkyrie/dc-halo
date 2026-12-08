@@ -81,8 +81,8 @@ class RealWarthogPoseTests(unittest.TestCase):
     def test_every_warthog_node_stays_on_the_chassis(self):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "vehicle_pose_test"
-            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
-                            str(ROOT / "tests/vehicle_pose_test.c"), str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
+            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
+                            str(ROOT / "tests/vehicle_pose_test.c"), str(ROOT / "src/anim.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
                             "-lm", "-o", str(exe)], check=True, capture_output=True, text=True)
             run = subprocess.run([str(exe), str(A30)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout[-3000:] + run.stderr)

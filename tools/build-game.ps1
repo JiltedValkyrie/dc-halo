@@ -116,7 +116,7 @@ else {
         & $py (Join-Path $PSScriptRoot "release_gate.py") switches --cdi "$switchImage" --env --half $switchHalf @switchSets
         if ($LASTEXITCODE -ne 0) { throw "The make switches disagree with the image name (the line above says which); nothing was baked or built (exit $LASTEXITCODE)" }
     }
-    # #313: what a fresh clone lacks from outside the repo (tools/fresh_deps.py: SH4ZAM at its pin, Invader definitions, the OpenCE pinned commit for the
+    # #313: what a fresh clone lacks from outside the repo (tools/fresh_deps.py: SH4DER-PVR at its pin with its SH4ZAM and KOSMOS Maths submodules, Invader definitions, the OpenCE pinned commit for the
     # multiplayer directory) is cloned / fetched here, or the build stops now with one line, never after the long compile.
     # #314: the Cores number (BAKE_RESERVE_THREADS, launcher Build page) is the most logical cores the whole build uses: this process is pinned to the first
     # <budget> cores, so every child (Python, bash, make, the compilers, ffmpeg, mkdcdisc) inherits the mask; the libraries' pools get the same cap.

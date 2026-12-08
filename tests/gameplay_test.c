@@ -1,4 +1,4 @@
-/* Host: gcc -std=gnu17 -O2 -ffast-math -Isrc -Ithird_party/sh4zam/include
+/* Host: gcc -std=gnu17 -O2 -ffast-math -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include
  * tests/gameplay_test.c src/gameplay.c src/weapon.c src/collision.c -lm -o build/gameplay_test.exe
  * ./gameplay_test [assets_build/a10/weapons.bin [assets_build/c40/weapons.bin [assets_build/b30/weapons.bin]]] */
 #include <stdio.h>

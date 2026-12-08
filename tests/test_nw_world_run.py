@@ -26,7 +26,7 @@ class WorldRun(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "world-run.exe"
             subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                            "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
+                            "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                             *(str(ROOT / p) for p in ("src/net/opence_world.c", "src/net/opence_player_state.c",
                                                       "src/net/opence_distributed.c", "src/net/dce_compact.c",
                                                       "tests/opence_world_run_test.c")),

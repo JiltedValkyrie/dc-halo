@@ -163,7 +163,7 @@ class InfectionSwarm(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "ai_flood_walk.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/ai_flood_walk_test.c"),
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/ai_flood_walk_test.c"),
                             *[str(ROOT / "src" / f) for f in ("ai.c", "ai_nav.c", "campaign.c", "gameplay.c", "weapon.c", "collision.c", "actor_mover.c", "bipmove.c")],
                             "-lm", "-o", str(exe)], check=True)
             env = dict(os.environ)

@@ -141,8 +141,8 @@ int main(void) {
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp)/'mount.c', Path(tmp)/'mount.exe'
             c.write_text(harness+'\n'.join(functions)+cases)
-            subprocess.run([cc, '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
-                '-I'+str(ROOT/'src'), '-I'+str(ROOT/'third_party/sh4zam/include'), str(c),
-                str(ROOT/'src/anim.c'), str(ROOT/'third_party/sh4zam/source/sw/shz_xmtrx_sw.c'),
+            subprocess.run([cc, '-std=c11', '-fasm', '-O2', '-Wall', '-Wextra', '-Werror',
+                '-I'+str(ROOT/'src'), '-I'+str(ROOT/'third_party/SH4DER-PVR/third_party/sh4zam/include'), str(c),
+                str(ROOT/'src/anim.c'), str(ROOT/'third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c'),
                 '-lm', '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)

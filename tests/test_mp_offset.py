@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-MP_FLAGS = ["-std=gnu17", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-Isrc", "-Ithird_party/sh4zam/include", "-Ithird_party/sh4der-core/include"]
+MP_FLAGS = ["-std=gnu17", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include", "-Ithird_party/SH4DER-PVR/include"]
 
 
 def function(name):
@@ -49,7 +49,7 @@ class MpLayoutRuns(unittest.TestCase):
             tmp = Path(tmp)
             (tmp / "dialogue_index.bin").write_bytes(td.module.build_index(td.fixture(), dict(dialog=1648), td.MOUTHS))
             (tmp / "dialog.bin").write_bytes(b"\x12" * 1248 + b"\xa0\xc0" * 200)
-            run = self.build_run(["tests/dialogue_test.c", "src/map.c", "src/spatial.c", "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"], str(tmp))
+            run = self.build_run(["tests/dialogue_test.c", "src/map.c", "src/spatial.c", "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"], str(tmp))
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
 

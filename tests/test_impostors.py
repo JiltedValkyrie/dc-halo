@@ -142,8 +142,8 @@ class RuntimeTests(unittest.TestCase):
             self.skipTest("host C compiler unavailable")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "impostor_test.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/impostor_test.c"), str(ROOT / "src/impostor.c"), "-o", str(exe), "-lm"],
                            check=True)
             args = [str(exe)] + ([str(PAK)] if PAK.exists() else [])

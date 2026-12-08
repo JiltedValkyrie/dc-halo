@@ -37,8 +37,8 @@ class ConfettiHost(unittest.TestCase):
             self.skipTest("SKIPPED, NOT RUN: needs a host C compiler (gcc / CC) and there is none")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "confetti_test.exe"
-            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            str(ROOT / "tests/confetti_test.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
+                            str(ROOT / "tests/confetti_test.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("confetti: 0 failures", run.stdout)

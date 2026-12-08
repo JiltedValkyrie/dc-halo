@@ -31,7 +31,7 @@ class MenuSpeedTests(unittest.TestCase):
             self.skipTest("needs compiler and fonts.pak")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "menu_perf_test.exe"
-            subprocess.run([cc, "-std=c11", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/menu_perf_test.c"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/menu_perf_test.c"),
                             *[str(ROOT / "src" / s) for s in SOURCES], "-o", str(exe)], check=True, env=host_env(cc))
             result = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True, env=host_env(cc))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -43,7 +43,7 @@ class MenuSpeedTests(unittest.TestCase):
             self.skipTest("needs compiler and fonts.pak")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests" / test),
+            subprocess.run([cc, "-std=c11", "-fasm", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests" / test),
                             *[str(ROOT / "src" / f) for f in extra_sources], "-o", str(exe), "-lm"], check=True, env=host_env(cc))
             result = subprocess.run([str(exe), *args], capture_output=True, text=True, env=host_env(cc))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

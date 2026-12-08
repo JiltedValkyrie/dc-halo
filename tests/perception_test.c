@@ -1,5 +1,5 @@
 /* Host test for src/perception.h (enemy perception stage 1, docs/archive/feature/PERCEPTION.md):
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/perception_test.c -lm
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/perception_test.c -lm
  * The numbers are the a10 / a30 actr block (docs/archive/feature/PERCEPTION.md): max vision 40 wu, central 0.873 rad (50 deg), max 1.222 (70), peripheral 2.094 (120), peripheral distance 6 (grunt) or 0
  * (marine). The expected values are OpenCE actor_get_vision_distances :1348 evaluated by hand. */
 #include <math.h>

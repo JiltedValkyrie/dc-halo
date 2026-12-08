@@ -1,4 +1,4 @@
-"""F-AI-FAST-COLL: AI-only fast collision (shz_dce_bsp_descend_single + entry cache + probe prefix + stair-safe hybrid BSP-ray probe).
+"""F-AI-FAST-COLL: AI-only fast collision (ksma_bsp_descend_single + entry cache + probe prefix + stair-safe hybrid BSP-ray probe).
 Behind DEBUG > AI > AI FAST COLL (default OFF, session only, unsaved, campaign + Firefight only; player and MP stay exact)."""
 import os
 import shutil
@@ -73,7 +73,7 @@ class AiFastCollHarness(unittest.TestCase):
         env["PATH"] = str(Path(compiler).parent) + os.pathsep + env.get("PATH", "")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / ("ai_fast_coll_test" + (".exe" if os.name == "nt" else ""))
-            subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include",
+            subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include",
                             "-Dmemalign(a,n)=malloc(n)", "tests/ai_fast_coll_test.c", "src/actor_mover.c", "src/bipmove.c", "src/collision.c",
                             "-lm", "-o", str(exe)], cwd=ROOT, env=env, check=True)
             out = subprocess.run([str(exe), str(BSP / "a10a.dcc"), str(BSP / "a10a.dcm")], cwd=ROOT, env=env, capture_output=True, text=True)

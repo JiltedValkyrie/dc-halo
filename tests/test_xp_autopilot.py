@@ -17,7 +17,7 @@ class Autopilot(unittest.TestCase):
             self.skipTest("needs a host C compiler")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "xp_autopilot.exe"
-            subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
+            subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                             str(ROOT / "src/net/xp_autopilot.c"), str(ROOT / "tests/xp_autopilot_test.c"), "-lm", "-o", str(exe)],
                            check=True, timeout=60)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)

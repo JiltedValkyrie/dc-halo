@@ -1,5 +1,5 @@
 /* Host test for src/flood_pop.c (#153, option C). tests/test_flood_pop.py builds and runs it.
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/flood_pop_test.c src/flood_pop.c -lm */
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/flood_pop_test.c src/flood_pop.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

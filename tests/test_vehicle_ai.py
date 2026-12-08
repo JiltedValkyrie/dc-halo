@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 B30 = ROOT / "assets_build/b30/vehicles.bin"
 CC = shutil.which(os.environ.get("CC", "gcc"))
-BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include")]
+BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include")]
 GHOST_DRIVER = {"ai_sideslip_distance": 6.0, "ai_steering_max_angle": 0.0, "ai_throttle_max": 0.0, "ai_oversteer_lo": 0.0, "ai_oversteer_hi": 0.0,
                 "ai_pathfinding_radius": 0.8}
 WARTHOG_DRIVER = {"ai_pathfinding_radius": 1.0}

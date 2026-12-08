@@ -27,7 +27,7 @@ class NativeLobby(unittest.TestCase):
             self.skipTest("needs host C compiler")
         with tempfile.TemporaryDirectory() as temp:
             exe = Path(temp) / "map_lobby"
-            subprocess.run([CC, "-std=c11", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter", "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1",
+            subprocess.run([CC, "-std=c11", "-fasm", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter", "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1",
                             "-DDCE_CHUPATHINGY_POC=1", "-DDCE_OPENCE_WORLD_PROBE=1", "-I", str(ROOT / "src"), "-I", str(ROOT / "tests/stubs"),
                             str(ROOT / "tests/opence_lobby_map_test.c"), str(ROOT / "src/net/opence_lobby.c"),
                             str(ROOT / "src/net/opence_content.c"), "-o", str(exe)], check=True)
@@ -92,7 +92,7 @@ int main(int argc,char **argv) {
             fixture = tmp / "difficulty.argb"
             fixture.write_bytes(struct.pack("<4sHHHH", b"DIF1", 32, 35, 4, 0) + pixels)
             exe = tmp / "arena.exe"
-            subprocess.run([host_cc.cc_for(['-fsanitize'], CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+            subprocess.run([host_cc.cc_for(['-fsanitize'], CC), "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror",
                             "-fsanitize=address,undefined", "-I", str(ROOT / "src"), str(c), "-o", str(exe)],
                            check=True, timeout=60)
             result = subprocess.run([str(exe), str(fixture)], capture_output=True, text=True, timeout=20)
@@ -143,14 +143,14 @@ int main(int argc,char **argv) {
             if probe:
                 sources[0] = "tests/opence_probe_clock_test.c" if clock else "tests/opence_probe_lobby_test.c"
                 sources += ["src/net/opence_world.c", "src/net/opence_player_state.c", "src/net/opence_distributed.c", "src/net/dce_compact.c", "src/net/opence_clock.c"]
-            include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+            include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
                     if mode == "sanitize":
                         host_cc.skip_unless_posix(self, CC)   # weak default of menu_net_crossplay: ELF semantics (the MSVC linker rejects two defaults)
                     exe = tmp / (mode + ".exe")
-                    subprocess.run([host_cc.cc_for(flags, CC, posix=mode == "sanitize"), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wundef",
+                    subprocess.run([host_cc.cc_for(flags, CC, posix=mode == "sanitize"), "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-Wundef",
                                     "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1", "-DDCE_OPENCE_WORLD_PROBE="+str(int(probe)), *flags,
                                     "-I", str(ROOT / "src"), "-I", str(include),
                                     *(str(ROOT / s) for s in sources), "-lm", "-o", str(exe)],

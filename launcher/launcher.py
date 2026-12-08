@@ -448,7 +448,7 @@ def run_checks(cfg):
     chk(shutil.which("ffmpeg") is not None, "FFmpeg available for Xbox menu audio decoding", FIX["ffmpeg"])
     invader = ROOT / "third_party" / "invader" / "src" / "tag" / "hek" / "definition"
     chk(invader.is_dir(), "Invader tag definitions available", FIX["invader"])
-    for name, why, fix in fresh_deps().problems(build_content(cfg)):   # #313: SH4ZAM at its pin, OpenCE's pinned commit (Build fetches them)
+    for name, why, fix in fresh_deps().problems(build_content(cfg)):   # #313: SH4DER-PVR at its pin with its submodules, OpenCE's pinned commit (Build fetches them)
         if name != "Invader definitions":
             chk(False, f"{name}: {why}", fix)
     return out
@@ -718,7 +718,7 @@ def missing_tools(cfg):
     kb = cfg.get("KOS_BASE", "")
     if not kb or not (Path(kb) / "lib" / "dreamcast" / "libkallisti.a").exists():
         out.append(("kos", "KallistiOS and the sh-elf toolchain"))
-    if not (ROOT / "third_party" / "sh4zam" / "build" / "libsh4zam.a").is_file():
+    if not (ROOT / "build" / "sh4zam" / "libsh4zam.a").is_file():   # tools/sh4zam_lib.mk builds it from SH4DER-PVR's SH4ZAM
         out.append(("sh4zam", "SH4ZAM static library"))
     if not (ROOT / "third_party" / "mkdcdisc" / "build" / "mkdcdisc.exe").is_file() and not shutil.which("mkdcdisc"):
         out.append(("mkdcdisc", "disc image builder"))
@@ -961,8 +961,8 @@ def install_kos(cfg, ask=input):
 
 
 def install_sh4zam(cfg, ask=input):
-    if not (ROOT / "third_party" / "sh4zam" / "CMakeLists.txt").is_file() and confirm("Clone SH4ZAM into third_party/?", ask):
-        clone_repo("SH4ZAM")
+    if not (ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "source").is_dir() and confirm("Clone SH4DER-PVR (with its SH4ZAM and KOSMOS Maths) into third_party/?", ask):
+        clone_repo("SH4DER-PVR")
     if not cfg.get("KOS_BASE"):
         raise ValueError("SH4ZAM builds with KallistiOS: run 'install kos' first (KOS_BASE is not set).")
     if confirm("Build SH4ZAM (tools/build-sh4zam.sh, MSYS2)?", ask):
@@ -1317,7 +1317,7 @@ def build_env_ready():
                for module, _package in PY_REQUIREMENTS)
 
 
-FRESH_DEPS = ROOT / "tools" / "fresh_deps.py"   # #313: the public repos a fresh clone lacks (SH4ZAM at its pin, Invader, OpenCE's pinned commit)
+FRESH_DEPS = ROOT / "tools" / "fresh_deps.py"   # #313: the public repos a fresh clone lacks (SH4DER-PVR at its pin, Invader, OpenCE's pinned commit)
 
 
 def fresh_deps():

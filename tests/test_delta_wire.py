@@ -23,8 +23,8 @@ class WireFacts(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         exe = Path(cls.tmp.name) / "delta_wire.exe"
-        subprocess.run([host_cc.cc_for([], CC, posix=True), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1", "-DDCE_CHUPATHINGY=1",
-                        "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
+        subprocess.run([host_cc.cc_for([], CC, posix=True), "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1", "-DDCE_CHUPATHINGY=1",
+                        "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                         str(ROOT / "tests/delta_wire_test.c"), str(ROOT / "src/net/opence_session.c"), "-lm", "-o", str(exe)], check=True, timeout=90)
         out = host_cc.run([str(exe)], capture_output=True, text=True, timeout=60).stdout
         cls.join, cls.record, cls.req, cls.dec, cls.const = {}, {}, {}, {}, {}

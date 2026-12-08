@@ -13,7 +13,7 @@ class NativeMotion(unittest.TestCase):
     def test_real_local_and_remote_motion(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         self.assertIsNotNone(cc)
-        include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         with tempfile.TemporaryDirectory(prefix="native-motion-") as temp:
             dest = Path(temp)
             fx.room_scene().write(dest, "room")

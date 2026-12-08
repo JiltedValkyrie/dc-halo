@@ -96,7 +96,7 @@ class RealA10(unittest.TestCase):
             exe, pkg = Path(tmp) / "campaign.exe", Path(tmp) / "a10.dccp"
             pkg.write_bytes(report["files"]["a10.dccp"])
             env = dict(os.environ, PATH=str(Path(compiler).parent) + os.pathsep + os.environ.get("PATH", ""))
-            subprocess.run([compiler, "-std=c99", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Isrc", f"-I{ROOT / 'third_party/sh4zam/include'}",
+            subprocess.run([compiler, "-std=c99", "-fasm", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Isrc", f"-I{ROOT / 'third_party/SH4DER-PVR/third_party/sh4zam/include'}",
                             "tests/campaign_test.c", "src/campaign.c", "-lm", "-o", str(exe)], cwd=ROOT, env=env, check=True)
             subprocess.run([str(exe), str(pkg), "load"], cwd=ROOT, env=env, check=True)
 

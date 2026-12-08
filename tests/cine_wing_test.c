@@ -1,5 +1,5 @@
 /* Host test for src/cine_wing.h (a baked cutscene Banshee's wingtip ribbons; tests/test_cine_wing.py builds and runs it).
- * gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/cine_wing_test.c -lm */
+ * gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/cine_wing_test.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

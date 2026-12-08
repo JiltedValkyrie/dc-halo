@@ -26,11 +26,11 @@ def body(signature):
 class PoseTests(unittest.TestCase):
     def test_the_picker_on_the_host(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
-        if not cc or not (ROOT / "third_party/sh4zam/include").exists():
-            self.skipTest("needs a compiler and third_party/sh4zam")
+        if not cc or not (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include").exists():
+            self.skipTest("needs a compiler and third_party/SH4DER-PVR/third_party/sh4zam")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/firefight_tp_test.c"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/firefight_tp_test.c"),
                             "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)

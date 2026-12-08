@@ -1,5 +1,5 @@
 /* Host test of src/outpost_chain.h (OUTPOST M3: the 27 contracts, the linear open rule, the sides and stars, the unlocks by contract) against the baked pieces (arena_bake.py: the resident rows and the arenas files).
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/outpost_chain_test.c -lm   (DCE_ARENAS_DIR names tools/assets/outpost_arenas) */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/outpost_chain_test.c -lm   (DCE_ARENAS_DIR names tools/assets/outpost_arenas) */
 #include <stdio.h>
 #include <string.h>
 #include "firefight.h"

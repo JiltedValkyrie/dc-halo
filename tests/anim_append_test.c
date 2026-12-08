@@ -1,4 +1,4 @@
-/* Host test of src/anim.c anim_set_append (TP2b: FIREFIGHT's extra clips of the Chief's graph). gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/anim_append_test.c src/anim.c -lm */
+/* Host test of src/anim.c anim_set_append (TP2b: FIREFIGHT's extra clips of the Chief's graph). gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/anim_append_test.c src/anim.c -lm */
 #include <stdio.h>
 #include <string.h>
 #include "anim.h"

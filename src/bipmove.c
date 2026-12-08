@@ -31,9 +31,9 @@
 #include "bipmove.h"
 #include "dev_overlays.h"   /* DEV_OVERLAYS: bipmove_decode_bench (the Mover page's row) is in a PARITYTEST / dev image only */
 #pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-variable"   /* shz_dce_prefetch_gather: its index product is unused where SHZ_PREFETCH is empty (the host; lord-sh4zam is told) */
-#include "../third_party/sh4zam-dce/include/sh4zam_dce/shz_dce_gather.h"   /* shz_dce_unpack3_gather / shz_dce_copy3_gather: q_test_surface's vertex reads. By path from src/, not -I: about 35 host harnesses build this file with their own flags */
-#include "../third_party/sh4zam-dce/include/sh4zam_dce/shz_dce_bsp.h"      /* shz_dce_bsp_descend_single: FIPR single-sided BSP descent for AI-only fast collision (F-AI-FAST-COLL) */
+#pragma GCC diagnostic ignored "-Wunused-variable"   /* ksma_prefetch_gather: its index product is unused where SHZ_PREFETCH is empty (the host; lord-sh4zam is told) */
+#include "../third_party/SH4DER-PVR/third_party/kosmaths/include/ksma_gather.h"   /* ksma_unpack3_gather / ksma_copy3_gather: q_test_surface's vertex reads. By path from src/, not -I: about 35 host harnesses build this file with their own flags */
+#include "../third_party/SH4DER-PVR/third_party/kosmaths/include/ksma_bsp.h"      /* ksma_bsp_descend_single: FIPR single-sided BSP descent for AI-only fast collision (F-AI-FAST-COLL) */
 #pragma GCC diagnostic pop
 
 static float gravity_scale = 1.0f;   /* see bipmove.h */
@@ -67,7 +67,7 @@ unsigned bipmove_type_stats_n;
 #define BM_ADD(x, n) ((void)(n))
 #endif
 #ifndef BIPMOVE_GATHER
-#define BIPMOVE_GATHER 1   /* 1: q_test_surface gathers a surface's vertices with SH4ZAM-DCE (src/bipmove.c, bipmove_gather); 0: the byte reader only, no gather code (the rollback) */
+#define BIPMOVE_GATHER 1   /* 1: q_test_surface gathers a surface's vertices with KOSMOS Maths (src/bipmove.c, bipmove_gather); 0: the byte reader only, no gather code (the rollback) */
 #endif
 /* Phase timing for the Mover page (level.c), off unless bipmove_clock is set. */
 #define BM_T0() (bipmove_clock ? (bipmove_stats.clock_reads++, bipmove_clock()) : (uint64_t)0)
@@ -264,10 +264,10 @@ static int init_tables(bipmove_bsp_t *b, const uint32_t *nodes, uint32_t node_co
         return -1;
     }
     b->vert_bits = f + h[H_OFF_VERT];
-    /* SH4ZAM-DCE gather (q_test_surface): reads the stream by 32-bit words, a WIDER access than the byte reader's, so only where proven:
-     *   vgather == 1: vmode 0, 4-aligned, widths 1..16, w = 3..31 (shz_dce_gather_block_; 51 built BSPs)
-     *   vgather == 2: vmode 0, 4-aligned, widths 1..16, w = 32..48 (shz_dce_gather_block_wide_; 27 built BSPs, real maps 32..39 bits)
-     *   vgather == 3: vmode 1, 4-aligned float table (shz_dce_gather_copy3_block_; 7 built BSPs)
+    /* KOSMOS Maths gather (q_test_surface): reads the stream by 32-bit words, a WIDER access than the byte reader's, so only where proven:
+     *   vgather == 1: vmode 0, 4-aligned, widths 1..16, w = 3..31 (ksma_gather_block_; 51 built BSPs)
+     *   vgather == 2: vmode 0, 4-aligned, widths 1..16, w = 32..48 (ksma_gather_block_wide_; 27 built BSPs, real maps 32..39 bits)
+     *   vgather == 3: vmode 1, 4-aligned float table (ksma_gather_copy3_block_; 7 built BSPs)
      * All three paths are bit-identical to bipmove_vertex (exact integer extraction and 32-bit word copies). */
     b->vgather = 0;
     if (b->vmode == 0) {
@@ -688,7 +688,7 @@ typedef struct {
     int depth;
     int ids_only;             /* an object part: record the surface ids only (Q.sid) */
     int ai_fast;              /* F-AI-FAST-COLL active for this query */
-    int fast_kernel;          /* use shz_dce_bsp_descend_single (FIPR) */
+    int fast_kernel;          /* use ksma_bsp_descend_single (FIPR) */
     int record_entry;
     uint32_t entry_best_node;
     float entry_best_clear;
@@ -752,15 +752,15 @@ static void q_test_surface(qctx_t *c, uint32_t id, bipmove_surface_t *sf) {
     unsigned n = sf->n;
     float p[PRISM_POINTS][3];
 #if BIPMOVE_GATHER
-    if (bipmove_gather && b->vgather) {   /* SH4ZAM-DCE: the polygon's vertices in one gather (bit-identical to bipmove_vertex: integer extraction and 32-bit copies; tests/bipmove_gather_test.c: all 81 BSPs) */
+    if (bipmove_gather && b->vgather) {   /* KOSMOS Maths: the polygon's vertices in one gather (bit-identical to bipmove_vertex: integer extraction and 32-bit copies; tests/bipmove_gather_test.c: all 81 BSPs) */
         uint32_t idx[PRISM_POINTS];
         for (unsigned k = 0; k < n; k++) idx[k] = sf->vertex[k];
         if (b->vgather == 1u)
-            shz_dce_gather_block_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);
+            ksma_gather_block_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);
         else if (b->vgather == 2u)
-            shz_dce_gather_block_wide_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);
+            ksma_gather_block_wide_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);
         else
-            shz_dce_gather_copy3_block_(p, (const float *)b->vert_bits, idx, n);
+            ksma_gather_copy3_block_(p, (const float *)b->vert_bits, idx, n);
         BM_ADD(vertex_decodes, n);
     } else
 #endif
@@ -876,7 +876,7 @@ static void q_descend(qctx_t *c, uint32_t ni, int depth) {
     bipmove_bsp_t *b = c->b;
     if (c->fast_kernel && !c->record_entry && !(ni & LEAF_BIT)) {
         uint32_t vis = 0u;
-        ni = shz_dce_bsp_descend_single(b->nodes, b->node_count, b->planes, b->plane_count,
+        ni = ksma_bsp_descend_single(b->nodes, b->node_count, b->planes, b->plane_count,
                                         ni, c->center, c->radius, MAX_TRAVERSAL_DEPTH - depth, &vis);
         BM_ADD(node_visits, vis);
         depth += (int)vis;

@@ -19,7 +19,7 @@ class ControlsFuzz(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "fuzz.exe"
-            flags = ["-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include")]
+            flags = ["-std=c11", "-fasm", "-O1", "-Wall", "-Wextra", "-Werror", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include")]
             sources = [str(ROOT / "tests/controls_fuzz_test.c"), str(ROOT / "src/controls.c"), "-lm", "-o", str(exe)]
             build = subprocess.run([cc, *flags, "-fsanitize=undefined", "-fsanitize-trap=all", *sources], capture_output=True, text=True)
             if build.returncode != 0:   # a host gcc without the UBSan trap: the same checks without it

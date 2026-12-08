@@ -35,7 +35,7 @@ class MpDeathVoxHost(unittest.TestCase):
             self.skipTest("needs a host compiler and SH4ZAM")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([tme.CC, "-std=c11", "-O2", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc),
+            subprocess.run([tme.CC, "-std=c11", "-fasm", "-O2", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc),
                             str(ROOT / "tests" / "mp_deathvox_test.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

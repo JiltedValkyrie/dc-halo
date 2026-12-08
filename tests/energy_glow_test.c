@@ -1,5 +1,5 @@
 /* Host test for src/energy_glow.h (the shared energy shot: the needler's needle and the plasma bolts; tests/test_energy_glow.py builds and runs it).
- * gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/energy_glow_test.c -lm */
+ * gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/energy_glow_test.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

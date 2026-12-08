@@ -1,4 +1,4 @@
-/* gcc -std=gnu17 -Wall -Wextra -Isrc -Ithird_party/sh4zam/include tests/cam_observer_test.c src/cam_observer.c -lm */
+/* gcc -std=gnu17 -Wall -Wextra -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/cam_observer_test.c src/cam_observer.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

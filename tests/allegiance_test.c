@@ -2,8 +2,8 @@
  *
  * The level glue (script_allegiance, allegiance_pack, allegiance_apply) is src/level.c's own text: tests/test_campaign_allegiance.py slices it out of the file into
  * level_allegiance_block.h in a temporary directory and builds this file with that directory on the include path.
- *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include -I<dir with level_allegiance_block.h> -Dmemalign(a,n)=malloc(n) \
- *       tests/allegiance_test.c src/campaign.c src/savegame.c src/gameplay.c src/weapon.c src/collision.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm
+ *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -I<dir with level_allegiance_block.h> -Dmemalign(a,n)=malloc(n) \
+ *       tests/allegiance_test.c src/campaign.c src/savegame.c src/gameplay.c src/weapon.c src/collision.c third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm
  * Prints "team N faction F" for the ten game teams (the Python test compares them with convert_campaign.py TEAM_FACTION), CAMP_ALLEGIANCE, then "allegiance: ok". */
 #include <stdio.h>
 #include <stdlib.h>

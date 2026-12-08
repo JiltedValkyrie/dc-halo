@@ -21,18 +21,26 @@ PIN = fd.opence_revision()
 class FakeGit:
     """git with an answer per subcommand; records every call."""
 
-    def __init__(self, has_pin=False, shallow=True, origin=True, fetch_ok=True, clone_ok=True):
+    def __init__(self, has_pin=False, shallow=True, origin=True, fetch_ok=True, clone_ok=True, held=None, recorded=None):
         self.has_pin, self.shallow, self.origin, self.fetch_ok, self.clone_ok, self.calls = has_pin, shallow, origin, fetch_ok, clone_ok, []
+        self.held = {sub: commit for sub, (commit, _) in fd.SUBMODULES.items()} | (held or {})   # the commit each submodule folder is at
+        self.recorded = {sub: commit for sub, (commit, _) in fd.SUBMODULES.items()} | (recorded or {})   # what SH4DER-PVR's HEAD records
 
     def __call__(self, argv, **kwargs):
         self.calls.append(argv)
         out, err, code = "", "", 0
-        if "cat-file" in argv:
+        if "ls-tree" in argv:   # what SH4DER-PVR's commit records for a submodule
+            out = f"160000 commit {self.recorded[argv[-1]]}\t{argv[-1]}\n"
+        elif "rev-parse" in argv and "HEAD" in argv:   # the commit a submodule folder holds
+            out = self.held[next(sub for sub in fd.SUBMODULES if argv[argv.index("-C") + 1].replace("\\", "/").endswith(sub))] + "\n"
+        elif "cat-file" in argv:
             code = 0 if self.has_pin else 1
         elif "--is-shallow-repository" in argv:
             out = "true" if self.shallow else "false"
         elif "get-url" in argv:
             code = 0 if self.origin else 2
+        elif "init" in argv:
+            (Path(argv[-1]) / ".git").mkdir(parents=True, exist_ok=True)   # git init on an existing repository only reinitialises it
         elif "fetch" in argv:
             code = 0 if self.fetch_ok else 128
             err = "" if self.fetch_ok else "remote: Repository not found.\nfatal: could not read from remote repository"
@@ -60,22 +68,26 @@ class Tree(unittest.TestCase):
         fd.ROOT = self.saved
         shutil.rmtree(self.tmp)
 
-    def have(self, *names, sh4zam="0.10.0"):
+    def have(self, *names, wrong_tree=None):
+        """The dependencies' proof files. SH4DER-PVR: a stand-in with its proof file, each submodule's proof file and SH4ZAM's eight compiled
+        sources, no .git (a copy: checked by content only); TREES is set to the stand-in's digests for the test, but wrong_tree (a TREES key)
+        gets another commit's."""
         shutil.copy(ROOT / "tools" / "sh4zam_lib.mk", self.tmp / "tools")
         for name in names:
             folder, _, _, proof, _ = fd.REPOS[name]
-            if name != "SH4ZAM":
+            if name != "SH4DER-PVR":
                 (self.tmp / folder / proof).mkdir(parents=True)
                 continue
             root = self.tmp / folder
-            (root / "include" / "sh4zam").mkdir(parents=True)
-            major, minor, patch_ = sh4zam.split(".")
-            (root / "include" / "sh4zam" / "shz_version.h").write_text(
-                f"#define SHZ_VERSION_MAJOR   {major}\n#define SHZ_VERSION_MINOR   {minor}\n#define SHZ_VERSION_PATCH   {patch_}\n")
-            (root / proof).write_text("")
-            for rel in re.findall(r"\$\(SHZ_DIR\)/(source/[^\s%]+\.[cs])", (ROOT / "tools" / "sh4zam_lib.mk").read_text(encoding="utf-8")):
+            mk = (ROOT / "tools" / "sh4zam_lib.mk").read_text(encoding="utf-8")
+            for rel in [proof] + [f"{sub}/{p}" for sub, (_, p) in fd.SUBMODULES.items()] + \
+                    ["third_party/sh4zam/" + m for m in re.findall(r"\$\(SHZ_DIR\)/(source/[^\s%]+\.[cs])", mk)]:
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 (root / rel).write_text("")
+            trees = patch.object(fd, "TREES", {sub: (parts, "0" * 64 if sub == wrong_tree else fd.tree_digest(root / sub, parts))
+                                               for sub, (parts, _) in fd.TREES.items()})
+            trees.start()
+            self.addCleanup(trees.stop)
 
 
 class Pins(unittest.TestCase):
@@ -94,10 +106,17 @@ class Pins(unittest.TestCase):
             self.assertIn(f"Url = '{url}'", row, name)
             self.assertEqual(ref, (re.search(r"Ref = '([^']+)'", row) or [None, None])[1], name)
         self.assertIn("--branch $Repo.Ref", ps)
+        self.assertIn("fetch --depth 1 $Repo.Url $Repo.Ref", ps)   # a commit pin (SH4DER-PVR): fetched by itself, as fresh_deps.clone does
+        self.assertIn("checkout -q -f --detach FETCH_HEAD", ps)   # -f / --force: a .part a stopped run left is checked out over, as in fresh_deps.clone
+        self.assertIn("submodule update --init --force --depth 1 -- @($Repo.Submodules)", ps)   # then only the submodules the game builds from
+        row = next(line for line in ps.splitlines() if "Name = 'SH4DER-PVR'" in line)
+        self.assertEqual(list(fd.SUBMODULES), re.findall(r"'(third_party/[a-z0-9]+)'", row.split("Submodules = @(")[1].split(")")[0]))
         self.assertIn("fresh_deps.py') --ensure --content multiplayer", ps)
 
     def test_sh4zam_pin_is_the_version_the_build_compiles(self):
-        self.assertIn(f"# {fd.REPOS['SH4ZAM'][2]} source list", (ROOT / "tools" / "sh4zam_lib.mk").read_text(encoding="utf-8"))
+        mk = (ROOT / "tools" / "sh4zam_lib.mk").read_text(encoding="utf-8")
+        self.assertIn(f"# {fd.SUBMODULES['third_party/sh4zam'][0]} source list", mk)
+        self.assertIn(f"SHZ_DIR ?= {fd.REPOS['SH4DER-PVR'][0]}/third_party/sh4zam", mk)   # the build compiles the copy fresh_deps checks
 
     def test_sh4zam_source_list_is_the_makefiles_eight_files(self):
         mk = (ROOT / "tools" / "sh4zam_lib.mk").read_text(encoding="utf-8")
@@ -108,15 +127,50 @@ class Pins(unittest.TestCase):
     def test_standard_library_only(self):
         src = (ROOT / "tools" / "fresh_deps.py").read_text(encoding="utf-8")
         top = {line.split()[1].split(".")[0] for line in src.splitlines() if line.startswith(("import ", "from "))}
-        self.assertLessEqual(top, {"argparse", "os", "re", "subprocess", "sys", "pathlib"})
+        self.assertLessEqual(top, {"argparse", "hashlib", "os", "re", "subprocess", "sys", "pathlib"})
+
+    def test_sh4der_pvr_and_its_submodules_are_pinned_by_commit_and_content(self):
+        """One pin to move, SH4DER-PVR's commit; its submodules are the commits it records (several SH4ZAM commits share a version string), and
+        each of the three trees is checked by the digest of the parts the game compiles or its tests read."""
+        self.assertRegex(fd.REPOS["SH4DER-PVR"][2], r"^[0-9a-f]{40}$")
+        self.assertEqual(["third_party/kosmaths", "third_party/sh4zam"], sorted(fd.SUBMODULES))
+        for sub, (commit, _) in fd.SUBMODULES.items():
+            self.assertRegex(commit, r"^[0-9a-f]{40}$", sub)
+        self.assertEqual(["", *sorted(fd.SUBMODULES)], sorted(fd.TREES))
+        for sub, (_, digest) in fd.TREES.items():
+            self.assertRegex(digest, r"^[0-9a-f]{64}$", sub)
+
+
+@unittest.skipUnless((ROOT / fd.REPOS["SH4DER-PVR"][0] / fd.REPOS["SH4DER-PVR"][3]).is_file(), "third_party/SH4DER-PVR is not fetched (Build fetches it)")
+class FetchedTree(unittest.TestCase):
+    def test_the_fetched_tree_is_the_pinned_one(self):
+        """The pins and digests in fresh_deps.py against the real fetched tree: a moved SH4DER-PVR pin with SUBMODULES / TREES left behind fails
+        here, not on every Build."""
+        self.assertEqual("", fd.sh4der_pvr_problem())
 
 
 class Dependencies(Tree):
-    def test_sh4zam_missing_is_cloned_at_its_tag(self):
+    def test_sh4der_pvr_missing_is_fetched_at_its_commit_with_its_two_submodules(self):
         git = FakeGit()
         fd.ensure("campaign", run=git, say=lambda t: None)
-        clone = next(c for c in git.calls if "clone" in c and c[-1].endswith("sh4zam"))
-        self.assertEqual(["git", "clone", "--depth", "1", "--branch", "v0.10.0", fd.REPOS["SH4ZAM"][1]], clone[:-1])
+        part = str(self.tmp / "third_party" / "SH4DER-PVR.part")
+        _, url, ref, _, _ = fd.REPOS["SH4DER-PVR"]
+        self.assertEqual([["git", "init", "-q", part], ["git", "-C", part, "fetch", "--depth", "1", url, ref],
+                          ["git", "-C", part, "checkout", "-q", "-f", "--detach", "FETCH_HEAD"],
+                          ["git", "-C", part, "submodule", "update", "--init", "--force", "--depth", "1", "--", "third_party/kosmaths", "third_party/sh4zam"]],
+                         [c for c in git.calls if part in c])
+        self.assertTrue((self.tmp / "third_party" / "SH4DER-PVR" / ".git").is_dir())   # renamed into place once the checkout worked
+        self.assertFalse((self.tmp / "third_party" / "SH4DER-PVR.part").exists())
+
+    def test_a_failed_commit_fetch_leaves_no_folder_and_the_next_build_retries(self):
+        """Offline on the first Build: the fetch fails in SH4DER-PVR.part, so third_party/SH4DER-PVR does not exist and the next Build fetches
+        again (a folder that exists is never touched, so a half-made one would block every later Build)."""
+        fd.ensure("campaign", run=FakeGit(fetch_ok=False), say=lambda t: None)
+        self.assertFalse((self.tmp / "third_party" / "SH4DER-PVR").exists())
+        git = FakeGit()
+        fd.ensure("campaign", run=git, say=lambda t: None)
+        self.assertTrue(any("fetch" in c and c[2].endswith("SH4DER-PVR.part") for c in git.calls))
+        self.assertTrue((self.tmp / "third_party" / "SH4DER-PVR" / ".git").is_dir())
 
     def test_invader_missing_is_cloned(self):
         git = FakeGit()
@@ -125,28 +179,79 @@ class Dependencies(Tree):
 
     def test_fresh_tree_clones_opence_even_when_its_public_folder_is_exported(self):
         # Parity 2026-11-12: build-game.ps1 exported OPENCE_SOURCE = third_party/OpenCE before --ensure, and the clone was skipped
-        self.have("SH4ZAM", "Invader definitions")
+        self.have("SH4DER-PVR", "Invader definitions")
         with patch.dict(os.environ, {"OPENCE_SOURCE": str(self.tmp / "third_party" / "OpenCE")}):
             git = FakeGit(has_pin=False)
             self.assertEqual([], fd.ensure("both", run=git, say=lambda t: None))
         self.assertTrue(any("clone" in c and c[-1].endswith("OpenCE") for c in git.calls))
         self.assertTrue(any("fetch" in c for c in git.calls))
 
-    def test_sh4zam_of_another_version_is_named_not_replaced(self):
-        self.have("SH4ZAM", "Invader definitions", sh4zam="0.9.1")
+    def other_commit(self, wrong_tree, what):
+        self.have("SH4DER-PVR", "Invader definitions", wrong_tree=wrong_tree)   # e.g. another SH4ZAM commit with the same version string
         git = FakeGit()
         left = fd.ensure("campaign", run=git, say=lambda t: None)
-        self.assertEqual([("SH4ZAM", "third_party/sh4zam is SH4ZAM v0.9.1, the build compiles v0.10.0")], [(n, w) for n, w, _ in left])
+        self.assertEqual(["SH4DER-PVR"], [n for n, _, _ in left])
+        self.assertIn(f"third_party/SH4DER-PVR is not SH4DER-PVR {fd.REPOS['SH4DER-PVR'][2][:7]} ({what}", left[0][1])
         self.assertIn("Recycle Bin", left[0][2])
-        self.assertEqual([], [c for c in git.calls if "clone" in c])
+        self.assertEqual([], [c for c in git.calls if "clone" in c or "fetch" in c])
+
+    def test_a_library_of_another_commit_is_named_not_replaced(self):
+        self.other_commit("", "the library: include, src, test")
+
+    def test_a_sh4zam_of_another_commit_is_named_not_replaced(self):
+        self.other_commit("third_party/sh4zam", "third_party/sh4zam: include, source")
 
     def test_sh4zam_missing_a_compiled_source_is_named(self):
-        self.have("SH4ZAM", "Invader definitions")
-        (self.tmp / "third_party" / "sh4zam" / "source" / "shz_version.c").unlink()
-        self.assertIn("lacks source/shz_version.c", fd.problems("campaign", run=FakeGit())[0][1])
+        self.have("SH4DER-PVR", "Invader definitions")
+        (self.tmp / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "source" / "shz_version.c").unlink()
+        self.assertIn("lacks third_party/sh4zam/source/shz_version.c", fd.problems("campaign", run=FakeGit())[0][1])
+
+    def test_a_missing_submodule_is_named(self):
+        """A plain clone of SH4DER-PVR (no --recurse-submodules) leaves its submodule folders empty."""
+        self.have("SH4DER-PVR", "Invader definitions")
+        (self.tmp / "third_party" / "SH4DER-PVR" / "third_party" / "kosmaths" / "include" / "ksma.h").unlink()
+        left = fd.problems("campaign", run=FakeGit())
+        self.assertEqual(["SH4DER-PVR"], [n for n, _, _ in left])
+        self.assertIn("has no third_party/kosmaths", left[0][1])
+
+    def test_a_submodule_at_another_commit_is_named(self):
+        """In a git checkout each submodule must be the commit the pinned SH4DER-PVR records (a submodule moved by hand fails here)."""
+        self.have("SH4DER-PVR", "Invader definitions")
+        (self.tmp / "third_party" / "SH4DER-PVR" / ".git").mkdir()
+        self.assertEqual([], fd.problems("campaign", run=FakeGit()))
+        left = fd.problems("campaign", run=FakeGit(held={"third_party/sh4zam": "1" * 40}))
+        self.assertEqual(["SH4DER-PVR"], [n for n, _, _ in left])
+        self.assertIn(f"third_party/sh4zam is at 1111111, SH4DER-PVR {fd.REPOS['SH4DER-PVR'][2][:7]} records 60eda9e", left[0][1])
+
+    def test_a_library_recording_other_submodule_commits_is_named(self):
+        """SH4DER-PVR's own checkout moved (a pull in the folder): it records another submodule commit than the game pins, even with the submodule
+        folder still at the pin."""
+        self.have("SH4DER-PVR", "Invader definitions")
+        (self.tmp / "third_party" / "SH4DER-PVR" / ".git").mkdir()
+        left = fd.problems("campaign", run=FakeGit(recorded={"third_party/kosmaths": "2" * 40}))
+        self.assertEqual(["SH4DER-PVR"], [n for n, _, _ in left])
+        self.assertIn("records 2222222 and the game pins 6a16913", left[0][1])
+
+    def test_a_part_folder_that_keeps_failing_is_named(self):
+        """A stopped fetch can leave SH4DER-PVR.part unusable (a lock file git left): when git fails again, the fix names that folder."""
+        (self.tmp / "third_party" / "SH4DER-PVR.part" / ".git").mkdir(parents=True)
+        left = fd.ensure("campaign", run=FakeGit(fetch_ok=False), say=lambda t: None)
+        fix = next(f for n, _, f in left if n == "SH4DER-PVR")
+        self.assertIn("check the network", fix)
+        self.assertIn("move third_party/SH4DER-PVR.part away (Recycle Bin)", fix)
+
+    def test_a_folder_without_its_proof_file_is_named_not_cloned_forever(self):
+        """An existing folder is never touched, so "Build clones it" would repeat on every Build: an empty or half-made folder is named."""
+        (self.tmp / "third_party" / "SH4DER-PVR").mkdir(parents=True)
+        git = FakeGit()
+        left = fd.ensure("campaign", run=git, say=lambda t: None)
+        row = next(r for r in left if r[0] == "SH4DER-PVR")
+        self.assertIn("is there but incomplete", row[1])
+        self.assertEqual("move third_party/SH4DER-PVR away (Recycle Bin), then Build clones it", row[2])
+        self.assertEqual([], [c for c in git.calls if "SH4DER-PVR" in " ".join(c)])
 
     def test_offline_clone_says_gits_own_line_and_skips_the_fetch(self):
-        self.have("SH4ZAM", "Invader definitions")
+        self.have("SH4DER-PVR", "Invader definitions")
         git = FakeGit(clone_ok=False)
         left = fd.ensure("both", run=git, say=lambda t: None)
         self.assertEqual(["OpenCE"], [n for n, _, _ in left])
@@ -155,19 +260,19 @@ class Dependencies(Tree):
         self.assertFalse(any("fetch" in c for c in git.calls))
 
     def test_existing_folder_is_never_touched(self):
-        self.have("SH4ZAM", "Invader definitions")
+        self.have("SH4DER-PVR", "Invader definitions")
         git = FakeGit()
         self.assertEqual([], fd.ensure("campaign", run=git, say=lambda t: None))
         self.assertEqual([], [c for c in git.calls if "clone" in c])
 
     def test_campaign_never_needs_opence(self):
-        self.have("SH4ZAM", "Invader definitions")
+        self.have("SH4DER-PVR", "Invader definitions")
         git = FakeGit()
         self.assertEqual([], fd.problems("campaign", run=git))
         self.assertEqual([], git.calls)
 
     def test_opence_missing_pin_is_fetched_without_checkout(self):
-        self.have("SH4ZAM", "Invader definitions", "OpenCE")
+        self.have("SH4DER-PVR", "Invader definitions", "OpenCE")
         git = FakeGit(has_pin=False, shallow=True)
         self.assertEqual([], fd.ensure("both", run=git, say=lambda t: None))
         fetch = next(c for c in git.calls if "fetch" in c)
@@ -175,14 +280,14 @@ class Dependencies(Tree):
         self.assertFalse(any(word in c for c in git.calls for word in ("checkout", "reset", "switch", "pull")))
 
     def test_full_checkout_fetches_without_depth_and_without_origin_uses_the_url(self):
-        self.have("SH4ZAM", "Invader definitions", "OpenCE")
+        self.have("SH4DER-PVR", "Invader definitions", "OpenCE")
         git = FakeGit(shallow=False, origin=False)
         fd.ensure("multiplayer", run=git, say=lambda t: None)
         fetch = next(c for c in git.calls if "fetch" in c)
         self.assertEqual(["fetch", fd.REPOS["OpenCE"][1], PIN], fetch[fetch.index("fetch"):])
 
     def test_developer_opence_source_is_used_and_not_cloned(self):
-        self.have("SH4ZAM", "Invader definitions")
+        self.have("SH4DER-PVR", "Invader definitions")
         own = self.tmp / "own-opence"
         own.mkdir()
         with patch.dict(os.environ, {"OPENCE_SOURCE": str(own)}):
@@ -192,7 +297,7 @@ class Dependencies(Tree):
         self.assertIn(str(own), next(c for c in git.calls if "fetch" in c))
 
     def test_unfetchable_pin_is_one_actionable_line_with_gits_reason(self):
-        self.have("SH4ZAM", "Invader definitions", "OpenCE")
+        self.have("SH4DER-PVR", "Invader definitions", "OpenCE")
         left = fd.ensure("both", run=FakeGit(fetch_ok=False), say=lambda t: None)
         self.assertEqual(["OpenCE"], [n for n, _, _ in left])
         self.assertIn("(git: fatal: could not read from remote repository)", left[0][1])
@@ -200,7 +305,7 @@ class Dependencies(Tree):
         self.assertNotIn("Build fetches it", left[0][2])   # Build's own fetch just failed: not circular
 
     def test_missing_developer_checkout_is_named(self):
-        self.have("SH4ZAM", "Invader definitions")
+        self.have("SH4DER-PVR", "Invader definitions")
         with patch.dict(os.environ, {"OPENCE_SOURCE": str(self.tmp / "nowhere")}):
             left = fd.problems("multiplayer", run=FakeGit())
         self.assertIn("does not exist", left[0][1])

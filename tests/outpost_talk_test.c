@@ -1,6 +1,6 @@
 /* Host test of src/outpost_talk.c (OUTPOST TALK page engine) with the real lines image: the topics a bot offers, a reply into the log, a topic about someone / something (the choice stage), trust earned (+1 for at most 3 topics a
  * bot a run), the memory flags written back, a disc without the image. tests/outpost_talk_test <outpost_lines.bin>.
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/outpost_talk_test.c src/outpost_talk.c src/menu.c src/controls.c src/map.c -lm */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/outpost_talk_test.c src/outpost_talk.c src/menu.c src/controls.c src/map.c -lm */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

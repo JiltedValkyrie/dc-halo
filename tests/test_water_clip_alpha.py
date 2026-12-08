@@ -74,7 +74,7 @@ class WaterClipAlpha(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             c, exe = Path(d) / "t.c", Path(d) / "t.exe"
             c.write_text(source, encoding="utf-8")
-            subprocess.run([cc, "-std=c11", "-w", "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-o", str(exe), "-lm"], check=True, env=env)
+            subprocess.run([cc, "-std=c11", "-fasm", "-w", "-I", str(ROOT / "third_party/SH4DER-PVR/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), "-o", str(exe), "-lm"], check=True, env=env)
             result = subprocess.run([str(exe)], capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stdout)
 

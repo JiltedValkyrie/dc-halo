@@ -36,7 +36,7 @@ class Package(unittest.TestCase):
         env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-w", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/opening_in_place_test.c"), str(ROOT / "src/campaign.c"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-w", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/opening_in_place_test.c"), str(ROOT / "src/campaign.c"),
                             "-o", str(exe), "-lm"], check=True, env=env)
             result = subprocess.run([str(exe), str(path), *extra], capture_output=True, text=True, env=env)
         self.assertEqual(0, result.returncode, result.stdout)

@@ -28,7 +28,7 @@ class FirefightVehicleRules(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/include"),
                             str(ROOT / "tests/firefight_vehicles_test.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True).stdout
         self.assertIn("firefight_vehicles_test: ok", out, out)

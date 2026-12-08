@@ -1,5 +1,5 @@
 /* Host test of src/aim_screen.h and anim.c anim_aim_find (the biped aiming screen; Halo: DCE DEPARTURE for FIREFIGHT, the overlay is OpenCE's).
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/aim_screen_test.c src/anim.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/aim_screen_test.c src/anim.c third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm */
 #include <stdio.h>
 #include <string.h>
 #include <math.h>

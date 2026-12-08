@@ -24,7 +24,7 @@ class RemoteWeapon(unittest.TestCase):
         self.assertIsNotNone(cc)
         version = subprocess.run([cc, "--version"], capture_output=True, text=True, check=True).stdout.lower()
         clang = "clang" in version or "zig" in version
-        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         self.assertTrue((sh4zam / "sh4zam/shz_sh4zam.h").is_file())
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         # The new host-only backstab bit must fit the existing damage scratch
@@ -75,7 +75,7 @@ static int mp_level_remote_seat(mp_run_t *r,mp_remote_t *o,int p,const net_actio
         self.assertIsNotNone(cc)
         version = subprocess.check_output([cc, "--version"], text=True).lower()
         clang = "clang" in version or "zig" in version
-        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         with tempfile.TemporaryDirectory(prefix="mp-local-melee-") as temp:
             directory = Path(temp)
             source = directory / "local_melee.c"

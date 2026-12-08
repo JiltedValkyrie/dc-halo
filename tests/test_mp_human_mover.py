@@ -21,7 +21,7 @@ class HumanMover(unittest.TestCase):
     def test_player_physics_and_slot_ownership(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         self.assertIsNotNone(cc, "host C compiler required")
-        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam"))
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam"))
         self.assertTrue((sh4zam / "include/sh4zam/shz_sh4zam.h").is_file())
         with tempfile.TemporaryDirectory(prefix="mp-human-") as temp:
             directory = Path(temp)

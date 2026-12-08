@@ -59,7 +59,7 @@ class WraithGhostLoad(unittest.TestCase):
         """tests/wraith_load_test.c on the real c40 vehicles.bin: the Wraith's wraith-driver (seat flags driver + gunner) gives its rider both slots, the Ghost's the driver."""
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "wraith_load_test.exe"
-            subprocess.run(["gcc", "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run(["gcc", "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/wraith_load_test.c"), "-lm", "-o", str(exe)], check=True, capture_output=True)
             run = subprocess.run([str(exe), str(C40_VEHICLES)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout)

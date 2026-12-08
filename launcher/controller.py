@@ -349,7 +349,7 @@ class Controller:
 
     def fetch_repos(self):
         self.grab()
-        if self.ui.yes_no("Halo: DCE", "Clone the public source repos (KallistiOS, SH4ZAM, Invader, OpenCE, mkdcdisc) into third_party/?\nNo BIOS or game files are involved."):
+        if self.ui.yes_no("Halo: DCE", "Clone the public source repos (KallistiOS, SH4DER-PVR with SH4ZAM and KOSMOS Maths, Invader, OpenCE, mkdcdisc) into third_party/?\nNo BIOS or game files are involved."):
             try:
                 self.L.cmd_repos(None, self.ask)
             finally:

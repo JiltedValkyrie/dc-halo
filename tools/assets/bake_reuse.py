@@ -59,7 +59,7 @@ PROBE_STEPS = ("cinematics", "vehicle-paths")
 PROBE_DATA = step_stamps.VEHICLE_C
 # the C files cinematic_vehicles / recorded_paths compile into host DLLs: their #include "..." closure is data too (VEHICLE_C names the first level only)
 PROBE_C = ("tests/vehicle_bake_probe.c", "tests/plane_probe.c", "src/vehicle.c", "src/collision.c")
-INCLUDE_DIRS = ("src", "tests", "third_party/sh4zam/include")
+INCLUDE_DIRS = ("src", "tests", "third_party/SH4DER-PVR/third_party/sh4zam/include", "third_party/SH4DER-PVR/third_party/kosmaths/include")
 INCLUDE = re.compile(rb'^[ \t]*(?:#|%:)[ \t]*include[ \t]*(?:"([^"]+)"|<([^>]+)>)', re.M)   # "own folder, then INCLUDE_DIRS"; <INCLUDE_DIRS only>
 CORTANA2 = re.compile(r"^\s*#define\s+CORTANA2\s+(\S+)", re.M)   # src/level.c's engine switch (apply_preferred_models.CORTANA2_ENGINE): b40 / c40 / d40's look
 EDITOR_MAPS = "assets_editable/dce-map-editor/maps"   # one folder per map: another map's folder never moves this one

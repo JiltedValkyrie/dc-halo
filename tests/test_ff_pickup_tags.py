@@ -22,7 +22,7 @@ class Numbers(unittest.TestCase):
             self.skipTest("no gcc")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "ff_pickup_tags_test.exe"
-            build = subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-ffp-contract=fast", "-fno-math-errno", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),   # the game's MATHFLAGS (the sh4-only -mfsrra / -mfsca left out): a NaN test that folds away under -ffast-math must fail here
+            build = subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-ffp-contract=fast", "-fno-math-errno", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),   # the game's MATHFLAGS (the sh4-only -mfsrra / -mfsca left out): a NaN test that folds away under -ffast-math must fail here
                                     str(ROOT / "tests/ff_pickup_tags_test.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)

@@ -115,8 +115,8 @@ int main(void) {
             cfile, executable = path / "level_regression.c", path / "level_regression.exe"
             cfile.write_text(harness + defines + "\nstatic float floor_below_in(float x, float y, float zmax, int cluster);\n" + "\n".join(functions) + cases)
             subprocess.run([gcc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra",
-                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), str(cfile),
-                            str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
+                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(cfile),
+                            str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
                             "-lm", "-o", str(executable)], check=True)
             subprocess.run([str(executable)], check=True)
 

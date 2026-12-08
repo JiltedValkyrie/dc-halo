@@ -1,4 +1,4 @@
-/* gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/sun_glow_test.c src/sun_glow.c -lm -o build/sun_glow_test */
+/* gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/sun_glow_test.c src/sun_glow.c -lm -o build/sun_glow_test */
 #include "sun_glow.h"
 #include <stdio.h>
 #include <math.h>

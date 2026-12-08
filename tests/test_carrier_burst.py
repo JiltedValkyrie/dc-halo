@@ -495,9 +495,9 @@ class CarrierBurstHarness(unittest.TestCase):
             exe = Path(tmp) / "carrier_burst.exe"
             src.write_text(harness, encoding="utf8")
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Wno-unused-variable", "-Werror", "-Dmemalign(a,n)=malloc(n)",
-                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src),
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src),
                             *[str(ROOT / "src" / name) for name in ("ai.c", "ai_nav.c", "anim.c", "campaign.c", "corpse.c", "gameplay.c", "weapon.c", "collision.c", "savegame.c")],
-                            str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
+                            str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
                             "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

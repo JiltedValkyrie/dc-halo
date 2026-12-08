@@ -1,5 +1,5 @@
 /* OpenCE device model (devices.c device_update / groups, device_machines.c machine_update).
- *   gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/devices_test.c src/devices.c -lm
+ *   gcc -std=gnu17 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/devices_test.c src/devices.c -lm
  * coll_model_trace is stubbed below (a plane x=0 in the node's own space), so the live to_node is what moves the wall. */
 #include <assert.h>
 #include <math.h>

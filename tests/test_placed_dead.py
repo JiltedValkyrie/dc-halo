@@ -408,9 +408,9 @@ class PlacedBodiesHarness(unittest.TestCase):
             exe = Path(tmp) / "placed_dead.exe"
             src.write_text(harness, encoding="utf8")
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror", "-Dmemalign(a,n)=malloc(n)",
-                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src),
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src),
                             str(ROOT / "src/corpse.c"), str(ROOT / "src/anim.c"), str(ROOT / "src/fp_weapon.c"), str(ROOT / "src/campaign.c"), str(ROOT / "src/collision.c"),   # collision.c: #164 corpse_ground_tilt
-                            str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+                            str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe), str(PAK)], capture_output=True, text=True, cwd=tmp)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertNotIn("FAIL", run.stdout)

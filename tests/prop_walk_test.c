@@ -1,6 +1,6 @@
 /* Walks next to placed scenery on OpenCE's mover (K2-C2: the props are features of collision_move_pill) against the fallback slide, for the player and for a marine row actor.
  *
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/prop_walk_test.c src/actor_mover.c src/bipmove.c src/objcoll.c src/collision.c -lm
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/prop_walk_test.c src/actor_mover.c src/bipmove.c src/objcoll.c src/collision.c -lm
  *   prop_walk_test <bsp.dcc> <bsp.dcm> <objcoll.pak> <objfeat.pak> <scenery.txt: model_tag x y z yaw pitch roll per line> [max starts]
  *
  * The starts are a 0.2 wu lattice around every scenery instance (floor dropped, standing legal for the player's pill and free of every prop for the player and the marine sphere), 8 headings,

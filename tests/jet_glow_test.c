@@ -1,5 +1,5 @@
 /* Host test for src/jet_glow.h (docs/archive/graphics/JET_GLOW.md): the procedural additive plume of the Pelican engines.
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include -Ithird_party/sh4der-core/include tests/jet_glow_test.c src/jet_glow.c -lm
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Ithird_party/SH4DER-PVR/include tests/jet_glow_test.c src/jet_glow.c -lm
  * Checks the signed-off look's structure: the nozzle is the larger end, the far end fades (0.57-0.65 radius, alpha to 0), the streak is off by default,
  * the tuners reach the vertices (opacity, tint, key gain / gamma, on / off), the vertex count stays inside the cap graphics budgets, the shimmer holds still at
  * speed 0 and the on-screen radius cap works; 3 rings with the middle ring on (1 - ax)^softness, the disc level, the facing fade, the wrapped strip order. Prints "jet_glow_test: ok". */

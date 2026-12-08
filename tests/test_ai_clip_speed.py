@@ -82,8 +82,8 @@ class Reader(unittest.TestCase):
             src, exe, bin_ = Path(tmp) / "r.c", Path(tmp) / "r.exe", Path(tmp) / "d.bin"
             src.write_text(READER, encoding="utf-8")
             bin_.write_bytes(blob)
-            subprocess.run([CC, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src),
-                            str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src),
+                            str(ROOT / "src/anim.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe), str(bin_), str(count)], capture_output=True, text=True, check=True).stdout
         return {int(k): float(v) for k, v in (line.split("=") for line in out.split())}
 

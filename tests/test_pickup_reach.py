@@ -78,7 +78,7 @@ def table(case):
             c = Path(folder) / "pickup_reach.c"
             exe = Path(folder) / "pickup_reach.exe"
             c.write_text(source)
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(c), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout
         rows = {}

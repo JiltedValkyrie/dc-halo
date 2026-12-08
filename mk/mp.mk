@@ -289,6 +289,7 @@ $(MP_OPENCE_STAMP): FORCE
 	@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY) $(DIRECTORY_CONSOLE_SETUP)$(if $(filter 1,$(XP_VEHICLES)), vehicles)$(if $(filter 1,$(XP_AUTOJOIN)), autojoin)$(if $(filter-out 0,$(XP_QA_AUTOPILOT)), autopilot$(XP_QA_AUTOPILOT))" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 $(MP_OBJS) $(MP_ONLY_OBJS): $(MP_OPENCE_STAMP)
+$(MP_OBJS) $(MP_ONLY_OBJS): $(MATH_STAMP)   # the maths header folders (Makefile MATH_STAMP)
 
 build/mp/%.o: src/%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp

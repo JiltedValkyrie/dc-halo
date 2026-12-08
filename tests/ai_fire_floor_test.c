@@ -1,4 +1,4 @@
-/* Host: gcc -std=gnu17 -O2 -ffast-math -Isrc -Ithird_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/ai_fire_floor_test.c src/weapon.c src/collision.c -lm -o build/ai_fire_floor_test.exe
+/* Host: gcc -std=gnu17 -O2 -ffast-math -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/ai_fire_floor_test.c src/weapon.c src/collision.c -lm -o build/ai_fire_floor_test.exe
  * ./ai_fire_floor_test assets_build/<map>/weapons.bin ...
  * Nothing the AI fires is ever zero apart (F-AI-FIRE-FLOOR): for every actor variant of each weapons.bin the fire model runs 300 ticks bursting with a clear line and the pulls are
  * counted: no two pulls are fewer than 2 ticks apart, except a trigger whose own rate is over 15 / s (the sentinel beam, 30 / s, one pull a tick). A variant with a gun name but

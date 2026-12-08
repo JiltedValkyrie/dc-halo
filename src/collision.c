@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
-#include "../third_party/sh4zam-dce/include/sh4zam_dce/shz_dce_bsp.h"   /* by path from src/, not -I: 40+ host harnesses compile collision.c with their own flags */
+#include "../third_party/SH4DER-PVR/third_party/kosmaths/include/ksma_bsp.h"   /* by path from src/, not -I: 40+ host harnesses compile collision.c with their own flags */
 #include "collision.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
@@ -450,12 +450,12 @@ static void coll_ring_init(void) {
 }
 
 /* F-AI-COLL-RAY: SH-4 FIPR single-sided segment descent for campaign/Firefight AI callers only.
- * Collapses all consecutive single-sided BSP nodes into shz_dce_bsp_descend_segment (2x FIPR + PREF,
+ * Collapses all consecutive single-sided BSP nodes into ksma_bsp_descend_segment (2x FIPR + PREF,
  * fv8/fv0 pinned in caller-saved FPU regs, zero recursion on non-splitting nodes). Error bound:
  * (P + |R|) * 2^-21 (4 ulp at 1.0, unverified on SH-4 hardware) per endpoint; player and MP never call this path.
  * One noinline leaf wrapper keeps hull_fast's recursive frame <= hull's and avoids 3x asm duplication. */
 static __attribute__((noinline)) uint32_t descend_seg_fast(uint32_t n, const float p1[3], const float p2[3]) {
-    return shz_dce_bsp_descend_segment((const uint32_t *)nodes, node_count, (const float *)planes, plane_count, n, p1, p2, (int)node_count, NULL);
+    return ksma_bsp_descend_segment((const uint32_t *)nodes, node_count, (const float *)planes, plane_count, n, p1, p2, (int)node_count, NULL);
 }
 
 static int point_solid_fast(const float p[3]) {

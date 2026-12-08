@@ -41,7 +41,7 @@ class HostTests(unittest.TestCase):
             (Path(tmp) / "lift_draw_block.h").write_text(level[start:end], encoding="utf8")
             exe = Path(tmp) / "lift_draw_test.exe"
             build = subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Dmemalign(a,n)=malloc(n)",
-                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", tmp, str(ROOT / "tests/lift_draw_test.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", tmp, str(ROOT / "tests/lift_draw_test.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT, env=dict(os.environ, TEMP=tmp, TMPDIR=tmp))
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

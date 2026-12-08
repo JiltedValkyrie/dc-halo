@@ -40,8 +40,8 @@ def build_probe(src_root: Path, out: Path) -> Path:
     if not cc:
         raise SystemExit("lane_walk_table: no host compiler (set CC)")
     exe = out / "lane_walk_probe.exe"
-    srcs = [str(src_root / "src" / n) for n in SOURCES] + [str(ROOT / "tests/lane_walk_probe.c"), str(src_root / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c")]
-    cmd = [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Dmemalign(a,n)=malloc(n)", "-include", "malloc.h", "-I" + str(src_root / "src"), "-I" + str(src_root / "third_party/sh4zam/include"),
+    srcs = [str(src_root / "src" / n) for n in SOURCES] + [str(ROOT / "tests/lane_walk_probe.c"), str(src_root / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c")]
+    cmd = [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Dmemalign(a,n)=malloc(n)", "-include", "malloc.h", "-I" + str(src_root / "src"), "-I" + str(src_root / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
            *srcs, "-lm", "-o", str(exe)]
     r = subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW, env=dict(os.environ, LC_ALL="C"))
     if r.returncode:

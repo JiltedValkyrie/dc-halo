@@ -1,8 +1,8 @@
 /* Host test, work item H (checkpoint audit): the a30 campaign package driven through its first area, the cave and the bridge control with the REAL vehicle table (src/vehicle.c over the
  * built vehicles.bin + vehpaths.bin) and the REAL device model (src/devices.c over the package's machine table and campaign/controls.bin), and the player dying at chosen moments.
  *   checkpoint_route_test <a30.dccp> <vehicles.bin> <vehpaths.bin> <controls.bin>
- *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Wno-unused-function -Dmemalign(a,n)=malloc(n) -Isrc -Ithird_party/sh4zam/include tests/checkpoint_route_test.c src/campaign.c \
- *       src/devices.c src/collision.c src/anim.c src/save_world.c src/savegame.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm
+ *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Wno-unused-function -Dmemalign(a,n)=malloc(n) -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/checkpoint_route_test.c src/campaign.c \
+ *       src/devices.c src/collision.c src/anim.c src/save_world.c src/savegame.c third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm
  * It includes tests/dropship_route_test.c (its hooks: the frame hook that ticks the vehicles and binds the squads, the event hook that applies CAMP_OBJECT / CAMP_VEHICLE) and adds what a
  * checkpoint is made of in src/level.c: a CAMP_CHECKPOINT takes (campaign_save, the vehicle table, the device table) after campaign_ack advanced the script (save_checkpoint); a death
  * is restore_checkpoint (campaign_restore, the tables back); a quit and CONTINUE is save_world_capture_* -> save_pack -> save_unpack -> save_world_apply_* -> campaign_restore.

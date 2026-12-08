@@ -24,17 +24,17 @@ def self_env(cc):
 class PopupLayerSort(unittest.TestCase):
     def run_build(self, define):
         cc = shutil.which(os.environ.get("CC", "gcc")) or (str(MSYS_GCC) if MSYS_GCC.exists() else None)
-        inc = ROOT / "third_party/sh4zam/include"
+        inc = ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"
         if not cc:
             self.skipTest("no gcc on PATH and no C:/msys64/mingw64/bin/gcc.exe")
-        self.assertTrue((inc / "sh4zam/shz_sh4zam.h").exists(), "third_party/sh4zam is missing: the host tests need it")
+        self.assertTrue((inc / "sh4zam/shz_sh4zam.h").exists(), "third_party/SH4DER-PVR/third_party/sh4zam is missing: the host tests need it")
         if not PACK.exists():
             self.skipTest("needs the font pack (python tools/assets/convert_fonts.py)")
         lift = re.search(r"#define HUD_POP_LIFT ([0-9.]+)f", (ROOT / "src/hud.h").read_text(encoding="utf-8")).group(1)
         crt = re.search(r"#define CRT_Z ([0-9.]+)f", (ROOT / "src/crt_filter.h").read_text(encoding="utf-8")).group(1)
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "popup_layer_sort_test.exe"
-            subprocess.run([cc, *define, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/popup_layer_sort_test.c"),
+            subprocess.run([cc, *define, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/popup_layer_sort_test.c"),
                             *[str(ROOT / "src" / s) for s in SOURCES], "-o", str(exe)], check=True, env=self_env(cc))
             result = subprocess.run([str(exe), str(PACK), lift, crt], capture_output=True, text=True, env=self_env(cc))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

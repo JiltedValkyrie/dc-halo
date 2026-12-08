@@ -2,7 +2,7 @@
  * uses, level.c) is placed at the origin at three yaws; a body (two spheres, collision.c coll_slide_height: the mover FIREFIGHT's player and actors use with no BSP) walks at it from 16
  * directions with the pak as the only world (coll_set_extra(objcoll_trace)). For each direction a ray down the same line (radius 0, the same height) finds the surface of the tag; the body must stop
  * in front of that surface, never beyond it. A line that meets nothing (the gap between the halves of a barricade) is skipped.
- * gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Dmemalign\(a,n\)=malloc\(n\) -Isrc -Ithird_party/sh4zam/include tests/firefight_props_collide_test.c src/objcoll.c src/bipmove.c src/collision.c -lm
+ * gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Dmemalign\(a,n\)=malloc\(n\) -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_props_collide_test.c src/objcoll.c src/bipmove.c src/collision.c -lm
  * run: firefight_props_collide_test <objcoll.pak> [...] */
 #include <math.h>
 #include <stdio.h>

@@ -1,4 +1,4 @@
-/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -ffast-math -Isrc -Ithird_party/sh4zam/include tests/firefight_allies_test.c -lm
+/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -ffast-math -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_allies_test.c -lm
  * The match's players (src/firefight_allies.h): the downed rules, who revives whom, the bot's plan, the HALOFIRE flags. */
 #include <stdio.h>
 #include "firefight_allies.h"

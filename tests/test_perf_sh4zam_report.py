@@ -23,8 +23,8 @@ class AnimTypedLoadsTests(unittest.TestCase):
         paks = sorted(str(p) for p in (ROOT / "assets_build").glob("*/anims*.pak"))
         with tempfile.TemporaryDirectory() as folder:
             exe = Path(folder) / "typed.exe"
-            build = subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
-                                    str(ROOT / "tests/anim_typed_loads_test.c"), str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
+            build = subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"),
+                                    str(ROOT / "tests/anim_typed_loads_test.c"), str(ROOT / "src/anim.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe)] + paks, capture_output=True, text=True)

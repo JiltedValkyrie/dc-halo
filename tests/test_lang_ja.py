@@ -76,7 +76,7 @@ class Code(unittest.TestCase):
                          ' if (!g || g->w == 0 || w <= wa * 2) return 4; printf("ok %d\\n", w); return 0; }\n', encoding="utf-8")
             exe = d / "t.exe"
             env = dict(os.environ, PATH=str(MSYS_GCC.parent) + os.pathsep + os.environ.get("PATH", ""))
-            cp = subprocess.run([str(MSYS_GCC), "-std=c11", "-w", "-I", str(ROOT / "src"), str(c), str(ROOT / "src" / "font.c"), "-o", str(exe), "-lm"], check=False, capture_output=True, text=True, env=env)
+            cp = subprocess.run([str(MSYS_GCC), "-std=c11", "-fasm", "-w", "-I", str(ROOT / "src"), str(c), str(ROOT / "src" / "font.c"), "-o", str(exe), "-lm"], check=False, capture_output=True, text=True, env=env)
             if cp.returncode: self.fail((cp.stdout + cp.stderr)[:800])
             r = subprocess.run([str(exe), str(pak)], capture_output=True, text=True, env=env)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -86,7 +86,7 @@ class Code(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "cut.exe"
             env = dict(os.environ, PATH=str(MSYS_GCC.parent) + os.pathsep + os.environ.get("PATH", ""))
-            cp = subprocess.run([str(MSYS_GCC), "-std=c11", "-Wall", "-Wextra", "-Werror", "-DLANG_DISABLED_MASK=0u", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),   # ja is switched off in src/lang.h (2026-11-17): this test builds with it on
+            cp = subprocess.run([str(MSYS_GCC), "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-DLANG_DISABLED_MASK=0u", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),   # ja is switched off in src/lang.h (2026-11-17): this test builds with it on
                                  str(ROOT / "tests/lang_ja_cut_test.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/lang.c"), "-o", str(exe)],
                                 capture_output=True, text=True, env=env)
             self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
@@ -98,7 +98,7 @@ class Code(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "gp.exe"
             env = dict(os.environ, PATH=str(MSYS_GCC.parent) + os.pathsep + os.environ.get("PATH", ""))
-            cp = subprocess.run([str(MSYS_GCC), "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/glyph_pool_test.c"),
+            cp = subprocess.run([str(MSYS_GCC), "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/glyph_pool_test.c"),
                                  str(ROOT / "src/glyph_pool.c"), "-o", str(exe)], capture_output=True, text=True, env=env)
             self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
             r = subprocess.run([str(exe)], capture_output=True, text=True, env=env)
@@ -109,7 +109,7 @@ class Code(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "sj.exe"
             env = dict(os.environ, PATH=str(MSYS_GCC.parent) + os.pathsep + os.environ.get("PATH", ""))
-            cp = subprocess.run([str(MSYS_GCC), "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/subtitles_ja_test.c"),
+            cp = subprocess.run([str(MSYS_GCC), "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/subtitles_ja_test.c"),
                                  str(ROOT / "src/subtitles.c"), "-o", str(exe)], capture_output=True, text=True, env=env)
             self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
             r = subprocess.run([str(exe)], capture_output=True, text=True, env=env)

@@ -273,7 +273,7 @@ class PodRouteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             exe = Path(folder) / "pod_route.exe"
             build = subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-                                    "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/pod_route_test.c"), str(ROOT / "src/campaign.c"), "-lm", "-o", str(exe)],
+                                    "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/pod_route_test.c"), str(ROOT / "src/campaign.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe), str(A30 / "campaign/a30.dccp"), str(A30 / "vehicles.bin"), str(A30 / "vehpaths.bin")], capture_output=True, text=True)
@@ -393,7 +393,7 @@ class IntroCameraHarness(unittest.TestCase):
         functions = "#define OBSERVER_SINE_REGION_ANGLE 0.174f\n" + functions
         src.write_text(INTRO_HARNESS.replace("%FUNCTIONS%", functions))
         cls.exe = Path(cls.directory.name) / "intro_camera.exe"
-        subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wno-unused-function", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), "-lm",
+        subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wno-unused-function", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src), "-lm",
                         "-o", str(cls.exe)], check=True, capture_output=True, text=True)
 
     @classmethod

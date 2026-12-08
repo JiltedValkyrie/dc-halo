@@ -18,7 +18,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SH4ZAM = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam"))
+SH4ZAM = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam"))
 sys.path.insert(0, str(ROOT / "tools/assets"))
 import convert_campaign as cc
 

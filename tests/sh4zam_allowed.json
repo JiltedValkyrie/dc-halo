@@ -773,13 +773,13 @@
       "file": "src/bipmove.c",
       "kind": "length_sq",
       "contains": "dx * dx + dy * dy + dz * dz < slack * slack",
-      "reason": "exact: plain C kept bit-identical; shz_dot6f / shz_mag_sqr3f are FIPR and not provable on host; no SH4ZAM-DCE exact routine yet (spec: shz_dce_dot3 / shz_dce_mag_sqr3, F-SH4ZAM-DCE-DOT3); F-AI-FAST-COLL entry gates (lines 949, 958): a rounding at the clear ball's edge could start the descent below a node the sphere still crosses"
+      "reason": "exact: plain C kept bit-identical; shz_dot6f / shz_mag_sqr3f are FIPR and not provable on host; no KOSMOS Maths exact routine yet (spec: ksma_dot3 / ksma_mag_sqr3, F-SH4ZAM-DCE-DOT3); F-AI-FAST-COLL entry gates (lines 949, 958): a rounding at the clear ball's edge could start the descent below a node the sphere still crosses"
     },
     {
       "file": "src/bipmove.c",
       "kind": "length_sq",
       "contains": "g_probe_clear - shz_sqrtf(dx * dx + dy * dy + dz * dz)",
-      "reason": "exact: plain C kept bit-identical; shz_dot6f / shz_mag_sqr3f are FIPR and not provable on host; no SH4ZAM-DCE exact routine yet (spec: shz_dce_dot3 / shz_dce_mag_sqr3, F-SH4ZAM-DCE-DOT3); F-AI-FAST-COLL recorded clearance: never larger than the true one"
+      "reason": "exact: plain C kept bit-identical; shz_dot6f / shz_mag_sqr3f are FIPR and not provable on host; no KOSMOS Maths exact routine yet (spec: ksma_dot3 / ksma_mag_sqr3, F-SH4ZAM-DCE-DOT3); F-AI-FAST-COLL recorded clearance: never larger than the true one"
     }
   ]
 }

@@ -1,5 +1,5 @@
 /* Host test for src/hud_layout.c, src/hud_sensor.c and src/hud_sound.c against the real a10 tags.pak (and hud_sprites.pak beside it).
- *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/hud_test.c src/hud_layout.c src/hud_sensor.c
+ *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/hud_test.c src/hud_layout.c src/hud_sensor.c
  *       src/hud_sound.c -lm -o build/hud_test
  *   build/hud_test [assets_build/a10/tags.pak]
  * Skips (exit 0) when tags.pak is missing; the sprite pak tests skip when hud_sprites.pak is missing. */

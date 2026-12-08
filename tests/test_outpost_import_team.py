@@ -25,12 +25,12 @@ def function_body(text, signature):
 class ImportTeamHost(unittest.TestCase):
     def test_host(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
-        inc = next((c for c in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include") if (c / "sh4zam/shz_sh4zam.h").exists()), None)
+        inc = next((c for c in (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include") if (c / "sh4zam/shz_sh4zam.h").exists()), None)
         if not cc or inc is None:
-            self.skipTest("needs a compiler and third_party/sh4zam")
+            self.skipTest("needs a compiler and third_party/SH4DER-PVR/third_party/sh4zam")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_import_team_test.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_import_team_test.c"), "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("outpost_import_team_test: ok", result.stdout)

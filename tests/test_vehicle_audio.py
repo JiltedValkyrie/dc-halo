@@ -688,7 +688,7 @@ class RuntimeTests(unittest.TestCase):
             tmp = Path(d)
             write_fixture(tmp / "fx")
             exe = tmp / "vehsound_test.exe"
-            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/vehsound_test.c"), str(ROOT / "src/vehicle.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe), "fx"], capture_output=True, text=True, cwd=tmp)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)

@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 C40 = ROOT / "assets_build" / "c40"
 CC = shutil.which(os.environ.get("CC", "gcc"))
-BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), "-ffast-math",
+BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-ffast-math",
         "-Dmemalign(a,n)=malloc(n)"]
 # (script, trigger volume, vehicle, frames): e7_c waits for pulse_1_trigger, sleeps 120 + 150 ticks, then creates ban_plat1_a (and _b in co-op only)
 ROUTES = (("e7_c", "pulse_1_trigger", "ban_plat1_a", 400, 270), ("e53_a", "pulse_2_trigger", "ban_plat2_a", 400, 1))   # the last: the least tick the create may come at (e7_c sleeps 120 + 150 after the trigger; e53_a creates it at once)

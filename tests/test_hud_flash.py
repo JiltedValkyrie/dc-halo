@@ -14,10 +14,10 @@ class FlashBoundary(unittest.TestCase):
     def run_flash(self, flags):
         if not CC:
             self.skipTest("host C compiler unavailable")
-        include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         with tempfile.TemporaryDirectory(prefix="hud-flash-") as tmp:
             exe = Path(tmp) / "flash.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror",
                             "-ffunction-sections", "-fdata-sections", *flags,
                             "-I", str(ROOT / "src"), "-isystem", str(include),
                             str(ROOT / "tests/hud_flash_test.c"), str(ROOT / "src/hud_layout.c"),

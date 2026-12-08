@@ -25,7 +25,7 @@ def build(exe_name, sources):
         raise unittest.SkipTest("host gcc unavailable")
     tmp = tempfile.mkdtemp()
     exe = Path(tmp) / exe_name
-    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                     *[str(ROOT / s) for s in sources], "-lm", "-o", str(exe)], check=True)
     return tmp, exe
 

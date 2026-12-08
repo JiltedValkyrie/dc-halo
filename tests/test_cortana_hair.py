@@ -77,8 +77,8 @@ class Runtime(unittest.TestCase):
             c, exe, blob = Path(tmp) / "t.c", Path(tmp) / "t.exe", Path(tmp) / "blob.bin"
             c.write_text(src, encoding="utf-8")
             blob.write_bytes(bytes(96) + section)
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            str(c), str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
+                            str(c), str(ROOT / "src/anim.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             return subprocess.run([str(exe), str(blob), *map(str, times)], capture_output=True, text=True, check=True).stdout
 
     @staticmethod

@@ -38,14 +38,14 @@ def function(name, text=LEVEL):
 class HostTests(unittest.TestCase):
     def test_aim_line_on_the_host(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
-        if not cc or not (ROOT / "third_party/sh4zam/include").exists():
-            self.skipTest("needs a host gcc and third_party/sh4zam")
+        if not cc or not (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include").exists():
+            self.skipTest("needs a host gcc and third_party/SH4DER-PVR/third_party/sh4zam")
         b40 = ROOT / "assets_build/b40/weapons.bin"
         for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]):
             with tempfile.TemporaryDirectory() as tmp:
                 exe = Path(tmp) / "aim_line_test.exe"
                 subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-                                "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/aim_line_test.c"),
+                                "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/aim_line_test.c"),
                                 *[str(ROOT / "src" / s) for s in ("aim.c", "gameplay.c", "weapon.c", "collision.c", "vehweapon.c")], "-lm", "-o", str(exe)], check=True)
                 run = subprocess.run([str(exe)] + ([str(b40)] if b40.exists() else []), capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout[-3000:] + run.stderr)

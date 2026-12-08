@@ -20,9 +20,9 @@ class Gapless(unittest.TestCase):
             tmp = Path(tmp)
             exe = tmp / "dialogue_gapless_test.exe"
             for readahead in ("1", "0"):
-                subprocess.run([gcc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", f"-DDIALOGUE_READAHEAD={readahead}", "-I", str(ROOT / "third_party/sh4zam/include"),
+                subprocess.run([gcc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", f"-DDIALOGUE_READAHEAD={readahead}", "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                                 str(ROOT / "tests/dialogue_gapless_test.c"), str(ROOT / "src/map.c"), str(ROOT / "src/spatial.c"),
-                                str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+                                str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
                 out = subprocess.run([str(exe), str(tmp)], capture_output=True, text=True)
                 self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
                 self.assertIn("dialogue_gapless_test: ok", out.stdout)

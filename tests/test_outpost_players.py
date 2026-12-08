@@ -17,7 +17,7 @@ def read(path):
 
 
 def sh4zam_include():
-    for candidate in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
+    for candidate in (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
         if (candidate / "sh4zam/shz_sh4zam.h").exists():
             return candidate
     return None
@@ -28,7 +28,7 @@ class Players(unittest.TestCase):
     def test_host(self):
         with tempfile.TemporaryDirectory() as t:
             exe = Path(t) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(sh4zam_include()), str(ROOT / "tests/outpost_players_test.c"),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(sh4zam_include()), str(ROOT / "tests/outpost_players_test.c"),
                             *[str(ROOT / "src" / s) for s in ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "lang.c", "controls.c", "map.c", "video_costs.c")], "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)

@@ -30,7 +30,7 @@ class CollisionSliverTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "collision_sliver_375_test.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Dmemalign(a,n)=malloc(n)", "-I" + str(ROOT / "src"),
-                            "-I" + str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/collision_sliver_375_test.c"),
+                            "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/collision_sliver_375_test.c"),
                             str(ROOT / "src/vehicle.c"), "-lm", "-o", str(exe)], check=True)
             args = [str(exe)] + ([str(D40F), str(D40V), str(D40H) if D40H.exists() else ""] if D40F.exists() and D40V.exists() else [])
             run = subprocess.run(args, capture_output=True, text=True)

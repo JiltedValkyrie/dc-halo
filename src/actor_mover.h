@@ -131,7 +131,7 @@ void amove_set_sweep_probe(amove_sweep_probe_fn fn);
 void amove_set_probe_mode(int mode);   /* AMOVE_PROBE_*; an unknown value is OLD */
 int amove_probe_mode(void);            /* the mode in force (OLD when no sweep is plugged in) */
 /* F-AI-FAST-COLL (campaign + Firefight AI only, behind DEBUG > AI > AI FAST COLL; default 0 = exact; player and MP never use it):
- * enables shz_dce_bsp_descend_single (FIPR), per-actor subtree entry cache, probe prefix, depth==0 leaf skip, and the stair-safe hybrid BSP-ray probe. */
+ * enables ksma_bsp_descend_single (FIPR), per-actor subtree entry cache, probe prefix, depth==0 leaf skip, and the stair-safe hybrid BSP-ray probe. */
 void amove_set_fast_ai(int on);
 int amove_fast_ai(void);
 int amove_hybrid_sweep_probe(const bipmove_kind_t *kind, const float pos[3], const float delta[3], float out_pos[3], float *reach);

@@ -27,7 +27,7 @@ class Tip(unittest.TestCase):
         defs = [f"-D{n}={level_define(n)}" for n in ("FAIRY_HEEL_BACK", "FAIRY_FOOT_SCALE", "FAIRY_FOOT_MIN", "FAIRY_FOOT_MAX")]
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *defs, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *defs, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/fairy_tip_test.c"), str(ROOT / "src/shadow.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)

@@ -19,7 +19,7 @@ def read(path):
 
 
 def sh4zam_include():
-    for candidate in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
+    for candidate in (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
         if (candidate / "sh4zam/shz_sh4zam.h").exists():
             return candidate
     return None
@@ -35,7 +35,7 @@ class FirefightHost(unittest.TestCase):
             inc = sh4zam_include()   # firefight.h / firefight_waves.h use SH4ZAM (9c cleanup); every host build gets its headers
             if inc and str(inc) not in extra:
                 extra = ("-I", str(inc), *extra)
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), *extra, *[str(ROOT / s) for s in sources], "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), *extra, *[str(ROOT / s) for s in sources], "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe)], capture_output=True, text=True, env=dict(os.environ, DCE_ARENAS_DIR=str(ROOT / "tools/assets/outpost_arenas"), TEMP=directory, TMP=directory))   # OUTPOST M2: the arena tests read the contract pieces' files
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             return result.stdout
@@ -46,7 +46,7 @@ class FirefightHost(unittest.TestCase):
     def test_sh4zam_cleanup(self):
         """9c: the FIREFIGHT math moved to SH4ZAM gives the old results (the pre-cleanup bodies as *_ref), zero vectors included."""
         if not sh4zam_include():
-            self.skipTest("needs third_party/sh4zam")
+            self.skipTest("needs third_party/SH4DER-PVR/third_party/sh4zam")
         self.assertIn("sh4zam_firefight_test: ok", self.run_c(["tests/sh4zam_firefight_test.c"]))
         for path in ("src/firefight.h", "src/firefight_waves.h", "src/firefight_tp.h", "src/firefight_allies.h", "src/firefight_revive.h"):
             text = read(path)
@@ -163,7 +163,7 @@ class FirefightPins(unittest.TestCase):
     def test_tp2_host(self):
         inc = sh4zam_include()
         if inc is None:
-            self.skipTest("needs third_party/sh4zam")
+            self.skipTest("needs third_party/SH4DER-PVR/third_party/sh4zam")
         self.assertIn("firefight_tp_test: ok", FirefightHost.run_c(self, ["tests/firefight_tp_test.c"], ["-I", str(inc)]))
 
     def test_tp2_wiring(self):
@@ -363,13 +363,13 @@ class FirefightPins(unittest.TestCase):
     def test_wave_mix_host(self):
         inc = sh4zam_include()
         if inc is None:
-            self.skipTest("needs third_party/sh4zam")
+            self.skipTest("needs third_party/SH4DER-PVR/third_party/sh4zam")
         self.assertIn("firefight_mix_test: ok", FirefightHost.run_c(self, ["tests/firefight_mix_test.c"], ["-I", str(inc)]))
 
     def test_quarantine_sentinels(self):
         """Section 11: QUARANTINE (Covenant + Flood + a few flying sentinels; the sentinel roster, its wave kinds, the OpenCE flying biped's flight) and its wiring: FIREFIGHT only, the campaign's sentinel still hovers."""
         if sh4zam_include() is None:
-            self.skipTest("needs third_party/sh4zam")
+            self.skipTest("needs third_party/SH4DER-PVR/third_party/sh4zam")
         self.assertIn("firefight_sentinel_test: ok", FirefightHost.run_c(self, ["tests/firefight_sentinel_test.c"]))
         level = read("src/level.c")
         self.assertIn('#include "outpost.h"', level)
@@ -390,7 +390,7 @@ class FirefightPins(unittest.TestCase):
     def test_outpost_missions(self):
         """O6: the 8 mission arenas (6 new flat rows), the open graph, the picks and the briefings; the wave 10 victory clears the contract, the run's end writes HALOPOST once."""
         if sh4zam_include() is None:
-            self.skipTest("needs third_party/sh4zam")
+            self.skipTest("needs third_party/SH4DER-PVR/third_party/sh4zam")
         self.assertIn("outpost_missions_test: ok", FirefightHost.run_c(self, ["tests/outpost_missions_test.c"]))
         level = read("src/level.c")
         victory = level[level.index("    if (events & FF_EV_VICTORY) {"):][:400]

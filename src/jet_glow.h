@@ -1,6 +1,6 @@
 /* JET GLOW: the Pelican's engine plumes drawn as a procedural additive strip (docs/archive/graphics/JET_GLOW.md; level.c jet_nozzles_of keeps only nozzles at a thruster marker).
  * No texture, no extra pass: the caller submits the built vertices as one wrapped triangle strip a band under sh4der_header (additive, depth tested, no depth write), in
- * the translucent FX group after draw_vehicle_lights. The maths is SH4DER-CORE's (third_party/sh4der-core: sh4der_core.h helpers, the ramp as in
+ * the translucent FX group after draw_vehicle_lights. The maths is SH4DER-CORE's (third_party/SH4DER-PVR: sh4der_core.h helpers, the ramp as in
  * sh4der_blade_argb_ramp), so the same file builds for the host tests (tests/jet_glow_test.c).
  * Look (parity, Xbox crop 2026-10-30): the nozzle is the LARGER end of the authored plume (DATA 2026-11-08: on all 8 Pelican pods the thruster marker sits at that end); the far end is 0.57-0.65 of the nozzle radius and fades out
  * (it does not taper to a point); the edge is a low-saturation lavender, the core near white with a pink tint. The faint vertical streak is OFF by default

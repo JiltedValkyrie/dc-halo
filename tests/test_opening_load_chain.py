@@ -37,7 +37,7 @@ class Openings(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = Path(cls.tmp.name) / "playthrough.exe"
-        subprocess.run([CC, "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-Dmemalign(a,n)=malloc(n)",
+        subprocess.run([CC, "-std=c99", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-Dmemalign(a,n)=malloc(n)",
                         str(ROOT / "tests/campaign_playthrough_test.c"), str(ROOT / "src/campaign.c"), str(ROOT / "src/autosave.c"), "-lm", "-o", str(cls.exe)], check=True, capture_output=True)
 
     @classmethod

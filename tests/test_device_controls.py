@@ -30,7 +30,7 @@ import convert_campaign as cc  # noqa: E402
 CC = shutil.which(os.environ.get("CC", "gcc")) or (r"C:\msys64\mingw64\bin\gcc.exe" if Path(r"C:\msys64\mingw64\bin\gcc.exe").exists() else None)
 B = ROOT / "assets_build"
 A30 = B / "a30"
-CFLAGS = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include")]
+CFLAGS = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include")]
 
 
 class FakeTag:
@@ -210,7 +210,7 @@ class HostCTests(unittest.TestCase):
                          "a30 not built")
     def test_the_bridge_closes_the_gap_when_extended(self):
         with tempfile.TemporaryDirectory() as directory:
-            exe = self.compile("bridge_test", ["tests/bridge_test.c", "src/devices.c", "src/collision.c", "src/anim.c", "src/actor_mover.c", "src/bipmove.c", "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"], directory)
+            exe = self.compile("bridge_test", ["tests/bridge_test.c", "src/devices.c", "src/collision.c", "src/anim.c", "src/actor_mover.c", "src/bipmove.c", "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"], directory)
             run = subprocess.run([str(exe), str(A30 / "models.pak"), str(A30 / "anims.pak"), str(A30 / "campaign/doorcoll.pak"), str(A30 / "bsp/a30_a.dcc"), str(A30 / "bsp/a30_a.dcm")],   # K2: + the player on the mover
                                  capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

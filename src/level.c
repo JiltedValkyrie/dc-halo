@@ -182,7 +182,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "lmlayer.h"
 #include "texanim.h"
 #include <sh4zam/shz_sh4zam.h>
-#include <sh4zam_dce/shz_dce_xform.h>   /* shz_dce_xform_vertex32: the BSP position transform with two vertices in flight (xform_positions) */
+#include <ksma_xform.h>   /* ksma_xform_vertex32: the BSP position transform with two vertices in flight (xform_positions) */
 #include "vmu.h"
 #include "rumble.h"
 #include "weapon_shake.h"   /* #173 F-WEAPON-SHAKE: the view kick of each shot (OpenCE player_effects.c camera shake) */
@@ -238,13 +238,13 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
 #include "discography.h"
 #include "pilot_fire.h"   /* the AI fighter pilot's fire-state machine (tests/banshee_pilot_fire_test.c) */
-#include "sh4dow_dc.h"   /* third_party/sh4der-core/include: SH4DOW-DC (part of SH4DER-PVR), the soft limb self-shadow (head_ss_*) */
+#include "sh4dow_dc.h"   /* third_party/SH4DER-PVR/include: SH4DOW-DC (part of SH4DER-PVR), the soft limb self-shadow (head_ss_*) */
 #include "actor_flashlight.h"
 #include "monitor_eye.h"   /* #102 F-MONITOR-EYE: 343 Guilty Spark's eye sprite and lens flare (tests/monitor_eye_test.c) */
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
-#include "sh4der_bloom.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
+#include "sh4der_bloom.h"   /* third_party/SH4DER-PVR/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
-#include "sh4der_fakeaf.h"   /* SH4DER-PVR (vendored): faf_bias_code, TEXTURE FILTER FAKE AF (her order 2026-11-27), the cheap bias mode only (no stretched copies) */
+#include "sh4der_fakeaf.h"   /* SH4DER-PVR (fetched at its pin): faf_bias_code, TEXTURE FILTER FAKE AF (her order 2026-11-27), the cheap bias mode only (no stretched copies) */
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
 #include "serial_tier.h"   /* QUIET / FULL serial rows (F-SERIAL-TIER) */
 #include "serial_out.h"   /* F-SERIAL-OFF: OFF / ERRORS / FULL (DEBUG SERIAL LOG) */
@@ -263,7 +263,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #endif
 #include "atan2_refined.h"
 #include "finite_f32.h"
-#include "sh4der_guard.h"   /* SH4DER-PVR (public repo, vendored): sh4der_tri_area_ok, the zero-area triangle test of clip_emit's fan (the RT audit, 2026-11-18) */
+#include "sh4der_guard.h"   /* SH4DER-PVR (public repo, fetched at its pin): sh4der_tri_area_ok, the zero-area triangle test of clip_emit's fan (the RT audit, 2026-11-18) */
 #include "crash_screen.h"   /* #439: the crash / hang page's crumb, scene position and console rows */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
@@ -1211,7 +1211,7 @@ static pvr_poly_hdr_t glass_tint_header;
 /* #178: a map-less model soso drawn flat in its colour (MODEL_SHADER_FLAT): opaque, the colour alone (draw_part's draw_kind 4) */
 static pvr_poly_hdr_t flat_model_header;
 static float glass_rgb[3] = { .68f, .78f, .88f };
-/* SH4DER-CORE's blade effect (third_party/sh4der-core, docs/archive/graphics/SH4DER_DC.md): the energy sword's blades are drawn untextured and additive (sh4der_header), each
+/* SH4DER-CORE's blade effect (third_party/SH4DER-PVR, docs/archive/graphics/SH4DER_DC.md): the energy sword's blades are drawn untextured and additive (sh4der_header), each
  * vertex coloured by the library's moving tubes, blocker and pulse (sh4der_part_vertices). A Dreamcast stand-in for the sword's two glw! widgets
  * (OpenCE objects/widgets/glow.c: 64 particles each turning round the blade at 1 rad/s), which the port does not render. */
 static pvr_poly_hdr_t sh4der_header;
@@ -6199,7 +6199,7 @@ static xf_planes_t xform_planes;
 #define XF_MOVCA_PARTIAL 1   /* Lead 2026-11-18: movca stays (audit: every buffer memalign(32) + XF_PAD32, every alloc at a line start: a partly written line leaves unread scratch only; the prefetch costs up to 1 ms a frame). 0 = prefetch */
 #if XF_MOVCA_PARTIAL && SERIAL_VERBOSE
 /* #438 / #436 (Lead GO 2026-12-02): a PARITYTEST image picks at run time, DEBUG > RENDER FAST CACHE WRITES (menu.c, this session only, never saved). 1 movca as a release image;
- * 0 the prefetch at every XF_LINE_PARTIAL site and the plain loop in xform_positions (SH4ZAM-DCE's loop writes with movca itself). A release image (SERIAL_VERBOSE 0) compiles the constant. */
+ * 0 the prefetch at every XF_LINE_PARTIAL site and the plain loop in xform_positions (KOSMOS Maths' loop writes with movca itself). A release image (SERIAL_VERBOSE 0) compiles the constant. */
 int xf_movca = 1;
 #define XF_LINE_PARTIAL(p) do { if (xf_movca) shz_dcache_alloc_line(p); else SHZ_PREFETCH(p); } while (0)
 #elif XF_MOVCA_PARTIAL
@@ -6209,7 +6209,7 @@ int xf_movca = 1;
 #endif
 #define XFORM_CLASS_FAR 1000.0f   /* the far planes bsp_xform_test.c poses go to are 45..400 wu */
 #ifndef XFORM_DCE
-#define XFORM_DCE 1   /* 1: xform_positions runs SH4ZAM-DCE's shz_dce_xform_vertex32 (needs XF_MOVCA_PARTIAL 1); 0: the plain loop below (the host byte compare and the rollback) */
+#define XFORM_DCE 1   /* 1: xform_positions runs KOSMOS Maths' ksma_xform_vertex32 (needs XF_MOVCA_PARTIAL 1); 0: the plain loop below (the host byte compare and the rollback) */
 #endif
 #define XFORM_CLASS_MIN 16u   /* a chunk of fewer vertices than this costs more to classify than it saves */
 static inline __attribute__((always_inline)) uint32_t xform_positions_cls(const bsp_chunk *c, const bsp_vertex *src, const int cls, const float kx, const float ky, const float gkx, const float gky, const float nz, const float fz) {
@@ -6240,13 +6240,13 @@ static __attribute__((noinline)) uint32_t xform_positions(const bsp_chunk *c, co
 #if SERIAL_VERBOSE
     if (xf_movca) {   /* FAST CACHE WRITES OFF: the plain loop below, its lines prefetched */
 #endif
-    /* SH4ZAM-DCE shz_dce_xform_vertex32 (lord-sh4zam, bit-identical to xform_positions_cls below: the same FTRV on the same operands, each compare against one product rounded once, the same codes, the same
+    /* KOSMOS Maths ksma_xform_vertex32 (lord-sh4zam, bit-identical to xform_positions_cls below: the same FTRV on the same operands, each compare against one product rounded once, the same codes, the same
      * OR; tests/sh4/xform_check.c boundary + tests/bsp_xform_test.c): two vertices in flight, so no store waits out FTRV's seven cycles. E cycles a vertex 24 / 45 / 59 -> 14 / 22 / 33 (class 0 / 1 / 2, cache
      * hits, ESTIMATE: 31.7 -> 17.3 weighted by the measured class shares = about 0.9 ms a frame at 13,000 vertices). Needs: bsp_vertex and the xf record 32 B each (XF_STRIDE 8), xf on a multiple of 32 (memalign), the
      * input on a multiple of 4; movca on the xf record's line as XF_MOVCA_PARTIAL 1 does (a partly written line, its last 12 bytes the colour pass's). */
-    _Static_assert(sizeof(bsp_vertex) == 32 && XF_STRIDE == 8, "shz_dce_xform_vertex32 walks 32 byte records on both sides");
-    const shz_dce_clip_t clip = { kx, ky, gkx, gky, nz, fz };
-    return shz_dce_xform_vertex32(xf, xf_out, &src->x, c->vertex_count, cls, &clip);
+    _Static_assert(sizeof(bsp_vertex) == 32 && XF_STRIDE == 8, "ksma_xform_vertex32 walks 32 byte records on both sides");
+    const ksma_clip_t clip = { kx, ky, gkx, gky, nz, fz };
+    return ksma_xform_vertex32(xf, xf_out, &src->x, c->vertex_count, cls, &clip);
 #if SERIAL_VERBOSE
     }
 #endif
@@ -14237,7 +14237,7 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
  * shadow direction is darkened by a column: full core within HEAD_SS_INNER x the limb sphere's radius of the column's axis, fading to nothing at
  * HEAD_SS_OUTER (a narrow edge), holding over the first HEAD_SS_HOLD of HEAD_SS_LENGTH wu below where the column starts and easing out to nothing at its
  * end. A column starts at its limb's centre, except the head's: at the neck's base (HEAD_SS_COLLAR), so the jaw and chin are never in it. A limb's own
- * vertices never take its column. Per vertex (SH4DOW-DC, third_party/sh4der-core/): one dot along the light, two across it only inside the tubes' span, then the tubes above the
+ * vertices never take its column. Per vertex (SH4DOW-DC, third_party/SH4DER-PVR/): one dot along the light, two across it only inside the tubes' span, then the tubes above the
  * vertex (sorted by start) with a subtract each (most stop there) and a smoothstep in the feather (SH4ZAM). Past 5 wu none (shadow.h shadow_soft_strength).
  * The darkest column per vertex wins (max, not a product: overlapping columns do not stack to black).
  * Limbs by OBJECT SHADOWS (menu.h video_shadow_soft, shadow_soft_limbs): 1 (every value but OFF, "16 + SOFT LIMBS") five columns, straight down: the three
@@ -14259,18 +14259,18 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
                               * or collarbone", Keyes had a shadow on his lower jaw the whole time) */
 #define HEAD_SS_TOP 0.1f      /* 0.25 before 2026-10-22 (sharper start); x the limb sphere radius: the column fades in below its start instead of starting hard at its height (a vertex bobbing across
                               * that plane with the animation flickered, user boot 2026-10-21; 0.5 before the "more defined" boot) */
-/* The tubes are SH4DOW-DC's columns (third_party/sh4der-core/, SH4DOW-DC in SH4DER-PVR: sh4dow_prepare builds and sorts them, sh4dow_strength is the per-vertex test,
+/* The tubes are SH4DOW-DC's columns (third_party/SH4DER-PVR/, SH4DOW-DC in SH4DER-PVR: sh4dow_prepare builds and sorts them, sh4dow_strength is the per-vertex test,
  * inline); this file picks the limbs, the light and the distance fade, and keeps its own tint and colour packing. head_ss_params: the HEAD_SS_* numbers above
  * (the library's defaults are the same numbers). str: shadow_soft_strength, the distance fade of this character's darkness. */
 static const sh4dow_params_t head_ss_params = { HEAD_SS_INNER, HEAD_SS_OUTER, HEAD_SS_LENGTH, HEAD_SS_HOLD, HEAD_SS_DARK, HEAD_SS_COLLAR, HEAD_SS_TOP };
 static struct { int on; float str, scale, margin; const model_t *model; sh4dow_frame_t frame; } head_ss;   /* scale: |placement scale|; margin: view units a vertex can sit outside its posed node sphere (head_ss_node_ball); model: the one the node packs belong to */
-/* The fast path (SH4DOW-DC packed column lists, third_party/sh4der-core (SH4DOW-DC 12b9bc1, now in SH4DER-PVR); docs/PERF_NOTES.md "FOGGY HILL fast path"): per node of the character being drawn,
+/* The fast path (SH4DOW-DC packed column lists, third_party/SH4DER-PVR (SH4DOW-DC 12b9bc1, now in SH4DER-PVR); docs/PERF_NOTES.md "FOGGY HILL fast path"): per node of the character being drawn,
  * the columns its posed node sphere can touch, packed into consecutive 32-byte entries (sh4dow_ball_pack), and the vertex loop shades a run of that node's
  * vertices with sh4dow_strength_packed_n (one FTRV a vertex, the next issued before the current one is shaded; an empty pack writes 0s, a solid one 1s
  * without projecting). The posed sphere is model_bounds.h's (node_c / node_r through draw_ctx.row[n], |scale| x MODEL_BOUNDS_REL plus its rounding guard)
  * plus head_ss.margin, the farthest the passes before this one move a vertex (part_vertices' CHEST MOTION jig, body_part_vertices' hip and hair springs):
  * every vertex whose first bone is n lies inside, so the pack leaves out only columns that cannot touch it and the darkness is the one every column gives
- * (third_party/sh4der-core/test/shade_test.c packed lists, tests/sh4dow_census.c over the shipped models, packed against the every-column loop and against the
+ * (third_party/SH4DER-PVR/test/shade_test.c packed lists, tests/sh4dow_census.c over the shipped models, packed against the every-column loop and against the
  * old list loop). A two-bone blended vertex lies in the hull of its two nodes' spheres: the pair's capsule pack (sh4dow_capsule_pack), one vertex at a time.
  * The packs live in a cache of HEAD_SS_PACKS slots (head_ss_cache.h: a node table and a pair table, no scan; round robin), emptied for each character. A
  * character's parts reuse the same nodes and pairs, so a miss mostly rebuilds a pack an earlier part had. tests/head_ss_cache_test.c over the shipped

@@ -24,7 +24,7 @@ class Host(unittest.TestCase):
     def test_cards_and_cast(self):
         with tempfile.TemporaryDirectory() as t:
             exe = Path(t) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/outpost_codex_test.c"), str(ROOT / "src/font.c"), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)

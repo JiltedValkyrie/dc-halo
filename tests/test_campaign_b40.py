@@ -267,7 +267,7 @@ class RealB40Tests(unittest.TestCase):
             self.skipTest("no host compiler")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / ("sg.exe" if os.name == "nt" else "sg")
-            subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
+            subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
                             "tests/savegame_b40_test.c", "src/savegame.c", "-lm", "-o", str(exe)], cwd=ROOT, check=True)
             out = subprocess.run([str(exe)], cwd=ROOT, check=True, capture_output=True, text=True).stdout
         self.assertIn("passed", out)

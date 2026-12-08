@@ -103,7 +103,7 @@ class StartProfiles(unittest.TestCase):
             exe = tmp / "profiles.exe"
             src.write_text(HARNESS % {"block": block}, encoding="utf8")
             build = subprocess.run([cc_exe, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror", "-Dmemalign(a,n)=malloc(n)",
-                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), str(ROOT / "src/weapon.c"),
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src), str(ROOT / "src/weapon.c"),
                             str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(0, build.returncode, build.stderr)
             run = subprocess.run([str(exe), str(ROOT / "assets_build/a10/weapons.bin"), str(blobs["a10"]), str(ROOT / "assets_build/c20/weapons.bin"),
@@ -150,7 +150,7 @@ int main(int argc, char **argv) {
             src, exe = tmp / "a50.c", tmp / "a50.exe"
             src.write_text(harness.replace("%%", "%"), encoding="utf8")
             build = subprocess.run([cc_exe, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)",
-                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), str(ROOT / "src/weapon.c"),
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src), str(ROOT / "src/weapon.c"),
                             str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(0, build.returncode, build.stderr)
             run = subprocess.run([str(exe), str(ROOT / "assets_build/a50/weapons.bin")], capture_output=True, text=True, cwd=tmp)

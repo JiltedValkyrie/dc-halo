@@ -86,8 +86,8 @@ int main(int argc, char **argv) {
             (Path(d) / "new.bin").write_bytes(blob)
             (Path(d) / "old.bin").write_bytes(old)
             exe = Path(d) / "r.exe"
-            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(Path(d) / "r.c"),
-                            str(ROOT / "src/anim.c"), str(ROOT / "src/fp_weapon.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(Path(d) / "r.c"),
+                            str(ROOT / "src/anim.c"), str(ROOT / "src/fp_weapon.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             new = subprocess.run([str(exe), str(Path(d) / "new.bin"), "P-riderLB", "W-passenger", "nothing"], capture_output=True, text=True).stdout.split("\n")
             old_out = subprocess.run([str(exe), str(Path(d) / "old.bin"), "P-riderLB"], capture_output=True, text=True).stdout.split("\n")
         for k, label in enumerate(("P-riderLB", "W-passenger")):

@@ -14,11 +14,11 @@ class LevelAuthority(unittest.TestCase):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
             self.skipTest("needs host C compiler")
-        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam"))
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam"))
         with tempfile.TemporaryDirectory() as tmp:
             for fast in (False, True):
                 exe = Path(tmp) / f"callbacks-{int(fast)}"
-                subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                subprocess.run([cc, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror",
                                 *(["-ffast-math"] if fast else []), "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1", "-DDCE_CHUPATHINGY_POC=1",
                                 "-I", str(ROOT / "src"), "-I", str(sh4zam / "include"),
                                 str(ROOT / "tests/opence_level_authority_test.c"), "-lm", "-o", str(exe)],

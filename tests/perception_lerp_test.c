@@ -1,5 +1,5 @@
 /* Edge test for the lerps in src/perception.h perception_vision_distances (full and partial distance between the central angle and the max angle), now shz_lerpf:
- *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/perception_lerp_test.c -lm
+ *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/perception_lerp_test.c -lm
  * The old form (1 - t) * a + t * b is the reference, evaluated in double. A target is seen when its distance is under the value, so only a distance inside the gap between the two
  * floats can change an outcome; the gap must stay at most 2 ulp of the larger end point (a lerp a + (b - a) t is exact to that, not to a small result near the other end), the value must stay inside [min(a, b), max(a, b)] (1 ulp), and the angles that are exactly the span ends (t = 0 and t = 1) must
  * keep their exact end values to 1 ulp. Prints the largest gap seen. */

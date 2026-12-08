@@ -20,13 +20,13 @@ class NativeControl(unittest.TestCase):
             self.skipTest("requires host C compiler")
         with tempfile.TemporaryDirectory(prefix="opence-control-") as tmp:
             tmp = Path(tmp)
-            include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+            include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
                     host_cc.skip_unless_sanitizer(self, flags, CC)
                     exe = tmp / (mode + ".exe")
-                    subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                    subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                                     "-I", str(ROOT / "src"), "-I", str(include),
                                     str(ROOT / "tests/opence_control_test.c"),
                                     str(ROOT / "src/net/opence_control.c"),
@@ -55,7 +55,7 @@ class NativeControl(unittest.TestCase):
                          'FLAG(_unit_control_weapon_secondary_trigger_bit)|FLAG(_unit_control_throw_grenade_bit),'
                          'FLAG(_unit_control_swap_weapons_bit),FLAG(_unit_control_crouch_modifier_bit));return 0;}\n')
             exe = tmp / "flags.exe"
-            subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True, timeout=60)
+            subprocess.run([CC, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True, timeout=60)
             run = subprocess.run([str(exe)], capture_output=True, text=True, check=True, timeout=10)
             self.assertEqual(run.stdout.strip(), "14530 16384 1")
 

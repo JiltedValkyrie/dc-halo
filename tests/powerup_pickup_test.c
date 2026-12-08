@@ -1,5 +1,5 @@
 /* Host test: the world pickups of over shield, active camo, health and frag grenades (gameplay.c gameplay_collect_inventory, the contact path).
- *   gcc -std=gnu17 -O2 -ffast-math -Isrc -Ithird_party/sh4zam/include tests/powerup_pickup_test.c src/gameplay.c src/weapon.c src/collision.c -lm -o build/powerup_pickup_test.exe
+ *   gcc -std=gnu17 -O2 -ffast-math -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/powerup_pickup_test.c src/gameplay.c src/weapon.c src/collision.c -lm -o build/powerup_pickup_test.exe
  * OpenCE: players.c:4595 player_examine_nearby_objects hands over a health / shield / camo powerup whose bounding sphere touches the unit's (objects.c:2378),
  * with no sight test and no button: the cyborg's 0.45 about the pelvis plus the object's radius (health 0.17, over shield 0.10; a10 tags). Our stand-in
  * centre is the pill's middle (gameplay_collect_inventory). This pins the contact: a pickup inside the reach is taken once and consumed, one outside is not. */

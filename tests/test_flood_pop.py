@@ -28,7 +28,7 @@ class FloodPopHost(unittest.TestCase):
             self.skipTest("no host gcc")
         with tempfile.TemporaryDirectory(prefix="fp153_", dir=os.environ.get("TEMP")) as tmp:
             exe = Path(tmp) / "flood_pop_test.exe"
-            cmd = [gcc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+            cmd = [gcc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                    "-Dmemalign(a,n)=malloc(n)", str(ROOT / "tests/flood_pop_test.c"), str(ROOT / "src/flood_pop.c"), "-lm", "-o", str(exe)]
             r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

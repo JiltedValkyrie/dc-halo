@@ -191,8 +191,8 @@ int main(void) {
             c = Path(folder) / "card_policy.c"
             exe = Path(folder) / "card_policy.exe"
             c.write_text(fixture)
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(c), str(ROOT / "src/impostor.c"), "-o", str(exe), "-lm"], check=True)
             subprocess.run([str(exe)], check=True)
 

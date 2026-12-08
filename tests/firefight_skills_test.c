@@ -1,4 +1,4 @@
-/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/firefight_skills_test.c -lm
+/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_skills_test.c -lm
  * OUTPOST O3 (Halo: DCE DEPARTURE): the bots' 12 skills (src/firefight_allies_skills.h) and what they change in the allies' AI (src/firefight_allies.h): ranges, the
  * MEDIC's revive, the RUNNER's flank, the capped numbers through src/outpost_caps.h, the marine rule, the ENGINEER's refill. An all-zero record is today's bot. */
 #include <math.h>

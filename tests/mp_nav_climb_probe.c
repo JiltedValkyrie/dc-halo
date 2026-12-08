@@ -1,7 +1,7 @@
 /* S0 (JUMP plan 2026-11-09, host only, 0 bytes): can OpenCE's biped mover (src/bipmove.c through src/actor_mover.c) WALK from a walkable nav node up to a node the baked graph
  * calls an ISLAND (no walk link climbs to it)? tools/assets/mp_nav_climb.py writes the pairs and runs this.
  *
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Isrc -Ithird_party/sh4zam/include -Dmemalign(a,n)=malloc(n) tests/mp_nav_climb_probe.c src/ai.c src/ai_nav.c src/campaign.c src/gameplay.c src/weapon.c
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Dmemalign(a,n)=malloc(n) tests/mp_nav_climb_probe.c src/ai.c src/ai_nav.c src/campaign.c src/gameplay.c src/weapon.c
  *       src/collision.c src/actor_mover.c src/bipmove.c src/objcoll.c -lm
  *   mp_nav_climb_probe <map .dcc> <map .dcm> <pairs.txt>        pairs.txt: one pair a line, "ax ay az bx by bz" (feet positions)
  * Per pair: the stateless mover probe (amove_probe_reach) walks the line a -> b in legs of at most 4 wu with the marine's biped row (the closest the .dcm of a CE multiplayer map

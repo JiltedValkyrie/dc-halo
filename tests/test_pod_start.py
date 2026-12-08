@@ -25,7 +25,7 @@ HULL_LO, HULL_HI = (-1.37, -0.82, -0.15), (2.09, 0.82, 1.14)   # node 0 coll bsp
 def reach(mode, tmp):
     cc = shutil.which(os.environ.get("CC", "gcc"))
     exe = Path(tmp) / "pod_start.exe"
-    build = subprocess.run([cc, "-O1", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+    build = subprocess.run([cc, "-O1", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/pod_start_test.c"), str(ROOT / "src/objcoll.c"), str(ROOT / "src/collision.c"), str(ROOT / "src/actor_mover.c"), str(ROOT / "src/bipmove.c"), "-lm", "-o", str(exe)],
                            capture_output=True, text=True)
     assert build.returncode == 0, build.stderr

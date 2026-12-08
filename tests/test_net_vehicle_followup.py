@@ -32,7 +32,7 @@ int main(void) { uint8_t o; float h = mp_nv_heat_unpack(mp_nv_heat_pack(0.5f, 1)
         with tempfile.TemporaryDirectory() as t:
             c = Path(t) / "t.c"
             c.write_text(src)
-            subprocess.run(["cc", "-std=gnu11", "-I", str(Path(__file__).resolve().parents[1] / "third_party/sh4zam/include"), str(c), "-o", str(Path(t) / "t")], check=True)
+            subprocess.run(["cc", "-std=gnu11", "-I", str(Path(__file__).resolve().parents[1] / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), "-o", str(Path(t) / "t")], check=True)
             subprocess.run([str(Path(t) / "t")], check=True)
 
     def test_seated_bots_are_riders_on_the_wire(self):

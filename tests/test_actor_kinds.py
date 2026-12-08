@@ -421,7 +421,7 @@ class PermutationChargeAndPopTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "ai_flood.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/ai_flood_test.c"),
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/ai_flood_test.c"),
                             *[str(ROOT / "src" / s) for s in ("ai.c", "ai_nav.c", "campaign.c", "gameplay.c", "weapon.c", "collision.c")], "-lm", "-o", str(exe)],
                            check=True)
             out = subprocess.run([str(exe), str(bin_)], capture_output=True, text=True, cwd=ROOT)
@@ -444,7 +444,7 @@ class PermutationChargeAndPopTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "ai_flood_walk.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/ai_flood_walk_test.c"),
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/ai_flood_walk_test.c"),
                             *[str(ROOT / "src" / s) for s in ("ai.c", "ai_nav.c", "campaign.c", "gameplay.c", "weapon.c", "collision.c", "actor_mover.c", "bipmove.c")],
                             "-lm", "-o", str(exe)], check=True)
             # the old mover (the fallback): coll_slide_height + coll_ground
@@ -484,7 +484,7 @@ class PermutationChargeAndPopTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "ai_steer_follow.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/ai_steer_follow_test.c"),
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/ai_steer_follow_test.c"),
                             *[str(ROOT / "src" / s) for s in ("ai.c", "ai_nav.c", "campaign.c", "gameplay.c", "weapon.c", "collision.c")], "-lm", "-o", str(exe)],
                            check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT)

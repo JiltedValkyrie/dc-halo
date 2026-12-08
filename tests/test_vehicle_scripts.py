@@ -137,7 +137,7 @@ class CompilerTests(unittest.TestCase):
             src.write_text('#include <stdio.h>\n#include "campaign.h"\nint main(void){const char *w[]={' + ",".join('"%s"' % w for w in words) +
                            '};for(unsigned i=0;i<%d;i++)printf("%%u\\n",campaign_label_hash(w[i]));return 0;}\n' % len(words))
             exe = Path(folder) / "h.exe"
-            subprocess.run([CC, "-std=c99", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(src), "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=c99", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(src), "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
         self.assertEqual([int(x) for x in out], [cc.label_hash(w) for w in words])
         self.assertEqual(cc.label_hash("W-Driver"), cc.label_hash("w-driver"))
@@ -986,8 +986,8 @@ class LevelGlueTests(unittest.TestCase):
             exe = Path(folder) / "scripts.exe"
             c.write_text(HARNESS)
             build = subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "src"),
-                                    "-I", str(ROOT / "third_party/sh4zam/include"), str(c), str(ROOT / "src/vehicle.c"), str(ROOT / "src/controls.c"), str(ROOT / "src/anim.c"),
-                                    str(ROOT / "src/campaign.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-o", str(exe), "-lm"],
+                                    "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), str(ROOT / "src/vehicle.c"), str(ROOT / "src/controls.c"), str(ROOT / "src/anim.c"),
+                                    str(ROOT / "src/campaign.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-o", str(exe), "-lm"],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe), str(blob)], capture_output=True, text=True)

@@ -115,7 +115,7 @@ int main(void) {
 class NetModes(unittest.TestCase):
     def test_codec(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
-        sh4 = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        sh4 = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         if not cc:
             self.skipTest("no host compiler")
         with tempfile.TemporaryDirectory() as t:

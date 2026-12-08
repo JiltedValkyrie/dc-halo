@@ -1,4 +1,4 @@
-/* gcc -std=c11 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/impostor_test.c src/impostor.c -lm   [impostors.pak]
+/* gcc -std=c11 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/impostor_test.c src/impostor.c -lm   [impostors.pak]
  * Card choice, view pick, card geometry; with an impostors.pak argument every blob in it must parse. */
 #include <math.h>
 #include <stdio.h>

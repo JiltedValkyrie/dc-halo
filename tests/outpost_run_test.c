@@ -1,5 +1,5 @@
 /* Host test of src/outpost_run.h and src/outpost_team.h (OUTPOST): what a run earns, what a first clear unlocks, the team's seats into the match's slots.
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/outpost_run_test.c */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/outpost_run_test.c */
 #include <stdio.h>
 #include "outpost_run.h"
 #include "outpost_team.h"

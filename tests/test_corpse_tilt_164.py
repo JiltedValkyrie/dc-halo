@@ -70,7 +70,7 @@ class Tilt(unittest.TestCase):
             (tmp / "h.c").write_text(HARNESS.replace("%(rotation)s", function("static void rotation(float yaw, float pitch, float roll, float *r) {"))
                                      .replace("%(corpse_rotation)s", function("static void corpse_rotation(int slot, float yaw, float *r) {")), encoding="utf-8")
             exe = tmp / "h.exe"
-            build = subprocess.run([cc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "third_party/sh4zam/include"), str(tmp / "h.c"), "-lm", "-o", str(exe)],
+            build = subprocess.run([cc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(tmp / "h.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)

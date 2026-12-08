@@ -125,7 +125,7 @@ return fwrite(&v,1,sizeof(v),stdout)!=sizeof(v) || fwrite(&o,1,sizeof(o),stdout)
 """)
     c = tmp / "native.c"; c.write_text("\n".join(pieces))
     exe = tmp / "native.exe"
-    subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True, timeout=60)
+    subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True, timeout=60)
     return subprocess.check_output([str(exe)] + (["short"] if short else []), timeout=10)
 
 
@@ -210,7 +210,7 @@ class ContentFormat(unittest.TestCase):
                     host_cc.skip_variant(self, "sanitize")   # no libasan / libubsan here
                     continue
                 exe = tmp / "content.exe"
-                subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                                 "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_content.c"),
                                 str(ROOT / "tests/opence_content_test.c"), "-o", str(exe)], check=True, timeout=60)
                 result = subprocess.run([str(exe), str(tmp / "native.bin"), str(tmp / "content.bin")], capture_output=True, text=True, timeout=30)
@@ -259,7 +259,7 @@ class ContentFormat(unittest.TestCase):
             (tmp / "native.bin").write_bytes(oracle(Path(pinned), tmp))
             (tmp / "content.bin").write_bytes(data)
             exe = tmp / "private-reader.exe"
-            subprocess.run([CC, "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
+            subprocess.run([CC, "-std=c11", "-fasm", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
                             "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
                             "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_content.c"),
                             str(ROOT / "tests/opence_content_test.c"), "-o", str(exe)], check=True, timeout=60)
@@ -280,7 +280,7 @@ class ContentStorage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             obj = Path(tmp) / "opence_content.o"
             subprocess.run([CC, "-std=gnu11", "-Os", "-ffast-math", "-c", "-DDCE_CHUPATHINGY_POC=1", "-DDCE_OPENCE_WORLD_PROBE=1",
-                            "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
+                            "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                             str(ROOT / "src/net/opence_content.c"), "-o", str(obj)], check=True, timeout=120)
             symbols = subprocess.run([nm, "-S", str(obj)], capture_output=True, text=True, check=True).stdout.splitlines()
         writable = [s for s in symbols if len(s.split()) >= 4 and s.split()[2] in "bBcC"]   # zero-initialised statics (.bss / common)
@@ -296,7 +296,7 @@ class ContentStorage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             obj = Path(tmp) / "opence_content.o"
             subprocess.run([CC, "-std=gnu11", "-Os", "-ffast-math", "-fstack-usage", "-c", "-DDCE_CHUPATHINGY_POC=1",
-                            "-DDCE_OPENCE_WORLD_PROBE=1", "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
+                            "-DDCE_OPENCE_WORLD_PROBE=1", "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                             str(ROOT / "src/net/opence_content.c"), "-o", str(obj)], check=True, timeout=120)
             frames = [line.split("\t") for line in (Path(tmp) / "opence_content.su").read_text().splitlines() if line]
         big = [f for f in frames if len(f) >= 2 and f[1].strip().isdigit() and int(f[1]) >= 512]

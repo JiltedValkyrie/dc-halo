@@ -62,7 +62,7 @@ class OrphanMusic(unittest.TestCase):
             (tmp / "cinematics.bin").write_bytes(music_fixture())
             (tmp / "h.c").write_text(HARNESS, encoding="utf-8")
             exe = tmp / "h.exe"
-            build = subprocess.run([gcc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(tmp / "h.c"),
+            build = subprocess.run([gcc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(tmp / "h.c"),
                                     str(ROOT / "src/cinematic.c"), str(ROOT / "src/map.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe), str(tmp / "cinematics.bin")], capture_output=True, text=True)

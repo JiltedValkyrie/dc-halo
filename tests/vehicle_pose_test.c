@@ -1,6 +1,6 @@
 /* Host test: the Warthog's node poses from the REAL assets_build/<map> data (models.pak, anims.pak), the sequence of src/level.c pose_vehicle
  * (bind orientations, steering grid cell, ground-speed, the four suspensions, anim_world, rig_skin) driven by the DCVS side blob.
- *   gcc -std=gnu17 -Ithird_party/sh4zam/include -Isrc tests/vehicle_pose_test.c src/anim.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm
+ *   gcc -std=gnu17 -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Isrc tests/vehicle_pose_test.c src/anim.c third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm
  * usage: vehicle_pose_test <assets_build/a30> [model tag]; run by tests/test_vehicle_pose.py.  Bug it pins (2026-10-18 screenshot): the baked vehicle
  * overlay clips carried every node's default (rest) value as an offset, so each overlay ADDED the bind pose again and the wheels, the turret and
  * the gun were drawn at twice their distance from the chassis.  OpenCE overlay_animation_apply uses only the nodes the antr flags. */

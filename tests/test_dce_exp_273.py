@@ -42,7 +42,7 @@ class Accuracy(unittest.TestCase):
             src, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
             src.write_text(HARNESS)
             for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]):
-                subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                                 str(src), "-lm", "-o", str(exe)], check=True, capture_output=True, text=True)
                 w8, w16, step, shz_step, at0 = map(float, subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split())
                 self.assertLess(w8, 1e-4)        # 5e-5 measured

@@ -1164,9 +1164,9 @@ class ActorDeathHarness(unittest.TestCase):
             exe = Path(tmp) / "actor_death.exe"
             src.write_text(harness, encoding="utf8")
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Wno-unused-const-variable", "-Werror", "-Dmemalign(a,n)=malloc(n)",   # level_dive_ops (fc9152ea) rides in the copied block, the harness does not register it
-                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src),
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src),
                             *[str(ROOT / "src" / name) for name in ("anim.c", "campaign.c", "corpse.c", "gameplay.c", "sndclass.c", "weapon.c", "collision.c")],
-                            str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
+                            str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
                             "-lm", "-o", str(exe)], check=True)
             args = [str(exe), str(PAK)]
             if has_b30_melee():

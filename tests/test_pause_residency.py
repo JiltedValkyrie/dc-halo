@@ -211,6 +211,6 @@ int main(void) {
             c = Path(directory) / "pause.c"
             exe = Path(directory) / "pause.exe"
             c.write_text(fixture + body + cases)
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(c), str(ROOT / "src/menu.c"), str(ROOT / "src/lang.c"), str(ROOT / "src/controls.c"), str(ROOT / "src/map.c"), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)

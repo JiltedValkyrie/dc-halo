@@ -19,7 +19,7 @@ class JumpHeight(unittest.TestCase):
         env["PATH"] = str(Path(cc).parent) + os.pathsep + env.get("PATH", "")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "jump.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/jump_height_test.c"), str(ROOT / "src/bipmove.c"), "-lm", "-o", str(exe)], check=True, env=env)
             run = subprocess.run([str(exe)], capture_output=True, text=True, env=env)
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)

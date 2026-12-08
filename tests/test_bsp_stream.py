@@ -151,12 +151,12 @@ def build(level_text, workdir, tag, extra=(), skip=(), markers=DEFAULT_MARKERS, 
     exe = Path(workdir) / ("bsp_stream_%s.exe" % tag)
     flags = ["-std=gnu17", "-O2", "-w"]
     flags += ["-ffast-math"] if fast_math else ["-ffp-contract=off"]
-    cmd = [cc, *flags, *cflags, "-I" + str(ROOT / "src"), "-I" + str(ROOT / "tests"), "-I" + str(ROOT / "third_party/sh4zam/include"), "-I" + str(ROOT / "third_party/sh4zam-dce/include"),
-           "-I" + str(ROOT / "third_party/sh4der-core/include"), # flashlight.h: sh4der_torch.h (#275 TORCH; sh4der_core.h takes sh4dow_dc.h)
+    cmd = [cc, *flags, *cflags, "-I" + str(ROOT / "src"), "-I" + str(ROOT / "tests"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/kosmaths/include"),
+           "-I" + str(ROOT / "third_party/SH4DER-PVR/include"), # flashlight.h: sh4der_torch.h (#275 TORCH; sh4der_core.h takes sh4dow_dc.h)
            '-DLEVEL_PART="%s"' % part_path.as_posix()]
     if hook:
         cmd.append('-DHOOK_FILE="%s"' % Path(hook).resolve().as_posix())
-    cmd += [str(ROOT / "tests/bsp_stream_test.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_complex_sw.c"),
+    cmd += [str(ROOT / "tests/bsp_stream_test.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_complex_sw.c"),
             str(ROOT / "src/flashlight.c"),   # flashlight_look (F-FLASH-TUNE): the beam term's reach and cone live there now
             "-lm", "-o", str(exe)]
     env = dict(os.environ)

@@ -23,7 +23,7 @@ def build(out_dir):
     if not cc:
         sys.exit("net_demo: no host C compiler (gcc) on PATH")
     exe = Path(out_dir) / ("net_demo.exe" if os.name == "nt" else "net_demo")
-    cmd = [cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+    cmd = [cc, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
            str(ROOT / "tools/net_pc/net_demo.c"), str(ROOT / "tools/net_pc/net_udp_pc.c"), "-o", str(exe)]
     if os.name == "nt":
         cmd += ["-lws2_32", "-lwinmm"]

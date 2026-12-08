@@ -72,7 +72,7 @@ class NativeHitAdapter(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='opence-hit-',dir=keep) as tmp:
             exe=Path(tmp)/'hit.exe'
             cmd=[host_cc.cc_for(flags, cc),'-std=gnu11','-O2','-Wall','-Wextra','-Werror',*flags,'-DDCE_MULTIPLAYER=1',
-                 '-isystem',str(ROOT/'third_party/sh4zam/include'),'-I',str(ROOT/'src'),*(str(ROOT/p) for p in (
+                 '-isystem',str(ROOT/'third_party/SH4DER-PVR/third_party/sh4zam/include'),'-I',str(ROOT/'src'),*(str(ROOT/p) for p in (
                     'src/net/opence_hit.c','src/net/opence_content.c','src/net/opence_session.c',
                     'src/net/opence_distributed.c','src/net/dce_compact.c','tests/opence_hit_test.c')),
                  '-lm','-o',str(exe)]
@@ -99,7 +99,7 @@ class NativeHitAdapter(unittest.TestCase):
             oracle=tmp/'native.exe'
             subprocess.run([cc,'-std=gnu11','-O2','-Wall','-Wextra','-Werror',str(native),'-o',str(oracle)],check=True,timeout=60)
             adapter=tmp/'adapter.exe'
-            subprocess.run([cc,'-std=gnu11','-O2','-Wall','-Wextra','-Werror','-DDCE_MULTIPLAYER=1','-isystem',str(ROOT/'third_party/sh4zam/include'),'-I',str(ROOT/'src'),
+            subprocess.run([cc,'-std=gnu11','-O2','-Wall','-Wextra','-Werror','-DDCE_MULTIPLAYER=1','-isystem',str(ROOT/'third_party/SH4DER-PVR/third_party/sh4zam/include'),'-I',str(ROOT/'src'),
                 *(str(ROOT/p) for p in ('src/net/opence_hit.c','src/net/opence_content.c','src/net/opence_session.c',
                    'src/net/opence_distributed.c','src/net/dce_compact.c','tests/opence_hit_test.c')),'-lm','-o',str(adapter)],check=True,timeout=60)
             actual=subprocess.check_output([str(adapter),'--wire'],timeout=30)

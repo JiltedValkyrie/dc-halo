@@ -17,7 +17,7 @@ class ResumeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "resume.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/campaign_resume_test.c"), str(ROOT / "src/campaign.c"),
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/campaign_resume_test.c"), str(ROOT / "src/campaign.c"),
                             "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True, cwd=tmp, env={**os.environ, "TEMP": tmp})
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)

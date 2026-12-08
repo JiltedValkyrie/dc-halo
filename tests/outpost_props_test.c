@@ -95,7 +95,7 @@ int main(void) {
         unsigned long sum = 0;
         for (int c = 0; c < OPC_N; c++) sum = sum * 131 + a.cls[c];
         printf("unprofiled d40 x20: %u props, %u cover, checksum %lu\n", a.props, a.cover, sum);
-        CHECK(a.props == 351u && a.cover == 222u);   /* b2 (2026-10-26): the drawn triangle budget FF_PROP_TRIS and the body's gap FF_PROP_GAP thin this table (791 / 381 before: HEAD 784d83c + 4f93c00) */
+        CHECK(a.props == 345u && a.cover == 220u);   /* SH4ZAM 60eda9e's atan2f turns each prop a little differently (F-SYNC-SH4DER-PVR-3; 351 / 222 with v0.10.0's); b2 (2026-10-26): the drawn triangle budget FF_PROP_TRIS and the body's gap FF_PROP_GAP thin this table (791 / 381 before: HEAD 784d83c + 4f93c00) */
     }
 
     /* per arena, per host: the mix goes where the plan says */

@@ -124,7 +124,7 @@ class Host(unittest.TestCase):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         with tempfile.TemporaryDirectory(prefix="net-items-") as temp:
             src = Path(temp) / "t.c"; src.write_text(ITEMS); exe = Path(temp) / "t.exe"
-            subprocess.check_call([cc, "-std=c11", "-Wall", "-Isrc", "-Itests", "-I" + str(Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"), str(src), "-o", str(exe)], cwd=ROOT)
+            subprocess.check_call([cc, "-std=c11", "-fasm", "-Wall", "-Isrc", "-Itests", "-I" + str(Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"), str(src), "-o", str(exe)], cwd=ROOT)
             self.assertEqual(subprocess.run([str(exe)]).returncode, 0)
 
     def test_bba_send_never_waits(self):
@@ -144,7 +144,7 @@ result=-1;if(net_bba_tx(&n,0,1,NETIF_BLOCK)!=-1||net.tx_dropped!=1)return 2;retu
         cc = shutil.which(os.environ.get("CC", "gcc"))
         with tempfile.TemporaryDirectory(prefix="net-bba-") as temp:
             src = Path(temp) / "t.c"; src.write_text(code); exe = Path(temp) / "t.exe"
-            subprocess.check_call([cc, "-std=c11", str(src), "-o", str(exe)])
+            subprocess.check_call([cc, "-std=c11", "-fasm", str(src), "-o", str(exe)])
             self.assertEqual(subprocess.run([str(exe)]).returncode, 0)
         self.assertIn("dev->if_tx = net_bba_tx;", source)
         self.assertIn("net_bba_tx_dev->if_tx = net_bba_tx_real;", source)
@@ -156,7 +156,7 @@ result=-1;if(net_bba_tx(&n,0,1,NETIF_BLOCK)!=-1||net.tx_dropped!=1)return 2;retu
             src = Path(temp) / "t.c"
             src.write_text(C)
             exe = Path(temp) / "t.exe"
-            b = subprocess.run([cc, "-std=c11", "-DSERIAL_VERBOSE=1", "-Isrc", "-Itests", str(src), "-o", str(exe)],
+            b = subprocess.run([cc, "-std=c11", "-fasm", "-DSERIAL_VERBOSE=1", "-Isrc", "-Itests", str(src), "-o", str(exe)],
                                cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(b.returncode, 0, b.stderr)
             r = subprocess.run([str(exe)], capture_output=True, text=True)

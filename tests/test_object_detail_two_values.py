@@ -121,7 +121,7 @@ int main(void) {
             src = Path(d) / "t.c"
             exe = Path(d) / "t.exe"
             src.write_text(c, encoding="utf-8")
-            r = subprocess.run([gcc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), "-o", str(exe)], capture_output=True, text=True)
+            r = subprocess.run([gcc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src), "-o", str(exe)], capture_output=True, text=True)
             if r.returncode != 0 and "No such file" in (r.stderr + r.stdout):
                 self.skipTest("menu.h needs headers this tree lacks")
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

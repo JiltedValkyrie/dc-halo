@@ -6,7 +6,7 @@
  *   3. the plans (ai_nav_path, the A* over the portals) are made when the body changes cluster, not whenever it moves: counted for several Flood forms;
  *   4. CROWD PROBES (ai_set_near_body_rule, the campaign's): a crowd pressed against the player's body is not stuck, so it runs no detour search (counted body probes).
  *
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\) tests/ai_steer_follow_test.c src/ai.c src/ai_nav.c
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\) tests/ai_steer_follow_test.c src/ai.c src/ai_nav.c
  *       src/campaign.c src/gameplay.c src/weapon.c src/collision.c -lm
  *   ai_steer_follow_test
  * With AI_STEER_VERBOSE=1 it prints what it measured. */

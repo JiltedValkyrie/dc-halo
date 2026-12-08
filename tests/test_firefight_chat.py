@@ -23,7 +23,7 @@ class Host(unittest.TestCase):
     def test_the_engine(self):
         with tempfile.TemporaryDirectory() as t:
             exe = Path(t) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/firefight_chat_test.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/lang.c"), str(ROOT / "src/font.c"), str(ROOT / "src/controls.c"), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)
@@ -38,7 +38,7 @@ class Host(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             table, exe = Path(t) / "pt_ff.lang", Path(t) / "t.exe"
             table.write_bytes(ls.bake(rows, {"lang": "pt-br", "strings": [{"text": en, "tr": tr} for en, tr in pairs]}, blob="F"))
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/firefight_chat_lang_test.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/font.c"), str(ROOT / "src/controls.c"),
                             "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe), str(table)], capture_output=True, text=True)

@@ -18,7 +18,7 @@ def build(directory):
     exe = Path(directory) / "collision_test.exe"
     subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra",
                     "-Dmemalign(a,n)=malloc(n)", "-I" + str(ROOT / "src"),
-                    "-I" + str(ROOT / "third_party/sh4zam/include"),
+                    "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                     str(ROOT / "tests/collision_test.c"), str(ROOT / "src/collision.c"),
                     "-lm", "-o", str(exe)], check=True)
     return exe

@@ -138,9 +138,9 @@ class NativeLifecycle(unittest.TestCase):
         write_production_slice(build / "native_lifecycle_source.inc")
         cls.exe = build / "native-lifecycle"
         subprocess.run([
-            CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+            CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror",
             "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1", "-DDCE_CHUPATHINGY_POC=1",
-            "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"), "-I", str(build),
+            "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"), "-I", str(build),
             str(ROOT / "tests/opence_native_lifecycle_test.c"), "-lm", "-o", str(cls.exe),
         ], check=True, capture_output=True, text=True, timeout=60)
 

@@ -45,7 +45,8 @@ class HostTests(unittest.TestCase):
         self.assertIn("shz_vec3_cross", h)   # SH4ZAM first; the spring itself is scalar (SH4ZAM has no spring)
         self.assertIn("frequency, Hz", h)    # the one table at the top
         # the four AGE anchors: 1 barely moves, 30 the v2 NORMAL (the default), 50 the v1 amount, 99 the v2 HIGH, nothing above it; the viewer's factor is 50 % (it was 10 %: the slider could not be seen there)
-        for k, want in (("G99", 2.2), ("T99", 10.0), ("L99", 0.45), ("G50", 1.1), ("T50", 8.4), ("L50", 0.25), ("G30", 1.0), ("T30", 2.5), ("L30", 0.18), ("VIEWER_SCALE", 0.50)):
+        # turn gains T50 6.75 and T30 2.0 (8.4 / 2.5 before SH4ZAM 60eda9e's atan2f: the same printed table, tests/secondary_motion_test.c)
+        for k, want in (("G99", 2.2), ("T99", 10.0), ("L99", 0.45), ("G50", 1.1), ("T50", 6.75), ("L50", 0.25), ("G30", 1.0), ("T30", 2.0), ("L30", 0.18), ("VIEWER_SCALE", 0.50)):
             self.assertEqual(float(re.search(rf"#define JIG_{k} ([0-9.]+)f", h).group(1)), want, k)
         self.assertIn("#define JIG_AGE_ANCHORS 4", h)
         # her 2026-11-05 ramp: slider 30 shows the curve's 25, slider 99 its 50 (the behaviour is tests/secondary_motion_test.c; the constants and the one place that uses them here)
@@ -342,7 +343,7 @@ class ViewerPath(unittest.TestCase):
             c = Path(tmp) / "viewer_path.c"
             c.write_text(src, encoding="utf-8")
             exe = Path(tmp) / "t.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)],
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)],
                            check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
@@ -402,7 +403,7 @@ class ViewerSpin(unittest.TestCase):
             c = Path(tmp) / "spin.c"
             c.write_text(head + spin + SPIN, encoding="utf-8")
             exe = Path(tmp) / "t.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=gnu17", "-O2", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 

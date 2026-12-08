@@ -40,7 +40,7 @@ class Host(unittest.TestCase):
     def test_table_and_player(self):
         with tempfile.TemporaryDirectory() as t:
             exe = Path(t) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/discography_test.c"), "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/discography_test.c"), "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual((out.returncode, out.stdout.strip()), (0, "discography_test: ok"), out.stdout)
 
@@ -53,7 +53,7 @@ class Host(unittest.TestCase):
         songs = {0xFFE2: rate * 301 + 7, 0xFFE4: rate * 196 + 1, 0xFFE5: rate * 233}
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/discography_test.c"), "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/discography_test.c"), "-o", str(exe)], check=True)
             for drop in (None, 0xFFE2):
                 streams = {tag: (n, b"\0" * (n // 2)) for tag, n in songs.items() if tag != drop}
                 index, _pak = om.fight_index(streams)
@@ -178,8 +178,8 @@ class GdromSwitch(unittest.TestCase):
         env["PATH"] = str(SH_GCC.parent) + os.pathsep + "C:/msys64/mingw64/bin" + os.pathsep + env.get("PATH", "")
         flags = ["-O2", "-m4-single", "-ml", "-ffunction-sections", "-D_arch_dreamcast=1", "-D_arch_sub_pristine=1", "-D__DREAMCAST__",
                  "-I", str(kos / "include"), "-I", str(kos / "kernel/arch/dreamcast/include"), "-I", str(kos / "addons/include"),
-                 "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                 "-I", str(ROOT / "third_party/sh4zam-dce/include"), "-I", str(ROOT / "third_party/sh4der-core/include")]
+                 "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
+                 "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/kosmaths/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/include")]
         with tempfile.TemporaryDirectory() as tmp:
             for src, symbol in (("src/audio.c", "audio_music_release"), ("src/dialogue.c", "dialogue_index_read"), ("src/main.c", "dialogue_index_read")):
                 names = []

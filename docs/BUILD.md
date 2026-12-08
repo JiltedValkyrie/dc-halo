@@ -6,7 +6,7 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
 
 **First run (`dc-halo.bat`, F-FIRST-RUN-317):** the batch file checks for Python 3.12 or newer and, when there is none, offers one winget install (`Python.Python.3.12`). It then builds `dc-halo.exe`: with MinGW (gcc) on the PATH it uses that; otherwise it builds the small C# stub with `csc.exe` from the .NET Framework that Windows ships. No exe is committed to the repo. Once built, it starts the launcher window.
 
-1. Fetch public source/reference repos: double-click `setup-repos.bat` or run `python launcher/launcher.py repos`. It clones KallistiOS, SH4ZAM, Invader (build-time schema reference), OpenCE, and mkdcdisc into ignored `third_party/` folders. No download of BIOS, Halo image, game data, build output. Existing folders left untouched.
+1. Fetch public source/reference repos: double-click `setup-repos.bat` or run `python launcher/launcher.py repos`. It clones KallistiOS, SH4DER-PVR (with its SH4ZAM and KOSMOS Maths submodules), Invader (build-time schema reference), OpenCE, and mkdcdisc into ignored `third_party/` folders. No download of BIOS, Halo image, game data, build output. Existing folders left untouched.
 2. Build toolchain: KallistiOS `utils/dc-chain` (see KOS README), then build KOS (`make` in KOS root
    after sourcing `environ.sh`).
 3. `python launcher/launcher.py status` shows the steps in order (discs, build tools, how to play, emulator, build, play) and the one command to run next; the launcher window's **Start here** tab is the same checklist with a button per step. `setup` asks only for the two discs and for anything it cannot detect (emulator, BIOS, OpenCE and output folder sit behind one "change more settings?" question); it writes `config/config.local` and never copies an environment variable into it. `doctor` prints every check and, under each failure, what to do about it. Set `HALO_XISO` and `HALO2_XISO` to your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted disc folders). Both discs required; you supply both. No game files included, downloaded, linked for download. MCC installed assets are not build input. The launcher has official Halo CE/Halo 2 information links to the [Master Chief Collection page](https://www.halowaypoint.com/halo-the-master-chief-collection), never ISO-download links.
@@ -56,7 +56,7 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
    Config keys: `EMU=flycast|demul`, `FLYCAST_EXE`, `DC_EMU` (Demul), `FLYCAST_CONSOLE=1|0` (the serial log tick), `FLYCAST_KM=1|0` (the keyboard + mouse tick), `FLYCAST_LOG_DIR` (where those logs go); `setup` finds sibling `flycast*` and `demul*` folders.
    **Missing tools:** `python launcher/launcher.py install` (or the **Get missing tools** button, or `doctor`'s hints) offers, one question at a time and
    never silently, to fetch Flycast (the official release zip, or `git clone --recursive` plus cmake), to explain where to get Demul (closed source: no automatic download; official site
-   https://demul.emulation64.com/), and to clone and build KallistiOS with its toolchain, SH4ZAM and mkdcdisc with the scripts above. Existing folders are never overwritten or deleted. It never downloads a BIOS:
+   https://demul.emulation64.com/), and to clone and build KallistiOS with its toolchain, SH4DER-PVR and mkdcdisc with the scripts above. Existing folders are never overwritten or deleted. It never downloads a BIOS:
    with `DC_BIOS_DIR` set it offers to COPY your own `dc_boot.bin` into Flycast's `data/`.
    **Fresh checkout (2026-10-29):** before any long step the Build button (and `launcher.py build`) asks, one question at a time, to set up the **build Python**
    (`tools/setup_build_venv.py`: a venv in `tools/bin/build-venv`, git-ignored, with `numpy`, `Pillow` and the optional `numba` from `requirements.txt`; your system Python is left alone) and to
@@ -260,7 +260,7 @@ A `CDI_OUT` name holding `PARITYTEST` is FULL, every other image QUIET; `make di
 
 ## Fresh clone
 
-A fresh clone needs no manual git or pip step. Build runs `tools/fresh_deps.py --ensure` first: SH4ZAM (pinned v0.10.0), the Invader definitions and OpenCE are cloned when missing, and OpenCE gets the pinned commit the multiplayer directory needs (a fetch, no checkout). The full list of outside dependencies and who provides each is in that script's header. The launcher's Cores number caps the whole build: the launcher and build-game.ps1 pin themselves to that many logical cores, and every step inherits it (#314).
+A fresh clone needs no manual git or pip step. Build runs `tools/fresh_deps.py --ensure` first: SH4DER-PVR (one pinned commit, 8dcfde3) with its two submodules, SH4ZAM and KOSMOS Maths, at the commits that SH4DER-PVR commit records; the game builds its maths only from those two folders. Each folder is checked by its content, not by a version string, so a copy from another commit is refused with the fix. Moving SH4DER-PVR's pin moves all three. The Invader definitions and OpenCE are cloned when missing, and OpenCE gets the pinned commit the multiplayer directory needs (a fetch, no checkout). The full list of outside dependencies and who provides each is in that script's header. The launcher's Cores number caps the whole build: the launcher and build-game.ps1 pin themselves to that many logical cores, and every step inherits it (#314).
 
 First start on a new PC (#317):
 
@@ -271,7 +271,7 @@ First start on a new PC (#317):
   - FFmpeg (winget; the launcher reads the new PATH itself, so no relaunch);
   - an emulator;
   - KallistiOS and its toolchain;
-  - SH4ZAM;
+  - SH4DER-PVR with SH4ZAM and KOSMOS Maths;
   - mkdcdisc, built from `third_party/mkdcdisc` with MSYS2;
   - `dc-halo.exe`.
 - Build does not start while MSYS2 or a build tool is still missing. It says which one, and SETUP installs it.

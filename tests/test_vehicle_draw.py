@@ -607,8 +607,8 @@ class ReconcileHarnessTests(unittest.TestCase):
             exe = Path(folder) / "reconcile.exe"
             c.write_text(HARNESS)
             build = subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "src"),
-                                    "-I", str(ROOT / "third_party/sh4zam/include"), str(c), str(ROOT / "src/vehicle.c"), str(ROOT / "src/controls.c"), str(ROOT / "src/anim.c"),
-                                    str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
+                                    "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), str(ROOT / "src/vehicle.c"), str(ROOT / "src/controls.c"), str(ROOT / "src/anim.c"),
+                                    str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
                                     "-o", str(exe), "-lm"],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
@@ -779,7 +779,7 @@ class WiringSourceRules(unittest.TestCase):
     def test_math_in_the_driver_code_is_sh4zam(self):
         """AGENTS.md: SH4ZAM first for math.  No libm trigonometry, square roots or fabs in the driver mode glue; and no _fsrra / _inv magnitude, whose fsrra
         square root is NaN for zero (the zero step of a standing player, a player on the entry point). shz_vec3_magnitude / shz_vec3_distance are shz_sqrtf
-        of the squared form, zero-safe (tests/test_zero_vector.py pins the vendored SH4ZAM)."""
+        of the squared form, zero-safe (tests/test_zero_vector.py pins SH4ZAM's guard)."""
         for name in ("vehicle_offer_update", "vehicle_player_enter", "vehicle_exit_hint", "vehicle_exit_fit", "vehicle_exit_spot_of", "vehicle_player_exit_point", "vehicle_player_leave",
                      "vehicle_checkpoint_eye", "vehicle_player_frame", "vehicle_seated_input", "vehicle_view_position", "vehicle_body_centre"):
             body = function(name)
@@ -937,7 +937,7 @@ class PreviewFarSideTests(unittest.TestCase):
             exe = Path(folder) / "far.exe"
             c.write_text(FAR_HARNESS)
             build = subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Dmemalign(a,n)=malloc(n)",
-                                    "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c), str(ROOT / "src/collision.c"),
+                                    "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), str(ROOT / "src/collision.c"),
                                     "-o", str(exe), "-lm"], capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe), str(A30 / "bsp" / "a30_a.dcc")], capture_output=True, text=True)

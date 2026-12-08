@@ -26,7 +26,7 @@ def build(tmp):
     if not cc:
         return None
     exe = Path(tmp) / "texanim_test.exe"
-    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                     str(ROOT / "tests/texanim_test.c"), str(ROOT / "src/objfunc.c"), "-lm", "-o", str(exe)], check=True)
     return exe
 
@@ -536,7 +536,7 @@ class BridgeDeckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             blob, exe = Path(tmp) / "bridge.bin", Path(tmp) / "device.exe"
             blob.write_bytes(section)
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/texanim_device_test.c"), str(ROOT / "src/objfunc.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe), str(blob)], capture_output=True, text=True, cwd=tmp)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -549,7 +549,7 @@ class BridgeDeckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             blob, exe = Path(tmp) / "bridge.bin", Path(tmp) / "device.exe"
             blob.write_bytes(section)
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/texanim_device_test.c"), str(ROOT / "src/objfunc.c"), "-lm", "-o", str(exe)], check=True)
             return subprocess.run([str(exe), str(blob)], capture_output=True, text=True, cwd=tmp)
 

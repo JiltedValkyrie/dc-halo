@@ -1,6 +1,6 @@
 /* The a30 bridge control end to end on the built data: the type 3 row of the machine table, campaign/controls.bin, the device model, the examine / touch of
  * the action key and the script that waits for it.
- *   gcc -std=gnu17 -Wall -Wextra -Werror -Dmemalign(a,n)=malloc(n) -Isrc -Ithird_party/sh4zam/include tests/control_route_test.c src/campaign.c src/devices.c \
+ *   gcc -std=gnu17 -Wall -Wextra -Werror -Dmemalign(a,n)=malloc(n) -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/control_route_test.c src/campaign.c src/devices.c \
  *       src/collision.c -lm -o control_route_test
  *   control_route_test assets_build/a30/campaign/a30.dccp assets_build/a30/campaign/controls.bin
  * OpenCE: devices/device_controls.c control_place + control_toggle, devices.c device_add_scenario_information / device_group_change / device_can_change_position,

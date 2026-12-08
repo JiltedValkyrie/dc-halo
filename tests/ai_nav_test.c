@@ -1,4 +1,4 @@
-/* Host test for src/ai_nav.c: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/ai_nav_test.c src/ai_nav.c -lm */
+/* Host test for src/ai_nav.c: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/ai_nav_test.c src/ai_nav.c -lm */
 #include <stdio.h>
 #include <string.h>
 #include "ai_nav.h"

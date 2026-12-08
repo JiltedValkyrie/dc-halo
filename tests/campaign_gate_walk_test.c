@@ -9,7 +9,7 @@
  * The player sits in a vehicle seat on odd rounds only (vehicle seat tests answer yes, then no). Leaves only the level can answer (CAN_SEE, AI_STATUS, ALLEGIANCE_BROKEN, ACTORS_VOLUME, vehicles) stay
  * at their zero default, so a map is "reachable" here when its WIN comes WITHOUT them. A wait that never ends is listed ("hard") with its leaf ops.
  * One JSON line per map: won tick, the ordered beats (objective, bsp, movie, win, lost) and the hard waits. Exit 1 on a violation (movie without a scene, nameless bsp, refused ack).
- *   gcc -std=gnu99 -O2 -Isrc -Ithird_party/sh4zam/include tests/campaign_gate_walk_test.c src/autosave.c -lm
+ *   gcc -std=gnu99 -O2 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/campaign_gate_walk_test.c src/autosave.c -lm
  *   campaign_gate_walk_test <assets_build dir> <map> [<map> ...] */
 #include <stdio.h>
 #include <stdlib.h>

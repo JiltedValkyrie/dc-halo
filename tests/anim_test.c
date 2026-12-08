@@ -1,5 +1,5 @@
 /* Host test for src/anim.c and src/fp_weapon.c (SH4ZAM's software back-end off the Dreamcast):
- *   gcc -std=gnu17 -Ithird_party/sh4zam/include -Isrc tests/anim_test.c src/anim.c src/fp_weapon.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm -o anim_test
+ *   gcc -std=gnu17 -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Isrc tests/anim_test.c src/anim.c src/fp_weapon.c third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm -o anim_test
  * synthetic_device() (device overlays, DCDV), synthetic_mouth() (the speech mouth overlay, DCMA), synthetic_damage() (DCDA reader, permutation walk, directions), synthetic_hold() and
  * synthetic_fire() (DCFA reader, the overlay timing rules) and synthetic_melee() (DCMC reader) need no assets; damage_real() and fire_real() need assets_build/a10/anims.pak,
  * the rest also models.pak.  Run from the repo root after python

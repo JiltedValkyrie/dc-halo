@@ -1,6 +1,6 @@
 /* The c10 insertion's in-level camera (camera_set 13:0 0, 13:1 400, 13:2 400): sampled per tick through OpenCE's observer (src/cam_observer.c, as level.c script_camera_set runs it) the eye,
  * the facing and the fov must have no jump larger than the expected step, and the speed must carry across the keyframe (the old ease from rest stopped at every key).
- * gcc -std=gnu17 -Wall -Wextra -Isrc -Ithird_party/sh4zam/include tests/scam_continuity_test.c src/cam_observer.c -lm */
+ * gcc -std=gnu17 -Wall -Wextra -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/scam_continuity_test.c src/cam_observer.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

@@ -163,7 +163,7 @@ class PackTests(unittest.TestCase):
                 blob = pack[r["offset"]:r["offset"] + r["length"]]
                 (d / f"ref_{i}.rgb565").write_bytes(bca.decode(blob, r["fmt"], r["w"], r["h"]).astype("<u2").tobytes())
             exe = d / "credits_art_test.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/credits_art_test.c"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/credits_art_test.c"),
                             str(ROOT / "src/credits_art.c"), "-o", str(exe)], check=True)
             result = subprocess.run([str(exe), str(d / "test.pak"), str(d)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -178,7 +178,7 @@ class PackTests(unittest.TestCase):
         for flags in ((), ("-DDCE_MULTIPLAYER=1", "-DMP_CHUPATHINGY=1", "-DDCE_LICENSES_TXT=1")):   # the Licences block (#74) in the narrowest and the fullest shape: every line inside the 266 px column
             with self.subTest(flags=flags), tempfile.TemporaryDirectory() as directory:
                 exe = Path(directory) / "credits_draw_test.exe"
-                subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                                 str(ROOT / "tests/credits_draw_test.c"), *[str(ROOT / "src" / f) for f in ("credits_draw.c", "credits.c", "credits_text.c", "menu_widgets.c", "lang.c", "font.c")],
                                 "-o", str(exe)], check=True)
                 result = subprocess.run([str(exe), str(pack)], capture_output=True, text=True)

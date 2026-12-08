@@ -104,8 +104,8 @@ class BuildSwitch(unittest.TestCase):
         env["PATH"] = str(SH_GCC.parent) + os.pathsep + "C:/msys64/mingw64/bin" + os.pathsep + env.get("PATH", "")
         flags = ["-O2", "-m4-single", "-ml", "-ffunction-sections", "-D_arch_dreamcast=1", "-D_arch_sub_pristine=1", "-D__DREAMCAST__",
                  "-I", str(KOS / "include"), "-I", str(KOS / "kernel/arch/dreamcast/include"), "-I", str(KOS / "addons/include"),
-                 "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                 "-I", str(ROOT / "third_party/sh4zam-dce/include"), "-I", str(ROOT / "third_party/sh4der-core/include")]
+                 "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
+                 "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/kosmaths/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/include")]
         with tempfile.TemporaryDirectory() as tmp:
             for src, symbol in (("src/disc_prompt.c", "disc_gate_run"), ("src/menu.c", "menu_disc_popup"), ("src/exec_hop.c", "exec_hop_gate")):
                 names = []

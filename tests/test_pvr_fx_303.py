@@ -1,4 +1,4 @@
-"""#303 step 2: the DEBUG > SH4DER rows (BLOOM, RAYS, BLOOM CURVE; EYE, CA, TAA, FOCUS, CAVITY, THERMAL removed 2026-12-02, removal (B)) and src/pvr_fx.c: wiring pins. The maths is the library's own tests (third_party/sh4der-core/test)."""
+"""#303 step 2: the DEBUG > SH4DER rows (BLOOM, RAYS, BLOOM CURVE; EYE, CA, TAA, FOCUS, CAVITY, THERMAL removed 2026-12-02, removal (B)) and src/pvr_fx.c: wiring pins. The maths is the library's own tests (third_party/SH4DER-PVR/test)."""
 import unittest
 from pathlib import Path
 

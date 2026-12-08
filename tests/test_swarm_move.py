@@ -31,7 +31,7 @@ class SwarmStepTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "swarm_move_test.exe"
             for fast in ([], ["-ffast-math"]):   # the SH-4 build uses -ffast-math (the NaN guard is a bit test)
-                subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *fast, "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+                subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *fast, "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                                 str(ROOT / "tests/swarm_move_test.c"), "-lm", "-o", str(exe)], check=True)
                 run = subprocess.run([str(exe)], capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

@@ -20,7 +20,7 @@ class OutpostSave(unittest.TestCase):
             self.skipTest("needs a compiler")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/outpost_save_test.c"), str(ROOT / "src/outpost_vmu.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/outpost_save_test.c"), str(ROOT / "src/outpost_vmu.c"), "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("outpost_save_test: ok", result.stdout)
@@ -54,12 +54,12 @@ class OutpostSave(unittest.TestCase):
     def test_run_team_host(self):
         """O2: what a run earns, the first clear's unlock, the team's seats into the match's slots (host)."""
         cc = shutil.which(os.environ.get("CC", "gcc"))
-        inc = next((c for c in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include") if (c / "sh4zam/shz_sh4zam.h").exists()), None)
+        inc = next((c for c in (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include") if (c / "sh4zam/shz_sh4zam.h").exists()), None)
         if not cc or inc is None:
-            self.skipTest("needs a compiler and third_party/sh4zam")
+            self.skipTest("needs a compiler and third_party/SH4DER-PVR/third_party/sh4zam")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_run_test.c"), str(ROOT / "src/outpost_vmu.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_run_test.c"), str(ROOT / "src/outpost_vmu.c"), "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("outpost_run_test: ok", result.stdout)

@@ -22,7 +22,7 @@ class ItemPhysRule(unittest.TestCase):
             self.skipTest("host C compiler unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "ip.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/item_phys_test.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/item_phys_test.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("item phys ok", run.stdout)
@@ -50,7 +50,7 @@ class PlacedSettle(unittest.TestCase):
             self.skipTest("a10 / a30 BSPs not built")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "ps.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/pickup_settle_test.c"), str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)] + args, capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

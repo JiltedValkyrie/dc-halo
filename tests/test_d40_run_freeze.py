@@ -60,7 +60,7 @@ class Host(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "ai_steer_follow.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/ai_steer_follow_test.c"),
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/ai_steer_follow_test.c"),
                             *[str(ROOT / "src" / s) for s in ("ai.c", "ai_nav.c", "campaign.c", "gameplay.c", "weapon.c", "collision.c")], "-lm", "-o", str(exe)],
                            check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT, env={**os.environ, "AI_STEER_VERBOSE": "1"})

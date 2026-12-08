@@ -1,4 +1,4 @@
-/* Host: gcc -std=gnu17 -O2 -DPERCEPTION_ON=1 -Isrc -Ithird_party/sh4zam/include -Dmemalign(a,n)=malloc(n) tests/perception_sense_test.c src/gameplay.c src/weapon.c src/collision.c -lm
+/* Host: gcc -std=gnu17 -O2 -DPERCEPTION_ON=1 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Dmemalign(a,n)=malloc(n) tests/perception_sense_test.c src/gameplay.c src/weapon.c src/collision.c -lm
  * Enemy perception stage 1 in gameplay.c sense() (src/perception.h, docs/archive/feature/PERCEPTION.md): flag OFF the flat 18 wu all round (byte for byte as before: the same actor, the same player, the
  * same ticks give the same target and sighting timer); flag ON the actor tag's distances, cone and knowledge factor. The weapons.bin v14 rows are injected (gameplay_set_perception_rows).
  * -DPERCEPTION_ON=1 compiles the stage 3 hearing in (the test image); built with 0 (every release image) a shot must change nothing: the last block checks that. */

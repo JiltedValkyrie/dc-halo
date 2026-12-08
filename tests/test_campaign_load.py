@@ -52,7 +52,7 @@ class CampaignLoad(unittest.TestCase):
             if not paths:
                 self.fail("NOTHING CHECKED: no package compiled (absent or unreadable: %s)" % ", ".join(absent))
             exe = tmp / "campaign_load_test.exe"
-            inc = ROOT / "third_party/sh4zam/include"
+            inc = ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"
             cmd = [gcc, "-std=gnu17", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-Dmemalign(a,n)=malloc(n)"]
             if inc.is_dir():
                 cmd += ["-I", str(inc)]

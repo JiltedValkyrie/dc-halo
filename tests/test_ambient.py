@@ -97,7 +97,7 @@ class RuntimeTests(unittest.TestCase):
             write_fixture(tmp / "fx")
             exe = tmp / "ambient_test.exe"
             subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation", "-I", str(ROOT / "src"),
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/ambient_test.c"), "-lm", "-o", str(exe)], check=True)
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/ambient_test.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe), "fx"], capture_output=True, text=True, cwd=tmp)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
             self.assertIn("ambient_test: ok", out.stdout)

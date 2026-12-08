@@ -16,9 +16,9 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 
 
 def compile_run(source, directory, mode, flags):
-    include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+    include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
     exe = directory / (mode + ".exe")
-    subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+    subprocess.run([host_cc.cc_for(flags, CC), "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-I", str(ROOT / "src"), "-I", str(include), str(source),
                     str(ROOT / "src/net/opence_prediction.c"),
                     str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"), "-lm", "-o", str(exe)],

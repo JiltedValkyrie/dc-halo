@@ -53,7 +53,7 @@ CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 RECORD_LOCK = threading.Lock()
 
 VEHICLE_C = ("tests/vehicle_bake_probe.c", "tests/plane_probe.c", "src/vehicle.c", "src/vehicle.h", "src/collision.c", "src/collision.h",
-             "src/campaign.h", "third_party/sh4zam/include/**/*")   # the host DLLs cinematic_vehicles / recorded_paths compile (their %TEMP% cache is keyed by mtime)
+             "src/campaign.h", "third_party/SH4DER-PVR/third_party/sh4zam/include/**/*")   # the host DLLs cinematic_vehicles / recorded_paths compile (their %TEMP% cache is keyed by mtime)
 NAV = {"sources": ("tools/assets/mp_nav_bake.py",)}
 TAG_DEFS = "third_party/invader/src/tag/hek/definition/*.json"   # halotags' tag schema
 IMPORT_3D = "import/3d/**/*"   # import_3d reads the map's folder and the shared ones (characters, weapons, vehicles, ...); a10 all of it: the whole tree (40 MB)

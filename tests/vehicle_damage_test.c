@@ -9,7 +9,7 @@
  *   - 53 VF1, the death blast: a body that this hit depletes runs the jpt of the vehicle's body depleted effect (damage.c:1362-1384 object_deplete_body, effects.c:1739-1759
  *     area_of_effect_cause_damage: radius 1.5 / 2.5, damage 55..65, flags 0 = the owner and friends are hurt too), once, with GP_EVENT_VEHICLE_DEATH; a type with no effect
  *     (the Warthog) or a hit that does not deplete blasts nothing.
- * Host: gcc -std=gnu17 -O2 -Isrc -Ithird_party/sh4zam/include -Dmemalign(a,n)=malloc(n) tests/vehicle_damage_test.c src/gameplay.c src/weapon.c src/collision.c -lm
+ * Host: gcc -std=gnu17 -O2 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include -Dmemalign(a,n)=malloc(n) tests/vehicle_damage_test.c src/gameplay.c src/weapon.c src/collision.c -lm
  *   vehicle_damage_test <weapons.bin> */
 #include <math.h>
 #include <stdio.h>

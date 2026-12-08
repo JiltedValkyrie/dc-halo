@@ -1,6 +1,6 @@
 /* F-BSP-VPACK (#138): src/bsp_vpack.h bsp_unpack on a packed DCBS v8 file, every chunk, written out as the float vertices (n x 32 B), so
  * tests/test_bsp_vpack.py can compare them with tools/assets/pack_bsp.unpack_file byte for byte.
- *   bsp_vpack_test <packed.dcb> <out.bin>   (built by test_bsp_vpack.py: gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include) */
+ *   bsp_vpack_test <packed.dcb> <out.bin>   (built by test_bsp_vpack.py: gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

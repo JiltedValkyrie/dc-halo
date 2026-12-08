@@ -129,8 +129,8 @@ int main(void) {
             c = Path(tmp) / "start.c"
             c.write_text(source, encoding="utf-8")
             exe = Path(tmp) / "start.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), str(c), "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/include"), str(c), "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=20)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("mp_start: PASS", run.stdout)

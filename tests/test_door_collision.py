@@ -126,7 +126,7 @@ class DoorCollisionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "door_collision_test.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Dmemalign(a,n)=malloc(n)",
-                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/door_collision_test.c"), str(ROOT / "src/devices.c"),
                             str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe), str(pak)], capture_output=True, text=True)
@@ -162,9 +162,9 @@ class OpenDoorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "door_open_walk_test.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Dmemalign(a,n)=malloc(n)",
-                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/door_open_walk_test.c"), str(ROOT / "src/devices.c"), str(ROOT / "src/collision.c"), str(ROOT / "src/anim.c"),
-                            str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+                            str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             posed = shut = passage = 0
             closed_blocked = open_lines = open_pass = open_lip = bridge_lines = 0
             for m in maps:

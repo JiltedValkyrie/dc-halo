@@ -1,5 +1,5 @@
 /* Host test of src/outpost_missions.h (OUTPOST O6: the 8 mission arenas, the open graph, the picks, the briefings) and firefight.h's arena rows and picks.
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/outpost_missions_test.c -lm */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/outpost_missions_test.c -lm */
 #include <stdio.h>
 #include <string.h>
 #include "outpost_missions.h"

@@ -1,5 +1,5 @@
 /* Host test for src/detail_fade.h (detail layer fade to neutral at the VIDEO MORE detail distance).
- *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/detail_fade_test.c -lm
+ *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/detail_fade_test.c -lm
  *       -o build/detail_fade_test && build/detail_fade_test
  * The PVR side is modelled the way level.c feeds it: colour byte = trunc(colour x 255) (pack_color), MODULATE + offset
  * src = tex x colour + offset (clamped to 1), blend 2ab: out = 2 src dst, ab: out = src dst. */

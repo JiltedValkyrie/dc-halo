@@ -35,12 +35,12 @@ def table(lang):
 class PanelTwoLine(unittest.TestCase):
     def test_layout_and_widths(self):
         cc = shutil.which(os.environ.get("CC", "gcc")) or (str(MSYS_GCC) if MSYS_GCC.exists() else None)
-        inc = ROOT / "third_party/sh4zam/include"
+        inc = ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"
         if not cc:
             self.skipTest("no host gcc")
         if not (MENU / "fonts.pak").exists() or not (MENU / "dossier_fonts.pak").exists() or not (MENU / "dossier_fonts_ru.pak").exists():
             self.skipTest("needs the font paks (python tools/assets/convert_fonts.py)")
-        self.assertTrue((inc / "sh4zam/shz_sh4zam.h").exists(), "third_party/sh4zam is missing: the host tests need it")
+        self.assertTrue((inc / "sh4zam/shz_sh4zam.h").exists(), "third_party/SH4DER-PVR/third_party/sh4zam is missing: the host tests need it")
         env = dict(os.environ)
         env["PATH"] = str(Path(cc).parent) + os.pathsep + env.get("PATH", "")
         langs = {"en": {}, "pt": table("pt"), "ru": table("ru")}
@@ -53,7 +53,7 @@ class PanelTwoLine(unittest.TestCase):
                         for value in values:
                             handle.write(f"{lang}\t{tr.get(label, label)}\t{tr.get(value, value)}\n".encode(codepage[lang]))
             exe = Path(tmp) / "panel_two_line_test.exe"
-            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/panel_two_line_test.c"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/panel_two_line_test.c"),
                             *[str(ROOT / "src" / s) for s in SOURCES], "-o", str(exe), "-lm"], check=True, env=env)
             run = subprocess.run([str(exe), str(MENU / "fonts.pak"), str(MENU / "dossier_fonts.pak"), str(MENU / "dossier_fonts_ru.pak"), str(rows)],
                                  capture_output=True, text=True, env=env, encoding="utf-8", errors="replace")

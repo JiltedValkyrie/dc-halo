@@ -22,7 +22,7 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 
 
 def sh4zam_include():
-    for candidate in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
+    for candidate in (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
         if (candidate / "sh4zam/shz_sh4zam.h").exists():
             return candidate
     return None
@@ -84,7 +84,7 @@ class Bake(unittest.TestCase):
             self.skipTest("needs a host compiler and SH4ZAM")
         with tempfile.TemporaryDirectory() as tmp:
             exe, f = Path(tmp) / "n.exe", Path(tmp) / "mpnav.bin"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/mp_navbin_test.c"),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/mp_navbin_test.c"),
                             "-lm", "-o", str(exe)], check=True)
             f.write_bytes(data)
             pts = ["6", "6", "0", "34", "6", "2",      # onto the block: the teleporter

@@ -51,7 +51,7 @@ class RealScorpionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "treads_test"
             for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]):
-                subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+                subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                                 str(ROOT / "tests/treads_test.c"), str(ROOT / "src/objfunc.c"), "-lm", "-o", str(exe)], check=True, capture_output=True, text=True)
                 run = subprocess.run([str(exe), str(built)], capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stdout[-3000:] + run.stderr)

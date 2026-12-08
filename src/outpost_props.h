@@ -24,7 +24,7 @@ typedef struct {
 static const outpost_prop_profile_t outpost_prop_profiles[] = {
     /*                 share posts   CRATE WALL PILLAR ROCK NATURE TECH   tint */
     { "LANDFALL",       56,   4,  { 28,   8,   8,    8,   10,    4 },  1.00f },
-    { "SALT PAN",       14,   2,  { 12,   8,   8,   24,   16,   16 },  1.00f },
+    { "SALT PAN",       12,   2,  { 12,   8,   8,   24,   16,   16 },  1.00f },   /* 14 until SH4ZAM 60eda9e: its atan2f places a few more props, 12 keeps SALT PAN under half the FIREFIGHT mix (13 does not) */
     { "KESTREL YARD",  150,  10,  { 32,  40,   8,    0,    0,    6 },  0.90f },
     { "VARGA RING",    100,   8,  {  8,   8,  48,    8,    4,   16 },  0.80f },
     { "LOW CAIRN",      96,   6,  {  6,   0,   4,   44,   16,    0 },  1.00f },

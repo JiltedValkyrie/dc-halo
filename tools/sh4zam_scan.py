@@ -36,7 +36,7 @@ def owner_of(name: str) -> str:
     return "junior"
 
 
-# --- libm -> SH4ZAM (third_party/sh4zam/include/sh4zam/shz_scalar.h, shz_trig.h)
+# --- libm -> SH4ZAM (SH4ZAM's include/sh4zam/shz_scalar.h, shz_trig.h)
 LIBM = {
     "sqrtf": "shz_sqrtf", "sqrt": "shz_sqrtf (float)", "sinf": "shz_sinf", "sin": "shz_sinf (float)", "cosf": "shz_cosf", "cos": "shz_cosf (float)",
     "tanf": "shz_tanf", "tan": "shz_tanf (float)", "atan2f": "shz_atan2f", "atan2": "shz_atan2f (float)", "atanf": "shz_atanf", "atan": "shz_atanf (float)",

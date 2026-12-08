@@ -32,7 +32,7 @@ def build(directory):
     binary = Path(directory) / ("ai_walk" + (".exe" if os.name == "nt" else ""))
     env = os.environ.copy()
     env["PATH"] = str(Path(cc).parent) + os.pathsep + env.get("PATH", "")
-    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)", *SOURCES, "-lm", "-o", str(binary)],
+    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)", *SOURCES, "-lm", "-o", str(binary)],
                    cwd=ROOT, env=env, check=True)
     return binary, env
 

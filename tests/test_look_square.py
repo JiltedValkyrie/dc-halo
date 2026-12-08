@@ -18,11 +18,11 @@ def read(path):
 class LookSquareTests(unittest.TestCase):
     def test_on_the_host(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
-        if not cc or not (ROOT / "third_party/sh4zam/include").exists():
-            self.skipTest("needs a host gcc and third_party/sh4zam")
+        if not cc or not (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include").exists():
+            self.skipTest("needs a host gcc and third_party/SH4DER-PVR/third_party/sh4zam")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "look_square_test.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/look_square_test.c"), *[str(ROOT / "src" / s) for s in ("aim.c", "gameplay.c", "weapon.c", "collision.c", "vehweapon.c")],
                             "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)

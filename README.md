@@ -59,9 +59,9 @@ No Halo game files here. You must own Xbox Halo CE and Halo 2 and supply your ow
 The repository root is MIT. The crossplay files keep their own licence, named by a `SPDX-License-Identifier` line at the top of each file: `src/net/opence_*` is AGPL-3.0-or-later, `src/net/xp_*` is GPL-3.0-or-later. An image built with `MP_CHUPATHINGY=1` goes out under GPL-3.0/AGPL-3.0 as a whole, with source offered. See [the crossplay licence list](docs/archive/multiplayer/CROSSPLAY_LICENCES.md).
 
 ## Credits and third-party code
-- **SH4ZAM** (`third_party/sh4zam`, fetched by the launcher's `repos` step, not committed here): Dreamcast SH-4 maths library by Falco Girgis, MIT licence. The engine does all its maths with it.
+- **SH4ZAM** (`third_party/SH4DER-PVR/third_party/sh4zam`, a submodule of SH4DER-PVR, fetched with it): Dreamcast SH-4 maths library by Falco Girgis, MIT licence. The engine does all its maths with it.
 - **NTSCRT** (Finn McKenty): the analog TV / VHS look of the CRT filter is studied from his free and open source app, with his OK (his public post of 2026-10-24 calls it "100% free and open source"). Its signal engine **ntsc-rs** is Apache-2.0 / ISC / MIT. Thank you, Finn.
-- **SH4DER-PVR** (`third_party/sh4der-core`): the effect library (the soft shadows included), Jilted Valkyrie, collaborator cypressru.
+- **SH4DER-PVR** (`third_party/SH4DER-PVR`, fetched at one pinned commit, not committed here): the effect library (the soft shadows included), Jilted Valkyrie, collaborator cypressru. Its submodules are SH4ZAM and KOSMOS Maths (`third_party/SH4DER-PVR/third_party/kosmaths`, SH-4 maths routines SH4ZAM lacks, Jilted Valkyrie), at the commits SH4DER-PVR records.
 - **World Series 2K2 renderer files** (`third_party/JBrooksBSI`): by John Brooks, copyright Blue Shift, Inc., used with permission by John Brooks; see its `NOTICE.md`.
 - **KallistiOS**: the Dreamcast SDK the engine is built on (own licence). **mkdcdisc** (Simulant): writes the disc image.
 - **Mbed TLS** (Apache-2.0 OR GPL-2.0-or-later) and **Monocypher** (BSD-2-Clause OR CC0-1.0): TLS and signatures for the online directory, built from source at build time. See [the notices](tools/net/THIRD_PARTY_NOTICES.md). A normal build does not put these texts on the disc.

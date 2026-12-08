@@ -257,7 +257,7 @@ class DistributedCodec(unittest.TestCase):
         host_cc.skip_unless_sanitizer(self, flags, CC)
         exe = Path(folder) / "distributed.exe"
         subprocess.run([host_cc.cc_for(flags, CC), "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                        *flags, "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"),
+                        *flags, "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"),
                         str(ROOT / "tests/opence_distributed_test.c"), "-lm", "-o", str(exe)],
                        check=True, capture_output=True, text=True, timeout=60)
         return exe

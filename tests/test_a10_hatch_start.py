@@ -54,7 +54,7 @@ class HatchStart(unittest.TestCase):
             src.write_text(HARNESS, encoding="utf-8")
             for verbose, rows, last in ((0, 6, "?"), (1, 7, "HATCH")):
                 exe = Path(tmp) / f"h{verbose}.exe"
-                subprocess.run([cc, "-std=gnu17", "-O2", f"-DSERIAL_VERBOSE={verbose}", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                subprocess.run([cc, "-std=gnu17", "-O2", f"-DSERIAL_VERBOSE={verbose}", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                                 "-Dmemalign(a,n)=malloc(n)", str(src), str(ROOT / "src/campaign.c"), str(ROOT / "src/map.c"), "-lm", "-o", str(exe)],
                                check=True, capture_output=True, text=True)
                 out = subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout.split()

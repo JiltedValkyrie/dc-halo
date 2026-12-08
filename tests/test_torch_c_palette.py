@@ -19,7 +19,7 @@ class Palette(unittest.TestCase):
     def test_inverted_map_equals_the_retired_second_palette(self):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "pal.exe"
-            c = subprocess.run(["gcc", "-std=c11", "-O1", "-Wall", "-Werror", "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests" / "torch_c_palette_test.c"), "-o", str(exe)], capture_output=True, text=True)
+            c = subprocess.run(["gcc", "-std=c11", "-fasm", "-O1", "-Wall", "-Werror", "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests" / "torch_c_palette_test.c"), "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, c.stderr)
             r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 0, r.stdout)

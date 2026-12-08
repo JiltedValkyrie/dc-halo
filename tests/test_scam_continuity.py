@@ -16,7 +16,7 @@ class Sampler(unittest.TestCase):
     def test_no_jump_and_speed_carries(self):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "scc.exe"
-            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"),
+            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/include"),
                             str(ROOT / "tests/scam_continuity_test.c"), str(ROOT / "src/cam_observer.c"), "-lm", "-o", str(exe)], check=True)
             r = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(0, r.returncode, r.stdout)

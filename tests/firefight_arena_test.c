@@ -2,7 +2,7 @@
  * centre, no plane floor on a BSP arena, the floor from the ground hook, the props round the centre on flat ground only.
  * OUTPOST M2: the arena model (barrier on / off, the spawn minimum and the floor trace per piece, the free-play four exactly as before), the contract-only pieces, the rooms' props in the
  * play area, the kill volumes and no-go cells (src/firefight_nogo.h), and the scaled spawn distance through ffsp_pick (src/firefight_spawn.h).
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/firefight_arena_test.c -lm */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_arena_test.c -lm */
 #include <stdio.h>
 #include <string.h>
 #include "firefight_arena_set.h"

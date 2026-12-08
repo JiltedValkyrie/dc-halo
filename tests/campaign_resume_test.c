@@ -1,6 +1,6 @@
 /* Host test (#391 R2): a save of one build of a map's package resumes in another build when the tables match and every live track's code is unchanged
  * (campaign_resume_prepare / campaign_resume_remap over the real campaign.c and campaign_load).
- * gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/campaign_resume_test.c src/campaign.c -lm */
+ * gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/campaign_resume_test.c src/campaign.c -lm */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -1,4 +1,4 @@
-/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/firefight_vehicles_test.c -lm
+/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_vehicles_test.c -lm
  * FIREFIGHT / OUTPOST vehicles (FFVEH, Halo: DCE DEPARTURE): the spawn point, the BREAK rules and the Ghost wave rule of src/firefight_vehicles.h. */
 #include <stdio.h>
 #include <string.h>

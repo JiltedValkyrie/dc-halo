@@ -52,7 +52,7 @@ class EncounterCap(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src, exe = Path(tmp) / "sizes.c", Path(tmp) / "sizes.exe"
             src.write_text(SIZES, encoding="utf-8")
-            subprocess.run([cc_, "-std=gnu17", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), "-o", str(exe)], check=True)
+            subprocess.run([cc_, "-std=gnu17", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src), "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
         # 58664, 19680, 57396, 17192 after this change (57896, 19552, 57388, 17192 with 64 encounters); the spawn tables sized at load (tests/test_spawn_tables.py) then took
         # ai_state_t's unit tables to the heap and grew the snapshot to 1216 rows: today 2624, 25616, 62436, 22232. The encounter part of each is unchanged: 32 x 24 B, 128 B, 8 B, 0.
@@ -73,7 +73,7 @@ class EncounterCap(unittest.TestCase):
             self.skipTest("host gcc required")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "compat.exe"
-            subprocess.run([cc_, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
+            subprocess.run([cc_, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
                             "tests/savegame_compat_test.c", "src/savegame.c", "-lm", "-o", str(exe)], cwd=ROOT, check=True)
             for args in (("check", "tests/fixtures/save_v6_map0.bin", "0"), ("check", "tests/fixtures/save_v6_map4.bin", "4"), ("disc2",)):
                 run = subprocess.run([str(exe), *args], cwd=ROOT, capture_output=True, text=True)

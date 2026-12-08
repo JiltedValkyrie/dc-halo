@@ -1,5 +1,5 @@
 /* Host test for src/hud_scope.c: the scope pictures' triangles (sniper rounded box, pistol round spot): counts, areas, which side of the window each lies on.
- *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/hud_scope_test.c src/hud_scope.c -lm */
+ *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/hud_scope_test.c src/hud_scope.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include "hud_scope.h"

@@ -15,7 +15,7 @@ def build_and_run(test):
         raise unittest.SkipTest("host gcc unavailable")
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "t.exe"
-        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-ffast-math", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-ffast-math", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                         str(ROOT / "tests" / test), "-lm", "-o", str(exe)], check=True)
         return subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout
 

@@ -18,7 +18,7 @@ SOURCES = ["tests/xp_pin_join_menu_test.c", "src/menu.c", "src/lang.c", "src/con
 
 
 def sh4zam_include():
-    for candidate in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
+    for candidate in (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
         if (candidate / "sh4zam/shz_sh4zam.h").exists():
             return candidate
     return None
@@ -29,10 +29,10 @@ class PinJoinMenu(unittest.TestCase):
         host_cc.skip_unless_sanitizer(self, extra)   # MinGW has no sanitizer runtime
         inc = sh4zam_include()
         if not CC or not inc:
-            self.skipTest("needs a host compiler and SH4ZAM (third_party/sh4zam or SH4ZAM)")
+            self.skipTest("needs a host compiler and SH4ZAM (third_party/SH4DER-PVR/third_party/sh4zam or SH4ZAM)")
         with tempfile.TemporaryDirectory(prefix="xp-pin-join-") as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([host_cc.cc_for(extra, CC, posix=any("-fsanitize" in f for f in extra)), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wundef", *extra,
+            subprocess.run([host_cc.cc_for(extra, CC, posix=any("-fsanitize" in f for f in extra)), "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-Wundef", *extra,
                             "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1", "-DDCE_OPENCE_WORLD_PROBE=1", "-DDCE_CHUPATHINGY_POC=1",
                             "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), "-I", str(inc),
                             *(str(ROOT / s) for s in SOURCES), "-lm", "-o", str(exe)], check=True, timeout=180)

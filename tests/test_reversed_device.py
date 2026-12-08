@@ -56,7 +56,7 @@ class ReversedDeviceTests(unittest.TestCase):
             source = Path(tmp) / "t.c"
             exe = Path(tmp) / "t.exe"
             source.write_text(SOURCE, encoding="utf-8")
-            build = subprocess.run([CC, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(source), "-o", str(exe)], capture_output=True, text=True)
+            build = subprocess.run([CC, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(source), "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

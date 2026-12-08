@@ -30,8 +30,8 @@ class JoinReasons(unittest.TestCase):
     def test_every_code(self):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "join_reasons.exe"
-            subprocess.run([host_cc.cc_for([], CC, posix=True), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1",
-                            "-I", str(ROOT / "src"), "-isystem", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/join_reasons_test.c"), "-o", str(exe)], check=True, timeout=60)
+            subprocess.run([host_cc.cc_for([], CC, posix=True), "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1",
+                            "-I", str(ROOT / "src"), "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/join_reasons_test.c"), "-o", str(exe)], check=True, timeout=60)
             out = host_cc.run([str(exe)], capture_output=True, text=True, timeout=20).stdout
         got = {int(p[1]): p[2] for p in (line.split() for line in out.splitlines()) if p[0] == "CODE"}
         for code, reason in EXPECT.items():

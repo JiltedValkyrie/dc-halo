@@ -25,7 +25,7 @@ def compile_run(source, extra_sources=(), args=()):
         c, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
         c.write_text(source, encoding="utf-8")
         subprocess.run([cc, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "src"),
-                        "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), str(c), *[str(ROOT / "src" / s) for s in extra_sources], str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
+                        "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/include"), str(c), *[str(ROOT / "src" / s) for s in extra_sources], str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
                         "-lm", "-o", str(exe)], check=True)
         return subprocess.run([str(exe), *map(str, args)], capture_output=True, text=True, check=True).stdout
 

@@ -1,4 +1,4 @@
-/* Host test for src/corpse.c: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/corpse_test.c src/corpse.c -lm -o corpse_test */
+/* Host test for src/corpse.c: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/corpse_test.c src/corpse.c -lm -o corpse_test */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

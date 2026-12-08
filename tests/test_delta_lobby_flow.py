@@ -67,8 +67,8 @@ def build(cls, flags=()):
     (d / "golden_advert_tag.bin").write_bytes(peer.GOLDEN["advert_tag"])
     (d / "golden_advert_project.bin").write_bytes(peer.GOLDEN["advert_project"])
     exe = d / "delta_lobby_flow.exe"
-    result = subprocess.run([host_cc.cc_for([], CC, posix=True), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                             "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
+    result = subprocess.run([host_cc.cc_for([], CC, posix=True), "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                             "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                              str(ROOT / "src/net/opence_session.c"), str(ROOT / "src/net/opence_transport.c"),
                              str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"),
                              str(ROOT / "tests/delta_lobby_flow_test.c"), "-lm", "-o", str(exe)],

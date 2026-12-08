@@ -55,7 +55,7 @@ static int mp_net_match_state(const ticket_t *t) { (void)t;return connected; }
             path.write_text("\n".join(parts))
             exe = Path(tmp) / "sample.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *defines,
-                            "-I", str(ROOT / "src"), "-I", str(Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"), str(path), "-lm", "-o", str(exe)],
+                            "-I", str(ROOT / "src"), "-I", str(Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"), str(path), "-lm", "-o", str(exe)],
                            check=True, timeout=60)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

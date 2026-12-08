@@ -1,4 +1,4 @@
-/* Host: cc -std=gnu17 -Isrc -Ithird_party/sh4zam/include tests/savegame_compat_test.c src/savegame.c -lm
+/* Host: cc -std=gnu17 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/savegame_compat_test.c src/savegame.c -lm
  * run: <exe> write <file> <map>   writes the save of fill() for map index <map> (how tests/fixtures/save_v6_map*.bin were made, with the v0.3.0 savegame.c)
  *      <exe> check <file> <map>   the save of fill() packs to exactly the bytes of <file> and <file> unpacks to fill()'s fields
  *      <exe> disc2                a disc 2 save (map 7) keeps the blind / deaf bits of encounters 64..95 (CAMPAIGN_MAX_ENCOUNTERS 96)

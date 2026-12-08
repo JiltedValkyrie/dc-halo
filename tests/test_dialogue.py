@@ -149,9 +149,9 @@ class DialogueTests(unittest.TestCase):
             exe = tmp / "dialogue_test.exe"
             for readahead in ("1", "0"):   # the sector-staged reads (default) and the plain fread of each refill (the kill switch, -DDIALOGUE_READAHEAD=0)
                 (tmp / "dialogue_index.bin").write_bytes(module.build_index(fixture(), dict(dialog=1648), MOUTHS))   # the test corrupts its index at the end: a fresh one each run
-                subprocess.run([gcc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", f"-DDIALOGUE_READAHEAD={readahead}", "-I", str(ROOT / "third_party/sh4zam/include"),
+                subprocess.run([gcc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", f"-DDIALOGUE_READAHEAD={readahead}", "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                                 str(ROOT / "tests/dialogue_test.c"), str(ROOT / "src/map.c"), str(ROOT / "src/spatial.c"),
-                                str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)   # spatial.c: SH4ZAM
+                                str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)   # spatial.c: SH4ZAM
                 subprocess.run([str(exe), str(tmp)], check=True)
 
 

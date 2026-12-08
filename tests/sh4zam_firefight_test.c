@@ -1,6 +1,6 @@
 /* 9c SH4ZAM cleanup (lead 2026-10-25, AGENTS.md "SH4ZAM first"): the FIREFIGHT math moved to SH4ZAM must give the old results within float tolerance.
  * The *_ref functions are the pre-cleanup bodies (git 2be5380), kept here only as the reference; zero vectors included (the NaN lesson: shz_sqrtf keeps 0 at 0).
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/sh4zam_firefight_test.c -lm */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/sh4zam_firefight_test.c -lm */
 #include <stdio.h>
 #include <math.h>
 #include <string.h>

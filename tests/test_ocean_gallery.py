@@ -27,8 +27,8 @@ class OceanWaterHost(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "ocean_water_test.exe"
             build = subprocess.run(
-                [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-DSH4DER_CORE_NO_SH4ZAM", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                 "-I", str(ROOT / "third_party/sh4der-core/include"),
+                [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-DSH4DER_CORE_NO_SH4ZAM", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
+                 "-I", str(ROOT / "third_party/SH4DER-PVR/include"),
                  str(ROOT / "tests/ocean_water_test.c"), str(ROOT / "src/ocean_water.c"), "-lm", "-o", str(exe)],
                 capture_output=True, text=True, cwd=tmp, creationflags=NO_WINDOW)
             self.assertEqual(build.returncode, 0, build.stderr)

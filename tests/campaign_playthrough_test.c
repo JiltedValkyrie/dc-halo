@@ -7,7 +7,7 @@
  *   - the run ends at CAMP_WIN, CAMP_LOST or MAX_TICKS.
  * It can not cover what only the level does (BSP geometry, actors, rendering, audio, the scenes' look): see docs/plans/FEATURE_GAPS.md "Simulator". Predicates the level answers (can_see,
  * conversation holds, look inversion) keep their zero default, so waits that need them end by their timeouts. One JSON line per map on stdout, exit 1 on any violation.
- *   gcc -std=c99 -O2 -Isrc -Ithird_party/sh4zam/include tests/campaign_playthrough_test.c src/campaign.c src/autosave.c -lm
+ *   gcc -std=c99 -O2 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/campaign_playthrough_test.c src/campaign.c src/autosave.c -lm
  *   campaign_playthrough_test <assets_build dir> <map> [<map> ...] */
 #include <stdio.h>
 #include <stdlib.h>

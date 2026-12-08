@@ -1,4 +1,4 @@
-/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -ffast-math -Isrc -Ithird_party/sh4zam/include tests/firefight_revive_test.c -lm
+/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -ffast-math -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_revive_test.c -lm
  * The downed state and the revive circle (src/firefight_revive.h): the countdown, the crouch and the circle, the decay, the result, the geometry. */
 #include <math.h>
 #include <stdio.h>

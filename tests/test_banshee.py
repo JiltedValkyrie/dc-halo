@@ -38,7 +38,7 @@ else:
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
 A30 = ROOT / "assets_build" / "a30"
-BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include")]
+BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include")]
 
 SHIP1, SHIP2 = ("ref", 36, 2), ("ref", 36, 3)
 PILOT1, PILOT2 = ("ref", 17, 0x80010003), ("ref", 17, 0x80020003)

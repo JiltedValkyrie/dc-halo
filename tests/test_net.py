@@ -18,7 +18,7 @@ class NetProtoHost(unittest.TestCase):
             self.skipTest("needs a host compiler")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
                             str(ROOT / "tests" / test), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -39,7 +39,7 @@ class NetProtoHost(unittest.TestCase):
     def run_codec(self, test, tag):
         if not CC:
             self.skipTest("needs a host compiler")
-        include = Path(os.environ.get("SH4ZAM", str(ROOT / "third_party/sh4zam"))) / "include"
+        include = Path(os.environ.get("SH4ZAM", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam"))) / "include"
         self.run_c(["-I", str(include)], test, tag)
         flags = ["-I", str(include), "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]
         version = subprocess.check_output([CC, "--version"], text=True, timeout=30).lower()
@@ -70,7 +70,7 @@ class NetProtoHost(unittest.TestCase):
             self.skipTest("needs a host compiler")
         libs = ["-lws2_32", "-lwinmm"] if os.name == "nt" else ["-lm"]
         with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(Path(os.environ.get("SH4ZAM", str(ROOT / "third_party/sh4zam"))) / "include"),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(Path(os.environ.get("SH4ZAM", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam"))) / "include"),
                             str(ROOT / "tools/net_pc/net_demo.c"), str(ROOT / "tools/net_pc/net_udp_pc.c"), "-o", str(Path(tmp) / "net_demo.exe"), *libs],
                            check=True)
 

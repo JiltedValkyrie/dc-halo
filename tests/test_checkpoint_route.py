@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 A30 = ROOT / "assets_build/a30"
 CC = shutil.which(os.environ.get("CC", "gcc")) or ("C:/msys64/mingw64/bin/gcc.exe" if Path("C:/msys64/mingw64/bin/gcc.exe").exists() else None)
 FILES = [A30 / "campaign/a30.dccp", A30 / "vehicles.bin", A30 / "vehpaths.bin", A30 / "campaign/controls.bin"]
-SOURCES = ["src/campaign.c", "src/devices.c", "src/collision.c", "src/anim.c", "src/save_world.c", "src/savegame.c", "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"]
+SOURCES = ["src/campaign.c", "src/devices.c", "src/collision.c", "src/anim.c", "src/save_world.c", "src/savegame.c", "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"]
 
 
 @unittest.skipUnless(CC and all(f.exists() for f in FILES), "a30 package / vehicles.bin / vehpaths.bin / controls.bin not built or no host compiler")
@@ -26,7 +26,7 @@ class CheckpointRouteTests(unittest.TestCase):
         env = os.environ.copy()
         env["PATH"] = str(Path(CC).parent) + os.pathsep + env.get("PATH", "")
         build = subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-                                "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / f"tests/{name}.c"), *[str(ROOT / s) for s in SOURCES], *extra, "-lm", "-o", str(exe)],
+                                "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / f"tests/{name}.c"), *[str(ROOT / s) for s in SOURCES], *extra, "-lm", "-o", str(exe)],
                                capture_output=True, text=True, cwd=ROOT, env=env)
         self.assertEqual(build.returncode, 0, build.stderr)
         return exe, env

@@ -1,5 +1,5 @@
 /* Host test (MAP_STARTS P5a): the placed-dead bodies of c10 (24 resident in swamp A) against the 15 actor slots of the real src/corpse.c.
- * gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/corpse_placed_test.c src/corpse.c -lm
+ * gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/corpse_placed_test.c src/corpse.c -lm
  * The mirror of level.c placed_bodies_sync is the loop in sync(): each body is tried once (corpse_placed_try), a sync never evicts. The review found the first design
  * (corpse_add on every object event, c10's recycler makes about 224 in one tick) rotated which 15 bodies stood and pushed every kill's corpse out. */
 #include <stdio.h>

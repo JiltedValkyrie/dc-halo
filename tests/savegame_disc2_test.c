@@ -1,4 +1,4 @@
-/* Host: cc -std=gnu17 -Isrc -Ithird_party/sh4zam/include tests/savegame_disc2_test.c src/savegame.c -lm; run: <exe> <map index> <tracks> <spawns> <devices>
+/* Host: cc -std=gnu17 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/savegame_disc2_test.c src/savegame.c -lm; run: <exe> <map index> <tracks> <spawns> <devices>
  * Disc 2 bring-up (c40, d20): a map's save against the 14208 byte cap, measured like tests/savegame_b40_test.c. "Late game": every spawn placed once, 300 alive (or all),
  * every track asleep, two encounters blind and one deaf, every device and 32 groups changed, 200 units asked. No vehicle table (VEHICLES False). */
 #include "savegame.h"

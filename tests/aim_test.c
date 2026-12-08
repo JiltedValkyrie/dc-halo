@@ -1,5 +1,5 @@
 /* Host test for src/aim.c against the real a10 weap/matg tags.
- *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/aim_test.c src/aim.c src/gameplay.c -lm -o build/aim_test
+ *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/aim_test.c src/aim.c src/gameplay.c -lm -o build/aim_test
  *   build/aim_test [assets_build/a10/tags.pak]   (skips tag checks when the pak is missing) */
 #include <math.h>
 #include <stdio.h>

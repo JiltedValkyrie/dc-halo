@@ -1,7 +1,7 @@
 /* Host test of src/vehsound.c on top of the real src/sfx.c (hardware seam faked, as in tests/sfx_test.c and tests/ambient_test.c), the real
  * src/vehicle.c (vehicle_type_simulated) and a vehsfx.bin + sfx index that tests/test_vehicle_audio.py writes with tools/assets/vehicle_audio.py
  * and tools/assets/sfx_areas.py.
- *   gcc -std=gnu11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/vehsound_test.c src/vehicle.c -lm -o out/vehsound_test.exe
+ *   gcc -std=gnu11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/vehsound_test.c src/vehicle.c -lm -o out/vehsound_test.exe
  * Run: vehsound_test <fixture dir>   (a relative name: sfx.c keeps 64 byte path buffers)
  * Fixture (tests/test_vehicle_audio.py): area bspA holds block vehl0 (loop clips tags 301 302 303 305 = first bytes 45 46 47 49), area bspB holds vehl1
  * (tag 304 = 48). Palette types: 0 jeep (Warthog-like: unit a in = driver seat power, c in = engine hack, engine = function 2, clip A), 1 plane (Pelican-like: hover,

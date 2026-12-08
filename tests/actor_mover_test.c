@@ -2,7 +2,7 @@
  * every spawn, the per actor state (reset on a new id / a moved body, untouched by a probe), gravity and the settle pass, the door and wall flags.
  * level.c's own glue (bip_step, the post clips) is covered by tests/test_actor_mover.py (source checks) and tests/ai_walk_test.c (the same calls over a whole AI).
  *
- *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/actor_mover_test.c src/actor_mover.c src/bipmove.c
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include "-Dmemalign(a,n)=malloc(n)" tests/actor_mover_test.c src/actor_mover.c src/bipmove.c
  *       src/collision.c src/campaign.c -lm
  *   actor_mover_test <a10a.dcc> <a10a.dcm> <stepup_places_a10a.txt | -> [<map.dccp> ...]
  * The .dccp arguments: every spawn of the package must find its biped row by its variant tag (the exporter's actv -> bipd table), kinds above the sentinel are exempt (they hover).

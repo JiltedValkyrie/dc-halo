@@ -55,9 +55,9 @@ class JetNozzles(unittest.TestCase):
         cls.exe = Path(cls.tmp.name) / "jet_nozzles_test.exe"
         build = subprocess.run(
             [shutil.which(os.environ.get("CC", "gcc")), "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-DSH4DER_CORE_NO_SH4ZAM",
-             "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-             "-I", str(ROOT / "third_party/sh4der-core/include"), str(ROOT / "tests/jet_nozzles_test.c"), str(ROOT / "src/jet_glow.c"),
-             str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(cls.exe)],
+             "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
+             "-I", str(ROOT / "third_party/SH4DER-PVR/include"), str(ROOT / "tests/jet_nozzles_test.c"), str(ROOT / "src/jet_glow.c"),
+             str(ROOT / "src/anim.c"), str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(cls.exe)],
             capture_output=True, text=True, cwd=cls.tmp.name, creationflags=NO_WINDOW)
         if build.returncode:
             raise AssertionError(build.stdout + build.stderr)

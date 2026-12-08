@@ -11,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 NL = chr(10)
-SH4ZAM = ROOT / "third_party/sh4zam/include"
+SH4ZAM = ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"
 
 
 def build(directory, test, extra=()):

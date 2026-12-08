@@ -474,7 +474,7 @@ class Cortana2Bake(unittest.TestCase):
             self.assertAlmostEqual(ours, theirs, places=9)
         for ours, theirs in ((hc.C2_H2_TINT, sb.H2_TINT), (hc.GLINT_TINT, sb.GLINT["tint"])):
             self.assertEqual(tuple(ours), tuple(theirs))
-        header = (ROOT / "third_party" / "sh4der-core" / "include" / "sh4der_holo.h").read_text(encoding="utf-8")
+        header = (ROOT / "third_party" / "SH4DER-PVR" / "include" / "sh4der_holo.h").read_text(encoding="utf-8")
         self.assertAlmostEqual(float(re.search(r"#define SH4DER_HOLO_BODY\s+([0-9.]+)f", header).group(1)), hc.C2_BODY, places=6)
         self.assertTrue(hc.CORTANA2)   # she always has the new look
 

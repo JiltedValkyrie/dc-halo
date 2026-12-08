@@ -54,9 +54,9 @@ class CrouchLiftHost(unittest.TestCase):
             write(f"step_{c:02d}", fx.room_scene(half=7.0, solid=((1, -6.5, 0), (6.5, 6.5, c / 100)), height=4.0))
         write("ceil", fx.room_scene(half=7.0, height=1.2))
         cls.exe = d / "crouch_lift.exe"
-        subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+        subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                         str(ROOT / "tests/crouch_lift_test.c"), str(ROOT / "src/actor_mover.c"), str(ROOT / "src/bipmove.c"), str(ROOT / "src/collision.c"),
-                        str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(cls.exe)], check=True)
+                        str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(cls.exe)], check=True)
 
     @classmethod
     def tearDownClass(cls):

@@ -106,7 +106,7 @@ class HostValues(unittest.TestCase):
             d, b, exe = Path(tmp) / "display.bin", Path(tmp) / "bridge.bin", Path(tmp) / "iso.exe"
             d.write_bytes(section(*DISPLAY))
             b.write_bytes(section(*BRIDGE))
-            subprocess.run(["gcc", "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run(["gcc", "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/a10_display_iso_test.c"), str(ROOT / "src/objfunc.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe), str(d), str(b)], capture_output=True, text=True, cwd=tmp)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

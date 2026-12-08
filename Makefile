@@ -32,14 +32,25 @@ export KOS_CFLAGS
 endif
 
 DC_OUT ?= out
-# SH4ZAM (third_party/sh4zam, built with the KOS toolchain): XMTRX / FIPR math, fast sqrt, sincos, 1/x
-SH4ZAM ?= third_party/sh4zam
-SH4ZAM_LIB = $(SH4ZAM)/build/libsh4zam.a
-# SH4ZAM-DCE (third_party/sh4zam-dce): the sister include of SH4ZAM, header only (shz_dce_ routines; docs/plans/FEATURE_GAPS.md F-SH4ZAM-DCE)
-SH4ZAM_DCE ?= third_party/sh4zam-dce
+# SH4DER-PVR (third_party/SH4DER-PVR, fetched at one pinned commit by tools/fresh_deps.py, git-ignored): the effect library, and the game's only copy
+# of the two maths libraries, its submodules at the commits it records. One pin to move: REPOS in tools/fresh_deps.py (tools/setup-repos.ps1 the same).
+SH4DER_PVR ?= third_party/SH4DER-PVR
+# SH4ZAM (SH4DER-PVR's submodule, built with the KOS toolchain): XMTRX / FIPR math, fast sqrt, sincos, 1/x; the lib is built into build/sh4zam (tools/sh4zam_lib.mk)
+SH4ZAM ?= $(SH4DER_PVR)/third_party/sh4zam
+SH4ZAM_LIB = build/sh4zam/libsh4zam.a
+# KOSMOS Maths (SH4DER-PVR's submodule, github.com/JiltedValkyrie/kosmaths): batch and reworked maths on top of SH4ZAM, header only
+# (ksma_ routines, include/ksma_*.h; docs/plans/FEATURE_GAPS.md F-KOSMATHS)
+KOSMATHS ?= $(SH4DER_PVR)/third_party/kosmaths
 # OPTFLAGS: the game's own optimisation flags (KOS adds -O2 -fomit-frame-pointer etc. itself).
 OPTFLAGS ?= -O2
-MATHFLAGS = -I$(SH4ZAM)/include -I$(SH4ZAM_DCE)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
+MATHFLAGS = -I$(SH4ZAM)/include -I$(KOSMATHS)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
+# Every object depends on where the maths headers come from. The .d files name header paths, so when the folders move (the layout before
+# SH4DER-PVR had its own SH4ZAM folder, still on disk until it is recycled) no .d file sees a change, and objects built against the old
+# headers would be linked with the new library. A changed path rebuilds everything once; the file is rewritten only when its text changes.
+MATH_STAMP = build/math_paths_stamp.txt
+$(MATH_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(SH4DER_PVR) $(SH4ZAM) $(KOSMATHS)" | cmp -s - $@ || echo "$(SH4DER_PVR) $(SH4ZAM) $(KOSMATHS)" > $@
 # GALLERY_ONLY=1 (set by `make gallery`): the DREAMCAST MAGIC test image (docs/BUILD.md "Gallery-only test image"), its own ELF name, main.c boots into the viewer
 GALLERY_ONLY ?= 0
 NAME    = $(if $(filter 1,$(GALLERY_ONLY)),halo-dce-gallery,halo-dce)
@@ -53,9 +64,9 @@ SRCS   := $(filter-out src/video_costs.c,$(SRCS))
 # F-OCEAN-GALLERY: src/ocean_water.c is built only into the MP ELF of an image named ...-OCEAN-PARITYTEST.cdi (mk/mp.mk OCEAN_GALLERY); no other ELF links it
 SRCS   := $(filter-out src/ocean_water.c,$(SRCS))
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
-# SH4DER-PVR (third_party/sh4der-core/, docs/archive/graphics/SH4DER_CORE.md): the whole effect library, SH4DOW-DC (the soft limb self-shadow, src/sh4dow_dc.c, include/sh4dow_dc.h) is part of it
+# SH4DER-PVR ($(SH4DER_PVR), docs/archive/graphics/SH4DER_CORE.md): the whole effect library, SH4DOW-DC (the soft limb self-shadow, src/sh4dow_dc.c, include/sh4dow_dc.h) is part of it
 # since 2026-11-26; the game is a client: its headers on the include path, the .c files it uses built with the game's flags
-SH4DER_CORE = third_party/sh4der-core
+SH4DER_CORE = $(SH4DER_PVR)
 # SH4DOW_COLUMN_MAX 16 (the library's default is 32): a character takes at most 14 columns (level.c HEAD_SS_MAX), so a pack is 528 B, not 1,040; level.c and sh4dow_dc.o agree
 # through MATHFLAGS, and COLUMNS_STAMP rebuilds both when the value changes (the struct sizes must match)
 SH4DOW_COLUMNS = 16
@@ -110,7 +121,6 @@ $(BENCH_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(DEV_OVERLAYS)
 build/bipmove.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(DEV_OVERLAYS)
-build/bipmove.o: $(SERIAL_STAMP)
 build/level.o: $(BENCH_STAMP)
 build/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
 
@@ -163,6 +173,7 @@ $(SERIAL_STAMP): FORCE
 	@mkdir -p build
 	@echo "$(SERIAL_VERBOSE) $(PVR_FX) $(DEV_OVERLAYS) $(SERIAL_BOOT)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/bipmove.o: $(SERIAL_STAMP)   # DEV_OVERLAYS (bipmove_decode_bench): here, not with the flag above, because a prerequisite is expanded where the rule is read and SERIAL_STAMP is empty before its definition
 build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: $(SERIAL_STAMP)
 build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
 build/main.o build/serial_out.o build/level.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_BOOT=$(SERIAL_BOOT)
@@ -343,15 +354,15 @@ ifeq ($(LEVEL_COLD_SIZE),1)
 build/level.o: EXTRA_CFLAGS += -DLEVEL_COLD_SIZE=1
 endif
 
-build/%.o: src/%.c $(SHADERS_STAMP)
+build/%.o: src/%.c $(SHADERS_STAMP) $(MATH_STAMP)
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MATHFLAGS_SHADERS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
 
-build/sh4dow_dc.o: $(SH4DER_CORE)/src/sh4dow_dc.c
+build/sh4dow_dc.o: $(SH4DER_CORE)/src/sh4dow_dc.c $(MATH_STAMP)
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 
-build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
+build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c $(MATH_STAMP)
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 
@@ -460,7 +471,7 @@ $(PVR_FX_STAMP): FORCE
 	@echo "$(PVR_FX)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 $(OBJS): $(PVR_FX_STAMP)
-# SH4ZAM v0.10.0: build/libsh4zam.a is rebuilt from source/ when the sources are newer (tools/sh4zam_lib.mk, the one rule set: tools/build-sh4zam.sh runs it too).
+# SH4ZAM, the commit SH4DER-PVR records (tools/fresh_deps.py): build/sh4zam/libsh4zam.a is rebuilt from its source/ when the sources are newer (tools/sh4zam_lib.mk, the one rule set: tools/build-sh4zam.sh runs it too).
 # A stale lib linked under new headers once shipped as the 0.9 build (10-25).
 -include tools/sh4zam_lib.mk
 -include mk/mp.mk

@@ -1,7 +1,7 @@
 """F-TORCH-BUMP-CELLS (#463, her order 2026-11-21: the live normal map works EXACTLY like the torchwalk demo, demo/torchwalk.c :808-885): a torch layer's triangles are cut into cells of at most
 TORCH_CELL_WU, each cell with its own light direction (from the eye through its centre) and its own strength at its corners. A chunk-wide light lit a big floor flat under the player's feet.
 level.c's torch_cell_cut / torch_cell_leaf / torch_cell_light / torch_bump_strength / outcode are compiled on the host (the way tests/test_pvr_bump.py runs bump_setup), bsp_xform.h's outcode_k and the
-vendored sh4der_tri_area_ok are the real ones, the TA is stubbed out."""
+SH4DER-PVR's sh4der_tri_area_ok are the real ones, the TA is stubbed out."""
 import os
 from pathlib import Path
 import re
@@ -221,7 +221,7 @@ class TorchCellsHost(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / "cells.c", Path(tmp) / "cells.exe"
             c.write_text(src, encoding="utf-8")
-            incs = ["-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-DSH4DOW_COLUMN_MAX=16"]
+            incs = ["-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "third_party/SH4DER-PVR/include"), "-DSH4DOW_COLUMN_MAX=16"]
             build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", *incs, str(c), "-lm", "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)

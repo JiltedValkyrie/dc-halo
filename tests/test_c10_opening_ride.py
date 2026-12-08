@@ -80,7 +80,7 @@ class Wiring(unittest.TestCase):
             self.skipTest("no host compiler")
         with tempfile.TemporaryDirectory() as folder:
             exe = Path(folder) / "t.exe"
-            build = subprocess.run([cc_exe, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/corpse_collect_test.c"), str(ROOT / "src/corpse.c"), "-lm", "-o", str(exe)],
+            build = subprocess.run([cc_exe, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/corpse_collect_test.c"), str(ROOT / "src/corpse.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)

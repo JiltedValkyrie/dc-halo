@@ -78,7 +78,7 @@ class ConversionTests(unittest.TestCase):
         cls.binary = Path(cls.temp.name) / "camera_angles.exe"
         env = os.environ.copy()
         env["PATH"] = str(Path(cc).parent) + os.pathsep + env.get("PATH", "")
-        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include",
+        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include",
                         "-Dmemalign(a,n)=malloc(n)", "tests/camera_angles_test.c", "src/cinematic.c", "src/map.c", "-lm", "-o", str(cls.binary)],
                        cwd=ROOT, env=env, check=True)
         cls.env = env
@@ -151,7 +151,7 @@ class CutsceneFocalTests(unittest.TestCase):
             source.write_text(FOCAL_HARNESS.replace("@FUNC@", func), encoding="utf-8")
             env = os.environ.copy()
             env["PATH"] = str(Path(cc).parent) + os.pathsep + env.get("PATH", "")
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Ithird_party/sh4zam/include", str(source), "-lm", "-o", str(exe)],
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Ithird_party/SH4DER-PVR/third_party/sh4zam/include", str(source), "-lm", "-o", str(exe)],
                            cwd=ROOT, env=env, check=True)
             out = subprocess.run([str(exe)], env=env, check=True, capture_output=True, text=True).stdout
         for line in out.split("\n"):

@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
-SH4ZAM = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam"))
+SH4ZAM = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam"))
 
 
 class NativeWeapons(unittest.TestCase):
@@ -17,7 +17,7 @@ class NativeWeapons(unittest.TestCase):
             self.skipTest("needs a host C compiler")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "opence_weapons.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_CHUPATHINGY_POC=1", *flags,
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_CHUPATHINGY_POC=1", *flags,
                             "-I", str(ROOT / "src"), "-I", str(SH4ZAM / "include"),
                             str(ROOT / "src/weapon.c"), str(ROOT / "src/net/opence_weapons.c"),
                             str(ROOT / "tests/opence_weapons_test.c"), "-lm", "-o", str(exe)],

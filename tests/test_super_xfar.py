@@ -35,7 +35,7 @@ class SuperXfarRule(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             exe, pak = Path(folder) / "sxfar.exe", Path(folder) / "models_x.pak"
             fake_pak(pak)
-            subprocess.run([CC, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/model_sxfar_test.c"), "-o", str(exe), "-lm"], check=True, capture_output=True)
             out = subprocess.run([str(exe), str(pak)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)

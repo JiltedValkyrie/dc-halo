@@ -1,6 +1,6 @@
 """The RT audit (2026-11-18, Junior's rt_audit, the b6 real-DC finds #434 / #436 / #439): what a real PVR / tile accelerator stops on while an emulator carries on.
 src/ta_guard.[ch]: every pvr_prim goes through a link wrap that refuses a command word that is not a user clip, a polygon / sprite header or a vertex (a zero header is type 0 = end of list) and sends an
-unaligned source from an aligned copy; level.c clip_emit drops the zero-area triangles its fan makes (SH4DER-PVR sh4der_guard.h, vendored)."""
+unaligned source from an aligned copy; level.c clip_emit drops the zero-area triangles its fan makes (SH4DER-PVR sh4der_guard.h)."""
 import os
 import shutil
 import subprocess
@@ -106,8 +106,8 @@ class TaGuard(unittest.TestCase):
         fan = fan[:fan.index("\n}\n")]
         self.assertIn("if (!sh4der_tri_area_ok(poly[0], poly[i], poly[i + 1], near_z, SH4DER_GUARD_MIN_AREA2)) continue;", fan)
         self.assertLess(fan.index("sh4der_tri_area_ok"), fan.index("emit(poly[0], poly[i], poly[i + 1]);"))
-        self.assertTrue((ROOT / "third_party/sh4der-core/include/sh4der_guard.h").exists())
-        self.assertIn("#define SH4DER_GUARD_MIN_AREA2   1.0e-7f", read("third_party/sh4der-core/include/sh4der_guard.h"))
+        self.assertTrue((ROOT / "third_party/SH4DER-PVR/include/sh4der_guard.h").exists())
+        self.assertIn("#define SH4DER_GUARD_MIN_AREA2   1.0e-7f", read("third_party/SH4DER-PVR/include/sh4der_guard.h"))
 
 
 if __name__ == "__main__":

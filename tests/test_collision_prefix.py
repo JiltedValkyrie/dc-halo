@@ -23,7 +23,7 @@ class CollisionPrefixTests(unittest.TestCase):
             exe = Path(directory) / "collision_prefix_test.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra",
                             "-Dmemalign(a,n)=malloc(n)", "-I" + str(ROOT / "src"),
-                            "-I" + str(ROOT / "third_party/sh4zam/include"),
+                            "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/collision_prefix_test.c"), "-lm", "-o", str(exe)], check=True)
             args = [str(exe)] + [str(m) for m in maps] + (["--pak", str(DOORS)] if DOORS.exists() else [])
             run = subprocess.run(args, capture_output=True, text=True)

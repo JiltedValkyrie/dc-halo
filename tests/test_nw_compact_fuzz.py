@@ -26,7 +26,7 @@ class CompactFuzz(unittest.TestCase):
                     host_cc.skip_unless_sanitizer(self, flags, CC)
                     exe = Path(tmp) / (mode + ".exe")
                     subprocess.run([host_cc.cc_for(flags, CC), "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags,
-                                    "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"),
+                                    "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"),
                                     str(ROOT / "tests/nw_compact_fuzz_test.c"), str(ROOT / "src/net/opence_distributed.c"),
                                     str(ROOT / "src/net/dce_compact.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True, check=True, timeout=240)

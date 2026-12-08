@@ -173,8 +173,8 @@ class CutsceneWorldRelativePositionTest(unittest.TestCase):
             src = Path(t) / "cw.c"
             src.write_text(SHIFT_HARNESS % level[start:end], encoding="utf-8")
             exe = Path(t) / "cw.exe"
-            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "third_party/sh4zam/include"), str(src),
-                            str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(src),
+                            str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stdout)
             self.assertIn("cine world ok", out.stdout)

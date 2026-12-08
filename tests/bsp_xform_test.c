@@ -1,6 +1,6 @@
 /* Host test for src/bsp_xform.h (the BSP chunk transform loops of level.c xform_chunk): the new loops give byte for byte the xf / xf_out / xf_argb
  * of the loop they replaced, on real BSP geometry from many camera poses, and the box classes never claim an outcode bit that a vertex has.
- *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/bsp_xform_test.c -lm -o build/bsp_xform_test
+ *   gcc -std=gnu17 -O2 -ffast-math -Wall -Wextra -Werror -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/bsp_xform_test.c -lm -o build/bsp_xform_test
  *   build/bsp_xform_test [file.dcb ...]     (default: assets_build/disc/a10/bsp/a10a.dcb and a few others when present) */
 #include <math.h>
 #include <stdio.h>

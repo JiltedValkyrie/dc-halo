@@ -146,7 +146,7 @@ def build_harness(tmp):
     if not cc:
         raise unittest.SkipTest("host gcc unavailable")
     exe = Path(tmp) / "box_walk_test.exe"
-    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+    subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                     str(ROOT / "tests/box_walk_test.c"), *(str(ROOT / "src" / f) for f in ("collision.c", "actor_mover.c", "bipmove.c", "objcoll.c")), "-lm", "-o", str(exe)],
                    check=True, capture_output=True)
     return exe

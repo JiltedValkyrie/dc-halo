@@ -70,7 +70,7 @@ class ScreenFeatherTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             c, exe = Path(folder) / "screen.c", Path(folder) / "screen.exe"
             c.write_text(source)
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=c11", "-fasm", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(c), "-o", str(exe), "-lm"], check=True)
             subprocess.run([str(exe)], check=True)
 

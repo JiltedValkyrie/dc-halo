@@ -34,10 +34,10 @@ class MenuOverlap(unittest.TestCase):
             self.skipTest("no gcc on PATH and no C:/msys64/mingw64/bin/gcc.exe")
         if not PACK.exists():
             self.skipTest("needs the font pack (run python tools/assets/convert_fonts.py first)")
-        inc = ROOT / "third_party/sh4zam/include"
+        inc = ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "menu_overlap_test.exe"
-            subprocess.run([cc, "-std=c11", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/menu_overlap_test.c"),
+            subprocess.run([cc, "-std=c11", "-fasm", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/menu_overlap_test.c"),
                             *[str(ROOT / "src" / s) for s in ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "lang.c", "controls.c", "map.c", "video_costs.c")], "-o", str(exe), "-lm"], check=True, env=self_env(cc))
             result = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True, env=self_env(cc))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -17,7 +17,7 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 def build(folder, mode, flags):
     exe = folder / (mode + ".exe")
     subprocess.run([host_cc.cc_for(flags, CC), "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                    "-DDCE_MULTIPLAYER=1", "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
+                    "-DDCE_MULTIPLAYER=1", "-isystem", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                     *(str(ROOT / name) for name in (
                         "tests/opence_reports_test.c", "src/net/opence_reports.c",
                         "src/net/opence_content.c", "src/net/opence_session.c", "src/net/opence_distributed.c", "src/net/dce_compact.c")),

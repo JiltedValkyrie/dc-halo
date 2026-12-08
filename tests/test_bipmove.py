@@ -67,7 +67,7 @@ def exe():
         out = tmp() / f"bipmove_test_{Path(BIPMOVE_SRC).stem}.exe"        # one binary per source (mutants and the original side by side)
         subprocess.run([cc_path, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-DBIPMOVE_STATS",
                         *os.environ.get("BIPMOVE_CFLAGS", "").split(),
-                        "-I" + str(ROOT / "src"), "-I" + str(ROOT / "tests"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+                        "-I" + str(ROOT / "src"), "-I" + str(ROOT / "tests"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                         str(ROOT / "tests/bipmove_test.c"), BIPMOVE_SRC, str(ROOT / "src/collision.c"), str(ROOT / "tests/bipmove_oracle.c"),
                         "-lm", "-o", str(out)], check=True)
         _EXE = out

@@ -16,7 +16,7 @@ class NativeWorld(unittest.TestCase):
         host_cc.skip_unless_sanitizer(self,flags,CC)
         with tempfile.TemporaryDirectory() as tmp:
             exe=Path(tmp)/'world.exe'
-            subprocess.run([host_cc.cc_for(flags, CC),'-std=gnu11','-O2','-Wall','-Wextra','-Werror',*flags,'-isystem',str(ROOT/'third_party/sh4zam/include'),'-I',str(ROOT/'src'),
+            subprocess.run([host_cc.cc_for(flags, CC),'-std=gnu11','-O2','-Wall','-Wextra','-Werror',*flags,'-isystem',str(ROOT/'third_party/SH4DER-PVR/third_party/sh4zam/include'),'-I',str(ROOT/'src'),
                 *(str(ROOT/p) for p in ('src/net/opence_world.c','src/net/opence_player_state.c','src/net/opence_distributed.c','src/net/dce_compact.c','tests/opence_world_test.c')),
                 '-lm','-o',str(exe)],check=True,timeout=60)
             run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30)

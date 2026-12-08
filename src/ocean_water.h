@@ -1,5 +1,5 @@
 /* OCEAN GALLERY water (F-OCEAN-GALLERY, a gallery-only side image: halo-dce-v<NN>-b<N>-mp<P>-OCEAN-PARITYTEST.cdi; compiled into the MP ELF only when OCEAN_GALLERY=1, a release
- * or ordinary PARITYTEST image has no object and no hook): the SH4DER-PVR ocean demo's water (third_party/sh4der-core sh4der_water.h + sh4der_sss.h: swell, ripples, Fresnel, sky
+ * or ordinary PARITYTEST image has no object and no hook): the SH4DER-PVR ocean demo's water (third_party/SH4DER-PVR sh4der_water.h + sh4der_sss.h: swell, ripples, Fresnel, sky
  * reflection, crest transmission, sun) as a camera-following grid at the map's sea level. This file is the maths only (host tested, tests/ocean_water_test.c): the caller (level.c)
  * transforms the world-space vertices with the frame's camera and sends them as OP triangle strips under a textured header with the offset colour on (draw_ocean_water).
  * Coordinates: positions in world units (wu, 1 wu = 3.048 m, Halo axes: x, y horizontal, z up); the wave and lighting maths runs in metres in the demo's frame (x, up, z = Halo y). */

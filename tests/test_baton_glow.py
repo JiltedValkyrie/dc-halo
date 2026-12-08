@@ -95,7 +95,7 @@ class BatonGlow(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             c, exe = Path(folder) / "pulse.c", Path(folder) / "pulse.exe"
             c.write_text(PULSE_MAIN)
-            subprocess.run([cc, "-std=gnu17", "-O1", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c), str(ROOT / "src" / "objfunc.c"),
+            subprocess.run([cc, "-std=gnu17", "-O1", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), str(ROOT / "src" / "objfunc.c"),
                             "-o", str(exe), "-lm"], check=True)
             subprocess.run([str(exe)], check=True)
 

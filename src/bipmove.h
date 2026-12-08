@@ -99,7 +99,7 @@ typedef struct {
     size_t dcm_size;
     uint32_t leaves, surfaces, vertices;
     uint32_t nx, ny, nz, bx, by, bz;
-    uint16_t vmode, vgather;        /* vmode 0 / 1; vgather: the loader proved the vertex stream may be read by 32-bit words (SH4ZAM-DCE shz_dce_gather_block_): 4-aligned, readable to the next multiple of 4, widths 1..16 each and 3 to 31 bits in all; 0: the byte reader */
+    uint16_t vmode, vgather;        /* vmode 0 / 1; vgather: the loader proved the vertex stream may be read by 32-bit words (KOSMOS Maths ksma_gather_block_): 4-aligned, readable to the next multiple of 4, widths 1..16 each and 3 to 31 bits in all; 0: the byte reader */
     const float *axis_x, *axis_y, *axis_z;
     const uint8_t *vert_bits;       /* vmode 0: bit packed indices; vmode 1: f32 x y z */
     const uint16_t *vsurf;
@@ -355,11 +355,11 @@ typedef struct {
     unsigned long us_struct, us_gather, us_parts, us_move, clock_reads;
 } bipmove_stats_t;
 extern bipmove_stats_t bipmove_stats;
-extern int bipmove_gather;           /* 1 (the default): q_test_surface reads a surface's vertices with SH4ZAM-DCE's gather where the loader proved it (b->vgather); exact: the same floats as bipmove_vertex. 0: the byte reader (the host harness compares both) */
+extern int bipmove_gather;           /* 1 (the default): q_test_surface reads a surface's vertices with KOSMOS Maths' gather where the loader proved it (b->vgather); exact: the same floats as bipmove_vertex. 0: the byte reader (the host harness compares both) */
 extern int bipmove_surface_reject;   /* 1 (the default): a surface whose vertices all lie beyond the same face of the query sphere's box is turned away before its vertex and edge tests; exact, see q_test_surface. COMPARE > SURFACE REJECT OFF */
 void bipmove_set_surface_reject(int on);
 /* F-AI-FAST-COLL (campaign + Firefight AI only, behind DEBUG > AI > AI FAST COLL; player and MP never set it):
- * per-body single-sided subtree entry cache (24 B) + SH4ZAM-DCE FIPR single-sided descent (shz_dce_bsp.h) + depth==0 leaf skip. */
+ * per-body single-sided subtree entry cache (24 B) + KOSMOS Maths FIPR single-sided descent (ksma_bsp.h) + depth==0 leaf skip. */
 typedef struct {
     uint32_t node;
     float anchor[3];

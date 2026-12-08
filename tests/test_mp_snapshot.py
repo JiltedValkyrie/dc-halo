@@ -26,7 +26,7 @@ class MatchSnapshot(unittest.TestCase):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         self.assertIsNotNone(cc)
         version = subprocess.check_output([cc, "--version"], text=True).lower()
-        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         self.assertTrue((sh4zam / "sh4zam/shz_sh4zam.h").is_file())
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         begin = level.index("/* Host: one per guest, slot p is remote[p - 1].")

@@ -6,7 +6,7 @@
 The energy sword's real near mesh with the blade effect and, on top, the bloom: a camera-facing ribbon along the blade (3 rows x 5 columns,
 SH4DOW-DC's feather across) and a feathered disc at the tip, added (SRCALPHA / ONE). Before / after for NORMAL (one flat average colour ->
 the two-stop ramp: saturated edge, white-hot core) and MAX WHITE (a flat white silhouette -> the same masks lifted, the blocker knot brightest,
-the big bloom). The functions below are the reference maths the library's host tests pin (third_party/sh4der-core test/bloom_test.c,
+the big bloom). The functions below are the reference maths the library's host tests pin (third_party/SH4DER-PVR test/bloom_test.c,
 tests/test_sh4der_core.py); change both together. Needs Pillow and numpy; reads the pak, writes only --out.
 """
 import argparse

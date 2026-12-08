@@ -32,9 +32,9 @@ class BarrelTests(unittest.TestCase):
             exe = Path(directory) / "vehicle_barrel_test"
             for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]):
                 subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "-Dmemalign(a,n)=malloc(n)", "-I" + str(ROOT / "src"),
-                                "-I" + str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/vehicle_barrel_test.c"),
+                                "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/vehicle_barrel_test.c"),
                                 *[str(ROOT / "src" / s) for s in ("anim.c", "vehweapon.c", "weapon.c", "collision.c")],
-                                str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True, capture_output=True, text=True)
+                                str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True, capture_output=True, text=True)
                 run = subprocess.run([str(exe), str(built)], capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stdout[-4000:] + run.stderr)
                 self.assertIn(" 0 failures", run.stdout)

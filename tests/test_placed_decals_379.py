@@ -28,7 +28,7 @@ class Host(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "pd.exe"
-            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party" / "sh4zam" / "include"), str(ROOT / "tests" / "placed_decals_test.c"), "-lm", "-o", str(exe)], check=True,
+            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "include"), str(ROOT / "tests" / "placed_decals_test.c"), "-lm", "-o", str(exe)], check=True,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             out = subprocess.run([str(exe)], check=True, capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         self.assertIn("placed_decals_test: ok", out)

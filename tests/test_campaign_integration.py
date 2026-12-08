@@ -579,8 +579,8 @@ int main(int argc,char **argv) {
             path = tmp / "integration.c"
             path.write_text(prefix + "static struct {\n" + checkpoint.group() + "} checkpoint;\n" + "\n".join(functions) + main)
             exe = tmp / "integration.exe"
-            subprocess.run([gcc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror",
-                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), str(path),
+            subprocess.run([gcc, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror",
+                            "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(path),
                             *[str(ROOT / "src" / name) for name in ("campaign.c", "ai.c", "ai_nav.c", "autosave.c", "cinematic.c", "gameplay.c",
                                                                     "devices.c", "weapon.c", "map.c", "savegame.c", "vehicle.c")],
                             "-lm", "-o", str(exe)], check=True)

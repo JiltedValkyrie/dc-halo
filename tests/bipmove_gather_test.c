@@ -1,4 +1,4 @@
-/* #441 SH4ZAM-DCE gather in the mover (src/bipmove.c q_test_surface, bipmove_gather): the polygon's vertices read by shz_dce_unpack3_gather / shz_dce_copy3_gather must be the floats
+/* #441 KOSMOS Maths gather in the mover (src/bipmove.c q_test_surface, bipmove_gather): the polygon's vertices read by ksma_unpack3_gather / ksma_copy3_gather must be the floats
  * bipmove_vertex gives, so every query and every move gives the same bytes with the gather on and off. Over a built BSP (.dcc + .dcm): random spheres round real vertices (the ids a query finds)
  * and random pill moves (the clipped position, velocity and hits, byte for byte), each asked with bipmove_gather 1 and 0, and the surface tests must agree.
  *   bipmove_gather_test <a.dcc> <a.dcm> [queries]   prints  gather_test ok vgather <0|1> vmode <m> bits <w> queries <n> moves <n>

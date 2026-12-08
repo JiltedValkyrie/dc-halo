@@ -11,7 +11,7 @@ two shards never fight over a temp name or a locked DLL. tools/test_serial.txt l
 a shard that reports a MemoryError (or another out-of-memory sign, LOAD_SIGNS: also a host C exe whose input read / malloc came back NULL, crashed or timed out, F-SUITE-CEXE-RERUN) in a module has that module rerun alone, and the summary says so. Exit 0 only when nothing failed. No path is written here: the repo root is this file's
 parent, the logs sit under --out.
 
-The tree needs what the tests need: config/config.local, third_party/sh4zam, a git repository (test_no_local_paths reads git ls-files), the numpy Python, and KOS_BASE / HALO2_XISO
+The tree needs what the tests need: config/config.local, third_party/SH4DER-PVR (with its submodules), a git repository (test_no_local_paths reads git ls-files), the numpy Python, and KOS_BASE / HALO2_XISO
 in the environment when those tests should run (unset they default to missing paths and skip)."""
 import argparse
 import os

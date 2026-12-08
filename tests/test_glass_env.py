@@ -156,7 +156,7 @@ class CompiledTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src, exe = Path(tmp) / "glass.c", Path(tmp) / "glass.exe"
             src.write_text(C_PROGRAM, encoding="utf-8")
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(src), "-lm", "-o", str(exe)], check=True)
             lines = subprocess.run([str(exe)], input=text, capture_output=True, text=True, check=True).stdout.splitlines()
         self.assertEqual(lines[-1].split(), ["0", "0", "1", "2", "1"])   # OFF, BASIC: none; MEDIUM: matcap; FULL: the sphere map, or the matcap without one

@@ -111,7 +111,7 @@ class ShipRouteTests(unittest.TestCase):
             package.write_bytes(report["files"]["a50.dccp"])
             exe = Path(folder) / "a50_ship_route.exe"
             build = subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "src"),
-                                    "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/a50_ship_route_test.c"), str(ROOT / "src/campaign.c"), "-lm", "-o", str(exe)],
+                                    "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/a50_ship_route_test.c"), str(ROOT / "src/campaign.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe), str(package), str(A50 / "vehicles.bin"), str(A50 / "vehpaths.bin"), *[f"{n}={index[n]}" for n in NAMES]], capture_output=True, text=True)

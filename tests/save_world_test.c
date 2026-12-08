@@ -1,6 +1,6 @@
 /* Host test of src/save_world.c (work item H, F11): the devices and the vehicle table through the VMU save format, on the built a30 files.
- *   gcc -std=gnu17 -Wall -Wextra -Werror -Dmemalign(a,n)=malloc(n) -Isrc -Ithird_party/sh4zam/include tests/save_world_test.c src/save_world.c src/savegame.c src/vehicle.c \
- *       src/devices.c src/campaign.c src/collision.c src/anim.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm -o save_world_test
+ *   gcc -std=gnu17 -Wall -Wextra -Werror -Dmemalign(a,n)=malloc(n) -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/save_world_test.c src/save_world.c src/savegame.c src/vehicle.c \
+ *       src/devices.c src/campaign.c src/collision.c src/anim.c third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm -o save_world_test
  *   save_world_test assets_build/a30/campaign/a30.dccp assets_build/a30/vehicles.bin assets_build/a30/vehpaths.bin
  * Without the three files only the synthetic checks run. Proves: a device group and its machine come back from a pack / unpack (the bridge after the control was used); a ship that plays a
  * recorded path with its squad aboard, a Pelican carrying a jeep and a truck come back with their riders (by spawn id), the cargo link, the open door and the path cursor, and the restored

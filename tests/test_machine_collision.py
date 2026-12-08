@@ -92,9 +92,9 @@ class BridgeHost(unittest.TestCase):
     def test_the_energy_bridge_is_solid_only_extended(self):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "mb.exe"
-            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/machine_bridge_test.c"), str(ROOT / "src/devices.c"), str(ROOT / "src/collision.c"), str(ROOT / "src/anim.c"),
-                            str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+                            str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             root = ROOT / "assets_build/c10"
             run = subprocess.run([str(exe), str(root / "models.pak"), str(root / "anims.pak"), str(root / "campaign/doorcoll.pak"), "1483", "1"], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

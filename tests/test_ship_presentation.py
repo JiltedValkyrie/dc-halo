@@ -322,7 +322,7 @@ class RealA30Tests(unittest.TestCase):
 @unittest.skipUnless(CC, "host compiler unavailable")
 @unittest.skipUnless(INVADER, invader_defs.REASON)
 class HostTests(unittest.TestCase):
-    BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include")]
+    BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include")]
 
     def build(self, directory, name, sources, flags=()):
         exe = Path(directory) / name
@@ -333,7 +333,7 @@ class HostTests(unittest.TestCase):
     def test_ship_door_state_machine_and_pose(self):
         for label, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"])):
             with tempfile.TemporaryDirectory() as directory:
-                exe = self.build(directory, "ship_door_test.exe", ["tests/ship_door_test.c", "src/anim.c", "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"], flags)
+                exe = self.build(directory, "ship_door_test.exe", ["tests/ship_door_test.c", "src/anim.c", "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"], flags)
                 run = subprocess.run([str(exe), str(A30)], capture_output=True, text=True)
                 self.assertEqual(0, run.returncode, label + run.stdout + run.stderr)
                 self.assertIn("0 failures", run.stdout)
@@ -343,7 +343,7 @@ class HostTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "skip_route_test.exe"
             build = subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
-                                    "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/skip_route_test.c"), str(ROOT / "src/campaign.c"), "-lm", "-o", str(exe)],
+                                    "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(ROOT / "tests/skip_route_test.c"), str(ROOT / "src/campaign.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True)
             self.assertEqual(0, build.returncode, build.stderr)
             run = subprocess.run([str(exe), str(A30 / "campaign/a30.dccp")], capture_output=True, text=True)

@@ -17,7 +17,7 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 
 
 def sh4zam_include():
-    for candidate in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
+    for candidate in (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
         if (candidate / "sh4zam/shz_sh4zam.h").exists():
             return candidate
     return None
@@ -60,7 +60,7 @@ class Reader(unittest.TestCase):
             self.skipTest("needs a host compiler and SH4ZAM")
         self.tmp = tempfile.TemporaryDirectory()
         self.exe = Path(self.tmp.name) / "r.exe"
-        subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/mp_netgame_test.c"),
+        subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/mp_netgame_test.c"),
                         "-lm", "-o", str(self.exe)], check=True)
 
     def tearDown(self):

@@ -86,7 +86,7 @@ class SceneryOcclusion(unittest.TestCase):
             c, exe = Path(tmp) / "occl.c", Path(tmp) / "occl.exe"
             c.write_text(program(), encoding="utf-8")
             subprocess.run([shutil.which(os.environ.get("CC", "gcc")), "-std=gnu11", "-O1", "-Wall", "-Wno-unused-function", "-Wno-unused-variable",
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-o", str(exe), "-lm"], check=True,
+                            "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), "-o", str(exe), "-lm"], check=True,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         cls.r = dict(line.split() for line in out.splitlines())

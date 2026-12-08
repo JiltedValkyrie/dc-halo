@@ -39,7 +39,7 @@ class NavArrowScale(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
             c.write_text(HARNESS, encoding="utf-8")
-            subprocess.run([cc, "-std=gnu11", "-O2", "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=gnu11", "-O2", "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)], check=True)
             worst = float(subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout)
         self.assertLessEqual(worst, 1.0, f"the nav arrow size is {worst:.3f} px off")
         self.assertGreater(worst, 0.0)   # it is an approximation: the test would be vacuous if the two were equal

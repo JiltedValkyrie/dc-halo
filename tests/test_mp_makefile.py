@@ -71,7 +71,7 @@ def dry(target, makefile=None, *args):
     env = dict(os.environ, PATH=path, KOS_BASE=os.environ.get("KOS_BASE") or kos_stub(), HALO2_XISO=os.environ.get("HALO2_XISO", "/noxiso"))
     if not any(str(a).startswith("DISC_ASSETS=") for a in args):   # a caller's own DISC_ASSETS wins
         args = ("DISC_ASSETS=" + empty_disc_assets(),) + tuple(args)
-    # SH4ZAM_LIB: any existing file, so a checkout without third_party/sh4zam still dry-runs (the same in every run compared)
+    # SH4ZAM_LIB: any existing file, so a checkout without third_party/SH4DER-PVR/third_party/sh4zam still dry-runs (the same in every run compared)
     # Name/stamp helpers must use this test interpreter, even when `python` is
     # absent or a build shell exports an interpreter for another platform.
     cmd = [MAKE, "-n", "-B", f"PYTHON={Path(sys.executable).as_posix()}", "SH4ZAM_LIB=tools/sh4zam_lib.mk", "PROFILE_BAKED=1"] + (["-f", str(makefile)] if makefile else []) + list(args) + [target]

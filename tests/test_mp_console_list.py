@@ -23,7 +23,7 @@ def read(p):
 
 
 def sh4zam_include():
-    for candidate in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
+    for candidate in (ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
         if (candidate / "sh4zam/shz_sh4zam.h").exists():
             return candidate
     return None
@@ -33,11 +33,11 @@ class ConsoleListHarness(unittest.TestCase):
     def run_shape(self, flags):
         inc = sh4zam_include()
         if not CC or not inc:
-            self.skipTest("needs a host compiler and SH4ZAM (third_party/sh4zam or SH4ZAM)")
+            self.skipTest("needs a host compiler and SH4ZAM (third_party/SH4DER-PVR/third_party/sh4zam or SH4ZAM)")
         srcs = ("menu.c", "lang.c", "controls.c", "map.c", "menu_draw.c", "menu_widgets.c", "font.c")
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-DDCE_MULTIPLAYER=1", *flags, "-Wundef", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-DDCE_MULTIPLAYER=1", *flags, "-Wundef", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc),
                             str(ROOT / "tests/mp_console_list_test.c"), *(str(ROOT / "src" / s) for s in srcs), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

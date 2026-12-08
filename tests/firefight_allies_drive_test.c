@@ -1,4 +1,4 @@
-/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -ffast-math "-Dmemalign(a,n)=malloc(n)" -Isrc -Ithird_party/sh4zam/include tests/firefight_allies_drive_test.c src/gameplay.c src/weapon.c src/collision.c -lm
+/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -ffast-math "-Dmemalign(a,n)=malloc(n)" -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_allies_drive_test.c src/gameplay.c src/weapon.c src/collision.c -lm
  * The bots over the real gameplay.c (src/firefight_allies_drive.h): they follow, stand and shoot, go to a downed player and revive it, go down themselves. An open flat world. */
 #include <math.h>
 #include <stdio.h>

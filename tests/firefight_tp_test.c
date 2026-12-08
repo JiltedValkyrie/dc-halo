@@ -1,4 +1,4 @@
-/* Host test of src/firefight_tp.h (FIREFIGHT third person, TP2; Halo: DCE DEPARTURE). gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/firefight_tp_test.c -lm */
+/* Host test of src/firefight_tp.h (FIREFIGHT third person, TP2; Halo: DCE DEPARTURE). gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_tp_test.c -lm */
 #include <stdio.h>
 #include <float.h>
 #include <math.h>

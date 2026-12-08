@@ -1,6 +1,6 @@
 /* The a30 torpedo bridge (levels\a30\devices\torpedo_bridge, mach tag 1923, model 1924) against its baked OpenCE coll tag and the cave's BSP:
- *   gcc -std=gnu17 -Wall -Wextra -Werror -Dmemalign(a,n)=malloc(n) -Isrc -Ithird_party/sh4zam/include tests/bridge_test.c src/devices.c src/collision.c \
- *       src/anim.c third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm -o bridge_test
+ *   gcc -std=gnu17 -Wall -Wextra -Werror -Dmemalign(a,n)=malloc(n) -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/bridge_test.c src/devices.c src/collision.c \
+ *       src/anim.c third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c -lm -o bridge_test
  *   bridge_test assets_build/a30/models.pak assets_build/a30/anims.pak assets_build/a30/campaign/doorcoll.pak assets_build/a30/bsp/a30_a.dcc
  * Poses the machine exactly as level.c pose_device / devices_refresh_poses do (the baked `device position` overlay at frame position * (frames - 1), the rig
  * skin, devices_box_pose), then drops a sphere straight down along the bridge's centre line (y = -5) onto the level BSP and the bridge together:

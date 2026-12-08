@@ -18,7 +18,7 @@ class ItemRestRule(unittest.TestCase):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
             self.skipTest("host C compiler unavailable")
-        sh4zam = os.environ.get("SH4ZAM") or str(ROOT / "third_party" / "sh4zam" / "include")
+        sh4zam = os.environ.get("SH4ZAM") or str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "include")
         if not Path(sh4zam, "sh4zam", "shz_sh4zam.h").exists():
             self.skipTest("SH4ZAM headers unavailable")
         with tempfile.TemporaryDirectory() as tmp:

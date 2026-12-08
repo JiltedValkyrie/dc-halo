@@ -15,14 +15,14 @@ class DamageWire(unittest.TestCase):
         self.assertIsNotNone(cc)
         version = subprocess.check_output([cc, "--version"], text=True).lower()
         clang = "clang" in version or "zig" in version
-        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/SH4DER-PVR/third_party/sh4zam")) / "include"
         with tempfile.TemporaryDirectory(prefix="mp-damage-wire-") as temp:
             for fast in (False, True):
                 flags = ["-ffast-math"] if fast else []
                 if fast and clang:
                     flags += ["-Wno-nan-infinity-disabled"]
                 exe = Path(temp) / f"wire-{int(fast)}.exe"
-                build = subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                build = subprocess.run([cc, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-Isrc", f"-I{sh4zam}", "tests/mp_damage_wire_test.c", "-lm", "-o", str(exe)],
                     cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(build.returncode, 0, build.stdout + build.stderr)

@@ -90,7 +90,7 @@ class Probes(unittest.TestCase):
             runs = any(s in table for s in br.PROBE_STEPS)
             self.assertEqual(probes <= set(data), runs, n)
             if not runs:
-                self.assertFalse([k for k in data if k.startswith(("src/", "tests/", "third_party/sh4zam"))], n)
+                self.assertFalse([k for k in data if k.startswith(("src/", "tests/", "third_party/SH4DER-PVR/third_party/sh4zam"))], n)
         for n in mp_maps.MP_MAPS:
             self.assertFalse(any(s in bm.steps(n) for s in br.PROBE_STEPS), n)   # the 13 MULTIPLAYER maps
 
@@ -157,17 +157,17 @@ class Rules(unittest.TestCase):
 class ProbeIncludes(unittest.TestCase):
     """Every #include line of every file the probe closure reaches is either followed or names a header that is not one of the repository's own
     (the C library's). A computed include (#include MACRO) or an own header found only through a folder the closure does not search fails here.
-    Own headers: the ones git tracks, plus SH4ZAM (third_party/sh4zam, a git-ignored local fetch). The toolchain, OpenCE and the Python
+    Own headers: the ones git tracks, plus SH4ZAM (third_party/SH4DER-PVR/third_party/sh4zam, a git-ignored local fetch). The toolchain, OpenCE and the Python
     environment under tools/bin are ignored by git and carry their own copies of the C library's headers (stdint.h and the like); those are no
     bake input and are not counted."""
 
-    FETCHED = ("third_party/sh4zam",)   # git-ignored, still the repository's own
+    FETCHED = ("third_party/SH4DER-PVR/third_party/sh4zam",)   # git-ignored, still the repository's own
 
     DIRECTIVE = __import__("re").compile(rb"^[ \t]*(?:#|%:)[ \t]*include\b(.*)$", __import__("re").M)
 
     def test_every_probe_include_is_followed(self):
         closure = set(br.include_closure(br.PROBE_C, ROOT))
-        self.assertTrue({"src/vehicle.h", "src/collision.h", "third_party/sh4zam/include/sh4zam/shz_sh4zam.h"} <= closure)   # quoted and <...>
+        self.assertTrue({"src/vehicle.h", "src/collision.h", "third_party/SH4DER-PVR/third_party/sh4zam/include/sh4zam/shz_sh4zam.h"} <= closure)   # quoted and <...>
         repo_headers = {}
         tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.h"], capture_output=True, check=True).stdout.decode().split("\0")
         fetched = [p.relative_to(ROOT).as_posix() for top in self.FETCHED if (ROOT / top).is_dir() for p in (ROOT / top).rglob("*.h")]

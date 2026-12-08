@@ -25,7 +25,7 @@ class MovcaRow(unittest.TestCase):
         self.assertIn("#define XF_LINE_PARTIAL(p) do { if (xf_movca) shz_dcache_alloc_line(p); else SHZ_PREFETCH(p); } while (0)", level)
         body = level[level.index("static __attribute__((noinline)) uint32_t xform_positions("):]
         body = body[:body.index("\n}\n")]
-        self.assertIn("#if SERIAL_VERBOSE\n    if (xf_movca) {", body)   # SH4ZAM-DCE's loop writes with movca itself: OFF leaves it
+        self.assertIn("#if SERIAL_VERBOSE\n    if (xf_movca) {", body)   # KOSMOS Maths' loop writes with movca itself: OFF leaves it
         self.assertIn("#if !(XF_MOVCA_PARTIAL && XFORM_DCE) || SERIAL_VERBOSE\n    if (cls == 0) return xform_positions_cls(", body)
         self.assertEqual(len(re.findall(r"XF_LINE_PARTIAL\(", level)), 8)   # 3 defines (PARITYTEST, release movca, prefetch) + 5 sites (the xf record, model xsp / xap, xf_scr / xf_argb)
 

@@ -5,7 +5,7 @@
  *  - ff_unstick walks a body out of TWO overlapping props without turning back (the old push went A -> B -> A);
  *  - the props' heights are measured from their own floor (ff_prop_t.fz: a BSP arena's floor is not z 0);
  *  - the body shape is the octagon, so a round rock has no invisible diagonal corners.
- * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/firefight_props_live_test.c -lm */
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/SH4DER-PVR/third_party/sh4zam/include tests/firefight_props_live_test.c -lm */
 #include <stdio.h>
 #include <string.h>
 #include "firefight.h"
