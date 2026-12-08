@@ -186,8 +186,6 @@ typedef struct {
                          /* (last) #303 DEBUG > SH4DER BLOOM / RAYS / CURVE (dev images only): a step each (pvr_fx.h SH4DER_FX_*_STEPS, 0 = OFF, CURVE 0 = STRAIGHT). This session only:
                            * settings.c neither saves nor loads them, no preset sets them, a release image keeps them 0 (menu_sanitize): the release picture is byte-identical */
 #endif
-    uint8_t direct_fx;    /* (last) #278 DEBUG > TOOLS DIRECT RENDER (dev images only): 1 = draw_fx writes its particle vertices with KOS direct render, 0 = pvr_prim (the release
-                           * path). This session only: settings.c neither saves nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
 } video_t;
 enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_QUADS_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
        MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_BOULDER_HULLS = 8192u, MENU_DBG_REJECT_OFF = 16384u, MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,
@@ -399,7 +397,7 @@ typedef enum {
     , VROW_DEBUG_CTL_A, VROW_DEBUG_CTL_B, VROW_DEBUG_CTL_C, VROW_DEBUG_CTL_D, VROW_DEBUG_CTL_SECOND, VROW_DEBUG_CTL_SUBS   /* CONTROLLERS (#442, read only, both ELFs' tables): after every id that existed */
     , VROW_SKULL_ALL   /* SKULLS (DEBUG page): ALL SKULLS dev override (#473), session only; after every id that existed */
     , VROW_DIFFRACTION, VROW_NORMAL_MAPS   /* EFFECTS (her spec 2026-11-20, the SH4DER subset only): DIFFRACTION (child of GODRAYS) and NORMAL MAPS; after every id that existed */
-    PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
+    PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278) left the menu (F-FX-CARD-SQSEND: every particle goes through the store queues), the id stays so no other id moves; LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     , VROW_DEBUG_XF_MOVCA   /* RENDER FAST CACHE WRITES (#438 / #436, a PARITYTEST image only): last, after every id that existed; a release ELF has no such id */
 #endif

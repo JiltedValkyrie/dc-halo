@@ -463,9 +463,9 @@ class CatalogTests(unittest.TestCase):
 
 class WiringTests(unittest.TestCase):
     def test_gameplay_paths_unchanged_when_off(self):
-        prim = function("prim_world")
-        self.assertIn("if (fog || prim_mod_cmd || gallery_bias)", prim)
-        self.assertIn("if (gallery_bias) f.mode2 = (f.mode2 & ~(0xFu << 8)) | ((uint32_t)(gallery_bias & 0xFu) << 8) | ((uint32_t)gallery_ss << 12);", prim)
+        prim = function("world_header")
+        self.assertIn("if (!(fog || prim_mod_cmd || gallery_bias))" + chr(10) + "        return h;", prim)
+        self.assertIn("if (gallery_bias) f->mode2 = (f->mode2 & ~(0xFu << 8)) | ((uint32_t)(gallery_bias & 0xFu) << 8) | ((uint32_t)gallery_ss << 12);", prim)
         self.assertIn("gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope)", function("texture_for_scope"))
         # Campaign guns use their near mesh outside the viewer; this is the one
         # intentional viewer guard in these gameplay paths, not a viewer effect.

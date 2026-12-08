@@ -31,7 +31,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("mod_vertex_charge", function("draw_list"))
 
     def test_only_the_bsp_and_heroes_receive(self):
-        self.assertIn("prim_mod_cmd", function("prim_world"))
+        self.assertIn("prim_mod_cmd", function("world_header"))
         lst = function("draw_list")
         self.assertIn("prim_mod_cmd = !translucent ? shadow_mod_cmd : 0;", lst)
 

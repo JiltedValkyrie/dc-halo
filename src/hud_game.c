@@ -181,9 +181,8 @@ static uint32_t lerp_rgb(uint32_t a, uint32_t b, float t) {
 /* One strip of four vertices under the polygon header already submitted (the TA keeps a header's state across strips: each strip
  * ends in its own EOL vertex). */
 static void quad_verts(const float x[4], const float y[4], float u0, float v0, float u1, float v1, uint32_t argb_left, uint32_t argb_right) {
-    /* Straight into the store queues (pvr_dr_target / pvr_dr_commit) instead of pvr_prim per vertex: the meters are about 1260 pips of four
-     * vertices on a full bar, and a full shield and health read 3.8 ms of FP_FX through pvr_prim (Boot B and C FXSPLIT; 1.7 ms with the
-     * shield low and fewer pips lit). Same fields as before, oargb 0 (the old struct was zeroed). */
+    /* Straight into the store queues (pvr_dr_target / pvr_dr_commit), oargb 0. A full bar is about 1260 pips of four vertices. Their cost was the colour work, not
+     * the vertex send (PERF_NOTES Boot D, HUDSPLIT): hud_meter_pip_prepare unpacks a meter's colours once, and pip_cache resends an unchanged band with a new z only. */
     const float z = next_z;
     next_z += 0.01f;
     for (int k = 0; k < 4; k++) {   /* top left, top right, bottom left, bottom right */

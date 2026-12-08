@@ -24,7 +24,7 @@ class ParticleFillTests(unittest.TestCase):
         self.assertIn("float fill_left = cinema_mode ? 3.0e38f : FX_FILL_SCREENS * fill_w * fill_h;", fx)
         counted = fx.index("if (area > fill_left) { fx_fill_skipped++; continue; }")
         self.assertLess(fx.index("if (p->tag) {"), counted)               # only data-driven sprites
-        self.assertLess(counted, fx.index("pvr_prim(hdr, sizeof(*hdr));"))  # skipped before anything is sent
+        self.assertLess(counted, fx.index("fx_quad_send(hdr, "))  # skipped before anything is sent
         self.assertIn("fill_left -= area;", fx)
         # a huge near sprite counts one screen at most, the OpenCE small-sprite cut stays first
         self.assertIn("(side < fill_w ? side : fill_w) * (side < fill_h ? side : fill_h)", fx)

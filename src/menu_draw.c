@@ -1038,11 +1038,6 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "Stick look speed on a diagonal. 0% before, 100% the original. Not saved.";
             lang_snprintf(value, cap, "< %d%% >", VIDEO_LOOK_DIAG_PCT(v->look_diag));
             break;
-        case VROW_TOOL_DIRECT_FX:   /* #278 (dev images only): draw_fx's vertex path, for the FX ms row of the frame profile */
-            *label = "DIRECT RENDER";
-            *note = "Particle draw path, for a speed test. Same picture. Not saved.";
-            lang_snprintf(value, cap, "< %s >", v->direct_fx ? "ON" : "OFF");
-            break;
         /* LANG DEV END */
 #if PVR_FX_SUBSET
         case VROW_BLOOM_ON: *label = "BLOOM"; *note = "Glow round bright spots."; lang_snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */

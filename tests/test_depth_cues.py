@@ -208,16 +208,17 @@ class ReflectionWiringTests(unittest.TestCase):
 
 class LevelWiringTests(unittest.TestCase):
     def test_fog_reaches_world_models_and_cards_only(self):
-        """prim_fogged marks the BSP, model and card headers; the sky, FX, decals, detail and reflections keep their headers."""
-        self.assertEqual(len(re.findall(r"\bprim_fogged\(", LEVEL)) - 1, 1)   # the definition, then the card call site
+        """prim_world (its header from world_header) marks the BSP, model and card headers; the sky, FX, decals, detail and reflections keep their headers."""
+        self.assertNotIn("prim_fogged", LEVEL)
         self.assertIn("prim_world(header);", function("draw_list"))     # the BSP: fog
         self.assertIn("prim_world(header);", function("draw_regions"))  # models: fog
-        self.assertIn("prim_fogged(hdr);", function("emit_card"))
-        fogged = function("prim_world")
+        self.assertIn("card_quad_send(hdr, q, uv, argb);", function("emit_card"))   # F-FX-CARD-SQSEND: the card's fogged header inside its store-queue run
+        self.assertIn("const pvr_poly_hdr_t *h = world_header(hdr, &f, &mod2);", function("card_quad_send"))
+        fogged = function("world_header")
         self.assertIn("PVR_BLEND_ONE", fogged)   # additive headers stay unfogged
         self.assertIn("~(3u << 22)", fogged)      # mode2 fog type bits -> TABLE (0)
         # no offset colour any more (the matcap is its own pass), except an enemy ship's VERTEX fog (its factor is the offset alpha, user 2026-10-21)
-        self.assertEqual(fogged.count("f.cmd |= 1u << 2;"), 1)
+        self.assertEqual(fogged.count("f->cmd |= 1u << 2;"), 1)
         self.assertIn("if (fog && ship_vfog) {", fogged)
 
     def test_fog_update_per_frame(self):
@@ -333,7 +334,8 @@ class VideoTabsTests(unittest.TestCase):
         ids = re.findall(r"\b(VROW_[A-Z_]+)\b", block)
         self.assertGreaterEqual(len(ids), 17)
         # RETIRED ids keep their enum slot (no other id moves) and sit on no tab; the step handler in menu.c takes them as a no-op
-        retired = ("VROW_EYE_ADAPT",   # e650a964 (F-FIDELITY-FX, her order 2026-11-20): the EYE ADAPT row left the menu
+        retired = ("VROW_TOOL_DIRECT_FX",   # F-FX-CARD-SQSEND: the #278 DIRECT RENDER row left the menu, every particle goes through the store queues
+                   "VROW_EYE_ADAPT",   # e650a964 (F-FIDELITY-FX, her order 2026-11-20): the EYE ADAPT row left the menu
                    "VROW_ANTI_ALIASING",   # 5c2d3331 (F-VIDEO-AA-REMOVED, her order 2026-12-05): no ANTI-ALIASING row, always off
                    "VROW_FX_VIG", "VROW_FX_GRAIN", "VROW_BRIGHTNESS", "VROW_CONTRAST")   # 5c2d3331 (#510, #511, her order 2026-12-05): VIGNETTE, GRAIN, BRIGHTNESS and CONTRAST rows removed
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")

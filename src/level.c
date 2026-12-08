@@ -1346,7 +1346,7 @@ static float brightness = 1.0f;   /* multiplies baked vertex colours */
 #define OBJ_LIGHT_GAIN 1.6f
 static int object_lighting_mode = VIDEO_LIGHTING_DEFAULT;
 static int player_lighting_full = 1;   /* #311 (her order 2026-11-12: Performance has no dynamic lights): the player's own OBJECT LIGHTING is FULL. Since #440 (her 2026-11-18: gameplay and cutscenes in sync for every value) a cutscene runs at the held value, so the #318 cutscene point lights (cine_point_lights: LIGHTMAP + this) can no longer start; the knob stays for a dev row */
-/* Atmospheric fog (atmofog.h): this frame's fog is on the PVR fog table; fog_on marks the headers that take it (prim_fogged). */
+/* Atmospheric fog (atmofog.h): this frame's fog is on the PVR fog table; fog_on marks the headers that take it (prim_world). */
 static atmofog_state_t fog_state;
 static int fog_on;
 static int fog_atmo;   /* fog_on's OpenCE part: the camera's atmospheric fog has an opaque distance (fog_on is also set for the far clip ramp alone) */
@@ -1939,30 +1939,38 @@ static uint8_t gallery_ss;
  * The PVR applies the table per pixel when the header's fog type is TABLE (mode2 bits 22-23, value 0). Additive headers (blend dst ONE: add,
  * add_full, the space engine glow) stay unfogged: the PVR would add the fog colour with them. The sky, backdrop, FX, decals, detail and
  * reflection layers never come here. */
-static inline void prim_world(const pvr_poly_hdr_t *h) {
+/* The header prim_world sends: h itself, or its fogged / biased copy built in *f. *mod2: the ta_mod2 the run after it takes (level_prim zeroes ta_mod2 on
+ * every header; the caller sets it to *mod2 after the header is sent). */
+static __attribute__((noinline)) const pvr_poly_hdr_t *world_header(const pvr_poly_hdr_t *h, pvr_poly_hdr_t *f, uint8_t *mod2) {   /* one copy for prim_world and card_quad_send */
     const int fog = fog_on && ((h->mode2 >> 26) & 7u) != PVR_BLEND_ONE && ((h->mode2 >> 29) & 7u) != PVR_BLEND_DESTCOLOR;   /* multiply: fog would tint the factor */
-    if (fog || prim_mod_cmd || gallery_bias) {
-        pvr_poly_hdr_t f = *h;
-        if (gallery_bias) f.mode2 = (f.mode2 & ~(0xFu << 8)) | ((uint32_t)(gallery_bias & 0xFu) << 8) | ((uint32_t)gallery_ss << 12);
-        if (tf_point) f.mode2 &= ~(3u << 13);   /* TEXTURE FILTER OFF: PVR_FILTER_NEAREST */
-        if (fog) f.mode2 &= ~(3u << 22);   /* PVR_FOG_TABLE */
-        if (fog && ship_vfog) {   /* an enemy ship: PVR_FOG_VERTEX, the factor in each vertex's offset alpha (offset colour on, rgb 0 adds nothing) */
-            f.mode2 |= (uint32_t)PVR_FOG_VERTEX << 22;
-            f.cmd |= 1u << 2;   /* PVR_TA_CMD_SPECULAR_SHIFT */
-        }
-        f.cmd |= prim_mod_cmd;   /* shadow volumes: the cheap-shadow modifier bit (draw_shadow_volumes), an opaque header only */
-        const int two = prim_mod_cmd && shadow_tint;
-        if (two) {   /* WORLD SERIES (HIGH): two-volume mode, the same TSP / texture inside (the tint is in the vertices' second colour) */
-            f.cmd |= PVR_TA_CMD_MODIFIERMODE;
-            f.mode2_1 = f.mode2;
-            f.mode3_1 = f.mode3;
-        }
-        pvr_prim(&f, sizeof(f));
-        ta_mod2 = (uint8_t)(two ? ((f.cmd & PVR_TA_CMD_TXRENABLE) ? 1 : 2) : 0);   /* 1 textured (64 B vertices), 2 untextured (32 B pvr_vertex_pcm_t) */
-    } else
-        pvr_prim((void *)h, sizeof(*h));
+    *mod2 = 0;
+    if (!(fog || prim_mod_cmd || gallery_bias))
+        return h;
+    *f = *h;
+    if (gallery_bias) f->mode2 = (f->mode2 & ~(0xFu << 8)) | ((uint32_t)(gallery_bias & 0xFu) << 8) | ((uint32_t)gallery_ss << 12);
+    if (tf_point) f->mode2 &= ~(3u << 13);   /* TEXTURE FILTER OFF: PVR_FILTER_NEAREST */
+    if (fog) f->mode2 &= ~(3u << 22);   /* PVR_FOG_TABLE */
+    if (fog && ship_vfog) {   /* an enemy ship: PVR_FOG_VERTEX, the factor in each vertex's offset alpha (offset colour on, rgb 0 adds nothing) */
+        f->mode2 |= (uint32_t)PVR_FOG_VERTEX << 22;
+        f->cmd |= 1u << 2;   /* PVR_TA_CMD_SPECULAR_SHIFT */
+    }
+    f->cmd |= prim_mod_cmd;   /* shadow volumes: the cheap-shadow modifier bit (draw_shadow_volumes), an opaque header only */
+    const int two = prim_mod_cmd && shadow_tint;
+    if (two) {   /* WORLD SERIES (HIGH): two-volume mode, the same TSP / texture inside (the tint is in the vertices' second colour) */
+        f->cmd |= PVR_TA_CMD_MODIFIERMODE;
+        f->mode2_1 = f->mode2;
+        f->mode3_1 = f->mode3;
+    }
+    *mod2 = (uint8_t)(two ? ((f->cmd & PVR_TA_CMD_TXRENABLE) ? 1 : 2) : 0);   /* 1 textured (64 B vertices), 2 untextured (32 B pvr_vertex_pcm_t) */
+    return f;
 }
-static inline void prim_fogged(const pvr_poly_hdr_t *h) { prim_world(h); }
+static __attribute__((noinline)) void prim_world(const pvr_poly_hdr_t *h) {
+    pvr_poly_hdr_t f;
+    uint8_t mod2;
+    const pvr_poly_hdr_t *s = world_header(h, &f, &mod2);
+    pvr_prim((void *)s, sizeof(*s));
+    ta_mod2 = mod2;
+}
 
 /* Shader kind 5 (convert_bsp.base_map): OpenCE framebuffer blend multiply, rasterizer_xbox.c rasterizer_set_framebuffer_blend_function
  * DESTCOLOR / ZERO, frame * texel, drawn unlit (flat white vertices). The translucent header with its blend swapped: no extra
@@ -1987,7 +1995,6 @@ static float chief_light_ticks;      /* game ticks owed to flashlight_unit_tick 
 static uint8_t chief_light_toggle;   /* a press waiting for the next tick */
 static float head_power;             /* the luminance switch's own ramp (flashlight_update, also the #275 torch's lum gate); the Warthog lamps no longer read it (b5: vlamps_tick) */
 static uint32_t flash_snd = WPN_NONE;   /* the cyborg's integrated_light_toggle_effect sound (effect weapons\assault rifle\effects\flashlight, sound weapons\assault rifle\flashlight); pickup_sounds_find */
-static uint8_t fx_direct;   /* #278 the DEBUG > TOOLS DIRECT RENDER row (dev images, the campaign, this session): draw_fx's vertices by KOS direct render; 0 = pvr_prim */
 static float look_diag_k = AIM_LOOK_DIAG_K;   /* #266 b3: aim_look_square's blend; video_apply_options (the DEBUG > TOOLS LOOK DIAGONAL row on a dev image) */
 static uint64_t flash_last_ms;       /* 0 after load / pause so the first dt is 0 (OpenCE power only advances on game ticks) */
 /* The regular flashlight term is evaluated at BSP vertices. Big, dark floor and ceiling triangles can have no vertex near the
@@ -2717,7 +2724,7 @@ static void make_headers_work(texhdr_work_t *t, const pak_texture *e) {
     c.blend.src = PVR_BLEND_ONE;
     pvr_poly_compile(&t->add_full, &c);
     /* Detail layers (OpenCE rasterizer_xbox_environment.c :1447-1462: no z write, blend over the frame). The TR list sorts by
-     * depth and draws equal z, so the layer lands exactly on the base pass. Unfogged: the base pass carries the fog (prim_fogged). */
+     * depth and draws equal z, so the layer lands exactly on the base pass. Unfogged: the base pass carries the fog (prim_world). */
     pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, fmt, e->side, TEX_H(e), t->mem, filter);
     c.gen.culling = PVR_CULLING_NONE;
     c.gen.fog_type = PVR_FOG_DISABLE;
@@ -21551,6 +21558,41 @@ static void draw_models(int translucent) {
         }
 }
 
+/* F-FX-CARD-SQSEND: a particle's and a far card's quad go to the TA in one store-queue run each (KOSMOS Maths ksma_sqsend_hdr, _vtx / _vtx_oargb): the header and the
+ * four corners, the same 32-byte words pvr_prim sent before (tests/test_fx_card_sqsend.py compares the two streams). The run opens and closes round each quad: the
+ * callers may upload a texture through the store queues between quads (fx_tag_header, fx_sheet_ready). TL, TR, BL, BR; the TR list has no two-volume run (ta_mod2 0). */
+static inline void fx_quad_send(const pvr_poly_hdr_t *hdr, float vx, float vy, float co, float si, float inv, const float uv[4], uint32_t argb) {
+    uint32_t sq = ksma_sqsend_begin();
+    sq = ksma_sqsend_hdr(sq, hdr);
+    for (int k = 0; k < 4; k++) {
+        float cx = (k & 1) ? 1.0f : -1.0f, cy = (k & 2) ? -1.0f : 1.0f;
+        sq = ksma_sqsend_vtx(sq, k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX,
+                             scr_mid + (vx + cx * co - cy * si) * inv * focal * xsq * rscale_x,
+                             240.0f * rscale - (vy + cx * si + cy * co) * inv * focal * rscale, inv,
+                             (k & 1) ? uv[2] : uv[0], (k & 2) ? uv[3] : uv[1], argb);
+    }
+    ksma_sqsend_end(sq);
+    ta_mod2 = 0;   /* a header ends a two-volume run, as level_prim does */
+}
+/* A card stands in for the model: its header gets the same fog (world_header; Cortana's additive card stays unfogged), and each corner carries ship_fog_oargb
+ * (0, or an enemy ship's fog factor, enemy_ship_fog). q: the corners in view space (impostor_card). */
+static inline void card_quad_send(const pvr_poly_hdr_t *hdr, const float q[4][3], const float uv[4], uint32_t argb) {
+    pvr_poly_hdr_t f;
+    uint8_t mod2;
+    const pvr_poly_hdr_t *h = world_header(hdr, &f, &mod2);
+    uint32_t sq = ksma_sqsend_begin();
+    sq = ksma_sqsend_hdr(sq, h);
+    for (int i = 0; i < 4; i++) {
+        float inv = shz_invf_fsrra(q[i][2]);
+        sq = ksma_sqsend_vtx_oargb(sq, i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX,
+                                   scr_mid + q[i][0] * inv * focal * xsq * rscale_x, 240.0f * rscale - q[i][1] * inv * focal * rscale, inv,
+                                   (i & 1) ? uv[2] : uv[0], (i & 2) ? uv[3] : uv[1], argb, ship_fog_oargb);
+    }
+    ksma_sqsend_end(sq);
+    ta_mod2 = mod2;   /* as prim_world leaves it */
+}
+/* F-FX-CARD-SQSEND end */
+
 /* The cards the opaque pass chose, in the translucent list (blended ARGB1555 cut-outs; this PVR setup has no punch-through
  * list). Each faces the screen with the baked view nearest to the camera (impostor_pick), its up rolled from that view. */
 static uint32_t frame_cards;
@@ -21579,20 +21621,7 @@ static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_h
     if ((view[2] - half > FAR_Z && !ship_vfog_card) || !impostor_card(view, vu, vr, half, bias, near_z, q))   /* an enemy ship's card: out to map_far */
         return 0;
     impostor_uv(im, cel + first_cell, uv);
-    prim_fogged(hdr);   /* a card stands in for the model: the same fog (Cortana's additive card stays unfogged) */
-    for (int i = 0; i < 4; i++) {   /* TL, TR, BL, BR */
-        float inv = shz_invf_fsrra(q[i][2]);
-        pvr_vertex_t v;
-        v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        v.oargb = ship_fog_oargb;   /* 0, or an enemy ship's fog factor (enemy_ship_fog) */
-        v.argb = argb;
-        v.x = scr_mid + q[i][0] * inv * focal * xsq * rscale_x;
-        v.y = 240.0f * rscale - q[i][1] * inv * focal * rscale;
-        v.z = inv;
-        v.u = (i & 1) ? uv[2] : uv[0];
-        v.v = (i & 2) ? uv[3] : uv[1];
-        pvr_prim(&v, sizeof(v));
-    }
+    card_quad_send(hdr, q, uv, argb);
     verts_left = verts_left > 4 ? verts_left - 4 : 0;
     frame_vertices += 4;
     frame_triangles += 2;
@@ -24703,27 +24732,7 @@ static void draw_fx(void) {
                 co = c2 * s; si = s2 * s;
             }
         }
-        pvr_prim(hdr, sizeof(*hdr));
-        for (int k = 0; k < 4; k++) {
-            float cx = (k & 1) ? 1.0f : -1.0f, cy = (k & 2) ? -1.0f : 1.0f;   /* TL, TR, BL, BR */
-            pvr_vertex_t v;
-            v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-            v.oargb = 0;
-            v.argb = argb;
-            v.x = scr_mid + (vx + cx * co - cy * si) * inv * focal * xsq * rscale_x;
-            v.y = 240.0f * rscale - (vy + cx * si + cy * co) * inv * focal * rscale;
-            v.z = inv;
-            v.u = (k & 1) ? uv[2] : uv[0];
-            v.v = (k & 2) ? uv[3] : uv[1];
-            if (fx_direct) {   /* #278 KOS direct render (DIRECT RENDER row): straight into the store queue (pvr_dr_target / pvr_dr_commit, as ta_vertex), not copied
-                                * through pvr_prim; the header above stays pvr_prim. The TR list has no two-volume run (ta_mod2 0): the 32 B vertex is all of it. */
-                pvr_vertex_t *d = pvr_dr_target();
-                d->flags = v.flags; d->x = v.x; d->y = v.y; d->z = v.z;
-                d->u = v.u; d->v = v.v; d->argb = v.argb; d->oargb = v.oargb;
-                pvr_dr_commit(d);
-            } else
-                pvr_prim(&v, sizeof(v));
-        }
+        fx_quad_send(hdr, vx, vy, co, si, inv, uv, argb);   /* F-FX-CARD-SQSEND */
         verts_left = verts_left > 4 ? verts_left - 4 : 0;
         frame_vertices += 4;
         frame_triangles += 2;
@@ -29277,7 +29286,6 @@ static void video_apply_options(const video_t *video) {
         sh4der_fx_set_read(video ? video->fx_read : 0);   /* #303 FRAME READ */
     }
 #endif
-    fx_direct = video && menu_dev_image && !mp_mode && video->direct_fx;   /* #278 DIRECT RENDER (dev images, the campaign, this session) */
     look_diag_k = AIM_LOOK_DIAG_K + (video && menu_dev_image && !mp_mode ? (float)video->look_diag * AIM_LOOK_DIAG_STEP : 0.0f);   /* #266 b3 LOOK DIAGONAL (dev images, the campaign, this session) */
     flashlight_look_steps(video && menu_dev_image && !mp_mode ? video->flash_tune : NULL);   /* F-FLASH-TUNE: the DEBUG > RENDER rows (dev images, the campaign, this session); else the release look */
     {   /* F-LIGHT-MODES: the lamp rows (dev images, the campaign, this session), else their defaults */
@@ -30547,7 +30555,7 @@ static int sky_mesh_detail(void) {
 
 /* This frame's atmospheric fog (atmofog.h): OpenCE's selection for the camera cluster's sky, smoothed as scenario.c smooths it, onto the PVR
  * fog table. The registers are written only when the fog changes (KOS pvr_fog.c asks for changes outside a render: a change lands while the
- * previous frame may still render, a one frame blend at most). fog_on then makes prim_fogged mark the world and model headers. */
+ * previous frame may still render, a one frame blend at most). fog_on then makes prim_world mark the world and model headers. */
 #define FOG_VOID_STEP 0.05f   /* #312: the void scale moves by at most this a frame (a doorway between a sky cluster and a roofed one: no colour jump) */
 static float fog_void_k = 1.0f;
 static int fog_void_bg;   /* this frame's camera cluster has no sky and the clip ramp is on: render_world puts the fog colour sent behind the world */

@@ -304,10 +304,11 @@ class TwoVolumeTests(unittest.TestCase):
 
     def test_wiring(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        prim = level[level.index("static inline void prim_world("):]
+        prim = level[level.index("static __attribute__((noinline)) const pvr_poly_hdr_t *world_header("):]
         prim = prim[:prim.index("\n}\n")]
-        for text in ("PVR_TA_CMD_MODIFIERMODE", "f.mode2_1 = f.mode2;", "f.mode3_1 = f.mode3;", "ta_mod2 = (uint8_t)(two ? ((f.cmd & PVR_TA_CMD_TXRENABLE) ? 1 : 2) : 0);"):
+        for text in ("PVR_TA_CMD_MODIFIERMODE", "f->mode2_1 = f->mode2;", "f->mode3_1 = f->mode3;", "*mod2 = (uint8_t)(two ? ((f->cmd & PVR_TA_CMD_TXRENABLE) ? 1 : 2) : 0);"):
             self.assertIn(text, prim)
+        self.assertIn("pvr_prim((void *)s, sizeof(*s));\n    ta_mod2 = mod2;", level)   # prim_world: after the header, which level_prim's ta_mod2 = 0 would undo
         self.assertIn("#define pvr_prim(data, size) level_prim((data), (size))", level)
         self.assertIn("if ((*(const uint32_t *)data >> 29) != 7u) ta_mod2 = 0;", level)
         for fn in ("static inline __attribute__((always_inline)) void ta_vertex(", "static void emit(", "static inline void mstrip_send("):

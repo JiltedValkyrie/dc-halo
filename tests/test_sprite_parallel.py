@@ -41,7 +41,7 @@ class Source(unittest.TestCase):
 
     def test_draw_fx_turns_the_card(self):
         a = LEVEL.index("if (p->flags & FX_PARALLEL) {")
-        body = LEVEL[a:LEVEL.index("pvr_prim(hdr, sizeof(*hdr));", a)]
+        body = LEVEL[a:LEVEL.index("fx_quad_send(hdr, ", a)]
         self.assertIn("wx * vz - vx * wz, wy * vz - vy * wz", body)
         self.assertIn("shz_inv_sqrtf(m2)", body)   # SH4ZAM, no libm
         self.assertIn("co = c2 * s; si = s2 * s;", body)
