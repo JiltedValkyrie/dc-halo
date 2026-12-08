@@ -83,11 +83,11 @@
 #define JIG_AGE_ANCHORS 4
 #define JIG_G1 0.03f               /* AGE 1: 3 % of AGE 30 */
 #define JIG_T1 2.0f                /* the turn gains were 2.5 / 2.5 / 8.4 until SH4ZAM 60eda9e: its atan2f reads the chest's turn rate about 10-25 % higher (the old fit */
-#define JIG_L1 0.0054f             /* was off by up to 0.01 rad, a large part of one frame's turn), so 2.0 / 2.0 / 6.75 keep the approved table: every printed AGE row equal */
+#define JIG_L1 0.0054f             /* was off by up to 0.01 rad, a large part of one frame's turn), so 2.0 / 2.0 / 6.75 keep the approved table: every printed AGE row within 0.1 % */
 #define JIG_G30 1.0f               /* AGE 30, the default: v2 NORMAL */
 #define JIG_T30 2.0f
 #define JIG_L30 0.18f
-#define JIG_G50 1.1f               /* AGE 50: the v1 amount (calibrated: D-Pad snap stop side 19.3 % of the chest width, landing 25 %) */
+#define JIG_G50 1.1f               /* AGE 50 (the slider's 99): the v1 amount (calibrated: D-Pad snap stop side 19.3 % of the chest width, landing 25 %) */
 #define JIG_T50 6.75f
 #define JIG_L50 0.25f
 #define JIG_G99 2.2f               /* AGE 99: v2 HIGH, nothing above it */
