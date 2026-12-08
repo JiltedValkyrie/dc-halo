@@ -86,13 +86,10 @@ class Pak(unittest.TestCase):
         self.assertGreater(sum(256 * p2(struct.unpack_from("<H", b, 10)[0]) // 2 for b in loose), 40 * 1024)
 
     def test_the_pause_kanji_are_joyo(self):
-        """Her rule for the bake: a kanji outside the 常用 list is written in hiragana. There is no 常用 list in the tree: the pause's kanji are pinned here, checked by eye;
-        Scholar's list replaces this when it exists."""
-        p = page(self.cf)
-        kanji = {c for c in p["glyphs"] if "\u4e00" <= c <= "\u9fff"}
-        joyo = set("一中了以体何作保停像全再初声失存定後戻択操映時最本標止目直終設読込選開降音")
-        self.assertEqual(kanji, joyo & kanji)
-        self.assertEqual(len(p["glyphs"]), 86)
+        """Her rule for the bake: a kanji outside the Joyo list is written in kana (tools/assets/joyo_kanji.json, KANJIDIC2 grades 1 to 8)."""
+        joyo = set(json.loads((ROOT / "tools" / "assets" / "joyo_kanji.json").read_text(encoding="utf-8"))["joyo"])
+        for c in page(self.cf)["glyphs"]:
+            self.assertTrue(c in joyo or not ("一" <= c <= "鿿"), c)
 
     def test_the_ascii_is_the_buttons(self):
         self.assertEqual(page(self.cf)["ascii"], "AB")   # the A and B of the footer hints; every other text of the page is Japanese

@@ -105,14 +105,20 @@ def clip_permutation(row, manifest, offsets):
 JA_FONT_FILE = sb.JA_FONT_FILE   # staged beside the ja blob (subtitle_blob.disc_file_names)
 
 
+def ja_glyph_ids(rows, map_name=None):
+    """The ids (in the shared glyph list) of the non-ASCII characters a map's ja gameplay text draws: its subtitles and speaker names and the map's H / T text, all after the
+    fallback (tools/lang_strings.py ja_fold: no kanji outside the Joyo list)."""
+    charset = sb._ja_charset()
+    index = {ch: i for i, ch in enumerate(charset)}
+    ls = sb._lang_strings()
+    level = ls.ja_level_text(map_name) if map_name else []   # the HUD (H) and the map's tag text (T): drawn with the same pool
+    return {index[ch] for r in rows for ch in ls.ja_fold(r["text"] + (r["speaker"] or "")) if ord(ch) > 126} | {index[ch] for t in level for ch in t if ord(ch) > 126}
+
+
 def ja_glyph_file(rows, map_name=None):
     """The DCJG of one map's ja rows: every non-ASCII character of the texts and speaker names (and the map's H / T text), by its id in the shared glyph list (subtitle_blob._ja_charset)."""
     import convert_fonts
-    charset = sb._ja_charset()
-    index = {ch: i for i, ch in enumerate(charset)}
-    level = sb._lang_strings().ja_level_text(map_name) if map_name else []   # the HUD (H) and the map's tag text (T): drawn with the same pool
-    ids = {index[ch] for r in rows for ch in (r["text"] + (r["speaker"] or "")) if ord(ch) > 126} | {index[ch] for t in level for ch in t if ord(ch) > 126}
-    return convert_fonts.ja_glyph_pak(charset, ids)
+    return convert_fonts.ja_glyph_pak(sb._ja_charset(), ja_glyph_ids(rows, map_name))
 
 
 def remove_own(map_name, languages=tuple(CODES), root=None):

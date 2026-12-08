@@ -219,7 +219,8 @@ def text_part(name: str, table: dict, hasher: Hasher, root=None) -> dict:
     # the glyph file holds the ids of the non-ASCII characters of this map's H / T text (convert_subtitles.ja_glyph_file), never the text: a new HUD row made of known characters moves no map
     level = hashlib.sha1("".join(sorted({ch for t in lang_strings.ja_level_text(name) for ch in t if ord(ch) > 126})).encode("utf-8")).hexdigest()[:16]
     ttf = {p.relative_to(root).as_posix(): hasher(p, "data:" + p.relative_to(root).as_posix()) for p in sorted(root.glob(TEXT_TTF)) if p.is_file()}
-    return {"charset": charset, "level": level, **ttf}
+    fallback = {p.relative_to(root).as_posix(): hasher(p, "data:" + p.relative_to(root).as_posix()) for p in (root / "tools" / "assets" / "ja_fallback_readings.json",) if p.is_file()}   # the kanji written as kana (lang_strings.ja_fold)
+    return {"charset": charset, "level": level, **ttf, **fallback}
 
 
 def include_closure(files, root=None) -> list:

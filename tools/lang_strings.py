@@ -89,6 +89,26 @@ CODEPAGES = {"en": "latin-1", "pt-br": "latin-1", "ru": "cp1251", "fr": "latin-1
 JA_NAME_CHARS = "日本語英ポルトガロシアフ、。！？」ー・「ランスイタリドツギャ"   # #431: glyph ids 0..29 of every ja charset: 0..2 and 3..11 and 20..29 the letters of src/lang.c lang_name's ja row (the language names in Japanese), 12..19 the fixed punctuation (src/subtitles.c kinsoku); convert_fonts.py JA_NAME_CHARS: same string
 
 
+JA_FALLBACK = Path(__file__).resolve().parent / "assets" / "ja_fallback_readings.json"   # the words that carry a kanji outside the Joyo list, and how they are written instead
+_JA_FORMS = []
+
+
+def _ja_forms():
+    """(old, new) of every form of JA_FALLBACK, the longest old text first (a text that contains another is swapped whole)."""
+    if not _JA_FORMS:
+        forms = json.loads(JA_FALLBACK.read_text(encoding="utf-8"))["forms"]
+        _JA_FORMS.extend(sorted(((f["old"], f["new"]) for f in forms), key=lambda p: -len(p[0])))
+    return _JA_FORMS
+
+
+def ja_fold(text):
+    """A ja text (a subtitle, a speaker, a menu, HUD or tag row) with its words that carry a kanji outside the Joyo list written as the fallback says (the kana, or the kanji
+    word with that one kanji in kana). Every ja string goes through it before it is encoded, so no table, pak or glyph file holds such a kanji."""
+    for src, dst in _ja_forms():
+        text = text.replace(src, dst)
+    return text
+
+
 def ja_subtitle_text():
     """Every ja subtitle text and speaker of assets_editable/subtitles/ja/*.json (the characters the subtitle blobs and the per-map glyph files use: one charset for the table,
     the pak and the blobs)."""
@@ -96,7 +116,7 @@ def ja_subtitle_text():
     out = []
     for f in sorted((Path(__file__).resolve().parent.parent / "assets_editable" / "subtitles" / "ja").glob("*.json")):
         for r in json.loads(f.read_text(encoding="utf-8")):
-            out += [r.get("ja") or "", r.get("speaker_ja") or ""]
+            out += [ja_fold(r.get("ja") or ""), ja_fold(r.get("speaker_ja") or "")]
     return out
 
 
@@ -112,13 +132,13 @@ def ja_level_text(map_name):
     for r in json.loads((root / "src" / "lang_ja.json").read_text(encoding="utf-8"))["strings"]:
         e = en.get((r["text"], r.get("ctx")))
         if e and ("H" in blob_of(e) or ("T" in blob_of(e) and map_name in e.get("maps", ()))):
-            out.append(r["tr"])
+            out.append(ja_fold(r["tr"]))
     return out
 
 
 def ja_charset(translation, extra=()):
     """The ja glyph list: JA_NAME_CHARS first (ids 0..29), then every other non-ASCII character of the translation rows and `extra` texts, sorted by code point."""
-    rest = {ch for r in translation["strings"] for ch in r["tr"] if ord(ch) > 126} | {ch for t in extra for ch in t if ord(ch) > 126}
+    rest = {ch for r in translation["strings"] for ch in ja_fold(r["tr"]) if ord(ch) > 126} | {ch for t in extra for ch in t if ord(ch) > 126}
     return list(JA_NAME_CHARS) + sorted(rest - set(JA_NAME_CHARS))
 
 
@@ -568,7 +588,7 @@ def bake(english, translation, lang=None, blob="M", map_name=None):
             raise ValueError(f"{r['text']!r}: the translation's % conversions differ")
         off = len(texts)
         try:
-            texts += (encode_ja(r["tr"], charset) if charset is not None else r["tr"].encode(page)) + b"\0"
+            texts += (encode_ja(ja_fold(r["tr"]), charset) if charset is not None else r["tr"].encode(page)) + b"\0"
         except UnicodeEncodeError as e:
             raise ValueError(f"{r['text']!r}: {r['tr'][e.start:e.end]!r} is not in {page} ({lang})") from None
         keys.append((fnv1a(k[1], k[0]), off, KEY_LEVEL if en[k].get("level") else 0))

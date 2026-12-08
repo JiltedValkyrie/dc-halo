@@ -69,7 +69,7 @@ NOT_INPUTS = ("tools/release_gate.py", "tools/release_build.py", "tools/verify_b
 # Scripts that are an input through a few names only: the file is hashed as the source of those top-level functions / constants, and its imports are not followed.
 # tools/lang_strings.py stages the language tables and the fonts (disabled_codes, bake, DCE_LANG_ALL, ...: not map bytes); a map's ja subtitle blob and glyph file read
 # only these names (subtitle_blob._ja_charset / encode, convert_subtitles.ja_glyph_file, bake_reuse.text_part).
-PARTIAL_INPUTS = {"tools/lang_strings.py": ("JA_NAME_CHARS", "ja_subtitle_text", "ja_level_text", "blob_of", "ja_charset", "encode_ja")}
+PARTIAL_INPUTS = {"tools/lang_strings.py": ("JA_NAME_CHARS", "ja_subtitle_text", "ja_level_text", "blob_of", "ja_charset", "encode_ja", "JA_FALLBACK", "_JA_FORMS", "_ja_forms", "ja_fold")}
 
 # step -> {"sources", "data", "inputs", "settings", "tools", "outputs"}; {map} and {arena} are filled per map / hosted arena. Traced 2026-11-12
 # (build_map.steps and the step scripts, file:line in the #315 S1 patch note). Only these steps can ever be current; every other step always runs.

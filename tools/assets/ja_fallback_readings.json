@@ -1,0 +1,1660 @@
+{
+ "about": "Japanese text: each kanji or word outside the 2,136 常用 list is replaced. Replace 'old' with 'new' in each line (the line ID says where). Longest 'old' first. No kanji outside 常用 is left after the replacement.",
+ "rules": [
+  "A common 常用 word with the same meaning first. Plain Japanese over a close match. Kana only where nothing fits.",
+  "The replacement may be rephrased to read naturally in the line (the line table has the exact change).",
+  "Subtitles, speaker names, HUD strings and menu strings are all covered."
+ ],
+ "table": [
+  {
+   "line": "menu: 2: you and REEF (Blue), a teammate who follows, shoots and revives you. The default.",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: A darker flat ruin, half gravity. Wave 10 goes wild.",
+   "old": "廃墟",
+   "new": "荒れ地"
+  },
+  {
+   "line": "menu: A dead refinery of rust pillars and narrow lanes.",
+   "old": "錆びた",
+   "new": "さびびた"
+  },
+  {
+   "line": "menu: Clear contract %u, %s, to bring this person to the outpost.",
+   "old": "前哨基地",
+   "new": "前進基地"
+  },
+  {
+   "line": "menu: Dust, spray, smoke and fire from vehicles.",
+   "old": "砂埃",
+   "new": "砂ぼこり"
+  },
+  {
+   "line": "menu: Experimental: tilt, swing and reel the rod to play.",
+   "old": "竿を",
+   "new": "ロッドを"
+  },
+  {
+   "line": "menu: FISHING ROD (EXP)",
+   "old": "竿",
+   "new": "ロッド"
+  },
+  {
+   "line": "menu: SHIELD %u  MOVE %u  MELEE %u  REVIVE %u  AIM %u",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: The detachment holds no base yet. Clear contract 5, THE RUBBLE, and the outpost moves in.",
+   "old": "前哨基地",
+   "new": "前進基地"
+  },
+  {
+   "line": "menu: The ending of the outpost's first chapter. A reads it.",
+   "old": "前哨基地",
+   "new": "前進基地"
+  },
+  {
+   "line": "menu: Your foes cower and fall before your unstoppable onslaught, yet final victory will leave you wanting more.",
+   "old": "怯えて",
+   "new": "こわがって"
+  },
+  {
+   "line": "menu: \"He went in alone,\" a corporal",
+   "old": "と伍長が",
+   "new": "とごちょうが"
+  },
+  {
+   "line": "menu: A LIFEBOAT CAME DOWN IN THE RUBBLE.",
+   "old": "瓦礫",
+   "new": "がれき"
+  },
+  {
+   "line": "menu: A WIDE BOWL OF SNOW, LITTLE COVER.",
+   "old": "窪地",
+   "new": "くぼ地"
+  },
+  {
+   "line": "menu: A biscuit was a ship's food: twice-baked hard bread that would keep for a voyage and break a tooth. It is the plain thing that carries a crew through a long trip. So BISCUIT is sturdy, filling and always in somebody's pocket.",
+   "old": "噛めば",
+   "new": "食べたら"
+  },
+  {
+   "line": "menu: A cargo handler who drifted into demolition work in the war and was good enough to be kept. He was sent to the generator room with enough charges to end it if the shutdown failed, was not upset when it did not, and asked to stay in case of a next time. He cheats at cards and knows it, tells tall stories about the war and fears the one charge that does not go. He claims he served within sight of the Chief; nobody can prove it, and nobody has caught him in a lie yet.",
+   "old": "嘘は",
+   "new": "うそは"
+  },
+  {
+   "line": "menu: A chandler's granddaughter and a vehicle mechanic, then a combat engineer. She came to the crash site with the detachment, sat in the lifeboat's wreck with her kit open while the others held the ledge, got its beacon to answer, and joined because the program had better generators. She talks to machines as to old friends, gives every tool a name and fears the day nothing she can fix is left. She reads manuals for fun and has read the same manual four times.",
+   "old": "蝋燭",
+   "new": "ろうそく"
+  },
+  {
+   "line": "menu: A clinic nurse's daughter, a corpsman at nineteen, nine years of field medicine before the program wanted medics who could also hold a line. She was posted to the detachment after Paper wrote to the program office, and came up with the medical drop to the top floor of the library tower. She hums while she stitches, keeps boiled sweets for the frightened and fears the day her hands shake. She does not talk about the ring; she says she treated people who were.",
+   "old": "怯えた",
+   "new": "こわがった"
+  },
+  {
+   "line": "menu: A mothball is the camphor ball that keeps cloth safe in a chest through the years: it is put away, left alone and found whole when the box is opened again. So MOTHBALL has been kept for a long time, and is still good.",
+   "old": "樟脳玉",
+   "new": "防虫玉"
+  },
+  {
+   "line": "menu: A sloe is the small bitter blackthorn berry: it is hard and tart, grows wild on thorn bushes and is picked after the first frost to make something sweet. So SLOE is sharp, prickly and quick, and better for being left out in the cold.",
+   "old": "棘があり",
+   "new": "とげがあり"
+  },
+  {
+   "line": "menu: A small, fast marine from a launch town, the best sprinter in her company and the worst at sitting still. She was with a survey squad pinned two days on a ledge in the icefall canyon, and when the detachment came down she ran a line of flares along the ice so the drop knew where the ground was. She keeps one lit flare in her pocket for luck. She is not afraid of anything she can outrun, and is afraid of being caught in a corner. She says she listened to the ring's survivors on the radio and ran for the recruiting hall the same week.",
+   "old": "釘付け",
+   "new": "足止め"
+  },
+  {
+   "line": "menu: A widow, Hester, remembered in a pocket photograph; a granddaughter writes to him.",
+   "old": "偲ばれる",
+   "new": "思い出される"
+  },
+  {
+   "line": "menu: AIRBORNE +%u",
+   "old": "空挺",
+   "new": "降下"
+  },
+  {
+   "line": "menu: An outpost does not win",
+   "old": "前哨基地",
+   "new": "前進基地"
+  },
+  {
+   "line": "menu: Anchors aweigh!",
+   "old": "錨を",
+   "new": "アンカーを"
+  },
+  {
+   "line": "menu: CAME TO STRIP THE WRECK. THE",
+   "old": "剥がしに",
+   "new": "取り外しに"
+  },
+  {
+   "line": "menu: CARNAGE",
+   "old": "殺戮",
+   "new": "虐殺"
+  },
+  {
+   "line": "menu: CARNAGE REPORT",
+   "old": "殺戮",
+   "new": "虐殺"
+  },
+  {
+   "line": "menu: CROUCH BY %s TO REVIVE",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: Can we, uh, go around it?",
+   "old": "迂回",
+   "new": "回り道"
+  },
+  {
+   "line": "menu: Candlewick Row, a chandler's quarter.",
+   "old": "蝋燭",
+   "new": "ろうそく"
+  },
+  {
+   "line": "menu: Circles the squad, hits the flank hard and comes back before the enemy has finished turning.",
+   "old": "叩いて",
+   "new": "打って"
+  },
+  {
+   "line": "menu: Click! Reload, boss!",
+   "old": "装填",
+   "new": "リロード"
+  },
+  {
+   "line": "menu: Corporal grade. Driver: the best hands on any wheel.",
+   "old": "伍長階級",
+   "new": "ランク"
+  },
+  {
+   "line": "menu: Corporal grade. Gunner: turret and noise.",
+   "old": "伍長階級",
+   "new": "ランク"
+  },
+  {
+   "line": "menu: Corporal grade. Runner: small, fast, loves flares.",
+   "old": "伍長階級",
+   "new": "ランク"
+  },
+  {
+   "line": "menu: DOCK WORKER",
+   "old": "埠頭作業員",
+   "new": "港の作業員"
+  },
+  {
+   "line": "menu: Down! Revive, revive!",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: Dry. Reload.",
+   "old": "装填",
+   "new": "リロード"
+  },
+  {
+   "line": "menu: Eighteen years a Marine gunnery sergeant, on the ring when it fell, then the Spartan program took him as a veteran mentor, an adult in a unit of young ones. He did not want to retire. He counts rounds aloud, chews mints and carries a lopsided clay charm Anja fired at school, which he taps before every wave. He fears being the slow one and fears cracks in his kit. He calls the Chief Chief and means it.",
+   "old": "指で叩く",
+   "new": "指で触る"
+  },
+  {
+   "line": "menu: Eighteen years a Marine gunnery sergeant, on the ring when it fell, then the Spartan program took him as a veteran mentor, an adult in a unit of young ones. He did not want to retire. He counts rounds aloud, chews mints and carries a lopsided clay charm Anja fired at school, which he taps before every wave. He fears being the slow one and fears cracks in his kit. He calls the Chief Chief and means it.",
+   "old": "噛み",
+   "new": "食べ"
+  },
+  {
+   "line": "menu: Eleven years in a drop-and-hit unit; a man who has been dropped out of the sky onto hostile ground more times than he counts. He came down with the drop and held the canyon under the control room beside the detachment, and did not step back once while the remnant came up the ramps. He was among those who landed at the ring's last hour, and he does not discuss it. He fears falling back, always has a pocketful of nails and says the real thing that frightens him is a quiet landing.",
+   "old": "釘を",
+   "new": "くぎを"
+  },
+  {
+   "line": "menu: FIELD HELD. THE OUTPOST HAS A FLOOR.",
+   "old": "前哨基地",
+   "new": "前進基地"
+  },
+  {
+   "line": "menu: FOE: THE FLOOD, POURING OUT OF",
+   "old": "溢れ",
+   "new": "あふれ"
+  },
+  {
+   "line": "menu: FORERUNNER FORTS, SAME PIECE.",
+   "old": "砦",
+   "new": "要塞"
+  },
+  {
+   "line": "menu: Hard as nails is the old saying: a nail is driven in and stays, and a bent one is hammered straight and used again. It is a small, tough thing that holds a house together. So NAILS holds where he is put, bent or not.",
+   "old": "釘のように",
+   "new": "鉄のように"
+  },
+  {
+   "line": "menu: Hard as nails is the old saying: a nail is driven in and stays, and a bent one is hammered straight and used again. It is a small, tough thing that holds a house together. So NAILS holds where he is put, bent or not.",
+   "old": "叩き",
+   "new": "打ち"
+  },
+  {
+   "line": "menu: Hard as nails is the old saying: a nail is driven in and stays, and a bent one is hammered straight and used again. It is a small, tough thing that holds a house together. So NAILS holds where he is put, bent or not.",
+   "old": "釘は",
+   "new": "くぎは"
+  },
+  {
+   "line": "menu: Hard as nails.",
+   "old": "釘のように",
+   "new": "鉄のように"
+  },
+  {
+   "line": "menu: Here we go, hang on!",
+   "old": "掴まれ",
+   "new": "つかまれ"
+  },
+  {
+   "line": "menu: Hit them hard!",
+   "old": "叩け",
+   "new": "撃て"
+  },
+  {
+   "line": "menu: Hitting them now.",
+   "old": "叩いている",
+   "new": "打っている"
+  },
+  {
+   "line": "menu: Hold on to something!",
+   "old": "掴まれ",
+   "new": "つかまれ"
+  },
+  {
+   "line": "menu: Hold on! Hold on!",
+   "old": "掴まって",
+   "new": "つかまって"
+  },
+  {
+   "line": "menu: Hold tight!",
+   "old": "掴まれ",
+   "new": "つかまれ"
+  },
+  {
+   "line": "menu: Hold tight, it's gonna bounce!",
+   "old": "掴まれ",
+   "new": "つかまれ"
+  },
+  {
+   "line": "menu: Hold tight.",
+   "old": "掴まれ",
+   "new": "つかまれ"
+  },
+  {
+   "line": "menu: I believe it. It has not lied.",
+   "old": "嘘はついていない",
+   "new": "うそはついていない"
+  },
+  {
+   "line": "menu: I can do this. Reviving!",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: I did it! I revived you!",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: I left the photo on the fort",
+   "old": "砦に",
+   "new": "要塞に"
+  },
+  {
+   "line": "menu: I'd like a revive, please.",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: I've got you!",
+   "old": "掴まえた",
+   "new": "捕まえた"
+  },
+  {
+   "line": "menu: I've got you, I've got you!",
+   "old": "掴まえた",
+   "new": "捕まえた"
+  },
+  {
+   "line": "menu: It does not speak. It walks",
+   "old": "喋らない",
+   "new": "話さない"
+  },
+  {
+   "line": "menu: Its hull is open to the vacuum",
+   "old": "晒されている",
+   "new": "さらされている"
+  },
+  {
+   "line": "menu: Keeps close to the squad and hits whatever comes near; never the first to start a long range fight.",
+   "old": "叩く",
+   "new": "打つ"
+  },
+  {
+   "line": "menu: Kiln. Ask Quill, she talks more.",
+   "old": "喋る",
+   "new": "話す"
+  },
+  {
+   "line": "menu: LOGISTICS",
+   "old": "兵站",
+   "new": "補給"
+  },
+  {
+   "line": "menu: MARINES WERE PINNED ON THIS CLIFF",
+   "old": "釘付け",
+   "new": "足止め"
+  },
+  {
+   "line": "menu: Marks the enemy for the squad, whispers when it is dark and sticks close to anyone with a light.",
+   "old": "囁き",
+   "new": "ささやき"
+  },
+  {
+   "line": "menu: NOBODY STRIPS IT. NOBODY NESTS IN IT.",
+   "old": "剥がさない",
+   "new": "取り外さない"
+  },
+  {
+   "line": "menu: NOTE: THE BUILDING IS A PEN.",
+   "old": "檻だ",
+   "new": "囲いだ"
+  },
+  {
+   "line": "menu: NOTE: THE FORTS ARE STILL",
+   "old": "砦はまだ",
+   "new": "要塞はまだ"
+  },
+  {
+   "line": "menu: Quill! Ex logistics. Sorry.",
+   "old": "元兵站",
+   "new": "元補給係"
+  },
+  {
+   "line": "menu: REEF KNOWS WHERE EVERY BEAM IS.",
+   "old": "梁の",
+   "new": "支柱の"
+  },
+  {
+   "line": "menu: REVENGE",
+   "old": "復讐",
+   "new": "仕返し"
+  },
+  {
+   "line": "menu: REVIVE IN 5 SECONDS",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: REVIVES 15% FASTER",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: REVIVES 30% FASTER",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: REVIVES 40% FASTER (THE CAP)",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: REVIVING",
+   "old": "蘇生",
+   "new": "復活"
+  },
+  {
+   "line": "menu: Reef. Yard rat. Sergeant now.",
+   "old": "工廠",
+   "new": "工場"
+  },
+  {
+   "line": "menu: Rough road. Hold.",
+   "old": "掴まれ",
+   "new": "つかまれ"
+  },
+  {
+   "line": "menu: Rumour says the Office holds",
+   "old": "噂では",
+   "new": "うわさでは"
+  },
+  {
+   "line": "menu: SITE: A SNOW BOWL DEEPER IN",
+   "old": "窪地",
+   "new": "くぼ地"
+  },
+  {
+   "line": "menu: SITE: THE CLIFF BETWEEN TWO OLD",
+   "old": "砦のあいだの",
+   "new": "要塞のあいだの"
+  },
+  {
+   "line": "menu: SITE: THE RUBBLE PAST THE",
+   "old": "瓦礫",
+   "new": "がれき"
+  },
+  {
+   "line": "menu: SITE: THE YARD OUTSIDE THE",
+   "old": "工廠",
+   "new": "工場"
+  },
+  {
+   "line": "menu: SOMETHING KNOCKED. LOGGED,",
+   "old": "何かが叩いた",
+   "new": "何かがノックした"
+  },
+  {
+   "line": "menu: Salve is the ointment rubbed into a wound: the oldest medicine is a balm and a steady hand, and the word is also what a person does to a hurt feeling. So SALVE soothes, mends and does not make a fuss of it.",
+   "old": "軟膏",
+   "new": "薬"
+  },
+  {
+   "line": "menu: She volunteered at twenty-four, trained by an instructor who was in the first Spartan class, a woman she will not name and will not say more about. She joined on the rock shelf above the Landfall beach, running supplies between posts on foot because the trucks were gone, and ran the shelf edge to edge before the first wave to learn it. She cannot sit through a briefing, knots her bootlaces twice and is afraid of standing in the open waiting. She plays board games as she fights: fast and to win.",
+   "old": "靴紐",
+   "new": "靴ひも"
+  },
+  {
+   "line": "menu: Somewhere beyond the debris a",
+   "old": "瓦礫",
+   "new": "がれき"
+  },
+  {
+   "line": "menu: Stitching you back.",
+   "old": "繋ぎ",
+   "new": "縫い"
+  },
+  {
+   "line": "menu: THE BOWL HELD. THE SNOW IS BLACK.",
+   "old": "窪地",
+   "new": "くぼ地"
+  },
+  {
+   "line": "menu: THE CLIFF HELD, BOTH FORTS STANDING.",
+   "old": "砦は",
+   "new": "要塞は"
+  },
+  {
+   "line": "menu: THE DEEPER DEBRIS",
+   "old": "瓦礫",
+   "new": "がれき"
+  },
+  {
+   "line": "menu: THE FACILITY YARD",
+   "old": "工廠",
+   "new": "工場"
+  },
+  {
+   "line": "menu: THE FACILITY YARD / FLOOD",
+   "old": "工廠",
+   "new": "工場"
+  },
+  {
+   "line": "menu: THE RUBBLE",
+   "old": "瓦礫",
+   "new": "がれき"
+  },
+  {
+   "line": "menu: THE RUBBLE / COVENANT",
+   "old": "瓦礫",
+   "new": "がれき"
+  },
+  {
+   "line": "menu: THE YARD AT THE BUILDING'S BACK DOOR.",
+   "old": "工廠",
+   "new": "工場"
+  },
+  {
+   "line": "menu: TREES AND BURNED STRAGGLERS.",
+   "old": "落伍者",
+   "new": "残党"
+  },
+  {
+   "line": "menu: Tallow is rendered animal fat: it was candles, lamp oil, soap and the grease that kept axles from squealing. It is the plain, humble stuff that keeps a household running and a wheel turning. So TALLOW keeps things going, quietly, and smells faintly of the workshop.",
+   "old": "石鹸",
+   "new": "せっけん"
+  },
+  {
+   "line": "menu: That means a lot!",
+   "old": "嬉しい",
+   "new": "うれしい"
+  },
+  {
+   "line": "menu: The core hums under the deck.",
+   "old": "唸る",
+   "new": "響く"
+  },
+  {
+   "line": "menu: The fort is a doorway of grey",
+   "old": "砦は",
+   "new": "要塞は"
+  },
+  {
+   "line": "menu: Thirty-four years in the Marines, retired once and recalled twice. He was one of the marines who got off the ring, and he talks about it only when someone asks the right question, which is hardly ever. He was pinned on the cliffside in 2552, and came back to it with the detachment to take the right fort and the long rifle. He folds his clothes, hates being rushed and fears being too old to be useful.",
+   "old": "釘付け",
+   "new": "足止め"
+  },
+  {
+   "line": "menu: Thirty-four years in the Marines, retired once and recalled twice. He was one of the marines who got off the ring, and he talks about it only when someone asks the right question, which is hardly ever. He was pinned on the cliffside in 2552, and came back to it with the detachment to take the right fort and the long rifle. He folds his clothes, hates being rushed and fears being too old to be useful.",
+   "old": "砦と",
+   "new": "要塞と"
+  },
+  {
+   "line": "menu: This isn't happening!",
+   "old": "嘘だろ",
+   "new": "うそだろ"
+  },
+  {
+   "line": "menu: Volunteers for every job, asks questions during the fight and apologises to the enemy when he misses.",
+   "old": "詫びる",
+   "new": "謝る"
+  },
+  {
+   "line": "menu: a plate out to the haze. Over",
+   "old": "霞の",
+   "new": "霧の"
+  },
+  {
+   "line": "menu: after and fixed one spelling.",
+   "old": "綴り",
+   "new": "つづり"
+  },
+  {
+   "line": "menu: and I was glad of that.",
+   "old": "安堵",
+   "new": "安心"
+  },
+  {
+   "line": "menu: and a floor that hums. You",
+   "old": "唸る",
+   "new": "響く"
+  },
+  {
+   "line": "menu: called me a rumour. I liked",
+   "old": "噂と",
+   "new": "うわさと"
+  },
+  {
+   "line": "menu: deck, I took the rail, and I",
+   "old": "掴んだ",
+   "new": "握った"
+  },
+  {
+   "line": "menu: dust hangs in it, and the",
+   "old": "塵がその",
+   "new": "ちりがその"
+  },
+  {
+   "line": "menu: fort and the long rifle, and",
+   "old": "砦と",
+   "new": "要塞と"
+  },
+  {
+   "line": "menu: fort and waited to die, and",
+   "old": "砦で",
+   "new": "要塞で"
+  },
+  {
+   "line": "menu: good at lying.",
+   "old": "嘘が",
+   "new": "うそが"
+  },
+  {
+   "line": "menu: gun that was already clean.",
+   "old": "綺麗",
+   "new": "きれい"
+  },
+  {
+   "line": "menu: he died, a minute. I tapped",
+   "old": "私は叩いた",
+   "new": "私は打った"
+  },
+  {
+   "line": "menu: it woke up humming. The range",
+   "old": "唸りながら",
+   "new": "響きながら"
+  },
+  {
+   "line": "menu: little ones, and the saws never",
+   "old": "鋸は",
+   "new": "ノコギリは"
+  },
+  {
+   "line": "menu: logistics",
+   "old": "兵站",
+   "new": "補給"
+  },
+  {
+   "line": "menu: long bars, and the dust turns",
+   "old": "塵が",
+   "new": "ちりが"
+  },
+  {
+   "line": "menu: middle of the bowl like they",
+   "old": "椀の",
+   "new": "器の"
+  },
+  {
+   "line": "menu: place on the platform. No hum",
+   "old": "唸り音はない",
+   "new": "低い音はない"
+  },
+  {
+   "line": "menu: purgatory",
+   "old": "煉獄",
+   "new": "地獄"
+  },
+  {
+   "line": "menu: revenge",
+   "old": "復讐",
+   "new": "仕返し"
+  },
+  {
+   "line": "menu: road. The dust came out of",
+   "old": "砂埃",
+   "new": "砂ぼこり"
+  },
+  {
+   "line": "menu: small ones with the grenades.",
+   "old": "手榴弾",
+   "new": "手投げ弾"
+  },
+  {
+   "line": "menu: stop hearing the hum. Then",
+   "old": "唸りが",
+   "new": "音が"
+  },
+  {
+   "line": "menu: the bowl was a page somebody",
+   "old": "窪地",
+   "new": "くぼ地"
+  },
+  {
+   "line": "menu: the building hums, low, the",
+   "old": "唸っている",
+   "new": "響いている"
+  },
+  {
+   "line": "menu: the reeds, low and fast, in",
+   "old": "葦",
+   "new": "草"
+  },
+  {
+   "line": "menu: when. A med tech on a dock",
+   "old": "埠頭",
+   "new": "港"
+  },
+  {
+   "line": "menu: {TAG} wiped the dust off it",
+   "old": "埃を",
+   "new": "汚れを"
+  },
+  {
+   "line": "menu: > Evade the Covenant patrols",
+   "old": "哨戒",
+   "new": "巡回"
+  },
+  {
+   "line": "menu: >> Evade Covenant patrols",
+   "old": "哨戒",
+   "new": "巡回"
+  },
+  {
+   "line": "menu: Evade Covenant patrols",
+   "old": "哨戒",
+   "new": "巡回"
+  },
+  {
+   "line": "menu: Evade the Covenant patrols searching for you\nHead for higher ground\nSearch for other lifeboats and human survivors",
+   "old": "哨戒",
+   "new": "巡回"
+  },
+  {
+   "line": "menu: open prison doors",
+   "old": "牢の",
+   "new": "監房の"
+  },
+  {
+   "line": "a10/cor05",
+   "old": "偵察哨戒",
+   "new": "偵察隊"
+  },
+  {
+   "line": "a10/keyes01",
+   "old": "嬉しいぞ",
+   "new": "うれしいぞ"
+  },
+  {
+   "line": "a10/a10_flavor_230_cortana",
+   "old": "繋いでる",
+   "new": "つないでる"
+  },
+  {
+   "line": "a10/a10_682_cortana",
+   "old": "叩き割れる",
+   "new": "壊せる"
+  },
+  {
+   "line": "HUD: 殺戮レポート",
+   "old": "殺戮",
+   "new": "虐殺"
+  },
+  {
+   "line": "a30/a30_150_bisenti",
+   "old": "嬉しいです",
+   "new": "うれしいです"
+  },
+  {
+   "line": "HUD: 殺戮レポート",
+   "old": "殺戮",
+   "new": "虐殺"
+  },
+  {
+   "line": "HUD: > Covenant の哨戒を回避",
+   "old": "哨戒",
+   "new": "巡回"
+  },
+  {
+   "line": "HUD: >> Covenant の哨戒を回避",
+   "old": "哨戒",
+   "new": "巡回"
+  },
+  {
+   "line": "HUD: Covenant の哨戒を回避",
+   "old": "哨戒",
+   "new": "巡回"
+  },
+  {
+   "line": "HUD: あなたを捜索中の Covenant の哨戒を回避\n高台へ向かう\n他の救命艇と人間の生存者を捜索",
+   "old": "哨戒",
+   "new": "巡回"
+  },
+  {
+   "line": "a50/a50_extract_060_captkeyes",
+   "old": "掴まれ",
+   "new": "つかまれ"
+  },
+  {
+   "line": "a50/a50_250_mendoza",
+   "old": "叩くぞ",
+   "new": "攻撃するぞ"
+  },
+  {
+   "line": "a50/a50_260_fitzgerald",
+   "old": "釘付け",
+   "new": "足止め"
+  },
+  {
+   "line": "a50/a50_451_bisenti",
+   "old": "迂回",
+   "new": "回り道"
+  },
+  {
+   "line": "a50/a50_850_captkeyes",
+   "old": "黙れ、伍長",
+   "new": "黙れ、ごちょう"
+  },
+  {
+   "line": "a50/a50_920_cortana",
+   "old": "叱るなり",
+   "new": "怒るなり"
+  },
+  {
+   "line": "a50/a50_950_bisenti",
+   "old": "嘘だ",
+   "new": "うそだ"
+  },
+  {
+   "line": "a50/a50_950_mendoza",
+   "old": "嘘だろ",
+   "new": "うそだろ"
+  },
+  {
+   "line": "HUD: 殺戮レポート",
+   "old": "殺戮",
+   "new": "虐殺"
+  },
+  {
+   "line": "HUD: 牢のドアを開ける",
+   "old": "牢の",
+   "new": "監房の"
+  },
+  {
+   "line": "b30/b30_031_fitzgerald",
+   "old": "嬉しい",
+   "new": "うれしい"
+  },
+  {
+   "line": "b30/b30_100_bisenti",
+   "old": "迂回",
+   "new": "回り道"
+  },
+  {
+   "line": "HUD: 殺戮レポート",
+   "old": "殺戮",
+   "new": "虐殺"
+  },
+  {
+   "line": "b40/b40_extract_130_cortana",
+   "old": "怯えている",
+   "new": "こわがっている"
+  },
+  {
+   "line": "b40/b40_150_bisenti",
+   "old": "嬉しいです",
+   "new": "うれしいです"
+  },
+  {
+   "line": "b40/b40_150_fitzgerald",
+   "old": "嬉しいですよ",
+   "new": "うれしいですよ"
+  },
+  {
+   "line": "b40/b40_240_mendoza",
+   "old": "全員一蓮托生だ",
+   "new": "全員、運命共同体だ"
+  },
+  {
+   "line": "b40/b40_450_bisenti",
+   "old": "釘付け",
+   "new": "足止め"
+  },
+  {
+   "line": "b40/b40_450_fitzgerald",
+   "old": "釘付け",
+   "new": "足止め"
+  },
+  {
+   "line": "HUD: 殺戮レポート",
+   "old": "殺戮",
+   "new": "虐殺"
+  },
+  {
+   "line": "c10/sgt13",
+   "old": "伍長！聞こえるか",
+   "new": "ごちょう！聞こえるか"
+  },
+  {
+   "line": "HUD: 殺戮レポート",
+   "old": "殺戮",
+   "new": "虐殺"
+  },
+  {
+   "line": "c20/c20_flavor_010_monitor",
+   "old": "喰らい尽くす",
+   "new": "食い尽くす"
+  },
+  {
+   "line": "c20/c20_flavor_020_monitor",
+   "old": "喰らう",
+   "new": "食べる"
+  },
+  {
+   "line": "c20/c20_190_monitor",
+   "old": "嬉しいぞ",
+   "new": "うれしいぞ"
+  },
+  {
+   "line": "c20/c20_flavor_060_monitor",
+   "old": "喰らう",
+   "new": "食べる"
+  },
+  {
+   "line": "c20/c20_flavor_150_monitor",
+   "old": "執拗に",
+   "new": "しつこく"
+  },
+  {
+   "line": "HUD: 殺戮レポート",
+   "old": "殺戮",
+   "new": "虐殺"
+  },
+  {
+   "line": "HUD: 殺戮レポート",
+   "old": "殺戮",
+   "new": "虐殺"
+  },
+  {
+   "line": "d20/d20_030_cortana",
+   "old": "溜まり",
+   "new": "水たまり"
+  },
+  {
+   "line": "HUD: 殺戮レポート",
+   "old": "殺戮",
+   "new": "虐殺"
+  },
+  {
+   "line": "d40/cor_21",
+   "old": "塵とこだまだけ",
+   "new": "ちりとこだまだけ"
+  },
+  {
+   "line": "HUD: 殺戮レポート",
+   "old": "殺戮",
+   "new": "虐殺"
+  }
+ ],
+ "forms": [
+  {
+   "old": "嘘はついていない",
+   "new": "うそはついていない",
+   "uses": 1
+  },
+  {
+   "old": "伍長！聞こえるか",
+   "new": "ごちょう！聞こえるか",
+   "uses": 1
+  },
+  {
+   "old": "全員一蓮托生だ",
+   "new": "全員、運命共同体だ",
+   "uses": 1
+  },
+  {
+   "old": "塵とこだまだけ",
+   "new": "ちりとこだまだけ",
+   "uses": 1
+  },
+  {
+   "old": "晒されている",
+   "new": "さらされている",
+   "uses": 1
+  },
+  {
+   "old": "砦のあいだの",
+   "new": "要塞のあいだの",
+   "uses": 1
+  },
+  {
+   "old": "何かが叩いた",
+   "new": "何かがノックした",
+   "uses": 1
+  },
+  {
+   "old": "唸り音はない",
+   "new": "低い音はない",
+   "uses": 1
+  },
+  {
+   "old": "嬉しいですよ",
+   "new": "うれしいですよ",
+   "uses": 1
+  },
+  {
+   "old": "喰らい尽くす",
+   "new": "食い尽くす",
+   "uses": 1
+  },
+  {
+   "old": "埠頭作業員",
+   "new": "港の作業員",
+   "uses": 1
+  },
+  {
+   "old": "釘のように",
+   "new": "鉄のように",
+   "uses": 2
+  },
+  {
+   "old": "叩いている",
+   "new": "打っている",
+   "uses": 1
+  },
+  {
+   "old": "剥がさない",
+   "new": "取り外さない",
+   "uses": 1
+  },
+  {
+   "old": "私は叩いた",
+   "new": "私は打った",
+   "uses": 1
+  },
+  {
+   "old": "唸りながら",
+   "new": "響きながら",
+   "uses": 1
+  },
+  {
+   "old": "唸っている",
+   "new": "響いている",
+   "uses": 1
+  },
+  {
+   "old": "叩き割れる",
+   "new": "壊せる",
+   "uses": 1
+  },
+  {
+   "old": "嬉しいです",
+   "new": "うれしいです",
+   "uses": 2
+  },
+  {
+   "old": "黙れ、伍長",
+   "new": "黙れ、ごちょう",
+   "uses": 1
+  },
+  {
+   "old": "怯えている",
+   "new": "こわがっている",
+   "uses": 1
+  },
+  {
+   "old": "前哨基地",
+   "new": "前進基地",
+   "uses": 5
+  },
+  {
+   "old": "と伍長が",
+   "new": "とごちょうが",
+   "uses": 1
+  },
+  {
+   "old": "棘があり",
+   "new": "とげがあり",
+   "uses": 1
+  },
+  {
+   "old": "偲ばれる",
+   "new": "思い出される",
+   "uses": 1
+  },
+  {
+   "old": "剥がしに",
+   "new": "取り外しに",
+   "uses": 1
+  },
+  {
+   "old": "伍長階級",
+   "new": "ランク",
+   "uses": 3
+  },
+  {
+   "old": "指で叩く",
+   "new": "指で触る",
+   "uses": 1
+  },
+  {
+   "old": "掴まって",
+   "new": "つかまって",
+   "uses": 1
+  },
+  {
+   "old": "掴まえた",
+   "new": "捕まえた",
+   "uses": 2
+  },
+  {
+   "old": "喋らない",
+   "new": "話さない",
+   "uses": 1
+  },
+  {
+   "old": "砦はまだ",
+   "new": "要塞はまだ",
+   "uses": 1
+  },
+  {
+   "old": "塵がその",
+   "new": "ちりがその",
+   "uses": 1
+  },
+  {
+   "old": "偵察哨戒",
+   "new": "偵察隊",
+   "uses": 1
+  },
+  {
+   "old": "嬉しいぞ",
+   "new": "うれしいぞ",
+   "uses": 2
+  },
+  {
+   "old": "繋いでる",
+   "new": "つないでる",
+   "uses": 1
+  },
+  {
+   "old": "叱るなり",
+   "new": "怒るなり",
+   "uses": 1
+  },
+  {
+   "old": "錆びた",
+   "new": "さびびた",
+   "uses": 1
+  },
+  {
+   "old": "怯えて",
+   "new": "こわがって",
+   "uses": 1
+  },
+  {
+   "old": "噛めば",
+   "new": "食べたら",
+   "uses": 1
+  },
+  {
+   "old": "怯えた",
+   "new": "こわがった",
+   "uses": 1
+  },
+  {
+   "old": "樟脳玉",
+   "new": "防虫玉",
+   "uses": 1
+  },
+  {
+   "old": "釘付け",
+   "new": "足止め",
+   "uses": 6
+  },
+  {
+   "old": "叩いて",
+   "new": "打って",
+   "uses": 1
+  },
+  {
+   "old": "掴まれ",
+   "new": "つかまれ",
+   "uses": 7
+  },
+  {
+   "old": "元兵站",
+   "new": "元補給係",
+   "uses": 1
+  },
+  {
+   "old": "噂では",
+   "new": "うわさでは",
+   "uses": 1
+  },
+  {
+   "old": "落伍者",
+   "new": "残党",
+   "uses": 1
+  },
+  {
+   "old": "嬉しい",
+   "new": "うれしい",
+   "uses": 2
+  },
+  {
+   "old": "嘘だろ",
+   "new": "うそだろ",
+   "uses": 2
+  },
+  {
+   "old": "詫びる",
+   "new": "謝る",
+   "uses": 1
+  },
+  {
+   "old": "掴んだ",
+   "new": "握った",
+   "uses": 1
+  },
+  {
+   "old": "手榴弾",
+   "new": "手投げ弾",
+   "uses": 1
+  },
+  {
+   "old": "唸りが",
+   "new": "音が",
+   "uses": 1
+  },
+  {
+   "old": "叩くぞ",
+   "new": "攻撃するぞ",
+   "uses": 1
+  },
+  {
+   "old": "喰らう",
+   "new": "食べる",
+   "uses": 2
+  },
+  {
+   "old": "執拗に",
+   "new": "しつこく",
+   "uses": 1
+  },
+  {
+   "old": "溜まり",
+   "new": "水たまり",
+   "uses": 1
+  },
+  {
+   "old": "蘇生",
+   "new": "復活",
+   "uses": 12
+  },
+  {
+   "old": "廃墟",
+   "new": "荒れ地",
+   "uses": 1
+  },
+  {
+   "old": "砂埃",
+   "new": "砂ぼこり",
+   "uses": 2
+  },
+  {
+   "old": "竿を",
+   "new": "ロッドを",
+   "uses": 1
+  },
+  {
+   "old": "瓦礫",
+   "new": "がれき",
+   "uses": 6
+  },
+  {
+   "old": "窪地",
+   "new": "くぼ地",
+   "uses": 4
+  },
+  {
+   "old": "嘘は",
+   "new": "うそは",
+   "uses": 1
+  },
+  {
+   "old": "蝋燭",
+   "new": "ろうそく",
+   "uses": 2
+  },
+  {
+   "old": "空挺",
+   "new": "降下",
+   "uses": 1
+  },
+  {
+   "old": "錨を",
+   "new": "アンカーを",
+   "uses": 1
+  },
+  {
+   "old": "殺戮",
+   "new": "虐殺",
+   "uses": 12
+  },
+  {
+   "old": "迂回",
+   "new": "回り道",
+   "uses": 3
+  },
+  {
+   "old": "装填",
+   "new": "リロード",
+   "uses": 2
+  },
+  {
+   "old": "噛み",
+   "new": "食べ",
+   "uses": 1
+  },
+  {
+   "old": "釘を",
+   "new": "くぎを",
+   "uses": 1
+  },
+  {
+   "old": "溢れ",
+   "new": "あふれ",
+   "uses": 1
+  },
+  {
+   "old": "叩き",
+   "new": "打ち",
+   "uses": 1
+  },
+  {
+   "old": "釘は",
+   "new": "くぎは",
+   "uses": 1
+  },
+  {
+   "old": "叩け",
+   "new": "撃て",
+   "uses": 1
+  },
+  {
+   "old": "砦に",
+   "new": "要塞に",
+   "uses": 1
+  },
+  {
+   "old": "叩く",
+   "new": "打つ",
+   "uses": 1
+  },
+  {
+   "old": "喋る",
+   "new": "話す",
+   "uses": 1
+  },
+  {
+   "old": "兵站",
+   "new": "補給",
+   "uses": 2
+  },
+  {
+   "old": "囁き",
+   "new": "ささやき",
+   "uses": 1
+  },
+  {
+   "old": "檻だ",
+   "new": "囲いだ",
+   "uses": 1
+  },
+  {
+   "old": "梁の",
+   "new": "支柱の",
+   "uses": 1
+  },
+  {
+   "old": "復讐",
+   "new": "仕返し",
+   "uses": 2
+  },
+  {
+   "old": "工廠",
+   "new": "工場",
+   "uses": 5
+  },
+  {
+   "old": "軟膏",
+   "new": "薬",
+   "uses": 1
+  },
+  {
+   "old": "靴紐",
+   "new": "靴ひも",
+   "uses": 1
+  },
+  {
+   "old": "繋ぎ",
+   "new": "縫い",
+   "uses": 1
+  },
+  {
+   "old": "砦は",
+   "new": "要塞は",
+   "uses": 2
+  },
+  {
+   "old": "石鹸",
+   "new": "せっけん",
+   "uses": 1
+  },
+  {
+   "old": "唸る",
+   "new": "響く",
+   "uses": 2
+  },
+  {
+   "old": "砦と",
+   "new": "要塞と",
+   "uses": 2
+  },
+  {
+   "old": "霞の",
+   "new": "霧の",
+   "uses": 1
+  },
+  {
+   "old": "綴り",
+   "new": "つづり",
+   "uses": 1
+  },
+  {
+   "old": "安堵",
+   "new": "安心",
+   "uses": 1
+  },
+  {
+   "old": "噂と",
+   "new": "うわさと",
+   "uses": 1
+  },
+  {
+   "old": "砦で",
+   "new": "要塞で",
+   "uses": 1
+  },
+  {
+   "old": "嘘が",
+   "new": "うそが",
+   "uses": 1
+  },
+  {
+   "old": "綺麗",
+   "new": "きれい",
+   "uses": 1
+  },
+  {
+   "old": "鋸は",
+   "new": "ノコギリは",
+   "uses": 1
+  },
+  {
+   "old": "塵が",
+   "new": "ちりが",
+   "uses": 1
+  },
+  {
+   "old": "椀の",
+   "new": "器の",
+   "uses": 1
+  },
+  {
+   "old": "煉獄",
+   "new": "地獄",
+   "uses": 1
+  },
+  {
+   "old": "埠頭",
+   "new": "港",
+   "uses": 1
+  },
+  {
+   "old": "埃を",
+   "new": "汚れを",
+   "uses": 1
+  },
+  {
+   "old": "哨戒",
+   "new": "巡回",
+   "uses": 8
+  },
+  {
+   "old": "牢の",
+   "new": "監房の",
+   "uses": 2
+  },
+  {
+   "old": "嘘だ",
+   "new": "うそだ",
+   "uses": 1
+  },
+  {
+   "old": "竿",
+   "new": "ロッド",
+   "uses": 1
+  },
+  {
+   "old": "砦",
+   "new": "要塞",
+   "uses": 1
+  },
+  {
+   "old": "葦",
+   "new": "草",
+   "uses": 1
+  }
+ ],
+ "levels": {
+  "a10": {
+   "kana": 136,
+   "joyo": 498,
+   "other": 5,
+   "glyphs_before": 644,
+   "glyphs_after": 639,
+   "kb_before": 87.6,
+   "kb_after": 86.9,
+   "new_kana": "",
+   "pool_peak_line": [
+    65,
+    "sgt05"
+   ]
+  },
+  "a30": {
+   "kana": 131,
+   "joyo": 379,
+   "other": 5,
+   "glyphs_before": 518,
+   "glyphs_after": 515,
+   "kb_before": 70.5,
+   "kb_after": 70.1,
+   "new_kana": "",
+   "pool_peak_line": [
+    45,
+    "a30_580_cortana"
+   ]
+  },
+  "a50": {
+   "kana": 128,
+   "joyo": 388,
+   "other": 6,
+   "glyphs_before": 528,
+   "glyphs_after": 522,
+   "kb_before": 71.8,
+   "kb_after": 71.0,
+   "new_kana": "",
+   "pool_peak_line": [
+    43,
+    "a50_prison_090_cortana"
+   ]
+  },
+  "b30": {
+   "kana": 127,
+   "joyo": 308,
+   "other": 5,
+   "glyphs_before": 442,
+   "glyphs_after": 440,
+   "kb_before": 60.1,
+   "kb_after": 59.9,
+   "new_kana": "",
+   "pool_peak_line": [
+    44,
+    "b30_620_cortana"
+   ]
+  },
+  "b40": {
+   "kana": 132,
+   "joyo": 378,
+   "other": 6,
+   "glyphs_before": 519,
+   "glyphs_after": 516,
+   "kb_before": 70.6,
+   "kb_after": 70.2,
+   "new_kana": "",
+   "pool_peak_line": [
+    64,
+    "b40_180_sarge"
+   ]
+  },
+  "c10": {
+   "kana": 128,
+   "joyo": 258,
+   "other": 4,
+   "glyphs_before": 389,
+   "glyphs_after": 390,
+   "kb_before": 52.9,
+   "kb_after": 53.1,
+   "new_kana": "ごょ",
+   "pool_peak_line": [
+    41,
+    "c10_230_pilot"
+   ]
+  },
+  "c20": {
+   "kana": 120,
+   "joyo": 295,
+   "other": 3,
+   "glyphs_before": 420,
+   "glyphs_after": 418,
+   "kb_before": 57.1,
+   "kb_after": 56.9,
+   "new_kana": "",
+   "pool_peak_line": [
+    66,
+    "c20_flavor_130_monitor"
+   ]
+  },
+  "c40": {
+   "kana": 128,
+   "joyo": 349,
+   "other": 5,
+   "glyphs_before": 482,
+   "glyphs_after": 482,
+   "kb_before": 65.6,
+   "kb_after": 65.6,
+   "new_kana": "",
+   "pool_peak_line": [
+    44,
+    "c40_insert_340_monitor"
+   ]
+  },
+  "d20": {
+   "kana": 123,
+   "joyo": 272,
+   "other": 5,
+   "glyphs_before": 400,
+   "glyphs_after": 400,
+   "kb_before": 54.4,
+   "kb_after": 54.4,
+   "new_kana": "",
+   "pool_peak_line": [
+    44,
+    "d20_insert_030_cortana"
+   ]
+  },
+  "d40": {
+   "kana": 134,
+   "joyo": 407,
+   "other": 5,
+   "glyphs_before": 547,
+   "glyphs_after": 546,
+   "kb_before": 74.4,
+   "kb_after": 74.3,
+   "new_kana": "",
+   "pool_peak_line": [
+    67,
+    "d40_250_cortana"
+   ]
+  }
+ },
+ "pause_charset": {
+  "before": 1494,
+  "after": 1431,
+  "menu_glyphs_before": 1360,
+  "menu_glyphs_after": 1302
+ }
+}

@@ -102,7 +102,7 @@ def encode(text, language, what="text"):
     if page == "ja2":   # 2-byte glyph codes, ASCII one byte (tools/lang_strings.py encode_ja); no fold
         ls = _lang_strings()
         try:
-            return ls.encode_ja(text, _ja_charset())
+            return ls.encode_ja(ls.ja_fold(text), _ja_charset())
         except KeyError as e:
             raise SubtitleError(f"{what}: {e.args[0]!r} is not in the ja glyph list") from None
     out = bytearray()
