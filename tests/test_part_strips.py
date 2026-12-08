@@ -17,7 +17,7 @@ SW = [str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_
 
 
 def slice_text():
-    at = SOURCE.index("static inline __attribute__((always_inline)) void part_strip_send(")
+    at = SOURCE.index("static inline __attribute__((always_inline)) uint32_t part_strip_send(")
     end = SOURCE.index("/* #378 MATCAP CACHE (Lead GO 2026-11-15, no look change)")
     return SOURCE[at:end]
 
@@ -67,8 +67,10 @@ class Wiring(unittest.TestCase):
         fn = fn[:fn.index("\n}\n")]
         for name in ("mstrip_put(", "mstrip_close(", "mstrip_send(", "frame_vertices++", "frame_triangles++", "verts_left -", "verts_left >"):
             self.assertNotIn(name, fn)   # the state is local; the globals are written once at the end and around clip_emit
-        self.assertIn("verts_left = vl;   /* clip_emit -> emit sends through the global state */", fn)
-        self.assertIn("vl = verts_left;", fn)
+        self.assertIn("ksma_sqsend_end(sq);   /* clip_emit -> emit sends through KallistiOS's pvr_dr_addr and the global state */\n            verts_left = vl;", fn)
+        self.assertIn("vl = verts_left;\n            sq = ksma_sqsend_begin();", fn)   # the store queue address goes back to KallistiOS round clip_emit
+        self.assertIn("ksma_sqsend_end(sq);\n    verts_left = vl;", fn)
+        self.assertNotIn("pvr_dr_target", fn)
         self.assertIn("mstrip_open = 0;", fn)
 
 

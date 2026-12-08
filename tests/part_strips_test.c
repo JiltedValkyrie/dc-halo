@@ -1,7 +1,9 @@
 /* F-PART-STRIPS-LOCALS: level.c part_strips_fast (extracted into level_slice.h by tests/test_part_strips.py) must send the stream the generic triangle loop of draw_part sends: the same
  * vertices in the same order with the same flags, the same clip_emit calls at the same points, the same verts_left / frame_vertices / frame_triangles afterwards and the strip closed. The
  * reference below is the loop and the mstrip_* helpers as they were before the change (level.c, PERF_NOTES 2026-10-21). Random parts: strips and loose triangles, indices past the vertex count,
- * outcodes with near / guard / plane bits, culled and uncut, a list budget from 3 to 3000 (the budget runs out inside parts). Usage: part_strips_test [mutate]  mutate drops the EOL flag
+ * outcodes with near / guard / plane bits, culled and uncut, a list budget from 3 to 3000 (the budget runs out inside parts). Every record also carries the store queue address its
+ * vertex went to: the fast path keeps that address in a register (ksma_sqsend_begin / _end, stubbed below as KOSMOS Maths defines them) and must hand it back to KallistiOS's pvr_dr_addr
+ * before each clip_emit and at its end, so the two queues keep alternating across both senders. Usage: part_strips_test [mutate]  mutate drops the EOL flag
  * of the fast path's last vertex: the test must then FAIL (exit 0 only if it does). */
 #include <stdint.h>
 #include <stdio.h>
@@ -15,18 +17,30 @@
 #define PVR_CMD_VERTEX_EOL 0xF0000000u
 typedef struct { uint32_t flags; float x, y, z, u, v; uint32_t argb, oargb; } pvr_vertex_t;
 
-typedef struct { uint32_t kind; uint32_t w[8]; } rec_t;   /* kind 0 vertex (flags, argb, oargb, x, y, z, u, v as bits), 1 clip_emit (three xf indices) */
+typedef struct { uint32_t kind; uint32_t addr; uint32_t w[8]; } rec_t;   /* kind 0 vertex (flags, argb, oargb, x, y, z, u, v as bits), 1 clip_emit (three xf indices); addr: the queue address after it */
 static rec_t *rec; static size_t nrec, caprec;
 static int mutate;
 static void push(const rec_t *r) { if (nrec == caprec) { caprec = caprec ? caprec * 2 : 4096; rec = realloc(rec, caprec * sizeof(rec_t)); } rec[nrec++] = *r; }
 static pvr_vertex_t dr_slot;
-static pvr_vertex_t *pvr_dr_target(void) { return &dr_slot; }
+static uint32_t pvr_dr_addr = 0xe0000000u;   /* KallistiOS's store queue address: each vertex flips bit 5 (SQ0 / SQ1) */
+static pvr_vertex_t *pvr_dr_target(void) { pvr_dr_addr ^= 32u; return &dr_slot; }
 static void pvr_dr_commit(pvr_vertex_t *v) {
-    rec_t r; memset(&r, 0, sizeof(r)); r.kind = 0;
+    rec_t r; memset(&r, 0, sizeof(r)); r.kind = 0; r.addr = pvr_dr_addr;
     uint32_t fl = v->flags;
     r.w[0] = fl; r.w[1] = v->argb; r.w[2] = v->oargb;
     memcpy(&r.w[3], &v->x, 4); memcpy(&r.w[4], &v->y, 4); memcpy(&r.w[5], &v->z, 4); memcpy(&r.w[6], &v->u, 4); memcpy(&r.w[7], &v->v, 4);
     push(&r);
+}
+/* ksma_sqsend.h's three calls as the fast path uses them: the address in a register between begin and end, each vertex on the other queue */
+static uint32_t ksma_sqsend_begin(void) { return pvr_dr_addr; }
+static void ksma_sqsend_end(uint32_t sq) { pvr_dr_addr = sq; }
+static uint32_t ksma_sqsend_vtx_oargb(uint32_t sq, uint32_t flags, float x, float y, float z, float u, float v, uint32_t argb, uint32_t oargb) {
+    rec_t r; memset(&r, 0, sizeof(r)); r.kind = 0;
+    sq ^= 32u; r.addr = sq;
+    r.w[0] = flags; r.w[1] = argb; r.w[2] = oargb;
+    memcpy(&r.w[3], &x, 4); memcpy(&r.w[4], &y, 4); memcpy(&r.w[5], &z, 4); memcpy(&r.w[6], &u, 4); memcpy(&r.w[7], &v, 4);
+    push(&r);
+    return sq;
 }
 
 static float *xf, *xf_scr;
@@ -39,6 +53,8 @@ static const uint32_t ta_mod2 = 0;
 
 static void clip_emit(const float *p0, const float *p1, const float *p2) {
     rec_t r; memset(&r, 0, sizeof(r)); r.kind = 1;
+    for (int k = 0; k < 3; k++) (void)pvr_dr_target();   /* emit sends its three vertices through KallistiOS's address */
+    r.addr = pvr_dr_addr;
     r.w[0] = (uint32_t)((p0 - xf) / XF_STRIDE); r.w[1] = (uint32_t)((p1 - xf) / XF_STRIDE); r.w[2] = (uint32_t)((p2 - xf) / XF_STRIDE);
     push(&r);
     verts_left = verts_left > 3 ? verts_left - 3 : 0;   /* what an emitted triangle costs the list */
@@ -130,15 +146,16 @@ int main(int argc, char **argv) {
         const uint32_t budget = urand() % 4 == 0 ? 3 + urand() % 60 : 3 + urand() % 3000;
         const uint32_t fog = urand() % 5 == 0 ? urand() : 0;
 
-        nrec = 0; ship_fog_oargb = fog; verts_left = budget; frame_vertices = frame_triangles = 0; mstrip_open = 0;
+        const uint32_t addr0 = 0xe0000000u | (urand() & 32u);
+        nrec = 0; ship_fog_oargb = fog; verts_left = budget; frame_vertices = frame_triangles = 0; mstrip_open = 0; pvr_dr_addr = addr0;
         ref_loop(idx, ni, nv, cull, reject);
-        const size_t n_ref = nrec; const uint32_t vl_ref = verts_left, fv_ref = frame_vertices, ft_ref = frame_triangles;
+        const size_t n_ref = nrec; const uint32_t vl_ref = verts_left, fv_ref = frame_vertices, ft_ref = frame_triangles, addr_ref = pvr_dr_addr;
         rec_t *ref = malloc((n_ref + 1) * sizeof(rec_t)); memcpy(ref, rec, n_ref * sizeof(rec_t));
-        nrec = 0; ship_fog_oargb = fog; verts_left = budget; frame_vertices = frame_triangles = 0; mstrip_open = 1;   /* the caller zeroed it; fast must leave 0 */
+        nrec = 0; ship_fog_oargb = fog; verts_left = budget; frame_vertices = frame_triangles = 0; mstrip_open = 1; pvr_dr_addr = addr0;   /* the caller zeroed it; fast must leave 0 */
         mstrip_open = 0;
         part_strips_fast(idx, ni, nv, cull, reject);
         if (mutate && nrec) rec[nrec - 1].w[0] ^= 0x10000000u;
-        int same = nrec == n_ref && verts_left == vl_ref && frame_vertices == fv_ref && frame_triangles == ft_ref && mstrip_open == 0 && !memcmp(ref, rec, n_ref * sizeof(rec_t));
+        int same = nrec == n_ref && verts_left == vl_ref && frame_vertices == fv_ref && frame_triangles == ft_ref && mstrip_open == 0 && pvr_dr_addr == addr_ref && !memcmp(ref, rec, n_ref * sizeof(rec_t));
         if (!same) bad++;
         free(ref);
         parts++; sent += (long)n_ref; tris_seen += ft_ref; budget_cut += vl_ref <= 6;

@@ -183,6 +183,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "texanim.h"
 #include <sh4zam/shz_sh4zam.h>
 #include <ksma_xform.h>   /* ksma_xform_vertex32: the BSP position transform with two vertices in flight (xform_positions) */
+#include <ksma_sqsend.h>  /* ksma_sqsend_vtx_oargb: the model strips' vertices straight into the store queue (part_strips_fast) */
 #include "vmu.h"
 #include "rumble.h"
 #include "weapon_shake.h"   /* #173 F-WEAPON-SHAKE: the view kick of each shot (OpenCE player_effects.c camera shake) */
@@ -15259,15 +15260,11 @@ static void wdiag_colour(const model_t *m, const uint8_t *part, int mode, uint32
  * and the loop constants are locals instead of the globals mstrip_put / mstrip_send read and write through memory on every vertex (the SQ store aliases them, so the compiler reloads the xf pointers
  * and `ship_fog_oargb` and does load / add / store on verts_left, frame_vertices and mstrip_open each time). The tests, their order, the strip joins, the clip_emit fallback and the stream sent to the TA are
  * the loop's own (draw_part's generic loop below, which every other case keeps): tests/part_strips_test.c runs both on random parts and compares the streams. */
-static inline __attribute__((always_inline)) void part_strip_send(const float *scr, const float *xfp, const uint32_t *xa, const uint32_t oconst, const uint32_t i, const uint32_t flags) {
+/* The store queue address stays in a register for the whole part (ksma_sqsend_begin / _end, KOSMOS Maths): pvr_dr_target kept it in KallistiOS's global pvr_dr_addr, a load, xor and store
+ * per vertex. The same 32 bytes go to the TA in the same order. */
+static inline __attribute__((always_inline)) uint32_t part_strip_send(uint32_t sq, const float *scr, const float *xfp, const uint32_t *xa, const uint32_t oconst, const uint32_t i, const uint32_t flags) {
     const float *s = &scr[i * 4], *o = &xfp[i * XF_STRIDE];
-    pvr_vertex_t *out = pvr_dr_target();
-    out->flags = flags;
-    out->argb = xa[i];
-    out->oargb = oconst;
-    out->x = s[0]; out->y = s[1]; out->z = s[2];
-    out->u = o[3]; out->v = o[4];
-    pvr_dr_commit(out);
+    return ksma_sqsend_vtx_oargb(sq, flags, s[0], s[1], s[2], o[3], o[4], xa[i], oconst);
 }
 LEVEL_HOT
 static __attribute__((noinline)) void part_strips_fast(const uint16_t *idx, const uint32_t index_count, const uint32_t vertex_count, const int cull, const uint8_t reject) {
@@ -15277,6 +15274,7 @@ static __attribute__((noinline)) void part_strips_fast(const uint16_t *idx, cons
     const uint32_t oconst = ship_fog_oargb;
     uint32_t vl = verts_left, nverts = 0, ntris = 0, s1 = UINT32_MAX, s2 = UINT32_MAX, pend = 0;
     int open = 0;
+    uint32_t sq = ksma_sqsend_begin();
     for (uint32_t i = 0; i + 2 < index_count && vl > 6; i += 3) {
         const uint32_t a = idx[i], b = idx[i + 1], cc = idx[i + 2];
         if (a >= vertex_count || b >= vertex_count || cc >= vertex_count)
@@ -15294,27 +15292,30 @@ static __attribute__((noinline)) void part_strips_fast(const uint16_t *idx, cons
                 else if ((a == s1 && cc == s2) || (a == s2 && cc == s1)) next = b;
             }
             if (next != UINT32_MAX) {
-                if (open) part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX);
+                if (open) sq = part_strip_send(sq, scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX);
                 pend = next; open = 1; vl = vl > 1u ? vl - 1u : 0; nverts++;
                 s1 = s2; s2 = next;
             } else {
-                if (open) { part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX_EOL); open = 0; }
+                if (open) { sq = part_strip_send(sq, scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX_EOL); open = 0; }
                 pend = a; open = 1; vl = vl > 1u ? vl - 1u : 0; nverts++;
-                part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX);
+                sq = part_strip_send(sq, scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX);
                 pend = b; vl = vl > 1u ? vl - 1u : 0; nverts++;
-                part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX);
+                sq = part_strip_send(sq, scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX);
                 pend = cc; vl = vl > 1u ? vl - 1u : 0; nverts++;
                 s1 = b; s2 = cc;
             }
             ntris++;
         } else {
-            if (open) { part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX_EOL); open = 0; }
-            verts_left = vl;   /* clip_emit -> emit sends through the global state */
+            if (open) { sq = part_strip_send(sq, scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX_EOL); open = 0; }
+            ksma_sqsend_end(sq);   /* clip_emit -> emit sends through KallistiOS's pvr_dr_addr and the global state */
+            verts_left = vl;
             clip_emit(&xfp[a * XF_STRIDE], &xfp[b * XF_STRIDE], &xfp[cc * XF_STRIDE]);
             vl = verts_left;
+            sq = ksma_sqsend_begin();
         }
     }
-    if (open) part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX_EOL);
+    if (open) sq = part_strip_send(sq, scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX_EOL);
+    ksma_sqsend_end(sq);
     verts_left = vl;
     frame_vertices += nverts;
     frame_triangles += ntris;
