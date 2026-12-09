@@ -900,6 +900,8 @@ class ReuseGate(unittest.TestCase):
 
     def test_the_real_check_reads_a_real_record(self):
         """No record, an unfinished one, and a record of another fingerprint: the real bake_reuse.check refuses each through the gate (the real tree's data and scripts, a temp built folder)."""
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import bake_reuse
         with tempfile.TemporaryDirectory() as tmp:
             built = Path(tmp) / "built"
             disc = self.disc(tmp, campaign=("a10",), mp=("ratrace",))
@@ -908,7 +910,7 @@ class ReuseGate(unittest.TestCase):
             self.assertIn("ratrace: bake_reuse.json says the bake is not current (no reuse record yet)", bad[0])
             (built / "ratrace" / "bake_reuse.json").write_text(json.dumps({"version": 1, "complete": False}), encoding="utf-8")
             self.assertIn("record incomplete or from another version", vbi.reuse_problems(disc, built, ROOT, True)[0][0])
-            (built / "ratrace" / "bake_reuse.json").write_text(json.dumps({"version": 1, "complete": True, "stamp": "0000", "parts": {"version": 1}, "folder": {}}), encoding="utf-8")
+            (built / "ratrace" / "bake_reuse.json").write_text(json.dumps({"version": 1, "complete": True, "stamp": "0000", "parts": {"version": 1, "rules": bake_reuse.rules_part()}, "folder": {}}), encoding="utf-8")   # today's rules: the steps are the first part that moved
             self.assertIn("(steps changed:", vbi.reuse_problems(disc, built, ROOT, True)[0][0])   # another fingerprint: the first part that moved is named
 
     def test_the_status_switch_prints_each_verdict_and_never_refuses(self):
