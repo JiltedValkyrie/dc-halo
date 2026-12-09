@@ -182,7 +182,13 @@ FLYCAST_CONSOLE_CONFIG = "config:Debug.SerialConsoleEnabled=yes"
 PE_SUBSYSTEM_CONSOLE = 3
 CREATE_NO_WINDOW = 0x08000000
 # config.local flags that are not paths: no settings row, no doctor line (the same idea as UPDATE_KEYS)
-OPTION_KEYS = ("FLYCAST_CONSOLE", "FLYCAST_KM", "BAKE_RESERVE_THREADS", "LAST_BUILD_SECONDS", "LAST_BUILD_CORES")   # the last three: launcher_cores.py (cores a build may use, the last build's time and cores)
+OPTION_KEYS = ("FLYCAST_CONSOLE", "FLYCAST_KM", "BAKE_RESERVE_THREADS", "LAST_BUILD_SECONDS", "LAST_BUILD_CORES",   # the last three: launcher_cores.py (cores a build may use, the last build's time and cores)
+               "GDEMU_COVER", "GDMENU_DIR")   # F-GDEMU-COVER: the cover the Play page writes (NA, EU, JP) and GDMENU Card Manager's folder
+# F-GDEMU-COVER: openMenu on a GDemu finds a disc's art by its product number alone, so the player picks one of the three box covers and the
+# launcher writes it into GDMENU Card Manager's menu databases (tools/gdemu_cover.py, run with the build Python: it needs Pillow).
+COVER_TOOL = ROOT / "tools" / "gdemu_cover.py"
+COVER_REGIONS = ("NA", "EU", "JP")   # NA first: the default until the player picks another (the pick is saved as GDEMU_COVER)
+COVER_MODES = ("emulator", "gdemu")   # the ways of playing whose Play page offers the cover
 HALO_MCC_URL = "https://www.halowaypoint.com/halo-the-master-chief-collection"
 STEAM_MCC_URL = "https://store.steampowered.com/app/976730/Halo_The_Master_Chief_Collection/"
 HALO2_REQUIRED = ("HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; "
@@ -1559,6 +1565,29 @@ def built_images(cfg):
     if content == "both" and FULL_IMAGE_READY:
         return [built_image(cfg, "both")]
     return ([built_image(cfg, "campaign")] if campaign else []) + ([built_image(cfg, "multiplayer")] if multiplayer else [])
+
+
+def gdmenu_menu_data(folder):
+    """openMenu's menu_data folder for a picked folder: GDMENU Card Manager's own folder (tools/openMenu/menu_data inside it) or menu_data
+    itself; None when it is neither."""
+    if not folder:
+        return None
+    folder = Path(str(folder).strip().strip('"'))
+    for cand in (folder / "tools" / "openMenu" / "menu_data", folder):
+        if cand.is_dir() and cand.name.lower() == "menu_data":
+            return cand
+    return None
+
+
+def write_gdemu_cover(cfg, region, menu_data, run=subprocess.run):
+    """(ok, text): tools/gdemu_cover.py with the build Python, no console window. The backups go to <output folder>/gdemu-cover-backup."""
+    backup = Path(cfg.get("DC_OUT") or ROOT / "out") / "gdemu-cover-backup"
+    argv = [build_python(), str(COVER_TOOL), "--region", region, "--menu-data", str(menu_data), "--backup", str(backup)]
+    try:
+        r = run(argv, capture_output=True, text=True, cwd=ROOT, timeout=120, creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, f"Cover not written: {e}"
+    return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr or r.stdout).strip()
 
 
 def image_built(path, now=None):

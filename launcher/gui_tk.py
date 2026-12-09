@@ -246,6 +246,8 @@ class TkView:
             return filedialog.askopenfilename(title="Your Xbox disc image", filetypes=[("Disc image", "*.iso *.xiso"), ("All files", "*.*")]) or ""
         if kind == "image":
             return filedialog.askopenfilename(title="Bootable Dreamcast image", initialdir=initial, filetypes=[("Dreamcast images", "*.cdi *.gdi"), ("All files", "*.*")]) or ""
+        if kind == "gdmenu":
+            return filedialog.askdirectory(title="GDMENU Card Manager folder", initialdir=initial) or ""
         if kind in ("file", "exe"):
             return filedialog.askopenfilename(initialdir=initial) or ""
         return filedialog.askdirectory(initialdir=initial) or ""
@@ -497,6 +499,7 @@ class TkView:
             self._label(f, m["line"], fg="SEC").place(x=px(GUTTER), y=px(96))
             self._button(f, m["button"], lambda: self.select_page("build")).place(x=px(GUTTER), y=px(150))
             self._link(f, m["other"], c.browse_image).place(x=px(GUTTER), y=px(216))
+            self._cover(f, m, 262)
             return
         if m["state"] == "ready":
             self._emulator_menu(f, m).place(x=px(GUTTER), y=px(150))
@@ -504,6 +507,7 @@ class TkView:
             self._toggle(f, "Play with keyboard and mouse", m["km"]["on"], lambda: c.set_km(not m["km"]["on"]), enabled=m["km"]["enabled"]).place(x=px(GUTTER), y=px(208))
             self._button(f, m["button"], c.launch, enabled=m["enabled"]).place(x=px(GUTTER), y=px(232))
             self._link(f, m["other"], c.browse_image).place(x=px(GUTTER), y=px(298))
+            self._cover(f, m, 344)
             return
         self._label(f, m["line"], fg="SEC").place(x=px(GUTTER), y=px(140))
         self._button(f, m["button"], c.open_output).place(x=px(GUTTER), y=px(180))
@@ -512,6 +516,20 @@ class TkView:
         else:
             self._label(f, m["note"], fg="TXT").place(x=px(GUTTER), y=px(244))
         self._link(f, m["other"], c.browse_image).place(x=px(GUTTER), y=px(290))
+        self._cover(f, m, 336)
+
+    def _cover(self, f, m, y):
+        """F-GDEMU-COVER: the GDemu menu's cover, NA / EU / JP as the Build page's Content row, and the link that writes it."""
+        cov = m.get("cover")
+        if not cov:
+            return
+        px, c = self.px, self.c
+        self._label(f, cov["title"], font="small", fg="SEC").place(x=px(GUTTER), y=px(y))
+        row = tk.Frame(f, bg=PAL["PAGE"])
+        row.place(x=px(GUTTER), y=px(y + 20))
+        for key, label in cov["options"]:
+            self._radio(row, label, key == cov["selected"], lambda k=key: c.set_setting("GDEMU_COVER", k)).pack(side="left", padx=(0, px(34)))
+        self._link(f, cov["link"], c.write_cover).place(x=px(GUTTER), y=px(y + 52))
 
     def _emulator_menu(self, parent, m):
         """'Flycast v' with a hairline: the emulator Play starts; a click opens the three choices."""

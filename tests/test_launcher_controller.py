@@ -79,6 +79,8 @@ def make_logic(**over):
         checklist=steps_for, next_step=lambda s: next((x for x in s if not x["ok"]), None), play_mode=lambda c: c.get("PLAY_MODE") or "emulator",
         build_content=lambda c: "campaign", newest_build=lambda cfg: (Path("out/halo-new.cdi"), "Newest build selected."), image_built=lambda p: "built " + p,
         console_allowed=lambda c: True, installed_values=lambda old, new, fields: {}, offer_missing=lambda c, ask: None, run_installer=lambda name, c, ask: 0,
+        COVER_MODES=("emulator", "gdemu"), COVER_REGIONS=("NA", "EU", "JP"), gdmenu_menu_data=lambda folder: Path(folder) / "menu_data" if folder and "GDMENU" in str(folder) else None,
+        write_gdemu_cover=lambda cfg, region, md: (True, f"Wrote the {region} cover."),
         cmd_repos=lambda _, ask: None, emulator_exe=lambda c, e: "exe", pick_emulator=lambda c: "flycast", launch_image=lambda c, image, which: SimpleNamespace(poll=lambda: None),
         update_check_due=lambda cfg, now, boot: True, remember_update_values=lambda **v: disk.update({k: str(x) for k, x in v.items()}), check_for_update=lambda: 3,
         failing_requirements=lambda c: [], run_update=lambda before: {"ok": True, "message": "Updated.", "added": []},
@@ -257,6 +259,37 @@ class Models(unittest.TestCase):
             self.assertEqual((m["button"], m["note"]), ("OPEN IMAGE FOLDER", "Your image is in the output folder."))
             em = next(r for r in c.setup_model()["rows"] if r["id"] == "emulator")
             self.assertEqual(em["detail"], "Skipped: build only.")
+
+    def test_gdemu_cover_pick_and_write(self):   # F-GDEMU-COVER
+        c, ui, L = make()
+        self.assertEqual(c.play_model()["cover"]["options"], [("NA", "NA"), ("EU", "EU"), ("JP", "JP")])
+        self.assertEqual(c.play_model()["cover"]["selected"], "NA")                    # NA until the player picks another
+        c.values["PLAY_MODE"] = "gdrom"
+        self.assertNotIn("cover", c.play_model())                                      # GD-ROM and Just build: no openMenu cover
+        c.values["PLAY_MODE"] = "gdemu"
+        c.set_setting("GDEMU_COVER", "JP")
+        self.assertIn("GDEMU_COVER", L.saved[-1]["edited"].split(","))                # the pick is saved to config.local as it changes
+        self.assertEqual(c.play_model()["cover"]["selected"], "JP")
+        written = []
+        L.write_gdemu_cover = lambda cfg, region, md: (written.append((region, md)), (True, "ok"))[1]
+        c.write_cover()                                                                # no folder picked: nothing written
+        self.assertEqual((ui.names("pick")[-1], written), (("pick", "gdmenu", "GDMENU_DIR"), []))
+        ui.picks[("gdmenu", "GDMENU_DIR")] = "D:/Other"
+        c.write_cover()                                                                # not the Card Manager: an error, nothing written
+        self.assertEqual((ui.names("error")[-1][1], written), ("Cover", []))
+        ui.picks[("gdmenu", "GDMENU_DIR")] = "D:/GDMENU"
+        ui.answers["Cover"] = False
+        c.write_cover()                                                                # the question answered No
+        self.assertEqual((L.saved[-1]["GDMENU_DIR"], written), ("D:/GDMENU", []))
+        ui.answers["Cover"] = True
+        picks = len(ui.names("pick"))
+        c.write_cover()                                                                # the saved folder: no second pick
+        self.assertEqual(written, [("JP", Path("D:/GDMENU") / "menu_data")])
+        self.assertEqual(len(ui.names("pick")), picks)
+        self.assertEqual(ui.names("info")[-1], ("info", "Cover", "ok"))
+        L.write_gdemu_cover = lambda cfg, region, md: (False, "Cover not written: x")
+        c.write_cover()
+        self.assertEqual(ui.names("error")[-1], ("error", "Cover", "Cover not written: x"))
 
     def test_settings_groups_and_the_serial_log_folder(self):
         c, ui, L = make()

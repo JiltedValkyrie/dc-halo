@@ -37,7 +37,7 @@ One quiet window, four pages on the left rail: **PLAY**, **BUILD**, **SETUP**, *
 
 ![Launcher: the BUILD page, content and cores chosen, BUILD ready](docs/images/launcher-build.png)
 
-**PLAY** shows the newest image and one big **PLAY** button; for GDemu, GD-ROM and Just build it opens the folder with the image. **SETTINGS** lists every saved path by name and can check them all again.
+**PLAY** shows the newest image and one big **PLAY** button; for GDemu, GD-ROM and Just build it opens the folder with the image. With Emulator or GDemu it also offers the cover the GDemu menu shows (NA, EU or JP) and writes it into GDMENU Card Manager ([docs/BUILD.md](docs/BUILD.md)). **SETTINGS** lists every saved path by name and can check them all again.
 
 ![Launcher with everything ready: PLAY is next](docs/images/launcher-start-ready.png)
 

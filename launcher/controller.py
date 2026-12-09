@@ -179,6 +179,9 @@ class Controller:
         have = bool(image and image.is_file())
         m = {"mode": mode, "playing": self.playing(), "console": {"on": self.console, "enabled": bool(L.console_allowed(c))},
              "km": {"on": self.km, "enabled": bool(L.console_allowed(c))}, "other": "Other image..."}
+        if mode in L.COVER_MODES:   # F-GDEMU-COVER: one product number, one cover in openMenu: the player picks which
+            m["cover"] = {"title": "Cover in the GDemu menu", "options": [(r, r) for r in L.COVER_REGIONS], "selected": self.cover_region(c),
+                          "link": "Write it to GDMENU Card Manager"}
         if not have:
             m.update(state="noimage", title="No image yet", line="Build one to play.", button="BUILD", action="build", link=None)
             return m
@@ -367,6 +370,35 @@ class Controller:
         self.ui.say(out.getvalue())
         self.ui.show_log(True)
         self.ui.refresh()
+
+    # ---- the GDemu menu's cover (F-GDEMU-COVER, tools/gdemu_cover.py) ----------------------------------------------------
+    def cover_region(self, cfg=None):
+        """The saved pick (GDEMU_COVER, saved as the radio changes); NA until one is picked."""
+        value = ((cfg or self.current()).get("GDEMU_COVER") or "").upper()
+        return value if value in self.L.COVER_REGIONS else self.L.COVER_REGIONS[0]
+
+    def write_cover(self):
+        """Writes the picked cover into GDMENU Card Manager's menu files. Asks for the Card Manager's folder the first time (saved as GDMENU_DIR)."""
+        L = self.L
+        region = self.cover_region()
+        menu_data = L.gdmenu_menu_data(self.file_cfg.get("GDMENU_DIR"))
+        if menu_data is None:
+            picked = self.ui.pick("gdmenu", "GDMENU_DIR", self.file_cfg.get("GDMENU_DIR") or str(L.ROOT.parent))
+            if not picked:
+                return
+            menu_data = L.gdmenu_menu_data(picked)
+            if menu_data is None:
+                self.ui.error("Cover", "That folder is not GDMENU Card Manager: it has no tools\\openMenu\\menu_data folder.")
+                return
+            c = L.load_file()
+            c["GDMENU_DIR"] = picked
+            L.save(c)
+            self.file_cfg = L.load_file()
+        if not self.ui.yes_no("Cover", f"Write the {region} cover into GDMENU Card Manager? Its three menu files are backed up first."):
+            return
+        ok, text = L.write_gdemu_cover(self.current(), region, menu_data)
+        (self.ui.info if ok else self.ui.error)("Cover", text)
+        self.set_status(f"{region} cover written. Rebuild the card's menu in GDMENU Card Manager." if ok else "Cover not written.")
 
     def open_output(self):
         folder = Path(self.values.get("DC_OUT", "").strip() or self.L.ROOT / "out")
