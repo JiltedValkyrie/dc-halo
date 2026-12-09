@@ -1,7 +1,8 @@
 """The disc's cover in the openMenu launcher on a GDemu: writes the NA, EU or JP box art into GDMENU Card Manager's menu databases.
 
-openMenu reads no picture from the disc. It finds a disc's art in three database files by the disc's product number (HALODCE001, the
-Makefile's mkdcdisc -s), so one product number has one cover and the player picks which. GDMENU Card Manager copies the three files from
+openMenu reads no picture from the disc. It finds a disc's art in three database files by the disc's product number (mkdcdisc -s), so
+one product number has one cover. Each region writes under its own disc's number (DISC_KEYS: NA HALODCE001, EU HALODCE002), so one
+card can hold both discs, each with its cover; JP has no disc yet and writes under HALODCE001. GDMENU Card Manager copies the three files from
 its tools/openMenu/menu_data folder onto the SD card each time it rebuilds the card's menu:
 
   BOX_EX.DAT    box pictures, 256 x 256
@@ -34,8 +35,11 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-KEY = "HALODCE001"          # the Makefile's mkdcdisc -s; openMenu's key is the product number without dashes
 REGIONS = ("NA", "EU", "JP")
+# openMenu's key is the disc's product number (mkdcdisc -s) without dashes. NA: the Makefile's HALODCE001. EU: HALODCE002, the EU copy of an
+# image packed again with its own number and the EU cover inside (docs/BUILDS.md). JP has no disc of its own yet: it writes under HALODCE001
+# and so replaces the NA cover on the US disc until a JP disc gets a number.
+DISC_KEYS = {"NA": "HALODCE001", "EU": "HALODCE002", "JP": "HALODCE001"}
 FILES = ("BOX_EX.DAT", "ICON_EX.DAT", "META.DAT")
 BOX_SIDE, ICON_SIDE = 256, 128
 GBIX_INDEX = 1001           # the global index openMenu's own art carries
@@ -156,20 +160,20 @@ def backup(bases, backup_root, stamp=None):
     return folder
 
 
-def merged(bases, picture):
-    """{name: new bytes}: each database with this disc's entry added or replaced."""
+def merged(bases, picture, key):
+    """{name: new bytes}: each database with the entry `key` (a disc's product number) added or replaced."""
     out = {}
     for name, side in (("BOX_EX.DAT", BOX_SIDE), ("ICON_EX.DAT", ICON_SIDE)):
         blob = to_pvr(scaled(picture, side))
         chunk, entries = dat_parse(bases[name], name)
         if chunk != len(blob):
             raise CoverError(f"{name} holds entries of {chunk} bytes; a {side} x {side} texture is {len(blob)}")
-        entries[KEY] = blob
+        entries[key] = blob
         out[name] = dat_bytes(chunk, entries)
     chunk, entries = dat_parse(bases["META.DAT"], "META.DAT")
     if chunk != META_BYTES:
         raise CoverError(f"META.DAT holds records of {chunk} bytes, not {META_BYTES}")
-    entries.setdefault(KEY, meta_record())
+    entries.setdefault(key, meta_record())
     out["META.DAT"] = dat_bytes(chunk, entries)
     return out
 
@@ -185,7 +189,8 @@ def write_cover(region, menu_data, backup_root, source_folder=None, stamp=None):
         raise CoverError(f"no {region} cover picture: {picture.name} is not in {picture.parent}. The covers are {names} in that folder; they are not in git")
     menu_data = Path(menu_data)
     bases = read_bases(menu_data)
-    new = merged(bases, picture)   # everything that can fail on the picture or the databases fails here, before anything is written
+    key = DISC_KEYS[region]
+    new = merged(bases, picture, key)   # everything that can fail on the picture or the databases fails here, before anything is written
     saved = backup(bases, backup_root, stamp)
     try:
         for name, blob in new.items():
@@ -195,7 +200,7 @@ def write_cover(region, menu_data, backup_root, source_folder=None, stamp=None):
     except OSError as e:
         raise CoverError(f"{e}. The old files are in {saved}: copy them back into {menu_data}") from e
     counts = {name: len(dat_parse(blob, name)[1]) for name, blob in new.items()}
-    return [f"Wrote the {region} cover for {KEY} into {menu_data}.",
+    return [f"Wrote the {region} cover for the disc {key} into {menu_data}.",
             "Entries: " + ", ".join(f"{n} {counts[n]}" for n in FILES) + ".",
             f"Backup of the old files: {saved}",
             "Rebuild the card's menu in GDMENU Card Manager to put it on the SD card."]

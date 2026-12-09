@@ -21,6 +21,7 @@ def load(name, path):
 
 cover = load("gdemu_cover", ROOT / "tools/gdemu_cover.py")
 OTHER = "T1234N"   # another disc's entry the Card Manager already holds
+NA_KEY, EU_KEY = cover.DISC_KEYS["NA"], cover.DISC_KEYS["EU"]
 
 
 def picture(path, size=1080, mode="RGB"):
@@ -94,29 +95,29 @@ class Write(unittest.TestCase):
         for name in cover.FILES:
             self.assertEqual((self.back / "1" / name).read_bytes(), old[name])          # the backup is the old file, byte for byte
             chunk, entries = cover.dat_parse((self.menu / name).read_bytes(), name)
-            self.assertEqual(list(entries), [OTHER, cover.KEY])
+            self.assertEqual(list(entries), [OTHER, NA_KEY])
             self.assertEqual(entries[OTHER], cover.dat_parse(old[name], name)[1][OTHER])   # the other disc's entry untouched
             self.assertFalse((self.menu / (name + ".new")).exists())
-        box = cover.dat_parse((self.menu / "BOX_EX.DAT").read_bytes(), "BOX_EX.DAT")[1][cover.KEY]
+        box = cover.dat_parse((self.menu / "BOX_EX.DAT").read_bytes(), "BOX_EX.DAT")[1][NA_KEY]
         self.assertEqual(box, cover.to_pvr(cover.scaled(self.src / "halo-box-art-NA.png", 256)))
-        meta = cover.dat_parse((self.menu / "META.DAT").read_bytes(), "META.DAT")[1][cover.KEY]
+        meta = cover.dat_parse((self.menu / "META.DAT").read_bytes(), "META.DAT")[1][NA_KEY]
         self.assertEqual(meta[:2], bytes([1, 35]))                                     # one player, 35 blocks
         self.assertIn("Rebuild the card's menu", report[-1])
 
     def test_a_second_write_replaces_this_disc_only_and_keeps_its_meta(self):
         bases(self.menu)
         self.run_cover("1")
-        meta = bytearray(cover.dat_parse((self.menu / "META.DAT").read_bytes(), "META.DAT")[1][cover.KEY])
+        meta = bytearray(cover.dat_parse((self.menu / "META.DAT").read_bytes(), "META.DAT")[1][NA_KEY])
         meta[8:12] = b"Mine"                                                          # the player's own description in the Card Manager
         chunk, entries = cover.dat_parse((self.menu / "META.DAT").read_bytes(), "META.DAT")
-        entries[cover.KEY] = bytes(meta)
+        entries[NA_KEY] = bytes(meta)
         (self.menu / "META.DAT").write_bytes(cover.dat_bytes(chunk, entries))
         picture(self.src / "halo-box-art-NA.png", 300)
         self.run_cover("1")                                                           # the same stamp again: a new folder, the old backup untouched
         self.assertTrue((self.back / "1-2" / "BOX_EX.DAT").is_file())
         for name in cover.FILES:
             self.assertEqual(len(cover.dat_parse((self.menu / name).read_bytes(), name)[1]), 2)
-        self.assertEqual(cover.dat_parse((self.menu / "META.DAT").read_bytes(), "META.DAT")[1][cover.KEY][8:12], b"Mine")
+        self.assertEqual(cover.dat_parse((self.menu / "META.DAT").read_bytes(), "META.DAT")[1][NA_KEY][8:12], b"Mine")
 
     def test_missing_or_empty_base_writes_nothing(self):
         bases(self.menu)
@@ -142,9 +143,25 @@ class Write(unittest.TestCase):
         self.assertFalse(self.back.exists())
         self.assertEqual({n: (self.menu / n).read_bytes() for n in cover.FILES}, old)
 
-    def test_the_key_is_the_discs_product_number(self):
-        self.assertIn('-s "HALODCE001"', (ROOT / "Makefile").read_text(encoding="utf-8"))
-        self.assertEqual(cover.KEY, "HALODCE001")
+    def test_each_region_writes_under_its_own_disc(self):
+        """NA and EU sit side by side on one card; JP (no disc of its own yet) replaces the NA cover under HALODCE001."""
+        bases(self.menu)
+        for region, size in (("EU", 400), ("JP", 300)):
+            picture(self.src / f"halo-box-art-{region}.png", size)
+        box = lambda: cover.dat_parse((self.menu / "BOX_EX.DAT").read_bytes(), "BOX_EX.DAT")[1]
+        pvr = lambda region: cover.to_pvr(cover.scaled(self.src / f"halo-box-art-{region}.png", 256))
+        cover.write_cover("NA", self.menu, self.back, self.src, "1")
+        cover.write_cover("EU", self.menu, self.back, self.src, "2")
+        self.assertEqual(box(), {OTHER: box()[OTHER], NA_KEY: pvr("NA"), EU_KEY: pvr("EU")})
+        for name in cover.FILES:
+            self.assertEqual(list(cover.dat_parse((self.menu / name).read_bytes(), name)[1]), [OTHER, NA_KEY, EU_KEY])
+        cover.write_cover("JP", self.menu, self.back, self.src, "3")
+        self.assertEqual((box()[NA_KEY], box()[EU_KEY]), (pvr("JP"), pvr("EU")))
+
+    def test_the_keys_are_the_discs_product_numbers(self):
+        self.assertEqual(cover.DISC_KEYS, {"NA": "HALODCE001", "EU": "HALODCE002", "JP": "HALODCE001"})
+        self.assertIn('-s "HALODCE001"', (ROOT / "Makefile").read_text(encoding="utf-8"))   # the US disc
+        self.assertIn("HALODCE002", (ROOT / "docs/BUILDS.md").read_text(encoding="utf-8"))   # the EU copy, packed again with its own number
 
 
 class LauncherHelpers(unittest.TestCase):
