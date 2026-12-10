@@ -1,0 +1,321 @@
+"""MULTIPLAYER weapons.bin: the Halo 2 weapon kinds (#530).
+
+The multiplayer ELF (weapon.h WPN_H2_ON 1) reads a weapons.bin with one more weapon kind than the campaign's eight: kinds 0..7 are the campaign guns, kind 8 is the
+first Halo 2 gun (the Battle Rifle), and the vehicle guns follow it. This step takes the weapons.bin that export_weapons.py wrote for a multiplayer map and returns the
+same file with the extra kind added. The campaign weapons.bin is never touched, so it stays byte for byte what it was.
+
+What it adds, for a map that has a Halo 2 gun:
+  - weapon record 8 (wpn_def_t) and its one trigger, projectile, damage effect and melee record, each copied from the pistol's and then set to the Halo 2 values;
+  - the sounds-block entries of the new trigger and projectile, and the new projectile's spatter links (the pistol's);
+  - the Halo 2 row (wpn_h2_t) after the perception rows, header field h2_off: the fire mode, the burst's rounds and its recovery;
+  - the player body's shield and body pools of the Halo 2 Spartan (70 and 45);
+  - every vehicle mount's weapon index moved up by one.
+For a map without a Halo 2 gun, kind 8 is the empty record ("a kind the map does not carry") and the Halo 2 row says burst with no gun.
+
+Damage: the Halo 2 damage effect is copied from the pistol's and its per-material multipliers are replaced from the Halo 2 armor table of the map (h2_weapon.damage_table):
+the multiplier of the damage group against the armor type of the Spartan's shield and body, which the weapons.bin materials cyborg energy shield and cyborg stand for.
+The runtime keeps no armor table: the table is resolved here, once, for every material the player can be struck on (770 B of table that stays out of the heap).
+
+Usage: python tools/assets/mp_h2_weapons.py <weapons.bin in> <weapons.bin out> [--json h2w_<map>.json]
+"""
+import argparse
+import json
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import export_weapons as ew  # noqa: E402
+import h2_weapon  # noqa: E402
+
+NONE = ew.NONE
+H2_KINDS = 1                    # weapon.h WPN_H2_KINDS when WPN_H2_ON is 1
+CE_KINDS = 8                    # weapon.h WPN_CE_TYPES
+WPN_MATERIALS = 33              # weapon.h WPN_MATERIALS
+H2_KIND_BR = CE_KINDS           # weapon.h WPN_H2_BATTLE_RIFLE
+HEADER = "<4s6H5I2H2I5I4HI2H3I2H3fI2H2I2H2I2H" + "2IHH" + "2I"   # v10 header, v11 spatter (u32, u32, u16, u16), v14 percep_off u32, h2_off u32 = 164 B
+HEADER_SIZE = 164
+H2_ROW = "<4B"                  # weapon.h wpn_h2_t: fire_mode, burst_shots, recovery_ticks, pad
+FIRE_MODES = {"auto": 0, "semi": 1, "burst": 2, "charge": 3, "melee": 4}   # weapon.h WPN_H2_*
+LATCHED = 1 << 3                # weapon.h WPN_TRIGGER_LATCHED
+MAT_CYBORG, MAT_CYBORG_SHIELD = 21, 22   # weapon.h WPN_MAT_CYBORG, WPN_MAT_CYBORG_ENERGY_SHIELD
+SPARTAN_BODY_ARMOR_FALLBACK = "hard_metal_thin"
+BLOCKS = ["weapon", "trigger", "grenade", "variant", "item", "projectile", "response", "difficulty", "aifire", "damage", "projdmg", "body", "melee", "vfire", "mount",
+          "sound", "defense", "appear", "tint", "pick", "palette", "spatter_link", "spatter", "percep"]
+HEADER_NAMES = ["magic", "version", "weapon_count", "trigger_count", "grenade_count", "variant_count", "item_count",
+                "weapon_off", "trigger_off", "grenade_off", "variant_off", "item_off", "projectile_count", "response_count", "projectile_off", "response_off",
+                "difficulty_off", "aifire_off", "damage_off", "projdmg_off", "body_off", "damage_count", "body_count", "player_body", "pad",
+                "melee_off", "vehicle_weapon_count", "mount_count", "vfire_off", "mount_off", "sound_off", "vehicle_collision", "pad2", "vcd0", "vcd1", "vcd2",
+                "defense_off", "defense_count", "pad3", "appear_off", "tint_off", "tint_count", "pad4", "pick_off", "palette_off", "palette_count", "pad5",
+                "spatter_link_off", "spatter_off", "spatter_count", "pad6", "percep_off", "h2_off"]
+assert struct.calcsize(HEADER) == HEADER_SIZE, struct.calcsize(HEADER)
+assert len(HEADER_NAMES) == len(struct.unpack(HEADER, bytes(HEADER_SIZE)))
+
+
+def offsets(fmt):
+    """Byte offset of every value of a struct format (little endian, no alignment: the exporter's formats carry their own pad bytes)."""
+    out, at, i = [], 0, 0
+    fmt = fmt.lstrip("<")
+    while i < len(fmt):
+        n = ""
+        while fmt[i].isdigit():
+            n += fmt[i]; i += 1
+        code = fmt[i]; i += 1
+        count = int(n) if n else 1
+        size = struct.calcsize("<" + code)
+        if code == "x":
+            at += count; continue
+        if code == "s":
+            out.append(at); at += count; continue
+        for _ in range(count):
+            out.append(at); at += size
+    return out
+
+
+class Rec:
+    """One fixed-size record as bytes, with get/set of its values by index in the exporter's struct format (decal bytes and padding stay as they are)."""
+    def __init__(self, fmt, data):
+        self.fmt, self.buf, self.off = fmt, bytearray(data), offsets(fmt)
+        assert len(self.buf) >= struct.calcsize(fmt), (len(self.buf), struct.calcsize(fmt))
+
+    def code(self, i):
+        flat = []
+        for n, c in __import__("re").findall(r"(\d*)([A-Za-z])", self.fmt.lstrip("<")):
+            if c == "x":
+                continue
+            flat += [c] * (int(n) if n and c != "s" else 1)
+        return flat[i]
+
+    def get(self, i):
+        c = self.code(i)
+        return struct.unpack_from("<" + c, self.buf, self.off[i])[0]
+
+    def set(self, i, v):
+        struct.pack_into("<" + self.code(i), self.buf, self.off[i], v)
+
+
+# ---- indices into the exporter's formats ----
+W_TAG, W_LABEL, W_FLAGS, W_TYPE, W_SECONDARY, W_TRIGGERS, W_FIRST, W_RECHARGED, W_INITIAL, W_TOTAL_MAX, W_LOADED_MAX, W_RELOADED, W_MAG_FLAGS, W_MAG_COUNT, W_RECOIL = range(15)
+W_FP_MODEL, W_FP_ANIMS, W_HUD, W_PICKUP_SOUND, W_READY, W_OVERHEATED, W_AMMO_EQ, W_AMMO_ROUNDS, W_PICKUP_MSG = range(25, 34)
+W_TICKS, W_SOUNDS, W_MELEE_DAMAGE, W_MODEL, W_ZOOM_LEVELS, W_CHAMBER = 34, 46, 58, 59, 60, 61
+T_FLAGS, T_ROF0, T_ROF1, T_ROF_ACCEL, T_ROF_DECEL, T_MAGAZINE, T_ROUNDS, T_MIN_ROUNDS, T_PROJECTILES = range(9)
+T_PROJ_DEF, T_DAMAGE, T_V0, T_VF, T_GRAV, T_GUIDED, T_RANGE, T_PROJ_FLAGS, T_DMG_MIN, T_DMG_LO, T_DMG_HI, T_HITSCAN = 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37
+T_EFFECTS = struct.calcsize(ew.TRIGGER)
+P_TAG, P_FLAGS, P_V0, P_VF, P_VMIN, P_RANGE = range(6)
+P_IMPACT_MIN, P_IMPACT_LO, P_IMPACT_HI = 17, 18, 19
+D_MODIFIERS = 4            # byte offset of the damage record's flags; the 33 material modifiers follow at +4 (DAMAGE "<2B2xI33ff5f")
+D_FLAGS_OFF, D_MOD_OFF = 4, 8
+TICK = 1.0 / 30.0
+
+
+def read_header(data):
+    h = dict(zip(HEADER_NAMES, struct.unpack_from(HEADER, data, 0)))
+    if h["magic"] != b"DCWP" or h["version"] != ew.VERSION:
+        raise ValueError(f"not a weapons.bin of version {ew.VERSION}: {h['magic']!r} v{h['version']}")
+    if h["h2_off"]:
+        raise ValueError("this weapons.bin already has Halo 2 kinds")
+    return h
+
+
+def split(data, h):
+    """The blocks of the file in order, as bytes; they must follow each other exactly (weapon.c checks the same)."""
+    names = BLOCKS + ["end"]
+    offs = [h[n + "_off"] for n in BLOCKS] + [len(data)]
+    if offs[0] != HEADER_SIZE or any(a > b for a, b in zip(offs, offs[1:])):
+        raise ValueError("weapons.bin blocks are not in order")
+    return {n: bytes(data[a:b]) for n, a, b in zip(names, offs, offs[1:])}
+
+
+def multiplier(table, weapon_barrel, armor):
+    return h2_weapon.multiplier(table, weapon_barrel["damage_effect"]["group_a_index"], weapon_barrel["damage_effect"]["group_b_index"], armor)
+
+
+def build(data, h2=None, tags=None):
+    """The weapons.bin `data` with the Halo 2 kinds added. h2: the map's h2_weapon JSON (dict) or None; tags: the baked tag ids and clip lengths of the gun."""
+    h = read_header(data)
+    b = split(data, h)
+    ws = ew.struct.calcsize(ew.WEAPON)
+    ts = struct.calcsize(ew.TRIGGER) + 2 * struct.calcsize(ew.EFFECT)
+    ps = struct.calcsize(ew.PROJECTILE)
+    ds = (h["projdmg_off"] - h["damage_off"]) // h["damage_count"]
+    ms = struct.calcsize(ew.MELEE)
+    assert len(b["weapon"]) == ws * h["weapon_count"] and len(b["trigger"]) == ts * h["trigger_count"], "record sizes"
+    assert len(b["projectile"]) == ps * h["projectile_count"] and len(b["melee"]) == ms * CE_KINDS + 4 * WPN_MATERIALS, "record sizes"
+    gun = None
+    if h2:
+        gun = next((w for w in h2["weapons"] if w["tag"].endswith("battle_rifle\\battle_rifle")), None)
+    tags = tags or {}
+    # pistol records are the template of every field the Halo 2 gun does not set
+    pistol = Rec(ew.WEAPON, b["weapon"][0:ws])
+    pt_index = pistol.get(W_FIRST)
+    pistol_trigger = b["trigger"][pt_index * ts:(pt_index + 1) * ts]
+    pistol_projectile_index = Rec(ew.TRIGGER, pistol_trigger).get(T_PROJ_DEF)
+    pistol_projectile = b["projectile"][pistol_projectile_index * ps:(pistol_projectile_index + 1) * ps]
+    pistol_damage_index = b["projdmg"][4 * pistol_projectile_index]
+    pistol_damage = b["damage"][pistol_damage_index * ds:(pistol_damage_index + 1) * ds]
+    pistol_links = b["spatter_link"][pistol_projectile_index * 26:(pistol_projectile_index + 1) * 26]
+    pistol_melee = b["melee"][0:ms]
+    if gun is None:
+        new_weapon, new_melee = ew.missing_weapon(), ew.missing_melee()
+        add = dict(trigger=b"", projectile=b"", damage=b"", projdmg=b"", spatter_link=b"", sound_trigger=b"", sound_projectile=b"")
+        row = struct.pack(H2_ROW, FIRE_MODES["auto"], 0, 0, 0)
+        counts = dict(trigger=0, projectile=0, damage=0)
+    else:
+        bar = gun["barrels"][0]
+        mag = gun["magazines"][0]
+        eff = bar["damage_effect"]
+        sp = h2["spartan"]
+        mode = gun["mode"]
+        burst = max(1, int(bar["shots_min"]))
+        recovery = int(round(float(bar["recovery"]) / TICK))
+        # damage effect: the pistol's, with the Halo 2 headshot flag and the armor table's multipliers
+        dm = bytearray(pistol_damage)
+        struct.pack_into("<I", dm, D_FLAGS_OFF, (1 << 1) if eff["headshot"] else 0)
+        for m in range(WPN_MATERIALS):
+            struct.pack_into("<f", dm, D_MOD_OFF + 4 * m, 1.0)
+        table = h2["damage_table"]
+        struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG_SHIELD, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["shield_armor"]))
+        struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["body_armor"] or SPARTAN_BODY_ARMOR_FALLBACK))
+        # projectile: the pistol's hitscan bullet at the Halo 2 damage and range
+        pj = Rec(ew.PROJECTILE, pistol_projectile)
+        pj.set(P_TAG, tags.get("projectile_tag", NONE))
+        for i in (P_IMPACT_MIN, P_IMPACT_LO, P_IMPACT_HI):
+            pj.set(i, float(eff["damage_lower"]) if i != P_IMPACT_HI else float(eff["damage_upper"]))
+        pj.set(P_RANGE, float(bar["projectile_data"]["range"]) if bar["projectile_data"]["range"] > 0 else 0.0)
+        # trigger: held rate of fire of the barrel, one press per burst
+        tr = Rec(ew.TRIGGER, pistol_trigger[:struct.calcsize(ew.TRIGGER)])
+        tr.set(T_FLAGS, LATCHED if mode in ("burst", "semi") else 0)
+        tr.set(T_ROF0, float(bar["rps_min"])); tr.set(T_ROF1, float(bar["rps_max"]))
+        tr.set(T_ROF_ACCEL, 0.0); tr.set(T_ROF_DECEL, 0.0)
+        tr.set(T_MAGAZINE, 0); tr.set(T_ROUNDS, 1); tr.set(T_MIN_ROUNDS, 1); tr.set(T_PROJECTILES, 1)
+        tr.set(T_PROJ_DEF, h["projectile_count"])
+        tr.set(T_DAMAGE, tags.get("damage_tag", NONE))
+        tr.set(T_RANGE, float(bar["projectile_data"]["range"]))
+        tr.set(T_DMG_MIN, float(eff["damage_lower"])); tr.set(T_DMG_LO, float(eff["damage_lower"])); tr.set(T_DMG_HI, float(eff["damage_upper"]))
+        effects = bytearray(pistol_trigger[struct.calcsize(ew.TRIGGER):])
+        fire_sound = tags.get("fire_sound", NONE)
+        for e in range(2):   # the sound of each firing effect is the Halo 2 gun's fire sound in effect 0 and none in effect 1
+            o = e * struct.calcsize(ew.EFFECT)
+            struct.pack_into("<7I", effects, o, NONE, NONE, NONE, fire_sound if e == 0 else NONE, NONE, NONE, NONE)
+        trigger = bytes(tr.buf) + bytes(effects)
+        # weapon record
+        wp = Rec(ew.WEAPON, pistol.buf)
+        wp.set(W_TAG, tags.get("tag", NONE))
+        wp.set(W_LABEL, b"BR  ")
+        wp.set(W_FLAGS, 0); wp.set(W_TYPE, 0); wp.set(W_SECONDARY, 0); wp.set(W_TRIGGERS, 1); wp.set(W_FIRST, h["trigger_count"])
+        wp.set(W_RECHARGED, 0)
+        wp.set(W_INITIAL, int(mag["initial_total"])); wp.set(W_TOTAL_MAX, int(mag["total_max"])); wp.set(W_LOADED_MAX, int(mag["loaded_max"])); wp.set(W_RELOADED, int(mag["reloaded"]))
+        wp.set(W_MAG_FLAGS, 0); wp.set(W_MAG_COUNT, 1); wp.set(W_RECOIL, 0)
+        for i in range(15, 25):
+            wp.set(i, 0.0)
+        wp.set(W_FP_MODEL, tags.get("fp_model", NONE)); wp.set(W_FP_ANIMS, tags.get("fp_anims", NONE)); wp.set(W_HUD, tags.get("hud", NONE))
+        wp.set(W_PICKUP_SOUND, tags.get("pickup_sound", NONE)); wp.set(W_READY, NONE); wp.set(W_OVERHEATED, NONE); wp.set(W_AMMO_EQ, NONE)
+        wp.set(W_AMMO_ROUNDS, 0); wp.set(W_PICKUP_MSG, 0)
+        for i, t in enumerate(tags.get("ticks", [0] * ew.FP_COUNT)):
+            wp.set(W_TICKS + i, t)
+        for i in range(ew.FP_COUNT):
+            wp.set(W_SOUNDS + i, tags.get("fp_sounds", {}).get(i, NONE))
+        wp.set(W_MELEE_DAMAGE, NONE); wp.set(W_MODEL, tags.get("model_tag", NONE)); wp.set(W_ZOOM_LEVELS, 0); wp.set(W_CHAMBER, 0)
+        for i in range(62, 67):
+            wp.set(i, 0.0 if i in (62, 63) else NONE)
+        new_weapon = bytes(wp.buf)
+        new_melee = pistol_melee
+        pd = bytearray(b["projdmg"][4 * pistol_projectile_index:4 * pistol_projectile_index + 4])
+        pd[0] = h["damage_count"]
+        add = dict(trigger=trigger, projectile=bytes(pj.buf), damage=bytes(dm), projdmg=bytes(pd), spatter_link=pistol_links,
+                   sound_trigger=struct.pack("<I", NONE), sound_projectile=struct.pack("<I", NONE))
+        row = struct.pack(H2_ROW, FIRE_MODES[mode], burst if mode == "burst" else 0, recovery, 0)
+        counts = dict(trigger=1, projectile=1, damage=1)
+    # the new blocks
+    nb = dict(b)
+    nb["weapon"] = b["weapon"][:ws * CE_KINDS] + new_weapon + b["weapon"][ws * CE_KINDS:]
+    nb["trigger"] = b["trigger"] + add["trigger"]
+    nb["projectile"] = b["projectile"] + add["projectile"]
+    nb["damage"] = b["damage"] + add["damage"]
+    nb["projdmg"] = b["projdmg"] + add["projdmg"]
+    nb["spatter_link"] = b["spatter_link"] + add["spatter_link"]
+    nb["melee"] = b["melee"][:ms * CE_KINDS] + new_melee + b["melee"][ms * CE_KINDS:]
+    tcount, pcount = h["trigger_count"], h["projectile_count"]
+    nb["sound"] = b["sound"][:4 * tcount] + add["sound_trigger"] + b["sound"][4 * tcount:] + add["sound_projectile"]
+    mounts = bytearray(b["mount"])
+    mound = struct.calcsize(ew.MOUNT)
+    for i in range(h["mount_count"]):   # the vehicle guns come after the Halo 2 kinds now
+        w, = struct.unpack_from("<H", mounts, i * mound + 4)
+        struct.pack_into("<H", mounts, i * mound + 4, w + H2_KINDS)
+    nb["mount"] = bytes(mounts)
+    if gun is not None:   # the player's body of a Halo 2 map: the Spartan's pools
+        bs = (h["melee_off"] - h["body_off"]) // h["body_count"]
+        body = bytearray(b["body"])
+        o = h["player_body"] * bs
+        struct.pack_into("<2f", body, o + 4, float(h2["spartan"]["body"]), float(h2["spartan"]["shield"]))
+        nb["body"] = bytes(body)
+    # the header: counts, then offsets from the block sizes
+    h2h = dict(h)
+    h2h["weapon_count"] += H2_KINDS
+    h2h["trigger_count"] += counts["trigger"]; h2h["projectile_count"] += counts["projectile"]; h2h["damage_count"] += counts["damage"]
+    at = HEADER_SIZE
+    for n in BLOCKS:
+        h2h[n + "_off"] = at
+        at += len(nb[n])
+    h2h["h2_off"] = at
+    out = struct.pack(HEADER, *[h2h[n] for n in HEADER_NAMES]) + b"".join(nb[n] for n in BLOCKS) + row
+    return out
+
+
+BR_PATH = r"objects\weapons\rifle\battle_rifle\battle_rifle"
+WEAPON_H = Path(__file__).resolve().parents[2] / "src" / "weapon.h"
+
+
+def enabled():
+    """True when src/weapon.h switches the Halo 2 kinds on (WPN_H2_ON 1): the ELF and every multiplayer weapons.bin change together."""
+    import re
+    m = re.search(r"^#define\s+WPN_H2_ON\s+(\d+)", WEAPON_H.read_text(encoding="utf-8"), re.M)
+    return bool(m and int(m.group(1)))
+
+
+def h2_data(h2_name):
+    """The map's h2_weapon dict for the Battle Rifle (the shape h2_weapon.py writes as JSON)."""
+    import h2map
+    with h2map.H2Map(h2map.find_map(h2_name)) as m:
+        table = h2_weapon.damage_table(m)
+        sp = h2_weapon.spartan(m)
+        return dict(map=h2_name, spartan=sp, weapons=[h2_weapon.read_weapon(m, BR_PATH, table, sp)], damage_table=table)
+
+
+def apply(host, weapons_bin, hosted):
+    """Adds the Halo 2 kinds to the weapons.bin of the multiplayer map folder `host`. hosted: the Halo 2 maps played in this folder (mp_maps.MP_H2_HOSTED);
+    the gun is the same on all of them (checked here), none: the empty record. Returns the new size."""
+    path = Path(weapons_bin)
+    data = path.read_bytes()
+    found = [h2_data(n) for n in hosted]
+    for other in found[1:]:
+        if (other["weapons"], other["spartan"]) != (found[0]["weapons"], found[0]["spartan"]):
+            raise ValueError(f"{host}: the hosted Halo 2 maps {hosted} do not agree on the Battle Rifle")
+    out = build(data, found[0] if found else None, tags_for(host))
+    path.write_bytes(out)
+    return len(out)
+
+
+def tags_for(host):
+    """The baked tag ids of the gun in the map folder (model, first person model and animations, sounds). The sounds are known (mp_h2_sounds.py, synthetic tags);
+    the model, first person model, animations and the HUD follow with the model bake."""
+    import mp_h2_sounds
+    t = mp_h2_sounds.sound_tags()
+    return dict(fire_sound=t["fire_sound"], fp_sounds=t["fp_sounds"])
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("src"); ap.add_argument("dst")
+    ap.add_argument("--json", help="the map's h2_weapon JSON; without it the map has no Halo 2 gun")
+    args = ap.parse_args(argv)
+    data = Path(args.src).read_bytes()
+    h2 = json.loads(Path(args.json).read_text()) if args.json else None
+    out = build(data, h2)
+    Path(args.dst).write_bytes(out)
+    print(f"{args.dst}: {len(data)} -> {len(out)} B ({len(out) - len(data):+d})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

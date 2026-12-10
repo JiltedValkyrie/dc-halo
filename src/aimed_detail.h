@@ -12,11 +12,12 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "ram_floor.h"
 
 #define AIMD_HOLD_TICKS 30u               /* the aimed enemy keeps the detail 1 s (30 Hz ticks) after the aim leaves it: a flick between two enemies never flickers a mesh */
 #define AIMD_SLOTS 2                      /* LRU: an Elite / Grunt fight alternates two kinds */
 #define AIMD_CHUNK_BYTES (8u * 1024u)     /* one disc read a frame: 109 KB in one read is about 60-110 ms (ESTIMATE), 8 KB about 5 ms */
-#define AIMD_RAM_MIN (2048u * 1024u)      /* free RAM AFTER the blob's allocation: a50_control-class maps end their load tight, they keep the Performance mesh */
+#define AIMD_RAM_MIN RAM_FLOOR            /* free RAM AFTER the blob's allocation (ram_floor.h): a50_control-class maps end their load tight, they keep the Performance mesh */
 #define AIMD_BLOB_MAX (160u * 1024u)      /* the biggest F blob of any map is 211 KB (marine_armored, an ally never aimed at); hostile ones are 19-109 KB */
 
 typedef struct { int actor; uint32_t until; } aimd_target_t;   /* actor -1: none */

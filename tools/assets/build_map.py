@@ -54,6 +54,7 @@ import step_stamps      # #315: per-step stamps (record after a step; a current 
 import bake_reuse       # whole-map reuse (2026-11-29): --all / --mp-all keep a map whose bake is current (assets_build/<map>/bake_reuse.json)
 import subtitle_blob     # F-SUBTITLES-DCSB: the ONE list of the subtitle files (disc_file_names), shared with disc_sort and verify_build_inputs
 import static_bakes     # #310 locked chunk visibility: the approved .vis of every locked BSP, no ray for an unchanged map
+import mp_h2_weapons   # #530: the switch of the Halo 2 weapon kinds (weapon.h WPN_H2_ON), read by the h2-weapon-audio step
 import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
 # the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
 OUTPOST_REPO_FILES = {outpost_roster.BIN_NAME: outpost_roster.roster_bytes, outpost_lines.BIN_NAME: outpost_lines.lines_bytes, outpost_story.BIN_NAME: outpost_story.story_bytes}
@@ -87,7 +88,7 @@ DIALOGUE_CATEGORIES = {}
 AIVOX_RATE_MAPS = {"a30": 8000, "b30": 8000, "b40": 8000, "c10": 8000, "c40": 8000, "d20": 8000}
 # build(): the steps run again when sfx_areas.py asks for an sfx quality re-encode (exit 2): the conversion at the planned class rates and what packs its clips.
 SFX_REENCODE_PASSES = 3   # F-BUILD-SFX-PASSES: the first sfx run + up to two re-encodes (c40 needed two, 11-07)
-SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
+SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience", "h2-weapon-audio", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
 
 
 # sfx/*.bin that stay on the PC (docs/plans/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop (and scripted loop) is copied into sfx_play.bin by sfx_areas.py
@@ -292,6 +293,9 @@ def steps(name):
         if any(host == name for host in mp_maps.MP_H2_HOSTED.values()):   # F15.n: the hosted Halo 2 maps' ambience (h2_ambience.py): into sfx/ambient.bin after "ambient" rewrote it, before "sfx" (areas, play blocks)
             order.insert(order.index("sfx"), "h2-ambience")
             table["h2-ambience"] = [T + "h2_ambience.py", "--map", name]
+            if mp_h2_weapons.enabled():   # #530: the Halo 2 gun's sounds (mp_h2_sounds.py): play blocks next to the ambience's, read by "sfx"; nothing while weapon.h WPN_H2_ON is 0
+                order.insert(order.index("sfx"), "h2-weapon-audio")
+                table["h2-weapon-audio"] = [T + "mp_h2_sounds.py", "--map", name]
         table = {k: table[k] for k in order}
     return table
 
@@ -315,7 +319,7 @@ PHASE = {
     "object-lights": "P1", "dynamic-lights": "P1", "planar-fog": "P1",
     "audio": "P2a", "stitch-music": "P2a", "dialogue": "P2a", "subtitles": "P2a", "discography-arena": "P2a", "weapon-audio": "P2a", "ambient": "P2a", "footsteps": "P2a", "matfx": "P2a", "vehfx": "P2a", "vehicle-audio": "P2a",
     "campaign": "P2b", "vehicle-paths": "P2b", "campaign-runtime": "P2b", "cinematics": "P2b",
-    "aivox": "P2c", "outpost-voices": "P2c", "h2-ambience": "P2c", "sfx": "P2c", "sfx-use": "P2c", "credits-audio": "P2c", "credits-art": "P2c",
+    "aivox": "P2c", "outpost-voices": "P2c", "h2-ambience": "P2c", "h2-weapon-audio": "P2c", "sfx": "P2c", "sfx-use": "P2c", "credits-audio": "P2c", "credits-art": "P2c",
     "impostors": "P3", "cutscene-cards": "P3", "ff-terminal": "P3", "skull-model": "P3",
     "chunk-vis": "P4",
 }

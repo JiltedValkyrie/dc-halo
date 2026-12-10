@@ -104,7 +104,7 @@ Seams to keep in mind:
 
 ## 9. Rules that will bite you
 
-- **Memory gates (a review sends the change back otherwise):** end-of-load heap at least 2 MB free, VRAM free at least 448 KB, no failed texture uploads (`UPFAIL` 0). Say the cost in KB before writing the code.
+- **Memory gates (a review sends the change back otherwise):** end-of-load heap at least 1 MB free in a match (the campaign keeps 2 MB; the log row `MULTIPLAYER RAM free after load` shows the lowest free memory in play), VRAM free at least 448 KB, no failed texture uploads (`UPFAIL` 0). Say the cost in KB before writing the code.
 - **No per-frame serial printf:** serial is 115200 baud, 1 KB takes 94 ms. Print once per load, scene or event, or cap it.
 - **Math:** use SH4ZAM (`third_party/SH4DER-PVR/third_party/sh4zam/include`) first.
 - **MP-only code stays out of the campaign build:** after a change, compare the campaign `level.o` against before (the project keeps a hash and checks it).

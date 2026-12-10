@@ -128,7 +128,7 @@ class FirefightPins(unittest.TestCase):
 
     def test_record_wiring(self):
         level = read("src/level.c")
-        for needle in ("firefight_record_run();", "ffr_insert(ff_record_to, &e)", "_Static_assert(FFR_WEAPONS == WPN_TYPES"):
+        for needle in ("firefight_record_run();", "ffr_insert(ff_record_to, &e)", "_Static_assert(FFR_WEAPONS == WPN_CE_TYPES"):
             self.assertIn(needle, level, needle)
         main_c = read("src/main.c")
         self.assertIn("firefight_vmu_save(&menu.ff_table)", main_c)

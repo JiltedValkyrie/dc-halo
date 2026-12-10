@@ -50,6 +50,10 @@ static const map_mp_t mp_maps[MAP_MP_COUNT] = {
     { { "lockout", "LOCKOUT", 3, 0, 1, { "lockout" } }, "hangemhigh", "mpgame_lockout.bin", "mpnav_lockout.bin", NULL },
     { { "cyclotron", "IVORY TOWER", 3, 0, 1, { "cyclotron" } }, "hangemhigh", "mpgame_cyclotron.bin", "mpnav_cyclotron.bin", NULL },
     { { "zanzibar", "ZANZIBAR", 3, 0, 1, { "zanzibar" } }, "bloodgulch", "mpgame_zanzibar.bin", "mpnav_zanzibar.bin", "vehicles_zanzibar.bin" },   /* Halo 2 arena hosted in bloodgulch (vehicles.bin, vehicle audio) */
+    { { "foundation", "FOUNDATION", 3, 0, 1, { "foundation" } }, "hangemhigh", "mpgame_foundation.bin", "mpnav_foundation.bin", NULL },   /* #541: Halo 2 arena in the host's bsp/ */
+    { { "colossus", "COLOSSUS", 3, 0, 1, { "colossus" } }, "hangemhigh", "mpgame_colossus.bin", "mpnav_colossus.bin", NULL },
+    { { "burial_mounds", "BURIAL MOUNDS", 3, 0, 1, { "burial_mounds" } }, "bloodgulch", "mpgame_burial_mounds.bin", "mpnav_burial_mounds.bin", "vehicles_burial_mounds.bin" },   /* #541: hosted in bloodgulch (vehicles.bin, vehicle audio) */
+    { { "ascension", "ASCENSION", 3, 0, 1, { "ascension" } }, "hangemhigh", "mpgame_ascension.bin", "mpnav_ascension.bin", NULL },   /* #541: Halo 2 arena in the host's bsp/ */
 };
 #define MAP_ROOT_BYTES 24   /* "/cd/boardingaction" + NUL = 19 (the campaign ELF: 16, unchanged) */
 _Static_assert(sizeof("/cd/boardingaction") <= MAP_ROOT_BYTES, "map.c root holds every MP folder");

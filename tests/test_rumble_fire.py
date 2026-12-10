@@ -97,7 +97,7 @@ class Wiring(unittest.TestCase):
             self.assertIn(f"[{kind}] = {cls}", c)
         self.assertIn("wpn_kind == WPN_PLASMA_PISTOL && secondary ? RF_PLASMA_PISTOL_CHARGED", c)
         w = read("src/weapon.h")
-        self.assertIn("enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER, WPN_TYPES };", w)
+        self.assertIn("enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER, WPN_CE_TYPES };", w)
 
 
 H2_TAGS = {   # class -> (a map holding a sized copy of the tag, tag short name): src/rumble_fire.h rf_h2, in the table's order

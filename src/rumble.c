@@ -270,10 +270,10 @@ static void fire_kick(int cls) {
 
 /* The player's weapon (a WPN_ kind, level.c weapon.kind) fired; secondary: the plasma pistol's charged shot. */
 void rumble_fire_weapon(unsigned wpn_kind, int secondary) {
-    static const int8_t cls[WPN_TYPES] = { [WPN_PISTOL] = RF_PISTOL, [WPN_RIFLE] = RF_RIFLE, [WPN_PLASMA_PISTOL] = RF_PLASMA_PISTOL, [WPN_PLASMA_RIFLE] = RF_PLASMA_RIFLE,
+    static const int8_t cls[WPN_CE_TYPES] = { [WPN_PISTOL] = RF_PISTOL, [WPN_RIFLE] = RF_RIFLE, [WPN_PLASMA_PISTOL] = RF_PLASMA_PISTOL, [WPN_PLASMA_RIFLE] = RF_PLASMA_RIFLE,
                                            [WPN_SNIPER] = RF_SNIPER, [WPN_SHOTGUN] = RF_SHOTGUN, [WPN_ROCKET] = RF_ROCKET, [WPN_NEEDLER] = RF_NEEDLER };
     if (wpn_kind >= WPN_TYPES) return;
-    fire_kick(wpn_kind == WPN_PLASMA_PISTOL && secondary ? RF_PLASMA_PISTOL_CHARGED : cls[wpn_kind]);
+    fire_kick(wpn_kind == WPN_PLASMA_PISTOL && secondary ? RF_PLASMA_PISTOL_CHARGED : wpn_kind < WPN_CE_TYPES ? cls[wpn_kind] : RF_RIFLE);   /* a Halo 2 kind kicks as the rifle */
 }
 
 /* A vehicle gun the player works fired (units/vehicles.h vehicle_type; trigger 1: the banshee's fuel rod). */

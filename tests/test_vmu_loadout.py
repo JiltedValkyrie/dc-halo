@@ -31,8 +31,8 @@ class Picture(unittest.TestCase):
 
     def test_codes_follow_the_weapon_kinds(self):
         # Scholar's codes (MENU_WORDING.md section 10) by WPN_* index, one table
-        kinds = re.search(r"enum \{ (WPN_PISTOL, [^}]*?), WPN_TYPES \};", read("weapon.h")).group(1).split(", ")
-        codes = re.search(r"vmu_loadout_code\[WPN_TYPES\] = \{ ([^}]*) \};", read("vmu_loadout.h")).group(1).replace('"', "").split(", ")
+        kinds = re.search(r"enum \{ (WPN_PISTOL, [^}]*?), WPN_CE_TYPES \};", read("weapon.h")).group(1).split(", ")
+        codes = re.search(r"vmu_loadout_code\[WPN_CE_TYPES\] = \{ ([^}]*) \};", read("vmu_loadout.h")).group(1).replace('"', "").split(", ")
         self.assertEqual(dict(zip(kinds, codes)), {"WPN_PISTOL": "PISTL", "WPN_RIFLE": "AR", "WPN_PLASMA_PISTOL": "PP", "WPN_PLASMA_RIFLE": "PR",
                                                    "WPN_SNIPER": "SNIPR", "WPN_SHOTGUN": "SHOTG", "WPN_ROCKET": "SPNKR", "WPN_NEEDLER": "NEEDL"})
 

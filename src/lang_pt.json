@@ -4515,6 +4515,10 @@
    "tr": "Novos jogadores podem entrar durante a partida."
   },
   {
+   "text": "Always on with bots, so players can join.",
+   "tr": "Sempre ligado com bots, para outros poderem entrar."
+  },
+  {
    "text": "Next time give me wheels.",
    "tr": "Da próxima, me dê rodas."
   },
@@ -20092,6 +20096,10 @@
 {
 "text": "This server's map is not available.",
 "tr": "O mapa deste servidor não está disponível."
+},
+{
+"text": "This game type is not supported yet.",
+"tr": "Este tipo de jogo ainda não é suportado."
 },
   {
    "text": "This disc cannot go online. LOCAL (LAN) still works.",

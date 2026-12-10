@@ -27,7 +27,7 @@ static inline int mp_type_step(int type, int dir) {
 }
 
 /* F-MP-H2-MODES: a Halo 2 map offers what its netgame rows can run (mp_h2_types.h, generated from the rows) */
-static inline int mp_type_on_map(int type, int map) { return map < MP_H2_FIRST_MAP || map >= MP_H2_FIRST_MAP + 3 || (mp_h2_types[map - MP_H2_FIRST_MAP] >> type & 1u); }
+static inline int mp_type_on_map(int type, int map) { return map < MP_H2_FIRST_MAP || map >= MP_H2_FIRST_MAP + MP_H2_MAP_COUNT || (mp_h2_types[map - MP_H2_FIRST_MAP] >> type & 1u); }
 
 static inline int mp_type_valid(int type) { return type >= 0 && type < MP_TYPE_COUNT; }
 

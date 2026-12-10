@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+r"""A Halo 2 weapon's world model as a Dreamcast model row (DCMD) and its textures, for the first person view and the pickup of a multiplayer map (#530).
+
+  python tools/assets/h2_weapon_model.py <halo 2 map> battle_rifle [--into <folder with models.pak and bitmaps.pak>] [--max-side 256] [--limit 36]
+
+What it makes, for one weapon (WEAPONS below names the weapons; every other number is read from the map):
+  the model row   one DCMD (convert_models.py layout, version 2): the weapon's own nodes (the world model's: gun, magazine, ophandle, safety ...), one part per
+                  distinct texture and kind, two levels of detail. Level 0 is the first person and held model (a cut of the world model's top level), level 1 the pickup
+                  and distant model (the disc's own low level). Positions, texture coordinates, normals, nodes and weights are the disc's, untouched: the cuts are lists of
+                  corners ([section, vertex] of the shipped model, tools/assets/data/h2_weapons/<weapon>_cut.json and _low.json), so a cut never makes a vertex.
+  the textures    one base map per distinct shader, with the shader's bump map baked in as relief (bake(): a fixed light, the same for every weapon), VQ coded at its own
+                  size capped to --max-side.
+  the counter     when the weapon has an ammo counter: the digit shaders ("tens", "ones") are numeric shaders (convert_models flags bit 1, limit in bits 8..15, digit
+                  position in the permutation field), their base bitmap tag is the plate of ten digit bitmaps (data index = digit, 16 bit twiddled, 2 KB each) that the
+                  game already swaps per draw (src/level.c numeric_entry). The digit of the tens is position 1, the ones position 0, the limit is the magazine size.
+
+Not made here: markers (the muzzle and the hand points; the world model lists none), the first person parts a world model lacks, normal maps. Tags are synthetic
+(MODEL_TAG_BASE, BITMAP_TAG_BASE + weapon number), far above any Halo CE tag index of a map. Nothing writes into a map's folder unless --into names it."""
+import json
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import h2map  # noqa: E402
+import h2_chief as hc  # noqa: E402
+import h2_shader_roles as roles  # noqa: E402
+
+BS = chr(92)
+MODEL_TAG_BASE = 0x4D580000
+BITMAP_TAG_BASE = 0x4D590000
+DATA = HERE / "data" / "h2_weapons"
+DIGIT_SIDE = 32
+LIGHT = np.array([0.55, -0.45, 0.70])   # the relief light, fixed for every weapon
+LIGHT = LIGHT / np.linalg.norm(LIGHT)
+STOCK = ("default_", "color_", "linear_corner_fade", "flat_generic", "smooth", "noise", "alpha_")
+KIND_OPAQUE, KIND_ALPHA, KIND_ADDITIVE = 0, 1, 2
+FLAG_NUMERIC = 2   # convert_models.py shader flags bit 1
+
+WEAPONS = {   # number: the weapon's place in the synthetic tags
+    "battle_rifle": dict(number=0, model=BS.join(("objects", "weapons", "rifle", "battle_rifle", "battle_rifle")),
+                         counter=dict(plate=BS.join(("objects", "weapons", "rifle", "battle_rifle", "bitmaps", "numbers_plate")), digits={"tens": 1, "ones": 0})),
+}
+
+
+class WeaponModelError(ValueError):
+    pass
+
+
+def leaf(name: str) -> str:
+    return name.split(BS)[-1]
+
+
+# ---------------------------------------------------------------------------------------------------- textures
+def pick(mp, shader: str) -> tuple:
+    """-> (base bitmap name, bump bitmap name or None). The shader role's base, or, when the role took a bump map for the base, the first bitmap that is none of
+    the stock, bump, mask, illumination or alpha maps and carries the same name."""
+    info = roles.role(mp, shader)
+    names = [n for n in info["bitmaps"] if n]
+    base = info["base"]
+    if not base or "bump" in leaf(base).lower():
+        want = leaf(base).lower().replace("_bump_active_camo", "").replace("_bump", "") if base else None
+        cands = [n for n in names if "bump" not in leaf(n).lower() and not leaf(n).lower().startswith(STOCK)
+                 and not leaf(n).lower().endswith(("_illum", "_mask", "_alpha"))]
+        exact = [n for n in cands if leaf(n).lower() == want]
+        base = (exact or cands or [None])[0]
+    stem = leaf(base).lower() if base else ""
+    bumps = [n for n in names if leaf(n).lower().endswith("_bump")]
+    bump = next((n for n in bumps if leaf(n).lower() == stem + "_bump"), bumps[0] if bumps else None)
+    return base, bump
+
+
+def bake(base_img, bump_img):
+    """the bump map's relief in the base map's colour: lit from LIGHT, shadowed 1.25 deeper than it is brightened"""
+    b = np.asarray(base_img.convert("RGBA")).astype(np.float64) / 255.0
+    n = np.asarray(bump_img.convert("RGB").resize(base_img.size, Image.BILINEAR)).astype(np.float64) / 127.5 - 1.0
+    n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-6)
+    d = n @ LIGHT - LIGHT[2]
+    g = 1.0 + 1.25 * np.minimum(d, 0.0) + 0.5 * np.maximum(d, 0.0)
+    b[..., :3] = np.clip(b[..., :3] * g[..., None], 0.0, 1.0)
+    return Image.fromarray(np.rint(b * 255).astype(np.uint8), "RGBA")
+
+
+def shader_picture(mp, shader: str, max_side: int) -> dict:
+    """-> dict(image RGBA, kind, base name, bump name): one shader's baked base map and the model shader kind of it"""
+    base, bump = pick(mp, shader)
+    if not base:
+        raise WeaponModelError(f"{shader}: no base bitmap")
+    info = roles.role(mp, shader)
+    img = mp.bitmap(base).convert("RGBA")
+    alpha = info["kind"] != roles.OPAQUE or "alpha" in info["template"]   # a decal's alpha is its cut-out; an opaque base's alpha is its specular
+    if bump:
+        img = bake(img, mp.bitmap(bump))
+    if max(img.size) > max_side:
+        k = max_side / max(img.size)
+        img = img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))), Image.LANCZOS)
+    return dict(image=img if alpha else img.convert("RGB").convert("RGBA"), kind=KIND_ALPHA if alpha else KIND_OPAQUE, base=base, bump=bump)
+
+
+def digit_entries(cbm, mp, plate: str) -> list:
+    """the plate's ten digit bitmaps -> bitmap pak rows (data index, ow, oh, side, height, fmt, flags, mips, blob): 16 bit 565 twiddled, no mips"""
+    rows = []
+    for i in range(10):
+        img = mp.bitmap(plate, i).convert("RGB").resize((DIGIT_SIDE, DIGIT_SIDE), Image.LANCZOS).convert("RGBA")
+        blob = cbm.raw_encode([cbm.pack_pixels(np.asarray(img), cbm.FMT_565)])
+        rows.append((i, DIGIT_SIDE, DIGIT_SIDE, DIGIT_SIDE, 0, cbm.FMT_565, cbm.F_TWIDDLE, 1, blob))
+    return rows
+
+
+# ---------------------------------------------------------------------------------------------------- geometry
+def load_cut(path: Path) -> dict:
+    cut = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not {"nodes", "materials", "triangles"} <= set(cut):
+        raise WeaponModelError(f"{path}: not a corner cut")
+    return cut
+
+
+def level_parts(rm: dict, cut: dict, shader_of: dict) -> list:
+    """The cut's triangles grouped by shader id -> [(shader id, vertex dict, triangles (n, 3) of part-local indices)]. A vertex is one (section, index) corner."""
+    groups = {}
+    for corners_a, corners_b, corners_c, material in cut["triangles"]:
+        groups.setdefault(shader_of[material], []).append((tuple(corners_a), tuple(corners_b), tuple(corners_c)))
+    parts = []
+    for sh in sorted(groups):
+        order, index = [], {}
+        tris = []
+        for tri in groups[sh]:
+            for c in tri:
+                if c not in index:
+                    index[c] = len(order)
+                    order.append(c)
+            tris.append([index[c] for c in tri])
+        sec = rm["sections"]
+        pos = np.array([sec[s]["positions"][i] for s, i in order], np.float64)
+        uv = np.array([sec[s]["uvs"][i] for s, i in order], np.float64)
+        nrm = np.array([sec[s]["normals"][i] for s, i in order], np.float64)
+        bones = np.array([sec[s]["bones"][i] for s, i in order])
+        weights = np.array([sec[s]["weights"][i] for s, i in order], np.float64)
+        parts.append((sh, dict(positions=pos, uvs=uv, normals=nrm, bones=bones, weights=weights), np.array(tris, np.int64)))
+    return parts
+
+
+# ---------------------------------------------------------------------------------------------------- the build
+def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = None, cut=None, low=None) -> dict:
+    """-> dict(blob, tag, textures {bitmap tag: [pak rows]}, report). cut / low: the corner cut dicts (default: tools/assets/data/h2_weapons/<key>_cut.json / _low.json)."""
+    import convert_models as cm
+    import convert_bitmaps as cbm
+    spec = WEAPONS[key]
+    rm = mp.render_model(spec["model"])
+    cut = cut or load_cut(DATA / f"{key}_cut.json")
+    low = low or load_cut(DATA / f"{key}_low.json")
+    names = [nd["name"] for nd in rm["nodes"]]
+    for c in (cut, low):
+        if c["nodes"] != names:
+            raise WeaponModelError(f"{key}: the cut's nodes {c['nodes']} are not the model's {names}")
+    used = sorted({t[3] for c in (cut, low) for t in c["triangles"]})
+    counter = spec.get("counter")
+    digits = counter["digits"] if counter else {}
+    number = spec["number"]
+    tag = MODEL_TAG_BASE + number
+    next_bitmap = BITMAP_TAG_BASE + number * 64
+    textures, shader_rows, shader_of, picture_of = {}, [], {}, {}
+    plate_tag = None
+    if counter:
+        plate_tag = next_bitmap
+        next_bitmap += 1
+        textures[plate_tag] = digit_entries(cbm, mp, counter["plate"])
+    for mi in used:
+        shader = rm["materials"][mi]
+        name = leaf(shader)
+        if name in digits:   # a numeric shader: additive digits from the plate, the digit position in the permutation field
+            row = (plate_tag, KIND_ADDITIVE, digits[name], FLAG_NUMERIC | ((int(limit or 0) & 255) << 8))
+            if not limit:
+                raise WeaponModelError(f"{key}: the counter needs the magazine size (--limit)")
+        else:
+            if shader not in picture_of:
+                picture_of[shader] = shader_picture(mp, shader, max_side)
+            pic = picture_of[shader]
+            same = (pic["base"], pic["bump"], pic["kind"])   # shaders that bake the same maps share one texture
+            twin = next((p for p in picture_of.values() if "tag" in p and (p["base"], p["bump"], p["kind"]) == same), None)
+            if twin is not None:
+                pic["tag"] = twin["tag"]
+            else:
+                pic["tag"], next_bitmap = next_bitmap, next_bitmap + 1
+                textures[pic["tag"]] = [(0,) + hc.encode_vq_small(cbm, pic["image"])]
+            row = (pic["tag"], pic["kind"], 0, 0)
+        if row not in shader_rows:
+            shader_rows.append(row)
+        shader_of[mi] = shader_rows.index(row)
+    nodes_bytes = hc.node_rows(rm["nodes"])
+    levels = [level_parts(rm, cut, shader_of), level_parts(rm, low, shader_of)]
+    all_uv = np.concatenate([p[1]["uvs"] for lv in levels for p in lv])
+    us = max(1.0, float(np.ceil(np.abs(all_uv[:, 0]).max())))
+    vs = max(1.0, float(np.ceil(np.abs(all_uv[:, 1]).max())))
+    model = hc.Model(cm, None, nodes_bytes, len(names), us, vs)
+    model.shaders = [(t, t, k) for t, k, _perm, _flags in shader_rows]
+    model.details = [cm.DETAIL_EMPTY for _ in shader_rows]
+    model.envs = [None for _ in shader_rows]
+    geoms, vcount = [], []
+    for lv in levels:
+        first = len(model.parts)
+        total = 0
+        for sh, v, tris in lv:
+            n0, n1, w16, _ = hc.two_bones(v["bones"], v["weights"])
+            vtx = hc.vout(cm, v["positions"], v["normals"], v["uvs"], n0, n1, w16, us, vs)
+            model.part(sh, vtx, tris)
+            total += len(vtx)
+        geoms.append((first, len(model.parts) - first))
+        vcount.append(total)
+    blob = bytearray(model.blob(geoms, lods=(0, 1)))
+    shaders_off = struct.unpack_from("<I", blob, 52)[0]   # header: 9 section offsets from @36, the shader table is the fifth
+    for i, (t, k, perm, flags) in enumerate(shader_rows):
+        struct.pack_into("<H", blob, shaders_off + 16 * i + 4, perm)
+        struct.pack_into("<I", blob, shaders_off + 16 * i + 12, flags)
+    bitmap_bytes = {t: sum(len(r[-1]) for r in rows) for t, rows in textures.items()}
+    report = dict(weapon=key, tag=tag, nodes=names, shaders=len(shader_rows), parts=len(model.parts), vertices=dict(level0=vcount[0], level1=vcount[1]),
+                  triangles=dict(level0=sum(len(p[2]) for p in levels[0]), level1=sum(len(p[2]) for p in levels[1])), model_bytes=len(blob),
+                  textures={hex(t): dict(bytes=b, entries=len(textures[t])) for t, b in bitmap_bytes.items()},
+                  texture_bytes=sum(bitmap_bytes.values()), uv_scale=[us, vs],
+                  counter=dict(plate=hex(plate_tag), limit=limit, digits=digits) if counter else None,
+                  sources={shader: dict(base=p["base"], bump=p["bump"], size=list(p["image"].size), kind=p["kind"]) for shader, p in picture_of.items()})
+    return dict(blob=bytes(blob), tag=tag, textures=textures, report=report)
+
+
+# ---------------------------------------------------------------------------------------------------- the paks
+def check(blob: bytes) -> dict:
+    """read a model row back (convert_models.py layout) and refuse a table that points outside it: counts, every part's vertices and indices, node bytes, shader rows.
+    -> the counts of both geometries."""
+    if blob[:4] != b"DCMD" or len(blob) < 96:
+        raise WeaponModelError("not a DCMD model row")
+    nodes, markers, regions, perms, shaders, geoms, parts, version = struct.unpack_from("<8H", blob, 4)
+    vcount, icount = struct.unpack_from("<2I", blob, 20)
+    offs = struct.unpack_from("<9I", blob, 36)   # nodes, regions, perms, markers, shaders, geoms, parts, vertices, indices
+    if version != 2:
+        raise WeaponModelError(f"model row version {version}")
+    vt = np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("pad", "u1"), ("uv", "<i2", 2), ("n0", "u1"), ("n1", "u1"), ("w", "<u2")])
+    verts = np.frombuffer(blob, vt, vcount, offs[7])
+    idx = np.frombuffer(blob, "<u2", icount, offs[8])
+    got = []
+    for g in range(geoms):
+        first, count = struct.unpack_from("<HH", blob, offs[5] + 8 * g)
+        v = t = 0
+        for k in range(first, first + count):
+            sh, _fl, fv, nv, fi, ni = struct.unpack_from("<hHIIII", blob, offs[6] + 40 * k)
+            if not 0 <= sh < shaders or fv + nv > vcount or fi + ni > icount or ni % 3 or (ni and int(idx[fi:fi + ni].max()) >= nv):
+                raise WeaponModelError(f"part {k} points outside the row")
+            v, t = v + nv, t + ni // 3
+        got.append(dict(vertices=v, triangles=t))
+    if verts["n0"].max() >= nodes or verts["n1"].max() >= nodes:
+        raise WeaponModelError("a vertex names a node the model lacks")
+    if not np.isfinite(verts["p"]).all():
+        raise WeaponModelError("a vertex position is not finite")
+    return dict(nodes=nodes, shaders=shaders, geometries=got, bounds=[verts["p"].min(axis=0).round(4).tolist(), verts["p"].max(axis=0).round(4).tolist()])
+
+
+def add_model_blob(archive: bytes, tag: int, blob: bytes) -> bytes:
+    """a models.pak ('DCMP' | count | {tag, offset, size} rows | blobs, 32 B aligned) with the model of `tag` added, or replaced when it is there"""
+    if archive[:4] != b"DCMP":
+        raise WeaponModelError("not a DCMP model archive")
+    count, = struct.unpack_from("<I", archive, 4)
+    rows = [struct.unpack_from("<III", archive, 8 + 12 * i) for i in range(count)]
+    blobs = [(t, archive[o:o + s]) for t, o, s in rows if t != tag] + [(tag, blob)]
+    head = (8 + 12 * len(blobs) + 31) & ~31
+    out, table = bytearray(), []
+    for t, b in blobs:
+        out += b"\0" * (-(head + len(out)) % 32)
+        table.append((t, head + len(out), len(b)))
+        out += b
+    pak = bytearray(b"DCMP" + struct.pack("<I", len(table)) + b"".join(struct.pack("<III", *r) for r in table))
+    return bytes(pak + b"\0" * (head - len(pak)) + out)
+
+
+def apply(folder: Path, result: dict) -> dict:
+    """add the model to <folder>/models.pak and the textures to <folder>/bitmaps.pak (both rewritten in place); -> the sizes before and after"""
+    import convert_bitmaps as cbm
+    folder = Path(folder)
+    mp_path, bp_path = folder / "models.pak", folder / "bitmaps.pak"
+    models, bitmaps = mp_path.read_bytes(), bp_path.read_bytes()
+    new_models = add_model_blob(models, result["tag"], result["blob"])
+    new_bitmaps = bitmaps
+    for tag, rows in result["textures"].items():
+        new_bitmaps = bytes(cbm.replace_tag_entries(new_bitmaps, tag, rows))
+    mp_path.write_bytes(new_models)
+    bp_path.write_bytes(new_bitmaps)
+    return dict(models_before=len(models), models_after=len(new_models), bitmaps_before=len(bitmaps), bitmaps_after=len(new_bitmaps))
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__)
+        return 2
+    mp = h2map.H2Map(argv[0])
+    key = argv[1]
+    max_side = int(argv[argv.index("--max-side") + 1]) if "--max-side" in argv else 256
+    limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else None
+    result = build(mp, key, max_side, limit)
+    result["report"]["check"] = check(result["blob"])
+    print(json.dumps(result["report"], indent=1))
+    if "--into" in argv:
+        print(apply(Path(argv[argv.index("--into") + 1]), result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

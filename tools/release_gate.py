@@ -124,10 +124,10 @@ DERIVED = {
     "OCEAN_SCENE": lambda name: "1" if "-OCEAN-" in name else "0",
 }
 # Held on EVERY numbered name, PARITYTEST too (Parity / Lead 2026-12-03: shipped-state switches, no documented A/B on a numbered image): the value the Makefile gives them.
-NUMBERED_FIXED = {"DISC_SORT": "1", "XP_VEHICLES": "0", "MP_XP_MODEM_PROFILE": "0", "OCEAN_GALLERY": "1"}
+NUMBERED_FIXED = {"DISC_SORT": "1", "MP_XP_MODEM_PROFILE": "0", "OCEAN_GALLERY": "1"}
 # MP_OPENCE / MP_OPENCE_WORLD_PROBE: mk/mp.mk takes `?= 1` (:32-33) when MP_CHUPATHINGY is 1 and the later `?= 0` (:51-52) otherwise (the first `?=` that runs wins), so the release value is
 # the crossplay switch itself; MP_CHUPATHINGY=1 with either at 0 is a make error already, either at 1 without it is the "explicit native-PC test image" (mk/mp.mk), never a numbered one.
-CROSSPLAY_TIED = ("MP_OPENCE", "MP_OPENCE_WORLD_PROBE")
+CROSSPLAY_TIED = ("MP_OPENCE", "MP_OPENCE_WORLD_PROBE", "XP_VEHICLES")   # XP_VEHICLES: decision 2026-12-10 (#538), broadband crossplay takes the host's vehicles
 CONTEXT = ("MP_CHUPATHINGY",)   # read, never judged: it decides CROSSPLAY_TIED
 MP_SWITCHES = ("MP_SERIAL_VERBOSE", "MP_DEV_OVERLAYS", "OCEAN_SCENE", "XP_AUTOJOIN", "XP_QA_AUTOPILOT", "NET_CEILING_TEST", "NET_CEILING_AB", "NET_MODEM_DIAG", "MP_UPLOAD_LOG",
                "XP_VEHICLES", "MP_XP_MODEM_PROFILE", "OCEAN_GALLERY", *CROSSPLAY_TIED)

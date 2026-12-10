@@ -17,7 +17,10 @@ Kept as CE rows: flag spawn of team 0 / 1 -> ctf flag, usage team; oddball spawn
 King hill k, identifier 0 -> hill flag, usage k. A hill is a ring of floor points, the shape CE hills have (no trigger volume), so find_hill reads it as is.
 CE reads at most 12 points of a hill: a ring over that is cut to its convex hull, then the corners that lose least area go (hill_points). Identifier 1 of a hill type
 is one lone point inside the ring (midship, cyclotron), not ring: dropped, purpose not decoded. Dropped: bomb, flag return, territories. No map here has a race checkpoint,
-so Race stays without a track: F-MP-RACE-NOFLAGS. A teleporter row is refused: the pairing is not decoded.
+so Race stays without a track: F-MP-RACE-NOFLAGS. Teleporters (#541, Ascension): a type 7 and a type 8 row with the same team and identifier are one pair of pads, both carrying the two-way teleporter model
+(2way_teleporter), so each pad sends to the other: two CE pairs, usage 2g (from the type 7 pad, to the type 8 pad) and 2g + 1 (the other way), g = the pair's order. The
+source / destination reading of the two types is from the Assembly plugin; the two-way reading is from the model name and the two pads. A teleporter row without its partner
+is refused.
 Weapons: Scholar's swap (MP_DISC3_MAP_PICKS.md "MIDSHIP weapon swap") maps each Halo 2 item path onto the HOST map's CE tag path (H2_TO_CE); an unmapped path fails.
 Run: python tools/assets/export_netgame_h2.py <midship> <out mpgame.bin>   (the map from DCE_H2_MAPS / export/h2/maps, h2map.find_map)"""
 import struct
@@ -32,9 +35,10 @@ FLAG_BLOCK, FLAG_SIZE = 0x118, 0x20
 EQUIP_BLOCK, EQUIP_SIZE = 0x120, 0x90
 EQUIP_SPAWN, EQUIP_POS, EQUIP_ITMC = 0x0E, 0x40, 0x58
 NONE = 0xFFFFFFFF   # an empty tag reference
-H2_TELEPORT_TYPES = (7, 8)   # no row on the three hosted maps
+H2_TELEPORT_TYPES = (7, 8)   # source, destination
 H2_FLAG_SPAWN, H2_BALL_SPAWN, H2_HILL_FIRST, H2_HILL_LAST = 0, 4, 11, 18
 CE_FLAG_CTF, CE_FLAG_BALL, CE_FLAG_RACE, CE_FLAG_HILL = 0, 2, 3, 8   # export_netgame.FLAG_TYPES
+CE_FLAG_TELE_FROM, CE_FLAG_TELE_TO = 6, 7   # export_netgame.FLAG_TELEPORT_FROM / _TO
 CE_HILL_POINTS = 12   # src/mp_king.h MP_KING_MAX_POINTS
 H2_TO_CE = {   # Scholar 2026-11-02 (MP_DISC3_MAP_PICKS.md), Lead ratified; Halo 2 weapon / equipment tag path -> CE tag path in the host map
     "objects\\weapons\\rifle\\battle_rifle\\battle_rifle": "weapons\\pistol\\pistol",
@@ -51,6 +55,8 @@ H2_TO_CE = {   # Scholar 2026-11-02 (MP_DISC3_MAP_PICKS.md), Lead ratified; Halo
     # Lockout / Ivory Tower additions, Scholar 2026-11-03 (MP_DISC3_MAP_PICKS.md "H2 -> CE swap additions"); the host hangemhigh holds every target tag
     "objects\\weapons\\pistol\\magnum\\magnum": "weapons\\pistol\\pistol",
     "objects\\weapons\\rifle\\sniper_rifle\\sniper_rifle": "weapons\\sniper rifle\\sniper rifle",
+    # Colossus and Burial Mounds (#541): the beam rifle is the Halo 2 long-range rifle, the CE sniper rifle is its swap
+    "objects\\weapons\\rifle\\beam_rifle\\beam_rifle": "weapons\\sniper rifle\\sniper rifle",
     "objects\\weapons\\support_high\\rocket_launcher\\rocket_launcher": "weapons\\rocket launcher\\rocket launcher",
     "objects\\powerups\\over_shield\\over_shield": "powerups\\over shield",
     "objects\\powerups\\rocket_launcher_ammo\\rocket_launcher_ammo": "powerups\\rocket launcher ammo\\rocket launcher ammo",
@@ -63,6 +69,9 @@ H2_MAP_TARGETS = {   # the CE paths a hosted map's mpgame rows name = what the h
     "zanzibar": ("weapons\\pistol\\pistol", "weapons\\shotgun\\shotgun", "weapons\\needler\\needler", "weapons\\plasma rifle\\plasma rifle", "weapons\\rocket launcher\\rocket launcher",
                  "weapons\\assault rifle\\assault rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade",
                  "powerups\\rocket launcher ammo\\rocket launcher ammo", "powerups\\active camouflage"),
+    "burial_mounds": ("weapons\\pistol\\pistol", "weapons\\shotgun\\shotgun", "weapons\\needler\\needler", "weapons\\plasma rifle\\plasma rifle", "weapons\\plasma pistol\\plasma pistol",
+                      "weapons\\rocket launcher\\rocket launcher", "weapons\\assault rifle\\assault rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\frag grenade\\frag grenade",
+                      "weapons\\plasma grenade\\plasma grenade"),   # #541: its 10 targets, host bloodgulch
 }
 
 
@@ -95,8 +104,31 @@ def hill_points(rows):
     return hull
 
 
-def from_h2(m):
-    """The mpgame.bin rows (export_netgame.pack order) of an h2map.H2Map's scenario."""
+SPREAD_MAPS = ("foundation", "colossus", "burial_mounds", "ascension")   # #541 maps: the cut by spread; Lockout (66 rows) and Zanzibar (112) keep the match's own first 64
+MAX_STARTS = 64   # src/mp_level.h MP_LEVEL_MAX_STARTS: the match keeps the first 64 starts of its game type and drops the rest
+
+
+def spread_starts(starts, cap=MAX_STARTS):
+    """The `cap` starts that lie furthest apart, in scenario order (#541: Ascension 68, Burial Mounds 158, Foundation 70 rows; the match would keep the first 64 in file order, a
+    clump of the map). Farthest-point order from the first start: each pick is the start whose distance to its nearest pick is largest (ties: the earlier row). Starts of one game
+    type keep their share, no team is read here. Fewer than `cap` rows: unchanged."""
+    if len(starts) <= cap:
+        return starts
+    pts = [s[0] for s in starts]
+    near = [sum((pts[i][j] - pts[0][j]) ** 2 for j in range(3)) for i in range(len(pts))]
+    picked = {0}
+    while len(picked) < cap:
+        best = max((i for i in range(len(pts)) if i not in picked), key=lambda i: (near[i], -i))
+        picked.add(best)
+        for i in range(len(pts)):
+            d = sum((pts[i][j] - pts[best][j]) ** 2 for j in range(3))
+            if d < near[i]:
+                near[i] = d
+    return [s for i, s in enumerate(starts) if i in picked]
+
+
+def from_h2(m, spread=False):
+    """The mpgame.bin rows (export_netgame.pack order) of an h2map.H2Map's scenario; spread: cut the starts over MAX_STARTS to the ones furthest apart (SPREAD_MAPS)."""
     scn = next(t for t in m.tags if t[0] == "scnr")
     o, mm = m.off(scn[2]), m.m
     starts = []
@@ -106,7 +138,10 @@ def from_h2(m):
         pos = struct.unpack_from("<3f", mm, e)
         facing, = struct.unpack_from("<f", mm, e + 0x0C)
         starts.append((pos, facing, i16(mm, e + 0x10), i16(mm, e + 0x12), tuple(i16(mm, e + 0x14 + 2 * j) for j in range(4))))
-    flags, balls, hills = [], 0, {}
+    if spread and len(starts) > MAX_STARTS:
+        print(f"export_netgame_h2: {len(starts)} starts, keeping the {MAX_STARTS} furthest apart")
+        starts = spread_starts(starts)
+    flags, balls, hills, pads = [], 0, {}, {}
     n, a = m.block(o, FLAG_BLOCK)
     for k in range(n):
         e = a + FLAG_SIZE * k
@@ -114,8 +149,8 @@ def from_h2(m):
         pos = struct.unpack_from("<3f", mm, e)
         facing, = struct.unpack_from("<f", mm, e + 0x0C)
         if typ in H2_TELEPORT_TYPES:
-            raise ValueError(f"netgame flag {k}: Halo 2 type {typ} (teleporter pairing) is not decoded: check it before a map with teleporters ships")
-        if typ == H2_FLAG_SPAWN and team in (0, 1):
+            pads.setdefault((team, ident), {}).setdefault(typ, []).append((pos, facing))
+        elif typ == H2_FLAG_SPAWN and team in (0, 1):
             flags.append((pos, facing, CE_FLAG_CTF, team))
         elif typ == H2_BALL_SPAWN:
             flags.append((pos, facing, CE_FLAG_BALL, balls))
@@ -124,6 +159,12 @@ def from_h2(m):
             hills.setdefault(typ - H2_HILL_FIRST, []).append(pos)
     for hill in sorted(hills):
         flags += [(p, 0.0, CE_FLAG_HILL, hill) for p in hill_points(hills[hill])]
+    for g, key in enumerate(sorted(pads)):
+        src, dst = pads[key].get(H2_TELEPORT_TYPES[0], []), pads[key].get(H2_TELEPORT_TYPES[1], [])
+        if len(src) != 1 or len(dst) != 1:
+            raise ValueError(f"netgame teleporters of team / identifier {key}: {len(src)} source and {len(dst)} destination rows, a pair needs one of each")
+        (pa, fa), (pb, fb) = src[0], dst[0]
+        flags += [(pa, fa, CE_FLAG_TELE_FROM, 2 * g), (pb, fb, CE_FLAG_TELE_TO, 2 * g), (pb, fb, CE_FLAG_TELE_FROM, 2 * g + 1), (pa, fa, CE_FLAG_TELE_TO, 2 * g + 1)]
     homes = {f[3]: f[0] for f in reversed(flags) if f[2] == CE_FLAG_CTF}
     if len(homes) == 2:   # DEPARTURE: Halo 2 starts carry no usable team (midship all neutral, lockout / cyclotron all red) and CE CTF spawns a team only at its own starts
         starts = [(p, fa, min(homes, key=lambda t: sum((p[j] - homes[t][j]) ** 2 for j in range(3))), b, ty) for p, fa, _, b, ty in starts]   # team_bound reads it, only CTF: nearer own flag
@@ -187,15 +228,16 @@ def type_mask(flags):
     return mask
 
 
-H2_MAPS = ("midship", "lockout", "cyclotron")   # mp_maps rows 13, 14, 15
+H2_MAPS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension")   # mp_maps rows 13 .. (src/map.c: the Halo 2 maps follow the CE ones; #541 adds the rows after Zanzibar)
 
 
 def types_header(masks):
     rows = ", ".join(f"0x{m:02X}u" for m in masks)
     return ("/* GENERATED: python tools/assets/export_netgame_h2.py --types src/mp_h2_types.h. Bit per MP_TYPE_* each Halo 2 map's netgame rows can run; "
-            f"rows 13-15 = {', '.join(H2_MAPS)}. tests/test_export_netgame_h2.py checks it against the maps. */\n"
+            f"rows 13-{12 + len(H2_MAPS)} = {', '.join(H2_MAPS)}. tests/test_export_netgame_h2.py checks it against the maps. */\n"
             "#ifndef MP_H2_TYPES_H\n#define MP_H2_TYPES_H\n#define MP_H2_FIRST_MAP 13\n"
-            f"static const unsigned char mp_h2_types[3] = {{ {rows} }};\n#endif\n")
+            f"#define MP_H2_MAP_COUNT {len(masks)}   /* the Halo 2 rows, MP_H2_FIRST_MAP .. + MP_H2_MAP_COUNT - 1 */\n"
+            f"static const unsigned char mp_h2_types[MP_H2_MAP_COUNT] = {{ {rows} }};\n#endif\n")
 
 
 def map_masks():
@@ -213,12 +255,17 @@ def map_masks():
 # translation +4, quaternion xyzw +0x10). The shape -> type pairing is not decoded from the phantoms block: LIFT_PAIRS names it per tag (by order, or by the pill's name).
 LIFT_PHMO_TYPES, LIFT_PHMO_PILLS, LIFT_PHMO_PLANES, LIFT_MODE_MARKERS = 0x28, 0x58, 0x80, 0x58
 LIFT_TYPE_SIZE, LIFT_PILL_SIZE, LIFT_MARKER_SIZE = 0x68, 0x50, 36
-LIFT_PAIRS = {   # crate tag (last path part) -> [(shape, phantom type marker)]: ("pill", i) / ("box", first plane)
+LIFT_PAIRS = {   # object tag (last path part) -> [(shape, phantom type marker)]: ("pill", i) / ("box", first plane) / ("prism", first plane: a regular polygon round z, read as a pill)
     "lockout_lift_tube": [(("box", 0), "lower_lift_direction"), (("box", 6), "upper_lift_direction")],
     "cov_power_lift": [(("pill", 0), "direction")],
     "midpillar_lift": [(("pill", 0), "direction")],
     "hvac_lift": [(("pill", 1), "direction_up"), (("pill", 0), "direction_lat")],   # pill 1 is power_up, pill 0 power_forward
     "hvac_lift_short": [(("pill", 1), "direction_up"), (("pill", 0), "direction_lat")],
+    # #541: Foundation's short vent lift (pill 0 is the upright one, pill 1 the one at the top leaning in: the marker's push runs along it), Colossus' power lift (one upright pill)
+    # and its four gravity columns (a machine, an 8 sided prism 5 high, radius .739)
+    "foun_hvac_lift_short": [(("pill", 0), "direction_up"), (("pill", 1), "direction_in")],
+    "col_power_lift_high": [(("pill", 0), "direction")],
+    "grav_colossus": [(("prism", 0), "vector")],
 }
 LIFT_SHAPE_BOX, LIFT_SHAPE_PILL = 0, 1
 
@@ -237,7 +284,7 @@ def lift_rows(m):
     out = []
     for p in h2_objects.placements(m):
         name = p["tag"].split("\\")[-1]
-        if p["kind"] != "crate" or name not in LIFT_PAIRS:
+        if p["kind"] not in ("crate", "machine") or name not in LIFT_PAIRS:
             continue
         po, mo = m.tag_offset("phmo", p["tag"]), m.tag_offset("mode", p["tag"])
         tn, ta = m.block(po, LIFT_PHMO_TYPES)
@@ -257,7 +304,20 @@ def lift_rows(m):
                 raise ValueError(f"{name}: phantom type / marker {marker!r} absent")
             d = np.asarray(quat_forward(markers[marker])) @ R
             d /= np.linalg.norm(d)
-            if kind == "pill":
+            if kind == "prism":   # a regular polygon about the object's z axis (n . p + d <= 0 per side), read as the pill of its inradius from the floor plane to the top plane
+                planes = [struct.unpack_from("<4f", m.m, qa + 16 * k) for k in range(index, qn)]
+                sides = [q for q in planes if abs(q[2]) < 1e-3]
+                lows = [q[3] for q in planes if q[2] < -0.999]
+                highs = [-q[3] for q in planes if q[2] > 0.999]
+                if len(sides) < 3 or len(lows) != 1 or len(highs) != 1:
+                    raise ValueError(f"{name}: planes {index}.. are not a prism (sides {len(sides)}, floors {len(lows)}, tops {len(highs)})")
+                r = -sum(q[3] for q in sides) / len(sides)
+                centre = np.sum([[q[0], q[1]] for q in sides], axis=0)
+                if r <= 0 or max(abs(-q[3] - r) for q in sides) > 0.01 or np.abs(centre).max() > 1e-3:
+                    raise ValueError(f"{name}: the prism's sides are not a regular polygon round the axis")
+                a, b = world((0.0, 0.0, lows[0])), world((0.0, 0.0, max(lows[0], highs[0] - r)))
+                out.append((LIFT_SHAPE_PILL, a, b, np.eye(3), (r * s, 0.0, 0.0), d, *types[marker]))
+            elif kind == "pill":
                 if index >= pn:
                     raise ValueError(f"{name}: pill {index} absent")
                 e = pa + LIFT_PILL_SIZE * index
@@ -294,13 +354,13 @@ def lifts_header(per_map):
             f = lambda v: ", ".join(f"{float(x):.4f}f" for x in v)   # noqa: E731
             rows.append(f"    {{ {kind}, {{ {f(a)} }}, {{ {f(b)} }}, {{ {f([x for r in axes for x in r])} }}, {{ {f(half)} }}, {{ {f(d)} }}, {{ {f(acc)} }} }},")
     first.append(len(rows))
-    return ("/* GENERATED: python tools/assets/export_netgame_h2.py --lifts src/mp_h2_lifts.h. #77 the Halo 2 gravity lifts (DEPARTURE: Havok phantoms, no CE source) of rows 13-15 = "
+    return ("/* GENERATED: python tools/assets/export_netgame_h2.py --lifts src/mp_h2_lifts.h. #77 the Halo 2 gravity lifts (DEPARTURE: Havok phantoms, no CE source) of rows 13-" + str(12 + len(H2_MAPS)) + " = "
             f"{', '.join(H2_MAPS)}: shape (0 box, 1 pill), a, b, box axes, half sizes / radius, push direction, center / axis / direction acc and max (wu/s^2, wu/s). "
             "tests/test_mp_lift.py checks it against the maps. */\n"
             "#ifndef MP_H2_LIFTS_H\n#define MP_H2_LIFTS_H\n#include \"mp_lift.h\"\n"
             f"#define MP_H2_LIFT_COUNT {len(rows)}\n"
             f"static const mp_lift_t mp_h2_lifts[MP_H2_LIFT_COUNT] = {{\n" + "\n".join(rows) + "\n};\n"
-            f"static const unsigned char mp_h2_lift_first[4] = {{ {', '.join(str(x) for x in first)} }};   /* map k's rows: first[k] .. first[k + 1] - 1 */\n#endif\n")
+            f"static const unsigned char mp_h2_lift_first[{len(first)}] = {{ {', '.join(str(x) for x in first)} }};   /* map k's rows: first[k] .. first[k + 1] - 1 */\n#endif\n")
 
 
 def map_lifts():
@@ -325,7 +385,7 @@ def main(argv):
     import h2map
     path = h2map.require_maps(argv[0] + ".map")[argv[0] + ".map"]
     with h2map.H2Map(path) as m:
-        rows = from_h2(m)
+        rows = from_h2(m, spread=argv[0] in SPREAD_MAPS)
     data = en.pack(*rows)
     Path(argv[1]).write_bytes(data)
     s, f, i, c, p = rows

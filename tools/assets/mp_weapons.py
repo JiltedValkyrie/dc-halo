@@ -41,6 +41,11 @@ def pack(rows):
 def main(argv):
     name = argv[argv.index("--map") + 1]
     export_weapons.main(argv)
+    import mp_h2_weapons
+    import mp_maps
+    if mp_h2_weapons.enabled():   # src/weapon.h WPN_H2_ON 1: this ELF reads one weapon kind more than the campaign's eight (#530)
+        size = mp_h2_weapons.apply(name, ROOT / "assets_build" / name / "weapons.bin", [h2 for h2, host in mp_maps.MP_H2_HOSTED.items() if host == name])
+        print(f"mp_weapons: {name}: weapons.bin with the Halo 2 kinds, {size} bytes")
     m = ht.load_map(name)
     rows = camo_rows(m)
     data = pack(rows)

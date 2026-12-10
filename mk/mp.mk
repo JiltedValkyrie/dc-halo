@@ -31,6 +31,8 @@ endif
 ifeq ($(MP_CHUPATHINGY),1)
 MP_OPENCE ?= 1
 MP_OPENCE_WORLD_PROBE ?= 1
+# Decision 2026-12-10 (#538): a broadband crossplay match takes the host's vehicles; a modem row with vehicles stays refused (crossplay_modem_limits.h).
+XP_VEHICLES ?= 1
 ifneq ($(MP_OPENCE),1)
 $(error MP_CHUPATHINGY requires MP_OPENCE=1)
 endif
@@ -56,7 +58,7 @@ $(error MP_OPENCE_WORLD_PROBE requires MP_OPENCE=1)
 endif
 MP_FLAGS += -DDCE_OPENCE_WORLD_PROBE=1
 endif
-# Crossplay vehicles (src/net/opence_vehicles.h): native vehicle objects, seats and riders; default off until each phase passes.
+# Crossplay vehicles (src/net/opence_vehicles.h): native vehicle objects, seats and riders; on with MP_CHUPATHINGY (above), off without it.
 XP_VEHICLES ?= 0
 ifneq ($(filter-out 0 1,$(XP_VEHICLES)),)
 $(error XP_VEHICLES must be 0 or 1)
@@ -206,8 +208,8 @@ $(MP_SERIAL_STAMP): FORCE
 build/mp/main.o build/mp/serial_out.o build/mp/level.o build/mp/menu.o build/mp/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_BOOT=$(SERIAL_BOOT)
 build/mp/main.o build/mp/serial_out.o: $(MP_SERIAL_STAMP)
 # campaign.o / map.o: the a10 HATCH start point rows (#121), as the Makefile's list
-build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: $(MP_SERIAL_STAMP)
-build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+build/mp/controls_dc.o build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: $(MP_SERIAL_STAMP)
+build/mp/controls_dc.o build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
 # alloc_tag.o's own stamp: the MP link's wrap condition (the Makefile has the note)
 MP_ALLOC_WRAP_STAMP = build/mp/alloc_wrap_stamp.txt
 $(MP_ALLOC_WRAP_STAMP): FORCE

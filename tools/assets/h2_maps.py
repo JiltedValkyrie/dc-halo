@@ -25,8 +25,9 @@ ASSETS = ROOT / "assets_build"
 # main-menu maps every locator points into (h2map SHARED), the Chief / gallery and sky exports (h2_chief NEEDED, export_h2_sky), and the MP arenas
 # (arena_bake H2_ARENAS, mp_maps MP_H2_HOSTED). tests/test_h2_maps.py pins that a map named by those sources is in this list.
 H2_MAPS = ("01b_spacestation.map", "mainmenu.map", "shared.map", "single_player_shared.map", "03a_oldmombasa.map", "05b_deltatowers.map",
-           "07b_forerunnership.map", "08b_deltacontrol.map", "cyclotron.map", "lockout.map", "midship.map", "zanzibar.map")
-ARENAS = ("lockout", "zanzibar", "midship", "cyclotron")   # arena_bake.H2_ARENAS: plain levels; the arenas in mp_maps.MP_H2_OBJECTS (Midship, #499) are converted with --objects too (the FIREFIGHT H2_OBJECTS=1 variant stays opt-in)
+           "07b_forerunnership.map", "08b_deltacontrol.map", "cyclotron.map", "lockout.map", "midship.map", "zanzibar.map",
+           "ascension.map", "burial_mounds.map", "colossus.map", "foundation.map")
+ARENAS = ("lockout", "zanzibar", "midship", "cyclotron", "ascension", "burial_mounds", "colossus", "foundation")   # the first four are arena_bake.H2_ARENAS (FIREFIGHT), the last four match maps only (#541): plain levels; the arenas in mp_maps.MP_H2_OBJECTS (Midship, #499) are converted with --objects too (the FIREFIGHT H2_OBJECTS=1 variant stays opt-in)
 SKY_NAME = "gallery_h2sky.bin"
 THEME_NAME = "gallery_h2theme.dcm"   # tools/extract-h2-music.py: the Halo 2 main menu theme out of mainmenu.map (decoded with ffmpeg)
 CHUNK = 1 << 22

@@ -5,8 +5,8 @@ map's baked cyborg, read by level.c mp_female_load in the MP ELF only).
   python tools/assets/mp_models.py --map bloodgulch [convert_models.py arguments]    (build_map.steps: the MP maps' "models" step)
 
 spartan_f.bin is cut from this step's models.pak, so it is made in the same step (a later `--only models` keeps them together). A separate module, as
-mp_anims.py: convert_models.py is a gallery input (verify_build_inputs GALLERY_SOURCES) and the campaign maps never run this step. The XFAR Spartan row (its own
-bake module) is PARKED (her lod1 band pick, 2026-11-03)."""
+mp_anims.py: convert_models.py is a gallery input (verify_build_inputs GALLERY_SOURCES) and the campaign maps never run this step. The XFAR Spartan row (mp_xfar.py:
+the cyborg's hand cut far figure, a models_x.pak row the match reads, level.c sxfar_load_meshes) is added after it."""
 import sys
 from pathlib import Path
 
@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert_models  # noqa: E402
 import mp_cc  # noqa: E402
 import mp_spartan_f  # noqa: E402
+import mp_xfar  # noqa: E402
 
 
 def main(argv):
@@ -26,6 +27,7 @@ def main(argv):
         convert_models.XFAR_MP_TREES = False
         undo()
     mp_spartan_f.add_row(name)
+    mp_xfar.add_rows(name)
 
 
 if __name__ == "__main__":

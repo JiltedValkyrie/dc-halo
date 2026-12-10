@@ -27,7 +27,7 @@ class Wiring(unittest.TestCase):
         self.assertEqual(sw[BS.join(("multiplayer", "single_vehicles", "ghost"))], (BS.join(("vehicles", "ghost", "ghost_mp")),))
         rocket, chain = sw[BS.join(("multiplayer", "single_vehicles", "warthog_gauss"))]
         self.assertEqual((rocket, chain), (BS.join(("vehicles", "rwarthog", "rwarthog")), BS.join(("vehicles", "warthog", "warthog"))))   # rocket if present, else chain
-        self.assertEqual(mp_maps.MP_H2_VEHICLES, ("zanzibar",))
+        self.assertEqual(mp_maps.MP_H2_VEHICLES, ("zanzibar", "burial_mounds"))
         cmd = mp_maps.mp_step_commands("bloodgulch")["vehicles-zanzibar"]
         self.assertEqual(cmd[1:], ["zanzibar", "assets_build/bloodgulch/vehicles.bin", "assets_build/bloodgulch/vehicles_zanzibar.bin"])
         self.assertNotIn("vehicles-zanzibar", mp_maps.mp_step_commands("hangemhigh"))

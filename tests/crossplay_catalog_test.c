@@ -51,6 +51,11 @@ int main(int argc, char **argv) {
     CHECK(one(OLD8(INV_A, "levels\\test\\bloodgulch\\bloodgulch", "2", "0", "2", "1", "42"), 1) == CP_REASON_CANDIDATE);
     CHECK(!strcmp(c.rows[0].map, "bloodgulch"));
     CHECK(one(OLD8(INV_A, "bloodgulch@ce", "2", "0", "2", "1", "42"), 1) == CP_REASON_MAP);
+    CHECK(one(OLD8(INV_A, "levels\\test\\BloodGulch\\BloodGulch", "2", "0", "2", "1", "42"), 1) == CP_REASON_CANDIDATE);   /* servers differ in case */
+    CHECK(one(OLD8(INV_A, "levels\\test\\bloodgulch\\bloodgulch@ce", "2", "0", "2", "1", "42"), 1) == CP_REASON_MAP);   /* variants: the whole last part must match */
+    CHECK(one(OLD8(INV_A, "bloodgulch_all_vehicles", "2", "0", "2", "1", "42"), 1) == CP_REASON_MAP);
+    CHECK(one(OLD8(INV_A, "sidewinder-ce", "2", "0", "2", "1", "42"), 1) == CP_REASON_MAP);
+    CHECK(one(OLD8(INV_A, "hangemhigh@cex", "2", "0", "2", "1", "42"), 1) == CP_REASON_MAP);
     /* Each refusal is distinct. */
     CHECK(one(OLD8(INV_A, "bloodgulch", "2", "0", "2", "0", "42"), 1) == CP_REASON_CLOSED);
     CHECK(one(OLD8(INV_A, "bloodgulch", "2", "0", "2", "1", "32"), 1) == CP_REASON_VERSION);
@@ -60,7 +65,7 @@ int main(int argc, char **argv) {
     CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "4", "1", "41"), 1) == CP_REASON_CANDIDATE); /* the public 2v2 rows: within the broadband cap */
     CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "16", "1", "41"), 1) == CP_REASON_CANDIDATE && crossplay_limits()->max_capacity == 16);   /* 16 since 2026-11-19 (EXPERIMENTAL past 8) */
     CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "17", "1", "41"), 1) == CP_REASON_CAPACITY);
-    CHECK(one(OLD8(INV_A, "hangemhigh", "1", "0", "2", "1", "41"), 1) == CP_REASON_MODE);
+    CHECK(one(OLD8(INV_A, "hangemhigh", "1", "0", "2", "1", "41"), 1) == CP_REASON_CANDIDATE);   /* every mode is listed (#538) */
     CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "40"), 1) == CP_REASON_VERSION);
     /* Chupathingy Delta 42 / 43 / 44: candidates on broadband (42 on a modem too: the DCE fork's number), 45 and 40 not; a modem joins 42 only */
     CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "43"), 1) == CP_REASON_CANDIDATE);
@@ -70,8 +75,8 @@ int main(int argc, char **argv) {
     { static const char row[] = OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "41");
       crossplay_catalog_feed(&c, row, sizeof row - 1); CHECK(crossplay_catalog_finish(&c) == CP_OK && c.count == 1 && c.rows[0].reason == CP_REASON_VERSION); }
     CHECK(one(OLD8(INV_A, "bloodgulch", "2", "0", "17", "1", "42"), 1) == CP_REASON_CAPACITY);
-    CHECK(one(OLD8(INV_A, "bloodgulch", "1", "0", "2", "1", "42"), 1) == CP_REASON_MODE);
-    CHECK(one(OLD8(INV_A, "prisoner", "2", "0", "2", "1", "42"), 1) == CP_REASON_MAP);
+    CHECK(one(OLD8(INV_A, "bloodgulch", "6", "0", "2", "1", "42"), 1) == CP_REASON_MODE);   /* no such mode */
+    CHECK(one(OLD8(INV_A, "prisoner", "2", "0", "2", "1", "42"), 1) == CP_REASON_CANDIDATE && one(OLD8(INV_A, "dangercanyon", "2", "0", "2", "1", "42"), 1) == CP_REASON_MAP);   /* every stock map we ship (#538); a PC-only map is not */
     CHECK(one(OLD8(INV_A, "bloodgulch", "2", "2", "2", "1", "42"), 1) == CP_REASON_FULL);
     /* Age, hosting and label fields. */
     CHECK(one(INV_A "\tH\tbloodgulch\t2\t0\t2\t1\t42\t9999\n", 1) == CP_REASON_STALE);

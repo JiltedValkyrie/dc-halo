@@ -56,8 +56,8 @@ class MpLiftTest(unittest.TestCase):
 
     def test_rows(self):
         text = (ROOT / "src" / "mp_h2_lifts.h").read_text()
-        self.assertIn("#define MP_H2_LIFT_COUNT 13", text)
-        self.assertIn("mp_h2_lift_first[4] = { 0, 5, 7, 13 }", text)   # midship 5 (2 power, 3 pillar), lockout 2 (tube, top), cyclotron 6 (3 lifts x up + lateral)
+        self.assertIn("#define MP_H2_LIFT_COUNT 26", text)
+        self.assertIn("mp_h2_lift_first[9] = { 0, 5, 7, 13, 13, 21, 26, 26, 26 }", text)   # midship 5 (2 power, 3 pillar), lockout 2 (tube, top), cyclotron 6 (3 lifts x up + lateral), zanzibar 0, foundation 8, colossus 5
 
     def test_quat_forward(self):
         f = h2.quat_forward((0.0, 0.7071068, 0.0, -0.7071068))   # lockout lower_lift_direction: straight up
@@ -76,7 +76,7 @@ class MpLiftTest(unittest.TestCase):
                             str(src), "-o", str(exe), "-lm"], check=True, capture_output=True)
             out = subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout.split("\n")
         rides = [tuple(float(x) for x in r.split()) for r in out if r.strip()]
-        self.assertEqual(len(rides), 9)   # midship 5, lockout 1, cyclotron 3 upward shapes
+        self.assertEqual(len(rides), 14)   # midship 5, lockout 1, cyclotron 3, foundation 5 upward shapes (the 4 Colossus columns point down)
         for i, _map, inside, out_at, rise in rides:
             self.assertGreater(out_at, 0, f"row {int(i)}: never left the lift")
             self.assertGreater(rise, 0.9, f"row {int(i)}: rose only {rise:.2f} wu")

@@ -155,11 +155,11 @@ int main(void) {
     for (int k = 0; k < MAP_MP_COUNT; k++) tap(&m, INPUT_RIGHT);
     CHECK(m.mp_map == MAP_MP_DEFAULT);
     tap(&m, INPUT_LEFT); CHECK(m.mp_map == MAP_MP_DEFAULT - 1);
-    /* PC CROSSPLAY (LOCAL (LAN)'s bit, mirrored here), then BOTS: 0..7, wrapping */
+    /* PC CROSSPLAY (LOCAL (LAN)'s bit, mirrored here), then BOTS: 0..6 on a network match (#532: a place stays free), wrapping */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_XPLAY);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_BOTS);
     for (int k = 0; k < 4; k++) tap(&m, INPUT_LEFT);
-    CHECK(m.mp_bots == MENU_MP_BOTS_MAX);
+    CHECK(m.mp_bots == MENU_MP_NET_BOTS_MAX);
     tap(&m, INPUT_RIGHT); CHECK(m.mp_bots == 0);
     /* SLAYER: TEAM is skipped both ways */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_SCORE);
@@ -182,8 +182,7 @@ int main(void) {
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
     /* JOIN IN PROGRESS: default ON (F-NET-REJOIN), LEFT / RIGHT flips it */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_LATE && m.mp_late == 1);
-    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_late == 0); CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_late == 1);
-    /* VEHICLES (F-NET-VEH-OFF): the same choice as ITEMS > VEHICLE SET; off and back is the type's own again, GAME OPTIONS DEFAULT */
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_late == 0); CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_late == 1);    /* VEHICLES (F-NET-VEH-OFF): the same choice as ITEMS > VEHICLE SET; off and back is the type's own again, GAME OPTIONS DEFAULT */
     { for (int i = 0; i < MAP_MP_COUNT; i++) if (map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + i)))) { m.mp_map = i; break; } }
     /* ALLOW MODEM (F-DC-HOST-BBA-LIST): default OFF, LEFT / RIGHT flips it; ON makes the dial-up room: VEHICLES goes faint and the cursor skips it */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_MODEM && m.mp_allow_modem == 0);

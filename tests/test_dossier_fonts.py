@@ -173,8 +173,7 @@ class Lifetime(unittest.TestCase):
     def test_refused_keeps_the_hud_fonts_and_the_reserve(self):
         self.assertIn("if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX ||", HUD)   # #201: a pause needs 104 KB, a match the reserve + 32 KB
         self.assertIn("#define DOSSIER_PAUSE_MARGIN (64u * 1024u)", HUD)
-        # H2b (Parity): RAM before the pak: pak + upload buffer + the 2 MB gameplay floor, refused = the HUD fonts and one logged line
-        self.assertIn("#define DOSSIER_RAM_FLOOR (2048u * 1024u)", HUD)
+        # H2b: RAM before the pak: pak + upload buffer + the gameplay floor (ram_floor.h), refused = the HUD fonts and one logged line
         self.assertLessEqual(DOSSIER_PAK_BYTES, 48 * 1024)   # DOSSIER_PAK_RAM
         self.assertIn("#define DOSSIER_PAK_RAM (48u * 1024u)", HUD)
         self.assertIn("#define DOSSIER_UPLOAD_RAM (16u * 1024u)", HUD)   # 256 x 128 / 2

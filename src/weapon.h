@@ -24,7 +24,19 @@ enum { WPN_EV_FIRE = 1, WPN_EV_DRY = 2, WPN_EV_RELOAD = 4, WPN_EV_HIT = 8,
        WPN_EV_MISFIRE = 16, WPN_EV_OVERHEAT = 32, WPN_EV_CHARGED = 64, WPN_EV_FIRE2 = 128,
        WPN_EV_CHARGING = 256 };   /* v6: a charge began (weapons.c:2972 the charging effect; the plasma pistol's sound is its charge attachment: weapon_charge_sound) */
 /* Record order of weapons.bin: every map writes all eight; a weapon the map lacks has tag NONE and no triggers. */
-enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER, WPN_TYPES };
+enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER, WPN_CE_TYPES };
+/* The Halo 2 weapons (#530) are kinds after the eight campaign ones and exist only in the multiplayer ELF (DCE_MULTIPLAYER 1, the one default is in gameplay.h):
+ * the campaign ELF keeps WPN_TYPES == WPN_CE_TYPES, so its tables, saves and code are the same as before. Records in weapons.bin follow the same order. */
+enum { WPN_H2_BATTLE_RIFLE = WPN_CE_TYPES };   /* the first Halo 2 kind; more follow it */
+#ifndef WPN_H2_ON
+#define WPN_H2_ON 0   /* 1 once the multiplayer bake writes the Halo 2 kinds (tools/assets/mp_h2_weapons.py): the ELF and every MP weapons.bin switch together */
+#endif
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_H2_ON
+#define WPN_H2_KINDS 1
+#else
+#define WPN_H2_KINDS 0
+#endif
+#define WPN_TYPES (WPN_CE_TYPES + WPN_H2_KINDS)
 /* First person animation slots kept per weapon (items/weapons.h: 7, 8, 9, 10, 11, 12, 21, 22, 23, 24, 25, 26). */
 enum { WFP_RELOAD_EMPTY, WFP_RELOAD_FULL, WFP_OVERHEATED, WFP_READY, WFP_PUT_AWAY, WFP_OVERCHARGED,
        WFP_OVERHEATING, WFP_OVERHEATING_AGAIN, WFP_SHOTGUN_ENTER, WFP_SHOTGUN_EXIT_EMPTY, WFP_SHOTGUN_EXIT_FULL,
@@ -457,6 +469,18 @@ typedef struct {
 typedef struct { float pos[3], normal[3], age; } wpn_impact;
 typedef struct { int mag, reserve, owned, overheated; float heat, age; } weapon_slot_t;
 
+/* ---- the Halo 2 weapon kinds (multiplayer ELF only; the weapons.bin trailer, tools/assets/mp_h2_weapons.py) ----
+ * How a Halo 2 weapon fires, as data: the trigger, magazine and damage records of the kind are the ordinary weapons.bin ones, this row adds what they cannot say.
+ * WPN_H2_BURST: one press fires `burst_shots` rounds at the trigger's rate of fire, then the weapon waits `recovery_ticks` before the next press counts (the Battle Rifle's
+ * three rounds); the other modes use the trigger as it is (WPN_H2_AUTO: held, WPN_H2_SEMI: latched, WPN_H2_CHARGE: the trigger's charge ticks, WPN_H2_MELEE: melee only). */
+enum { WPN_H2_AUTO, WPN_H2_SEMI, WPN_H2_BURST, WPN_H2_CHARGE, WPN_H2_MELEE };
+typedef struct { uint8_t fire_mode, burst_shots, recovery_ticks, pad; } wpn_h2_t;
+_Static_assert(sizeof(wpn_h2_t) == 4, "weapons.bin Halo 2 row");
+/* The Halo 2 row of a kind (WPN_CE_TYPES..WPN_TYPES-1); NULL for a campaign kind, outside the multiplayer ELF and in a file without the trailer. */
+#if WPN_H2_KINDS
+const wpn_h2_t *weapon_h2(unsigned kind);
+#endif
+
 typedef struct {
     int mag, reserve;
     float cooldown, reload_t, kick, flash;   /* kick/flash: 1 right after a shot, decays to 0 */
@@ -469,7 +493,7 @@ typedef struct {
     float charge_t, recoil_t, reload_total;
     uint32_t seed;                  /* misfire / damage rolls: deterministic, copied with checkpoints */
     uint8_t trigger_state, overheated, effect_index, last_effect;
-    uint8_t last_trigger, pad[3];
+    uint8_t last_trigger, burst_left, pad[2];   /* burst_left: rounds of a Halo 2 burst still to come (weapon_update), 0 for every campaign weapon */
     int16_t melee_ticks, melee_attack_tick, melee_elapsed;   /* bipeds.c player_melee_ticks / player_melee_attack_tick; ticks since the swing began */
     float melee_accum;                                       /* seconds toward the next 30 Hz melee tick */
 } weapon_t;

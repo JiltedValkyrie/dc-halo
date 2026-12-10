@@ -1,6 +1,7 @@
-/* GENERATED: python tools/assets/export_netgame_h2.py --types src/mp_h2_types.h. Bit per MP_TYPE_* each Halo 2 map's netgame rows can run; rows 13-15 = midship, lockout, cyclotron. tests/test_export_netgame_h2.py checks it against the maps. */
+/* GENERATED: python tools/assets/export_netgame_h2.py --types src/mp_h2_types.h. Bit per MP_TYPE_* each Halo 2 map's netgame rows can run; rows 13-20 = midship, lockout, cyclotron, zanzibar, foundation, colossus, burial_mounds, ascension. tests/test_export_netgame_h2.py checks it against the maps. */
 #ifndef MP_H2_TYPES_H
 #define MP_H2_TYPES_H
 #define MP_H2_FIRST_MAP 13
-static const unsigned char mp_h2_types[3] = { 0x3Fu, 0x3Fu, 0x3Fu };
+#define MP_H2_MAP_COUNT 8   /* the Halo 2 rows, MP_H2_FIRST_MAP .. + MP_H2_MAP_COUNT - 1 */
+static const unsigned char mp_h2_types[MP_H2_MAP_COUNT] = { 0x3Fu, 0x3Fu, 0x3Fu, 0x3Fu, 0x3Fu, 0x3Fu, 0x3Fu, 0x3Fu };
 #endif

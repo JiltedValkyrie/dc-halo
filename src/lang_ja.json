@@ -1293,6 +1293,10 @@
 "text": "This server's map is not available.",
 "tr": "このサーバーのマップは利用できません。"
 },
+{
+"text": "This game type is not supported yet.",
+"tr": "このゲームタイプはまだ対応していません。"
+},
   {
    "text": "Choose any level to play.",
    "tr": "プレイするステージを選んでください。"
@@ -2848,6 +2852,10 @@
   {
    "text": "New players can join while the match runs.",
    "tr": "対戦中も新しいプレイヤーが参加できます。"
+  },
+  {
+   "text": "Always on with bots, so players can join.",
+   "tr": "ボットがいる間は常にオン。プレイヤーが参加できます。"
   },
   {
    "text": "No FIELD OPS character on a VMU card. Copy FIELDCHR to a VMU in any slot, then start the game again.",

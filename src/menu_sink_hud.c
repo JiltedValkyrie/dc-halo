@@ -17,7 +17,7 @@
 _Static_assert((256u * 128u + 256u * 128u + 256u * 64u) / 2u <= DOSSIER_VRAM_MAX, "the three atlases of the bake: Medium 17 px 256 x 128, 14 px 256 x 128, 11 px 256 x 64, 4 bits");
 #define DOSSIER_PAK_RAM (48u * 1024u)       /* dossier_fonts.pak, read whole while a pause page is open (H2: 42,144 B; tests/test_dossier_fonts.py keeps the bake under it) */
 #define DOSSIER_UPLOAD_RAM (16u * 1024u)    /* dossier_upload's twiddle buffer, the biggest atlas: 256 x 128 at 4 bits */
-#define DOSSIER_RAM_FLOOR (2048u * 1024u)   /* the gameplay rule: a map keeps 2 MB free; the pause font never takes it below (H2b, Parity) */
+#define DOSSIER_RAM_FLOOR LANG_RAM_FLOOR   /* the gameplay floor (ram_floor.h): the pause font never takes the heap below it */
 #define DOSSIER_PAL_BANK 30              /* 4 bit bank 30, entries 480..495 (inside 8 bit bank 1, so no 8 bit palette may use bank 1). Gameplay holds only the torch normal maps' palettes (8 bit banks 0 and 3, level.c torch_c_list) and the sun ramp (8 bit bank 2, sun_glow.h); the title scene (banks 31, 61, 63, 8 bit 2, 3) is shut before a level */
 #define DOSSIER_ATLASES 3
 typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t header; float w, h; } dossier_atlas_t;

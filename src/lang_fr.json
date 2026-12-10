@@ -3669,6 +3669,10 @@
 "text": "This server's map is not available.",
 "tr": "La carte de ce serveur n'est pas disponible."
 },
+{
+"text": "This game type is not supported yet.",
+"tr": "Ce type de partie n'est pas encore pris en charge."
+},
   {
    "text": "Choose any level to play.",
    "tr": "Choisissez un niveau à jouer."
@@ -9536,6 +9540,10 @@
   {
    "text": "New players can join while the match runs.",
    "tr": "Les nouveaux joueurs peuvent entrer pendant la partie."
+  },
+  {
+   "text": "Always on with bots, so players can join.",
+   "tr": "Toujours actif avec des bots, pour que d'autres entrent."
   },
   {
    "text": "New wave! I'm ready. Mostly.",

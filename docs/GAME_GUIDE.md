@@ -446,19 +446,19 @@ A faint row takes the cursor but A and LEFT / RIGHT do nothing on it. The multip
 | GAME TYPE | SLAYER (every player for themselves), TEAM SLAYER (Red against Blue) | SLAYER |
 | MAP | BATTLE CREEK, SIDEWINDER, DAMNATION, RAT RACE, PRISONER, HANG 'EM HIGH, CHILL OUT, DERELICT, BOARDING ACTION, BLOOD GULCH, WIZARD, CHIRON TL34, LONGEST (Halo's own list order), then MIDSHIP, LOCKOUT, IVORY TOWER (from Halo 2: some weapons swapped for their closest match) | BLOOD GULCH |
 | CROSSPLAY | NONE, PC (LOCAL (LAN) only: the same choice as on its page). PC: no bots, only the 13 Halo maps | NONE |
-| BOTS | 0 to 7 (up to 8 players); 0 and faint with crossplay (your count is kept) | 3 |
+| BOTS | OFFLINE (BOTS) 1 to 7; a network match 0 to 6, so one place stays free for a player who joins; 0 and faint with crossplay (your count is kept) | 3 |
 | TEAM | RED, BLUE (TEAM SLAYER only; bots split across both teams) | RED |
 | SCORE | 10, 15, 25, 50 kills to win; a new GAME TYPE takes its standard: SLAYER 15, TEAM SLAYER 50 | 15 |
 | BOT SKILL | EASY (react in 0.8 s), NORMAL (0.5 s), HEROIC (0.33 s), LEGENDARY (0.23 s); faint with BOTS | NORMAL |
 | ALLOW MODEM | OFF, ON. ON: dial-up players may join your match; the match then holds 4 players at most, bots count, and VEHICLES is OFF. OFF: only broadband players can join. Not shown on a phone line (it hosts one-on-one, below), in an OFFLINE (BOTS) match or with crossplay | OFF |
 | VEHICLES | ON, OFF; faint on a map without vehicles, and OFF with ALLOW MODEM on. Same choice as GAME OPTIONS, VEHICLE SET. With a dial-up console in the match: ON holds 2 players, OFF holds 4, bots count | the game type's own |
-| JOIN IN PROGRESS | ON (new players can join while the match runs), OFF; faint in a match with no network rules or with crossplay. A dropped player may come back within 120 s either way | ON |
+| JOIN IN PROGRESS | ON (new players can join while the match runs), OFF; always ON while BOTS is above 0; faint in a match with no network rules or with crossplay. A dropped player may come back within 120 s either way | ON |
 | GAME OPTIONS | DEFAULT or CUSTOM: the same hub as on MULTIPLAYER | DEFAULT |
 | START | opens the match on HOST and waits for a player | |
 
 With crossplay (PC), MAP steps over MIDSHIP, LOCKOUT and IVORY TOWER (a PC does not have them); one already set shows faint, "Not available during crossplay.", and START does nothing until you pick another.
 
-On HOST, START with nobody joined is a match against bots on this console ("Alone, it is you and the bots."; with crossplay, no bots: "Nobody has joined."): the connection closes first, then it asks for disc 3 if another disc is in the drive. With a player joined START is faint until both consoles have checked their game files, then it starts the two-console match.
+On HOST, START with nobody joined needs BOTS above 0: the network match starts with your bots and players can join while it runs. With BOTS at 0 (and always with crossplay) START stays faint until a player has joined ("Nobody has joined."). If the connection cannot carry the match, START with bots plays them on this console instead: the connection closes first, then it asks for disc 3 if another disc is in the drive. With players joined, START is faint until every one of them has checked their game files and set READY.
 
 A network match plays SLAYER, TEAM SLAYER, CTF, ODDBALL, KING, CRAZY KING or RACE, with a listed score, on any match map, with the standard rules (GAME OPTIONS apply to bot matches only). Any other setup: START on LOCAL (LAN) or HEAD-TO-HEAD (IP) goes straight to a match against bots; on CONSOLE LIST it is faint and says why.
 
@@ -484,7 +484,7 @@ Hosting on a phone line (F-DC-HOST-BBA-LIST, 2026-11-23): one other player, no b
 
 Connect once (F-NET-CONNECT-FIRST, 2026-11-23): the first network page you open (FIND MATCH, CONSOLE LIST, LOCAL (LAN), HEAD-TO-HEAD (IP), ONLINE SETUP) connects and stays connected, so the list, setup, HOST and JOIN do not dial again. The dot blinks CONNECTING, then ONLINE (LINE IN USE on dial-up). B on the MULTIPLAYER page with nothing open disconnects at once; OFFLINE (BOTS) never connects. If the connection fails the dot says CONNECTION LOST and your next action tries again.
 
-On a crossplay disc FIND MATCH > JOIN lists public games, joinable first: left and right change page. Each row says why it cannot be joined. On a modem the title shows BROADBAND ONLY: the rows stay visible and none can be joined, the official one included. Crossplay needs a broadband adapter; modem players use DCE netcode (HOST and JOIN by address).
+On a crossplay disc FIND MATCH > JOIN lists public games, joinable first: left and right change page. Each row says why it cannot be joined. Every game type and every Halo map on this disc is listed (the map may be written as a path and in any case); a game type the Dreamcast cannot play yet stops at the lobby with "This game type is not supported yet.", and B goes back to the list. On broadband, a server's vehicles are in the match. On a modem the title shows BROADBAND ONLY: the rows stay visible and none can be joined, the official one included. Crossplay needs a broadband adapter; modem players use DCE netcode (HOST and JOIN by address).
 
 Private native test images built with `MP_OPENCE=1` show the FIND MATCH row (no CROSSPLAY row: FIND MATCH is always the crossplay mode, and opening it connects to the entered native OpenCE PC host for game-file verification, admission and roster display). Shared gameplay is still pending; the page says so and cannot start a match. HOST is not available on FIND MATCH, and the ordinary DC mode, CONSOLE LIST, remains in the same image. Leave FIND MATCH (B) before opening CONSOLE LIST. B cancels a native connection; returning to MAIN waits for cleanup. This is not retail Halo PC or MCC compatibility, and no native gameplay, WAN or DreamPi acceptance is claimed.
 

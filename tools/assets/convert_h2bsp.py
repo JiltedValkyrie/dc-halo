@@ -42,8 +42,8 @@ import h2_objects as h2o  # noqa: E402
 NONE = 0xFFFFFFFF
 BS = chr(92)
 TAG_BASE = 50000     # synthetic bitmaps.pak tag ids of the Halo 2 textures (find_entry matches the u32; detail layers keep 16 bits, so under 65536); P5 checks the host's tag count
-# One block of 1000 ids per arena: all four live in the same host's tag space (level.c find_entry; stage_h2_arena.check_pak_clash), the objects variant uses at most 56
-TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron": 53000}
+# One block of 1000 ids per arena: all of them live in the same host's tag space (level.c find_entry; stage_h2_arena.check_pak_clash), the objects variant uses at most 56
+TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron": 53000, "ascension": 54000, "burial_mounds": 55000, "colossus": 56000, "foundation": 57000}
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM

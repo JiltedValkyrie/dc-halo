@@ -71,8 +71,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
 void opence_lobby_end(opence_lobby_t *l) { ++ends; l->phase = OPENCE_LOBBY_CLOSED; net_link_close(); }
 int opence_lobby_probe_current(const opence_lobby_t *l) { (void)l; return 0; }
 void opence_lobby_probe_detach(opence_lobby_t *l) { (void)l; }
-/* the lobby page's session reads (menu_net.c native_tick: the XPLOBBY details row, C10/L7 START SOONER): no session runs in this harness */
-unsigned opence_content_min_players(const opence_session_t *s) { (void)s; return 2u; }
+/* the lobby page's session reads (menu_net.c native_tick: C10/L7 START SOONER): no session runs in this harness (opence_content.c and opence_session.c are linked) */
 int opence_transport_request(opence_transport_t *t, unsigned request) { (void)t; (void)request; return 0; }
 
 /* The public list's platform: one pinned official server on the disc; the fetch fails as on the console. The worker runs

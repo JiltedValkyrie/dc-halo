@@ -43,7 +43,7 @@ def fake_plan(arena, loops=2, details=1):
 
 class Tables(unittest.TestCase):
     def test_arenas_are_the_hosted_maps(self):
-        self.assertEqual(set(h2a.BEDS), set(mp_maps.MP_H2_HOSTED))
+        self.assertLessEqual(set(h2a.BEDS), set(mp_maps.MP_H2_HOSTED))   # Foundation, Colossus, Burial Mounds and Ascension have no bed yet (#541)
         self.assertEqual(h2a.hosted(HOST), list(ARENAS))
         self.assertEqual(h2a.hosted("bloodgulch"), ["zanzibar"])   # Zanzibar (#52); the rest host nothing
         self.assertEqual(h2a.hosted("wizard"), [])
@@ -176,7 +176,7 @@ class Wiring(unittest.TestCase):
 
     def test_sfx_areas_gives_the_arenas_the_hosts_blocks(self):
         every = sfx_areas.hosted_areas("v_mp_male", [HOST], HOST)
-        self.assertEqual(every, sorted([HOST, *ARENAS]))
+        self.assertEqual(every, sorted([HOST, *ARENAS, "foundation", "colossus", "ascension"]))   # every hosted map takes the host's blocks, a bed or not
         self.assertIsNone(sfx_areas.hosted_areas("footsteps", None, HOST))   # all areas stays all areas
         self.assertEqual(sfx_areas.hosted_areas("ambl0", [HOST], HOST), [HOST])   # the host's bed stays its own
         self.assertEqual(sfx_areas.hosted_areas("ambd3", [HOST], HOST), [HOST])

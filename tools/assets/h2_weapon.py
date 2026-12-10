@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Reads a Halo 2 weapon out of a Halo 2 map and writes the numbers the multiplayer build needs: the fire data of its trigger, barrel and
+magazine, the projectile, the damage effect and what it does to a Spartan's shield and body, the first person animation clips, and the
+sounds.
+
+  python tools/assets/h2_weapon.py <map> [weapon tag path ...] [-o out.json]
+
+Without a weapon path it reads every player weapon the map has (the ones with a first person model). The output is one JSON file; the
+damage table is shared by all weapons in it. Nothing here is hand typed: every number comes from the map, and the constant offsets below
+say how sure we are of each (CONFIRMED: read by code in the Halo 2 decomp; LIKELY: the tag value, no reader found; HYPOTHESIS: a guess
+from a pattern). See docs/dce_notes in the Halo 2 notes clone, h2_battle_rifle.md.
+
+Fire modes are derived from the trigger and barrel data and are data in the record, not code: "auto" (the trigger repeats while held),
+"semi" (one shot per press), "burst" (one press fires several shots), "charge" (the trigger charges before it fires), "melee" (no barrel
+projectile).
+"""
+import json
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import h2map  # noqa: E402
+
+# ---- weapon tag (weap) layout ----
+WEAP_MAGAZINES = 0x2C0   # CONFIRMED: tag block, element 0x68 B (src/weapons.cpp s_weapon_definition)
+WEAP_TRIGGERS = 0x2C8    # CONFIRMED: element 0x40 B
+WEAP_BARRELS = 0x2D0     # CONFIRMED: element 0xEC B
+MAG_BYTES, TRIG_BYTES, BARREL_BYTES = 0x68, 0x40, 0xEC
+MAG_LOADED_MAX, MAG_TOTAL_MAX, MAG_RELOADED = 0x0A, 0x0C, 0x14   # CONFIRMED: rounds in the clip, the reserve cap, rounds one reload moves
+MAG_INITIAL_TOTAL = 0x06   # LIKELY: the reserve a new weapon carries (no reader in the decomp)
+TRIG_INPUT, TRIG_BEHAVIOR, TRIG_PRIMARY, TRIG_SECONDARY = 0x04, 0x06, 0x08, 0x0A   # CONFIRMED (src/weapons.cpp, the trigger loop)
+BARREL_FLAGS = 0x00      # CONFIRMED bit 2 (rounds minimum may be ignored); bits 9-11 unknown
+BARREL_RPS_MIN, BARREL_RPS_MAX = 0x04, 0x08   # LIKELY: rounds per second
+BARREL_SHOTS = 0x1C      # LIKELY: s16 shots per fire, min then max (3 on the battle rifle); no reader in the decomp
+BARREL_RECOVERY = 0x20   # LIKELY: seconds between shots or bursts
+BARREL_MAGAZINE, BARREL_ROUNDS_MIN = 0x28, 0x2A   # CONFIRMED
+BARREL_PROJECTILE = 0x90   # CONFIRMED: the datum of the projectile tag (the group is the dword before)
+
+# ---- projectile (proj) layout ----
+PROJ_FLAGS = 0xBC        # CONFIRMED
+PROJ_RANGE = 0xE0        # CONFIRMED: maximum range, world units
+PROJ_GRAVITY = 0x164     # CONFIRMED: gravity scale
+PROJ_SPEED_INITIAL, PROJ_SPEED_FINAL = 0x16C, 0x178   # LIKELY: the speed value fields; effect on flight unconfirmed
+PROJ_SPEED_START, PROJ_SPEED_END = 0x17C, 0x180       # LIKELY: launch velocity and the speed it ramps to, world units per second
+PROJ_REF_FIRST, PROJ_REF_LAST = 0xE8, 0x1A0           # the tag references of a projectile are scanned in this range
+
+# ---- damage effect (jpt!) layout ----
+JPT_SIDE_EFFECT, JPT_CATEGORY, JPT_FLAGS = 0x10, 0x12, 0x14   # CONFIRMED (src/damage.cpp s_damage_effect_definition)
+JPT_DAMAGE_LOWER, JPT_DAMAGE_UPPER = 0x20, 0x24               # LIKELY: damage bounds; the BR bullet is 6.0 at both. The word at +0x1C is 6.0 on the BR and 0 on the SMG: unknown
+JPT_GROUP_A, JPT_GROUP_B = 0x50, 0x54                         # CONFIRMED: the damage groups looked up in the armor table
+JPT_FLAG_HEADSHOT = 0x2                                       # CONFIRMED: a head hit that reaches the body kills (damage.cpp function_d8cb0)
+JPT_FLAG_NO_SHIELD, JPT_FLAG_NO_BODY = 0x200, 0x40            # CONFIRMED
+
+# ---- globals (matg) and the model damage info (hlmt) ----
+MATG_DAMAGE_TABLE = 0xD0     # CONFIRMED: block of one element holding the damage groups (12 B each: name, armor modifiers 8 B each)
+MATG_MATERIALS = 0x150       # CONFIRMED: global materials, 0xB4 B each: name at +0, armor type sid at +0x10 and +0x14
+MATERIAL_BYTES = 0xB4
+HLMT_DAMAGE_INFO = 0x60      # CONFIRMED: first element of this block holds the vitality (damage.cpp function_d5c90)
+DAMAGE_BODY, DAMAGE_SHIELD, DAMAGE_SHIELD_MATERIAL = 0x28, 0x8C, 0xCC   # CONFIRMED
+SPARTAN_MODEL = "objects\\characters\\masterchief\\masterchief_mp"
+# LIKELY: the armor type a hit on the Spartan's body lands on. The collision model does not name it, the shipped materials have one for the Spartan
+# (hard_metal_thin_hum_masterchief); every damage group the battle rifle uses reads 1.0 against both candidates, a later weapon is checked again.
+SPARTAN_BODY_MATERIAL = "hard_metal_thin_hum_masterchief"
+
+# ---- first person animation graph ----
+FP_GRAPH = "objects\\characters\\masterchief\\fp\\weapons\\{kind}\\fp_{name}\\fp_{name}"   # {kind}: rifle, pistol ...
+HAND_NODES = 37   # the first 37 nodes of the graph are the arms and fingers, the weapon's own nodes follow, the last is camera_control
+NO_NODE = "camera_control"   # dropped: the Dreamcast rig has no camera node
+
+# the trigger behaviour values (src/weapons.cpp, the switch in the trigger loop); the names are the Halo 2 tag's
+BEHAVIOR_SPEW, BEHAVIOR_LATCH, BEHAVIOR_LATCH_AUTOFIRE, BEHAVIOR_CHARGE, BEHAVIOR_LATCH_ZOOM, BEHAVIOR_LATCH_ROCKET = range(6)
+
+CLIP_FRAME_SECONDS = 1.0 / 30.0   # Halo 2 animations run at 30 frames per second
+SOUND_TAIL_SECONDS = 0.2          # a sound longer than its clip keeps the clip's length plus this
+SOUND_RATE = 11025                # every Halo 2 weapon sound is mono at this rate (the AICA's 4-bit ADPCM: 5,512.5 bytes a second)
+FIRE_TAIL_SECONDS = 1.5           # a fire sound keeps this much of its tail
+
+
+def hand_node_name(h2: str) -> str:
+    """A Halo 2 hand or arm node name -> the Dreamcast cyborg first person rig's name (the rig is the Halo CE one, 37 nodes). Known quirks
+    of the CE names: the base is `bone24`, a hand is `wriste`, the left middle finger's low joint has no space (`l middlelow`)."""
+    if h2 == "base":
+        return "bone24"
+    side, _, rest = h2.partition("_")
+    if rest == "hand":
+        rest = "wriste"
+    elif rest == "upperarm" or rest == "forearm":
+        pass
+    else:
+        rest = rest.replace("_", " ")
+    name = f"{side} {rest}"
+    return "l middlelow" if name == "l middle low" else name
+
+
+def _s16(mm, o):
+    return struct.unpack_from("<h", mm, o)[0]
+
+
+def _f32(mm, o):
+    return struct.unpack_from("<f", mm, o)[0]
+
+
+def _u32(mm, o):
+    return struct.unpack_from("<I", mm, o)[0]
+
+
+def damage_table(m: h2map.H2Map) -> dict:
+    """The globals' armor table as a palette: {groups: [names], armors: [names], palette: [distinct multipliers], index: [[group][armor] -> palette index]}.
+    A group has no entry for an armor type: the multiplier 1.0 (damage.cpp function_d5bc0), stored as an explicit palette entry."""
+    mm = m.m
+    g = next(t for t in m.tags if t[0] == "matg")
+    o = m.off(g[2])
+    _, table = m.block(o, MATG_DAMAGE_TABLE)
+    gn, go = m.block(table, 0)
+    groups, rows, armors = [], [], []
+    for k in range(gn):
+        b = go + 12 * k
+        groups.append(m.sid(_u32(mm, b)))
+        an, ao = m.block(b, 4)
+        row = {m.sid(_u32(mm, ao + 8 * j)): _f32(mm, ao + 8 * j + 4) for j in range(an)}
+        rows.append(row)
+        for name in row:
+            if name not in armors:
+                armors.append(name)
+    palette = sorted({1.0} | {v for row in rows for v in row.values()})
+    index = [[palette.index(row.get(a, 1.0)) for a in armors] for row in rows]
+    return dict(groups=groups, armors=armors, palette=palette, index=index)
+
+
+def global_materials(m: h2map.H2Map) -> list:
+    """[(material name, armor type, second armor type)] of the globals."""
+    mm = m.m
+    g = next(t for t in m.tags if t[0] == "matg")
+    n, b = m.block(m.off(g[2]), MATG_MATERIALS)
+    return [(m.sid(_u32(mm, b + MATERIAL_BYTES * i)), m.sid(_u32(mm, b + MATERIAL_BYTES * i + 0x10)),
+             m.sid(_u32(mm, b + MATERIAL_BYTES * i + 0x14))) for i in range(n)]
+
+
+def spartan(m: h2map.H2Map) -> dict:
+    """The multiplayer Spartan: body and shield maxima (CONFIRMED) and the armor types of its shield and body."""
+    mm = m.m
+    t = m.tag("hlmt", SPARTAN_MODEL)
+    _, e = m.block(m.off(t[2]), HLMT_DAMAGE_INFO)
+    mats = global_materials(m)
+    shield = mats[_s16(mm, e + DAMAGE_SHIELD_MATERIAL)]
+    body = next(x for x in mats if x[0] == SPARTAN_BODY_MATERIAL)
+    return dict(body=_f32(mm, e + DAMAGE_BODY), shield=_f32(mm, e + DAMAGE_SHIELD), shield_armor=shield[1], body_armor=body[1])
+
+
+def _ref(m, base, off):
+    group = m.m[base + off - 4:base + off].decode("latin-1")[::-1]
+    return group, m.ref_name(_u32(m.m, base + off))
+
+
+def read_projectile(m: h2map.H2Map, name: str) -> dict:
+    mm = m.m
+    o = m.off(m.tag("proj", name)[2])
+    refs = {}
+    for off in range(PROJ_REF_FIRST, PROJ_REF_LAST, 4):
+        d = _u32(mm, o + off)
+        group = mm[o + off - 4:o + off]
+        if group == b"!tpj" and d != 0xFFFFFFFF:   # 'jpt!' is stored byte-reversed
+            refs.setdefault("damage_effects", []).append(m.ref_name(d))
+    return dict(name=name, flags=_u32(mm, o + PROJ_FLAGS), range=_f32(mm, o + PROJ_RANGE), gravity=_f32(mm, o + PROJ_GRAVITY),
+                speed_initial=_f32(mm, o + PROJ_SPEED_INITIAL), speed_final=_f32(mm, o + PROJ_SPEED_FINAL),
+                speed_start=_f32(mm, o + PROJ_SPEED_START), speed_end=_f32(mm, o + PROJ_SPEED_END),
+                damage_effects=refs.get("damage_effects", []))
+
+
+def read_damage_effect(m: h2map.H2Map, name: str, table: dict) -> dict:
+    mm = m.m
+    o = m.off(m.tag("jpt!", name)[2])
+    side, category = _s16(mm, o + JPT_SIDE_EFFECT), _s16(mm, o + JPT_CATEGORY)
+    flags = _u32(mm, o + JPT_FLAGS)
+    group_a, group_b = m.sid(_u32(mm, o + JPT_GROUP_A)), m.sid(_u32(mm, o + JPT_GROUP_B))
+    return dict(name=name, side_effect=side, category=category, flags=flags, headshot=bool(flags & JPT_FLAG_HEADSHOT),
+                skips_shield=bool(flags & JPT_FLAG_NO_SHIELD), skips_body=bool(flags & JPT_FLAG_NO_BODY),
+                damage_lower=_f32(mm, o + JPT_DAMAGE_LOWER), damage_upper=_f32(mm, o + JPT_DAMAGE_UPPER),
+                group_a=group_a, group_b=group_b,
+                group_a_index=table["groups"].index(group_a) if group_a in table["groups"] else -1,
+                group_b_index=table["groups"].index(group_b) if group_b in table["groups"] else -1)
+
+
+def multiplier(table: dict, group_a: int, group_b: int, armor: str) -> float:
+    """damage.cpp function_d5bc0: the product over the effect's two groups and the armor type; a group or armor the table lacks counts 1.0."""
+    r = 1.0
+    for g in (group_a, group_b):
+        if g >= 0 and armor in table["armors"]:
+            r *= table["palette"][table["index"][g][table["armors"].index(armor)]]
+    return r
+
+
+def fire_mode(triggers: list, barrel: dict) -> str:
+    if barrel is None or not barrel.get("projectile"):
+        return "melee"
+    behavior = triggers[0]["behavior"] if triggers else BEHAVIOR_SPEW
+    if behavior == BEHAVIOR_CHARGE:
+        return "charge"
+    if barrel["shots_max"] > 1:
+        return "burst"
+    if behavior in (BEHAVIOR_LATCH, BEHAVIOR_LATCH_ZOOM, BEHAVIOR_LATCH_ROCKET):
+        return "semi"
+    return "auto"
+
+
+def read_weapon(m: h2map.H2Map, path: str, table: dict, sp: dict) -> dict:
+    """One weapon: magazines, triggers, barrels, the projectile and damage effect of barrel 0, and the damage it does to the Spartan."""
+    mm = m.m
+    t = m.tag("weap", path)
+    o = m.off(t[2])
+    mn, mo = m.block(o, WEAP_MAGAZINES)
+    tn, to = m.block(o, WEAP_TRIGGERS)
+    bn, bo = m.block(o, WEAP_BARRELS)
+    mags = [dict(loaded_max=_s16(mm, mo + MAG_BYTES * k + MAG_LOADED_MAX), total_max=_s16(mm, mo + MAG_BYTES * k + MAG_TOTAL_MAX),
+                 reloaded=_s16(mm, mo + MAG_BYTES * k + MAG_RELOADED), initial_total=_s16(mm, mo + MAG_BYTES * k + MAG_INITIAL_TOTAL)) for k in range(mn)]
+    trigs = [dict(input=_s16(mm, to + TRIG_BYTES * k + TRIG_INPUT), behavior=_s16(mm, to + TRIG_BYTES * k + TRIG_BEHAVIOR),
+                  primary=_s16(mm, to + TRIG_BYTES * k + TRIG_PRIMARY), secondary=_s16(mm, to + TRIG_BYTES * k + TRIG_SECONDARY)) for k in range(tn)]
+    barrels = []
+    for k in range(bn):
+        b = bo + BARREL_BYTES * k
+        smin, smax = struct.unpack_from("<2h", mm, b + BARREL_SHOTS)
+        proj_datum = _u32(mm, b + BARREL_PROJECTILE)
+        barrel = dict(flags=_u32(mm, b + BARREL_FLAGS), rps_min=_f32(mm, b + BARREL_RPS_MIN), rps_max=_f32(mm, b + BARREL_RPS_MAX),
+                      shots_min=smin, shots_max=smax, recovery=_f32(mm, b + BARREL_RECOVERY), magazine=_s16(mm, b + BARREL_MAGAZINE),
+                      rounds_min=_s16(mm, b + BARREL_ROUNDS_MIN), projectile=m.ref_name(proj_datum))
+        if barrel["projectile"]:
+            proj = read_projectile(m, barrel["projectile"])
+            barrel["projectile_data"] = proj
+            effects = [read_damage_effect(m, n, table) for n in proj["damage_effects"]]
+            barrel["damage_effect"] = effects[0] if effects else None
+            if effects:
+                e = effects[0]
+                barrel["vs_spartan"] = dict(shield=e["damage_lower"] * multiplier(table, e["group_a_index"], e["group_b_index"], sp["shield_armor"]),
+                                            body=e["damage_lower"] * multiplier(table, e["group_a_index"], e["group_b_index"], sp["body_armor"]))
+        barrels.append(barrel)
+    return dict(tag=path, magazines=mags, triggers=trigs, barrels=barrels, mode=fire_mode(trigs, barrels[0] if barrels else None))
+
+
+def clips(m: h2map.H2Map, kind: str, name: str) -> dict:
+    """The first person graph of a weapon: the arm and finger node names mapped to the cyborg rig, the weapon's own nodes, and the clips."""
+    g = m.animation_graph(FP_GRAPH.format(kind=kind, name=name))
+    nodes = g["nodes"]
+    hands = nodes[:HAND_NODES]
+    return dict(hand_nodes={h: hand_node_name(h) for h in hands}, weapon_nodes=[n for n in nodes[HAND_NODES:] if n != NO_NODE],
+                clips=[dict(name=a["name"], frames=a["frames"], seconds=round(a["frames"] * CLIP_FRAME_SECONDS, 4),
+                            bytes=a["default_size"] + a["data_size"]) for a in g["animations"]])
+
+
+def sound_bytes(seconds: float) -> int:
+    return round(seconds * SOUND_RATE / 2)
+
+
+def main(argv):
+    out = None
+    if "-o" in argv:
+        i = argv.index("-o")
+        out = Path(argv[i + 1])
+        del argv[i:i + 2]
+    if not argv:
+        print(__doc__)
+        return 2
+    path = h2map.find_map(argv[0])
+    paths = argv[1:]
+    with h2map.H2Map(path) as m:
+        table = damage_table(m)
+        sp = spartan(m)
+        if not paths:
+            paths = sorted(t[4] for t in m.tags if t[0] == "weap" and t[4].startswith("objects\\weapons\\") and "\\multiplayer\\" not in t[4]
+                           and not t[4].endswith("energy_blade_useless"))
+        weapons = [read_weapon(m, p, table, sp) for p in paths]
+    result = dict(map=Path(str(path)).stem, spartan=sp, weapons=weapons, damage_table=table)
+    text = json.dumps(result, indent=1)
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+    else:
+        print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -143,9 +143,9 @@ class Scheduling(unittest.TestCase):
         import mp_maps
         bm.build_batches(["ratrace", "bloodgulch", "hangemhigh"])
         jobs = {(n, frozenset(o) if o else None, s) for n, o, s in self.jobs}
-        self.assertIn(("bloodgulch", None, ("netgame-zanzibar", "mp-nav-zanzibar")), jobs)
+        self.assertIn(("bloodgulch", None, ("netgame-zanzibar", "mp-nav-zanzibar", "netgame-burial_mounds", "mp-nav-burial_mounds")), jobs)
         self.assertIn(("bloodgulch", frozenset({"netgame-zanzibar", "mp-nav-zanzibar"}), ()), jobs)
-        self.assertEqual(3, sum(1 for n, o, s in jobs if n == "hangemhigh" and o))   # midship, lockout, cyclotron
+        self.assertEqual(6, sum(1 for n, o, s in jobs if n == "hangemhigh" and o))   # midship, lockout, cyclotron, foundation, colossus, ascension
         self.assertIn(("ratrace", None, ()), jobs)
         self.assertEqual(self.jobs[0][0], "bloodgulch")   # the hosts first
         self.assertGreater(self.peak, 1)
@@ -165,7 +165,7 @@ class Scheduling(unittest.TestCase):
         finally:
             bake_limits.budget = saved
         self.assertLessEqual(self.peak, 2)
-        self.assertEqual(6, len(self.jobs))   # 2 hosts + 4 arenas, two at a time
+        self.assertEqual(10, len(self.jobs))   # 2 hosts + 8 arenas, two at a time
 
     def test_an_only_list_without_the_arena_steps_makes_no_arena_job(self):
         bm.build_batches(["bloodgulch"], only={"mp-nav"})

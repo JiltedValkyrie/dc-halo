@@ -99,7 +99,7 @@ typedef struct {
     uint16_t spatter_count, pad6;
     /* version 14 */
     uint32_t percep_off;                           /* wpn_percep_t per variant (parallel to the variants), after the spatter rows */
-    uint16_t pad7, pad8;
+    uint32_t h2_off;                               /* multiplayer ELF: wpn_h2_t per Halo 2 kind, after the perception rows; 0 in a campaign file (the two shorts were pad) */
 } header_t;
 _Static_assert(sizeof(header_t) == 164, "weapons.bin header");
 _Static_assert(offsetof(header_t, spatter_link_off) == 144, "weapons.bin v10 header is the first 144 bytes");
@@ -145,6 +145,9 @@ static struct {
     float vehicle_collision_damage[3];
     unsigned trigger_count, grenade_count, variant_count, item_count, projectile_count, response_count, damage_count, body_count;
     unsigned player_body;
+#if WPN_H2_KINDS
+    wpn_h2_t h2[WPN_H2_KINDS];                       /* the Halo 2 kinds' rows (the trailer) */
+#endif
     int loaded;
     int tracers;   /* #172: 1 when the file carries the tracer cadence byte (v17); a stale v16 file reads 0 there = a tracer every round, so the tracers stay off */
 } table;
@@ -291,6 +294,10 @@ int weapon_defs_load(const void *data, uint32_t size) {
         if (blocks[b].off != expected) return -1;
         expected += blocks[b].count * blocks[b].size;
     }
+#if WPN_H2_KINDS
+    if (!percep || h.h2_off != expected) return -1;   /* the multiplayer ELF's file carries the Halo 2 rows last */
+    expected += (uint32_t)(sizeof(wpn_h2_t) * WPN_H2_KINDS);
+#endif
     if (expected != size) return -1;
     const uint8_t *p = data;
     if (spatter) {   /* v11: a spatter row's counts are the exporter's caps and its marker a WPN_MARK_*; a link names a row or none */
@@ -429,6 +436,14 @@ int weapon_defs_load(const void *data, uint32_t size) {
             if (prev >= mt.vehi_tag) return -1;
         }
     }
+#if WPN_H2_KINDS
+    for (unsigned k = 0; k < WPN_H2_KINDS; k++) {   /* a mode it knows, a burst with rounds */
+        wpn_h2_t r;
+        memcpy(&r, p + h.h2_off + sizeof(r) * k, sizeof(r));
+        if (r.fire_mode > WPN_H2_MELEE || (r.fire_mode == WPN_H2_BURST && !r.burst_shots)) return -1;
+        table.h2[k] = r;
+    }
+#endif
     memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * h.weapon_count);
     memcpy(table.triggers, p + h.trigger_off, sizeof(wpn_trigger_def_t) * h.trigger_count);
     memcpy(table.grenades, p + h.grenade_off, sizeof(wpn_grenade_def_t) * h.grenade_count);
@@ -526,6 +541,12 @@ const wpn_def_t *weapon_def(unsigned kind) {
     if (table.loaded) return &table.weapons[kind];
     return kind < 2 ? &builtin[kind] : &empty_def;
 }
+
+#if WPN_H2_KINDS
+const wpn_h2_t *weapon_h2(unsigned kind) {
+    return table.loaded && kind >= WPN_CE_TYPES && kind < WPN_TYPES ? &table.h2[kind - WPN_CE_TYPES] : NULL;
+}
+#endif
 
 const wpn_melee_t *weapon_melee(unsigned kind) {
     builtin_init();
@@ -1115,6 +1136,9 @@ static int start_reload(weapon_t *w, int initial) {
     /* weapons.c:1363: the timer is the reload animation's length; finish_reload runs when state_timer - 1 reaches 0 */
     w->reload_total = w->reload_t = (float)(ticks - 1) * TICK;
     w->trigger_state = WPN_TRIGGER_IDLE;
+#if WPN_H2_KINDS
+    w->burst_left = 0;   /* a burst the reload cuts off is over */
+#endif
     return WPN_EV_RELOAD;
 }
 
@@ -1235,6 +1259,17 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
         if (w->mag == 0 && w->recoil_t <= 0) return ev | start_reload(w, 1);
     }
     if (!t0) return ev;
+#if WPN_H2_KINDS
+    const wpn_h2_t *h2 = weapon_h2(w->kind);
+    if (w->burst_left) {   /* the rest of a Halo 2 burst runs on at the trigger's rate of fire whether or not the trigger is held; an empty magazine or an overheat ends it */
+        if (w->mag <= 0 || w->overheated) w->burst_left = 0;
+        else if (w->cooldown <= 0) {
+            ev |= fire(w, 0, eye, dir);
+            if (!(ev & WPN_EV_FIRE) || --w->burst_left == 0) { w->burst_left = 0; if (h2) w->cooldown = (float)h2->recovery_ticks * TICK; }
+        }
+        return ev;
+    }
+#endif
     switch (w->trigger_state) {
         case WPN_TRIGGER_LOCKED:
             if (!fire_held) w->trigger_state = WPN_TRIGGER_IDLE;
@@ -1269,6 +1304,12 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
     }
     ev |= fire(w, 0, eye, dir);
     if ((t0->flags & WPN_TRIGGER_LATCHED) && (ev & WPN_EV_FIRE)) w->trigger_state = WPN_TRIGGER_LOCKED;
+#if WPN_H2_KINDS
+    if ((ev & WPN_EV_FIRE) && h2 && h2->fire_mode == WPN_H2_BURST) {   /* the first round of a burst: the others follow, then the recovery */
+        if (h2->burst_shots > 1) w->burst_left = (uint8_t)(h2->burst_shots - 1);
+        else w->cooldown = (float)h2->recovery_ticks * TICK;
+    }
+#endif
     return ev;
 }
 

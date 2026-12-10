@@ -58,7 +58,7 @@ enum { FFT_OK, FFT_SHORT, FFT_OWNED, FFT_LIMIT, FFT_MAX, FFT_CHARGED };   /* a r
 
 typedef struct { uint8_t item; uint16_t cost; const char *name; } fft_item_t;
 /* the WEAPONS tab in tier order; item = WPN_* */
-static const fft_item_t fft_weapons[WPN_TYPES] = {
+static const fft_item_t fft_weapons[WPN_CE_TYPES] = {
     { WPN_PISTOL, FFT_COST_PISTOL, "PISTOL" },                { WPN_RIFLE, FFT_COST_RIFLE, "ASSAULT RIFLE" },
     { WPN_PLASMA_PISTOL, FFT_COST_PLASMA_PISTOL, "PLASMA PISTOL" }, { WPN_SHOTGUN, FFT_COST_SHOTGUN, "SHOTGUN" },
     { WPN_PLASMA_RIFLE, FFT_COST_PLASMA_RIFLE, "PLASMA RIFLE" }, { WPN_NEEDLER, FFT_COST_NEEDLER, "NEEDLER" },
@@ -84,7 +84,7 @@ typedef struct {
 static inline unsigned fft_rows(unsigned tab, uint32_t weapon_mask, uint32_t vehicle_mask, uint8_t out[FFT_ROWS_MAX]) {
     unsigned n = 0;
     if (tab == FFT_TAB_GEAR) { for (unsigned i = 0; i < FFT_GEAR_KINDS; i++) out[n++] = (uint8_t)i; return n; }   /* both rows, every run */
-    if (tab == FFT_TAB_WEAPONS) { for (unsigned i = 0; i < WPN_TYPES && n < FFT_ROWS_MAX; i++) if (weapon_mask >> fft_weapons[i].item & 1u) out[n++] = (uint8_t)i; }
+    if (tab == FFT_TAB_WEAPONS) { for (unsigned i = 0; i < WPN_CE_TYPES && n < FFT_ROWS_MAX; i++) if (weapon_mask >> fft_weapons[i].item & 1u) out[n++] = (uint8_t)i; }
     else for (unsigned i = 0; i < FFT_VEHICLE_KINDS && n < FFT_ROWS_MAX; i++) if (vehicle_mask >> fft_vehicles[i].item & 1u) out[n++] = (uint8_t)i;
     return n;
 }

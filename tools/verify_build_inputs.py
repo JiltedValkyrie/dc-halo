@@ -57,9 +57,10 @@ import static_bakes  # noqa: E402  (#310 locked chunk visibility; standard libra
 
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
-MP_H2_VEHICLES = ("zanzibar",)   # mirror of mp_maps.MP_H2_VEHICLES
+MP_H2_VEHICLES = ("zanzibar", "burial_mounds")   # mirror of mp_maps.MP_H2_VEHICLES
 MP_H2_OBJECTS = ("midship",)   # tools/assets/mp_maps.py MP_H2_OBJECTS (tests/test_mp_disc3.py pins both mirrors): the hosted maps staged as the --objects variant (#499)
-MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch"}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal)
+MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
+                "foundation": "hangemhigh", "colossus": "hangemhigh", "burial_mounds": "bloodgulch", "ascension": "hangemhigh"}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal)
 MP_CE_MAPS = ("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel", "boardingaction", "bloodgulch", "wizard", "putput", "longest")   # mp_maps.MP_MAPS (tests/test_mp_dco_touch.py keeps them equal)
 H2_ARENA_GENERATORS = ("tools/assets/convert_h2bsp.py", "tools/assets/h2bsp.py", "tools/assets/h2map.py", "tools/assets/h2_shader_roles.py", "tools/assets/h2_collision.py", "tools/assets/h2_objects.py")   # what makes assets_build/h2/<arena>/<arena>.dcb and .h2bm (the staged hosted arenas are copies of them)
 MP_HOSTED_BSP_FILES =(".dcb", ".dco", ".dcn", ".dcc", ".dcm", ".h2bm", ".pl")   # build_map.stage_mp_hosted: what level.c opens of a hosted match map
@@ -952,7 +953,7 @@ def chunkvis_problems(disc: Path, root: Path) -> list:
 
 OUTPOST_SONGS = ("dce_outpost_opening.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_outpost_endtheme.dcm")   # tools/assets/outpost_music.py SONGS
 OUTPOST_SONG_FULL_RATE = 44100   # outpost_music.py FULL_DCM_RATE
-AUDIO_REBAKE = "stitch-music,dialogue,aivox,footsteps,ambient,h2-ambience,weapon-audio,vehicle-audio,outpost-voices,sfx"   # build_map.SFX_REENCODE_STEPS after "audio"
+AUDIO_REBAKE = "stitch-music,dialogue,aivox,footsteps,ambient,h2-ambience,h2-weapon-audio,weapon-audio,vehicle-audio,outpost-voices,sfx"   # build_map.SFX_REENCODE_STEPS after "audio"
 
 
 def profile_problems(disc: Path, built: Path, root: Path) -> list:

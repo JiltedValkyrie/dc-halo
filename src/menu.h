@@ -1040,7 +1040,8 @@ enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
        MENU_NATIVE_NO_VPN,   /* the host refused our address: a VPN, Tor or data centre one (halo_join_reasons.h JOIN_REASON_NO_VPN, codes 8 and 9) */
        MENU_NATIVE_PASSWORD, MENU_NATIVE_FULL, MENU_NATIVE_NOT_OPEN, MENU_NATIVE_DISCORD, MENU_NATIVE_ADDRESS_FULL,   /* src/net/join_reasons.h: codes 3, 4, 5, 10-12, 13 (F-MP-JOIN-REASONS-L8) */
        MENU_NATIVE_GAME_OVER,
-       MENU_NATIVE_RULES, MENU_NATIVE_MAP };   /* #501: the host's rules (opence_content BAD_RULES) or map (BAD_MAP) are not ones this disc plays: the cause named on the lobby line */   /* the game ended and the room closed after its report: no next-round stay yet (F-MP-LOBBY-C13-INTERIM) */
+       MENU_NATIVE_RULES, MENU_NATIVE_MAP,
+       MENU_NATIVE_MODE };   /* #538: the host's game type is listed but not one a native match plays yet (BAD_RULES on an engine other than Slayer) */   /* #501: the host's rules (opence_content BAD_RULES) or map (BAD_MAP) are not ones this disc plays: the cause named on the lobby line */   /* the game ended and the room closed after its report: no next-round stay yet (F-MP-LOBBY-C13-INTERIM) */
 #endif
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the
@@ -1175,6 +1176,7 @@ enum { MP_FAIL_ADDRESS, MP_FAIL_PORT, MP_FAIL_CLOSING_JOIN, MP_FAIL_CLOSING_HOST
        MP_FAIL_HOST_LOST, MP_FAIL_DATA, MP_FAIL_PLAYER_DATA, MP_FAIL_ROOM_VEHICLES, MP_FAIL_STILL_CONNECTING, MP_FAIL_COUNT };
 menu_sound_t menu_mp_fail(menu_t *m, int why);
 #define MENU_MP_BOTS_MAX 7     /* MP_LOCAL_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
+#define MENU_MP_NET_BOTS_MAX (MENU_MP_BOTS_MAX - 1)   /* a network match: one of the 8 places stays open for a player who joins (decision 2026-12-10, #532) */
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */
 #include "mp_types.h"   /* the GAME TYPE row and each type's SCORE row (F15.mode) */
 #define MENU_MP_TYPES MP_TYPE_COUNT   /* SLAYER, TEAM SLAYER, CTF, KING, CRAZY KING, ODDBALL, RACE */
@@ -1187,6 +1189,12 @@ static inline int menu_mp_score_default(int type) { return mp_type_score_default
 static inline int menu_mp_net_rules(const menu_t *m) {
     return m->mp_type >= 0 && m->mp_map >= 0 && m->mp_map < MENU_MP_NET_MAPS && net_game_valid((unsigned)m->mp_type, (unsigned)mp_type_score_value(m->mp_type, m->mp_score));
 }
+/* Decision 2026-12-10 (#532): bots on a network match leave a place for a player: 6 at most (OFFLINE (BOTS) 1..7), and JOIN IN PROGRESS is on and locked while they play.
+ * The saved mp_bots / mp_late are kept; these are what the match gets. */
+static inline int menu_mp_bots_max(const menu_t *m) { return menu_mp_offline(m) ? MENU_MP_BOTS_MAX : MENU_MP_NET_BOTS_MAX; }
+static inline int menu_mp_net_bots(const menu_t *m) { return menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots > MENU_MP_NET_BOTS_MAX ? MENU_MP_NET_BOTS_MAX : m->mp_bots; }
+static inline int menu_mp_late_locked(const menu_t *m) { return !menu_mp_offline(m) && menu_mp_net_bots(m) > 0; }
+static inline int menu_mp_late(const menu_t *m) { return m->mp_late || menu_mp_late_locked(m); }
 /* A match's pause page (b3 note 7): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3803-3806, 8268-8293 ui\shell\multiplayer_game\pause_game\1p_pause_game) and
  * only its player's input is cleared (game/player_control.c:611-626, :655-659). No checkpoint, no level restart, no main menu: CARNAGE REPORT (launch 18, F15.e), RESUME GAME (2), SETTINGS, QUIT MATCH (4). */
 enum { MP_PAUSE_CARNAGE, MP_PAUSE_RESUME, MP_PAUSE_SETTINGS, MP_PAUSE_QUIT, MP_PAUSE_ROWS, MP_PAUSE_LAUNCH_CARNAGE = 18 };

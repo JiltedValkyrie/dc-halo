@@ -5,6 +5,7 @@
 #include "directory_platform.h"
 #include "directory_sign.h"
 #include "directory_crypto.h"
+#include "../ram_floor.h"
 #include "../net.h"
 #include "../net_proto.h"
 #include <kos.h>
@@ -25,8 +26,8 @@ enum { DP_CONFIG=1, DP_IDENTITY, DP_SEED, DP_SIGN, DP_HTTP, DP_TICKET, DP_PROOF 
 #define PUBLISH_LISTING_MS 90000u
 /* Server sends 3 probes over about 4.4 s from PUT, so silence past this is loss. */
 #define PUBLISH_PROOF_WAIT_MS 8000u
-/* Gameplay heap floor 2 MiB plus TLS transient; under it a PUT waits (no frame cost). */
-#define PUBLISH_HEAP_FLOOR (2097152u+65536u)
+/* A match's heap floor (ram_floor.h, 1 MiB) plus the TLS transient; under it a PUT waits (no frame cost). */
+#define PUBLISH_HEAP_FLOOR (RAM_FLOOR_MATCH+65536u)
 /* Worker shares the CPU only while the lobby pump is seen this recently: a load or a match stops the pump, so the boost lapses by itself. */
 #define PUBLISH_LOBBY_LEASE_MS 500u
 static const uint16_t backoff_ms[]={5000,8000,8000,8000,8000,8000,15000,30000};

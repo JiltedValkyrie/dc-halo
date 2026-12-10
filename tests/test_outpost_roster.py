@@ -107,7 +107,7 @@ class RosterTables(unittest.TestCase):
         self.assertNotIn(0, table)   # every slot opens something
 
     def test_weapon_order_is_weapon_h(self):
-        enum = re.search(r"enum \{ (WPN_PISTOL.*?), WPN_TYPES \};", read("src/weapon.h")).group(1)
+        enum = re.search(r"enum \{ (WPN_PISTOL.*?), WPN_CE_TYPES \};", read("src/weapon.h")).group(1)
         self.assertEqual([x.strip()[4:] for x in enum.split(",")], list(orr.WEAPONS))
         self.assertIn(f"FFR_WEAPONS {len(orr.WEAPONS)}", read("src/firefight_record.h"))
 

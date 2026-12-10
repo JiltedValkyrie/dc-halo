@@ -11,8 +11,6 @@ typedef struct {
     uint8_t max_capacity;
     uint8_t allow_dedicated;
     uint32_t modes;            /* CROSSPLAY_MODE_BIT per playable mode */
-    const char *const *maps;   /* map leaf names on the disc */
-    unsigned map_count;
     uint16_t broadband_version; /* a second network version a broadband console may join (0: none); a modem joins network_version only */
     uint16_t delta_first, delta_last; /* Chupathingy's Delta layouts a broadband console may join (0, 0: none): 43 .. 44 (opence_session.h OPENCE_SESSION_NETWORK_DELTA_*) */
 } crossplay_limits_t;
@@ -25,4 +23,6 @@ static inline int crossplay_limits_joins(const crossplay_limits_t *l, unsigned v
 
 /* The table in force. */
 const crossplay_limits_t *crossplay_limits(void);
+/* 1 when a listed map leaf name ("bloodgulch") is one of the stock maps this disc ships (opence_content.c stock_maps, the table the join checks). */
+int crossplay_limits_map(const char *leaf);
 #endif

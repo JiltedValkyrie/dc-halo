@@ -235,7 +235,7 @@ static catchup_t catchup;   /* F-FRAMETIME-CATCHUP / F-ONE-TICK state (the block
 #include "outpost_armour.h"   /* the player's earned armour: the body by tier (OUTPOST 3.7) */
 #include "outpost_roster_data.h"   /* OUTPOST O3: a slot's skill, weapon and driving come from its roster row */
 #include "outpost_base.h"          /* OUTPOST O9: the base's facilities (ARMOURY loadout, MED BAY) */
-_Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)WPN_RIFLE && (int)FFS_W_PLASMA_RIFLE == (int)WPN_PLASMA_RIFLE && (int)FFS_W_SNIPER == (int)WPN_SNIPER && (int)FFS_W_SHOTGUN == (int)WPN_SHOTGUN && (int)FFS_W_ROCKET == (int)WPN_ROCKET && (int)FFS_WEAPONS == (int)WPN_TYPES,
+_Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)WPN_RIFLE && (int)FFS_W_PLASMA_RIFLE == (int)WPN_PLASMA_RIFLE && (int)FFS_W_SNIPER == (int)WPN_SNIPER && (int)FFS_W_SHOTGUN == (int)WPN_SHOTGUN && (int)FFS_W_ROCKET == (int)WPN_ROCKET && (int)FFS_WEAPONS == (int)WPN_CE_TYPES,
                "firefight_allies_skills.h weapon kinds follow weapon.h");
 #include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
 #include "discography.h"
@@ -1576,7 +1576,7 @@ static uint32_t skull_art_row(const uint32_t *table, uint32_t mcount, uint8_t *r
 static void skull_art_sync(void);   /* sync_actor_models: the skulls as placements */
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
 #include "world_pt.h"     /* #92 the alpha-tested world in the PT list (IVORY TOWER match only) */
-#include "mp_h2_lifts.h"  /* #77 the gravity lifts of midship, lockout, cyclotron (DEPARTURE: Halo 2 phantoms, mp_lift.h) */
+#include "mp_h2_lifts.h"  /* #77 the gravity lifts of the hosted Halo 2 maps (DEPARTURE: Halo 2 phantoms, mp_lift.h) */
 static const mp_lift_t *mp_lift_rows;   /* the running match's lifts (level_multiplayer_run), mp_lift_n of them; none off the three arenas */
 static unsigned mp_lift_n;
 /* #499 (2026-12-03: "we cannot have invisible / unsounded lifts") and F15.tele's cue for everyone: the lifts' glow and hum, the pads' flash. DEPARTURE (CE: the lifts are Halo 2 phantoms with no look or sound,
@@ -1610,6 +1610,8 @@ static void mp_native_vehicles_frame(float dt, float focus[3]);   /* XP_VEHICLES
 static uint8_t mp_colour_row[MP_MAX_PLAYERS];   /* the profile row of player p this match (mp_level_colours) */
 #include "mp_markers.h"   /* F15.names: the teammate triangles, the allies' names, the crosshair's name (OpenCE hud.c:904-1260, game_engine.c:8506) */
 static mpm_target_t mp_target;   /* the human's crosshair name: player_display_index / _count (game_engine.c:8538-8547), a game tick at a time */
+#include "mp_xfar.h"      /* #534: the far figure's pixel line (sxfar_wanted) */
+static aimd_target_t mp_aim_target = { -1, 0 };   /* #534: the match player under the crosshair (the aim assist's target, as mp_target_step's first test), held AIMD_HOLD_TICKS (aimed_detail.h) after the aim leaves it; actor -1 none */
 static void mp_markers_draw(void);   /* the frame's markers (below mp_tele_flash_draw) */
 static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
     gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
@@ -2864,6 +2866,28 @@ static void mp_vram_min_end(void) {
     if (mp_vram_min_kb != 0xffffffffu)
         printf("MULTIPLAYER VRAM min free %lu KB over %lu s\n", (unsigned long)mp_vram_min_kb, (unsigned long)(((uint32_t)timer_ms_gettime64() - mp_vram_t0_ms + 500u) / 1000u));
 }
+/* The match's heap (decision 2026-12-10: a match keeps 1 MB free, ram_floor.h): free at the end of its load (the HEAP row) and the lowest free while it plays, sampled
+ * once every 300 frames. One row at the match's end, every image (release too), so a hand test shows what a match really uses, and the cost of one sample (the
+ * allocator's free-list walk), timed once at the match's end. */
+static size_t sys_free_ram(void);
+static uint32_t mp_ram_load_kb, mp_ram_min_kb = 0xffffffffu;
+static uint16_t mp_ram_frames;
+static void mp_ram_min_reset(void) { mp_ram_load_kb = 0; mp_ram_min_kb = 0xffffffffu; mp_ram_frames = 0; }
+static void mp_ram_load_note(size_t free_ram) { mp_ram_load_kb = mp_ram_min_kb = (uint32_t)(free_ram / 1024); }
+static void mp_ram_min_sample(void) {
+    if (++mp_ram_frames < 300u) return;
+    mp_ram_frames = 0;
+    const uint32_t kb = (uint32_t)(sys_free_ram() / 1024);
+    if (kb < mp_ram_min_kb) mp_ram_min_kb = kb;
+}
+static void mp_ram_min_end(void) {
+    if (mp_ram_min_kb == 0xffffffffu) return;
+    const uint64_t t0 = timer_us_gettime64();
+    const uint32_t kb = (uint32_t)(sys_free_ram() / 1024), us = (uint32_t)(timer_us_gettime64() - t0);   /* one more sample, timed: the walk's cost on this heap */
+    if (kb < mp_ram_min_kb) mp_ram_min_kb = kb;
+    printf("MULTIPLAYER RAM free after load %lu KB, lowest in play %lu KB, floor %u KB, sample %lu us\n", (unsigned long)mp_ram_load_kb, (unsigned long)mp_ram_min_kb,
+           RAM_FLOOR_MATCH / 1024u, (unsigned long)us);
+}
 /* #494 fix 4 (Lead 2026-12-03): a match's start in three once-a-match rows (MATCHF1 the first frame after the load, MATCHF2 the first frame that drew triangles, MATCHF3 the
  * first simulation tick), and ZERODRAW, an error row once a match when MPM_ZERO_FRAMES frames in a row drew nothing (b32 console A: TRSPLIT all zero a whole third join). Armed by
  * mp_match_rows_rearm at each match pass; release prints them (one-line summaries and an error row). */
@@ -2908,6 +2932,10 @@ static void mp_fonts_close(void) {
 #define mp_vram_min_reset() ((void)0)
 #define mp_vram_min_sample() ((void)0)
 #define mp_vram_min_end() ((void)0)
+#define mp_ram_min_reset() ((void)0)
+#define mp_ram_load_note(free_ram) ((void)(free_ram))
+#define mp_ram_min_sample() ((void)0)
+#define mp_ram_min_end() ((void)0)
 #endif
 
 /* Serial diagnosis of a full texture pool: printed at the first failed upload of a load. Totals by kind and the largest residents, so a
@@ -4716,7 +4744,7 @@ static int load_assets(const char *name) {
     if (mp_mode) mp_female_load();   /* before the XFAR load: its RAM still counts in the XFAR row, the row follows its own load (test_ram_priority) */
 #endif
     xfar_load_meshes();   /* XFAR: the far-far props' meshes (gameplay only, optional; the cards after every texture, below) */
-    sxfar_load_meshes();   /* SUPER XFAR (#265): the characters' third geometry, counted in the same RAM row */
+    if (!mp_mode) sxfar_load_meshes();   /* SUPER XFAR (#265): the characters' third geometry, counted in the same RAM row (a match loads it last: MP_XFAR_RAM_FREE) */
     ram_step_row(RAM_STEP_XFAR_MESHES);
     if (firefight_mode) firefight_bsp_arena_after_models();   /* ... its props as objcoll instances and the arena's hook over the level's collision */
     load_phase("models");
@@ -5161,11 +5189,11 @@ static unsigned vram_watch_n;   /* #263 VRAM CHECK (vram_check): the watched sph
 #define SUBS_RAM_FLOOR (512u * 1024u)
 static uint8_t subs_state;   /* 0 closed, 1 open, 2 refused this level */
 /* F-LANG-JA (#418): the level's ja glyph file (tools/assets/convert_subtitles.py ja_glyph_file: the glyphs of the map's subtitles, HUD table and tag text) and its 8 KB pool,
- * opened once for the HUD text and the subtitles (campaign only; FIREFIGHT / OUTPOST text stays English for ja). 2,048 KB of heap stay free after the file (the gameplay
- * rule), the VRAM keeps the lazy reserve after the pool; refused: English HUD text, one log line. Success lets lang_level_open read H and T (lang_hud_glyphs). */
+ * opened once for the HUD text and the subtitles (campaign only; FIREFIGHT / OUTPOST text stays English for ja). The campaign RAM floor stays free after the file (ram_floor.h),
+ * the VRAM keeps the lazy reserve after the pool; refused: English HUD text, one log line. Success lets lang_level_open read H and T (lang_hud_glyphs). */
 static void ja_level_glyphs_open(void) {
     if (lang_get() != LANG_JA || mp_mode || firefight_mode || !(campaign_mode || cinema_mode) || ja_glyphs_ready()) return;
-    const char *why = ja_glyphs_open(map_file("subtitles_ja_font.bin"), 2048u * 1024u, lazy_reserve);
+    const char *why = ja_glyphs_open(map_file("subtitles_ja_font.bin"), RAM_FLOOR_CAMPAIGN, lazy_reserve);
     printf("VRAM LEDGER: ja glyph pool 8 KB%s, %lu KB free (reserve %lu KB), glyph file %lu KB RAM%s%s\n", why ? " NOT loaded" : "", (unsigned long)(pvr_mem_available() / 1024),
            (unsigned long)(lazy_reserve / 1024), (unsigned long)(ja_glyphs_ram() / 1024), why ? ": " : "", why ? why : "");
     if (!why) lang_hud_glyphs(1);
@@ -8050,8 +8078,7 @@ _Static_assert(WPN_TYPES == GP_WEAPON_KINDS, "gameplay pickups are indexed by we
 #define WPN_PLAYABLE WPN_TYPES   /* all eight are playable since W7 */
 /* Held weapons (docs/archive/graphics/IMPOSTORS.md): each weapon kind's third person model as actors carry it (-1 none in this BSP), and this
  * frame's held cards, captured by the opaque model pass at the actor's hand, drawn on the translucent list. */
-static int16_t held_models[WPN_TYPES] = { -1, -1, -1, -1, -1, -1, -1, -1 };   /* one -1 per kind (WPN_TYPES 8) */
-_Static_assert(WPN_TYPES == 8, "held_models initializer lists one -1 per weapon kind");
+static int16_t held_models[WPN_TYPES] = { [0 ... WPN_TYPES - 1] = -1 };
 /* A held weapon that is no weapons.bin kind (wpn_variant_t.held_model: the energy sword, the flamethrower, a grunt's fuel rod gun; OpenCE
  * units.c:7675 attaches every variant weapon at its hand marker): its model in this BSP, by tag. A model with an additive shader (the sword's
  * blade) is drawn as its mesh, never its card: the card bakes opaque surfaces only (docs/archive/graphics/IMPOSTORS.md held weapons). */
@@ -9695,10 +9722,13 @@ static void xfar_load_meshes(void) {
     if (meshes || selfs) printf("XFAR: %u far-far meshes (%lu KB RAM), %u props on their own mesh, out to %.0f wu\n", meshes, (unsigned long)(ram / 1024), selfs, (double)XFAR_WU);
 }
 /* SUPER XFAR (#265, model_tier.h model_tier_sxfar_hold): a character's third geometry, held in its m->xfar (a character never has a far-far prop mesh;
- * xfar_on asks !m->character). Gameplay only (campaign, FIREFIGHT), not FAR PROPS: the rows are the bake's, none (or no models_x.pak) is today's look. */
+ * xfar_on asks !m->character). Gameplay only (campaign, FIREFIGHT, a match), not FAR PROPS: the rows are the bake's, none (or no models_x.pak) is today's look.
+ * A match loads the cyborg's row only (tools/assets/mp_xfar.py: 84 triangles, 76 vertices, about 4.2 KB): the match player is the Chief's model (m->chief), which the campaign skips.
+ * It loads last, just before the HEAP row, and only while the heap keeps MP_XFAR_RAM_FREE past the row (the gameplay map's end-of-load floor), not XFAR_RAM_MARGIN's 512 KB. */
+#define MP_XFAR_RAM_FREE RAM_FLOOR_MATCH   /* ram_floor.h */
 static uint32_t sxfar_meshes_drawn;   /* VERBOSE PROPS row */
 static void sxfar_load_meshes(void) {
-    if ((!campaign_mode && !firefight_mode) || cinema_mode || gallery_on || !models) {   /* #332: a boot shows why no row was asked */
+    if ((!campaign_mode && !firefight_mode && !mp_mode) || cinema_mode || gallery_on || !models) {   /* #332: a boot shows why no row was asked */
         if (models) printf("SXFAR: off (%s)\n", cinema_mode ? "cutscene" : gallery_on ? "viewer" : "mode");
         return;
     }
@@ -9713,12 +9743,12 @@ static void sxfar_load_meshes(void) {
         if (rows && loading_read(f, 8, rows, (size_t)head[1] * MODEL_TIER_PAK_WORDS * 4))
             for (uint32_t i = 0; i < model_count; i++) {
                 model_t *m = &models[i];
-                if (!m->character || m->hero || m->chief || m->shared_mesh || m->xfar || !m->data) continue;
-                const int k = model_sxfar_row(rows, head[1], m->tag, m->model_crc, sys_free_ram(), XFAR_RAM_MARGIN);
+                if (!m->character || (mp_mode ? !m->chief : (m->hero || m->chief)) || m->shared_mesh || m->xfar || !m->data) continue;   /* a match: the player body only */
+                const int k = model_sxfar_row(rows, head[1], m->tag, m->model_crc, sys_free_ram(), mp_mode ? MP_XFAR_RAM_FREE : XFAR_RAM_MARGIN);
                 if (k == MODEL_SXFAR_NONE) { no_row++; continue; }
                 if (k < 0) {
                     if (k == MODEL_SXFAR_STALE) stale++; else if (k == MODEL_SXFAR_SIZE) big++; else low_ram++;
-                    if (k == MODEL_SXFAR_RAM) upfail_note("sxfar mesh", "RAM under XFAR_RAM_MARGIN", m->tag, -1, 0);
+                    if (k == MODEL_SXFAR_RAM) upfail_note("sxfar mesh", mp_mode ? "RAM under MP_XFAR_RAM_FREE" : "RAM under XFAR_RAM_MARGIN", m->tag, -1, 0);
                     continue;
                 }
                 const uint32_t *r = rows + (uint32_t)k * MODEL_TIER_PAK_WORDS;
@@ -9739,6 +9769,14 @@ static void sxfar_load_meshes(void) {
 /* The mesh a character draws at lod (1 far): its SUPER XFAR one when the opaque pass put it past 24 px. The detail and fog passes ask the same. */
 static const model_t *sxfar_mesh(const model_t *m, uint32_t placement, int lod) {
     return lod && m->xfar && m->character && placement_floor_far && placement < placement_capacity && (placement_floor_far[placement] & SXFAR_STATE) ? (const model_t *)m->xfar : m;
+}
+/* 1: this character's far draw takes its SUPER XFAR mesh: model_tier_sxfar_hold, in a match mp_xfar_small at MP_XFAR_PIXELS (the same 24 px line, the same band past the edge: in at edge + 2 * hold, out at the edge). */
+static inline int sxfar_wanted(const model_t *m, const placement_t *pl, float focal, float depth, int was) {
+    const float radius = m->tier.radius > 0.0f ? m->tier.radius : m->radius;
+#if DCE_MULTIPLAYER
+    if (mp_mode) return radius > 0.0f && mp_xfar_small(focal, radius, pl->scale, shz_fabsf(depth) - (was ? 0.0f : 2.0f * CHAR_FLOOR_HOLD), MP_XFAR_PIXELS);
+#endif
+    return model_tier_sxfar_hold(radius, focal, pl->scale, depth, was, CHAR_FLOOR_HOLD);
 }
 #if !DCE_MULTIPLAYER
 /* AIMED DETAIL (2026-11-15, Lead GO; Halo: DCE DEPARTURE F-AIMED-FIDELITY, SH-4 vertex budget; the rule and its numbers: src/aimed_detail.h): at OBJECT DETAIL DYNAMIC the hostile the aim
@@ -9811,7 +9849,7 @@ static void aimf_request(const model_t *m) {
     aimf_slot_clear(i);
     aimf.slot[i].tag = m->tag; aimf.slot[i].stamp = aimf.stamp++; aimf.slot[i].size = r[2]; aimf.slot[i].done = 0;
     aimf.offset[i] = r[1]; aimf.crc[i] = r[3];
-    if (!aimd_ram_ok(sys_free_ram(), r[2])) { aimf_refuse(i, "RAM under the 2 MB guard or the blob too big", m->tag); return; }
+    if (!aimd_ram_ok(sys_free_ram(), r[2])) { aimf_refuse(i, mp_mode ? "RAM under the match floor or the blob too big" : "RAM under the 2 MB guard or the blob too big", m->tag); return; }
     aimf.blob[i] = memalign(32, (r[2] + 31u) & ~31u);
     if (!aimf.blob[i]) { aimf_refuse(i, "no RAM for the blob", m->tag); return; }
     aimf.slot[i].state = AIMD_LOADING;
@@ -12496,9 +12534,9 @@ static uint32_t skull_art_row(const uint32_t *table, uint32_t mcount, uint8_t *r
 static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows) {
     uint32_t tags[FF_RING_ITEMS];
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) tags[i] = UINT32_MAX;
-    static const uint8_t order[WPN_TYPES] = { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER };
+    static const uint8_t order[WPN_CE_TYPES] = { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER };
     ff_term.weapons = 0;
-    for (unsigned s = 0; s < WPN_TYPES; s++) {   /* the terminal's WEAPONS: never on the floor (the inner ring's weapon slots stay empty) */
+    for (unsigned s = 0; s < WPN_CE_TYPES; s++) {   /* the terminal's WEAPONS: never on the floor (the inner ring's weapon slots stay empty) */
         const wpn_def_t *d = weapon_def(order[s]);
         if (!d || d->tag == WPN_NONE || !ff_pak_has(table, mcount, d->model_tag) || !ff_pak_has(table, mcount, d->fp_model)) continue;
         const wpn_item_t *it = weapon_item(d->model_tag);
@@ -12514,7 +12552,7 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
         else if (it->kind == WPN_ITEM_HEALTH && tags[10] == UINT32_MAX) tags[10] = it->model_tag;
     }
     tags[11] = tags[10];
-    for (unsigned s = 0; s < WPN_TYPES; s++) {   /* the outer ring: an ammo box for each gun of the inner ring that has a magazine (the batteries of the plasma weapons need none) */
+    for (unsigned s = 0; s < WPN_CE_TYPES; s++) {   /* the outer ring: an ammo box for each gun of the inner ring that has a magazine (the batteries of the plasma weapons need none) */
         const wpn_def_t *d = weapon_def(order[s]);
         if ((tags[s] == UINT32_MAX && !(ff_term.weapons >> order[s] & 1u)) || !d || d->rounds_loaded_maximum <= 0) continue;   /* a weapon on the floor (the range) or the terminal sells */
         for (unsigned i = 0, n = weapon_item_count(); i < n; i++) {
@@ -12524,7 +12562,7 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
     }
     uint32_t count = 0;
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) {
-        if (tags[i] == UINT32_MAX) { if (i >= WPN_TYPES && i < FF_RING_INNER) printf("FIREFIGHT ring slot %u: nothing (the host map's pak lacks it)\n", i); continue; }
+        if (tags[i] == UINT32_MAX) { if (i >= WPN_CE_TYPES && i < FF_RING_INNER) printf("FIREFIGHT ring slot %u: nothing (the host map's pak lacks it)\n", i); continue; }
         float pos[3], f[6];
         ff_ring_spot(&ff_world, i, pos);   /* a BSP arena's baked spot on the level's floor, else the circle round the origin on z 0 */
         f[0] = pos[0]; f[1] = pos[1]; f[2] = pos[2] + 0.03f; f[3] = (float)i * 0.7f; f[4] = 0.0f; f[5] = 0.0f;
@@ -12532,7 +12570,7 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
         memset(r, 0, PL_ROW_BYTES);
         memcpy(r, &tags[i], 4);
         memcpy(r + 4, f, sizeof(f));
-        r[28] = i < WPN_TYPES ? 4 : 3;   /* .pl kinds: 3 equipment (grenades, health, ammo), 4 weapon (convert_campaign.py OBJECT_TABLES) */
+        r[28] = i < WPN_CE_TYPES ? 4 : 3;   /* .pl kinds: 3 equipment (grenades, health, ammo), 4 weapon (convert_campaign.py OBJECT_TABLES) */
         count++;
     }
     printf("FIREFIGHT ring: %u of %d items on the floor, the terminal sells weapons %#lx\n", (unsigned)count, FF_RING_ITEMS, (unsigned long)ff_term.weapons);
@@ -21259,6 +21297,10 @@ static void draw_models(int translucent) {
             }
             mode = IMPOSTOR_DRAW_NEAR;
         }
+#if DCE_MULTIPLAYER
+        if (mp_mode && pl->actor >= 0 && pl->actor == mp_aim_target.actor && !choice.list_full && !choice.beyond_mesh && (mode == IMPOSTOR_DRAW_FAR || mode == IMPOSTOR_DRAW_CARD))
+            mode = IMPOSTOR_DRAW_NEAR;   /* #534: the match player under the crosshair draws its near mesh at any range (both passes ask the same: mp_aim_target moves once a game tick); a full list or the mesh range still decide */
+#endif
         if (mode == IMPOSTOR_DRAW_NEAR && !aim_pin && (int)placement_order[k].i != near_ally && frame_far(m, pl, dist2, !translucent && !balanced_far(m, pl)))   /* noted only when it would draw near: BALANCED's far ones save nothing */
             mode = IMPOSTOR_DRAW_FAR;   /* FRAME FAR: work over the 30 fps budget, one character at a time, the furthest first, takes its far geometry */
         if (mode == IMPOSTOR_DRAW_NEAR && !aim_pin && (int)placement_order[k].i != near_ally && balanced_far(m, pl))   /* OBJECT DETAIL BALANCED: a hostile character outside the near set (balanced_near.h), or an ally outside the 4 nearest (F-ALLY-NEAR-SET; #429's nearest ally inside the line is never far), takes its far geometry, over the near floor and an editor HIGH */
@@ -21274,7 +21316,7 @@ static void draw_models(int translucent) {
             uint8_t *const sx = &placement_floor_far[placement_order[k].i];
             const int on = mode == IMPOSTOR_DRAW_FAR && !cinema_mode && !pl->cinema_anim && !pl->movie_star && !pl->vehicle && !pl->seated &&
                            (int)placement_order[k].i != player_foot_placement &&
-                           (enemy_xxfar || model_tier_sxfar_hold(m->tier.radius > 0.0f ? m->tier.radius : m->radius, focal, pl->scale, lod_depth, (*sx & SXFAR_STATE) != 0, CHAR_FLOOR_HOLD));
+                           (enemy_xxfar || sxfar_wanted(m, pl, focal, lod_depth, (*sx & SXFAR_STATE) != 0));
             *sx = (uint8_t)((*sx & ~SXFAR_STATE) | (on ? SXFAR_STATE : 0u));
         }
         if (kept && !translucent)   /* placement_kept: what this frame did, for the next one's thresholds */
@@ -23720,7 +23762,7 @@ static int lift_model_find(void) {   /* the model index of the lift scenery, -1 
     return cached;
 }
 #if DCE_MULTIPLAYER
-/* #499 the hosted Halo 2 arenas' gravity lifts (mp_h2_lifts.h: Midship 0-4, Lockout 5-6, Cyclotron 7-12), table driven: a pale blue-white pad glow on the column's foot and MP_LIFT_HALOS soft discs rising along its push
+/* #499 the hosted Halo 2 arenas' gravity lifts (mp_h2_lifts.h: Midship 0-4, Lockout 5-6, Cyclotron 7-12, then each later map's rows; mp_h2_lift_first), table driven: a pale blue-white pad glow on the column's foot and MP_LIFT_HALOS soft discs rising along its push
  * direction on a MP_LIFT_CYCLE_S cycle (vlight_halo discs, 54 vertices each, no bitmap). Only a lift within MP_LIFT_REACH wu of the camera draws; the frame's discs share
  * MP_LIFT_FILL_SCREENS of screen area and no disc is wider than MP_LIFT_DISC_MAX_PX on screen. The pads' flash (F15.tele, mp_tele_fx) rides the same budget. Campaign: not compiled. */
 #define MP_LIFT_REACH 40.0f
@@ -34034,8 +34076,8 @@ static save_t *save_build(int won) {
     const gameplay_player_t *p=&checkpoint.combat.player;
     s->health=p->health;s->shield=p->shield;s->grenades=p->grenades;s->plasma_grenades=p->plasma_grenades;s->grenade_type=p->grenade_type;s->shield_off=p->shield_off;
     const weapon_t *w=&checkpoint.weapon;
-    s->weapon_kind=(uint8_t)(w->kind<WPN_TYPES ? w->kind : 0);
-    for(unsigned k=0;k<WPN_TYPES;k++) {
+    s->weapon_kind=(uint8_t)(w->kind<SAVE_WEAPON_KINDS ? w->kind : 0);
+    for(unsigned k=0;k<SAVE_WEAPON_KINDS;k++) {
         const weapon_slot_t *slot=&w->slots[k];
         int active=k==w->kind;   /* the active weapon's own fields are the truth (weapon.h) */
         s->slots[k]=(save_slot_t){(uint8_t)(slot->owned!=0),(uint8_t)((active ? w->overheated : slot->overheated)!=0),
@@ -34177,10 +34219,10 @@ static int save_apply(const save_t *s) {
     save_world_apply_devices(&checkpoint.doors,s);
     weapon_init(&checkpoint.weapon);
     weapon_t *w=&checkpoint.weapon;
-    for(unsigned k=0;k<WPN_TYPES;k++) {
+    for(unsigned k=0;k<SAVE_WEAPON_KINDS;k++) {
         w->slots[k]=(weapon_slot_t){s->slots[k].mag,s->slots[k].reserve,s->slots[k].owned,s->slots[k].overheated,s->slots[k].heat,s->slots[k].age};
     }
-    w->kind=s->weapon_kind<WPN_TYPES ? s->weapon_kind : 0;
+    w->kind=s->weapon_kind<SAVE_WEAPON_KINDS ? s->weapon_kind : 0;
     w->slots[w->kind].owned=1;
     w->mag=w->slots[w->kind].mag;w->reserve=w->slots[w->kind].reserve;w->heat=w->slots[w->kind].heat;w->age=w->slots[w->kind].age;
     w->overheated=(uint8_t)w->slots[w->kind].overheated;
@@ -41106,7 +41148,7 @@ static void firefight_terminal_start(campaign_point_t *start, const ff_bsp_arena
     if (ff_range.on) return;   /* the SHOOTING RANGE: no terminal, and ox / oy (the targets' centre) must not move */
     if (!a) { start->pos[0] -= FFT_START_BACK * sc.cos; start->pos[1] -= FFT_START_BACK * sc.sin; return; }
     if (ff_range.on) return;   /* the SHOOTING RANGE has no terminal: its start (and ox / oy, the targets' centre) stays */
-    const unsigned n = a->ring_count < WPN_TYPES ? a->ring_count : WPN_TYPES;   /* the inner ring's weapon slots: baked standable spots, empty since the terminal sells the weapons */
+    const unsigned n = a->ring_count < WPN_CE_TYPES ? a->ring_count : WPN_CE_TYPES;   /* the inner ring's weapon slots: baked standable spots, empty since the terminal sells the weapons */
     int best = -1;
     float best_dot = 2.0f;
     for (unsigned i = 0; i < n; i++) {
@@ -44503,13 +44545,15 @@ resident_fallback:
     ja_level_glyphs_open();   /* F-LANG-JA: the glyph file and pool first: the HUD text and the subtitles share them */
     subtitles_level_open();   /* F-SUBTITLES: before the HEAP row, which then counts them */
     lang_mission(1);   /* 2026-11-16: no language change from here to unload_assets, every mode (lang.c lang_set refuses) */
-    lang_level_open(mp_mode ? NULL : map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN);   /* D2: H, T, F; each keeps 2,048 KB free or is not read. MP: H only (map_dir NULL: no T; the match's HUD and pause words, mp_hud.h) */
+    lang_level_open(mp_mode ? NULL : map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN);   /* D2: H, T, F; each keeps the RAM floor (ram_floor.h) free or is not read. MP: H only (map_dir NULL: no T; the match's HUD and pause words, mp_hud.h) */
+    if (mp_mode) sxfar_load_meshes();   /* #534: the match's far figure, after every other load, right before the HEAP row, only while the match floor stays free past it (MP_XFAR_RAM_FREE) */
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();
         char frag[112];
         heap_frag_text(frag,sizeof(frag));   /* D0: the largest block next to the total */
         const size_t ram_free=sys_free_ram();
         printf("HEAP after load: free %lu KB, arena free %lu KB, %s\n",(unsigned long)(ram_free/1024),(unsigned long)(mi.fordblks/1024),frag);
+        if (mp_mode) mp_ram_load_note(ram_free);
         heap_new_mark();   /* F-D40C-LOAD: HEAPNEW lists what the level allocates from here on */
         /* DOSSIER VIDEO's MEMORY: one set, one moment (Parity 11-03: level_pvr_start also runs for the credits, OUTPOST intro / reader, cutscenes, so the pool is taken here, from vram_pool, never there) */
         menu_memory=(menu_memory_t){ (uint32_t)(ram_free/1024), (uint32_t)(vram_pool/1024), (uint32_t)(pvr_mem_available()/1024) };
@@ -44726,6 +44770,7 @@ resident_fallback:
             }
             if(mp_mode) mp_fonts_open();   /* F-MP-SAIRA: once a match, before its first frame draws */
             if(mp_mode && serial_verbose) mp_vram_min_sample();
+            if(mp_mode) mp_ram_min_sample();
             if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;   /* F15.e: the postgame report's A or B (no timeout) */
             if(mp_pause_was_open && !mp_pause_open) { previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0; }
 #endif
@@ -50357,7 +50402,7 @@ static void firefight_guests_resolve(const opc_contract_t *cc, int side, unsigne
     printf("FIREFIGHT %s: %s%u special(s) alive at most, sword commanders + sentinels (%s)\n", ff_side_names[side], side == FF_SIDE_QUARANTINE ? (fixed ? "the contract's make-up, " : "make-up per wave, ") : "", ff_special_cap_run, ff_diff_names[ff_run_level]);
 }
 
-_Static_assert(FFR_WEAPONS == WPN_TYPES, "firefight_record.h weapon kinds");
+_Static_assert(FFR_WEAPONS == WPN_CE_TYPES, "firefight_record.h weapon kinds");
 /* One arena number, five users (OpenCE has ONE global_gravity, physics.c:287; DEPARTURE: here an arena scales it): the biped mover (the player's and the actors' walk, jump and fall), the projectiles and grenades, the
  * particles (casings, sparks, debris, dust) and the vehicles. 1.0 is the Halo constant. */
 static void firefight_gravity(float scale) {
@@ -53260,6 +53305,12 @@ static void mp_target_step(const mp_run_t *r) {
         if (target == MPM_NONE) target = mpm_cone_pick(cam, aim_fwd, pl, n, 0, mp_markers_seen, pl);
     }
     mpm_target_tick(&mp_target, target);
+    int aimed = -1;   /* #534: the aim assist's target alone (no 20 wu cone), at any range; a dead body is not held */
+    if (!gameplay.player.dead && aim_has && aim_cur.autoaim > 0.0f && aim_cur.actor >= 0 && aim_cur.actor < GP_MAX_ACTORS && gameplay.actors[aim_cur.actor].state != GP_DEAD) {
+        const uint32_t id = gameplay.actors[aim_cur.actor].id;
+        if (id + 1u < (uint32_t)n && mp_level_bot_slot((int)id + 1) == aim_cur.actor) aimed = aim_cur.actor;
+    }
+    aimd_target_update(&mp_aim_target, aimed, (uint32_t)gameplay.tick);
 }
 static void mpm_tri(void *user, const float x[3], const float y[3], uint32_t argb) { (void)user; ff_tri(x, y, argb); }
 /* The frame's markers (hud_draw_screen, hud.c:1473-1481, then game_engine_post_rasterize's target name): drawn inside render_world, like firefight_tags_draw. */
@@ -55823,7 +55874,7 @@ static int mp_native_wait_loaded(void) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     static_placement_count=r->native->placement_end;
     r->native->previous=CONTROLS_UI_ALL;
-    if (sys_free_ram() < 2u * 1024u * 1024u || pvr_mem_available() < 448u * 1024u) {
+    if (sys_free_ram() < RAM_FLOOR_MATCH || pvr_mem_available() < 448u * 1024u) {
         snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY: memory reserve not met");
         return -1;
     }
@@ -55936,7 +55987,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     const unsigned map = MAP_MP_FIRST + mp_index;
     mp_ach_map = mp_index;
     mp_lift_n = 0;
-    if (mp_index >= MP_H2_FIRST_MAP && mp_index < MP_H2_FIRST_MAP + 3u) {
+    if (mp_index >= MP_H2_FIRST_MAP && mp_index < MP_H2_FIRST_MAP + MP_H2_MAP_COUNT) {
         mp_lift_rows = &mp_h2_lifts[mp_h2_lift_first[mp_index - MP_H2_FIRST_MAP]];
         mp_lift_n = mp_h2_lift_first[mp_index - MP_H2_FIRST_MAP + 1u] - mp_h2_lift_first[mp_index - MP_H2_FIRST_MAP];
     }
@@ -55956,7 +56007,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     if (native_probe) {
         /* Not part of the ordinary DCE match allocation. Preserve the end-load
          * reserve even before assets are loaded; final check is before LOADED. */
-        if (sys_free_ram() < sizeof(mp_native_t) + 2u * 1024u * 1024u ||
+        if (sys_free_ram() < sizeof(mp_native_t) + RAM_FLOOR_MATCH ||
             !(r->native = calloc(1, sizeof *r->native))) {
             free(r);
             snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY: insufficient match memory");
@@ -55973,7 +56024,8 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
 #endif /* POC-ONLY END */
     if (bots_here) r->work = (mp_nav_work_t *)(void *)((char *)r + work_at);
     campaign_mode = 1;
-    mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); mp_sight_reset(); mp_human_fired = INT32_MIN / 2;
+    ram_floor_match = 1;   /* ram_floor.h: the match floor from here to the match end */
+    mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); aimd_target_reset(&mp_aim_target); mp_sight_reset(); mp_human_fired = INT32_MIN / 2;
     mp_run = r;
 #if OCEAN_GALLERY
     if (og_scene_on()) { bots = 0; printf("OCEAN GALLERY: Zanzibar scene: 0 bots, no pickups, no vehicles, assault rifle and pistol (the variant's start)\n"); }
@@ -56176,8 +56228,10 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
                online ? (unsigned)r->online.ticket.bots : (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
                (unsigned)r->match.starts, (unsigned long)nav_len, (unsigned)sizeof(*r), (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
         mp_vram_min_reset();
+        mp_ram_min_reset();
         mp_match_rows_rearm();   /* #494 fix 3 / fix 4: every match pass, the status 5 rematch too */
         const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);
+        mp_ram_min_end();
         mp_vram_min_end();
         mp_fonts_close();   /* F-MP-SAIRA: before the next load's PVR set-up */
         if (status == 5 && !online && !native_probe) continue;   /* online rematch needs a fresh host ticket */
@@ -56207,6 +56261,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     mp_run = NULL;
     campaign_mode = 0;
     vehsound_defer_shots(0);   /* the next load (a cutscene, a map without vehicles) keeps its one-shots in place */
+    ram_floor_match = 0;
     mp_mode = 0; mp_leave = 0; mp_pause_open = 0; mp_move_scale = 1.0f; if (pause_menu) pause_menu->mp_pause = 0;
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;

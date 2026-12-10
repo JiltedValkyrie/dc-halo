@@ -52,7 +52,7 @@ Review BLOCK only for: crash or hang, wrong gameplay vs OpenCE not accepted, mem
 
 ## Review gate RAM and VRAM (HARD)
 
-Every review say RAM, VRAM, audio-chip cost in numbers (KB, per map if differ). Send BACK if: resident memory grow no offset, gameplay map end load under 2 MB free, UPFAIL above 0, VRAM free under reserve. No memory line = not PASS. Check newest serial log (LOADRAM, HEAP after load, VRAM LEDGER, Texture upload failed, SFX block ... NOT loaded). Release images log QUIET (errors + one-line summaries; LOADRAM and census lists need PARITYTEST image or debug row SERIAL LOG = FULL). Gameplay is gate. Cutscene keep own budget.
+Every review say RAM, VRAM, audio-chip cost in numbers (KB, per map if differ). Send BACK if: resident memory grow no offset, campaign map end load under 2 MB free, multiplayer match end load under 1 MB free (2026-12-10), UPFAIL above 0, VRAM free under reserve. No memory line = not PASS. Check newest serial log (LOADRAM, HEAP after load, VRAM LEDGER, Texture upload failed, SFX block ... NOT loaded). Release images log QUIET (errors + one-line summaries; LOADRAM and census lists need PARITYTEST image or debug row SERIAL LOG = FULL). Gameplay is gate. Cutscene keep own budget.
 
 ## F78 and F82 FROZEN (HARD)
 

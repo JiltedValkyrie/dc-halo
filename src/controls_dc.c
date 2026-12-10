@@ -7,6 +7,7 @@
 #include <string.h>
 #include "controls_dc.h"
 #include "menu.h"
+#include "serial_out.h"
 
 static void set_key(controls_input_t *in, unsigned usage) { in->keys[usage >> 3] |= (uint8_t)(1u << (usage & 7)); }
 
@@ -16,6 +17,12 @@ static void set_key(controls_input_t *in, unsigned usage) { in->keys[usage >> 3]
 static struct { int dx, dy, dz; uint8_t buttons; uint32_t seq; } mouse_acc;   /* written by the handler (IRQ), read with interrupts off */
 static struct { float dx, dy; int wheel; uint8_t buttons; uint32_t seen; controls_wheel_t step; } mouse_taken;
 static int mouse_hooked;
+
+#if SERIAL_VERBOSE
+/* #536 MOUSE diagnostic (a PARITYTEST image only; SERIAL LOG FULL sends it): how many VBLs each take of the mouse sums. A frame of 2 VBLs now and 3 the next moves the view 1 : 1.5 at one hand speed. A take
+ * is one controls_dc_poll that found a new VBL; win[] counts takes of 1, 2, 3 and 4 or more VBLs. Main thread only (mouse_take), no IRQ access. */
+static struct { unsigned win[4]; int max_dx; long sum_dx, sum_dy; uint64_t next_ms; } mouse_diag;
+#endif
 
 static void mouse_vbl(uint32_t code, void *data) {
     (void)code; (void)data;
@@ -36,6 +43,13 @@ static void mouse_take(controls_input_t *in, float dt) {
     if (mouse_acc.seq != mouse_taken.seen) {
         const int dx = mouse_acc.dx, dy = mouse_acc.dy, dz = mouse_acc.dz;
         const uint8_t buttons = mouse_acc.buttons;
+#if SERIAL_VERBOSE
+        {   const uint32_t vbls = mouse_acc.seq - mouse_taken.seen;
+            mouse_diag.win[vbls >= 4 ? 3 : vbls ? vbls - 1 : 0]++;
+            mouse_diag.sum_dx += dx; mouse_diag.sum_dy += dy;
+            if (abs(dx) > mouse_diag.max_dx) mouse_diag.max_dx = abs(dx);
+        }
+#endif
         mouse_taken.seen = mouse_acc.seq;
         mouse_acc.dx = mouse_acc.dy = mouse_acc.dz = 0;
         mouse_acc.buttons = 0;
@@ -144,6 +158,35 @@ static unsigned pad_bits(const cont_state_t *s) {
 
 static cont_state_t *aux_state;   /* #506: the pad beside the rod, this poll (NULL: none, or the setting off) */
 
+/* Which device plays the menus: the keyboard once a key is down with no pad button or stick pushed, the pad once the reverse; both at once or neither leave it as it was. A keyboard with no pad is
+ * the only choice, no keyboard means the pad. The menus read it (menu_draw_info_t.keys) to name the keys or the buttons, whatever the control scheme. */
+static int keys_in_use;
+static void keys_track(const controls_input_t *in, const cont_state_t *s) {
+    int key_down = 0, pad_down = 0;
+    for (unsigned i = 0; i < sizeof(in->keys); i++) key_down |= in->keys[i] != 0;
+    if (s) pad_down = in->pad != 0 || (s->buttons & CONT_START) || abs(in->lx) > 64 || abs(in->ly) > 64;
+    if (!in->have_keyboard) keys_in_use = 0;
+    else if (!in->have_pad) keys_in_use = 1;
+    else if (key_down && !pad_down) keys_in_use = 1;
+    else if (pad_down && !key_down) keys_in_use = 0;
+}
+int controls_dc_keys_in_use(void) { return keys_in_use; }
+
+#if SERIAL_VERBOSE
+/* The MOUSE row: at most once a second, only after the mouse moved, only at SERIAL LOG FULL (the serial's 87 us a byte: about 9 ms in the frame that prints it). */
+static void mouse_diag_row(void) {
+    const uint64_t now = timer_ms_gettime64();
+    if (now < mouse_diag.next_ms) return;
+    mouse_diag.next_ms = now + 1000;
+    const int moved = mouse_diag.sum_dx || mouse_diag.sum_dy || mouse_diag.max_dx;
+    if (moved && serial_out_tier() >= SERIAL_FULL)
+        printf("MOUSE: takes of 1 / 2 / 3 / 4+ VBLs %u / %u / %u / %u, largest dx %d, raw sums dx %ld dy %ld\n", mouse_diag.win[0], mouse_diag.win[1], mouse_diag.win[2], mouse_diag.win[3],
+               mouse_diag.max_dx, mouse_diag.sum_dx, mouse_diag.sum_dy);
+    memset(&mouse_diag.win, 0, sizeof(mouse_diag.win));
+    mouse_diag.max_dx = 0; mouse_diag.sum_dx = mouse_diag.sum_dy = 0;
+}
+#endif
+
 void controls_dc_poll(controls_input_t *in, float dt) {
     memset(in, 0, sizeof(*in));
     if (menu_dev_image) ctl_probe_fill();   /* #442 */
@@ -216,6 +259,10 @@ void controls_dc_poll(controls_input_t *in, float dt) {
         in->have_mouse = 1;
         mouse_take(in, dt);
     }
+    keys_track(in, s);
+#if SERIAL_VERBOSE
+    mouse_diag_row();
+#endif
 }
 
 unsigned controls_dc_menu_input(int *have_input) {

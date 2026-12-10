@@ -28,6 +28,8 @@ typedef struct { uint32_t ram_free_kb, vram_pool_kb, vram_free_kb; } menu_memory
 extern menu_memory_t menu_memory;
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info);
 int menu_page_wash(const menu_t *m);   /* MW_WASH_* for scene_set_wash */
+/* The keyboard is what plays the menus (controls_dc_keys_in_use): the chips and footer hints name its keys whatever the control scheme. Set by main.c before each draw; a change needs the frame cache invalidated. */
+void menu_draw_set_keys(int on);
 
 /* The failed-load pop-up (menu_t.load_error, drawn over the page by menu_draw_page): a dimmed screen, a centred card, the title COULD NOT LOAD LEVEL in the warning colour, the whole text wrapped
  * (up to MD_POPUP_LINES lines, a word wider than the line cut hard, never "..."), and the OK button with its chip (A, or ENTER with the keyboard). Public for the host tests. */

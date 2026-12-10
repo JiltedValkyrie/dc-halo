@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""MULTIPLAYER far players (F15.f, her b3 items 8 + 11; Lead GO 2026-11-03): the XFAR Spartan, Cortana's hand cut, as a models_x.pak row of the cyborg.
+"""MULTIPLAYER far players (F15.f, 2026-11-03): the XFAR Spartan, the hand cut figure, as a models_x.pak row of the cyborg.
 
-  python tools/assets/mp_xfar.py --map bloodgulch      (mp_models.py WILL run it after convert_models.py, the MP maps' "models" step; not wired today, see F15.f)
+  python tools/assets/mp_xfar.py --map bloodgulch      (mp_models.py runs it after convert_models.py, the MP maps' "models" step)
 
 Input: tools/assets/mp_xfar/cyborg_xfar.obj (one part G0_P2, model space of the cyborg mode tag; 9 rigid segments, 84 triangles, 64 positions),
 cyborg_xfar.skin.json (import_3d sidecar form {"G0_P2": [[x, y, z, node0, node1, weight of node 0], ...]}: one row per position, weight 1, the cyborg's own
@@ -11,10 +11,10 @@ Output: a whole DCMD of the cyborg (version 2) built from its baked models.pak b
 with the cyborg's own skin matrices and tints it with the armour shader's change colour copies, SHADER_CC_MAP), one geometry of one part (the armour shader, the
 part G0_P2 names) as both lod0 and lod1, the detail table with every layer off (a far figure draws no detail layer), no reflection table, no tier table. The row is
 added to (or replaces the cyborg's row in) the map's models_x.pak, base crc = the models.pak blob's (convert_models.write_tier_pak). The level reads it in a
-match only (level.c mp_xfar_load) and draws it for a match player below MP_XFAR_PIXELS of projected diameter (src/mp_xfar.h); the campaign never reads it
+match only (level.c sxfar_load_meshes) and draws it for a match player below MP_XFAR_PIXELS of projected diameter (src/mp_xfar.h); the campaign never reads it
 (xfar_load_meshes skips characters).
 
-DEPARTURE (Dreamcast vertex cost): OpenCE draws Halo's super low (models.c:1059-1064 render_model) at any range; the port draws this 76 vertex figure below the pixel
+DEPARTURE (Dreamcast vertex cost): OpenCE's render_model (models.c:1059-1064) picks the model's geometry slot by projected size against the model's own cutoffs and has nothing below its super low mesh; the port draws this 76 vertex figure below the pixel
 line instead of the 507 vertex super low (SH-4 2.4-3.2 us a model vertex, docs/PERF_NOTES.md). Every check is a stop (SystemExit): no half-built row."""
 import json
 import struct
@@ -124,7 +124,7 @@ def build_blob(src, obj_text, skin, pad):
     shader, flags = struct.unpack_from("<hH", src, off["parts"] + 40 * (fp + pi))
     v, vt, vn, tris = parse_obj(obj_text)
     skin_rows, pad_rows = skin[PART_KEY], pad[PART_KEY]
-    # one vertex per (position, uv): Cortana's 76 game vertices; a box's flat face normals are averaged into the vertex (a 24 px figure has no hard edge to keep)
+    # one vertex per (position, uv): the 76 game vertices; a box's flat face normals are averaged into the vertex (a 24 px figure has no hard edge to keep)
     normal = {}
     for tri in tris:
         for vi, ti, ni in tri:

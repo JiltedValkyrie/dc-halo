@@ -125,7 +125,7 @@ class EnsureTests(unittest.TestCase):
 
 
 class ConvertTests(unittest.TestCase):
-    """convert(): the four arena conversions and the gallery sky, each skipped when its output exists (the converters are run by a fake)."""
+    """convert(): the arena conversions and the gallery sky, each skipped when its output exists (the converters are run by a fake)."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -152,15 +152,15 @@ class ConvertTests(unittest.TestCase):
             return types.SimpleNamespace(returncode=code)
         return run
 
-    def test_makes_the_four_arenas_then_the_sky_with_the_documented_arguments(self):
+    def test_makes_the_arenas_then_the_sky_with_the_documented_arguments(self):
         made = hm.convert(self.assets, self.maps, run=self.fake())
-        self.assertEqual(made, ["lockout", "zanzibar", "midship", "cyclotron", "gallery sky", "gallery theme"])
-        arenas = [c[0] for c in self.calls[:4]]
+        self.assertEqual(made, [*hm.ARENAS, "gallery sky", "gallery theme"])
+        arenas = [c[0] for c in self.calls[:len(hm.ARENAS)]]
         self.assertEqual([a[2] for a in arenas], [n + ".map" for n in hm.ARENAS])
         self.assertEqual(arenas[0][3:], ["--out", str(self.assets / "h2" / "lockout")])   # docs/archive/multiplayer/H2B_WAR_GAMES.md: map + --out, plain level
         self.assertEqual(arenas[2][3:], ["--out", str(self.assets / "h2" / "midship"), "--objects"])   # #499: Midship (mp_maps.MP_H2_OBJECTS) also as the objects variant
-        self.assertEqual(self.calls[4][0][2:], ["--output", str(self.assets / "menu")])
-        self.assertTrue(self.calls[5][0][1].endswith("extract-h2-music.py") and self.calls[5][0][2:] == ["--output", str(self.assets / "menu")])
+        self.assertEqual(self.calls[len(hm.ARENAS)][0][2:], ["--output", str(self.assets / "menu")])
+        self.assertTrue(self.calls[len(hm.ARENAS) + 1][0][1].endswith("extract-h2-music.py") and self.calls[len(hm.ARENAS) + 1][0][2:] == ["--output", str(self.assets / "menu")])
         self.assertTrue(all(str(self.maps) in c[1]["DCE_H2_MAPS"] for c in self.calls))
 
     def test_second_run_converts_nothing(self):

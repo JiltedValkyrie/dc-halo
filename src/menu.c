@@ -2497,12 +2497,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case MP_ROW_BOTS:
                 if (locked) return MENU_SILENT;
                 if (menu_mp_offline(m)) m->mp_bots = 1 + (m->mp_bots - 1 + r + MENU_MP_BOTS_MAX) % MENU_MP_BOTS_MAX;   /* OFFLINE (BOTS): 1..7, never alone */
-                else m->mp_bots = (m->mp_bots + r + MENU_MP_BOTS_MAX + 1) % (MENU_MP_BOTS_MAX + 1);
+                else m->mp_bots = (menu_mp_net_bots(m) + r + MENU_MP_NET_BOTS_MAX + 1) % (MENU_MP_NET_BOTS_MAX + 1);   /* a network match: 0..6 (#532); a 7 kept from OFFLINE steps from 6 */
                 return MENU_MOVE;
             case MP_ROW_TEAM: m->mp_team ^= 1; return MENU_MOVE;
             case MP_ROW_SCORE: if (menu_mp_modem_host(m)) return MENU_SILENT; { const int n = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + r + n) % n; return MENU_MOVE; }
             case MP_ROW_SKILL: if (locked) return MENU_SILENT; m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
-            case MP_ROW_LATE: m->mp_late = !m->mp_late; return MENU_MOVE;
+            case MP_ROW_LATE: if (menu_mp_late_locked(m)) return MENU_SILENT; m->mp_late = !m->mp_late; return MENU_MOVE;   /* on while bots play (#532) */
             case MP_ROW_MODEM: if (!mp_modem_row_live(m)) return MENU_SILENT; m->mp_allow_modem = !m->mp_allow_modem; return MENU_MOVE;
             case MP_ROW_VEHICLES: if (menu_mp_dialup_room(m)) return MENU_SILENT; mpo_vehicles_flip(m->mp_type); return MENU_MOVE;
             default: return MENU_SILENT;
@@ -2571,7 +2571,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_ACCEPT;
         }
         if (menu_net_start && menu_net_start()) return MENU_ACCEPT;
-        if (m->mp_kind == MP_KIND_FIND || m->mp_net.status == NET_PLAY_JOINED || m->mp_net.status == NET_PLAY_PEER_QUIET || menu_mp_crossplay(m)) return MENU_SILENT;   /* alone with bots, as ever, but not with PC CROSSPLAY (Lead 11-30) */
+        if (m->mp_kind == MP_KIND_FIND || m->mp_net.status == NET_PLAY_JOINED || m->mp_net.status == NET_PLAY_PEER_QUIET || menu_mp_crossplay(m) || !menu_mp_net_bots(m)) return MENU_SILENT;   /* the link cannot carry the match: alone with bots, never alone with none (#531), not with PC CROSSPLAY */
         if (menu_net_leave) menu_net_leave();
         m->mp_start_wait = 1;
         return MENU_ACCEPT;

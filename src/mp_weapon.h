@@ -14,8 +14,8 @@ typedef struct {
     uint8_t slot_kind[NET_INPUT_WEAPONS];
     int8_t zoom;
 } mp_weapon_t;
-_Static_assert(sizeof(weapon_t) == 500, "human weapon state budget");
-_Static_assert(sizeof(mp_weapon_t) == 508, "human inventory/control budget");
+_Static_assert(sizeof(weapon_t) == 500 + sizeof(weapon_slot_t) * WPN_H2_KINDS, "human weapon state budget (a slot more for each Halo 2 kind)");
+_Static_assert(sizeof(mp_weapon_t) == 508 + sizeof(weapon_slot_t) * WPN_H2_KINDS, "human inventory/control budget");
 enum { MP_WEAPON_MELEE_BEGIN = 1 << 16, MP_WEAPON_MELEE_HIT = 1 << 17, MP_WEAPON_MELEE_SOUND = 1 << 18 };
 
 /* Retain inventory identities when the local host swaps/picks up weapons.

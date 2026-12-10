@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 SOURCES = ["tests/xp_pin_join_menu_test.c", "src/menu.c", "src/lang.c", "src/controls.c", "src/map.c", "src/net/menu_net.c", "src/net/pubaddr.c",
            "tests/net_aux_stub.c", "tests/directory_runtime_mock.c", "src/net/crossplay_provider.c", "src/net/crossplay_official.c",
-           "src/net/crossplay_catalog.c", "src/net/crossplay_warthog.c", "src/net/crossplay_limits.c", "src/net/crossplay_http.c", "src/net/crossplay_route.c"]
+           "src/net/crossplay_catalog.c", "src/net/crossplay_warthog.c", "src/net/crossplay_limits.c", "src/net/opence_content.c", "src/net/opence_session.c", "src/net/crossplay_http.c", "src/net/crossplay_route.c"]
 
 
 def sh4zam_include():

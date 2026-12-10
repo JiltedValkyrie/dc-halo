@@ -112,7 +112,7 @@ static char *rows_text(unsigned n, unsigned rotate) {
         const unsigned i = (k + rotate) % n;
         char inv[65];
         for (int j = 0; j < 64; j += 4) snprintf(inv + j, 5, "%04hx", (unsigned short)i);
-        p += sprintf(p, "%s\tGame %u\t%s\t2\tSlayer\t1\t2\t42\teu\topen\n", inv, i, i % 3 == 0 ? "bloodgulch" : "wizard");
+        p += sprintf(p, "%s\tGame %u\t%s\t2\tSlayer\t1\t2\t42\teu\topen\n", inv, i, i % 3 == 0 ? "bloodgulch" : "dangercanyon");   /* a PC-only map: refused */
     }
     strcpy(p, "end\n");
     return t;

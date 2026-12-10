@@ -51,7 +51,7 @@
 #define GP_PLAYER_CROUCH_HEIGHT 0.30f
 #define GP_PLAYER_RADIUS 0.20f
 #define GP_INVALID_ID UINT32_MAX
-#define GP_WEAPON_KINDS 8         /* == WPN_TYPES (weapon.h), checked in level.c */
+#define GP_WEAPON_KINDS WPN_TYPES   /* 8 in the campaign ELF; the multiplayer ELF adds its Halo 2 kinds (weapon.h), and the pickup kinds after the weapons move with it */
 #define GP_GRENADE_ENCOUNTERS (GP_ENCOUNTER_SEEN + 1)   /* one per scenario encounter (campaign.h CAMPAIGN_MAX_ENCOUNTERS) + one shared by the actors of none (an infection form); #385 offset: was 256 (mod) */
 #define GP_PLAYER_ACCELERATION_SCALE 0.7f   /* the cyborg biped's `acceleration scale` (damage.c :1050); a tag field the port does not export for the player yet */
 #define GP_GRENADE_TYPES 2         /* matg grenades: 0 human fragmentation, 1 covenant plasma */

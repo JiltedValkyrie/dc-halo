@@ -124,7 +124,7 @@ static int score_row(int type,int value) { for(int i=0;i<menu_mp_score_count(typ
 static void ticket_checks(const net_player_t *other) {
     /* The host's agreed values and peer identities survive local menu edits. */
     menu_net_leave(); frames(200); mock_type[0]=mock_type[1]=NET_LINK_BBA; reset(0); net_pregame_reset(&peer_game);   /* broadband both: a phone line hosts 1 vs 1 with no bots (F-DC-HOST-BBA-LIST), and a modem guest needs ALLOW MODEM */
-    m.mp_kind=MP_KIND_FIND; m.mp_map=2; m.mp_type=0; m.mp_score=score_row(0,25);
+    m.mp_kind=MP_KIND_FIND; m.mp_map=2; m.mp_type=0; m.mp_score=score_row(0,25); m.mp_bots=0;   /* alone with no bots: START waits for a guest (#531) */
     CHECK(menu_net_host(&m)==0); frames(100);
     m.page=PAGE_MP_HOST;
     CHECK(tap(INPUT_ACCEPT)==MENU_SILENT && !m.launch_level && !m.mp_net.can_start);
@@ -177,7 +177,7 @@ static void ticket_checks(const net_player_t *other) {
 
     /* A guest back with a new nonce during the load is refused: no join after START.
      * Alone with no bots, the ticket is dead; a new lobby takes the guest again. */
-    CHECK(menu_net_host(&m)==0); frames(100);
+    m.mp_bots=3; CHECK(menu_net_host(&m)==0); frames(100);
     net_pregame_reset(&peer_game); mock_cur=1;
     CHECK(net_play_join(&peer, build_hash(), other, IPS[0], NET_PORT_DEFAULT, 0)==0);
     network_frames(1000); CHECK(mp_net_start()); network_frames(400);
@@ -424,15 +424,14 @@ int main(void) {
     CHECK(m.mp_net.status == NET_PLAY_JOINED && m.mp_net.match.map == 4 && m.mp_net.match.gametype == 1 && m.mp_net.match.score == 25 && st_peer == NET_PLAY_JOINED);
     CHECK(m.mp_net.players == 2 && m.mp_net.slots[0].is_host && !strcmp(m.mp_net.slots[0].name, "ZEALOT") && m.mp_net.slots[1].is_you);
 
-    /* back, HOST, START: the lobby on the same link; its START alone closes the link first, the match with bots starts once it is down */
+    /* back, HOST, START: the lobby on the same link; a modem host has no bots, so its START alone waits for a guest (#531) */
     CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && m.mp_kind_row == MP_KIND_JOIN);
     tap(INPUT_DOWN); CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP);
-    m.mp_row = MP_ROW_START;
+    m.mp_bots = 3; m.mp_row = MP_ROW_START;
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_HOST && mock_opens[0] == 1);
     frames(100);
-    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_start_wait && m.launch_level == 0 && m.page == PAGE_MP_HOST);
-    frames(200);
-    CHECK(!m.mp_start_wait && m.launch_level == 17 && m.page == PAGE_MAIN && links[0].state == NET_L_DOWN);
+    CHECK(tap(INPUT_ACCEPT) == MENU_SILENT && !m.mp_start_wait && m.page == PAGE_MP_HOST && links[0].state == NET_L_UP && !mp_net_can_start());
+    mock_cur = 0; menu_net_leave(); frames(200);
 
     /* B during the dial: the dial ends with no session (the dot says the link is up, LEAVE asks); START while a dial runs, then B: no LEAVE page, the
      * close goes on and the match starts once the link is down; HOST / JOIN while it closes are refused */
@@ -453,13 +452,13 @@ int main(void) {
     frames(2500);
     CHECK(links[0].state == NET_L_DOWN && m.launch_level == 0);
     reset(0);
-    m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
+    m.mp_bots = 3; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(200);
-    tap(INPUT_ACCEPT);   /* the lobby's START alone: the close starts */
-    CHECK(m.mp_start_wait && links[0].state == NET_L_CLOSING);
-    mock_cur = 0; CHECK(menu_net_host(&m) == -1 && menu_net_join(&m) == -1);   /* HOST / JOIN refused while the link closes (the page stays) */
+    CHECK(tap(INPUT_ACCEPT) == MENU_SILENT && !m.mp_start_wait && m.page == PAGE_MP_HOST);   /* START alone on a live modem link: no bots there, nothing starts (#531) */
+    mock_cur = 0; menu_net_leave();   /* LEAVE: the close starts */
+    CHECK(links[0].state == NET_L_CLOSING);
+    CHECK(menu_net_host(&m) == -1 && menu_net_join(&m) == -1);   /* HOST / JOIN refused while the link closes (the page stays) */
     frames(200);
-    CHECK(m.launch_level == 17 && m.page == PAGE_MAIN);
 
     /* the dial fails (no carrier): the link is closed at once, the error stays on the page; HOST again opens a new one */
     reset(500);

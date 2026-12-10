@@ -792,13 +792,23 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
         const int hint_r = PANEL_VALUE_R;
         s->rect(s->user, 0, PANEL_FOOT_RULE, PANEL_PAGE_W, 1, mw_theme->hair);   /* plain dim words, no glyphs: "A SELECT    B BACK" */
         int hx = PANEL_TEXT_X, used = PANEL_TEXT_X;
-        for (int i = 0; i < count; i++) {
-            if (hx + tw(s, MW_FONT_SMALL, words[hints[i].button], 100) + 6 + tw(s, MW_FONT_SMALL, hints[i].label, 100) > hint_r) break;   /* never past the panel: the last hints drop */
-            s->text(s->user, MW_FONT_SMALL, hx, PANEL_FOOT_BASE, words[hints[i].button], MW_MUTE, 100);
-            hx += tw(s, MW_FONT_SMALL, words[hints[i].button], 100) + 6;
+        const char *shown[8];   /* the word of each hint: the keyboard's key names while the keys are in use (ENTER, ESC, LEFT/RIGHT are longer than A, B) */
+        int first = 0, word_gap = 6, hint_gap = 14;
+        if (count > 8) count = 8;
+        for (int i = 0; i < count; i++) shown[i] = mw_keyboard_keys() ? mw_button_label(hints[i].button) : words[hints[i].button];
+        while (mw_keyboard_keys()) {   /* the longer key names: tighter gaps first, then the first hints go, so the last (BACK) stays on the line; the pad's words are laid out as before */
+            int wide = 0;
+            for (int i = first; i < count; i++) wide += tw(s, MW_FONT_SMALL, shown[i], 100) + word_gap + tw(s, MW_FONT_SMALL, hints[i].label, 100) + (i > first ? hint_gap : 0);
+            if (PANEL_TEXT_X + wide <= hint_r || first >= count - 1) break;
+            if (word_gap == 6) { word_gap = 4; hint_gap = 8; } else first++;
+        }
+        for (int i = first; i < count; i++) {
+            if (hx + tw(s, MW_FONT_SMALL, shown[i], 100) + word_gap + tw(s, MW_FONT_SMALL, hints[i].label, 100) > hint_r) break;   /* never past the panel: the last hints drop */
+            s->text(s->user, MW_FONT_SMALL, hx, PANEL_FOOT_BASE, shown[i], MW_MUTE, 100);
+            hx += tw(s, MW_FONT_SMALL, shown[i], 100) + word_gap;
             s->text(s->user, MW_FONT_SMALL, hx, PANEL_FOOT_BASE, hints[i].label, MW_MUTE, 100);
             used = hx += tw(s, MW_FONT_SMALL, hints[i].label, 100);
-            hx += 14;
+            hx += hint_gap;
         }
         if (plain) { mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, PANEL_FOOT_BASE, plain, MW_MUTE, hint_r - PANEL_TEXT_X, 100, 80, 0); used = PANEL_TEXT_X + tw(s, MW_FONT_SMALL, plain, 100); }
         /* the one version rule (Gouache, #44): the footer's right end, 24 px in from the panel edge, the hints' font and slate; 32 px clear of the hints or it is dropped. No header copy. */
@@ -2279,7 +2289,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     host_address(v, addr, &addr_note);
     lobby_begin(p, v);
     const int joined = net_joined(v), change = v->round_room, rows = change ? 3 : 2, row = m->mp_host_row < rows ? m->mp_host_row : rows - 1;
-    const int alone_bots = !joined && m->mp_kind != MP_KIND_FIND && !menu_mp_crossplay(m);   /* alone on a typed host: START is the match with bots (Lead 11-30: not with PC CROSSPLAY) */
+    const int alone_bots = !joined && m->mp_kind != MP_KIND_FIND && !menu_mp_crossplay(m) && menu_mp_net_bots(m) > 0;   /* alone on a typed host: START is the match with bots, never alone with none (#531), not with PC CROSSPLAY */
     list_row_ex(p, 0, "START", NULL, row == 0, v->can_start || alone_bots ? 0 : LIST_DIM | LIST_GATED);   /* every guest ready: the network match; faint, no bright bar, until it can start (Gouache 11-30) */
     if (change) list_row_ex(p, 1, "CHANGE GAME", NULL, row == 1, 0);   /* F-MP-ROOM-RULES: a room back from a match */
     list_row_ex(p, rows - 1, "LEAVE", NULL, row == rows - 1, 0);
@@ -2299,7 +2309,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     if (v->players) {   /* the link is up: the cards */
         nf = lobby_modem_facts(v, f, nf);
         lobby_room_draw(p, m, v, 1);   /* the room's column on the right: every size, a PC host's roster past two players included */
-        line = v->can_start ? "Everyone is ready." : joined ? "Start when everyone is ready." : alone_bots && m->mp_bots ? "Everyone is ready." : MP_ALONE_SOLO;   /* Gouache 11-30 */
+        line = v->can_start ? "Everyone is ready." : joined ? "Start when everyone is ready." : alone_bots ? "Everyone is ready." : MP_ALONE_SOLO;
         if (!joined && m->mp_kind == MP_KIND_H2H && !v->pub_ip) line = addr_note;   /* no public address: the router's words, until someone joins */
     } else {   /* opening: the words the card said, on the line */
         line = v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
@@ -2357,7 +2367,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     if (m->mp_native && !v->checking && !v->data_error && !v->error && v->ind.state != NET_IND_LEAVING) {
         switch (v->reason) {
         case MENU_NATIVE_WAIT_PLAYER: st = "WAITING FOR THE HOST"; break;   /* #428: the roster does not count this console yet; was "A SECOND PLAYER" (the POC's two-player wording) */
-        case MENU_NATIVE_UNSUPPORTED: case MENU_NATIVE_RULES: case MENU_NATIVE_MAP: st = "MATCH NOT AVAILABLE"; break;
+        case MENU_NATIVE_UNSUPPORTED: case MENU_NATIVE_RULES: case MENU_NATIVE_MAP: case MENU_NATIVE_MODE: st = "MATCH NOT AVAILABLE"; break;
         case MENU_NATIVE_GAME_PENDING: st = "WAITING FOR THE HOST"; break;   /* #428: matches work; was "NO MATCHES YET" */
         case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
         case MENU_NATIVE_NO_VPN: case MENU_NATIVE_PASSWORD: case MENU_NATIVE_NOT_OPEN: case MENU_NATIVE_DISCORD: case MENU_NATIVE_ADDRESS_FULL: st = "HOST REFUSED THE CONNECTION"; break;
@@ -2398,7 +2408,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         lobby_fact_t f[LOBBY_FACTS_MAX];
         int nf = 0;
 #if DCE_OPENCE
-        if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING || v->reason == MENU_NATIVE_WAIT_PLAYER || v->reason == MENU_NATIVE_RULES)   /* #489: a roster still settling keeps the host's game (menu_native_details.h); #501: a refused game's setup too */
+        if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING || v->reason == MENU_NATIVE_WAIT_PLAYER || v->reason == MENU_NATIVE_RULES || v->reason == MENU_NATIVE_MODE)   /* #489: a roster still settling keeps the host's game (menu_native_details.h); #501: a refused game's setup too */
 #endif
             lobby_info(p, v, lobby_time_limit(m));   /* the host's match: MAP, GAME, SCORE, VEHICLES, a PC host's TIME (C5) */
         nf = lobby_modem_facts(v, f, nf);
@@ -2414,6 +2424,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         if (m->mp_native && v->reason == MENU_NATIVE_UNSUPPORTED) line = "Choose another game type.";
         if (m->mp_native && v->reason == MENU_NATIVE_RULES) line = "This server's rules are not supported.";   /* #501: the cause, in plain words */
         if (m->mp_native && v->reason == MENU_NATIVE_MAP) line = "This server's map is not available.";
+        if (m->mp_native && v->reason == MENU_NATIVE_MODE) line = "This game type is not supported yet.";   /* #538 */
 #endif
         lobby_room_draw(p, m, v, 0);
         lobby_bottom(p, line, 0, f, nf);
@@ -2817,13 +2828,18 @@ static void page_mp(page_t *p, const menu_t *m) {
         "A small Covenant hall around a raised centre.",
         "A snowy tower of walkways and long drops.",
         "A tall white tower of floors joined by lifts.",
-        "A seaside base facing a beach under a great wheel."
+        "A seaside base facing a beach under a great wheel.",
+        "A four-way arena with crates and vent lifts.",
+        "A symmetrical arena with a power lift.",
+        "A floodlit arena with two recharge stations.",
+        "Platforms and walkways around a rocky pillar."
     };
     const char *const *const types = mp_type_names;
     const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
     const int locked = menu_mp_bots_locked(m), xplay = menu_mp_crossplay(m) != 0, map_off = xplay && !menu_mp_map_shared(map), lan = m->mp_kind == MP_KIND_LAN, off = menu_mp_offline(m);
     const int lx = lan ? menu_mp_lan_xplay(m) : MENU_LAN_NONE, net_ok = menu_mp_net_rules(m), find_off = m->mp_kind == MP_KIND_FIND && !net_ok, no_start = map_off || find_off;   /* a listed match must be one the network match can carry */
-    const int bots = locked ? 0 : m->mp_bots >= off && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : off ? 3 : 0, team = m->mp_team & 1;   /* OFFLINE (BOTS): 1..7 */   /* the saved count is kept; locked shows 0 */
+    const int bots_max = menu_mp_bots_max(m);   /* OFFLINE (BOTS) 7, a network match 6 (#532) */
+    const int bots = locked ? 0 : m->mp_bots >= off && m->mp_bots <= MENU_MP_BOTS_MAX ? (m->mp_bots > bots_max ? bots_max : m->mp_bots) : off ? 3 : 0, team = m->mp_team & 1;   /* OFFLINE (BOTS): 1..7 */   /* the saved count is kept; locked shows 0 */
     const int score_n = menu_mp_score_count(type), score = m->mp_score >= 0 && m->mp_score < score_n ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;
     const char *map_names[MAP_MP_COUNT];
     for (int i = 0; i < MAP_MP_COUNT; i++) { const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + i)); map_names[i] = mi ? mi->title : "?"; }
@@ -2852,8 +2868,8 @@ static void page_mp(page_t *p, const menu_t *m) {
     list_row_ex(p, k++, "SCORE", score_value, m->mp_row == MP_ROW_SCORE, modem_host ? LIST_VALUE_DIM : 0);
     list_row_ex(p, k++, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL, locked ? LIST_DIM : 0);
     {
-        const int late_live = menu_mp_net_rules(m) && !menu_mp_crossplay_on(m);
-        list_row_ex(p, k++, "JOIN IN PROGRESS", late_live ? (m->mp_late ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_LATE, late_live ? 0 : LIST_DIM);   /* faint when the match is not a network match (the cursor skips it) */
+        const int late_live = menu_mp_net_rules(m) && !menu_mp_crossplay_on(m), late_lock = late_live && menu_mp_late_locked(m);   /* on and locked while bots play (#532) */
+        list_row_ex(p, k++, "JOIN IN PROGRESS", late_live ? (late_lock ? "ON" : m->mp_late ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_LATE, late_live ? (late_lock ? LIST_VALUE_DIM : 0) : LIST_DIM);   /* faint when the match is not a network match (the cursor skips it) */
     }
     {
         const int modem_live = m->mp_kind != MP_KIND_OFFLINE && !m->mp_round_edit && menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) && !modem_host;   /* menu.c mp_modem_row_live */
@@ -2882,7 +2898,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         if (locked) { c.name = "BOTS"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
         if (!bots) lang_snprintf(note, sizeof(note), "No bots: you alone on the map.");
         else lang_snprintf(note, sizeof(note), tg ? "%d players in all, split across both teams." : "%d players in all.", bots + 1);   /* one line on the card (no orphan word) */
-        c.name = "BOTS"; c.value = bots_value; c.options = bot_counts + off; c.option_count = MENU_MP_BOTS_MAX + 1 - off; c.option_current = bots - off; c.note = note;
+        c.name = "BOTS"; c.value = bots_value; c.options = bot_counts + off; c.option_count = bots_max + 1 - off; c.option_current = bots - off; c.note = note;
         break;
     case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Pick your side."; break;
     case MP_ROW_SCORE: c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = score_n; c.option_current = score; c.note = modem_host ? lock_note : "Reach it and the match ends."; if (modem_host) { c.adjustable = 0; faint = 1; } break;
@@ -2891,6 +2907,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill];
         break;
     case MP_ROW_LATE:
+        if (menu_mp_late_locked(m)) { c.name = "JOIN IN PROGRESS"; c.adjustable = 0; c.note = "Always on with bots, so players can join."; faint = 1; break; }   /* #532 */
         c.name = "JOIN IN PROGRESS"; c.value = m->mp_late ? "< ON >" : "< OFF >"; c.options = late_names; c.option_count = 2; c.option_current = m->mp_late != 0;
         c.note = m->mp_late ? "New players can join while the match runs." : "Only the players who start the match can play.";
         break;
@@ -5041,12 +5058,15 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text, int kind) {   /*
     mw_layer(s, 0);
 }
 
+static int menu_keys_in_use;   /* menu_draw_set_keys */
+void menu_draw_set_keys(int on) { menu_keys_in_use = on != 0; }
+
 static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     page_t p = { s, info, 0, ROW_PITCH, 0, 0, 0, m, 0, 0, 0 };
     mw_theme_set(m->page == PAGE_THEME_ASK ? m->theme_row : m->theme);
     md_list_w = mw_theme->list_w; md_card_x = mw_theme->card_x; md_card_r = mw_theme->card_r; md_list_x = MD_LIST_X; md_panel = PANEL_OFF; md_rows_end = 0;
     font_tabular_digits = mw_theme->rules;   /* DOSSIER v2: figures in columns */
-    mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
+    mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE || menu_keys_in_use);   /* the chips and footer name the keyboard's keys, the title says PRESS ENTER: the scheme, or a keyboard that was used last */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->page == PAGE_MP) { page_mp(&p, m); return 1; }   /* outside the menu_page_t list (menu.h) */
     if (m->page == PAGE_MP_HUB) { page_mp_hub(&p, m); return 1; }

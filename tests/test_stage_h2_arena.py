@@ -36,9 +36,11 @@ class Pak(unittest.TestCase):
             st.check_pak_clash(host, fake_pak([50000], 100)[0])
 
     def test_every_arena_has_its_own_tag_block(self):
-        """All four arenas share one host's tag space (find_entry): each has its own id block (one default for all once made every map after the first a clash)."""
+        """All the arenas share one host's tag space (find_entry): each has its own id block (one default for all once made every map after the first a clash)."""
         import arena_bake
-        self.assertEqual(set(c2.TAG_BASES), set(arena_bake.H2_ARENAS))
+        import h2_maps
+        self.assertEqual(set(c2.TAG_BASES), set(h2_maps.ARENAS))
+        self.assertLessEqual(set(arena_bake.H2_ARENAS), set(c2.TAG_BASES))
         bases = sorted(c2.TAG_BASES.values())
         self.assertTrue(all(b - a >= 1000 for a, b in zip(bases, bases[1:])))
         self.assertLess(bases[-1] + 1000, 65536)

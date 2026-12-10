@@ -131,7 +131,7 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     put32(w, s->music); put32(w, s->music_alt); put8(w, s->music_volume);
     putf(w, s->health); putf(w, s->shield);
     put8(w, s->grenades); put8(w, s->plasma_grenades); put8(w, s->grenade_type); put8(w, s->shield_off); put8(w, s->weapon_kind);
-    for (i = 0; i < WPN_TYPES; ++i) {
+    for (i = 0; i < SAVE_WEAPON_KINDS; ++i) {
         put8(w, s->slots[i].owned); put8(w, s->slots[i].overheated); put16(w, s->slots[i].mag); put16(w, s->slots[i].reserve);
         putf(w, s->slots[i].heat); putf(w, s->slots[i].age);
     }
@@ -299,7 +299,7 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
     s->health = getf(&r); s->shield = getf(&r);
     s->grenades = (uint8_t)get8(&r); s->plasma_grenades = (uint8_t)get8(&r); s->grenade_type = (uint8_t)get8(&r); s->shield_off = (uint8_t)get8(&r);
     s->weapon_kind = (uint8_t)get8(&r);
-    for (i = 0; i < WPN_TYPES; ++i) {
+    for (i = 0; i < SAVE_WEAPON_KINDS; ++i) {
         s->slots[i].owned = (uint8_t)get8(&r); s->slots[i].overheated = (uint8_t)get8(&r);
         s->slots[i].mag = (uint16_t)get16(&r); s->slots[i].reserve = (uint16_t)get16(&r);
         s->slots[i].heat = getf(&r); s->slots[i].age = getf(&r);
@@ -404,7 +404,7 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
             rs->valid = (uint8_t)!r.bad;
         }
     }
-    if (r.bad || r.at != size || s->weapon_kind >= WPN_TYPES) return SAVE_CORRUPT;
+    if (r.bad || r.at != size || s->weapon_kind >= SAVE_WEAPON_KINDS) return SAVE_CORRUPT;
     return SAVE_OK;
 }
 

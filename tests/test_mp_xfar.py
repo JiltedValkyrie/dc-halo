@@ -150,7 +150,6 @@ class XfarRows(unittest.TestCase):
 
 
 class XfarSteps(unittest.TestCase):
-    @unittest.skipUnless("mp_xfar" in (ROOT / "tools/assets/mp_models.py").read_text(encoding="utf-8"), "PARKED 2026-11-03: mp_models.py runs no XFAR row (lod1 band, her pick)")
     def test_mp_maps_only_and_convert_models_is_untouched(self):
         for name in mp_maps.MP_MAPS:
             self.assertEqual(build_map.steps(name)["models"][0], "tools/assets/mp_models.py", name)

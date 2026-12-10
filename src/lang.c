@@ -182,6 +182,10 @@ static uint8_t lang_refused;   /* lang_table_open failed: not asked again until 
 static uint8_t lang_hud_ok;   /* O3: hud.c's atlas holds the language's letters (lang_hud_glyphs from hud_init / hud_shutdown) */
 void lang_hud_glyphs(int on) { lang_hud_ok = on != 0; }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+unsigned char ram_floor_match;   /* ram_floor.h: 1 while a match runs (level.c) */
+#endif
+
 size_t lang_free_ram(void) {   /* = sys_free_ram (level.c), the LOADRAM rows' number; the host build has no guard */
 #ifdef _arch_dreamcast
     struct mallinfo mi = mallinfo();

@@ -45,7 +45,7 @@ typedef struct {
 /* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap, 4 host's new map in the room. */
 /* map 13+ (Halo 2): what the map's rows can run, as mp_types.h mp_type_on_map (this header stays free of the engine) */
 static inline int mp_lobby_rules_valid(const net_match_t *m) {
-    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && m->map < MP_DATA_NET_MAPS && (m->map < MP_H2_FIRST_MAP || m->map >= MP_H2_FIRST_MAP + 3u || (m->gametype < 8u && (mp_h2_types[m->map - MP_H2_FIRST_MAP] >> m->gametype & 1u))) && net_game_valid(m->gametype, m->score);
+    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && m->map < MP_DATA_NET_MAPS && (m->map < MP_H2_FIRST_MAP || m->map >= MP_H2_FIRST_MAP + MP_H2_MAP_COUNT || (m->gametype < 8u && (mp_h2_types[m->map - MP_H2_FIRST_MAP] >> m->gametype & 1u))) && net_game_valid(m->gametype, m->score);
 }
 static inline void mp_lobby_games_reset(mp_lobby_t *l) {
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) { net_pregame_reset(&l->game[i]); l->roster_sent[i] = 0; l->roster_ms[i] = 0; }
@@ -218,6 +218,12 @@ static inline void mp_lobby_join_order(mp_lobby_t *l, unsigned humans, uint8_t *
         for (unsigned s = 1; s < humans; s++) if (l->peer_age[l->slot_peer[s]] == a) order[k++] = (uint8_t)s;
 }
 
+/* Host: the bots a match of `humans` consoles gets: the BOTS row trimmed to the room, with one place kept for a console that may still join while
+ * JOIN IN PROGRESS is on and the room takes more consoles (#532). */
+static inline unsigned mp_lobby_bots(const mp_lobby_t *l, unsigned humans) {
+    const unsigned spare = l->late_wanted && humans < net_play_capacity(&l->play) ? 1u : 0u;
+    return net_limit_bots(l->bots_wanted, humans + spare, net_play_limit_flags(&l->play));
+}
 /* Host: the plates as the wire shows them. Before START it follows the room; START locks it, so slots stay the ticket's. */
 static inline void mp_lobby_roster_build(mp_lobby_t *l) {
     net_play_t *p = &l->play;
@@ -235,7 +241,7 @@ static inline void mp_lobby_roster_build(mp_lobby_t *l) {
         l->slot_peer[n++] = (uint8_t)i;
     }
     t.humans = (uint8_t)n;
-    t.bots = (uint8_t)net_limit_bots(l->bots_wanted, n, t.flags);
+    t.bots = (uint8_t)mp_lobby_bots(l, n);
     {
         uint8_t order[NET_MAX_HUMANS];
         mp_lobby_join_order(l, n, order);
@@ -472,11 +478,15 @@ static inline int mp_lobby_set_ready(mp_lobby_t *l, int on) {
 }
 static inline int mp_lobby_my_ready(const mp_lobby_t *l) { return l->play.role == NET_ROLE_GUEST && l->game[0].ready; }
 static inline int mp_lobby_can_start(const mp_lobby_t *l) {
-    if (!l->checked || !l->play.opened || l->play.link != NET_L_UP || !net_play_joined(&l->play) ||
+    if (!l->checked || !l->play.opened || l->play.link != NET_L_UP || !l->play.started ||
         l->play.role != NET_ROLE_HOST || l->host_phase != NET_PRE_READY) return 0;
-    for (unsigned i = 0; i < NET_MAX_GUESTS; i++)
-        if (l->play.peer[i].state == NET_S_JOINED && (l->game[i].phase != NET_PRE_READY || l->game[i].peer_phase != NET_PRE_READY || !l->game[i].peer_ready)) return 0;   /* v8: checked AND set */
-    return 1;
+    unsigned joined = 0;
+    for (unsigned i = 0; i < NET_MAX_GUESTS; i++) {
+        if (l->play.peer[i].state != NET_S_JOINED) continue;
+        if (l->game[i].phase != NET_PRE_READY || l->game[i].peer_phase != NET_PRE_READY || !l->game[i].peer_ready) return 0;   /* v8: checked AND set */
+        joined++;
+    }
+    return joined || (l->late_wanted && mp_lobby_bots(l, 1u));   /* #531: one ready guest at least; alone only with bots and JOIN IN PROGRESS (#532) */
 }
 static inline int mp_lobby_start(mp_lobby_t *l) {
     if (!mp_lobby_can_start(l)) return 0;

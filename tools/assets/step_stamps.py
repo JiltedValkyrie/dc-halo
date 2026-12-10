@@ -108,13 +108,15 @@ STEPS: dict = {
         "outputs": ("bitmaps.pak", "bitmaps.json"), "cache": True,
     },
     "models": {
-        "sources": ("tools/assets/convert_models.py", "tools/assets/mp_models.py"),
+        "sources": ("tools/assets/convert_models.py",),
+        "mp_sources": ("tools/assets/mp_models.py",),   # a multiplayer map's step script (convert_models, the female and XFAR Spartan rows): an edit to it never reruns a campaign map
         "data": (IMPORT_3D, "tools/assets/shadow_proxy/*.json", "assets_editable/dce-map-editor/maps/{map}/reflection_materials.json",
                  "tools/mapeditor/recommended/reflection/{map}.json", "assets_editable/dce-map-editor/reflection_all_maps.json",
                  "tools/mapeditor/recommended/reflection/all_maps.json", TAG_DEFS),
         "inputs": ("reflection_catalog.json",),   # read, merged and written back (the bsp step writes it too)
         "settings": ("HALO_XISO", "DC_BAKE_NUMBA"), "tools": ("numba",),
-        "outputs": ("models.pak", "models.json", "models_*.pak", "shadow_proxy.pak", "spartan_f.bin", "spartan_f.json", "reflection_catalog.json"),
+        "mp_data": ("tools/assets/mp_xfar/*",),   # the match's XFAR Spartan cut (mp_xfar.py): only a multiplayer map's stamp reads it
+        "outputs": ("models.pak", "models.json", "models_*.pak", "shadow_proxy.pak", "spartan_f.bin", "spartan_f.json", "mp_xfar.json", "reflection_catalog.json"),
         "cache": True,
     },
     "mp-nav": {**NAV, "inputs": ("bsp/*.dcc", "bsp/*.dcm", "mpgame.bin", "campaign/objcoll.pak", "placements.json"), "outputs": ("mpnav.bin",)},
@@ -343,6 +345,11 @@ def _fill(globs, name, row):
     return [g.format(map=name, arena=row.get("arena", "")) for g in globs]
 
 
+def _is_mp_map(name):
+    import mp_maps
+    return name in mp_maps.MP_MAPS
+
+
 def _inputs(map_dir, globs):
     local = [g for g in globs if not g.startswith("^")]
     built = [g[1:] for g in globs if g.startswith("^")]
@@ -384,8 +391,8 @@ def stamp(map_dir, step, command=None):
     map_dir = Path(map_dir)
     name = map_dir.name
     parts = {
-        "sources": {s: source_sha(s) for s in source_closure(_fill(row.get("sources", ()), name, row), leaf=row.get("leaf", ()))},
-        "data": files(ROOT, _fill(row.get("data", ()), name, row)),
+        "sources": {s: source_sha(s) for s in source_closure(_fill(row.get("sources", ()) + (row.get("mp_sources", ()) if _is_mp_map(name) else ()), name, row), leaf=row.get("leaf", ()))},
+        "data": files(ROOT, _fill(row.get("data", ()) + (row.get("mp_data", ()) if _is_mp_map(name) else ()), name, row)),
         "inputs": _inputs(map_dir, _fill(row.get("inputs", ()), name, row)),
         "settings": {k: setting(k) for k in row.get("settings", ())},
         "tools": {t: tool_identity(t) for t in row.get("tools", ())},

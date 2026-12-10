@@ -50,6 +50,17 @@ static const net_roster_player_t *on_roster(const net_roster_t *r, const char *n
     return NULL;
 }
 int main(void) {
+    /* #531: alone, START waits for a guest. #532: with bots and JOIN IN PROGRESS it may start alone, and one place stays free for a joiner. */
+    reset(); host(NET_LINK_BBA, 0); frames(60);
+    mock_cur = 0; CHECK(!mp_lobby_can_start(&l[0]));
+    l[0].bots_wanted = 7; l[0].late_wanted = 1; frames(10);
+    mock_cur = 0; CHECK(mp_lobby_can_start(&l[0])); CHECK(l[0].roster.bots == 6);
+    l[0].late_wanted = 0; frames(10);
+    mock_cur = 0; CHECK(!mp_lobby_can_start(&l[0]));
+    l[0].late_wanted = 1;
+    join(1, NET_LINK_BBA); CHECK(l[0].roster.humans == 2 && l[0].roster.bots == 5);
+    leave(1); leave(0);
+
     /* Three guests join: slots in join order, the same list everywhere, capacity 4. */
     reset(); host(NET_LINK_BBA, 7);
     join(1, NET_LINK_BBA); CHECK(l[0].roster.humans == 2 && l[0].roster.bots == 6 && l[1].roster.you == 1);

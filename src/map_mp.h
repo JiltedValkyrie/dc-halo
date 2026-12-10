@@ -12,7 +12,7 @@
 #include "map.h"
 #include <string.h>
 
-#define MAP_MP_COUNT 17
+#define MAP_MP_COUNT 21
 #define MAP_MP_DEFAULT 9   /* BLOOD GULCH (Xbox list index 9): the MAP row's first value, the baked and tested map (Lead 2026-11-03) */
 #define MAP_MP_FIRST MAP_COUNT
 #define MAP_ALL_COUNT (MAP_COUNT + MAP_MP_COUNT)
@@ -25,7 +25,7 @@ typedef struct {
 } map_mp_t;
 
 /* this map stands vehicles in a match (tools/assets/convert_vehicle_collision.py MP_VEHICLE_HULLS) */
-static inline int map_mp_has_vehicles(const map_mp_t *m) { return m && (!strcmp(m->info.id, "bloodgulch") || !strcmp(m->info.id, "sidewinder")); }
+static inline int map_mp_has_vehicles(const map_mp_t *m) { return m && (!strcmp(m->info.id, "bloodgulch") || !strcmp(m->info.id, "sidewinder") || !strcmp(m->info.id, "burial_mounds")); }
 const map_mp_t *map_mp(unsigned map);   /* map: MAP_MP_FIRST + i; NULL for a campaign map or past the list */
 
 #endif

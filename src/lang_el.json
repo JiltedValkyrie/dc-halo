@@ -3101,6 +3101,10 @@
 "text": "This server's map is not available.",
 "tr": "Ο χάρτης αυτού του διακομιστή δεν είναι διαθέσιμος."
 },
+{
+"text": "This game type is not supported yet.",
+"tr": "Αυτός ο τύπος παιχνιδιού δεν υποστηρίζεται ακόμη."
+},
   {
    "text": "Choose any level to play.",
    "tr": "Διάλεξε οποιοδήποτε επίπεδο."
@@ -8724,6 +8728,10 @@
   {
    "text": "New players can join while the match runs.",
    "tr": "Νέοι παίκτες μπορούν να μπουν ενώ τρέχει ο αγώνας."
+  },
+  {
+   "text": "Always on with bots, so players can join.",
+   "tr": "Πάντα ενεργό με bots, ώστε να μπαίνουν παίκτες."
   },
   {
    "text": "New wave! I'm ready. Mostly.",

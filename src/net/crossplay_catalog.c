@@ -38,9 +38,7 @@ static uint8_t row_reason(const crossplay_catalog_t *c) {
     if (c->dedicated && !l->allow_dedicated) return CP_REASON_DEDICATED;
     if (r->capacity > l->max_capacity) return CP_REASON_CAPACITY;
     if (r->engine >= 32 || !(l->modes & CROSSPLAY_MODE_BIT(r->engine))) return CP_REASON_MODE;
-    unsigned m = 0;
-    while (m < l->map_count && strcmp(r->map, l->maps[m])) m++;
-    if (m == l->map_count) return CP_REASON_MAP;
+    if (!crossplay_limits_map(r->map)) return CP_REASON_MAP;
     if (r->players >= r->capacity) return CP_REASON_FULL;
     return c->route_available ? CP_REASON_CANDIDATE : CP_REASON_ROUTE;
 }

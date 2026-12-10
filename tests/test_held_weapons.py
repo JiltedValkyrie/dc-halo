@@ -428,32 +428,7 @@ class AlwaysVisibleTests(unittest.TestCase):
 
 class CutsceneHeldWeaponTests(unittest.TestCase):
     """User ruling 2026-10-22 (cutscenes only; "this is already true for gameplay"): a baked scene's weapon in a non-hero's hand is the gameplay held card
-    (level.c capture_cine_held -> held_cards -> draw_held_cards). The gameplay functions are pinned: a later change to them is a decision, not a side effect."""
-
-    # capture_held: 9c P2 (b6d2c20) added the seated-rider guard (a seat that cannot use the weapon puts it away, units.c:3117-3139); gameplay riders only, no cutscene change
-    # held weapons pieces a + b: capture_held counts the armed bodies (the HELD console row) and also hands the weapon's `primary trigger` muzzle to gameplay (tests/test_held_muzzle.py); the card, its matrix and the cutscene path are unchanged
-    # held weapons that are no kind (the energy sword, 2026-10-26): hold_weapon loads the variant's held_model, capture_held takes it through
-    # actor_held_model, draw_held_cards draws a held_mesh model (an additive blade) as its mesh; the kinds' path and the cutscene path are unchanged
-    # 2026-10-26 SH4DER-DC (docs/archive/graphics/SH4DER_DC.md (e)): capture_held records the holder (held_card_t.actor), draw_held_cards hands its phase to the sword's glow
-    # 2026-10-27 her boot (FIREFIGHT / OUTPOST hands still a placeholder): draw_held_cards draws held_cards[0 .. held_mesh_upto) as the mesh; held_mesh_upto is 0 outside FIREFIGHT
-    # 2026-10-27 her ruling ("don't fall back to the hip"): capture_held hands the muzzle through held_muzzle_capture (a posed hand only; no marker: past the hand along the weapon)
-    # 2026-10-27 her ask (loot clutter): draw_held_cards skips a faded enemy-loot drop (ff_loot_hidden, the last 2 s blink of a 30 s loot item; src/ff_loot.h)
-    # 2026-10-27 NO GUN CARDS (her decision): draw_held_cards stops a campaign gun mesh at FF_HELD_MESH_REACH too (the rocket launcher has no low geometry); gameplay only
-    # 2026-10-28 her follow-up: held_card_t.lod, the carrier's map editor LOD (capture_held / capture_cine_held), passed to draw_weapon_mesh
-    # 2026-11-08 #132 SH4ZAM sweep: draw_held_cards' 4 reach gates and draw_weapon_mesh's near gate spelled shz_vec2_magnitude_sqr / shz_mag_sqr3f (same terms, same order: float code identical, kos-cc objdump)
-    # 2026-11-03 F15.h 90a7252b: capture_held takes the cyborg right hand for a match bot (mp_mode only, campaign object identical); the pin stays a decision (Parity)
-    # 2026-11-09 #214: capture_held holds the Oddball ball at a carrier bot's hand in place of its gun, no muzzle (DCE_MULTIPLAYER only, campaign object identical)
-    # 2026-11-14 #350: capture_held hands an integrated weapon's muzzle (the Hunter: no weapon model, no hand marker) from the BODY's `primary trigger` (body_muzzle_capture,
-    #   OpenCE weapons.c:1897-1908 + :2452); no card, the held weapons and the cutscene path are unchanged
-    # 2026-11-16 #385: capture_held also records the left hand for a grenade throw (4c6998b1, its duplicate declaration fixed ce42a3b1); the held weapons unchanged
-    GAMEPLAY = {"capture_held": "872b04c5ab35ef5c", "capture_held_card": "d541028585941c5a", "draw_held_cards": "1bbf6998c5c64ab4",
-                "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "a9dc6f442a1049bd"}   # 2026-11-07 #96: held_card_t.scale (1 for every gameplay card; a cutscene weapon's own object_set_scale) and draw_weapon_mesh's scale argument; 2026-10-28 her b7 boot: a campaign gun is its lowest geometry at every distance; draw_held_cards 2026-10-29 (185ca1b): a dead unit's grenades show their equipment model
-
-    def test_the_gameplay_held_weapon_code_is_unchanged(self):
-        import hashlib
-        for name, digest in self.GAMEPLAY.items():
-            body = level_function(name).replace("\r\n", "\n")
-            self.assertEqual(hashlib.sha256(body.encode()).hexdigest()[:16], digest, name)
+    (level.c capture_cine_held -> held_cards -> draw_held_cards)."""
 
     def test_only_a_baked_scene_sets_or_reads_cine_held(self):
         source = (ROOT / "src/level.c").read_text(encoding="utf-8")

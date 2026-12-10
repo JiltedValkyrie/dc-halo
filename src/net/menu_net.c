@@ -532,8 +532,8 @@ int menu_net_round_rules(menu_t *m) {
     const int score = mp_type_score_value(m->mp_type, m->mp_score);
     const int r = mp_lobby_round_rules(&lobby, (unsigned)m->mp_map, (unsigned)m->mp_type, (unsigned)(score > 255 ? 255 : score), (unsigned)menu_net_match_vehicles(m));
     if (r < 0) return r;   /* the old rules stay, all of them */
-    lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
-    lobby.late_wanted = (uint8_t)(m->mp_late != 0);
+    lobby.bots_wanted = (uint8_t)menu_mp_net_bots(m);
+    lobby.late_wanted = (uint8_t)menu_mp_late(m);
     return 0;
 }
 int menu_net_room(void) {
@@ -702,7 +702,8 @@ static void native_tick(menu_t *m) {
             v->reason = menu_native_waits_player((int)native->profile_result) ? MENU_NATIVE_WAIT_PLAYER : profile == OPENCE_CONTENT_BAD_STATE ? 0 :   /* #489: a bad state no reason, no host game drawn (menu_draw.c lobby_info gate) */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK ? MENU_NATIVE_GAME_PENDING :
-                profile == OPENCE_CONTENT_BAD_RULES ? MENU_NATIVE_RULES : profile == OPENCE_CONTENT_BAD_MAP ? MENU_NATIVE_MAP : MENU_NATIVE_UNSUPPORTED;   /* #501 */
+                profile == OPENCE_CONTENT_BAD_RULES ? (opence_settings_engine(&s->settings) != 2u ? MENU_NATIVE_MODE : MENU_NATIVE_RULES) :   /* #538: a game type not played yet */
+                profile == OPENCE_CONTENT_BAD_MAP ? MENU_NATIVE_MAP : MENU_NATIVE_UNSUPPORTED;   /* #501 */
 #else /* POC-ONLY BASELINE */
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
 #endif /* POC-ONLY END */
@@ -1132,10 +1133,10 @@ static int host_open(menu_t *m) {
     const int score = modem_host ? MP_MODEM_HOST_SCORE : mp_type_score_value(m->mp_type, m->mp_score);
     const net_match_t match = { 1, (uint8_t)m->mp_map, (uint8_t)(modem_host ? MP_TYPE_SLAYER : m->mp_type), (uint8_t)(score > 255 ? 255 : score), net_link_ms() | 1u, 0u };   /* score: the SCORE row's number; mp_lobby_rules_valid refuses what the network match cannot carry; map crc filled from verified map bytes before listening */
     menu_net_fresh(m);
-    lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
+    lobby.bots_wanted = (uint8_t)menu_mp_net_bots(m);   /* 0 while locked (a phone line host, crossplay), else 0..6 (#532) */
     lobby.vehicles_wanted = (uint8_t)menu_net_match_vehicles(m);
     lobby.allow_modem_wanted = (uint8_t)(m->mp_allow_modem != 0 && !modem_host);   /* a BBA room that takes dial-up players (a phone line host takes whoever fits already) */
-    lobby.late_wanted = (uint8_t)(m->mp_late != 0);   /* JOIN IN PROGRESS, default ON; a rejoin into a held slot is always on */
+    lobby.late_wanted = (uint8_t)menu_mp_late(m);   /* JOIN IN PROGRESS, default ON, always on with bots (#532); a rejoin into a held slot is always on */
     lan_host = (uint8_t)(m->mp_kind == MP_KIND_LAN && !menu_mp_crossplay_on(m) && !modem_host); lan_host_logged = 0; lan_beacon_next = 0;   /* LOCAL (LAN) on the BBA sends the beacon */
     const int opened = mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);
     if (opened < 0) return host_refused(m, "lobby");

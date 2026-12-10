@@ -1426,6 +1426,10 @@
 "tr": "Die Karte dieses Servers ist nicht verfügbar."
 },
 {
+"text": "This game type is not supported yet.",
+"tr": "Dieser Spielmodus wird noch nicht unterstützt."
+},
+{
 "text": "Choose any level to play.",
 "tr": "Ein beliebiges Level zum Spielen wählen."
 },
@@ -3252,6 +3256,10 @@
 {
 "text": "New players can join while the match runs.",
 "tr": "Neue Spieler können beitreten, während das Match läuft."
+},
+{
+"text": "Always on with bots, so players can join.",
+"tr": "Mit Bots immer an, damit Spieler beitreten können."
 },
 {
 "text": "No FIELD OPS character on a VMU card. Copy FIELDCHR to a VMU in any slot, then start the game again.",

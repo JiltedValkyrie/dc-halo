@@ -604,8 +604,8 @@ class SwitchGate(unittest.TestCase):
                     lines.append(ln)
         lines.append(re.search(r"^OCEAN_GALLERY := [^\n]*$", mp, re.M).group(0))   # make's final OCEAN_GALLERY is the normalised one
         lines.append("MP_CHUPATHINGY ?= 0")
-        lines.append(re.search(r"^ifeq \(\$\(MP_CHUPATHINGY\),1\)\nMP_OPENCE \?= 1\nMP_OPENCE_WORLD_PROBE \?= 1\n", mp, re.M).group(0) + "endif")
-        lines.append("MP_OPENCE ?= 0\nMP_OPENCE_WORLD_PROBE ?= 0")
+        lines.append(re.search(r"^ifeq \(\$\(MP_CHUPATHINGY\),1\)\nMP_OPENCE \?= 1\nMP_OPENCE_WORLD_PROBE \?= 1\n(?:#[^\n]*\n)?XP_VEHICLES \?= 1\n", mp, re.M).group(0) + "endif")
+        lines.append("MP_OPENCE ?= 0\nMP_OPENCE_WORLD_PROBE ?= 0\nXP_VEHICLES ?= 0")
         if which == "campaign":
             rule = re.search(r"^RELEASE_SWITCHES = [^\n]*\n\.PHONY: release-switch-gate\nrelease-switch-gate:\n\t[^\n]*\n", mk, re.M).group(0)
             goal = "release-switch-gate"

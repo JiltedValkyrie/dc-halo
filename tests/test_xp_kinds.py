@@ -23,7 +23,7 @@ class ListKinds(unittest.TestCase):
             self.skipTest("requires host compiler")
         with tempfile.TemporaryDirectory(prefix="xp-kinds-") as tmp:
             exe = Path(tmp) / "kinds.exe"
-            files = [ROOT / "tests/crossplay_kinds_test.c"] + [ROOT / "src/net" / f for f in ("crossplay_warthog.c", "crossplay_catalog.c", "crossplay_limits.c")]
+            files = [ROOT / "tests/crossplay_kinds_test.c"] + [ROOT / "src/net" / f for f in ("crossplay_warthog.c", "crossplay_catalog.c", "crossplay_limits.c", "opence_content.c")]
             built = subprocess.run([host_cc.cc_for([], CC), "-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src/net"), "-I", str(ROOT / "src"),
                                     *[str(f) for f in files], "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(built.returncode, 0, built.stderr)

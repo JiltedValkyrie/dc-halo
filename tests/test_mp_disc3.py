@@ -54,16 +54,17 @@ class MpSteps(unittest.TestCase):
         self.assertIn('f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED', src)   # a hosted Halo 2 map's rows (mpgame_midship.bin, mpnav_midship.bin)
 
     def test_hosted_h2_steps(self):   # S4b: MIDSHIP, LOCKOUT and IVORY TOWER in hangemhigh
-        self.assertEqual(mp_maps.MP_H2_HOSTED, {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch"})
+        self.assertEqual(mp_maps.MP_H2_HOSTED, {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
+                                                 "foundation": "hangemhigh", "colossus": "hangemhigh", "burial_mounds": "bloodgulch", "ascension": "hangemhigh"})
         t = build_map.steps("hangemhigh")
         order = list(t)
-        self.assertEqual(order[-6:], ["netgame-midship", "mp-nav-midship", "netgame-lockout", "mp-nav-lockout", "netgame-cyclotron", "mp-nav-cyclotron"])   # after the host's own
+        self.assertEqual(order[-6:], [f"{k}-{h2}" for h2 in ("foundation", "colossus", "ascension") for k in ("netgame", "mp-nav")])   # after the host's own
         for h2, host in mp_maps.MP_H2_HOSTED.items():
             ts = build_map.steps(host)
             self.assertEqual(ts[f"netgame-{h2}"], ["tools/assets/export_netgame_h2.py", h2, f"assets_build/{host}/mpgame_{h2}.bin"])
             self.assertEqual(ts[f"mp-nav-{h2}"], ["tools/assets/mp_nav_bake.py", "--map", host, "--arena", h2])
         self.assertNotIn("netgame-midship", build_map.steps("bloodgulch"))
-        self.assertEqual(list(build_map.steps("bloodgulch"))[-3:], ["netgame-zanzibar", "mp-nav-zanzibar", "vehicles-zanzibar"])   # Zanzibar (#52): the Halo 2 map hosted in Blood Gulch (vehicles.bin, vehicle audio)
+        self.assertEqual(list(build_map.steps("bloodgulch"))[-6:], ["netgame-zanzibar", "mp-nav-zanzibar", "vehicles-zanzibar", "netgame-burial_mounds", "mp-nav-burial_mounds", "vehicles-burial_mounds"])   # Zanzibar (#52): the Halo 2 map hosted in Blood Gulch (vehicles.bin, vehicle audio)
 
 
 @unittest.skipUnless(INVADER, invader_defs.REASON)
@@ -326,9 +327,9 @@ class MpHostedArenaStage(unittest.TestCase):
                     staged[name] = objects
                     return {}
                 stage_h2_arena.stage = fake_stage
-                self.assertEqual(build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst"), ["midship", "lockout", "cyclotron"])
-                self.assertEqual(staged, {"midship": True, "lockout": False, "cyclotron": False})   # #499: only Midship stages its placed objects
-                for h2 in ("midship", "lockout", "cyclotron"):   # hangemhigh's; Zanzibar is bloodgulch's
+                self.assertEqual(build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst"), ["midship", "lockout", "cyclotron", "foundation", "colossus", "ascension"])
+                self.assertEqual(staged, {"midship": True, "lockout": False, "cyclotron": False, "foundation": False, "colossus": False, "ascension": False})   # #499: only Midship stages its placed objects
+                for h2 in ("midship", "lockout", "cyclotron", "foundation", "colossus", "ascension"):   # hangemhigh's; Zanzibar and Burial Mounds are bloodgulch's
                     pl = (Path(tmp) / "dst" / "bsp" / f"{h2}.pl").read_bytes()
                     self.assertEqual(pl, b"DCPL\0\0\0\0", h2)   # level.c load_models: 'DCPL', 0 rows, size 8 + 0 x PL_ROW_BYTES
         finally:
@@ -350,8 +351,8 @@ class MpHostedArenaStage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             disc = Path(tmp)
             tree(disc, ["hangemhigh/mpgame.bin"] + [f"hangemhigh/bsp/{h2}{s}" for h2 in v.MP_H2_HOSTED for s in v.MP_HOSTED_BSP_FILES if s != ".pl"])
-            tree(disc, [f"hangemhigh/mp{k}_{h2}.bin" for h2 in ("midship", "lockout", "cyclotron") for k in ("game", "nav")])
-            for h2 in ("lockout", "cyclotron"):   # staged whole: only MIDSHIP's .pl is missing
+            tree(disc, [f"hangemhigh/mp{k}_{h2}.bin" for h2 in v.MP_H2_HOSTED if v.MP_H2_HOSTED[h2] == "hangemhigh" for k in ("game", "nav")])
+            for h2 in [h for h, host in v.MP_H2_HOSTED.items() if host == "hangemhigh" and h != "midship"]:   # staged whole: only MIDSHIP's .pl is missing
                 (disc / "hangemhigh" / "bsp" / f"{h2}.pl").write_bytes(b"DCPL\0\0\0\0")
             bad, _ = v.check(disc, disc / "assets_build", ROOT)
             self.assertTrue(any("midship.pl" in b and b.startswith("multiplayer:") for b in bad), bad)

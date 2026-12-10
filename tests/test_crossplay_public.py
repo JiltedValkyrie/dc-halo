@@ -21,7 +21,7 @@ OPENSSL = shutil.which("openssl")
 TLS = ROOT / "build/directory-deps/mbedtls"
 FIXTURE = ROOT / "tests/fixtures/warthog_games.txt"          # 40 synthetic games in the console list's format
 OLD_FIXTURE = ROOT / "tests/fixtures/crossplay_games_f24.txt"   # the older 24-field list, read only by the TLS fetch's own check
-CORE = ["crossplay_catalog.c", "crossplay_warthog.c", "crossplay_limits.c", "crossplay_http.c", "crossplay_official.c", "crossplay_provider.c"]
+CORE = ["crossplay_catalog.c", "crossplay_warthog.c", "crossplay_limits.c", "opence_content.c", "crossplay_http.c", "crossplay_official.c", "crossplay_provider.c"]
 DB = dict(NONE=0, NETWORK=1, VERIFY=2, CLOCK=5, PROTOCOL=7, CA=12, ENTROPY=4, DNS=13)
 
 
@@ -327,7 +327,7 @@ class PlainHttp(unittest.TestCase):
             exe = Path(cls.tmp.name) / "plain.exe"
             subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-DDCE_CHUPATHINGY_POC=1",
                             "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_plain_host.c"),
-                            *[str(ROOT / "src/net" / c) for c in ("crossplay_plain.c", "crossplay_warthog.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
+                            *[str(ROOT / "src/net" / c) for c in ("crossplay_plain.c", "crossplay_warthog.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c", "opence_content.c")],
                             "-o", str(exe)], capture_output=True, text=True, check=True, timeout=240)
             cls.exe = exe
         self.srv = PlainServer(reply, drip)
@@ -345,7 +345,7 @@ class PlainHttp(unittest.TestCase):
         exe = Path(self.tmp.name) / "plain-dns.exe"
         subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-DDCE_CHUPATHINGY_POC=1",
                         "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_plain_host.c"),
-                        *[str(ROOT / "src/net" / c) for c in ("crossplay_plain.c", "crossplay_warthog.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
+                        *[str(ROOT / "src/net" / c) for c in ("crossplay_plain.c", "crossplay_warthog.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c", "opence_content.c")],
                         "-o", str(exe)], capture_output=True, text=True, check=True, timeout=240)
         srv = PlainServer(framed(LIST), count=3)
         out = host_cc.run([str(exe), "localhost", str(srv.port), "/v1/console/games", "3"], capture_output=True, text=True, timeout=90)
@@ -361,7 +361,7 @@ class PlainHttp(unittest.TestCase):
         none = Path(self.tmp.name) / "plain-nodns.exe"
         subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-DDCE_CHUPATHINGY_POC=1",
                         "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_plain_host.c"),
-                        *[str(ROOT / "src/net" / c) for c in ("crossplay_plain.c", "crossplay_warthog.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
+                        *[str(ROOT / "src/net" / c) for c in ("crossplay_plain.c", "crossplay_warthog.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c", "opence_content.c")],
                         "-o", str(none)], capture_output=True, text=True, check=True, timeout=240)
         out = host_cc.run([str(none), "localhost", "9", "/v1/console/games"], capture_output=True, text=True, timeout=90)
         self.assertIn("error=%d http=0 bytes=0" % DB["DNS"], out.stdout)   # its own error number, for the serial row
@@ -453,7 +453,7 @@ class RealTls(unittest.TestCase):
         cls.flags, cls.lib, cls.names = flags, lib, names
         cls.exe = cls.dir / "fetch.exe"
         subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=gnu11", *flags, str(ROOT / "tests/crossplay_fetch_host.c"),
-                        *[str(ROOT / "src/net" / c) for c in ("crossplay_fetch.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
+                        *[str(ROOT / "src/net" / c) for c in ("crossplay_fetch.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c", "opence_content.c")],
                         *[str(lib / (n + ".o")) for n in names], "-o", str(cls.exe)], check=True, timeout=240)
 
     @classmethod
@@ -500,7 +500,7 @@ class RealTls(unittest.TestCase):
         exe = self.dir / "fetch-dns.exe"
         # the same POSIX compiler and runner as setUpClass (the fetch is sockets and netdb; the objects it links are its ELF objects)
         subprocess.run([host_cc.cc_for(self.flags, CC, posix=True), "-std=gnu11", *self.flags, "-DDNS_FLAKY=2", "-Dgetaddrinfo=flaky_getaddrinfo", str(ROOT / "tests/crossplay_fetch_host.c"),
-                        *[str(ROOT / "src/net" / c) for c in ("crossplay_fetch.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
+                        *[str(ROOT / "src/net" / c) for c in ("crossplay_fetch.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c", "opence_content.c")],
                         *[str(self.lib / (n + ".o")) for n in self.names], "-o", str(exe)], check=True, timeout=240)
         srv = Server(self.dir / "good.pem", self.dir / "srv.key", OK, 0)
         out = host_cc.run([str(exe), "localhost", str(srv.port), "/v1/games.txt?fields=24&coop=1", str(self.dir / "ca.der")],

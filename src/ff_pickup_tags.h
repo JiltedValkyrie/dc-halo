@@ -51,30 +51,30 @@
 enum { FFP_I_HEALTH, FFP_I_SHIELD, FFP_I_FRAG, FFP_I_PLASMA,
        FFP_I_BULLETS, FFP_I_SNIPER, FFP_I_SHELLS, FFP_I_ROCKET, FFP_I_CELL, FFP_I_NEEDLES,     /* ammo, by the shape of what it feeds */
        FFP_I_WEAPON,                                                                            /* + WPN_*: the weapons' silhouettes */
-       FFP_I_SUPPLY = FFP_I_WEAPON + WPN_TYPES,                                                 /* a SUPPLY crate (src/ff_loot.h) */
+       FFP_I_SUPPLY = FFP_I_WEAPON + WPN_CE_TYPES,                                                 /* a SUPPLY crate (src/ff_loot.h) */
        FFP_ICONS };
 
 /* GP_PICKUP_* -> the icon, -1 for a kind this does not know (it gets no icon) */
 static inline int ffp_icon(unsigned kind) {
-    static const uint8_t ammo[WPN_TYPES] = { FFP_I_BULLETS, FFP_I_BULLETS, FFP_I_CELL, FFP_I_CELL, FFP_I_SNIPER, FFP_I_SHELLS, FFP_I_ROCKET, FFP_I_NEEDLES };   /* WPN_ order */
+    static const uint8_t ammo[WPN_CE_TYPES] = { FFP_I_BULLETS, FFP_I_BULLETS, FFP_I_CELL, FFP_I_CELL, FFP_I_SNIPER, FFP_I_SHELLS, FFP_I_ROCKET, FFP_I_NEEDLES };   /* WPN_ order */
     if (kind == GP_PICKUP_HEALTH) return FFP_I_HEALTH;
     if (kind == GP_PICKUP_SHIELD) return FFP_I_SHIELD;
     if (kind >= GP_PICKUP_GRENADE && kind < GP_PICKUP_WEAPON) return kind == GP_PICKUP_GRENADE ? FFP_I_FRAG : FFP_I_PLASMA;
-    if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_WEAPON + WPN_TYPES) return FFP_I_WEAPON + (int)(kind - GP_PICKUP_WEAPON);
-    if (kind >= GP_PICKUP_AMMO && kind < GP_PICKUP_AMMO + WPN_TYPES) return ammo[kind - GP_PICKUP_AMMO];
+    if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_WEAPON + WPN_CE_TYPES) return FFP_I_WEAPON + (int)(kind - GP_PICKUP_WEAPON);
+    if (kind >= GP_PICKUP_AMMO && kind < GP_PICKUP_AMMO + WPN_CE_TYPES) return ammo[kind - GP_PICKUP_AMMO];
     if (kind == GP_PICKUP_SUPPLY) return FFP_I_SUPPLY;
     return -1;
 }
 
 /* the one or two word name (capitals, the HUD font has no lower case), NULL for a kind this does not know */
 static inline const char *ffp_label(unsigned kind) {
-    static const char *const weapon[WPN_TYPES] = { "PISTOL", "ASSAULT RIFLE", "PLASMA PISTOL", "PLASMA RIFLE", "SNIPER RIFLE", "SHOTGUN", "ROCKET LAUNCHER", "NEEDLER" };
-    static const char *const ammo[WPN_TYPES] = { "PISTOL AMMO", "AR AMMO", "PLASMA CELL", "PLASMA CELL", "SNIPER AMMO", "SHELLS", "ROCKETS", "NEEDLES" };
+    static const char *const weapon[WPN_CE_TYPES] = { "PISTOL", "ASSAULT RIFLE", "PLASMA PISTOL", "PLASMA RIFLE", "SNIPER RIFLE", "SHOTGUN", "ROCKET LAUNCHER", "NEEDLER" };
+    static const char *const ammo[WPN_CE_TYPES] = { "PISTOL AMMO", "AR AMMO", "PLASMA CELL", "PLASMA CELL", "SNIPER AMMO", "SHELLS", "ROCKETS", "NEEDLES" };
     if (kind == GP_PICKUP_HEALTH) return "HEALTH";
     if (kind == GP_PICKUP_SHIELD) return "OVERSHIELD";
     if (kind >= GP_PICKUP_GRENADE && kind < GP_PICKUP_WEAPON) return kind == GP_PICKUP_GRENADE ? "FRAG GRENADES" : "PLASMA GRENADES";
-    if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_WEAPON + WPN_TYPES) return weapon[kind - GP_PICKUP_WEAPON];
-    if (kind >= GP_PICKUP_AMMO && kind < GP_PICKUP_AMMO + WPN_TYPES) return ammo[kind - GP_PICKUP_AMMO];
+    if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_WEAPON + WPN_CE_TYPES) return weapon[kind - GP_PICKUP_WEAPON];
+    if (kind >= GP_PICKUP_AMMO && kind < GP_PICKUP_AMMO + WPN_CE_TYPES) return ammo[kind - GP_PICKUP_AMMO];
     if (kind == GP_PICKUP_SUPPLY) return "SUPPLY";
     return NULL;
 }
@@ -136,7 +136,7 @@ static inline void ffp_palette(int icon, uint32_t out[3]) {
     case FFP_I_NEEDLES: out[0] = 0xffc060b8u; out[1] = 0xffffb0f0u; out[2] = 0xff803078u; return;
     case FFP_I_SUPPLY: out[0] = 0xff8a6a3cu; out[1] = 0xffe080ffu; out[2] = 0xff4a3820u; return;
     default:
-        if (icon >= FFP_I_WEAPON && icon < FFP_I_WEAPON + WPN_TYPES) { out[0] = ffs_weapon_rgb((unsigned)(icon - FFP_I_WEAPON)); out[1] = ffs_top_rgb(out[0]); return; }
+        if (icon >= FFP_I_WEAPON && icon < FFP_I_WEAPON + WPN_CE_TYPES) { out[0] = ffs_weapon_rgb((unsigned)(icon - FFP_I_WEAPON)); out[1] = ffs_top_rgb(out[0]); return; }
         out[0] = out[1] = 0xffffffffu;
     }
 }

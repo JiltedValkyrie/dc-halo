@@ -47,7 +47,6 @@ class Menu(unittest.TestCase):
         self.assertIn("(uint8_t)(modem_host ? MP_TYPE_SLAYER : m->mp_type)", host)
         self.assertIn("modem_host ? MP_MODEM_HOST_SCORE : mp_type_score_value(m->mp_type, m->mp_score)", host)
         self.assertIn("lobby.allow_modem_wanted = (uint8_t)(m->mp_allow_modem != 0 && !modem_host);", host)
-        self.assertIn("lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m)", host)   # a phone line host: locked, so 0 bots
         veh = block(mn, "static int menu_net_match_vehicles(const menu_t *m) {", "\n}\n")
         self.assertIn("if (menu_mp_dialup_room(m)) return 0;", veh)   # ALLOW MODEM on or a phone line: no vehicles
 

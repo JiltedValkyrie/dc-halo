@@ -16,7 +16,7 @@
 #include "firefight_difficulty.h"   /* FF_STEPS, FF_STEP_TODAY, FF_DIFFS */
 
 #define FFR_MAX 16
-#define FFR_WEAPONS 8            /* weapon.h WPN_TYPES (level.c asserts it) */
+#define FFR_WEAPONS 8            /* weapon.h WPN_CE_TYPES (level.c asserts it) */
 #define FFR_ENTRY_BYTES 30
 #define FFR_FILE_MAX (12 + FFR_MAX * FFR_ENTRY_BYTES)
 #define FFR_FILE_NAME "HALOFIRE"

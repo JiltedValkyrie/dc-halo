@@ -35,8 +35,8 @@ static inline uint32_t ffs_rgb(unsigned kind) {
 }
 /* the length of a pickup's sprite in wu when its model is not at hand (a model of the pak gives its own bounds): a weapon about its model's length, a box or a grenade short */
 static inline float ffs_default_len(unsigned kind) {
-    static const float gun[WPN_TYPES] = { 0.22f, 0.55f, 0.22f, 0.40f, 0.80f, 0.60f, 0.80f, 0.35f };   /* WPN_ order */
-    if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO) return (kind - GP_PICKUP_WEAPON) < WPN_TYPES ? gun[kind - GP_PICKUP_WEAPON] : 0.40f;
+    static const float gun[WPN_CE_TYPES] = { 0.22f, 0.55f, 0.22f, 0.40f, 0.80f, 0.60f, 0.80f, 0.35f };   /* WPN_ order */
+    if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO) return (kind - GP_PICKUP_WEAPON) < WPN_CE_TYPES ? gun[kind - GP_PICKUP_WEAPON] : 0.40f;
     if (kind >= GP_PICKUP_GRENADE && kind < GP_PICKUP_WEAPON) return 0.10f;
     if (kind == GP_PICKUP_SUPPLY) return 0.30f;   /* a crate, a little bigger than an ammo box */
     return 0.22f;   /* health, shield, ammo */

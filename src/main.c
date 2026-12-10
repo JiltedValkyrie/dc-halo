@@ -284,6 +284,12 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
                               halo_version_string(), level_save_message(), campaign_section_name, 0 };
     mw_sink_t sink;
     menu_hud_t hud;
+    {   /* the names on the chips and hints follow the device last used, from the next frame: a change redraws the cached frame */
+        static int keys_drawn = -1;
+        const int keys = controls_dc_keys_in_use();
+        if (keys != keys_drawn) { keys_drawn = keys; menu_cache_invalidate(&frame_cache); }
+        menu_draw_set_keys(keys);
+    }
     if (resident_menu) {
         menu_hud_sink_grad(&sink, &hud, level_menu_rect, level_menu_grad);   /* World remains behind the resident menu. */
         menu_draw_page(&sink, m, &info);
@@ -996,7 +1002,7 @@ int main(int argc, char **argv) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
             } else if(action==17) {   /* MULTIPLAYER (F15, level_mp.h; DEPARTURE: offline, bots): INSERT DISC 3 when the match map is not on this disc, then the match; back to its page */
                 if(disc_prompt_ensure(MAP_MP_FIRST+(unsigned)menu.mp_map)) {
-                    level_multiplayer(&menu.controls,&menu.video,(unsigned)menu.mp_map,menu.mp_type,menu.mp_team,menu_mp_bots_locked(&menu)?0u:(unsigned)menu.mp_bots,menu.mp_skill,menu_mp_score(menu.mp_type,menu.mp_score),
+                    level_multiplayer(&menu.controls,&menu.video,(unsigned)menu.mp_map,menu.mp_type,menu.mp_team,(unsigned)(menu_mp_offline(&menu)?menu.mp_bots:menu_mp_net_bots(&menu)),menu.mp_skill,menu_mp_score(menu.mp_type,menu.mp_score),
                                       menu_mp_female(&menu),menu_mp_armour(&menu));   /* UI-09 CUSTOMISE: SEX (its own; not set: the OUTPOST profile's), the ARMOUR row (seeded at boot) */
                     if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the match could not start (no netgame, no RAM): the same pop-up */
                 }

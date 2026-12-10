@@ -28,7 +28,7 @@ typedef struct {
 #define VMU_LCD_H 32
 #define VMU_LCD_BYTES (VMU_LCD_W * VMU_LCD_H / 8)
 
-static const char *const vmu_loadout_code[WPN_TYPES] = { "PISTL", "AR", "PP", "PR", "SNIPR", "SHOTG", "SPNKR", "NEEDL" };
+static const char *const vmu_loadout_code[WPN_CE_TYPES] = { "PISTL", "AR", "PP", "PR", "SNIPR", "SHOTG", "SPNKR", "NEEDL" };
 
 static inline void vmu_lcd_pixel(uint8_t *bmp, int px, int py, int ink) {   /* byte 0 = top-left, MSB = the left pixel (vmu_draw_lcd_rotated) */
     if (px < 0 || px >= VMU_LCD_W || py < 0 || py >= VMU_LCD_H) return;
@@ -55,7 +55,7 @@ static inline void vmu_loadout_render(const vmu_loadout_t *l, uint8_t *bmp) {
     char right[12];
     if (!l->valid) { vmu_lcd_text(bmp, (VMU_LCD_W - (7 * 4 - 1)) / 2, 14, "LOADOUT", 1); return; }
     for (int k = 0; k < 2; k++) {
-        if (l->kind[k] < 0 || l->kind[k] >= WPN_TYPES) continue;   /* a blank line */
+        if (l->kind[k] < 0 || l->kind[k] >= WPN_CE_TYPES) continue;   /* a blank line */
         const int ink = k != 0;   /* the held line: glyphs cut out of the bar */
         if (k == 0) vmu_lcd_fill(bmp, 1, 1, 46, 7);
         vmu_lcd_text(bmp, 1, line_y[k], vmu_loadout_code[(int)l->kind[k]], ink);
