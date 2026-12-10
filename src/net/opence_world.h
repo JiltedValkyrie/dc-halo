@@ -118,6 +118,13 @@ int opence_world_close(opence_world_t *);
 /* Full ID and generation remain visible to input/hit adapters. */
 const opence_world_object_t *opence_world_find(const opence_world_t *, int32_t);
 int opence_world_resolve(void *, int32_t, opence_player_object_t *);
+#if DCE_XP_PC_MAPS
+/* @pc trial (opence_content.h): after begin, keep one definition, the player biped, under the PC host's id for it (pc_biped); every
+ * other PC object is a quiet placeholder, never bound through the Xbox tag index. Each unbound PC definition id is logged once (48 a
+ * join at most). Returns 1, or 0 when the biped row is missing (the world stays Xbox). pc_family: 3 while such a world is up, else 0. */
+int opence_world_pc_map(opence_world_t *, int32_t pc_biped, uint32_t dce_biped);
+int opence_world_pc_family(void);
+#endif
 
 _Static_assert(sizeof(opence_world_object_t)==32, "native object binding budget");
 _Static_assert(sizeof(opence_world_definition_t)==12, "native definition budget");

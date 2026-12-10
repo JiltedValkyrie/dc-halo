@@ -27,6 +27,10 @@ int crossplay_limits_map(const char *leaf) {
         const char *a = leaf, *b = opence_content_stock_map(i)->folder;
         while (*a && (*a | 0x20) == *b) a++, b++;   /* the folders are lower case letters only */
         if (!*a && !*b) return 1;
+#if DCE_XP_PC_MAPS
+        /* @pc trial (test images only): a Halo PC retail host lists its stock map as "<folder>.pc" or "<folder>@pc" (opence_content.c pc_map) */
+        if (!*b && (*a == '.' || *a == '@') && (a[1] | 0x20) == 'p' && (a[2] | 0x20) == 'c' && !a[3]) return 1;
+#endif
     }
     return 0;
 }

@@ -56396,6 +56396,20 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             if (opence_settings_engine(&l->session.settings)==4u) r->native->authority.rules_context=OPENCE_RULES_KING;   /* #544: a King game's state */
             if (begun!=1 || !reports || authority!=1 || r->native->biped_tag==UINT32_MAX || (ctf && r->native->flag_tag==UINT32_MAX))
                 snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_BIND "\n" XPLAY_LINE_BIND);
+#if DCE_XP_PC_MAPS
+            /* @pc trial (test images only): a Halo PC retail host's stock map (family 3). Only the player biped binds; our hit reports
+             * name Xbox tags, so none are sent. XPPC rows: this one once a join, then each unbound PC id once (opence_world.c). */
+            if (begun==1 && opence_content_session_pc(&l->session)) {
+                const opence_stock_map_t *pm=opence_content_session_map(&l->session);
+                const uint8_t *mr=l->session.settings.map_rules;
+                const int32_t pc_biped=opence_content_pc_biped(pm);
+                const int bound=opence_world_pc_map(&r->native->world,pc_biped,r->native->biped_tag);
+                r->native->reports.active=0;
+                printf("XPPC family 3 map %.127s version %02x%02x%02x%02x biped %08lx %s\n",(const char *)mr+4,
+                    mr[3],mr[2],mr[1],mr[0],(unsigned long)(uint32_t)pc_biped,bound?"bound":"NOT bound");
+                if (!bound) snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_BIND "\n" XPLAY_LINE_BIND);
+            }
+#endif
 #else /* POC-ONLY BASELINE */
             r->native.biped_tag=named_tag("dpib","characters\\cyborg_mp\\cyborg_mp");
             if (begun!=1 || r->native.biped_tag==UINT32_MAX)

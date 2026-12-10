@@ -26,6 +26,16 @@ typedef struct {
 const opence_stock_map_t *opence_content_stock_map(unsigned index);
 /* NULL: this session's map is not a stock map we bake (custom map pack, other version's map). */
 const opence_stock_map_t *opence_content_session_map(const opence_session_t *s);
+/* @pc trial, test images only (mk/mp.mk sets DCE_XP_PC_MAPS from the PARITYTEST name; a release build compiles none of it): a Halo PC
+ * retail host's stock map, "maps_pc\<folder>.pc" (Chupathingy map family 3). session_pc: 3 for such a session, else 0. pc_biped: that
+ * map's PC cyborg_mp tag id (the only PC tag a Dreamcast definition binds), 0 for none. */
+#ifndef DCE_XP_PC_MAPS
+#define DCE_XP_PC_MAPS 0
+#endif
+#if DCE_XP_PC_MAPS
+int opence_content_session_pc(const opence_session_t *s);
+int32_t opence_content_pc_biped(const opence_stock_map_t *map);
+#endif
 const opence_stock_map_t *opence_content_folder_map(const char *folder);
 const opence_stock_map_t *opence_content_source_map(const uint8_t source_sha256[32]);
 enum opence_capability {

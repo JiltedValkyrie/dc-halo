@@ -22,6 +22,13 @@ static int soft(opence_world_t *w, unsigned site) {
 static void resync(opence_world_t *w) { w->synchronized=0; w->retry_objects=1; }
 /* A shape-checked fact this probe does not apply (kinds 0..95). */
 static void mark_unapplied(opence_world_t *w, unsigned kind) { w->unapplied[kind/32]|=UINT32_C(1)<<(kind%32); }
+#if DCE_XP_PC_MAPS
+/* @pc trial state: one world at a time; begin clears it, so an Xbox match after a PC one binds as before. */
+#define PC_UNBOUND_ROWS 48u
+static uint8_t pc_family;
+static uint8_t pc_unbound_count;
+static int32_t pc_unbound_seen[PC_UNBOUND_ROWS];
+#endif
 const opence_world_object_t *opence_world_find(const opence_world_t *w, int32_t id) {
     if (!w || !w->active || id==-1) return NULL;
     for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)
@@ -44,6 +51,9 @@ int opence_world_begin(opence_world_t *w, const opence_load_ticket_t *ticket,
         !ticket->generation || !ticket->revision || content->crc!=ticket->sidecar_crc ||
         !content->tags || content->tags>OPENCE_CONTENT_MAX_TAGS) return OPENCE_WORLD_INVALID;
     memset(w,0,sizeof *w);
+#if DCE_XP_PC_MAPS
+    pc_family=0; pc_unbound_count=0;
+#endif
     uint8_t row[32];
     if (!read(ctx,32,row,32) || memcmp(row,ticket->source_sha256,32))
         return fail(w,OPENCE_WORLD_CONTENT);
@@ -69,6 +79,29 @@ int opence_world_begin(opence_world_t *w, const opence_load_ticket_t *ticket,
     w->active=1;
     return OPENCE_WORLD_OK;
 }
+#if DCE_XP_PC_MAPS
+int opence_world_pc_family(void) { return pc_family; }
+int opence_world_pc_map(opence_world_t *w, int32_t pc_biped, uint32_t dce_biped) {
+    if (!w || !w->active || !pc_biped) return 0;
+    for (unsigned i=0;i<w->definitions;i++) {
+        if (w->definition[i].kind!=OPENCE_WORLD_BIPED || w->definition[i].dce_tag!=dce_biped) continue;
+        opence_world_definition_t d=w->definition[i];
+        d.native_id=pc_biped;
+        memset(w->definition,0,sizeof w->definition);
+        w->definition[0]=d; w->definitions=1;
+        pc_family=3;
+        return 1;
+    }
+    return 0;
+}
+/* XPPC row: a PC definition id with no Dreamcast twin, once per id, PC_UNBOUND_ROWS a join */
+static void pc_unbound(int32_t id) {
+    for (unsigned i=0;i<pc_unbound_count;i++) if (pc_unbound_seen[i]==id) return;
+    if (pc_unbound_count>=PC_UNBOUND_ROWS) return;
+    pc_unbound_seen[pc_unbound_count++]=id;
+    printf("XPPC unbound %08lx (%u of %u)\n",(unsigned long)(uint32_t)id,(unsigned)pc_unbound_count,PC_UNBOUND_ROWS);
+}
+#endif
 static const opence_world_definition_t *definition(const opence_world_t *w, int32_t id) {
     for (unsigned i=0;i<w->definitions;i++)
         if (w->definition[i].native_id==id) return &w->definition[i];
@@ -130,6 +163,9 @@ static int change(opence_world_t *w, const opence_object_change_t *c, uint32_t t
     }
     const opence_world_definition_t *d=definition(w,c->definition_id);
     if (!d) {
+#if DCE_XP_PC_MAPS
+        if (pc_family) pc_unbound(c->definition_id); else   /* expected on a PC map: not a dropped fact (soft_run) */
+#endif
         soft(w,OPENCE_SOFT_DEFINITION);
         if (same) { if (same->native_id==c->object_id) return 0; if (!destroy(w,same)) return 0; free_slot=same; }
         if (free_slot) placeholder(w,free_slot,c,tick,0);

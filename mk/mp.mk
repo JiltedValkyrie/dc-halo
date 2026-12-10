@@ -198,6 +198,8 @@ MP_SERIAL_STAMP = build/mp/serial_verbose_stamp.txt
 # F-RAM-DEV-OVERLAYS: the MP ELF follows its own image name too (src/dev_overlays.h)
 MP_DEV_OVERLAYS ?= $(MP_SERIAL_VERBOSE)
 build/mp/level.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(MP_DEV_OVERLAYS)
+# @pc trial (Halo PC retail stock maps, src/net/opence_content.h): PARITYTEST images only, from the serial switch the release gate holds
+build/mp/level.o: EXTRA_CFLAGS += -DDCE_XP_PC_MAPS=$(MP_SERIAL_VERBOSE)
 build/mp/bipmove.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(MP_DEV_OVERLAYS)
 build/mp/bipmove.o: $(MP_SERIAL_STAMP)
 $(MP_SERIAL_STAMP): FORCE
@@ -319,7 +321,7 @@ build/mp/net_manifest_io.o: src/net/net_manifest_io.c $(SHADERS_STAMP)
 
 build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -Os -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -DDCE_XP_PC_MAPS=$(MP_SERIAL_VERBOSE) -Os -MMD -MP -c $< -o $@
 
 # Test images only (XP_QA_AUTOPILOT): the QA script that plays the local player, built for size
 build/mp/xp_autopilot.o: src/net/xp_autopilot.c src/net/xp_autopilot.h $(SHADERS_STAMP)
@@ -345,7 +347,7 @@ build/mp/xp_route_kos.o: src/net/xp_route_kos.c src/net/xp_route.h src/net/xp_tu
 	kos-cc $(if $(XP_OWN_BROKER_HOST),-DXP_OWN_BROKER_HOST=\"$(XP_OWN_BROKER_HOST)\") $(OPTFLAGS) -Wall -Wextra $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -I$(DIRECTORY_NATIVE) -Isrc/net -Os -MMD -MP -c $< -o $@
 build/mp/crossplay_%.o: src/net/crossplay_%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -Isrc/net -Os -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -DDCE_XP_PC_MAPS=$(MP_SERIAL_VERBOSE) -Isrc/net -Os -MMD -MP -c $< -o $@
 
 # F-MP-PUBADDR: the typed-direct HOST page's public address (src/net/pubaddr.c): as net_kos.o
 build/mp/pubaddr.o: src/net/pubaddr.c $(SHADERS_STAMP)

@@ -159,6 +159,9 @@ static int mp_native_pickup(void *ctx,unsigned slot,const opence_pickup_t *v) {
     mp_run_t *r=ctx;
     if (slot>=r->native->world.players.count) return 0;   /* #494: departed: dropped */
     if (slot!=r->native->world.players.local_slot) return 1; /* native local-only presentation */
+#if DCE_XP_PC_MAPS
+    if (opence_world_pc_family()) return 0;   /* @pc: a PC item id has no Dreamcast twin: no pickup text or sound */
+#endif
     const opence_world_definition_t *d=mp_native_definition(r,v->definition_id);
     if (!d) return -1;
     int message=-1,quantity=0; uint32_t sound=WPN_NONE;
@@ -242,6 +245,10 @@ static int mp_native_static_inapplicable(const mp_run_t *r) {
 }
 static int mp_native_damage(void *ctx,const opence_damage_event_t *v,const opence_authority_object_t *target) {
     mp_run_t *r=ctx;
+#if DCE_XP_PC_MAPS
+    /* @pc: the host's damage ids are PC tags with no Dreamcast twin: no replay (health comes in unit state); a kill keeps its feed */
+    if (opence_world_pc_family()) { if (v->kind!=OPENCE_DAMAGE_KILL || !target) return 0; goto pc_kill; }
+#endif
     const int definition=mp_native_damage_definition(r,v->damage.definition_id);
     if (definition<0) return -1;
     if (v->kind==OPENCE_DAMAGE_STATIC) return mp_native_static_inapplicable(r)?0:-1;
@@ -282,6 +289,9 @@ static int mp_native_damage(void *ctx,const opence_damage_event_t *v,const openc
         }
     }
     if (body==-1 && v->kind!=OPENCE_DAMAGE_PLAYER_EFFECT) { zoom_level=-1; r->native->desired_zoom=-1; }
+#if DCE_XP_PC_MAPS
+pc_kill:
+#endif
     if (v->kind==OPENCE_DAMAGE_KILL && target) {
         const int slot=mp_native_slot(r,target->player);
         if (slot>=0 && r->native->life_id[slot]==target->id && r->native->life[slot]==target->generation) {

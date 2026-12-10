@@ -54,6 +54,7 @@ typedef struct {
     unsigned placement_first, placement_end;
     struct { int32_t id; uint32_t generation; } item[OPENCE_WORLD_OBJECTS];
     uint8_t teams; /* free for all: the factions as ever (level.c mp_native_spawn_biped) */
+    int32_t flag_id[2]; uint8_t flag_carried[2];   /* #542: a CTF flag's binding (level.c mp_native_t) */
 } native_fixture_t;
 typedef struct {
     native_fixture_t *native;
@@ -62,6 +63,12 @@ typedef struct {
 } mp_run_t;
 
 static int mp_native_game_slot(const mp_run_t *r, unsigned slot) { (void)r; return (int)slot; }
+/* #542 CTF flags: level.c's flag unit range; the carriers' presentation is not this test's */
+#define MP_NATIVE_FLAG_UNIT 0xFFF0u
+static int mp_native_flag_unit(const opence_world_object_t *b) {
+    return b->kind==OPENCE_WORLD_WEAPON && b->local_unit>=MP_NATIVE_FLAG_UNIT && b->local_unit<MP_NATIVE_FLAG_UNIT+2u;
+}
+static void mp_native_ctf_carriers(mp_run_t *r) { (void)r; }
 static int mp_faction_of(int player) { return player == 0 ? GP_PLAYER : GP_MP_FACTION0 + player - 1; }
 static int corpse_find_player(const void *p) { (void)p; return -1; }
 static int corpse_find_by_actor(const void *p, unsigned id) { (void)p; (void)id; return -1; }

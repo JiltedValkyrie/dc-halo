@@ -67,7 +67,42 @@ const opence_stock_map_t *opence_content_source_map(const uint8_t digest[32]) {
         if (!memcmp(digest, stock_maps[i].source_sha256, 32)) return &stock_maps[i];
     return NULL;
 }
+#if DCE_XP_PC_MAPS
+/* @pc trial: Chupathingy peer.md "Map identity", family 3 is "maps_pc\<file>.pc" on the legacy wire. A Halo PC retail host's stock map is
+ * ours by folder; its tag ids are not (salted ids of a different tag list: opence_world_pc_map binds the player biped only). The map
+ * version (map_rules +0) is the first 32 bits of the PC file's hash, never ours: it is not compared for this family. */
+static int lower_is(const char *a, const char *b, size_t n) {
+    for (size_t i = 0; i < n; ++i) if ((char)(a[i] >= 'A' && a[i] <= 'Z' ? a[i] | 0x20 : a[i]) != b[i]) return 0;
+    return 1;
+}
+static const opence_stock_map_t *pc_map(const uint8_t *map_rules) {
+    const char *name = (const char *)map_rules + 4;
+    if (!lower_is(name, "maps_pc\\", 8)) return NULL;
+    for (unsigned i = 0; i < OPENCE_STOCK_MAPS; ++i) {
+        const size_t n = strlen(stock_maps[i].folder);
+        if (!lower_is(name + 8, stock_maps[i].folder, n) || !lower_is(name + 8 + n, ".pc", 4)) continue;
+        for (unsigned k = 4 + 8 + (unsigned)n + 4; k < 132; ++k) if (map_rules[k]) return NULL;
+        return &stock_maps[i];
+    }
+    return NULL;
+}
+int opence_content_session_pc(const opence_session_t *s) { return session_valid(s) && pc_map(s->settings.map_rules) ? 3 : 0; }
+/* characters\cyborg_mp\cyborg_mp in each Halo PC retail map (cache version 7, build 01.00.00.0564), read from the tag index. */
+int32_t opence_content_pc_biped(const opence_stock_map_t *map) {
+    static const struct { const char *folder; uint32_t id; } pc[] = {
+        {"beavercreek", 0xe692051eu}, {"bloodgulch", 0xe2070093u}, {"boardingaction", 0xe692051eu}, {"carousel", 0xe6740500u},
+        {"chillout", 0xe65f04ebu}, {"damnation", 0xe69c0528u}, {"hangemhigh", 0xe66204eeu}, {"longest", 0xe66b04f7u},
+        {"prisoner", 0xe1940020u}, {"putput", 0xe65104ddu}, {"ratrace", 0xe19f002bu}, {"sidewinder", 0xe1da0066u}, {"wizard", 0xe19b0027u},
+    };
+    if (map) for (unsigned i = 0; i < sizeof pc / sizeof pc[0]; ++i)
+        if (!strcmp(map->folder, pc[i].folder)) return (int32_t)pc[i].id;
+    return 0;
+}
+#endif
 const opence_stock_map_t *opence_content_session_map(const opence_session_t *s) {
+#if DCE_XP_PC_MAPS
+    if (session_valid(s) && pc_map(s->settings.map_rules)) return pc_map(s->settings.map_rules);   /* family 3: no map version compare */
+#endif
     if (!session_valid(s) || le32(s->settings.map_rules)) return NULL;
     /* Whole 128 B name: exact path, then all zero. Never a prefix or a display name. */
     const char *name = (const char *)s->settings.map_rules + 4;
