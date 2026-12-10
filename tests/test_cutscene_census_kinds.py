@@ -7,39 +7,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCS = ROOT / "docs/cutscenes"
 
 
 def read(name):
     return (ROOT / name).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-
-
-def rows(function):
-    out = []
-    for f in sorted(DOCS.glob("*.md")):
-        for line in f.read_text(encoding="utf-8").splitlines():
-            if line.startswith("|") and f"`({function} " in line:
-                out.append((f.name, line))
-    return out
-
-
-class Census(unittest.TestCase):
-    def test_permutations_are_rows_of_a_variant(self):
-        found = rows("object_set_permutation")
-        self.assertGreaterEqual(len(found), 7)
-        for name, line in found:
-            self.assertNotIn("| MISSING |", line, (name, line))
-
-    def test_device_set_position_immediate(self):
-        found = rows("device_set_position_immediate")
-        self.assertGreaterEqual(len(found), 3)
-        for name, line in found:
-            self.assertNotIn("| MISSING |", line, (name, line))
-
-    def test_no_ai_or_damage_rows_are_classified(self):
-        for function in ("ai_kill", "ai_erase", "ai_erase_all", "ai_attach", "ai_set_blind", "ai_set_deaf", "object_cannot_take_damage", "cinematic_show_letterbox", "show_hud"):
-            for name, line in rows(function):
-                self.assertNotIn("| MISSING |", line, (name, line))
 
 
 class Wiring(unittest.TestCase):

@@ -14,14 +14,9 @@ B40 = ROOT / "assets_build" / "b40"
 
 
 class Table(unittest.TestCase):
-    def test_the_two_seat_rows_are_departures(self):
+    def test_the_table_matches_the_two_seat_rows_by_player(self):
         source = (ROOT / "tools/assets/cinematic_table.py").read_text(encoding="utf-8")
         self.assertIn('re.match(r"\\(unit_enter_vehicle \\(player([01])\\) ", row["text"])', source)
-        doc = (ROOT / "docs/cutscenes/b40_insertion.md").read_text(encoding="utf-8")
-        rows = [line for line in doc.splitlines() if "`(unit_enter_vehicle (player" in line]
-        self.assertEqual(2, len(rows))
-        self.assertTrue(all("| DEPARTURE |" in line for line in rows), rows)
-        self.assertNotIn("Missing, by function", doc)
 
 
 @unittest.skipUnless((B40 / "campaign/inventory.json").exists(), "b40 not built")

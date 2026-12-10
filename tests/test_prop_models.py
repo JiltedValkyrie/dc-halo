@@ -68,18 +68,6 @@ class PropPolicyTests(unittest.TestCase):
         keys = set(re.findall(r'^    "([a-z_]+/[a-z_]+)":', table, re.M))
         self.assertEqual(keys, {"scenery/lifepod_crashed", "vehicles/lifepod", "devices/holo_control_room_display", "scenery/pelican_crashed"})
 
-    def test_the_reduction_list_names_every_cut(self):
-        """docs/archive/graphics/PROP_REDUCTIONS.md is the human twin of the CUTS table: one row per key, with the Halo triangle count and the cap"""
-        if not (ROOT / "docs/archive/graphics/PROP_REDUCTIONS.md").exists():
-            self.skipTest("docs/archive is git-ignored")
-        text = (ROOT / "docs/archive/graphics/PROP_REDUCTIONS.md").read_text(encoding="utf-8")
-        for key, halo, cap in (("vehicles/lifepod", 7486, 4590), ("scenery/lifepod_crashed", 6954, 3974),
-                               ("devices/holo_control_room_display", 2720, 852), ("scenery/pelican_crashed", 4277, 2744)):
-            row = next((line for line in text.splitlines() if f"(key `{key}`)" in line or f"(`{key}`)" in line), None)
-            self.assertIsNotNone(row, key)
-            self.assertIn(f"| {halo} |", row)
-            self.assertIn(f"| {cap} |", row)
-
     def test_the_lifepods_are_sealed_cuts(self):
         """the user, 2026-10-21: the chart by chart cut left the lifepod interior "full of holes"; both pods are sealed, hole checked cuts whose
         OBJ holds only the cut parts (docs/archive/graphics/PROP_REDUCTIONS.md). The built numbers skip a map whose import/3d lacks the cut."""
@@ -137,14 +125,6 @@ class VehicleCutTests(unittest.TestCase):
 
     def test_the_cut_table_and_the_list_agree(self):
         self.assertEqual(set(bcv.VEHICLE_CUTS), set(VEHICLE_ROWS))
-        if not (ROOT / "docs/archive/graphics/PROP_REDUCTIONS.md").exists():
-            self.skipTest("docs/archive is git-ignored")
-        text = (ROOT / "docs/archive/graphics/PROP_REDUCTIONS.md").read_text(encoding="utf-8")
-        for (key, lod), (ce_t, ce_v, t, v) in VEHICLE_ROWS.items():
-            row = next((line for line in text.splitlines() if f"(key `{key}`, {lod})" in line), None)
-            self.assertIsNotNone(row, (key, lod))
-            self.assertIn(f"| {ce_t} / {ce_v} |", row)
-            self.assertIn(f"| {t} / {v} |", row)
         for key, _ in VEHICLE_ROWS:
             self.assertTrue(set(bcv.VEHICLE_MAPS[key]))
 

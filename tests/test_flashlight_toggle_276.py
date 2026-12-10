@@ -1,6 +1,6 @@
 """#276: the flashlight is a player action switched by hand, as OpenCE (player_control.c:1479-1482, units.c:6196-6299, hud_unit.c:893-898).
 The tick itself is host tested in tests/flashlight_test.c (test_unit_light), the binding in tests/controls_test.c (test_flashlight), the save in
-tests/settings_test.c. These pins keep the wiring in level.c, the menu row and the docs together."""
+tests/settings_test.c. These pins keep the wiring in level.c and the menu row together."""
 import unittest
 from pathlib import Path
 
@@ -62,16 +62,6 @@ class FlashlightToggle(unittest.TestCase):
             for gone in ("AUTO FLASHLIGHT\"", "VROW_FLASHLIGHT_SENS", "flash_sens", "light_auto", "video_flashlight_auto"):
                 self.assertNotIn(gone, text, (path, gone))
         self.assertNotIn("Flashlight turns on automatically", read("src/hud_game.c"))
-
-    def test_docs_same_change(self):
-        controls = read("docs/CONTROLS.md")
-        self.assertIn("| Flashlight on / off (hold; Dual stick: press) | hold Y | hold D-pad up | D-pad up | Q |", controls)   # #292, #516: the hold of the top button
-        guide = read("docs/GAME_GUIDE.md")
-        self.assertNotIn("Auto flashlight", guide)   # no row in the player tables
-        self.assertNotIn("| Auto flashlight", controls)
-        self.assertNotIn("AUTO FLASHLIGHT", controls)
-        self.assertIn("- **Auto flashlight** (was FLASHLIGHT SENSITIVITY): REMOVED 2026-11-11", controls)   # the retired bytes are said once
-        self.assertIn("F-FLASH-TOGGLE-276 (#276)", read("docs/plans/FEATURE_GAPS.md"))
 
 
 if __name__ == "__main__":

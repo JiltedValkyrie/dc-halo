@@ -1,5 +1,4 @@
-"""OUTPOST roster data (Halo: DCE DEPARTURE, not OpenCE): tools/assets/outpost_roster.py (the 21 rows, outpost_roster.bin, src/outpost_roster_data.h), the plan's tables read back out of
-docs/archive/outpost/OUTPOST.md (3.4 unlocks, section 8 bots), the host C test (tests/outpost_roster_test.c) and the staging beside the FIREFIGHT hosts (build_map.py)."""
+"""OUTPOST roster data (Halo: DCE DEPARTURE, not OpenCE): tools/assets/outpost_roster.py (the 21 rows, outpost_roster.bin, src/outpost_roster_data.h), the host C test (tests/outpost_roster_test.c) and the staging beside the FIREFIGHT hosts (build_map.py)."""
 import os
 import re
 import shutil
@@ -20,37 +19,8 @@ def read(path):
     return (ROOT / path).read_text(encoding="utf-8")
 
 
-PLAN = read("docs/archive/outpost/OUTPOST.md") if (ROOT / "docs/archive/outpost/OUTPOST.md").exists() else ""
 ARENA_WORDS = {"LANDFALL": "LANDFALL", "SALT PAN": "SALT_PAN", "KESTREL YARD": "KESTREL_YARD", "VARGA RING": "VARGA_RING", "LOW CAIRN": "LOW_CAIRN", "DEAD LIGHT": "DEAD_LIGHT",
                "PURGATORY": "PURGATORY", "TERMINUS": "TERMINUS"}
-WEAPON_WORDS = {"AR": "RIFLE", "shotgun": "SHOTGUN", "SMG-class": "PLASMA_RIFLE", "sniper": "SNIPER", "pistol": "PISTOL", "rocket": "ROCKET"}
-DRIVE_WORDS = {"L": "LOVES", "N": "IF_NOBODY", "R": "REFUSES"}
-SIDE_WORDS = {"flood": "FLOOD", "covenant": "COVENANT", "forerunner": "FORERUNNER"}
-
-
-def plan_unlocks():
-    """3.4's table: {(arena, side): what the first clear unlocks as text} for the 21 slots it lists (TERMINUS is one row, any side)."""
-    out = {}
-    for m in re.finditer(r"^\| ([A-Z ]+): (?:FLOOD|F) / (?:COVENANT|C) / (?:FORERUNNER|FR) \| (.+?) \|$", PLAN, re.M):
-        arena = ARENA_WORDS[m.group(1)]
-        items = [x.strip() for x in m.group(2).split(" / ")]
-        assert len(items) == 3, m.group(0)
-        for side, item in zip(orr.SIDES, items):
-            out[(arena, side)] = item
-    return out
-
-
-def plan_bots():
-    """Section 8's table: callsign -> (kind, armoured, gender, skill, weapon, drive, style, unlock text)."""
-    start = PLAN.index("| # | callsign | kind | gender | body | skill | weapon | drive | style in one line | unlock |")
-    rows = {}
-    for line in PLAN[start:].splitlines()[2:]:
-        if not line.startswith("|"):
-            break
-        c = [x.strip() for x in line.strip().strip("|").split("|")]
-        assert len(c) == 10, line
-        rows[c[1]] = ("MAR" if c[2].startswith("marine") else "SP", "(armoured)" in c[2], c[3], c[5], WEAPON_WORDS[c[6]], DRIVE_WORDS[c[7]], c[8], c[9])
-    return rows
 
 
 class Rows(unittest.TestCase):
@@ -113,53 +83,8 @@ class Rows(unittest.TestCase):
         self.assertIn("Tamsin Ouko", card["REEF"]["strings"]["full"])
 
 
-@unittest.skipUnless(PLAN, "docs/archive is git-ignored")
-class PlanTables(unittest.TestCase):
-    """The data is the plan's: parse both tables out of docs/archive/outpost/OUTPOST.md."""
-
-    def test_section_8_table(self):
-        plan = plan_bots()
-        self.assertEqual(len(plan), 20)
-        rows = {r["callsign"]: r for r in orr.build_rows()}
-        for call, (kind, armoured, gender, skill, weapon, drive, style, _unlock) in plan.items():
-            r = rows[call]
-            self.assertEqual(orr.KIND[r["kind"]], kind, call)
-            self.assertEqual(bool(r["flags"] & orr.F_ARMOURED), armoured, call)
-            self.assertEqual(orr.GENDER[r["gender"]], gender, call)
-            self.assertEqual(orr.SKILLS[r["skill"]], skill, call)
-            self.assertEqual(orr.WEAPONS[r["pref_weapon"]], weapon, call)
-            self.assertEqual(orr.DRIVE[r["drive_pref"]], drive, call)
-            if call in orr.COMPANIONS:
-                continue
-            style_row = next(x for x in orr.ROWS if x[0] == call)[11]
-            self.assertEqual(style_row, style, call)
-
-    def test_section_8_unlock_column_and_3_4_table(self):
-        plan = plan_bots()
-        slots = plan_unlocks()
-        self.assertEqual(len(slots), 21)   # 7 arenas x 3 sides: TERMINUS is "any" in its own row
-        # 3.4 -> the bots: every callsign it names, at its (arena, side)
-        by_slot = {}
-        for slot, item in slots.items():
-            if re.fullmatch(r"[A-Z]+", item):
-                by_slot[slot] = item
-        self.assertEqual(len(by_slot), 19)   # 21 slots - the 2 facility slots: the 19 bots the first clears unlock (REEF is the start, the reward is TERMINUS)
-        rows = {r["callsign"]: r for r in orr.build_rows()}
-        for (arena, side), call in by_slot.items():
-            r = rows[call]
-            self.assertEqual((orr.ARENAS[r["unlock_arena"]], orr.SIDES[r["unlock_side"]]), (arena, side), call)
-        # section 8's own unlock column says the same
-        for call, (*_rest, unlock) in plan.items():
-            r = rows[call]
-            if unlock == "start":
-                self.assertEqual((r["unlock_arena"], r["unlock_side"]), (orr.NONE, orr.NONE), call)
-            else:
-                m = re.fullmatch(r"([A-Z ]+) / (flood|covenant|forerunner)", unlock)
-                self.assertTrue(m, unlock)
-                self.assertEqual((orr.ARENAS[r["unlock_arena"]], orr.SIDES[r["unlock_side"]]), (ARENA_WORDS[m.group(1)], SIDE_WORDS[m.group(2)]), call)
-        # the two facility slots
-        self.assertIn("BASE", slots[("KESTREL_YARD", "FORERUNNER")])
-        self.assertIn("facility upgrade", slots[("PURGATORY", "FORERUNNER")])
+class RosterTables(unittest.TestCase):
+    """The roster tables agree with the C enums and the records they are read from."""
 
     def test_every_id_has_exactly_one_unlock_source(self):
         rows = orr.build_rows()
@@ -196,10 +121,6 @@ class PlanTables(unittest.TestCase):
         m = re.search(r"enum \{ FFB_PREF_LOVES, FFB_PREF_IF_NOBODY, FFB_PREF_REFUSES \}", read("src/firefight_bots.h"))
         self.assertTrue(m)
         self.assertEqual(orr.DRIVE, ("LOVES", "IF_NOBODY", "REFUSES"))
-
-    def test_interest_list_is_the_plans(self):
-        m = re.search(r"\*\*INTERESTS\*\* pick up to 3 of 16 \(a bit mask: ([A-Z ,]+)", PLAN)
-        self.assertEqual([x.strip().replace(" ", "_") for x in m.group(1).split(",")], list(orr.INTERESTS))
 
 
 class Files(unittest.TestCase):

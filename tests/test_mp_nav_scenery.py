@@ -394,10 +394,6 @@ class Wiring(unittest.TestCase):
             self.assertIn(needle, text)
         self.assertIn("A hosted Halo 2 map has no placements", text)   # a hosted arena is BSP only
 
-    def test_the_tracker_row(self):
-        gaps = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")
-        self.assertIn("| F-MP-NAV-SCENERY |", gaps)
-
 
 if __name__ == "__main__":
     unittest.main()

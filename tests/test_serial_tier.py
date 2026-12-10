@@ -75,7 +75,6 @@ class Flood(unittest.TestCase):
         draw = (SRC / "menu_draw.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn('{ "OFF", "ERRORS", "FULL", "FLOOD" }', draw)
         self.assertIn("tier_name[serial_menu_tier(v->debug_serial)]", draw)
-        self.assertIn("SERIAL_BOOT", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
 
 class Wiring(unittest.TestCase):

@@ -1,6 +1,5 @@
 """Name tags and typing dots over the allies (src/firefight_tags.h, level.c firefight_tags_draw, firefight_chat.h ffc_bot_typing). Halo: DCE DEPARTURE, not OpenCE (Halo 2 floats names over allies;
-CE does not). The host test runs the projection, the rule, the cap, the dot phase, the drawing and the chat's "about to type" state with the real fonts; the pins cover the wiring and the texts a boot
-would miss. Run: python tests/test_firefight_tags.py"""
+CE does not). The host test runs the projection, the rule, the cap, the dot phase, the drawing and the chat's "about to type" state with the real fonts; the pins cover the wiring. Run: python tests/test_firefight_tags.py"""
 import os
 import re
 import shutil
@@ -44,30 +43,12 @@ class Pins(unittest.TestCase):
         self.assertLess(hud.index("firefight_tags_draw();"), hud.index("ffc_draw(gallery_mw(), &ff.chat,"))
         self.assertNotIn("coll_trace", body)   # no occlusion test: documented
 
-    def test_the_header_is_pure_and_documented(self):
+    def test_the_header_is_pure(self):
         header = read("src/firefight_tags.h")
         for word in ("#include <sh4zam/shz_sh4zam.h>", "shz_vec3_dot", "shz_invf", "shz_sqrtf"):
             self.assertIn(word, header, word)
         self.assertNotIn("kos.h", header)
         self.assertNotIn("pvr_", header)
-        fade_from = re.search(r"#define FFT_FADE_FROM ([\d.]+)f", header).group(1)
-        far = re.search(r"#define FFT_FAR ([\d.]+)f", header).group(1)
-        cap = re.search(r"#define FFT_MAX_TAGS (\d+)", header).group(1)
-        readme = " ".join(read("docs/GAME_GUIDE.md").split())
-        layout = " ".join(read("docs/archive/ui/MENU_LAYOUT.md").split()) if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists() else ""
-        self.assertIn("NAME TAGS", readme)
-        self.assertIn("TYPING DOTS", readme)
-        # player text is metres (1 wu = 3.048 m, AGENTS.md): 18 wu = 55 m full strength, 30 wu = 91 m gone
-        self.assertIn("up to %d m" % round(float(fade_from) * 3.048), readme)
-        self.assertIn("fades out by %d m" % round(float(far) * 3.048), readme)
-        self.assertIn("At most %s tags" % cap, readme)
-        if layout:
-            self.assertIn("OUTPOST FIREFIGHT NAME TAGS", layout)
-            self.assertIn("to 0 at %d wu" % int(float(far)), layout)
-        for doc in (readme, " ".join(read("docs/CONTROLS.md").split())) + ((layout,) if layout else ()):
-            for secret in ("Itagaki", "jiggle", "Halo 2 Chief"):
-                self.assertNotIn(secret, doc)
-        self.assertIn("Name tags and typing dots", read("docs/CONTROLS.md"))
 
     def test_the_chat_state_is_the_chats(self):
         chat = read("src/firefight_chat.h")

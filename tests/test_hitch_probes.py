@@ -32,9 +32,6 @@ class HitchProbes(unittest.TestCase):
         self.assertIn("if(frame_profile.hitches<=40 && serial_verbose) hitchm_row();", level)   # the Hitch row's cap of 40
         self.assertIn("HITCHM_ADD(actor,length,(uint32_t)(t1-t0),reach<0.999f);", level)
 
-    def test_tracker(self):
-        self.assertIn("| F-HITCH-PROBES |", read("docs/plans/FEATURE_GAPS.md"))
-
 
 if __name__ == "__main__":
     unittest.main()

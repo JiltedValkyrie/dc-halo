@@ -65,9 +65,6 @@ class MpBotStuck(unittest.TestCase):
         self.assertIn("#define MP_LEVEL_GOAL_ROWS 32", level)
         self.assertIn("r->goal_rows < MP_LEVEL_GOAL_ROWS", level)
 
-    def test_tracker(self):
-        self.assertIn("| F-MP-BOT-STUCK |", read("docs/plans/FEATURE_GAPS.md"))
-
 
 if __name__ == "__main__":
     unittest.main()

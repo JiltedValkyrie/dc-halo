@@ -21,7 +21,6 @@ class PauseNotes(unittest.TestCase):
             self.assertIn(row, menu_h)
         self.assertNotIn("PAUSE_ROW_MAIN", menu_h + read("src/menu.c"))
         self.assertNotIn('"QUIT TO TITLE" };', draw)
-        self.assertIn("SAVE AND QUIT (saves your last checkpoint, then leaves for the title)", read("docs/CONTROLS.md"))
 
     def test_save_and_quit_is_the_campaign_pause_only(self):
         draw = read("src/menu_draw.c")

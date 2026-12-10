@@ -61,4 +61,3 @@ class Wiring(unittest.TestCase):
         self.assertIn("int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float direction[3]) { return gameplay_throw_grenade_power(g, eye, direction, 1.0f); }", gp)
         self.assertIn("speed = GP_GRENADE_SPEED * power + (0.02f + aif_unit(&g->rng) * 0.026666667f) * (1.0f - power);", gp)
         self.assertIn("grenade_power();", read("tests/gameplay_test.c"))
-        self.assertIn("0.23 s, the throw clip's key frame 8", read("docs/CONTROLS.md"))

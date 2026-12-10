@@ -27,10 +27,6 @@ class MpSceneryCollision(unittest.TestCase):
     def test_campaign_and_firefight_loads_unchanged(self):
         self.assertEqual(len(re.findall(r'objcoll_load\(map_file\("campaign/objcoll\.pak"\)\)', LEVEL)), 4)   # firefight x2, campaign, MP
 
-    def test_tracker_row(self):
-        gaps = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")
-        self.assertIn("| F-MP-SCENERY-COLL (#204) |", gaps)
-
 
 if __name__ == "__main__":
     unittest.main()

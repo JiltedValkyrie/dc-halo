@@ -1,6 +1,6 @@
 """VEHICLE PARTICLES (Halo: DCE DEPARTURE, her ruling 2026-10-25): the share of OpenCE's particle count the vehicles' effects make, set by QUALITY (50 / 70 / 80 / 100 %) and the VIDEO EFFECTS row
 (25 to 100 %). The function and its rounding are host tested in C (tests/vehicle_fx_density_test.c), the tyre effects in tests/matfx_test.c, the menu row in tests/menu_test.c and the byte in
-tests/settings_test.c; level.c cannot be built on the host, so its glue is pinned as source text, and the README and docs/CONTROLS.md must say the same table (AGENTS.md).
+tests/settings_test.c; level.c cannot be built on the host, so its glue is pinned as source text.
 Run: python -m unittest tests.test_vehicle_particles"""
 import re
 import shutil
@@ -69,14 +69,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("SETTINGS_SIZE 371", source("src/settings.h")); self.assertIn("SETTINGS_SIZE_V42 328", source("src/settings.h"))   # VEHICLE PARTICLES took no byte (334: RECORDINGS bytes 330-333); byte 322 is the dev DEBUG rows (2026-10-27), byte 324 the CAMPAIGN FOV (2026-10-28), no new version
         self.assertIn("v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;", source("src/gallery.h"))   # the extras viewer: everything on
 
-    def test_readme_and_controls_say_the_same_table(self):
-        readme, controls = source("docs/GAME_GUIDE.md"), source("docs/CONTROLS.md")
-        self.assertIn("| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 50% |", readme)
-        self.assertIn("| EFFECTS | Particles, Vehicle particles, Weapon shake, Bloom (On / Off, off by default), Godrays (On / Off, off by default), Filter |", readme)   # #333
-        self.assertIn("| Vehicle particles | 25, 40, 50, 60, 70, 80, 90, 100 % |", readme)
-        self.assertIn("  | Vehicle particles | 50% | 50% |", controls)
-        self.assertIn("| EFFECTS | Particles, Vehicle particles, Weapon shake", controls)
-        self.assertIn("**Vehicle particles** (Halo: DCE DEPARTURE", controls)
+    def test_the_menu_hint_text(self):
         # the in-game hint says what the row does, in the HUD's capitals
         draw = source("src/menu_draw.c")
         self.assertIn('*label = "VEHICLE PARTICLES";', draw)

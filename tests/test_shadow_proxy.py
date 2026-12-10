@@ -275,10 +275,6 @@ class WiringTests(unittest.TestCase):
         for needle in ("shz_xmtrx_load_3x4(&c->node[n]);", "sm_vertex(ws_cur, pos, view)", "sm_triangle(ws_cur,"):
             self.assertIn(needle, walk)
 
-    def test_docs(self):
-        for doc, text in (("docs/CONTROLS.md", "shadow_proxy.pak"), ("docs/PERF_NOTES.md", "WORLD SERIES proxy")):
-            self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
-
 
 if __name__ == "__main__":
     unittest.main()

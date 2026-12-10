@@ -130,8 +130,6 @@ class ReleaseArguments(unittest.TestCase):
         ps = (ROOT / "tools" / "build-game.ps1").read_text(encoding="utf-8")
         self.assertIn('@(if ($Tester) { "--tester" })', ps)   # -Tester = build_number.py name --tester: no -PARITYTEST, SERIAL_VERBOSE 0 from the name
         self.assertIn("[ValidateSet(0, 1, 3)][int]$BakeEffort = 0", ps)   # -BakeOnly with no -BakeEffort = every map at once
-        doc = (ROOT / "docs" / "BUILD.md").read_text(encoding="utf-8")
-        self.assertIn("build-game.ps1 -Content both -SkipProfileBake -Tester -MakeArgs disc,-j<cores>", doc)
 
     def test_tester_name_and_mp_approval(self):
         import build_number

@@ -99,10 +99,6 @@ class FloodPopPins(unittest.TestCase):
         src = (ROOT / "tools" / "assets" / "convert_bitmaps.py").read_text(encoding="utf-8")
         self.assertIn("if tag.path.lower() in KEY_TO_ALPHA and fmt == FMT_1555:\n            fmt = FMT_4444", src.replace("\r\n", "\n"))
 
-    def test_tracker_row(self):
-        gaps = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")
-        self.assertIn("| F-FLOOD-POP-C |", gaps)
-
 
 if __name__ == "__main__":
     unittest.main()

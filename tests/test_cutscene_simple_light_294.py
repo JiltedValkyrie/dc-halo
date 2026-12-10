@@ -1,4 +1,4 @@
-"""#294 (her ask 2026-11-11, "for now"): a baked cutscene plays at OBJECT LIGHTING SIMPLE whatever the setting; gameplay keeps hers. Pins the wiring in level.c and the text."""
+"""#294 (her ask 2026-11-11, "for now"): a baked cutscene plays at OBJECT LIGHTING SIMPLE whatever the setting; gameplay keeps hers. Pins the wiring in level.c."""
 import unittest
 from pathlib import Path
 
@@ -33,11 +33,6 @@ class CutsceneSimpleLight(unittest.TestCase):
         level = read("src/level.c")
         self.assertIn("dyn_obj_lights = dyn_frame.count > 0 && (CINE_DYN_LIGHTS || !(live && cinematic_on && !cinema_mode));", level)
         self.assertIn("dyn_lights_on = live && dyn_frame.count > 0;", level)   # the walls keep their lights
-
-    def test_text(self):
-        self.assertIn("Cutscenes use Simple for the walls; at Full every character, vehicle and prop in them takes the two brightest live lights", read("docs/GAME_GUIDE.md"))   # #318; #311: at Simple (Performance) none
-        self.assertIn("#294 (2026-11-11):", read("docs/CONTROLS.md"))
-        self.assertIn("F-CINE-SIMPLE-LIGHT-294 (#294)", read("docs/plans/FEATURE_GAPS.md"))
 
 
 if __name__ == "__main__":

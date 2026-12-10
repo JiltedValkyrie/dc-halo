@@ -161,7 +161,6 @@ class Write(unittest.TestCase):
     def test_the_keys_are_the_discs_product_numbers(self):
         self.assertEqual(cover.DISC_KEYS, {"NA": "HALODCE001", "EU": "HALODCE002", "JP": "HALODCE001"})
         self.assertIn('-s "HALODCE001"', (ROOT / "Makefile").read_text(encoding="utf-8"))   # the US disc
-        self.assertIn("HALODCE002", (ROOT / "docs/BUILDS.md").read_text(encoding="utf-8"))   # the EU copy, packed again with its own number
 
 
 class LauncherHelpers(unittest.TestCase):

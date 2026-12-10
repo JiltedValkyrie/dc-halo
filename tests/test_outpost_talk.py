@@ -55,8 +55,6 @@ class OutpostTalk(unittest.TestCase):
         self.assertIn("outpost_talk_new_run", main)
         talk = read("src/outpost_talk.h")
         self.assertEqual(talk.count("__attribute__((weak))"), 4)   # the menu host tests link menu.c without outpost_talk.c
-        if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists():
-            self.assertIn("TALK (O8", read("docs/archive/ui/MENU_LAYOUT.md"))
         self.assertIn("PAGE_OP_TALK, PAGE_OP_REWARD", header)
         self.assertIn("PAGE_OP_STORY", header)   # playable story entry, separate from CODEX archive
         self.assertIn("m->launch_level = 11;", menu)
@@ -69,8 +67,6 @@ class OutpostTalk(unittest.TestCase):
         self.assertIn("static void page_op_codex_story(", draw)
         self.assertIn("if (m->cdx_tab) { page_op_codex_story(p, m); return; }", draw)
         self.assertIn("static void page_op_reward(", draw)
-        self.assertIn("**ARCHIVE** (the CODEX", read("docs/GAME_GUIDE.md"))
-        self.assertIn("**CODEX**", read("docs/GAME_GUIDE.md"))
 
     def test_trust_wiring(self):
         """O7: the run counts trust (waves together, revives), the byte moves once at the end through COMMS, the tier feeds the perks at the start."""

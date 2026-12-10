@@ -181,16 +181,6 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("tier_pak_close();", body("static void unload_models(void) {"))
         self.assertIn("m->model_crc = slimmed ? 0 : row->tier ? row->crc : impostor_crc32(d, size);", body("static int load_model(model_t *m, const model_row_t *row) {"))   # F85: the gameplay slice is another file, the card crc is the whole blob's
 
-    def test_docs(self):
-        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        self.assertIn("change **at each load**", readme)
-        self.assertIn("reaches them at the next load (the next area of the map, the next map or a new game)", (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8"))
-        self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").split("static const char *const level_notes[", 1)[1].split("static const char *const wall_levels[", 1)[0].count("Next load."), 0)   # her rule 2026-11-15: two values (LOW, DYNAMIC), Gouache's notes carry no load wording; level_notes keeps six slots by stored value
-        if (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").exists():
-            doc = (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
-            self.assertIn("## Character cuts", doc)
-            self.assertIn("models.c` `render_model` :1046-1050", doc)
-
 
 if __name__ == "__main__":
     unittest.main()

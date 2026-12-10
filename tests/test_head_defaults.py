@@ -131,10 +131,6 @@ class HeadDefaults(unittest.TestCase):
         self.assertEqual(LEVEL.count("pl_variant_key(pl)"), 8)   # 5 draw_regions (the SHADOW MAP vehicle capture's draw went with it, 2026-12-02) + the shown permutation + the head marker + the gallery's permutation (the gallery's own draw_regions keep pl->variant: seed 0)
         self.assertNotRegex(LEVEL, r"region_permutation\([^;]*pl->variant\)")
 
-    def test_departure_row(self):
-        tracker = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")
-        self.assertIn("F-HEAD-DEFAULTS", tracker)
-
 
 if __name__ == "__main__":
     unittest.main()

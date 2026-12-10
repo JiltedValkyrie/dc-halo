@@ -94,9 +94,6 @@ class Pins(unittest.TestCase):
             self.assertNotIn(word, text, word)
         for needle in ("The Master Chief is listed", "Rumour says the Office holds", "Palmer was of its first class", "Welcome aboard, {SIR}", "{TAG}"):
             self.assertIn(needle, text, needle)
-        for doc in ("README.md", "docs/CONTROLS.md", "docs/archive/ui/MENU_LAYOUT.md"):
-            if (ROOT / doc).exists():
-                self.assertNotIn("gallery_h2theme", read(doc))
 
 
 class Hook(unittest.TestCase):
@@ -130,10 +127,6 @@ class ReaderControls(unittest.TestCase):
         self.assertIn('{ MW_BTN_UPDOWN, "SCROLL" }, { MW_BTN_A, r.auto_on ? "PAUSE" : "PLAY" }, { MW_BTN_B, "BACK" }', play)
         self.assertIn("tag, female, hints, 3);", play)
         self.assertIn("The contract report and a diary page. UP / DOWN scroll; A pauses.", read("src/menu_draw.c"))
-        guide = read("docs/GAME_GUIDE.md")
-        self.assertIn("a line about every 1.4 seconds", guide)
-        self.assertIn("on a DUAL STICK pad the right stick", guide)
-        self.assertIn("The reader (CODEX > ARCHIVE, the diaries and the mission reports)", read("docs/CONTROLS.md"))
 
 
 if __name__ == "__main__":

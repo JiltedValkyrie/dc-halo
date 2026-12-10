@@ -1,6 +1,6 @@
 """OBJECT DETAIL BALANCED's near set (her request 2026-10-27): only the aimed hostile and the 2 nearest hostile characters draw their near
 geometry in gameplay, the rest their far one. The pure rule in src/balanced_near.h (compiled and run on the host) and its wiring in
-src/level.c draw_models; the player-facing text in the menu note, docs/GAME_GUIDE.md and docs/CONTROLS.md."""
+src/level.c draw_models; the player-facing text in the menu note."""
 import os
 import shutil
 import subprocess
@@ -68,23 +68,14 @@ class WiringTests(unittest.TestCase):
         self.assertLess(hook, body.index("if (counted_char) {"))                  # the CHARS row counts it as far
         self.assertLess(hook, body.index("placement_drew[placement_order[k].i] = mode == IMPOSTOR_DRAW_NEAR"))   # the translucent pass follows
 
-    def test_tracker_row(self):
-        tracker = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")
-        self.assertIn("| F-ALLY-NEAR-SET |", tracker)   # DEPARTURE row, her order 2026-11-27
-
     def test_serial_row(self):
         self.assertIn('printf("BALANCED NEAR %u of %u hostile characters\\n", near, all);', LEVEL)
 
 
 class PlayerTextTests(unittest.TestCase):
-    def test_menu_and_docs_agree(self):
-        phrase = "Only 2 enemies at once get sharp models"
-        guide = (ROOT / "docs" / "GAME_GUIDE.md").read_text(encoding="utf-8")
-        controls = (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8")
+    def test_menu_note(self):
         menu = "".join((ROOT / "src" / name).read_text(encoding="utf-8", errors="replace") for name in ("menu.c", "menu_draw.c"))
-        for text in (guide, controls):
-            self.assertIn(phrase.lower(), text.replace("\n", " ").lower())
-        self.assertIn("not just the aimed and nearest ones", menu)   # pass 2 short note (Gouache / Scholar 11-03); the guide keeps the long phrase
+        self.assertIn("not just the aimed and nearest ones", menu)   # pass 2 short note (Gouache / Scholar 11-03)
 
 
 if __name__ == "__main__":

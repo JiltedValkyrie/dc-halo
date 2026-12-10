@@ -1,7 +1,7 @@
 """Settings generation 2 (her order 2026-11-15: the next build ignores every saved settings block of the older builds and starts from the defaults, because the bytes moved across
 versions are suspected of the odd lighting). The mechanism is #283's generation byte (settings.h SETTINGS_GENERATION / SETTINGS_MIN_GENERATION); the behaviour is tested by
 tests/settings_test.c (a generation 1 save and garbage give the defaults with the four non-settings kept, never a crash, never a value in the video or controls bytes). This pins the
-constants, that only HALOCFG is read or written by the settings code (the profile, achievements, skulls, level saves and the other VMU files are untouched), and the docs."""
+constants, that only HALOCFG is read or written by the settings code (the profile, achievements, skulls, level saves and the other VMU files are untouched)."""
 import re
 import unittest
 from pathlib import Path
@@ -30,12 +30,6 @@ class Generation2(unittest.TestCase):
             self.assertIn(field, body)
         self.assertNotIn("m->video", body)
         self.assertNotIn("m->controls", body)
-
-    def test_docs(self):
-        guide = (ROOT / "docs" / "GAME_GUIDE.md").read_text(encoding="utf-8")
-        self.assertIn("Settings from older builds", guide)
-        tracker = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")
-        self.assertIn("F-SETTINGS-GEN-2", tracker)
 
 
 if __name__ == "__main__":

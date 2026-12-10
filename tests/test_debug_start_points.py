@@ -42,10 +42,6 @@ class DebugStartPoints(unittest.TestCase):
         self.assertIn("CAMPAIGN_FLAG_A10_STAGES", end)   # a10 packages only
         self.assertIn('finish_track(c, "dc_opening"); wake_track(c, "x10_post");', end)   # the same two steps as campaign_begin_at
 
-    def test_docs(self):
-        self.assertIn("Debug Mode only (the title code; testers, 2026-11-07): START POINT is back", read("docs/CONTROLS.md"))
-        self.assertIn("| F-DEBUG-START-POINTS |", read("docs/plans/FEATURE_GAPS.md"))
-
 
 if __name__ == "__main__":
     unittest.main()

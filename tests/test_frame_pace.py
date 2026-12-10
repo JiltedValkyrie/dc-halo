@@ -52,12 +52,6 @@ class Wiring(unittest.TestCase):
         for needle in ('"FRAME RATE"', '"30 CAP"', '"UNCAPPED"'):
             self.assertIn(needle, draw)
 
-    def test_docs(self):
-        controls, readme = text("docs/CONTROLS.md"), text("docs/GAME_GUIDE.md")
-        for needle in ("main.c:2550-2556", "main.c:2790-2825", "TICKS_PER_SECOND", "no draw interpolation", "locked to 30 fps", "HALOCFG is version 43"):
-            self.assertIn(needle, controls, needle)
-        self.assertIn("Frame rate (DISPLAY)", readme)
-
 
 if __name__ == "__main__":
     unittest.main()

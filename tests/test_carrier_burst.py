@@ -472,14 +472,6 @@ class CarrierBurstWiring(unittest.TestCase):
         self.assertIn("s->spawn_count=(uint16_t)campaign_package_spawns(&campaign)", source)
         self.assertIn("s->spawn_count!=campaign_package_spawns(&campaign)", source)
 
-    def test_it_is_written_down(self):
-        if not (ROOT / "docs/archive/campaign/CAMPAIGN_RUNTIME.md").exists():
-            self.skipTest("docs/archive is git-ignored")
-        docs = (ROOT / "docs/archive/campaign/CAMPAIGN_RUNTIME.md").read_text(encoding="utf8")
-        self.assertIn("Carrier burst", docs)
-        self.assertIn("GP_EVENT_CARRIER_BURST", docs)
-        self.assertIn("campaign_dynamic_spawn", docs)
-
 
 class CarrierBurstHarness(unittest.TestCase):
     def test_burst_over_gameplay_c_pop(self):

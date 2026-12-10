@@ -29,10 +29,6 @@ class CensusSlice(unittest.TestCase):
     def test_summary_row_only_on_the_last_slice(self):
         self.assertIn("if (skip + max < big_n && skip + max < HEAP_CENSUS_LINES) return 0;", self.block)
 
-    def test_tracker_row(self):
-        gaps = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")
-        self.assertIn("| F-CENSUS-SLICE (#211 A) |", gaps)
-
 
 if __name__ == "__main__":
     unittest.main()

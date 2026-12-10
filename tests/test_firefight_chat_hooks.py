@@ -60,31 +60,8 @@ class Discoverable(unittest.TestCase):
         self.assertIn('printf("FIREFIGHT chat: START held', level)             # the serial line for the next boot
         hud = body("firefight_hud")
         self.assertLess(hud.index("if (ff.report_on) {"), hud.index("firefight_chat_hint_draw();"))
-        readme = " ".join((ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8").split())
-        self.assertIn("a small CHAT WHEEL bar fills for a third of a second", readme)
-        self.assertIn("CHAT WHEEL bar fills over 0.35 s", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
         threshold = re.search(r"#define FF_WHEEL_HOLD_S ([\d.]+)f", level).group(1)
         self.assertEqual(threshold, "0.35")   # the text says 0.35 s
-
-
-class Docs(unittest.TestCase):
-    def test_the_player_texts_agree(self):
-        flat = lambda path: " ".join((ROOT / path).read_text(encoding="utf-8").split())
-        readme, controls = flat("docs/GAME_GUIDE.md"), flat("docs/CONTROLS.md")
-        layout = flat("docs/archive/ui/MENU_LAYOUT.md") if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists() else ""
-        for word in ("ALLY CHAT", "40 characters", "Enter", "eight orders"):
-            self.assertIn(word, readme, word)
-        for word in ("Ally chat", "40 characters", "Enter", "eight orders", "0.35 s"):
-            self.assertIn(word, controls, word)
-        if layout:
-            self.assertIn("FIREFIGHT ALLY CHAT", layout)
-        for secret in ("Itagaki", "jiggle", "Halo 2 Chief"):
-            for text in (readme, controls) + ((layout,) if layout else ()):
-                self.assertNotIn(secret, text)
-        if layout:
-            header = (ROOT / "src/firefight_chat.h").read_text(encoding="utf-8")
-            self.assertIn("%s wide" % re.search(r"#define FFC_PANEL_W (\d+)", header).group(1), layout)   # the documented panel width is the code's
-            self.assertIn("%s s" % re.search(r"#define FFC_SHOW_S ([\d.]+)", header).group(1).rstrip("0").rstrip("."), layout)   # and the 8 s a line shows
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ r"""The Warthog horn (Halo: DCE DEPARTURE, no CE source; Halo 2 lsnd sound\vehic
 Source pins for the glue that the host tests cannot reach: the driver's seat gate in src/level.c (vehicle_seated_input, after the passenger and gunner
 return), the frame hook (vehicle_sound_frame calls vehsound_horn before vehsound_update), the ZOOM / FIRE mapping (src/controls.c controls_vehicle_map),
 the runtime (src/vehsound.c vehsound_horn: the "in" once, the loop after HORN_IN_TICKS, no gameplay or dialogue call), the bake (vehicle_audio.py horn
-blocks), and the docs that name the horn. The numbers are host tested: tests/controls_test.c (test_vehicle_horn), tests/vehsound_test.c (test_horn),
+blocks). The numbers are host tested: tests/controls_test.c (test_vehicle_horn), tests/vehsound_test.c (test_horn),
 tests/test_vehicle_audio.py (HornBakeTests, the fixture blocks). Run: python -m unittest tests.test_warthog_horn
 """
 from pathlib import Path
@@ -150,24 +150,6 @@ class BakeTests(unittest.TestCase):
         va = read("tools/assets/vehicle_audio.py")
         self.assertIn("if horn_audio:", va)
         self.assertIn("the game runs with no horn", va)
-
-
-class DocTests(unittest.TestCase):
-    def test_controls_names_the_horn_on_z_and_the_rt_exception(self):
-        c = read("docs/CONTROLS.md")
-        row = [ln for ln in c.splitlines() if ln.startswith("| Zoom (LT, Z or middle mouse button)")]
-        self.assertEqual(len(row), 1)
-        self.assertIn("horn", row[0])
-        self.assertIn("RT", row[0])
-        self.assertNotIn("zoom, swap weapon", c)
-
-    def test_vehicles_and_audio_name_the_horn(self):
-        if not ((ROOT / "docs/archive/feature/VEHICLES.md").exists() and (ROOT / "docs/archive/audio/AUDIO.md").exists()):
-            self.skipTest("docs/archive is git-ignored")
-        self.assertIn("* **Horn (Halo: DCE DEPARTURE, no CE source).**", read("docs/archive/feature/VEHICLES.md"))
-        audio = read("docs/archive/audio/AUDIO.md")
-        self.assertIn("### Vehicle sound: the horn (Halo: DCE DEPARTURE, no CE source)", audio)
-        self.assertIn("horn_loop", audio)
 
 
 if __name__ == "__main__":

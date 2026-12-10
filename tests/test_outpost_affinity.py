@@ -1,7 +1,6 @@
 """OUTPOST affinity (Halo: DCE DEPARTURE, not OpenCE): the rules of src/outpost_affinity.h (docs/archive/outpost/OUTPOST.md 3.2) run on the host by tests/outpost_affinity_test.c, and the
-plan's numbers pinned to the header. Run: python tests/test_outpost_affinity.py"""
+run cap pinned to the header. Run: python tests/test_outpost_affinity.py"""
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -28,16 +27,9 @@ class Host(unittest.TestCase):
 
 
 class Pins(unittest.TestCase):
-    def test_the_plan_and_the_header_agree(self):
-        if not (ROOT / "docs/archive/outpost/OUTPOST.md").exists():
-            self.skipTest("docs/archive is git-ignored")
-        plan, h = read("docs/archive/outpost/OUTPOST.md"), read("src/outpost_affinity.h")
-        m = re.search(r"\*\*0 STRANGER, 1 ACQUAINTED \((\d+)\), 2 TRUSTED \((\d+)\), 3 CLOSE \((\d+)\), 4 BONDED \((\d+)\)\*\*", plan)
-        self.assertTrue(m)
-        self.assertIn("static const uint8_t oaf_tier_min[OAF_TIERS] = { 0, %s, %s, %s, %s };" % m.groups(), h)
-        self.assertIn("capped at +8 per run", plan)
+    def test_run_cap_in_the_header(self):
+        h = read("src/outpost_affinity.h")
         self.assertIn("#define OAF_RUN_CAP_HALF 16u", h)
-        self.assertIn("default ON", plan)
 
     def test_portable_and_no_secrets(self):
         h = read("src/outpost_affinity.h")

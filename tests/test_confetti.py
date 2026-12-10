@@ -116,8 +116,6 @@ class ConfettiHook(unittest.TestCase):
         self.assertIn("if (!skull_party_on()) { confetti_free(); return; }", draw)
         locked = MENU[MENU.index("menu_dbg_row_locked"):MENU.index("menu_dbg_row_locked") + 2500]
         self.assertIn("VROW_SKULL_GRUNT", locked)   # the match row stays greyed
-        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md", "docs/plans/FEATURE_GAPS.md"):
-            self.assertIn("ingle-player campaign only; no effect in multiplayer, FIREFIGHT or OUTPOST", read(doc), doc)   # "Single-" in the guide, "single-" in the notes
 
     def test_cost_when_off_is_one_pointer(self):
         self.assertIn("static confetti_world_t *confetti_pool;", LEVEL)

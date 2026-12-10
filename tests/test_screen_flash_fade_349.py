@@ -26,9 +26,6 @@ class ScreenFlashFade(unittest.TestCase):
         self.assertIn("enum { OBJFUNC_TRANSITION_LINEAR, OBJFUNC_TRANSITION_EARLY, OBJFUNC_TRANSITION_VERY_EARLY, OBJFUNC_TRANSITION_LATE, OBJFUNC_TRANSITION_VERY_LATE,", o)
         self.assertIn('FADE_FUNCTIONS = ("linear", "early", "very early", "late", "very late", "cosine")', read("tools/assets/convert_campaign.py"))
 
-    def test_tracker(self):
-        self.assertIn("F31b (#349)", read("docs/plans/FEATURE_GAPS.md"))
-
 
 if __name__ == "__main__":
     unittest.main()

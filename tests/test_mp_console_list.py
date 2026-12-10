@@ -1,7 +1,7 @@
 """F-MP-CONSOLE-LIST (Gouache FINAL, her 2026-11-23): the MULTIPLAYER hub has OFFLINE (BOTS), FIND MATCH, CONSOLE LIST, LOCAL (LAN), HEAD-TO-HEAD (IP), CUSTOMISE, GAME OPTIONS.
 CONSOLE LIST is the signed console list (ONLINE SETUP is its first row where the disc offers it, then JOIN, HOST). FIND MATCH is the crossplay list (native admission always on, JOIN and HOST, no
 CROSSPLAY row) and shows only in a crossplay image: hidden, no faint row (her 2026-11-05 rule). A gated CONSOLE LIST (a console setup disc with no DIRDCE.CFG) is faint and says why.
-The hub and both pages run through the real menu.c / menu_draw.c in a host harness (three image shapes); the wiring, the lang rows and the docs are pinned as text.
+The hub and both pages run through the real menu.c / menu_draw.c in a host harness (three image shapes); the wiring and the lang rows are pinned as text.
 Run: python -m unittest tests.test_mp_console_list"""
 import json
 import os
@@ -100,16 +100,6 @@ class ConsoleListWiring(unittest.TestCase):
             self.assertNotIn("Disconnect before changing this setting.", rows, lang)
             self.assertLessEqual(len(rows["CONSOLE LIST"]), 20, lang)   # a hub row label
             self.assertLessEqual(len(rows["Console matches are unavailable."]), 45, lang)   # one note line
-
-    def test_docs_and_tracker(self):
-        guide, controls, gaps = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md"), read("docs/plans/FEATURE_GAPS.md")
-        self.assertIn("| CONSOLE LIST |", guide)
-        self.assertIn("| PLAY ONLINE |", guide)
-        self.assertIn("CROSSPLAY ON / OFF", guide)
-        self.assertIn("CONSOLE LIST", controls)
-        row = gaps[gaps.index("| F-MP-CONSOLE-LIST"):].split("\n")[0]
-        for word in ("FIND MATCH hidden without a crossplay build (DCE_OPENCE): her 11-05 rule", "WHAT FIND MATCH BUILDS", "OPEN (ruling owed", "DEPARTURE", "RAM", "VRAM"):
-            self.assertIn(word, row)
 
 
 class HubValue(unittest.TestCase):

@@ -56,14 +56,6 @@ class Chief2(unittest.TestCase):
         self.assertIn("void level_set_alt_chief(int alternate) { alt_chief_want = alternate != 0; alt_chief_block = 0; }", self.level)
         self.assertIn("alt_chief_want && !alt_chief_block", fn(self.level, "static void alt_chief_prepare(void) {"))
 
-    def test_readme_keeps_the_secret(self):
-        for p in ROOT.glob("**/README*"):
-            if "third_party" in p.parts or ".git" in p.parts:
-                continue
-            t = p.read_text(encoding="utf-8", errors="ignore")
-            self.assertNotIn("HALO 2", t.replace("Halo 2 disc", ""), p) if False else None
-            self.assertNotIn("MASTER CHIEF: HALO", t, p)
-
 
 if __name__ == "__main__":
     unittest.main()

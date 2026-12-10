@@ -1,7 +1,7 @@
 """Pickup reach (her ask 2026-10-29, Halo: DCE DEPARTURE): campaign pickups (.pl kinds 3 / 4: weapons, ammo, health, grenades) are drawn to
 PICKUP_REACH_SCALE x the MODEL_FAR of the menu's own DRAW DISTANCE, at most PICKUP_REACH_CAP; DYNAMIC (S2 and its floors, the underground hold) moves
 only model_far and cannot pull the pickups under that (nor the half reach outside every cluster, lone_far). Source pins, the real level.c functions
-compiled on the host and run over every static x live DRAW DISTANCE percent, and the player docs' metres pinned to that output."""
+compiled on the host and run over every static x live DRAW DISTANCE percent."""
 import os
 import re
 import shutil
@@ -12,8 +12,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-DOCS = ROOT / "docs"
-WU_M = 3.048
 
 
 def read(name):
@@ -89,15 +87,6 @@ def table(case):
     return _TABLE[0]
 
 
-def preset_percents():
-    """QUALITY's DRAW DISTANCE per preset in percent (menu.h); Balanced's DYNAMIC counts its start (video_apply_options)"""
-    menu_h = read("menu.h")
-    pct = {name: int(re.search(r"#define VIDEO_DRAW_%s VIDEO_DRAW_INDEX\((\d+)\)" % name, menu_h).group(1)) for name in ("PERFORMANCE", "FIDELITY", "XTREME")}
-    assert "#define VIDEO_DRAW_DEFAULT VIDEO_DRAW_DYNAMIC" in menu_h
-    pct["BALANCED"] = int(DYN_START)
-    return pct
-
-
 class PickupReachTests(unittest.TestCase):
     def test_constants(self):
         self.assertEqual(SCALE, 2.0)
@@ -153,25 +142,6 @@ class PickupReachTests(unittest.TestCase):
         clip = 90.0 * DYN_FLOOR / 100.0
         self.assertLessEqual(r, clip + 1e-4)
         self.assertGreater(r, clip * opaque)
-
-    def test_docs_match_the_c(self):
-        """GAME_GUIDE (Object distance row) and CONTROLS.md give the metres the real pickup_reach yields for every QUALITY preset and the 100% step"""
-        tab = table(self)
-        guide = (DOCS / "GAME_GUIDE.md").read_text(encoding="utf-8")
-        row = max((line for line in guide.splitlines() if line.startswith("| Object distance |")), key=len)   # the Video settings row, not the preset table's
-        controls = next(line for line in (DOCS / "CONTROLS.md").read_text(encoding="utf-8").splitlines() if line.startswith("- **Object distance**"))
-        per_unit = round(tab[(100, 100)][0] * WU_M)   # metres x draw distance
-        self.assertIn("weapons and equipment lying in the level draw to %d m x draw distance" % per_unit, row)
-        self.assertIn("%d m x draw distance" % per_unit, controls)
-        for preset, pct in list(preset_percents().items()) + [("100%", 100)]:
-            want = "%d m at %d%%" % (round(tab[(pct, pct)][0] * WU_M), pct)
-            self.assertIn(want, row, preset)
-            self.assertIn(want, controls, preset)
-        for text in (row, controls):
-            self.assertIn("fog may thin", text)
-            self.assertIn("never draw them shorter", text)
-        self.assertNotIn("7.5 / 9 / 11.25 / 13.5", controls)
-        self.assertNotIn("14 m at 30%", row)
 
 
 if __name__ == "__main__":

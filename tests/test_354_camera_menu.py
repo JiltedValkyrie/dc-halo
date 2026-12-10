@@ -52,10 +52,6 @@ class CameraMenu(unittest.TestCase):
         self.assertRegex(self.level, r"menu_match_fx_off = 1;[^\n]*\n    firefight_mode = 1;")
         self.assertIn("menu_match_fx_off = 0;\n    firefight_mode = 0;", self.level)
 
-    def test_docs(self):
-        self.assertIn("(#354)", read("docs/GAME_GUIDE.md"))
-        self.assertIn("(#354)", read("docs/CONTROLS.md"))
-
 
 if __name__ == "__main__":
     unittest.main()

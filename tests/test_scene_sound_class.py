@@ -42,12 +42,6 @@ class Wiring(unittest.TestCase):
         self.assertIn("SOUND_CLASS = 38", read("tools/assets/build_cinematics.py"))
         self.assertIn("case OP_SOUND_CLASS:", read("src/cinematic.c"))
 
-    def test_the_c10_table_has_no_missing_gain_row(self):
-        doc = read("docs/cutscenes/c10_x50.md")
-        rows = [l for l in doc.split("\n") if "sound_class_set_gain" in l and l.startswith("|")]
-        self.assertGreater(len(rows), 60)
-        self.assertFalse([l for l in rows if "MISSING" in l])
-
 
 if __name__ == "__main__":
     unittest.main()

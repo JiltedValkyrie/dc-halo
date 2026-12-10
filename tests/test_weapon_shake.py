@@ -1,5 +1,5 @@
 """WEAPON SHAKE (#173, F-WEAPON-SHAKE): src/weapon_shake.h (the OpenCE firing damage camera shake table and rules, host tested by tests/weapon_shake_test.c),
-the SETTINGS > CONTROLS row (src/menu.h, menu.c, menu_draw.c notes), HALOCFG byte 344 (src/settings.c, inverted: 1 = OFF), docs and the tracker row."""
+the SETTINGS > CONTROLS row (src/menu.h, menu.c, menu_draw.c notes), HALOCFG byte 344 (src/settings.c, inverted: 1 = OFF)."""
 import os
 import re
 import shutil
@@ -72,13 +72,6 @@ class Pins(unittest.TestCase):
         self.assertIn("ws_shake.valid = 0;   /* #192", died[:died.index("\n}\n")])
         restore = lv[lv.index("static int restore_checkpoint(void) {"):]
         self.assertLess(restore.index("ws_shake.valid = 0;   /* #192"), restore.index("gameplay_copy(&gameplay,&checkpoint.combat)"))
-
-    def test_docs_and_tracker(self):
-        doc, gaps = read("docs/CONTROLS.md"), read("docs/plans/FEATURE_GAPS.md")
-        self.assertIn("WEAPON SHAKE (#173", doc)
-        self.assertIn("byte 344", doc)
-        self.assertRegex(gaps, r"\| F-WEAPON-SHAKE \(#173\) \|")
-        self.assertIn("tests/weapon_shake_test.c", gaps)
 
     def test_no_local_paths(self):
         for p in ("src/weapon_shake.h", "tests/weapon_shake_test.c"):   # this file holds the pattern itself

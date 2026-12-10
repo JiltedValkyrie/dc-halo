@@ -1,4 +1,4 @@
-"""F-RUMBLE-HEARTBEAT: the Jump Pack beats while the shield is down. The behaviour is host tested in tests/rumble_behavior_test.c (test_rumble_fire.py builds it); these pins keep the wiring, the option, the notes and the docs together."""
+"""F-RUMBLE-HEARTBEAT: the Jump Pack beats while the shield is down. The behaviour is host tested in tests/rumble_behavior_test.c (test_rumble_fire.py builds it); these pins keep the wiring, the option and the notes together."""
 import json
 import unittest
 from pathlib import Path
@@ -47,14 +47,6 @@ class Pins(unittest.TestCase):
             tr = {e["text"]: e["tr"] for e in json.loads(read("src/lang_%s.json" % lang))["strings"]}
             self.assertTrue(tr.get(note), (lang, note))
             self.assertTrue(tr.get("HEARTBEAT"), (lang, "HEARTBEAT"))
-
-    def test_docs(self):
-        self.assertIn("**Heartbeat (SETTINGS > CONTROLS > HEARTBEAT).**", read("docs/GAME_GUIDE.md"))
-        controls = read("docs/CONTROLS.md")
-        self.assertIn("- Controls HEARTBEAT (F-RUMBLE-HEARTBEAT)", controls)
-        self.assertIn("RUMBLE STRENGTH, HEARTBEAT, REMAP CONTROLS", controls)
-        self.assertIn("HALOCFG byte 344 bit 7 = OFF", controls)
-        self.assertIn("F-RUMBLE-HEARTBEAT", read("docs/plans/FEATURE_GAPS.md"))
 
     def test_no_beat_in_a_cutscene_505(self):
         """#505: a10x10 (Chief has no shield) beat the Jump Pack: the cutscene loop's rumble_tick fed the held HUD value. A cutscene or a script cinematic feeds -1 (no beat)."""

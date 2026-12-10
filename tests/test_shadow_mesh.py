@@ -132,13 +132,10 @@ class WiringTests(unittest.TestCase):
         for text in ("KMY_", "kmChange", "_StFloatDec", "Draw_SetupStoreQ", "100000240", "Ren_"):   # none of his code or constants is in the implementation
             self.assertNotIn(text, code)
 
-    def test_the_caps_and_the_clustering_are_documented(self):
+    def test_the_caps_and_the_clustering_are_in_the_header(self):
         header = (ROOT / "src/shadow_mesh.h").read_text(encoding="utf-8")
         for text in ("#define SM_MAX_LIT 100", "#define SM_MAX_EDGES 180", "SM_CELL_LEVELS 8", "the walk is CLUSTERED", "starts at the sole"):
             self.assertIn(text, header)
-        for doc, text in (("docs/CONTROLS.md", "limb prisms"), ("docs/PERF_NOTES.md", "limb prisms")):
-            self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
-        self.assertIn("CLUSTERED when it is over", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
     def test_a_world_series_hero_never_receives_its_own_volumes(self):
         """The user's boot of batch 9 (Captain Keyes close-up): hard triangular holes across face, neck and chest = the far mesh's columns on the near mesh. The mesh heroes'

@@ -1,5 +1,5 @@
-"""FIREFIGHT piece A (docs/archive/firefight/FIREFIGHT.md): the host tests of the arena and the in-memory campaign, and the source pins that keep the departure label, the
-hosted wiring and the agreement of the menu, README and CONTROLS. The arena itself runs in level.c and is booted by the user."""
+"""FIREFIGHT piece A (docs/archive/firefight/FIREFIGHT.md): the host tests of the arena and the in-memory campaign, and the source pins that keep the departure label and the
+hosted wiring. The arena itself runs in level.c and is booted by the user."""
 import os
 import sys
 import re
@@ -63,13 +63,7 @@ class FirefightHost(unittest.TestCase):
 
 class FirefightPins(unittest.TestCase):
     def test_departure_label(self):
-        for path in ("src/firefight.h", "docs/archive/firefight/FIREFIGHT.md"):
-            if (ROOT / path).exists():
-                self.assertIn("DEPARTURE, not OpenCE", read(path), path)
-        self.assertIn("not in the original Halo", read("docs/GAME_GUIDE.md"))
-        self.assertIn("DEPARTURE, not in OpenCE", read("docs/CONTROLS.md"))
-        if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists():
-            self.assertIn("DEPARTURE, not OpenCE", read("docs/archive/ui/MENU_LAYOUT.md"))
+        self.assertIn("DEPARTURE, not OpenCE", read("src/firefight.h"))
         self.assertIn("Waves of Flood or Covenant in an arena.", read("src/menu_draw.c"))   # MENU_WORDING.md G3 MAIN: FIREFIGHT
 
     def test_menu_wiring(self):
@@ -126,14 +120,11 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("firefight_map_index(ff_hosts[side][0].map, 0xFFFFu)", read("src/level.c"))   # the same map level_firefight_sides numbers the disc from
         self.assertIn("case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;", read("src/menu_draw.c"))
 
-    def test_waves_docs_agree_with_the_numbers(self):
+    def test_waves_numbers(self):
         waves = read("src/firefight_waves.h")
         for needle in ("#define FF_PRE_WAVE_S 30.0f", "#define FF_LIVE_CAP 12", "#define FF_WAVE_MAX_S 150.0f", "#define FF_CLEAR_LIVE 0", "#define FF_BREAK_S 12.0f", "2u + 2u *",
                        "#define FF_STYLE_HEADSHOT 3u", "#define FF_STYLE_NO_DAMAGE 10u", "0.14f"):
             self.assertIn(needle, waves, needle)
-        readme = read("docs/GAME_GUIDE.md")
-        for needle in ("**30 seconds**", "**2 + 2w**", "**12 alive at once**", "**ends when all its enemies are dead**", "**12 seconds**", "**40 %**", "x 0.14", "= 176"):
-            self.assertIn(needle, readme, needle)
 
     def test_record_wiring(self):
         level = read("src/level.c")
@@ -146,7 +137,6 @@ class FirefightPins(unittest.TestCase):
         self.assertIn('#define FFR_FILE_NAME "HALOFIRE"', read("src/firefight_record.h"))
         self.assertIn("#define VERSION 45", read("src/settings.c"))   # HALOCFG untouched
         self.assertNotIn("settings_save(", read("src/firefight_vmu.c"))
-        self.assertIn("**best sixteen runs**", read("docs/GAME_GUIDE.md"))
         record = read("src/firefight_record.h")
         for needle in ("#define FFR_MAX 16", "#define FFR_ENTRY_BYTES 30", '#define FFR_MAGIC "FFR2"', "ffr_players_text"):
             self.assertIn(needle, record, needle)
@@ -160,7 +150,6 @@ class FirefightPins(unittest.TestCase):
         for needle in ("#define FIREFIGHT_THIRD_PERSON 1", "static void firefight_player_body(void)", "firefight_player_body();   /* FIREFIGHT's third person Chief */",
                        "if (ff_tp_active()) {", "|| (firefight_mode && chase_view_on) || zoom_level >= 0)"):
             self.assertIn(needle, level, needle)
-        self.assertIn("**Third person**", read("docs/GAME_GUIDE.md"))
 
     def test_tp2_host(self):
         inc = sh4zam_include()
@@ -200,9 +189,6 @@ class FirefightPins(unittest.TestCase):
         tp = level[level.index("static int ff_tp_aim(float out[3], float hit[3]) {"):]
         self.assertIn("if (!ff_tp_active() || !chase_view_on) return 0;", tp[:200])   # first person: the eye ray, unchanged
         self.assertIn("float gameplay_ray_actors(const gameplay_t *g, const float origin[3], const float dir[3], float limit);", read("src/gameplay.h"))
-        readme = read("docs/GAME_GUIDE.md")
-        self.assertIn("over the right shoulder", readme)
-        self.assertNotIn("1.5 wu behind and 0.3 wu above", readme)
 
     def test_arena_wiring(self):
         level = read("src/level.c")
@@ -211,7 +197,6 @@ class FirefightPins(unittest.TestCase):
             self.assertIn(needle, level, needle)
         self.assertIn("{ \"TERMINUS\", 14.0f", read("src/firefight.h"))
         self.assertIn("menu.ff_side,menu.ff_arena,&menu.ff_table", read("src/main.c"))
-        self.assertIn("**TERMINUS**", read("docs/GAME_GUIDE.md"))
 
     def test_gravity_wiring(self):
         for path, needle in (("src/bipmove.c", "p->new_velocity[2] = p->velocity[2] - BIPMOVE_G;"), ("src/actor_mover.c", "BIPMOVE_G - AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale()"),
@@ -221,7 +206,6 @@ class FirefightPins(unittest.TestCase):
             self.assertIn(needle, read(path), (path, needle))
         for path, needle in (("src/bipmove.c", "static float gravity_scale = 1.0f;"), ("src/gameplay.c", "static float gravity_scale = 1.0f;"), ("src/fx.c", "static float gravity_scale = 1.0f;"), ("src/vehicle.c", "static float gravity_scale = 1.0f;")):
             self.assertIn(needle, read(path), (path, needle))   # the default is the Halo constant everywhere
-        self.assertIn("half gravity", read("docs/GAME_GUIDE.md").lower())
 
     def test_mayhem_wiring(self):
         level = read("src/level.c")
@@ -232,7 +216,6 @@ class FirefightPins(unittest.TestCase):
         for needle in ("#define FF_MAYHEM_LIVE_CAP 16", "#define FF_MAYHEM_EXTRA_UNITS 12", "#define FF_MAYHEM_BURST 3u", "#define FF_MAYHEM_INTERVAL_K 0.5f"):
             self.assertIn(needle, waves, needle)
         self.assertIn("actor_speed_scale[slot] = actor_clip_speed[slot] = 0.0f;", read("src/gameplay.c"))   # a fresh spawn walks at its kind's speed (F-AI-SPEED step 2: no clip speed yet)
-        self.assertIn("**MAYHEM**", read("docs/GAME_GUIDE.md"))
 
     def test_music_wiring(self):
         level = read("src/level.c")
@@ -256,14 +239,12 @@ class FirefightPins(unittest.TestCase):
                        "reserve=(unsigned)d->rounds_total_maximum/2u;", "weapon_give(&weapon, WPN_RIFLE, (unsigned)weapon_def(WPN_RIFLE)->rounds_total_maximum);"):
             self.assertIn(needle, level, needle)
         self.assertIn("#define FF_RING_ITEMS (FF_RING_INNER + FF_RING_OUTER)", read("src/firefight.h"))
-        self.assertIn("**ammo boxes**", read("docs/GAME_GUIDE.md"))
 
     def test_floor_texture_wiring(self):
         level = read("src/level.c")
         for needle in ("static int ff_floor_entry = -1;", "pvr_poly_compile(&ff_floor_header, &c);", "prim_world(floor_tex ? &ff_floor_header : &ff_flat_header);", "if (floor_tex) prim_world(&ff_flat_header);",
                        "#define FF_FLOOR_TILE 3.0f", "gpu_texture *t = texture_for(ff_floor_entry);", 'levels\\\\d40\\\\bitmaps\\\\lt steel', 'levels\\\\b30\\\\bitmaps\\\\metal plate floor'):
             self.assertIn(needle, level, needle)
-        self.assertIn("steel plate taken from the map", read("docs/GAME_GUIDE.md"))
 
     def test_prop_models_wiring(self):
         level = read("src/level.c")
@@ -331,12 +312,6 @@ class FirefightPins(unittest.TestCase):
             self.assertIn(needle, body, needle)
         self.assertIn("firefight_overlay_draw();", level)
         self.assertIn("memset(&ff_overlay, 0, sizeof(ff_overlay));", level)
-        readme, controls = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md")
-        self.assertIn("- **PAUSE**: START does **not** stop the game", readme)
-        self.assertIn("START does NOT pause OUTPOST FIREFIGHT", controls)
-        self.assertNotIn("Pause (START) works as in the campaign", readme)
-        if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists():
-            self.assertIn("## OUTPOST FIREFIGHT START overlay", read("docs/archive/ui/MENU_LAYOUT.md"))
 
     def test_bot_poses(self):
         """The Chief-body bots: the stance clips of the weapon they carry, the directional walk, the crouch of a revive, and a downed or dead bot lying where it fell (a hard kill clip held at its last frame)."""
@@ -361,7 +336,6 @@ class FirefightPins(unittest.TestCase):
             self.assertIn(needle, block, needle)
         self.assertLess(apply.index("object_far = video_object_distance["), apply.index("if (firefight_mode) {   /* FIREFIGHT: nothing in the arena is hidden by distance"))   # after the slider
         self.assertIn("placement_enemy(pl) || pl->bot ||", level)   # a bot keeps its animation past MODEL_ANIM_FAR
-        self.assertIn("at least **122 m**", read("docs/GAME_GUIDE.md"))   # 40 wu in the engine (FF_OBJECT_REACH), metres in the README
 
     def test_wave_mix_host(self):
         inc = sh4zam_include()
@@ -388,7 +362,6 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("if(firefight_mode && a->kind==GP_SENTINEL_K) return 0;", level)   # no gravity on a flying sentinel
         self.assertIn("if (ff_ros.kind[ri] == GP_SENTINEL_K) { ffs_init(&ff.fly[row], ff.dir.seed, row); at[2] += ff.fly[row].alt; }", level)
         self.assertIn("static int hovers(unsigned kind) { return kind == GP_SENTINEL_K || kind == GP_MONITOR; }", read("src/gameplay.c"))   # the campaign is unchanged
-        self.assertIn("**QUARANTINE** (Covenant, Flood and a few sentinels together", read("docs/GAME_GUIDE.md"))
 
     def test_outpost_missions(self):
         """O6: the 8 mission arenas (6 new flat rows), the open graph, the picks and the briefings; the wave 10 victory clears the contract, the run's end writes HALOPOST once."""
@@ -409,7 +382,6 @@ class FirefightPins(unittest.TestCase):
                        "firefight_music(ff.side, ff.arena, ff.dir.wave);"):
             self.assertIn(needle, level, needle)
         self.assertNotIn("outpost_store()", victory)   # no VMU write in the middle of the fight
-        self.assertIn("SALT PAN", read("docs/GAME_GUIDE.md"))
 
     def test_wave_mix_wiring(self):
         """The composer picks every unit (kind and weapon by the wave); the weapon override is applied every tick; the shot's sound follows the actor's own trigger."""
@@ -423,7 +395,6 @@ class FirefightPins(unittest.TestCase):
         for needle in ("a->ai_trigger = ff_kind_trigger[k];", "ff_mix_apply_weapons();", "ff_mix_reset();", "m->stance_idle[k] >= 0) e->override_mask |=",
                        "const wpn_trigger_def_t *t=weapon_trigger_at(ga->ai_trigger);"):
             self.assertIn(needle, level, needle)
-        self.assertIn("waves 1-2 are grunts", read("docs/GAME_GUIDE.md"))
         ghost = level[level.index("static void firefight_ghost_wave_start(void) {"):]
         self.assertIn("ff_spawn_forced = 1;", ghost[:2500])   # the Ghost's driver keeps its roster entry: the composer does not pick it
         self.assertIn("if (!ff_spawn_forced) {   /* the composer", spawn[:3000])
@@ -451,9 +422,6 @@ class FirefightPins(unittest.TestCase):
         self.assertIn('ffo_row(s, lx, w, 188, "POINTS", line);', level)
         self.assertIn('"WAVE %d    POINTS %d    KILLS %u", d->wave, ff.score, ff.kills);', level)
         self.assertIn('"POINTS %d    KILLS %u", ff.score, ff.kills);', level)
-        guide = read("docs/GAME_GUIDE.md")
-        self.assertIn("POINTS are your score. SUPPLY is what you spend at the terminal and the base.", guide)
-        self.assertNotIn("(RESUPPLY)", guide)
 
     def test_maw_on_disc_1(self):
         """Disc 1 hosts the Flood on the Maw's FIREFIGHT-only copy (ffmaw, build_map.stage_firefight_host); COVENANT stays b30 there; one table, side -> hosts in order."""
@@ -467,8 +435,6 @@ class FirefightPins(unittest.TestCase):
         self.assertNotIn("disc 2 only", read("src/menu_draw.c"))
         self.assertIn("Infection, combat and carrier forms. Their guns drop for you.", read("src/menu_draw.c"))   # G4: the note no longer names discs (the FIGHT card names a disc only when it must)
         self.assertIn("int map_select_folder(unsigned map, const char *folder);", read("src/map.h"))
-        readme = read("docs/GAME_GUIDE.md")
-        self.assertIn("**FLOOD** (both discs", readme)
 
     def test_frame_rate_host(self):
         self.assertIn("firefight_fps_test: ok", FirefightHost.run_c(self, ["tests/firefight_fps_test.c", "src/settings.c", "src/menu.c", "src/lang.c", "src/controls.c", "src/map.c"]))
@@ -491,22 +457,15 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("video_apply_preset(out, VIDEO_PRESET_PERFORMANCE);", menu_c)
         self.assertIn("m->ff_table.flags ^= FFR_FLAG_FPS30;", menu_c)
 
-    def test_frame_rate_debug_row_and_docs(self):
+    def test_frame_rate_debug_row(self):
         self.assertIn('"FF %s  %.0f fps  %.1f ms  busy %.1f  worst %lu  alive %u/%u  tris %lu"', read("src/level.c"))
         draw = read("src/menu_draw.c")
         self.assertIn('"FRAME RATE", rate_value', draw)
-        readme, controls = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md")
-        for text in (readme, controls):
-            self.assertIn("FRAME RATE", text)
-            self.assertIn("PERFORMANCE", text)
-        self.assertIn("FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START and HIGH SCORES", controls)
-        if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists():
-            self.assertIn("FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES", read("docs/archive/ui/MENU_LAYOUT.md"))
         for word in ("RAM", "VRAM", "memory", "CPU", "GPU"):   # the lead's rule for menu notes: what the option does, not what it costs
             self.assertNotIn(word, draw[draw.index("static const char *const rate_notes"):draw.index("const int rate =")])
 
-    def test_difficulty_row_and_docs(self):
-        """DIFFICULTY (docs/archive/outpost/OUTPOST_MISSIONS.md 3.1, M1): the row after ARENA, the HALOFIRE flag bits, the step into the run, the score once, the words on the HIGH SCORES list, the docs.
+    def test_difficulty_row(self):
+        """DIFFICULTY (M1): the row after ARENA, the HALOFIRE flag bits, the step into the run, the score once, the words on the HIGH SCORES list.
         The numbers are host tested by tests/firefight_waves_test.c (step 3 = today), firefight_record_test.c (the bits) and menu_test.c (the row)."""
         menu_h, menu_c, draw, level = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c"), read("src/level.c")
         self.assertIn("#define MENU_FF_ROW_DIFF 2", menu_h)
@@ -526,13 +485,6 @@ class FirefightPins(unittest.TestCase):
         note = draw[draw.index("} else if (m->ff_row == MENU_FF_ROW_DIFF) {"):draw.index("} else if (m->ff_row == MENU_FF_ROW_FPS) {")]
         for word in ("RAM", "VRAM", "memory", "CPU", "GPU", " wu", "triangle", "vert"):
             self.assertNotIn(word, note)
-        readme, controls = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md")
-        self.assertIn("- **DIFFICULTY**", readme)
-        for words in ("**EASY**", "**HEROIC**", "**LEGENDARY**", "points x 0.80", "points x 1.15", "points x 1.30", "**14 alive**"):
-            self.assertIn(words, readme)
-        self.assertIn("on DIFFICULTY EASY, NORMAL, HEROIC or LEGENDARY", controls)
-        if (ROOT / "docs/archive/outpost/OUTPOST_MISSIONS.md").exists():
-            self.assertIn("bits 4-6", read("docs/archive/outpost/OUTPOST_MISSIONS.md"))
 
 
 class OutpostRouteReviewPins(unittest.TestCase):

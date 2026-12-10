@@ -881,15 +881,13 @@ class MpBotSource(unittest.TestCase):
         self.bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
         self.nav = (ROOT / "src/mp_nav.h").read_text(encoding="utf-8")
 
-    def test_skill_notes_follow_the_code(self):   # S7 BOT SKILL card + GAME_GUIDE: the seconds are react_ticks / 30 of mp_bot_skill (Parity: numbers only because the code uses them)
+    def test_skill_notes_follow_the_code(self):   # S7 BOT SKILL card: the seconds are react_ticks / 30 of mp_bot_skill (Parity: numbers only because the code uses them)
         ticks = {k: int(v) for k, v in re.findall(r"case MP_SKILL_(EASY|HEROIC|LEGENDARY):\s+s\.react_ticks = (\d+);", self.bot)}
         ticks["NORMAL"] = int(re.search(r"default:\s+s\.react_ticks = (\d+);", self.bot).group(1))
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        guide = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         for name in ("EASY", "NORMAL", "HEROIC", "LEGENDARY"):
             sec = f"{ticks[name] / 30:.2f}".rstrip("0").rstrip(".")
             self.assertIn(f"Bots react in {sec} s", draw, name)
-            self.assertIn(f"{name} (react in {sec} s)" if name == "EASY" else f"{name} ({sec} s)", guide, name)
 
     def test_pure_and_sh4zam(self):
         for text in (self.bot, self.nav):

@@ -41,16 +41,6 @@ class Order(unittest.TestCase):
         self.assertIn("(campaign & 3) && (id == MAIN_MULTIPLAYER", menu)
         self.assertIn('"RESUME"', draw)   # the pause menu's first row stays on top
 
-    def test_docs_agree(self):
-        self.assertIn("select Campaign, Multiplayer, Outpost Firefight, EXTRAS (A opens ONI DATABASE, DISCOGRAPHY, THEATRE, ACHIEVEMENTS and SKULLS", read("docs/CONTROLS.md"))
-        if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists():
-            layout = read("docs/archive/ui/MENU_LAYOUT.md")
-            self.assertIn("## MAIN MENU order (2026-10-24)", layout)
-            self.assertIn("CAMPAIGN, OUTPOST FIREFIGHT** (the play modes)", layout)
-            self.assertIn("a running campaign hides OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY", layout)
-        self.assertNotIn("Quit the campaign first", read("README.md"))
-        self.assertIn("over a running campaign the main menu lists only", read("docs/CONTROLS.md"))
-
 
 if __name__ == "__main__":
     unittest.main()

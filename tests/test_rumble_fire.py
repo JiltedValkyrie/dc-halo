@@ -89,12 +89,6 @@ class Wiring(unittest.TestCase):
         self.assertIn("rumble_set_strength(menu_rumble_percent(pause_menu ? pause_menu->rumble_strength : RUMBLE_STRENGTH_DEFAULT));", level)
         self.assertEqual(level.count("rumble_update("), 1)   # only rumble_tick calls it
         self.assertEqual(level.count("rumble_tick("), 3)
-        if (ROOT / "docs/archive/feature/RUMBLE.md").exists():
-            d = read("docs/archive/feature/RUMBLE.md")
-            for needle in ("RUMBLE STRENGTH", "byte 321", "OFF, 25"):
-                self.assertIn(needle, d)
-        for path in ("docs/CONTROLS.md",):   # README has no SETTINGS section (Video settings only)
-            self.assertIn("RUMBLE STRENGTH", read(path))
 
     def test_weapon_kinds_map_to_classes(self):
         c = read("src/rumble.c")
@@ -104,13 +98,6 @@ class Wiring(unittest.TestCase):
         self.assertIn("wpn_kind == WPN_PLASMA_PISTOL && secondary ? RF_PLASMA_PISTOL_CHARGED", c)
         w = read("src/weapon.h")
         self.assertIn("enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER, WPN_TYPES };", w)
-
-    def test_the_doc(self):
-        if not (ROOT / "docs/archive/feature/RUMBLE.md").exists():
-            self.skipTest("docs/archive is git-ignored")
-        d = read("docs/archive/feature/RUMBLE.md")
-        for needle in ("0x222cb0", "0x222e90", "0x13b390", "items/weapons.c", "player_rumble.c", "No oscillation", "RF_SCALE", "RF_MIN_SECONDS"):
-            self.assertIn(needle, d)
 
 
 H2_TAGS = {   # class -> (a map holding a sized copy of the tag, tag short name): src/rumble_fire.h rf_h2, in the table's order

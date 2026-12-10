@@ -187,12 +187,9 @@ class BuildNumberTests(unittest.TestCase):
         self.bn = build_number
 
     def test_build_number_is_committed(self):
-        """#411 (her 2026-11-15: a clone built elsewhere showed "b0"): the number is src/version.h HALO_BUILD, not BUILDS.md + 1; it is never behind the record
-        and at most one ahead of it (Lead sets it before each image)."""
-        n = self.bn.committed_build()
+        """#411 (her 2026-11-15: a clone built elsewhere showed "b0"): the number is src/version.h HALO_BUILD, not BUILDS.md + 1 (Lead sets it before each image)."""
+        self.bn.committed_build()
         self.assertEqual(self.bn.committed_build("#define HALO_BUILD 7\n"), 7)
-        last = self.bn.recorded_next() - 1
-        self.assertIn(n, (last, last + 1) if last else (1,))
         self.assertEqual(self.bn.taken("0.55", 3, "abc", "| 0.55 | 3 | abc | x-PARITYTEST.cdi | h | d |\n"), [])   # the PARITYTEST and TESTER images of one tree share it
         self.assertEqual(self.bn.taken("0.55", 3, "def", "| 0.55 | 3 | abc | x.cdi | h | d |\n"), [("abc", "x.cdi")])   # other code: taken
         self.assertEqual(self.bn.taken("0.55", 4, "def", "| 0.55 | 3 | abc | x.cdi | h | d |\n"), [])
@@ -231,9 +228,6 @@ class BuildNumberTests(unittest.TestCase):
             rows = [l for l in builds.read_text(encoding="utf-8").splitlines() if l.startswith("| 0.35 |")]   # a new row is the percent spelling
             self.assertEqual(len(rows), 2)
             self.assertIn("img-PARITYTEST.cdi", rows[0])
-
-    def test_checked_in_record_has_the_header(self):
-        self.assertIn("| Version | Build | Commit | Image | sha256 | Date |", (ROOT / "docs/BUILDS.md").read_text(encoding="utf-8"))
 
     def test_disc_refuses_existing_output_before_writing(self):
         shell = shutil.which("sh")

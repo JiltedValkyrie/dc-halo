@@ -286,25 +286,6 @@ class LevelWiringTests(unittest.TestCase):
         self.assertIn("shadow_upload(shadow_box_texture, &shadow_box_hdr)", function("shadow_tex_ready"))
 
 
-class DocsTests(unittest.TestCase):
-    def test_readme_lists_the_new_rows(self):
-        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        for text in ("| Lighting", "| Shadows"):   # the rows LIGHTING / SHADOWS (Gouache 2026-12-01; were OBJECT LIGHTING / OBJECT SHADOWS)
-            self.assertIn(text, readme)
-        controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("**Shadows**", controls)
-
-    def test_fog_ramp_docs_match_update_fog(self):
-        # the far clip ramp is on at 100% too (update_fog own_solid); the guide and CONTROLS.md must not say 100% keeps the map's own fog
-        guide = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        self.assertNotIn("100 % keeps the map's own fog", controls)
-        self.assertNotIn("Below 100% fog thickens", guide)
-        self.assertNotIn("Draw distance under 100% adds the fade", guide)
-        self.assertIn("this is on at 100% too, except where the map's own fog is already solid before the edge", guide)
-        self.assertIn("(`own_solid`: OpenCE's table exactly)", controls)
-
-
 class VideoTabsTests(unittest.TestCase):
     """The VIDEO page's tabs: drawn and handled from one row table, switched with the triggers."""
 

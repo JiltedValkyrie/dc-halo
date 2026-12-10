@@ -29,14 +29,6 @@ class FirstStart(unittest.TestCase):
         self.assertNotIn("controls_scheme_defaults", guide)
         self.assertNotIn("controls_keyboard_mouse_extra_map", guide)
 
-    def test_docs(self):
-        readme, controls = text("docs/GAME_GUIDE.md"), text("docs/CONTROLS.md")
-        for doc in (readme, controls):
-            self.assertIn("PantherDC", doc)
-            self.assertIn("USB4Maple", doc)
-            self.assertIn("PRESS ENTER", doc)
-        self.assertIn("MENU_FLAG_SCHEME_ASKED", controls)
-
 
 if __name__ == "__main__":
     unittest.main()

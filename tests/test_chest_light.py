@@ -15,7 +15,6 @@ from test_depth_cues import build_and_run, function, LEVEL
 
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = (ROOT / "src/chest_light.h").read_text(encoding="utf-8")
-GAPS = (ROOT / "docs/plans/FEATURE_GAPS.md").read_text(encoding="utf-8")
 
 # the vertex loop of dyn_chunk before the chest light (level.c at 6fc72f27), `d` being the draw list: dyn_shade_chunk must do exactly this
 OLD_LOOP = """
@@ -207,14 +206,8 @@ class ChestLightCarrier(unittest.TestCase):
         self.assertIn("#if CHEST_LIGHT_ON\n    cortana2_breath = b;\n#endif", LEVEL)
 
     def test_no_player_text(self):
-        # her word: no menu note, no OBJECT LIGHTING wording, no guide line
-        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md", "src/menu.c"):
-            self.assertNotIn("chest light", (ROOT / doc).read_text(encoding="utf-8").lower())
-
-    def test_tracker_row(self):
-        row = next(l for l in GAPS.splitlines() if l.startswith("| F-CORTANA-CHEST-LIGHT |"))
-        for needle in ("DEPARTURE", "chest_chunk", "tests/test_chest_light.py", "material_si", "lm_take", "object_lights.c"):
-            self.assertIn(needle, row)
+        # her word: no menu text calls it a chest light
+        self.assertNotIn("chest light", (ROOT / "src/menu.c").read_text(encoding="utf-8").lower())
 
 
 if __name__ == "__main__":

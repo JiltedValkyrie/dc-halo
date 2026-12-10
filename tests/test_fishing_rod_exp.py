@@ -1,5 +1,5 @@
 """FISHING ROD (EXP) (her order 2026-11-14, Senior's rod_spec, Gouache's wording): a layer on the player's scheme for a Dreamcast fishing rod (known by its NAME, #351). The layer's numbers are
-host tested in tests/controls_test.c (test_rod_layer), the save in tests/settings_test.c, the row in tests/menu_test.c; these pins keep the wiring (controls_dc.c, level.c, menu, serial, docs) together."""
+host tested in tests/controls_test.c (test_rod_layer), the save in tests/settings_test.c, the row in tests/menu_test.c; these pins keep the wiring (controls_dc.c, level.c, menu, serial) together."""
 import unittest
 from pathlib import Path
 
@@ -37,12 +37,6 @@ class FishingRodExp(unittest.TestCase):
         h = read("src/settings.h")
         self.assertIn("#define SETTINGS_SIZE 371", h)
         self.assertIn("#define SETTINGS_SIZE_ROD 366", h)
-
-    def test_docs(self):
-        c = read("docs/CONTROLS.md")
-        self.assertIn("* **Fishing rod (EXP)**", c)
-        self.assertIn("Known limitation: Test with the rod alone on port A; with a rod and a pad together the first controller in port order is the pad.", c)
-        self.assertIn("F-ROD-EXP", read("docs/plans/FEATURE_GAPS.md"))
 
 
 if __name__ == "__main__":

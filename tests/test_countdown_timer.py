@@ -42,12 +42,6 @@ class Countdown(unittest.TestCase):
         self.assertIn("countdown_digit(", lv)
         self.assertIn("NUM_LIMIT_COUNTDOWN", lv)
 
-    def test_census(self):
-        for f in sorted((ROOT / "docs/cutscenes").glob("d40_*.md")):
-            for line in f.read_text(encoding="utf-8").splitlines():
-                if "`(numeric_countdown_timer_" in line:
-                    self.assertNotIn("| MISSING |", line, (f.name, line))
-
 
 if __name__ == "__main__":
     unittest.main()

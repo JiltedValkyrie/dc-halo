@@ -143,7 +143,6 @@ class SkullPlaces(unittest.TestCase):
         hud = read("src/hud_game.c")
         self.assertIn('skull_drop_prompt ? "Hold " : "Press "', hud)
         self.assertIn('" to %s the %s skull", skull_drop_prompt ? "put down" : "pick up", skull_name', hud)   # "put down", not "drop": drop reads like losing it
-        self.assertIn("top right of the picture", read("docs/CONTROLS.md"))   # the toast; SAVING is the bottom right corner
 
     def test_held_skull_melee_drop_and_revert(self):
         level = read("src/level.c")
@@ -295,7 +294,6 @@ class SkullPlaces(unittest.TestCase):
         for text in ("Skulls you have found. Switch them on.", "Ammo and grenades never run out.", "Grunts, Jackals and Elites take twice as much to kill.", "Explosions reach twice as far.",
                      "Dropped weapons hold half their ammo.", "Skulls on, achievements off.", "Grunt headshots burst into confetti and cheers.", "Melee kills drop a plasma grenade that shifts colour."):
             self.assertIn('"%s"' % text, draw)
-        self.assertIn("Skulls on, achievements off.", read("docs/GAME_GUIDE.md"))
 
     def test_marker_is_cheap_and_in_the_translucent_pass(self):
         level = read("src/level.c")

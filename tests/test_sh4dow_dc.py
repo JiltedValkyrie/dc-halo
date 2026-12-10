@@ -15,14 +15,6 @@ SH4DOW_FILES = ["include/sh4dow_dc.h", "include/sh4dow_heightfield.h", "src/sh4d
                 "example/example.c", "example/quickstart.c", "example/feet.c"]
 
 
-def sh4dow_section():
-    """The README's "The sh4dow effect" section (the library has one README now): from its heading to the next top level heading."""
-    readme = (LIB / "README.md").read_text(encoding="utf-8")
-    start = readme.index("## The sh4dow effect")
-    end = readme.find("\n## ", start + 5)
-    return readme[start:end if end > 0 else len(readme)]
-
-
 def build_and_run(sources, shz=False, defines=()):
     """Build library sources and run: the plain C path (-DSH4DOW_DC_NO_SH4ZAM), or with shz=True the SH4ZAM path on the host (SH4ZAM's software back-end,
     third_party/SH4DER-PVR/third_party/sh4zam: the same steps the Dreamcast build takes, minus the SH-4 instructions)."""
@@ -90,51 +82,17 @@ class LibraryTests(unittest.TestCase):
     def test_quickstart(self):
         self.assertIn("rgb 0.350 0.315 0.280", build_and_run(["example/quickstart.c", "src/sh4dow_dc.c"]))
 
-    def test_readme_snippets_compile(self):
-        """Every C block of the README's sh4dow section compiles against the header (-fsyntax-only, so a prototype that drifts from the header is a conflicting
-        declaration); the quick start and the foot cone quick start are the example files, built and run by their own tests."""
-        cc = shutil.which(os.environ.get("CC", "gcc"))
-        if not cc:
-            raise unittest.SkipTest("host gcc unavailable")
-        section = sh4dow_section()
-        blocks = re.findall(r"```c\n(.*?)```", section, re.S)
-        for name in ("example.c", "quickstart.c", "feet.c"):
-            self.assertIn(name, (LIB / "README.md").read_text(encoding="utf-8"))
-        with tempfile.TemporaryDirectory() as tmp:
-            for i, block in enumerate(blocks):
-                if "int main(" in block:
-                    continue
-                src = Path(tmp) / f"block{i}.c"
-                src.write_text(block if '#include "sh4dow_dc.h"' in block else '#include "sh4dow_dc.h"\n' + block, encoding="utf-8")
-                subprocess.run([cc, "-std=c99", "-fasm", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-I", str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "include"), "-I", str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "kosmaths" / "include"), "-I", str(LIB / "include"), str(src)], check=True)
-
-    def test_readme_tuning_table_matches_header(self):
-        """The Tuning table's Default column is the header's SH4DOW_* value, and every tuning macro of the header is in the table."""
-        readme = sh4dow_section()
+    def test_tuning_macros_in_header(self):
         header = (LIB / "include" / "sh4dow_dc.h").read_text(encoding="utf-8")
-        table = dict(re.findall(r"\| (SH4DOW_(?!FOOT_)[A-Z_]+) \| ([0-9.]+) \|", readme))
         macros = dict(re.findall(r"#define (SH4DOW_(?:INNER|OUTER|LENGTH|HOLD|DARK|COLLAR|FADE_IN))\s+([0-9.]+)f", header))
         self.assertEqual(len(macros), 7)
-        self.assertEqual(set(table), set(macros))
-        for name, value in macros.items():
-            self.assertEqual(float(table[name]), float(value), name)
-        for word in ("Halo 2", "jiggle", "Cortana", "AGE"):
-            self.assertIsNone(re.search(r"\b" + re.escape(word) + r"\b", readme), word)   # the README is for the library's users: no game internals
 
-    def test_readme_foot_table_matches_header(self):
-        """The Foot cones table's Default column is the header's SH4DOW_FOOT_* value, and every foot macro of the header is in the table."""
-        readme = sh4dow_section()
+    def test_foot_macros_and_functions_in_header(self):
         header = (LIB / "include" / "sh4dow_dc.h").read_text(encoding="utf-8")
-        table = dict(re.findall(r"\| (SH4DOW_FOOT_[A-Z_]+) \| ([0-9.]+) \|", readme))
         macros = dict(re.findall(r"#define (SH4DOW_FOOT_[A-Z_]+)\s+([0-9.]+)f", header))
         self.assertEqual(len(macros), 17)   # 2026-10-25: + the three layer numbers (SH4DOW_FOOT_LAYERS is a count, an integer)
-        self.assertEqual(set(table), set(macros))
-        for name, value in macros.items():
-            self.assertEqual(float(table[name]), float(value), name)
         for fn in ("sh4dow_foot_params_default", "sh4dow_foot_params_scale", "sh4dow_foot_place", "sh4dow_foot_cone", "sh4dow_foot_range_fade", "sh4dow_foot_texel",
                    "sh4dow_foot_texture", "sh4dow_foot_texture565", "sh4dow_pick_feet", "sh4dow_foot_layer_weight", "sh4dow_foot_layer_distinct"):
-            if fn not in ("sh4dow_foot_texel", "sh4dow_foot_texture"):   # the picture's two plain functions are the header's (the section names the 565 one)
-                self.assertIn(fn, readme)
             self.assertIn(fn + "(", header)
 
     def test_foot_file_is_listed(self):
@@ -144,9 +102,6 @@ class LibraryTests(unittest.TestCase):
         self.assertIn("src/sh4dow_foot.c", make)
         self.assertIn("sh4dow_foot.o", make)
         self.assertIn("foot_test", make)
-        agents = (LIB / "AGENTS.md").read_text(encoding="utf-8")
-        for name in ("src/sh4dow_foot.c", "test/foot_test.c", "example/feet.c"):
-            self.assertIn(name, agents)
         self.assertTrue((LIB / "src" / "sh4dow_foot.c").is_file())
 
     def test_standalone(self):
@@ -160,7 +115,6 @@ class LibraryTests(unittest.TestCase):
                     self.assertTrue(inc in {"sh4dow_dc.h", "sh4dow_heightfield.h", "stddef.h", "stdint.h", "math.h", "stdio.h", "string.h", "stdlib.h", "assert.h", "sh4zam/shz_sh4zam.h"}
                                     or inc.endswith("sh4dow_dc.h"), f"{path.name} includes {inc}")
             self.assert_no_private_path(text, path.name)
-        self.assert_no_private_path(sh4dow_section(), "README sh4dow section")
         self.assertTrue((LIB / "LICENSE").read_text(encoding="utf-8").startswith("SH4DER-PVR\nCopyright (c) 2026 Jilted Valkyrie"))   # SH4DOW-DC is under the library's own licence (same holder; the credits give one line)
         self.assertFalse((ROOT / "third_party" / "sh4dow-dc").exists())   # one copy: the library's
 

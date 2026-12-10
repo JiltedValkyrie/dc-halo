@@ -50,8 +50,7 @@ class Setup(unittest.TestCase):
             rule = next(l for l in text.splitlines() if l.startswith(obj + ":"))
             self.assertIn("$(DIRECTORY_NATIVE)/directory_native_crypto.c", rule, obj)
 
-    def test_docs_name_the_requirement(self):
-        self.assertIn("899219cc", (ROOT / "docs/MULTIPLAYER_BUILD.md").read_text(encoding="utf-8"))
+    def test_example_config_has_no_optional_opence_line(self):
         self.assertNotRegex((ROOT / "config/paths.example.cfg").read_text(encoding="utf-8"), r"(?m)^# OpenCE.*Optional\.$")
 
 

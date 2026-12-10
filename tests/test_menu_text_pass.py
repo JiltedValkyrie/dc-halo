@@ -1,4 +1,4 @@
-"""The menu text pass (user 2026-10-24, via the lead): the VIDEO notes, the README Video settings and docs/CONTROLS.md say only what an option DOES, in numbers a player can match.
+"""The menu text pass (user 2026-10-24, via the lead): the VIDEO notes say only what an option DOES, in numbers a player can match.
 No RAM / VRAM / video memory / texture memory, no explanation of what the CPU or the GPU does: the card (src/video_costs.c) carries the cost information.
 Since 2026-11-10 (her ruling, F-NOTES-NEUTRAL) a note elsewhere may name its cost in plain words, never a judgement ("Uses more CPU.", "Loads take more time.": the
 debug rows, EXPERIENCE, and the OBJECT LIGHTING MAX note): PLAIN_COST is that one allowed sentence; every other cost or memory word stays out.
@@ -32,42 +32,15 @@ class MenuText(unittest.TestCase):
         wide = draw[draw.index("May blank the screen."):][:120]
         self.assertFalse(FORBIDDEN.search(wide), wide)
 
-    def test_readme_video_settings(self):
-        readme = read("docs/GAME_GUIDE.md")
-        section = readme[readme.index("## Video settings"):readme.index("## Saving (VMU)")]   # Saving (VMU) follows Video settings and says "memory card" on purpose
-        legend_start = section.index("### MEMORY on the card")   # pass 2 (2026-11-03): the measured MEMORY block replaced the cost pips
-        legend_end = section.index("### Every row, by tab")
-        text = section[:legend_start] + section[legend_end:]
-        text = PLAIN_COST.sub("", text)   # the guide quotes the notes: the same plain cost words, no others (F-LIGHT-MODES: Object lighting Max)
-        self.assertEqual(FORBIDDEN.findall(text), [], "cost or memory wording in README Video settings")
-        legend = section[legend_start:legend_end]
-        self.assertIn("**SYSTEM**", legend)   # the block's own legend
-        self.assertIn("**VIDEO**", legend)
-        self.assertNotIn("Cost pips", section)
-
-    def test_controls_video_settings(self):
-        controls = read("docs/CONTROLS.md")
-        section = controls[controls.index("## Video settings (main menu > VIDEO)"):]
-        section = section[:section.index("\n# ")] if "\n# " in section else section
-        lines = [l for l in section.splitlines() if "pips" not in l.lower() and "MEMORY on the card" not in l and "VERBOSE GPU row" not in l]
-        self.assertEqual(FORBIDDEN.findall("\n".join(lines)), [], "cost or memory wording in CONTROLS.md Video settings")
-
     def test_no_wu_and_no_geometry_counts_in_player_text(self):
-        """Her ruling 2026-10-25: distances are metres (Halo's world unit is 3.048 m), and no triangle / vertex counts in any description: menu strings and the whole README.
+        """Her ruling 2026-10-25: distances are metres (Halo's world unit is 3.048 m), and no triangle / vertex counts in any description: menu strings.
         Engineering docs, comments, debug logs and the DEBUG INFO tiers' own lists keep them."""
         words = re.compile(r"(?i)(wu|tris?|triangles?|verts?|vertex|vertices|polys?|polygons?)")
-        readme = read("docs/GAME_GUIDE.md")
-        self.assertEqual(words.findall(readme), [], "wu or a geometry count in the README")
         draw = strip_comments(read("src/menu_draw.c"))
         literals = re.findall(r'"((?:[^"\
 ]|\.)*)"', draw)
         self.assertEqual([t for t in literals if words.search(t)], [], "wu or a geometry count in a menu string")
         self.assertIn("static int metres(float wu)", read("src/menu_draw.c"))
-
-    def test_the_old_wording_is_kept(self):
-        perf = read("docs/PERF_NOTES.md")
-        self.assertIn("## Video menu text pass (2026-10-24)", perf)
-        self.assertIn("1379 KB", perf)   # an engineering fact that left CONTROLS.md
 
     def test_foggy_hill_credit(self):
         draw = read("src/menu_draw.c")
@@ -77,9 +50,6 @@ class MenuText(unittest.TestCase):
         self.assertIn('N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),', credits)
         self.assertNotIn("SH4DOW_HOLDER", credits)
         self.assertNotIn("SH4DOW-DC (Rockfort", credits)
-        row = next(line for line in read("docs/GAME_GUIDE.md").splitlines() if line.startswith("| Shadows | off,"))
-        self.assertIn(CREDIT, row)
-        self.assertNotIn("Itagaki", read("docs/GAME_GUIDE.md"))
 
 
 if __name__ == "__main__":

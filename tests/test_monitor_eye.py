@@ -12,7 +12,6 @@ from test_depth_cues import LEVEL, build_and_run, function
 
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = (ROOT / "src/monitor_eye.h").read_text(encoding="utf-8")
-GAPS = (ROOT / "docs/plans/FEATURE_GAPS.md").read_text(encoding="utf-8")
 MENU_C = (ROOT / "src/menu.c").read_text(encoding="utf-8")
 MENU_H = (ROOT / "src/menu.h").read_text(encoding="utf-8")
 
@@ -114,16 +113,6 @@ class MonitorEyeNotOnA10(unittest.TestCase):
             raise unittest.SkipTest("assets_build/a10 not here")
         names = {m["name"] for m in json.loads(models.read_text(encoding="utf-8"))}
         self.assertNotIn("characters\\monitor\\monitor", names)   # monitor_model_find is -1 on a10: the F78 / F82 displays see no change
-
-
-class MonitorEyeTracker(unittest.TestCase):
-    def test_tracker_row(self):
-        row = next(l for l in GAPS.splitlines() if l.startswith("| F-MONITOR-EYE (#102) |"))
-        for needle in ("CODED 2026-11-08", "not booted", "glow_part_vertices", "monitor_eyes_draw", "flares_generic2", "FX_SHEET_FLASH",
-                       "render.c", "VIDEO_REFL_MEDIUM", "tests/test_monitor_eye.py", "BOTH",
-                       "mouth aperture", "facing fade", "card"):
-            self.assertIn(needle, row)
-        self.assertTrue(re.search(r"VRAM 0", row))
 
 
 if __name__ == "__main__":

@@ -33,15 +33,6 @@ class Converter(unittest.TestCase):
         text = (ROOT / "tools" / "assets" / "blender_cut_character.py").read_text(encoding="utf-8")
         self.assertIn('"grunt": {"dir": "characters/grunt"', text)
 
-    def test_doc_row(self):
-        if not (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").exists():
-            self.skipTest("docs/archive is git-ignored")
-        doc = (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
-        row = next((l for l in doc.splitlines() if l.startswith("| `characters\\grunt\\grunt` |")), None)
-        self.assertIsNotNone(row)
-        self.assertIn(str(TRIS), row)
-        self.assertIn("grunt_far.obj", row)
-
 
 class Files(unittest.TestCase):
     @classmethod

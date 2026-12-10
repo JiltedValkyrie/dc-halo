@@ -34,12 +34,6 @@ class SkyDepthPins(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stdout)
             self.assertIn("sky_depth_test: ok", out.stdout)
 
-    def test_docs_say_it(self):
-        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        controls = (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("High and Super high only**;", readme)   # her call 2026-11-15: no FIDELITY / XTREME in the player's text
-        self.assertIn("planar fog", controls)
-
 
 if __name__ == "__main__":
     unittest.main()

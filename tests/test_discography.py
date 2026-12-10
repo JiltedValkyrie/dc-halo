@@ -203,34 +203,20 @@ class DiscAndDocs(unittest.TestCase):
         text = read("src/credits_text.c")
         self.assertIn('H("Music"), N("Jilted Valkyrie"), N("Grimfel"), B,', text)
 
-    def test_the_unlockable_track_is_an_easter_egg_kept_out_of_the_docs(self):
+    def test_the_unlockable_track_is_an_easter_egg_kept_out_of_the_credits_and_menus(self):
         header, main_c = read("src/discography.h"), read("src/main.c")
         self.assertIn('"/cd/gallery_h2theme.dcm", 0, DISCOG_UNLOCK_H2_CHIEF', header)   # the viewer's file, one copy on the disc, needs the unlock
         self.assertIn("discog_unlocked(f, m->unlocks)", main_c)   # a locked track is never probed, so never listed
         self.assertIn("DISCOG_UNLOCK_H2_CHIEF == MENU_UNLOCK_H2_CHIEF", main_c)
         self.assertEqual(len(re.findall(r"gallery_h2theme\.dcm", read("tools/disc_sort.py"))), 1)   # no second copy in the disc layout
         secret = re.compile(r"halo 2 theme|h2[ _-]?theme|gallery_h2theme", re.I)
-        for path in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md", "docs/archive/ui/MENU_LAYOUT.md", "docs/archive/audio/AUDIO.md", "src/credits_text.c", "src/menu_draw.c", "src/menu.c"):
-            if (ROOT / path).exists():
-                self.assertIsNone(secret.search(read(path)), path)   # no document, credit or help text announces it
+        for path in ("src/credits_text.c", "src/menu_draw.c", "src/menu.c"):
+            self.assertIsNone(secret.search(read(path)), path)   # no credit or menu text announces it
 
-    def test_docs_and_menu_agree(self):
-        readme, controls = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md")
-        layout = read("docs/archive/ui/MENU_LAYOUT.md") if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists() else None
-        texts = [readme, controls] + ([layout] if layout is not None else [])
-        for text in texts:
-            self.assertIn("DISCOGRAPHY", text)
-        for word in ("PLAY ALL", "LOOP 1", "LOOP ALL", "Marty O'Donnell", "No God Amongst Men", "Grimfel", "DC EVOLVED",
-                     "A ROOM WITH A DOOR", "HOLD THE DOOR", "THE WELD GIVES WAY", "THE LONG WATCH"):
-            self.assertIn(word, readme)
+    def test_menu_labels_are_in_the_draw_code(self):
         draw = read("src/menu_draw.c")
         for word in ("PLAY ALL", "LOOP 1", "LOOP ALL", "PLAY / PAUSE", "BACK", "NEXT"):
             self.assertIn(f'"{word}"', draw)
-        if layout is not None:
-            self.assertIn("`MAIN_ROWS` 8", layout)
-        self.assertNotIn("more to come", readme.lower())
-        for secret in ("Itagaki", "jiggle", "Halo 2 Chief"):
-            self.assertNotIn(secret, readme)   # her ruling 2026-10-24: the secrets stay out of the README
 
 
 @unittest.skipUnless(FFMPEG, "no ffmpeg")

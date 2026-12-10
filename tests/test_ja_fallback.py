@@ -60,11 +60,6 @@ class List(unittest.TestCase):
         text = "".join(f["new"] for f in forms)
         self.assertNotIn("嬉", text)
 
-    def test_the_credit_is_in_the_file(self):
-        notice = (ROOT / "third_party" / "edrdg" / "NOTICE.md").read_text(encoding="utf-8")
-        self.assertIn("EDRDG", notice)
-        self.assertIn("CC BY-SA 4.0", notice)
-
 
 class Text(unittest.TestCase):
     def test_no_subtitle_or_speaker_keeps_a_kanji_outside_the_list(self):

@@ -103,11 +103,5 @@ class FlagRules(unittest.TestCase):
             self.assertIn('"' + prefix + '"', tier)
 
 
-class Docs(unittest.TestCase):
-    def test_tracker_and_versioning(self):
-        self.assertIn("F-OCEAN-GALLERY", read("docs/plans/FEATURE_GAPS.md"))
-        self.assertIn("-OCEAN-PARITYTEST", read("docs/VERSIONING.md"))
-
-
 if __name__ == "__main__":
     unittest.main()

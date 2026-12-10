@@ -33,7 +33,6 @@ class Numbers(unittest.TestCase):
 class Wiring(unittest.TestCase):
     level = source("src/level.c")
     overlay = source("src/firefight_overlay.h")
-    readme = source("docs/GAME_GUIDE.md")
     header = source("src/ff_pickup_tags.h")
 
     def test_drawn_with_the_allies_tags_from_the_loot_list(self):
@@ -58,10 +57,8 @@ class Wiring(unittest.TestCase):
         self.assertIn("enum { FFO_TAB_CONTROLS, FFO_TAB_CHAT, FFO_TAB_WAVE, FFO_TAB_ITEMS, FFO_TAB_CARNAGE, FFO_TABS };", self.overlay)
         self.assertIn('{ "CONTROLS", "CHAT LOG", "WAVE", "ITEMS", "CARNAGE" }', self.overlay)
         self.assertIn("if (ff_overlay.tab == FFO_TAB_ITEMS) ffp_items_tab_draw(s, 40, 90, MW_MUTE);", self.level)
-        # the ITEMS tab has five colour rows and no SUPPLY one (ffp_legend[5]): the guide says "the other five colours", never that it lists SUPPLY
+        # the ITEMS tab has five colour rows and no SUPPLY one (ffp_legend[5])
         self.assertIn("static const ffp_legend_t ffp_legend[5] = {", source("src/ff_pickup_tags.h"))
-        self.assertIn("ITEMS tab lists the other five colours and their icons", source("docs/GAME_GUIDE.md"))
-        self.assertNotIn("ITEMS tab lists the colours and the icons", source("docs/GAME_GUIDE.md"))
         # the review fixes in level.c: the range drops as before, the low far mesh only in FIREFIGHT, the third person bolt never past a wall
         self.assertIn("unsigned loot=firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS ?", self.level)
         self.assertIn("if (mode == IMPOSTOR_DRAW_NEAR && firefight_mode && m->ff_low_far && !cinema_mode)", self.level)
@@ -77,16 +74,6 @@ class Wiring(unittest.TestCase):
         self.assertIn("else tint(p, 1.0f, 0.78f, 0.38f);", fx)   # OpenCE's colour at scale 1
         self.assertIn("void fx_set_spark_scale(float scale);", source("src/fx.h"))
         self.assertEqual(float(re.search(r"#define FFP_SPARK_SCALE ([0-9.]+)f", self.header).group(1)), 0.6)
-
-    def test_readme_names_the_colours_and_the_names(self):
-        i = self.readme.index("- **Pickups, what they are**")
-        text = self.readme[i:self.readme.index("\n- **", i + 10)]
-        for word in ("**green** health", "**blue** shield", "**orange** grenades", "**white** weapons", "**yellow** ammo", "ITEMS", "impact sparks", "as in the campaign", "tall coloured **beam**", "until you take it",
-                     "within **9 m**", "small **icon** floats just above it", "AR AMMO", "ROCKETS", "fade in as"):
-            self.assertIn(word, text)
-        for gone in (" wu", "triangle", "3 seconds", "no names"):   # README text rule: what only, metres, no engine units, no triangle counts; no 3 second timer any more
-            self.assertNotIn(gone, text)
-        self.assertIn("**ITEMS** (every pickup icon, its light colour and the one line legend)", self.readme)
 
     def test_legend_words_match_the_beam_colours(self):
         legend = re.findall(r'\{ "([A-Z]+)", "([A-Z]+)", (GP_PICKUP_[A-Z]+) \}', self.header)

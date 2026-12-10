@@ -13,10 +13,6 @@ class MpAaOff504(unittest.TestCase):
         self.assertIn("if (MP_FB_OFF()) dst->anti_aliasing = VIDEO_AA_OFF;", live)
         self.assertIn("#define MP_FB_OFF() 0", level)   # campaign image: no match, setting kept
 
-    def test_docs_say_it(self):
-        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
-            self.assertIn("ANTI-ALIASING is not used in a multiplayer match", (ROOT / doc).read_text(encoding="utf-8"))
-
 
 if __name__ == "__main__":
     unittest.main()

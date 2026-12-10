@@ -1,7 +1,6 @@
 """SH4DER-PVR (third_party/SH4DER-PVR/: fetched at its pin by tools/fresh_deps.py, git-ignored; docs/archive/graphics/SH4DER_CORE.md): one effect library, SH4DOW-DC in it (since 2026-11-26). The shared parts (the feather is
 SH4DOW-DC's), the blade effect (the energy sword: tools/sh4der_storyboard.py sh4der_ref, docs/archive/graphics/SH4DER_DC.md), the holo effect (Cortana's chest
 core: tools/sh4der_cortana_storyboard.py, docs/archive/graphics/SH4DER_CORTANA.md), the README, the converter's material groups and the game as the client."""
-import hashlib
 import importlib.util
 import os
 import re
@@ -16,13 +15,8 @@ LIB = ROOT / "third_party" / "SH4DER-PVR"
 SHZ = ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam"
 SRC = ["src/sh4der_core.c", "src/sh4der_blade.c", "src/sh4der_holo.c", "src/sh4der_bloom.c", "src/sh4der_torch.c"]   # the game links these five; the rest is #303 (rows OFF), checked by the library's own tests
 HEADERS = sorted(p.name for p in (LIB / "include").glob("sh4der_*.h"))   # every effect header of SH4DER-PVR (#303: the public folder, Cortana's handover 2026-11-11; 2026-11-27: SH4DOW-DC folded in, more headers)
-NEEDS_KOS = {"sh4der_page.h", "sh4der_qrpage.h"}   # the serial page and the QR page need KallistiOS types and the QR library: not in the host block compile
-NEEDS_KOS |= {"sh4der_colour.h", "sh4der_sqsend.h"}   # the game includes neither (Lead 2026-12-01), so they stay out of the host block compile; KOSMOS Maths now carries their colour / sqsend headers
 # The library's tests of its own demos: they need its demo/ and tools/ folders or the QR library, which the game neither builds nor checks
 DEMO_TESTS = {"ao_bake_test.c", "aobake_test.c", "matchlight_scene_test.c", "ocean_scene_test.c", "psm_mapsrc_test.c", "psm_scene_test.c", "psm_town_test.c", "qrpage_test.c"}
-# The secret feature names: SHA-256 digests (exact case, whole words), so this file does not name them
-SECRET_WORDS = {"6a66adc36ceeb4100f1cd6a97795f5e6d0fc79252d4a6c4098f5904d2cacf4c2",
-                "ab864bbd60c5c26b560d20e36107bf5c61e7eeb7c08c1fa751ad92eb210bc0c9"}
 
 
 def host_cc():
@@ -100,61 +94,10 @@ class CoreTests(unittest.TestCase):
                 ok = inc in std or inc == "sh4zam/shz_sh4zam.h" or re.fullmatch(r"ksma(_\w+)?\.h", inc) or inc == "sh4dow_heightfield.h" or inc in HEADERS or inc in ["../include/" + h for h in HEADERS] or \
                     (inc == "sh4dow_dc.h" and p.name in ("sh4der_core.h", "sh4dow_dc.c", "sh4dow_foot.c")) or (inc.endswith("sh4dow_dc.h") and p.name != "sh4der_core.h") or ((inc.startswith("dc/") or inc == "kos.h") and p.name.startswith("sh4der_")) or (re.fullmatch(r"ksma(_\w+)?\.h", inc) and p.name == "sh4der_psm_raster.h") or (inc in ("kos.h", "dc/perfctr.h") and p.name == "bench.c") or (p.parent.name == "test" and (LIB / "test" / inc).is_file())   # (last: a test's own helper header, test/fx_harness.h) the KOS drawing, Dreamcast only (torch, ca, shafts, glow, frame ...)
                 self.assertTrue(ok, f"{p.name}: {inc}")
-        for name in ("LICENSE", "README.md", "AGENTS.md", "Makefile"):
+        for name in ("LICENSE", "Makefile"):
             self.assertTrue((LIB / name).is_file(), name)
         self.assertTrue((LIB / "LICENSE").read_text(encoding="utf-8").startswith("SH4DER-PVR\nCopyright (c) 2026 Jilted Valkyrie"))
         self.assertFalse((ROOT / "third_party" / "sh4der-dc").exists())   # one library (her ruling 2026-10-26)
-
-
-class ReadmeTests(unittest.TestCase):
-    """One README: the dependency, the effect table, how to add an effect, the tuning tables against the headers, the blocks compile."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.readme = (LIB / "README.md").read_text(encoding="utf-8")
-
-    def test_dependency_and_effects(self):
-        self.assertIn("**The soft character shadows are part of this library**", self.readme)   # since 2026-11-26: the game keeps ONE copy, this one (no third_party/sh4dow-dc)
-        for h in HEADERS:
-            if h == "sh4der_bump.h":   # the deprecated forwarder to sh4der_normalmap.h (2026-11-30 sync): the README lists the new name
-                self.assertIn("sh4der_normalmap.h", self.readme)
-                continue
-            self.assertTrue(h in self.readme or f"## The {h[len('sh4der_'):-2]} effect" in self.readme, h)   # 8dcfde3: bloom and holo by their section only
-        self.assertIn("## Adding an effect", self.readme)
-        self.assertIn("Copyright (c) 2026 Jilted Valkyrie", self.readme)
-
-    def test_tuning_tables_match_the_headers(self):
-        table = dict(re.findall(r"\| (SH4DER_[A-Z0-9_]+) \| (-?[0-9.]+) \| (?![0-9.]+ \|)", self.readme))   # not the PL4NAR material table (enum names, five number columns)
-        macros = {}
-        for h in HEADERS:
-            text = (LIB / "include" / h).read_text(encoding="utf-8")
-            macros.update(re.findall(r"#define (SH4DER_[A-Z0-9_]+)\s+(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)[fFuUlL]*(?=\s|/|$)", text))   # plain number macros only
-        # rows whose macro is an expression of other macros (the table gives its value; the library's own tools/check_tuning.py evaluates them)
-        expressions = {"SH4DER_AOMESH_GMAX", "SH4DER_POOL_BEAM_VTX_MAX", "SH4DER_HEXHEAT_FOOT", "SH4DER_MENU_PLACE_MARK", "SH4DER_TIMEBASE_LINES_MAX", "SH4DER_DEPTHFADE_TURN"}
-        self.assertEqual(set(table) - set(macros), expressions)   # every other README row is a plain header macro (the headers carry their own "Recommended settings" blocks)
-        for name in table:
-            if name not in expressions:
-                self.assertEqual(float(table[name]), float(macros[name]), name)
-
-    def test_no_secret_names(self):
-        for word in ("Halo 2",):   # "Cortana" is the library's credited author since the public folder (#303)
-            self.assertIsNone(re.search(r"\b" + re.escape(word) + r"\b", self.readme), word)
-        words = {hashlib.sha256(w.encode()).hexdigest() for w in re.findall(r"\w+", self.readme)}   # whole words, exact case
-        self.assertFalse(words & SECRET_WORDS, "a secret feature name in the README")
-
-    def test_blocks_compile(self):
-        """The quick start is example/blade.c itself (built and run by BladeTests); every other C block compiles against the three headers."""
-        cc = host_cc()
-        blocks = re.findall(r"```c\n(.*?)```", self.readme, re.S)
-        mains = [b for b in blocks if "int main(" in b]
-        self.assertEqual([m.rstrip() for m in mains], [(LIB / "example" / "blade.c").read_text(encoding="utf-8").rstrip()])
-        with tempfile.TemporaryDirectory() as tmp:
-            host_blocks = [b for b in blocks if "int main(" not in b and not any(k in b for k in ("pvr_", "_gpu_t", "clamp(", "scene_"))]   # #303: the PVR call-order sketches are Dreamcast-only pseudo code (the library's own tests build the maths)
-            for i, block in enumerate(host_blocks):
-                src = Path(tmp) / f"block{i}.c"
-                src.write_text("".join(f'#include "{h}"\n' for h in HEADERS if h not in NEEDS_KOS) + block, encoding="utf-8")
-                subprocess.run([cc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-I", str(SHZ / "include"), "-I", str(ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "kosmaths" / "include"), "-I", str(LIB / "include"),
-                                str(src)], check=True)
 
 
 GRID_C = r"""

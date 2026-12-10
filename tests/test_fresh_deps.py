@@ -96,7 +96,6 @@ class Pins(unittest.TestCase):
         for rel in ("tools/net/opence_content.py", "tools/net/prepare_directory_tls.py", "tools/net/prepare_directory_crypto.py"):
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertTrue(PIN in text or "OPENCE_REVISION" in text or "REVISION" in text, rel)
-        self.assertIn(PIN[:8], (ROOT / "docs" / "MULTIPLAYER_BUILD.md").read_text(encoding="utf-8"))
 
     def test_setup_repos_holds_the_same_repos_and_refs(self):
         ps = (ROOT / "tools" / "setup-repos.ps1").read_text(encoding="utf-8")

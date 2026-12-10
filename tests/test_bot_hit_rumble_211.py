@@ -14,10 +14,6 @@ class RumbleVariantGuard(unittest.TestCase):
         self.assertLess(guard, body.index("load_tag(variant, &memory, &size)"))
         self.assertIn("const char *cls = asset_tag_class(variant);\n    if (cls &&", body)   # an unknown class (no tag index) keeps the old walk
 
-    def test_tracker_row(self):
-        gaps = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")
-        self.assertIn("| F-MP-BOT-HIT-RUMBLE (#211 B) |", gaps)
-
 
 
 

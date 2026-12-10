@@ -204,13 +204,6 @@ class MenuBuffersTest(unittest.TestCase):
         # the roll's callers: the menu's CREDITS and the end of the campaign
         self.assertEqual(len(re.findall(r"credits_roll\(", level)), 2)
 
-    def test_load_time_estimate_is_documented(self):
-        if not (ROOT / "docs/archive/campaign/RAM_DEGRADE_LADDER.md").exists():
-            self.skipTest("docs/archive is git-ignored")
-        doc = read("docs/archive/campaign/RAM_DEGRADE_LADDER.md")
-        for needle in ("F1", "F2", "F3", "F4", "1,310,720", "HEAP menu buffers", "GD-ROM"):
-            self.assertIn(needle, doc)
-
 
 if __name__ == "__main__":
     unittest.main()

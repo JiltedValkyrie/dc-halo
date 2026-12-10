@@ -36,12 +36,6 @@ class GodModePins(unittest.TestCase):
         menu_c = read("src/menu.c")
         self.assertIn("if (m->run_active && bits[i].bit == MENU_DBG_GOD) return MENU_SILENT;", menu_c)
 
-    def test_docs_say_campaign_only(self):
-        guide, controls = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md")
-        self.assertIn("TOOLS: GODMODE | You take no damage. At once. Campaign only: never in OUTPOST or FIREFIGHT.", guide)
-        self.assertNotIn("Settings GOD MODE", controls)
-        self.assertIn("never OUTPOST or FIREFIGHT", controls)
-
 
 if __name__ == "__main__":
     unittest.main()

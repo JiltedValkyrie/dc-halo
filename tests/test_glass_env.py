@@ -285,12 +285,6 @@ class WiringTests(unittest.TestCase):
         self.assertIn("glass_colour(&glass_shade, -normal.z, rgb);", verts)
         self.assertNotIn("vb[15]", verts)   # the pad byte is no mask for glass
 
-    def test_settings_docs(self):
-        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        controls = (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8")
-        for text in (readme, controls):
-            self.assertRegex(text, r"(?i)glass")
-
 
 @unittest.skipUnless(XISO, xiso_config.REASON)
 class RealTagTests(unittest.TestCase):

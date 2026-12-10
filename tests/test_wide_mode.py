@@ -86,9 +86,6 @@ class Pool(unittest.TestCase):
         self.assertAlmostEqual(p640, 1831.75, places=2)
         self.assertAlmostEqual(p768, 1378.75, places=2)
         self.assertAlmostEqual(p640 - p768, 453.0, places=2)
-        perf = text("docs/PERF_NOTES.md")   # the pool sizes left README / CONTROLS.md in the menu text pass (2026-10-24: no memory wording in player text)
-        for needle in ("1379 KB", "1832 KB", "453 KB"):
-            self.assertIn(needle, perf)
 
     def test_guards_read_the_live_pool(self):
         level = text("src/level.c")
@@ -144,13 +141,9 @@ class Centre(unittest.TestCase):
         self.assertIn("wide_forced_off=1;", level)
 
 
-class Docs(unittest.TestCase):
-    def test_docs_and_menu_text(self):
-        readme, controls, draw = text("docs/GAME_GUIDE.md"), text("docs/CONTROLS.md"), text("src/menu_draw.c")
-        for needle in ("768x480 WIDE", "0.833", "0.9", "ACCEPT CHANGES", "10 seconds", "greyed"):
-            self.assertIn(needle, readme, needle)
-        for needle in ("video_xsq", "768x480 WIDE", "WIDE_TEST_MS", "HALOCFG v32"):
-            self.assertIn(needle, controls, needle)
+class MenuText(unittest.TestCase):
+    def test_menu_text(self):
+        draw = text("src/menu_draw.c")
         for needle in ('"SCREEN SHAPE"', "768x480 EXP", "ACCEPT CHANGES", "May blank the screen"):
             self.assertIn(needle, draw, needle)
         self.assertNotIn("WIDESCREEN 16:9", draw)

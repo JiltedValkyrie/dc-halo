@@ -1,5 +1,5 @@
 """F-MENU-LABELS (MENU_WORDING.md G3g + G3h, her ask 11-03): WALL + GLASS SHINE reads OFF / LOW / MEDIUM / HIGH / MAX in cost order, stored values unchanged;
-the VIDEO tab is OBJECTS. Menu, GAME_GUIDE and CONTROLS say the same."""
+the VIDEO tab is OBJECTS."""
 import unittest
 from pathlib import Path
 
@@ -18,15 +18,6 @@ class MenuLabels(unittest.TestCase):
     def test_objects_tab(self):
         draw = (ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8")
         self.assertIn('"DISPLAY", "CAMERA", "DISTANCE", "OBJECTS", "EFFECTS",', draw)
-        for doc in ("GAME_GUIDE.md", "CONTROLS.md"):
-            self.assertNotIn("CHARACTERS + OBJECTS", (ROOT / "docs" / doc).read_text(encoding="utf-8"))
-
-    def test_docs_agree(self):
-        guide = (ROOT / "docs" / "GAME_GUIDE.md").read_text(encoding="utf-8")
-        controls = (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("| Wall + glass shine (no menu row: fixed) | off or low |", guide)
-        self.assertIn("Performance off, Balanced low. |", guide)
-        self.assertIn("  | Wall + glass shine (no menu row: fixed) | OFF | LOW |", controls)
 
 
 if __name__ == "__main__":

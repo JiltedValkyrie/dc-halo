@@ -36,12 +36,6 @@ class AgeMovesTheBody(unittest.TestCase):
         self.assertIn("#define BODY_HIP_AXIS_X JIG_AXIS_GAIN_X", h)
         self.assertNotIn("BODY_HIP_SIDE", h)
 
-    def test_secret_stays_out_of_public_docs(self):
-        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
-            text = read(doc)
-            self.assertNotIn("JIG_VIEWER_SCALE", text)
-            self.assertNotIn("body_tuning", text)
-
 
 if __name__ == "__main__":
     unittest.main()

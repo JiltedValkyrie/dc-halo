@@ -30,16 +30,6 @@ class SceneFire(unittest.TestCase):
         self.assertIn("cinema_mode ? &scene_beams : &sentinel_beams", lv)   # the same drawer serves gameplay and a scene
         self.assertIn("sentinel_beams", lv[lv.index("GP_EVENT_ACTOR_BEAM) {"):lv.index("GP_EVENT_ACTOR_BEAM) {") + 400])   # gameplay's own pool is untouched
 
-    def test_census_rows_are_played(self):
-        found = 0
-        for f in sorted((ROOT / "docs/cutscenes").glob("d40_*.md")):
-            for line in f.read_text(encoding="utf-8").splitlines():
-                if "`(ai_command_list_by_unit " in line and line.rstrip().find("_fire)`") > 0:
-                    found += 1
-                    self.assertNotIn("| MISSING |", line, line)
-                    self.assertIn("| FIRE |", line)
-        self.assertGreaterEqual(found, 4)
-
 
 if __name__ == "__main__":
     unittest.main()

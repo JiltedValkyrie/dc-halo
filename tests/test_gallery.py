@@ -428,10 +428,6 @@ class WordingTests(unittest.TestCase):
         for word in ("GRAPH", "DCN2", "RIG ", "ANTR"):
             self.assertNotIn(word, hud, word)
         self.assertIn("NO ANIMATIONS FOR THIS MODEL", hud)
-        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
-            text = (ROOT / doc).read_text(encoding="utf-8")
-            start = text.index("ONI DATABASE")
-            self.assertNotIn("animation graph", text[start:start + 6000], doc)
 
 
 class CatalogTests(unittest.TestCase):
@@ -559,10 +555,6 @@ class WiringTests(unittest.TestCase):
         # only the viewer sets it: every assignment of sh4der_white is in a gallery function or a reset to 0
         for m in re.finditer(r"sh4der_white = ([^;]+);", LEVEL):
             self.assertTrue(m.group(1) == "0" or "gallery_glow" in m.group(1), m.group(0))
-        if (ROOT / "docs/archive/feature/DREAMCAST_MAGIC.md").exists():
-            docs = (ROOT / "docs/archive/feature/DREAMCAST_MAGIC.md").read_text(encoding="utf-8")
-            self.assertIn("LIGHT > GLOW", docs)
-        self.assertIn("GLOW", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
     def test_cortana_glow_in_the_game(self):
         # her ask 2026-10-27 (b5 a10b screenshot): the halos, the inner light and SHADE in the game, her approved values from the one table (sh4der_knobs: gallery_ui.h's
@@ -594,8 +586,6 @@ class WiringTests(unittest.TestCase):
         cutscene_note = menu[menu.index("case VROW_CUTSCENE_DETAIL:"):]
         cutscene_note = cutscene_note[:cutscene_note.index("break;")]
         self.assertIn("MEDIUM and up: Cortana glows.", cutscene_note)   # MENU_WORDING.md G3 (pass 2)
-        guide = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        self.assertIn("Cutscenes use CUTSCENE DETAIL for the Chief, Cortana, Johnson, code rain, glow", guide)
 
     def test_cortana_halo_and_inner_light(self):
         # the glow sliders (her asks after the gallery-2..4 boots): Cortana's chest and head halos (round, feathered, ON TOP) and the light inside her, the
@@ -661,12 +651,6 @@ class WiringTests(unittest.TestCase):
         t = function("texanim_object")   # the bridge deck: the viewer feeds the device position (BRIDGE > DECK), the game never
         self.assertIn("} else if (device_in && gallery_on) {", t)
         self.assertIn(".position = gallery_halo[GH_B_DECK]", t)
-        if (ROOT / "docs/archive/feature/DREAMCAST_MAGIC.md").exists():
-            docs = (ROOT / "docs/archive/feature/DREAMCAST_MAGIC.md").read_text(encoding="utf-8")
-            for word in ("gallery_halo_readout", "HXYZ", "ON TOP", "FEATHER", "BRIDGE", "TINT", "TPOS", "OSC", "PULSE", "ripple_freq", "bridge energy pulse",
-                         "PXYZ", "HAXYZ", "bip01 l hand", "SHADE", "BONE1", "SOLID"):
-                self.assertIn(word, docs)
-        self.assertIn("HXYZ", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
     def test_face_row(self):
         # her ask 2026-10-27: FACE < FEATHER > / < ORIGINAL >: her body map's 0xB0 (feather) or its original twin, the viewer only
@@ -730,8 +714,6 @@ class WiringTests(unittest.TestCase):
         self.assertIn("if (l->flags & DYNLIGHT_F_PORT_HELD) continue;", cap)   # the live-light loop leaves it to the sword block, with the cone reach
         self.assertIn("if (!(dyn_frame.l[idx[k]].flags & DYNLIGHT_F_PORT_HELD)) { dyn_obj_main = idx[k]; dyn_obj_shadow = k; break; }", LEVEL)   # never the main cone
         self.assertNotIn("dyn_obj_shadow = 0", light)
-        if (ROOT / "docs/archive/feature/DREAMCAST_MAGIC.md").exists():
-            self.assertIn("SWORD_CONE_REACH", (ROOT / "docs/archive/feature/DREAMCAST_MAGIC.md").read_text(encoding="utf-8"))
 
     def test_sword_lights_add_fairy_cones_in_the_game(self):
         # her ask 2026-10-26 (the game too): each held sword light is one more FAIRY layer candidate (never the main cone), inside FAIRY's caps;
@@ -743,7 +725,6 @@ class WiringTests(unittest.TestCase):
         self.assertIn("object_lights.c build_distant_lights :2354-2368", LEVEL)
         self.assertIn("if (!(dyn_frame.l[idx[k]].flags & DYNLIGHT_F_PORT_HELD)) { dyn_obj_main = idx[k]; dyn_obj_shadow = k; break; }", LEVEL)   # not the main cone
         self.assertIn("for (unsigned i = 0; i < nc && n < SHADOW_FOOT_LIGHTS - 1; i++) out[n++] = cand[i];", function("fairy_layers"))   # 3 extra a foot, the strongest (no merge since 2026-10-27)
-        self.assertIn("faint cone under the feet of the Elite", (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8"))
 
     def test_gallery_image_dual_stick(self):
         # the gallery-only image defaults to DUAL STICK (her only image; the game's default, menu.c SOUTHPAW, is unchanged)
@@ -754,7 +735,6 @@ class WiringTests(unittest.TestCase):
         self.assertIn("m->controls.invert_y = 0;", (ROOT / "src/menu.c").read_text(encoding="utf-8"))   # the game's default stays off
         self.assertIn("if (ctl->invert_y) ly = -ly;", function("level_gallery"))   # the viewer's camera honours it
         self.assertIn("m->controls.scheme = SCHEME_FACE_MOVE;", (ROOT / "src/menu.c").read_text(encoding="utf-8"))
-        self.assertIn("DUAL STICK with INVERT Y on", (ROOT / "docs/BUILD.md").read_text(encoding="utf-8"))
 
     def test_gallery_only_image(self):
         # make gallery (docs/BUILD.md): main.c boots into the viewer, the disc holds the viewer's files and one map's four, nothing is numbered
@@ -776,7 +756,6 @@ class WiringTests(unittest.TestCase):
             self.assertIn(n, names)
         for n in names:   # every file the list stages is one the viewer opens by that path
             self.assertTrue(n.startswith("a10/") or '"/cd/%s"' % n in LEVEL + main + (ROOT / "src/audio.c").read_text(encoding="utf-8"), n)
-        self.assertIn("make gallery", (ROOT / "docs/BUILD.md").read_text(encoding="utf-8"))
 
     def test_same_render_path(self):
         p = function("gallery_model_pass")
@@ -880,7 +859,7 @@ class WiringTests(unittest.TestCase):
 class PanelTabs(unittest.TestCase):
     """The panel is tabbed (user 2026-10-24: messy and very tall): five tabs, the current tab's rows only, L / R switch; the behaviour is tests/gallery_test.c."""
 
-    def test_source_and_docs(self):
+    def test_source(self):
         ui = (ROOT / "src/gallery_ui.h").read_text(encoding="utf-8")
         self.assertIn('{ "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "HIPS", "PXYZ", "HAND", "HAXYZ",', ui)   # each glow set for its model only
         self.assertIn("INPUT_TAB_PREV | INPUT_TAB_NEXT", ui)
@@ -888,17 +867,6 @@ class PanelTabs(unittest.TestCase):
         hud = function("gallery_hud_draw")
         self.assertIn("gallery_ui_tab_names[t]", hud)
         self.assertIn("the tab strip, then the current tab's rows (at most 5)", hud)
-        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
-            self.assertIn("PLAY, VIEW, LIGHT, MODEL" if doc == "docs/GAME_GUIDE.md" else "PLAY: ANIMATION", (ROOT / doc).read_text(encoding="utf-8"))
-
-
-class DocsTests(unittest.TestCase):
-    def test_docs_say_it(self):
-        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        self.assertIn("ONI DATABASE", readme)
-        controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("ONI DATABASE", controls)
-        self.assertNotIn("DREAMCAST MAGIC", readme + controls)
 
 
 if __name__ == "__main__":

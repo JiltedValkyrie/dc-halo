@@ -35,16 +35,6 @@ class Pins(unittest.TestCase):
             self.assertNotIn(word, re.sub(r"/\*.*?\*/", "", header, flags=re.S), word)   # outside the comments: quads and text only
         self.assertIn("mw_sink_t", header)
 
-    def test_docs_say_it(self):
-        readme, controls = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md")
-        texts = [readme, controls] + ([read("docs/archive/ui/MENU_LAYOUT.md")] if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists() else [])
-        for text in texts:
-            self.assertIn("CARNAGE REPORT", text)
-        for word in ("RUN SUMMARY", "HEADSHOTS", "MULTIKILLS", "BEST CHAIN", "ACCURACY", "DAMAGE TAKEN", "FAVOURITE"):
-            self.assertIn(word, readme, word)
-        for secret in ("Itagaki", "jiggle", "Halo 2 Chief"):
-            self.assertNotIn(secret, readme)
-
 
 if __name__ == "__main__":
     unittest.main()

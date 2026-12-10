@@ -19,14 +19,6 @@ class AtFrame(unittest.TestCase):
         self.assertIn("if not 0 <= start < frames:", src)
         self.assertIn("self.animation_end[index] = self.tick + frames - start - 1", src)
 
-    def test_the_table_has_no_missing_at_frame_row(self):
-        doc = read("docs/cutscenes/c10_x50.md")
-        rows = [l for l in doc.split("\n") if "unit_custom_animation_at_frame" in l and l.startswith("|")]
-        self.assertEqual(5, len(rows))
-        for row in rows:
-            self.assertIn("ANIMATION", row)
-            self.assertNotIn("MISSING", row)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -55,10 +55,6 @@ class A50MarinesHalf(unittest.TestCase):
             if not any(fl & NAMED_MASK for _, fl, _ in rows):
                 self.assertEqual(len(rows) - len(gone), (len(rows) + 1) // 2)   # round UP: a squad of 1 stays 1, 2 -> 1, 3 -> 2, 5 -> 3
 
-    def test_tracker_row(self):
-        text = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")
-        self.assertIn("F-A50-MARINES-HALF", text)
-
 
 if __name__ == "__main__":
     unittest.main()

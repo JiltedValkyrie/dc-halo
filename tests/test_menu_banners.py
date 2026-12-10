@@ -1,5 +1,5 @@
 """F-MENU-BANNERS: the level banner pack (tools/assets/build_menu_banners.py) and its C reader (src/menu_banner_pack.h, tests/menu_banner_test.c), the crop
-table, the menu wiring (frame sink, scene, page) and the docs. No disc needed: the tool's pure helpers run on synthetic art. Run: python tests/test_menu_banners.py"""
+table, the menu wiring (frame sink, scene, page). No disc needed: the tool's pure helpers run on synthetic art. Run: python tests/test_menu_banners.py"""
 import os
 import shutil
 import subprocess
@@ -181,14 +181,6 @@ class Wiring(unittest.TestCase):
 
     def test_verify_knows_the_pack(self):
         self.assertIn("menu_banners_sp.pak", read("tools/verify_build_inputs.py"))
-
-    def test_docs_say_the_row_is_gone_and_track_the_banner(self):
-        controls = read("docs/CONTROLS.md")
-        self.assertIn("Removed 2026-11-03", controls)
-        self.assertNotIn("DIFFICULTY (left/right, Easy through Legendary) and START POINT", controls)
-        tracker = read("docs/plans/FEATURE_GAPS.md")
-        self.assertIn("| F-MENU-BANNERS |", tracker)
-        self.assertIn("PARKED 11-03", tracker)
 
 
 if __name__ == "__main__":

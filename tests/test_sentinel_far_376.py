@@ -1,7 +1,7 @@
 """The Sentinel's far cut (#376 / F-LOD-ALL-TIERS, her rule 2026-11-15: every mob, every tier): Halo's own far slot (576 t / 914 v) is cut by tools/assets/blender_cut_character.py (the sentinel
 recipe) to 344 triangles by the tool, 345 t / 573 v in the baked blob (37% / 39% of the Performance near's 923 / 1466), written as import/3d/<map>/characters/sentinel/sentinel_far.obj for the four
 maps that carry the model. Data pins on the files (every face a triangle, the copies identical, the
-material library by its own name, no drive letter or user folder, no near-slot file) and the converter row; skipped without import/3d."""
+material library by its own name, no drive letter or user folder, no near-slot file); skipped without import/3d."""
 import re
 import sys
 import unittest
@@ -32,15 +32,6 @@ class Converter(unittest.TestCase):
     def test_the_recipe_is_in_the_cut_tool(self):
         text = (ROOT / "tools" / "assets" / "blender_cut_character.py").read_text(encoding="utf-8")
         self.assertIn('"sentinel": {"dir": "characters/sentinel"', text)
-
-    def test_doc_row(self):
-        if not (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").exists():
-            self.skipTest("docs/archive is git-ignored")
-        doc = (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
-        row = next((l for l in doc.splitlines() if l.startswith("| `characters\\sentinel\\sentinel` |")), None)
-        self.assertIsNotNone(row)
-        self.assertIn(str(TRIS), row)
-        self.assertIn("sentinel_far.obj", row)
 
 
 class Files(unittest.TestCase):

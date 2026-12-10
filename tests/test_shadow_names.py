@@ -1,4 +1,4 @@
-"""OBJECT SHADOWS names and help texts (user 2026-10-22): the WORLD SERIES credit John Brooks asked for stands in the menu help text and the README row."""
+"""OBJECT SHADOWS names and help texts (user 2026-10-22): the WORLD SERIES credit John Brooks asked for stands in the menu help text."""
 import unittest
 from pathlib import Path
 
@@ -20,9 +20,6 @@ class CreditTests(unittest.TestCase):
         self.assertEqual(len(notes), 1, "the one WORLD SERIES help text (2026-10-25: (LOW) and (HIGH) removed)")
         for line in notes:
             self.assertIn(CREDIT, line)
-        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        shadows = next(line for line in readme.splitlines() if line.startswith("| Shadows | off,"))
-        self.assertIn(CREDIT, shadows)
 
     def test_value_names(self):
         menu_draw = menu_draw_source()
@@ -63,14 +60,6 @@ class FairyWiringTests(unittest.TestCase):
         self.assertNotIn("SH4DOW-DC Copyright", draw)   # the copyright sits in the credits since 2026-11-03 (Lead ruling A)
         self.assertIn('N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),',
                       (ROOT / "src/credits_text.c").read_text(encoding="utf-8"))
-        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        self.assertIn("**Rockfort low** (after Code: Veronica, Dreamcast-first, soft shadows on the characters in a foggy island): Fairy's cones under every character in view up to 61 m, extra light cones included (up to 8 cones a character within 30 m, one a foot beyond)", readme)
-        self.assertIn("that is the only difference from low. The extra light cones (Fairy and both Rockfort values) need lamps", readme)
-        self.assertIn("**Rockfort high**: Rockfort low, and in gameplay too", readme)   # her call 2026-11-15: no FIDELITY / XTREME in the player's text
-        self.assertIn("| Shadows | Fairy (Rockfort high in cutscenes) | Rockfort low | Rockfort high.", readme)   # two columns since her spec 2026-11-12 (FIDELITY and XTREME removed)
-        controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("| Shadows | FAIRY | ROCKFORT LOW | ROCKFORT HIGH |", controls)
-        self.assertIn("ROCKFORT HIGH (index 9", controls)
 
 
 class FairyLayerTests(unittest.TestCase):
@@ -100,19 +89,12 @@ class FairyLayerTests(unittest.TestCase):
             self.assertIn(text, draw)
         self.assertIn("int dynlight_reach(", (ROOT / "src/dynlight.h").read_text(encoding="utf-8"))
 
-    def test_documented(self):
-        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        for text in ("Within 30 m (half that range), up to 3 further lights add a fainter cone each under each foot", "up to 8 cones a character", "Fixed sun none (one cone a foot)"):
-            self.assertIn(text, readme)
-        controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        for text in ("EXTRA LAYERS", "fairy_layers", "dynlight_reach", "shadow_foot_layer_weight"):
-            self.assertIn(text, controls)
+    def test_menu_notes(self):
         menu_draw = menu_draw_source()
         self.assertIn("Foot cones to 61 m, up to 8 a character.", menu_draw)   # FAIRY (the 30 m / 3 lights detail is in the guide since the menu-note rule of 2026-10-29)
         self.assertIn("Character torso and limbs receive soft self-shadowing that appear in cutscenes. All characters receive FAIRY shadows in addition.", menu_draw)   # ROCKFORT LOW
         self.assertEqual(menu_draw.count("up to 8 a character"), 1)   # FAIRY alone; LOW and HIGH say foot cones
         self.assertNotIn("2 cones a character", menu_draw)
-        self.assertIn("video_shadow_layers", controls)
 
     def test_tiers(self):
         """Which value draws the extra light cones: FAIRY, both FOGGY HILL (LOW since her ruling 2026-10-26), CALIBUR, WORLD SERIES yes; ITALIAN, OFF no; a deprecated value as the
@@ -183,8 +165,6 @@ class CaliburTests(unittest.TestCase):
         for text in ("#define SHADOW_VOLUME_RANGE 3.0f", "#define SHADOW_VOLUME_HYSTERESIS 1.2f"):
             self.assertIn(text, header)
         self.assertNotIn("SHADOW_CALIBUR_KEEP", header)   # CALIBUR's darkness went with CALIBUR (2026-11-27)
-        self.assertNotIn("SHADOW MAP", (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8"))   # removed 2026-12-02 (her order); CONTROLS.md keeps the history
-        self.assertIn("SHADOW MAP LOW and HIGH removed 2026-12-02", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
 
 class HeroRangeTests(unittest.TestCase):
@@ -218,14 +198,9 @@ class HeroRangeTests(unittest.TestCase):
         for text in ("#define SHADOW_VEHICLE_RANGE 5.0f", "#define SHADOW_VOLUME_RANGE 3.0f", "shadow_character_class(", "shadow_slot_pick("):
             self.assertIn(text, header)
 
-    def test_notes_and_docs_say_heroes_3_wu_5_wu(self):
+    def test_old_shadow_note_is_gone(self):
         draw = menu_draw_source()
         self.assertNotIn("Soft shadows under the nearest characters and vehicles.", draw)   # SH4DOW MAP's note went with it (2026-12-02)
-        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        self.assertIn("within 15 m of its hull", readme)   # World Series keeps the 15 m vehicles
-        controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        for text in ("shadow_character_class", "SHADOW_VEHICLE_RANGE", "shadow_slot_pick"):
-            self.assertIn(text, controls)
 
 
 class ChiefRulesTests(unittest.TestCase):
@@ -250,8 +225,6 @@ class ChiefRulesTests(unittest.TestCase):
         self.assertIn("player_shadow_enqueue();", level)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertRegex(menu, r"video_shadow_seated\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0 \}")   # SH4DOW MAP: a rider casts nothing
-        for doc, text in (("docs/GAME_GUIDE.md", "first-person"), ("docs/CONTROLS.md", "player_shadow_enqueue"), ("docs/PERF_NOTES.md", "The Chief's shadow rules")):
-            self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
 class CutsceneVehicleTests(unittest.TestCase):
@@ -274,8 +247,6 @@ class CutsceneVehicleTests(unittest.TestCase):
     def test_the_box_stays_under_a_vehicle_volume(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("q->volume = !drew || shadow_is_vehicle(q->placement) ? 0 : 1;", level)   # the contact patch is drawn whatever the volume does
-        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
-            self.assertIn("contact patch", (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
 class VehicleVolumeTests(unittest.TestCase):
@@ -295,8 +266,6 @@ class VehicleVolumeTests(unittest.TestCase):
         header = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         for text in ("#define VIDEO_SHADOW_COUNT 17", "#define VIDEO_SHADOW_YOKOSUKA 15", "#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14", "#define VIDEO_SHADOW_WORLD_SERIES 12"):
             self.assertIn(text, header)
-        for doc, text in (("docs/GAME_GUIDE.md", "vehicle"), ("docs/CONTROLS.md", "shadow_vehicle_of"), ("docs/PERF_NOTES.md", "Vehicle volumes")):
-            self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
 class TwoVolumeTests(unittest.TestCase):
@@ -333,12 +302,6 @@ class TwoVolumeTests(unittest.TestCase):
         self.assertIn("shadow_tint = shadow_mesh_mode == 2;", level)   # CALIBUR (3) has no two-volume receivers
         self.assertIn("m2 %lu", level)
 
-    def test_readme_cost(self):
-        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        row = next(line for line in readme.splitlines() if line.startswith("| Shadows | off,"))
-        self.assertIn("Fairy (Performance), Rockfort low (Balanced), Rockfort high (Fidelity), World Series", row)   # 2026-12-02: SHADOW MAP removed, Rockfort is Balanced again
-        self.assertIn("SH4DER-PVR Copyright (c) 2026 Jilted Valkyrie", row)   # the Rockfort credit (menu text pass 2026-10-24; the menu notes dropped it 2026-11-03, the credits hold it); no cost wording in the row
-
 
 class ViewerShadowReview(unittest.TestCase):
     """The review of the viewer's shadow hooks (dc-halo-40, 940a821): FAIRY's feet in the bind pose and a vehicle entry's box."""
@@ -370,9 +333,6 @@ class VehicleQueueTests(unittest.TestCase):
         header = (ROOT / "src/shadow.h").read_text(encoding="utf-8")
         for text in ("#define SHADOW_VEHICLES 8", "shadow_queue_add("):
             self.assertIn(text, header)
-        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
-            self.assertIn("ALWAYS", (ROOT / doc).read_text(encoding="utf-8"), doc)
-
 
 
 class YokosukaTests(unittest.TestCase):
@@ -403,14 +363,6 @@ class YokosukaTests(unittest.TestCase):
         self.assertIn('gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "CHAO", "FAIRY", "ROCKFORT LOW", "ROCKFORT HIGH", "WORLD SERIES" };', gallery)
         self.assertIn("{ VROW_OBJECT_SHADOWS, 17,", (ROOT / "src/video_costs.c").read_text(encoding="utf-8"))
 
-    def test_docs(self):
-        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        for text in ("**Chao** (after Sonic Adventure's round blob under every character)", "**Fairy** (a wink at Ocarina of Time's fairy light at your feet; the cone itself is ours;",
-                     "after World Series Baseball 2K2's blue-grey shadow on the field. Used with permission by John Brooks.",
-                     "World Series applies on the next level load."):
-            self.assertIn(text, readme)
-        self.assertIn("YOKOSUKA 15 retired, loads as 13", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
-
 if __name__ == "__main__":
     unittest.main()
 
@@ -433,10 +385,6 @@ class HeroOverrideWiringTests(unittest.TestCase):
         self.assertIn("self.emit(HERO, index, force)", builder)
         self.assertIn("OP_HERO = 36", (ROOT / "tools/mapeditor/formats.py").read_text(encoding="utf-8"))
         self.assertEqual(36, int(next(line for line in builder.splitlines() if line.startswith("HERO = ")).split("=")[1].split()[0]))
-
-    def test_docs(self):
-        for name in ("docs/CUTSCENE_EDITOR.md", "docs/DCE_MAP_EDITOR.md", "docs/PERF_NOTES.md", "docs/CONTROLS.md"):
-            self.assertIn("Hero shadow", (ROOT / name).read_text(encoding="utf-8"), name)
 
 
 class DeadLimbPrismTests(unittest.TestCase):

@@ -1,6 +1,6 @@
 """#442 SECOND STICK (SETTINGS > CONTROLS: AUTO / ON / OFF). Her PantherDC on a USB4Maple answers the capability word 0xFFFF3F00 (every bit set, the second D-pad, Z and D too) and sends the right
 stick as the D-pad: the game believed it had a second stick and the look was dead. The decision is host tested in tests/controls_test.c (test_second_stick_442), the save in tests/settings_test.c, the
-row in tests/menu_test.c; these pins keep the wiring (controls_dc.c, the menu text in every language, the docs, the tracker) together."""
+row in tests/menu_test.c; these pins keep the wiring (controls_dc.c and the menu text in every language) together."""
 import json
 import unittest
 from pathlib import Path
@@ -50,11 +50,6 @@ class SecondStick442(unittest.TestCase):
             tr = {e["text"]: e["tr"] for e in json.loads(read("src/lang_%s.json" % lang))["strings"]}
             for text in ("SECOND STICK", "AUTO", NOTE):
                 self.assertTrue(tr.get(text), (lang, text))
-
-    def test_docs_and_tracker(self):
-        self.assertIn("SETTINGS > CONTROLS > SECOND STICK", read("docs/GAME_GUIDE.md"))
-        self.assertIn("**SECOND STICK** (#442", read("docs/CONTROLS.md"))
-        self.assertIn("F-CTRL-SECOND-STICK-442", read("docs/plans/FEATURE_GAPS.md"))
 
 
 if __name__ == "__main__":

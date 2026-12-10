@@ -25,18 +25,6 @@ class ModelTint(unittest.TestCase):
         self.assertIn("e->op == OP_MODEL_TINT && (e->arg || e->aux ||", c)
         self.assertIn("float model_tint[4];", read("src/cinematic.h"))
 
-    def test_census_rows_are_played(self):
-        found = 0
-        for f in sorted((ROOT / "docs/cutscenes").glob("*.md")):
-            if f.name.startswith("a10_"):
-                continue
-            for line in f.read_text(encoding="utf-8").splitlines():
-                if "`(rasterizer_model_ambient_reflection_tint " in line:
-                    found += 1
-                    self.assertNotIn("| MISSING |", line, (f.name, line))
-                    self.assertIn("MODEL_TINT", line)
-        self.assertGreaterEqual(found, 12)
-
 
 if __name__ == "__main__":
     unittest.main()

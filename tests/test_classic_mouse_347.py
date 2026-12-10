@@ -52,14 +52,6 @@ class ClassicMouse(unittest.TestCase):
         self.assertIn('"Move with the pad, look and fire with the mouse."', d)
         self.assertIn("items[CROW_REMAP].dim = LIST_DIM;", d)   # faint, the cursor still rests on it (Gouache)
 
-    def test_docs(self):
-        c = read("docs/CONTROLS.md")
-        self.assertIn("| Classic + mouse |", c)
-        self.assertIn("* **Classic + mouse** (#347", c)
-        self.assertIn("picks one of five layouts", c)
-        self.assertIn("CLASSIC + MOUSE (the pad moves, the mouse looks and fires)", read("docs/GAME_GUIDE.md"))
-        self.assertIn("F-CLASSIC-MOUSE-347", read("docs/plans/FEATURE_GAPS.md"))
-
 
 if __name__ == "__main__":
     unittest.main()

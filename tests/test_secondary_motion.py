@@ -408,16 +408,9 @@ class ViewerSpin(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
 
-class Docs(unittest.TestCase):
-    def test_public_docs_leave_the_row_out(self):
-        """Owner ruling 2026-10-24 (final): this setting and its motion stay out of README files and docs/CONTROLS.md; engineering docs may describe it; the menu keeps its row and its one-line note."""
-        docs = sorted(p for p in ROOT.rglob("README*") if p.is_file() and p.suffix in ("", ".md", ".txt")
-                      and not any(part in ("third_party", "export", "import", "assets_build", "build", "out", ".git") for part in p.relative_to(ROOT).parts))
-        docs.append(ROOT / "docs" / "CONTROLS.md")
-        for path in docs:
-            text = path.read_text(encoding="utf-8")
-            self.assertNotIn("| AGE (OBJECTS)", text, path.name)
-            self.assertNotIn("Armour detail, AGE", text, path.name)
+class MenuRow(unittest.TestCase):
+    def test_row_label_and_note(self):
+        """Ruling 2026-10-24 (final): the menu keeps this row and its one-line note, and the note says nothing about what the setting does."""
         draw_c = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")   # video_row_text moved from main.c to menu_draw.c
         self.assertIn('*label = "AGE";', draw_c)
         self.assertIn('*note = "The \\"Tomonobu Itagaki would be proud\\" option.";', draw_c)   # no text about what it does

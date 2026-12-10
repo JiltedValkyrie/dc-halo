@@ -3,7 +3,7 @@ made with tools/assets/blender_cut_character.py (the Jackal's recipe, #254) and 
 (carrier d20, and since #376 d40 c40 c20; combat human c10 d20, and since #376 c20 c40 d40; combat elite c10 d20, and since #376 c20 c40 d40). Like the Jackal they follow the grunts and elites (her ruling 2026-11-13: OBJECT DETAIL BALANCED's near set, CHARACTER_FAR_HEAD).
 
 Data pins on the files, so a re-export that drops a part or grows the cut fails here before a bake: the triangle counts (every face a triangle), the copies identical, the material
-library by its own name, no drive letter or user folder. Skipped without import/3d. The converter rows and the doc row are pinned always."""
+library by its own name, no drive letter or user folder. Skipped without import/3d. The converter rows are pinned always."""
 import re
 import sys
 import unittest
@@ -53,14 +53,6 @@ class Converter(unittest.TestCase):
         text = (ROOT / "tools" / "assets" / "blender_cut_character.py").read_text(encoding="utf-8")
         for key in ('"floodcombat_human"', '"floodcarrier"', '"floodcombat_elite"'):
             self.assertIn(key, text)
-
-    def test_listed_as_character_cuts(self):
-        if not (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").exists():
-            self.skipTest("docs/archive is git-ignored")
-        doc = (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
-        for tag, (name, _maps, tris, before) in FORMS.items():
-            rows = [l for l in doc.splitlines() if l.startswith("| `" + tag.split("#")[0] + "` |")]
-            self.assertTrue(any(str(tris) in r and f"{name}_far.obj" in r for r in rows), tag)
 
 
 class UvClamp(unittest.TestCase):

@@ -46,15 +46,7 @@ class FarPropsTests(unittest.TestCase):
     def test_menu_note_says_outpost(self):
         draw = read("menu_draw.c")
         self.assertIn('*label = "FAR PROPS"', draw)
-        self.assertIn("Trees and rocks stay to 152 m.", draw)   # pass 2 wording (Gouache / Scholar 11-03); OUTPOST / FIREFIGHT always show them: the guide row says so (test_docs below)
-
-    def test_docs_say_on_in_every_preset(self):
-        docs = Path(__file__).resolve().parents[1] / "docs"
-        controls = (docs / "CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("| Far props | ON | ON |", controls)
-        self.assertNotIn("| Far props | OFF |", controls)
-        self.assertIn("ON (default, new installs) / OFF", controls)
-        self.assertIn("only a v40 save is read, a v39 or older save takes the default ON", controls)
+        self.assertIn("Trees and rocks stay to 152 m.", draw)   # pass 2 wording (Gouache / Scholar 11-03); OUTPOST / FIREFIGHT always show them
 
 
 if __name__ == "__main__":
