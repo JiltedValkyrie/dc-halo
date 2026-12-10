@@ -54,3 +54,5 @@ assets_editable/dce-map-editor/
 /dc-halo-cli.exe
 /dce-map-editor.exe
 /setup-repos.exe
+# docs/archive/ lives outside the repo; its history is in git
+docs/archive/
