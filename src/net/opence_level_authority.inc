@@ -24,6 +24,12 @@ static int mp_native_statistics(void *ctx,unsigned slot,const opence_player_stat
      * CTF's flag_scores (+4) */
     if (r->match.game.v.mode==MP_MODE_KING) p->score=(int16_t)((uint16_t)v->multiplayer[0]|(uint16_t)v->multiplayer[1]<<8);
     if (r->match.game.v.mode==MP_MODE_CTF) p->score=(int16_t)((uint16_t)v->multiplayer[4]|(uint16_t)v->multiplayer[5]<<8);
+    if (r->match.game.v.mode==MP_MODE_ODDBALL) {   /* #543: oddball_statistics: time_with_the_ball +0, ball_carrier_kills +2, kills_as_ball_carrier +4 (the score is the state's) */
+        mp_oddball_t *o=&r->mode_st.oddball; const unsigned gs=(unsigned)mp_native_game_slot(r,slot);
+        o->time_with_ball[gs]=(uint16_t)((uint16_t)v->multiplayer[0]|(uint16_t)v->multiplayer[1]<<8);
+        o->carrier_kills[gs]=(uint16_t)((uint16_t)v->multiplayer[2]|(uint16_t)v->multiplayer[3]<<8);
+        o->kills_as_carrier[gs]=(uint16_t)((uint16_t)v->multiplayer[4]|(uint16_t)v->multiplayer[5]<<8);
+    }
     return 1;
 }
 static int mp_native_rules(void *ctx,unsigned slot,const opence_slayer_player_t *v) {
@@ -136,9 +142,124 @@ static int mp_native_king(void *ctx,const opence_king_state_t *v) {
     if (g->over && r->native->ready) mp_native_postgame_begin(r);
     return 1;
 }
+/* #543: the host's Oddball state (game_engine_oddball_read_network_state, game_engine_oddball.c:1530-1590): the carriers, then the sounds a client
+ * plays as the scores pass (oddball_client_score_sounds :1436-1501: a team's last minute and 30 s, a carrier's every 5 s), the host's resets
+ * (oddball_show_reset: the hill_move sound; its "ball was reset" line has no text), "play ball" when the host spawns it, the scores, the end. */
+static int mp_native_oddball(void *ctx,const opence_oddball_state_t *v) {
+    mp_run_t *r=ctx;
+    mp_game_t *g=&r->match.game;
+    mp_oddball_t *o=&r->mode_st.oddball;
+    if (g->v.mode!=MP_MODE_ODDBALL) return 0;
+    if (r->last_tick && !v->postgame_state) return 0;   /* #244 G-3, as mp_native_rules: the report is up */
+    const int seen=r->native->oddball_seen;
+    const int host=mp_native_ctf_player(r,v->owner[0]);
+    r->native->ball_host=(int8_t)(host<0 || host>=MP_MAX_PLAYERS?MP_NONE:host);
+    mp_native_ball_owner(r);
+    const int32_t win=g->v.score_to_win;
+    uint8_t snd[3*MP_MAX_PLAYERS+3]; unsigned n=0;
+    for (unsigned s=0;s<r->native->world.players.count && s<OPENCE_KING_SLOTS;s++) {
+        const int gs=mp_native_game_slot(r,s);
+        if (gs<0 || gs>=MP_MAX_PLAYERS) continue;
+        const int team=g->v.teams?g->p[gs].team:gs;
+        if (team<0 || team>=MP_MAX_PLAYERS) return -1;
+        const int32_t was=g->team_score[team],now=v->team_score[s];
+        if (seen && now>was && was>=0 && n+2u<=sizeof snd) {   /* a team's members share its score: the first slot moves it, the rest see no change */
+            const int blue=g->v.teams && team;
+            if (was<win-900 && now>=win-900) snd[n++]=(uint8_t)(g->v.teams?(blue?MP_ODDBALL_SND_BLUE_30:MP_ODDBALL_SND_RED_30):MP_ODDBALL_SND_30_SECONDS);
+            if (was<win-1800 && now>=win-1800) snd[n++]=(uint8_t)(g->v.teams?(blue?MP_ODDBALL_SND_BLUE_MINUTE:MP_ODDBALL_SND_RED_MINUTE):MP_ODDBALL_SND_ONE_MINUTE);
+        }
+        g->team_score[team]=now;
+        const int32_t had=g->p[gs].score,has=v->individual_score[s];
+        if (seen && has>had && had>=0 && has/MP_ODDBALL_WARNING_TICKS>had/MP_ODDBALL_WARNING_TICKS && has<win && mp_oddball_held(o,gs) && n<sizeof snd)
+            snd[n++]=MP_ODDBALL_SND_COUNTDOWN_END;
+        g->p[gs].score=has;
+    }
+    if (seen) {
+        const unsigned resets=(uint8_t)(v->resets-r->native->ball_resets);
+        for (unsigned k=0;k<resets && k<2u && n<sizeof snd;k++) snd[n++]=MP_ODDBALL_SND_HILL_MOVE;   /* one ball: the reset sound (ODDBALL_MAXIMUM_BALLS_FOR_RESET_SOUND) */
+        if (o->timer[0]>0 && v->spawn_timer[0]==0 && n<sizeof snd) snd[n++]=MP_ODDBALL_SND_PLAY_BALL;
+    }
+    o->timer[0]=(int16_t)(v->spawn_timer[0]>32767?32767:v->spawn_timer[0]);
+    r->native->ball_resets=v->resets;
+    mp_level_mode_sounds(r,snd,n);
+    r->native->oddball_seen=1;
+    g->over=v->postgame_state!=0;
+    if (g->over && r->native->ready) mp_native_postgame_begin(r);
+    return 1;
+}
+/* #545: the host's Race state (game_engine_race_read_network_state, game_engine_race.c:1686-1745): each player's flags, laps and lap times, the
+ * rally flag and the team laps; then, as a Chupathingy client shows the host's events: any player's touch the countdown sound, any player's lap
+ * race_show_lap (game_engine_race.c:624: the countdown end sound, the lap's line to the player, his allies and his enemies; a rally's enemy reads
+ * the lap line there), a new best lap's line to the player; one of each sound a state. Then the end. The host's flag index is the netgame flag's
+ * team_index; this console's slots keep that order (mp_race_load_rules), mapped once. */
+static uint8_t mp_native_race_slot(const mp_run_t *r,int32_t f) { return f>=0 && f<32?r->native->race_slot[f]:0xFFu; }
+static int mp_native_race(void *ctx,const opence_race_state_t *v) {
+    mp_run_t *r=ctx;
+    mp_game_t *g=&r->match.game;
+    mp_race_t *rc=&r->mode_st.race;
+    if (g->v.mode!=MP_MODE_RACE) return 0;
+    if (r->last_tick && !v->postgame_state) return 0;   /* #244 G-3, as mp_native_rules: the report is up */
+    const int seen=r->native->race_seen;
+    if (!seen) {   /* a flag's own team_index; a duplicate index is not mapped (race_flags_make_unique moves it, and marks the wrong bit): the host's
+                    * touches of it are not drawn (the next-flag marker skips it), the laps and scores still come whole from the host */
+        memset(r->native->race_slot,0xFF,sizeof r->native->race_slot);
+        unsigned dups=0;
+        for (int s=0;s<rc->nflags;s++) {
+            const int i=rc->slot_index[s],u=r->ng.flag[i].usage;
+            int dup=0;
+            for (int j=0;j<i;j++) dup|=r->ng.flag[j].type==MP_RACE_FLAG_TRACK && r->ng.flag[j].usage==u;
+            if (!dup && u>=0 && u<32) r->native->race_slot[u]=(uint8_t)s; else dups++;
+        }
+        if (dups && serial_verbose) printf("XPRACE flags=%u unmapped=%u (a duplicate flag index)\n",(unsigned)rc->nflags,dups);   /* once a match */
+    }
+    rc->rally_slot=mp_native_race_slot(r,v->rally_flag);
+    const int rally=rc->type==MP_RACE_RALLY;
+    uint8_t snd[2]; unsigned n=0, touched=0, lapped=0;
+    for (unsigned s=0;s<r->native->world.players.count && s<OPENCE_KING_SLOTS;s++) {
+        const int gs=mp_native_game_slot(r,s);
+        if (gs<0 || gs>=MP_MAX_PLAYERS) continue;
+        const int team=g->v.teams?g->p[gs].team:gs;
+        if (team<0 || team>=MP_MAX_PLAYERS) return -1;
+        uint32_t bits=0;
+        for (int f=0;f<32;f++) if (v->lap_bits[s]>>f&1u) { const uint8_t k=r->native->race_slot[f]; if (k!=0xFFu) bits|=1u<<k; }
+        const int laps=v->laps_completed[s],lap=seen && laps>rc->laps[gs];
+        const int secs=v->last_lap_time[s]*10/3>32767?32767:v->last_lap_time[s]*10/3;   /* hundredths of a second, as mp_race_complete_lap */
+        touched|=seen && v->touches[s]!=r->native->race_touches[s];
+        if (lap) {
+            lapped=1;
+            mp_level_mode_msg(r,rally?MP_RACE_STR_YOU_FLAG:MP_RACE_STR_YOU_LAP,1u<<gs,laps,secs);
+            mp_level_mode_msg(r,rally?MP_RACE_STR_ALLY_FLAG:MP_RACE_STR_ALLY_LAP,mp_race_mates(g,gs),laps,secs);
+            mp_level_mode_msg(r,MP_RACE_STR_ENEMY_LAP,mp_race_enemies(g,gs),laps,secs);
+        }
+        if (gs==0 && seen && v->best_laps[s]!=r->native->race_best) mp_level_mode_msg(r,MP_RACE_STR_BEST_LAP,1u,laps,secs);
+        r->native->race_touches[s]=v->touches[s];
+        if (gs==0) r->native->race_best=v->best_laps[s];
+        rc->first[gs]=mp_native_race_slot(r,v->first_flag[s]); rc->bits[gs]=bits;
+        rc->laps[gs]=(uint16_t)laps; rc->last_lap[gs]=v->last_lap_time[s]; rc->best_lap[gs]=v->best_lap_time[s];
+        rc->team_laps[team]=(uint16_t)(v->team_laps[s]>65535?65535:v->team_laps[s]);
+        if (g->v.teams) g->team_score[team]=rc->team_laps[team];
+    }
+    if (touched) snd[n++]=MP_RACE_SND_COUNTDOWN_TIMER;
+    if (lapped) snd[n++]=MP_RACE_SND_COUNTDOWN_END;
+    mp_race_mirror(rc,g);
+    mp_level_mode_sounds(r,snd,n);
+    r->native->race_seen=1;
+    g->over=v->postgame_state!=0;
+    if (g->over && r->native->ready) mp_native_postgame_begin(r);
+    return 1;
+}
 /* #542: who holds each flag: the unit whose inventory names it (its player), dropped from a unit whose inventory no longer does */
 static void mp_native_held(void *ctx,const opence_inventory_t *v) {
     mp_run_t *r=ctx;
+    if (r->native->ball_tag!=UINT32_MAX) {   /* #543: this console's player carries the ball its own hands hold (oddball_engine_player_update) */
+        const opence_world_object_t *u=opence_world_find(&r->native->world,v->unit_id);
+        if (!u || u->kind!=OPENCE_WORLD_BIPED || u->owner!=r->native->world.players.roster[r->native->world.players.local_slot]) return;
+        int holds=0;
+        for (unsigned i=0;i<4;i++) holds|=r->native->ball_id!=-1 && v->weapon_ids[i]==r->native->ball_id;
+        r->native->ball_local=(uint8_t)holds;
+        mp_native_ball_owner(r);
+        return;
+    }
     if (r->native->flag_tag==UINT32_MAX) return;
     const opence_world_object_t *u=opence_world_find(&r->native->world,v->unit_id);
     if (!u || u->kind!=OPENCE_WORLD_BIPED) return;
@@ -167,6 +288,7 @@ static int mp_native_pickup(void *ctx,unsigned slot,const opence_pickup_t *v) {
     int message=-1,quantity=0; uint32_t sound=WPN_NONE;
     if (v->kind==OPENCE_PICKUP_WEAPON || v->kind==OPENCE_PICKUP_AMMUNITION) {
         if (d->kind!=OPENCE_WORLD_WEAPON) return -1;
+        if (d->dce_tag==r->native->flag_tag || d->dce_tag==r->native->ball_tag) return 1;   /* #542/#543: the flag or ball: no weapon kind, no pickup line */
         const int kind=weapon_kind_for_tag(d->dce_tag);
         if (kind<0 || kind>=WPN_TYPES) return -1;
         const wpn_def_t *w=weapon_def((unsigned)kind);
@@ -335,5 +457,5 @@ static const opence_authority_ops_t mp_native_authority_ops={
     .weapon_limits=mp_native_weapon_limits,.inventory_apply=mp_native_inventory_apply,
     .statistics=mp_native_statistics,.rules=mp_native_rules,.pickup=mp_native_pickup,
     .damage=mp_native_damage,.fallback_kill=mp_native_fallback_kill,.notice=mp_native_notice,
-    .ctf=mp_native_ctf,.held=mp_native_held,.king=mp_native_king
+    .ctf=mp_native_ctf,.held=mp_native_held,.king=mp_native_king,.oddball=mp_native_oddball,.race=mp_native_race
 };

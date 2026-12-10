@@ -46,6 +46,8 @@ FLAG_NUMERIC = 2   # convert_models.py shader flags bit 1
 WEAPONS = {   # number: the weapon's place in the synthetic tags
     "battle_rifle": dict(number=0, model=BS.join(("objects", "weapons", "rifle", "battle_rifle", "battle_rifle")),
                          counter=dict(plate=BS.join(("objects", "weapons", "rifle", "battle_rifle", "bitmaps", "numbers_plate")), digits={"tens": 1, "ones": 0})),
+    "magnum": dict(number=1, model=BS.join(("objects", "weapons", "pistol", "magnum", "magnum"))),   # no ammo counter: its model has no digit shaders
+    "smg": dict(number=2, model=BS.join(("objects", "weapons", "rifle", "smg", "smg"))),             # no ammo counter either
 }
 
 
@@ -121,6 +123,19 @@ def load_cut(path: Path) -> dict:
     return cut
 
 
+def level_cut(rm: dict, section: int) -> dict:
+    """a corner cut that keeps every triangle of one section of the disc model (the disc's own level of detail): the cut of a weapon that has no authored cut file"""
+    sec = rm["sections"][section]
+    tris = [[[section, int(a)], [section, int(b)], [section, int(c)], int(m)] for (a, b, c), m in zip(sec["triangles"], sec["materials"])]
+    return dict(nodes=[nd["name"] for nd in rm["nodes"]], materials=[leaf(x) for x in rm["materials"]], triangles=tris)
+
+
+def default_cuts(rm: dict) -> tuple:
+    """(first person cut, pickup cut) for a weapon with no authored files: the disc's most detailed level and its least detailed one"""
+    order = sorted(range(len(rm["sections"])), key=lambda i: len(rm["sections"][i]["positions"]))
+    return level_cut(rm, order[-1]), level_cut(rm, order[0])
+
+
 def level_parts(rm: dict, cut: dict, shader_of: dict) -> list:
     """The cut's triangles grouped by shader id -> [(shader id, vertex dict, triangles (n, 3) of part-local indices)]. A vertex is one (section, index) corner."""
     groups = {}
@@ -155,12 +170,14 @@ def tags_of(key: str) -> dict:
 
 def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = None, cut=None, low=None, encode: bool = True) -> dict:
     """-> dict(fp, world, tags, textures {bitmap tag: [pak rows]}, report). fp / world: the model rows (the cut for first person and held, the disc's low level for
-    pickups). cut / low: the corner cut dicts (default: tools/assets/data/h2_weapons/<key>_cut.json / _low.json). encode False skips the texture coding (the tags and rows
+    pickups). cut / low: the corner cut dicts (default: tools/assets/data/h2_weapons/<key>_cut.json / _low.json, or the disc's most and least detailed levels whole when the weapon has no such file). encode False skips the texture coding (the tags and rows
     do not depend on it): the models step needs only those."""
     import convert_models as cm
     import convert_bitmaps as cbm
     spec = WEAPONS[key]
     rm = mp.render_model(spec["model"])
+    if not (cut or low) and not (DATA / f"{key}_cut.json").exists():   # no authored files (tools/assets/data/h2_weapons): the disc's own levels, whole
+        cut, low = default_cuts(rm)
     cut = cut or load_cut(DATA / f"{key}_cut.json")
     low = low or load_cut(DATA / f"{key}_low.json")
     names = [nd["name"] for nd in rm["nodes"]]

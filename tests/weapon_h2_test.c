@@ -24,7 +24,7 @@ static int hold(weapon_t *w, int ticks, int held, int *fired_at, int cap, int *c
 int main(int argc, char **argv) {
     if (argc < 5) { printf("usage: weapon_h2_test h2.bin plain.bin shield_mult body_mult\n"); return 2; }
     const float shield_mult = (float)atof(argv[3]), body_mult = (float)atof(argv[4]);
-    CHECK((int)WPN_TYPES == (int)WPN_CE_TYPES + 1 && (int)WPN_H2_BATTLE_RIFLE == (int)WPN_CE_TYPES, "the kind range");
+    CHECK((int)WPN_TYPES == (int)WPN_CE_TYPES + (int)WPN_H2_KINDS && (int)WPN_H2_BATTLE_RIFLE == (int)WPN_CE_TYPES && (int)WPN_H2_MAGNUM == (int)WPN_CE_TYPES + 1 && (int)WPN_H2_SMG == (int)WPN_CE_TYPES + 2, "the kind range");
     CHECK(weapon_defs_load_file(argv[1]) == 0, "the Halo 2 file loads");
     const wpn_def_t *d = weapon_def(WPN_H2_BATTLE_RIFLE);
     CHECK(d->tag != WPN_NONE && d->trigger_count == 1 && d->rounds_loaded_maximum == 36 && d->rounds_total_maximum == 108, "record 8 is the gun (tag %u, mag %d)", d->tag, d->rounds_loaded_maximum);
@@ -70,6 +70,18 @@ int main(int argc, char **argv) {
     w.mag = 2; hold(&w, 20, 0, at, 16, &clock);
     n = hold(&w, 60, 1, at, 16, &clock);
     CHECK(n == 2 && w.mag == 0, "two rounds left give two shots, got %d (mag %d)", n, w.mag);
+
+    /* a semi gun has no rate of fire: the barrel's recovery (3 ticks) spaces the presses, a held trigger fires once */
+    weapon_init(&w);
+    w.slots[WPN_H2_MAGNUM].owned = 1; w.slots[WPN_H2_MAGNUM].mag = 12; w.slots[WPN_H2_MAGNUM].reserve = 36;
+    CHECK(weapon_h2(WPN_H2_MAGNUM)->fire_mode == WPN_H2_SEMI && weapon_h2(WPN_H2_MAGNUM)->recovery_ticks == 3 && weapon_select(&w, WPN_H2_MAGNUM), "the semi gun");
+    clock = 0;
+    hold(&w, 60, 0, at, 16, &clock);
+    CHECK(hold(&w, 30, 1, at, 16, &clock) == 1, "a held trigger fires a semi gun once");
+    hold(&w, 1, 0, at, 16, &clock);
+    n = 0;
+    for (int i = 0; i < 12; i++) { n += hold(&w, 1, 1, at, 16, &clock); hold(&w, 1, 0, at, 16, &clock); }   /* a press every two ticks for 24 ticks */
+    CHECK(n >= 3 && n <= 9, "presses every two ticks fire about one in two, got %d", n);
 
     CHECK(weapon_defs_load_file(argv[2]) == 0, "a map without a Halo 2 gun loads");
     CHECK(weapon_def(WPN_H2_BATTLE_RIFLE)->tag == WPN_NONE && weapon_def(WPN_H2_BATTLE_RIFLE)->trigger_count == 0 && weapon_h2(WPN_H2_BATTLE_RIFLE) != NULL, "kind 8 is empty there");

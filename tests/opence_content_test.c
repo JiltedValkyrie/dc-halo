@@ -257,7 +257,7 @@ static void broadband_checks(const uint8_t *stock_native) {
         if (rules(&t, OPENCE_PROFILE_SLAYER) != OPENCE_CONTENT_BAD_RULES) { fprintf(stderr, "broadband option byte %u\n", i); ++failures; }
     }
     /* #542 CTF (Chupathingy build_game_variant_ctf: engine 1, teams, nav point radar, respawn 300, suicide 150, score 3), players on red 0 / blue 1 */
-    CHECK(OPENCE_ENGINE_NATIVE(1u) && OPENCE_ENGINE_NATIVE(2u) && !OPENCE_ENGINE_NATIVE(3u) && OPENCE_ENGINE_NATIVE(4u) && !OPENCE_ENGINE_NATIVE(5u));
+    CHECK(OPENCE_ENGINE_NATIVE(1u) && OPENCE_ENGINE_NATIVE(2u) && OPENCE_ENGINE_NATIVE(3u) && OPENCE_ENGINE_NATIVE(4u) && OPENCE_ENGINE_NATIVE(5u) && !OPENCE_ENGINE_NATIVE(6u));
     {   opence_session_t c = s;
         put32(c.settings.map_rules + 156, 1); c.settings.map_rules[156 + 4] = 1; put32(c.settings.map_rules + 156 + 12, 1);
         put32(c.settings.map_rules + 156 + 24, 300); put32(c.settings.map_rules + 156 + 28, 150); put32(c.settings.map_rules + 156 + 40, 3);
@@ -292,6 +292,29 @@ static void broadband_checks(const uint8_t *stock_native) {
         t = k; t.settings.map_rules[156 + 8] |= 0x20; put32(t.settings.map_rules + 156 + 24, 300); put32(t.settings.map_rules + 156 + 28, 450);
         CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);                                                                                       /* King Pro */
         t = k; t.settings.map_rules[156 + 54] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);                     /* union space past the hill byte */
+    }
+    /* #543 Oddball (Chupathingy build_game_variant_oddball: engine 3, nav point radar, respawn 150, suicide 150, score 2 minutes, no vehicles, spawn delay, one ball) */
+    {   opence_session_t o = s;
+        put32(o.settings.map_rules + 156, 3); put32(o.settings.map_rules + 156 + 12, 1); put32(o.settings.map_rules + 156 + 48, 1);
+        put32(o.settings.map_rules + 156 + 24, 150); put32(o.settings.map_rules + 156 + 28, 150); put32(o.settings.map_rules + 156 + 40, 2);
+        o.settings.map_rules[156 + 53] = 1; put32(o.settings.map_rules + 156 + 72, 1);
+        CHECK(rules(&o, OPENCE_PROFILE_SLAYER) == 0);
+        { opence_session_t m = o; m.player_cap = OPENCE_XP_MODEM_PLAYERS; CHECK(rules(&m, OPENCE_PROFILE_SLAYER) == 0); }
+        t = o; t.settings.map_rules[156 + 4] = 1; t.settings.map_rules[156 + 8] |= 0x20; put32(t.settings.map_rules + 156 + 24, 300); t.settings.map_rules[156 + 53] = 0;
+        t.settings.players[0][30] = 0; t.settings.players[1][30] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);                         /* Team Oddball */
+        t = o; put32(t.settings.map_rules + 156 + 68, 2); put32(t.settings.map_rules + 156 + 60, 2); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* Juggernaut */
+        t = o; put32(t.settings.map_rules + 156 + 72, 16); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);             /* more balls */
+        t = o; put32(t.settings.map_rules + 156 + 56, 2); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);              /* a faster carrier */
+    }
+    /* #545 Race (Chupathingy build_game_variant_race: engine 5, nav point radar, respawn 0, suicide 300, score 3 laps, the warthog set) */
+    {   opence_session_t o = s;
+        put32(o.settings.map_rules + 156, 5); put32(o.settings.map_rules + 156 + 12, 1); put32(o.settings.map_rules + 156 + 40, 3);
+        CHECK(rules(&o, OPENCE_PROFILE_SLAYER) == 0);
+        t = o; put32(t.settings.map_rules + 156 + 52, 2); put32(t.settings.map_rules + 156 + 40, 15); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);   /* Rally */
+        t = o; t.settings.map_rules[156 + 4] = 1; t.settings.players[0][30] = 0; t.settings.players[1][30] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);   /* Team Race */
+        t = o; put32(t.settings.map_rules + 156 + 52, 3); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);              /* no such race type */
+        t = o; put32(t.settings.map_rules + 156 + 52, 0x100); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);          /* race_type is a long */
+        t = o; put32(t.settings.map_rules + 156 + 56, 1); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);              /* team scoring other than stock */
     }
     /* rosters: 2..8 players, distinct slots and machines, one local; a modem's session holds 2 */
     for (unsigned n = 2; n <= OPENCE_XP_PLAYERS; ++n) {

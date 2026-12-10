@@ -67,6 +67,8 @@ typedef struct {
     /* #542: each inventory as it arrives, before it is applied (who holds a CTF flag); optional, read only */
     void (*held)(void *, const opence_inventory_t *);
     int (*king)(void *, const opence_king_state_t *);   /* #544: the host's King state (scores by roster slot, the hill) */
+    int (*oddball)(void *, const opence_oddball_state_t *);   /* #543: the host's Oddball state (scores by roster slot, the balls) */
+    int (*race)(void *, const opence_race_state_t *);   /* #545: the host's Race state (flags, laps and lap times by roster slot) */
 } opence_authority_ops_t;
 
 typedef struct {

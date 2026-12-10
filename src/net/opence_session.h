@@ -178,8 +178,8 @@ int opence_session_precache_complete(opence_session_t *s, uint32_t revision,
 int opence_session_load_complete(opence_session_t *s, uint32_t revision);
 const char *opence_settings_map(const opence_settings_t *settings);
 uint32_t opence_settings_engine(const opence_settings_t *settings);
-/* The game engines a native match plays (OpenCE game_engine.h: 1 CTF, 2 Slayer, 4 King); every other engine is refused at admission. */
-#define OPENCE_ENGINE_NATIVE(e) ((e) == 1u || (e) == 2u || (e) == 4u)
+/* The game engines a native match plays (OpenCE game_engine.h: 1 CTF, 2 Slayer, 3 Oddball, 4 King, 5 Race); every other engine is refused at admission. */
+#define OPENCE_ENGINE_NATIVE(e) ((e) >= 1u && (e) <= 5u)
 int opence_session_local_player(const opence_session_t *s);
 
 _Static_assert(sizeof(opence_session_t) <= OPENCE_SESSION_STORAGE_MAX,

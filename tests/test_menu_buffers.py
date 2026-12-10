@@ -79,7 +79,9 @@ class MenuBuffersTest(unittest.TestCase):
         self.assertEqual(probe, "#if DCE_OPENCE_WORLD_PROBE opence_lobby_t *native=mp_net_native_probe_take(); "
                          "if (native) { mp_hang_watch_start(); #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC "
                          "const int result=level_multiplayer_run(controls,video,(unsigned)native->map,"
-                         "opence_settings_engine(&native->session.settings)==1u?MP_TYPE_CTF:opence_settings_engine(&native->session.settings)==4u?MP_TYPE_KING:MP_TYPE_SLAYER,0,1,"
+                         "opence_settings_engine(&native->session.settings)==1u?MP_TYPE_CTF:opence_settings_engine(&native->session.settings)==4u?MP_TYPE_KING: "
+                         "opence_settings_engine(&native->session.settings)==3u?MP_TYPE_ODDBALL: "
+                         "opence_settings_engine(&native->session.settings)==5u?MP_TYPE_RACE:MP_TYPE_SLAYER,0,1,"
                          "MP_SKILL_NORMAL,15,human_female,0,NULL,native); #else "
                          "const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,"
                          "MP_SKILL_NORMAL,15,0,0,NULL,native); #endif mp_net_native_probe_finish(native); return result; } #endif")

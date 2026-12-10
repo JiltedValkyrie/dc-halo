@@ -109,6 +109,8 @@ class Baker:
         self.decoded = {}
 
     def clip(self, name: str) -> dict:
+        if name.endswith(":var1") and not any(a["name"] == name for a in h2_codecs.elements(self.mp, self.graph)):   # #530: a graph with one fire clip names it without the variant (the SMG's first_person:fire_1)
+            name = name[:-len(":var1")]
         if name not in self.decoded:
             self.decoded[name] = h2_codecs.decode(self.mp, self.graph, name)
         return self.decoded[name]

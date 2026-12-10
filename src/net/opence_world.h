@@ -129,7 +129,7 @@ int opence_world_pc_family(void);
 _Static_assert(sizeof(opence_world_object_t)==32, "native object binding budget");
 _Static_assert(sizeof(opence_world_definition_t)==12, "native definition budget");
 /* Budget, SH-4 (a 64-bit host measures 32 B more): 5248 B before network v42; v42 adds the compact stream state (opence_compact_t
- * 2448 B + 16 B of counters), the datagram chains (16 unit chains 1152 B + 128 object chains 5120 B + flag and counters 20 B),
+ * 3632 B + 16 B of counters; 2448 B before Race's 2708 B state, #545), the datagram chains (16 unit chains 1152 B + 128 object chains 5120 B + flag and counters 20 B),
  * slot_hint (C1-1, 256 B) and compact_scratch (B-9, 1056 B): 15316 B, inside mp_native_t (96 KB ceiling with the POC, level.c). */
-_Static_assert(sizeof(opence_world_t)<=17152, "native world budget (5632 + the v42 compact stream state and datagram chains, + the slot hint, + 16 player inboxes: SH-4 16,940 B, a 64-bit host 16,976 B; 8 inboxes were 16,012 B)");
+_Static_assert(sizeof(opence_world_t)<=18336, "native world budget (5632 + the v42 compact stream state and datagram chains, + the slot hint, + 16 player inboxes, + Race's state: SH-4 18,124 B, a 64-bit host 18,160 B; 1536 B state buffer 16,940 B)");
 #endif

@@ -50903,6 +50903,15 @@ typedef struct {
     int32_t flag_id[2];
     uint8_t flag_carried[2], flag_holder[2], ctf_seen, flag_said;
     uint8_t king_seen, start_said;   /* #544: a King state came yet; the type's start sound played (both in the padding before ctf) */
+    /* #543 Oddball: the host's ball weapon tag (UINT32_MAX: not an Oddball game), the ball object (-1 none), the host's carrier of it (a game
+     * slot, MP_NONE), whether this console's player holds it, a state came yet, the host's reset count last shown, the start call's ticks */
+    uint32_t ball_tag;
+    int32_t ball_id;
+    int8_t ball_host;
+    uint8_t ball_local, oddball_seen, ball_resets, ball_start;
+    /* #545 Race: a state came yet; this console's player's best-lap counter last shown, each roster slot's touch counter (race_events); each
+     * host flag index's slot (0xFF none) */
+    uint8_t race_seen, race_best, race_touches[OPENCE_KING_SLOTS], race_slot[32];
     opence_ctf_state_t ctf;
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
     mp_nv_track_t veh_track[VEHICLE_MAX];   /* XP_VEHICLES: the host's newest pose of each vehicle slot (36 x 56 B) */
@@ -51500,7 +51509,7 @@ static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *row
     static const char *const path[2] = { "weapons\\flag\\flag", "weapons\\ball\\ball" };
     mp_variant_t v;
     mp_type_variant(&v, r->type);
-    if (mp_mode != 2) menu_mp_opt_apply(&v);   /* the GAME OPTIONS' choices (a network match: the ticket's retail rules, as level_multiplayer_run): a JUGGERNAUT / REVERSE TAG ball type hands a token, no 12.9 KB ball */
+    if (mp_mode != 2 && mp_mode != 3) menu_mp_opt_apply(&v);   /* the GAME OPTIONS' choices (a network match: the ticket's retail rules, as level_multiplayer_run; #543 a PC host's: its own rules): a JUGGERNAUT / REVERSE TAG ball type hands a token, no 12.9 KB ball */
     const int want[2] = { v.mode == MP_MODE_CTF || v.mode == MP_MODE_RACE, v.mode == MP_MODE_ODDBALL && v.ball_type == MP_BALL_NORMAL };   /* the magic / terminator types (1, 2) hand a token: no ball object, no model */
     uint32_t count = 0;
     for (int k = 0; k < 2; k++) {
@@ -55067,6 +55076,8 @@ static void mp_level_net_row(void) {
 #if DCE_OPENCE_WORLD_PROBE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
 static void mp_native_ctf_frame(mp_run_t *r);   /* #542: below, with the native match */
 static void mp_native_king_frame(mp_run_t *r);   /* #544 */
+static void mp_native_oddball_frame(mp_run_t *r);   /* #543 */
+static void mp_native_race_frame(mp_run_t *r);   /* #545 */
 #endif
 static void mp_level_tick(void) {
 #ifdef MP_VEH_PROOF   /* proof image only: stand beside the first vehicle and name what stands */
@@ -55094,6 +55105,8 @@ static void mp_level_tick(void) {
 #if DCE_OPENCE_WORLD_PROBE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
     if (r && mp_live && mp_mode==3 && r->match.game.v.mode==MP_MODE_CTF) mp_native_ctf_frame(r);   /* #542: presentation only */
     if (r && mp_live && mp_mode==3 && r->match.game.v.mode==MP_MODE_KING) mp_native_king_frame(r);   /* #544: presentation only */
+    if (r && mp_live && mp_mode==3 && r->match.game.v.mode==MP_MODE_ODDBALL) mp_native_oddball_frame(r);   /* #543: presentation only */
+    if (r && mp_live && mp_mode==3 && r->match.game.v.mode==MP_MODE_RACE) mp_native_race_frame(r);   /* #545: presentation only */
 #endif
     if (!r || !mp_live || mp_mode==3) return;
     gameplay.player.camo_regrowth = weapon.kind < WPN_TYPES ? r->camo_rate[weapon.kind] : 0.0f;   /* F15.k: units.c:5667-5681 reads the weapon in hand each tick */
@@ -55282,6 +55295,110 @@ static void mp_native_king_frame(mp_run_t *r) {
         }
         mp_king_hill_state(k,g);
         mp_level_mode_sounds(r,k->sound,k->nsound);
+    }
+    if (g->over) mp_level_sound(r,MP_SOUND_GAME_OVER);   /* game_engine_end_game, once (mp_level_sound) */
+    char state[96];
+    if (!mp_level_mode_state(r,state,sizeof(state))) mp_hud_state_line(state,sizeof(state),g,0,g->p[0].alive && !gameplay.player.dead);
+    hud_game_mp_state(state);
+}
+/* #545 Race: the host runs the laps, the flags touched and the scores (game_engine_race.c); this console draws them. The track flags are the map's
+ * netgame flags (no object), the warthogs the host's vehicles. The flag markers, nav point, HUD lap line and the catch-up speed read mode_st.race as in a
+ * match between consoles. */
+static void mp_native_race_variant(mp_run_t *r) {
+    if (!r->native->lobby) return;
+    const uint8_t *u=r->native->lobby->session.settings.map_rules+156;
+    mp_variant_t *v=&r->match.game.v;
+    const int teams=v->teams;   /* mp_variant_slayer took the host's teams */
+    const int rally=u[52]==MP_RACE_RALLY;
+    mp_variant_race(v,teams?(rally?MP_RACE_KIND_TEAM_RALLY:MP_RACE_KIND_TEAM_RACE):(rally?MP_RACE_KIND_RALLY:MP_RACE_KIND_RACE));
+    v->teams=(uint8_t)teams; v->race_type=u[52]; v->race_team_scoring=u[56];   /* admission: race_type 0..2, team_scoring 0 */
+    v->score_to_win=(int32_t)((uint32_t)u[40]|(uint32_t)u[41]<<8|(uint32_t)u[42]<<16|(uint32_t)u[43]<<24);   /* laps (rally: flags) */
+    r->type=MP_TYPE_RACE;
+    r->native->race_seen=0;
+}
+/* Each frame of a native Race game, presentation only (never mp_level_step: the host scores): the start sound, the announcer queue, the catch-up speed
+ * of this console's player on foot (build_player_speeds, which a client runs for its own player), the type's state line. */
+static void mp_native_race_frame(mp_run_t *r) {
+    mp_game_t *g=&r->match.game;
+    if (!r->native->start_said) {
+        r->native->start_said=1;
+        const int s=g->v.teams?MP_RACE_SND_TEAM_RACE:MP_RACE_SND_RACE;
+        mp_level_sound(r,s); mp_level_mode_note(r,(unsigned)s,0,0xFFu,0,0);
+    }
+    static uint32_t last;
+    uint32_t due=gameplay.tick-last; last=gameplay.tick;
+    if (due>GP_MAX_STEPS) due=1u;
+    for (uint32_t t=0;t<due;t++) mp_level_sound_start(r,mp_sound_queue_update(&r->sq));
+    mp_move_scale=player_vehicle>=0?1.0f:mp_race_speed(&r->mode_st.race,g,0);
+    if (g->over) mp_level_sound(r,MP_SOUND_GAME_OVER);   /* game_engine_end_game, once (mp_level_sound) */
+    char state[96];
+    if (!mp_level_mode_state(r,state,sizeof(state))) mp_hud_state_line(state,sizeof(state),g,0,g->p[0].alive && !gameplay.player.dead);
+    hud_game_mp_state(state);
+}
+/* #543 Oddball: the host runs the ball, who carries it and the scores (game_engine_oddball.c); this console draws them. The ball is the host's
+ * weapon object (weapon_is_flag), bound with no placement, local_unit MP_NATIVE_BALL_UNIT; one ball (admission: opence_content.c oddball). The host's
+ * state names each ball's carrier; this console's own player carries what its own hands hold (oddball_engine_player_update: a client's local
+ * players take it from the weapon in hand, so the slow carrier speed follows a pickup or drop at once). The ball model, nav point, HUD and the
+ * carrier's hold read mode_st.oddball as in a match between consoles. */
+#define MP_NATIVE_BALL_UNIT (MP_NATIVE_FLAG_UNIT+2u)
+static int mp_native_ball_unit(const opence_world_object_t *b) {
+    return b->kind==OPENCE_WORLD_WEAPON && b->local_unit==MP_NATIVE_BALL_UNIT;
+}
+/* ball 0's carrier: the host's word for everyone else, this console's own hands for its player */
+static void mp_native_ball_owner(mp_run_t *r) {
+    mp_oddball_t *o=&r->mode_st.oddball;
+    const int host=r->native->ball_host;
+    o->owner[0]=(int8_t)(r->native->ball_local?0:host>0 && host<MP_MAX_PLAYERS?host:MP_NONE);
+}
+static int mp_native_ball_bind(mp_run_t *r,const opence_object_change_t *c,uint16_t *local) {
+    mp_oddball_t *o=&r->mode_st.oddball;
+    if (r->match.game.v.mode!=MP_MODE_ODDBALL || r->native->ball_id!=-1) return 0;   /* one ball */
+    r->native->ball_id=c->object_id; o->created|=1u; o->timer[0]=0;
+    if (!(c->flags&1)) memcpy(o->pos[0],c->position,12);
+    *local=(uint16_t)MP_NATIVE_BALL_UNIT; return 1;
+}
+/* The game variant from the host's rules (universal_variant at map_rules+156): Oddball or Team Oddball by the host's teams, its score to win (minutes) */
+static void mp_native_oddball_variant(mp_run_t *r) {
+    if (!r->native->lobby) return;
+    const uint8_t *u=r->native->lobby->session.settings.map_rules+156;
+    mp_variant_t *v=&r->match.game.v;
+    const int teams=v->teams;   /* mp_variant_slayer took the host's teams */
+    const int kind=teams?MP_ODDBALL_TEAM:MP_ODDBALL_ODDBALL;
+    mp_variant_oddball(v,kind);
+    v->teams=(uint8_t)teams;
+    v->score_to_win=mp_oddball_score_to_win(kind,(int)((uint32_t)u[40]|(uint32_t)u[41]<<8|(uint32_t)u[42]<<16|(uint32_t)u[43]<<24));
+    r->type=MP_TYPE_ODDBALL;
+    r->native->ball_id=-1; r->native->ball_host=MP_NONE;
+    r->native->ball_local=r->native->oddball_seen=r->native->ball_start=0;
+}
+/* Each frame of a native Oddball game, presentation only (never mp_level_step: the host scores): the start call at 2 s (oddball_engine_update,
+ * every machine), a carried ball on its carrier, the carrier's speed for this console's player, the "%s (%d seconds)" line while it holds the ball,
+ * the announcer queue, the type's state line. */
+static void mp_native_oddball_frame(mp_run_t *r) {
+    mp_game_t *g=&r->match.game;
+    mp_oddball_t *o=&r->mode_st.oddball;
+    static uint32_t last;
+    uint32_t due=gameplay.tick-last; last=gameplay.tick;
+    if (due>GP_MAX_STEPS) due=1u;
+    for (uint32_t t=0;t<due;t++) {
+        if (r->native->ball_start<MP_ODDBALL_START_TICKS && ++r->native->ball_start==MP_ODDBALL_START_TICKS) {
+            const int snd=g->v.teams?MP_ODDBALL_SND_TEAM_ODDBALL:MP_ODDBALL_SND_ODDBALL;
+            mp_level_sound(r,snd); mp_level_mode_note(r,(unsigned)snd,0,0xFFu,0,0);
+        }
+        mp_level_sound_start(r,mp_sound_queue_update(&r->sq));
+    }
+    const int who=o->owner[0];
+    if (who==0) memcpy(o->pos[0],gameplay.player_pos,12);
+    else if (who!=MP_NONE) {   /* a native body's row: the match's actor_of (mp_native_spawn_biped) */
+        const int s=r->match.actor_of[who];
+        if (s>=0 && s<GP_MAX_ACTORS && gameplay.actors[s].occupied && gameplay.actors[s].state!=GP_DEAD) memcpy(o->pos[0],gameplay.actors[s].pos,12);
+    }
+    mp_move_scale=mp_oddball_speed(o,0);
+    o->state[0].str=0;   /* the client's line, the host's time with the ball */
+    if (who==0 && !g->over) {
+        o->state[0].str=MP_ODDBALL_STR_PLACE_SCORE;
+        o->state[0].a=(int16_t)mp_place(g,0,1);
+        o->state[0].b=(int16_t)(g->team_score[g->p[0].team]/MP_TICKS_PER_SECOND);
     }
     if (g->over) mp_level_sound(r,MP_SOUND_GAME_OVER);   /* game_engine_end_game, once (mp_level_sound) */
     char state[96];
@@ -55727,6 +55844,10 @@ static void mp_native_vehicles_frame(float dt, float focus[3]) {
 static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
     mp_run_t *r=ctx;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (mp_native_ball_unit(b)) {   /* #543: the host deleted the ball: unbound until its next one */
+        if (r->native->ball_id==b->native_id) { r->native->ball_id=-1; r->mode_st.oddball.created&=(uint16_t)~1u; }
+        return 1;
+    }
     if (mp_native_flag_unit(b)) {   /* #542: the host deleted the flag (game_engine_objective_weapon_deleted): unbound until its next one */
         const unsigned t=b->local_unit-MP_NATIVE_FLAG_UNIT;
         if (r->native->flag_id[t]==b->native_id) { r->native->flag_id[t]=-1; r->native->flag_carried[t]=0; mp_native_ctf_carriers(r); }
@@ -55795,6 +55916,7 @@ static int mp_native_change(void *ctx, const opence_world_object_t *b, const ope
     if (b->kind==OPENCE_WORLD_BIPED) return 1; /* kind2 owns unit pose/vitality */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     if (mp_native_flag_unit(b)) { mp_native_flag_at(ctx,b->local_unit-MP_NATIVE_FLAG_UNIT,c->position,c->flags&1); return 1; }   /* #542 */
+    if (mp_native_ball_unit(b)) { if (!(c->flags&1)) memcpy(((mp_run_t *)ctx)->mode_st.oddball.pos[0],c->position,12); return 1; }   /* #543: a lying ball */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
@@ -55826,6 +55948,7 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
     if (d->kind==OPENCE_WORLD_VEHICLE) return 0; /* exact on-foot profile only */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     if (d->kind==OPENCE_WORLD_WEAPON && r->native->flag_tag!=UINT32_MAX && d->dce_tag==r->native->flag_tag) return mp_native_flag_bind(r,c,local);   /* #542 */
+    if (d->kind==OPENCE_WORLD_WEAPON && r->native->ball_tag!=UINT32_MAX && d->dce_tag==r->native->ball_tag) return mp_native_ball_bind(r,c,local);   /* #543 */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     if (d->kind==OPENCE_WORLD_BIPED) {
@@ -55922,6 +56045,11 @@ static int mp_native_state(void *ctx, const opence_world_object_t *b, const open
     if (mp_native_flag_unit(b)) {   /* #542: a lying flag's position; a carried one stands on its carrier (mp_native_ctf_frame) */
         mp_run_t *r=ctx; const unsigned t=b->local_unit-MP_NATIVE_FLAG_UNIT;
         if (!r->native->flag_carried[t]) memcpy(r->mode_st.ctf.pos[t],s->position,12);
+        return 1;
+    }
+    if (mp_native_ball_unit(b)) {   /* #543: a lying ball's position; a carried one stands on its carrier (mp_native_oddball_frame) */
+        mp_run_t *r=ctx;
+        if (r->mode_st.oddball.owner[0]==MP_NONE) memcpy(r->mode_st.oddball.pos[0],s->position,12);
         return 1;
     }
 #else /* POC-ONLY BASELINE */
@@ -56394,7 +56522,13 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             r->native->flag_tag=ctf?named_tag("weap","weapons\\flag\\flag"):UINT32_MAX;
             if (ctf) r->native->authority.rules_context=OPENCE_RULES_CTF;
             if (opence_settings_engine(&l->session.settings)==4u) r->native->authority.rules_context=OPENCE_RULES_KING;   /* #544: a King game's state */
-            if (begun!=1 || !reports || authority!=1 || r->native->biped_tag==UINT32_MAX || (ctf && r->native->flag_tag==UINT32_MAX))
+            /* #543: an Oddball game (engine 3): the host's Oddball state, its ball bound by its weapon tag */
+            const int oddball=opence_settings_engine(&l->session.settings)==3u;
+            r->native->ball_tag=oddball?named_tag("weap","weapons\\ball\\ball"):UINT32_MAX;
+            if (oddball) r->native->authority.rules_context=OPENCE_RULES_ODDBALL;
+            if (opence_settings_engine(&l->session.settings)==5u) r->native->authority.rules_context=OPENCE_RULES_RACE;   /* #545: a Race game's state */
+            if (begun!=1 || !reports || authority!=1 || r->native->biped_tag==UINT32_MAX || (ctf && r->native->flag_tag==UINT32_MAX) ||
+                (oddball && r->native->ball_tag==UINT32_MAX))
                 snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_BIND "\n" XPLAY_LINE_BIND);
 #if DCE_XP_PC_MAPS
             /* @pc trial (test images only): a Halo PC retail host's stock map (family 3). Only the player biped binds; our hit reports
@@ -56429,6 +56563,8 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             mp_variant_slayer(&r->match.game.v,r->native->teams); r->match.game.count=r->native->world.players.count;
             if (r->native->flag_tag!=UINT32_MAX) mp_native_ctf_variant(r);   /* #542 */
             if (r->native->authority.rules_context==OPENCE_RULES_KING) mp_native_king_variant(r);   /* #544 */
+            if (r->native->authority.rules_context==OPENCE_RULES_ODDBALL) mp_native_oddball_variant(r);   /* #543 */
+            if (r->native->authority.rules_context==OPENCE_RULES_RACE) mp_native_race_variant(r);   /* #545 */
             r->native->start_said=0;   /* #544 */
             memset(r->match.actor_of,-1,sizeof r->match.actor_of);
             memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
@@ -56452,7 +56588,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             if (variant.mode == MP_MODE_ODDBALL && variant.ball_type == 2 && score_to_win >= MP_MINUTE_TICKS) score_to_win /= MP_MINUTE_TICKS;   /* JUGGERNAUT counts points: the SCORE row's minutes become the same number of points */
             mp_match_begin_variant(&r->match, &variant, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
         }
-        if (!native_probe || r->match.game.v.mode == MP_MODE_CTF || r->match.game.v.mode == MP_MODE_KING) mp_level_mode_begin(r);   /* #542: a native CTF game's bases, #544: King's hills (the host runs the rest) */
+        if (!native_probe || r->match.game.v.mode == MP_MODE_CTF || r->match.game.v.mode == MP_MODE_KING || r->match.game.v.mode == MP_MODE_ODDBALL ||
+            r->match.game.v.mode == MP_MODE_RACE)
+            mp_level_mode_begin(r);   /* #542: a native CTF game's bases, #544: King's hills, #543: the ball's spawns, #545: the track (the host runs the rest) */
         mp_hud_set_human_name(&r->match.game, pause_menu ? pause_menu->mp_name : NULL);   /* #41: her CUSTOMISE NAME on the scoreboard, kill feed and carnage report (empty: Spartan) */
         r->match.hook.damage = mp_level_on_damage;
         r->match.hook.trait_scale = mp_level_trait_scale;
@@ -56619,7 +56757,9 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         /* the local human's own SEX (the menu's, as every other match): the death voice, and the body another view draws. No wire change: a PC host carries no sex field, so the
          * roster's other players stay male here and this console's player stays male on every other machine (Parity's ruling 2026-11-19; DEPARTURE row is Parity's). */
-        const int result=level_multiplayer_run(controls,video,(unsigned)native->map,opence_settings_engine(&native->session.settings)==1u?MP_TYPE_CTF:opence_settings_engine(&native->session.settings)==4u?MP_TYPE_KING:MP_TYPE_SLAYER,0,1,MP_SKILL_NORMAL,15,human_female,0,NULL,native);   /* #542: a CTF game loads the CTF starts */
+        const int result=level_multiplayer_run(controls,video,(unsigned)native->map,opence_settings_engine(&native->session.settings)==1u?MP_TYPE_CTF:opence_settings_engine(&native->session.settings)==4u?MP_TYPE_KING:
+            opence_settings_engine(&native->session.settings)==3u?MP_TYPE_ODDBALL:
+            opence_settings_engine(&native->session.settings)==5u?MP_TYPE_RACE:MP_TYPE_SLAYER,0,1,MP_SKILL_NORMAL,15,human_female,0,NULL,native);   /* #542: a CTF game loads the CTF starts */
 #else /* POC-ONLY BASELINE */
         const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,MP_SKILL_NORMAL,15,0,0,NULL,native);
 #endif /* POC-ONLY END */

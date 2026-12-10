@@ -332,7 +332,7 @@ static void test_delta(void)
 }
 static void test_host_bounds(void)
 {
-    uint8_t p[1448] = {0};   /* #544: a King state frame is the largest */
+    uint8_t p[2716] = {0};   /* #545: a Race state frame is the largest */
     opence_dist_iter_t it;
     opence_dist_view_t v = {p + 8, 0, 0, 0, 1};
     opence_inventory_t inv, saved_inv;
@@ -421,6 +421,57 @@ static void test_host_bounds(void)
         CHECK(opence_dist_king(&v, OPENCE_RULES_KING, team, OPENCE_KING_SLOTS + 1u, &k) < 0);
         v.size = 1412; CHECK(opence_dist_king(&v, OPENCE_RULES_KING, team, 3, &k) < 0);
         header(p, 1447, 7, 0, 77); CHECK(opence_dist_init(&it, p, 1447, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);   /* a 1439 B state: no engine's */
+    }
+    {   /* #543: the Oddball state (Chupathingy game_engine_oddball.c oddball_network_state at 128 slots after the postgame prefix), 1112 B in a 1120 B frame */
+        opence_oddball_state_t o; opence_king_state_t k;
+        const uint8_t roster[3] = { 0, 4, 127 }, team[3] = { 0, 1, 1 };
+        memset(p, 0, sizeof(p)); header(p, 1120, 7, 0, 77);
+        CHECK(opence_dist_init(&it, p, 1120, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) == 1);
+        v.entries = p + 8; v.kind = 7; v.count = 0; v.size = 1112;
+        put32(p + 8 + 4, 600); put32(p + 8 + 4 + 4, 1500);                                       /* team scores 0, 1 */
+        put32(p + 8 + 516, 600); put32(p + 8 + 516 + 4 * 4, 900); put32(p + 8 + 516 + 127 * 4, 600);   /* players 0, 4, 127 */
+        put32(p + 8 + 1028, 120);                                                                 /* ball 0: 4 s to its spawn */
+        memset(p + 8 + 1092, 255, 16); p[8 + 1092] = 4;                                           /* ball 0's carrier: player 4 */
+        p[8 + 1108] = 7; p[8 + 1109] = 3; p[8 + 1110] = 0; p[8 + 1111] = 255;
+        CHECK(opence_dist_oddball(&v, OPENCE_RULES_ODDBALL, roster, team, 3, &o) == 1 && o.postgame_state == 0 &&
+              o.team_score[0] == 600 && o.team_score[1] == 1500 && o.team_score[2] == 1500 &&
+              o.individual_score[0] == 600 && o.individual_score[1] == 900 && o.individual_score[2] == 600 &&
+              o.spawn_timer[0] == 120 && o.owner[0] == 4 && o.owner[1] == 255 && o.resets == 7 && o.touched_resets == 3 && o.transfer_player == 255);
+        CHECK(opence_dist_oddball(&v, OPENCE_RULES_KING, roster, team, 3, &o) == OPENCE_DIST_UNSUPPORTED);
+        CHECK(opence_dist_king(&v, OPENCE_RULES_KING, team, 3, &k) < 0);
+        p[8 + 1092 + 3] = 200; CHECK(opence_dist_oddball(&v, OPENCE_RULES_ODDBALL, roster, team, 3, &o) < 0); p[8 + 1092 + 3] = 255;   /* no such player */
+        put32(p + 8 + 1028 + 4, UINT32_MAX); CHECK(opence_dist_oddball(&v, OPENCE_RULES_ODDBALL, roster, team, 3, &o) < 0); put32(p + 8 + 1028 + 4, 0);   /* negative timer */
+        put32(p + 8 + 516 + 4 * 4, UINT32_MAX); CHECK(opence_dist_oddball(&v, OPENCE_RULES_ODDBALL, roster, team, 3, &o) < 0); put32(p + 8 + 516 + 4 * 4, 900);
+        put32(p + 8, 4); CHECK(opence_dist_oddball(&v, OPENCE_RULES_ODDBALL, roster, team, 3, &o) < 0); put32(p + 8, 0);
+        { const uint8_t bad[1] = { 128 }; CHECK(opence_dist_oddball(&v, OPENCE_RULES_ODDBALL, bad, team, 1, &o) < 0); }
+        v.size = 1440; CHECK(opence_dist_oddball(&v, OPENCE_RULES_ODDBALL, roster, team, 3, &o) < 0);
+        header(p, 1119, 7, 0, 77); CHECK(opence_dist_init(&it, p, 1119, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);   /* a 1111 B state: no engine's */
+    }
+    {   /* #545: the Race state (Chupathingy game_engine_race.c race_network_state at 128 slots after the postgame prefix), 2708 B in a 2716 B frame */
+        opence_race_state_t o; opence_oddball_state_t b;
+        const uint8_t roster[3] = { 0, 4, 127 }, team[3] = { 0, 1, 1 };
+        memset(p, 0, sizeof(p)); header(p, 2716, 7, 0, 77);
+        CHECK(opence_dist_init(&it, p, 2716, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) == 1);
+        v.entries = p + 8; v.kind = 7; v.count = 0; v.size = 2708;
+        put32(p + 8 + 4, 7); put32(p + 8 + 1032, UINT32_MAX);                                     /* three flags, no rally flag */
+        put32(p + 8 + 8 + 4 * 4, 2); put32(p + 8 + 520 + 4 * 4, 3);                               /* player 4: first flag 2, flags 0 and 1 this lap */
+        put32(p + 8 + 1036, 1); put32(p + 8 + 1036 + 4, 2);                                       /* team laps 0, 1 */
+        p[8 + 1556 + 4] = 9; p[8 + 1684 + 4] = 2; p[8 + 1812 + 4] = 1;                            /* player 4's touches, laps, best laps */
+        p[8 + 1940 + 8] = 0x84; p[8 + 1940 + 9] = 3; p[8 + 2196 + 8] = 0x52; p[8 + 2196 + 9] = 3;  /* lap times 900, 850 ticks */
+        p[8 + 2452 + 8] = 2;                                                                      /* laps completed 2 */
+        CHECK(opence_dist_race(&v, OPENCE_RULES_RACE, roster, team, 3, &o) == 1 && o.postgame_state == 0 && o.done_mask == 7 && o.rally_flag == -1 &&
+              o.first_flag[0] == 0 && o.first_flag[1] == 2 && o.lap_bits[1] == 3 && o.team_laps[0] == 1 && o.team_laps[1] == 2 && o.team_laps[2] == 2 &&
+              o.touches[1] == 9 && o.laps[1] == 2 && o.best_laps[1] == 1 && o.last_lap_time[1] == 900 && o.best_lap_time[1] == 850 && o.laps_completed[1] == 2 &&
+              o.laps_completed[2] == 0);
+        CHECK(opence_dist_race(&v, OPENCE_RULES_ODDBALL, roster, team, 3, &o) == OPENCE_DIST_UNSUPPORTED);
+        CHECK(opence_dist_oddball(&v, OPENCE_RULES_ODDBALL, roster, team, 3, &b) < 0);
+        put32(p + 8 + 8 + 4 * 4, 32); CHECK(opence_dist_race(&v, OPENCE_RULES_RACE, roster, team, 3, &o) < 0); put32(p + 8 + 8 + 4 * 4, 2);   /* no such flag */
+        put32(p + 8 + 1032, 40); CHECK(opence_dist_race(&v, OPENCE_RULES_RACE, roster, team, 3, &o) < 0); put32(p + 8 + 1032, UINT32_MAX);
+        p[8 + 2452 + 9] = 0x80; CHECK(opence_dist_race(&v, OPENCE_RULES_RACE, roster, team, 3, &o) < 0); p[8 + 2452 + 9] = 0;   /* negative laps */
+        put32(p + 8 + 1036 + 4, UINT32_MAX); CHECK(opence_dist_race(&v, OPENCE_RULES_RACE, roster, team, 3, &o) < 0); put32(p + 8 + 1036 + 4, 2);
+        { const uint8_t bad[1] = { 128 }; CHECK(opence_dist_race(&v, OPENCE_RULES_RACE, bad, team, 1, &o) < 0); }
+        v.size = 1440; CHECK(opence_dist_race(&v, OPENCE_RULES_RACE, roster, team, 3, &o) < 0);
+        header(p, 2715, 7, 0, 77); CHECK(opence_dist_init(&it, p, 2715, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);   /* a 2707 B state: no engine's */
     }
     memset(p, 0, sizeof(p)); v.entries = p; v.kind = 4; v.count = 1; v.size = 64;
     put32(p, 0xabcd0001); put32(p + 8, UINT32_MAX); put32(p + 12, UINT32_MAX);

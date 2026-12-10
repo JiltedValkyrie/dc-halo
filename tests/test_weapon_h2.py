@@ -25,6 +25,12 @@ SYNTHETIC = {
         "barrels": [{"rps_min": 15.0, "rps_max": 15.0, "shots_min": 3, "shots_max": 3, "recovery": 0.26,
                      "projectile_data": {"range": 40.0},
                      "damage_effect": {"headshot": True, "damage_lower": 6.0, "damage_upper": 6.0, "group_a_index": 13, "group_b_index": 0}}],
+    }, {
+        "tag": "objects\\weapons\\pistol\\magnum\\magnum", "mode": "semi",
+        "magazines": [{"loaded_max": 12, "total_max": 48, "reloaded": 12, "initial_total": 36}],
+        "barrels": [{"rps_min": 0.0, "rps_max": 0.0, "shots_min": 1, "shots_max": 1, "recovery": 0.1,
+                     "projectile_data": {"range": 40.0},
+                     "damage_effect": {"headshot": True, "damage_lower": 8.0, "damage_upper": 8.0, "group_a_index": 13, "group_b_index": 0}}],
     }],
 }
 
@@ -40,8 +46,9 @@ class HostTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             with_gun, without = tmp / "h2.bin", tmp / "plain.bin"
-            with_gun.write_bytes(mp_h2_weapons.build(data, SYNTHETIC, {"tag": 0x4242, "drop_sound": 7, "drop_soft_sound": 8, "empty_sound": 9, "pickup_sound": 10, "melee_sound": 11,
-                                                                     "melee_ticks": 30, "melee_key_frame": 5, "melee_sound_frame": 1}))
+            with_gun.write_bytes(mp_h2_weapons.build(data, SYNTHETIC, {"battle_rifle": {"tag": 0x4242, "drop_sound": 7, "drop_soft_sound": 8, "empty_sound": 9, "pickup_sound": 10, "melee_sound": 11,
+                                                                                         "melee_ticks": 30, "melee_key_frame": 5, "melee_sound_frame": 1},
+                                                                     "magnum": {"tag": 0x4243, "melee_ticks": 29}}))
             without.write_bytes(mp_h2_weapons.build(data, None))
             exe = tmp / "t.exe"
             built = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-DWPN_H2_ON=1", "-Dmemalign(a,n)=malloc(n)",
@@ -61,14 +68,16 @@ class HostTests(unittest.TestCase):
         import mp_h2_weapons as w
         import export_weapons as ew
         data = source.read_bytes()
-        second = dict(guns.GUNS[0], key="second", label=b"SG  ", weapon="objects\\weapons\\rifle\\second\\second")
-        both = dict(SYNTHETIC, weapons=SYNTHETIC["weapons"] + [dict(SYNTHETIC["weapons"][0], tag=second["weapon"])])
-        tags = {g["key"]: {"tag": 100 + i, "model_tag": 200 + i, "melee_ticks": 30} for i, g in enumerate((guns.GUNS[0], second))}
+        first = guns.GUNS[0]
+        second = dict(first, key="second", label=b"SG  ", weapon="objects\\weapons\\rifle\\second\\second")
+        both = dict(SYNTHETIC, weapons=[SYNTHETIC["weapons"][0], dict(SYNTHETIC["weapons"][0], tag=second["weapon"])])
+        tags = {g["key"]: {"tag": 100 + i, "model_tag": 200 + i, "melee_ticks": 30} for i, g in enumerate((first, second))}
         header = lambda b: dict(zip(w.HEADER_NAMES, struct.unpack_from(w.HEADER, b, 0)))
-        one = w.build(data, SYNTHETIC, tags)
         old = guns.GUNS
-        guns.GUNS = old + (second,)
+        guns.GUNS = (first,)   # a table of one gun, then of two: the records follow the table
         try:
+            one = w.build(data, dict(SYNTHETIC, weapons=SYNTHETIC["weapons"][:1]), tags)
+            guns.GUNS = (first, second)
             two = w.build(data, both, tags)
         finally:
             guns.GUNS = old
@@ -83,11 +92,12 @@ class HostTests(unittest.TestCase):
         source = ROOT / "assets_build/a30/weapons.bin"
         if not source.exists():
             self.skipTest("no baked a30 weapons.bin")
+        import mp_h2_guns as guns
         import mp_h2_weapons
         data = source.read_bytes()
         out = mp_h2_weapons.build(data, None)
         self.assertEqual(data, source.read_bytes())
-        self.assertEqual(len(out) - len(data), 260)   # one weapon record, one melee record, the Halo 2 row (the block header sizes shift nothing else)
+        self.assertEqual(len(out) - len(data), 260 * len(guns.GUNS))   # a weapon record, a melee record and the Halo 2 row for each gun (the block header sizes shift nothing else)
         with self.assertRaises(ValueError):
             mp_h2_weapons.build(out, None)   # a file with the kinds already in it is refused
 

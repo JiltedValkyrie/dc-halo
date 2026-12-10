@@ -27,12 +27,12 @@ enum { WPN_EV_FIRE = 1, WPN_EV_DRY = 2, WPN_EV_RELOAD = 4, WPN_EV_HIT = 8,
 enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER, WPN_CE_TYPES };
 /* The Halo 2 weapons (#530) are kinds after the eight campaign ones and exist only in the multiplayer ELF (DCE_MULTIPLAYER 1, the one default is in gameplay.h):
  * the campaign ELF keeps WPN_TYPES == WPN_CE_TYPES, so its tables, saves and code are the same as before. Records in weapons.bin follow the same order. */
-enum { WPN_H2_BATTLE_RIFLE = WPN_CE_TYPES };   /* the first Halo 2 kind; more follow it */
+enum { WPN_H2_BATTLE_RIFLE = WPN_CE_TYPES, WPN_H2_MAGNUM, WPN_H2_SMG };   /* the Halo 2 kinds, in the order of tools/assets/mp_h2_guns.py GUNS; more follow */   /* #530 */
 #ifndef WPN_H2_ON
 #define WPN_H2_ON 1   /* 1 once the multiplayer bake writes the Halo 2 kinds (tools/assets/mp_h2_weapons.py): the ELF and every MP weapons.bin switch together */
 #endif
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_H2_ON
-#define WPN_H2_KINDS 1
+#define WPN_H2_KINDS 3
 #else
 #define WPN_H2_KINDS 0
 #endif

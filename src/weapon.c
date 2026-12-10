@@ -1309,6 +1309,8 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
         if (h2->burst_shots > 1) w->burst_left = (uint8_t)(h2->burst_shots - 1);
         else w->cooldown = (float)h2->recovery_ticks * TICK;
     }
+    if ((ev & WPN_EV_FIRE) && h2 && h2->fire_mode == WPN_H2_SEMI && (float)h2->recovery_ticks * TICK > w->cooldown)   /* #530: a semi gun has no rate of fire; the barrel's recovery is the wait before the next press counts */
+        w->cooldown = (float)h2->recovery_ticks * TICK;
 #endif
     return ev;
 }

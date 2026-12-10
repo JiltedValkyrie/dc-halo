@@ -151,6 +151,17 @@ static int ctf_engine(const opence_settings_t *s) { return le32(s->map_rules + 1
  * shared host-owned byte; +53 is pad (OpenCE's multi_hill: 0/1 like +53 of every type). King, Crazy King and Team King differ only in host-owned values
  * (teams, respawn, suicide, moving_hill). King Pro adds generic starting equipment (+8 bit 5, 0x20): taken, as the host gives every weapon (its inventories). */
 static int king_engine(const opence_settings_t *s) { return le32(s->map_rules + 156) == 4u; }
+/* Oddball (#543, engine 3): the host runs the ball, its carrier and the scores. Its oddball_variant (Chupathingy source/game/game_engine.h, +52..+75) is
+ * +52 random_start and +53 ball_spawn_delay (the shared host-owned bytes, 0/1), then speed_with_ball +56, trait_with_ball +60, trait_without_ball +64,
+ * ball_type +68, ball_spawn_count +72: the stock values only (slow carrier, no traits, one normal ball). Oddball and Team Oddball are admitted; the
+ * magic and terminator types (Reverse Tag, Accumulation, Juggernaut, Stalker), more balls or other traits or speeds are refused: a trait or speed changes
+ * this console's own movement and damage prediction, and a token type has no ball object. Team Oddball's generic starting equipment (+8 bit 5): taken. */
+static int oddball_engine(const opence_settings_t *s) { return le32(s->map_rules + 156) == 3u; }
+/* Race (#545, engine 5): the host runs the laps, the flags touched and the scores. Its race_variant (Chupathingy source/game/game_engine.h) is +52 race_type
+ * (long: 0 in order, 1 any order, 2 rally; the shared host-owned byte, here 0..2, +53..+55 zero) and +56 team_scoring (long, stock 0: the lowest lap
+ * count of a team's players). Race, Rally, Team Race and Team Rally differ only in host-owned values (teams, score, race_type). The warthog set (+48 2) is
+ * the vehicle rule of every profile, as CTF's. */
+static int race_engine(const opence_settings_t *s) { return le32(s->map_rules + 156) == 5u; }
 static int host_owned_variant_byte(const opence_settings_t *s, unsigned i) {
     for (unsigned k = 0; k < HOST_OWNED_VARIANT_LONGS; ++k)
         if (i >= host_owned_variant[k].at && i < host_owned_variant[k].at + 4u) return 1;
@@ -166,7 +177,8 @@ static int host_owned_values_fit(const opence_settings_t *s) {
     for (unsigned k = 0; k < HOST_OWNED_VARIANT_LONGS; ++k)
         if (le32(s->map_rules + 156 + host_owned_variant[k].at) > host_owned_variant[k].most) return 0;
     if (!le32(s->map_rules + 156 + 40)) return 0; /* a score to win of 0 is not a Slayer the host can end */
-    if (s->map_rules[156 + 52] > 1 || s->map_rules[156 + 53] > 1 || s->map_rules[156 + 4] > 1) return 0;
+    if (s->map_rules[156 + 52] > (race_engine(s) ? 2 : 1) || s->map_rules[156 + 53] > 1 || s->map_rules[156 + 4] > 1) return 0;
+    if (race_engine(s) && s->map_rules[156 + 53]) return 0;   /* #545: race_type is a long, 0..2 */
     if (ctf_engine(s) && (s->map_rules[156 + 52] || !s->map_rules[156 + 4] || s->map_rules[156 + 54] > 1 || s->map_rules[156 + 55] > 1)) return 0;
     if (le16(s->ending + 8 + 2) > 3 || s->ending[8 + 8] > 1 || s->ending[8 + 38] > 1) return 0;
     for (unsigned k = 0; k < HOST_OWNED_OPTION_SHORTS; ++k)
@@ -190,6 +202,18 @@ static int rules_check(const opence_settings_t *s, unsigned profile, int loose, 
         [0] = 4, [8] = 3, [12] = 1, [24] = 150, [28] = 150,
         [38] = 0x80, [39] = 0x3f, [40] = 2, [48] = 2, [76] = 1
     };
+    /* #543: Chupathingy (pin 93e5a61c) build_game_variant_oddball, source/game/game_engine.c:6985: nav point radar, respawn 150, suicide 150, score 2 minutes,
+     * vehicles none, ball_spawn_delay, one ball */
+    static const uint8_t variant_oddball[80] = {
+        [0] = 3, [8] = 3, [12] = 1, [24] = 150, [28] = 150,
+        [38] = 0x80, [39] = 0x3f, [40] = 2, [48] = 1, [53] = 1, [72] = 1, [76] = 1
+    };
+    /* #545: Chupathingy (pin 93e5a61c) build_game_variant_race, source/game/game_engine.c:7529 (rally :7561, team_race :7593, team_rally :7625): nav point
+     * radar, respawn 0, suicide 300, score 3 laps, the warthog set, race_type 0, team_scoring 0 */
+    static const uint8_t variant_race[80] = {
+        [0] = 5, [8] = 3, [12] = 1, [28] = 0x2c, [29] = 1,
+        [38] = 0x80, [39] = 0x3f, [40] = 3, [48] = 2, [76] = 1
+    };
     static const uint8_t options[44] = {
         [10] = 2, [11] = 2, [25] = 2, [26] = 3,
         [30] = 1, [31] = 150, [32] = 200, [33] = 5, [34] = 10,
@@ -204,13 +228,15 @@ static int rules_check(const opence_settings_t *s, unsigned profile, int loose, 
      * client enforces no limit, so nothing but this check consumes these values. */
     const int ctf = ctf_engine(s);
     const int king = king_engine(s);
-    const unsigned short_slayer = !ctf && !king && le32(s->map_rules + 156 + 24) == 90u &&
+    const int oddball = oddball_engine(s);
+    const int race = race_engine(s);
+    const unsigned short_slayer = !ctf && !king && !oddball && !race && le32(s->map_rules + 156 + 24) == 90u &&
         le32(s->map_rules + 156 + 40) == 10u && le16(s->ending + 8) == 5u;
     for (unsigned i = 0; i < sizeof(variant); ++i) {
         if (loose && host_owned_variant_byte(s, i)) continue;
         if (ctf && i >= 60 && i < 76) continue;   /* #542: unused union space on a Chupathingy CTF host (above) */
-        uint8_t wanted = ctf ? variant_ctf[i] : king ? variant_king[i] : variant[i];
-        if ((ctf || king) && i == 8) wanted |= s->map_rules[156 + 8] & 0x20u;   /* #544: CTF Pro's and King Pro's generic equipment bit (above) */
+        uint8_t wanted = ctf ? variant_ctf[i] : king ? variant_king[i] : oddball ? variant_oddball[i] : race ? variant_race[i] : variant[i];
+        if ((ctf || king || oddball) && i == 8) wanted |= s->map_rules[156 + 8] & 0x20u;   /* #544: CTF Pro's and King Pro's generic equipment bit (above) */
         if (profile != OPENCE_PROFILE_SLAYER && i == 48) wanted = 1;
         if (short_slayer && i == 24) wanted = 90;
         if (short_slayer && i == 40) wanted = 10;

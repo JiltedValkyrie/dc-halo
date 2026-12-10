@@ -59,7 +59,7 @@ static int fallback(void *u,unsigned slot,const opence_authority_object_t *o){
     fixture_t *s=u;CHECK(slot<2);if(s->stale_fallback)return 0;s->object[o->local_unit].alive=0;s->fallback++;return 1;
 }
 static int notice(void *u,const opence_host_notice_t *v){CHECK(v->text[0]=='A');((fixture_t*)u)->notices++;return 1;}
-static const opence_authority_ops_t ops={resolve,read_inv,limits,apply,stats,rules,pickup,damage,fallback,notice,NULL,NULL,NULL};
+static const opence_authority_ops_t ops={resolve,read_inv,limits,apply,stats,rules,pickup,damage,fallback,notice,NULL,NULL,NULL,NULL,NULL};
 static void reset(void) {
     memset(&f,0,sizeof f);memset(&players,0,sizeof players);f.present=15;
     f.object[0]=(opence_authority_object_t){U0,0x40001,1,0,OPENCE_AUTH_BIPED,17,1,0};

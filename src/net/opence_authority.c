@@ -280,6 +280,12 @@ static int validate(const opence_dist_view_t *v, const opence_authority_t *s) {
         opence_slayer_player_t x;
         if (s->rules_context==OPENCE_RULES_CTF) { opence_ctf_state_t c; return s->ops.ctf && opence_dist_ctf(v,OPENCE_RULES_CTF,&c)==1; }
         if (s->rules_context==OPENCE_RULES_KING) { opence_king_state_t k; return s->ops.king && opence_dist_king(v,OPENCE_RULES_KING,s->team,s->count,&k)==1; }
+        if (s->rules_context==OPENCE_RULES_ODDBALL) {
+            opence_oddball_state_t o; return s->ops.oddball && opence_dist_oddball(v,OPENCE_RULES_ODDBALL,s->roster,s->team,s->count,&o)==1;
+        }
+        if (s->rules_context==OPENCE_RULES_RACE) {
+            opence_race_state_t o; return s->ops.race && opence_dist_race(v,OPENCE_RULES_RACE,s->roster,s->team,s->count,&o)==1;
+        }
         for (unsigned i=0;i<s->count;i++) if (opence_dist_slayer(v,s->roster[i],s->team[i],OPENCE_RULES_STANDARD_SLAYER,&x)!=1) return 0;
         return 1;
     }
@@ -340,6 +346,18 @@ int opence_authority_take(opence_authority_t *s, const opence_dist_view_t *v,
             if (!s->ops.king) return OPENCE_AUTH_IGNORED;
             opence_king_state_t x; opence_dist_king(v,OPENCE_RULES_KING,s->team,s->count,&x);
             const int r=mutate(s,s->ops.king(s->user,&x)); if (r<0) return r;
+            return OPENCE_AUTH_APPLIED;
+        }
+        if (s->rules_context==OPENCE_RULES_ODDBALL) {
+            if (!s->ops.oddball) return OPENCE_AUTH_IGNORED;
+            opence_oddball_state_t x; opence_dist_oddball(v,OPENCE_RULES_ODDBALL,s->roster,s->team,s->count,&x);
+            const int r=mutate(s,s->ops.oddball(s->user,&x)); if (r<0) return r;
+            return OPENCE_AUTH_APPLIED;
+        }
+        if (s->rules_context==OPENCE_RULES_RACE) {
+            if (!s->ops.race) return OPENCE_AUTH_IGNORED;
+            opence_race_state_t x; opence_dist_race(v,OPENCE_RULES_RACE,s->roster,s->team,s->count,&x);
+            const int r=mutate(s,s->ops.race(s->user,&x)); if (r<0) return r;
             return OPENCE_AUTH_APPLIED;
         }
         for (unsigned i=0;i<s->count;i++) {

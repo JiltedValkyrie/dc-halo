@@ -38,6 +38,40 @@ GUNS = (
              dict(name="br_melee_strike_1", slots=("melee",), keep=None),
          ),
          unplayed=("battle_rifle_reload", "flashlight")),   # in the graph's list or the globals, and no event of ours plays them
+    dict(key="magnum", label=b"MAG ", block="h2_mag",
+         weapon=BS.join(("objects", "weapons", "pistol", "magnum", "magnum")),
+         graph_kind="pistol", graph_name="magnum",
+         melee_key_frame=5, melee_sound_frame=1,          # the graph's melee_strike_1: frame event type 0 (the blow) at frame 5, the swing's sound event at frame 1 (same reading as the Battle Rifle)
+         sound_dir="sound" + BS + "weapons" + BS + "magnum" + BS,
+         sounds=(
+             dict(name="magnum_fire", slots=("fire",), keep="fire"),
+             dict(name="magnum_reload", slots=("fp:0", "fp:1"), keep=None),   # the graph plays it at frame 1 of reload_empty and of reload_full
+             dict(name="magnum_ready", slots=("fp:3",), keep=21),
+             dict(name="magnum_drop", slots=("drop",), keep=None),
+             dict(name="magnum_drop_soft", slots=("drop_soft",), keep=None),
+             dict(name="magnum_ammo", slots=("pickup",), keep=None),
+             dict(name="magnum_dryfire", slots=("empty",), keep=None),
+             dict(name="magnum_melee", slots=("melee",), keep=None),
+         ),
+         unplayed=("magnum_eject", "mag_dual_ready_l", "mag_dual_ready_r", "mag_dual_reload_l", "mag_dual_reload_r")),   # the shell eject has no marker yet; the dual sounds wait for dual wield
+    dict(key="smg", label=b"SMG ", block="h2_smg",
+         weapon=BS.join(("objects", "weapons", "rifle", "smg", "smg")),
+         graph_kind="rifle", graph_name="smg",
+         melee_key_frame=6, melee_sound_frame=1,          # the graph's melee_strike_1: frame event type 0 (the blow) at frame 6, the swing's sound event at frame 1
+         sound_dir="sound" + BS + "weapons" + BS + "smg" + BS,
+         sounds=(
+             dict(name="fire", slots=("fire",), keep="fire"),
+             dict(name="smg_reload", slots=("fp:0", "fp:1"), keep=None),   # the graph plays it at frame 1 of reload_empty and of reload_full
+             dict(name="smg_ready", slots=("fp:3",), keep=19),
+             dict(name="smg_drop", slots=("drop",), keep=None),
+             dict(name="smg_drop_soft", slots=("drop_soft",), keep=None),
+             dict(name="smg_ammo", slots=("pickup",), keep=None),
+             dict(name="dryfire", slots=("empty",), keep=None),
+             dict(name="smg_melee1", slots=("melee",), keep=None),
+         ),
+         unplayed=("smg_reload_full", "smg_posing_var0", "smg_posing_var1", "smg_dual_ready", "smg_dual_reload_left", "smg_dual_reload_right",
+                   "smg_dual_posing_0_l", "smg_dual_posing_0_r", "smg_dual_posing_1_l", "smg_dual_posing_1_r", "smg_dual_posing_2_l", "smg_dual_posing_2_r",
+                   "smg_dual_posing_3_l", "smg_dual_posing_3_r")),   # reload_full: in the list, no event plays it; posing: no slot; the dual sounds wait for dual wield
 )
 BLOCK_NAME = re.compile(r"^[a-z0-9_]{1,15}$")
 SOUND_TAG_STRIDE = 0x100   # gun i's sound tags are mp_h2_sounds.TAG_BASE + 0x100 * i + n (gun 0: the base, as before)

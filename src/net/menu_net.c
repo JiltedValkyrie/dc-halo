@@ -786,6 +786,8 @@ static void native_tick(menu_t *m) {
                     v->match.map = native->map; v->match.gametype = u[4] ? NET_GAME_TEAM_SLAYER : NET_GAME_SLAYER;
                     if ((refused_info || engine == 1u) && engine != 2u) v->match.gametype = engine == 1u ? NET_GAME_CTF : NET_GAME_RACE;   /* #501: the refused game's own type; #542: an admitted CTF game */
                     if (engine == 4u) v->match.gametype = u[52] ? NET_GAME_CRAZY_KING : NET_GAME_KING;   /* #544: an admitted King game (variant +52 moving_hill) */
+                    if (engine == 3u) v->match.gametype = NET_GAME_ODDBALL;   /* #543: an admitted Oddball game (Team Oddball: the host's teams) */
+                    if (engine == 5u) v->match.gametype = NET_GAME_RACE;   /* #545: an admitted Race game (Rally, Team Race, Team Rally: the host's type and teams) */
                     v->match.score = (uint8_t)(win > 255u ? 255u : win); }
 #else /* POC-ONLY BASELINE */
                 v->match.map = MAP_MP_DEFAULT; v->match.gametype = 0; v->match.score = 15;

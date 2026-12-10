@@ -169,7 +169,7 @@ typedef struct {
     int32_t killer_score;
 } opence_damage_event_t;
 
-enum opence_rules_context { OPENCE_RULES_UNKNOWN, OPENCE_RULES_STANDARD_SLAYER, OPENCE_RULES_CTF, OPENCE_RULES_KING };
+enum opence_rules_context { OPENCE_RULES_UNKNOWN, OPENCE_RULES_STANDARD_SLAYER, OPENCE_RULES_CTF, OPENCE_RULES_KING, OPENCE_RULES_ODDBALL, OPENCE_RULES_RACE };
 /* #542: the CTF game state (Chupathingy pin 93e5a61c source/game/game_engine_ctf.c ctf_network_state, 0x38 B after the 4 B postgame prefix). Indices by team: red 0, blue 1.
  * flag_id: the host's flag weapon objects (NONE -1), flag_team their owner team. The event counters change once a host event
  * (grabs / returns by the flag's team, captures by the scoring team); the player bytes are absolute player numbers, 255 NONE. */
@@ -183,6 +183,26 @@ typedef struct {
  * are not taken: a client works them out from what it sees (game_engine_king_read_network_state). */
 #define OPENCE_KING_SLOTS 16u
 typedef struct { int32_t postgame_state, hill_id, score[OPENCE_KING_SLOTS]; } opence_king_state_t;
+/* #543: the Oddball state (Chupathingy pin 93e5a61c source/game/game_engine_oddball.c oddball_network_state, 1108 B at 128 slots after the 4 B postgame
+ * prefix). Scores in ticks, by roster slot: team (the slot's host team) and individual (the slot's player). Balls by index: the spawn timer, the carrier
+ * (absolute player, 255 none), and the host's reset and pass counters (oddball_events). */
+#define OPENCE_ODDBALL_BALLS 16u
+typedef struct {
+    int32_t postgame_state, team_score[OPENCE_KING_SLOTS], individual_score[OPENCE_KING_SLOTS], spawn_timer[OPENCE_ODDBALL_BALLS];
+    uint8_t owner[OPENCE_ODDBALL_BALLS], resets, touched_resets, transfers, transfer_player;
+} opence_oddball_state_t;
+/* #545: the Race state (Chupathingy pin 93e5a61c source/game/game_engine_race.c race_network_state, 2704 B at 128 slots after the 4 B postgame prefix).
+ * Flags by the host's flag index (the netgame flag's team_index after race_flags_make_unique, 0..31; -1 none). By roster slot: the first flag, the flags
+ * touched this lap (a bit per flag index), the team's laps (the slot's host team; free for all the player's own), the host's event counters (touches,
+ * laps, best laps: each change is one event) and the race statistics (lap times in ticks, laps completed). */
+typedef struct {
+    int32_t postgame_state, rally_flag;
+    uint32_t done_mask;
+    int32_t first_flag[OPENCE_KING_SLOTS], team_laps[OPENCE_KING_SLOTS];
+    uint32_t lap_bits[OPENCE_KING_SLOTS];
+    int16_t last_lap_time[OPENCE_KING_SLOTS], best_lap_time[OPENCE_KING_SLOTS], laps_completed[OPENCE_KING_SLOTS];
+    uint8_t touches[OPENCE_KING_SLOTS], laps[OPENCE_KING_SLOTS], best_laps[OPENCE_KING_SLOTS];
+} opence_race_state_t;
 typedef struct {
     int32_t postgame_state, team_score, individual_score;
     uint16_t speed; /* /16384; zero means no player, not speed zero */
@@ -212,12 +232,14 @@ typedef struct { char text[160]; } opence_host_notice_t;
 typedef struct { uint8_t player; int16_t offset[3]; } opence_fire_origin_t;
 
 /* Network version 42 reliable streams (reliable, host to client, one TCP connection): what the compact object
- * changes and game states build up across messages. The state is the standard Slayer's 1412 B (the only game state
- * this client plays) in 1536; a context generation byte opens each message, and a change of it starts both afresh. */
-#define OPENCE_COMPACT_STATE_BYTES 1536u
+ * changes and game states build up across messages. The state is the largest game state this client plays (Race's 2708 B)
+ * in 2720; a context generation byte opens each message, and a change of it starts both afresh. */
+#define OPENCE_COMPACT_STATE_BYTES 2720u
 #define OPENCE_COMPACT_STATE_SLAYER 1412u
 #define OPENCE_COMPACT_STATE_CTF 60u
 #define OPENCE_COMPACT_STATE_KING 1440u
+#define OPENCE_COMPACT_STATE_ODDBALL 1112u   /* #543: 4 + 128 x 4 + 128 x 4 + 16 x 4 + 16 + 4 */
+#define OPENCE_COMPACT_STATE_RACE 2708u      /* #545: 4 + 1552 (race_globals) + 128 x 3 + 128 x 2 x 3 */
 typedef struct {
     struct dce_change_context change;
     uint16_t state_size;
@@ -314,6 +336,12 @@ int opence_dist_slayer(const opence_dist_view_t *view, unsigned player_index,
 int opence_dist_ctf(const opence_dist_view_t *view, enum opence_rules_context context, opence_ctf_state_t *out);
 /* #544: the King state (1440 B), context OPENCE_RULES_KING; team[0..count): the host team of each roster slot (count <= OPENCE_KING_SLOTS) */
 int opence_dist_king(const opence_dist_view_t *view, enum opence_rules_context context, const uint8_t *team, unsigned count, opence_king_state_t *out);
+/* #543: the Oddball state (1112 B), context OPENCE_RULES_ODDBALL; roster[i] / team[i]: roster slot i's player and host team (count <= OPENCE_KING_SLOTS) */
+int opence_dist_oddball(const opence_dist_view_t *view, enum opence_rules_context context, const uint8_t *roster, const uint8_t *team, unsigned count,
+                        opence_oddball_state_t *out);
+/* #545: the Race state (2708 B), context OPENCE_RULES_RACE; roster[i] / team[i]: roster slot i's player and host team (count <= OPENCE_KING_SLOTS) */
+int opence_dist_race(const opence_dist_view_t *view, enum opence_rules_context context, const uint8_t *roster, const uint8_t *team, unsigned count,
+                     opence_race_state_t *out);
 
 /* Entry encoders return exactly 52/108, or zero without writing on failure.
  * Typed inputs must not overlap destination bytes.

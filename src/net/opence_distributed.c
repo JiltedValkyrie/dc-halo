@@ -220,7 +220,8 @@ static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
      * recognizes ONLY the standard Slayer shape; context is checked by the
      * typed reader. No mode can be inferred solely from a wire length. */
     if (kind == OPENCE_DIST_RULES)
-        return !count && (size == OPENCE_COMPACT_STATE_SLAYER || size == OPENCE_COMPACT_STATE_CTF || size == OPENCE_COMPACT_STATE_KING) ? OPENCE_DIST_OK : OPENCE_DIST_UNSUPPORTED;
+        return !count && (size == OPENCE_COMPACT_STATE_SLAYER || size == OPENCE_COMPACT_STATE_CTF || size == OPENCE_COMPACT_STATE_KING ||
+                          size == OPENCE_COMPACT_STATE_ODDBALL || size == OPENCE_COMPACT_STATE_RACE) ? OPENCE_DIST_OK : OPENCE_DIST_UNSUPPORTED;
     if (kind == OPENCE_DIST_READY)
         return !size && count <= 1 ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
     /* dce_compact.h: the generation byte, then count records (the least is a 5 B delete) or a state (mode, u16 size). */
@@ -616,6 +617,65 @@ int opence_dist_king(const opence_dist_view_t *view, enum opence_rules_context c
         if (team[i] >= 128) return OPENCE_DIST_INVALID;
         v.score[i] = s32(p + 4 + team[i] * 4u);
         if (v.score[i] < 0) return OPENCE_DIST_INVALID;
+    }
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_oddball(const opence_dist_view_t *view, enum opence_rules_context context, const uint8_t *roster, const uint8_t *team, unsigned count,
+                        opence_oddball_state_t *out)
+{
+    opence_oddball_state_t v;
+    const uint8_t *p;
+    if (context != OPENCE_RULES_ODDBALL) return OPENCE_DIST_UNSUPPORTED;
+    if (!view || !out || !roster || !team || count > OPENCE_KING_SLOTS || !view->entries || view->kind != OPENCE_DIST_RULES || view->count ||
+        view->size != OPENCE_COMPACT_STATE_ODDBALL) return OPENCE_DIST_INVALID;
+    /* Chupathingy (pin 93e5a61c): the postgame prefix, then source/game/game_engine_oddball.c oddball_network_state at 128 slots: team_score[128] +4,
+     * individual_score[128] +516, ball_spawn_timer[16] +1028, current_ball_owner[16] +1092, resets +1108, touched_resets +1109, transfers +1110,
+     * transfer_player +1111. Read byte-wise. */
+    p = view->entries; memset(&v, 0, sizeof(v));
+    v.postgame_state = s32(p);
+    if (v.postgame_state < 0 || v.postgame_state > 3) return OPENCE_DIST_INVALID;
+    for (unsigned i = 0; i < count; ++i) {
+        if (team[i] >= 128 || roster[i] >= 128) return OPENCE_DIST_INVALID;
+        v.team_score[i] = s32(p + 4 + team[i] * 4u); v.individual_score[i] = s32(p + 516 + roster[i] * 4u);
+        if (v.team_score[i] < 0 || v.individual_score[i] < 0) return OPENCE_DIST_INVALID;
+    }
+    for (unsigned b = 0; b < OPENCE_ODDBALL_BALLS; ++b) {
+        v.spawn_timer[b] = s32(p + 1028 + b * 4u); v.owner[b] = p[1092 + b];
+        if (v.spawn_timer[b] < 0 || !player(v.owner[b])) return OPENCE_DIST_INVALID;
+    }
+    v.resets = p[1108]; v.touched_resets = p[1109]; v.transfers = p[1110]; v.transfer_player = p[1111];
+    if (!player(v.transfer_player)) return OPENCE_DIST_INVALID;
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+/* a host flag index: 0..31 (MAXIMUM_RACE_FLAGS), or -1 none */
+static int race_flag(int32_t f) { return f >= -1 && f < 32; }
+int opence_dist_race(const opence_dist_view_t *view, enum opence_rules_context context, const uint8_t *roster, const uint8_t *team, unsigned count,
+                     opence_race_state_t *out)
+{
+    opence_race_state_t v;
+    const uint8_t *p;
+    if (context != OPENCE_RULES_RACE) return OPENCE_DIST_UNSUPPORTED;
+    if (!view || !out || !roster || !team || count > OPENCE_KING_SLOTS || !view->entries || view->kind != OPENCE_DIST_RULES || view->count ||
+        view->size != OPENCE_COMPACT_STATE_RACE) return OPENCE_DIST_INVALID;
+    /* Chupathingy (pin 93e5a61c): the postgame prefix, then source/game/game_engine_race.c race_network_state (:1614) at 128 slots: race_globals
+     * (lap_completed_value +4, first_flag[128] +8, lap_bit_vector[128] +520, rally_flag +1032, team_laps[128] +1036, persistent_team_score +1548,
+     * vehicles_have_been_added +1552), touches[128] +1556, laps[128] +1684, best_laps[128] +1812, last_lap_times[128] +1940, best_lap_times[128] +2196,
+     * laps_completed[128] +2452. Read byte-wise. */
+    p = view->entries; memset(&v, 0, sizeof(v));
+    v.postgame_state = s32(p); v.done_mask = (uint32_t)s32(p + 4); v.rally_flag = s32(p + 1032);
+    if (v.postgame_state < 0 || v.postgame_state > 3 || !race_flag(v.rally_flag)) return OPENCE_DIST_INVALID;
+    for (unsigned i = 0; i < count; ++i) {
+        const unsigned a = roster[i];
+        if (team[i] >= 128 || a >= 128) return OPENCE_DIST_INVALID;
+        v.first_flag[i] = s32(p + 8 + a * 4u); v.lap_bits[i] = (uint32_t)s32(p + 520 + a * 4u); v.team_laps[i] = s32(p + 1036 + team[i] * 4u);
+        v.touches[i] = p[1556 + a]; v.laps[i] = p[1684 + a]; v.best_laps[i] = p[1812 + a];
+        v.last_lap_time[i] = s16(p + 1940 + a * 2u); v.best_lap_time[i] = s16(p + 2196 + a * 2u); v.laps_completed[i] = s16(p + 2452 + a * 2u);
+        if (!race_flag(v.first_flag[i]) || v.team_laps[i] < 0 || v.last_lap_time[i] < 0 || v.best_lap_time[i] < 0 || v.laps_completed[i] < 0)
+            return OPENCE_DIST_INVALID;
     }
     *out = v;
     return OPENCE_DIST_OK;
