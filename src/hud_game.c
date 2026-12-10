@@ -326,7 +326,7 @@ static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4],
     prof_us[HUD_PROF_PIPS] += (uint32_t)(timer_us_gettime64() - pip_t0);   /* inside the render sections too: a share of them, not extra */
 }
 
-/* The sniper's zoomed bars and its TARGET labels without their bitmaps (her decision 2026-10-27: 122 KB of VRAM on a30 / a50 / b40 / c40 / d20; docs/archive/feature/HUD.md
+/* The sniper's zoomed bars and its TARGET labels without their bitmaps (2026-10-27: 122 KB of VRAM on a30 / a50 / b40 / c40 / d20; docs/archive/feature/HUD.md
  * "Sniper scope bars and labels"). OpenCE draws them as wphi crosshair items (interface/hud_weapon.c crosshairs_draw :960, item loop :1013-1322): the bars are crosshair
  * [2], AIM, NOT_A_SPRITE (:1065, the bitmap is the item's sequence index, :1232-1234), NOT_ON_DEFAULT_ZOOM (:1048-1052), tint 0x78000000; the labels crosshair [5], a
  * sprite with FLASHES (:1080-1094: the flash colour only at an autoaim lock). The port keeps those gates and placements (hud_layout.c) and replaces the texels: the
@@ -529,7 +529,7 @@ int hud_game_ready(void) {
         help_text_tag = find_tag("rtsu", name);
         snprintf(name, sizeof(name), "levels\\%s\\custom_object_names", map_info(map_current())->id);
         custom_names_tag = find_tag("rtsu", name);
-        if (custom_names_tag == HUD_NONE) {   /* a50, b40, c10 and c40 name the tag with spaces: levels\<map>\custom object names (her c40 / b40 boot: "Press X to <unknown>") */
+        if (custom_names_tag == HUD_NONE) {   /* a50, b40, c10 and c40 name the tag with spaces: levels\<map>\custom object names (c40 / b40 boot: "Press X to <unknown>") */
             snprintf(name, sizeof(name), "levels\\%s\\custom object names", map_info(map_current())->id);
             custom_names_tag = find_tag("rtsu", name);
         }
@@ -1283,7 +1283,7 @@ void hud_game_title(int string, uint32_t value, const float layout[6], int now) 
     }
 }
 
-/* A baked scene's chapter title (her ask 2026-10-30, c10's x50): the scene's own overlay calls this after hud_game_screen(2, ...) started the title. */
+/* A baked scene's chapter title (2026-10-30, c10's x50): the scene's own overlay calls this after hud_game_screen(2, ...) started the title. */
 void hud_game_scene_title(int now) {
     if (ready) draw_title(now);
 }

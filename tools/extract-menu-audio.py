@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract title music/UI sounds from the user's Halo CE Xbox disc.
+"""Extract title music/UI sounds from the maintainer's Halo CE Xbox disc.
 
 Format reference: https://github.com/SnowyMouse/invader (HEK sound/map structs).
 Only generated, git-ignored files contain game data. FFmpeg decodes Xbox IMA.

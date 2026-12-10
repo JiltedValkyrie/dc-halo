@@ -1,4 +1,4 @@
-/* F-FLASH-TUNE (her order 2026-11-10): the flashlight tuning rows of SETTINGS > DEBUG > RENDER (dev and PARITYTEST images only), so the beam can be
+/* F-FLASH-TUNE (2026-11-10): the flashlight tuning rows of SETTINGS > DEBUG > RENDER (dev and PARITYTEST images only), so the beam can be
  * compared in the game: BEAM (four ready shapes), CORE (full strength this far off the aim), EDGE (the light ends), REACH, AMBER, POWER. This session only: no HALOCFG byte, every
  * boot starts at the defaults, and the defaults are the release look (flashlight.h: SPOT C, 14 / 22 degrees, 6 wu: her "Default C" of 2026-11-11, back on 2026-11-30; the 20 / 31 / 5 of 2026-11-20 (#455) came bundled with the b40 bump, not her own pick); FLASHLIGHT_TINT_G / _B, FLASHLIGHT_STRENGTH),
  * so a release image and an untouched dev image draw the same beam. Portable, no dependencies (menu.c, menu_draw.c, level.c and the host tests read it).
@@ -37,8 +37,8 @@ static inline int flt_move(int8_t *step, int row, int dir) {
     *step = (int8_t)(i - (int)flt_rows[row].def);
     return 1;
 }
-/* BEAM: the four ready shapes, widest first (a value a row, the flashlight's FLT_FLASH_ROWS rows in order; the lamps' two rows are no part of a shape: no shape reads or moves them). XBOX is the ligh tag's cone, SPOT A the release look (her pick 2026-11-10), SPOT C
- * a narrow long warm beam (her ask 2026-11-10, a choice only: the default stays SPOT A), SPOT B tighter. FLT_ANY: the shape does not hold that row; choosing
+/* BEAM: the four ready shapes, widest first (a value a row, the flashlight's FLT_FLASH_ROWS rows in order; the lamps' two rows are no part of a shape: no shape reads or moves them). XBOX is the ligh tag's cone, SPOT A the release look (2026-11-10), SPOT C
+ * a narrow long warm beam (2026-11-10, a choice only: the default stays SPOT A), SPOT B tighter. FLT_ANY: the shape does not hold that row; choosing
  * the shape puts it back at its default, and the row is not compared (AMBER and POWER may move under XBOX / SPOT A / SPOT B and the row still names it). */
 #define FLT_ANY (-1)
 enum { FLT_BEAM_XBOX, FLT_BEAM_SPOT_A, FLT_BEAM_SPOT_C, FLT_BEAM_SPOT_B, FLT_BEAMS };

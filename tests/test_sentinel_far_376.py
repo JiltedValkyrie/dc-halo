@@ -34,6 +34,8 @@ class Converter(unittest.TestCase):
         self.assertIn('"sentinel": {"dir": "characters/sentinel"', text)
 
     def test_doc_row(self):
+        if not (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").exists():
+            self.skipTest("docs/archive is git-ignored")
         doc = (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         row = next((l for l in doc.splitlines() if l.startswith("| `characters\\sentinel\\sentinel` |")), None)
         self.assertIsNotNone(row)

@@ -1,4 +1,4 @@
-"""The GD-ROM disc split without the three DISCOGRAPHY stream songs (her order 2026-12-04, replaces "move three songs to disc 1").
+"""The GD-ROM disc split without the three DISCOGRAPHY stream songs (2026-12-04, replaces "move three songs to disc 1").
 
   python tools/disc_drop.py [SRC [DEST]]   the release split of tools/stage_discs.py, minus GDROM_DROP (the launcher's gdrom branch runs this)
   python tools/disc_drop.py --sizes [SRC]  the sector counts of the discs without them

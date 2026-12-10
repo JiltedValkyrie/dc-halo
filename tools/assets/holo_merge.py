@@ -9,10 +9,10 @@ OpenCE shader `levels\\b30\\devices\\interior tech objects\\holo control\\shader
   stage 1  a = scratch colour 0, b = constant colour 0 (animated by function A, 1 at rest), c = map colour 1 (face), d = map colour 0 (band):
            final colour = a x b + c x d
 So the screen is the glyph fills filled with the scrolling readout, plus the glyph outlines seen through the sliding stripes, added to what is behind.
-The PVR draws one texture per polygon and cannot multiply two, so the game draws the face only (level.c, her c10 report: the added band was the stripes). This script
+The PVR draws one texture per polygon and cannot multiply two, so the game draws the face only (level.c, c10 report: the added band was the stripes). This script
 renders the combiner for any time t so the look can be judged before it is baked in (docs/plans/DREAMCAST_MAGIC.md, "HOLO tab").
 
-  python tools/assets/holo_merge.py --renders OUT_DIR      the contact sheets, strips and brightness rows for her to approve (README.txt lists the files)
+  python tools/assets/holo_merge.py --renders OUT_DIR the contact sheets, strips and brightness rows for verification to approve (README.txt lists the files)
   holo_merge.render(layers, t, ...) -> float RGB array in the face atlas space (512 x 512), for the game's bake later.
 
 Slide: OpenCE animation offset = (t / period) x scale (x the source's value, 1 here: `b out` / `a out` at rest), added to the map's uv after its scale and wrapped; the
@@ -187,7 +187,7 @@ def make_renders(out_dir, map_name=SOURCE_MAP, scale=2):
 
 
 
-# ---- the game's flipbooks (her pick 2026-10-30 from comparison_chart.png): look A (band frozen at t = 0, the readout cycling), half size, square (the PVR mips only square
+# ---- the game's flipbooks (2026-10-30 from comparison_chart.png): look A (band frozen at t = 0, the readout cycling), half size, square (the PVR mips only square
 # textures), 8 frames of the readout's 0.25 s cycle; the game shows 4 of them (every second) or all 8 by its VRAM headroom (src/level.c holo_flip). ----
 FLIP_TYPES = DISPLAYS                    # type index = position: 0 holo control, 1 display square, 2 display tall, 3 display wide (src/level.c HOLO_FLIP_TYPES)
 FLIP_FRAMES = 8
@@ -204,7 +204,7 @@ def flip_box_px(box, w=512, h=512):
 
 
 def flip_side(box_px, cap=None):
-    """Half of the power of two that holds the area's longer side, square; `cap` (tools/assets/holo_flip_side/<map>.json, her pick 2026-11-24: b40's plates 128) lowers it, never raises it."""
+    """Half of the power of two that holds the area's longer side, square; `cap` (tools/assets/holo_flip_side/<map>.json, 2026-11-24: b40's plates 128) lowers it, never raises it."""
     x0, y0, x1, y1 = box_px
     side = max(8, pow2(max(x1 - x0, y1 - y0)) // 2)
     return min(side, cap) if cap else side

@@ -5,7 +5,7 @@
 
 Default: the New Mombasa city sky of Old Mombasa's third BSP (sky 'scenarios\\skies\\solo\\earthcity\\bsp3', render model
 'scenarios\\skies\\solo\\earthcity\\earthcity'): the cloud dome, the low cloud layer, the space tether, the city core skyline and the
-bridge. Maps come from the user's own Halo 2 disc (h2map.require_maps names the extract commands): 03a_oldmombasa.map, plus shared.map /
+bridge. Maps come from the maintainer's own Halo 2 disc (h2map.require_maps names the extract commands): 03a_oldmombasa.map, plus shared.map /
 single_player_shared.map for any raw that lives there.
 
 Output (little endian), the layout of the port's title scene.bin parts:

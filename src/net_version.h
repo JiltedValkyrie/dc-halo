@@ -1,4 +1,4 @@
-/* The connect check's two values, from the build, no disc read (her rule 11-05: "checking game data needs to not happen ... outside of a version check").
+/* The connect check's two values, from the build, no disc read (11-05: "checking game data needs to not happen ... outside of a version check").
  * Pure. The wire keeps its two u32 fields and NET_PROTO. Same computation in tools/net/net_version.py, tests/test_net_version.py compares them.
  * build: CRC32 of the version string (version, build number, commit, -dirty) and the image's option flags: equal or refuse, NET_R_BUILD.
  * map:   CRC32 of build, map index and folder: a map one image knows the same way, not the disc's bytes. */

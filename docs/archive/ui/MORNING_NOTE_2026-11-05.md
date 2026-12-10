@@ -1,6 +1,6 @@
-# For her, morning 2026-11-05 (Gouache; Lead had executive say overnight)
+# for verification, morning 2026-11-05 (Gouache; Lead had executive say overnight)
 
-ANSWERED by her 11-05 morning: logo placement A/B rejected, title stays as it was with the smaller centred logo; real issue = empty space at the bottom of the MAIN panel. Rulings in MENU_LAYOUT.md "HER MORNING CALL 2026-11-05". Sections below kept for the record.
+ANSWERED by 11-05 morning: logo placement A/B rejected, title stays as it was with the smaller centred logo; real issue = empty space at the bottom of the MAIN panel. Rulings in MENU_LAYOUT.md "HER MORNING CALL 2026-11-05". Sections below kept for the record.
 
 Two sheets to look at, one pick each. Everything else below is already coded or in Senior's queue as ruled; flip anything.
 

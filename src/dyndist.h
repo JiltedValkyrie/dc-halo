@@ -1,6 +1,6 @@
 #ifndef DYNDIST_H
 #define DYNDIST_H
-/* DYNAMIC DRAW DISTANCE controller (VIDEO > WORLD > DRAW DISTANCE = DYNAMIC; Halo: DCE DEPARTURE, user 2026-10-28).
+/* DYNAMIC DRAW DISTANCE controller (VIDEO > WORLD > DRAW DISTANCE = DYNAMIC; Halo: DCE DEPARTURE, 2026-10-28).
  *
  * OpenCE has no draw distance that follows the frame time: render_object_list (render_objects.c) and the structure's PVS / per-cluster frustum
  * (structure_visibility.c) cull by visibility alone, and the Xbox always draws that set. The SH-4 pays per vertex, so the port shortens the far clip
@@ -26,7 +26,7 @@
  *  S3 detail-map distance (rides on DRAW DISTANCE DYNAMIC, no menu value of its own): steps only when S2 is at its floor or pinned; walks down the DETAIL
  *     DISTANCE table from the chosen value to index DYN_DETAIL_MIN_IDX (6 wu), never to 0 (OFF: detail textures are uploaded at load only when the
  *     distance is above 0, so 0 would leave nothing to bring back). Its live distance walks DYN_DETAIL_WU_S wu a second, so the fade edge slides.
- *     First-person hand detail (the armour second pass, level.c draw_hero_detail; her ruling 2026-10-29) is the first thing S1 sheds and the last it gives back:
+ *     First-person hand detail (the armour second pass, level.c draw_hero_detail; 2026-10-29) is the first thing S1 sheds and the last it gives back:
  *     it is drawn only while !dyndist_s1_active(). level.c reports `shed` (S1 has taken a step down: hand detail, a character far, or the arms low) with
  *     dyndist_s1_shed; S1 is active only while OBJECT DETAIL DYNAMIC runs (s1_on), so a fixed setting never drops it. level.c reports shed only in campaign
  *     play (frame_far_hands_live: not FIREFIGHT / OUTPOST, paused, a cutscene or the gallery), so it is cleared there. dyndist_s1_active has NO hysteresis
@@ -34,7 +34,7 @@
  *     FF_UP_MAX_S of headroom before a restore with the FF_BACKOFF_S doubling and FF_CALM_S reset) plus dyndist_s1_may_recover (no S1 restore until S2 and
  *     S3 are back at their top). The hands' step 0 is one of those steps, the first down and the last up, so it inherits all of it.
  *  Down: S1 -> S2 -> S3. Up: S3 -> S2 -> S1. One EMA and one slow / fast timer for all (the dead band, back-off and lerp waits above).
- * TWO MODES (HALOCFG v43, her picks 2026-11-02; dyndist_mode, after dyndist_set_ceiling): DRAW DISTANCE DYNAMIC = 50-90 % at the speeds above; DYNAMIC (STRONG) (the v39-42
+ * TWO MODES (HALOCFG v43, 2026-11-02; dyndist_mode, after dyndist_set_ceiling): DRAW DISTANCE DYNAMIC = 50-90 % at the speeds above; DYNAMIC (STRONG) (the v39-42
  * DYNAMIC) = 30-90 %, a step down after DYN_STRONG_DOWN_S and DYN_STRONG_LERP_S a 5 % step (twice as fast). Both cap the top at DYN_MODE_TOP_PCT; dyndist_reset alone keeps the
  * v42 rule (30 % floor, the ceiling as top) for the tests that drive it bare.
  * Constraint: SH-4 vertex and PVR fill cost per frame. Adaptation: one budget controller over port-only knobs. Remaining difference: OpenCE draws the full PVS,
@@ -56,7 +56,7 @@
 #define DYN_MAX_DT 0.1f         /* a long frame (load, pause) counts as this much */
 #define DYN_VEHICLE_FLOOR_PCT 50.0f   /* in a vehicle the world comes at you fast: never under half (her request C) */
 #define DYN_PIN_PCT 90.0f       /* underground (her request D): the cap; since her release ask (2026-11-01) S2 steps below it from the frame time */
-#define DYN_DETAIL_MIN_IDX 2    /* S3's lowest DETAIL DISTANCE index: 6 wu (18 m; her ask 2026-11-01, was 3 wu / 9 m at index 1), never 0 (OFF) */
+#define DYN_DETAIL_MIN_IDX 2    /* S3's lowest DETAIL DISTANCE index: 6 wu (18 m; 2026-11-01, was 3 wu / 9 m at index 1), never 0 (OFF) */
 #define DYN_DETAIL_WU_S 4.0f    /* S3's live distance walks 1 wu per 0.25 s */
 #ifndef DYN_S3_ENABLE
 #define DYN_S3_ENABLE 0         /* tests/dyndist_test.c builds it with 1 */
@@ -104,7 +104,7 @@ static inline void dyndist_mode(dyndist_t *d, int strong) {
     if (d->pct < d->floor_pct) d->pct = d->target = d->floor_pct;   /* a ceiling under the floor: the floor wins */
 }
 
-/* PER-MAP CEILING (her approval 2026-10-29; Halo: DCE DEPARTURE, OpenCE has no cap): a heavy open map (a50's exterior) starts and tops out below the global 90 % / 100 %, from
+/* PER-MAP CEILING (2026-10-29; Halo: DCE DEPARTURE, OpenCE has no cap): a heavy open map (a50's exterior) starts and tops out below the global 90 % / 100 %, from
  * the replayed submitted-vertex counts (level.c dd_map_ceiling, docs/PERF_NOTES.md). Applies only while DYNAMIC drives; a fixed slider value is untouched. A ceiling under the
  * floor in force (30 % on foot, 50 % in a vehicle) is raised to that floor: the floor wins. Underground the top is the lower of this and DYN_PIN_PCT. Call after dyndist_reset. */
 static inline void dyndist_set_ceiling(dyndist_t *d, float pct) {

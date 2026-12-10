@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""XFAR cross-quads (the far-far prop tier, her ruling 2026-10-27; Halo: DCE DEPARTURE on looks only, docs/PERF_NOTES.md "Far-far props").
+"""XFAR cross-quads (the far-far prop tier, 2026-10-27; Halo: DCE DEPARTURE on looks only, docs/PERF_NOTES.md "Far-far props").
 
-  python tools/assets/xfar.py --map a30 [--preview] [--no-rock-cards] [--no-cards]    (--no-rock-cards / --no-cards: build_map.py passes them for the MULTIPLAYER maps only, her 2026-11-04 orders: no rock cross-quads, then none at all: cross_quads.pak is written empty)
+  python tools/assets/xfar.py --map a30 [--preview] [--no-rock-cards] [--no-cards] (--no-rock-cards / --no-cards: build_map.py passes them for the MULTIPLAYER maps only, 2026-11-04 orders: no rock cross-quads, then none at all: cross_quads.pak is written empty)
 
 A far_scenery tree past OBJECT DISTANCE is drawn out to 50 wu as a cross-quad: two crossed quads (4 triangles, one in the model's XZ plane, one in its YZ plane) over a 128 x 128 atlas
 (front | side, 64 x 128 texels each), 1-bit alpha, ARGB1555 VQ twiddled with mips (7.5 KB of VRAM per tree type).  The views are rendered from the tree's own mesh in models.pak (the
 bake_impostors.py renderer: orthographic, z-buffered, the same texture and lighting term), so the card is the tree the map draws, not a stand-in.  Which models: a prop model (convert_models.py
-prop_lod in models.json) that is a tree, plant or rock (has_card), whatever its triangle count (her approval 2026-10-29).
+prop_lod in models.json) that is a tree, plant or rock (has_card), whatever its triangle count (2026-10-29).
 
 Output: assets_build/<map>/cross_quads.pak  'DCXP' | count | count x {tag u32, offset u32, size u32} | blobs (32 byte aligned), always written (a stale pak never outlives a build); cross_quads.json.
 'DCXC' blob (little endian, 64 byte header, the texture at tex_offset):
@@ -29,7 +29,7 @@ import bake_impostors as bi  # noqa: E402
 import convert_bitmaps as cbm  # noqa: E402
 import halotags as ht  # noqa: E402
 
-XFAR_MIN_TRIS = 0        # every tree, plant and rock gets a cross-quad (her approval 2026-10-29; was 150: stumps, shrubs and Halo boulders kept their mesh)
+XFAR_MIN_TRIS = 0        # every tree, plant and rock gets a cross-quad (2026-10-29; was 150: stumps, shrubs and Halo boulders kept their mesh)
 CELL_W, CELL_H = 64, 128
 ATLAS = 128
 HI = 512                 # the render's square side; the card's 1:2 cell is its middle half
@@ -59,7 +59,7 @@ def is_rock(path):
 
 
 def has_card(path):
-    """Every tree, plant and rock gets a cross-quad, whatever its triangle count (her approval 2026-10-29 of the textured preview of all 61 models of the
+    """Every tree, plant and rock gets a cross-quad, whatever its triangle count (2026-10-29 of the textured preview of all 61 models of the
     ten maps). A rock with a models_x.pak far mesh (her hand low-poly rock, a QEM shard) keeps that mesh: level.c xfar_load_cross_quads skips a model with m->xfar."""
     return is_tree(path) or is_plant(path) or is_rock(path)
 

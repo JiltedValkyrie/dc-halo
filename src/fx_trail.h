@@ -18,7 +18,7 @@
 static inline float fx_trail_life(unsigned cap) {
     if (cap >= 256u) return 2.4f;   /* 36 of 256 slots: OpenCE's mean; no longer needed */
     if (cap >= 128u) return 2.0f;   /* 30 of 128 (23 %); 2.4 s would be 36 of 128 (no menu step since the settings diet; a pool of 128 or more) */
-    if (cap >= 96u) return 1.5f;    /* 22.5 of 96 (23 %): Balanced since the settings diet (her order 2026-11-15) */
+    if (cap >= 96u) return 1.5f;    /* 22.5 of 96 (23 %): Balanced since the settings diet (2026-11-15) */
     if (cap >= 64u) return 1.0f;    /* 15 of 64 (23 %) */
     return 0.5f;                    /* 7.5 of 32 (23 %) */
 }

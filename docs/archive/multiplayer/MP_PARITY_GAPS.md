@@ -1,7 +1,7 @@
 # MP parity gaps: MP engine vs OpenCE game_engine*.c (Parity, 2026-11-03, docs only, no code, no build)
 
 Source: OPENCE_SOURCE (config key). C = confirmed by reading source or port file now. H = hypothesis. ADAPT = port change, labelled. DEPARTURE = needs tracker row + reason.
-Her note 17: as much OpenCE parity as possible on Blood Gulch, Hang 'Em High, Midship. Notes file: MP_USER_NOTES_1.md. RAM/VRAM/AICA numbers are estimates until a boot row proves them.
+hardware note 17: as much OpenCE parity as possible on Blood Gulch, Hang 'Em High, Midship. Notes file: MP_USER_NOTES_1.md. RAM/VRAM/AICA numbers are estimates until a boot row proves them.
 
 ## A. P0 now
 
@@ -30,7 +30,7 @@ Verdict: PASS as a plan, P0 code owed. Red/blue values: read `global_real_rgb_re
 ### A3. Cloak vs AI perception (note 14)
 OpenCE (C): eyes: `ai/actor_perception.c:4066` prop->active_camouflage = unit camo > 0.5; `:4183` invisible when prop->enemy. Climb/fall `units/units.c:5657-5706`: camo climbs +1/120 a tick while the camouflaged bit is set, falls 1/120 after. IN A GAME ENGINE (`:5625-5652`): when the cause is "shot fired" the step is the current weapon's `active_camo_regrowth_rate` (`items/weapon_definitions.h:220`) if non-zero, else 1/120. So firing changes the camo faster than 1/120 per tick, and in MP the powerup does not make you a ghost while shooting.
 Port campaign path (C): `gameplay.c:1509` player invisible to hostile actors at camo <= 0.5; `:4059-4064` climb/fall 1/120; `:1086` damage lowers camo (`units.c:7086`). MISSING: the shot-fired DING. CORRECTION 11-03 (read again): the mechanism is `weapons.c:2814` (item belongs to player AND game_engine_running) -> `game_engine.c:5512-5553 game_engine_weapon_fired`: each shot lowers the unit's camo by 0.1 (`active_camouflage_decrease`), 0 when the weapon is a stealth weapon (flag does_not_depower_active_camo, `:5394`), or the weapon's own `active_camo_ding` when non-zero (`:5404`); floor 0.05, and it sets cause_for_camo_regrowth = 1 so the regrowth step is the weapon's `active_camo_regrowth_rate` (units.c:5661-5688). Campaign has none (game_engine NULL): MP only, as Lead ruled. Weapon fields need a bake: 2 floats x about 14 weapons = 112 B.
-Port MP bots (C): `mp_bot.h:156` skips a target whose `body[j].camo` is set. I did NOT find a writer of that field in level.c / mp_level.h / mp_bot_fill.h / mp_bot_gun.h by grep (H, Senior to trace: if nothing fills `body.camo` from gameplay `player.camo > 0.5`, bots see a cloaked player always = her note).
+Port MP bots (C): `mp_bot.h:156` skips a target whose `body[j].camo` is set. I did NOT find a writer of that field in level.c / mp_level.h / mp_bot_fill.h / mp_bot_gun.h by grep (H, Senior to trace: if nothing fills `body.camo` from gameplay `player.camo > 0.5`, bots see a cloaked player always = hardware note).
 UPDATE 11-03 (Senior's uncommitted level.c diff, mp_level_bodies): `b->camo = gameplay.player.camo > 0.5f` for the human is now written. That was cause (1). RULE CORRECTION (read again): `actor_perception.c:4181-4184`: with prop->active_camouflage, invisible = prop->enemy || (prop->player && prop->distance > 4.0f), so a camo'd human is also hidden from non-enemy props beyond 4 wu; for an enemy bot it is invisible at ANY distance. The earlier ":4183 invisible when enemy" was the right outcome for enemies, short of the 4 wu term. Not booted.
 Three causes, ranked (all H): (1) bot body.camo never wired (now wired, see UPDATE); (2) the 0.5 threshold: from pickup it takes 60 ticks (2 s) to cross, OpenCE the same; (3) bots that already track you keep acting on the last seen point (OpenCE same, prop memory). Campaign: checked path above reads the same state, so campaign is OK by source; her "maybe campaign too" is not supported by gameplay.c:1509 (not boot-checked).
 Radar stays (C: `interface/motion_sensor.c:1037`, camo does not hide a blip in a game engine); do not "fix" that.
@@ -44,7 +44,7 @@ Requirement: player input zeroed while overlay is up (the player stands still an
 
 ### A5. Weapon switch rules (note 15)
 OpenCE (C): `units/units.c:1943-1981 unit_approve_weapon_swap` (refuse a pickup of a weapon definition already in inventory unless it is the current slot with age rules), `:7696 unit_inventory_next_weapon`, `:7639 unit_ready_desired_weapon`, `:8491 player_control_set_desired_weapon`, `game/player_control.c` desired weapon; MAXIMUM_WEAPONS_PER_UNIT slots (2 in CE multiplayer + equipment). Y/swap button cycles `unit_inventory_next_weapon`.
-Her bug "cannot switch back to the assault rifle after the pistol": port-side (not OpenCE); cause unknown (H: MP loadout puts AR and pistol in slots through a path that does not set the inventory the swap reads, or the swap input is eaten in MP). Needs Senior's trace in level.c MP loadout; add a host test that two-slot cycle returns to slot 0. RAM/VRAM/AICA 0.
+hardware bug "cannot switch back to the assault rifle after the pistol": port-side (not OpenCE); cause unknown (H: MP loadout puts AR and pistol in slots through a path that does not set the inventory the swap reads, or the swap input is eaten in MP). Needs Senior's trace in level.c MP loadout; add a host test that two-slot cycle returns to slot 0. RAM/VRAM/AICA 0.
 Verdict: bug, not parity gap; MP side fixes with a test.
 
 ### A6. Bot hearing (Lead ask 11-03; OpenCE actor audibility, bots stay a DEPARTURE)
@@ -58,14 +58,14 @@ Verdict: enabling hearing is parity-correct; keep world.hear_range = 0 until the
 ## B. P2
 
 ### B1. Text chat (note 18)
-OpenCE (C, grep of the whole source tree): NO typed text chat in `game/`, `interface/`, `networking/` of the Xbox/CE code. Only VOICE chat, and that is the port's (`port/linux/game/network_voice.c`; `game_engine.c:2379`, `interface/hud.c:1003-1015` talking icon, `main/main.c:3589`). Retail Xbox Halo CE had headset voice, no keyboard. So typed chat is not an OpenCE feature: DEPARTURE (addition) if built; Lead/her ask decides.
+OpenCE (C, grep of the whole source tree): NO typed text chat in `game/`, `interface/`, `networking/` of the Xbox/CE code. Only VOICE chat, and that is the port's (`port/linux/game/network_voice.c`; `game_engine.c:2379`, `interface/hud.c:1003-1015` talking icon, `main/main.c:3589`). Retail Xbox Halo CE had headset voice, no keyboard. So typed chat is not an OpenCE feature: DEPARTURE (addition) if built; Lead/design request decides.
 Cost if built: a line buffer + 8-line scroll = about 1 KB heap, text: reuse the Outpost name entry; text on screen = HUD font rows already there; net play does not exist (bots only), so chat has no human to read it. Bot chat (note 19) is just canned lines. Recommend: do not build typed chat; do bot moods as data lines (Scholar) behind the kill feed. Needs her/Lead yes + tracker row F15.x DEPARTURE.
 
 ### B2. Announcer events (note 16)
 OpenCE (C): the sound table `game/game_engine_multiplayer_sounds.c:35-82` (43 ids), 5-deep queue `:86`, play rules `:112-131`; `game_engine.c:644-649` kill sounds. Slayer: `game_engine_slayer.c:251-252` plays "slayer" / "team slayer" at start; `game_engine.c:5855` game over; `game_engine.c:8750` kill-streak sound. In the port (C, mp_hud.h:172, :228-231): game over, double / triple / killtacular / running riot / killing spree are wired with MP_STR and MP_SND ids; respawn beeps per plan. Missing for Slayer (not read where triggered, H): "slayer" start line, team slayer start line, `one_minute_to_win` / `30_seconds_to_win` are Oddball in OpenCE (`game_engine_oddball.c:460`, `:476`), so NOT a Slayer announcer. The "leader" lines she may know are Halo 2/3, not CE. So CE Slayer = start line, kill sounds, game over, respawn countdown, teleporter activate (`_multiplayer_sound_teleporter_activate`). AICA: each line a stream/sample; MP HUD pin rows 29/31 already counted in the bake; extra slayer + team slayer lines = 2 samples, size owed from bake (H est 20-60 KB at ADPCM). Check AICA pool (1915 KB, base 0x21100).
 
 ### B3. Carnage report / scoreboard UI (note 6)
-OpenCE (C): in game scoreboard `game_engine.c:2056 rasterize_scoreboard` (BACK button), score corner `:2508`, postgame report `:2671 game_engine_post_rasterize_post_game`. Port has `firefight_report.h` (plan sec 3). Gap: report reachable from the MP pause overlay as the first row (her ask) = ADAPT (OpenCE shows the scoreboard on BACK/Select and at postgame; a pause-menu row is the pad-friendly route on DC, which has no BACK button: START is pause, so the scoreboard needs a hold of a face/shoulder button too (H)). Rows: place, name, kills, deaths, score, per team subtotal when teams on. RAM about 0.5 KB, VRAM 0 (text), AICA 0.
+OpenCE (C): in game scoreboard `game_engine.c:2056 rasterize_scoreboard` (BACK button), score corner `:2508`, postgame report `:2671 game_engine_post_rasterize_post_game`. Port has `firefight_report.h` (plan sec 3). Gap: report reachable from the MP pause overlay as the first row = ADAPT (OpenCE shows the scoreboard on BACK/Select and at postgame; a pause-menu row is the pad-friendly route on DC, which has no BACK button: START is pause, so the scoreboard needs a hold of a face/shoulder button too (H)). Rows: place, name, kills, deaths, score, per team subtotal when teams on. RAM about 0.5 KB, VRAM 0 (text), AICA 0.
 
 ### B4. Player colour / profile (note 10)
 OpenCE (C): see A2; profile colour `player_ui.c:245` default NONE then server assigns `networking/network_server_manager.c:2691`; the profile screens `interface/ui_widget_event_handler_functions.c:2789`, `:3178-3211`. Name entry: Outpost name entry reuse. Male / Female Spartan: CE has none (Scholar). A Halo 2 model needs Cortana's asset; cost owed (tris, VRAM). HALOCFG v43 is 334 B: colour index = 1 byte, name = 12 B; could live in the existing block only if free bytes exist (not checked, H); else session-only. Do not touch the save format before Lead says so (versioned).
@@ -92,7 +92,7 @@ OpenCE (C): see A2; profile colour `player_ui.c:245` default NONE then server as
 | 16 | Announcer | multiplayer_sounds.c | mp_hud.h | PARTLY (B2) |
 | 17 | Motion sensor | motion_sensor.c:1011, :436, :1037 | mp_bot.h radar | ported for bots; player's tracker: campaign HUD |
 | 18 | Weapon swap | units.c:1943 | MP bug | BUG (A5) |
-| 19 | Bots | none in OpenCE | mp_bot.h | DEPARTURE (her ask) |
+| 19 | Bots | none in OpenCE | mp_bot.h | DEPARTURE |
 | 20 | Typed chat | none in OpenCE | none | DEPARTURE if built (B1) |
 | 21 | Network / split screen | network_*.c | none | out of scope (one human + bots), DEPARTURE |
 | 22 | Other game types | ctf, king, oddball, race | none | out of scope v1 (data carries flags) |
@@ -102,8 +102,8 @@ OpenCE (C): see A2; profile colour `player_ui.c:245` default NONE then server as
 ## D. Tracker rows (F15.x) proposed, for FEATURE_GAPS.md
 F15.v vehicles + respawn (A1) OPEN. F15.c team colour (A2) OPEN. F15.k camo wiring (A3) OPEN. F15.p MP pause (A4) CODED? check. F15.w weapon swap bug (A5) OPEN. F15.t chat (B1) DEPARTURE proposed, no code. F15.a announcer (B2) PARTLY. F15.r carnage / scoreboard (B3) PARTLY. F15.n profile colour / name / sex (B4) OPEN. F15.g this list. Each: gate = no resident growth without offset, end-load heap >= 2 MB on BG / HEH / Midship, UPFAIL 0, VRAM >= 448 KB.
 
-## E. arch_exec hop: do my conditions still hold? (her ruling: MULTIPLAYER live in the regular build)
-Her ruling reverses the v1 route in MP_PORT_PLAN sec 12 (Lead 11-03 "no arch_exec hop in v1" because the campaign ELF menu.o / main.o must stay byte-identical until b1 is boot-approved). So the hop is a NEW image after the b1 boot gate. My conditions, as I hold them from sec 12 (the numbered list of 5 is in my earlier message; here is my restatement, check against it):
+## E. arch_exec hop: do my conditions still hold? (MULTIPLAYER live in the regular build)
+design ruling reverses the v1 route in MP_PORT_PLAN sec 12 (Lead 11-03 "no arch_exec hop in v1" because the campaign ELF menu.o / main.o must stay byte-identical until b1 is boot-approved). So the hop is a NEW image after the b1 boot gate. My conditions, as I hold them from sec 12 (the numbered list of 5 is in my earlier message; here is my restatement, check against it):
 1. Camo/AI rule (A3): holds, unrelated to exec.
 2. Before `arch_exec`: stop EVERY thread of ours (music stream, loaders, sfx), PVR render done, VMU writes finished, CD streams closed, call from the main thread only, log `MP EXEC: <n> B, heap free <m> KB` (sec 12, still true; `exec.c`, `init.c:328 arch_shutdown`). HOLDS.
 3. PARITYTEST switch `MP_EXEC_FORCE_SWAP=1` (single image treats disc as swapped), round trip campaign -> MP -> campaign TWICE. HOLDS; in a SINGLE IMAGE release (GDemu / emulator) the swap prompt is off already (`disc_single_image()` = 1).

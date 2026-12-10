@@ -8,7 +8,7 @@ check says so is kept in the Halo 2 decomp clone (`<Halo 2 decomp checkout>`, br
 
 Her four maps (read only, from her Halo 2 disc image through `tools/audio/xiso.py`): `lockout.map`, `midship.map`, `cyclotron.map` (Ivory Tower), `zanzibar.map`.
 Put them in `export/h2/maps` (git-ignored) or name the folder in the environment key `DCE_H2_MAPS` (`os.pathsep` separated; `shared.map` is read from `export/h2/maps`). `DCE_H2_MAPS` is set
-per machine, never committed: no path to her maps goes into the repo, and her disc maps are not copied into it.
+per machine, never committed: no path to her maps goes into the repo, and retail disc maps are not copied into it.
 
 ```
 python tools/assets/convert_h2bsp.py lockout.map --out <dir>          # geometry, textures, lightmap, collision
@@ -53,7 +53,7 @@ A Halo CE level for scale: b30a is 42.0k triangles, 2.04 MB `.dcb`, 0.75 MB `.dc
   match the instances exactly on three maps; the order inside a bucket and the Ivory Tower leading slack are hypotheses). No lightmap-edge triangle splitting
   (Halo CE splits where the lightmap changes), so large floors are lit at their corners only.
 * **No PVS** (`.dcv`): the Halo 2 visibility data (`sbsp +0x54`) is not decoded; the runtime draws by portals and the frustum. **Sky**: every cluster says sky 0, the
-  host map's first sky; the host's own sky draws (her order: "host CE sky first").
+  host map's first sky; the host's own sky draws ("host CE sky first").
 * **Arena rule.** The render census misses most Halo 2 floors, so `arena_bake.py --h2` reads the floors from the collision, one level band round the starts' height, on
   a 0.5 wu grid. **Lockout is small**: about 40 wu^2 of floor joined to the start at Halo CE's clearances (corridors and stairs, 4 starts, 20 ring spots, 23 spawn spots, no vehicle
   ground). It is an interior arena, not an open one.
@@ -83,7 +83,7 @@ free-play ARENA rows like HIGH GROUND: no OUTPOST contract names it yet (`opm_of
   nothing is staged and `level.c firefight_bsp_arena_find` (it opens `bsp/<name>.dcb`) simply does not offer the arena.
 * **Tag ids.** The Halo 2 texture ids are synthetic, one block of 1000 per arena (`convert_h2bsp.py TAG_BASES`: Lockout 50000, Zanzibar 51000, Midship 52000, Ivory Tower 53000;
   all four share one host's tag space, and one shared default made every map after the first a clash); `stage_h2_arena.py` refuses an id below the host's tag count, one the host's `bitmaps.pak` holds, or 65,536 and over.
-* **Textures in FIREFIGHT only (her rule: our additions cost the campaign no RAM).** `level.c h2_arena_textures_prepare` opens `bsp/<name>.h2bm` only in a FIREFIGHT run on that arena and
+* **Textures in FIREFIGHT only (our additions cost the campaign no RAM).** `level.c h2_arena_textures_prepare` opens `bsp/<name>.h2bm` only in a FIREFIGHT run on that arena and
   appends its 20 to 41 entries after the host's (`pad[1]` `H2_PAK_MARK`: `upload_texture` reads them from that file; closed in `unload_assets`). A merge into the host's `bitmaps.pak` would have
   added 118 resident index entries (about 241 B each: `entries` + `textures` + `hud_keep`), about 28 KB on every c40 and b30 campaign load, against c40's 29 KB headroom.
 * **Rules.** The arena plays by PURGATORY's rules (`arena` 0: music, ring, spawn circle), Halo's own gravity (`level.c`, every BSP arena), the barrier 22 wu out like the other pieces. The row has 4 starts, 20 ring spots and 23
@@ -96,10 +96,10 @@ free-play ARENA rows like HIGH GROUND: no OUTPOST contract names it yet (`opm_of
 * Texture VRAM (0.14 MB VQ for Lockout, about 20 textures), the lightmap gain, vertex light of the per-vertex lit instances, the sky of cluster 0, the alpha of glass and light panels.
 * Footstep sound (silent by design), `.dcv` missing (draw cost), the arena's start / spawn spots by eye.
 
-## 6. Boot-prep checklist (the build session, then her boot)
+## 6. Boot-prep checklist (the build session, then hardware boot)
 
 **Inputs.** Her four maps (`lockout.map`, `zanzibar.map`, `midship.map`, `cyclotron.map` = Ivory Tower) in `export/h2/maps` (git-ignored; `shared.map` must be there too) or in a folder named by
-`DCE_H2_MAPS`. A copy of the four already extracted from her disc image sits in `<scratch>\outpost_h2bsp\maps`.
+`DCE_H2_MAPS`. A copy of the four already extracted from retail disc image sits in `<scratch>\outpost_h2bsp\maps`.
 
 **Convert (PC only, once per map; 15 to 40 s each, any order, before staging).** From the repo root, with a Python that has numpy and Pillow:
 

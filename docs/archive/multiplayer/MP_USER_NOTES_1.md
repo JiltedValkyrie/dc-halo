@@ -1,11 +1,11 @@
-# MP user notes 1 (her b3 PARITYTEST play, 2026-11-03) + Lead plan
+# MP user notes 1 (b3 PARITYTEST play, 2026-11-03) + Lead plan
 
-Source: her notes after playing Disc 3 b3. Shots: images 106 (Blood Gulch lightmap blotches), 107 (MIDSHIP "COULD NOT LOAD LEVEL ... /cd/hangemhigh/bsp/midship.pl"). Copies: the Lead session's scratch images 106.png and 107.png (not in the repo).
-Rule: OpenCE bible (cite path). Departure = tracker row (F15 sub-row) + reason. RAM/VRAM/AICA number before code. a10/F78/F82 frozen. Scope big: she wants "as much as possible for OpenCE parity on 3 maps" (item 17). Sequence: P0 bugs first, then P1, then P2. Lead rules each slice, Parity PASS before commit.
+Source: hardware notes after playing Disc 3 b3. Shots: images 106 (Blood Gulch lightmap blotches), 107 (MIDSHIP "COULD NOT LOAD LEVEL ... /cd/hangemhigh/bsp/midship.pl"). Copies: the Lead session's scratch images 106.png and 107.png (not in the repo).
+Rule: OpenCE bible (cite path). Departure = tracker row (F15 sub-row) + reason. RAM/VRAM/AICA number before code. a10/F78/F82 frozen. Scope big: maintainers wants "as much as possible for OpenCE parity on 3 maps" (item 17). Sequence: P0 bugs first, then P1, then P2. Lead rules each slice, Parity PASS before commit.
 
-Also her call: MULTIPLAYER row live in the REGULAR build (not only Disc 3). Lead ruling: use the planned arch_exec hop (MP_PORT_PLAN sec 12: campaign ELF execs MP.BIN, MP ELF has CAMPAIGN -> HALO.BIN). Campaign resident text +~1 KB, MP code never resident in campaign. Single image: MP.BIN + HALO.BIN in image. New image needs her go (build). Parity conditions in sec 12 apply.
+Also: MULTIPLAYER row live in the REGULAR build (not only Disc 3). Lead ruling: use the planned arch_exec hop (MP_PORT_PLAN sec 12: campaign ELF execs MP.BIN, MP ELF has CAMPAIGN -> HALO.BIN). Campaign resident text +~1 KB, MP code never resident in campaign. Single image: MP.BIN + HALO.BIN in image. New image needs approval (build). Parity conditions in sec 12 apply.
 
-| # | Her note | Owner | Prio | Lead note |
+| # | hardware note | Owner | Prio | Lead note |
 |---|---|---|---|---|
 | 1 | Hide video options with no effect in MP | MP + Cortana (rows) | P1 | list which rows do nothing in MP, hide, no repeat names in notes |
 | 2 | MP draw distance 90 %, bump maps OFF | MP | P1 | fixed MP profile (video_firefight_profile pattern); GAME_GUIDE + CONTROLS + menu note same change |
@@ -28,4 +28,4 @@ Also her call: MULTIPLAYER row live in the REGULAR build (not only Disc 3). Lead
 | 19 | Bot chat: moods (trash_talk, friendly_fire, happy, stoked, annoyed, angry, rage_quitting, rude); personalities (theQuietType, theLoudOne, theNaturalLeader, takesTooSeriously, takesTooUnseriously, theJokester, theFlirtyGirlSpartan, ...) | Scholar (lines) + MP | P2 | Scholar: real CE / Halo chat lines by mood (data only, no code). Lines in RAM: say KB; chat share item 18 |
 
 Order: P0 = 3, 4, 7, 9, 12, 13 (check), 14, 15. Then P1 = 1, 2, 5, 6, 8, 11. Then P2.
-Build: nothing builds until she says; collect fixes, one batched bake + image on her go.
+Build: nothing builds until she says; collect fixes, one batched bake + image on .

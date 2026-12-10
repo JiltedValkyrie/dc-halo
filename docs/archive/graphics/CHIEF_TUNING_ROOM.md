@@ -33,7 +33,7 @@ x20 bridge (a10, the Chief standing, her Xbox frame exists; lighting nearly righ
 
 The CHIEF tab in the existing viewer table plus `chief_knob()` reads in the Chief's light and colour path, used in the game through `tuners_live()`: no new room code, no new input mapping (the viewer's pad mapping), about a dozen knobs. Limit stated: per-REGION gains (plates vs undersuit inside one texture) are not live-tunable without a mask pass; the tab tunes per part and per light. Region gains, if she still wants them after this, are a bake on her chosen values.
 
-## Small image: minimum content and the cheapest build (addendum, her word: SMALL)
+## Small image: minimum content and the cheapest build (addendum,: SMALL)
 
 - The gallery CANNOT host a BSP: its backdrops are skies / a flat grey floor and it has no light grid, lamps or BSP floor (src/gallery.h ~590, the gallery video profile note: "no BSP: no light grid, no lamps, no floor"). So "a gallery page with the room as a backdrop" is not available without new code.
 - What the Chief's colour actually depends on is NOT the room's geometry but the object light sample at his position (ambient + light 0 + light 1 + reflection tint, src/objlight.h, read from the BSP's .dcl grid). So the cheapest faithful route: a gallery-only image whose CHIEF tab has a ROOM LIGHT preset per scene = the exact objlight sample at the Chief's position in x20 bridge (a10b) and a30 bridge (a30_a), exported once from the .dcl grids (a few dozen bytes each), plus the live knobs above. The Chief is lit exactly as in the room; the room itself is not drawn.

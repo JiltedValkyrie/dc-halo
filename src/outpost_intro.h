@@ -45,7 +45,7 @@ static inline int outpost_doc_unlocked(const oi_doc_t *d, uint32_t cleared_mask)
 #define OI_MUSIC_PATH "/cd/gallery_h2theme.dcm"
 #define OI_INTRO_MUSIC_ONCE 1
 #define OI_READER_MUSIC_ONCE 0
-/* Her ruling 2026-10-27: the opening plays her A ROOM WITH A DOOR (src/outpost_reader_music.h ORM_ROOM, /cd/dce_outpost_opening.dcm, 198 s), looped so it lasts the 343 s scene,
+/* 2026-10-27: the opening plays her A ROOM WITH A DOOR (src/outpost_reader_music.h ORM_ROOM, /cd/dce_outpost_opening.dcm, 198 s), looped so it lasts the 343 s scene,
  * with the scene's fade at its end; the Halo 2 theme above (once, timed to it) only where that file is missing. The timeline stays the theme's. */
 #define OI_INTRO_ROOM_ONCE 0
 /* One frame of the music of either page. stream_ready: the title music's stream is alive (audio_music_ready); theme_playing: the Halo 2 theme took it (audio_player_open returned 0).
@@ -116,7 +116,7 @@ static inline void outpost_intro_line(unsigned i, const char *tag, int female, c
 /* ---- the scroll: the credits' geometry. The distance a document travels from "the first line enters at the bottom of the band" to "the last line has left at the top" ---- */
 static inline float outpost_doc_travel(const oi_doc_t *d) { return (float)(d->count ? d->count - 1u : 0u) * OI_PITCH + (OI_BAND_BOTTOM - (OI_BAND_TOP - OI_PITCH)); }
 static inline float outpost_doc_line_y(unsigned i, float scroll) { return OI_BAND_BOTTOM + (float)i * OI_PITCH - scroll; }
-/* READ (her rule 2026-11-15, the CODEX archive): a document counts as read once its LAST line has shown on screen, not once it has scrolled off. The scroll at which the last text line (a trailing blank
+/* READ (2026-11-15, the CODEX archive): a document counts as read once its LAST line has shown on screen, not once it has scrolled off. The scroll at which the last text line (a trailing blank
  * is no line) is fully drawn: its baseline (outpost_doc_draw: line_y + 16) at or above CREDITS_TEXT_BOTTOM - 24, where the bottom fade is over. A document that fits the band whole has a read_end under the reader's first scroll
  * (OI_READ_START): it is read the moment it opens. Always under outpost_doc_travel. */
 static inline float outpost_doc_read_end(const oi_doc_t *d) {

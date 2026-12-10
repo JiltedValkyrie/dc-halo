@@ -1,4 +1,4 @@
-/* CTF, Oddball, King, Crazy King and Race on the wire (user 2026-11-05, F-NET-MODES). Pure, host tested by tests/test_net_modes.py. Table: docs/archive/multiplayer/NET_PROTOCOL.md "v7".
+/* CTF, Oddball, King, Crazy King and Race on the wire (2026-11-05, F-NET-MODES). Pure, host tested by tests/test_net_modes.py. Table: docs/archive/multiplayer/NET_PROTOCOL.md "v7".
  * The host alone runs mp_ctf / mp_oddball. A guest gets:
  * - who carries: NET_SNAP_CARRIER, a spare unit flag bit in every SNAP (0 B). A CTF carrier holds the other team's flag; online plays one ball.
  * - where a flag or ball lies, and what the announcer and HUD say: a trailer on RULES, these modes only. Slayer's RULES bytes do not change.

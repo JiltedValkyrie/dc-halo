@@ -15,7 +15,7 @@
 #define XP_NAME_OWN_MAX (XP_NAME_MAX - XP_NAME_TAG_LEN)   /* 8: the CUSTOMISE name's own limit (menu.h MENU_MP_NAME_LEN) */
 enum { XP_NAME_NONE, XP_NAME_MALE, XP_NAME_FEMALE };
 /* The mark a Dreamcast player's row shows after the name, on the lobby match list and the carnage / scoreboard report only, this console's own row too; never in the kill feed
- * or over a head (Gouache + her, 2026-11-19): the letters, one space after the name, 70 % of the row's type, 70 % light grey, neutral on a team wash, no box. */
+ * or over a head (Gouache + 2026-11-19): the letters, one space after the name, 70 % of the row's type, 70 % light grey, neutral on a team wash, no box. */
 #define MP_DC_MARK "DC"
 #define MP_DC_MARK_PCT 70
 #define MP_DC_MARK_ARGB 0xffb3b3b3u

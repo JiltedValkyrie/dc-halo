@@ -1,7 +1,7 @@
 /* The Chief's flashlight: power ramp, automatic switch, beam term and ambient floor.  Portable (no KOS / PVR), host tested by
  * tests/flashlight_test.c.  level.c owns the one instance and adds flashlight_term() to vertex colours (flashlight_add).
  * See docs/archive/campaign/CAMPAIGN_RUNTIME.md "Flashlight" for the OpenCE trace and the Dreamcast departures.
- * #275 TORCH (her approval 2026-11-10, the demo disc): the beam term is SH4DER-CORE's near add (sh4der_torch_near_at), lit by distance only; the cone's
+ * #275 TORCH (2026-11-10, the demo disc): the beam term is SH4DER-CORE's near add (sh4der_torch_near_at), lit by distance only; the cone's
  * shape is the screen carve and boost in level.c (torch_draw). DEPARTURE: OpenCE's flashlight is a per-pixel projected light, the Dreamcast lights per
  * vertex, so the port lights the near world by distance and shapes the beam on screen (F-TORCH-275).
  * OpenCE (Parity's read): the light sits at the first-person weapon's `flashlight` marker pulled back 0.5 wu along its forward, aimed along the marker
@@ -19,7 +19,7 @@
 /* The tag characters\cyborg\flashlight_cyborg (tools/assets/halotags.py dump ligh): radius 6.0, falloff angle 0.349066 rad (20 degrees, full
  * strength), cutoff angle 0.785398 rad (45 degrees, light ends), colour white, flags 25 (dynamic, supersize in first person, is first person
  * flashlight; "dont light own object" is NOT set).
- * Halo: DCE DEPARTURE (her pick 2026-11-10, SPOT A: "a spotlight", the tag's 90 degree cone read as a tall wash): full strength to 14 degrees, the
+ * Halo: DCE DEPARTURE (2026-11-10, SPOT A: "a spotlight", the tag's 90 degree cone read as a tall wash): full strength to 14 degrees, the
  * light ends at 30, reach 7 wu (#275; 5 before). The tag's cone is the XBOX step of the DEBUG > RENDER FLASHLIGHT BEAM row (flashlight_tune.h, dev images). */
 /* The six look values are #ifndef only so tests/test_bsp_stream.py's pre-merge pin can build with the pre-look ones (-D); the game never sets them. */
 #ifndef FLASHLIGHT_RADIUS
@@ -37,7 +37,7 @@
 #ifndef FLASHLIGHT_STRENGTH
 #define FLASHLIGHT_STRENGTH 0.85f        /* peak added to the red channel (a vertex-colour beam, not N.L diffuse); SPOT C: 200 % of the 0.425 of 2026-11-10 */
 #endif
-/* Halo: DCE DEPARTURE (her order 2026-11-10: "a little more amber, only just"): the tag's colour is white; green and blue take this share of the beam. */
+/* Halo: DCE DEPARTURE (2026-11-10: "a little more amber, only just"): the tag's colour is white; green and blue take this share of the beam. */
 #ifndef FLASHLIGHT_TINT_G
 #define FLASHLIGHT_TINT_G 0.94f
 #endif
@@ -51,7 +51,7 @@
  * (level.c draw_vehicle_lights) still switch by it; the Chief's light is flashlight_unit_tick. */
 #define FLASHLIGHT_ON_BELOW 0.12f
 #define FLASHLIGHT_OFF_ABOVE 0.22f
-#define FLASHLIGHT_SENS_DEFAULT 1.0f     /* flashlight_update's sensitivity (100 %, her word 2026-11-10; 125 % before) */
+#define FLASHLIGHT_SENS_DEFAULT 1.0f     /* flashlight_update's sensitivity (100 %, 2026-11-10; 125 % before) */
 #define FLASHLIGHT_MIN_SAMPLES 8u        /* near vertices needed in a frame before the auto switch looks at them */
 #define FLASHLIGHT_SMOOTH_RATE 3.0f      /* low-pass of the measured luminance, per second (about 0.33 s time constant) */
 

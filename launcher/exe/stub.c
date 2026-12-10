@@ -1,4 +1,4 @@
-/* Halo: DCE small .exe launchers (her ask 2026-11-06: real .exe files with the Halo H icon in place of the .bat files; Lead's plan).
+/* Halo: DCE small .exe launchers (2026-11-06: real .exe files with the Halo H icon in place of the .bat files; Lead's plan).
  * One source, built four times by tools/build_launcher_exe.py (-D TARGET_*, -mwindows or -mconsole):
  *   dc-halo.exe         TARGET_LAUNCHER, window: pythonw launcher\launcher.py (the launcher window), no console
  *   dc-halo-cli.exe     TARGET_LAUNCHER + STUB_CONSOLE: python launcher\launcher.py <args> in this terminal, its exit code

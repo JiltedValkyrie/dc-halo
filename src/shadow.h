@@ -40,14 +40,14 @@ uint32_t shadow_argb(const float shadow_color[3], float intensity);
 /* The disc texture: RGB565, side x side, row major (non twiddled), white in the middle falling smoothly to black at the edge. */
 void shadow_disc_texture(uint16_t *out, unsigned side);
 
-/* WORLD SERIES draws a character's body-outline volume only near the camera (user 2026-10-23: "only show within certain wu for any character or
+/* WORLD SERIES draws a character's body-outline volume only near the camera (2026-10-23: "only show within certain wu for any character or
  * vehicle (1 wu), otherwise prefer fairy settings beyond and regular blobs for vehicles"): within SHADOW_VOLUME_RANGE wu of the camera, measured as the caster
  * queue measures (shadow_queue_t dist2: the camera to the placement's origin, squared). Beyond it a character takes FAIRY's cones (the nearest SHADOW_FAIRY_CASTERS
  * with posed feet, then the round blob, as FOGGY HILL) and a vehicle its feathered box. ONE number: change it here. About 1.4 body heights of the Chief (0.7 wu); a
  * 56 degree lens fills two thirds of the screen with him at 1 wu and a third at 2 wu. A caster that was inside last frame leaves only at SHADOW_VOLUME_HYSTERESIS x the
  * range (a volume cannot fade: the hand over has a band instead, so a camera hovering on the line does not flicker between a volume and cones). The viewer (DREAMCAST
  * MAGIC) has no range: its orbit starts at 2.2 bounding radii (gallery.h: radius x 1.15 / the 55 degree lens' half tangent, about 1 wu for a character: on the range line) and runs to six radii, and a model is looked at to be inspected. */
-#define SHADOW_VOLUME_RANGE 3.0f   /* her first number was 1 wu ("a bit close", 2026-10-23, after the dev boot): 3 wu, about 4.5 Chief heights; the frame budget (4 meshes, 1536 triangles) still bounds the cost */
+#define SHADOW_VOLUME_RANGE 3.0f   /* the first number was 1 wu ("a bit close", 2026-10-23, after the dev boot): 3 wu, about 4.5 Chief heights; the frame budget (4 meshes, 1536 triangles) still bounds the cost */
 #define SHADOW_VOLUME_HYSTERESIS 1.2f
 int shadow_volume_in_range(float dist2, int was_inside);
 /* WHO gets a volume, in what order (her confirmed order 2026-10-23, via the lead). Priority for the volume budget (the mesh slots, SV_FRAME_TRIS): (1) the HEROES in a cutscene
@@ -78,7 +78,7 @@ typedef struct {
 } shadow_actor_t;
 /* SHADOW_CLASS_NONE (no volume: it takes FAIRY's cones or the blob), _HERO, or _OTHER (a friendly character that is not a hero). */
 int shadow_character_class(const shadow_actor_t *a);
-/* 1: the actor is within the range of its class (shadow_volume_in_range_class, the hysteresis band when it was inside). Except (her rule 6, 2026-10-23): the Chief in a cutscene ALWAYS
+/* 1: the actor is within the range of its class (shadow_volume_in_range_class, the hysteresis band when it was inside). Except (design rule 6, 2026-10-23): the Chief in a cutscene ALWAYS
  * gets his volume, at any range; and a rider (the Chief in a vehicle's seat, on a value with vehicle volumes) is measured with the vehicle's range, 5 wu. */
 int shadow_actor_in_range(const shadow_actor_t *a, int cls, float dist2, int was_inside);
 /* The range of a class in wu (a vehicle's from its hull) and the hysteresis form of shadow_volume_in_range for it. */
@@ -88,7 +88,7 @@ int shadow_volume_in_range_class(int cls, float dist2, int was_inside);
  * the index of the worst held slot when the candidate is better (a lower class, or the same class and nearer: that slot's owner loses its mesh), -1 when it is not. */
 int shadow_slot_pick(const uint8_t *prio, const float *dist2, unsigned count, unsigned cap, uint8_t cprio, float cdist2);
 
-/* The vehicle shadow texture (user ruling 2026-10-21: "a feathered box shadow that roughly is their size on the ground"): a rounded box, full
+/* The vehicle shadow texture (2026-10-21: "a feathered box shadow that roughly is their size on the ground"): a rounded box, full
  * inside SHADOW_BOX_CORE of the half side, feathered to black at the edge (superellipse, exponent 4). RGB565, side x side, row major. */
 #define SHADOW_BOX_CORE 0.55f
 void shadow_box_texture(uint16_t *out, unsigned side);
@@ -110,7 +110,7 @@ float shadow_quad(const shadow_caster_t *c, const float point[3], const float no
 /* Who is a vehicle and who casts (level.c shadow_caster, shadow_is_vehicle). A GAMEPLAY vehicle is a placement with a vehicles.v[] slot (vehicle_slot > 0); a CUTSCENE one (the x10
  * hangar's Warthogs, level.c cinematic_models) is a cinematic actor with the vehicle slot 0 and placement kind SHADOW_KIND_VEHICLE (convert_placements KINDS: scenery 0, biped 1,
  * vehicle 2, equipment 3, weapon 4, machine 5; the .pl rows of kinds 1 and 2 are not placements, load_models). The vehicles of the first kind cast their box from the day the box
- * existed, the second never did: no box, no volume under a cutscene Warthog (her boot, 2026-10-23). */
+ * existed, the second never did: no box, no volume under a cutscene Warthog (hardware boot, 2026-10-23). */
 #define SHADOW_KIND_VEHICLE 2
 int shadow_is_vehicle_placement(int vehicle_slot, int kind);
 /* OpenCE render_object skips what has no shadow; the Dreamcast adaptation: the bodies (characters, actors, corpses, riders) and the vehicles; static scenery and machines are left out
@@ -118,8 +118,8 @@ int shadow_is_vehicle_placement(int vehicle_slot, int kind);
 int shadow_is_caster(int distant, int machine, int actor, int vehicle_slot, int kind, int corpse, int seated, int character);
 
 /* The caster queue (level.c shadow_enqueue): the nearest SHADOW_QUEUE characters (the OBJECT SHADOWS cap), and, outside that count, the nearest SHADOW_VEHICLES
- * vehicles (user 2026-10-23: "vehicles ALWAYS get a shadow ... there are not that many vehicles"): a crowd of characters can no longer push a vehicle's box out. */
-#define SHADOW_QUEUE 32   /* FAIRY and FOGGY HILL (user 2026-10-24): every visible character up to 32 (video_shadow_cap); the other values 16 */
+ * vehicles (2026-10-23: "vehicles ALWAYS get a shadow ... there are not that many vehicles"): a crowd of characters can no longer push a vehicle's box out. */
+#define SHADOW_QUEUE 32   /* FAIRY and FOGGY HILL (2026-10-24): every visible character up to 32 (video_shadow_cap); the other values 16 */
 #define SHADOW_VEHICLES 8
 typedef struct { uint16_t placement; float dist2, diameter; uint8_t volume, vehicle; } shadow_queue_t;   /* volume: 1 a volume drew it (no disc), 2 a hero's volume drew (a wider, fainter disc) */
 /* One caster into q (count entries, nearest first, room for SHADOW_QUEUE + SHADOW_VEHICLES): a character counts against char_cap (clamped to SHADOW_QUEUE), a
@@ -127,7 +127,7 @@ typedef struct { uint16_t placement; float dist2, diameter; uint8_t volume, vehi
  * Returns the new count. */
 unsigned shadow_queue_add(shadow_queue_t *q, unsigned count, unsigned char_cap, unsigned vehicle_cap, uint32_t placement, float dist2, float diameter, int vehicle);
 
-/* FAIRY (OBJECT SHADOWS value 4, user 2026-10-22: "like Ocarina of Time ... two shadows that change based on nearest light source but always stay under the
+/* FAIRY (OBJECT SHADOWS value 4, 2026-10-22: "like Ocarina of Time ... two shadows that change based on nearest light source but always stay under the
  * feet ... conal, both feet"; a Dreamcast-only value, OpenCE has one projected silhouette per object). Per character two foot shadows: each a cone that starts
  * at the heel and widens away from the light. The texture: across u (-1..1), along v (0 the cone's start, its tip, 1 the far end), a round heel ending at
  * v = SHADOW_FOOT_APEX; white = full shadow, the shadow_hdr blend (dst x (1 - texel x colour)). */
@@ -145,13 +145,13 @@ typedef struct {
 } shadow_foot_t;
 
 /* The cone quad (TL, TR, BL, BR as shadow_quad; v 0 at TL / TR) on the plane (point, normal facing the caster), lifted SHADOW_LIFT. The tip (f->foot) is dropped
- * onto the plane along the normal and the quad runs from it away from the light only (user 2026-10-24: "the cone tip must start at the right spot on the
+ * onto the plane along the normal and the quad runs from it away from the light only (2026-10-24: "the cone tip must start at the right spot on the
  * heel"; it reached a quarter of its length back toward the light before, out from under the foot); its axis is `away` flattened onto the plane (no
  * horizontal part: the caster's own axis_hint).
  * Returns the fade (1 on the plane, 0 at SHADOW_FOOT_LIFT above it), 0 when no quad. */
 float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const float point[3], const float normal[3], float quad[4][3]);
 
-/* FAIRY's extra layers (user 2026-10-25: "extra cones for multi-directional light, up to 4 extra layers, each pointing in a different light-source direction. Farther
+/* FAIRY's extra layers (2026-10-25: "extra cones for multi-directional light, up to 4 extra layers, each pointing in a different light-source direction. Farther
  * light = brighter and less obvious dark, like real life. Cheap"). A Dreamcast departure on a Dreamcast-only value: OpenCE casts ONE shadow per object, along
  * distant_lights[0] (object_lights.c build_distant_lights :2354-2368, shadow_vector); the lights it knows are that one, the bounce along the surface normal (distant_lights[1],
  * no direction across the floor) and the point lights reaching the object (find_point_light_for_object :1994-2056, at most MAXIMUM_RENDERED_POINT_LIGHTS 2 for the model
@@ -161,8 +161,8 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
  * ruling 2026-10-27: no 15 degree merge in level.c fairy_layers; SHADOW_FOOT_LAYER_COS and shadow_foot_layer_distinct stay for the library's parity only). SHADOW_FOOT_LAYER_RANGE: only a character this near the camera pays for them
  * (hardware adaptation: 4 vertices a layer a foot; the cones past it are the single main cone as before). These numbers are the library's
  * (third_party/SH4DER-PVR sh4dow_foot_layer_weight / sh4dow_foot_layer_distinct; tests/sh4dow_foot_parity.c keeps the two equal). */
-/* The tiers (her ruling 2026-10-25): "Each character gets one cone per foot bone, so all bipeds get 2 cones on FAIRY. FAIRY high gives them up to 8 because of up to 4
- * lights": cones = feet x lights. FAIRY, both FOGGY HILL values (LOW too since her ruling 2026-10-26, one cone a foot before), and WORLD SERIES for the
+/* The tiers (2026-10-25): "Each character gets one cone per foot bone, so all bipeds get 2 cones on FAIRY. FAIRY high gives them up to 8 because of up to 4
+ * lights": cones = feet x lights. FAIRY, both FOGGY HILL values (LOW too since 2026-10-26, one cone a foot before), and WORLD SERIES for the
  * characters past their volume range (they take FAIRY's behaviour): within SHADOW_FOOT_LAYER_RANGE, half of SHADOW_FAIRY_RANGE, up to SHADOW_FOOT_LIGHTS lights a foot,
  * the main one included (8 cones for a biped); past it to the full range one cone a foot ("too far to tell much in 480p"). menu.c video_shadow_layers says which values. */
 #define SHADOW_FOOT_LIGHTS 4               /* lights a foot at most, the main cone's included: SHADOW_FOOT_LIGHTS - 1 extra layers */
@@ -183,18 +183,18 @@ float shadow_foot_layer_range_fade(float dist, float zoom);                   /*
 #define SHADOW_NO_FOOT 0xFF
 #define SHADOW_FOOT_ZONE 0.25f
 unsigned shadow_pick_feet(const float *node_c, const float *node_r, unsigned nodes, float lo_z, float hi_z, uint8_t out[2]);
-/* FAIRY and FOGGY HILL (user 2026-10-22: "for foggy hill use the fairy shadows instead of blobs for bipeds ... in addition to the soft shadows"): what a character's floor
+/* FAIRY and FOGGY HILL (2026-10-22: "for foggy hill use the fairy shadows instead of blobs for bipeds ... in addition to the soft shadows"): what a character's floor
  * shadow is. mode: video_shadow_fairy (1 FAIRY, 2 FOGGY HILL, 0 neither); rank: the character's place among the casters of the frame, nearest first; has_feet: fairy_capture
  * recorded its posed feet. The nearest SHADOW_FAIRY_CASTERS characters with feet get a cone under each foot; one without feet gets the round blob; past the sixth FAIRY casts
  * nothing (user: "cap it to nearest 6") and FOGGY HILL keeps the round blob (its 16 blobs are the shadow of everything that is no biped and of the crowd behind the six). */
-#define SHADOW_FAIRY_CASTERS 32   /* user 2026-10-24: every visible character (was 6); the safety cap is the queue's */
-/* The cones' own range (user 2026-10-24: "every character ... up to 20 wu from the camera, as long as the character is visible, or zoomed into through a
+#define SHADOW_FAIRY_CASTERS 32   /* 2026-10-24: every visible character (was 6); the safety cap is the queue's */
+/* The cones' own range (2026-10-24: "every character ... up to 20 wu from the camera, as long as the character is visible, or zoomed into through a
  * scope"): full to SHADOW_FAIRY_RANGE - SHADOW_FAIRY_FADE, nothing at SHADOW_FAIRY_RANGE, both x zoom (the scope's magnification, >= 1). It stands in for
  * OpenCE's 30-45 px size fade, which a cone does not take (a character 12 wu away is under 30 px). Beyond it FAIRY draws nothing, FOGGY HILL the blob. */
 #define SHADOW_FAIRY_RANGE 20.0f
 #define SHADOW_FAIRY_FADE 2.0f
 float shadow_fairy_range_fade(float dist, float zoom);
-/* Every floor shadow (blobs, the vehicles' boxes, the cones) at half its darkness (user 2026-10-24: "all too dark now"): draw_shadows' intensity x this. */
+/* Every floor shadow (blobs, the vehicles' boxes, the cones) at half its darkness (2026-10-24: "all too dark now"): draw_shadows' intensity x this. */
 #define SHADOW_FLOOR_STRENGTH 0.5f
 enum { SHADOW_CHOICE_SKIP, SHADOW_CHOICE_BLOB, SHADOW_CHOICE_CONES };
 int shadow_fairy_choice(int mode, unsigned rank, int has_feet);

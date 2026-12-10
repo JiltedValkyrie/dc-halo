@@ -41,7 +41,7 @@ SPHERE_SIDE = 128
 FACE_NAMES = ("+X", "-X", "+Y", "-Y", "+Z", "-Z")   # D3DCUBEMAP_FACE_* order = the order of the faces in Xbox texture memory
 CUBEFACE_ALIGNMENT = 128                              # D3DTEXTURE_CUBEFACE_ALIGNMENT (port/include/xdk/xdk_d3d8.h:201)
 
-# Shaders that get the reflection pass.  Visor: the user's first request.  Armor (upgrade 2026-10-19, FIDELITY and cutscenes only, ENV_LEVEL_FULL): the same
+# Shaders that get the reflection pass. Visor: the maintainer's first request. Armor (upgrade 2026-10-19, FIDELITY and cutscenes only, ENV_LEVEL_FULL): the same
 # soso recipe, cube(R) x tint x brightness x the multipurpose RED mask, a per vertex mask over the 1134 triangle torso (rms against the texture in the docs).
 # min_level: the lowest quality level that draws it (src/env_levels.h); tess: the part also gets the tessellated alternatives; full_detail: the part is exempt
 # from the model's triangle budget (convert_models.py FULL_DETAIL_MODELS); models: only these model paths get the pass (None: any model that uses the shader).
@@ -53,7 +53,7 @@ ARMOR = "characters\\cyborg\\shaders\\armor"
 ENV_SPECS = {VISOR: EnvSpec(1, True, True, None), ARMOR: EnvSpec(3, False, False, ("characters\\cyborg\\cyborg",))}
 ENV_SHADERS = tuple(ENV_SPECS)
 VEHICLE_ENV_SPEC = EnvSpec(3, False, False, None)   # FULL only: vehicles use their stored mesh, no hero tessellation
-# Enemies (the user's request 2026-10-19): OpenCE gives the Covenant soso shaders a cube reflection too (elite: brightness 1, falloff 10 / cutoff 12 wu;
+# Enemies (2026-10-19): OpenCE gives the Covenant soso shaders a cube reflection too (elite: brightness 1, falloff 10 / cutoff 12 wu;
 # grunt 0.5-1; jackal 0.2-0.4; each masked per pixel by the multipurpose map RED). Dreamcast: never the reflection pass; min level 4 (src/env_levels.h
 # ENV_LEVEL_SHEEN) marks a record the runtime only uses for the chrome matcap pass (level.c draw_matcap_part, src/matcap.h: the record's tints, Fresnel
 # and cutoff, the per vertex mask, times the sphere map's mean colour), on the near mesh only (the mask is baked on the near mesh only, as for every record).
@@ -73,7 +73,7 @@ def sheen_env_source(shader, model_path):
         return None
     return src
 TESS_LEVELS = (1,)   # midpoint subdivisions of the visor part stored as alternatives: 4x triangles, level 2 of env_levels.h. The 16x one (subdivision 2, level 3) is
-# no longer baked (her order 2026-12-07, F-VISOR-4X-CAP: the visor caps at 4x everywhere, cutscenes too): its slot (part bytes 34..35) is written 0
+# no longer baked (2026-12-07, F-VISOR-4X-CAP: the visor caps at 4x everywhere, cutscenes too): its slot (part bytes 34..35) is written 0
 
 
 class EnvError(ValueError):

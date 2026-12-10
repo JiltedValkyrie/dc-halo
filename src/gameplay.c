@@ -32,7 +32,7 @@ cp_ctx_t cp_ctx = { CW_OTHER, CP_ENT_NONE };   /* who the traces and moves in pr
 _Static_assert(GP_MAX_ACTORS % GP_SENSE_BUDGET == 0, "a sense() visit period is GP_MAX_ACTORS / GP_SENSE_BUDGET ticks exactly (GP_SIGHT_FRESH, the perception clock)");
 /* WP7: every actor moves every 30 Hz tick, as OpenCE does (ai/actors.c:4200-4243 actors_update runs actor_update, and so actor_move_update ->
  * actor_unit_control, for every actor each tick; only path replanning is timesliced, :1381-1419). The old setting 4 moved a quarter of the
- * actors per tick (7.5 Hz hops of a 4-tick step: the jerk the user saw at 14 fps). Dreamcast departure available as a fallback only: set it back
+ * actors per tick (7.5 Hz hops of a 4-tick step: the jerk observed at 14 fps). Dreamcast departure available as a fallback only: set it back
  * to 4 and the actors hop again (then interpolate the render position). Measured cost of 1 vs 4: docs/PERF_NOTES.md "AI movement (WP7)". */
 /* #441 DEBUG > AI > AI MOVE HZ (dev images, session only): the AI walks in GP_MOVE_GROUPS: an actor steps once every `gp_move_groups` ticks, by that many ticks' walk, the actors of a tick being 1 / n of them
  * (slot % n == tick % n). 1 = OpenCE's biped_update_moving every tick (bipeds.c:3536-3541, actors.c:4200-4243): the default and the only value a release image has; the float maths at 1 is the old constant's bit
@@ -83,8 +83,7 @@ static int finite_float(float value) {
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
 
-/* The length of a vector. SH4ZAM's shz_vec3_magnitude is shz_sqrtf_fsrra(|v|^2) with no zero test: fsrra(0) is +inf and 0 * inf is NaN, so the length of a zero vector (a grenade or a bolt at rest,
- * a unit exactly on its target) was NaN, and a NaN velocity made the projectile's position NaN. shz_sqrtf has the zero test. */
+/* Vector length: shz_vec3_magnitude uses shz_sqrtf (zero-safe in the pinned SH4ZAM; shz_vec3_magnitude_fsrra is the unchecked fast path that yields NaN on zero). */
 static inline float vec3_length(shz_vec3_t v) { return shz_vec3_magnitude(v); }
 
 static int valid_pos(const float p[3]) {
@@ -760,7 +759,7 @@ static int enemy_of_player(const gameplay_t *g, unsigned faction) { return hosti
 
 /* The collision body (materials, head, bands, shield stun and recharge) of a linked actor. */
 /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE): an actor the level names (its bots) takes the PLAYER's body for its resistance (gameplay_set_spartan_actors). The bots stand in for
- * Spartans on stand-in actors (marine_armored on b30, floodcombat_human on the Flood hosts, whose shield vitality is 0: their shields could never come back, her boot 2026-10-25).
+ * Spartans on stand-in actors (marine_armored on b30, floodcombat_human on the Flood hosts, whose shield vitality is 0: their shields could never come back, hardware boot 2026-10-25).
  * With the cyborg's body they recharge as OpenCE recharges any unit (damage.c:2096-2136 object_damage_update: the stun, then the collision model's recharge velocity x the friend
  * recharge row), with the cyborg's maxima (75 / 75 before the friend rows), shield stun and materials. NULL: every actor its own body (the campaign). */
 static int (*spartan_actor_fn)(const gameplay_actor_t *a);
@@ -2257,7 +2256,7 @@ static void monitor_fly(gameplay_actor_t *a) {
     if (a->state != GP_ATTACK) a->state = GP_IDLE;   /* no walk clip, and no a->moving: its countdown (update) zeroes vel, which the flight keeps */
 }
 
-/* ---- #256 UNSTICK (her 11-14: "an enemy or bot that pushes against something and does not move for more than 2 s moves in a different direction", every AI unit: Outpost, Firefight, campaign,
+/* ---- #256 UNSTICK (11-14: "an enemy or bot that pushes against something and does not move for more than 2 s moves in a different direction", every AI unit: Outpost, Firefight, campaign,
  * the bots; never off a ledge). Halo: DCE DEPARTURE. OpenCE's actor handles a blocked path in its own way (the pathfinder's obstacle and the biped's thwarted movement, units/bipeds.c; actor_moving.c
  * control.movement_thwarted, which a->blocked mirrors); it has no timed side step. The watch counts the ticks a walking unit made under half its step AND stayed within 0.5 wu of where the count began
  * (a move that works, or 0.5 wu of progress, starts it over). At GP_UNSTICK_TICKS (2 s) it picks a way: tries 1 and 2 a way 2 wu long, 45 degrees apart from a hash start, not within 45 degrees of
@@ -2601,7 +2600,7 @@ static void flat_shot(gameplay_t *g, gameplay_actor_t *a, int slot, const float 
     }
 }
 
-/* AIFIRE diagnostic (her c40 boot report, "Elite fires infinity times per second"; the lead, 2026-10-29): a per-actor-slot shot
+/* AIFIRE diagnostic (c40 boot report, "Elite fires infinity times per second"; the lead, 2026-10-29): a per-actor-slot shot
  * count over the last second, read by level.c's VERBOSE row (no allocation, counted whether or not VERBOSE is on, since it is one
  * uint16_t increment). gameplay_aifire_tick resets each slot's count at a second boundary and remembers the previous second's
  * worst shooter so the row can still read it after the reset. */
@@ -2920,7 +2919,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
         if (at_muzzle) memcpy(muzzle, g->actor_muzzle[slot], sizeof(muzzle));
         else if (!seated && !enemy && a->kind != GP_SENTINEL_K)   /* an ally (marine, bot, recruit) with no marker this tick: just past the hands of the aim pose (held_muzzle.h), never the hip */
             held_ready_point(a->pos, actor_height_now(a), aim, a->yaw, muzzle);
-        else memcpy(muzzle, from, sizeof(muzzle));   /* the seat's hand; an enemy (her ruling 2026-10-27: theirs are right) as before */
+        else memcpy(muzzle, from, sizeof(muzzle));   /* the seat's hand; an enemy (2026-10-27: theirs are right) as before */
         actor_shoot(g, a, slot, muzzle, aim, t, world);
     }
 }
@@ -4695,7 +4694,7 @@ float gameplay_notice_projectile(const gameplay_actor_t *a) {
     return row ? row->notice_projectile : 1.0f;
 }
 
-/* Dreamcast departure (the user, 2026-10-22: "If grenade falls through just give it back to the player ... fix later high priority";
+/* Dreamcast departure (2026-10-22: "If grenade falls through just give it back to the player ... fix later high priority";
  * docs/ROADMAP.md). The player once saw a thrown grenade fall under an a10 floor and never go off; the host probes (60000 throws on the a10
  * collision, enemies and a busy trace budget included) could not reproduce it, so the cause is still open. OpenCE has no such rule. A player's
  * grenade falling fast with no ground within GP_GRENADE_LOST_DEPTH below it (the open void under the level, or a point already inside solid,
@@ -4900,7 +4899,7 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
     if (made < 0) return 0;
     float d2 = length2(direction), inv = shz_inv_sqrtf(d2);
     gameplay_projectile_t *p = &g->projectiles[made];
-    if ((skull_mask & GP_SKULL_GRENADE) && type == 0) { skull_nades |= 1ull << (unsigned)made; p->arming = 1.0f; }   /* the FRAG only (her ruling): the plasma grenade, which sticks, stays itself */   /* #473: armed at the throw, the detonation waits for nothing but the first contact (collide) */
+    if ((skull_mask & GP_SKULL_GRENADE) && type == 0) { skull_nades |= 1ull << (unsigned)made; p->arming = 1.0f; }   /* the FRAG only: the plasma grenade, which sticks, stays itself */   /* #473: armed at the throw, the detonation waits for nothing but the first contact (collide) */
     float speed = GP_GRENADE_SPEED;
     if (power < 1.0f) {   /* units.c:11957: velocity * power + aim * random(0.02, 0.046666667) * (1 - power), per tick */
         power = shz_fmaxf(power, 0.0f);
@@ -5086,7 +5085,7 @@ static void tick_actor_vitality(gameplay_t *g, gameplay_actor_t *a, int slot) {
  * squad disable_dormant (encounters.c:776) is not in ai.bin. */
 #define GP_DORMANT_TICKS 60     /* actors.c:4030 */
 #define GP_DORMANT_REFRESH 30   /* encounters.c:2301 TICKS_PER_SECOND */
-/* ENEMY SLEEP (Halo: DCE DEPARTURE, her decision 2026-10-27, docs/PERF_NOTES.md): OpenCE's desire is the PVS alone; the Dreamcast adds distance for the player's enemies:
+/* ENEMY SLEEP (Halo: DCE DEPARTURE, 2026-10-27, docs/PERF_NOTES.md): OpenCE's desire is the PVS alone; the Dreamcast adds distance for the player's enemies:
  * past awake_range from the player an idle one wants to sleep too, so a big open map's far encounters stop thinking. Idle: no target (a far fight with allies goes on: 1:1
  * gameplay), not seated (a crew follows its vehicle), no goal (a squad the script migrates keeps walking, as OpenCE wakes an actor that starts a move, actor_moving.c:574).
  * The OpenCE rules on top stay (it may not sleep while fighting the player, damage wakes it, force active never sleeps). */

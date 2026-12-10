@@ -1,5 +1,5 @@
 # Build Halo: DCE (elf + disc image). Reads paths from env or config\config.local.
-#   -BakeEffort N     0 (default, her order 2026-11-05) = ALL maps at once, phase by phase (every map finishes a phase before the next starts), chunk-vis one map at a time on the whole budget; 3 = three at a time; 1 = one map at a time (never)
+# -BakeEffort N 0 (default, 2026-11-05) = ALL maps at once, phase by phase (every map finishes a phase before the next starts), chunk-vis one map at a time on the whole budget; 3 = three at a time; 1 = one map at a time (never)
 #   -SkipProfileBake  do not bake the pinned dce-map-editor version before building
 #   -RebakeAll        bake every map again, also the ones whose bake is current (build_map.py --rebake-all; default: a current map is kept, tools/assets/bake_reuse.py)
 #   -DryRun           show the Python and the commands, run nothing
@@ -19,12 +19,12 @@ param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun
       [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign", [switch]$MpRelease, [switch]$Tester, [switch]$RebakeAll)
 # The MULTIPLAYER half's image is make mp-disc (mk/mp.mk), never make disc: the campaign blocks below (gated on "disc") do not run for it.
 if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq "disc") { $MakeArgs = @("mp-disc") }
-# Her rule (2026-11-10, #249): every image with the MULTIPLAYER half (both, multiplayer) carries crossplay and the console online setup, with no flag typed: PC crossplay
+# design rule (2026-11-10, #249): every image with the MULTIPLAYER half (both, multiplayer) carries crossplay and the console online setup, with no flag typed: PC crossplay
 # (MP_CHUPATHINGY: CA + pins packaging in disc / mp-disc) and the VMU online setup (DIRECTORY_CONSOLE_SETUP: without it JOIN says "cannot be created in this build").
 # A caller's own value wins (a =0 stays 0). The campaign-only image is unchanged. XP_OFFICIAL_PINS_FILE stays optional: unset = no official server, one warning.
 if ($Content -ne "campaign") { foreach ($f in "MP_CHUPATHINGY", "DIRECTORY_CONSOLE_SETUP") { if (-not ($MakeArgs -match "^$f=")) { $MakeArgs += "$f=1" } } }
 $root = Split-Path -Parent $PSScriptRoot
-# Her rule (2026-11-03, supersedes 2026-11-02): a build leaves 2 logical threads free, full speed. Her order 2026-11-04: HIGH priority (bake tools set it in bake_limits.apply; Windows does not pass High to children). Never a low priority, never 8 threads.
+# design rule (2026-11-03, supersedes 2026-11-02): a build leaves 2 logical threads free, full speed. 2026-11-04: HIGH priority (bake tools set it in bake_limits.apply; Windows does not pass High to children). Never a low priority, never 8 threads.
 # The thread budget (tools/assets/bake_limits.py: logical - BAKE_RESERVE_THREADS, default 2) caps the bake workers and make -j below.
 $cfg = Join-Path $root "config\config.local"
 $cfgValues = @{}
@@ -34,7 +34,7 @@ if (Test-Path $cfg) {
         if ($l -match '^(KOS_BASE|KOS_CC_BASE|DC_OUT|CDI_OUT|MSYS2_ROOT|OPENCE_SOURCE)=(.+)$' -and -not (Test-Path "env:$($Matches[1])")) { Set-Item "env:$($Matches[1])" $Matches[2] }
     }
 }
-# Her order 2026-12-03 ("No temp is allowed in C"; Parity 4.1a): every child of this build (Python tempfile, gcc, make, mkdcdisc, ffmpeg) gets TEMP / TMP / TMPDIR under BUILD_TMP
+# 2026-12-03 ("No temp is allowed in C"; Parity 4.1a): every child of this build (Python tempfile, gcc, make, mkdcdisc, ffmpeg) gets TEMP / TMP / TMPDIR under BUILD_TMP
 # (config.local) or <checkout>\build\tmp (git-ignored), never the caller's value and never the system drive. A checkout on the system drive needs BUILD_TMP on another one.
 $scratchTmp = if ($cfgValues.ContainsKey("BUILD_TMP")) { $cfgValues["BUILD_TMP"] } else { Join-Path $root "build\tmp" }
 if (-not [System.IO.Path]::IsPathRooted($scratchTmp)) { $scratchTmp = Join-Path $root $scratchTmp }
@@ -143,7 +143,7 @@ else {
     & $py $h2maps   # every other Halo 2 map the bakes read (gallery, Chief, MP arenas): skipped when already in export/h2/maps
     if ($LASTEXITCODE -ne 0) { throw "Halo 2 map extraction failed (exit $LASTEXITCODE)" }
 
-    # CORTANA2 (her ruling 2026-10-26: "she HAS to be EXACTLY like this"): her package is generated on EVERY build from the code
+    # CORTANA2 (2026-10-26: "she HAS to be EXACTLY like this"): her package is generated on EVERY build from the code
     # (tools/assets/h2_cortana.py, CORTANA2), so import/prefer can never hold another look than src/level.c draws. The package is
     # TRACKED (import/ is in git), so the build never rewrites it (that stamped the image '-dirty'): it generates the package into
     # build/ and refuses to go on when the bytes differ from the tracked one (fixed zip timestamps: the same code and disc give the

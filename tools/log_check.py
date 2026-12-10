@@ -1,4 +1,4 @@
-"""Serial log check (Junior, QA): one PASS / FAIL / NONE line per boot check of a b-image log (Parity's Flycast logs, her hardware logs).
+"""Serial log check (Junior, QA): one PASS / FAIL / NONE line per boot check of a b-image log (Parity's Flycast logs, real hardware logs).
 
     python tools/log_check.py LOG [LOG ...]        exit 1 when any check is FAIL
 

@@ -39,7 +39,7 @@ import pvr_bump
 import metal_relief as mrel  # noqa: E402  (F-BUMP-BAKE-METAL: the bump relief of the metal panel family baked into the base map)
 import opaque_runtime as orun  # noqa: E402  (bitmap tags whose alpha the game never reads: F-RGB565-STRAGGLERS)
 
-# F-RGB565-STRAGGLERS (her ask 2026-11-02, opaque textures RGB565): a `default` base map whose alpha the game never reads (tools/assets/opaque_runtime.py, TIER A table per map; a10: only the metal relief family, never a display)
+# F-RGB565-STRAGGLERS (2026-11-02, opaque textures RGB565): a `default` base map whose alpha the game never reads (tools/assets/opaque_runtime.py, TIER A table per map; a10: only the metal relief family, never a display)
 # is stored RGB565 although its source alpha dips (junk / gloss data on opaque-list materials). Same VQ bytes as 4444, colour only, alpha is gone from the data nobody reads.
 SKY_DOMES = frozenset()   # set by main(): sky_dome_pictures
 OPAQUE_AT_RUNTIME = frozenset()   # set by main() from tools/assets/opaque_runtime/<map>.json
@@ -64,7 +64,7 @@ HIRES_TEXTURE_LIMIT = 256
 WORLD_TEXTURE_LIMIT = 256   # `levels\` default-category bitmaps; the Performance preset's landscape cap (texcap.h TEXCAP_SIDE 128) and the load's FIT shrink (level.c fit_shrink_one) still apply at run time
 HIRES_BITMAPS = {
     "characters\\cyborg\\bitmaps\\cyborg",
-    # Keyes and Johnson were 256 px here (2026-10-23) and are back at 128 px for now (her order 2026-10-24).
+    # Keyes and Johnson were 256 px here (2026-10-23) and are back at 128 px for now (2026-10-24).
     "weapons\\assault rifle\\fp\\bitmaps\\assault rifle_fp",
     "weapons\\assault rifle\\fp\\bitmaps\\display_fp",
     "weapons\\pistol\\fp\\bitmaps\\pistol",
@@ -99,7 +99,7 @@ HIRES512_BITMAPS = {
 HIRES512_SIDE = 512
 F_KEEP512 = 8   # src/texcap.h TEXCAP_F_KEEP512
 
-# Cutscene-only better base maps of every character (user rulings 2026-10-22 and 2026-10-25, src/hero512.h). The gameplay entries above and in
+# Cutscene-only better base maps of every character (2026-10-22 and 2026-10-25, src/hero512.h). The gameplay entries above and in
 # custom_models.encode_image stay byte for byte what they were; the better map is a SECOND entry of the same tag at HERO512_DATA_INDEX with its own VQ codebook, which
 # only level.c hero512_pick selects, in a cutscene, Balanced and up, for as long as the scene's pool holds it. Full mip chain. Its square side is hero512_twin_side(w, h)
 # (src/hero512.h): the largest power of two, at most 512, whose square holds no more pixels than the original, so nothing is upscaled (512x512 -> 512, 89430 B; 512x256 and
@@ -134,7 +134,7 @@ def hero512_candidate(path):
     return not any(w in leaf for w in HERO512_SKIP_WORDS)
 
 
-# #151 (her b8 d40 x70: "the bomber is 128 px"; Lead GO 2026-11-08): the same cutscene twin for the base maps of the two x70-only objects, the Longsword
+# #151 (b8 d40 x70: "the bomber is 128 px"; Lead GO 2026-11-08): the same cutscene twin for the base maps of the two x70-only objects, the Longsword
 # (vehicles\fighterbomber\fighterbomber, created as scenery fighter_hangar) and the destroyed ring (scenery\halo_destroyed\halo_destroyed), on the map that shows them only.
 # level.c m->cine_twin lists the models (hero512_plan tier 3 the Longsword, 4 the ring, after every character). Twin sides: 512 for the 512x512 / 1024x512 maps, 256 for
 # fb_computers and the 512x256 outer destroyed map; the 512x32 inner ring stays 128 (no larger square). The gameplay entries are unchanged.
@@ -154,7 +154,7 @@ def cine_twin_candidate(path, map_id=None):
 # have no PVR mip chain; texcap therefore keeps this authored exception intact at every quality level.
 WIDE_BITMAP_SIZES = {
     "levels\\a10\\bitmaps\\panel strip": (1024, 128),
-    # #200 (her b9: the PILLAR OF AUTUMN name on the hull; Lead GO 2026-11-09): the 1024 x 128 registry strip (one 8-vertex patch, a10_space) was squeezed 8:1 into a 128 square
+    # #200 (b9: the PILLAR OF AUTUMN name on the hull; Lead GO 2026-11-09): the 1024 x 128 registry strip (one 8-vertex patch, a10_space) was squeezed 8:1 into a 128 square
     # (VQ 7,510 B, the word soft and blocky); a 512 x 64 rectangle keeps its aspect at half the Xbox detail: VQ 10,240 B (+2,730 B VRAM, a10_space only), no mips. DREAMCAST ADAPTATION (VRAM).
     "scenery\\vehicles\\poa\\bitmaps\\poa-registry": (512, 64),
 }
@@ -169,7 +169,7 @@ SIDE_CAPS = {
                                                                              # the worst case (the plasma it replaces stays resident) must fit; 128 px (7,510 B, Gouache's pick) only after the b13 a50 VRAM ledger shows the plasma gone
     "characters\\jackal\\bitmaps\\shield noise": 64,
 }
-# #405 (her b40 report: the volume light shaft draws in hard steps; her GO, Gouache's look verdict 2026-11-15: palette, 64 px). The shaft is one long soft ramp of ALPHA, and
+# #405 (b40 report: the volume light shaft draws in hard steps; , Gouache's look verdict 2026-11-15: palette, 64 px). The shaft is one long soft ramp of ALPHA, and
 # ARGB4444 holds 16 alpha steps (truncated, so the faint top was cut off too). OpenCE draws the tag alpha blended (shader_transparent_generic, framebuffer blend function
 # `alpha blend`), which stays. DREAMCAST ADAPTATION (storage only): an 8 bit palette texture, 256 ARGB8888 entries, so the alpha has its full 8 bits; 64 px, one level:
 # 1,024 B palette (not VRAM: the PVR's palette RAM) + 4,096 B of texels, against 7,510 B for the 128 px ARGB4444 VQ chain. ONE such bitmap a map: the game has one free
@@ -177,7 +177,7 @@ SIDE_CAPS = {
 PAL8_BITMAPS = {"levels\\b40\\bitmaps\\b40_volumelight": 64}   # path -> side (b40, c40)
 PAL8_HEAD = 1024
 PAL8_KMEANS_ITERS = 12
-# #408 (her GO 2026-11-15, OpenCE's look for the b30 searchlight beams): the fixtures' sotr `light fixture vol` is ONE stage, map 1 x map 0, and both maps are this
+# #408 (2026-11-15, OpenCE's look for the b30 searchlight beams): the fixtures' sotr `light fixture vol` is ONE stage, map 1 x map 0, and both maps are this
 # bitmap (a ramp along u; the two v slides move nothing a ramp along u shows). The PVR draws one texture a pass, so the product is baked: rgb x rgb. Only on the maps
 # where that shader is the bitmap's ONLY user (b30, c10): a10, a50, c20 and d20 draw other shaders with it (three maps, other stages) and keep the plain ramp.
 RAMP_SQUARED_BITMAPS = {"levels\\b30\\devices\\light fixtures\\light fixture ceiling1\\bitmaps\\light fixture vol": ("b30", "c10")}   # path -> the maps
@@ -186,7 +186,7 @@ SIDE_CAP_SKIP_MAPS = {"characters\\jackal\\bitmaps\\shield noise": ("a10",)}
 # resize, so a near-transparent texel (alpha 0-6) gets its colour divided by a tiny alpha and lands far above the source's own range (source max RGB 30 / 163 / 187).
 # SCRUB_OUTLIERS: a level-0 texel with alpha <= SCRUB_ALPHA whose RGB is above the source's per-channel max takes the median RGB of its 8 neighbours (alpha kept);
 # one pass over the unchanged resized image, before the mip chain. Deterministic (numpy median, rounded).
-# #196 (her word 2026-11-14: "I want the flesh bits back with their key colour for alpha done"): the Flood pop's flesh bits are cells of the vent sheet, whose source paints the
+# #196 (2026-11-14: "I want the flesh bits back with their key colour for alpha done"): the Flood pop's flesh bits are cells of the vent sheet, whose source paints the
 # space round its dots opaque BLACK (the key colour; d20 cell 0 was 58 % opaque black), so a blended bit drew black squares. The bake reads that black as alpha 0 (KEY_TO_ALPHA_MAX: a
 # texel whose brightest channel is at or under it); the vent sheet is also drawn additively (fx.c), where a black or alpha 0 texel adds the same nothing.
 KEY_TO_ALPHA = {"effects\\particles\\energy\\bitmaps\\smoke white c generic"}
@@ -220,7 +220,7 @@ TINT_SHADERS = "characters\\cyborg\\"
 TINT_BIPED = "characters\\cyborg\\cyborg"
 TINT_GAIN = 1.1   # Xbox lighting brightens the dark olive; no per-pixel lighting here (--tint-gain). 1.2 until 2026-10-21 (a bit bright: neon)
 TINT_SAT = 0.9    # the tint colour pulled this far toward its own grey (--tint-sat). The Xbox armour is a duller forest green than the same tag colour
-                  # drawn here: measured on the user's side by side of the Chief (2026-10-21), hue the same (green / red 1.16 both), saturation 0.39 here
+                  # drawn here: measured on the maintainer's side by side of the Chief (2026-10-21), hue the same (green / red 1.16 both), saturation 0.39 here
                   # against 0.31 there, since the Xbox adds specular and the reflection map over the olive (ARMOUR REFLECTIONS shows that only at FULL).
 TINT = {}
 # #102 (Halo: DCE DEPARTURE, look; Gouache yes 2026-11-07): 343 Guilty Spark (characters\monitor\monitor) drew almost black in c10. OpenCE adds a soso's
@@ -229,7 +229,7 @@ TINT = {}
 # GREEN (convert_models.py GLOW_VERTEX_MODELS) so level.c glow_part_vertices lifts the light to it. Shaped: the eye (the map's top GLOW_EYE_ROWS) as it is, the
 # blue bands below blurred and GLOW_BAND_PEAK lower (Gouache: no flat white slabs).
 GLOW_SHADERS = ("characters\\monitor\\shaders\\monitor",)
-# #259 (her words 2026-11-10: "I think there is a shader for a bright / hot strobe that we need to implement"): the glow stick, scenery\baton\baton (a10's x10 hangar
+# #259 (2026-11-10: "I think there is a shader for a bright / hot strobe that we need to implement"): the glow stick, scenery\baton\baton (a10's x10 hangar
 # scene 2, c10 16). Its soso adds white x the object's change colour A x the multipurpose GREEN to base x light (OpenCE rasterizer/xbox/rasterizer_xbox_models.c:1908-1976;
 # GREEN by the HEK convention, Parity found no combiner cite for the channel), and change colour A runs from deep blue to WHITE with the object's 2 Hz pulse. The same two
 # halves as the Spark: the base map gets base + GREEN x this colour (white: the pulse's top; level.c baton_part_vertices then lifts the vertex colour to the change
@@ -323,11 +323,11 @@ def apply_cortana_scale(img):
 # layers, docs/DETAIL_MAPS.md).  The Xbox sources average luma 0.16 (Warthog hull), the Dreamcast lights a model with
 # (0.45 + 0.55 n.l) x brightness and cannot overbright, so a base still darker than VEHICLE_LUMA_FLOOR after the bake is
 # lifted by at most VEHICLE_GAIN_MAX (same departure and reason as TINT_GAIN above).  HYPOTHESIS: the floor is a tuning value,
-# not an OpenCE number; the user's boot decides it.
+# not an OpenCE number; boot decides it.
 VEHICLE_TEXTURE_LIMIT = 512           # largest side of a vehicle shader_model base map (Xbox: 512; the per-model budget below halves it where needed)
 VEHICLE_TEXTURE_FLOOR = 64            # the budget loop never goes below this
 VQ_KMEANS_ITERS = 24                  # offline VQ codebook refinement; no runtime CPU work (was 10)
-# Small details one VQ codebook starves (F-AR-DOT-VQ, her order 2026-12-07): the 2x2 blocks inside each box (fractions of the map: x0, y0, x1, y1;
+# Small details one VQ codebook starves (F-AR-DOT-VQ, 2026-12-07): the 2x2 blocks inside each box (fractions of the map: x0, y0, x1, y1;
 # one block of margin, every mip level) count VQ_PROTECT_WEIGHT times in the codebook fit only, so they get entries of their own. Same side, same
 # bytes, 0 VRAM; the rest of the map loses a little (rifle at 256: dot colour error -32 %, the rest +2 %). The rifle's green dot came out grey-green at 256.
 VQ_PROTECT = {
@@ -347,7 +347,7 @@ VQ_INTERFACE = ("pistol_scope_mask", "pistol_scope_mask split", "hud_damage_arro
 #   alert_bkd: the backdrop of OpenCE's error / quit alert text boxes (port/assets/menus/ce/error.xml, main_menu.quit_select.xml): Xbox profile and
 #       save prompts, none exist here (the Dreamcast pause and quit boxes are its own).
 #   *_scope_mask*, hud_sweeper*: level.c hud_keep_mark never uploads them (no mask, no sweep pass on the PVR).
-# Reflection sphere maps (her ruling 2026-10-27: "chrome sphere maps to VQ, banding ok"): the 128 px sphere map of a cube bitmap is VQ + mips (about 7.5 KB, was 43,696 B raw RGB565),
+# Reflection sphere maps (2026-10-27: "chrome sphere maps to VQ, banding ok"): the 128 px sphere map of a cube bitmap is VQ + mips (about 7.5 KB, was 43,696 B raw RGB565),
 # except the Chief's (ENV_RAW_PATHS: his armour and visor, the sphere the first-person needler shares with the pickups and doors), which stay raw.  The matcap / probe colour used to be read from the
 # raw sphere's own 32 x 32 mip level (src/env_probe.h); a VQ sphere has none, so each carries a separate 2 KB raw probe entry (ENV_PROBE_DATA_INDEX, same tag, 32 x 32 RGB565 twiddled, no mips,
 # no VQ: the blob IS the level).  ENV_VQ is cleared by build_gallery.py (its viewer keeps the spheres as before).
@@ -638,7 +638,7 @@ def apply_tint(m, img, tint):
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
-# CHIEF ARMOUR REFLECTION, BAKED (her pick OPTION 1, 2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md and CHIEF_ARMOUR_PARITY.md): OpenCE adds, per pixel, cube(R) x tint x the multipurpose RED
+# CHIEF ARMOUR REFLECTION, BAKED (chosen OPTION 1, 2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md and CHIEF_ARMOUR_PARITY.md): OpenCE adds, per pixel, cube(R) x tint x the multipurpose RED
 # (rasterizer_xbox_models.c:2020-2330). The port's per VERTEX mask bled across triangles (vertical streaks, reflective black spots). The per-texel version is baked into the Chief's
 # colour map AFTER the change-colour tint: colour += REFLECT_K x (the cube bitmap's mean colour) x RED. REFLECT_K 0.5 = the default object lighting reflection tint alpha (object_lights.c:471-484)
 # the gameplay lightmap tint gives; the view dependence of the (soft, low contrast) cube is not kept. Maps and shaders: the armour soso under TINT_SHADERS only (not the visor). level.c env_texture
@@ -666,7 +666,7 @@ def reflect_table(m):
 
 # The Chief's VISOR shader shares the armour's base map and multipurpose map (characters\cyborg\shaders\visor: base 'cyborg', multipurpose 'cyborg multipurpose'), so the baked reflection below used to land
 # on the visor's texels too: the visor's near black region (mean 10, 12, 8) came out 44, 47, 38 (a pale grey green patch) and the visor, whose colour is its own gold reflection pass over a dark base,
-# turned pale lemon yellow (her b6 x20 shot against the Xbox amber, 2026-10-30; FEATURE_GAPS F75). The visor parts' uv triangles (every geometry of every model that uses the visor shader on this base
+# turned pale lemon yellow (b6 x20 shot against the Xbox amber, 2026-10-30; FEATURE_GAPS F75). The visor parts' uv triangles (every geometry of every model that uses the visor shader on this base
 # map) are kept out of the reflection bake, dilated one texel for the filtered edge.
 def visor_polys(m, base_index):
     """The uv triangles (3 x 2 floats each, uv in 0..1 of the base map) of every part that draws the visor shader with base map `base_index`."""
@@ -717,7 +717,7 @@ def apply_reflection(m, img, refl):
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
-# CHIEF WEAR, PLAN A (her pick 2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md, renders in the graphics scratch folder): the LOW-FREQUENCY relief of the armour's detail map baked into the Chief colour map
+# CHIEF WEAR, PLAN A (2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md, renders in the graphics scratch folder): the LOW-FREQUENCY relief of the armour's detail map baked into the Chief colour map
 # with her approved bump formula (key light L (0.55, -0.45, 0.70), strength 1.0: I = 1 + 1.25 min(D, 0) + 0.5 max(D, 0), D = n_bump . L - n_geom . L): the detail repeats 10x over the uv (1280 px across a
 # 512 map), is area-averaged to the map size and blurred 4 texels; the fine crinkle does not survive at 512 and stays the runtime ARMOUR DETAIL layer's. Applied AFTER the baked reflection. The slope scale has no
 # bake source: the 99th percentile slope is set to WEAR_SLOPE_P99 (the sheet's 0.3; relief gain stays within about +-10 %). WEAR_BAKE_ON 0 turns it off (the reflection bake stays).
@@ -768,7 +768,7 @@ def apply_wear(m, img, wear):
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
-# THE ARMOUR DETAIL, BAKED (F-CHIEF-DETAIL-BAKE, her calls 2026-12-07, DEPARTURE perf): the Chief's armour detail layer and the first person hands' two detail layers go into
+# THE ARMOUR DETAIL, BAKED (F-CHIEF-DETAIL-BAKE, 2026-12-07, DEPARTURE perf): the Chief's armour detail layer and the first person hands' two detail layers go into
 # their base maps, so no detail pass is drawn for them anywhere (src/level.c chief_model_loaded). OpenCE's soso model pass, per pixel (rasterizer_xbox_models.c:729-863,
 # set_environment_shader_pixel_shader): colour = base x T x 2 for the double biased multiply (x 1 for multiply), T = the detail map at the
 # base uv x the detail scale, under a mask: T = (1 - k) neutral + k detail, k = the multipurpose RED for "reflection mask" (the Chief's armour), 1 - RED for its inverse,
@@ -942,16 +942,16 @@ def cbm_decode_mask(m, tag, size):
 # (OpenCE bitmaps.c: entries 250..255 are alpha 0).  The DC draws the base map alone, so bake the bump alpha into it:
 # base tag index -> bump tag.  Kind 3 materials (convert_bsp.base_map) then cut on that alpha.
 ALPHA_FROM_BUMP = {}
-# F-BUMP-BAKE-METAL (her order 2026-11-05: no live bump pass, the relief is pre-baked): base tag index -> bump tag, the pairs of tools/assets/metal_relief.json this map has. Set by main();
+# F-BUMP-BAKE-METAL (2026-11-05: no live bump pass, the relief is pre-baked): base tag index -> bump tag, the pairs of tools/assets/metal_relief.json this map has. Set by main;
 # empty elsewhere (the gallery build never bakes it). Light, depth and the formula: tools/assets/metal_relief.py.
 RELIEF_FROM_BUMP = {}
-# #466 (her b20 boot, her rule 2026-11-22: never ARGB4444 on an opaque picture): the base tags the clean-base rule took OUT of RELIEF_FROM_BUMP (F-TORCH-BUMP-B40: the live normal map is the relief, the picture stays clean).
+# #466 (b20 boot, 2026-11-22: never ARGB4444 on an opaque picture): the base tags the clean-base rule took OUT of RELIEF_FROM_BUMP (F-TORCH-BUMP-B40: the live normal map is the relief, the picture stays clean).
 # They stay opaque-at-runtime bases (opaque_at_runtime below): an a10 base is RGB565 only through RELIEF_FROM_BUMP, and without this the cleaned ones fell through to the alpha test and baked ARGB4444 (4 bit a channel).
 CLEAN_BASES = set()
 # #109 (her CE c20 shot 2026-11-07: the relief 'waaay too large'): base tag index -> the shader's bump map scale where it is not 1 (metal_relief.relief_scales):
 # c20 metal flat generic-copper 10, a50 / d20 covenant cor floor 6. Every other pair bakes as before.
 RELIEF_SCALE = {}
-# F-BUMP-RELIEF-SET (her 2026-11-23: Bump OFF keeps the ORIGINAL baked relief, Bump ON takes the soft b21 relief with ONE dot3 pass on top; the C pass is retired): a campaign map with the live bump layers
+# F-BUMP-RELIEF-SET (2026-11-23: Bump OFF keeps the ORIGINAL baked relief, Bump ON takes the soft b21 relief with ONE dot3 pass on top; the C pass is retired): a campaign map with the live bump layers
 # also bakes every relief base a SECOND time, the original way (metal_relief map id None: the old key light, LANCZOS resize, round(w / scale) tile, the "pairs" table only; a base only the campaign pairs hold is
 # the clean picture, as before F-RELIEF-BAKE-B21), as a second entry of the same tag at RELIEF_LEGACY_DATA_INDEX. level.c takes it for a material base map while the Bump row is OFF. base tag index -> (legacy bump tag or None, scale).
 RELIEF_LEGACY = {}
@@ -1429,7 +1429,7 @@ def vq_encode(levels_px, fmt, fixed_px=None, iters=10, protect=None):
     return bytes(out)
 
 
-# DITHER BAKE (docs/plans/PALETTE_TEXTURES.md; her word 2026-10-30 "approved across the board" with the condition "as long as it doesn't affect transparency culling").
+# DITHER BAKE (docs/plans/PALETTE_TEXTURES.md; 2026-10-30 "approved across the board" with the condition "as long as it doesn't affect transparency culling").
 # Banding: RGB565 keeps 5 / 6 bits a channel, `pack_pixels` truncates, and the VQ codebook lives in the same grid, so a smooth gradient steps. For a texture that is OPAQUE (fmt RGB565,
 # no alpha plane at all), in a smooth gradient class (>= DITHER_SMOOTH_FRACTION of its texels change by less than DITHER_SMOOTH_GRADIENT grey levels a texel), and a plain colour category,
 # the baker encodes three candidates with the SAME VQ (same codebook size and iterations, the same blob size): today's truncated pack, round-to-nearest, and an ordered (Bayer 8 x 8)
@@ -1438,7 +1438,7 @@ def vq_encode(levels_px, fmt, fixed_px=None, iters=10, protect=None):
 # HARD RULE: alpha is never touched. Only fmt RGB565 textures whose source alpha is opaque take part (a 4444 / 1555 texture, a cut-out, a glass or decal bitmap, a blended glow: never), and
 # the baker does not change the fmt decision, so the per-bitmap "has transparency" information the loader and the opaque / translucent list split read is unchanged. Sky / planet bitmaps with
 # a gradient alpha are SKIPPED by this rule (docs/plans/PALETTE_TEXTURES.md lists them).
-DITHER_BAKE = False   # OFF by her ruling 2026-11-02 ("Dither was bad"): every texture takes today's truncating pack, the pre-F67 bytes. The code below stays; True turns the dither and round candidates back on.
+DITHER_BAKE = False   # OFF by 2026-11-02 ("Dither was bad"): every texture takes today's truncating pack, the pre-F67 bytes. The code below stays; True turns the dither and round candidates back on.
 #   A bitmaps.json entry that took a candidate carries "dither": "round" | "dither" ("current" = today's bytes), so tools/verify_build_inputs.py refuses a pak baked while this was True.
 DITHER_CATS = ("default", "sky", "sprite")   # not interface (crisp art), detail / bump / cube / env / lightmap (derived or noise: the dither buys nothing)
 DITHER_SMOOTH_GRADIENT = 1.5
@@ -1524,7 +1524,7 @@ def dither_vq_choice(levels, px_today, fmt, grey_px, iters):
     return best[1], best[2]
 
 
-# WARTHOG WINDSHIELD SHEEN A (docs/plans/FEATURE_GAPS.md F65, her word 2026-10-30: bake the reflection in, no runtime pass). The sgla `warthog windshield` draws this bitmap
+# WARTHOG WINDSHIELD SHEEN A (docs/plans/FEATURE_GAPS.md F65, 2026-10-30: bake the reflection in, no runtime pass). The sgla `warthog windshield` draws this bitmap
 # (`warthog reflection mask`: black rgb, a hand drawn alpha mask) as an alpha blended base: a black smudge. OpenCE's glass reflects `cubemap dark gray` with a fresnel of 0.5 looking straight
 # through and 1.0 at the edges: rgb = the cube's mean colour, alpha = the mask x (0.5 at the middle of the pane .. 1.0 at its edges). The windshield is mirrored in u: its texels run from
 # u = 0.678 (the middle) to u = 0.878 (both edges) of this bitmap (measured from the model's vertices: raw uv x the model's base map scale, wrapped).
@@ -1550,7 +1550,7 @@ def apply_windshield_sheen(m, img):
     return Image.fromarray(np.rint(out).clip(0, 255).astype(np.uint8), "RGBA")
 
 
-# WARTHOG WINDSHIELD FRESNEL (F-WARTHOG-GLASS-FRESNEL, DEPARTURE; her words 2026-11-02: "Warthog glass is weird ... no sheen ... It looks broken", her pick: fresnel only).
+# WARTHOG WINDSHIELD FRESNEL (F-WARTHOG-GLASS-FRESNEL, DEPARTURE; 2026-11-02: "Warthog glass is weird ... no sheen ... It looks broken",: fresnel only).
 # The pane (shader 4 of vehicles\warthog\warthog, 26 / 22 / 4 tris per LOD, no doors) leans up and the a30 object light comes from above, so it is lit at ~1.0: sheen A's even alpha
 # read as a flat pale veil. Every map but the frozen a10 (which keeps sheen A byte for byte) keeps sheen A's colour (the dark gray cube's mean, OpenCE's reflection colour) and
 # bakes a fresnel into the alpha in BOTH directions of the pane: clear at its lower middle, denser at its top edge and its sides. The pane's uv (raw x the model's base map scale,
@@ -1570,11 +1570,11 @@ def windshield_fresnel_ramp(h, w):
     return np.clip(0.65 * tv[:, None] + 0.55 * tu[None, :] ** 2, 0.0, 1.0)
 
 
-# WARTHOG WINDSHIELD COLOUR AND OPACITY (#255, her order 2026-11-10 via Lead: the windshield reads as a hole at distance). The live reflection stops at 12 wu (level.c draw_glass_near >
+# WARTHOG WINDSHIELD COLOUR AND OPACITY (#255, 2026-11-10 via Lead: the windshield reads as a hole at distance). The live reflection stops at 12 wu (level.c draw_glass_near >
 # reflection_reach), 36 m, so beyond that the baked pane above, 6 to 40 % opaque, was nearly clear. This block gives the pane a light violet-grey colour and a higher minimum opacity.
 # The reflection pass and the a10 rule are untouched, and so are the Pelican, Longsword and lifepod glass (other tags). Halo's tag tint is white: on PC the violet-grey comes from the
-# reflection, so this colour is a Halo: DCE DEPARTURE for the look only (her order). The picture size and format do not change (the same encode as before, so the same VRAM). Tune by changing the numbers only, then rebake.
-# 'rgb'          the colour written into the bitmap, 0..255 per channel (151 / 143 / 164 = light violet-grey, from her PC reference shot).
+# reflection, so this colour is a Halo: DCE DEPARTURE for the look only . The picture size and format do not change (the same encode as before, so the same VRAM). Tune by changing the numbers only, then rebake.
+# 'rgb' the colour written into the bitmap, 0..255 per channel (151 / 143 / 164 = light violet-grey, from host PC reference shot).
 # 'floor_centre' the minimum opacity 0.60 (60 %) at the pane's lower middle, where the old alpha was clearest (0.06 cap of the hand mask at that point).
 # 'floor_top'    the minimum opacity 0.75 (75 %) at the top edge middle, the peak of the fresnel ramp.
 # 'ramp_top'     0.65: about the value windshield_fresnel_ramp takes at the top edge middle (its 0.65 weight, plus a tiny term at the middle). The floor follows the SAME ramp (no new
@@ -1582,7 +1582,7 @@ def windshield_fresnel_ramp(h, w):
 # Alpha rule: where the mask alpha is above 0 the alpha = the larger of the old fresnel alpha (min(mask, the 0.10..0.40 target)) and the floor, so no existing alpha is ever lowered;
 # where the mask is 0 the alpha stays 0 (the pane shape comes from the mask).
 # #255 (2026-11-14): the runtime glass veil (level.c VEH_GLASS_VEIL_ALPHA, 25 %) now draws over every glass, this pane too; the floor is lowered so the two together
-# keep the 60 / 75 % she approved: 1 - (1 - 0.47) x 0.75 = 0.60, 1 - (1 - 0.67) x 0.75 = 0.75.
+# keep the 60 / 75 % maintainers approved: 1 - (1 - 0.47) x 0.75 = 0.60, 1 - (1 - 0.67) x 0.75 = 0.75.
 WINDSHIELD_GLASS = {"rgb": (151, 143, 164), "floor_centre": 0.47, "floor_top": 0.67, "ramp_top": 0.65}
 
 
@@ -1606,7 +1606,7 @@ def apply_windshield_fresnel(m, img):
     return Image.fromarray(np.rint(out).clip(0, 255).astype(np.uint8), "RGBA")
 
 
-# ---- #141 THE COVENANT SHIELD BAKES (her PC shots 2026-11-10: the generator's bubble "still grey", the dropship's field between the forks "barely see anything") ----------
+# ---- #141 THE COVENANT SHIELD BAKES (host PC shots 2026-11-10: the generator's bubble "still grey", the dropship's field between the forks "barely see anything") ----------
 # Both are shader_transparent_generic (sotr) of 7 stages over 4 maps: map 0 / 1 the Jackal's `shield noise` (slid), map 2 an offset, map 3 the mask. Parity's trace of
 # OpenCE (rasterizer/xbox/shader_transparent_generic_preprocessor.c: registers :172-241, input mappings :198-206, final combiner :603-604, combiner count | MUX_MSB :540;
 # port/linux/src/nv2a_psh.c: the mappings :111-123, the muxed sum `r0.a >= 0.5 ? CD : AB` :218-224, write back after both portions read :236): a stage is AB + CD, and
@@ -1925,7 +1925,7 @@ def choose(bm, bd, path, detail_slot=False):
         return "default", HIRES512_SIDE
     if path in HIRES_BITMAPS or path in HIRES_BY_MAP.get(MAP_ID, ()):
         return "default", HIRES_TEXTURE_LIMIT
-    if path.startswith("levels\\") and not detail_slot:   # a WORLD base map (BSP materials, the level's own device / scenery maps): 256 px, the Xbox's own pixels at 4x today's texels (docs/plans/WORLD_LOOK.md item 1, her go 2026-10-31); detail, env, ui, sky, sprite, lightmap are decided above
+    if path.startswith("levels\\") and not detail_slot:   # a WORLD base map (BSP materials, the level's own device / scenery maps): 256 px, the Xbox's own pixels at 4x today's texels (docs/plans/WORLD_LOOK.md item 1, 2026-10-31); detail, env, ui, sky, sprite, lightmap are decided above
         return "default", WORLD_TEXTURE_LIMIT
     return "default", LIMIT["default"]
 
@@ -2482,7 +2482,7 @@ def convert_one(m, t, kind, preview, out):
             ow, oh, side, height, fmt, flags, mips, blob = e
             out_ents.append((t.index, data_index, blob, ow, oh, side, height, fmt, flags, mips))
             info.setdefault("sky_composites", []).append({"data index": data_index, "mask": mask.path, "scale": scale, "side": side, "bytes": len(blob)})
-    if t.path == HOLO_FACE_PATH:   # the holo displays' flipbooks (holo_merge.py, her pick 2026-10-30): 8 frames a placed display type, under the face atlas tag
+    if t.path == HOLO_FACE_PATH:   # the holo displays' flipbooks (holo_merge.py, 2026-10-30): 8 frames a placed display type, under the face atlas tag
         for type_index, frames in holo_flip_entries(m, holo_flip_cap(MAP_ID)):
             for f, img in enumerate(frames):
                 levels = mip_chain(img, img.width)

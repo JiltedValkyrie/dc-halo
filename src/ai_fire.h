@@ -19,7 +19,7 @@
  *   - no alignment gate (:2010): actors turn instantly (gameplay.c sense() sets the facing), so the weapon vector always equals the aim;
  *   - the berserk pattern only for a berserk Hunter (H2, gameplay.c in.berserk), no bombardment, no special (secondary / overcharge) fire,
  *     no damage_per_second modifier (no shipped variant has a damage_per_second above 0);
- *   - the weapon's own rate limit (aif_weapon, her report 2026-11-05: Elites and needlers fired 2-3x OpenCE) is the trigger's idle-tick test and its runtime rate
+ *   - the weapon's own rate limit (aif_weapon, hardware report 2026-11-05: Elites and needlers fired 2-3x OpenCE) is the trigger's idle-tick test and its runtime rate
  *     ramp, not its whole state machine (no magazine, no heat: weapons.c:2842 never lets an AI weapon overheat). items/weapons.c :3292-3299 an idle trigger that is
  *     down fires if weapon_trigger_can_fire_again (:1935-1981: idle ticks + 1 >= 30 / rate, rate = initial + (final - initial) x runtime rate), else counts an
  *     idle tick (cap 127; a new weapon starts at 127, :875); :3425-3446 the runtime rate climbs by its acceleration on a down tick, falls by its deceleration on an

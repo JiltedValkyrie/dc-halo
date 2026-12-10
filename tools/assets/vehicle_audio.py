@@ -714,7 +714,7 @@ def actor_census(m, name, index, boxes, aabbs=None):
     return dict(types=types, fns=fns_all, atts=atts_all, snds=snds, machines=machines)
 
 
-# F-CINE-BANSHEE-AUDIO (her word 2026-11-05: the cutscene and gameplay Banshee must have their engine and contrail): d40's scenario `references` list
+# F-CINE-BANSHEE-AUDIO (2026-11-05: the cutscene and gameplay Banshee must have their engine and contrail): d40's scenario `references` list
 # reaches vehicles\banshee\banshee_cinematic (the cutscene Banshee), whose lsnd tags point at the same two snd! as the gameplay Banshee, so the walk below judged them "also played as a
 # one-shot" and the loops went silent. A vehi tag's attachments (its lsnd tags) are the vehicle's own sounds (OpenCE objects.c attachments_new), not a one-shot of the scenario:
 # on these maps the walk drops the vehi -> lsnd edge of a Banshee tag and nothing else (its model, weapons, effects keep their reach), every other vehicle keeps the whole walk.
@@ -791,7 +791,7 @@ def bake_oneshot(sound, ffmpeg, wav2adpcm, tmp, hm_data, max_rate=11025):
 
 
 def horn_shared_map():
-    """The Halo 2 shared.map of the user's disc (export/h2/maps via h2map.find_map), or None with one log line: the Warthog has no horn then."""
+    """The Halo 2 shared.map of the maintainer's disc (export/h2/maps via h2map.find_map), or None with one log line: the Warthog has no horn then."""
     import h2map
     path = h2map.find_map("shared.map")
     if path is None:

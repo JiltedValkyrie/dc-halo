@@ -10,7 +10,7 @@ carries only the level; the palms, bushes, concrete chunks, crates, and Zanzibar
   object tag (scen, bloc, mach, crea ...): the model tagref ('hlmt') at +0x34 (group word) / +0x38 (datum); hlmt +0 = the render model ('mode'), +8 = the collision model   CONFIRMED
   orientation: OpenCE's matrix4x3_rotation_from_angles (src/euler_ce.h) for the Halo 1 object; assumed the same engine routine for Halo 2 (HYPOTHESIS, objects rest on the floor
        in the check)
-A model is posed as it is stored: the bind pose (a machine's moving parts stay where the model puts them: the "static stand-in" of her order), permutation 0 of every region,
+A model is posed as it is stored: the bind pose (a machine's moving parts stay where the model puts them: the "static stand-in" of ), permutation 0 of every region,
 the detail level `lod` of its section list (3 of the six). Collision of these objects is NOT converted here."""
 import math
 import struct

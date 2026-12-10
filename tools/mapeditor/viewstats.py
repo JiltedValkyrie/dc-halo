@@ -19,7 +19,7 @@ import numpy as np
 TRANSLUCENT_KINDS = (1, 2, 3, 4, 5)   # = render.gpu.TRANSLUCENT_KINDS (a test keeps them equal; gpu.py imports GL, this module must not)
 US_BSP = (0.86, 1.18, 1.5)           # microseconds per transformed BSP vertex: low / mid / high. 0.86 - 1.5 is PERF_NOTES Boot B (after the -35 % cut; 1.0 - 1.7 was Boot A). The mid value is the midpoint, not a measurement
 US_MODEL = (2.0, 2.6, 3.2)            # per transformed model vertex (PERF_NOTES "Models cost 2.0-3.2 us per transformed vertex"); the mid value is the midpoint, not a measurement
-BUDGET_TRIS = 6000                    # the polygon budget for 30 fps (her ruling): the table's bar and the Heavy badge
+BUDGET_TRIS = 6000                    # the polygon budget for 30 fps: the table's bar and the Heavy badge
 CARD_TRIS, CARD_VERTS = 2, 4          # an impostor card is one quad
 
 

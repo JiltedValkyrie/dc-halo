@@ -15,7 +15,7 @@
 #define OI_MANUAL_SPEED 150.0f /* px/s at full stick or a held arrow */
 #define OI_STICK_DEAD_RAW 48    /* the menus' stick threshold, of 127 (menu.c MENU_STICK_DEAD): inside it the stick does nothing, past it the speed grows from 0 to OI_MANUAL_SPEED at full deflection */
 /* The reader starts with the first line already inside the text band (its baseline just under the top fade). At y 0 the first line sits at the bottom edge, below the band's fade (baseline
- * 436, the band ends at CREDITS_TEXT_BOTTOM 396): the page showed the title and the stars only, for 3.3 s at OI_READ_SPEED (her boot report: an empty body). The timed opening and the
+ * 436, the band ends at CREDITS_TEXT_BOTTOM 396): the page showed the title and the stars only, for 3.3 s at OI_READ_SPEED (hardware boot report: an empty body). The timed opening and the
  * credits start the same way on purpose (the text rolls in from below with the song); a page she reads at her own pace does not. y never goes above OI_READ_START. */
 #define OI_READ_START (OI_BAND_BOTTOM + 16.0f - (float)(CREDITS_TEXT_TOP + 24))
 #define OI_READ_POINTS 25u     /* EARNED points for reading a document to the end the first time (a placeholder of the design, docs/archive/outpost/OUTPOST.md) */
@@ -59,7 +59,7 @@ static inline int outpost_reader_update(oi_reader_t *r, float dt, const oi_reade
     }
     if (r->y < OI_READ_START) r->y = OI_READ_START;
     if (r->y >= r->travel) r->y = r->travel;
-    if (r->y >= r->read_end) r->finished = 1;   /* her rule: READ once the last line has shown on screen (outpost_doc_read_end), not once it left the top */
+    if (r->y >= r->read_end) r->finished = 1;   /* : READ once the last line has shown on screen (outpost_doc_read_end), not once it left the top */
     return !r->closed;
 }
 

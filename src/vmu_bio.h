@@ -1,8 +1,8 @@
-/* DREAMCAST MAGIC: the front VMU scrolls a short bio of the model on show (the user, 2026-10-22: "for each model have the VMU text actually say / scroll a short bio
+/* DREAMCAST MAGIC: the front VMU scrolls a short bio of the model on show (2026-10-22: "for each model have the VMU text actually say / scroll a short bio
  * about each character and object"). Portable (host tested by tests/vmu_bio_test.c); vmu.c draws and writes.
  *
  * The LCD is 48 x 32: 12 characters a line (4 px a character), a line every 7 px, 4 lines visible. The bio is word wrapped at 12 characters (a longer word is cut at
- * 12), then a blank line and the hint "PUSH <the viewer's SWITCH WEAPON button> TO TOGGLE HUD" (the user's earlier request: the hint stays; it names the real binding since 2026-10-24), and the whole text scrolls VERTICALLY: the first 4
+ * 12), then a blank line and the hint "PUSH <the viewer's SWITCH WEAPON button> TO TOGGLE HUD" (earlier request: the hint stays; it names the real binding since 2026-10-24), and the whole text scrolls VERTICALLY: the first 4
  * lines hold for 2 s, then one line up every 0.9 s until the last line is at the bottom, which holds for 2 s, then it starts again from the top. The LCD is
  * written only when the first visible line changes: one write per step, at most 1.1 a second, never while a model loads (the viewer calls vmu_bio_tick from its
  * frame loop only). */

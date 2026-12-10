@@ -19,7 +19,7 @@ Bodies (src/outpost_bodies.h OB_*; her picks by eye, 2026-10-25):
        carries KILN's reflection record (the visor soso's env_reflect entry, its cube baked to a 128 px sphere map of the row, the per vertex mask
        and the 4x / 16x alternatives), drawn under ARMOUR REFLECTIONS like the Chief's; the visor texels of the base map alone are near black.
 Every body is bent from its own bind into the cyborg bind and each limb is stretched along its bone so the joints meet: the clips carry the cyborg's
-node translations (src/anim.c bakes the defaults into every clip), so a body takes the Chief's bone lengths (her approval 2026-10-25, "Chief-sized").
+node translations (src/anim.c bakes the defaults into every clip), so a body takes the Chief's bone lengths (2026-10-25, "Chief-sized").
 """
 from __future__ import annotations
 
@@ -80,14 +80,14 @@ BODIES = [("MARINE M MARCUS", "marine_m", "head_marcus"), ("MARINE M CHARLES", "
           ("SPARTAN F", "spartan_f", None), ("SPARTAN F MARK VI", "mark_vi_f", None), ("GRUNT", "grunt", None)]
 GRUNT = "characters\grunt\grunt"      # the Covenant grunt's biped model tag (Halo 1 a30)
 GRUNT_PERM = "base00"                  # the bare permutation (342 super low triangles; "shellback" carries the methane tank's shell)
-GRUNT_PINK_ARGB = 0xFFFF10F0           # the fixed neon pink the grunt is baked in (the user's ruling 2026-10-28): no player swatch, no change colour copies
+GRUNT_PINK_ARGB = 0xFFFF10F0           # the fixed neon pink the grunt is baked in (2026-10-28): no player swatch, no change colour copies
 GRUNT_SCALE_PM = 756                   # src/outpost_bodies.h OB_GRUNT_SCALE_PM: the per mille the bent body is scaled about the feet to be the grunt's real height (grunt() measures it and prints it; tests/test_outpost_bodies.py pins the two together)
 FEMALE_TINTED = {"body", "legs", "helmet", "packs_abdomin", "packs_arms", "packs_chest", "packs_thigh"}   # the vertex change colour mask (255)
 SHADER_CC, SHADER_CC_MAP = 8, 16       # convert_models.py
 CHIEF_BOT_ROW0 = 45                    # convert_bitmaps.py CHIEF_BOT_ROW0 / CHIEF_BOT_COLOURS
 MAP_SIDE = 256     # every body map at most this side (VQ, like the alt Chief row's gameplay map, h2_chief.ALT_SIDE)
 MITT_PAD = 0.001                       # wu round the gripped fingers
-# the female Spartan v4 (her approval 2026-10-25, "F spartan looks good"): radial factors per bone (start, middle, end), the torso profile by height
+# the female Spartan v4 (2026-10-25, "F spartan looks good"): radial factors per bone (start, middle, end), the torso profile by height
 # (z, lateral, depth), the chest plate (forward push, its height, its fall above / below, its flat width and edge)
 SPARTAN_V4 = dict(
     limbs={"bip01 l thigh": (0.96, 0.86, 0.91), "bip01 r thigh": (0.96, 0.86, 0.91), "bip01 l calf": (0.91, 0.87, 0.97), "bip01 r calf": (0.91, 0.87, 0.97),

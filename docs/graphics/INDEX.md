@@ -6,7 +6,7 @@ Visuals: culling, detail maps, sh4der glow, props, lighting, Chief look. One row
 |---|---|---|---|---|---|
 | GFX-01 | Chief colour calibration: capture plan (pin-up sheet) | Chief colour calibration pin-up capture plan | LIVING | 2026-10-30 | [CAPTURE_PLAN.md](../archive/graphics/CAPTURE_PLAN.md) |
 | GFX-02 | Fit more Halo CE into Halo DCE: 14-item plan | 14-item CE fidelity plan; phases coded, boot pending | LIVING | 2026-10-29 | [CE_FIDELITY_PLAN.md](../archive/graphics/CE_FIDELITY_PLAN.md) |
-| GFX-03 | Chief armour: graphics (Dreamcast budget) recommendation | Chief armour budget recommendation; her pick open | LIVING | 2026-10-30 | [CHIEF_ARMOUR_GRAPHICS.md](../archive/graphics/CHIEF_ARMOUR_GRAPHICS.md) |
+| GFX-03 | Chief armour: graphics (Dreamcast budget) recommendation | Chief armour budget recommendation; chosen open | LIVING | 2026-10-30 | [CHIEF_ARMOUR_GRAPHICS.md](../archive/graphics/CHIEF_ARMOUR_GRAPHICS.md) |
 | GFX-04 | Chief armour and Spark: how Xbox shades them (parity side, written WITHOUT reading the graphics writ | Chief armour Xbox shading analysis | LIVING | 2026-10-30 | [CHIEF_ARMOUR_PARITY.md](../archive/graphics/CHIEF_ARMOUR_PARITY.md) |
 | GFX-05 | Chief colour calibration against the Xbox (PLAN, for sign-off, nothing coded or baked) | Chief colour vs Xbox calibration plan, sign-off | LIVING | 2026-10-31 | [CHIEF_COLOUR_CALIBRATION.md](../archive/graphics/CHIEF_COLOUR_CALIBRATION.md) |
 | GFX-06 | Chief tuning room (her-only test image, spec) | Her-only Chief tuning test image spec | LIVING | 2026-10-31 | [CHIEF_TUNING_ROOM.md](../archive/graphics/CHIEF_TUNING_ROOM.md) |
@@ -28,7 +28,7 @@ Visuals: culling, detail maps, sh4der glow, props, lighting, Chief look. One row
 | GFX-26 | Sprite-like draws: distance caps and fill (audit 2026-10-30, code read, nothing booted) | Sprite draw distance caps audit; open findings | LIVING | 2026-10-30 | [SPRITE_AUDIT.md](../archive/graphics/SPRITE_AUDIT.md) |
 | GFX-27 | World look vs OpenCE / the Xbox build: ranked differences (READ-ONLY study, parity + powervr) | World look vs Xbox, ranked differences (study) | LIVING | 2026-10-31 | [WORLD_LOOK.md](../archive/graphics/WORLD_LOOK.md) |
 | GFX-28 | docs/images/ | Pictures linked from the docs, storyboard and story art outputs | LIVING | 2026-10-30 | [images/](../images/) |
-| GFX-29 | Video budget: measured cost table (F-VIDEO-BUDGET) | Per mode, map and extra VRAM / RAM numbers from her logs and code; boot cells listed | LIVING | 2026-11-02 | [VIDEO_BUDGET_COSTS.md](../archive/graphics/VIDEO_BUDGET_COSTS.md) |
+| GFX-29 | Video budget: measured cost table (F-VIDEO-BUDGET) | Per mode, map and extra VRAM / RAM numbers from hardware logs and code; boot cells listed | LIVING | 2026-11-02 | [VIDEO_BUDGET_COSTS.md](../archive/graphics/VIDEO_BUDGET_COSTS.md) |
 | GFX-30 | SH4DER-CORE sun module: look spec | One look, no slider, Xbox parity; rays and lens flare stages (superseded in part by F-SUN-MAPS) | LIVING | 2026-11-02 | [SH4DER_SUN.md](../archive/graphics/SH4DER_SUN.md) |
 | GFX-31 | Super far characters (F-SUPER-XFAR-265) | Under 24 px a character draws a ~100 triangle box cut past its far mesh | CODED | 2026-11-13 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |
 | GFX-32 | Normal map viability test (F-NMAP-VIABILITY) | Real hardware photo sheet: spots, settings, numbers to read, pass / fail proposal; decision 2026-12-08 | OPEN | 2026-12-02 | [NORMAL_MAP_VIABILITY_TEST.md](../archive/graphics/NORMAL_MAP_VIABILITY_TEST.md) |

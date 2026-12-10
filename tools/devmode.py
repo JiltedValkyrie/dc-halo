@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The flag file: /devmode.bin at the root of every disc. There are no dev builds (the user, 2026-10-28): every image is a release.
+"""The flag file: /devmode.bin at the root of every disc. There are no dev builds (2026-10-28): every image is a release.
 
   python tools/devmode.py <disc assets dir>      write <dir>/devmode.bin as a RELS file (the Makefile `disc` target does, before verify_build_inputs and mkdcdisc)
 

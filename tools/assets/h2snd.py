@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-r"""OUTPOST voices from the user's own Halo 2 disc: the combat dialogue banks as resident AICA clips (docs/plans/OUTPOST.md section 2, pieces O5a / O5b).
+r"""OUTPOST voices from the maintainer's own Halo 2 disc: the combat dialogue banks as resident AICA clips (docs/plans/OUTPOST.md section 2, pieces O5a / O5b).
 
   python tools/assets/h2snd.py --census [--bank marine_tough] [--clips 3] [--listen DIR]   read-only: format, rate and size of a few clips of each bank (WAVs to listen to)
   python tools/assets/h2snd.py --map d40 [--rate 8000] [--out DIR]           export the 8 voices for one FIREFIGHT host (c40, d40, b30; ffmaw / ffc40 are copies of d40 / c40)
 
 Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Halo 2 and no OUTPOST. The banks are the Halo 2 campaign's own marine and sergeant dialogue
-(sound\dialog\combat\<bank>\<group>\<leaf>, one snd! per leaf), read from the maps extracted from the user's disc (tools/audio/xiso.py,
+(sound\dialog\combat\<bank>\<group>\<leaf>, one snd! per leaf), read from the maps extracted from the maintainer's disc (tools/audio/xiso.py,
 tools/assets/h2map.py). Never a named character's bank (miranda, cortana, masterchief, sgt_johnson, specops_com).
 
 Format, read off the data 2026-10-25 (the dialogue snd! of 01b_spacestation.map and single_player_shared.map, every bank sampled):
@@ -83,7 +83,7 @@ FULL_CAPS = tuple(e[2] for e in EVENTS)
 TRIMMED_CAPS = tuple(e[3] for e in EVENTS)
 
 # (bank, the map that holds it, gender 0 male / 1 female). The voice index is the position here (src/outpost_voice.h OV_VOICES order).
-# Never a named character: miranda, cortana, masterchief, sgt_johnson, specops_com (her rule, docs/plans/OUTPOST.md section 2.3).
+# Never a named character: miranda, cortana, masterchief, sgt_johnson, specops_com (docs/plans/OUTPOST.md section 2.3).
 BANKS = (
     ("marine_perez",   "single_player_shared.map", 0),
     ("marine_aussie",  "single_player_shared.map", 0),

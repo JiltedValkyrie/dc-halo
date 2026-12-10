@@ -1,4 +1,4 @@
-/* F-SUBTITLES (her order 2026-11-13, issue #327): the line of the voice permutation that plays, drawn at the bottom of the screen. DEPARTURE: OpenCE
+/* F-SUBTITLES (2026-11-13, issue #327): the line of the voice permutation that plays, drawn at the bottom of the screen. DEPARTURE: OpenCE
  * sound/sound_definitions.h:91 keeps a subtitle_data per sound permutation and nothing reads it (the Xbox game draws no subtitles); the text is the
  * map's baked DCSB blob (docs/archive/feature/SUBTITLE_BLOB.md, tools/assets/subtitle_blob.py), the look Gouache's (2026-11-13, EXECUTIVEACTIONS).
  * The core (the blob's checks, the lookup, the wrap) builds on the host too: tests/test_subtitles.py runs it on a made-up blob. */

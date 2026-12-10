@@ -213,7 +213,7 @@ int flp_item(const fp_slot_t *s, float e, unsigned idx, fp_item_t *out) {
         }
         const unsigned bits = flp_bit_count(kind, tier);
         const unsigned bit0 = 2;
-        if (idx < bit0 + bits) {   /* blood bits: translucent, tag alpha 0.33, one dot cell (the vent sheet, FX_SHEET_VENT; its black key colour is alpha 0 since the bake, #196, her word 2026-11-14) */
+        if (idx < bit0 + bits) {   /* blood bits: translucent, tag alpha 0.33, one dot cell (the vent sheet, FX_SHEET_VENT; its black key colour is alpha 0 since the bake, #196, 2026-11-14) */
             if (t >= FP_CARRIER_BIT_LIFE) return 0;
             velocity(s, h, v);
             motion(s, e, v, out->pos);

@@ -87,7 +87,7 @@ Cap eight visible candidates (32 vertices/16 triangles), bounded selection with 
 - Selective existing sheen reuse on one small weapon/material: preserve masks; profile per-vertex cost and interactions with offset-colour fades. No blanket metal-prop enable.
 - Hero trilinear experiment only if sampling V1 fails and extra submits fit. Cache transformed vertices where safe, still count second-pass TA bytes and GPU work. No BSP-wide rollout.
 - Palettes only after real asset-size report proves net gain over current VQ, including mip chains/palette management. No arbitrary palette animation unless authored or deliberately designed.
-- PT foliage remains outside approved M8 work; reopen only for observed correctness/GPU problem with explicit memory accounting. Native bump/RTT/shadow volumes remain deferred. **Overridden for shadow volumes (user ruling 2 of `docs/archive/graphics/CE_FIDELITY_PLAN.md`, 2026-10-21): modifier volumes reopened, ground shadows + hero self-shadow (Phase H, `src/shadow_volume.c`, `docs/archive/campaign/CAMPAIGN_PRESENTATION.md` "Shadow volumes").**
+- PT foliage remains outside approved M8 work; reopen only for observed correctness/GPU problem with explicit memory accounting. Native bump/RTT/shadow volumes remain deferred. **Overridden for shadow volumes (project ruling 2 of `docs/archive/graphics/CE_FIDELITY_PLAN.md`, 2026-10-21): modifier volumes reopened, ground shadows + hero self-shadow (Phase H, `src/shadow_volume.c`, `docs/archive/campaign/CAMPAIGN_PRESENTATION.md` "Shadow volumes").**
 
 ## Checks and delivery
 

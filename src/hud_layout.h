@@ -231,7 +231,7 @@ uint32_t hud_meter_pip_argb_prepared(const hud_pip_colors_t *pc, int alpha, int 
 const void *hud_block_at(const uint8_t *blob, const hud_block_t *b, unsigned element_size, int index);
 /* hud_calculate_point without bitmap data: top left / right corners at the window edge, offsets in 640x480 pixels */
 void hud_calculate_point(int corner, int ox, int oy, int *x, int *y);
-/* HUD SIZE (her ask 2026-11-09, Gouache spec; Halo: DCE DEPARTURE, an accessibility option, OpenCE draws its HUD at one size): a corner piece's offset from its
+/* HUD SIZE (2026-11-09, Gouache spec; Halo: DCE DEPARTURE, an accessibility option, OpenCE draws its HUD at one size): a corner piece's offset from its
  * corner, its sprites, meters and digits grow by hud_size about that corner (the HUD MARGIN inset stays); the centre (crosshair, damage arrows, nav points)
  * never grows. The message lines take it too (hud_game.c). 1.0 = OpenCE's size: every product is x 1.0f, the output unchanged. */
 extern float hud_size;

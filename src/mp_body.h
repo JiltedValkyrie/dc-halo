@@ -1,4 +1,4 @@
-/* MULTIPLAYER bot body (F15.h, her b3 note 4: "bots hold no weapon and run forward while strafing"). MP ELF only (level.c mp_level_bot_spawn / mp_level_bot_act). Pure, host tested by
+/* MULTIPLAYER bot body (F15.h, b3 note 4: "bots hold no weapon and run forward while strafing"). MP ELF only (level.c mp_level_bot_spawn / mp_level_bot_act). Pure, host tested by
  * tests/mp_body_test.c.
  * - The weapon in hand: OpenCE players.c:1363 player_spawn gives every match player's unit its loadout and units.c:7675 unit_ready_desired_weapon readies it at the weapon class's hand
  *   marker (objects.c:4126 object_attach_to_marker); the unit's animation is then that weapon class's (units.c:8192, anims.pak DCWC). The bot's actor row carries its gun's kind

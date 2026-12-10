@@ -149,7 +149,7 @@ static inline void ob_squad_looks(const char *const *callsigns, const uint8_t *s
 #define OB_RECRUIT_ROW0 30u
 #define OB_NO_CC_ROW 0xFFu
 _Static_assert(OB_RECRUIT_ROW0 + OB_RECRUIT_COLOURS <= OB_COMPANION_ROW0, "the recruit palette's copy rows run into the companions'");
-/* The player's 8 armour swatches (O12, 03; her pick: a palette of 8, not a free hue): indices into ob_recruit_palette, so the player wears a recruit's baked copy row
+/* The player's 8 armour swatches (O12, 03;: a palette of 8, not a free hue): indices into ob_recruit_palette, so the player wears a recruit's baked copy row
  * (OB_RECRUIT_ROW0 + index) and nothing new is baked. None is the companions' blue, red or white. */
 #define OB_PLAYER_SWATCHES 8u
 static const uint8_t ob_player_swatch[OB_PLAYER_SWATCHES] = { 0, 2, 3, 5, 6, 7, 8, 13 };   /* charcoal, gold, green, purple, cyan, navy, orange, maroon */
@@ -194,7 +194,7 @@ static inline uint64_t ob_rows_mask(const ob_slot_t *slots, unsigned count) {
     return m;
 }
 
-/* Walk-ins: the stable pick seed of a contract's first clear, and the gender it draws (her rule: 1 in 10 female). */
+/* Walk-ins: the stable pick seed of a contract's first clear, and the gender it draws (1 in 10 female). */
 static inline uint32_t ob_walkin_seed(uint16_t contract, uint8_t save_seed) {
     const uint8_t b[3] = { (uint8_t)(contract & 0xFFu), (uint8_t)(contract >> 8), save_seed };
     return ob_crc32(b, 3, 0);

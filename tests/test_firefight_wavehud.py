@@ -76,12 +76,14 @@ class Pins(unittest.TestCase):
         self.assertNotIn("scheme", typing)
 
     def test_docs(self):
-        readme, controls, layout = " ".join(read("docs/GAME_GUIDE.md").split()), " ".join(read("docs/CONTROLS.md").split()), " ".join(read("docs/archive/ui/MENU_LAYOUT.md").split())
+        readme, controls = " ".join(read("docs/GAME_GUIDE.md").split()), " ".join(read("docs/CONTROLS.md").split())
+        layout = " ".join(read("docs/archive/ui/MENU_LAYOUT.md").split()) if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists() else ""
         for word in ("WAVE PLATE", "three enemies or fewer", "HOLD B: CHAT WHEEL", "KEYBOARD ON PORT B: PRESS T TO CHAT", "a quick tap of B is still the melee"):
             self.assertIn(word, readme, word)
         self.assertIn("B where B is only the melee button", controls)
-        self.assertIn("OUTPOST FIREFIGHT WAVE PLATE", layout)
-        for doc in (readme, controls, layout):
+        if layout:
+            self.assertIn("OUTPOST FIREFIGHT WAVE PLATE", layout)
+        for doc in (readme, controls) + ((layout,) if layout else ()):
             for secret in ("Itagaki", "jiggle", "Halo 2 Chief"):
                 self.assertNotIn(secret, doc)
 

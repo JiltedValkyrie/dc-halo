@@ -181,7 +181,7 @@ class MainMenuOnly(unittest.TestCase):
         self.assertIn("pause_menu->campaign_active = 1;", mp[:mp.index("\n}\n")])   # the MP match pause
         rp = level[level.index("static int resident_pause(void) {"):]
         self.assertIn("pause_menu->campaign_active=1;", rp[:rp.index("\n}\n")])     # the campaign / FIREFIGHT pause
-        self.assertIn("lang_mission(1);   /* user order 2026-11-16: no language change from here to unload_assets, every mode", level)
+        self.assertIn("lang_mission(1);   /* 2026-11-16: no language change from here to unload_assets, every mode", level)
 
 
 if __name__ == "__main__":

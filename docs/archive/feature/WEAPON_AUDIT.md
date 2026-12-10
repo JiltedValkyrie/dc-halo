@@ -114,7 +114,7 @@ pick up the first four kinds (`WPN_PLAYABLE` in `level.c`; lifted in W7 once the
 ## W2-W8 (2026-10-16): the eight player weapons, the inventory, the projectile pool
 
 Everything below is coded, host tested (`tests/weapon_test.c`, `tests/gameplay_test.c`, `tests/test_weapons.py`) and in the dev image
-`out/halo-dce-dev.cdi`. **None of it has been booted by the user**: the game-side behaviour (swap prompt, drawing, feel) is untested
+`out/halo-dce-dev.cdi`. **None of it has been booted on hardware**: the game-side behaviour (swap prompt, drawing, feel) is untested
 on hardware. OpenCE sources are under `<OpenCE checkout>/source`.
 
 ### W2 Two weapons (`weapon.c`, `weapon.h`)
@@ -204,7 +204,7 @@ on hardware. OpenCE sources are under `<OpenCE checkout>/source`.
   tick, grenades as sprites (frag: a dark ball, plasma: a pulsing blue glow). AR and sniper rounds leave a 0.07 s tracer.
   Explosions use the projectile's damage cutoff radius. The four particle sheets are resolved by tag path per map (`fx_set_sheet_tag`;
   a10's tag indices were hard-coded, so every other map used the wrong bitmaps). Rocket trail puffs (src/fx_trail.h) share the one FX particle ring with blood and impacts: at the 32 tier two rockets fill about half of it.
-- **Energy shots (2026-10-29, `src/energy_glow.h`, `src/needle_shape.h`, `level.c` draw_energy_shot / draw_energy_trail / draw_streak / draw_plasma_floor).** The entry above is superseded for the needler and the plasma bolts. One path, her pick (variant A: a fatter additive ribbon with a soft halo): a CORE quad (the CE width, at least 2 px half width, the shot's colour mixed 0.6 toward white), an additive HALO quad on the same axis (2.5 x the core, at least 4.5 px half width, the shot's colour) and a TIP glow at the head (the halo's size). The colour is the only difference: the needle's pink `0xffc060b8`; a bolt its own exported light colour (`d->light_rgb565`; pistol and rifle each carry theirs). OpenCE draws the needle's model (`items/projectiles.c:1021-1034`) and its contrail (`render/render_contrails.c:185-231`: 0.04 wu white at the head fading to 0.008 wu, halved at `:264`); a bolt is a streak of its tag's size. Neither has a halo or a tip: those are DEPARTURES (Dreamcast, no shaders, 480p). The core is the flash sprite, so the needler's own map is no longer drawn (0 VRAM).
+- **Energy shots (2026-10-29, `src/energy_glow.h`, `src/needle_shape.h`, `level.c` draw_energy_shot / draw_energy_trail / draw_streak / draw_plasma_floor).** The entry above is superseded for the needler and the plasma bolts. One path, chosen (variant A: a fatter additive ribbon with a soft halo): a CORE quad (the CE width, at least 2 px half width, the shot's colour mixed 0.6 toward white), an additive HALO quad on the same axis (2.5 x the core, at least 4.5 px half width, the shot's colour) and a TIP glow at the head (the halo's size). The colour is the only difference: the needle's pink `0xffc060b8`; a bolt its own exported light colour (`d->light_rgb565`; pistol and rifle each carry theirs). OpenCE draws the needle's model (`items/projectiles.c:1021-1034`) and its contrail (`render/render_contrails.c:185-231`: 0.04 wu white at the head fading to 0.008 wu, halved at `:264`); a bolt is a streak of its tag's size. Neither has a halo or a tip: those are DEPARTURES (Dreamcast, no shaders, 480p). The core is the flash sprite, so the needler's own map is no longer drawn (0 VRAM).
   END-ON (a shot flying straight at the camera, projected axis under 0.5 px) is a round glow at the middle, never a stick. The old fallback forced a vertical width normal: a 3 px vertical stick for a flying needle or bolt within about 2-10 deg of the view axis, and for the stuck pulse, the charge flare and the grenade glow (head equals tail). `draw_streak` now draws the same round glow there, at least 1.5 px half width.
   A flying needle has a contrail: the head and three history points, one every 6 ticks (0.6 s, 2.4 wu at 4 wu/s), three tapered additive quads, full width 0.040 -> 0.008 wu (half 0.020 at the head). A stuck needle keeps the direction it flew (its velocity is zeroed, `:1831-1832`) and has no trail.
   Gates (verts left of the frame's list): the core while more than 12; the halo, the tip and the contrail while more than 400 (they go first). A full shot is 12 vertices (core 4, halo 4, tip 4), 8 without the tip; a flying needle adds its contrail, 12 more (three quads), so 24, and 64 flying needles = 1536 (a stuck one has no contrail: 64 stuck = 768). VERBOSE row `ENERGY` (shots, verts, drops by gate); the VB row cap rose from 45 to 50 so the row is not the one cut.
@@ -236,7 +236,7 @@ eviction, hitscan overpenetration, rocket radius, needle super combine, charged 
 
 (2026-10-19: scenario bipeds placed dead, `units.c:4769 unit_place`, are bodies of the same pool with `corpse_t.placed`: [docs/archive/campaign/CAMPAIGN_RUNTIME.md](../campaign/CAMPAIGN_RUNTIME.md) "a30: things that did not spawn".)
 
-Status: coded and host tested; goes into the dev image at the next rebuild, waiting for the user's boot test. Nothing here was run in game
+Status: coded and host tested; goes into the dev image at the next rebuild, waiting for boot test. Nothing here was run in game
 or on hardware; the SH4 cross compile was a `-fsyntax-only` check of `level.c`, the new modules were compiled on the host. Paths below are
 relative to `OpenCE/source`. CONFIRMED means read in code or dumped from the a10 tags (`tools/assets/halotags.py`); HYPOTHESIS means inferred.
 
@@ -384,7 +384,7 @@ back to row 0.
     15 were drawn recently the **oldest is evicted anyway**, where OpenCE declines to collect; `objects.h:41-42` (trigger 50 / target 30) does
     not map to a 16 ring and is not copied. Bodies reference the model **tag** and are re-resolved per BSP; a body whose model is not loaded is
     not drawn.
-  - **Not checkpointed.** The pool is cosmetic (the user's choice); cleared on restore, new game and BSP unload (docs/archive/campaign/CHECKPOINT_AUDIT.md). OpenCE
+  - **Not checkpointed.** The pool is cosmetic ; cleared on restore, new game and BSP unload (docs/archive/campaign/CHECKPOINT_AUDIT.md). OpenCE
     restores bodies with the rest of the object state. The dead ids stay dead through the persistent ledger.
   - **Dying time = clip length** (`death_duration` = frames / 30); slot reuse, `gameplay_danger_near_player` (OpenCE `any_unit_is_dangerous`
     :2322) and the actor draw cutoff follow it. Replaces the one-second hypothesis.
@@ -521,7 +521,7 @@ back to row 0.
   the rig map from `anims.pak` key 1386 (on a10 it names the empty cinematic graph 1911; the node names and parents of 1911 and 1393 are
   identical) and the graph from 1393 by tag name (`load_anims(m, 1386)` would load the wrong graph). `tools/assets/player_body.py` fails the
   build when a piece is missing or the body is over the limit; the worst area floor is a10b at 9.09 MiB (8.34 without the body). HYPOTHESIS:
-  the extra 0.8 MiB fits (a quiet scene showed 62% RAM in the user's PROFILING screenshot); read the VERBOSE PEAK on a10b at the first boot.
+  the extra 0.8 MiB fits (a quiet scene showed 62% RAM in the maintainer's PROFILING screenshot); read the VERBOSE PEAK on a10b at the first boot.
   HYPOTHESIS: the model's two additive shaders draw acceptably on the existing mesh path. Fallback if the body cannot be loaded: the
   camera-only dead camera, no body.
 - **Tests.** `tests/gameplay_test.c` (new: death context and the cone table at 44 / 46 / 90 / 122 / 126 / 180 degrees in both signs, NULL wrapper
@@ -786,7 +786,7 @@ are measured, on the host, through the real `gameplay_update` path.
   - The aivox death proxy reads `death_flags & GP_HITF_KILLED_INSTANTLY` (OpenCE `unit_make_damage_sound`'s killed-instantly input, damage.c :1229).
   - The HUD's shield charging flag still reads `gameplay.player.hurt_delay <= 0 && shield < 100` (`hurt_delay` is now `shield_stun / 30`, so the
     shield meter shows charging 6 s after the last hit).
-- **Superseded statements.** The M4 section's "OPEN (user decision) - the DC actors use the legacy health model" is RESOLVED by this change
+- **Superseded statements.** The M4 section's "OPEN - the DC actors use the legacy health model" is RESOLVED by this change
   (below, edited in place); the W8 text about 3 in flight and the difficulty-scaled accuracy roll is edited; the M1 line about `weapons.bin`
   version 2 is a history line (the current version is 4).
 - **Tests.** `tests/weapon_test.c` (320 checks: every difficulty row, the team mapping, every a10 actv field, the vitality rule, modifiers, bodies,

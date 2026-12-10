@@ -17,7 +17,7 @@ What is in the tree (host tests use gcc, `-Wall -Wextra -Werror`; **not booted**
 | M3b | the body: a seeded marine (VOLUNTEER) or the Spartan in the friend's swatch (MARK V and MARK VI, MARK VI drawn as MARK V), no twin re-roll, the copy row through the VRAM guard | coded, host tested, SH-4 object compile; **not booted** (the look and the VRAM are unseen) |
 | M3c (safe part) | a separate 8 entry per run trust tracker for imports and `oaf_commit` with `walkin = 1` (the TRUSTED cap, 69); no romance, no flirt | coded and host tested; **deferred**: CODEX PLAYER-MADE, the TALK page for a friend, the HUD icon before a friend's name, a friend's memory flags (one BIO line for BACKSTORY, FAMILY, WHY JOIN, FEARS) |
 
-Decisions taken for the build (the user approved implementing the Friend ID; where this plan offered options, the recommended one was taken):
+Decisions taken for the build (approved implementing the Friend ID; where this plan offered options, the recommended one was taken):
 * The Friend ID is the share code of 2.1 and 2.2 (8 case-sensitive base64 symbols, 48 bits, CRC-12), **derived live from the profile**, nothing is stored. It changes when the callsign or the armour tier changes (the card says so).
 * A **banned or reserved TAG** (`oc_allowed` in `src/outpost_callsigns.h`, hyphens dropped) is refused on import (`OPSH_E_BANNED`, a distinct enum for tests) with the **same player text as `CODE NOT RECOGNISED`**, so the page is not an oracle for the word list. The encoder makes no code for such a TAG (the row shows `-`). This replaces her Q3 line "no banned tags" below: it is superseded by the callsign rules that already refuse those names for a profile.
 * The codec accepts an interest popcount of **0 to 3** (a created profile may have none: role RIFLEMAN, BIO line `LIKES NOTHING IN PARTICULAR.`).
@@ -72,7 +72,7 @@ Upper and lower case differ; O/0 and I/l/1 are separate symbols. No Crockford al
 The pad offers all 64 symbols in an 8 x 8 grid. Spaces and hyphens may separate symbols when calling the decoder;
 they are never emitted or entered by the grid. `+` and `/` are data and must be preserved.
 
-The user confirmed the 13-symbol prototype was never used: **no old-code decoder, selector or migration**.
+confirmed the 13-symbol prototype was never used: **no old-code decoder, selector or migration**.
 The eighth symbol checks the code immediately. Existing HALOPOST import slots remain unchanged.
 
 ### 2.2 Mixed-radix layout (MSB first, 48 bits)
@@ -122,7 +122,7 @@ OpenCE reference via `OPENCE_SOURCE`: `interface/ui_widget.c::widget_instance_pr
 calls `event_handler_dispatch` for widget button events; `widget_instance_can_handle_events` excludes disabled
 widgets. The port keeps its existing D-pad/accept/back event flow and guarded confirm steps. OpenCE has no
 OUTPOST sharing codec or import grid; the eight-symbol format is an explicit change to this existing port-only
-feature requested by the user. No gameplay or resource-lifecycle behavior changes.
+feature requested on hardware. No gameplay or resource-lifecycle behavior changes.
 
 ## 3. Import
 
@@ -161,7 +161,7 @@ The role is the job the bot does in the squad. It sets the weapon it prefers, ho
 | MEDIC | COOKING, DOGS, BOOKS |
 | RIFLEMAN | SEA, BOARD GAMES, OLD WAR STORIES |
 
-**She approved this table as proposed** (2026-10-25, via the lead). A host test pins it: every interest votes exactly once.
+**maintainers approved this table as proposed** (2026-10-25, via the lead). A host test pins it: every interest votes exactly once.
 
 ### 3.3 The BIO (Q5)
 
@@ -235,7 +235,7 @@ Every decoded field is clamped or the code is rejected (never trusted): payload 
 
 ## 5. The imported icon
 
-Her words: "Designate a bot imported from a player with an icon that is a crude pixel art of a silhouette being human imported, or whatever." **Only imported player bots show it.** Built-in recruits, the three companions, walk-ins and CHIEF (SIM) never do.
+: "Designate a bot imported from a player with an icon that is a crude pixel art of a silhouette being human imported, or whatever." **Only imported player bots show it.** Built-in recruits, the three companions, walk-ins and CHIEF (SIM) never do.
 
 **The art:** hand-pixelled on a 10 x 10 grid: a head-and-shoulders silhouette with a small mark at its right. Preview (scaled x16, on the pickup plate style): `<scratch>/outpost_import_icon_preview_v2.png`. It is made by `<scratch>/outpostshare_answers/icon_preview.py` from the same rect list the game will draw. No auto-convert, no texture. `<scratch>/outpost_import_icon_preview.png` (v1) is superseded.
 
@@ -262,7 +262,7 @@ Her words: "Designate a bot imported from a player with an icon that is a crude 
 
 **Colours:** the silhouette is off-white `0xffe8eef4`; the mark and the border are the menu accent blue `0xff60c8ff`, matching the preview; the plate is the pickup plate's dark `0xff0a1018` at 82 %.
 
-**Test pin:** `tests/outpost_share_test.c` (or the roster test) draws a ROSTER list and the FIREFIGHT PLAYERS note through a counting sink. Each imported bot draws exactly the icon's 11 quads before its name. A named bot, a companion, a walk-in and CHIEF (SIM) draw none. `tests/test_outpost_share.py` pins the rect list to the preview script's list, so the art cannot drift from what she approved.
+**Test pin:** `tests/outpost_share_test.c` (or the roster test) draws a ROSTER list and the FIREFIGHT PLAYERS note through a counting sink. Each imported bot draws exactly the icon's 11 quads before its name. A named bot, a companion, a walk-in and CHIEF (SIM) draw none. `tests/test_outpost_share.py` pins the rect list to the preview script's list, so the art cannot drift from what maintainers approved.
 
 ## 6. Save-size budget
 

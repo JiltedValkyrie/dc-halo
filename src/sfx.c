@@ -154,7 +154,7 @@ static const uint8_t *gain_rows;   /* version 3: gain_count x {entry u32, gain x
 static uint32_t gain_count;
 /* version 4: pitch_count x {tag u32, lo x1000 u16, hi x1000 u16, flags u16, pad u16}, ascending by tag. OpenCE sound_manager.c :2512-2517
  * sound_scale_random_value: every impulse plays at random(random_pitch_bounds) x the zero pitch modifier (scale 0). flags bit 0
- * (SFX_PITCH_ONE_PERM): a DEPARTURE row (her ruling 2026-10-31, docs/archive/audio/AUDIO_TIERS.md): a material response or impact that keeps
+ * (SFX_PITCH_ONE_PERM): a DEPARTURE row (2026-10-31, docs/archive/audio/AUDIO_TIERS.md): a material response or impact that keeps
  * fewer permutations than OpenCE (AICA RAM) varies by pitch instead, only while a single permutation of it is resident. */
 static const uint8_t *pitch_rows;
 static uint32_t pitch_count;
@@ -750,7 +750,7 @@ static int entry_pitch_x1000(uint32_t id) {
 }
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-/* #206 (her b6 PARITYTEST log: 'line 8 cut at 2087 of 2269 ms on channel 49 by entry 389 (class 4)'): the announcer line played on the one-shot round robin, and
+/* #206 (b6 PARITYTEST log: 'line 8 cut at 2087 of 2269 ms on channel 49 by entry 389 (class 4)'): the announcer line played on the one-shot round robin, and
  * KOS gives the next play the next channel whether it still sounds or not, so any sound cut it. OpenCE never lets a lower class take a sounding channel
  * (sound/sound_manager.c:2153-2177 sound_preempts_sound: the higher class priority keeps it; :2179 sound_find_best_channel). ADAPT: the announcer owns one AICA
  * channel (snd_sfx_chn_alloc, as the loops), taken at its first line and given back at sfx_silence / sfx_shutdown, so the round robin never hands it out;
@@ -858,7 +858,7 @@ int sfx_play(uint32_t tag_index, int volume, int pan) {
 }
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-/* #427 (her b5 play: the announcer cut by another sound): the channel was taken at the FIRST line, which can come after the vehicle loops and the one-shots have used every
+/* #427 (b5 play: the announcer cut by another sound): the channel was taken at the FIRST line, which can come after the vehicle loops and the one-shots have used every
  * AICA channel (a full map such as Sidewinder), so the line fell back to the round robin and any sound cut it. The match takes it before them (level.c, once the MP sounds are
  * resident); a line that still finds none is logged once. OpenCE rule: the higher class keeps its channel (sound_manager.c:2153-2177 sound_preempts_sound). */
 void sfx_voice_reserve(void) {
@@ -1095,7 +1095,7 @@ uint32_t sfx_resident_bytes(void) { return resident; }
 
 /* A resident retry (level.c level_resident_revert): every voice stops, the clips stay in sample RAM with their pins. */
 void sfx_silence(void) {
-    printf("SFX silence (caller %p)\n", __builtin_return_address(0));   /* her a30 report (almost no music): who stops every voice */
+    printf("SFX silence (caller %p)\n", __builtin_return_address(0));   /* a30 report (almost no music): who stops every voice */
     for (unsigned i = 0; i < SFX_MAX_LOOPS; i++)
         loop_release(&loops[i]);
     loop_rr = 0;

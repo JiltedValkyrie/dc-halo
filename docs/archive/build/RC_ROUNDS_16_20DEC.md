@@ -2,7 +2,7 @@
 
 Release 2026-12-22. 21 Dec = buffer. Nothing here is booted. Hours below are ESTIMATE, not measured.
 
-## Question for her (answer decides days 2-4)
+## Question for verification (answer decides days 2-4)
 Is there a SECOND PERSON with a second console for the MP rows (M1-M8, M9 / M10 2P)? If no: MP rows run as far as one console allows (M8 2P load needs two); Lead picks the drop order below.
 
 ## Rules for all days
@@ -23,10 +23,10 @@ Is there a SECOND PERSON with a second console for the MP rows (M1-M8, M9 / M10 
 | 19 Dec | full campaign flow on a FRESH save, first half (a10 -> b40 by the game's own flow; about 5 h ESTIMATE) + 20 min soak on the longest map | M11 5 map changes in one session | any hitch over 1 s: photo + map + spot; a crash = protocol |
 | 20 Dec | full campaign second half (c10 -> d40, about 4 h ESTIMATE) + re-test of day 1-4 FAILs on the GO image + old save from a previous build loaded (save compat) | M9 Firefight solo + 2P, M10 Outpost solo + 2P | M9: enemies idle over 2 s = photo; shipped-disc boot photo (footer + title) |
 | 21 Dec | buffer; shipped disc boot (CD-R or GDemu as the release decision says, gdrom cuts differ: matrix 7); no new image unless S1 | | checksum of the shipped CDI in the sheet (Lead) |
-Options for Lead (day 19-20 is the squeeze): (a) as above, run split 19 / 20; (b) keep 19 = soak + M11 only, run full flow on 20 and drop M9 / M10 solo-only; (c) more days if she has them.
+Options for Lead (day 19-20 is the squeeze): (a) as above, run split 19 / 20; (b) keep 19 = soak + M11 only, run full flow on 20 and drop M9 / M10 solo-only; (c) more days if maintainers have them.
 
 ## Load (ESTIMATE)
-Campaign map: load + 8 checks about 45-60 min each (10 maps about 9 h = 3 maps a day is the ceiling). MP rows need a second console person. If she is alone: MP rows slip behind the campaign; Lead picks. Drop order (first to go): M3 crossplay detail, M11 length, M8 maps unchanged since the last round, M9 / M10 2P.
+Campaign map: load + 8 checks about 45-60 min each (10 maps about 9 h = 3 maps a day is the ceiling). MP rows need a second console person. If the tester is alone: MP rows slip behind the campaign; Lead picks. Drop order (first to go): M3 crossplay detail, M11 length, M8 maps unchanged since the last round, M9 / M10 2P.
 
 ## Go / no-go (Lead's call, my proposal, Parity added a-e)
 - All 10 maps load and finish on the GO image; a10 and c40 no crash; M1-M7 pass; no open S1.

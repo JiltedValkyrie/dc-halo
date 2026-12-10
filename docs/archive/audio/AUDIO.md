@@ -179,7 +179,7 @@ they have the same sbsp palettes and `ssce` placements). Host tests: `tests/ambi
 ### Data (`ambient_bank.py`, build step `ambient`, before `sfx`)
 
 * Order: `audio` and `bsp` first (`audio_manifest.json`, `sfx.bin`, `bsp_index.json`, the `.dcb` files), then `ambient`, then `sfx`.
-  `build_map.py` (Alpha maps) and `build_a10.py` (a10) both run it. It reads the user's Xbox disc (`HALO_XISO`), ffmpeg
+  `build_map.py` (Alpha maps) and `build_a10.py` (a10) both run it. It reads the maintainer's Xbox disc (`HALO_XISO`), ffmpeg
   and KOS `wav2adpcm` as `convert_audio.py` does; `--plan` prints the census without converting.
 * Output: `sfx/ambient.bin` (`DCAB` v1, staged with the other `sfx/*.bin`), loop clips in `ambient/loops.bin` and detail clips in
   `ambient/details.bin` (PC only; `sfx_areas.py` copies them into `sfx_play.bin`), blocks merged into `sfx/play_blocks.json`
@@ -413,7 +413,7 @@ What the a30 tags say (all `vehicle engine` class, mono clips except the wind):
 
 ### Vehicle sound: the horn (Halo: DCE DEPARTURE, no CE source)
 
-Neither CE nor OpenCE has a Warthog horn, so this is a departure: the horn is Halo 2's. The lsnd `sound\vehicles\warthog\warthog_horn\warthog_horn` (CONFIRMED: parsed from the user's own `shared.map` with `tools/assets/h2map.py` on 2026-10-29) refs `horn_loop\in` then `horn_loop\loop` and no out sound. `in` is snd! `horn_loop\in`: 44100 Hz mono Xbox ADPCM, 6048 B, 0.24 s; `loop` is snd! `horn_loop\loop`: the same format, 50760 B, 2.05 s. The lsnd's gain and distance words are not decoded here: the gain (0.9), minimum distance (5 wu) and maximum distance (30 wu) in `vehsound.c` are HYPOTHESES.
+Neither CE nor OpenCE has a Warthog horn, so this is a departure: the horn is Halo 2's. The lsnd `sound\vehicles\warthog\warthog_horn\warthog_horn` (CONFIRMED: parsed from the maintainer's own `shared.map` with `tools/assets/h2map.py` on 2026-10-29) refs `horn_loop\in` then `horn_loop\loop` and no out sound. `in` is snd! `horn_loop\in`: 44100 Hz mono Xbox ADPCM, 6048 B, 0.24 s; `loop` is snd! `horn_loop\loop`: the same format, 50760 B, 2.05 s. The lsnd's gain and distance words are not decoded here: the gain (0.9), minimum distance (5 wu) and maximum distance (30 wu) in `vehsound.c` are HYPOTHESES.
 
 Bake (`tools/assets/vehicle_audio.py` `horn_clips`, from the Halo 2 `shared.map` that `HALO2_XISO` extracts; `h2snd.read_leaf` and `convert_clip`): both clips to AICA ADPCM at 11025 Hz. Measured on the scratch map: the "in" clip 1344 B (2688 samples, 0.24 s), the loop 11280 B (22560 samples, 2.05 s), 12.6 KB together. They are the play blocks `vehh1` ("in", one-shot) and `vehh0` (the loop; a block holds loops or one-shots only, `sfx_areas.py` refuses a mix), with no area (`bsps []`); `sfx/vehsfx.bin` is unchanged. Without a Halo 2 `shared.map` the bake logs one line and writes no horn: the game runs with no horn.
 
@@ -436,7 +436,7 @@ Not verified: it has not been heard or booted; the gain and the distances are hy
 ## Footsteps (`src/footstep.c`, `tools/assets/export_footsteps.py`)
 
 Steps 3 (data) and 4 (runtime) of the audio plan. Coded 2026-10-16, host tested, **not booted**: every sound level, the cadence and the
-material choice need the user's ears on the dev image. The player's footsteps work on all ten maps, AI actors' on a10 (the only map
+material choice need the maintainer's ears on the dev image. The player's footsteps work on all ten maps, AI actors' on a10 (the only map
 with AI actors, docs/archive/campaign/MAPS.md). Tests: `tests/test_footsteps.py` (builder, DCCB v4, DCN2 bytes, `tests/footstep_test.c` over
 `src/footstep.c`, `tests/collision_test.c` material cases).
 
@@ -592,7 +592,7 @@ clip starts, like the footsteps), the per-object limit (no object), `vehicle_imp
 * **AI turn, jump and landing** events: the actors have no turn/jump/land states in the port. **Flood** feet (one `mud\walk` sound
   for every material) wait for flood spawns (M14-16). **Hunter** feet are exported when a map with AI has a hunter bipd.
 * **A flat jump never lands**: the port jumps at -1.4 wu/s, below OpenCE's own soft landing threshold 1.5, so the land sound only
-  fires after a ledge fall. OpenCE's jump is about 2.1 wu/s. Raising it is a gameplay change and was **not** made; it needs the user's call.
+  fires after a ledge fall. OpenCE's jump is about 2.1 wu/s. Raising it is a gameplay change and was **not** made; it needs .
 * Floor planes whose surfaces are all NONE (a10 98% (the space BSP), a30 67%, a50 93%, d20 91%, d40 65% of the walkable area by size,
   mostly terrain and boundary geometry) are silent, as in OpenCE. The census only guarantees that the kept materials cover the floors that have one;
   confirm by ear that real walkable ground is not NONE.
@@ -845,7 +845,7 @@ No code changed in `aivox.c` / `gameplay.c`: both are map independent (the DCAV 
 4. **Cutscenes are not in the engine** (F3): the cutscene music and foley that `cutscene_intro` and `mission_extraction_*_skip` start play under the script camera where the scripts call them. `cutscene_bridge` is skipped
    (its `a30_bridge_music` is in the index but nothing starts it). Since C3 (2026-10-22) `cutscene_bridge` is a baked scene and a30's cutscene audio is audited: "In-level cutscenes: a30" below.
 
-### Not verified (needs the dev image and the user's ears)
+### Not verified (needs the dev image and the maintainer's ears)
 
 * Whether the stitched streams loop without a click, how 22050 Hz music mixes with 11025 Hz dialogue, the load time of a pak open per sound (`start_channel` opens the pak for every stream).
 * Which music plays where on a30 (the seven `music_a30_0N` scripts decide; only the host compiler tests cover the events), whether any cutscene line overlaps another, the balance against the effects.
@@ -960,7 +960,7 @@ The vehicle player already does the same for vehicles (`vehsound.c`, section "Ve
 
 ## Cutscene audio (2026-10-22): the sound events of the baked a10 scenes against OpenCE
 
-Audit, not a fix: nothing in the runtime changed. The user's rule is 1:1 OpenCE in script, audio, visual and fx for every cutscene; this is the audio column for a10 `x10`, `x20`, `x30` and the x20 handover
+Audit, not a fix: nothing in the runtime changed. the maintainer's rule is 1:1 OpenCE in script, audio, visual and fx for every cutscene; this is the audio column for a10 `x10`, `x20`, `x30` and the x20 handover
 (a30 and disc 2 follow). The other columns of the same scenes are in [docs/archive/campaign/CUTSCENE_CENSUS.md](../campaign/CUTSCENE_CENSUS.md); the **per-event tables** (every row of the four scenes, with the script that makes it, the OpenCE call, the
 length OpenCE waits for, the tag's sound class and gain, the port's event and what differs) are generated into [CUTSCENE_AUDIO.md](../../CUTSCENE_AUDIO.md) by `python tools/assets/cutscene_audio_audit.py --map a10 --write docs/CUTSCENE_AUDIO.md`.
 
@@ -1044,7 +1044,7 @@ Departures that remain for the a30 cutscenes: the `cutscene_intro` pilot clips (
 
 ## Audio quality: dialogue 22050 Hz, cutscene 44100 Hz mono, title music 44100 Hz (2026-10-22, tools and runtime changed, data rebuilt in dc-halo 2026-10-22, not booted, not heard)
 
-User request: raise the quality of dialogue, cutscene sound and the title music now that the maps are split over two discs. Source rates (retail maps, `tools/assets/dialogue_census.py`): scripted dialogue 22050 Hz mono (the port stored 11025), the cutscene sounds (sinomatixx foley and music) 44100 Hz stereo (stored 22050 stereo), the title music 44100 Hz stereo PCM (stored 22050 stereo PCM16).
+: raise the quality of dialogue, cutscene sound and the title music now that the maps are split over two discs. Source rates (retail maps, `tools/assets/dialogue_census.py`): scripted dialogue 22050 Hz mono (the port stored 11025), the cutscene sounds (sinomatixx foley and music) 44100 Hz stereo (stored 22050 stereo), the title music 44100 Hz stereo PCM (stored 22050 stereo PCM16).
 
 * **Dialogue 22050 Hz** (`convert_audio.py --dialog-rate` default 11025 -> 22050): the retail rate. a30 dialog pak 2.8 -> 5.5 MB; disc 1 dialog + cutscene + music 138.4 -> 151.5 MB (+13.1), disc 2 151.0 -> 158.6 MB (+7.6) (DIALOGUE_CENSUS.md, estimate calibrated to the byte against the a30 paks). The unit vocalizations (aivox pak, PC only, AICA RAM) keep 11025 Hz: `--aivox-rate` defaults to 11025 now (it followed --dialog-rate when 0), `aivox.py SOURCE_RATE_MAX` stays right.
 * **Cutscene pak 44100 Hz MONO** (`--cutscene-rate 44100`, `--cutscene-stereo` to keep both channels): a L+R downmix by ffmpeg (`-ac 1`). DEPARTURE, stated honestly: OpenCE's cutscene audio is 44100 Hz stereo; `dialogue.c fill()` has always played only the left nibbles of a stereo stream (the Demul stereo-start stall workaround), so the port played ONE channel at 22050 Hz. Mono at 44100 Hz stores the same bytes as 22050 Hz stereo (a30 cutscene pak 4.4 MB both ways) and plays twice the bandwidth, a mix of both channels instead of the left one. The stereo image stays lost. `stitch_music.py` (music and cutscene chains) re-encodes with the same settings: `convert_audio.py` writes them into `audio_manifest.json` (`"encoding"`); a manifest without them is stitched with the old rates (`LEGACY_ENCODING`). Music is untouched (22050 Hz stereo).
@@ -1055,7 +1055,7 @@ User request: raise the quality of dialogue, cutscene sound and the title music 
 
 ## Sound effect quality: per-class rates (2026-10-22, tools and gate coded, host tested, data NOT rebuilt, not booted, not heard)
 
-User request: raise the quality of the in-game sound effects by 50%. Retail effects are 22050 Hz (a30: 398 of 412 sfx tags; the other 6 are 44100 Hz stereo and already unplayable); the port stored every sfx permutation at 11025 Hz (`convert_audio.py --sfx-rate`) because the clips live in AICA sound RAM. OpenCE plays a sound at the rate of its tag (`sound_classes.c sound_class_names` gives the class of a tag; the rate is the tag's), so retail is 22050 and the 11025 was a Dreamcast RAM departure that this change takes back where the RAM allows.
+: raise the quality of the in-game sound effects by 50%. Retail effects are 22050 Hz (a30: 398 of 412 sfx tags; the other 6 are 44100 Hz stereo and already unplayable); the port stored every sfx permutation at 11025 Hz (`convert_audio.py --sfx-rate`) because the clips live in AICA sound RAM. OpenCE plays a sound at the rate of its tag (`sound_classes.c sound_class_names` gives the class of a tag; the rate is the tag's), so retail is 22050 and the 11025 was a Dreamcast RAM departure that this change takes back where the RAM allows.
 
 * **What the runtime needs: nothing.** Each index entry carries its own rate (`sfx.c hw_load(buf, padded, e->rate)`, DCSX entry `rate u16`), pitch users scale by the entry's rate, and `entry_flags` already marks a clip over 65534 samples (the AICA 16 bit counter) as unplayable.
 * **Tiers (`tools/audio/sfx_tiers.json`, data):** A = 16538 Hz (1.5 x 11025, the +50% asked for), S = 22050 Hz (retail), B = 11025 Hz (the old flat rate). A sound class not named in `steps` is B: every loop, vehicle, machine, ambient and unit-vocal class (their bakers, `ambient_bank.py`, `vehicle_audio.py`, `aivox.py`, keep their own rates), dialogue, music and scripted effects. `steps` is the upgrade order, most valuable first: weapon fire A, unit footsteps A, first person damage A, projectile detonation A, the other weapon sounds (reload, ready, overheat, charge, empty, idle) A, the impact classes A (projectile, particle, slow particle, object), game event A, device door A, then the S steps (weapon fire, projectile detonation, first person damage, game event, device door, unit footsteps). Class ids and names follow OpenCE `sound/sound_classes.c sound_class_names` (checked: 0 projectile impact, 4 weapon fire, 13 object impacts, 18 unit footsteps, 26 device door, 39 first person damage, 50 game event).
@@ -1086,7 +1086,7 @@ files for it (no stale `dialog.bin` / `cutscene.bin`). Running it again first re
 
 ## OUTPOST songs and FIREFIGHT's fight music (2026-10-27, coded, host tested, not booted, not heard)
 
-Her ruling 2026-10-27: her four songs (`import/music`, or the folder `OUTPOST_MUSIC_DIR` names) replace the fight music; Svet Sinteze and AnniH8tion leave the fights, the DISCOGRAPHY
+2026-10-27: original four songs (`import/music`, or the folder `OUTPOST_MUSIC_DIR` names) replace the fight music; Svet Sinteze and AnniH8tion leave the fights, the DISCOGRAPHY
 and the discs; No God Amongst Men stays for TERMINUS. DEPARTURE, not OpenCE (OpenCE has no OUTPOST, no FIREFIGHT and no music player). `tools/assets/outpost_music.py` makes:
 
 * **The stream files** (DISCOGRAPHY album DC EVOLVED, artist Jilted Valkyrie on each track; and the story reader): DCM2 PCM16 stereo **22050 Hz**, loop byte 0, in `assets_build/menu`.
@@ -1138,7 +1138,7 @@ or fix acceptance. OpenCE `port/linux/src/dsound_sdl.c` keeps music in real-rate
 DirectSound PCM packets and completes packets through `DirectSoundDoWork`;
 this Dreamcast I/O fix changes neither submitted sound nor playback policy.
 
-User request: the title music keeps looping through the DREAMCAST MAGIC loads ("Don't clear it while loading between models. Let it loop."), later a second song, "Under Cover of Night", at full fidelity. Findings and the census behind it: `<scratch>/gallery_music/FINDINGS.md` (scratch, not in the repo). Departure: OpenCE has no model viewer and no music change on request; the stream is a port construct (the title music was never an OpenCE sound).
+: the title music keeps looping through the DREAMCAST MAGIC loads ("Don't clear it while loading between models. Let it loop."), later a second song, "Under Cover of Night", at full fidelity. Findings and the census behind it: `<scratch>/gallery_music/FINDINGS.md` (scratch, not in the repo). Departure: OpenCE has no model viewer and no music change on request; the stream is a port construct (the title music was never an OpenCE sound).
 
 **What changed (`src/musicstream.[ch]` new, `src/audio.[ch]`, `src/credits_play.c`, `src/assets.c`, `src/loading.c`, `src/main.c`).**
 
@@ -1147,7 +1147,7 @@ User request: the title music keeps looping through the DREAMCAST MAGIC loads ("
 * **Why the margin got bigger.** KOS refills a half buffer when it is free (`snd_stream_poll`): 32 KB per channel = **371 ms** of 44100 Hz stereo PCM16 (176.4 KB/s). Before, every refill was a 64 KB disc read from inside the poll: a seek to the music and back (the model reads are unbuffered sequential reads that rely on "the CD stream goes on", `src/discio.h`) took about the whole 371 ms in the worst case. Now the poll only copies from RAM (the AICA took 64 KB: a `memcpy`) and the disc is read afterwards: a steady poll tops up one 64 KB slot (the pattern the title music always had), a load tick (`audio_music_loading_tick`) waits for two free slots and reads 128 KB at once, so the model pak reads are interrupted every 0.73 s instead of every 0.37 s, and the ring (1.49 s) rides out a worst-case read plus seeks (about 0.45 s, my estimate, not measured) with the AICA buffer still full behind it.
 * **What the ring does NOT protect:** a gap between two pumps with no disc read in it (decode, texture upload, a frame draw) longer than half the AICA buffer (371 ms; certainly dry at 742 ms). `music_stats_poll` measures exactly that: the row `MUSIC poll gap max N ms (half 371 full 742) late L dry D | ring miss M | reads R (U off sector) gulps G max T ms` (`audio_music_stats_line`), and the serial line `<label> music underrun: poll gap N ms ...` (first 24 per reset). `late` = gap over the half (the ear may hear a hole), `dry` = over the whole buffer (certain), `ring miss` = the AICA asked for bytes the ring did not hold (a read the poll waited for).
 * **Tagindex read** (`asset_tagindex_open`, `src/assets.c`): one 200 to 220 KB fread (0.3 to 0.4 s with the seek, the length of the half buffer) is 64 KB chunks now with the loading tick after each; `loading_set_tick` installs the tick for it too (`asset_set_read_tick`), so every map change that has a tick (the campaign's `dialogue_poll`, the viewer's music) is fed during it. Bytes identical to the single fread (`tests/assets_tagindex_test.c`).
-* **Credits** (`src/credits_play.c`): reads any DCM header (the rate from the file; it was 22050 only). `tools/assets/export_credits_audio.py --rate 44100` and `build_map.py CREDITS_RATE` are the quality option; `credits.dcm` is staged to the disc ROOT (disc 1 and disc 2, and the dev image once), not to d40/audio; the roll plays `/cd/credits.dcm`, **on since 2026-10-23** (the user: "credits go"; `CREDITS_RATE = 44100`, the tool's own default stays 22050). At 44100 (the movie's own rate) credits.dcm goes from 15,444,496 to 30,888,976 bytes: **+15.44 MB on each disc** (the file sits in the root of both: `build_map.stage_credits`; the menu's CREDITS item plays it on either disc). The credits stream has no other disc reads; its half buffer is 371 ms (743 ms at 22050). Boot check: the music half buffer is now 371 ms, so a credits-art chunk read near 300 ms (docs/archive/campaign/CAMPAIGN_RUNTIME.md "CREDITS ART") is closer to a dropout than before; watch `CREDITS: music R refills, worst read M ms` on the first roll.
+* **Credits** (`src/credits_play.c`): reads any DCM header (the rate from the file; it was 22050 only). `tools/assets/export_credits_audio.py --rate 44100` and `build_map.py CREDITS_RATE` are the quality option; `credits.dcm` is staged to the disc ROOT (disc 1 and disc 2, and the dev image once), not to d40/audio; the roll plays `/cd/credits.dcm`, **on since 2026-10-23** ("credits go"; `CREDITS_RATE = 44100`, the tool's own default stays 22050). At 44100 (the movie's own rate) credits.dcm goes from 15,444,496 to 30,888,976 bytes: **+15.44 MB on each disc** (the file sits in the root of both: `build_map.stage_credits`; the menu's CREDITS item plays it on either disc). The credits stream has no other disc reads; its half buffer is 371 ms (743 ms at 22050). Boot check: the music half buffer is now 371 ms, so a credits-art chunk read near 300 ms (docs/archive/campaign/CAMPAIGN_RUNTIME.md "CREDITS ART") is closer to a dropout than before; watch `CREDITS: music R refills, worst read M ms` on the first roll.
 
 **Tracks and the API for the viewer** (`src/audio.h`; the viewer is `level.c level_gallery`, owned by 40):
 
@@ -1247,7 +1247,7 @@ opening it per sound (the streams would share a file position the stage reader a
 
 ## OUTPOST voices (2026-10-25, coded, host tested, SH4 syntax checked, not in an image, not booted, not heard)
 
-**Halo: DCE DEPARTURE, not OpenCE.** OpenCE has no Halo 2 and no OUTPOST (docs/archive/outpost/OUTPOST.md section 2). The characters' combat lines are the Halo 2 campaign's own marine and sergeant dialogue, imported at build time from the user's disc.
+**Halo: DCE DEPARTURE, not OpenCE.** OpenCE has no Halo 2 and no OUTPOST (docs/archive/outpost/OUTPOST.md section 2). The characters' combat lines are the Halo 2 campaign's own marine and sergeant dialogue, imported at build time from the maintainer's disc.
 No OpenCE function is replaced: the campaign's unit vocals (`aivox.c`) are untouched, and nothing here runs outside a FIREFIGHT run that sets a cast.
 
 ### Data (`tools/assets/h2snd.py`, build step `outpost-voices` on c40 / d40 / b30, before `sfx`)
@@ -1284,7 +1284,7 @@ Disc: `sfx_play.bin` grows by about 433 KB a host (both forms of all 8 voices). 
 - Events wired (FIREFIGHT only): a bot hurt / sighting / scream and the player hurt (`combat_event`), and the allies' events (`firefight_ally_event`: a downed bot or player cries out and a living mate calls it down, death, revived = thanks, a bot's kill = a cheer). Not wired yet (no event exists to hang them on):
   taunt, ok, vehicle entry, danger; the table and clips are there.
 
-### Not verified (needs the dev image, the user's ears)
+### Not verified (needs the dev image, the maintainer's ears)
 Nothing here was heard or booted. The by-ear check that the two female banks sound female and the six male banks male is hers: `python tools/assets/h2snd.py --census --listen <folder>` writes one WAV per sampled leaf at the source rate. The 8 kHz clips' quality is unheard. The resident cost per host is
 predicted from a replay, not read from a boot.
 
@@ -1380,7 +1380,7 @@ can play there stays; `footstep.c footstep_preload` reads "footsteps_2" .. "foot
 d20 exterior 307 -> 255, a50 236 -> 153-170, d40 terrain 391 -> 337) but the worst BSP of every tight map (a30_b, b40_a/b/c, c40_a/b/c, a10) holds every material, so no quality step of any map is recovered. Kept for a
 later reason to need the room in those BSPs; all ten maps are baked in the single-block state. The vehicle loop blocks (`vehl*`, only the BSPs that place the vehicle) and the ambient loops (`ambl*`, only the BSP's sound scenery) are already per BSP.
 
-### Rarely heard permutations cut on a30, b40, c40 (her ruling 2026-10-30, AICA RAM)
+### Rarely heard permutations cut on a30, b40, c40 (2026-10-30, AICA RAM)
 
 `tools/assets/sfx_areas.py cut_permutations`: on the maps of `PERM_CUT_MAPS` a sound of the impact / detonation / weapon fire classes keeps its first 3 permutations and drops the rest; every distinct sound stays (OpenCE plays a random permutation of all of them, sound_definitions.c sound_definition_next_permutation: the dropped ones are variants of the same sound). Never dialogue, music, HUD, device or ambience. Every PLAY_MODE (AICA is a hardware limit). The full list (map, class, sound, kept / dropped, KB): [docs/AUDIO_PERM_CUTS.md](../../AUDIO_PERM_CUTS.md).
 

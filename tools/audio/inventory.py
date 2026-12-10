@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List sound inventory of a map from the user's disc. Usage: inventory.py <image> [map=a10]"""
+"""List sound inventory of a map from the maintainer's disc. Usage: inventory.py <image> [map=a10]"""
 import collections
 import sys
 from pathlib import Path

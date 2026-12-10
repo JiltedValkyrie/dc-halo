@@ -2,7 +2,7 @@
  *   1 teammate triangle: interface/hud.c:962-994 hud_draw_players (every living teammate, no range, no line of sight), :902-958 hud_draw_friendly_indicator (head + 0.30 wu,
  *     the bitmap's top cropped by the view depth, :942 at least 0.075 kept); on when game_engine_display_team_indicators (game/game_engine.c:5376-5383: friendly navpoints and teams).
  *     ADAPTATION: the bitmap (multiplayer_hud sequence 0) is not baked; a flat triangle in the team's colour stands in for it, its top cropped the same way (VRAM 0).
- *   2 names over the heads: hud.c:1227-1260 hud_draw_player_names (an OpenCE port addition; display.player_names default "all", :1025-1048), as OpenCE (her order 11-05):
+ *   2 names over the heads: hud.c:1227-1260 hud_draw_player_names (an OpenCE port addition; display.player_names default "all",:1025-1048), as OpenCE (11-05):
  *     every other player with a body (:1250), only while game_engine_draw_object_in_motion_sensor lets it (game_engine.c:5430-5449: the variant's radar; friends only in a team
  *     game: the viewer's team). Ally = the same team_index (:1247); free for all: each player is his own team (game_engine.c:7636-7648, players.c:1264's team 1 is only
  *     player_new's start value), so nobody is an ally there. An ally's name: no range, no sight test, over the triangle (:1167-1173), whole to 15 wu, 0.4 from 51 wu

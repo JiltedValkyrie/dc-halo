@@ -1,6 +1,6 @@
 # MP CARNAGE SPEC (F15.e) -- copy OpenCE carnage report + scoreboard
 
-Agent-only. Author Parity, 2026-11-04. Order: Lead, her word "Copy how OpenCE does its carnage report." Full-screen layout only (her ruling, no compact panel).
+Agent-only. Author Parity, 2026-11-04. Order: Lead, "Copy how OpenCE does its carnage report." Full-screen layout only (no compact panel).
 Source = OPENCE_SOURCE (config key). All path below relative to it. Tag: **C** confirmed (file:line read), **H** hypothesis (tag data not in source / not traced), **ADAPT** port choice.
 
 ## 1. Two screens, one data (C)
@@ -10,7 +10,7 @@ Source = OPENCE_SOURCE (config key). All path below relative to it. Tag: **C** c
 | IN-GAME SCOREBOARD | `game/game_engine.c:2056 game_engine_rasterize_scoreboard` (called :2531 from :2508 `rasterize_in_game_score`, from :3990-4027 `game_engine_post_rasterize_in_game`) | BACK held (:4008-4019), OR whole `postgame_delay` 7 s (:4010) | full screen, centred, text 0.75 scale (:1736 SCOREBOARD_SCALE) |
 | POSTGAME CARNAGE REPORT | `game/game_engine.c:2724 game_engine_post_rasterize_post_game` (via :4310-4331 and :4355-4376) | `postgame_state` rasterize_delay + rasterize (after the 7 s) | absolute 640x480 coords, bitmap behind |
 
-C: the 6-row top-left block (:2508-2648, tab stops 80/125/200 narrow, 130/195/315 wide, :1413-1418) is the **Xbox original** in-game score, used only when `local_player_count() > 1`. The full-screen scoreboard (:1471-2506) is a `port:` addition of OpenCE for one view. DC = one human, so DC copies :2037 (her ruling = full screen). Both are OpenCE.
+C: the 6-row top-left block (2508-2648, tab stops 80/125/200 narrow, 130/195/315 wide,:1413-1418) is the **Xbox original** in-game score, used only when `local_player_count > 1`. The full-screen scoreboard (1471-2506) is a `port:` addition of OpenCE for one view. DC = one human, so DC copies:2037 (design ruling = full screen). Both are OpenCE.
 Other: "Hold BACK for score" = string 100, `_game_engine_message_press_back_for_score`, shown in the HUD state line while `game_time < 15 s` (:9241-9249; format :8735-8745). Port already swaps in the score line (mp_hud.h:22).
 
 ## 2. Timeline of a match end (C)
@@ -104,7 +104,7 @@ Port = ONE screen (menu-style, card + scrim, header "CARNAGE REPORT", accent bar
 | G7 | team rows coloured red/blue | OpenCE winner colour on team rows; names coloured | ADAPT ok |
 | G8 | report leaves by itself +10 s | waits for A / B, prompt after 5 s + fades 1 s | BUILD: stay until A / B; A = next (MULTIPLAYER page), B = quit; prompt at bottom, left aligned (client text at x 520 clips the safe area) |
 | G9 | 7 s outcome = HUD score line only | OpenCE opens the full scoreboard then, title = outcome (:4010, :1181) | BUILD: scoreboard with outcome title for the 7 s |
-| G10 | no in-game scoreboard | hold BACK, 0.5 s fade, 3 columns (place/name/score), team columns | BUILD (full screen, her ruling). Pause row CARNAGE REPORT stays as the stand-in (ADAPT: DC has no BACK) |
+| G10 | no in-game scoreboard | hold BACK, 0.5 s fade, 3 columns (place/name/score), team columns | BUILD (full screen). Pause row CARNAGE REPORT stays as the stand-in (ADAPT: DC has no BACK) |
 | G11 | "Hold BACK for score" replaced by score line | string 100 first 15 s | name the DC button; Senior reads pad map (free button in MP). **Not read by me** |
 | G12 | team scoreboard in columns | red left, blue right, global place shown | BUILD with G10 |
 | G13 | no fade | 0.5 s in / out; prompt 1 s | BUILD (alpha on quads and text) |

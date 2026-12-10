@@ -335,7 +335,7 @@ def device_fx_row(pack, node, name_index, keys, tag=NONE):
 
 
 def script_sound_distances(map_name):
-    """#191: tag -> (minimum, maximum) wu of a snd! of the user's map, read on first use (tags.pak omits the snd! tags, as scripted_sound_durations notes):
+    """#191: tag -> (minimum, maximum) wu of a snd! of the maintainer's map, read on first use (tags.pak omits the snd! tags, as scripted_sound_durations notes):
     its own distances, else its sound class's (sound_definitions.c :59-81, ambient_bank.snd_distances), as device_sound_distances."""
     import ambient_bank
     cache = {}
@@ -350,7 +350,7 @@ def script_sound_distances(map_name):
 
 def device_sound_distances(source, rows):
     """{snd! tag: (minimum, maximum)} for every sound the DCDX rows name: the snd!'s own distances, else its sound class (OpenCE sound_definitions.c :59-81 sound_definition_get_minimum_distance
-    / _maximum_distance; sound_classes.c via ambient_bank.CLASS_DISTANCES). The runtime's device sounds use them (level.c device_sound). `source` is the user's map (halotags.load_map):
+    / _maximum_distance; sound_classes.c via ambient_bank.CLASS_DISTANCES). The runtime's device sounds use them (level.c device_sound). `source` is the maintainer's map (halotags.load_map):
     tags.pak omits the snd! tags, as scripted_sound_durations notes. A tag that is no snd! of the source gets no row (the runtime falls back to the device_door class)."""
     import ambient_bank
     out = {}
@@ -466,7 +466,7 @@ def scripted_sound_durations(manifest, map_name):
     playable = {entry["tag"] for entry in manifest["entries"]} - set(custom)
     source_ms = manifest.get("source_sound_duration_ms")
     if source_ms is None:
-        # Older converted audio lacks the source timing field. Read the user's
+        # Older converted audio lacks the source timing field. Read the maintainer's
         # map only for this offline fallback; snd! was omitted from tags.pak.
         source = ht.load_map(map_name)
         source_ms = {}
@@ -2153,7 +2153,7 @@ class Compiler:
             # It fell to the note below, so the turrets stood empty and the gunners fought on foot. vehicle_ride_load seats a simulated, non-kinematic vehicle's gunner seat (sim_seat)
             # as units.c vehicle_scripting_load_magic -> unit_enter_seat -> unit_update_driver_and_gunner does.
             if vname is not None and what == "ai_actors" and found[1] in ("wraith", "ghost", "c gun turret"):
-                # #272 (her b2 / b13: no Wraith ever fires): units.c vehicle_scripting_load_magic of a squad into a simulated Wraith's / Ghost's matching free seats ("driver": the
+                # #272 (b2 / b13: no Wraith ever fires): units.c vehicle_scripting_load_magic of a squad into a simulated Wraith's / Ghost's matching free seats ("driver": the
                 # Wraith's wraith-driver, the Ghost's G-driver / G-driver elite), at once. It fell to the note below: the Wraiths stood empty. The runtime seats them as OpenCE
                 # (src/vehicle.c vehicle_ride_load: the alien scout's driver seat, the Wraith's driver + gunner by its seat flags, unit_update_driver_and_gunner). c40 e5_a .. e62_a, b40.
                 self.veh_event("load_squad", vname, self.nodes[what_args[0]]["data"], self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
@@ -2180,7 +2180,7 @@ class Compiler:
             self.note(datum, "Omitted staging/presentation; simplified combat AI and preplaced world used")
         elif name == "vehicle_unload":
             # units.c vehicle_unload: the riders leave through the seat's door. There is no carrier before phase C: the op is skipped and logged (default), or, with the map
-            # module's DROPSHIP_INTERIM (vehicles spec P-A5, Decision 3, needs the user's yes), the first unload of a loaded squad puts it at the dropship's landing flag.
+            # module's DROPSHIP_INTERIM (vehicles spec P-A5, Decision 3, needs ), the first unload of a loaded squad puts it at the dropship's landing flag.
             drop = self.dropship_row(args[0])
             if drop is not None: drop["unloads"] += 1
             if self.sim_vehicle(args[0]) is not None:
@@ -2971,7 +2971,7 @@ def apply_spawn_offsets(spawns, manifest, offsets):
     """Move the spawn rows (SPAWN_ROW bytes, in id order) by `offsets` {id: (dx, dy, dz)}: ONLY the starting position gets the shift. The waypoints stay: the row's 8 waypoints and the starting
     location's command list (ai.bin, shared by other spawns, started by ai.c) are the same go-to points and the list keeps the scenario's, so the moved actor starts elsewhere and walks the
     ORIGINAL route (Senior, src check). The facing, BSP, flags and every other field stay. The manifest entry records {"offset": [...]} so the editor can recover the scenario position from the baked package. An id past the rows is ignored
-    (the editor's staleness check names it). Returns the number of rows moved. DEPARTURE (her request, authoring tool): OpenCE places the actor at the scenario's starting location
+    (the editor's staleness check names it). Returns the number of rows moved. DEPARTURE (authoring tool): OpenCE places the actor at the scenario's starting location
     (ai/encounters.c encounter_get_actor_starting_location); the row is the port's copy of that location, so the shift is a bake-time edit and the runtime reads the row as it always did."""
     moved = 0
     for sid, off in offsets.items():
@@ -3037,7 +3037,7 @@ def machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats)
 def machine_collides(module, path):
     """A machine whose OpenCE collision model (coll tag) is baked into doorcoll.pak and added as boxes: every `\\doors\\` machine (a10's blast doors, gates), every machine whose
     tag name contains "door" (a50's small and prison doors, b40's outer doors: before 2026-10-29 only the folder counted and those maps had NO door collision), every machine
-    whose tag name contains "lift" or "elevator" (her boot report 2026-10-29: she fell through every lift/elevator platform on every map she rode one on, because a lift is
+    whose tag name contains "lift" or "elevator" (hardware boot report 2026-10-29: she fell through every lift/elevator platform on every map she rode one on, because a lift is
     not a door and had no collider at all: b40/c40's b40_lift1600 / b40_lift4800, c10's lift / falling lift, d40's elevator), plus the ones a map module lists in
     COLLIDING_MACHINES (a30's torpedo_bridge). OpenCE collides every machine; the rest of a10's (lights, displays, the lifepod device) stay without collision on purpose
     (docs/archive/campaign/CAMPAIGN_RUNTIME.md Devices item 8), which keeps a10's package unchanged."""

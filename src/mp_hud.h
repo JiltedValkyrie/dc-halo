@@ -40,7 +40,7 @@
 /* LANG DEV BEGIN: a name, never a table row */
 #define MP_HUD_HUMAN_NAME "Spartan"   /* Scholar's pick (MP_BOT_NAMES.md; OpenCE: the profile name) while the player has set no name */
 /* LANG DEV END */
-/* #41 (her b1 report: VALKYRIE showed as SPARTAN): the human is the CUSTOMISE NAME (menu_t mp_name, as OpenCE prints the profile name), kept in the game (g->human);
+/* #41 (b1 report: VALKYRIE showed as SPARTAN): the human is the CUSTOMISE NAME (menu_t mp_name, as OpenCE prints the profile name), kept in the game (g->human);
  * the level sets it after each match start, NULL or empty = MP_HUD_HUMAN_NAME. */
 static inline void mp_hud_set_human_name(mp_game_t *g, const char *name) {
     size_t n = 0;

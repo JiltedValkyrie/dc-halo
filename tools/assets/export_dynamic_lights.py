@@ -240,7 +240,7 @@ def export(m, records, shorts):
                     else:
                         report["skipped"].append({"placement": r["id"], "ligh": a["type"].path, "why": "not dynamic and no lens flare"})
             if short in NO_FLARE_BSPS:
-                lens_atts = []   # a baked cutscene BSP (a10's x10 scenes): never drawn there, so no rows (her order 2026-10-30: x10 unchanged)
+                lens_atts = []   # a baked cutscene BSP (a10's x10 scenes): never drawn there, so no rows (2026-10-30: x10 unchanged)
             if not dyn and not lens_atts:
                 continue
             mode = obj["model"].tag if obj["model"] else None

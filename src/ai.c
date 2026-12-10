@@ -189,7 +189,7 @@ void ai_state_release(ai_state_t *s) { free(s->unit); s->unit = NULL; s->service
 
 static int danger_log_count;
 static uint8_t grenade_ack[GP_MAX_ACTORS];
-/* #122 (her a50 / grenade hitches): the steering probes of the danger walk and the position pick are the costly ones (a probe is up to AMOVE_PROBE_WORK_CAP mover calls).
+/* #122 (a50 / grenade hitches): the steering probes of the danger walk and the position pick are the costly ones (a probe is up to AMOVE_PROBE_WORK_CAP mover calls).
  * FLEE CACHE: the escape walk found for a zone is kept while the zone stays put (its centre within FLEE_CACHE_MOVE, the same radius) and the walk still ends outside it,
  * re-probed every FLEE_CACHE_TICKS: OpenCE finds it again each tick (actions.c:3999 find_escape) and, the inputs the same, gets the same answer.
  * STEER BUDGET (DEPARTURE, timing only): AI_STEER_BUDGET danger / pick probes a tick; past it a unit keeps last tick's walk (a cached one) or tries next tick, never more than
@@ -202,7 +202,7 @@ static struct { float centre[3], radius, goal[3]; uint32_t tick; uint8_t live, w
 /* #122 ASYNC PICK (body_reach_start): the pick answers waited for (h: handle + 1, 0 free; position: the encounter's first_position + index; from: where the unit stood) */
 static struct { int16_t h; int8_t slot; uint16_t position; float from[3]; } pick_wait[AI_PROBE_WAITS];
 static uint32_t steer_tick, steer_deferred_count;
-/* #122 PICK MEMO (her a50 log): a unit that gave up on its position (stuck, steer() 1) re-picks within 5 ticks from the same spot and walked the same blocked same-cluster
+/* #122 PICK MEMO (a50 log): a unit that gave up on its position (stuck, steer 1) re-picks within 5 ticks from the same spot and walked the same blocked same-cluster
  * candidates again (4 blocked probes, 153 ms). The answers of its last PICK_MEMO probes are kept while it stands within PICK_MEMO_DIST of where they were made, PICK_MEMO_TICKS at most. */
 #define PICK_MEMO 2
 #define PICK_MEMO_DIST 0.5f
@@ -682,7 +682,7 @@ static int pick_detour(const ai_world_t *w, const gameplay_actor_t *a, const flo
     return found;
 }
 
-/* #122 DETOUR RINGS (DEPARTURE, timing only, F-STEER-BUDGET; the detour itself is a Dreamcast substitute, see the steering note): her a50 boot (episode 2) showed the
+/* #122 DETOUR RINGS (DEPARTURE, timing only, F-STEER-BUDGET; the detour itself is a Dreamcast substitute, see the steering note): a50 boot (episode 2) showed the
  * stuck detour's six probes in one tick at 30 chunks, 55 ms. The search runs one ring of two headings a tick (+-45, then +-90, then +-135) and takes the best of all six after
  * the third (DETOUR_SPREAD 2, the same pick as all six at once), so a strike costs at most two probes a tick; the unit holds where it stands meanwhile (steer_to). Taking the
  * first ring with a way round (DETOUR_SPREAD 1) rubbed walls more (ai_walk walks 84.6 -> 127.6 thwarted per 100 wu). nc->detour holds the best so far. Returns 1: a way round
@@ -801,7 +801,7 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
             if (nc->strikes < 255) nc->strikes++;
             if (nc->strikes < GIVE_UP_STRIKES) {
                 nav_plan(w, nc, a, dest);
-                /* #122 (her a50 log: one blocked unit, a hitch every STUCK_BLOCKED_TICKS): a unit stuck on the same spot, toward the same heading, that found no detour there at this
+                /* #122 (a50 log: one blocked unit, a hitch every STUCK_BLOCKED_TICKS): a unit stuck on the same spot, toward the same heading, that found no detour there at this
                  * length or a longer one, finds none again (the world has not moved: the six probes would give the same six answers); it goes on to its next strike. */
                 const float base = shz_atan2f(target[1] - a->pos[1], target[0] - a->pos[0]);
                 const int known_none = nc->detour_none >= nc->strikes && dist2d(a->pos, nc->detour_from) < DETOUR_MEMO_DIST && shz_fabsf(base - nc->detour_base) < DETOUR_MEMO_TURN;
@@ -852,7 +852,7 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
 
 static int steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]) { return steer_to(w, a, slot, dest, 0); }
 
-/* Danger zone of a moving vehicle (the marines that stood in a Warthog's way and were run over, her b30 boot 2026-11-05). OpenCE ai/actions.c:4440-4780 actor_action_try_avoid_danger:
+/* Danger zone of a moving vehicle (the marines that stood in a Warthog's way and were run over, b30 boot 2026-11-05). OpenCE ai/actions.c:4440-4780 actor_action_try_avoid_danger:
  * the zone is the vehicle's origin to where it is in 45 ticks (actor_perception.c:4981, a sphere of danger_radius = its bounding radius round that line); an actor whose body is within
  * danger_radius + 3.5 of the line (:4531 within_escape_radius) leaves it: actor_action_find_escape_from_danger picks the side, the actor dives (urgency < 30, dive clips) or walks off
  * (action_avoid). DEPARTURE (clips): an actor with no baked dive / evade clip (danger_dive: a10's trimmed graphs, b30's sword class, a crouched actor) escapes by the walk off, at the unit's own speed, out to
@@ -862,7 +862,7 @@ static ai_vehicle_danger_fn vehicle_danger_fn;
 void ai_set_vehicle_danger(ai_vehicle_danger_fn fn) { vehicle_danger_fn = fn; }
 static int grenade_flee;   /* #122 F-GRENADE-FLEE-OFF: 0 by default (ai.h ai_set_grenade_flee) */
 void ai_set_grenade_flee(int on) { grenade_flee = on != 0; }
-/* #122 GREN STAGGER (her go 2026-11-08, F-GRENADE-STAGGER; DEPARTURE, timing only): OpenCE asks every unit about the grenade each tick and finds the escape with its probes at once
+/* #122 GREN STAGGER (2026-11-08, F-GRENADE-STAGGER; DEPARTURE, timing only): OpenCE asks every unit about the grenade each tick and finds the escape with its probes at once
  * (actions.c:4432 handle_danger_avoidance, :3999 find_escape). With the flee on and this on (the default), for a grenade's zone only (a vehicle's keeps the OpenCE path):
  * a unit not walking off asks on its own tick of GREN_STAGGER ((tick + slot) % 4), its acknowledgement counting the 4 ticks (the notice lands 28-31 ticks after sight, OpenCE 29);
  * the decision is the heading only (no probe): the walk goes to the side away from the line, and the probe that confirms it comes at the unit's next look, under the steer budget;

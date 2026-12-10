@@ -92,7 +92,7 @@
  * it is also 8 rank steps (BSP_RANK_STEP), 83x the rasteriser noise (4.8e-7). The model decals (MODEL_DECAL_Z_BIAS 9e-4) are above it. DEPARTURE, not OpenCE (rasterizer_xbox_environment.c:1079-1081: the world pass is ZFUNC LESSEQUAL, ZBIAS 0; its layer pass is ZFUNC EQUAL, 1382-1384 and 1461-1463): the layer sits a hair closer than its base. tests/test_world_depth_ladder.py. */
 #define BSP_DETAIL_SPREAD 1.2e-6f
 #define BSP_DETAIL_SPREAD_MAX 4.0e-5f
-/* #497 (her b31 / b32: the normal map z-fights very badly, "it sits at the opaque depth"): the detail layer's margin over the base pass is SPREAD x the nearest 1/w = 1.2e-6, against a plane error of two vertices' fsrra
+/* #497 (b31 / b32: the normal map z-fights very badly, "it sits at the opaque depth"): the detail layer's margin over the base pass is SPREAD x the nearest 1/w = 1.2e-6, against a plane error of two vertices' fsrra
  * (2 x 2^-21 = 9.5e-7): 26 % of headroom, so any extra error (a cut piece's midpoint, a long base triangle, the PVR's own rounding) tips pixels of the layer under the opaque. The NORMAL MAP layer (every torch pass,
  * dot3 and multi-pass) takes 3.0e-6 instead, 3.2 x that error and still under one BSP_RANK_STEP (5.0e-6, with the two passes' step 1.5e-7 on top: 3.15e-6), so a higher coplanar material's base still beats it. Rung and
  * spread stay equal, as for the detail layer. Boot check, not measured: tests/test_world_depth_ladder.py.

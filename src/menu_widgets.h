@@ -24,7 +24,7 @@ typedef struct {
      * banner `id` of that set at x, y, w, h: returns 1 when it is drawn this page (the page moves its card for it), 0 when not. */
     int (*image)(void *user, int set, int id, int x, int y, int w, int h);
     /* A pop-up's own layer (optional: NULL = draw order is the layering, the title menu's CPU frame). The HUD quads of the resident pause go into the PVR's translucent list, which
-     * sorts by depth, not by order: every page rect at one depth and every letter nearer (hud.c), so a page's rows read through a later card (#264, her b13 shot 2026-11-10). Between up 1 and
+     * sorts by depth, not by order: every page rect at one depth and every letter nearer (hud.c), so a page's rows read through a later card (#264, b13 shot 2026-11-10). Between up 1 and
      * up 0 everything sits in front of the page (menu_sink_hud.c hud_layer). Every pop-up (pop_card, confirm_card, the load error, the MULTIPLAYER failure) opens and closes it. */
     void (*layer)(void *user, int up);
     /* A rect that fades from argb_left to argb_right across its width (the lobby's and the carnage's team wash, alpha 150 -> 0). OPTIONAL and LAST (the positional sinks of the tests
@@ -57,7 +57,7 @@ static inline void mw_layer(const mw_sink_t *s, int up) { if (s->layer) s->layer
 #define MW_WARN     0xffffd796u
 #define MW_SCRIM    0xcc060a10u   /* list scrim and strips */
 #define MW_CARD     0xb8060a10u
-/* F-POPUP-OPACITY (her ask 2026-11-10: "don't make the pop-up background so transparent, it's confusing"; the value is Gouache's: solid, a card is paper): the one opacity
+/* F-POPUP-OPACITY (2026-11-10: "don't make the pop-up background so transparent, it's confusing"; the value is Gouache's: solid, a card is paper): the one opacity
  * of every pop-up card that opens over a page's rows (the pause confirm #215, the FILTER note #199, COULD NOT LOAD LEVEL and the hop, the MULTIPLAYER failure card), and one
  * colour per theme for them (Gouache: FEET FIRST 001122, DOSSIER 112233, a step up from the panel's black so the card's edge reads). Both sit on the title frame's
  * 4 bit steps (ARGB4444: a channel is a multiple of 0x11), so the title's CPU frame and the pause's quads draw the same colour. */
@@ -77,11 +77,11 @@ static inline void mw_layer(const mw_sink_t *s, int up) { if (s->layer) s->layer
 #define MW_BAND_RGB 0x007896aau
 #define MW_INK 0xff060a10u         /* text on the amber slab */
 #define MW_PAPER 0xffdee4e8u       /* FEET FIRST pass 1 (Gouache, 2026-11-03): every accent but the tick */
-#define MW_TICK 0xff8fb8d8u        /* ... and the tick of the selected row, ice (Gouache 2026-11-03, CE HUD blue; amber went on her word) */
+#define MW_TICK 0xff8fb8d8u        /* ... and the tick of the selected row, ice (Gouache 2026-11-03, CE HUD blue; amber went on ) */
 enum { MW_WASH_OFF, MW_WASH_LEFT, MW_WASH_ALL };
-/* F-TITLE-LOCKUP (her go 2026-11-03, Gouache's lockup v2 sheet): the title logo 1.44x (576 wide, was 400), centred inside the 32 px TV safe edge, top 105 (scene.c draws
+/* F-TITLE-LOCKUP (2026-11-03, Gouache's lockup v2 sheet): the title logo 1.44x (576 wide, was 400), centred inside the 32 px TV safe edge, top 105 (scene.c draws
  * it); "DREAMCAST EVOLVED" under it in the header face at native size, tracked 9 px, one cap (13 px) below the logo (menu_draw.c page_title) */
-#define MW_TITLE_LOGO_W 460       /* her order 2026-11-04: 20 % smaller than the 576 of F-TITLE-LOCKUP (corner logo unchanged) */
+#define MW_TITLE_LOGO_W 460       /* 2026-11-04: 20 % smaller than the 576 of F-TITLE-LOCKUP (corner logo unchanged) */
 #define MW_TITLE_LOGO_H 69        /* logo_title.argb's 800 x 120 art at 460 wide (scene.c draws art_h x scale, 69.0) */
 #define MW_TITLE_LOGO_X ((640 - MW_TITLE_LOGO_W) / 2)
 #define MW_TITLE_LOGO_Y 105
@@ -160,7 +160,7 @@ int mw_window_first(int selected, int visible, int total);       /* first row of
 /* ---- controller buttons and the help strip */
 typedef enum { MW_BTN_A, MW_BTN_B, MW_BTN_X, MW_BTN_Y, MW_BTN_L, MW_BTN_R, MW_BTN_START, MW_BTN_UPDOWN, MW_BTN_LEFTRIGHT, MW_BTN_COUNT } mw_button_t;
 typedef struct { mw_button_t button; const char *label; } mw_hint_t;
-/* KEYBOARD + MOUSE (user 2026-10-24): the menus are driven by Enter / Esc / arrows / Q / E, so the chips are grey boxes with the key's name (the START box's shape) instead of the
+/* KEYBOARD + MOUSE (2026-10-24): the menus are driven by Enter / Esc / arrows / Q / E, so the chips are grey boxes with the key's name (the START box's shape) instead of the
  * pad's coloured buttons. menu_draw_page sets it from the control scheme every page; the DREAMCAST MAGIC viewer sets it for its own strip. */
 void mw_set_keyboard_keys(int on);
 int mw_keyboard_keys(void);
@@ -169,7 +169,7 @@ int mw_chip(const mw_sink_t *s, mw_button_t button, int x, int baseline);       
 int mw_chip_width(const mw_sink_t *s, mw_button_t button);
 void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0, int x1, int baseline, int strip_y, int screen_w);
 
-/* ---- text that must fit: shrink, never clip (her words, 2026-10-22: "menu label not respect boundary. Shrink to fit if too long"). mw_fit_scale is the largest scale, from `pct`
+/* ---- text that must fit: shrink, never clip (2026-10-22: "menu label not respect boundary. Shrink to fit if too long"). mw_fit_scale is the largest scale, from `pct`
  * in steps of 5 down to `floor_pct`, at which the text is no wider than max_width (floor_pct when none is: the caller checks the width); mw_text_fit draws it at that scale
  * and, below the floor, shortens it with "..." so it never leaves its box; align_right takes x as the right edge. Returns the drawn width. */
 int mw_fit_scale(const mw_sink_t *s, mw_font_t font, const char *text, int max_width, int pct, int floor_pct);

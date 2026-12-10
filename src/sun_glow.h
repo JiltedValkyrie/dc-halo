@@ -31,7 +31,7 @@ int sun_glow_eval(unsigned map, int sky, const float right[3], const float up[3]
 
 /* Palette banks, the one map (PAL8 bank n = entries 256n..256n+255; PAL4 bank n = 16n..16n+15). Level, format ARGB8888: PAL8 bank 0 (entries 0..255) the held skull's map on every campaign map (#474, pak flag 16 TEX_F_PAL0; the torch normal maps' palettes are gone), bank 3 (768..1023) the one pak texture of fmt 4 a map may hold (#405, level.c TEX_PAL8_BANK: b40 / c40's volume light), and the P palette of every other listed map, bank 1 free (entries 256..511 hold the pause DOSSIER's 4 bit bank 30, entries 480..495, menu_sink_hud.c), bank 2 (512..767) the disc's alpha ramp. ARGB8888 is global: a new in-level palette texture needs a bank clear of 0, 480..495 and this format, or a re-set.
  * Title and menus, ARGB4444 (scene.c sets it at load): PAL8 banks 3, 2; PAL4 banks 63, 61, 31. */
-#define SUN_GLOW_PAL_BANK 2   /* not 1: the pause DOSSIER writes 4 bit entries 480..495, inside PAL8 bank 1 (her a10/a30/b30/d40 sun would lose ramp entries 224..239 after a pause) */
+#define SUN_GLOW_PAL_BANK 2   /* not 1: the pause DOSSIER writes 4 bit entries 480..495, inside PAL8 bank 1 (a10/a30/b30/d40 sun would lose ramp entries 224..239 after a pause) */
 /* Twiddled PAL8 white disc: each byte is the alpha, 255 at the centre and 0 at the rim; 256 levels, the 16 of ARGB4444 showed as rings on the 6x stretched card. `side` is the width, a power of 2 (SUN_GLOW_TEX at runtime). */
 void sun_glow_texture(unsigned char *out, unsigned side);
 
@@ -97,7 +97,7 @@ int sun_probe_lit(unsigned short rgb565);
 int sun_occl_latest(sun_occl_t *s, int lit, int samples);
 /* rasterizer_lights.c:673-705: 0 at once; up a quarter, down a half per 30 Hz tick, at least a step a frame. t / (t + 3) and t / (t + 1) stand in for pow: exact at one tick. */
 unsigned char sun_occl_smooth(unsigned char previous, int latest, float frame_ticks);
-/* #457 the lens chain (her 2026-11-20: the corona and the god rays are right as they are). Target: the pin point (ray 0, read every frame: `centre`) covered = 0, else the share of the
+/* #457 the lens chain (2026-11-20: the corona and the god rays are right as they are). Target: the pin point (ray 0, read every frame: `centre`) covered = 0, else the share of the
  * other 11 points clear (their bits of `clear`, two a frame as before). DEPARTURE from OpenCE's pixel count (rasterizer_xbox_widgets.c:944), which keeps about half the chain with the
  * centre just behind a straight edge. */
 int sun_lens_latest(const sun_occl_t *s);

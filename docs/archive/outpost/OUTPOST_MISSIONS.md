@@ -4,13 +4,13 @@
 
 Base: HEAD b5ca922. Owner: dc-halo-88. Items 1 and 5 of her post-boot OUTPOST feedback (2026-10-25). Items 2, 3 and 4 belong to d2 and 9c.
 
-## 0. What she said, and her answers
+## 0. What maintainers said, and her answers
 
 Her feedback, item 1: "The maps aren't named after the missions; they scream FIREFIGHT free-play. We should have a MISSION LIST in the game to select from."
 
 Her feedback, item 5: "FIREFIGHT free-play difficulty is fine, but it should ramp up by difficulty on the story missions. Show a star for difficulty 1/2/3/4 (fixed per mission, not changed by the player's armour upgrades, though better armour makes it easier in practice). Let the user set FIREFIGHT MISSION difficulty too. Earn fewer points for easier missions."
 
-Answers she gave in this session, 2026-10-25:
+Answers maintainers gave in this session, 2026-10-25:
 
 | question | her answer |
 |---|---|
@@ -46,7 +46,7 @@ OUTPOST
    CODEX
 ```
 
-### 2.1 The chain (proposal for her approval; places checked by the census and bake)
+### 2.1 The chain (proposal for ; places checked by the census and bake)
 
 Order = the Halo CE campaign order, split by disc, with a Halo 2 simulation pair inside each disc. The places are named by what they are in the level. **Every spot is a proposal**: `tools/assets/arena_census.py` + `arena_bake.py` must find standable ground, 4 starts, spawns out of sight and (where marked) Warthog ground before a spot is kept. A spot that fails is replaced by its level's next candidate. The side must exist in that level's tags (Covenant on every level; Flood from 343 GUILTY SPARK on; sentinels on THE LIBRARY, TWO BETRAYALS and THE MAW).
 
@@ -114,7 +114,7 @@ Free play and missions use **one table of 7 steps, 0..6. Step 3 is exactly today
 * Free play: `step = 3 + offset`.
 * A contract: `step = stars + offset`. So a 3 star contract at NORMAL plays like today's free play, and 1 star at NORMAL is two steps easier. (Corrected in M1: the line said `stars - 1 + offset`, which contradicts both examples and never reaches step 6; `ff_step_of` in `src/firefight_difficulty.h`.)
 * Offset: EASY -1, NORMAL 0, HEROIC +1, LEGENDARY +2. The step is clamped to 0..6.
-* The armour tier, the base facilities and affinity perks never change the step. They make the player stronger, never the stars smaller (her rule).
+* The armour tier, the base facilities and affinity perks never change the step. They make the player stronger, never the stars smaller .
 
 | step | units a wave | burst gap | player damage taken | enemy health | roster reach | live cap | score x |
 |---|---|---|---|---|---|---|---|
@@ -156,7 +156,7 @@ Display only: a row of 1..4 filled star quads (white, outlined like the menu's o
 **How it plays:** on a Halo CE host map of this disc (the side's `ff_hosts` row, as the flat rooms do today). The enemies, weapons and bots are the host's Halo CE tags; only the place is Halo 2. Halo 2 multiplayer maps place no AI, so nothing of Halo 2's AI is needed.
 
 **Sources (her pointer, 2026-10-25):** the Halo 2 decomp clone `<Halo 2 decomp checkout>` (branch `dce-notes`):
-* `tools/xiso_extract.py` pulls the multiplayer `.map` files from her disc image (the `HALO2_XISO` path that `h2_cortana.py` already uses). Today only `01b_spacestation`, `03a_oldmombasa`, `mainmenu`, `shared` and `single_player_shared` are in `export/h2/maps`; no multiplayer map is extracted yet.
+* `tools/xiso_extract.py` pulls the multiplayer `.map` files from retail disc image (the `HALO2_XISO` path that `h2_cortana.py` already uses). Today only `01b_spacestation`, `03a_oldmombasa`, `mainmenu`, `shared` and `single_player_shared` are in `export/h2/maps`; no multiplayer map is extracted yet.
 * The decomp's own view of the structure BSP is the layout reference: `include/globals.h` `s_structure_bsp_globals` (`g_4e0344`: count at +0x80, array at +0x84), with the geometry blocks read in `unknown_16e290.cpp` and the locations in `scenery.cpp`. It is work in progress: no tag-layout note for `sbsp` / collision is in `docs/dce_notes` yet.
 * The new topic file is `docs/dce_notes/h2_mp_bsp.md` + `addresses/h2_mp_bsp.csv` in the clone. Every offset H2a reads off the data or the code goes there the same day, with its confidence.
 
@@ -187,7 +187,7 @@ Display only: a row of 1..4 filled star quads (white, outlined like the menu's o
 
 ## 7. Story texts (after she approves section 2.1)
 
-A workflow, her request: **writer agents** draft per disc (the briefing, 2 lines of at most 38 characters; the debrief, 2 lines; the diary page for each contract; the SIM framing). A **lore lead agent** checks every text against the story bible (`<patches>/83_story_opening_draft.md`) and public canon (2554, the SPARTAN volunteers, no canon person on stage, the liberties labelled) and returns the problems with fixes. She approves the whole set before anything is staged.
+A workflow,: **writer agents** draft per disc (the briefing, 2 lines of at most 38 characters; the debrief, 2 lines; the diary page for each contract; the SIM framing). A **lore lead agent** checks every text against the story bible (`<patches>/83_story_opening_draft.md`) and public canon (2554, the SPARTAN volunteers, no canon person on stage, the liberties labelled) and returns the problems with fixes. She approves the whole set before anything is staged.
 
 ## 8. Tests
 
@@ -206,7 +206,7 @@ A workflow, her request: **writer agents** draft per disc (the briefing, 2 lines
 | M1 | difficulty: the step table, free-play DIFFICULTY row, score multiplier, HIGH SCORES words (independent of the chain, can land first) | 2 |
 | M2 | census and bake of the Halo CE spots (about 19 new pieces), drop the failures with her | 3 |
 | M3 | the chain: table, linear open, save tail, unlocks and story ids by contract, MISSIONS list and card, stars | 3 |
-| M4 | story workflow (writers and lore lead), her approval, staging | 2 (+ her review) |
+| M4 | story workflow (writers and lore lead), staging | 2 (+ her review) |
 | H2a / b / c | Halo 2 multiplayer maps | 3 + 5 + 4, uncertain |
 | total | | **about 22 days**, Halo 2 the largest unknown |
 
@@ -222,15 +222,15 @@ One patch per phase, an agent review before the lead commits.
 
 ## 11. Sides, her correction (2026-10-25, after the answers above)
 
-Her words: "Unless we have Halo 2 forerunner enemies added... only sentinels is wild... Should be (in this order): Covenant, Flood, ??? (mix of covenant, flood, and a few sentinels here and there... sentinels are VERY hard to kill and their beam doesn't even show yet in Halo: DCE--needs to be added and SFX for it fixed--and should be fewer of them/more points)." Asked for a name for the mix, she answered: "Randomise the wave unless it's a contract where it's set."
+: "Unless we have Halo 2 forerunner enemies added... only sentinels is wild... Should be (in this order): Covenant, Flood, ??? (mix of covenant, flood, and a few sentinels here and there... sentinels are VERY hard to kill and their beam doesn't even show yet in Halo: DCE--needs to be added and SFX for it fixed--and should be fewer of them/more points)." Asked for a name for the mix, she answered: "Randomise the wave unless it's a contract where it's set."
 
 This replaces the sides in section 2.1 (the table there now shows them) and the free-play FIGHT row:
 
 * **Three sides, in this order: COVENANT, FLOOD, QUARANTINE.** The sentinel-only FORERUNNER side is gone from contracts and from free play. **Her name for it: QUARANTINE** (2026-10-25, via the lead), used everywhere: this plan, the FIGHT row, the contracts, tests and code. The FIGHT row note (what-only): "Covenant, Flood and rare Forerunner sentinels fight together. Sentinels are worth triple points." A QUARANTINE wave draws Covenant and Flood units and **a few sentinels**, the sentinels only where the host map has them.
 * **Free play, QUARANTINE:** each wave's make-up (the Covenant / Flood / sentinel shares) is **randomised per wave** from the run's seed (stable for a seed, different wave to wave).
 * **Contracts, QUARANTINE:** the make-up is **fixed per contract**, a row of the chain table.
-* **Sentinels in a QUARANTINE wave:** a small cap on how many are alive at once (proposal: 2) and **more points per kill** (her note: triple points, 3x a unit of the same roster weight). Both are numbers in the waves table, tuned after a boot (11.1: the cap became one SPECIAL cap shared with the sword commanders, by difficulty).
-* **Chain sides (her yes):** contracts 1 to 14 (disc 1) COVENANT. 343 GUILTY SPARK, THE LIBRARY and WAR GAMES 3 FLOOD. TWO BETRAYALS, KEYES, WAR GAMES 4 and THE MAW QUARANTINE. KEYES has no sentinels, so its mix is Covenant and Flood. The table in 2.1 is read with these sides.
+* **Sentinels in a QUARANTINE wave:** a small cap on how many are alive at once (proposal: 2) and **more points per kill** (hardware note: triple points, 3x a unit of the same roster weight). Both are numbers in the waves table, tuned after a boot (11.1: the cap became one SPECIAL cap shared with the sword commanders, by difficulty).
+* **Chain sides:** contracts 1 to 14 (disc 1) COVENANT. 343 GUILTY SPARK, THE LIBRARY and WAR GAMES 3 FLOOD. TWO BETRAYALS, KEYES, WAR GAMES 4 and THE MAW QUARANTINE. KEYES has no sentinels, so its mix is Covenant and Flood. The table in 2.1 is read with these sides.
 * **Save:** the old 24 bit mask is not read (Q5), so the side order needs no migration. The HIGH SCORES row's 2 side bits keep their numbers for old rows; new rows store the new order. The side code of a row is mapped once in `ffr_unpack` with a test.
 * **Not this plan's work:** the sentinel beam is not drawn and its sound is wrong today. That fix needs an OpenCE trace of the sentinel beam weapon, its effect and its sound. It is sent to the lead to assign (her answer: "Lead assigns owner"). QUARANTINE waves can ship with sentinels at the low cap before that fix lands; their numbers are tuned after the beam shows.
 
@@ -263,12 +263,12 @@ Code: `src/firefight_waves.h` (`FF_SIDE_QUARANTINE`, the roster groups, `FF_SENT
 | 8 | SHUTTLE BAY | a50 | stealth elite (plasma rifle) | 7 | a50 carries the stealth elite |
 | 11 | SECURITY CENTRE | b30 | stealth elite (plasma rifle) | 6 | the Cartographer's security area |
 | 13 | CONTROL ROOM APPROACH | b40 | stealth elite (plasma rifle) | 7 | b40 carries the stealth elite |
-| 14 | WAR GAMES 2 | b30 | sword commander (count by difficulty) | 8 | her rule: the last contract of act 1; b30 carries the commander |
+| 14 | WAR GAMES 2 | b30 | sword commander (count by difficulty) | 8 |: the last contract of act 1; b30 carries the commander |
 | 22 | THE GENERATOR | c40 | sword commander (count by difficulty) | 7 | c40 has no stealth elite (asked for one): the commander instead, one wave early |
 | 23 | SHUTTLE BAY, FLOODED | d20 | Spec Ops elite (plasma rifle) | 6 | d20 carries Spec Ops elites |
 | 24 | THE CONTROL DECK | d20 | Spec Ops elite (needler) | 5 | |
-| 26 | ENGINE ROOM | d40 | Spec Ops elite (plasma rifle) | 5 | her pick |
-| 27 | THE LAST RUN | d40 | Spec Ops elite (plasma rifle) | 5 | her pick; the wave 8 sword commander of every QUARANTINE run falls back to the Spec Ops elite on d40 (the Maw has no commander) |
+| 26 | ENGINE ROOM | d40 | Spec Ops elite (plasma rifle) | 5 | chosen |
+| 27 | THE LAST RUN | d40 | Spec Ops elite (plasma rifle) | 5 | ; the wave 8 sword commander of every QUARANTINE run falls back to the Spec Ops elite on d40 (the Maw has no commander) |
 
   Hosts without special elites (a10, a30, LANDFALL / HIGH GROUND / GRAV LIFT FIELD by choice) have no guest. d20 (23, 24) has no commander either: its wave 8 sword guest is a Spec Ops plasma rifle elite.
 * **Tuned after a boot:** the free-play ranges, the contract shares, the cap and the guest waves.
@@ -304,20 +304,20 @@ Spots (centre in wu, radius; the verify pass moved 22 and 26 and widened 24):
 
 **Her answers:**
 
-* **Contract step = stars + level offset** (she confirmed; section 3.1 is corrected by the M1 patch). A 3 star contract at NORMAL plays like today's free play, a 4 star contract at LEGENDARY is the hardest (x1.5), and a 1 star contract at EASY is the easiest (x0.5).
-* **Rooms stay.** Her words: "Keep rooms. let there be multiple rooms for some maps. Arena can be a variety of sizes. Arena is mostly useful for open maps where we want to contain players. If a map is really small already, no need to contain." So M2 changes the arena model:
+* **Contract step = stars + level offset** (maintainers confirmed; section 3.1 is corrected by the M1 patch). A 3 star contract at NORMAL plays like today's free play, a 4 star contract at LEGENDARY is the hardest (x1.5), and a 1 star contract at EASY is the easiest (x0.5).
+* **Rooms stay.**: "Keep rooms. let there be multiple rooms for some maps. Arena can be a variety of sizes. Arena is mostly useful for open maps where we want to contain players. If a map is really small already, no need to contain." So M2 changes the arena model:
   * A contract's play area is the **connected floor** the bake's flood fill reaches from the start. It may join **several rooms** through doors and halls, up to a cell budget.
   * The **barrier is optional**. It is on for open ground (radius 18 to 22, as today), and **off** where the rooms' own walls already contain the fight. A contract row says which. Without a barrier, spawns, the weapon ring and the hunt use the joined floor, not a circle.
   * Arena size varies per contract. The spawn minimum distance (today a fixed 10 wu, `FFSP_NEAR_WU`) and the weapon ring scale with the area, in the bake **and in `level.c`** (the verify pass found the runtime never scales it).
   * The bake takes floor heights from the collision BSP inside buildings (b30b, c40_a3, d20_control, d40e: the render census misses floors there).
 * **INDEX VAULT: a fall into the shaft kills, as in the campaign.** The bots must keep off the edge; their move and cover picks get the arena's no-go cells.
-* **Halo 2 content in OUTPOST is not a secret** (her ruling 2026-10-25). The WAR GAMES maps, the Halo 2 converter and its notes are named openly in docs, README and commits.
+* **Halo 2 content in OUTPOST is not a secret** (2026-10-25). The WAR GAMES maps, the Halo 2 converter and its notes are named openly in docs, README and commits.
 
 ### 12.1 What M2 built (2026-10-25, agent-reviewed)
 
 * **The arena model** (`docs/archive/firefight/FIREFIGHT.md`, "The arena model and the contract pieces"). Each piece has its own radius and a `barrier` flag. The barrier is on for open ground and off for rooms. The floors come from the render census, or from the collision BSP for b30b, c40_a3, d20_control and d40e. The play area is the floor a flood fill reaches from the start, through doors and halls, up to 700 cells and 26 wu (30 wu for LIFEBOAT BAY, SHUTTLE BAY FLOODED and THE CONTROL DECK, whose floor ran a little past 26). Spawns, the weapon ring and the vehicle and drive spots all come from that area. A barrier-off piece must be closed in by its walls: the bake fails if joined floor goes on past the reach or the cell budget.
 * **Runtime (level.c).** The spawn minimum is now per piece (`near_dm`, 4 to 10 wu, scaled from the area). The ring is baked to the area: it is smaller in small rooms, and no ring spot lies outside the area. The barrier exists only where the flag is on. A rooms piece keeps its props inside its play area. The hunt and the spawn rotation already work on the baked spots, so they need no circle.
-* **INDEX VAULT.** c20's `fall_killer3` comes into the arena as a kill volume. The player dies in it, as the level's script kills him in the campaign. No wall is added. The bots' move and cover picks keep off the no-go cells over the shaft, and every walk (a follow, a revive walk, PUSH's chase) goes round the shaft's edge by side steps instead of over it. INDEX VAULT has no Warthog or drive spot (the vehicle code has no no-go test). The OpenCE fall rules (`biped_falling_damage`; the script's `damage_object`) and the campaign path are unchanged. A BOT that falls in is dead for good, not downed, so no bot goes down the shaft to revive it. **M3 (her ruling 2026-10-26): the fall is fatal for the player and he respawns dead, to be revived:** `firefight_kill_volumes` puts him back on his last safe ground (`okz_place`, as the kill floor of `outpost_killz.h` does) and kills him there, so he is downed where a friend can reach him; with no safe ground on record, or on a no-go cell, he is dead for good as before. Only INDEX VAULT has a kill volume today (b30's `shafta_killer` is in no baked piece).
+* **INDEX VAULT.** c20's `fall_killer3` comes into the arena as a kill volume. The player dies in it, as the level's script kills him in the campaign. No wall is added. The bots' move and cover picks keep off the no-go cells over the shaft, and every walk (a follow, a revive walk, PUSH's chase) goes round the shaft's edge by side steps instead of over it. INDEX VAULT has no Warthog or drive spot (the vehicle code has no no-go test). The OpenCE fall rules (`biped_falling_damage`; the script's `damage_object`) and the campaign path are unchanged. A BOT that falls in is dead for good, not downed, so no bot goes down the shaft to revive it. **M3 (2026-10-26): the fall is fatal for the player and he respawns dead, to be revived:** `firefight_kill_volumes` puts him back on his last safe ground (`okz_place`, as the kill floor of `outpost_killz.h` does) and kills him there, so he is downed where a friend can reach him; with no safe ground on record, or on a no-go cell, he is dead for good as before. Only INDEX VAULT has a kill volume today (b30's `shafta_killer` is in no baked piece).
 * **The 19 pieces are baked as contract-only** (`FF_PICK_CONTRACT`) **and are not resident rows**: `arena_bake.py` writes them to `tools/assets/outpost_arenas/<map>.bin` (repo data, 10 files, about 17 KB in all), `build_map.py stage_map` stages each as `<map>/arenas.bin`, and `level_firefight_contract_arena(n)` reads ONE piece into a 5.4 KB heap block that `level_firefight` frees at its exit (`src/firefight_arena_file.h`, host test `tests/firefight_arena_file_test.c`). Only the free-play four stay rows of `firefight_arenas.h`. The ARENA row and free play are unchanged. The four existing pieces re-bake to the same numbers. README unchanged: no free-play behaviour changes.
 
 | # | contract | barrier | spawn min (wu) | ring (wu) | note |
@@ -348,12 +348,12 @@ Spots (centre in wu, radius; the verify pass moved 22 and 26 and widened 24):
 
 ### 12.3 What M3 built (2026-10-26, host tested; the MISSIONS page and the hosting are not in this patch)
 
-* **The chain table** `src/outpost_chain.h` (`opc_contract_t`, 27 rows): level, place, host map, bsp, side (COVENANT, FLOOD, QUARANTINE: her order, section 11), stars, disc, the ARENA pick (the four free-play pieces and the SIM contracts) or `FF_PICK_CONTRACT` (a file piece), what a first clear unlocks. The linear rule (`opc_open`: contract n opens when n - 1 is cleared; `opc_playable`: also on its own disc), `opc_next`, `opc_of_pick`. The host test checks every non-SIM row against the baked piece (the resident rows and the arenas files: map, bsp, pick, name, contract number), her sides, the stars (never more than one down from the neighbour) and the unlocks. The old 8 x 3 table (`outpost_missions.h`) is untouched until the page that uses it is rewritten (the OUTPOST menu is being reworked by another session).
+* **The chain table** `src/outpost_chain.h` (`opc_contract_t`, 27 rows): level, place, host map, bsp, side (COVENANT, FLOOD, QUARANTINE: , section 11), stars, disc, the ARENA pick (the four free-play pieces and the SIM contracts) or `FF_PICK_CONTRACT` (a file piece), what a first clear unlocks. The linear rule (`opc_open`: contract n opens when n - 1 is cleared; `opc_playable`: also on its own disc), `opc_next`, `opc_of_pick`. The host test checks every non-SIM row against the baked piece (the resident rows and the arenas files: map, bsp, pick, name, contract number), her sides, the stars (never more than one down from the neighbour) and the unlocks. The old 8 x 3 table (`outpost_missions.h`) is untouched until the page that uses it is rewritten (the OUTPOST menu is being reworked by another session).
 * **QUARANTINE is a waves side (2026-10-27, section 11.1):** `opc_ff_side` maps it to `FF_SIDE_QUARANTINE` (the old third slot, value 2); the stand-in is gone.
 * **The four SIM contracts** are the story's (M4): WAR GAMES 1 is MIDSHIP (pick 14), 2 ZANZIBAR (13), 3 LOCKOUT (12), 4 IVORY TOWER (15); WAR GAMES 1 and 2 on the b30 host, 3 and 4 on c40. A SIM contract's piece of the host belongs to the Halo 2 stand-in work.
 * **Unlocks by contract** are the story's table (M4, [docs/archive/outpost/OUTPOST_STORY_M4.md](OUTPOST_STORY_M4.md) section 2): 19 people one a contract, the BASE at 5 (THE RUBBLE), the facility slot at 14 (WAR GAMES 2), CHIEF (SIM) at 27; the SIM contracts and 24 to 26 unlock nothing. One column of the table. The roster file still carries the old arena x side keys; the table here is the chain's.
 * **Save:** `HALOPOST` body 400..538: the cleared mask (27 bits), the best score of each contract and the step it was made at (`ops_chain_clear`: a first clear is told once, the higher score keeps its step). A file with 272 or 400 bytes used reads with an empty chain; a hostile value is clamped. The old 24 bit mask stays where it is (her Q5: not carried).
-* **A fatal fall respawns the player dead (her ruling 2026-10-26).** `firefight_kill_volumes` puts the player back on his last safe ground (`okz_place`, as the kill floor does) and kills him there, so a friend can revive him; with no safe ground, or on a no-go cell, he is dead for good. Only INDEX VAULT has a kill volume today.
-* **Proposed defaults, easy to change** (she is asked when she boots; each is one column of `opc_contracts`): QUARANTINE's fixed mix and the guests are the `mix` and `guest` columns (section 11.1).
+* **A fatal fall respawns the player dead (2026-10-26).** `firefight_kill_volumes` puts the player back on his last safe ground (`okz_place`, as the kill floor does) and kills him there, so a friend can revive him; with no safe ground, or on a no-go cell, he is dead for good. Only INDEX VAULT has a kill volume today.
+* **Proposed defaults, easy to change** (the tester is asked when she boots; each is one column of `opc_contracts`): QUARANTINE's fixed mix and the guests are the `mix` and `guest` columns (section 11.1).
 * **Hosting (M3 part 2):** `level_firefight_contract(controls, video, music, contract, level, record)` plays a contract on its own level with the chain's side, piece and step `ff_step_of(stars, level)`; the clear, the best score with its step, SUPPLY / EARNED and the unlock are written at the run's end (`ops_chain_clear`, `orun_award_unlock`); `ops_base_open` is also true once contract 5 (THE RUBBLE) is cleared. The calling surface for the menu is [docs/archive/outpost/OUTPOST_CHAIN_API.md](OUTPOST_CHAIN_API.md). `level.o` text + rodata +2.9 KB for it (the 27 row table about 2 KB).
 * **Not in this patch:** the MISSIONS/STORY list and card and the HIGH SCORES words (the menu rework), the per-contract story ids and texts (M4), the carnage report's contract line.

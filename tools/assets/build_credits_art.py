@@ -3,8 +3,8 @@
 
   python tools/assets/build_credits_art.py [--map d40] [--out assets_build/d40/credits_art.pak] [--preview DIR]
 
-Reads the user's own disc (HALO_XISO, FFMPEG for the Bink stills); nothing it writes is ever committed (assets_build is ignored). Twenty pictures in story
-order. Every picture COVERS the 640 x 480 screen (the user, 2026-10-22: "zoom them all in to fit and just scroll left to right or in and out"): a window with
+Reads the maintainer's own disc (HALO_XISO, FFMPEG for the Bink stills); nothing it writes is ever committed (assets_build is ignored). Twenty pictures in story
+order. Every picture COVERS the 640 x 480 screen (2026-10-22: "zoom them all in to fit and just scroll left to right or in and out"): a window with
 the screen's 4:3 shape moves over a crop of the source, a slow pan (a wide crop) or a slow zoom in / out, anything outside the window is simply not shown.
 The pack stores each crop as one PowerVR texture (512 x 512, 1024 x 512 or 1024 x 256: the crop stretched to the texture, a window is a fraction of it) and
 the two windows a picture moves between.

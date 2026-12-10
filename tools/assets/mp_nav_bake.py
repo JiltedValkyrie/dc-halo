@@ -1,6 +1,6 @@
 """MULTIPLAYER bot waypoint graph (docs/archive/multiplayer/MP_PORT_PLAN.md S4; tracker F15): mpnav.bin, read by src/mp_nav.h mp_nav_parse.
 
-DEPARTURE (bots: her ask; OpenCE has no bots and its AI paths over sbsp pathfinding surfaces the port does not export). PC side, from the map's
+DEPARTURE (bots: ; OpenCE has no bots and its AI paths over sbsp pathfinding surfaces the port does not export). PC side, from the map's
 collision (collision.bin, the solid-leaf tree tools/assets/arena_bake.py Coll reads): a flood fill over a square grid from every netgame point (the player
 starting locations, the netgame flags: teleporter ends, CTF / oddball / race spots, and the item spots), so a room reached only by a teleporter or holding
 only a pickup still gets nodes. A cell is a node when a body can stand there (standable: the cyborg's own footprint, not arena_bake's wider one); two cells link WALK when the floor steps at most STEP_UP and a chest-high
@@ -441,7 +441,7 @@ def _drop_nodes(nodes, out, dead):
 def prune_dead_ends(nodes, out, seeds=()):
     """(nodes, out, removed): removes the TRUE SINK pieces that are small and hold no seed. A sink is a strongly connected piece no link leaves (a pit a drop link falls into, a
     ledge with one way down); small = at most PRUNE_PIECE of the nodes; a seed is the nearest node of a start / flag / item point (`seeds`: the points), a piece that holds one stays.
-    Repeats while a piece goes (what only led into the pit is a sink then). Her b3 log: 17 of 24 'BOT stuck' rows at ONE spot, the bloodgulch red base: a drop link into the 2 x 2 wu pit under
+    Repeats while a piece goes (what only led into the pit is a sink then). b3 log: 17 of 24 'BOT stuck' rows at ONE spot, the bloodgulch red base: a drop link into the 2 x 2 wu pit under
     the flag pad (z -0.3, no way out, 'route 0/0 goal -1'). A big sink (the lowest deck of a map of one-way drops) and the spawn decks stay: Parity's review of the first version (a biggest-piece
     rule) took boardingaction from 723 to 84 nodes. Two guards: more than PRUNE_MAX of the nodes would go, or a point would end up further than NEAR_MAX from its nearest node: the graph is
     returned as it was (removed 0)."""

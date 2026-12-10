@@ -1,6 +1,6 @@
 # How the Halo HUD stays cheap on the Dreamcast
 
-Written for dc-mass (read only). Facts are from `src/hud.c`, `src/hud_game.c`, `src/font.c`, `src/glyph_pool.c`, `src/ta_guard.c`, `docs/PERF_NOTES.md` and her boot logs. MEASURED = from a serial log or PERF_NOTES. Everything else is read from code and marked.
+Written for dc-mass (read only). Facts are from `src/hud.c`, `src/hud_game.c`, `src/font.c`, `src/glyph_pool.c`, `src/ta_guard.c`, `docs/PERF_NOTES.md` and hardware boot logs. MEASURED = from a serial log or PERF_NOTES. Everything else is read from code and marked.
 
 ## 1. Draw calls, submit, batching
 

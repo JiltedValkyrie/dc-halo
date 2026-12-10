@@ -92,7 +92,7 @@ Until this exists, invite-only rows must say why they cannot join. That interim 
 | 5 | Private Flycast and BBA end-to-end test | Select a genuine compatible catalog row, join, load, move, fight, die/respawn, score and end/leave cleanly; both sides' logs and hashes. |
 | 6 | Additional profiles and polish | Dedicated hosts, more native slots, other versions/maps/modes, broker supplementation or modem only after separate budgets and evidence. |
 
-Checkpoint 1 and parser/provider development can run in parallel with clear ownership. Keep every commit mergeable, update the canonical tracker/index, push to this branch only, and verify the remote SHA. Do not treat the table as permission to publish a service or expose a test lobby publicly without owner approval.
+Checkpoint 1 and parser/provider development can run in parallel with clear ownership. Keep every commit mergeable, update the canonical tracker/index, push to this branch only, and verify the remote SHA. Do not treat the table as permission to publish a service or expose a test lobby publicly without .
 
 ## 5. Run tests and build the private test image
 

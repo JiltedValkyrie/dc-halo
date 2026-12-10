@@ -686,14 +686,14 @@ def model_xfar_file(map_id, key):
     return import_root(map_id) / key / f"{key.split('/')[-1]}_xfar.obj"
 
 
-# Hand cuts that exist under a map's import root but must NOT apply there yet: map id -> model keys. Her ruling 2026-10-30: a10's x10 cutscenes stay
+# Hand cuts that exist under a map's import root but must NOT apply there yet: map id -> model keys. 2026-10-30: a10's x10 cutscenes stay
 # byte-identical while a perf regression is investigated, so the red point light cut (c10's, also written to the flat a10 root) waits; the c10 copy
 # applies (c10's c_storage_large, approved 2026-10-30 and re-exported with fixed UVs, is released: its tag is on c10 only). A held key reads as
 # "no file" (model_overrides returns {} for every variant), whatever the manifest says. Remove a key to release it.
 HELD_CUTS = {"a10": frozenset({"scenery/red_point_light", "devices/door_small"})}   # door_small: a10's own door small is another model (2 shaders, cryo glass); held all the same
 
 
-# weld(values=True) for every model cut except on these maps: a10's models stay byte-identical (her ruling 2026-10-30, x10 perf regression hunt)
+# weld(values=True) for every model cut except on these maps: a10's models stay byte-identical (2026-10-30, x10 perf regression hunt)
 VALUE_WELD_OFF = frozenset({"a10"})
 
 

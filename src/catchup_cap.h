@@ -4,7 +4,7 @@
  *   enter  every frame of the last CATCHUP_HOLD_US (1 s) took more than CATCHUP_ENTER_US (100 ms, under 10 fps); one frame at or under it starts the second again;
  *   leave  CATCHUP_LEAVE_FRAMES (3) frames in a row under CATCHUP_LEAVE_US (50 ms); a frame between 50 and 100 ms holds the state.
  * At 30 fps (33 ms frames) it never leaves the full cap. A frame of CATCHUP_LOAD_US (1 s) or more is a load or a pause, not play: the counters start over, the state is kept (a level start calls
- * catchup_reset). CAMPAIGN (F-ONE-TICK, her rule 2026-12-07, DEPARTURE perf): 1 tick a frame (slow motion between 15 and 30 fps), the 2nd tick (the FLOOR) only while
+ * catchup_reset). CAMPAIGN (F-ONE-TICK, 2026-12-07, DEPARTURE perf): 1 tick a frame (slow motion between 15 and 30 fps), the 2nd tick (the FLOOR) only while
  * the frames are under 15 fps: on after one frame over FLOOR_ENTER_US (66.7 ms), off after FLOOR_LEAVE_FRAMES (3) in a row under FLOOR_LEAVE_US (60 ms); the halving above is
  * not used there (catchup_campaign_cap). Portable, no KOS: tests/test_catchup_cap.py compiles it with the host gcc and feeds synthetic frame times. Diagnostics read the fields only; gameplay reads catchup_cap(). */
 #ifndef CATCHUP_CAP_H

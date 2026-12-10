@@ -1,11 +1,11 @@
 #ifndef OUTPOST_ARMOUR_H
 #define OUTPOST_ARMOUR_H
 /* OUTPOST earned armour (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no tiers; docs/archive/outpost/OUTPOST.md 3.7). Portable C (host tested, tests/outpost_armour_test.c).
- * Nobody starts as a Spartan in armour: STORY PROGRESS unlocks the tier (her rule 2026-10-27: MARK V at C05, MARK VI at C15), it is never bought. The tier is derived from the MISSIONS chain mask
+ * Nobody starts as a Spartan in armour: STORY PROGRESS unlocks the tier (2026-10-27: MARK V at C05, MARK VI at C15), it is never bought. The tier is derived from the MISSIONS chain mask
  * (outpost_save.h ops_t.chain, contract n = bit n - 1), so it cannot get out of sync; EARNED (SUPPLY earned, never goes down) no longer gates armour.
  *   0 VOLUNTEER (start)               a LOW marine body, male or female (outpost_bodies.h class MARINE_M / MARINE_F; head by the TAG's HEAD ID)
  *   1 MARK V    (C05 THE RUBBLE)      female: the female Spartan cut; male: the Chief's low body; the player's colour
- *   2 MARK VI   (C15 THE SWAMP, the   male: the second armour model (the alternate player body path, level.c alt_chief_prepare); female: her hand cut of it (819 triangles,
+ *   2 MARK VI (C15 THE SWAMP, the male: the second armour model (the alternate player body path, level.c alt_chief_prepare); female: the hand cut of it (819 triangles,
  *               first disc 2 contract) outpost_mark_vi_f.py, plan Question F). Both Marks take the player's colour swatch.
  * Save compatibility: the HALOPOST tier byte is kept as a floor (oa_tier_for's `kept`): a save written under the old EARNED rule (150 / 900) is never demoted.
  * The bonuses of each tier are outpost_caps.h (OC_SRC_ARMOUR rows). A missing second armour model (no Halo 2 import) shows MARK V at most; the bonuses of the

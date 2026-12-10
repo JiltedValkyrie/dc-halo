@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Cutscene cards: the impostor atlases a map's baked scenes ask for, and nothing else (her ruling 2026-10-30).
+"""Cutscene cards: the impostor atlases a map's baked scenes ask for, and nothing else (2026-10-30).
 
   python tools/assets/cutscene_cards.py --map a10 [--assets DIR]
 
-Impostors are deprecated in gameplay, FIREFIGHT and OUTPOST (2026-10-29, docs/IMPOSTORS.md). Her ruling 2026-10-30, after x10's bridge
+Impostors are deprecated in gameplay, FIREFIGHT and OUTPOST (2026-10-29, docs/IMPOSTORS.md). 2026-10-30, after x10's bridge
 shot fell from 30 fps (b10) to ~19 when the editor's card rows became meshes: a cutscene card row draws its card again, exactly as b10.
 This step keeps, from the full bake (bake_impostors.py -> impostors.pak, never staged now), the rows of the models that a baked scene
 requests as a card, the same set the runtime asks for (src/level.c model_card_requested in a cutscene):

@@ -266,7 +266,7 @@ int scene_init(void) {
             steps[i].duration<=0 || steps[i].delay<=0) goto bad;
         for (int j=0;j<7;++j) if (!finite_float(steps[i].camera[j])) goto bad;
     }
-    if (steps[0].delay>2.0f) steps[0].delay=2.0f;   /* Halo: DCE DEPARTURE (her ask): the ring_loop script sleeps 200 ticks, 6.67 s, on every step (extract-menu-graphics.py); step 0 at 2 s, every lap 4.67 s shorter */
+    if (steps[0].delay>2.0f) steps[0].delay=2.0f;   /* Halo: DCE DEPARTURE: the ring_loop script sleeps 200 ticks, 6.67 s, on every step (extract-menu-graphics.py); step 0 at 2 s, every lap 4.67 s shorter */
     memcpy(start,current,sizeof(start));
     for (unsigned i=0;i<texture_count;++i) {
         uint32_t dim[2];
@@ -354,7 +354,7 @@ int scene_logo_ready(void) { return logo.data!=NULL; }
  * whole seconds (camera_scripting.c :283 camera_time = (short)ticks / 30). Angles are the point's, read with set_camera's convention as before. */
 static cam_observer_t title_obs;
 static uint64_t title_last;
-/* F-TITLE-PITCH (her ask 2026-11-03, Gouache GOOD; DEPARTURE from the ring_loop framing): the camera looks up this many degrees on every frame of the path, after the observer
+/* F-TITLE-PITCH (2026-11-03, Gouache GOOD; DEPARTURE from the ring_loop framing): the camera looks up this many degrees on every frame of the path, after the observer
  * (its commands and easing unchanged). The ring drops out from under the logo, the sun crosses fully in frame (3.5 s a lap, was 1.5 s half cut at the edge). 0: the Xbox's. */
 #ifndef TITLE_PITCH_DEG
 #define TITLE_PITCH_DEG 7

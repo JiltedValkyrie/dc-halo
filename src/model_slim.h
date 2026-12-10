@@ -1,4 +1,4 @@
-/* Gameplay-only model blobs (FEATURE_GAPS F85, her ruling 2026-10-31: "we don't use any other tiers for him in a30a or any gameplay in-game / corpse anymore", and the first person
+/* Gameplay-only model blobs (FEATURE_GAPS F85, 2026-10-31: "we don't use any other tiers for him in a30a or any gameplay in-game / corpse anymore", and the first person
  * hands at lod0 in every preset; their tag has one geometry, lod0 is our own cut, convert_models.py HAND_PART_CUTS). No SH4ZAM, no KOS: the pure rule shared by level.c load_model and the host test.
  *
  * A DCMD blob holds every detail tier of a hero model inside one file (convert_models.py HALO_LODS: the Chief's low, super low, medium, high, super high and the visor's tessellated

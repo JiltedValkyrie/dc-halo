@@ -1,5 +1,5 @@
-/* The lines of the credits roll (src/credits.h): ONE roll on every disc (her order 2026-11-27); only the two statements about the disc itself (the online disc's AGPL line and its source
- * pointer) depend on MP_CHUPATHINGY. First the Dreamcast port's own credits (the names the user gave, 2026-10-22), then Halo's credits as the
+/* The lines of the credits roll (src/credits.h): ONE roll on every disc (2026-11-27); only the two statements about the disc itself (the online disc's AGPL line and its source
+ * pointer) depend on MP_CHUPATHINGY. First the Dreamcast port's own credits (the names listed, 2026-10-22), then Halo's credits as the
  * original credits movie shows them (bink/credits.bik on the Xbox disc, attract_mode.c:222 game_end_credits_start), transcribed from its frames in order and
  * spelling, its one typo ("Addtional Voices:") included. Left out: the movie's closing "Bink Video (c)1997-2001 by RAD Game Tools, Inc." line (no Bink
  * video plays here). ASCII only (the HUD font). */
@@ -18,14 +18,14 @@
 #define B { CREDITS_BLANK, "" }
 
 const credits_line_t credits_lines[] = {
-    /* the top category: the game itself (her ruling 2026-11-02), then the port's own credits */
+    /* the top category: the game itself (2026-11-02), then the port's own credits */
     H("Halo: Dreamcast Evolved"), B,
     /* the Dreamcast port */
     H("Dreamcast Port"), N("Jilted Valkyrie"), B,
     H("Music"), N("Jilted Valkyrie"), N("Grimfel"), B,
     H("Dreamcast Server Hosting by"), N("Steven Lamb"), B,
     H("Testers"), N("Falco Girgis"), N("Sega Guru"), N("Esppiral"), B,
-    H("Contributors"), N("Steven Lamb"), N("CYPRESS"), B,   /* her order 2026-11-30: CYPRESS wrote no networking code (no "Networking" heading), Steven Lamb's code is still used (he keeps the hosting heading too) */
+    H("Contributors"), N("Steven Lamb"), N("CYPRESS"), B,   /* 2026-11-30: CYPRESS wrote no networking code (no "Networking" heading), Steven Lamb's code is still used (he keeps the hosting heading too) */
     H("Dreamcast Maths Library"), N("SH4ZAM by Falco Girgis"), B,
     H("Dreamcast SDK"), N("KallistiOS"), N("Megan Potter, Lawrence Sebald"), N("and the KallistiOS contributors"), B,
     H("Shadow Technique"), N("John Brooks"), N("World Series 2K2 renderer"), N("Used with permission"), B,
@@ -33,10 +33,10 @@ const credits_line_t credits_lines[] = {
 #if MW_DOSSIER_SAIRA   /* F-DOSSIER-SAIRA-DISC: the typeface lines ship with dossier_fonts.pak only. At 0 Saira is on no theme (FEET FIRST loads nothing, DOSSIER v2 is the Halo fonts), the pak is not on the disc; the credit returns with the flag */
     H("Typeface"), N("Saira Semi Condensed"), N("The Saira Project Authors"), B,
 #endif
-    H("Tools"), N("Blender"), B,   /* the tools behind a shipped asset only (Scholar's list, her 2026-11-13) */
-    H("Additional Staff"), N("The Claude Squad"), N("Lead, Senior, Junior, Parity,"), N("Scholar, Gouache, Cortana"), B,   /* the names she knows, comma rows wrapped to the 266 px column (her call 2026-11-13) */
+    H("Tools"), N("Blender"), B,   /* the tools behind a shipped asset only (Scholar's list, 2026-11-13) */
+    H("Additional Staff"), N("The Claude Squad"), N("Lead, Senior, Junior, Parity,"), N("Scholar, Gouache, Cortana"), B,   /* the names she knows, comma rows wrapped to the 266 px column (2026-11-13) */
     H("Special Thank You"), N("Coffee"), B, B, B,   /* the names above are credited once, where they worked (2026-11-13) */
-    /* Halo: Combat Evolved (credits.bik): the second category, the original team (her ruling 2026-11-02) */
+    /* Halo: Combat Evolved (credits.bik): the second category, the original team (2026-11-02) */
     H("Halo: Combat Evolved"), N("The Original Halo Team"), B,
     H("Project Lead"), N("Jason Jones"), B,
     H("Lead Producer"), N("Hamilton Chu"), B,
@@ -102,7 +102,7 @@ const credits_line_t credits_lines[] = {
     N("SH4ZAM"), N("(c) 2025, 2026 Falco Girgis"), N("and SH4ZAM Contributors, MIT License"), B,
     N("mkdcdisc"), N("(c) 2022-2026 Simulant"), N("and contributors, MIT License"), B,   /* one line "... Simulant and contributors" is 279 px, the column 266 */
     N("newlib"), N("BSD-style notices"), B,
-    N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),   /* one library credit (her order 2026-11-27: SH4DOW-DC is part of SH4DER-PVR, no line of its own) */
+    N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),   /* one library credit (2026-11-27: SH4DOW-DC is part of SH4DER-PVR, no line of its own) */
 #if DCE_LICENSES_TXT
     N("Attribution licence, text on the disc"),
 #endif
@@ -110,7 +110,7 @@ const credits_line_t credits_lines[] = {
 #if MW_DOSSIER_SAIRA   /* F-DOSSIER-SAIRA-DISC: the typeface licence rolls only when the typeface ships (see the Typeface block above) */
     N("Saira Semi Condensed"), N("(c) 2016 The Saira Project Authors"), N("SIL Open Font License 1.1"), B,
 #endif
-    N("Mbed TLS"), N("The Mbed TLS Contributors"), N("Apache License 2.0"), B,   /* the same roll on every disc (her order 2026-11-27: consistent, not separate): the networking libraries are named on the campaign discs too */
+    N("Mbed TLS"), N("The Mbed TLS Contributors"), N("Apache License 2.0"), B,   /* the same roll on every disc (2026-11-27: consistent, not separate): the networking libraries are named on the campaign discs too */
     N("Monocypher"), N("(c) 2017-2020 Loup Vaillant"), N("BSD 2-Clause License"), B,   /* holder: monocypher.c:14 */
     N("KCP"), N("(c) 2017 Lin Wei"), N("MIT License"), B,
     N("OpenCE, ChupathingyCE"), N("GNU AGPL 3.0, GNU GPL 3.0"),

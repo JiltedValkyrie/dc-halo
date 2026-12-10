@@ -1247,7 +1247,7 @@ def main(argv=None):
         for r in roots:
             music = os.path.join(r, 'docs', 'music')
             if od == music or od.startswith(music + os.sep):
-                continue  # the bonus sheet music lives in docs/music/sheets (her request, 2026-10-26)
+                continue  # the bonus sheet music lives in docs/music/sheets (2026-10-26)
             if od == r or od.startswith(r + os.sep):
                 print('ERROR: --out-dir %s is inside the repo %s; refused (only docs/music/ is allowed)' % (a.out_dir, r))
                 return 1

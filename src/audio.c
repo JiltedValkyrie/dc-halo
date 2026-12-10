@@ -47,7 +47,7 @@ static int player_paused;   /* audio_player_pause: the stream is stopped, pump l
 static sfxhnd_t effects[3];
 
 /* The tracks of the one stream. 0 is the title music (assets_build/menu/music.dat, both discs); 1.. are the viewer's songs (menu/gallery_*.dcm,
- * tools/extract-gallery-music.py; 2-4 the user's picks of 2026-10-23), each present only when the disc has it. */
+ * tools/extract-gallery-music.py; 2-4 picks of 2026-10-23), each present only when the disc has it. */
 #define TRACKS 6
 static const struct { const char *name, *path; } tracks[TRACKS] = {
     { "TITLE THEME", "/cd/music.dat" },

@@ -1,4 +1,4 @@
-# Rarely heard sound permutations cut (her ruling 2026-10-30)
+# Rarely heard sound permutations cut (2026-10-30)
 
 Generated from `assets_build/<map>/sfx/perm_cuts.json` (tools/assets/sfx_areas.py `PERM_CUT_MAPS`, `PERM_CUT_CLASSES`). On a30, b40 and c40 every sound of the classes projectile impact, projectile detonation, weapon fire, object / particle / slow particle impacts keeps its first 3 permutations (OpenCE's own order) and drops the rest: every distinct sound stays, only extra variants of the same sound go. Dialogue, music, HUD, device and ambience sounds are untouched. c10 was tried and left uncut: its quality steps went 13 -> 12 (the greedy fit took a larger higher priority step instead of two smaller ones). AICA RAM is a hardware limit, so the cut applies in every PLAY_MODE. KB = the dropped clips' size in the map's sfx pak at its current rates (what leaves the disc; the AICA saving is the part of it a BSP pins or preloads).
 

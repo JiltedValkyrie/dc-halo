@@ -1,13 +1,13 @@
 #ifndef RAM32_H
 #define RAM32_H
-/* 32 MB RAM mod: two load-time caps lifted when the console really has 32 MB (her ruling 2026-10-26: automatic, no settings row,
+/* 32 MB RAM mod: two load-time caps lifted when the console really has 32 MB (2026-10-26: automatic, no settings row,
  * no save byte). Detection is KallistiOS's own: kernel/arch/dreamcast/kernel/startup.S probes the mirror of the second 16 MB
  * at power-on and stores __arch_mem_top; arch.h HW_MEMSIZE (_arch_mem_top - 0x8c000000) is then 16 MB or 32 MB at run time
  * (our sh-elf-gcc predefines __KOS_GCC_PATCHLEVEL__ 2025062800, so _arch_mem_top is that variable, not the 0x8d000000 constant).
  * The game never touches an address itself: the extra RAM reaches it through malloc (mm_sbrk grows to _arch_mem_top). On a stock
  * console HW_MEMSIZE is 16 MB, ram32_active is 0 and every cap below is exactly the stock value.
  * Pure: the caller passes the total (level.c / sfx.c pass HW_MEMSIZE), so tests/ram32_test.c runs it on the host.
- * Not lifted (her rulings): CHIEF2_TIER_MAX, the VRAM caps (8 MB VRAM is the same on a mod), AICA pool, the baked paks. */
+ * Not lifted: CHIEF2_TIER_MAX, the VRAM caps (8 MB VRAM is the same on a mod), AICA pool, the baked paks. */
 #include <stdint.h>
 
 #define RAM32_MIN_BYTES (24u << 20)   /* between the two real sizes: 16 MB stock, 32 MB mod */

@@ -1,6 +1,6 @@
 # Button label audit (2026-10-24)
 
-The user's request: every place the game names a button must follow the player's controller / keyboard + mouse preference and their own bindings (REMAP CONTROLS), and
+: every place the game names a button must follow the player's controller / keyboard + mouse preference and their own bindings (REMAP CONTROLS), and
 the BUTTON GUIDE page must match what they put. This is the audit, what was changed and what is left for a decision.
 
 ## What names a button, and what it reads
@@ -20,7 +20,7 @@ the BUTTON GUIDE page must match what they put. This is the audit, what was chan
 
 1. **Keyboard + mouse menus.** With CONTROL SCHEME = KEYBOARD + MOUSE, the menu footers still draw the pad's A / B / L / R chips and the title says PRESS START.
    Proposal: when that scheme is chosen, draw the chips as key plates (ENTER, ESC, Q, E, UP/DN, LR) and say PRESS ENTER; one flag set from `menu_t.controls.scheme`.
-   The gallery panel hints would follow with a small helper. Not done: it changes every page's footer, so it wants her yes.
+   The gallery panel hints would follow with a small helper. Not done: it changes every page's footer, so it wants .
 2. **DUAL STICK on a pad without a second stick.** The BUTTON GUIDE and REMAP keep showing the DUAL STICK map (documented, `CONTROLS.md`), while play uses CLASSIC.
    Proposal: a one line note on the guide ("no 2nd stick: playing as CLASSIC") instead of a second table. Not done.
 3. **Keyboard beside a pad.** A plugged keyboard and mouse work beside every pad scheme with OpenCE's defaults; the guide lists the pad map only. Proposal: a short

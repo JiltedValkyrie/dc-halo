@@ -3,13 +3,13 @@ r"""Import the DC EVOLVED songs of the DISCOGRAPHY menu (src/discography.h) into
 
   python tools/import-discography.py [--output assets_build/menu] [--rate 32000] [--only no_god]
 
-Each song's source is ONE WAV file (any rate, stereo or mono, PCM16 or float: ffmpeg decodes it). It is tracked in import/music (her songs, like the OUTPOST
+Each song's source is ONE WAV file (any rate, stereo or mono, PCM16 or float: ffmpeg decodes it). It is tracked in import/music (original songs, like the OUTPOST
 ones, so a clean clone builds it); an optional config key overrides it with a full path: config/config.local (git-ignored) or an environment variable of the same
 name, the way HALO_XISO and HALO2_XISO do:
 
   DISCOGRAPHY_NO_GOD         No God Amongst Men (Grimfel), default import/music/No God Amongst Men - Grimfel.wav
 
-Svet Sinteze and AnniH8tion left the game on 2026-10-27 (her ruling: OUTPOST's fights play her own songs, tools/assets/outpost_music.py, which also makes the OUTPOST album).
+Svet Sinteze and AnniH8tion left the game on 2026-10-27 (OUTPOST's fights play her own songs, tools/assets/outpost_music.py, which also makes the OUTPOST album).
 
 Output: dce_no_god_amongst_men.dcm, PCM16 stereo at RATE (32000 Hz, the lead's call 2026-10-24: 24.9 MB), the whole file loops (loop byte 0), the payload on a disc
 sector. It goes in the disc root of disc 2 next to music.dat (tools/stage_discs.py ROOT_ONE_DISC, tools/disc_sort.py ROOT_STREAMS); FIREFIGHT's fight copy is made from it by

@@ -1,6 +1,6 @@
 # F-LANG-TABLE: the player-visible text by language
 
-Her order 2026-11-13 (via Lead; issue #327): language pick, PT-BR first, full menu localisation and subtitles. Design D (Lead 2026-11-13, replaces the
+2026-11-13 (via Lead; issue #327): language pick, PT-BR first, full menu localisation and subtitles. Design D (Lead 2026-11-13, replaces the
 T(STR_id) table of phase 1 patches A / B): the English literals stay at their sites, the menu asks for the text where it draws it. English output is
 byte for byte the old one; no PT text, no menu row, no HUD font change yet.
 
@@ -45,12 +45,12 @@ byte for byte the old one; no PT text, no menu row, no HUD font change yet.
   2,048 KB free (`LANG_RAM_FLOOR`); refused: English text, one line `LANG: lang_ru.bin not loaded (..)`, not asked again until the close.
   Pause fonts refused (the Halo fonts have no Cyrillic): no table, English text.
 - The menu / pause pak follows the language (`lang_dossier_pak`): Russian `dossier_fonts_ru.pak` (by CP1251 byte), else `dossier_fonts.pak`.
-  The title swaps it when LANGUAGE changes. LANGUAGE shows only off a level (`!campaign_active`, her order 2026-11-13): no switch in game.
+  The title swaps it when LANGUAGE changes. LANGUAGE shows only off a level (`!campaign_active`, 2026-11-13): no switch in game.
 - Names in themselves in both paks: Latin-1 0x80..0x85 hold Р У С К И Й (РУССКИЙ), CP1251 0x80 holds the Ê of PORTUGUÊS (`lang_name`).
 - Exo 2 at 17 / 15 / 11 px beside Saira 17 / 14 / 11: x-height equal on all rows, cap equal at 14 / 11; at 17 px the hinted cap is 13 to 12.
 - Cost: RU menu +49.6 KB (table), pak 39.2 KB (Latin 42.5); RU pause +49.6 + 39.2 KB; gameplay resident 0; VRAM 40 KB as Latin; disc +88 KB.
 
-## SETTINGS rows (patch S, her go 2026-11-13; Lead call: hidden on an English-only disc)
+## SETTINGS rows (patch S, 2026-11-13; Lead call: hidden on an English-only disc)
 
 - `lang_offered` (a bit per `lang_t` the disc has a table for, English always) and `lang_subtitle_data` (baked subtitles on the disc) decide the
   rows. LANGUAGE shows past English only; SUBTITLES shows past English or with subtitle data. Both first on the hub (`SROW_LANGUAGE`,

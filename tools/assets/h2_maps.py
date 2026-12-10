@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every Halo 2 map the build reads, pulled from the user's own disc (HALO2_XISO) into the ignored export cache export/h2/maps/.
+"""Every Halo 2 map the build reads, pulled from the maintainer's own disc (HALO2_XISO) into the ignored export cache export/h2/maps/.
 
   python tools/assets/h2_maps.py            extract what is missing (idempotent: a map already there is left alone), then convert what is missing
   python tools/assets/h2_maps.py --check    list what is missing, extract nothing (exit 1 when any)

@@ -1,4 +1,4 @@
-/* MULTIPLAYER vehicles: which of a map's vehicle placements a match places (F15.v, her b3 item 13; Lead 2026-11-03: bake every placement, the runtime places the variant's
+/* MULTIPLAYER vehicles: which of a map's vehicle placements a match places (F15.v, b3 item 13; Lead 2026-11-03: bake every placement, the runtime places the variant's
  * set). MP ELF only (level.c vehicle_models_load / vehicles_reconcile through MP_VEH_OK). Pure, host tested by tests/mp_vehicles_test.c. OpenCE, CONFIRMED:
  * - objects/object_types.c:1180-1240 object_types_place_all: a vehicle placement is made only when game_engine_vehicle_placement_allowed says so (the Custom Edition
  *   placement flags, port/linux/game/custom_edition_objects.c:113-120, apply to CE cache tags only: the Xbox maps never read them).
@@ -8,7 +8,7 @@
  * - :7548-7588 game_engine_variant_vehicle_type: the matg multiplayer vehicles (0 warthog, 1 ghost, 2 scorpion), else by the tag name (rwarthog / rocket, banshee,
  *   turret, warthog, ghost, scorpion, in that order). ADAPTATION: the name rule only (the matg block is not baked); on the CE maps the two agree
  *   (vehicles\warthog\warthog, vehicles\ghost\ghost_mp, vehicles\scorpion\scorpion_mp; matg multiplayer vehicles the same three, ISO 2026-11-03).
- * - :6058 / :6094: Slayer and Team Slayer's built-in vehicle set is the warthog. DEPARTURE (user 2026-11-05, F-NET-VEH-ALL): mp_type_variant makes it the Default set, all 8 placements on Blood Gulch and Sidewinder. */
+ * -:6058 /:6094: Slayer and Team Slayer's built-in vehicle set is the warthog. DEPARTURE (2026-11-05, F-NET-VEH-ALL): mp_type_variant makes it the Default set, all 8 placements on Blood Gulch and Sidewinder. */
 #ifndef DCE_MP_VEHICLES_H
 #define DCE_MP_VEHICLES_H
 

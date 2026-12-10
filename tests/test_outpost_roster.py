@@ -20,7 +20,7 @@ def read(path):
     return (ROOT / path).read_text(encoding="utf-8")
 
 
-PLAN = read("docs/archive/outpost/OUTPOST.md")
+PLAN = read("docs/archive/outpost/OUTPOST.md") if (ROOT / "docs/archive/outpost/OUTPOST.md").exists() else ""
 ARENA_WORDS = {"LANDFALL": "LANDFALL", "SALT PAN": "SALT_PAN", "KESTREL YARD": "KESTREL_YARD", "VARGA RING": "VARGA_RING", "LOW CAIRN": "LOW_CAIRN", "DEAD LIGHT": "DEAD_LIGHT",
                "PURGATORY": "PURGATORY", "TERMINUS": "TERMINUS"}
 WEAPON_WORDS = {"AR": "RIFLE", "shotgun": "SHOTGUN", "SMG-class": "PLASMA_RIFLE", "sniper": "SNIPER", "pistol": "PISTOL", "rocket": "ROCKET"}
@@ -113,6 +113,7 @@ class Rows(unittest.TestCase):
         self.assertIn("Tamsin Ouko", card["REEF"]["strings"]["full"])
 
 
+@unittest.skipUnless(PLAN, "docs/archive is git-ignored")
 class PlanTables(unittest.TestCase):
     """The data is the plan's: parse both tables out of docs/archive/outpost/OUTPOST.md."""
 

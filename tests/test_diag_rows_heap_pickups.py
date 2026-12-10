@@ -49,7 +49,7 @@ class DiagRowTests(unittest.TestCase):
         self.assertIn("campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0);   /* FALL row", LEVEL)
         verbose = "#if SERIAL_VERBOSE" + chr(10)
         self.assertIn(verbose + "/* CONTROL NEAR", LEVEL)
-        self.assertIn(verbose + "/* FALL (her c10 fall", LEVEL)
+        self.assertIn(verbose + "/* FALL (c10 fall", LEVEL)
         self.assertIn(verbose + "                fall_watch(name,feet,grounded,", LEVEL)
         self.assertIn(verbose + "    control_near_rows(centre);" + chr(10) + "#endif", LEVEL)
 

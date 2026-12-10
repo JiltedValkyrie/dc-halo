@@ -55,6 +55,8 @@ class Converter(unittest.TestCase):
             self.assertIn(key, text)
 
     def test_listed_as_character_cuts(self):
+        if not (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").exists():
+            self.skipTest("docs/archive is git-ignored")
         doc = (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         for tag, (name, _maps, tris, before) in FORMS.items():
             rows = [l for l in doc.splitlines() if l.startswith("| `" + tag.split("#")[0] + "` |")]

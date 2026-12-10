@@ -97,7 +97,7 @@ LABELS = {
     "DC_OUT": "Output folder",
 }
 L = "python launcher/launcher.py"   # how the steps are typed in the terminal (dc-halo.bat <step> does the same)
-# #316 (her order 2026-11-12): no bake-effort choice; every build bakes all maps at once (build-game.ps1 -BakeEffort 0, its default), and the Cores setting
+# #316 (2026-11-12): no bake-effort choice; every build bakes all maps at once (build-game.ps1 -BakeEffort 0, its default), and the Cores setting
 # (BAKE_RESERVE_THREADS, #314) is the only throttle. An old BAKE_EFFORT line in config.local is ignored.
 RELEASE = ROOT / "tools" / "release_build.py"   # the release path: image arguments and gates (docs/BUILD.md "Release path")
 
@@ -139,14 +139,14 @@ def build_venv_python():
 def build_python():
     venv = build_venv_python()
     return str(venv) if venv.is_file() else sys.executable
-# Updates (the user, 2026-10-26): opt-in, a plain `git fetch` of main only, a badge, and an Update that never discards anything.
+# Updates (2026-10-26): opt-in, a plain `git fetch` of main only, a badge, and an Update that never discards anything.
 UPDATE_URL = "https://github.com/JiltedValkyrie/dc-halo.git"
 UPDATE_BRANCH = "main"
 UPDATE_EVERY = 24 * 60 * 60   # seconds between two automatic checks (a launcher start always checks once)
 UPDATE_KEYS = ("UPDATE_CHECK", "UPDATE_LAST")   # in config.local, not in KEYS: not paths, no settings row, no doctor line
 EMULATORS = ("flycast", "demul")   # Flycast first: it is the default pick
 EMU_CHOICES = (*EMULATORS, "ask")   # EMU in config.local; "ask" asks which one at every Play
-# How the player runs the game: what the build makes for each (the words are the user's own).
+# How the player runs the game: what the build makes for each (the words are the maintainer's own).
 MODES = ("emulator", "gdemu", "gdrom", "build")
 MODE_NAMES = {"emulator": "Emulator", "gdemu": "GDemu", "gdrom": "GD-ROM (CD-R)", "build": "Just build"}
 MODE_TEXT = {"emulator": "creates a single image, no disc swap",
@@ -160,7 +160,7 @@ CONTENT_NAMES = {"campaign": "Campaign + Outpost", "multiplayer": "Multiplayer",
 CONTENT_TEXT = {"campaign": "the campaign, OUTPOST and FIREFIGHT: about 1,250 MB, or 2 CD-Rs",
                 "multiplayer": "multiplayer only: about 300 MB, or 1 CD-R",
                 "both": "both halves: about 1,550 MB, or 3 CD-Rs"}
-# Images with the MULTIPLAYER half are Parity test images until she approves MULTIPLAYER (tools/build_number.py MP_APPROVED, mk/mp.mk mp-disc).
+# Images with the MULTIPLAYER half are Parity test images until approved MULTIPLAYER (tools/build_number.py MP_APPROVED, mk/mp.mk mp-disc).
 MP_APPROVED = False
 # BOTH as ONE single image (tracker F15.exec): the campaign ELF boots, MULTIPLAYER hops to the MP ELF on the same image (build-game.ps1 -Content both).
 FULL_IMAGE_READY = True
@@ -734,7 +734,7 @@ def missing_tools(cfg):
 
 
 def registry_path(read=None):
-    """PATH as a new window would get it: the machine's, then the user's (each from the registry, %VARS% expanded); '' off Windows."""
+    """PATH as a new window would get it: the machine's, then the maintainer's (each from the registry, %VARS% expanded); '' off Windows."""
     if read is None:
         if os.name != "nt":
             return ""
@@ -904,7 +904,7 @@ def install_flycast_build(dest, ask=input, run=subprocess.call):
 
 
 def offer_flycast_bios(exe, cfg, ask=input):
-    """Offer to COPY the user's own Dreamcast boot ROM into Flycast's data/ (never moves, never overwrites)."""
+    """Offer to COPY the maintainer's own Dreamcast boot ROM into Flycast's data/ (never moves, never overwrites)."""
     exe = Path(exe)
     if flycast_bios(exe):
         return None
@@ -1288,7 +1288,7 @@ def bake_limits():
 
 
 def cap_cores(say=print):
-    """#314 (her b5 report: "I set it to 28 cores and it used all 32"): the Cores number is the most logical cores the WHOLE build may use. Only the bake
+    """#314 (b5 report: "I set it to 28 cores and it used all 32"): the Cores number is the most logical cores the WHOLE build may use. Only the bake
     tools pinned themselves (bake_limits.apply); the launcher's own steps (Halo 2 map preparation, menu audio / graphics), build-game.ps1's other children,
     make, the compilers and ffmpeg ran on every core. The launcher pins its own process to the first <budget> cores before the first step: every process
     a step starts inherits that mask from its creation (no race). Returns the budget."""
@@ -1335,7 +1335,7 @@ def fresh_deps():
 
 def ensure_fresh_deps(cfg, say=print):
     """Clone / fetch the public source a build of this content needs (tools/fresh_deps.py ensure); RuntimeError with the fix when something is still
-    missing, before the first long step (her b5 log: the OpenCE pinned commit stopped Build after the whole campaign compile, #313)."""
+    missing, before the first long step (b5 log: the OpenCE pinned commit stopped Build after the whole campaign compile, #313)."""
     left = fresh_deps().ensure(build_content(cfg), say=lambda t: say(t + "\n"))
     if left:
         raise RuntimeError("; ".join(f"{name}: {why}. Fix: {fix}" for name, why, fix in left))

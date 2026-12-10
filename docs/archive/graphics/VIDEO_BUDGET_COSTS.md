@@ -2,7 +2,7 @@
 
 Numbers for the tracker row F-VIDEO-BUDGET (video options gated by RAM / VRAM). Every cell says where it comes from: **LOG** (her serial log, measured), **CODE** (constant read from `src/`, exact), **BAKE** (summed from the baked `assets_build/<map>/bitmaps.json`, upper bound of what a switch can save), **EST** (estimate, marked), **BOOT** (cell that needs a new boot log from her). Nothing here was booted by us.
 
-Logs used: `dc-halo-logs` 20261031 b11, b12, b14, b15, b17 (640x480 AA 2X) and 20261101 b3-2350 (640x480 AA off, SHADERS_TEST image). No log line prints the QUALITY preset name. b3's gameplay shows AA off with DYNAMIC draw distance running (DYNSTEP rows), which no preset has (Performance is a fixed 30 % and AA off; Balanced has DYNAMIC and AA 2X), so her b3 mix was CUSTOM (Balanced with AA off), not a preset. Her b11 to b17 boots were AA 2X, so Balanced / Fidelity (not told apart by the logs). Extraction script: scratch `proof/cost_extract.py` (reads `LOADRAM`, `VRAM LEDGER`, `HEAP after load`, `PVR:` lines).
+Logs used: `dc-halo-logs` 20261031 b11, b12, b14, b15, b17 (640x480 AA 2X) and 20261101 b3-2350 (640x480 AA off, SHADERS_TEST image). No log line prints the QUALITY preset name. b3's gameplay shows AA off with DYNAMIC draw distance running (DYNSTEP rows), which no preset has (Performance is a fixed 30 % and AA off; Balanced has DYNAMIC and AA 2X), so b3 mix was CUSTOM (Balanced with AA off), not a preset. b11 to b17 boots were AA 2X, so Balanced / Fidelity (not told apart by the logs). Extraction script: scratch `proof/cost_extract.py` (reads `LOADRAM`, `VRAM LEDGER`, `HEAP after load`, `PVR:` lines).
 
 ## Settings rule (Lead, 2026-11-02)
 
@@ -112,7 +112,7 @@ The presets change resolution and AA (section 1) and these loads. Per-map sums o
 | d20 | 54 KB | 112 KB | 1,923 KB |
 | d40 | 80 KB | 216 KB | 3,618 KB |
 
-Performance (bump off, detail 9 m, texcap 128 px actors + landscape, wall shine off, armour detail off) can save at most the bump column plus whatever texcap and shine drop; the ledger above already shows the fit pass reaching the reserve at Balanced, so the saving shows up as **fewer dropped mips** (`fit levels`), not as extra free VRAM. Xtreme (detail 73 m, bump 73 m, shine real) can only be afforded at 320x240 (the preset recommends it); the 640x480 XTREME mix is BOOT. Real per-preset ledger rows (free VRAM, fit levels saved, heap) at 320x240 and 768x480 need her boot logs: **BOOT**.
+Performance (bump off, detail 9 m, texcap 128 px actors + landscape, wall shine off, armour detail off) can save at most the bump column plus whatever texcap and shine drop; the ledger above already shows the fit pass reaching the reserve at Balanced, so the saving shows up as **fewer dropped mips** (`fit levels`), not as extra free VRAM. Xtreme (detail 73 m, bump 73 m, shine real) can only be afforded at 320x240 (the preset recommends it); the 640x480 XTREME mix is BOOT. Real per-preset ledger rows (free VRAM, fit levels saved, heap) at 320x240 and 768x480 need hardware boot logs: **BOOT**.
 
 ## 5. Console RAM 16 vs 32 MB
 
@@ -122,9 +122,9 @@ All heap numbers above are a stock 16 MB console. The 32 MB mod only raises caps
 
 Tightest measured margin: **a30 (453 to 463 KB free against 448 KB reserve; 3 to 15 KB)**, **b30a 451 KB (3 KB)**. For a fixed per-console limit this means, at 640x480: SNOW LOW / HIGH (2 / 4 KB VRAM) and GRASS SOFT (2.5 KB) fit only by 1 to 2 fit-pass mips; GRASS PT-SHARP (131 KB, or 262 KB with AA 2X) does not fit on a30 without fit-pass drops; shadow volumes add the same bin. Max VRAM extras at 640x480 AA off on a30: SNOW HIGH 4 KB + GRASS SOFT 2.5 KB = 6.5 KB VRAM + 4,752 B RAM, within the 3 to 15 KB margin only on a30_b; with AA 2X it is 14 KB tighter before any extra. These are the numbers for the hard blocks.
 
-## 7. Cells that need her boot logs (BOOT list)
+## 7. Cells that need hardware boot logs (BOOT list)
 
-All cells below: **BOOT, her log**. No more work on them until a log arrives. Items 2-4 Parity may fill from the b5 boot (the `VIDEO preset=` row is already in b5 code, 169 B).
+All cells below: **BOOT, hardware log**. No more work on them until a log arrives. Items 2-4 Parity may fill from the b5 boot (the `VIDEO preset=` row is already in b5 code, 169 B).
 
 1. QUALITY preset name printed in the serial log (add a one-line `VIDEO preset=` row at level load; then every row above can name its preset).
 2. 320x240 AA off / 2X and 768x480: `PVR:` line, end-of-load ledger, heap, on a30_a, a30_b, b30a, c40, a10a. **b30a 320x240 AA 2X CUSTOM DYNAMIC: filled** (b5, Flycast, section 2; `PVR:` line not given, still BOOT). Rest open. Every new cell needs the full settings label (rule at top).

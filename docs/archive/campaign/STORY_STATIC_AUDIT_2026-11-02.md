@@ -2,7 +2,7 @@
 
 Method: baked scripts.json decoded, win chain + hard gates + loss paths + missing cutscene statements per map. Audit-text claims not all checked against src (allegiance claim retracted: port has the counter, gameplay.c:144-225). Junior tools/story_walk.py: all 10 maps 0 unwoken, 0 dangling, 0 uncalled (waits not checked).
 
-| Map | Win chain | Hard gates (no timeout) | Risks for her boot |
+| Map | Win chain | Hard gates (no timeout) | Risks for hardware boot |
 |---|---|---|---|
 | a50 | serial volumes -> control_migration -> prison -> captain rescued -> control revisited -> extraction switch -> hangar -> cutscene -> game_won | control_covenant living 0 twice, prison_cell_d_covenant 0, extraction device 0x41 pressable, Keyes alive (loss if dead after rescue) | Hunter fixes, kill-ability of all control units |
 | b30 | beach -> shaftB switch -> shaftA map switch -> shaftA entrance -> extraction Pelican hover -> board p-riderlf/rf -> exit cutscene | 2 switch presses, boarding hovering Pelican | boarding at hover height, Hunters, shaftA entrance after teleport |

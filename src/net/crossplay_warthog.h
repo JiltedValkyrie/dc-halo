@@ -1,4 +1,4 @@
-/* The console game list of the Chupathingy service (its author's format, 2026-11-19; her call: we do what it says). One plain HTTP GET, no TLS, no certificate, no clock:
+/* The console game list of the Chupathingy service (its author's format, 2026-11-19;: we do what it says). One plain HTTP GET, no TLS, no certificate, no clock:
  *   GET http://WARTHOG_LIST_HOST/v1/console/games
  *   warthog-list 1 N          the format's version (1) and the number of game lines
  *   <game line> x N           tab separated, lines end with \n only, ASCII, at most 255 bytes a line, at most 64 games

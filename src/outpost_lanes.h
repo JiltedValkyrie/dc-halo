@@ -1,6 +1,6 @@
 #ifndef OUTPOST_LANES_H
 #define OUTPOST_LANES_H
-/* OUTPOST / FIREFIGHT spawn lanes (her request 2026-10-26: "to prevent spawn camping enemies, have the enemies start outside the barrier and come in. Once in from the other side they
+/* OUTPOST / FIREFIGHT spawn lanes (2026-10-26: "to prevent spawn camping enemies, have the enemies start outside the barrier and come in. Once in from the other side they
  * can't get back out ... if the player gets out, spawn them back inside after 5 seconds ... if an enemy stays outside for too long, kill it (except the initial spawn)").
  *
  * Halo: DCE DEPARTURE throughout: OpenCE has no FIREFIGHT. The one OpenCE rule kept is 'spawn away from the player' (firefight_spawn.h ffsp_pick, which picks among the lanes as it
@@ -31,7 +31,7 @@
 #define FFSR_OUT_S 10.0f             /* inside once and outside again (knocked out): long enough for a blast's push to bring it back, short enough that nothing waits outside for the wave */
 #define FFSR_MIN_LANES 8            /* fewer lanes than this and the old baked spots are better: with one lane ffsp_pick returns the same point forever (camping), and a few leave the recent-spot memory (FFSP_RECENT 12) empty of choices */
 #define FFSR_GRID_MAX_RADIUS 40.0f   /* the connectivity grid is (2r+3)^2 cells of 3 bytes (r 22: 6.9 KB, r 40: 20 KB), malloc'd for the build only; a wider piece keeps its baked spots */
-#define FFSR_PLAYER_BACK_S 5.0f      /* the player (or a bot) outside this long is put back inside (her number) */
+#define FFSR_PLAYER_BACK_S 5.0f      /* the player (or a bot) outside this long is put back inside (the number) */
 #define FFSR_NO_GROUND (-1.0e30f)
 static const float ffsr_ring_wu[FFSR_RINGS] = { 3.0f, 7.0f, 12.0f };
 

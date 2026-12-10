@@ -60,7 +60,7 @@ missing source tags are ignored. Level/map cleanup sends stop.
 
 What the campaign lacked (the correction above) and what both modes play now. The question was whether Halo 2 rumbles with oscillations for gunplay, and if so to copy that.
 
-- **Halo 2 (her disc, retail default.xbe; addresses in `docs/dce_notes/h2_rumble.md` of the decomp clone, branch `dce-notes`)**: same shape as OpenCE. `jpt!` damage effects carry a
+- **Halo 2 (retail disc, retail default.xbe; addresses in `docs/dce_notes/h2_rumble.md` of the decomp clone, branch `dce-notes`)**: same shape as OpenCE. `jpt!` damage effects carry a
   player response block at +0x6c (elements of 0x4c bytes); each element has a type (0 alive, 1 dead, 2 both) and two motors `{ f32 duration, tag function }` at +0x24.
   `rumble_player_play_effect` @0x222cb0 queues it (8 slots per player); `rumble_player_evaluate` @0x222e90 sums `function_13b390(fn, t / duration)` * scale per motor
   (`function_13b390` @0x13b390 is the generic tag function: transition = lerp(p0, p1, curve(x)), periodic = `function_17c900` @0x17c900 of `freq * x + phase`).
@@ -68,12 +68,12 @@ What the campaign lacked (the correction above) and what both modes play now. Th
   periodic (tests/test_rumble_fire.py checks it when her maps are there). A trigger pull is one short envelope: smg 34 ms (0.5 -> 0.2 low, 0.6 -> 0.2 high), magnum 67 ms, shotgun and
   sniper 100 ms, gauss 65 / 90 ms, Ghost and Banshee bolt 67 ms. The "chatter" of an automatic weapon is the cadence: one 34 ms kick per round, ten rounds a second.
 - Halo 2's kicks are shorter (34 to 100 ms) and start lower than OpenCE's trigger effects (0.1 to 0.4 s, the rocket 1 s); both are tabled in `src/rumble_fire.h` (`rf_h2`, `rf_ce`).
-- **Both modes play `rf_h2`** (her ruling, 2026-10-25: the campaign gets the Halo 2 envelopes too; one path, no mode split): each round the player fires (his weapon, a passenger's, or the
+- **Both modes play `rf_h2`** (2026-10-25: the campaign gets the Halo 2 envelopes too; one path, no mode split): each round the player fires (his weapon, a passenger's, or the
   vehicle gun he works: Warthog chaingun, tank, Ghost, Banshee bolt and fuel rod) plays the kick of its class. The call sites in `src/level.c` call `rumble_fire_weapon` / `rumble_fire_vehicle`
   and `src/rumble.c fire_kick` reads `rf_h2`. **Halo: DCE DEPARTURE**: OpenCE's own trigger effect (`rf_ce`, `items/weapons.c` :2790-2805 above) is the original; it stays tabled in `src/rumble_fire.h`,
   pinned by `tests/rumble_fire_test.c`, and no longer plays. The remaining difference from OpenCE: kicks are 34 to 100 ms where OpenCE's are 0.1 to 0.4 s (the rocket 1 s), and the Scorpion's cannon kicks
   (Halo 2's `scorpion_cannon_trigger`) where the CE cannon has no trigger effect. Hits taken, grenades and explosions already rumble through `rumble_player_damage`; they are not changed.
-- **RUMBLE STRENGTH** (SETTINGS row, 2026-10-25, Halo: DCE DEPARTURE; OpenCE has no such option): OFF, 25, 50, 75, 100, 125, 150 %, default 75 % (her ruling 2026-10-29; was 100 %, the tuned level below; saves keep a stored value, a save without one loads 75 %). `rumble.c send_level`, the
+- **RUMBLE STRENGTH** (SETTINGS row, 2026-10-25, Halo: DCE DEPARTURE; OpenCE has no such option): OFF, 25, 50, 75, 100, 125, 150 %, default 75 % (2026-10-29; was 100 %, the tuned level below; saves keep a stored value, a save without one loads 75 %). `rumble.c send_level`, the
   single point where anything reaches the pack, multiplies the summed level by the percent (`rf_power_step_scaled`), then takes the same 0..7 power step (at least 1 unless OFF, never above 7), so it covers gun kicks,
   melee, damage taken, explosions and cutscene shakes. 100 % is bit for bit the old output. `level.c rumble_tick` reads `menu_t.rumble_strength` each frame (the pause menu changes it mid level).
   Saved in HALOCFG byte 321 bits 5-7 as index + 1, no version step; a save without the bits reads 75 %, never OFF (docs/CONTROLS.md).

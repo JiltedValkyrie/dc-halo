@@ -500,7 +500,7 @@ User report (from X): the Jackals' shields look grey.
 
 ## Change colours, step 1 (2026-10-22): Jackal skin, Flood, marine faces, crewmen (vertex mask)
 
-Lead decision on the P4 design (`<scratch>\jackal_shield\P4_CHANGE_COLOURS.md`, user's standing rule: hue matters, fidelity
+Lead decision on the P4 design (`<scratch>\jackal_shield\P4_CHANGE_COLOURS.md`,: hue matters, fidelity
 first, CPU is the limit): option C here, option A (tinted bitmap copies behind a VRAM guard) for the Elite / Grunt armour in step 2.
 
 **OpenCE** (CONFIRMED unless marked):

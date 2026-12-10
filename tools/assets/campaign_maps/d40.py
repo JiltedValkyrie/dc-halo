@@ -32,11 +32,11 @@ NEVER_CREATED_VEHICLES = ("enc6_5_dropship2",)
 UNIT_SEAT_NOTES = {"nipple_grunt": ("noncombat", "the grunt antr has no \"noncombat\" seat (stand, alert, crouch only): OpenCE finds no seat of that name and keeps the unit's, so the call changes nothing")}
 FLAGS = 0
 PLACED_DEAD_OBJECTS = True   # MAP_STARTS P8b: asspain_9 / asspain_10 and the nipple_flood_* are Flood bodies placed dead (scenario flags 1); mission and food_nipple_test create them (campaign/bodies.bin, as c10 / a30)
-# Halo: DCE DEPARTURE (her ruling 2026-10-29, after a floor-fall-through boot report, walking the normal route): elevator_blocker (object name "elevator_blocker", scenery
+# Halo: DCE DEPARTURE (2026-10-29, after a floor-fall-through boot report, walking the normal route): elevator_blocker (object name "elevator_blocker", scenery
 # model levels\a10\devices\doors\door_blast_collision reused as a floor seal next to the elevator) is OpenCE's door_blast_collision class (convert_object_collision.py docs:
 # "a10's door_blast_collision seals on containment_1_door_1 etc", a script-created placement no object_create runs for at level load). Its only d40 script reference is
 # enc5_3's object_create, gated on the player entering trigger volume enc5_3 (west of the elevator, same floor height) -- on paper reachable on the normal route, but she still
-# fell through walking it normally, so the seal is not solid soon enough (or at all) in practice. She asked for it solid from load regardless of route: d40 has no
+# fell through walking it normally, so the seal is not solid soon enough (or at all) in practice. maintainers asked for it solid from load regardless of route: d40 has no
 # object_destroy of this name anywhere (checked the whole compiled script set), so making it start placed cannot break a later scripted removal that does not exist; if one is
 # ever added, campaign_object_alive / apply_scripted_objects still honour it exactly as any other named object (the campaign.c mechanism is unchanged, only this one row's
 # starting flag). Real collision geometry is confirmed baked (objcoll.pak model tag 1966, 1 part, a flat box lo (0,-1.33,-0.05) hi (0,1.33,1.25) wu, X-thin like a door panel).

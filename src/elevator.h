@@ -42,7 +42,7 @@ static inline int elevator_touching(const float feet_bottom[3], float radius, co
            feet_bottom[2] >= world_lo[2] - 0.2f && feet_bottom[2] <= world_hi[2] + 0.35f;
 }
 
-/* THE d40 ENGINE PISTONS ONLY (F-LIFT-TOP-ONLY, #36; her rule 2026-11-06, then her order: "dozens of lifts, a few piston shafts: make the pistons a special case"; level.c lift_top_only). The six pistons
+/* THE d40 ENGINE PISTONS ONLY (F-LIFT-TOP-ONLY, #36; 2026-11-06, then: "dozens of lifts, a few piston shafts: make the pistons a special case"; level.c lift_top_only). The six pistons
  * that retract to uncover the reactor cores have a box as tall as their travel, so the touch above took every unit beside, above or inside them. Halo: DCE DEPARTURE for those six (stricter than OpenCE
  * bipeds.c :3003-3030 / :4000-4010, which remember any collision contact with the machine): carried only while STANDING on the top, the sole (the ground under the body) within ELEVATOR_TOP_BELOW under
  * and ELEVATOR_TOP_ABOVE over the box's TOP, the centre over the top's footprint (xy widened by the body radius). Every other lift keeps elevator_touching. Leftover: a side or ceiling contact with a

@@ -230,7 +230,7 @@ void crt_filter_load(uint32_t (*fit)(void)) {
 }
 
 /* #199 GRAMPA'S: CRT_BLEED_STEP map rows from the frame on screen (the scan-out register PVR_FB_ADDR, a 32-bit view offset as KOS vid_set_start writes it; b8: KOS
- * pvr_get_front_buffer hands the half-drawn render target while a render runs, her b7 log; as level.c sun_probe_read), one sample a cell at its centre (AA 2X: the two halves of the screen pixel, one 32-bit read). b6: each sample divided by the multiply that frame drew
+ * pvr_get_front_buffer hands the half-drawn render target while a render runs, b7 log; as level.c sun_probe_read), one sample a cell at its centre (AA 2X: the two halves of the screen pixel, one 32-bit read). b6: each sample divided by the multiply that frame drew
  * on it (the map texel read back, the trail's compensation), so the ratio sees the scene and not its own bleed, then half way from that texel (host check on a30 / a10:
  * the swing a frame 0.45 at 1.0 undivided, 0.01 divided, 0.002 eased; b5's 0.6: 0.014); the smear and the degauss multiply in; one load row. */
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE

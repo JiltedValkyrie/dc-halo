@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # backup_push.sh [BRANCH]   snapshot the whole working tree (tracked + untracked, .gitignore respected, dirty or not) as one commit on top of HEAD
 # and force-push it to origin BRANCH (default backup/nightly). Never touches the current branch, the index or the working tree.
-# Lead runs it every 30 minutes (user order 2026-11-16, after the T7 drive drop). Restore: git fetch origin backup/nightly; git checkout FETCH_HEAD -- <path>.
+# Lead runs it every 30 minutes (2026-11-16, after the T7 drive drop). Restore: git fetch origin backup/nightly; git checkout FETCH_HEAD -- <path>.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 BR="${1:-backup/nightly}"

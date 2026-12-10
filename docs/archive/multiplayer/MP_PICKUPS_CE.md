@@ -1,4 +1,4 @@
-# MP pickups and vehicles per map: real CE data vs her b3 (Scholar, 2026-11-03; her note 13, P0)
+# MP pickups and vehicles per map: real CE data vs b3 (Scholar, 2026-11-03; hardware note 13, P0)
 
 Source: the staged `mpgame.bin` rows (export_netgame.py reads the real Xbox CE scenario netgame equipment through halotags; rows are OpenCE's 1:1, game/game_engine.c:9045 game_engine_update_item_spawn) and `placements.json` vehicle rows; OpenCE game/game_engine.c:7750 game_engine_variant_vehicle_type, :7620 game_engine_vehicle_placement_allowed, :4600-4760 vehicle homes (respawn). Midship rows = the H2 netgame decode (MIDSHIP_LAYOUT.md note) after the MP session's CE swap. Positions in world units (x, y, z), spawn in seconds; `coll` = spawn time 0 on the row, OpenCE takes the item collection default (:8832).
 
@@ -30,14 +30,14 @@ So: sniper IS in the data, 2 rows, 120 s. Her "no sniper" = port side (staging /
 | 0 | 2 | one per base, base front: (29.1, -90.8) / (102.3, -144.6) | Warthog |
 | 1 | 2 | one per base, far behind: (40.4, -64.0) / (95.5, -174.4) | Scorpion (scorpion_mp) |
 
-OpenCE rule (game_engine.c:7822 game_engine_vehicle_placement_allowed): the variant's vehicle set decides. Xbox Slayer AND Team Slayer built-ins set vehicle_set = Warthogs (:6058, :6094), so retail Slayer on Blood Gulch spawns the 2 Warthogs ONLY (one per base). "Default" set (custom game, map's own) spawns all 8 (:7636); Ghosts / Scorpions sets spawn their 4 / 2 alone (:7647); None spawns none. Respawn: empty vehicle left > 2 wu from its home (VEHICLE_HOME_AWAY_SQUARED 4.0) or dead comes back after the variant's vehicle_respawn_time (:4725). Her "no vehicles" = the port does not spawn vehicle placements in a match (mpgame.bin carries NO vehicle rows: vehicles are scenario placements, not netgame equipment; the 8 are in placements.json). Expected on her b3 Slayer: 2 Warthogs. Bots cannot drive (first cut on foot), but the hogs must stand there for her. (My first "4 Warthogs" read was wrong: palette resolved 11-03, Parity A1.)
+OpenCE rule (game_engine.c:7822 game_engine_vehicle_placement_allowed): the variant's vehicle set decides. Xbox Slayer AND Team Slayer built-ins set vehicle_set = Warthogs (6058,:6094), so retail Slayer on Blood Gulch spawns the 2 Warthogs ONLY (one per base). "Default" set (custom game, map's own) spawns all 8 (7636); Ghosts / Scorpions sets spawn their 4 / 2 alone (7647); None spawns none. Respawn: empty vehicle left > 2 wu from its home (VEHICLE_HOME_AWAY_SQUARED 4.0) or dead comes back after the variant's vehicle_respawn_time (4725). Her "no vehicles" = the port does not spawn vehicle placements in a match (mpgame.bin carries NO vehicle rows: vehicles are scenario placements, not netgame equipment; the 8 are in placements.json). Expected on b3 Slayer: 2 Warthogs. Bots cannot drive (first cut on foot), but the hogs must stand there for verification. (My first "4 Warthogs" read was wrong: palette resolved 11-03, Parity A1.)
 
 ## Hang 'Em High (45 rows, 67 starts)
 
 | item | count | spawn s | where / note |
 |---|---|---|---|
 | sniper rifle | 1 (Slayer) + 2 (CTF only, type 1) | 30 / coll | Slayer one at (21.0, -1.0, -4.5) tombstone side; the two base ones (20.4, -19.5) (24.5, 11.5) are CTF-only rows, NOT in Slayer (OpenCE type match game_engine.c:3670) |
-| rocket launcher | 1 | 120 (coll) | grav-lift pit (15.3, -10.1, -5.6); she found it |
+| rocket launcher | 1 | 120 (coll) | grav-lift pit (15.3, -10.1, -5.6); testing found it |
 | shotgun | 2 (all) + 2 (type 13 "all except ctf") | coll | all four in Slayer: base bunkers (32.1, -3.9 / -1.4) and the CTF-swap pair |
 | needler | 3 | coll | |
 | pistol | 2 | coll | |
@@ -68,6 +68,6 @@ Swap fit (my call, argue if MP differs): keep sword -> shotgun on top mid (15 s 
 
 ## For Lead
 
-- P0 she saw: BG sniper exists in data (2 x 120 s). BG vehicles: 8 placements, Xbox default spawns all 8 (4 Warthog 2 Ghost 2 Scorpion); the port spawns none. Both port bugs, MP session + Parity.
+- P0 testing saw: BG sniper exists in data (2 x 120 s). BG vehicles: 8 placements, Xbox default spawns all 8 (4 Warthog 2 Ghost 2 Scorpion); the port spawns none. Both port bugs, MP session + Parity.
 - Correction of my MP_DISC3_MAP_PICKS text: Xbox BG has no needler / plasma pistol, HEH has no plasma pistol; the data wins.
-- Midship bottom mid: rockets 90 s instead of second shotgun (her call).
+- Midship bottom mid: rockets 90 s instead of second shotgun .

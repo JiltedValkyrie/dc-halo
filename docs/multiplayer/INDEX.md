@@ -31,14 +31,14 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | MP-07 | Network code: start here (for the network developer) | What works, what is not wired, file map, localhost demo, agreed design and cost, rules | LIVING | 2026-11-03 | [NET_START_HERE.md](../archive/multiplayer/NET_START_HERE.md) |
 | MP-08 | MP percent log (MP version label) | Scholar + Parity percent per commit, Lead's MP version (0.M.P); the label in the MP image names | LIVING | 2026-11-03 | [MP_PERCENT.md](../archive/multiplayer/MP_PERCENT.md) |
 | MP-09 | MP percent basis (Scholar) | 11 milestones with weights, count only booted and proven | LIVING | 2026-11-03 | [MP_PERCENT_BASIS.md](../archive/multiplayer/MP_PERCENT_BASIS.md) |
-| MP-10 | MP phase 2: all maps, 1:1 modes + settings, provisional LAN | Her orders 11-03: map port, mode parity, LAN; section map for the files below | LIVING | 2026-11-03 | [MP_PHASE2.md](../archive/multiplayer/MP_PHASE2.md) |
-| MP-11 | MP user notes 1 (her b3 play) + Lead plan | Her 11-03 notes in P0 / P1 / P2 order, shots 106 / 107 | LIVING | 2026-11-03 | [MP_USER_NOTES_1.md](../archive/multiplayer/MP_USER_NOTES_1.md) |
+| MP-10 | MP phase 2: all maps, 1:1 modes + settings, provisional LAN | 11-03: map port, mode parity, LAN; section map for the files below | LIVING | 2026-11-03 | [MP_PHASE2.md](../archive/multiplayer/MP_PHASE2.md) |
+| MP-11 | MP user notes 1 (b3 play) + Lead plan | Her 11-03 notes in P0 / P1 / P2 order, shots 106 / 107 | LIVING | 2026-11-03 | [MP_USER_NOTES_1.md](../archive/multiplayer/MP_USER_NOTES_1.md) |
 | MP-12 | MP parity gaps: engine vs OpenCE game_engine*.c | C / H / ADAPT / DEPARTURE table (Parity, docs only) | LIVING | 2026-11-03 | [MP_PARITY_GAPS.md](../archive/multiplayer/MP_PARITY_GAPS.md) |
 | MP-13 | MP modes + settings parity (Parity) | OpenCE game_engine*.c vs port, per mode and setting | LIVING | 2026-11-03 | [MP_MODES_PARITY.md](../archive/multiplayer/MP_MODES_PARITY.md) |
 | MP-14 | MP settings inventory: every custom-game setting of OpenCE | Spinner order, group per screen, PC-only extras | LIVING | 2026-11-04 | [MP_SETTINGS_INVENTORY.md](../archive/multiplayer/MP_SETTINGS_INVENTORY.md) |
 | MP-15 | Xbox retail game types and default variants (Scholar) | 26 builders, five categories, menu content for the 1:1 pass | LIVING | 2026-11-03 | [MP_XBOX_VARIANTS.md](../archive/multiplayer/MP_XBOX_VARIANTS.md) |
 | MP-16 | MP map inventory: CE MP maps + Halo 2 maps held (Scholar) | 13 Xbox CE maps on her ISO plus the Halo 2 arenas | DONE | 2026-11-03 | [MP_MAP_INVENTORY.md](../archive/multiplayer/MP_MAP_INVENTORY.md) |
-| MP-17 | MP pickups and vehicles per map (Scholar) | Real CE netgame rows vs her b3, per map | DONE | 2026-11-03 | [MP_PICKUPS_CE.md](../archive/multiplayer/MP_PICKUPS_CE.md) |
+| MP-17 | MP pickups and vehicles per map (Scholar) | Real CE netgame rows vs b3, per map | DONE | 2026-11-03 | [MP_PICKUPS_CE.md](../archive/multiplayer/MP_PICKUPS_CE.md) |
 | MP-18 | MP disc split numbers (Junior) | Disc 3 is not full: 17.3 % free is mkdcdisc padding, real sectors | DONE | 2026-11-03 | [MP_DISC_SPLIT.md](../archive/multiplayer/MP_DISC_SPLIT.md) |
 | MP-19 | MP mode spec: Capture the Flag (Parity) | CTF, CTF Pro, Iron CTF; F15.mode8 | CODED | 2026-11-04 | [MP_MODE_CTF.md](../archive/multiplayer/MP_MODE_CTF.md) |
 | MP-20 | MP mode spec: King of the Hill + Team King (Parity) | King, Crazy King, Team King; F15.mode5 | CODED | 2026-11-04 | [MP_MODE_KING.md](../archive/multiplayer/MP_MODE_KING.md) |

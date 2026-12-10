@@ -304,7 +304,7 @@ TINT_BOUNDS = ("clip", "clip and normalize", "scale to fit")                  # 
 TINT_PATTERN = ("constant alpha 0", "1 clamp x", "constant color 0", "clamp x", "constant alpha 0", "clamp x", "constant color 1", "clamp x")
 DEFENSE_TYPES = ("hide behind shield", "danger", "low shields")   # danger / low shields only for the PANIC_ACTRS (F-GRUNT-PANIC): the panic block, no defensive crouch
 PANIC_ACTRS = ("grunt", "elite")     # actr names (path leaf) whose panic block is kept besides the Jackal's; marines, crew, flood and the stealth elites (crouch type never) stay out
-PANIC_ROWS_OFF_MAPS = ()           # maps whose weapons.bin keeps the Jackal rows only (none: a10 got the panic rows too, her order 2026-11-05)
+PANIC_ROWS_OFF_MAPS = ()           # maps whose weapons.bin keeps the Jackal rows only (none: a10 got the panic rows too, 2026-11-05)
 DEFENSE_FLAG_BITS = ((5, 1), (28, 2), (29, 4), (23, 8))   # actr flag bit -> row flag: crouch try not to move, cannot move crouching,
                                                           # fixed crouch facing, crouch when hiding from unopposable enemy
 LEADER_KINDS = {"elite": actor_kinds.GP_ELITE, "jackal": actor_kinds.GP_JACKAL, "grunt": actor_kinds.GP_GRUNT, "hunter": actor_kinds.GP_HUNTER, "marine": actor_kinds.GP_MARINE,
@@ -1602,7 +1602,7 @@ def held_model_of(weap, hand):
     weapon record's model_tag). An integrated weapon (hand "": hunter, sentinel) holds nothing."""
     if not weap or not hand or not weap.tag.node["model"]:
         return 0xFFFF
-    if weap.tag.path in DROPPED_HELD_WEAPONS:   # the flamethrower is not baked (convert_models.DROPPED_MODELS, her call 2026-11-18): its carriers hold nothing
+    if weap.tag.path in DROPPED_HELD_WEAPONS:   # the flamethrower is not baked (convert_models.DROPPED_MODELS, 2026-11-18): its carriers hold nothing
         return 0xFFFF
     model = weap.tag.node["model"].tag.index
     if not 0 < model < 0xFFFF:

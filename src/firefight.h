@@ -1,6 +1,6 @@
 /* FIREFIGHT, the arena side (docs/archive/firefight/FIREFIGHT.md; piece A). Portable (no KOS), host tested by tests/firefight_test.c; level.c level_firefight hosts it.
  *
- * DEPARTURE, not OpenCE: OpenCE has no Firefight (a Halo 3: ODST idea). The user asked for it (2026-10-24); the lead approved it as an extras mode of the
+ * DEPARTURE, not OpenCE: OpenCE has no Firefight (a Halo 3: ODST idea). requested for it (2026-10-24); the lead approved it as an extras mode of the
  * main menu, like DREAMCAST MAGIC. It never touches a campaign save. What it reuses is the real game (actors, weapons, pickups, HUD); what it adds is only
  * this: an arena with no BSP. The world is the analytic function below (a floor plane, a barrier cylinder) plus the props (real meshes with their CE collision tags, below), swept by every
  * coll_trace through collision.c's extra hook, so the player, the actors, the projectiles and the camera all collide with it as with a level.
@@ -26,10 +26,10 @@
 #define FF_RING_INNER 12        /* the inner ring: 8 weapons, frag, plasma grenade, 2 health */
 #define FF_RING_OUTER 8         /* the outer ring: one ammo box per weapon kind that has a magazine (ammo for the guns on the inner ring) */
 #define FF_RING_ITEMS (FF_RING_INNER + FF_RING_OUTER)
-#define FF_BARRIER_FADE 10.0f   /* the barrier's wall shows within this of the camera (her request 2026-10-26: "only needs to be visible within 5-10 wu of the camera"), per stretch of wall */
+#define FF_BARRIER_FADE 10.0f   /* the barrier's wall shows within this of the camera (2026-10-26: "only needs to be visible within 5-10 wu of the camera"), per stretch of wall */
 #define FF_BARRIER_FULL 5.0f    /* ... and is at full strength this close */
 
-/* The arenas (user 2026-10-25): one table, the FIREFIGHT page's ARENA row. PURGATORY is the first arena (white floor, R 18); TERMINUS the second (a smaller, darker ruin). Everything an arena changes is here:
+/* The arenas (2026-10-25): one table, the FIREFIGHT page's ARENA row. PURGATORY is the first arena (white floor, R 18); TERMINUS the second (a smaller, darker ruin). Everything an arena changes is here:
  * the barrier radius, the weapon ring and spawn circle radii, the prop mix (the cumulative thresholds out of 255 of crate, pillar, wall, the rest slab) and colours, the floor, rim and barrier tints, the gravity scale
  * (piece T2: 1.0 is the Halo constant) and whether wave 10 is MAYHEM (piece T3). DEPARTURE, not OpenCE. */
 /* OUTPOST O6 (Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST.md 3.4): six more flat arenas for the missions, rows 2..7, knobs only (no new asset); their props and cover are 70's (the host's kinds, as every
@@ -75,7 +75,7 @@ static inline int ff_arena_music(int row) { return row == FF_ARENA_TERMINUS ? FF
  * `contract` the OUTPOST MISSIONS contract the piece is baked for; pick FF_PICK_CONTRACT: no ARENA row (level_firefight_arenas and firefight_bsp_arena_find skip it until M3 hosts the contracts).
  * Memory: the new fields sit in the old padding after `arena` and the counts; the nogo pointer is the only new word (4 bytes a row on the SH-4). */
 #define FF_PICK_CONTRACT 0xFF
-/* SEALS (her request 2026-10-27: "Since areas are removed from the map BSP add the bolthead sealed doors or the simple energy shield style perimeter the open area waves have to block the door
+/* SEALS (2026-10-27: "Since areas are removed from the map BSP add the bolthead sealed doors or the simple energy shield style perimeter the open area waves have to block the door
  * off"; Halo: DCE DEPARTURE, no OpenCE counterpart). A run keeps the level's scenery but none of its machines (level.c firefight_bsp_scenery), so every doorway out of the play area is an open
  * hole. arena_bake.py find_seals puts a sealer on each render portal that leads out of it (door sized, upright, reached from area floor): an upright rectangle over the portal, centre c (x, y),
  * horizontal unit normal n, half width `half` along (-n.y, n.x), from z0 (the sill) to z1. Solid both ways for every sweep (ff_barrier_trace: bodies, bullets, grenades, sight lines), the
@@ -156,7 +156,7 @@ typedef float (*ff_ground_fn)(float x, float y, float *normal_z);   /* the floor
  * objcoll.pak) and its collision is that tag (objcoll_trace, physics/collision_models.c), not a box. The kinds are slots 1 .. FF_KINDS_MAX - 1 of ff_world_t.kind (0 is "none"); a slot
  * whose model or collision tag is missing stays invalid and is never placed, so there is no primitive to draw and nothing invisible to hit. The whole arena is placed once
  * (ff_props_place: the cell hash of the seed, pruned for overlap, for the heavy kinds and for the arena's drawn triangle budget); ff_props_update then makes every one of them LIVE (drawn
- * and solid) for the whole run: no live set, no pop-in (her ruling 2026-10-26, b2: "props pop in"), and a prop is solid exactly when it is drawn. */
+ * and solid) for the whole run: no live set, no pop-in (2026-10-26, b2: "props pop in"), and a prop is solid exactly when it is drawn. */
 #define FF_KINDS_MAX 16
 #define FF_PROP_NONE 0
 #define FF_PROP_KINDS FF_KINDS_MAX
@@ -197,7 +197,7 @@ static inline int ff_kind_is_cover(unsigned tris, int heavy, int wreck, float h)
 #define FF_SCATTER_SHARE 80u    /* of 256: the cells that hold a scatter prop (100 before 69's cover posts; 70, 2026-10-25) */
 #define FF_PROP_TRIS 4500u      /* the DRAWN triangles of all the arena's props together (ff_kind_t.tris): ff_props_place stops placing scatter props there (every prop is drawn, always) */
 /* The body the props are kept apart for (COLL_RADIUS, level.c asserts it) and the least gap between two props, or a prop and the barrier wall: wider than a body (2 x 0.2 + 0.1), so a body
- * either walks through a gap or never fits into it; it can never stand inside two props' grown shapes at once (her b2 report: stuck between props). */
+ * either walks through a gap or never fits into it; it can never stand inside two props' grown shapes at once (b2 report: stuck between props). */
 #define FF_BODY_R 0.2f
 #define FF_PROP_GAP (2.0f * FF_BODY_R + 0.1f)
 
@@ -570,7 +570,7 @@ static inline int ff_box_sweep(const float a[3], const float b[3], const float l
 
 #define FF_PROP_RAY_R 0.1f   /* a trace thinner than this (a bullet, a sight line) is a ray: level.c asks the prop's CE collision tag (a box_only kind, a vehicle wreck, has none: its box); a body (the player, an actor, a grenade, the camera) hits the body shape below */
 
-/* The body shape of a prop (b2 stuck fix, her report 2026-10-26: stuck short of a round rock; Halo: DCE DEPARTURE). OpenCE moves a biped's pill against the scenery's own collision model
+/* The body shape of a prop (b2 stuck fix, hardware report 2026-10-26: stuck short of a round rock; Halo: DCE DEPARTURE). OpenCE moves a biped's pill against the scenery's own collision model
  * (units/bipeds.c -> physics/collisions.c collision_move_pill); the flat arenas' fallback mover cannot (it creeps through a CE tag it stopped a hair inside of,
  * tests/firefight_props_collide_test.c), so a body meets a convex stand-in. It was the bind box grown by 0.2 with sharp corners: a round rock became a square wall with invisible corners
  * up to 0.4 x its half width out on the diagonals. Now it is an OCTAGON: the drawn mesh's own extent from the box centre along the 8 directions 0, 45, .. 315 degrees (level.c measures
@@ -615,7 +615,7 @@ static inline int ff_oct_sweep(const float la[3], const float lb[3], const float
     }
     /* t0 <= 0: the start is ON the grown shape (the slide left it exactly at the contact, so float noise puts it a hair inside). The slab method's largest entry is then any slab
      * behind the body, not the face it touches: the slide clipped the move against that wrong normal, then the next, and every bump ended at fraction 0 with the move used up
-     * (her report 2026-10-27: stuck on props in OUTPOST / FIREFIGHT, tests/firefight_props_slide_test.c). OpenCE's features block only a move that goes INTO the face the point lies on
+     * (hardware report 2026-10-27: stuck on props in OUTPOST / FIREFIGHT, tests/firefight_props_slide_test.c). OpenCE's features block only a move that goes INTO the face the point lies on
      * (physics/collisions.c collision_move_point :1273 via collision_features_test_vector; src/bipmove.c prism_test_vector) and the rest of the move is clipped to that plane
      * (clip_velocity_to_plane :1227) and goes on: so here a start on the surface is a contact only with a face it touches and moves into, the one it moves into fastest. */
     {

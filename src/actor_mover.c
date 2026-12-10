@@ -89,7 +89,7 @@ static amove_frame_t frame;
 uint32_t amove_total_moves, amove_total_resets, amove_total_repair_failed;
 
 /* F-AI-HENS-EYES: AI-only hens-eyes look-ahead (1 ray ahead + 2 feelers) + 2D clearance grid + forward corridor cache.
- * Default OFF (0). Campaign + Firefight AI ONLY (user ruling 2026-11-27; player and all MP never touch this path).
+ * Default OFF (0). Campaign + Firefight AI ONLY (2026-11-27; player and all MP never touch this path).
  * RAM: hens_grid[512] (4,096 B) + hens_bodies[52] (2,080 B) = 6,176 B bss. */
 #define HENS_GRID_N       512u
 #define HENS_GRID_MASK    (HENS_GRID_N - 1u)
@@ -643,7 +643,7 @@ static float free_xy(const bipmove_plane_t *plane, const float d[2], const bipmo
     return length * inv * scale;
 }
 
-/* #122 (her a50 boots: a probe costs ~1.5 ms a mover call on the Dreamcast, cold cache, so a 24 chunk walk is ~38 ms): the probe as a job that can stop after any mover call and go on later.
+/* #122 (a50 boots: a probe costs ~1.5 ms a mover call on the Dreamcast, cold cache, so a 24 chunk walk is ~38 ms): the probe as a job that can stop after any mover call and go on later.
  * probe_mover is probe_start + probe_run (no limit) + probe_finish: the same calls in the same order, the same answer to the bit. The AI's position pick and stuck detour run
  * theirs a few calls a tick (amove_probe_job_*). */
 enum { PJ_STEP, PJ_FALL, PJ_DONE };

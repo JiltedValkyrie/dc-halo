@@ -11,13 +11,13 @@
 #define SETTINGS_SIZE_OPTIONAL_SHAKE 344   /* #173: the byte index, the save's length must be past it. Bit 6: RETIRED (#276 AUTO FLASHLIGHT, removed: written 0, ignored on read). Bit 7: HEARTBEAT = OFF (F-RUMBLE-HEARTBEAT, inverted) */
 #define SETTINGS_SIZE_ROD 366   /* FISHING ROD (EXP): byte 366 bit 0 ON, bit 1 LEVEL ROD pressed, bits 2-3 SECOND STICK (#442: 0 AUTO, 1 ON, 2 OFF; 3 reads AUTO); 367-369 the level X, Y, Z (int8 counts). Optional, no version step; a shorter save: OFF,
                                 * the automatic level. 128 B VMU header + 370 = 498 of 512: still one block */
-#define SETTINGS_SIZE_TEXFILTER 370   /* TEXTURE FILTER (her order 2026-11-27): bit 7 = written, bits 0-1 VIDEO_TF_* (0 OFF, 1 FAKE AF, 2 BILINEAR; 3 reads FAKE AF). Optional, no version step; a shorter save, or no bit 7: byte 327 bit 3 (the old
+#define SETTINGS_SIZE_TEXFILTER 370   /* TEXTURE FILTER (2026-11-27): bit 7 = written, bits 0-1 VIDEO_TF_* (0 OFF, 1 FAKE AF, 2 BILINEAR; 3 reads FAKE AF). Optional, no version step; a shorter save, or no bit 7: byte 327 bit 3 (the old
                                        * MIP BIAS 1.00) reads BILINEAR, else FAKE AF. 128 B VMU header + 371 = 499 of 512: still one block */
 #define SETTINGS_SIZE_SUBS 365   /* F-LANG-TABLE SUBTITLES: 0 follows the language (ON past English), 1 OFF, 2 ON; optional, no version step; a shorter save: 0.
                                  * RESTORE ALL DEFAULTS sets 0 */
-#define SETTINGS_SIZE_LANG 364   /* F-LANG-TABLE (her order 2026-11-13): lang.h lang_t, one byte, optional, no version step; a shorter save or a value past LANG_COUNT: English.
+#define SETTINGS_SIZE_LANG 364   /* F-LANG-TABLE (2026-11-13): lang.h lang_t, one byte, optional, no version step; a shorter save or a value past LANG_COUNT: English.
                                  * RESTORE DEFAULTS and RESTORE ALL DEFAULTS keep it (a language is who reads, not a setting to reset) */
-#define SETTINGS_SIZE_FX 363   /* the SH4DER subset's player rows (her spec 2026-11-12), one byte (optional, no version step): bit 0 BLOOM, 1 GODRAYS, 2 VIGNETTE, 3 GRAIN, 4 NORMAL MAPS, 5 DIFFRACTION (v44; a save without them: the preset's), bit 7 = written; a shorter save or no bit 7: BLOOM / GODRAYS take the QUALITY preset's, VIGNETTE and GRAIN OFF (her change 2026-11-12). 128 B VMU header + 364 = 492 of 512: one block. A build without the subset writes 0 and ignores it */
+#define SETTINGS_SIZE_FX 363   /* the SH4DER subset's player rows (2026-11-12), one byte (optional, no version step): bit 0 BLOOM, 1 GODRAYS, 2 VIGNETTE, 3 GRAIN, 4 NORMAL MAPS, 5 DIFFRACTION (v44; a save without them: the preset's), bit 7 = written; a shorter save or no bit 7: BLOOM / GODRAYS take the QUALITY preset's, VIGNETTE and GRAIN OFF (2026-11-12). 128 B VMU header + 364 = 492 of 512: one block. A build without the subset writes 0 and ignores it */
 #define SETTINGS_SIZE_GRADE 361   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): bytes 361 and 362 = step + 10 (0 .. 20), optional, no version step; a shorter save, or a byte past 20: the default 50 / 60 (10 / 12); a save holding 10 / 10 keeps 50 / 50, 6 / 14 keeps 30 / 70. 128 B VMU header + 363 = 491 of 512: one block */
 #define SETTINGS_SIZE_FLASH_KEYS 345   /* #276: the FLASHLIGHT bindings start here, 4 schemes x 2 slots x 2 B */
 #define SETTINGS_SIZE_TEST 330   /* a test image's save before RECORDINGS: GRASS and SNOW are in it */
@@ -34,7 +34,7 @@
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]);
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size);
 
-/* #283 (her order 2026-11-11: "Next build ignore old user settings from previous versions. We will incrementally decide which old version to ignore so bits don't flip
+/* #283 (2026-11-11: "Next build ignore old user settings from previous versions. We will incrementally decide which old version to ignore so bits don't flip
  * for values on desired defaults."): the settings GENERATION. Byte 325 (retired by #276, written 2 before) holds SETTINGS_GEN_MARK | the generation of the build that
  * wrote it; a save from before #283 never has bit 7 there (its byte was a FLASHLIGHT SENSITIVITY index or 2), so it reads generation 0. settings_load applies a blob
  * whose generation is at least SETTINGS_MIN_GENERATION; an older one gives only what is not a setting (settings_apply_saved: the MASTER CHIEF unlock, the
@@ -43,8 +43,8 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size);
  * (achievements, skulls), the level saves, HALOPOST, the FIREFIGHT table, HALONETK / HALONETR. */
 #define SETTINGS_GEN_BYTE 325
 #define SETTINGS_GEN_MARK 0x80u
-#define SETTINGS_GENERATION 4       /* this build writes it (her order 2026-11-30, the shadow row: the fourth; 2026-11-20 with VERSION 44 the third, 2026-11-15 the second, b6 2026-11-11 the first) */
-#define SETTINGS_MIN_GENERATION 4   /* the oldest it applies: 4 = her 2026-11-30 drop of every save before this build (generation 3 and older: the video options and every other setting are the defaults; the unlocks, RECORDINGS and the MULTIPLAYER name are kept) */
+#define SETTINGS_GENERATION 4       /* this build writes it (2026-11-30, the shadow row: the fourth; 2026-11-20 with VERSION 44 the third, 2026-11-15 the second, b6 2026-11-11 the first) */
+#define SETTINGS_MIN_GENERATION 4   /* the oldest it applies: 4 = 2026-11-30 drop of every save before this build (generation 3 and older: the video options and every other setting are the defaults; the unlocks, RECORDINGS and the MULTIPLAYER name are kept) */
 int settings_generation(const uint8_t *data, size_t size);   /* 0 for a save from before #283 (or no byte 325) */
 /* settings_unpack for a save of SETTINGS_MIN_GENERATION or later; an older one keeps only its non-settings (above), sets m->dirty so the new generation is written at
  * the next save, and returns 1. -1 for a blob settings_unpack refuses (m untouched). */

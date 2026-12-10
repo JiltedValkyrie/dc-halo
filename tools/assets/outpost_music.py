@@ -3,7 +3,7 @@ r"""OUTPOST's own songs (Jilted Valkyrie): the DISCOGRAPHY / story reader files 
 
   python tools/assets/outpost_music.py [--output assets_build/menu] [--only dcm|fight]
 
-Halo: DCE DEPARTURE, not OpenCE (OpenCE has no OUTPOST, no FIREFIGHT and no music player). Sources: her four WAV files, by their exact names, in the folder the config key
+Halo: DCE DEPARTURE, not OpenCE (OpenCE has no OUTPOST, no FIREFIGHT and no music player). Sources: original four WAV files, by their exact names, in the folder the config key
 OUTPOST_MUSIC_DIR names (config/config.local or the environment), else import/music of the project. Only the game titles are printed or stored: no path reaches the output.
 
 1. The stream files (src/musicstream.h DCM2, PCM16 stereo at DCM_RATE, the whole file loops: loop byte 0), in the disc root next to music.dat:

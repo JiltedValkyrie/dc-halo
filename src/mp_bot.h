@@ -1,7 +1,7 @@
 /* MULTIPLAYER bots: the brain of one bot (what it knows, which state it is in, where it goes, where it aims, when it fires). Pure and portable (no KOS),
  * host tested by tests/mp_bot_test.c (tests/test_mp_engine.py). Plan: docs/archive/multiplayer/MP_PORT_PLAN.md S3 + section 5; tracker F15.
  *
- * DEPARTURE (her ask 2026-11-02; Halo CE retail and OpenCE have no bots). The level owns the bodies (gameplay_actor_t slots), the world rays and the
+ * DEPARTURE (2026-11-02; Halo CE retail and OpenCE have no bots). The level owns the bodies (gameplay_actor_t slots), the world rays and the
  * movement; it fills mp_bot_world_t once a frame, calls mp_bot_think for each bot and acts on mp_bot_out_t, as FIREFIGHT does with ffa_step
  * (src/firefight_allies.h). Borrowed from OpenCE where it has a rule:
  *   - radar = the motion sensor rule: a unit shows when it fires or throws a grenade, or moves at |v|^2 >= motion_sensor_velocity_sensitivity, within
@@ -9,7 +9,7 @@
  *     the hud globals tag, interface/hud_definitions.h:111; the bake writes them). A bot knows what the player's motion tracker would show.
  *   - firing positions held for a random time, then another (ai/action_fight.c:84-93 firing_position_timer; the FIREFIGHT bot's FFA_REPOS_* times).
  *   - retreat when hurt, back at a higher mark (ai/action_flee.c:124; FIREFIGHT's FFA_RETREAT_HEALTH / FFA_RETREAT_RESUME).
- * NO DISTANCE CAP (her rule): none of the campaign's gates applies. Sight = field of view + a clear ray, at any distance; firing = the held weapon's range
+ * NO DISTANCE CAP: none of the campaign's gates applies. Sight = field of view + a clear ray, at any distance; firing = the held weapon's range
  * (a sniper rifle: the whole map). The campaign gates a match does NOT use: AI_AWAKE_RANGE (level.c), tick_dormancy (gameplay.c), the flat 18 wu sense()
  * reach with perception off (gameplay.c), GP_SENSE_BUDGET 4 (gameplay.c), FFA_SIGHT_WU / FFA_ENGAGE_WU 30 (firefight_allies_drive.h, firefight_allies.h).
  * Rays: the caller's budget (*rays, shared by the bots of a tick); a bot spends its rays on its current target first; mp_bots_think turns the first
@@ -19,7 +19,7 @@
  * active_camouflage > 0.5f at :4066: invisible when prop->enemy); the RADAR still shows it moving or firing, because in a game engine the tracker ignores
  * camouflage (interface/motion_sensor.c:1037 visible = game_engine_running() || !camouflaged).
  * Skill numbers (reaction, aim error and its redraw, field of view, retreat marks, strafe hold) are Scholar's, Lead accepted 2026-11-03, all HYPOTHESIS
- * (no OpenCE source: no bots), tuned on her boot against 7 bots. Default skill NORMAL. Aim: the chest on every skill (no head bias). Math: SH4ZAM. */
+ * (no OpenCE source: no bots), tuned on hardware boot against 7 bots. Default skill NORMAL. Aim: the chest on every skill (no head bias). Math: SH4ZAM. */
 #ifndef MP_BOT_H
 #define MP_BOT_H
 
@@ -88,7 +88,7 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
     return s;
 }
 
-/* Personalities (her note 5; Scholar's table, docs/archive/multiplayer/MP_BOT_PERSONALITIES.md, Lead GO 2026-11-03; HYPOTHESIS, no OpenCE source: no bots).
+/* Personalities (hardware note 5; Scholar's table, docs/archive/multiplayer/MP_BOT_PERSONALITIES.md, Lead GO 2026-11-03; HYPOTHESIS, no OpenCE source: no bots).
  * A persona is flavour on top of the skill row, never a new skill: the skill stays the difficulty. Its fields:
  *   aggression    %: at 50 and over a bot that lost sight chases to where it last sensed the enemy, under it holds and watches; the target memory is
  *                 MP_BOT_MEMORY_TICKS x (1 + 3 x aggression)
@@ -141,7 +141,7 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
 #define MP_BOT_STUCK_TICKS 60          /* alive, not SPAWN, and no 0.5 wu of progress for 2 s: a stand-still (mp_bot_stuck) */
 #define MP_BOT_STUCK_WU 0.5f
 #define MP_BOT_WALL_HOLD_TICKS 150      /* #40: a chase that was BLOCKED stands and fires this long (5 s) before it walks at the target again: the target is where no route goes (a deck above, a pocket below) */
-#define MP_BOT_PUSH_TICKS 60           /* #256 (her rule 2026-11-10, 1 s; her order 2026-11-14: 2 s, bots and enemies alike): a walk pushing against something with no 0.5 wu of progress for 2 s is BLOCKED (MP_BOT_STUCK_TICKS names a hold) */
+#define MP_BOT_PUSH_TICKS 60           /* #256 (2026-11-10, 1 s; 2026-11-14: 2 s, bots and enemies alike): a walk pushing against something with no 0.5 wu of progress for 2 s is BLOCKED (MP_BOT_STUCK_TICKS names a hold) */
 #define MP_BOT_UNSTICK_TRIES 8         /* #256: the random ways an unstick tries, 45 degrees apart from a random start */
 #define MP_BOT_UNSTICK_TICKS 20        /* a blocked walk: the route and goal are dropped and it walks 2 wu for 0.67 s (mp_bot_unstick_kind: over, under, around), then plans again */
 enum { MP_UNSTICK_HOP, MP_UNSTICK_CROUCH, MP_UNSTICK_AROUND };   /* #169 S1: the recoveries of a life in turn (a player hops a lip, crouches under a pipe, then turns away) */
@@ -1015,7 +1015,7 @@ static inline void mp_bot_avoid(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
  * recoveries of a life take turns, the way it was going with a hop (a lip, a step: the level checks the room, mp_level_hop_room), the way it was going crouched
  * (a pipe, a low gap: the crouch capsule), then one random way (as before). A hold the brain chose (a follower beside its mate, a cautious watch, a teabag) is
  * named, not changed. Halo: DCE DEPARTURE (OpenCE has no bots); the FIREFIGHT bots' own stuck detour is src/ai.c's (ai_chase_steer). */
-/* #256 (her rule 2026-11-10: a bot pushing against something goes a random way after about 1 s, "as long as it is not a cliff"): 1 when a 2 wu walk along unit
+/* #256 (2026-11-10: a bot pushing against something goes a random way after about 1 s, "as long as it is not a cliff"): 1 when a 2 wu walk along unit
  * `dir` is open at `h` wu above the feet and has floor under 1 and 2 wu (a ray through the feet height hits: mp_level_hop_room's ledge test). No los (the brain
  * without a world): 1. Up to 3 rays, once a recovery. */
 #define MP_BOT_OPEN_HIGH_WU 0.45f   /* chest: a wall, a crate, a vehicle shut it; a lip under it does not (the hop) */
@@ -1073,7 +1073,7 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
         dir = shz_vec2_scale(way, 1.0f / len);
         open = mp_bot_way_open(w, me, dir, kind == MP_UNSTICK_HOP ? MP_BOT_OPEN_HIGH_WU : MP_BOT_OPEN_LOW_WU);
     }
-    if (!open) {   /* #256 her rule: one random way that is open and has floor (never off a ledge) */
+    if (!open) {   /* #256: one random way that is open and has floor (never off a ledge) */
         kind = MP_UNSTICK_AROUND;
         const float start = mp_bot_rand(b) * 6.2831853f;
         for (int t = 0; t < MP_BOT_UNSTICK_TRIES && !open; t++) {

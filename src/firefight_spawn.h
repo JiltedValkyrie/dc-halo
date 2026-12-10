@@ -1,6 +1,6 @@
 #ifndef FIREFIGHT_SPAWN_H
 #define FIREFIGHT_SPAWN_H
-/* SPAWN ROTATION (her boot 2026-10-25, item 3: "Enemies spawn in the same spot and can easily camp them with someone in turret sometimes"; Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only: OpenCE
+/* SPAWN ROTATION (hardware boot 2026-10-25, item 3: "Enemies spawn in the same spot and can easily camp them with someone in turret sometimes"; Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only: OpenCE
  * has no Firefight, and the campaign's encounters keep their own squad spawn points). The director (firefight_waves.h) says WHEN a unit comes and what it is; this says WHERE. Each unit takes one
  * candidate spot (a BSP arena: its baked spawn spots; the plane: FFSP_RING spots on the arena's spawn circle, turned by the seed every unit), the first in a hashed order that passes the rules of the
  * lowest tier any spot passes:

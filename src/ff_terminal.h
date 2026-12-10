@@ -1,4 +1,4 @@
-/* FIREFIGHT / OUTPOST buy terminal (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; OpenCE has no Firefight, no shop and no currency: the user's request 2026-10-27).
+/* FIREFIGHT / OUTPOST buy terminal (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; OpenCE has no Firefight, no shop and no currency: 2026-10-27).
  * A run starts with the pistol, the assault rifle and two frag grenades only (no weapon lies on the ring any more: level.c firefight_ring_rows keeps the grenades, the health and the
  * ammo boxes). At the centre of the spawn ring stands the cryo bay's computer bank of The Pillar of Autumn (FFT_MODEL_NAME, a10 tag; tools/assets/ff_terminal_model.py copies it into
  * the other host maps), drawn 80 % opaque, never solid (no object collision, so it stops no body, no shot and no sight line). On foot within FFT_USE_R of it the action button opens
@@ -14,7 +14,7 @@
 #include "weapon.h"   /* WPN_* */
 
 #define FFT_MODEL_NAME "levels\\a10\\devices\\h computer bank\\h computer bank"   /* the cryo bay's computer bank (a10 placements in a10a / a10f), 124 triangles */
-#define FFT_USE_R 1.0f          /* wu: the prompt and the action, on foot only (her rule: 1 wu, so it is not used by accident at the spawn) */
+#define FFT_USE_R 1.0f          /* wu: the prompt and the action, on foot only (1 wu, so it is not used by accident at the spawn) */
 #define FFT_USE_DZ 1.0f         /* wu: the player's feet within this of the terminal's base, up or down */
 #define FFT_ALPHA 0.8f          /* drawn 80 % opaque: it reads as no obstacle */
 #define FFT_START_BACK 2.0f     /* wu: a flat arena's player start stands this far behind the terminal, facing it (the start was the ring's centre) */
@@ -24,7 +24,7 @@
 #define FFT_SCALE 0.5f          /* the bank is drawn at half width and height (tester report b8; its tag is about 1 wu tall) */
 #define FFT_VEHICLES_LIVE 2     /* bought vehicles alive at once; one of each type */
 
-/* PRICES in SUPPLY (placeholders, her numbers to tune). Weapons by tier; only the weapons this host's pak holds (world and first person model) are listed. */
+/* PRICES in SUPPLY (placeholders, the numbers to tune). Weapons by tier; only the weapons this host's pak holds (world and first person model) are listed. */
 #define FFT_COST_PISTOL 5
 #define FFT_COST_RIFLE 10
 #define FFT_COST_PLASMA_PISTOL 10
@@ -39,8 +39,8 @@
 #define FFT_COST_GHOST 50
 #define FFT_COST_SCORPION 120   /* not offered (see above) */
 #define FFT_COST_BANSHEE 150    /* not offered (see above) */
-/* GEAR tab (#80, her order 2026-11-07: OUTPOST is hard even on Easy; names are placeholders for Gouache). OVERSHIELD: the OpenCE over shield pickup's state at once (gameplay.c GP_PICKUP_SHIELD,
- * players.c :4422), refused like the pickup when the shield is already over 100 or charging. ADRENALINE: a charge; #117 (her ruling 2026-11-08): a player who dies holding one is DOWNED
+/* GEAR tab (#80, 2026-11-07: OUTPOST is hard even on Easy; names are placeholders for Gouache). OVERSHIELD: the OpenCE over shield pickup's state at once (gameplay.c GP_PICKUP_SHIELD,
+ * players.c:4422), refused like the pickup when the shield is already over 100 or charging. ADRENALINE: a charge; #117 (2026-11-08): a player who dies holding one is DOWNED
  * (friends alive or not) and gets up where he fell when he presses the action key (half health and shield, 2 s invulnerable: firefight_player_up) WITH the overshield; he may also wait
  * for a friend's revive or the countdown. At most FFT_ADRENALINE_MAX are bought a run (the counter resets with each run); EASY adds FFT_ADRENALINE_FREE_EASY free at the run's start,
  * not counted in the bought ones. */

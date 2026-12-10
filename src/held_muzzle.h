@@ -23,7 +23,7 @@ static inline void held_muzzle_world(const anim_mat_t *weapon_world, const anim_
     memcpy(pos, m.elem + 9, 3 * sizeof(float));
 }
 
-/* Halo: DCE DEPARTURE / Dreamcast port fallback (her ruling 2026-10-27: "don't fall back to the hip ... just past the hands in aim/ready posture"). OpenCE always has the
+/* Halo: DCE DEPARTURE / Dreamcast port fallback (2026-10-27: "don't fall back to the hip ... just past the hands in aim/ready posture"). OpenCE always has the
  * `primary trigger` marker (weapons.c:2452); the port can lack it: a weapon model without the marker, a body drawn as a card (bind-pose hand, arms down), a body not
  * drawn this tick. Then the shot leaves a point just past the hands of the aim pose, never the hip or the bare body axis. */
 #define HELD_READY_HANDS 0.80f        /* share of the body height now (crouch included): the hands in the aim / ready pose */

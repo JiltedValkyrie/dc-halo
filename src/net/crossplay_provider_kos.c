@@ -59,7 +59,7 @@ size_t crossplay_platform_pins(char *out, size_t cap) {
     fclose(f);
     return n;
 }
-/* #423 (her order: FIND MATCH without DIRDCE.CFG): a console with no VMU seed (no DCE setup) still loads the public list. The list is public data and its integrity is
+/* #423 (FIND MATCH without DIRDCE.CFG): a console with no VMU seed (no DCE setup) still loads the public list. The list is public data and its integrity is
  * the CA chain + hostname + the pins, not this randomness: a weak client random lets a passive observer read the list, nothing more. So the list ONLY (never a stored, signed or
  * sent-as-identity key; directory_platform_seed stays strict for the publish, relay, console setup and the join route) mixes the clocks and the RAM state through HKDF-SHA256.
  * The time is the RTC (mbedtls checks the certificate dates against it); below the floor (a dead battery reads 1950 / 1998) it is refused as the clock page: no verify-none and

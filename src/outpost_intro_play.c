@@ -67,7 +67,7 @@ int outpost_intro_play(const char tag[5], int female, int music_volume) {
     sink.text_sub = oi_text_sub;
     sink.art = oi_art;
     osa_page_open(OSA_DOC_OPENING, &outpost_docs[0], outpost_intro_scroll(0.0f));   /* OPEN-1 .. OPEN-8 by section; read before the clock starts */
-    /* the music: the one stream of the menu level (audio.c). Her ruling 2026-10-27: A ROOM WITH A DOOR, looped (the song is 198 s, the scene 343 s: OI_INTRO_ROOM_ONCE), the
+    /* the music: the one stream of the menu level (audio.c). 2026-10-27: A ROOM WITH A DOOR, looped (the song is 198 s, the scene 343 s: OI_INTRO_ROOM_ONCE), the
      * scene's fade-out at its end; a disc without it: the Halo 2 theme the timeline was made for, once. music = a song took the stream; when none did (no stream, neither file
      * on the disc) the page's own song keeps playing and the loop still pumps it (oi_music_frame) */
     int music = audio_music_ready() && (audio_player_open(orm_path(orm_song(0)), OI_INTRO_ROOM_ONCE, 0) == 0 || audio_player_open(OI_MUSIC_PATH, OI_INTRO_MUSIC_ONCE, 0) == 0);

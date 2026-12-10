@@ -100,11 +100,11 @@ Findings:
    on T&R the worst is a 512 px `ring night` (+261 KB: not affordable at 92 % VRAM, a 256 px or a shared palette instead). Needs the loader work of section 3 and the hardware test.
 4. **The 24 pass k-means is not the limit**: the VQ codebook entries live in the texture's own 4444 / 565 grid; more passes or entries cannot add colour levels, only dither or a palette can.
 
-Comparison sheet for her eye (a10, eight textures: planet, planet, space sky, glow, wall panel gradient, wall detail, UI ramp, character): source | current | best the loader can show today
+Comparison sheet for verification eye (a10, eight textures: planet, planet, space sky, glow, wall panel gradient, wall detail, UI ramp, character): source | current | best the loader can show today
 (same bytes) | PAL8, each also brightened (gamma 0.5) to expose the steps: in the graphics scratch folder `texaudit/sheet_banding.png` (numbers in `sheet_banding.json`). Reading it: today's planet
 shows blocky dark patches and long steps; the dithered VQ replaces them with fine noise at identical bytes; PAL8 is nearly the source. The dither noise is visible in the brightened rows only.
 
-Open before any bake: her pick on the sheet; the ordered dither pattern vs an error diffusion (a serpentine Floyd-Steinberg needs numba or C to run in reasonable time: not done); a perceptual
+Open before any bake: chosen on the sheet; the ordered dither pattern vs an error diffusion (a serpentine Floyd-Steinberg needs numba or C to run in reasonable time: not done); a perceptual
 (Lab / gradient weighted) k-means was not tried; PAL8 mip layout and the ARGB8888 palette filtering cost need one hardware / Flycast check.
 
 ## 6. Window plan, the alpha rule and what was built (2026-10-30, after her "approved across the board" and the condition "as long as it doesn't affect transparency culling")
@@ -129,7 +129,7 @@ the decoded alpha of every texel of every mip level is today's on all 44 (0 texe
 The gate (`dither_vq_blended_choice`, `blended_excluded`, `alpha_tested_bitmaps`, `flow_bitmaps`):
 
 * a bitmap under `sky\` (planets, rings, fog bands: only 3-7 % of their texels sit between clear and opaque, so the old 20 % gate never let them in) takes the path when at least 15 % of its visible
-  texels (alpha >= 16) are smooth (`DITHER_SKY_SMOOTH`); the colour RMSE may rise (the dither trade she approved by eye: +0.5 to +1.1 on the planets);
+  texels (alpha >= 16) are smooth (`DITHER_SKY_SMOOTH`); the colour RMSE may rise (the dither trade maintainers approved by eye: +0.5 to +1.1 on the planets);
 * every other 4444 bitmap keeps the section 6 gate (>= 20 % between, >= 35 % of the texels smooth) and a candidate may not raise the visible-texel colour RMSE by more than 0.5 (`DITHER_RMSE_RISE`);
   the choice among today / round / dither is still the lowest banding score, today's blob when nothing beats it;
 * never: the mask words (`dither_excluded`), decals (path part `decal`, `\decals`, `bullet holes`), the base map of an alpha tested shader environment (flag bit 0), a flowing or sliding map (both maps

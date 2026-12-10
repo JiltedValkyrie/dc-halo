@@ -3,7 +3,7 @@
 
   python tools/assets/build_menu_banners.py [--out-dir assets_build/menu] [--mp-dir assets_build/menu_mp] [--preview DIR] [--only sp|mp]
 
-Reads the user's own discs (HALO_XISO for ui.map, HALO2_XISO's midship.map from export/h2/maps when present); nothing it writes is ever committed
+Reads the maintainer's own discs (HALO_XISO for ui.map, HALO2_XISO's midship.map from export/h2/maps when present); nothing it writes is ever committed
 (assets_build is ignored). Writes menu_banners_sp.pak (the ten campaign maps, a10 .. d40, in MAP order = map.h order) into assets_build/menu, which goes to
 the disc root with the other menu files (build_map.py copies that folder), and menu_banners_mp.pak (the fourteen match maps, in ui_widget_game_data_input_functions.c
 order, MIDSHIP last) into assets_build/menu_mp: staged once the match menu exists (not on the disc before then). The pictures are the Xbox shell's own level art:

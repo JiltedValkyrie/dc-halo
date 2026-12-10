@@ -186,9 +186,10 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("change **at each load**", readme)
         self.assertIn("reaches them at the next load (the next area of the map, the next map or a new game)", (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8"))
         self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").split("static const char *const level_notes[", 1)[1].split("static const char *const wall_levels[", 1)[0].count("Next load."), 0)   # her rule 2026-11-15: two values (LOW, DYNAMIC), Gouache's notes carry no load wording; level_notes keeps six slots by stored value
-        doc = (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
-        self.assertIn("## Character cuts", doc)
-        self.assertIn("models.c` `render_model` :1046-1050", doc)
+        if (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").exists():
+            doc = (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
+            self.assertIn("## Character cuts", doc)
+            self.assertIn("models.c` `render_model` :1046-1050", doc)
 
 
 if __name__ == "__main__":

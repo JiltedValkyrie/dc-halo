@@ -47,7 +47,7 @@ int menu_rumble_percent(int index) {
 static int main_mode(const menu_t *m);
 static int settings_shown(const menu_t *m, int id) {
     if (id == SROW_LANGUAGE) return !m->campaign_active && !lang_locked() && (lang_offered & ~(1u << LANG_EN)) != 0;   /* F-LANG-TABLE: only past English (Lead 11-13: a row that does nothing does not ship);
-                                                       only off a level (her order 11-13: no switching in game; every in-level menu sets campaign_active) */
+                                                       only off a level (11-13: no switching in game; every in-level menu sets campaign_active) */
     if (id == SROW_SUBTITLES) return (lang_offered & ~(1u << LANG_EN)) != 0 || lang_subtitle_data;
     if (id == SROW_CHIEF) return (m->unlocks & (int)MENU_UNLOCK_H2_CHIEF) != 0;
     if (id == SROW_DEBUG) return menu_dev_image && main_mode(m) != 2;
@@ -92,9 +92,9 @@ int menu_settings_row_id(const menu_t *m, int row) {
 }
 
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
-static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LEADERBOARD, VMU_SCREEN_CORTANA };   /* F-VMU-LOADOUT (her 11-03); VMU 1 LEADERBOARD (user 11-05): LOADOUT shows outside a match (vmu.c) */
+static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LEADERBOARD, VMU_SCREEN_CORTANA };   /* F-VMU-LOADOUT (11-03); VMU 1 LEADERBOARD (user 11-05): LOADOUT shows outside a match (vmu.c) */
 #else
-static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA };   /* F-VMU-LOADOUT (her 11-03) */
+static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA };   /* F-VMU-LOADOUT (11-03) */
 #endif
 void vmu_screens_defaults(int screens[VMU_SLOTS]) { memcpy(screens, vmu_defaults, sizeof(vmu_defaults)); }
 
@@ -154,7 +154,7 @@ void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare) {   /* Lead 11-
 }
 
 static void controls_defaults(menu_t *m) {
-    m->controls.scheme = SCHEME_FACE_MOVE;   /* user 2026-10-23: SOUTHPAW (STICK LOOKS) is the default; a saved scheme byte is kept */
+    m->controls.scheme = SCHEME_FACE_MOVE;   /* 2026-10-23: SOUTHPAW (STICK LOOKS) is the default; a saved scheme byte is kept */
     m->controls.invert_y = 0;
     m->controls.look_sens = 5;
     m->controls.second_stick = STICK2_AUTO; controls_second_stick_mode = STICK2_AUTO;   /* #442 */
@@ -186,31 +186,31 @@ int menu_dyndist_live_pct;
 int video_draw_percent(int index) { return index >= 0 && index < VIDEO_DRAW_COUNT ? (int)(video_draw_scale[index] * 100.0f + 0.5f) : 90; }
 const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.3f, 0.35f, 0.4f, 0.45f, 0.5f, 0.55f, 0.6f, 0.65f, 0.7f, 0.75f, 0.8f, 0.85f, 0.9f, 0.95f, 1.0f };
 const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT] = { 25, 40, 50, 60, 70, 80, 90, 100 };   /* VEHICLE PARTICLES (src/vehicle_fx_density.h); the presets pick 50 / 70 / 80 / 100 */
-const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 96, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX); index 2 Balanced 96 (128 before the settings diet, her order 2026-11-15) */
+const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 96, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX); index 2 Balanced 96 (128 before the settings diet, 2026-11-15) */
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
-const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 32, 16, 32, 32 };   /* FAIRY and both FOGGY HILL: every visible character up to 32 (user 2026-10-24) */
+const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 32, 16, 32, 32 };   /* FAIRY and both FOGGY HILL: every visible character up to 32 (2026-10-24) */
 const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
-const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 1, 1, 1, 1, 1 };   /* FAIRY 1 (user 2026-10-22); FOGGY HILL (LOW) / (HIGH) 2: the cones for every visible character within 20 wu (2026-10-24; the nearest six before), the blob past it; CALIBUR and WORLD SERIES 1, plain FAIRY (user 2026-10-23: beyond the volume range a character takes FAIRY's behaviour; "I don't want Foggy Hill on anything except Foggy Hill": no blob for the rest) */
+const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 1, 1, 1, 1, 1 };   /* FAIRY 1 (2026-10-22); FOGGY HILL (LOW) / (HIGH) 2: the cones for every visible character within 20 wu (2026-10-24; the nearest six before), the blob past it; CALIBUR and WORLD SERIES 1, plain FAIRY (2026-10-23: beyond the volume range a character takes FAIRY's behaviour; "I don't want Foggy Hill on anything except Foggy Hill": no blob for the rest) */
 const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2, 2, 0, 2, 0, 0 };
-const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0, 0 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22); CALIBUR (3, user 2026-10-23) was removed 2026-11-27 */
-const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 0, 0, 0, 0 };   /* 13 and 15 (and 16): never read since 2026-12-02 (they load as ROCKFORT LOW, video_shadow_kept); 0 since 2026-11-30 (#486) */   /* only FOGGY HILL (10, and the deprecated 8 / 9 that load as it) has the soft limbs (user 2026-10-23: "I don't want Foggy Hill on anything except Foggy Hill"): ITALIAN, FAIRY, CALIBUR and WORLD SERIES none, not even in cutscenes */
-const uint8_t video_shadow_vehicles[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0 };   /* WORLD SERIES (HIGH) and (COLOUR): the vehicles' volumes too (user 2026-10-23; CALIBUR (HIGH) too until 2026-11-27) */
+const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0, 0 };   /* WORLD SERIES (LOW) / (HIGH) (2026-10-22); CALIBUR (3, 2026-10-23) was removed 2026-11-27 */
+const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 0, 0, 0, 0 };   /* 13 and 15 (and 16): never read since 2026-12-02 (they load as ROCKFORT LOW, video_shadow_kept); 0 since 2026-11-30 (#486) */   /* only FOGGY HILL (10, and the deprecated 8 / 9 that load as it) has the soft limbs (2026-10-23: "I don't want Foggy Hill on anything except Foggy Hill"): ITALIAN, FAIRY, CALIBUR and WORLD SERIES none, not even in cutscenes */
+const uint8_t video_shadow_vehicles[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0 };   /* WORLD SERIES (HIGH) and (COLOUR): the vehicles' volumes too (2026-10-23; CALIBUR (HIGH) too until 2026-11-27) */
 const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16, 16, 0, 16, 0, 0 };
-/* FOGGY HILL (HIGH) (user 2026-10-24: stored value 9, the 16 + FULL LIMBS value retired 2026-10-23, so an older image reads it as FOGGY HILL): the soft limb shade
+/* FOGGY HILL (HIGH) (2026-10-24: stored value 9, the 16 + FULL LIMBS value retired 2026-10-23, so an older image reads it as FOGGY HILL): the soft limb shade
  * on the nearest 4 characters in gameplay too, enemies included (level.c shadow_soft_hero); cutscenes keep their 6 on both FOGGY HILL values. */
 const uint8_t video_shadow_soft_actors[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0 };
-/* The foot cones' tiers (her ruling 2026-10-25, shadow.h SHADOW_FOOT_LIGHTS): 1 = up to 4 lights a foot within half the cone range: FAIRY (4), both FOGGY HILL (9, 10;
- * her ruling 2026-10-26: LOW gets the 8 cones as MAX, Balanced pays them by default), WORLD SERIES (12, 14, their characters past the volume range), and the
+/* The foot cones' tiers (2026-10-25, shadow.h SHADOW_FOOT_LIGHTS): 1 = up to 4 lights a foot within half the cone range: FAIRY (4), both FOGGY HILL (9, 10;
+ * 2026-10-26: LOW gets the 8 cones as MAX, Balanced pays them by default), WORLD SERIES (12, 14, their characters past the volume range), and the
  * deprecated rows as the values they load as (8 -> 10); ITALIAN, the blob rows and OFF 0. No stored value changes meaning. */
 const uint8_t video_shadow_layers[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
 const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,
-                                                         VIDEO_SHADOW_WORLD_SERIES };   /* the ladder FAIRY < ROCKFORT (SHADOW MAP LOW / HIGH removed 2026-12-02, her order); the stored values never moved */
+                                                         VIDEO_SHADOW_WORLD_SERIES };   /* the ladder FAIRY < ROCKFORT (SHADOW MAP LOW / HIGH removed 2026-12-02); the stored values never moved */
 const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 10,
-                                                         VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL };   /* 2026-12-02 (her order, F-SHADOW-MAP-REMOVE): SHADOW MAP LOW (13) and HIGH (16) removed, both and what loaded as 13 (5 / 6 / 7, YOKOSUKA 15) load as ROCKFORT LOW. 2026-11-27: YOKOSUKA (15) retired into SH4DOW MAP (13), the former CALIBUR */   /* 2026-10-25: CALIBUR (LOW) -> CALIBUR (the former HIGH); WORLD SERIES (LOW) / (HIGH) -> WORLD SERIES (the former COLOUR) */
+                                                         VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL };   /* 2026-12-02 (F-SHADOW-MAP-REMOVE): SHADOW MAP LOW (13) and HIGH (16) removed, both and what loaded as 13 (5 / 6 / 7, YOKOSUKA 15) load as ROCKFORT LOW. 2026-11-27: YOKOSUKA (15) retired into SH4DOW MAP (13), the former CALIBUR */   /* 2026-10-25: CALIBUR (LOW) -> CALIBUR (the former HIGH); WORLD SERIES (LOW) / (HIGH) -> WORLD SERIES (the former COLOUR) */
 const uint8_t video_wall_order[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL };
 const uint8_t video_wall_glass[VIDEO_WALL_COUNT] = { 0, 1, 1, 2, 1 };
 const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_REFL_OFF };
-const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0 };   /* 1: the Chief in a vehicle's seat keeps his volume beside the vehicle's (WORLD SERIES (HIGH) and (COLOUR): the values with vehicle volumes; her rule 6c 2026-10-23). The LOW values: he casts none while he rides, the vehicle keeps its box. Cutscenes only otherwise (user ruling 2026-10-21) */
+const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0 };   /* 1: the Chief in a vehicle's seat keeps his volume beside the vehicle's (WORLD SERIES (HIGH) and (COLOUR): the values with vehicle volumes; design rule 6c 2026-10-23). The LOW values: he casts none while he rides, the vehicle keeps its box. Cutscenes only otherwise (2026-10-21) */
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 int menu_dev_image;
 int menu_rod_seen, menu_rod_readout, menu_rod_raw[4];
@@ -270,7 +270,7 @@ int menu_recording_rows(const menu_t *m) { return RECORDINGS - !(m->played >> RE
 int menu_recording_id(const menu_t *m, int row) { return row >= RECORDING_LEGENDARY && !(m->played >> RECORDING_LEGENDARY & 1u) ? row + 1 : row; }
 unsigned menu_debug_give;
 int menu_match_fx_off;
-int menu_pause_locked(const menu_t *m, int row) {   /* her order 2026-11-23: the rows that need a load (the PVR is set up, the level and its textures load) stay visible in the pause menu, locked (menu_draw.c MENU_MAIN_ONLY_NOTE) */
+int menu_pause_locked(const menu_t *m, int row) {   /* 2026-11-23: the rows that need a load (the PVR is set up, the level and its textures load) stay visible in the pause menu, locked (menu_draw.c MENU_MAIN_ONLY_NOTE) */
     if (!m->campaign_active) return 0;   /* every in-level menu sets it (the pause, its settings, the main menu a running game opens) */
     switch (row) {
         case VROW_RESOLUTION: case VROW_ANTI_ALIASING: case VROW_FILTER: return 1;   /* the PVR mode and its tile bins; FILTER's REC ROOM = 320x240 + AA off + its colour map (crt_filter_load), all at a load. OBJECT SHADOWS is NOT here: its type is live at a resume, only the volume bit needs a load (menu_shadow_blocked) */
@@ -287,7 +287,7 @@ static int shadow_volume_on(int value) { return video_shadow_volume[video_shadow
 int menu_shadow_blocked(const menu_t *m, int value) {   /* in a running game a value on the other side of the volume bit (the PVR modifier bin is set up at the load, level.c level_pvr_start) waits for the main menu; the type is live */
     return m->campaign_active && shadow_volume_on(value) != shadow_volume_on(m->video.object_shadows);
 }
-int menu_fx_row_forced(int row) {   /* #354 (her order 2026-11-14): see menu.h; the same list level.c video_live forces */
+int menu_fx_row_forced(int row) {   /* #354 (2026-11-14): see menu.h; the same list level.c video_live forces */
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
     if (!menu_match_fx_off) return 0;
 #endif
@@ -300,7 +300,7 @@ int menu_fx_row_forced(int row) {   /* #354 (her order 2026-11-14): see menu.h; 
         default: return 0;
     }
 }
-int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debug information only (menu.h MENU_DBG_INFO); the MP ELF has no campaign, so these rows never act in it */
+int menu_dbg_row_locked(int row) {   /* 2026-11-05: a match shows debug information only (menu.h MENU_DBG_INFO); the MP ELF has no campaign, so these rows never act in it */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     switch (row) {
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_LADDER:
@@ -321,9 +321,9 @@ int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debu
 }
 int (*menu_debug_cluster_valid)(int cluster);
 #if PVR_FX_SUBSET
-#define PVR_FX_CAMERA_ROWS   /* VIGNETTE and GRAIN removed (#511, her order 2026-12-05): CAMERA is FIELD OF VIEW alone */
+#define PVR_FX_CAMERA_ROWS   /* VIGNETTE and GRAIN removed (#511, 2026-12-05): CAMERA is FIELD OF VIEW alone */
 #define PVR_FX_CAMERA_N 0
-#define PVR_FX_EFFECTS_ROWS , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_DIFFRACTION, VROW_NORMAL_MAPS   /* EFFECTS: BLOOM and GODRAYS On / Off, DIFFRACTION (child of GODRAYS, greyed with it off), NORMAL MAPS (her spec 2026-11-20) */
+#define PVR_FX_EFFECTS_ROWS , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_DIFFRACTION, VROW_NORMAL_MAPS   /* EFFECTS: BLOOM and GODRAYS On / Off, DIFFRACTION (child of GODRAYS, greyed with it off), NORMAL MAPS (2026-11-20) */
 #define PVR_FX_EFFECTS_N 4
 #else
 #define PVR_FX_CAMERA_ROWS
@@ -339,19 +339,19 @@ int (*menu_debug_cluster_valid)(int cluster);
 #define XF_INFO_N 0
 #endif
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-/* The MULTIPLAYER ELF (F15.d, her b3 item 1, Cortana's list 2026-11-03): no row that changes nothing in a match. Not listed: DRAW DISTANCE (fixed 100 %)
+/* The MULTIPLAYER ELF (F15.d, b3 item 1, Cortana's list 2026-11-03): no row that changes nothing in a match. Not listed: DRAW DISTANCE (fixed 100 %)
  * (level.c video_apply_options), CUTSCENE DETAIL and PLAY SCENE (no cutscenes), AGE (Cortana's chest: she is not in a match), GRASS and SNOW (a30 / b40 ground
  * shaders only: level.c ng_resolve), ENEMY HIDE/SLEEP (a match neither hides by range nor sleeps: level.c veil_on, gameplay_set_awake_range). Kept: WATER
  * RIPPLES (match maps have water). The saved values stay as they are. */
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
-    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_TEXTURE_FILTER, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_DEFAULTS },   /* FILTER: EFFECTS since her order 2026-11-13 */
-    { VROW_CAMPAIGN_FOV },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY; BRIGHTNESS / CONTRAST removed (#510, her order 2026-12-05: no grade pass at all) */
+    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_TEXTURE_FILTER, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_DEFAULTS },   /* FILTER: EFFECTS since 2026-11-13 */
+    { VROW_CAMPAIGN_FOV },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY; BRIGHTNESS / CONTRAST removed (#510, 2026-12-05: no grade pass at all) */
     { VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
-    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS },   /* OBJECT LIGHTING back (her order 2026-11-18, #437); ARMOUR DETAIL gone (her order 2026-12-07: the preset sets it) */
+    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS },   /* OBJECT LIGHTING back (2026-11-18, #437); ARMOUR DETAIL gone (2026-12-07: the preset sets it) */
 #if SHADERS_TEST
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_WEAPON_SHAKE, VROW_FILTER },
 #else
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_WEAPON_SHAKE, VROW_FILTER },   /* WEAPON SHAKE: #197, from CONTROLS; FILTER last (her order 2026-11-13, from DISPLAY) */
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_WEAPON_SHAKE, VROW_FILTER },   /* WEAPON SHAKE: #197, from CONTROLS; FILTER last (2026-11-13, from DISPLAY) */
 #endif
     { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER XF_INFO_ROWS },   /* INFO (+ FAST CACHE WRITES on a PARITYTEST image) */
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS },   /* RENDER */
@@ -376,7 +376,7 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1, 4, 3, 4, 7 + XF_INFO_N, 
 #define PVR_FX_BUMP_COUNTS 8, 4, 4,
 #endif
 #define PVR_FX_TAB_ROWS { VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },   /* SH4DER (#303): the library's frame effects, all OFF, this session only */ \
-    { VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_MIP },   /* LENS (#303 step 5; FRAME READ: the glow tab is full; VIGNETTE and GRAIN are CAMERA rows since her spec 2026-11-12; #312 the two FOG rows; #333 VIGNETTE MESH; #512 MIP TEST) */ \
+    { VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_MIP },   /* LENS (#303 step 5; FRAME READ: the glow tab is full; VIGNETTE and GRAIN are CAMERA rows since 2026-11-12; #312 the two FOG rows; #333 VIGNETTE MESH; #512 MIP TEST) */ \
     PVR_FX_BUMP_ROWS   /* BUMP (F-NM-DEBUG-ROWS): the torch's bump pass, this session only */
 #define PVR_FX_TAB_COUNTS PVR_FX_BUMP_COUNTS
 #else
@@ -384,14 +384,14 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1, 4, 3, 4, 7 + XF_INFO_N, 
 #define PVR_FX_TAB_COUNTS
 #endif
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
-    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_TEXTURE_FILTER, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_DEFAULTS },   /* FILTER: EFFECTS since her order 2026-11-13 */
-    { VROW_CAMPAIGN_FOV PVR_FX_CAMERA_ROWS },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY; BRIGHTNESS / CONTRAST removed (#510); her spec 2026-11-12: VIGNETTE, GRAIN (with the SH4DER subset) (EYE ADAPT left the menu, her order 2026-11-20) */
+    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_TEXTURE_FILTER, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_DEFAULTS },   /* FILTER: EFFECTS since 2026-11-13 */
+    { VROW_CAMPAIGN_FOV PVR_FX_CAMERA_ROWS },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY; BRIGHTNESS / CONTRAST removed (#510); 2026-11-12: VIGNETTE, GRAIN (with the SH4DER subset) (EYE ADAPT left the menu, 2026-11-20) */
     { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
-    { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_AGE },   /* OBJECT LIGHTING back (her order 2026-11-18, #437: she had removed the row 2026-11-12); ARMOUR DETAIL gone (her order 2026-12-07: the preset sets it) */
+    { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_AGE },   /* OBJECT LIGHTING back (2026-11-18, #437: she had removed the row 2026-11-12); ARMOUR DETAIL gone (2026-12-07: the preset sets it) */
 #if SHADERS_TEST
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_WEAPON_SHAKE, VROW_FILTER },
 #else
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_WEAPON_SHAKE PVR_FX_EFFECTS_ROWS, VROW_FILTER },   /* WEAPON SHAKE: #197, from CONTROLS; BLOOM and GODRAYS (On / Off, the SH4DER subset); EYE ADAPT moved to CAMERA; FILTER last (her order 2026-11-13, from DISPLAY) */
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_WEAPON_SHAKE PVR_FX_EFFECTS_ROWS, VROW_FILTER },   /* WEAPON SHAKE: #197, from CONTROLS; BLOOM and GODRAYS (On / Off, the SH4DER subset); EYE ADAPT moved to CAMERA; FILTER last (2026-11-13, from DISPLAY) */
 #endif
     { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER, VROW_DEBUG_ENEMY_CAP, VROW_DEBUG_ENEMY_FADE XF_INFO_ROWS },   /* INFO (#265 the two enemy test rows; + FAST CACHE WRITES on a PARITYTEST image) */
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_GRENADE_FLEE,   /* RENDER (FLASHLIGHT SENSITIVITY moved to OBJECTS, a release row since HALOCFG v43; GRENADE FLEE #122) */
@@ -407,7 +407,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
 #if SHADERS_TEST
 const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 5, 6, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* SKULLS: GRUNT + ALL SKULLS (#473); the test image's EFFECTS has no BLOOM / GODRAYS rows (10 + 2 fits VIDEO_TAB_MAX_ROWS) */
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 5, 4 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 5, 4 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (2026-11-13) */
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_WEAPONS, VIDEO_LIGHTING_LIGHTS_FULL };   /* ROOM LIGHTS, ROOM + WEAPONS, FULL LIGHTING (#437) */
@@ -417,47 +417,47 @@ int video_lighting_pos(const video_t *v) {
         if (video_lighting_order[pos] == v->object_lighting) return pos;
     return 0;   /* a value the menu does not list (menu_sanitize leaves none): SIMPLE, never FULL */
 }
-const int video_object_order[VIDEO_OBJECT_MENU] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_PERFORMANCE };   /* DYNAMIC, LOW (her rule 2026-11-15: two values; the stored numbers 5 and 1 as before) */
+const int video_object_order[VIDEO_OBJECT_MENU] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_PERFORMANCE };   /* DYNAMIC, LOW (2026-11-15: two values; the stored numbers 5 and 1 as before) */
 const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 7.2f, 12.0f, 16.0f, 24.0f, 32.0f };   /* settings diet (2026-11-15): Balanced's 9 wu (27 m) -> 7.2 wu (22 m) */
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
  * Chief's base visor only. Balanced and up: 2X anti-aliasing (the PVR's horizontal supersample; the game is CPU bound, the PVR measured 6-14% busy).
- * Balanced (the user's picks 2026-10-21, HALOCFG v28: "the gameplay framerate was perfect"): 640x480, 40% draw, 16 wu objects (24 before v37), medium objects,
+ * Balanced (2026-10-21, HALOCFG v28: "the gameplay framerate was perfect"): 640x480, 40% draw, 16 wu objects (24 before v37), medium objects,
  * 64 particles, 16 wu detail maps, glass-only chrome to 12 wu, chrome on the ridden vehicle, the finest character shine, room light,
  * the FAIRY foot cone shadows (v37; 16 + LIGHT LIMBS, v29-36).
  * Fidelity: a 640x480 middle tier with high objects / effects, full reflections and 16 wu detail/reflection range. Xtreme recommends 320x240,
  * adding 24 wu detail, 24 wu reflections and the Chief's super high geometry (OBJECT DETAIL XTREME, src/model_tier.h). Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap)
  * and the attachment emitters (steam, fire, smoke: 4 / 8 / 16 nearest, Xtreme every visible one at the tag's rate; HALOCFG v21).
- * ARMOUR DETAIL (the Chief's detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21); no menu row since her order 2026-12-07, the preset sets it,
+ * ARMOUR DETAIL (the Chief's detail map): Performance off, Balanced and up on (2026-10-21); no menu row since 2026-12-07, the preset sets it,
  * and the first person hands never draw it in play (F-FP-ARMS-NO-DETAIL). It is baked into their maps everywhere (F-CHIEF-DETAIL-BAKE): the bit is saved but draws nothing.
- * OBJECT SHADOWS (user 2026-10-24): Performance FAIRY, Balanced FOGGY HILL (LOW), Fidelity and Xtreme FOGGY HILL (HIGH). Before (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), Balanced too since 2026-10-23 (FAIRY in v37-38)
- * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (WORLD SERIES stays selectable by hand). Only the FOGGY HILL values have the soft self-shadow in cutscenes (video_shadow_soft).
- * OBJECT LIGHTING (#282, her order 2026-11-11): Performance SIMPLE (the lightmap), Balanced, Fidelity and Xtreme FULL (+ the placed objects' dynamic lights on models and every wall
+ * OBJECT SHADOWS (2026-10-24): Performance FAIRY, Balanced FOGGY HILL (LOW), Fidelity and Xtreme FOGGY HILL (HIGH). Before (HALOCFG v31, 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), Balanced too since 2026-10-23 (FAIRY in v37-38)
+ * since v37 (2026-10-22; the foot cones, 2 KB VRAM) (WORLD SERIES stays selectable by hand). Only the FOGGY HILL values have the soft self-shadow in cutscenes (video_shadow_soft).
+ * OBJECT LIGHTING (#282, 2026-11-11): Performance SIMPLE (the lightmap), Balanced, Fidelity and Xtreme FULL (+ the placed objects' dynamic lights on models and every wall
  * they reach). Before: Performance FIXED SUN, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (HALOCFG v22); ROOM / ROOM + LAMPS (2026-11-10).
- * OBJECT DETAIL (HALOCFG v39, user 2026-10-28): Balanced DYNAMIC (the medium tier + level.c FRAME FAR); Performance LOW, Fidelity HIGH, Xtreme SUPER HIGH keep their
+ * OBJECT DETAIL (HALOCFG v39, 2026-10-28): Balanced DYNAMIC (the medium tier + level.c FRAME FAR); Performance LOW, Fidelity HIGH, Xtreme SUPER HIGH keep their
  * tiers and run without FRAME FAR (DYNAMIC's models are Balanced's, so the dearer presets keep their own detail).
- * HALOCFG v43 (her picks 2026-11-02): Performance lights objects with the flashlight; Balanced takes the new DYNAMIC draw distance (50-90 %) and OBJECT DETAIL DYNAMIC (the aim
+ * HALOCFG v43 (2026-11-02): Performance lights objects with the flashlight; Balanced takes the new DYNAMIC draw distance (50-90 %) and OBJECT DETAIL DYNAMIC (the aim
  * target held at MEDIUM); Fidelity 75 % draw, 24 wu objects, OBJECT DETAIL MEDIUM, 24 wu detail, TINTED CHROME walls and glass, 12 wu reflections, FOV 60,
- * WATER RIPPLES 100 %; Xtreme WATER RIPPLES 100 %. The v42 rows are settings.c v42_presets. Then WATER RIPPLES (a QUALITY knob since v43) and MIP BIAS (0.75 in all four, her call
+ * WATER RIPPLES 100 %; Xtreme WATER RIPPLES 100 %. The v42 rows are settings.c v42_presets. Then WATER RIPPLES (a QUALITY knob since v43) and MIP BIAS (0.75 in all four,
  * 2026-11-02, release 0.5.5).
- * #333 (her b6 orders 2026-11-13): Performance DRAW DISTANCE and OBJECT DETAIL DYNAMIC (STRONG), DETAIL DISTANCE 27 m (9 wu); Balanced BLOOM and GODRAYS OFF. VIGNETTE ON
- * by default (video_defaults, video_restore; Performance still holds it OFF, #311). Fidelity is back (her spec 2026-11-20): BLOOM ON as before, GODRAYS, NORMAL MAPS and DIFFRACTION ON; Xtreme is the old row (migration only: an old Xtreme save reads BALANCED). NORMAL MAPS and DIFFRACTION: Balanced OFF, Performance OFF. A save keeps its stored values (one with the
+ * #333 (b6 orders 2026-11-13): Performance DRAW DISTANCE and OBJECT DETAIL DYNAMIC (STRONG), DETAIL DISTANCE 27 m (9 wu); Balanced BLOOM and GODRAYS OFF. VIGNETTE ON
+ * by default (video_defaults, video_restore; Performance still holds it OFF, #311). Fidelity is back (2026-11-20): BLOOM ON as before, GODRAYS, NORMAL MAPS and DIFFRACTION ON; Xtreme is the old row (migration only: an old Xtreme save reads BALANCED). NORMAL MAPS and DIFFRACTION: Balanced OFF, Performance OFF. A save keeps its stored values (one with the
  * old Performance or Balanced values now reads CUSTOM).
- * SETTINGS DIET (her order 2026-11-15 via Lead, Parity's audit): Balanced PARTICLES 96 (the index 2 step, 128 before) with its steam / fire / smoke emitters the 6 nearest
+ * SETTINGS DIET (2026-11-15 via Lead, Parity's audit): Balanced PARTICLES 96 (the index 2 step, 128 before) with its steam / fire / smoke emitters the 6 nearest
  * within 60 m (level.c att_cap_by_tier / att_reach_by_tier), REFLECTION DISTANCE 22 m (the index 1 step, 27 m before), VEHICLE PARTICLES 50 % (70 % before), the enemy
  * sheen on the nearest 8 enemies (level.c MATCAP_SHEEN_NEAREST) and the cutscene 512 px maps for the main characters only (hero512.h). DETAIL DISTANCE stays 49 m and
- * ANTI-ALIASING stays 2X (her word: she is CPU bound). Performance unchanged. A save of the old Balanced takes the new one (settings.c settings_unpack). */
+ * ANTI-ALIASING stays 2X (she is CPU bound). Performance unchanged. A save of the old Balanced takes the new one (settings.c settings_unpack). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC, 0, 1, VIDEO_DETAIL_DISTANCE_PERFORMANCE, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_LIGHTMAP, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET(0) },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hid until #265 (level.c ENEMY HIDE: the hide reach is ENEMY_FADE_WU now, at every OBJECT DISTANCE) */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC, 0, 1, VIDEO_DETAIL_DISTANCE_PERFORMANCE, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_LIGHTMAP, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET(0) },   /* OBJECT DISTANCE 16 wu (2026-10-27; 24 wu before): enemies past it hid until #265 (level.c ENEMY HIDE: the hide reach is ENEMY_FADE_WU now, at every OBJECT DISTANCE) */
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT, VIDEO_PARTICLE_BALANCED, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_BALANCED, VIDEO_AA_2X,
-      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_BALANCED, VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET_QUIET },   /* #333: BLOOM / GODRAYS OFF (her b6); settings diet: VEHICLE PARTICLES 50 % */
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, 1, 0 PVR_FX_PRESET_FIDELITY },   /* #437: no preset sets FULL LIGHTING; her spec 2026-11-20: Fidelity is a preset again */
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_DYNAMIC, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 1, 0 PVR_FX_PRESET_FIDELITY },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
+      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_BALANCED, VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET_QUIET },   /* #333: BLOOM / GODRAYS OFF (b6); settings diet: VEHICLE PARTICLES 50 % */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, 1, 0 PVR_FX_PRESET_FIDELITY },   /* #437: no preset sets FULL LIGHTING; 2026-11-20: Fidelity is a preset again */
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_DYNAMIC, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 1, 0 PVR_FX_PRESET_FIDELITY },   /* FAR PROPS: ON in every preset (2026-10-29, approved ON everywhere) */
 };
 
-/* #333: the four rows as they were before her b6 orders (HALOCFG v43, 2026-11-12): settings_unpack reads an older save against them (video_presets_saved), so a save
+/* #333: the four rows as they were before b6 orders (HALOCFG v43, 2026-11-12): settings_unpack reads an older save against them (video_presets_saved), so a save
  * keeps what it stored and its old steps see the preset it was; a stored old Performance / Balanced then reads CUSTOM. */
 /* Balanced's OBJECT SHADOWS is the literal ROCKFORT LOW (VIDEO_SHADOW_FOGGY_HILL), never VIDEO_SHADOW_DEFAULT (2026-12-02, F-SHADOW-MAP-REMOVE): a history row must hold a value menu_sanitize keeps (settings_unpack runs it before the preset steps), or no old save can match it; it is also what that version stored */
 static const video_preset_t video_presets_v43[VIDEO_PRESETS] = {
@@ -487,10 +487,10 @@ static int video_preset_match_n(const video_t *v, int ignore_res, int count) {
             (v->vehicle_particles == VIDEO_VEH_ANY || v->vehicle_particles == p->vehicle_particles) &&
             (v->cutscene_detail == VIDEO_CUT_ANY || v->cutscene_detail == p->cutscene_detail) &&   /* ANY: an old save mid-migration (settings_unpack) */
             v->texture_filter == p->texture_filter &&
-            1   /* #218 EYE ADAPT: no row any more (her order 2026-11-20), not a quality knob: every preset matches whatever the value */
+            1   /* #218 EYE ADAPT: no row any more (2026-11-20), not a quality knob: every preset matches whatever the value */
 #if PVR_FX_SUBSET
-            && (v->fx_bloom_on == VIDEO_EYE_ANY || v->fx_bloom_on == p->fx_bloom_on) && (v->fx_rays_on == VIDEO_EYE_ANY || v->fx_rays_on == p->fx_rays_on)   /* BLOOM / GODRAYS: QUALITY knobs (her spec 2026-11-12) */
-            && (ignore_res == 2 || v->fx_normal == VIDEO_EYE_ANY || v->fx_normal == p->fx_normal) && (v->fx_diffraction == VIDEO_EYE_ANY || v->fx_diffraction == p->fx_diffraction)   /* NORMAL MAPS, DIFFRACTION (her spec 2026-11-20): QUALITY knobs, a change reads CUSTOM */
+            && (v->fx_bloom_on == VIDEO_EYE_ANY || v->fx_bloom_on == p->fx_bloom_on) && (v->fx_rays_on == VIDEO_EYE_ANY || v->fx_rays_on == p->fx_rays_on)   /* BLOOM / GODRAYS: QUALITY knobs (2026-11-12) */
+            && (ignore_res == 2 || v->fx_normal == VIDEO_EYE_ANY || v->fx_normal == p->fx_normal) && (v->fx_diffraction == VIDEO_EYE_ANY || v->fx_diffraction == p->fx_diffraction)   /* NORMAL MAPS, DIFFRACTION (2026-11-20): QUALITY knobs, a change reads CUSTOM */
 #endif
             )
             return i;
@@ -524,18 +524,18 @@ void video_apply_preset(video_t *v, int preset) {
     v->object_lighting = p->object_lighting;
     v->object_shadows = p->object_shadows;
     v->reflection_distance = p->reflection_distance;
-    v->anti_aliasing = VIDEO_AA_OFF;   /* ANTI-ALIASING 2X removed (her order 2026-12-05): no preset turns it on */
+    v->anti_aliasing = VIDEO_AA_OFF;   /* ANTI-ALIASING 2X removed (2026-12-05): no preset turns it on */
     v->armour_detail = p->armour_detail;
     v->vehicle_particles = p->vehicle_particles;
     v->texture_filter = p->texture_filter;
-    v->eye_adapt = 0;   /* #218: no row, always OFF (her order 2026-11-20), whatever an old preset table holds */
+    v->eye_adapt = 0;   /* #218: no row, always OFF (2026-11-20), whatever an old preset table holds */
 #if PVR_FX_SUBSET
     v->fx_bloom_on = (int8_t)p->fx_bloom_on; v->fx_rays_on = (int8_t)p->fx_rays_on;
-    v->fx_normal = (int8_t)p->fx_normal; v->fx_diffraction = (int8_t)p->fx_diffraction;   /* her spec 2026-11-20 */
+    v->fx_normal = (int8_t)p->fx_normal; v->fx_diffraction = (int8_t)p->fx_diffraction;   /* 2026-11-20 */
 #endif
 }
 
-/* Her spec 2026-11-12: the three SHINE rows are gone. Performance (its own OFF / OFF / base visor) keeps them; every other video_t takes the locked LOW / CHROME, YOURS / FINER. */
+/* 2026-11-12: the three SHINE rows are gone. Performance (its own OFF / OFF / base visor) keeps them; every other video_t takes the locked LOW / CHROME, YOURS / FINER. */
 void video_shine_lock(video_t *v) {
     if (video_presets_active >= VIDEO_PRESETS) return;   /* tests of the old four-preset saves (settings_test.c) */
     const video_preset_t *perf = &video_presets[VIDEO_PRESET_PERFORMANCE];
@@ -579,7 +579,7 @@ static void video_defaults(menu_t *m) {
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 #if PVR_FX_SUBSET
     video_fx_values(&m->video);
-    m->video.fx_vig = m->video.fx_grain = 0;   /* #511 (her order 2026-12-05): VIGNETTE and GRAIN removed, nothing draws them */
+    m->video.fx_vig = m->video.fx_grain = 0;   /* #511 (2026-12-05): VIGNETTE and GRAIN removed, nothing draws them */
 #endif
 }
 
@@ -668,7 +668,7 @@ menu_sound_t menu_mp_fail(menu_t *m, int why) {
     m->load_error_back = mp_fails[why].kind;
     return MENU_MOVE;
 }
-/* PLAY ONLINE > GO ONLINE (her 2026-11-30): what the hub's FIND MATCH (CROSSPLAY ON: the Chupathingy list, native admission on) or CONSOLE LIST (OFF: the signed console list) opened before. */
+/* PLAY ONLINE > GO ONLINE (2026-11-30): what the hub's FIND MATCH (CROSSPLAY ON: the Chupathingy list, native admission on) or CONSOLE LIST (OFF: the signed console list) opened before. */
 static menu_sound_t mp_go_online(menu_t *m) {
     if (menu_mp_online_xplay(m)) {
 #if DCE_OPENCE
@@ -869,7 +869,7 @@ static void mp_map_step(menu_t *m, int r) {
 static int mp_modem_row_live(const menu_t *m) {
     return m->mp_kind != MP_KIND_OFFLINE && !m->mp_round_edit && menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) && !menu_mp_modem_host(m);
 }
-/* A phone line hosts Slayer to 10, no bots (her 2026-11-23; DEPARTURE F-DC-HOST-BBA-LIST-D1: OpenCE's Quick Slay 3 s respawn and 5 min clock are not game options, so the match keeps the retail rules) */
+/* A phone line hosts Slayer to 10, no bots (2026-11-23; DEPARTURE F-DC-HOST-BBA-LIST-D1: OpenCE's Quick Slay 3 s respawn and 5 min clock are not game options, so the match keeps the retail rules) */
 static void mp_modem_host_rules(menu_t *m) {
     if (!menu_mp_modem_host(m)) return;
     m->mp_type = MP_TYPE_SLAYER;
@@ -922,7 +922,7 @@ void menu_sanitize(menu_t *m) {
     m->video.object_lighting = video_lighting_kept[clamp(m->video.object_lighting, 0, VIDEO_LIGHTING_COUNT - 1)];   /* #282: a retired value reads its nearest, SIMPLE or FULL */
     m->video.object_shadows = video_shadow_kept[clamp(m->video.object_shadows, 0, VIDEO_SHADOW_COUNT - 1)];   /* a deprecated value: its replacement */
     m->video.reflection_distance = clamp(m->video.reflection_distance, 0, VIDEO_REFLECTION_DISTANCE_COUNT - 1);
-    m->video.anti_aliasing = VIDEO_AA_OFF;   /* ANTI-ALIASING 2X removed (her order 2026-12-05): a saved 2X reads OFF */
+    m->video.anti_aliasing = VIDEO_AA_OFF;   /* ANTI-ALIASING 2X removed (2026-12-05): a saved 2X reads OFF */
     m->video.armour_detail = m->video.armour_detail != 0;
     m->video.far_props = m->video.far_props != 0;
     if (m->video.vehicle_particles != VIDEO_VEH_ANY) m->video.vehicle_particles = clamp(m->video.vehicle_particles, 0, VIDEO_VEHICLE_PARTICLE_COUNT - 1);
@@ -933,7 +933,7 @@ void menu_sanitize(menu_t *m) {
     m->video.shader_detail_fade = m->video.shader_detail_fade != 0;
 #endif
     m->video.texture_filter = clamp(m->video.texture_filter, 0, VIDEO_TF_COUNT - 1);   /* TEXTURE FILTER; VIDEO_TF_PLAIN is the gallery's and never reaches a menu */
-    if (video_presets_active < VIDEO_PRESETS) m->video.flash_objects = 1;   /* FLASHLIGHT ON OBJECTS: ON for every preset, no row, no setting (her spec 2026-11-12: zero frame time measured); the saved bytes keep being written and are ignored */
+    if (video_presets_active < VIDEO_PRESETS) m->video.flash_objects = 1;   /* FLASHLIGHT ON OBJECTS: ON for every preset, no row, no setting (2026-11-12: zero frame time measured); the saved bytes keep being written and are ignored */
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
     if (!menu_dev_image) memset(m->video.flash_tune, 0, sizeof(m->video.flash_tune));   /* F-FLASH-TUNE: a release image draws the release beam */
     if (!menu_dev_image) { menu_carve_start = MENU_CARVE_START_DEFAULT; menu_carve_end = MENU_CARVE_END_DEFAULT; menu_mip_debug = 0; }   /* #293, #333, #512: likewise */
@@ -947,7 +947,7 @@ void menu_sanitize(menu_t *m) {
     m->video.look_diag = menu_dev_image && m->video.look_diag >= -2 && m->video.look_diag <= 2 ? m->video.look_diag : 0;   /* #266 b3: a release image looks at AIM_LOOK_DIAG_K */
     m->video.detail_depth = menu_dev_image && m->video.detail_depth <= 4 ? m->video.detail_depth : 0;   /* #460: a release image keeps NORMAL */
 #if PVR_FX_SUBSET
-    video_fx_sanitize(&m->video);   /* her spec 2026-11-12: the strengths are her fixed values unless a dev image's DEBUG rows moved them; the player rows keep what they hold */
+    video_fx_sanitize(&m->video);   /* 2026-11-12: the strengths are her fixed values unless a dev image's DEBUG rows moved them; the player rows keep what they hold */
 #endif
 #if PVR_FX_LIVE
     m->video.fx_fog_colour = menu_dev_image && m->video.fx_fog_colour < MENU_FOG_COLOUR_STEPS ? m->video.fx_fog_colour : 0;   /* #312: a release image keeps the map's fog */
@@ -1102,7 +1102,7 @@ unsigned menu_row_ends(const menu_t *m, menu_page_t page, int row) {
 
 /* Resolution changes rebuild the PVR, so they wait for the player to leave the game and load again. Xtreme is the one quality tier
  * that recommends 320x240; the player may instead preserve the current resolution.
- * A running game (campaign_active; the pause menu and its main menu) never changes resolution (the user, 2026-10-22): every preset and RESTORE DEFAULTS
+ * A running game (campaign_active; the pause menu and its main menu) never changes resolution (2026-10-22): every preset and RESTORE DEFAULTS
  * keeps res_index. The one way in is XTREME's confirmation, whose "accept" saves the game and leaves for the main menu (launch_level 8): the next
  * load of that save starts the PVR at the new resolution (level.c level_pvr_start). Dreamcast-only: OpenCE has no video-mode change (the Xbox ran
  * one mode; its video settings, interface/user_interface_controller.c, apply live). */
@@ -1548,7 +1548,7 @@ int menu_main_shown_row_of(const menu_t *m, int id) { return main_row_for(main_m
 int (*menu_disc_gate)(menu_t *m);
 void menu_disc_popup(menu_t *m, unsigned disc) {
     menu_show_load_error(m, NULL);
-    lang_snprintf(m->load_error, sizeof(m->load_error), "The selected content is on Disc %u. Please insert it now.", disc);   /* her words, never "wrong disc" */
+    lang_snprintf(m->load_error, sizeof(m->load_error), "The selected content is on Disc %u. Please insert it now.", disc);   /* , never "wrong disc" */
     m->load_error_back = MENU_POP_DISC;
 }
 #endif
@@ -1745,7 +1745,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_DISCOG) return discog_page(m, pressed, movement);
-    if (m->page == PAGE_EXTRAS) {   /* her 11-04 night: ONI DATABASE (DREAMCAST MAGIC: main.c runs level_gallery, back here), DISCOGRAPHY (DEPARTURE, not OpenCE: the music player), THEATRE (F-THEATRE: a scene seen plays again; unseen rows show ?????) */
+    if (m->page == PAGE_EXTRAS) {   /* 11-04 night: ONI DATABASE (DREAMCAST MAGIC: main.c runs level_gallery, back here), DISCOGRAPHY (DEPARTURE, not OpenCE: the music player), THEATRE (F-THEATRE: a scene seen plays again; unseen rows show ?????) */
         if (pressed & INPUT_BACK) { m->page = PAGE_MAIN; return MENU_BACK; }
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->extras_row = (uint8_t)((m->extras_row + ((movement & INPUT_DOWN) ? 1 : EXTRAS_ROWS - 1)) % EXTRAS_ROWS); return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
@@ -1973,7 +1973,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         else m->launch_level=2;   /* RESUME GAME */
         return MENU_ACCEPT;
     }
-    if (m->page == PAGE_CAMPAIGN_START) {   /* her 2026-10-29 ruling: CONTINUE or LEVEL SELECT first, only shown when a save exists (menu.c MAIN_CAMPAIGN routing) */
+    if (m->page == PAGE_CAMPAIGN_START) {   /* 2026-10-29 ruling: CONTINUE or LEVEL SELECT first, only shown when a save exists (menu.c MAIN_CAMPAIGN routing) */
         if (m->campaign_row < 0 || m->campaign_row > 1) m->campaign_row = 0;
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->campaign_row ^= 1; return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
@@ -1983,8 +1983,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (m->page == PAGE_CAMPAIGN) {
         /* idle: START, LEVEL, DIFFICULTY; a game in progress: RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL, DIFFICULTY, ABANDON. LEVEL picks the map a
-         * new campaign loads (map.h, every level unlocked: docs/archive/campaign/MAPS.md). CONTINUE lives on PAGE_CAMPAIGN_START (her 2026-10-29 ruling).
-         * START POINT is gone for players (her 2026-11-03 order: it did not work right): start_section stays 0, the map's first section (main.c level_set_start_section).
+         * new campaign loads (map.h, every level unlocked: docs/archive/campaign/MAPS.md). CONTINUE lives on PAGE_CAMPAIGN_START (2026-10-29 ruling).
+         * START POINT is gone for players (2026-11-03 order: it did not work right): start_section stays 0, the map's first section (main.c level_set_start_section).
          * F-DEBUG-START-POINTS (Lead 11-07, DEPARTURE: developer tool, OpenCE has none): a dev image (menu_dev_image) gets it back under DIFFICULTY, the map's BSP starts
          * (map_start_count), so the testers reach every BSP; a release image's rows are the same as without it. */
         const int dev=menu_dev_image!=0;
@@ -2127,7 +2127,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         menu_brief_open(m, (unsigned)m->con_row + 1u, PAGE_OP_CONTRACTS);
         return MENU_ACCEPT;
     }
-    if (m->page == PAGE_OP_BRIEFING) {   /* DIFFICULTY is the only choice (her ruling 2026-10-26): LEFT / RIGHT, kept in HALOPOST; START launches the contract */
+    if (m->page == PAGE_OP_BRIEFING) {   /* DIFFICULTY is the only choice (2026-10-26): LEFT / RIGHT, kept in HALOPOST; START launches the contract */
         m->brief_row = clamp(m->brief_row, 0, BRIEF_ROWS - 1);
         if (movement & (INPUT_UP | INPUT_DOWN)) { m->brief_row ^= 1; return MENU_MOVE; }
         if (m->brief_row == BRIEF_ROW_DIFFICULTY) {
@@ -2412,7 +2412,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return mp_browser_join(m, (unsigned)m->mp_row - 1, 0);
     }
     if (menu_mp_opt_page(m->page)) return mp_opt_update(m, input, movement, pressed, now);
-    if (m->page == PAGE_MP_ONLINE) {   /* PLAY ONLINE (her 2026-11-30): CROSSPLAY ON / OFF (LEFT / RIGHT or A, remembered) and GO ONLINE */
+    if (m->page == PAGE_MP_ONLINE) {   /* PLAY ONLINE (2026-11-30): CROSSPLAY ON / OFF (LEFT / RIGHT or A, remembered) and GO ONLINE */
         const int first = menu_mp_online_has_xplay() ? MP_ONLINE_XPLAY : MP_ONLINE_GO, rows = MP_ONLINE_GO + 1 - first;
         if (m->mp_online_row < first || m->mp_online_row > MP_ONLINE_GO) m->mp_online_row = (uint8_t)first;
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_online_row = (uint8_t)(first + (m->mp_online_row - first + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows); return MENU_MOVE; }
@@ -2437,7 +2437,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         switch (m->mp_hub_row) {
         case MP_HUB_CUSTOM: m->page = PAGE_MP_CUSTOM; m->mp_custom_row = MP_CUSTOM_NAME; m->profile_edit = 0; break;   /* UI-09 */
-        case MP_HUB_ONLINE: m->page = PAGE_MP_ONLINE; m->mp_online_row = menu_mp_online_has_xplay() ? MP_ONLINE_XPLAY : MP_ONLINE_GO; break;   /* PLAY ONLINE (her 2026-11-30): CROSSPLAY, GO ONLINE */
+        case MP_HUB_ONLINE: m->page = PAGE_MP_ONLINE; m->mp_online_row = menu_mp_online_has_xplay() ? MP_ONLINE_XPLAY : MP_ONLINE_GO; break;   /* PLAY ONLINE (2026-11-30): CROSSPLAY, GO ONLINE */
         case MP_HUB_OPTIONS: m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 0; break;   /* UI-12 */
         case MP_HUB_OFFLINE: m->mp_kind = MP_KIND_OFFLINE; if (m->mp_bots < 1) m->mp_bots = 3; m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; break;   /* bots 1..7: a saved 0 (LAN with nobody) comes back as the default 3 */
         case MP_HUB_H2H: m->mp_kind = MP_KIND_H2H; m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; m->mp_join_listed = 0; break;
@@ -2546,7 +2546,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
             const int r = (movement & INPUT_RIGHT) ? 1 : -1;
             if (m->mp_custom_row == MP_CUSTOM_COLOUR) { m->mp_armour = (uint8_t)((m->mp_armour & ~MENU_MP_ARMOUR_BITS) | (1 + (menu_mp_armour(m) + r + MENU_MP_ARMOURS) % MENU_MP_ARMOURS)); m->dirty = 1; return MENU_MOVE; }
-            if (m->mp_custom_row == MP_CUSTOM_SEX) { m->mp_armour = (uint8_t)((m->mp_armour & MENU_MP_ARMOUR_BITS) | (menu_mp_female(m) ? MENU_MP_SEX_MALE : MENU_MP_SEX_FEMALE) << 6); m->dirty = 1; return MENU_MOVE; }   /* her rule 11-05: any time, its own; the OUTPOST profile untouched */
+            if (m->mp_custom_row == MP_CUSTOM_SEX) { m->mp_armour = (uint8_t)((m->mp_armour & MENU_MP_ARMOUR_BITS) | (menu_mp_female(m) ? MENU_MP_SEX_MALE : MENU_MP_SEX_FEMALE) << 6); m->dirty = 1; return MENU_MOVE; }   /* 11-05: any time, its own; the OUTPOST profile untouched */
             return MENU_SILENT;
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
@@ -2720,7 +2720,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->launch_level = 7;
             return MENU_ACCEPT;
         }
-        /* CAMPAIGN (her 2026-10-29 ruling, players got confused by the flat idle list): a save and no game running offers CONTINUE or LEVEL SELECT first;
+        /* CAMPAIGN (2026-10-29 ruling, players got confused by the flat idle list): a save and no game running offers CONTINUE or LEVEL SELECT first;
          * with no save, straight to LEVEL SELECT as before (one less click, nothing to continue); a game running still goes straight to the pause-style page. */
         m->page = id == MAIN_CAMPAIGN ? (!m->campaign_active && m->save_present ? PAGE_CAMPAIGN_START : PAGE_CAMPAIGN) :
                   id == MAIN_SETTINGS ? PAGE_SETTINGS : PAGE_MAIN;   /* (CREDITS never gets here: it is hidden over a campaign and launches the real roll from the title) */
@@ -2733,7 +2733,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (m->page == PAGE_VIDEO || m->page == PAGE_DEBUG) {
         if (menu_dbg_row_locked(video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* a match: debug information only */
         if (menu_fx_row_forced(video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* #354: the rows a match / FIREFIGHT ignores */
-        if (menu_pause_locked(m, video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* her order 2026-11-23: the rows that need a load wait for the main menu */
+        if (menu_pause_locked(m, video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* 2026-11-23: the rows that need a load wait for the main menu */
         switch (video_tab_rows[m->video_tab][*row]) {   /* the row's id (menu.h video_row_id_t), whichever tab it is on */
             case VROW_QUALITY: {   /* preset: LEFT/RIGHT step and stop at the ends, A cycles and wraps; from CUSTOM either way gives Balanced */
                 int current = video_preset_match(&m->video, VIDEO_MATCH_RUNNING(m)), next;
@@ -2779,8 +2779,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_FRAME_RATE:   /* 30 CAP / UNCAPPED: applies at once, also from the pause menu (level.c video_apply_options) */
                 if (!step_option(&m->video.frame_rate, VIDEO_FPS_COUNT, movement, accept)) return MENU_SILENT;
                 break;
-            case VROW_EYE_ADAPT: break;   /* #218: no row any more (her order 2026-11-20); the id stays, nothing to step */
-            case VROW_BRIGHTNESS: case VROW_CONTRAST: break;   /* #510: no rows any more (her order 2026-12-05); the ids stay, nothing to step */
+            case VROW_EYE_ADAPT: break;   /* #218: no row any more (2026-11-20); the id stays, nothing to step */
+            case VROW_BRIGHTNESS: case VROW_CONTRAST: break;   /* #510: no rows any more (2026-12-05); the ids stay, nothing to step */
             case VROW_HUD_MARGIN: {
                 if (!horizontal && !accept) return MENU_SILENT;
                 int margin = m->video.hud_margin + ((movement & INPUT_LEFT) ? -1 : 1);
@@ -2918,10 +2918,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             }
 #if PVR_FX_SUBSET
-            case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS: {   /* her spec 2026-11-12: the player's On / Off rows (CAMERA VIGNETTE and GRAIN, EFFECTS BLOOM and GODRAYS); her spec 2026-11-20: DIFFRACTION and NORMAL MAPS; LEFT / RIGHT / A flip, applies at once (level.c video_apply_options), NORMAL MAPS at the next load up */
+            case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS: {   /* 2026-11-12: the player's On / Off rows (CAMERA VIGNETTE and GRAIN, EFFECTS BLOOM and GODRAYS); 2026-11-20: DIFFRACTION and NORMAL MAPS; LEFT / RIGHT / A flip, applies at once (level.c video_apply_options), NORMAL MAPS at the next load up */
                 const video_row_id_t tid = video_tab_rows[m->video_tab][*row];
                 if (tid == VROW_BLOOM_ON) m->video.fx_bloom_on = m->video.fx_bloom_on != 1;
-                else if (tid == VROW_GODRAYS_ON) { m->video.fx_rays_on = m->video.fx_rays_on != 1; m->video.fx_diffraction = m->video.fx_rays_on; }   /* her spec 2026-11-20: GODRAYS ON turns DIFFRACTION on (the player may turn it off); GODRAYS OFF greys it and sets it OFF */
+                else if (tid == VROW_GODRAYS_ON) { m->video.fx_rays_on = m->video.fx_rays_on != 1; m->video.fx_diffraction = m->video.fx_rays_on; }   /* 2026-11-20: GODRAYS ON turns DIFFRACTION on (the player may turn it off); GODRAYS OFF greys it and sets it OFF */
                 else if (tid == VROW_DIFFRACTION) { if (m->video.fx_rays_on == 1) m->video.fx_diffraction = m->video.fx_diffraction != 1; }   /* greyed with GODRAYS off (menu_draw locked): no change */
                 else m->video.fx_normal = m->video.fx_normal != 1;
                 break;
@@ -2997,7 +2997,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 }
                 break;
 #endif
-            case VROW_FX_VIG_MESH: break;   /* #511: no row any more (her order 2026-12-05); the id stays, nothing to step */
+            case VROW_FX_VIG_MESH: break;   /* #511: no row any more (2026-12-05); the id stays, nothing to step */
             case VROW_FX_MIP: {   /* #512: LEFT / RIGHT step, A steps and wraps; applies at once (level.c video_apply_options), never saved */
                 if (!menu_dev_image) return MENU_SILENT;
                 const int to = accept ? (menu_mip_debug + 1) % MENU_MIP_DEBUG_STEPS : menu_mip_debug + ((movement & INPUT_LEFT) ? -1 : 1);
@@ -3019,7 +3019,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if !PVR_FX_SUBSET
             case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS: break;   /* never listed without the SH4DER subset */
 #else
-            case VROW_FX_VIG: case VROW_FX_GRAIN: break;   /* #511: VIGNETTE / GRAIN rows removed (her order 2026-12-05); the ids stay, nothing to step */
+            case VROW_FX_VIG: case VROW_FX_GRAIN: break;   /* #511: VIGNETTE / GRAIN rows removed (2026-12-05); the ids stay, nothing to step */
 #endif
             case VROW_FLASH_BEAM:   /* the four ready shapes: sets CORE, EDGE and REACH (SPOT C also AMBER and POWER) */
                 if (!menu_dev_image || accept || !flt_beam_move(m->video.flash_tune, (movement & INPUT_LEFT) ? -1 : 1)) return MENU_SILENT;
@@ -3075,7 +3075,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (accept) { menu_debug_teleport = menu_debug_pick; break; }
                 if (!step_option(&menu_debug_pick, menu_debug_clusters, movement, 0)) return MENU_SILENT;
                 return MENU_MOVE;
-            case VROW_TOOL_NEXT:   /* her pick 2026-10-27: the next cluster of the BSP in order, wrapping, teleported to at once on resume */
+            case VROW_TOOL_NEXT:   /* 2026-10-27: the next cluster of the BSP in order, wrapping, teleported to at once on resume */
                 if (!menu_dev_image || menu_debug_clusters <= 0) return MENU_SILENT;
                 for (int k = 0; k < menu_debug_clusters; k++) {   /* the next cluster with chunks (EMPTY ones skipped) */
                     menu_debug_pick = (menu_debug_pick + 1) % menu_debug_clusters;
@@ -3086,7 +3086,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_TEXTURE_FILTER:   /* live: no reload, level.c video_apply_options reads it when the pause menu closes */
                 if (!step_option(&m->video.texture_filter, VIDEO_TF_COUNT, movement, accept)) return MENU_SILENT;
                 break;
-            case VROW_ANTI_ALIASING: return MENU_SILENT;   /* no row any more (her order 2026-12-05) */
+            case VROW_ANTI_ALIASING: return MENU_SILENT;   /* no row any more (2026-12-05) */
         }
         return MENU_ACCEPT;
     }

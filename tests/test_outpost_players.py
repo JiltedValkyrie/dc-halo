@@ -50,7 +50,8 @@ class Players(unittest.TestCase):
         self.assertIn("opr_rows[ids[i] < OPS_ROSTER ? ids[i] : 0].callsign", note)   # a friend (id 21..28) is named from the save: ops_import_name
         for word in (" wu", "triangle", " tris"):
             self.assertNotIn(word, note)
-        self.assertIn("recruited bots seated on ROSTER", read("docs/archive/ui/MENU_LAYOUT.md"))
+        if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists():
+            self.assertIn("recruited bots seated on ROSTER", read("docs/archive/ui/MENU_LAYOUT.md"))
         self.assertIn("the recruited bots in your ROSTER seats", read("docs/GAME_GUIDE.md"))
 
 

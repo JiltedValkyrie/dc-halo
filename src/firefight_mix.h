@@ -13,7 +13,7 @@
 
 /* ---- weapons ---- */
 enum { FFM_W_NONE, FFM_W_PISTOL, FFM_W_PLASMA_PISTOL, FFM_W_RIFLE, FFM_W_PLASMA_RIFLE, FFM_W_NEEDLER, FFM_W_SHOTGUN, FFM_W_ROCKET, FFM_W_FUEL_ROD, FFM_W_SWORD, FFM_W_COUNT };
-/* The first wave a weapon may be carried (the user, 2026-10-25: waves 1-2 the plasma pistol and the pistol only; the needler, shotgun, rocket launcher, fuel rod never before 5-6; the sword with the commander). */
+/* The first wave a weapon may be carried (2026-10-25: waves 1-2 the plasma pistol and the pistol only; the needler, shotgun, rocket launcher, fuel rod never before 5-6; the sword with the commander). */
 static const uint8_t ffm_weapon_wave[FFM_W_COUNT] = { 1, 1, 1, 3, 3, 5, 6, 6, 6, 10 };
 static const char *const ffm_weapon_names[FFM_W_COUNT] = { "unarmed", "pistol", "plasma pistol", "assault rifle", "plasma rifle", "needler", "shotgun", "rocket launcher", "fuel rod", "energy sword" };
 /* A variant tag name's weapon (the weapon comes with the variant: "grunt minor plasma pistol"); the hunter's is its fuel rod. */
@@ -200,7 +200,7 @@ static inline unsigned ffm_compose_mixed(ffm_plan_t *p, const ffm_entry_t *e, un
     return p->count;
 }
 
-/* ---- GUESTS (her rules 2026-10-27; Halo: DCE DEPARTURE): a named unit put into a wave from a given wave on, on top of the normal mix. It REPLACES one normal elite of the plan (the wave's unit count never
+/* ---- GUESTS (2026-10-27; Halo: DCE DEPARTURE): a named unit put into a wave from a given wave on, on top of the normal mix. It REPLACES one normal elite of the plan (the wave's unit count never
  * changes; no elite in the plan: the last other Covenant unit that is not heavy; none: no guest). want: how many of the guest the wave holds at most (the plan's own units of that entry count). The guest
  * keeps its own weapon (a commander's sword before wave 10 is the point of it). A guest is never the wave's first unit when the wave has more than one. Returns the guests placed now. */
 static inline int ffm_is_plain_elite(unsigned kind) { return kind == FFM_K_ELITE_MINOR || kind == FFM_K_ELITE_HIGH || kind == FFM_K_ELITE_STEALTH; }
@@ -223,12 +223,12 @@ static inline unsigned ffm_add_guests(ffm_plan_t *p, const ffm_entry_t *e, unsig
     }
     return placed;
 }
-/* SPECIALS (her rule 2026-10-27, docs/archive/outpost/OUTPOST_MISSIONS.md 11.1): the sword commanders and the sentinels share ONE limit, the number of them alive at once, by DIFFICULTY (firefight_difficulty.h
+/* SPECIALS (2026-10-27, docs/archive/outpost/OUTPOST_MISSIONS.md 11.1): the sword commanders and the sentinels share ONE limit, the number of them alive at once, by DIFFICULTY (firefight_difficulty.h
  * FF_DIFF_*: EASY 1, NORMAL 1, HEROIC (her "hardcore") 2, LEGENDARY 3). It holds in every run (a COVENANT wave 10's own commander counts too). A kill frees a slot. */
 static const unsigned char FF_SPECIAL_CAP_BY_DIFFICULTY[FF_DIFFS] = { 1, 1, 2, 3 };   /* EASY, NORMAL, HEROIC, LEGENDARY */
 static inline unsigned ffm_special_cap(unsigned level) { return FF_SPECIAL_CAP_BY_DIFFICULTY[level < FF_DIFFS ? level : (unsigned)FF_DIFF_LEGENDARY]; }
 static inline int ffm_is_special(unsigned kind) { return kind == FFM_K_COMMANDER || ffm_group_of(kind) == FFM_G_SENTINEL; }
-/* The SWORD guest (her rules 2026-10-27): the commander with the energy sword, from wave FFM_SWORD_GUEST_WAVE on, in every free-play COVENANT run and every QUARANTINE run; a wave holds at most
+/* The SWORD guest (2026-10-27): the commander with the energy sword, from wave FFM_SWORD_GUEST_WAVE on, in every free-play COVENANT run and every QUARANTINE run; a wave holds at most
  * ffm_special_cap of them (alive, they count against the same cap as the sentinels). The contracts' guests are the chain table's (outpost_chain.h opc_guest_t); a commander guest there counts the same. */
 #define FFM_SWORD_GUEST_WAVE 8
 

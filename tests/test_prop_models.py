@@ -70,6 +70,8 @@ class PropPolicyTests(unittest.TestCase):
 
     def test_the_reduction_list_names_every_cut(self):
         """docs/archive/graphics/PROP_REDUCTIONS.md is the human twin of the CUTS table: one row per key, with the Halo triangle count and the cap"""
+        if not (ROOT / "docs/archive/graphics/PROP_REDUCTIONS.md").exists():
+            self.skipTest("docs/archive is git-ignored")
         text = (ROOT / "docs/archive/graphics/PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         for key, halo, cap in (("vehicles/lifepod", 7486, 4590), ("scenery/lifepod_crashed", 6954, 3974),
                                ("devices/holo_control_room_display", 2720, 852), ("scenery/pelican_crashed", 4277, 2744)):
@@ -135,6 +137,8 @@ class VehicleCutTests(unittest.TestCase):
 
     def test_the_cut_table_and_the_list_agree(self):
         self.assertEqual(set(bcv.VEHICLE_CUTS), set(VEHICLE_ROWS))
+        if not (ROOT / "docs/archive/graphics/PROP_REDUCTIONS.md").exists():
+            self.skipTest("docs/archive is git-ignored")
         text = (ROOT / "docs/archive/graphics/PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         for (key, lod), (ce_t, ce_v, t, v) in VEHICLE_ROWS.items():
             row = next((line for line in text.splitlines() if f"(key `{key}`, {lod})" in line), None)

@@ -97,13 +97,13 @@ static inline int energy_halo_wanted(uint32_t verts_left) { return verts_left > 
 /* list vertices of one shot: each drawn quad is four */
 static inline uint32_t energy_shot_cost(int core, int halo, int tip) { return ENERGY_QUAD_VERTS * (uint32_t)((core ? 1 : 0) + (halo ? 1 : 0) + (tip ? 1 : 0)); }
 
-/* One trail form (her order 2026-11-04: the fuel rod ball and the Banshee wingtips use the needle's trail module with their own numbers). segs quads, a history point every
+/* One trail form (2026-11-04: the fuel rod ball and the Banshee wingtips use the needle's trail module with their own numbers). segs quads, a history point every
  * step ticks, the drawn trail exactly span = segs * step ticks long; full width head_wu at the head to tail_wu at the far end; dim the colour scale (additive). */
 typedef struct { uint8_t segs, step, span; float head_wu, tail_wu, dim, min_px; } energy_trail_spec_t;   /* min_px: the least half width on the screen, 0: the frame's streak floor */
 #define ENERGY_TRAIL_MAX_SEGS 8          /* the longest form (the wingtip ribbon): history arrays hold ENERGY_TRAIL_MAX_SEGS + 1 points */
 static const energy_trail_spec_t ENERGY_SPEC_NEEDLE = { ENERGY_TRAIL_SEGS, ENERGY_TRAIL_TICKS, ENERGY_TRAIL_SPAN_TICKS, ENERGY_TRAIL_HEAD_WU, ENERGY_TRAIL_TAIL_WU, ENERGY_TRAIL_DIM, 0.0f };
 /* The fuel rod ball (Hunter, spec-ops grunt): OpenCE `weapons\fuel rod gun\tail` is a 60 point a second additive ribbon, 2 s long. DEPARTURE: 3 quads (12 vertices), a point every 12 ticks, 1.2 s. */
-#define ENERGY_FUEL_BALL_K 2.5f          /* her order 2026-11-04: the ball is drawn 2.5 x the CE size (drawn sprite only, the hit sphere is untouched) */
+#define ENERGY_FUEL_BALL_K 2.5f          /* 2026-11-04: the ball is drawn 2.5 x the CE size (drawn sprite only, the hit sphere is untouched) */
 #define ENERGY_FUEL_CORE_MIN_PX 5.0f     /* the core floor x 2.5 (4 px across becomes 10) */
 #define ENERGY_FUEL_HALO_MIN_PX 11.0f    /* the halo floor x 2.5 (9 px across becomes 22) */
 #define ENERGY_FUEL_TRAIL_MIN_PX 2.0f    /* the CE widths are hairlines past 20 wu (0.05 wu = under 1 px at 30 wu): a 4 px wide ribbon at least, it stays a tail behind the 10 px core */
@@ -160,7 +160,7 @@ static inline void energy_trail_polyline(const float head[3], const float pt[ENE
     energy_trail_polyline_spec(&ENERGY_SPEC_NEEDLE, head, pt, since, out, age);
 }
 
-/* The Hunter's charge glow (her order 2026-11-04: visible from far away). OpenCE shows the charge as the model's illumination only. DEPARTURE: two additive glows (a halo and a
+/* The Hunter's charge glow (2026-11-04: visible from far away). OpenCE shows the charge as the model's illumination only. DEPARTURE: two additive glows (a halo and a
  * core, 8 vertices) at the cannon's muzzle while the trigger is held, drawn out to ENERGY_CHARGE_CULL_WU. charge 0..1 is the held ticks over the trigger's charging ticks. */
 #define ENERGY_CHARGE_CULL_WU 150.0f     /* Lead's call: not drawn farther than this from the camera */
 #define ENERGY_CHARGE_VERTS 8u           /* two quads */

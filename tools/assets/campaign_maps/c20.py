@@ -10,7 +10,7 @@ STRICT = False
 PRUNE_UNUSED_GLOBALS = True
 PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2575-2655 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
 VEHICLES = False
-# Halo: DCE DEPARTURE (her decision 2026-10-29): c20's door_mainshaft stays walkable. OpenCE collides every machine's coll tag (the tag-name door rule of convert_campaign.machine_collides
+# Halo: DCE DEPARTURE (2026-10-29): c20's door_mainshaft stays walkable. OpenCE collides every machine's coll tag (the tag-name door rule of convert_campaign.machine_collides
 # would too), but this door opens by turning a 1.4 wu square plug 90 degrees in place: its footprint never opens, and the Dreamcast collider only follows a door's pose by position
 # (no passage can open), so it would be a permanent wall. Remaining difference: the closed shaft door does not block.
 NOT_COLLIDING_MACHINES = ("levels\\c20\\devices\\door_mainshaft\\door_mainshaft",)

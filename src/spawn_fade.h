@@ -1,7 +1,7 @@
-/* ENEMY FADE-IN (F-ENEMY-FADE-IN, her order 2026-11-15: "pop-in is rookie / unprofessional"; Halo: DCE DEPARTURE): a hostile actor that APPEARS in play in the campaign (a script spawn, an
+/* ENEMY FADE-IN (F-ENEMY-FADE-IN, 2026-11-15: "pop-in is rookie / unprofessional"; Halo: DCE DEPARTURE): a hostile actor that APPEARS in play in the campaign (a script spawn, an
  * encounter placed, a reinforcement) fades in over SFADE_S instead of popping, on the translucent list the death fade and the ENEMY HIDE veil already use (level.c placement_veil).
  * OpenCE has no spawn fade (a unit is created whole: objects.c object_new / ai actor placement; the only object fade is active camouflage, render_objects.c:584-593); the death fade
- * (corpse_fade_alpha) is the same kind of departure. Campaign only: FIREFIGHT, OUTPOST, a match and cutscenes keep their pop (her ruling), mesh swaps are not touched.
+ * (corpse_fade_alpha) is the same kind of departure. Campaign only: FIREFIGHT, OUTPOST, a match and cutscenes keep their pop , mesh swaps are not touched.
  *
  * Pure rule, host tested (tests/spawn_fade_test.c): the per slot state and its step. level.c owns which actors qualify (hostile, not seated, not in a vehicle) and the draw. */
 #ifndef DCE_SPAWN_FADE_H

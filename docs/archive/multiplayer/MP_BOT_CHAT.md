@@ -1,4 +1,4 @@
-# Bot mood lines (Scholar, 2026-11-03; her note 19, P2). DATA ONLY. Shown behind the kill feed; typed player chat (note 18) is a DEPARTURE not built (OpenCE voice only).
+# Bot mood lines (Scholar, 2026-11-03; hardware note 19, P2). DATA ONLY. Shown behind the kill feed; typed player chat (note 18) is a DEPARTURE not built (OpenCE voice only).
 
 No canon source: CE, H2, H3 have no canned text chat. Lines are mine, Halo voice (UNSC callsign / Elite rank flavour from MP_BOT_NAMES.md), ASCII, max 28 chars so one HUD row at 8 px font fits 640 wide with the name. Lead can cut rows; keep at least 2 per mood per voice so repeats feel rare. Budget line at the end.
 

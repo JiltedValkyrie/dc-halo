@@ -1,14 +1,14 @@
 /* VIDEO FILTER (#155; Halo: DCE DEPARTURE, a DCE addition: OpenCE has no CRT look). Gouache's locked look (v2, 2026-11-08): OFF / CRT (FLATSCREEN): AERIALS' lines and
  * shimmering RGB dots and a soft warm haze along the edges (2026-11-11 b7) / CRT (DAD'S TV): the same and rounded corners (32 px at 640x480).
- * #199 (her ask after Finn McKenty's NTSCRT: the look studied, no code of it; Gouache PASS T1 + band, Lead b3): both multiply the frame by their line texture times a tiny colour
- * flicker (a receiver whose colour gain never settles). FLATSCREEN since Gouache's spec 2026-11-11 b7 (her words: "It should be the same as Aerials minus the static,
+ * #199 (design request after Finn McKenty's NTSCRT: the look studied, no code of it; Gouache PASS T1 + band, Lead b3): both multiply the frame by their line texture times a tiny colour
+ * flicker (a receiver whose colour gain never settles). FLATSCREEN since Gouache's spec 2026-11-11 b7 ("It should be the same as Aerials minus the static,
  * random horizontal streaks, and the rounded corners"): AERIALS' texel exactly (its lines 12/15, its 0.88 stripe mask, its crawl checker) and AERIALS' colour flicker, both
  * stepped once a 33 ms tick, + the haze; no dropout, head-switch rows, tracking band or corners. FLATSCREEN's texture: crt_flat_texel (= crt_t1_texel). DAD'S TV's texture is T1: the lines, an RGB stripe mask (each pixel's other two channels x0.88) and a dot-crawl checker that
  * moves every frame; and now and then: one thin white dropout line (rare, never two), the head-switch rows at the bottom, and a feathered tracking band that rolls slowly down
  * (its 64x64 noise tile only while VRAM keeps the gameplay reserve + 8 KB, else no band). No fringing, colour bleed (no copy of the frame: the PVR cannot read it back cheaply)
  * or vignette. PVR-native: a full-screen multiply quad, vertex-coloured strips, small textures, last in the translucent list over the game and the menus. Default OFF: nothing
  * is drawn, no VRAM.
- * GRAMPA'S TV (#199, her GO after DAD'S; Gouache PASS sheet 199d: 8 KB map, 0.6, 16 px): DAD'S TV plus a colour bleed and a film grain. The bleed is Junior's path B (notes P199_PATHB_SPEC):
+ * GRAMPA'S TV (#199, approval after DAD'S; Gouache PASS sheet 199d: 8 KB map, 0.6, 16 px): DAD'S TV plus a colour bleed and a film grain. The bleed is Junior's path B (notes P199_PATHB_SPEC):
  * the CPU reads a coarse grid of the last finished frame (KOS front buffer, 32-bit view), keeps each cell's brightness and moves its colour 16 px right (ntsc-rs chroma delay,
  * done as a ratio: shifted colour / own colour), into a 64 x 64 RGB565 map (60 rows used; 32 x 64 when VRAM is short) that one bilinear 2x multiply layer lays over the frame
  * under the HUD: the light stays sharp, the colour runs. The grain: the band's noise tile, faint, a multiply layer that moves every frame. Under AA 2X there is no ghost, wobble or
@@ -76,7 +76,7 @@ static inline uint16_t crt_t1_texel(unsigned x, unsigned y) {
     return (uint16_t)(0xf000u | crt_q4(g[0] * line) << 8 | crt_q4(g[1] * line) << 4 | crt_q4(g[2] * line));
 }
 
-/* FLATSCREEN (Gouache's spec 2026-11-11 b7, her words: "the same as Aerials minus the static, random horizontal streaks, and the rounded corners"): T1's stripe mask (each pixel's
+/* FLATSCREEN (Gouache's spec 2026-11-11 b7,: "the same as Aerials minus the static, random horizontal streaks, and the rounded corners"): T1's stripe mask (each pixel's
  * other two channels x CRT_FLAT_TRIAD) and AERIALS' crawl checker (dim cells G x CRT_T1_CHECK_G, B x CRT_T1_CHECK_B); the dark rows at CRT_FLAT_LINE. Both AERIALS' numbers, so the
  * texel is crt_t1_texel's (tests/crt_filter_test.c checks all 64). Drawn at T1's 4/3 texel a pixel, crawling CRT_T1_CRAWL texels a 33 ms tick (crt_filter.c). Same 8x8 ARGB4444
  * size as the line texture it replaces (128 B). */
@@ -128,7 +128,7 @@ static inline uint16_t crt_band_texel(unsigned x, unsigned y) {
 #define CRT_BLEED_TEX_ROWS 64u
 #define CRT_BLEED_STEP 30u          /* map rows read a frame: the whole map every 2 frames */
 #define CRT_BLEED_SHIFT_PX 16.0f    /* the colour runs this far right, at 640 (ntsc-rs Medium VHS 6.35 px at 256, x2.5) */
-#define CRT_BLEED_STRENGTH 1.0f     /* b6 (her ask: bleed on bright spots): the ratio's pull from 1; bleed_read divides last frame's map back out (no feedback swing) */
+#define CRT_BLEED_STRENGTH 1.0f     /* b6 (bleed on bright spots): the ratio's pull from 1; bleed_read divides last frame's map back out (no feedback swing) */
 #define CRT_BLEED_STRENGTH_OLD 0.6f /* b5's: when the map cannot be read back (one serial row), so its feedback stays damped */
 #define CRT_BLEED_WEIGHT_LO 0.2f    /* b6: the pull x 0.2 + 1.6 x the source cell's brightness, 0.2..1.5 (Gouache sheet_smear: bright cells throw colour, dark barely) */
 #define CRT_BLEED_WEIGHT_K 1.6f
@@ -206,7 +206,7 @@ static inline uint16_t crt_bleed_ease(uint16_t now, uint16_t was) {
     return crt_bleed_texel(a);
 }
 
-/* b6 REC ROOM smear (her ask: "move or fade like a real CRT"; Gouache sheet_smear PASS, density x1.5, lower third + edges, 2-4 blobs, the reticle clear) and degauss
+/* b6 REC ROOM smear ("move or fade like a real CRT"; Gouache sheet_smear PASS, density x1.5, lower third + edges, 2-4 blobs, the reticle clear) and degauss
  * (strong at 0.1 s, purple / green rims wobbling, faint by 2 s; a small bump every 60-120 s). All in the colour map: a factor a cell, CPU only. Spots in map cells
  * (64 x 60; the 32 tier scales): each multiplies its cells by 1 + (g - 1) x a x exp(-(ax dx^2 + ay dy^2)), cut where the exponent passes 4. */
 #define CRT_SMEAR_DOTS 21u          /* confetti slots at rest (Gouache: x1.5 of the mock's 14) */
@@ -218,7 +218,7 @@ static inline uint16_t crt_bleed_ease(uint16_t now, uint16_t was) {
 #define CRT_DEGAUSS_END 3.0f        /* s: nothing after */
 #define CRT_DEGAUSS_BUMP 0.4f       /* the rare bump's peak */
 #define CRT_DEGAUSS_GAP_MS 60000u   /* the bump: 60 s + up to 60 s */
-#define CRT_SMEAR_SPEED 0.15f       /* b7 (her b6 verdict: "they pulsate too fast ... slowed down to like 15 %"): the smear's and the rims' clock x this: dots live x6.7,
+#define CRT_SMEAR_SPEED 0.15f       /* b7 (b6 verdict: "they pulsate too fast ... slowed down to like 15 %"): the smear's and the rims' clock x this: dots live x6.7,
                                      * drift, pulsing and wobble x0.15; strength, placement and the degauss surge's own fall (real seconds) as they were */
 #define CRT_PI 3.14159265f
 typedef struct { float x, y, ax, ay, a, g[3]; } crt_spot_t;

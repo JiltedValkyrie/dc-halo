@@ -34,7 +34,7 @@
 #include "firefight_hits.h"   /* hit direction arrows (firefight_hits_draw) */
 #include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
 #include "outpost_killz.h"   /* the kill floor of a real-level arena (OpenCE: a unit outside the map is killed / erased) */
-#include "outpost_lanes.h"   /* the spawn lanes beyond the barrier and the outside timers (her request 2026-10-26) */
+#include "outpost_lanes.h"   /* the spawn lanes beyond the barrier and the outside timers (2026-10-26) */
 #include "firefight_allies.h"   /* ... its WAVE tab (the bots and their states) */
 #include "vmu_bio.h"
 #include "gallery_bios.h"   /* the VMU bios (vmu_bio_set) */
@@ -42,7 +42,7 @@
 #include "hero512.h"
 #include "crt_filter.h"   /* #155 VIDEO FILTER */
 #include "pvr_fx.h"   /* #303 SH4DER-PVR effects (DEBUG > SH4DER): PVR_FX_LIVE is 1 only in a PARITYTEST / dev campaign image (plain header) */
-#include "tex_dedup.h"   /* upload once: byte-identical pictures share one VRAM copy (her order 2026-12-02) */
+#include "tex_dedup.h"   /* upload once: byte-identical pictures share one VRAM copy (2026-12-02) */
 #include "aim_tags.h"
 #include "aim_line.h"   /* the player's shot goes where the reticle is: player_aim_projectile's camera trace */
 #include "ai.h"
@@ -76,7 +76,7 @@
 #include "ff_bullets.h"
 #include "needle_shape.h"   /* the needler's needle: the CE body, the pink tip glow, the pink floor light (Halo: DCE, departures in the header) */
 #include "jet_glow.h"   /* dc-halo-extrawork: the procedural jet / light glow build (docs/archive/graphics/JET_GLOW.md) */
-#include "cine_wing.h"   /* a baked cutscene Banshee's wingtip ribbons (F-CINE-BANSHEE-RIBBON; DEPARTURE, her ask 2026-11-05) */
+#include "cine_wing.h"   /* a baked cutscene Banshee's wingtip ribbons (F-CINE-BANSHEE-RIBBON; DEPARTURE, 2026-11-05) */
 #include "energy_glow.h"   /* the shared energy shot: the needle and the plasma bolts (core, halo, tip, contrail; Halo: DCE departures in the header) */
 #include "ff_beacon.h"
 #include "ff_terminal.h"      /* FIREFIGHT / OUTPOST buy terminal: prices, the menu's rules (Halo: DCE DEPARTURE) */
@@ -219,7 +219,7 @@ static catchup_t catchup;   /* F-FRAMETIME-CATCHUP / F-ONE-TICK state (the block
 #include "firefight_arena_file.h"   /* OUTPOST M2: the contract pieces, read one at a time from <map>/arenas.bin */
 #include "firefight_nav.h"   /* #410: a piece's walk graph (the MULTIPLAYER bots' A*, src/mp_nav.h) */
 #include "firefight_waves.h"
-#include "firefight_spawn.h"   /* SPAWN ROTATION: where a wave's unit appears (her boot 2026-10-25, item 3) */
+#include "firefight_spawn.h"   /* SPAWN ROTATION: where a wave's unit appears (hardware boot 2026-10-25, item 3) */
 #include "firefight_sentinel.h"   /* OUTPOST O10: QUARANTINE's sentinels fly (FIREFIGHT only) */
 #include "sentinel_separate.h"   /* #387: the sentinels keep apart from each other (firefight_separate) */
 #include "camp_unhandled.h"   /* silent-failure row of campaign_events */
@@ -246,7 +246,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
 #include "sh4der_bloom.h"   /* third_party/SH4DER-PVR/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
-#include "sh4der_fakeaf.h"   /* SH4DER-PVR (fetched at its pin): faf_bias_code, TEXTURE FILTER FAKE AF (her order 2026-11-27), the cheap bias mode only (no stretched copies) */
+#include "sh4der_fakeaf.h"   /* SH4DER-PVR (fetched at its pin): faf_bias_code, TEXTURE FILTER FAKE AF (2026-11-27), the cheap bias mode only (no stretched copies) */
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
 #include "serial_tier.h"   /* QUIET / FULL serial rows (F-SERIAL-TIER) */
 #include "serial_out.h"   /* F-SERIAL-OFF: OFF / ERRORS / FULL (DEBUG SERIAL LOG) */
@@ -285,7 +285,7 @@ static uint8_t serial_row_open, serial_row_quiet;   /* a row built by several pr
 #define LOGSPAM_ROWS 8u
 static uint32_t logspam_bytes, logspam_sent, logspam_streak, logspam_rows;
 static char logspam_last[25];
-#if SERIAL_VERBOSE   /* F-FRAMETIME-CATCHUP phase 2 (Lead 2026-11-06, her ask): what the serial send itself costs. The time inside the stdout writes of level_printf and the bytes sent, a frame (ft_frame_diag reads and clears them).
+#if SERIAL_VERBOSE   /* F-FRAMETIME-CATCHUP phase 2 (Lead 2026-11-06): what the serial send itself costs. The time inside the stdout writes of level_printf and the bytes sent, a frame (ft_frame_diag reads and clears them).
  * sfx.c's own rows (sfx_log_send) are not counted. lg_cal_*: the first LG_CAL_BYTES sent, for the one SERIALRATE row (bytes a millisecond: about 11.5 at 115200 baud, far more when the emulator does not throttle). A release image has none of it. */
 #define LG_CAL_BYTES 2048u
 static uint32_t lg_us, lg_bytes, lg_prev_us, lg_cal_bytes, lg_cal_us;
@@ -438,7 +438,7 @@ static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L
 static planarfog_set_t pfog_set;
 static uint32_t *pfog_data;          /* the .dcf (pfog_set points into it) */
 static planarfog_frame_t pfog_frame;
-#define PLANAR_FOG_ENABLED 0   /* her ruling 2026-10-25: no planar fog in any mode (see the gate in render_world's fog block) */
+#define PLANAR_FOG_ENABLED 0   /* 2026-10-25: no planar fog in any mode (see the gate in render_world's fog block) */
 static int pfog_on, pfog_mode;
 /* The models in the fog (OpenCE fogs them in the model shader, rasterizer_xbox_models.c:689-705): the opaque model pass queues each one drawn whole
  * that the fog can reach, with its pose (Dreamcast budget: PFOG_MODEL_MAX nearest, PFOG_SKIN_SLOTS posed), for draw_planar_fog's second pass. */
@@ -518,7 +518,7 @@ static const pvr_init_params_t level_pvr = {
      * while N renders, so every VRAM free goes through render_drain (pvr_wait_render_done). */
     .vbuf_doublebuf_disabled = 0
 };
-/* ANTI-ALIASING 2X (KOS fsaa, OpenCE port display.anti_aliasing, off by default there) removed (her order 2026-12-05): fill-bound (GPU screen 89.1 ms at
+/* ANTI-ALIASING 2X (KOS fsaa, OpenCE port display.anti_aliasing, off by default there) removed (2026-12-05): fill-bound (GPU screen 89.1 ms at
  * 640x480 AA 2X); the PVR always starts with level_pvr, the freed tile matrix (and OP_MOD bins) stay in the texture pool. */
 static uint32_t verts_left;
 #if !DCE_MULTIPLAYER
@@ -556,7 +556,7 @@ static devices_t devices;
 static devices_t devices;
 #define DEVICES_IF_RESIDENT(call) call
 #endif
-static int cinema_devices;   /* a baked scene draws and runs the campaign's machines (a30 cutscene_bridge: the torpedo bridge slides out in the shots); a10 too since her 2026-11-10 lift */
+static int cinema_devices;   /* a baked scene draws and runs the campaign's machines (a30 cutscene_bridge: the torpedo bridge slides out in the shots); a10 too since 2026-11-10 lift */
 static device_controls_t device_controls;   /* campaign/controls.bin: the ctrl placements' behaviour (devices.h); empty when the map has none */
 static int control_offer = -1;              /* device_controls index the player's aim offers this frame (players.c touch_device action result), -1 none */
 static int control_latch;                   /* the action key that touched a control is still down: it must not reload */
@@ -766,17 +766,17 @@ typedef struct {
 
 #define TEX_H(e) ((e)->height ? (e)->height : (e)->side)
 #define TEX_FMT_BUMP 3
-/* #405 (her b40 report: the volume light shaft draws in hard steps; her GO 2026-11-15): pak fmt 4, an 8 bit palette texture (convert_bitmaps.py FMT_PAL8 / PAL8_BITMAPS):
+/* #405 (b40 report: the volume light shaft draws in hard steps; 2026-11-15): pak fmt 4, an 8 bit palette texture (convert_bitmaps.py FMT_PAL8 / PAL8_BITMAPS):
  * TEX_PAL8_HEAD bytes of palette (256 ARGB8888 entries: the alpha's full 8 bits, where ARGB4444 has 16 steps), then one twiddled index byte a texel, one level. The draw is
  * the entry's usual headers (the shaft: alpha blended, as OpenCE). One such texture a map: bank 3 is the one free 8 bit bank in a level (sun_glow.h's bank map). */
 #define TEX_FMT_PAL8 4
 #define TEX_PAL8_BANK 3u
 #define TEX_PAL8_HEAD 1024u
-/* #474 (her pick 2026-11-24): the skull's own base map is a second PAL8 texture, 32 x 32, no mips (1,024 B of VRAM): flags bit 4 puts its palette on bank 0 (entries 0..255), so it never meets
+/* #474 (2026-11-24): the skull's own base map is a second PAL8 texture, 32 x 32, no mips (1,024 B of VRAM): flags bit 4 puts its palette on bank 0 (entries 0..255), so it never meets
  * bank 3 (b40 / c40's volume light), the sun ramp (bank 2, entries 512..767), the HUD / subtitle / glyph 4 bit bank 29 (464..479) or the pause DOSSIER bank 30 (480..495). No code writes entries 0..255
  * in a level (the torch normal maps' palettes went with F-TORCH-C, 2026-11-23). Bank 1 would clash with bank 29 above 208 entries. tests/test_skull_pal8.py pins the ranges. */
 #define TEX_F_PAL0 16u
-#define TORCH_C_SKULL16 1   /* the skull ball as 16 bit RGB565 (her yes 2026-12-02, Lead; Cortana: the ball has no alpha, max error 7/255, ARGB4444 was 14/255), freeing palette bank 0 for b40's normal maps; +1 KB VRAM a campaign map in a TORCH_C image, b40 joins */
+#define TORCH_C_SKULL16 1   /* the skull ball as 16 bit RGB565 (2026-12-02, Lead; Cortana: the ball has no alpha, max error 7/255, ARGB4444 was 14/255), freeing palette bank 0 for b40's normal maps; +1 KB VRAM a campaign map in a TORCH_C image, b40 joins */
 #if TORCH_C && TORCH_C_SKULL16
 static inline unsigned tex_pal8_bank(const pak_texture *e) { (void)e; return TEX_PAL8_BANK; }   /* a TEX_F_PAL0 picture (the skull's ball) has no bank since 2026-12-02: upload_texture expands it to RGB565 */
 #else
@@ -785,7 +785,7 @@ static inline unsigned tex_pal8_bank(const pak_texture *e) { return (e->flags & 
 
 /* F-BITMAP-HDR-LAZY (#35 heap): one 64 B row per bitmaps.pak entry; five of its six headers (160 B) live in a slab slot taken when it first uploads (make_headers),
  * read through GPU_TEXTURE_HDR. Was 256 B a row (all six inline, 32 B aligned), for every entry, uploaded or not. detail_mul2 stays inline: the frozen F82
- * self-illumination pass reads &t->detail_mul2 (Lead ruling B, 2026-11-07; moving it too, a 16 B row, needs her yes on the a10 display lock pins). */
+ * self-illumination pass reads &t->detail_mul2 (Lead ruling B, 2026-11-07; moving it too, a 16 B row, needs approval on the a10 display lock pins). */
 typedef struct {
     pvr_poly_hdr_t detail_mul2;   /* detail map layer: double biased multiply (make_headers) */
     pvr_ptr_t mem;
@@ -913,17 +913,17 @@ static float detail_force_wu;   /* FORCE DETAIL, wu; 0 off */
 static int detail_fade_late;   /* DETAIL FADE: the fade starts at 85 %, not 70 % */
 static uint32_t detail_spent_row, detail_avail_row, detail_left_row;   /* DYNPOS: the detail pass's vertices of the last frame */
 #endif
-/* F-BUMP-REMOVE (her order 2026-11-05): the world's native PVR bump pass is gone from the menu and from every material (the metal relief is baked by the bitmaps bake, F-BUMP-BAKE-METAL, same image). ONE use stays, because the a10 F82 NAV wall screens are frozen (AGENTS.md; tests/test_a10_displays_locked.py): their `monitors` senv
+/* F-BUMP-REMOVE (2026-11-05): the world's native PVR bump pass is gone from the menu and from every material (the metal relief is baked by the bitmaps bake, F-BUMP-BAKE-METAL, same image). ONE use stays, because the a10 F82 NAV wall screens are frozen (AGENTS.md; tests/test_a10_displays_locked.py): their `monitors` senv
  * (shader 3274, bitmap 3276) keeps its bump at the distance each preset gave it (video_bump_distance[video.bump_distance]: Performance off, Balanced 3 wu,
  * Fidelity 9, Xtreme 24; QUALITY writes the byte, it is no menu row and no part of a preset match). bump_screens: this BSP holds that screen; bump_far: its distance now,
  * else 0. The bump layers of every other material resolve to no texture at the load (load_assets), so nothing downstream draws, uploads or keeps them. */
 #define BUMP_SCREEN_SHADER 3274u             /* a10 `monitors` senv (tests/test_a10_displays_locked.py MONITORS_SHADER) */
 static float bump_far;
-/* F-TORCH-BUMP-B40 (#455, her order 2026-11-20 after the torch walk demo on real hardware; DEPARTURE, reopens F-BUMP-REMOVE for one map; OFF = this file compiles
+/* F-TORCH-BUMP-B40 (#455, 2026-11-20 after the torch walk demo on real hardware; DEPARTURE, reopens F-BUMP-REMOVE for one map; OFF = this file compiles
  * as before): on b40 the BSP floors and walls whose bump map the bake listed (tools/assets/torch_bump.py; always since 2026-12-02) take the native PVR bump layer again,
  * lit by the flashlight only: no pass while it is off. The pass is draw_detail's (bump_setup: one light direction a chunk, toward the eye, where the torch is);
  * the strength is per vertex: the flashlight's power x a cone about the view axis (150 % of the torch's 31 degree edge, full strength to 80 % of that) x the
- * range (5 m, fading from 75 % of it). The bump texture is 128 x 128 and bilinear (her hardware test). OpenCE has no torch-lit bump: the bump map feeds its
+ * range (5 m, fading from 75 % of it). The bump texture is 128 x 128 and bilinear (real hardware test). OpenCE has no torch-lit bump: the bump map feeds its
  * bumped-cube reflection (rasterizer_xbox_environment.c); the flashlight there is a per-pixel projected light (object_lights.c). */
 #if TORCH_BUMP   /* src/pvr_fx.h: 1 in the campaign ELF, 0 in the MULTIPLAYER ELF (no switch since 2026-12-02) */
 #define TORCH_BUMP_RANGE_WU (5.0f / 3.0f)      /* 5 m at the demo's 3 m a world unit */
@@ -931,7 +931,7 @@ static float bump_far;
 #define TORCH_BUMP_COS2_OUTER 0.844177f        /* cos^2 23.25 degrees: AREA 75 % of the torch's 31 degree edge (her "80 / 50" read, 2026-11-23) */
 #define TORCH_BUMP_COS2_INNER 0.959396f        /* cos^2 11.625 degrees: FADE 50 % of that stays full */
 #if PVR_FX_LIVE
-/* F-NM-DEBUG-ROWS (her order 2026-11-22; dev tier only, a release image takes the constants above and is the same code as before): DEBUG > BUMP (menu.h menu_nm_*). nm_frame, once a frame, turns the rows into these:
+/* F-NM-DEBUG-ROWS (2026-11-22; dev tier only, a release image takes the constants above and is the same code as before): DEBUG > BUMP (menu.h menu_nm_*). nm_frame, once a frame, turns the rows into these:
  * the range (RANGE 100 % = nm_all: a reach of NM_ALL_RANGE_WU, no fade, the cell / node / list budgets NM_ALL_BUDGET_X times), the cone (AREA x the torch's 31 degree edge, FADE of that stays full). */
 #define NM_ALL_RANGE_WU 10000.0f   /* "100 %": past every chunk the level draws, the smoothstep's fade (from 75 % of it) never starts */
 #define NM_ALL_BUDGET_X 3          /* RANGE 100 % only: cells, nodes and list units threefold (the vertex list's own verts_left still stops a pass that does not fit) */
@@ -946,17 +946,17 @@ static int nm_all;
 #define NM_COS2_OUTER TORCH_BUMP_COS2_OUTER
 #define NM_COS2_INNER TORCH_BUMP_COS2_INNER
 #endif
-static int torch_normal;   /* her spec 2026-11-20: the NORMAL MAPS row (video_apply_options, from the video_t at the level's start or a pause resume): 0 = no listed bump layer loads at the next load (VRAM 0) and the pass does not run */
+static int torch_normal;   /* 2026-11-20: the NORMAL MAPS row (video_apply_options, from the video_t at the level's start or a pause resume): 0 = no listed bump layer loads at the next load (VRAM 0) and the pass does not run */
 static int torch_bump_map;                     /* this level takes the pass */
 static int torch_bump_vertex;                  /* the detail transform writes the torch's strength (set round a bump layer's draw only) */
-/* F-TORCH-BUMP-ROLLOUT (her GO 2026-11-21): the maps of tools/assets/torch_bump.py MAPS. a10's monitors screen (BUMP_SCREEN_SHADER, F78 / F82) is NOT a torch layer: it keeps its own distance and its
- * own pass whatever the torch does (bump_screen_material). GUNFIRE (her 2026-11-21 addition, the player's weapon only): the muzzle light of level.c muzzle_lights lights the relief the way the torch does
+/* F-TORCH-BUMP-ROLLOUT (2026-11-21): the maps of tools/assets/torch_bump.py MAPS. a10's monitors screen (BUMP_SCREEN_SHADER, F78 / F82) is NOT a torch layer: it keeps its own distance and its
+ * own pass whatever the torch does (bump_screen_material). GUNFIRE (2026-11-21 addition, the player's weapon only): the muzzle light of level.c muzzle_lights lights the relief the way the torch does
  * (torch_muzzle_frame, once a frame: its view space position and weight; OpenCE weapons.c:1044-1060, objects.c:3472, object_lights.c:853), strength = saturate(torch + muzzle). */
 #define TORCH_BUMP_MUZZLE_MAX 3.5f             /* the largest muzzle light radius (sniper 3) + the pad: the keep-pool's reach on a torch map */
 #define TORCH_BUMP_MUZZLE_PAD 0.5f             /* wu past the muzzle light's radius the pass still draws */
 static float torch_mz[3], torch_mz_w, torch_mz_inv_r2;   /* the player's muzzle light in view space, its weight (0 none), 1 / radius^2 */
 static float torch_bump_reach = TORCH_BUMP_RANGE_WU;     /* the torch layers' draw range this frame: the range, or past the muzzle light's while it is lit */
-/* F-TORCH-BUMP-CELLS (#463, her order 2026-11-21: EXACTLY like the torchwalk demo, demo/torchwalk.c :808-885, which cuts the surface into 0.5 wu cells and gives each cell its own light direction and strength):
+/* F-TORCH-BUMP-CELLS (#463, 2026-11-21: EXACTLY like the torchwalk demo, demo/torchwalk.c:808-885, which cuts the surface into 0.5 wu cells and gives each cell its own light direction and strength):
  * a torch layer's triangles inside the reach are cut (longest edge bisected) to pieces whose edges are all at most TORCH_CELL_WU; a piece is lit from the eye through its own centre and graded at its own corners. */
 #define TORCH_CELL_WU 0.5f                     /* the demo's CELL: 1.5 m at 3 m a world unit */
 #define TORCH_CELL_DEPTH 24                    /* bisections of one triangle (two halve both its edges): the longest baked edge (155 wu, d40h) reaches the cell in about 17; a node still longer at the limit is dropped, never sent as an oversize piece */
@@ -977,7 +977,7 @@ static void torch_l_hdr_make(void);
 #endif
 static uint8_t torch_cells_logged;             /* once-a-level rows: 1 peak reached 128, 2 peak reached 256, 4 the cell cap was hit, 8 the node budget was hit, 16 the muzzle reach was cut to the keep pool */
 static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_A30 || map == MAP_A50 || map == MAP_B30 || map == MAP_B40 || map == MAP_C10 || map == MAP_C20 || map == MAP_D20 || map == MAP_D40; }   /* F-TORCH-BUMP-ROLLOUT 2: a50, c20, d20 join; b30 joins; c10 joins; a30 joins */
-/* Her ruling 2026-12-02 (Cortana's flat audit, and Senior's surface audit for a50 / d20): no normal map at all (no dot3, no multi-pass, no upload) on the flat-looking ones; KEPT (real relief):
+/* 2026-12-02 (Cortana's flat audit, and Senior's surface audit for a50 / d20): no normal map at all (no dot3, no multi-pass, no upload) on the flat-looking ones; KEPT (real relief):
  * b40 cliff snow, cliff wall, metal plate floor; d40 poa-tile; c20 bump generic pattern, metal plate floor; a30 metal plate floor; a50 / d20 covenant plate floor, covenant circuits.
  * Code-side, no rebake (her no-bake order): the pictures stay unused in the pak. Tags: each map's assets_build bitmaps.json. a10's monitors (3276, F78 / F82) are not here: untouched. */
 typedef struct { unsigned map; int16_t tag[8]; } torch_nm_drop_t;
@@ -999,7 +999,7 @@ static int torch_nm_dropped(unsigned map, uint32_t tag) {
     return 0;
 }
 #if TORCH_C
-/* F-TORCH-C (#455, her order 2026-11-22: "highlight power 2 is literally looking like true normal mapping", variant C of Cortana's torchwalk demo, demo/torchwalk_ab.c ab_cell / ab_tr; "we will NOT use today's bump map"):
+/* F-TORCH-C (#455, 2026-11-22: "highlight power 2 is literally looking like true normal mapping", variant C of Cortana's torchwalk demo, demo/torchwalk_ab.c ab_cell / ab_tr; "we will NOT use today's bump map"):
  * the listed normal maps are NOT uploaded for the torch layers any more. Each is read once at the BSP load and baked into five grey 64 x 64 8 bit maps, the terms of the demo's R = 1 + s S ((N.H)^2 - Hz^2). With N a unit normal
  * (Nz^2 = 1 - Nx^2 - Ny^2) the Nz^2 term and the level fall out: R - 1 = s S [(Hx^2 - Hz^2) Nx^2 + (Hy^2 - Hz^2) Ny^2 + 2 Hx Hy NxNy + 2 Hx Hz NxNz + 2 Hy Hz NyNz], every term zero on a flat texel, so a flat wall is
  * the frame to the last bit whatever the light. Each map holds 0.5 + 0.5 v / m (m the largest |v| of the map: Nx^2, Ny^2, |NxNy|, |NxNz|, |NyNz|). Two 256 entry palettes read it back: bank P = [2k/255 - 1]+ (the positive half: a
@@ -1007,20 +1007,20 @@ static int torch_nm_dropped(unsigned map, uint32_t tag) {
  * A lit piece (torch_cell_leaf) is sent as one pass a term over the frame the opaque list drew: a BRIGHT pass (DESTCOLOR x ONE: frame x (1 + c V)) where the term's weight is positive, a DARK pass (ZERO x INVDESTCOLOR: frame x (1 - c V),
  * the source colour c V is what the destination factor takes from) where it is negative; c = strength at the corner x |weight|, V the texel under the pass's palette. At most 2 squares + 3 crosses x 2 halves = 8 passes, the ones that
  * weigh a byte. The passes commute (only the clamp at 1 does not). Weights from the piece's centre toward the eye (the torch and the muzzle light share the camera's direction, H = that direction), in the piece's own UV frame
- * (torch_tri_frame), strength at its corners. Bilinear (her order), no mips, no wrap line: the terms are values, not angles.
- * F-TORCH-C-DEBUG (Lead, her order 2026-11-30): back as a DEBUG row (DEBUG > BUMP MULTI-PASS, session only, read at the next load: torch_c_on), compiled only with TORCH_BUMP (every campaign ELF) and PVR_FX_LIVE (a release image has none of the row);
+ * (torch_tri_frame), strength at its corners. Bilinear , no mips, no wrap line: the terms are values, not angles.
+ * F-TORCH-C-DEBUG (Lead, 2026-11-30): back as a DEBUG row (DEBUG > BUMP MULTI-PASS, session only, read at the next load: torch_c_on), compiled only with TORCH_BUMP (every campaign ELF) and PVR_FX_LIVE (a release image has none of the row);
  * row OFF = the b26 dot3 pass, nothing below runs. The per map list below is DATA: the first TORCH_C_SLOTS tags are the materials that take it (floors first, then by area); a map not in it has the dot3 pass, and so has a layer of a listed map that is not on its list. a10's nav walls (BUMP_SCREEN_SHADER, F82) are walls
- * like the rest (her 11-22) lit by the eye within the BUMP DISTANCE row; their glow is another pass. */
+ * like the rest (11-22) lit by the eye within the BUMP DISTANCE row; their glow is another pass. */
 #define TORCH_C_SIDE 64u
 #define TORCH_C_BYTES (TORCH_C_SIDE * TORCH_C_SIDE)
 #define TORCH_C_MAPS 5u                        /* Nx^2 Ny^2 NxNy NxNz NyNz */
 #define TORCH_C_VMAPS 8u                       /* the five maps, then the three crosses INVERTED (255 - k: NxNy, NxNz, NyNz at 5, 6, 7), 4 KB each = 32 KB of VRAM a material (src/torch_c_palette.h: one palette, no Q bank) */
 #define TORCH_C_HDRS 16u                       /* a header per map x mode (bright, dark): index map * 2 + dark */
-#define TORCH_C_SLOTS 3                        /* the most materials a map takes (her 2026-12-02 flat audit: two at most, c20 / a50 / d20): the cap is the list's row */
+#define TORCH_C_SLOTS 3                        /* the most materials a map takes (2026-12-02 flat audit: two at most, c20 / a50 / d20): the cap is the list's row */
 #define TORCH_C_STRENGTH 0.65f                 /* SH4DER_BUMP_STRENGTH (Halo's) x the demo's highlight gain AB_SPEC 1.0 */
 #define TORCH_C_MIN_W 0.004f                   /* a pass whose weight would not change a byte is left out (the demo's) */
 #define TORCH_C_Z_STEP 1.5e-7f                 /* each pass a hair nearer than the one before (#490 c20: was 3.0e-7, eight passes spanned 2.1e-6, past one BSP_LAYER_Z_BIAS rung of 1.2e-6 and into the next layer's): eight passes span 1.05e-6, BEST 4 4.5e-7, both under one rung; float32 keeps all eight distinct on the first 40 rungs (1.0e-7 rounds passes 3 and 4 together, Parity 2026-12-01; 2.0e-7 crosses the rung at 8). Boot check, not measured */
-#define TORCH_C_AZIMUTH_DOWN 0                 /* #497 (her 2026-12-03: the light azimuth points down, it should be up): 1 was her 2026-11-2x screenshot's AZIMUTH "y down" (the demo's ROW_AZIMUTH); 0 = the frame's own handedness, azimuth up. Runtime only: the grey terms are made at load from the same maps, no rebake */
+#define TORCH_C_AZIMUTH_DOWN 0                 /* #497 (2026-12-03: the light azimuth points down, it should be up): 1 was her 2026-11-2x screenshot's AZIMUTH "y down" (the demo's ROW_AZIMUTH); 0 = the frame's own handedness, azimuth up. Runtime only: the grey terms are made at load from the same maps, no rebake */
 typedef struct {
     pvr_poly_hdr_t hdr[TORCH_C_HDRS];
     pvr_ptr_t mem[TORCH_C_VMAPS];
@@ -1029,16 +1029,16 @@ typedef struct {
 } __attribute__((aligned(32))) torch_c_slot_t;
 typedef struct { unsigned map; unsigned bank_p; int16_t tag[TORCH_C_SLOTS]; } torch_c_list_t;   /* tag: the normal map's tag in that map's pak (tools/assets bitmaps.json), -1 none; tag numbers survive asset_tag_names_drop, names do not */
 /* PAL8 banks (sun_glow.h): 0 the a10 planet note is stale (a10 and c20 have no fmt 4 picture; 0 is free), 1 the pause DOSSIER's 4 bit entries and the HUD / subtitle bank, 2 the sun's ramp, 3 b40 / c40's volume light (TEX_PAL8_BANK). A map takes
- * one bank since b27 (the one palette): bank 3 on every listed map (2026-12-02: no PAL8 picture outside bank 0 on them, gameball_l00 is TEX_F_PAL0). a10 is not listed (her calls 2026-11-30 and 2026-12-02: dot3, F78 / F82); b40 is not (bank 3 is its volume light). */
+ * one bank since b27 (the one palette): bank 3 on every listed map (2026-12-02: no PAL8 picture outside bank 0 on them, gameball_l00 is TEX_F_PAL0). a10 is not listed (2026-11-30 and 2026-12-02: dot3, F78 / F82); b40 is not (bank 3 is its volume light). */
 static const torch_c_list_t torch_c_list[] = {
-    /* her order 2026-12-02: every normal-mapped map but a10 (her call: dot3, F78 / F82), all its normal maps. b40 on bank 0 since the skull ball went 16 bit (her GO 2026-12-02; 3 is its volume light, 1 the HUD, 2 the sun)
+    /* 2026-12-02: every normal-mapped map but a10 (dot3, F78 / F82), all its normal maps. b40 on bank 0 since the skull ball went 16 bit (2026-12-02; 3 is its volume light, 1 the HUD, 2 the sun)
      * (tools/assets/torch_bump.py MAPS; tags from each map's assets_build bitmaps.json). Bank 3: no fmt 4 picture on these maps but gameball_l00 (bank 0). */
     { MAP_C20, 3u, { 1770, 1776, -1 } },   /* c20: metal plate floor bump (in c20's pak; not in torch_bump.py MAPS, so no baked layer may use it), bump generic pattern (the walls); 64 px */
     { MAP_D40, 3u, { 2835, -1, -1 } },   /* d40: poa-tile (64 px) */
     { MAP_A50, 3u, { 3280, 2104, -1 } },   /* a50: covenant circuits, plate floor; 64 px (caripace, mothership2: no normal map, torch_nm_dropped) */
     { MAP_D20, 3u, { 2639, 2647, -1 } },   /* d20: the same two under d20's tags; 64 px */
 #if TORCH_C_SKULL16
-    { MAP_B40, 0u, { 3502, 3490, 3485 } },   /* b40: cliff snow, cliff wall (64 px), metal plate floor (128 px); bank 0 (her GO 2026-12-02: the skull's ball left it; 3 is the volume light) */
+    { MAP_B40, 0u, { 3502, 3490, 3485 } },   /* b40: cliff snow, cliff wall (64 px), metal plate floor (128 px); bank 0 (2026-12-02: the skull's ball left it; 3 is the volume light) */
 #endif
     { MAP_A30, 3u, { 3119, -1, -1 } },   /* a30: metal plate floor; 64 px (b30 and c10: every normal map dropped, torch_nm_drop) */
 };
@@ -1050,8 +1050,8 @@ static int tc_flip;                            /* the triangle being cut: its fr
 static uint32_t torch_c_passes, torch_c_passes_peak;   /* F-TORCH-C: this frame's passes (one a term of a piece), the level's most */
 static uint32_t torch_c_us, torch_c_us_last, torch_c_passes_last;   /* the NM text on the VERBOSE GPU row (normal map viability test, Lead GO 2026-12-02): the torch cell pass's CPU us and passes, last frame */
 static int torch_c_on;                         /* the row, latched at the BSP load */
-#define TORCH_C_CAP 2u                         /* NORMAL MAP PASSES: the most passes a piece sends, BEST 2 (her 2026-12-03: "best 2 looks good, no need for 3": BEST 3 and the runtime cap went) */
-static int torch_c_map;                        /* this level uses the grey terms: its listed layers have no normal map texture; the unlisted bump layers keep theirs and their dot3 pass (her order 2026-11-30: nothing goes flat) */
+#define TORCH_C_CAP 2u                         /* NORMAL MAP PASSES: the most passes a piece sends, BEST 2 (2026-12-03: "best 2 looks good, no need for 3": BEST 3 and the runtime cap went) */
+static int torch_c_map;                        /* this level uses the grey terms: its listed layers have no normal map texture; the unlisted bump layers keep theirs and their dot3 pass (2026-11-30: nothing goes flat) */
 #endif
 #endif
 static float bump_screen_far = 3.0f;         /* video_bump_distance of the video options (video_apply_options); Balanced until they are read */
@@ -1074,14 +1074,14 @@ static int bump_screens;
 typedef struct { uint32_t tag; float su, sv, far_sq; uint32_t func; } bsp_detail_layer;
 
 static uint8_t *bsp;
-/* BSP ARENA (FEATURE_GAPS F79; her b7 / b8 boot, a10d -> a10e: 'BSP hold: 3502080 of the wanted 3663552 bytes', 161 KB short, 11.2 MB free but the biggest hole 3,420 KB, the holes separated by 24 B / 456 B / 464 B / 27 KB / 41 KB
+/* BSP ARENA (FEATURE_GAPS F79; b7 / b8 boot, a10d -> a10e: 'BSP hold: 3502080 of the wanted 3663552 bytes', 161 KB short, 11.2 MB free but the biggest hole 3,420 KB, the holes separated by 24 B / 456 B / 464 B / 27 KB / 41 KB
  * blocks that were allocated during the level and survive its unload). The luck is gone for the maps in BSP_ARENA_MAPS: the biggest hole is taken ONCE, when the heap is clean (the campaign start), sized for the map's biggest BSP, and the
  * BSP loader reads every BSP of the map into that same block: unload_bsp does not free it, the campaign frees it at the map's end (campaign_bsp_placeholder_free). A BSP more than BSP_ARENA_WASTE_MAX under the arena takes the ordinary memalign and gives the arena back first; a10's
  * space and hangar scenes stay in it since F-X10-OPENING-HOLDS (scene free RAM 8,134 -> 4,806 KB, 6,309 -> 3,787 KB; giving it back split the hole, every later unload then re-probed). Cost: map max - the BSP in use stays reserved (a10: 0.14 to 1.42 MB on the gameplay BSPs). */
 #define BSP_ARENA 1
 /* F-D40C-LOAD (her v0.62 b1 boot, d40b -> d40c: 'BSP hold: 3497984 of the wanted 3506320 bytes', LOAD FAILED, 11,375 KB free but the biggest hole 3,417 KB, the same survivors splitting it): d40 joins.
  * d40's x70 runs on d40_space (160 B, no surfaces): its own waste cap gives the arena back there (map end) and keeps it on d40_terrain (2,766 KB beyond). */
-/* F-C20-LOAD (#8, her 11-05 b3 log: 'COULD NOT LOAD LEVEL c20_3' after long play, the same fragmentation; Lead ruling 2026-11-07): c20 joins. Biggest c20_3 3,501,528 B; the others stay in it
+/* F-C20-LOAD (#8, 11-05 b3 log: 'COULD NOT LOAD LEVEL c20_3' after long play, the same fragmentation; Lead ruling 2026-11-07): c20 joins. Biggest c20_3 3,501,528 B; the others stay in it
  * under the common cap (waste c20_1 750 KB, c20_2 198 KB, c20_4 897 KB), its scenes run on these same four BSPs. */
 #define BSP_ARENA_MAPS ((1u << MAP_A10) | (1u << MAP_C20) | (1u << MAP_D40))
 #define BSP_ARENA_WASTE_MAX (3500u * 1024u)
@@ -1092,7 +1092,7 @@ static uint8_t *bsp;
  * the way it did before F-X10-OPENING-HOLDS (7b796dca): X10_SWAP_SEPARATE bit 1 = an ordinary loading screen for each swap instead of the held fade colour, bit 2 = the arena rule of those days
  * (a BSP more than BSP_ARENA_WASTE_OLD under the arena takes the ordinary memalign and hands the arena back, the next swap's hold takes it again) and no re-use of the BSP the arena still holds.
  * 0 = the chain, 1 = the loading screen only (the default), 3 = the whole old path. Both paths stay compiled; a BBA log later decides. x20 / x30 and the a30 scenes are not touched. */
-#define X10_SWAP_SEPARATE 0   /* Lead 2026-11-18, her order after the b6 real-DC test ("that was not the issue"): the F-X10-OPENING-HOLDS chain again; 1 = the loading screen only, 3 = also the old arena rule (F79 risk, +2.5 MB); both paths stay compiled */
+#define X10_SWAP_SEPARATE 0   /* Lead 2026-11-18, design rule after the b6 real-DC test ("that was not the issue"): the F-X10-OPENING-HOLDS chain again; 1 = the loading screen only, 3 = also the old arena rule (F79 risk, +2.5 MB); both paths stay compiled */
 #define BSP_ARENA_WASTE_OLD (1536u * 1024u)
 static uint8_t x10_swap;   /* this scene is a10 scene 0 and X10_SWAP_SEPARATE says so: bit 1 the loading screen, bit 2 the arena rule (play_campaign_scene sets it, clears it at the end) */
 static int bsp_in_arena;   /* bsp points into the campaign's arena (campaign_bsp_placeholder): unload_bsp leaves it */
@@ -1217,12 +1217,12 @@ static float glass_rgb[3] = { .68f, .78f, .88f };
  * vertex coloured by the library's moving tubes, blocker and pulse (sh4der_part_vertices). A Dreamcast stand-in for the sword's two glw! widgets
  * (OpenCE objects/widgets/glow.c: 64 particles each turning round the blade at 1 rad/s), which the port does not render. */
 static pvr_poly_hdr_t sh4der_header;
-static pvr_poly_hdr_t sh4der_header_top;   /* the viewer's HALO ON TOP: sh4der_header with depth compare ALWAYS (never hidden or cut by her body) */
+static pvr_poly_hdr_t sh4der_header_top;   /* the viewer's HALO ON TOP: sh4der_header with depth compare ALWAYS (never hidden or cut on hardware body) */
 static sh4der_blade_params_t sh4der_params;
 static sh4der_blade_params_t sh4der_params_white;   /* the viewer's GLOW MAX WHITE: the same masks white-hot (sh4der_blade_params_white), never a flat fill */
 static sh4der_bloom_params_t sh4der_bloom_game, sh4der_bloom_max;   /* docs/archive/graphics/SH4DER_BLOOM.md: the game's bloom, MAX WHITE's */
 static float gallery_halo[GALLERY_HALO_SLIDERS];   /* (declared again with the viewer's state) the viewer's sliders: the sword reads SWORD / TIP / TINT */
-/* The game's sword tuning (her yes 2026-10-27: the game takes the values she tuned in the viewer; a departure from the shipped SH4DER look, which was
+/* The game's sword tuning (2026-10-27: the game takes the values she tuned in the viewer; a departure from the shipped SH4DER look, which was
  * itself a Dreamcast stand-in for CE's glow widgets): gallery_ui.h gallery_halo_sliders' defaults, the same table the viewer starts from, so the game
  * and the viewer's defaults cannot drift apart. Only the sword's rows are read here (SWORD, TIP, TINT, ROT, TPOS, OSC). */
 static float sh4der_tuning[GALLERY_HALO_SLIDERS];
@@ -1326,7 +1326,7 @@ static int wide_forced_off;
 static float scr_off, scr_mid = 320.0f, view_half_w = 320.0f;
 /* fsaa_x: the X scale of the PVR's tile space over the frame buffer, always 1 now (ANTI-ALIASING 2X removed 2026-12-05); rscale_x = rscale *
  * fsaa_x, the X scale of every vertex sent to the PVR (y keeps rscale). focal stays in output pixels, so pixel-size LOD tests do not move. */
-enum { screen_fsaa = 0 };   /* ANTI-ALIASING 2X removed (her order 2026-12-05): a constant, every AA branch folds away */
+enum { screen_fsaa = 0 };   /* ANTI-ALIASING 2X removed (2026-12-05): a constant, every AA branch folds away */
 static float fsaa_x = 1.0f, rscale_x = 1.0f;
 static float frustum_x, frustum_y; /* refreshed with camera, reused per vertex */
 static float right_axis[3], up_axis[3], fwd_axis[3];   /* the camera every DRAW pass sees (set_camera): the player effect's shake included, as OpenCE's one camera (main/main.c:1161-1220 set_window_camera_values, effects/player_effects.c player_effect_get_camera_effect_matrix) */
@@ -1345,7 +1345,7 @@ static float brightness = 1.0f;   /* multiplies baked vertex colours */
  * by the same raw lightmap, so the objects take the same gain to keep OpenCE's object-to-world brightness ratio (Dreamcast adaptation). */
 #define OBJ_LIGHT_GAIN 1.6f
 static int object_lighting_mode = VIDEO_LIGHTING_DEFAULT;
-static int player_lighting_full = 1;   /* #311 (her order 2026-11-12: Performance has no dynamic lights): the player's own OBJECT LIGHTING is FULL. Since #440 (her 2026-11-18: gameplay and cutscenes in sync for every value) a cutscene runs at the held value, so the #318 cutscene point lights (cine_point_lights: LIGHTMAP + this) can no longer start; the knob stays for a dev row */
+static int player_lighting_full = 1;   /* #311 (2026-11-12: Performance has no dynamic lights): the player's own OBJECT LIGHTING is FULL. Since #440 (2026-11-18: gameplay and cutscenes in sync for every value) a cutscene runs at the held value, so the #318 cutscene point lights (cine_point_lights: LIGHTMAP + this) can no longer start; the knob stays for a dev row */
 /* Atmospheric fog (atmofog.h): this frame's fog is on the PVR fog table; fog_on marks the headers that take it (prim_world). */
 static atmofog_state_t fog_state;
 static int fog_on;
@@ -1370,7 +1370,7 @@ static uint8_t shadow_cast;   /* OBJECT SHADOWS "16 CAST": the round shadow lean
  * mod_vertex_charge: vertex buffer units the modifier list took this frame, off the translucent list's budget (the lists share one TA buffer). */
 static uint8_t shadow_volume_mode, shadow_mod_on;
 static uint32_t shadow_mod_cmd, prim_mod_cmd, mod_vertex_charge;
-/* WORLD SERIES (HIGH) (user 2026-10-22, "do both but offer (Low/High)"; DERIVED from John Brooks' Render.c, used with permission by John Brooks): the PVR's
+/* WORLD SERIES (HIGH) (2026-10-22, "do both but offer (Low/High)"; DERIVED from John Brooks' Render.c, used with permission by John Brooks): the PVR's
  * two-volume mode instead of the cheap shadow. A receiver header (prim_world, with prim_mod_cmd) carries PVR_TA_CMD_MODIFIERMODE and its own TSP / texture
  * words again as the inside set (mode2_1 / mode3_1), and every vertex after it is the 64 B pvr_vertex_tpcm_t: the second half (u1 v1 argb1 oargb1) the same
  * texture with the colour times ws_inside (Brooks' in-shadow face colour 0.41 / 0.41 / 0.45 at his ambient-only light, about 0.6). ta_mod2: 1 while the last
@@ -1416,10 +1416,10 @@ static uint32_t shadow_mod_kb;   /* the texture RAM the modifier bins took (leve
  *   vehicle_refl  scenario vehicles: BASIC the one the player rides, MEDIUM those within REFLECTION DISTANCE, FULL all
  *   armour_refl   characters (the Chief): BASIC the visor on its base mesh, MEDIUM its 4x mesh, FULL its 16x mesh and the armour (env_levels.h) */
 static int env_refl = VIDEO_REFL_MEDIUM, vehicle_refl = VIDEO_REFL_MEDIUM, armour_refl = VIDEO_REFL_MEDIUM;
-/* Every glass (level, objects, vehicles) follows WALL + GLASS SHINE (menu.h video_wall_glass, user 2026-10-21: glass matters more than wall shine):
+/* Every glass (level, objects, vehicles) follows WALL + GLASS SHINE (menu.h video_wall_glass, 2026-10-21: glass matters more than wall shine):
  * 0 the tint only, 1 the chrome picture, 2 the real map. GLASS ONLY: walls OFF, glass chrome. */
 static int glass_refl = 1;
-/* SPHERE MAP CAP (her decision 2026-10-27, Dreamcast VRAM / fill): in gameplay no real sphere map on walls, glass or vehicles: WALL + GLASS SHINE REAL MAP draws as TINTED
+/* SPHERE MAP CAP (2026-10-27, Dreamcast VRAM / fill): in gameplay no real sphere map on walls, glass or vehicles: WALL + GLASS SHINE REAL MAP draws as TINTED
  * CHROME (the matcap, no sphere), real glass as glass chrome, VEHICLE REFLECTIONS MEDIUM / FULL (real, near / all) as BASIC (the chrome of the vehicle you ride): the
  * Balanced preset's most. Baked cutscenes and the ONI DATABASE viewer keep the setting; the Chief's armour and visor and the enemies' sheen are not capped.
  * env_caps_apply puts the cap on or off from the values video_apply_options read (env_refl_set ...); load_assets calls it again (cinema_mode may have changed). */
@@ -1488,7 +1488,7 @@ static int mp_native_pose_actor(int);
 #endif
 #include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12): menu_mp_opt_apply */
 static int mp_mode;
-/* #504 (her order 12-04: "multiplayer shouldn't have framebuffer effects on anyway, it should ignore them"): in a match every front-buffer read and the effects built on
+/* #504 (12-04: "multiplayer shouldn't have framebuffer effects on anyway, it should ignore them"): in a match every front-buffer read and the effects built on
  * it stay off whatever the settings say: FBPROBE, VIDEO FILTER (crt_filter early + draw), SH4DER FX (sh4der_fx_draw frees its state), the sun core probe. The campaign object is unchanged. */
 #define MP_FB_OFF() (mp_mode != 0)
 static mp_match_t *mp_live;
@@ -1516,7 +1516,7 @@ static int mp_level_carrying_ball(void);   /* the human holds the ODDBALL ball (
 static int mp_level_ball_hand(void);   /* #214: the ball model in the human carrier's first-person hand (models[] index), -1 none */
 static int mp_level_actor_ball(int slot);   /* #214: the ball model in this actor's hand (a bot or remote carrier), -1 none */
 static uint8_t mp_ball_hand_seen;   /* #214: a carrier's hand drew the ball last frame (capture_held); mp_art_sync then draws no carried ball */
-static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
+static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, b3 note 7) */
 static uint8_t mp_score_held;    /* F15.e: START (or Tab) held in a match: the SCOREBOARD over it (OpenCE: BACK held, game_engine.c:4109-4120; mp_start_tap) */
 static uint8_t mp_round_over;    /* F-MP-REMATCH: the network match just left was decided */
 static uint8_t mp_quit;          /* F15.e: the postgame report was left with B (quit: MAIN), not A (pick game: the MULTIPLAYER page); level_mp_quit */
@@ -1556,7 +1556,7 @@ static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's de
 #include "mp_loadout.h"   /* the human's spawn loadout (mp_level_human_loadout) */
 static mp_player_mask_t mp_female_players;   /* bit p: match player p wears the female Spartan (mp_loadout_female_mask, each match) */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-static uint8_t mp_female_always;   /* a crossplay match: the female mesh loads with no woman on the roster too, so one who joins the running match draws female (her order 2026-11-20) */
+static uint8_t mp_female_always;   /* a crossplay match: the female mesh loads with no woman on the roster too, so one who joins the running match draws female (2026-11-20) */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 static int mp_player_female(int p) { return mp_mode && p >= 0 && p < MP_MAX_PLAYERS && ((mp_female_players >> p) & 1u); }   /* p 0 the human, 1.. the bots or the roster's other players (a bit per game slot: mp_player_mask_t) */
@@ -1579,8 +1579,8 @@ static void skull_art_sync(void);   /* sync_actor_models: the skulls as placemen
 #include "mp_h2_lifts.h"  /* #77 the gravity lifts of midship, lockout, cyclotron (DEPARTURE: Halo 2 phantoms, mp_lift.h) */
 static const mp_lift_t *mp_lift_rows;   /* the running match's lifts (level_multiplayer_run), mp_lift_n of them; none off the three arenas */
 static unsigned mp_lift_n;
-/* #499 (her order 2026-12-03: "we cannot have invisible / unsounded lifts") and F15.tele's cue for everyone: the lifts' glow and hum, the pads' flash. DEPARTURE (CE: the lifts are Halo 2 phantoms with no look or sound,
- * and the teleporter is heard and seen by the jumper only: game_engine.c:4502-4712): her ask. Resident assets only: vlight_halo discs (no bitmap), the plasma rifle's charge hum loop (block wpncharge, pitched down),
+/* #499 (2026-12-03: "we cannot have invisible / unsounded lifts") and F15.tele's cue for everyone: the lifts' glow and hum, the pads' flash. DEPARTURE (CE: the lifts are Halo 2 phantoms with no look or sound,
+ * and the teleporter is heard and seen by the jumper only: game_engine.c:4502-4712): . Resident assets only: vlight_halo discs (no bitmap), the plasma rifle's charge hum loop (block wpncharge, pitched down),
  * teleporter_activate. State below; draw in mp_lift_fx_draw, the hum next to mp_level_teleport. */
 #define MP_TELE_FX 4
 static struct { float pos[3]; uint32_t tick; } mp_tele_fx[MP_TELE_FX];   /* the last jumps' two ends (a ring), a flash 12 game ticks long */
@@ -1590,7 +1590,7 @@ static uint32_t mp_lift_entry = UINT32_MAX;                               /* its
 static uint8_t mp_lift_said;                                              /* 1 the match's row said, 2 the hum's failure said */
 static uint8_t mp_lift_in, mp_lift_cue;                                   /* the human was inside a lift last frame; stepped into one since the last tick (the entry cue) */
 #define MP_FAR_CLIP 400.0f   /* #85: a match's far clip where the fog is not solid (map.h map_far_clip_open); DEPARTURE: OpenCE 1024 wu, here the bake's own 400 cap (export_map_info.py) */
-#define MP_DRAW_OPTION VIDEO_DRAW_MP   /* F15.d (her b3 item 2), 100 % since F-MP-DRAW-100 (her order 2026-11-06; menu.h VIDEO_DRAW_MP); DEPARTURE: a Dreamcast video option */
+#define MP_DRAW_OPTION VIDEO_DRAW_MP   /* F15.d (b3 item 2), 100 % since F-MP-DRAW-100 (2026-11-06; menu.h VIDEO_DRAW_MP); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
 static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_t *rule);   /* who may enter: units.c:2993 */
 #define MP_NV_SMALL __attribute__((noinline, cold))   /* cold glue: resident offset budget */
@@ -1676,7 +1676,7 @@ static int ff_match_humans = 1, ff_match_bots;
  * step 3, today's tuning). Every run of the visit plays it; the HIGH SCORES entry keeps both. M3's contracts will pass ff_step_of(stars, level) instead. */
 static unsigned ff_match_level = FF_DIFF_NORMAL, ff_match_step = FF_STEP_TODAY;
 #define FIREFIGHT_THIRD_PERSON 1   /* 0: the first person view of piece A and B */
-/* FIREFIGHT (OUTPOST too): every object draws to at least this far, at every quality (the user, 2026-10-25: "too hard to see anything"). Enemies and the bots' bodies are not on the OBJECT DISTANCE slider: they
+/* FIREFIGHT (OUTPOST too): every object draws to at least this far, at every quality (2026-10-25: "too hard to see anything"). Enemies and the bots' bodies are not on the OBJECT DISTANCE slider: they
  * use MODEL_FAR (15 wu x the DRAW DISTANCE scale: 6 wu on Balanced, 7.5 on Performance, FRAME RATE 60's profile); props and allies use the slider (12 / 16 wu on Performance / Balanced). An arena is 28-36 wu across.
  * Applied by video_apply_options while firefight_mode (so the 60 fps profile and a pause-menu change get it too); a higher setting stays higher; the saved settings are never touched. The cost guards stay:
  * a character's low version past ACTOR_LOW_DISTANCE, the far mesh of bots and enemies only past 12.2 wu, ACTOR_TRIS_ON, OBJECT_VERTEX_BUDGET and the LOD pressure. Halo: DCE DEPARTURE. */
@@ -1862,7 +1862,7 @@ static int gallery_vehicle;                        /* the entry on show is a veh
 static int gallery_ground_on;                      /* the floor is drawn: there is a receiver */
 static objlight_lighting_t gallery_shadow_light;   /* the key light as a room's lighting: shadow_dir, shadow_color */
 static uint8_t gallery_bias;
-/* TEXTURE FILTER (her order 2026-11-27; docs/GAME_GUIDE.md Video settings): video_apply_options sets these from video_t.texture_filter. OFF: tf_point, prim_world clears the header's filter field
+/* TEXTURE FILTER (2026-11-27; docs/GAME_GUIDE.md Video settings): video_apply_options sets these from video_t.texture_filter. OFF: tf_point, prim_world clears the header's filter field
  * (PVR_TA_PM2_FILTER, bits 14:13, 0 = PVR_FILTER_NEAREST) and gallery_bias 4 (1.00). BILINEAR: gallery_bias 3 (0.75) as every image since 2026-11-02. FAKE AF: the same 0.75 on models; the BSP loop gives each
  * chunk its own bias by its slope to the eye (tf_chunk_code: sh4der_fakeaf.h faf_bias_code, ndv from the chunk's cone axis, never above 0.75, never under TF_LEAST), no extra pass, no extra polygon,
  * no VRAM. The PVR picks the mip level a pixel from the larger footprint axis (PVR-169), so a floor seen at a grazing angle is blurred across the view; a sharper bias picks the level above. */
@@ -1891,10 +1891,10 @@ static FILE *gallery_pak_file;   /* gallery.pak, open while the viewer is: the t
  * (characters\cyborg\cyborg: the placed Chief of the cutscenes, the seated driver, the death body) is read from gallery.pak's ROW_ALT row instead of the
  * map's models.pak. That blob is the Halo 2 Chief bound to the Halo 1 cyborg skeleton (tools/assets/h2_chief.py alt_item: the same 19 nodes, markers and
  * tier head), so every Halo 1 clip, seat and death plays on it unchanged; its maps (the 256 px base, its 512 hero twin, detail, sphere maps) are appended
- * to the map's texture entries. No row, a short read or no file: the Halo 1 Chief, logged. Cosmetic only (not OpenCE: a Halo 2 asset, her choice). */
+ * to the map's texture entries. No row, a short read or no file: the Halo 1 Chief, logged. Cosmetic only (not OpenCE: a Halo 2 asset). */
 static int alt_chief_want;                 /* level_set_alt_chief */
 static int alt_chief_block;                /* a load with the Halo 2 Chief failed (load_assets_chief2): the Halo 1 Chief until the next level_set_alt_chief (the next launch) */
-#define CHIEF2_TIER_MAX MODEL_TIER_BALANCED   /* her rule 2026-10-25: the campaign's Halo 2 Chief never above OBJECT DETAIL MEDIUM (1680 triangles, h2_chief play tier "balanced") */
+#define CHIEF2_TIER_MAX MODEL_TIER_BALANCED   /* 2026-10-25: the campaign's Halo 2 Chief never above OBJECT DETAIL MEDIUM (1680 triangles, h2_chief play tier "balanced") */
 static const pak_texture *alt_chief_owner; /* the entries array the alternate maps were appended to (NULL none); a new array asks again */
 static uint32_t alt_chief_tag = UINT32_MAX, alt_chief_off, alt_chief_size;   /* the cyborg's tag and the blob's place in gallery.pak; size 0: off */
 static void alt_chief_prepare(void);   /* after the gallery code */
@@ -1987,8 +1987,7 @@ static inline pvr_poly_hdr_t multiply_header(const pvr_poly_hdr_t *tr) {
  * and the vertex-colour hooks in draw_chunk / draw_part. */
 static flashlight_t flash;
 /* #276 (Lead 2026-11-10): the Chief's light is switched by hand as OpenCE does (flashlight.h flashlight_unit_tick, units.c:6196-6299): ACT_FLASHLIGHT (a hold of the reload /
- * action button, keyboard Q) toggles it, the battery runs 2 minutes and refills in 30 s. The AUTO FLASHLIGHT row (the old automatic switch for the beam) is gone (her order
- * 2026-11-11). The Warthog lamps are the player's switch from b5 (vlamps_tick: the same press while seated). */
+ * action button, keyboard Q) toggles it, the battery runs 2 minutes and refills in 30 s. The AUTO FLASHLIGHT row (the old automatic switch for the beam) is gone ( * 2026-11-11). The Warthog lamps are the player's switch from b5 (vlamps_tick: the same press while seated). */
 static flashlight_unit_t chief_light;
 static uint8_t chief_light_carry;   /* #300: set by a BSP switch inside the map (bsp_switch), read once by level_view's reload_scene: the Chief's light keeps on / off, power and battery (a new load, a revert or another map resets it) */
 static float chief_light_ticks;      /* game ticks owed to flashlight_unit_tick (frame dt x 30) */
@@ -2230,7 +2229,7 @@ static inline void cp_job_ctx(unsigned part) {   /* the whole-subsystem jobs: wh
 #endif
 
 #if SERIAL_VERBOSE
-/* F-FRAMETIME-CATCHUP phase 2 (Lead 2026-11-06, her ask): who spent the collision time of a hitch frame, and against what. COMPILED ONLY INTO SERIAL_VERBOSE IMAGES (PARITYTEST, debug); a release image has the
+/* F-FRAMETIME-CATCHUP phase 2 (Lead 2026-11-06): who spent the collision time of a hitch frame, and against what. COMPILED ONLY INTO SERIAL_VERBOSE IMAGES (PARITYTEST, debug); a release image has the
  * plain macros below. A ledger of rows (who, entity, part) fed by ftl_enter (the PHYS macros: the same exclusive charge as cp_phys_enter, whose context cp_ctx names the entity), by ftl_obs (coll_trace's
  * observer, collision.c: the BSP and the object share of each trace, the sheets it tested, the scenery it hit through objcoll_last_hit) and by the mover's object gather. Two tables: this frame's
  * (ftl_fr, cleared every frame) and the 120 frame window's (ftl_win, folded at the frame's end). Printed only through the ring (ft_push, one row a frame AFTER the frame that built it). */
@@ -2362,7 +2361,7 @@ static long file_size(FILE *f) {
 #define FF_FOOT_PERMS 2u   /* FIREFIGHT's footsteps (footstep_preload_surfaces): 2 permutations of the stone (and water) sounds */
 #define AICA_LAZY_HEADROOM (48u * 1024u)   /* P0: AICA bytes the gameplay ambience, variety and chatter leave free for lazy clips. A floor, not a tax (b17 a30_a: 128 KB refused
                                             * ambl0 124 KB with 218 KB free and left 130 KB unused); HUD, devices, melee and 1 perm of each response are T1 resident since F130 */
-#define AICA_DETAIL_HEADROOM (24u * 1024u)   /* the ambient details (her rule: ambient every map) may take half of it: b30 ambd0 39 KB was 2 KB short */
+#define AICA_DETAIL_HEADROOM (24u * 1024u)   /* the ambient details (ambient every map) may take half of it: b30 ambd0 39 KB was 2 KB short */
 #define MP_WEAPON_PERMS 2u   /* MULTIPLAYER (F15.aica, Lead ruling 11-04; Halo: DCE DEPARTURE, AICA RAM: Sidewinder needed 1981 of 1851 KB, Blood Gulch 1745): a weapon, projectile or grenade sound keeps its first 2 permutations resident; OpenCE picks a random one of all (sound.c). Gameplay unchanged: the variety of the shot / reload sound only */
 #define GAMEPLAY_FOOT_PERMS 1u   /* the campaign's gameplay footsteps (P0 AICA budget): one permutation of every footstep sound */
 #define CAMP_FOOT_PERMS 2u   /* footstep_preload_or_some's fallback: 2 permutations of every footstep sound, each one loaded on its own (Dreamcast sound RAM) */
@@ -2392,7 +2391,7 @@ static unsigned aica_variety_n;
  * whole variety was 86 KB on the b13 boot, the cap holds at most 16 KB + one 8 KB permutation (b14 c40_c at 40 KB: v_grunt_c 37 KB refused with 77 KB free, the 48 KB lazy headroom held back). */
 #define VARIETY_CAP_PERMS 2u
 /* chat_kb (#53 b16 c40: v_jackal_c 13 KB refused with 60 KB free, chatter 54 KB): the lazy headroom while the chatter loads on that map, so the last unit block fits; 47 KB stays free after it */
-/* kb 4 on c40 (#111, Lead 2026-11-08, her word: fewer variety sounds to keep the carrier_boom): b3 c40_c refused the 8 kHz-able boom with 8,934 B free after a 20 KB variety (cap 16) */
+/* kb 4 on c40 (#111, Lead 2026-11-08,: fewer variety sounds to keep the carrier_boom): b3 c40_c refused the 8 kHz-able boom with 8,934 B free after a 20 KB variety (cap 16) */
 static const struct { const char *id; uint16_t kb, chat_kb; } variety_cap_table[] = { { "c40", 4, 32 } };
 static int variety_cap_row(void) {   /* -1: no cap */
     const map_info_t *mi = map_info(map_current());
@@ -2557,7 +2556,7 @@ static FILE *upload_src(const pak_texture *e) {
 #endif
     return src;
 }
-/* Upload once (her order 2026-12-02, Lead): texture_for_scope sets upload_self to the row it uploads; upload_texture hashes the bytes it read and, when an owner row in VRAM has the
+/* Upload once (2026-12-02, Lead): texture_for_scope sets upload_self to the row it uploads; upload_texture hashes the bytes it read and, when an owner row in VRAM has the
  * same hash, the same format, flags, size, side, mips and shape AND the same bytes (read again and compared: never "similar"), returns that owner's VRAM and sets upload_shared.
  * PAL8 pictures never share (their palette bank is written at the upload). Not in the gallery. */
 static int upload_self = -1, upload_shared = -1;
@@ -2593,8 +2592,8 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
         const int o = tex_dedup_owner(e, tmp, upload_hash);
         if (o >= 0) { free(tmp); upload_shared = o; return textures[o].mem; }   /* no VRAM taken: the owner's copy */
     }
-#if TORCH_C && TORCH_C_SKULL16   /* only a TORCH_C image (and her yes on the 16 bit ball) needs bank 0 for b40: a TORCH_BUMP 0 image keeps the skull on bank 0, byte-identical */
-    if (read_ok && e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) {   /* her GO 2026-12-02: the skull's ball (#474, 32 px) as 16 bit RGB565 (her yes; the palette's alpha is opaque), so palette bank 0 is free for
+#if TORCH_C && TORCH_C_SKULL16   /* only a TORCH_C image (and approval on the 16 bit ball) needs bank 0 for b40: a TORCH_BUMP 0 image keeps the skull on bank 0, byte-identical */
+    if (read_ok && e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) {   /* 2026-12-02: the skull's ball (#474, 32 px) as 16 bit RGB565 (the palette's alpha is opaque), so palette bank 0 is free for
         * b40's normal map palette; +1 KB of VRAM (32 x 32: 1 KB of 8 bit texels, 2 KB of 16 bit), 5 / 6 / 5 bits. The twiddled order is a texel's, the same at 8 and 16 bit. */
         const uint32_t n = e->size > TEX_PAL8_HEAD ? e->size - TEX_PAL8_HEAD : 0u, bytes = (n * 2u + 31u) & ~31u;
         uint16_t *wide = n ? memalign(32, bytes) : NULL;
@@ -2692,7 +2691,7 @@ static void make_headers_work(texhdr_work_t *t, const pak_texture *e) {
          * the vertex fade colour yields brightness near, white at the far limit.
          * Multiply the existing lit base; K1/K2/K3/Q live in vertex oargb. */
 #if TORCH_BUMP
-        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, fmt, e->side, TEX_H(e), t->mem, torch_bump_map ? PVR_FILTER_BILINEAR : PVR_FILTER_NEAREST);   /* bilinear: her hardware test (#455) */
+        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, fmt, e->side, TEX_H(e), t->mem, torch_bump_map ? PVR_FILTER_BILINEAR : PVR_FILTER_NEAREST);   /* bilinear: real hardware test (#455) */
 #else
         pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, fmt, e->side, TEX_H(e), t->mem, PVR_FILTER_NEAREST);
 #endif
@@ -2753,7 +2752,7 @@ static void make_glass_header(void) {
     pvr_poly_compile(&glass_tint_header, &c);
     col_cxt(&c, PVR_LIST_OP_POLY, 0u);   /* #178: the flat soso (opaque, no texture) */
     pvr_poly_compile(&flat_model_header, &c);
-    /* SH4DER-DC: a group drawn untextured and additive (src alpha / one, as the textured add header), its vertex colour alone (her ruling: not the sword's own texture) */
+    /* SH4DER-DC: a group drawn untextured and additive (src alpha / one, as the textured add header), its vertex colour alone (not the sword's own texture) */
     col_cxt(&c, PVR_LIST_TR_POLY, 1u);
     c.gen.alpha = PVR_ALPHA_ENABLE;
     c.blend.src = PVR_BLEND_SRCALPHA;   /* the vertex alpha is draw_alpha: a fading weapon (draw_fade) fades its blades too */
@@ -2761,11 +2760,11 @@ static void make_glass_header(void) {
     pvr_poly_compile(&sh4der_header, &c);
     c.depth.comparison = PVR_DEPTHCMP_ALWAYS;   /* the viewer's HALO ON TOP (gallery_halo_draw) */
     pvr_poly_compile(&sh4der_header_top, &c);
-    sh4der_blade_params_default(&sh4der_params);   /* the library's sword (SH4DER_BLADE_* in sh4der_blade.h; her rulings 2026-10-26); sh4der_tuning on top */
+    sh4der_blade_params_default(&sh4der_params);   /* the library's sword (SH4DER_BLADE_* in sh4der_blade.h; 2026-10-26); sh4der_tuning on top */
     gallery_halo_defaults(sh4der_tuning);   /* her tuned sword (2026-10-27), applied at draw by sh4der_bloom_tune / sh4der_blade_params_now / sh4der_ramp_of */
     sh4der_tuning_ready = 1;
     sh4der_blade_params_white(&sh4der_params_white);
-    sh4der_bloom_params_default(&sh4der_bloom_game);   /* her approval 2026-10-26 ('okay try that'): brighter, way more at the top */
+    sh4der_bloom_params_default(&sh4der_bloom_game);   /* 2026-10-26 ('okay try that'): brighter, way more at the top */
     sh4der_bloom_params_max(&sh4der_bloom_max);
 }
 
@@ -2808,10 +2807,10 @@ static int fit_room(uint32_t bytes);
 static uint32_t fit_levels, fit_saved;   /* defined with fit_shrink_one below (a tentative definition: the same objects) */
 static uint32_t lazy_reserve;   /* the same: set by lazy_reserve_decide before the bakes */
 #define TORCH_C_VRAM_KEEP (448u * 1024u)   /* the gameplay VRAM reserve (the review gate's 448 KB) */
-/* Her words 2026-12-02 (Lead, EXECUTIVEACTIONS): "No floors or walls get a shrink. Props are fine." The multi-pass maps may shrink PROPS (model base maps) for a bake, never a world map. */
+/* 2026-12-02 (Lead, EXECUTIVEACTIONS): "No floors or walls get a shrink. Props are fine." The multi-pass maps may shrink PROPS (model base maps) for a bake, never a world map. */
 static int torch_c_may_shrink(unsigned map) { return map == MAP_A30 || map == MAP_A50 || map == MAP_D20 || map == MAP_B40 || map == MAP_C20 || map == MAP_D40; }   /* every multi-pass map, props only */
 static uint8_t fit_props_only;
-/* Her call 2026-12-02 (Lead, logged in EXECUTIVEACTIONS): every kept material bakes its multi-pass. The load marks the listed layers (material_c_slot -2 - slot); after the world, the models,
+/* 2026-12-02 (Lead, logged in EXECUTIVEACTIONS): every kept material bakes its multi-pass. The load marks the listed layers (material_c_slot -2 - slot); after the world, the models,
  * the cards and the decals took their VRAM, a material bakes its 32 KB of grey terms only while 32 KB + the larger of TORCH_C_VRAM_KEEP and lazy_reserve is free before it; fit_room first
  * shrinks PROPS only to that target (fit_props_only: fit_shrink_one skips every world map). The 448 KB holds after every bake.
  * No normal map texture is uploaded for a torch layer at all: the bake reads the pak. A layer that still cannot bake (the fit has nothing left) has no live normal map: the safety net, its
@@ -2890,7 +2889,7 @@ static void mp_match_frame(uint32_t tris, uint32_t drawn_chunks) {
                (unsigned long)drawn_chunks, (unsigned)mpm_step, (unsigned long)gameplay.tick);
     }
 }
-/* F-MP-SAIRA (Lead call 11-05, her words: Saira on the names, the carnage report and the scoreboard; the top-left help keeps the Halo font): dossier_fonts.pak's three atlases
+/* F-MP-SAIRA (Lead call 11-05,: Saira on the names, the carnage report and the scoreboard; the top-left help keeps the Halo font): dossier_fonts.pak's three atlases
  * (32 KB VRAM, menu_sink_hud.c) once a match, at its first frame after the world's textures, gated as the pause (free >= 448 + 32 KB, else the Halo fonts and one row);
  * held to the match's end (the match's pause pages read the same copy), freed after level_view returns (the PVR is still up: level_pvr_start shuts it at the next load). */
 static uint8_t mp_fonts_tried;
@@ -2966,7 +2965,7 @@ static uint32_t fit_levels, fit_saved, fit_rows;   /* fit_shrink_one: levels dro
 #define FIT_ROWS_MAX 8u
 static char fail_recent[3][40];
 static unsigned fail_recent_n;
-/* DEBUG (dev images only, VIDEO > DEBUG; her decisions 2026-10-27): set by video_apply_options from video_t.debug_* and menu_dev_image (a release image never applies them).
+/* DEBUG (dev images only, VIDEO > DEBUG; 2026-10-27): set by video_apply_options from video_t.debug_* and menu_dev_image (a release image never applies them).
  * dbg_ship_cards: DISABLE VEHICLE CARDS (no enemy ship far card: load_models' card_tried, load_cards; a ship whose LOD is NONE draws its far mesh while the list has room);
  * dbg_all_cards: DISABLE ALL CARDS (load_cards, load_motion_cards and xfar_load_cross_quads load nothing: no atlas, every model is its mesh or culled); dbg_upfails: UPFAILS. */
 static int dbg_ship_cards, dbg_all_cards, dbg_upfails;
@@ -2978,7 +2977,7 @@ static const float dbg_fog_grey[MENU_FOG_COLOUR_STEPS] = { 0.0f, 0.0f, 0.0f, 0.1
 static const float dbg_fog_reach[MENU_FOG_DIST_STEPS] = { 1.0f, 100.0f / 90.0f, 80.0f / 90.0f, 70.0f / 90.0f, 60.0f / 90.0f, 50.0f / 90.0f };
 #endif
 static unsigned dbg_bits;   /* MENU_DBG_* of the DEBUG / COMPARE / TOOLS tabs (dev images only), 0 in a release image */
-/* F-AI-RELEASE-ON (her order 2026-11-23, real-hardware hard test): the five AI toggles she tried in DEBUG > AI and found fine are ON in a release image, CAMPAIGN only (a match and Firefight keep the exact mover and today's AI);
+/* F-AI-RELEASE-ON (2026-11-23, real-hardware hard test): the five AI toggles she tried in DEBUG > AI and found fine are ON in a release image, CAMPAIGN only (a match and Firefight keep the exact mover and today's AI);
    a dev image keeps its rows (session only, default off) for A/B. The code is already in the image, only the flags change. GRENADE FLEE and the COMPARE toggles stay as they were (off). */
 #define AI_RELEASE_ON (MENU_DBG_DETOUR_MEMO | MENU_DBG_AI_UNREACHABLE | MENU_DBG_AI_SWARM | MENU_DBG_AI_DETOUR_BUDGET | MENU_DBG_AI_SKIP_ASYNC)
 /* CINEMA PERF (X10PERF=1 test image only, the lead's order 2026-10-30: the a10 x10 bridge shot fell from 30 fps on b10 to ~19 since b11). Each bit leaves one piece of a baked
@@ -3080,16 +3079,16 @@ static void keep512_row(void) {
 /* Vehicle hulls (her Pelican report 2026-11-02, "the worst texture of all time"; Cortana's trace): the Pelican's hull and bay and the Warthog's hull are the vehicle maps the
  * camera sits on (the drop-ship scenes, the driver's seat), and fit_shrink_one took them first as the largest model maps, down to 64-128 px. They give way after every other
  * map (KEEP512 too) and never under VEHICLE_HULL_FLOOR (the Pelican bakes at 256, the Warthog's 512 uploads at TEXCAP_MAX_SIDE 256). VRAM net 0: the other maps shrink
- * instead. Every Warthog shares the player's hull map. a10 too since her 2026-11-10 lift. */
+ * instead. Every Warthog shares the player's hull map. a10 too since 2026-11-10 lift. */
 #define VEHICLE_HULL_FLOOR 256
 static int vehicle_hull_map(uint32_t tag) {
-    const char *name = asset_tag_name(tag);   /* a10 too (her 2026-11-10 lift of F78 / F82, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry) */
+    const char *name = asset_tag_name(tag);   /* a10 too (2026-11-10 lift of F78 / F82, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry) */
     return name && (!strcmp(name, "vehicles\\pelican\\bitmaps\\pelican") || !strcmp(name, "vehicles\\pelican\\bitmaps\\pelican_bay") ||
                     !strcmp(name, "vehicles\\warthog\\bitmaps\\warthog"));
 }
 
 static void render_drain(void);
-static uint8_t fit_props_only;   /* her 2026-12-02 (Lead call b): set around the pre-bake shrink only; the load's own fit pass takes world maps as before */
+static uint8_t fit_props_only;   /* 2026-12-02 (Lead call b): set around the pre-bake shrink only; the load's own fit pass takes world maps as before */
 static int fit_shrink_one(void) {
     int pick = -1, keep = -1, last = -1, low = -1;   /* keep: a TEXCAP_F_KEEP512 map (her 512 pick, the a10 command display): shrunk last, only when nothing else can give; last: a vehicle hull
                                                       * over VEHICLE_HULL_FLOOR, after that; low: a hull at or under the floor, the final resort (Parity's condition: never an upload failure the old order would not have) */
@@ -3172,7 +3171,7 @@ static uint32_t lazy_reserve_decide(void) {
     const uint32_t env_sum = cinema_mode ? 0 : env_lazy_bytes();   /* #186: the chrome's sphere maps and the ring's mask come out of the same pool */
     sum += env_sum;
     lazy_reserve = sum < FIT_SLACK ? FIT_SLACK : sum > LAZY_RESERVE_MAX ? LAZY_RESERVE_MAX : sum; /* no SH4ZAM equivalent: integer clamp */
-    /* #279 / #280 (her b5 a30: the cave's holo panels showed stripes until the bridge scene; 'Texture upload failed: tag 1950, 23 KB, 31 KB free'): the flipbook was chosen at
+    /* #279 / #280 (b5 a30: the cave's holo panels showed stripes until the bridge scene; 'Texture upload failed: tag 1950, 23 KB, 31 KB free'): the flipbook was chosen at
      * first sight, after the lazy effects had eaten the pool. Its 4-frame form is kept free here, beside the capped reserve, and holo_flip_preload takes it after the fit. */
     const uint32_t holo_sum = cinema_mode ? 0 : holo_flip_reserve_bytes();
     lazy_reserve += holo_sum;
@@ -3222,7 +3221,7 @@ static void load_kind_report(void) {
 }
 
 #if DCE_MULTIPLAYER
-/* A match's sky at half side (user 2026-11-05, "half sized sky seems fine"; F-MP-SKY-HALF): the baked chain's own second level, top level left on the disc. A sky picture without a mip chain stays as baked. */
+/* A match's sky at half side (2026-11-05, "half sized sky seems fine"; F-MP-SKY-HALF): the baked chain's own second level, top level left on the disc. A sky picture without a mip chain stays as baked. */
 #define TEXCAP_SCOPE_MATCH_SKY 3
 /* A match with every vehicle (F-NET-VEH-ALL): the Ghost's and Scorpion's least seen maps one level down, so VRAM stays over the reserve in a fight. Default on; a test image may build MP_VEHICLE_SOFT_MAPS=0. VISIBLE: softer treads, softer wreck. */
 #ifndef MP_VEHICLE_SOFT_MAPS
@@ -3245,7 +3244,7 @@ static uint32_t og_paid_water, og_paid_tier, og_paid_fit;   /* a30: bytes the oc
 static uint8_t og_sky_water_skipped;  /* a30: the sky model's 02.water part was left out (gsky_load): the ocean replaces it */
 static uint8_t og_keep_sky_water;     /* F-OCEAN-SKYWATER: the ocean's env was REFUSED (VRAM): this load keeps the sky's own water part (release too), og_sky_reload loads the sky again with it */
 static uint8_t og_sky_reload;
-/* a30's OCEAN image pays its 32 KB env with its own picture (her order 2026-11-19: 'take the VRAM from something else to fit the reflection'): at the first upload of these a30 SKY maps the top mip is not
+/* a30's OCEAN image pays its 32 KB env with its own picture (2026-11-19: 'take the VRAM from something else to fit the reflection'): at the first upload of these a30 SKY maps the top mip is not
  * sent (texcap_drop, the same reversible drop the Performance cap uses): bitmap tag 20 'sky dusk' (a 128 px colour gradient: 4,096 B), 6 'basis dusk' (the small planet, 4,096 B), 19 'stars' (not in
  * the sky model's shaders: 16,384 B if it is ever asked for) and 8 'ring dusk' down to 128 px (the Halo ring, 256 px -> 128: 16,384 B, the one visible cost: a softer ring). Returns the side to drop to, 0 = leave. */
 static unsigned og_fit_side(uint32_t tag, unsigned side) {
@@ -3467,7 +3466,7 @@ static void hud_keep_mark(uint32_t tag, unsigned data_index, void *user) {
     /* Nothing draws the scope screen effect or the motion sensor sweep either (docs/archive/feature/HUD.md: the PVR has no convolution, no sweep pass, no mask), yet
      * their bitmaps are in the sprite list: the pistol and sniper scope masks and the sweeper, 52 KB on a10 and about 308 KB on the maps with a sniper. */
     if (name && (strstr(name, "scope_mask") || strstr(name, "sweeper"))) return;
-    /* The sniper's zoomed bars and TARGET labels are drawn without their bitmaps (hud_game.c sniper_bars_draw / sniper_caption_draw, her decision 2026-10-27), and the
+    /* The sniper's zoomed bars and TARGET labels are drawn without their bitmaps (hud_game.c sniper_bars_draw / sniper_caption_draw, 2026-10-27), and the
      * split screen bars (_sm, wphi use 2) are never drawn here (hud_layout.c MAP_TYPE_FLAGS 3): 125,440 B on a30 / a50 / b40 / c40 / d20 never uploaded. */
     if (name && (strstr(name, "sniper_scope_crosshairs") || !strcmp(name, "ui\\hud\\bitmaps\\sniper\\caption"))) return;
     int entry = find_entry(tag, (int)data_index);
@@ -3707,7 +3706,7 @@ static void heap_walk_row(void) {
         }
     }
 }
-/* HEAPCENSUS <where> (her b16 a30_b -> a10: a10b's 3.67 MB BSP found a 3.14 MB hole; HEAPLEAK +671 KB after the exit, chunks of the old level beside the holes): every in-use chunk
+/* HEAPCENSUS <where> (b16 a30_b -> a10: a10b's 3.67 MB BSP found a 3.14 MB hole; HEAPLEAK +671 KB after the exit, chunks of the old level beside the holes): every in-use chunk
  * of HEAP_CENSUS_MIN bytes or more, in address order (address, size, first 16 bytes as hex and text), then the count and bytes of the smaller ones. One walk as heap_walk_row; at most
  * HEAP_CENSUS_LINES rows. Diagnosis only (level start and exit of level_campaign), no allocation. */
 #define HEAP_CENSUS_MIN 1024u
@@ -3747,7 +3746,7 @@ static void heap_census_load(const char *where) {
     heap_census_walk(where, 0);
     if (serial_verbose) { heap_census_where = where; heap_census_play = 1; }
 }
-#if SERIAL_VERBOSE   /* #211 A: PARITYTEST images send the list HEAP_CENSUS_SLICE rows a frame (her b3 log: 173-202 rows = 18.8 KB at 11.8 B/ms = a 1.4-1.6 s frame); a release image keeps the one burst (0 B) */
+#if SERIAL_VERBOSE   /* #211 A: PARITYTEST images send the list HEAP_CENSUS_SLICE rows a frame (b3 log: 173-202 rows = 18.8 KB at 11.8 B/ms = a 1.4-1.6 s frame); a release image keeps the one burst (0 B) */
 #define HEAP_CENSUS_SLICE 6u   /* about 650 B = 55 ms a frame */
 static unsigned heap_census_done;   /* rows of the list already sent */
 /* The same walk as heap_census_walk(where, 1), from the heap start every frame (a chunk freed in between cannot leave a stale cursor): rows skip .. skip + max - 1 of the list, and the summary row after the last one. 1 = finished. */
@@ -4172,7 +4171,7 @@ static void free_render_buffers(void) {
     xf = NULL; xf_out = NULL; xf_argb = NULL; xf_scr = NULL; chunk_order = NULL;
     render_buffer_verts = render_buffer_chunks = 0;
 }
-/* The five render buffers for v vertices and this BSP's chunks. RAM (her a30 / b30 reports 2026-10-27; docs/archive/campaign/RAM_DEGRADE_LADDER.md "a30_a: Out of RAM: render buffers"): load_assets
+/* The five render buffers for v vertices and this BSP's chunks. RAM (a30 / b30 reports 2026-10-27; docs/archive/campaign/RAM_DEGRADE_LADDER.md "a30_a: Out of RAM: render buffers"): load_assets
  * takes them right after the BSP's chunks are known, before the models, the body, the textures and the optional steps, so a heap that runs short refuses an optional
  * thing (shadow proxies, cards) and not the buffers; the end of the load only grows them when a model part has more vertices than the biggest chunk. 1: held. */
 static int render_buffers_alloc(uint32_t v) {
@@ -4314,7 +4313,7 @@ static int load_assets(const char *name) {
         printf("RAM PRIORITY: the hitch log ring goes back for the BSP\n");
         bsp = memalign(32, (size_t)n);
     }
-    if (!bsp && body_meshes_data) {   /* #289 (her b5 d20 control -> hangar, 11,285 KB free, largest 3,396 KB): bodymesh.bin (29 KB, per map, kept across BSP switches) sat between
+    if (!bsp && body_meshes_data) {   /* #289 (b5 d20 control -> hangar, 11,285 KB free, largest 3,396 KB): bodymesh.bin (29 KB, per map, kept across BSP switches) sat between
                                        * two holes (1,133 + 2,892 KB); it goes back and body_mesh_load_map reloads it below, after the BSP (one 29 KB read, only on this path) */
         printf("RAM PRIORITY: bodymesh.bin goes back for the BSP (reloads after it)\n");
         body_mesh_unload();
@@ -4485,14 +4484,14 @@ static int load_assets(const char *name) {
                 const int bump_layer = (d->func & DETAIL_LAYER_BUMP) != 0;
 #if TORCH_BUMP
                 const int a10_screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;
-                const int nm_drop = bump_layer && d->tag != DETAIL_NONE && torch_nm_dropped(map_current(), d->tag & 0xFFFFu);   /* her ruling 2026-12-02: no normal map */
+                const int nm_drop = bump_layer && d->tag != DETAIL_NONE && torch_nm_dropped(map_current(), d->tag & 0xFFFFu);   /* 2026-12-02: no normal map */
 #if TORCH_C
                 if (bump_layer && torch_c_map && !a10_screen && !nm_drop && d->tag != DETAIL_NONE) {
                     const int ce = find_entry(d->tag & 0xFFFFu, (int)(d->tag >> 16));
                     const int ci = ce >= 0 ? torch_c_list_index(c_list, entries[ce].tag) : -1;
                     if (ci >= 0) material_c_slot[i * 2u + (unsigned)l] = (int8_t)(-2 - ci);   /* a candidate: dot3 until torch_c_bake_fit (after the cards) bakes it */
                 }
-                const int screen = a10_screen || (material_c_slot && material_c_slot[i * 2u + (unsigned)l] <= -2);   /* no dot3 pass (her 2026-12-02: no single pass): a10's monitors, and a candidate's entry for torch_c_bake_fit (never uploaded) */
+                const int screen = a10_screen || (material_c_slot && material_c_slot[i * 2u + (unsigned)l] <= -2);   /* no dot3 pass (2026-12-02: no single pass): a10's monitors, and a candidate's entry for torch_c_bake_fit (never uploaded) */
 #else
                 const int screen = a10_screen || (bump_layer && torch_bump_map && !nm_drop);   /* F-TORCH-BUMP-B40: the listed maps' bump layers too (the rollout: a10 and d40 as well) */
 #endif
@@ -4767,7 +4766,7 @@ static int load_assets(const char *name) {
         texture_land(entry);
         textures[entry].shrink_ok = 1;
 #if TORCH_C
-        textures[entry].world = 1;   /* a floor / wall / ceiling picture: never a pre-bake shrink (her 2026-12-02) */
+        textures[entry].world = 1;   /* a floor / wall / ceiling picture: never a pre-bake shrink (2026-12-02) */
 #endif
     }
     for (uint32_t i = 0; material_detail_texture && i < counts[0]; i++)   /* detail layers: uploaded now, not when first seen */
@@ -4831,7 +4830,7 @@ static int load_assets(const char *name) {
         resolve_card_requests();
         placed_decals_load();   /* #379: after the cards, so the sign textures take only the VRAM beyond the lazy reserve */
 #if TORCH_C
-        torch_c_bake_fit(counts[0]);   /* her call 2026-12-02: every kept material bakes; the fit pass below pays */
+        torch_c_bake_fit(counts[0]);   /* 2026-12-02: every kept material bakes; the fit pass below pays */
 #endif
     } else lazy_reserve = FIT_SLACK;
     load_phase("model tex/cards");
@@ -4850,7 +4849,7 @@ static int load_assets(const char *name) {
         printf("TORCH C: %u layers baked (%u materials, %u KB), %u without live normal map; VRAM free %lu -> %lu KB, bake shrink %lu levels %lu KB (props only)\n", torch_c_baked, slots,
                slots * (unsigned)(TORCH_C_VMAPS * TORCH_C_BYTES / 1024u), torch_c_without, (unsigned long)(torch_c_free_before / 1024u), (unsigned long)(pvr_mem_available() / 1024u),
                (unsigned long)torch_c_fit_levels, (unsigned long)(torch_c_fit_saved / 1024u));
-        if (torch_c_without) {   /* her rule (final, 2026-12-02): every kept material bakes; a safety net only, it must never trip in play: the crash page keeps the row */
+        if (torch_c_without) {   /* design rule (final, 2026-12-02): every kept material bakes; a safety net only, it must never trip in play: the crash page keeps the row */
             char row[48];
             snprintf(row, sizeof(row), "TORCH C SHORT %u mat, %lu KB free", torch_c_without, (unsigned long)(pvr_mem_available() / 1024u));
             crash_log_row(row);
@@ -5001,7 +5000,7 @@ static int load_assets_firefight(const char *name) {
     loading_textures = 1;
     hud_keep_upload();
     load_phase("world textures");
-    /* The floor's picture (user 2026-10-25: "the floor must not be white"): one tiling bitmap of the host's own level, found by NAME in its bitmaps.pak (a list per host, the first present), uploaded once and tiled over the floor disc by
+    /* The floor's picture (2026-10-25: "the floor must not be white"): one tiling bitmap of the host's own level, found by NAME in its bitmaps.pak (a list per host, the first present), uploaded once and tiled over the floor disc by
      * uv = world position / FF_FLOOR_TILE. Nothing found: the flat colour as before. The arena's floor tint multiplies it (TERMINUS darker). */
     ff_floor_entry = -1;
     {
@@ -5137,7 +5136,7 @@ static void unload_bsp(void) {
 
 static void unload_assets(void);
 /* load_assets, and when it fails with the Halo 2 Chief in it (SETTINGS > MASTER CHIEF = HALO 2; the campaign only), once more with the Halo 1 Chief: a level never
- * fails or ends on a title error for the cosmetic model (her rule 2026-10-25). The Halo 1 Chief stays until the next launch (level_set_alt_chief). */
+ * fails or ends on a title error for the cosmetic model (2026-10-25). The Halo 1 Chief stays until the next launch (level_set_alt_chief). */
 static int load_assets_chief2(const char *name) {
     if (load_assets(name) == 0) return 0;
     if (!alt_chief_size || firefight_mode || resident_reload) return -1;   /* the quick retry keeps its own full reload (resident_fallback) */
@@ -5157,7 +5156,7 @@ static unsigned vram_watch_n;   /* #263 VRAM CHECK (vram_check): the watched sph
 /* F-SUBTITLES (Lead 2026-11-13): the level's lines in the language in use (the map folder's subtitles_<code>.bin, beside audio/dialogue_index.bin whose tags it keys)
  * while SUBTITLES reads ON, campaign and its cutscenes only. After the load, before the HEAP row: the heap keeps SUBS_RAM_FLOOR after the blob and the font row, the
  * VRAM the lazy reserve after the row. Refused: no subtitles this level, one log line (subs_state 2 until the next load).
- * #392 (Lead 2026-11-15, her b2 d40 run: 24 of 27 loads refused, d40b ends its load at 1,041 KB): the floor is 512 KB, not the 2 MB gameplay rule: the lines are
+ * #392 (Lead 2026-11-15, b2 d40 run: 24 of 27 loads refused, d40b ends its load at 1,041 KB): the floor is 512 KB, not the 2 MB gameplay rule: the lines are
  * 3 to 12 KB a map and an accessibility option, so a map that ends its load under 2 MB still shows them. */
 #define SUBS_RAM_FLOOR (512u * 1024u)
 static uint8_t subs_state;   /* 0 closed, 1 open, 2 refused this level */
@@ -5809,7 +5808,7 @@ static inline int back_facing(const float *a, const float *b, const float *c) {
  * the UVs; the fade colour depends on distance alone, so it stays, and the layer's n goes in through detail_offset_n). */
 static int detail_mode;
 static int detail_spread_on;   /* #460: draw_detail's world loop sets it for a chunk that is not water (draw_chunk then fills detail_imax) */
-/* A30 CUT 1 (her a30 report 2026-12-05, z-fighting everywhere; DEPARTURE as #460, OpenCE rasterizer_xbox_environment.c:1382-1384 / 1461-1463 draws the layer ZFUNC EQUAL): on a30 in play the
+/* A30 CUT 1 (a30 report 2026-12-05, z-fighting everywhere; DEPARTURE as #460, OpenCE rasterizer_xbox_environment.c:1382-1384 / 1461-1463 draws the layer ZFUNC EQUAL): on a30 in play the
  * self-illumination and planar fog passes take the #460 spread too (their rung alone, 1.2e-6, is 26 % over the plane error, #497). Every other map, a10 (F78 / F82) and a baked scene: unchanged. */
 #if !DCE_MULTIPLAYER
 static int a30_layer_spread(void) {
@@ -5971,7 +5970,7 @@ static inline __attribute__((always_inline)) void xform_world_matcap_chunk(const
  * (env_reflect.h: OpenCE's perpendicular / parallel lerp by max(N . -forward, 0)^2, times the lerped alpha) per vertex. sphere 1 (FULL): the
  * sphere map uv of the WORLD reflection (glass_sphere_uv) and its -Z cap fade; sphere 0: the chrome matcap uv of the VIEW reflection
  * (matcap_glass_uv) and its rim fade, the colour times the sphere map's mean (matcap_probe) and MATCAP_GAIN. Both unfogged layers scaled by what
- * the fog leaves (matcap_fog). No REFLECTION DISTANCE fade: glass reads at every distance (the user's ruling). */
+ * the fog leaves (matcap_fog). No REFLECTION DISTANCE fade: glass reads at every distance . */
 static glass_shade_t glass_shade;
 /* The glass shade of a BSP glass row or a model glass record: OpenCE's perpendicular / parallel view tints and their alphas (the tag's "brightness"). */
 static void glass_shade_set(const float perp[3], float perp_a, const float para[3], float para_a) {
@@ -5983,7 +5982,7 @@ static void glass_shade_set(const float perp[3], float perp_a, const float para[
  * base passes. The a10 bridge and cryo bay hold the most glass in view. */
 #define GLASS_VERTEX_BUDGET 3000
 static uint32_t glass_left = GLASS_VERTEX_BUDGET;
-/* Glass shine follows REFLECTION DISTANCE (user 2026-10-21: "it should respect distance of reflection"; the shine at every range tanked the frame
+/* Glass shine follows REFLECTION DISTANCE (2026-10-21: "it should respect distance of reflection"; the shine at every range tanked the frame
  * rate). Glass past reflection_reach is skipped before any vertex work (draw_glass_chunk, draw_glass_part), the last 30% fades as the walls do
  * (detail_fade.h). Departure: OpenCE's glass shader has no distance cutoff. draw_glass_near: the drawn placement's nearest distance (draw_models). */
 static detail_fade_t glass_fade;
@@ -6047,18 +6046,18 @@ static float draw_ring_gain = 1.0f;   /* draw_ring_part: the Chief glint's REFLE
  * placement level (env_level_for: every cutscene keeps its mesh level, but the player option still gates whether a pass exists). */
 static unsigned env_level = ENV_LEVELS, draw_env_level = ENV_LEVELS;
 static unsigned hero_tier = MODEL_TIER_XTREME;   /* OBJECT DETAIL: the near geometry of a model with tiers (model_tier.h), cutscenes too */
-/* User 2026-10-28: OBJECT DETAIL Balanced keeps its far / card rules (hero_tier) but its characters use Halo's low in gameplay (play_tier); the cutscenes take CUTSCENE DETAIL (cine_tier,
+/* 2026-10-28: OBJECT DETAIL Balanced keeps its far / card rules (hero_tier) but its characters use Halo's low in gameplay (play_tier); the cutscenes take CUTSCENE DETAIL (cine_tier,
  * Performance and Balanced MEDIUM). Dreamcast adaptation (SH4 vertex cost; OpenCE walks every slot by pixels, models.c:1059-1063). Non-hero characters are one blob per load (tier_pak_open):
  * a baked cutscene (cinema_mode, its own load) gets the cutscene tier's pak, an in-level cinematic keeps the level's low pak; the heroes (Chief, Cortana, Johnson) switch live. */
 static unsigned play_tier = MODEL_TIER_XTREME, cine_tier = MODEL_TIER_XTREME;
-/* Her ruling 2026-10-30 ("Chief on High on Balanced ... high when under 5 wu and medium over 5 wu"): at the Balanced preset (OBJECT DETAIL DYNAMIC with CUTSCENE DETAIL MEDIUM) the cutscene
+/* 2026-10-30 ("Chief on High on Balanced ... high when under 5 wu and medium over 5 wu"): at the Balanced preset (OBJECT DETAIL DYNAMIC with CUTSCENE DETAIL MEDIUM) the cutscene
  * Chief takes Halo's HIGH geometry while the camera is within CHIEF_HIGH_NEAR wu and MEDIUM beyond; once High he stays High to CHIEF_HIGH_FAR (hysteresis: no pop at the boundary). The
  * other cutscene stars and every other preset are untouched. Dreamcast vertex budget choice (OpenCE draws the star at super high at any setting). */
 #define CHIEF_HIGH_NEAR 5.0f
 #define CHIEF_HIGH_FAR 5.5f
 static int chief_cine_near;
 static struct { int key; uint8_t high; } chief_high_state[4];
-/* Her word 2026-10-30 after the b6 x20 shot (the Chief was Medium there): High at EVERY distance in a Balanced cutscene; the 5 wu rule above was a cost help only. CHIEF_HIGH_ALWAYS 0 restores it (the cost of
+/* 2026-10-30 after the b6 x20 shot (the Chief was Medium there): High at EVERY distance in a Balanced cutscene; the 5 wu rule above was a cost help only. CHIEF_HIGH_ALWAYS 0 restores it (the cost of
  * the always rule: the High mesh is +471 triangles over Medium, FEATURE_GAPS F57 / F74). */
 #define CHIEF_HIGH_ALWAYS 1
 static unsigned chief_balanced_pick(int key, float dist2, unsigned base) {
@@ -6095,11 +6094,11 @@ static unsigned env_resident_level(void) {
  *   XF_BEAM    XF_LIT plus the flashlight beam term (the light tag colour is white)
  *   XF_FLAT    lighting off (X toggle): white
  * Same arithmetic as the single loop it replaces (tests/test_flashlight.py pins the flashlight numerics). */
-/* Self-lit glows that were a flat, harsh full-bright (the user's ruling 2026-10-19): the Autumn's engine exhaust in the space shots and the white
+/* Self-lit glows that were a flat, harsh full-bright (2026-10-19): the Autumn's engine exhaust in the space shots and the white
  * glow of Cortana's chip stand and hologram effects. Not OpenCE: the retail shaders animate through their own functions / maps; these are
  * vertex-colour scale only (no polygons, no passes). fx_time is seconds of wall clock, advanced once a list (update_glow_time). */
-/* Cortana's additive colour (mesh and card): scaled down (the user asked for a darker texture) and given the same gentle fade and flicker as the
- * stand and the engines (the user liked it): a breath and a faint shimmer, no dips. No extra polygons: the retail shaders are one additive pass
+/* Cortana's additive colour (mesh and card): scaled down (requested for a darker texture) and given the same gentle fade and flicker as the
+ * stand and the engines (approved it): a breath and a faint shimmer, no dips. No extra polygons: the retail shaders are one additive pass
  * (docs/archive/campaign/CAMPAIGN_PRESENTATION.md) and so is this. */
 #define CORTANA_DIM 0.72f
 static float cortana_level = CORTANA_DIM;
@@ -6142,7 +6141,7 @@ static void update_glow_time(void) {
     if (dip > 0.9f) f *= 0.55f + 0.45f * (1.0f - dip) * 10.0f;
     holo_flicker = shz_fmaxf(f, 0.12f);
     engine_gain = 0.58f + 0.07f * shz_sinf(shz_fmodf(t * 3.1f, 6.2831853f));
-    cortana_level = CORTANA2 ? CORTANA_DIM :   /* CORTANA2: steady, never a shimmer (her ruling) */
+    cortana_level = CORTANA2 ? CORTANA_DIM :   /* CORTANA2: steady, never a shimmer */
         CORTANA_DIM * (0.93f + 0.05f * shz_sinf(shz_fmodf(t * 2.3f, 6.2831853f)) + 0.025f * shz_sinf(shz_fmodf(t * 8.7f + 0.6f, 6.2831853f)));
     texanim_clock();
 }
@@ -6159,7 +6158,7 @@ enum { XF_GLASS, XF_ENGINE, XF_ADD, XF_LIT, XF_BEAM, XF_FLAT, XF_WATER, XF_SURF 
  * by a per vertex view angle where OpenCE uses the camera's pitch against the water plane for the tint (:997-1006). The ripples are a detail layer
  * (draw_detail, out to FLOW_REACH) scrolled by detail_scroll. Dreamcast departures: the sky is its mean colour, not the cube map's pixels per ripple
  * normal; the ripples shade the frame (2ab) rather than bend the reflection; the reflection is a body colour over the frame instead of added to it
- * (2026-10-22, the user: "not be white"): added to the PVR background, which is the sky's pale fog colour, b30's sea clipped to white; and the water
+ * (2026-10-22, "not be white"): added to the PVR background, which is the sky's pale fog colour, b30's sea clipped to white; and the water
  * is never clearer than WATER_OPACITY, the OpenCE view down (alpha 0.1) leaving the colourless seabed. */
 #define WATER_BODY 0.35f      /* how much of the water's body colour does not come from the sky (XF_WATER) */
 #define WATER_OPACITY 0.55f   /* the clearest the water is drawn: the view tints' alphas are 0.1 looking down, and a clear sea showed the bright fog behind it */
@@ -6219,7 +6218,7 @@ static float chunk_flash_d, flash_beam_sq = 1e30f, flash_sample_sq = 1e30f;
  * XMTRX-per-chunk transform until a real-console timing pass proves the new batch loop.
  * This is deliberately the prior, direct transform: same coordinates, UVs and outcodes;
  * no gameplay or OpenCE-visible behavior changes. */
-/* F-BSP-OUTCODE-CLASS (her standing perf order 2026-11-15): the outcode of a vertex is needed only against the planes its chunk box can cross. xf_classify (bsp_xform.h, host tested on every built BSP
+/* F-BSP-OUTCODE-CLASS (2026-11-15): the outcode of a vertex is needed only against the planes its chunk box can cross. xf_classify (bsp_xform.h, host tested on every built BSP
  * in tests/bsp_xform_test.c) says per chunk: 0 no plane can set a bit (the box is wholly inside with XFP_MARGIN to spare, the guard band included), 1 only the four side planes, 2 any. Class 0 stores
  * outcode 0, class 1 computes the four sides: the SAME outcodes the full test gives (bsp_xform_test.c checks every vertex of every chunk byte for byte), so the picture is the same. MEASURED on the built
  * BSPs (random poses, chunks not wholly outside a plane): class 0 holds 70.5 % of the vertices, class 1 18.8 %, class 2 10.7 %. The loop is the hardware-proven direct XMTRX one below (the batch
@@ -6538,7 +6537,7 @@ static inline uint32_t chunk_oargb(uint32_t i, const float *v) {   /* the bump p
 static int si_mode;
 static float si_rgb[3];
 #define SI_VERTEX_BUDGET 1500u   /* Dreamcast adaptation: the glow pass's vertices a frame, nearest chunks first */
-/* F82 (her a10 bridge shots 56 / 57: a pale baby blue sheen over the NAV wall screens, dark navy on the Xbox): OpenCE adds the glow into the LIGHT and the texture multiplies it
+/* F82 (a10 bridge shots 56 / 57: a pale baby blue sheen over the NAV wall screens, dark navy on the Xbox): OpenCE adds the glow into the LIGHT and the texture multiplies it
  * (rasterizer_xbox_environment.c:725-900, frame = base x (lightmap + glow)), so a dark screen texture stays dark; `monitors glow`'s RED is 1.0 over every screen, and adding that white
  * to a navy base was the sheen. The pass is the 2ab detail blend (frame' = 2 src frame) with src = SI_NEUTRAL + SI_NEUTRAL x mask x colour = frame x (1 + mask x colour): the colour
  * is scaled by SI_NEUTRAL and the constant offset colour is SI_NEUTRAL grey. */
@@ -6583,7 +6582,7 @@ void dyn_shade_chunk(const bsp_chunk *c, const bsp_vertex *src) {
     }
 }
 
-/* #177 WEDGE (her order 2026-11-15: "add the SH4DER-PVR wedge", W1 local, default on, dark gate). The SH4DER-PVR demo dims every vertex's own light outside the car
+/* #177 WEDGE (2026-11-15: "add the SH4DER-PVR wedge", W1 local, default on, dark gate). The SH4DER-PVR demo dims every vertex's own light outside the car
  * lamps' fan (demo/main.c shade(): l x (1 - level x 0.7 x (1 - inside))), so the lamps read brighter; it is client lighting, not a library call. Here: the chunks a
  * headlight spot reaches (they take the per vertex pass anyway) have their baked colour multiplied by 1 - wedge_k x WEDGE_DIM x t BEFORE the spot is added, t the
  * SMALLEST over the lamps in reach of (1 - inside) x (1 - cs x cs) x near x a x a: inside = the spot's own cone term, cs = the cosine off the lamp's forward, a = 1 - d2 / r2
@@ -6633,7 +6632,7 @@ static __attribute__((noinline)) void wedge_chunk(const bsp_chunk *c, const bsp_
         xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
     }
 }
-/* #177 (her order 2026-11-15: the spots on at PERFORMANCE too): OBJECT LIGHTING SIMPLE has no live lights (the lamps are baked into the walls, dyn_lights_on 0), so with
+/* #177 (2026-11-15: the spots on at PERFORMANCE too): OBJECT LIGHTING SIMPLE has no live lights (the lamps are baked into the walls, dyn_lights_on 0), so with
  * the ground pool gone the lamps lit nothing there. The world's chunks alone take the frame's headlight spots (head_simple, at most WEDGE_LAMPS): the same per vertex
  * term as FULL's (dyn_shade_chunk), the wedge first. Objects keep SIMPLE's lighting. Halo: DCE DEPARTURE (SIMPLE itself is one: tracker F-WARTHOG-WEDGE). */
 static __attribute__((noinline)) void head_simple_chunk(const bsp_chunk *c, const bsp_vertex *src) {
@@ -6671,11 +6670,11 @@ static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_ve
     dyn_shade_chunk(c, src);
 }
 
-/* F-CORTANA-CHEST-LIGHT (src/chest_light.h; her order 2026-11-05, look yes on the mock): a soft violet omni light from inside Cortana's chest that lights the walls near her. It is NOT a dyn_frame
+/* F-CORTANA-CHEST-LIGHT (src/chest_light.h; 2026-11-05, look yes on the mock): a soft violet omni light from inside Cortana's chest that lights the walls near her. It is NOT a dyn_frame
  * light: the frame list is the objects' list too (dynlight_pick, the F78 command display model among them), so a light in it would reach the display model and
  * its chunks would take the lamps' pass. This pass has its own budget (CHEST_WORLD_BUDGET, at every setting) and is a world pass only: the chunks of a self-illuminated material
  * (material_si, the a10 nav wall screens of F82 and every other glowing material) take nothing from it, nobody else's light changes, the objects do not see it. The carrier of the light's
- * place and breath is chest_light_capture (cortana2_prepare's caller in draw_models, which runs before the world: the place and breath are this frame's), switched on by chest_light_update (dyn_frame_update): the light starts one frame after she is first drawn and stays one frame after she leaves. On at every quality preset and OBJECT LIGHTING value (her word 2026-11-05);
+ * place and breath is chest_light_capture (cortana2_prepare's caller in draw_models, which runs before the world: the place and breath are this frame's), switched on by chest_light_update (dyn_frame_update): the light starts one frame after she is first drawn and stays one frame after she leaves. On at every quality preset and OBJECT LIGHTING value (2026-11-05);
  * the Halo 2 Cortana only, so nothing in a match (CHEST_LIGHT_ON is 0 there and compiles all of it out). */
 #if CHEST_LIGHT_ON
 static __attribute__((noinline)) int chest_wants(const bsp_chunk *c) {   /* a lit chunk (XF_LIT / XF_BEAM) of this frame: does the chest light take it */
@@ -6716,7 +6715,7 @@ typedef struct {
     uint32_t sq;  /* the store queue address while chunk_strips runs (ksma_sqsend_begin / _end); not used by the WORLD SERIES vertex */
 } strip_ctx;
 /* The BSP's own rung on the depth ladder (env_reflect.h): the wall and glass reflection passes (draw_world_reflections, draw_glass_chunk) draw the
- * base pass's chunks again, GEQUAL, at the very same 1/w; the real PVR (and Flycast) let that tie flicker (user 2026-10-23: "the reflection layer
+ * base pass's chunks again, GEQUAL, at the very same 1/w; the real PVR (and Flycast) let that tie flicker (2026-10-23: "the reflection layer
  * on geometry seems to flash and fight for z depth on real hardware / Flycast", Demul did not show it). Those passes draw ENV_Z_BIAS nearer, as the
  * model reflections always have. */
 static float strip_z_scale = 1.0f;
@@ -6901,7 +6900,7 @@ static int torch_tri_frame(const float *a, const float *b, const float *c) {
     n = shz_vec3_scale(n, shz_inv_sqrtf(n2));
     if (shz_vec3_dot(n, shz_vec3_init(a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2])) > 0.0f) n = shz_vec3_neg(n);   /* the eye is the origin: a normal pointing away from the centre faces away from it */
 #if TORCH_C
-    tc_flip = (shz_vec3_dot(shz_vec3_cross(t, b2), n) > 0.0f) ^ TORCH_C_AZIMUTH_DOWN;   /* the frame's handedness, as sh4der_bump_frame_flip, turned round by her screenshot's AZIMUTH row */
+    tc_flip = (shz_vec3_dot(shz_vec3_cross(t, b2), n) > 0.0f) ^ TORCH_C_AZIMUTH_DOWN;   /* the frame's handedness, as sh4der_bump_frame_flip, turned round on hardware screenshot's AZIMUTH row */
 #endif
     tc_tan = t; tc_bit = b2; tc_nrm = n;
     return 1;
@@ -7247,7 +7246,7 @@ static void draw_chunk(const bsp_chunk *c) {
 /* The world depth ladder (env_reflect.h): every pass drawn through here takes its material's rung on top of the pass's own scale (the reflection passes set strip_z_scale / emit_z_scale
  * to their small rungs before the call), strips and clipped triangles alike. */
 static void draw_chunk_ranked(const bsp_chunk *c) {
-    const float sz = strip_z_scale, ez = emit_z_scale, ms = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;   /* a baked scene keeps b10's flat world ladder (her order 2026-10-30: x10 unchanged) */
+    const float sz = strip_z_scale, ez = emit_z_scale, ms = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;   /* a baked scene keeps b10's flat world ladder (2026-10-30: x10 unchanged) */
 #if TORCH_BUMP
     const int nm_layer = torch_bump_vertex;   /* #497: a NORMAL MAP pass (dot3 or multi-pass): its own wider rung and spread (env_reflect.h BSP_TORCH_*) */
 #else
@@ -7329,9 +7328,9 @@ static void scam_obs_params(const float p[7], cam_obs_params_t *t) {
     memcpy(t->focus,p,12);t->fov=p[6];
     cam_obs_axes(p[3],p[4],p[5],t->forward,t->up);
 }
-/* USER RULING 2026-10-21 (departure, no Dreamcast reason: the observer everywhere read as a rubber band): only the a30 intro's points (`intro_*`, the
+/* 2026-10-21 (departure, no Dreamcast reason: the observer everywhere read as a rubber band): only the a30 intro's points (`intro_*`, the
  * lifepod landing) run on the observer; every other camera_set is the pre-observer ease from rest (a cut stays a cut). docs/archive/campaign/CAMPAIGN_PRESENTATION.md.
- * 2026-10-30 (her b2 boot of the c10 opening ride: "lerp those camera keyframes"; the same choice as her 2026-10-29 c10 ruling for the baked scenes): c10's in-level camera_set
+ * 2026-10-30 (b2 boot of the c10 opening ride: "lerp those camera keyframes"; the same choice as 2026-10-29 c10 ruling for the baked scenes): c10's in-level camera_set
  * (the `insertion` shots 13:1 / 13:2, 390 ticks each) runs on the observer too, so the motion carries across the keyframe instead of stopping and restarting. */
 static int scam_obs_on;
 static void script_camera_set(uint32_t index, float ticks) {
@@ -7473,7 +7472,7 @@ static void apply_player_event(const campaign_event_t *e) {
  * tangent being tan(fov / 2) * 0.85 (render_cameras.c:298-302); render_camera_build_frustum (render_cameras.c:1165-1170) widens it by the viewport's
  * width / height, so at 4:3 the horizontal half tangent is 0.85 tan(fov / 2) and the vertical 0.75 of that. focal = 320 / (0.85 tan(fov / 2)): set_camera
  * then gives frustum_x = 0.85 tan(fov / 2) / xsq and frustum_y = 0.75 * 0.85 tan(fov / 2), the 3D resolution scaler and xsq unchanged. Cutscenes and
- * the in-level scripted camera only (the user's choice): the player's own view uses the campaign FOV option, a recorded departure. */
+ * the in-level scripted camera only: the player's own view uses the campaign FOV option, a recorded departure. */
 #define OPENCE_FOV_TANGENT_SCALE 0.85f
 static float cutscene_focal(float fov) {
     shz_sincos_t sc=shz_sincosf(fov*0.5f);
@@ -7584,7 +7583,7 @@ static float card_far = CARD_FAR_BASE;
 #define CARD_FAR card_far
 /* VIDEO MORE object detail (video_apply_options): far mesh and card thresholds for impostor_choose. High is the old fixed set. */
 static const impostor_detail_t *object_detail = &impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS - 1];
-/* #404 (her order 2026-11-15: OBJECT DETAIL LOW made Cortana ugly): Cortana keeps her Balanced look at every OBJECT DETAIL, never LOW's always-far mesh or plain look. Her detail row (far /
+/* #404 (2026-11-15: OBJECT DETAIL LOW made Cortana ugly): Cortana keeps her Balanced look at every OBJECT DETAIL, never LOW's always-far mesh or plain look. Her detail row (far /
  * card rules) and her gameplay tier are floored at Balanced; CUTSCENE DETAIL still picks her scene tier. Her blob holds every geometry at every setting (RAM 0); her rain tile uploads once drawn. */
 static inline const impostor_detail_t *object_detail_of(int cortana) {
     return cortana && object_detail < &impostor_detail_levels[MODEL_TIER_BALANCED] ? &impostor_detail_levels[MODEL_TIER_BALANCED] : object_detail;
@@ -7607,12 +7606,12 @@ static inline unsigned cortana_tier(void) { return hero_tier < MODEL_TIER_BALANC
 #define LOD_PRESSURE_HOLD 60
 static int lod_pressure, lod_calm_frames;
 static void frame_far_level_reset(void);   /* FRAME FAR's far set names this level's placements and actors: cleared with them (unload_models*, load_models) */
-/* Character LOD (Dreamcast departure, the user's rule 2026-10-18; docs/PERF_NOTES.md): OpenCE picks a model's detail level by its projected
+/* Character LOD (Dreamcast departure, 2026-10-18; docs/PERF_NOTES.md): OpenCE picks a model's detail level by its projected
  * size alone (detail_cutoff_pixels). The port is CPU bound on model vertices (Boot C/D: 2.4-3.2 us each, the opening cutscene's bridge 50 ms
  * of models for 24 crewmen), so a character that is not a hero (HERO_MODELS) draws its low version past ACTOR_LOW_DISTANCE, and every such
  * character does while the last frames drew more than ACTOR_TRIS_ON triangles (until ACTOR_LOW_HOLD frames under ACTOR_TRIS_OFF).
  * The editor's per-instance LOD choice (high / low) overrides both. Gameplay and cutscenes alike. */
-#define ACTOR_LOW_DISTANCE 12.0f   /* 9 first; the user moved the low version out to 12 wu after seeing it close up */
+#define ACTOR_LOW_DISTANCE 12.0f   /* 9 first; moved the low version out to 12 wu after seeing it close up */
 /* #321 (her one universal character LOD distance, set in the map editor, baked into every map.bin; Halo: DCE DEPARTURE of the character LOD rule above, which already departs from OpenCE's
  * projected size, models.c:1059-1063). 0 / absent / out of 4 .. 255 wu = ACTOR_LOW_DISTANCE: nothing changes without her value. A larger value keeps the near mesh further out and
  * costs CPU (a vertex 2.4-3.2 us, PERF_NOTES); the only cap is the ACTOR_TRIS_ON line. 4 B bss, squared once per map load. */
@@ -7653,9 +7652,9 @@ static int tag_name_runtime(const char *name) {
 static int is_cortana_model_name(const char *name) {
     return !name ? 0 : !strcmp(name, CORTANA_MODEL_NAME) ? 1 : !strcmp(name, CORTANA_ENHANCED_MODEL_NAME) ? 2 : 0;
 }
-/* Enemy ships (user ruling 2026-10-21: "banshees and any enemy ship ... super unfair"; Ghost and Wraith too): as gameplay vehicles they skip OBJECT
+/* Enemy ships (2026-10-21: "banshees and any enemy ship ... super unfair"; Ghost and Wraith too): as gameplay vehicles they skip OBJECT
  * DISTANCE and the shortened DRAW DISTANCE and are drawn out to map_far, OpenCE's z_far (render.c:484-498: the far clip is the sky fog's opaque
- * distance), with OpenCE's per object fog (enemy_ship_fog). #409 (her order 2026-11-15: Pelicans "pop in only when super close", the dropship's rules):
+ * distance), with OpenCE's per object fog (enemy_ship_fog). #409 (2026-11-15: Pelicans "pop in only when super close", the dropship's rules):
  * the Pelican too, a ship of the player's side under the same rows (it had OBJECT DISTANCE, 16 wu at Performance). */
 #define ENEMY_CARD_PIXELS 32.0f   /* projected diameter under which an enemy ship is its far card (bake_impostors.py 64 px cells: never magnified) */
 static const char *const ENEMY_SHIP_MODELS[] = {
@@ -7717,7 +7716,7 @@ typedef struct { int tex, mask; float perp_tint[3], perp_brightness, para_tint[3
 /* The sphere map pak entry of a shader's reflection, or -1 when `level` does not draw it (the armor's needs ENV_LEVEL_FULL, env_levels.h). */
 /* ARMOUR_REFLECTION_BAKED (her Option 1, 2026-10-30; docs/archive/graphics/CHIEF_ARMOUR_GRAPHICS.md): the Chief's armour reflection (the record with min level FULL) is baked into his colour map per texel
  * (tools/assets/convert_bitmaps.py REFLECT, 0.5 x cube mean x multipurpose RED), so the per VERTEX armour pass (vertical streaks, reflective black spots) and its sphere map are not drawn in
- * gameplay or cutscenes. A baked scene draws the per PIXEL mask pass (cine_armour_mask_on, draw_ring_part) for the strength beyond the baked 0.5 (the scene's model tint op when it sets one, else the object's own lighting reflection tint: her b6 boot, 'no moving glint in the a10 scenes'); the viewer keeps the old pass (its bitmaps are not baked). ONLY records that name a mask entry (ev->mask, the Chief armour's multipurpose RED) are baked away: vehicles, the monitor, the Mark VI and the Halo 2 Chief records are also min level FULL and keep their pass (review finding 2026-10-30). The visor (min level VISOR) is unchanged. */
+ * gameplay or cutscenes. A baked scene draws the per PIXEL mask pass (cine_armour_mask_on, draw_ring_part) for the strength beyond the baked 0.5 (the scene's model tint op when it sets one, else the object's own lighting reflection tint: b6 boot, 'no moving glint in the a10 scenes'); the viewer keeps the old pass (its bitmaps are not baked). ONLY records that name a mask entry (ev->mask, the Chief armour's multipurpose RED) are baked away: vehicles, the monitor, the Mark VI and the Halo 2 Chief records are also min level FULL and keep their pass (review finding 2026-10-30). The visor (min level VISOR) is unchanged. */
 #define ARMOUR_REFLECTION_BAKED 1
 static inline int env_texture_baked_away(const model_env_t *ev) { return ARMOUR_REFLECTION_BAKED && ev->min_level >= ENV_LEVEL_FULL && ev->min_level <= ENV_LEVELS && ev->mask >= 0 && (!gallery_on || gallery_baked_entry); }
 static inline int env_texture(const model_env_t *ev, unsigned level) { return env_level_draws(level, ev->min_level) && !env_texture_baked_away(ev) ? ev->tex : -1; }
@@ -7859,7 +7858,7 @@ typedef struct {
     uint8_t xfar_self;   /* XFAR: a light prop whose own mesh reaches XFAR_WU (a size 0 row of models_x.pak) */
     uint8_t low_pinned;  /* drawn at its far (low) mesh at every distance in gameplay (load_slot: the a30 crashed lifepod at OBJECT DETAIL Balanced) */
     uint8_t far_min;     /* its far cut is never drawn inside PROP_FAR_MIN_WU (load_slot: the c_storage crates, convert_models PROP_FAR_CUTS) */
-    uint8_t bridge_always;    /* a30 torpedo bridge machine: drawn out to the far clip, in a baked scene too (her ruling 2026-10-30; no reach rule, no MODEL_FAR cull) */
+    uint8_t bridge_always;    /* a30 torpedo bridge machine: drawn out to the far clip, in a baked scene too (2026-10-30; no reach rule, no MODEL_FAR cull) */
     uint8_t energy_deck;      /* F122 / #59: a machine whose deck is the a30 `torpedo bridge` shader (a30 torpedo_bridge, c10 bridge): no facing fade, no hue tint, bridge_blue_tint */
     uint8_t door_named;       /* its tag's last path part contains "door" (load_models, a machine row): door_open_hidden may hide it fully open */
     uint8_t door_airlock;     /* its tag's last path part is "door airlock" (load_models, a machine row): door_airlock_hidden */
@@ -7884,7 +7883,7 @@ typedef struct { float hw, h, base_z, cx, cy; pvr_ptr_t mem; uint32_t bytes; pvr
 #define SHADOW_PROXY_ROW_MAX 8192u
 static uint8_t shadow_mesh_mode;   /* (declared again with its values below) */
 static uint8_t shadow_proxy_ready;
-/* #474 SKULL RAM OFFSET TABLE (her pick pending 2026-11-24; EVERY ROW 0 = nothing cut, the full arm set loads): while the skull art is wanted on a map (skull_art_wanted: HEAD START, ALL SKULLS, a carried skull,
+/* #474 SKULL RAM OFFSET TABLE (chosen pending 2026-11-24; EVERY ROW 0 = nothing cut, the full arm set loads): while the skull art is wanted on a map (skull_art_wanted: HEAD START, ALL SKULLS, a carried skull,
  * a skull place) the ladder steps a row sets are taken on that map, so the skull's 17.9 KB of main RAM (model 4,116 B + arm set 13,812 B + rigs 68 B) is paid by RAM LADDER rows
  * (docs/archive/campaign/RAM_DEGRADE_LADDER.md; b40_a MEASURED floor: L1 12,340 B, L2 up to 68,320 B). l1: no shadow proxy rows (OBJECT SHADOWS WORLD SERIES falls back to the plain box).
  * l2: the map's enemies load their base (Performance) tier at OBJECT DETAIL Balanced (same rule as RAM_L2_MAPS). Nothing runs with the skull off. The arm set clips are the other switch (tools/assets/skull_arm_set.json). */
@@ -7999,7 +7998,7 @@ static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACE
 /* Campaign Johnson is marine_armored variant 100; his cutscene uses the high row
  * baked into every character-tier blob. cinematics\\johnson is already one fixed mesh. */
 static inline int cinematic_johnson_high(const model_t *m, const placement_t *pl) {
-    return cine_tier >= MODEL_TIER_BALANCED && (cinema_mode || cinematic_on) && ((m->shadow_hero == 2 && pl->variant == 100 && pl->actor < 0) || m->shadow_johnson);   /* capped at MEDIUM (her order 2026-10-23): the baked row is the medium cut, Performance keeps its low */
+    return cine_tier >= MODEL_TIER_BALANCED && (cinema_mode || cinematic_on) && ((m->shadow_hero == 2 && pl->variant == 100 && pl->actor < 0) || m->shadow_johnson);   /* capped at MEDIUM (2026-10-23): the baked row is the medium cut, Performance keeps its low */
 }
 
 static model_t *models;
@@ -8021,7 +8020,7 @@ static FILE *arena_pak;           /* models_a.pak (OUTPOST / FIREFIGHT only, are
 static uint32_t *arena_index;     /* arena_count rows of MODEL_TIER_PAK_WORDS */
 static uint32_t arena_count;
 static void tier_pak_close(void);
-/* RAM LADDER L2 (docs/archive/campaign/RAM_DEGRADE_LADDER.md "L2 character tier cap", her pick 2026-10-27 for the a30 OBJECT DETAIL Balanced out-of-memory): on these maps at Balanced
+/* RAM LADDER L2 (docs/archive/campaign/RAM_DEGRADE_LADDER.md "L2 character tier cap", 2026-10-27 for the a30 OBJECT DETAIL Balanced out-of-memory): on these maps at Balanced
  * the enemies' characters load their base (Performance) blob instead of models_b.pak's; allies, the Chief, Cortana and every other tier keep theirs. Same tag: the same
  * nodes, markers, animation and shaders; only the near mesh is the lighter one. Latched per load by load_models (ram_l2_char_base). */
 static const char *const RAM_L2_MAPS[] = { "a30" };
@@ -8032,7 +8031,7 @@ static int campaign_enemy_model_name(const char *name) {
     for (size_t k = 0; name && k < sizeof(kinds) / sizeof(kinds[0]); k++) if (!strncmp(name, kinds[k], strlen(kinds[k]))) return 1;
     return 0;
 }
-/* Her rule 2026-11-02: CUTSCENE DETAIL is the heroes' (Scholar's list, F-CUTSCENE-DETAIL). A baked scene's other characters load the models.pak blob, vehicles and scenery draw the Performance tier, at every preset
+/* 2026-11-02: CUTSCENE DETAIL is the heroes' (Scholar's list, F-CUTSCENE-DETAIL). A baked scene's other characters load the models.pak blob, vehicles and scenery draw the Performance tier, at every preset
  * (DEPARTURE: OpenCE has no such setting, it walks every slot by pixels, models.c:1059-1063). */
 static int cine_hero_name(const char *name) {
     static const char *const kinds[] = { "characters\\cyborg", "characters\\cortana", "characters\\captain", "characters\\monitor", "characters\\pilot", "characters\\marine_suicidal", "cinematics\\johnson" };
@@ -8128,7 +8127,7 @@ static uint8_t *placement_drew;
  * frame. model_tier_far_hold keeps a character in that state within CHAR_FLOOR_HOLD wu of the edge. NULL: no hold (the plain switch). */
 #define CHAR_FLOOR_HOLD 0.25f
 static uint8_t *placement_floor_far;
-/* Pop-in hysteresis (Halo: DCE DEPARTURE, her report 2026-10-27 "props and everything still POP IN"; OpenCE has no object vertex budget and no
+/* Pop-in hysteresis (Halo: DCE DEPARTURE, hardware report 2026-10-27 "props and everything still POP IN"; OpenCE has no object vertex budget and no
  * scenery low line, so neither has an edge to hold): per STATIC placement, what the opaque pass did last frame. KEPT_DROPPED: the list's object
  * share was spent (list_full) and it was not drawn; it needs BUDGET_ADMIT more list vertices than the old threshold (floor + 60) before it comes
  * back, while a drawn one keeps the old threshold, so a placement at the edge of the share no longer blinks in and out as the share moves by a
@@ -8144,7 +8143,7 @@ static uint8_t *placement_kept;
  * translucent pass copies it, no second pose_actor), MATCAP_POSE_AGAIN posed again, 0 no matcap pass */
 #define MATCAP_SKIN_SLOTS 8
 #define MATCAP_POSE_AGAIN 255
-#define MATCAP_SHEEN_NEAREST 8   /* SETTINGS DIET (her order 2026-11-15): the enemy sheen on the nearest 8 enemies (the draw order is nearest first), the rest stay matte */
+#define MATCAP_SHEEN_NEAREST 8   /* SETTINGS DIET (2026-11-15): the enemy sheen on the nearest 8 enemies (the draw order is nearest first), the rest stay matte */
 static unsigned matcap_sheen_n;   /* this frame's enemies marked for the sheen */
 static uint8_t *placement_matcap;
 static anim_mat_t matcap_skin[MATCAP_SKIN_SLOTS][ANIM_MAX_NODES];
@@ -8220,7 +8219,7 @@ static float model_detail_near_sq;   /* the placement being drawn: squared dista
  * per-frame trace and fill budget. diameter: OpenCE's level of detail pixels (the projected bounding sphere diameter). */
 #define HERO_BLOB_SCALE 1.7f       /* the hero's soft rim blob: 1.7 x the round shadow's radius (1.3 before the user's "a bit bigger", 2026-10-21) ... */
 #define HERO_BLOB_INTENSITY 0.55f  /* ... at 0.55 of its darkness, so the hard limbs stay the darkest part; straight down, centred under him */
-/* Vehicles (user ruling 2026-10-21, after the boot: "a feathered box shadow that roughly is their size on the ground ... dark underneath vehicles so it
+/* Vehicles (2026-10-21, after the boot: "a feathered box shadow that roughly is their size on the ground ... dark underneath vehicles so it
  * looks like Xbox"): the box texture (shadow_box_texture) on the vehicle's own x / y axes at VEHICLE_SHADOW_SCALE x its box's half extents, straight
  * down, its shadow colour times VEHICLE_SHADOW_DARKEN (OpenCE projects the vehicle's silhouette, rasterizer_xbox_shadows.c, dark under the body; the
  * box stands in). Never a volume. */
@@ -8247,16 +8246,16 @@ static int shadow_caster(const model_t *m, const placement_t *pl) {
  * person Chief never is one). 16 CAST: the Chief, Keyes, Johnson; 16 VOLUME: also every speaking cutscene character (cinematic.h non_speaking).
  * Cortana never (a hologram). */
 static uint8_t shadow_hero_cap, shadow_hero_seated;   /* menu.h video_shadow_heroes / video_shadow_seated of OBJECT SHADOWS (4 / 8 / 16 VOLUME) */
-/* Volume shadows in cutscenes only, on every value (user ruling 2026-10-21): a baked cutscene (cinema_mode) or an in-level scripted one (cinematic_start:
+/* Volume shadows in cutscenes only, on every value (2026-10-21): a baked cutscene (cinema_mode) or an in-level scripted one (cinematic_start:
  * cinematic_on). Gameplay keeps the round shadows. */
 static inline int shadow_in_cutscene(void) { return cinema_mode || cinematic_on || gallery_on; }   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer is a cutscene for the shadows */
 /* The soft self-shadow (head_ss_part_vertices) of every cutscene character, on any OBJECT SHADOWS value but OFF (Performance): per vertex CPU, no
- * modifier list, so it does not wait for the hard shadows (user 2026-10-21: "soft rule for cutscenes"; 2026-10-21 later: "need more of them", so not
+ * modifier list, so it does not wait for the hard shadows (2026-10-21: "soft rule for cutscenes"; 2026-10-21 later: "need more of them", so not
  * the Chief, Keyes and Johnson alone). Never Cortana or a corpse. SOFT_CASTERS characters a frame, the nearest first (the opaque model pass order). */
 #define SOFT_CASTERS 6
 static uint8_t soft_casters;   /* this frame's count: head_ss_prepare counts, render() resets */
 static uint8_t shadow_soft_limbs;   /* menu.h video_shadow_soft of OBJECT SHADOWS */
-static uint8_t shadow_soft_actors;   /* menu.h video_shadow_soft_actors: FOGGY HILL (HIGH) 4, the nearest characters in gameplay too (user 2026-10-24); 0 cutscenes only */
+static uint8_t shadow_soft_actors;   /* menu.h video_shadow_soft_actors: FOGGY HILL (HIGH) 4, the nearest characters in gameplay too (2026-10-24); 0 cutscenes only */
 /* F-CINEMA-INSIDE: the camera within the model's bounding sphere, about its box centre (OpenCE object_get_bounding_sphere): a hull's origin need not be its middle. */
 static int camera_in_model_sphere(const model_t *m, const placement_t *pl, const float cam[3]) {
     const float s = pl->scale * 0.5f;
@@ -8274,7 +8273,7 @@ static int shadow_soft_hero(const model_t *m, const placement_t *pl, float dist2
     if (shadow_in_cutscene()) return soft_casters < SOFT_CASTERS;
     return soft_casters < shadow_soft_actors;   /* gameplay: any character, enemies included, the nearest first (the opaque pass order) */
 }
-/* A soft caster's floor blob (user 2026-10-21: "the blob beneath should be wider and centred underneath them in soft shadow modes, it looks dumb otherwise"):
+/* A soft caster's floor blob (2026-10-21: "the blob beneath should be wider and centred underneath them in soft shadow modes, it looks dumb otherwise"):
  * straight down from the middle of its posed limb spheres (the bind pose box the round shadow centres on is wide across the arms and off the body in a
  * walk), SOFT_BLOB_SCALE x the round shadow's radius at SOFT_BLOB_INTENSITY of its darkness. A volume hero keeps HERO_BLOB_*'s fainter one (its hard limbs
  * are the dark part) but takes the same centre. soft_figures: this frame's, by placement (head_ss_prepare writes, shadow_prepare reads); x, y world. */
@@ -8287,7 +8286,7 @@ static const soft_figure_t *soft_figure_of(uint32_t placement) {
         if (soft_figures[i].placement == placement) return &soft_figures[i];
     return NULL;
 }
-/* FAIRY (OBJECT SHADOWS value 4, user 2026-10-22: "like Ocarina of Time ... two shadows that change based on nearest light source but always stay under the
+/* FAIRY (OBJECT SHADOWS value 4, 2026-10-22: "like Ocarina of Time ... two shadows that change based on nearest light source but always stay under the
  * feet ... conal, both feet ... cap it to nearest 6 characters"; a Dreamcast-only value: OpenCE projects one silhouette per object along the room's shadow vector).
  * The opaque model pass records each of the FAIRY_CASTERS nearest characters' posed feet (fairy_capture: m->foot's node sphere centres) and the light that sets the
  * cones: the brightest dynamic light reaching it (OBJECT LIGHTING ROOM + LAMPS, dyn_object_prepare: OpenCE's find_point_light_for_object order), else the room's
@@ -8310,7 +8309,7 @@ static const fairy_figure_t *fairy_figure_of(uint32_t placement) {
         if (fairy_figures[i].placement == placement) return &fairy_figures[i];
     return NULL;
 }
-#define WS_LEANS 1                /* WORLD SERIES's light (her call 2026-11-03 from the leaning sheet, over her 2026-10-23 straight down; F-WS-LEAN DEPARTURE): OpenCE's shadow
+#define WS_LEANS 1                /* WORLD SERIES's light (2026-11-03 from the leaning sheet, over 2026-10-23 straight down; F-WS-LEAN DEPARTURE): OpenCE's shadow
                                    * vector (CALIBUR, which led it, was removed 2026-11-27). Brooks' World Series 2K2 has none: it extrudes straight down the screen (Render.c Ren_ShadowStrips :412-497). 0: straight down */
 /* WORLD SERIES (shadow.h SHADOW_VOLUME_RANGE): a character gets its volume only within the range of the camera, with a hysteresis band (a caster inside last
  * frame stays inside to SHADOW_VOLUME_HYSTERESIS x the range). sv_range_cur: this frame's, sv_range_prev: the last frame's (render() swaps them). */
@@ -8321,7 +8320,7 @@ static uint16_t sv_range_prev[SV_RANGE_MAX], sv_range_cur[SV_RANGE_MAX];
 static uint32_t sv_range_prev_count, sv_range_cur_count;
 static uint8_t cine_lifepod_scene;   /* the cutscene being drawn has a lifepod (cinematic_models): its pilot is not a hero */
 /* 0: no volume for this character; else SHADOW_CLASS_HERO or SHADOW_CLASS_OTHER (shadow.h shadow_character_class: the hero list, the enemies, Cortana, the extras), the character within
- * the range of its class with the hysteresis band. The volume values are cutscene only (user ruling 2026-10-21). */
+ * the range of its class with the hysteresis band. The volume values are cutscene only (2026-10-21). */
 static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t placement, float dist2) {
     if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(shadow_in_cutscene() || (pl->seated && shadow_hero_seated)) || pl->corpse)
         return 0;
@@ -8342,9 +8341,9 @@ static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t plac
         return SHADOW_CLASS_HERO;
     return shadow_volume_mode >= 2 && cinema_mode && !pl->non_speaking ? SHADOW_CLASS_HERO : 0;
 }
-/* A vehicle's volume (WORLD SERIES (HIGH) / (COLOUR); user 2026-10-23: "give vehicles shadows too"): in range of its class (shadow.h SHADOW_VEHICLE_RANGE, 5 wu, her order
+/* A vehicle's volume (WORLD SERIES (HIGH) / (COLOUR); 2026-10-23: "give vehicles shadows too"): in range of its class (shadow.h SHADOW_VEHICLE_RANGE, 5 wu,
  * 2026-10-23) with the same hysteresis list, measured from its HULL (the bounding sphere's surface): a Warthog is 3 wu long, so from its origin the camera would be inside it. Gameplay as well
- * as cutscenes (vehicles live in gameplay; the characters' volumes stay cutscene-only, user 2026-10-21). A rider is the vehicle's: no volume of its own. */
+ * as cutscenes (vehicles live in gameplay; the characters' volumes stay cutscene-only, 2026-10-21). A rider is the vehicle's: no volume of its own. */
 static int shadow_vehicle_of(const model_t *m, const placement_t *pl, uint32_t placement, float dist2, float *hull2) {
     if (!shadow_vehicle_volumes || !shadow_mod_cmd || !shadow_is_vehicle_placement(pl->vehicle, pl->kind) || pl->seated || pl->corpse) return 0;
     float hull = shz_fmaxf(shz_sqrtf(dist2) - m->radius * shz_fabsf(pl->scale), 0.0f);
@@ -8359,7 +8358,7 @@ static int shadow_vehicle_of(const model_t *m, const placement_t *pl, uint32_t p
  * were removed 2026-11-27: all three load as ROCKFORT LOW since 2026-12-02 (menu.c video_shadow_kept), so a value with a volume always has a mesh. */
 #define SV_HEROES 16   /* 16 VOLUME; the nearest first (the opaque model pass order); the frame's SV_FRAME_TRIS still bounds what draws */
 typedef struct { uint16_t placement; uint8_t prio; int8_t mesh; } shadow_hero_t;   /* prio: shadow.h SHADOW_CLASS_*, the order draw_shadow_volumes sends in; mesh: its ws_hero[] slot (WORLD SERIES), -1: none */
-/* 4 / 8 VOLUME (user ruling 2026-10-21): five limbs, the head, the neck (the user's later ask: the head's shadow on the chest looked cut off without it),
+/* 4 / 8 VOLUME (2026-10-21): five limbs, the head, the neck (the user's later ask: the head's shadow on the chest looked cut off without it),
  * the torso and both arms, cast straight DOWN (not along the light) so the head and arms always shade the hero's own body. Node indices of Halo's biped
  * skeleton, the same in the three heroes' tags (cyborg 1386, captain 402, marine_armored 420, read with halotags): bip01 head 12, bip01 neck 9,
  * bip01 spine1 6, bip01 l upperarm 13, bip01 r upperarm 14. */
@@ -8382,7 +8381,7 @@ static int shadow_vehicle_capture(uint32_t placement) {
  * ws_send's triangle scratch (SM_VOL_TRIS_MAX x 36 B = 28.8 KB) beside, no VRAM beyond the modifier bins. WORLD SERIES keeps its 4 (CALIBUR took 8 until 2026-11-27). */
 #define WS_HEROES 4   /* 8 while CALIBUR / YOKOSUKA took them (2026-11-27: both removed; frees 4 x 3.1 KB of sm_lit_t for the heartbeat and the credits) */
 _Static_assert(FAIRY_CAPTURES - FAIRY_CASTERS == WS_HEROES, "fairy_figures keeps one slot for each character a WORLD SERIES volume can take");
-/* WORLD SERIES' softer grey (the user 2026-10-22: "softer grey that it uses"): Brooks lights a shadowed vertex with the ambient term alone (Ren_fAmbient 0.40,
+/* WORLD SERIES' softer grey (2026-10-22: "softer grey that it uses"): Brooks lights a shadowed vertex with the ambient term alone (Ren_fAmbient 0.40,
  * Render.c:1940, in-shadow intensity), so a surface keeps 40% (facing the sun) to 100% (facing away) of its lit brightness, about 60% on a body. The one
  * cheap-shadow factor cannot vary per pixel: never darker than this. HYPOTHESIS (tune at boot). */
 #define WS_SHADE_MIN 0.6f
@@ -8395,7 +8394,7 @@ static ws_walk_t ws_tmp __attribute__((aligned(32)));   /* a capture is walked h
 static ws_hero_t ws_hero[WS_HEROES];
 static uint32_t ws_hero_count;
 static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS: 1 WORLD SERIES (LOW), 2 (HIGH) */
-#define WS_SELF_CAST 1             /* WORLD SERIES: the body receives the volumes too (user 2026-10-23); 0 = the floor and the world only */
+#define WS_SELF_CAST 1             /* WORLD SERIES: the body receives the volumes too (2026-10-23); 0 = the floor and the world only */
 #define MESH_WORLD_SERIES (shadow_mesh_mode == 1 || shadow_mesh_mode == 2)   /* Brooks' look: WS_SHADE_MIN, ws_tint */
 static sm_t *ws_cur;               /* ws_capture is walking a far mesh: draw_regions hands the opaque parts to ws_part and draws nothing */
 static uint32_t prof_ws_us, ws_us_f;   /* VERBOSE: ws_capture's cost (the mesh walk, weld, lit test and walls) */
@@ -8456,7 +8455,7 @@ static inline int player_drawn_body(void) { return ff_player_model >= 0 && outpo
 /* its placement scale: the same condition as the model, so a body row that failed to load (the Chief's body drawn instead) stays at 1 */
 static inline float player_drawn_scale(void) { return ff_player_model >= 0 && outpost_player_active() ? outpost_pl_scale : 1.0f; }
 static uint32_t corpse_frame;
-/* ---- GRUNT BIRTHDAY PARTY (GitHub #33, her ruling 2026-11-06; src/confetti.h has the pool, the motion and the spec) ----
+/* ---- GRUNT BIRTHDAY PARTY (GitHub #33, 2026-11-06; src/confetti.h has the pool, the motion and the spec) ----
  * Halo: DCE DEPARTURE (addition): OpenCE has no skulls and no confetti; only the headshot rule it uses is OpenCE's. With the SKULLS > GRUNT BIRTHDAY PARTY option on, a Grunt the player kills with a headshot
  * (GP_HITF_KILLED_INSTANTLY, OpenCE damage.c:1238-1268, the headshot rule) plays the party fanfare and starts a fountain at the head marker (the model's "head" marker, node 12; the marker is
  * placed as game_sound.c:546-565 places a speaker). The head is followed while the death clip plays: the draw pass has the corpse's pose and hands the marker's world position over
@@ -8465,10 +8464,10 @@ static uint32_t corpse_frame;
 typedef struct { uint8_t state, node; anim_mat_t bm; } confetti_head_t;   /* state 0 not looked up, 1 found (bm = bind[node] * marker), 2 the model has none */
 typedef struct { confetti_t c; confetti_head_t head[CONFETTI_FOUNTAINS]; float feet[CONFETTI_FOUNTAINS][3]; } confetti_world_t;
 static confetti_world_t *confetti_pool;
-/* #33 HELD SKULL (her order via Lead 2026-11-06; Halo: DCE DEPARTURE, OpenCE has no skulls): the action button picks a skull up (a weapon swap's reach and sight test, never by walking into it); it is then HELD
+/* #33 HELD SKULL (design rule via Lead 2026-11-06; Halo: DCE DEPARTURE, OpenCE has no skulls): the action button picks a skull up (a weapon swap's reach and sight test, never by walking into it); it is then HELD
  * beside the weapon (route A: no weapon slot, no model, the prompt is the HUD), the weapon stays fully usable. While it is held the player's melee is the ball's own (ball_melee: 80 damage, 28-frame swing, blow at key
  * frame 6; Halo 2 / 3 give a skull no melee bonus: Scholar; the CE ball's numbers decide, Lead 2026-11-06). The action button HELD (SWAP_HOLD_TICKS) drops it at the feet (item_phys drop, a fresh pickup id, the found bit stays and
- * is never awarded twice); death drops it where the player died. F-SKULL-CARRY (her b1 report, Lead ruling): the held skull is carried player state like the weapons: it stays in hand
+ * is never awarded twice); death drops it where the player died. F-SKULL-CARRY (b1 report, Lead ruling): the held skull is carried player state like the weapons: it stays in hand
  * across a BSP switch, a cutscene and a scene return inside the map (skull_carry_map) and comes back with a checkpoint revert (checkpoint.skull_held, the pickup rows are the
  * checkpoint's own); a new map, a saved game (Continue) and any non-campaign load start with the skull at its place. */
 static uint8_t skull_held;   /* the skull in hand + 1, 0 none */
@@ -8495,12 +8494,12 @@ static uint32_t skull_rush_end, skull_rush_last;   /* gameplay.tick the rush end
 #define SKULL_TAKE_REACH 1.0f    /* wu from the body centre, in sight */
 #define SKULL_DROP_ID(skull, serial) (0x54000000u | ((uint32_t)(skull) << 20) | ((serial) & 0xfffffu))   /* a dropped skull: high byte 'T', the skull, a counter */
 #define SKULL_IN_HAND() (skull_held && skull_world_ok() && skull_art_model >= 0)   /* #474: a skull no ball model draws is no skull in hand;  the campaign skull in hand (not the Oddball ball): its own blow, skull_melee */
-#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && skull_art_model >= 0 && player_vehicle < 0)   /* #474: never blocked while the skull is not drawn;  her word 2026-11-06: the skull is held in the right hand and bashes; the gun does not fire (grenades, melee, reload stay) */
+#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && skull_art_model >= 0 && player_vehicle < 0)   /* #474: never blocked while the skull is not drawn; 2026-11-06: the skull is held in the right hand and bashes; the gun does not fire (grenades, melee, reload stay) */
 static int skull_offer;          /* 1: a skull is on offer, a press of the action button takes it (reload stands down) */
 static int skull_option;   /* video_apply_options: the DEBUG SKULLS GRUNT BIRTHDAY PARTY row (dev images, not saved); read through skull_party_on() only */
 static int skull_all_opt;   /* video_apply_options: the DEBUG SKULLS ALL SKULLS row (#473, dev images, not saved); read through skull_all_on() only */
 static uint8_t skull_two;   /* #473: a 2nd skull was tried while one was in hand ("Two Heads are Better than One"): the player's frag is the skull grenade until the skull is dropped or the level ends; the grenade itself is the next patch */
-/* THE gate every skull shares (her rule 2026-11-06): single-player campaign only. A skull never affects a match, FIREFIGHT or OUTPOST (OUTPOST runs in firefight_mode). Read at each use, not latched,
+/* THE gate every skull shares (2026-11-06): single-player campaign only. A skull never affects a match, FIREFIGHT or OUTPOST (OUTPOST runs in firefight_mode). Read at each use, not latched,
  * so a run that starts after the option was applied sees 0 and the pool is freed (confetti_frame / confetti_draw). */
 /* The found-skull profile skulls (GitHub #33, profile.h): Halo: DCE DEPARTURE additions, default OFF, single-player campaign only (a scene, FIREFIGHT / OUTPOST and a match never). A skull is ON
  * when the player turned it ON on the SKULLS page (profile.p.skulls_selected) and this build ships it (PRF_SKULL_SHIPPED). Bits: 0 Bandanna, 2 Spoils (the old Iron), 3 Mythic, 4 Boom, 5 Famine. */
@@ -8512,7 +8511,7 @@ static uint8_t skull_cheat_src;   /* #331 diag: who locked the profile first (SK
 #else
 #define SKULL_CHEAT_SRC(n) ((void)0)
 #endif
-/* #473 ALL SKULLS (DEBUG SKULLS row, dev images, session only): every shipped skull's effect on at once. It touches no profile mask, so profile_may_earn() stays 1 and the finds and achievements stay ON on purpose (she wants to test them);
+/* #473 ALL SKULLS (DEBUG SKULLS row, dev images, session only): every shipped skull's effect on at once. It touches no profile mask, so profile_may_earn stays 1 and the finds and achievements stay ON on purpose (maintainers wants to test them);
  * the real SKULLS page keeps its achievements-off rule. */
 static inline int skull_all_on(void) { return skull_all_opt && menu_dev_image && skull_world_ok(); }
 static inline int skull_on(unsigned skull) { return skull_world_ok() && ((profile.p.skulls_selected | (skull_all_on() ? PRF_SKULL_MASK : 0u)) & PRF_SKULL_SHIPPED) >> skull & 1u; }
@@ -8609,7 +8608,7 @@ static void close_anims(void);
 static void cryo_choreo_reset(void);
 
 #if DCE_MULTIPLAYER
-/* MULTIPLAYER female Spartan (mp_loadout.h; DEPARTURE, her yes 2026-11-03): one mesh for every female match player, the player body's 19 nodes (posed with
+/* MULTIPLAYER female Spartan (mp_loadout.h; DEPARTURE, 2026-11-03): one mesh for every female match player, the player body's 19 nodes (posed with
  * its skin, its clips), freed with the level's models. No file, other nodes or no RAM: every player is the cyborg, as before. */
 static model_t *mp_female_mesh;
 static uint32_t mp_female_tag;   /* the player body's tag: the placements it stands in for */
@@ -9105,7 +9104,7 @@ static model_env_t *load_model_env(const uint8_t *d, uint32_t size, uint16_t ver
         if ((ext & 255u) == ENV_LEVEL_RING && et[i].mask < 0)
             et[i].tex = -1;   /* a bitmaps.pak without the mask: no pass */
         if (et[i].tex >= 0) {   /* a bitmaps.pak older than this models.pak holds the cube map's 64 px first face under the same tag: not a sphere map */
-            /* #186: a VQ sphere (convert_bitmaps.py ENV_VQ, her ruling 2026-10-27) is a sphere map for the chrome: env_header sets VQ_ENABLE (pvr_format), the
+            /* #186: a VQ sphere (convert_bitmaps.py ENV_VQ, 2026-10-27) is a sphere map for the chrome: env_header sets VQ_ENABLE (pvr_format), the
              * matcap reads its 0xB2 probe (env_probe_for). #189: glass takes it too (Pelican, Warthog, lifepod, cryo, door glass); only a SCREEN pane on a VQ sphere refuses it
              * (load_model, model_t.screen_glass: a10's command display `monitor huge` and fb_monitor keep their tint-only draw, F78 / F82). */
             const pak_texture *s = &entries[et[i].tex];
@@ -9241,8 +9240,8 @@ static int shader_screen_name(const model_t *m, unsigned i) {
     const char *name = asset_tag_name(tag);
     return name && (strstr(name, "monitor") || strstr(name, "screen") || strstr(name, "display"));
 }
-/* #255 (her order 2026-11-10; Senior's review: scoped, not every screen pane): 1: shader i is the a10 bridge main screen glass, sgla `monitor huge` (the command
- * display's part 11), the one pane her order opens. The fighterbomber's `fb_monitor` (d40) and any other screen pane keep the 10 % inside level. */
+/* #255 (2026-11-10; Senior's review: scoped, not every screen pane): 1: shader i is the a10 bridge main screen glass, sgla `monitor huge` (the command
+ * display's part 11), the one pane design rule opens. The fighterbomber's `fb_monitor` (d40) and any other screen pane keep the 10 % inside level. */
 #define SCREEN_GLASS_OPEN_SHADER "levels\\a10\\shaders\\monitor huge"
 static int shader_screen_open(const model_t *m, unsigned i) {
     uint32_t tag;
@@ -9267,19 +9266,19 @@ static int shader_lock_light_name(const model_t *m, unsigned i) {
     const char *name = asset_tag_name(tag);
     return name && strstr(name, LOCK_LIGHT_SHADER) != NULL;
 }
-/* #141 (her b12 report: the dropship's field "you can barely see anything on it"; Lead's split 2026-11-10: Senior the draw, Cortana the texture): OpenCE's transparent
+/* #141 (b12 report: the dropship's field "you can barely see anything on it"; Lead's split 2026-11-10: Senior the draw, Cortana the texture): OpenCE's transparent
  * generic 'add' is ONE x ONE (the map's alpha is no weight; rasterizer_xbox.c rasterizer_set_framebuffer_blend_function) and unlit (Parity 2026-11-10). The port drew
  * a model's additive part SRCALPHA x ONE and lit it by the object lighting: these masks carry an alpha that is not their shape (the dropship's mean 0.21, -0.04 against
  * its blue), so the glow came out about a fifth as bright and darker in shade. The shaders named here take the add_full header and a flat white tint. By name, as
  * screen_open: the rest of each model's additive parts keep their draw. */
-/* #408 (her b30 report: the searchlight beams cut out at prop distance, and each reads as a flat tan solid with a hard bright edge line; her GO 2026-11-15: all of
+/* #408 (b30 report: the searchlight beams cut out at prop distance, and each reads as a flat tan solid with a hard bright edge line; 2026-11-15: all of
  * them far, OpenCE's look). The tag (shader_transparent_generic `light fixture vol`, b30 and c10): framebuffer blend `add`, fade mode `fade when parallel`, one stage
  * map 1 x map 0 (the same ramp twice), a second x a white constant. The port drew the map once, SRCALPHA x ONE, lit by the object lighting (the tan), and ran the
  * facing fade only with the viewer's VOLUMES on: a solid cone to its silhouette. Now: (1) ADD_GLOW_SHADERS: ONE x ONE and unlit white (OpenCE `add`, as #141);
  * (2) the facing fade always (facing_fade_vertices, the Pelican jets' rule, F57), at BEAM_VOL_SOFT; (3) the map squared at the bake (convert_bitmaps.py
  * RAMP_SQUARED_BITMAPS); (4) no added map 1 layer (as #194). BEAM_VOL_GAIN is the one brightness number (1 = OpenCE's; Gouache: 0.7 if the wall behind the core
- * cannot be seen on her boot frame, never lower).
- * FAR: OpenCE has no object draw distance (render_objects.c). The fixtures follow OBJECT DISTANCE (her 2026-10-28 ruling, SH4 vertex cost); a beam is what one sees of
+ * cannot be seen on hardware boot frame, never lower).
+ * FAR: OpenCE has no object draw distance (render_objects.c). The fixtures follow OBJECT DISTANCE (2026-10-28 ruling, SH4 vertex cost); a beam is what one sees of
  * them from far, so the beam PART alone goes on to xfar_reach (the light props' reach), faded over its last REACH_FADE, and the lamp body keeps the slider
  * (beam_only_m: draw_regions skips every other part). BEAM_FAR_SHADERS also names b30's one `shaft open lens` (far only: its fade mode is none, its look is not this). */
 #define BEAM_VOL_SHADER "levels\\b30\\devices\\light fixtures\\shaders\\light fixture vol"
@@ -9353,7 +9352,7 @@ static void tier_pak_open(void) {
 
 /* Where the blob of models.pak row `slot` loads from: its side pak row at the level's tier, else the models.pak row. Every model blob read
  * goes through here (tests/test_character_tiers.py checks no other reader of the index remains). */
-/* F85 (her ruling 2026-10-31: the Chief takes no tier but the low in gameplay, in-level scenes, the player body and the corpse; the first person hands the low at every preset): the two
+/* F85 (2026-10-31: the Chief takes no tier but the low in gameplay, in-level scenes, the player body and the corpse; the first person hands the low at every preset): the two
  * blobs that hold every detail tier inside one file. A baked cutscene (cinema_mode: its scene actor keeps High / Super high) and the viewer keep the whole blob. */
 #define HANDS_MODEL_NAME "characters\\cyborg\\fp\\fp"
 /* #35 b40_a heap (Lead GO 2026-11-07): every other model that is not a character keeps lod0 / lod1 and its OBJECT DETAIL tier geometry only (MODEL_SLIM_TIER: vehicles, weapons, scenery
@@ -9377,7 +9376,7 @@ static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base
         *row = (model_row_t){ .file = arena_pak, .offset = r[1], .size = r[2], .crc = r[3], .tier = MODEL_TIER_PAK_ARENA };
         return;
     }
-    /* OUTPOST / FIREFIGHT (her ruling 2026-10-27: "All enemies should be lowest tier on Outpost"; Halo: DCE DEPARTURE, SH4 vertex cost): a wave unit's character model
+    /* OUTPOST / FIREFIGHT (2026-10-27: "All enemies should be lowest tier on Outpost"; Halo: DCE DEPARTURE, SH4 vertex cost): a wave unit's character model
      * (ff_roster_enemy_model) skips the side pak at every OBJECT DETAIL: the models.pak blob, the Performance tier. Its far geometry, Halo's super low, is the same in every
      * tier and is what draw_models draws for it (model_t.ff_low_far), so the heavier near mesh of a side pak would only cost RAM. Same tag, so the same nodes, markers, regions,
      * permutations and shaders: animation, the weapon in the hand and the textures are unchanged; the cards were baked from this blob. The allies and the player's body keep
@@ -9597,7 +9596,7 @@ static void held_extra_add(uint16_t tag, int16_t model) {
     for (unsigned i = 0; i < w->shaders; i++) if (w->kind[i] == 2) w->held_mesh = 1;   /* additive (the sword's blade): the card would lose it */
 }
 
-/* SPOILS DEPARTURE (a map that did not load the swapped kind's gun, e.g. a10 has no sniper, shotgun, rocket or needler model): the nearest resident class's model instead, 0 KB, wrong silhouette, no beat dropped (her ruling 2026-11-24). */
+/* SPOILS DEPARTURE (a map that did not load the swapped kind's gun, e.g. a10 has no sniper, shotgun, rocket or needler model): the nearest resident class's model instead, 0 KB, wrong silhouette, no beat dropped (2026-11-24). */
 static int spoils_held_alt(unsigned kind) {
     static const uint8_t alt[WPN_TYPES][3] = {
         [WPN_PISTOL] = { WPN_PLASMA_PISTOL, WPN_RIFLE, WPN_PLASMA_RIFLE }, [WPN_RIFLE] = { WPN_PLASMA_RIFLE, WPN_PISTOL, WPN_PLASMA_PISTOL },
@@ -9654,11 +9653,11 @@ static void hold_weapon(FILE *pakf, const uint32_t *table, uint32_t mcount, int1
 /* XFAR loads (see xfar_on): models_x.pak (a DCMT side pak, {tag, offset, size, base crc} rows; 6f's convert_models.py) holds the far-far meshes, cross_quads.pak ('DCXP',
  * {tag, offset, size} rows, blobs as 'DCXC': a 64 B header, then the PVR texture of the impostor encoding) the tree cross-quads; the tag is the near model's. Gameplay only (not
  * FIREFIGHT, cutscenes or the viewer); a mesh only while the heap keeps XFAR_RAM_MARGIN, a card only while VRAM keeps XFAR_VRAM_RESERVE; anything missing: today's look. */
-/* FAR PROPS (VIDEO > WORLD, user 2026-10-29, default ON; video_apply_options sets it): OFF = no xfar paks loaded, xfar_on false, trees and rocks fade out at OBJECT DISTANCE as before XFAR existed.
- * Campaign gameplay only: OUTPOST / FIREFIGHT always run XFAR (user ruling 2026-10-28, FF_XFAR_MESH_WU 0), so the option never switches it off there. Read at load (the paks) and every frame (xfar_on). */
+/* FAR PROPS (VIDEO > WORLD, 2026-10-29, default ON; video_apply_options sets it): OFF = no xfar paks loaded, xfar_on false, trees and rocks fade out at OBJECT DISTANCE as before XFAR existed.
+ * Campaign gameplay only: OUTPOST / FIREFIGHT always run XFAR (2026-10-28, FF_XFAR_MESH_WU 0), so the option never switches it off there. Read at load (the paks) and every frame (xfar_on). */
 static int far_props_on = 1;
 static uint32_t xfar_quads_drawn, xfar_meshes_drawn, xfar_quads_loaded, xfar_meshes_loaded, xfar_budget_skipped;   /* VERBOSE PROPS row: XFAR cross-quads and far-far meshes drawn this frame, and loaded for the level */
-#define XFAR_VRAM_RESERVE (96u * 1024u)   /* was 256 KB: a map whose world and models left under 256 KB free (b30, b40, c10, c40, d20 in her boots) lost every cross-quad (7.4 KB each, 16 at most = 120 KB) and its trees popped; 96 KB keeps the lazy uploads their room */
+#define XFAR_VRAM_RESERVE (96u * 1024u)   /* was 256 KB: a map whose world and models left under 256 KB free (b30, b40, c10, c40, d20 in hardware boots) lost every cross-quad (7.4 KB each, 16 at most = 120 KB) and its trees popped; 96 KB keeps the lazy uploads their room */
 static void xfar_free(model_t *m) {
     if (m->xfar) { free_model((model_t *)m->xfar); free(m->xfar); m->xfar = NULL; }
     if (m->xquad) { xfar_quad_t *c = (xfar_quad_t *)m->xquad; if (c->mem) pvr_mem_free(c->mem); free(c); m->xquad = NULL; }
@@ -9734,7 +9733,7 @@ static void sxfar_load_meshes(void) {
     }
     if (f) fclose(f);
     printf("SXFAR rows %u loaded (%lu B RAM), %u stale, %u size, %u ram, %u nodes, %u no-row (pak %s), under %.0f px\n", meshes, (unsigned long)ram, stale, big, low_ram, bad, no_row, pak,
-           (double)MODEL_TIER_SXFAR_PIXELS);   /* #332: once a load, always (her b6 saw no far tier: the boot has to say why) */
+           (double)MODEL_TIER_SXFAR_PIXELS);   /* #332: once a load, always (b6 saw no far tier: the boot has to say why) */
 }
 #define SXFAR_STATE 2u   /* placement_floor_far bit 1: drawn as the SUPER XFAR mesh last opaque pass (bit 0: the far head's state) */
 /* The mesh a character draws at lod (1 far): its SUPER XFAR one when the opaque pass put it past 24 px. The detail and fog passes ask the same. */
@@ -9742,7 +9741,7 @@ static const model_t *sxfar_mesh(const model_t *m, uint32_t placement, int lod) 
     return lod && m->xfar && m->character && placement_floor_far && placement < placement_capacity && (placement_floor_far[placement] & SXFAR_STATE) ? (const model_t *)m->xfar : m;
 }
 #if !DCE_MULTIPLAYER
-/* AIMED DETAIL (her rule 2026-11-15, Lead GO; Halo: DCE DEPARTURE F-AIMED-FIDELITY, SH-4 vertex budget; the rule and its numbers: src/aimed_detail.h): at OBJECT DETAIL DYNAMIC the hostile the aim
+/* AIMED DETAIL (2026-11-15, Lead GO; Halo: DCE DEPARTURE F-AIMED-FIDELITY, SH-4 vertex budget; the rule and its numbers: src/aimed_detail.h): at OBJECT DETAIL DYNAMIC the hostile the aim
  * assist has draws its Fidelity near mesh (models_f.pak) instead of the Performance one. The same shape as SUPER XFAR (sxfar_mesh): a second mesh of the same nodes, load_model'd alone
  * and drawn with the placement's own skin; the base model keeps everything else (animation, shadows, cards, the sight and hit boxes). The F blob of a kind is read the first time that
  * kind is aimed at, AIMD_CHUNK_BYTES a frame (aimf_pump), into at most AIMD_SLOTS slots (LRU), only while free RAM stays AIMD_RAM_MIN past it; freed with the level's models. A kind with no
@@ -9911,7 +9910,7 @@ static void mp_female_load(void) {
         }
     }
     if (f) fclose(f);
-    if (!mp_female_mesh) mp_female_players &= 1u;   /* no female mesh: the bots draw male, so they cry male (her order 11-04: voice follows body) */
+    if (!mp_female_mesh) mp_female_players &= 1u;   /* no female mesh: the bots draw male, so they cry male (11-04: voice follows body) */
     if (mp_female_mesh) printf("MP FEMALE: tag %lu, %lu B, players 0x%02x\n", (unsigned long)mp_female_tag, (unsigned long)mp_female_mesh->data_bytes, (unsigned)mp_female_players);
     else printf("MP FEMALE: none (%s)\n", !body ? "no player body" : size <= 0 ? "no spartan_f.bin" : "did not load");
 }
@@ -9949,7 +9948,7 @@ static void xfar_load_cross_quads(void) {
                 memcpy(h16, blob + 4, 16); memcpy(fl, blob + 20, 20); memcpy(&tex_offset, blob + 44, 4); memcpy(&tex_bytes, blob + 48, 4);
                 const uint32_t bytes = (tex_bytes + 31) & ~31u;
                 xfar_quad_t *c = NULL;
-                /* P0 (b12, her rule: XFAR is never the thing that loses): the world maps ate the VRAM first (15+ 'cross-quad skipped ... 48 KB free, 7 KB asked + 96 KB reserve' in one map).
+                /* P0 (b12,: XFAR is never the thing that loses): the world maps ate the VRAM first (15+ 'cross-quad skipped ... 48 KB free, 7 KB asked + 96 KB reserve' in one map).
                  * The quad and its reserve are made room for by shrinking the largest world map a level at a time (fit_shrink_one, the F112 ladder) before the skip is decided. */
                 for (int guard = 0; guard < 32 && h16[0] == 1 && pvr_mem_available() < bytes + XFAR_VRAM_RESERVE && fit_shrink_one(); guard++) {}
                 if (h16[0] != 1 || tex_offset < 64 || (tex_offset & 31u) || tex_offset > size ||   /* F-ALIGN-SWEEP a: a texture not on 32 B in its memalign(32) blob is refused (xfar.py writes 64; sq_cpy needs 4, 8 on its fast path) */
@@ -10133,7 +10132,7 @@ static void model_slot_failed(model_t *m) {
     memset(m, 0, sizeof(model_t));
     if (m != &models[model_count]) m->tag = KEEP_HOLE_TAG;
 }
-/* F-CHIEF-DETAIL-BAKE (her calls 2026-12-07): every map the Chief draws carries his armour detail baked (convert_bitmaps.py DETAIL_BAKE: play 256, cutscenes and matches
+/* F-CHIEF-DETAIL-BAKE (2026-12-07): every map the Chief draws carries his armour detail baked (convert_bitmaps.py DETAIL_BAKE: play 256, cutscenes and matches
  * the 512 twin), so his model drops its detail layers: no pass in play, cutscenes, matches or the viewer, and his detail map is not loaded for him (a vehicle hull may
  * still use it). The viewer's Halo 2 Chief is another model (not m->chief) and keeps its own layer. A match draws every Spartan with the 512 twin (HERO512_DATA_INDEX)
  * in place of the 256 map, which is never uploaded: one map for all, the team colours are a vertex tint (cc_colour_prepare). TEXCAP_F_KEEP512 lets it past
@@ -10196,7 +10195,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     shadow_model_flags(m, name);
     shadow_proxy_attach(m);
     m->distant = name && !strcmp(name, "scenery\\halo\\halo");
-    /* her report 2026-10-27: on a30 at Balanced the crashed lifepod at the start of play showed its near hand cut (3974 triangles); there it is pinned to its far
+    /* hardware report 2026-10-27: on a30 at Balanced the crashed lifepod at the start of play showed its near hand cut (3974 triangles); there it is pinned to its far
      * mesh (527), the Performance look, in gameplay (cutscenes keep the tier). Latched per load like the character tiers. */
     m->low_pinned = name && !strcmp(name, "scenery\\vehicles\\lifepod_crashed\\lifepod_crashed") && hero_tier == MODEL_TIER_BALANCED &&
                     map_info(map_current()) && !strcmp(map_info(map_current())->id, "a30");
@@ -10338,7 +10337,7 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
     const size_t body_bytes = mesh_bytes + graph_size + damage_size;
     const int vehicle_map = vehicle_ready;
     const size_t body_reserve = player_body_reserve(vehicle_map, render_buffer_missing(), PLAYER_BODY_RAM_RESERVE);   /* the buffers held since the BSP are no longer free RAM to keep */
-    /* F (heap fragmentation, her 2026-10-29 serial capture): sys_free_ram() is mallinfo's TOTAL free bytes scattered across the arena, not the biggest hole one
+    /* F (heap fragmentation, 2026-10-29 serial capture): sys_free_ram is mallinfo's TOTAL free bytes scattered across the arena, not the biggest hole one
      * malloc can actually take (same root cause as the BSP's "no contiguous block"); probe the real largest block (heap_probe_largest, already used for the
      * HEAPFRAG diagnostic line, src/heap_probe.h) so this decision, and the line it prints, are both honest. A smaller truthful number declines more often by
      * itself; it does not create room (see the BSP placeholder above) - it only stops a false "it fits" that then fails at the real malloc with no model drawn
@@ -10435,7 +10434,7 @@ static void placement_visibility(placement_t *p) {
  * (skull_markers_draw); a map without the pak entry keeps the glint. Cost: ~0.6 KB text, 0 bss beyond 12 B, 11.5 KB RAM + 2.7 KB VRAM per campaign map that has a skull place, nothing elsewhere. */
 #define SKULL_ART_PARK_Z (-8000.0f)   /* the parked row stands here and never draws */
 #define SKULL_ART_PLACE 4             /* placements a frame appends: the places of one BSP (2) and a dropped skull or two */
-#define SKULL_ART_SCALE 2.0f          /* the model is ~0.08 wu across: twice that reads from a few wu (look constant; Gouache / her call) */
+#define SKULL_ART_SCALE 2.0f          /* the model is ~0.08 wu across: twice that reads from a few wu (look constant; Gouache / ) */
 static uint32_t skull_art_tag = UINT32_MAX;   /* the model tag of this load (UINT32_MAX none) */
 static int skull_art_model = -1;              /* its models[] index once bound, -1 none */
 static uint8_t skull_art_bound, skull_art_used;   /* skull_art_used: the placements this frame's skull_art_sync appended (capped at SKULL_ART_PLACE) */
@@ -10456,7 +10455,7 @@ static int skull_art_put(const float pos[3], float yaw) {
     placement_visibility(p);
     return 1;
 }
-/* #474 (her b23 boot: HEAD START on b40 / c20, no ball model in the map pak): a skull no model draws is never held. Once the model is known to be missing (no row, or the parked row did not load) the hold
+/* #474 (b23 boot: HEAD START on b40 / c20, no ball model in the map pak): a skull no model draws is never held. Once the model is known to be missing (no row, or the parked row did not load) the hold
  * ends with one line, so the gun is not blocked behind an invisible skull; the gates (SKULL_NO_FIRE and the others) also read skull_art_model for the frame before the bind. */
 static void skull_unseen_drop(void) {
     if (!skull_held || !skull_world_ok()) return;
@@ -10480,7 +10479,7 @@ static void skull_art_sync(void) {
             printf("SKULL art: ball map %s (%lu B), VRAM %lu KB free, fit levels %lu saved %lu KB (the VRAM LEDGER end of load line above counts it; the same map with the skull off is the baseline)\n",
                    e >= 0 && textures[e].mem ? "resident" : "NOT resident", e >= 0 ? (unsigned long)entries[e].size : 0ul, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
 #if TORCH_C && TORCH_C_SKULL16
-            printf("SKULL art: ball RGB565, 2 KB VRAM (PAL8 was 1 KB), palette bank 0 free (b40 normal maps)\n");   /* her yes 2026-12-02: once a load, TORCH_C images only */
+            printf("SKULL art: ball RGB565, 2 KB VRAM (PAL8 was 1 KB), palette bank 0 free (b40 normal maps)\n");   /* 2026-12-02: once a load, TORCH_C images only */
 #endif
         }
     }
@@ -10508,7 +10507,7 @@ static void skull_art_sync(void) {
 }
 /* The ball is in the player's hand: a held skull (single player) or the Oddball ball (MULTIPLAYER). Its melee is ball_melee (weapon_melee_begin_with, player_melee_blow). */
 #define BALL_IN_HAND() ((skull_held && skull_world_ok() && skull_art_model >= 0) || MP_BALL_HELD())
-/* HELD SKULL IN THE RIGHT HAND (her order via Lead 2026-11-06: no first-person ball bake; DEPARTURE: the world skull model stands in for weapons ball fp, no fp memory): while a skull is held and its model is
+/* HELD SKULL IN THE RIGHT HAND (design rule via Lead 2026-11-06: no first-person ball bake; DEPARTURE: the world skull model stands in for weapons ball fp, no fp memory): while a skull is held and its model is
  * bound the gun and hands are not drawn (draw_viewmodel), the skull is drawn at the right hand, steady (no bob, no spin: Gouache), and the melee swings it as an arc timed on the swing (28 frames, blow at key
  * frame 6, a quarter cut: the blow at tick 6 of 21, the return over the rest). The HUD shows no ammo and no crosshair (the ball's hud interface is null; grenades keep their count). A map without the model
  * (skull_art_model < 0): the gun stays in view, fire is still blocked, the prompt only. 0 KB RAM, 0 VRAM beyond the model the world skull already loads. */
@@ -10522,8 +10521,8 @@ static inline int skull_hand_view(void) { return skull_held && skull_world_ok() 
 #endif
 #define SKULL_HAND_X 160.0f      /* Gouache 2026-11-06, at 640x480 from the screen centre: the skull centre 1/4 in from the right edge (x +160) ... */
 #define SKULL_HAND_Y (-80.0f)    /* ... and 1/3 up from the bottom (y 80 below the centre): right hand, low, never over the centre */
-#define SKULL_HAND_SPAN 322.0f   /* #396 (her b2 boot: 'still really small in your hands', about 2.3x bigger all round; Gouache KEEP 2026-11-15, same spot): the skull's longest extent (its depth, 0.082 wu) spans 322 of 480 px, the face seen is about 234 x 256 px (0.059 x 0.065 wu of 0.082), clear of the screen centre by 43 px; was 140 px, 29 % (Gouache 2026-11-14 after her boot "a bit tiny"); #331 (her b7: 'very tiny'): was 72 px, 15 % (Gouache 2026-11-06), a first cut was a fixed scale 1.2 = ~190 px, 40 %. Gouache's verdict on the test image */
-#define SKULL_HAND_DROP 0.15f    /* #331 (her b7: 'a little high in the hands'): the skull at the posed grip sits this share of its own diameter lower (skull_hand_at); the screen spot (no arms) is unchanged */
+#define SKULL_HAND_SPAN 322.0f   /* #396 (b2 boot: 'still really small in your hands', about 2.3x bigger all round; Gouache KEEP 2026-11-15, same spot): the skull's longest extent (its depth, 0.082 wu) spans 322 of 480 px, the face seen is about 234 x 256 px (0.059 x 0.065 wu of 0.082), clear of the screen centre by 43 px; was 140 px, 29 % (Gouache 2026-11-14 after hardware boot "a bit tiny"); #331 (b7: 'very tiny'): was 72 px, 15 % (Gouache 2026-11-06), a first cut was a fixed scale 1.2 = ~190 px, 40 %. Gouache's verdict on the test image */
+#define SKULL_HAND_DROP 0.15f    /* #331 (b7: 'a little high in the hands'): the skull at the posed grip sits this share of its own diameter lower (skull_hand_at); the screen spot (no arms) is unchanged */
 #define SKULL_HAND_FWD 0.30f     /* wu ahead of the eye; the screen figures above are worked back to wu from the lens (focal) so they hold at any field of view */
 #define SKULL_ARC_TICKS 11.0f    /* the DRAWN arc: up and across in 6 ticks (CE's key frame), back at rest at tick 11 (367 ms); the blow and the cooldown stay on the 28 frame swing */
 static void skull_hand_place(placement_t *pl, const model_t *m) {
@@ -10750,7 +10749,7 @@ static void beam_bounds(const placement_t *pl, const device_t *dev, float centre
     for (int k = 0; k < 3; k++) centre[k] = pl->pos[k] + pl->r[k * 3 + 2] * along;   /* r row k, column 2: the model's z axis in world */
     *radius = (0.5f * (BEAM_Z_HI - BEAM_Z_LO) * sc + 2.0f) * pl->scale;   /* + 2 wu: the column's 1.83 wu half width */
 }
-/* #194 (her b9: "a white line"): the beam's sotr is ONE stage, map0 (jackal shield, cyan) x map1 (static blue-v, near white) MULTIPLIED, added, fade when parallel
+/* #194 (b9: "a white line"): the beam's sotr is ONE stage, map0 (jackal shield, cyan) x map1 (static blue-v, near white) MULTIPLIED, added, fade when parallel
  * (OpenCE shader_transparent_generic_preprocessor.c:487-603, rasterizer_xbox_transparent_geometry.c:2236-2258 / :2280-2285). The port added map1 as its own pass (the
  * LAYER_ALWAYS row) and kept the VOLUMES gate on the fade: white edge to edge. BEAM_SOFT: no added layer, the facing fade always. Leftover: no map1 streaks. */
 #define BEAM_SOFT(m) ((m)->beam_emitter)
@@ -10788,7 +10787,7 @@ static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]
     rig_skin(m->rig, world, skin);
 }
 
-/* PERF (her ruling 2026-10-28, after the a10c hall boot: doors were 4000 of 11961 triangles in view): Halo: DCE DEPARTURE. A door (device
+/* PERF (2026-10-28, after the a10c hall boot: doors were 4000 of 11961 triangles in view): Halo: DCE DEPARTURE. A door (device
  * type 0) that is fully open (position 1; never a reversed one, position 1 is its clip frame 0, the shut bind pose) and not moving
  * back is not drawn, on every map, until it starts to close (position_velocity < 0) or is pushed off 1. OpenCE draws the open door
  * (render_objects.c render_object_list draws every visible object). Dreamcast constraint: SH4 vertex cost of the slid-away leaves. Only the
@@ -10802,12 +10801,12 @@ static int door_open_hidden(const placement_t *pl) {
     return dev->valid && dev->type == 0 && !(dev->dflags & DEVICE_F_REVERSED) && dev->position >= 1.0f && dev->position_velocity >= 0.0f;
 }
 
-/* PERF (her ruling 2026-10-28, after the a10c hall boot: 6 airlock doors in view, 5352 of 17117 vertices): Halo: DCE DEPARTURE. An airlock door
+/* PERF (2026-10-28, after the a10c hall boot: 6 airlock doors in view, 5352 of 17117 vertices): Halo: DCE DEPARTURE. An airlock door
  * (tag "door airlock", a10) is drawn only while the camera is within AIRLOCK_DRAW_WU of it, in campaign gameplay. OpenCE draws every visible
  * object (render_objects.c render_object_list). Dreamcast constraint: SH4 vertex cost (892 vertices a door). Only the drawn model goes: the
  * device, its collision boxes and the portal gate are untouched. Remaining difference: an airlock door past 4 wu (about 1.2 m) is not seen;
- * her call: "you never see it anyway". Cutscenes, the ONI DATABASE viewer and the gallery draw it as before. */
-/* PERF (her ruling 2026-10-28, a10 airlock section: 2 lifepod devices in view, 1679 triangles each, Halo has no low geometry): Halo: DCE DEPARTURE.
+ * : "you never see it anyway". Cutscenes, the ONI DATABASE viewer and the gallery draw it as before. */
+/* PERF (2026-10-28, a10 airlock section: 2 lifepod devices in view, 1679 triangles each, Halo has no low geometry): Halo: DCE DEPARTURE.
  * The tag "lifepod device" (a10's launch bays) is drawn as its baked impostor card while it rests, in campaign gameplay; OpenCE draws every object as
  * a mesh (render_objects.c render_object_list). Dreamcast constraint: SH4 vertex cost; the card is 512 px, about 90 KB of VRAM, and Balanced has
  * room. A launching pod is off its bind pose (device_posed): draw_models locks it to the mesh, so the launch animates as before. Remaining
@@ -10833,7 +10832,7 @@ static int device_posed(const model_t *m, const placement_t *pl) {
  * load_models or a checkpoint restore). to_node = to_node_bind * inverse(skin of the part's node), D5. Cost: only devices
  * that moved this frame. SH4ZAM has only shz_mat4x4_inverse; skin is rigid, so its inverse is the transpose and -R^T t
  * (the rig_init rule). */
-/* F-LIFT-TOP-ONLY (#36, her order 2026-11-06: "dozens of lifts, a few piston shafts: make the pistons a special case"): only d40's six engine pistons (enc5_1_pistons1-3 / pistonn1-3, the d40
+/* F-LIFT-TOP-ONLY (#36, 2026-11-06: "dozens of lifts, a few piston shafts: make the pistons a special case"): only d40's six engine pistons (enc5_1_pistons1-3 / pistonn1-3, the d40
  * campaign devices 0-5, model 'engine piston') take the stand-on-the-top rule (src/elevator.h elevator_top_touching); every other lift keeps OpenCE's touch (d40's elevator, device 16, too). */
 static int lift_top_only(int device) { return map_current() == MAP_D40 && device >= 0 && device <= 5; }
 /* ELEVATORS (src/elevator.h; OpenCE device_machines.c machine_update :304-345, bipeds.c :3003-3030, :4000-4010). The lift machines (tag name lift / elevator, devices with a collision box) move their
@@ -11183,7 +11182,7 @@ static void placed_bodies_tick(void) {
     if(placed_settle>0 && --placed_settle==0) placed_bodies_pass();
 }
 
-/* ---- STUCK hunt (VERBOSE / DEBUG INFO 2+ only; her a10 report 2026-10-25: the marine who leads her to Keyes sticks in a pillar right before the first door into the bridge, and she stuck there too, standing, until she
+/* ---- STUCK hunt (VERBOSE / DEBUG INFO 2+ only; a10 report 2026-10-25: the marine who leads her to Keyes sticks in a pillar right before the first door into the bridge, and she stuck there too, standing, until she
  * crouched). Serial lines, no gameplay effect. STUCK player / STUCK actor: it wanted to move for a second (the player: 0.5 wu or more of desired step in the window; an actor: a goal or the move state) and moved
  * under 10% of that; the placements and devices within 2 wu are listed (kind, model tag, script name id, absent / hidden, position; door position and absent). OXY: how many of a10's "h oxy tank" props (the x10
  * cutscene dressing, "not automatic", created by the x10 script and destroyed by dressing_*_cleanup; they stand at z 0.66 beside the bridge's blast door and block a standing pill but not a crouched one) are
@@ -11384,7 +11383,7 @@ static void add_object_collision(void) {
     for(uint32_t i=0;i<placement_count;i++) {
         const placement_t *p=&placements[i];
         if(p->kind!=0 && p->kind!=6 && p->kind!=7) continue;
-        if(p->ff_terminal) continue;   /* FIREFIGHT's buy terminal (ff_terminal.h, Halo: DCE DEPARTURE): stops no body, no shot and no sight line (her request) */
+        if(p->ff_terminal) continue;   /* FIREFIGHT's buy terminal (ff_terminal.h, Halo: DCE DEPARTURE): stops no body, no shot and no sight line */
         int entry=objcoll_find_model(models[p->model].tag);
         if(entry<0) continue;   /* no coll tag: walk-through (shrubs, saplings), as in OpenCE */
         if(!scripted_object_count && objcoll_script_created(models[p->model].tag,p->pos)) continue;   /* no object table: never solid, as before */
@@ -11457,7 +11456,7 @@ static int chase_view_on, chase_view_seated;
 static float chase_view_pos[3];
 /* TP2 (FIREFIGHT third person, firefight_tp.h): the camera spring, the leg turn state, the stick, the shoulder, the body's one-shot clip (melee, throw) and the pending throw. */
 static gthrow_t player_throw;   /* the player's grenade throw under way (grenade_throw.h): the campaign, first person and FIREFIGHT third person alike */
-/* #470 (her 2026-11-23: the throw rate is far too fast): the campaign throws on the same ENDING / WAIT_RELEASE schedule as an online match (units.c:5977-6000: a new throw needs the clip over, GTHROW_FRAMES, AND the button up) */
+/* #470 (2026-11-23: the throw rate is far too fast): the campaign throws on the same ENDING / WAIT_RELEASE schedule as an online match (units.c:5977-6000: a new throw needs the clip over, GTHROW_FRAMES, AND the button up) */
 #if DCE_MULTIPLAYER
 static int player_throw_begin(void) {
     if (mp_mode == 2) return !weapon_melee_busy(&weapon) && mp_level_throw_begin(&player_throw, weapon.kind);
@@ -11866,7 +11865,7 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
 #endif
     for (unsigned t = 0; t < vehicle_defs.type_count; t++) {
         const dcvh_type_t *ty = &vehicle_defs.types[t];
-        /* #267 (her c40 boot: "the banshee never shows up"): the Banshee is the alien fighter player_fighter_pass flies (vehicle_runs_over), not only a path's ship; c40 has no
+        /* #267 (c40 boot: "the banshee never shows up"): the Banshee is the alien fighter player_fighter_pass flies (vehicle_runs_over), not only a path's ship; c40 has no
          * vehpaths.bin, so its 19 Banshee placements (fly_away_1 the e5_a vehicle_load_magic loads) had no model and were never created. OpenCE creates them (objects.c).
          * DEPARTURE b40 (Lead 2026-11-10, RAM: 1861 KB free after load at b13, under 2 MB, no offset for the 147 KB model): b40 keeps the old gate, its Banshees only with a path. */
         if (!(vehicle_runs_over(ty) && (vehicle_type_simulated(ty) || map_current() != MAP_B40)) && !vehicle_type_kinematic(&vehicle_defs, t) && !vehicle_type_fixed(ty)) continue;   /* the lifepod_entry has its paths since P-C5, the Banshee since P-C4; the plain lifepod (no placement) has none; a50's gun turret is fixed (J2b) */
@@ -11888,13 +11887,13 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
         }
         if (loaded_as[slot] < 0) { printf("Vehicle model %lu did not load: type %u not drawn\n", (unsigned long)ty->model_tag, t); continue; }
         model_t *m = &models[loaded_as[slot]];
-        m->card_tried = 1;   /* a gameplay vehicle never loads an impostor atlas, an enemy ship neither (her ruling 2026-10-29, c40 UPFAILS: no vehicle or character cards in gameplay; its far tier is its far mesh) */
+        m->card_tried = 1;   /* a gameplay vehicle never loads an impostor atlas, an enemy ship neither (2026-10-29, c40 UPFAILS: no vehicle or character cards in gameplay; its far tier is its far mesh) */
         m->motion_tried = 1;
         vehicle_model[t] = loaded_as[slot];
         vehicle_markers_setup(t);
     }
     if (carry) vehicle_switch_seats();   /* the player back in his kept seat (or on foot), after the seats' markers */
-    {   /* VEH KEEP (her a30 report: start ships and Ghosts missing): the model index of every type this BSP draws, -1 none; carry = a switch kept the table */
+    {   /* VEH KEEP (a30 report: start ships and Ghosts missing): the model index of every type this BSP draws, -1 none; carry = a switch kept the table */
         char row[160]; int n = snprintf(row, sizeof(row), "VEH KEEP bsp %d carry %d models", loading_bsp, carry);
         for (unsigned t = 0; t < vehicle_defs.type_count && t < VEHICLE_TYPES_MAX && n > 0 && n < (int)sizeof(row) - 8; t++) n += snprintf(row + n, sizeof(row) - (size_t)n, " %d", (int)vehicle_model[t]);
         printf("%s\n", row);
@@ -12048,7 +12047,7 @@ static int vehicle_placement_alive(unsigned pi) {
  * the Chief sat in it for a look at the pose). It is a port diagnostic for looking at the pose, the draw cost and the driving, it is not in a normal
  * build, and P-B5 replaces it with the real script path.
  *
- * a30 only: the first preview Warthog is set where the user asked (2026-10-19, read off the VMU position readout while standing there): near the
+ * a30 only: the first preview Warthog is set where requested (2026-10-19, read off the VMU position readout while standing there): near the
  * start, at the skinny bridge, world (-3.4, -92.1) on ground z about 59.5, facing the player's heading then (68.4 degrees). The earlier choice, 9 wu
  * ahead of the start, put it against the downed pod 'pod_of_death' and the user could not drive from there. A table of one: world x, y, the ground z
  * the downward trace must find within 2 wu (the readout z is the eye or feet, ground is up to 0.7 wu lower) or the table is for another BSP, and the
@@ -12120,7 +12119,7 @@ static void vehicles_reconcile(void) {
         if (!want && live >= 0) {
             vehicle_carried[live] = 0;
             printf("VEH DEL n%d vi%d %s (in_bsp %d alive %d tick %lu)\n", (int)pl->name_index, live, in_bsp && !exists ? "delete" : !in_bsp ? "destroy other bsp" : "destroy unwanted",
-                   in_bsp, vehicle_placement_alive(pi), (unsigned long)gameplay.tick);   /* her a30 report: a start ship lost its slot silently */
+                   in_bsp, vehicle_placement_alive(pi), (unsigned long)gameplay.tick);   /* a30 report: a start ship lost its slot silently */
             if (in_bsp && !exists) vehicle_delete(&vehicles, live);   /* an object_destroy: object_delete_recursive deletes the units seated in it (work item E) */
             else vehicle_destroy(&vehicles, live);         /* the other BSP, or a fixed vehicle out of range (J2b): the object lives on, the port just does not draw or simulate it here */
         }
@@ -12227,7 +12226,7 @@ static void sync_vehicle_placements(void) {
             memset(c, 0, sizeof(*c));
             c->model = (uint16_t)player_body; c->actor = -1; c->device = -1; c->scale = 1.0f; c->seated = 1;
             if (bot >= 0) { c->model = (uint16_t)(ff_body_model[bot] >= 0 ? ff_body_model[bot] : player_body); c->bot = (uint8_t)(bot + 1); }   /* its armour colour, its body */
-            else { c->model = (uint16_t)player_drawn_body(); c->outpost_pl = (uint8_t)outpost_player_active(); }   /* the player: the OUTPOST body and swatch in every seat, as on foot (her boot 2026-10-25: "turns into Master Chief" when seated) */
+            else { c->model = (uint16_t)player_drawn_body(); c->outpost_pl = (uint8_t)outpost_player_active(); }   /* the player: the OUTPOST body and swatch in every seat, as on foot (hardware boot 2026-10-25: "turns into Master Chief" when seated) */
             if (bot < 0) c->scale = player_drawn_scale();   /* the grunt's real size, about the seat marker's origin (Halo: DCE DEPARTURE; 1 for every other body) */
             memcpy(c->pos, world.elem + 9, 12);
             shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)c->r);   /* column major -> row major, as capture_held */
@@ -12261,7 +12260,7 @@ static void sync_vehicle_placements(void) {
 }
 
 
-/* FIREFIGHT's props as the host map's own scenery (user 2026-10-25, "real in-game props"; P70: several kinds, the CE collision tags, no primitives; Halo: DCE DEPARTURE, not OpenCE). Per host a table of models by
+/* FIREFIGHT's props as the host map's own scenery (2026-10-25, "real in-game props"; P70: several kinds, the CE collision tags, no primitives; Halo: DCE DEPARTURE, not OpenCE). Per host a table of models by
  * NAME, each loaded like the held weapons are (load_slot, from the models.pak the map already carries) and each with its OpenCE collision tag in the map's campaign/objcoll.pak (objcoll_find_model): a model without
  * one is not a kind. The bind box is measured into ff_world.kind (footprint clearances, the draw's centring), the octagon and the triangles of the DRAWN tier too (ff_drawn_shape: the body shape and what the
  * placement budget FF_PROP_TRIS counts); the table's triangles (models.json's whole model) only decide the cover kinds. d40 (the Maw, and disc 1's ffmaw copy of
@@ -12269,7 +12268,7 @@ static void sync_vehicle_placements(void) {
  * and the field generator; c40 (Two Betrayals): the storage crate, b40's metal blocks, snow boulders, small snow pines, snow bushes, and the field generator (a row
  * without a collision tag in c40's objcoll.pak, or bigger than the footprint limit, is left out at load, as everywhere). The weights set how often a kind is picked; heavy kinds (about 1000 triangles) are at most FF_HEAVY_MAX in an arena. */
 typedef struct { const char *model; uint8_t weight, heavy; uint16_t tris; float roll; uint8_t wreck; } ff_kind_row_t;   /* wreck: a vehicle model of the pak with no collision tag (box only); roll: radians about its x axis */
-/* b2 (her report 2026-10-26: props pop in, stuck in props): the tier an arena prop is DRAWN with, as draw_regions draws it under ff_lowest_tier (lod 1, the far geometry, else the near; each
+/* b2 (hardware report 2026-10-26: props pop in, stuck in props): the tier an arena prop is DRAWN with, as draw_regions draws it under ff_lowest_tier (lod 1, the far geometry, else the near; each
  * region's first permutation: region_permutation with variant 0; models_a.pak's arena cut when the prop has one, since model_row loaded that blob): its triangles, and the octagon of its
  * vertices round the bind box centre (cx, cy) after the roll (firefight.h ff_kind_shape: the body shape). */
 static unsigned ff_drawn_shape(const model_t *m, float roll, float cx, float cy, float oct[8]) {
@@ -12442,7 +12441,7 @@ static void firefight_props_sync(void) {
 
 /* FIREFIGHT's ring as .pl rows (PL_ROW_BYTES bytes: tag, x y z, yaw pitch roll, kind, representation, cull, halo): the pickups are PLACEMENTS of kind 3 (equipment), so populate_pickups, the pickup
  * residency and the drawing are the campaign's own. The ring slots 8 the frag grenade, 9 the plasma grenade, 10 and 11 health, the outer ring the ammo boxes. Slots 0..7 (the weapons in
- * WPN_ order) stay empty since the BUY TERMINAL (her request 2026-10-27, Halo: DCE DEPARTURE: "no extra weapons drop at the start anymore"): a weapon the host map's pak holds BOTH models of
+ * WPN_ order) stay empty since the BUY TERMINAL (2026-10-27, Halo: DCE DEPARTURE: "no extra weapons drop at the start anymore"): a weapon the host map's pak holds BOTH models of
  * (a weapon the Chief could not hold or see is never offered) is a row of the terminal's WEAPONS tab instead (ff_term.weapons), and its ammo box stays on the outer ring. The terminal
  * itself is the last row (scenery, a mesh) at the ring's centre when the pak has FFT_MODEL_NAME. Returns the row count (at most FF_RING_ROWS). */
 #define FF_RING_ROWS (FF_RING_ITEMS + 1)
@@ -12565,7 +12564,7 @@ static int ff_seal_door(const ff_bsp_arena_t *a, uint32_t row) {
  * (bipeds, vehicles, equipment, weapons, machines, controls) is the campaign's and stays out, but for the doors the arena's sealers ask for (SEALS: those are kept wherever they stand). *out NULL on failure (the caller's goto done), the scenery row count otherwise. Not
  * filtered: scenery a campaign script creates later (objects.bin is not read here), the same as the campaign's own .pl walk without an object table. */
 #define FF_SCENERY_REACH 40.0f
-/* #116 (her report 2026-11-08: oxygen tanks and gun racks in the a10 Mess Hall ceiling, no collision): a .pl row that objects.bin names 'not automatic' is an object a script creates
+/* #116 (hardware report 2026-11-08: oxygen tanks and gun racks in the a10 Mess Hall ceiling, no collision): a .pl row that objects.bin names 'not automatic' is an object a script creates
  * (OpenCE objects.c object_new_from_scenario skips those at level load): a10's x10_rack_* / x10_oxy_* are the x10 hangar scene's dressing (dressing_1..3, destroyed by
  * dressing_*_cleanup), placed at z 0.66 for the scene's own BSP. A FIREFIGHT run runs no campaign script, so they never exist there. The same match as assign_script_names. */
 static int ff_row_not_automatic(const uint8_t *r) {
@@ -12678,7 +12677,7 @@ static const float *pickup_original_pos(unsigned placement, const float pos[3]) 
     return pos;
 }
 #if DCE_MULTIPLAYER
-/* F15.itemrest (her b6 shot: the guns lie half in the ground): a netgame item rests by its model's "ground point" marker, not its origin. OpenCE items.c item_update :689-703 puts the marker
+/* F15.itemrest (b6 shot: the guns lie half in the ground): a netgame item rests by its model's "ground point" marker, not its origin. OpenCE items.c item_update:689-703 puts the marker
  * ON the contact point (collision.point) with its up along the surface normal (item_align_to_normal_and_point :503-572); the start rotation is the identity (game_engine.c:9109 gives a
  * facing only on a custom edition map). No marker (the gravity rifle, the flag): the origin on the floor as before. DEPARTURE: yaw fixed by the marker forward's arc; no tumble in flight, no random spin at rest (items.c :437-459, objects.c:2110-2121); a slope of 45 degrees or more (n.z <= 0.7071) or no hit keeps the origin on the floor (OpenCE slides the item on).
  * contact: where the drop came to rest. One short trace for the normal, two 3x4 products: once per item at the load, once per refill that rolls another weapon, never per frame. */
@@ -12959,8 +12958,8 @@ static int load_models(const char *name) {
      * device's position in a scene as in play (hs.c:14648 device_set_position -> devices.c:993 / :1040), there is no "driven by this scene" filter. Every valid device:
      * one the gameplay load did not bind (its row is in another BSP: c10 x50 plays the door in interiorb after an exteriora gameplay load) is bound here to this row,
      * devices_bind writing the frame and the bound flag only, never the position (devices.c:245-256), so the device keeps what the game and the scene's events gave it
-     * (device_place's initial one at a fresh start); the next gameplay load clears the binds (devices_clear_area). a10 too since #268; its machines run too since her 2026-11-10 lift. */
-    if(campaign_mode && cinema_mode) {   /* #268: a10's movies too (her 2026-11-10 lift of the F78 / F82 freeze, docs/EXECUTIVEACTIONS.md): their lamps read their machines */
+     * (device_place's initial one at a fresh start); the next gameplay load clears the binds (devices_clear_area). a10 too since #268; its machines run too since 2026-11-10 lift. */
+    if(campaign_mode && cinema_mode) {   /* #268: a10's movies too (2026-11-10 lift of the F78 / F82 freeze, docs/EXECUTIVEACTIONS.md): their lamps read their machines */
         unsigned bound=0,fresh=0;
         for(uint32_t i=0;i<placement_count;i++) {
             placement_t *p=&placements[i];
@@ -13172,7 +13171,7 @@ static void device_function_inputs(const device_t *dev, objfunc_device_t *din) {
 }
 
 /* The machines' state is live in the campaign's play and in a baked scene that runs them (a30 cutscene_bridge: cinema_devices, a10 too since
- * her 2026-11-10 lift); the other scenes draw them at rest. */
+ * 2026-11-10 lift); the other scenes draw them at rest. */
 static int device_functions_live(void) { return (campaign_mode && !cinema_mode) || cinema_devices; }
 
 /* The model's texture animation reads a machine's device (the a30 torpedo bridge's deck). */
@@ -13322,7 +13321,7 @@ static float jet_level_for(const placement_t *pl, float out[2]) {
 static int ta_force_uv;          /* the viewer's PULSE FLOW: apply the uv of a fade-only record too */
 /* The HOLO tab's numbers (gallery_ui.h GH_HL_*): the viewer's sliders, in the game the defaults (BASE on, BAND and READOUT off: the added, unmasked band was the stripes on c10's displays). */
 static int gallery_halo_set;   /* the viewer set gallery_halo's defaults once (ONI DATABASE visited): its sliders may then drive the game (tuners_live) */
-/* Her ask 2026-10-30: with DEBUG INFO on, the glow and holo sliders she sets in the ONI DATABASE stay live in the game (the halos, the holo displays, the lamps' glows); OFF, the
+/* 2026-10-30: with DEBUG INFO on, the glow and holo sliders she sets in the ONI DATABASE stay live in the game (the halos, the holo displays, the lamps' glows); OFF, the
  * game reads the slider defaults, which are the game's own values. */
 static int tuners_live(void) { return gallery_on || (show_stats > 0 && gallery_halo_set); }
 static float holo_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }
@@ -13334,7 +13333,7 @@ static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : galler
  * default) does not, it folds the two brightest lamps into the ambient (lamp_glow_object). CHLIT POINT LIGHTS (default OFF, so a release is unchanged; live with the tuners) runs the placed lights as point lights on the
  * CHARACTERS of a baked cutscene or in-level cinematic at ROOM LIGHT: dyn_frame_update builds the frame list, dyn_object_prepare picks for a character only, the lamp fold is skipped for that character, the world's chunks
  * and the swords' / headlights' folds are untouched (dyn_lights_on stays 0). Cost: per vertex of a lit part only while a light reaches him (none: no pass at all). */
-/* #318 (her ask 2026-11-12, Lead go for b7): CINE_DYN_LIGHTS 1 makes it the default for every lit OBJECT of a cutscene (characters, vehicles, props), whatever OBJECT LIGHTING says, and lifts the
+/* #318 (2026-11-12, Lead go for b7): CINE_DYN_LIGHTS 1 makes it the default for every lit OBJECT of a cutscene (characters, vehicles, props), whatever OBJECT LIGHTING says, and lifts the
  * #294 extension that kept the objects of an in-level cinematic at FULL dark to the lights; the walls keep their rule (SIMPLE: the baked lamps, no BSP light pass). OpenCE lights every object in a
  * cutscene too (lights_prepare_for_object_dynamic, the F81 trace): this is the faithful look. Halo: DCE DEPARTURES (performance, the SH-4 lights per vertex): the editor's per actor Dynamic lights Off
  * (OP_LIGHTS, placement_t.no_dynlight) and the budget CINE_LIT_BUDGET (cine_lit_mark); both keep the baked lamp fold instead (lamp_glow_object), as before #318. No turning gel on a cutscene object
@@ -13352,9 +13351,9 @@ static int cine_light_kind(const model_t *m) { return CINE_DYN_LIGHTS || m->char
  * a10 cryo 0.79 -> 0.57, a30 bridge 0.5 -> 0.175 instead of 0.45 / 0.49 / 0.29 / none at X 1), and the visor's reflection pass takes the same alpha. Her approved look from the tuning image (2026-10-31): X 1.35. It is the
  * DEFAULT in every baked cutscene and in the viewer (the slider default); gameplay and the in-level cinematics (x30: F83) keep 1.0 unless the tuners are live (DEBUG INFO). */
 static float chief_refl_scale(const model_t *m) { return m->chief && (tuners_live() || cinema_mode) ? chief_knob(GH_CH_REFL) : 1.0f; }
-/* F85 (her ruling 2026-10-31: the Chief's glint is free and always on): the glint takes REFLECTION X in gameplay and in-level scenes too, where draw_env_light[0] stays unscaled (the visor keeps 1.0, F83): the gain the
+/* F85 (2026-10-31: the Chief's glint is free and always on): the glint takes REFLECTION X in gameplay and in-level scenes too, where draw_env_light[0] stays unscaled (the visor keeps 1.0, F83): the gain the
  * glint multiplies it by. 1 where chief_refl_scale already scaled the alpha (a baked cutscene, live tuners). */
-/* F85 (her ruling 2026-10-31): the Chief draws Halo's low outside a baked cutscene and the viewer, at every OBJECT DETAIL (his sliced blob has no other tier either: model_slim.h). The H2 Chief keeps his own rule. */
+/* F85 (2026-10-31): the Chief draws Halo's low outside a baked cutscene and the viewer, at every OBJECT DETAIL (his sliced blob has no other tier either: model_slim.h). The H2 Chief keeps his own rule. */
 static int chief_low_only(const model_t *m) { return m->chief && !cinema_mode && !gallery_on && !m->alt_campaign; }
 static float chief_glint_gain(const model_t *m) { return m->chief && !(tuners_live() || cinema_mode) ? chief_knob(GH_CH_REFL) : 1.0f; }
 /* ROOM (the viewer's Chief): the light a scene's Chief takes, from the shipped grids (tools/assets/chief_room_lights.py prints these rows: grid_object at the scene's cutscene flag, five points of a 0.5 wu sphere
@@ -13389,7 +13388,7 @@ static void chief_part_set(const model_t *m, unsigned shader, int translucent) {
     else return;
     chief_part_on = chief_part_gain[0] != 1.0f || chief_part_gain[1] != 1.0f || chief_part_gain[2] != 1.0f;
 }
-/* HOLO FLIPBOOKS (her pick 2026-10-30 from tools/assets/holo_merge.py comparison_chart.png). OpenCE draws a holo display through a two stage combiner (readout x face alpha + face x band,
+/* HOLO FLIPBOOKS (2026-10-30 from tools/assets/holo_merge.py comparison_chart.png). OpenCE draws a holo display through a two stage combiner (readout x face alpha + face x band,
  * the shader `holo control`); the PVR cannot multiply two textures, so convert_bitmaps.py bakes the combiner (holo_merge.flip_frames: the band frozen at t = 0, the readout's 0.25 s cycle
  * in 8 frames, half size, square, VQ with mips) under the face atlas tag, data index HOLO_FLIP_DATA_INDEX + type x 8 + frame, and the game draws the display with the frame of the moment
  * instead of the face alone: one texture, no extra pass. holo_flip_box: each type's area of the 512 px face atlas (holo_merge.flip_box_px, test_holo_flip compares). Her VRAM rule: a
@@ -13417,7 +13416,7 @@ static uint8_t holo_flip_type_of(const char *name) {
     for (unsigned i = 0; name && i < HOLO_FLIP_TYPES; i++) if (!strcmp(name, holo_flip_box[i].path)) return (uint8_t)(i + 1);
     return 0;
 }
-/* F127 (her b16 a30 photos: every holo display strobed between its face and a banded frame): the frames upload lazily, so with the pool short (b16 a30_a: 105 KB free, 'Texture
+/* F127 (b16 a30 photos: every holo display strobed between its face and a banded frame): the frames upload lazily, so with the pool short (b16 a30_a: 105 KB free, 'Texture
  * upload failed: tag 1950, 23 KB, 35 KB free') some frames were resident and one was not, and the display showed the baked frame, then the plain face (texture_for NULL keeps the
  * part's own map), every period. A flipbook is now all or nothing: every frame the form shows uploads when the form is chosen; one missing drops 8 frames to 4, 4 to 2 (scholar's
  * rung: 46 KB, the same period over two frames, still moving) and 2 to none: the part's own map, the face picture (map 1, convert_bsp.holo_face_index), the look before the flipbooks.
@@ -13511,11 +13510,11 @@ static const texanim_rec_t *ta_layer_rec;   /* an extra layer's pass (draw_regio
 /* VIEWER SELF-CHECK (her gallery-17 report: "nothing works"): per frame, how many parts each tuner reached the draw of; the readout line CHK prints them, so a screenshot proves the knobs act. */
 static unsigned chk_bridge, chk_holo, chk_jets, chk_vol, chk_lights;
 static int jet_plume_replaced(const model_t *m, int shader);   /* below, with the JET GLOW call site */
-/* P0 resource emergency (her ruling 2026-11-01): off everywhere. Back ON 2026-11-08 (her order: the jets FIXED, not off; her pick the pillars): the plume fix (F57: per-pod nozzles at the
- * thruster markers, 3 rings, facing fade), Senior's C review + Parity PASS; 0 brings the textured plume back everywhere. Her boot decides it stays. */
+/* P0 resource emergency (2026-11-01): off everywhere. Back ON 2026-11-08 (the jets FIXED, not off; chosen the pillars): the plume fix (F57: per-pod nozzles at the
+ * thruster markers, 3 rings, facing fade), Senior's C review + Parity PASS; 0 brings the textured plume back everywhere. hardware boot decides it stays. */
 #define JET_GLOW_ENABLED 1
 static int jet_glow_new_look = JET_GLOW_ENABLED;   /* JET GLOW (extrawork): 1 the procedural glow replaces the textured jet plume, 0 the old look (facing fade); the tuners' toggle is extrawork's knob */
-static int ta_layers_on = 1;   /* draw the extra layers (her approval 2026-10-27: the game too); the viewer's BRIDGE > CE PULSE sets it around its draw, back to 1 after */
+static int ta_layers_on = 1;   /* draw the extra layers (2026-10-27: the game too); the viewer's BRIDGE > CE PULSE sets it around its draw, back to 1 after */
 static const float *ta_rgb;      /* the viewer's BRIDGE TINT: per channel x the gain, NULL the game's */
 LEVEL_DISPLAY
 static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, texanim_xf_t *t) {
@@ -13539,7 +13538,7 @@ static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, 
     texanim_eval(r, ta_values, texanim_t, t);
     if (gallery_on && r->fade_src && !texanim_device_driven(&m->ta_hdr)) t->gain = 1.0f;   /* the viewer: ENGINES ON (never the bridge deck: its gain carries ENERGY / PULSE) (the jets' hover / thrust functions read 0 with no vehicle, so the cones were invisible) */
     if (texanim_device_driven(&m->ta_hdr)) {   /* BRIDGE / PULSE (gallery_ui.h) on the deck's base layer: the viewer's sliders, in the game her values (sh4der_knobs:
-                                              * her ask 2026-10-27, a DEPARTURE with no CE source: CE's motion is the shader's three pulse layers, which the game's
+                                              * 2026-10-27, a DEPARTURE with no CE source: CE's motion is the shader's three pulse layers, which the game's
                                               * paks do not carry yet; the viewer can show them, CE PULSE) */
         static float rgb[3];
         const float *h = sh4der_knobs();
@@ -13561,7 +13560,7 @@ static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, 
 }
 
 /* place = scale * r (row-major rotation, model -> world) and pos; skin NULL: the bind pose. */
-/* Cortana's additive colour is scaled down (the user asked for a darker texture). No extra polygons: the retail shaders are one additive
+/* Cortana's additive colour is scaled down (requested for a darker texture). No extra polygons: the retail shaders are one additive
  * pass (docs/archive/campaign/CAMPAIGN_PRESENTATION.md) and so is this. */
 
 /* ---- The depleted shield on screen (docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield"): OpenCE damage.c:2660-2688 object_permutation_shield_regions puts a
@@ -13597,7 +13596,7 @@ static struct { const model_t *m; uint8_t count, shader[WPN_MAX_TINTS]; float rg
 static float meter_tint[3] = { 1.0f, 1.0f, 1.0f };   /* the viewer's gauges (MODEL_SHADER_METER): grey 0.25 .. 1.0 breathing, level_gallery sets it each frame */
 static uint8_t draw_beam;   /* #408 draw_regions: the part being drawn is a light beam: 1 far only (BEAM_FAR_SHADERS), 2 the fixtures' cone (also ADD_GLOW: fade when parallel always) */
 static const float *draw_tint;   /* draw_part: the flat colour of the tinted part being drawn (draw_regions), NULL none */
-/* F122 (her order 2026-11-01: the a30 energy bridge showed no energy at all): the deck is drawn BLUE and see-through for now, no animated energy shader. Why it was invisible: the deck is a 16 vertex ARCH over
+/* F122 (2026-11-01: the a30 energy bridge showed no energy at all): the deck is drawn BLUE and see-through for now, no animated energy shader. Why it was invisible: the deck is a 16 vertex ARCH over
  * the span whose normals point up, and facing_fade_vertices scaled it by |N.V| (a fade the shader does not ask for: its `framebuffer fade mode` is none), about 0.1 for a player standing under it; the game's
  * HUE 150 tint (green, blue channel halved) and the unlit 0.58 level left the rest too dim. Now (the torpedo bridge's row only, never a10 / c10): no facing fade, no hue tint, this flat colour in place of the unlit level;
  * the texture (mean 0.12 0.16 0.34, the whole map across the arch) x this x the deck's power gain (0 until the span is half out, 2.30 at full) is a blue additive sheet, about 0.1 0.25 0.7 at full power. */
@@ -13742,7 +13741,7 @@ static unsigned shield_swap_permutation(const model_t *m, unsigned region, unsig
 }
 
 #if !DCE_MULTIPLAYER
-/* #259 F-BATON-GLOW (her words 2026-11-10: "I think there is a shader for a bright / hot strobe that we need to implement", and "the glow sticks also need a very
+/* #259 F-BATON-GLOW (2026-11-10: "I think there is a shader for a bright / hot strobe that we need to implement", and "the glow sticks also need a very
  * faint halo around the glow"): the glow sticks, scenery\baton\baton (a10's x10 hangar scene 2, c10 16 along the landing line; never in a match). Parity's trace,
  * OPENCE_SOURCE/source:
  *   objects/objects.c:3969-4017, :5365-5440, :5456    the object's function 0 "light pulse" runs every tick for every object, whatever the lighting: cosine, period
@@ -13763,7 +13762,7 @@ static unsigned shield_swap_permutation(const model_t *m, unsigned region, unsig
  * path); baton_part_vertices lifts each masked vertex's colour to the change colour of the moment, so the masked texels show blue .. white however dark the room.
  * Halo: DCE DEPARTURE (shape): ONE soft glow quad of the resident flash sheet stands for the 8 discs, centred half way along them, its half size their whole extent
  * (BATON_HALO_LENGTH / 2 + BATON_HALO_RADIUS), at the level of ONE disc (BATON_HALO_LEVEL: her "very faint"; the 8 discs overlap and sum to up to 8 x 0.15 = 1.2 seen
- * end on, about 0.9 from the side, ESTIMATE: raise the level, never the colour, if her boot wants more). At most BATON_HALO_MAX a frame, only sticks that were drawn. */
+ * end on, about 0.9 from the side, ESTIMATE: raise the level, never the colour, if hardware boot wants more). At most BATON_HALO_MAX a frame, only sticks that were drawn. */
 #define BATON_MODEL "scenery\\baton\\baton"
 #define BATON_PERIOD_S 0.5f                                       /* function 0 "light pulse": the cosine's period */
 static const float BATON_GLOW_LO[3] = { 0.035f, 0.0f, 0.682f };   /* change colour A at A out 0 (its upper bound is white) */
@@ -14026,7 +14025,7 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
             if (loaded) { shz_xmtrx_load_3x4(&c->node[0]); loaded = 0; }
             p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
         }
-        if (jig && vb[15]) {   /* CHEST MOTION (additive Cortana parts only: the pad byte is her weight; posed or bind pose): the left offset for the bind y > 0, the right for y < 0, a smoothstep
+        if (jig && vb[15]) {   /* CHEST MOTION (additive Cortana parts only: the pad byte is the weight; posed or bind pose): the left offset for the bind y > 0, the right for y < 0, a smoothstep
                                 * across the middle (|y| < 0.004 u) so the two springs never tear the cleavage apart */
             const float side = shz_saturatef(vs[1] * 125.0f + 0.5f);
             p = shz_vec3_add(p, shz_vec3_scale(shz_vec3_lerp(jigr, jigl, side * side * (3.0f - 2.0f * side)), (float)vb[15]));
@@ -14275,7 +14274,7 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
     mstrip_close();
 }
 
-/* SOFT SELF-SHADOW (user request 2026-10-21; NOT OpenCE: OpenCE objects never receive object shadows, render_objects.c:847-920 render_object_shadow_end
+/* SOFT SELF-SHADOW (2026-10-21; NOT OpenCE: OpenCE objects never receive object shadows, render_objects.c:847-920 render_object_shadow_end
  * hands the shadow box to structure_render_shadow, the BSP only). For a cutscene character (shadow_soft_hero), every vertex below a limb along the
  * shadow direction is darkened by a column: full core within HEAD_SS_INNER x the limb sphere's radius of the column's axis, fading to nothing at
  * HEAD_SS_OUTER (a narrow edge), holding over the first HEAD_SS_HOLD of HEAD_SS_LENGTH wu below where the column starts and easing out to nothing at its
@@ -14291,14 +14290,14 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 #define HEAD_SS_NODE 12
 #define HEAD_SS_NECK 9
 #define HEAD_SS_MAX 14        /* columns a character takes at most: shadow_volume.h SV_HERO_NODES */
-#define HEAD_SS_INNER 1.25f   /* 1.1 / 1.5 before "only a little bit of feathering" (user 2026-10-22: harder, more defined lines): 1.25 / 1.35, a thin edge. 1.1 before that; 0.7 before the user's boot 2026-10-21 ("cannot see the soft shadows barely"), 0.9 / 2.0 after it; 1.1 / 1.5 for "a bit more defined,
+#define HEAD_SS_INNER 1.25f   /* 1.1 / 1.5 before "only a little bit of feathering" (2026-10-22: harder, more defined lines): 1.25 / 1.35, a thin edge. 1.1 before that; 0.7 before boot 2026-10-21 ("cannot see the soft shadows barely"), 0.9 / 2.0 after it; 1.1 / 1.5 for "a bit more defined,
                               * not so feathered" (user boot 2026-10-21, 2a33b5d): a wide core and a narrow edge */
 #define HEAD_SS_OUTER 1.35f
 #define HEAD_SS_LENGTH 1.8f   /* 1.4 ... a longer column */
-#define HEAD_SS_HOLD 0.8f     /* 0.5 before the user 2026-10-22 "less soft": fade only over the last 20%; x HEAD_SS_LENGTH: full strength this far down (the old fade was linear from the limb), so the centre reads dark */
+#define HEAD_SS_HOLD 0.8f     /* 0.5 before 2026-10-22 "less soft": fade only over the last 20%; x HEAD_SS_LENGTH: full strength this far down (the old fade was linear from the limb), so the centre reads dark */
 #define HEAD_SS_DARK 0.65f    /* 0.45 before the boot 2026-10-21 ("a weee bit hard to see"), 0.6 after it, 0.8 in 2a33b5d ("the centres should be darker"), then
                               * "too dark ... somewhere in between": 0.65 */
-#define HEAD_SS_COLLAR 0.8f   /* x the neck sphere radius below the neck's centre: where the head's column starts (user 2026-10-21: "start at the base of the neck
+#define HEAD_SS_COLLAR 0.8f   /* x the neck sphere radius below the neck's centre: where the head's column starts (2026-10-21: "start at the base of the neck
                               * or collarbone", Keyes had a shadow on his lower jaw the whole time) */
 #define HEAD_SS_TOP 0.1f      /* 0.25 before 2026-10-22 (sharper start); x the limb sphere radius: the column fades in below its start instead of starting hard at its height (a vertex bobbing across
                               * that plane with the animation flickered, user boot 2026-10-21; 0.5 before the "more defined" boot) */
@@ -14592,7 +14591,7 @@ static __attribute__((noinline)) void dyn_part_vertices(const model_t *m, const 
     }
 }
 
-/* FADE WHEN PARALLEL (her ask 2026-10-30: the Pelican jets "look lame" against the Xbox; F57): the chicago shader's `framebuffer fade mode` (OpenCE rasterizer_xbox_transparent_geometry.c:2769-2782, combiner
+/* FADE WHEN PARALLEL (2026-10-30: the Pelican jets "look lame" against the Xbox; F57): the chicago shader's `framebuffer fade mode` (OpenCE rasterizer_xbox_transparent_geometry.c:2769-2782, combiner
  * constant 0x05) scales an additive surface by how squarely it faces the eye, so a cone's silhouette dissolves and its middle stays bright. The port read only the fade SOURCE (TEXANIM_GAIN) until now.
  * Runtime route (no models rebake; the lead's ruling): applied to the additive parts that carry a fade source (the Pelican hover / jet thrusters, the fighterbomber afterburners: the only schi
  * with the mode in a10 / a30 / c10), never in a10's baked scenes (x10 stays as b10). |N.V| per vertex, the view-space normal through the vertex's node as dyn_part_vertices takes it. */
@@ -14626,7 +14625,7 @@ static __attribute__((noinline)) void facing_fade_vertices(const model_t *m, con
  * draw_part now gives such a part a flat colour at SCREEN_GLOW (the user's 2026-10-19 ruling against full-bright self-lit glows: the engine
  * exhaust's level, level.c update_glow_time; OpenCE's own level is the texture at 1.0). The lit list comes from bsp/<name>.dyl (export_dynamic_lights.py). */
 #define SCREEN_GLOW 0.58f
-/* HOLO DISPLAYS (her report 2026-10-30: a30's holo control / indicator "so dim you cannot see it or its animated texture"): a screen whose shader tag path has "holo" in it (b30
+/* HOLO DISPLAYS (hardware report 2026-10-30: a30's holo control / indicator "so dim you cannot see it or its animated texture"): a screen whose shader tag path has "holo" in it (b30
  * interior tech objects holo control, holo panel, holo state control: shader_transparent_generic, additive, two stage combiner: readout x face alpha + face x band, the band and
  * the readout sliding) is drawn at the texture's own level (1.0, OpenCE's: the 0.58 SCREEN_GLOW ruling was for engine glows) and its extra animated layers (the band, the readout) play,
  * device driven or not. Dreamcast: one added layer a map, not the stage combiners (texanim.py layer_rows). */
@@ -14642,7 +14641,7 @@ static int shader_is_holo(const model_t *m, int shader) {
     /* the holo displays only (review 2026-10-30): "holo control" (b30 interior tech objects, a50 holo control dual / sphere), "holo panel", "holo state control"; not the rings, halos, beams or Cortana's */
     return name && (strstr(name, "holo control") || strstr(name, "holo panel") || strstr(name, "holo state")) && !strstr(name, "ring") && !strstr(name, "halo");
 }
-/* d40's self destruct countdown (levels\\d40\\shaders\\sd background / sd text / sd numbers, additive sotr / schi, no fade mode): her report 2026-10-30 (perf3, the cutscene with Guilty Spark): "the big panel was
+/* d40's self destruct countdown (levels\\d40\\shaders\\sd background / sd text / sd numbers, additive sotr / schi, no fade mode): hardware report 2026-10-30 (perf3, the cutscene with Guilty Spark): "the big panel was
  * mostly empty": the 0.58 SCREEN_GLOW ruling (engine glows, 2026-10-19) dimmed the whole panel, whose texture OpenCE draws at its own level 1.0. The panel is drawn at 1.0, every mode (no a10 scene has it). */
 static int shader_is_sd(const model_t *m, int shader) {
     if (shader < 0 || shader >= m->shaders) return 0;
@@ -14690,7 +14689,7 @@ static uint32_t sh4der_phase;          /* draw_weapon_mesh: 57 x the holder's ac
 /* The sword's knobs this draw: the viewer's live sliders, else the game's tuning (the same table's defaults, filled on first use). Read every draw,
  * never baked into model_t: a slider moves the sword at once, and the very first draw after a load has the right ramp. */
 static const float *sh4der_knobs(void) {
-    if (tuners_live()) return gallery_halo;   /* the viewer, or the game with DEBUG INFO on after a visit (her ask 2026-10-30) */
+    if (tuners_live()) return gallery_halo;   /* the viewer, or the game with DEBUG INFO on after a visit (2026-10-30) */
     if (!sh4der_tuning_ready) { gallery_halo_defaults(sh4der_tuning); sh4der_tuning_ready = 1; }
     return sh4der_tuning;
 }
@@ -14787,7 +14786,7 @@ static const sh4der_blade_params_t *sh4der_blade_params_now(void) {
     v.ripple_depth = h[GH_O_DETAIL] > 0.0f ? h[GH_O_DEPTH] : 0.0f;
     return &v;
 }
-/* The sword's bloom (docs/archive/graphics/SH4DER_BLOOM.md, her approval 2026-10-26): once per model draw, right after its first SH4DER part (sh4der_fr is this
+/* The sword's bloom (docs/archive/graphics/SH4DER_BLOOM.md, 2026-10-26): once per model draw, right after its first SH4DER part (sh4der_fr is this
  * instance's frame, sh4der_header is the current header): a ribbon along the blade and a disc at its tip, 24 triangles, from the camera's position in
  * the blade's space. Through the part's own model -> view matrix (draw_ctx.row: node 1, the blades, when skinned), then clip_emit (near plane and
  * guard band) like a clipped model triangle: untextured, added, depth tested, no depth write, unfogged. A Dreamcast stand-in for CE's glow
@@ -14855,10 +14854,10 @@ static float cortana2_a = SH4DER_HOLO_GLOW_BASE * SH4DER_HOLO_BODY, cortana2_k =
 #if CHEST_LIGHT_ON
 static float cortana2_breath;   /* the breath of the placement cortana2_prepare saw last (the chest light's strength) */
 #endif
-/* The viewer's INNER light (gallery_ui.h HALO / INNER sliders, her ask after gallery-2): a point light inside her, in her bind model space, that adds
+/* The viewer's INNER light (gallery_ui.h HALO / INNER sliders, design request after gallery-2): a point light inside her, in her bind model space, that adds
  * rgb x (1 - d^2 / range^2) to her vertex level. Set only around the viewer's draw of her (gallery_model_pass), off (on = 0) everywhere else. */
 static struct { int on; float pos[3], rgb[3], inv_r2; } cortana2_inner;
-/* The viewer's SHADE (gallery_ui.h, her ask 2026-10-27): the camera as the blocker. Per vertex: f = the bind normal . the unit vector to the camera in
+/* The viewer's SHADE (gallery_ui.h, 2026-10-27): the camera as the blocker. Per vertex: f = the bind normal . the unit vector to the camera in
  * that vertex's node space (eye[node]: the view origin through the node's matrix, as sh4der_bloom_draw does for the blade), s = smoothstep(f / FEATHER),
  * colour += rgb x s (rgb = the HSV colour x INTENSITY x brightness), only for the bone groups switched on. SOLID: a second additive pass of her alpha
  * parts (sh4der_header, untextured) at rgb x SOLID x s, so her see-through bands glow too. Set only around the viewer's draw of her (gallery_model_pass),
@@ -14876,7 +14875,7 @@ static void holo_planet_glow_draw(const model_t *m);
 static struct { float c[MONITOR_EYES_MAX][3], d[MONITOR_EYES_MAX][3], fade[MONITOR_EYES_MAX], s[MONITOR_EYES_MAX]; unsigned count; } monitor_eyes;
 static void monitor_eye_capture(const model_t *m, const placement_t *pl, float fade) __attribute__((noinline));
 /* The Cortana data chip's halo (the CHIP knob block, gallery_ui.h): the same disc as her chest's, centred on the chip's bounds. Defined with the viewer's halo (below). */
-#define CHIP_HALO_IN_GAME 0   /* the game draws the chip's halo only when set: 0 until her numbers are picked (the viewer always shows it) */
+#define CHIP_HALO_IN_GAME 0   /* the game draws the chip's halo only when set: 0 until the numbers are picked (the viewer always shows it) */
 static void chip_halo_draw(const model_t *m, const float *h);
 /* Her 41 nodes (a10 characters\cortana\cortana = b40 halo_enhanced, halotags node list) onto SHADE's groups: the face frames (eyebrows, eyelids,
  * jaw, lips, mouth) and the neck with the head, the four hair frames as HAIR, the fingers with their hand. */
@@ -15034,7 +15033,7 @@ static __attribute__((noinline)) void texanim_detail_uv(const texanim_xf_t *t, c
  * along the band's four uv lines (at most 9 pieces) and puts the level in the vertex colour: no alpha slot, no texture, a few dozen triangles. */
 #define SCREEN_FEATHER_BAND 0.085f
 #define SCREEN_FEATHER_FLOOR 0.1f
-/* #255 F-BRIDGE-GLASS (her order 2026-11-10: the a10 bridge main screen glass reads as glass again, not 10 %; her lift of the F78 freeze for this pane only).
+/* #255 F-BRIDGE-GLASS (2026-11-10: the a10 bridge main screen glass reads as glass again, not 10 %; her lift of the F78 freeze for this pane only).
  * The inside level of that ONE pane (model_t.screen_open: sgla `monitor huge`) for every pass (tint, diffuse, reflection): 0.6 = 60 % (Gouache's pick on the mock
  * strips 2026-11-10: the haze and the grid both stay, the edge glow stays; Lead's ruling); 1.0 = PC's rule, one level edge to edge (no edge glow, the grid alone
  * fights the displays): the one number to change. The edge feather (SCREEN_FEATHER_BAND) and the flicker are unchanged. Every other screen pane keeps
@@ -15234,7 +15233,7 @@ static __attribute__((noinline)) void body_part_vertices(const model_t *m, const
 #include "level_pv.h"   /* part_vertices at -O2 for draw_part */
 #endif
 #if SERIAL_VERBOSE && !DCE_MULTIPLAYER
-/* #371 WDIAG (her b12 / b13 a30: weapons drawn magenta; Lead GO 2026-11-15; PARITYTEST and SERIAL LOG FULL images only, nothing in a release image): once a load, for each part of each
+/* #371 WDIAG (b12 / b13 a30: weapons drawn magenta; Lead GO 2026-11-15; PARITYTEST and SERIAL LOG FULL images only, nothing in a release image): once a load, for each part of each
  * `weapons\` model the first time draw_regions meets it (the held gun and arms, the pickups, the grenades), one row of what decides its colour: the pass, the shader kind, the base map
  * (entry, resident, tried), glass and the veil, the env record, the change colour map, SH4DER; and when draw_part's lit path has filled the vertices, one row with vertex 0's colour
  * and the lighting mode. At most WDIAG_MAX parts a load (about 175 B a part: 28 parts = 5 KB of serial, spread over the first sights). */
@@ -15297,7 +15296,7 @@ static void wdiag_colour(const model_t *m, const uint8_t *part, int mode, uint32
 #define wdiag_colour(m, part, mode, vertex_count) ((void)0)
 #define neglit_fill(fl, c, weight, L) ((void)0)
 #endif
-/* F-PART-STRIPS-LOCALS (her standing perf order 2026-11-15): draw_part's triangle loop for the common case (no receiver state switch, no bump pass, no detail layer, no code rain, not WORLD SERIES), the
+/* F-PART-STRIPS-LOCALS (2026-11-15): draw_part's triangle loop for the common case (no receiver state switch, no bump pass, no detail layer, no code rain, not WORLD SERIES), the
  * way the BSP's chunk_strips (PERF_NOTES 2026-10-21 "BSP emission") got its 80 -> 45 instructions per sent vertex: the strip state (the held back vertex, its open flag, the list budget, the counters)
  * and the loop constants are locals instead of the globals mstrip_put / mstrip_send read and write through memory on every vertex (the SQ store aliases them, so the compiler reloads the xf pointers
  * and `ship_fog_oargb` and does load / add / store on verts_left, frame_vertices and mstrip_open each time). The tests, their order, the strip joins, the clip_emit fallback and the stream sent to the TA are
@@ -15726,7 +15725,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
 /* The variant argument of region_permutation / draw_regions / model_marker: the placement's variant number in the low 16 bits, its perm_seed above (pl_variant_key). */
 static inline int pl_variant_key(const placement_t *pl) { return (int)((uint16_t)pl->variant | (uint32_t)pl->perm_seed << 16); }
 
-/* F-HEAD-DEFAULTS (her go 2026-11-27, code default only): OpenCE objects.c:5116-5136 object_choose_random_region_permutations for an object made with no variant (variant_number <= 0:
+/* F-HEAD-DEFAULTS (2026-11-27, code default only): OpenCE objects.c:5116-5136 object_choose_random_region_permutations for an object made with no variant (variant_number <= 0:
  * every actor the encounters spawn but the unique leaders, encounters.c:2210 initial_variant = 0), for ONE object, not one region at a time: each region picks at random among its permutations
  * not flagged "cannot be chosen randomly" with variant number < 100 (:5034-5044, NONE; random_range(0, n), n == 1 takes the first); the first region whose pick has a variant number
  * (object_determine_variant_number :5090-5113) gives the object that variant, and every region picks again by it (:5130-5132: its variant's permutations, else variant 0's, :5068-5072).
@@ -15942,7 +15941,7 @@ static void placement_matrix(const placement_t *pl, anim_mat_t *place) {
     cine_world_shift(pl, place);   /* #288: a world relative cutscene row */
 }
 
-/* CHEST MOTION (src/secondary_motion.h; DEPARTURE, the user's request 2026-10-22, kill switch CORTANA_JIGGLE): the chest spring of a Cortana placement.
+/* CHEST MOTION (src/secondary_motion.h; DEPARTURE, 2026-10-22, kill switch CORTANA_JIGGLE): the chest spring of a Cortana placement.
  * One state per placement (a small pool: she is one or two placements). Driven by the pose of her spine1 node in world space (the placement matrix times
  * the node's skin), so the camera, orbiting or cutting, never moves it. The clock is texanim_ms, the frame time without the pause menu: paused, no time
  * passes and the spring stays where it is. Called by draw_models (and the gallery) before build_ctx; leaves jig_pending set when the placement's
@@ -16233,14 +16232,14 @@ static void env_light_update(const model_t *m, const placement_t *pl, const objl
 /* OpenCE `artificially bright` (object flags bit 2, object_definitions.h _object_artificially_bright_bit; object_lights.c:2632-2634 sets
  * _distant_lighting_brighten_bit from it, :2376-2381 brighten_real_rgb_color :1676-1698: ambient +0.2, light 0 +0.3, light 1 +0.2, reflection tint +0.5). Every weapon tag
  * carries it (census of the ten maps, FEATURE_GAPS F60), and so do the equipment pickups (health pack, over shield, active camouflage, frag and plasma grenades), c10's blood_pool
- * and a10's chair pod (her word 2026-10-30); bipeds, vehicles and other scenery do not. The weapons are read from weapons.bin (no model blob flag, no rebake): the weapon palette's
+ * and a10's chair pod (2026-10-30); bipeds, vehicles and other scenery do not. The weapons are read from weapons.bin (no model blob flag, no rebake): the weapon palette's
  * weapon items and the model tag of each WPN_* kind (what an actor holds and the viewmodel draws); the others by the model's tag name. 0 until a weapons.bin loads. */
 static unsigned model_light_flags(const model_t *m) {
     const wpn_item_t *it = weapon_item(m->tag);
     if (it && it->kind == WPN_ITEM_WEAPON) return OBJLIGHT_BRIGHTEN;
     for (unsigned k = 0; k < WPN_TYPES; k++)
         if (weapon_def(k)->model_tag == m->tag && m->tag != WPN_NONE) return OBJLIGHT_BRIGHTEN;
-    static const char *const bright_models[] = {   /* the other object tags with flag bit 2 (her word 2026-10-30, census of the ten maps): the equipment pickups, by the model they draw */
+    static const char *const bright_models[] = {   /* the other object tags with flag bit 2 (2026-10-30, census of the ten maps): the equipment pickups, by the model they draw */
         "powerups\\healthpack\\healthpack", "powerups\\active camoflage\\active camoflage", "powerups\\over shield\\over shield",
         "weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade", "scenery\\blood_pool\\blood_pool" };   /* c10's blood pool */
     const char *name = asset_tag_name(m->tag);
@@ -16335,7 +16334,7 @@ static int gallery_ground_trace(const float from[3], const float to[3], coll_tra
 /* #253: which lights ride their machine's node, decided once a BSP load (dyn_bind's end): the light of a posed machine (not the a30 beam emitter: its own path) whose
  * marker sits on a node other than the root gets DYNLIGHT_F_PORT_RIDES, and DYNLIGHT_F_PORT_SPIN too when it has a gel (the pattern turns with it). A door's lock light
  * rides and is no pattern. Campaign only: a match poses no lights.
- * #270 (her b1 boot: the a10 bridge holo column lost the blue at its foot, fine in b12): only a node the machine's clips really move rides (lamp_moving_nodes); a light on a
+ * #270 (b1 boot: the a10 bridge holo column lost the blue at its foot, fine in b12): only a node the machine's clips really move rides (lamp_moving_nodes); a light on a
  * node no clip moves keeps its creation pose, as in b12. */
 #define LAMP_POSE_TICKS 64u   /* the cost row: the mean of the first so many ticks that posed a machine */
 #define LAMP_MOVE_EPS 1e-3f   /* a node whose skin matrix changes less than this over the samples does not move */
@@ -16455,7 +16454,7 @@ static int dyn_cluster_visible(int cluster, void *user) {
 /* The held energy sword's light (SH4DER-CORE's blade effect, docs/archive/graphics/SH4DER_DC.md (c)): OpenCE attaches ligh 'energy sword dynamic' to the weapon (objects.c:3439-3484
  * attachments_new -> object_lights.c:853 light_new): omni, radius 0.875, cyan (0, 1, 1), dynamic, no specular, constant (weapon A out = ready = 1). The port
  * exports no weapon light (export_dynamic_lights.py), so each sword held last frame (held_cards: captured while drawing, one frame behind) makes one here.
- * Her rulings 2026-10-26 (departures): it sits just above the grip, not at the marker 'flare' (0.30, 0, 0.0006), and breathes with the blade's pulse
+ * 2026-10-26 (departures): it sits just above the grip, not at the marker 'flare' (0.30, 0, 0.0006), and breathes with the blade's pulse
  * (sh4der frame.light, 0.85..1.00). OBJECT LIGHTING LIGHTS and up: a frame light (dynlight_frame_push), so the holder, nearby objects and the walls in its
  * radius take it per vertex; LIGHTMAP: into the ambient of the objects it reaches (sword_glow_object), as the baked lamps. */
 #define SWORD_LIGHT_RADIUS 0.875f
@@ -16488,9 +16487,9 @@ static void sword_lights_update(void) {
 }
 static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max);   /* below, with the vehicle lights */
 static void wedge_frame(int lamps);   /* #177: below, with the torch (its dark gate) */
-/* F-PLAYER-FIRE-QUAD-MP (her go 2026-11-23): this block (the table, the shooter's light, floor_quad_at) is in the MP image too, for the player's fire floor quad only; everything below the next #if (blast
+/* F-PLAYER-FIRE-QUAD-MP (2026-11-23): this block (the table, the shooter's light, floor_quad_at) is in the MP image too, for the player's fire floor quad only; everything below the next #if (blast
  * lights, frame lights, object folds, the bump pass) is the campaign's. */
-/* #154 (her b8; Gouache judges the look): the weapon's muzzle light. OpenCE: each weapon tag attaches a ligh "weapons\<w>\muzzle flash" (objects.c:3472 attachments_new
+/* #154 (b8; Gouache judges the look): the weapon's muzzle light. OpenCE: each weapon tag attaches a ligh "weapons\<w>\muzzle flash" (objects.c:3472 attachments_new
  * -> object_lights.c:853 light_new; flags 33 = dynamic + don't fade camo, DONT_LIGHT_OWN not set: the shooter is lit too), driven by the weapon function "primary firing"
  * (weapons.c:1044-1060): the trigger's rate of fire while firing, 0 once game_time - last fired > 1 tick. So the light is on the shot's tick and the next.
  * DEPARTURE (F-MUZZLE-LIGHT): the port exports no weapon ligh (export_dynamic_lights.py), so a code table holds the tag values (Scholar, Xbox ISO tags): radius 2.0 wu (sniper 3.0),
@@ -16544,7 +16543,7 @@ static void floor_quad_at(const float c[3], const float n[3], float half, float 
     }
 }
 #if !DCE_MULTIPLAYER
-/* #470 (her 2026-11-23, real DC): a weapon-style light when a grenade goes off. OpenCE: the detonation effect's LIGHT part, light_new_unattached (effects.c:1770); the tags (a10, decoded): frag
+/* #470 (2026-11-23, real DC): a weapon-style light when a grenade goes off. OpenCE: the detonation effect's LIGHT part, light_new_unattached (effects.c:1770); the tags (a10, decoded): frag
  * "weapons\frag grenade\explosion" ligh: radius 10 wu, colour upper bound (1.0, 0.81, 0.36) orange, falloff linear, duration 45; plasma "weapons\plasma grenade\explosion": radius 10 wu, (0.53, 0.95, 0.98) cyan,
  * falloff late, duration 30. The tag's `duration` is OpenCE's point_light_definition.transition_duration (object_lights.c:319, offset 0xF4): an unattached light stores game_time_get() at birth and is deleted when the elapsed game ticks pass it (object_lights.c:938, 994-996; the falloff reads elapsed / duration, :1080), TICKS_PER_SECOND 30 (cseries.h:34), so 45 / 30 ticks = 1.5 s / 1.0 s; effect times in seconds (effects.c:1913, 2346) are another field. The light folds into the objects it reaches (muzzle_glow_object, a frame light in the
  * OBJECT LIGHTING LIGHTS modes) and puts one additive floor quad under the blast (the ground within BLAST_FLOOR_HALF wu, blast_floors_draw). Never in the bump pass (the keep pool is 3.5 wu). At most
@@ -16597,7 +16596,7 @@ static void blast_light_note(unsigned def, const float pos[3], int skull) {
 static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); memset(blast_lights, 0, sizeof(blast_lights)); }
 #if TORCH_BUMP
 /* F-TORCH-BUMP-ROLLOUT: once a frame before the bump pass: ONE muzzle light (lit on this tick or the last as muzzle_glow_object reads it) in view space, with its weight and reach.
- * #470 (her 2026-11-23, her change of mind: "enemy fire lights enemies too"; OpenCE has no player gate, weapons.c:2152-2185 weapon_effect_new, objects.c:3472): ANY shooter's light, the player's, an actor's or a vehicle gun's:
+ * #470 (2026-11-23, "enemy fire lights enemies too"; OpenCE has no player gate, weapons.c:2152-2185 weapon_effect_new, objects.c:3472): ANY shooter's light, the player's, an actor's or a vehicle gun's:
  * the nearest to the eye whose sphere still reaches the keep pool (distance - radius under TORCH_BUMP_MUZZLE_MAX); still ONE light a frame (no extra pass, no extra cell budget).
  * None in a cutscene (muzzle_light_note makes none there) or on a map that does not take the pass. */
 #if PVR_FX_LIVE
@@ -16871,7 +16870,7 @@ static __attribute__((noinline)) int beam_marker_world_at(const placement_t *pl,
 static int beam_marker_world(const placement_t *pl, const char *marker, float out[3]) {
     return pl->device >= 0 && beam_marker_world_at(pl, &devices.dev[pl->device], marker, out);
 }
-/* #253 (her a10 alert lamps: "the lights on PC do sweep"): OpenCE takes a light's position, forward and up from its marker's NODE matrix of the frame
+/* #253 (a10 alert lamps: "the lights on PC do sweep"): OpenCE takes a light's position, forward and up from its marker's NODE matrix of the frame
  * (objects/object_lights.c:1967-1982; Parity's trace 2026-11-10), so a light on a machine's animated node turns with it: the alert lamp's `light` and `lens flare`
  * markers sit on node `frame siren light`, which its `device position` clip spins. The port kept every light at its load pose (dyn_bind), so the red light, its gel and
  * the flare stood still. Once a tick, the lights of a posed machine whose marker is on a node other than the root take place x skin[node] x bind[node] x marker, as
@@ -16952,11 +16951,11 @@ static int beam_sound_origin(uint32_t device, float origin[3]) {
 #define beam_lights_follow() ((void)0)
 #define beam_sound_origin(device, origin) 0
 #endif
-/* #268 (her b2 boot: ROOM + LAMPS and MAX lit nothing in a cutscene; fine in play): the device a lamp object's functions read. In play the bound device, as before. In a
+/* #268 (b2 boot: ROOM + LAMPS and MAX lit nothing in a cutscene; fine in play): the device a lamp object's functions read. In play the bound device, as before. In a
  * baked scene the port read 0 for every device input, so a lamp driven by its machine's power was off, and ROOM + LAMPS, which takes the lamp glow bake out of the walls,
  * left the room darker than ROOM. OpenCE has no cutscene case: a device exports its live state to its lights every tick (object_types.c:394
  * device_export_function_values, devices.c:273-345; power from the power group, devices.c:426-445). So a machine row reads its device's real state (a baked scene binds
- * every machine row, #143, a10 too since her 2026-11-10 lift; else the device of its script name), and a machine with no valid device the scenario's rest (power 1: no
+ * every machine row, #143, a10 too since 2026-11-10 lift; else the device of its script name), and a machine with no valid device the scenario's rest (power 1: no
  * power group = on, devices.c devices_init). Not a machine: no device, as in play. */
 static const device_t *dyn_light_device(const placement_t *pl, int live) {
     static const device_t rest = { .power = 1.0f, .power_group = -1, .position_group = -1 };
@@ -17009,7 +17008,7 @@ static void dyn_frame_update(void) {
     dyn_frame_finish();
 }
 
-/* ---- the lamp glow bake (the user's rulings 2026-10-21; a Dreamcast departure: OpenCE lights walls and objects with these lamps only live) ----
+/* ---- the lamp glow bake (2026-10-21; a Dreamcast departure: OpenCE lights walls and objects with these lamps only live) ----
  * OBJECT LIGHTING FIXED SUN and ROOM LIGHT draw no live lamps, so every present lamp of the BSP (dyn_set: scenery, machines, controls, light
  * fixtures, which never move) is added once, switched fully on (dynlight_full: its upper colour and radius, the gel at rest), into the baked wall
  * colours: dyn_chunk's live term (colour x N.L x (1 - d^2 / r^2) x cone x gel x OBJ_LIGHT_GAIN) as bytes. ROOM LIGHT also folds the two brightest
@@ -17127,7 +17126,7 @@ static void sword_glow_object(const float c[3], float r, objlight_lighting_t *L)
     }
 }
 
-/* F-LIGHT-MODES LAMP FILL (her yes 2026-11-10; Halo: DCE DEPARTURE: OpenCE's point lights are directional only): at LAMPS, ROOM + LAMPS and MAX the live lights
+/* F-LIGHT-MODES LAMP FILL (2026-11-10; Halo: DCE DEPARTURE: OpenCE's point lights are directional only): at LAMPS, ROOM + LAMPS and MAX the live lights
  * reaching an object also give it a share of their colour without direction (lamp_fill_k, 0.25; ROOM's fold of the baked lamps below is 0.5), so the room's lamps help light a
  * character on the side that faces away from them, as they did at ROOM. Per draw, from the object's own two lights of this frame (dyn_object_prepare fills dyn_obj_fill,
  * dyn_part_vertices adds it to every lit vertex): a pulsing, culled or switched-off lamp's fill follows the lamp (Senior's review: a fill folded into the placement's cached
@@ -17146,7 +17145,7 @@ static void lamp_fill_object(const float c[3], float r, objlight_lighting_t *L) 
         for (int k = 0; k < 3; k++) L->ambient[k] = shz_fmaf(fl->colour[k], w, L->ambient[k]);
     }
 }
-/* F-LIGHT-MODES LAMP SWEEP (her yes 2026-11-10; Halo: DCE DEPARTURE): OpenCE turns a light with its marker's node and with its gel's own functions, and the gel is the
+/* F-LIGHT-MODES LAMP SWEEP (2026-11-10; Halo: DCE DEPARTURE): OpenCE turns a light with its marker's node and with its gel's own functions, and the gel is the
  * whole sweep: per pixel on walls, none on models (its model lights carry no gel). Here the per vertex gel washes out on large wall triangles, so a light that turns
  * (DYNLIGHT_F_PORT_SPIN: a gel with a moving function, or a gel light riding a machine's node, #253: the a10 alert lamp) sweeps over models too: with a gel the model takes the
  * gel (dyn_object_prepare; the walls have it per vertex already, and its sectors are wide enough for that); a turning light with NO gel and no cone of its own (none in the
@@ -17216,11 +17215,11 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
         dynlight_draw_world(&dyn_set, &dyn_frame.l[idx[k]], (m->chief && tuners_live() ? chief_knob(GH_CH_GAIN) : OBJ_LIGHT_GAIN) * brightness, d);
         const float p[3] = { d->pos[0], d->pos[1], d->pos[2] }, f[3] = { d->fwd[0], d->fwd[1], d->fwd[2] };
         /* LAMP FILL: colour (with the draw's gain) x attenuation at the object's centre x the share. Every model, a10's
-         * displays too since her 2026-11-10 lift (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry). */
+         * displays too since 2026-11-10 lift (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry). */
         /* #253 LAMP SWEEP on models: a turning light (DYNLIGHT_F_PORT_SPIN) sweeps over the characters too. With a gel (the a10 alert lamp: its cube map is two opposite lit
-         * sectors, about 75 degrees each, dark between) the model takes the gel, axes in view space, mixed by lamp_sweep_k (Halo: DCE DEPARTURE, her yes: OpenCE's model
+         * sectors, about 75 degrees each, dark between) the model takes the gel, axes in view space, mixed by lamp_sweep_k (Halo: DCE DEPARTURE,: OpenCE's model
          * lights carry no gel, so on PC the sweep shows on walls only). Every model, a10's displays too since
-         * her 2026-11-10 lift. */
+         * 2026-11-10 lift. */
         const uint32_t lflags = dyn_frame.l[idx[k]].flags;
         const int gel_on_model = !DCE_MULTIPLAYER && !cine && (lflags & DYNLIGHT_F_PORT_SPIN) && lamp_sweep_k > 0.0f && d->gel != NULL && !gels++;   /* campaign only: nothing rides in a match; #318 no turning gel on a cutscene object */
         if (cine && (lflags & DYNLIGHT_F_PORT_SWEPT)) { d->fscale = 0.0f; d->foffset = 1.0f; }   /* #318: nor LAMP SWEEP's cone: the light is its plain omni self on a cutscene object (the walls keep the sweep) */
@@ -17279,7 +17278,7 @@ static void view_to_world(const float v[3], float out[3]) {
 /* FAIRY: after build_ctx and dyn_object_prepare, this character's posed feet (draw_ctx.row x its foot nodes' bind sphere centres, to the world) and the
  * brightest dynamic light reaching it. A character without a skinned pose or feet still takes a slot (the round blob, one of the six). */
 static float reflection_zoom(void);
-/* The held energy swords' lights add FAIRY cones (her ask 2026-10-26: "the light from the energy sword should count toward a light that affects/adds
+/* The held energy swords' lights add FAIRY cones (2026-10-26: "the light from the energy sword should count toward a light that affects/adds
  * fairy cones", the game and the viewer). A DEPARTURE from OpenCE, on top of FAIRY's own: OpenCE casts ONE shadow an object, along distant_lights[0]
  * (object_lights.c build_distant_lights :2354-2368); FAIRY and its extra light layers are Dreamcast-only (shadow.h, her tiers 2026-10-25). Each sword
  * light is one more candidate LAYER (never the main cone: the main pick still skips DYNLIGHT_F_PORT_HELD), its weight shadow_foot_layer_weight(distance,
@@ -17308,7 +17307,7 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
             const float *r = pl->r, *c = &m->node_c[n * 3];
             for (int a = 0; a < 3; a++) f->foot[k][a] = shz_fmaf(pl->scale, shz_vec3_dot(shz_vec3_init(r[a * 3], r[a * 3 + 1], r[a * 3 + 2]), shz_vec3_init(c[0], c[1], c[2])), pl->pos[a]);
         }
-        {   /* the cone starts at the HEEL, not the middle of the foot (user 2026-10-23): back along the character's facing (its model x axis, flat) by
+        {   /* the cone starts at the HEEL, not the middle of the foot (2026-10-23): back along the character's facing (its model x axis, flat) by
              * FAIRY_HEEL_BACK x the foot sphere's radius, which spans about half the foot */
             const float fx = pl->r[0], fy = pl->r[3], fl = shz_vec2_magnitude(shz_vec2_init(fx, fy));
             if (fl > 1e-4f) {
@@ -17425,13 +17424,13 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
 /* The x10 ring's water sheen (ENV_LEVEL_RING, tools/assets/ring_sheen.py): OpenCE's `halo inner ring` cube reflection, masked per pixel by the
  * multipurpose RED. Dreamcast adaptation: one additive GEQUAL pass of the part with the mask as its texture (base uv, wrapped: the ring repeats the
  * map six times) and as vertex colour env_vertex's tints and Fresnel times the sphere map sampled along R (env_probe.h), so the glint is Gouraud
- * between vertices; the coastlines are the mask's. Always drawn: no quality setting (the user's ruling 2026-10-20). */
+ * between vertices; the coastlines are the mask's. Always drawn: no quality setting (2026-10-20). */
 #define ARMOUR_BAKED_REFLECTION 0.5f   /* convert_bitmaps.py REFLECT_K: the strength of the reflection baked into the Chief colour map (= the lightmap default tint alpha) */
 /* The Chief armour mask pass: the armour shader's env record (min level FULL) names a grey mask entry (the multipurpose RED, bitmaps.pak data index 0xF0: convert_bitmaps SHEEN_MASKS), the model is
- * drawn in a baked scene: the per pixel mask pass at (the reflection tint alpha - 0.5), the rest being baked. The alpha is the scene's model tint (hs rasterizer_model_ambient_reflection_tint, F56) when the scene sets one (b40, c40, d20, d40: 1.0), else the object's own lighting sample (object_lights.c:2385-2391; a10 x20 0.95, x10 cryo 0.79, x30 0.99, a30 bridge the default 0.5 = nothing beyond the bake): OpenCE draws the reflection in every scene at the object's tint, and the baked half is the same from every camera, so without this pass the a10 / a30 scenes had no glint that moves with the camera (her b6 boot, FEATURE_GAPS F73). Costs 0.8-1.6 ms at the
+ * drawn in a baked scene: the per pixel mask pass at (the reflection tint alpha - 0.5), the rest being baked. The alpha is the scene's model tint (hs rasterizer_model_ambient_reflection_tint, F56) when the scene sets one (b40, c40, d20, d40: 1.0), else the object's own lighting sample (object_lights.c:2385-2391; a10 x20 0.95, x10 cryo 0.79, x30 0.99, a30 bridge the default 0.5 = nothing beyond the bake): OpenCE draws the reflection in every scene at the object's tint, and the baked half is the same from every camera, so without this pass the a10 / a30 scenes had no glint that moves with the camera (b6 boot, FEATURE_GAPS F73). Costs 0.8-1.6 ms at the
  * Fidelity tier (measured on the High mesh, docs/archive/graphics/CHIEF_ARMOUR_GRAPHICS.md); nothing without the data. */
 static int cine_armour_mask_on(const model_t *m, int shader) {
-    /* F85 (her ruling 2026-10-31): the Chief's glint is free, so no CHARACTER SHINE value, QUALITY preset, OBJECT DETAIL tier or DYNDIST step gates it: every Chief (gameplay, in-level scenes, the corpse, the cutscenes) takes it where
+    /* F85 (2026-10-31): the Chief's glint is free, so no CHARACTER SHINE value, QUALITY preset, OBJECT DETAIL tier or DYNDIST step gates it: every Chief (gameplay, in-level scenes, the corpse, the cutscenes) takes it where
      * the data is (the mask entry) and his lighting reflects (alpha x REFLECTION X above the 0.5 baked into the colour map); only a placement whose base pass is missing (draw_env_base_missing) skips it. */
     const int takes_glint = m->chief || cinema_mode || (gallery_on && gallery_baked_entry);   /* the viewer still needs the baked flag */
     if (!takes_glint || draw_env_base_missing || !m->env || shader < 0 || shader >= (int)m->shaders) return 0;
@@ -17840,7 +17839,7 @@ static float placement_cam_dist2(const placement_t *pl) {
     const shz_vec3_t d = shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]);
     return shz_vec3_dot(d, d);
 }
-/* #107 (her report 2026-11-07, Gouache yes; Lead ruling): the b40 / c40 Library holograms (ring, solar system, control) multiply a scrolling band into
+/* #107 (hardware report 2026-11-07, Gouache yes; Lead ruling): the b40 / c40 Library holograms (ring, solar system, control) multiply a scrolling band into
  * their face (OpenCE stages from the tag, rasterizer_xbox_transparent_geometry.c :2164-2275; tools/assets/texanim.py MULTIPLIED_BAND_SHADERS). DREAMCAST
  * ADAPTATION: after the part's own additive pass, each band layer (pad[1] LAYER_MUL) is drawn over it as screen x band (multiply_header, DESTCOLOR x ZERO,
  * flat white), so the room right behind the holo darkens with it. Never the added-layer loop's (it skips these). */
@@ -18045,8 +18044,8 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 screen_feather = 0;
                 glass_rgb_reset();
             }
-            if (glass && !screen) {   /* #255 GLASS VEIL (DEPARTURE, her ask 2026-11-10): past the reflection's reach the tint alone reads as a hole; a thin
-                                                           * alpha layer of PC's light violet-grey, after the tint, under the reflection. Every glass (her 2026-11-14), screen panes excepted (a10 command display, fb_monitor: F78 / F82) */
+            if (glass && !screen) {   /* #255 GLASS VEIL (DEPARTURE, 2026-11-10): past the reflection's reach the tint alone reads as a hole; a thin
+                                                           * alpha layer of PC's light violet-grey, after the tint, under the reflection. Every glass (2026-11-14), screen panes excepted (a10 command display, fb_monitor: F78 / F82) */
                 glass_rgb_set(VEH_GLASS_VEIL_BGR);
                 draw_kind = 4;
                 draw_alpha = VEH_GLASS_VEIL_ALPHA;
@@ -18115,7 +18114,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
             mc_store_part = NULL;
             chief_part_on = 0;
-            /* F127 (her a30 cave shot 2026-11-02: stripes and tiled orange over the bridge control): a holo shader's band / readout layers follow the HOLO knobs by the
+            /* F127 (a30 cave shot 2026-11-02: stripes and tiled orange over the bridge control): a holo shader's band / readout layers follow the HOLO knobs by the
              * shader, not by the device input. bridge_control (b30 holo control, ctrl inputs a / c / d = device position) is device-driven, so with no flipbook (refused
              * for VRAM, or a cutscene) it added both full-surface; the shader's tag stages add the readout only inside the face alpha and the band only times the face
  * (stage 0 readout x face alpha, stage 1 + face x band: tools/assets/holo_merge.py:8-10).
@@ -18213,7 +18212,7 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     if (!L) return -1;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
     ws_walk_t *w = &ws_tmp;
-    static const float ws_down[3] = { 0.0f, 0.0f, -1.0f };   /* a value with its switch 0: straight down, as World Series 2K2 (it leans since 2026-11-03: WS_LEANS) (user 2026-10-23: "In WS is just go straight down. Direction only needed
+    static const float ws_down[3] = { 0.0f, 0.0f, -1.0f };   /* a value with its switch 0: straight down, as World Series 2K2 (it leans since 2026-11-03: WS_LEANS) (2026-10-23: "In WS is just go straight down. Direction only needed
                                                               * for the extra FAIRY foot shadow"); was the room's shadow vector, leaning up to 45 degrees */
     dir_to_camera(WS_LEANS ? L->shadow_dir : ws_down, w->dir);
     float unit = 0.0f;   /* the cell is a multiple of the model's largest node sphere (sm_cell_size) */
@@ -18583,12 +18582,12 @@ static const vehicle_rider_row_t *actor_seat_row(const gameplay_actor_t *a, int 
 /* The seat marker frame in the world (OpenCE units.c:3111 unit_enter_seat -> object_attach_to_marker; objects.c:2646: the child's frame is the parent's POSED node matrix
  * times the marker): on a posable vehicle the vehicle's pose (vehicle_pose_with_aim: the turret's aiming screen, steering, suspension) skins the marker's node, as the
  * player's seat does (sync_vehicle_placements); else the vehicle's model matrix times the marker at rest. The a30 gunner sat at the turret's rest pose and never turned
- * with it (her report 2026-10-27). The seats' frames are cached per vehicle per rendered frame (seat_pose_frame) in SEAT_POSE_SLOTS slots, only the seat nodes kept
+ * with it (hardware report 2026-10-27). The seats' frames are cached per vehicle per rendered frame (seat_pose_frame) in SEAT_POSE_SLOTS slots, only the seat nodes kept
  * (768 B a slot, not a whole skin per vehicle: main RAM is short on a30). */
 #define SEAT_POSE_SLOTS 2
 static uint32_t seat_pose_frame = 1;
 static struct { uint32_t frame; int vi; uint32_t tick; anim_mat_t seat[VEHICLE_MAX_SEATS]; } seat_pose[SEAT_POSE_SLOTS];
-/* Her b30 boot 2026-11-05: the Pelican's riders "jerk back and forth violently, not attached". The cache above is keyed by the RENDER frame (render_world bumps seat_pose_frame), but
+/* b30 boot 2026-11-05: the Pelican's riders "jerk back and forth violently, not attached". The cache above is keyed by the RENDER frame (render_world bumps seat_pose_frame), but
  * sync_actor_models (a rider's draw pose, this function) runs in the UPDATE, after vehicles_frame stepped the vehicles and before the next render_world: a slot posed during the
  * previous render still carried the new frame's number, so the rider was drawn at the Pelican's pose one frame ago while the hull is placed from its pose now: a lag as long as
  * that frame's vehicle motion, which changes with the frame time (a Pelican flies 20-40 wu/s: 1 to 2 wu of jitter). vehicles_frame now calls seat_pose_invalidate after the step. RIDERPOSE
@@ -18769,7 +18768,7 @@ static int player_seat_switch(void) {
  * `~shield_off` permutation while the shield is down (damage.c:2659-2687). OpenCE collision_model_test_vector does the same on the real model. */
 static body_mesh_set_t body_meshes;   /* a view into body_meshes_data (declared at the top: the BSP load reads it) */
 
-/* ---- #142 shield scenery (c_field_generator: the Covenant shield walls of b30, c10, d20, b40, c40, d40, a50 and a10's), her report 2026-11-08 ----
+/* ---- #142 shield scenery (c_field_generator: the Covenant shield walls of b30, c10, d20, b40, c40, d40, a50 and a10's), hardware report 2026-11-08 ----
  * OpenCE objects/damage.c, the object's shield:
  *   object_damage_shield :906-920: a hit's damage x the struck material's shield damage multiplier x the damage's modifier for the shield material type / the maximum;
  *     at 0, object_deplete_shield :658-683: the collision model's `shield depleted effect`, and object_permutation_shield_regions :2660-2689 puts the region flagged
@@ -19240,14 +19239,14 @@ static void confetti_draw(void) {
     }
 }
 
-/* Dead bodies fade (Dreamcast departure, the user's rulings 2026-10-19; docs/PERF_NOTES.md): OpenCE keeps a dead unit as a persistent object
+/* Dead bodies fade (Dreamcast departure, 2026-10-19; docs/PERF_NOTES.md): OpenCE keeps a dead unit as a persistent object
  * and collects garbage only under pressure and never while a player sees it (objects.c objects_garbage_collection 4104-4252, corpse.h).
  * The port is CPU bound on skinned vertices and a body costs what a live actor costs to draw, so every actor body (enemies and marines
  * alike) holds its last frame CORPSE_FADE_DELAY ticks after its death clip ends, fades out over CORPSE_FADE_TICKS on the translucent list,
  * then leaves the pool. Only hero assets (HERO_MODELS) and the player's own body stay. */
 #define CORPSE_FADE_DELAY 30   /* 1 s at 30 ticks */
-#define CORPSE_FADE_TICKS 30   /* 1 s (her ask 2026-10-27: dying enemies fade out, about a second; 0.5 s before) */
-/* Eviction fade (her ruling 2026-10-29: a body pushed out of the full pool fades, it does not pop). OpenCE collects garbage by deleting it (objects.c
+#define CORPSE_FADE_TICKS 30   /* 1 s (2026-10-27: dying enemies fade out, about a second; 0.5 s before) */
+/* Eviction fade (2026-10-29: a body pushed out of the full pool fades, it does not pop). OpenCE collects garbage by deleting it (objects.c
  * 4104-4243), so the fade is the departure; corpse.c can only give a kill a slot at once, so the oldest bodies start their fade early (corpse_pressure)
  * when fewer than CORPSE_PRESSURE_FREE of the 15 actor slots are free, CORPSE_PRESSURE_FADING at a time at most (this bounds the extra bodies on the
  * translucent list that the rule adds: 4 whole skinned bodies; the natural fades above are on top, as before), over CORPSE_EVICT_FADE_TICKS. */
@@ -19274,12 +19273,12 @@ static float corpse_fade_alpha(const corpse_t *c) {
     return corpse_fade_factor(c, gameplay.tick, CORPSE_FADE_DELAY, CORPSE_FADE_TICKS, CORPSE_EVICT_FADE_TICKS);   /* corpse.c: the arithmetic, host tested */
 }
 
-/* Characters behind walls (Dreamcast departure, the user's ruling 2026-10-19; docs/PERF_NOTES.md): OpenCE draws an object whose cluster the
+/* Characters behind walls (Dreamcast departure, 2026-10-19; docs/PERF_NOTES.md): OpenCE draws an object whose cluster the
  * portals reach (render visibility), so a crewman behind a bulkhead in a visible room is drawn whole, about 1 ms of skinned vertices. A
  * gameplay actor or a body is skipped only when it is wholly hidden: seven sight rays from the eye (coll_trace_vision: the solid BSP hull;
  * glass and force fields, material types 9 and 10, let the ray through; and objcoll_trace: placed scenery with a collision model, the trees
- * and rocks of c10's swamp, b13 her order, as the AI's own sight test world_trace_sight) to its feet, chest and head and to both sides of its chest and
- * head (its radius plus a margin, across the view) are all blocked. A partly visible enemy is always drawn (the user's rule: never cull a
+ * and rocks of c10's swamp, b13 , as the AI's own sight test world_trace_sight) to its feet, chest and head and to both sides of its chest and
+ * head (its radius plus a margin, across the view) are all blocked. A partly visible enemy is always drawn (never cull a
  * target that peeks out). Never culled: an actor shooting at the player, anything closer than OCCL_NEAR. Each is re-tested every
  * OCCL_RETEST frames, staggered, and stays drawn OCCL_HOLD frames after a ray last reached it, so nobody pops in late stepping out of
  * cover. Doors do not hide anything (not in the ray). Cutscenes are not tested. */
@@ -19369,13 +19368,13 @@ static void card_root_transform(const placement_t *pl, const anim_mat_t *root, c
 static int far_scenery(const placement_t *pl);
 static int placement_may_card(const model_t *m, const placement_t *pl) {
     if (m->machine || pl->kind == 5) return 0;   /* doors, gates and other machines are never cards */
-    if (!cinema_mode) return 0;                  /* her ruling 2026-10-29 (c40 UPFAILS): no character or vehicle cards in gameplay; a baked cutscene keeps them */
-    if (far_scenery(pl)) return 0;               /* trees, rocks and other static scenery: the low LOD, never a card (the user's ruling 2026-10-19) */
+    if (!cinema_mode) return 0;                  /* 2026-10-29 (c40 UPFAILS): no character or vehicle cards in gameplay; a baked cutscene keeps them */
+    if (far_scenery(pl)) return 0;               /* trees, rocks and other static scenery: the low LOD, never a card (2026-10-19) */
     return pl->representation == 2;
 }
 
 /* A live actor engaging the player (gameplay.c: GP_ATTACK with the player as target). */
-/* ... and an enemy carrying a sniper rifle at any time (the user's ruling 2026-10-19: a sniper can hit the player from far off, so the
+/* ... and an enemy carrying a sniper rifle at any time (2026-10-19: a sniper can hit the player from far off, so the
  * player must see him to shoot back). Such placements skip every range, pixel, list and far-plane cull and the wall cull; they still
  * draw their lowest version past the character LOD line. */
 static int actor_shooter(int actor) {
@@ -19393,7 +19392,7 @@ static int placement_enemy(const placement_t *pl) {
     return a->occupied && a->state != GP_DEAD && faction_hostile_to_player(a->faction);
 }
 
-/* #429 (her order 2026-11-17: allies, the Crewmen above all, drew their far mesh next to her right after a load): a living friend of the player, an actor that is neither the
+/* #429 (2026-11-17: allies, the Crewmen above all, drew their far mesh next to her right after a load): a living friend of the player, an actor that is neither the
  * player nor a bot nor a corpse. */
 static int placement_ally(const placement_t *pl) {
     if (cinema_mode || pl->actor < 0 || pl->actor >= GP_MAX_ACTORS || pl->corpse || pl->bot || pl->vehicle) return 0;
@@ -19401,7 +19400,7 @@ static int placement_ally(const placement_t *pl) {
     return a->occupied && a->state != GP_DEAD && !faction_hostile_to_player(a->faction);
 }
 
-/* ENEMY HIDE AND SLEEP (her decisions 2026-10-27; Halo: DCE DEPARTURE for the Dreamcast's CPU, docs/PERF_NOTES.md). OpenCE draws every object the player's PVS reaches
+/* ENEMY HIDE AND SLEEP (2026-10-27; Halo: DCE DEPARTURE for the Dreamcast's CPU, docs/PERF_NOTES.md). OpenCE draws every object the player's PVS reaches
  * (render_objects.c / structure_visibility.c: no distance cut, only detail_cutoff_pixels) and keeps every actor thinking that the PVS holds (actors.c:3972-4034, gameplay.c
  * tick_dormancy). The port drew every enemy of the map at any range (a card past the mesh range), and thought for all of them. Now, in campaign gameplay:
  *  - an enemy of the player past the hide reach (since #265 ENEMY_FADE_WU, below; OBJECT DISTANCE, object_reach, before) that is not fighting is not drawn, and the player's rays pass it (gameplay_t.actor_veiled:
@@ -19413,7 +19412,7 @@ static int placement_ally(const placement_t *pl) {
  *    OpenCE's dormancy, with distance as a second reason; not while a cutscene runs);
  *  - hidden is not dead: script counts, encounters and kills are unchanged.
  * Not in cutscenes or FIREFIGHT (its own reach rules). Since #265 at every OBJECT DISTANCE, FAR too (veil_on; before, not at FAR). Allies, the Chief and vehicles keep their rules.
- * #265 (her order 2026-11-15, "fade in instead of popping, based on distance, from 80 wu"; Lead: a fixed rule, not the slider): the hide reach is ENEMY_FADE_WU (never past
+ * #265 (2026-11-15, "fade in instead of popping, based on distance, from 80 wu"; Lead: a fixed rule, not the slider): the hide reach is ENEMY_FADE_WU (never past
  * map_far), not OBJECT DISTANCE, at every setting; an idle enemy's alpha is the distance fade of the REACH_FADE band (0 at 80 wu, 1 at 68 wu), reached at no more than
  * 1 / VEIL_FADE_S a second, so a state change still fades over half a second. A fighter, a shooter, a sniper or a crew is as before. LOD tiers swap hard (no tier fade).
  * Closer to OpenCE than the old hide (an idle enemy at 16-80 wu is seen and shot again). DEBUG > INFO FAR ENEMY CAP / ENEMY FADE START (menu.h) test the cost. */
@@ -19433,7 +19432,7 @@ static void veil_step(int slot, uint32_t id, float want, float step) {   /* #265
 }
 static float reach_fade(float reach, float dist2);
 #if !DCE_MULTIPLAYER
-/* ENEMY FADE-IN (F-ENEMY-FADE-IN, her order 2026-11-15; Halo: DCE DEPARTURE, spawn_fade.h has the OpenCE cite): a hostile actor that appears in a campaign level fades in over SFADE_S on the translucent list
+/* ENEMY FADE-IN (F-ENEMY-FADE-IN, 2026-11-15; Halo: DCE DEPARTURE, spawn_fade.h has the OpenCE cite): a hostile actor that appears in a campaign level fades in over SFADE_S on the translucent list
  * (placement_veil takes the lower of this and the veil). Campaign only: not FIREFIGHT / OUTPOST, a cutscene or a match. The level's own population (the first SFADE_SETTLE_TICKS updates after a load, a
  * restored checkpoint or a new game: actor_death_reset) starts drawn. 8 B a slot, 120 B. */
 static sfade_t sfade[GP_MAX_ACTORS];
@@ -19449,16 +19448,16 @@ static void actor_veil_frame(float dt) {
 #endif
     const int hide_off = (dbg_bits & MENU_DBG_HIDE_OFF) != 0;   /* DEBUG COMPARE: ENEMY HIDE/SLEEP OFF */
 #if DCE_MULTIPLAYER
-    veil_on = campaign_mode && !cinema_mode && !firefight_mode && !mp_mode && !hide_off;   /* a match: no player hidden by range (her b3 note 8, F15.d); #265: at every OBJECT DISTANCE */
+    veil_on = campaign_mode && !cinema_mode && !firefight_mode && !mp_mode && !hide_off;   /* a match: no player hidden by range (b3 note 8, F15.d); #265: at every OBJECT DISTANCE */
 #else
     veil_on = campaign_mode && !cinema_mode && !firefight_mode && !hide_off;   /* the campaign ELF as before (a folded !mp_mode moved GCC's code, SH-4 2026-11-03); #265: at every OBJECT DISTANCE */
 #endif
-    gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);   /* a match: no distance cap (her rule; plan section 5) */
+    gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);   /* a match: no distance cap (plan section 5) */
     gameplay_set_perception(PERCEPTION_NOW());   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
     ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);   /* #122 DEBUG RENDER: GRENADE FLEE (session only, default off: units ignore grenades) */
-    const unsigned ai_base = (campaign_mode || firefight_mode) && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u;   /* F-AI-RELEASE-ON: the five ON in the campaign; Lead call 2026-12-05 (her order): FIREFIGHT and dev / PARITYTEST images too */
+    const unsigned ai_base = (campaign_mode || firefight_mode) && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u;   /* F-AI-RELEASE-ON: the five ON in the campaign; Lead call 2026-12-05: FIREFIGHT and dev / PARITYTEST images too */
     const unsigned ai_bits = menu_dev_image ? ai_base & ~dbg_bits : ai_base;   /* a dev image's DEBUG > AI bit set = that switch OFF (session only, never saved) */
-    const int hens_on = ai_base && !(menu_dev_image && (dbg_bits & MENU_DBG_AI_HENS_EYES));   /* F-AI-HENS-EYES: ON by default in campaign + Firefight (her order 2026-12-07, release too); a dev image's DEBUG bit set = OFF (session only, never saved); player, MP and cinema exact */
+    const int hens_on = ai_base && !(menu_dev_image && (dbg_bits & MENU_DBG_AI_HENS_EYES));   /* F-AI-HENS-EYES: ON by default in campaign + Firefight (2026-12-07, release too); a dev image's DEBUG bit set = OFF (session only, never saved); player, MP and cinema exact */
     {   /* serial: the AI switches, on a change only (a load, the DEBUG rows) */
         static unsigned ai_shown = ~0u;
         const unsigned ai_key = ai_bits | (hens_on ? 0x80000000u : 0u);
@@ -19473,10 +19472,10 @@ static void actor_veil_frame(float dt) {
     ai_set_detour_budget((ai_bits & MENU_DBG_AI_DETOUR_BUDGET) != 0);   /* #441 DEBUG AI > AI DETOUR BUDGET (session only, default off = today): one detour ring a tick over all stuck units, the rest hold and ask again next tick */
     ai_set_infection_swarm((ai_bits & MENU_DBG_AI_SWARM) != 0);   /* #441 DEBUG AI > AI INFECTION SWARM (session only, default off = today): the infection form walks at its target in a direct vector, OpenCE actor_type_infection.c:643-657 */
     ai_set_detour_memo((ai_bits & MENU_DBG_DETOUR_MEMO) != 0);   /* #441 DEBUG AI > AI DETOUR MEMO (session only, default off = the detour rings, byte for byte) */
-    amove_set_fast_ai(!(menu_dev_image && (dbg_bits & MENU_DBG_AI_FAST_COLL)) && !mp_mode && !cinema_mode && !cinematic_on && (campaign_mode || firefight_mode));   /* F-AI-FAST-COLL: ON by default (her console compare 2026-12-05, release too); the DEBUG bit set = OFF (exact); campaign + Firefight AI only; player and MP exact */
-    amove_set_hens_ai(hens_on);   /* F-AI-HENS-EYES: campaign + Firefight AI only (user ruling 2026-11-27), default ON (her order 2026-12-07); player and MP exact */
+    amove_set_fast_ai(!(menu_dev_image && (dbg_bits & MENU_DBG_AI_FAST_COLL)) && !mp_mode && !cinema_mode && !cinematic_on && (campaign_mode || firefight_mode));   /* F-AI-FAST-COLL: ON by default (real hardware compare 2026-12-05, release too); the DEBUG bit set = OFF (exact); campaign + Firefight AI only; player and MP exact */
+    amove_set_hens_ai(hens_on);   /* F-AI-HENS-EYES: campaign + Firefight AI only (2026-11-27), default ON (2026-12-07); player and MP exact */
     gameplay_set_move_groups(menu_dev_image && campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? (unsigned)((30 + menu_ai_move_hz_value() / 2) / menu_ai_move_hz_value()) : 1u);   /* #441 DEBUG AI > AI MOVE HZ: n = round(30 / Hz) (session only; 30 Hz = 1 = every tick, OpenCE: gameplay.c gp_move_groups) */
-    gameplay_set_rate_tiers(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && rate_video_ok && menu_ai_move_hz_tiers());   /* F-AI-RATE-TIER (her order 2026-11-20): the enemy walk NEAR 30 / FAR 20 / SUPER FAR 10 Hz by range, drawn interpolated; on at Performance, Balanced and a hand mix, off at Fidelity and Xtreme; DEBUG AI MOVE HZ other than TIERS = off (a release image always TIERS) */
+    gameplay_set_rate_tiers(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && rate_video_ok && menu_ai_move_hz_tiers());   /* F-AI-RATE-TIER (2026-11-20): the enemy walk NEAR 30 / FAR 20 / SUPER FAR 10 Hz by range, drawn interpolated; on at Performance, Balanced and a hand mix, off at Fidelity and Xtreme; DEBUG AI MOVE HZ other than TIERS = off (a release image always TIERS) */
     bipmove_set_surface_reject(!(dbg_bits & MENU_DBG_REJECT_OFF));   /* DEBUG COMPARE: SURFACE REJECT OFF (session only, default off = the reject is ON): the exact early out of q_test_surface */
     objcoll_set_mover_hulls((dbg_bits & MENU_DBG_BOULDER_HULLS) != 0);   /* DEBUG COMPARE: BOULDER HULLS (session only, default off): the movers read the baked convex hulls of the four a50 boulder types, shots keep the real rock */
     gameplay_set_freeze_ai((dbg_bits & MENU_DBG_FREEZE) && !cinematic_on && !cinema_mode);   /* DEBUG TOOLS: FREEZE AI (never in a scripted scene: its actors run the script) */
@@ -19518,7 +19517,7 @@ static void actor_veil_frame(float dt) {
         const int s = GP_MAX_ACTORS + c;
         if (!b) { veil[s].valid = 0; continue; }
         if (!veil_on || b->is_player || b->placed) { veil[s].valid = 1; veil[s].id = b->actor_id ^ b->start_tick; veil[s].alpha = 1.0f; continue; }
-        /* a body never fades by distance (her ruling 2026-10-30: "fade regardless of how distant they were"): its alpha is corpse_fade_alpha alone, the veil keeps it at 1 */
+        /* a body never fades by distance (2026-10-30: "fade regardless of how distant they were"): its alpha is corpse_fade_alpha alone, the veil keeps it at 1 */
         veil[s].valid = 1; veil[s].id = b->actor_id ^ b->start_tick; veil[s].alpha = 1.0f;
     }
 }
@@ -19553,7 +19552,7 @@ static float placement_veil(const placement_t *pl) {
     if (pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && sfade[pl->actor].valid && sfade[pl->actor].alpha < a) a = sfade[pl->actor].alpha;   /* F-ENEMY-FADE-IN: a new hostile actor climbs from 0 */
 #endif
     /* A dead actor that is still an actor placement is one with no death clip (a model with no DCDA row: the idle pose rolled 90 degrees, sync_actor_models).
-     * OpenCE deletes a dead unit with no fade (objects.c object_delete, game_engine.c:3771); the dying-corpse fade is the user's departure (rulings
+     * OpenCE deletes a dead unit with no fade (objects.c object_delete, game_engine.c:3771); the dying-corpse fade is departure (rulings
      * 2026-10-19, 2026-10-27, corpse_fade_alpha), so this body leaves the same way: it fades over its dying time instead of vanishing when the slot is released. */
     if (pl->actor >= 0 && pl->actor < GP_MAX_ACTORS) {
         const gameplay_actor_t *d = &gameplay.actors[pl->actor];
@@ -19583,7 +19582,7 @@ static float placement_veil(const placement_t *pl) {
  * unless the .pl row carries its own draw distance (placement_t.cull, tenths of a wu; cinematics ignore it, draw_models
  * never applies reach there). */
 #define CULL_UNIT 0.1f
-/* OBJECT DISTANCE (VIDEO WORLD tab; Dreamcast departure, the user's rulings 2026-10-19 and 2026-10-20). OpenCE has no draw distance for objects: it
+/* OBJECT DISTANCE (VIDEO WORLD tab; Dreamcast departure, 2026-10-19 and 2026-10-20). OpenCE has no draw distance for objects: it
  * culls a model only by detail_cutoff_pixels[0] (models/models.c, render_model) and by the structure's PVS and per-cluster frustum
  * (structures/structure_visibility.c, structure_visibility_find_objects), and it fades nothing in (render_objects.c: the only fade is a shadow's).
  * The Xbox skins and lights models in the vertex shader (rasterizer/xbox/rasterizer_xbox.c, rasterizer_set_model_lighting / _skinning); the PVR has none, so
@@ -19594,7 +19593,7 @@ static float placement_veil(const placement_t *pl) {
 static float object_far;   /* video_apply_options: wu, 0 = far_gameplay */
 static int scenery_option = VIDEO_DRAW_DEFAULT;
 static uint32_t ffp_solid, ffp_cull_reach, ffp_cull_rects, ffp_cull_cluster, ffp_none;   /* VERBOSE PROPS row: this frame's props with collision, and why one was not drawn (OUTPOST / FIREFIGHT) */
-/* Where far scenery switches to its low version per draw distance (the user's ruling 2026-10-19): 60% always low, 80% at
+/* Where far scenery switches to its low version per draw distance (2026-10-19): 60% always low, 80% at
  * 16 wu, 100% at 24 wu; the 5% steps between (2026-10-21) go linearly, 30% to 55% always low like 60%. */
 static const float scenery_low_by_option[VIDEO_DRAW_COUNT] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 4.0f, 8.0f, 12.0f, 16.0f, 18.0f, 20.0f, 22.0f, 24.0f };
 _Static_assert(VIDEO_DRAW_COUNT == 15, "scenery_low_by_option has one entry per DRAW DISTANCE step");
@@ -19609,7 +19608,7 @@ static float scenery_low_line(void) {   /* the table's wu at this draw scale; be
 static float object_reach(void) {
     return object_far > 0.0f && object_far < far_gameplay ? object_far : far_gameplay;
 }
-/* Pickups (weapons, ammo, health, grenades lying in the level: .pl kinds 3 / 4) in the campaign (her ask 2026-10-29: tiny, found only when super close).
+/* Pickups (weapons, ammo, health, grenades lying in the level: .pl kinds 3 / 4) in the campaign (2026-10-29: tiny, found only when super close).
  * They had MODEL_FAR (15 wu x DRAW DISTANCE, not OBJECT DISTANCE): 4.5 wu at 30%. Now PICKUP_REACH_SCALE x the MODEL_FAR of the menu's own DRAW DISTANCE
  * (DYNAMIC: its 90% start), at most PICKUP_REACH_CAP: 9..30 wu. DYNAMIC (S2, its 30% / 50% vehicle floor) and the underground hold move only model_far, so
  * they never pull it under that (a DYNAMIC rise above the start still adds). The far clip fog: map_far >= 90 (export_map_info.py), so at a fixed DRAW
@@ -19632,7 +19631,7 @@ static int far_scenery(const placement_t *pl) {   /* forward declared above plac
     return !cinema_mode && pl->kind == 0 && !pl->cinema_anim && !pl->cull && pl->actor < 0 && !pl->corpse && !pl->vehicle && !pl->seated;
 }
 
-/* The fade (the user's ruling 2026-10-19: fade in, never pop): within the last REACH_FADE share of the reach the object is drawn on the
+/* The fade (2026-10-19: fade in, never pop): within the last REACH_FADE share of the reach the object is drawn on the
  * translucent list at an alpha that ramps to 0 at the reach. 1 = opaque. */
 #define REACH_FADE 0.15f
 static float reach_fade(float reach, float dist2) {
@@ -19642,7 +19641,7 @@ static float reach_fade(float reach, float dist2) {
     return a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
 }
 
-/* XFAR, the far-far props (her decisions 2026-10-27, docs/PERF_NOTES.md; Halo: DCE DEPARTURE on looks only: OpenCE draws the whole mesh at any size, models.c:999 /
+/* XFAR, the far-far props (2026-10-27, docs/PERF_NOTES.md; Halo: DCE DEPARTURE on looks only: OpenCE draws the whole mesh at any size, models.c:999 /
  * :1046-1051, render_objects.c:456-471). Past OBJECT DISTANCE a far scenery placement (far_scenery: trees, rocks; never FIREFIGHT, cutscenes, devices or doors) whose
  * model has a far-far form keeps being drawn out to XFAR_WU (min the far clip): a light prop (a size 0 models_x.pak row: xfar_self) its own mesh (object_reach_rule
  * gives it XFAR_WU), her low-poly rock (models_x.pak, a whole DCMD of 5 permutations) or the tree's cross-4
@@ -19651,14 +19650,14 @@ static float reach_fade(float reach, float dist2) {
 static float xfar_reach(void) {
     return shz_fminf(XFAR_WU, far_gameplay);
 }
-/* OUTPOST / FIREFIGHT (user ruling 2026-10-28, SH-4 cost; replaces the 2026-10-26 'every prop whole to 200 wu'): trees and rocks are the real mesh only inside FF_XFAR_MESH_WU (0: never),
- * faded out over its last REACH_FADE into the XFAR card (trees) or her hand-cut rock (models_x.pak), which goes on to XFAR_WU with its own fade. The OBJECT DISTANCE slider is not read there:
+/* OUTPOST / FIREFIGHT (2026-10-28, SH-4 cost; replaces the 2026-10-26 'every prop whole to 200 wu'): trees and rocks are the real mesh only inside FF_XFAR_MESH_WU (0: never),
+ * faded out over its last REACH_FADE into the XFAR card (trees) or hand-cut rock (models_x.pak), which goes on to XFAR_WU with its own fade. The OBJECT DISTANCE slider is not read there:
  * a30's pines have no lower tier (near = far = 522 / 541 triangles), so 315 of them whole was the vertex bill. A hand-cut lower tree mesh would let this shrink further (follow-up). */
-#define FF_XFAR_MESH_WU 0.0f   /* user, 2026-10-28: never the near mesh in OUTPOST / FIREFIGHT: the card or the hand-cut rock from the first metre */
+#define FF_XFAR_MESH_WU 0.0f   /* 2026-10-28: never the near mesh in OUTPOST / FIREFIGHT: the card or the hand-cut rock from the first metre */
 static float xfar_near_reach(void) {
     return firefight_mode ? FF_XFAR_MESH_WU : object_reach();
 }
-/* #513 PINE BAND (her order 2026-12-05 'prune the frame killers'; Junior's read: a30's pines, 512 vertices and no lower tier, are drawn WHOLE and alpha blended while they fade
+/* #513 PINE BAND (2026-12-05 'prune the frame killers'; Junior's read: a30's pines, 512 vertices and no lower tier, are drawn WHOLE and alpha blended while they fade
  * into their card, ~6 at once on the b42 grass slope, ~3,100 vertices of the 8.5 ms translucent pass): the mesh-to-XFAR handoff crossfades over the last XFAR_HANDOFF_FADE of the
  * reach, not REACH_FADE. The band's ring holds (1 - 0.95^2) / (1 - 0.85^2) = 35 % of the pines it held. Still a fade, never a pop (Gouache); the card and its own far fade are as before. */
 #define XFAR_HANDOFF_FADE 0.05f
@@ -19713,11 +19712,11 @@ static int vehicle_reach_exempt(int slot) {
  *  - an AI rider (actor_vehicle): the vehicle's reach and exemption, so the crew is drawn while the Warthog is;
  *  - an actor that is not hostile to the player and not a shooter (marines, neutrals): the slider; hostile ones keep MODEL_FAR;
  *  - far scenery: the slider. */
-/* #105 (her b21 c20 Library: the round disc lifts appear only right in front of them; the index platform absent in the extraction scene). OpenCE has no object reach
+/* #105 (b21 c20 Library: the round disc lifts appear only right in front of them; the index platform absent in the extraction scene). OpenCE has no object reach
  * (render_objects.c find_rendered_objects) and tests an object by its bounding sphere (objects.c:3085 bounding_sphere_center: node 0 x the tag's bounding offset, the tag's
  * bounding radius). A machine whose tag sphere is at least BIG_MACHINE_WU (c20 platform1-3 25 wu at +20 up, index_platform 30; a30 beam emitters 50, b40 / c40 holo ring 25,
  * d40 pistons 16) draws to the far clip in gameplay, no fade (as the a30 torpedo bridge), and in a baked scene takes that sphere for range, cluster and frustum (devices_bind's
- * centre). a10 too since her 2026-11-10 lift. Lead ruling 2026-11-07. */
+ * centre). a10 too since 2026-11-10 lift. Lead ruling 2026-11-07. */
 #define BIG_MACHINE_WU 10.0f
 static const device_t *big_machine(const placement_t *pl) {
     if (pl->kind != 5 || pl->device < 0 || pl->device >= DEVICE_NAMES || (cinema_mode && !cinema_devices)) return NULL;
@@ -19732,7 +19731,7 @@ static int beam_far_row(const model_t *m, const placement_t *pl) {
 }
 static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) {
     *fades = 0;
-    if (m->bridge_always && pl->kind == 5) return shz_fmaxf(far_gameplay, 50.0f);   /* her ruling 2026-10-30: the a30 bridge always draws, cinematic included, up to 50 wu at least */
+    if (m->bridge_always && pl->kind == 5) return shz_fmaxf(far_gameplay, 50.0f);   /* 2026-10-30: the a30 bridge always draws, cinematic included, up to 50 wu at least */
 #if !DCE_MULTIPLAYER
     if (!cinema_mode && m->beam_emitter && pl->kind == 5) return shz_fmaxf(map_far, far_gameplay);   /* #171 (Lead ruling 2026-11-08): the a30 beams ignore OBJECT / DRAW DISTANCE; the frustum stays, beam_fade ends them before the far plane */
 #endif
@@ -19750,14 +19749,14 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
     }
     if (pl->seated) return far_gameplay;
     /* A body (corpse_pool placement, no actor row) fades out at the object reach like a prop. It used to fall through to the last return (0: MODEL_FAR, a hard cull),
-     * so a body popped out at a fixed range (her b10 boot report 2026-10-29: corpses still pop beyond a threshold). Halo: DCE DEPARTURE (OpenCE deletes a dead unit with
+     * so a body popped out at a fixed range (b10 boot report 2026-10-29: corpses still pop beyond a threshold). Halo: DCE DEPARTURE (OpenCE deletes a dead unit with
      * no fade and has no object reach, objects.c object_delete, render_objects.c); the fade replaces the pop. */
-    if (pl->corpse && pl->actor < 0) return far_gameplay;   /* her ruling 2026-10-30: a body fades by its death timer only (corpse_fade_alpha), never by distance */
+    if (pl->corpse && pl->actor < 0) return far_gameplay;   /* 2026-10-30: a body fades by its death timer only (corpse_fade_alpha), never by distance */
     if (firefight_mode && pl->bot) { *fades = 1; return object_reach(); }   /* a Chief bot (kind 1, no actor row) */
     if (pl->actor >= 0) {
         if (pl->actor >= GP_MAX_ACTORS || pl->cull || pl->corpse) return 0.0f;
 #if DCE_MULTIPLAYER
-        /* MULTIPLAYER (F15, her b3 item 8): every actor of a match is a player (the bots; mp_maps carry no AI rows), friend or foe, and OpenCE culls none by
+        /* MULTIPLAYER (F15, b3 item 8): every actor of a match is a player (the bots; mp_maps carry no AI rows), friend or foe, and OpenCE culls none by
          * range (render_objects.c find_rendered_objects: PVS + frustum; models.c:999 render_model detail_cutoff_pixels[0] only). The far clip, no fade, so a
          * team mate is no longer cut at OBJECT DISTANCE; the size switch stays the Halo LOD's pixels (model_tier_far) and the list budget still drops the farthest. */
         if (mp_mode) return far_gameplay;
@@ -19777,22 +19776,22 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
             if ((m->xquad || m->xfar) && xfar_on(m, pl)) { *fades = 1; return FF_XFAR_MESH_WU; }   /* trees and rocks: no mesh at all (0 wu), the XFAR form from the first metre (draw_models) */
             return FF_PROP_REACH;
         }
-        if (far_props_on && m->xfar_self && object_reach() < xfar_reach() && !(dbg_bits & MENU_DBG_ROCKS_OFF)) { *fades = 1; return xfar_reach(); }   /* XFAR: a light prop's own mesh reaches XFAR_WU, faded over its last REACH_FADE */   /* OUTPOST / FIREFIGHT: every prop of the arena is drawn, no OBJECT DISTANCE and no fade (her ask 2026-10-26: no pop-in; OpenCE render_objects.c render_object_list has no distance cull for scenery) */
+        if (far_props_on && m->xfar_self && object_reach() < xfar_reach() && !(dbg_bits & MENU_DBG_ROCKS_OFF)) { *fades = 1; return xfar_reach(); }   /* XFAR: a light prop's own mesh reaches XFAR_WU, faded over its last REACH_FADE */   /* OUTPOST / FIREFIGHT: every prop of the arena is drawn, no OBJECT DISTANCE and no fade (2026-10-26: no pop-in; OpenCE render_objects.c render_object_list has no distance cull for scenery) */
         *fades = 1;
         return object_reach();
     }
-    /* OUTPOST / FIREFIGHT pickups (the ring's weapons, ammo and health, kinds 4 / 3): never culled by range, as the props (FF_PROP_REACH; her report 2026-10-27
+    /* OUTPOST / FIREFIGHT pickups (the ring's weapons, ammo and health, kinds 4 / 3): never culled by range, as the props (FF_PROP_REACH; hardware report 2026-10-27
      * "the canisters and props and everything still POP IN"): they were cut hard at MODEL_FAR (40 wu) with no fade, short of an arena's diagonal. A few low
      * meshes (ff_lowest_tier); OpenCE has no object draw distance (render_objects.c). */
     if (firefight_mode && (pl->kind == 3 || pl->kind == 4) && !pl->cinema_anim && !pl->corpse) return FF_PROP_REACH;
     /* Weapons and equipment lying in the level, doors, panels and light fixtures (weapon, equipment, machine, control, light fixture rows): their old
-     * MODEL_FAR reach, faded over its last REACH_FADE instead of popping (the user's ask 2026-10-21 for the machines; 2026-10-27 the pickups: "still POP
+     * MODEL_FAR reach, faded over its last REACH_FADE instead of popping (2026-10-21 for the machines; 2026-10-27 the pickups: "still POP
      * IN"; trees and rocks already fade). Not the slider. Since 2026-10-29 the pickups reach pickup_reach (twice MODEL_FAR, never under the menu's
      * value), so more of them are drawn than before (docs/archive/graphics/CULLING.md "Pickups"); the doorway doors keep MODEL_FAR. A fading door draws in the translucent pass only, so door_drawn
      * stays unset and the door gate floods through it. */
     if (pl->kind >= 3 && pl->kind <= 7 && !pl->cinema_anim && !pl->cull && !pl->corpse && !placement_may_card(m, pl)) {
         *fades = 1;
-        /* her ruling 2026-10-28: doors, panels and light fixtures follow OBJECT DISTANCE like the props (they followed only the far clip, DRAW
+        /* 2026-10-28: doors, panels and light fixtures follow OBJECT DISTANCE like the props (they followed only the far clip, DRAW
          * DISTANCE, and MODEL_FAR). A door that covers a doorway portal keeps MODEL_FAR: faded away it would open a hole and its room would draw
          * (the portal gate needs it drawn). Pickups (kinds 3 / 4): pickup_reach, twice MODEL_FAR (2026-10-29). Halo: DCE DEPARTURE (OpenCE has no object reach, render_objects.c); SH4 vertex cost. */
         if (pl->kind <= 4) return pickup_reach();
@@ -19840,7 +19839,7 @@ static void portal_doors_build(void) {
     for (uint32_t k = 0; k < placement_count; k++) {
         const placement_t *pl = &placements[k];
         const model_t *m = &models[pl->model];
-        /* her ruling 2026-10-28 (a10 boot: the scripted Covenant chasing crew behind shut blast doors were drawn): a blast door gates although its small
+        /* 2026-10-28 (a10 boot: the scripted Covenant chasing crew behind shut blast doors were drawn): a blast door gates although its small
          * window is translucent; the room behind is not seen through the pane while the door is shut. Halo: DCE DEPARTURE (OpenCE floods every portal,
          * structure_visibility.c); SH4 vertex cost. Any other door with a translucent part still floods. */
         if (pl->kind != 5 || pl->device < 0 || pl->device >= DEVICE_NAMES || !m->data || !device_posable(m) || (m->has_translucent && !m->blast_gate)) continue;
@@ -19852,7 +19851,7 @@ static void portal_doors_build(void) {
         memcpy(c->r, pl->r, sizeof(c->r));
         c->scale = pl->scale;
         c->id = (int32_t)k;
-        c->glass_ok = m->blast_gate;   /* a shut blast door gates through its window (her ruling 2026-10-28) */
+        c->glass_ok = m->blast_gate;   /* a shut blast door gates through its window (2026-10-28) */
     }
     portal_door_count = counts[5];
     for (uint32_t p = 0; p < counts[5]; p++) {
@@ -19983,7 +19982,7 @@ static const anim_mat_t *weapon_muzzle_local(model_t *wm) {
 
 /* Where an armed body's shots start this tick (held_muzzle.h): a posed hand gives the weapon's `primary trigger` marker (weapons.c:2452), or, a weapon model without
  * it, a point HELD_MUZZLE_PAST_HAND along the weapon past the hand. A bind-pose hand (a card, a far body: arms down at the hip) gives nothing, so gameplay fires from
- * the ready-hands point instead. Enemies keep the old rule (her ruling 2026-10-27: their shots start right): the marker on any hand, nothing without it. */
+ * the ready-hands point instead. Enemies keep the old rule (2026-10-27: their shots start right): the marker on any hand, nothing without it. */
 static void held_muzzle_capture(model_t *wm, const anim_mat_t *weapon_world, int posed, int actor, unsigned weapon_kind) {
     const int ally = !gameplay_factions_hostile(&gameplay, gameplay.actors[actor].faction, GP_PLAYER_FACTION);
     if (ally && !posed) return;
@@ -20024,7 +20023,7 @@ static int model_hand_lazy(model_t *m, const char *name) {
         } else if (m->data && player_body >= 0 && (unsigned)player_body < model_count && &models[player_body] != m && models[player_body].data &&
                    models[player_body].nodes == m->nodes && !memcmp(models[player_body].data + models[player_body].off[0], m->data + m->off[0], (size_t)m->nodes * 44u) &&
                    model_marker(&models[player_body], name, 0, &node, &marker)) {
-            /* Halo: DCE DEPARTURE / Dreamcast port fallback (her boot 2026-10-26: "if there is no socket for the weapon, make one in the hand"): a body on the Chief's rig whose mesh carries no
+            /* Halo: DCE DEPARTURE / Dreamcast port fallback (hardware boot 2026-10-26: "if there is no socket for the weapon, make one in the hand"): a body on the Chief's rig whose mesh carries no
              * such marker borrows the cyborg's own marker, its node and local matrix, posed by this body's bind. Valid because tools/assets/outpost_bodies.py copies the cyborg's node table and
              * marker records into the OUTPOST bodies (the same node table bytes are checked here, nodes x 44), so in practice it fires only for a body that lost the marker. OpenCE attaches the
              * weapon at the class hand marker (units.c:7675 unit_ready_desired_weapon, objects.c:4126 object_attach_to_marker); no invented offset. */
@@ -20105,7 +20104,7 @@ static void actor_muzzle_refresh(int slot) {
 /* #385 (Lead GO 2026-11-15; OpenCE units.c unit_throw_grenade_move_to_hand :7928 creates the grenade at the "left hand" marker when the wind-up ends, and holds it there to the release):
  * an actor in the wind-up of a throw holds its grenade card (grenade_models, resident for the thrown grenades) at the left hand marker of this frame's pose, looked up each time (no RAM kept).
  * No left hand marker on the model: the weapon hand's (hand_local, when resolved). DEPARTURE kept: the throw clip is not played (gameplay.c grenade_update), so the hand holds the card still.
- * DEPARTURE (her b2 boot: an Elite hid its grenade for the whole wind-up): the elite model names its hands "left hand elite" / "right hand elite", so OpenCE's exact "left hand"
+ * DEPARTURE (b2 boot: an Elite hid its grenade for the whole wind-up): the elite model names its hands "left hand elite" / "right hand elite", so OpenCE's exact "left hand"
  * (models.c:768 model_find_marker, _stricmp) misses and objects.c:2096 falls back to node 0, the pelvis, inside the body; the port fell back to the weapon hand, inside the gun.
  * The elite's own left hand marker is taken second, so the grenade shows in its left hand as a grunt's does.
  * Cost: one marker lookup and one card per throwing actor per frame (ESTIMATE). */
@@ -20300,7 +20299,7 @@ static int character_floor(const model_t *m, const placement_t *pl) {
     return m->character && !m->hero && !pl->vehicle && m->tier.far_pixels > 0.0f;
 }
 
-/* OBJECT DETAIL BALANCED's near set (balanced_near.h, her request 2026-10-27; Dreamcast departure from OpenCE models.c:1059-1064 render_model's
+/* OBJECT DETAIL BALANCED's near set (balanced_near.h, 2026-10-27; Dreamcast departure from OpenCE models.c:1059-1064 render_model's
  * detail_cutoff_pixels slot pick, SH4 vertex cost): in gameplay only the aimed hostile and the 2 nearest hostile characters draw their near geometry,
  * the others their far one (Halo's super low). Not the player, allies, bots, heroes, Cortana, vehicles, props; not in a cinematic or the gallery. A
  * model whose far geometry is not lighter (the hunter: model_far_lighter) is never asked and takes no place in the set. The opaque pass's first loop
@@ -20308,7 +20307,7 @@ static int character_floor(const model_t *m, const placement_t *pl) {
 static uint8_t bal_hostile[GP_MAX_ACTORS], bal_eligible[GP_MAX_ACTORS], bal_near[GP_MAX_ACTORS];
 static float bal_dist2[GP_MAX_ACTORS];
 static uint32_t bal_held[GP_MAX_ACTORS], bal_row_tick;
-/* F-ALLY-NEAR-SET (her order 2026-11-27, campaign only; DEPARTURE from OpenCE models.c:1059-1064): the same rule for the player's allies, 4 near and none aimed. An actor slot is a hostile
+/* F-ALLY-NEAR-SET (2026-11-27, campaign only; DEPARTURE from OpenCE models.c:1059-1064): the same rule for the player's allies, 4 near and none aimed. An actor slot is a hostile
  * or a friend, never both, so the two sets share bal_eligible / bal_dist2 and keep their own near / hold arrays. */
 static uint8_t bal_friend[GP_MAX_ACTORS], bal_ally_near[GP_MAX_ACTORS];
 static uint32_t bal_ally_held[GP_MAX_ACTORS];
@@ -20319,7 +20318,7 @@ static void balanced_note(const model_t *m, const placement_t *pl, float dist2) 
     if (!balanced_rule_on() || !m->far_lighter || m->hero || pl->vehicle || pl->bot) return;
     const int a = pl->actor;
     const float depth = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
-    if (!placement_enemy(pl)) {   /* the Jackal and the Flood forms are hostiles too (her ruling 2026-11-13: they follow the grunts and elites) */
+    if (!placement_enemy(pl)) {   /* the Jackal and the Flood forms are hostiles too (2026-11-13: they follow the grunts and elites) */
         if (!balanced_ally(pl)) return;
         bal_friend[a] = 1;   /* an ally: near by distance alone, in front of the camera (no sight rule: it is on her side) */
         bal_dist2[a] = dist2;
@@ -20331,7 +20330,7 @@ static void balanced_note(const model_t *m, const placement_t *pl, float dist2) 
     /* a sight ray reached it lately (character_hidden's state), or it is within the near range (MODEL_TIER_FAR_MIN_WU), in front of the camera */
     bal_eligible[a] = depth > -1.0f && ((occl[a].valid && occl_frame - occl[a].seen <= OCCL_HOLD) || !model_tier_far_allowed(dist2));
 }
-/* AIFIRE diagnostic (her c40 boot report, "the Elite fires infinity times per second"; the lead, 2026-10-29): gameplay.c counts
+/* AIFIRE diagnostic (c40 boot report, "the Elite fires infinity times per second"; the lead, 2026-10-29): gameplay.c counts
  * every AI trigger pull per actor slot (gameplay_aifire_tick / gameplay_aifire_worst, no allocation, counted whether or not
  * VERBOSE is on). VERBOSE and up print the worst shooter once a second (BALANCED NEAR's pattern); any actor over 12 shots in
  * that second (twice OpenCE's fastest AI weapon, the elite major plasma rifle's ~4.4/s) also gets one serial line immediately,
@@ -20352,7 +20351,7 @@ static void aifire_map_reset(void) { aim_pin_last = -1; aim_pin_rows = 0; memset
 #endif
 }
 #if SERIAL_VERBOSE
-/* #267 (her c40 boot: no generator marker, no Cortana line, the marker jumps to the Banshee ledge): SCRIPT CONV / SOUND / NAV rows, one a script event, 64 a level */
+/* #267 (c40 boot: no generator marker, no Cortana line, the marker jumps to the Banshee ledge): SCRIPT CONV / SOUND / NAV rows, one a script event, 64 a level */
 static unsigned script_diag_rows; static unsigned script_diag_map = ~0u; static uint32_t script_diag_tick;
 static int script_diag_ok(void) {
     if (map_current() != script_diag_map || gameplay.tick < script_diag_tick) { script_diag_map = map_current(); script_diag_rows = 0; }   /* a new level or a revert */
@@ -20395,14 +20394,14 @@ static void balanced_near_frame(void) {
     memset(bal_friend, 0, sizeof(bal_friend));
     memset(bal_eligible, 0, sizeof(bal_eligible));
 }
-/* FRAME FAR (her ruling 2026-10-28, "that's OpenCE, this is a Dreamcast"): Halo: DCE DEPARTURE. OpenCE picks a character's geometry by its size on
+/* FRAME FAR (2026-10-28, "that's OpenCE, this is a Dreamcast"): Halo: DCE DEPARTURE. OpenCE picks a character's geometry by its size on
  * screen (models.c:1059-1064, lod_far) and that pick stays the base: FRAME FAR only turns a character it draws NEAR into its far geometry while the
  * frame's own work runs over budget, ONE character a step, the furthest first, and gives one back (the nearest first) only when the headroom covers that
  * character's own cost (framefar.h: the rule, its constraint, adaptation and remaining difference; perf-T 2026-10-29 replaced the wall-time rule that
  * re-ranked every frame and popped characters on a50). Non-hero characters, enemies and allies; never the heroes (Chief, Cortana, HERO_MODELS), riders,
  * bots or the player's body; never in cutscenes or the viewer. Constraint: SH4 vertex cost (1.7-1.8 us a model vertex). Cost: one note per character drawn
  * near, a binary search per character draw, one controller step a frame (frame_far_frame, from render_world).
- * Gate (user 2026-10-28): on only with OBJECT DETAIL DYNAMIC (menu value 0, the Balanced tier's models; video_apply_options sets frame_far_on); every other value runs
+ * Gate (2026-10-28): on only with OBJECT DETAIL DYNAMIC (menu value 0, the Balanced tier's models; video_apply_options sets frame_far_on); every other value runs
  * without it, as before FRAME FAR existed. VERBOSE and up print "FRAME FAR n of m characters far" once a second. */
 static framefar_t ff_ctl;
 static unsigned frame_far_seen;   /* the characters FRAME FAR could draw far last frame (the VERBOSE row's m) */
@@ -20414,18 +20413,18 @@ static uint32_t cine_dyn_focus = UINT32_MAX;   /* the camera's focus placement t
 static int cine_dyn_extra(const model_t *m, const placement_t *pl, uint32_t k) {
     return dyncine_extra(cinema_mode && k >= static_placement_count, pl->movie_star, pl->non_speaking, m->hero || m->chief || m->cortana || cinematic_johnson_high(m, pl), k == cine_dyn_focus);
 }
-/* OBJECT DETAIL DYNAMIC (HALOCFG v43, her ask 2026-11-02): the character the aim assist has (aim_cur), or the last one it had until it finds another, is never drawn far by
+/* OBJECT DETAIL DYNAMIC (HALOCFG v43, 2026-11-02): the character the aim assist has (aim_cur), or the last one it had until it finds another, is never drawn far by
  * FRAME FAR, so it keeps the Balanced tier's MEDIUM geometry. DYNAMIC (STRONG) (the v39-42 rule) has no hold. frame_far_held: that character's key, -1 none. */
 static int frame_far_hold_aim, frame_far_held = -1;
 static uint32_t frame_far_row_tick;
-/* The first person arms are the LAST thing FRAME FAR drops (user 2026-10-28): once every character in view is far and frames are still slow, the hands take
+/* The first person arms are the LAST thing FRAME FAR drops (2026-10-28): once every character in view is far and frames are still slow, the hands take
  * Halo's low geometry (lod0, the halved hands, model_tier.h HERO_TIERS; no new cut) instead of OBJECT DETAIL Balanced's 0.8 source. They come back FIRST,
- * before any character, under the same headroom rule (their cost: the hands' near minus low vertices). F85 (her ruling 2026-10-31): the hands are Halo's low at every OBJECT DETAIL, so
+ * before any character, under the same headroom rule (their cost: the hands' near minus low vertices). F85 (2026-10-31): the hands are Halo's low at every OBJECT DETAIL, so
  * there is nothing left to drop: FRAME_FAR_ARMS_DROPPABLE is 0 (the controller's arms step stays in framefar.h, tested there) and arms_cost_us stays 0. fp_arms_tier: the tier latched
  * per frame so the opaque, translucent and detail passes lay the same geometry. */
 #define FRAME_FAR_ARMS_DROPPABLE 0   /* framefar_step's arms_drawn argument: no arms drop to take */
 static int frame_far_arms_low;
-/* Step 0 of FRAME FAR (framefar.h hands_shed) shed the first person hands' armour detail pass; that pass is gone (her order 2026-12-07, F-FP-ARMS-NO-DETAIL), so
+/* Step 0 of FRAME FAR (framefar.h hands_shed) shed the first person hands' armour detail pass; that pass is gone (2026-12-07, F-FP-ARMS-NO-DETAIL), so
  * framefar_step gets hands_drawn 0 and step 0 never runs. hands_shed still follows "S1 has shed anything" (framefar.h); dd_frame still reports it (dyndist_s1_shed), nothing in play reads it now. */
 static int frame_far_hands_shed;
 static inline int frame_far_hands_live(void) {   /* the shed reaches the draw only here: OBJECT DETAIL DYNAMIC, the campaign (not FIREFIGHT / OUTPOST), not held */
@@ -20483,7 +20482,7 @@ static __attribute__((noinline)) void frame_work(float *work_ms, float *dt_s) { 
     *dt_s = (float)total * 1e-6f;
 }
 static void dyn_fade_frame(void) {
-    /* a10 too since her 2026-11-10 lift (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry): its displays' lamps fade with the rest while frames are slow. */
+    /* a10 too since 2026-11-10 lift (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry): its displays' lamps fade with the rest while frames are slow. */
     if (gallery_on || pause_active || cinema_mode || cinematic_on || !frame_profile.last_total) return;
     float work, dt;
     frame_work(&work, &dt);
@@ -20630,7 +20629,7 @@ static void placement_halo_draw(const placement_t *pl, const placement_halo_t *h
     c = shz_vec3_scale(c, pull);
     centre[0] = c.x; centre[1] = c.y; centre[2] = c.z;
     /* OpenCE's particle rule (render_particles.c :321, the tag's `fade start size` 5 / `fade end size` 4 pixels, the same numbers as the grav lift's): a sprite narrower than 4 px is not
-     * built and fades in over the next pixel. A halo past that reach is a speck the PVR still pays a 48 vertex disc for (her a50 / c10 report: glows visible from forever far away). */
+     * built and fades in over the next pixel. A halo past that reach is a speck the PVR still pays a 48 vertex disc for (a50 / c10 report: glows visible from forever far away). */
     float pixel_fade = 1.0f;
     if (centre[2] > near_z) {
         const float diameter = 2.0f * h->size * focal * shz_invf_fsrra(centre[2]) * rscale;
@@ -20722,7 +20721,7 @@ static int cine_watched(const model_t *m) {
         for (unsigned i = 0; i < sizeof(cine_watch_d20) / sizeof(cine_watch_d20[0]); i++) if (m->tag == cine_watch_d20[i]) return 1;
     return 0;
 }
-/* JET GLOW call site (dc-halo-extrawork's src/jet_glow.[ch], docs/archive/graphics/JET_GLOW.md; Halo: DCE departure, her pick 2026-11-08: OpenCE draws the Pelican's engines as lens flares at its
+/* JET GLOW call site (dc-halo-extrawork's src/jet_glow.[ch], docs/archive/graphics/JET_GLOW.md; Halo: DCE departure, 2026-11-08: OpenCE draws the Pelican's engines as lens flares at its
  * 14 thruster markers, the port draws a soft additive plume a pod): for a placement whose model has jet nozzles (jet_nozzles_of: the Pelican's 8), one glow per nozzle at its hover / thrust
  * level (jet_level_for), built in VIEW space from the nozzle's node row (draw_ctx, still current right after draw_regions; the eye is the origin there, for the facing fade), the hover plumes
  * JET_GLOW_HOVER_LENGTH long, the radius capped to JET_GLOW_MAX_PX on screen (PVR fill; logged once a load when the cap acts), submitted as one wrapped strip a band (JET_GLOW_SUBMIT_VERTS, 52)
@@ -20739,7 +20738,7 @@ static int jet_room_for_all(const model_t *m) {
     return verts_left >= 12 + JET_GLOW_SUBMIT_VERTS * (int)jet_nozzles_of(m)->count;
 }
 /* The textured jet plume part gives way to the procedural glow: an additive part whose fade source has nozzles on this model (a part the marker gate refused keeps its plume), while the new
- * look is on (never in the viewer; a10 cinema too since her 2026-11-10 lift). */
+ * look is on (never in the viewer; a10 cinema too since 2026-11-10 lift). */
 static int jet_plume_replaced(const model_t *m, int shader) {
     /* the same gates as jet_glow_draw_placement, or the plume is hidden with nothing drawn in its place: walk / cinema only, CPERF lights on, budget left for every glow of the model */
     return JET_GLOW_ENABLED && jet_glow_new_look && (walk_mode || cinema_mode) && !CPERF_OFF(CP_LIGHTS) && !gallery_on && m->ta && shader < (int)m->shaders && m->ta_of[shader] != TEXANIM_NONE &&
@@ -20952,7 +20951,7 @@ static void draw_models(int translucent) {
         int shooter = placement_shooter(pl) || placement_enemy(pl);
         const int ffp = show_stats == 2 && firefight_mode && !translucent && far_scenery(pl) && objcoll_find_model(m->tag) >= 0;   /* a prop with a collision tag (shots stop on it, so it must be drawn); counted for the VERBOSE PROPS row only */
         if (ffp) ffp_solid++;
-        const int beam_any = BEAM_ANY(m);   /* #194c (her order 2026-11-09): the a30 beam ignores DRAW / OBJECT DISTANCE and every range gate (the cluster and rectangle tests: moved_away); the frustum stays */
+        const int beam_any = BEAM_ANY(m);   /* #194c (2026-11-09): the a30 beam ignores DRAW / OBJECT DISTANCE and every range gate (the cluster and rectangle tests: moved_away); the frustum stays */
         if (beam_any) reach = 1.0e9f;
         if (!cinema_mode && !m->distant && !shooter && dist2 > reach * reach) {
             if (ffp) ffp_cull_reach++;
@@ -21091,7 +21090,7 @@ static void draw_models(int translucent) {
             const int handoff = xfar_on(m, pl);
             if (handoff && dist2 > object_reach_wu * object_reach_wu * (1.0f - XFAR_HANDOFF_FADE) * (1.0f - XFAR_HANDOFF_FADE))
                 xfar_draw(m, pl, dist2, translucent, floor);   /* XFAR: complementary handoff, then out to XFAR_WU (far clip capped) */
-            if (dist2 > object_reach_wu * object_reach_wu) continue;   /* past the reach: nothing more (trees and rocks are cards only as XFAR, her OK 2026-10-27) */
+            if (dist2 > object_reach_wu * object_reach_wu) continue;   /* past the reach: nothing more (trees and rocks are cards only as XFAR, 2026-10-27) */
             fade = handoff ? handoff_fade(object_reach_wu, dist2) : reach_fade(object_reach_wu, dist2);   /* #513: a prop with a far form hands off in the narrow band */
             if (beam_far_row(m, pl) && beam_body_reach(pl) < object_reach_wu) {   /* #408: fade is the beam's (over the far reach); the body keeps the slider's reach and its own fade */
                 const float body = beam_body_reach(pl);
@@ -21102,7 +21101,7 @@ static void draw_models(int translucent) {
             if (translucent && fade >= 1.0f && !m->has_translucent && (!m->has_env || far_scenery(pl))) continue;   /* let in by the first loop only in case it fades (or draws its reflection) */
         }
         if (beam_only_m == m && !translucent) continue;   /* #408: nothing of it in the opaque pass */
-        if (pl->ff_terminal && fade > FFT_ALPHA) fade = FFT_ALPHA;   /* FIREFIGHT's buy terminal: 80 % opaque, whole in the translucent pass (her request: it shows it is no obstacle) */
+        if (pl->ff_terminal && fade > FFT_ALPHA) fade = FFT_ALPHA;   /* FIREFIGHT's buy terminal: 80 % opaque, whole in the translucent pass (it shows it is no obstacle) */
         {   /* ENEMY HIDE: fading in or out with its fight (a card shows from half way: it has no alpha) */
             const float veil_a = placement_veil(pl);
             if (veil_a <= 0.0f || (veil_a < 0.5f && placement_may_card(m, pl))) continue;
@@ -21110,7 +21109,7 @@ static void draw_models(int translucent) {
         }
         if (fade < 1.0f && !translucent) continue;   /* a fading body or object: the translucent pass draws all of it */
         if (character_hidden(pl, translucent)) continue;   /* behind a wall: no sight ray reached it lately */
-        if (zoom_level >= 0 && (int)placement_order[k].i == player_foot_placement && ff_tp_active()) continue;   /* her ruling 2026-10-28: zoomed, the held weapon and arms are not drawn (instant; the body is the Outpost player's) */
+        if (zoom_level >= 0 && (int)placement_order[k].i == player_foot_placement && ff_tp_active()) continue;   /* 2026-10-28: zoomed, the held weapon and arms are not drawn (instant; the body is the Outpost player's) */
         impostor_sample_t motion_sample;
         float motion_centre[3], motion_basis[9];
         const motion_card_t *motion = placement_motion(m, pl, &motion_sample, motion_centre, motion_basis);
@@ -21138,19 +21137,19 @@ static void draw_models(int translucent) {
         const int char_floor = character_floor(m, pl);
         uint8_t *const floor_far_state = char_floor && placement_floor_far ? &placement_floor_far[placement_order[k].i] : NULL;
         /* The floor's edge holds its state within CHAR_FLOOR_HOLD wu (model_tier_far_hold); the translucent pass reads what the opaque pass left. */
-        /* a FIREFIGHT Chief bot may take the far mesh, never up close (her rule 2026-10-25: the camera is close in third person and the far model's arms break up close; model_tier_far_allowed) */
+        /* a FIREFIGHT Chief bot may take the far mesh, never up close (2026-10-25: the camera is close in third person and the far model's arms break up close; model_tier_far_allowed) */
         const float tier_focal = cine_dyn_scale < 1.0f && cine_dyn_extra(m, pl, placement_order[k].i) ? focal * cine_dyn_scale : focal;   /* #337: a baked scene's extra after a slow cut */
         const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) &&
                             (floor_far_state ? model_tier_far_hold(&m->tier, tier_focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
                                                                      *floor_far_state & 1u, CHAR_FLOOR_HOLD)
                                                : model_tier_far(&m->tier, tier_focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high));
         if (floor_far_state && !translucent) *floor_far_state = (uint8_t)(lod_far | (*floor_far_state & SXFAR_STATE));
-        /* The near floor of a non-hero character (user rulings 2026-10-22: "never show that up close"; docs/PERF_NOTES.md "Character near floor"):
+        /* The near floor of a non-hero character (2026-10-22: "never show that up close"; docs/PERF_NOTES.md "Character near floor"):
          * its far head (convert_models.py CHARACTER_FLOOR) is OpenCE's own switch to super low, models.c:1059-1063 below detail_cutoff_pixels[1]
          * (the marine 30 px of projected diameter, about 12.2 wu). Inside it the near mesh (impostor_choice_t floor_near: no Performance card or
          * always_far, no budget or pressure far, not the character LOD rule below); past it super low, or a card where the port's rules pick one.
          * Only a full list (list_full) still drops a character inside the floor. */
-        /* her rule 2026-10-25, "no far model up close unless the game has to": a character without a far head of its own (no char_floor: its far or card pick is the port's budget and pressure rules) that is
+        /* 2026-10-25, "no far model up close unless the game has to": a character without a far head of its own (no char_floor: its far or card pick is the port's budget and pressure rules) that is
          * a living enemy or a Chief bot stays near inside MODEL_TIER_FAR_MIN_WU; only a full list (list_full) still drops it. The player and the other allies are not asked. */
         uint8_t *const kept = placement_kept && placement_order[k].i < static_placement_count ? &placement_kept[placement_order[k].i] : NULL;   /* pop-in hysteresis (placement_kept) */
         const uint32_t admit = kept && (*kept & KEPT_DROPPED) ? BUDGET_ADMIT : 0u;
@@ -21171,7 +21170,7 @@ static void draw_models(int translucent) {
             .animated = posed,
             .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR && object_reach_wu <= 0.0f,   /* an object under an OBJECT DISTANCE rule was culled at its reach */
             /* OUTPOST / FIREFIGHT: an arena prop, a pickup (the ring's ammo, health and weapons) and a vehicle the player is not aboard are dropped only when the list is
-             * truly full, not for the object share (her report 2026-10-27: the props had spent the share, so the ring popped in as the player came near and it sorted before them);
+             * truly full, not for the object share (hardware report 2026-10-27: the props had spent the share, so the ring popped in as the player came near and it sorted before them);
              * elsewhere a placement dropped last frame needs BUDGET_ADMIT more (placement_kept) */
             .list_full = ff_lowest_tier(pl) ? verts_left <= 60 : verts_left <= floor + 60 + admit,
             .pressure = (int)placement_order[k].i == near_ally ? 0 : lod_pressure,   /* #429 */
@@ -21195,8 +21194,7 @@ static void draw_models(int translucent) {
         if (pl->vehicle) {   /* P-B3: OpenCE render_model's cutoffs on the projected diameter (vehicle_lod), never a card */
             const vehicle_t *vv = &vehicles.v[pl->vehicle - 1];
             /* An enemy ship (ENEMY_SHIP_MODELS) the player is not aboard: OpenCE render_model's pixel cutoffs alone (models.c:1059-1064), not the
-             * port's "occupied stays near" rule, so a crewed Banshee far off takes its far mesh; under ENEMY_CARD_PIXELS its far card (user ruling
-             * 2026-10-21: "at least as a card"; a departure, OpenCE draws the mesh at any size), and a full list keeps the card instead of nothing. */
+             * port's "occupied stays near" rule, so a crewed Banshee far off takes its far mesh; under ENEMY_CARD_PIXELS its far card (             * 2026-10-21: "at least as a card"; a departure, OpenCE draws the mesh at any size), and a full list keeps the card instead of nothing. */
             const int ship = m->enemy_ship && !cinema_mode && (int)pl->vehicle - 1 != player_vehicle;
             int occupied = !ship && vehicle_occupied(vv);
             float pixels = dist2 > 1e-6f ? 2.0f * size * shz_inv_sqrtf(dist2) : 1e9f;
@@ -21207,7 +21205,7 @@ static void draw_models(int translucent) {
             if (ship && !translucent && m->card_mem && m->card && (pixels < ENEMY_CARD_PIXELS || mode == IMPOSTOR_DRAW_NONE))
                 mode = IMPOSTOR_DRAW_CARD;
             else if (ship && mode == IMPOSTOR_DRAW_NONE && !m->card_mem && verts_left > floor + 60)
-                mode = IMPOSTOR_DRAW_FAR;   /* no ship card in gameplay (her ruling 2026-10-29): the far mesh to the fog (it never vanishes while the list has room) */
+                mode = IMPOSTOR_DRAW_FAR;   /* no ship card in gameplay (2026-10-29): the far mesh to the fog (it never vanishes while the list has room) */
             const unsigned vslot = pl->vehicle - 1u;
             if (!translucent && vslot < 64 && !(vehicle_drawn_rows >> vslot & 1u) && vv->placement < vehicle_defs.placement_count) {   /* R6: made, then near / far / card / none */
                 vehicle_drawn_rows |= 1ull << vslot;
@@ -21238,11 +21236,11 @@ static void draw_models(int translucent) {
         if (mode == IMPOSTOR_DRAW_NEAR && m->low_pinned && !cinema_mode)
             mode = IMPOSTOR_DRAW_FAR;   /* LOW PINNED (the a30 crashed lifepod at Balanced): its far mesh at every distance */
         if (mode == IMPOSTOR_DRAW_NEAR && !gallery_on && campaign_gun_model(m))
-            mode = IMPOSTOR_DRAW_FAR;   /* NO GUN CARDS (her b7 boot): a placed or cutscene gun is its lowest geometry at every distance, in gameplay and baked cutscenes */
+            mode = IMPOSTOR_DRAW_FAR;   /* NO GUN CARDS (b7 boot): a placed or cutscene gun is its lowest geometry at every distance, in gameplay and baked cutscenes */
         if (mode == IMPOSTOR_DRAW_NEAR && ff_lowest_tier(pl))
-            mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (her ruling 2026-10-26): props, pickups and vehicles always draw their lowest tier, the OBJECT DETAIL slider is ignored for them; a prop's lowest tier is the arena tier of models_a.pak (one geometry of at most 100 triangles, or her hand cut) when it has one */
+            mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (2026-10-26): props, pickups and vehicles always draw their lowest tier, the OBJECT DETAIL slider is ignored for them; a prop's lowest tier is the arena tier of models_a.pak (one geometry of at most 100 triangles, or the hand cut) when it has one */
         if (mode == IMPOSTOR_DRAW_NEAR && firefight_mode && m->ff_low_far && !cinema_mode)   /* FIREFIGHT only: a resident retry after it never draws a campaign Elite as its far mesh */
-            mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (her rulings 2026-10-27, "All enemies should be lowest tier", "SUPER LOW like they are supposed to be for enemies"; Halo: DCE DEPARTURE, SH4 vertex cost): a roster enemy draws its far geometry, Halo's super low whole (elite_special's from models_a.pak), at every range and OBJECT DETAIL; OpenCE models.c:1059-1063 would pick the slot by projected size. Cards stay where the port's rules pick one. */
+            mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (2026-10-27, "All enemies should be lowest tier", "SUPER LOW like they are supposed to be for enemies"; Halo: DCE DEPARTURE, SH4 vertex cost): a roster enemy draws its far geometry, Halo's super low whole (elite_special's from models_a.pak), at every range and OBJECT DETAIL; OpenCE models.c:1059-1063 would pick the slot by projected size. Cards stay where the port's rules pick one. */
         {   /* the editor's per-instance detail for every model (placement_lod.h; Auto keeps the character LOD rule above). Heroes and,
              * in a cinematic, movie stars are exempt: OpenCE render_objects.c:456-471 gives a movie star the highest LOD */
             placement_lod_in_t lod_in = {
@@ -21267,7 +21265,7 @@ static void draw_models(int translucent) {
             mode = IMPOSTOR_DRAW_FAR;
         if (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) && impostor_camera_inside(pl->r, pl->pos, pl->scale, m->lo, m->hi, cam))
             mode = IMPOSTOR_DRAW_NEAR;   /* the camera is inside the model (a30 start in pod_of_death): its low LOD has no interior, so the near one (docs/archive/feature/VEHICLES.md) */
-        /* #265 (her order 2026-11-15): a campaign enemy past MODEL_TIER_SXFAR_ENEMY_WU is its SUPER XFAR, so a near pick there (BALANCED's near set, AIMED DETAIL, a near floor)
+        /* #265 (2026-11-15): a campaign enemy past MODEL_TIER_SXFAR_ENEMY_WU is its SUPER XFAR, so a near pick there (BALANCED's near set, AIMED DETAIL, a near floor)
          * takes the far draw first; both passes ask the same (the opaque pass's SXFAR_STATE is the hold). Not FIREFIGHT / OUTPOST, a cutscene or a match. */
         const int enemy_xxfar = m->xfar && m->character && placement_floor_far && campaign_mode && !firefight_mode && !pl->vehicle && !pl->seated && placement_enemy(pl) &&
                                 model_tier_sxfar_enemy(dist2, (placement_floor_far[placement_order[k].i] & SXFAR_STATE) != 0, CHAR_FLOOR_HOLD);
@@ -21298,8 +21296,8 @@ static void draw_models(int translucent) {
             }
         }
         if (!translucent && shadow_cap && mode != IMPOSTOR_DRAW_NONE && shadow_caster(m, pl) &&   /* drawn as a mesh or a card: it casts (render_object) */
-            (!pl->seated || (shadow_hero_seated && m->chief)) && !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))   /* a rider: the vehicle's shadow only (user 2026-10-21), the Chief on a value that keeps his volume beside it (her rule 6c) */
-            shadow_enqueue(placement_order[k].i, m->chief && shadow_mesh_mode && (cinema_mode || cinematic_on) && !pl->seated ? 0.0f : dist2, cinema_mode && pl->movie_star ? 1e30f : 2.0f * choice.radius_px);   /* the cutscene Chief is first in the queue: at any range he keeps his volume (her rule 6a) */
+            (!pl->seated || (shadow_hero_seated && m->chief)) && !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))   /* a rider: the vehicle's shadow only (2026-10-21), the Chief on a value that keeps his volume beside it (design rule 6c) */
+            shadow_enqueue(placement_order[k].i, m->chief && shadow_mesh_mode && (cinema_mode || cinematic_on) && !pl->seated ? 0.0f : dist2, cinema_mode && pl->movie_star ? 1e30f : 2.0f * choice.radius_px);   /* the cutscene Chief is first in the queue: at any range he keeps his volume (design rule 6a) */
         if (mode == IMPOSTOR_DRAW_CARD) {
 #if SERIAL_VERBOSE
             if (!translucent) cine_chief_row(m, pl, 99, mode, dist2);
@@ -21374,10 +21372,10 @@ static void draw_models(int translucent) {
         draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (translucent ? mc_mark : placement_matcap && placement_matcap[placement_order[k].i])) || draw_veh_matcap;   /* the enemy matcap: Balanced and up (CHARACTER SHINE FINE / FINEST), drawn only over a near mesh the opaque pass marked (settings diet: the opaque pass stores the #378 cache only for a marked one, the nearest MATCAP_SHEEN_NEAREST) */
         jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring, read by the build_ctx below */
         if (CORTANA2 && m->cortana) { cortana2_prepare((int)placement_order[k].i, posed ? skin : NULL, m->nodes); CHEST_CAPTURE(pl, posed ? skin : NULL, m->nodes); }   /* CORTANA2: her breath, this placement; her chest light */
-        /* Her halos, inner light and SHADE in the game (her ask 2026-10-27, after the b5 a10b screenshot: "ship them to the game, only at Balanced and above"):
-         * every OBJECT DETAIL since #404 (her order 2026-11-15: LOW too), CUTSCENE DETAIL Balanced and up. Her approved values (sh4der_knobs: the knob table's defaults; the ONI
+        /* Her halos, inner light and SHADE in the game (2026-10-27, after the b5 a10b screenshot: "ship them to the game, only at Balanced and above"):
+         * every OBJECT DETAIL since #404 (2026-11-15: LOW too), CUTSCENE DETAIL Balanced and up. Her approved values (sh4der_knobs: the knob table's defaults; the ONI
          * DATABASE keeps its live sliders), her near mesh only, not while she fades (as her code rain), no SOLID pass (the viewer's: her tier choice). */
-        const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : cortana_tier()) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;   /* Performance: cutscenes too (her decision 2026-10-27: "cutscenes run smoothly on Balanced") */
+        const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : cortana_tier()) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;   /* Performance: cutscenes too (2026-10-27: "cutscenes run smoothly on Balanced") */
         if (cortana_fx) cortana_inner_set(m, sh4der_knobs());
 #if DCE_MULTIPLAYER
         const model_t *const mp_dm = mp_body_pick(m, pl);   /* a female match player: her mesh (same nodes: this skin; pose_cull_setup and draw_regions take it too) */
@@ -21421,7 +21419,7 @@ static void draw_models(int translucent) {
         float sv_hull2 = 0.0f;
         if (!translucent && !sv_hero && shadow_vehicle_of(m, pl, placement_order[k].i, dist2, &sv_hull2) && shadow_vehicle_capture(placement_order[k].i))
             shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i, SHADOW_CLASS_VEHICLE, sv_hull2);   /* WORLD SERIES (HIGH): a vehicle's far mesh within range */
-        /* the soft self-shadow: a cutscene rule of its own (user 2026-10-21), any OBJECT SHADOWS but OFF, no hard shadows needed (no VRAM) */
+        /* the soft self-shadow: a cutscene rule of its own (2026-10-21), any OBJECT SHADOWS but OFF, no hard shadows needed (no VRAM) */
         if (!translucent && shadow_soft_hero(m, pl, dist2)) {
             /* OBJECT SHADOWS value 3 (LIGHT LIMBS): the columns follow the room's shadow vector (the lighting the shadow ray uses); no light grid: down */
             const objlight_lighting_t *sl = shadow_soft_limbs >= 3 ? (light ? light : placement_lighting(placement_order[k].i, m, pl)) : NULL;
@@ -21452,9 +21450,9 @@ static void draw_models(int translucent) {
          * the a10 cryo opening, the a30 crash) never took this pick. There the Chief is the scene's subject: he counts as its movie star (Dreamcast
          * choice; the baked cutscenes keep OpenCE's object_beautify flag). */
         /* Tier pick, in order. Johnson: his hand-cut high row. The Chief in a baked cutscene (cinema_mode): the cutscene pick above (F83: an in-level cinematic such as x30 takes the gameplay tier below, as the
-         * player's own Chief). The Chief in gameplay, in-level scenes, the player's body and the corpse: Halo's low at every OBJECT DETAIL (F85, her ruling 2026-10-31). Any other character in a scene: cine_tier,
+         * player's own Chief). The Chief in gameplay, in-level scenes, the player's body and the corpse: Halo's low at every OBJECT DETAIL (F85, 2026-10-31). Any other character in a scene: cine_tier,
          * else play_tier; anything that is not a character: hero_tier. */
-        /* F-CINEMA-INSIDE (a10 too since her 2026-11-10 lift): in a baked scene the camera within a vehicle's or prop's bounding sphere sees its top tier: a lower cut has no interior (x50's Pelican bay). OpenCE picks by projected size, so top level inside a hull (render_objects.c:456, render_cameras.c:340) */
+        /* F-CINEMA-INSIDE (a10 too since 2026-11-10 lift): in a baked scene the camera within a vehicle's or prop's bounding sphere sees its top tier: a lower cut has no interior (x50's Pelican bay). OpenCE picks by projected size, so top level inside a hull (render_objects.c:456, render_cameras.c:340) */
         const int camera_in_hull = cinema_mode && !m->character && m->tier.rows && camera_in_model_sphere(m, pl, cam);
         const unsigned tier = camera_in_hull ? MODEL_TIER_XTREME : johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : cinema_mode && m->chief
             ? chief_balanced_pick(m->tier.rows ? (int)placement_order[k].i + 1 : 0, dist2, model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,
@@ -21463,8 +21461,8 @@ static void draw_models(int translucent) {
             : chief_low_only(m) ? MODEL_TIER_PERFORMANCE
             : cinema_mode ? (m->cine_hero ? cine_tier : MODEL_TIER_PERFORMANCE)
             : cinematic_on && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;
-        /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
-         * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (her rule 2026-10-25: all bots use low models only; the player's own body keeps its tier) */
+        /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
+         * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (2026-10-25: all bots use low models only; the player's own body keeps its tier) */
         const unsigned rider_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);
         const unsigned drawn_tier = m->alt_campaign && rider_tier > CHIEF2_TIER_MAX ? CHIEF2_TIER_MAX : rider_tier;   /* the campaign's Halo 2 Chief: MEDIUM at most */
         draw_tier = drawn_tier;
@@ -21472,9 +21470,9 @@ static void draw_models(int translucent) {
         if (!translucent) cine_chief_row(m, pl, drawn_tier, mode, dist2);
         if (!translucent) cine_chief_light_row(m, light);   /* CHIEF LIGHT */
 #endif
-        /* a WORLD SERIES hero's own opaque parts do NOT receive its volumes (the user's boot: hard triangular holes across Keyes' face and chest: the coarse far mesh's
+        /* a WORLD SERIES hero's own opaque parts do NOT receive its volumes (boot: hard triangular holes across Keyes' face and chest: the coarse far mesh's
          * columns shading the near mesh it was cut from); they receive nothing, the soft limb shade is the self shadow. The HEDGEHOG limb prisms keep receiving (7b). */
-        /* WORLD SERIES casts onto the body too (user 2026-10-23: "this will be self-cast shadow", as World Series Baseball 2K2 does; WS_SELF_CAST 0
+        /* WORLD SERIES casts onto the body too (2026-10-23: "this will be self-cast shadow", as World Series Baseball 2K2 does; WS_SELF_CAST 0
          * turns it off). HYPOTHESIS for the boot: the shadow mesh is a coarse proxy, not the drawn mesh
          * as in Brooks' game, so where it is fatter than the body it may darken patches of it. */
         prim_mod_cmd = sv_hero && (!shadow_mesh_mode || WS_SELF_CAST) ? shadow_mod_cmd : 0;
@@ -21500,7 +21498,7 @@ static void draw_models(int translucent) {
         cortana2_inner.on = 0;
         cortana_shade.on = 0;
         if (CHIP_HALO_IN_GAME && m->chip && translucent && !pose_skip && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f && (cinema_mode || cinematic_on ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED)
-            chip_halo_draw(m, sh4der_knobs());   /* the chip's halo (CHIP knobs: her numbers once CHIP_HALO_IN_GAME is set); Balanced and above, as her halos */
+            chip_halo_draw(m, sh4der_knobs());   /* the chip's halo (CHIP knobs: the numbers once CHIP_HALO_IN_GAME is set); Balanced and above, as her halos */
         hero512_on = 0;
         ship_fog_oargb = 0;
         ship_vfog = 0;
@@ -21651,7 +21649,7 @@ static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_h
     return 1;
 }
 
-/* A weapon or grenade model as its own mesh (Dreamcast fallback, the user's ruling 2026-10-21: every weapon but the Chief's is its card, "fallback to
+/* A weapon or grenade model as its own mesh (Dreamcast fallback, 2026-10-21: every weapon but the Chief's is its card, "fallback to
  * models if VRAM is full"): drawn on the translucent list at fade 0.996 (draw_regions draws every part there, nearly opaque), at pos with the
  * placement rotation r (row-major, as held_card_t.r). Its textures upload lazily (texture_for_scope) from the slack fit_room leaves. Far past
  * WEAPON_MESH_NEAR it takes the model's low geometry. A model with no textures resident draws nothing for those parts (draw_regions). */
@@ -21673,7 +21671,7 @@ static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lo
     pose_cull.on = 0;
     draw_part_missing = 0;
     draw_fade = 0.996f;
-    /* her b7 boot (2026-10-28, the x10 hangar marines with the 970 polygon rifle): in the campaign, gameplay and baked cutscenes alike, a third person gun is its
+    /* b7 boot (2026-10-28, the x10 hangar marines with the 970 polygon rifle): in the campaign, gameplay and baked cutscenes alike, a third person gun is its
      * lowest geometry at every distance (rifle 36 triangles, pistol 40, ...; a model without one, the rocket launcher and the sword, keeps its only mesh: draw_regions);
      * OUTPOST / FIREFIGHT keep WEAPON_MESH_NEAR. The first person weapon and the ONI DATABASE never come here. */
     /* her follow-up (2026-10-28): the map editor wins: its per-placement LOD of the carrier (held_card_t.lod) HIGH draws the near mesh, LOW the low one; AUTO the default above */
@@ -21688,7 +21686,7 @@ static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lo
 /* The weapons armed actors hold (capture_held): Dreamcast departure, a card instead of OpenCE's attached weapon object, with no
  * bias (the gun sits at its own depth against the hand and body, docs/archive/graphics/IMPOSTORS.md held weapons). A card that is not resident (VRAM) is the
  * weapon's mesh instead (draw_weapon_mesh). */
-static uint32_t held_mesh_upto;   /* FIREFIGHT / OUTPOST (draw_cards): held_cards[0 .. this) are hands' weapons, always their real mesh (her boot 2026-10-27: no card, no sprite in a hand) */
+static uint32_t held_mesh_upto;   /* FIREFIGHT / OUTPOST (draw_cards): held_cards[0 .. this) are hands' weapons, always their real mesh (hardware boot 2026-10-27: no card, no sprite in a hand) */
 #define FF_HELD_MESH_REACH 60.0f   /* wu: a hand's weapon farther than this is not drawn (the old far sprite's reach, FFS_REACH) */
 static void draw_held_cards(uint32_t argb) {
     uint32_t actor_cards = held_count;
@@ -21814,9 +21812,9 @@ static void draw_cards(void) {
         ship_vfog_card = ship_vfog = 0;
         ship_fog_oargb = 0;
     }
-    if (firefight_mode) {   /* the weapons the actors, the bots and the third person player hold are the campaign's: their card, else their mesh (draw_held_cards; her boot 2026-10-26 on b2: "still don't see
-                             * the gun, ally/enemy use a weird sprite"); since her 2026-10-27 boot every hand's weapon is its real mesh (no card, no flat sprite; low geometry past
-                             * WEAPON_MESH_NEAR, none past FF_HELD_MESH_REACH). Every pickup lying on the ground is drawn as in the campaign (her boot feedback 2026-10-25): the ring's by draw_models (its card or its model), the drops of the
+    if (firefight_mode) {   /* the weapons the actors, the bots and the third person player hold are the campaign's: their card, else their mesh (draw_held_cards; hardware boot 2026-10-26 on b2: "still don't see
+                             * the gun, ally/enemy use a weird sprite"); since 2026-10-27 boot every hand's weapon is its real mesh (no card, no flat sprite; low geometry past
+                             * WEAPON_MESH_NEAR, none past FF_HELD_MESH_REACH). Every pickup lying on the ground is drawn as in the campaign (hardware boot feedback 2026-10-25): the ring's by draw_models (its card or its model), the drops of the
                              * dead and of the player by draw_held_cards' dropped-weapon loop. The loot list below feeds the floor glow and the light shaft that stays until the pickup is taken (draw_loot_beacons);
                              * a dropped weapon whose model is not in this host's pak (ff_loot model -1) is a flat default sprite, so no pickup is empty. */
         ff_loot_collect();
@@ -21833,7 +21831,7 @@ static void draw_cards(void) {
  * particle textures still upload lazily during play) and the atlases under CARD_VRAM_MAX. A model left without one keeps
  * the gameplay mesh rules. Required cutscene cards are validated at the existing loading boundary. */
 #define CARD_VRAM_RESERVE (768u * 1024u)
-/* NO GUN CARDS in the campaign (her decision 2026-10-27; gameplay and cutscenes): a weapon or grenade model (an armed actor's, weapons.bin's, a grenade's equipment) gets no
+/* NO GUN CARDS in the campaign (2026-10-27; gameplay and cutscenes): a weapon or grenade model (an armed actor's, weapons.bin's, a grenade's equipment) gets no
  * impostor atlas, so every held, carried, dropped and placed gun draws its real mesh (draw_weapon_mesh / draw_models: the low geometry past WEAPON_MESH_NEAR), as OpenCE
  * draws the weapon object (units.c:7675, objects.c:4126). OUTPOST / FIREFIGHT keep their rules. */
 static int campaign_gun_model(const model_t *m) {
@@ -21881,7 +21879,7 @@ static void motion_cards_prepare(void) {
 
 /* A card is asked for by a cutscene actor (REPRESENTATION 2 of this BSP) or a .pl placement (byte 29 == 2). The mesh is
  * still needed when another instance of the model keeps it: the card actors then draw cards and the mesh actors meshes. */
-/* Gameplay requests none (her ruling 2026-10-29): a placement card counts only in a cutscene. */
+/* Gameplay requests none (2026-10-29): a placement card counts only in a cutscene. */
 static int model_card_requested(const model_t *m) { return !m->machine && (m->cinematic_card_requested || (m->placement_card && cinema_mode)); }
 static int model_mesh_requested(const model_t *m) {
     return m->cinematic_mesh_requested || (m->placement_mesh && m->placement_card);
@@ -21903,11 +21901,11 @@ static impostor_card_state_t model_card_state(const model_t *m) {
     return s;
 }
 
-/* IMPOSTORS ARE DEPRECATED (her ruling 2026-10-29, supersedes the earlier editor-override exception): no impostor atlas, scripted clip atlas or card is read, uploaded or drawn.
+/* IMPOSTORS ARE DEPRECATED (2026-10-29, supersedes the earlier editor-override exception): no impostor atlas, scripted clip atlas or card is read, uploaded or drawn.
  * impostors.pak and campaign/scripted_impostors.pak are never opened (the build neither bakes nor stages them: tools/assets/build_map.py IMPOSTORS_DEPRECATED). A model that asks
  * for a card (a cutscene editor 'card' representation row, an old placement card) takes the path of a missing pak that already existed: card_fail NO_PAK, resolve_card_requests
  * degrades it to its mesh. XFAR cross-quads (cross_quads.pak) are another system and stay. Set to 0 only together with the build flag and a restage. DEPRECATED, nothing deleted.
- * CUTSCENE CARD ROWS (her ruling 2026-10-30, reverses the deprecation for baked scenes only: x10's bridge shot fell from 30 fps on b10 to ~19 when its card rows became meshes):
+ * CUTSCENE CARD ROWS (2026-10-30, reverses the deprecation for baked scenes only: x10's bridge shot fell from 30 fps on b10 to ~19 when its card rows became meshes):
  * in a baked scene (cinema_mode) load_cards reads cutscene_cards.pak (tools/assets/cutscene_cards.py: the full bake's atlases of exactly the models the scene's card rows ask
  * for, byte for byte) and load_motion_cards reads campaign/scripted_impostors.pak, as b10 did; gameplay, FIREFIGHT and OUTPOST stay card-free. A card row whose atlas is
  * missing or does not fit VRAM keeps its far mesh (card_far). */
@@ -21921,7 +21919,7 @@ static void load_cards(void) {
     uint32_t head[2], *table = NULL;
     uint16_t *uses = NULL;
     uint8_t *blob = NULL, *tex = NULL;
-    FILE *f = IMPOSTORS_DEPRECATED && !cinema_mode ? NULL : fopen(map_file(IMPOSTORS_DEPRECATED ? "cutscene_cards.pak" : "impostors.pak"), "rb");   /* DEPRECATED 2026-10-29 in gameplay; a baked scene reads its card rows' atlases (her ruling 2026-10-30) */
+    FILE *f = IMPOSTORS_DEPRECATED && !cinema_mode ? NULL : fopen(map_file(IMPOSTORS_DEPRECATED ? "cutscene_cards.pak" : "impostors.pak"), "rb");   /* DEPRECATED 2026-10-29 in gameplay; a baked scene reads its card rows' atlases (2026-10-30) */
     if (!f || !read_at(f, 0, head, 8) || memcmp(head, "DCIP", 4) || head[1] > 1024 ||
         !(table = malloc(head[1] * 12 + 4)) || !(uses = calloc(model_count, sizeof(uint16_t))) ||
         !(blob = malloc(IMPOSTOR_HEADER + IMPOSTOR_MAX_CELS * IMPOSTOR_CEL_BYTES)) ||
@@ -21939,9 +21937,9 @@ static void load_cards(void) {
         for (uint32_t i = 0; i < model_count; i++) {
             if (campaign_gun_model(&models[i])) continue;   /* NO GUN CARDS: its mesh */
             int requested = model_card_requested(&models[i]);
-            int held = 0;   /* no held weapon card either (her ruling 2026-10-29: cards only where she placed them in the map editor for a cutscene); the weapon is its mesh (draw_models 'the atlas is not resident') */
+            int held = 0;   /* no held weapon card either (2026-10-29: cards only where she placed them in the map editor for a cutscene); the weapon is its mesh (draw_models 'the atlas is not resident') */
             int far = models[i].far_card && !cinema_mode;      /* far scenery: the card stands in past the mesh reach */
-            int ship = 0;   /* no enemy ship far card: her ruling 2026-10-29 (c40 UPFAILS 'card vehicles wraith / ghost: VRAM below the card reserve'); the far tier is the far mesh. Supersedes the 2026-10-21 ruling */
+            int ship = 0;   /* no enemy ship far card: 2026-10-29 (c40 UPFAILS 'card vehicles wraith / ghost: VRAM below the card reserve'); the far tier is the far mesh. Supersedes the 2026-10-21 ruling */
             if ((requested || held || far || ship) && !models[i].card_tried &&
                 (pick < 0 || (held && !(models[pick].held_card && !models[pick].held_mesh && !cinema_mode)) ||
                  (held == (models[pick].held_card && !models[pick].held_mesh && !cinema_mode) && uses[i] > uses[pick]))) pick = (int)i;   /* held weapons and grenades before the scenery: they have no placement uses to rank by */
@@ -21958,7 +21956,7 @@ static void load_cards(void) {
             m->card_fail = IMPOSTOR_ATLAS_NO_ROW;
             continue;
         }
-        /* Far scenery is never drawn as a card (placement_may_card: the low LOD mesh to the far clip, the user's ruling 2026-10-19), so its atlas
+        /* Far scenery is never drawn as a card (placement_may_card: the low LOD mesh to the far clip, 2026-10-19), so its atlas
          * would only take VRAM (up to CARD_VRAM_MAX) and could push a requested card out. Keep the parsed header: cutoff0 feeds draw_models'
          * pixel cull through m->card. No atlas, card_mem stays NULL (every card draw gates on it), card_only is not set. */
         const int far_only = m->far_card && !model_card_requested(m) && !(m->held_card && !cinema_mode) && !m->enemy_ship;
@@ -22025,7 +22023,7 @@ done:
  * over budget degrades to the mesh (resolve_card_requests). */
 #define MOTION_CARD_RAM_MAX ram32_motion_card_ram_max((uint32_t)HW_MEMSIZE)   /* 256 KB stock, 1 MB on a 32 MB mod (ram32.h) */
 static void load_motion_cards(void) {
-    if (IMPOSTORS_DEPRECATED && !cinema_mode) return;   /* DEPRECATED 2026-10-29 outside a baked scene; a scene's clip cards load as in b10 (her ruling 2026-10-30) */
+    if (IMPOSTORS_DEPRECATED && !cinema_mode) return;   /* DEPRECATED 2026-10-29 outside a baked scene; a scene's clip cards load as in b10 (2026-10-30) */
     if (dbg_all_cards) return;   /* DEBUG DISABLE ALL CARDS */
     if (!cinema_mode) return;
     FILE *f = fopen(map_file("campaign/scripted_impostors.pak"), "rb");
@@ -22358,7 +22356,7 @@ static void skull_hand_draw(int arms, int translucent, const objlight_lighting_t
     draw_regions(sk, 0, translucent, 0);
 #if SERIAL_VERBOSE
     static uint8_t skull_hand_logged;
-    if (!skull_hand_logged && !translucent) {   /* once a boot: proves the draw (her b1: nothing showed) */
+    if (!skull_hand_logged && !translucent) {   /* once a boot: proves the draw (b1: nothing showed) */
         skull_hand_logged = 1;
         const float *e = draw_ctx.node[0].elem;
         printf("SKULL hand: arms %d grip %d scale %.3f view %.3f %.3f %.3f regions %u\n", arms, grip, (double)spl.scale, (double)e[9], (double)e[10], (double)e[11], (unsigned)sk->regions);
@@ -22366,7 +22364,7 @@ static void skull_hand_draw(int arms, int translucent, const objlight_lighting_t
 #endif
 }
 static void draw_viewmodel(int translucent) {
-    if (!translucent) fp_arms_tier = MODEL_TIER_PERFORMANCE;   /* F85 (her ruling 2026-10-31: 'you can't even really see his arms'): Halo's low hands at every preset; FRAME FAR's last drop is already taken */
+    if (!translucent) fp_arms_tier = MODEL_TIER_PERFORMANCE;   /* F85 (2026-10-31: 'you can't even really see his arms'): Halo's low hands at every preset; FRAME FAR's last drop is already taken */
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:672 render_update shows it only when the
      * director's perspective is first person, and the dead camera is neutral, camera/director.c:309-335) */
     if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || (scam.on && scam.have) || player_vehicle >= 0 || chasecam_busy(&chase_cam) || (firefight_mode && chase_view_on) || zoom_level >= 0)   /* FIREFIGHT's third person view shows the Chief, not his hands */
@@ -22580,7 +22578,7 @@ static void flashlight_aim_update(void) {
 
 /* A small additive impact splash makes the crosshair hit visible even when its BSP triangle's vertices all lie outside the
  * spotlight. The existing Halo muzzle-flash sheet supplies a soft falloff; depth testing keeps it on the floor, wall or ceiling.
- * This is a Dreamcast-only rasterisation aid, not a second OpenCE light. NOT DRAWN since the user's ruling 2026-10-20 (the yellow card on the wall
+ * This is a Dreamcast-only rasterisation aid, not a second OpenCE light. NOT DRAWN since 2026-10-20 (the yellow card on the wall
  * was ugly; only the light stays): the call in render_world is removed, the function is kept for reference. */
 static __attribute__((unused)) void draw_flashlight_aim(void) {
     if (!flash_aim.hit || flash.power <= 0.0f || verts_left <= 12 || !fx_sheet_ready(FX_SHEET_FLASH))
@@ -22707,14 +22705,14 @@ static uint32_t energy_shots_drawn, energy_verts_used, energy_drop_core, energy_
 /* One energy shot from head to tail (world points): the core at the CE half width core_wu (at least ENERGY_CORE_MIN_PX on the screen), the additive halo on the same
  * axis, and the tip glow at the head; base_rgb is the shot's colour (0xRRGGBB), the core is that colour mixed toward white. FIREFIGHT draws it FFB_SIZE_K wider
  * (src/ff_bullets.h). Gates and cost: src/energy_glow.h. */
-/* Plasma bolts (her ask 2026-10-29, a Halo: DCE departure): the pistol and rifle bolts are drawn PLASMA_BOLT_SIZE_K (55 %) of the CE size, blue, at PLASMA_BOLT_OPACITY (80 %; the
+/* Plasma bolts (2026-10-29, a Halo: DCE departure): the pistol and rifle bolts are drawn PLASMA_BOLT_SIZE_K (55 %) of the CE size, blue, at PLASMA_BOLT_OPACITY (80 %; the
  * glows are additive, so opacity is the colour scale) and roll: two small glows orbit the bolt's axis, a full turn every PLASMA_BOLT_SPIN_S. A fully charged pistol bolt (the guided
  * one) keeps its large size, blue, 80 %, rolling. energy_shot_k / energy_shot_spin are set by the bolt branch of draw_projectiles around its call; the needle leaves them at 1 / -1. */
-#define PLASMA_BOLT_SIZE_K 0.275f   /* her report 2026-10-30, "all of the bullets seem too big": half the 0.55 of 2026-10-29; the charged pistol bolt keeps the CE size */
+#define PLASMA_BOLT_SIZE_K 0.275f   /* hardware report 2026-10-30, "all of the bullets seem too big": half the 0.55 of 2026-10-29; the charged pistol bolt keeps the CE size */
 #define PLASMA_BOLT_OPACITY 0.8f
 #define PLASMA_BOLT_SPIN_S 0.3f
 #define PLASMA_BOLT_RGB565 0x3d9fu   /* the blue the bolt fallback colour has always been (58, 178, 255) */
-/* Only the handheld plasma pistol and rifle are her blue (her report 2026-10-30: the Covenant turret, Ghost and Banshee bolts took it too): every other bolt keeps its
+/* Only the handheld plasma pistol and rifle are her blue (hardware report 2026-10-30: the Covenant turret, Ghost and Banshee bolts took it too): every other bolt keeps its
  * projectile tag's light colour (export_weapons.py light_rgb565, OpenCE's). */
 static int bolt_is_handheld_plasma(unsigned def) {
     for (unsigned k = WPN_PLASMA_PISTOL; k <= WPN_PLASMA_RIFLE; k++)
@@ -22724,7 +22722,7 @@ static int bolt_is_handheld_plasma(unsigned def) {
         }
     return 0;
 }
-/* The Hunter's and the spec-ops grunt's fuel rod ball (her order 2026-11-04: drawn 2.5 x larger, with a trail). The Banshee's fuel rod (vehicles\banshee\banshee fuel rod, a bolt of the same
+/* The Hunter's and the spec-ops grunt's fuel rod ball (2026-11-04: drawn 2.5 x larger, with a trail). The Banshee's fuel rod (vehicles\banshee\banshee fuel rod, a bolt of the same
  * render class) is NOT: it is told apart by who fires it. A projectile def is a ground fuel rod when an actor variant's AI trigger fires it as a charge cycle (ai_fire.h
  * ai_fire_charge_ticks: one trigger, charging 37 ticks, rate 10; the plasma pistol's first trigger has rate 0 and is not one). Called a few times a frame: at most 40 variants. */
 /* ai_fire.h ai_fire_charge_ticks, the same test (that header's body is compiled into gameplay.c only; tests/test_fuel_fx.py pins the two to one text): the variant's rate 0 (the trigger held down)
@@ -22824,7 +22822,7 @@ static void draw_energy_trail_spec(const energy_trail_spec_t *sp, int slot, cons
 }
 static void draw_energy_trail(int slot, const gameplay_projectile_t *p, const float head[3], uint32_t base_rgb) { draw_energy_trail_spec(&ENERGY_SPEC_NEEDLE, slot, p, head, base_rgb); }
 
-/* The Banshee's wingtip ribbons (her order 2026-11-04). OpenCE: the vehicle's attachment `vehicles\banshee\banshee wingtip contrail` on the model's `wingtip` markers, scaled by function C
+/* The Banshee's wingtip ribbons (2026-11-04). OpenCE: the vehicle's attachment `vehicles\banshee\banshee wingtip contrail` on the model's `wingtip` markers, scaled by function C
  * (the tag's `wingtip contrail new` = _vehicle_function_boost, vehicles.c ~:598-775, src/vehsound.c VEHSND_VEH_BOOST; bounds 0.1 .. 0.3, clipped and normalised). The same trail module
  * as the fuel rod ball with ENERGY_SPEC_WING: 8 quads a wing, a history point every 8 ticks, the smoke widening 0.08 -> 0.175 wu and fading out. Level-local state per vehicle slot, 2 tips. */
 #define WING_SLOTS 3   /* Banshees with a ribbon at once (the most a map places is 2: b40; the 150 wu range holds the rest back; a fourth in range gets none): 3 x 2 x 120 B = 720 B of BSS */
@@ -22891,7 +22889,7 @@ static void draw_wing_ribbons(void) {
         }
         vehsnd_in_t in;
         vehsound_sample(t, v, &in);
-        /* #298 (her b6 boots: no contrails on any Banshee but the d40 intro's): vehsound_sample leaves in.thrust at 0 (a scene ship gets it from vehsound_sample_path and the sound state), so function C
+        /* #298 (b6 boots: no contrails on any Banshee but the d40 intro's): vehsound_sample leaves in.thrust at 0 (a scene ship gets it from vehsound_sample_path and the sound state), so function C
          * (vel / max x thrust, vehsound.c VEHSND_VEH_BOOST) was always negative and the gameplay ribbon never drew. The thrust: the pilot's forward control (OpenCE update_alien_fighter_physics_new reads the
          * driver's forward input), a path or AI ship without a driver: the forward share of its top speed (vs_derive_flight's throttle). HYPOTHESIS for the ramp: no trace of the thrust's easing yet, so the ribbon follows speed at once. */
         in.thrust = shz_fmaxf(shz_saturatef(v->throttle_i), in.kinematic && in.max_fwd > 0.0f ? shz_saturatef(in.vel_forward * shz_invf(in.max_fwd)) : 0.0f);
@@ -22912,7 +22910,7 @@ static void draw_wing_ribbons(void) {
     }
 }
 
-/* The Hunter's charge glow (her order 2026-11-04, energy_glow.h): a halo and a core at the cannon's muzzle while the trigger is held (ai_fire_t.held counts the charge cycle), drawn to
+/* The Hunter's charge glow (2026-11-04, energy_glow.h): a halo and a core at the cannon's muzzle while the trigger is held (ai_fire_t.held counts the charge cycle), drawn to
  * ENERGY_CHARGE_CULL_WU. The muzzle is the one the drawn body captured (held_muzzle.h) while it is fresh, else the ready-hands point (the body is a card or far). 8 vertices a Hunter. */
 static void draw_hunter_charge_glow(void) {
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
@@ -23164,7 +23162,7 @@ static void draw_sentinel_beams(void) {
     streak_min_px = old_min;
 }
 
-/* A baked scene's Banshees (F-CINE-BANSHEE-RIBBON, her ask 2026-11-05; DEPARTURE: no retail evidence the cutscene Banshee leaves the contrail, OpenCE gives it to every Banshee's tag attachments,
+/* A baked scene's Banshees (F-CINE-BANSHEE-RIBBON, 2026-11-05; DEPARTURE: no retail evidence the cutscene Banshee leaves the contrail, OpenCE gives it to every Banshee's tag attachments,
  * objects.c:3416-3514): the gameplay wingtip ribbon (draw_trail_quads, ENERGY_SPEC_WING) on a vehicle actor of the scene whose model has two `wingtip` markers. The gameplay boost (function C,
  * vehicles.c:598-775) has no input in a recorded flight, so src/cine_wing.h takes it from the speed of the wingtips over one scene tick. 64 vertices a Banshee, nothing resident; its state shares the gameplay ribbons' block (wing_mem), BSS +1 B (alignment). */
 static void draw_cine_wing_ribbons(void) {
@@ -23257,7 +23255,7 @@ static int lh_ring_ready(void) {
     }
     return lh_ring_state == 1;
 }
-static __attribute__((noinline)) int lh_live(void) { return campaign_mode && walk_mode && !cinema_mode; }   /* a10 too since her 2026-11-10 lift */
+static __attribute__((noinline)) int lh_live(void) { return campaign_mode && walk_mode && !cinema_mode; }   /* a10 too since 2026-11-10 lift */
 /* One source's halo about its corona (cx, cy, depth inv, half size r output pixels): the soft disc, and the ring when `ring`. level: the source's own, 0..1. */
 static void lh_halo(float cx, float cy, float inv, float r, const float rgb[3], float level, int ring) {
     if (!lh_live() || !(level > 0.0f) || lh_frame_n >= LH_FRAME_MAX || verts_left <= 8 + 8) return;
@@ -23281,7 +23279,7 @@ static void lh_halo(float cx, float cy, float inv, float r, const float rgb[3], 
     frame_triangles += 2;
 }
 #if !DCE_MULTIPLAYER
-/* #275 TORCH (the release look: her approval 2026-11-10, the demo disc; SH4DER-CORE sh4der_torch.h): while the flashlight is on, its beam's edge is a screen circle
+/* #275 TORCH (the release look: 2026-11-10, the demo disc; SH4DER-CORE sh4der_torch.h): while the flashlight is on, its beam's edge is a screen circle
  * (the beam starts at the eye, so the cone is a circle about the centre at every depth). The carve darkens outside it, the boost lights the core. Under EYE ADAPT;
  * paused too (it is part of the picture). Campaign only: the match has no flashlight. 306 vertices a frame, 4.9 KB of RAM, VRAM 0. */
 #define TORCH_Z 432.0f   /* the carve; the boost at + 0.25 */
@@ -23290,12 +23288,12 @@ static void torch_draw(void) {
     static uint8_t torch_ready;
     static sh4der_torch_vert_t torch_v[SH4DER_TORCH_VERTS];
     /* The carve by how dark the place is (the flashlight is a button since #276: on in daylight it must not darken the day): the baked light round the player
-     * (flash.lum_avg, already low-passed; not the frame, the carve would feed it), full up to 0.30, smoothly none at 0.80 (sh4der_torch_dark). Wide on purpose: her b6 saw the dark surround "0% of the time in the library", so the game's lum_avg there runs higher than the host estimate (c20 median 0.24); only real daylight is to stay uncarved. The row below gives the real value. #293 (her b6: after a room
+     * (flash.lum_avg, already low-passed; not the frame, the carve would feed it), full up to 0.30, smoothly none at 0.80 (sh4der_torch_dark). Wide on purpose: b6 saw the dark surround "0% of the time in the library", so the game's lum_avg there runs higher than the host estimate (c20 median 0.24); only real daylight is to stay uncarved. The row below gives the real value. #293 (b6: after a room
      * change the cone was gone and the whole room lit): the gate before started off at every light-on and held off between 0.12 and 0.22, so a room at 0.12 or more
      * never got the carve while the near add lit it all (Senior's proof); no switch now. The boost and the near add keep the power alone. */
     const float k = flash_active() ? shz_clampf(flash.power, 0.0f, 1.0f) : 0.0f;
     if (!(k > 0.0f)) return;
-    /* DEBUG > COMPARE > CARVE START / END (dev images, her ask: "a debug slider to decide the ranges"): the two ends, and the read-out for the rows' notes. A release
+    /* DEBUG > COMPARE > CARVE START / END (dev images,: "a debug slider to decide the ranges"): the two ends, and the read-out for the rows' notes. A release
      * image: the library's. The end is kept 0.05 over the start. */
     const float lo = menu_dev_image ? menu_carve_start_value() : SH4DER_TORCH_DARK_LO, hi = menu_dev_image ? shz_fmaxf(menu_carve_end_value(), lo + 0.05f) : SH4DER_TORCH_DARK_HI;
     const float dark = sh4der_torch_dark_range(flash.lum_avg, lo, hi);
@@ -23313,7 +23311,7 @@ static void torch_draw(void) {
      * boost with the near add. AMBER: the tint. REACH: the near add's reach (flashlight.h). */
     const float c2o = flashlight_look.cos2_outer, c2i = c2o + shz_invf(flashlight_look.inv_cos2);
     const float hot_u = SH4DER_TORCH_HOT_U * sh4der_torch_tan_of_cos2(c2i) * shz_invf(sh4der_torch_tan_of_cos2(c2o)) * (1.0f / 0.43185f);   /* 0.43185: tan 14 / tan 30 degrees, the release rows */
-    const float kb = shz_clampf(k * flashlight_look.strength * (1.0f / FLASHLIGHT_STRENGTH), 0.0f, 1.5f);   /* her order 2026-11-21 ("my torch is too bright, centre back down to 100 %"): the hot centre at the release strength is the library's 100 % (x1.0); it was x1.5 (strength 0.85 over the library's 0.425, clamped) from SPOT C. The POWER row moves it 25 to 150 %. The near add keeps flashlight_look.strength */
+    const float kb = shz_clampf(k * flashlight_look.strength * (1.0f / FLASHLIGHT_STRENGTH), 0.0f, 1.5f);   /* 2026-11-21 ("my torch is too bright, centre back down to 100 %"): the hot centre at the release strength is the library's 100 % (x1.0); it was x1.5 (strength 0.85 over the library's 0.425, clamped) from SPOT C. The POWER row moves it 25 to 150 %. The near add keeps flashlight_look.strength */
     const unsigned nb = sh4der_torch_boost_mesh_core(torch_v, scr_cx, scr_cy, rx, ry, kb, flashlight_look.tint_g, flashlight_look.tint_b, hot_u);
     sh4der_torch_draw(&torch_hdr[1], torch_v, nb, TORCH_Z + 0.25f);
     verts_left -= n + nb;
@@ -23340,7 +23338,7 @@ static void wedge_frame(int lamps) {
  * powered), `taillights` = `b in` = `vehicle b in` = jump = vehicle flag 3, the BRAKE flag (vehicles.c vehicle_export_function_values :604, vehicle.c VEH_F_BRAKE: the handbrake or
  * throttle against the speed). The flare's strength is rasterizer_lights.c :984-994: clamp((depth - far_fade) / (near_fade - far_fade)), headlights lens 3 / 6 wu, taillights lens
  * 4 / 50 wu, colours from the light tags (headlights white, taillights 1.0 / 0.09 / 0.11).
- * Halo: DCE DEPARTURE (b5, her order 2026-11-12): the headlights wait for the player's switch (vlamps_tick, below: no AUTO luminance rule any more), and their power is that switch's own
+ * Halo: DCE DEPARTURE (b5, 2026-11-12): the headlights wait for the player's switch (vlamps_tick, below: no AUTO luminance rule any more), and their power is that switch's own
  * ramp (OpenCE's 1/6 and 1/24 per tick, the same as the Chief's light). One additive glow quad each (4 vertices, the
  * flash sprite), no lens flare bitmap, no occlusion query (the PVR depth test hides what a wall covers), the `headlights light` spot of 12 wu is vehicle_headlights_frame (below). */
 #define VLIGHT_HEAD_NEAR 3.0f
@@ -23367,7 +23365,7 @@ static float vlight_strength(float depth, float near_fade, float far_fade) {
 #define VLIGHT_HALO_VERTS(rim) (3u * (rim) + 2u)   /* #177 R4: the core strip (rim) + the band strip (2 rim + 2) */
 static float vlight_feather = VLIGHT_FEATHER;   /* the disc's softness and rim points: VLIGHT_FEATHER / VLIGHT_RIM, the HEADLT / TAILLT knobs around a vehicle light (vlight_glow_row) */
 static unsigned vlight_rim = VLIGHT_RIM;
-static int vlight_flat;   /* the vehicle lights: the lamp colour edge to core (her ask 2026-10-30: the ramp's white-hot core hid the colour); the lift halos keep the ramp */
+static int vlight_flat;   /* the vehicle lights: the lamp colour edge to core (2026-10-30: the ramp's white-hot core hid the colour); the lift halos keep the ramp */
 static void vlight_halo(const float c[3], float radius, const float rgb[3], float level) {
     const unsigned rim = vlight_rim < 3u ? 3u : vlight_rim > VLIGHT_RIM_MAX ? VLIGHT_RIM_MAX : vlight_rim; /* no SH4ZAM equivalent: integer clamp */
     if (verts_left <= 12 + VLIGHT_HALO_VERTS(rim)) return;
@@ -23433,12 +23431,12 @@ static void vlight_glow_row(const vehicle_t *v, const vehicle_pose_t *vp, int ro
     to_camera(w, c);
     vlight_light_draw(c, way > 0.0f, power, rgb);
 }
-/* #177 (her rule 2026-11-08: the flare is bright only when the camera looks INTO the lamp; turned away, behind the car or blocked = dim, the light stays): the
+/* #177 (2026-11-08: the flare is bright only when the camera looks INTO the lamp; turned away, behind the car or blocked = dim, the light stays): the
  * flare's gain for one lamp row. The camera must sit in front of the lamp (dot of the lamp's forward with lamp-to-camera, full at 0.7, zero at 0.2) and see it
  * (coll_trace_vision from the lamp to the eye: the BSP only, one ray per lamp row in the cone). PORT (no OpenCE rule: OpenCE's flare has no view term). */
 #define VLAMP_VIEW_LO 0.2f   /* PORT: dot below this = no flare */
 #define VLAMP_VIEW_HI 0.7f   /* PORT: dot above this = full flare */
-#define VLAMP_REAR_FLOOR 0.40f   /* PORT (her order b5 2026-11-12: the flood lamp halos never fade to 0 seen from behind): the gain turned away or behind the car; a wall between still hides the lamp */
+#define VLAMP_REAR_FLOOR 0.40f   /* PORT (design rule b5 2026-11-12: the flood lamp halos never fade to 0 seen from behind): the gain turned away or behind the car; a wall between still hides the lamp */
 static int vlamp_world(const vehicle_t *v, const vehicle_pose_t *vp, int row, float w[3]) {
     float p[3];
     if (!vehicle_sound_marker(NULL, v->type, row, p)) return 0;
@@ -23457,7 +23455,7 @@ static float vlamp_view_gain(const vehicle_t *v, const vehicle_pose_t *vp, int r
     return shz_fmaxf(shz_fminf((k - VLAMP_VIEW_LO) * (1.0f / (VLAMP_VIEW_HI - VLAMP_VIEW_LO)), 1.0f), VLAMP_REAR_FLOOR);
 }
 #if !DCE_MULTIPLAYER
-/* #217 (her rule: a headlight's halo never fades out; Gouache: WEAK, turned away the soft disc only, dead on a white-hot core): a FRONT lamp row's halo, on top of the #177 flare.
+/* #217 (a headlight's halo never fades out; Gouache: WEAK, turned away the soft disc only, dead on a white-hot core): a FRONT lamp row's halo, on top of the #177 flare.
  * gain: vlamp_view_gain's (0 below its cone or behind a wall); at 0 one more ray finds whether a wall hides the lamp (turned away is not hidden). Level = power x
  * lh_head_level(gain) x lh_head_depth (to LH_HEAD_FAR_WU, past OpenCE's 6 wu). The white core: lh_head_white of the lamp's forward . to the eye, 4 vertices more, and #218's drive. */
 static uint32_t vlamp_marker_rows(const vehicle_t *v, int marker, float way);   /* below, with the lamp rows */
@@ -23543,7 +23541,7 @@ static float vlamp_level(const float w[3], float power, float lv) {
     if (c[2] <= near_z || c[2] >= FAR_Z) return 0.0f;
     return power * vlight_strength(c[2], VBEAM_NEAR, VBEAM_FAR) * lamp_knob(GH_LP_CAR_LV) * lv;
 }
-/* b5 (her order 2026-11-12: no AUTO flood lamps on the Warthog; the player switches them like the first-person flashlight). Halo: DCE DEPARTURE, an ADDITION by her ruling: OpenCE has no
+/* b5 (2026-11-12: no AUTO flood lamps on the Warthog; the player switches them like the first-person flashlight). Halo: DCE DEPARTURE, an ADDITION by: OpenCE has no
  * light button on a vehicle (units.c:1131-1151 unit_export_function_values: the Warthog's `headlights` = `a in` = driver seat power, seat_power[0], so they burn whenever the driver sits;
  * units.c:6100-6133 the seat power ramps with the powered seat's powerup / powerdown time), and its integrated light cannot be switched while seated (units.c:6196-6259 needs no parent object,
  * flashlight.h flashlight_unit_tick `seated`). Here ACT_FLASHLIGHT, the Chief's light's own press (level.c chief_light_toggle: Q on the keyboard, the pad's own binding per scheme), flips the
@@ -23563,7 +23561,7 @@ static int vlamps_tick(int toggle) {
     }
     return clicked;
 }
-/* #198 (her b9: the brake lights were stiff sticks; Gouache PASS the trail; Halo: DCE DEPARTURE, OpenCE has only the two red flares on the brake flag): while braking, each
+/* #198 (b9: the brake lights were stiff sticks; Gouache PASS the trail; Halo: DCE DEPARTURE, OpenCE has only the two red flares on the brake flag): while braking, each
  * rear lamp leaves a short trail of where it was: its world point each gameplay tick (VTRAIL_POINTS, about 0.3 s with the live point), drawn newest to oldest as streak quads
  * (draw_streak: the FLASH blob, additive) that fade and narrow; it bends with the path and is nothing when the Warthog stands (the flare dots stay, vlight_glow). Up to
  * VTRAIL_SLOTS braking vehicles at once (a slot is taken on the brake, freed off it); bss VTRAIL_SLOTS x (2 x VTRAIL_POINTS x 12 + 8) B. PORT values. */
@@ -23624,7 +23622,7 @@ static void vtail_streaks(const vehicle_t *v, const vehicle_pose_t *vp, int mark
         }
     }
 }
-/* #177 (her order 2026-11-15): the ground pool is gone (one additive quad on the floor ahead of the lamps, 2026-11-08 .. b2: "the card we draw on the ground"). What
+/* #177 (2026-11-15): the ground pool is gone (one additive quad on the floor ahead of the lamps, 2026-11-08 .. b2: "the card we draw on the ground"). What
  * lights the ground is the spots themselves (vehicle_headlights_frame, OpenCE's `headlights light`), per vertex, on every preset, with the WEDGE round them (wedge_chunk). */
 static void draw_vehicle_lights(void) {
     vtrails_sweep();   /* #198: first, so no early return keeps a dead slot */
@@ -23704,7 +23702,7 @@ static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {
     return n;
 }
 
-/* A50 AND D20 GRAVITY LIFT, NO PARTICLES (Halo: DCE DEPARTURE; her decision 2026-10-29 swapped the sprites for halos, her order 2026-12-07 removed the halos too, perf):
+/* A50 AND D20 GRAVITY LIFT, NO PARTICLES (Halo: DCE DEPARTURE; 2026-10-29 swapped the sprites for halos, 2026-12-07 removed the halos too, perf):
  * OpenCE's levels\a50\devices\grav_lift_particles (d20 places it too) emits ~150 live additive screen facing sprites (30 an event, life 5 s, radius 0.6-0.7 wu):
  * translucent fill the PVR pays up close (docs/PERF_NOTES.md "Particle fill budget"). The port draws only the lift's energy column (the BSP material); its emitter is
  * never run (att_update skips every emitter of the lift's model, lift_model_find), so the particle pool keeps its slots. */
@@ -23782,12 +23780,12 @@ static void mp_lift_fx_draw(void) {
  * :1148-1155 the radius (lo + (hi - lo) x light scale, x depth when "not scaled by distance"), :1183 widget_draw_sprite3d at the corona, colour = the light's colour (the tint when set).
  * Halo: DCE DEPARTURES: (1) one round additive glow (the flash sprite, 4 vertices) instead of the lens flare bitmap and the corona rotation; reflection 0 only; (2) no occlusion query: the PVR
  * depth test hides what a wall covers, with no smoothing over frames; (3) the nearest LENS_FLARE_FRAME_MAX a frame, within the lens far fade (or LENS_FLARE_REACH when it has none); (4) campaign
- * gameplay only, never in a cutscene (her order 2026-10-30: x10 stays as it was), and not with PARTICLES off (matfx_tier 0). Costs 4 vertices a flare. */
+ * gameplay only, never in a cutscene (2026-10-30: x10 stays as it was), and not with PARTICLES off (matfx_tier 0). Costs 4 vertices a flare. */
 #define LENS_FLARE_FRAME_MAX 8
 #define LENS_FLARE_REACH 60.0f
 #define LENS_FLARE_LIFT 0.03f      /* PORT: wu toward the camera, so the glow is not buried in the lamp's own housing */
 #define LENS_FLARE_MIN_PX 2.0f     /* PORT: the smallest half size in output pixels (the alert light's 0.2 wu is 1 px at 30 wu) */
-#define LAMP_CORE_SIZE 0.30f       /* #253: a turning lamp's white core, this share of the glow's half size (Gouache 2026-11-10: start at 30 %, 45 % risks a white disc with a red rim; raise only if her boot shows the core lost) */
+#define LAMP_CORE_SIZE 0.30f       /* #253: a turning lamp's white core, this share of the glow's half size (Gouache 2026-11-10: start at 30 %, 45 % risks a white disc with a red rim; raise only if hardware boot shows the core lost) */
 
 /* a30 beam emitter (#171, F-A30-BEAM-FLARE; Lead ruling 2026-11-08, v3'). OpenCE cycles the emitter (machine type 2, pose_device's note): the lens flare of the beam light at the
  * 'beam flare' marker (export_dynamic_lights.py BEAM_FLARE_MARKER) rides up with node 1 (beam_lights_follow) and fades with the beam (beam_flare_fade); it has no flare reach.
@@ -23896,7 +23894,7 @@ static void draw_lens_flares(void) {
         const float bl = b * lamp_knob(GH_LP_FLARE_LV), bs = bl > 1.0f ? 1.0f : bl;
         const uint32_t argb = 0xff000000u | (uint32_t)(shz_clampf(fr.rgb[0] * bs, 0.0f, 1.0f) * 255.0f) << 16 | (uint32_t)(shz_clampf(fr.rgb[1] * bs, 0.0f, 1.0f) * 255.0f) << 8 | (uint32_t)(shz_clampf(fr.rgb[2] * bs, 0.0f, 1.0f) * 255.0f);
         emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, r, argb);
-        if (!DCE_MULTIPLAYER && (dyn_set.lights[f->light].flags & DYNLIGHT_F_PORT_RIDES) && f->scale_fn == 2 && verts_left > 8) {   /* #253 (her PC shots: "the light is in the CENTRE and is HOT with a red glow"): the flare of a light that rides
+        if (!DCE_MULTIPLAYER && (dyn_set.lights[f->light].flags & DYNLIGHT_F_PORT_RIDES) && f->scale_fn == 2 && verts_left > 8) {   /* #253 (host PC shots: "the light is in the CENTRE and is HOT with a red glow"): the flare of a light that rides
                                                                                              * its machine's node AND scales by light-to-camera (the alert lamp; not a door's lock light, scale 0)
                                                                                              * gets a white core inside the red glow, as bright as the flare is squared, so it flashes when the lamp
                                                                                              * points at the eye. PORT: the lens flare bitmap (flares_generic) and its rotation are still not drawn. */
@@ -23911,7 +23909,7 @@ static void draw_lens_flares(void) {
 }
 
 #if !DCE_MULTIPLAYER
-/* #194c a30 beam (her b5 order 2026-11-09: "a bright white hot core that goes up into infinity with a lens flare at the hotspot"; Gouache PASS sheet_core B, full cyan,
+/* #194c a30 beam (b5 order 2026-11-09: "a bright white hot core that goes up into infinity with a lens flare at the hotspot"; Gouache PASS sheet_core B, full cyan,
  * the surge, the flare without vertical arms; Lead: no distance gate at any setting). Halo: DCE DEPARTURE: OpenCE draws only the beam mesh (sotr beam, map0 x map1 added,
  * fade when parallel) and its flare rides node 1; the white core is not in the tags (Parity: Xbox white = additive saturation, a hypothesis). Every frame of play, every
  * beam: from the hotspot (marker 'beam flare' at the cycle's start pose) BEAM_CORE_UP_WU up the model's z axis, perspective thins it to a point. Two flat quads of the
@@ -23924,32 +23922,32 @@ static void draw_lens_flares(void) {
 #define BEAM_HALO_HALF_WU 1.83f
 #define BEAM_CORE_MIN_PX 1.5f        /* far away: still a 3 px line (Gouache #194d) */
 #define BEAM_HALO_MIN_PX 2.5f
-#define BEAM_HALO_MAX_PX 46.0f       /* #194d Gouache: half the glow's width at her b6 ground camera (~93 px at ~9 wu), the core line uncapped */
-#define BEAM_TIP_RGB 0x59b0ffu       /* the tip glow / rings: (0.35, 0.69, 1.0), hue 209 (b8, her b7 'a bit more blue instead of green'; b7 0x59d9ff hue 194; OpenCE ligh 'beam' bounds hue 193-201) */
+#define BEAM_HALO_MAX_PX 46.0f       /* #194d Gouache: half the glow's width at b6 ground camera (~93 px at ~9 wu), the core line uncapped */
+#define BEAM_TIP_RGB 0x59b0ffu       /* the tip glow / rings: (0.35, 0.69, 1.0), hue 209 (b8, b7 'a bit more blue instead of green'; b7 0x59d9ff hue 194; OpenCE ligh 'beam' bounds hue 193-201) */
 #define BEAM_HALO_RGB 0x2d5880u      /* 0.5 x BEAM_TIP_RGB (b7 0x2d6c80) */
-/* #194d (her b6 verdict: "it doesn't actually fire up ... It should fire every 15 seconds like real Halo OpenCE does it"; Gouache PASS A sheet_fire, replaces the b6 x1.2
+/* #194d (b6 verdict: "it doesn't actually fire up ... It should fire every 15 seconds like real Halo OpenCE does it"; Gouache PASS A sheet_fire, replaces the b6 x1.2
  * surge). OpenCE: the mesh (176 -> 355 wu long) rides node 1 up 1,089 wu over the 15 s cycle (72.6 wu/s) and snaps back to the emitter at the wrap. Halo: DCE DEPARTURE
- * (her ask): at the wrap a hot head runs up the core from the hotspot in BEAM_FIRE_S (exponential: fast out of sight), the column lit behind it fades out over
- * BEAM_TAIL_S, a flash where the head ends (BEAM_TOP_*), the head's flare x BEAM_FIRE_FLARE_K at the shot, the tip glow always on (OpenCE); between shots no core (her pick B: "no column between"). The
- * head never shrinks under BEAM_HEAD_MIN_PX (her b6: the fine glint did not show from the ground). Tip glow 12 vertices always (b6: 8 + 8 streak), column 8 while lit (to ~7.5 s), head 8 for 1.3 s. */
+ * : at the wrap a hot head runs up the core from the hotspot in BEAM_FIRE_S (exponential: fast out of sight), the column lit behind it fades out over
+ * BEAM_TAIL_S, a flash where the head ends (BEAM_TOP_*), the head's flare x BEAM_FIRE_FLARE_K at the shot, the tip glow always on (OpenCE); between shots no core (pick B: "no column between"). The
+ * head never shrinks under BEAM_HEAD_MIN_PX (b6: the fine glint did not show from the ground). Tip glow 12 vertices always (b6: 8 + 8 streak), column 8 while lit (to ~7.5 s), head 8 for 1.3 s. */
 #define BEAM_CYCLE_S 15.0f            /* the device's wrap (OpenCE machine position 0 -> 1) */
 #define BEAM_FIRE_S 1.0f              /* the head: hotspot to BEAM_CORE_UP_WU */
 #define BEAM_FIRE_CURVE 6.0f          /* its height x (e^(6 t) - 1) / (e^6 - 1): ~50 wu at 0.3 s, ~650 wu at 0.7 s */
 #define BEAM_FIRE_E 403.428793f       /* e^BEAM_FIRE_CURVE */
 #define BEAM_HOLD_S 0.2f              /* the column at full after the head (Gouache) */
 #define BEAM_TAIL_S 1.5f              /* then its fade (Gouache yes) */
-#define BEAM_DIM 0.0f                 /* the core between shots: none (her pick B) */
+#define BEAM_DIM 0.0f                 /* the core between shots: none (pick B) */
 #define BEAM_LIT_MIN (1.0f / 128.0f)  /* under this the column is not drawn (8 vertices saved) */
 #define BEAM_TOP_S 0.3f               /* the flash where the head ends: 1 at BEAM_FIRE_S, gone 0.3 s later */
 #define BEAM_TOP_PX 28.0f             /* its half size (640 pixels) */
 #define BEAM_FIRE_FLARE_K 1.5f        /* the base flare at the shot (Gouache: x1.5, not x2) */
 #define BEAM_FIRE_FLARE_S 0.4f        /* its fall time constant */
 #define BEAM_HEAD_WU 2.9f             /* the head's glow half size (Gouache: 20 % under the mock's) */
-#define BEAM_HEAD_MIN_PX 14.0f        /* her b6: reads from the ground (was a 1-3 px glint at the core's width) */
+#define BEAM_HEAD_MIN_PX 14.0f        /* b6: reads from the ground (was a 1-3 px glint at the core's width) */
 #define BEAM_FLARE_PX 60.0f          /* the tip glow (Gouache: 60 px at 640 OK; R7 cap 160) */
 #define BEAM_TIP_CORE (1.0f / 3.0f)  /* #194d Gouache: the white core a third of the tip glow, cyan outside (b6: a near white disc) */
 #define BEAM_TIP_CYAN_K 0.8f
-/* A30 CUT 2 (#509, her yes 2026-12-05 'prune the frame killers', Gouache OK): the tip's faint outer ring (BEAM_TIP_RING_K 0.25, a 192 px quad every frame) is gone, and the shot's
+/* A30 CUT 2 (#509, 2026-12-05 'prune the frame killers', Gouache OK): the tip's faint outer ring (BEAM_TIP_RING_K 0.25, a 192 px quad every frame) is gone, and the shot's
  * ring stops at BEAM_RING_MAX_PX half size (was 1.6 x the 160 px cap: a 512 px quad for 1.3 s each 15 s). The cyan glow and the white cores are as before. */
 #define BEAM_RING_MAX_PX 96.0f
 #define BEAM_FLARE_LIFT_WU 1.0f      /* toward the camera: out of the emitter's tip / the column's core */
@@ -24036,7 +24034,7 @@ static __attribute__((noinline)) void beam_core_draw(void) {
         const float k = running ? shz_lerpf(BEAM_FIRE_FLARE_K, 1.0f, x) : 1.0f - (tau - BEAM_FIRE_S) * (1.0f / BEAM_TOP_S);   /* x1.5 at the shot; the end flash fades */
         if (k <= 0.0f || mc[2] < near_z + BEAM_FLARE_LIFT_WU) continue;
         /* the shot's flare rides the head (OpenCE puts the beam's light and flare on the column top, node 1): white-hot glow + cyan ring, never under BEAM_HEAD_MIN_PX
-         * (her b6: the glint did not show from the ground) */
+         * (b6: the glint did not show from the ground) */
         screen_pt_t m;
         beam_project(mc, &m);
         const float inv = shz_fmaxf(shz_invf_fsrra(mc[2] - BEAM_FLARE_LIFT_WU), vmin);
@@ -24103,8 +24101,8 @@ static void monitor_eyes_draw(void) {
 #endif
 
 /* FIREFIGHT only (Halo: DCE DEPARTURE, src/ff_beacon.h): a light shaft, a pulsing glow at its base and a spark rising along it on every pickup within FFL_REACH, coloured by kind, so
- * the wave's drops and the wave-end loot are found across the arena (as before, until the pickup is taken: her ruling 2026-10-25, "leave the spires up"). Additive streaks through draw_streak (3 quads a pickup);
- * at most FFL_MAX, only while the frame has vertices to spare. NEW, her boot feedback: ONE flat coloured glow on the floor under every pickup (draw_floor_glow, FFL_FLOOR_MAX of them, 4 vertices each). */
+ * the wave's drops and the wave-end loot are found across the arena (as before, until the pickup is taken: 2026-10-25, "leave the spires up"). Additive streaks through draw_streak (3 quads a pickup);
+ * at most FFL_MAX, only while the frame has vertices to spare. NEW, hardware boot feedback: ONE flat coloured glow on the floor under every pickup (draw_floor_glow, FFL_FLOOR_MAX of them, 4 vertices each). */
 static void draw_loot_beacons(void) {
     if (!firefight_mode || verts_left <= FFL_VERTS) return;
     const float old_min = streak_min_px;
@@ -24181,7 +24179,7 @@ static void draw_projectiles(void) {
         for (int k = 0; k < 3; k++) head[k] = shz_lerpf(p->prev[k], p->pos[k], frac);
         float speed = shz_sqrtf(shz_mag_sqr3f(p->vel[0], p->vel[1], p->vel[2]));
         float campaign_tail = ffb_campaign_tail(speed);   /* up to a bit under one world unit of streak (FIREFIGHT: twice that) */
-        if (!firefight_mode) {   /* contrail_tail.h: the Scorpion shell's contrail ribbon is tens of wu in OpenCE (plasma bolts: no tail since her ruling 2026-10-30, below) */
+        if (!firefight_mode) {   /* contrail_tail.h: the Scorpion shell's contrail ribbon is tens of wu in OpenCE (plasma bolts: no tail since 2026-10-30, below) */
             if (d->render_class == WPN_RENDER_TRACER && d->contrail_tag != WPN_NONE) {
                 static struct { uint32_t serial, tick; } born[GP_MAX_PROJECTILES];   /* the ribbon starts where the shot did: never behind the muzzle (a tail past the eye clips at the near plane and streaks across the screen) */
                 if (born[i].serial != p->serial + 1u) { born[i].serial = p->serial + 1u; born[i].tick = gameplay.tick; }
@@ -24191,7 +24189,7 @@ static void draw_projectiles(void) {
                 if (campaign_tail > flown) campaign_tail = flown > old_tail ? flown : old_tail;
             }
         }
-        /* Her ruling 2026-10-30, "No tail. Unnecessary on Dreamcast. Only the needler needs it": a plasma bolt (the pistol's charged one, the rifle's, the Banshee's, the Ghost's, a turret's) is a glowing head only:
+        /* 2026-10-30, "No tail. Unnecessary on Dreamcast. Only the needler needs it": a plasma bolt (the pistol's charged one, the rifle's, the Banshee's, the Ghost's, a turret's) is a glowing head only:
          * the campaign collapses its tail onto the head, so draw_energy_shot draws the end-on round glow. The needle, the shell, the mortar and FIREFIGHT's flat streak (ffb_tail_scale) are unchanged. */
         const int head_only = !firefight_mode && d->render_class == WPN_RENDER_BOLT;
         float tail_length = speed > 1.0e-4f ? (firefight_mode ? ffb_tail_scale(campaign_tail) : campaign_tail) / speed : 0.0f;
@@ -24203,7 +24201,7 @@ static void draw_projectiles(void) {
         } else if (d->render_class == WPN_RENDER_BOLT) {   /* plasma bolts: the exported light colour, the charged bolt larger; the shared energy shot (src/energy_glow.h) */
             size = d->guided_rad_per_tick > 0.0f ? 0.07f : (d->vf < d->v0 ? 0.035f : 0.028f) * PLASMA_BOLT_SIZE_K;   /* a charged pistol bolt (guided) keeps the CE size */
             const uint32_t before = verts_left;
-            const int fuel = fuel_rod_ground_def(p->def);   /* her order 2026-11-04: the ground fuel rod ball 2.5 x, floors 2.5 x, with a trail (not the Banshee's) */
+            const int fuel = fuel_rod_ground_def(p->def);   /* 2026-11-04: the ground fuel rod ball 2.5 x, floors 2.5 x, with a trail (not the Banshee's) */
             if (fuel) { size *= ENERGY_FUEL_BALL_K; energy_shot_core_min = ENERGY_FUEL_CORE_MIN_PX; energy_shot_halo_min = ENERGY_FUEL_HALO_MIN_PX; }
             energy_shot_k = PLASMA_BOLT_OPACITY;
             energy_shot_spin = shz_fmodf(((float)gameplay.tick + frac + (float)i * 0.37f) * (1.0f / 30.0f) * (6.2831853f / PLASMA_BOLT_SPIN_S), 6.2831853f);   /* wrapped: -mfsca's ftrc overflows past ~3.8 h */
@@ -24342,7 +24340,7 @@ static uint32_t att_cine_obj[ATT_CINE];
 static void att_part(void *user, const fx_emitter_t *src, const fx_part_t *part, const float pos[3], const float r[9]);
 static void att_effect_start(uint32_t tag, const float pos[3], float yaw_, float pitch_);
 static int att_tier = 1;                /* PARTICLES index (video_apply_options) */
-static const uint8_t att_cap_by_tier[4] = { 4, 8, 6, 255 };           /* emitters run at once, by PARTICLES index: 32, 64, 96 (Balanced: 16 before the settings diet, her order 2026-11-15), 256 (all visible) */
+static const uint8_t att_cap_by_tier[4] = { 4, 8, 6, 255 };           /* emitters run at once, by PARTICLES index: 32, 64, 96 (Balanced: 16 before the settings diet, 2026-11-15), 256 (all visible) */
 static const float att_rate_by_tier[4] = { 0.5f, 0.75f, 1.0f, 1.0f };   /* creation rate / count scale (Xtreme and Fidelity: the tag's) */
 static const float att_reach_by_tier[4] = { 15.0f, 25.0f, 19.7f, 0.0f };   /* wu; 0: the far clip. Index 2 (Balanced): 19.7 wu = 60 m (40 wu = 122 m before the settings diet) */
 #define ATT_PICK_MAX 32
@@ -24588,7 +24586,7 @@ static void att_cinematic(float dt, float rate, uint32_t ticks) {
         const cinematic_actor_t *actor = &fr->actors[i - static_placement_count];
         if (actor->no_emitter) continue;   /* its OWN object tag has no pctl / effe attachment (objects.c:3416-3514 attachments_new runs the object's own tag): a weapon in a hand, a rifle weapon, a scenery shotgun share the scenery rifle's MODEL, not its looping `fire bullet` (F-CINE-HELD-FIRE) */
         const uint32_t object = actor->object_index, tag = models[pl->model].tag;
-        const int dev = cinema_devices && object < DEVICE_NAMES && devices.dev[object].valid ? (int)object : -1;   /* #96: a machine of the scene (a10 too since her 2026-11-10 lift) */
+        const int dev = cinema_devices && object < DEVICE_NAMES && devices.dev[object].valid ? (int)object : -1;   /* #96: a machine of the scene (a10 too since 2026-11-10 lift) */
         for (uint32_t d = 0; d < att_insts; d++) {
             const fx_inst_def_t *def = &att_set.insts[d];
             if (def->owner_kind != 4 || def->owner_model != tag) continue;
@@ -24658,7 +24656,7 @@ static void att_update(float dt) {
             }
         }
         if (!alive) { att_running[i] = 0; continue; }   /* gone: it starts afresh when the object exists again (attachments_new) */
-        if (i < att_insts && att_owner[i] >= 0 && placements[att_owner[i]].model == (uint16_t)lift_model_find() && lift_model_find() >= 0) { att_running[i] = 0; continue; }   /* a50 / d20 lift: no particles (her order 2026-12-07) */
+        if (i < att_insts && att_owner[i] >= 0 && placements[att_owner[i]].model == (uint16_t)lift_model_find() && lift_model_find() >= 0) { att_running[i] = 0; continue; }   /* a50 / d20 lift: no particles (2026-12-07) */
         const int c = att_cluster[i];
         if (c < 0 || !(vis_bits[c >> 5] >> (c & 31) & 1u)) { att_cull_cluster++; continue; }
         float at[3];
@@ -24680,7 +24678,7 @@ static void att_update(float dt) {
     for (unsigned k = 0; k < picked; k++) { att_run(pick[k], dt, att_rate_by_tier[tier], ticks); att_ran++; }
 }
 
-/* PARTICLE FILL BUDGET (her b10 boot 2026-10-29, a50: choppy looking at the pad teleporter beam, DYNAMIC sliders do nothing). The beam is a50's grav_lift_particles device
+/* PARTICLE FILL BUDGET (b10 boot 2026-10-29, a50: choppy looking at the pad teleporter beam, DYNAMIC sliders do nothing). The beam is a50's grav_lift_particles device
  * (an effe attachment: 30 additive screen facing sprites a second, life 5 s, radius 0.6-0.7 wu, so about 150 live at once and each 1.3 wu wide: close to the beam that is 100 px
  * squares overlapping 5-6 screens deep). The cost is the PVR's translucent fill, not vertices (150 x 4), so neither the draw distance nor OBJECT DETAIL moves it and the
  * PARTICLES tier only scales the count. OpenCE draws them all (render_particles.c cuts only the SMALL ones: `fade end size`, fx_particle_lod_cutoff). Halo: DCE DEPARTURE for the
@@ -24865,7 +24863,7 @@ static void draw_decals(void) {
     fx_sprite_uv(FX_SHEET_DECAL, 0, uvs[0]);
     fx_sprite_uv(FX_SHEET_SMOKE, 0, uvs[1]);
     /* F-DECAL-EDGE: both cells half a texel in (the scorch / bullet burn cell 0,0,.5,.5 read its neighbour at .5 and the wrap at 0; the blood's smoke cell the same,
-     * her line showed on bullets and blasts): the decal quads only, fx_sprite_uv and every particle keep the full cell */
+     * the line showed on bullets and blasts): the decal quads only, fx_sprite_uv and every particle keep the full cell */
     scorch_uv_inset(uvs[0], fx_sheet_wh[FX_SHEET_DECAL][0], fx_sheet_wh[FX_SHEET_DECAL][1]);
     scorch_uv_inset(uvs[1], fx_sheet_wh[FX_SHEET_SMOKE][0], fx_sheet_wh[FX_SHEET_SMOKE][1]);
     int hdr_sent = -1;   /* the header in the list: -1 none, 0 the scorch's, 1 the blood's */
@@ -25239,7 +25237,7 @@ static void blast_floors_draw(void) {
 #endif
 /* #470 (her idea 2026-11-23): a wide additive quad on the floor under the PLAYER while the weapon fires, because a floor of huge triangles takes the vertex light of the muzzle at its corners only. The quad
  * is the muzzle light's own colour x MUZZLE_FLOOR_LEVEL, 2 x its radius wide, on the shot's tick and the next (the light's own lifetime), found by ONE trace a tick. Per quality preset one byte of
- * muzzle_floor_by_preset (level.c video_apply_options): Performance 1, Balanced 1, Fidelity 0, Xtreme 0, a custom mix 1 (her call: flip a byte). VRAM 0 (the sun texture), RAM +60 B. */
+ * muzzle_floor_by_preset (level.c video_apply_options): Performance 1, Balanced 1, Fidelity 0, Xtreme 0, a custom mix 1 (flip a byte). VRAM 0 (the sun texture), RAM +60 B. */
 #define MUZZLE_FLOOR_LEVEL 0.35f
 static const uint8_t muzzle_floor_by_preset[VIDEO_PRESETS + 1] = { 1, 1, 0, 0, 1 };   /* VIDEO_PRESET_PERFORMANCE, DEFAULT (Balanced), FIDELITY, XTREME, CUSTOM */
 static int muzzle_floor_on;
@@ -25275,7 +25273,7 @@ static void fire_floor_draw(void) {
 }
 
 static void draw_plasma_floor(void) {
-    if (!campaign_mode || !walk_mode || cinema_mode || !coll_loaded()) return;   /* every PARTICLES value, Performance too (her order 2026-10-23: "hard to see Covenant fire without it"; was 128 and up) */
+    if (!campaign_mode || !walk_mode || cinema_mode || !coll_loaded()) return;   /* every PARTICLES value, Performance too (2026-10-23: "hard to see Covenant fire without it"; was 128 and up) */
     if (plasma_floor_tick != gameplay.tick) {
         plasma_floor_tick = gameplay.tick;
         int chosen[PLASMA_FLOOR_SLOTS]; float best[PLASMA_FLOOR_SLOTS];
@@ -25406,7 +25404,7 @@ static void shadow_colour(const objlight_lighting_t *L, int vehicle, float out[3
 static float shd_dark;   /* VERBOSE log: the darkness (OpenCE's 1 - brightness of the shadow colour, it needs more than 0.19) of the last caster that was too dim */
 static unsigned shd_why[6];   /* VERBOSE log: shadow_prepare calls, no lighting, intensity under 0.004 (a dim room), a zero size, no floor under the ray, prepared */
 /* FAIRY's extra layers of one character (shadow.h SHADOW_FOOT_LAYERS): its further lights' cones (fairy_capture's xlight / xweight) and, under a lamp, the room's own
- * light (a distant light: SHADOW_FOOT_LAYER_FAR), strongest first, at most SHADOW_FOOT_LIGHTS - 1. No merge (her ruling 2026-10-27, the whole game: "it's jarring when
+ * light (a distant light: SHADOW_FOOT_LAYER_FAR), strongest first, at most SHADOW_FOOT_LIGHTS - 1. No merge (2026-10-27, the whole game: "it's jarring when
  * they disappear"): two lights whose cones overlap both cast one; it was dropped within 15 degrees of a kept cone (shadow_foot_layer_distinct, which the library keeps).
  * v: a position (positional) or the light's travel direction. Returns the count, up to SHADOW_FOOT_LAYERS. */
 typedef struct { float v[3], w; uint8_t positional; } fairy_layer_t;
@@ -25448,7 +25446,7 @@ static void draw_shadows(void) {
     int hdr_sent = 0;   /* 1 the disc's header, 2 the box's, 3 the foot cone's */
     unsigned fairy_rank = 0;   /* FAIRY: characters so far, nearest first (the queue's order) */
     unsigned fairy_extra_quads = 0;   /* the extra layers' cones so far (SHADOW_FOOT_LAYER_FRAME a frame) */
-    for (uint32_t pass = 0; pass < 2; pass++)   /* the vehicles' boxes first (user 2026-10-23: always), so a crowd of characters cannot spend the vertex budget before them */
+    for (uint32_t pass = 0; pass < 2; pass++)   /* the vehicles' boxes first (2026-10-23: always), so a crowd of characters cannot spend the vertex budget before them */
     for (uint32_t i = 0; i < count && verts_left > 12; i++) {
         const shadow_queue_t *q = &shadow_queue[i];
         if (q->volume == 1) continue;   /* draw_shadow_volumes drew it as a caster prism */
@@ -25479,14 +25477,14 @@ static void draw_shadows(void) {
         const uint64_t ft = (show_stats == STATS_FOGGY && shadow_fairy == 2 && !box) ? timer_us_gettime64() : 0;
         const placement_light_t *P = shadow_prepare(fig_f ? &cone_q : q, &sc, &L, &intensity);
         if (!P) { foggy_lap(&foggy_floor_us, ft); continue; }
-        if (q->volume == 2) {   /* a volume hero keeps a wider, fainter blob under the hard limbs: a soft rim on the floor (user 2026-10-21) */
+        if (q->volume == 2) {   /* a volume hero keeps a wider, fainter blob under the hard limbs: a soft rim on the floor (2026-10-21) */
             for (int a = 0; a < 3; a++) { sc.axis_x[a] *= HERO_BLOB_SCALE; sc.axis_y[a] *= HERO_BLOB_SCALE; }
             intensity *= HERO_BLOB_INTENSITY;
         } else if (soft_figure_of(q->placement)) {   /* a soft caster: the blob is its main floor shadow, wide and under the figure (shadow_prepare) */
             for (int a = 0; a < 3; a++) { sc.axis_x[a] *= SOFT_BLOB_SCALE; sc.axis_y[a] *= SOFT_BLOB_SCALE; }
             intensity *= SOFT_BLOB_INTENSITY;
         }
-        intensity *= SHADOW_FLOOR_STRENGTH;   /* every floor shadow at half its darkness (user 2026-10-24) */
+        intensity *= SHADOW_FLOOR_STRENGTH;   /* every floor shadow at half its darkness (2026-10-24) */
         if (fig_f) {   /* FAIRY: a cone per foot, on the plane of the caster's straight down ray, along the light at the foot */
             intensity *= cone_range;
             float colour[3];
@@ -25510,7 +25508,7 @@ static void draw_shadows(void) {
                 shadow_send_quad(quad, shadow_argb(colour, intensity * fade));
                 if (show_stats == STATS_FOGGY) foggy_cones++;   /* every value's cones (FAIRY too), not only the timed FOGGY HILL ones */
             }
-            {   /* the extra layers (user 2026-10-25): a fainter cone per further light, in that light's direction, the farther the fainter (shadow.h SHADOW_FOOT_LAYERS) */
+            {   /* the extra layers (2026-10-25): a fainter cone per further light, in that light's direction, the farther the fainter (shadow.h SHADOW_FOOT_LAYERS) */
                 const float ext = shadow_cone_layers && (fig_f->extra || fig_f->lit) ? shadow_foot_layer_range_fade(shz_sqrtf(q->dist2), reflection_zoom()) : 0.0f;   /* ITALIAN / OFF have no cones; every cone value has the layers (FOGGY HILL (LOW) since 2026-10-26) */
                 fairy_layer_t lay[SHADOW_FOOT_LAYERS];
                 const unsigned nl = ext > 0.0f ? fairy_layers(fig_f, L->shadow_dir, lay) : 0;
@@ -25594,9 +25592,9 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         const float hx = 0.5f * (m->hi[0] - m->lo[0]) * s, hy = 0.5f * (m->hi[1] - m->lo[1]) * s;
         shz_vec3_t diag = shz_vec3_init(m->hi[0] - m->lo[0], m->hi[1] - m->lo[1], m->hi[2] - m->lo[2]);
         sc.radius = 0.5f * shz_sqrtf(shz_vec3_dot(diag, diag)) * s;
-        /* Every caster, vehicles included (user ruling 2026-10-21, after the boot: "they should all be flat circular bloby things"), casts a ROUND
+        /* Every caster, vehicles included (2026-10-21, after the boot: "they should all be flat circular bloby things"), casts a ROUND
          * shadow on world axes, radius the geometric mean of its box's half extents (the bind pose box is wide across the arms, so the larger extent
-         * alone gave the oval). Direction: straight down (the user's ruling 2026-10-21, a departure from OpenCE's shadow vector which leans up to 45
+         * alone gave the oval). Direction: straight down (2026-10-21, a departure from OpenCE's shadow vector which leans up to 45
          * degrees from the room's light, object_lights.c:2392-2406), or that vector with OBJECT SHADOWS 16 CAST / 8 VOLUME / 16 VOLUME. */
         /* Vehicles since the user's next ruling the same day: the feathered box on the vehicle's own axes (shadow_box_texture), straight down.
          * A volume hero's blob (q->volume 2) also falls straight down, centred under the hard limbs ("centre it"). */
@@ -25767,7 +25765,7 @@ static void draw_shadow_volumes(void) {
         for (uint32_t j = 0; j < shadow_hero_count && !h; j++)
             if (shadow_heroes[j].placement == q->placement) h = &shadow_heroes[j];
         if (pass && (!h || h->prio != pass)) continue;
-        if (!h) continue;   /* round shadows only (user 2026-10-21): a mesh value has no caster prisms (user 2026-10-23), a vehicle its feathered box */
+        if (!h) continue;   /* round shadows only (2026-10-21): a mesh value has no caster prisms (2026-10-23), a vehicle its feathered box */
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
@@ -25787,7 +25785,7 @@ static void draw_shadow_volumes(void) {
             }
             fade = shz_saturatef((reach - P->fraction * reach) / ((SHADOW_REACH - SHADOW_FULL) * sc.radius));
             sv_frame_heroes += drew != 0;
-            q->volume = !drew || shadow_is_vehicle(q->placement) ? 0 : 1;   /* a vehicle keeps its box under the volume: the contact patch, drawn whatever the volume does (her original order: ALWAYS a shadow under a vehicle) */   /* a vehicle's volume replaces its box: the dropped hull covers the ground under it */   /* 2: draw_shadows adds the soft blob under the limbs (WORLD SERIES); 1: no disc (CALIBUR: the silhouette touches the feet on its own); 0 (past the frame's triangle budget, no mesh slot, a corner behind the near plane): FAIRY's cones / the round shadow */
+            q->volume = !drew || shadow_is_vehicle(q->placement) ? 0 : 1;   /* a vehicle keeps its box under the volume: the contact patch, drawn whatever the volume does (the original order: ALWAYS a shadow under a vehicle) */   /* a vehicle's volume replaces its box: the dropped hull covers the ground under it */   /* 2: draw_shadows adds the soft blob under the limbs (WORLD SERIES); 1: no disc (CALIBUR: the silhouette touches the feet on its own); 0 (past the frame's triangle budget, no mesh slot, a corner behind the near plane): FAIRY's cones / the round shadow */
         }
         if (drew && !have_target) {   /* the nearest caster drawn sets the one global factor */
             target = sv_shadow_scale(L->shadow_color, intensity * fade);
@@ -25835,7 +25833,7 @@ static void draw_model_detail(int heroes) {
 }
 
 /* The queued object detail (the Chief has none: baked into his maps, F-CHIEF-DETAIL-BAKE). The first person hands get no detail layer in play
- * (DEPARTURE, her order 2026-12-07, F-FP-ARMS-NO-DETAIL, perf: about FF_HANDS_TRIS triangles a frame). OpenCE draws their shader's detail stage in the one draw
+ * (DEPARTURE, 2026-12-07, F-FP-ARMS-NO-DETAIL, perf: about FF_HANDS_TRIS triangles a frame). OpenCE draws their shader's detail stage in the one draw
  * (render/render_objects.c:344-366 first_person_weapon_draw); the PVR has no second texture stage, so it would be a second transform and pass. */
 static void draw_hero_detail(void) {
     draw_model_detail(1);
@@ -26371,7 +26369,7 @@ static void draw_world_pt(void) {
  * after the world (depth tested against the beach). The reflection texture is the map's OWN sky dome (gsky: its parts and their textures, the clouds and the gradient as the sky draws them)
  * rendered once into a 256 x 256 upper-hemisphere paraboloid by the PVR (pvr_scene_begin_rtt, og_env_render, before the frame after the first water frame); until then, and when the map
  * has no dome, the bake from the sky tag's colours (ocean_env_bake). The DEBUG panel (the demo's controls: both triggers + D-pad down shows / hides it; while shown the D-pad is the
- * panel's: up / down a row, left / right the value, held repeats) tunes the look live, session only (ocean_params_t). Her b9 spec (2026-11-19): the shore foam layer (the textured flat
+ * panel's: up / down a row, left / right the value, held repeats) tunes the look live, session only (ocean_params_t). b9 spec (2026-11-19): the shore foam layer (the textured flat
  * translucent chunks at the sea level, Zanzibar's material 26) draws again over the water, only the untextured plane is skipped; the waves calm toward that layer (a distance field built
  * from its triangles at load, ocean_shore_*), the swells come in toward it and the ripples go out, every wave a field of the world point and the time (WAVE SCALE fixed). */
 static int og_state;                 /* 0 not tried, 1 on, 2 off (not Zanzibar, or no VRAM) */
@@ -26392,8 +26390,8 @@ static ocean_shore_t og_shore;
 static uint8_t *og_shore_buf;        /* OCEAN_SHORE_MAX_SIDE^2 B, gallery image only, kept for the session */
 static float og_mult = 1.0f;         /* the panel's step multiplier: 1 a tap, 4 after a 1.2 s hold, 20 after 2.5 s (the SEA LEVEL row's range is wide) */
 static unsigned og_rows_sent;        /* the readout: strips drawn of og_rows (a far edge short of the horizon shows here) */
-static uint8_t og_env_mode = 1;      /* ENV RENDER (her b9 gap bisect): 1 the dome by render to texture, 0 the tag colours' bake only (no RTT scene at all); read at the next match start */
-static int og_lift_cm;               /* WATER LIFT (her b9 gap bisect): the water this many cm over the sea level (a coplanar depth fight with the map's own sea-level surfaces) */
+static uint8_t og_env_mode = 1;      /* ENV RENDER (b9 gap bisect): 1 the dome by render to texture, 0 the tag colours' bake only (no RTT scene at all); read at the next match start */
+static int og_lift_cm;               /* WATER LIFT (b9 gap bisect): the water this many cm over the sea level (a coplanar depth fight with the map's own sea-level surfaces) */
 static unsigned og_cols = OCEAN_COLS, og_rows = OCEAN_ROWS;
 static int og_fog = 1, og_sun_az = 10, og_sun_el = 40;   /* FOG: the frame's fog on the water; the sun, degrees (the sky tag's light: yaw 10, pitch 40) */
 static int og_panel, og_row;   /* the panel: hidden, and only with DEBUG SERIAL LOG FULL (serial_verbose: a PARITYTEST image or the menu's row), L + R + D-pad down shows it */
@@ -26404,7 +26402,7 @@ typedef struct { float x, y, z; uint8_t ok; } og_scr_t;   /* ok: 1 drawn, 0 behi
  * freed by unload_assets (og_buf_free): a map without the ocean gains the bytes, the four ocean maps (a30_a, a30_b, Damnation, b30) hold the same bytes from the first draw. The block is cut in two, grid first, 32 B aligned. */
 #define OG_GRID_BYTES (((sizeof(ocean_vertex_t) * OCEAN_MAX_VERTS) + 31u) & ~31u)
 #define OG_BUF_BYTES (OG_GRID_BYTES + sizeof(og_scr_t) * OCEAN_MAX_VERTS)
-/* #515 (her order, Lead's option B): a30 (a and b) draws a FLAT sheet at its tuned 600 triangles at most (a 20 x 15 grid, 336 vertices; a30_b's 198 = 120): its block holds 336 vertices, 14,784 B, not 48,864 (-34,080 B on a30).
+/* #515 (Lead's option B): a30 (a and b) draws a FLAT sheet at its tuned 600 triangles at most (a 20 x 15 grid, 336 vertices; a30_b's 198 = 120): its block holds 336 vertices, 14,784 B, not 48,864 (-34,080 B on a30).
  * The DEBUG panel's WATER TRIANGLES row stops at OG_A30_TRIS there. Every other ocean map keeps the full block. */
 #define OG_A30_TRIS 600u
 #define OG_A30_VERTS 336u
@@ -26428,7 +26426,7 @@ static int og_buf_get(void) {
 static void og_buf_free(void) { free(og_buf); og_buf = NULL; og_grid = NULL; og_screen = NULL; og_buf_verts = 0; }
 static uint32_t og_skip_lo, og_skip_why;   /* the readout: the first skipped strip and the reason bits of every skipped strip (1 near / far, 2 off the page) */
 /* The gallery scene: an offline match on Zanzibar of this image. No bots, no pickups, no vehicles (the rows below), the assault rifle in the human's hands is the variant's own start (mp_level_human_loadout). */
-/* Zanzibar of any match (offline, host, guest): the water, sky, sun, sea loop and splash are the game's own now (her 2026-11-19: "just put it in the game"). */
+/* Zanzibar of any match (offline, host, guest): the water, sky, sun, sea loop and splash are the game's own now (2026-11-19: "just put it in the game"). */
 static inline int og_zanzibar_map(void) {
     const map_info_t *mi = mp_mode != 0 ? map_info(map_current()) : NULL;
     return mi && mi->id && !strcmp(mi->id, "zanzibar");
@@ -26446,14 +26444,14 @@ static float og_band_order(void);   /* defined with the sky dome code below (gsk
 static int og_map_kind(void) {
     const map_info_t *mi = map_info(map_current());
     if (og_zanzibar_map()) return 1;
-    if (mp_mode == 0 && mi && mi->id && !strcmp(mi->id, "a30")) return 2;   /* a30_a AND a30_b (her b12: b had no ocean) */
-    /* F-OCEAN-SKYWATER (her 2026-11-20: the original game's sky water plane goes, our ocean replaces it on every sky that has a water part): 3 Damnation (MP), 4 b30 (campaign, Two Betrayals). The skies with a
+    if (mp_mode == 0 && mi && mi->id && !strcmp(mi->id, "a30")) return 2;   /* a30_a AND a30_b (b12: b had no ocean) */
+    /* F-OCEAN-SKYWATER (2026-11-20: the original game's sky water plane goes, our ocean replaces it on every sky that has a water part): 3 Damnation (MP), 4 b30 (campaign, Two Betrayals). The skies with a
      * water part (census of every sky): a30 skydusk0 z -65, skydusk1 z -87, Damnation mp_dusk z -54, b30 clear afternoon z 0; none anywhere else. */
     if (mp_mode != 0 && mi && mi->id && !strcmp(mi->id, "damnation")) return 3;
     if (mp_mode == 0 && mi && mi->id && !strcmp(mi->id, "b30")) return 4;
     return 0;
 }
-/* Zanzibar's sky, the OCEAN image only (her 2026-11-19 ask: ONLY Zanzibar): the sky's cloud composite is replaced by the 512 px ARGB4444 copy in sky_zanzibar.bin (the pak's own is 256 px VQ, drawn at 128 in a
+/* Zanzibar's sky, the OCEAN image only (2026-11-19 ask: ONLY Zanzibar): the sky's cloud composite is replaced by the 512 px ARGB4444 copy in sky_zanzibar.bin (the pak's own is 256 px VQ, drawn at 128 in a
  * match: the 'blocks' of her photos); gsky_load patches the entry before its upload and draws every sky map of this map at its baked size, not half. 512 KB of VRAM for the clouds, +16 KB each for
  * the ring and the threshold (256 VQ instead of 128). Every other map, and an image without the flag, never reaches this. */
 static void og_sky_patch(int entry) {
@@ -26604,20 +26602,20 @@ static int og_prepare(void) {
     const unsigned a30_b = kind == 2 && campaign.state.bsp == 1;   /* a30_a (0) and a30_b (1) each start with their own tuned values */
     if (!og_p_set || og_map != kind || (kind == 2 && og_def_bsp != (uint8_t)a30_b)) {   /* the map's own start: the defaults, the shore field, the sun rows from its sky */
         ocean_params_default(&og_p); og_p_set = 1; og_map = (uint8_t)kind; og_sea_off = 0.0f; og_def_bsp = (uint8_t)a30_b;
-        if (kind == 2 || kind == 3) { og_p.mesh_width = 1.6f; og_band_on = 1; }   /* a30 and Damnation: wider, the mesh edge showed at the right (her b11) */
+        if (kind == 2 || kind == 3) { og_p.mesh_width = 1.6f; og_band_on = 1; }   /* a30 and Damnation: wider, the mesh edge showed at the right (b11) */
         og_sun_az = (int)(shz_atan2f(og_sky.sun[1], og_sky.sun[0]) * (180.0f / SHZ_F_PI) + 360.5f) % 360;
         og_sun_el = (int)(shz_asinf(og_sky.sun[2]) * (180.0f / SHZ_F_PI) + 0.5f);
         og_shore_build();
         if (kind == 2 || kind == 3) {   /* Damnation starts from the a30_a look (the same dusk sky), she tunes it with the panel */
             /* F-SKY-PARALLAX (Lead's call 2026-11-20): the sky parts near its origin now move with the camera as OpenCE draws them, so the sky's REAL planes are in world units: water z -64.95 (a30_a) / -87.36 (a30_b),
              * ground -81 .. +3.5 (the models' own values, read from the baked blobs). The default SEA LEVEL is that plane and the SEA LEVEL row's offset starts at 0 (og_sea_off = 0 above): her tuned looks
-             * below keep every other value; her own sea levels of the two shots (-124 for shot 46, 26 for shot 49) are NOT applied, she can reach them with the row (offsets -59 and +113.4 from the plane). Her b13 water shots 2026-11-20: shot 46 (eye z 59.20 = the a30_a start) -> a30_a, shot 49 -> a30_b (PROVISIONAL until she confirms which is which). */
+             * below keep every other value; her own sea levels of the two shots (-124 for shot 46, 26 for shot 49) are NOT applied, she can reach them with the row (offsets -59 and +113.4 from the plane). b13 water shots 2026-11-20: shot 46 (eye z 59.20 = the a30_a start) -> a30_a, shot 49 -> a30_b (PROVISIONAL until she confirms which is which). */
             if (!a30_b) {   /* shot 46 */
                 og_p.tris = 600; og_p.source = OCEAN_SRC_SKY; og_p.reflect = 2.0f; og_p.fresnel_power = 3.0f; og_p.env_mix = 0.9f; og_p.horizon_lift = 3.0f; og_p.body_gain = 3.5f;
                 og_p.glint_width = 150.0f; og_p.glint_strength = 0.9f; og_p.transmission = 0.6f; og_p.wave_scale = 6.25f; og_p.swell = 3.0f; og_p.ripple = 3.0f; og_p.ripple_speed = 4.0f;
                 og_p.wave_dir = 270.0f; og_p.ripple_dir = 90.0f; og_p.calm_width = 18.0f; og_p.calm_strength = 0.25f; og_p.near_wave = 4.0f; og_p.offshore_wave = 1.5f;
                 og_sun_az = 222; og_sun_el = 5; og_sun_set(); og_lift_cm = 0; og_fog = 1; og_env_mode = 1; og_flare_str = 0.25f; og_flare_wash = 0.35f;
-            } else {        /* a30_b: her real-hardware tuning line of 2026-11-20 (panel readout T400 S0 R190 F3.5 E100 HL7 B4.0 GW120 GS50 TR300 FOG1 SAZ222 SEL5 WS8.00 SW210 RP300 RS400 WD280 RD90 CW18 CS10 NW100 OW150 ENV1 LIFT0 SEA-77.90 MW250 DEP1 FL100 WA40), but WATER TRIANGLES at the panel's lowest step (her call): 200 asked = a 11 x 9 grid = 198 triangles (the panel read 390 = 15 x 13) */
+            } else {        /* a30_b: her real-hardware tuning line of 2026-11-20 (panel readout T400 S0 R190 F3.5 E100 HL7 B4.0 GW120 GS50 TR300 FOG1 SAZ222 SEL5 WS8.00 SW210 RP300 RS400 WD280 RD90 CW18 CS10 NW100 OW150 ENV1 LIFT0 SEA-77.90 MW250 DEP1 FL100 WA40), but WATER TRIANGLES at the panel's lowest step: 200 asked = a 11 x 9 grid = 198 triangles (the panel read 390 = 15 x 13) */
                 og_p.tris = OCEAN_TRIS_MIN; og_p.source = OCEAN_SRC_SKY; og_p.reflect = 1.9f; og_p.fresnel_power = 3.5f; og_p.env_mix = 1.0f; og_p.horizon_lift = 7.0f; og_p.body_gain = 4.0f;
                 og_p.glint_width = 120.0f; og_p.glint_strength = 0.5f; og_p.transmission = 3.0f; og_p.wave_scale = 8.0f; og_p.swell = 2.1f; og_p.ripple = 3.0f; og_p.ripple_speed = 4.0f;
                 og_p.wave_dir = 280.0f; og_p.ripple_dir = 90.0f; og_p.calm_width = 18.0f; og_p.calm_strength = 0.1f; og_p.near_wave = 1.0f; og_p.offshore_wave = 1.5f; og_p.mesh_width = 2.5f;
@@ -26642,7 +26640,7 @@ static int og_prepare(void) {
         og_band_k = og_band_on ? og_band_order() : 0.0f;   /* default WORLD depths: the SEA LEVEL row then shows */
         if (og_band_k == 0.0f) printf("OCEAN GALLERY: a30 / Damnation: no opaque sky part (no sky water): the water keeps real depths\n");
     }
-    og_p.flat = kind == 2;   /* #515 (her order): a30_a and a30_b a flat sheet, every look value kept; Zanzibar, Damnation, b30 keep the waves */
+    og_p.flat = kind == 2;   /* #515: a30_a and a30_b a flat sheet, every look value kept; Zanzibar, Damnation, b30 keep the waves */
     if (kind == 2) {   /* once a load (level_pvr_start, the only reset of og_state); a BSP swap does not print it again */
         unsigned fc, fr;
         ocean_grid_size(og_p.tris, &fc, &fr);
@@ -26790,7 +26788,7 @@ static void og_panel_draw(void) {
         snprintf(line, sizeof(line), "eye z %d.%02d wu, %d.%d m over the sea level %d.%02d wu", (int)e, (int)(shz_fabsf(e) * 100.0f) % 100, (int)((e - sea) * OCEAN_WU_M), (int)(shz_fabsf((e - sea) * OCEAN_WU_M) * 10.0f) % 10, (int)sea, (int)(shz_fabsf(sea) * 100.0f) % 100);
         hud_text(30, 452, line, .4f, 100, 0xb0c0c8d0u); }
 }
-/* The chunks the water replaces: the flat sea-level plane WITHOUT a texture (Zanzibar's material 0). The shore foam layer (textured) draws over the water, her b9 spec. */
+/* The chunks the water replaces: the flat sea-level plane WITHOUT a texture (Zanzibar's material 0). The shore foam layer (textured) draws over the water, b9 spec. */
 static inline int og_skip_chunk(const bsp_chunk *c) {
     return og_state == 1 && og_map == 1 && og_sea_chunk(c) && materials[c->material].base == WPN_NONE;   /* Zanzibar's untextured sea plane only: a30's river sheets (tag 3151, textured) and every other chunk always draw, whatever the sea level */
 }
@@ -27110,7 +27108,7 @@ static void screen_fx_draw(float light, float desat, const float tint[3]) {   /*
  * full bin drops under AA 2X) at the screen's own z, depth write off, fog off.
  * GATE: the 0.5 s frame time (frame_profile). Over SCREEN_FX_GATE_MS for 15 frames the look steps down: 4x -> 2x, and no further (SCREEN_FX_GATE_FLOOR). No step back inside
  * a segment (a restore test would never fire at a steady 30 fps and would hunt at 60); a look that starts again (vfx_on) begins at full. Layers per level at 4x: 3, 2.
- * #113 (her c10 x50 side-by-side 2026-11-07, "the filter is missing"): the gate went on to no noise and no scanlines, and x50 is one segment 1813-8938 (OpenCE: one set_video
+ * #113 (c10 x50 side-by-side 2026-11-07, "the filter is missing"): the gate went on to no noise and no scanlines, and x50 is one segment 1813-8938 (OpenCE: one set_video
  * look over the footage and its rewinds), so one slow half second left only the boost for the rest of the scene. The scanlines and noise ARE the look: they stay.
  * ms ESTIMATES (about 3 ms per 640x480 layer, 6 ms under AA 2X), not measured.
  * Z: mask 500, noise 600, boost 700, all under the HUD (1000): the translucent list is auto-sorted, equal z has no order, and the mask must come before the 2x layers. */
@@ -27742,7 +27740,7 @@ static void foggy_build(float y) {
     vb_row(y + 14, line);
     snprintf(line, sizeof(line), "ms tubes %.2f  floor %.2f  total %.2f", tubes, floor, tubes + floor);
     vb_row(y + 28, line);
-    snprintf(line, sizeof(line), "blobs %u  cones %u (extra %u of %u)  %s%s", foggy_blobs_f, foggy_cones_f, foggy_xcones_f, SHADOW_FOOT_LAYER_FRAME, shadow_soft_actors ? "HIGH" : "LOW", shadow_cone_layers ? "  layers" : "");   /* the value (HIGH: the gameplay soft shade) and whether the extra cones are on (both since her ruling 2026-10-26) */
+    snprintf(line, sizeof(line), "blobs %u  cones %u (extra %u of %u)  %s%s", foggy_blobs_f, foggy_cones_f, foggy_xcones_f, SHADOW_FOOT_LAYER_FRAME, shadow_soft_actors ? "HIGH" : "LOW", shadow_cone_layers ? "  layers" : "");   /* the value (HIGH: the gameplay soft shade) and whether the extra cones are on (both since 2026-10-26) */
     vb_row(y + 42, line);
     snprintf(line, sizeof(line), "packed: packs %u  skipped runs %u  us/vert %.3f", foggy_packs_f, foggy_skips_f, foggy_verts_f ? (double)soft_us_f / foggy_verts_f : 0.0);   /* the soft limbs on SH4DOW-DC's packed lists */
     vb_row(y + 56, line);
@@ -27870,7 +27868,7 @@ static void bsd_feed(int crossed) {
 
 /* A level (level_view's cleanup, its load failure) or a cutscene (play_campaign_scene) is left: perf_feed runs only from render_world, so a mode that stops rendering
  * would leave PRFC0 / PRFC1 counting. The counters stop here (kp_end does nothing when they are off) and the next level starts with fresh windows and no freeze.
- * The tabs stay (the ones she picked); the counters start again from kp_resume on the next level's first KOS frame. The BSP view's frames go with the level. */
+ * The tabs stay (the ones maintainers picked); the counters start again from kp_resume on the next level's first KOS frame. The BSP view's frames go with the level. */
 static void perf_close(void) {
     if (!DEV_OVERLAYS) return;   /* nothing was counting */
     kp_end(&perf_kp);
@@ -28822,7 +28820,7 @@ static void dbg_log_draw(void) {
     }
 }
 
-/* DEBUG TOOLS: GODMODE (her ruling 2026-10-28: no settings row, session only) is in force in the campaign only. OUTPOST and FIREFIGHT (firefight_mode: the arenas and the
+/* DEBUG TOOLS: GODMODE (2026-10-28: no settings row, session only) is in force in the campaign only. OUTPOST and FIREFIGHT (firefight_mode: the arenas and the
  * contracts) never: the bit is cleared when their level loads (level_view) and this is false while firefight_mode is set. */
 static int god_active(void) { return campaign_mode && !firefight_mode && !mp_mode && (dbg_bits & MENU_DBG_GOD) != 0; }
 #if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
@@ -28984,9 +28982,9 @@ static int nav_actor_position(uint32_t flag, float pos[3]) {
 /* F-VMU-LOADOUT: the gun in hand by the HUD's own rule (draw_weapon_effects f.weapon_kind, same text, tests/test_vmu_loadout.py), so the VMU and the HUD agree; gameplay code untouched */
 static int held_weapon_kind(void) { return campaign_mode && (!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1 : (int)weapon.kind; }
 
-/* F-VMU-LOADOUT (her 11-03; docs/archive/ui/VMU_LOADOUT.md): the guns and grenades the VMU LOADOUT screen draws, read-only from the same state the HUD frame reads.
+/* F-VMU-LOADOUT (11-03; docs/archive/ui/VMU_LOADOUT.md): the guns and grenades the VMU LOADOUT screen draws, read-only from the same state the HUD frame reads.
  * ADDITION, Dreamcast-side: OpenCE has no VMU screens; its HUD shows rounds loaded and rounds remaining apart (interface/hud_weapon.c:230-231), this shows their
- * sum (her rule). The width is the weapon's maximum (rounds_loaded_maximum + rounds_total_maximum of weapons.bin); a battery weapon shows its charge %. */
+ * sum . The width is the weapon's maximum (rounds_loaded_maximum + rounds_total_maximum of weapons.bin); a battery weapon shows its charge %. */
 static void loadout_gun(vmu_loadout_t *l, int line, unsigned kind, int mag, int reserve, float age) {
     const wpn_def_t *d = weapon_def(kind);
     l->kind[line] = (int8_t)kind;
@@ -29215,7 +29213,7 @@ static void env_caps_apply(void) {
     glass_refl = !full && glass_refl_set > 1 ? 1 : glass_refl_set;
     vehicle_refl = !full && vehicle_refl_set > VIDEO_REFL_BASIC ? VIDEO_REFL_BASIC : vehicle_refl_set;
 }
-/* Serial rows (her order 2026-11-30: every feature ships its rows; Lead: 40 rows a session each, then one "ROWS capped"; Parity: resident bytes count, so this is one small out of line
+/* Serial rows (2026-11-30: every feature ships its rows; Lead: 40 rows a session each, then one "ROWS capped"; Parity: resident bytes count, so this is one small out of line
  * function, optimised for size, run once a frame but printing only on a change). SHADOW SCENE when the setting in force, the soft limbs, the cone mode, the cutscene or its
  * detail tier change (scene start, cutscene start and end); SHADOW CUTSCENE once per cutscene, 30 frames in (the most casters seen in one frame by what shades
  * them), or at its end if it was shorter. */
@@ -29244,7 +29242,7 @@ static void __attribute__((noinline, optimize("Os"))) shadow_rows(int s) {
     }
     cine_prev = (uint8_t)cine;
 }
-/* OBJECT SHADOWS in cutscenes at CUTSCENE DETAIL Performance (her decision 2026-10-27: "cutscenes run smoothly on Balanced"; keyed on OBJECT DETAIL until the cutscene detail
+/* OBJECT SHADOWS in cutscenes at CUTSCENE DETAIL Performance (2026-10-27: "cutscenes run smoothly on Balanced"; keyed on OBJECT DETAIL until the cutscene detail
  * migration a693b031, 2026-10-28, which moved it to cine_tier on purpose; #486: the comment followed late): FOGGY HILL (HIGH) while a cutscene runs (a baked
  * one, cinema_mode, or a scripted one in the level, cinematic_on), the player's own setting in play; OFF stays OFF. FOGGY HILL needs no modifier list and no VRAM
  * (menu.h VIDEO_SHADOW_DEFAULT), so the switch is free; shadow_cutscene_frame runs at each render_world. */
@@ -29256,7 +29254,7 @@ static void shadow_cutscene_frame(void) {
     shadow_rows(s);
 }
 
-/* PER-MAP CEILING for DRAW DISTANCE DYNAMIC (dyndist.h dyndist_set_ceiling; her approval 2026-10-29, Halo: DCE DEPARTURE). From tools replay of the chunk cull on every outdoor
+/* PER-MAP CEILING for DRAW DISTANCE DYNAMIC (dyndist.h dyndist_set_ceiling; 2026-10-29, Halo: DCE DEPARTURE). From tools replay of the chunk cull on every outdoor
  * BSP of the map (clusters under a sky, 100 random poses a BSP, a vertex + 1.5 wu, 70 deg x 4:3, the portal flood counted): the highest 5 % step whose 90th percentile of submitted
  * vertices stays under 10,000 (about 10-17 ms of the engine's 1.0-1.7 us a vertex); maps that never reach it keep 100 %. (The first table, without the PVS, had a 50 % floor and lower values on a50, b30, b40, d20; the portals made them needless.) Map id -> percent; the DYN row prints it. docs/PERF_NOTES.md has the table (vertices at the ceiling against 100 %). */
 static const struct { const char *id; uint8_t pct; } dd_ceiling_table[] = {
@@ -29270,21 +29268,21 @@ static float dd_map_ceiling(void) {
     return 100.0f;
 }
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
-/* #354 (her order 2026-11-14: "Multiplayer and Firefight MUST RUN FAST. Nothing from the Effects tab is allowed on multiplayer or firefight and settings will be ignored"; Halo: DCE DEPARTURE):
+/* #354 (2026-11-14: "Multiplayer and Firefight MUST RUN FAST. Nothing from the Effects tab is allowed on multiplayer or firefight and settings will be ignored"; Halo: DCE DEPARTURE):
  * in a match and in FIREFIGHT (OUTPOST runs as one) every non-light effect row takes the Performance row's value, whatever the saved video_t says: PARTICLES, VEHICLE PARTICLES, WATER RIPPLES,
  * VIDEO FILTER, EYE ADAPT, BLOOM, GODRAYS, VIGNETTE, GRAIN (BRIGHTNESS / CONTRAST are gone everywhere, #510). One place: `dst` is a stack copy, the saved settings are never written. Dynamic lights keep the player's setting (OBJECT LIGHTING, the flashlight
- * and muzzle lights: flash_objects), her word the same day (a match is not dense with triangles). The campaign gets `src` itself. The preset test (surf_layers, tex_cap) reads the SAVED video_t. */
+ * and muzzle lights: flash_objects), confirmation the same day (a match is not dense with triangles). The campaign gets `src` itself. The preset test (surf_layers, tex_cap) reads the SAVED video_t. */
 static const video_t *video_live(video_t *dst, const video_t *src) {
     if (!src || !(DCE_MULTIPLAYER || firefight_mode)) return src;
     const video_preset_t *p = &video_presets[VIDEO_PRESET_PERFORMANCE];
     *dst = *src;
     dst->particles = p->particles; dst->vehicle_particles = p->vehicle_particles;
     dst->crt_filter = VIDEO_CRT_OFF; dst->eye_adapt = 0;
-    dst->object_shadows = VIDEO_SHADOW_FAIRY;   /* her standing rule 2026-11-30 (docs/EXECUTIVEACTIONS.md): a match and FIREFIGHT always get the foot cones, never a volume or mask; the row shows the saved value dim (menu_fx_row_forced) */
+    dst->object_shadows = VIDEO_SHADOW_FAIRY;   /* 2026-11-30 (docs/EXECUTIVEACTIONS.md): a match and FIREFIGHT always get the foot cones, never a volume or mask; the row shows the saved value dim (menu_fx_row_forced) */
     if (MP_FB_OFF()) dst->anti_aliasing = VIDEO_AA_OFF;   /* #504 DEPARTURE (Lead call 2026-12-04): a match never renders AA 2X; its 16-word bins ran out of OPB (asic OPB out of memory, render never ended, b34/b39); menus and FIREFIGHT keep the setting */
 #if PVR_FX_SUBSET
     dst->fx_bloom_on = dst->fx_rays_on = 0;
-    dst->fx_normal = dst->fx_diffraction = 0;   /* her spec 2026-11-20: the match and FIREFIGHT run the Performance column (no torch bump pass, no SH4FTS) */
+    dst->fx_normal = dst->fx_diffraction = 0;   /* 2026-11-20: the match and FIREFIGHT run the Performance column (no torch bump pass, no SH4FTS) */
 #endif
     return dst;
 }
@@ -29294,7 +29292,7 @@ static void video_apply_options(const video_t *video) {
     video = video_live(&live, video);
 #if TORCH_BUMP
 #if PVR_FX_SUBSET
-    torch_normal = video && video->fx_normal == 1;   /* her spec 2026-11-20: the NORMAL MAPS row (F-TORCH-BUMP-B40); video_live gives a match or FIREFIGHT 0 */
+    torch_normal = video && video->fx_normal == 1;   /* 2026-11-20: the NORMAL MAPS row (F-TORCH-BUMP-B40); video_live gives a match or FIREFIGHT 0 */
 #else
     torch_normal = 1;   /* no row in this build: the compile switch alone decides, as before */
 #endif
@@ -29302,10 +29300,10 @@ static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
     muzzle_floor_on = muzzle_floor_by_preset[video_preset_of(video)];   /* #470: the player's gunfire floor quad, one byte a quality preset (the MP image too: a match runs the Performance column, byte 1) */
 #if PVR_FX_SUBSET
-    {   /* #303 / #132, her spec 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): BLOOM and GODRAYS their value,
+    {   /* #303 / #132, 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): BLOOM and GODRAYS their value,
          * SH4FTS follows GODRAYS (VIGNETTE and GRAIN removed #511; EYE, CA, TAA, FOCUS, CAVITY, THERMAL removed 2026-12-02, removal (B)) */
         const int bloom_on = video && video->fx_bloom_on == 1, rays_on = video && video->fx_rays_on == 1;
-        const int diff_on = video && video->fx_diffraction == 1;   /* DIFFRACTION (her spec 2026-11-20): the SH4FTS pass at step 13 (0.65) with GODRAYS on, OFF otherwise */
+        const int diff_on = video && video->fx_diffraction == 1;   /* DIFFRACTION (2026-11-20): the SH4FTS pass at step 13 (0.65) with GODRAYS on, OFF otherwise */
         const int shafts = rays_on && diff_on ? (menu_dev_image && video->fx_shafts ? video->fx_shafts : SH4DER_FX_SHAFTS_DIFFRACTION) : 0;   /* a dev image's DEBUG SH4FTS row, when set, replaces the 0.65 */
         sh4der_fx_set(bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0, video ? video->fx_curve : 0, shafts);
         sh4der_fx_set_box(video ? video->fx_box : 0, video ? video->fx_edge : 0, video ? video->fx_copies : 0, video ? video->fx_halo : 0);   /* #132 */
@@ -29349,7 +29347,7 @@ static void video_apply_options(const video_t *video) {
 #endif
     const int dd_strong = scenery_option == VIDEO_DRAW_DYNAMIC_STRONG;   /* v43: DYNAMIC (STRONG) 30-90 % twice as fast, DYNAMIC 50-90 % (dyndist_mode) */
     dd_on = video_draw_dynamic(scenery_option) && !firefight_mode;
-    if (video_draw_dynamic(scenery_option)) scenery_option = firefight_mode ? 0 : VIDEO_DRAW_INDEX((int)dd_start_pct());   /* DYNAMIC starts at 90%; OUTPOST / FIREFIGHT keep their fixed 30% (user ruling 2026-10-28) */
+    if (video_draw_dynamic(scenery_option)) scenery_option = firefight_mode ? 0 : VIDEO_DRAW_INDEX((int)dd_start_pct());   /* DYNAMIC starts at 90%; OUTPOST / FIREFIGHT keep their fixed 30% (2026-10-28) */
     dyn_step_rows[0] = dyn_step_rows[1] = 0;
     if (dd_on) {
         dyndist_reset(&dd_ctl); dyndist_set_ceiling(&dd_ctl, dd_map_ceiling()); dyndist_mode(&dd_ctl, dd_strong);
@@ -29366,10 +29364,10 @@ static void video_apply_options(const video_t *video) {
     _Static_assert(IMPOSTOR_DETAIL_LEVELS == VIDEO_DETAIL_LEVELS, "OBJECT DETAIL's engine tiers are the impostor levels");
     /* OBJECT DETAIL (HALOCFG v39): the menu value is not the tier. DYNAMIC = the Balanced tier + FRAME FAR, 1..4 = tier 0..3 without it (video_object_tier) */
     object_detail = &impostor_detail_levels[video_object_tier(video ? video->object_detail : -1)];
-    far_props_on = firefight_mode || (video && video->far_props);   /* FAR PROPS: OUTPOST / FIREFIGHT always (user ruling 2026-10-28); the campaign by the option, default ON */
+    far_props_on = firefight_mode || (video && video->far_props);   /* FAR PROPS: OUTPOST / FIREFIGHT always (2026-10-28); the campaign by the option, default ON */
     frame_far_on = video && video_object_dynamic(video->object_detail);   /* frame_far_frame clears its state while off */
 #if DCE_MULTIPLAYER
-    if (mp_mode) frame_far_on = 0;   /* her order 11-07: no dynamic stepping in a match (S1 FRAME FAR; S2 / S3 are off with MP_DRAW_OPTION): OBJECT DETAIL DYNAMIC is the Balanced tier, fixed */
+    if (mp_mode) frame_far_on = 0;   /* 11-07: no dynamic stepping in a match (S1 FRAME FAR; S2 / S3 are off with MP_DRAW_OPTION): OBJECT DETAIL DYNAMIC is the Balanced tier, fixed */
 #endif
     aimf_set(video && video->object_detail == VIDEO_OBJECT_DYNAMIC);   /* AIMED DETAIL (F-AIMED-FIDELITY): the aimed enemy at the Fidelity near mesh */
     frame_far_hold_aim = video && video->object_detail == VIDEO_OBJECT_DYNAMIC;   /* v43 DYNAMIC: the aim target stays near; DYNAMIC (STRONG) takes it too */
@@ -29400,7 +29398,7 @@ static void video_apply_options(const video_t *video) {
 #endif
     dbg_bits = menu_dev_image && video ? video->debug_bits : 0u;
     if (firefight_mode) dbg_bits &= ~MENU_DBG_GOD;   /* OUTPOST / FIREFIGHT: GODMODE never (the player's own TOOLS setting is kept for the campaign) */
-    if (mp_mode) dbg_bits &= MENU_DBG_INFO;   /* MULTIPLAYER (her order 2026-11-05): debug information only, no cheat bit (menu.h MENU_DBG_CHEAT); mp_mode is the constant 0 in the campaign ELF */
+    if (mp_mode) dbg_bits &= MENU_DBG_INFO;   /* MULTIPLAYER (2026-11-05): debug information only, no cheat bit (menu.h MENU_DBG_CHEAT); mp_mode is the constant 0 in the campaign ELF */
     if (dbg_bits & MENU_DBG_LOCKS) { SKULL_CHEAT_SRC(1); prf_cheat(&profile); }   /* #23: a DEBUG / COMPARE / TOOLS switch that changes the game (GOD, FREEZE, LIFT, HIDE, ... MENU_DBG_LOCKS) locks the profile for the session: nothing is earned or found; #331: a draw-only one (MENU_DBG_LOOK) does not */
     dbg_ladder = menu_dev_image && video && !mp_mode ? video->debug_ladder : 0;
     {   /* F-SERIAL-OFF: DEBUG SERIAL LOG (a dev image; 0 = the image's SERIAL_BOOT), else SERIAL_BOOT. OFF sends nothing, ERRORS the QUIET rows, FULL every row (a release image: and the flood, as before), FLOOD (PARITYTEST) the flood too */
@@ -29427,7 +29425,7 @@ static void video_apply_options(const video_t *video) {
     fx_set_decal_quality(&fx_pool, decal_quality);
     flash_objects = video ? video->flash_objects != 0 : 1;
     flash_models = flash_objects;
-    tf_point = video && video->texture_filter == VIDEO_TF_OFF; tf_fakeaf = video && video->texture_filter == VIDEO_TF_FAKE_AF;   /* TEXTURE FILTER (her order 2026-11-27): live, a10 and every map, MP too; the mip bias of every image since 2026-11-02 (0.75, her call) is BILINEAR's and FAKE AF's base, OFF is 1.00 and point sampled, VIDEO_TF_PLAIN (the gallery) none */
+    tf_point = video && video->texture_filter == VIDEO_TF_OFF; tf_fakeaf = video && video->texture_filter == VIDEO_TF_FAKE_AF;   /* TEXTURE FILTER (2026-11-27): live, a10 and every map, MP too; the mip bias of every image since 2026-11-02 (0.75) is BILINEAR's and FAKE AF's base, OFF is 1.00 and point sampled, VIDEO_TF_PLAIN (the gallery) none */
     gallery_bias = !video ? 0u : video->texture_filter == VIDEO_TF_OFF ? 4u : video->texture_filter == VIDEO_TF_PLAIN ? 0u : 3u;
 #if !DCE_MULTIPLAYER
     if (menu_dev_image && menu_mip_debug > 0 && menu_mip_debug < MENU_MIP_DEBUG_STEPS && video && video->texture_filter != VIDEO_TF_PLAIN) {   /* #512 DEBUG > MIP TEST (dev images, never saved): one D-adjust for the world and the models, the slope bias off */
@@ -29479,7 +29477,7 @@ static void video_apply_options(const video_t *video) {
     }
     const int lighting_held = video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];
     weapon_lights_mode = lighting_held == VIDEO_LIGHTING_WEAPONS;   /* #437: ROOM + WEAPONS runs as LIGHTMAP (every object and bake rule SIMPLE's) with the weapons' lights on the walls (weapon_world_on) */
-    object_lighting_mode = lighting_held == VIDEO_LIGHTING_WEAPONS ? VIDEO_LIGHTING_LIGHTMAP : lighting_held;   /* #282: LIGHTMAP or FULL only reach the draw (#437: ROOM + WEAPONS held as LIGHTMAP). #440 (her 2026-11-18: gameplay and cutscenes in sync for every value; this ends #294's 'a baked cutscene is always SIMPLE'): a cutscene runs at the held value, ROOM LIGHTS and ROOM + WEAPONS on the baked lightmap and lamp folds, FULL on the live lights. cinema_mode no longer picks the mode (lamp_bake follows the mode just below) */
+    object_lighting_mode = lighting_held == VIDEO_LIGHTING_WEAPONS ? VIDEO_LIGHTING_LIGHTMAP : lighting_held;   /* #282: LIGHTMAP or FULL only reach the draw (#437: ROOM + WEAPONS held as LIGHTMAP). #440 (2026-11-18: gameplay and cutscenes in sync for every value; this ends #294's 'a baked cutscene is always SIMPLE'): a cutscene runs at the held value, ROOM LIGHTS and ROOM + WEAPONS on the baked lightmap and lamp folds, FULL on the live lights. cinema_mode no longer picks the mode (lamp_bake follows the mode just below) */
     player_lighting_full = lighting_held >= VIDEO_LIGHTING_LIGHTS_FULL;   /* #440: FULL only (it was ROOM + WEAPONS and FULL, #437: ROOM + WEAPONS then gave a cutscene's characters point lights instead of the baked lightmap lights). #311: no cutscene point lights below FULL */
     if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) {   /* the lamp glow bake follows OBJECT LIGHTING: out at FULL, in at SIMPLE */
         if (lamp_bake.on) lamp_bake_revert();
@@ -30150,7 +30148,7 @@ static int gsky_uses(int entry) {
     return 0;
 }
 
-/* A sky ring's water sheen (ENV_LEVEL_SKY_RING, tools/assets/ring_sheen.py). NOT OpenCE: the sky ring is a sotr with one painted map; the user asked
+/* A sky ring's water sheen (ENV_LEVEL_SKY_RING, tools/assets/ring_sheen.py). NOT OpenCE: the sky ring is a sotr with one painted map; requested
  * for it (2026-10-20), fixed at the BASIC kind whatever the reflection settings. One more additive part over the ring's triangles: its mask texture
  * (bitmaps.pak data index ENV_MASK_DATA_INDEX of the record's mask tag), and per vertex the record's tints (the sky's fog colour times the x10 ring's
  * tints, converter side) through env_vertex_colour's Fresnel. The sky sits at the camera and never translates (gsky_draw), so the eye vector of a
@@ -30183,9 +30181,9 @@ static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsig
     gp->hdr = *GPU_TEXTURE_HDR(t, add_full);   /* ONE / ONE: mask x vertex colour added */
 }
 
-/* 0: a match's clouds stay still. The composite's cover mask slides with the picture (convert_bsp.sky_composite_period), so past about 5 s of drift it crosses the cloud mesh's open edges and shows a hard line (F-MP-SKY-DOME). 1 keeps the drift. User's pick. */
+/* 0: a match's clouds stay still. The composite's cover mask slides with the picture (convert_bsp.sky_composite_period), so past about 5 s of drift it crosses the cloud mesh's open edges and shows a hard line (F-MP-SKY-DOME). 1 keeps the drift. . */
 #ifndef MP_SKY_CLOUD_DRIFT
-#define MP_SKY_CLOUD_DRIFT 1   /* her ruling 2026-11-19: the match's clouds drift again (the held-still band-aid is off); the sliding cover mask now WRAPS in U and V on the cloud mesh (gsky_load) */
+#define MP_SKY_CLOUD_DRIFT 1   /* 2026-11-19: the match's clouds drift again (the held-still band-aid is off); the sliding cover mask now WRAPS in U and V on the cloud mesh (gsky_load) */
 #endif
 LEVEL_COLD
 static void gsky_load(int sky) {
@@ -30250,7 +30248,7 @@ static void gsky_load(int sky) {
 #if OCEAN_GALLERY
             {   uint32_t sf = 0;   /* a30's OCEAN image: the water part is the sea the ocean module draws instead: no part, no texture upload (4,096 B for 'water dusk') */
                 memcpy(&sf, sh + 12, 4);
-                if ((sf & MODEL_SHADER_SKY_WATER) && og_map_kind() >= 2 && !og_keep_sky_water) {   /* a30, Damnation, b30: the ocean is the sea (F-OCEAN-SKYWATER, her 2026-11-20): the sky's water plane is not drawn and its texture not uploaded */
+                if ((sf & MODEL_SHADER_SKY_WATER) && og_map_kind() >= 2 && !og_keep_sky_water) {   /* a30, Damnation, b30: the ocean is the sea (F-OCEAN-SKYWATER, 2026-11-20): the sky's water plane is not drawn and its texture not uploaded */
                     const int we = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
                     og_sky_water_skipped = 1; og_paid_water += we >= 0 ? (entries[we].size + 31u) & ~31u : 4096u; continue;
                 }
@@ -30259,7 +30257,7 @@ static void gsky_load(int sky) {
             /* bits 16..23 of a sky shader's base tag: the bitmaps.pak data index of its cloud composite (convert_bsp.py sky_composite,
              * tools/assets/sky_clouds.py: the cover mask times the tiled picture, baked); 0 is the tag's own map */
             int entry = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
-            /* #453 (her b13 shots 47 / 48: sharp triangular cut-offs and holes in the drifting clouds): a part the bake cut on the cover mask's grid (convert_models.py PART_SKY_CLOUD 0x0800, sky_cloud_mesh.py)
+            /* #453 (b13 shots 47 / 48: sharp triangular cut-offs and holes in the drifting clouds): a part the bake cut on the cover mask's grid (convert_models.py PART_SKY_CLOUD 0x0800, sky_cloud_mesh.py)
              * carries the mask's alpha in the vertex pad byte. OpenCE keeps map 0, the mask, FIXED on the mesh and slides only map 1, the picture (shader_transparent_chicago_preprocessor.c :162-198,
              * shader_texture_animation_evaluate): here the picture is the tile's own entry (data index 0), uv x its scale, wrapped, sliding 1 / period tiles a second, and the mask is the vertex alpha. */
             uint16_t part_flags;
@@ -30460,7 +30458,7 @@ static void og_env_render(void) {
 static int gsky_xf_frame;   /* gsky.xv holds this frame's view-space vertices (render_world clears it): the opaque and the translucent pass share one transform */
 #define SKY_FADE_SEGS 32
 #define SKY_FADE_RAD 0.0873f   /* 5 degrees */
-/* #452 (her b13 shot 47: the sky stops with a hard edge just under the horizon; probably every skybox; Gouache to judge; Halo: DCE DEPARTURE, OpenCE has no fade): every CE sky model stops just under the horizon and the frame
+/* #452 (b13 shot 47: the sky stops with a hard edge just under the horizon; probably every skybox; Gouache to judge; Halo: DCE DEPARTURE, OpenCE has no fade): every CE sky model stops just under the horizon and the frame
  * clear colour, the sky's fog colour, shows below it (render_sky.c draws the model first with no z test, rasterizer clears to the fog colour: the same here, pvr_set_bg_color). The step between the model's last
  * row and that colour is the line. The model is NOT cut by a far plane here (it is drawn at the camera inside its own depth band: sky_depth.h, near plane only), so this is the colour step, not a clip. A ring of
  * 32 quads over the model's lowest 5 degrees fades from clear to the background colour at the edge (untextured, translucent, over the sky parts, under the world): 0 KB of VRAM, 128 B of RAM on the stack. */
@@ -30620,7 +30618,7 @@ static void update_fog(void) {
     clip *= dbg_fog_reach[dbg_fog_dist];   /* DEBUG FOG DISTANCE: where the ramp turns solid (x 1 = 90 % of the far clip) */
 #endif
     fog_on = fog_atmo || clip > 0.0f;
-    /* #312 Halo: DCE DEPARTURE (her ruling 2026-11-12, VOID; atmofog.h atmofog_void_scale): a cluster with no sky has a black PVR background, and the clip ramp drove the
+    /* #312 Halo: DCE DEPARTURE (2026-11-12, VOID; atmofog.h atmofog_void_scale): a cluster with no sky has a black PVR background, and the clip ramp drove the
      * indoor fog colour to full strength in front of it (c20: solid blue walls, black holes behind the cut). There the colour sent is the tag colour x OpenCE's own density
      * at the ramp's solid end, so the ramp fades to black and OpenCE's haze stays on top; render_world puts the same colour behind the world (fog_void_bg), so the cut does
      * not show where OpenCE's fog is thick either (a30 / b30 0.8-1.0, c10 0.85, d40 0.6). OpenCE: scenario.c scenario_get_atmospheric_fog 1490-1506 (the indoor fog of sky
@@ -30769,7 +30767,7 @@ static uint32_t sun_flare_side[SUN_FLARE_BITMAPS];
 #endif
 static int sun_flare_ready(void) {
     /* A header holds its texture's VRAM address and format. A texture the load freed or shrank since (trim, fit_shrink_one, texcap_drop, the next level) leaves the header on
-     * another texture's memory: seven translucent cards of garbage (d40 x70, her b2 boot, "the sun looks like the inside of a microprocessor"). Rebuild when any of it moved. */
+     * another texture's memory: seven translucent cards of garbage (d40 x70, b2 boot, "the sun looks like the inside of a microprocessor"). Rebuild when any of it moved. */
     if (sun_flare_state) {
         int same = sun_flare_epoch == entry_epoch;
         for (int i = 0; same && sun_flare_state == 1 && i < SUN_FLARE_BITMAPS; i++)
@@ -30836,7 +30834,7 @@ static void sun_quad(float v[4][XF_STRIDE], uint32_t argb) {
     space_planet_triangle(v[2], v[1], v[3], argb, SUN_GLOW_DEPTH);
 }
 
-/* #152 (her b8, d40 x70; her scope: every sky with this nebula; Gouache's board A): a soft halo on the galaxy's core and a thin streak along the band, a quarter of
+/* #152 (b8, d40 x70;: every sky with this nebula; Gouache's board A): a soft halo on the galaxy's core and a thin streak along the band, a quarter of
  * the band (36 degrees) each side, no ghosts. DEPARTURE F-NEBULA-FLARE: a DCE addition, OpenCE's sky\sky_x10\shaders\galaxy is one additive map and no lens. Every sky
  * model with that shader (bitmap sky\sky_x10\bitmaps\galaxy): sky\sky_x10\sky_x10 (a10 sky 1, d40 sky 4, carousel) and sky\space\space (a10 sky 0, boardingaction), the
  * same band turned +90 degrees about z (as the planet cards, draw_space_planets). Corners are world directions baked from sky_x10's galaxy region (core texel u 0.474
@@ -30930,7 +30928,7 @@ static int cinematic_x70_cockpit(void) {
         if (f->elapsed >= win[stats_scene][i][0] && f->elapsed < win[stats_scene][i][1]) return 1;
     return 0;
 }
-/* #150 (her b8: d40 x70's sun flare through the bomber's hull): a cutscene with no collision has no rays, so the chain drew at full over every actor. OpenCE draws the
+/* #150 (b8: d40 x70's sun flare through the bomber's hull): a cutscene with no collision has no rays, so the chain drew at full over every actor. OpenCE draws the
  * flare only while sun pixels pass the depth test (rasterizer_lights.c:960); here the sun ray from the camera against each big drawn object's model box (bind pose
  * lo / hi, placed by pos / r / scale, row major model -> world as camera_in_model_sphere). A box is larger than its hull, so the flare goes a little early at a
  * silhouette; a world relative clip (pos 0, node 0 in world space) is boxed at its rest place. Outside the F-X70-COCKPIT-FLARE windows only (they keep cine = 0). */
@@ -30969,7 +30967,7 @@ static int cine_sun_blocked(const float d[3]) {
     return 0;
 }
 #if OCEAN_GALLERY
-/* Zanzibar's sun (the OCEAN image, her ask: its sky has no sun disc): the a30 / b30 corona card (sun_tex, the 32 px PAL8 alpha ramp already in this ELF: 1 KB of VRAM, a palette bank, 0 else), placed at the
+/* Zanzibar's sun (the OCEAN image,: its sky has no sun disc): the a30 / b30 corona card (sun_tex, the 32 px PAL8 alpha ramp already in this ELF: 1 KB of VRAM, a palette bank, 0 else), placed at the
  * water panel's SUN AZIMUTH / ELEVATION (og_sky.sun, the direction the glint and the transmission use, so they line up), the 20 degree facing fade of sun_glow_strength and the light's own
  * colour. The lens flare chain stays a campaign gameplay effect (it needs the sun occlusion rays); this is the plain corona. The world, the planets and the ships cover it (SUN_GLOW_DEPTH). */
 static void og_sun_draw(void) {
@@ -31031,7 +31029,7 @@ static void draw_sun(void) {
         }
         if (!(share > 0.0f)) { sun_occl_reset(&sun_occ); sun_core_full = 0; sun_occ_last_ms = 0; sun_was_reset = 1; return; }   /* no rays, no reads */
         if (cine) {   /* no rays: a big object in the sun's way hides it over 4 frames (#150), a camera cut at once */
-            const float want = cine_sun_blocked(d) ? 0.0f : 1.0f;   /* a10 too since her 2026-11-10 lift */
+            const float want = cine_sun_blocked(d) ? 0.0f : 1.0f;   /* a10 too since 2026-11-10 lift */
             const int cine_cut = sun_cam_cut();   /* every cine frame, so its last camera stays the last frame's */
             cine_sun_vis = cine_cut ? want : want > cine_sun_vis ? shz_fminf(want, cine_sun_vis + 0.25f) : shz_fmaxf(want, cine_sun_vis - 0.25f);   /* a camera cut (a scene's first frame) takes it at once */
         }
@@ -31096,7 +31094,7 @@ static void sh4der_fx_hook(void) {
 }
 #endif
 
-/* WORLD SERIES, first person on foot (her rule 6b, 2026-10-23: "In FIRST-PERSON GAMEPLAY the Chief gets a plain round blob under him (he has no shadow now)"): the player's own
+/* WORLD SERIES, first person on foot (design rule 6b, 2026-10-23: "In FIRST-PERSON GAMEPLAY the Chief gets a plain round blob under him (he has no shadow now)"): the player's own
  * body is a hidden model (no placement), so a placement stands in: the player_body model (loaded for the death), hidden (never drawn), blob_only (a round blob, never a FAIRY cone, not
  * counted in the six), at the player's feet (the camera less the standing or crouching eye, collision.h COLL_EYE_*), queued first (distance 0); the lighting, the floor ray and
  * the blob are the other casters' (shadow_prepare, draw_shadows): ONE quad. Not on a mesh-less value, not in a cutscene, in a vehicle (the rider is the vehicle's, and a volume), dead,
@@ -31274,7 +31272,7 @@ static void profile_text_fit(float x, float y, const char *text, float scale, fl
     while (scale > 0.45f && hud_text_width(text, scale) > room) scale -= 0.05f;
     hud_text(x, y, text, scale, 100, ((uint32_t)(255.0f * fade) << 24) | rgb);
 }
-/* #261 (her b12: an achievement popped up on the loading screen): a mission's unlock is still made and written at the level end (profile_map_won), but its toasts are HELD
+/* #261 (b12: an achievement popped up on the loading screen): a mission's unlock is still made and written at the level end (profile_map_won), but its toasts are HELD
  * until the next level's gameplay runs: the first frame with game ticks advancing, no cutscene, no pause (profile_overlay_draw). The level end, the load, the next map's
  * intro scene never show it. Every other unlock keeps its toast at once (#134: over a cutscene too). Past d40 (no next level): the next gameplay of any kind. */
 #define PROFILE_TOAST_HOLD_TICKS 90u   /* #369: 3 s of 30 Hz game ticks since the last gameplay_init */
@@ -31288,7 +31286,7 @@ static void profile_overlay_draw(void) {
         if (profile_toast_tick != UINT32_MAX && (uint32_t)gameplay.tick != profile_toast_tick && !cinema_mode && !cinematic_on && !pause_active && gameplay.tick >= PROFILE_TOAST_HOLD_TICKS) profile_toast_hold = 0;   /* #369: gameplay_init zeroes the tick at every load and scene return, so 3 s of ticks = a stable screen: an intro scene or load that starts a moment after play begins must not get the toast just before it (only the fanfare was left) */
         profile_toast_tick = (uint32_t)gameplay.tick;
     }
-    {   /* #134 (her call, b8): the toast shows over a cutscene too, with its fanfare: an unlock made as a scene starts no longer plays the fanfare under a hidden toast */
+    {   /* #134 (b8): the toast shows over a cutscene too, with its fanfare: an unlock made as a scene starts no longer plays the fanfare under a hidden toast */
         if (!toast_code && profile.toast_n && !profile_toast_hold) {
             toast_code = prf_toast_pop(&profile);
             toast_t0 = now;
@@ -31328,7 +31326,7 @@ static void profile_overlay_draw(void) {
  * Legendary). profile_may_earn: nothing is earned while a skull is ON (retail MCC, Lead 2026-11-06); prf_open adds the DEBUG cheat lock. The mission end screen draws no SAVING frame: written now. */
 static void profile_map_won(unsigned map, int difficulty) {
     if (map >= PRF_A_MISSIONS) return;
-    const int allowed = profile_may_earn();   /* a skull ON locks the earn; a skull merely in hand does not (her word 2026-11-06) */
+    const int allowed = profile_may_earn();   /* a skull ON locks the earn; a skull merely in hand does not (2026-11-06) */
     const unsigned queued = profile.toast_n;
     prf_unlock(&profile, allowed, PRF_A_MISSION0 + map);
     if (map + 1u == PRF_A_MISSIONS && difficulty >= 0) prf_finish(&profile, allowed, (unsigned)difficulty);
@@ -31478,7 +31476,7 @@ static int firefight_overlay_frame(void) {
     return 0;
 }
 #if DCE_MULTIPLAYER
-/* A match's pause (her b3 note 7, MP_USER_NOTES_1): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3803-3806, 8268-8293) and only its player gets no input
+/* A match's pause (b3 note 7, MP_USER_NOTES_1): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3803-3806, 8268-8293) and only its player gets no input
  * (game/player_control.c:611-626 player_control_port_menu_has_controller, :655-659 csmemset). The pause menu's own pages (PAGE_PAUSE with the MP_PAUSE_* rows, SETTINGS and its pages)
  * run over the running game as FIREFIGHT's SETTINGS do (firefight_overlay_frame): the world, the bots, the match clock, the sound go on; none of resident_pause (no pause_active, no
  * silence, no render_drain, no settings_save: HALOCFG's dirty flag waits for the main menu, as FIREFIGHT's). START or B closes it. */
@@ -31553,7 +31551,7 @@ static void mp_pause_draw(void) {
     rect(0, 0, 640, 480, 0xb0000810);   /* FIREFIGHT's settings dim: the match shows through */
     if (pause_draw) pause_draw(pause_menu, !controller_missing, timer_ms_gettime64());
 }
-/* F15.e fix (her b10 play: "the carnage report empties out mid-game and the post game result does not show any rows"): the report and the scoreboard are 400+ glyph quads,
+/* F15.e fix (b10 play: "the carnage report empties out mid-game and the post game result does not show any rows"): the report and the scoreboard are 400+ glyph quads,
  * and drawn last in the translucent list they were the first thing the TA lost when the list was full (docs/archive/bug/HUD_MESSAGES_HARDWARE.md hypothesis B: 2 MiB vertex
  * buffer in submission order, 16-primitive bins under AA; the heading, drawn first, survived). Same cure as hud_game_messages_first: they go in before the world's translucent
  * polygons. The PVR sorts by depth only where z differs (text 2000 over rects 1000, the HUD 1100 over both); rects of the same z keep their submission order, so a later one lies
@@ -31885,7 +31883,7 @@ static void firefight_wave_plate_draw(void) {
 /* FIREFIGHT's readable pickups (src/ff_pickup_tags.h; Halo: DCE DEPARTURE, her playtest 2 "Idk what these are"): an icon over every pickup lying in the arena within 28 wu and its name within 8 wu,
  * anchored just above the top of the real item (its model's bounds), from the loot list the floor glow and the shaft read (ff_loot_collect, once a frame in draw_cards). The allies' name tags' camera and sink. */
 static void firefight_pickup_tags_draw(void) {
-    if (!FFP_FLOATING_TAGS || !ff_loot_count) return;   /* on (her ruling 2026-10-25; src/ff_pickup_tags.h): an icon and a name just above the real item lying on the ground */
+    if (!FFP_FLOATING_TAGS || !ff_loot_count) return;   /* on (2026-10-25; src/ff_pickup_tags.h): an icon and a name just above the real item lying on the ground */
     float pos[FFS_LIST][3], top[FFS_LIST];
     uint16_t kinds[FFS_LIST];
     for (unsigned i = 0; i < ff_loot_count; i++) {
@@ -32563,7 +32561,7 @@ static void dd_frame(void) {
         }
     }
 #endif
-    {   /* TEXTURE FILTER (her order 2026-11-27): the console number, one row every 2 s in VERBOSE only (show_stats >= 2): the mode, the chunks biased last frame, the ones sharper than 0.75, the frame ms */
+    {   /* TEXTURE FILTER (2026-11-27): the console number, one row every 2 s in VERBOSE only (show_stats >= 2): the mode, the chunks biased last frame, the ones sharper than 0.75, the frame ms */
         static uint32_t tf_log_ms;
         if (show_stats >= 2 && now - tf_log_ms >= 2000) {
             tf_log_ms = now;
@@ -32580,7 +32578,7 @@ static void dd_frame(void) {
  * Not played on foot only: a seat, a cutscene, a dead player or the pause just move the watch on (units.c:6336 plays on a seat too: a minor departure). The pistol and the sniper
  * both name sniper_2x_zoom as the zoom in and sniper_10x_zoom as the zoom out sound in the shipped tags, as the sound that plays. The scale is the SOUND's scale, not a volume
  * (sound_manager.c:2355 update_channel_for_impulse_sound: gain x sound_scale_value(zero gain modifier, one gain modifier, scale), :1049 a lerp; the pitch the same with the pitch
- * modifiers): both zoom sounds carry zero = one = 1.0 for gain and pitch, so every zoom step plays at full gain (her report 2026-10-30: the sniper's 2x step was silent here because
+ * modifiers): both zoom sounds carry zero = one = 1.0 for gain and pitch, so every zoom step plays at full gain (hardware report 2026-10-30: the sniper's 2x step was silent here because
  * the scale 0 of the first step was taken as volume 0; tests/test_zoom_sound.py checks the tags' modifiers). */
 static void zoom_sound_frame(void) {
     if (zoom_level == zoom_prev) return;
@@ -32641,9 +32639,9 @@ static void render_world(void) {
     if (fog_void_bg && fog_on && map_current() != MAP_A10)   /* #312: a roofed cluster: the fog colour sent (near black, update_fog) behind the world, so the far cut does not show */
         sky_bg_set(fog_sent.color[0], fog_sent.color[1], fog_sent.color[2]);
     {   /* planar fog (planarfog.h): the camera cluster's (render.c:468-475); indoors its opaque distance stays within the atmospheric one (:466-471) */
-        /* OBJECT DETAIL Fidelity and Xtreme only (user 2026-10-23, after the Covenant decks of a10a looked bad and cost frame time on Performance and
+        /* OBJECT DETAIL Fidelity and Xtreme only (2026-10-23, after the Covenant decks of a10a looked bad and cost frame time on Performance and
          * Balanced; the same gate as the lightmap layer, lm_layer_on). */
-        /* Halo: DCE DEPARTURE (her ruling 2026-10-25, a10 Autumn: the smoke in the deep corners where the Covenant appear is still there; every mode, campaign too): the planar
+        /* Halo: DCE DEPARTURE (2026-10-25, a10 Autumn: the smoke in the deep corners where the Covenant appear is still there; every mode, campaign too): the planar
          * fog pass and the models' fog are off. OpenCE draws it (render.c:468-475, rasterizer_xbox_environment_fog.c:569-734); the Dreamcast reason is the pass's cost (it
          * re-draws every opaque chunk and up to PFOG_MODEL_MAX models) and its look at per vertex density on the decks. The dark area lighting (lightmap, lamps) stays.
          * PLANAR_FOG_ENABLED 1 brings the whole pass back (the exporter's ENABLED_MAPS must list the map for a .dcf to exist). */
@@ -32753,7 +32751,7 @@ static void render_world(void) {
         if(frame && (frame->screen_light>0 || frame->screen_desat>0)) screen_fx_draw(frame->screen_light,frame->screen_desat,frame->screen_tint);   /* the screen filter: before the fade (player_effects flash) and the letterbox, after the view */
         if(frame && frame->fade_argb>>24) rect(0,0,640,480,frame->fade_argb);
         rect(0,0,640,44,0xff000000);rect(0,436,640,44,0xff000000);
-        {   /* #430 (her order 2026-11-17: the title overlapped the subtitles): 3 s, then out over 0.325 s, gone at 3.325 s; the subtitles are untouched */
+        {   /* #430 (2026-11-17: the title overlapped the subtitles): 3 s, then out over 0.325 s, gone at 3.325 s; the subtitles are untouched */
             const char *const tt=frame?frame->title:NULL;
             if(tt && tt[0]) {
                 const uint32_t ms=(uint32_t)timer_ms_gettime64();
@@ -33347,7 +33345,7 @@ static void vehicle_sound_frame(float dt) {
 }
 #if SERIAL_VERBOSE
 /* #202 probe (PARITYTEST): the player's ride, 1 and 150 frames after he takes a seat or the ride changes (another vehicle, his seat, a driver gets in or out:
- * her b6 rows were seat 2 of an empty Warthog, driver -1); 12 rows a boot at most. After vehicle_sound_frame (its last vehsound_update). */
+ * b6 rows were seat 2 of an empty Warthog, driver -1); 12 rows a boot at most. After vehicle_sound_frame (its last vehsound_update). */
 static void vehsound_probe_row(void) {
     static int seated_frames, rows, ride = -1;
     const int seated = player_vehicle >= 0 && player_vehicle < VEHICLE_MAX;
@@ -33379,7 +33377,7 @@ static int og_surface(float x, float y, float *z) {
     *z = ocean_water_height(&sky, &og_p, x, y, (float)(int)(timer_ms_gettime64() % 3600000ull) * 0.001f);
     return 1;
 }
-/* The ocean's splash (her 2026-11-19; DEPARTURE, the sea is not in the BSP so OpenCE's media test has nothing to hit): a projectile segment crossing the surface starts the resident bullet water effect there (matfx_vehicle on material 28, the recipe of OpenCE items/projectiles.c:1759
+/* The ocean's splash (2026-11-19; DEPARTURE, the sea is not in the BSP so OpenCE's media test has nothing to hit): a projectile segment crossing the surface starts the resident bullet water effect there (matfx_vehicle on material 28, the recipe of OpenCE items/projectiles.c:1759
  * and :1775 / effects/particles.c:682-708) and NOTHING ELSE: the hook still answers 0 to gameplay, so the projectile's underwater flag (projectiles.c:598-602), the water gravity (:876) and the
  * water damage range (:1181-1202) are untouched (her Lead / Parity ruling). The effect is one bullet's (the first projectile with a water recipe), for every projectile: the hook does not know which. */
 static int og_ocean_media(const float from[3], const float to[3], float *fraction, float normal[3]) {
@@ -33620,7 +33618,7 @@ static void vehicle_damage_smoke(float dt) {
  * not map residency. Only explicit restart/quit returns to the campaign driver. */
 /* F-DOSSIER-SAIRA: Saira on the pause pages under the DOSSIER theme, gameplay resident 0: called before each menu frame (open 1) and at the end of the modal loop (open 0); THEME may change while paused. FIREFIGHT's overlay stays on the HUD fonts: the world runs under it, no disc read. */
 #if SERIAL_VERBOSE
-/* #263 VRAM CHECK (her b13 c40 shot: a hard black block on the Chief's visor; the bake's sphere map decodes clean, so its VRAM copy is suspect): each resident
+/* #263 VRAM CHECK (b13 c40 shot: a hard black block on the Chief's visor; the bake's sphere map decodes clean, so its VRAM copy is suspect): each resident
  * reflection sphere of a Chief model is summed once when first seen (or seen at a new address) and summed again at each check; a change prints the VRAM owners
  * that overlap it (other textures, cards, the HUD and pause font atlases, the held loading sheet). Rows: a new watch, a change, and one ok summary at a pause
  * close. Verbose images only; the read-back is about 43 KB a sphere, at a pause open and close and every VRAM_WATCH_FRAMES scene frames. */
@@ -33869,7 +33867,7 @@ static void autosave_frame(float dt) {
         else if(step==AUTOSAVE_WRITE) {
             if(campaign.pending_valid) { autosave.completed=1;continue; }   /* an event is waiting: write on the next tick */
             save_checkpoint();
-            hud_game_autosave(0,ticks);   /* #79 (her order): a checkpoint is RAM only, the VMU is written by the pause menu's SAVE row, SAVE AND QUIT and a won map */
+            hud_game_autosave(0,ticks);   /* #79: a checkpoint is RAM only, the VMU is written by the pause menu's SAVE row, SAVE AND QUIT and a won map */
         }
     }
     campaign.saving=autosave.saving || autosave.completed;   /* main.c:3505 / :3620: saving_map is cleared when the save is decided, but no game tick runs before the write at the top of the next frame; the port's write is the next tick's, after its scripts, so game_saving stays true until it is done (a script that waits for the save, cinematic_skip_start, then waits at the saved point) */
@@ -34550,9 +34548,9 @@ static float player_clip(void *user,const float a[3],const float b[3],float heig
     }
     return f;
 }
-/* #388 (her boot v0.82 b2: "you should not be able to walk inside of an enemy like the Elite"). OpenCE moves a living biped's pill against every other living biped's pill,
+/* #388 (hardware boot v0.82 b2: "you should not be able to walk inside of an enemy like the Elite"). OpenCE moves a living biped's pill against every other living biped's pill,
  * the player's included (physics/collisions.c:1813-1846 object_get_features_in_sphere, biped_get_physics_pill units/bipeds.c:665; a biped whose definition passes through
- * bipeds, the infection forms, is skipped: :1820, bipeds.c:4043; a dead or seated one too: :1802, :1829). DEPARTURE (her order 2026-11-15: extremely cheap, no ms): not pill
+ * bipeds, the infection forms, is skipped::1820, bipeds.c:4043; a dead or seated one too::1802,:1829). DEPARTURE (2026-11-15: extremely cheap, no ms): not pill
  * features of collision_move_pill but one 2D push after the frame's walk. The player's pill (feet sphere to head sphere) against each live actor's sphere (pill centre lift and radius
  * of its biped row): xy distance squared against a 1 wu bound first, the row and a square root only for one that touches; the feet go out to contact along the xy normal and the walk
  * velocity loses its part into the actor (the slide). A push that would end in the structure or a prop is not made (an Elite never shoves her into a wall). Leftover: no standing on a
@@ -34693,7 +34691,7 @@ static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]
     return blocked;
 }
 /* #373 FAST-TRAVEL COLLISION LOD (her design 2026-11-14 via Lead, campaign only; Halo: DCE DEPARTURE for performance: OpenCE steps every biped's physics every tick, bipeds.c biped_update).
- * The d40 end run: a Flood swarm at the Warthog, 9 fps on her b12 log, the cost in the mover (physics bucket). While the player rides a vehicle faster than TRAVEL_LOD_SPEED, an actor
+ * The d40 end run: a Flood swarm at the Warthog, 9 fps on b12 log, the cost in the mover (physics bucket). While the player rides a vehicle faster than TRAVEL_LOD_SPEED, an actor
  * walks through the mover only every Nth tick by the gap between its feet and the vehicle's bounding sphere: infection and carrier forms every 2nd tick from a 1 wu gap, every 4th from
  * TRAVEL_LOD_POP_FAR; every other actor every 2nd tick from TRAVEL_LOD_FAR; nearer than 1 wu, every tick. A skipped tick leaves the body where the mover put it (the mover's own state
  * stays valid: amove_step resets a body moved behind its back), so a far actor walks at 1/N of its pace while the run lasts. The run-over (vehicle_runover_frame: the hull's push and
@@ -34734,7 +34732,7 @@ static void swarm_frame(void) {
     swarm_on = n > SWARM_CROWD;
     if (swarm_on && !swarm_logged) { swarm_logged = 1; printf("SWARM: on with %u pop forms awake (they walk with rays while more than %d are)\n", n, SWARM_CROWD); }
 }
-/* F-D40-RUN-FREEZE (her order 2026-11-15 via Lead, docs/EXECUTIVEACTIONS.md; Halo: DCE DEPARTURE for performance): the d40 Warthog escape crawls (her b12 log: 24 Flood within
+/* F-D40-RUN-FREEZE (2026-11-15 via Lead, docs/EXECUTIVEACTIONS.md; Halo: DCE DEPARTURE for performance): the d40 Warthog escape crawls (b12 log: 24 Flood within
  * 5 wu, the actor collision under the run-over). While the escape timer shows on d40 (timer_begin: show_hud_timer true; endgame_cinematics hides it) and the player rides a
  * vehicle, every live, unseated enemy of the player keeps aiming, firing, animating and taking damage but does not walk: actor_move_travel moves nothing (walk, charge, lunge,
  * dive, knockback), settle_slot_of gives it no gravity, and ai.c (ai_set_hold_mask) plans no path, picks no firing position and dodges nothing. OpenCE walks every biped every
@@ -34751,10 +34749,10 @@ static uint32_t run_freeze_slot_mask(void) {
     }
     return mask;
 }
-/* #391 (her order 2026-11-15 via Lead, docs/EXECUTIVEACTIONS.md; Halo: DCE DEPARTURE, her words: checkpoints should come after a BSP change): a checkpoint request at each
+/* #391 (2026-11-15 via Lead, docs/EXECUTIVEACTIONS.md; Halo: DCE DEPARTURE,: checkpoints should come after a BSP change): a checkpoint request at each
  * BSP switch of the d40 Warthog escape. OpenCE's d40 asks for two in the run (section6 at its start; trench_scene_continue only while (>= (hud_get_timer_ticks)
  * trench_safe_save_time), global 23 = 4500 ticks, a variable node, hs.c:3657-3659; that save keeps its gate, the script's own) and none on a switch_bsp (scenario.c:1056
- * saves nothing). This request has no timer gate (her call 2026-11-15): OpenCE's game_save only (main_save_map_safe: the safe checks, the 8 s give-up, autosave.c). */
+ * saves nothing). This request has no timer gate (2026-11-15): OpenCE's game_save only (main_save_map_safe: the safe checks, the 8 s give-up, autosave.c). */
 static void d40_run_switch_save(void) {
     if (!campaign_mode || firefight_mode || mp_mode || map_current() != MAP_D40 || !campaign.state.timer_enabled) return;
     autosave_request(&autosave, AUTOSAVE_SAFE);
@@ -35558,7 +35556,7 @@ static int body_start(const model_t *m, uint32_t actor_id, int is_player, const 
 }
 
 #if SERIAL_VERBOSE
-/* F138 (her b18 report: marines she killed went straight to the pose), PARITYTEST image only (SERIAL_VERBOSE; a release image prints the plain DEATH row below, as before): every death that
+/* F138 (b18 report: marines she killed went straight to the pose), PARITYTEST image only (SERIAL_VERBOSE; a release image prints the plain DEATH row below, as before): every death that
  * falls back to the old pose prints one DEATH row with the cause, the first DEATH_LOG rows of a campaign start, then a "cap" row; DEATH n: a one line count (table clip / seat clip / old pose)
  * every 10th death and as a map begins (campaign_begin_state: level_campaign reaches it at every begin_map, so the 40 rows are a map's). The row names the tag, how many models carry it and whether the first one has a graph and a rig (animated_model takes the first match:
  * a second model of the tag would never be asked), and after a body_start failure what the lookup said: side, part, the table head (-1 none), the landing clip (-1 none), the clip
@@ -35610,7 +35608,7 @@ static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *drop_delay
     actor_fire[slot].active = 0;   /* unit_died (units.c:2853) clears the weapon overlay; the soft ping overlay is NOT cleared (it keeps its counter) */
     actor_melee[slot].active = actor_melee[slot].pending = 0;   /* and the melee attack state (2846 melee_attack_state = 0); the body blends from the swing's pose */
     const model_t *m = animated_model(a->model_tag);
-    if (!m || !m->graph->has_damage) {   /* the old death: say why (her b18 report: marines she killed went straight to the pose) */
+    if (!m || !m->graph->has_damage) {   /* the old death: say why (b18 report: marines she killed went straight to the pose) */
 #if SERIAL_VERBOSE
         death_old_row(a, m, !m ? "no animated model" : "no death table");
 #else
@@ -35986,7 +35984,7 @@ static void pickup_sounds_find(int fanfare_now) {   /* fanfare_now 0: a match (n
     }
 }
 /* #111 (Lead ruling 2026-11-08, option A): the Flood death effects' own sounds (OpenCE: the snd! part of `body depleted` / `body destroyed`; matfx never carries effect parts),
- * one permutation each (die 8,833 B, carrier_boom 21,152..31,729 B). Rank (Lead 2026-11-08, her c20 boot b72: vehl0 104 KB refused after them): voices > the vehicle and
+ * one permutation each (die 8,833 B, carrier_boom 21,152..31,729 B). Rank (Lead 2026-11-08, c20 boot b72: vehl0 104 KB refused after them): voices > the vehicle and
  * machine loops > these > the response variety. So they load LAST of the gameplay sounds, after the chatter and the vehicle loops, on every map, under AICA_LAZY_HEADROOM (a
  * capped-variety map, c40: its chatter headroom), and the variety leaves their bytes free (sound_reserve_bytes). The die first: on a tight map the boom is the one refused,
  * with a row that names the map and the bytes. sfx_play plays resident clips only: a refused one is silent, never a CD read in a pop. */
@@ -36033,7 +36031,7 @@ static void confetti_party(const gameplay_actor_t *a) {
         memset(&confetti_pool->head[i], 0, sizeof(confetti_pool->head[i]));
         memcpy(confetti_pool->feet[i], feet, 12);
     }
-    if (pickup_snd[3] != WPN_NONE) sfx_play(pickup_snd[3], 255, 128);   /* her fanfare, baked about -6 dB; plays with the debug row on too; nothing is counted here */
+    if (pickup_snd[3] != WPN_NONE) sfx_play(pickup_snd[3], 255, 128);   /* the fanfare, baked about -6 dB; plays with the debug row on too; nothing is counted here */
 }
 
 /* sound_manager.c refresh_listener :3840-3905: the listener's underwater flag follows scenario_location_underwater at the camera; on a change the unspatialized matg sound plays: sounds[0]
@@ -36050,7 +36048,7 @@ static void listener_water_frame(void) {
  * minimum distance, spatial.h) and cuts it beyond the maximum distance (sound_manager.c source_audible :3263-3314). The snd! tags' own distances are 0 for the b30 doors, so the sound CLASS
  * decides (sound_definitions.c :59-81; class device_door: minimum 0.9 wu, maximum 5 wu, docs/archive/audio/AUDIO.md), and the port applies that to every device sound: a lift (b40: 2 - 10 wu, c10elevator
  * 100 wu) is quieter than CE until the exporter carries each tag's distances (bake need, docs/b10block.md). Before this the sounds played at 15 % to 100 % at ANY distance (world_sound's
- * linear 45 wu ramp with a floor): her b30 report "doors REALLY loud when far from them". */
+ * linear 45 wu ramp with a floor): b30 report "doors REALLY loud when far from them". */
 #define DEVICE_SOUND_MIN 0.9f
 #define DEVICE_SOUND_MAX 5.0f
 static void device_sound(const float pos[3],uint32_t sound,int volume,float min_dist,float max_dist) {   /* min / max: the snd!'s own or its class (devfx.bin 'DDST'); 0 0 from an older file: the device_door class */
@@ -36246,7 +36244,7 @@ static void firefight_drops_trim(void) {
         if (!p->model_tag) alive++;
         k++;
     }
-    while (alive > FF_DROPS_MAX) {   /* her ask 2026-10-27: new loot replaces the OLDEST LOOT first (a dead enemy's, src/ff_loot.h); only then the oldest other drop (the player's) as before */
+    while (alive > FF_DROPS_MAX) {   /* 2026-10-27: new loot replaces the OLDEST LOOT first (a dead enemy's, src/ff_loot.h); only then the oldest other drop (the player's) as before */
         int removed = 0;
         for (unsigned k = 0; k < gameplay.pickup_save_count && !removed; k++)
             if (!gameplay.pickup_save[k].model_tag && gameplay.pickup_save[k].remaining && ff_loot_row(gameplay.pickup_save[k].id) >= 0) { firefight_forget_drop(gameplay.pickup_save[k].id); alive--; removed = 1; }
@@ -36350,7 +36348,7 @@ static void firefight_difficulty_owed(void) {
     }
 }
 
-/* FIREFIGHT's music by (side, arena, wave) (src/discography.h discog_fight_tag, her ruling 2026-10-27): COVENANT HOLD THE DOOR, FLOOD THE WELD GIVES WAY, QUARANTINE the two in turn,
+/* FIREFIGHT's music by (side, arena, wave) (src/discography.h discog_fight_tag, 2026-10-27): COVENANT HOLD THE DOOR, FLOOD THE WELD GIVES WAY, QUARANTINE the two in turn,
  * TERMINUS No God Amongst Men from wave 8 on; free play, contracts (the contract's side) and the SHOOTING RANGE alike. The songs are the fight copies in FIREFIGHT's own music folder,
  * /cd/FF_MUSIC_DIR (one copy per disc, opened by every host and contract map: tools/assets/outpost_music.py; mono 32 kHz ADPCM loops with fixed tags), played through the campaign's
  * own music path. Their loop rows are gapless (dialogue.c LOOP_GAPLESS / LOOP_PLAYLIST): each pass, and the QUARANTINE swap, go on in the running stream. A wave start asks again
@@ -36894,7 +36892,7 @@ static unsigned firefight_resolve_bots(void) {
 }
 
 /* The bots' actors by row id: the live one if there is one, else the dead one. */
-/* gameplay_set_spartan_actors: in FIREFIGHT the bots' actors take the cyborg's resistance (gameplay.c actor_body; her boot 2026-10-25: their shields never came back on the Flood hosts) */
+/* gameplay_set_spartan_actors: in FIREFIGHT the bots' actors take the cyborg's resistance (gameplay.c actor_body; hardware boot 2026-10-25: their shields never came back on the Flood hosts) */
 static int firefight_spartan_actor(const gameplay_actor_t *a) { return firefight_mode && ff_is_bot_id(a->id); }
 static int firefight_bot_actor(unsigned i) {
     int dead = -1;
@@ -36950,7 +36948,7 @@ static void firefight_allies_start(void) {
     firefight_lines_open();   /* OUTPOST: 83's lines for the seated roster bots (the hook ffc_pick asks) */
     ffc_init(&ff.chat, (uint32_t)timer_us_gettime64() ^ 0x5bd1e995u, made);   /* 83: the bots' chat for this run (the orders start NORMAL) */
     ff.chat.spartan = 1;   /* OUTPOST FIREFIGHT: she is a Spartan volunteer, not the Chief: "Spartan" only while no callsign is set (ffc_who_name_c) */
-    if (outpost_player_active() && outpost_pl_tag[0]) ffc_set_player(&ff.chat, outpost_pl_tag, outpost_pl_female);   /* the bots call the player by her callsign */
+    if (outpost_player_active() && outpost_pl_tag[0]) ffc_set_player(&ff.chat, outpost_pl_tag, outpost_pl_female);   /* the bots call the player on hardware callsign */
     ff.chat_pos[0] = gameplay.player_pos[0]; ff.chat_pos[1] = gameplay.player_pos[1];
     if (made) populate_actors();
     for (unsigned i = 0; i < made; i++) firefight_bot_apply_skill(i);
@@ -37342,7 +37340,7 @@ static void firefight_hog_seats(void) {
         }
         gameplay_actor_t *a = &gameplay.actors[b->actor];
         if (a->ai_flags & GP_AI_SEATED) { ff_veh.board[i] = 0; continue; }
-        /* Next to the vehicle is enough (her b3 boot: the bots ran round the solid hull and never sat). OpenCE action_vehicle_perform (ai/action_vehicle.c :835-870) seats a
+        /* Next to the vehicle is enough (b3 boot: the bots ran round the solid hull and never sat). OpenCE action_vehicle_perform (ai/action_vehicle.c:835-870) seats a
          * unit within 0.7 wu of the entrance point or seat (action_vehicle_evaluate_seat :314, :387) and fakes the entry after 30 ticks within 1.1 wu (:390, :852-858). DC
          * departure: the port's walk ends at the exit spot beside the solid hull, which the mover cannot always reach, so the bot sits within FFVH_BOARD_SIT_WU of that
          * spot or within FFVH_BOARD_NEXT_WU of the hull's bounding sphere, and after FFVH_BOARD_NEAR_TICKS within FFVH_BOARD_NEAR_WU of it (the fake entry, wider). */
@@ -37658,7 +37656,7 @@ static void firefight_range_tick(float dt) {
     }
 }
 
-/* SPAWN ROTATION (firefight_spawn.h; her boot 2026-10-25, item 3: "Enemies spawn in the same spot and can easily camp them with someone in turret sometimes"; Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST
+/* SPAWN ROTATION (firefight_spawn.h; hardware boot 2026-10-25, item 3: "Enemies spawn in the same spot and can easily camp them with someone in turret sometimes"; Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST
  * only, the campaign's encounters are untouched). Before, a BSP arena snapped the director's circle point to the nearest baked spot and only the player's distance and the last 8 spots counted, so a few
  * spots came up again and again and nothing knew what a turret covered. Now every unit, on the plane and on a BSP arena, takes ffsp_pick's spot: out of sight of the player, every live bot and every
  * manned vehicle (a gunner's gun sees all round, a driver's along the hull), at least FFSP_NEAR_WU from them and FFSP_VEHICLE_WU from any vehicle, not one of the last FFSP_RECENT spots, the
@@ -37886,7 +37884,7 @@ static void firefight_tick(float dt, int accept, int back) {
     const int accept_edge = accept && !prev_accept, back_edge = back && !prev_back;
     prev_accept = (uint8_t)accept; prev_back = (uint8_t)back;
     if (ff.dir.state == FF_DIR_VICTORY) {
-        if (ff.contract || ff.mission >= 0) {   /* CONTRACT END (her C01 boot 2026-10-27: "On contracts, don't make an endless. Just end them when victory."): no ENDLESS; a press or 4 s go to the record (award, unlock) and the report */
+        if (ff.contract || ff.mission >= 0) {   /* CONTRACT END (C01 boot 2026-10-27: "On contracts, don't make an endless. Just end them when victory."): no ENDLESS; a press or 4 s go to the record (award, unlock) and the report */
             ff.victory_age += dt;
             if (((accept_edge || back_edge) && ff.victory_age > 0.5f) || ff.victory_age >= 4.0f) { firefight_record_run(); firefight_report_open(1, accept, back); }
             return;
@@ -38031,7 +38029,7 @@ static void body_impact_fx(uint32_t id,const float pos[3],const float dir[3]) {
     if(frame_count>=4) return;
     frame_count++;
     float rgb[3]={0.424f,0.082f,0.09f};   /* h skin's trail red: a record whose tints are all white */
-    /* Halo: DCE DEPARTURE (her ruling 2026-10-29): the Chief's armour bleeds red, the tag's tint is pale peach (MAT_CYBORG_ARMOR 21, the enum in gameplay.c:2039; the player's rule in find_hit, gameplay.c:2534) */
+    /* Halo: DCE DEPARTURE (2026-10-29): the Chief's armour bleeds red, the tag's tint is pale peach (MAT_CYBORG_ARMOR 21, the enum in gameplay.c:2039; the player's rule in find_hit, gameplay.c:2534) */
     if(sp->tint565 && (id>>14&63u)!=21u) { const uint32_t c=rgb565_to_rgb(sp->tint565,1.0f);rgb[0]=(float)(c>>16&255u)*(1.0f/255.0f);rgb[1]=(float)(c>>8&255u)*(1.0f/255.0f);rgb[2]=(float)(c&255u)*(1.0f/255.0f); }
     const float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
     if(shz_mag_sqr3f(dx,dy,dz)<=25.0f*25.0f && (sp->burst_count || sp->trail_count))
@@ -38171,7 +38169,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         /* GRUNT BIRTHDAY PARTY (issue #33): the player's headshot kill of a Grunt, skull on, campaign gameplay only. The headshot rule is OpenCE's own (damage.c:1238-1268, GP_HITF_KILLED_INSTANTLY), not the part alone. */
         if(dead && skull_party_on() && dead->kind==GP_GRUNT && (dead->death_flags&GP_HITF_KILLED_INSTANTLY) && dead->death_source==-1 && !cinema_mode && !cinematic_on) confetti_party(dead);
         const wpn_variant_t *v=dead ? weapon_variant(dead->variant_tag) : NULL;
-        /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE from units.c:6853-6870, which always drops the weapon; her ask 2026-10-27): one roll of src/ff_loot.h's table, 50 % nothing */
+        /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE from units.c:6853-6870, which always drops the weapon; 2026-10-27): one roll of src/ff_loot.h's table, 50 % nothing */
         const int armed=dead && v && dead->weapon<WPN_TYPES && weapon_def(dead->weapon)->tag!=WPN_NONE;
         unsigned loot=firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS ? fflt_roll(gameplay_random_unit(&gameplay)) : FFLT_WEAPON;   /* the SHOOTING RANGE pays nothing (firefight_record_run): its targets drop as before */
         if(loot==FFLT_WEAPON && firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS && !armed) loot=FFLT_AMMO;   /* no gun to drop (unarmed, or a unit the table does not know): its ammo roll instead */
@@ -38206,7 +38204,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
          * the variant's range, actors.c:2459-2468), zeroed by the death roll (actors.c:3361-3370: a roll under the variant's `dont drop grenades chance`; the port draws that roll here from the
          * actor's id, stable across a reload). ONE pickup of the whole count, taken as the matg maximum allows (gameplay.c gameplay_collect_inventory). Campaign only (FIREFIGHT / OUTPOST
          * rolls its own loot); not for a unit that drops no items (units.c:12151). Halo: DCE DEPARTURES: one pickup for the count, the position is the body's. Plasma grenades from every
-         * Covenant unit that carries them (her boot report 2026-10-29: "no plasma grenade found in any level"). */
+         * Covenant unit that carries them (hardware boot report 2026-10-29: "no plasma grenade found in any level"). */
         if(!firefight_mode && dead && v && dead->grenade_type<GP_GRENADE_TYPES && dead->grenades && !(id<campaign.spawn_count && (campaign.state.spawn_flags[id]&CAMPAIGN_SPAWN_F_NO_DROP))) {
             const uint32_t hg=(id*2246822519u)^0x85ebca6bu;
             const float roll=(float)((hg>>8)&0xffff)/65535.0f;
@@ -38301,7 +38299,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
 }
 static const gameplay_world_t combat_world={world_trace,actor_move,combat_event,NULL,world_trace_n,world_trace_m,world_trace_sight,world_coarse_vis};
 
-/* The last wave (no timer: ff_dir_step) and FINISH end only when every unit is dead (her rule), so ONE unit she can never reach (beyond a seal, sight and bullets blocked)
+/* The last wave (no timer: ff_dir_step) and FINISH end only when every unit is dead , so ONE unit she can never reach (beyond a seal, sight and bullets blocked)
  * held the contract for ever. With nothing left to make, a wave unit LOST for FF_LOST_MOVE_S is moved to a spawn spot out of sight (firefight_spawn_spot: it comes again);
  * with no spot it is killed by the normal death event (the wave counts it), as the lanes' outside timer does. Halo: DCE DEPARTURE (OpenCE has no waves). */
 #define FF_LOST_MOVE_S 45.0f
@@ -38346,7 +38344,7 @@ static void player_fall_damage(float impact) {
     printf("FALL: landed at %.1f wu/s after %.1f s, damage %.0f\n", (double)impact, (double)air_time, (double)damage);
     gameplay_damage_player(&gameplay, damage, &combat_world);
 }
-/* #14 (her b3 list: c10, a fall through a hole in the collision never ends). OpenCE units/bipeds.c:4181-4213 biped_check_discard (called from biped_update, :4417), campaign only
+/* #14 (b3 list: c10, a fall through a hole in the collision never ends). OpenCE units/bipeds.c:4181-4213 biped_check_discard (called from biped_update,:4417), campaign only
  * (game_engine_running false): a biped that is outside the map (object_outside_of_map_bit or no cluster, objects.c:2004-2024) AND below z -2000 wu is object_delete'd, the player's included
  * (no exclusion). objects.c players_handle_deleted_object (game/players.c:4574-4592) -> player_died (:807-834) sets all_dead, players_update (:5135) main_lost_map -> main.c:2213
  * main_lost_map_private: 92 game ticks later game_state_revert, the last checkpoint (players_respawn_coop, players.c:2418, is the co-op respawn beside a teammate: it needs one and
@@ -38361,7 +38359,7 @@ static void player_outside_map_kill(void) {
     printf("OUTSIDE MAP: the player fell to (%.1f, %.1f, %.1f), outside every cluster below z %.0f: killed (bipeds.c:4181 biped_check_discard)\n",(double)cam[0],(double)cam[1],(double)cam[2],(double)PLAYER_DISCARD_Z);
     gameplay_damage_player(&gameplay,10000,&combat_world);
 }
-/* #290 (her d20 report 2026-11-11: she jumped out of the Covenant ship and stayed alive on nothing; Parity's trace 2026-11-14). OpenCE has no kill for it: game/players.c:3030-3032 a unit outside the loaded
+/* #290 (d20 report 2026-11-11: she jumped out of the Covenant ship and stayed alive on nothing; Parity's trace 2026-11-14). OpenCE has no kill for it: game/players.c:3030-3032 a unit outside the loaded
  * structure BSP "would fall forever", and only co-op rescues it (COOP_STRANDED_TICKS, 2 s, players.c:3050-3052, players_coop_rescue_stranded ~:3085); a fall death in single player is a script volume
  * (hs/hs.c:2464-2472, :4475-4483) and d20's scripts.json has none. DEPARTURE (Lead's night approval 2026-11-14, F-STRANDED-KILL-290): the port's own rule, campaign on foot only: the player outside
  * every cluster (cluster_at, the same test as player_outside_map_kill above) and not on the ground (`airborne`) for STRANDED_TICKS game ticks (60 = 2 s at 30 Hz) takes a kill, 10000 as
@@ -38391,7 +38389,7 @@ static void actor_fall_kills(void) {
  *   - the level's script: c20's continuous fall_killerz tests (volume_test_object fall_killer1..5 (list_get (players) 0)) and damage_objects the player (hs_library_external.c hs_damage_object ->
  *     objects/damage.c object_cause_damage), b30's shafta_killer does the same in shafta_killer_trigger. A FIREFIGHT run has no level script, so the arena carries those volumes (arena_bake.py
  *     kill_volumes) and this tests them: the player's point the campaign tests volumes with (cam, campaign_step), the open box of campaign_contains, a dead player is in no volume (hs_players).
- *     The damage is a kill (10000, gameplay_damage_player: no friend rows, as a falling damage), and the player dies on his last safe ground (okz_place, as the kill floor: her ruling for M3, "a fatal fall
+ *     The damage is a kill (10000, gameplay_damage_player: no friend rows, as a falling damage), and the player dies on his last safe ground (okz_place, as the kill floor: design ruling for M3, "a fatal fall
  *     respawns the player dead, to be revived": FIREFIGHT's downed state is the port's, so a friend can revive him there; with no safe ground on record, or on a no-go cell, he is dead for good, ffa_player_lost);
  *     a bot that falls in is lost, firefight_allies_drive.h). HYPOTHESIS: the scripts' damage effect tag is not resolved (convert_campaign.py skips c20's
  *     (list_get (players) 0) form), the kill is what the level shows. Nothing else changes: no wall is added, the campaign's own scripts and volumes are untouched. */
@@ -38399,14 +38397,14 @@ static void firefight_kill_volumes(void) {
     const ff_bsp_arena_t *a = ff_world.bsp;
     if (!a || !a->nogo || gameplay.player.dead) return;
     if (ff_nogo_kills(a->nogo, cam)) { printf("FIREFIGHT kill volume: the player fell at (%.1f, %.1f, %.1f)\n", (double)cam[0], (double)cam[1], (double)cam[2]);
-        float to[3];   /* her ruling (2026-10-26, M3): the fall is fatal and the player is put back on his last ground and dies THERE, so he is downed where a friend can reach him and be revived (as the kill floor does) */
+        float to[3];   /* design ruling (2026-10-26, M3): the fall is fatal and the player is put back on his last ground and dies THERE, so he is downed where a friend can reach him and be revived (as the kill floor does) */
         if (okz_place(&okz_player, NULL, to) && !ff_nogo_cell(a->nogo, to[0], to[1])) firefight_killz_player_to(to);
         else { ff_term.adren_block = 1; if (ff_allies_ready) ffa_player_lost(&ff_allies); }   /* #80: no ADRENALINE revive where he cannot stand; no safe ground on record (or it is a no-go cell, where the revive walk would follow him): dead for good, as before */
         gameplay_damage_player(&gameplay, 10000, &combat_world);
     }
 }
 
-/* OUTPOST contract 3 (outpost_pit.h; her ruling 2026-10-29): an enemy that walks round the pit shield into the river pocket cannot get out and the wave would wait for it: it is killed (the normal
+/* OUTPOST contract 3 (outpost_pit.h; 2026-10-29): an enemy that walks round the pit shield into the river pocket cannot get out and the wave would wait for it: it is killed (the normal
  * death event, as the kill floor's: the wave counts it). The player and the bots are never tested: the shield and the barrier keep them out. Not tied to the kill floor (a contract may have none). */
 static void firefight_pit_tick(void) {
     if (ff.contract != OPT_CONTRACT || !ff_world.bsp || ff.over) return;
@@ -38762,7 +38760,7 @@ static void hitchm_frame_end(void) { memset(&hitchm, 0, sizeof(hitchm)); hitchm_
 #else
 #define HITCHM_ADD(a, length, us, blocked) ((void)0)
 #endif
-/* F-PROBE-MEMO (DEPARTURE, performance; Lead's ruling B 2026-11-15, her standing perf order): the AI's sync body probe (the whole stateless walk, ~19 mover calls; c40 PHYSDIAG probe
+/* F-PROBE-MEMO (DEPARTURE, performance; Lead's ruling B 2026-11-15): the AI's sync body probe (the whole stateless walk, ~19 mover calls; c40 PHYSDIAG probe
  * 5.9-8.1 ms a frame in her v0.79 b1 / b5 logs) answers again from a memo when the same actor asks for the same walk within PROBE_MEMO_TICKS ticks: from and to on a 1/4 wu grid
  * (z 1/2 wu), the actor's id, 2 ways a slot. Leftover: an answer up to 5 ticks old (a door opened, a body moved in the way in that time is seen that much later), walked from a
  * start up to 1/4 wu from this one. Campaign and
@@ -39417,7 +39415,7 @@ static void firefight_bots_steer(float dt) {
  * :2633; gameplay.c contact_goal); the port's actor move sweeps the world only, so two units walking at one point end inside each other. Once a frame, every pair of walking FIREFIGHT
  * bodies (wave units and bots, not seated, not flying) closer in xy than their two radii, at about one height, is pushed apart: half the overlap each, at most FF_SEP_STEP a frame,
  * through the actor's own stateless probe (the walls, the props and the doors still stop it). Halo: DCE DEPARTURE (the smallest stand-in for the biped-biped pill).
- * #94 (her c10 exteriora report: the marines walk inside each other): campaign play runs it too (main loop); there the infection forms (their biped tag's passes_through_bipeds, bipeds.c:3978),
+ * #94 (c10 exteriora report: the marines walk inside each other): campaign play runs it too (main loop); there the infection forms (their biped tag's passes_through_bipeds, bipeds.c:3978),
  * the monitor (flies) and a unit in a scripted custom_animation (its clip owns the pose: a50's cell marines) keep their spot. FIREFIGHT unchanged. */
 #define FF_SEP_STEP 0.05f
 static int separate_skips(const gameplay_actor_t *a, int i) {
@@ -39485,7 +39483,7 @@ static void firefight_separate(void) {
     }
 }
 
-/* AIPOST (diag, her b30 boot 2026-11-05: marines that leave a Pelican stand and do nothing): for each unit a CAMP_VEH_UNLOAD put on the ground, one row 1 s and one 5 s after (AI ticks), what the
+/* AIPOST (diag, b30 boot 2026-11-05: marines that leave a Pelican stand and do nothing): for each unit a CAMP_VEH_UNLOAD put on the ground, one row 1 s and one 5 s after (AI ticks), what the
  * AI thinks it is doing: the unit's encounter / squad / flags / firing position / command list, the actor's state, dormancy, goal and target, and how far it walked. 8 watches, 40 rows a level at most. */
 #define UNLOAD_WATCH 8
 #define UNLOAD_WATCH_ROWS 40
@@ -39648,7 +39646,7 @@ static int spoils_weapon_for(const gameplay_actor_t *a, uint32_t model_tag) {
     }
     return -1;
 }
-/* #474: one line a map for each (actor kind, gun, result), so a silent keep says why (her b23 boot logged no SPOILS line at all). 48 B of bits; the kinds are the GP_ kind numbers, the guns the WPN_ kind numbers. */
+/* #474: one line a map for each (actor kind, gun, result), so a silent keep says why (b23 boot logged no SPOILS line at all). 48 B of bits; the kinds are the GP_ kind numbers, the guns the WPN_ kind numbers. */
 static uint8_t spoils_logged[(GP_KINDS * WPN_TYPES * SPOILS_RESULTS + 7) / 8];
 static int spoils_logged_map = -1;
 static void spoils_log(const gameplay_actor_t *a, int native, int result, int to) {
@@ -39736,13 +39734,13 @@ static void populate_actors(void) {
                 a->weapon=v->weapon_tag==WPN_NONE ? GP_NO_WEAPON : k>=0 ? (uint8_t)k : GP_WEAPON_UNKNOWN;
                 a->grenade_type=v->grenade_type<GP_GRENADE_TYPES ? (uint8_t)v->grenade_type : GP_NO_WEAPON;
                 a->ai_trigger=v->ai_trigger;
-                if(k>=0 && weapon_def((unsigned)k) && weapon_def((unsigned)k)->type==1) {   /* her d20 report: Flood shotguns fire without pause. Once per spawn, 16 rows a boot */
+                if(k>=0 && weapon_def((unsigned)k) && weapon_def((unsigned)k)->type==1) {   /* d20 report: Flood shotguns fire without pause. Once per spawn, 16 rows a boot */
                     static unsigned shotgun_rows;
                     const wpn_trigger_def_t *t=weapon_trigger_at(a->ai_trigger);
                     const wpn_ai_fire_t *f=wpn_ai_fire_at(a->variant);
                     if(shotgun_rows<16) { shotgun_rows++;printf("AI SHOTGUN slot %d kind %d variant %lu trigger %u trigger rof %.2f actor rate %.2f\n",slot,(int)a->kind,(unsigned long)vtag,(unsigned)a->ai_trigger,t?(double)t->rof_final:-1.0,f?(double)f->rate_of_fire:-1.0); }
                 }
-                {   /* AIFIRE spawn row (her d40 Spec Ops report 2026-11-05): once per variant, 16 a boot, VERBOSE tier ("AIFIRE"). delay = the AI pull in ticks on Normal (actor_combat.c:2382-2402), 0: the trigger held (rate 0) */
+                {   /* AIFIRE spawn row (d40 Spec Ops report 2026-11-05): once per variant, 16 a boot, VERBOSE tier ("AIFIRE"). delay = the AI pull in ticks on Normal (actor_combat.c:2382-2402), 0: the trigger held (rate 0) */
                     const unsigned vi=a->variant;
                     if(aifire_rows<16 && a->vlink==GP_VLINK_LINKED && !(aifire_seen[vi>>3]&(1u<<(vi&7)))) {
                         const wpn_trigger_def_t *t=weapon_trigger_at(a->ai_trigger);const wpn_ai_fire_t *f=wpn_ai_fire_at(vi);
@@ -40176,7 +40174,7 @@ static void actor_footsteps(void) {
     }
 }
 
-/* FIREFIGHT's ammo (DEPARTURE, not OpenCE; user 2026-10-25, "ammo was really scarce"): the campaign's pickup amounts are one magazine or two (an AR box 240, a weapon 180), tuned for a campaign with many fights between.
+/* FIREFIGHT's ammo (DEPARTURE, not OpenCE; 2026-10-25, "ammo was really scarce"): the campaign's pickup amounts are one magazine or two (an AR box 240, a weapon 180), tuned for a campaign with many fights between.
  * Here a weapon lying on the floor carries a FULL reserve (the tag's `maximum rounds`: pistol 120, assault rifle 600, shotgun 60, rocket launcher 8, needler 80; the plasma weapons are batteries and are unchanged) and
  * an ammo box half of that (pistol 60, AR 300, shotgun 30, rocket 4, needler 40). The boxes sit on the outer ring and, like the whole ring, are put out again at every wave. */
 static unsigned firefight_pickup_amount(unsigned kind, unsigned amount) {
@@ -40332,11 +40330,11 @@ static void pickup_census_row(const char *where) { (void)where; }
 /* origin: NULL on foot (the shot leaves the eye); 9c_hog_passenger_fire: a seated player's leaves the seat pose's hand moved onto the seat camera's line (weapons.c:2462-2502,
  * units.c:5030-5040). muzzle: where its tracer starts (the hand), NULL the first person gun's barrel tip. */
 /* Where the player's flash and tracer start on foot: first person, the gun's barrel tip as before; third person (TP2), the posed body's muzzle (capture_player_held) while
- * fresh, else just past the hands of the aim pose ahead of the chest (her ruling 2026-10-27: never the hip; it was 0.30 wu under the eye). */
+ * fresh, else just past the hands of the aim pose ahead of the chest (2026-10-27: never the hip; it was 0.30 wu under the eye). */
 static void player_hand_muzzle(float out[3]) {
     const int tp = ff_tp_active();
     if (tp && held_muzzle_usable(gameplay.tick, player_tp_muzzle_tick, player_tp_muzzle_kind, weapon.kind, player_tp_muzzle, cam)) { memcpy(out, player_tp_muzzle, 12); return; }
-    /* #195 (her b9: the flash sat where the gun hides it): first person, the posed gun's `primary trigger` marker, the barrel's front on every fp gun (the cache tags: pistol, assault
+    /* #195 (b9: the flash sat where the gun hides it): first person, the posed gun's `primary trigger` marker, the barrel's front on every fp gun (the cache tags: pistol, assault
      * rifle, plasma rifle / pistol, needler, shotgun, sniper, rocket, flamethrower); OpenCE's firing effect sits there (its location `primary trigger`, first_person_weapons.c:624
      * first_person_weapon_get_marker_by_name poses the fp model's marker). No marker or no rig: the fixed offset below as before. */
     if (!tp && weapon_effect_position("primary trigger", out)) return;
@@ -40428,7 +40426,7 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
             float origin[3]={cam[0]+dirs[i][0]*0.3f,cam[1]+dirs[i][1]*0.3f,cam[2]+dirs[i][2]*0.3f},dir[3]={dirs[i][0],dirs[i][1],dirs[i][2]};
             if(origin_in) memcpy(origin,origin_in,sizeof(origin));
             else if(ff_tp_active()) {   /* Halo: DCE DEPARTURE (third person only; OpenCE's cyborg fires from the camera, weapons.c:2493 unit_adjust_projectile_ray): a bolt (plasma pistol, needler,
-                                         * rocket ...) leaves the hands, not the head (her ruling 2026-10-27), aimed at where the eye's ray meets the world (40 wu at most) so it still lands on the reticle */
+                                         * rocket ...) leaves the hands, not the head (2026-10-27), aimed at where the eye's ray meets the world (40 wu at most) so it still lands on the reticle */
                 float far[3],hit[3];
                 coll_trace_t ct;
                 for(int k=0;k<3;k++) far[k]=cam[k]+dirs[i][k]*40.0f;
@@ -40659,7 +40657,7 @@ static void skull_second_try(void) {
 /* The skull side of the action button, after the weapon swap (a weapon on offer outranks it). Not held: a skull in reach is offered with a prompt and a press takes it. Held: the button held drops it
  * (a tap still reloads). Returns 1 when reload_hold must be kept (a skull is held or on offer). Single-player campaign only (skull_world_ok), never in a vehicle or a cutscene. */
 static int skull_take_offer(const float feet[3]) {
-    if(!skull_world_ok() || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;   /* #474 (her a10 boot): no campaign_armed gate: an unarmed Chief (a10's cryo BSP) takes and drops a skull too */
+    if(!skull_world_ok() || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;   /* #474 (a10 boot): no campaign_armed gate: an unarmed Chief (a10's cryo BSP) takes and drops a skull too */
     if(skull_held) {
         const int second=gameplay_nearest_skull(&gameplay,feet,SKULL_TAKE_REACH,&combat_world);   /* #473: another skull in reach while one is in hand */
         if(second>=0 && !skull_two) {
@@ -40687,7 +40685,7 @@ static int skull_take_offer(const float feet[3]) {
 }
 
 #if SERIAL_VERBOSE
-/* #331 (her b6 boot: no skull prompt, every skull): ONE row a second, only within 6 wu of a skull place of this map and BSP, SKULL_GATE_ROWS rows a map at most (serial cap), FULL serial only
+/* #331 (b6 boot: no skull prompt, every skull): ONE row a second, only within 6 wu of a skull place of this map and BSP, SKULL_GATE_ROWS rows a map at most (serial cap), FULL serial only
  * (a PARITYTEST image or DEBUG SERIAL LOG = FULL), compiled out of a release image. It names the gate that stops the offer by number: world = skull_world_ok, armed = campaign_armed, cheat = the profile is
  * locked (src: who, skull_cheat_src), cine / veh / offer = what outranks the action button, bsp = the loaded / the place's BSP, free = skull_free, pool = a skull pickup of this place is resident (1) or its
  * pickup_save row's remaining count (s), near6 / near1 = gameplay_nearest_skull at 6 wu and at the take reach (sight trace included), held = the skull in hand + 1. Read-only: no state changes. */
@@ -40875,7 +40873,7 @@ static void control_near_rows(const float body[3]) {
 }
 #endif
 #if SERIAL_VERBOSE
-/* FALL (her c10 fall near the lg crate, Lead 2026-11-06; PARITYTEST only): once per fall, when the player's sole is more than FALL_WATCH_DROP wu under the last place he stood (grounded), the row names the spot
+/* FALL (c10 fall near the lg crate, Lead 2026-11-06; PARITYTEST only): once per fall, when the player's sole is more than FALL_WATCH_DROP wu under the last place he stood (grounded), the row names the spot
  * so a boot can say where the floor is missing: map, cluster, where he is now, where he last stood and the drop so far. Re-armed by the next landing; a vehicle, a cutscene or death disarms it. #14 kills only
  * after z < -2000 (about 35 s of falling), so this row comes long before. */
 #define FALL_WATCH_DROP 30.0f
@@ -40903,7 +40901,7 @@ static void control_offer_update(void) {
     if (control_offer < 0) return;
     const device_control_t *c = &device_controls.c[control_offer];
 #if SERIAL_VERBOSE   /* PARITYTEST images only: a release image carries none of this */
-    {   /* #2 diagnostic (her c10 "no energy bridge activates"): one serial row the first time each control is offered (per level load), so a boot says whether the prompt reaches the player (capped at 24 a level, once per control) */
+    {   /* #2 diagnostic (c10 "no energy bridge activates"): one serial row the first time each control is offered (per level load), so a boot says whether the prompt reaches the player (capped at 24 a level, once per control) */
         if (control_offer < 32 && !((offered_bits >> control_offer) & 1u) && offered_rows < 24u) {
             offered_bits |= 1u << control_offer; offered_rows++;
             printf("CONTROL OFFER %u: name %u group %d at (%.1f %.1f %.1f)\n", (unsigned)control_offer, (unsigned)c->id, (int)devices.dev[c->id].position_group, (double)devices.dev[c->id].centre[0], (double)devices.dev[c->id].centre[1], (double)devices.dev[c->id].centre[2]);
@@ -40929,7 +40927,7 @@ static void control_player_touch(void) {
     control_offer = -1;
 }
 
-/* ---- BUY TERMINAL (src/ff_terminal.h; Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only, not OpenCE: no Firefight, no shop, no currency there; her request 2026-10-27) ----
+/* ---- BUY TERMINAL (src/ff_terminal.h; Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only, not OpenCE: no Firefight, no shop, no currency there; 2026-10-27) ----
  * The cryo bay's computer bank at the ring's centre (firefight_ring_rows), 80 % opaque, never solid. On foot within FFT_USE_R the action key (the reload / use key, as a control's touch) opens the
  * menu at any time; the prompt names that key. Between waves the menu PAUSES the game (the same modal loop as resident_pause: no tick, the world drawn frozen under the menu; the music keeps
  * streaming), during a wave it does not (the world runs on and the player's input is the menu's, as START's overlay). A buy spends the OUTPOST BALANCE at once (fft_spend): a weapon is given
@@ -41130,7 +41128,7 @@ static void vehicle_player_enter(int vi, int seat) {
     int clip = seat < VEHICLE_SEATS_DRAWN && vehicle_seat_draw[v->type][seat].ok ? vehicle_seat_draw[v->type][seat].enter : -1;
     if (!vehicle_enter(&vehicles, &vehicle_defs, vi, seat, vehicle_enter_instant ? 0 : vehicle_clip_ticks(clip))) return;
     if (!vehicle_enter_instant && clip >= 0 && vehicle_seat_draw[v->type][seat].enter_snd != 0xFFFFFFFFu) world_sound(v->com, vehicle_seat_draw[v->type][seat].enter_snd, 200);   /* #4 */
-    if (skull_held && !skull_head_start()) {   /* #33: a seat is not on foot: the held skull is put down where he stood (no gun block or bash rides a vehicle); #473: not with HEAD START, the skull rides every seat and is in hand again on exit (her 2026-11-23) */
+    if (skull_held && !skull_head_start()) {   /* #33: a seat is not on foot: the held skull is put down where he stood (no gun block or bash rides a vehicle); #473: not with HEAD START, the skull rides every seat and is in hand again on exit (2026-11-23) */
         const float stood[3] = { cam[0], cam[1], cam[2] - coll_eye_offset(player_head) - COLL_RADIUS };
         skull_drop(stood);
     }
@@ -41177,7 +41175,7 @@ static int vehicle_exit_hint(unsigned type, int seat, float out[3]) {
     return 1;
 }
 
-/* #284 (her b5 serial, b40: a driver exit left the Chief standing in the Warthog's open cab, PMOVE blocked every way): the point test (vehcoll_point_inside) passes a spot in the
+/* #284 (b5 serial, b40: a driver exit left the Chief standing in the Warthog's open cab, PMOVE blocked every way): the point test (vehcoll_point_inside) passes a spot in the
  * cab's side gap, where the points are outside the solid but the body's sphere overlaps the seat and door frame parts. OpenCE fixes the BODY against the vehicle it left
  * (units/bipeds.c:1331-1353 biped_exit_seat_end -> biped_fix_position), so the sphere is tested too: swept from outside the vehicle's reach, along the line from its bounding
  * centre through the spot, to the spot, against that vehicle's hull only (every other vehicle skipped). A hit before the spot = the sphere there touches the hull: the next
@@ -41206,7 +41204,7 @@ static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
     coll_trace_t t;
     if (!coll_ground(pos, 3.0f)) return 0;
     const float head[3] = { pos[0], pos[1], pos[2] + COLL_HEAD };
-    /* #377 (her d40 screenshot 25: a flipped Warthog put her through the map): a trace that starts in solid misses, so a spot under the ground (a flipped vehicle's
+    /* #377 (d40 screenshot 25: a flipped Warthog put her through the map): a trace that starts in solid misses, so a spot under the ground (a flipped vehicle's
      * seat can sit below its chassis) passed every test here. OpenCE takes a spot only in a cluster (units/bipeds.c:1249-1253 biped_fix_position:
      * scenario_leaf_index_from_point, NONE in solid) and only with a clear line from it to the vehicle's bounding centre and back (:1278-1291, both ways). */
     if (cluster_at(pos) < 0 || cluster_at(head) < 0) return 0;
@@ -41223,7 +41221,7 @@ static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
     if (c->relaxed < 2 && coll_trace_body(from, pos, &t) && t.fraction < 1.0f) return 0;
     if (vehicle_hull_inside(c->vi, pos) || vehicle_hull_inside(c->vi, head)) return 0;
     if (vehicle_exit_sphere_touches(c, pos) || vehicle_exit_sphere_touches(c, head)) return 0;
-    if (vehicle_hull_pill(c->vi, pos)) return 0;   /* #284 (her b40 boot 2026-11-13, after 5e1c104f): the radial sweep misses a fender or a wheel arch beside the spot; the mover's own feature test does not */
+    if (vehicle_hull_pill(c->vi, pos)) return 0;   /* #284 (b40 boot 2026-11-13, after 5e1c104f): the radial sweep misses a fender or a wheel arch beside the spot; the mover's own feature test does not */
     memcpy(feet, pos, 12);
     return 1;
 }
@@ -41913,7 +41911,7 @@ static float needle_decal_radius(unsigned def, const float pos[3]) {
     const wpn_projectile_def_t *d = weapon_projectile(def & 8191u);
     return d ? scorch_decal_pick(d->decal_lo, d->decal_hi, pos, WPN_DECAL_STEP, FX_NEEDLE_DECAL) : FX_NEEDLE_DECAL;
 }
-/* A BLAST's scorch (F-DECAL-CENTRE, her word 2026-11-06 via Lead: a scorch wider than a prop goes on the floor, not on the prop): the decal's own 1 wu ray against the
+/* A BLAST's scorch (F-DECAL-CENTRE, 2026-11-06 via Lead: a scorch wider than a prop goes on the floor, not on the prop): the decal's own 1 wu ray against the
  * structure only, OpenCE decals.c:2305-2313 (collision_test_vector _structure | _media, no object bit): the ray passes a prop, a door panel or a hull and the scorch lands
  * on the floor or wall behind or under it. Bullet and needle decals keep fx_scorch_on_structure (small: dropped on an object, her correction; OpenCE drops none of them). */
 static int fx_scorch_surface(const float pos[3], const float into[3], float reach, float at[3], float n[3]) {
@@ -42123,7 +42121,7 @@ static int vehicle_gun_lob(unsigned kind, const float o[3], const float target[3
     return shz_vec3_magnitude_sqr(shz_vec3_sub(shz_vec3_init(target[0], target[1], target[2]), shz_vec3_init(o[0], o[1], o[2]))) > sb * sb;
 }
 #if SERIAL_VERBOSE
-/* #272 VEHGUN (her report: no Wraith ever fires): an AI gunner that wants to fire but holds, the reason once a vehicle a load (the hull or barrel not aligned within 0.97 of
+/* #272 VEHGUN (hardware report: no Wraith ever fires): an AI gunner that wants to fire but holds, the reason once a vehicle a load (the hull or barrel not aligned within 0.97 of
  * the burst aim: the Wraith's mortar has no yaw, its hull must turn), and its first shot. vehgun_rowed is cleared with the vehicle table (vehicle_models_load). */
 static void vehgun_row(int vi, const vehicle_t *v, unsigned held, unsigned pulls, float along, int lob) {
     if (vi < 0 || vi >= 64 || vi >= VEHICLE_MAX) return;
@@ -43260,7 +43258,7 @@ static int campaign_events(float dt) {
             else if(e.aux==CAMP_DOOR_ONCE_MORE) devices_group_once_more(&devices,e.arg,e.value!=0.0f);
             else {
                 const int accepted=devices_set_desired_position(&devices,e.arg,e.value);
-                if(doorset_rows<24 && e.arg<DEVICE_NAMES && devices.dev[e.arg].valid) {   /* DOORSET (her a10 blast door report 2026-11-05): a script's device_set_position, once per event, 24 a level, VERBOSE tier */
+                if(doorset_rows<24 && e.arg<DEVICE_NAMES && devices.dev[e.arg].valid) {   /* DOORSET (a10 blast door report 2026-11-05): a script's device_set_position, once per event, 24 a level, VERBOSE tier */
                     const device_t *dv=&devices.dev[e.arg];
                     doorset_rows++;
                     printf("DOORSET: tick %u device %u to %.2f %s position %.2f group %d value %.2f flags %u\n",(unsigned)gameplay.tick,(unsigned)e.arg,(double)e.value,accepted ? "accepted" : "refused",(double)dv->position,
@@ -44222,7 +44220,7 @@ resident_fallback:
             sfx_enter_area(name);
         }
         load_sound_row("index/area");
-        /* Load only what the map uses (her decision 2026-10-27, campaign only): sfx/sfxuse.bin lists the material response and melee hit sounds that no
+        /* Load only what the map uses (2026-10-27, campaign only): sfx/sfxuse.bin lists the material response and melee hit sounds that no
          * projectile / material / unit of this map can request (tools/assets/sfx_use.py); the two loops below skip them. FIREFIGHT / OUTPOST keep their own budget. */
         sfx_use_clear(&sfx_use);
         if (campaign_mode && !firefight_mode && sfx_use_load(&sfx_use, map_file("sfx/sfxuse.bin")) == 0)
@@ -44248,7 +44246,7 @@ resident_fallback:
         }
         load_sound_row("vehicle loops");
         if (mp_mode) mp_level_sounds_load();   /* MULTIPLAYER: the respawn sounds and the game type's announcer MUST set, right after the vehicle loops: the footsteps, weapons and materials below fill the AICA budget and the announcer found no room (Parity 11-04; MUST resident, the optional tiers yield) */
-        /* footsteps (docs/archive/audio/AUDIO.md): the table, then the map's footstep sounds. F129 (her b16 a30_b: the Chief's own steps unheard; her ruling: the Chief gets
+        /* footsteps (docs/archive/audio/AUDIO.md): the table, then the map's footstep sounds. F129 (b16 a30_b: the Chief's own steps unheard;: the Chief gets
          * priority): first of the gameplay sounds, right after the vehicle loops (the Warthog's engine, b8) and before the weapons, one permutation of each (GAMEPLAY_FOOT_PERMS), pinned.
          * Before 2026-10-27 every response permutation (a9ebca0) filled the sound budget first and every campaign map walked silent; a sound that does not fit is left out (sfx_play
          * skips a sound that is not resident, as OpenCE's unit_footsteps skips an uncached one). */
@@ -44306,7 +44304,7 @@ resident_fallback:
                 const wpn_def_t *vd=weapon_def_any(k);
                 for (unsigned t=0;vd && t<vd->trigger_count;t++) { const wpn_trigger_def_t *tr=weapon_trigger_any(k,t); if (tr) PRELOAD_ONCE(tr->effects[0].fire_sound); }
             }
-            /* the material responses' sounds: FIREFIGHT keeps FF_RESPONSE_PERMS permutations of each. The campaign (AICA tiers, her ruling 2026-10-31): the first permutation of each here
+            /* the material responses' sounds: FIREFIGHT keeps FF_RESPONSE_PERMS permutations of each. The campaign (AICA tiers, 2026-10-31): the first permutation of each here
              * (tier 1: the hit is heard), the others after the voices and the ambience (aica_variety, below): every permutation pinned here filled a50's budget before a single voice or bed */
             aica_variety_n=0;
             #define PRELOAD_RESPONSE(t_) do { uint32_t t__=(t_); if (t__!=WPN_NONE && !sfx_use_skips_response(&sfx_use,t__)) { unsigned k__=0; while (k__<nseen && seen[k__]!=t__) k__++; \
@@ -44352,7 +44350,7 @@ resident_fallback:
             unsigned device_bad = 0, hud_bad = 0;   /* sfx_preload is idempotent: -1 = the tag has no playable resident permutation (no index row, or the AICA budget is spent) */
             for (unsigned i = 0; i < device_tag_count; i++) device_bad += sfx_preload_n(device_tags[i], DEVICE_SOUND_PERMS) < 0;
             for (unsigned i = 0; i < 5; i++) hud_bad += sfx_preload(hud_game_sound_tags[i]) < 0;
-            printf("DEVFX: %u device effect sounds (%u NOT resident), %u of 5 HUD sounds not resident, %lu of %lu B of sound resident\n", device_tag_count, device_bad, hud_bad, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());   /* b40 boot check: her report had silent doors and HUD sounds; a non-zero count here is the AICA budget spent before they loaded */
+            printf("DEVFX: %u device effect sounds (%u NOT resident), %u of 5 HUD sounds not resident, %lu of %lu B of sound resident\n", device_tag_count, device_bad, hud_bad, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());   /* b40 boot check: hardware report had silent doors and HUD sounds; a non-zero count here is the AICA budget spent before they loaded */
         }
         load_sound_row("weapons/fx/hud");
         /* enemy and ally voices (docs/archive/audio/AUDIO.md, Vocals): the DCAV table, then this BSP's voice blocks, one sequential read each. No table
@@ -44382,7 +44380,7 @@ resident_fallback:
         const uint32_t aica_t2 = sfx_resident_bytes();
         ambient_defer_details(1);   /* AICA tiers (docs/archive/audio/AUDIO_TIERS.md): beds, then variety, then the details, then chatter */
 #if OCEAN_GALLERY
-        {   /* once per load (her b11: no ambient on Zanzibar): did the bank take, and how many bytes did the beds add */
+        {   /* once per load (b11: no ambient on Zanzibar): did the bank take, and how many bytes did the beds add */
             const uint32_t before = sfx_resident_bytes();
             const int rc = ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
             printf("AMBIENT: init '%s' rc %d, beds +%lu B resident (AICA %lu B)\n", name, rc, (unsigned long)(sfx_resident_bytes() - before), (unsigned long)sfx_resident_bytes());
@@ -44393,7 +44391,7 @@ resident_fallback:
         ambient_defer_details(0);
         load_sound_row("ambient beds");
         const uint32_t aica_t3 = sfx_resident_bytes();
-        const int details_first = strncmp(name, "a10", 3) && strcmp(name, "x10hangar");   /* her ruling 2026-11-01 (F-AICA-YIELD, no silent moments): the ambient details before the variety; a10 keeps its order (F78 / F82 frozen, everything fits there) */
+        const int details_first = strncmp(name, "a10", 3) && strcmp(name, "x10hangar");   /* 2026-11-01 (F-AICA-YIELD, no silent moments): the ambient details before the variety; a10 keeps its order (F78 / F82 frozen, everything fits there) */
         const int allies_first = map_tier_allies_first(name) && campaign_mode && aivox.loaded;   /* #53: a30_a, T4a before the details (aica_tiers.h) */
         const uint32_t aica_ally0 = sfx_resident_bytes();
         if (allies_first) { sfx_set_preload_headroom(0); aivox_prepare_allies(&aivox); sfx_set_preload_headroom(AICA_LAZY_HEADROOM); }   /* #53 (b4 a30_a: v_bisenti 40 KB refused with 76 KB free, 48 KB held back): the story voices may take the lazy room (Lead: story over flavour) */
@@ -44406,7 +44404,7 @@ resident_fallback:
         if (chatter_first) aivox_prepare_chatter(&aivox);
         const uint32_t aica_chat_early = sfx_resident_bytes() - aica_chat0;
         const uint32_t aica_first = sfx_resident_bytes();
-        if (campaign_mode && !firefight_mode) {   /* AICA tiers 3b and 4 (her ruling 2026-10-31: ambience before variety, variety before chatter): the material responses' other permutations, then the
+        if (campaign_mode && !firefight_mode) {   /* AICA tiers 3b and 4 (2026-10-31: ambience before variety, variety before chatter): the material responses' other permutations, then the
                                                    * units' chatter blocks (aivox.py v_<x>_c: idle, sighted, friend died), both under the same lazy headroom; what does not fit is left out (sfx_play plays resident permutations) */
             const uint32_t vcap = variety_cap_bytes();
             sfx_set_preload_headroom(AICA_LAZY_HEADROOM + sound_reserve_bytes());   /* the vehicle loops and the Flood sounds load after it and rank above it (sound_reserve_bytes) */
@@ -44425,7 +44423,7 @@ resident_fallback:
         sfx_set_preload_headroom(0);
         load_sound_row("variety/chatter");
 #if DCE_MULTIPLAYER
-        if (mp_mode) mp_level_fanfare();   /* #450 (her call: the fanfare, a rare personal trophy, matters more than the kill-streak lines and the crash one-shots): before them, so THEY yield */
+        if (mp_mode) mp_level_fanfare();   /* #450 (the fanfare, a rare personal trophy, matters more than the kill-streak lines and the crash one-shots): before them, so THEY yield */
 #endif
         if (mp_mode && camp_vs_early) {   /* F15.aica: the vehicles' one-shots, last of the sounds: what does not fit is silent (a crash is heard late or not), never a bed, a voice or a weapon */
             const uint32_t shot_bytes = vehsound_preload_shots();
@@ -44498,13 +44496,13 @@ resident_fallback:
 #if DCE_OPENCE_WORLD_PROBE
     if (mp_mode != 3)   /* the native load after this looks up the biped's and the globals' tags by name */
 #endif
-    if (campaign_mode && !firefight_mode && !cinema_mode && !dbg_upfails && !(dbg_bits & MENU_DBG_KEEPNAMES)) {   /* DEBUG KEEP TAG NAMES / UPFAILS: kept */   /* RAM (her a30 / b30 reports 2026-10-27): the tag names the game no longer reads go back to the heap (UPFAILS keeps them: a failure in play reads its name) */
+    if (campaign_mode && !firefight_mode && !cinema_mode && !dbg_upfails && !(dbg_bits & MENU_DBG_KEEPNAMES)) {   /* DEBUG KEEP TAG NAMES / UPFAILS: kept */   /* RAM (a30 / b30 reports 2026-10-27): the tag names the game no longer reads go back to the heap (UPFAILS keeps them: a failure in play reads its name) */
         const size_t freed = asset_tag_names_drop(tag_name_runtime);
         printf("TAGNAMES: %lu KB of tag names freed after load\n", (unsigned long)(freed / 1024));
     }
     ja_level_glyphs_open();   /* F-LANG-JA: the glyph file and pool first: the HUD text and the subtitles share them */
     subtitles_level_open();   /* F-SUBTITLES: before the HEAP row, which then counts them */
-    lang_mission(1);   /* user order 2026-11-16: no language change from here to unload_assets, every mode (lang.c lang_set refuses) */
+    lang_mission(1);   /* 2026-11-16: no language change from here to unload_assets, every mode (lang.c lang_set refuses) */
     lang_level_open(mp_mode ? NULL : map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN);   /* D2: H, T, F; each keeps 2,048 KB free or is not read. MP: H only (map_dir NULL: no T; the match's HUD and pause words, mp_hud.h) */
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();
@@ -45007,7 +45005,7 @@ resident_fallback:
                 const shz_sincos_t hyc = shz_sincosf(yaw); const float hx = hyc.cos, hy = hyc.sin, rx = hyc.sin, ry = -hyc.cos;   /* the facing and its right (set_camera's axes) */
                 if (land_freeze > 0.0f) des_f = des_s = 0.0f;   /* bipeds.c :3583-3589 a hard landing */
                 const float desired[2] = { hx * des_f + rx * des_s, hy * des_f + ry * des_s };
-                /* #50 (her rule: the Chief exactly like the Xbox): the desired velocity is the mover's movement_desired (bipeds.c :3842-3846) and the mover moves the body's own velocity toward it,
+                /* #50 (the Chief exactly like the Xbox): the desired velocity is the mover's movement_desired (bipeds.c:3842-3846) and the mover moves the body's own velocity toward it,
                  * clamped (:3840, :3848-3849); walk_vel is that velocity, read back clipped (:3033). The port's own acceleration of walk_vel, never clipped by a wall, is gone. */
                 fwd = (desired[0] * hx + desired[1] * hy) * dt;
                 strafe = (desired[0] * rx + desired[1] * ry) * dt;
@@ -45096,7 +45094,7 @@ resident_fallback:
                     player_fall_damage(impact); if(pm_tags) land_freeze=pm_landing_seconds(&pm_kind,impact);   /* bipeds.c :893-940: a hard landing freezes him (the jump timer runs on: :2234-2242) */
                 }
                 }
-                {   /* JUMP row (her b14 report 'super high on a tap'): one line a jump, take-off to landing. OpenCE bipeds.c :1879-1907: 0.07 wu a tick, apex about 0.69 wu, about 39 ticks */
+                {   /* JUMP row (b14 report 'super high on a tap'): one line a jump, take-off to landing. OpenCE bipeds.c:1879-1907: 0.07 wu a tick, apex about 0.69 wu, about 39 ticks */
                     static float jump_z0, jump_apex, jump_s;
                     static unsigned jump_frames;
                     static int jump_on;
@@ -45348,7 +45346,7 @@ after_input:
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
             ft_after_update();
             pickups_physics_frame();   /* F124: the dropped pickups fall to the floor, one trace a falling pickup a tick */
-            aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (her c40 "infinite fire" report) */
+            aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (c40 "infinite fire" report) */
             PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */
             PHYS_JOB(PS_SETTLE, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */ UPD_MARK("gameplay+flush+settle");
             player_outside_map_kill();   /* #14: outside every cluster below z -2000 wu, the player is gone (OpenCE biped_check_discard) */
@@ -45681,11 +45679,11 @@ static int cinematic_stance_idle(const cinematic_frame_t *frame,const cinematic_
     return m->stance_idle[k]>=0 ? m->stance_idle[k] : m->idle;
 }
 
-/* The weapon rule of the baked scenes (user ruling 2026-10-22: non-hero characters, the Chief and Johnson and the enemies among them, hold the impostor weapon, "already true for
+/* The weapon rule of the baked scenes (2026-10-22: non-hero characters, the Chief and Johnson and the enemies among them, hold the impostor weapon, "already true for
  * gameplay"): a weapon model of weapons.bin (the models capture_held / hold_weapon draw as held cards) attached to a parent that is neither Cortana nor the captain. The captain's
  * pistol of the handover and any weapon prop that is no weapon model of weapons.bin stay meshes. Also the answer cinematic_model_uses is given (cinematic_set_held_card_test). */
-/* CINE_HELD_CARDS 1 (her ruling 2026-10-30, x10 = b10: the cutscene card rows came back, held guns with them): a weapon in a non-hero's hand in a baked scene is its card
- * again (cutscene_cards.py keeps its atlas); cine_held_card_test runs for baked scenes only, gameplay has no held card. (0 was her 2026-10-29 ruling: the weapon is its mesh.) */
+/* CINE_HELD_CARDS 1 (2026-10-30, x10 = b10: the cutscene card rows came back, held guns with them): a weapon in a non-hero's hand in a baked scene is its card
+ * again (cutscene_cards.py keeps its atlas); cine_held_card_test runs for baked scenes only, gameplay has no held card. (0 was 2026-10-29 ruling: the weapon is its mesh.) */
 #define CINE_HELD_CARDS 1
 static int cine_held_card_test(uint32_t child_model, uint32_t parent_model) {
     if (!CINE_HELD_CARDS) return 0;
@@ -46184,7 +46182,7 @@ static int cinematic_card_complete(const model_t *m) {
     return impostor_card_mesh_skippable(&state);
 }
 
-/* #372 (her b12 d20_hangar: "Texture upload failed: tag 125, 23 KB, 185 KB VRAM free", twice): the Chief's armour mask (the multipurpose RED, data index 0xF0, cine_armour_mask_on's has_mask_data)
+/* #372 (b12 d20_hangar: "Texture upload failed: tag 125, 23 KB, 185 KB VRAM free", twice): the Chief's armour mask (the multipurpose RED, data index 0xF0, cine_armour_mask_on's has_mask_data)
  * uploaded on first sight in play, where a fragmented pool refuses it (fit_room answers from the TOTAL free; the P0 ladder runs only while loading_textures), so the glint was gone for the level.
  * Load it with the other actor maps instead, where a refusal shrinks the largest world map and retries. Campaign only (a match keeps its own read retry); the same 23 KB the lazy upload took. */
 static int chief_mask_entry(const model_t *m, unsigned shader) {
@@ -46444,7 +46442,7 @@ static void cine_vram_row(unsigned scene) {
 #endif
 /* #436 (x10 bridge -> hangar hard lock, no log: she has no BBA): a step marker of a cutscene's BSP swap. EVERY image keeps it for the crash / hang page (#439 crash_crumb: the step, the BSP and the
  * RAM / VRAM KB free: about 0.3 KB code, a pvr_mem_available walk and a heap count a step, 7 steps a swap, 0 bss). PARITYTEST / dev images (SERIAL_VERBOSE) also print one serial row with the VRAM LEDGER numbers (about 75 B a step).
- * No on-screen loading frame any more (her 2026-11-22: the x10 swap flows as in release). */
+ * No on-screen loading frame any more (2026-11-22: the x10 swap flows as in release). */
 static void swap_crumb_note(const char *step, const char *name, unsigned long *vk, unsigned long *rk) {
     *vk = (unsigned long)(pvr_mem_available() / 1024);
     *rk = (unsigned long)(sys_free_ram() / 1024);
@@ -46478,7 +46476,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     cam_observer_reset(&cine_obs);cine_obs_serial=0;cine_obs_elapsed=0.0f;float frame_fov=1.22173048f;
     uint64_t last=timer_ms_gettime64();
     float effect_elapsed=0.0f;   /* the scene time rumble.c (the scripted player effect's ramp) has been advanced to */
-    cinema_devices=devices.count>0;   /* a10 too since her 2026-11-10 lift (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry): its movies run their machines as every map's */
+    cinema_devices=devices.count>0;   /* a10 too since 2026-11-10 lift (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry): its movies run their machines as every map's */
     for(;;) {
         uint64_t now=timer_ms_gettime64();float dt=(now-last)*.001f;last=now;
         maple_device_t *pad=controls_dc_pad();   /* #506: the pad's START skips (with FISHING ROD (EXP) on, the pad beside the rod) */
@@ -46506,7 +46504,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 #if SERIAL_VERBOSE
             cine_vram_row(scene);   /* #151 */
 #endif
-            SWAP_CRUMB("1 unload old set",bsp_name);   /* #436: the serial row and the crash page crumb only; no screen crumb flag (it turned the held fade colour into full loading screens on PARITYTEST: her b22 0910 log, 7 screens at the a10_space -> a10b swap) */
+            SWAP_CRUMB("1 unload old set",bsp_name);   /* #436: the serial row and the crash page crumb only; no screen crumb flag (it turned the held fade colour into full loading screens on PARITYTEST: b22 0910 log, 7 screens at the a10_space -> a10b swap) */
             if(loaded) { if(!(x10_swap&1u)) loading_set_hold_fill(1,frame->fade_argb);render_drain();unload_assets();SWAP_CRUMB("2 hold next BSP",bsp_name);campaign_bsp_hold_named(bsp_name); }   /* the old BSP's block is free: keep it for the next one before the scene's other loads */
             else { level_pvr_start(video);video_setup(video);hud_init(); }
             SWAP_CRUMB("3 load set",bsp_name);
@@ -46522,12 +46520,12 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 campaign_fail(text);
                 result=-1;break;
             }
-            if(campaign_mode)   /* a10 too (her 2026-11-10 lift). #106: the scene BSP's named gears spin as in play (device_machines.c machine_update; c40 / b40 holo ring and solar system); a level-start scene (c40 insertion) ran no gameplay load, so they bind here */
+            if(campaign_mode)   /* a10 too (2026-11-10 lift). #106: the scene BSP's named gears spin as in play (device_machines.c machine_update; c40 / b40 holo ring and solar system); a level-start scene (c40 insertion) ran no gameplay load, so they bind here */
                 for(uint32_t i=0;i<placement_count;i++) {
                     placement_t *p=&placements[i];
                     if(p->kind!=5 || p->script_name<0 || p->script_name>=DEVICE_NAMES || !devices.dev[p->script_name].valid || devices.dev[p->script_name].type!=2) continue;
                     if(p->device<0) { p->device=p->script_name;devices_bind(&devices,(unsigned)p->script_name,p->pos,p->r); }
-                    /* #269 (her b1 THEATRE a30: the torpedo bridge stayed at frame 0): since #143 the scene load binds every machine row first, so this loop saw p->device >= 0,
+                    /* #269 (b1 THEATRE a30: the torpedo bridge stayed at frame 0): since #143 the scene load binds every machine row first, so this loop saw p->device >= 0,
                      * skipped them all and never set the flag: a cold-start scene (devices.count 0) ran no machine. A bound machine runs, whoever bound it (the 11-07 rule). */
                     cinema_devices=1;   /* the machines run in this scene too: the gears turn, device_set_position moves the core (cortana powerup fx) */
                 }
@@ -46682,12 +46680,12 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         /* OpenCE's observer (src/cam_observer.h, camera/observer.c): every CAMERA event is a command the camera eases to from where it is and how it
          * moves, never from rest (the straight lerp stalled and restarted at every keyframe). A relative point (camera_set_relative) follows its object's
          * bounding sphere centre every tick; gone, the camera holds (OpenCE breaks out). The observer runs on the scene clock (held through a BSP load).
-         * USER RULING 2026-10-21 (departure, no Dreamcast reason): only x10's opening flyby (scene 0 while the BSP is a10_space, 7) runs on the observer;
+         * 2026-10-21 (departure, no Dreamcast reason): only x10's opening flyby (scene 0 while the BSP is a10_space, 7) runs on the observer;
          * from the Autumn's interior on, and in every other cutscene, the camera is cinematic.c's pre-observer pose (frame eye / yaw / pitch / roll / fov). */
-        /* USER RULING 2026-10-29: c10's cutscenes (x50, the extraction) run on the observer too ("no easing" on c10's temporary straight path).
-         * 2026-11-05 (her boot, "the camera needs work", Lead): EVERY map's scripted cameras run on the observer, as OpenCE (camera/observer.c runs them all).
-         * a10 too since her 2026-11-10 lift (it had kept the 2026-10-21 scope, the x10 flyby only). */
-        const int cine_observer_on=1;   /* a10 too (her 2026-11-10 lift of F78 / F82, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry) */
+        /* 2026-10-29: c10's cutscenes (x50, the extraction) run on the observer too ("no easing" on c10's temporary straight path).
+         * 2026-11-05 (hardware boot, "the camera needs work", Lead): EVERY map's scripted cameras run on the observer, as OpenCE (camera/observer.c runs them all).
+         * a10 too since 2026-11-10 lift (it had kept the 2026-10-21 scope, the x10 flyby only). */
+        const int cine_observer_on=1;   /* a10 too (2026-11-10 lift of F78 / F82, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry) */
         if(!cine_observer_on) {
             cam_observer_reset(&cine_obs);
             if(frame->focus_object==UINT32_MAX) memcpy(cam,frame->eye,12);
@@ -46775,7 +46773,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 
 /* Past the last campaign map: the credits (src/credits.h; OpenCE main.c:1934 main_roll_credits, attract_mode.c:222 game_end_credits_start), then the title.
  * The campaign's sound streams go first: the roll owns the stream system for its music. */
-/* The roll's music: <disc root>/credits.dcm (staged on every disc, tools/stage_discs.py ROOT_ONE_DISC 0: her order 2026-11-27, the roll is the same everywhere), else the d40 folder's copy of an older stage; silent when neither
+/* The roll's music: <disc root>/credits.dcm (staged on every disc, tools/stage_discs.py ROOT_ONE_DISC 0: 2026-11-27, the roll is the same everywhere), else the d40 folder's copy of an older stage; silent when neither
  * is on the disc (credits_roll skips a missing file). */
 static const char *credits_music_path(void) {
     static const char *const paths[] = { "/cd/credits.dcm", "/cd/d40/audio/credits.dcm" };
@@ -46792,7 +46790,7 @@ static void campaign_credits(int music_volume) {
     hud_shutdown();
 }
 /* The main menu's CREDITS (main.c, launch code 7): the same roll, from the title with no campaign in memory. START, B, A, X, Y or a trigger leaves it
- * (credits_roll, OpenCE bink_playback.c:998). DEPARTURE: OpenCE plays the credits only after the last map; the user asked for them in the menu. */
+ * (credits_roll, OpenCE bink_playback.c:998). DEPARTURE: OpenCE plays the credits only after the last map; requested for them in the menu. */
 void level_credits(const video_t *video, int music_volume) {
     release_menu_buffers();   /* the title music's fill buffer goes before the roll takes its own (credits_play.c music_start) */
     loading_title(NULL);   /* G7 */
@@ -47162,7 +47160,7 @@ static int campaign_begin_state(unsigned difficulty) {
  * early); player_body_fits is instead made to probe the true largest hole (below) so its decision is honest, even though a hole is not guaranteed for it. */
 static void *campaign_bsp_placeholder;
 static size_t campaign_bsp_placeholder_size;   /* its bytes: the capacity the BSP arena offers */
-/* A hold already in hand is never replaced (a10 x10 OOM at a10b, her b4 serial: HEAPWALK showed a 3,987,888 B block still in use beside the holes, = the biggest BSP (a10g 3,987,880 B) + header,
+/* A hold already in hand is never replaced (a10 x10 OOM at a10b, b4 serial: HEAPWALK showed a 3,987,888 B block still in use beside the holes, = the biggest BSP (a10g 3,987,880 B) + header,
  * HEAPLEAK +4443 KB at the level exit). level_campaign's fresh start takes the hold EARLY (campaign_bsp_hold_early, before the package) and this older reserve ran after campaign_load and
  * assigned campaign_bsp_placeholder again without a free: the first block was lost for the whole session (the pointer is the only handle) and a second one held in its place. Now both go through
  * the same rule, and the pointer has ONE writer: campaign_bsp_hold_size or this function, each only when it is NULL. */
@@ -47193,7 +47191,7 @@ static void campaign_bsp_placeholder_free(void) {
     campaign_bsp_placeholder = NULL;
     campaign_bsp_placeholder_size = 0;
 }
-/* Her boot of v0.5.0 b2 (a10b: "Cutscene 1 (a10b) failed: Loading level geometry", then the reload failed the same way): the serial showed the hold FAILED -- the placeholder asked for the
+/* hardware boot of v0.5.0 b2 (a10b: "Cutscene 1 (a10b) failed: Loading level geometry", then the reload failed the same way): the serial showed the hold FAILED -- the placeholder asked for the
  * biggest BSP of the map (a10g, 3,987,880 B) and no hole that big existed ("Out of memory ... diff 3989504"), so NOTHING was held, and campaign a10.dccp (140 KB), dialogue_index.bin and
  * cinematics.bin (89 KB) were carved from the one hole the next BSP (a10b, 3,668,920 B) needed, leaving it 952 B short (3,582 KB hole, HEAPWALK). The hold now (1) is the SMALLER of the
  * wanted size and the largest hole there is (a partial hold still keeps every small load out of the best hole), (2) is taken at the EARLIEST point of every path that loads a BSP: the top
@@ -47217,7 +47215,7 @@ static void campaign_bsp_hold_size(size_t want) {
     const size_t total = sys_free_ram();
     const size_t hole = heap_probe_largest(4096, total, heap_probe_fits, NULL);
     const size_t size = want < hole ? want : hole & ~(size_t)4095u;
-    /* heap_probe_largest steps in 4 KB, so a hole that is EXACTLY the wanted bytes reads up to 4095 B short (her b6 serial, x20 -> level a10b: hole 0 = the freed scene BSP block, 3,668,928 B, payload 3,668,920 =
+    /* heap_probe_largest steps in 4 KB, so a hole that is EXACTLY the wanted bytes reads up to 4095 B short (b6 serial, x20 -> level a10b: hole 0 = the freed scene BSP block, 3,668,928 B, payload 3,668,920 =
      * the wanted size; the probe said 3,665,920, the hold took that, the 3,000 B remainder went to the small loads that followed, and the freed hold + nothing no longer gave memalign(3,668,920)). When the probe is
      * within one step of the wanted size the exact size is tried first; a miss falls back to the page-rounded hole as before. */
     if (size < want && want - size < 4096u) {
@@ -47249,7 +47247,7 @@ static void campaign_bsp_hold_named(const char *bsp_name) {
     if (BSP_ARENA_MAP(map_current())) { campaign_bsp_hold_early(map_current()); return; }   /* an arena map holds its biggest BSP's worth every time (a no-op while the arena stands) */
     campaign_bsp_hold_size(campaign_bsp_file_size(bsp_name));
 }
-/* #393 (her b2 d40 end-load RAM gate; Parity memo_392, Junior memo_393): the d40 arena is d40c's size (3,506,320 B = 3,424 KB, the biggest BSP) for every BSP of the map, so d40f / d40g / d40h carry
+/* #393 (b2 d40 end-load RAM gate; Parity memo_392, Junior memo_393): the d40 arena is d40c's size (3,506,320 B = 3,424 KB, the biggest BSP) for every BSP of the map, so d40f / d40g / d40h carry
  * 724 / 2,115 / 444 KB of it unused. Nothing leads back to d40a-e from d40f on: the scenario's BSP switch trigger volumes have 4 -> 5 (d40e -> d40f) but no 5 -> 4, and only 5 <-> 6 and 6 -> 7 beyond;
  * the scripts that switch BSP once the player is past enc6 (hack_thingie_for_jason -> d40f) go to d40f / d40h / d40_terrain / d40_space; x70_bridge (d40b / d40e) and cutscene_insertion (d40a) are the
  * early scenes. A death retry restores the last CHECKPOINT, so the arena shrinks at the first checkpoint written while d40f / d40g / d40h is loaded (save_checkpoint): from then on a retry loads that
@@ -47312,7 +47310,7 @@ static void *campaign_bsp_hold_take(size_t n) {
 static void campaign_bsp_level_end(void) {
     if (!BSP_ARENA_MAP(map_current())) campaign_bsp_placeholder_free();
 }
-/* The Chief's body (her b10 boot, 2026-10-29: the Chief missing on b30 / b40, invisible in the vehicles): player_body_load runs AFTER load_assets, and by then the BSP,
+/* The Chief's body (b10 boot, 2026-10-29: the Chief missing on b30 / b40, invisible in the vehicles): player_body_load runs AFTER load_assets, and by then the BSP,
  * the models, the textures and the many small tables have split the heap, so its honest largest-block probe declined although the total was free. Same cure as the
  * BSP: hold a hole of the body's build budget (tools/assets/player_body.py PLAYER_BODY_LIMIT, 1 MiB: model + graph + damage rows) from the package load on, beside
  * the BSP placeholder, and free it right before player_body_load. No extra RAM: the body needed those bytes anyway; it only keeps them in one piece. */
@@ -47637,7 +47635,7 @@ int level_theatre(unsigned scene,unsigned difficulty,const controls_t *controls,
 }
 
 /* ---- DREAMCAST MAGIC: the extras model viewer (src/gallery.h, docs/archive/feature/DREAMCAST_MAGIC.md) ----
- * DEPARTURE, not OpenCE (OpenCE has no model viewer; the user asked for one, 2026-10-22, the lead approved it as an EXTRAS mode). Its own mode from the
+ * DEPARTURE, not OpenCE (OpenCE has no model viewer; requested for one, 2026-10-22, the lead approved it as an EXTRAS mode). Its own mode from the
  * main menu: no BSP, no level_view, no gameplay state, nothing written to a save or the settings. One model at a time, from the models.pak of a map on
  * this disc, drawn by the game's own path: load_slot (models_f.pak's tier, as OBJECT DETAIL Xtreme loads it), build_ctx + draw_regions at the Xtreme
  * tier, the full reflection pass, draw_detail's object detail. The two departures from a game frame are gallery_on (every map at its baked size, not
@@ -47666,7 +47664,7 @@ static int gallery_action_trigger(const controls_map_t *map, int act, const cont
     }
     return -1;
 }
-static int gallery_shadow = GALLERY_SHADOW_DEFAULT;   /* gallery.h SHADOW: a position in video_shadow_order; fixed at FOGGY HILL (HIGH) (no row, her ask 2026-10-26) */
+static int gallery_shadow = GALLERY_SHADOW_DEFAULT;   /* gallery.h SHADOW: a position in video_shadow_order; fixed at FOGGY HILL (HIGH) (no row, 2026-10-26) */
 static int gallery_egg_revealed;   /* the Halo 2 Chief row's label shows from the first A on it; found once, kept for good (MENU_UNLOCK_H2_CHIEF in HALOCFG) */
 static int *gallery_unlocks;        /* level_gallery's: menu_t.unlocks */
 static int gallery_floor_pilot_off;     /* the last entry opened was the pilot (floor forced OFF) */
@@ -47834,7 +47832,7 @@ static void alt_chief_prepare(void) {
         return;
     }
     uint32_t kept = n;
-    if (!firefight_mode) {   /* the campaign (her rule 2026-10-25): no 512 px map (the hero512 twin, 89,430 B VQ: VRAM in cutscenes and its RAM copy), no OUTPOST swatch copies */
+    if (!firefight_mode) {   /* the campaign (2026-10-25): no 512 px map (the hero512 twin, 89,430 B VQ: VRAM in cutscenes and its RAM copy), no OUTPOST swatch copies */
         kept = 0;
         for (uint32_t i = 0; i < n; i++) {
             const uint8_t di = entries[entry_count + i].data_index;
@@ -48208,7 +48206,7 @@ static void gallery_bump_prepare(const model_t *m, const char *label) {
     printf("GALLERY bump: %d shaders, %lu KB of bump texels, %lu KB VRAM free\n", gallery_bump_count, bytes / 1024, (unsigned long)(pvr_mem_available() / 1024));
 }
 
-/* Cortana's FACE row (gallery_ui.h, her ask 2026-10-27): per shader, the entry her base map draws with FEATHER (the chosen one, the 0xB0 face lift) and the
+/* Cortana's FACE row (gallery_ui.h, 2026-10-27): per shader, the entry her base map draws with FEATHER (the chosen one, the 0xB0 face lift) and the
  * ORIGINAL one (gallery.h GALLERY_FACE_ORIGINAL_DATA_INDEX, the old flat look), -1 none; gallery_face_apply puts the one the row asks for in m->tex. The
  * viewer only: the game's maps are untouched. */
 #define GALLERY_FACE_SHADERS 32
@@ -48452,7 +48450,7 @@ static int gallery_load_entry(unsigned index) {
             clips = gallery_clip_list(&m->graph->set, gallery_clips);
             if (gallery_entry_is_egg(index)) clips = gallery_clips_drop(&m->graph->set, gallery_clips, clips, "POSTER");   /* the Halo 2 Chief's reversed hands: hidden for now */
             for (unsigned h = 0; gallery_entry_hidden_clip(index, h); h++) clips = gallery_clips_drop(&m->graph->set, gallery_clips, clips, gallery_entry_hidden_clip(index, h));   /* gallery.h: Cortana's two turn clips */
-            if (gallery_entry_trimmed(index)) {   /* her asks 2026-10-27: every character but Cortana lists only the stand idles, run and sidestep (gallery.h) */
+            if (gallery_entry_trimmed(index)) {   /* 2026-10-27: every character but Cortana lists only the stand idles, run and sidestep (gallery.h) */
                 int kept = 0;
                 for (int i = 0; i < clips; i++) {
                     char shown[48];
@@ -48464,7 +48462,7 @@ static int gallery_load_entry(unsigned index) {
             for (int i = 0; i < clips; i++) if (gallery_clips[i] == m->idle) start = i + 1;
             if (m->character) start = gallery_default_clip(&m->graph->set, gallery_clips, clips, m->idle);   /* a character never starts in the bind pose when it has any fitting clip */
             int named = gallery_clip_find(&m->graph->set, gallery_clips, clips, gallery_entry_clip(index));   /* her picks (gallery.h gallery_entry_clip) */
-            if (gallery_entry_spartan(index)) {   /* her ask 2026-10-27: a Spartan / Chief opens in its stand idle, looped: armed with a held weapon, else unarmed */
+            if (gallery_entry_spartan(index)) {   /* 2026-10-27: a Spartan / Chief opens in its stand idle, looped: armed with a held weapon, else unarmed */
                 const int armed = gallery_entry_held(index) != NULL;
                 named = gallery_clip_find(&m->graph->set, gallery_clips, clips, armed ? GALLERY_SPARTAN_IDLE_ARMED : GALLERY_SPARTAN_IDLE_UNARMED);
                 if (!named) named = gallery_clip_find(&m->graph->set, gallery_clips, clips, armed ? GALLERY_SPARTAN_IDLE_UNARMED : GALLERY_SPARTAN_IDLE_ARMED);
@@ -48472,7 +48470,7 @@ static int gallery_load_entry(unsigned index) {
             if (named) start = named;
         }
         if (row && (row->flags & GALLERY_ROW_START_FIRST) && !start && clips > 0) start = 1;   /* a pose entry (66's H2 Chief): its first clip, not the bind pose */
-        /* MONTAGES (her ask 2026-10-27): the start clip above is the idle the montages blend from and to (a named pick that is no idle, the marines' run, keeps
+        /* MONTAGES (2026-10-27): the start clip above is the idle the montages blend from and to (a named pick that is no idle, the marines' run, keeps
          * the default rule's idle instead); the ANIMATION row lists FULL SUITE and the montages, never single clips */
         int idle_pos = start;
         if (start > 0 && m->graph && !strstr(gallery_clip_name(&m->graph->set, gallery_clips[start - 1]), "idle") && m->character) {
@@ -48494,7 +48492,7 @@ static int gallery_load_entry(unsigned index) {
             }
             free(mb);
         }
-        const int idle_first = m->character && !m->cortana && gallery_idle_clip >= 0 && gallery_montages_add_idle(&gallery_montages);   /* her ask 2026-10-30: every character but Cortana opens on IDLE (the idle looping, no clip), FULL SUITE one pick away */
+        const int idle_first = m->character && !m->cortana && gallery_idle_clip >= 0 && gallery_montages_add_idle(&gallery_montages);   /* 2026-10-30: every character but Cortana opens on IDLE (the idle looping, no clip), FULL SUITE one pick away */
         gallery_anim_reset(&gallery_anim, gallery_montages.count, idle_first ? 1 : 0);
         gallery_mplayer_start(&gallery_mplay, &gallery_montages, idle_first ? 1 : 0);
     }
@@ -48588,7 +48586,7 @@ static void gallery_pose(void) {
     if (!models || !gallery_clips || (idle < 0 && (mclip < 0 || !(mw > 0.0f)))) {
         /* No clip (the Halo CE Chief has no animations here): a character still poses, in its bind pose (every skin matrix the identity: the
          * model space vertices as they are), so the shadow passes that need a posed body (shadow_hero_capture, ws_capture: WORLD SERIES)
-         * work in the viewer too; before this only the round blob and FAIRY's cones showed (user 2026-10-23). */
+         * work in the viewer too; before this only the round blob and FAIRY's cones showed (2026-10-23). */
         if (models && model_count && models[0].character && models[0].nodes > 1) {
             for (unsigned n = 0; n < models[0].nodes && n < ANIM_MAX_NODES; n++) anim_mat_identity(&gallery_skin[n]);
             if (CORTANA_HAIR && models[0].cortana && models[0].hair) cortana_hair_apply(&models[0], gallery_skin);   /* CORTANA HAIR: her loop over the bind pose too */
@@ -48671,7 +48669,7 @@ static void gallery_probe(shz_vec3_t eye, shz_vec3_t dir) {
     if (near2 < 1e29f) gallery_nearest = shz_sqrtf(near2);
 }
 
-/* The music (audio.c, 4d's read-ahead stream) keeps playing through the gallery (user 2026-10-22: "Don't clear it while loading between models. Let it
+/* The music (audio.c, 4d's read-ahead stream) keeps playing through the gallery (2026-10-22: "Don't clear it while loading between models. Let it
  * loop."): the loading reads call audio_music_loading_tick after every 64 KB chunk (loading_set_tick, 128 KB top-ups), the gallery's own plain reads
  * and every frame pump it once with audio_poll. The counters (late / dry polls, ring misses) are audio_music_stats_line's. */
 static void gallery_music_tick(void) { audio_poll(); }
@@ -48777,7 +48775,7 @@ static void gallery_sword_light(void) {
     fl.object = -1;
     fl.gel = -1;
     fl.flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_NO_SPECULAR | DYNLIGHT_F_PORT_HELD;
-    gallery_sword_cone.on = 1;   /* her ask: the sword's light adds a FAIRY cone (an extra layer, fairy_capture) */
+    gallery_sword_cone.on = 1;   /* : the sword's light adds a FAIRY cone (an extra layer, fairy_capture) */
     memcpy(gallery_sword_cone.pos, fl.pos, sizeof(gallery_sword_cone.pos));
     gallery_sword_cone.reach = max ? 2.0f * SWORD_CONE_REACH : SWORD_CONE_REACH;
     dynlight_draw_light_t *d = &dyn_obj.l[0];
@@ -48796,7 +48794,7 @@ static void gallery_sword_light(void) {
  * carried by a node's matrix (draw_ctx.row: when posed, CORTANA2_SPINE1_NODE for the chest, GALLERY_HALO_HEAD_NODE for the head; else the model's), pulled
  * DEPTH toward the camera, SIZE x the node's scale:
  * SH4DER-CORE's feathered disc (16 around, BRIGHT out to (1 - FEATHER) x SIZE, then down to 0 at the rim: no straight or hard edge unless FEATHER asks),
- * on the HUE ramp, untextured and added, through clip_emit like the sword's bloom, after her translucent parts. DRAW (her asks: gallery-3, the glow cut by her
+ * on the HUE ramp, untextured and added, through clip_emit like the sword's bloom, after her translucent parts. DRAW (gallery-3, the glow cut on hardware
  * body; 2026-10-27, never through walls or the Chief): TEST, the default, is sh4der_header (depth tested, no depth write): her own parts are all
  * translucent headers with no depth write (make_headers tr / add / add_full), so only opaque geometry (walls, the Chief, an opaque part) hides it, and
  * DEPTH pulls it toward the camera so it sorts after her in the list. ON TOP is depth compare ALWAYS (sh4der_header_top) with its depth pushed nearest:
@@ -48960,7 +48958,7 @@ static void chip_halo_draw(const model_t *m, const float *h) {
     gallery_halo_draw(m, h + GH_CHIP, 0, at, 1.0f);
 }
 
-/* The viewer's vehicle lights (HEADLT / TAILLT, her ask 2026-10-30): every `headlights` / `taillights` marker row of the model on show (as the game, vlight_glow), in its rest
+/* The viewer's vehicle lights (HEADLT / TAILLT, 2026-10-30): every `headlights` / `taillights` marker row of the model on show (as the game, vlight_glow), in its rest
  * pose, through vlight_light_draw with the game's knobs. VIEW LIGHTS picks headlights / brake / reverse / all (the port lights the same tail lamps for brake and reverse). */
 static void gallery_car_lights_draw(const model_t *m) {
     const int mode = (int)(gallery_halo[GH_VH_MODE] + 0.5f);
@@ -49045,7 +49043,7 @@ static void gallery_model_pass(int translucent) {
     if (!pose_skip) draw_regions(m, 0, translucent, pl->variant);
     if (translucent && !pose_skip && CORTANA2 && m->cortana) cortana_halos_draw(m, gallery_halo);   /* her halos: after her body, while her draw_ctx is current */
     if (translucent && !pose_skip && m->chip) chip_halo_draw(m, gallery_halo);
-    if (translucent && !pose_skip && gallery_ui.has_car_lights) gallery_car_lights_draw(m);   /* HEADLT / TAILLT: the Warthog's lights, on (her ask 2026-10-30) */   /* the chip's halo (CHIP knobs; the viewer always shows it) */
+    if (translucent && !pose_skip && gallery_ui.has_car_lights) gallery_car_lights_draw(m);   /* HEADLT / TAILLT: the Warthog's lights, on (2026-10-30) */   /* the chip's halo (CHIP knobs; the viewer always shows it) */
     cortana2_inner.on = 0;   /* the INNER light never outlives the viewer's draw of her */
     cortana_shade.on = 0;   /* nor SHADE */
     ta_layers_on = 1;   /* CE PULSE back to the game's rule */
@@ -49213,7 +49211,7 @@ static void gallery_ramp(float x, float y, float w, float h, uint32_t argb, int 
     v.flags = PVR_CMD_VERTEX_EOL; v.argb = c[3]; v.x = x + w; pvr_prim(&v, sizeof(v));
 }
 
-/* The menus' widgets through the HUD quads (menu_widgets.h, menu_sink_hud.c): the sink the picker and the panel draw with (the user, 2026-10-22: "the tab strip and list
+/* The menus' widgets through the HUD quads (menu_widgets.h, menu_sink_hud.c): the sink the picker and the panel draw with (2026-10-22: "the tab strip and list
  * on menu_widgets, the same look as the menus"). */
 static const mw_sink_t *gallery_mw(void) {
     static mw_sink_t sink;
@@ -49526,13 +49524,13 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
         gallery_text(GR_HINT, x, y0 - 6, chk);
         for (int row = 0; row < count; row++) {
             gallery_halo_readout(gallery_halo, first + row, readout, sizeof(readout));
-            if (holo && gallery_holo_model) {   /* her ask: proof the layers are there */
+            if (holo && gallery_holo_model) {   /* : proof the layers are there */
                 const size_t used = strlen(readout);
                 snprintf(readout + used, sizeof(readout) - used, " | layers %u", (unsigned)gallery_holo_model->ta_layer_count);
             }
             gallery_text(GR_HINT, x, y0 - 4 - 16 * (float)(count - row), readout);
         }
-        if (sword) {   /* her ask: the SH4DER RAMP check on screen (she reads screenshots, not the serial log) */
+        if (sword) {   /* : the SH4DER RAMP check on screen (she reads screenshots, not the serial log) */
             gallery_sword_check(readout, sizeof(readout));
             gallery_text(GR_HINT, x, y0 - 4 - 16 * (float)(count + 1), readout);
         }
@@ -49540,7 +49538,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     if (rows[gallery_ui.row] == GUI_ROW_KEY) gallery_key_marker_draw();
 }
 
-/* SHADOW BENCH (her question 2026-10-24, via the lead: what does a FAIRY cone cost against an ITALIAN blob). Compiled only with
+/* SHADOW BENCH (2026-10-24, via the lead: what does a FAIRY cone cost against an ITALIAN blob). Compiled only with
  * `make SHADOW_BENCH=1` (a bench image; a normal image has none of this: zero cost, no setting). In DREAMCAST MAGIC with FLOOR on, the viewer
  * draws N synthetic casters on a grid over the floor through the production shadow functions (shadow_ray + the viewer's ray, shadow_intensity,
  * shadow_colour, shadow_quad / shadow_foot_quad, shadow_send_view_quad / shadow_send_quad, the production headers and textures), after the
@@ -49795,7 +49793,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     if (!picker) sb_frame_end();
 #endif
     pvr_list_finish();
-    frame_pace_wait(FRAME_PACE_CAP30);   /* DREAMCAST MAGIC is locked to 30 fps, whatever FRAME RATE says (the user, 2026-10-22) */
+    frame_pace_wait(FRAME_PACE_CAP30);   /* DREAMCAST MAGIC is locked to 30 fps, whatever FRAME RATE says (2026-10-22) */
     pvr_scene_finish();
 }
 
@@ -49827,7 +49825,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     }
     const controls_t *ctl = controls ? controls : &default_controls;
     mw_set_keyboard_keys(ctl->scheme == SCHEME_KEY_MOUSE);   /* the viewer's chips and hints name the keyboard's keys (menu_widgets.h) */
-    /* The model viewer has ONE layout for every single stick scheme (user 2026-10-23: "any Dreamcast single stick gets the old classic including southpaw; southpaw is for in game only"):
+    /* The model viewer has ONE layout for every single stick scheme (2026-10-23: "any Dreamcast single stick gets the old classic including southpaw; southpaw is for in game only"):
      * the old CLASSIC, the stick moves the pivot, the face buttons orbit, the D-pad turns the model and carries the viewer's actions, whatever the gameplay CLASSIC or SOUTHPAW are. DUAL STICK keeps its own. */
     static controls_map_t gallery_classic_map;
     const int gallery_single_stick = ctl->scheme == SCHEME_CLASSIC || ctl->scheme == SCHEME_FACE_MOVE || ctl->scheme == SCHEME_CLASSIC_MOUSE;   /* CLASSIC + MOUSE: the viewer's pad is the old classic, the mouse looks through the extra map */
@@ -49883,7 +49881,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     focal = 320.0f * shz_sincos_cotf(half);
     loading_set_tick(audio_music_loading_tick);   /* the music keeps playing through every load (main.c leaves it running) */
     char hud_button[24];
-    controls_hint_text(map, ACT_SWITCH_WEAPON, hud_button, sizeof(hud_button));   /* the HUD toggle by its real binding on the viewer's map (Y on DUAL STICK, HOLD D-PAD UP on the single stick schemes), user 2026-10-24 */
+    controls_hint_text(map, ACT_SWITCH_WEAPON, hud_button, sizeof(hud_button));   /* the HUD toggle by its real binding on the viewer's map (Y on DUAL STICK, HOLD D-PAD UP on the single stick schemes), 2026-10-24 */
     vmu_bio_set_button(hud_button);
     vmu_bio_t hud_hint;
     const char *vmu_lines[4];
@@ -49910,7 +49908,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     unsigned count = gallery_tab_entries(tab, sub, list, GALLERY_TAB_MAX);
     int picker = 1, back = GALLERY_BACK_GREY;
     gallery_ui_reset(&gallery_ui);
-    gallery_ui.dev = level_gallery_dev || show_stats > 0;   /* the tuning UI: the gallery-only image, and the game's ONI DATABASE while DEBUG INFO is on (her ask 2026-10-30) */
+    gallery_ui.dev = level_gallery_dev || show_stats > 0;   /* the tuning UI: the gallery-only image, and the game's ONI DATABASE while DEBUG INFO is on (2026-10-30) */
     gallery_ui.has_lamps = gallery_ui.dev;   /* LAMPS: the game's lamp glow multipliers (lamp_knob) */
     gallery_egg_revealed = unlocks && (*unlocks & MENU_UNLOCK_H2_CHIEF);   /* found once: named for good (HALOCFG), else blank until the first A */
     const char *label = "";
@@ -49975,7 +49973,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                     label = gallery_catalog[list[row]].label;
                     picker = 0;
                     gallery_ui.focus = gallery_ui.dd_open = gallery_ui.help = 0;
-                    {   /* her ask 2026-10-27: Cortana on DARK GREY, every other entry on the gradient with the best contrast to its primary colour (gallery_contrast_back) */
+                    {   /* 2026-10-27: Cortana on DARK GREY, every other entry on the gradient with the best contrast to its primary colour (gallery_contrast_back) */
                         const gallery_row_t *gr = gallery_row_of(list[row]);
                         const int cortana = CORTANA2 && placement_count && models[placements[0].model].cortana;
                         if (cortana || gallery_entry_dark_back(list[row])) back = GALLERY_BACK_DARK_GREY;
@@ -49984,8 +49982,8 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                                gr ? gr->primary[2] : 0, cortana ? ", Cortana" : gr && gr->has_primary ? "" : ", none: kept");
                     }
                     const int floor_off = gallery_entry_floats(gallery_catalog[list[row]].tag, gallery_catalog[list[row]].tab);
-                    if (floor_off) gallery_floor = GALLERY_FLOOR_OFF;   /* her ask 2026-10-30: props, 343, the sentinels and the ships float: no ground plane under them */
-                    else if (!strcmp(gallery_catalog[list[row]].tag, "characters\\pilot\\pilot")) gallery_floor = GALLERY_FLOOR_OFF;   /* her ask 2026-10-27: the pilot's seated idle sinks its legs into the floor, so it opens with the FLOOR off (the bind pose is a T-pose, banned) */
+                    if (floor_off) gallery_floor = GALLERY_FLOOR_OFF;   /* 2026-10-30: props, 343, the sentinels and the ships float: no ground plane under them */
+                    else if (!strcmp(gallery_catalog[list[row]].tag, "characters\\pilot\\pilot")) gallery_floor = GALLERY_FLOOR_OFF;   /* 2026-10-27: the pilot's seated idle sinks its legs into the floor, so it opens with the FLOOR off (the bind pose is a T-pose, banned) */
                     else if (gallery_floor_pilot_off) gallery_floor = GALLERY_FLOOR_MATCHING;   /* the next entry gets the floor back */
                     gallery_floor_pilot_off = floor_off || !strcmp(gallery_catalog[list[row]].tag, "characters\\pilot\\pilot");
                     back = gallery_back_step(back, 0, gallery_usable);   /* a backdrop the new map lacks falls back to grey */
@@ -49997,7 +49995,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
             }
         } else {
             const unsigned acts = gallery_ui.focus ? 0u : co.pressed;   /* the panel has the focus: the camera's actions rest */
-            if (!gallery_ui.focus && (menu_edge & INPUT_BACK)) {   /* B / ESC (panel closed): back to the model list, where B leaves (user 2026-10-23: RESET CAMERA is a VIEW tab row) */
+            if (!gallery_ui.focus && (menu_edge & INPUT_BACK)) {   /* B / ESC (panel closed): back to the model list, where B leaves (2026-10-23: RESET CAMERA is a VIEW tab row) */
                 picker = 1; prev_menu = ~0u; gallery_ui.dd_open = gallery_ui.help = 0;
             }
             if (start_edge) gallery_ui_start(&gallery_ui);   /* START: the focus goes into the panel and back (a hidden HUD is shown first) */
@@ -50328,7 +50326,7 @@ static int ff_ros_find(const char *tail) {
     }
     return -1;
 }
-/* A guest's entry on this host: the unit itself, a commander falling back to the Spec Ops plasma rifle elite (her rule for THE LAST RUN on the Maw, which has no commander); -1 skipped, said once. */
+/* A guest's entry on this host: the unit itself, a commander falling back to the Spec Ops plasma rifle elite (design rule for THE LAST RUN on the Maw, which has no commander); -1 skipped, said once. */
 static int ff_guest_entry(unsigned unit, const char *why) {
     if (unit == OPC_G_NONE || unit >= OPC_GUESTS) return -1;
     int e = ff_ros_find(opc_guest_variants[unit]);
@@ -50404,7 +50402,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     ff_fps60 = !(record && (record->flags & FFR_FLAG_FPS30));
     ff_match_humans = 1; ff_match_bots = (int)ffa_bots_for(ffa_players_from_flags(record ? record->flags : 0u));   /* PLAYERS (HALOFIRE flags; default 2: you and REEF) */
     if (ffa_team_cap_get() >= 0 && ff_match_bots > ffa_team_cap_get()) ff_match_bots = ffa_team_cap_get();   /* OUTPOST: no more bots than the team has (outpost_team.h) */
-    if (cc && ffa_team_cap_get() >= 0) ff_match_bots = ffa_team_cap_get() > FFA_BOTS ? FFA_BOTS : ffa_team_cap_get();   /* a contract: the squad is the ROSTER's seats exactly (her spec), the FIREFIGHT PLAYERS row is ignored */
+    if (cc && ffa_team_cap_get() >= 0) ff_match_bots = ffa_team_cap_get() > FFA_BOTS ? FFA_BOTS : ffa_team_cap_get();   /* a contract: the squad is the ROSTER's seats exactly , the FIREFIGHT PLAYERS row is ignored */
     ff_match_level = ffd_level_from_flags(record ? record->flags : 0u);   /* DIFFICULTY (HALOFIRE flags bits 4-6; NORMAL without a file) */
     ff_match_step = ff_step_free(ff_match_level);
     printf("FIREFIGHT DIFFICULTY %s: step %u, enemies x%.2f, health x%.2f, score x%.2f\n", ff_diff_names[ff_match_level], ff_match_step, (double)ffd_steps[ff_match_step].units, (double)ff_step_health(ff_match_step), (double)ffd_steps[ff_match_step].score);
@@ -50488,7 +50486,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         if (campaign_begin_state(1) < 0) { campaign_fail("FIREFIGHT start state failed (actor tables)"); break; }
         gameplay.friendly_damage = 0;   /* campaign_begin_state is shared: FIREFIGHT / OUTPOST keep their ally rule */
         campaign_valid = 1;
-        weapon_init(&weapon);   /* the loadout: the pistol and the assault rifle, both full to the tag's maximum (pistol 12 + 108, rifle 60 + 540), two frag grenades; nothing else (her request 2026-10-27: the BUY TERMINAL sells the rest) */
+        weapon_init(&weapon);   /* the loadout: the pistol and the assault rifle, both full to the tag's maximum (pistol 12 + 108, rifle 60 + 540), two frag grenades; nothing else (2026-10-27: the BUY TERMINAL sells the rest) */
         const oba_loadout_t kit = obase_loadout(ff_base, ff_armoury_pick);   /* O9 ARMOURY: level 0 is exactly the line above; 1 one frag grenade more; 2 and 3 another second weapon */
         weapon.kind = WPN_PISTOL;
         weapon_add_ammo(&weapon, WPN_PISTOL, (unsigned)weapon_def(WPN_PISTOL)->rounds_total_maximum);
@@ -50609,7 +50607,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 /* ---- MULTIPLAYER: the match level (docs/archive/multiplayer/MP_PORT_PLAN.md S5b; tracker F15; MP ELF only) ----
  * level_multiplayer hosts one match the way level_firefight hosts a run: a synthetic package (campaign_synth) whose rows are the bots' units, the map's own
  * BSP, the human as the campaign player. The rules are OpenCE's (mp_engine.h / mp_level.h: game_engine.c, game_engine_slayer.c, game_statistics.c,
- * players.c:4928-4942 respawns). The bots are the DEPARTURE (OpenCE has no bots; her ask 2026-11-02), per the Lead's ruling 2026-11-03 "A1 as data":
+ * players.c:4928-4942 respawns). The bots are the DEPARTURE (OpenCE has no bots; 2026-11-02), per the Lead's ruling 2026-11-03 "A1 as data":
  *   - a bot's unit is the actor of its row (campaign_synth_unit + populate_actors, the FIREFIGHT bot's path: populate_actors keeps only row actors and
  *     load_models makes a row's model resident), made a match player at once: faction GP_MP_FACTION0 + p - 1 (gameplay_spawn takes campaign factions only,
  *     so the row is GP_HUMAN until here), linked to the synthetic variant row (MP_BOT_VARIANT_TAG: cyborg_mp's body, 75 / 75 at normal; the match runs at
@@ -51241,7 +51239,7 @@ static void mp_carnage_frame_draw(int in_pause) {
     if (in_pause) mp_carnage_draw(gallery_mw(), &mp_live->game, title, MP_CARNAGE_PAUSE, theme, rec_room);
     else if (mp_live->game.over && mp_run && mp_run->end_ticks >= MP_LEVEL_POSTGAME_DELAY_TICKS)
         mp_carnage_draw(gallery_mw(), &mp_live->game, title, mp_run->end_ticks >= MP_LEVEL_PROMPT_TICKS ? (mp_mode == 2 ? MP_CARNAGE_PROMPT_ROOM : MP_CARNAGE_PROMPT) : MP_CARNAGE_WAIT, theme, rec_room);
-    else if (mp_live->game.over || mp_score_held) { mw_mp_saira = !rec_room; mp_scoreboard_draw(gallery_mw(), &mp_live->game, theme, rec_room); }   /* her yes 11-10: the scoreboard too */
+    else if (mp_live->game.over || mp_score_held) { mw_mp_saira = !rec_room; mp_scoreboard_draw(gallery_mw(), &mp_live->game, theme, rec_room); }   /* 11-10: the scoreboard too */
     mw_mp_saira = 0;
 }
 /* Once a frame: the postgame report's prompt is up and A (pick game: the MULTIPLAYER page) or B (quit: MAIN, mp_quit) was pressed (game_engine.c:5349-5369,
@@ -51646,7 +51644,7 @@ static int mp_level_bot_items(mp_run_t *r) {
     return n;
 }
 
-/* #207 (a bot feature, not a departure (her ruling 2026-11-09: bots are ours, they show up as players in matches we host); the player's own flip, OpenCE players.c :4161-4168): vehicle slot k < MP_BOT_FLIP_ROWS on its
+/* #207 (a bot feature, not a departure (2026-11-09: bots are ours, they show up as players in matches we host); the player's own flip, OpenCE players.c:4161-4168): vehicle slot k < MP_BOT_FLIP_ROWS on its
  * side or back (vehicle_examine_player_for's flip test: up.z <= VEHICLE_FLIP_MIN_UP_Z, not upending, no driver, a simulated type) is bot item row n + k (a fixed index, so a
  * bot's goal_item stays), at its bounding centre, value MP_BOT_ITEM_FLIP_VALUE. The first bot that wants it claims it (the brain passes it over for the others, mp_bot_item_wanted)
  * until it drops it, dies or the vehicle is up. The rows' done bits clear each tick (mp_bots_item_refill), their unreach bits once the vehicle is up (mp_bots_item_forget) (flipped again: a new goal).
@@ -51884,7 +51882,7 @@ static int mp_level_online_assets(void) {
 /* The human's spawn loadout (players.c player_spawn + the variant's starting equipment: game_variant_options_default, game/game_engine.c:4264-4265, primary the
  * assault rifle, secondary the pistol; the frag grenades the globals' 2 under game_engine_postspawn_player_update's cap, mp_spawn_grenade_max, HYPOTHESIS the 2). */
 static void mp_level_human_loadout(void) {
-    mp_loadout_give(&weapon, WPN_RIFLE, WPN_PISTOL);   /* both owned, the rifle in hand, a new weapon's rounds (src/mp_loadout.h: her b3 note 15, the rifle's slot was never owned) */
+    mp_loadout_give(&weapon, WPN_RIFLE, WPN_PISTOL);   /* both owned, the rifle in hand, a new weapon's rounds (src/mp_loadout.h: b3 note 15, the rifle's slot was never owned) */
     if (mp_mode == 2 && mp_run) {
         memset(mp_run->online.local_slots, WPN_TYPES, sizeof mp_run->online.local_slots);
         mp_run->online.local_slots[0] = WPN_RIFLE; mp_run->online.local_slots[1] = WPN_PISTOL;
@@ -52120,7 +52118,7 @@ static void mp_level_sounds_late(void) {
     printf("MULTIPLAYER sounds late: %u of %u lines resident (AICA %lu of %lu B)\n", in, n, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
 }
 
-/* #450 (bug: no achievement fanfare in a match; Lead's ruling 2026-11-19, REVERSED the same day by her: the fanfare, "rare, a personal trophy of sorts", matters more than the kill-streak lines and the crash one-shots):
+/* #450 (bug: no achievement fanfare in a match; Lead's ruling 2026-11-19, REVERSED the same day on hardware: the fanfare, "rare, a personal trophy of sorts", matters more than the kill-streak lines and the crash one-shots):
  * the profile toast's fanfare (pickup_snd[3], the Grunt Birthday Party clip, 14,553 B, in the sfx pak of every MP map: mp_audio.py + fanfare_audio.py; tools/assets/sfx_areas.py MP_PICKUP_SOUNDS) is found by
  * name here and made resident AFTER everything the bake's plan pins (the match's MUST announcer set, weapons, footsteps, voices, beds: the plan counts the fanfare as pinned, so on a planned map nothing of
  * them is touched) and BEFORE the two things that yield by design: the vehicles' one-shots (F15.aica) and the late kill-streak lines (mp_level_sounds_late). With no AICA room at all it is silent and the toast
@@ -53001,7 +52999,7 @@ static void mp_pos_play(uint32_t tag, const float at[3], aivox_listener_t *ears,
     if (volume < 3) return;
     sfx_play(tag, volume, mp_dv_pan(at, ears, d));
 }
-static void mp_pos_cue(mp_run_t *r, const float at[3]) {   /* teleporter_activate at a pad, for any jumper: CE plays it to the jumper only (departure, her ask) */
+static void mp_pos_cue(mp_run_t *r, const float at[3]) {   /* teleporter_activate at a pad, for any jumper: CE plays it to the jumper only (departure) */
     aivox_listener_t ears;
     memcpy(ears.eye, cam, 12); memcpy(ears.right, aim_right, 12); memcpy(ears.forward, aim_fwd, 12);
     mp_pos_play(r->sound_tag[MP_SOUND_TELEPORTER_ACTIVATE], at, &ears, shz_vec3_distance(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_init(at[0], at[1], at[2])));
@@ -54230,7 +54228,7 @@ static int mp_level_mode_state(const mp_run_t *r, char *out, int cap) {
 }
 
 #if SERIAL_VERBOSE
-/* F-MP-PLAYTRACE (her go 2026-11-07, #40): the human's play as serial rows for tools/assets/mp_playtrace.py (the row format lives there): a PT sample every MP_PLAYTRACE_TICKS
+/* F-MP-PLAYTRACE (2026-11-07, #40): the human's play as serial rows for tools/assets/mp_playtrace.py (the row format lives there): a PT sample every MP_PLAYTRACE_TICKS
  * (4.3 a second: tick, feet at 1/16 wu, yaw, pitch, flags, grounded, weapon) and a PE row on each edge (F a burst starts, J jump, C crouch toggle, L land, D death, S spawn, W weapon switch;
  * #169 S3 data: F and W rows end with the whole wu to the nearest living enemy, FF none or 255 wu and more: her range bands and switch distances).
  * #169 (Senior, spec Scholar MP_HUMAN_BOT_SPEC.md): PI pickup (the host's own), PV vehicle enter / seat change / exit, PD dwell (a 3 wu hold for 20 s). Each one a row
@@ -54632,7 +54630,7 @@ static void mp_level_step(mp_run_t *r) {
     }
     if (spawns) mp_level_bodies(r);
 #if SERIAL_VERBOSE
-    mp_playtrace_tick(r);   /* F-MP-PLAYTRACE: her play for the bots' paths; PARITYTEST / FULL images only */
+    mp_playtrace_tick(r);   /* F-MP-PLAYTRACE: hardware play for the bots' paths; PARITYTEST / FULL images only */
 #endif
     const int first_bot = (int)mp_level_humans(r);   /* player rows from here are bots: the humans' rows run player controls */
     if (vehicle_ready) mp_level_seats_tick(r, mp_mode == 2);

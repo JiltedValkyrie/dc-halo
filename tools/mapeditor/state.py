@@ -1858,7 +1858,7 @@ class EditorState:
         return None
 
     def set_light_mask(self, keys, affects) -> OpResult:
-        """'This light affects' (profile light_mask, #299; Halo: DCE DEPARTURE, her ask) for placements that own a light. `affects` = the classes the light SHINES ON (a subset of
+        """'This light affects' (profile light_mask, #299; Halo: DCE DEPARTURE) for placements that own a light. `affects` = the classes the light SHINES ON (a subset of
         cp.LIGHT_CLASSES); the row stores the classes it leaves out, nothing when all five are ticked (the default: the placement keeps its Default row). All five unticked is
         refused: a light that shines on nothing is a removed placement. Needs a lights rebake (build_map.py --only placements,dynamic-lights)."""
         ticked = {str(a).strip().lower() for a in (affects or ())}

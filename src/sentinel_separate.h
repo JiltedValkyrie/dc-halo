@@ -1,4 +1,4 @@
-/* #387 (her report: sentinels inside each other): the campaign's and FIREFIGHT's sentinels keep apart from each other. OpenCE: the sentinel biped is flying + pill centered + spherical
+/* #387 (hardware report: sentinels inside each other): the campaign's and FIREFIGHT's sentinels keep apart from each other. OpenCE: the sentinel biped is flying + pill centered + spherical
  * with `passes_through_bipeds` NOT set (units/biped_definitions.h:25-37; the d40 / c10 / c20 / c40 `characters\sentinel\sentinel` biped flags 28), so bipeds.c:1150-1155 collides it with every
  * biped (`_collision_test_for_bipeds_living_flags`) through the same collision_move_pill as a walker; the monitor (flags 60) passes through. 74 pairs of the shipped maps' sentinel starting
  * locations lie closer than two radii (c20 11, c40 57 in e59_b, d40 6; tools/assets scenario read, docs memo_387): OpenCE's physics pushes them apart on the first ticks, the port never did.

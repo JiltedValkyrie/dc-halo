@@ -39,7 +39,7 @@ static const row_cost_t table[] = {
      * VRAM: no figure (the model textures do not change with the level, the cutscene exceptions are in the README). SOURCE: README presets table.
      * DYNAMIC (menu value 0, HALOCFG v39): MEDIUM's models, lighter only while frames are slow (level.c FRAME FAR): shown as MEDIUM, its dearest case. */
     { VROW_OBJECT_DETAIL, 6, "README presets table: triangle counts; both DYNAMIC values shown as MEDIUM (their dearest case)", { { 2, 2, -1 }, { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 }, { 2, 2, -1 } } },
-    /* OBJECT LIGHTING by STORED value (#282, her order 2026-11-11: the menu offers SIMPLE 1 and FULL 3; 0 FIXED SUN, 2 ROOM + LAMPS and 4 LAMPS are retired, never held
+    /* OBJECT LIGHTING by STORED value (#282, 2026-11-11: the menu offers SIMPLE 1 and FULL 3; 0 FIXED SUN, 2 ROOM + LAMPS and 4 LAMPS are retired, never held
      * (menu_sanitize), their rows kept so the table stays indexed by the stored value). SIMPLE is one lightmap lookup a model ("little CPU"). FULL lights every wall vertex
      * in a lamp's radius at the BSP's 1.2-2.1 us a vertex (PERF_NOTES), no cap: the dearest row. GPU and VRAM: none (vertex colours; SIMPLE's lamp glow is baked). */
     { VROW_CUTSCENE_DETAIL, 4, "as OBJECT DETAIL's LOW .. SUPER HIGH (cutscenes only)", { { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 } } },
@@ -69,15 +69,15 @@ static const row_cost_t table[] = {
      * SOURCE: README presets table (32 / 64 / 128 / 256); the emitters and scorches are not weighed. */
     { VROW_PARTICLES, 4, "README presets table: sprite counts", { { 1, 1, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 4, 4, 0 } } },
 #if PVR_FX_SUBSET
-    /* The On / Off effect rows (her spec 2026-11-12; #311: all five are OFF on Performance, so the preset draws no full-screen layer). Off = nothing; On by the VRAM and passes of docs/plans/FEATURE_GAPS.md
+    /* The On / Off effect rows (2026-11-12; #311: all five are OFF on Performance, so the preset draws no full-screen layer). Off = nothing; On by the VRAM and passes of docs/plans/FEATURE_GAPS.md
      * F-EFFECTS-CAMERA-LIGHTING (Cortana's estimates, none measured on hardware): BLOOM the 17 KB glow map and its box passes, GODRAYS the ray copies (they read the frame back: CPU 1; the 16 KB SH4FTS map is DIFFRACTION's row),
      * VIGNETTE one mesh of quads, GRAIN the 8 KB tile and one full-screen quad. VRAM 1 = under 20 KB (the 8 KB matcap is 1 too); AICA 0. */
     { VROW_BLOOM_ON, 2, "F-EFFECTS-CAMERA-LIGHTING: 17 KB glow map, box passes; an estimate", { { 0, 0, 0 }, { 1, 2, 1 } } },
     { VROW_GODRAYS_ON, 2, "F-EFFECTS-CAMERA-LIGHTING: ray copies and the frame read; an estimate", { { 0, 0, 0 }, { 1, 2, 0 } } },
-    /* DIFFRACTION (her spec 2026-11-20): the SH4FTS pass at 0.65 with GODRAYS on: its 16 KB shade map and one more pass over the frame. An estimate, none measured.
-     * (her spec 2026-11-20: the SH4FTS map is counted here only, not in the GODRAYS row). */
+    /* DIFFRACTION (2026-11-20): the SH4FTS pass at 0.65 with GODRAYS on: its 16 KB shade map and one more pass over the frame. An estimate, none measured.
+     * (2026-11-20: the SH4FTS map is counted here only, not in the GODRAYS row). */
     { VROW_DIFFRACTION, 2, "F-EFFECTS-CAMERA-LIGHTING: SH4FTS 16 KB shade map, one pass; an estimate", { { 0, 0, 0 }, { 0, 1, 1 } } },
-    /* NORMAL MAPS (her spec 2026-11-20, F-TORCH-BUMP-B40): b40 only, at most 240 KB of VRAM there (NOT measured, the fit ladder pays it); 0 on every other map. Scale 3 is the Lead's call. */
+    /* NORMAL MAPS (2026-11-20, F-TORCH-BUMP-B40): b40 only, at most 240 KB of VRAM there (NOT measured, the fit ladder pays it); 0 on every other map. Scale 3 is the Lead's call. */
     { VROW_NORMAL_MAPS, 2, "F-TORCH-BUMP-B40: at most 240 KB on b40 only; not measured", { { 0, 0, 0 }, { 0, 0, 3 } } },
 #endif
 };
@@ -136,7 +136,7 @@ int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
 #if PVR_FX_SUBSET
         case VROW_BLOOM_ON: value = v->fx_bloom_on == 1; break;   /* -1 (a save without it) is settled by settings_unpack before any row is drawn */
         case VROW_GODRAYS_ON: value = v->fx_rays_on == 1; break;
-        case VROW_DIFFRACTION: value = v->fx_rays_on == 1 && v->fx_diffraction == 1; break;   /* her spec 2026-11-20: only with GODRAYS */
+        case VROW_DIFFRACTION: value = v->fx_rays_on == 1 && v->fx_diffraction == 1; break;   /* 2026-11-20: only with GODRAYS */
         case VROW_NORMAL_MAPS: value = v->fx_normal == 1; break;
 #endif
         default: return 0;

@@ -10,7 +10,7 @@
  *              Every gain is x1.5 when the player's interests overlap the bot's by one or more. Counted in HALF points so x1.5 stays exact.
  *              A run adds at most +8 to one bot (OAF_RUN_CAP_HALF 16 half points): it cannot be ground in one sitting. The byte only moves at oaf_commit.
  *   benefits   see oaf_perks(): each is small and every affinity perk is at most 10 % of its stat (OAF_PERK_CAP_PM); the plan's T4 "revive -20 %" is
- *              10 % here because docs/archive/outpost/OUTPOST.md 3.7 (later, her rule: no stat gains more than 10 % from OUTPOST sources) wins; outpost_caps.h (03) sums
+ *              10 % here because docs/archive/outpost/OUTPOST.md 3.7 (later,: no stat gains more than 10 % from OUTPOST sources) wins; outpost_caps.h (03) sums
  *              these with the armour and the base and clamps again.
  *   romance    a profile switch (default ON). A flirt line needs the switch, tier CLOSE or more, the bot's flirt flag and the player's gender in the
  *              bot's interested_in mask. Text only: nothing here changes a stat or the story.

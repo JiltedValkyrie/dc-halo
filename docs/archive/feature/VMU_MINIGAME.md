@@ -6,7 +6,7 @@ Status: **DESIGN ONLY, 2026-10-30.** Nothing is coded, nothing is booted, no fil
 
 ## 0. Verdict
 
-Progress 2026-10-30 (dc-halo-vmu): the game is called FIELD OPS and its menu entry is "FIELD OPS (VMU)" (the user's ruling). No link code is planned: sharing is a VMU-to-VMU file copy through the BIOS file manager. Done without hardware: the 16-byte record and its merge rules, `src/vmu_char.h`, host tested by `tests/vmu_char_test.c` and `tests/test_vmu_char.py`. P0 (the hardware proof) is still open and needs the user with two VMUs.
+Progress 2026-10-30 (dc-halo-vmu): the game is called FIELD OPS and its menu entry is "FIELD OPS (VMU)" . No link code is planned: sharing is a VMU-to-VMU file copy through the BIOS file manager. Done without hardware: the 16-byte record and its merge rules, `src/vmu_char.h`, host tested by `tests/vmu_char_test.c` and `tests/test_vmu_char.py`. P0 (the hardware proof) is still open and needs the user with two VMUs.
 
 - **Feasible in principle, not yet proven.** The console side is easy: KOS exposes the VMU game-file flag (a `0xCC` entry) and the share codec already packs a Spartan into 36 bits. The minigame and the link are the hard part: the VMU runs LC86 (LC8670 family) assembly, and the link timing and the in-VMU file API are not documented in anything we could open.
 - **The cheapest first test does not need the link code at all.** If the VMU's own file manager can copy a plain data file from one VMU to another, sharing works with zero LC86 code (P0 test A).
@@ -51,7 +51,7 @@ Status: **VERIFIED** = read in a source we opened; **REPORTED** = from a search 
 | LCD | 48 x 32 pixels, 1 bit per pixel | KOS `VMU_SCREEN_WIDTH 48`, `VMU_SCREEN_HEIGHT 32` in `dc/maple/vmu.h` | VERIFIED |
 | Buttons | D-pad, A, B, Mode, Sleep | KOS `VMU_DPAD_*`, `VMU_A`, `VMU_B`, `VMU_MODE`, `VMU_SLEEP` (`dc/maple/vmu.h`); Wikipedia | VERIFIED |
 | Buzzer | square-wave tone, two waveforms (the second ignored by standard VMUs) | KOS `vmu_beep_waveform`, `vmu_beep_raw` (`dc/maple/vmu.h`) | VERIFIED for the console-side call; the in-minigame buzzer API is UNVERIFIED |
-| Clock | real-time clock, set by the user on first use | Wikipedia | VERIFIED (battery loss resets it: UNVERIFIED) |
+| Clock | real-time clock, set on hardware on first use | Wikipedia | VERIFIED (battery loss resets it: UNVERIFIED) |
 | Power | two CR2032 cells; a VMU with no cells cannot play downloaded minigames | Wikipedia | VERIFIED (Wikipedia; not re-read against a second source) |
 | Connector to a second VMU | VMUs join directly at the top connector; up to two per controller, eight per console | Wikipedia | VERIFIED (Wikipedia) |
 | Link signalling | 2-channel synchronous serial, 8-bit words, channels SIO0 and SIO1; RX is a one-byte delayed echo of TX | [dreamcast.wiki: VMU serial communication](https://dreamcast.wiki/VMU_serial_communication) | REPORTED (the page was read; the pinout and echo are its statements) |
@@ -165,7 +165,7 @@ Estimates are working days for one developer, and they are guesses until P0 is d
 | P2 | Minigame prototype on an emulator: one drill, the display, the write-back of the record | 8 to 15 | the drill runs in an emulator; the record reads back on the console (host test with a captured file) |
 | P3 | Full training loop: five drills, daily cap, sound, sleep, power, the level pips | 5 to 8 | the five drills run; the cap holds; battery draw measured on hardware |
 | P4 | Link sharing (option A or B): frames, retry, store, the console import | 6 to 10 (A: 1 to 2) | two real VMUs exchange a record and the importer keeps it |
-| P5 | Test plan and release: host tests, emulator runs (run by the user, per AGENTS.md), two-VMU hardware runs, a boot with the numbered image | 3 to 5 | the checklist in section 8 passes |
+| P5 | Test plan and release: host tests, emulator runs (run on hardware, per AGENTS.md), two-VMU hardware runs, a boot with the numbered image | 3 to 5 | the checklist in section 8 passes |
 
 Total: about **30 to 50 working days** if option B is needed, about **15 to 25** if option A works (P4 shrinks, P2 is the minigame only for training). Both assume the LC86 toolchain works first time; it has not been tested here.
 
@@ -174,7 +174,7 @@ Gaps the plan does not fill: art (the 48 x 32 bitmaps), the icon for HALOTRN, an
 ## 8. Test plan
 
 - **Host (C, `-Wall -Wextra -Werror`, as the other OUTPOST tests):** record pack and unpack, CRC-16 and CRC-12 vectors, merge rules (every row of section 5), identity refusal, counter replay, levels never lowered, XP cap, frame encode and decode, a fuzz of corrupt frames (no crash, no change to the store).
-- **Emulator (P2 and P3, run by the user):** the drill logic, the 48 x 32 screens, the write-back of one record. Candidate emulators in section 9.
+- **Emulator (P2 and P3, run on hardware):** the drill logic, the 48 x 32 screens, the write-back of one record. Candidate emulators in section 9.
 - **Hardware (P4 and P5, the user with two VMUs and a real Dreamcast):** install HALOTRN, run a session, read back, cap at three a day, pull the cells (no run), two-VMU send and receive, a send with the cable out (ABORT, no change), a second send of the same record (refused).
 - **Image:** every image is a numbered build from a clean tree (AGENTS.md); the first image with this feature is a tester image, and its row in [BUILDS.md](../../BUILDS.md) says what the boot must confirm.
 

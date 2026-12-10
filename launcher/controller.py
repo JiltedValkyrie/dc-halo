@@ -84,7 +84,7 @@ class Controller:
         self.checking = False
         self.badge = ""
         self.auto_update = L.update_choice(self.file_cfg) is True
-        self.shown = self.fields()   # what each field showed when it was last filled or saved: a field that differs was edited by the user
+        self.shown = self.fields()   # what each field showed when it was last filled or saved: a field that differs was edited on hardware
         self._lines = None
         self.progress = None        # the running build: {step, total, label, t0, cores}
         self.build_error = None     # (line 1, line 2) of the last build that did not finish, shown under the Build title

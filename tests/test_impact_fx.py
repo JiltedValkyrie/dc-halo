@@ -80,7 +80,7 @@ class BodyImpactWiring(unittest.TestCase):
         default, not the pale peach its tag's tint gives (weapons.bin row, tests/test_weapons.py). The override is by material, in the engine."""
         level = (ROOT / "src/level.c").read_text(encoding="utf8")
         fx = _body(level, "static void body_impact_fx(", "static void combat_event(")
-        self.assertIn("Halo: DCE DEPARTURE (her ruling 2026-10-29): the Chief's armour bleeds red, the tag's tint is pale peach", fx)
+        self.assertIn("Halo: DCE DEPARTURE (2026-10-29): the Chief's armour bleeds red, the tag's tint is pale peach", fx)
         self.assertIn("if(sp->tint565 && (id>>14&63u)!=21u)", fx)   # the tag's tint is used for every material but the armour
         self.assertIn("float rgb[3]={0.424f,0.082f,0.09f};", fx)     # the human red default (tint 0)
         gp = (ROOT / "src/gameplay.c").read_text(encoding="utf8")

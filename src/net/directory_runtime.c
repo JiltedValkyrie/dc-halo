@@ -232,7 +232,7 @@ static int fetch_dce(directory_job_t *j,const directory_fetch_ops_t *ops) {
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
     directory_console_kos_set_clock(j->dce.master_time);
 #endif
-    /* The version value and the map's value from the build: no disc read (her rule 11-05, src/net/mp_data_kos.c) */
+    /* The version value and the map's value from the build: no disc read (11-05, src/net/mp_data_kos.c) */
     const uint32_t build=mp_data_build();
     for(unsigned i=0;i<j->dce.count;i++) {
         const directory_dce_entry_t *e=&j->dce.entries[i];

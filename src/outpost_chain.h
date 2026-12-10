@@ -20,7 +20,7 @@
 #define OPC_UNLOCK_BASE 0xF0u      /* outpost_roster_data.h OPR_UNLOCK_BASE / OPR_UNLOCK_UPGRADE (the same values; this header does not include the roster) */
 #define OPC_UNLOCK_UPGRADE 0xF1u
 
-/* The sides of the chain, in her order (section 11). QUARANTINE is Covenant and Flood together with a few sentinels: firefight_waves.h FF_SIDE_QUARANTINE, its make-up per contract the mix column below. */
+/* The sides of the chain, in design rule (section 11). QUARANTINE is Covenant and Flood together with a few sentinels: firefight_waves.h FF_SIDE_QUARANTINE, its make-up per contract the mix column below. */
 enum { OPC_COVENANT, OPC_FLOOD, OPC_QUARANTINE, OPC_SIDES };
 static const char *const opc_side_names[OPC_SIDES] = { "COVENANT", "FLOOD", "QUARANTINE" };
 enum { OPC_FF_FLOOD, OPC_FF_COVENANT, OPC_FF_QUARANTINE };   /* firefight_waves.h FF_SIDE_* in this order (the test pins it) */
@@ -28,7 +28,7 @@ static inline int opc_ff_side(unsigned side) { return side == OPC_COVENANT ? OPC
 
 enum { OPC_F_SIM = 1, OPC_F_MAYHEM = 2, OPC_F_REWARD = 4 };   /* SIM: a Halo 2 map; MAYHEM: the last wave runs MAYHEM; REWARD: the first clear brings the reward (CHIEF (SIM), contract 27 THE LAST RUN) */
 
-/* GUESTS (her rules 2026-10-27, docs/archive/outpost/OUTPOST_MISSIONS.md 11.1; Halo: DCE DEPARTURE): a named Covenant elite put into the contract's waves from a given wave on, on top of the normal mix (it replaces
+/* GUESTS (2026-10-27, docs/archive/outpost/OUTPOST_MISSIONS.md 11.1; Halo: DCE DEPARTURE): a named Covenant elite put into the contract's waves from a given wave on, on top of the normal mix (it replaces
  * one normal elite: firefight_mix.h ffm_add_guests). One a wave; a COMMANDER guest as many as FF_SWORD_GUESTS_BY_DIFFICULTY (firefight_mix.h). A guest the host map lacks is skipped with a log line (level.c),
  * except the commander, which falls back to the Spec Ops plasma rifle elite where the host has that. The names are the actor variants' last part (firefight_waves.h ff_roster_covenant). Besides this column,
  * every QUARANTINE run (contract or free play) and every free-play COVENANT run has the sword commander from wave 8 (firefight_mix.h FFM_SWORD_GUEST_WAVE). */
@@ -103,7 +103,7 @@ static inline unsigned opc_of_pick(const char *map, unsigned pick) {
     return 0u;
 }
 /* A pick a contract plays: LANDFALL / HIGH GROUND / ICEFALL / WHITEOUT (b30a, c40_a) and the SIM contracts' Halo 2 picks (12..15). 1 for such a pick. The FIREFIGHT ARENA row (menu_ff_arena_mask, MENU_FF_FREEPLAY_MASK)
- * still offers them as free play (her 2026-10-25 arenas): a custom run is the same piece but writes nothing to the chain (ff.contract 0); the file pieces (the other 15 contracts) are never ARENA picks.
+ * still offers them as free play (2026-10-25 arenas): a custom run is the same piece but writes nothing to the chain (ff.contract 0); the file pieces (the other 15 contracts) are never ARENA picks.
  * level_firefight_arenas() reports every pick the host has. Decided (the lead, 2026-10-26): the ARENA row keeps picks 2..5 and 12..15; only contract-only picks leave it. */
 static inline int opc_pick_is_contract(unsigned pick) {
     if (pick == OPC_PICK_FILE) return 0;

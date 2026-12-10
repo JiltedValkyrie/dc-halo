@@ -18,7 +18,7 @@
  *                     game_engine_friendly_damage; betrayal penalty :5088-5098 (a team kill sets the killer's penalty, friendly_fire_penalty x 30 ticks; it is
  *                     added to his respawn timer at his next death)
  * Port differences (no network, at most MP_MAX_PLAYERS in one machine): no quit players, no distributed client,
- * no lives / odd man out (Slayer uses neither). DEPARTURE in this mode is only the bots (her ask), which are players here like any other.
+ * no lives / odd man out (Slayer uses neither). DEPARTURE in this mode is only the bots , which are players here like any other.
  * Math: SH4ZAM (shz_sqrtf, shz_powf, shz_vec3_distance). */
 #ifndef MP_ENGINE_H
 #define MP_ENGINE_H
@@ -89,7 +89,7 @@ typedef struct {
     uint8_t auto_balance;             /* PC: not offered offline (DEPARTURE) */
     uint8_t radar_players;            /* PC: 0 all, 1 friends, 2 none (other players on the motion tracker) */
     uint8_t friendly_fire_mode;       /* PC: MP_FF_* (friendly_fire above is the same in short: mode != off; set both with mp_variant_set_friendly_fire) */
-    uint16_t vehicle_respawn;         /* PC: seconds, 0 never; never set here, always 0 = the Xbox game (#203 REMOVED, her ruling 2026-11-09) */
+    uint16_t vehicle_respawn;         /* PC: seconds, 0 never; never set here, always 0 = the Xbox game (#203 REMOVED, 2026-11-09) */
     uint8_t vehicle_set_team[2];      /* PC: a team's vehicles: a vehicle set, 0xFE the map's placements, 0xFF the counts below */
     uint8_t vehicle_count[6];         /* PC: warthog, ghost, scorpion, rocket warthog, banshee, gun turret (0..4 each) */
     uint8_t loadout, loadout_primary, loadout_secondary;   /* PC: 0 category (weapon set), 1 custom; MP_LOADOUT_WEAPON_* */

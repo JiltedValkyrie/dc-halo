@@ -3,7 +3,7 @@
 
 The Halo 2 armour's performance play tier (h2_chief.play_tiers: 819 triangles, bound to the cyborg's 19 node rig by h2_chief.to_cyborg) reshaped like the
 female Spartan v4 (outpost_bodies.SPARTAN_V4: narrower waist, slimmer limbs and shoulders, a flat chest plate a little forward), the strength tuned by eye
-in Blender (her pick, v2 of 2026-10-25: limbs x1.5, torso x1.35, chest x1.6 of v4's deviation from 1). Same vertices, UVs, skin and triangles as the male's
+in Blender (v2 of 2026-10-25: limbs x1.5, torso x1.35, chest x1.6 of v4's deviation from 1). Same vertices, UVs, skin and triangles as the male's
 low tier, so every Chief clip plays on it; the male Mark VI's own shaders: the base map with the detail map and the armour reflection, and the SEPARATE
 visor part with its own reflection and the baked 4x / 16x tessellation (h2_chief.Model.tessellate, as alt_item does for the near tiers).
 
@@ -27,7 +27,7 @@ RELIEF = HERE / "h2_chief_relief_512.png"   # her key light's bump relief baked 
 # Her request (2026-10-25): darker and a little more foresty than the olive h2_chief.OLIVE, and the player's colour in place of it.
 FOREST = np.array([0.26, 0.36, 0.17], np.float32)
 FOREST_SECOND = np.array([0.42, 0.36, 0.13], np.float32)
-TUNE = dict(limb=1.5, torso=1.35, chest=1.6, hip_w=0.12, butt=0.022)   # her pick v2; hips and rear added at her request (v3: hip_w widens the hips, butt pushes the rear back, wu)
+TUNE = dict(limb=1.5, torso=1.35, chest=1.6, hip_w=0.12, butt=0.022)   # chosen v2; hips and rear added at her request (v3: hip_w widens the hips, butt pushes the rear back, wu)
 
 
 def feminize(P, bones, weights, W1, parents, names, v4, tune=None):
@@ -81,7 +81,7 @@ def feminize(P, bones, weights, W1, parents, names, v4, tune=None):
             sel = (bones[:, k] == b) & (wk > 0)
             if sel.any():
                 Q[sel] += wk[sel, None] * (torso(P[sel]) if b in spine else limb(P[sel], int(b)))
-    # hips and rear (her words, 2026-10-25: "a bit wider hips and a little more badonkadonk"): weighted by the pelvis and thigh bones, so the hanging hands are not touched
+    # hips and rear (2026-10-25: "a bit wider hips and a little more badonkadonk"): weighted by the pelvis and thigh bones, so the hanging hands are not touched
     hipbones = [names.index(x) for x in ("bip01 pelvis", "bip01 l thigh", "bip01 r thigh")]
     hw = sum((weights[:, k] * np.isin(bones[:, k], hipbones)) for k in range(bones.shape[1]))
     hz = W1[0][2, 3]
@@ -193,7 +193,7 @@ def build_item(src=None, body=ROW, mp=None, poses=None, cuts=None):
             hc.ID_BLACK: (hc.ID_BLACK,) + hc.encode_raw(cbm, Image.new("RGB", (8, 8), (0, 0, 0))) + (None,)}
     import convert_bsp as cb
     model = hc.Model(cm, er, node_bytes, count, us, vs)
-    detail = None   # her rule 2026-10-25: no detail layer on the Halo 2 body (every map here is at most 256 px)
+    detail = None   # 2026-10-25: no detail layer on the Halo 2 body (every map here is at most 256 px)
     sh_armour = model.shader(hc.ID_DIFFUSE, detail, hc.env_row(er, hc.ID_ARMOR_SPHERE, hc.ARMOR_ENV, hc.ENV_LEVEL_ARMOR))
     sh_visor = model.shader(hc.ID_DIFFUSE, None, hc.env_row(er, hc.ID_VISOR_SPHERE, hc.VISOR_ENV, hc.ENV_LEVEL_VISOR))
     sh_black = model.shader(hc.ID_BLACK)

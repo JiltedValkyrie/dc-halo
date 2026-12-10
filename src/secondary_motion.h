@@ -4,7 +4,7 @@
  * per placement with the posed chest and adds jig_offset_model() of the vertex's side to the vertices her mesh weighted for it (the vertex pad byte,
  * tools/assets/jiggle_weights.py; the side is the sign of the vertex's bind y, +y her left).
  *
- * DEPARTURE, not OpenCE: OpenCE has no secondary motion. The user asked for it (2026-10-22: "Go full DOA2", then after the boot "It needs to be much better
+ * DEPARTURE, not OpenCE: OpenCE has no secondary motion. requested for it (2026-10-22: "Go full DOA2", then after the boot "It needs to be much better
  * than this ... They BOUNCE and jiggle"); the lead approved it as a kill-switched feature on the Halo 2 Cortana model only. Her animations stay OpenCE's;
  * this only moves a small group of vertices on top of them. No SH4ZAM function is a spring: the integrator is scalar; the vectors use SH4ZAM.
  *
@@ -13,7 +13,7 @@
  * a_chest the chest anchor's acceleration, w / alpha the chest's angular velocity / acceleration, r the breast's centre from the anchor (left and right
  * mirrored, so a turn twists them against each other). Everything comes from the posed chest node in WORLD space divided by the placement scale (model
  * units), never the camera: a clip's steps, starts, stops, landings, crouches, flinches, and the placement's own moves and turns (the viewer's turn).
- * AGE (user 2026-10-22: "the DOA2 age slider"; a general intensity setting, today it drives this): jig_age_params(age) maps AGE 1..99 to the three numbers that set
+ * AGE (2026-10-22: "the DOA2 age slider"; a general intensity setting, today it drives this): jig_age_params(age) maps AGE 1..99 to the three numbers that set
  * how lively the springs are (gain, turn gain, soft limit), log-linear between four anchors, monotone, nothing above 99. These are the CURVE's ages (the slider reaches them through the ramp
  * below, not one to one); the slider's default 30 and top 99 show the curve's 25 and 50:
  *     curve 1    barely moves (3 % of curve 30)
@@ -21,7 +21,7 @@
  *     curve 50   the original v1 amount (5 % of her height): calibrated against the v1 header (D-Pad snap stop and landing within 1 %); the slider's top 99 since 2026-11-05
  *     curve 99   the v2 HIGH amplitude: gain 2.2, turn gain 10, soft limit 45 %. DEAD since 2026-11-05: no slider age reaches the curve past 50, so JIG_G99 / JIG_T99 never enter the lerp (the table
  *                keeps the row closed; JIG_L99 still sizes JIG_PAD, 1.8 x what a slider can show, harmless)
- * Her order 2026-11-02 ("60 is crazy"), tightened 2026-11-05 ("99 is kind of extreme. Make 99 the current 50, make 30 (our default) 25's value, then ramp between those two"): the slider
+ * 2026-11-02 ("60 is crazy"), tightened 2026-11-05 ("99 is kind of extreme. Make 99 the current 50, make 30 (our default) 25's value, then ramp between those two"): the slider
  * does not run the curve one to one. Slider 1..30 runs the curve linearly from 1 to JIG_AGE_DEFAULT_EQUIV (25), slider 30..99 linearly from 25 to JIG_AGE_TOP_EQUIV (50): slider 30 (the
  * default) shows the curve's AGE 25 (gain about 0.55, soft limit about 10 %), slider 99 the curve's AGE 50 (the v1 amount: gain 1.1, soft limit 25 %), slider 1 is still the curve's 1. The
  * slider numbers and the saved values do not change (a saved 30 stays 30, a saved 99 stays 99). The anchors below stay the curve's own numbers, no new anchor.
@@ -57,14 +57,14 @@
  *   50                    1.100   6.75        0.25        (the v1 amount)
  *   99  (the top)         2.200   10.0        0.45        (the v2 HIGH) */
 #define JIG_AGE_MAX 99
-#define JIG_AGE_DEFAULT 35   /* menu.h VIDEO_AGE_DEFAULT (35, her word 2026-11-10) */
+#define JIG_AGE_DEFAULT 35   /* menu.h VIDEO_AGE_DEFAULT (35, 2026-11-10) */
 #define JIG_AGE_ANCHOR 30   /* the slider value the curve hangs on (JIG_AGE_DEFAULT_EQUIV); it stays 30 when the default moves, so no saved AGE changes its look */
-#define JIG_AGE_DEFAULT_EQUIV 25   /* the curve's age slider JIG_AGE_ANCHOR (30) shows (her word 2026-11-05) */
-#define JIG_AGE_TOP_EQUIV 50       /* the curve's age the slider's AGE_MAX shows (her word 2026-11-05; it was 60) */
+#define JIG_AGE_DEFAULT_EQUIV 25   /* the curve's age slider JIG_AGE_ANCHOR (30) shows (2026-11-05) */
+#define JIG_AGE_TOP_EQUIV 50       /* the curve's age the slider's AGE_MAX shows (2026-11-05; it was 60) */
 #define JIG_L_TOP JIG_L50          /* the soft limit at slider AGE_MAX = the curve at 50 (the anchor); tests/secondary_motion_test.c pins it to jig_age_params(JIG_AGE_MAX) */
-/* DREAMCAST MAGIC: gain and soft limit times this, whatever AGE says. It was 0.10 (user 2026-10-22: "reduce the amount in the model viewer to 10 %", when the amplitude was the v1
+/* DREAMCAST MAGIC: gain and soft limit times this, whatever AGE says. It was 0.10 (2026-10-22: "reduce the amount in the model viewer to 10 %", when the amplitude was the v1
  * one); with today's AGE 30 default the viewer showed a chest peak of under 1 px and a hip peak of 1 px at the orbit's closest, 1.5 / 2.8 px even at AGE 99: the slider could not be seen
- * there (her report 2026-10-25). 0.5 shows AGE 1 .. 99 about 0.1 .. 8 px (chest) and 0.2 .. 14 px (hips) in a walk; tests/cortana_motion_age_test.c pins a clear difference. */
+ * there (hardware report 2026-10-25). 0.5 shows AGE 1 .. 99 about 0.1 .. 8 px (chest) and 0.2 .. 14 px (hips) in a walk; tests/cortana_motion_age_test.c pins a clear difference. */
 #define JIG_VIEWER_SCALE 0.50f
 #define JIG_FREQ_LZ 2.6f
 #define JIG_FREQ_LY 2.2f

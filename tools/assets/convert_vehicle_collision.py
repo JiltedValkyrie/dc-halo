@@ -38,12 +38,12 @@ TYPE_ROW = struct.Struct("<2I")
 SOLID = ("vehicles\\banshee\\",
          "vehicles\\warthog\\", "vehicles\\rwarthog\\", "vehicles\\ghost\\", "vehicles\\wraith\\", "vehicles\\scorpion\\", "vehicles\\c gun turret\\")
 # tag path prefixes of the types that get hull parts (piece 2: the Warthogs, the bug of bipeds running through them; c40 boot 2026-10-29: the Ghost, Wraith, Scorpion and
-# gun turret too, she walked through them and OpenCE makes every vehicle with a coll tag solid)
+# gun turret too, testing walked through them and OpenCE makes every vehicle with a coll tag solid)
 
 # Dreamcast RAM departure (the user, via the lead, 2026-10-29; docs/VEHICLES.md "Cheaper hulls"): of the hulls added after piece 2 (Ghost, Wraith, Scorpion, gun turret) a part whose
 # longest model-space extent is under SMALL_PART_WU (the turret's feet and nubs, the Ghost's nose, the Wraith's two end blocks) is not baked: each costs 8 to 1,100 B of file and 288 B of
 # mover for something the pill (radius ~0.2 wu) can hardly meet. The Warthog and Banshee hulls stay exact.
-# The Pelican and the c_dropship are NOT solid any more (her play report and the lead, 2026-10-29: nothing can be shot or boarded on them and the hull never mattered; vehicles.json: the
+# The Pelican and the c_dropship are NOT solid any more (hardware play report and the lead, 2026-10-29: nothing can be shot or boarded on them and the hull never mattered; vehicles.json: the
 # dropship has no enterable seat, the Pelican two passenger seats that scripted loads and marines use without the hull). Their models, seats and flights are unchanged; vehicle_hull_inside
 # and vehcoll_gather find no parts for them. A type the scenario never places gets no hull either (a50's Wraith, c40's dropship are palette entries only).
 SIMPLIFIED = ("vehicles\\ghost\\", "vehicles\\wraith\\", "vehicles\\scorpion\\", "vehicles\\c gun turret\\")

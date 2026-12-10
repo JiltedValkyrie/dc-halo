@@ -361,7 +361,7 @@ CARD_PIN_MAPS = ("a50", "b30", "c10")   # maps whose per-map editor pin (assets_
 
 
 def card_rows_of_map_pin(map_name, root):
-    """The CARD rows only of a map's own editor pin, as a profile apply_profile takes (her ruling 2026-10-30: a baked scene's card rows draw their cards again, so a
+    """The CARD rows only of a map's own editor pin, as a profile apply_profile takes (2026-10-30: a baked scene's card rows draw their cards again, so a
     row saved as Card in the map editor must reach the .pl: byte 29 representation 2). Nothing else of the pin is applied here (its disabled / offset / LOD / cull / halo rows
     change gameplay and stay the map editor's own bake). A map with no such pin, or no card row: None."""
     pdir = cp.PROJECT / "maps" / map_name

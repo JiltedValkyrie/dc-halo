@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Her 2026-12-03: the guest lobby names the room joined (the list row, the LAN beacon's callsign, a.b.c.d:port). The name comes from the host or a list:
+/* 2026-12-03: the guest lobby names the room joined (the list row, the LAN beacon's callsign, a.b.c.d:port). The name comes from the host or a list:
  * printable ASCII only (the menu font has nothing else), 32 characters at most. A pick is taken by the join that follows (refused or not: the next join
  * never inherits it); the room is named only once that join really starts; leaving, or no live lobby, shows none. menu_net.c is the caller. */
 #ifndef DCE_MENU_ROOM_H

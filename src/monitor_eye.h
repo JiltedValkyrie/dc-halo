@@ -1,4 +1,4 @@
-/* #102 F-MONITOR-EYE (her c10 report "Spark is hard to see"; Lead GO 2026-11-08): 343 Guilty Spark's eye as the Xbox shows it, over the #102 vertex glow. Pure part (colour, the
+/* #102 F-MONITOR-EYE (c10 report "Spark is hard to see"; Lead GO 2026-11-08): 343 Guilty Spark's eye as the Xbox shows it, over the #102 vertex glow. Pure part (colour, the
  * lens flare's numbers, the sprite size), host tested (tests/monitor_eye_test.c); the carrier is src/level.c (monitor_eye_capture in draw_models, monitor_eyes_draw in the FX pass).
  * Xbox (c10 tags, Cortana 2026-11-08; Parity re-read): bipd characters\monitor\monitor attaches ligh "monitor eye light" at marker "glow eye" (primary scale "b out"; the bipd's
  * function "talking" is 'one' scaled by "b in", and the unit's "b in" is "mouth aperture": CONFIRMED); that light (radius 1.5, colour bounds A,R,G,B lower 1 .0863 .1255 .3059 /
@@ -16,7 +16,7 @@
  * corona rotation (offset 30 unused); (2) no occlusion query: the stand-in for occlusion_fraction is a facing fade (monitor_eye_facing: the eye's outward direction from his
  * centre against the view ray; front 1, side-on and away 0, so his shell never leaves a ring), plus the PVR depth test at MONITOR_EYE_LIFT in front of the shell, so walls still
  * hide it (OpenCE's flare has no z test, its probe does that); (3) the eye is captured in the pass that draws his mesh: a Spark drawn as a card (or dropped) shows no eye;
- * (4) ADDITION (her ask, no Xbox source): the eye sprite, a steady white core (Gouache b9: no cyan, no pulse; the flare keeps the light's violet-blue). */
+ * (4) ADDITION (no Xbox source): the eye sprite, a steady white core (Gouache b9: no cyan, no pulse; the flare keeps the light's violet-blue). */
 #ifndef DCE_MONITOR_EYE_H
 #define DCE_MONITOR_EYE_H
 

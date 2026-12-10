@@ -11,7 +11,7 @@ static const float max_acceleration[CAM_OBS_PARAMETERS] = { 1500.0f, 1500.0f, 10
 static shz_vec3_t v3(const float p[3]) { return shz_vec3_init(p[0], p[1], p[2]); }
 static void put3(float out[3], shz_vec3_t v) { out[0] = v.x; out[1] = v.y; out[2] = v.z; }
 
-/* The angle <-> axes conversions: shz_sincosf, and atan2_refined / asin_refined (her ruling 2026-11-08: approximate SH4ZAM maths allowed). Plain
+/* The angle <-> axes conversions: shz_sincosf, and atan2_refined / asin_refined (2026-11-08: approximate SH4ZAM maths allowed). Plain
  * shz_atan2f / shz_asinf would leave a camera at rest up to 0.01 rad (0.6 degrees) off its point; refined, the round trip is under one fsca step
  * (9.6e-5 rad, 0.05 px) on the SH-4. Once per frame. */
 void cam_obs_axes(float yaw, float pitch, float roll, float forward[3], float up[3]) {

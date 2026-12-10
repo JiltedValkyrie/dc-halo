@@ -1,4 +1,4 @@
-/* Real-hardware crash and hang screen (#439, her order 2026-11-18 after the b6 x10 lock): the GDEMU has no serial, so the screen is the report she photographs.
+/* Real-hardware crash and hang screen (#439, 2026-11-18 after the b6 x10 lock): the GDEMU has no serial, so the screen is the report she photographs.
  * Two ways in, one page. (1) A CPU exception no KOS handler takes (address error = unaligned load / store, illegal instruction, TLB miss, FPU): KOS irq.c hands it to
  * EXC_UNHANDLED_EXC, or EXC_DOUBLE_FAULT when it happened inside an interrupt. (2) A HANG with no exception (a TA / PVR wait that never ends, a spin): a vblank handler
  * counts vertical blanks with no PVR page flip (pvr_get_stats frame_count) and, after CRASH_HANG_VBLS (480: 8 s at 60 Hz, 9.6 s at 50), draws the page with "HANG" and

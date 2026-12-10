@@ -4,7 +4,7 @@ dialogue stream.
 
   python tools/assets/dialogue_census.py [--maps a10,a30,...,d40] [--out docs/DIALOGUE_CENSUS.md] [--json]
 
-Reads only the user's disc image (HALO_XISO, config/config.local): no build output, nothing converted. Per map and per pak (tools/audio/convert_audio.py category():
+Reads only the maintainer's disc image (HALO_XISO, config/config.local): no build output, nothing converted. Per map and per pak (tools/audio/convert_audio.py category:
 dialog = sound\\dialog\\ scripted lines, music, cutscene = sound\\sinomatixx, aivox = sound class 19 unit vocalizations (PC only: tools/assets/aivox.py picks the clips the
 engine can use), sfx): snd! tags, permutations, the length of every permutation, the length OpenCE waits for (longest permutation per tag), and the bytes the pak would
 hold at the converter's rates (every permutation, AICA ADPCM 4 bit per sample and channel; a stereo clip keeps both channels in the pak, the runtime plays the left nibbles).

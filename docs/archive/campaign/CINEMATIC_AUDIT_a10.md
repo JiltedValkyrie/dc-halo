@@ -1,6 +1,6 @@
 # a10 Pillar of Autumn: cinematic + triggered sequence audit, light pass (Scholar, 2026-11-01)
 
-a10 plays end to end on her boots (b22). Light pass: tables + tracker only, no web. F78 / F82 FROZEN: not touched. Port: docs/cutscenes/a10_{x10,x20,x20_handover,x30}.md, assets_build/a10/campaign/runtime_audit.json (no skipped list: full HSC adaptation, 2 limitations), DIALOGUE_CENSUS a10 194 lines staged.
+a10 plays end to end on hardware boots (b22). Light pass: tables + tracker only, no web. F78 / F82 FROZEN: not touched. Port: docs/cutscenes/a10_{x10,x20,x20_handover,x30}.md, assets_build/a10/campaign/runtime_audit.json (no skipped list: full HSC adaptation, 2 limitations), DIALOGUE_CENSUS a10 194 lines staged.
 
 | Scene | Lore beats | Port | Verdict |
 | --- | --- | --- | --- |

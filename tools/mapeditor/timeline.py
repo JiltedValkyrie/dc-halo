@@ -22,7 +22,7 @@ sample_camera), where OpenCE interpolates forward/up.
 
 By default (source_defaults=True) the model, variant and representation of an actor are the SOURCE ones (scenario placement ->
 palette -> model, desired permutation, representation default), not the values the last build baked into the bin: a bin
-contains the user's overrides (CREATE aux = overridden model, VARIANT, REPRESENTATION), which would contaminate the
+contains the maintainer's overrides (CREATE aux = overridden model, VARIANT, REPRESENTATION), which would contaminate the
 'Default' state (findings: cutscene_editor.py 'source contaminated'). source_defaults=False replays the bin as built.
 """
 import bisect

@@ -11,7 +11,7 @@ OUTPOST is a DCE departure (`docs/archive/outpost/OUTPOST.md`), so OpenCE has no
 - **Four songs:** hub theme, Covenant contract loop, Flood and QUARANTINE contract loop, ending song. ROSTER, TALK and CODEX keep Under Cover of Night; ARMOUR UP keeps the Pillar of Autumn opening.
 - **Key:** E for the hub theme and the ending. The loops must be more energetic, because the play is fast.
 - **Lyrics:** rewritten from the OUTPOST story, for the ending song only.
-- **Her opening:** a hummed melody (21 bars, F minor, q = 123). Her words: "it's just a hum ... not a bible ... something similar (and much better, more orchestral)". Her pitches and phrase shapes are kept; her timings are not.
+- **Her opening:** a hummed melody (21 bars, F minor, q = 123).: "it's just a hum ... not a bible ... something similar (and much better, more orchestral)". Her pitches and phrase shapes are kept; her timings are not.
 - **Sheet music** goes in `docs/music/sheets`, as a bonus.
 - **Copyright:** "Copyright (c) 2026 Jilted Valkyrie" on every song.
 
@@ -79,7 +79,7 @@ The setting keeps her four phrases in order and nearly note for note. It moves t
 | B | C B Ab . G B Bb . C B C G Ab E | B A# G . F# A . G . D# | Low answer around the fifth; ends on a held D# |
 | B' | Bb Ab Bb Db C . Bb B C | A G A . C B . A# B | The flat sixth sighs to the fifth; ends open on B |
 
-Her line already does what Halo does: it falls onto the raised (Dorian) sixth, and its leading tone never resolves upward; it sinks to the flat seventh.
+the line already does what Halo does: it falls onto the raised (Dorian) sixth, and its leading tone never resolves upward; it sinks to the flat seventh.
 The suite keeps that: in the melodies the D# sinks to D. The one planned exception is the end of the bridge in song 4, where the choir's D# rises to E as the final chorus begins.
 
 ## The four songs
@@ -206,7 +206,7 @@ Captions describe sound in words. The model cannot read notes, so the scores rea
 & <gen-arts> .agents/skills/ace-step-music/scripts/generate_music.py --request <scratch> --output-dir <scratch> --dry-run
 ```
 
-Drop `--dry-run` to generate, only on her word.
+Drop `--dry-run` to generate, only on .
 
 ## From sheet music to orchestral sound
 
@@ -229,7 +229,7 @@ In-run loops are mono 4-bit ADPCM at 32 kHz, so songs 2 and 3 lose detail in gam
 
 ## First takes (2026-10-26)
 
-She approved the MIDIs for real generation, so the first takes use cover mode (route 3 above) with a quick stand-in for the orchestral render: each MIDI played through the Windows GS sound bank.
+maintainers approved the MIDIs for real generation, so the first takes use cover mode (route 3 above) with a quick stand-in for the orchestral render: each MIDI played through the Windows GS sound bank.
 
 - **Sources:** `<scratch>`, 48 kHz, cut to the exact song lengths. For songs 1-3 the tail past the loop point is folded back onto the start. Song 4 is padded with silence.
 - **Request:** `request_cover_v1.json`: the four captions (and song 4's lyrics) at cover strength 0.8 (close to the notes) and 0.5 (freer), seeds 255401-255404.
@@ -237,12 +237,12 @@ She approved the MIDIs for real generation, so the first takes use cover mode (r
 - **Memory:** ACE-Step needs about 20 GB of committed memory at its peak. With no page file, every run crashed natively at the text-encoder offload. Since 2026-10-26 the PC has `a page file on a spare drive` (16-32 GB), and the runs work.
 - **Loops:** song 2 came out 0.015 s short of its 80 bars; trim or pad to whole bars when packing.
 
-## Fitting them into the game (later, on her word)
+## Fitting them into the game (later, on )
 
 - **Slots:** song 1 replaces the title theme on the hub, MISSIONS, CONTRACT, DEBRIEF and BASE pages (`src/outpost_music.h`). Songs 2 and 3 become arena songs for the contracts (`src/discography.h`, `dialogue_music_start`). Song 4 plays on REWARD and in the document 29 reader.
 - **Pins to change together:** `src/outpost_music.h` (its header says nothing is composed), `tests/test_outpost_music.py`, and `docs/archive/outpost/OUTPOST.md` lines 425-428.
 - **Loops:** trim each take to a whole number of bars at a zero crossing before packing (145.45 s and 150.0 s). Song 2 and 3 changes happen at a wave start as a hard cut, so the thin bars are where a cut sounds least abrupt.
-- **Disc room (facts from the lead, 2026-10-26).** OUTPOST and DISCOGRAPHY songs are stored as DCM2: stereo 16-bit PCM at 32 kHz, on both discs (`src/discography.h`, `tools/import-discography.py`, `docs/archive/audio/AUDIO.md`). She is removing two songs to make room: Svet Sinteze (all ten PURGATORY waves) and AnniH8tion (TERMINUS waves 1-9). No God Amongst Men stays. The new songs' format is not decided, and each disc's real headroom has not been measured yet.
+- **Disc room (facts from the lead, 2026-10-26).** OUTPOST and DISCOGRAPHY songs are stored as DCM2: stereo 16-bit PCM at 32 kHz, on both discs (`src/discography.h`, `tools/import-discography.py`, `docs/archive/audio/AUDIO.md`). the tester is removing two songs to make room: Svet Sinteze (all ten PURGATORY waves) and AnniH8tion (TERMINUS waves 1-9). No God Amongst Men stays. The new songs' format is not decided, and each disc's real headroom has not been measured yet.
 
 | Item | Size per disc |
 |---|---|

@@ -42,8 +42,8 @@ Cost: ROSTER at 4 consoles 70 + 46 = 116 B a frame, 8 copies = 928 B one time pe
 | Players, wire slots | 8 (`NET_MAX_PLAYERS`) | the offline match's `MP_MAX_PLAYERS` |
 | Consoles, broadband host | 4 (`NET_MAX_HUMANS`), host included | RAM and bytes allow more; host CPU with N remote bodies has no console number yet, so it does not rise before one |
 | Bots | fill to 8, host only | guests see them through SNAP; 25 B a SNAP, as a remote console |
-| Any modem in the match, vehicles off | 4 players, bots count | user rule 2026-11-05 |
-| Any modem in the match, vehicles on | 2 players, bots count | user rule 2026-11-05 |
+| Any modem in the match, vehicles off | 4 players, bots count | 2026-11-05 |
+| Any modem in the match, vehicles on | 2 players, bots count | 2026-11-05 |
 | Modem host (F-DC-HOST-BBA-LIST, 2026-11-23) | itself + 1 guest, **no bots** (roster flags bit 5 `NET_LIMIT_ONE_V_ONE`: total 2), the menu fixes SLAYER, score 10, no vehicles | two guests are over 33.6k both ways, below |
 | Broadband host, ALLOW MODEM on | the dial-up limits from the first console (4 players, bots count, no vehicles: the menu forces them) | the host's choice, so nobody is cut by the mode later |
 | Broadband host, ALLOW MODEM off (default) | a modem HELLO is refused FULL (REJECT reason 4) | the host judges, `net_limit_modem_ok` |

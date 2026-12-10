@@ -25,7 +25,7 @@ Port: docs/cutscenes/b30_{ledge,map,extraction_exit}.md, assets_build/b30/campai
 | 6 | Foehammer "two dropships", Waller holds LZ (crack_arrival, shaftb_arrival) | conv compiled; reins ai_place | OK | - |
 | 7 | Hunters pairs x3, Zealot, stealth Elites | encounters placed by script | OK (boot) | - |
 | 8 | Marine chatter / AI vox | ai_dialogue_triggers silent (cross-map) | WRONG known | Senior M5 |
-| 9 | Voices + ambl1 bed LOST at runtime (RAM) | F142 PARKED by her 11-01 | WRONG, biggest player hit on b30 | Lead (parked) |
+| 9 | Voices + ambl1 bed LOST at runtime (RAM) | F142 PARKED by 11-01 | WRONG, biggest player hit on b30 | Lead (parked) |
 | 10 | hud help text (12 rows), objectives nav flags | compiled | OK | - |
 
 ## Ranked MISSING

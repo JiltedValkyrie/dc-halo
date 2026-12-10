@@ -1,4 +1,4 @@
-"""F-RING-RELIEF: the baked relief of the title ring (hull 1024x512, land 1024x64), and its star glint. Her ask 2026-11-02; numbers from Cortana's bake.
+"""F-RING-RELIEF: the baked relief of the title ring (hull 1024x512, land 1024x64), and its star glint. 2026-11-02; numbers from Cortana's bake.
 
 Hull shade art: tools/assets/data/ring_hull_shade.png, grey 8 bit, authored only. S = v / 255 * 3. Game pixels are read at build time, never committed.
 """

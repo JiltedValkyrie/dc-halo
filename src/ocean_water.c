@@ -19,7 +19,7 @@ static const sh4der_water_wave_t ocean_waves[] = {
     {0.80f, 0.60f, 0.0017f, 0.25f, 0.62f, 5.3f, 1}
 };
 static float ocean_eye_m;
-/* SH4 (her b9 / b10 open-sea gap, #443): an unsigned <-> float conversion makes GCC switch the FPU to double precision (FPSCR.PR) for a few instructions, and it does not know SH4ZAM's
+/* SH4 (b9 / b10 open-sea gap, #443): an unsigned <-> float conversion makes GCC switch the FPU to double precision (FPSCR.PR) for a few instructions, and it does not know SH4ZAM's
  * inline FSRRA needs single precision: in ocean_row's far segments the reciprocal of the row count ran inside that window (sts fpscr / fsrra / lds fpscr in the object), where FSRRA is
  * undefined on the console, so every row past the first segment was misplaced. Every count in this file goes through a SIGNED int (FLOAT / FTRC, no mode switch); the object has no
  * FPSCR access left (checked with objdump). */
@@ -47,7 +47,7 @@ void ocean_sky_a30(ocean_sky_t *sky) {
     sky->zenith[0] = 0.10f; sky->zenith[1] = 0.13f; sky->zenith[2] = 0.33f;
     sky->mid[0] = 0.24f; sky->mid[1] = 0.27f; sky->mid[2] = 0.46f;
     sky->horizon[0] = 0.37f; sky->horizon[1] = 0.40f; sky->horizon[2] = 0.55f;
-    sky->sea_z = 26.0f;   /* Cortana's pick (her 2026-11-19 measure of the .dcb: the lowest dry floor is 28.3 wu in a30_a, 35 in a30_b; 26.0 floods 3.3 % of a30_a's floor, none of a30_b's; 57.81 flooded 26 %); the SEA LEVEL row still tunes it */
+    sky->sea_z = 26.0f;   /* Cortana's pick (2026-11-19 measure of the .dcb: the lowest dry floor is 28.3 wu in a30_a, 35 in a30_b; 26.0 floods 3.3 % of a30_a's floor, none of a30_b's; 57.81 flooded 26 %); the SEA LEVEL row still tunes it */
 }
 
 /* Sky colour for a direction in the demo's frame (x, up, z): the horizon colour to the mid band to the zenith by altitude, then the sun's halo and disc (chord distance, as the demo). */
@@ -264,7 +264,7 @@ void ocean_grid_size(unsigned tris, unsigned *cols, unsigned *rows) {
 /* The row distance (metres from the eye, along the horizontal) of row z of `rows`: the demo's three segment law, scaled with the eye height e and given the rows a 1,000 triangle mesh
  * needs near: at 20 rows, 12 rows depth uniform from n0 = 0.25 e (the screen's bottom edge still meets water looking 76 degrees down) to b = 4.8 e, 5 rows log spaced to 10 b, 3 rows to
  * 233 b (the horizon: 16.8 km at e = 15 m, fogged out long before); another row count keeps the shares (3 / 5, 1 / 4, the rest). The demo's 96-row law is the same shape at e = 2.5 m. */
-#define OCEAN_FAR_M 25000.0f   /* the farthest row, metres (8,200 wu): the level's camera depth cut is 10,000 wu, and the demo's far row at a 126 m eye (233 x 4.8 x e = 141 km) was past it: strips skipped, a cut-off sea (her a30 b11 'rows 18/20') */
+#define OCEAN_FAR_M 25000.0f   /* the farthest row, metres (8,200 wu): the level's camera depth cut is 10,000 wu, and the demo's far row at a 126 m eye (233 x 4.8 x e = 141 km) was past it: strips skipped, a cut-off sea (a30 b11 'rows 18/20') */
 static float ocean_row_raw(float e, unsigned z, unsigned rows);
 static float ocean_row(float e, unsigned z, unsigned rows) {
     const float f = ocean_row_raw(e, z, rows);

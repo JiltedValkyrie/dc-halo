@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh the shipped Recommended Settings from her SAVED map-editor profiles (her ruling 2026-11-08: "my saved file is always to be used as the recommended default
+"""Refresh the shipped Recommended Settings from her SAVED map-editor profiles (2026-11-08: "my saved file is always to be used as the recommended default
 settings for someone who clones the repo and builds from scratch. It ships with the game."; all maps, as saved: nothing is stripped, nothing of the tool's own is added).
 
 Per map the source is her live profile folder (assets_editable/dce-map-editor for a10, .../maps/<id> for the others), READ ONLY: the saved version project.json names as

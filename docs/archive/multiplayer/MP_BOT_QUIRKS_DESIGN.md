@@ -12,7 +12,7 @@ Order (user, via Lead): bots that walk a little, teabag after a kill, jump a lot
 
 ## Lead's calls (2026-11-04)
 
-- JUMPER = **B** (real hop, she said "jump a lot"), only if Senior confirms the mover re-grounds the bot and a hop never clips through floors or ledges; if not safe, fall back to **A** and tell Lead.
+- JUMPER = **B** (real hop, maintainers said "jump a lot"), only if Senior confirms the mover re-grounds the bot and a hop never clips through floors or ledges; if not safe, fall back to **A** and tell Lead.
 - SNIPER NEST is merged into Ranger (one camper): row 13 below is not built; 7 new personas (rows 8-14 become WALKER, TEABAGGER, JUMPER, COWARD, ZERGER, OBJECTIVE HOG, CLOWN), 14 rows in all, 14 x 18 = 252 B rodata.
 - Senior (2026-11-04): the mover re-grounds a raised bot (actor_move_slot -> bip_step keeps a ground plane and an airborne flag, level.c:25565; actor_settle / amove_settle, level.c:25586, runs gravity on every airborne actor that did not walk), so option B is a one-shot launch (pos[2] or vel up once), no own gravity code; check the amove_body vel field for the launch speed before relying on it, and a hop must not clip floors or ledges. `mp_bot_killed` stays pure in mp_bot.h (a counter, no state outside the bot), called from mp_level_died. Hands off mp_bot.h and the level.c bot block until Senior says "mp_bot FREE"; the patch goes to him as a diff against HEAD after his files land (he merges by hunk), bytes per bot in its header.
 - Hog and Flank: phase 2, flags unset. CLOWN as designed. Order: Senior's bot take / dry work first, then this code in the same files (agree with Senior), then Parity review. Test list as written plus a 7-bot total sim.

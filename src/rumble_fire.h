@@ -6,12 +6,12 @@
  * on the shooter, object_cause_damage -> damage.c :1656 player_effect_start -> effects/player_effects.c :1273 rumble_player_impulse(&definition->vibrate): a
  * low and a high frequency motor, each scale * transition(1 - t / duration) over `duration`, summed per motor in game/player_rumble.c rumble_calculate and
  * clamped. Its curves are decays, never oscillations, and the port had no call for it (rumble.c only plays the damage the player TAKES, jumps and scripts).
- * Halo 2 (her disc, retail default.xbe: docs/dce_notes/h2_rumble.md in the decomp clone) does it the same way with a SHORT envelope per trigger pull:
+ * Halo 2 (retail disc, retail default.xbe: docs/dce_notes/h2_rumble.md in the decomp clone) does it the same way with a SHORT envelope per trigger pull:
  * rumble_player_play_effect @0x222cb0 -> rumble_player_evaluate @0x222e90: per motor `duration` and a tag FUNCTION of t / duration (function_13b390 @0x13b390,
  * transition: lerp(p0, p1, curve(x))). Of 1,252 rumble motors in her five maps, 1,243 are transitions, 8 exponents and 1 a spline (the carrier flyby): none
  * is periodic. The "chatter" of an automatic weapon is the shot cadence: one 34 ms kick per round, 10 rounds a second.
  *
- * So there is no oscillation to copy. This file holds both games' per class kicks: RF_H2 (what both modes play, the short envelopes she asked to hear) and
+ * So there is no oscillation to copy. This file holds both games' per class kicks: RF_H2 (what both modes play, the short envelopes maintainers asked to hear) and
  * RF_CE (OpenCE's own trigger effects, the original: documented and pinned, no longer played).
  *
  * Dreamcast mapping (one Jump Pack motor, 7 power steps, a frequency preset, no independent low / high motor): the two motors are summed and clamped to 1
@@ -31,7 +31,7 @@ enum { RF_H2, RF_CE, RF_PROFILES };
 typedef struct { float start, end, duration; uint8_t curve; } rf_motor_t;
 typedef struct { rf_motor_t low, high; } rf_kick_t;   /* low = the left / low frequency motor (H2 motors[0]), high = the right (motors[1]) */
 
-#define RF_SCALE 0.30f         /* a shot is subtle: the summed motors times this (her words: "some subtle rumble") */
+#define RF_SCALE 0.30f         /* a shot is subtle: the summed motors times this ("some subtle rumble") */
 #define RF_MIN_SECONDS 0.08f   /* the Jump Pack's floor: a 34 ms kick would be a click */
 #define RF_FREQUENCY 26        /* the pack's frequency preset rumble.c already uses */
 

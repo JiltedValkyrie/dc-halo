@@ -20,7 +20,7 @@
 #define LH_RING_TEX 32         /* the ring texture's side: 32 x 32 RGB565, 2 KB of VRAM, made at first use */
 #define LH_RING_R 0.78f        /* the ring's radius, a share of the half side */
 #define LH_RING_W 0.09f        /* its gaussian width, the same unit */
-#define LH_HEAD_FLOOR 0.5f     /* her rule: a headlight's halo never under half, turned away too */
+#define LH_HEAD_FLOOR 0.5f     /* : a headlight's halo never under half, turned away too */
 #define LH_HEAD_RING_GAIN 0.5f /* Gouache: the ring only when the #177 view gain is past this; turned away = the soft disc */
 #define LH_HEAD_WHITE_LO 0.90f /* the lamp's forward . to the eye: white-hot from here ... */
 #define LH_HEAD_WHITE_HI 0.98f /* ... full here (dead on) */

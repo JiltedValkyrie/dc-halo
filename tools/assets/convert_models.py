@@ -146,7 +146,7 @@ DECIMATE = None  # (ratio, max_deviation) for the part being converted: --decima
 MODEL_DECIMATE = {   # decimated even without --decimate: the first-person hands (their fingers are 37 nodes, so no cross-node collapse); the tag has ONE geometry, no Halo LODs
     "characters\\cyborg\\fp\\fp": (0.5, None),   # the armour part; the rubber part (fingers) is HAND_PART_CUTS below
 }
-# The hands' Performance lod0 (her pick 2026-11-01, tracker F158; DCE DEPARTURE from OpenCE, which draws the whole source: first_person_weapons.c:601-614). One budget over
+# The hands' Performance lod0 (2026-11-01, tracker F158; DCE DEPARTURE from OpenCE, which draws the whole source: first_person_weapons.c:601-614). One budget over
 # the whole part left fingertips of 4 vertices, stakes and flat slabs. Here each finger is cut alone from the source to an equal share. Balanced and Fidelity read the raw source, untouched.
 # path -> (part index, triangles per finger, triangles of the rest of the part)
 HAND_PART_CUTS = {"characters\\cyborg\\fp\\fp": (0, 38, 313)}
@@ -213,7 +213,7 @@ GALLERY = False   # DREAMCAST MAGIC (build_gallery.py): Halo's own SUPER HIGH ge
 # Models whose near version is their far one: too heavy close up and even decimation with its edges locked barely touches them
 # (the lifepod: 4370 triangles near, a whole list's object share for one model).
 FAR_ONLY = {"vehicles\\lifepod\\lifepod"}
-# Gameplay vehicles (--vehicle-lod, vehicles spec D9; only the maps whose campaign module declares VEHICLES, a30 first): the user ruled that a
+# Gameplay vehicles (--vehicle-lod, vehicles spec D9; only the maps whose campaign module declares VEHICLES, a30 first): decided that a
 # vehicle in gameplay is never a card, and Halo-64 (tools/n64/models.py LOD_PREFERENCE, GROUP_BUDGETS["vehi"]) draws every model from ONE low
 # geometry decimated to 600 triangles.  Slots are OpenCE geometry_indices[k] (models/model_definitions.h: k = 0 super low .. 4 super high; the
 # tag's detail_cutoff_pixels[k] pairs with the same k, halotags names those fields in the opposite order).  Near = the first slot of the
@@ -223,7 +223,7 @@ FAR_ONLY = {"vehicles\\lifepod\\lifepod"}
 VEHICLE_BUDGET = 600
 VEHICLE_MAX_TRIANGLES = 900          # the build fails above this per drawn near version (the decimator overshoots articulated models)
 VEHICLE_FAR_MIN = 250
-VEHICLE_FAR_SHARE = 0.6    # was 0.4: the far Warthog lost wheels and gun rack, the far dropship got holes (user 2026-10-19)
+VEHICLE_FAR_SHARE = 0.6    # was 0.4: the far Warthog lost wheels and gun rack, the far dropship got holes (2026-10-19)
 VEHICLE_DEVIATION = 0.01   # a vehicle whose seams are free (VEHICLE_UNLOCK) refuses a collapse moving the surface more than this share of the part's size (holes)
 VEHICLE_FAR_IS_NEAR = {r"vehicles\pelican\pelican"}   # its seams-locked far came out larger than its near (708 / 778): the near mesh is the far one
 VEHICLE_FAR_KEEP = 40      # a far vehicle bone with at most this many triangles (a wheel, a rack side) is kept whole
@@ -233,17 +233,17 @@ SLOT_NAMES = ("super low", "low", "medium", "high", "super high")
 # Halo geometry, whole (2026-10-21 covenant feedback/visibility request). Never alias
 # that far slot to a decimated near copy. Heroes keep their dedicated tier policies.
 HERO_MODELS = {"characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced", "characters\\captain\\captain", "characters\\cyborg\\cyborg"}
-# The Chief is Halo's own levels of detail, never decimated (user ruling 2026-10-21: the decimated 1200 / 1600 / 153 versions were "nightmare
+# The Chief is Halo's own levels of detail, never decimated (2026-10-21: the decimated 1200 / 1600 / 153 versions were "nightmare
 # fuel"; the far one lost its shins and floated its arms). Slot names as region permutations store them: near (lod0, OBJECT DETAIL Performance),
 # far (lod1), then the OBJECT DETAIL Balanced / Fidelity / Xtreme near geometries (the tier table, src/model_tier.h). Every geometry keeps its own
 # visor (OpenCE models.c render_model draws the parts of the chosen geometry) with its own 4x / 16x tessellations. The far switch is OpenCE's:
 # models.c:1059-1064 drops below the near slot's detail_cutoff_pixels (the Chief's low: 50 px of projected diameter, render_cameras.c:340-354,
 # radius = the biped's bounding radius); level.c draws_models applies it. Dreamcast departure: OpenCE walks every slot by pixels (and a cinematic
 # movie star gets REAL_MAX, super high); here OBJECT DETAIL fixes the near slot, for the SH4's vertex cost. Super high is OpenCE Xtreme.
-# Dreamcast exception (the user, 2026-10-22: the cutscene super high is too many vertices; "Don't need super high anymore. This will be the new
+# Dreamcast exception (2026-10-22: the cutscene super high is too many vertices; "Don't need super high anymore. This will be the new
 # benchmark."): the super high armour is a hand cut from import/3d (tools/assets/blender_cut_chief.py, OVERRIDE; the 3D back vents kept, mirror
 # symmetric), docs/PROP_REDUCTIONS.md "The Chief's super high". The other slots stay Halo's.
-# Vehicles too (user ruling 2026-10-21: "replace all vehicle decimation LODs with Halo CE's LOD versions"; the decimated a30 dropship had holes
+# Vehicles too (2026-10-21: "replace all vehicle decimation LODs with Halo CE's LOD versions"; the decimated a30 dropship had holes
 # through its hull, the far Warthog flat wheel shards). The same slots; OpenCE's near / far switch for a gameplay vehicle is vehicle.c vehicle_lod
 # (VEHICLE_NEAR_SLOT 1 = low). Several vehicles have ONE geometry in every slot (dropship, its gun, turret, wraith, longsword): Halo never drew
 # them lower, so near = far = tiers. Dreamcast exception, HALO_LODS_EXCLUDED: the lifepod's only geometry is 7486 triangles / 10613 vertices
@@ -256,11 +256,11 @@ HALO_LODS_EXCLUDED = {"vehicles\\lifepod\\lifepod"}
 # the Balanced geometry's (G7 P3: 18 vertices / 22 triangles, same shader, node 0 and bounds), stored in its place on both low slots. Tier geometries
 # (medium 7, high 4, super high 1) stay Halo's. parts_of checks the shader and the node set; the cost is in tests/test_warthog_glass_lod.py.
 PANE_SWAPS = {"vehicles\\warthog\\warthog": {(10, 3): (7, 3)}}   # (geometry, part) of the model -> the (geometry, part) whose part it takes
-# Dreamcast exception to "Halo's own LODs, never decimated" (the user, 2026-10-21: the dropship "tank framerate when in screen"): hand cuts made
+# Dreamcast exception to "Halo's own LODs, never decimated" (2026-10-21: the dropship "tank framerate when in screen"): hand cuts made
 # and signed off in Blender (tools/assets/blender_cut_vehicle.py; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"), never the machine QEM that holed the
 # a30 dropship. The dropship's near cut (import/3d c_dropship.obj, 2956 -> 1498 triangles) is the most the port ever draws (every slot and tier);
 # both get a far cut (<name>_far.obj: dropship 510, Wraith 412 of 1086) that export_vehicles.INVENTED_FAR_PIXELS switches to.
-# The Scorpion and the Pelican (the user, 2026-10-21: "Tank needs a far LOD", "need Far model for Pelican"): Halo's super low slot is their low
+# The Scorpion and the Pelican (2026-10-21: "Tank needs a far LOD", "need Far model for Pelican"): Halo's super low slot is their low
 # geometry again (575 / 972 triangles), so they get a far cut of that geometry (Scorpion 331, Pelican 660). The Scorpion's low / medium geometry
 # (G4: Performance, Balanced and the gameplay near) is its near cut, 575 -> 423 with the treads; its high and super high stay Halo's.
 VEHICLE_FAR_CUTS = {"vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wraith", "vehicles\\scorpion\\scorpion", "vehicles\\pelican\\pelican"}
@@ -273,21 +273,21 @@ VEHICLE_FAR_CUTS = {"vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wrait
 PROP_FAR_CUTS = {"scenery\\c_storage\\c_storage", "scenery\\c_storage_large\\c_storage_large", "powerups\\rocket launcher ammo\\rocket launcher ammo"}   # the ammo crate (#389): a plain box, the machine cut (FAR_SHARE) left holes
 
 
-# The Elite special (her ruling 2026-10-26: "Halo's own medium and low for the special elite are great. Use those for all modes for LODs near
+# The Elite special (2026-10-26: "Halo's own medium and low for the special elite are great. Use those for all modes for LODs near
 # and far"): every OBJECT DETAIL draws Halo's own MEDIUM geometry near and its LOW geometry far, whole (no budget cut, no tier paks). Its Halo
 # detail cutoffs are all 0, so the budget rule drew a machine cut of super high near and Halo's super low far, which has no jaw and no teeth.
 CHARACTER_SLOT_LODS = {"characters\\elite\\elite_special\\elite_special": ("medium", "low"),
                        "characters\\jackal\\jackal": ("super low", "super low")}
-# The Jackal (her ruling 2026-11-10, "these guys tank the framerate everywhere"; Halo: DCE DEPARTURE, SH4 vertex cost): two tiers and the card.
+# The Jackal (2026-11-10, "these guys tank the framerate everywhere"; Halo: DCE DEPARTURE, SH4 vertex cost): two tiers and the card.
 # Near is Halo's super low, whole, at every OBJECT DETAIL (CHARACTER_SLOT_LODS above: 525 triangles drawn; the Balanced near was Halo's medium,
 # 1,351); far is Cortana's cut of that super low (hand cut A 2026-11-15: the body a welded decimation, the armored helmet's front Halo's own, the base head whole) (import/3d/<map>/characters/jackal/jackal_far.obj,
-# FAR_OVERRIDE: 349 drawn). Her ruling 2026-11-13 reverses the 2026-11-10 world-distance switch (MODEL_TIER_NEAR_WU, gone): the Jackal, the carrier and both combat forms follow
+# FAR_OVERRIDE: 349 drawn). 2026-11-13 reverses the 2026-11-10 world-distance switch (MODEL_TIER_NEAR_WU, gone): the Jackal, the carrier and both combat forms follow
 # the grunts and elites, OBJECT DETAIL BALANCED's near set (level.c balanced_note: the aimed hostile and the 2 nearest, the rest far) and OpenCE's pixel switch at the other settings.
-# The Flood forms of d20 / c10 (#304 / #287, her b2 boot: the Flood tank the Keyes frame; Lead GO 2026-11-13, DEPARTURE, performance): the far geometry stays Halo's own lowest
+# The Flood forms of d20 / c10 (#304 / #287, b2 boot: the Flood tank the Keyes frame; Lead GO 2026-11-13, DEPARTURE, performance): the far geometry stays Halo's own lowest
 # authored slot, whole, but a sealed cut of it (import/3d/<map>/characters/<form>/<form>_far.obj, tools/assets/blender_cut_character.py): human 504 -> 288 triangles, combat elite
 # 509 -> 389, carrier 1022 -> 356. The far slot is stored in models.pak already (FAR_OVERRIDE replaces it), so the cut shrinks the blob: no new tier, no new runtime. The
 # switch to it is the grunts' and elites' (BALANCED near set; the far head's 50 px elsewhere: CHARACTER_FAR_HEAD).
-CHARACTER_TIERS_OFF = {"characters\\flood_captain\\flood_captain"}   # #328 (her pick, the 1,294 triangle cut of G0 and G1): never the three tier blobs, which would copy the cut into every slot and drop Halo's punched head (G2, super high only, the variant 100 permutation); one blob, the cut near and far, G2 as before
+CHARACTER_TIERS_OFF = {"characters\\flood_captain\\flood_captain"}   # #328 (the 1,294 triangle cut of G0 and G1): never the three tier blobs, which would copy the cut into every slot and drop Halo's punched head (G2, super high only, the variant 100 permutation); one blob, the cut near and far, G2 as before
 FLOOD_FAR_CUTS = {"characters\\floodcombat_human\\floodcombat_human", "characters\\floodcombat elite\\floodcombat elite", "characters\\floodcarrier\\floodcarrier"}
 CHARACTER_FAR_CUTS = {"characters\\jackal\\jackal", "characters\\grunt\\grunt", "characters\\sentinel\\sentinel", "characters\\hunter\\hunter", "characters\\crewman\\crewman", "characters\\pilot\\pilot", "characters\\elite\\elite_special\\elite_special"} | FLOOD_FAR_CUTS   # #376: the grunt too (import/3d/<map>/characters/grunt/grunt_far.obj, a cut of Halo's own super low)
 CHARACTER_FAR_HEAD = {"characters\\jackal\\jackal"} | FLOOD_FAR_CUTS   # no Halo detail cutoff of their own: the far head exists at 50 px (floor_head)
@@ -298,7 +298,7 @@ def halo_lods_of(path):
     if path in HALO_LODS_EXCLUDED:
         return None
     return HALO_LODS.get(path) or (HALO_VEHICLE_LODS if path.startswith("vehicles\\") else None)
-# Hero detail tiers (user ruling 2026-10-20, the first person hands): extra near geometries the runtime draws instead of lod0 at OBJECT DETAIL
+# Hero detail tiers (2026-10-20, the first person hands): extra near geometries the runtime draws instead of lod0 at OBJECT DETAIL
 # Balanced / Fidelity (level.c hero_tier, src/model_tier.h). Per tier the hands' decimate_part ratio (no cross-node collapse, as MODEL_DECIMATE);
 # None = the undecimated source. Fidelity is OpenCE: the hands draw with 0 pixels (first_person_weapons.c:601-614) over all-zero cutoffs and one
 # geometry, so the whole source. Performance keeps lod0 (HAND_PART_CUTS), a Dreamcast departure for the SH4's vertex cost (PERF_NOTES character
@@ -306,12 +306,12 @@ def halo_lods_of(path):
 HERO_TIERS = {"characters\\cyborg\\fp\\fp": (0.8, None)}
 TIER_NAMES = ("balanced", "fidelity", "xtreme")
 TIER_LADDER = 0x100   # @92 high half (model_tier.h MODEL_TIER_LADDER): a Halo LOD head with the three tier slots' detail_cutoff_pixels
-# Props (scenery, machines / doors, controls, light fixtures, placeholders, sound scenery; user ruling 2026-10-21): Halo's own meshes, never
+# Props (scenery, machines / doors, controls, light fixtures, placeholders, sound scenery; 2026-10-21): Halo's own meshes, never
 # machine decimated. halo-64's rule (near at DEFAULT_BUDGET 800, far at FAR_SHARE of it) cut the single geometry that 137 of 162 props in the
 # five built maps have to 25% of its triangles (the a10 oxy tank, 335 -> 90 triangles, came out as floating shards); OpenCE draws such a model whole at
 # every size until its detail_cutoff_pixels cull (models/models.c:999, :1046-1051). Near = the best geometry, far = Halo's lowest slot, both whole
 # (the same geometry is stored once). Dreamcast exception, PROP_MAX_TRIANGLES: a prop whose near mesh passes it must carry a hand cut from
-# import/3d (tools/assets/blender_decimate_prop.py, each signed off against the real mesh in Blender) or the build stops. The cut ones (the user's
+# import/3d (tools/assets/blender_decimate_prop.py, each signed off against the real mesh in Blender) or the build stops. The cut ones (the maintainer's
 # list 2026-10-21, measured fps destroyers): scenery lifepod_crashed (a30, 6954 -> 3974, sealed), holo control room display (b30, 2720 -> 852, a 5628
 # vertex hologram shell), scenery pelican_crashed (b30, c10, 4277 -> 2744); and the a10 / a30 / b30 vehicles\lifepod (FAR_ONLY, 7486 -> 4590, sealed), whose hand cut
 # replaces its far-only machine pass (hand_cut in convert). Props between 1500 and 3000 triangles (c_dropship_crashed, halo_destroyed, the fighterbomber
@@ -321,9 +321,9 @@ PROP_CLASSES = {"scen", "mach", "ctrl", "lifi", "plac", "ssce"}
 NON_PROP_CLASSES = {"bipd", "vehi", "weap", "eqip", "garb", "proj"}
 PROP_MAX_TRIANGLES = 3000
 BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (main fills it)
-# Character tiers (user rulings 2026-10-22: "Never use super high on Dreamcast. High with your performance adjustments will be the cap for
+# Character tiers (2026-10-22: "Never use super high on Dreamcast. High with your performance adjustments will be the cap for
 # Fidelity+ ... Balanced gets Medium"): a non-hero character whose Halo low, medium and high geometries are all hand cut in import/3d
-# (tools/assets/blender_cut_character.py, each cut signed off by the user in Blender) is stored as three whole blobs, one per OBJECT DETAIL
+# (tools/assets/blender_cut_character.py, each cut signed off on hardware in Blender) is stored as three whole blobs, one per OBJECT DETAIL
 # tier: models.pak the Performance one (near = the low cut), models_b.pak Balanced (the medium cut), models_f.pak Fidelity and Xtreme (the high
 # cut; never super high). The far mesh is the same in all three: Halo's lowest geometry, with its own hand cut when import/3d has one (OVERRIDE).
 # No tier table: the runtime (level.c model_row) loads the one blob of the level's tier, so only one is in RAM. A character without the cuts
@@ -331,35 +331,35 @@ BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (mai
 # "Character cuts".
 CHARACTER_TIERS = (("performance", "low"), ("balanced", "medium"), ("fidelity", "high"))
 CHARACTER_TIER_PAKS = {"balanced": "models_b.pak", "fidelity": "models_f.pak"}
-# OUTPOST / FIREFIGHT arena far tier (her ask 2026-10-26: no prop pop-in, a ~100 triangle LOD; Halo: DCE DEPARTURE, docs/PROP_REDUCTIONS.md "Arena far tier"):
-# an ORGANIC prop (shrub, rock, bush, ground cover; trees are the user's hand cuts; never a hard-surface machine or a hero) whose geometry passes ARENA_FAR_TRIS gets a SECOND blob (one geometry, near == far),
+# OUTPOST / FIREFIGHT arena far tier (2026-10-26: no prop pop-in, a ~100 triangle LOD; Halo: DCE DEPARTURE, docs/PROP_REDUCTIONS.md "Arena far tier"):
+# an ORGANIC prop (shrub, rock, bush, ground cover; trees are the maintainer's hand cuts; never a hard-surface machine or a hero) whose geometry passes ARENA_FAR_TRIS gets a SECOND blob (one geometry, near == far),
 # written to models_a.pak (a DCMT side pak like the character tiers'): Halo's mesh cut (quadric) to at most ARENA_FAR_TRIS triangles per geometry. Only an OUTPOST / FIREFIGHT run opens models_a.pak (level.c arena_pak_open); models.pak, so the campaign, is byte
 # for byte what it was. Collision is the coll tag (objcoll): the cut only changes what is drawn.
 ARENA_FAR_TRIS = 100
 ARENA_PAK = "models_a.pak"
-# Trees are NOT here (her ruling 2026-10-26: she hand cuts the trees in Blender; QEM ate the canopy): they stay whole until her cut OBJs are wired as the tier.
+# Trees are NOT here (2026-10-26: she hand cuts the trees in Blender; QEM ate the canopy): they stay whole until her cut OBJs are wired as the tier.
 ARENA_ORGANIC = ("scenery\\shrubs\\", "scenery\\rocks\\", "scenery\\bushes\\", "scenery\\flowers\\", "scenery\\grass\\",
-                 "levels\\c40\\scenery\\c40_snowbush", "levels\\c40\\scenery\\c40_snow")   # plants are NOT here: their far tier is the 4 triangle cross-quad (xfar.py), never a 40 triangle mesh (her 2026-10-29)
-# PLANT_CUT (her order 2026-10-29, "c10 plants far too many polygons"; Halo: DCE DEPARTURE on looks only, SH4 vertex cost; docs/PERF_NOTES.md "Plant cut"): Halo gives these plants ONE LOD
+                 "levels\\c40\\scenery\\c40_snowbush", "levels\\c40\\scenery\\c40_snow")   # plants are NOT here: their far tier is the 4 triangle cross-quad (xfar.py), never a 40 triangle mesh (2026-10-29)
+# PLANT_CUT (2026-10-29, "c10 plants far too many polygons"; Halo: DCE DEPARTURE on looks only, SH4 vertex cost; docs/PERF_NOTES.md "Plant cut"): Halo gives these plants ONE LOD
 # (near == far, 280-616 triangles x 135-421 placements), so models.pak stores a machine cut (UV-preserving quadric, the better of uv_cut / decimate_to by uv_stretch) as the near version and
 # FAR_SHARE of it as the far one. OpenCE draws the whole mesh (models.c:1059-1064). False: Halo's mesh whole as before. The cut keeps the shader and UVs; alpha leaf cards can still thin, so
 # the preview in models.json "plant_cut" (uv_stretch_max) is the check before a boot.
-# 343 Guilty Spark "512 VQ and FULL FIDELITY like in the ONI DATABASE" (her ask 2026-10-29): the viewer's cube-map reflection on his monitor shader in
+# 343 Guilty Spark "512 VQ and FULL FIDELITY like in the ONI DATABASE" (2026-10-29): the viewer's cube-map reflection on his monitor shader in
 # the game too (the pass the viewer and the vehicles get: env_reflect.vehicle_env_source, VEHICLE_ENV_SPEC). In gameplay and cutscenes it follows
 # ARMOUR REFLECTIONS (level.c: a non-vehicle env record), OFF draws none. His mesh is already Halo's one geometry (1126 triangles in every slot, the
 # viewer's 2252 counts both permutations); his base map is convert_bitmaps.py HIRES512_BITMAPS.
 FULL_FIDELITY_MODELS = {"characters\\monitor\\monitor"}
-PLANT_CUT_ON = False   # HELD until she has seen the cuts in Blender (her 2026-10-29: a30 trees are Blender hand cuts); True ships the machine cut
+PLANT_CUT_ON = False   # HELD until maintainers have seen the cuts in Blender (2026-10-29: a30 trees are Blender hand cuts); True ships the machine cut
 PLANT_CUT_TRIS = {"levels\\c10\\scenery\\c10_plantclump": 160, "levels\\c10\\scenery\\c10_smallplant": 110, "levels\\c10\\scenery\\c10_bigplant": 140,
                   "scenery\\plants\\plant_yellowbig": 150, "scenery\\plants\\plant_yellowsmall": 150}   # near triangles per model (path prefix); far = FAR_SHARE of it
 ARENA_BLOB = False   # convert(): True while the models_a.pak blob of a prop is made (main sets and clears it)
-# XFAR, the far-far prop tier (her ruling 2026-10-27; Halo: DCE DEPARTURE on looks only, SH4 vertex cost; docs/PERF_NOTES.md "Far-far props"): a far_scenery prop past OBJECT DISTANCE is drawn out to 50 wu
+# XFAR, the far-far prop tier (2026-10-27; Halo: DCE DEPARTURE on looks only, SH4 vertex cost; docs/PERF_NOTES.md "Far-far props"): a far_scenery prop past OBJECT DISTANCE is drawn out to 50 wu
 # as ONE cheap geometry, written to models_x.pak (a DCMT side pak like models_a.pak; models.pak stays byte for byte). An organic prop (arena_organic) of more than XFAR_MIN_TRIS triangles gets Halo's
 # mesh cut (quadric) to XFAR_FAR_TRIS; her hand-made low-poly rock (import/3d/<map>/<key>/<name>_xfar.obj, import_3d.model_xfar_file) replaces that for its model. Props of XFAR_MIN_TRIS or fewer without a
 # hand cut get no row (their own mesh is drawn out to 50 wu), hard-surface props and doors none. Trees are cards (xfar.py), not meshes.
 XFAR_FAR_TRIS = 40
 XFAR_MIN_TRIS = 150
-XFAR_MESH_MIN_TRIS = 150   # = XFAR_MIN_TRIS: no 40 triangle meshes for Halo's 124 triangle boulders (her 2026-10-29: far tier is her hand cut or the 4 triangle cross-quad)
+XFAR_MESH_MIN_TRIS = 150   # = XFAR_MIN_TRIS: no 40 triangle meshes for Halo's 124 triangle boulders (2026-10-29: far tier is the hand cut or the 4 triangle cross-quad)
 XFAR_PAK = "models_x.pak"
 XFAR_BLOB = False   # convert(): True while the models_x.pak blob of a prop is made (main sets and clears it)
 XFAR_MAX_TRIS = 60        # the QEM cut may grow from XFAR_FAR_TRIS to this when its UVs stretch (uv_cut_to); a prop that still stretches gets no row
@@ -369,9 +369,9 @@ XFAR_UV_TOL = 0.02        # blender_sealed_qem.decimate uv_tol: a collapse must 
 
 class XfarSkip(Exception):
     """The XFAR cut of this prop cannot keep its texture within XFAR_UV_STRETCH at XFAR_MAX_TRIS: no models_x.pak row (its own mesh is drawn out to 50 wu)."""
-# OUTPOST / FIREFIGHT enemies at Halo's SUPER LOW (her ruling 2026-10-27: "The models are not all SUPER LOW like they are supposed to be for enemies"; Halo: DCE DEPARTURE,
+# OUTPOST / FIREFIGHT enemies at Halo's SUPER LOW (2026-10-27: "The models are not all SUPER LOW like they are supposed to be for enemies"; Halo: DCE DEPARTURE,
 # SH4 vertex cost): level.c draws a roster enemy on its far geometry (model_t.ff_low_far), which for every biped is Halo's lowest authored slot, whole. A CHARACTER_SLOT_LODS
-# model stores another far slot in models.pak (elite_special: low, her 2026-10-26 ruling for the campaign), so it gets a models_a.pak row (only an OUTPOST / FIREFIGHT run opens
+# model stores another far slot in models.pak (elite_special: low, 2026-10-26 ruling for the campaign), so it gets a models_a.pak row (only an OUTPOST / FIREFIGHT run opens
 # that pak) with these near / far slots: super low as the far geometry. Same tag, so the same nodes and markers; models.pak, so the campaign, is unchanged.
 OUTPOST_SLOT_LODS = {"characters\\elite\\elite_special\\elite_special": ("low", "super low")}
 
@@ -380,7 +380,7 @@ def arena_organic(path):
     return path.startswith(ARENA_ORGANIC)
 
 
-# MULTIPLAYER far tier (her 2026-11-04 order "remove the cross-quads from those maps": a far tree / plant is its own low LOD, else the existing xfar cut, "shitty" accepted;
+# MULTIPLAYER far tier (2026-11-04 order "remove the cross-quads from those maps": a far tree / plant is its own low LOD, else the existing xfar cut, "shitty" accepted;
 # Lead ruling same day). mp_models.py sets XFAR_MP_TREES for the MP maps' models step only: the campaign never does, so models.pak / models_x.pak are byte for byte what they were.
 # A model that carries its own super low geometry (a second geometry of 70 triangles or fewer, Halo's lod1) keeps it and gets no row.
 XFAR_MP_TREES = False
@@ -399,16 +399,16 @@ CHARACTER_TIERS_ON = True   # main: False with --no-character-tiers (models.pak 
 # Johnson uses this model with placement variant 100 in campaign cinematics.  Each
 # character tier blob carries this slot's geometry as an extra near row, so cutscenes
 # need not pin models_f.pak or change the gameplay character tier loaded for a map.
-# The slot is MEDIUM (her order 2026-10-23, "cap him at medium": the high row was too heavy for a30's heap); level.c draws it only from
+# The slot is MEDIUM (2026-10-23, "cap him at medium": the high row was too heavy for a30's heap); level.c draws it only from
 # OBJECT DETAIL Balanced up, Performance keeps its low.  The names keep "high" for the pak rows and the tests that pin them.
 CINEMATIC_HIGH_MODELS = {"characters\\marine_armored\\marine_armored": "medium"}
-# Uncut characters at OBJECT DETAIL Performance (the lead's go 2026-10-22 on the user's rulings: "Far is way too scary for LOD low", never far up
+# Uncut characters at OBJECT DETAIL Performance (the lead's go 2026-10-22 on: "Far is way too scary for LOD low", never far up
 # close; docs/PERF_NOTES.md "Character near floor"): a non-hero character without the hand cuts stores Halo's own low (opence_low_slot) WHOLE as its
 # models.pak blob, the Performance near mesh, in place of the budget's machine cut of the best geometry (about 1200 triangles), which moves to the
 # side paks for Balanced and Fidelity / Xtreme unchanged. The near floor then draws it up close at Performance at Halo's own cost. False: as before.
 LOW_TIER_UNCUT = True
 CHAR_TIER_SLOT = None   # convert(): the Halo slot of the character tier being stored (convert_tiers), None: the budget rules
-# Character near floor (user rulings 2026-10-22: "Far is way too scary for LOD low... never show that up close"; docs/PERF_NOTES.md "Character near
+# Character near floor (2026-10-22: "Far is way too scary for LOD low... never show that up close"; docs/PERF_NOTES.md "Character near
 # floor"): every non-hero biped model (BIPED_MODELS, not HALO_LODS) whose OpenCE super-low cutoff is above 0 carries a far head in its tier table
 # (model_tier.h: one geometry word per permutation, all -1, so no tier geometry): far_pixels = detail_cutoff_pixels[1] (OpenCE models.c:1059-1063
 # draws super low, index 0, only below it; halotags names that field "high detail cutoff", the opposite order) and the biped's bounding radius
@@ -748,7 +748,7 @@ def orient(v, tris, double_weak=True):
 # (that ratio is the sine of its smallest angle, h / L of the sliver): 5e-5 is 0.003 degrees, an aspect of 1 : 20,000, which no modelled surface has; with an exact-zero test (cross <= 1e-12) it also
 # covers the repeated-vertex triangles. A zero-width triangle can not be the only cover of a crack (no pixel), so dropping it opens none; the neighbours keep their vertices. 12 B off the index list per
 # triangle, 0 runtime.
-# DEPARTURE (her call 2026-11-18: "she has never seen an enemy hold one", the model has an exact-zero triangle that a real PVR draws as a line): the flamethrower, its first person model and its ammo
+# DEPARTURE (2026-11-18: "maintainers have never seen an enemy hold one", the model has an exact-zero triangle that a real PVR draws as a line): the flamethrower, its first person model and its ammo
 # powerup are not baked. 1,173 + 1,069 + 162 triangles, 46,648 + 39,640 + 4,596 B in each of 15 models.pak (the 12 multiplayer maps list every weapon tag, c20 and d20 the flood "flame thrower"
 # variants no squad uses). export_weapons.held_model_of gives the variants no held model; the runtime asks a model by tag and draws nothing for one that is absent.
 DROPPED_MODELS = {"weapons\\flamethrower\\flamethrower", "weapons\\flamethrower\\fp\\fp", "powerups\\flamethrower ammo\\flamethrower ammo"}
@@ -877,7 +877,7 @@ def detail_census(infos):
 
 def vehicle_census(infos):
     """--vehicle-lod: the triangle count of every gameplay vehicle model; fails above VEHICLE_MAX_TRIANGLES near (vehicles spec D9) unless the
-    model is Halo's own levels of detail (HALO_LODS: never decimated, user ruling 2026-10-21)."""
+    model is Halo's own levels of detail (HALO_LODS: never decimated, 2026-10-21)."""
     rows = [i for i in infos if "vehicle_lod" in i]
     if not rows:
         return
@@ -1151,7 +1151,7 @@ def convert(m, tag, only_low=False):
         far_ratio = min(1.0, far_target / max(1, far_total))
     if biped:
         far_ratio = 1.0   # Source super-low (fallback lowest available), never decimated.
-    # Weapons (the user, 2026-10-26: "just use the in-game's own super-low"): a third person weapon model whose lowest slot is a geometry of its
+    # Weapons (2026-10-26: "just use the in-game's own super-low"): a third person weapon model whose lowest slot is a geometry of its
     # own draws Halo's authored super low whole as its far version; FAR_SHARE cut it again from 36-64 triangles to 8-32 (the plasma rifle: a box
     # and a triangle). One geometry models (first person, energy sword, rocket) keep the rule as before. The near version keeps the "weap" budget.
     weapon_own_far = tag.path.startswith("weapons\\") and "\\fp\\" not in tag.path and any(0 <= l != b for _, b, l, _, _ in perms)
@@ -1527,7 +1527,7 @@ def convert(m, tag, only_low=False):
     texanim_sec = ta.model_section(m, tag, shaders, texanim_notes)
     if texanim_sec:
         out = bytearray(ta.extend_dcmd(bytes(out), texanim_sec))
-        if ta.IN_DEVICE in ta.MODEL_HEADER.unpack_from(texanim_sec, 0)[3:7] or any(ta.holo_display(s["shader"]) for s in shaders):   # the CE layers (her approval 2026-10-27, every build): a device-driven model, and every holo display (her report 2026-10-30: the band and readout never played)
+        if ta.IN_DEVICE in ta.MODEL_HEADER.unpack_from(texanim_sec, 0)[3:7] or any(ta.holo_display(s["shader"]) for s in shaders):   # the CE layers (2026-10-27, every build): a device-driven model, and every holo display (hardware report 2026-10-30: the band and readout never played)
             out = bytearray(ta.extend_layers(bytes(out), ta.layer_rows(shaders)))   # (the a30 / c10 bridge decks: census-device); every other blob is unchanged
         elif any(s["shader"] and s["shader"].path in ta.EXTRA_LAYER_SHADERS for s in shaders):   # #171: the a30 beam emitter's V scroll (texanim.EXTRA_LAYER_SHADERS, pad[1] LAYER_ALWAYS)
             out = bytearray(ta.extend_layers(bytes(out), ta.layer_rows(shaders)))
@@ -1555,7 +1555,7 @@ def convert(m, tag, only_low=False):
     if "soft" in order:
         stats["soft_groups"] = dict(version=bw.SOFT_VERSION, groups=len(soft_groups), bytes=len(sec["soft"]),
                                     vertices=sum(struct.unpack_from("<H", c)[0] for c in soft_channels.values() if c))
-    if arena_cut or ((ARENA_BLOB or XFAR_BLOB) and prop and OVERRIDE):   # the QEM cut, or the user's hand cut (import/3d <name>_arena.obj, main)
+    if arena_cut or ((ARENA_BLOB or XFAR_BLOB) and prop and OVERRIDE):   # the QEM cut, or hand cut (import/3d <name>_arena.obj, main)
         stats["arena_far"] = True
     if plant_cut and plant_stretch:
         stats["plant_cut"] = dict(whole_tris=model_total, near_tris=int(plant_cut), uv_stretch_max=round(max(plant_stretch), 3), cuts=len(plant_stretch))
@@ -1592,7 +1592,7 @@ def _tri_stats(v, tris):
 
 
 def arena_far_report(plain, arena):
-    """The silhouette and UV check of an arena cut (her rules: the cut keeps the prop's bounding box and its UVs). plain / arena: convert()'s
+    """The silhouette and UV check of an arena cut (the cut keeps the prop's bounding box and its UVs). plain / arena: convert's
     (vertices, indices, parts) of models.pak's blob and of the models_a.pak blob. bbox_change: the largest bounding-box face movement over the plain
     extent; uv_stretch_p95: the 95th percentile of uv area / surface area, cut over whole (a cut that stretches its UVs reads far above 1); tris: the
     triangles stored, whole and cut."""
@@ -1774,7 +1774,7 @@ def replace_model_blobs(archive, replacements):
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     cb.BUILD_MAP = name   # convert_bsp.sky_space_split: d40's space shader draws its stars and nebula as two layers; a10 and every other map keep SKY_A10 out of the stage rule
-    ta.FADE_PARALLEL_ON = name != "a10"   # the volume lights' fade-when-parallel bit: every map but the frozen a10 (her ruling 2026-10-30)
+    ta.FADE_PARALLEL_ON = name != "a10"   # the volume lights' fade-when-parallel bit: every map but the frozen a10 (2026-10-30)
     global DECIMATE, ARENA_BLOB, XFAR_BLOB
     everything = None
     if "--decimate" in argv:
@@ -1785,7 +1785,7 @@ def main(argv):
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
     cb.cbm.enable_edits(m, name, "--no-import" not in argv)   # soft / SH4DER colours, reflection masks: the edited textures
-    tags = [t for t in m.find("mode") if t.path not in DROPPED_MODELS]   # the flamethrower never comes up in play (her call 2026-11-18)
+    tags = [t for t in m.find("mode") if t.path not in DROPPED_MODELS]   # the flamethrower never comes up in play (2026-11-18)
     names = i3.model_names(tags)
     only = {int(x) for x in argv[argv.index("--only-model") + 1].split(",")} if "--only-model" in argv else None   # one tag or a comma list
     if only is not None:
@@ -1835,7 +1835,7 @@ def main(argv):
                 del OVERRIDE[key]   # CUT_REJECTS: Halo's own geometry
             if t.path in VEHICLE_FAR_CUTS or t.path in PROP_FAR_CUTS or t.path in CHARACTER_FAR_CUTS:
                 FAR_OVERRIDE.update(i3.model_overrides(m, t, names, name, far=True))
-        # A first person weapon with a hand cut in import/3d (every part replaced: the assault rifle's 920 triangle cut, her ruling 2026-10-26: one
+        # A first person weapon with a hand cut in import/3d (every part replaced: the assault rifle's 920 triangle cut, 2026-10-26: one
         # model for every OBJECT DETAIL, Halo's own map and UVs) is drawn as cut: no budget pass over it, no second tier.
         if DECIMATE is None and t.path.startswith("weapons\\") and "\\fp\\" in t.path and not OVERRIDE:
             _, plain, _ = convert(m, t)
@@ -1860,7 +1860,7 @@ def main(argv):
             print(f"  FAILED {t}: {e!r}")
             infos.append({"tag": t.index, "name": t.path, "error": repr(e)})
             continue
-        arena_ov = i3.model_overrides(m, t, names, name, arena=True) if "--no-import" not in argv and t.index in PROP_MODELS else {}   # her hand cut of this prop's arena tier
+        arena_ov = i3.model_overrides(m, t, names, name, arena=True) if "--no-import" not in argv and t.index in PROP_MODELS else {}   # the hand cut of this prop's arena tier
         if "--no-arena-far" not in argv and not tiers and t.index in PROP_MODELS and (arena_organic(t.path) or arena_ov) and "error" not in stats and "--lod-only-low" not in argv:
             ARENA_BLOB = True
             saved_override = dict(OVERRIDE)

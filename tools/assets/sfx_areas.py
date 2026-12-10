@@ -56,7 +56,7 @@ PRELOAD_SHARE = 0.6   # of the AICA budget kept resident per area; the rest is t
 INDEX_VERSION = 4   # 3: + u32 gain_count, then gain_count x {entry u32, gain x1000 u16, pad u16} ascending by entry (an entry not listed plays at 1.0)
                     # 4: + u32 pitch_count, then pitch_count x {tag u32, lo x1000 u16, hi x1000 u16, flags u16, pad u16} ascending by tag (a tag not listed plays as baked)
 PITCH_ONE_PERM = 1   # src/sfx.h SFX_PITCH_ONE_PERM: the row applies only while one permutation of the sound is resident
-# DEPARTURE (her ruling 2026-10-31, docs/archive/audio/AUDIO_TIERS.md): OpenCE varies an impact by its permutations (sound_definition_next_permutation);
+# DEPARTURE (2026-10-31, docs/archive/audio/AUDIO_TIERS.md): OpenCE varies an impact by its permutations (sound_definition_next_permutation);
 # AICA RAM keeps 1 permutation of most of them resident, so an impact sound of more than one permutation and no pitch range of its own varies its
 # pitch by +-4 % while a single permutation is resident (OpenCE plays these at the baked pitch; only 4 of a30's 1465 snd! tags have a range).
 PITCH_DEPARTURE = (960, 1040)
@@ -460,7 +460,7 @@ def split_tags(glob, script, per_bsp, exclude=frozenset()):
     return common, script, {k: v - exclude - common - script for k, v in per_bsp.items()}
 
 
-# Her ruling 2026-10-30 (AICA RAM: regain quality steps on the tight maps without losing a sound): on these maps a sound of these classes keeps its first PERM_KEEP permutations
+# 2026-10-30 (AICA RAM: regain quality steps on the tight maps without losing a sound): on these maps a sound of these classes keeps its first PERM_KEEP permutations
 # (the manifest's order, OpenCE's own permutation order) and drops the rest; every distinct sound stays. OpenCE plays a random permutation of all of them
 # (sound_definitions.c sound_definition_next_permutation): the dropped ones are variants of the same sound. Never dialogue, music, HUD, device or ambience sounds. Hardware
 # limit (AICA RAM), so every PLAY_MODE. The cuts are written to sfx/perm_cuts.json and listed in docs/AUDIO_PERM_CUTS.md (tools/assets/sfx_areas.py --perm-cuts-doc).
@@ -803,7 +803,7 @@ def main(argv):
         b, z = node["random pitch bounds"], node["zero pitch modifier"]
         return float(b[0]), float(b[1]), float(z[0] if isinstance(z, (tuple, list)) else z)
     pitches = pitch_rows(by_tag, pitch_bounds)   # before the cuts: the departure needs the permutation count OpenCE has
-    perm_cuts = cut_permutations(name, by_tag)   # her ruling 2026-10-30: the rarely heard extra permutations of impact / weapon / detonation sounds on the tight maps
+    perm_cuts = cut_permutations(name, by_tag)   # 2026-10-30: the rarely heard extra permutations of impact / weapon / detonation sounds on the tight maps
 
     m = ht.load_map(name)
     reach = Reach(m)

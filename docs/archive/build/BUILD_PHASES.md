@@ -1,4 +1,4 @@
-# build_map.py phases: schedule by step type (her order 2026-11-05)
+# build_map.py phases: schedule by step type (2026-11-05)
 
 Junior's design, Lead accepted 2026-11-05. Code: `tools/assets/build_map.py` (PHASES, PHASE, build(phase=), run_phase, build_batches), test `tests/test_build_map_phases.py`.
 Several campaign maps (`--all`, `--maps a,b,...`): every map finishes a phase before any map starts the next. One map alone (`--map X`), `--refresh-stale` and the MULTIPLAYER maps keep the table's own order.
@@ -46,6 +46,6 @@ Audio phases (P2a, P2c) run at most 6 maps at once (Lead). A failed map does not
   14 a10 is not in this flow (A10_STEPS / build_a10_map); left alone.
   15 Logs: every line already starts with the map name ("== d40 sfx"); add the phase name ("== P2c d40 sfx") for reading nine interleaved maps.
 
-5 PROOF = the first real multi-map bake (her order 2026-11-05: no proof bakes, test it live): read its log. Every map finishes a phase before the next starts (the `== P<n> <map> <step>` lines), a failed map stops the bake before the next phase and names map + step, and the free RAM in the audio phases P2a / P2c is the number to note (audio phases cap at six maps). The old-vs-phased byte compare of a30 + c20 that this note first asked for is dropped by her order.
+5 PROOF = the first real multi-map bake (2026-11-05: no proof bakes, test it live): read its log. Every map finishes a phase before the next starts (the `== P<n> <map> <step>` lines), a failed map stops the bake before the next phase and names map + step, and the free RAM in the audio phases P2a / P2c is the number to note (audio phases cap at six maps). The old-vs-phased byte compare of a30 + c20 that this note first asked for is dropped by .
 
 6 CODE SKETCH (not applied): build(name, only, skip_audio, rebake_impostors, phase=None) skips steps whose PHASE != phase; build_batches runs `for phase in PHASES:` the ThreadPoolExecutor loop (P4: sequential for-loop, run_exclusive as today); PHASES / PHASE table in one dict next to CHUNK_VIS_STEPS. About 40 lines in build_map.py, no other file, plus tests/test_build_map_phases.py (the dependency check above as a test: every step in DEPS runs after its dependencies for every map in steps(name)).

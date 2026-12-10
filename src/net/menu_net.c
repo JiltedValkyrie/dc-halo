@@ -7,7 +7,7 @@
  *
  * Who the player is on the wire (HELLO / WELCOME): the callsign is the OUTPOST profile's (m->op.tag, 1-4 characters; "SPARTAN" when there is none, Lead 2026-11-03: CE has no default player name, SPARTAN is the human default of MP_BOT_NAMES.md), the colour
  * byte the CUSTOMISE row and the team asked for (net_roster.h; the host resolves both in its roster, OpenCE game_engine.c:7320 team colour).
- * The build value comes from the version string, no disc read (src/net/mp_data_kos.c, her rule 11-05); a listed or joined match is admitted on it alone.
+ * The build value comes from the version string, no disc read (src/net/mp_data_kos.c, 11-05); a listed or joined match is admitted on it alone.
  * The menu owns the only controller; main.c must not tick a second lobby. Online LOAD dispatch never substitutes an offline launch. */
 #define MENU_NET_IMPLEMENTATION
 #include "xp_tunnel.h"
@@ -61,7 +61,7 @@ static uint32_t leave_ms;
 static int leave_forced(void) { return net_wait_expired(leave_ms, net_link_ms(), NET_CLOSE_WAIT_MS); }
 static int online_workers_drained(void) { return directory_runtime_drained()&&directory_publish_drained()&&directory_setup_drained()&&directory_relay_drained(); }
 static uint32_t online_generation,online_stamp;
-/* F-NET-CONNECT-FIRST (her 2026-11-23: connect once, stay connected, no redial per action). The first networking page of a visit (FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), ONLINE
+/* F-NET-CONNECT-FIRST (2026-11-23: connect once, stay connected, no redial per action). The first networking page of a visit (FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), ONLINE
  * SETUP, a host's SET UP MATCH; never OFFLINE (BOTS), which needs no link and would dial the modem for nothing) opens ONE link and holds it (net.h net_link_hold): the list, the setup, a host,
  * a join and the lobby ends then leave an UP link up. It closes in one place, menu_net_leave (B from the hub, DISCONNECT, an offline match, LINK FAILED). A failed dial shows its error and is
  * not redialled by itself: the next action opens a link as before. Heap while held: 167 KB on the BBA, about 67 KB on the modem (net_kos.c); the match start asks nothing new (a net match
@@ -98,7 +98,7 @@ const struct directory_setup_view *menu_online_view(void) {return directory_setu
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
 int menu_online_capture(void) {return directory_console_active();}
 #endif
-/* #339: a held failure note goes with the button that dismissed it; the row says which (her b6: the note "flashed away", nothing said why). */
+/* #339: a held failure note goes with the button that dismissed it; the row says which (b6: the note "flashed away", nothing said why). */
 static void online_why_dismiss(const char *by) {
     if(!directory_setup_view()->why)return;
     printf("ONLINE SETUP: note %u cleared by %s\n",(unsigned)directory_setup_view()->why,by);
@@ -200,7 +200,7 @@ static void directory_host_poll(void) {
     } else directory_publish_poll(NULL);
 }
 
-/* ---- F-DC-HOST-BBA-LIST: the LOCAL (LAN) list (her 2026-11-23). A BBA host in LOCAL (LAN) sends src/net_lan_beacon.h's datagram once a second to the subnet while its lobby is open; the JOIN page of
+/* ---- F-DC-HOST-BBA-LIST: the LOCAL (LAN) list (2026-11-23). A BBA host in LOCAL (LAN) sends src/net_lan_beacon.h's datagram once a second to the subnet while its lobby is open; the JOIN page of
  * LOCAL (LAN) listens on LAN_BEACON_PORT and shows what it hears in the same browser page as FIND MATCH. Dreamcast only, no server, one held link (F-NET-CONNECT-FIRST). The list and its
  * view live on the heap only while the page is open: resident 0, 2,156 B (table + view) while it is. ---- */
 typedef struct { lan_list_t list; directory_browser_view_t view; uint32_t scan_until, seen_revision; uint16_t heard, decoded; uint8_t pick[DIRECTORY_BROWSER_ROWS], opened, scanned; } lan_ui_t;
@@ -574,7 +574,7 @@ static void join_wait_tick(menu_t *m) {
     if (refresh_after_join && !menu_net_join_busy()) { refresh_after_join = 0; if (m->page == PAGE_MP_BROWSER) menu_directory_refresh(m); }
 }
 
-static menu_room_t room;   /* her 12-03: the joined room's name for the lobby page (src/net/menu_room.h); 66 B BSS */
+static menu_room_t room;   /* 12-03: the joined room's name for the lobby page (src/net/menu_room.h); 66 B BSS */
 static void room_set(const char *name) {   /* the join really started: named, one row */
     menu_room_started(&room, name);
     printf("XPLOBBY room=\"%s\"\n", room.name);   /* once a lobby entry */
@@ -834,7 +834,7 @@ static void native_tick(menu_t *m) {
 }
 #endif
 
-/* her rule 11-05: the failure the session status just turned into, as a pop-up (menu_mp_fail); once, on the change (the link / session serial row prints too) */
+/* 11-05: the failure the session status just turned into, as a pop-up (menu_mp_fail); once, on the change (the link / session serial row prints too) */
 static int menu_net_why(int st) {
     switch (st) {
     case NET_PLAY_LINK_FAILED:
@@ -1248,7 +1248,7 @@ void menu_net_leave(void) {
 void menu_directory_refresh(menu_t *m) {
     if (menu_net_join_busy()) { refresh_after_join = 1; return; }   /* #484: no list fetch beside a join (b25: 630 ms, frames to 60 ms); it runs once the join has closed */
 #if SERIAL_VERBOSE
-    /* XPGATE: why a list request does nothing or takes the DCE list (her b22 0157: after a leave the list never came back, no row said why). One row a press / page entry. */
+    /* XPGATE: why a list request does nothing or takes the DCE list (b22 0157: after a leave the list never came back, no row said why). One row a press / page entry. */
     if(m)printf("XPGATE list request: crossplay=%d lobby=%d preparing=%d opened=%d link=%d provider=%u\n",menu_mp_crossplay_on(m),
 #if DCE_OPENCE
         native!=NULL,

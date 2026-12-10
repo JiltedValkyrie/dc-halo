@@ -33,7 +33,7 @@ class Stranded(unittest.TestCase):
         self.assertLess(calls[0] - LEVEL.index("player_outside_map_kill();"), 400)
 
     def test_the_departure_is_documented_with_the_opence_cites(self):
-        i = LEVEL.index("#290 (her d20 report")
+        i = LEVEL.index("#290 (d20 report")
         text = LEVEL[i:i + 1400]
         for cite in ("players.c:3030-3032", "players.c:3050-3052", "hs/hs.c:2464-2472", "DEPARTURE"):
             self.assertIn(cite, text)

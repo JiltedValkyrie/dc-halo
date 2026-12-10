@@ -5,7 +5,7 @@
  * tag, trigger, origin, direction, owner slot), which reuses ONLY the trigger's projectile spawn. NOT the player's singleton weapon path (view model, HUD,
  * recoil, camera, listener): this header keeps the per-bot rounds / reserve / reload counters that path would have kept. Damage is the player's 1.0;
  * the match's one multiplier is gameplay_mp_t.damage_scale (applied once, gameplay.c). Aim error and reaction come from the skill table (mp_bot.h).
- * Guns a bot uses: rifle class (automatic), pistol, rocket launcher, shotgun; #169 S4 (her order, Valkyrie / Tango): the sniper rifle, a far gun only (mp_bot_inv.h
+ * Guns a bot uses: rifle class (automatic), pistol, rocket launcher, shotgun; #169 S4 (Valkyrie / Tango): the sniper rifle, a far gun only (mp_bot_inv.h
  * mp_inv_step: in hand only for a target past MP_BOT_SNIPER_FAR_WU, taken only by a persona that prefers it; a bot has no view, so no zoom state: the zoom levels
  * only name the class). #230 (her 'if they find a big gun, try it'): the plasma rifle and plasma pistol are MP_GUN_PLASMA, the player's heat rules (weapon.c fire,
  * weapons.c:2648 / :3077 / :3142): heat per round up to the overheat, then no shot until it falls under heat_recovery, heat_loss_per_second each tick in hand; their

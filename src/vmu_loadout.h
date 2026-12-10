@@ -1,4 +1,4 @@
-/* F-VMU-LOADOUT (her 11-03): the VMU LOADOUT screen, the player's guns and grenades on a 48 x 32 LCD. Portable (host tested by tests/vmu_loadout_test.c); vmu.c
+/* F-VMU-LOADOUT (11-03): the VMU LOADOUT screen, the player's guns and grenades on a 48 x 32 LCD. Portable (host tested by tests/vmu_loadout_test.c); vmu.c
  * writes the picture, level.c fills the struct. ADDITION, Dreamcast-side: OpenCE has no VMU screens.
  *
  * Layout: docs/archive/ui/VMU_LOADOUT.md (Gouache final, 11-03). Content x 1..46, y 1..30 (one dot of padding). Each line is a LEFT part at x 1 and a RIGHT part

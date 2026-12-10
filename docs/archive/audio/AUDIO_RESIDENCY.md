@@ -1,6 +1,6 @@
 # Phased AICA residency (design, 2026-10-30; nothing implemented)
 
-Her ruling: no streaming from disc for sounds that play (a one-shot reads the disc only at a load or prefetch point, never during playback). Idea: sounds of triggers that fire once
+: no streaming from disc for sounds that play (a one-shot reads the disc only at a load or prefetch point, never during playback). Idea: sounds of triggers that fire once
 and cannot replay leave AICA sound RAM after their trigger has passed, and the next group is loaded ahead of its trigger. The quality planner then budgets by the worst SIMULTANEOUS
 set instead of the whole-BSP union, which buys back sound-effect quality steps (`tools/audio/sfx_tiers.json`, `sfx_areas.py plan_quality`). OpenCE reference: it keeps every sound a
 level uses in its sound cache and loads from disc on demand (`sound/sound_manager.c` cache, `sound_definitions.c`); phasing is a Dreamcast adaptation for the 2 MB AICA RAM, so no

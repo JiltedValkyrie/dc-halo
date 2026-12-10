@@ -2,7 +2,7 @@
  *
  * OpenCE: a Banshee makes `vehicles\banshee\banshee wingtip contrail` from its own tag's attachments (objects.c:3416-3514 attachments_new), scaled by function C (the tag's
  * `wingtip contrail new` = _vehicle_function_boost, vehicles.c:598-775 + :1019-1033). A cutscene Banshee is a recorded animation with no thrust input, so no boost value exists.
- * DEPARTURE (her ask 2026-11-05, no retail evidence of the contrail in the cutscene): the boost is taken from the flight, the speed of the wingtips' centre over one scene tick
+ * DEPARTURE (2026-11-05, no retail evidence of the contrail in the cutscene): the boost is taken from the flight, the speed of the wingtips' centre over one scene tick
  * (CINE_WING_SPEED_LO .. + CINE_WING_SPEED_RANGE wu/s -> 0 .. 1), and a step longer than CINE_WING_TELEPORT_WU per scene tick (a MOVE, a cut, a loop back) restarts the history.
  * The ribbon is the gameplay one (energy_glow.h ENERGY_SPEC_WING, level.c draw_trail_quads): 8 quads a wing, 2 wings, 64 vertices a Banshee, CINE_WING_SLOTS Banshees at once.
  * Cost: 3 x sizeof(cine_wing_t) of BSS, no resident data, no bake. All the math is SH4ZAM through energy_glow.h. */

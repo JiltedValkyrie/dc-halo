@@ -1,6 +1,6 @@
 # a10 (Pillar of Autumn) asset pipeline
 
-All assets are converted from the user's own Xbox disc (`HALO_XISO` in `config/config.local`); nothing is committed.
+All assets are converted from the maintainer's own Xbox disc (`HALO_XISO` in `config/config.local`); nothing is committed.
 
 ```
 python tools/assets/build_map.py --map a10   # everything, stages assets_build/disc/ (menu files + a10/ + a30 and every other built map)
@@ -129,12 +129,12 @@ a merge lock tick passes 65535 (16 bits of the DCCI scene word). Today one patch
 
 ## Texture width limit and fit by shrinking (Dreamcast departure, 2026-10-20)
 
-* Exception (user rulings 2026-10-22, `src/hero512.h`): the Chief's base map (`characters\cyborg\bitmaps\cyborg`, 512 px source) and Cortana's body map (her H2 package texture `cortana.png`, 512 px) also have a SECOND bitmaps.pak entry at data index 0xB0 (`HERO512_DATA_INDEX`), a full 512 px VQ chain of about 89 KB with its own codebook (`convert_bitmaps.py encode_hero512` / `hero512_entry`; `apply_preferred_models.py HERO512_PREFERRED` for Cortana, a10 and d40). It is selected only by `level.c hero512_pick` in a cutscene at Balanced and up while the character is within 1 wu of the camera; the 256 px (Chief) gameplay entry is byte for byte what it was. Cortana's gameplay body entry is 256 px since her ruling 2026-10-27 (`apply_preferred_models.py GAMEPLAY_SIDE_PREFERRED`, VQ ARGB4444 23,894 B against 7,510 B at 128: +16 KB VRAM and disc on a10, b40, c40 and d40; at `TEXCAP_MAX_SIDE`, and the Performance actor cap still drops it to 128 at upload); her rain and glint tiles stay 128. The rule below still holds for every other texture and every other frame.
+* Exception (2026-10-22, `src/hero512.h`): the Chief's base map (`characters\cyborg\bitmaps\cyborg`, 512 px source) and Cortana's body map (her H2 package texture `cortana.png`, 512 px) also have a SECOND bitmaps.pak entry at data index 0xB0 (`HERO512_DATA_INDEX`), a full 512 px VQ chain of about 89 KB with its own codebook (`convert_bitmaps.py encode_hero512` / `hero512_entry`; `apply_preferred_models.py HERO512_PREFERRED` for Cortana, a10 and d40). It is selected only by `level.c hero512_pick` in a cutscene at Balanced and up while the character is within 1 wu of the camera; the 256 px (Chief) gameplay entry is byte for byte what it was. Cortana's gameplay body entry is 256 px since 2026-10-27 (`apply_preferred_models.py GAMEPLAY_SIDE_PREFERRED`, VQ ARGB4444 23,894 B against 7,510 B at 128: +16 KB VRAM and disc on a10, b40, c40 and d40; at `TEXCAP_MAX_SIDE`, and the Performance actor cap still drops it to 128 at upload); her rain and glint tiles stay 128. The rule below still holds for every other texture and every other frame.
 * No upload is wider than 256 px at any preset (`TEXCAP_MAX_SIDE`, `texcap_limit`): the 12 square 512 px maps of the ten maps drop their top mip (sky: `sky\planets\threshold *`, `sky\ring\ring *`, the a50 / d20 / d40 / b30 sky maps; `characters\cyborg\fp\bitmaps\cyborg hands`; `vehicles\warthog\bitmaps\warthog`). Exceptions, because they have no mip chain and are not square: `levels\a10\bitmaps\panel strip` 1024x128, `sky\planets\threshold dusk` and `sky\sky_a30\skydusk0\bitmaps\horizon land` 512x256, `sky\sky_x10\bitmaps\galaxy` 512x128, `clouds dusk` 512x64 (97 KB in all).
 * Fit by shrinking (`fit_shrink_one`, `fit_room`, level.c): during a load, a texture that does not fit makes the largest landscape or model base map upload again one mip level smaller until it does; never a HUD sheet, bump, sky or rectangle map, never below 64 px, never after the load. A gameplay load ends with 192 KB free for weapons picked up later.
 
 ## Performance texture cap (Dreamcast departure, 2026-10-19)
-User order: the PERFORMANCE video preset never uploads a 256 px texture for an actor or for the landscape. OpenCE has no such cap (its bitmaps are up to 512 and 1024); this is a VRAM and fill-rate departure and only runs in
+: the PERFORMANCE video preset never uploads a 256 px texture for an actor or for the landscape. OpenCE has no such cap (its bitmaps are up to 512 and 1024); this is a VRAM and fill-rate departure and only runs in
 that preset (`video_preset_of(video) == VIDEO_PRESET_PERFORMANCE`, `level.c video_apply_options`). Balanced, Fidelity and any custom mix keep the baked sizes.
 * **Scope.** Actors (`characters\` models: `texture_for_scope(.., TEXCAP_SCOPE_ACTOR)` in the actor preload and in `draw_models` for `m->character`) and landscape (BSP material base maps: `texture_land`). NOT capped: skies and sky
   objects (`gsky_load`), the a10 space backdrop, vehicles, weapons, scenery, particle sheets, the HUD, detail layers. One pak entry is one upload, so a bitmap shared by an actor and, say, a vehicle follows whoever asks first
@@ -193,13 +193,13 @@ opt single materials out.
 
 ## Acceptance still open
 - Rendered full-campaign playthrough and measured Dreamcast timing/memory. See [phase gates](../campaign/CAMPAIGN_IMPLEMENTATION_PLAN.md).
-- BSP is not decimated (texture slivers); the budget is kept by culling (PVS, portal rectangles, back faces) and strips. Models have per-group budgets and far versions, except props (user ruling 2026-10-21, `convert_models.py PROP_MODELS`): scenery, doors and devices are Halo's own meshes, near and far, whole; only the models listed in [docs/archive/graphics/PROP_REDUCTIONS.md](../graphics/PROP_REDUCTIONS.md) are cut, by hand in Blender (`blender_decimate_prop.py`), and a prop over 3000 triangles without a cut stops the build. Other exceptions: the Chief (user ruling 2026-10-21, `convert_models.py HALO_LODS`, `src/model_tier.h`) is Halo's own levels of detail, never decimated: lod0 low, lod1 super low, and Balanced medium / Fidelity high / Xtreme super high near geometries (tier table: @92 high bits 3, far_pixels and radius for OpenCE's far switch, 6 B rows), each with its own visor and its 4x / 16x tessellations; his first-person hands (user ruling 2026-10-20, `HERO_TIERS`) also store a Balanced (0.8) and a Fidelity (whole Xbox source) near geometry. OBJECT DETAIL picks one.
+- BSP is not decimated (texture slivers); the budget is kept by culling (PVS, portal rectangles, back faces) and strips. Models have per-group budgets and far versions, except props (2026-10-21, `convert_models.py PROP_MODELS`): scenery, doors and devices are Halo's own meshes, near and far, whole; only the models listed in [docs/archive/graphics/PROP_REDUCTIONS.md](../graphics/PROP_REDUCTIONS.md) are cut, by hand in Blender (`blender_decimate_prop.py`), and a prop over 3000 triangles without a cut stops the build. Other exceptions: the Chief (2026-10-21, `convert_models.py HALO_LODS`, `src/model_tier.h`) is Halo's own levels of detail, never decimated: lod0 low, lod1 super low, and Balanced medium / Fidelity high / Xtreme super high near geometries (tier table: @92 high bits 3, far_pixels and radius for OpenCE's far switch, 6 B rows), each with its own visor and its 4x / 16x tessellations; his first-person hands (2026-10-20, `HERO_TIERS`) also store a Balanced (0.8) and a Fidelity (whole Xbox source) near geometry. OBJECT DETAIL picks one.
 - Stereo SFX, skipped bitmaps (3D, bump), `antr` keyframe quantization (animations are raw tag data, 4.5 MB).
 - `credits.bik` and attract videos (intentionally skipped).
 - Xbox-only `Soul` tag class has no struct mapping (1 tag, unreachable).
 
 ## Hand decimation by an artist (export/3d, import/3d)
-Both folders are git-ignored (content comes from the user's disc).
+Both folders are git-ignored (content comes from the maintainer's disc).
 ```
 python tools/assets/export_3d.py           # -> export/3d/ : 76 models + 9 BSPs as OBJ(+MTL, UV), LIST.md, MANIFEST.csv, README.txt
 # artist decimates, puts the changed files in import/3d/ with the SAME relative paths
@@ -212,7 +212,7 @@ Models: best LOD only, one object per part `G<geometry>_P<part>`; the lowest LOD
 Level: undecimated chunks, one object per `C<cluster>_M<material>`; baked lightmap colour comes from the nearest original vertex; keep chunk outlines or cracks appear. Imported chunks skip the automatic decimation.
 Round trip tested: re-importing the unchanged export gives identical triangle and vertex counts.
 
-**A hand-made mesh carries no game texture** (her rule 2026-10-27). An imported model OBJ is geometry, UVs and normals plus, at most, a material NAME; the `.mtl` and any image beside it are never read by a build (`import_3d.parse_obj` skips `mtl`, `usemtl` and `map_Kd`; 84 of the 392 `map_` lines of today's `.mtl` files point at images that are not there and nothing notices). The game texture of an imported part is the original part's own shader and bitmap: `model_overrides` replaces the vertices and triangles of the part `G<g>_P<p>` and keeps its shader index, so Halo's rock shader (or whatever the model has) is applied from the staged map data at build time. Do not copy a texture file into `import/3d`; a stray image there is harmless and ignored (the only images the importer ever reads are the explicit `textures/<name>_<tag>.png` replacements above, which are texture edits, not mesh textures).
+**A hand-made mesh carries no game texture** (2026-10-27). An imported model OBJ is geometry, UVs and normals plus, at most, a material NAME; the `.mtl` and any image beside it are never read by a build (`import_3d.parse_obj` skips `mtl`, `usemtl` and `map_Kd`; 84 of the 392 `map_` lines of today's `.mtl` files point at images that are not there and nothing notices). The game texture of an imported part is the original part's own shader and bitmap: `model_overrides` replaces the vertices and triangles of the part `G<g>_P<p>` and keeps its shader index, so Halo's rock shader (or whatever the model has) is applied from the staged map data at build time. Do not copy a texture file into `import/3d`; a stray image there is harmless and ignored (the only images the importer ever reads are the explicit `textures/<name>_<tag>.png` replacements above, which are texture edits, not mesh textures).
 **How an imported mesh gets its texture, exactly (build rule).** For every group of faces in the OBJ (an `o` / `g` name plus the `usemtl` in force) `import_3d.resolve_parts` picks the original parts it replaces, in this order: (1) the name holds `G<g>_P<p>` (the exporter's own): that part (a `usemtl` that names ANOTHER shader of the model is an error); (2) `usemtl G<g>_P<p>`: that part; (3) `usemtl <original shader's short name>` (the last word of its tag path, any case, e.g. `boulder_granite_large`, `interior_vinyl`): every part of the model that uses that shader; (4) `_xfar.obj` only, one group with neither: part 0 of every geometry. Anything else stops the model step with the group named: nothing is ignored or guessed. The replaced part keeps its shader index, so the game texture is that shader's base bitmap through the OBJ's own UVs (as authored; v is 1 - stored v, divided by the model's base map scale).
 **Blended joints: `<name>.skin.json` beside the OBJ** (2026-10-29). A hand cut gets the skin of its nearest original vertex, so it can only bend rigidly; to add a blended joint (an elbow loop, as Halo's own shoulder rows) write `{"G<g>_P<p>": [[x, y, z, node0, node1, weight_of_node0], ...]}` next to the OBJ (`<name>_far.skin.json`, `_xfar`, `_arena` follow their OBJ). Nodes are the model's own indices (0 .. nodes-1), the weight is node 0's share (1 = node 0 only, the rest goes to node 1, OpenCE `rasterizer.c` two node skinning), and every corner of the part at that position takes the row. Every check runs when the overrides are built and stops the build: a row that matches no vertex, a part the OBJ does not have, a node outside the model, two different rows on one vertex, a bad number (`import_3d.py check_skin_rows`, `load_skin_blends`). A part with sidecar rows is never decimated again (`convert_models.py blended_exempt`: `decimate_to` keeps one node per vertex and would collapse the blended vertices). Tests: `tests/test_import_3d_blend.py`, `tests/test_convert_models_blend.py`.
 
@@ -278,8 +278,7 @@ A package whose material names differ from the earlier one's reuses that earlier
 
 #### Halo 2 Cortana (`tools/assets/h2_cortana.py`)
 
-The Cortana package is the Halo 2 Cortana from the user's own Halo 2 disc, retargeted onto the Halo 1 rig (user request
-2026-10-20; supersedes the fan-made 3DS conversion `import_h2_cortana.py`, kept in `import/3d/H2_Cortana/` as a backup package):
+The Cortana package is the Halo 2 Cortana from the maintainer's own Halo 2 disc, retargeted onto the Halo 1 rig (2026-10-20; supersedes the fan-made 3DS conversion `import_h2_cortana.py`, kept in `import/3d/H2_Cortana/` as a backup package):
 1. `python tools/audio/xiso.py extract "<Halo 2 iso>" maps/01b_spacestation.map export/h2/maps/01b_spacestation.map`
    (also `shared.map`, `single_player_shared.map`; `export/` is git-ignored).
 2. `python tools/assets/h2_cortana.py` (needs the built a10): reads `objects\characters\cortana\cortana` at its hollywood LOD
@@ -290,7 +289,7 @@ The Cortana package is the Halo 2 Cortana from the user's own Halo 2 disc, retar
    `cortana_alpha` with its alpha baked in and a faint still `trace_a` code in the circuit lines (the runtime draws her ONE + ONE). The moving rain is a
    second tiny texture, a 128 px `trace_a` tile, shipped as the package's part-less `"extras"` entry (`actor.json`): `custom_models.build_blob` gives it a
    shader with no parts and flags bit 2 (`SHADER_RAIN`, `MODEL_SHADER_RAIN` in `src/level.c`), `apply_preferred_models.py` its own bitmap tag.
-   OBJECT DETAIL tiers (user ruling 2026-10-20, `tier_meshes`): Halo 2's own levels of detail, each retargeted the same way:
+   OBJECT DETAIL tiers (2026-10-20, `tier_meshes`): Halo 2's own levels of detail, each retargeted the same way:
    Performance (and her far LOD in every mode) the H2 low sections (1162 triangles), Balanced the high ones (1820), Fidelity the
    hollywood ones (2688). A first try decimated the hollywood mesh to 720 / 1500: fins on the arms (long triangles across the
    elbow), a broken hair bob, spiky fingers; Bungie's sections are made to deform. Her model is 158 KB per map (a10, d40).
@@ -306,10 +305,10 @@ The Cortana package is the Halo 2 Cortana from the user's own Halo 2 disc, retar
 3. Check in Blender: run `tools/assets/blender_cortana_preview.py` inside Blender (MCP: `exec(open(path).read())`). It builds the
    "Cortana Retarget" collection: H2 source pose, retail H1, retargeted H2 on the H1 rig, both rigs playing every H1 Cortana base
    and a10 cinematic clip (timeline markers).
-4. Map build: the `preferred-models` step (a10, d40). She is never a card (user ruling 2026-10-20): `characters\cortana\` is in
+4. Map build: the `preferred-models` step (a10, d40). She is never a card (2026-10-20): `characters\cortana\` is in
    `bake_impostors.EXCLUDE` / `cutscene_profiles.EXCLUDE_PREFIXES` and no longer defaults to Card in cutscenes; a profile row that
    still asks for a card gets the "will draw the model" warning.
-   b40 and c40 (user request 2026-10-22) draw her as `characters\cortana\halo_enhanced\halo_enhanced` (3460 triangles, the Halo 1
+   b40 and c40 (2026-10-22) draw her as `characters\cortana\halo_enhanced\halo_enhanced` (3460 triangles, the Halo 1
    enhanced model), which the swap above never touched. It has the same rig as `characters\cortana\cortana`: 41 nodes, 4 markers,
    the node and marker tables byte for byte equal (sha1 `RIG_SHA1`, checked by `apply_preferred_models.rig_sha1`; the same bind
    pose, so the same `BONE_MAP` and the same package skin). `apply_preferred_models.PREFER_ALSO` therefore builds the one package
@@ -461,14 +460,14 @@ Vertices, indices, the pad byte (byte 15) and every other part byte are identica
 
 ## Flood soft groups, combat forms (F2, 2026-10-24; cosmetic departure, boot pending)
 
-Her pick (option 2 of `69_flood_F2_STOP.md`): the combat forms have one body shader for host and growth and no growth bone, so `body_weights.growth_weights` (SOFT_VERSION 2) finds the growth by the skin texture's growth colour AND the mesh. Weight = growth colour (HSV box round the pale cream-yellow growth: hue 45 deg +- 20..32, saturation under 0.42..0.58, value over 0.42..0.56; a 5 x 5 texel average at the vertex uv; camo green, leather brown, the Elite's grey-blue skin and the brown fibres score 0) x (0.3 + 0.7 x protrusion), where protrusion is the vertex's height along its normal above its welded neighbours over the mean edge length MINUS the same measure averaged over its 2-ring (a cyst, lump or hanging end stands out; a convex shoulder or chest does not). Only vertices whose first bone is `bip01 spine`, `spine1`, `l clavicle` or `r clavicle`; the part's open edges (the joins to the other regions) and every other vertex stay still, faded over 1 ring. Groups: spine1 + spine, l clavicle, r clavicle. The anchors' node pad carries bit 0x10 (SOFT_RANDOM): the runtime rolls each actor.
+chosen (option 2 of `69_flood_F2_STOP.md`): the combat forms have one body shader for host and growth and no growth bone, so `body_weights.growth_weights` (SOFT_VERSION 2) finds the growth by the skin texture's growth colour AND the mesh. Weight = growth colour (HSV box round the pale cream-yellow growth: hue 45 deg +- 20..32, saturation under 0.42..0.58, value over 0.42..0.56; a 5 x 5 texel average at the vertex uv; camo green, leather brown, the Elite's grey-blue skin and the brown fibres score 0) x (0.3 + 0.7 x protrusion), where protrusion is the vertex's height along its normal above its welded neighbours over the mean edge length MINUS the same measure averaged over its 2-ring (a cyst, lump or hanging end stands out; a convex shoulder or chest does not). Only vertices whose first bone is `bip01 spine`, `spine1`, `l clavicle` or `r clavicle`; the part's open edges (the joins to the other regions) and every other vertex stay still, faded over 1 ring. Groups: spine1 + spine, l clavicle, r clavicle. The anchors' node pad carries bit 0x10 (SOFT_RANDOM): the runtime rolls each actor.
 
 | Model | Moving vertices (all geometries) | Super high, base: strong / light | Blob growth |
 |---|---|---|---|
 | `characters\floodcombat_human\floodcombat_human` | 202 | torso 15 / 85, shoulders 0 / 26 | +626 B (112,092 -> 112,718) |
 | `characters\floodcombat elite\floodcombat elite` | 88 | torso 3 / 13, shoulder hump 2 / 32, head-region hump 0 / 10 | +284 B (74,460 -> 74,744) |
 
-Strong = weight 0.6 .. 1 (protruding growth), light = under 0.6 (flat growth skin), none = host anatomy and the joins. Vertex, index and pad bytes unchanged (`tests/test_body_motion.py FloodGrowth`). The preview stills for her approval: `<scratch>\dc-halo-69\flood\f2_mask_*.png` (scratch, not shipped). Rebuild: models.pak of c10 c20 c40 d20 d40.
+Strong = weight 0.6 .. 1 (protruding growth), light = under 0.6 (flat growth skin), none = host anatomy and the joins. Vertex, index and pad bytes unchanged (`tests/test_body_motion.py FloodGrowth`). The preview stills for: `<scratch>\dc-halo-69\flood\f2_mask_*.png` (scratch, not shipped). Rebuild: models.pak of c10 c20 c40 d20 d40.
 
 ## 512 px VQ picks: command display, Keyes, Johnson (2026-10-29, her quality choice)
 

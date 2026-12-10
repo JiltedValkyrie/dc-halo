@@ -2,7 +2,7 @@
 #317 (Lead 2026-11-12): with no gcc / windres yet (a fresh PC, before SETUP installs MSYS2) the same four come from launcher/exe/Stub.cs, the C# twin, built
 by Windows' own C# compiler (csc.exe of .NET Framework 4.x, part of Windows 10 / 11): dc-halo.bat makes dc-halo.exe on its first start that way.
 
-Her ask 2026-11-06 (Lead's plan): real .exe files with the Halo H icon beside the .bat files (which stay as fallbacks). The exe files are built here, never
+2026-11-06 (Lead's plan): real .exe files with the Halo H icon beside the .bat files (which stay as fallbacks). The exe files are built here, never
 committed (git-ignored): an unsigned new exe can meet SmartScreen ("unknown publisher") or an antivirus warning, a locally built one is the player's own.
 Every compile is a hidden worker (no console window), its output in build/launcher-exe/build.log. The exe files are made in build/launcher-exe/ and copied
 next to the .bat files in the repo folder; an exe already there that differs is left alone unless --replace (then the old one goes to the Recycle Bin).

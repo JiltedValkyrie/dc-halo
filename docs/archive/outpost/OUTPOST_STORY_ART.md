@@ -258,7 +258,7 @@ Two dark armoured figures stand shoulder to shoulder on the left, planted wide-l
 ```
 
 ### C14 WAR GAMES 2
-- **Shows:** A training simulation of an old wind power station on a sunlit Earth beach: a young scout stands on the sand looking at the sea, a pale violet bolt striking beside her boot.
+- **Shows:** A training simulation of an old wind power station on a sunlit Earth beach: a young scout stands on the sand looking at the sea, a pale violet bolt striking beside hardware boot.
 - **From the text:** "It has a sea that moves and a wheel that turns in the wind, and the sky is the right way up. I stood on the sand too long and got shot. Fake shot. It still stung."
 - **Pan:** Left to right; subject (the scout on the sand) on the left third, the turbine wheel and sea continuing right.
 

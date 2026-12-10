@@ -78,7 +78,7 @@ static inline void ffa_steer(gameplay_actor_t *b, const ffa_bot_plan_t *plan, co
     if (plan->crouch || plan->cover_crouch) b->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN); else b->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
 }
 
-/* B4 (Halo: DCE DEPARTURE; OpenCE actors take no packs, players.c:4595): the walk to a health or shield pack, by firefight_heal.h ffhl_foot (her boot 2026-10-25: the old rule went only with no enemy
+/* B4 (Halo: DCE DEPARTURE; OpenCE actors take no packs, players.c:4595): the walk to a health or shield pack, by firefight_heal.h ffhl_foot (hardware boot 2026-10-25: the old rule went only with no enemy
  * within 15 wu, so in a wave it almost never did, and it re-decided every frame). The level's packs as ffhl rows; the bot's state in a->heal (committed walk, cooldowns, a walk out of a seat).
  * A FOLLOW or RETREAT plan becomes PICKUP; a revive or a HOLD order neither starts nor keeps a walk (ffhl_foot ends it at once, so a bot out of a seat boards again). Taken at FFHL_TAKE_WU (gameplay_actor_take_pickup); the player's
  * own pickup loop shares the packs: whoever reaches one first. */

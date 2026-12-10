@@ -22,7 +22,7 @@
 
 #include <stdint.h>
 
-#define CORPSE_MAX 20   /* 19 actor bodies + the player's: four spare slots so a burst of kills fades the oldest instead of taking its slot at once (her ruling 2026-10-30) */
+#define CORPSE_MAX 20   /* 19 actor bodies + the player's: four spare slots so a burst of kills fades the oldest instead of taking its slot at once (2026-10-30) */
 #define CORPSE_PLAYER_SLOT (CORPSE_MAX - 1)     /* reserved: only a player corpse lives here, only a player corpse replaces it */
 #define CORPSE_ACTOR_SLOTS (CORPSE_MAX - 1)     /* slots 0..CORPSE_ACTOR_SLOTS-1 are for actor corpses */
 #ifndef CORPSE_SEEN_FRAMES
@@ -112,7 +112,7 @@ void corpse_remove(corpse_pool_t *p, int slot);
  * last CORPSE_SEEN_FRAMES frames goes at once. -> how many. */
 int corpse_collect(corpse_pool_t *p, uint32_t frame);
 
-/* Eviction fade (the user's ruling 2026-10-29: a body pushed out of a full pool fades, it does not pop). A kill needs a slot at once, so the fade must
+/* Eviction fade (2026-10-29: a body pushed out of a full pool fades, it does not pop). A kill needs a slot at once, so the fade must
  * start BEFORE the pool is full: when fewer than `free_min` actor slots are free, the oldest actor bodies that are not fading yet and not exempt (a placed
  * body, the player's, or whatever `exempt` says, level.c: hero models) get evicting = 1 and evict_tick = tick, until `cap` bodies are fading (counting the
  * evicting ones and those inside their normal fade window [start_tick + clip_frames + hold, + fade_ticks)). corpse_add then takes an evicting body's slot

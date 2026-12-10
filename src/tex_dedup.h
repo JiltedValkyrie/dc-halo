@@ -1,4 +1,4 @@
-/* Upload once (her order 2026-12-02): a picture whose uploaded bytes are byte-identical to one already in VRAM (the same blob under two tags) borrows that VRAM copy.
+/* Upload once (2026-12-02): a picture whose uploaded bytes are byte-identical to one already in VRAM (the same blob under two tags) borrows that VRAM copy.
  * Header-only, no KOS: the host test (tests/tex_dedup_test.c) runs these exactly. level.c keeps one tex_share_t in each texture row (in the row's padding: RAM 0),
  * hashes the bytes it read for an upload, asks tex_share_find for an owner with that hash and confirms byte for byte (memcmp) before it borrows: a hash alone never shares.
  * A row is an OWNER (owner 0: its own VRAM; refs = rows borrowing it) or a BORROWER (owner = the owner's index + 1). Freeing an owner while rows borrow it hands the VRAM to

@@ -37,7 +37,7 @@ UNPORTED_STAGING = {
     "objects_detach": "the flying pilot_intro is not drawn (no attached biped in the runtime)",
     "custom_animation": "the pilot's x30 cinematic clips (idle, heads_up) are not in a30's anims.pak and the runtime has no custom animation state for a vehicle (the pod's vehicle airbrakes-off)",
 }
-# P-A5, Decision 3 (HYPOTHESIS, needs the user's yes): True makes the first vehicle_unload of a squad that vehicle_load_magic put into a c_dropship place the squad on a ring
+# P-A5, Decision 3 (HYPOTHESIS, needs ): True makes the first vehicle_unload of a squad that vehicle_load_magic put into a c_dropship place the squad on a ring
 # around the dropship's landing flag (AI order CAMP_AI_OP_LAND). False (default): vehicle_unload is skipped and logged, the squad stays where ai_place put it; the audit's
 # `dropship_squads` lists them either way. Not OpenCE: OpenCE delivers the squad by the dropship itself (phase P-C3). Since P-C3 the c_dropship is simulated, so the squads ride it and
 # this flag has no effect on a squad that vehicle_load_magic seats.

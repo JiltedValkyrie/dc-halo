@@ -1,7 +1,7 @@
 # Holo / screen panels: one generic bake rule (PLAN, for sign-off, nothing coded)
 
 Written for: her (via dc-halo-lead) to sign off; dc-halo-graphics (draw side, budgets); dc-halo-parity (data / tool side).
-Status: PLAN 2026-10-30. Tracker: docs/plans/FEATURE_GAPS.md F60 (parity) and F2 (holo displays). Her order: every holo / screen panel in the game gets the baked treatment (the lit pieces carry the band, readout inside the lit pieces), not per-model hacks. a10 stays frozen (its x10 panels stay as b10 unless she says).
+Status: PLAN 2026-10-30. Tracker: docs/plans/FEATURE_GAPS.md F60 (parity) and F2 (holo displays).: every holo / screen panel in the game gets the baked treatment (the lit pieces carry the band, readout inside the lit pieces), not per-model hacks. a10 stays frozen (its x10 panels stay as b10 unless she says).
 OpenCE authority: shader_transparent_generic stage combiners, `rasterizer_xbox_transparent_geometry.c:1975-1995` (every map bound), shader tags of the ten maps (read with tools/assets/halotags.py). Departure: the PVR draws one texture per polygon and cannot multiply two, so the combiner is baked into frames (DREAMCAST ADAPTATION, already the rule for the b30 flipbooks).
 
 ## 1. Census (ten maps, from assets_build models.json + placements.json + the tag shaders)
@@ -46,13 +46,13 @@ Measured on the real bitmap: `static blue band vert` varies only with u (v varia
 Types (b30 atlas boxes): control 315 x 316, equipment 168 x 414, display square 104 x 103, tall 352 x 206, wide 355 x 283, panel 93 x 149 (no readout alpha: 0 %), halo control 512 x 256 (own atlas). Seven type rows for family A; a b30 load with six types at the gameplay tier is 6 x 33 = ~200 KB (10 x 64 px), at 10 x 128 px ~ 440 KB: only the headroom rule can say which.
 Per-map type counts (placed): a30 1, b30 6 (+ ring, room display), b40 2 (+ ring, solar), c10 4, c20 4 + C family 3, c40 2 (+ ring, solar), a50 4 (family B), d20 4 (family B), d40 0.
 
-## 5. Sequence and what needs her pick
+## 5. Sequence and what needs
 
 1. Family A, all maps (496 of the ~700 panel placements, 71 %: b30 124, c20 266, c10 59, b40 23, c40 23, a30 1; family B 129, family C 72): the rule, frames, sidecar. Draw: graphics' flipbook table generalised.
 2. Family B rest still (one frame per type): a50, d20.
-3. Rings / solar: a still bake (map x band x tint at t = 0). The ring strips (2048 x 128, 1024 x 64) are not square: motion needs a strip-to-square repack (uv remap) or stays still; her call.
+3. Rings / solar: a still bake (map x band x tint at t = 0). The ring strips (2048 x 128, 1024 x 64) are not square: motion needs a strip-to-square repack (uv remap) or stays still; .
 4. Family C after its stage graph is read.
-Her picks: (a) frame count / size per tier (above), (b) a50 family at rest only, (c) ring motion yes / no, (d) the gate: baked scenes outside a10's x10 run the flipbook (graphics: `cinema_mode && MAP_A10`), (e) wording of the readout departure (2 fps phase steps).
+: (a) frame count / size per tier (above), (b) a50 family at rest only, (c) ring motion yes / no, (d) the gate: baked scenes outside a10's x10 run the flipbook (graphics: `cinema_mode && MAP_A10`), (e) wording of the readout departure (2 fps phase steps).
 
 ## 6. Split with graphics (their message 2026-10-30)
 
@@ -73,7 +73,7 @@ Nothing booted. The frame counts are from the bitmap's stripe period, not from a
 - b40 halo control: frames at 256 x 256 (u squeezed 2:1, undone by the uv map). Family B and ring / solar single frames are the T5 case.
 - a10 untouched. Graphics touches level.c only after her sign-off.
 
-## 9. DECISION (parity, delegated by her via the lead, 2026-10-30)
+## 9. DECISION (parity, delegated on hardware via the lead, 2026-10-30)
 
 **Frame set (family A panels): frame COUNT before frame SIZE.** Evidence (frame_budget renders, c40 panel, stripe period 25 px on a 512 px panel): 20 frames step 7.3 px = 0.29 of a stripe (a smooth slide); 10 frames step 14.6 px = 0.58 (visible stepping); 6 frames 24 px = 0.97 (strobe, near frozen); 5 frames 29 px (aliasing); 64 px frames blur the trace lines but keep the motion. So the ladder keeps 20 frames as long as possible and gives up resolution first:
 
@@ -87,5 +87,5 @@ Nothing booted. The frame counts are from the bitmap's stripe period, not from a
 
 Small boxes take their own side and never upscale: holo display square (104 px box) 64, holo panel (93 x 149) 128 max. Hold = 0.5 s per frame (10 s band period / 20), readout phase stepped per frame (her accepted 2 fps departure). This replaces graphics' T2 10 x 128 with 20 x 64 (smaller, smoother); graphics' VRAM rule and serial row stay.
 
-**Ring and solar system (family D): OpenCE-exact, NO new visible effect.** The menu's extra tricks (rim glow, grid, scan bar, glitch, ghost, heat haze) are not in OpenCE and are NOT adopted (nothing for her to ok). Instead the band terms are reproduced exactly in form at vertex rate: the band bitmap varies along one axis only (v variation 0.011 vs 0.15 along u), and the meshes are dense along that axis: the inner / outer ring have 145 distinct u columns for 14 stripes (about 10 vertices per stripe), the solar system 167 u / 140 v columns for 7 stripes per tile (about 20 per stripe). So each frame the CPU writes the band gain (and the inner ring's cosine flicker constant) into the vertex colours (290 + 870 + 614 vertices, one table lookup each), and the texture keeps the static terms (ring map, mask, solar map x 0.26): no frames, no VRAM, no extra pass. Departure stated: the band is sampled per vertex, not per pixel (the stripes are soft, 0.58 .. 1.0 gain, so the loss is small); the exact stage algebra of the inner ring (mask and glow stages) is checked term by term at implementation.
-a50 / d20 (family B): the at-rest still (her pick). a10's x10 panels: untouched.
+**Ring and solar system (family D): OpenCE-exact, NO new visible effect.** The menu's extra tricks (rim glow, grid, scan bar, glitch, ghost, heat haze) are not in OpenCE and are NOT adopted (nothing for verification to ok). Instead the band terms are reproduced exactly in form at vertex rate: the band bitmap varies along one axis only (v variation 0.011 vs 0.15 along u), and the meshes are dense along that axis: the inner / outer ring have 145 distinct u columns for 14 stripes (about 10 vertices per stripe), the solar system 167 u / 140 v columns for 7 stripes per tile (about 20 per stripe). So each frame the CPU writes the band gain (and the inner ring's cosine flicker constant) into the vertex colours (290 + 870 + 614 vertices, one table lookup each), and the texture keeps the static terms (ring map, mask, solar map x 0.26): no frames, no VRAM, no extra pass. Departure stated: the band is sampled per vertex, not per pixel (the stripes are soft, 0.58 .. 1.0 gain, so the loss is small); the exact stage algebra of the inner ring (mask and glow stages) is checked term by term at implementation.
+a50 / d20 (family B): the at-rest still . a10's x10 panels: untouched.

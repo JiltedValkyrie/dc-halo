@@ -25,16 +25,16 @@ Editor LOD (op 21) follows CREATE when the actor's profile row has a `lod`: arg 
 Editor HIDE (op 25) follows CREATE when the actor's profile row has `cutscene_hidden: true`: arg object, aux 1. The actor still
 lives, moves, speaks and carries what is attached to it, but is never drawn, and a model whose every actor is hidden loads no
 texture or card (src/level.c cinema_invisible). OpenCE draws every object (render_objects.c render_object_list): a Dreamcast
-VRAM / fill departure the user picks per actor. A hidden actor emits no REPRESENTATION (nothing is drawn to choose for).
+VRAM / fill departure chosen per actor. A hidden actor emits no REPRESENTATION (nothing is drawn to choose for).
 Editor HERO (op 36) follows CREATE when the actor's profile row has `hero: on|off`: arg object, aux 1 force the hero shadow volume on,
 2 force it off (src/shadow.c shadow_character_class override); Auto emits nothing (CREATE resets it).
 Editor LIGHTS (op 45, #318) follows CREATE when the actor's profile row has `dynamic_lights: off`: arg object, aux 1. The actor keeps the baked lamp fold and
 takes no dynamic point light (src/level.c placement_t.no_dynlight); absent or Automatic emits nothing (CREATE resets it). OpenCE lights every object: a Dreamcast
-frame time departure the user picks per actor.
+frame time departure chosen per actor.
 Editor OFFSET (op 26) follows CREATE when the actor's profile row has `offset` and/or `yaw_offset`: arg object, aux 1, value[0..2] wu,
 value[3] yaw in radians. src/level.c cinematic_models adds it to the drawn pose after the floor snap (children mounted on the
 actor follow); the actor's own position, its PATH origin and the static-prop match are untouched. OpenCE places the object where the
-scenario and the recording say: a Dreamcast departure the user picks per actor. The DCCI format is unchanged (the op range grows).
+scenario and the recording say: a Dreamcast departure chosen per actor. The DCCI format is unchanged (the op range grows).
 RECORDING marks the source control recording on an actor. PATH (op 19) follows it for a biped: the unit's root motion under the recording, simulated
 by recorded_paths.py and baked into campaign/cinematic_paths.bin (DCRP); value[0..3] the start pose, value[4] the floor track + 1 (#288, 0 none: a walk that keeps
 within ZTRACK_MIN of its start height; DCRP v2 when any track is baked, else v1 as before). VPATH (op 22) follows it for a vehicle: arg object, aux the path number in
@@ -153,7 +153,7 @@ PART_OBJECT_BASE = 0x7000
 SCENE_NAMES = ("x10", "x20", "x30", "x20_handover")   # a10's (campaign_maps/a10.py CINEMATIC_SCENES); a Compiler reads its map's table
 SCENE_LOCKED = 0x100   # src/cinematic.h CINEMATIC_SCENE_LOCKED: the scene's bsp word, a scene START does not skip
 SCENE_NO_BSP_OBJECTS = 0x200   # src/cinematic.h CINEMATIC_SCENE_NO_BSP_OBJECTS: the scene's `cinematic_suppress_bsp_object_creation true` (option "suppress_bsp_objects")
-# DEPARTURE (user ruling 2026-10-28, OpenCE data clips; docs/CUTSCENE_CENSUS.md "x30 look-out nudge"). x30's look_out_hatch (custom animation of
+# DEPARTURE (2026-10-28, OpenCE data clips; docs/CUTSCENE_CENSUS.md "x30 look-out nudge"). x30's look_out_hatch (custom animation of
 # the Chief, graph 1911, model 1386) plays at chief_autumn_look_base: the Chief faces the pod's rear (teleport facing +pi/2, pod yaw -pi/2). The
 # clip carries root motion (pelvis +0.24 wu toward the rear) and the head and hands then pass the rear interior panel (x -1.02) and the rear glass
 # (x -1.004) by 0.04 to 0.09 wu. OpenCE keeps the same root translation (objects.c object_compute_node_matrices: node 0 from the animation unless
@@ -556,7 +556,7 @@ class Compiler:
     def none_speaker(self, tag):
         """F-CINE-MOUTH-SPEAKER (ADDITION, not OpenCE): a dialogue line whose script source is `none` (sound_impulse_start ... none: scripted_sound_new game_sound.c:525-583 plays it unspatialized,
         sound_manager.c:3701-3710 moves no mouth) gets the speaker its tag names (`..._030_chief`, `..._310_monitor`) when exactly one object of that character exists in the scene, else -1 (no mouth).
-        a10 too (her order 2026-11-05)."""
+        a10 too (2026-11-05)."""
         match = re.search(r"_\d+_([a-z]+)$", self.dialogue_paths.get(tag, ""))
         model = SPEAKER_SUFFIX_MODELS.get(match.group(1)) if match else None
         if not model:
@@ -1214,7 +1214,7 @@ class Compiler:
         self.approximations["seated_unit_seat_clip"] += 1
 
     def is_card_weapon(self, child, parent):
-        """User ruling 2026-10-22: a weapon model in a non-hero's hand is the impostor card at the hand marker (src/level.c cine_held_card_test: a weapon model of weapons.bin on a
+        """2026-10-22: a weapon model in a non-hero's hand is the impostor card at the hand marker (src/level.c cine_held_card_test: a weapon model of weapons.bin on a
         parent that is neither Cortana nor the captain), as for an armed gameplay actor. Counted so that the tables label it; the draw is the runtime's."""
         names = self.model_names
         weapon = names.get(self.active_models.get(child, self.templates[child][0]), "") if child in self.templates else ""
@@ -1582,7 +1582,7 @@ class Compiler:
                 self.emit(SCALE, index, values=[scale, float(max(0, min(32767, ticks)))] if ticks > 0 else [scale])   # #96: the drawn scale ramps over the frame count
                 if index in self.active:
                     self.active[index][6] = scale
-        elif name == "sound_class_set_gain":   # a10 too (her order 2026-11-05: a10 gets the fixes; F-SCENE-SOUND-CLASS)
+        elif name == "sound_class_set_gain":   # a10 too (2026-11-05: a10 gets the fixes; F-SCENE-SOUND-CLASS)
             # sound/sound_classes.c sound_class_set_gain: every class whose name contains the string gets the desired gain over `ticks` (sndclass.c); the scenes mute the game's own sounds
             # (footsteps, weapon fire, ambient loops ...) and restore them. A string the table does not know is counted, not guessed.
             klass = str(val(0))
@@ -1604,7 +1604,7 @@ class Compiler:
                 else:
                     self.emit(VARIANT, index, number & 0xFFFF)
                     self.approximations["permutation_is_object_variant"] += 1
-        elif name == "unit_set_emotion":   # a10 too (F155: Keyes / Cortana faces, her order 2026-11-05)
+        elif name == "unit_set_emotion":   # a10 too (F155: Keyes / Cortana faces, 2026-11-05)
             # units.c:4089 unit_set_emotion: unit.animation.emotion_index; units.c:11437-11467 overlays frame `emotion` of the stand seat's emotions clip (Cortana, the captain)
             index, emotion = val(0), int(val(1))
             if index in self.templates and 0 <= emotion < 4096:
@@ -1858,7 +1858,7 @@ class Compiler:
         elif name == "sound_looping_stop":
             self.emit(MUSIC_STOP, val(0))
         elif name == "cinematic_set_title":
-            # scenario cutscene_chapter_titles (her ask 2026-10-30: c10's x50 had no titles): the same title the campaign VM draws (convert_campaign.py cinematic_set_title,
+            # scenario cutscene_chapter_titles (2026-10-30: c10's x50 had no titles): the same title the campaign VM draws (convert_campaign.py cinematic_set_title,
             # level.c hud_game_screen kind 2): white, right justified in 425..597, fade in 30, up for up_time, fade out 30
             title = self.inventory["cutscene titles"][int(val(0)) & 0xffff]
             up = max(0, min(4095, int(round(title["up time"]))))
@@ -1884,7 +1884,7 @@ class Compiler:
             # player_effect_screen_fade_in / _out (player_effects.c:432-460): colour, short ticks, from now
             rgb = [min(1.0, max(0.0, float(val(i)))) for i in range(3)]
             self.emit(FADE, int(name == "fade_out"), max(0, min(32767, round(val(3)))), rgb)
-        elif name in ("cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter_desaturation_tint"):   # a10 too (her order 2026-11-05)
+        elif name in ("cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter_desaturation_tint"):   # a10 too (2026-11-05)
             # rasterizer_cinematics.c:193 start (clear), :463 stop, :402 tint (a direct store); nothing else needed from the script
             if name.endswith("start"):
                 self.emit(SCREEN_FX, 0, 1 if val(0) else 0)
@@ -2374,7 +2374,7 @@ def main(argv=None):
         missing = sorted(n for names, _ in compiler.paths for n in names if n not in named or n not in baked)
         if missing:
             raise ValueError(f"{args.map}: recorded path clips {missing} are not in convert_anims.READER_NAMES or anims.pak: add them there and bake anims again")
-    # every map (2026-11-05, her boot: the Chief's cutscene walk did not play): a path's clips must be in the animation graph of the unit that walks it, not in some graph of the pak
+    # every map (2026-11-05, hardware boot: the Chief's cutscene walk did not play): a path's clips must be in the animation graph of the unit that walks it, not in some graph of the pak
     # (a50 / b30 / b40 / c10 / d20: the lean Chief graph had none of his move and turn clips while the captain's graph had them; convert_anims.CINE_BODY_CLIPS keeps them).
     # Every path of every kind (recording, command list, seat idle) is checked against each unit that gets a PATH event for it (Compiler.path_users).
     pak_file = ROOT / "assets_build" / args.map / "anims.pak"

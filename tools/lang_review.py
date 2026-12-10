@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import lang_strings  # noqa: E402
 
 CODE = {"fr": "fr", "it": "it", "de": "de", "pt": "pt-br", "ru": "ru"}
-# term the table must never use (player text); none now: crossplay is allowed again (user 2026-11-16)
+# term the table must never use (player text); none now: crossplay is allowed again (2026-11-16)
 NEVER = {"all": []}
 # a word that stays English in every language (Halo proper names): if the English text holds it, the translation must too (case kept)
 KEEP = ["Spartan", "Covenant", "UNSC", "Master Chief", "Cortana", "Halo", "Flood", "Warthog", "Scorpion", "Banshee", "Pelican", "Elite", "Grunt", "Brute",

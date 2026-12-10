@@ -6,7 +6,7 @@
  * Used with permission by John Brooks (third_party/JBrooksBSI/NOTICE.md). The first version of this file followed his Render.c literally (Ren_ShadowStrips: every triangle
  * swept along the light's SCREEN direction to an apex 1e8 px away at the triangle's own depth); measured on Captain Keyes, bind pose, a level camera
  * (tools: ws_holes.py, docs/PERF_NOTES.md "World Series shadows, piece 5"), that sweep shades 0.2 % of the floor and about a third of the body itself, in big
- * triangles (the holes the user saw): his depth slab only reaches a floor seen from above (a baseball camera). So the volumes are the world space ones below: the
+ * triangles (the holes observed): his depth slab only reaches a floor seen from above (a baseball camera). So the volumes are the world space ones below: the
  * shadow falls where the light carries it, to the floor plane the caster's ray hit, and the hero's own parts never receive it (level.c: the soft limb shade does
  * that). His colour (the 0.41 / 0.41 / 0.45 face colour) and his softer grey are kept (level.c WS_SHADE_MIN, ws_tint, ws_inside).
  *
@@ -15,7 +15,7 @@
  *                                     (the Chief's is 153 triangles, docs/archive/campaign/CAMPAIGN_PRESENTATION.md), never the near tier.
  *   render/render_objects.c:847-920   the shadow is applied along the shadow vector down to a receiver; only the BSP receives. Volumes follow that vector
  *                                     (objlight L->shadow_dir) and stop past the floor plane the caster's shadow ray hit.
- * Dreamcast adaptation (the user's ruling: WORLD SERIES, 2026-10-22; the object self-shadow is the port's labelled departure, shadow_volume.h):
+ * Dreamcast adaptation (WORLD SERIES, 2026-10-22; the object self-shadow is the port's labelled departure, shadow_volume.h):
  *   - the far mesh must fit the caps below, and most characters' far LODs do not (Keyes 208 lit triangles, the Chief 162 against 160, the Halo 2 Chief 4253 vertices: measured
  *     on the a10 / a30 paks, docs/PERF_NOTES.md "World Series shadows, piece 6"), which used to hand them the HEDGEHOG limb prisms (hexagons round 14 node spheres: 0.58 to 0.66 of
  *     the true floor silhouette, no foot offset, a foot only where its node is among the 14 largest). So the walk is CLUSTERED: one vertex per skeleton node and cell of the bind

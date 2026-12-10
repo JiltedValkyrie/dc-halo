@@ -1,4 +1,4 @@
-"""The release path (#316, her order 2026-11-12: "the launcher builds EXACTLY the way we do for a full non-tester / non-parity release"): the image arguments,
+"""The release path (#316, 2026-11-12: "the launcher builds EXACTLY the way we do for a full non-tester / non-parity release"): the image arguments,
 the gates and the batch bake of a release, in the repo, so a fresh clone runs them (launcher Build) and Lead's release batch runs the same code. Parity's list
 of 2026-11-12 (steps 0-12) and the b13 batch (the Lead gate script and B13_BAKE_PLAN) moved in here; docs/BUILD.md "Release path" has the order.
 
@@ -235,7 +235,7 @@ def pins_problem(content, say=print):
         return ""
     pins = config_value("XP_OFFICIAL_PINS_FILE")
     if not pins and (ROOT / "config" / "xppins.cfg").is_file():
-        pins = str(ROOT / "config" / "xppins.cfg")   # the repo default: the official servers (her ruling 2026-11-13)
+        pins = str(ROOT / "config" / "xppins.cfg")   # the repo default: the official servers (2026-11-13)
     if not pins:
         say("warning: no official crossplay server on this disc (XP_OFFICIAL_PINS_FILE is not set); broadband still lists v42 servers")
         return ""
@@ -425,7 +425,7 @@ def keep_rebaseline(pre, post, path=KEEP_BEFORE, say=print):
 
 
 def stale_gate(say=print, refresh=None, keep_path=KEEP_BEFORE, built=BUILT):
-    """#329 (her rule: nothing by hand): a stale bake the refresh can clear (a10 audio after a models rebake) is refreshed here, once, then checked again; the
+    """#329 (nothing by hand): a stale bake the refresh can clear (a10 audio after a models rebake) is refreshed here, once, then checked again; the
     build stops only when it is still stale, with the plain reason. The 13 MP false positives never reach the refresh (stale_allowed). The files the refresh
     rewrote become the keep baseline (keep_rebaseline), so the keep check that follows does not stop its own outputs."""
     line = stale_problem(say, advice=False)

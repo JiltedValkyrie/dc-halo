@@ -1,6 +1,6 @@
 # Mid-mission BSP-switch heap fragmentation (open item, 2026-10-29)
 
-Her boot of image b10 found a50, c20 and d20 refusing to load with "LOAD FAILED: ... no contiguous block for the BSP" even though 11.6 MB of total free RAM
+hardware boot of image b10 found a50, c20 and d20 refusing to load with "LOAD FAILED: ... no contiguous block for the BSP" even though 11.6 MB of total free RAM
 remained (the serial capture: `d20_start.dcb` needed 2,489,600 B contiguous, the largest hole was 2,336 KB). The cause was level_campaign's own small/medium
 persistent allocations (door_collision_load's and objcoll_load_features' bipmove caches, scripted_objects_load, controls_load, vehicle_defs_load,
 spawn_tables_reserve, ai_reset) landing in the heap **before** load_assets' single `memalign(32, n)` for the BSP, so they could split the one hole the BSP

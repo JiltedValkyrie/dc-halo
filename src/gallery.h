@@ -1,7 +1,7 @@
 /* DREAMCAST MAGIC: the extras model viewer (docs/plans/DREAMCAST_MAGIC.md). Portable (no KOS; SH4ZAM for the math), host tested by tests/gallery_test.c;
  * level.c level_gallery draws it.
  *
- * DEPARTURE, not OpenCE: OpenCE has no model viewer. The user asked for one (2026-10-22); the lead approved it as an EXTRAS mode reached from the
+ * DEPARTURE, not OpenCE: OpenCE has no model viewer. requested for one (2026-10-22); the lead approved it as an EXTRAS mode reached from the
  * main menu. It never runs during a game and writes nothing to a save or the settings. The models go through the game's own path (load_slot,
  * build_ctx, draw_regions, draw_detail, the reflection pass), so what it shows is what the game draws.
  *
@@ -23,7 +23,7 @@
 #include "model_tier.h"   /* MODEL_TIER_*: MORE > DETAIL picks a tier of the Halo 2 Chief's DCMD */
 
 enum { GALLERY_TAB_HEROES, GALLERY_TAB_HUMANS, GALLERY_TAB_ENEMY, GALLERY_TAB_VEHICLES, GALLERY_TAB_WEAPONS, GALLERY_TAB_PROPS, GALLERY_TABS };
-enum { GALLERY_SUB_COVENANT, GALLERY_SUB_FLOOD, GALLERY_SUB_FORERUNNER, GALLERY_SUBS };   /* the ENEMY tab's sub-tabs (user 2026-10-22) */
+enum { GALLERY_SUB_COVENANT, GALLERY_SUB_FLOOD, GALLERY_SUB_FORERUNNER, GALLERY_SUBS };   /* the ENEMY tab's sub-tabs (2026-10-22) */
 static const char *const gallery_tab_names[GALLERY_TABS] = { "HEROES", "HUMANS", "ENEMY", "VEHICLES", "WEAPONS", "PROPS" };
 static const char *const gallery_sub_names[GALLERY_SUBS] = { "COVENANT", "FLOOD", "FORERUNNER" };
 
@@ -34,7 +34,7 @@ typedef struct {
     uint16_t maps, alt_maps;   /* the maps whose models.pak holds tag / alt */
 } gallery_entry_t;
 
-/* Cortana is only ever the Halo 2 model in Halo: DCE (user ruling 2026-10-22): both of her tags carry that package (apply_preferred_models.py). */
+/* Cortana is only ever the Halo 2 model in Halo: DCE (2026-10-22): both of her tags carry that package (apply_preferred_models.py). */
 static const gallery_entry_t gallery_catalog[] = {
     { GALLERY_TAB_HEROES, 0, "MASTER CHIEF", "characters\\cyborg\\cyborg", NULL, 0x3ffu, 0x000u },
     { GALLERY_TAB_HEROES, 0, "CORTANA", "characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced", 0x201u, 0x090u },
@@ -99,15 +99,15 @@ static const gallery_entry_t gallery_catalog[] = {
     { GALLERY_TAB_PROPS, 0, "TELEPORT RING", "cinematics\\effects\\teleportation\\teleportation", NULL, 0x1e0u, 0x000u },   /* a fade-when-parallel volume (VOLUMES on the JETS tab) */
     { GALLERY_TAB_PROPS, 0, "FOGLIGHT", "levels\\b40\\devices\\b40_foglight\\b40_foglight", NULL, 0x0b0u, 0x000u },   /* ... and a light volume */
     { GALLERY_TAB_PROPS, 0, "CORTANA CHIP", "scenery\\cortana_chip\\cortana_chip", NULL, 0x291u, 0x000u },
-    /* The user's easter egg (docs/plans/DREAMCAST_MAGIC.md "The Halo 2 Master Chief"): the LAST row of the HEROES list with a BLANK label until the first A on it, built
+    /* easter egg (docs/plans/DREAMCAST_MAGIC.md "The Halo 2 Master Chief"): the LAST row of the HEROES list with a BLANK label until the first A on it, built
      * from her Halo 2 disc by build_gallery.py (no map of the Halo CE disc holds him: maps 0, loaded from gallery.pak by his catalog index). */
     { GALLERY_TAB_HEROES, 0, "MASTER CHIEF (HALO 2)", "characters\\masterchief_h2\\masterchief_h2", NULL, 0x000u, 0x000u },
-    /* The OUTPOST female marines (her ask 2026-10-25: "add our female marines ... put them under Humans"): the bot bodies of tools/assets/outpost_bodies.py
+    /* The OUTPOST female marines (2026-10-25: "add our female marines ... put them under Humans"): the bot bodies of tools/assets/outpost_bodies.py
      * (her Halo 2 disc, like the Halo 2 Chief: maps 0, loaded from gallery.pak by catalog index), on the Chief's graph. Last in the catalog so no index moves. */
     { GALLERY_TAB_HUMANS, 0, "FEMALE MARINE, LAURA", "outpost\\bodies\\marine_f_3", NULL, 0x000u, 0x000u },
     { GALLERY_TAB_HUMANS, 0, "FEMALE MARINE, LORRAINE", "outpost\\bodies\\marine_f_4", NULL, 0x000u, 0x000u },
     { GALLERY_TAB_HUMANS, 0, "FEMALE MARINE, MICHELLE", "outpost\\bodies\\marine_f_5", NULL, 0x000u, 0x000u },
-    /* The OUTPOST female Spartans (her ask 2026-10-25: "the female Spartans are missing"): the SPARTAN F body and the female player's MARK VI (outpost_bodies.h OB_SPARTAN_F,
+    /* The OUTPOST female Spartans (2026-10-25: "the female Spartans are missing"): the SPARTAN F body and the female player's MARK VI (outpost_bodies.h OB_SPARTAN_F,
      * OB_SPARTAN_F_MARK_VI), pak only like the marines, on the Chief's graph. Appended last again so no catalog index moves. */
     { GALLERY_TAB_HUMANS, 0, "FEMALE SPARTAN", "outpost\\bodies\\spartan_f_6", NULL, 0x000u, 0x000u },
     { GALLERY_TAB_HUMANS, 0, "FEMALE SPARTAN, MARK VI", "outpost\\bodies\\mark_vi_f_7", NULL, 0x000u, 0x000u },
@@ -118,9 +118,9 @@ static const gallery_entry_t gallery_catalog[] = {
 static inline int gallery_entry_is_egg(unsigned index) { return index < GALLERY_ENTRIES && !strcmp(gallery_catalog[index].tag, GALLERY_EGG_TAG); }
 /* An entry no Halo CE map holds (maps 0): built into gallery.pak from her Halo 2 disc (the egg, the OUTPOST female marines). */
 static inline int gallery_entry_pak_only(unsigned index) { return gallery_entry_is_egg(index) || (index < GALLERY_ENTRIES && !strncmp(gallery_catalog[index].tag, "outpost\\bodies\\", 15)); }
-/* The clip an entry starts on, by name, when its graph has it (her ask 2026-10-25): the female marines "stand rifle move-front", Cortana none (her idle by the
+/* The clip an entry starts on, by name, when its graph has it (2026-10-25): the female marines "stand rifle move-front", Cortana none (her idle by the
  * default rule), the pilot's own "idle"; NULL: gallery_default_clip's rule (the stand idle). The Spartans and Chiefs start on their idle instead
- * (gallery_entry_spartan, her ask 2026-10-27). build_gallery.py gives the Halo CE Chief the gameplay graph, the Halo 2 Chief his play body on that graph, the
+ * (gallery_entry_spartan, 2026-10-27). build_gallery.py gives the Halo CE Chief the gameplay graph, the Halo 2 Chief his play body on that graph, the
  * female marines and Spartans on that graph too, the pilot's own graph (the cutscene clips of the pilot's tag: idle, aye_aye_sir, heads_up, hell_if_I_know). */
 static inline const char *gallery_entry_clip(unsigned index) {
     static const struct { const char *tag, *clip; } want[] = {
@@ -133,7 +133,7 @@ static inline const char *gallery_entry_clip(unsigned index) {
     return NULL;
 }
 
-/* A Spartan or Chief entry (her ask 2026-10-27: "every Spartan / Chief entry opens in its IDLE default pose"): the Halo CE Chief, the Halo 2 Chief, the OUTPOST
+/* A Spartan or Chief entry (2026-10-27: "every Spartan / Chief entry opens in its IDLE default pose"): the Halo CE Chief, the Halo 2 Chief, the OUTPOST
  * Spartan bodies (spartan_*, mark_vi_*), anything with "chief" or "spartan" in its tag. It starts on its stand idle, looped: GALLERY_SPARTAN_IDLE_ARMED when the
  * entry holds a weapon (gallery_entry_held: the Chief's assault rifle), else GALLERY_SPARTAN_IDLE_UNARMED; the other one when its graph lacks it, then the
  * default rule (level.c gallery_load_entry). */
@@ -145,14 +145,14 @@ static inline int gallery_entry_spartan(unsigned index) {
     return !strcmp(t, "characters\\cyborg\\cyborg") || strstr(t, "chief") || strstr(t, "spartan") || strstr(t, "mark_vi");
 }
 
-/* The clips an entry's ANIMATION list leaves out (the n-th label as the panel shows it, NULL after the last): Cortana's run and two turn clips (her asks 2026-10-25: the run, move-front, is the
+/* The clips an entry's ANIMATION list leaves out (the n-th label as the panel shows it, NULL after the last): Cortana's run and two turn clips (2026-10-25: the run, move-front, is the
  * flopping clip; she keeps her idle alone, which is also her start clip by gallery_default_clip). */
 static inline const char *gallery_entry_hidden_clip(unsigned index, unsigned n) {
     static const char *const cortana[] = { "STAND UNARMED MOVE-FRONT", "STAND UNARMED TURN-LEFT", "STAND UNARMED TURN-RIGHT" };
     if (index >= GALLERY_ENTRIES || strcmp(gallery_catalog[index].tag, "characters\\cortana\\cortana")) return NULL;
     return n < sizeof(cortana) / sizeof(cortana[0]) ? cortana[n] : NULL;
 }
-/* Trimmed clip lists (her asks 2026-10-27: "get rid of all the animations for Chief and them... just idle, run, sidestep for now. The rest are ridiculous.", then the
+/* Trimmed clip lists (2026-10-27: "get rid of all the animations for Chief and them... just idle, run, sidestep for now. The rest are ridiculous.", then the
  * same for every character: clips that go into the ground (prone, death, knocked down) or climb in and out of things look bad in the viewer). Every character entry
  * (a "characters\" tag or an OUTPOST body; not vehicles, weapons, props) lists, in its ANIMATION row and the generic montages, only its stand idles, run (move-front,
  * move-back) and sidestep (move-left, move-right): the label starts "STAND " (or is the pilot's plain "IDLE") and ends in one of those words. Names checked in every
@@ -177,7 +177,7 @@ static inline int gallery_entry_clip_kept(unsigned index, const char *label) {
     }
     return 0;
 }
-/* The held weapon of an entry (her ask 2026-10-26: "Master Chief gets an assault rifle", "the Elite gets his energy sword"; no other entry holds one): the weapon's
+/* The held weapon of an entry (2026-10-26: "Master Chief gets an assault rifle", "the Elite gets his energy sword"; no other entry holds one): the weapon's
  * tag, and the hand marker it sits at on the model (the class hand of objects.c:4126: the Chief's "right hand"; the Elite's sword "right hand elite", node 21,
  * docs/IMPOSTORS.md). NULL: none. The viewer loads the weapon (its gallery.pak row, else the map's models.pak) and draws it at that marker (level.c gallery_held_pass).
  * EVERY Elite entry holds the sword (her gallery boot 2026-10-26: "the energy sword never appears in the Elite Spec Ops hand": the table named the plain Elite's tag
@@ -229,7 +229,7 @@ static inline int gallery_pick_map(const gallery_entry_t *e, uint16_t on_disc, i
     return -1;
 }
 
-/* ---- the camera (user 2026-10-22: "let user get up extreme close", "zoom into other parts too") ----
+/* ---- the camera (2026-10-22: "let user get up extreme close", "zoom into other parts too") ----
  * The eye orbits a PIVOT: look actions turn the view about it, move actions slide it in the view plane (clamped to the model's box plus a margin,
  * so the model never leaves the screen for good), FOCUS (a ray from the screen centre into the model) or RESET (the model's centre) glide it to a
  * new point in GALLERY_GLIDE seconds with the eye held still. Zoom dollies the eye toward the pivot at a speed proportional to the surface under
@@ -324,7 +324,7 @@ static inline void gallery_glide_to(gallery_cam_t *c, const float p[3]) {
     c->glide_t = 0.0f;
 }
 
-/* ---- ANALOGUE TRIGGERS (user 2026-10-22: "the triggers are analogue, let them do variable speed instead of on/off") ----
+/* ---- ANALOGUE TRIGGERS (2026-10-22: "the triggers are analogue, let them do variable speed instead of on/off") ----
  * The zoom rate follows the pull: 0 under the dead zone (9% of the travel), then ((t - dz) / (255 - dz))^1.5, so a light touch zooms slowly and finely and a
  * full pull at the full rate. Monotone, 1 at 255. A pad that reports a trigger as a button (0 / 255) gets the on / off it always had. */
 #define GALLERY_TRIGGER_DEAD 23   /* 9% of 255 */
@@ -403,19 +403,19 @@ static inline float gallery_ray_triangle(shz_vec3_t o, shz_vec3_t d, shz_vec3_t 
     return t > 1e-6f ? t : -1.0f;
 }
 
-/* The HUD toggle (user 2026-10-22: "VMU say push button to toggle hud"): the VMU's A or B, or the SWITCH WEAPON action, flips it. */
+/* The HUD toggle (2026-10-22: "VMU say push button to toggle hud"): the VMU's A or B, or the SWITCH WEAPON action, flips it. */
 static inline int gallery_hud_toggle(int shown, unsigned vmu_pressed, int action_pressed) {
     return (vmu_pressed || action_pressed) ? !shown : shown;
 }
 
-/* ---- the texture rule (user 2026-10-22: "Dreamcast Magic should always choose highest texture available for all models") ----
+/* ---- the texture rule (2026-10-22: "Dreamcast Magic should always choose highest texture available for all models") ----
  * For every bitmap a model's shader names (tag, data index 0) the gallery uses the LARGEST picture the pak holds of it: the baked entry, or its
  * hero512 twin (the same tag at data index GALLERY_ALT_DATA_INDEX = hero512.h HERO512_DATA_INDEX, the Chief's and Cortana's 512 px map). Largest = most
  * pixels (rectangles count by both sides); a tie goes to the entry with the longer mip chain, then to the first. The other derived entries of a tag
  * (ripple, self illumination, sheen: data indices 0x80..0xF0 other than the twin) are different pictures, not alternatives, and are never chosen here.
  * No cap, no per distance mip skipping and no load time trimming applies in the gallery (level.c gallery_on, trim_scene_textures keeps the model's maps). */
 #define GALLERY_ALT_DATA_INDEX 0xB0
-/* Cortana's ORIGINAL face (the viewer's FACE row, her ask 2026-10-27): gallery.pak carries her 512 px body map twice: GALLERY_ALT_DATA_INDEX the shipping
+/* Cortana's ORIGINAL face (the viewer's FACE row, 2026-10-27): gallery.pak carries her 512 px body map twice: GALLERY_ALT_DATA_INDEX the shipping
  * FEATHER look (face skin lifted to about 0.93 opacity, eyes / teeth 0.93), this index the old flat 0.55 look (the eyes and teeth bleeding through) for
  * comparison (build_gallery.py, the facevar bake; the index is the bake's). */
 #define GALLERY_FACE_ORIGINAL_DATA_INDEX 0xB1
@@ -445,7 +445,7 @@ static inline int gallery_best_texture(const gallery_tex_t *e, uint32_t n, uint3
     return best;
 }
 
-/* ---- TURN MODEL (user 2026-10-22: "no booby bounce": the chest spring answers the model's own motion, so a still pose never bounces) ----
+/* ---- TURN MODEL (2026-10-22: "no booby bounce": the chest spring answers the model's own motion, so a still pose never bounces) ----
  * With the animation chord held (L + R) the right stick yaws the model about its vertical axis and the left stick slides it on the ground. The turn is
  * free (it wraps); the slide stays within GALLERY_SLIDE_MAX of the model's radius and eases back to the centre once the stick is let go. */
 #define GALLERY_TURN_RATE 2.5f      /* radians a second at full stick */
@@ -453,7 +453,7 @@ static inline int gallery_best_texture(const gallery_tex_t *e, uint32_t n, uint3
 #define GALLERY_SLIDE_MAX 0.6f      /* radii: the farthest from the centre */
 #define GALLERY_SLIDE_RETURN 5.0f   /* per second: the ease back to the centre */
 
-/* ---- FLOOR (user 2026-10-22: "a flat surface all characters can stand on that you can toggle off... white plain") ----
+/* ---- FLOOR (2026-10-22: "a flat surface all characters can stand on that you can toggle off... white plain") ----
  * A plain matte light disc in the plane of the model's lowest point (the bottom of its bounding box), the colour of the viewer's light on a level
  * surface, fading to the backdrop's grey at its rim: ON by default; OFF the models float as before. It is the receiver the shadows fall on. Drawn
  * only while the eye is above it. Radius: GALLERY_FLOOR_RADII times the farthest the camera may go, so its edge is out of sight at any zoom. */
@@ -464,7 +464,7 @@ static inline float gallery_floor_radius(const gallery_cam_t *c) { return GALLER
 /* The disc's grey on a level surface (the key + fill light's z terms with the gain, or the sun's); rim: the colour at the edge. */
 static inline float gallery_floor_grey(int key_fill) { return key_fill ? 0.90f : 0.80f; }
 #define GALLERY_FLOOR_RIM 0.42f   /* grey of the rim over SPACE / SKY; over a gradient the rim is its horizon colour (level.c gallery_floor_draw) */
-/* The FLOOR row (user 2026-10-23: "make it match the colour of the skybox primary colour... let user pick pure white too... White or Matching"):
+/* The FLOOR row (2026-10-23: "make it match the colour of the skybox primary colour... let user pick pure white too... White or Matching"):
  * OFF, MATCHING (the default: a sky's outdoor fog colour from its sky tag, map.bin; a gradient's horizon colour) or WHITE (the plain light disc). */
 enum { GALLERY_FLOOR_OFF, GALLERY_FLOOR_MATCHING, GALLERY_FLOOR_WHITE, GALLERY_FLOORS };
 static const char *const gallery_floor_names[GALLERY_FLOORS] = { "OFF", "MATCHING", "WHITE" };
@@ -477,13 +477,13 @@ static inline void gallery_floor_match(const float colour[3], float out[3]) {
     for (int c = 0; c < 3; c++) out[c] = colour[c] * k > 1.0f ? 1.0f : colour[c] * k;
 }
 
-/* ---- SHADOW (the viewer's own OBJECT SHADOWS; the user 2026-10-22: "offer the various shadow options here, separate from settings. Default it to World Series Low") ----
- * The six values the VIDEO menu offers (menu.c video_shadow_order). The viewer no longer has a SHADOW row (her ask 2026-10-26): it draws GALLERY_SHADOW_DEFAULT, FOGGY HILL (HIGH),
+/* ---- SHADOW (the viewer's own OBJECT SHADOWS; 2026-10-22: "offer the various shadow options here, separate from settings. Default it to World Series Low") ----
+ * The six values the VIDEO menu offers (menu.c video_shadow_order). The viewer no longer has a SHADOW row (2026-10-26): it draws GALLERY_SHADOW_DEFAULT, FOGGY HILL (HIGH),
  * and the names stay for the serial log. They need the FLOOR (the receiver the shadows fall on;
  * the shadow code ray traces a BSP in the game, a plane here); with the floor off the shadow draws nothing (gallery_shadow_passes). The light is the KEY of LIGHTS: its direction leant to at most
  * 45 degrees from the vertical, as OpenCE's shadow vector is (object_lights.c:2392-2406). KEY + FILL and SUN alike: the shadow follows the key. */
 #define GALLERY_SHADOWS VIDEO_SHADOW_MENU
-#define GALLERY_SHADOW_DEFAULT 4   /* the position of ROCKFORT HIGH (FOGGY_HILL_HIGH) in video_shadow_order: the viewer's shadow, fixed (her ask 2026-10-26: no SHADOW row; was CALIBUR) */
+#define GALLERY_SHADOW_DEFAULT 4   /* the position of ROCKFORT HIGH (FOGGY_HILL_HIGH) in video_shadow_order: the viewer's shadow, fixed (2026-10-26: no SHADOW row; was CALIBUR) */
 static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "CHAO", "FAIRY", "ROCKFORT LOW", "ROCKFORT HIGH", "WORLD SERIES" };
 /* What a value asks of the viewer: the passes level.c draws for it, a bit each. */
 enum { GALLERY_SH_BLOB = 1, GALLERY_SH_FAIRY = 2, GALLERY_SH_SOFT = 4, GALLERY_SH_LIMBS = 8, GALLERY_SH_MESH = 16, GALLERY_SH_TINT = 32, GALLERY_SH_VOLUMES = 64, GALLERY_SH_VEHICLES = 128 };
@@ -505,7 +505,7 @@ static inline unsigned gallery_shadow_passes(int pos, int floor_on) {
  * The PVR's native bump (the BSP's detail layer, level.c bump_setup) takes ONE light direction in the polygon's own uv frame: K1 K2 K3 and the angle Q in the vertex
  * offset colour, constant over the polygon. A BSP chunk is one frame; a posed character is not, so the viewer draws his bump parts as single triangles, each with
  * the frame of its own three corners (world space, as the BSP's) and the viewer's KEY light, which stands still in the room while the model turns under it. The light
- * of bump_setup is the camera's; the key here is the viewer's lights (the user, 2026-10-22: "so the models with bump maps receive the light when turning them").
+ * of bump_setup is the camera's; the key here is the viewer's lights (2026-10-22: "so the models with bump maps receive the light when turning them").
  * Same constants as bump_setup: a flat texel stays at unity (K1 + K2 = 255), 0.65 of the full slope. Returns 0 for a degenerate triangle (no uv area or no area). */
 #define GALLERY_BUMP_STRENGTH 0.65f
 static inline int gallery_bump_params(const float p0[3], const float p1[3], const float p2[3], const float uv0[2], const float uv1[2], const float uv2[2],
@@ -540,7 +540,7 @@ static const char *const gallery_detail_names[GALLERY_DETAILS] = { "MEDIUM", "HI
 static inline unsigned gallery_detail_tier(int detail) { return detail == GALLERY_DETAIL_MEDIUM ? MODEL_TIER_FIDELITY : MODEL_TIER_XTREME; }
 static inline int gallery_detail_step(int detail) { return detail == GALLERY_DETAIL_MEDIUM ? GALLERY_DETAIL_HIGH : GALLERY_DETAIL_MEDIUM; }
 
-/* ---- D-PAD TURN (user 2026-10-22: "rotate the character left and right with the D-Pad, add velocity the longer it's held to a point and snap them to fast
+/* ---- D-PAD TURN (2026-10-22: "rotate the character left and right with the D-Pad, add velocity the longer it's held to a point and snap them to fast
  * stop, this way Cortana's boobs will bounce hard"): D-Pad LEFT / RIGHT, with the panel not focused, yaws the placement. The speed climbs from 30 to 240
  * degrees a second over 1.2 s of holding; letting go (or reversing) stops it within 0.09 s, a snap, not an ease, so the chest spring gets a hard kick. It
  * adds to the sticks' turn (STICKS: MODEL) without sharing state. dir: -1 left, 0 none, 1 right. dt is the frame's (1/30 s locked). */
@@ -577,12 +577,12 @@ static inline void gallery_slide_limit(float slide[2], float radius, int held, f
     }
 }
 
-/* ---- the VMUs (user 2026-10-22: "VMU screen 1 should say Push Y to Toggle HUD and VMU 2 should show the Halo VMU screen") ----
+/* ---- the VMUs (2026-10-22: "VMU screen 1 should say Push Y to Toggle HUD and VMU 2 should show the Halo VMU screen") ----
  * LCDs in Maple order (vmu.c: the first VMU found is VMU 1): the first shows the text, every other the Halo screen the game shows. */
 enum { GALLERY_VMU_TEXT, GALLERY_VMU_LOGO };
 static inline int gallery_vmu_role(int index) { return index == 0 ? GALLERY_VMU_TEXT : GALLERY_VMU_LOGO; }
 
-/* ---- the gallery video profile (user 2026-10-22: "Xtreme settings for everything... ultra max everything", "like the Shenmue Passport") ----
+/* ---- the gallery video profile (2026-10-22: "Xtreme settings for everything... ultra max everything", "like the Shenmue Passport") ----
  * The gallery runs on its own copy of video_t: every quality knob of the VIDEO tabs at its top value, whatever the player chose; the player's
  * settings are never written. Kept from the player: WIDESCREEN, HUD MARGIN and FILTER, which describe the TV, not a quality. tests/test_gallery.py
  * fails when menu.h video_t gains a field this function does not name. Where a knob draws nothing in the gallery yet (no BSP: no light grid,
@@ -616,7 +616,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.debug_ladder = 0;
     v.eye_adapt = 0;   /* #218: campaign play only; the viewer never darkens */
 #if PVR_FX_SUBSET
-    v.fx_normal = 0; v.fx_diffraction = 0;   /* EFFECTS (her spec 2026-11-20): the viewer has no torch-lit BSP and no GODRAYS of its own: NORMAL MAPS and DIFFRACTION OFF */
+    v.fx_normal = 0; v.fx_diffraction = 0;   /* EFFECTS (2026-11-20): the viewer has no torch-lit BSP and no GODRAYS of its own: NORMAL MAPS and DIFFRACTION OFF */
 #endif
     v.age = player ? player->age : VIDEO_AGE_DEFAULT;                         /* OBJECTS: AGE (CHEST MOTION): the player's saved value; level_gallery scales the amplitude to 10 % (jig_set_viewer_scale) */
     v.frame_rate = VIDEO_FPS_CAP30;                                           /* DISPLAY: the viewer is locked to 30 whatever FRAME RATE says (level_gallery) */
@@ -653,8 +653,8 @@ static inline unsigned gallery_mip_bias(float nearest_surface) {
 static inline uint32_t gallery_mode2_bias(uint32_t mode2, unsigned bias) { return (mode2 & ~(0xFu << 8)) | ((uint32_t)(bias & 0xFu) << 8); }
 
 /* ---- backdrops (MORE > BACKDROP; the grenade buttons cycle it) ----
- * SPACE (a10's, where a10 is on the disc) and every other map's sky on the disc (user 2026-10-23: "load all main level backdrops and let user cycle
- * between them"), one per map in map order, the map's first sky model (a map without one, b40 c10 c20 c40, offers none); then plain vertical gradients (user 2026-10-22: "offer other
+ * SPACE (a10's, where a10 is on the disc) and every other map's sky on the disc (2026-10-23: "load all main level backdrops and let user cycle
+ * between them"), one per map in map order, the map's first sky model (a map without one, b40 c10 c20 c40, offers none); then plain vertical gradients (2026-10-22: "offer other
  * gradient backgrounds than grey... let the player take the nicest screenshots"): untextured, no VRAM, two quads behind the model. A gradient is three
  * colours, top, horizon and bottom, with the horizon at a fraction of the screen height; the floor's rim fades to the horizon colour. GREY is the viewer's
  * first ramp (its horizon is the average, at the middle: the plain linear ramp it always was). */
@@ -681,10 +681,10 @@ static const gallery_gradient_t gallery_gradients[GALLERY_BACKS] = {
 #define GALLERY_FIRST_GRADIENT GALLERY_BACK_DARK_GREY
 static inline const gallery_gradient_t *gallery_back_gradient(int back) { return back >= GALLERY_FIRST_GRADIENT && back < GALLERY_BACKS ? &gallery_gradients[back] : NULL; }
 /* The map whose sky backdrop `back` is, -1 for SPACE and the gradients. */
-/* The default backdrop of an entry (her ask 2026-10-27): the gradient with the best contrast to its primary colour (build_gallery.py primary_colour, in its
+/* The default backdrop of an entry (2026-10-27): the gradient with the best contrast to its primary colour (build_gallery.py primary_colour, in its
  * gallery.pak row): score = |L - L'| + 2 x |chroma - chroma'| (L the Rec. 601 luma, chroma the colour less its luma, each gradient taken as the mean of its top,
  * horizon and bottom), the highest wins, the earlier gradient on a tie. So a blue Elite opens on a light or warm one, white weapons on a dark one.
- * Cortana always opens on DARK GREY (level.c, her ruling). The player can still step it. */
+ * Cortana always opens on DARK GREY (level.c). The player can still step it. */
 /* A white-ish gradient (mean Rec. 601 luma of its top, horizon and bottom above 0.75: WHITE STUDIO): never the default of any entry. */
 static inline int gallery_back_whitish(int back) {
     const gallery_gradient_t *gr = gallery_back_gradient(back);
@@ -694,7 +694,7 @@ static inline int gallery_back_whitish(int back) {
     for (int i = 0; i < 3; i++) sum += 0.299f * (float)(c[i] >> 16 & 255u) + 0.587f * (float)(c[i] >> 8 & 255u) + 0.114f * (float)(c[i] & 255u);
     return sum * (1.0f / (3.0f * 255.0f)) > 0.75f;
 }
-/* The entries that open on DARK GREY whatever their colour (her ask 2026-10-27, like Cortana): the energy things must be seen: ELITE SPEC OPS, the ENERGY SWORD, the TORPEDO BRIDGE. */
+/* The entries that open on DARK GREY whatever their colour (2026-10-27, like Cortana): the energy things must be seen: ELITE SPEC OPS, the ENERGY SWORD, the TORPEDO BRIDGE. */
 static inline int gallery_entry_dark_back(unsigned index) {
     static const char *const tags[] = { "characters\\elite\\elite_special\\elite_special", "weapons\\energy sword\\energy sword", "levels\\a30\\devices\\torpedo_bridge\\torpedo_bridge" };
     if (index >= GALLERY_ENTRIES) return 0;
@@ -707,7 +707,7 @@ static inline int gallery_contrast_back(const uint8_t rgb[3]) {
     int best = GALLERY_BACK_DARK_GREY;
     float best_score = -1.0f;
     for (int k = GALLERY_FIRST_GRADIENT; k < GALLERY_BACKS; k++) {
-        if (gallery_back_whitish(k)) continue;   /* her ask 2026-10-27: never a white backdrop by default (she can still step to it) */
+        if (gallery_back_whitish(k)) continue;   /* 2026-10-27: never a white backdrop by default (she can still step to it) */
         const gallery_gradient_t *gr = &gallery_gradients[k];
         float c[3];
         for (int i = 0; i < 3; i++) {

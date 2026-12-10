@@ -129,7 +129,7 @@ def pack_record(r):
 
 
 def holo_display(shader):
-    """A holo display shader (her report 2026-10-30): the still face rule (convert_bsp.holo_face_index), or an additive sotr whose path names a holo control / panel / state
+    """A holo display shader (hardware report 2026-10-30): the still face rule (convert_bsp.holo_face_index), or an additive sotr whose path names a holo control / panel / state
     control and that has band / readout layers (layer_rows): its static drawn map still gets a no-op record so the model is DCMD v3 and the layers can ride (a50 / d20 families)."""
     import convert_bsp as cb
     if cb.holo_face_index(shader) is not None:
@@ -179,7 +179,7 @@ def shader_record(shader, index, model=False):
                 and map_animates(maps[j])]
         if same:
             use, note = same[0], f"map {same[0]} (same bitmap as drawn map {i})"
-        elif not fade_src and not fade_par and not (model and holo_display(shader)):   # a holo display's still face still gets a (no-op) record: it is what makes the model DCMD v3, so its band and readout layers can ride (her report 2026-10-30)
+        elif not fade_src and not fade_par and not (model and holo_display(shader)):   # a holo display's still face still gets a (no-op) record: it is what makes the model DCMD v3, so its band and readout layers can ride (hardware report 2026-10-30)
             return None, "drawn map static"
     if use == 0 and (int(flags) & (8 | 64)):   # first map in screen space / scaled with distance (ShaderTransparentGenericFlags bits 3, 6): not the surface uv
         return None, "screen space first map"
@@ -281,7 +281,7 @@ def extend_dcmd(blob, section):
 
 MULTIPLIED_ONLY_PATHS = ("levels\\a10\\devices\\command display\\shaders\\",)   # the family her shots show (F78). The same combiner is on a30 `beam emitter beam` and c20 `platform beam` (a scrolling map x the picture): c20 left alone until she sees it; a30's is EXTRA_LAYER_SHADERS (#171)
 
-# #171 (her ruling 2026-11-08: MATCH THE XBOX): the a30 beam emitter's 'beam' (sotr, additive) slides map 1 'static blue-v' up its stub (v slide, period 6 s, scale 4,
+# #171 (2026-11-08: MATCH THE XBOX): the a30 beam emitter's 'beam' (sotr, additive) slides map 1 'static blue-v' up its stub (v slide, period 6 s, scale 4,
 # 10 x 10 tiling, source a out = the machine's constant 'one' function). Its model is neither device driven nor a holo display, so the CE layers were never baked
 # for it (convert_models.py) nor drawn (level.c TA_LAYER_ALWAYS). DREAMCAST ADAPTATION, as every other layer: OpenCE multiplies map 0 x map 1 in one stage
 # (rasterizer_xbox_transparent_geometry.c:2164-2275); here the scrolling map is its own ADDED pass over the stub. pad[1] LAYER_ALWAYS: drawn on any model.
@@ -289,7 +289,7 @@ EXTRA_LAYER_SHADERS = ("levels\\a30\\devices\\beam emitter\\shaders\\beam",)
 LAYER_ALWAYS = 2   # texanim_layer_t pad[1] (level.c TA_LAYER_ALWAYS): an added layer drawn whatever drives the model
 
 
-# #107 (her report 2026-11-07, Gouache yes; Lead ruling): the b40 / c40 Library holograms. Their c40 tags MULTIPLY the scrolling band into the face (OpenCE
+# #107 (hardware report 2026-11-07, Gouache yes; Lead ruling): the b40 / c40 Library holograms. Their c40 tags MULTIPLY the scrolling band into the face (OpenCE
 # rasterizer_xbox_transparent_geometry.c :2164-2275 programs the stages from the tag: inner / outer ring and solar system map 0 x band (x band) x constant, the control
 # band x face + readout x face alpha); the port drew the face flat. DREAMCAST ADAPTATION: each band is a layer drawn over the part as screen x band (level.c
 # ta_mul_layers, DESTCOLOR x ZERO), so the room right behind the holo darkens with it; the control's readout (an added term masked by the face alpha) stays out.
@@ -310,7 +310,7 @@ MULTIPLIED_BAND_GAIN = {
     "levels\\b40\\devices\\holo halo solar system\\shaders\\holo halo solar system": (0.50, 0.80, 0.85),
 }
 LAYER_GAIN_SCALE = 200
-# #145 (her b8 c40 x10: the console draws in bands; Gouache FIX+): the control's screen x band darkened the whole room behind its large, mostly black card in stripes; in
+# #145 (b8 c40 x10: the console draws in bands; Gouache FIX+): the control's screen x band darkened the whole room behind its large, mostly black card in stripes; in
 # OpenCE the band multiplies only the face (band x face + readout x face alpha). The control keeps its row for the gain alone: no bitmap (NO_LAYER_TAG, level.c find_entry
 # gives -1, ta_mul_layers skips it), the face at the band's mean, 0.8. The rings and the planet keep their band.
 MULTIPLIED_BAND_GAIN_ONLY = {

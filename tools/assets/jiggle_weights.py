@@ -1,6 +1,6 @@
 """The chest weights of the Halo 2 Cortana (CHEST MOTION, src/secondary_motion.h).
 
-DEPARTURE, not OpenCE (the user's request 2026-10-22, lead approved): a per-vertex weight 0..255 for the chest region, baked into the DCMD vertex pad byte
+DEPARTURE, not OpenCE (2026-10-22, lead approved): a per-vertex weight 0..255 for the chest region, baked into the DCMD vertex pad byte
 (byte 15) of the Cortana package's vertices by custom_models.build_blob (`jiggle=True`). The runtime (src/level.c part_vertices) moves a vertex by the
 spring's offset times weight / 255. The pad byte is otherwise only read as the reflection / detail mask (level.c pad_red), which her additive parts
 have not: build_blob refuses to write it into a part that has one.

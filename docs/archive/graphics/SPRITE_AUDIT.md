@@ -1,6 +1,6 @@
 # Sprite-like draws: distance caps and fill (audit 2026-10-30, code read, nothing booted)
 
-Her report: on a50 (Truth and Reconciliation) and c10 outdoors "sprites visible from forever far away", with a low frame rate there. Every draw of a flat glow, halo, sprite or cross-quad in `src/level.c`,
+hardware report: on a50 (Truth and Reconciliation) and c10 outdoors "sprites visible from forever far away", with a low frame rate there. Every draw of a flat glow, halo, sprite or cross-quad in `src/level.c`,
 its distance cap, its per-frame count, and what OpenCE does. No cap was missing in the sense of "unbounded", but several caps are far or are not OpenCE's; nothing was changed (no measurement without hardware).
 
 | draw (function) | distance cap | per-frame cap | OpenCE rule | verdict |

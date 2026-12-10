@@ -17,7 +17,7 @@ class ScreenFx(unittest.TestCase):
 
     def test_a10_ungated_and_convolution_not_compiled(self):   # a10 gets the screen filter too (her order 2026-11-05)
         src = (ROOT / "tools" / "assets" / "build_cinematics.py").read_text(encoding="utf-8")
-        self.assertEqual(src.count('# a10 too (her order 2026-11-05)\n            # rasterizer_cinematics.c:193 start'), 1)
+        self.assertEqual(src.count('# a10 too (2026-11-05)\n            # rasterizer_cinematics.c:193 start'), 1)
         self.assertEqual(src.count('name == "cinematic_screen_effect_set_filter":'), 1)
         self.assertNotIn('name == "cinematic_screen_effect_set_filter" and MAP != "a10"', src)
         self.assertNotIn("cinematic_screen_effect_set_convolution", src.split("SCREEN_FX = 43")[1].split("NEAR = 23")[0] + "")

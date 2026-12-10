@@ -1,7 +1,7 @@
 r"""The Chief's super high, cut by hand (geometry 0 of characters\cyborg\cyborg): the port's top Chief model (OBJECT DETAIL Xtreme, and every
 cutscene where OpenCE picks super high, Balanced included).
 
-The user, 2026-10-22: the cutscene Chief (OpenCE's movie star, super high: 2016 triangles / 2256 vertices) costs the SH4 too much; "create a chief
+2026-10-22: the cutscene Chief (OpenCE's movie star, super high: 2016 triangles / 2256 vertices) costs the SH4 too much; "create a chief
 in Blender that looks nearly identical but has fewer faces ... lower faces around the head, armour, all the little greebles", keep "the vents on
 the back 3D", and then "Don't need super high anymore. This will be the new benchmark." Halo's high lacks the back vents, so the cut starts from
 super high; it replaces it (import/3d <name>.obj, convert_models OVERRIDE), docs/PROP_REDUCTIONS.md "The Chief's super high".
@@ -152,7 +152,7 @@ else:
         for v in {v for fi, f in enumerate(faces0) if order[fpart[fi]].split("_")[1] == part for v in f}:
             keep.update(k for _, k, _ in near.find_range(P[v], radius))
     # keep_detail (depth wu, x below): on his back (Halo's x is his front) the faces of super high that Halo's high does not have (farther than
-    # depth from high's surface: the back vents) never move; a cut flattened the vents into bright slivers (the user, 2026-10-22: "keep the vents
+    # depth from high's surface: the back vents) never move; a cut flattened the vents into bright slivers (2026-10-22: "keep the vents
     # on the back 3D", "the back vents are the most important"); 3 mm already lost them
     if SPEC.get("keep_detail") and GEOM == 0:
         from mathutils.bvhtree import BVHTree
@@ -181,7 +181,7 @@ else:
                     detail += 1
         result_detail = detail
     # mirror twins (x, -y, z; Halo's y is the Chief's left): every collapse is made on both sides at once, so the plates stay symmetric (the
-    # user, 2026-10-22: the belly plate came out lop-sided). A vertex without a twin never moves.
+    # 2026-10-22: the belly plate came out lop-sided). A vertex without a twin never moves.
     twin = KDTree(len(P))
     for v in range(len(P)):
         twin.insert(P[v], v)

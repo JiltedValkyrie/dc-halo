@@ -1,4 +1,4 @@
-/* The connect check, her rule 11-05: "checking game data needs to not happen ... outside of a version check". No disc read and no worker on HOST, JOIN or the match list.
+/* The connect check, 11-05: "checking game data needs to not happen ... outside of a version check". No disc read and no worker on HOST, JOIN or the match list.
  * build and map_crc come from the build: the version string, build number and commit (src/version.c), the same value on every console of one image, different on any other
  * image. tools/net/net_version.py checks the staged files against their manifest when the image is made. Lost: a disc with corrupt or modified data on a matching build
  * is not found at connect; it shows at the read (load error pop-up, or a missing asset). Static state 8 B. VRAM/AICA 0 B.

@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERO512_PREFERRED = {("characters\\cortana\\cortana", "cortana")}
 HERO512_PREFERRED.add(("characters\\cortana\\halo_enhanced\\halo_enhanced", "cortana"))
 # (target path, material) -> the gameplay entry's largest side when it is not custom_models.MAX_SIDE (128). Cortana's body map is 256 px in
-# gameplay (her ruling 2026-10-27): VQ ARGB4444 23,894 B instead of 7,510 B (+16,384 B VRAM and disc per map that holds her: a10, b40, c40,
+# gameplay (2026-10-27): VQ ARGB4444 23,894 B instead of 7,510 B (+16,384 B VRAM and disc per map that holds her: a10, b40, c40,
 # d40). 256 is src/texcap.h TEXCAP_MAX_SIDE, so no 512 in gameplay; the Performance preset's actor cap (TEXCAP_SIDE) still drops it to 128 at
 # upload. Her rain and glint tiles stay at MAX_SIDE. The 512 px cutscene twin (HERO512_PREFERRED) is unchanged.
 GAMEPLAY_SIDE_PREFERRED = {("characters\\cortana\\cortana", "cortana"): 256,
@@ -54,7 +54,7 @@ PREFER_ALSO = {"characters\\cortana\\cortana": ("characters\\cortana\\halo_enhan
 # sha1 of the DCMD node table + marker table of the retail model a package is made for (a10 / d40 cortana == b40 / c40 halo_enhanced, checked 2026-10-22)
 RIG_SHA1 = {"characters\\cortana\\cortana": "4a3a4d42ebc9a1b81b96bcb7254506efa12d5cd4"}
 PREFER = ROOT / "import" / "prefer"
-# HARD RULE (her rulings 2026-10-26, docs/plans/SH4DER_CORTANA.md): she always has the cortana2 look from now on, and its package (an
+# HARD RULE (2026-10-26, docs/plans/SH4DER_CORTANA.md): she always has the cortana2 look from now on, and its package (an
 # "alpha" material or a "glint" extra) and the engine code ship in the same image, never one without the other. src/level.c spots
 # the old look by "Cortana and additive": without its CORTANA2 code an alpha Cortana loses her code rain and her own glow and is shaded
 # like any solid character. So apply() refuses a cortana2 package while level.c lacks the CORTANA2 switch, and, once it has it, refuses

@@ -21,10 +21,10 @@ static inline int serial_row_verbose(const char *row) {
     return 0;
 }
 
-/* PARITYTEST tier (her ask 2026-11-11: "PARITYTEST has too much stuff logging, it bogs the testing down so much"; b5 log 4.8 MB / 46,000 rows = about 7.5 minutes of serial): a SERIAL_VERBOSE image still
+/* PARITYTEST tier (2026-11-11: "PARITYTEST has too much stuff logging, it bogs the testing down so much"; b5 log 4.8 MB / 46,000 rows = about 7.5 minutes of serial): a SERIAL_VERBOSE image still
  * sends everything except the rows below (about 70 % of that log's bytes) until DEBUG > SERIAL LOG flips it to FULL (the flood: serial_flood in level.c). Kept: every gate row (LOADRAM, HEAP after load,
  * HEAPCENSUS's per load summary, HEAPWALK holes, VRAM LEDGER, UPFAIL, Texture upload failed, SFX NOT loaded, the Hitch row), SKY, TORCH, errors and every row not named here.
- * FRAMESUM / FRAMELOG (the 120 frame summary: histogram, steps a frame, mover cost, the serial's own cost) and HITCHX1 (the hitch frame's tick split) are KEPT since #378: her b13 PARITYTEST log had 51 HITCHX2 rows and no frame
+ * FRAMESUM / FRAMELOG (the 120 frame summary: histogram, steps a frame, mover cost, the serial's own cost) and HITCHX1 (the hitch frame's tick split) are KEPT since #378: b13 PARITYTEST log had 51 HITCHX2 rows and no frame
  * summary, because these three prefixes were filtered here; about 390 B per 120 frames (37 ms of serial, under 1% of the time). */
 static const char *const SERIAL_FLOOD_PREFIX[] = { "PMOVE", "WINC1", "WINC2", "WINC3", "HEAPOWNER", "AIFIRE", "CAMDIAG", "DYNSTEP", "CONTROL ", "HITCHM",
     "HEAPCLASS", "HEAPNEW", "MSG ", "LOADTIME" };

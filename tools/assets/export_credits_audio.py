@@ -22,7 +22,7 @@ import disc_profile  # noqa: E402  (the disc-space cuts, default none)
 import halotags as ht  # noqa: E402
 from xiso import XIso  # noqa: E402
 
-RATE = 22050            # the default: the quality raise to 44100 (the movie's own rate) is the --rate flag, off until the user says (+15.4 MB on disc 2)
+RATE = 22050            # the default: the quality raise to 44100 (the movie's own rate) is the --rate flag, off until requested (+15.4 MB on disc 2)
 CREDITS_RATES = (22050, 44100)
 
 

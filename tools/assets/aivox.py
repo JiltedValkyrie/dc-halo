@@ -85,7 +85,7 @@ SLOT_NAMES = {0: "idle noncombat", 1: "idle combat", 6: "pain body minor", 7: "p
               19: "death flying", 39: "hurt enemy grenade", 96: "friend died", 101: "friend killed by player", 108: "new combat alone", 109: "new enemy recent combat",
               110: "old enemy sighted"}
 IDLE_NONCOMBAT, IDLE_COMBAT = 0, 1
-# AICA tiers (her ruling 2026-10-31): a voice's own block holds the pain, scream and death clips (tier 2, loaded before the ambience); the rest (idle, sighted, friend died:
+# AICA tiers (2026-10-31): a voice's own block holds the pain, scream and death clips (tier 2, loaded before the ambience); the rest (idle, sighted, friend died:
 # random chatter, tier 4, after it) goes to <block>_c (src/aivox.c aivox_prepare_chatter). A sound one of these slots uses stays in the own block. OpenCE units/unit_dialogue.c :754-846
 # (every death type, pain_falling, pain_body_major are involuntary; pain_body / pain_shield are pain speech) and unit_scream :897-929 (fear, pain, maimed limb / head, the stuck
 # grenade's hurt_enemy_grenade 39): 6 7 8 9 pain, 10 11 scream, 12 13 maimed, 14-19 death, 39 (scholar's check 2026-10-31).
@@ -544,7 +544,7 @@ def split_dialog(audio, class19, scripted):
 
 # A compiled campaign map whose unit vocals are not exported yet: it spawns actors (its audit has `spawns`), but the AICA budget of its BSPs with
 # voices is unmeasured. The units are silent. Empty since a30's vocals were built (F4, docs/AUDIO.md "Dialogue and music on a30"); a50 .. d40 are bring-up campaigns.
-# c10 has its vocals since 2026-10-29 (her order: full audio for c10, the AICA budget checked by sfx_areas.py per BSP).
+# c10 has its vocals since 2026-10-29 (full audio for c10, the AICA budget checked by sfx_areas.py per BSP).
 NO_VOCALS_YET = {}   # every campaign map has its unit vocals since 2026-10-30 (c10 .. d40 built with their dialogue)
 
 

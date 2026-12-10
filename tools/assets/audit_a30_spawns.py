@@ -135,7 +135,7 @@ def run(root, map_name="a30"):
         c["total"] += 1
         if r.get("pl_disabled") and (r["name"] is None or all(call in BAKED_REF_OPS for _, call in refs.get(r["name_index"], []))):
             c["pin_disabled"] += 1   # the map's own editor pin took this placement out of the .pl on purpose (F-MAP-PIN-BAKE); a script-named one falls through and fails, unless
-            continue                 # the scripts only attach / pose bodies to it (BAKED_REF_OPS: her a30 pod, F-A30A-POD-HIDE)
+            continue                 # the scripts only attach / pose bodies to it (BAKED_REF_OPS: a30 pod, F-A30A-POD-HIDE)
         if r["model_tag"] is None:
             c["no_model"] += 1
             add("placements", r["id"], False, f"{r['id']} has no model (palette index {r['palette_index']})")

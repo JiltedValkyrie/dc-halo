@@ -94,7 +94,7 @@ void asset_tagindex_close(void) {
     names_dropped = 0;
 }
 
-/* RAM (her a30 / b30 Balanced out-of-memory reports 2026-10-27; docs/archive/campaign/RAM_DEGRADE_LADDER.md): after a level's load only a few names are asked for, so the
+/* RAM (a30 / b30 Balanced out-of-memory reports 2026-10-27; docs/archive/campaign/RAM_DEGRADE_LADDER.md): after a level's load only a few names are asked for, so the
  * string table (about 150-190 KB) shrinks to the names keep() wants, moved down in place next to the rows (they only ever move toward the rows, so a memmove
  * per name is safe in ascending offset order), and the block is cut with realloc. Classes, the count and every row stay. Returns the bytes given back; 0 when
  * nothing was done (no index, already dropped, offsets not ascending). asset_tagindex_open reads the whole index again (the next load). */

@@ -235,12 +235,12 @@ static void cs_vbl(uint32_t code, void *data) {
     cs_page(1, quiet, irq_get_context(), 0);
 }
 
-/* #500 (her b33 host, DCNet, in the lobby: CRASH expevt=640): DMAC channel 0 (KOS dmac.h: "reserved for hardware") raised its transfer-end interrupt and KOS has no
+/* #500 (b33 host, DCNet, in the lobby: CRASH expevt=640): DMAC channel 0 (KOS dmac.h: "reserved for hardware") raised its transfer-end interrupt and KOS has no
  * handler for it, so it went to the crash page. Acked here from boot, every MP build: CHCR written back with TE (bit 1, the SH7750 rule: read 1, write 0) and IE
  * (bit 2: no further channel 0 interrupt) cleared and DE (bit 0) as it was: never set by us, so a real SH7750 is not re-armed; Flycast clears its pending bit on that
  * write when DE was already set (dmac.cpp WriteCHCR). KOS's own ack (dmac.c dmac_irq_hnd) writes CHCR 0. One row, the first time, names the crumb and CHCR. */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-/* #504 (her b35, Lamb's v41 server, 6-9 s into a match): the heartbeat thread, the WD and this file's vblank HANG page all went silent, so vblank (level 6) stopped too.
+/* #504 (b35, Lamb's v41 server, 6-9 s into a match): the heartbeat thread, the WD and this file's vblank HANG page all went silent, so vblank (level 6) stopped too.
  * The primary timer (TMU0, level 15, KOS timer.c TIMER_PRIO) still runs under any mask below 15: chained ahead of KOS's scheduler callback (it fires at the scheduler's wakeups), it prints ONE row a boot
  * when vblank has not run for 2 s: the interrupted pc / pr / sr (sr bits 4-7 = the mask the stuck code holds), the running thread, the BBA's command and ring registers.
  * No row at all = the stuck code holds mask 15 or BL (case A: even this timer is held off). Release builds too: an error row, once. */

@@ -33,6 +33,8 @@ class Host(unittest.TestCase):
 
 class Pins(unittest.TestCase):
     def test_the_cast_is_the_plans(self):
+        if not (ROOT / "docs/archive/outpost/OUTPOST.md").exists():
+            self.skipTest("docs/archive is git-ignored")
         plan, h = read("docs/archive/outpost/OUTPOST.md"), read("src/outpost_persona.h")
         rows = re.findall(r"^\| (\d+) \| ([A-Z]+) \| ([^|]+?) \| ([MF]) \|[^|]*\| ([A-Z]+) \| ([^|]+?) \| ([LNR]) \|[^|]*\| ([A-Z ]+?|start) ?(?:/ ?(\w+))? \|$", plan, re.M)
         self.assertEqual(len(rows), 20, rows)
@@ -50,6 +52,8 @@ class Pins(unittest.TestCase):
                 self.assertEqual(side.upper(), p[5].upper(), call)
 
     def test_kiln_was_on_the_ring(self):
+        if not (ROOT / "docs/archive/firefight/FIREFIGHT_BOTS.md").exists():
+            self.skipTest("docs/archive is git-ignored")
         bots, bible = read("src/firefight_bots.h"), read("docs/archive/firefight/FIREFIGHT_BOTS.md")
         for doc in (bots, bible):
             self.assertIn("Eighteen years a Marine gunnery sergeant, on the ring when it fell, then the Spartan program took him", doc)

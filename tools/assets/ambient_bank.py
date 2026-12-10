@@ -297,7 +297,7 @@ def dep_index(d):
     return d.tag.index if d else None
 
 
-# DEPARTURE (F-B40-SILENT-BEDS, her ruling 2026-11-01: no dead-silent moments): these retail BSPs have an empty background sound palette (OpenCE game_sound.c:836 then plays none);
+# DEPARTURE (F-B40-SILENT-BEDS, 2026-11-01: no dead-silent moments): these retail BSPs have an empty background sound palette (OpenCE game_sound.c:836 then plays none);
 # the same rooms in c40 name beds, and their tags are in the b40 map. Each cluster takes the bed of the same cluster in the twin.
 BED_TWINS = {"b40": {"b40_a3": "c40_a3", "b40_b1": "c40_b1", "b40_b2": "c40_b2", "b40_c2": "c40_c2"}}
 BED_TWIN_MAP = "c40"

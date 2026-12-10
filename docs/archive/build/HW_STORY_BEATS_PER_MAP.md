@@ -51,4 +51,4 @@ Bug: Legendary shows the normal finale; credits do not follow the finale.
 
 ## Release-note facts (sourced only)
 - All ten maps compile as campaign maps; chain a10 -> a30 -> a50 -> b30 -> b40 (MAPS.md). Not booted claims stay out of the notes.
-- Everything else needs her boot: leave out.
+- Everything else needs hardware boot: leave out.

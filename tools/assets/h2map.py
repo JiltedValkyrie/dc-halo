@@ -4,7 +4,7 @@ rotations (jmad codecs 1 and 3 only: animation_rotations).
 
   python tools/assets/h2map.py export/h2/maps/01b_spacestation.map [--find cortana]
 
-Used by h2_cortana.py to lift the Halo 2 Cortana and by h2_chief.py to lift the Halo 2 Master Chief from the user's own Halo 2 disc (maps
+Used by h2_cortana.py to lift the Halo 2 Cortana and by h2_chief.py to lift the Halo 2 Master Chief from the maintainer's own Halo 2 disc (maps
 pulled with tools/audio/xiso.py into the git-ignored export/h2/maps/; DCE_H2_MAPS may name more folders, os.pathsep separated). Layouts: XboxChaos Assembly, src/Blamite/Formats/Halo2Xbox/Layouts/H2X_Layouts_Core.xml (header,
 index, tag table) and src/Assembly/Plugins/Halo2/{mode,bitm,shad}.xml (tag fields). The section raw block layout (global geometry
 section: parts, subparts, strip indices, vertex buffer descriptors, node map; then the vertex buffers) was read off the data and is
@@ -72,7 +72,7 @@ def extract_command(name: str) -> str:
 
 
 def require_maps(*names: str) -> dict:
-    """{name: path} of every map, or SystemExit naming each missing one with the exact command that pulls it from the user's own disc."""
+    """{name: path} of every map, or SystemExit naming each missing one with the exact command that pulls it from the maintainer's own disc."""
     found = {n: find_map(n) for n in names}
     missing = [n for n, p in found.items() if p is None]
     if missing:
@@ -379,7 +379,7 @@ class H2Map:
 
     @staticmethod
     def p8_bump_image(indices: np.ndarray):
-        """indices -> PIL RGB tangent space normal map, OpenGL convention (0.5 + 0.5 n, green = UP the image: the map the user approved in Blender)."""
+        """indices -> PIL RGB tangent space normal map, OpenGL convention (0.5 + 0.5 n, green = UP the image: the map approved in Blender)."""
         from PIL import Image
         nrm = p8_bump_normals(indices) * np.array([1.0, -1.0, 1.0])
         return Image.fromarray(np.clip(np.rint((nrm * 0.5 + 0.5) * 255.0), 0, 255).astype(np.uint8), "RGB")
@@ -458,7 +458,7 @@ def morton_index(w: int, h: int) -> np.ndarray:
 def p8_bump_normals(indices: np.ndarray, rmax: float = 0.8) -> np.ndarray:
     """P8 bump indices (any shape) -> unit tangent space normals (..., 3): x along +u, y along +v of the texture as stored (rows run down), z out.
     The sunflower decode (file comment): n = index - 10; the tilt direction 39.8 - 137.5077 n degrees, its length rmax sqrt(n / 245); the normal leans AWAY
-    from that direction (the 'neg' handedness the user picked)."""
+    from that direction (the 'neg' handedness selected)."""
     n = np.maximum(np.asarray(indices, np.int64) - P8_FLAT, 0).astype(np.float64)
     r = rmax * np.sqrt(n / float(P8_LAST - P8_FLAT))
     th = np.radians(39.8 - GOLDEN_ANGLE * n)

@@ -32,9 +32,9 @@ void jet_glow_defaults(jet_glow_tune_t *t) {
     t->key_gamma = 1.0f;
     t->tint[0] = t->tint[1] = t->tint[2] = 1.0f;
     t->length = 1.0f;
-    t->softness = 0.5f;         /* Gouache 2026-11-08, variant E: middle ring 0.5^0.5 = 0.71 (her pick's was 0.67); 2.3 gave 0.20 and the plume vanished */
+    t->softness = 0.5f;         /* Gouache 2026-11-08, variant E: middle ring 0.5^0.5 = 0.71 ('s was 0.67); 2.3 gave 0.20 and the plume vanished */
     t->core = 0.6f;
-    t->streak = 0.0f;           /* OFF by default: her ruling 2026-10-30 */
+    t->streak = 0.0f;           /* OFF by default: 2026-10-30 */
     t->speed = 1.0f;
     t->size = 1.0f;
     t->on = 1;

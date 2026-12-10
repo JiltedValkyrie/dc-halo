@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Halo 2 Cortana (from the user's own Halo 2 disc) retargeted onto the Halo 1 Cortana rig, as the import/prefer swap package.
+"""Halo 2 Cortana (from the maintainer's own Halo 2 disc) retargeted onto the Halo 1 Cortana rig, as the import/prefer swap package.
 
   python tools/assets/h2_cortana.py              # writes import/prefer/characters/cortana/cortana.dcactor + export/h2/cortana/
   python tools/assets/h2_cortana.py --report     # read only: sizes, bone fit, weights
   python tools/assets/h2_cortana.py --prepare-map # fetch 01b_spacestation.map from HALO2_XISO into export/h2/maps/
   python tools/assets/h2_cortana.py --no-preview --out build/cortana_check.dcactor   # the package elsewhere: tools/build-game.ps1 compares it with the tracked one
 
-Needs the user's HALO2_XISO (an Xbox XISO or extracted disc folder). --prepare-map uses tools/audio/xiso.py for an
+Needs the maintainer's HALO2_XISO (an Xbox XISO or extracted disc folder). --prepare-map uses tools/audio/xiso.py for an
 XISO, or copies maps/01b_spacestation.map from an extracted disc, into git-ignored export/h2/maps/. The full import
 also needs built a10 (assets_build/a10: tags.pak for the Halo 1 rig and its animations).
 
@@ -21,7 +21,7 @@ How (the H2 rig is a re-proportioned copy of the H1 one: same bone axes, the sam
   3. Linear blend skinning with the H2 weights puts the mesh in the H1 bind pose; the weights go through BONE_MAP to H1 nodes and
      keep the two largest (DCMD vertices carry two bones).
   4. Detail tiers (tier_meshes): Halo 2's own lower sections, retargeted the same way: Performance (and far) its low LOD, Balanced
-     its high one, Fidelity the hollywood one: teeth, eyeballs, mouth pocket and lid folds kept (HIDE_LAYERS off, the user 2026-10-27;
+     its high one, Fidelity the hollywood one: teeth, eyeballs, mouth pocket and lid folds kept (HIDE_LAYERS off, 2026-10-27;
      hide_layers, which took them out for the no-depth draw, is kept but not used). Balanced and Fidelity share one face (tier_section,
      F-CORTANA-FACE 2026-11-06): the high LOD's head skin and eyes plus the hollywood teeth.
   5. Texture: one additive pass (src/level.c add_full, ONE+ONE, alpha ignored), so the H2 cortana_alpha colour is baked with its
@@ -31,9 +31,9 @@ How (the H2 rig is a re-proportioned copy of the H1 one: same bone axes, the sam
 Output: the package's skin.json carries the per-vertex H1 bones, so custom_models.build_blob takes those instead of guessing them
 from the nearest donor vertex. export/h2/cortana/preview.npz feeds the Blender side-by-side check (blender_cortana_preview.py).
 
-OpenCE: Halo 1 has no Halo 2 Cortana; the swap is the user's request on the existing import/prefer path (apply_preferred_models.py).
+OpenCE: Halo 1 has no Halo 2 Cortana; the swap is request on the existing import/prefer path (apply_preferred_models.py).
 Her animations stay the Halo 1 graph and cinematic clips (OpenCE behaviour); only the mesh and texture change, plus her Halo 2 idle's
-hair motion as a small loop the runtime adds on the 4 hair nodes (hair_overlay, the user's option A 2026-10-27; a departure like the mesh).
+hair motion as a small loop the runtime adds on the 4 hair nodes (hair_overlay, option A 2026-10-27; a departure like the mesh).
 """
 from __future__ import annotations
 
@@ -294,7 +294,7 @@ def retarget(h2: dict, h1: dict) -> dict:
 # the teeth, the mouth pocket behind the lips, the lid folds under the eye caps. The DC draws her additive with no depth write
 # (add_full; the TR list autosorts, so no per-object depth pre-pass), so each of those layers adds through her face: whole white
 # eyeball discs and doubled lips (user boot 2026-10-20). hide_layers() takes them out of the mesh instead; no runtime cost.
-# Off (the user, 2026-10-27: "undo the model setting that removed her teeth; use her original, unchanged model"): every tier ships
+# Off (2026-10-27: "undo the model setting that removed her teeth; use her original, unchanged model"): every tier ships
 # Halo 2's own section as is, teeth, whole eyeballs, mouth pocket and lid folds included. hide_layers() stays for a look-back only.
 HIDE_LAYERS = False
 TEETH = "cortana_teeth"
@@ -499,13 +499,13 @@ def cut_tri(tri, out: list, cross, dst: list) -> bool:
 
 
 # --------------------------------------------------------------------------------------------------------------- detail tiers
-# OBJECT DETAIL tiers (src/level.c hero_tier, the DCMD tier table), user ruling 2026-10-20: Halo 2's own levels of detail, each retargeted
+# OBJECT DETAIL tiers (src/level.c hero_tier, the DCMD tier table), 2026-10-20: Halo 2's own levels of detail, each retargeted
 # like the hollywood one. Decimating the hollywood mesh here gave fins on the arms (long triangles across the elbow) and broke the hair
 # bob; Bungie's sections are made to deform. Permutation section slots: L1..L6 = 0..5; L1-L3 share the low sections, L4 is high.
 TIER_LODS = {"performance": 0, "balanced": 3, "fidelity": LOD}   # the base section of each tier; Performance is also her far LOD
 # Halo 2's own parts per slot: L1 (Performance) has no eyes and no teeth, L4 (Balanced) eyes (70 tris), L6 (Fidelity) eyes (110) and teeth (24).
 # All of them use cortana_alpha (the eyes at uv 0.88-1.0, 0.88-1.0, the teeth 0.61-0.75, 0.42-0.49), so her one texture covers them.
-# F-CORTANA-FACE (#34, her ruling 2026-11-06): drawn additive, L6's whole eyeballs and lid folds read through her face. One face for
+# F-CORTANA-FACE (#34, 2026-11-06): drawn additive, L6's whole eyeballs and lid folds read through her face. One face for
 # Balanced and up: L4's head skin and eyes (Balanced's own) plus L6's teeth. Balanced = L4 + L6 teeth (1844 tris / 1838 vertices);
 # Fidelity = L6 body, arms and hair + that face (2510 / 1967; was 2688 / 1999). Performance stays L1 (1162 / 1569). Every slot has the
 # same skeleton and shader list, so the parts join before retarget (fit reads the bones only).
@@ -585,13 +585,13 @@ def rain_texture(mp) -> "Image.Image":
     return Image.fromarray((np.clip(code, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").convert("RGBA")
 
 
-# cortana2 (docs/plans/SH4DER_CORTANA.md, her approval 2026-10-26): one alpha-blended pass instead of one additive pass. She always has
-# this look from now on (her ruling). The package and src/level.c's CORTANA2 code ship in the same image: apply_preferred_models
+# cortana2 (docs/plans/SH4DER_CORTANA.md, 2026-10-26): one alpha-blended pass instead of one additive pass. She always has
+# this look from now on . The package and src/level.c's CORTANA2 code ship in the same image: apply_preferred_models
 # refuses either one without the other (require_cortana2_engine, the HARD RULE).
 CORTANA2 = True
 C2_BODY = 0.62              # sh4der_holo.h SH4DER_HOLO_BODY: the vertex level away from the core; the flesh is baked 1 / this brighter
 C2_FLESH_GAIN = 1.0 / C2_BODY * 1.6   # Halo 2 flesh is dim (mean 0.23, 0.23, 0.48); lifted so BODY x it reads like the Xbox
-C2_H2_TINT = (0.41, 0.06, 1.0)        # Halo 2 shad cortana_body colour constant (LIKELY her tint; dce_notes h2_cortana_shader)
+C2_H2_TINT = (0.41, 0.06, 1.0)        # Halo 2 shad cortana_body colour constant (LIKELY the tint; dce_notes h2_cortana_shader)
 C2_TINT_MIX = 0.5           # flesh x (white mixed half way to the tint): violet-blue
 C2_FLESH_ALPHA = 0.55       # translucent flesh: 55 % her. Alpha = Halo 2 alpha x this, so the circuit bands (H2 alpha 0) are clear,
                             # as in Halo 2's transparent\cortana_default_transparent_one_sided alpha-blend body pass (dce_notes h2_cortana_shader)
@@ -603,7 +603,7 @@ GLINT_INDEX = 5
 GLINT_TINT = (0.208, 0.475, 0.361)
 
 
-# FACE FEATHER (the user 2026-10-27: her eyes, teeth, mouth pocket and lid folds read through the face). Halo 2 hides them with its z_prepass
+# FACE FEATHER (2026-10-27: her eyes, teeth, mouth pocket and lid folds read through the face). Halo 2 hides them with its z_prepass
 # (template pass 1: only her nearest surface blends); the PVR has no depth-only pass in the TR list and her draw writes no depth, so every
 # layer of her head blends. Halo 2's own face is NOT more opaque than her body by shader: cortana_head and cortana_body share every pixel
 # and vertex constant (dce_notes h2_cortana_shader); the head's texels are flesh (cortana_alpha mean 0.95 on the head island, 0.30 on the body).
@@ -728,7 +728,7 @@ def skin_json(mesh: dict, h1: dict) -> str:
     return json.dumps({"format": 1, "nodes": h1["names"], "vertices": rows}, separators=(",", ":")) + "\n"
 
 
-# FACE toggle of the DREAMCAST MAGIC viewer (the user 2026-10-27: "Let me toggle between them in the gallery"): her texture WITHOUT the face
+# FACE toggle of the DREAMCAST MAGIC viewer (2026-10-27: "Let me toggle between them in the gallery"): her texture WITHOUT the face
 # feather (cortana2_texture(mp), flat C2_FLESH_ALPHA), viewer only. actor.json "gallery" names it; custom_models / apply_preferred_models never
 # read that key, so the game's bitmaps are unchanged. build_gallery.py stores it at texture row data index 0xB1 (FACE_ORIGINAL_DATA_INDEX).
 GALLERY_ORIGINAL = "textures/cortana_original.png"
@@ -796,7 +796,7 @@ def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None, ha
 # Halo 2 moves her hair only by skeleton keyframes (docs/plans/SH4DER_CORTANA.md "Hair"; no physics, no cloth): 12 hair bones animated in
 # every one of her clips. The package folds those 12 bones onto the 4 Halo 1 hair nodes (BONE_MAP), and her Halo 1 clips hold those nodes
 # still against the head. So her Halo 2 idle's own hair motion is baked as a short loop per Halo 1 hair node, which the runtime (src/level.c
-# cortana_hair_apply) multiplies onto whatever clip plays. Departure: Halo 1 has no Halo 2 Cortana; the user asked for her Halo 2 hair
+# cortana_hair_apply) multiplies onto whatever clip plays. Departure: Halo 1 has no Halo 2 Cortana; requested for her Halo 2 hair
 # motion with no physics (2026-10-27).
 HAIR_CLIP = "combat:unarmed:idle:var0"   # the one idle in codec 3 (decoded); 100 frames, frame 99 = frame 0 (a loop)
 HAIR_GRAPH = "objects\\characters\\cortana\\cortana"

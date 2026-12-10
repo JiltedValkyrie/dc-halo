@@ -266,7 +266,7 @@ typedef struct { uint32_t volume, source, destination; } campaign_switch_t;
 typedef struct { char name[32]; float pos[3], yaw, pitch; uint32_t bsp; } campaign_point_t;
 /* flags bit 0 CAMPAIGN_SPAWN_DISABLED: the dce-map-editor profile left this spawn out of the Dreamcast build. It is never
  * activated by a CAMP_SPAWN event, so living/strength predicates count it as never placed (scripts waiting for the squad to
- * die proceed as if it were). OpenCE has no such switch; this is the user's departure (docs/archive/build/DCE_MAP_EDITOR.md). */
+ * die proceed as if it were). OpenCE has no such switch; this is departure (docs/archive/build/DCE_MAP_EDITOR.md). */
 #define CAMPAIGN_SPAWN_DISABLED 1u
 /* flags bits 1-2: the dce-map-editor per-spawn character LOD (profile spawn 'lod'): 0 auto, 1 high, 2 low (level.c
  * placement_t.lod; 3 is invalid, the package is rejected). A Dreamcast departure (docs/PERF_NOTES.md), drawing only. */
@@ -520,7 +520,7 @@ int campaign_nth_living_spawn(const campaign_t *c, uint32_t ai_datum, uint32_t n
 int campaign_spawn_placed(const campaign_t *c, uint32_t spawn_id);   /* ai_place has made it (dead or alive) */
 void campaign_save(const campaign_t *c, campaign_snapshot_t *out);
 int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved);
-/* #391 R2 (her order 2026-11-15: a save from an older build resumes when the map data still matches; Halo: DCE, OpenCE refuses any other build's save). A save keeps each
+/* #391 R2 (2026-11-15: a save from an older build resumes when the map data still matches; Halo: DCE, OpenCE refuses any other build's save). A save keeps each
  * track's place relative to the track and the code hash of every track part way through. A load into another package resumes when campaign_t.table_key matches and
  * every such track's code is unchanged; a track at its start or on its END starts or ends in the new code. */
 typedef struct {

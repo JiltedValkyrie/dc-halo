@@ -83,6 +83,8 @@ class JackalFar(unittest.TestCase):
         self.assertTrue(all(line.startswith("map_Kd ../../../../../export") for line in mtl.splitlines() if line.startswith("map_Kd")))
 
     def test_listed_as_a_character_cut(self):
+        if not (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").exists():
+            self.skipTest("docs/archive is git-ignored")
         doc = (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         row = next(l for l in doc.splitlines() if l.startswith("| `characters\\jackal\\jackal` |"))
         self.assertIn("348", row)

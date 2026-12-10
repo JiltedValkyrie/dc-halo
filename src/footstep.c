@@ -35,13 +35,13 @@ typedef struct {
 static tables_t T;
 static footstep_stats_t stats;
 static unsigned stats_frames;   /* F123: the FOOT row once per map, after 64 foot events or 900 frames (30 s) of play, whichever first */
-/* F129 (her b16 a30_b: no steps of her own on foot): the player's own counts and the FOOT PLAYER row (after 32 player events, or after 300 frames of stick input without one) */
+/* F129 (b16 a30_b: no steps of her own on foot): the player's own counts and the FOOT PLAYER row (after 32 player events, or after 300 frames of stick input without one) */
 static struct { uint32_t events, played, dropped, silent, no_floor, stick_frames, vol_sum; uint8_t reported; } pstats;   /* vol_sum: the volumes handed to sfx_play (#258) */
 static float eye[3], forward_axis[3], right_axis[3];
 static uint32_t now_ms;
 static float ms_fraction;
 
-typedef struct { uint32_t tag; int chan; uint32_t start, end; uint8_t player; } live_t;   /* player: the player's own step (her b16 a30_b report: the Chief gets priority) */
+typedef struct { uint32_t tag; int chan; uint32_t start, end; uint8_t player; } live_t;   /* player: the player's own step (b16 a30_b report: the Chief gets priority) */
 static live_t live[FOOT_MAX_LIVE];
 static unsigned live_count;
 
@@ -82,7 +82,7 @@ static uint16_t foot_snd(unsigned foot, unsigned event, unsigned material) {
     return v;
 }
 
-/* Halo: DCE DEPARTURE (F123, her b14 report: no footsteps on glass, metal, grass, snow): export_footsteps.py drops the sounds of floor materials under 1% of a map's floor area
+/* Halo: DCE DEPARTURE (F123, b14 report: no footsteps on glass, metal, grass, snow): export_footsteps.py drops the sounds of floor materials under 1% of a map's floor area
  * (sound RAM), so those floors walked silent. OpenCE plays nothing for a NONE sound (material_effects.c material_effect_new :99-139); here the first listed material with a sound
  * of this foot and event plays instead (scholar's table: 9 glass and 31 ice are one marble tag, 5 / 6 one grating, 7 / 2 the hard steps, 0 / 1 / 3 / 29 the soft family). Rubber (8),
  * force field (10), plastic (27) and the body materials stay silent, as in OpenCE. */
@@ -259,7 +259,7 @@ static unsigned oldest_other(uint32_t tag, int any_tag) {
     return oldest;
 }
 /* F129 DEPARTURE (the Dreamcast's 6 live footstep clips; OpenCE mixes every foot): the player's own step never waits for the caps: when the tag's 4 or the 6 are taken it cuts the
- * oldest clip of another unit's feet (her ruling: the Chief gets priority). Another unit's step keeps OpenCE's rule. */
+ * oldest clip of another unit's feet (the Chief gets priority). Another unit's step keeps OpenCE's rule. */
 static void start_clip(uint32_t tag, int volume, int pan, int player) {
     live_expire();
     unsigned same = 0, oldest = ~0u;

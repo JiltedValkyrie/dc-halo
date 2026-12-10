@@ -81,18 +81,18 @@ RATIO = 1.0       # fraction of triangles kept per chunk (1: Halo's own triangle
 # shell and stretch UVs; submission limits must not change authored geometry.
 # Explicit --ratio remains available for asset experiments with locked borders.
 # The Pillar of Autumn exterior (a10_space, the opening cutscene's first scene): seen from far off, and its 7812 triangles were 11300 after
-# the lightmap split. The user's ruling 2026-10-18: no split there, and halo-64's quadric decimator (tools/assets/decimate.py, the one
+# the lightmap split. 2026-10-18: no split there, and halo-64's quadric decimator (tools/assets/decimate.py, the one
 # convert_models uses; not MeshLab, whose collapses left texture slivers) down to 60% per chunk. Chunk outlines are locked (no cracks).
 BSP_RATIO = {"a10_space": 0.4}
 # #200 (F-POA-REGISTRY): the collapse above took the PILLAR OF AUTUMN lettering away (its two plates are isolated 4 triangle quads, a flat
 # quad costs the quadric nothing, so they collapsed to 0 triangles and the BSP had no surface drawing poa-registry). A shader named here keeps
 # its source triangles through the collapse (the collapse still runs over them, so every other chunk's triangles stay byte for byte).
 DECIMATE_KEEP = {"scenery\\vehicles\\poa\\shaders\\poa-registry"}
-# Her b22 boot: the kept plates sit coplanar on the hull and z-fought. Their vertices lift off the hull along their own normal (0.01 wu, 3 cm; finer
+# b22 boot: the kept plates sit coplanar on the hull and z-fought. Their vertices lift off the hull along their own normal (0.01 wu, 3 cm; finer
 # than the depth steps out to the far end of the scene): no extra triangles, no extra memory.
 DECIMATE_KEEP_LIFT = 0.01
 HALO64_DECIMATE = {"a10_space"}   # BSPs decimated with halo-64's collapse instead of MeshLab, one collapse per cluster over all its materials
-# (decimate_cluster_halo64). History (2026-10-18): per material with unlocked edges 12390 -> 5543 was a "triangle disaster" on the user's
+# (decimate_cluster_halo64). History (2026-10-18): per material with unlocked edges 12390 -> 5543 was a "triangle disaster" on the maintainer's
 # boot; per material locked only 8147; per cluster locked 7394 (the BSP's open edges, texture seams and fold checks are the floor: a lower
 # ratio gives the same 7394). No cracks: only the cluster outline is locked and material borders weld.
 USE_HALO64 = False                # main sets it per BSP
@@ -326,7 +326,7 @@ def surf_vertices(m, V, chunks, mats):
 CHICAGO_MAP_ALPHA_REPLICATE = 2   # shader transparent chicago map flags: 1 unfiltered, 2 alpha replicate (a30 waterfalla_mask / waterfallc_mask), ...
 FLOW_MAX_EDGE = 8.0   # wu: longest edge of a flowing triangle after subdivide_long_edges (0 = Halo's own triangles). The shape's alpha is sampled per vertex: 8 wu adds ~2% tris on a30 (4 wu: ~9%, a finer silhouette)
 COINCIDENT_NUDGE = 0.05   # wu: how far a coincident water / flow sheet is lifted along its normal (nudge_coincident_sheets)
-# #449 (her ruling 2026-11-19, all images; DEPARTURE: OpenCE draws the shape's alpha as it is, its own tint, and both sheets). Maps not listed keep their bytes.
+# #449 (2026-11-19, all images; DEPARTURE: OpenCE draws the shape's alpha as it is, its own tint, and both sheets). Maps not listed keep their bytes.
 FLOW_ALPHA_SCALE = {"a30": 0.5}        # x the shape's alpha of a flowing sheet (flow_vertices): the rivers and waterfalls read "practically opaque"
 FLOW_TINT_LIFT = {"a30": 0.5}          # the shape's tint toward white (0 = the shape's own, 1 = the picture's texel colour alone): a30_b's river tint is mean 29, 54, 76
 FLOW_DROP_WATER_UNDER = frozenset({"a30"})   # the swat water sheet coincident with a flowing sheet is not drawn ("pick one": a30_a's start river, 0.019 wu under its flow sheet)
@@ -537,7 +537,7 @@ COLOUR_STAGE_PICKS = {
     # and the beam's shape are in map 3 `shield mask` (mean RGB 2/32/46, max 30/163/187), and map 0 `shield noise` (white) is the one the port drew, a white slab.
     # DEPARTURE: the noise's slide and the stage combiner (noise x mask x constants) are lost; the mask draws static, additive, with no layers.
     "vehicles\\c_dropship\\shaders\\dropshield tractor beam": 3,
-    # #141 (her words 2026-11-10: "the covenant energy shields ... you can stand behind ... still grey"; Lead GO 2026-11-10): the Covenant field generator's shield. The
+    # #141 (2026-11-10: "the covenant energy shields ... you can stand behind ... still grey"; Lead GO 2026-11-10): the Covenant field generator's shield. The
     # port drew map 0, the Jackal's grey `shield noise`: a grey cloud sheet. Its shape and rim are in map 3 `shield mask`; the drawn texture is baked from the stage
     # formula (convert_bitmaps SHIELD_BAKES). DEPARTURE: one still texture (no noise crawl; the red of a hit is not drawn yet).
     "scenery\\c_field_generator\\shaders\\generator shield": 3,
@@ -579,7 +579,7 @@ def holo_face_index(shader):
     return None
 
 
-# #110 (her c20 x20 side-by-side 2026-11-07): OpenCE shader_transparent_generic_preprocessor.c builds the generic shader's pixel shader from its stages only (no
+# #110 (c20 x20 side-by-side 2026-11-07): OpenCE shader_transparent_generic_preprocessor.c builds the generic shader's pixel shader from its stages only (no
 # vertex colour input): a lone stage `map color 0 x constant color 1` draws the map times the stage's constant_1. The port drew the map alone (vertex colour white, these
 # surfaces have no lightmap), so c20's `light dim blue` (0.53 0.51 0.88) and every coloured light strip read full white. The constant is baked into the vertex colour
 # (XF_ADD keeps the baked colour). Census 2026-11-07: b30 654 vertices, b40 2144, c10 904, c20 5488, c40 2144; a10 none (and never: F78 / F82 frozen, the BSP is skipped).
@@ -1378,13 +1378,13 @@ SPLIT_DEPTH = DEFAULT_SPLIT_DEPTH
 # Per BSP split depth (PERF_PLAN phase 4): a map from BSP name to its depth, the default otherwise. Measured on a10a (2026-10-18): depth 2
 # 50671 triangles (95885 strip vertices), depth 1 48834 (-3.6%, 92944), depth 0 44710 (-11.8%, 85292). The plan expected -25-40%; the split
 # adds only 15% over Halo's own 40934 triangles, so the table is empty: a few percent of vertices is not worth a visible lightmap change.
-# a10_space (the PoA exterior): depth 2 again (CE fidelity plan Phase E, user ruling 4 of 2026-10-21 reverses the 2026-10-18 "no split").
+# a10_space (the PoA exterior): depth 2 again (CE fidelity plan Phase E, project ruling 4 of 2026-10-21 reverses the 2026-10-18 "no split").
 # A halo-64 BSP (HALO64_DECIMATE) is split AFTER its collapse (convert): split first, the lighting-blind collapse ate the split again
 # (measured 7394 -> 7670 triangles, near-black vertices 44.3% -> 43.7%). Order now: Halo's triangles -> collapse -> split.
 BSP_SPLIT_DEPTH = {"a10_space": 2,   # the PoA exterior, see BSP_RATIO and LIGHTMAP_LAYER
-                   # a10 interiors at depth 1 (the user's go-ahead 2026-10-19, item 5 of the perf list): a10a measured -3.6% triangles
+                   # a10 interiors at depth 1 (2026-10-19, item 5 of the perf list): a10a measured -3.6% triangles
                    "a10a": 1, "a10b": 1, "a10c": 1, "a10d": 1, "a10e": 1, "a10f": 1, "a10g": 1}
-# Per-pixel lightmap layer (CE fidelity plan Phase E, user ruling 4): for these BSPs every opaque material with a lightmap and a free detail
+# Per-pixel lightmap layer (CE fidelity plan Phase E, project ruling 4): for these BSPs every opaque material with a lightmap and a free detail
 # slot 1 gets a DETAIL_LAYER_LIGHTMAP layer (its lightmap page, bitmaps.pak (lightmap tag, page)), and bsp/<name>.dlu carries each vertex's
 # lightmap uv (the DCBS v6 vertex reuses those two words for the octahedral normal). OpenCE draws the lightmap per pixel
 # (rasterizer_xbox_environment.c _rasterizer_environment_lightmap_draw: the lightmap texture is a stage of the environment pass); the port's
@@ -1501,7 +1501,7 @@ class LightSplitter:
         return np.array(verts, np.float32), np.array(out, np.int64).reshape(-1, 3), np.array(norms, np.float32)
 
 
-# LIGHTMAP REFIT (docs/plans/LIGHTMAP_REDO.md, her word 2026-10-30: option A on every map, gain stays LM_GAIN, no per pixel layer).
+# LIGHTMAP REFIT (docs/plans/LIGHTMAP_REDO.md, 2026-10-30: option A on every map, gain stays LM_GAIN, no per pixel layer).
 # A vertex colour sampled once from the page (the halo-64 way) interpolates badly across a triangle. The refit solves for the vertex colours that minimise the Gouraud
 # interpolation error against the page (x LM_GAIN, clipped) at LM_FIT_POINTS random points of every triangle (matrix free conjugate gradient, three channels at once,
 # padding texels excluded, a small pull toward the point sample keeps unseen vertices sane). Measured (phase 0): RMS error -18 .. -35 % at the same triangles, and the split

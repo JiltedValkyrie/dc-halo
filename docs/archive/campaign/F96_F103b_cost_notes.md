@@ -1,6 +1,6 @@
 # F96 and F103b cost notes (senior, 2026-10-31, before any code)
 
-Her ruling (2026-10-31): RAM is tight, core beats and gameplay timing first, cost in numbers before code, reuse what is resident, cut or park what does not fit.
+design ruling (2026-10-31): RAM is tight, core beats and gameplay timing first, cost in numbers before code, reuse what is resident, cut or park what does not fit.
 Numbers below are from the b11 serial (dc-halo-logs, 20261031-v0.5.0b11-0944, the a10b gameplay load at line 1300) and assets_build/a10/models.json.
 
 ## F96 a10b bridge: bridge_leave_prompt and bridge_kill_kill_kill
@@ -26,7 +26,7 @@ a10b after load: 921 KB main RAM free at the end of the load (HEAP after load: f
   Placing the squad as written means loading that model when the player turns on the crew: about 190 KB of main RAM in a level that has 921 KB free and a largest block of 824 KB, at a moment
   of combat (a disc read mid-fight, ~0.3-0.5 s stall).
 - Options, cheapest first:
-  1. SUBSTITUTE (her rule: similar resident asset, 0 extra bytes, DEPARTURE row): the squad spawns as the resident crewman model with the marine graph and a weapon already resident on a10b
+  1. SUBSTITUTE (similar resident asset, 0 extra bytes, DEPARTURE row): the squad spawns as the resident crewman model with the marine graph and a weapon already resident on a10b
      (plasma rifle / pistol are resident; the human assault rifle is NOT: check). Meaning survives (the ship's own crew turns on a traitor), speaker / timing survive (Cortana's lines unchanged).
   2. ON-DEMAND load of the marine model only when bridge_kill_kill_kill fires (never on a normal playthrough): +190 KB only then; refused if the largest block cannot take it, then option 1.
   3. Park the kill squad, keep allegiance + Cortana lines (the crew already present turn hostile through the allegiance change).

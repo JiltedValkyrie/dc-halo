@@ -13,7 +13,7 @@ typedef struct { int8_t cpu, gpu, vram; } video_cost_t;
 int video_cost_values(video_row_id_t row);                                   /* how many values the row has a figure for, 0 = the row shows no pips */
 int video_cost_value(video_row_id_t row, int value, video_cost_t *cost);     /* the figure of one stored value; 0 when out of range */
 int video_cost_of(const video_t *video, video_row_id_t row, video_cost_t *cost);   /* the figure of the current value; 0 = no pips */
-/* DYNAMIC rows (DRAW DISTANCE, OBJECT DETAIL) show the pips as a simulated load curve, not the fixed worst case (her ask 2026-10-29): LOW, easing up to MID, a hold, up to HIGH, a
+/* DYNAMIC rows (DRAW DISTANCE, OBJECT DETAIL) show the pips as a simulated load curve, not the fixed worst case (2026-10-29): LOW, easing up to MID, a hold, up to HIGH, a
  * short peak, easing back down to LOW, looping every VIP_DYNAMIC_PERIOD_MS. pip_level_dynamic is pure: t_ms -> 0..max_pips (0 at t = 0, max_pips / 2 on the plateau, max_pips at the
  * peak, monotone on each rising and falling segment). video_cost_animate = video_cost_of with the CPU and GPU pips of a DYNAMIC value replaced (VRAM and every other row static). */
 #define VIP_DYNAMIC_PERIOD_MS 7000u

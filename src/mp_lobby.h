@@ -1,7 +1,7 @@
 /* MP admission coordinator, owned only by src/net/menu_net.c. No UI or sockets.
  * OpenCE source/networking/network_client_manager.c: accepted_into_game enters
  * PREGAME; map presence/settings checks precede loading (:1315-1344, :1888).
- * DCE adaptation: no map bytes checked at connect (her rule 11-05), only the version
+ * DCE adaptation: no map bytes checked at connect (11-05), only the version
  * value; mp_data answers on the next poll with no disc read.
  * One net_play_t plus bounded request state; no heap, VRAM or AICA allocation.
  * The data worker owns its temporary stack. Ready/load barriers are separate
@@ -55,7 +55,7 @@ static inline void mp_lobby_games_reset(mp_lobby_t *l) {
     l->round_again = l->round_wait = 0; l->round_prev = l->round_next = 0;
 }
 /* F-MP-REMATCH: same sessions, a new seed. Nobody signs in or says HELLO again. F-MP-ROOM-RULES: the host may change map and rules in the room (mp_lobby_round_rules); a guest re-checks its data when the map moved.
- * NOT OpenCE: its shell goes through the postgame menu (game_engine.c:5222-5238). DEPARTURE, her ask: the room stays together.
+ * NOT OpenCE: its shell goes through the postgame menu (game_engine.c:5222-5238). DEPARTURE,: the room stays together.
  * PREGAME version 2, host to guest, 24 B: 0, 2, 0, 0, guest nonce, old seed, new seed, map, game type, score, 0, map crc. A repeat drops once the seed moved.
  * Repeats at 2 Hz until that guest's PREGAME on the new seed arrives: at most 68 B/s a guest, only while the room comes back (a guest may stay on the report up to 17 s). */
 #define NET_ROUND_VERSION 2u

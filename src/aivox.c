@@ -63,7 +63,7 @@ static int imax(int x, int y) { return x > y ? x : y; }
 
 static shz_vec3_t vec(const float p[3]) { return shz_vec3_init(p[0], p[1], p[2]); }
 
-/* #111 (her report: no Flood pain or death sounds): played / dropped, then each voice that played a pain or a death, "v_flood pain 3 death 5". One row a level exit. */
+/* #111 (hardware report: no Flood pain or death sounds): played / dropped, then each voice that played a pain or a death, "v_flood pain 3 death 5". One row a level exit. */
 void aivox_vocals_row(const aivox_t *a) {
     if (!a->loaded) return;
     char line[240];

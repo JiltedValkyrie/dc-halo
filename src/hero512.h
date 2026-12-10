@@ -1,6 +1,6 @@
 /* The cutscene-only 512 px base maps of every character. Portable (no KOS), host tested by tests/hero512_test.c; level.c hero512_* holds the textures.
  *
- * User rulings 2026-10-22: "512 VQ is allowed for CHIEF and Cortana EXCEPTION for their base textures in cutscenes ONLY"; "Performance yeah keep it low"; "Balanced+ can
+ * 2026-10-22: "512 VQ is allowed for CHIEF and Cortana EXCEPTION for their base textures in cutscenes ONLY"; "Performance yeah keep it low"; "Balanced+ can
  * receive the 512vq". It reverses the 2026-10-20 ruling "no 512x512 anything" (texcap.h TEXCAP_MAX_SIDE) for those maps and nothing else.
  * Her widening 2026-10-25: "It's only for cutscenes that the better textures happen"; "Give marines, crewman, pilot and enemies their 512x512 too in cutscenes. Everyone gets
  * 512 in cutscenes now because we have the space"; "We will lower the scenes with 512x512 selectively as we need to, if we have to and the buffer does not catch it": the
@@ -35,7 +35,7 @@ enum { HERO_CHIEF1, HERO_CHIEF2, HERO_CORTANA, HERO_OTHER, HERO_LEAD };
 /* THE switch. The side (pixels) a character's cutscene base map may take: HERO512_SIDE, or 0 for "the gameplay map only".
  * character: HERO_*; texcap_on: the Performance preset (or the 768x480 pool), where the texture cap stays on; ladder_step: the RAM ladder's step for this map (0 = roomy).
  * The Halo 2 Chief is never above his 256 map; a tight map (ladder_step >= HERO512_LADDER_TIGHT) and the Performance preset keep the gameplay maps.
- * SETTINGS DIET (her order 2026-11-15 via Lead): only the main characters (the Chief, Cortana, Keyes, Johnson) take a 512 map; every other character keeps its
+ * SETTINGS DIET (2026-11-15 via Lead): only the main characters (the Chief, Cortana, Keyes, Johnson) take a 512 map; every other character keeps its
  * gameplay map (256 px at most): no twin in VRAM, no read buffer at the scene's load. */
 static inline unsigned hero_base_tex_size(int character, int texcap_on, int ladder_step) {
     if (character == HERO_CHIEF2 || character == HERO_OTHER) return 0;

@@ -1,4 +1,4 @@
-/* MULTIPLAYER death voices (F15.y, her order 2026-11-03). MP ELF only (level.c mp_deathvox_*). Pure: no sfx, no globals.
+/* MULTIPLAYER death voices (F15.y, 2026-11-03). MP ELF only (level.c mp_deathvox_*). Pure: no sfx, no globals.
  *
  * OpenCE units/unit_dialogue.c:733 unit_make_damage_sound, the `died` branch (called from units.c:7231 for every unit, a player's too): the vocalization is
  *   death falling     the damage's category is falling (:790)
@@ -12,7 +12,7 @@
  * The sound is local on every machine (unit_dialogue.c:1032 object_impulse_sound_new; network_actors_note_speech, :1046, is for units with no player and
  * skips death speech anyway): no net cost.
  * Data: sfx/aivox.bin of an MP map (tools/assets/mp_deathvox.py): voice MP_DV_BLOCK_MALE (the player unit's udlg, sound\dialog\chief\chief) and
- * MP_DV_BLOCK_FEMALE (Halo 2 marine_tough cries, DEPARTURE: her ask), only death slots, no actor variant row.
+ * MP_DV_BLOCK_FEMALE (Halo 2 marine_tough cries, DEPARTURE: ), only death slots, no actor variant row.
  * ADAPTATION: OpenCE passes the killing hit's UNCLAMPED actual_damage (damage.c:1270) while recent clamps to 1 (:1297-1300); the port takes the body the
  * victim had left (the overkill is not recorded). They differ only on an overkill: there OpenCE's hit + 0.2 can pass the clamped recent (a quiet death)
  * where the port's smaller hit still reads severe (a violent one), e.g. 0.25 taken earlier, 0.5 left, a 0.9 hit.
@@ -100,7 +100,7 @@ static inline int mp_dv_unwire(unsigned code) {
     return code < 6u ? vocs[code] : AIVOX_VOC_DEATH_QUIET;
 }
 
-/* The voice of a body: the female block when `female` and it is resident, else the male one; a male body only ever the male one (her order 11-04:
+/* The voice of a body: the female block when `female` and it is resident, else the male one; a male body only ever the male one (11-04:
  * male bodies male voice; missing male block = silent, never the female cry); -1 none. */
 static inline int mp_dv_voice(const aivox_t *a, int female) {
     int male = -1, fem = -1;

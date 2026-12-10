@@ -323,7 +323,7 @@ static float actors_in_volume(const campaign_t *c, uint32_t datum, uint32_t code
     av_inside=inside; av_total=total;
     return all ? (float)(inside==total) : (float)(inside>0);
 }
-/* ACTORSVOL (her a10 blast door report 2026-11-05: containment_1_door_1 closes when an Elite of the script's squad stands in containment_1_slam): each ai_actors volume test
+/* ACTORSVOL (a10 blast door report 2026-11-05: containment_1_door_1 closes when an Elite of the script's squad stands in containment_1_slam): each ai_actors volume test
  * when it first runs and every time its answer flips, 24 rows a level, VERBOSE tier ("ACTORSVOL"). Cleared by campaign_start. */
 static void actors_volume_row(const campaign_t *c, const campaign_predicate_t *p, float result) {
     static const campaign_predicate_t *last;

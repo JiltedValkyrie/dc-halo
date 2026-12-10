@@ -124,7 +124,7 @@ typedef struct {
     int detail_distance;  /* index into video_detail_distance[]: detail map range, 0 = off */
     int bump_distance;    /* F-BUMP-REMOVE: the HALOCFG byte (VIDEO_MORE_AT + 5), index into video_bump_distance[]. No menu row and not part of a preset match (a saved value never reads CUSTOM); QUALITY writes it. ONLY the a10 monitors screen (F82, frozen) reads it: the only live bump left (level.c bump_far) */
     int object_distance;  /* index into video_object_distance[]: how far props, vehicles and allied / neutral bipeds draw (level.c object_reach), last entry = the far clip */
-    int far_props;        /* FAR PROPS (user 2026-10-29, Halo: DCE DEPARTURE): 0 OFF, 1 ON. The XFAR far-far trees (2-card crosses) and rocks past OBJECT DISTANCE (level.c xfar_on); OFF loads no xfar paks and
+    int far_props;        /* FAR PROPS (2026-10-29, Halo: DCE DEPARTURE): 0 OFF, 1 ON. The XFAR far-far trees (2-card crosses) and rocks past OBJECT DISTANCE (level.c xfar_on); OFF loads no xfar paks and
                            * trees and rocks fade out at the object distance. Campaign only: OUTPOST / FIREFIGHT always run XFAR. HALOCFG v40: byte 319 bit 1 (a v39 or older save: ON). Every preset ON (video_presets) */
     /* reflections per target, VIDEO_REFL_* each: environment = walls, floors, pipes (BASIC / MEDIUM the chrome matcap pass, FULL the real reflection
      * pass); vehicles (BASIC the one you ride, MEDIUM those within the reflection distance, FULL all); armour = CHARACTER SHINE (BASIC the Chief's visor and 343 Guilty Spark, MEDIUM a finer
@@ -133,40 +133,40 @@ typedef struct {
     int object_lighting;  /* VIDEO_LIGHTING_*: models lit from the lightmap under them (OpenCE) or by the old fixed sun */
     int object_shadows;   /* index into video_shadow_cap[]: how many objects cast a shadow, 0 = off */
     int reflection_distance;   /* index into video_reflection_distance[]: how far the world (environment) reflection pass draws */
-    int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; kept in the layout only: ANTI-ALIASING 2X removed (her order 2026-12-05),
+    int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; kept in the layout only: ANTI-ALIASING 2X removed (2026-12-05),
                            * every preset, sanitize and HALOCFG byte 15 give OFF, video_aa_on is 0 */
     int campaign_fov;     /* Horizontal degrees, 40..90. Campaign gameplay only; HALOCFG byte 324. */
     int frame_rate;       /* FRAME RATE (VIDEO_FPS_*): 0 = 30 CAP (the default, OpenCE's rate), 1 = UNCAPPED. Not a QUALITY knob (no preset sets it). HALOCFG v34: byte 319 bit 7. level.c video_apply_options -> frame_pace.h */
 #if SHADERS_TEST
     int shader_force_detail, shader_detail_fade;   /* FORCE DETAIL, DETAIL FADE (F-DYNAMIC-RECOVERY): this session only, no save byte */
 #endif
-    int texture_filter;   /* TEXTURE FILTER (VIDEO_TF_*, her order 2026-11-27; the old MIP BIAS field): OFF point samples the world and the models (mip bias 1.00); BILINEAR is the filter and the 0.75 mip D-adjust
-                           * every image has had since 2026-11-02 (her call, release 0.5.5); FAKE AF (the default) keeps 0.75 on the models and gives each world chunk a bias by its slope to the eye (sh4der_fakeaf.h
+    int texture_filter;   /* TEXTURE FILTER (VIDEO_TF_*, 2026-11-27; the old MIP BIAS field): OFF point samples the world and the models (mip bias 1.00); BILINEAR is the filter and the 0.75 mip D-adjust
+                           * every image has had since 2026-11-02 (release 0.5.5); FAKE AF (the default) keeps 0.75 on the models and gives each world chunk a bias by its slope to the eye (sh4der_fakeaf.h
                            * faf_bias_code, level.c tf_chunk_code): never under 0.75 facing, sharper at a grazing angle. FAKE AF in all four presets. HALOCFG byte 370 (bit 7 = written), live (level.c video_apply_options,
                            * the pause menu's resume); an older save reads byte 327 bit 3 (1.00) as BILINEAR, else FAKE AF. VIDEO_TF_PLAIN: the gallery's own value, no row, never saved */
-    int age;              /* AGE 0..99 (0 = OFF; user 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
+    int age;              /* AGE 0..99 (0 = OFF; 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
                            * CHEST MOTION (secondary_motion.h age_to_chest, level.c jig_prepare). Default 30. Not a QUALITY knob: no preset sets it and changing it never reads CUSTOM */
-    int vehicle_particles;   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, her ruling 2026-10-25): index into video_vehicle_particle_pct[], the share of OpenCE's particles the vehicles' effects make (tyre dust and spray, damage smoke
+    int vehicle_particles;   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, 2026-10-25): index into video_vehicle_particle_pct[], the share of OpenCE's particles the vehicles' effects make (tyre dust and spray, damage smoke
                               * and fire, exhaust, the wreck's flames: src/vehicle_fx_density.h). QUALITY: Performance 50 %, Balanced 70 %, Fidelity 80 %, Xtreme 100 %. Stored in HALOCFG byte 319 bits 3-6 (index + 1, 0 = never
                               * stored: an older save takes its preset's, else 100 %), no version step. VIDEO_VEH_ANY is the wildcard settings_unpack uses while it migrates an old save (never a value the menu holds) */
-    int cutscene_detail;  /* CUTSCENE DETAIL (user 2026-10-28), 0 low .. 3 super high (MODEL_TIER_*): the hero geometry (Chief, Cortana, Johnson, first person hands excluded) and the character pak of a baked cutscene.
+    int cutscene_detail;  /* CUTSCENE DETAIL (2026-10-28), 0 low .. 3 super high (MODEL_TIER_*): the hero geometry (Chief, Cortana, Johnson, first person hands excluded) and the character pak of a baked cutscene.
                            * Performance and Balanced Medium, Fidelity High, Xtreme Super high. Gameplay characters: Low at Performance and Balanced (level.c play_tier). Byte 323 bits 5-7 (value + 1; 0 = never stored:
                            * settings_unpack takes OBJECT DETAIL's value or the preset). VIDEO_CUT_ANY is the wildcard of the migration (never held by the menu) */
     int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour, level.c draw_hero_detail; the first person hands never draw it in play, F-FP-ARMS-NO-DETAIL); QUALITY: Performance
-                           * off, Balanced and up on (the user's ruling 2026-10-21); no menu row since her order 2026-12-07, the preset sets it */
-    /* DEBUG (dev images only, menu_dev_image; her decision 2026-10-27): settings byte 322 bits 0-2, default OFF, cleared in a release image (menu_sanitize).
+                           * off, Balanced and up on (2026-10-21); no menu row since 2026-12-07, the preset sets it */
+    /* DEBUG (dev images only, menu_dev_image; 2026-10-27): settings byte 322 bits 0-2, default OFF, cleared in a release image (menu_sanitize).
      * debug_ship_cards: DISABLE VEHICLE CARDS (no enemy ship far card; a ship too small for its LOD draws its far mesh); debug_all_cards: DISABLE ALL CARDS (no
      * impostor card of any kind); debug_upfails: UPFAILS (every upload / load failure listed on screen and on the serial log). The cards take effect at the next load. */
     int debug_ship_cards, debug_all_cards, debug_upfails;
     int skull_party;    /* SKULLS tab, GRUNT BIRTHDAY PARTY (GitHub #33, 2026-11-06): a dev-image override that acts as if the Grunt Birthday Party skull were ON (headshot confetti and the
                          * party fanfare). Session only: HALOCFG byte 327 bit 7 is RETIRED (never written, ignored on read); the campaign only (never a match, FIREFIGHT or a cutscene), level.c skull_party_on */
-    int skull_all;      /* SKULLS tab, ALL SKULLS (#473 F-SKULLBASHER, dev images only): every shipped skull's effect ON at once, the Boom skull in hand at each campaign start and the skull grenade ready (level.c skull_all_on); session only, never saved (settings.c); it touches no profile mask, so achievements and finds stay ON (she wants to test them) */
+    int skull_all;      /* SKULLS tab, ALL SKULLS (#473 F-SKULLBASHER, dev images only): every shipped skull's effect ON at once, the Boom skull in hand at each campaign start and the skull grenade ready (level.c skull_all_on); session only, never saved (settings.c); it touches no profile mask, so achievements and finds stay ON (maintainers wants to test them) */
     int debug_serial;   /* SERIAL LOG: flips the image's QUIET / FULL default (serial_tier.h), this session only (settings.c never saves it) */
     /* the rest of the DEBUG, COMPARE and TOOLS tabs (dev images only): MENU_DBG_* bits (settings bytes 322 bits 5-7 and 323), debug_ladder FORCE RAM LADDER 0 OFF,
      * 1 L1, 2 L1+L2, 3 L1+L2+L4 (byte 322 bits 3-4) */
     unsigned debug_bits;
     int debug_ladder;
-    int eye_adapt;        /* (last: the fields before it keep their offsets) EYE ADAPT (#218, her idea 2026-11-09; REMOVED from the menu, her order 2026-11-20: always 0, an old save's bits are not read; Halo: DCE DEPARTURE, campaign play only, level.c expo_draw / src/eye_light.h): 1 ON, 0 OFF. A player row, OFF in every preset (her spec 2026-11-20; was Gouache's Performance OFF, Balanced and up ON).
+    int eye_adapt;        /* (last: the fields before it keep their offsets) EYE ADAPT (#218, her idea 2026-11-09; REMOVED from the menu, 2026-11-20: always 0, an old save's bits are not read; Halo: DCE DEPARTURE, campaign play only, level.c expo_draw / src/eye_light.h): 1 ON, 0 OFF. A player row, OFF in every preset (2026-11-20; was Gouache's Performance OFF, Balanced and up ON).
                            * HALOCFG byte 344 bit 2 = stored, bit 3 = ON (no version step; a save without bit 2 takes its preset's: VIDEO_EYE_ANY while settings_unpack migrates) */
     int8_t flash_tune[FLT_ROWS];   /* (last) F-FLASH-TUNE: the DEBUG > RENDER flashlight rows (dev images only), a step from each row's default (flashlight_tune.h; 0 = the release look). This session only: settings.c neither saves
                                     * nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
@@ -176,11 +176,11 @@ typedef struct {
     int8_t grade_brightness, grade_contrast;   /* (last) VIDEO BRIGHTNESS / CONTRAST (video_grade.h): a step from neutral, -10 .. 10 (0 = the plain picture, so a zeroed video_t is neutral), shown as 0 .. 100, 50 = normal; defaults 50 / 60 (menu.c video_defaults, video_grade.h). Not a QUALITY knob:
                             * no preset sets it and changing it never reads CUSTOM. HALOCFG bytes 361-362 (step + 10, optional, no version step; a save without them: neutral). Both ELFs; level.c video_grade_draw */
 #if PVR_FX_SUBSET
-    int8_t fx_bloom_on, fx_rays_on;   /* (last) her spec 2026-11-12: EFFECTS BLOOM / GODRAYS On / Off, QUALITY knobs (OFF on Performance; -1 = a save without them takes the preset's, settings_unpack). The strengths below are the debug values behind them */
+    int8_t fx_bloom_on, fx_rays_on;   /* (last) 2026-11-12: EFFECTS BLOOM / GODRAYS On / Off, QUALITY knobs (OFF on Performance; -1 = a save without them takes the preset's, settings_unpack). The strengths below are the debug values behind them */
     uint8_t fx_bloom, fx_rays, fx_curve, fx_shafts;
     uint8_t fx_box, fx_edge, fx_copies, fx_halo, fx_read;   /* (last) #132 DEBUG > SH4DER BOX (0 OFF, 1..15 = size 0.30..1.00), RAY COPIES and GLOW PASSES (stored inverted: 0 = the old 6 copies / 3 passes, so a zeroed video_t keeps the old picture); this session only */
-    int8_t fx_normal, fx_diffraction;   /* (last, her spec 2026-11-20) EFFECTS NORMAL MAPS (the torch bump pass, F-TORCH-BUMP-B40: b40 only) and DIFFRACTION (the SH4FTS pass 0.65, only with GODRAYS): 1 ON, 0 OFF, VIDEO_EYE_ANY = a save without the bits takes the preset's. HALOCFG byte 363 bits 4-5 */
-    uint8_t fx_vig, fx_grain;   /* CAMERA VIGNETTE / GRAIN: player rows, both ON by default (VIGNETTE #333, GRAIN her order 2026-11-15), held OFF on Performance (#311), HALOCFG byte 363 */
+    int8_t fx_normal, fx_diffraction;   /* (last, 2026-11-20) EFFECTS NORMAL MAPS (the torch bump pass, F-TORCH-BUMP-B40: b40 only) and DIFFRACTION (the SH4FTS pass 0.65, only with GODRAYS): 1 ON, 0 OFF, VIDEO_EYE_ANY = a save without the bits takes the preset's. HALOCFG byte 363 bits 4-5 */
+    uint8_t fx_vig, fx_grain;   /* CAMERA VIGNETTE / GRAIN: player rows, both ON by default (VIGNETTE #333, GRAIN 2026-11-15), held OFF on Performance (#311), HALOCFG byte 363 */
 #endif
 #if PVR_FX_LIVE
     uint8_t fx_fog_colour, fx_fog_dist;   /* (last) #312 DEBUG > LENS FOG COLOUR (0 DEFAULT, 1 TAG, 2 BLACK, 3..5 GREY 12 / 25 / 50 %) and FOG DISTANCE (0 = 90 % of the far clip, then 100, 80, 70, 60, 50 %): dev images, this session only */
@@ -191,14 +191,14 @@ typedef struct {
 enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_QUADS_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
        MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_BOULDER_HULLS = 8192u, MENU_DBG_REJECT_OFF = 16384u, MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,
        MENU_DBG_GRENADE_FLEE = 65536u, MENU_DBG_DETOUR_MEMO = 131072u, MENU_DBG_AI_UNREACHABLE = 262144u, MENU_DBG_AI_SWARM = 524288u, MENU_DBG_AI_DETOUR_BUDGET = 1048576u, MENU_DBG_AI_SKIP_ASYNC = 2097152u, MENU_DBG_BSP_CHUNKS = 4194304u, MENU_DBG_AI_FAST_COLL = 8388608u /* set = AI FAST COLL OFF (default ON, 2026-12-05) */, MENU_DBG_AI_HENS_EYES = 16777216u /* set = AI HENS EYES OFF (default ON, 2026-12-07) */ };   /* #122: above MENU_DBG_ALL, so settings.c never saves or loads it: every boot starts OFF */   /* GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF and KEEP_ON are this session only (settings.c) */
-/* MULTIPLAYER (her order 2026-11-05: every debug enhancement and cheat is OFF in a match, a match shows debug INFORMATION only). INFO = the bits that only show or log:
+/* MULTIPLAYER (2026-11-05: every debug enhancement and cheat is OFF in a match, a match shows debug INFORMATION only). INFO = the bits that only show or log:
  * MEMLOG, LOGSCREEN, KEEPNAMES (with DEBUG INFO, SERIAL LOG and UPFAILS, which are not bits). CHEAT = every other bit: they change what is drawn, simulated or given (HIDE_OFF, QUADS_OFF,
  * ROCKS_OFF, BALANCED_OFF, SPHERE_OFF, GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF, KEEP_ON), and with them the cards, FORCE RAM LADDER, TELEPORT and GIVE.
  * level.c video_apply_options masks the CHEAT bits when mp_mode is set; menu_dbg_row_locked greys their rows in the MP ELF. */
 #define MENU_DBG_INFO (MENU_DBG_MEMLOG | MENU_DBG_LOGSCREEN | MENU_DBG_KEEPNAMES)
 #define MENU_DBG_CHEAT (MENU_DBG_ALL & ~MENU_DBG_INFO)
 /* #331 (Lead's executive call A, 2026-11-15): the bits that only change what is DRAWN (TREES = cross-quads, FAR ROCKS, BALANCED RULE, SPHERE CAP, VIS = the baked chunk culling) do not
- * lock the profile: QUADS / ROCKS / BALANCED / SPHERE are saved in HALOCFG, so one old compare toggle hid every skull on every boot with no prompt (her b13 log: cheat 1 src 1,
+ * lock the profile: QUADS / ROCKS / BALANCED / SPHERE are saved in HALOCFG, so one old compare toggle hid every skull on every boot with no prompt (b13 log: cheat 1 src 1,
  * no pickup). LOCKS = the bits that change play (HIDE = the AI awake range, GOD, FREEZE, LIFT, PERCEPTION, BOULDER HULLS, REJECT, KEEP); the MULTIPLAYER mask is still CHEAT. */
 #define MENU_DBG_LOOK (MENU_DBG_QUADS_OFF | MENU_DBG_ROCKS_OFF | MENU_DBG_BALANCED_OFF | MENU_DBG_SPHERE_OFF | MENU_DBG_VIS_OFF)
 #define MENU_DBG_LOCKS (MENU_DBG_CHEAT & ~MENU_DBG_LOOK)
@@ -206,7 +206,7 @@ enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, M
 /* TOOLS > TELEPORT TO CLUSTER (dev images): level.c gives the BSP's cluster count (menu_debug_clusters, 0 outside a level); the row's LEFT / RIGHT picks
  * menu_debug_pick, A asks for it (menu_debug_teleport, level.c moves the player there on the next gameplay frame and sets it back to -1). Not saved. */
 extern int menu_debug_clusters, menu_debug_pick, menu_debug_teleport;
-/* #293 DEBUG > COMPARE > CARVE START / CARVE END (dev images, her ask 2026-11-11: "a debug slider to decide the ranges"): the baked light up to which the flashlight's dark
+/* #293 DEBUG > COMPARE > CARVE START / CARVE END (dev images, 2026-11-11: "a debug slider to decide the ranges"): the baked light up to which the flashlight's dark
  * surround is full, and from which there is none, in steps of 0.05 (START 0.00 .. 0.60, END 0.20 .. 1.00). Not saved; the defaults are the release values
  * (SH4DER_TORCH_DARK_LO / _HI). level.c writes the light where the player stands and the surround's share for the rows' notes. */
 #define MENU_CARVE_START_STEPS 13
@@ -217,12 +217,12 @@ extern int menu_carve_start, menu_carve_end;
 extern int menu_mip_debug;   /* #512 DEBUG > MIP TEST: 0 GAME (the release), 1 SHARP 0.50, 2 SHARPEST 0.25, 3 SOFT 1.00; dev images, never saved */
 #define MENU_MIP_DEBUG_STEPS 4
 extern int menu_carve_lum_pct, menu_carve_share_pct;
-#define MENU_NM_MULTI_DEFAULT 1   /* BEST 2 (her 2026-12-02: adaptive, default 2 passes, max 3; was BEST 4, her 2026-11-30): what the NORMAL MAPS row ON runs in every image, level.c torch_c_on; the debug row's start */
+#define MENU_NM_MULTI_DEFAULT 1   /* BEST 2 (2026-12-02: adaptive, default 2 passes, max 3; was BEST 4, 2026-11-30): what the NORMAL MAPS row ON runs in every image, level.c torch_c_on; the debug row's start */
 #if PVR_FX_LIVE
-/* F-NM-DEBUG-ROWS (her order 2026-11-22, the torch walk demo's rows for the game's bump pass; dev tier PVR_FX_LIVE only, a release image has none of it): DEBUG > BUMP. Every value is this session only (never
+/* F-NM-DEBUG-ROWS (2026-11-22, the torch walk demo's rows for the game's bump pass; dev tier PVR_FX_LIVE only, a release image has none of it): DEBUG > BUMP. Every value is this session only (never
  * saved, back to the release value at a release image's settings read), the defaults ARE the release behaviour. RANGE: how far the torch's bump reaches, 3 / 5 / 8 / 12 / 20 m or 100 % (no distance cut, no fade, the
  * cell, node and list budgets lifted threefold: level.c NM_ALL_BUDGET_X); AREA: the cone about the view axis, 75 .. 150 % of the torch's 31 degree edge; FADE: how much of that cone stays full (50 / 65 / 80 %);
- * LOAD reads last frame's cells, passes and list units. level.c writes the read-outs. AZIMUTH / MATERIAL / FLIP / CLEAR went with the grey-term passes (her 2026-11-23: one dot3 pass, "Bump"). */
+ * LOAD reads last frame's cells, passes and list units. level.c writes the read-outs. AZIMUTH / MATERIAL / FLIP / CLEAR went with the grey-term passes (2026-11-23: one dot3 pass, "Bump"). */
 #define MENU_NM_RANGE_STEPS 6
 #define MENU_NM_RANGE_DEFAULT 1   /* 5 m */
 #define MENU_NM_RANGE_ALL 5       /* 100 % */
@@ -232,7 +232,7 @@ extern int menu_carve_lum_pct, menu_carve_share_pct;
 #define MENU_NM_FADE_DEFAULT 0    /* 50 % */
 extern int menu_nm_range, menu_nm_area, menu_nm_fade;
 #if TORCH_C_DEBUG
-#define MENU_NM_MULTI_STEPS 2     /* OFF (the b26 dot3 pass), BEST 2 (her 2026-12-03: BEST 3 gone, "no need for 3"; 8 PASSES, BEST 4 and FIXED went 2026-12-02) */
+#define MENU_NM_MULTI_STEPS 2     /* OFF (the b26 dot3 pass), BEST 2 (2026-12-03: BEST 3 gone, "no need for 3"; 8 PASSES, BEST 4 and FIXED went 2026-12-02) */
 extern int menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES 0..1, session only, read by level.c at the next level load (a PARITYTEST image only) */
 #endif
 extern unsigned menu_nm_cells, menu_nm_cells_max, menu_nm_nodes, menu_nm_nodes_max, menu_nm_units, menu_nm_units_max;   /* last frame, and this level's caps */
@@ -242,14 +242,14 @@ static inline float menu_nm_fade_pct(int i) { static const float p[MENU_NM_FADE_
 #endif
 static inline float menu_carve_start_value(void) { return (float)menu_carve_start * 0.05f; }
 static inline float menu_carve_end_value(void) { return 0.20f + (float)menu_carve_end * 0.05f; }
-/* #265 DEBUG > INFO > FAR ENEMY CAP / ENEMY FADE START (dev images, her ask 2026-11-15: "debug test sliders instead of a fixed cap"): the most idle enemies the distance
+/* #265 DEBUG > INFO > FAR ENEMY CAP / ENEMY FADE START (dev images, 2026-11-15: "debug test sliders instead of a fixed cap"): the most idle enemies the distance
  * fade draws (OFF, 4 .. 32, the furthest dropped first; a fighting enemy never counts) and where it starts (55 / 68 / 80 / 100 wu). Not saved; the defaults are the release
  * rule (OFF, ENEMY_FADE_WU 80): an untouched row changes nothing. level.c actor_veil_frame. */
 #define MENU_ENEMY_CAP_STEPS 6
 #define MENU_ENEMY_FADE_STEPS 4
 #define MENU_ENEMY_FADE_DEFAULT 2   /* 80 wu */
 extern int menu_enemy_cap, menu_enemy_fade;
-/* #441 DEBUG > AI > AI MOVE HZ (dev images, her order 2026-11-18): the steps a second the campaign AI walks, 1 .. 30, 30 = every tick (OpenCE, the default and the release value). Stored as the Hz minus one so the
+/* #441 DEBUG > AI > AI MOVE HZ (dev images, 2026-11-18): the steps a second the campaign AI walks, 1 .. 30, 30 = every tick (OpenCE, the default and the release value). Stored as the Hz minus one so the
  * default is the last step; not saved; level.c actor_veil_frame turns it into gameplay_set_move_groups (round(30 / Hz)) each frame, so a change acts at once. */
 #define MENU_AI_HZ_STEPS 31   /* 1 to 30 Hz (the #441 probe), then TIERS (F-AI-RATE-TIER): the enemy walk by range, NEAR 30 / FAR 20 / SUPER FAR 10 Hz */
 #define MENU_AI_HZ_DEFAULT_IDX 30   /* TIERS: the release rule; 30 Hz = every enemy every tick, OpenCE */
@@ -300,7 +300,7 @@ extern unsigned menu_rod_word;
 #define MENU_FF_ROW_CODEX 7   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
 /* PAGE_OUTPOST (the hub): one row per OUTPOST screen, in this order; a piece that adds a screen adds its row here and in menu.c / menu_draw.c (op_*) */
 enum { BRIEF_ROW_DIFFICULTY, BRIEF_ROW_START, BRIEF_ROWS };
-enum { SQUAD_ROW_ADD, SQUAD_ROW_CONTINUE, SQUAD_ROWS };   /* #399: ADD SQUAD (OPEN ROSTER on the note) and CONTINUE */   /* PAGE_OP_BRIEFING: only DIFFICULTY is the player's (her ruling 2026-10-26), then START */
+enum { SQUAD_ROW_ADD, SQUAD_ROW_CONTINUE, SQUAD_ROWS };   /* #399: ADD SQUAD (OPEN ROSTER on the note) and CONTINUE */   /* PAGE_OP_BRIEFING: only DIFFICULTY is the player's (2026-10-26), then START */
 enum { OP_ROW_STORY, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_FIREFIGHT, OP_ROW_CODEX, OP_ROW_PROFILE, OP_ROW_FIELDOPS, OP_ROWS };   /* OP_ROW_FIELDOPS: FIELD OPS (VMU), the report of the VMU auto-check (outpost_train.h) */
 /* PAGE_OP_BASE (docs/archive/outpost/OUTPOST_BASE.md): the six facilities (outpost_base.h OBA_*, the order of HALOPOST base[]), then PRACTICE (the SHOOTING RANGE run, launch 10) */
 #define BASE_ROW_PRACTICE OPS_FACILITIES
@@ -316,17 +316,17 @@ enum { BASE_MSG_NONE, BASE_MSG_BOUGHT, BASE_MSG_SHORT, BASE_MSG_MAX, BASE_MSG_CL
 enum { PROFILE_TAG, PROFILE_FRIEND, PROFILE_COLOUR, PROFILE_GENDER, PROFILE_INTERESTS, PROFILE_FIELD0, PROFILE_ROMANCE = PROFILE_FIELD0 + OPS_BACKSTORY, PROFILE_RANDOM, PROFILE_ID, PROFILE_DONE, PROFILE_ROWS };
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
-#define MAIN_ROWS (5 + FIREFIGHT_MODE)   /* CAMPAIGN, MULTIPLAYER, [OUTPOST FIREFIGHT], EXTRAS, SETTINGS, CREDITS (her 11-04 night: ONI DATABASE, DISCOGRAPHY and THEATRE moved under EXTRAS) */
+#define MAIN_ROWS (5 + FIREFIGHT_MODE)   /* CAMPAIGN, MULTIPLAYER, [OUTPOST FIREFIGHT], EXTRAS, SETTINGS, CREDITS (11-04 night: ONI DATABASE, DISCOGRAPHY and THEATRE moved under EXTRAS) */
 #define MAIN_TABLE_ROWS MAIN_ROWS
-/* The MAIN MENU rows by id (user 2026-10-24: play modes first, then the extras, then the options, CREDITS last). menu_main_order is the ONE table of the display order: row -> id.
+/* The MAIN MENU rows by id (2026-10-24: play modes first, then the extras, then the options, CREDITS last). menu_main_order is the ONE table of the display order: row -> id.
  * Every row keeps its id and its behaviour; only the order on screen is this table's. The pause menu's first row (RESUME) is the CAMPAIGN id and stays on top. */
 typedef enum { MAIN_CAMPAIGN, MAIN_MULTIPLAYER, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_CREDITS, MAIN_RECORDINGS, MAIN_EXTRAS, MAIN_IDS } main_id_t;   /* GALLERY, DISCOGRAPHY, RECORDINGS keep their ids and behaviour but are rows of PAGE_EXTRAS, not of the main list */
-/* PAGE_EXTRAS (her 11-04 night, like ODST's): ONI DATABASE (the model viewer, id MAIN_GALLERY), DISCOGRAPHY, THEATRE (RECORDINGS: a scene not seen yet shows ?????). A kill switch off (GALLERY_MODE, DISCOGRAPHY_MODE) leaves the row faint. */
+/* PAGE_EXTRAS (11-04 night, like ODST's): ONI DATABASE (the model viewer, id MAIN_GALLERY), DISCOGRAPHY, THEATRE (RECORDINGS: a scene not seen yet shows ?????). A kill switch off (GALLERY_MODE, DISCOGRAPHY_MODE) leaves the row faint. */
 #define PAGE_EXTRAS ((menu_page_t)(PAGE_DEBUG + 6))
 /* #23 ACHIEVEMENTS and #33 SKULLS (Gouache's final look, 2026-11-06): two more EXTRAS rows and their pages, in both ELFs (the profile is one file: src/profile.h) */
 #define PAGE_ACHIEVEMENTS ((menu_page_t)(PAGE_DEBUG + 11))
 #define PAGE_SKULLS ((menu_page_t)(PAGE_DEBUG + 12))
-/* #212 (her ask): the first start's last question, TV FILTER (rows = VIDEO_CRT_*; A takes the row, B = OFF; both save the answer) */
+/* #212: the first start's last question, TV FILTER (rows = VIDEO_CRT_*; A takes the row, B = OFF; both save the answer) */
 #define PAGE_FILTER_ASK ((menu_page_t)(PAGE_DEBUG + 14))
 enum { EXTRAS_ONI, EXTRAS_DISCOG, EXTRAS_THEATRE, EXTRAS_ACHIEVE, EXTRAS_SKULLS, EXTRAS_ROWS };
 extern const uint8_t menu_main_order[MAIN_TABLE_ROWS];
@@ -334,7 +334,7 @@ extern int menu_codex_max_scroll;   /* see menu.c */
 int menu_main_row_of(int id);   /* the display row of an id in the full list (no campaign running, no scene seen), -1 when that mode is switched off */
 enum { DG_VIEW_LIST, DG_VIEW_ALBUM, DG_VIEW_PLAYER };   /* PAGE_DISCOG: PLAY ALL + albums, an album's tracks, the player */
 enum { DG_BUTTON_BACK, DG_BUTTON_PAUSE, DG_BUTTON_NEXT, DG_BUTTON_LOOP_ONE, DG_BUTTON_LOOP_ALL, DG_BUTTONS };
-#define SETTINGS_ROWS 6   /* the hub: controls, video, audio, console, theme, restore all defaults (GODMODE is DEBUG TOOLS only: her ruling 2026-10-28) */
+#define SETTINGS_ROWS 6   /* the hub: controls, video, audio, console, theme, restore all defaults (GODMODE is DEBUG TOOLS only: 2026-10-28) */
 #define SETTINGS_ROWS_MAX (SETTINGS_ROWS + 2)   /* + MASTER CHIEF before RESTORE ALL DEFAULTS when MENU_UNLOCK_H2_CHIEF is set, + DEBUG last on a dev image */
 #define SETTINGS_ROWS_ALL (SETTINGS_ROWS_MAX + 2)   /* + LANGUAGE and SUBTITLES first, when the disc offers a language past English or subtitles (lang.h) */
 enum { MENU_SUBS_FOLLOW, MENU_SUBS_OFF, MENU_SUBS_ON };   /* SUBTITLES: follow = ON past English, OFF in English (Gouache 11-13) */
@@ -342,7 +342,7 @@ enum { SROW_LANGUAGE, SROW_SUBTITLES, SROW_CONTROLS, SROW_VIDEO, SROW_AUDIO, SRO
 enum { AROW_VOLUME, AROW_SOUNDS, AROW_DEFAULTS, AUDIO_ROWS };   /* SETTINGS > AUDIO */
 enum { COROW_VMU, COROW_DEFAULTS, CONSOLE_ROWS };   /* SETTINGS > CONSOLE */
 /* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1 and 2 are the first two
- * LCDs in Maple enumeration order, port A first (her 11-03: two VMUs only; an LCD past them is dark in a level). Each VMU picks any offered screen on its own; the same
+ * LCDs in Maple enumeration order, port A first (11-03: two VMUs only; an LCD past them is dark in a level). Each VMU picks any offered screen on its own; the same
  * screen may show on both. F-VMU-LOADOUT: the picker offers LOADOUT, CORTANA, FPS COUNTER, and the test screens (TRIS / VERTS, POSITION, FRAME TIME) only with
  * menu_dev_image; HALO LOGO is the title / loading picture, never picked. A saved screen that is not offered stays in the save and shows as that VMU's default. */
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
@@ -376,7 +376,7 @@ enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_CAMERA, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECT
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS,    /* DISPLAY (FIELD OF VIEW sits on CAMERA since #307; the id kept) */
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
-    VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE); ARMOUR DETAIL has no row (her order 2026-12-07) */
+    VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE); ARMOUR DETAIL has no row (2026-12-07) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
     VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING, VROW_TEXTURE_FILTER, /* SHADERS: */ VROW_WEAPON_SHAKE /* #197: menu_t weapon_shake, not a video_t value */,
 #if SHADERS_TEST
@@ -389,15 +389,15 @@ typedef enum {
     VROW_DEBUG_GRENADE_FLEE,   /* RENDER (#122) */
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
-    , VROW_EYE_ADAPT                                                                                /* EYE ADAPT (#218): left the menu (her order 2026-11-20); the id stays so no other id moves, no table lists it */
+    , VROW_EYE_ADAPT                                                                                /* EYE ADAPT (#218): left the menu (2026-11-20); the id stays so no other id moves, no table lists it */
     , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DETAIL_DEPTH, VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END
     , VROW_DEBUG_ENEMY_CAP, VROW_DEBUG_ENEMY_FADE   /* INFO (#265, the campaign ELF's table only): after every id that existed, so none moves before them */
-    , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_FX_VIG, VROW_FX_GRAIN   /* EFFECTS BLOOM / GODRAYS and CAMERA VIGNETTE / GRAIN (her spec 2026-11-12: On / Off player rows, the SH4DER subset; ids always present, a build without the subset never lists them) */
+    , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_FX_VIG, VROW_FX_GRAIN   /* EFFECTS BLOOM / GODRAYS and CAMERA VIGNETTE / GRAIN (2026-11-12: On / Off player rows, the SH4DER subset; ids always present, a build without the subset never lists them) */
     , VROW_BRIGHTNESS, VROW_CONTRAST   /* CAMERA (VIDEO BRIGHTNESS / CONTRAST, video_grade.h, #307): after the campaign rows; the PVR_FX_ROW_ENUM ids (dev images) come two later than before: nothing stores a row id (settings.c saves values, not rows; m->video_row is a position, the tab tables name the ids by name) */
     , VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC, VROW_DEBUG_BSP_CHUNKS, VROW_DEBUG_AI_FAST_COLL, VROW_DEBUG_AI_HENS_EYES   /* AI (#441; BSP CHUNKS F-BSP-CHUNKS, AI FAST COLL F-AI-FAST-COLL, AI HENS EYES F-AI-HENS-EYES): after every id that existed */
     , VROW_DEBUG_CTL_A, VROW_DEBUG_CTL_B, VROW_DEBUG_CTL_C, VROW_DEBUG_CTL_D, VROW_DEBUG_CTL_SECOND, VROW_DEBUG_CTL_SUBS   /* CONTROLLERS (#442, read only, both ELFs' tables): after every id that existed */
     , VROW_SKULL_ALL   /* SKULLS (DEBUG page): ALL SKULLS dev override (#473), session only; after every id that existed */
-    , VROW_DIFFRACTION, VROW_NORMAL_MAPS   /* EFFECTS (her spec 2026-11-20, the SH4DER subset only): DIFFRACTION (child of GODRAYS) and NORMAL MAPS; after every id that existed */
+    , VROW_DIFFRACTION, VROW_NORMAL_MAPS   /* EFFECTS (2026-11-20, the SH4DER subset only): DIFFRACTION (child of GODRAYS) and NORMAL MAPS; after every id that existed */
     PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: LOOK DIAGONAL (#266 b3) and DETAIL DEPTH (#460, in the slot DIRECT RENDER #278 left: no other id moves), the campaign ELF's table only, last. RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     , VROW_DEBUG_XF_MOVCA   /* RENDER FAST CACHE WRITES (#438 / #436, a PARITYTEST image only): last, after every id that existed; a release ELF has no such id */
@@ -417,12 +417,12 @@ typedef enum {
 #define VIDEO_FOV_ANY (-1)
 static inline int video_preset_fov(int preset) { return preset == 0 || preset == 3 ? 70 : 60; }   /* VIDEO_PRESET_PERFORMANCE (F-LT-GRENADE: OpenCE's default 70, game/player_control.c:500, then the unit tag's camera FOV) and XTREME 70, Balanced and Fidelity 60 (HALOCFG v43: Fidelity was 70) */
 #define VIDEO_EYE_ANY (-1)   /* #218 EYE ADAPT: settings_unpack's wildcard for a save without it (never a value the menu holds) */
-/* Balanced's own values (her word 2026-11-10, HALOCFG v44 note in menu.c video_presets). The *_DEFAULT macros above stay: they are the
+/* Balanced's own values (2026-11-10, HALOCFG v44 note in menu.c video_presets). The *_DEFAULT macros above stay: they are the
  * fallback for an unset value (level.c video_option) and the v42 table. */
-#define VIDEO_PARTICLE_BALANCED 2     /* 96 (128 before the settings diet, her order 2026-11-15) */
+#define VIDEO_PARTICLE_BALANCED 2     /* 96 (128 before the settings diet, 2026-11-15) */
 #define VIDEO_REFLECTION_BALANCED 1   /* 7.2 wu = 22 m (settings diet 2026-11-15; 9 wu = 27 m before, 12 wu before that) */
 #define VIDEO_VEH_BALANCED 2          /* VEHICLE PARTICLES 50 % (settings diet 2026-11-15; VIDEO_VEH_DEFAULT 70 % before, kept for the older rows) */
-#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_WEAPONS   /* ROOM + WEAPONS (#437, her b6 real-hardware ask; FULL before, #282); Fidelity and Xtreme too, Performance ROOM LIGHTS; no preset is FULL */
+#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_WEAPONS   /* ROOM + WEAPONS (#437, b6 real-hardware ask; FULL before, #282); Fidelity and Xtreme too, Performance ROOM LIGHTS; no preset is FULL */
 #define VIDEO_LOOK_DIAG_PCT(step) (50 + 25 * (step))   /* #266 b3 LOOK DIAGONAL: the row's percent; aim.h AIM_LOOK_DIAG_K 0.5 + step x AIM_LOOK_DIAG_STEP 0.25 (tests/test_look_square.py pins both) */
 #define VIDEO_FPS_CAP30 0
 #define VIDEO_FPS_UNCAPPED 1
@@ -447,7 +447,7 @@ extern const int video_res_height[VIDEO_RES_COUNT];   /* 240 480 480: the menu s
 #define VIDEO_SHAPE_COUNT 3
 float video_xsq(int res_index, int shape);
 #define VIDEO_DRAW_COUNT 15   /* the percent steps 30..100; the two DYNAMIC values come after them, so the arrays of steps stay this long */
-#define VIDEO_DRAW_DYNAMIC_STRONG VIDEO_DRAW_COUNT   /* "DYNAMIC (STRONG)": the v39-42 DYNAMIC (user 2026-10-28; byte 101), 30-90 %, steps twice as fast since v43 (dyndist.h dyndist_mode) */
+#define VIDEO_DRAW_DYNAMIC_STRONG VIDEO_DRAW_COUNT   /* "DYNAMIC (STRONG)": the v39-42 DYNAMIC (2026-10-28; byte 101), 30-90 %, steps twice as fast since v43 (dyndist.h dyndist_mode) */
 #define VIDEO_DRAW_DYNAMIC (VIDEO_DRAW_COUNT + 1)   /* "DYNAMIC" (HALOCFG v43, byte 102): 50-90 %, the v42 speed. video_draw_scale[] has no entry for either */
 #define VIDEO_DRAW_VALUES (VIDEO_DRAW_COUNT + 2)
 static inline int video_draw_dynamic(int draw_distance) { return draw_distance == VIDEO_DRAW_DYNAMIC || draw_distance == VIDEO_DRAW_DYNAMIC_STRONG; }
@@ -457,20 +457,20 @@ static inline int video_draw_at(int pos) { return pos == VIDEO_DRAW_COUNT ? VIDE
 #define VIDEO_DRAW_PERCENT_MIN 30   /* video_draw_scale[0] in percent (the saved byte is the percent) */
 #define VIDEO_DRAW_INDEX(pct) (((pct) - VIDEO_DRAW_PERCENT_MIN) / 5)
 #define VIDEO_DRAW_60 VIDEO_DRAW_INDEX(60)
-#define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(30)   /* the presets: 30 / DYNAMIC / 75 / 90% (Performance was 50%, above Balanced; 30% since 2026-10-25, lead 4d / her note 4) */
+#define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(30)   /* the presets: 30 / DYNAMIC / 75 / 90% (Performance was 50%, above Balanced; 30% since 2026-10-25, lead 4d / hardware note 4) */
 #define VIDEO_DRAW_DEFAULT VIDEO_DRAW_DYNAMIC         /* the Balanced preset (HALOCFG v43: the 50-90 % DYNAMIC; v39-42 today's DYNAMIC (STRONG), 90% before that, 40% from HALOCFG v28, 60% before) */
 #define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(75)      /* HALOCFG v43 (her Fidelity values 2026-11-02): a fixed 75% (90% in v39-42) */
-#define VIDEO_DRAW_XTREME VIDEO_DRAW_INDEX(90)        /* a fixed 90% (user 2026-10-28: it stays) */
-#define VIDEO_DRAW_MP VIDEO_DRAW_INDEX(100)           /* a MULTIPLAYER match draws at a fixed 100% (her order 2026-11-06, Blood Gulch was culled at the ends at 90%); level.c MP_DRAW_OPTION, the one source */
+#define VIDEO_DRAW_XTREME VIDEO_DRAW_INDEX(90)        /* a fixed 90% (2026-10-28: it stays) */
+#define VIDEO_DRAW_MP VIDEO_DRAW_INDEX(100)           /* a MULTIPLAYER match draws at a fixed 100% (2026-11-06, Blood Gulch was culled at the ends at 90%); level.c MP_DRAW_OPTION, the one source */
 extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.30 to 1.00 in 0.05 steps (not indexed by DYNAMIC) */
 int video_draw_percent(int index);   /* the menu's percent for a value: the step, or 90 (where it starts) for either DYNAMIC */
 extern int menu_dyndist_live_pct;   /* level.c: the percent DYNAMIC is at right now, 0 when none runs (the row's note) */
 #define VIDEO_DETAIL_LEVELS 4    /* the model tiers 0..3 (performance, balanced, fidelity, xtreme): CUTSCENE DETAIL's values, the engine tier of OBJECT DETAIL */
-#define VIDEO_DETAIL_BALANCED 1  /* the balanced tier (its far/card rules; the gameplay models are Low, level.c play_tier, user 2026-10-28) */
-/* OBJECT DETAIL's stored values (HALOCFG v39, user 2026-10-28): 0 the first DYNAMIC, then the four tiers one slot up; v43 appends 5. Both DYNAMIC values = the balanced tier's
+#define VIDEO_DETAIL_BALANCED 1  /* the balanced tier (its far/card rules; the gameplay models are Low, level.c play_tier, 2026-10-28) */
+/* OBJECT DETAIL's stored values (HALOCFG v39, 2026-10-28): 0 the first DYNAMIC, then the four tiers one slot up; v43 appends 5. Both DYNAMIC values = the balanced tier's
  * model rules plus level.c FRAME FAR (while frames run past 34 ms the furthest characters take their far geometry); DYNAMIC (5) keeps the aim target (or the last one, until
  * a new one) at MEDIUM, DYNAMIC (STRONG) (0, the v39-42 DYNAMIC) does not. With any other value FRAME FAR is off. The menu order is video_object_order.
- * Her rule 2026-11-15 (Lead GO): the menu offers TWO values, DYNAMIC (5) and LOW (1); the stored numbers do not move (no settings version step). DYNAMIC (STRONG) (0), MEDIUM (2), HIGH (3) and
+ * 2026-11-15 (Lead GO): the menu offers TWO values, DYNAMIC (5) and LOW (1); the stored numbers do not move (no settings version step). DYNAMIC (STRONG) (0), MEDIUM (2), HIGH (3) and
  * SUPER HIGH (4) stay defined as the engine's own tiers (the gallery's viewer, the migrations of older saves, CUTSCENE DETAIL) and read DYNAMIC from a save or the menu (video_object_sanitize). */
 #define VIDEO_OBJECT_DETAIL_LEVELS 6   /* the stored range; the menu lists VIDEO_OBJECT_MENU of them */
 #define VIDEO_OBJECT_MENU 2
@@ -479,7 +479,7 @@ extern int menu_dyndist_live_pct;   /* level.c: the percent DYNAMIC is at right 
 #define VIDEO_OBJECT_BALANCED 2
 #define VIDEO_OBJECT_FIDELITY 3
 #define VIDEO_OBJECT_XTREME 4
-#define VIDEO_OBJECT_DYNAMIC 5   /* HALOCFG v43 (her ask 2026-11-02) */
+#define VIDEO_OBJECT_DYNAMIC 5   /* HALOCFG v43 (2026-11-02) */
 #define VIDEO_OBJECT_DETAIL_DEFAULT VIDEO_OBJECT_DYNAMIC   /* the Balanced preset */
 extern const int video_object_order[VIDEO_OBJECT_MENU];   /* the menu's order: DYNAMIC, LOW */
 /* The value a save or the menu may hold: LOW, else DYNAMIC (a retired value, or one out of range, reads DYNAMIC). */
@@ -505,13 +505,13 @@ extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 96 256 (fx
 extern const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT];   /* 25 40 50 60 70 80 90 100 */
 #define VIDEO_DETAIL_DISTANCE_COUNT 7
 #define VIDEO_DETAIL_DISTANCE_DEFAULT 5   /* 16 wu: Balanced (v28; 6 wu before) */
-#define VIDEO_DETAIL_DISTANCE_PERFORMANCE 3   /* 9 wu = 27 m: Performance (#333, her b6; 3 wu before) */
+#define VIDEO_DETAIL_DISTANCE_PERFORMANCE 3   /* 9 wu = 27 m: Performance (#333, b6; 3 wu before) */
 extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_BUMP_DISTANCE_COUNT 7
 #define VIDEO_BUMP_DISTANCE_DEFAULT 1   /* 3 wu: Balanced (v28; 6 wu before) */
 extern const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24; F-BUMP-REMOVE: read by the a10 monitors screen only (Performance 0, Balanced 3, Fidelity 9, Xtreme 24) */
 #define VIDEO_OBJECT_DISTANCE_COUNT 6
-#define VIDEO_OBJECT_DISTANCE_DEFAULT 1   /* 16 wu: Balanced (v37, user 2026-10-22; 24 wu in v28-36, 36 wu before) */
+#define VIDEO_OBJECT_DISTANCE_DEFAULT 1   /* 16 wu: Balanced (v37, 2026-10-22; 24 wu in v28-36, 36 wu before) */
 #define VIDEO_OBJECT_DISTANCE_FAR (VIDEO_OBJECT_DISTANCE_COUNT - 1)   /* the last entry is 0 = the far clip */
 extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* world units: 12 16 24 36 55, then 0 (the far clip, shown FAR) */
 #define VIDEO_REFL_OFF 0
@@ -521,13 +521,13 @@ extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* worl
 #define VIDEO_REFL_LEVELS 4
 /* WALL REFLECTIONS stores one more value, appended so no saved index moves (HALOCFG v25): 4 = GLASS ONLY (the level's, objects' and vehicles' glass in
  * chrome, no wall shine). The menu steps the five in cost order (video_wall_order): OFF, GLASS ONLY, CHROME (1), TINTED CHROME (2), REAL MAP (3). Every
- * glass follows this row (the user, 2026-10-21: glass matters more than wall shine): video_wall_glass 0 tint only, 1 chrome, 2 the real map. */
+ * glass follows this row (2026-10-21: glass matters more than wall shine): video_wall_glass 0 tint only, 1 chrome, 2 the real map. */
 #define VIDEO_WALL_GLASS 4
 #define VIDEO_WALL_COUNT 5
 extern const uint8_t video_wall_order[VIDEO_WALL_COUNT];
 extern const uint8_t video_wall_glass[VIDEO_WALL_COUNT];
 extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own level (VIDEO_REFL_*): GLASS ONLY = OFF */
-/* OBJECT LIGHTING (#282, her order 2026-11-11: "There's not much frametime difference. We can get rid of the rest. ROOM becomes SIMPLE and MAX becomes FULL."): the menu is
+/* OBJECT LIGHTING (#282, 2026-11-11: "There's not much frametime difference. We can get rid of the rest. ROOM becomes SIMPLE and MAX becomes FULL."): the menu is
  * two choices, SIMPLE (stored 1, the old ROOM) and FULL (stored 3, the old MAX); Performance SIMPLE, Balanced, Fidelity and Xtreme FULL. The stored numbers keep their meaning,
  * so no HALOCFG step and an old save loads either way: menu_sanitize maps every retired value to the nearest kept one (video_lighting_kept): FIXED SUN (0) -> SIMPLE (no live
  * lamps, as SIMPLE), ROOM + LAMPS (2) and LAMPS (4) -> FULL (both ran the live lamps; FULL is ROOM + LAMPS without the wall cap). level.c only ever holds 1 or 3, so its
@@ -536,7 +536,7 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_LIGHTING_LIGHTMAP 1   /* SIMPLE (ROOM before). OpenCE: ambient + two coloured lights from the lightmap under the object (objlight.h) */
 #define VIDEO_LIGHTING_LIGHTS 2     /* the ordered tests' FULL threshold (ROOM + LAMPS until #282). Held only as VIDEO_LIGHTING_WEAPONS, which level.c runs as LIGHTMAP + weapon_world_on */
 #define VIDEO_LIGHTING_WEAPONS 2    /* ROOM + WEAPONS (#437): SIMPLE's objects and baked lamps, plus the muzzle and sword lights live on the walls */
-#define VIDEO_LIGHTING_LIGHTS_FULL 3   /* FULL (MAX, ROOM + ALL LAMPS before): LIGHTMAP + the placed objects' dynamic lights on models and on every wall in their radius, as OpenCE (dynlight.h; user ruling 2026-10-21; HALOCFG v26) */
+#define VIDEO_LIGHTING_LIGHTS_FULL 3   /* FULL (MAX, ROOM + ALL LAMPS before): LIGHTMAP + the placed objects' dynamic lights on models and on every wall in their radius, as OpenCE (dynlight.h; 2026-10-21; HALOCFG v26) */
 #define VIDEO_LIGHTING_LAMPS 4      /* RETIRED (LAMPS, 2026-11-10 .. #282: the live lights over a flat ambient): read as FULL */
 #define VIDEO_LIGHTING_COUNT 5
 #define VIDEO_LIGHTING_MENU 3       /* the choices the menu shows */
@@ -545,60 +545,60 @@ extern const uint8_t video_lighting_kept[VIDEO_LIGHTING_COUNT];   /* a stored va
 int video_lighting_pos(const video_t *v);   /* the menu position of the held value */
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
 #define VIDEO_AGE_OFF 0        /* AGE (video_t.age): 0 is off, 1..99 the setting (the CHEST MOTION row's slider); the default is 30 */
-#define VIDEO_AGE_DEFAULT 35   /* her word 2026-11-10: 35 (30 from 2026-11-04, 35 in v0.5.5 b1); a saved value stays as saved at every version, no HALOCFG step (a saved 30 keeps 30) */
+#define VIDEO_AGE_DEFAULT 35   /* 2026-11-10: 35 (30 from 2026-11-04, 35 in v0.5.5 b1); a saved value stays as saved at every version, no HALOCFG step (a saved 30 keeps 30) */
 #define VIDEO_AGE_MAX 99
 #define VIDEO_SHADOW_COUNT 17
-#define VIDEO_SHADOW_HIGH 16        /* REMOVED 2026-12-02 (her order: SHADOW MAP removed, F-SHADOW-MAP-REMOVE; a saved 16 loads as ROCKFORT LOW, video_shadow_kept). Was "SHADOW MAP HIGH" (her order 2026-11-30, F-SHADOW-ROUTE-B-HIGH): SHADOW MAP LOW plus the actors' self-shadow in cutscenes */
+#define VIDEO_SHADOW_HIGH 16        /* REMOVED 2026-12-02 (SHADOW MAP removed, F-SHADOW-MAP-REMOVE; a saved 16 loads as ROCKFORT LOW, video_shadow_kept). Was "SHADOW MAP HIGH" (2026-11-30, F-SHADOW-ROUTE-B-HIGH): SHADOW MAP LOW plus the actors' self-shadow in cutscenes */
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
-#define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_FOGGY_HILL   /* Balanced and RESTORE DEFAULTS: ROCKFORT LOW again (her order 2026-12-02, F-SHADOW-MAP-REMOVE: SHADOW MAP removed). Was SH4DOW MAP 2026-11-27 to 2026-12-01 (history tables pin VIDEO_SHADOW_MAP); FOGGY HILL (user 2026-10-23: "Set Foggy Hills as default Balanced shadow"); FAIRY in v37-38; FOGGY HILL = 16 + LIGHT LIMBS in v29-36, 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24 */
+#define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_FOGGY_HILL   /* Balanced and RESTORE DEFAULTS: ROCKFORT LOW again (2026-12-02, F-SHADOW-MAP-REMOVE: SHADOW MAP removed). Was SH4DOW MAP 2026-11-27 to 2026-12-01 (history tables pin VIDEO_SHADOW_MAP); FOGGY HILL (2026-10-23: "Set Foggy Hills as default Balanced shadow"); FAIRY in v37-38; FOGGY HILL = 16 + LIGHT LIMBS in v29-36, 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24 */
 #define VIDEO_SHADOW_VOLUME_8 6     /* "8 VOLUME": the Fidelity preset's */
 #define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME": the Xtreme preset's (index 5 in HALOCFG v23) */
 #define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": the Balanced preset's since HALOCFG v28 (appended as a test value, so no saved index moved) */
-#define VIDEO_SHADOW_SOFT_FULL 9    /* "16 + FULL LIMBS" (user 2026-10-21, appended: no saved index moved): the soft columns from the legs and forearms too; retired 2026-10-23,
+#define VIDEO_SHADOW_SOFT_FULL 9    /* "16 + FULL LIMBS" (2026-10-21, appended: no saved index moved): the soft columns from the legs and forearms too; retired 2026-10-23,
                                     * since 2026-10-24 the stored value of FOGGY HILL (HIGH) (VIDEO_SHADOW_FOGGY_HILL_HIGH; an older image reads it as FOGGY HILL) */
 #define VIDEO_SHADOW_SOFT_LIGHT 10  /* "16 + LIGHT LIMBS": the full limbs' columns follow the room's light (OpenCE's shadow vector) */
-#define VIDEO_SHADOW_WORLD_SERIES_LOW 11   /* DEPRECATED 2026-10-25 (user: only the colour one stays; menu_sanitize loads it as WORLD SERIES, video_shadow_kept). Was "WORLD SERIES (LOW)" (user 2026-10-22, appended: no saved index moved, no HALOCFG step): the characters' own posed low mesh as hard shadow volumes (shadow_mesh.h,
+#define VIDEO_SHADOW_WORLD_SERIES_LOW 11   /* DEPRECATED 2026-10-25 (user: only the colour one stays; menu_sanitize loads it as WORLD SERIES, video_shadow_kept). Was "WORLD SERIES (LOW)" (2026-10-22, appended: no saved index moved, no HALOCFG step): the characters' own posed low mesh as hard shadow volumes (shadow_mesh.h,
                                         * after John Brooks' World Series Baseball 2K2 character shadows), with the LIGHT LIMBS soft shading over it; vehicles keep their box */
-#define VIDEO_SHADOW_WORLD_SERIES 12   /* "WORLD SERIES" (user 2026-10-25: the only WORLD SERIES value left, "(COLOUR)" dropped from the label; its stored value never moved). Was "WORLD SERIES (COLOUR)", the stored value that was "(HIGH)" until 2026-10-23 (user 2026-10-22, appended, no HALOCFG step, in no preset): Brooks' two-volume tint on every
+#define VIDEO_SHADOW_WORLD_SERIES 12   /* "WORLD SERIES" (2026-10-25: the only WORLD SERIES value left, "(COLOUR)" dropped from the label; its stored value never moved). Was "WORLD SERIES (COLOUR)", the stored value that was "(HIGH)" until 2026-10-23 (2026-10-22, appended, no HALOCFG step, in no preset): Brooks' two-volume tint on every
                                                * receiver (64 B vertices: the floor's TA budget halves). Since 2026-10-23 it includes the vehicle volumes (a saved one loses nothing, it gains them) */
-#define VIDEO_SHADOW_MAP 13   /* REMOVED 2026-12-02 (her order, F-SHADOW-MAP-REMOVE: a saved 13 loads as ROCKFORT LOW, video_shadow_kept; no HALOCFG step). Was "SHADOW MAP LOW" / "SH4DOW MAP" 2026-11-27 (F-SHADOW-MAP): software floor shadow mapping, the stored value of the CALIBUR layer it replaced.
-                           * Was: "CALIBUR" (user 2026-10-25: CALIBUR (LOW) removed, the HIGH one is the only CALIBUR, "(HIGH)" dropped from the label; its stored value never moved). Was "CALIBUR (HIGH)" (user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both", appended: no saved index moved, no
+#define VIDEO_SHADOW_MAP 13   /* REMOVED 2026-12-02 (F-SHADOW-MAP-REMOVE: a saved 13 loads as ROCKFORT LOW, video_shadow_kept; no HALOCFG step). Was "SHADOW MAP LOW" / "SH4DOW MAP" 2026-11-27 (F-SHADOW-MAP): software floor shadow mapping, the stored value of the CALIBUR layer it replaced.
+                           * Was: "CALIBUR" (2026-10-25: CALIBUR (LOW) removed, the HIGH one is the only CALIBUR, "(HIGH)" dropped from the label; its stored value never moved). Was "CALIBUR (HIGH)" (2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both", appended: no saved index moved, no
                                         * HALOCFG step): CALIBUR (LOW) and the vehicles' own body outline as volumes too */
-#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14   /* DEPRECATED 2026-10-25 (loads as WORLD SERIES). Was "WORLD SERIES (HIGH)" (user 2026-10-23, appended): WORLD SERIES (LOW) and the vehicle volumes */
-#define VIDEO_SHADOW_YOKOSUKA 15   /* RETIRED 2026-11-27 (her order: CALIBUR and YOKOSUKA removed; a saved 15 loaded as SH4DOW MAP, since 2026-12-02 as ROCKFORT LOW, video_shadow_kept); was "YOKOSUKA" (her order 2026-11-03, appended: no saved index moved, no HALOCFG step, in no preset; an older image clamps it to 14 and reads WORLD SERIES) */
-/* Menu names (user 2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 16 VOLUME CALIBUR (HEDGEHOG (HIGH) until
+#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14   /* DEPRECATED 2026-10-25 (loads as WORLD SERIES). Was "WORLD SERIES (HIGH)" (2026-10-23, appended): WORLD SERIES (LOW) and the vehicle volumes */
+#define VIDEO_SHADOW_YOKOSUKA 15   /* RETIRED 2026-11-27 (CALIBUR and YOKOSUKA removed; a saved 15 loaded as SH4DOW MAP, since 2026-12-02 as ROCKFORT LOW, video_shadow_kept); was "YOKOSUKA" (2026-11-03, appended: no saved index moved, no HALOCFG step, in no preset; an older image clamps it to 14 and reads WORLD SERIES) */
+/* Menu names (2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 16 VOLUME CALIBUR (HEDGEHOG (HIGH) until
  * 2026-10-23), 16 + LIGHT LIMBS FOGGY HILL. 4 and 8 blobs, 4 and 8 VOLUME (HEDGEHOG (LOW) / (MED)), 16 + SOFT LIMBS and 16 + FULL LIMBS are DEPRECATED: kept in the
  * code and the tables, never offered by the menu; menu_sanitize moves a saved one to the value that replaced it (video_shadow_kept). */
 #define VIDEO_SHADOW_ITALIAN 3
 #define VIDEO_SHADOW_FAIRY VIDEO_SHADOW_CAST
-#define VIDEO_SHADOW_CALIBUR_LOW VIDEO_SHADOW_VOLUME   /* DEPRECATED 2026-10-25 (loads as CALIBUR, video_shadow_kept). Was "CALIBUR (LOW)" (user 2026-10-23: "Update Hedgehog to do the same as World Series ... Rename it CALIBUR ... ONE value"): HEDGEHOG (HIGH)'s stored value 7, now every
+#define VIDEO_SHADOW_CALIBUR_LOW VIDEO_SHADOW_VOLUME   /* DEPRECATED 2026-10-25 (loads as CALIBUR, video_shadow_kept). Was "CALIBUR (LOW)" (2026-10-23: "Update Hedgehog to do the same as World Series ... Rename it CALIBUR ... ONE value"): HEDGEHOG (HIGH)'s stored value 7, now every
                                                     * character's own body outline as the volume (clustered far mesh, shadow_mesh.h), our look (a darker shade than WORLD SERIES), no limb prisms */
 #define VIDEO_SHADOW_HEDGEHOG_LOW VIDEO_SHADOW_VOLUME_4   /* DEPRECATED 2026-10-23: HEDGEHOG (LOW) / (MED) are never offered; menu_sanitize loads them as CALIBUR (video_shadow_kept; 2026-10-25: the former CALIBUR (HIGH)) */
 #define VIDEO_SHADOW_HEDGEHOG_MED VIDEO_SHADOW_VOLUME_8
 #define VIDEO_SHADOW_FOGGY_HILL VIDEO_SHADOW_SOFT_LIGHT   /* "FOGGY HILL (LOW)" since 2026-10-24: a saved FOGGY HILL reads as it, no step */
-#define VIDEO_SHADOW_FOGGY_HILL_HIGH VIDEO_SHADOW_SOFT_FULL   /* "FOGGY HILL (HIGH)" (user 2026-10-24): LOW, and the nearest 4 characters' soft limb shade in gameplay */
+#define VIDEO_SHADOW_FOGGY_HILL_HIGH VIDEO_SHADOW_SOFT_FULL   /* "FOGGY HILL (HIGH)" (2026-10-24): LOW, and the nearest 4 characters' soft limb shade in gameplay */
 #define VIDEO_SHADOW_MENU 6   /* the values the menu steps through (video_shadow_order): OFF, CHAO, FAIRY, ROCKFORT LOW, ROCKFORT HIGH, WORLD SERIES (YOKOSUKA retired 2026-11-27; SHADOW MAP LOW / HIGH removed 2026-12-02).
-                              * Labels CHAO / ROCKFORT since 2026-11-03 (her call): the code keeps the ITALIAN / FOGGY_HILL identifiers */
+                              * Labels CHAO / ROCKFORT since 2026-11-03: the code keeps the ITALIAN / FOGGY_HILL identifiers */
 extern const uint8_t video_shadow_order[VIDEO_SHADOW_MENU];
 extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itself, a deprecated one -> its replacement (4 / 8 blobs ITALIAN, 4 / 8 VOLUME CALIBUR, SOFT / FULL LIMBS FOGGY HILL) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */
-/* N VOLUME: at most N heroes get the hard limb volumes (user ruling 2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
+/* N VOLUME: at most N heroes get the hard limb volumes (2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
 extern const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT];
 extern const uint8_t video_shadow_soft_actors[VIDEO_SHADOW_COUNT];   /* FOGGY HILL (HIGH) 4: the nearest characters' soft limb shade in gameplay too */
 extern const uint8_t video_shadow_layers[VIDEO_SHADOW_COUNT];   /* 1: the foot cones' extra light layers within half the cone range (FAIRY, both FOGGY HILL (LOW since 2026-10-26), CALIBUR, WORLD SERIES); ITALIAN and OFF 0 */
-/* 1: the Chief also gets a volume while seated in a vehicle (CALIBUR (HIGH), WORLD SERIES (HIGH) / (COLOUR), user 2026-10-23: both his volume and the vehicle's); 0: none while he rides.
- * Volume shadows are cutscenes only otherwise (user ruling 2026-10-21); gameplay keeps the round shadows. */
+/* 1: the Chief also gets a volume while seated in a vehicle (CALIBUR (HIGH), WORLD SERIES (HIGH) / (COLOUR), 2026-10-23: both his volume and the vehicle's); 0: none while he rides.
+ * Volume shadows are cutscenes only otherwise (2026-10-21); gameplay keeps the round shadows. */
 extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
 /* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2392-2406: the "16 CAST" value); 0: straight
- * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
+ * under the object (2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
 extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
-/* 1 (FAIRY, user 2026-10-22): the nearest 6 characters cast two foot cones each, set by the nearest light (level.c fairy_capture, shadow.h shadow_foot_quad);
+/* 1 (FAIRY, 2026-10-22): the nearest 6 characters cast two foot cones each, set by the nearest light (level.c fairy_capture, shadow.h shadow_foot_quad);
  * characters past the sixth cast none, vehicles keep their box. 2 (FOGGY HILL): the same cones for the nearest six, and the round blob for everything else
  * (shadow.h shadow_fairy_choice), on top of its soft limb shade (video_shadow_soft 3). */
 extern const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT];
 /* PVR modifier volumes (src/shadow_volume.h, the user's ruling 2 of docs/archive/graphics/CE_FIDELITY_PLAN.md): 0 none; 1 (4 / 8 VOLUME) the hero limb volumes of
- * the Chief, Keyes, Johnson; 2 (16 VOLUME) also every speaking cutscene character. Only heroes get volumes (user ruling 2026-10-21: the caster prism
+ * the Chief, Keyes, Johnson; 2 (16 VOLUME) also every speaking cutscene character. Only heroes get volumes (2026-10-21: the caster prism
  * read as a square); everyone else keeps the round shadow. Any value above 0 opens the opaque modifier list when a level starts (VRAM: level.c
  * level_pvr_start). */
 extern const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT];
@@ -607,7 +607,7 @@ extern const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT];
  * 2026-10-23): a character with no room, over the frame's triangle budget or too near the camera takes FAIRY's cones / the round blob. Only within shadow.h SHADOW_VOLUME_RANGE
  * of the camera. 0: none (CALIBUR, 3, was removed 2026-11-27). */
 extern const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT];
-/* 1 (WORLD SERIES (HIGH), WORLD SERIES (COLOUR); user 2026-10-23): a vehicle within shadow.h SHADOW_VOLUME_RANGE of the camera (measured from its hull) also casts its own
+/* 1 (WORLD SERIES (HIGH), WORLD SERIES (COLOUR); 2026-10-23): a vehicle within shadow.h SHADOW_VOLUME_RANGE of the camera (measured from its hull) also casts its own
  * clustered far mesh as a volume, in gameplay as well as in cutscenes and the viewer (level.c shadow_vehicle_of); a vehicle beyond it, or with no room, keeps its feathered box (always,
  * shadow.h SHADOW_VEHICLES). 0: the box only. */
 extern const uint8_t video_shadow_vehicles[VIDEO_SHADOW_COUNT];
@@ -618,27 +618,27 @@ extern const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT];
 #define VIDEO_AA_OFF 0   /* OpenCE's default: the Xbox drew without any */
 #define VIDEO_AA_2X 1
 #define VIDEO_AA_COUNT 2
-#define VIDEO_TF_OFF 0          /* TEXTURE FILTER (her order 2026-11-27): point sampled, mip bias 1.00 */
+#define VIDEO_TF_OFF 0          /* TEXTURE FILTER (2026-11-27): point sampled, mip bias 1.00 */
 #define VIDEO_TF_FAKE_AF 1      /* the default and every preset's: 0.75 on models, a slope bias on the world's chunks */
 #define VIDEO_TF_BILINEAR 2     /* bilinear + 0.75, as every image before it */
 #define VIDEO_TF_COUNT 3        /* the row's values */
 #define VIDEO_TF_PLAIN 3        /* the gallery's: no row, never saved, no bias (the viewer sets its own per pass) */
-/* #199 b5 v2 (her order 2026-11-09): FILTER AERIALS plays without 2X anti-aliasing (the 640 picture, the dot mask pixel-true), REC ROOM plays at 320x240 (the TV's own
+/* #199 b5 v2 (2026-11-09): FILTER AERIALS plays without 2X anti-aliasing (the 640 picture, the dot mask pixel-true), REC ROOM plays at 320x240 (the TV's own
  * 240 lines; the anti-aliasing as the player set it). The stored values never change: another filter gives the player's own back; old saves and the presets are untouched.
  * level.c level_pvr_start / pvr_mode_matches read these, so they apply at the next load; cutscenes and the gallery keep the stored resolution (level.c video_low). */
 static inline int video_res_locked(const video_t *v) { return v->crt_filter == VIDEO_CRT_GRAMPA; }   /* the RESOLUTION row greyed */
 static inline int video_res_effective(const video_t *v) { return video_res_locked(v) ? 0 : v->res_index; }   /* 0: 320x240 */
 static inline int video_aa_locked(const video_t *v) { return v->res_index == VIDEO_RES_WIDE || v->crt_filter == VIDEO_CRT_TV; }   /* the ANTI-ALIASING row greyed: 768x480, AERIALS */
-static inline int video_aa_on(const video_t *v) { (void)v; return 0; }   /* ANTI-ALIASING 2X removed (her order 2026-12-05, fill-bound: GPU screen 89.1 ms at 640x480 AA 2X): never on, any save */
+static inline int video_aa_on(const video_t *v) { (void)v; return 0; }   /* ANTI-ALIASING 2X removed (2026-12-05, fill-bound: GPU screen 89.1 ms at 640x480 AA 2X): never on, any save */
 #define VIDEO_REFLECTION_DISTANCE_COUNT 6
-#define VIDEO_REFLECTION_DISTANCE_DEFAULT 2   /* 12 wu: Balanced (v37, user 2026-10-22; 24 wu in v28-36, 9 wu in v25-27) */
+#define VIDEO_REFLECTION_DISTANCE_DEFAULT 2   /* 12 wu: Balanced (v37, 2026-10-22; 24 wu in v28-36, 9 wu in v25-27) */
 extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];   /* world units: 6 7.2 12 16 24 32 (index 1 was 9 before the settings diet) */
 
 /* Quality presets (DISPLAY tab, first row): one choice sets the resolution, anti-aliasing and every performance option. Widescreen and
  * the HUD margin are the player's display, not a quality level, and are left alone. The label reads CUSTOM whenever the options do not
  * match a preset exactly (changing one, or loading such a save); picking a preset, or RESTORE DEFAULTS (Balanced), sets them all. */
 #define VIDEO_PRESETS 4   /* the table's rows (settings.c migrates old saves through all four) */
-#define VIDEO_PRESETS_ACTIVE 3   /* PERFORMANCE, BALANCED and FIDELITY are the presets (her spec 2026-11-20: FIDELITY back above BALANCED; XTREME stays out, her 2026-11-12); the XTREME row stays in the table for settings_unpack's migration, which reads an old XTREME save as BALANCED */
+#define VIDEO_PRESETS_ACTIVE 3   /* PERFORMANCE, BALANCED and FIDELITY are the presets (2026-11-20: FIDELITY back above BALANCED; XTREME stays out, 2026-11-12); the XTREME row stays in the table for settings_unpack's migration, which reads an old XTREME save as BALANCED */
 #define VIDEO_PRESET_CUSTOM VIDEO_PRESETS
 #define VIDEO_PRESET_PERFORMANCE 0
 #define VIDEO_PRESET_DEFAULT 1   /* Balanced */
@@ -648,19 +648,19 @@ typedef struct { int res_index, draw_distance, object_detail, particles, flash_o
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
                  reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, texture_filter, eye_adapt;
 #if PVR_FX_SUBSET
-                 int fx_bloom_on, fx_rays_on, fx_lens_off, fx_normal, fx_diffraction;   /* BLOOM / GODRAYS: QUALITY knobs since her spec 2026-11-12 (OFF on Performance and, #333, Balanced; ON on the old Fidelity / Xtreme rows); fx_lens_off: VIGNETTE and GRAIN must be OFF too (Performance, #311: no full-screen layer at all) */
+                 int fx_bloom_on, fx_rays_on, fx_lens_off, fx_normal, fx_diffraction;   /* BLOOM / GODRAYS: QUALITY knobs since 2026-11-12 (OFF on Performance and, #333, Balanced; ON on the old Fidelity / Xtreme rows); fx_lens_off: VIGNETTE and GRAIN must be OFF too (Performance, #311: no full-screen layer at all) */
 #endif
                } video_preset_t;
 #if PVR_FX_SUBSET
 #define PVR_FX_PRESET(on) , on, on, !(on), 0, 0   /* a preset row's BLOOM / GODRAYS columns, and VIGNETTE / GRAIN held OFF where those are; NORMAL MAPS and DIFFRACTION OFF */
-#define PVR_FX_PRESET_QUIET , 0, 0, 0, 0, 0     /* #333 (her b6): BLOOM and GODRAYS OFF, VIGNETTE / GRAIN free (Balanced); NORMAL MAPS and DIFFRACTION OFF */
-#define PVR_FX_PRESET_FIDELITY , 1, 1, 0, 1, 1   /* Fidelity (her spec 2026-11-20): BLOOM ON as before, GODRAYS, NORMAL MAPS and DIFFRACTION ON */
+#define PVR_FX_PRESET_QUIET , 0, 0, 0, 0, 0     /* #333 (b6): BLOOM and GODRAYS OFF, VIGNETTE / GRAIN free (Balanced); NORMAL MAPS and DIFFRACTION OFF */
+#define PVR_FX_PRESET_FIDELITY , 1, 1, 0, 1, 1   /* Fidelity (2026-11-20): BLOOM ON as before, GODRAYS, NORMAL MAPS and DIFFRACTION ON */
 #else
 #define PVR_FX_PRESET(on)
 #define PVR_FX_PRESET_QUIET
 #define PVR_FX_PRESET_FIDELITY
 #endif
-/* The SHINE rows are gone (her spec 2026-11-12): WALL + GLASS SHINE LOW, VEHICLE SHINE CHROME YOURS, CHARACTER SHINE FINER at every preset but Performance, which keeps its own (OFF / OFF / the base visor). video_shine_lock (menu.c)
+/* The SHINE rows are gone (2026-11-12): WALL + GLASS SHINE LOW, VEHICLE SHINE CHROME YOURS, CHARACTER SHINE FINER at every preset but Performance, which keeps its own (OFF / OFF / the base visor). video_shine_lock (menu.c)
  * puts a loaded or changed video_t on the rule, menu_sanitize and settings_unpack call it: an old save with Xtreme's MAX reads the locked values, no version step, the saved bytes (VIDEO_MORE_AT + 6..8) keep being written. */
 #define VIDEO_SHINE_LOCK_WALL VIDEO_WALL_GLASS   /* LOW: shine on glass only */
 #define VIDEO_SHINE_LOCK_VEHICLE VIDEO_REFL_BASIC   /* CHROME, YOURS */
@@ -684,14 +684,14 @@ void video_firefight_profile(const video_t *saved, int rate60, video_t *out);
 #define DEBUG_INFO_TIERS 6   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS */
 
 /* The pause page (ui_widget_event_handler_functions.c :1523-1527: restart at checkpoint, restart level, return to main menu): rows RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS, SAVE, SAVE AND QUIT (#135: no MAIN MENU row, SAVE AND QUIT leaves). */
-#define PAUSE_ROWS 6   /* #135 (her order 2026-11-08): no MAIN MENU row, it only offered the settings SETTINGS already opens */
+#define PAUSE_ROWS 6   /* #135 (2026-11-08): no MAIN MENU row, it only offered the settings SETTINGS already opens */
 #define PAUSE_ROW_RESTART_LEVEL 2
 #define PAUSE_ROW_SETTINGS 3
 #define PAUSE_ROW_SAVE 4   /* #79: SAVE writes the VMU with the game paused (level.c resident_pause) */
 #define PAUSE_ROW_SAVE_QUIT 5
 typedef struct {
     menu_page_t page;
-    uint8_t run_active;  /* session only: the pause menu's SETTINGS pages are open over an OUTPOST / FIREFIGHT run (level.c firefight_overlay_frame): the MAIN MENU lists no VIDEO row then (her ask 2026-10-26) */
+    uint8_t run_active;  /* session only: the pause menu's SETTINGS pages are open over an OUTPOST / FIREFIGHT run (level.c firefight_overlay_frame): the MAIN MENU lists no VIDEO row then (2026-10-26) */
     uint8_t code_pos;    /* the title's DEBUG MODE code: steps matched so far (menu.c update) */
     uint32_t played;     /* RECORDINGS (src/theatre.h): a bit per row of the scenes seen, settings bytes 330-333 */
     int rec_row;         /* PAGE_RECORDINGS: the highlighted row */
@@ -713,7 +713,7 @@ typedef struct {
     char pause_save_result[64];     /* #79: the last SAVE row result line (level_save_message), cleared when the pause opens */
     uint8_t pause_save_failed;      /* the SAVE row's write failed: the result line in the warning colour (the line is in the player's language) */
     char video_notice[96];          /* VIDEO page: why XTREME was not applied (the save failed); cleared by the next press */
-    uint8_t pause_confirm;          /* #215 (her ask): the confirm card open for this pause row + 1 (RESTART CHECKPOINT, RESTART LEVEL, SAVE AND QUIT), 0 none */
+    uint8_t pause_confirm;          /* #215: the confirm card open for this pause row + 1 (RESTART CHECKPOINT, RESTART LEVEL, SAVE AND QUIT), 0 none */
     uint8_t pause_confirm_yes;      /* #215: YES lit; the card opens on NO */
     uint8_t pause_no_checkpoint;    /* #215: level.c resident_pause: SAVE AND QUIT would save nothing (no checkpoint yet) */
     uint8_t filter_pop;             /* #199 b5 v2 (Gouache's spec): the FILTER note card open for this value (VIDEO_CRT_TV / VIDEO_CRT_GRAMPA), 0 none; A / B, an arrow or MENU_FILTER_POP_MS close it */
@@ -726,7 +726,7 @@ typedef struct {
     char objective[160];             /* the current objective's text (the level sets it when the pause screen opens), empty: none. 160: a30's dia_* objectives run 100-139
                                       * characters (her a30b pause, 2026-11-02: cut at 95 after "> W"); every other map's are 73 or under */
     int level;                       /* level select: map.h index (OpenCE main.c:717 order), session only */
-    int start_section;               /* 0 on a release image (her 2026-11-03 order: START POINT row removed): the map's first section; a dev image's START POINT row (F-DEBUG-START-POINTS)
+    int start_section;               /* 0 on a release image (2026-11-03 order: START POINT row removed): the map's first section; a dev image's START POINT row (F-DEBUG-START-POINTS)
                                       * picks a10's section or a map's BSP start (map_start_count); main.c hands it to level_set_start_section, session only */
     controls_t controls;
     video_t video;
@@ -796,7 +796,7 @@ typedef struct {
     uint8_t load_error_back;          /* the pop-up's kind, MENU_POP_*: 0 the failed load, 1 F15.exec's hop (main.c: no title, B BACK, Gouache 11-04), 2.. a MULTIPLAYER failure (menu_mp_fail); menu_show_load_error sets 0 */
     char mp_name[MENU_MP_NAME_LEN + 1]; /* UI-09 CUSTOMISE NAME: up to 8 characters A-Z 0-9 and a hyphen in place 2 or 3, a 0 ends it; empty reads SPARTAN; HALOCFG bytes 335..342 (both ELFs keep it) */
     uint8_t mp_armour;                /* UI-09 CUSTOMISE, HALOCFG byte 334 as stored, kept by both ELFs: bits 0-5 ARMOUR (0 not set yet, else 1 + the OpenCE profile_color_table row 0..17,
-                                       * src/mp_colours.h), bits 6-7 SEX (her rule 11-05: MENU_MP_SEX_*, MULTIPLAYER's own; 0 in an older save: not set, the OUTPOST profile's) */
+                                       * src/mp_colours.h), bits 6-7 SEX (11-05: MENU_MP_SEX_*, MULTIPLAYER's own; 0 in an older save: not set, the OUTPOST profile's) */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
     uint32_t mp_lan_revision;   /* the LOCAL (LAN) list's change counter (src/net/menu_net.c): the title menu redraws only when menu_t changes, so a new row bumps it */
     int mp_allow_modem;   /* ALLOW MODEM (F-DC-HOST-BBA-LIST): 1 a BBA host takes dial-up players, then 4 players at most and no vehicles; 0 (default) broadband only; not saved */
@@ -827,7 +827,7 @@ typedef struct {
     uint8_t subtitles;                /* F-LANG-TABLE SUBTITLES: MENU_SUBS_*, HALOCFG byte 365 */
 } menu_t;
 int menu_shadow_blocked(const menu_t *m, int value);   /* OBJECT SHADOWS in a running game: 1 for a value across the volume bit (needs a load); the type is live */
-int menu_pause_locked(const menu_t *m, int row);   /* her order 2026-11-23: 1 for a VIDEO row that only takes effect at a load, in a running game (the pause menu): greyed, inert, one note (MENU_MAIN_ONLY_NOTE: set it from the main menu) */
+int menu_pause_locked(const menu_t *m, int row);   /* 2026-11-23: 1 for a VIDEO row that only takes effect at a load, in a running game (the pause menu): greyed, inert, one note (MENU_MAIN_ONLY_NOTE: set it from the main menu) */
 /* PAGE_OP_IMPORT: the 64 case-sensitive symbols on a grid of 8 columns x 8 rows (cell k is opsh_alphabet[k]); the stages */
 #define IMP_COLS 8
 #define IMP_ROWS 8
@@ -876,7 +876,7 @@ static inline unsigned menu_ff_bots_seated(const menu_t *m, uint8_t ids[OPS_SLOT
 }
 static inline unsigned menu_ff_players_max(const menu_t *m) { return 1u + menu_ff_bots_seated(m, NULL); }
 static inline unsigned menu_ff_players_of(const menu_t *m, unsigned stored) { const unsigned top = menu_ff_players_max(m); return stored > top ? top : stored; }
-#define MENU_FF_FREEPLAY_MASK 0xF03Fu   /* picks 0..5 and 12..15 stay free play too (her 2026-10-25 arenas; a contract plays the same piece, outpost_chain.h opc_pick_is_contract, but a custom run writes nothing to the chain); 6..11 are legacy contract-only rooms */
+#define MENU_FF_FREEPLAY_MASK 0xF03Fu   /* picks 0..5 and 12..15 stay free play too (2026-10-25 arenas; a contract plays the same piece, outpost_chain.h opc_pick_is_contract, but a custom run writes nothing to the chain); 6..11 are legacy contract-only rooms */
 /* FIREFIGHT's ARENA row: the picks the chosen side's host offers (one bit each, MENU_FF_ARENAS; none known: the flat PURGATORY and TERMINUS), and a choice kept inside them. */
 static inline unsigned menu_ff_arena_mask(const menu_t *m) {
     const unsigned mask = (m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_arenas[m->ff_side] : 0u) & MENU_FF_FREEPLAY_MASK;
@@ -891,8 +891,7 @@ static inline void menu_ff_arena_fit(menu_t *m) {
 }
 
 void menu_init(menu_t *menu);
-/* The MAIN MENU rows shown now. With a campaign running (m->campaign_active: the pause / main menu over it) OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY are not listed at all (her ruling
- * 2026-10-25: they drop the map in memory, so they belong to the title); CAMPAIGN (RESUME), SETTINGS, VIDEO, CONTROLS and CREDITS stay. From the title every row shows. menu_main_order stays the one
+/* The MAIN MENU rows shown now. With a campaign running (m->campaign_active: the pause / main menu over it) OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY are not listed at all ( * 2026-10-25: they drop the map in memory, so they belong to the title); CAMPAIGN (RESUME), SETTINGS, VIDEO, CONTROLS and CREDITS stay. From the title every row shows. menu_main_order stays the one
  * table of the order; main_row is a row of THIS list. */
 int menu_main_rows(const menu_t *menu);
 int menu_recording_rows(const menu_t *menu);          /* RECORDINGS: the rows listed (the LEGENDARY ending is absent until seen) */
@@ -924,13 +923,13 @@ unsigned menu_remap_settle(menu_t *menu, unsigned input);
 #define MENU_HELP_COLUMNS 48
 #define MENU_HELP_VISIBLE 10
 const char *menu_help_line(const char *text, char line[MENU_HELP_COLUMNS + 1]);
-/* LEVEL select: is this map selectable? Every map on both discs, always, for now (the user, 2026-10-22: dev: all ten available; later only what a save
+/* LEVEL select: is this map selectable? Every map on both discs, always, for now (2026-10-22: dev: all ten available; later only what a save
  * game has unlocked). The ONE place a save's unlocks plug in; a map on the other disc is still selectable (starting it asks for the disc: src/disc_prompt.c). */
 int menu_map_unlocked(unsigned map);
-/* DREAMCAST MAGIC's unlocks (user 2026-10-23: "once people unlock him, he and the song stay unlocked. Tie it to settings VMU save"): the hidden Halo 2
+/* DREAMCAST MAGIC's unlocks (2026-10-23: "once people unlock him, he and the song stay unlocked. Tie it to settings VMU save"): the hidden Halo 2
  * Chief found (the first A on his blank row) names his row on every later visit and adds the HALO 2 THEME track and the HALO 2: OLD MOMBASA backdrop. */
 #define MENU_UNLOCK_H2_CHIEF 1u
-/* The first start asks which control scheme the player has (user 2026-10-24: platform UI, not OpenCE). The answer is a by-content bit of the same byte 321, no version step: a save
+/* The first start asks which control scheme the player has (2026-10-24: platform UI, not OpenCE). The answer is a by-content bit of the same byte 321, no version step: a save
  * without the bit (or no save at all, or a 321 byte save) asks once, the answer sets it and the settings save. */
 #define MENU_FLAG_SCHEME_ASKED 2u
 /* SETTINGS > MASTER CHIEF: 0 the first model, 1 the alternate one (level_set_alt_chief). Bit 2 of the same byte 321, no version step; offered and honoured only
@@ -945,7 +944,7 @@ int menu_map_unlocked(unsigned map);
 #define MENU_UNLOCK_MASK 31u    /* byte 321 bits 0-4: the unlocks and flags above; bits 5-7 hold RUMBLE STRENGTH (settings.c) */
 #define MENU_RUMBLE_SHIFT 5
 #define RUMBLE_STRENGTH_STEPS 7
-#define RUMBLE_STRENGTH_DEFAULT 3   /* 75 % (her ruling 2026-10-29; was 100 %, the tuned level, index 4) */
+#define RUMBLE_STRENGTH_DEFAULT 3   /* 75 % (2026-10-29; was 100 %, the tuned level, index 4) */
 int menu_rumble_percent(int index);                   /* 0 OFF, 25, 50, 75, 100, 125, 150; an index out of range reads the default, 75 */
 int menu_settings_rows(const menu_t *m);              /* SETTINGS_ROWS, or SETTINGS_ROWS_MAX when the MASTER CHIEF row is offered */
 int menu_settings_row_id(const menu_t *m, int row);   /* the SROW_* id of a SETTINGS row */
@@ -966,7 +965,7 @@ unsigned menu_key_input(const controls_input_t *in);
  * gets no input (menu_update swallows every press but those). NULL or empty text shows nothing. */
 void menu_show_load_error(menu_t *m, const char *text);
 #if defined(DCE_DISC_GATE) && DCE_DISC_GATE
-/* DISC GATE (GD-ROM images only, Makefile DISC_GATE): the one pop-up of every disc prompt the menu asks for (her words 2026-12-04, generic): no title, B BACK only (A does not
+/* DISC GATE (GD-ROM images only, Makefile DISC_GATE): the one pop-up of every disc prompt the menu asks for (2026-12-04, generic): no title, B BACK only (A does not
  * close it: the caller passes B alone), kind MENU_POP_DISC drawn as the hop card. menu_disc_gate: main.c's modal for a network JOIN (the match maps'
  * disc, disc_prompt.h disc_gate_run with the menu drawing): 1 the disc reads, 0 B. Set by main.c; NULL in a host test. */
 void menu_disc_popup(menu_t *m, unsigned disc);
@@ -987,15 +986,15 @@ enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_S
  * (strings.xml join_game_mode); HEAD-TO-HEAD (IP) ADAPTs its SERVER ADDRESS page; FIND MATCH is the signed directory (PAGE_MP_BROWSER, and a listed host). */
 #define PAGE_MP_HUB ((menu_page_t)(PAGE_DEBUG + 9))
 #define PAGE_MP_KIND ((menu_page_t)(PAGE_DEBUG + 10))
-/* F-MP-CONSOLE-LIST (Gouache FINAL, her 2026-11-23): the hub rows are ids; FIND MATCH is the crossplay list (Chupathingy's public list, joined by the native session: tracker row F-MP-CONSOLE-LIST) (PAGE_MP_KIND with native admission on: JOIN, HOST) and shows only
- * in a crossplay image (DCE_OPENCE; her 11-05 rule: hidden, no faint row, like the old PC CROSSPLAY row). CONSOLE LIST is the signed console list (PAGE_MP_KIND, native off: ONLINE SETUP,
+/* F-MP-CONSOLE-LIST (Gouache FINAL, 2026-11-23): the hub rows are ids; FIND MATCH is the crossplay list (Chupathingy's public list, joined by the native session: tracker row F-MP-CONSOLE-LIST) (PAGE_MP_KIND with native admission on: JOIN, HOST) and shows only
+ * in a crossplay image (DCE_OPENCE; 11-05 rule: hidden, no faint row, like the old PC CROSSPLAY row). CONSOLE LIST is the signed console list (PAGE_MP_KIND, native off: ONLINE SETUP,
  * JOIN, HOST); ONLINE SETUP is its first row, no longer a hub row. mp_hub_row holds an id; menu_mp_hub_shown says which ids are on screen. */
 enum { MP_HUB_OFFLINE, MP_HUB_ONLINE, MP_HUB_FIND, MP_HUB_CONSOLE, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM,
        MP_HUB_OPTIONS, MP_HUB_ROWS };   /* her new MULTIPLAYER menu 2026-11-30: PLAY ONLINE is the one online row (CROSSPLAY ON -> the FIND MATCH list, OFF -> the CONSOLE LIST); FIND and CONSOLE stay as ids the PLAY ONLINE page opens, never on the hub */   /* OFFLINE (BOTS) first (the cursor's first stop, Gouache 11-05); a hairline between HEAD-TO-HEAD (IP) and CUSTOMISE */
 static inline int menu_mp_hub_shown(int id) {
     return id != MP_HUB_FIND && id != MP_HUB_CONSOLE;
 }
-/* PLAY ONLINE (her 2026-11-30): CROSSPLAY ON / OFF (remembered: the saved MENU_XPLAY_FIND bit; a build without the Chupathingy list has no row) and GO ONLINE, nothing else.
+/* PLAY ONLINE (2026-11-30): CROSSPLAY ON / OFF (remembered: the saved MENU_XPLAY_FIND bit; a build without the Chupathingy list has no row) and GO ONLINE, nothing else.
  * GO ONLINE opens what FIND MATCH (ON) or CONSOLE LIST (OFF) opened before. */
 #define PAGE_MP_ONLINE ((menu_page_t)(PAGE_DEBUG + 16))
 /* A room of more than MP_BIG_ROOM players asks first (PROCEED / BACK, the cursor on BACK): the Dreamcast's recommended most. */
@@ -1050,7 +1049,7 @@ enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* GAME OPTIONS (UI-12, docs/archive/ui/MP_OPTIONS_TREE.md): the hub (MODE, PLAYERS, ITEMS, INDICATORS, DREAMCAST, RESTORE DEFAULTS) and the page a hub row opens. PAGE_DEBUG + 6 is EXTRAS. */
 #define PAGE_MP_OPT ((menu_page_t)(PAGE_DEBUG + 7))
 #define PAGE_MP_OPTP ((menu_page_t)(PAGE_DEBUG + 8))
-enum { MP_CUSTOM_NAME, MP_CUSTOM_COLOUR, MP_CUSTOM_SEX, MP_CUSTOM_DONE, MP_CUSTOM_ROWS };   /* her words 11-04: NAME, COLOUR, SEX */
+enum { MP_CUSTOM_NAME, MP_CUSTOM_COLOUR, MP_CUSTOM_SEX, MP_CUSTOM_DONE, MP_CUSTOM_ROWS };   /* 11-04: NAME, COLOUR, SEX */
 #define MENU_MP_ARMOURS 18   /* OpenCE profile_color_table rows (src/mp_colours.h MP_PROFILE_COLOURS; main.c asserts it) */
 #define MENU_MP_ARMOUR_BITS 63u
 enum { MENU_MP_SEX_UNSET, MENU_MP_SEX_MALE, MENU_MP_SEX_FEMALE };   /* mp_armour >> 6 (3 reads as MALE) */
@@ -1107,7 +1106,7 @@ static inline int menu_mp_lan_xplay(const menu_t *m) { return menu_mp_crossplay_
 #else /* POC-ONLY BASELINE */
 static inline int menu_mp_lan_xplay(const menu_t *m) { return m->mp_crossplay & MENU_XPLAY_LAN ? MENU_LAN_PC : MENU_LAN_NONE; }
 #endif /* POC-ONLY END */
-/* F-DC-HOST-BBA-LIST (her 2026-11-23): a console on a phone line HOSTS one-on-one only (Slayer to 10, no bots, no vehicles); a BBA host may ALLOW MODEM, then 4 players at most and no
+/* F-DC-HOST-BBA-LIST (2026-11-23): a console on a phone line HOSTS one-on-one only (Slayer to 10, no bots, no vehicles); a BBA host may ALLOW MODEM, then 4 players at most and no
  * vehicles. The link is the one the menus hold (F-NET-CONNECT-FIRST), so the row reads it the moment SET UP MATCH opens. */
 #define MP_MODEM_HOST_SCORE 10   /* kills: the phone line's match */
 static inline int menu_mp_modem_host(const menu_t *m) { return m->mp_kind != MP_KIND_OFFLINE && m->mp_net.link == NET_LINK_MODEM; }
@@ -1131,7 +1130,7 @@ const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL
 const menu_xp_roster_t *menu_xp_roster(void) MENU_NET_OPTIONAL;
 int menu_xp_host_tag(void) MENU_NET_OPTIONAL;   /* the joined game's host tag: 0 none (the list did not say), 1 DEDICATED SERVER, 2 PLAYER HOSTED (menu_native_details.h) */
 int menu_xp_row_host_tag(unsigned row) MENU_NET_OPTIONAL;   /* #493: the JOIN list's selected row (0-based on the page): MENU_HOST_TAG_*, the details pane's first line */
-const char *menu_net_room_name(void) MENU_NET_OPTIONAL;   /* her 12-03: the joined room's name (list / LAN / address), NULL when none */
+const char *menu_net_room_name(void) MENU_NET_OPTIONAL;   /* 12-03: the joined room's name (list / LAN / address), NULL when none */
 int menu_directory_join(menu_t *m, unsigned row) MENU_NET_OPTIONAL;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 int menu_directory_page(menu_t *m, int delta) MENU_NET_OPTIONAL;
@@ -1168,7 +1167,7 @@ int menu_net_connecting(void) MENU_NET_OPTIONAL;   /* F-NET-STARTING-REFUSAL: th
 #undef MENU_NET_OPTIONAL
 uint32_t menu_mp_join_ip(const menu_t *m);              /* the typed address (a << 24 | ...), 0 when it is not one a host can have */
 uint16_t menu_mp_join_port(const menu_t *m);            /* the typed port, 0 when none */
-/* Her rule 11-05: every MULTIPLAYER failure is a pop-up with the plain reason (Gouache's box and words, docs/archive/ui/MP_OPTIONS_TREE.md "MULTIPLAYER failure
+/* 11-05: every MULTIPLAYER failure is a pop-up with the plain reason (Gouache's box and words, docs/archive/ui/MP_OPTIONS_TREE.md "MULTIPLAYER failure
  * pop-ups"; Parity checks each is true to its cause), never a silent return; the serial row the link / session prints stays. menu_mp_fail shows one: the
  * reason's title (MENU_POP_*) in load_error_back, its words in load_error. Returns the menu tick (MENU_MOVE) for the press that caused it. */
 enum { MP_FAIL_ADDRESS, MP_FAIL_PORT, MP_FAIL_CLOSING_JOIN, MP_FAIL_CLOSING_HOST, MP_FAIL_NO_LINK, MP_FAIL_DHCP, MP_FAIL_DIALTONE, MP_FAIL_CARRIER, MP_FAIL_LOGIN,
@@ -1188,7 +1187,7 @@ static inline int menu_mp_score_default(int type) { return mp_type_score_default
 static inline int menu_mp_net_rules(const menu_t *m) {
     return m->mp_type >= 0 && m->mp_map >= 0 && m->mp_map < MENU_MP_NET_MAPS && net_game_valid((unsigned)m->mp_type, (unsigned)mp_type_score_value(m->mp_type, m->mp_score));
 }
-/* A match's pause page (her b3 note 7): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3803-3806, 8268-8293 ui\shell\multiplayer_game\pause_game\1p_pause_game) and
+/* A match's pause page (b3 note 7): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3803-3806, 8268-8293 ui\shell\multiplayer_game\pause_game\1p_pause_game) and
  * only its player's input is cleared (game/player_control.c:611-626, :655-659). No checkpoint, no level restart, no main menu: CARNAGE REPORT (launch 18, F15.e), RESUME GAME (2), SETTINGS, QUIT MATCH (4). */
 enum { MP_PAUSE_CARNAGE, MP_PAUSE_RESUME, MP_PAUSE_SETTINGS, MP_PAUSE_QUIT, MP_PAUSE_ROWS, MP_PAUSE_LAUNCH_CARNAGE = 18 };
 #endif

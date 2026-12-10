@@ -1,6 +1,6 @@
 """MULTIPLAYER Halo 2 map data (docs/archive/multiplayer/MP_PORT_PLAN.md S4b; tracker F15): a Halo 2 multiplayer scenario's netgame rows as the same mpgame.bin v1
-export_netgame.py writes for a CE map, read by src/mp_netgame.h. Halo: DCE DEPARTURE (her pick: MIDSHIP hosted in a CE multiplayer folder); OpenCE has no
-Halo 2 anything, so the rows are decoded from her disc's data and the RULES that read them stay OpenCE's (game/game_engine.c:3670 match_game_type,
+export_netgame.py writes for a CE map, read by src/mp_netgame.h. Halo: DCE DEPARTURE (MIDSHIP hosted in a CE multiplayer folder); OpenCE has no
+Halo 2 anything, so the rows are decoded from retail disc's data and the RULES that read them stay OpenCE's (game/game_engine.c:3670 match_game_type,
 :7524 game_engine_get_starting_location_rating).
 
 Halo 2 Xbox scnr layout (cache version 8), decoded 2026-11-03 from midship.map (HALO2_DECOMP clone, branch dce-notes, docs/dce_notes/h2_mp_netgame.md):

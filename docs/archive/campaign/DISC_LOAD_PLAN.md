@@ -1,6 +1,6 @@
 # Disc load plan (pack map data for fast GD-ROM reads)
 
-Status: research done 2026-10-22 (session dc-halo-47), reviewed by the lead (dc-halo-3d). D0 + D1 coded 2026-10-22 (host tested, KOS built, NOT booted; the speed gain is UNVERIFIED until the user's LOADTIME rows). D2 (load-order sort file) coded 2026-10-22, host tested, NOT booted, same caveat. D3 waits for those rows; D6's dead files can go any time.
+Status: research done 2026-10-22 (session dc-halo-47), reviewed by the lead (dc-halo-3d). D0 + D1 coded 2026-10-22 (host tested, KOS built, NOT booted; the speed gain is UNVERIFIED until the maintainer's LOADTIME rows). D2 (load-order sort file) coded 2026-10-22, host tested, NOT booted, same caveat. D3 waits for those rows; D6's dead files can go any time.
 
 ## What OpenCE does (source: `<OpenCE checkout>`)
 
@@ -37,7 +37,7 @@ Per map: 61-174 files, 44-105 MB (streams 0-37 MB of that). Largest single whole
 
 Each step is a Dreamcast I/O adaptation; none changes gameplay, saves or `package_id`. Each keeps loose files working.
 
-### D0. Measure (needs the user's boot) - coded 2026-10-22
+### D0. Measure (needs boot) - coded 2026-10-22
 
 - Extend LOADTIME: one row per phase total for textures, models, anims, sfx clips, tags.pak / hud_sprites, campaign-start files; count CD reads (wrap `fread` / `fs_read` calls: count + bytes). Keep `progress()` time separate from file time.
 - Ask the user for a10a -> a10b and a death reload, before and after each step. No gain is claimed without these rows.
@@ -109,7 +109,7 @@ UNVERIFIED: the gain. It follows the D0/D1 caveat (seek time on a real GD-ROM / 
 
 ### CD-R fit (2026-10-26): both release discs under an 80-minute CD-R
 
-Her decision: each disc of the two-disc split (`tools/stage_discs.py`, the launcher's GD-ROM mode) burns to an 80-minute CD-R, with 3 % free.
+: each disc of the two-disc split (`tools/stage_discs.py`, the launcher's GD-ROM mode) burns to an 80-minute CD-R, with 3 % free.
 The single image (Emulator, GDemu: `assets_build/disc`) is not split and keeps every file.
 
 **How it is counted.** `stage_discs.disc_sectors` copies mkdcdisc's own count (`third_party/mkdcdisc`: `disc_layout.hpp` CD_80MIN_SECTORS = 360,000,
@@ -155,9 +155,9 @@ On disc 2, the OUTPOST pages that use UNDER COVER OF NIGHT play the title theme 
 
 **Open.** Disc 2 has about 4,600 sectors (9 MiB) to spare before the 3 % line, and 15,400 (30 MiB) before the CD-R limit. The four DISCOGRAPHY songs that
 replace today's three (76 MiB) must stay under about 85 MiB together, or a song moves to disc 1 (about 21,000 sectors free there). Another option is a lower
-`tools/import-discography.py --rate`, which is her call.
+`tools/import-discography.py --rate`, which is .
 
-**Her OUTPOST songs (2026-10-27).** Svet Sinteze and AnniH8tion left (26,804 sectors on disc 2); her four songs came at 22050 Hz (`tools/assets/outpost_music.py`,
+**Her OUTPOST songs (2026-10-27).** Svet Sinteze and AnniH8tion left (26,804 sectors on disc 2); original four songs came at 22050 Hz (`tools/assets/outpost_music.py`,
 docs/archive/audio/AUDIO.md "OUTPOST songs and FIREFIGHT's fight music"): A ROOM WITH A DOOR and THE LONG WATCH on both discs, the two fight songs on disc 2, and the fight copies in
 one `ffmusic/` folder per disc instead of 9,975,072 bytes in each host map. Measured with `stage_discs.plan` on the staged folder of 2026-10-27 (story_art.pak not in it):
 disc 1 335,336 -> 341,886 sectors, disc 2 345,914 -> 344,570 (limit 349,200). At 32000 Hz the four would not fit disc 2.

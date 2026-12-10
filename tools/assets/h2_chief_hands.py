@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Halo 2 Chief's hands for DREAMCAST MAGIC and for playing as him (the user's review, 2026-10-24): the fingers baked into his grip, rigid on the hand.
+"""The Halo 2 Chief's hands for DREAMCAST MAGIC and for playing as him (the maintainer's review, 2026-10-24): the fingers baked into his grip, rigid on the hand.
 
 Why a bake. Halo 2 skins the middle, ring AND pinky fingers to ONE chain (ring1 -> ring2: there is no pinky or middle bone). Posing that chain (her AIM grip:
 ring1 85 degrees, ring2 72) turns all three fingers about the RING finger's knuckles; the pinky sits 1-2 cm across the palm and splays about 20 degrees, so it
@@ -8,13 +8,13 @@ all. So the grip is baked once into the bind mesh and every finger bone folds in
   - the index and thumb chains (one finger each) keep Halo's own linear blend skinning;
   - the ring chain is split into its three fingers by connectivity (vertices > 0.5 on the chain); each finger turns by the chain's rotations turned onto its
     own direction, about its own root (its lowest core ring) and its own middle joint (the centre of its ring1 0.5 / ring2 0.5 ring), rotations blended by
-    Halo's weights (a position blend pinched the joints: her picks, top-level verts 448 / 470);
+    Halo's weights (a position blend pinched the joints: , top-level verts 448 / 470);
   - a hand-weighted vertex on the finger past its root ramps into the turn over FINGER_RAMP (the pinky's base row is hand 0.8 in Halo); one on the palm
     side keeps SEAM_SHARE of its weight (Halo: all of it; it collapsed the palm edge's thin triangles into slivers);
   - CURL: the share of her AIM grip's chain curl (the full curl drove the fingertips through the palm: "something is inside here").
 Result (finger triangles, both hands): worst stretch 1.97x on the top level, 2.25x on level 4; level 3 and below have no finger bones (mitts).
 
-Hands per tier (her picks 2026-10-24): every tier keeps a Halo 2 hand of the game's own (no decimation): the top level's on HIGH, level 4's on level 4
+Hands per tier (2026-10-24): every tier keeps a Halo 2 hand of the game's own (no decimation): the top level's on HIGH, level 4's on level 4
 ("medium hand good") and on the Balanced cut (transplant_hands), level 3's mitts on the low.
 
   grip(level, names, W2, A)      -> the level with gripped positions / normals, finger bones folded into the hands
@@ -200,7 +200,7 @@ def hand_share(level: dict, names) -> np.ndarray:
 
 
 def transplant_hands(dst: dict, src: dict, names) -> dict:
-    """dst with its hand triangles (every corner hand / finger skinned > HAND_SHARE) replaced by src's (her pick: a game hand on every tier). Both levels in the
+    """dst with its hand triangles (every corner hand / finger skinned > HAND_SHARE) replaced by src's (a game hand on every tier). Both levels in the
     same bind pose and per-vertex layout (positions, normals, uvs, bones, weights; triangles, materials). The wrist seam is welded by position (open edges
     0 before and 0 after on level 4 and the Balanced cut) and lies under the gauntlet cuff."""
     hd, hs = hand_share(dst, names), hand_share(src, names)

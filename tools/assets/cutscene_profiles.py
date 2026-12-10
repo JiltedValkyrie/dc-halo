@@ -25,12 +25,12 @@ Schema 3 placement fields (Dreamcast departures the user asks for; OpenCE has ne
 cutscene_hidden (actors and placements): true = 'Hide in cutscene'. The object still exists (it moves, speaks, carries what is
   attached to it, collides in gameplay) but a cutscene never draws it, and a model nothing visible uses loads no texture or card
   there (src/level.c cinema_invisible). Gameplay draws a placement as before. OpenCE draws every object (render_objects.c
-  render_object_list): a Dreamcast VRAM / fill departure the user picks. Baked as cinematics.bin OP_HIDE (actors) and .pl byte
+  render_object_list): a Dreamcast VRAM / fill departure . Baked as cinematics.bin OP_HIDE (actors) and .pl byte
   29 bit 4 (placements).
 
 draw_off (placements only): true = 'Draw: off (still in game)'. The object is still loaded and stays in the game (collision, door / device state, script create /
   destroy / alive) but gameplay never draws it. Cutscenes ignore it (a cinematic keeps its own budget). OpenCE draws every object (render_objects.c
-  render_object_list): a Dreamcast draw-cost departure the user picks. Baked as .pl byte 29 bit 6 (src/level.c PL_NO_DRAW).
+  render_object_list): a Dreamcast draw-cost departure . Baked as .pl byte 29 bit 6 (src/level.c PL_NO_DRAW).
 
 hero (actors only): 'on' | 'off' (absent = the rules): the 'Hero shadow' checkbox. The WORLD SERIES / CALIBUR / HIGH shadow volumes go to the hero list
   (the Chief, Keyes, Johnson, the speaking pilot, engineer and crew: src/shadow.c shadow_character_class); 'on' puts this actor on it (a hostile
@@ -226,7 +226,7 @@ def normalize_hero(value) -> str | None:
     raise ValueError(f"unknown hero {value!r}")
 
 
-# #299 (Halo: DCE DEPARTURE, her ask: OpenCE object_lights.c picks the lights of an object by distance and brightness only): a placement that owns a light may keep that light
+# #299 (Halo: DCE DEPARTURE,: OpenCE object_lights.c picks the lights of an object by distance and brightness only): a placement that owns a light may keep that light
 # off one class of thing. The profile row's `light_mask` lists the classes the light does NOT affect; absent = every class (the default, nothing changes). Bit values =
 # src/dynlight.h DYNLIGHT_CLASS_*, written into bits 8..15 of the light's flags in bsp/<name>.dyl (tools/assets/export_dynamic_lights.py).
 LIGHT_CLASSES = ("characters", "vehicles", "scenery", "pickups", "level")
@@ -2151,10 +2151,10 @@ def load_selected_build_profile(assets: Path | None = None, project_dir: Path | 
     return ProfileStore(root, read_only=True, project_dir=pdir).build_profile()
 
 
-# ACTORS ARE NEVER REMOVED BY A PIN (her ruling 2026-11-04 "keep the spawns", 1:1 gameplay): in a non-a10 map's pin every spawn row and every biped / vehicle placement row loses its
+# ACTORS ARE NEVER REMOVED BY A PIN (2026-11-04 "keep the spawns", 1:1 gameplay): in a non-a10 map's pin every spawn row and every biped / vehicle placement row loses its
 # `disabled` flag before the bake. Scenery, light fixtures, LOD, cutscene-hidden, offsets, cull, halo and Card rows apply as saved. (a10 has its own pin and path.)
 ACTOR_PLACEMENT_KINDS = ("biped", "vehicle")
-# The one exception (her ruling 2026-11-20, F-A30A-POD-HIDE: the crashed pod and the three dead marines in it cost frame rate at the a30 start; her 2026-11-22 save also took the pilot out
+# The one exception (2026-11-20, F-A30A-POD-HIDE: the crashed pod and the three dead marines in it cost frame rate at the a30 start; 2026-11-22 save also took the pilot out
 # of it, Recommended Settings ship it): a30's `pilot_intro` and `dead_marine_1..3` rows keep their `disabled` flag, and convert_campaign.build_bodies leaves those four out of
 # campaign/bodies.bin (a pilot left in would hang at the removed pod's driver marker). Named rows of one map only: every other map and every other row is as before.
 HIDDEN_BODY_NAMES = {"a30": ("pilot_intro", "dead_marine_1", "dead_marine_2", "dead_marine_3")}

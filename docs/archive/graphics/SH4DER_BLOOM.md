@@ -1,8 +1,8 @@
 # SH4DER-CORE bloom and the blade's colour
 
-**Status:** 2026-10-26. She approved the storyboard ("okay try that"). The library is committed (8389048). The engine hook (level.c: the ramp, MAX WHITE's structured white, the bloom draw) is applied in the shared tree with the gallery work, and goes into her next test images (gallery.cdi, b3). Not booted yet.
+**Status:** 2026-10-26. maintainers approved the storyboard ("okay try that"). The library is committed (8389048). The engine hook (level.c: the ramp, MAX WHITE's structured white, the bloom draw) is applied in the shared tree with the gallery work, and goes into her next test images (gallery.cdi, b3). Not booted yet.
 
-## Her asks
+##
 
 1. The energy sword glow is brighter, with way more at the top, like a bloom, from the tubes and the feather.
 2. On gallery.cdi the sword is just plain white.
@@ -18,8 +18,8 @@ Storyboard: [docs/images/sh4der_bloom_storyboard.png](../../images/sh4der_bloom_
   - Its CORE is the same hue at saturation ×0.25: (0.91, 0.97, 1.00), saturation 0.09.
   - A vertex takes mix(EDGE, CORE, k²) × k, where k is the blade intensity. Dim parts read saturated blue, tube peaks read white-hot, and the tube and blocker structure stays.
 - **Departures.**
-  - "Brighter, way more at the top" is a tuning departure on her ask.
-  - The exact per-texel pattern is not reproduced (no texture, her ruling); the two-stop ramp stands for it.
+  - "Brighter, way more at the top" is a tuning departure on .
+  - The exact per-texel pattern is not reproduced (no texture); the two-stop ramp stands for it.
 
 ## Why the sword was plain white on gallery.cdi
 

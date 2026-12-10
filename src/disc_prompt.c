@@ -1,5 +1,5 @@
 /* INSERT DISC N: the Dreamcast side of the disc swap (src/disc_swap.h; docs/archive/campaign/MAPS.md "Two discs"). OpenCE has no disc swap (the Xbox game is one DVD): a
- * Dreamcast adaptation, the user's requirement: all ten maps are selectable on both discs, and starting a map that is on the other disc asks for it.
+ * Dreamcast adaptation, port requirement: all ten maps are selectable on both discs, and starting a map that is on the other disc asks for it.
  *
  * The prompt is the loading screen (loading_show: the same art and font as every other wait, see loading.c) with the map's title as its title (G7), the line "INSERT DISC N",
  * and the hint line. The menu scene and the title music are NOT kept alive: the music is read from /cd/music.dat, which the swap breaks
@@ -73,7 +73,7 @@ static int cancel(void *user) {
 
 static void prompt_draw(const char *title, unsigned disc, int wrong) {   /* the map's prompt and F15.exec's file prompt */
     char stage[24];
-    (void)wrong;   /* her rule 2026-12-04: the prompt never tells the player the disc in the drive is wrong; it asks again, same words */
+    (void)wrong;   /* 2026-12-04: the prompt never tells the player the disc in the drive is wrong; it asks again, same words */
     snprintf(stage, sizeof(stage), "INSERT DISC %u", disc);
     loading_set_banner("B: BACK TO MENU");
     loading_title(title);   /* G7 (Gouache 11-03): the screen's title is the level asked for, its name not repeated under it */
@@ -141,7 +141,7 @@ int disc_prompt_file(const char *path, unsigned disc, const char *title) {
     return prompt_run(&ask, 0);
 }
 
-/* #461 (her b17 boot 2026-11-21, real hardware, GDEMU): after SAVE AND QUIT every /cd open failed (music.dat, dossier_fonts.pak, campaign/b40.dccp), RAM and VRAM were
+/* #461 (b17 boot 2026-11-21, real hardware, GDEMU): after SAVE AND QUIT every /cd open failed (music.dat, dossier_fonts.pak, campaign/b40.dccp), RAM and VRAM were
  * fine (10 MB free), and a later fs_open of /cd/MP.BIN worked. KOS fs_iso9660.c iso_open answers ENODEV when init_percd fails and ENOENT when the root it holds is stale;
  * percd_done goes false on its own when the vblank handler sees the drive report OPEN / NO_DISC (iso_vblank) and a failed init_percd leaves the filesystem unread until
  * the next iso_reset. Nothing in the port reset it after a quit (the b15 boot did the same quit three times without the failure, so the trigger is the drive's state, not
@@ -149,7 +149,7 @@ int disc_prompt_file(const char *path, unsigned disc, const char *title) {
  * DISC_HEAL_TRIES times 500 ms apart. 1: /cd reads. Healthy case: one open + one read that pulls one 2 KB sector through the KOS block cache (not free: ESTIMATE under 1 ms on a
  * real drive, unmeasured), no row. Like disc_prompt_ensure it wants NO /cd file open: iso_reset breaks every open /cd fd and aborts the CD stream, so it runs only where nothing is
  * (main.c after a level that is NOT left resident: the title audio starts after it; level.c before a level start: the menu music and the previous level are shut down). */
-#define DISC_HEAL_TRIES 12   /* x 500 ms: her b17 failures lasted seconds (music, fonts, package, a few seconds apart), so the window is 6 s in the worst case, only on the failure path */
+#define DISC_HEAL_TRIES 12   /* x 500 ms: b17 failures lasted seconds (music, fonts, package, a few seconds apart), so the window is 6 s in the worst case, only on the failure path */
 int disc_fs_heal(const char *why) {
     for (int t = 0; t < DISC_HEAL_TRIES; t++) {
         errno = 0;

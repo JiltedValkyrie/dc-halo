@@ -210,7 +210,7 @@ def vehicle_table(foot_node, kept):
 
 def snd_gains(node):
     """(gain at effect scale 0, gain at scale 1) as bytes (255 = 1.0) of a snd! row: the scale value only, sound_scale_value's zero / one gain modifier.
-    #258 (her b12: "I often don't hear my footsteps"): OpenCE plays permutation gain x the snd!'s gain modifier x the scale value ONCE (sound_manager.c
+    #258 (b12: "I often don't hear my footsteps"): OpenCE plays permutation gain x the snd!'s gain modifier x the scale value ONCE (sound_manager.c
     :2332-2392). The gain modifier ("random gain modifier", 0.5 on every cyborg step) is in the sfx index entry gain already (sfx_areas.py, applied by
     sfx.c sfx_play_entry); multiplied in here too, every step and slip sound played at 0.25, not 0.5."""
     def byte(v):

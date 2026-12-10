@@ -1,4 +1,4 @@
-/* SPAWN CAP (her ruling 2026-11-02, Halo: DCE DEPARTURE for the spawn hitch): at most SPAWN_CAP_UNITS new bodies per populate_actors of the campaign's tick refresh. The row is alive at the ai_place
+/* SPAWN CAP (2026-11-02, Halo: DCE DEPARTURE for the spawn hitch): at most SPAWN_CAP_UNITS new bodies per populate_actors of the campaign's tick refresh. The row is alive at the ai_place
  * (campaign_ack, ai_living_count unchanged at that VM point); only its body waits. No queue and nothing saved: what waits is an alive row with no body. Exempt: load, riders, runtime rows, a unit that has a record. */
 #ifndef SPAWN_CAP_H
 #define SPAWN_CAP_H

@@ -70,7 +70,7 @@ Developer refresh is separate, explicit, scoped by map/BSP; command/flag still t
 
 ## Implemented (steps 1-3, 2026-11-12)
 
-- Store: `tools/assets/static_bakes/chunkvis/<bsp>.vis` + `chunkvis.json`, in version control (her word: in the repo, no bundle). Fresh clone has them; no fetch.
+- Store: `tools/assets/static_bakes/chunkvis/<bsp>.vis` + `chunkvis.json`, in version control (in the repo, no bundle). Fresh clone has them; no fetch.
 - Key: `static_bakes.visibility_key()` hashes exactly what `export_chunk_vis.load_bsp` / `bake_bsp` read (chunk bounds, strip-order triangle xyz, opacity, outdoor count) + pinned recipe `r1`. Standard library only. Cheap path: `.dcb` sha256 equal = no decode.
 - Adoption proof: each of the six tables baked 2026-11-06 (staged disc) and 2026-11-12 from inputs with the same key, bytes identical. `c40_c` `.dcb` changed between them, key equal: a non-visibility edit keeps the lock. `c40_c` recorded `rejected`, staged as before, runtime off.
 - Resolver in `build_map.py` (`chunk_vis_locked`, campaign `build()`, a10 `run_a10_step`, `stage_map`) and `verify_build_inputs.py` point 7. Exporter runs only for an outdoor BSP with no record.

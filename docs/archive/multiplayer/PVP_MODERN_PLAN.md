@@ -1993,7 +1993,7 @@ firing/damage, score, death/respawn, match end, rematch and leave/rejoin. Preser
 offline bot matches. Deliver reproducible private demo instructions/package and
 paired runtime evidence; source, host tests, SH-4 build and runtime acceptance
 must stay distinct. Discovery and synthetic traffic cannot close this goal.
-Physical-console, modem and WAN acceptance remain separate gates. The user's
+Physical-console, modem and WAN acceptance remain separate gates. the maintainer's
 2026-11-03 clarification makes **DreamPi compatibility mandatory for DC mode**;
 a BBA/Flycast demo alone cannot close that compatibility requirement.
 

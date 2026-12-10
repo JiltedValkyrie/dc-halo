@@ -1,13 +1,13 @@
-/* DREAMCAST MAGIC, the viewer's HUD panel and the picker's tab strip (slice 1g; user 2026-10-22: "I don't like all the text.... just make a menu with
+/* DREAMCAST MAGIC, the viewer's HUD panel and the picker's tab strip (slice 1g; 2026-10-22: "I don't like all the text.... just make a menu with
  * dropdowns for which animation to play with a start/pause/reset button", "All these extra options should be HUD elements", "L+R+D-Pad is so dumb",
  * "the tabs for the models goes off the side of the menu... clip it and fade ramp"). Portable, host tested by tests/gallery_test.c; level.c draws it.
  *
  * THE PANEL is part of the HUD: a small block docked on screen with the model's name. The HUD toggle (SWITCH WEAPON, Y on DUAL STICK, or a VMU
  * button) shows and hides the whole of it; hidden, nothing is on screen. START moves the input FOCUS into the panel (the camera is idle while it has
  * it); B or START gives it back to the camera and the panel stays; START with the HUD hidden shows it and focuses it.
- * TABS (user 2026-10-24: "the DCM viewer menu is quite messy ... very tall ... tabs can help reduce height creep based on typed groups"): the rows are grouped into five tabs and only
+ * TABS (2026-10-24: "the DCM viewer menu is quite messy ... very tall ... tabs can help reduce height creep based on typed groups"): the rows are grouped into five tabs and only
  * the current tab's rows are on screen (at most 5), L / R (Q / E on a keyboard) switch tab: PLAY (ANIMATION, a dropdown of the model's animations; PLAY / PAUSE; RESET; STEP; SPEED),
- * VIEW (STICKS, BACKDROP, FLOOR, CAMERA: reset the pivot and lens), LIGHT (LIGHTS, KEY LIGHT, GLOW; the shadow is fixed, FOGGY HILL (HIGH), her ask 2026-10-26), MODEL (BUMP and DETAIL for the Halo 2 Chief, COLOUR where the model has
+ * VIEW (STICKS, BACKDROP, FLOOR, CAMERA: reset the pivot and lens), LIGHT (LIGHTS, KEY LIGHT, GLOW; the shadow is fixed, FOGGY HILL (HIGH), 2026-10-26), MODEL (BUMP and DETAIL for the Halo 2 Chief, COLOUR where the model has
  * variants; a model with none of them shows no MODEL tab) and MORE (MUSIC when there is a second track, HELP: every control by the player's own bindings and the lens readout, MODELS).
  * With Cortana on show five more tabs sit after LIGHT: HALO, XYZ and INNER (her chest glow and inner light sliders, below), HEAD and HXYZ (a second glow
  * at her head); with an energy sword on show, SWORD, TIP and TINT (its bloom's sliders). */
@@ -40,7 +40,7 @@ static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIG
                                                             "SHADE", "BONE1", "BONE2", "BONE3", "FACE", "SWORD", "TIP", "TINT", "ROT", "TPOS", "OSC", "BRIDGE", "PULSE", "HOLO", "READ", "LAMPS", "HEADLT", "HDCOL", "HDFADE", "TAILLT", "TLCOL", "TLSHP", "JETS", "JGLOW", "JGSHAP", "JGLOOK", "CHLIT", "CHL0", "CHARM", "CHFX", "CHIP", "CXYZ", "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
 
-/* ---- LIGHTS (user 2026-10-22: "a couple lights so the models with bump maps receive the light when turning them, not the camera") ----
+/* ---- LIGHTS (2026-10-22: "a couple lights so the models with bump maps receive the light when turning them, not the camera") ----
  * KEY + FILL (the default): two distant coloured lights and an ambient, fixed in the WORLD, through the same two light vertex path the game's OBJECT LIGHTING
  * uses (level.c build_ctx with an objlight_lighting_t). The camera orbits and the model turns (STICKS: MODEL) under them. SUN: the single fixed grey sun
  * of before. Directions are as OpenCE stores them (the direction the light travels, objlight.h); the model looks along +x at the camera's start, whose
@@ -53,7 +53,7 @@ static const char *const gallery_lights_names[GALLERY_LIGHTS_MODES] = { "KEY + F
 #define GALLERY_FILL_TO_LIGHT { -0.20f, 0.90f, 0.20f }   /* camera right, a little behind and above */
 static inline int gallery_lights_step(int mode, int dir) { return (mode + (dir < 0 ? GALLERY_LIGHTS_MODES - 1 : 1)) % GALLERY_LIGHTS_MODES; }
 
-/* ---- GLOW (her ask 2026-10-26: "MAX BRIGHT WHITE, make it glow", to see the SH4DER effects clearly): LIGHT > GLOW, a viewer-only TEST toggle, never saved, NORMAL on
+/* ---- GLOW (2026-10-26: "MAX BRIGHT WHITE, make it glow", to see the SH4DER effects clearly): LIGHT > GLOW, a viewer-only TEST toggle, never saved, NORMAL on
  * every visit. NORMAL is what the game draws. MAX WHITE: the energy sword's blades (SH4DER-CORE, level.c sh4der_part_vertices) white-hot with their structure kept:
  * the same tubes, blocker and pulse on the white-hot params (sh4der_blade_params_white: base lifted, the blocker's knot the brightest) and the white ramp, plus
  * the big bloom (sh4der_bloom_params_max: a huge tip disc; docs/archive/graphics/SH4DER_BLOOM.md), never a flat silhouette; the sword's point light on the holder white (1, 1, 1),
@@ -80,7 +80,7 @@ static inline int gallery_glow_step(int glow, int dir) { return (glow + (dir < 0
  * at each hand (bip01 l hand 35, r hand 36), X Y Z from each hand with Y (her left / right) mirrored for the right one. Each halo's values are one
  * block (GH_BRIGHT .. GH_TOP, at 0, GH_HEAD, GH_HIPS, GH_HAND). The node indices are read from her own tags (a10 characters\cortana\cortana and
  * b40 halo_enhanced: the same rig).
- * SHADE (her ask 2026-10-27, the viewer first): the camera as the blocker: each vertex of her glows by how squarely it faces the camera (n . v, her bind
+ * SHADE (2026-10-27, the viewer first): the camera as the blocker: each vertex of her glows by how squarely it faces the camera (n . v, her bind
  * normal against the camera in that vertex's node space), feathered to 0 at glancing edges, so she always reads lit. INTENSITY (0, the default: off),
  * HUE / SAT its colour, FEATHER the softness of the turn, SOLID the see-through parts too (a second additive pass of her alpha parts, untextured: the
  * PVR cannot raise a texel's own alpha in the pass that draws it). BONE1..3: twelve bone groups (HEAD, HAIR, TORSO, HIPS, L / R ARM, L / R HAND,
@@ -96,7 +96,7 @@ static inline int gallery_glow_step(int glow, int dir) { return (glow + (dir < 0
  * level), SIZE (its radius, wu), FEATHER (soft edge, 1 soft from the centre), DEPTH (pulled toward the camera, wu), HUE (blue at 230, as her chest). CXYZ:
  * X / Y / Z its offset from the chip's own bounds centre (model space, wu, +-0.5), and DRAW (TEST: depth tested, the default; ON TOP: over everything).
  * The same disc as her chest halo (level.c gallery_halo_draw, SH4DER-CORE's feathered disc, one 16-rim disc = 48 triangles). The game draws it only when
- * CHIP_HALO_IN_GAME is set in level.c (off until her numbers are picked); the viewer always shows it. Each change prints GALLERY SLIDERS on the serial line.
+ * CHIP_HALO_IN_GAME is set in level.c (off until the numbers are picked); the viewer always shows it. Each change prints GALLERY SLIDERS on the serial line.
  * A machine whose texture animation reads its device (has_bridge: the a30 torpedo bridge's energy deck, function 'bridge power'): BRIDGE: DECK the
  * device position the viewer feeds it (1, the default: the deck fully lit, as in the game once it has slid out; the fade runs 0 below 0.5), ENERGY x
  * its device-driven values (1: the game's), HUE and TINT (a colour over the texture's; 0: the game's). PULSE: test knobs with no CE counterpart in
@@ -120,10 +120,10 @@ enum { GH_BRIGHT, GH_SIZE, GH_FEATHER, GH_DEPTH, GH_HUE, GH_X, GH_Y, GH_Z, GH_TO
        GH_B_DECK, GH_B_ENERGY, GH_B_HUE, GH_B_TINT, GH_B_CE, GH_B_SPEED, GH_B_AMOUNT, GH_B_FLOW, GH_B_PHASE,
        GH_HL_BASE, GH_HL_GLOW, GH_HL_BAND, GH_HL_BAND_LV, GH_HL_BAND_SP, GH_HL_READ, GH_HL_READ_LV, GH_HL_READ_SP,
        GH_LP_FLARE_SIZE, GH_LP_FLARE_LV, GH_LP_CAR_SIZE, GH_LP_CAR_LV, GH_LP_HALO_LV,
-       /* HEADLT / TAILLT (her ask 2026-10-30: the Warthog halos): the head and tail light halos each on their own (level.c vlight_*; CAR SIZE / CAR LV stay the master multipliers) */
+       /* HEADLT / TAILLT (2026-10-30: the Warthog halos): the head and tail light halos each on their own (level.c vlight_*; CAR SIZE / CAR LV stay the master multipliers) */
        GH_VH_ON, GH_VH_MODE, GH_VH_SIZE, GH_VH_LV, GH_VH_ALPHA, GH_VH_FEATHER, GH_VH_R, GH_VH_G, GH_VH_B, GH_VH_NEAR, GH_VH_FAR, GH_VH_RIM, GH_VH_SPOT, GH_VH_SPOT_LV,
        GH_VT_ON, GH_VT_SIZE, GH_VT_LV, GH_VT_ALPHA, GH_VT_FEATHER, GH_VT_R, GH_VT_G, GH_VT_B, GH_VT_NEAR, GH_VT_FAR, GH_VT_RIM,
-       GH_PJ_SOFT, GH_PJ_ALPHA, GH_PJ_VOL,   /* JETS (her ask 2026-10-30, the Pelican jets): the facing fade strength and the colour scale of the additive parts that fade when parallel (level.c facing_fade_vertices) */   /* LAMPS: x the game's lens flares, vehicle light halos, placement halos (level.c lamp_knob) */   /* HOLO: the holo displays' passes (level.c holo_knob) */
+       GH_PJ_SOFT, GH_PJ_ALPHA, GH_PJ_VOL,   /* JETS (2026-10-30, the Pelican jets): the facing fade strength and the colour scale of the additive parts that fade when parallel (level.c facing_fade_vertices) */   /* LAMPS: x the game's lens flares, vehicle light halos, placement halos (level.c lamp_knob) */   /* HOLO: the holo displays' passes (level.c holo_knob) */
        /* JET GLOW (docs/archive/graphics/JET_GLOW.md; src/jet_glow.h, the order jet_glow_from_knobs reads): the procedural plume (the new look; VOLUMES above is the old one) */
        GH_JG_ON, GH_JG_OPAC, GH_JG_CORE, GH_JG_SIZE, GH_JG_LEN,   /* JG GLOW tab */
        GH_JG_SOFTNESS, GH_JG_TR, GH_JG_TG, GH_JG_TB,   /* JG SHAPE tab */
@@ -142,7 +142,7 @@ static const uint8_t gallery_halo_tab_first[42] = { GH_BRIGHT, GH_X, GH_LX, GH_H
                                                     GH_B_SPEED, GH_HL_BASE, GH_HL_READ, GH_LP_FLARE_SIZE, GH_VH_ON, GH_VH_FEATHER, GH_VH_FAR, GH_VT_ON, GH_VT_R, GH_VT_RIM, GH_PJ_SOFT,
                                                     GH_JG_ON, GH_JG_SOFTNESS, GH_JG_KEYG, GH_CH_ROOM, GH_CH_L0R, GH_CH_TR, GH_CH_REFL, GH_CHIP, GH_CHIP_X, GALLERY_HALO_SLIDERS };
 /* SHADE's bone groups, in slider order (level.c cortana_shade_group maps her 41 nodes onto them) */
-/* SHADE's distance fade (her ask 2026-10-27: 'only shows up when she's up close', and it costs nothing beyond): full within NEAR of the camera, 0 from
+/* SHADE's distance fade (2026-10-27: 'only shows up when she's up close', and it costs nothing beyond): full within NEAR of the camera, 0 from
  * FAR on (smoothstep between, camera to her chest core); at 0 the per-vertex work and the SOLID pass are skipped. wu. */
 #define GALLERY_SHADE_FADE_NEAR 0.6f   /* her 'Try 1 wu' (2026-10-27): gone at 1.0 */
 #define GALLERY_SHADE_FADE_FAR 1.0f
@@ -166,7 +166,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "LIGHT Z", 0.025f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "LEVEL", 0.15f, 0.05f, 0.0f, 2.0f, GS_NUMBER },
     { "RANGE", 0.09f, 0.01f, 0.02f, 0.50f, GS_NUMBER },
-    { "BRIGHT", 0.60f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* the head's: X Y Z from the chest core, carried by her head node */
+    { "BRIGHT", 0.60f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* the head's: X Y Z from the chest core, carried on hardware head node */
     { "SIZE", 0.010f, 0.005f, 0.005f, 0.40f, GS_NUMBER },
     { "FEATHER", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
     { "DEPTH", 0.015f, 0.005f, 0.0f, 0.20f, GS_NUMBER },
@@ -193,7 +193,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "Y", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "Z", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "DRAW", 0.0f, 1.0f, 0.0f, 1.0f, GS_ON_OFF },   /* 0 DEPTH TEST (the default), 1 ON TOP */
-    { "INTENSITY", 0.90f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* SHADE (her ask 2026-10-27): the camera-facing glow; 0: off (her final look: 0.90) */
+    { "INTENSITY", 0.90f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* SHADE (2026-10-27): the camera-facing glow; 0: off (her final look: 0.90) */
     { "HUE", 250.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
     { "SAT", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
     { "FEATHER", 1.0f, 0.05f, 0.05f, 1.0f, GS_NUMBER },   /* how soft the turn from facing to glancing is */
@@ -211,7 +211,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "L FOOT", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
     { "R FOOT", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
     { "FACE", 0.0f, 1.0f, 0.0f, 1.0f, GS_FACE },   /* 0 FEATHER (the shipping face, the default), 1 ORIGINAL (the old flat look, for comparison) */
-    { "SIZE", 1.00f, 0.1f, 0.2f, 3.0f, GS_NUMBER },   /* the sword's: her tuned values (gallery-15 readout 2026-10-30: size, tip, fade, hue, oscillation) (gallery-7 readout), the GAME's too (her yes 2026-10-27, level.c sh4der_tuning); the library's base in the comments */
+    { "SIZE", 1.00f, 0.1f, 0.2f, 3.0f, GS_NUMBER },   /* the sword's: her tuned values (gallery-15 readout 2026-10-30: size, tip, fade, hue, oscillation) (gallery-7 readout), the GAME's too (2026-10-27, level.c sh4der_tuning); the library's base in the comments */
     { "BRIGHT", 0.30f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* library 1 */
     { "WIDTH", 1.10f, 0.1f, 0.2f, 3.0f, GS_NUMBER },   /* library 1 */
     { "LENGTH", 0.12f, 0.01f, 0.01f, 0.50f, GS_NUMBER },   /* library 0.10 */
@@ -237,12 +237,12 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "ENERGY", 2.30f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* x the deck's function values (CE: 1) */
     { "HUE", 150.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
     { "TINT", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },   /* 0: the texture's own colour (CE) */
-    { "CE PULSE", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the shader's three real 'bridge energy pulse' layers (the extra layer table); ON, as in the game (her approval 2026-10-27) */
+    { "CE PULSE", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the shader's three real 'bridge energy pulse' layers (the extra layer table); ON, as in the game (2026-10-27) */
     { "SPEED", 1.20f, 0.1f, 0.0f, 4.0f, GS_NUMBER },   /* the test pulse, cycles a second */
     { "AMOUNT", 0.35f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* its depth (0: no pulse, as CE) */
     { "FLOW", 0.0f, 0.05f, -2.0f, 2.0f, GS_NUMBER },   /* the texture's scroll, widths a second (0: none) */
     { "PHASE", 0.35f, 0.05f, 0.0f, 1.0f, GS_WRAPS },   /* the pulse's offset, in cycles */
-    /* HOLO (her ask 2026-10-30, c10's displays showed a waving band of vertical stripes): the passes of a holo display's shader (shader_transparent_generic, additive: readout x face alpha
+    /* HOLO (2026-10-30, c10's displays showed a waving band of vertical stripes): the passes of a holo display's shader (shader_transparent_generic, additive: readout x face alpha
      * + face x band, level.c shader_is_holo). OpenCE multiplies the band and the readout into the face in the stage combiners; the PVR cannot, so the port draws the face (BASE) and may ADD the
      * band and the readout as layers of their own, unmasked: BAND and READOUT default OFF, the game's too (the added band was the stripes). LEVEL x the layer's brightness, SPEED x its slide. */
     { "BASE", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the face (map 1, the glyphs) */
@@ -253,20 +253,20 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "READOUT", 0.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the scrolling readout layer (v slide, 0.25 s) */
     { "READ LV", 1.0f, 0.1f, 0.0f, 2.0f, GS_NUMBER },
     { "READ SPD", 1.0f, 0.1f, -4.0f, 4.0f, GS_NUMBER },   /* x the v slide */
-    /* LAMPS (her ask 2026-10-30): live multipliers of the game's own lamp glows, read by the game while DEBUG INFO is on (level.c lamp_knob); 1 = the game's values */
+    /* LAMPS (2026-10-30): live multipliers of the game's own lamp glows, read by the game while DEBUG INFO is on (level.c lamp_knob); 1 = the game's values */
     { "FLARE SIZE", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* the placed lamps' lens flares: x their radius */
     { "FLARE LV", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },     /* x their brightness */
     { "CAR SIZE", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },     /* the vehicles' head and tail light halos: x their size */
     { "CAR LV", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },       /* x their brightness */
     { "HALO LV", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },      /* the map editor's placement halos: x their brightness */
-    /* HEADLT (her ask 2026-10-30): the headlight halos, the game's values by default (level.c VLIGHT_HEAD_*, ligh `headlights` colour); the game reads them while DEBUG INFO is on */
+    /* HEADLT (2026-10-30): the headlight halos, the game's values by default (level.c VLIGHT_HEAD_*, ligh `headlights` colour); the game reads them while DEBUG INFO is on */
     { "HEAD ON", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
     { "VIEW LIGHTS", 3.0f, 1.0f, 0.0f, 3.0f, GS_WRAPS },   /* viewer only: 0 headlights, 1 brake, 2 reverse, 3 all (the port lights the same tail lamps for brake and reverse) */
     { "SIZE", 0.60f, 0.1f, 0.0f, 6.0f, GS_NUMBER },       /* x VLIGHT_HALF (0.12 wu + 0.012 wu a wu of depth); her new setting (#174, 2026-11-08; was 1.5, the gallery-15 pick) */
     { "LEVEL", 1.30f, 0.05f, 0.0f, 3.0f, GS_NUMBER },   /* #174: was 1.75 */
     { "ALPHA", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },      /* additive: the colour scale */
     { "SOFTNESS", 0.90f, 0.05f, 0.0f, 1.0f, GS_NUMBER },  /* the disc's feather: 1 soft from the centre, 0 a hard edge (#174: was 0.85) */
-    { "RED", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },        /* bright halogen amber (her ask 2026-10-30), drawn flat: no white-hot core */
+    { "RED", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },        /* bright halogen amber (2026-10-30), drawn flat: no white-hot core */
     { "GREEN", 0.70f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* #174: was 0.50 */
     { "BLUE", 0.45f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* #174: was 0.10 */
     { "FADE NEAR", 5.0f, 0.5f, 0.0f, 100.0f, GS_NUMBER }, /* wu: full brightness up to here */
@@ -286,11 +286,11 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "FADE NEAR", 4.5f, 0.5f, 0.0f, 100.0f, GS_NUMBER },
     { "FADE FAR", 50.0f, 1.0f, 0.5f, 120.0f, GS_NUMBER },
     { "SHAPE", 6.0f, 1.0f, 3.0f, 12.0f, GS_NUMBER },
-    /* JETS (her ask 2026-10-30): SOFT 1 = OpenCE's fade when parallel (|N.V|), 0 off (the old solid planks), 2 a tighter core; ALPHA x the colour */
+    /* JETS (2026-10-30): SOFT 1 = OpenCE's fade when parallel (|N.V|), 0 off (the old solid planks), 2 a tighter core; ALPHA x the colour */
     { "SOFT", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },
     { "ALPHA", 1.0f, 0.05f, 0.0f, 3.0f, GS_NUMBER },
     { "VOLUMES", 0.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* FADE MODE: 0 JETS ONLY (the Pelican / fighterbomber jets), 1 ALL VOLUMES (+ the light cones, teleport rings, beams, holo volumes, spotlights); her "show me first" 2026-10-30 */
-    /* JET GLOW (her go 2026-10-30; the look is parity's signed-off Xbox reading, docs/archive/graphics/JET_GLOW.md): the defaults are jet_glow_defaults (src/jet_glow.c). Written in the order jet_glow_from_knobs reads. */
+    /* JET GLOW (2026-10-30; the look is parity's signed-off Xbox reading, docs/archive/graphics/JET_GLOW.md): the defaults are jet_glow_defaults (src/jet_glow.c). Written in the order jet_glow_from_knobs reads. */
     /* JG GLOW tab: the glow on or off, its level, core and size */
     { "GLOW", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* ON / OFF: the procedural plume (the old VOLUMES look is the fade path above) */
     { "OPACITY", 0.85f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the glow's alpha, 0 to 1 (Gouache 2026-11-08, variant E) */
@@ -322,7 +322,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "VISOR X", 1.0f, 0.05f, 0.5f, 1.5f, GS_NUMBER },   /* the visor part's colour, x */
     { "REFLECTION X", 1.35f, 0.05f, 0.0f, 1.5f, GS_NUMBER },   /* the Chief's reflection tint alpha, x (the 0.5 baked into the colour map stays; the per pixel pass is alpha x this - 0.5). Her approved look 2026-10-31: 1.35, the default of the viewer AND of every baked scene */
     { "WEAR", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the ARMOUR DETAIL layer: ON / OFF */
-    /* CHIP (her ask 2026-10-28): the Cortana data chip (scenery\cortana_chip\cortana_chip) gets the same disc as her chest halo, centred on the chip's own
+    /* CHIP (2026-10-28): the Cortana data chip (scenery\cortana_chip\cortana_chip) gets the same disc as her chest halo, centred on the chip's own
      * bounds (chip_halo_draw, level.c). Viewer defaults are a starting guess for her to tune; the GAME draws it only when CHIP_HALO_IN_GAME is set (off). */
     { "BRIGHT", 0.40f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* the disc's centre level */
     { "SIZE", 0.040f, 0.005f, 0.005f, 0.60f, GS_NUMBER },   /* its radius, wu (the chip's scale, times the placement's) */
@@ -352,7 +352,7 @@ static inline float gallery_halo_step(int id, float v, int dir) {
     }
     return v < s->lo ? s->lo : v > s->hi ? s->hi : v;
 }
-/* The values on compact lines (her ask: she reads screenshots, not the serial log), each under 100 characters: lines 0..4 Cortana's (the chest halo,
+/* The values on compact lines (she reads screenshots, not the serial log), each under 100 characters: lines 0..4 Cortana's (the chest halo,
  * her inner light, the head, hips and hands halos), 5 her SHADE, 6 and 7 the sword's, 8 the bridge's. The defaults:
  *   "H b0.35 s0.030 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000"
  *   "L 0.000 0.000 0.025 l0.15 r0.09"
@@ -462,7 +462,7 @@ static inline void gallery_shadow_dir(float out[3]) {
     gallery_shadow_dir_of(k, out);
 }
 
-/* ---- KEY LIGHT (user 2026-10-23: "I want to control the key light's location on screen") ----
+/* ---- KEY LIGHT (2026-10-23: "I want to control the key light's location on screen") ----
  * MORE > KEY LIGHT: A grabs the light, the sticks (or the D-Pad) move it, A or B lets go. The light is a direction on a sphere about the model: az (radians,
  * from +x toward +y, the way GALLERY_KEY_TO_LIGHT is written) and el (above the floor). The model stands at the middle and the camera orbits it, so az is
  * the room's, not the camera's: a stick pushed right always carries a light on the camera's side to the right of the screen, whatever the orbit (a turn
@@ -507,8 +507,8 @@ static inline void gallery_key_step(gallery_key_t *k, int daz, int del) {
     k->el += (float)del * GALLERY_KEY_STEP;
     gallery_key_clamp(k);
 }
-/* KEY SWEEP (user 2026-10-24: "a keylight option that oscillates it to move in a wide pattern"): the key swings about where it was put in a slow Lissajous,
- * azimuth +-70 degrees on a 20 s period, elevation +-26 degrees on 13 s (half the first speed, her ask 2026-10-27) (the two never line up, so the light draws a wide figure of eight about the
+/* KEY SWEEP (2026-10-24: "a keylight option that oscillates it to move in a wide pattern"): the key swings about where it was put in a slow Lissajous,
+ * azimuth +-70 degrees on a 20 s period, elevation +-26 degrees on 13 s (half the first speed, 2026-10-27) (the two never line up, so the light draws a wide figure of eight about the
  * model), elevation held by gallery_key_clamp. Still while the light is grabbed (MORE > KEY LIGHT: A), so it can be placed. t: seconds since the viewer opened. */
 #define GALLERY_SWEEP_AZ 1.2217305f
 #define GALLERY_SWEEP_EL 0.4537856f
@@ -613,7 +613,7 @@ static inline int gallery_ui_tabs(const gallery_ui_t *u, int out[GUI_TABS]) {
     int n = 0;
     for (int t = 0; t < GUI_TABS; t++) {
         if (t == GUI_TAB_MODEL && !u->has_bump && !u->has_detail && u->variants <= 1) continue;
-        if (!u->dev && (t == GUI_TAB_LIGHT || (t >= GUI_TAB_HALO && t <= GUI_TAB_CHIP_XYZ))) continue;   /* her ask 2026-10-27: the tuning tabs only in the gallery-only image; 2026-10-30: and in the game while DEBUG INFO is on (level.c) */
+        if (!u->dev && (t == GUI_TAB_LIGHT || (t >= GUI_TAB_HALO && t <= GUI_TAB_CHIP_XYZ))) continue;   /* 2026-10-27: the tuning tabs only in the gallery-only image; 2026-10-30: and in the game while DEBUG INFO is on (level.c) */
         if ((t == GUI_TAB_HOLO || t == GUI_TAB_READ) && !u->has_holo) continue;
         if (t == GUI_TAB_LAMPS && !u->has_lamps) continue;
         if (t >= GUI_TAB_CARHD && t <= GUI_TAB_CARTL3 && !u->has_car_lights) continue;

@@ -32,7 +32,7 @@ def _root(root):
     return Path(root) if root is not None else ROOT
 
 
-SHIPPED = ROOT / "tools" / "mapeditor" / "recommended" / "reflection"   # Recommended Settings: her choices, used where the editor folder has no file yet
+SHIPPED = ROOT / "tools" / "mapeditor" / "recommended" / "reflection"   # Recommended Settings: , used where the editor folder has no file yet
 
 
 def _read_file(path, shipped, root):

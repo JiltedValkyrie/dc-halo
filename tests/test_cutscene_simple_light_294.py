@@ -36,7 +36,7 @@ class CutsceneSimpleLight(unittest.TestCase):
 
     def test_text(self):
         self.assertIn("Cutscenes use Simple for the walls; at Full every character, vehicle and prop in them takes the two brightest live lights", read("docs/GAME_GUIDE.md"))   # #318; #311: at Simple (Performance) none
-        self.assertIn("#294 (her ask 2026-11-11", read("docs/CONTROLS.md"))
+        self.assertIn("#294 (2026-11-11):", read("docs/CONTROLS.md"))
         self.assertIn("F-CINE-SIMPLE-LIGHT-294 (#294)", read("docs/plans/FEATURE_GAPS.md"))
 
 

@@ -247,7 +247,7 @@ static inline int portal_door_mesh_covers(const portal_door_mesh_t *m, portal_do
 }
 
 /* A door machine placement the BSP load found (level.c portal_doors_build): its model blob and placement. */
-/* glass_ok (her ruling 2026-10-28, the a10 blast doors): the door gates although a shader is not opaque (its window); its glass triangles cover like the rest. 0: every shader must be opaque. */
+/* glass_ok (2026-10-28, the a10 blast doors): the door gates although a shader is not opaque (its window); its glass triangles cover like the rest. 0: every shader must be opaque. */
 typedef struct { const uint8_t *model; float pos[3], r[9], scale; int32_t id; uint8_t glass_ok; } portal_door_cand_t;
 
 /* The covering door of one portal: of the candidates whose origin lies within PORTAL_DOOR_NEAR of the portal centroid the nearest whose model

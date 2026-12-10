@@ -4,18 +4,18 @@ onto her Halo 1 rig, appended to her gameplay graph in her gallery.pak row (buil
 
   python tools/assets/h2_cortana_anims.py [--assets DIR] [--json OUT]    # read only: build the graph, print the clip table and the checks
 
-The user's ask (2026-10-27): "put in all of those 12 Halo 2 anims and I will approve them 1-by-1 in the viewer plus the 8 Halo 1 clips. Ignore the
+the maintainer's ask (2026-10-27): "put in all of those 12 Halo 2 anims and I will approve them 1-by-1 in the viewer plus the 8 Halo 1 clips. Ignore the
 talk, emote, phonemes for now." The catalogue: docs/dce_notes h2_cortana_animations.md in the HALO2_DECOMP clone.
 
 DEPARTURE, not OpenCE (the gallery is one, docs/plans/DREAMCAST_MAGIC.md): OpenCE plays her x20 clips only in the a10 cutscene and has no Halo 2
-anything. Nothing here reaches the campaign: the clips live in her gallery.pak row only, and her a10 anims.pak (the game's graph) is not touched.
+anything. Nothing here reaches the campaign: the clips live in her gallery.pak row only, and a10 anims.pak (the game's graph) is not touched.
 
-Her viewer graph = her a10 gameplay graph (anims.pak, byte for byte, so `stand unarmed idle` keeps its index and stays her start clip) with these
+Her viewer graph = a10 gameplay graph (anims.pak, byte for byte, so `stand unarmed idle` keeps its index and stays her start clip) with these
 clips appended the way src/anim.c anim_set_append appends (append_graph):
   H1 x20     every clip of `cinematics\\animations\\cortana\\x20\\x20` (a10's tag, the same 41 nodes in the same order as her gameplay graph), as the
              tag holds it (compressed data expanded by anim_lib; the 3 clips a10 never calls are in it too).
   H2 body    her Halo 2 gameplay graph's idles (var0-3, var7-12) and posings (var1-14) and the two turns (01b_spacestation.map; the same graph is in
-             05b, 07a, 07b and 08b). Not the overlays: talk, emotions, phonemes (her ask) and look, aim_still_down (codec 8 blend screens: 9 frame
+             05b, 07a, 07b and 08b). Not the overlays: talk, emotions, phonemes and look, aim_still_down (codec 8 blend screens: 9 frame
              aiming grids, frame = aim direction, not time; an overlay the viewer's base clip list leaves out).
   H2 scenes  her 12 cutscene clips: 05b 05_intra1 cortana_01 / 03; 07b 07_intra1 cortana_06 / 07 / 08; 08b x10 cortana_02; 01b x02 cortana_04a / 04b /
              06 / 08; 07b 07_outro cortana_02; 01b 01_outro cortana_01.
@@ -87,8 +87,8 @@ H2_SCENES = (("05b_deltatowers.map", "objects\\characters\\cortana\\05_intra1\\0
              ("01b_spacestation.map", "objects\\characters\\cortana\\x02\\x02", "cortana_08", "H2 01b 08"),
              ("07b_forerunnership.map", "objects\\characters\\cortana\\07_outro\\07_outro", "cortana_02", "H2 07b outro 02"),
              ("01b_spacestation.map", "objects\\characters\\cortana\\01_outro\\01_outro", "cortana_01", "H2 01b outro 01"))
-NAME_MAX = 22                  # the viewer's list (gallery_fit at the panel width) and her ask: short names
-SCALE_HIDDEN = 0.01            # pelvis scale below this: she is not drawn in that frame (the hologram's appear / vanish)
+NAME_MAX = 22                  # the viewer's list (gallery_fit at the panel width) and: short names
+SCALE_HIDDEN = 0.01            # pelvis scale below this: the tester is not drawn in that frame (the hologram's appear / vanish)
 CUT_DISTANCE = 1.5             # a pelvis step over this many of her (scale 1) pelvis heights in one frame is a cut between shots (the cuts
                                # measured: 1.3 to 38; her fastest real motion 0.7)
 CUT_TURN_DEG = 60.0            # ... or a pelvis turn over this in one frame
@@ -534,8 +534,8 @@ def read_montages(blob: bytes) -> list:
 
 
 def gallery_anims(assets, get_map) -> list:
-    """[("rig", DCAR), ("graph", DCN2)] for her gallery.pak row: her a10 rig row as is, her a10 gameplay graph with the extra clips appended.
-    [] when a10's anims.pak has no row for her (then build_gallery keeps its own path). REPORT holds the clip table."""
+    """[("rig", DCAR), ("graph", DCN2)] for verification gallery.pak row: a10 rig row as is, a10 gameplay graph with the extra clips appended.
+    [] when a10's anims.pak has no row for verification (then build_gallery keeps its own path). REPORT holds the clip table."""
     import anim_lib as al
     import convert_anims as ca
     assets = Path(assets)

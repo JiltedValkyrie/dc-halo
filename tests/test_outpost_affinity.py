@@ -29,6 +29,8 @@ class Host(unittest.TestCase):
 
 class Pins(unittest.TestCase):
     def test_the_plan_and_the_header_agree(self):
+        if not (ROOT / "docs/archive/outpost/OUTPOST.md").exists():
+            self.skipTest("docs/archive is git-ignored")
         plan, h = read("docs/archive/outpost/OUTPOST.md"), read("src/outpost_affinity.h")
         m = re.search(r"\*\*0 STRANGER, 1 ACQUAINTED \((\d+)\), 2 TRUSTED \((\d+)\), 3 CLOSE \((\d+)\), 4 BONDED \((\d+)\)\*\*", plan)
         self.assertTrue(m)

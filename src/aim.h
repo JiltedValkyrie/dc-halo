@@ -95,7 +95,7 @@ float aim_look_rate(const aim_control_t *c, int axis, float input, float *accel_
 /* #266 the look input's two OpenCE steps (yaw, pitch; -1..1). stick: both look axes come from one stick, so its round gate is stretched to the square first
  * (input_abstraction.c:543-554: x 1 / max(|sin a|, |cos a|), then PIN); then for any source, both axes past 0.1 scale the pair so the larger reads 1 (player_control.c:1147-1172,
  * look_scale, then PIN). A pure left / right or up / down push is unchanged; a full diagonal reads (1, 1) as on CE.
- * k blends the result with the input untouched (#266 b3, her boot: "diagonal ... like double speed. I am sure there is a sweetspot"): 0 = the port before #266,
+ * k blends the result with the input untouched (#266 b3, hardware boot: "diagonal ... like double speed. I am sure there is a sweetspot"): 0 = the port before #266,
  * 1 = OpenCE's two steps in full; Halo: DCE DEPARTURE at AIM_LOOK_DIAG_K (tracker F-LOOK-SQUARE). A pure push is unchanged at any k. */
 #define AIM_LOOK_DIAG_K 0.5f   /* the shipped blend; a PARITYTEST image's DEBUG > TOOLS LOOK DIAGONAL row steps it 0 / 25 / 50 / 75 / 100 % (this session only) */
 #define AIM_LOOK_DIAG_STEP 0.25f

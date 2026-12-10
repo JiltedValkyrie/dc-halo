@@ -1,6 +1,6 @@
 """The connect check's values, and the build-time check that replaces the runtime disc hash.
 
-The console compares only a version value at connect (src/net_version.h; her rule 11-05: "checking game data needs to not happen ... outside of a version check"). So the bytes
+The console compares only a version value at connect (src/net_version.h; 11-05: "checking game data needs to not happen ... outside of a version check"). So the bytes
 are checked here, once, when the image is made:
 
     python tools/net/net_version.py out/halo-dce-mp.elf <staged disc root>

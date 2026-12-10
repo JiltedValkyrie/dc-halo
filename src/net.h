@@ -77,7 +77,7 @@ int net_link_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port);
  * A worker thread still alive (list, setup, relay, publish, route): the line drops and the state reads NET_L_DOWN at once, but the KOS stack is freed
  * only when net_link_state() finds every worker ended (KOS frees sockets under a live call); net_link_open() returns -1 until then. */
 void net_link_close(void);
-/* F-NET-CONNECT-FIRST (her 2026-11-23: connect once, stay connected): while held, the MULTIPLAYER menus keep one UP link across list, setup, host, join and lobby
+/* F-NET-CONNECT-FIRST (2026-11-23: connect once, stay connected): while held, the MULTIPLAYER menus keep one UP link across list, setup, host, join and lobby
  * ends, and only menu_net_leave (DISCONNECT, B from the hub, an offline match) drops it. net_link_held() is weak: a host test without net_kos.c reads "not held". A
  * link that is not UP (failed, still starting) closes as ever: the hold keeps a working link, never a broken one. */
 extern void net_link_hold(int on) __attribute__((weak));

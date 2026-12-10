@@ -1,4 +1,4 @@
-# Collision plan (meeting ruling by the Lead for the user, 2026-10-31; owners in brackets)
+# Collision plan (meeting ruling by the Lead for 2026-10-31; owners in brackets)
 
 Target: the WHOLE collision budget (T&R 19 ms avg, a50 steps 0.86 ms, probes ~1 ms each), not only the player step. Player collision stays EXACT (hit-identical by replay). Departures only for AI / far work, each behind a flag with a divergence report and her say-so on the default.
 Facts: probes 2 % of calls = 27 % of time; free steps 79-82 % (a50 control/hangar/muster), 43 % exterior; SH4ZAM dot has FIPR off, no cheap math win; a50_exterior world BSP is RAW f32 (decode ~free), a30_a packed (8 ns/vertex).

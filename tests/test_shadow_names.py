@@ -264,7 +264,7 @@ class CutsceneVehicleTests(unittest.TestCase):
         self.assertIn("shadow_is_vehicle_placement(placements[placement].vehicle, placements[placement].kind)", level)
         self.assertIn("const int box = shadow_is_vehicle(q->placement);", level)
         self.assertIn("const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || m->shadow_box || (gallery_on && gallery_vehicle);", level)
-        self.assertIn("if (!h) continue;   /* round shadows only (user 2026-10-21)", level)   # a vehicle is on the hero list only for its WORLD SERIES mesh (shadow_vehicle_capture)
+        self.assertIn("if (!h) continue;   /* round shadows only (2026-10-21)", level)   # a vehicle is on the hero list only for its WORLD SERIES mesh (shadow_vehicle_capture)
         self.assertIn("!shadow_is_vehicle_placement(pl->vehicle, pl->kind) || pl->seated", level)
         self.assertNotIn("placements[q->placement].vehicle", level)   # no raw slot test left in the shadow code
         self.assertIn("p->kind=(uint8_t)a->kind;", level)   # cinematic_models: the actor's kind is what marks the cutscene vehicle
@@ -435,7 +435,7 @@ class HeroOverrideWiringTests(unittest.TestCase):
         self.assertEqual(36, int(next(line for line in builder.splitlines() if line.startswith("HERO = ")).split("=")[1].split()[0]))
 
     def test_docs(self):
-        for name in ("docs/archive/build/CUTSCENE_EDITOR.md", "docs/archive/build/DCE_MAP_EDITOR.md", "docs/PERF_NOTES.md", "docs/CONTROLS.md"):
+        for name in ("docs/CUTSCENE_EDITOR.md", "docs/DCE_MAP_EDITOR.md", "docs/PERF_NOTES.md", "docs/CONTROLS.md"):
             self.assertIn("Hero shadow", (ROOT / name).read_text(encoding="utf-8"), name)
 
 

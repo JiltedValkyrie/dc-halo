@@ -8,7 +8,7 @@ Two halves in one file:
             (convert_models HALO_VEHICLE_LODS), which export_3d's best-LOD <name>.obj does not hold; the Blender half cuts that file.
   Blender:  MAP, KEY, LOD, MODE = "a30", "vehicles/c_dropship", "near", "preview"
             exec(open(r"<repo>/tools/assets/blender_cut_vehicle.py", encoding="utf-8").read())
-            Works in a scene of its own (SCENE), never the user's: collections dcveh_src_<name> (the untouched source) and dcveh_<lod>_<name> (the cut).
+            Works in a scene of its own (SCENE), never the maintainer's: collections dcveh_src_<name> (the untouched source) and dcveh_<lod>_<name> (the cut).
             MODE "preview": cut, report, nothing written.  "export": also writes import/3d/<map>/<KEY>/<name>.obj (near) or <name>_far.obj (far) for
             every map of VEHICLE_MAPS (one geometry, the same tag data in every map).  "render": also renders RENDER_DIR/<name>_<lod>_<view>.png and
             the source's <name>_src_<view>.png (VIEWS; default side, top, three_quarter, underside, plus_x, minus_x, three_quarter_minus_x), textured
@@ -16,7 +16,7 @@ Two halves in one file:
             The result reports triangles, the game's vertex count (game_verts: distinct position / uv / int8 normal, as import_3d makes them),
             open edges before / after (a new hole adds some) and the source surface's distance to the cut (deviation_wu).
 
-Why (the user, 2026-10-21): "LOD0 dropship still probably 2x too many polygon. It tank framerate when in screen" (3056 skinned vertices, about
+Why (2026-10-21): "LOD0 dropship still probably 2x too many polygon. It tank framerate when in screen" (3056 skinned vertices, about
 6-9 ms of SH4 vertex work). Halo CE's own LODs are the rule for vehicles (convert_models HALO_VEHICLE_LODS, docs/VEHICLES.md item 1) and the user
 banned machine decimation of vehicles (the halo-64 QEM put holes through the a30 dropship hull). These are hand cuts like the props'
 (blender_decimate_prop.py, docs/PROP_REDUCTIONS.md): each one signed off against the source in Blender renders; the near cut is the MOST the port

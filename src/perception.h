@@ -27,7 +27,7 @@ enum { PERCEPTION_NONCOMBAT = 0, PERCEPTION_GUARD = 1, PERCEPTION_SEARCHING = 2,
 #define PERCEPTION_FULL_DISTANCE 0.7f        /* the minimum full distance is this fraction of the maximum, the minimum partial one of the peripheral distance */
 #define PERCEPTION_MIN_PARTIAL_CAP 3.5f      /* wu: the minimum partial distance never exceeds this */
 
-/* F21-DIFF (her word 2026-11-06, Lead yes; Halo: DCE DEPARTURE, OpenCE has no switch: the tag perception is its only one): the tag perception runs on EASY only, until the
+/* F21-DIFF (2026-11-06, Lead yes; Halo: DCE DEPARTURE, OpenCE has no switch: the tag perception is its only one): the tag perception runs on EASY only, until the
  * knowledge states and the encounter alert of OpenCE are in and booted; NORMAL, HEROIC and LEGENDARY keep the flat range and instant sight. debug_row: the session row
  * ENEMY EYES FROM TAGS (forces it on), image_on: PERCEPTION_ON, match: a multiplayer match (never), difficulty: gameplay_t.difficulty (0 easy .. 3 legendary). */
 static inline int perception_starts_on(int debug_row, int image_on, int match, unsigned difficulty) {

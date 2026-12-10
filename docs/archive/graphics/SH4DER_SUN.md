@@ -1,6 +1,6 @@
 # SH4DER-CORE sun module: look spec
 
-Status 2026-11-02: spec only, host mocks only, nothing coded for rays. Tracker: F-SUN-OCCLUSION / F-LENSFLARE, stage 4. Her ruling: one look, no slider; parity with Xbox for now: each map's tag tint, scale function, radius; departures only for hardware; look options after she boots it. Senior codes, Parity reviews, Cortana gates.
+Status 2026-11-02: spec only, host mocks only, nothing coded for rays. Tracker: F-SUN-OCCLUSION / F-LENSFLARE, stage 4.: one look, no slider; parity with Xbox for now: each map's tag tint, scale function, radius; departures only for hardware; look options after she boots it. Senior codes, Parity reviews, Cortana gates.
 
 ## OpenCE rays
 

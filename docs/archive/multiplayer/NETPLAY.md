@@ -98,7 +98,7 @@ The number and login come from the console's saved ISP settings: `flashrom_get_i
 ### Emulators
 
 - **Flycast:** emulates the modem with PPP built in (no IP setup needed: libretro core post, https://www.libretro.com/?p=46685) and the BBA. DCNet is flyinghead's DreamPi-style VPN for Flycast (https://emulation.gametechwiki.com/index.php/DCNet). Flycast to real hardware works through DCNet, with a desync warning for some games.
-- **Demul:** the same libretro post (dated) says the BBA needs a TAP / OpenVPN setup and the modem was not implemented. Not verified for her version.
+- **Demul:** the same libretro post (dated) says the BBA needs a TAP / OpenVPN setup and the modem was not implemented. Not verified for verification version.
 - **Requirement:** the requested real Dreamcast compatibility demonstration requires DreamPi (Raspberry Pi + USB modem + line voltage inducer: https://dreamcastlive.net/dreampi-tutorial/). Emulator PPP tests do not replace that gate.
 
 ## 2. The game's simulation
@@ -284,7 +284,7 @@ Total about 15-18 days to full 4-player co-op; about 8-10 days to milestone 1 (N
 - Real hardware: one Dreamcast + DreamPi to one BBA Dreamcast.
 - Boot rows: NET RTT / loss / KB/s per client in VERBOSE.
 
-## 6. Questions for her (each with a default)
+## 6. Questions for verification (each with a default)
 
 1. **Four players over a modem host:** accept slower enemy updates (2-4 a second per enemy, smoothed), or require a BBA host for 3-4 players? **Default:** allow it, with the rotation, and show "BBA HOST RECOMMENDED" on the lobby when a modem host has more than 1 client.
 2. **Hit feel:** host decides with no rewind in v1 (lead your shots, as Halo PC), rewind later? **Default:** no rewind in v1, hitscan rewind in N6.

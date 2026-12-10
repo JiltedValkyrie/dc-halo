@@ -1,7 +1,7 @@
 /* MULTIPLAYER bot navigation: A* over a baked waypoint graph of the map's walkable floor. Pure and portable (no KOS), host tested by tests/mp_nav_test.c
  * (tests/test_mp_engine.py). Plan: docs/archive/multiplayer/MP_PORT_PLAN.md S3; tracker F15.
  *
- * DEPARTURE (bots are her ask; Halo CE retail has no bots). OpenCE's AI paths over the sbsp pathfinding surfaces (ai/path.c, ai/path_structure_bsp.c, up to
+ * DEPARTURE (bots are ; Halo CE retail has no bots). OpenCE's AI paths over the sbsp pathfinding surfaces (ai/path.c, ai/path_structure_bsp.c, up to
  * 131072 surfaces), which the port neither exports nor can afford; the campaign's src/ai_nav.c walks portal centres, which open terrain (Blood Gulch is a
  * few clusters) does not have. So the bake (S4, PC side, from the collision floors as tools/assets/arena_bake.py finds them) writes a graph of standable
  * nodes and the links a body can walk, jump down or take through a teleporter; the bot steers between the nodes with its own mover. At most MP_NAV_MAX

@@ -191,7 +191,7 @@ typedef struct {
  * ai_world_t member: every positional initialiser would break); the `user` is the ai_world_t's. NULL (the default): no danger zones. */
 typedef int (*ai_vehicle_danger_fn)(void *user, const float pos[3], float out[7]);
 void ai_set_vehicle_danger(ai_vehicle_danger_fn fn);
-/* #122 Halo: DCE DEPARTURE (her order 2026-11-08, F-GRENADE-FLEE-OFF): 1 = units notice a live grenade and dive or walk out of its zone (F-AI-GRENADE-DANGER, OpenCE
+/* #122 Halo: DCE DEPARTURE (2026-11-08, F-GRENADE-FLEE-OFF): 1 = units notice a live grenade and dive or walk out of its zone (F-AI-GRENADE-DANGER, OpenCE
  * actions.c:4432); 0 (the default, every image) = they ignore grenades: no zone, no notice, no flee probes. DEBUG > RENDER GRENADE FLEE sets it, this session only. */
 void ai_set_grenade_flee(int on);
 /* #441 DEBUG > AI > AI DETOUR MEMO (dev images, session only): a stuck unit takes the detour another unit found at the same spot (0.25 wu cell, same waypoint, same kind) for 30 s instead of probing the six
@@ -232,7 +232,7 @@ void ai_set_steer_budget(int per_tick);
 uint32_t ai_steer_deferred(void);
 /* CROWD PROBES (DEPARTURE perf, F-CROWD-PROBES): 1 = a unit that follows a body and is within 1 wu of it is not stuck (no strike, no detour search). Default 0; the campaign sets 1. */
 void ai_set_near_body_rule(int on);
-/* F-D40-RUN-FREEZE (DEPARTURE perf, her order): a bit per actor slot that does not walk this update (level.c run_freeze_frame). Such a unit plans no path, picks no
+/* F-D40-RUN-FREEZE (DEPARTURE perf): a bit per actor slot that does not walk this update (level.c run_freeze_frame). Such a unit plans no path, picks no
  * firing position and dodges nothing (no probes); it holds and faces its target, a command list still runs. Default 0. */
 void ai_set_hold_mask(uint32_t mask);
 extern int ai_probe_caller;

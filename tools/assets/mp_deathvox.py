@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-r"""MULTIPLAYER death voices (F15.y, her order 2026-11-03): the "aivox" step of a multiplayer map. aivox.py and h2snd.py stay untouched.
+r"""MULTIPLAYER death voices (F15.y, 2026-11-03): the "aivox" step of a multiplayer map. aivox.py and h2snd.py stay untouched.
 
   python tools/assets/mp_deathvox.py --map bloodgulch    (build_map.steps: the MP maps' "aivox" step)
 
 A match has no actor palette and no campaign audit, so aivox.py writes no table for an MP map ("the map spawns no actors yet"). This step writes the same
 three files aivox.py writes (sfx/aivox.bin DCAV, sfx/play_blocks_aivox.json, aivox/clips.dat), holding two voices with only the death slots:
   v_mp_male    the match's player unit's own dialogue (matg multiplayer information unit, OpenCE game/players.c:1448-1454; characters\cyborg_mp\cyborg_mp
-               -> sound\dialog\chief\chief): every permutation of its death sounds (her order: the FULL set), at the aivox pak rate (convert_audio.py
+               -> sound\dialog\chief\chief): every permutation of its death sounds (the FULL set), at the aivox pak rate (convert_audio.py
                --aivox-rate, 11025 Hz). The udlg fills 5 of its vocalization slots, all deaths: 14 quiet (deathquiet, 7 permutations), 15 violent, 16
                falling, 18 instant, 19 flying (deathviolent, 16 permutations).
-  v_mp_female  Halo: DCE DEPARTURE (her ask; Halo CE has one Spartan voice): the Halo 2 marine_tough bank's wordless cries (sound\dialog\combat\
-               marine_tough\20_cry, 01b_spacestation.map, read with h2snd.py's OUTPOST reader from the user's own disc), at FEMALE_RATE (22050 Hz,
-               her ask: better than 11 kHz). Scholar's pick, slot for slot with the male udlg: FEMALE_SET.
+  v_mp_female Halo: DCE DEPARTURE (Halo CE has one Spartan voice): the Halo 2 marine_tough bank's wordless cries (sound\dialog\combat\
+               marine_tough\20_cry, 01b_spacestation.map, read with h2snd.py's OUTPOST reader from the maintainer's own disc), at FEMALE_RATE (22050 Hz,
+               : better than 11 kHz). Scholar's pick, slot for slot with the male udlg: FEMALE_SET.
 The DCAV holds no actor variant row: no actor binds a voice through aivox.c (the bots' voice_event path stays silent), only level.c's match code plays these
 slots (src/mp_deathvox.h; unit_dialogue.c:733 unit_make_damage_sound's death branch, local on every machine: unit_dialogue.c:1040).
 The blocks list every BSP of the map (bsps), so sfx_areas.py counts them in every area's AICA residency and its tier plan steps the sound-effect rates down

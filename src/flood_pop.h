@@ -40,7 +40,7 @@ enum { FP_KIND_INFECTION = 0, FP_KIND_CARRIER = 1, FP_KIND_GUN = 2, FP_KIND_COMB
 #define FP_CLOUD_MAX_HALF_PX 120.0f   /* the cloud's on-screen half side is capped near the camera (px, 640 wide): a cloud closer than this shrinks */
 /* colour and peak alpha: one tint for all clouds, one alpha per form (Gouache: raise the infection alpha alone to 0.45 if it reads too faint) */
 /* colour and peak alpha per form: the baked tag values, unchanged (Cortana board v3c, tag order A R G B; export_matfx.py copies them).
- * Combat alpha 0.23 is the tag value: Gouache finds it near invisible on red walls; it goes to 0.35 only if the boot shows nothing (her ruling). */
+ * Combat alpha 0.23 is the tag value: Gouache finds it near invisible on red walls; it goes to 0.35 only if the boot shows nothing . */
 #define FP_TINT_INFECTION_R 0.56f   /* smoke h generic animated2 */
 #define FP_TINT_INFECTION_G 0.55f
 #define FP_TINT_INFECTION_B 0.27f

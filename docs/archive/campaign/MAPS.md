@@ -98,7 +98,7 @@ The port does the same:
 - a10 keeps its hand-tuned space backdrop.
 - A sun corona (`src/sun_glow.h`) sits on the sky light: OpenCE's Euler direction and the lens tag's 20 degree cutoff, one additive disc. Opaque world depth hides it. Skies with no small sun (c10 swamp, c20, d20 exterior) draw none.
 
-### Sky ring sheen (not OpenCE, user request 2026-10-20)
+### Sky ring sheen (not OpenCE, 2026-10-20)
 
 The Halo arch in the a30, a50, b30, d20 and d40 skies (`sky\ring\ring dusk` / `night` / `clear afternoon` / `doom`) is a
 sotr shader in OpenCE: alpha blend, one painted map, no cube map, no mask. OpenCE gives it no sheen. The port adds a fixed
@@ -182,7 +182,7 @@ The port (`convert_bsp.py water_env` / `water_ripple_layers` / `river_flow`, `le
    - both will also carry multiplayer.
 
    A map on the other disc asks for it (**INSERT DISC N**, `src/disc_prompt.c`, `src/disc_swap.c`; docs/CONTROLS.md "Level select"): DEPARTURE, OpenCE
-   is one DVD. The decision is whether the map's folder (`/cd/<id>/map.bin`) is readable, never a disc number, so the single dev image never asks. The SINGLE-IMAGE RULE makes that a rule (her ruling 2026-10-26, GDemu): `disc_single_image` (all MAP_COUNT `map.bin` present, probed once at boot) turns the prompt off outright, a missing file then fails the load with an error, and the menus drop "Disc N." / "DISC n"; a release CD-R holds five maps and can never pass it. Every
+   is one DVD. The decision is whether the map's folder (`/cd/<id>/map.bin`) is readable, never a disc number, so the single dev image never asks. The SINGLE-IMAGE RULE makes that a rule (2026-10-26, GDemu): `disc_single_image` (all MAP_COUNT `map.bin` present, probed once at boot) turns the prompt off outright, a missing file then fails the load with an error, and the menus drop "Disc N." / "DISC n"; a release CD-R holds five maps and can never pass it. Every
    map start passes `level_campaign`'s `begin_map`, which asks before it loads anything (CONTINUE, the win chain b40 -> c10, NEW CAMPAIGN); main.c asks
    before a level select drops a running game. B cancels. KOS needs no manual re-init: `fs_iso9660.c:1093-1113` clears `percd_done` when the drive
    reports OPEN / NO_DISC and the next open runs `init_percd` (:332-345, `cdrom_reinit`); `iso_reset` (:1082) forces it, which also covers an emulator that
@@ -207,7 +207,7 @@ The port (`convert_bsp.py water_env` / `water_ripple_layers` / `river_flow`, `le
    its aspect without mips, so the 1024x128 cloud strips are not crushed square.
 5b. **Scrolling surf** (2026-10-21, b30 `levels\b30\shaders\waves`, `convert_bsp.py surf_scroll`). OpenCE sums two copies of the wave picture sliding at 14 s and 19 s per repeat (`shader_texture_animation_evaluate`, shaders.c:563: frac((phase + t) / period) x scale) under a soft mask, plus a fine ripple detail. Here the mask is sampled into the strip's seven vertex columns (vertex alpha and luma), the picture is the material's texture, and `level.c draw_list` draws it once per layer with that layer's slide added to the uv (layer B reuses layer A's transform; Performance draws layer A only). Not drawn: the ripple detail. Two alpha-blended layers stand in for OpenCE's sum. The world_env row carries the speeds (flag bit 2). Other sliding level shaders (a30's rivers and waterfalls multiply a scrolling picture into a 2D mask) are not covered.
 6. **Atmospheric fog on the PVR fog table** (2026-10-19, `src/atmofog.h`, map.bin version 3 carries each sky's outdoor and indoor
-   fog). The far clip stays the sky's outdoor fog opaque distance, within 90-400 world units. Planar fog (BSP fog planes): a10 only was exported, and it is off in every mode since 2026-10-25 (her ruling; `PLANAR_FOG_ENABLED` 0, `ENABLED_MAPS` empty) (the a10a smoke, user ruling 2026-10-21; `src/planarfog.h`, `docs/archive/campaign/CAMPAIGN_PRESENTATION.md`
+   fog). The far clip stays the sky's outdoor fog opaque distance, within 90-400 world units. Planar fog (BSP fog planes): a10 only was exported, and it is off in every mode since 2026-10-25 (`PLANAR_FOG_ENABLED` 0, `ENABLED_MAPS` empty) (the a10a smoke, 2026-10-21; `src/planarfog.h`, `docs/archive/campaign/CAMPAIGN_PRESENTATION.md`
    "Planar fog"); the other maps' fogs (a30 valley, b30 / d20 / d40 water, b40 / c40 snow, b40 machine and pit, c10 swamp, c20 shaft) are not
    exported yet (`export_planar_fog.py ENABLED_MAPS`).
 7. **Dialogue at 22050 Hz** by default (`convert_audio.py --dialog-rate`; 11025 Hz is `LEGACY_ENCODING`). Sound effects are 11025 Hz.

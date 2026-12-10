@@ -1,4 +1,4 @@
-/* AIMED DETAIL (her rule 2026-11-15, Lead GO; Halo: DCE DEPARTURE, SH-4 vertex budget): at OBJECT DETAIL DYNAMIC the enemy the aim assist has is drawn at the Fidelity near model
+/* AIMED DETAIL (2026-11-15, Lead GO; Halo: DCE DEPARTURE, SH-4 vertex budget): at OBJECT DETAIL DYNAMIC the enemy the aim assist has is drawn at the Fidelity near model
  * (models_f.pak), every other character stays on the Performance blobs. OpenCE picks a character's LOD by its pixel size (models.c:1059-1063); here one enemy is forced to the best
  * near mesh, the smallest adaptation that spends the vertices only where the player looks.
  *

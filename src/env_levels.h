@@ -7,7 +7,7 @@
  *   level 1  ENV_LEVEL_VISOR  the visor on its base mesh (104 triangles)                             PERFORMANCE
  *   level 2  ENV_LEVEL_TESS   the visor on its first tessellation (4x triangles)                      BALANCED
  *   level 3  ENV_LEVEL_FULL   the visor on its first tessellation (4x) and the armor reflection        FIDELITY and every cutscene
- * The visor's second tessellation (16x) is never drawn and no longer baked (her order 2026-12-07, F-VISOR-4X-CAP, perf: 1,248 triangles a cutscene Chief). */
+ * The visor's second tessellation (16x) is never drawn and no longer baked (2026-12-07, F-VISOR-4X-CAP, perf: 1,248 triangles a cutscene Chief). */
 #ifndef ENV_LEVELS_H
 #define ENV_LEVELS_H
 
@@ -36,11 +36,11 @@
 static inline uint32_t env_record_mask_tag(uint32_t ext) { return ext >> 8; }
 static inline uint32_t env_record_glass_tint(uint32_t ext) { return ext >> 8; }   /* 0xBBGGRR */
 
-/* The glass reflection a REFLECTIONS value draws (CE fidelity plan Phase D1, the user's ruling 2026-10-21: glass is never bare). value / full: the
+/* The glass reflection a REFLECTIONS value draws (CE fidelity plan Phase D1, 2026-10-21: glass is never bare). value / full: the
  * option's value and its FULL value (WALL REFLECTIONS for the level's glass and object glass, VEHICLE REFLECTIONS for a vehicle's); sphere: the baked
  * sphere map is in the pak. GLASS_REFL_SPHERE: OpenCE's cube reflection as a sphere map (Fidelity, Xtreme); GLASS_REFL_MATCAP: the shared chrome
- * picture tinted by the map's mean (MEDIUM); GLASS_REFL_NONE: the tint pass only (OFF, BASIC: Performance, Balanced; user ruling 2026-10-21). */
-#define GLASS_REFL_NONE 0     /* OFF, BASIC: no reflection pass, the tint only (user ruling 2026-10-21: the chrome glass cost Performance frames even at OFF) */
+ * picture tinted by the map's mean (MEDIUM); GLASS_REFL_NONE: the tint pass only (OFF, BASIC: Performance, Balanced; 2026-10-21). */
+#define GLASS_REFL_NONE 0     /* OFF, BASIC: no reflection pass, the tint only (2026-10-21: the chrome glass cost Performance frames even at OFF) */
 #define GLASS_REFL_MATCAP 1
 #define GLASS_REFL_SPHERE 2
 static inline int glass_refl_mode(int value, int full, int sphere) {

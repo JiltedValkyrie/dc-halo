@@ -1,4 +1,4 @@
-/* F-AI-RATE-TIER (her order 2026-11-20, perf over OpenCE fidelity; Halo: DCE DEPARTURE, SH-4 frame time): the campaign enemy walk (gameplay.c move_actor) steps at a rate by distance band: NEAR 30 Hz
+/* F-AI-RATE-TIER (2026-11-20, perf over OpenCE fidelity; Halo: DCE DEPARTURE, SH-4 frame time): the campaign enemy walk (gameplay.c move_actor) steps at a rate by distance band: NEAR 30 Hz
  * (inside AR_NEAR_WU, the aimed enemy, anything not freely walking), FAR 20 Hz (to AR_FAR_WU), SUPER FAR 10 Hz past it, the bands the draw's enemy rules use (model_tier.h MODEL_TIER_FAR_MIN_WU,
  * MODEL_TIER_SXFAR_ENEMY_WU). OpenCE (ai/actors.c:4200-4268) runs actor_update for every live actor every tick; here ONLY the mover steps slower (a step is the walk of the ticks since the last one),
  * decisions, perception, fire, melee, damage and the dormancy timers stay at 30 Hz. The drawn body is interpolated between steps so it never hops: the last AR_KEYS step states (position, yaw, tick)

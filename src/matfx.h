@@ -29,7 +29,7 @@
 #define MATFX_DEATH_LIVE 2           /* live vehicle death effects (matfx_effect): the third replaces the oldest (DREAMCAST ADAPTATION, lead's cap) */
 #define MATFX_EVENT_SLIP 9           /* vehicles.c :1866 a mass point without the `metallic` flag (HYPOTHESIS: names of 9 / 10) */
 #define MATFX_EVENT_SLIP_METALLIC 10 /* ... with it */
-/* Default tyre dust (Halo: DCE DEPARTURE, her ask 2026-10-27: "if there is no specific particle for vehicles, just add the DEFAULT DUST one"). OpenCE
+/* Default tyre dust (Halo: DCE DEPARTURE, 2026-10-27: "if there is no specific particle for vehicles, just add the DEFAULT DUST one"). OpenCE
  * material_effects.c material_effect_new :104-116 makes nothing for a material the foot tag has no effect for, or for NONE; matfx_vehicle instead runs
  * the vehicle foot's dirt row (material 0), else its sand row (1) on a matfx.bin baked before export_matfx.py kept dirt, at the same scale (speed) and
  * gating (tier, ground, speed > 0.03). Water (28) keeps OpenCE's answer: no dust on water. Feet (matfx_foot) are untouched. */

@@ -92,7 +92,7 @@ def name_content(cdi):
 def disc_problem(folder, cdi, crossplay="", directory=""):
     """'' or one line: the direct `make disc` of a staged folder that is not the image the name and the switches describe. build-game.ps1 sets the name and the two
     switches from -Content; a bare make takes them from the environment, so it can disagree with what was staged (a campaign stage under a -full-mp name, a both stage
-    without the crossplay and the console online setup of her rule #249)."""
+    without the crossplay and the console online setup of design rule #249)."""
     staged = read_content(folder)
     if staged is None:
         return ""   # no marker: an old stage or a release disc folder; the content check of stage_discs.py already ran where it matters

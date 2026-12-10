@@ -2,7 +2,7 @@
  *
  * 1. NAT-PMP (RFC 6886) to the console's own gateway, UDP 5351: the router's outside address (op 0) and a mapping of UDP 5150 (op 1, 7200 s). Nothing leaves the house.
  * 2. No answer, or the modem (no gateway to ask): plain-UDP STUN (RFC 5389 Binding, one 20 B datagram, no DNS, no TLS) to the numeric servers below, in order. The server sees
- *    this console's public address and port and a random transaction id, nothing else. Lead + her yes 2026-11-05.
+ *    this console's public address and port and a random transaction id, nothing else. Lead + 2026-11-05.
  * A private, shared (100.64/10), loopback, link-local, test or multicast address is never reported: pubaddr_public() decides, every found address goes through it.
  * Once per HOST page open, a tick that sends at most one datagram per retransmit step (never per frame), a separate UDP socket (net_aux_*, src/net.h). */
 #ifndef DCE_PUBADDR_H

@@ -249,7 +249,7 @@ class Merge:
     def _bound(self, g, level_leaf, poly, ctx):
         """The graft `g` of the level leaf `level_leaf` kept inside the instance's box: a node per box face the region reaches (the leaf's cell may go on past
         it), the outside the level leaf as it was. Without them the graft stood for the whole cell, and the merged leaves' lists, cut down to the box, lost
-        the level's floors and walls away from the instance (her b3 boot: fell through Zanzibar's beach; every Halo 2 arena had such holes)."""
+        the level's floors and walls away from the instance (b3 boot: fell through Zanzibar's beach; every Halo 2 arena had such holes)."""
         t = self.t
         for k in range(3):
             for side in (1, -1):

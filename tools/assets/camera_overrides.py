@@ -131,7 +131,7 @@ def _patched(ev, row):
 
 def apply(events, profile, scene: str, duration_tick: int, include_waiting: bool = False, map_name=None):
     """(events, report). events: the compiled rows, already sorted by tick. report: {applied, refused, ignored, inserted, deleted, source_cameras}: lists of short texts.
-    include_waiting: the EDITOR's preview applies the rows that wait for Lead too (she sees what she asked for); the bake never does.
+    include_waiting: the EDITOR's preview applies the rows that wait for Lead too (she sees what maintainers asked for); the bake never does.
     map_name: the map the scene belongs to (the camera-critical list). The bake does NOT trust the row's `needs_lead` flag alone: it recomputes rule_reasons() from the source key and
     the row, and refuses a row with reasons unless Lead cleared it (lead_ok); a hand-edited or buggy row cannot skip the rule. What needs the actors (a subject leaving the picture) is the
     editor's flag, still honoured."""

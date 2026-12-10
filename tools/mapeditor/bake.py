@@ -227,7 +227,7 @@ def _windowless_python() -> str:
 
 def launcher_command(root: Path = ROOT):
     """argv that opens the game launcher on its BUILD page, the first of: dc-halo.exe, dc-halo.bat, python launcher/launcher.py --page build. None when the folder has no launcher.
-    Build > Build game starts this and nothing else: the launcher is the one build path (her ruling 2026-11-12, #316 / #317)."""
+    Build > Build game starts this and nothing else: the launcher is the one build path (2026-11-12, #316 / #317)."""
     root = Path(root)
     if (root / "dc-halo.exe").is_file():
         return [str(root / "dc-halo.exe"), "--page", "build"]

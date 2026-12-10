@@ -1,4 +1,4 @@
-"""Silent child processes for a window program (#322, her report: a Build opened a very large number of terminal windows for a split second and took the focus away).
+"""Silent child processes for a window program (#322, hardware report: a Build opened a very large number of terminal windows for a split second and took the focus away).
 
 pythonw.exe (the launcher window, the map editor) has NO console. Every console program it starts (powershell, python, git, winget, taskkill, ...) without
 CREATE_NO_WINDOW gets a console window of its own, which flashes and takes the focus. A child created WITH the flag runs on a console without a window, and its

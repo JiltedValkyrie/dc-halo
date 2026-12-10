@@ -8,7 +8,7 @@
  * A modem stays at 42 (the compact forms are what fit its line). */
 #include "crossplay_limits.h"
 #include "opence_players.h"
-/* Broadband: the most players a native match holds (opence_players.h): 16, EXPERIMENTAL since 2026-11-19 (her order); 8 is what the 2026-11-10 Flycast sweep (ceiling.md) covered.
+/* Broadband: the most players a native match holds (opence_players.h): 16, EXPERIMENTAL since 2026-11-19 ; 8 is what the 2026-11-10 Flycast sweep (ceiling.md) covered.
  * A modem is held to CROSSPLAY_MODEM_MAX_PLAYERS by the list (crossplay_modem_limits.h) and to OPENCE_XP_MODEM_PLAYERS by its session. */
 #define CROSSPLAY_BROADBAND_PLAYERS OPENCE_XP_PLAYERS
 

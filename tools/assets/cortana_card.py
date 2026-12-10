@@ -1,4 +1,4 @@
-"""Cortana as a camera-facing, high resolution card (the user's ask, 2026-10-19).
+"""Cortana as a camera-facing, high resolution card (2026-10-19).
 
 She is a hologram: additive, always turned to the viewer, and the rest of the card pipeline cannot draw her (additive parts are left out
 of every card and `characters\\cortana\\` was excluded). Her card is therefore its own thing:

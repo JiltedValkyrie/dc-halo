@@ -45,7 +45,7 @@ class NoGradePass(unittest.TestCase):
         self.assertIn("m->video.grade_brightness = m->video.grade_contrast = 0;   /* #510: a saved BRIGHTNESS / CONTRAST never comes back */", menu)   # menu_sanitize
         self.assertIn("pending.grade_brightness = pending.grade_contrast = 0;", menu)   # RESTORE ALL DEFAULTS
         self.assertNotIn("VIDEO_GRADE_BRIGHTNESS_DEFAULT", menu + st)
-        self.assertIn("m->video.grade_brightness = m->video.grade_contrast = 0;   /* #510 (her order 2026-12-05)", st)   # a saved 60 is ignored
+        self.assertIn("m->video.grade_brightness = m->video.grade_contrast = 0;   /* #510 (2026-12-05)", st)   # a saved 60 is ignored
         self.assertIn("out[SETTINGS_SIZE_GRADE] = out[SETTINGS_SIZE_GRADE + 1] = (uint8_t)VIDEO_GRADE_RANGE;", st)    # written neutral, layout kept
         self.assertIn("#define SETTINGS_SIZE_GRADE 361", read("src/settings.h"))
 

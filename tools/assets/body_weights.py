@@ -167,7 +167,7 @@ SOFT_MODELS = {
         "shaders": ("characters\\floodcarrier\\shaders\\floodcarrier skin",),
         "groups": (("frame sack root", "frame sack center"), ("frame sack left",), ("frame sack right",)),
     },
-    # F2 (her pick, option 2): the combat forms' growth on the torso, found by the skin texture's growth colour AND the
+    # F2 (option 2): the combat forms' growth on the torso, found by the skin texture's growth colour AND the
     # mesh (growth_weights). Groups by the owning torso bone; each actor rolls on / off and a strength (body_motion.h
     # body_soft_pick) on top.
     "characters\\floodcombat_human\\floodcombat_human": {

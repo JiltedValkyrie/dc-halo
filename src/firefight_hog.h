@@ -53,7 +53,7 @@ typedef struct {
 typedef struct { uint8_t act; int8_t role; } ffh_plan_t;
 typedef struct { ffh_plan_t bot[FFA_BOTS]; uint8_t driver_hold; } ffh_out_t;
 
-/* Riders do not leave a moving Warthog (her report 2026-10-26: "ally jumped out when I did while it was still rolling and got ran over").
+/* Riders do not leave a moving Warthog (hardware report 2026-10-26: "ally jumped out when I did while it was still rolling and got ran over").
  * OpenCE: physics.c:1136-1142 a biped the vehicle touches is hurt when the vehicle's speed is over 0.0667 wu a tick (2 wu a second) or the two move apart faster than
  * 0.033 wu a tick, unless it left THAT vehicle less than 90 ticks ago (units.c:3245-3246 last_vehicle_index / game_time_at_last_vehicle_exit). OpenCE's AI has no rule
  * against leaving a moving vehicle (ai/actions.c:4185 only wants out for an enemy player prop, the eviction stimulus, a delayed attached projectile); the port's

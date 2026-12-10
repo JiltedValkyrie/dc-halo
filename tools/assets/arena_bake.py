@@ -41,7 +41,7 @@ arena model:
             start, ring spot or spawn is baked on one
   contract  the OUTPOST MISSIONS contract (docs/archive/outpost/OUTPOST_MISSIONS.md 2.1) the piece is baked for. A contract-only piece has no
             ARENA row pick (FF_PICK_CONTRACT): level_firefight_arenas and firefight_bsp_arena_find never offer it (M3 hosts them)
-  seals     her request 2026-10-27 ("Since areas are removed from the map BSP add the bolthead sealed doors or the simple energy shield style
+  seals 2026-10-27 ("Since areas are removed from the map BSP add the bolthead sealed doors or the simple energy shield style
             perimeter the open area waves have to block the door off"): a FIREFIGHT run loads the level's scenery but none of its machines
             (level.c firefight_bsp_scenery), so every doorway of the BSP is an open hole, and the flood's 1 wu cells miss most of them. Each
             render portal with an area cluster on one side only (the cluster of an area cell: the collision leaf's, bsp/<name>.dcv DCLF, else
@@ -102,13 +102,13 @@ AUTO = None            # near / ring_r / ground_up worked out by the bake (new p
 # (the loader wants a non-negative id; ai_portal_blocked only compares it).
 SEAL_NO_PORTAL = 32767
 LIFEPOD_DOCKS = dict(c=(-88.5, 44.5), n=(0.0, 1.0), half=1.6, z0=1.5, z1=5.5, keep_out=(-97.0, 34.0, -86.0, 44.5))   # keep_out: x0, y0, x1, y1 of the shut-off block
-# POD BAY SHIELDS (her report 2026-11-14, #343: "the lifepod airlocks are wide open to space and the bots get stuck there"; DEPARTURE as the dock shield, no OpenCE counterpart): the three pod channels (lifepod devices 217-219 at x -69.2 / -66.7 / -64.0, y 39.4)
+# POD BAY SHIELDS (hardware report 2026-11-14, #343: "the lifepod airlocks are wide open to space and the bots get stuck there"; DEPARTURE as the dock shield, no OpenCE counterpart): the three pod channels (lifepod devices 217-219 at x -69.2 / -66.7 / -64.0, y 39.4)
 # open onto the corridor at y 38.5 (probe of a10e.dcc at z 2.6: open x -70.0..-68.25, -67.5..-65.5, -64.75..-63.0; the walls between them end at y 37.75) and run north to the launch doors at y 43. No render portal stands on a mouth, so these are hand-placed glow walls
 # like LIFEPOD_DOCKS (portal SEAL_NO_PORTAL: solid to bodies, shots and vehicles by ff_seal_trace, no lane ends behind one by ffsr_sweep). 0 KB VRAM (the barrier glow), 32 B each in the piece file.
 # nogo_rect: the channel's no-go cells (firefight_nogo.h bits, no kill volume): the bots' move and cover picks keep out of them, so no bot walks into a channel and pushes on the shield (x0, y0, x1, y1 whole wu; the bots' height gate is the shield's z0 .. z1).
 POD_BAY_SHIELDS = [dict(c=(cx, 38.5), n=(0.0, 1.0), half=hw, z0=1.5, z1=5.5, keep_out=(cx - 1.2, 38.6, cx + 1.2, 43.2), nogo_rect=nr)
                    for cx, hw, nr in ((-69.15, 0.95, (-70, 39, -68, 43)), (-66.5, 1.1, (-67, 39, -65, 43)), (-63.9, 0.95, (-65, 39, -63, 43)))]
-# PIT SHIELD (her report 2026-10-29, OUTPOST contract 3 CRASH SITE: "I still fall down a tiny waterfall area and get stuck"; debug POS 9.37 -74.01 56.69): the river bed west of the landing zone is a pocket
+# PIT SHIELD (hardware report 2026-10-29, OUTPOST contract 3 CRASH SITE: "I still fall down a tiny waterfall area and get stuck"; debug POS 9.37 -74.01 56.69): the river bed west of the landing zone is a pocket
 # whose floor (55.3 .. 56.9) lies 1.0 .. 2.6 wu under the bank (57.9 and over). The slope up is under the ledge recovery's ORC_DROP_WU (outpost_recover.h, 2 wu: a drop of 1.5 is a step by its test), so
 # nothing fetched her out. Her spot is 21.5 wu from the centre (the pocket starts 18.9), inside the barrier circle (22 wu) and out of the baked area (its west edge is about x 13.3): a hand-placed shield
 # across the bank at x 12.4 (y -80 .. -69, floor 54 .. 62) so it cannot be entered (level.c ffsr_sweep honours it, so no enemy lane ends in the pocket); nothing is baked behind it (the keep-out box drops any spot there, there are none).
@@ -125,7 +125,7 @@ ARENAS = [
 NEW = dict(pick=PICK_CONTRACT, near=AUTO, ring_r=AUTO)
 ROOM = dict(NEW, barrier=0, flood=True, ground_up=AUTO, cells=700, reach=26.0)
 # A rooms piece whose floor goes on past the reach (the bake's open frontier check, bake_arena): the barrier stands on the flood's own circle, radius = the old reach + 1.5
-# (THE STACKS: the library floor runs on 44 wu out; INDEX VAULT: the Index ledge ring 60 wu and more). Big, open floors: contained, as her rule says.
+# (THE STACKS: the library floor runs on 44 wu out; INDEX VAULT: the Index ledge ring 60 wu and more). Big, open floors: contained, as design rule says.
 CUT = dict(ROOM, barrier=1)
 ARENAS += [
     row("a10", 0, "a10b", -22.2, -1.6, 12.0, "a10b cafeteria", "MESS HALL", contract=1, cz=0.0, **ROOM),
@@ -760,7 +760,7 @@ def bake_arena(r, ras, coll=None, bsp_dir=None):
         pts, reach, seed = circle_area(coll, cx, cy, r["radius"], ras)
     else:
         pts, reach, seed, frontier = flood_area(coll, r, ras)
-        if not r["barrier"] and frontier:   # her rule: no barrier only where the rooms' walls contain the fight, never where the reach or the budget cut the floor
+        if not r["barrier"] and frontier:   #: no barrier only where the rooms' walls contain the fight, never where the reach or the budget cut the floor
             raise SystemExit(f"{r['name']}: barrier off but {frontier} joined standable cells lie past the play area's edge: give it the barrier or a larger reach")
     s0 = pts[seed]
     good = [pts[k] for k in sorted(reach)]
@@ -990,7 +990,7 @@ def arena_scenery_coll(a):
 
 
 def piece_nav(a, r, coll=None):
-    """#410 (her report 2026-11-15: the squad runs at the wall under the ramps of THE CLIFFSIDE): the piece's walk graph, an 'MPN1' blob (src/mp_nav.h), built by
+    """#410 (hardware report 2026-11-15: the squad runs at the wall under the ramps of THE CLIFFSIDE): the piece's walk graph, an 'MPN1' blob (src/mp_nav.h), built by
     tools/assets/mp_nav_bake.py over this piece's floor: seeds = its starts, ring, spawns and drive spots; the flood inside the piece's circle; the level's placed solids within
     FF_SCENERY_REACH (the run keeps them); no node on a no-go cell (a shaft's lip) or a keep-out; no link through a sealer; the dead-end pits pruned. Halo: DCE DEPARTURE (OpenCE
     paths over the sbsp pathfinding surfaces, ai/path.c, which the port does not export). The finest grid step that fits NAV_PIECE_CAP. Returns (blob, nodes, step)."""

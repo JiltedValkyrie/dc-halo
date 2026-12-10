@@ -404,7 +404,7 @@ static void net_punch_nat(int sock) {
     sendto(sock, "", 1, 0, (struct sockaddr *)&a, sizeof a);
 }
 
-/* #462 (her b21 serial, Flycast BBA 2026-11-22: link re-opened "up after 30 ms", the list's 2nd fetch failed with errno 114 = ENETUNREACH at 0 ms and on 4 connect tries over 1.77 s):
+/* #462 (b21 serial, Flycast BBA 2026-11-22: link re-opened "up after 30 ms", the list's 2nd fetch failed with errno 114 = ENETUNREACH at 0 ms and on 4 connect tries over 1.77 s):
  * net_arp_lookup returns -1 for a cache entry whose MAC is still all zero (kernel/net/net_arp.c:127-131) and KOS ipv4 turns that into ENETUNREACH at once
  * (net_ipv4.c:145, :268). The ARP cache is wiped at net_shutdown (net_arp.c:375), the re-open skips DHCP (the BBA interface keeps its lease, net_core.c:209), so the first
  * send (the NAT punch, 30 ms after link-up) makes the entry and a who-has that the just-restarted adapter can lose. KOS asks again only when a lookup runs more than
@@ -456,7 +456,7 @@ static void *net_up_main(void *arg) {
     return NULL;
 }
 
-/* F-NET-CONNECT-FIRST (her 2026-11-23): MULTIPLAYER holds ONE link while the player is in its menus. The flag is read, never acted on, here: the callers that used to close
+/* F-NET-CONNECT-FIRST (2026-11-23): MULTIPLAYER holds ONE link while the player is in its menus. The flag is read, never acted on, here: the callers that used to close
  * the link after their own action (list, setup, lobby end, route) ask net_link_close_unless_held() (net.h) and leave an UP link up; the one closer is menu_net_leave. */
 static uint8_t net_hold;
 void net_link_hold(int on) { net_hold = on != 0; }

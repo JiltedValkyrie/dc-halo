@@ -1,7 +1,7 @@
 # Warthog chain gun: the tube chambers drawn inside out (analysis, parity side)
 
 Written for: dc-halo-graphics (converter and draw owner, takes it over from dc-halo-vehicles), dc-halo-lead, her.
-Status: ANALYSIS 2026-10-30, from the a30 tag data and OpenCE source. No code, no bake. Her report: "the chambers that connect to the triangular parts, the triangles drew. I think the tube chamber vertices are facing the wrong way." Tracker: FEATURE_GAPS.md F61 (F54 neighbour).
+Status: ANALYSIS 2026-10-30, from the a30 tag data and OpenCE source. No code, no bake. hardware report: "the chambers that connect to the triangular parts, the triangles drew. I think the tube chamber vertices are facing the wrong way." Tracker: FEATURE_GAPS.md F61 (F54 neighbour).
 
 ## Result in one paragraph
 

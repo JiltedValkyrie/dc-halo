@@ -5,12 +5,12 @@ docs/local/
 assets_build/
 assets_editable/
 build/
-# the docs' build category (docs/build/INDEX.md, docs/archive/build/*) is not build output: the rule above kept them out of git (INDEX.md never committed, RELEASE_NOTES.md untracked)
+# the docs' build category (docs/build/INDEX.md) is not build output: the rule above kept them out of git (INDEX.md never committed, RELEASE_NOTES.md untracked)
 !docs/build/
-!docs/archive/build/
 out/
 logs/
 *.log
+*.stackdump
 *.xiso
 *.iso
 *.xbe

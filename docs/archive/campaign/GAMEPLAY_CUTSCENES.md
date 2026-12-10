@@ -14,7 +14,7 @@ and `assets_build/<m>/campaign/runtime_audit.json`; OpenCE (OPENCE_SOURCE) `cuts
 | --- | --- | --- | --- |
 | `cinematic_start` / `cinematic_stop` | :1644-1647 CAMERA aux cinematic | CAMP_CAMERA ~:28588: `cinematic_on`, `player_input_off`, dialogue triggers off/on, letterbox, stop resets near clip | OpenCE cinematics.c:188-199 also `projectiles_delete_all()` (:196): MISSING in port (grep: no projectile purge). Stop :249 resets screen effects (port has none). Otherwise CONFIRMED match. |
 | `camera_control` | :1648 | `scam.on = arg` only | `scam.have`/pose never cleared until map load (:30956): a `camera_control true` with no new pose shows the LAST pose (see a50 game_lost). |
-| `camera_set` | :1653 | `script_camera_set` :4386 | :4388 rounds ticks down to whole seconds: faithful (OpenCE integer division, see gap 5, corrected). :4392 observer only for a30 `intro_*`; else ease from rest (user ruling 2026-10-21, labelled departure). |
+| `camera_set` |:1653 | `script_camera_set`:4386 |:4388 rounds ticks down to whole seconds: faithful (OpenCE integer division, see gap 5, corrected).:4392 observer only for a30 `intro_*`; else ease from rest (2026-10-21, labelled departure). |
 | `camera_set_relative` | :1820 (only on simulated vehicles, else MapSkip) | `script_camera_set_relative` :21041 | ok where the object is simulated |
 | `camera_set_first_person` | :1766 (only CAMERA_UNITS seated; a30 `chief`) | :21023 | other maps: x50 statics only (baked) |
 | `camera_set_dead` | NO handler: rejected | - | a50 `game_lost_script` (below) |
@@ -50,7 +50,7 @@ and `assets_build/<m>/campaign/runtime_audit.json`; OpenCE (OPENCE_SOURCE) `cuts
    a50 `mission_gravity_room` blur/tint skipped (documented DC departure). No action.
 7. **c10 `play_flash` / `ffw_flash` `cinematic_set_title 14:6` rejected** (dry run c10: 2): debug-only (`$test_ffw_flash`), never reached in
    play. No action; optional: skip-and-log reason in c10.py.
-8. **Observer only on a30 intro** (level.c:4392): user ruling 2026-10-21, labelled departure. No action unless she reopens it.
+8. **Observer only on a30 intro** (level.c:4392): 2026-10-21, labelled departure. No action unless she reopens it.
 
 ## a10
 

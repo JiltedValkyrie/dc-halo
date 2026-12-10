@@ -1,8 +1,8 @@
-/* F-CORTANA-CHEST-LIGHT (her order 2026-11-05, look yes 2026-11-05 on the mock: tint B, radius 1.25 wu): a soft violet omni light from inside Cortana's chest that lights the
+/* F-CORTANA-CHEST-LIGHT (2026-11-05, look yes 2026-11-05 on the mock: tint B, radius 1.25 wu): a soft violet omni light from inside Cortana's chest that lights the
  * surfaces near her. The Halo 2 Cortana only (no light in a match). Pure: the light, its colour and the chest point, host tested (tests/chest_light_test.c); the carrier is
  * src/level.c (chest_light_capture, chest_chunk).
  * OpenCE: her ligh `he light` (tag 488, marker `body` = node 6, bind (-0.0064, 0, 0.1348)) is radius 1.25 wu, white, flags 0 = NOT dynamic: it drives her lens flare and lights
- * nothing. DEPARTURE / ADDITION (her ask): the port makes it a dynamic omni light of the colour below. The colour is the tint she picked (B), a constant: the package holds no
+ * nothing. DEPARTURE / ADDITION: the port makes it a dynamic omni light of the colour below. The colour is the tint maintainers picked (B), a constant: the package holds no
  * colour for it (export_dynamic_lights.py exports no `he light`; the model's sh4der_rgb is the blade group's, cyan when missing). */
 #ifndef CHEST_LIGHT_H
 #define CHEST_LIGHT_H
@@ -19,7 +19,7 @@
 #define CHEST_LIGHT_BREATH_BASE 0.8f      /* the light follows her breath (cortana2_breath_of, 0 out .. 1 in): 0.8 .. 1.0, never off */
 #define CHEST_LIGHT_BREATH_AMP 0.2f
 #define CHEST_WORLD_BUDGET 800u           /* BSP vertices the chest light may touch a frame, at every quality preset and OBJECT LIGHTING value (counted per whole chunk) */
-static const float chest_light_tint[3] = { 0.35f, 0.15f, 1.00f };   /* her pick B (tint A 0.41, 0.06, 1.00 not taken) */
+static const float chest_light_tint[3] = { 0.35f, 0.15f, 1.00f };   /* pick B (tint A 0.41, 0.06, 1.00 not taken) */
 
 /* p' = a . p for an anim_mat_t's twelve floats: three columns (the images of the x, y, z axes), then the position. */
 static inline void chest_light_apply(const float a[12], const float p[3], float out[3]) {

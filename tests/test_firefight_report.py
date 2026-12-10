@@ -36,8 +36,9 @@ class Pins(unittest.TestCase):
         self.assertIn("mw_sink_t", header)
 
     def test_docs_say_it(self):
-        readme, controls, layout = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md"), read("docs/archive/ui/MENU_LAYOUT.md")
-        for text in (readme, controls, layout):
+        readme, controls = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md")
+        texts = [readme, controls] + ([read("docs/archive/ui/MENU_LAYOUT.md")] if (ROOT / "docs/archive/ui/MENU_LAYOUT.md").exists() else [])
+        for text in texts:
             self.assertIn("CARNAGE REPORT", text)
         for word in ("RUN SUMMARY", "HEADSHOTS", "MULTIKILLS", "BEST CHAIN", "ACCURACY", "DAMAGE TAKEN", "FAVOURITE"):
             self.assertIn(word, readme, word)

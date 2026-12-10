@@ -55,7 +55,7 @@ class LookoutNudgeTests(unittest.TestCase):
         self.assertLess(branch.index("self.emit(ANIMATION"), branch.index("lookout_nudge("))
 
     def test_the_departure_is_marked(self):
-        head = SOURCE[SOURCE.index("# DEPARTURE (user ruling 2026-10-28, OpenCE data clips"):SOURCE.index("def lookout_nudge(")]
+        head = SOURCE[SOURCE.index("# DEPARTURE (2026-10-28, OpenCE data clips"):SOURCE.index("def lookout_nudge(")]
         self.assertIn("OpenCE", head)
         self.assertIn("objects.c object_compute_node_matrices", head)
         self.assertTrue(re.search(r"0\.036 to the glass, 0\.051 to the panel", head))

@@ -17,12 +17,12 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_NEAR = 23,    /* cinematic_set_near_clip_distance: value[0] the distance in wu, 0 = default (cinematic_stop compiles to NEAR 0); arg = aux = 0 */
        OP_FADE = 24,    /* fade_in (arg 0) / fade_out (arg 1): aux ticks (hs short), value[0..2] the colour 0..1 */
        OP_HIDE = 25,    /* dce-map-editor 'Hide in cutscene': aux 1 = not drawn (OpenCE draws every object, render_objects.c
-                         * render_object_list; a Dreamcast VRAM / fill departure the user picks per actor). CREATE resets it */
+                         * render_object_list; a Dreamcast VRAM / fill departure chosen per actor). CREATE resets it */
        OP_OFFSET = 26,  /* dce-map-editor 'Offset': aux 1, value[0..2] world units added to the drawn position, value[3] radians added to
                          * the drawn yaw (level.c cinematic_models, after the floor snap). OpenCE draws the object where the scenario /
                          * recording says; a Dreamcast departure for an actor that sits in a bad spot. CREATE resets it */
        OP_LIGHTS = 45,  /* #318 dce-map-editor 'Dynamic lights': aux 1 = this actor takes no dynamic point light (level.c placement_t.no_dynlight; OpenCE lights every object,
-                         * object_lights.c lights_prepare_for_object_dynamic: a Dreamcast frame time departure the user picks per actor). CREATE resets it */
+                         * object_lights.c lights_prepare_for_object_dynamic: a Dreamcast frame time departure chosen per actor). CREATE resets it */
        OP_FIRE_SOUND = 44, /* #58: a recorded unit holds its primary trigger: arg the held weapon's fire sound, aux the shooter, value[0] the run's ticks, value[1] the shot period (CINEMATIC_FIRE_SOUND) */
        OP_SCREEN_FX = 43, /* hs cinematic_screen_effect_*: arg 0 start (aux 1 = clear the tint), 1 stop, 2 set_filter (value[0..3] light lo hi, desaturation lo hi, value[4] additive 1,
                          * value[5] seconds), 3 set_filter_desaturation_tint (value[0..2]), 4 set_video (aux the overbright 0 none 1 2x 2 4x, value[0] the noise 0..1); cinematic_frame_t.screen_light / screen_desat / screen_tint / screen_video. Convolution is not compiled */
@@ -628,7 +628,7 @@ done:
  *   forward = (cy cp, sy cr - cy sp sr, cy sp cr + sy sr), up = (-sp, -cp sr, cp cr).
  * set_camera (level.c) wants forward = (cp' cy', cp' sy', sp'), right = (sy', -cy', 0), up = (-sp' cy', -sp' sy', cp') rolled about forward,
  * so y' = atan2(f.y, f.x), p' = asin(f.z), r' = atan2(-up.right0, up.up0). Checked against OpenCE's forward and up on 20000 random poses
- * and on all 292 a10 camera points. SH4ZAM (her ruling 2026-11-08: approximate maths allowed): atan2_refined / asin_refined, not libm; worst
+ * and on all 292 a10 camera points. SH4ZAM (2026-11-08: approximate maths allowed): atan2_refined / asin_refined, not libm; worst
  * axis error against OpenCE 1.5e-5 on the host (the float sin / cos, as with libm; tests/camera_angles_test.c pins 5e-5), on the SH-4 up to
  * one fsca step more on an angle (atan2_refined.h: 9.6e-5 rad, 0.05 px). */
 void cinematic_camera_angles(float yaw, float pitch, float roll, float out[3]) {
@@ -923,7 +923,7 @@ static int apply(const event_t *e) {
     case OP_DETACH:
         /* OpenCE objects.c:2180-2214 object_detach (from objects_detach :3036, hs.c:6626): the child's parent-local pose becomes WORLD with the parent's node matrix
          * at this tick. d40 x70 snaps the Chief onto the fighter's "positionchief" marker by objects_attach + objects_detach in ONE tick (docs/cutscenes/d40_x70.md
-         * :150-151, :181-182, :190-191, :398-399, :428-429, :458-459, :491-492): clearing the parent here drew him where he stood before (her b4: 555 wu off).
+         * :150-151,:181-182,:190-191,:398-399,:428-429,:458-459,:491-492): clearing the parent here drew him where he stood before (b4: 555 wu off).
          * The parent is kept for the next level.c cinematic_mount; its cinematic_actor_pose places him and detaches. ADAPTATION: the parent's pose of that drawn
          * frame (the event tick, or the first frame drawn after it), not re-evaluated at the tick. */
         actor = find_actor(e->arg);

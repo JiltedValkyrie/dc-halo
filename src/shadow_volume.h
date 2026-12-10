@@ -29,7 +29,7 @@
 #define SV_MAX_VERTS (2 * SV_MAX_SIDES)
 #define SV_MAX_TRIS (4 * SV_MAX_SIDES - 4)
 #define SV_CLIP_MAX_TRIS (2 * SV_MAX_TRIS + SV_MAX_VERTS)   /* each triangle clips to at most two, plus the cover fan */
-#define SV_CASTER_SIDES 8        /* an octagon, 28 triangles: ROUND like the disc (user 2026-10-21: the 12 triangle box read as a square) */
+#define SV_CASTER_SIDES 8        /* an octagon, 28 triangles: ROUND like the disc (2026-10-21: the 12 triangle box read as a square) */
 #define SV_LIMB_SIDES 6          /* 20 triangles a limb: 14 limbs = 280 triangles a hero */
 #define SV_HERO_NODES 14         /* node spheres per hero (the captain has 34 nodes: the largest 14) */
 #define SV_LIMB_MIN_RADIUS 0.02f /* wu: smaller node spheres (finger joints) cast nothing */

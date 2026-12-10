@@ -155,7 +155,7 @@ static void draw_logo(float a) {
 
 /* ---- the picture carousel (src/credits_draw.h): untextured quads for the column, one textured quad a picture */
 /* Flat quads sit next to HUD text, which hud_text squeezes about the screen centre in a widescreen shape (hud_get_aspect) and offsets in 768 x 480: they get the same
- * transform (credits_squeeze_x), or a strip's chips land beside their labels and a scrim beside its column (her boot of batch 9: START / B chips over the SKIP words). */
+ * transform (credits_squeeze_x), or a strip's chips land beside their labels and a scrim beside its column (hardware boot of batch 9: START / B chips over the SKIP words). */
 static void art_rect(float x, float y, float w, float h, uint32_t argb) {
     float left, right;
     credits_squeeze_x(x, x + w, hud_get_aspect(), hud_scale_x > 0.0f ? hud_off / hud_scale_x : 0.0f, &left, &right);
@@ -214,7 +214,7 @@ void credits_roll(const char *audio_path, int volume) {
     uint64_t previous_frame = start;
     uint32_t worst_frame_ms = 0, second_worst_ms = 0;
     unsigned second = 0;
-    /* A smooth scroll (her boot of batch 9: "a bit jumpy"): the frames are paced to every vblank (frame_pace_wait before the scene is finished, as the game), and the time the
+    /* A smooth scroll (hardware boot of batch 9: "a bit jumpy"): the frames are paced to every vblank (frame_pace_wait before the scene is finished, as the game), and the time the
      * roll is drawn at is the wall clock smoothed over the frames (credits_clock.h: SH4ZAM's shz_lerpf low pass of the vblanks a frame took, pulled gently to the true time),
      * so a single late frame spreads over many instead of jumping the text; the text goes to the quads at a fractional y. */
     credits_clock_t clock;

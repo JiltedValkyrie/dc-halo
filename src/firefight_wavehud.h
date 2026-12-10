@@ -97,7 +97,7 @@ static inline void fwh_draw_plate(const mw_sink_t *s, const char *top, const cha
     else s->text(s->user, MW_FONT_SMALL, 320 - w2 / 2, FWH_PLATE_Y + 44, bottom, few ? FWH_MARK_ARGB : MW_BODY, 100);
 }
 
-/* #400 (her boot: no SUPPLY count in OUTPOST, in or out of a run; Gouache: no plate, no accent, the stat line's own tone): the balance the terminal spends. fwh_append_supply puts "SUPPLY n" on the
+/* #400 (hardware boot: no SUPPLY count in OUTPOST, in or out of a run; Gouache: no plate, no accent, the stat line's own tone): the balance the terminal spends. fwh_append_supply puts "SUPPLY n" on the
  * plate's bottom line as one more stat when the line still fits the plate (1); else (0) fwh_draw_supply_line writes it centred under the plate, the same tone, no plate behind it. */
 static inline int fwh_append_supply(const mw_sink_t *s, char *bottom, size_t size, unsigned long supply) {
     char grown[96];

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert the user's Xbox UI logo, difficulty icons, sky/ring models and camera path for PowerVR.
+"""Convert the maintainer's Xbox UI logo, difficulty icons, sky/ring models and camera path for PowerVR.
 
 HEK field layouts: https://github.com/SnowyMouse/invader.
 This is a renderer-specific scene export, not a general Halo map converter.
@@ -23,7 +23,7 @@ import disc_profile  # noqa: E402  (config_value: environment, then config.local
 
 
 def ring_flag(name):
-    """F-RING-RELIEF, build time only, no player setting (her ruling 11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_SKY (F-TITLE-SKY), RING_SUN (F-TITLE-SUN), RING_SHEEN (F-RING-SHEEN) likewise. RING_GLINT, the star test: unset is off."""
+    """F-RING-RELIEF, build time only, no player setting (11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_SKY (F-TITLE-SKY), RING_SUN (F-TITLE-SUN), RING_SHEEN (F-RING-SHEEN) likewise. RING_GLINT, the star test: unset is off."""
     value=(disc_profile.config_value(name) or "").strip()
     return value in ("1","ON","on") if value or name not in ("RING_RELIEF","RING_SKY","RING_SUN","RING_SHEEN") else True
 

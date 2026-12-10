@@ -17,11 +17,11 @@ Scripted conversations (jeep_delivery, shaftA_known_locked with Keyes, Bravo 022
 
 Blocks that DID load and matter: ambl0 (b30a, 90 KB, 3 beach/outdoor loops), b30waves loop, weapon / footstep / vehicle sfx, Elite / Grunt / Jackal / Hunter vox (v_elite_c etc. shared both BSPs).
 
-## Ranking for Senior (her rule: beds over chatter, cut bed quality first, voices top)
+## Ranking for Senior (beds over chatter, cut bed quality first, voices top)
 1. KEEP ambl1 (interior bed): first to restore. Option: drop its rate 11025 -> 8000 (~ -37 KB, 136 -> ~99 KB) or keep 3 of 5 loops (b30_tube + 01synthamb + museum cover shaft, substation, map room; cut a30_broom_devices + 05ventroom, -64 KB). Cheapest: cut 2 loops = 74 KB over-budget gone exactly.
 2. ambd0 beach details: second. 40 KB; or keep lightgusts only (22 KB).
 3. Marine vox v_bisenti / v_fitzgerald: last. 2 of each voice's 9 clips (sighted + death) would keep the marines alive by ear for ~18 KB.
-What to yield instead if she wants all beds: perm cuts on heavy weapon fire already done (F135); sfx_areas report shows "yield" 483 KB on b30a = unpinned play clips that can go lazy.
+What to yield instead if maintainers wants all beds: perm cuts on heavy weapon fire already done (F135); sfx_areas report shows "yield" 483 KB on b30a = unpinned play clips that can go lazy.
 
 ## Boot check
 Serial: `SFX block ambl1 NOT loaded`, `SFX block v_bisenti NOT loaded` rows at b30a load; inside shaft A: hum present? Beach: gusts? Marines: shout on contact?

@@ -95,14 +95,14 @@ def source_from_events(raw_events) -> list:
 
 def effective(source_cameras, profile, scene, ticks):
     """(camera rows as the timeline wants them (tick, op, arg, aux, (v0..v7)), the camera_overrides report) for the profile's edits of `scene`. The editor PREVIEWS the edits that wait for
-    Lead too (include_waiting): she sees and pilots what she asked for; the bake applies only what Lead has cleared."""
+    Lead too (include_waiting): she sees and pilots what maintainers asked for; the bake applies only what Lead has cleared."""
     events, report = CO.apply(source_events(source_cameras), profile, scene, int(ticks), include_waiting=True)
     rows = [(int(e[0]), e[1], int(e[2]), int(e[3]), tuple(float(x) for x in e[4:12])) for e in events if e[1] == CO.CAMERA]
     return rows, report
 
 
 def key_views(source_cameras, profile, scene) -> list:
-    """The Cameras list: every source key (edited, deleted, or as it is) in tick order, then the new keys. Edits are shown even when they wait for Lead (the editor shows what she asked
+    """The Cameras list: every source key (edited, deleted, or as it is) in tick order, then the new keys. Edits are shown even when they wait for Lead (the editor shows what maintainers asked
     for; the bake does not apply it)."""
     rows = {int(r["index"]): r for r in profile.get("cameras", []) if r.get("scene") == scene}
     views = []

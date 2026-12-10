@@ -33,13 +33,13 @@ typedef struct {
 /* Flat track numbers (album by album, in table order): the order of the arrays below. */
 enum {
     DISCOG_T_TITLE, DISCOG_T_OPENING, DISCOG_T_NIGHT, DISCOG_T_MAW, DISCOG_T_ENDING, DISCOG_T_CREDITS, DISCOG_T_H2_THEME,   /* HALO */
-    DISCOG_T_ROOM, DISCOG_T_HOLD, DISCOG_T_WELD, DISCOG_T_WATCH, DISCOG_T_NO_GOD,                        /* DC EVOLVED: her four songs, then the Grimfel song last */
+    DISCOG_T_ROOM, DISCOG_T_HOLD, DISCOG_T_WELD, DISCOG_T_WATCH, DISCOG_T_NO_GOD,                        /* DC EVOLVED: original four songs, then the Grimfel song last */
     DISCOG_TRACKS
 };
 _Static_assert(DISCOG_TRACKS <= DISCOG_MAX_TRACKS, "DISCOG_MAX_TRACKS");
 
 /* The fight copies: the loop rows of FIREFIGHT's own music index, /cd/ffmusic/dialogue_index.bin (tools/assets/outpost_music.py; the index needs tags below 65536, these are far
- * above any map tag number). 0xFFF1 and 0xFFF3 were Svet Sinteze and AnniH8tion (retired 2026-10-27, her ruling): never reuse them. */
+ * above any map tag number). 0xFFF1 and 0xFFF3 were Svet Sinteze and AnniH8tion (retired 2026-10-27): never reuse them. */
 #define DISCOG_TAG_NO_GOD 0xFFF2u
 #define DISCOG_TAG_COVENANT 0xFFF4u     /* HOLD THE DOOR, looped */
 #define DISCOG_TAG_FLOOD 0xFFF5u        /* THE WELD GIVES WAY, looped */
@@ -56,7 +56,7 @@ static const discog_track_t discog_halo_tracks[] = {
     { "CREDITS", "", "Marty O'Donnell", "/cd/credits.dcm", 0, 0 },
     { "HALO 2 THEME", "", "", "/cd/gallery_h2theme.dcm", 0, DISCOG_UNLOCK_H2_CHIEF },   /* the viewer's file (tools/extract-h2-music.py): one copy on the disc */
 };
-/* DC EVOLVED (one album, her ruling 2026-10-28: the two non-Halo albums are merged): her four songs in their order, then the Grimfel song last. Each track carries its artist name
+/* DC EVOLVED (one album, 2026-10-28: the two non-Halo albums are merged): original four songs in their order, then the Grimfel song last. Each track carries its artist name
  * on the artist line, and no credit line (the second line is empty). */
 static const discog_track_t discog_evolved_tracks[] = {
     { "A ROOM WITH A DOOR", "", "Jilted Valkyrie", "/cd/dce_outpost_opening.dcm", 0, 0 },
@@ -102,7 +102,7 @@ static inline const char *discog_artist(int flat) {
     return discog_albums[a].tracks[t].artist[0] ? discog_albums[a].tracks[t].artist : discog_albums[a].artist;
 }
 
-/* ---- FIREFIGHT's music (her ruling 2026-10-27; free play, contracts and the SHOOTING RANGE alike): the side's song, looped for the whole run, never restarted by a wave:
+/* ---- FIREFIGHT's music (2026-10-27; free play, contracts and the SHOOTING RANGE alike): the side's song, looped for the whole run, never restarted by a wave:
  *   COVENANT -> HOLD THE DOOR, FLOOD -> THE WELD GIVES WAY, QUARANTINE (the mix) -> the two in turn with no gap (DISCOG_TAG_QUARANTINE).
  *   TERMINUS (the arena, and a real-level arena with TERMINUS's rules) -> No God Amongst Men from wave DISCOG_NO_GOD_WAVE on (8, 9, 10 and the endless waves), whatever the side.
  * The sides are firefight_waves.h FF_SIDE_* in this order (tests/discography_test.c pins it); arena: 1 TERMINUS, 0 any other. ---- */

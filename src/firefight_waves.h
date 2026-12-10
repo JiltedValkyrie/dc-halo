@@ -8,7 +8,7 @@
  * against the host's tag index and models.pak; an entry the host lacks is dropped), and a wave draws from a growing prefix of it, so the enemies get stronger, and
  * what they carry and drop gets better, as the waves go on.
  *
- * Timing (user 2026-10-24, changed after her first playtest 2026-10-25): 30 s before wave 1, then wave w makes 2 + 2 w units, a burst every max(1.0, 4.25 - 0.3 w) s (two units a burst from wave 6), never
+ * Timing (2026-10-24, changed after her first playtest 2026-10-25): 30 s before wave 1, then wave w makes 2 + 2 w units, a burst every max(1.0, 4.25 - 0.3 w) s (two units a burst from wave 6), never
  * more than 12 alive at once. A wave ends when its units are all made and all dead; FF_BREAK_S of rest (the ring resupplied) follow; FF_WAVE_MAX_S is a safety only. The player takes ff_wave_damage_scale of the enemies'
  * damage (0.4 in wave 1 to 1.0 from wave 9). Wave 10 cleared is VICTORY; in free play the player may then go on (ENDLESS: wave 11 and up, the same rules); a contract ends there (level.c firefight_tick).
  * DIFFICULTY (2026-10-25, docs/archive/outpost/OUTPOST_MISSIONS.md 3.1) moves these numbers by a step (the _at functions below, firefight_difficulty.h's table); NORMAL in free play is step 3, these numbers exactly. */
@@ -26,7 +26,7 @@
 #define FF_PRE_WAVE_S 30.0f
 #define FF_WAVES 10
 #define FF_LIVE_CAP 12
-/* WAVES (the user's first playtest, 2026-10-25: "only spawn so many enemies per wave; once they are beaten, wave ends and can reset and loot stuff"; "the difficulty in wave 1 is crazy"): a wave makes a fixed
+/* WAVES (first playtest, 2026-10-25: "only spawn so many enemies per wave; once they are beaten, wave ends and can reset and loot stuff"; "the difficulty in wave 1 is crazy"): a wave makes a fixed
  * number of units and ENDS when they are all dead (FF_CLEAR_LIVE 0), then FF_BREAK_S of rest with the ring of pickups put out again (level.c firefight_wave_end), then the next. FF_WAVE_MAX_S is only a safety:
  * a unit stuck where nobody can reach it does not hold the run forever (the next wave starts over the stragglers). The last wave of a run that ends has no such timer (ff_dir_step): there a unit LOST
  * for 45 s is moved to a spawn spot, or killed (level.c firefight_lost_tick). Halo: DCE DEPARTURE. */
@@ -45,7 +45,7 @@
  * the player is (level.c firefight_hunt_tick: his position as their last known target, every FF_HUNT_PERIOD) and close in; they still shoot only what they see. */
 #define FF_HUNT_LIVE 3u
 #define FF_HUNT_PERIOD 0.5f
-/* MAYHEM (TERMINUS's wave 10 and every wave after it; DEPARTURE, not OpenCE; user 2026-10-25): more units, twice the spawn rate, bursts of three, a higher live cap. The cap is ONE constant (the lead lowers it
+/* MAYHEM (TERMINUS's wave 10 and every wave after it; DEPARTURE, not OpenCE; 2026-10-25): more units, twice the spawn rate, bursts of three, a higher live cap. The cap is ONE constant (the lead lowers it
  * after the boot if the frame rate asks): FF_MAYHEM_LIVE_CAP applies only in a mayhem wave, every other wave keeps FF_LIVE_CAP. */
 #define FF_MAYHEM_LIVE_CAP 16
 #define FF_MAYHEM_EXTRA_UNITS 12
@@ -147,7 +147,7 @@ _Static_assert(FF_ROSTER_COVENANT_COUNT + FF_ROSTER_FLOOD_COUNT + FF_ROSTER_SENT
 #define FF_SENTINEL_SCORE_K 3u
 
 /* 1 when `model` (a model tag name) is the character model of a unit of any side's roster: an OUTPOST / FIREFIGHT enemy. The allies (the Chief bots, the marine recruits) are on no roster.
- * level.c model_row loads such a model at its lowest tier (her ruling 2026-10-27: "All enemies should be lowest tier on Outpost"). */
+ * level.c model_row loads such a model at its lowest tier (2026-10-27: "All enemies should be lowest tier on Outpost"). */
 static inline int ff_roster_enemy_model(const char *model) {
     if (!model) return 0;
     for (int group = 0; group < FF_GROUPS; group++) {
@@ -396,7 +396,7 @@ static inline void ff_dir_go_endless(ff_dir_t *d) {
     d->break_left = ff_step_break_s(d->step);
 }
 
-/* ---- style and score (user 2026-10-24) ----
+/* ---- style and score (2026-10-24) ----
  * wave score = wave * kills in the wave (a QUARANTINE sentinel counts FF_SENTINEL_SCORE_K) + health at the end of the wave (0..100) * style points of the wave * 0.14, rounded; the run's score is the sum of the waves'.
  * Style per kill: headshot 3, melee 2, grenade 2, roadkill 4, airborne 2, a weapon taken from an enemy +1; a multikill (a kill within 3 s of the last) +1 each kill after
  * the first of the run of kills; a wave with no damage taken +10 at its end. */

@@ -249,7 +249,7 @@ static inline void net_play_window(net_play_t *p, uint32_t now) {
 #ifdef NET_PLAY_KIND_COUNTS
     memset(p->kind_pkts, 0, sizeof p->kind_pkts); memset(p->kind_bytes, 0, sizeof p->kind_bytes); p->rx_dropped = 0;
 #endif
-    if (p->role == NET_ROLE_HOST && p->started) {   /* #502: her b34 host played on 88 s with its guest gone and no row; one row a session (release) */
+    if (p->role == NET_ROLE_HOST && p->started) {   /* #502: b34 host played on 88 s with its guest gone and no row; one row a session (release) */
         uint32_t rx = 0;
         for (unsigned i = 0; i < NET_MAX_GUESTS; i++) rx += p->peer[i].rx_pkts;
         if (rx != p->quiet_rx) { p->quiet_rx = rx; p->quiet_since = now; }

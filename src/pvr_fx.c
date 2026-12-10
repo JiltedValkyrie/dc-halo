@@ -18,7 +18,7 @@
 #define FX_BLOOM_Z 447.0f    /* the bloom and the rays, over the torch (432), under REC ROOM's map (450) and the HUD (1000) */
 #define FX_STAMP_Z 9500.0f   /* over everything the frame draws, REC ROOM's and AERIALS' layers (CRT_Z 9000) too */
 #define FX_SHAFTS_Z 425.0f   /* SH4FTS: under the glow, as the demo */
-#define FX_WARM_FRAMES 45    /* #451 / #496: frames after a load / PVR reset in which the effects neither read nor draw (see sh4der_fx_forget). Was 3: the effects then switched on in the middle of the map's first long frames (her c20 log: a 494 ms hitch, then 40-67 ms frames) and she saw the screen flicker, the HUD ghosted, light effects on and off. 45 frames = 1.5 s at 30 fps, 2.3 s at 20 fps: the frame cadence has settled when the read starts */
+#define FX_WARM_FRAMES 45    /* #451 / #496: frames after a load / PVR reset in which the effects neither read nor draw (see sh4der_fx_forget). Was 3: the effects then switched on in the middle of the map's first long frames (c20 log: a 494 ms hitch, then 40-67 ms frames) and testing saw the screen flicker, the HUD ghosted, light effects on and off. 45 frames = 1.5 s at 30 fps, 2.3 s at 20 fps: the frame cadence has settled when the read starts */
 #define FX_FADE_S 1.0f       /* #451 (Gouache) / #496: the glow, the rays, the shade map AND the vignette ease in together over this long after the plain frames, no hard step (was 0.5 s, the vignette had none); the grain follows when the fade is done */
 #if SERIAL_VERBOSE   /* #496: the evidence rows (ms since boot, the per-read BRIGHT row) are PARITYTEST only (Lead 2026-12-03: release logs stay QUIET, campaign +0) */
 #define FX_AT_FMT ", at %lu ms"
@@ -50,7 +50,7 @@ static uint8_t fx_rows;     /* #496: BRIGHT fx rows left this load (FX_ROWS at s
 #endif
 static int row_bloom, row_rays, row_curve, row_shafts;
 static int row_box, row_edge, row_copies, row_halo, row_read;   /* #132: the box step, the stored-inverted ray copies and glow passes (pvr_fx.h) */
-/* VIGNETTE and GRAIN: removed with their rows (#511, her order 2026-12-05): no lens object, no tile, no pass */
+/* VIGNETTE and GRAIN: removed with their rows (#511, 2026-12-05): no lens object, no tile, no pass */
 static float sun_u, sun_v, sun_share, sun_facing;
 static sh4der_shafts_gpu_t shafts_gpu;   /* SH4FTS: the shade map's texture (16 KB VRAM) */
 static uint16_t *shade_buf;              /* its RAM map, 128 x 64 RGB565, 32 byte aligned (16 KB, malloc while SH4FTS is on) */
@@ -65,7 +65,7 @@ static int vram_fits(unsigned kb) {
     fx_lazy_kb = lazy / 1024u;
     return pvr_mem_available() >= (unsigned long)(kb + SH4DER_FX_VRAM_MARGIN_KB) * 1024ul + lazy;
 }
-/* #496 (her order 2026-12-03: "get rid of that retry thing"): no timer. A refused part waits for a WAKE, set where the answer can have changed (a load, a row change, a lazy texture that landed or
+/* #496 (2026-12-03: "get rid of that retry thing"): no timer. A refused part waits for a WAKE, set where the answer can have changed (a load, a row change, a lazy texture that landed or
  * failed in play: level.c): sh4der_fx_draw lets every pending part test its VRAM gate once while the flag is up, then clears it. Nothing asks twice for the same state, and the lazy walk
  * (level_lazy_left, every texture entry) runs only on a wake. */
 static uint8_t fx_wake = 1;
@@ -84,7 +84,7 @@ void sh4der_fx_set_read(int one) { row_read = one == 1; }
 
 /* FRAME READ 1 READ (#303, Senior): sh4der_frame_read's grid with one 32-bit read a cell (the front buffer read as level.c FBPROBE / crt_filter.c bleed_read: the
  * pixel and its neighbour in one word). raw is the library's pixel; dark is the darker of that word's two pixels side by side, not of the pixel and the one 3 right and
- * 3 down: half the uncached video memory reads (the library's read was 1.44 ms on her b3 logs), and a lone hot pixel still lights nothing, but a 1-pixel-tall bright
+ * 3 down: half the uncached video memory reads (the library's read was 1.44 ms on b3 logs), and a lone hot pixel still lights nothing, but a 1-pixel-tall bright
  * line now feeds the glow. */
 static unsigned frame_read_pairs(uint16_t raw[SH4DER_FRAME_GRID_X * SH4DER_FRAME_GRID_Y], uint16_t *dark, unsigned fb_w, unsigned fb_h) {
     const uintptr_t frame = PVR_GET(PVR_FB_ADDR) & (PVR_RAM_SIZE - 1u);
@@ -306,7 +306,7 @@ static void release(void) {
 void sh4der_fx_forget(void) {
     if (fx) {
         fx->bloom_ok = fx->bloom_tried = fx->bloom_have = 0;
-        /* #451 (her b13, real hardware: a dark tint with the HUD in it at the start of every load, the game laggy meanwhile): the state of the scene before the load stayed: the stamp history
+        /* #451 (b13, real hardware: a dark tint with the HUD in it at the start of every load, the game laggy meanwhile): the state of the scene before the load stayed: the stamp history
          * (gain, glow strength per frame id), the dark-run count. The first frame read after a load sees the loading screen, not a game frame (its stamp id belongs to the old scene), so
          * the glow-unfeed / SH4FTS shade map were built from a stale gain and a dark picture and drawn UNDER the HUD for as long as the first (long) frames stayed on the screen. Now the
          * history starts new, and the first FX_WARM_FRAMES frames draw the plain game (no read, no pass). */

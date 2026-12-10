@@ -24,5 +24,5 @@ Facts: cost is per step/probe = surface-block decode (60-400 bit-unpacked vertex
 - Is the expanded hull acceptable as a DEPARTURE (OpenCE swept pill)? or only for AI/probes and crates, never the player?
 - A1 (edge-plane cache) vs a bigger decode cache: prove 3x on the real a50 replay before the edit.
 - A3/A4 exactness proof: replay-identical hits on a30/a50.
-- Order of work by gain/risk: A3 + B1/B2 (exact, cheap), A1 (cache), A4 (outdoor), A2 (hull, last, her approval).
+- Order of work by gain/risk: A3 + B1/B2 (exact, cheap), A1 (cache), A4 (outdoor), A2 (hull, last).
 - Targets: a50 step 0.86 ms -> <= 0.2 ms; lifepod move < 0.3 ms (boxes planned); player body in fights 1.2 ms -> 0.3 ms.

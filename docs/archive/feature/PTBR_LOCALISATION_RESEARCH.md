@@ -58,7 +58,7 @@ AI voice (`assets_build/<map>/aivox/clips.dat`, bytes, not counted): a10 495,520
 ## 5. How our pipeline takes player inputs today
 
 - `config/config.local` keys: `HALO_XISO` (original Xbox Halo CE disc: XISO or extracted folder) and `HALO2_XISO`. Setup writes them; the build reads them (`launcher.py build`, `tools/audio/xiso.py extract`, `tools/assets/h2_maps.py`). The player supplies both.
-- `docs/BUILD.md` states: "MCC installed assets are not build input." So an MCC reader would be a NEW input key and a change to that rule. That is a Lead / user decision, not a Scholar call.
+- `docs/BUILD.md` states: "MCC installed assets are not build input." So an MCC reader would be a NEW input key and a change to that rule. That is a Lead / , not a Scholar call.
 
 ## 6. Legal and credit
 

@@ -311,7 +311,7 @@ def decimate(P, faces, fuv, fch, fnrm, cut, ratio, maxerr, sliver_area, uv_tol, 
             if pl is not None:
                 apply(u, v, pl)
             continue
-        # both sides at once or neither (the user, 2026-10-22: a cut belly plate came out lop-sided); the two neighbourhoods must not touch
+        # both sides at once or neither (2026-10-22: a cut belly plate came out lop-sided); the two neighbourhoods must not touch
         if mu < 0 or mv < 0 or locked[mu] or cost(mu, mv) is None or (vf[u] | vf[v]) & (vf[mu] | vf[mv]):
             stats['mirror'] += 1
             continue

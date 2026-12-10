@@ -1,4 +1,4 @@
-r"""Hand cuts of the non-hero characters' Halo LOD slots (marines, crew, covenant): the port draws no super high (the user, 2026-10-22: "Never use
+r"""Hand cuts of the non-hero characters' Halo LOD slots (marines, crew, covenant): the port draws no super high (2026-10-22: "Never use
 super high on Dreamcast. High with your performance adjustments will be the cap for Fidelity+ ... Balanced gets Medium with your adjustments. Try
 to keep shoulder pads etc and defining features ... The super lows are too ugly"). Per character: Halo's high (OBJECT DETAIL Fidelity, Xtreme),
 medium (Balanced) and low (Performance and the far mesh, in place of super low) geometries, each cut a little, every permutation (heads,
@@ -27,14 +27,14 @@ from pathlib import Path
 # the dc-halo checkout: DC_HALO_ROOT, else two folders up from this file (Blender --python sets __file__; an exec() over MCP passes it or sets DC_HALO_ROOT)
 ROOT = Path(os.environ.get("DC_HALO_ROOT") or Path(globals().get("__file__") or os.sys.exit("set DC_HALO_ROOT to the dc-halo checkout")).resolve().parents[2])
 SLOTS = ("low", "medium", "high")
-HALO_SLOT = {"far": "super low"}   # the far mesh (> 10 wu) is cut from Halo's super low (the user: "Maximum 100-250", "they just look like crap")
+HALO_SLOT = {"far": "super low"}   # the far mesh (> 10 wu) is cut from Halo's super low ("Maximum 100-250", "they just look like crap")
 # per character and slot: ratio = target share of the slot's triangles; maxerr = quadric stop (wu; a marine is 0.7 wu tall); uv_tol / area_tol /
 # holes as blender_cut_chief.CUT. A tight maxerr keeps the silhouette (shoulder pads, helmet rims, backpack) and takes the flat runs.
 BASE = {"ratio": 0.6, "maxerr": 0.012, "uv_tol": 0.02, "area_tol": 0.3,
         "holes": {"step": 0.03, "rays": 400, "clear": 0.01, "margin": 0.15, "radius": 0.006, "rounds": 8, "near": 0.005}}
 CUTS = {
-    # The Jackal (a30; her pick 2026-11-10): the game draws Halo's own super low as the near mesh; the XFAR is this "far" cut of that super low. The Jackal is not
-    # symmetric (hunched, the shield arm), so no mirror twins; "keep": the two super low heads (geometry 4 armored_head, 23 base00) stay Halo's own, uncut (her rule:
+    # The Jackal (a30; 2026-11-10): the game draws Halo's own super low as the near mesh; the XFAR is this "far" cut of that super low. The Jackal is not
+    # symmetric (hunched, the shield arm), so no mirror twins; "keep": the two super low heads (geometry 4 armored_head, 23 base00) stay Halo's own, uncut (
     # "fix the head by using Super Low's"); the neck seam is an open edge, so it does not move on either side. low / medium / high: the BASE cut, not shipped.
     "jackal": {"dir": "characters/jackal", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
                "far": {"ratio": 0.45, "maxerr": 0.25, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "passes": (), "mirror": False,
@@ -269,7 +269,7 @@ else:
                 mirror[v] = k
         cutp = [True] * len(order)
         fpart0 = fpart
-        # region passes first (the user, 2026-10-22: "boots don't need to be so round", "hands can be mitts and a thumb / maybe index finger"):
+        # region passes first (2026-10-22: "boots don't need to be so round", "hands can be mitts and a thumb / maybe index finger"):
         # a pass cuts only the vertices inside its box (|y| when absy: both sides, Halo's y is the left), the rest fixed; "fuse": the box's
         # vertices are one skin group (the finger bones may merge into a mitt; import_3d still takes each kept vertex's skin from its nearest
         # source vertex). Then the whole geometry with SPEC's own limits.

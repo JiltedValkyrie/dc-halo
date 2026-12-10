@@ -36,7 +36,7 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
 - **No VMU campaign save.** Checkpoints live in RAM only, and the title has no Continue.
 - **Only a10 exists.** a10 is hard-coded across the tools and `/cd/a10/` literals throughout `src/`.
 
-**User decisions:**
+**:**
 - Everything above gets fixed.
 - NPC weapons are drawn as sprites.
 - All maps get wired up with vehicles; non-a10 maps carry an "Alpha" warning.
@@ -136,11 +136,11 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
   - Garbage-collect only off-screen bodies (OpenCE `objects.c:4261` keeps bodies unless memory pressure).
 - **Overlays:** the s-ping overlay and the fire overlay on shot. The aiming screen (`aiming_screen_apply`) is ported.
 - **Skipped:** limp-noodle physics. That is a CPU departure, documented.
-- **Status (2026-10-16): coded, host tested, goes into the dev image at the next rebuild and waits for the user's boot test.** Not
+- **Status (2026-10-16): coded, host tested, goes into the dev image at the next rebuild and waits for boot test.** Not
   claimed built, not booted. Evidence, adaptations and tests: [docs/archive/feature/WEAPON_AUDIT.md](../feature/WEAPON_AUDIT.md) "M4 (2026-10-16)"; runtime
   state: [docs/archive/campaign/CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "Actor and player death (M4)"; assets: [docs/archive/reference/ASSETS.md](../reference/ASSETS.md) `DCDA`, `DCFA`,
   player body.
-- **Scope added by the user on 2026-10-16:** the full OpenCE player death (the Chief's body plays its death clip, dead camera, revert after 92
+- **Scope added on hardware on 2026-10-16:** the full OpenCE player death (the Chief's body plays its death clip, dead camera, revert after 92
   ticks), death plus hard and soft ping plus the fire overlay, a cosmetic (not checkpointed) corpse pool, OpenCE `weapon_drop_delay`.
 - **Corrections found while tracing (the bullets above were the first guess):**
   - The blend is **6 ticks** for an ordinary state change (idle <-> move, a hard ping's return: `units.c:10074-10097`) and **3 ticks** only for a
@@ -299,7 +299,7 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
 
 ## Verification (every milestone)
 - **Host suites:** `python -m unittest discover -s tests -p 'test_*.py'`, plus the C host tests (`build/*_test.exe`), using the PATH from host-test-env. The editor suites run with `QT_QPA_PLATFORM=offscreen`.
-- **Dev image:** `tools/build-game.ps1` with `CDI_OUT=out/halo-dce-dev.cdi` (per disc from M7 on). The user boots it in Demul; I never boot. Promote only when the user says so.
+- **Dev image:** `tools/build-game.ps1` with `CDI_OUT=out/halo-dce-dev.cdi` (per disc from M7 on). The user boots it in Demul; I never boot. Promote only when requested so.
 - **Records:** each milestone records:
   - its OpenCE trace and departures in its doc (`docs/archive/feature/HUD.md`, `docs/archive/feature/WEAPON_AUDIT.md`, `docs/archive/graphics/IMPOSTORS.md`, `docs/archive/audio/AUDIO.md`, `docs/archive/campaign/CHECKPOINT_AUDIT.md`, `docs/archive/campaign/CAMPAIGN_RUNTIME.md`, and a new `docs/archive/feature/VEHICLES.md` and `MULTIPLAYER.md`);
   - budget numbers (RAM, VRAM, AICA, frame time from the debug overlay);

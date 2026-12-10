@@ -7,9 +7,9 @@
  *   - ammo of one of its guns: rounds up to rounds_total_maximum (weapons.c:1092-1096 gives rounds up to the room left); no room: refused, the spot stays.
  *   - a weapon of a kind it carries gives its rounds the same way; another kind replaces the lower scored gun (class + the persona's pref place) when it scores more
  *     or that gun is dry. The dropped gun is not dropped (DEPARTURE: counters only, no litter). Refused kinds (heat, charge: mp_bot_gun_class) are never taken.
- *   - #169 S4 (her order: Valkyrie / Tango uses the sniper; Scholar: a far gun): the sniper is taken only by a persona with it in its pref, comes to hand only for a
+ *   - #169 S4 (Valkyrie / Tango uses the sniper; Scholar: a far gun): the sniper is taken only by a persona with it in its pref, comes to hand only for a
  *     target past MP_BOT_SNIPER_FAR_WU (the caller's `far`, with 1.5 wu of hysteresis) and goes back to the other gun up close or with no target.
- *   - #230 (her b7 log: 'no sense for every bot to be blasting the AR from long range if their pistol has ammo. Not that every bot is that smart'): the gun by range
+ *   - #230 (b7 log: 'no sense for every bot to be blasting the AR from long range if their pistol has ammo. Not that every bot is that smart'): the gun by range
  *     (mp_inv_range). In a fight the caller's `band` (close under MP_INV_CLOSE_WU, far past MP_BOT_SNIPER_FAR_WU, 1.5 wu of hysteresis) picks the persona's S3 style gun
  *     (mp_bot_style.h band[]); one it does not carry falls back to the better class for the band (mp_inv_fit), only when its own want suits the band (fit 2+): the
  *     gun sense is the row (the Clown's wrong guns stay wrong). switch_t ticks between two range switches; the sniper keeps its own rule; the idle swap waits for the fight's end. */

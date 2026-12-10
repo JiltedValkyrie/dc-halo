@@ -1,4 +1,4 @@
-/* VEHICLE PARTICLES (Halo: DCE DEPARTURE, not OpenCE; her ruling 2026-10-25): the share of OpenCE's particle count that the vehicles' effects make, set by QUALITY (Performance 50 %, Balanced 70 %,
+/* VEHICLE PARTICLES (Halo: DCE DEPARTURE, not OpenCE; 2026-10-25): the share of OpenCE's particle count that the vehicles' effects make, set by QUALITY (Performance 50 %, Balanced 70 %,
  * Fidelity 80 %, Xtreme 100 %) and by the VIDEO EFFECTS row VEHICLE PARTICLES (25 to 100 %). OpenCE's counts are visual only (effects.c / particle_systems.c spawn particles; no gameplay reads them), so this
  * touches no gameplay: a vehicle's damage, its sounds, its tyre slip events and its death all happen as before.
  * What is thinned, everywhere through THIS ONE function (vehicle_fx_density):

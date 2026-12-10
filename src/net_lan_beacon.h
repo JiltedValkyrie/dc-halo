@@ -1,4 +1,4 @@
-/* LOCAL (LAN) match beacon (F-DC-HOST-BBA-LIST, her 2026-11-23): a BBA host in LOCAL (LAN) says "here I am" once a second to the whole subnet; the JOIN page lists what it hears.
+/* LOCAL (LAN) match beacon (F-DC-HOST-BBA-LIST, 2026-11-23): a BBA host in LOCAL (LAN) says "here I am" once a second to the whole subnet; the JOIN page lists what it hears.
  * Dreamcast only, own format, no server, no OpenCE and no Chupathingy (Delta lists consoles never; this is the LAN beside it, not the internet list). Pure: no state of its own beyond
  * the table the caller owns, no link calls. The socket is src/net/net_kos.c net_lan_*, the callers src/net/menu_net.c; host tested by tests/lan_beacon_test.c.
  *

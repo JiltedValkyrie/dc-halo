@@ -1,7 +1,7 @@
 #ifndef DCE_CREDITS_CLOCK_H
 #define DCE_CREDITS_CLOCK_H
 
-/* The credits roll's clock (her boot of batch 9: "the names scrolling up are a bit jumpy"). The text's y is a straight function of the time the roll is at; the roll's time
+/* The credits roll's clock (hardware boot of batch 9: "the names scrolling up are a bit jumpy"). The text's y is a straight function of the time the roll is at; the roll's time
  * used to be the wall clock read each frame, so a frame that took 2 vblanks instead of 1 made the text jump two steps, and timer jitter made the steps uneven. Now the
  * roll's time advances by a SMOOTHED frame time: an exponential low pass of the vblanks each frame took (shz_lerpf), plus a gentle pull of the error towards the true
  * wall clock, so one late frame is spread over many (no jump), the steps vary by a few percent, the text never moves backwards and it still ends on schedule

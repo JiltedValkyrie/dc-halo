@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_lock as bl  # noqa: E402  (tools/build_lock.py: the repo's one atomic-file / process-liveness code, #316)
 
-RESERVE_MB = 2048          # a FLOOR, left to Windows, the desktop and the other bake steps (her order: the PC stays usable); with the map editor and the launcher open use 3072
+RESERVE_MB = 2048          # a FLOOR, left to Windows, the desktop and the other bake steps (the PC stays usable); with the map editor and the launcher open use 3072
 ORPHAN_SECS = 5.0          # an unreadable slot file this old is a creator that died, not one still writing
 FALLBACK_TOTAL_MB = 8192   # RAM unreadable: assume an 8 GB PC ...
 FALLBACK_FREE_MB = 3072    # ... with 3 GB free: (3072 - 2048) // 700 = 1 process, the single loop

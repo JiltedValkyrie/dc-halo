@@ -48,7 +48,7 @@ MOVIES = ()
 # No dialogue stream is built for b40 (as a50 and b30): ai_conversation lines are timed from the snd! source length, only the voice is missing.
 # SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
 SKIPPED_STATICS = {}
-# The ending (her b10 boot 2026-10-29: the control room scene after the holo panel was silent, no dialogue, no lip sync): game_win_script runs
+# The ending (b10 boot 2026-10-29: the control room scene after the holo panel was silent, no dialogue, no lip sync): game_win_script runs
 # `(if (cinematic_skip_start) (cutscene_extraction))`, then game_won. cutscene_extraction (switch_bsp 2 = b40_c; the Chief plugs Cortana into the
 # control room, 21 lines of dialogue, tags 1004 / 1008 / 1015-1033 with mouth data in audio/dialogue_index.bin) was neither compiled nor baked.
 # It is a baked scene now, the a50 / c10 / c40 pattern: SKIPPABLE_BODIES compiles OpenCE's skip window (cinematics.c:163 / :171), the save and the

@@ -1,4 +1,4 @@
-/* ONI DATABASE montages (her ask 2026-10-27): "Instead of listing each individual, load all four as montages, the idle montage will play first. Each animation should
+/* ONI DATABASE montages (2026-10-27): "Instead of listing each individual, load all four as montages, the idle montage will play first. Each animation should
  * have a little anim blend and pause in-between with Cortana's idle pose for a couple seconds before going to the next one (make sure they blend and are not harsh).
  * Let the user choose between the montages only and not individual anims. Once one montage is finished playing, queue the next one. So the first option then becomes
  * FULL SUITE for the montages. Can re-use this for other characters too so it just plays anims and idle between blending."
@@ -128,7 +128,7 @@ static inline void gallery_montages_generic(gallery_montages_t *ms, const uint16
     ms->count = m->count ? 1 : 0;
 }
 
-/* An IDLE montage with no clips in front of the table (her ask 2026-10-30: every character but Cortana opens on IDLE, not FULL SUITE; the player already keeps the idle going when the montage it was
+/* An IDLE montage with no clips in front of the table (2026-10-30: every character but Cortana opens on IDLE, not FULL SUITE; the player already keeps the idle going when the montage it was
  * given has no clip). FULL SUITE (choice 0) skips it (gallery_montage_next passes empty montages), the table's own montages follow it one place later. 0 and nothing done on an empty or full table. */
 static inline int gallery_montages_add_idle(gallery_montages_t *ms) {
     if (ms->count <= 0 || ms->count >= GALLERY_MONTAGE_MAX) return 0;

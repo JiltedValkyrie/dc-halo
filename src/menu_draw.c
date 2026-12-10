@@ -204,7 +204,7 @@ static const uint8_t crumb_file[PAGE_DEBUG + 1] = {   /* by page; 0: no line */
     [PAGE_OUTPOST] = 3, [PAGE_FIREFIGHT] = 3, [PAGE_FF_SCORES] = 3, [PAGE_FF_CODEX] = 3, [PAGE_OP_PROFILE] = 3, [PAGE_OP_INTERESTS] = 3, [PAGE_OP_ROSTER] = 3,
     [PAGE_OP_ARMOUR_UP] = 3, [PAGE_OP_BASE] = 3, [PAGE_OP_CODEX] = 3, [PAGE_OP_TALK] = 3, [PAGE_OP_REWARD] = 3, [PAGE_OP_ROSTER_NOTE] = 3, [PAGE_OP_SQUAD_ASK] = 3, [PAGE_OP_STORY] = 3, [PAGE_OP_CONTRACTS] = 3,
     [PAGE_OP_BRIEFING] = 3, [PAGE_OP_IMPORT] = 3, [PAGE_OP_FIELDOPS] = 3,
-    [PAGE_DISCOG] = 4, [PAGE_RECORDINGS] = 4,   /* EXTRAS' pages (row 4 of the main list since her 11-04 night) */
+    [PAGE_DISCOG] = 4, [PAGE_RECORDINGS] = 4,   /* EXTRAS' pages (row 4 of the main list since 11-04 night) */
     [PAGE_SETTINGS] = 5, [PAGE_AUDIO] = 5, [PAGE_CONSOLE] = 5, [PAGE_VMU] = 5, [PAGE_CONTROLS] = 5, [PAGE_REMAP] = 5, [PAGE_GUIDE] = 5, [PAGE_VIDEO] = 5, [PAGE_DEBUG] = 5,
     [PAGE_VIDEO_CONFIRM] = 5, [PAGE_DEFAULTS_CONFIRM] = 5, [PAGE_WIDE_TEST] = 5,
     [PAGE_THEME_ASK] = CRUMB_FIRST, [PAGE_EXPERIENCE] = CRUMB_FIRST, [PAGE_SCHEME_ASK] = CRUMB_FIRST, [PAGE_SCHEME_WARN] = CRUMB_FIRST };
@@ -225,7 +225,7 @@ static int crumb_text(const menu_t *m, const char *title, const char *tab, char 
 int menu_page_wash(const menu_t *m) { return m->page == PAGE_TITLE ? MW_WASH_OFF : m->page == PAGE_HELP || m->page == PAGE_GUIDE ? MW_WASH_ALL : MW_WASH_LEFT; }
 
 /* scrim (none over the title scene: the wash, scene.c) + header + the accent rule under it; tabs: a strip sits under the header and everything below moves down 24 px */
-/* F-MP-VERSION (her 2026-11-03): one version at a time, the percent as the number (version.h HALO_VERSION_SHOWN): "v0.55 b6" on the campaign's pages, "MP 0.15 b6" on
+/* F-MP-VERSION (2026-11-03): one version at a time, the percent as the number (version.h HALO_VERSION_SHOWN): "v0.55 b6" on the campaign's pages, "MP 0.15 b6" on
  * MULTIPLAYER's and its match pause, both dim on the title, "v0.55 b6  MP 0.15". b is the one build counter, read from halo_version_string ("v0.5.5 Build 6 (hash)", its
  * "Debug Mode" form too); the hash stays in the serial log */
 enum { VERSION_CAMPAIGN, VERSION_MP, VERSION_BOTH };
@@ -271,7 +271,7 @@ static void logo_words(const mw_sink_t *s, mw_font_t f, int cx, int base, int tr
     }
 }
 
-/* #400 (her boot: the BASE menu showed a price but never how much she has; the same mid-Firefight): OUTPOST's SUPPLY balance is in the title band, right, on every page where it is earned or spent.
+/* #400 (hardware boot: the BASE menu showed a price but never how much she has; the same mid-Firefight): OUTPOST's SUPPLY balance is in the title band, right, on every page where it is earned or spent.
  * The pages are the hub, the contracts and their briefing, the roster, the base and the codex; the count is the profile's (m->op.supply), as the base buys with it. */
 static int op_supply_page(menu_page_t pg) {
     return pg == PAGE_OUTPOST || pg == PAGE_OP_BASE || pg == PAGE_OP_CONTRACTS || pg == PAGE_OP_BRIEFING || pg == PAGE_OP_ROSTER || pg == PAGE_OP_CODEX || pg == PAGE_OP_ROSTER_NOTE || pg == PAGE_OP_SQUAD_ASK;   /* #399: both prompts carry it too (Gouache) */
@@ -334,7 +334,7 @@ static void begin(page_t *p, const char *title, int tabs, int full_width) { (voi
 
 /* A list row: the label, and its value at the right in the small font. A row whose values do not all fit beside the label (any one of them: the row decides, never the
  * current value, so the layout does not jump as the player steps through) puts its value on a second line under the label, right aligned to the same edge, in the same
- * colour as the other values (the user's mockup, 2026-10-22); the row is VALUE_LINE taller and the selected bar still covers the label line only. */
+ * colour as the other values (mockup, 2026-10-22); the row is VALUE_LINE taller and the selected bar still covers the label line only. */
 #define VALUE_LINE 16
 #define LIST_ROWS_MAX 48   /* #51: the ACHIEVEMENTS page 24 + 2 x (header + 11);  the 27 contracts of STORY > CONTRACTS; the ROSTER's 21 people + 8 imported friends + IMPORT (+ the 8 walk-ins to come) */
 #define LIST_ICON_W 20     /* an item with an icon (an imported friend) moves its label right by the icon's 16 px and a gap */
@@ -451,7 +451,7 @@ static void list_row_at(const page_t *p, int base, const list_item_t *it, int se
     const uint32_t on = !dim ? mw_theme->selected : MW_MUTE;   /* no slab under a greyed row now: muted, as an unselected one */
     if (it->dim & LIST_ICON) opi_draw(s, LIST_X + 4, base - 14, 1, dim ? 0.5f : 1.0f);
     const int has_value = it->value && it->value[0], one_line = has_value && !it->two_line;
-    const int keep = (it->dim & LIST_KEEP_VALUE) && one_line;   /* a long song name is squeezed so its time still shows (her request, 2026-10-29) */
+    const int keep = (it->dim & LIST_KEEP_VALUE) && one_line;   /* a long song name is squeezed so its time still shows (2026-10-29) */
     /* pass 2 (Gouache, 2026-11-03, wording render): a value is never under its key: one line, right-aligned. The label squeezes first, down to 72 % (85 % of its 84 %), so
      * the value keeps its size; a label that still leaves no room stays whole at that size and the value gives way (shrunk to VALUE_FLOOR, then shortened: a row with a
      * long value shows its short form, G3f). A LIST_KEEP_VALUE row keeps its value whole and squeezes the label further (the DISCOGRAPHY's track time). */
@@ -832,18 +832,18 @@ static const mw_hint_t hints_back[1] = { { MW_BTN_B, "BACK" } };   /* UI-13: a f
 /* Distances are shown in metres: Halo's world unit (wu) is 10 feet = 3.048 m (the cyborg's 0.70 wu standing height is the Chief's 2.13 m). Only the shown number changes. */
 static int metres(float wu) { return (int)(wu * 3.048f + 0.5f); }
 
-static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< BALANCED >", "< CUSTOM >" };   /* row 3 (the XTREME row) is never shown (menu.h VIDEO_PRESETS_ACTIVE 3: an old XTREME save reads BALANCED); her spec 2026-11-20: FIDELITY is a preset again */
+static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< BALANCED >", "< CUSTOM >" };   /* row 3 (the XTREME row) is never shown (menu.h VIDEO_PRESETS_ACTIVE 3: an old XTREME save reads BALANCED); 2026-11-20: FIDELITY is a preset again */
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
 static const char *const crt_filter_names[VIDEO_CRT_COUNT] = { "OFF", "CRT (FLATSCREEN)", "AERIALS", "REC ROOM" };   /* FILTER (#155; Gouache 2026-11-09: DAD'S TV -> AERIALS, GRAMPA'S TV -> REC ROOM) */
-/* Value names say what the value does (user 2026-10-21); the notes say what an option does (user 2026-10-24) and may name its cost in plain words, never a judgement
- * ("Uses more CPU.", "Loads take more time."; never slow / fast / best / smooth: her ruling 2026-11-10, Gouache's table, her row-by-row picks) */
+/* Value names say what the value does (2026-10-21); the notes say what an option does (2026-10-24) and may name its cost in plain words, never a judgement
+ * ("Uses more CPU.", "Loads take more time."; never slow / fast / best / smooth: 2026-11-10, Gouache's table, her row-by-row picks) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
-static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "", "< LOW >", "", "", "", "< DYNAMIC >" };   /* OBJECT DETAIL by stored value (menu.h VIDEO_OBJECT_*): only LOW (1) and DYNAMIC (5) are offered (her rule 2026-11-15); a retired value reads DYNAMIC (video_object_sanitize) and never reaches a label */
+static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "", "< LOW >", "", "", "", "< DYNAMIC >" };   /* OBJECT DETAIL by stored value (menu.h VIDEO_OBJECT_*): only LOW (1) and DYNAMIC (5) are offered (2026-11-15); a retired value reads DYNAMIC (video_object_sanitize) and never reaches a label */
 static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "",
                                            "Models use their lightest version.",
                                            "", "", "",
                                            "The enemy you aim at is shown in full detail." };   /* Gouache's notes 2026-11-15, one short sentence each */
-/* G3g (her ask 11-03, Scholar words, Parity order): one word set by cost, OFF LOW MEDIUM HIGH MAX in the menu's order (video_wall_order 0, 4, 1, 2, 3); stored values unchanged */
+/* G3g (11-03, Scholar words, Parity order): one word set by cost, OFF LOW MEDIUM HIGH MAX in the menu's order (video_wall_order 0, 4, 1, 2, 3); stored values unchanged */
 static const char *const wall_levels[] = { "< OFF >", "< MEDIUM >", "< HIGH >", "< MAX >", "< LOW >" };   /* by stored value (menu.h): 1 chrome, 2 tinted chrome, 3 real map, 4 glass only */
 static const char *const wall_notes[] = { "No shine; glass only tinted.",
                                           "Shine on metal walls and glass.",
@@ -875,11 +875,11 @@ static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10"
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
 static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "CHAO", "FAIRY", "", "", "",
                                                                 "", "ROCKFORT HIGH", "ROCKFORT LOW", "", "WORLD SERIES", "", "", "", "" };   /* by stored value; "" = deprecated (13 / 16 SHADOW MAP LOW / HIGH removed 2026-12-02 and 15 YOKOSUKA: load as ROCKFORT LOW).
-                                                                 * CHAO was ITALIAN, ROCKFORT was FOGGY HILL (her 2026-11-03; identifiers keep the old names) */
+                                                                 * CHAO was ITALIAN, ROCKFORT was FOGGY HILL (2026-11-03; identifiers keep the old names) */
 
 static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note);   /* below the pages marker */
-#define MENU_MAIN_ONLY_NOTE "Change this from the main menu."   /* her order 2026-11-23 (menu.c menu_pause_locked): the one note on every VIDEO row that needs a load, in a running game; PT / DE / EL / FR / IT / JA / RU rows in src/lang_xx.json */
-#define MENU_FOOT_CONES_NOTE "Always foot cones in MULTIPLAYER and FIREFIGHT."   /* her standing rule 2026-11-30 (docs/EXECUTIVEACTIONS.md): level.c video_live forces VIDEO_SHADOW_FAIRY; PT / RU / DE / FR / IT / EL / JA rows in the lang files */
+#define MENU_MAIN_ONLY_NOTE "Change this from the main menu."   /* 2026-11-23 (menu.c menu_pause_locked): the one note on every VIDEO row that needs a load, in a running game; PT / DE / EL / FR / IT / JA / RU rows in src/lang_xx.json */
+#define MENU_FOOT_CONES_NOTE "Always foot cones in MULTIPLAYER and FIREFIGHT."   /* 2026-11-30 (docs/EXECUTIVEACTIONS.md): level.c video_live forces VIDEO_SHADOW_FAIRY; PT / RU / DE / FR / IT / EL / JA rows in the lang files */
 #define MENU_FX_OFF_NOTE "Not used in MULTIPLAYER and FIREFIGHT."   /* #354 (Gouache's text): the one note on every dim EFFECTS / CAMERA row in a match and in FIREFIGHT; PT / RU rows in src/lang_pt.json / lang_ru.json */
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     const video_t *v = &m->video;
@@ -974,7 +974,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             lang_snprintf(value, cap, "%s", lighting[video_lighting_pos(v)]); break;
         case VROW_OBJECT_SHADOWS:
             *label = "SHADOWS";
-            {   /* the user's names (2026-10-22); a deprecated value (never offered, menu_sanitize moves it) reads as its replacement */
+            {   /* names (2026-10-22); a deprecated value (never offered, menu_sanitize moves it) reads as its replacement */
                 const char *const *names = shadow_names;
                 static const char *const notes[VIDEO_SHADOW_COUNT] = {
                     "No shadows at all.", "", "",
@@ -1047,10 +1047,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         }
         /* LANG DEV END */
 #if PVR_FX_SUBSET
-        case VROW_BLOOM_ON: *label = "BLOOM"; *note = "Glow round bright spots."; lang_snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */
+        case VROW_BLOOM_ON: *label = "BLOOM"; *note = "Glow round bright spots."; lang_snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */
         case VROW_GODRAYS_ON: *label = "GODRAYS"; *note = "Streaks of light from the sun."; lang_snprintf(value, cap, "%s", v->fx_rays_on == 1 ? "ON" : "OFF"); break;
-        case VROW_DIFFRACTION: *label = "DIFFRACTION"; *note = "Colour fringes on the light streaks. Needs GODRAYS."; lang_snprintf(value, cap, "%s", v->fx_diffraction == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: SH4FTS 0.65 with GODRAYS on; the strength is fixed */
-        case VROW_NORMAL_MAPS: *label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
+        case VROW_DIFFRACTION: *label = "DIFFRACTION"; *note = "Colour fringes on the light streaks. Needs GODRAYS."; lang_snprintf(value, cap, "%s", v->fx_diffraction == 1 ? "ON" : "OFF"); break;   /* 2026-11-20: SH4FTS 0.65 with GODRAYS on; the strength is fixed */
+        case VROW_NORMAL_MAPS: *label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
 #endif
 #if PVR_FX_LIVE   /* LANG DEV BEGIN: the SH4DER / LENS rows (dev images only) */
         case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: {   /* #303 (dev images only): the library's frame effects */
@@ -1118,7 +1118,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             break;
 #if TORCH_C_DEBUG
         case VROW_NM_MULTI:   /* F-TORCH-C-DEBUG */
-            *label = "NORMAL MAP PASSES";   /* the notes: her view, the wall at 70 degrees grazing, and the error against all eight passes (Cortana's sheet bump4_shot_adaptive.png, 70 deg wall, stand-in plate, host metric, unmeasured on SH-4; the numbers 0 / 0 / 49.3 / 68.5 % are Cortana's rerun, wall70_rerun.json in her bump4 rerun70 folder, 2026-11-30); OFF is the game's one light pass */
+            *label = "NORMAL MAP PASSES";   /* the notes: , the wall at 70 degrees grazing, and the error against all eight passes (Cortana's sheet bump4_shot_adaptive.png, 70 deg wall, stand-in plate, host metric, unmeasured on SH-4; the numbers 0 / 0 / 49.3 / 68.5 % are Cortana's rerun, wall70_rerun.json in her bump4 rerun70 folder, 2026-11-30); OFF is the game's one light pass */
             static const char *const names[MENU_NM_MULTI_STEPS] = { "OFF", "BEST 2" };
             static const char *const notes[MENU_NM_MULTI_STEPS] = {
                 "One light pass, as in the game. Next load.",
@@ -1185,7 +1185,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DEBUG_XF_MOVCA:   /* #438 / #436, a PARITYTEST image only */
 #endif
             debug_row_text(v, id, label, value, cap, note); break;
-        case VROW_TEXTURE_FILTER: {   /* her order 2026-11-27; the row name and the note are Gouache's (final): the values stay English, the note is translated */
+        case VROW_TEXTURE_FILTER: {   /* 2026-11-27; the row name and the note are Gouache's (final): the values stay English, the note is translated */
             static const char *const filters[VIDEO_TF_COUNT] = { "< OFF >", "< FAKE AF >", "< BILINEAR >" };
             *label = "TEXTURE FILTER"; *note = "Keeps surfaces clear at a slant.";
             lang_snprintf(value, cap, "%s", filters[v->texture_filter < 0 || v->texture_filter >= VIDEO_TF_COUNT ? VIDEO_TF_FAKE_AF : v->texture_filter]); break;
@@ -1504,7 +1504,7 @@ static void page_main(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
-/* EXTRAS (her 11-04 night, like ODST's): ONI DATABASE, DISCOGRAPHY, THEATRE; the words are Gouache's and Scholar's (MENU_LAYOUT.md "Compact pass REDONE"). THEATRE with no scene seen sits faint. */
+/* EXTRAS (11-04 night, like ODST's): ONI DATABASE, DISCOGRAPHY, THEATRE; the words are Gouache's and Scholar's (MENU_LAYOUT.md "Compact pass REDONE"). THEATRE with no scene seen sits faint. */
 static void page_extras(page_t *p, const menu_t *m) {
     static const char *const labels[EXTRAS_ROWS] = { "ONI DATABASE", "DISCOGRAPHY", "THEATRE", "ACHIEVEMENTS", "SKULLS" };
     static const char *const notes[EXTRAS_ROWS] = { "The models, up close.", "The music, track by track.", "Replay the cutscenes you have seen.", "What you have earned.", "Skulls you have found. Switch them on." };
@@ -1798,7 +1798,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.name = "START";
         c.note = ok ? "Clear a wave, rest, take the loot. Ten waves, then endless." : ff_side_away(m, side, away, sizeof(away));
     }
-    const int best = ffr_best_won_level(&m->ff_table);   /* pass 2 (her call via Lead 11-03): the hardest DIFFICULTY beaten, none won: no badge */
+    const int best = ffr_best_won_level(&m->ff_table);   /* pass 2 (design call via Lead 11-03): the hardest DIFFICULTY beaten, none won: no badge */
     c.badge = best < 0 ? 0 : (int)menu_icon_of_level((unsigned)best) + 1;
     c.badge_slate = 1;
     card_draw(p, &c);
@@ -1859,9 +1859,9 @@ static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *
     if (!word) return 0;
     md_net_shown = 1;
     const int bars = v->ind.state == NET_IND_ONLINE || v->ind.state == NET_IND_WAITING ? net_bars_lit(quality) : 0;   /* CONNECTING / LEAVING / LOST: no bars */
-    const int quiet = md_lobby && bars > 1;   /* #487, her order 2026-11-30: a good link in the LOBBY keeps its green dot and bars and its ping; only the text (ONLINE, link, ms) stays MW_MUTE; a weak or lost one keeps its colour */
+    const int quiet = md_lobby && bars > 1;   /* #487, 2026-11-30: a good link in the LOBBY keeps its green dot and bars and its ping; only the text (ONLINE, link, ms) stays MW_MUTE; a weak or lost one keeps its colour */
     const uint32_t col = net_q_colour(quality), txt = quiet ? MW_MUTE : bars == 0 && quality == NET_Q_BAD ? NET_DOT_BAD : bars == 1 ? MW_WARN : MW_WHITE;   /* lost: red, alone */
-    if (md_lobby) {   /* her order 2026-11-30: a row on every lobby indicator change (once per change, never per frame) */
+    if (md_lobby) {   /* 2026-11-30: a row on every lobby indicator change (once per change, never per frame) */
         static int lg_state = -1, lg_q = -1, lg_bars = -1;
         static uint32_t lg_col;
         static uint8_t lg_rows;   /* 40 rows a session (Lead's ruling 2026-11-30), then one "ROWS capped" line */
@@ -2090,7 +2090,7 @@ static void md_room_cut(void *user, mw_font_t font, int x, int baseline, const c
     size_t n = strlen(text); if (n > sizeof md_room.cut - 1u) n = sizeof md_room.cut - 1u;
     memcpy(md_room.cut, text, n); md_room.cut[n] = 0; md_room.pct = pct;
 }
-/* the host tag's words (her words 2026-12-03, Gouache's look; menu_native_details.h MENU_HOST_TAG_*): one source for the lobby and the JOIN list */
+/* the host tag's words (2026-12-03, Gouache's look; menu_native_details.h MENU_HOST_TAG_*): one source for the lobby and the JOIN list */
 static const char *host_tag_text(int kind) { return kind == 1 ? "DEDICATED SERVER" : kind == 2 ? "PLAYER HOSTED" : NULL; }
 static int md_lobby_right = PANEL_VALUE_R;   /* the connection word's left edge on the title line: the room name stops short of it */
 static void lobby_begin(page_t *p, const menu_net_view_t *v) {
@@ -2098,7 +2098,7 @@ static void lobby_begin(page_t *p, const menu_net_view_t *v) {
     md_lobby = 1;
     begin(p, "", 0, 0);
     s->text(s->user, MW_FONT_HEADER, PANEL_TEXT_X, LOBBY_TITLE_Y, "LOBBY", MW_HEAD, panel_pct(MW_FONT_HEADER, 12));
-    {   /* her words 2026-12-03, Gouache's look: the host tag one quiet line over the title, the accent at 70 %, nothing when the list did not say */
+    {   /* 2026-12-03, Gouache's look: the host tag one quiet line over the title, the accent at 70 %, nothing when the list did not say */
         const char *tag = host_tag_text(menu_xp_host_tag ? menu_xp_host_tag() : 0);
         if (tag) s->text(s->user, MW_FONT_SMALL, PANEL_TEXT_X, LOBBY_TAG_Y, tag, LOBBY_TAG_RGB, 100);
     }
@@ -2193,7 +2193,7 @@ static void lobby_room(const page_t *p, const menu_t *m, const lobby_pl_t *pl, u
         if (i >= n) { s->rect(s->user, c.x, c.y, c.w, c.h, XP_LOBBY_OPEN_ARGB); continue; }
         const lobby_pl_t *q = &pl[i];
         s->rect(s->user, c.x, c.y, c.w, c.h, MW_CARD);
-        {   /* the full banner (her b26 call, Gouache FINAL PASS 11-30): the slot colour (a team's hue, else the armour colour) as one wash across the whole card, alpha 150 at the left to 40 at the right; no strip, no outline.
+        {   /* the full banner (b26 call, Gouache FINAL PASS 11-30): the slot colour (a team's hue, else the armour colour) as one wash across the whole card, alpha 150 at the left to 40 at the right; no strip, no outline.
              * Legibility: the colour is scaled to a luma of 100 or less (same hue; a yellow turns olive), the red banner's own. A flat alpha 90 rect is the fallback if the gradient speckles on a TV. */
             const uint32_t hue = teams && q->team >= 0 ? (q->team ? MP_TEAM_BLUE : MP_TEAM_RED) : q->stripe;
             unsigned r = hue >> 16 & 255u, g = hue >> 8 & 255u, b = hue & 255u;
@@ -2374,7 +2374,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     if (net_joined(v)) {   /* #487 LOBBY: the guest's room: one row, LEAVE (A or B); the host's setup quiet under it; every present name white (a guest knows no file checks) */
         md_xp_roster = xp_roster_on(m);
         lobby_begin(p, v);
-        {   /* her 12-03: which room this is, on the title line after LOBBY (the host's own text: no translation), cut to fit before the connection word */
+        {   /* 12-03: which room this is, on the title line after LOBBY (the host's own text: no translation), cut to fit before the connection word */
             const char *room = menu_net_room_name ? menu_net_room_name() : NULL;
             if (room) {
                 const int x = PANEL_TEXT_X + tw(p->s, MW_FONT_HEADER, "LOBBY", panel_pct(MW_FONT_HEADER, 12)) + 12, width = md_lobby_right - 12 - x;
@@ -2696,7 +2696,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
                           r->reason == CP_REASON_VERSION && r->version > highest ? "Needs a newer Chupathingy." :
                           r->reason == CP_REASON_VERSION && r->version < lowest ? "The host is on an older version." :
                           r->official && r->joinable ? "OFFICIAL SERVER" :
-                          r->joinable && r->capacity > OPENCE_XP_TESTED_PLAYERS ? "EXPERIMENTAL 16" :   /* her order 2026-11-19: more slots than a console has proven */
+                          r->joinable && r->capacity > OPENCE_XP_TESTED_PLAYERS ? "EXPERIMENTAL 16" :   /* 2026-11-19: more slots than a console has proven */
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
         lang_snprintf(note, size, "%s  %s  v%u%s%s", r->map, r->mode, r->version, why ? "  " : "", why ? why : "");
         c->note = note;
@@ -2931,7 +2931,7 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
     static const char *const names[MP_HUB_ROWS] = { "OFFLINE (BOTS)", "PLAY ONLINE", "FIND MATCH", "CONSOLE LIST", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
     static const char *const notes[MP_HUB_ROWS] = {
         "You against bots on this console. No network.",   /* OFFLINE (BOTS): Gouache 11-05 */
-        "Host or join an online lobby.",   /* PLAY ONLINE (her 2026-11-30) */
+        "Host or join an online lobby.",   /* PLAY ONLINE (2026-11-30) */
         "Play people online.",   /* FIND MATCH: Gouache 11-07 */
         "Play consoles that have online setup.",   /* CONSOLE LIST: Gouache FINAL 2026-11-23 */
         "Consoles on the same network.", "One other console, by its address.",
@@ -2966,7 +2966,7 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
-/* PLAY ONLINE (her 2026-11-30): CROSSPLAY ON / OFF (remembered) and GO ONLINE; nothing else. ON opens the Chupathingy list, OFF the console list. */
+/* PLAY ONLINE (2026-11-30): CROSSPLAY ON / OFF (remembered) and GO ONLINE; nothing else. ON opens the Chupathingy list, OFF the console list. */
 static void page_mp_online(page_t *p, const menu_t *m) {
     const int has = menu_mp_online_has_xplay(), first = has ? MP_ONLINE_XPLAY : MP_ONLINE_GO;
     const int row = m->mp_online_row >= first && m->mp_online_row <= MP_ONLINE_GO ? m->mp_online_row : first;
@@ -2983,7 +2983,7 @@ static void page_mp_online(page_t *p, const menu_t *m) {
 }
 
 /* A room of more than MP_BIG_ROOM players asks first: the recommended most, the room's capacity, PROCEED or BACK (the cursor on BACK). */
-static void page_mp_big(page_t *p, const menu_t *m) {   /* the over-16 warning: her menu spec, in her words (docs/EXECUTIVEACTIONS.md, "Over-16 warning, her words"); the 16 and the sentence are hers; the number in her ## is the room's capacity (the server row's `capacity`, menu.c mp_big_cap), not the players in it now */
+static void page_mp_big(page_t *p, const menu_t *m) {   /* the over-16 warning: her menu spec, in her words (docs/EXECUTIVEACTIONS.md, "Over-16 warning, "); the 16 and the sentence are hers; the number in her ## is the room's capacity (the server row's `capacity`, menu.c mp_big_cap), not the players in it now */
     char text[256];
     lang_snprintf(text, sizeof text, "The recommended maximum player count on Dreamcast is 16. You are about to join a %u player server and may experience some performance issues. Do you wish to proceed?", (unsigned)m->mp_big_cap);
     mp_title(p, "MULTIPLAYER", "JOIN", "CONNECTION LOST");
@@ -3260,7 +3260,7 @@ static void page_op_story(page_t *p, const menu_t *m, int contracts) {
             if (m->single_image) lang_snprintf(values[i - 1u], sizeof(values[0]), "MISSING");   /* single image: no disc number */
             else lang_snprintf(values[i - 1u], sizeof(values[0]), "DISC %u", (unsigned)opc_contracts[i - 1u].disc);
         }
-        else lang_snprintf(values[i - 1u], sizeof(values[0]), "OPEN");   /* her word is AVAILABLE; it does not fit the row beside the longer place names (tried, rendered) */
+        else lang_snprintf(values[i - 1u], sizeof(values[0]), "OPEN");   /* confirmation is AVAILABLE; it does not fit the row beside the longer place names (tried, rendered) */
         items[i - 1u] = (list_item_t){ labels[i - 1u], values[i - 1u], 0, !open && !opc_done(m->op.chain, i) };
     }
     begin(p, "CONTRACTS", 0, 0);
@@ -3772,7 +3772,7 @@ static void page_op_reward(page_t *p, const menu_t *m) {
     footer(p, hints, 1, NULL, 0);
 }
 
-/* ROSTER OPEN (#399, her ask: after Contract 1 first ends, say the roster can add team members now; Gouache's wording): shown once, after the first clear of Contract 1, before the pages that follow it.
+/* ROSTER OPEN (#399,: after Contract 1 first ends, say the roster can add team members now; Gouache's wording): shown once, after the first clear of Contract 1, before the pages that follow it.
  * Two rows like the seat ask: OPEN ROSTER, CONTINUE (B is CONTINUE). */
 static void page_op_roster_note(page_t *p, const menu_t *m) {
     static const char *const labels[SQUAD_ROWS] = { "OPEN ROSTER", "CONTINUE" };
@@ -3786,7 +3786,7 @@ static void page_op_roster_note(page_t *p, const menu_t *m) {
     footer(p, hints, 1, NULL, 0);
 }
 
-/* TEAM SEATS OPEN (#399, her ask: a contract's start with an open seat says so and asks ADD SQUAD or CONTINUE): between the briefing's START and the run. */
+/* TEAM SEATS OPEN (#399,: a contract's start with an open seat says so and asks ADD SQUAD or CONTINUE): between the briefing's START and the run. */
 static void page_op_squad_ask(page_t *p, const menu_t *m) {
     static const char *const labels[SQUAD_ROWS] = { "ADD SQUAD", "CONTINUE" };
     const int row = m->squad_row >= 0 && m->squad_row < SQUAD_ROWS ? m->squad_row : 0;
@@ -4192,7 +4192,7 @@ static void page_controls(page_t *p, const menu_t *m) {
 }
 
 /* The saved game's level (or the NEXT one, after a win) and difficulty: the RESUME row's label names the level
- * itself (her 2026-10-29 correction: "RESUME <level>", not a separate CONTINUE row with the name as a value) and
+ * itself (2026-10-29 correction: "RESUME <level>", not a separate CONTINUE row with the name as a value) and
  * the difficulty rides the value line when it still fits beside the label. */
 static void campaign_save_resume(const menu_t *m, char *label, size_t label_n, const char **value) {
     const map_info_t *saved = map_info((unsigned)m->save_map);
@@ -4201,7 +4201,7 @@ static void campaign_save_resume(const menu_t *m, char *label, size_t label_n, c
     *value = difficulty_names[m->save_difficulty & 3];
 }
 
-/* Her 2026-10-29 ruling, after watching new players get confused by the flat idle list: RESUME <level> or LEVEL SELECT
+/* 2026-10-29 ruling, after watching new players get confused by the flat idle list: RESUME <level> or LEVEL SELECT
  * first, only shown when a save exists (menu.c MAIN_CAMPAIGN routing skips straight to PAGE_CAMPAIGN with no save: one
  * less click, nothing to continue). Plain labels, a one-line note under each row. */
 static void page_campaign_start(page_t *p, const menu_t *m) {
@@ -4241,7 +4241,7 @@ static int page_banner(const page_t *p, int level) {
     return 1;
 }
 
-/* LEVEL SELECT (her 2026-11-03 order: the START POINT row is gone for players, it did not work right; menu.c keeps start_section at 0). Idle rows: START, LEVEL, DIFFICULTY;
+/* LEVEL SELECT (2026-11-03 order: the START POINT row is gone for players, it did not work right; menu.c keeps start_section at 0). Idle rows: START, LEVEL, DIFFICULTY;
  * a game in progress (the pause): RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL, DIFFICULTY, ABANDON TO TITLE. A dev image (F-DEBUG-START-POINTS) has START POINT under
  * DIFFICULTY: a10's section names, a compiled or Alpha map's BSP names (engineering text, dev rows only). */
 static void page_campaign(page_t *p, const menu_t *m) {
@@ -4262,7 +4262,7 @@ static void page_campaign(page_t *p, const menu_t *m) {
     }
     static const char *const active_labels[6] = { "RESUME", "RESTART CHECKPOINT", "NEW CAMPAIGN", "LEVEL", "DIFFICULTY", "ABANDON TO TITLE" };
     static const char *const active_notes[6] = { "Back to the level.", "Reload the last checkpoint.", "Start again with the options below.", "", "", "Leave the campaign for the title." };
-    /* her 2026-10-29 ruling: CONTINUE moved to PAGE_CAMPAIGN_START; this page's idle rows are always LEVEL SELECT's own list now
+    /* 2026-10-29 ruling: CONTINUE moved to PAGE_CAMPAIGN_START; this page's idle rows are always LEVEL SELECT's own list now
      * (START, LEVEL, DIFFICULTY), reached either with no save at all or via LEVEL SELECT (never with CONTINUE to show). */
     begin(p, p->info->level_paused ? "PAUSED" : "LEVEL SELECT", 0, 0);
     /* the level's name IS the LEVEL row, one line at row size (Gouache: DOSSIER v2 fix B; FEET FIRST pass 2); the list to x 339 holds the longest
@@ -4413,7 +4413,7 @@ static void page_experience(page_t *p, const menu_t *m) {
     static const char *const notes[VIDEO_PRESETS_ACTIVE] = {
         "Fewer effects, shorter view. Uses the least CPU.",
         "The middle road. Detail steps down if frames drop, so the frame rate holds.",
-        "Every light effect on. Frame rate can drop." };   /* MENU_WORDING.md G1; her spec 2026-11-20: FIDELITY back (the note is new, neutral: no ranking word) */
+        "Every light effect on. Frame rate can drop." };   /* MENU_WORDING.md G1; 2026-11-20: FIDELITY back (the note is new, neutral: no ranking word) */
     const int row = m->experience_row < 0 ? 0 : m->experience_row >= VIDEO_PRESETS_ACTIVE ? VIDEO_PRESETS_ACTIVE - 1 : m->experience_row;   /* (menu.c video_presets_active is 3 here; the arrays are 3) */
     begin(p, "EXPERIENCE", 0, 0);
     for (int i = 0; i < VIDEO_PRESETS_ACTIVE; i++) list_row(p, i, names[i], NULL, i == row);
@@ -4534,7 +4534,7 @@ static void page_title(page_t *p) {
     const unsigned q = title_pulse(p->info->now);
     unsigned r = 150 + q, g = 170 + q, b = 175 + q;
     logo_words(s, MW_FONT_HEADER, MW_TITLE_LOGO_X + MW_TITLE_LOGO_W / 2, MW_TITLE_WORD_BASE, MW_TITLE_WORD_TRACK);   /* F-TITLE-LOCKUP: centred under the logo (scene.c) */
-    const char *press = mw_keyboard_keys() ? "PRESS ENTER" : "PRESS START";   /* centred under the lockup (her pick of Gouache's mock) */
+    const char *press = mw_keyboard_keys() ? "PRESS ENTER" : "PRESS START";   /* centred under the lockup (chosen of Gouache's mock) */
     s->text(s->user, MW_FONT_ITEM, (640 - s->width(s->user, MW_FONT_ITEM, press, 100)) / 2, MW_TITLE_PRESS_BASE, press, 0xff000000u | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b), 100);
     footer(p, NULL, 0, NULL, 1);   /* the version only: the lockup carries the name */
 }
@@ -4678,10 +4678,10 @@ static void page_video(page_t *p, const menu_t *m) {
         if (dbg_off) { lang_snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }
         const int fx_off = menu_fx_row_forced(row_id);   /* #354: dim, the saved value stays shown, one note */
         if (fx_off) note = row_id == VROW_OBJECT_SHADOWS ? MENU_FOOT_CONES_NOTE : MENU_FX_OFF_NOTE;
-        const int main_only = !fx_off && menu_pause_locked(m, row_id);   /* her order 2026-11-23: in a running game, the rows that need a load: dim, the saved value stays shown, one note */
+        const int main_only = !fx_off && menu_pause_locked(m, row_id);   /* 2026-11-23: in a running game, the rows that need a load: dim, the saved value stays shown, one note */
         if (main_only) note = MENU_MAIN_ONLY_NOTE;
 #if PVR_FX_SUBSET
-        const int fx_nogodrays = row_id == VROW_DIFFRACTION && m->video.fx_rays_on != 1;   /* her spec 2026-11-20: DIFFRACTION greyed with GODRAYS off */
+        const int fx_nogodrays = row_id == VROW_DIFFRACTION && m->video.fx_rays_on != 1;   /* 2026-11-20: DIFFRACTION greyed with GODRAYS off */
 #else
         const int fx_nogodrays = 0;
 #endif
@@ -4957,7 +4957,7 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
     footer(p, hints, 3, NULL, 0);
 }
 
-/* ---- the failed-load pop-up (her order 2026-10-25: the a30_a "Out of RAM" footer line was cut; "make it a pop-up error where OK is displayed to go away"). The page behind is dimmed, the card is
+/* ---- the failed-load pop-up (2026-10-25: the a30_a "Out of RAM" footer line was cut; "make it a pop-up error where OK is displayed to go away"). The page behind is dimmed, the card is
  * centred on the 640 x 480 menu (the menus always draw at 640, WIDE centres them), the text is wrapped over as many lines as it needs (shrunk to 70 % before the 8th line, then cut at a whole word:
  * never "..."), and the OK button is lit. */
 #define POPUP_W 440

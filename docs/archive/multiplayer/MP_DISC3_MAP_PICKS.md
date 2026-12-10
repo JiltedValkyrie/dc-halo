@@ -1,8 +1,8 @@
 # MULTIPLAYER disc 3: map picks, loadouts, H2 swap (Scholar, 2026-11-02)
 
-Her order (via Lead): Slayer + Team Slayer, 8 players max (7 bots), Blood Gulch + one more CE map + Halo 2's smallest map. Lore and reference only; the dc-halo-multiplayer session builds.
+design rule (via Lead): Slayer + Team Slayer, 8 players max (7 bots), Blood Gulch + one more CE map + Halo 2's smallest map. Lore and reference only; the dc-halo-multiplayer session builds.
 
-## Map 1: BLOOD GULCH (`bloodgulch`), her pick
+## Map 1: BLOOD GULCH (`bloodgulch`),
 
 Canyon, two bases, Red vs Blue home. Xbox CE blurb count 8-16. Big open terrain BSP, sky, two base interiors, 2 teleporters. Vehicles (CORRECTED 11-03, scenario palette + Parity A1 wins): scenario places 8 = 2 Warthogs (one per base, chaingun; rocket hog PC only), 4 Ghosts (two per base), 2 Scorpions (one per base). Xbox Slayer / Team Slayer built-in vehicle set = Warthogs (OpenCE game_engine.c:6226 / :6094, placement rule :7620): retail Slayer spawns the 2 hogs only; "Default" set in a custom game spawns all 8. Banshee is PC / Coagulation only. Weapons on map (data, MP_PICKUPS_CE.md): sniper x2 (base roofs, 120 s), rocket launcher x1 (centre rock, 90 s), shotgun x4 (2 per base), pistol x4, assault rifle x2, plasma rifle x2, frag x8, plasma grenade x8, over shield (60 s) + camo / over shield slot (180 s), health x2. NO needler, NO plasma pistol on Xbox Blood Gulch (my first list wrong). Start loadout Slayer default: assault rifle + pistol, 2 frags. Bots driving Warthogs = hard; first cut bots on foot, Warthogs player-only (say so in notes). RAM: largest CE MP BSP; b30 beach is the comparable terrain and fits, so BG fits under the same tier rules.
 
@@ -16,7 +16,7 @@ Halo 2 disc (12): Lockout, Ascension, Midship, Ivory Tower, Beaver Creek, Burial
 
 ### MIDSHIP weapon swap H2 -> CE
 
-H2 placements: Battle Rifle x2 (bases), SMG x4 (start), Carbine x2 (side ledges), Plasma Rifle x2, Plasma Pistol x2, Needler x2, Energy Sword x1 (centre top), Brute Shot x1 (bottom mid), frag x4, plasma grenade x4; no vehicles, no equipment. CE swap: BR -> CE pistol (the BR is the pistol's heir); SMG start -> assault rifle (CE start); Carbine -> plasma rifle (Covenant precision stand-in, CE has no carbine); Plasma Rifle, Plasma Pistol, Needler stay; Energy Sword -> SHOTGUN (centre power weapon, close range, same role; the CE sword is Elite-only, not a pickup) or rocket launcher if she wants one weapon to fear; Brute Shot -> rocket launcher only if the sword slot became shotgun, else needler. Grenades 1:1. Start loadout AR + pistol like the CE maps. Overshield / camo: none on Midship in H2, add none. Respawn points: H2 Midship 16, use all.
+H2 placements: Battle Rifle x2 (bases), SMG x4 (start), Carbine x2 (side ledges), Plasma Rifle x2, Plasma Pistol x2, Needler x2, Energy Sword x1 (centre top), Brute Shot x1 (bottom mid), frag x4, plasma grenade x4; no vehicles, no equipment. CE swap: BR -> CE pistol (the BR is the pistol's heir); SMG start -> assault rifle (CE start); Carbine -> plasma rifle (Covenant precision stand-in, CE has no carbine); Plasma Rifle, Plasma Pistol, Needler stay; Energy Sword -> SHOTGUN (centre power weapon, close range, same role; the CE sword is Elite-only, not a pickup) or rocket launcher if maintainers wants one weapon to fear; Brute Shot -> rocket launcher only if the sword slot became shotgun, else needler. Grenades 1:1. Start loadout AR + pistol like the CE maps. Overshield / camo: none on Midship in H2, add none. Respawn points: H2 Midship 16, use all.
 
 ## Shared rules
 

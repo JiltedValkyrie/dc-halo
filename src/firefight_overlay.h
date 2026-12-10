@@ -2,7 +2,7 @@
  * OpenCE's solo pause stops the game: the pause widget calls game_time_set_paused(TRUE) and sound_pause(TRUE) (interface/ui_widget.c:3856-3869), and game_time_update then runs
  * no tick (game/game_time.c:393-398). Its MULTIPLAYER pause widgets pause nothing (ui_widget.c:3805-3806, 8268-8293): the game runs on and only the player whose controller the
  * menu holds gets no input (game/player_control.c:611-626 player_control_port_menu_has_controller, :655-659 csmemset of his input). FIREFIGHT is that multiplayer case (the
- * user, 2026-10-25: with replication later it can never stop the other players), so START opens this overlay over the running game: the world, the enemies, the bots, the
+ * 2026-10-25: with replication later it can never stop the other players), so START opens this overlay over the running game: the world, the enemies, the bots, the
  * waves, the music and the clocks go on; the player's input is zeroed while it is open (level.c), he stands still and can be hurt or downed.
  * Tabs (L / R): CONTROLS, CHAT LOG, WAVE, ITEMS (what every pickup icon and light colour means: src/ff_pickup_tags.h), CARNAGE. Buttons (LEFT / RIGHT, A): RESUME, SETTINGS (the pause menu's pages over the running game), QUIT RUN. B or START closes.
  * UP / DOWN scroll the tab's list. The state is here; level.c draws it and acts on ffo_input's answer. */

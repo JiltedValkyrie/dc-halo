@@ -1,4 +1,4 @@
-/* The player PROFILE: achievements, skulls found / selected and the campaign wins, kept on the VMU in two files, HALOPROF and HALOPRF2 (GitHub #23 / #33, her ruling 2026-11-06).
+/* The player PROFILE: achievements, skulls found / selected and the campaign wins, kept on the VMU in two files, HALOPROF and HALOPRF2 (GitHub #23 / #33, 2026-11-06).
  * Halo: DCE DEPARTURE (addition): OpenCE retail has no achievements and no skull pickups. Portable (no KOS, stdint and string only), host tested by tests/profile_save_test.c; the VMU calls are two
  * callbacks, so profile_vmu.c is the only KOS code. It never reads or writes the campaign save (HALOSAV), the settings (HALOCFG), the FIREFIGHT record (HALOFIRE) or OUTPOST (HALOPOST), and a
  * new game does not touch it: the profile is permanent.
@@ -15,7 +15,7 @@
  * one file half written (crc fail). Hence the pair: a write goes to the file that does NOT hold the newest good generation, so the other file still holds everything up to the previous write; load
  * reads both and takes the newest good crc (signed generation compare, wrap safe; equal generation: HALOPROF wins). The KOS directory / FAT critical point itself (a corrupt card) is not covered,
  * the same exposure HALOCFG and HALOPOST have.
- * WRITE RULES (her rules): a find / unlock sets its bit in RAM, arms ONE write (write_pending) and queues the toasts; the frame after "SAVING..." is drawn (saving_drawn) prf_frame writes; loops that
+ * WRITE RULES: a find / unlock sets its bit in RAM, arms ONE write (write_pending) and queues the toasts; the frame after "SAVING..." is drawn (saving_drawn) prf_frame writes; loops that
  * draw no frame call prf_flush. prf_write is the ONLY code that clears write_pending (success, failure and no card alike), so a failed write or a missing card never keeps the player in a menu; while it
  * is set every leave path is refused (prf_try_leave). A failed write keeps `dirty`; prf_save_point re-arms it (one try per save point; after 3 failures in play only from a menu). debug_cheating is
  * set the moment any gameplay-changing DEBUG row is used and refuses every change. The mode gate (single-player campaign only) is the caller's `allowed` argument. */
@@ -69,7 +69,7 @@
 #define PRF_A_HEADHUNTER 27     /* id 28: every skull found (derived) */
 #define PRF_A_PARADOX 28        /* id 29: Time Paradox, the Halo 2 Chief found in the ONI DATABASE (#49; before It's Thinking, which asks for it) */
 #define PRF_A_THINKING 29       /* id 30: every other achievement (derived) */
-#define PRF_A_TWOHEADS 30       /* id 31: Two Heads are Better than One, a second skull taken while one is in hand (#473, F-SKULLBASHER; a direct row, counts toward It's Thinking: her yes 2026-11-23) */
+#define PRF_A_TWOHEADS 30       /* id 31: Two Heads are Better than One, a second skull taken while one is in hand (#473, F-SKULLBASHER; a direct row, counts toward It's Thinking: 2026-11-23) */
 #define PRF_OTHERS_MASK 0x5FFFFFFFu   /* bits 0..28 and 30 */
 /* The skulls this build ships (a skull not finished is NOT in the list, Lead 2026-11-06): the game defines PRF_SKULL_SHIPPED before the include (profile.h); the host test and any other
  * user get all seven. Only a shipped skull has a row, counts for Headhunter, and the SHOWN rows are what It's Thinking asks for. A found bit of an unshipped skull is kept in the file. */
@@ -308,7 +308,7 @@ static inline int prf_finish(prf_state_t *s, int allowed, unsigned diff) {
     for (unsigned d = 0; d <= diff; d++) s->p.ach |= 1u << (PRF_A_EASY + d);
     return prf_settle(s, a, f, s->p.wins[diff] != w);
 }
-/* The player page: selected skulls, never one that is not found. SESSION ONLY (#119, her order 11-08): nothing is written, a boot starts with none selected; found skulls stay saved.
+/* The player page: selected skulls, never one that is not found. SESSION ONLY (#119, 11-08): nothing is written, a boot starts with none selected; found skulls stay saved.
  * A locked profile (debug_cheating, or `allowed` 0 outside the single-player campaign) can still turn a skull OFF, never ON: she was stuck with a skull on and no way to clear it. */
 static inline int prf_select(prf_state_t *s, int allowed, uint32_t mask) {
     mask &= s->p.skulls_found;

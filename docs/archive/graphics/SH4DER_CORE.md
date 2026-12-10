@@ -1,8 +1,8 @@
 # SH4DER-CORE: one effect library (merge plan)
 
-**Status, 2026-10-26:** done: the moves, the module split, the renames, SH4ZAM items 1-6, the sh4dow-dc dependency, the merged tests, the level.c and Makefile pass. `third_party/sh4der-dc` is gone (its last README and `tests/test_sh4der_dc.py` by `git rm`, her yes; the empty folders to the Recycle Bin). sh4der-dc's Makefile and AGENTS were moved with `git mv` rather than removed.
+**Status, 2026-10-26:** done: the moves, the module split, the renames, SH4ZAM items 1-6, the sh4dow-dc dependency, the merged tests, the level.c and Makefile pass. `third_party/sh4der-dc` is gone (its last README and `tests/test_sh4der_dc.py` by `git rm`, ; the empty folders to the Recycle Bin). sh4der-dc's Makefile and AGENTS were moved with `git mv` rather than removed.
 
-**Her ruling:** sh4der-dc and sh4der-core become one top-level library, `third_party/sh4der-core`. It is built for several effects and packaged later for other games. It REQUIRES sh4dow-dc, which stays untouched and is referenced, not copied.
+**:** sh4der-dc and sh4der-core become one top-level library, `third_party/sh4der-core`. It is built for several effects and packaged later for other games. It REQUIRES sh4dow-dc, which stays untouched and is referenced, not copied.
 
 **Ownership:** the sword session owns the library. 4b contributes the hologram (Cortana) module.
 
@@ -44,7 +44,7 @@
 
 ## Files removed by `git rm`
 
-These are committed files, so history keeps them, but they still need her yes:
+These are committed files, so history keeps them, but they still need:
 
 | File | Replaced by |
 | --- | --- |

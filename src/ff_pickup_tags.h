@@ -22,7 +22,7 @@
 #include "ff_sprites.h"       /* ffs_weapon_rgb, ffs_top_rgb: a weapon's own colour */
 #include "firefight_tags.h"   /* fft_view_t, fft_project, fft_argb, the sink */
 
-/* 2026-10-25 (her ruling after the boot: she loves the floating text and the icons; amended: only when you are close): the icon and the name float over a pickup again, the same shapes and colours as before, but they
+/* 2026-10-25 (design ruling after the boot: she loves the floating text and the icons; amended: only when you are close): the icon and the name float over a pickup again, the same shapes and colours as before, but they
  * appear only when the player is within FFP_ICON_REACH (3 wu, about 9 m) of the pickup, fading in over the last FFP_LABEL_FADE..FFP_LABEL_REACH (half a wu) so nothing pops. They are anchored just above the real
  * item lying on the ground (the campaign's own card or model, level.c ff_loot_collect / draw_models / draw_held_cards): the anchor is the TOP of the item's model (its bounds), so a rocket launcher and an ammo box
  * each get a sensible gap, and the tag is lifted FFP_CLEAR_PX pixels more so it sits above the model instead of over it. The icon is not the item's stand-in. The light shaft of src/ff_beacon.h stays up on every

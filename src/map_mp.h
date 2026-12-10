@@ -4,7 +4,7 @@
  * The match maps follow the campaign's ids: MAP_MP_FIRST + i goes to map_info / map_select like a campaign map (a campaign loop over MAP_COUNT never
  * sees them). Blood Gulch and Hang 'Em High are CE multiplayer scenarios, known to OpenCE by their scenario names
  * (interface/ui_widget_game_data_input_functions.c:2456 hangemhigh = map string 5, :2476 bloodgulch = 9; the shown name is that ui string list's, S7 menus).
- * MIDSHIP is Halo 2's, hosted in hangemhigh's folder (her pick, DEPARTURE: tools/assets/mp_maps.py MP_H2_HOSTED; its BSP staged in the host's bsp/ by
+ * MIDSHIP is Halo 2's, hosted in hangemhigh's folder (DEPARTURE: tools/assets/mp_maps.py MP_H2_HOSTED; its BSP staged in the host's bsp/ by
  * tools/assets/stage_h2_arena.py). netgame / nav: the match's files in the folder (tools/assets/export_netgame*.py, mp_nav_bake.py). */
 #ifndef DCE_MAP_MP_H
 #define DCE_MAP_MP_H

@@ -4,7 +4,7 @@
   python tools/assets/sfx_use.py --map c40 [--report]      write assets_build/<map>/sfx/sfxuse.bin and sfxuse.json (PC only)
   python tools/assets/sfx_use.py --all --report            the table for every built map, nothing written with --dry
 
-Why (her decision 2026-10-27, campaign only): src/level.c preloads every material response permutation of every projectile
+Why (2026-10-27, campaign only): src/level.c preloads every material response permutation of every projectile
 (a9ebca0) and every material's melee hit sound on EVERY map; the AICA (1728 KB) ran out, so the late blocks (footsteps) failed.
 This file lists, per map, the response and the melee hit sounds that no (projectile, material) pair of that map can request.
 

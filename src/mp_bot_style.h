@@ -57,7 +57,7 @@ static inline const mp_bot_seat_t *mp_bot_seat_row(unsigned i) {
         { MP_SEATPREF_FOOT,   0, 0 },   /* 3 Ranger */
         { MP_SEATPREF_RIDER,  0, 1 },   /* 4 Bravo */
         { MP_SEATPREF_GUNNER, 5, 1 },   /* 5 Echo */
-        { MP_SEATPREF_DRIVER, 10, 1 },  /* 6 Kilo (her ruling 2026-11-15: a driver; Scholar's table blank, so Tango's wait and horn) */
+        { MP_SEATPREF_DRIVER, 10, 1 },  /* 6 Kilo (2026-11-15: a driver; Scholar's table blank, so Tango's wait and horn) */
         { MP_SEATPREF_DRIVER, 10, 1 },  /* 7 Tango */
         { MP_SEATPREF_FOOT,   0, 0 },   /* 8 Walker */
         { MP_SEATPREF_RIDER,  0, 1 },   /* 9 Teabagger (Lead 2026-11-15: the name question settled, Scholar's row) */

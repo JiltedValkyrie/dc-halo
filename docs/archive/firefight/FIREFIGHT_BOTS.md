@@ -21,8 +21,8 @@ The pin `tests/test_firefight_bots.py` checks the names, ages and colours here a
 
 ## Backstories
 
-**REEF (Tamsin Ouko).** Eleven years a hull rigger at Kestrel Yard, four in the fleet, the last as a marine sergeant seconded to the Spartan detachment. The yard shut when the war budget moved and the fleet wanted riggers who could work under fire, so she signed for the pay and the rank. She hums old sea songs on the comm, names her rifles after ships, jokes when she is frightened and fears silence on the line. She thinks the Chief is the man the rest of them are practising for.
-Voice: warm, quick, puns and yard and sailing talk ("off the manifest", "weld seam", "anchors aweigh"), calls the player Spartan (her TAG once she has one) or boss, never swears, laughs at herself.
+**REEF (Tamsin Ouko).** Eleven years a hull rigger at Kestrel Yard, four in the fleet, the last as a marine sergeant seconded to the Spartan detachment. The yard shut when the war budget moved and the fleet wanted riggers who could work under fire, so she signed for the pay and the rank. She hums old sea songs on the comm, names her rifles after ships, jokes when the tester is frightened and fears silence on the line. She thinks the Chief is the man the rest of them are practising for.
+Voice: warm, quick, puns and yard and sailing talk ("off the manifest", "weld seam", "anchors aweigh"), calls the player Spartan (her TAG once maintainers have one) or boss, never swears, laughs at herself.
 
 **KILN (Dov Reznik).** Eighteen years a Marine gunnery sergeant, on the ring when it fell, then the Spartan program took him as a veteran mentor, an adult in a unit of young ones. He did not want to retire. He counts rounds aloud, chews mints and carries a lopsided clay charm Anja fired at school, which he taps before every wave. He fears being the slow one and fears cracks in his kit. He calls the Chief Chief and means it.
 Voice: terse, dry, one to four words, "copy", counts, a dark joke now and then, never exclaims much, says "Chief" like a rank.

@@ -64,7 +64,7 @@
 /* ligh flags (object_lights.c :193-201) */
 enum { DYNLIGHT_F_DYNAMIC = 1, DYNLIGHT_F_NO_SPECULAR = 2, DYNLIGHT_F_DONT_LIGHT_OWN = 4, DYNLIGHT_F_SUPERSIZE_FP = 8, DYNLIGHT_F_FP_FLASHLIGHT = 16,
        DYNLIGHT_F_DONT_FADE_CAMO = 32 };
-/* #299 (Halo: DCE DEPARTURE, her ask: OpenCE object_lights.c picks a light's objects by distance and brightness only): the map editor's per-light OBJECT MASK, bits 8..15 of the
+/* #299 (Halo: DCE DEPARTURE,: OpenCE object_lights.c picks a light's objects by distance and brightness only): the map editor's per-light OBJECT MASK, bits 8..15 of the
  * light's flags (tools/assets/export_dynamic_lights.py writes it, level.c reads it once per object / chunk). A SET bit = the light does NOT affect that class of thing; 0 = every
  * class (the default: nothing changes unless she sets it). A class of 0 asks for no filter (dynlight_pick, dynlight_reach). The .dyl row and the struct keep their size. */
 #define DYNLIGHT_MASK_SHIFT 8

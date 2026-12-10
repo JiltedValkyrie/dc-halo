@@ -1,7 +1,7 @@
 """Disc profile: the size cuts of the bake, and which mode they apply in (AGENTS.md "Disc profiles", docs/BUILD.md "Disc profile").
 
 GDemu and the emulators keep full quality; only PLAY_MODE `gdrom` (two CD-Rs) may cut for disc space. The cuts are named options read from DISC_CUTS
-(environment or config/config.local, a comma list). Unset means DEFAULT_ON (map_mono, her 2026-11-01 ruling); an empty value means none.
+(environment or config/config.local, a comma list). Unset means DEFAULT_ON (map_mono, 2026-11-01 ruling); an empty value means none.
 
   map_mono      ALL modes. Map music (the missions' music.bin) is baked mono (L+R downmix, played centred) instead of stereo. Title/menu music,
                 the root songs and every other pak are untouched.
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ALL_MODES = ("map_mono",)
 GDROM_ONLY = ("music_rates", "voice_rates")
 KNOWN = ALL_MODES + GDROM_ONLY
-DEFAULT_ON = ("map_mono",)   # her 2026-11-01 ruling: map music is mono in every play mode (title / menu music, the Halo 2 theme and the root songs stay stereo: only convert_audio reads this cut)
+DEFAULT_ON = ("map_mono",)   # 2026-11-01 ruling: map music is mono in every play mode (title / menu music, the Halo 2 theme and the root songs stay stereo: only convert_audio reads this cut)
 PLAY_MODES = ("emulator", "gdemu", "gdrom", "build")   # "build" (launcher: Just build) makes the emulator's single full quality image: play_mode() returns "emulator" for it
 SONG_RATE_MAX = 22050     # musicstream.c RATES: 22050 / 32000 / 44100
 DIALOGUE_RATE = 16000

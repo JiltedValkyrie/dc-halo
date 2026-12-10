@@ -29,6 +29,8 @@ class Data(unittest.TestCase):
         self.assertIn("firefight_bots_test: ok", self.out.stdout)
 
     def test_the_bible_says_what_the_header_says(self):
+        if not (ROOT / "docs/archive/firefight/FIREFIGHT_BOTS.md").exists():
+            self.skipTest("docs/archive is git-ignored")
         bible = read("docs/archive/firefight/FIREFIGHT_BOTS.md")
         rows = [l.split("|") for l in self.out.stdout.splitlines() if re.match(r"^\d\|", l)]
         self.assertEqual(len(rows), 3)
@@ -54,11 +56,14 @@ class Pages(unittest.TestCase):
 
     def test_docs_mention_the_codex(self):
         for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md", "docs/archive/ui/MENU_LAYOUT.md"):
-            self.assertIn("CODEX", read(doc), doc)
+            if (ROOT / doc).exists():
+                self.assertIn("CODEX", read(doc), doc)
         for secret in ("Itagaki", "jiggle", "Halo 2 Chief"):
             self.assertNotIn(secret, read("docs/GAME_GUIDE.md"))
 
     def test_sources_are_cited(self):
+        if not (ROOT / "docs/archive/firefight/FIREFIGHT_BOTS.md").exists():
+            self.skipTest("docs/archive is git-ignored")
         bible = read("docs/archive/firefight/FIREFIGHT_BOTS.md")
         self.assertGreaterEqual(len(re.findall(r"\]\(https://", bible)), 5)   # 1-2 sources per namesake: 5 since 5d9c7817 (Scholar dropped the REEF Yidinji sentence and its link, a clan-held story wrongly paraphrased); 6 before
         for word in ("**REEF.**", "**KILN.**", "**QUILL.**", "Source quality"):

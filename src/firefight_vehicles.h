@@ -1,5 +1,5 @@
 /* FIREFIGHT / OUTPOST vehicles (FFVEH, docs: <patches>/9c_ffveh_plan.md). Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight; the campaign is untouched.
- * Her decision (2026-10-25, via the lead):
+ * design decision (2026-10-25, via the lead):
  *   - the friendly Warthog spawns near the player at the start of every run, and again at a wave BREAK if it was destroyed or abandoned (so it is always there);
  *   - COVENANT side only, waves 4 and 8: one Ghost, driven by an elite or a jackal (P4's ground driver); after its driver dies it is a prize anyone may board.
  *     A host without the Ghost (d40, ffmaw), or a full table, gets FFVH_GHOST_INFANTRY more units on that wave instead (no new assets);
@@ -165,7 +165,7 @@ static inline int ffvh_positions(const ff_world_t *w, float out[][3], int16_t id
     return n;
 }
 
-/* The arena's barrier for an AI driver (her report 2026-10-26: "driver ally not aware of the arena border, keeps trying to drive through it"). The barrier is the port's: a circle
+/* The arena's barrier for an AI driver (hardware report 2026-10-26: "driver ally not aware of the arena border, keeps trying to drive through it"). The barrier is the port's: a circle
  * (ff_origin_x / ff_origin_y, ff_radius) that bodies cannot leave (firefight_extra_trace / ff_barrier_trace), and a vehicle is stopped by it like by a wall. The departure driver
  * (vehicle_ai.c vehicle_ai_dir_engage_goal) circles or backs off to 12..25 wu from its target, which is a goal OUTSIDE a 22 wu arena whenever the target stands near the edge, so the
  * hog drove at the wall for good (the stuck recovery backs off 1.5 s and aims at the same point again). A goal outside the ring is moved onto the circle FFVH_BARRIER_MARGIN inside

@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""The Halo 2 Master Chief for DREAMCAST MAGIC (the user's easter egg, 2026-10-22): the last, hidden row of the viewer's list.
+"""The Halo 2 Master Chief for DREAMCAST MAGIC (easter egg, 2026-10-22): the last, hidden row of the viewer's list.
 
   python tools/assets/h2_chief.py [--report]      # read only: what the entry and its hidden rows would hold (sizes, triangles, maps)
 
-Built by build_gallery.py (source 'h2'); this module returns its items. Needs the user's own Halo 2 disc: single_player_shared.map (the Chief's tags)
+Built by build_gallery.py (source 'h2'); this module returns its items. Needs the maintainer's own Halo 2 disc: single_player_shared.map (the Chief's tags)
 AND mainmenu.map (his raw geometry and maps live there) in export/h2/maps (h2map.require_maps names the exact extract commands when one is missing).
 
-OpenCE has no Halo 2: this is an asset source for a user request, like the H2 Cortana, never gameplay. Departures, all hers or by her approval:
+OpenCE has no Halo 2: this is an asset source for a , like the H2 Cortana, never gameplay. Departures, all hers or by:
   - Model: objects\\characters\\masterchief\\masterchief, its top level whole (3086 triangles, 2719 vertices; no machine decimation) minus the 44 emblem
-    triangles (material 3: they address the player emblem atlas, she asked for the pad without the ring), on his OWN skeleton (the 33 H2 nodes).
+    triangles (material 3: they address the player emblem atlas, maintainers asked for the pad without the ring), on his OWN skeleton (the 33 H2 nodes).
     DCMD vertices carry two bones: the body section's third weights (at most 26/255) are dropped and the pair renormalised.
   - Two geometries (2026-10-23, the viewer's MORE > DETAIL, DCMD tier table): HIGH the top level above, MEDIUM Halo 2's level 4 (2124 triangles) with the SMG's level 2
     (494); the viewer starts on MEDIUM (her 15 fps report). The lower levels stay hidden rows below.
   - Guns: the Halo 2 SMG (objects\\weapons\\rifle\\smg\\smg, top level 690 / 767), one mesh rigid on l_hand and one on r_hand, at the grip she posed.
-  - Poses: no animation. Three ONE-FRAME clips of the entry's own graph: ICONIC (the Halo 2 key art, posed by her in Blender and read back), POSTER,
+  - Poses: no animation. Three ONE-FRAME clips of the entry's own graph: ICONIC (the Halo 2 key art, posed on hardware in Blender and read back), POSTER,
     AIM (h2_chief_poses.json: each node's posed world frame). The viewer's ANIMATION list shows them; the row flag START_FIRST opens ICONIC.
   - Shadows: the approved custom humanoid shell retargeted to these H2 bones, through the existing silhouette/cost gate;
     packed separately for CALIBUR / WORLD SERIES, never substituted for the visible body.
-    POSTER and AIM re-posed by her in Blender and read back (2026-10-24).
+    POSTER and AIM re-posed on hardware in Blender and read back (2026-10-24).
   - Hands (her review 2026-10-24, h2_chief_hands.py): the fingers are baked into the AIM grip at CURL 0.75 and every finger bone folds into its hand, on
     every geometry (Halo 2's one ring chain carries the middle, ring and pinky fingers and tore the pinky when posed). The poses' finger frames no longer move
     any vertex: all three poses show the same grip.
@@ -64,17 +64,17 @@ EMBLEM_MATERIAL = 3
 TOP = 5                                                       # permutation section slot of the best level (L5 = L6)
 # The viewer's DETAIL row (MORE > DETAIL: MEDIUM / HIGH, this model only; src/gallery.h GALLERY_DETAIL_*): the visible row holds TWO geometries of the same
 # skeleton, maps and poses. HIGH = his top level whole; MEDIUM = Halo 2's own level 4 (2124 of 3042 triangles, 70 %; the nearest the cache offers to two
-# thirds: the next lower level is 732) with the SMG's level 2 (494 of 690), the default (the user's 15 fps report, 2026-10-23). The DCMD tier table (model_tier.h,
+# thirds: the next lower level is 732) with the SMG's level 2 (494 of 690), the default (the maintainer's 15 fps report, 2026-10-23). The DCMD tier table (model_tier.h,
 # words 3: Balanced, Fidelity, Xtreme) names them: the viewer draws Fidelity for MEDIUM and Xtreme for HIGH.
 MEDIUM_CHIEF = 3        # index in model_levels()["levels"] of the Chief's level 4 (distinct slots: L1..L4, then the top)
 MEDIUM_SMG = 1          # the SMG's level 2 (levels: L1 86, L2 494, top 690)
-# His 512 px diffuse as raw 565 (with its mip chain, 683 KB) instead of VQ (87 KB): her report "the texture looks low resolution". The map itself is 512 px
+# His 512 px diffuse as raw 565 (with its mip chain, 683 KB) instead of VQ (87 KB): hardware report "the texture looks low resolution". The map itself is 512 px
 # (the Halo 2 cache's own size), so the loss is the VQ's 2x2 codebook (256 codes shared by every mip). The SMG map stays VQ and the bump texels keep their
 # size: Chief 683 + SMG 23 + detail and two sphere maps 126 + bump 160 = 994 KB, under build_gallery.RAW_BUDGET_DEFAULT (1100 KB) and the viewer's ~1.24 MB pool (lead's numbers, 2026-10-22: raw Chief AND
 # raw SMG made 1141 KB without the bump, 1301 KB with it, which did not fit). Set False to go back to the 87 KB VQ map.
-# 2026-10-25: back to VQ (her order: "Chief 2 is a slideshow" in the viewer; the 683 KB raw map crowds the viewer's ~1.24 MB pool). Raw 565 had been her fix for "looks low resolution".
+# 2026-10-25: back to VQ ("Chief 2 is a slideshow" in the viewer; the 683 KB raw map crowds the viewer's ~1.24 MB pool). Raw 565 had been her fix for "looks low resolution".
 CHIEF_DIFFUSE_RAW = False
-OLIVE = np.array([0.36, 0.40, 0.20], np.float32)              # the H2 Chief's primary colour (her pick: the shipped olive)
+OLIVE = np.array([0.36, 0.40, 0.20], np.float32)              # the H2 Chief's primary colour (the shipped olive)
 SECONDARY = np.array([0.55, 0.45, 0.15], np.float32)
 DETAIL_SCALE = 9.0                                            # masterchief shader vertex constant 0 (9, 9): read as the detail uv scale (inferred)
 CLIP_NAMES = ("ICONIC", "POSTER", "AIM")
@@ -537,7 +537,7 @@ def build_items(mp: h2map.H2Map | None = None, poses: dict | None = None):
             ID_SMG_BUMP: (ID_SMG_BUMP,) + encode_bump(smg_bump_n, SMG_BUMP_SIDE) + (None,)}
     # No raw 16 bit upgrade of the SMG's map (lead 2026-10-22, 40's VRAM numbers: the viewer pool is about 1.24 MB after the 262 KB shadow list and the raw
     # 512 diffuse + raw SMG map (1141 KB of maps) + 160 KB of bump did not fit, the bump maps would be dropped). The Chief's own map is raw since 2026-10-23
-    # (CHIEF_DIFFUSE_RAW: the SMG stays VQ, 992 KB in all); the user's own words had been "512 VQ".
+    # (CHIEF_DIFFUSE_RAW: the SMG stays VQ, 992 KB in all); the maintainer's own words had been "512 VQ".
     upgrades = {}
     # the model
     model = Model(cm, er, node_rows(nodes), len(nodes), us, vs)
@@ -646,8 +646,8 @@ def corner_level(cut: dict, skin_from: dict) -> dict:
 
 
 def low_with_visor(low: dict, top: dict, backing: dict) -> dict:
-    """Halo 2's level 3 with its 6 triangle visor replaced by the top level's 66 (her ask: 'the visor needs to be put on low as well') and the black backing behind
-    it (her ask: 'add some simple geometry behind and make it black'; 27 triangles, BACKING_MATERIAL), skinned like the top level's head."""
+    """Halo 2's level 3 with its 6 triangle visor replaced by the top level's 66 ('the visor needs to be put on low as well') and the black backing behind
+    it ('add some simple geometry behind and make it black'; 27 triangles, BACKING_MATERIAL), skinned like the top level's head."""
     head = [i for i, t in enumerate(top["triangles"]) if top["materials"][i] == 2]
     used = np.unique(np.asarray(top["triangles"])[head])
     remap = -np.ones(len(top["positions"]), np.int64)
@@ -671,7 +671,7 @@ def low_with_visor(low: dict, top: dict, backing: dict) -> dict:
 
 
 def play_tiers(mp: h2map.H2Map | None = None, poses: dict | None = None, cuts: dict | None = None) -> dict:
-    """The geometry of playing as him, per OBJECT DETAIL (her picks 2026-10-24), each a model_levels() level in the H2 bind with the grip baked and the finger
+    """The geometry of playing as him, per OBJECT DETAIL (2026-10-24), each a model_levels level in the H2 bind with the grip baked and the finger
     bones folded into the hands (the emblem left out):
       performance (also the seated rider and the death body, 6e086f4): Halo 2's level 3 + the top level's visor + the black backing   819 triangles
       balanced:  her Blender cut of the top level (1500) with level 4's hands ('medium hand good')                                        1680
@@ -782,7 +782,7 @@ def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: byt
     """The ALT BODY row (hidden, flag ROW_ALT; the game swaps it in for the Halo 1 Chief's model row when the player picks it): play_tiers on the cyborg
     skeleton, its markers and tier head, lod0 = performance, lod1 = far, tiers (balanced, fidelity, fidelity). Maps: the base at ALT_SIDE (VQ) with its
     512 twin, the detail map, the two sphere maps, the backing's black.
-    PLAY (viewer False, her rule 2026-10-25 "no bump on Chief 2 or any texture above 256 for him"): every map at most 256 px (the base, the 128 px sphere maps, the
+    PLAY (viewer False, 2026-10-25 "no bump on Chief 2 or any texture above 256 for him"): every map at most 256 px (the base, the 128 px sphere maps, the
     8 px black), no 512 twin, no detail layer (no metal_dirty map, the armour shader's detail entry empty), no bump. VIEWER True: the gallery's own row keeps the
     detail layer and the 512 twin (build_gallery.h2_items), never loaded by the game."""
     import convert_models as cm

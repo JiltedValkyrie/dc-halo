@@ -1,6 +1,6 @@
-/* Who fits a network match (user rule 2026-11-05: any modem in the match applies the dial-up limits: 4 players no vehicles, or 2 players with vehicles; bots count).
+/* Who fits a network match (2026-11-05: any modem in the match applies the dial-up limits: 4 players no vehicles, or 2 players with vehicles; bots count).
  * Numbers: docs/archive/multiplayer/NET_PROTOCOL.md "Player limits". A modem host takes one guest: two guests are over 33.6k in both directions (calculated).
- * F-DC-HOST-BBA-LIST (her 2026-11-23): a modem HOSTS 1 vs 1 only (NET_LIMIT_ONE_V_ONE: no bots, the menu sets SLAYER, score 10, no vehicles); a BBA host takes modem players only when it
+ * F-DC-HOST-BBA-LIST (2026-11-23): a modem HOSTS 1 vs 1 only (NET_LIMIT_ONE_V_ONE: no bots, the menu sets SLAYER, score 10, no vehicles); a BBA host takes modem players only when it
  * ALLOWs them (net_limit_modem_ok), and then runs the dial-up limits from the start (the host passes allow as "a modem is in the match": net_play_limit_flags).
  * Pure, no state. The host judges at every HELLO and at START; the listing only saves a modem client the walk. Host tested by tests/net_limits_test.c. */
 #ifndef DCE_NET_LIMITS_H

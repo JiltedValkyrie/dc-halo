@@ -22,9 +22,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-# The maps whose planar fog is exported (the user's ruling 2026-10-21: a10's smoke first). Every other map's fog (a30 valley, b30 / d20 / d40 water,
+# The maps whose planar fog is exported (2026-10-21: a10's smoke first). Every other map's fog (a30 valley, b30 / d20 / d40 water,
 # b40 / c40 snow, b40 machine and pit, c10 swamp, c20 shaft) waits for its own go and a boot of its cost: those maps get no file, so no fog pass.
-# Her ruling 2026-10-25 (a10 Autumn, every mode): no planar fog on any map, so no .dcf is written (level.c PLANAR_FOG_ENABLED is 0 too). Put "a10" back here to export it.
+# 2026-10-25 (a10 Autumn, every mode): no planar fog on any map, so no .dcf is written (level.c PLANAR_FOG_ENABLED is 0 too). Put "a10" back here to export it.
 ENABLED_MAPS = ()
 MAGIC = b"DCPF"
 VERSION = 1

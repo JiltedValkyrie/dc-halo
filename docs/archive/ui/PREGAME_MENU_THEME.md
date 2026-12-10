@@ -11,7 +11,7 @@ Date: 2026-10-28. Status: detailed design; implementation pending. User approved
 - Reference pictures guide appearance. Actual source supplies page contents, controls, characters, locations, unlocks, and values.
 - Earlier chat claim that images failed was wrong as a statement about what user saw. These supplied images now provide explicit visual reference.
 - OUTPOST is an existing DCE layer. No invented OpenCE authority for OUTPOST features. For campaign, pause/resume, shared UI behavior, or resource lifecycle implementation, trace relevant functions/callers under OPENCE_SOURCE before changes; record trace in implementation notes. This document claims no completed OpenCE trace.
-- Read PERF_PLAN before render/performance work. Its old dev-image naming is superseded by current VERSIONING and user rule: numbered release images only.
+- Read PERF_PLAN before render/performance work. Its old dev-image naming is superseded by current VERSIONING and: numbered release images only.
 
 ## 2. Scope and fixed decisions
 

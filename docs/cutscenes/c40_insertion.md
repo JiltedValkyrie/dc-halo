@@ -42,7 +42,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 | 0 | 0:00.0 | return | `(object_create rifle)` | hs/hs.c:5976 hs_object_create_evaluate | CREATE | CONFIRMED |  |
 | 0 | 0:00.0 | return | `(object_beautify chief true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
 | 0 | 0:00.0 | return | `(object_beautify monitor true)` | hs/hs.c:6684 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
-| 0 | 0:00.0 | return | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
+| 0 | 0:00.0 | return | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
 | 0 | 0:00.0 | return | `(object_set_scale chief 0.10000000149011612 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
 | 0 | 0:00.0 | return | `(object_set_scale monitor 0.10000000149011612 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
 | 0 | 0:00.0 | return | `(unit_set_seat chief "alert")` | hs/hs.c:7271 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
@@ -196,7 +196,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 | 1983 | 1:06.1 | chill_woman | `(unit_suspended cortana true)` | hs/hs.c:7452 unit_scripting_suspended_evaluate | - | DEPARTURE | no unit physics in a baked scene: the units are posed by their clips and paths |
 | 1983 | 1:06.1 | chill_woman | `(object_set_scale cortana 5.0 0)` | hs/hs.c:6594 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
 | 1983 | 1:06.1 | chill_woman | `(object_teleport monitor monitor_zap_end)` | hs/hs.c:6078 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 1983 | 1:06.1 | chill_woman | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
+| 1983 | 1:06.1 | chill_woman | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6610 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
 | 1983 | 1:06.1 | chill_woman | `(device_set_position core 0.0)` | hs/hs.c:7574 device_set_desired_position_evaluate | DEVICE | CONFIRMED |  |
 | 1983 | 1:06.1 | chill_woman | `(unit_stop_custom_animation chief)` | hs/hs.c:6955 unit_stop_custom_animation_evaluate | ANIMATION x2 | CONFIRMED |  |
 | 1983 | 1:06.1 | chill_woman | `(custom_animation chief c40 "c40-clip03-loopidle" false)` | hs/hs.c:6970 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4131 | ANIMATION | CONFIRMED |  |

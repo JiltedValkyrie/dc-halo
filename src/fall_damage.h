@@ -4,7 +4,7 @@
  * with minimum 10 and the random range 155 .. 155 (cyborg armor and shield modifiers 1.0, so the shield and body of a campaign cyborg, 75 + 75, are gone at scale 1). A landing
  * above the harmful velocity is always the capped `globalsalling` damage (155 at most, a campaign cyborg's 75 + 75 are gone at scale 1); `globals\distance` (lower and upper 105) is only the else branch (impact not harmful but the falling velocity past 0.343 wu a tick, e.g. through a hole), which the port does not reach. The port killed any landing past 0.343 (invented). Velocities are wu per TICK in the tag
  * ((3, 6) wu of falling distance: 0.14626 and 0.20684); the port's landing impact is wu per SECOND (level.c player_walk_bip), so x30. The port had none for the player (only the
- * actors' amove_fell): her boot report 2026-10-29, b40 lift shaft: she jumped down 58 wu and lived, stuck in the pit under the lift. */
+ * actors' amove_fell): hardware boot report 2026-10-29, b40 lift shaft: she jumped down 58 wu and lived, stuck in the pit under the lift. */
 #ifndef FALL_DAMAGE_H
 #define FALL_DAMAGE_H
 

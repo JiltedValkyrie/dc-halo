@@ -1,6 +1,6 @@
 #ifndef DYNFADE_H
 #define DYNFADE_H
-/* #260 F-DYN-LIGHT-FADE (her GO 2026-11-10, Parity's description, Lead's plan ruling): the placed lamps' share of a slow frame. Halo: DCE DEPARTURE (SH-4 frame
+/* #260 F-DYN-LIGHT-FADE (2026-11-10, Parity's description, Lead's plan ruling): the placed lamps' share of a slow frame. Halo: DCE DEPARTURE (SH-4 frame
  * cost): OpenCE lights every wall and object in a lamp's radius (up to MAXIMUM_LIGHTS_PER_WINDOW 128, rasterizer/rasterizer.h:22, rasterizer_lights.c:747; an object takes the MAXIMUM_RENDERED_POINT_LIGHTS 2
  * brightest, render/render.h:22, object_lights.c:2022-2090); the port already keeps DYNLIGHT_FRAME_MAX 16 a frame and DYN_WORLD_BUDGET
  * BSP vertices (level.c). While the frame's own work runs over budget, one level k (1 .. DF_K_MIN) shrinks the three together, never cut:
@@ -15,7 +15,7 @@
  * so a frame that is fine draws byte for byte as before.
  * Exempt (level.c dyn_fade_apply): the port's own lights (DYNLIGHT_F_PORT_HELD: the swords, the Warthog headlights, the a50 actors' flashlights, the muzzle lights) and a
  * first person flashlight ligh; the player's flashlight, projectile and blast lights are not in the frame list at all. MAX (VIDEO_LIGHTING_LIGHTS_FULL) and the cutscenes
- * keep k 1 (a10 too since her 2026-11-10 lift). Pure arithmetic, host tested (tests/dynfade_test.c); a zero struct is a reset one. */
+ * keep k 1 (a10 too since 2026-11-10 lift). Pure arithmetic, host tested (tests/dynfade_test.c); a zero struct is a reset one. */
 #include <stdint.h>
 #include <string.h>
 

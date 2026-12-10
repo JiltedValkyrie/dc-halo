@@ -437,7 +437,7 @@ static void release_tables(void) {
 }
 
 /* The BSP's play blocks of one kind: beds (ambl, beds != 0) or the rest (ambd details). One sequential read each, pinned until the next
- * sfx_enter_area. Beds first (her ruling 2026-10-31, docs/archive/audio/AUDIO_TIERS.md: every map keeps its bed; b17 a30_a lost ambl0 to the
+ * sfx_enter_area. Beds first (2026-10-31, docs/archive/audio/AUDIO_TIERS.md: every map keeps its bed; b17 a30_a lost ambl0 to the
  * details and the headroom). Returns the blocks loaded. */
 static unsigned preload_blocks(int beds) {
     unsigned loaded = 0;

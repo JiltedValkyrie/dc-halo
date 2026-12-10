@@ -1,4 +1,4 @@
-# MP_SETTINGS_INVENTORY: every custom-game setting of OpenCE (Parity, 2026-11-04, her order via Lead)
+# MP_SETTINGS_INVENTORY: every custom-game setting of OpenCE (Parity, 2026-11-04, design rule via Lead)
 
 Source: OPENCE_SOURCE. UI handlers `interface/ui_widget_event_handler_functions.c` (spinner index -> value; the Xbox editor writes a "playlist profile" = game_variant), `game/game_engine.h:65-169` (struct universal_variant, per-engine variants, game_variant_options), `game/game_engine.c:6152-7028` (the 26 retail builders = default values), `game/game_engine.c:4257` (options default). C = read in source. H = hypothesis. UI wording: the ui.map strings are NOT in the source tree, so labels below are my short names from the handler's own spinner names (the quotes in its error strings); wording is for Gouache + Scholar to write (H for exact Xbox text).
 Spinner index order: where a handler maps index 0 to the "on" value the list reads ON, OFF (C by the mapping); the order of other lists = the case order listed.

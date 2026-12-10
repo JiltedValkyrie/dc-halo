@@ -136,7 +136,7 @@ $(X10PERF_STAMP): FORCE
 build/level.o: $(X10PERF_STAMP)
 build/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
 
-# TITLE_PITCH (her ask 2026-11-03, Gouache GOOD; FEATURE_GAPS F-TITLE-PITCH, DEPARTURE): degrees the title / main menu camera looks up from the ring_loop path, every
+# TITLE_PITCH (2026-11-03, Gouache GOOD; FEATURE_GAPS F-TITLE-PITCH, DEPARTURE): degrees the title / main menu camera looks up from the ring_loop path, every
 # frame (src/scene.c); 7 the shipped framing, 0 the Xbox one (scene.o byte-identical to before). No player setting. The stamp rebuilds scene.o whenever the value changes.
 TITLE_PITCH ?= 7
 TITLE_PITCH_STAMP = build/title_pitch_stamp.txt
@@ -149,17 +149,17 @@ build/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
 
 # SERIAL_VERBOSE (src/serial_tier.h, docs/BUILD.md): 1 the image sends every serial row, 0 the QUIET rows only. A PARITYTEST image (its CDI_OUT name) is 1, make argument or environment overrides. The stamp rebuilds these objects whenever the value changes (collision.o and objcoll.o carry only the verbose collision observer, F-FRAMETIME-CATCHUP phase 2; their release code is unchanged; devices.o only the ELEV rows, #36; campaign.o and map.o only the a10 HATCH start point, #121; hud.o and menu_sink_hud.o only the VRAM CHECK owners, #263).
 SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
-# SERIAL_BOOT (F-SERIAL-OFF, her order 2026-12-05, Lead ruling; src/serial_out.h): the boot tier of the serial log, from the name. A numbered TESTER / release name 1 ERRORS (errors and one-line
+# SERIAL_BOOT (F-SERIAL-OFF, 2026-12-05, Lead ruling; src/serial_out.h): the boot tier of the serial log, from the name. A numbered TESTER / release name 1 ERRORS (errors and one-line
 # summaries: the review gate's UPFAIL / Texture upload failed / SFX NOT loaded rows stay); a PARITYTEST or unnumbered name 0 OFF (no cable detect, 87 us a byte on hardware). 2 FULL, 3 FLOOD
 # (PARITYTEST only): a Flycast / Parity run, `make disc SERIAL_BOOT=2`. A dev image's DEBUG > SERIAL LOG changes it for the session.
 SERIAL_BOOT ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),0,$(if $(filter halo-dce-v%,$(notdir $(CDI_OUT))),1,0))
 SERIAL_STAMP = build/serial_verbose_stamp.txt
 # #303 SH4DER-PVR effects of DEBUG > SH4DER and LENS: compiled and linked ONLY into a PARITYTEST / dev campaign image (PVR_FX, default = SERIAL_VERBOSE; Lead's ruling 2026-11-11, Parity's memory line):
 # a release / TESTER image and the match ELF get no object, no hook, no menu row and no video_t field (src/pvr_fx.h PVR_FX_LIVE).
-# Two tiers (her 2026-11-12 spec, #132 / #303; src/pvr_fx.h): PVR_FX 2 = the RELEASE subset (the player's BLOOM, GODRAYS, SH4FTS: frame read, glow, shafts; VIGNETTE and GRAIN removed #511),
+# Two tiers (2026-11-12 spec, #132 / #303; src/pvr_fx.h): PVR_FX 2 = the RELEASE subset (the player's BLOOM, GODRAYS, SH4FTS: frame read, glow, shafts; VIGNETTE and GRAIN removed #511),
 # PVR_FX 1 = the dev tier on a PARITYTEST image (the subset plus the DEBUG tabs; CA, TAA, FOCUS, AO, VISOR removed 2026-12-02). The match ELF never gets either (mk/mp.mk filters the objects out).
 PVR_FX ?= $(if $(filter 1,$(SERIAL_VERBOSE)),1,2)
-# F-RAM-DEV-OVERLAYS (her 2026-11-27): the dev screens (src/dev_overlays.h) are compiled only into a PARITYTEST / dev image: default = SERIAL_VERBOSE, `make DEV_OVERLAYS=1` forces them. A release / TESTER image drops about 18 KB of text (tests/test_dev_overlays.py).
+# F-RAM-DEV-OVERLAYS (2026-11-27): the dev screens (src/dev_overlays.h) are compiled only into a PARITYTEST / dev image: default = SERIAL_VERBOSE, `make DEV_OVERLAYS=1` forces them. A release / TESTER image drops about 18 KB of text (tests/test_dev_overlays.py).
 DEV_OVERLAYS ?= $(SERIAL_VERBOSE)
 MATHFLAGS += -DDCE_PVR_FX=$(PVR_FX)
 ifeq ($(PVR_FX),2)
@@ -214,7 +214,7 @@ $(CINE_SHAKE_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o: $(CINE_SHAKE_STAMP)
 build/level.o: EXTRA_CFLAGS += -DCINE_SHAKE_OFF=$(CINE_SHAKE_OFF_NOW)
-# The normal maps (F-TORCH-BUMP-B40, F-TORCH-C) are not a switch (her order 2026-12-02): src/pvr_fx.h sets TORCH_BUMP (campaign 1, MULTIPLAYER 0), the bake always makes the layers
+# The normal maps (F-TORCH-BUMP-B40, F-TORCH-C) are not a switch (2026-12-02): src/pvr_fx.h sets TORCH_BUMP (campaign 1, MULTIPLAYER 0), the bake always makes the layers
 # (tools/assets/torch_bump.py). No make argument, no environment; a TORCH_BUMP define on a compile line is an #error.
 # PERF_MARKS (src/perf_marks.h, src/level.c, tracker F-PERF-MARKS): 1 (the default) keeps every timing mark of level.o as it is, and passes no flag, so the compile line and the object are the ones before this switch. 0 turns the statistic marks (MOD_TIMED, FX_TIMED,
 # PROFILE_JOB, UPD_MARK, PHYS_JOB and the four world traces) into plain statements: the job runs, no timer read, no bucket bookkeeping; the perf overlay buckets read 0. The marks the game reads (frame end, VBLANK / OVERLAY, pace, dt, the mover budgets)
@@ -227,7 +227,7 @@ $(PERF_MARKS_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o: $(PERF_MARKS_STAMP)
 build/level.o: EXTRA_CFLAGS += $(if $(filter 0,$(PERF_MARKS)),-DPERF_MARKS=0,)
-# PERCEPTION_ON (src/level.c, tracker F21): 1 (the default, her order 2026-11-05) starts every campaign level with the ENEMY EYES FROM TAGS flag on (stage 1 vision, stage 2 awareness, stage 3 hearing of shots) and compiles the stage 3 hearing in.
+# PERCEPTION_ON (src/level.c, tracker F21): 1 (the default, 2026-11-05) starts every campaign level with the ENEMY EYES FROM TAGS flag on (stage 1 vision, stage 2 awareness, stage 3 hearing of shots) and compiles the stage 3 hearing in.
 # The MP ELF never has it (mk/mp.mk passes 0). `make disc PERCEPTION_ON=0` builds the campaign without any of it (the bytes of the image before this switch). Its own stamp rebuilds level.o and gameplay.o when the value changes.
 PERCEPTION_ON ?= 1
 PERCEPTION_ON_NOW = $(if $(filter 1,$(PERCEPTION_ON)),1,0)
@@ -238,7 +238,7 @@ $(PERCEPTION_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o build/gameplay.o: $(PERCEPTION_STAMP)
 build/level.o build/gameplay.o: EXTRA_CFLAGS += -DPERCEPTION_ON=$(PERCEPTION_ON_NOW)
-# F-OCEAN-GALLERY, campaign side (#444, a30): the ocean (a30's sea) is the game's own now (her 2026-11-19): links src/ocean_water.c and compiles level.c's ocean hooks in every image; `make CAMPAIGN_OCEAN=0`
+# F-OCEAN-GALLERY, campaign side (#444, a30): the ocean (a30's sea) is the game's own now (2026-11-19): links src/ocean_water.c and compiles level.c's ocean hooks in every image; `make CAMPAIGN_OCEAN=0`
 # builds without (the byte compare). Own name (CAMPAIGN_OCEAN), so the MP ELF keeps mk/mp.mk's OCEAN_GALLERY. Its own stamp.
 CAMPAIGN_OCEAN ?= 1
 CAMPAIGN_OCEAN_NOW = $(if $(filter 0,$(strip $(CAMPAIGN_OCEAN))),0,1)
@@ -254,7 +254,7 @@ build/level.o build/ocean_water.o build/ambient.o: EXTRA_CFLAGS += -DOCEAN_GALLE
 endif
 build/ambient.o: $(CAMPAIGN_OCEAN_STAMP)
 # GREN_STAGGER (src/ai.c, tracker F-GRENADE-STAGGER, #122): 1 compiles in the staggered, heading-first grenade walk (used only with DEBUG > RENDER GRENADE FLEE on; ai.o text +961 B, data +4 B).
-# Default = SERIAL_VERBOSE: a PARITYTEST image has it, a release image does not (its ai.o the OpenCE timing, no growth) until her boot. Her A / B: `make disc GREN_STAGGER=0` with a PARITYTEST name. Own stamp.
+# Default = SERIAL_VERBOSE: a PARITYTEST image has it, a release image does not (its ai.o the OpenCE timing, no growth) until hardware boot. Her A / B: `make disc GREN_STAGGER=0` with a PARITYTEST name. Own stamp.
 GREN_STAGGER ?= $(SERIAL_VERBOSE)
 GREN_STAGGER_NOW = $(if $(filter 1,$(GREN_STAGGER)),1,0)
 GREN_STAGGER_STAMP = build/gren_stagger_stamp.txt
@@ -305,7 +305,7 @@ COLD_OBJS += build/loading.o build/main.o build/menu_sink_frame.o build/menu_sin
 COLD_OBJS += build/menu_draw.o
 $(COLD_OBJS): EXTRA_CFLAGS += -Os
 $(COLD_OBJS): Makefile
-# COLLISION_O3 (make argument or environment; tracker F-COLLISION-O3): the walk and trace objects at -O3, ON by default since her yes 2026-11-10 (b9 PARITYTEST ran well); COLLISION_O3=0 is the A/B escape
+# COLLISION_O3 (make argument or environment; tracker F-COLLISION-O3): the walk and trace objects at -O3, ON by default since 2026-11-10 (b9 PARITYTEST ran well); COLLISION_O3=0 is the A/B escape
 # (collision is 29 % of one a50 frame; ELF text +18.1 KB, data / bss 0). =0 adds nothing: every compile command is the one before this switch. EXTRA_CFLAGS comes after
 # OPTFLAGS, so -O3 wins. Its own stamp rebuilds these objects (and the MP ELF's, mk/mp.mk) whenever the value changes.
 COLLISION_O3 ?= 1
@@ -319,7 +319,7 @@ $(COLLISION_O3_OBJS): $(COLLISION_O3_STAMP)
 ifeq ($(COLLISION_O3),1)
 $(COLLISION_O3_OBJS): EXTRA_CFLAGS += -O3
 endif
-# MODEL_SUPPORT_O3 (make argument or environment; tracker F-MODEL-SUPPORT-O3, her order 2026-11-12: speed, not size): the model path's support objects at -O3: anim (the skin
+# MODEL_SUPPORT_O3 (make argument or environment; tracker F-MODEL-SUPPORT-O3, 2026-11-12: speed, not size): the model path's support objects at -O3: anim (the skin
 # matrices), fx (particles), objlight and dynlight (the light a model takes), matfx (material effects). ON by default; MODEL_SUPPORT_O3=0 is the A/B escape. level.c is not touched
 # (its F78 / F82 display paths and LEVEL_HOT list are level_opt.h's). ELF text +22,340 B, data / bss 0. =0 adds nothing: every compile command is the one before this switch.
 # EXTRA_CFLAGS comes after OPTFLAGS, so -O3 wins. Its own stamp rebuilds these objects (and the MP ELF's, mk/mp.mk) whenever the value changes.
@@ -334,7 +334,7 @@ $(MODEL_SUPPORT_O3_OBJS): $(MODEL_SUPPORT_O3_STAMP)
 ifeq ($(MODEL_SUPPORT_O3),1)
 $(MODEL_SUPPORT_O3_OBJS): EXTRA_CFLAGS += -O3
 endif
-# LEVEL_MODELS_O3 (make argument or environment; tracker F-LEVEL-O3; src/level_opt.h): ON by default since her yes 2026-11-10 (b9 PARITYTEST ran well, a10 displays checked by eye); LEVEL_MODELS_O3=0 is the A/B escape. level.c's 20 hot
+# LEVEL_MODELS_O3 (make argument or environment; tracker F-LEVEL-O3; src/level_opt.h): ON by default since 2026-11-10 (b9 PARITYTEST ran well, a10 displays checked by eye); LEVEL_MODELS_O3=0 is the A/B escape. level.c's 20 hot
 # draw functions at -O3 (ELF text +44.6 KB, data / bss 0), the a10 F78 / F82 display paths kept at their -O2 code (tests/test_level_opt.py). =0 adds nothing:
 # every compile command is the one before this switch. Its own stamp rebuilds level.o (and the MP ELF's, mk/mp.mk) whenever the value changes. A relink, no bake.
 LEVEL_MODELS_O3 ?= 1
@@ -366,7 +366,7 @@ build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c $(MATH_STAMP)
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 
-# LANG_ALL (#431; her call via Lead 2026-12-04: the Greek / Japanese test rides the next numbered emulator image): ONE opt-in flag, `DCE_LANG_ALL=1` in the environment (the
+# LANG_ALL (#431; design call via Lead 2026-12-04: the Greek / Japanese test rides the next numbered emulator image): ONE opt-in flag, `DCE_LANG_ALL=1` in the environment (the
 # launcher's build inherits it). Every object then compiles with -DLANG_DISABLED_MASK=0u (src/lang.h keeps JA | EL as its default) and tools/lang_strings.py disabled_codes()
 # stages the el / ja tables and paks from the same flag. emulator / GDemu / build images, any name; a gdrom build never takes it: DISC_GATE 1, or PLAY_MODE gdrom (the
 # environment, as the launcher passes its settings, else config/config.local: the value tools/assets/disc_profile.py play_mode gives the stage). A release candidate passes

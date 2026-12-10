@@ -1,4 +1,4 @@
-/* MULTIPLAYER CARNAGE REPORT and SCOREBOARD (F15.e; her order 11-04 "copy how OpenCE does its carnage report"; docs/archive/multiplayer/MP_CARNAGE_SPEC.md).
+/* MULTIPLAYER CARNAGE REPORT and SCOREBOARD (F15.e; 11-04 "copy how OpenCE does its carnage report"; docs/archive/multiplayer/MP_CARNAGE_SPEC.md).
  * Two screens, one data (spec sec. 1), both full screen:
  *   the postgame CARNAGE REPORT: game/game_engine.c:2724-3021 game_engine_post_rasterize_post_game, absolute 640x480 places: in a team game the two team rows at
  *   y 72 / 90, the winner first (:2741-2776, "Red Team" / "Blue Team" strings 65 / 66, the team score at x 200); the header at y 126 (Place, Name, the score
@@ -74,7 +74,7 @@ static inline void mp_carnage_card(const mw_sink_t *s, int x, int y, int w, int 
 }
 
 /* The postgame CARNAGE REPORT. map_title: the menu's name of the map; mode: MP_CARNAGE_*; theme: the menus' (0 FEET FIRST, 1 DOSSIER);
- * rec_room: #231 (her ask: hard to read under FILTER REC ROOM, 320x240 + bleed): the rows and heads at MP_CARNAGE_REC_PCT, MP_CARNAGE_REC_LINE apart (the caller draws
+ * rec_room: #231 (hard to read under FILTER REC ROOM, 320x240 + bleed): the rows and heads at MP_CARNAGE_REC_PCT, MP_CARNAGE_REC_LINE apart (the caller draws
  * them on the Halo LARGE face). Not REC ROOM (SPEC 2026-11-20 sec. 2): the cards and the team washes, 16 rows on a 17 px pitch, the foot's hairline at 404 and the hints at 424. */
 #define MP_CARNAGE_REC_PCT 110   /* Gouache 11-09: B; 120 % let the heads touch */
 #define MP_CARNAGE_REC_LINE 20   /* 8 rows end at y 300, clear of the strip at 410 */
@@ -175,7 +175,7 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
     if (!rec_room) s->rect(s->user, MP_CARNAGE_CARD_X, MP_CARNAGE_RULE_Y, MP_CARNAGE_CARD_W, 1, MW_RULE);
     if (mode == MP_CARNAGE_WAIT) return;
     /* OpenCE's string 72 "%b-button =quit    %a-button =pick game" (the DC player hosts his own match); the pause's report goes back. Drawn as the menus'
-     * help strip, the OUTPOST debrief's chips (her order 2026-11-09: no '=' on a screen; Gouache: A first, B last, the old baseline and left edge); strip_y 480: no band.
+     * help strip, the OUTPOST debrief's chips (2026-11-09: no '=' on a screen; Gouache: A first, B last, the old baseline and left edge); strip_y 480: no band.
      * SPEC 2026-11-20: baseline 424 under the 404 hairline; REC ROOM keeps the 410 strip. */
     static const mw_hint_t back[1] = { { MW_BTN_B, "BACK" } }, room[2] = { { MW_BTN_A, "BACK TO ROOM" }, { MW_BTN_B, "QUIT" } },
                            pick[2] = { { MW_BTN_A, "PICK GAME" }, { MW_BTN_B, "QUIT" } };
@@ -183,7 +183,7 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
                   rec_room ? 410 : MP_CARNAGE_HINT_Y, 480, 640);
 }
 
-/* The in-game SCOREBOARD (START held; the 7 s postgame delay, the outcome its title). theme: the menus'. rec_room: as the report's (#231, her yes 11-10): the heading and the
+/* The in-game SCOREBOARD (START held; the 7 s postgame delay, the outcome its title). theme: the menus'. rec_room: as the report's (#231, 11-10): the heading and the
  * rows on the Halo face (the caller's) at MP_CARNAGE_REC_PCT on a MP_CARNAGE_REC_LINE pitch, the name column wider for the long names whole; the title line stays SMALL.
  * Not REC ROOM (SPEC 2026-11-20 sec. 3): a 17 px pitch, cards 15 px high in 262 px columns, the team washes 117 px, no Ping heading. */
 #define MP_SCOREBOARD_REC_NAME 130   /* px: the name column under REC ROOM (2 columns: 574 px wide, x from 33) */

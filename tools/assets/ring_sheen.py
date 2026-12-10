@@ -7,7 +7,7 @@ brightness 1, parallel 1, cutoff 0 (rasterizer_xbox_models.c:1748-1761: reflecti
 over six repeats of a 2048 x 128 map, about 85 mask texels per column. Dreamcast adaptation: one additive pass with the RED channel as its own
 texture (this module's mask, bitmaps.pak data index MASK_DATA_INDEX of the multipurpose tag), the vertex colour the OpenCE reflection colour at the
 vertex (env_reflect.h env_vertex: tints, Fresnel) times the sphere map sampled along the reflected view (env_probe.h). The glint is Gouraud
-between vertices instead of per pixel; the coastlines are the mask's. Always drawn, no video setting (the user's ruling 2026-10-20).
+between vertices instead of per pixel; the coastlines are the mask's. Always drawn, no video setting (2026-10-20).
 
 Sky rings (the arch of a30, a50, b30, d20, d40 skies): NOT OpenCE. Each is a sotr, alpha blend, one painted map, no cube and no mask; the user
 asked for a sheen anyway (2026-10-20), fixed at the BASIC kind (no reflected image), whatever the reflection settings. Invented here:

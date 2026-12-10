@@ -103,7 +103,7 @@ Port (`tools/assets/ring_sheen.py`, `level.c draw_ring_part`, `ring_vertices`):
 - An env record at level 5 (`ENV_LEVEL_RING`, mask tag in ext bits 8..31) on the inner ring shader.
 - One additive GEQUAL pass of the part: texture = mask with the base uv (wrapped), vertex colour = `env_vertex` tints and
   Fresnel times the sphere map sampled along R (`env_probe.h`), times the lighting reflection tint (default alpha 0.5).
-- Always drawn, no video setting (user ruling 2026-10-20).
+- Always drawn, no video setting (2026-10-20).
 
 Remaining departures: the glint is Gouraud between vertices instead of per pixel, so it is softer and wider; the coastlines are
 exact. No -Z pole fade (the map is sampled at each vertex). The outer ring's metal reflection is not drawn.
@@ -192,7 +192,7 @@ still require emulator/hardware playback.
 ## Autumn hull lighting
 
 User report (2026-10-21): in the x10 space opening the Autumn never shows and half the shots look empty. CE fidelity plan Phase E,
-item 14; user ruling 4 reverses the 2026-10-18 "no lightmap split on a10_space" ruling.
+item 14; project ruling 4 reverses the 2026-10-18 "no lightmap split on a10_space" ruling.
 
 Verified on the converted assets (host, before the change):
 

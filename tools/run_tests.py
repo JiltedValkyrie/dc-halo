@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 SERIAL_LIST = ROOT / "tools" / "test_serial.txt"
-SHARDS = 4   # her 2026-12-08: no more runs that fill every core
+SHARDS = 4   # 2026-12-08: no more runs that fill every core
 BELOW_NORMAL = 0x00004000 if os.name == "nt" else 0   # BELOW_NORMAL_PRIORITY_CLASS: the workers and every compiler they start yield to her programs
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0   # hidden workers: no console window (tests/test_quiet_proc_322.py reads the name)
 

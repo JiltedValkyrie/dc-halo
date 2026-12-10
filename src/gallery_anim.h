@@ -1,4 +1,4 @@
-/* DREAMCAST MAGIC, animation (slice 1d; user 2026-10-22: "cycle between different animations and pause them too", "make sure root motion doesn't
+/* DREAMCAST MAGIC, animation (slice 1d; 2026-10-22: "cycle between different animations and pause them too", "make sure root motion doesn't
  * play so characters don't walk off camera"). Portable but for src/anim.c (host tested by tests/gallery_test.c over the baked graphs of
  * assets_build when they are there). A DEPARTURE with the rest of the gallery: OpenCE plays one clip as the unit's state says; the viewer lists every
  * base clip of the model's own graph (anims.pak DCN2, the same data and player as the game: anim_orient_base / anim_world / rig_skin) and lets the
@@ -53,7 +53,7 @@ static inline int gallery_clip_is_base(const anim_set_t *set, int clip) {
     return type == 0;
 }
 
-/* A clip name as the panel shows it (user 2026-10-22: "text falling over on itself"): the raw tag string 'stand unarmed idle%1' loses its permutation suffix (%N) and
+/* A clip name as the panel shows it (2026-10-22: "text falling over on itself"): the raw tag string 'stand unarmed idle%1' loses its permutation suffix (%N) and
  * takes the case of the other labels (UPPER CASE, '_' as a space). cap includes the terminator. */
 static inline void gallery_clip_label(const char *raw, char *out, size_t cap) {
     size_t n = 0;
@@ -69,7 +69,7 @@ static inline void gallery_clip_label(const char *raw, char *out, size_t cap) {
 }
 
 /* Removes every clip whose label (as the panel shows it) is `label` from list[0..n), keeping the order; the new count. The Halo 2 Chief's POSTER stand has its hands
- * the wrong way round (user 2026-10-24: "just hide that anim pose for Chief 2 for now"), so level_gallery drops it from his list. */
+ * the wrong way round (2026-10-24: "just hide that anim pose for Chief 2 for now"), so level_gallery drops it from his list. */
 static inline int gallery_clips_drop(const anim_set_t *set, uint16_t *list, int n, const char *label) {
     int kept = 0;
     for (int i = 0; i < n; i++) {
@@ -88,7 +88,7 @@ static inline int gallery_clip_list(const anim_set_t *set, uint16_t *out) {
     return n;
 }
 
-/* The clip a character starts on (user 2026-10-22: "all the characters are in their bind pose, at least give them a default nice pose"): its stand idle
+/* The clip a character starts on (2026-10-22: "all the characters are in their bind pose, at least give them a default nice pose"): its stand idle
  * (idle: anim_find_idle's clip of the graph), else any base clip with "idle" in its name, else the first base clip that is not a damage, death, vehicle ride
  * or fall clip; 0 (the bind pose) when there is nothing. -> the position in the list (1 + the index into list), as gallery_anim_reset takes it. */
 static inline int gallery_clip_is_awkward(const char *name) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""Extract the Halo 2 main menu theme from the user's own Halo 2 Xbox mainmenu.map into a DCM2 file for the DREAMCAST MAGIC viewer (tools/assets/dcmfile.py).
+r"""Extract the Halo 2 main menu theme from the maintainer's own Halo 2 Xbox mainmenu.map into a DCM2 file for the DREAMCAST MAGIC viewer (tools/assets/dcmfile.py).
 
   python tools/extract-h2-music.py [--output assets_build/menu]
 

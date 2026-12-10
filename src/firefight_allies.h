@@ -41,7 +41,7 @@ typedef struct { uint8_t follow, stance, vehicle; float revive_first_until; } ff
 #define FFA_FIGHT_WU 10.0f        /* the range it fights from: it walks to this far from the nearest enemy, no closer than FFA_TOO_CLOSE_WU */
 #define FFA_TOO_CLOSE_WU 4.0f
 #define FFA_LEASH_EXTRA_WU 12.0f  /* how far past its follow distance a bot may go to the fight (COVER: FFA_COVER_MAX_WU from the player; ATTACK hunts, ffa_bot_hunt) */
-/* #342 (her 11-14: the chat orders do what they say; Halo: DCE DEPARTURE, OpenCE has no squad orders, nothing of OpenCE's changes). COVER ME stays at the player's back; ATTACK goes and searches. */
+/* #342 (11-14: the chat orders do what they say; Halo: DCE DEPARTURE, OpenCE has no squad orders, nothing of OpenCE's changes). COVER ME stays at the player's back; ATTACK goes and searches. */
 #define FFA_COVER_FOLLOW_WU 3.5f  /* COVER ME: its point is this far behind the player (his look), the bots 45 degrees apart */
 #define FFA_COVER_MAX_WU 6.0f     /* ... never farther from him than this, the hide spots too */
 #define FFA_COVER_SLACK_WU 1.5f   /* ... it walks once it is this far off its point */
@@ -351,7 +351,7 @@ static inline int ffa_find_cover(const ffa_t *a, const float B[3], const float E
     return 0;
 }
 
-/* #342 ATTACK (her 11-14: "goes and searches for enemies", not next to the player; Halo: DCE DEPARTURE, OpenCE has no squad orders). On a plain FOLLOW plan of a PUSH bot: the nearest enemy within
+/* #342 ATTACK (11-14: "goes and searches for enemies", not next to the player; Halo: DCE DEPARTURE, OpenCE has no squad orders). On a plain FOLLOW plan of a PUSH bot: the nearest enemy within
  * FFA_HUNT_WU of the player (ffa_frame's scan: in->hunt_ok / hunt_pos) is walked to FFA_HUNT_CLOSE_WU off, then gameplay.c move_actor chases and shoots it (no HOLD); none: the last-seen point, then 4 sweep points
  * round it (one line of sight each, clear floor, inside the hunt circle). Over (t->hunt_over: the level puts the chat's stance back to NORMAL and logs it) after FFA_HUNT_QUIET_S with no enemy or FFA_HUNT_MAX_S;
  * then the normal stance until a new order. A revive, a pack, a fresh FOLLOW and a hurt bot's retreat keep their plans (0: the normal tactics). Cost: no trace while it sees an enemy, one per sweep point. */

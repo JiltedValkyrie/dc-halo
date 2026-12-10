@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""Zanzibar's own sky textures (F-ZANZIBAR-SKY, her order 2026-11-19; Halo: DCE DEPARTURE, Dreamcast VRAM: a match draws its sky maps at half size, VQ).
+r"""Zanzibar's own sky textures (F-ZANZIBAR-SKY, 2026-11-19; Halo: DCE DEPARTURE, Dreamcast VRAM: a match draws its sky maps at half size, VQ).
 
   python tools/assets/zanzibar_sky.py [--map bloodgulch] [--out assets_build/bloodgulch/sky_zanzibar.bin]
 

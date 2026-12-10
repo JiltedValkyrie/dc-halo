@@ -1,4 +1,4 @@
-# Announcer events per game type, CE (OpenCE) and H2 (Scholar, 2026-11-03; her note 16, P2). Lore and data only.
+# Announcer events per game type, CE (OpenCE) and H2 (Scholar, 2026-11-03; hardware note 16, P2). Lore and data only.
 
 ## CE: OpenCE game/game_engine_multiplayer_sounds.c:35 enum multiplayer_information_sound (46 rows, globals multiplayer_information sounds block, same order)
 
@@ -31,7 +31,7 @@ Slayer set for Disc 3 = 15 rows above. Lead budget: CE announcer lines are 22 kH
 Multi kills (4 s window): Double Kill, Triple Kill, Killtacular, Killtrocity, Killimanjaro.
 Sprees (no death): Killing Spree 5, Running Riot 10, Rampage 15, Berserker 20.
 Skill medals: Sniper Kill, Bone Cracker (melee), Assassin (back melee), Stick (plasma grenade), Splatter, Carjacking, Flag Carrier Kill, Bomb Planted / Flag Taken / Flag Dropped / Flag Returned (objective).
-Game: match start "Slayer" / "Team Slayer", "One minute remaining", "Thirty seconds", "Game over", lead changes ("Red team has the lead" / "Blue team has the lead" / "Lost the lead" / "Tied") = the H2 and H3 lead calls. CE has NO lead calls (not in the enum above): if she wants "lead" lines that is a departure row.
+Game: match start "Slayer" / "Team Slayer", "One minute remaining", "Thirty seconds", "Game over", lead changes ("Red team has the lead" / "Blue team has the lead" / "Lost the lead" / "Tied") = the H2 and H3 lead calls. CE has NO lead calls (not in the enum above): if maintainers wants "lead" lines that is a departure row.
 
 ## Recommendation
 

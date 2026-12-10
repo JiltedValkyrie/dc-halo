@@ -13,7 +13,7 @@ Renders from the real 3x5 font (src/vmu_font.h), 1x and 3x, FINAL with her 1-dot
 | 3 | 18 | blank | blank |
 | 4 grenades | 25 | `FG-n` glyphs at x 2..16 | `PG-n` glyphs at x 31..45 |
 
-Inverse bar for the held line: x 1..46, y 1..7 (one row above and below the glyphs), glyphs cut out. ACTIVE GRENADE (her 11-03): the cell of the type the grenade button throws is inverse when its count is not 0: FG cell x 1..17, PG cell x 30..46, y 24..30 (one dot of margin round the glyphs, never touching the other cell); plain when that count is 0; nothing inverted when no grenades. `LOADOUT` on the nothing state centred at y 14. Longest right parts (`060`, `100%`) are 11 and 15 px; longest left `PISTL` 19 px; the gap never closes below 12 px.
+Inverse bar for the held line: x 1..46, y 1..7 (one row above and below the glyphs), glyphs cut out. ACTIVE GRENADE (11-03): the cell of the type the grenade button throws is inverse when its count is not 0: FG cell x 1..17, PG cell x 30..46, y 24..30 (one dot of margin round the glyphs, never touching the other cell); plain when that count is 0; nothing inverted when no grenades. `LOADOUT` on the nothing state centred at y 14. Longest right parts (`060`, `100%`) are 11 and 15 px; longest left `PISTL` 19 px; the gap never closes below 12 px.
 
 ## Marks and states
 
@@ -37,7 +37,7 @@ AR, PISTL, SHOTG, SNIPR, SPNKR, PR, PP, NEEDL; FG / PG for grenades. BALL / FLAG
 - Scripted camera (HUD hidden, f.visible false): CALL = lines 1-2 blank, grenades stay; the LCD never shows what the screen hides.
 - Write cadence: the 250 ms gate in vmu.c is the BIO scroll's only. LOADOUT writes on CHANGE with its own 250 ms floor (4 writes a second at most), never in the per-shot path; absent or failed VMU silent. One LCD write is a blocking Maple transaction: Junior measures its ms before the Hitch cap is trusted. RAM: a 192 B bitmap in the sink, VRAM / AICA 0, no save write.
 
-## Defaults (her order)
+## Defaults
 
 ONLY TWO VMUs (her 11-03): VMU 1 = LOADOUT, VMU 2 = CORTANA; no VMU 3 / 4 rows, no OFF value. FPS COUNTER optional, Halo logo at title + loading only (not selectable), debug screens hidden unless the debug flag. VMU SCREENS page rows and notes follow in MENU_WORDING.md (G3 VMU rows).
 

@@ -4,7 +4,7 @@ Lead ask: 7 bot names + human default, max 10 chars ASCII, lore-fitting, no real
 
 Human default: **Spartan** (CE player is a Spartan; no tag number, so it claims no canon Spartan).
 
-Bots (2026-11-09, her order): the names are her friends. First list was rank / callsign style (kept in the "was" column). Max 10 chars ASCII still holds (Belladonna = 10).
+Bots (2026-11-09): the names are her friends. First list was rank / callsign style (kept in the "was" column). Max 10 chars ASCII still holds (Belladonna = 10).
 
 | # | name | was | persona (voice) | personality |
 |---|---|---|---|---|
@@ -14,7 +14,7 @@ Bots (2026-11-09, her order): the names are her friends. First list was rank / c
 | 4 | Knuckles | Bravo | Bravo (M) | OPPORTUNIST: sprays, lazy switch; shotgun close, rifle mid and far |
 | 5 | Amy | Echo | Echo (F) | VULTURE kiter: rifle close, pistol mid and far, dwell 5 s |
 | 6 | Belladonna | Kilo | Kilo (F) | OPPORTUNIST: whatever is near, rarely switches |
-| 7 | Valkyrie | Tango | Tango (F) | RUSH, splash; shotgun swapped for the sniper (her order), rocket mid, pistol far |
+| 7 | Valkyrie | Tango | Tango (F) | RUSH, splash; shotgun swapped for the sniper , rocket mid, pistol far |
 | 8 | Hazuki | Foxtrot | Walker (M) | SOMETIMES-IGNORE 35 %: strolls, dwell 3 s |
 | 9 | Sandbagger | Major | Teabagger (M) | OPPORTUNIST: pistol, teabags on the kill |
 | 10 | Tails | Yankee | Jumper (F) | SOMETIMES-IGNORE 50 %: jittery, switches a lot |

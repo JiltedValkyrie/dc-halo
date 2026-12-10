@@ -42,7 +42,7 @@ NEAR_DRAW = 3.0
 WALK_NZ = 0.5
 MIN_OUTDOOR_CHUNKS = 20
 # The BSPs worth a table: PERF_NOTES 2026-10-29 "baked chunk visibility sizing" (a ray test removes 33-57 % of the portal-visible chunks of these outdoor BSPs; a50_exterior 44 %,
-# measured 43 % with this table on foot). Not a10 (her order: its cutscenes stay as they were; its BSPs are rooms), not the hangars / interiors (3 %), not the 2.4 km terrains
+# measured 43 % with this table on foot). Not a10 (its cutscenes stay as they were; its BSPs are rooms), not the hangars / interiors (3 %), not the 2.4 km terrains
 # (b30a, d40_terrain: a cell that wide hides nothing, bake_bsp refuses them anyway). Adding one is a measured decision (docs/PERF_NOTES.md), not a default.
 OUTDOOR_BSPS = ("a50_exterior", "d20_exterior", "d40g", "a30_b", "b40_b", "c40_c")
 

@@ -375,7 +375,7 @@ def stage_cmd():
     return "python tools/assets/build_map.py --map a10 --stage-only"
 
 
-IMPOSTOR_STEPS = ()   # was ("impostors", "scripted-impostors"): DEPRECATED 2026-10-29; her ruling 2026-10-30 brings the cutscene card rows back (build_map.py
+IMPOSTOR_STEPS = ()   # was ("impostors", "scripted-impostors"): DEPRECATED 2026-10-29; 2026-10-30 brings the cutscene card rows back (build_map.py
                       # IMPOSTORS_DEPRECATED, cutscene_cards.py), so a models / bitmaps change rebakes the atlases the scenes keep again
 
 def has_cutscene_cards(map_name: str) -> bool:
@@ -580,7 +580,7 @@ def stale_bake_steps(built: Path, map_name: str, root: Path = ROOT) -> list:
         if step in stale or not (built / map_name / rel).is_file():
             continue
         if step == "anims" and map_name != "a10":
-            continue   # #334: --all rebakes every Alpha map's anims in each build; a10 never is part of it (her b6: a10 ffbody.bin of 2026-11-06 stayed, the OUTPOST bodies played idle only)
+            continue   # #334: --all rebakes every Alpha map's anims in each build; a10 never is part of it (b6: a10 ffbody.bin of 2026-11-06 stayed, the OUTPOST bodies played idle only)
         if step not in rec:
             if step not in PROFILE_STEPS:   # placements / campaign-runtime: a bake made before they were recorded is not rebaked blind (a10's cinematics follow it, hours); the next build_map run of the step records it
                 stale.append(step)
@@ -704,7 +704,7 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     if devmode.read_magic(disc / devmode.NAME) != devmode.RELEASE:
         bad.append(f"devmode: {disc / devmode.NAME} is missing, not {devmode.SIZE} bytes or not '{devmode.RELEASE.decode()}'. Fix: python tools/devmode.py {disc} (make disc does it)")
 
-    # 0b. MULTIPLAYER disc 3: a hosted Halo 2 match map staged whole (her b3 boot 2026-11-03: MIDSHIP failed on a missing bsp/midship.pl)
+    # 0b. MULTIPLAYER disc 3: a hosted Halo 2 match map staged whole (b3 boot 2026-11-03: MIDSHIP failed on a missing bsp/midship.pl)
     for h2, host in MP_H2_HOSTED.items():
         if (disc / host / "mpgame.bin").is_file():
             gone = [h2 + s for s in MP_HOSTED_BSP_FILES if not (disc / host / "bsp" / (h2 + s)).is_file()]
@@ -993,7 +993,7 @@ def profile_problems(disc: Path, built: Path, root: Path) -> list:
             if head[:3] == b"DCM" and struct.unpack_from("<I", head, 4)[0] > disc_profile.SONG_RATE_MAX:
                 bad.append(f"songs: staged {f.name} is {struct.unpack_from('<I', head, 4)[0]} Hz, the disc profile '{want}' allows {disc_profile.SONG_RATE_MAX}. "
                            f"Fix: bake the song again with this profile, then {stage_cmd()}")
-    # texture dither (tools/assets/convert_bitmaps.py DITHER_BAKE, off by her ruling 2026-11-02): a bitmaps.json entry with "dither": "round" | "dither" was baked with it on
+    # texture dither (tools/assets/convert_bitmaps.py DITHER_BAKE, off by 2026-11-02): a bitmaps.json entry with "dither": "round" | "dither" was baked with it on
     try:
         off = re.search(r"^DITHER_BAKE = (True|False)", (root / "tools" / "assets" / "convert_bitmaps.py").read_text(encoding="utf-8"), re.M).group(1) == "False"
     except (OSError, AttributeError):

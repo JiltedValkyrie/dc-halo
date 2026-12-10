@@ -2905,7 +2905,7 @@ int vehicle_damage(vehicles_t *vs, const vehicle_defs_t *defs, int vi, float fra
     for (int i = 0; i < 4; i++) if (vs->rider_kill[i] < 0) { vs->rider_kill[i] = (int16_t)vi; break; }   /* :577-595 every seated biped is killed (the level, next frame) */
     v->flags &= ~VEH_F_FLY_LIST;
     v->fly_mode = VEH_FLY_NONE;
-    if (v->pilot != VEH_PILOT_SEATED && v->parent == 0 && (v->path_state == VEH_PATH_PLAY || (v->flags & VEH_F_HOVER))) {   /* #297 (her b6 boots: a Banshee shot down at the start of a map just flies off): a scripted ship with no seated
+    if (v->pilot != VEH_PILOT_SEATED && v->parent == 0 && (v->path_state == VEH_PATH_PLAY || (v->flags & VEH_F_HOVER))) {   /* #297 (b6 boots: a Banshee shot down at the start of a map just flies off): a scripted ship with no seated
         * pilot (the map-start flyers, recording_play_and_hover) kept its baked path or its hover hold, both skipping the physics, so a dead ship flew on. A dead ship has no power: the path and the hold end and it falls
         * (fall_tick, pilot LOST), keeping its velocity. OpenCE: object_deplete_body (damage.c:1362) kills the unit and the vehicle's seat power goes with it; HYPOTHESIS for a recording that has no unit (cite pending, Parity) */
         v->path_state = VEH_PATH_NONE; v->path_index = 0; v->flags &= ~VEH_F_HOVER;
@@ -3172,7 +3172,7 @@ static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const 
         const float facing = dist > 1.0e-4f ? shz_vec3_dot(vget(v->forward), shz_vec3_scale(to, 1.0f / dist)) : 1.0f;
         const float stop = t->ai_strafing_stop_range;
         /* actions.c:2468-2474: the charge ends at_destination first: action_charge.c:773 moves to the target prop with accept radius MAX(1.5, target_range), :195-203
-         * target_range = the weapon's maximum range (the pilot actv, ai_fire_range). The stop range is only the fallback (her report: Banshees flew into the player) */
+         * target_range = the weapon's maximum range (the pilot actv, ai_fire_range). The stop range is only the fallback (hardware report: Banshees flew into the player) */
         const float accept = fighter_accept(t);
         if (!engaged || dist < accept || dist < stop || (dist < stop * 2.0f && facing < 0.5f) || v->fly_stuck > FIGHTER_STUCK_TICKS) {   /* actions.c:2449-2492 */
             v->fly_mode = VEH_FLY_FIGHT; v->fly_timer = 0;

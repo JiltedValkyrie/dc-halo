@@ -22,7 +22,7 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
 
    This extracts/converts menu audio and graphics before compiling. Set `HALO_XISO` to your Halo CE Xbox XISO or extracted disc.
    Install the Python packages with `python -m pip install -r requirements.txt` if needed (Numba is optional and makes the bake several times faster; `tools/build-game.ps1` installs it for you when it is missing).
-   A bake runs at normal priority, full speed, and leaves 2 CPU threads free: `BAKE_RESERVE_THREADS` in `config/config.local` (empty = 2 threads left free, her rule 2026-11-03). The budget (threads - reserve) is TOTAL across all parallel bake processes: nine maps at once get budget / 9 threads each; `build-game.ps1` runs the whole build at normal priority and lowers `make -jN` to the budget; never pass `-j8`, pass `-j32`. RGB565 stragglers (opaque-at-runtime map textures, `tools/assets/opaque_runtime.py`, F-RGB565-STRAGGLERS): bitmaps step input, same bytes as 4444.
+   A bake runs at normal priority, full speed, and leaves 2 CPU threads free: `BAKE_RESERVE_THREADS` in `config/config.local` (empty = 2 threads left free). The budget (threads - reserve) is TOTAL across all parallel bake processes: nine maps at once get budget / 9 threads each; `build-game.ps1` runs the whole build at normal priority and lowers `make -jN` to the budget; never pass `-j8`, pass `-j32`. RGB565 stragglers (opaque-at-runtime map textures, `tools/assets/opaque_runtime.py`, F-RGB565-STRAGGLERS): bitmaps step input, same bytes as 4444.
 6. Double-click `dc-halo.exe` (or `dc-halo.bat`; both find Python through `py -3`, then `python`, and say so when neither works). Build from the **Build** page (the build runs
    in the window, step by step, and stops at the first failing step with its exit code); then **Play** on the **Play** page.
    **The .exe launchers (F-LAUNCHER-EXE):** `python tools/build_launcher_exe.py` builds `dc-halo.exe` (the window), `dc-halo-cli.exe` (the terminal: `dc-halo-cli.exe status`,
@@ -80,14 +80,14 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
    lock, a trim) live in its cutscene patch `tools/assets/cs_patch/<map>.json` ([docs/archive/reference/ASSETS.md](archive/reference/ASSETS.md) "Cutscene patches"); a patch that names
    a scene or option the map does not have stops the build before its first step.
    A clone with no editor folder yet bakes from the shipped Recommended Settings (`tools/mapeditor/recommended/`, read-only: nothing is written); a new editor profile starts from them too (File > New profiles start from Recommended Settings, default on; Reset to source defaults still gives the OpenCE state).
-   A non-a10 map bakes its OWN editor pin (2026-11-05): `convert_placements` its placement rows (disabled rows leave the `.pl`, LOD, cutscene-hidden, offset, cull, halo, Card), `convert_campaign` its spawn rows, `build_cinematics` its cutscene actor rows; stale rows stop the build; a10 keeps its own pin. Disabled actor rows (spawns, bipeds, vehicles) stay enabled (her ruling 2026-11-04). After editing a pin: `build_map.py --maps <maps> --only placements,campaign-runtime` (+ `cinematics` for a map with actor rows).
+   A non-a10 map bakes its OWN editor pin (2026-11-05): `convert_placements` its placement rows (disabled rows leave the `.pl`, LOD, cutscene-hidden, offset, cull, halo, Card), `convert_campaign` its spawn rows, `build_cinematics` its cutscene actor rows; stale rows stop the build; a10 keeps its own pin. Disabled actor rows (spawns, bipeds, vehicles) stay enabled (2026-11-04). After editing a pin: `build_map.py --maps <maps> --only placements,campaign-runtime` (+ `cinematics` for a map with actor rows).
    Then `.\tools\build-game.ps1` (PowerShell) bakes the pinned dce-map-editor version and builds the game image.
 
 Outputs: `out/halo-dce.elf` and the numbered image **`out/halo-dce-v<NN>-b<N>.cdi`** (or configured DC_OUT; the name is the next build number, `python tools/build_number.py name`). There are no dev builds. The launcher's **Use newest build** picks the newest numbered image.
 
 Several maps in one run (`--all`, `--maps`) bake by step type, not map by map: P0 core, P1 lights (object-lights, dynamic-lights, planar-fog), P2a sound, P2b campaign chain (campaign, campaign-runtime, cinematics), P2c sound, P3 cutscene-cards, P4 chunk-vis one map at a time; the audio phases run two maps at most (AUDIO_PHASE_WIDTH, b19: three hit the page file), and a failed map stops the bake before the next phase (docs/archive/build/BUILD_PHASES.md). One map alone and the MULTIPLAYER maps keep the table's own order.
 
-A full map build (`build_map.py --all` or `--map <name>`) rebakes a map's impostors only when a pack of the map folder is not byte-identical to what it was at the last impostor bake (the sha256 of every `.pak` and `weapons.json`, kept in `assets_build/<map>/impostors_inputs.json`, `build_map.impostors_current`): the step took 3-4 minutes per map (the user, 2026-10-28). The first build after this check was added bakes once to record them. A change to `bake_impostors.py` alone is not seen: `--bake-impostors` rebakes regardless, and `--only impostors` always bakes.
+A full map build (`build_map.py --all` or `--map <name>`) rebakes a map's impostors only when a pack of the map folder is not byte-identical to what it was at the last impostor bake (the sha256 of every `.pak` and `weapons.json`, kept in `assets_build/<map>/impostors_inputs.json`, `build_map.impostors_current`): the step took 3-4 minutes per map. The first build after this check was added bakes once to record them. A change to `bake_impostors.py` alone is not seen: `--bake-impostors` rebakes regardless, and `--only impostors` always bakes.
 The CDI contains a self-boot MIL-CD layout, bootstrap and scrambled 1ST_READ.BIN.
 Old `halo-dce.iso` files are obsolete; a plain ISO is not the self-boot artifact.
 For hardware, burn the CDI as a disc image with a compatible multisession image
@@ -130,7 +130,7 @@ Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R (mkdcdisc sti
 to one disc only (the credits song is on every disc since 2026-11-27: +15,083 sectors on disc 1 and disc 3, disc 3's burn size is its padding floor and does not grow) (`stage_discs.ROOT_ONE_DISC`; the game lists only the songs the disc has). `python tools/stage_discs.py --sizes` prints both discs'
 sectors without copying; the split prints them too and fails when a disc cannot burn. The single image (Emulator, GDemu) keeps every file.
 Details and numbers: [plans/DISC_LOAD_PLAN.md](archive/campaign/DISC_LOAD_PLAN.md) "CD-R fit".
-Bump relief set (F-BUMP-RELIEF-SET, her 2026-11-23): the nine campaign maps with the live bump layers keep TWO baked relief pictures per metal base map: the soft one (data index 0) for BUMP ON (Fidelity: dot3 pass on top) and the original one (`RELIEF_LEGACY_DATA_INDEX` 0xB4, same tag, same size and format) for BUMP OFF (Balanced, Performance: no live pass). +2.4 to 3 MB on the nine campaign maps' `bitmaps.pak` (ESTIMATE, measured at the next bake; CD-R counts it in the `gdrom` profile). VRAM and RAM: the same as before for each setting (one entry is uploaded, never both).
+Bump relief set (F-BUMP-RELIEF-SET, 2026-11-23): the nine campaign maps with the live bump layers keep TWO baked relief pictures per metal base map: the soft one (data index 0) for BUMP ON (Fidelity: dot3 pass on top) and the original one (`RELIEF_LEGACY_DATA_INDEX` 0xB4, same tag, same size and format) for BUMP OFF (Balanced, Performance: no live pass). +2.4 to 3 MB on the nine campaign maps' `bitmaps.pak` (ESTIMATE, measured at the next bake; CD-R counts it in the `gdrom` profile). VRAM and RAM: the same as before for each setting (one entry is uploaded, never both).
 World base maps at 256 px (`convert_bitmaps.py WORLD_TEXTURE_LIMIT`, F80) add 0.36 to 0.77 MB to each map's `bitmaps.pak`; disc 2 is 18,025 sectors (36.9 MB) over a CD-R and 30,175 sectors (61.8 MB) over the 3 % release limit (stage_discs --sizes, 2026-11-01), so the growth only matters in the `gdrom` profile (Emulator and GDemu keep the single image at full quality).
 a30 BSP chunks (F-BSP-CHUNKS, build step `bsp-chunks`, `tools/assets/cut_bsp_chunks.py`): the a30 bake also writes `bsp/a30_a_out` and `bsp/a30_a_cave` (`.dcb`, `.dco`, `.dcn`, cut from the baked `a30_a` at portal 47; the other sidecars stay the whole BSP's): +1,768,752 B (1.69 MiB) on the a30 folder, disc 1, in every profile. Only DEBUG AI > BSP CHUNKS loads them (default OFF), so a player sees no difference until it becomes the default. `gdrom`: no cut is taken for it today; disc 1 must still burn (`stage_discs --sizes` fails when it does not). If it does not fit, the cut that gives the 1.69 MiB back applies only with PLAY_MODE `gdrom`: once the chunks are the default, `a30_a.dcb/.dco/.dcn` (1,749,144 B, the whole BSP) are left off that disc; GDemu and the emulators keep every file.
 
@@ -175,7 +175,7 @@ Traps:
 - **Converter changes that touch geometry** (BSP winding, collision) change the built `.dcb` of many maps; the arena tables (`tools/assets/outpost_arenas/*.bin`) are baked from them and `tests/test_firefight_arena.py` fails when the committed `.bin` no longer matches. Check it before blaming the arena.
 - **Scratch and logs** go under the session's scratch folder, with `TEMP` and `TMP` pointed there; never on C:.
 
-**Map asset build order (the user, 2026-10-29): a10 always builds last, on its own.** `build_map.py --all` builds the other nine maps (all at once) and never a10; start `build_map.py --map a10` only after that run has finished (two runs touching a10's files at the same time left its anims and graph data inconsistent), then stage once with `build_map.py --stage`.
+**Map asset build order (2026-10-29): a10 always builds last, on its own.** `build_map.py --all` builds the other nine maps (all at once) and never a10; start `build_map.py --map a10` only after that run has finished (two runs touching a10's files at the same time left its anims and graph data inconsistent), then stage once with `build_map.py --stage`.
 Host checks: `python -m unittest discover -s tests -v`. The Python suites also compile
 and run the C tests (`tests/*_test.c`) with the host `gcc`. Run `tools/setup_cc_venv.ps1` once, then run the suite
 with `tools/bin/cc-venv/Scripts/python.exe` (it brings a `gcc` launcher onto `PATH` for itself and its child processes).
@@ -194,7 +194,7 @@ Note: Makefile uses `kos-cc`; source KOS `environ.sh` in the same shell first (s
 ## Gallery-only test image
 
 `make gallery CDI_OUT=out/gallery.cdi` (KOS shell, `PYTHON` a Windows Python) builds `halo-dce-gallery.elf` with `HALO_GALLERY_ONLY=1`: it boots straight into ONI DATABASE, with no title or menu, and leaving the model list enters it again.
-Its controls default to DUAL STICK with INVERT Y on (the right stick's up / down inverted; `src/main.c`, her rulings: she is its only user and it has no menu to change them); the game's own defaults (SOUTHPAW, INVERT Y off) are unchanged.
+Its controls default to DUAL STICK with INVERT Y on (the right stick's up / down inverted; `src/main.c`); the game's own defaults (SOUTHPAW, INVERT Y off) are unchanged.
 `tools/stage_gallery.py` copies only what the viewer opens from the staged disc tree into `build/gallery_disc`: fonts, menu sounds, the viewer's music, `gallery.pak`, `gallery_shadow_proxy.pak`, `gallery_h2sky.bin` and four a10 files for the backdrops (map.bin, tagindex.bin, bitmaps.pak, models.pak).
 The target refuses an existing `CDI_OUT`. Name a new file (`out/gallery-2.cdi`, ...) instead.
 It is a test image, not a numbered release: it gets no `docs/BUILDS.md` row, and its version hash is that of the tree it was built from (`-dirty` with uncommitted edits).
@@ -235,7 +235,7 @@ a single image says which halves it holds (the game's "CAMPAIGN is not on this i
 release disc says it is a release disc. GD-ROM discs are the same in every profile; each carries `/image.bin` since F15.content (16 B, single 0). OpenCE
 has no disc marker (one Xbox DVD); the marker is Dreamcast only. The MULTIPLAYER-only single image leaves out OUTPOST's opening and end theme, its story
 pictures and the CREDITS files (Lead 2026-11-03): a content scope cut (that image has no campaign half to read them), NOT a fit cut, so it applies in
-every PLAY_MODE; release disc 3 keeps them. `MP_PADDING=0` (`--no-padding`) on that single image is a load speed HYPOTHESIS until her GDemu check;
+every PLAY_MODE; release disc 3 keeps them. `MP_PADDING=0` (`--no-padding`) on that single image is a load speed HYPOTHESIS until hardware verification;
 release disc 3 stays padded. A stage folder is never deleted or overwritten: move it to
 the Recycle Bin and build again. Saved: about 238 MB (campaign only) or about 1,190 MB (multiplayer only) against both.
 
@@ -243,9 +243,9 @@ the Recycle Bin and build again. Saved: about 238 MB (campaign only) or about 1,
 
 Staging a map (`build_map.py --stage`) writes the BSPs named in `tools/assets/pack_bsp.py` `PACKED_BSPS` (a50_muster, a50_hangar) to the disc with 20 B vertices instead of 32 B (DCBS version 8); `assets_build` keeps the float file. A memory cut in every play mode (not a disc profile cut): muster -1,127,304 B, hangar -959,528 B of main RAM. Positions on a 1/1024 wu grid (hangar's widest chunks 1/256), no rebake.
 
-## Compiler flags: -O3 on by default (her yes 2026-11-10)
+## Compiler flags: -O3 on by default (2026-11-10)
 
-Two build switches are ON for every image, TESTER and PARITYTEST included (she ran the b9 -O3 PARITYTEST: it runs well, and the a10 command display and nav wall screens look fine by eye). Both are a relink, no bake; mk/mp.mk follows the Makefile, so the MP ELF has them too.
+Two build switches are ON for every image, TESTER and PARITYTEST included (verified on b9 -O3 PARITYTEST). Both are a relink, no bake; mk/mp.mk follows the Makefile, so the MP ELF has them too.
 
 | Switch | What it does | ELF text (measured, kos-cc 15.2) |
 |---|---|---|
@@ -285,7 +285,7 @@ First start on a new PC (#317):
 
 ## Release path
 
-The launcher's Build (BOTH, Emulator or GDemu) makes the same image as the team's tester release (her order, #316). `tools/release_build.py` holds the steps, and Lead's release batch runs the same code:
+The launcher's Build (BOTH, Emulator or GDemu) makes the same image as the team's tester release (#316). `tools/release_build.py` holds the steps, and Lead's release batch runs the same code:
 
 1. `release_build.py preflight` stops when:
    - the tracked tree has changes;
@@ -308,7 +308,7 @@ The launcher's Build (BOTH, Emulator or GDemu) makes the same image as the team'
 
 `release_build.py bake PLAN.json` is the team's batch rebake: preflight, then one job per map, all at once, then the gallery, then one stage, then the gates. `release_build.py images --expect <name>` builds the PARITYTEST image, then the tester one, and never overwrites an image. Logs go to `build/release/`.
 
-## Strict build requirements (the user's rules, 2026-10-23)
+## Strict build requirements (2026-10-23)
 
 Every image that leaves the machine, tester or dev, obeys all of these. They exist because an image once shipped with the wrong Cortana, in the wrong place, under a name nobody could place.
 
@@ -319,12 +319,12 @@ Every image that leaves the machine, tester or dev, obeys all of these. They exi
 5. **File name: `halo-dce-v<NN>-b<N>.cdi`**, the version and the image count on the title screen (for example `halo-dce-v0.3.8-b3.cdi`; one row per image goes into `docs/BUILDS.md` by `tools/build-game.ps1`; add `-note` only for a labelled one, such as `halo-dce-v0.3.8-b3-majorissues.cdi`) (docs/VERSIONING.md). **Never `batch##`**: a batch is not a release identity.
 6. **A failed load names itself.** A level that cannot load shows the last stage and asset in a pop-up over the title (COULD NOT LOAD LEVEL, the whole text, an OK that A, ENTER, START or B dismiss; `menu_show_load_error`, `menu_draw_load_error`) (`Level a30 failed: <stage> <asset>`; an out-of-memory render buffer says `Out of RAM: render buffers` with the KB free and needed). Do not replace that with a generic message.
 7. **Tests before the image:** `python -m unittest discover -s tests` (or the suites for the touched files) and the KOS compile of touched objects with the image's real flags: `make -n` for the object's line, the KOS environment sourced with sh-elf-gcc and the MinGW DLLs already on PATH (else environ.sh falls back to `-m4-single-only`, a different ABI: the b11 LEVEL_COLD ICE was missed that way). Report failures; do not hide them.
-8. **Nobody boots the emulator but the user.** An image is "built", never "verified", until she says so.
+8. **Hardware/emulator verification gate.** An image is "built", never "verified", until boot-tested by a maintainer or tester.
 
-## Build self-checks (the user's ruling 2026-10-27: every numbered image verifies itself)
+## Build self-checks (every numbered image verifies itself)
 
 Crossplay `disc` and `mp-disc` carry no certificate: the game list is fetched over plain HTTP (`src/net/crossplay_warthog.h`: host, format and limits; no certificate, no clock),
-and the old `XPLISTCA.DER` packaging step is gone (2026-11-19; one data sector, 543 bytes, less on the disc). `tools/build-game.ps1 -Content both|multiplayer` (the launcher's Build) adds `MP_CHUPATHINGY=1` and `DIRECTORY_CONSOLE_SETUP=1` itself unless you pass your own value (her rule 2026-11-10, #249); the campaign-only image has neither. Non-crossplay packaging is unchanged.
+and the old `XPLISTCA.DER` packaging step is gone (2026-11-19; one data sector, 543 bytes, less on the disc). `tools/build-game.ps1 -Content both|multiplayer` (the launcher's Build) adds `MP_CHUPATHINGY=1` and `DIRECTORY_CONSOLE_SETUP=1` itself unless you pass your own value (#249); the campaign-only image has neither. Non-crossplay packaging is unchanged.
 
 The DCE directory (ONLINE SETUP and the server list, #339) comes from the disc too: with `DIRECTORY_CONSOLE_SETUP=1`, `disc` and
 `mp-disc` put `DIRDCE.CFG` at the disc root from `DIRECTORY_CONFIG_FILE` (make argument or environment, else the `config/config.local`
@@ -336,12 +336,12 @@ public values, like config/xppins.cfg: config/dirdce.cfg in the repo is the defa
 Official crossplay servers come from the disc: crossplay `disc` and `mp-disc`
 puts `XPPINS.CFG` at the disc root from `XP_OFFICIAL_PINS_FILE` (make argument or
 environment, else the `config/config.local` key of the same name, else the repo's
-`config/xppins.cfg`, the official servers, her ruling 2026-11-13: the invite is readable on every disc anyway,
+`config/xppins.cfg`, the official servers, 2026-11-13: the invite is readable on every disc anyway,
 so every player's own build ships it). Layout in `config/xppins.example.cfg`:
 
 - 1 to 4 lines `<invite><TAB><name>`, LF or CRLF. Invite: 64 lowercase hex (the first 32
   are the server key's hash). Name: 1 to 15 printable characters.
-- Every line is an official server, in order, on broadband and modem alike (owner
+- Every line is an official server, in order, on broadband and modem alike (maintainer
   2026-11-10): its row shows first, with the pin's name and invite, and a listed copy of
   its key hash is never an ordinary row. The modem profile (`MP_XP_MODEM_PROFILE=1`)
   also makes those the only servers a modem joins with crossplay on.
@@ -356,7 +356,7 @@ so every player's own build ships it). Layout in `config/xppins.example.cfg`:
 
 `tools/build-game.ps1` and `make disc` check their own inputs, so an image is never made from a stale or hand-patched asset. Each failure names the map, the file, why, and the exact command that fixes it; nothing is bypassed.
 
-- **Self-repair, then preflight (the user's ruling 2026-10-28: the launcher's bake / build / image must succeed every time):** `build-game.ps1` first runs `build_map.py --refresh-stale`, which rebakes any map's `models.pak` / `bitmaps.pak` / `vehcoll.pak` / `matfx.bin` made by other generator files than the tree's (and what must follow them), and restages. `--all` never rebakes a10, so this is what keeps a10 current after a converter change. Just before the compile it runs `verify_build_inputs.py` on the staged disc (the check `make disc` runs again), so a refusal costs seconds, not a finished bake and compile.
+- **Self-repair, then preflight (2026-10-28: the launcher's bake / build / image must succeed every time):** `build-game.ps1` first runs `build_map.py --refresh-stale`, which rebakes any map's `models.pak` / `bitmaps.pak` / `vehcoll.pak` / `matfx.bin` made by other generator files than the tree's (and what must follow them), and restages. `--all` never rebakes a10, so this is what keeps a10 current after a converter change. Just before the compile it runs `verify_build_inputs.py` on the staged disc (the check `make disc` runs again), so a refusal costs seconds, not a finished bake and compile.
 - **Rebake order (2026-11-02):** a bitmaps rebake runs the chain `verify_build_inputs.rebake_cmd` prints, never a bare `--only bitmaps`: bitmaps -> (a10) custom-models -> preferred-models -> (FIREFIGHT maps) ff-terminal. The later steps append to `bitmaps.pak` / `models.pak`, so a bare bitmaps run drops the Cortana textures (about 125 KB on a10, b40, c40, d40), a10's imported actor and the terminal copy; the dither-stale check prints the full chain.
 - **Cortana package:** the package is tracked in git, so the build never rewrites it. `build-game.ps1` runs `tools/assets/h2_cortana.py --no-preview --out build/cortana_check.dcactor` and stops when those bytes differ from `import/prefer/characters/cortana/cortana.dcactor` (the zip has fixed timestamps: the same code and disc give the same bytes). Fix: `python tools/assets/h2_cortana.py --no-preview`, then commit the regenerated package.
 - **gallery.pak:** no map build makes it. `build-game.ps1` asks `tools/verify_build_inputs.py --gallery-status`; when an input changed it runs `python tools/assets/build_gallery.py --all`, and it copies `assets_build/gallery/disc1/gallery.pak` + `gallery_shadow_proxy.pak` into `assets_build/disc` after the restage. A full gallery build writes `assets_build/gallery/gallery_inputs.json` (the hashes of its tools, `src/gallery.h`, the Cortana package and the built map files it reads, and which Halo 2 scene maps were there); without that record the file times decide.
@@ -366,10 +366,10 @@ so every player's own build ships it). Layout in `config/xppins.example.cfg`:
   - a staged `models.pak`, `bitmaps.pak`, `vehcoll.pak` / `vehfeat.pak`, `sfx/matfx.bin` or `sfx/vehsfx.bin` is older than its generator (`verify_build_inputs.py STEP_SOURCES`: `convert_models.py` + `texanim.py` + `custom_models.py` + `shadow_proxy.py` and its JSON, `convert_bitmaps.py`, `convert_vehicle_collision.py`, `export_matfx.py`, `vehicle_audio.py` + `ambient_bank.py`). The vehicle sound step always runs with the sound planner behind it (`--only vehicle-audio,sfx`, what `rebake_cmd` prints): `sfx` has no record of its own, so a bare `--only vehicle-audio` leaves `sfx_quality.json` stale and the gate cannot see it. `sfx_areas.py` (the reach walk, `chunk_boxes`) and `build_map.py` (`MP_VEHICLE_MAPS`, `has_vehicles`) are not among the vehicle sources: a change there needs the same two steps by hand. `build_map.py` writes `assets_build/<map>/bake_record.json` (the generator hashes) after each of those steps; with a record the hashes decide, without one the times do (a clean tracked file counts from its last commit, so a fresh clone does not look newer than its assets), and a `models.pak` without a record is a warning that names the re-bake;
   - the FIREFIGHT / OUTPOST buy terminal (`h computer bank`) is not whole (tagindex, models.pak, bitmaps.pak) in a30, b30, b40, c10, c20, c40, d20 (the `ff-terminal` step) or a10, d40 (their own tags);
   - the disc root lacks `difficulty.argb` (`tools/extract-menu-graphics.py`), its `gallery.pak` is stale or not the built one, or `story_art.pak` is older than `docs/images/outpost` or not the built one (no pictures folder: a warning);
-  - a **numbered** image (`CDI_OUT` named `halo-dce-v<NN>-b<N>...cdi`, or `DCE_RELEASE=1`) lacks the Halo 2 maps of her scene clips (`05b_deltatowers.map`, `07b_forerunnership.map`, `08b_deltacontrol.map` in `export/h2/maps` or `DCE_H2_MAPS`): the message gives `python tools/audio/xiso.py extract "<your Halo 2 disc image>" maps/<name> export/h2/maps/<name>`. Any other build gets a warning.
+  - a **numbered** image (`CDI_OUT` named `halo-dce-v<NN>-b<N>...cdi`, or `DCE_RELEASE=1`) lacks the Halo 2 maps of Cortana's scene clips (`05b_deltatowers.map`, `07b_forerunnership.map`, `08b_deltacontrol.map` in `export/h2/maps` or `DCE_H2_MAPS`): the message gives `python tools/audio/xiso.py extract "<your Halo 2 disc image>" maps/<name> export/h2/maps/<name>`. Any other build gets a warning.
   - the disc profile of the audio and the songs is not the one the build runs with (`profile_problems`: a PLAY_MODE / DISC_CUTS switch after the bake), or a listed map's `bitmaps.json` holds a normal map at another side than `tools/assets/torch_bump.py` lists, or none of them (`torch_problems`; the list is always on, so there is no switch to read). `torch_bump.py` is an input of the `models` and `bitmaps` stale gate.
 - **Release path gates (Parity's audit, row 4.1a, 2026-12-03):** decided before the bake, so a refusal costs seconds:
-  - `build-game.ps1` sets TEMP, TMP and TMPDIR to `BUILD_TMP` (config.local) or `build/tmp` in the checkout, whatever the caller had; a folder on the system drive stops the build (her order: no temp on the system drive). It prints `Temp: <folder>`.
+  - `build-game.ps1` sets TEMP, TMP and TMPDIR to `BUILD_TMP` (config.local) or `build/tmp` in the checkout, whatever the caller had; a folder on the system drive stops the build (no temp on the system drive). It prints `Temp: <folder>`.
   - a `CDI_OUT` / `MP_CDI_OUT` the caller named (make argument, environment, config.local) that already exists stops the build before the bake; make says the same after the compile.
   - `tools/release_gate.py tree`: an image is built from a clean committed tree. A changed tracked file (`docs/BUILDS.md` aside, the row of the image before) or an untracked file under `src/`, `mk/`, `tools/`, `import/` or the `Makefile` stops it, before the bake and again before the compile. The Makefile stamps such a tree `-dirty` (untracked sources included), and `build_number.py record` writes no BUILDS row for a `-dirty` stamp.
   - `build_number.py check` runs before the bake: a build number already recorded for other code stops it. `record` exits 3 (no more silent skip) when the number is taken at the end.
@@ -397,7 +397,7 @@ step rewrites and that has no cache (campaign audio: music.bin, cutscene.bin, au
 - Not cached: campaign audio would need 456 MB more in `.step_cache` (9 maps, MEASURED) for about 1,410 s of audio step time per bake
   (MEASURED, summed over the maps, which run side by side).
 
-## Bake reuse: a current map is kept (the user, 2026-11-29)
+## Bake reuse: a current map is kept (2026-11-29)
 
 `build_map.py --all` / `--mp-all` keep a map whose bake is current (`tools/assets/bake_reuse.py`, record `assets_build/<map>/bake_reuse.json`,
 PC only) and bake the others whole, as before. Current = the record is complete; every step's argv and the .py files its script imports or runs
@@ -460,7 +460,7 @@ Test environment:
 Images:
 - Commit the BUILDS rows BEFORE the next build: `tools/build_number.py` reads them.
 - Images only from a clean committed tree. Order: PARITYTEST, then TESTER. Never overwrite an image.
-- The pins file: `XP_OFFICIAL_PINS_FILE` in `config/config.local` if set, else the repo's `config/xppins.cfg` (her ruling 2026-11-13: it ships in the repo so every player's own build has the official servers).
+- The pins file: `XP_OFFICIAL_PINS_FILE` in `config/config.local` if set, else the repo's `config/xppins.cfg` (2026-11-13: it ships in the repo so every player's own build has the official servers).
 - Build of full / multiplayer adds `MP_CHUPATHINGY=1` and `DIRECTORY_CONSOLE_SETUP=1` itself (#249).
 
 Scratch:
@@ -488,7 +488,7 @@ freed (O3); without it a Russian level keeps English HUD text.
 
 **Subtitles (F-SUBTITLES-BAKE, #327).** The dialogue lines are our own text, committed per language and map as `assets_editable/subtitles/<code>/<map>.json` (`en`, `pt_br`, `ru`, `fr`, `ja`, `el`; no `it` or `de` lines exist yet; one row per clip permutation: folder, clip, tag, speaker, text). The `subtitles` step (`tools/assets/convert_subtitles.py`, after `dialogue`) bakes each to `assets_build/<map>/subtitles_<code>.bin` (DCSB, `tools/assets/subtitle_blob.py`; Latin-1 en, pt_br and fr, CP1251 ru, CP1253 el, two-byte glyph codes ja plus a glyph file `subtitles_ja_font.bin` a map). The step bakes every language that has a file; `subtitle_blob.disc_file_names()` is the one list the stage, the disc order and the stage check read, and a language switched off in `src/lang.h` (Greek and Japanese outside `DCE_LANG_ALL=1`, and on every gdrom disc) is neither staged nor checked. Disc cost of the ten campaign maps: fr 77 KB, el 59 KB, ja 57 KB plus 665 KB of glyph files; a gdrom (CD-R) disc takes fr only (+77 KB); a row the build does not hold (tag, folder or permutation) stops the step naming it. No file for a map and language: nothing is baked and the step's older output is removed. A10 rows use the folders x10, x20, x30. `--out <folder>` (tests) reads a map's audio from `<folder>/<map>/audio`, a10 too: with another layout the step stops on the missing file, never writes a wrong blob. Host only; resident cost per map and language is the blob (about 10 KB for the 191 Russian a10 lines).
 
-**Greek and Japanese test flag (#431, her call 2026-12-04).** Greek and Japanese stay off by default (`src/lang.h` LANG_DISABLED_MASK). One opt-in flag turns both on: `DCE_LANG_ALL=1` in the environment of the build (the launcher's build inherits it). The same flag drives the objects (Makefile LANG_ALL: every object `-DLANG_DISABLED_MASK=0u`, the MP ELF too) and the disc stage (`tools/lang_strings.py` disabled_codes: the el / ja tables and paks are staged). emulator, GDemu and build images only, any image name; a gdrom build never takes it (objects: DISC_GATE 1 or PLAY_MODE gdrom; stage: PLAY_MODE gdrom; PLAY_MODE from the environment, else config.local) and a release candidate never does (`tools/release_build.py` make args LANG_ALL=0 and drops the flag; the launcher's release bake and image steps remove it from their environment). Unset = the default objects and disc. Cost on the single image: about 1.0 MB (520 sectors): Greek 281 KB (tables 18 files, three font paks), Japanese 747 KB (the menu pak 618 KB). Switching the flag rebuilds every object (own stamp); no rebake.
+**Greek and Japanese test flag (#431, 2026-12-04).** Greek and Japanese stay off by default (`src/lang.h` LANG_DISABLED_MASK). One opt-in flag turns both on: `DCE_LANG_ALL=1` in the environment of the build (the launcher's build inherits it). The same flag drives the objects (Makefile LANG_ALL: every object `-DLANG_DISABLED_MASK=0u`, the MP ELF too) and the disc stage (`tools/lang_strings.py` disabled_codes: the el / ja tables and paks are staged). emulator, GDemu and build images only, any image name; a gdrom build never takes it (objects: DISC_GATE 1 or PLAY_MODE gdrom; stage: PLAY_MODE gdrom; PLAY_MODE from the environment, else config.local) and a release candidate never does (`tools/release_build.py` make args LANG_ALL=0 and drops the flag; the launcher's release bake and image steps remove it from their environment). Unset = the default objects and disc. Cost on the single image: about 1.0 MB (520 sectors): Greek 281 KB (tables 18 files, three font paks), Japanese 747 KB (the menu pak 618 KB). Switching the flag rebuilds every object (own stamp); no rebake.
 
 **Japanese pause paks.** The pause menu cannot hold the whole Japanese menu font (617 KB of pak, 768 KB of atlas against the pause's 48 KB and 40 KB), so each group of pause pages has a small font of its own, and each of its three sizes (page name, rows, notes) holds only the characters that size draws. The page names are a few characters, so the title size stays tiny and a whole group fits. The groups, their files and what each costs while it is up (disc bytes, VRAM; one is open at a time, none in gameplay):
 

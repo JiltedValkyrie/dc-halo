@@ -1,4 +1,4 @@
-# HER BOOT SHEET (one page, 2026-11-01, Scholar from all audits + Parity)
+# hardware BOOT SHEET (one page, 2026-11-01, Scholar from all audits + Parity)
 
 Save serial every map: `LOADRAM`, `HEAP after load`, `VRAM LEDGER`, `Texture upload failed`, `SFX block ... NOT loaded`, `UPFAIL`, `Campaign failure:`, `Actor model unavailable:`, `Vehicle: no baked path`, `DEATH`, `ai_spawn_actor ... no unit made`, `RAM STEP`. Checklists with every beat: docs/archive/campaign/PLAYBACK_CHECKLIST_<map>.md (a50 b30 b40 c10).
 

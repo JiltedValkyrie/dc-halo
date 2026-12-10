@@ -1,4 +1,4 @@
-# MULTIPLAYER options tree in the ODST panel (Gouache 2026-11-04; her order: every Xbox CE custom-game setting + DC extras, no network code). Agent-only. CE strings: Scholar's <scratch>/scholar/MP_OPTIONS_CE_STRINGS_2026-11-04.md (ui.map ustr); spinner lists + DC extras: Parity's MP_SETTINGS_INVENTORY.md; Cortana mocks; Senior codes.
+# MULTIPLAYER options tree in the ODST panel (Gouache 2026-11-04;: every Xbox CE custom-game setting + DC extras, no network code). Agent-only. CE strings: Scholar's <scratch>/scholar/MP_OPTIONS_CE_STRINGS_2026-11-04.md (ui.map ustr); spinner lists + DC extras: Parity's MP_SETTINGS_INVENTORY.md; Cortana mocks; Senior codes.
 
 ## Frame (fixed)
 
@@ -8,7 +8,7 @@ Panel x 0..304, y 112..464, Saira Medium 17 / 14 / 11, pitch 20. Page name line 
 
 MULTIPLAYER top page: SUPERSEDED by the by-type hub (FINAL section at the end). GAME OPTIONS value DEFAULT / CUSTOM, note "Rules, players, items and indicators for this match."
 
-GAME OPTIONS hub (6 rows + RESTORE; DREAMCAST page KEPT, Lead 11-04 on her words "all the settings, all of them"), value per row DEFAULT / CUSTOM:
+GAME OPTIONS hub (6 rows + RESTORE; DREAMCAST page KEPT, Lead 11-04 on "all the settings, all of them"), value per row DEFAULT / CUSTOM:
 | row | opens | note (cut from CE's line) |
 |---|---|---|
 | <MODE> (SLAYER / CTF / KING / ODDBALL / RACE, the chosen type) | the mode page | The rules of this game type. |
@@ -86,12 +86,12 @@ MULTIPLAYER hub (MP ELF only; cursor OFFLINE (BOTS) first visit, remembered; wra
 | CUSTOMISE | callsign | Your callsign and armour, as others see them. |
 | GAME OPTIONS | DEFAULT / CUSTOM | Rules, players, items and indicators for matches you host. |
 
-OFFLINE (BOTS) (Gouache 11-05, her order via Lead): crumb OFFLINE (BOTS) / SET UP MATCH, no link indicator. Rows GAME TYPE, MAP, BOTS (live, 1 to 7, default 3), TEAM (team types), SCORE, BOT SKILL, GAME OPTIONS | START. CROSSPLAY row hidden (not faint, no mirror); no LISTING rows. START note "Start the match."; the match starts at once: no lobby, no link, no address lookup. A link kept from LOCAL (LAN) / HEAD-TO-HEAD (IP) closes first (mp_start_wait), then the match. B returns to the hub on its own row.
+OFFLINE (BOTS) (Gouache 11-05, design rule via Lead): crumb OFFLINE (BOTS) / SET UP MATCH, no link indicator. Rows GAME TYPE, MAP, BOTS (live, 1 to 7, default 3), TEAM (team types), SCORE, BOT SKILL, GAME OPTIONS | START. CROSSPLAY row hidden (not faint, no mirror); no LISTING rows. START note "Start the match."; the match starts at once: no lobby, no link, no address lookup. A link kept from LOCAL (LAN) / HEAD-TO-HEAD (IP) closes first (mp_start_wait), then the match. B returns to the hub on its own row.
 
 FIND MATCH (crumb MULTIPLAYER / FIND MATCH)
 | row | value | note |
 |---|---|---|
-| PC CROSSPLAY | only in an MP_OPENCE image, hidden otherwise (her call 11-05) | |
+| PC CROSSPLAY | only in an MP_OPENCE image, hidden otherwise (11-05) | |
 | JOIN | | Pick an open match from the list. |
 | HOST | | Set up a match and open it to the internet. |
 No online match service in this build: JOIN / HOST raise the pop-up "This build has no online match service." (CANNOT JOIN / CANNOT HOST).
@@ -136,6 +136,6 @@ One row ADDRESS, value right-aligned in the JOIN digit form (203.000.113.007), p
 | 6 no network link | NONE (mute) | No network link. Check the cable and the adapter. |
 Cases 4-6 leave the row faint-looking (mute value) but the cursor lands so the note reads. No pop-up for these; the row itself is the message. "Port 05150 is open." prints only when the router confirmed the mapping, never on a guess (Scholar). Scholar PASS 11-05.
 
-## OFFLINE (BOTS) hub row (her order via Lead 11-05; Gouache final)
+## OFFLINE (BOTS) hub row (design rule via Lead 11-05; Gouache final)
 
 Hub order: OFFLINE (BOTS), FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP) | hairline | CUSTOMISE, GAME OPTIONS. Cursor on OFFLINE (BOTS) first visit. Note "You against bots on this console. No network." SET UP MATCH crumb OFFLINE (BOTS) / SET UP MATCH: GAME TYPE, MAP, BOTS (live, default 3), TEAM, SCORE, BOT SKILL, GAME OPTIONS | START "Start the match."; CROSSPLAY row hidden, no LISTING; START begins the match at once, no lobby, no dial. (This section belongs in the feature/multiplayer copy too; Lead ports it.)

@@ -22,7 +22,7 @@ class Defaults(unittest.TestCase):
         self.assertIn('{ "OBJ LIGHT GAIN", %sf,' % gain, UI)
 
     def test_every_other_default_is_one_and_room_is_off(self):
-        rows = UI[UI.index('{ "ROOM", 0.0f'):UI.index("/* CHIP (her ask 2026-10-28)")]
+        rows = UI[UI.index('{ "ROOM", 0.0f'):UI.index("/* CHIP (2026-10-28)")]
         for label in ("AMBIENT X", "LIGHT 1 X", "LIGHT 0 R", "LIGHT 0 G", "LIGHT 0 B", "TINT R", "TINT G", "TINT B", "VISOR X", "WEAR"):
             self.assertRegex(rows, r'\{ "%s", 1\.0f,' % label)
 

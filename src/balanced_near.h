@@ -1,4 +1,4 @@
-/* balanced_near.h: OBJECT DETAIL BALANCED's near set of hostile characters (her request 2026-10-27 for v0.3.8 b6: "Balanced was only supposed to show
+/* balanced_near.h: OBJECT DETAIL BALANCED's near set of hostile characters (2026-10-27 for v0.3.8 b6: "Balanced was only supposed to show
  * the nearest and/or currently targeted enemy as non-far LOD"). The pure rule shared by level.c balanced_near_frame / draw_models and the host test
  * (tests/test_balanced_near.py). No SH4ZAM (no vector math here: the caller passes squared distances), no KOS.
  *
@@ -17,7 +17,7 @@
 
 #define BALANCED_NEAR_MAX 2u            /* near hostiles a frame, the aimed one included */
 #define BALANCED_NEAR_HOLD_TICKS 15u    /* 0.5 s of 30 Hz gameplay ticks */
-#define BALANCED_ALLY_NEAR_MAX 4u       /* F-ALLY-NEAR-SET (her order 2026-11-27, campaign only): the player's allies get the same rule with 4 near, none aimed */
+#define BALANCED_ALLY_NEAR_MAX 4u       /* F-ALLY-NEAR-SET (2026-11-27, campaign only): the player's allies get the same rule with 4 near, none aimed */
 
 /* n actor slots. hostile[i]: a living hostile character (anything else is never near and loses its hold). eligible[i]: may be picked by distance
  * (seen lately or within the near range). dist2[i]: squared distance from the camera. aimed: the aim target's slot, -1 none (picked first when

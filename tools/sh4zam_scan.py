@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SH4ZAM sweep scanner (her order 2026-11-08: "ALL hand-written maths must be changed to SH4ZAM"; AGENTS.md: SH4ZAM first for all math).
+"""SH4ZAM sweep scanner (2026-11-08: "ALL hand-written maths must be changed to SH4ZAM"; AGENTS.md: SH4ZAM first for all math).
 
 Reads src/*.c and src/*.h (comments and string literals blanked, line numbers kept) and lists
   1. libm calls (sqrtf sinf cosf atan2f powf fabsf floorf fmodf ... and the double versions) with the SH4ZAM function that replaces them;

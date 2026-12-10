@@ -1,4 +1,4 @@
-/* MULTIPLAYER spawn loadout (F15, her b3 note 15: "cannot switch back to the assault rifle after the pistol"). MP ELF only (level.c mp_level_human_loadout).
+/* MULTIPLAYER spawn loadout (F15, b3 note 15: "cannot switch back to the assault rifle after the pistol"). MP ELF only (level.c mp_level_human_loadout).
  * OpenCE players.c:1363 player_spawn gives the variant's starting equipment (game_variant_options_default, game/game_engine.c:4264-4265: primary the assault rifle,
  * secondary the pistol) as two new weapon objects in the unit's inventory (MAXIMUM_WEAPONS_PER_UNIT 2), the primary in hand; units.c:7732 unit_inventory_next_weapon
  * (unit_weapon_next_index) then cycles the carried ones, so the next-weapon press walks primary -> secondary -> primary. A new weapon's magazine
@@ -43,7 +43,7 @@ static inline unsigned mp_loadout_give(weapon_t *w, unsigned primary, unsigned s
     return weapon_count(w);
 }
 
-/* The female Spartan (her yes 2026-11-03; DEPARTURE: CE has one cyborg body, docs/archive/multiplayer/MP_SPARTAN_COLOURS.md): Cortana's mesh
+/* The female Spartan (2026-11-03; DEPARTURE: CE has one cyborg body, docs/archive/multiplayer/MP_SPARTAN_COLOURS.md): Cortana's mesh
  * (assets_build/<map>/spartan_f.bin, tools/assets/mp_spartan_f.py) on the cyborg's own 19 nodes, skin and clips; the gender picks the mesh and the death voice only.
  * MP_FEMALE_PERSONAS: a bit per persona row (Zealot, Ultra, Ranger, Bravo, Echo, Kilo, Tango, Foxtrot, Major, Yankee, Delta, Razorwind, Hog, Grunt; their names in mp_hud_bot_names).
  * The human (F-MP-HUMAN-GENDER, 2026-11-03): main.c passes the OUTPOST profile's gender once the profile is finished (OPS_F_CREATED), else male; first person never draws

@@ -11,7 +11,7 @@
  * - units.c:7579 unit_clip_to_aiming_bounds over the seat's aiming screen (:10051, :11539): seat_fire_clip_dir, through gameplay_seat_clip_aim (gameplay.c).
  * - items/weapons.c:1558 (reload: rounds_total spent unless cheat.infinite_ammo), :2636 (a shot spends rounds_loaded unless cheat.bottomless_clip), :2793 (a player's weapon ages per round
  *   unless cheat.infinite_ammo): the campaign spends ammo seated as on foot.
- * Halo: DCE DEPARTURE (FIREFIGHT only, her request): a player passenger in FIREFIGHT has unlimited ammo, as OpenCE's infinite_ammo + bottomless_clip cheats would give for the magazine,
+ * Halo: DCE DEPARTURE (FIREFIGHT only): a player passenger in FIREFIGHT has unlimited ammo, as OpenCE's infinite_ammo + bottomless_clip cheats would give for the magazine,
  * the reserve and the battery (seat_fire_keep_ammo); the heat still builds (the overheat is the weapon's rate, not its ammo). The campaign is unchanged. */
 #ifndef DCE_SEAT_FIRE_H
 #define DCE_SEAT_FIRE_H

@@ -1,4 +1,4 @@
-/* GRUNT BIRTHDAY PARTY confetti (GitHub #33, her ruling 2026-11-06): with the skull on, a Grunt killed by a player headshot spouts a fountain of flat party-coloured pieces from its head.
+/* GRUNT BIRTHDAY PARTY confetti (GitHub #33, 2026-11-06): with the skull on, a Grunt killed by a player headshot spouts a fountain of flat party-coloured pieces from its head.
  * Halo: DCE DEPARTURE (addition): OpenCE has no skulls and no confetti; only the headshot rule it uses is OpenCE's (damage.c:1238-1268). Pure, host tested by tests/confetti_test.c; level.c owns the allocation, the
  * head tracking, the death hook and the vertex output. Spec (Cortana's fan12 strip, Lead's frozen note):
  * - one pool of CONFETTI_POOL (64) pieces of 32 B, a ring in emission order (a full pool recycles the OLDEST piece), allocated by level.c only while the skull is on;

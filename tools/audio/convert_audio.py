@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Convert every sound of a Halo CE Xbox map (default a10, Pillar of Autumn) to Dreamcast AICA ADPCM.
 
-Reads the user's own disc image. Output (private, git-ignored) goes to --out:
+Reads the maintainer's own disc image. Output (private, git-ignored) goes to --out:
   sfx.bin, music.bin, dialog.bin, cutscene.bin, aivox.bin  headerless AICA ADPCM blobs (interleaved when stereo)
                                                 aivox.bin = sound class 19 "unit dialog" (every enemy and ally vocalization),
                                                 PC only: tools/assets/aivox.py picks the clips the engine can use from it

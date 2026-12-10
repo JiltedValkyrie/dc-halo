@@ -39,7 +39,7 @@ Vertices count strip sharing and particle quads directly. HUD and backdrop geome
 are excluded from these geometry counters.
 
 SETTINGS / VMU SCREENS picks what VMU 1 and VMU 2 show while a level plays
-(two VMUs since F-VMU-LOADOUT, her 2026-11-03; an LCD past them is dark in a level).
+(two VMUs since F-VMU-LOADOUT, 2026-11-03; an LCD past them is dark in a level).
 VMU 1 is the first LCD in Maple enumeration (port A first); LEFT/RIGHT or A cycles
 a VMU's screen. Each VMU picks any offered screen on its own; the same screen may
 show on both. Saved with the settings. The test screens (TRIS / VERTS, POSITION,
@@ -50,7 +50,7 @@ while loading and at INSERT DISC. Screens:
 - LOADOUT (VMU 1 default): the guns and grenades (docs/archive/ui/VMU_LOADOUT.md,
   src/vmu_loadout.h), sampled every 250 ms, written only when it changed.
 - CORTANA (VMU 2 default): chibi Cortana on the LCD, hand-pixelled in the solid
-  Soulcalibur VMU look (her 11-05 ask). She stands and sways her hips (every 0.8 s),
+  Soulcalibur VMU look (11-05 ask). She stands and sways her hips (every 0.8 s),
   and every 2 to 6 seconds does something: a blink about 2 times in 3, otherwise a
   smile, two double knocks on the glass, a wave, a spin on the spot with a bounce after
   it (18 frames, 3,456 B), or a walk up to the glass (a step, her face fills the screen, a wink, back).
@@ -141,7 +141,7 @@ A serial line every 120 frames at DEBUG INFO VERBOSE or higher (or an image buil
 
 ## DEBUG INFO KOS: the KOS panel (2026-10-25, its own value 2026-10-26)
 
-DEBUG INFO KOS (the value after FOGGY; it was VERBOSE for one build, her order 2026-10-26 gave VERBOSE back and kept this as its own value) opens the same panel as VERBOSE
+DEBUG INFO KOS (the value after FOGGY; it was VERBOSE for one build, 2026-10-26 gave VERBOSE back and kept this as its own value) opens the same panel as VERBOSE
 with three views (shape taken from the in-game profiler of a Dreamcast game developer, cypressru: a donut of the frame's phases, a phase table, tabs). Diagnostic only, no
 gameplay change; OpenCE has no equivalent (`render_debug.c` only prints the camera). It reads `frame_profile.h`'s exclusive buckets and `perf_window.h`'s rolling windows, and the SH4 counters through
 KOS. Code: `level.c perf_*` (data and drawing), `src/perf_window.h` (rings, percentiles, budget classes), `src/perf_layout.h` (regions and the phase table), `src/kos_perf_core.h` (the counter pairs
@@ -182,7 +182,7 @@ transforms, clipping, triangle rejection and character skinning. Submitted trian
 counts exclude geometry processed and then rejected. Collision/AI, audio/I/O stalls
 and diagnostic logging are other possible costs; none is confirmed by the screenshot.
 
-Investigation resumed at user's request. VERBOSE now adds measured breakdown below.
+Investigation resumed at . VERBOSE now adds measured breakdown below.
 
 ## Frame timing breakdown — 2026-10-14
 

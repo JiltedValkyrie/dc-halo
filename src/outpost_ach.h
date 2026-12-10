@@ -2,7 +2,7 @@
  * Portable C (host tested, tests/outpost_ach_test.c). A pure function of ops_t, so a row cannot be missed or earned twice: the caller (profile.h profile_outpost_scan, from outpost_store)
  * hands every set bit to prf_unlock2, which only counts a row the first time. Rows: 0 Suit Up (MARK V), 1 Second Skin (MARK VI), 2 The Long Watch (every contract), 3 Hold the Door (a contract on
  * LEGENDARY), 4 The Weld Holds (every contract on LEGENDARY), 5 A Room with a Door (the BASE is open), 6 Load Bearing (a facility at level 3), 7 Forward Outpost (all six at 3), 8 Millionaire
- * (EARNED 1,000,000), 9 Got to Know You (max affinity: a recruited teammate at the top tier, BONDED; her words), 10 Crush Crush (a recruited roster teammate who can flirt with the player now: oaf_flirt_allowed = ROMANCE ON, the bot flirts, interested in the player's sex, CLOSE or more; Lead's ruling, so a NEVER-list or same-sex recruit does not count). */
+ * (EARNED 1,000,000), 9 Got to Know You (max affinity: a recruited teammate at the top tier, BONDED), 10 Crush Crush (a recruited roster teammate who can flirt with the player now: oaf_flirt_allowed = ROMANCE ON, the bot flirts, interested in the player's sex, CLOSE or more; Lead's ruling, so a NEVER-list or same-sex recruit does not count). */
 #ifndef DCE_OUTPOST_ACH_H
 #define DCE_OUTPOST_ACH_H
 

@@ -465,7 +465,7 @@ class SegmentedControl(QWidget):
                 b.setChecked(False)
 
 
-# ---- wheel-safe input boxes (user request 2026-10-22) ----
+# ---- wheel-safe input boxes (2026-10-22) ----
 # A combo or spin box takes the mouse wheel only once it has focus (a click or Tab): over an unfocused box the wheel scrolls the
 # panel it sits in, as it does over a label. Qt's default (Qt.WheelFocus) let a wheel pass both grab focus and change the value.
 def pass_wheel_to_scroll_area(widget, event):
@@ -591,7 +591,7 @@ class ScrubDoubleSpinBox(_ScrubMixin, QDoubleSpinBox):
 
 
 class LodCombo(NoWheelComboBox):
-    """The Detail choice as a dropdown (was a row of buttons): `chosen(id)` on a user pick, the same ids and tooltips as
+    """The Detail choice as a dropdown (was a row of buttons): `chosen(id)` on a , the same ids and tooltips as
     SegmentedControl.LOD_OPTIONS. A choice the selection cannot take is greyed (kept in its place, its tooltip says why); a mixed
     selection shows no entry."""
     chosen = Signal(str)
@@ -1735,7 +1735,7 @@ class DetailsPanel(QWidget):
         db.addWidget(self.dc_note)
         self.lay.addWidget(self.dc_box)
         self.dc_box.setVisible(False)
-        # SKULL PLACE (GitHub #33, her b1 report): where the selected skull rests, typed or nudged; every change is saved to skull_places.json and src/skull_places.h
+        # SKULL PLACE (GitHub #33, b1 report): where the selected skull rests, typed or nudged; every change is saved to skull_places.json and src/skull_places.h
         from . import skulls as SK
         self.skull_box = QWidget()
         kb = QtWidgets.QGridLayout(self.skull_box)
@@ -5309,7 +5309,7 @@ class MainWindow(QMainWindow):
 
     # -- the game build (Build > Build game)
     def build_game(self):
-        """Build > Build game (Ctrl+B): the launcher is the one build path (her ruling 2026-11-12, #316 / #317), so this opens it on its BUILD page and starts NO build itself.
+        """Build > Build game (Ctrl+B): the launcher is the one build path (2026-11-12, #316 / #317), so this opens it on its BUILD page and starts NO build itself.
         Saves first and says which saved profile the launcher will bake (the pinned one, tools/build-game.ps1) and the image it will write; refuses while any build holds the one
         build lock (tools/build_lock.py: the launcher's full build and this editor's Bake cards write the same assets_build and build folders); a launcher this window
         already opened is not started twice."""

@@ -4,7 +4,7 @@ r"""The old FIREFIGHT arena copies OUT of the host maps' campaign sound files, a
   python tools/assets/discography_pack.py [--map b30] [--map d40] [--audio assets_build/<map>/audio]
 
 DEPARTURE, not OpenCE. Until 2026-10-27 each FIREFIGHT host map (c40, d40, b30) carried the DISCOGRAPHY songs as mono AICA ADPCM loops appended to its music.bin (9.98 MB a host,
-two hosts a disc), and an OUTPOST contract on any other map had none. Her ruling 2026-10-27 replaced the songs (Svet Sinteze and AnniH8tion are gone; HOLD THE DOOR, THE WELD
+two hosts a disc), and an OUTPOST contract on any other map had none. 2026-10-27 replaced the songs (Svet Sinteze and AnniH8tion are gone; HOLD THE DOOR, THE WELD
 GIVES WAY and the QUARANTINE playlist came) and the fight music moved to ONE folder per disc, /cd/ffmusic (outpost_music.py, level.c FF_MUSIC_DIR), that every run opens. This
 step, still in build_map.py's FIREFIGHT host steps, now only takes the old copies back out: the rows with the discography tags (sound rows 0xFFE1 .. 0xFFE5, loop rows 0xFFF1 ..
 0xFFF6) leave the index and music.bin is cut to where they began. A campaign index (b30) keeps everything else; an arena-only one (c40, d40) is left with no row, which

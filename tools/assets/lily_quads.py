@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Lily quads: a flat c10 lily pad cluster drawn as ONE horizontal quad over its own baked top-down texture (Halo: DCE DEPARTURE on looks only, her approval
+"""Lily quads: a flat c10 lily pad cluster drawn as ONE horizontal quad over its own baked top-down texture (Halo: DCE DEPARTURE on looks only,
 2026-10-30, docs/PROP_REDUCTIONS.md "Lily pad quads").  Same family as xfar.py (cross-quads), but one quad, because the pads are flat.
 
   python tools/assets/lily_quads.py --map c10 [--preview DIR]     # dry run: footprint, quad height, texture size per lily model (PNG previews with --preview)
 
-Which models: LILY_MODELS, an explicit allow list of tag paths (never a heuristic), and only where her hand cut file is wired: the model's import/3d OBJ
-(<map>/scenery/<name>/<name>.obj, the 2-triangle quad she approved) exists, its manifest entry is on and the key is not held (import_3d.HELD_CUTS).  The OBJ is the
+Which models: LILY_MODELS, an explicit allow list of tag paths (never a heuristic), and only where the hand cut file is wired: the model's import/3d OBJ
+(<map>/scenery/<name>/<name>.obj, the 2-triangle quad maintainers approved) exists, its manifest entry is on and the key is not held (import_3d.HELD_CUTS). The OBJ is the
 switch; the quad itself is made here from the tag's own mesh, so the texture and the quad always share one frame.
 
 Bake (PC only, numpy + PIL, no Blender):
@@ -49,7 +49,7 @@ def model_key(tag, names):
 
 
 def wanted(map_id, tag, names):
-    """True when this model is a lily quad on this map: on the allow list and her hand cut OBJ is wired (exists, enabled, not held)."""
+    """True when this model is a lily quad on this map: on the allow list and the hand cut OBJ is wired (exists, enabled, not held)."""
     if tag.path not in LILY_MODELS:
         return False
     key = model_key(tag, names)

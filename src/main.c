@@ -310,7 +310,7 @@ static void draw_resident_menu(const menu_t *m,int controller,uint64_t now) {
     resident_menu=0;
 }
 
-/* EXPERIMENTAL 768x480 WIDE live test (menu.h menu_wide_test_step; the user, 2026-10-22): the display goes to DM_768x480 and the test page is drawn there, the
+/* EXPERIMENTAL 768x480 WIDE live test (menu.h menu_wide_test_step; 2026-10-22): the display goes to DM_768x480 and the test page is drawn there, the
  * 640x480 layout centred 64 pixels in. ACCEPT CHANGES is LEFT then A, CANCEL has the focus; A on CANCEL, B and 10 s without a decision all go back, and only the
  * pad is read, so it works on a blank screen. Both ways end in the 640x480 menu mode with scene_shutdown / title_buffers_shutdown done: the caller makes the title
  * scene again (main(), as after level_gallery). Nothing is saved here. Returns 1 when accepted. */
@@ -364,7 +364,7 @@ static int wide_live_test(menu_t *m) {
 #if defined(DCE_DISC_GATE) && DCE_DISC_GATE
 /* DISCOGRAPHY (src/discog_player.h; menu level only): applies the player's state to the audio stream and reports the clock back. The page opening probes which tracks are on
  * this disc; leaving the page closes the player, which brings the title music back. A file that will not open drops out of the lists.
- * The fight copies (CD-R discs only, PLAY_MODE gdrom: DCE_DISC_GATE, the switch of the disc pop-up; her order 2026-12-04: the CD-R discs drop the stream files of HOLD THE DOOR, THE WELD GIVES WAY and No God Amongst Men, about 74 MiB off disc 2): a track
+ * The fight copies (CD-R discs only, PLAY_MODE gdrom: DCE_DISC_GATE, the switch of the disc pop-up; 2026-12-04: the CD-R discs drop the stream files of HOLD THE DOOR, THE WELD GIVES WAY and No God Amongst Men, about 74 MiB off disc 2): a track
  * whose stream file is missing but whose loop row (campaign_tag) is in FIREFIGHT's index, /cd/ffmusic (discs 1 and 2, tools/stage_discs.py ROOT_DIRS), plays that copy (mono
  * 32 kHz ADPCM) on the dialogue streams, as a FIREFIGHT run does (level.c firefight_music): the menu stream and its buffers are released while it plays (audio_music_release; the
  * menu sounds stay) and audio_init brings the title music back. The copy has no seek: its length is one pass of the loop (the index's entry); LOOP 1 runs the gapless loop and
@@ -755,7 +755,7 @@ int main(int argc, char **argv) {
 #if HALO_GALLERY_ONLY   /* the gallery test image (make gallery, docs/BUILD.md): no title, no menu; DREAMCAST MAGIC from boot, entered again whenever it is left (B on the model list) */
     audio_init();   /* the title music, as the menu's DREAMCAST MAGIC row keeps it playing */
     menu.controls.scheme = SCHEME_DUAL_STICK;   /* her gallery image's default control scheme (she is its only user; it has no menu to change it): the game's default (menu.c) is unchanged */
-    menu.controls.invert_y = 1;   /* and INVERT Y on (her ask): the viewer's camera reads it for the right stick's up / down (level_gallery); the game's default (menu.c, off) is unchanged */
+    menu.controls.invert_y = 1;   /* and INVERT Y on: the viewer's camera reads it for the right stick's up / down (level_gallery); the game's default (menu.c, off) is unchanged */
     level_gallery_dev = 1;   /* the tuning tabs and readouts exist only in this image */
     for (;;) level_gallery(&menu.controls, &menu.video, &menu.unlocks);
 #endif
@@ -924,7 +924,7 @@ int main(int argc, char **argv) {
                     menu.reward_next=menu.page==PAGE_OP_ARMOUR_UP ? (int)PAGE_OP_ARMOUR_UP : (int)PAGE_OP_CONTRACTS;
                     menu.page=PAGE_OP_REWARD;
                 }
-                if(OUTPOST_RELEASE && !cleared_before && menu.launch_contract==1 && ops_chain_done(&menu.op,1u)) {   /* #399 (her ask): Contract 1 cleared the first time: the roster can add team members now, said once before the pages that follow */
+                if(OUTPOST_RELEASE && !cleared_before && menu.launch_contract==1 && ops_chain_done(&menu.op,1u)) {   /* #399: Contract 1 cleared the first time: the roster can add team members now, said once before the pages that follow */
                     menu.note_next=(int)menu.page;menu.squad_row=SQUAD_ROW_ADD;
                     menu.page=PAGE_OP_ROSTER_NOTE;
                 }
@@ -1025,7 +1025,7 @@ int main(int argc, char **argv) {
             level_campaign(action,(unsigned)menu.difficulty,&menu.controls,&menu.video,
                            menu.music_enabled?menu.music_volume*255/10:0);
             level_paused=level_campaign_active();menu.campaign_active=level_paused;menu.campaign_row=0;
-            if(!level_paused) (void)disc_fs_heal("after level");   /* #461: the title's music and fonts open next (audio_init below); a quit left /cd unread on her b17 boot. Not with a level left resident (the pause menu): its streams are open, iso_reset would break them */
+            if(!level_paused) (void)disc_fs_heal("after level");   /* #461: the title's music and fonts open next (audio_init below); a quit left /cd unread on b17 boot. Not with a level left resident (the pause menu): its streams are open, iso_reset would break them */
             if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* a failed load: the pop-up with the whole text and OK (the serial log line stays in level.c) */
             menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);   /* a quit or a win wrote one */
             menu.page=level_paused?PAGE_PAUSE:PAGE_TITLE;menu.pause_row=0;

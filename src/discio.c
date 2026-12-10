@@ -22,7 +22,7 @@ static uint8_t bounce[DISC_BOUNCE] __attribute__((aligned(32)));
 #endif
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
-/* F15.a (her b5 log: Hitch 'ai 306 io 306 files 306' at the first frames after the human's death, 324 / 366 ms): which file a read in play waits on. The last
+/* F15.a (b5 log: Hitch 'ai 306 io 306 files 306' at the first frames after the human's death, 324 / 366 ms): which file a read in play waits on. The last
  * eight opens by FILE pointer; a read or open of 25 ms or more once a frame has run names its file. At most six rows a boot (serial 1 KB = 94 ms), 8 x 36 B bss, MP ELF only. */
 #define SLOW_MS_US 25000u
 #define SLOW_ROWS 6u

@@ -1,6 +1,6 @@
 #ifndef FIREFIGHT_HEAL_H
 #define FIREFIGHT_HEAL_H
-/* FIREFIGHT / OUTPOST bots and the health and shield packs (her boot 2026-10-25: "Do they not pick up health? If they are in the Warthog they don't try to get health packs and come
+/* FIREFIGHT / OUTPOST bots and the health and shield packs (hardware boot 2026-10-25: "Do they not pick up health? If they are in the Warthog they don't try to get health packs and come
  * back."). Halo: DCE DEPARTURE, not OpenCE: in OpenCE only a player on foot takes a pack (players.c:4595 player_examine_nearby_objects, :4508 parent_object_index == NONE; health is
  * object_restore_body, :4422-4432); ai/ has no item pickup at all. The bots are a port feature (OUTPOST), so they get one, on these rules:
  *

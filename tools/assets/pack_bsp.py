@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-PACKED_BSPS = {"a50_muster", "a50_hangar"}   # her go 2026-11-08 (#138): the two a50 interiors under the 2 MB gate; a10 never (F78 / F82 displays)
+PACKED_BSPS = {"a50_muster", "a50_hangar"}   # 2026-11-08 (#138): the two a50 interiors under the 2 MB gate; a10 never (F78 / F82 displays)
 GRID = 1024
 VBYTES = 20
 CHUNK_ROW = 16

@@ -232,7 +232,7 @@ settles, overshoot < 2 deg; hull contact + |steering| > 45 deg halves the drive;
 **Order and why.** G1 first: only the host, no map changes, the spec is written, the Warthog pins guard it. G2 next (small, needs no map). G3 / G4 are reads and
 tests with little code. G5 is the first piece that changes a shipped map and the only one that costs RAM. G6 only after her dev image boots.
 **Nothing in G1-G4 changes the image a tester sees** (the Ghost stays unsimulated on every map until G5). That gives a clean cut: G1-G4 can be committed while
-G5 waits for her rulings.
+G5 waits for .
 
 ### Host vs boot
 
@@ -257,10 +257,10 @@ G5 waits for her rulings.
 - Not departures, gaps recorded: vehicle HUD `ui\hud\ghost`, wrecks (V2: a dead Ghost sits and powers down), AI Ghost drivers (V6), rider falling damage (vehi flag 6,
   every vehicle), the `create_ghost_effect` dust (OpenCE spawns nothing for the Ghost).
 
-## Open questions for Emerald May (the ones only she can settle)
+## Open questions for Emerald May (the ones only one can settle)
 
 1. **Scope of the b40 enable.** Ghost only (about 30 KB, fits), or the whole b40 palette in one step (Warthog, Scorpion, Wraith, Banshee, turrets)? The other
-   classes are pieces V5-V8; I recommend Ghost only, and turrets only if she wants the 14 b40_a turrets live.
+   classes are pieces V5-V8; I recommend Ghost only, and turrets only if maintainers wants the 14 b40_a turrets live.
 2. **Ghost buttons.** OpenCE: right stick looks and steers, left stick drives and strafes, jump = brake / lift, fire = ghost gun. Keep exactly that on the
    Dreamcast pad, with the L / B chord layout she already has? (No boost: Halo CE has none.)
 3. **Dead Ghost.** No wreck code yet (V2): it sits there. Is that acceptable until V2, or should the Ghost wait?

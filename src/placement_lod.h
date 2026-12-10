@@ -1,6 +1,6 @@
 /* placement_lod.h: the dce-map-editor per-instance detail choice applied to one draw decision of src/level.c draw_models.
  *
- * Dreamcast departure (docs/PERF_NOTES.md "Per-instance detail for every model", user decision 2026-10-19). OpenCE picks a
+ * Dreamcast departure (docs/PERF_NOTES.md "Per-instance detail for every model", 2026-10-19). OpenCE picks a
  * model's level of detail from its projected size alone (models.c:1059-1063, render_objects.c object_get_level_of_detail_pixels).
  * The port also lowers models for its vertex budget: impostor_choose (projected size, the object share of the list, LOD pressure,
  * VIDEO MORE always_far), the far scenery LOD line, vehicle_lod, and the character LOD rule (a character past ACTOR_LOW_DISTANCE or

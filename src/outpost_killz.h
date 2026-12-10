@@ -1,6 +1,6 @@
 #ifndef OUTPOST_KILLZ_H
 #define OUTPOST_KILLZ_H
-/* OUTPOST kill floor (her report 2026-10-26: "I knocked an enemy underground and now can't finish the wave").
+/* OUTPOST kill floor (hardware report 2026-10-26: "I knocked an enemy underground and now can't finish the wave").
  *
  * OpenCE: a unit that leaves the BSP is flagged _object_outside_of_map (objects.c:2004-2024: no cluster at its position), takes the falling
  * damage of its maximum fall (bipeds.c:841-848, game_globals falling damage) and a non-player biped that fell outside is erased
@@ -28,7 +28,7 @@ typedef struct { float pos[3]; uint8_t valid; } okz_safe_t;
 static inline float okz_floor(float lowest) { return lowest >= OKZ_NONE * 0.5f ? -OKZ_NONE : lowest - OKZ_MARGIN_WU; }
 static inline int okz_below(float z, float floor_z) { return z < floor_z; }
 
-/* #398 (her call 2026-11-15, OUTPOST contract 4 THE CLIFFSIDE: she fell off the cliff into the pit under the arena, landed on the pit floor, which the probed ground above counted as part of the arena,
+/* #398 (2026-11-15, OUTPOST contract 4 THE CLIFFSIDE: she fell off the cliff into the pit under the arena, landed on the pit floor, which the probed ground above counted as part of the arena,
  * so the floor sat 143 wu under the plateau and nothing fired): the floor never sits more than OKZ_DEEP_WU under the arena's baked cells (starts, spawns, ring, vehicles, drive). A fall into a pit
  * deeper than that is a fall out of the arena: the same kill as a fall under the floor (put back on the last ground, killed there). Measured on every contract circle (docs memo_398): the area
  * cells never lie lower than the lowest baked cell (0.2 wu at most), so no walkable ground is lost; the pits it ends are THE CLIFFSIDE 143 wu, GRAV LIFT FIELD 50, SHUTTLE BAY 172, SHUTTLE BAY

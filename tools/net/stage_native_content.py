@@ -3,7 +3,7 @@
 
 A console joins a PC host only after opence_content_verify (src/net/opence_content_kos.c) reads <map>/pvp_manifest.bin, opence_source.bin and opence_content.bin
 off the disc. Without them the join dies in about 30 ms with "GAME DATA CHECK FAILED" (MPDATA done phase=native error=1, NET_DATA_IO). The normal MP staging
-(stage_discs.py) does not write them: they come from the user's own retail map, which never goes on the disc. This step reads each stock map from the user's disc
+(stage_discs.py) does not write them: they come from the maintainer's own retail map, which never goes on the disc. This step reads each stock map from the maintainer's disc
 (HALO_XISO), writes it to a scratch file OUTSIDE the stage, runs tools/net/opence_stage.py's build over it and the map's bake weapons.json, and removes the scratch.
 
     python tools/net/stage_native_content.py <staged disc folder> [--bake assets_build] [--maps a,b,...] [--xiso FILE]

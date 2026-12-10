@@ -1,6 +1,6 @@
 /* OUTPOST story reader music: the song of each document (src/outpost_docs.h: 0 the opening, 1..27 the contract reports, 28 THE CONTRACTS, 29 THE LONG WATCH, 30 THE DEEPER DEBRIS).
  *
- * Halo: DCE DEPARTURE, not OpenCE (OpenCE has no OUTPOST and no story after the campaign). Her ruling 2026-10-27: the Halo 2 theme by default, a more somber page plays her A ROOM
+ * Halo: DCE DEPARTURE, not OpenCE (OpenCE has no OUTPOST and no story after the campaign). 2026-10-27: the Halo 2 theme by default, a more somber page plays her A ROOM
  * WITH A DOOR or a Halo song that fits the mood; the opening plays A ROOM WITH A DOOR and the ending THE LONG WATCH. The moods of the table were read from the documents' text
  * (the diary page weighted most), one row a document; a row is the whole change to retune it. tests/test_outpost_reader_music.py pins it against outpost_docs.h.
  *
@@ -16,11 +16,11 @@
 enum { ORM_H2THEME, ORM_ROOM, ORM_NIGHT, ORM_LONG, ORM_ENDING, ORM_WATCH, ORM_SONGS };
 static const char *const orm_paths[ORM_SONGS] = {
     "/cd/gallery_h2theme.dcm",       /* HALO 2 THEME (tools/extract-h2-music.py): the reader's default, outpost_intro.h OI_MUSIC_PATH */
-    "/cd/dce_outpost_opening.dcm",   /* A ROOM WITH A DOOR (her song, tools/assets/outpost_music.py) */
+    "/cd/dce_outpost_opening.dcm",   /* A ROOM WITH A DOOR (original song, tools/assets/outpost_music.py) */
     "/cd/gallery_night.dcm",         /* UNDER COVER OF NIGHT */
     "/cd/gallery_long.dcm",          /* THE MAW: LONG ENCOUNTER */
     "/cd/gallery_ending.dcm",        /* ENDING */
-    "/cd/dce_outpost_endtheme.dcm",  /* THE LONG WATCH (her song) */
+    "/cd/dce_outpost_endtheme.dcm",  /* THE LONG WATCH (original song) */
 };
 
 #define ORM_DOCS 31   /* outpost_docs.h: documents 0 .. 30 */

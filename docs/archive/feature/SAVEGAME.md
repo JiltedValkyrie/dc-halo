@@ -102,7 +102,7 @@ saved state.
   are not requested then).
 * The settings are in `HALOCFG`; they are not part of the save.
 
-## Checks for the user's boot
+## Checks for boot
 
 Play a few minutes past a checkpoint, quit to title, check the message on the CAMPAIGN page, power off, boot, CONTINUE: the player is at the
 checkpoint with the weapons and ammo, doors and enemies as they were, the objective and music as before; a death returns there.

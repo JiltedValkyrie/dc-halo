@@ -1,4 +1,4 @@
-/* F-BSP-VPACK (#138, her go 2026-11-08): a packed render BSP (DCBS version 8, tools/assets/pack_bsp.py) keeps 20 B a vertex instead of 32 B, and
+/* F-BSP-VPACK (#138, 2026-11-08): a packed render BSP (DCBS version 8, tools/assets/pack_bsp.py) keeps 20 B a vertex instead of 32 B, and
  * level.c unpacks one chunk at a time into the float bsp_vertex its draw loops read (bsp_chunk_src). DEPARTURE (RAM): OpenCE keeps float rasterizer
  * vertices; the a50 interiors were under the 2 MB gate (muster 3,580,920 B -> 2,453,616 B). Collision is its own file, untouched.
  * Decode = pack_bsp.unpack, bit for bit (tests/test_bsp_vpack.py): every product below is exact in float but the normal's, which rounds once on

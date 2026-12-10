@@ -1,9 +1,9 @@
-"""F-BUMP-BAKE-METAL (her order 2026-11-05: the live bump pass goes, the relief is pre-baked): the bump relief of the metal panel family baked into the base map.
-F-RELIEF-BAKE-B21 (her order 2026-11-22: "bake the 128 normal on the 256"): on the CAMPAIGN maps (CAMPAIGN_MAPS, the maps the torch normal map C lights) the picture under C holds the relief of the SAME normal map.
-Every other map (the 13 multiplayer maps, c40) keeps the old bake byte for byte (her rule: no normal map work in multiplayer, the crossplay look must not move): the old key light, STRENGTH, LANCZOS resize and
+"""F-BUMP-BAKE-METAL (2026-11-05: the live bump pass goes, the relief is pre-baked): the bump relief of the metal panel family baked into the base map.
+F-RELIEF-BAKE-B21 (2026-11-22: "bake the 128 normal on the 256"): on the CAMPAIGN maps (CAMPAIGN_MAPS, the maps the torch normal map C lights) the picture under C holds the relief of the SAME normal map.
+Every other map (the 13 multiplayer maps, c40) keeps the old bake byte for byte (no normal map work in multiplayer, the crossplay look must not move): the old key light, STRENGTH, LANCZOS resize and
 round(w / scale) tile, and the pairs of the "pairs" table only. Every function that bakes takes the map id; no map id (None) = the old bake.
 
-CAMPAIGN bake. The depth and the formula are the ones she approved on the b30 `metal plate floor` (three_looks, 2026-11-05) and the key light is the soft one she approved on the a50 Covenant floor (preview a50_055, 2026-11-22):
+CAMPAIGN bake. The depth and the formula are the ones maintainers approved on the b30 `metal plate floor` (three_looks, 2026-11-05) and the key light is the soft one maintainers approved on the a50 Covenant floor (preview a50_055, 2026-11-22):
     I = clamp(1 + STRENGTH * (dot(n_bump, L) - dot(n_geom, L)), 0, 1),  texel = diffuse x I     (n_geom = (0, 0, 1))
 L is tangent space, toward the light: (0, 0.5, 0.85), soft and straight along the image's y axis, STRENGTH 0.55 (one constant). The bump bitmap's palette (pvr_bump.VECTOR_PALETTE, OpenCE bitmaps.c
 global_vector_palette) has +x = image right and +y = image UP. The light sits in the texture, so it follows the texture's u/v axes, not the world. Flat texel = 1, dark only.
@@ -28,11 +28,11 @@ from PIL import Image
 import pvr_bump
 
 CAMPAIGN_MAPS = frozenset(("a10", "a30", "a50", "b30", "b40", "c10", "c20", "d20", "d40"))   # = torch_bump.MAPS (tests/test_metal_relief.py checks it)
-LIGHT = (0.0, 0.5, 0.85)   # campaign: tangent space toward the light, soft, along the image y axis (a50 preview a50_055, her 2026-11-22); normalised below
+LIGHT = (0.0, 0.5, 0.85)   # campaign: tangent space toward the light, soft, along the image y axis (a50 preview a50_055, 2026-11-22); normalised below
 STRENGTH = 0.55
 LEGACY_LIGHT = (-0.55, 0.45, 0.70)   # every other map: tangent space toward the light, image upper left; normalised below
 LEGACY_STRENGTH = 1.0
-MAX_TAPS = 1   # per axis: 1 = point sampled bilinear (the look she approved on the a50 preview); N = a repeat with fewer base texels than the normal map is the mean of up to N x N taps a texel
+MAX_TAPS = 1   # per axis: 1 = point sampled bilinear (the look maintainers approved on the a50 preview); N = a repeat with fewer base texels than the normal map is the mean of up to N x N taps a texel
 TABLE_PATH = Path(__file__).resolve().parent / "metal_relief.json"
 
 

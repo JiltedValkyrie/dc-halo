@@ -711,7 +711,7 @@ float dialogue_mouth_aperture(void) {
 /* sound_looping_start (game_sound.c scripted_looping_sound_start :758-794): starting the looping sound that already plays restarts it in its channel;
  * a new one takes a free channel, else the lowest priority sound it outranks, else it is not played (music class priority 2: a dialogue line outranks it). */
 int dialogue_music_start(uint32_t tag, int volume) {
-    printf("MUSIC start tag %lu vol %d%s (caller %p)\n", (unsigned long)tag, volume, initialized ? "" : ": dialogue not up", __builtin_return_address(0));   /* her a30 report: almost no music */
+    printf("MUSIC start tag %lu vol %d%s (caller %p)\n", (unsigned long)tag, volume, initialized ? "" : ": dialogue not up", __builtin_return_address(0));   /* a30 report: almost no music */
     if (!initialized) return last_error = DIALOGUE_MISSING;
     const loop_t *selected = NULL;
     for (uint32_t i = 0; i < loop_count; ++i)

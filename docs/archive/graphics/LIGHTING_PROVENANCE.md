@@ -1,7 +1,7 @@
 # Lighting provenance audit (OpenCE data vs halo-64 technique vs port invention)
 
 Written for: dc-halo-lead and her (the verdict), dc-halo-graphics (their half of the same audit, merged here), dc-halo-parity (Xbox look authority).
-Status: AUDIT 2026-10-30, read from source and tags, nothing measured on a frame, no code, no bake. Her note: "our initial lightmap bake came from halo-64". AGENTS.md: halo-64 may inform optimisation, never overrides OpenCE.
+Status: AUDIT 2026-10-30, read from source and tags, nothing measured on a frame, no code, no bake. hardware note: "our initial lightmap bake came from halo-64". AGENTS.md: halo-64 may inform optimisation, never overrides OpenCE.
 
 ## 1. Verdict in one paragraph
 
@@ -38,7 +38,7 @@ Flat world lighting has three independent causes, none from halo-64's data: (1) 
 - Caveat 2: LM_GAIN is separate: it moves the world only; verify it with a floor / wall pair that has no object (graphics' ask; lead holds the list). Add to the capture list: a flat lit floor or wall, no objects, same tick (a30 outdoor and one interior), plus the same wall at two lightmap brightnesses to see the clipping.
 - So: calibrate the Chief now; keep a "gain check" step first (dark interior and a30 daylight pairs); change LM_GAIN only from the floor / wall pairs.
 
-## 5. Plan to rebuild toward OpenCE data (cost; no code, no bake before her go)
+## 5. Plan to rebuild toward OpenCE data (cost; no code, no bake before )
 
 A. Tune LM_GAIN per BSP (a one-line `convert_bsp --lm-gain` experiment, bake of the BSPs: minutes each, no VRAM, no runtime cost). Cheapest, only fixes brightness.
 B. Per-pixel lightmap layer on more BSPs: the lightmap pages are 0.95-1.4 MB r5g6b5 per BSP (16 MB total, graphics' number from docs/archive/campaign/CAMPAIGN_PRESENTATION.md); one extra pass per material; a budget decision per map, as the existing Fidelity / Xtreme layer.

@@ -4,7 +4,7 @@
  * sh4der_blade_argb_ramp), so the same file builds for the host tests (tests/jet_glow_test.c).
  * Look (parity, Xbox crop 2026-10-30): the nozzle is the LARGER end of the authored plume (DATA 2026-11-08: on all 8 Pelican pods the thruster marker sits at that end); the far end is 0.57-0.65 of the nozzle radius and fades out
  * (it does not taper to a point); the edge is a low-saturation lavender, the core near white with a pink tint. The faint vertical streak is OFF by default
- * (her ruling 2026-10-30: a tuner she can try). */
+ * (2026-10-30: a tuner she can try). */
 #ifndef JET_GLOW_H
 #define JET_GLOW_H
 

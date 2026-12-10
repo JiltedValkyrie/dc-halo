@@ -93,6 +93,8 @@ class WiringTests(unittest.TestCase):
 
 class DocsTests(unittest.TestCase):
     def test_profiling_doc_describes_the_tier(self):
+        if not (ROOT / "docs/archive/build/PROFILING.md").exists():
+            self.skipTest("docs/archive is git-ignored")
         text = (ROOT / "docs/archive/build/PROFILING.md").read_text(encoding="utf-8", errors="replace")
         self.assertIn("ASSETS", text)
         self.assertIn("asset_stats.h", text)

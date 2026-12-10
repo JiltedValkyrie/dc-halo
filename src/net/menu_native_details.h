@@ -13,7 +13,7 @@ static inline int menu_native_details_shown(int map, int profile) {
 }
 /* the lobby's "waiting for a player" reason (MENU_NATIVE_WAIT_PLAYER): the roster alone, never a bad session state (that one draws no host game) */
 static inline int menu_native_waits_player(int profile) { return profile == -OPENCE_CONTENT_BAD_ROSTER; }
-/* her words 2026-12-03, Gouache's look: the lobby's host tag from the list's hosting field (Delta list.md: official = Chupathingy's [C] servers, a dedicated server too;
+/* 2026-12-03, Gouache's look: the lobby's host tag from the list's hosting field (Delta list.md: official = Chupathingy's [C] servers, a dedicated server too;
  * dedicated; player). None or a word the list does not define: no tag, never a guess. */
 enum { MENU_HOST_TAG_NONE, MENU_HOST_TAG_DEDICATED, MENU_HOST_TAG_PLAYER };   /* menu_draw.c lobby_begin: DEDICATED SERVER / PLAYER HOSTED */
 static inline int menu_native_host_tag(unsigned hosting) {

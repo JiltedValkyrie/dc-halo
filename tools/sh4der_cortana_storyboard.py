@@ -4,13 +4,13 @@
   python tools/sh4der_cortana_storyboard.py [--actor import/prefer/characters/cortana/cortana.dcactor] [--map b40]
                                             [--out docs/images/sh4der_cortana_storyboard.png]
 
-Draws Cortana's real Balanced mesh (the Halo 2 package on the Halo 1 rig, the one Cortana of every map) posed by her own Halo 1
+Draws Cortana's real Balanced mesh (the Halo 2 package on the Halo 1 rig, the one Cortana of every map) posed on hardware own Halo 1
 idle clip 'stand unarmed idle%1' (90 frames, 3.0 s, the breath of her animation graph), front view, in 8 frames across the
 clip, with the cortana2 look: the cortana2 texture (cortana2_texture below, from Halo 2's cortana_alpha: see-through
 trim bands, translucent violet-blue flesh; the code rain is the runtime's own additive pass), alpha blended over a lit grid so the see-through parts
 show, each vertex coloured by the chest core glow, whose strength follows her breath (breath_push / core_ref).  The maths here
 is the reference the library's host tests pin (third_party/SH4DER-PVR test/holo_test.c, tests/test_sh4der_core.py);
-change both together.  Needs numpy + Pillow, the built map's tags (--map) and the user's Halo 2 map (tools/assets/h2map.py);
+change both together. Needs numpy + Pillow, the built map's tags (--map) and the maintainer's Halo 2 map (tools/assets/h2map.py);
 writes only --out.
 """
 import argparse
@@ -39,7 +39,7 @@ CORE_ADD = 0.40         # white the core adds at its centre (CE he light colour 
 CHEST = (-0.00642, 0.0, 0.13477)
 MARKER = (0.00977608934044838, 0.0009842700092121959, 0.0)   # on node 6, node space
 CORE_INNER = 0.010      # full core within this distance (wu): the breastbone
-CORE_OUTER = 0.055      # no core from here: shoulders, waist, chin (she is 0.18 wu tall)
+CORE_OUTER = 0.055      # no core from here: shoulders, waist, chin (the tester is 0.18 wu tall)
 LEVELS = 64             # weight steps a vertex stores (the per frame colour table)
 # CE's glint (lens flare 'he lense flare' of ligh 'he light'): soft flares bitmap 5, radius 0.025 wu, brightness 0.4, tint (rgb of the
 # ARGB), fade full within 3 wu and gone past 6.5 wu (OpenCE rasterizer_lights.c:988-995)
@@ -105,7 +105,7 @@ def ce_flicker(t):
 
 # ---------------------------------------------------------------------------------------------------------------- texture
 FLESH_GAIN = 1.0 / BODY * 1.6   # Halo 2 flesh colour is dim (mean 0.23, 0.23, 0.48); lifted so BODY x it reads like the Xbox shot
-H2_TINT = (0.41, 0.06, 1.0)     # Halo 2 shad cortana_body colour constant (LIKELY her tint; the cache drops parameter names)
+H2_TINT = (0.41, 0.06, 1.0)     # Halo 2 shad cortana_body colour constant (LIKELY the tint; the cache drops parameter names)
 TINT_MIX = 0.5                  # flesh x (white mixed half way to H2_TINT): violet-blue, not lavender
 FLESH_ALPHA = 0.55              # translucent flesh: 55 % her, 45 % what is behind; alpha = Halo 2 alpha x this (bands clear)
 
@@ -375,7 +375,7 @@ def main(argv):
     d1.text((6, PH - 24), "she is 0.18 wu tall", font=f_s, fill=(230, 230, 230))
     page.paste(p1, (10 + PW, ry))
 
-    # glint: breath-in peak, whole body (the glint is bigger than she is), without and with CE's glint
+    # glint: breath-in peak, whole body (the glint is bigger than the tester is), without and with CE's glint
     fpk = int(np.argmax(breath))
     Vp = frame_mesh(fpk)
     s = state(breath[fpk])

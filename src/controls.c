@@ -108,7 +108,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_LOOK_DOWN, PAD(PAD_LS_DOWN), 0);
         set(m, ACT_LOOK_LEFT, PAD(PAD_LS_LEFT), 0);
         set(m, ACT_LOOK_RIGHT, PAD(PAD_LS_RIGHT), 0);
-        diamond(m, PAD_DUP, PAD_DLEFT, PAD_DRIGHT, PAD_DDOWN);   /* user 2026-10-23: jump on TOP, crouch on BOTTOM; #516: each a TAP and a HOLD */
+        diamond(m, PAD_DUP, PAD_DLEFT, PAD_DRIGHT, PAD_DDOWN);   /* 2026-10-23: jump on TOP, crouch on BOTTOM; #516: each a TAP and a HOLD */
         break;
     case SCHEME_DUAL_STICK:
         set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
@@ -148,7 +148,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_SWITCH_GRENADE, KEY(0x1b), 0);                 /* X */
         set(m, ACT_FLASHLIGHT, KEY(0x14), 0);                     /* Q (#276: Halo PC's key) */
         break;
-    case SCHEME_CLASSIC_MOUSE:   /* the pad is the left hand, the mouse the right: the mouse rows are OpenCE's (README.md "Controls"), the D-pad is free for the actions (#347 b8, her order 2026-11-14) */
+    case SCHEME_CLASSIC_MOUSE:   /* the pad is the left hand, the mouse the right: the mouse rows are OpenCE's (README.md "Controls"), the D-pad is free for the actions (#347 b8, 2026-11-14) */
         set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
         set(m, ACT_BACK, PAD(PAD_LS_DOWN), 0);
         set(m, ACT_STRAFE_LEFT, PAD(PAD_LS_LEFT), 0);
@@ -168,7 +168,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_ZOOM, MOUSE(MOUSE_BTN_MIDDLE), 0);          /* the wheel's click */
         set(m, ACT_SWITCH_WEAPON, MOUSE(MOUSE_WHEEL_ANY), 0);  /* a scroll either way: one switch (controls_wheel_step) */
         break;
-    default:   /* SCHEME_CLASSIC (STICK MOVES; user 2026-10-23: swap the D-pad and the face buttons): the stick walks, the D-pad looks, the face diamond is the action diamond
+    default:   /* SCHEME_CLASSIC (STICK MOVES; 2026-10-23: swap the D-pad and the face buttons): the stick walks, the D-pad looks, the face diamond is the action diamond
                 * (Y tap crouch / hold swap, A jump, X reload / use, B melee) */
         set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
         set(m, ACT_BACK, PAD(PAD_LS_DOWN), 0);
@@ -178,7 +178,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_LOOK_DOWN, PAD(PAD_DDOWN), 0);
         set(m, ACT_LOOK_LEFT, PAD(PAD_DLEFT), 0);
         set(m, ACT_LOOK_RIGHT, PAD(PAD_DRIGHT), 0);
-        diamond(m, PAD_Y, PAD_X, PAD_B, PAD_A);   /* user 2026-10-23: jump on TOP (Y), crouch on BOTTOM (A); #516: each a TAP and a HOLD, Up = Y, Left = X, Right = B, Down = A */
+        diamond(m, PAD_Y, PAD_X, PAD_B, PAD_A);   /* 2026-10-23: jump on TOP (Y), crouch on BOTTOM (A); #516: each a TAP and a HOLD, Up = Y, Left = X, Right = B, Down = A */
         break;
     }
 }

@@ -3,7 +3,7 @@
  * firefight_waves.h's one ramp of FF_STEPS steps, and STEP 3 IS EXACTLY TODAY'S TUNING (her answer: "NORMAL is exactly today's tuning"). Free play: step = 3 + offset. A contract: step = stars + offset
  * (the plan's prose: a 3 star contract at NORMAL plays like free play, 1 star two steps easier; its formula line said "stars - 1", which contradicts both and never reaches step 6, so the prose wins and the plan is fixed).
  * Offset EASY -1, NORMAL 0, HEROIC +1, LEGENDARY +2, the step clamped to 0..6 (1 star EASY is step 0, 4 stars LEGENDARY step 6). The armour tier, the base and affinity never change
- * the step (her rule: they make the player stronger, never the stars smaller). */
+ * the step (they make the player stronger, never the stars smaller). */
 #ifndef DCE_FIREFIGHT_DIFFICULTY_H
 #define DCE_FIREFIGHT_DIFFICULTY_H
 

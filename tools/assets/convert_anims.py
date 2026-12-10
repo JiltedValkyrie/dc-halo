@@ -393,7 +393,7 @@ def emotion_source_clip(antr):
 
 def bake_mouth(antr, index, emotion=False):
     """OpenCE units.h _unit_seat_animation_mouth_aperture, stand seat -> 'DCMA' | int16 DCN2 clip (-1 none) | u16 the emotion overlay's DCN2 clip + 1 (0 none; written only with
-    `emotion`, i.e. for every map: a10 too since 2026-11-05, her order, the default trimmed bake; only a `--no-a10-trim` a10 keeps the word 0)."""
+    `emotion`, i.e. for every map: a10 too since 2026-11-05, the default trimmed bake; only a `--no-a10-trim` a10 keeps the word 0)."""
     old = mouth_source_clip(antr)
     emo = emotion_source_clip(antr) if emotion else -1
     return b"DCMA" + struct.pack("<hH", index.get(old, -1) if old >= 0 else -1, index.get(emo, -1) + 1 if emo >= 0 and index.get(emo, -1) >= 0 else 0)
@@ -1301,7 +1301,7 @@ HELD_ACTIONS = ("dive-", "evade-", "surprise-", "throw-grenade", "land-", "celeb
 # The base-graph clips other data names by exact name, per graph: cinematic_paths.bin (build_cinematics.py fails on a name that is not here), bodies.bin poses, customanim.bin.
 # DEPARTURE (RAM, Lead, b30 only, F-PARITY-EVADE): these held clips leave b30's campaign pak, what the map needs over the gate.  OpenCE plays them, the port plays none today: if F-PARITY-EVADE codes them, this list and b30's offset come back to the Lead.
 DIET_CUT = {"b30": ("stand sword surprise-", "stand sword dive-", "stand sword evade-", "stand sword land-", "celebrate", "warn", "signal-", "panic")}
-# The Chief's walk in a baked cutscene (2026-11-05, her boot: "the Chief's walk doesn't play"): build_cinematics bakes his recorded walk (recording_play) as a path whose clips level.c plays by name on the
+# The Chief's walk in a baked cutscene (2026-11-05, hardware boot: "the Chief's walk doesn't play"): build_cinematics bakes his recorded walk (recording_play) as a path whose clips level.c plays by name on the
 # Chief's OWN graph (anim_find on cyborg / cyborg_unarmed), and the lean body graph (body_keep) drops every move and turn clip because the Chief is never an AI actor, so the unit stood in its idle.
 # The names below are what each map's paths name that its lean cyborg graph lacks (tools/assets/build_cinematics.py checks every path against its own graph at bake time).  Whole graph maps (c40, d40) and a10
 # (frozen, pak golden) need none.  Sizes in the whole graph, table row included: alert unarmed move-front 4936 B, turn-left / turn-right 2928 B each, stand rifle move-front 3648 B, alert rifle move-front 6208 B.
@@ -1472,7 +1472,7 @@ FFBODY_LAND_CLASSES = ("rifle", "pistol")                         # the loadout 
 FFBODY_MOVES = ("move-front", "move-back", "move-left", "move-right")
 FFBODY_AIM_CLASSES = ("rifle", "pistol", "missile")             # "stand|crouch <class> aim-still / aim-move": the aiming screen overlays (9 to 15 frame grids) of the loadout classes (OpenCE slots 25 / 26)
 # F-A10-BODY-LOCO: a10 hosts OUTPOST contracts but has no anims_ff.pak (A10_STEPS has no anims-ff step) and its campaign pak keeps the Chief's graph lean (no move clips: a10 BODY_TRIM_MAPS, F116),
-# so the player's body stood in its idle pose and slid (her b1 report). Only a10 bakes the stand moves here: every other FIREFIGHT map reads them from its own whole / safe graph.
+# so the player's body stood in its idle pose and slid (b1 report). Only a10 bakes the stand moves here: every other FIREFIGHT map reads them from its own whole / safe graph.
 FFBODY_STAND_MOVE_MAPS = frozenset({"a10"})
 FFBODY_STAND_MOVE_CLASSES = ("rifle", "pistol", "missile")      # "stand <class> move-front / back / left / right" (Parity 2026-11-06: rocket launchers appear in FIREFIGHT from wave 5-6; the missile class is +11,952 B on a10)
 FFBODY_CROUCH_IDLE_CLASSES = ("rifle", "pistol", "missile")      # "crouch <class> idle": the lean graph keeps no crouch idle, and without it the crouch seat has no clip at all (level.c ff_tp_seat_get: stance_crouch -1), so the crouch moves above never play

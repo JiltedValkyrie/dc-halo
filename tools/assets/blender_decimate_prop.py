@@ -12,7 +12,7 @@
 The result lists per part the triangles, vertices and a UV error: points sampled on the cut surface, the cut's UV there against the original
 surface's UV at the nearest point (modulo 1 for tiling), as the share of samples off by more than 0.02 of the texture and the 95th percentile.
 
-Why not halo-64's QEM (convert_models.decimate_to): AGENTS.md / the user's ruling 2026-10-21 - props are Halo CE's own meshes; only the few models
+Why not halo-64's QEM (convert_models.decimate_to): AGENTS.md / 2026-10-21 - props are Halo CE's own meshes; only the few models
 that cost the SH4 too many vertices (the lifepods and the b30 control room display were fps destroyers) are cut, by hand, each one signed off
 against the real mesh in Blender. A Halo mesh is stored as UV charts that share no vertices. Blender's collapse then works on each chart on its own, which keeps the
 texture where it is (the lifepod interior) but can open black cracks between charts on a smooth hull (the Pelican roof); welding the charts by
@@ -47,7 +47,7 @@ SRC_COLL = f"dcsrc_{NAME}"
 WELD = 1e-5
 WELDED = {"scenery/pelican_crashed"}   # models whose cut parts are welded by position first; the others collapse chart by chart (the lifepod seats smeared when welded, the Pelican roof turned black when not)
 WELD_PARTS = globals().get("WELD_PARTS", KEY in WELDED)
-# Sealed cuts (blender_sealed_qem; the user, 2026-10-21: the chart by chart collapse left the lifepod interior "full of holes", and it is seen from
+# Sealed cuts (blender_sealed_qem; 2026-10-21: the chart by chart collapse left the lifepod interior "full of holes", and it is seen from
 # inside in the a10 launch and a30 crash): every part welded into one mesh, so charts and parts keep their shared borders; the texture stays where
 # it was. The CUTS entry names the parts cut; `ratio` is the target share of their triangles, `maxerr` (wu) stops it before the shape goes
 # (0.05: no surface point moves more than about 0.02 wu; 0.1 already showed light slivers at the seat straps). `holes`: cameras on a `step` wu

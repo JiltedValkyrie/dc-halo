@@ -106,7 +106,7 @@ int aivox_prepare(aivox_t *a);
 /* T4a (the lead's ruling 2026-10-31): the human allies' voice blocks, which aivox_prepare leaves out; called after the variety and the ambient details,
  * before the chatter, so a marine's pain and death are the first sounds to give when the AICA is full. Returns the voices made ready. */
 int aivox_prepare_allies(aivox_t *a);
-/* AICA tier 4 (her ruling 2026-10-31): the chatter block of every ready voice (tools/assets/aivox.py: <block>_c, the idle / sighted / friend died clips; the voice's own block holds pain,
+/* AICA tier 4 (2026-10-31): the chatter block of every ready voice (tools/assets/aivox.py: <block>_c, the idle / sighted / friend died clips; the voice's own block holds pain,
  * scream and death). Called after the ambience; a block that does not fit is left out and those lines play nothing (sfx_play: resident permutations only). Returns the blocks loaded. */
 int aivox_prepare_chatter(aivox_t *a);
 

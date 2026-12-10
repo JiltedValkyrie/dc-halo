@@ -1,4 +1,4 @@
-/* src/mp_bot_drive.h (#209 MP bots drive, a bot feature: her ruling 2026-11-09, bots are ours): a bot at the wheel presses the pad as a guest does. The level turns
+/* src/mp_bot_drive.h (#209 MP bots drive, a bot feature: 2026-11-09, bots are ours): a bot at the wheel presses the pad as a guest does. The level turns
  * this net_action_t into the vehicle's control by the guest's own mapping (mp_net_vehicles.c mp_nv_control: throttle, facing; units.c:5546-5568 unit_control), so the
  * vehicle obeys the player's rules. Its brain gives where to go (move_to: the route's next node) and where it looks (aim_at).
  * HYPOTHESIS (no bots in OpenCE): the facing is the way to the goal (a Warthog and a Scorpion steer to it); a Ghost in a fight faces its aim and slides toward the goal

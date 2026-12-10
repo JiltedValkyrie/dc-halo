@@ -4,7 +4,7 @@
 implementation queued for separate run (Sonnet Ultracode). Self-contained: audit evidence with file:line refs in the
 appendix, OpenCE citations inline, user's pre-authorized decisions recorded below. Rules from [../../AGENTS.md](../../AGENTS.md)
 apply throughout: OpenCE (`<OpenCE checkout>`) authoritative for behavior, SH4ZAM first for math,
-build to `out/halo-dce-dev.cdi`, user boots Demul (never agent), promote only on user's word.
+build to `out/halo-dce-dev.cdi`, user boots Demul (never agent), promote only on .
 
 ## Baseline and goal
 
@@ -199,7 +199,7 @@ trace in change description (AGENTS.md).
 4. **Steer without per-tick traces** [F — OCE `actor_moving.c:2104-2128` steers with 2D math only]: ai.c `steer()` :326-330
    drops the per-tick corner-cut world trace; waypoints advance on arrive radius; the path cache stays.
    **WP7 note (2026-10-19, docs/PERF_NOTES.md "AI movement (WP7)")**: the zero radius corner-cut ray is gone as planned, and the skip is tested once per new waypoint (phase 6 item 4),
-   but with the real body move (`level.c ai_body_trace`), not a ray: a ray that cuts a corner the body then rubs was the user's "runs into walls". Waypoint reach is OpenCE's 0.15.
+   but with the real body move (`level.c ai_body_trace`), not a ray: a ray that cuts a corner the body then rubs was the maintainer's "runs into walls". Waypoint reach is OpenCE's 0.15.
 5. **Encounter tick phasing** [F — OCE `encounters.c:2306-2322` phases encounter processing]: ai.c :701-703 `platoon_tick`
    per-encounter phase `(tick + e) % 15` (same for follow 45 / magic sight). Same cadence per encounter; spikes spread.
 6. **Script WAIT period** [F — OCE `hs/hs_runtime.c:2523,2559`: sleep_until evaluates on a 30-tick default period]:
@@ -267,7 +267,7 @@ leave, return — state sane.
    still be RECORDED so translucent-only placements draw.
 2. Viewmodel `rig_skin`/`build_ctx` once per frame; both passes read it (:3660-3666).
 3. Doors posed once (:2293 vs :3193 — same arena).
-4. Optional same-boot item (user call): cutscene placements get a frustum cull by animated node-0 position with a 2× radius
+4. Optional same-boot item: cutscene placements get a frustum cull by animated node-0 position with a 2× radius
    margin, movie_star exempt (:3083-3108); cite the OCE animated-bounds visibility function in the change note.
 5. Deliberately NOT here: detail-pass transform reuse — a10 has no detail layers; it goes with the outdoor-map milestone
    (a30/b30/c10/c20/d20 carry 50-250 layers).
@@ -325,7 +325,7 @@ plan — last and gated.
   without user's word (AGENTS.md).
 - [F]/[D] commits carry the re-verified OpenCE trace or the platform-constraint note (AGENTS.md).
 - Docs per phase: [docs/archive/build/PROFILING.md](../archive/build/PROFILING.md) (P0), [docs/archive/graphics/CULLING.md](../archive/graphics/CULLING.md) (P5), [docs/archive/reference/N64_PORT_NOTES.md](../archive/reference/N64_PORT_NOTES.md) (P4), and the running
-  [PERF_NOTES.md](../PERF_NOTES.md) decision log (the user's reported numbers, what moved, what did not).
+  [PERF_NOTES.md](../PERF_NOTES.md) decision log (the maintainer's reported numbers, what moved, what did not).
 - Small commits inside phase, so bad boot bisects without second boot where possible.
 - Success criterion per boot stated in each phase ("Expected"); regression criterion for [N] phases: DRAW submitted and
   visuals identical.

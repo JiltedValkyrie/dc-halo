@@ -1,4 +1,4 @@
-/* atan2 and asin on SH4ZAM, made precise again (her ruling 2026-11-08: approximate SH4ZAM maths is allowed everywhere, with bound tests).
+/* atan2 and asin on SH4ZAM, made precise again (2026-11-08: approximate SH4ZAM maths is allowed everywhere, with bound tests).
  * shz_atan2f is a polynomial good to 0.01 rad (0.6 degrees). One Newton step with shz_sincosf takes it close to the true angle: for the
  * vector (x, y) and the estimate a, the residual angle is atan2(y cos a - x sin a, x cos a + y sin a), and the first term of its series is
  * the ratio (the next term, d^3 / 3, is under 4e-7 rad for d = 0.01). Host (libm sin / cos): about 1e-6 rad. SH-4: the game's sin / cos is

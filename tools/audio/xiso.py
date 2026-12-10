@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal read-only XDVDFS (Xbox disc) reader. Reads the user's own disc image; nothing is copied unless asked.
+"""Minimal read-only XDVDFS (Xbox disc) reader. Reads the maintainer's own disc image; nothing is copied unless asked.
 
   python tools/audio/xiso.py list <image>
   python tools/audio/xiso.py extract <image> <path-in-image> <out-file>

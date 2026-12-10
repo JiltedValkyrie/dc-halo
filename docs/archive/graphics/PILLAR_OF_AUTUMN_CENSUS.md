@@ -144,7 +144,7 @@ at a time, but only during a load and never for a sky, rectangle or HUD map; a c
 hero512 rule: the upgrade happens only if the pool keeps a reserve (32 KB in a baked cutscene) after it, the farthest 512 map is let go first, and a failed upload leaves
 the 256 map. Nothing already resident is shrunk or dropped at runtime.
 
-## 7. Other facts the user asked for ("can we fake it")
+## 7. Other facts requested for ("can we fake it")
 
 * No Xbox tag holds a procedural description of the windows: they are pixels in the glow bitmaps. There is no window lattice formula, no secondary detail scale and no
   vertex-colour window in the BSP. The data that can drive the substitutes: the glow maps' RED channel (window mask), the base maps themselves (panel structure), the 64

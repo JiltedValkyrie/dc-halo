@@ -22,7 +22,7 @@
 #define SKY_Z_SUN (100.0f * SKY_Z_UNIT)       /* the sun glow: in front of the sky parts (48 at most) */
 #define SKY_Z_PLANET (200.0f * SKY_Z_UNIT)    /* the planet cards: in front of the glow */
 #define SKY_INV_MAX 2.5f           /* the largest 1 / view z of a sky vertex inside the frustum (a part at unit radius: a sphere; the sun and planets keep this clamp) */
-/* #296 (her b6 boot: every map but a10 warps its sky with the camera angle over big triangles): space_emit clamped the 1/w it hands the PVR to SKY_INV_MAX x 1.6, and the PVR
+/* #296 (b6 boot: every map but a10 warps its sky with the camera angle over big triangles): space_emit clamped the 1/w it hands the PVR to SKY_INV_MAX x 1.6, and the PVR
  * also takes the texture's perspective from it. Halo's own sky models have big triangles and the campaign scaled all parts by ONE radius, so vertices past that clamp (a corner far off
  * the view axis, a near-plane cut at inv 1000, a small part) got a wrong weight. Now each part is scaled to its own unit radius and the sky is clipped at view z = 1 / sky_inv_cap(parts),
  * so no 1/w ever needs the clamp: exact perspective, and every sky pixel still stays below the world's smallest 1/w. */
@@ -44,7 +44,7 @@ static inline float sky_depth(float depth, int legacy) {
 
 static inline float sky_zclip(int legacy) { return legacy ? SKY_ZCLIP_LEGACY : SKY_ZCLIP_SAFE; }
 
-/* F-SKY-PARALLAX (Lead's call 2026-11-20, her a30 shot 40): OpenCE draws every sky part at view = (P - C) / 1024 (render_sky.c:250-264, camera x 1023/1024, scale 1/1024: P in the sky tag's units,
+/* F-SKY-PARALLAX (Lead's call 2026-11-20, a30 shot 40): OpenCE draws every sky part at view = (P - C) / 1024 (render_sky.c:250-264, camera x 1023/1024, scale 1/1024: P in the sky tag's units,
  * C the camera in wu), so a part near the sky origin (the a30 land, water and clouds, |P| 113 .. 4,500) parallaxes with the camera by about dC / |P| radians; the dome, the rings and the clear
  * afternoon clouds (|P| 6,400 and up: under a degree per 100 wu) do not. A part whose NEAREST vertex is under SKY_NEAR_MIN_LEN tag units is `near`: its vertices are (P - C) x k, k its own
  * unit-radius scale (#296); every other part stays rotation only. A uniform scale about the eye changes no x / w, y / w and no perspective-correct uv (sky_near_uv_invariant, host test), so k keeps

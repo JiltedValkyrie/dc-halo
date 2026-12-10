@@ -9,7 +9,7 @@
 #define DCE_BULLET_TRACER_H
 
 #define BT_LIFE_S 0.35f         /* a tracer's life in seconds (Gouache v2, 2026-11-08: 0.5 s stacked two lines at 10 rounds/s, every 4th = 2.5 lines/s; the cont tag gives no streak life) */
-#define BT_BRIGHTNESS 0.65f     /* the colour scale at birth: faint, additive (#193 her b9 boot "a little more visible", Gouache B: was 0.45; v2 0.35 drowned on bright outdoor ground); fades linearly to 0 over BT_LIFE_S */
+#define BT_BRIGHTNESS 0.65f     /* the colour scale at birth: faint, additive (#193 b9 boot "a little more visible", Gouache B: was 0.45; v2 0.35 drowned on bright outdoor ground); fades linearly to 0 over BT_LIFE_S */
 #define BT_SIZE_WU 0.016f       /* the streak's width in wu (#193 Gouache B: was 0.012; the Xbox tag's 0.05 wu read as a laser at our brightness) */
 #define BT_MIN_PX 0.8f          /* the least half width in output pixels (#193 Gouache B: the frame's 0.6; past ~9 wu the line IS this floor) */
 #define BT_RGB 0xfffff2dcu      /* 0xAARRGGBB: warm white (Gouache v2: not pure white, not the old yellow 0xffffe0a0) */

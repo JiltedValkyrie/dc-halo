@@ -12,7 +12,7 @@
 # The MP image name always carries -PARITYTEST (AGENTS.md "Version and image": a Parity test image, never sent to testers): MP_CDI_OUT defaults to the
 # next numbered name (halo-dce-v<NN>-b<N>-mp<0.NN>-PARITYTEST.cdi, 0.NN = the MP version label) and mp-disc refuses any other name and any existing file (an image is never overwritten). A PARITYTEST image
 # sends every serial row (SERIAL_VERBOSE 1, src/serial_tier.h), as the campaign Makefile does for a PARITYTEST CDI_OUT.
-# Boot route: disc 3 boots this ELF directly; F15.exec (her order 2026-11-03, overturns the v1 no-hop ruling) adds the arch_exec hop both ways (src/exec_hop.h).
+# Boot route: disc 3 boots this ELF directly; F15.exec (2026-11-03, overturns the v1 no-hop ruling) adds the arch_exec hop both ways (src/exec_hop.h).
 
 MP_NAME      = halo-dce-mp
 MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
@@ -39,10 +39,10 @@ $(error MP_CHUPATHINGY requires MP_OPENCE_WORLD_PROBE=1)
 endif
 MP_FLAGS += -DDCE_CHUPATHINGY_POC=1
 endif
-# Official crossplay servers (XPPINS.CFG on a crossplay disc): deployment identity. The official rows ARE in the repository (config/xppins.cfg, her ruling 2026-11-13,
+# Official crossplay servers (XPPINS.CFG on a crossplay disc): deployment identity. The official rows ARE in the repository (config/xppins.cfg, 2026-11-13,
 # DEPARTURE S3-7, #338); a private deployment names its own file.
 # Make argument or environment first, else config/config.local (layout: config/xppins.example.cfg). Lazy: only mp-disc reads it.
-# Unset: the repo's own config/xppins.cfg (the official servers, her ruling 2026-11-13); no file at all = no official server (one warning line).
+# Unset: the repo's own config/xppins.cfg (the official servers, 2026-11-13); no file at all = no official server (one warning line).
 XP_OFFICIAL_PINS_FILE ?= $(or $(shell sed -n 's/^XP_OFFICIAL_PINS_FILE=//p' config/config.local 2>/dev/null | tail -n 1 | tr -d '\r'),$(wildcard config/xppins.cfg))
 # The public DCE directory config (DIRDCE.CFG on a disc with ONLINE SETUP, #339).
 # Make argument or environment first, else config/config.local, else the repo's own config/dirdce.cfg (public values like config/xppins.cfg: a fresh clone builds a disc that can go online).
@@ -170,10 +170,10 @@ build/mp/version.o: EXTRA_CFLAGS += -include $(MP_VERSION_STAMP)
 build/mp/level.o: $(BENCH_STAMP) $(X10PERF_STAMP) $(ARENA_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
 build/mp/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
-# F-OCEAN-GALLERY (her order 2026-11-18): a gallery-only side image, halo-dce-v<NN>-b<N>-mp<P>-OCEAN-PARITYTEST.cdi (docs/VERSIONING.md): Zanzibar draws the SH4DER-PVR ocean demo's water (src/ocean_water.c,
+# F-OCEAN-GALLERY (2026-11-18): a gallery-only side image, halo-dce-v<NN>-b<N>-mp<P>-OCEAN-PARITYTEST.cdi (docs/VERSIONING.md): Zanzibar draws the SH4DER-PVR ocean demo's water (src/ocean_water.c,
 # the level.c hooks: the water, the Zanzibar scene of no bots / pickups / vehicles). OCEAN_GALLERY is 1 only for such a name (or OCEAN_GALLERY=1 on the command line); 0 builds no ocean object and compiles no hook: the release and the
 # ordinary PARITYTEST MP ELF are byte for byte what they were (tests/test_ocean_gallery.py pins the flag, the filter and the guards). The stamp rebuilds the objects that read it when the value changes.
-# on in every image (her 2026-11-19); OCEAN_GALLERY=0 builds without it. NO comment after the value: make keeps the spaces before a trailing # in the variable, and ifeq ($(OCEAN_GALLERY),1) then fails (b13 link).
+# on in every image (2026-11-19); OCEAN_GALLERY=0 builds without it. NO comment after the value: make keeps the spaces before a trailing # in the variable, and ifeq ($(OCEAN_GALLERY),1) then fails (b13 link).
 OCEAN_GALLERY ?= 1
 # the gallery SCENE (no bots / pickups / vehicles) only for a -OCEAN- image
 OCEAN_SCENE ?= $(if $(findstring -OCEAN-,$(MP_CDI_OUT)),1,0)
@@ -240,7 +240,7 @@ build/mp/level.o: EXTRA_CFLAGS += -DCINE_SHAKE_OFF=$(MP_CINE_SHAKE_OFF_NOW)
 # PERF_MARKS (Makefile): the MP ELF's level.o takes the campaign's switch and stamp; the default passes no flag
 build/mp/level.o: $(PERF_MARKS_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += $(if $(filter 0,$(PERF_MARKS)),-DPERF_MARKS=0,)
-# PERCEPTION_ON for the MP ELF's level.o and gameplay.o (Makefile has the note): always 0, enemy hearing is the campaign's (her order 2026-11-05); its own stamp
+# PERCEPTION_ON for the MP ELF's level.o and gameplay.o (Makefile has the note): always 0, enemy hearing is the campaign's (2026-11-05); its own stamp
 MP_PERCEPTION_ON_NOW = 0
 MP_PERCEPTION_STAMP = build/mp/perception_stamp.txt
 $(MP_PERCEPTION_STAMP): FORCE

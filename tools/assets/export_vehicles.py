@@ -132,7 +132,7 @@ PLAYER_BIPED = "characters\\cyborg\\cyborg"
 # objects_disconnect_from_structure_bsp); the smallest adaptation is a per-map margin around each BSP's clusters (campaign_maps VEHICLE_BSP_MARGIN, c40 6.5 wu instead of 0.5): a vehicle parked at the edge of a BSP also exists in its neighbour.
 VEHICLE_BSP_MARGIN = 0.5   # the default; a map module may set a larger VEHICLE_BSP_MARGIN (c40: 6.5)
 REQUIRED_ENTERABLE = {"vehicles\\warthog\\warthog": ("w-driver", "w-passenger", "w-gunner")}
-# Dreamcast departure (the user, 2026-10-21; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"): OpenCE models.c:1059-1064 render_model never leaves the
+# Dreamcast departure (2026-10-21; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"): OpenCE models.c:1059-1064 render_model never leaves the
 # near slot of these models, their detail_cutoff_pixels are all 0 and Halo ships ONE geometry in every slot. The port draws a hand cut far mesh
 # (tools/assets/blender_cut_vehicle.py, <name>_far.obj in import/3d) below this projected diameter, written as lod_cutoff[VEHICLE_NEAR_SLOT]
 # (vehicle.c vehicle_lod, pixels of a 640 wide frame, focal 457). Picked per model radius so the far cut's worst surface error stays near 3 px

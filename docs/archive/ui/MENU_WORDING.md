@@ -1,4 +1,4 @@
-# Menu, help and note wording (Scholar + Gouache, 2026-11-03; her order via Lead). Parity confirms, Lead approves.
+# Menu, help and note wording (Scholar + Gouache, 2026-11-03; design rule via Lead). Parity confirms, Lead approves.
 
 Rules (hers, Gouache, AGENTS): player words only; no map codes (A10, D20_START); level and enemy names as CE prints them; no spoilers; a note says WHAT never WHERE, one sentence, about 60 chars, 100 max; no model / tag / engine / pass names; numbers the player can match on screen (seconds, %, metres, on / off). Scholar lines below; Gouache adds flow pages in this same file. Column "today" = the string in src now; "proposed" = the line to ship.
 
@@ -32,7 +32,7 @@ Her own texts (2026-11-02) are the "today" column; proposed keeps her voice (jok
 
 The LEVEL card today lists the map ids upper-cased (A10 .. D40, menu_draw.c "mapids"): replace with the two-digit number "01" .. "10" or the title; never the code.
 
-## 3. START POINT words: PARKED (her 11-03 order: the START POINT row is gone, wt-themes menu_draw.c:1914; menu.c keeps start_section 0). Kept for when the row returns.
+## 3. START POINT words: PARKED (11-03 order: the START POINT row is gone, wt-themes menu_draw.c:1914; menu.c keeps start_section 0). Kept for when the row returns.
 
 When it returns: values = BSP name upper-cased today (menu_draw.c page_campaign; a10: campaign.c sections[]); show the words below instead, in PLAY order, not BSP order (b40 row 0 = BEGINNING, then INTERIOR 1 = b40_a1 ...; c40 walks backwards from its third area). "hidden" = no_start_mask, never listed. Order below = BSP order as the code lists it today.
 
@@ -147,7 +147,7 @@ Any VIDEO line that ships also lands in docs/GAME_GUIDE.md Video settings + docs
 | OBJECT DETAIL: LOW | Simplest models; things past 37 m look flat. Applies on the next load. | Simplest models. Flat past 37 m. Next load. |
 | OBJECT DETAIL: DYNAMIC (STRONG) | Simpler characters. Only 2 enemies at once get sharp models: aimed, then nearest. | Simpler characters. Two sharp at a time: aimed, then nearest. |
 | OBJECT DETAIL: HIGH | Rounder models up close; Cortana glows. Applies on the next load. | Rounder models up close. Cortana glows. Next load. |
-| OBJECT DETAIL: SUPER HIGH | Sharpest models up close; Cortana glows. Applies on the next load. | Full-detail models up close. Next load. (her words 2026-11-10) |
+| OBJECT DETAIL: SUPER HIGH | Sharpest models up close; Cortana glows. Applies on the next load. | Full-detail models up close. Next load. (2026-11-10) |
 | OBJECT SHADOWS: blob | A soft round blob under the 16 nearest characters. | keep |
 | OBJECT SHADOWS: OFF / CHAO (was ITALIAN) | No shadows at all. / A soft round blob under the 16 nearest characters. | keep both |
 | OBJECT SHADOWS: FAIRY | Foot cones to 61 m, up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie | Foot cones to 61 m, up to 8 a character. (copyright line to CREDITS, Lead 11-03) |
@@ -193,7 +193,7 @@ Any VIDEO line that ships also lands in docs/GAME_GUIDE.md Video settings + docs
 | XTREME confirm | XTREME recommends 320x240. The resolution changes when you reload. | keep |
 | XTREME in game | XTREME uses 320x240. Saves, then goes to the main menu. RESUME loads it at 320x240. / XTREME applies at the current resolution. You stay in your game. | Saves, then goes to the main menu. RESUME plays at 320x240. / Stays at this resolution. You stay in your game. |
 | 768 test | If you can read this, press UP then A. Otherwise do nothing: it goes back to 640x480 in 10 s. | keep |
-| THEME ask: FEET FIRST | Amber bars on dark glass. | Dark glass, one ice-blue line. (her 11-03: the tick is ice #8FB8D8, amber gone) |
+| THEME ask: FEET FIRST | Amber bars on dark glass. | Dark glass, one ice-blue line. (11-03: the tick is ice #8FB8D8, amber gone) |
 | THEME ask: DOSSIER | Steel and white, thin lines. | keep |
 | THEME ask / CONTROLS ask | WHICH THEME DO YOU WANT? / SETTINGS changes it later. / WHICH CONTROLS DO YOU HAVE? / CONTROLS in the menu changes it later. | keep (first start is the one place a question earns its line) |
 | status line | Saved to VMU. / No VMU: settings not saved. | Show only the warning. "Saved to VMU." is silence. |
@@ -308,11 +308,11 @@ SH4DOW-DC (c) 2026 Jilted Valkyrie moves from the OBJECT SHADOWS note to CREDITS
 | G5 OUTPOST hub (CONTRACTS, ROSTER, BASE, CUSTOM RUN, CODEX, PROFILE, TRAINING, ALL CONTRACTS, CODEX hint) | OK, no CE name touched; "callsign" matches OUTPOST.md TAG = callsign; "SUPPLY" is the mode's own word, keep caps as the mode prints it. |
 | G6 NET: "DIALLING, ABOUT 30 s" | OK (UK spelling, her voice: DIALLING); JOIN game line "SLAYER, BLOOD GULCH, 15 kills" = OpenCE Slayer default 15, right. |
 | G7 loading: level title only, never a scene name | OK, spoiler-safe; a fresh boot "LOADING". |
-| G8 credits | Lore no objection; her yes on her own line (Lead). |
+| G8 credits | Lore no objection; approval on her own line (Lead). |
 
 Lead ruling 11-03 (arena names): pick 6 keeps LANDFALL (Outpost place); pick 2, the b30 beach arena, becomes **BEACHHEAD**. Section 7 row 2 reads BEACHHEAD, same note. Text-only; Parity lists the sites, Cortana's pass or Senior edits. Shadow note (G3 OBJECT SHADOWS soft): "Real shadows under the heroes in cutscenes." + the John Brooks sentence (her correction: WORLD SERIES = shadow volumes, never "soft").
 
-## 9. VMU save lines (campaign file name HALOSAV, savegame.h:27) (her order 11-03: port 1, %d free blocks = one constant, 35 today, 36 with the friend list; facts Parity verifies: first memory card the console lists, maple_enum_type(0, MEMCARD); max blocks checkpoint 30, settings 1, FIREFIGHT 2, OUTPOST 2)
+## 9. VMU save lines (campaign file name HALOSAV, savegame.h:27) (11-03: port 1, %d free blocks = one constant, 35 today, 36 with the friend list; facts Parity verifies: first memory card the console lists, maple_enum_type(0, MEMCARD); max blocks checkpoint 30, settings 1, FIREFIGHT 2, OUTPOST 2)
 
 | where (Gouache places) | line | chars |
 |---|---|---|
@@ -331,7 +331,7 @@ All five are status lines, not notes: card foot, warn colour (FEET FIRST warn, D
 
 Parity 11-03: campaign save states are NONE / FULL / ERROR (level.c:24180-24182); add the ERROR (write failed) line, Lead's words: "Not saved: the VMU in port 1 failed." (37). FIREFIGHT / OUTPOST / settings return only 0 / -1 today, so their "full" wording needs Parity's small code (a-d to Lead) first; until then they show the "no VMU" line only.
 
-## G3b. New OBJECT SHADOWS value (her order 11-03; Senior codes after CALIBUR; Parity checks the note against final code)
+## G3b. New OBJECT SHADOWS value (11-03; Senior codes after CALIBUR; Parity checks the note against final code)
 
 | value | label | note |
 |---|---|---|
@@ -349,17 +349,17 @@ Behaviour (code truth, Lead 11-03): play = nearest 3 characters get the CALIBUR 
 
 Parity: "last level" = last level played, not last BSP.
 
-## G3d. OBJECT SHADOWS value renames (her call 11-03, direct to Gouache; label only, stored values unchanged)
+## G3d. OBJECT SHADOWS value renames (11-03, direct to Gouache; label only, stored values unchanged)
 
 | today | ship | why |
 |---|---|---|
-| FOGGY HILL (LOW) / (HIGH) | ROCKFORT (LOW) / (HIGH) | Code: Veronica (Dreamcast-first, soft character shadows, foggy mood); Silent Hill was PlayStation. Her yes. |
-| ITALIAN | CHAO | Sonic Adventure (chao garden), round blob under characters; STATION SQUARE too long, her note 11-03. Her yes 11-03. |
+| FOGGY HILL (LOW) / (HIGH) | ROCKFORT (LOW) / (HIGH) | Code: Veronica (Dreamcast-first, soft character shadows, foggy mood); Silent Hill was PlayStation. . |
+| ITALIAN | CHAO | Sonic Adventure (chao garden), round blob under characters; STATION SQUARE too long, hardware note 11-03. 11-03. |
 | FAIRY | keep | OoT's foot cones; the name is honest, nothing on Dreamcast did it better. Her agreement. |
 
-Scholar canon OK 11-03 on CHAO and ROCKFORT (same trademark standing as CALIBUR / WORLD SERIES / YOKOSUKA, her call). Same change renames: menu_draw.c shadow_names, GAME_GUIDE.md row 128 + preset table, CONTROLS.md, every G3 shadow row above. Scholar canon, Parity sites.
+Scholar canon OK 11-03 on CHAO and ROCKFORT (same trademark standing as CALIBUR / WORLD SERIES / YOKOSUKA). Same change renames: menu_draw.c shadow_names, GAME_GUIDE.md row 128 + preset table, CONTROLS.md, every G3 shadow row above. Scholar canon, Parity sites.
 
-## G3e. Game nods: labels only, never in notes (her ask 11-03, Gouache call, she gave override)
+## G3e. Game nods: labels only, never in notes (11-03, Gouache call, maintainers gave override)
 
 Rule kept: a note says what the option does, one sentence, no names. The label is the nod, the note the fact. A sideways label is a wink; a title inside a sentence is a claim about another company's game. The nods go in docs/GAME_GUIDE.md Object shadows row as one prose line per value (Scholar checked 11-03; her legal call):
 
@@ -385,7 +385,7 @@ Rule kept: a note says what the option does, one sentence, no names. The label i
 
 FIREFIGHT START badge: not squares; the word "BEST HEROIC" (best difficulty beaten) in slate, note size, right of the card title; nothing when nothing is beaten.
 
-## G3g. WALL + GLASS SHINE relabel (her ask 11-03: "OFF LOW MED HIGH MAX"; labels only, stored values unchanged, display order by cost; Parity confirms order vs video_costs.c:57 / presets)
+## G3g. WALL + GLASS SHINE relabel (11-03: "OFF LOW MED HIGH MAX"; labels only, stored values unchanged, display order by cost; Parity confirms order vs video_costs.c:57 / presets)
 
 | display order | stored | today | label | note |
 |---|---|---|---|---|
@@ -395,7 +395,7 @@ FIREFIGHT START badge: not squares; the word "BEST HEROIC" (best difficulty beat
 | 4 | 2 | TINTED CHROME | HIGH | Shine on more walls, in each level's own colour. |
 | 5 | 3 | REAL MAP | MAX | Real reflections in cutscenes; in play it looks as HIGH. (Parity 11-03: sphere cap in play, level.c:958; real map in cutscenes + ONI DATABASE) |
 
-Scholar words OK 11-03; mapping 0, 4, 1, 2, 3 is display order only, saved byte keeps meaning (a saved 4 reads LOW), Parity confirms. MEDIUM not MED: OBJECT DETAIL chips already say LOW / MEDIUM / HIGH / SUPER HIGH, one word set across the menu. MAX note promises no real map in play (her 10-27 cap). Parity CONFIRMED order 11-03 (video_costs.c:57-63, video_wall_order menu.c:135 already 0,4,1,2,3, labels only). Presets (menu.c:249): Performance OFF, Balanced LOW, Fidelity HIGH (play and cutscenes), Xtreme MAX (HIGH look in play, real map in cutscenes). Same change: GAME_GUIDE Video settings + preset table, CONTROLS.md, the SHINE short-form row in G3f (values now one word). Sites: level.c:21555, :21477, menu.c:135-137.
+Scholar words OK 11-03; mapping 0, 4, 1, 2, 3 is display order only, saved byte keeps meaning (a saved 4 reads LOW), Parity confirms. MEDIUM not MED: OBJECT DETAIL chips already say LOW / MEDIUM / HIGH / SUPER HIGH, one word set across the menu. MAX note promises no real map in play (10-27 cap). Parity CONFIRMED order 11-03 (video_costs.c:57-63, video_wall_order menu.c:135 already 0,4,1,2,3, labels only). Presets (menu.c:249): Performance OFF, Balanced LOW, Fidelity HIGH (play and cutscenes), Xtreme MAX (HIGH look in play, real map in cutscenes). Same change: GAME_GUIDE Video settings + preset table, CONTROLS.md, the SHINE short-form row in G3f (values now one word). Sites: level.c:21555,:21477, menu.c:135-137.
 
 ## G3h. VIDEO tab label (her shot 11-03: CHARACTERS + OBJECTS too long)
 
@@ -403,7 +403,7 @@ CHARACTERS + OBJECTS -> OBJECTS. Strip: DISPLAY  DISTANCE  OBJECTS  SHINE  EFFEC
 
 ## 10. VMU LOADOUT screen codes (her mock "AR 459 / SPNKR 08 / FG-3  PG-4"; 48x32 LCD, 4 lines x 12 chars). Names from OpenCE items weapon list enum (_weapon_list_*); Parity confirms.
 
-Line format (her rule, Lead 11-03): ONE number per weapon = TOTAL rounds remaining (magazine + reserve), zero-padded to the width of the weapon's maximum total (AR 600 -> 3 digits, SPNKR 10 -> 2 digits); energy weapon `PR 100%` (HUD battery, heat not shown); grenades last line in her dash form `FG-3  PG-4` (max 4 each); the held weapon marked (Gouache's mark). Why: the HUD already shows mag / reserve for the gun in hand; the loadout is about the stowed gun and the grenades. Her SPNKR is CE-true after all: the M19 SSM launcher's own side texture reads "SPNKr" (Gouache), so code SPNKR (her "SPNKR 08" -> "SPNKR 2/8"); RL is the fallback if 5 chars crowd the line.
+Line format (Lead 11-03): ONE number per weapon = TOTAL rounds remaining (magazine + reserve), zero-padded to the width of the weapon's maximum total (AR 600 -> 3 digits, SPNKR 10 -> 2 digits); energy weapon `PR 100%` (HUD battery, heat not shown); grenades last line in her dash form `FG-3 PG-4` (max 4 each); the held weapon marked (Gouache's mark). Why: the HUD already shows mag / reserve for the gun in hand; the loadout is about the stowed gun and the grenades. Her SPNKR is CE-true after all: the M19 SSM launcher's own side texture reads "SPNKr" (Gouache), so code SPNKR (her "SPNKR 08" -> "SPNKR 2/8"); RL is the fallback if 5 chars crowd the line.
 
 | OpenCE list name | CE tag / HUD name | code | count style | example line | holdable |
 |---|---|---|---|---|---|
@@ -439,7 +439,7 @@ Menu rows (SETTINGS > VMU SCREENS values and their notes; what, not where):
 | VMU page note | What each VMU shows in a level. (G3 line) |
 | VMU n row note | Any screen on any VMU. |
 
-## G3i. VMU SCREENS page (her order 11-03: two VMUs only, LOADOUT default on VMU 1, CORTANA on VMU 2, FPS optional, logo not selectable, debug hidden unless the debug flag; no OFF, no VMU 3 / 4 rows: Lead 11-03)
+## G3i. VMU SCREENS page (11-03: two VMUs only, LOADOUT default on VMU 1, CORTANA on VMU 2, FPS optional, logo not selectable, debug hidden unless the debug flag; no OFF, no VMU 3 / 4 rows: Lead 11-03)
 
 | row | values (LEFT / RIGHT) | note (card) |
 |---|---|---|

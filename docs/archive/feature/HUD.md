@@ -321,7 +321,7 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   screen at constant alpha, fill cost not measured on hardware. `hud_game.c` `draw_scope`, under the crosshairs, only while zoomed with the sniper or
   the pistol. The scope lines, ticks and TARGET labels are the weapon's own HUD elements (see the next section); the zoom text 2x / 10x is its bitmap.
 
-## Sniper scope bars and TARGET labels without bitmaps (her decision 2026-10-27; code only, nothing booted)
+## Sniper scope bars and TARGET labels without bitmaps (2026-10-27; code only, nothing booted)
 * OpenCE: the sniper's wphi (`weapons\sniper rifle\sniper rifle`) crosshairs, `interface/hud_weapon.c` `crosshairs_draw` :960 (item loop :1013-1322; map type gate
   :1034 with `hud_layout.c` MAP_TYPE_FLAGS 3; zoom gates :1048-1052; NOT_A_SPRITE :1065 / :1232-1234; FLASHES :1080-1094; ZOOM frame :1096-1114): [0] AIM circle reticle and
   [1] ZOOM "2x" / "10x" (`ui\hud\bitmaps\sniper\hud_reticles_scope`, 8 KB, kept); [2] AIM `sniper_scope_crosshairs2`, five NOT_A_SPRITE items zoomed only, tint
@@ -338,7 +338,7 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
 
 ## Where the shot goes: the reticle's line trace (aim_line, 2026-10-25, coded, host tested, SH-4 compiled, not booted)
 
-Her order (2026-10-25): shots must land where the screen-centre cursor is, on foot and in vehicles (the Warthog aim issue). `src/aim_line.h` is OpenCE's
+design rule (2026-10-25): shots must land where the screen-centre cursor is, on foot and in vehicles (the Warthog aim issue). `src/aim_line.h` is OpenCE's
 `player_aim_projectile` camera trace; `tests/aim_line_test.c` / `tests/test_aim_line.py`.
 
 **OpenCE trace (confirmed by reading the source).**

@@ -11,7 +11,7 @@ Shared by dc-halo-french, dc-halo-italian, dc-halo-deutsch. Owner: dc-halo-trans
 - Keep `%s %d %u %x %c %f` in the same ORDER and count (the bake refuses a mismatch). Keep `{TAG}`, `{SIR}`, `%name` tokens, ` | ` pick-field splits and leading/trailing spaces of joined pieces as in English.
 - A count is a whole phrase per number, never a glued "s" (`n == 1 ? "%u track" : "%u tracks"` are two keys). If your language agrees by number differently, write each key whole.
 - Rows English by design (INFO, not errors): names, callsigns, units, codes, dev rows, map names, mode names (FIREFIGHT, OUTPOST), weapon and vehicle names, skull names.
-- Crossplay (user ruling 2026-11-16, replaces her 11-14 "no crossplay" order and Lead's MULTIPLAYER order): the word is allowed; it means connections with other platforms (any, not PC only). Four English keys (CROSSPLAY, PC CROSSPLAY, "No bots during crossplay.", "Not available during crossplay.") use each language's modern-game term (table below), never MULTIPLAYER; a language with no own word keeps CROSSPLAY. English source rows unchanged (checked: src/lang_en.json no diff).
+- Crossplay (2026-11-16, replaces 11-14 "no crossplay" order and Lead's MULTIPLAYER order): the word is allowed; it means connections with other platforms (any, not PC only). Four English keys (CROSSPLAY, PC CROSSPLAY, "No bots during crossplay.", "Not available during crossplay.") use each language's modern-game term (table below), never MULTIPLAYER; a language with no own word keeps CROSSPLAY. English source rows unchanged (checked: src/lang_en.json no diff).
 - Menu notes: say WHAT, one short sentence, about 60 characters (100 max), no judgement words (slowest / worst), no mechanism, no repeat of the option name.
 - No time, minutes or file paths in player text. Numbers match the menu (seconds, %, metres, on/off).
 
@@ -45,7 +45,7 @@ Rows marked "same except" mean: the English word is the translation. Edit this t
 ## Register
 
 - FR: "vous" in prose notes, imperative infinitive on buttons (RETOUR). IT: "tu" imperative short on buttons (SELEZIONA), notes neutral. DE: Sie vs du is Gouache's call (open); neutral wording until he rules.
-- Dialogue and menu text pass Scholar (lore, characters; Pilar is a character) AND Gouache (tone) before it ships (her 11-14). Bot lines (F table) keep the bot's voice: short, dry.
+- Dialogue and menu text pass Scholar (lore, characters; Pilar is a character) AND Gouache (tone) before it ships (11-14). Bot lines (F table) keep the bot's voice: short, dry.
 - F table bot lines and OUTPOST text: `ffc_sir_words` in `src/firefight_chat.h` has rows for EN and PT-BR only (fixed 7 / 8 byte fields: "senhor" fits, FR "monsieur" does not): no row = the English "sir / ma'am" is not swapped. Gap for Lead / Senior; until then write these lines without the address word where you can.
 
 ## Font and HUD letters
@@ -116,6 +116,6 @@ ja, el: the sessions follow the same rule (native in prose, English caps in titl
 - Lowercase "firefight" (Gouache 2026-11-16, final): in achievement / note / instruction rows where it means a match of the mode ("Win a firefight on Legendary.") it is the MODE: FIREFIGHT in capitals, English, native word for match around it (RU "Выиграть матч FIREFIGHT на легендарной сложности.", PT "Vencer uma partida de FIREFIGHT no Lendário."). In spoken lines where it just means a fight (bot chat, story, PT "tiroteio", IT "sparatoria") it is a common noun, native. Test for every language: could the menu button replace the word? yes = FIREFIGHT English.
 - Version footer: the key "MP " is the full mode word, never abbreviated (FR "MULTIJOUEUR ", DE "MEHRSPIELER ", PT / IT / RU "MULTIPLAYER "), trailing space kept. Code: src/menu_draw.c version_text passes "MP " as a %s argument (was a whole-format literal with the version number: no table key, the translation never applied). English output byte for byte unchanged ("MP 0.15 b6"). Width in the footer: unmeasurable on host, boot list.
 
-## Ship gates (user ruling 2026-11-16)
+## Ship gates (2026-11-16)
 
 Translations are free and "good enough": no human native reader before release. "Native read" is NOT a gate. UNSURE terms go in the language's LANG_<code>_OPEN.md for post-release feedback and block nothing. Gates that stay: RAM / VRAM numbers, tests, boot proof, Gouache tone, Scholar lore.

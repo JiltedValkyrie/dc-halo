@@ -1,4 +1,4 @@
-/* MP connect values, her rule 11-05: the only connect check is the version. No disc read, no worker, no wait: begin/poll answer on the next poll from the build
+/* MP connect values, 11-05: the only connect check is the version. No disc read, no worker, no wait: begin/poll answer on the next poll from the build
  * (src/net/mp_data_kos.c, src/net_version.h). -1 map: build only, before JOIN. 0..15: build + that map's value. Game-thread calls only. */
 #ifndef DCE_MP_DATA_H
 #define DCE_MP_DATA_H

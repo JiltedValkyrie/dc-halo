@@ -213,14 +213,14 @@ v slide period 3 s; map 4: uv x4, period 7 s; stage 0 multiplies them by the bod
 `trace_a` / `trace_b` (read from the disc: two animated bitmap transforms, 5x / 3 s and 4x / 10 s). The PVR has no uv transform and no second texture
 per polygon, so the Halo 2 model draws a second additive pass (`src/level.c rain_replay`): `draw_part` records the vertex order of its strips, then
 slides the uv it already holds (x5, v + t / 3 s) and sends the same strips again under a 128 px `trace_a` tile header. No vertex is transformed
-twice; the PVR does the texturing and blending. Cost per frame while she is on screen: one strip walk and one extra copy of her triangles in the
+twice; the PVR does the texturing and blending. Cost per frame while the tester is on screen: one strip walk and one extra copy of her triangles in the
 translucent list, 7.5 KB of texture memory. Departures from OpenCE, all Dreamcast limits: one stream, not two; no mask by the body alpha (the
 rain also covers her face and skin, dim: gain 0.55); the base texture keeps a faint still copy (weight 0.3, was 0.9). Only OBJECT DETAIL Balanced and
 Fidelity draw it (hero_tier), and only on the near mesh; Performance and her far LOD are unchanged.
 
 # Chief visor reflection
 
-Status 2026-10-19: coded and host tested, **not booted**. The user asked for a "visor bump map with correct lighting". There is no bump map: the
+Status 2026-10-19: coded and host tested, **not booted**. requested for a "visor bump map with correct lighting". There is no bump map: the
 visor (`characters\cyborg\shaders\visor`, tag 1392) is a `soso` shader_model with a near black base map (the Chief's `cyborg` diffuse, shared with the
 armor), a multipurpose map and a gold cube map reflection, and OpenCE bump maps only level shaders (`senv`). The user chose to implement the OpenCE
 reflection (not a PVR bump pass). Only the visor PART of the Chief mesh is exempt from the 1200 triangle budget (`FULL_DETAIL_MODELS` and `convert_models.py` `full_visor`: visor 104 triangles / 69 vertices at super high instead
@@ -229,7 +229,7 @@ undecimated first (2176 triangles instead of 1379 in a30) would have spent about
 `test_vehicle_draw` triangle gate (3000 triangles, 75% of the object vertices). With the visor exemption the Chief is 1423 triangles (measured on the real tags, budget 1200 as `main()` sets it),
 so the gate reads 558 + 1423 + 816 = 2797 (8391 of 12000 object vertices, 70%) once a30 is rebuilt. Review follow-up 2026-10-19.
 
-**Upgrade 2026-10-19 (coded, host tested, not booted; every map's bitmaps.pak and models.pak must be rebuilt):** the user approved four upgrades, now in the code with the
+**Upgrade 2026-10-19 (coded, host tested, not booted; every map's bitmaps.pak and models.pak must be rebuilt):** approved four upgrades, now in the code with the
 evidence below ("Upgrade 2026-10-19"). (1) The visor part is TESSELLATED offline (4x and 16x triangles, masks fitted again per new vertex): whole pass rms against OpenCE's per
 pixel result 10.4 -> 4.9 -> 3.2. (2) The armor has the same reflection (`ENV_SPECS`, the Chief's own model only), at the full quality level only: whole pass rms 12.1, against 22.0 for a
 constant mask. (3) The sphere map keeps 128 px but gets its MIP CHAIN (43,696 B); a 256 px map was measured and is NOT worth its 174,768 B (rms 3.13 against 3.18, see "Why not 256 px"), and
@@ -237,7 +237,7 @@ the pole fade is narrowed per mesh instead of a second pole-flipped map (two map
 OBJECT DETAIL (`impostor_detail_t.env_level`, `src/env_levels.h`): Performance = base visor, Balanced = visor 4x, Fidelity and every cutscene = visor 16x + armor; a seated gameplay
 driver never gets the armor. Old paks keep working (no table / no alternatives / plain 128 px map: the old look).
 
-**Cap 2026-12-07 (F-VISOR-4X-CAP, her order, perf):** the visor is never finer than the 4x alternative; the 16x is not drawn (cutscenes included) and not baked any more, so the levels above read "visor 4x" wherever they say 16x. The 16x row in the table below is kept as the measurement it was.
+**Cap 2026-12-07 (F-VISOR-4X-CAP, perf):** the visor is never finer than the 4x alternative; the 16x is not drawn (cutscenes included) and not baked any more, so the levels above read "visor 4x" wherever they say 16x. The 16x row in the table below is kept as the measurement it was.
 
 ## What OpenCE does (CONFIRMED from source)
 
@@ -390,8 +390,8 @@ bound, HYPOTHESIS until a boot prints MODSPLIT).
 | any cutscene | 3 | as Fidelity, whatever the setting | 2441 | 2798 | as Fidelity | 87,392 B |
 | gameplay, Chief seated in a vehicle (a30 Warthog) | at most 2 | visor 4x, no armor | 241 | 416 | 0.43 to 0.77 ms | 43,696 B |
 
-Why this mapping: PERFORMANCE keeps what the first version had (the user asked for the visor), cheapest. BALANCED is the default preset, so it gets the biggest error cut per vertex (rms 10.4 -> 4.9 for +172 vertices,
-0.3 to 0.6 ms) and no armor (2.8 to 4.9 ms for a subtle sparse term). FIDELITY and the cutscenes, where the Chief is the subject and the user's CPU budget is not at issue, get everything. The seated
+Why this mapping: PERFORMANCE keeps what the first version had (requested for the visor), cheapest. BALANCED is the default preset, so it gets the biggest error cut per vertex (rms 10.4 -> 4.9 for +172 vertices,
+0.3 to 0.6 ms) and no armor (2.8 to 4.9 ms for a subtle sparse term). FIDELITY and the cutscenes, where the Chief is the subject and the maintainer's CPU budget is not at issue, get everything. The seated
 cap is a Dreamcast list budget adaptation, not an OpenCE behaviour: the a30 driving gate counts 8391 of 12,000 object vertices (70%) for the seated Chief's geometry; armor reflection would add 1544 vertices
 (13% of the share) for a figure mostly hidden by the vehicle. The armor shows in gameplay only on a non fading corpse. Cutscene and cryotube: the a10 cryotube carries a baked Chief (armor shader, cinematic only part,
 1105 vertices a tube, eight tubes in the cryo room): `EnvSpec.models` excludes it (8840 extra vertices), only `characters\cyborg\cyborg` reflects.
@@ -517,7 +517,7 @@ Report: too dim or too bright (then `ENV_LIGHT_ALPHA`, see the table; try 0.7-0.
 
 # Object lighting grid (lightmap lit reflection tint)
 
-Status 2026-10-19: coded and host tested, **not booted, no asset rebuilt** (the `.dcl` files below were written to a temp folder only). The user approved replacing
+Status 2026-10-19: coded and host tested, **not booted, no asset rebuilt** (the `.dcl` files below were written to a temp folder only). approved replacing
 the Chief reflection's constant lighting tint (0.5, 1, 1, 1) by the tint OpenCE derives from the lightmap under the object. Without a `bsp/<name>.dcl` the game
 draws exactly as before.
 
@@ -618,7 +618,7 @@ Accuracy (mean |alpha x rgb| error, 200 positions, run to run noise about 0.02, 
 
 ## Depth: object lighting, fog, shadows (2026-10-19, dev image, boot pending)
 
-The user's report: the a10 cryo bay looks right for a Dreamcast but flat. Screen-space ambient occlusion is out (the PVR has no depth
+the maintainer's report: the a10 cryo bay looks right for a Dreamcast but flat. Screen-space ambient occlusion is out (the PVR has no depth
 read-back, render to texture measured slower, `docs/plans/PERF_PLAN.md`), and Halo CE never had it: its occlusion is the baked radiosity
 lightmap, which the BSP already carries per vertex. What was flat is three OpenCE depth cues the port did not draw. All three ride the PVR or
 per-object set-up, never a new per-vertex pass on the SH4 (the CPU is the limit, the GPU idles).
@@ -662,7 +662,7 @@ per-object set-up, never a new per-vertex pass on the SH4 (the CPU is the limit,
 
 ### Planar fog (2026-10-21, a10 only; REMOVED 2026-10-25)
 
-**Halo: DCE DEPARTURE, her ruling 2026-10-25 (a10 Autumn, every mode, campaign too): the planar fog is off.** The smoke in the deep corners where the Covenant appear is gone; `level.c PLANAR_FOG_ENABLED` is 0 (no fog pass, no model fog queue), `export_planar_fog.py ENABLED_MAPS` is empty (no .dcf is written), the OBJECT DETAIL gate below no longer matters. The dark area lighting (lightmap layer, lamps) is unchanged. OpenCE does draw this fog; the code below stays for a later return (set both back). What follows is how it worked.
+**Halo: DCE DEPARTURE, 2026-10-25 (a10 Autumn, every mode, campaign too): the planar fog is off.** The smoke in the deep corners where the Covenant appear is gone; `level.c PLANAR_FOG_ENABLED` is 0 (no fog pass, no model fog queue), `export_planar_fog.py ENABLED_MAPS` is empty (no .dcf is written), the OBJECT DETAIL gate below no longer matters. The dark area lighting (lightmap layer, lamps) is unchanged. OpenCE does draw this fog; the code below stays for a later return (set both back). What follows is how it worked.
 
 OpenCE (CONFIRMED, citations in `src/planarfog.h`): one planar fog per window, the CAMERA cluster's (`render.c:468-475`, `structures.c:937-1104`:
 designator NONE / bit 15 a fog plane / a region alone = fully fogged); world surfaces get a separate pass (`rasterizer_xbox_environment_fog.c:569-734`,
@@ -702,7 +702,7 @@ put. Cost: one ray per moved caster, 4 vertices each, 2 KB VRAM.
 **Round shadows (CE fidelity plan A4, 2026-10-21, coded, host tested, SH4 compiled, not booted).** User report: the shadows were "gross oval blobs". Cause: the
 footprint was the bind-pose model box on the model's own axes (wide across the arms, turning with the body), slid along a vector that leans up to 45 degrees
 onto one plane. Now characters and bodies cast a round, feathered disc on world axes (radius the geometric mean of the box's half extents; smoothstep 0.2 to
-1.0 of the radius); vehicles keep their box footprint. Direction: straight down for OBJECT SHADOWS 4 / 8 / 16 (the user's ruling, a departure from OpenCE's
+1.0 of the radius); vehicles keep their box footprint. Direction: straight down for OBJECT SHADOWS 4 / 8 / 16 (a departure from OpenCE's
 shadow vector, `object_lights.c:2392-2406`), OpenCE's vector for the new value 16 CAST (Fidelity and Xtreme presets; HALOCFG v20 migrates a saved Fidelity /
 Xtreme preset). The height fade along the ray is unchanged (a jumping character's shadow fades). The hardware shadow volume is plan phase H.
 
@@ -740,19 +740,19 @@ slight colour from the floor texture only where the floor is dark.
 
 ## Shadow volumes (CE fidelity plan Phase H, 2026-10-21, host tested, boot pending)
 
-**Hero limbs, rim blob and the experimental head self-shadow (user requests 2026-10-21, after the second boot; dev image 16:48 had the limbs).**
+**Hero limbs, rim blob and the experimental head self-shadow (2026-10-21, after the second boot; dev image 16:48 had the limbs).**
 - 4 / 8 VOLUME: each hero casts exactly four limb volumes, the head, the torso and both arms (bip01 head 12, spine1 6, l / r upperarm 13 / 14: the same
   node indices in the cyborg, captain and marine_armored tags), all straight DOWN (world -z), not along the light, so the head and arms always shade the
   hero's own body. 16 VOLUME keeps the 14 largest node spheres along OpenCE's shadow vector.
-- Cutscenes only (user ruling 2026-10-21, later the same day): every VOLUME value draws hero limbs and caster prisms only in a baked cutscene (cinema_mode)
+- Cutscenes only (2026-10-21, later the same day): every VOLUME value draws hero limbs and caster prisms only in a baked cutscene (cinema_mode)
   or an in-level scripted one (cinematic_on); gameplay, seated heroes included, keeps the round shadows (`level.c shadow_in_cutscene`).
 - A hero whose limbs drew also keeps a soft round blob under them, 1.3 x the radius at 0.55 of the darkness (`HERO_BLOB_SCALE`, `HERO_BLOB_INTENSITY`):
   the modifier volume itself cannot be feathered (each pixel is inside or out; one cheap-shadow scale for the frame), so the blob gives the floor a soft rim.
 - EXPERIMENTAL soft head self-shadow (not OpenCE, objects never receive object shadows there): `level.c head_ss_part_vertices` darkens every hero vertex
   below the head along world down by a feathered column (core 0.7 x the head sphere radius, gone at 1.8 x, fading out over 1.4 wu, at most 45%), per
-  vertex after the lighting, the head's own vertices excluded. A cutscene rule of its own (user 2026-10-21, later): the Chief, Keyes and Johnson in any cutscene on
-  every OBJECT SHADOWS value but OFF, hard shadows or not (no VRAM: `level.c shadow_soft_hero`). Tune or drop on the user's boot.
-- SOFT LIMBS (user 2026-10-21: "add it as an additional option for testing"; the question was whether planar fog could act as a soft volume: the fog pass is
+  vertex after the lighting, the head's own vertices excluded. A cutscene rule of its own (2026-10-21, later): the Chief, Keyes and Johnson in any cutscene on
+  every OBJECT SHADOWS value but OFF, hard shadows or not (no VRAM: `level.c shadow_soft_hero`). Tune or drop on boot.
+- SOFT LIMBS (2026-10-21: "add it as an additional option for testing"; the question was whether planar fog could act as a soft volume: the fog pass is
   per vertex density plus a second blended pass, so the same per vertex softness with no resubmit is the column in the vertex colour). OBJECT SHADOWS
   value 8, "16 + SOFT LIMBS": the head column above from each of `sv_four_limbs` (head, neck, torso, both arms), the darkest one per vertex, a limb's own
   vertices excluded (the head's ramp in). Per vertex per limb: one `shz_vec3_dot2` (t and |p|^2), `shz_sqrtf` (fsrra), `shz_smoothstepf_safe`. VERBOSE
@@ -773,7 +773,7 @@ Fidelity "cutscenes ONLY"), the other casters the disc (straight down at 4 VOLUM
 heroes and the round prisms. Presets: Balanced 4 VOLUME, Fidelity 8 VOLUME, Xtreme 16 VOLUME. VRAM: Balanced now opens the modifier list too (262 KB at
 640x480 AA 2X): check the VERBOSE TEX row on the Balanced default.
 
-User ruling 2 (`docs/archive/graphics/CE_FIDELITY_PLAN.md`): PVR modifier volumes reopened for ground shadows and hero self-shadow (overrides `docs/archive/graphics/DC_VISUAL_WINS_PLAN.md` "shadow volumes deferred", recorded there). Code: `src/shadow_volume.c/.h` (portable), `src/level.c` `draw_shadow_volumes`, `sv_send`, `shadow_prepare`, `shadow_hero_of`, `shadow_hero_capture`, `level_pvr_start`, `prim_world`.
+project ruling 2 (`docs/archive/graphics/CE_FIDELITY_PLAN.md`): PVR modifier volumes reopened for ground shadows and hero self-shadow (overrides `docs/archive/graphics/DC_VISUAL_WINS_PLAN.md` "shadow volumes deferred", recorded there). Code: `src/shadow_volume.c/.h` (portable), `src/level.c` `draw_shadow_volumes`, `sv_send`, `shadow_prepare`, `shadow_hero_of`, `shadow_hero_capture`, `level_pvr_start`, `prim_world`.
 
 **OpenCE (CONFIRMED, `<OpenCE checkout>/source`).**
 - `render/render_objects.c:847-920 render_object_shadow_end`: the shadow is applied inside a box along the shadow vector (`shadow_matrix.up`), from 0.5 r above the centre to 4 r below, r wide on the two other axes, handed to `structure_render_shadow` (`structures/structure_render.c:1085`): only the BSP receives. Objects never receive object shadows.
@@ -788,18 +788,18 @@ User ruling 2 (`docs/archive/graphics/CE_FIDELITY_PLAN.md`): PVR modifier volume
 - Frame order: opaque list, `draw_shadow_volumes` (opaque modifier list), translucent list. Each volume: "other polygon" header, its triangles but the last, "inclusion, last polygon" header, the last triangle (KOS `examples/dreamcast/pvr/cheap_shadow`). A frame sends at most 1536 modifier triangles; each takes 64 B (2 vertex units) plus 2 headers per volume, charged off the translucent list's vertex budget (`mod_vertex_charge`: the lists share the 2 MiB TA buffer).
 - 6 VOLUME: `sv_caster` = OpenCE's box with the disc's footprint (characters a 2 rho square on world axes, vehicles their box on their own axes) as cross-section, 12 triangles, from the caster centre along the shadow vector to the hit + 0.15 wu + footprint x tan(floor tilt). Hard edged, no fade along the projection: drawn while the disc's fade would be at least 0.5. No disc for any 16 VOLUME caster.
 - 7a heroes (Sonic Adventure 2 method from sa2b-render-fix: small closed prims per limb, one global intensity): 16 CAST the Chief (`m->chief`), Keyes (`characters\captain\captain`) and Johnson (`characters\marine_armored\marine_armored` with placement variant 100, `build_cinematics.py` VARIANT); 16 VOLUME also every speaking cutscene character (`placement_t.non_speaking` 0). Cortana never; corpses never. Only where the hero is a placement: cutscenes and the seated Chief (the first person Chief never is one). `shadow_hero_capture` takes the 14 largest node spheres (`sv_pick_nodes`; Keyes' captain has 34 nodes) to view space through this frame's node matrices; `sv_limb` builds a 6-sided prism (20 triangles, half width 0.6 x the sphere radius, HYPOTHESIS to tune) from under the sphere along the shadow vector to past the plane the placement's shadow ray hit. A hero gets no disc. At most 4 heroes a frame.
-- 7b self-shadow (labelled DEPARTURE from OpenCE, the user's ruling): the hero's opaque parts carry the modifier bit, so a limb under another limb's prism (the legs under the torso) darkens. A prism starts under its own sphere, so a limb never darkens itself.
+- 7b self-shadow (labelled DEPARTURE from OpenCE): the hero's opaque parts carry the modifier bit, so a limb under another limb's prism (the legs under the torso) darkens. A prism starts under its own sphere, so a limb never darkens itself.
 - Near clip: `sv_clip_near` cuts each convex prism at the near plane and closes it with a cover fan on the plane (a camera inside a volume would otherwise invert it); off-screen volumes are skipped by an outcode test.
 
 **HYPOTHESIS / not verified.** Demul's support for the cheap-shadow modifier list (VERBOSE VOL counts volumes but the floor does not darken = the emulator ignores it). The limb width (0.6 r), margin (0.15 wu) and floor of the factor (0.4) are guesses to tune at boot. Washout with armour reflections: the Chief's env / matcap passes are translucent passes over the darkened opaque base and are not darkened themselves (only opaque polygons take the bit), so an additive chrome highlight stays bright inside his self-shadow; whether that reads as washout needs a boot look (Fidelity cutscene, Chief close).
 
 **Boot checks (dev image, the user boots).** (1) Xtreme preset, a10 cryo cutscene with VERBOSE: GPU row shows `VOL 70KB n vol m tri h hero`; hard shadows under the Chief / Keyes / crew, legs darker under the torso. (2) Xtreme gameplay: marines' and Covenant shadows hard and leaning, no soft disc. (3) Fidelity (640x480 AA 2X): VERBOSE TEX `free` / `shrunk` against a Balanced boot of the same spot (the 262 KB cost); if textures shrink visibly, report it (the plan's gate: 16 VOLUME at 640x480 only with room). (4) Camera inside a shadow (walk the first person view through a marine's prism): no inverted dark screen. (5) `UPFAIL` stays where it was.
 
-## World Series shadows (OBJECT SHADOWS WORLD SERIES (LOW), value 11; user 2026-10-22, host tested, boot pending)
+## World Series shadows (OBJECT SHADOWS WORLD SERIES (LOW), value 11; 2026-10-22, host tested, boot pending)
 
-**CORRECTION (piece 5, 2026-10-22, the user's boot of batch 9: "World Series looks broken with holes ... triangle holes", Captain Keyes close-up).** The screen space sweep described below (Brooks' Ren_ShadowStrips) is NOT what ships: measured on Keyes (bind pose, the a10 models.pak far / near meshes, a level camera, `ws_holes.py` beside this repo's scratch notes; full figure 2 wu, close-up 0.55 wu) it shades 0.2 % of the floor (81 of 41,206 pixels) and 34 % of the near mesh's own pixels (16 % in the close-up), in the far mesh's big triangles: its columns have the constant depth of the triangle that casts them, so they reach only what lies at the body's depth: his baseball camera looks down on a field, a cutscene camera at head height does not. The hero's own parts were receivers (7b), which made the holes. Shipped now: the world space extrusion of the first version (lit triangles dropped along the light to the floor plane; the same Keyes figure gives a body-shaped floor shadow), no modifier bit on a mesh hero's own parts (the soft limb shade is the self shadow), his softer grey and colour kept. The text below describes the sweep and the first version's numbers; read it with this correction.
+**CORRECTION (piece 5, 2026-10-22, boot of batch 9: "World Series looks broken with holes ... triangle holes", Captain Keyes close-up).** The screen space sweep described below (Brooks' Ren_ShadowStrips) is NOT what ships: measured on Keyes (bind pose, the a10 models.pak far / near meshes, a level camera, `ws_holes.py` beside this repo's scratch notes; full figure 2 wu, close-up 0.55 wu) it shades 0.2 % of the floor (81 of 41,206 pixels) and 34 % of the near mesh's own pixels (16 % in the close-up), in the far mesh's big triangles: its columns have the constant depth of the triangle that casts them, so they reach only what lies at the body's depth: his baseball camera looks down on a field, a cutscene camera at head height does not. The hero's own parts were receivers (7b), which made the holes. Shipped now: the world space extrusion of the first version (lit triangles dropped along the light to the floor plane; the same Keyes figure gives a body-shaped floor shadow), no modifier bit on a mesh hero's own parts (the soft limb shade is the self shadow), his softer grey and colour kept. The text below describes the sweep and the first version's numbers; read it with this correction.
 
-**Request.** The user asked for John Brooks' World Series Baseball 2K2 (Dreamcast) character shadows as an OBJECT SHADOWS value, then (after the first version, which built classic light-facing volumes) for "the World Series actual shadow method": its colour, its limbs (the body's outline, no octagonal limb blocks), its softer grey. Brooks' files are in `third_party/JBrooksBSI/` (NOTICE.md: used with permission). Credit: "Used with permission by John Brooks" in the menu help text of the WORLD SERIES values and the README row (pinned by `tests/test_shadow_names.py`), and the credits roll.
+**Request.** requested for John Brooks' World Series Baseball 2K2 (Dreamcast) character shadows as an OBJECT SHADOWS value, then (after the first version, which built classic light-facing volumes) for "the World Series actual shadow method": its colour, its limbs (the body's outline, no octagonal limb blocks), its softer grey. Brooks' files are in `third_party/JBrooksBSI/` (NOTICE.md: used with permission). Credit: "Used with permission by John Brooks" in the menu help text of the WORLD SERIES values and the README row (pinned by `tests/test_shadow_names.py`), and the credits roll.
 
 **What his code does (`Render.c`, read for this change).** `Ren_ShadowNonMorph` (:1066-1170) skins every segment of the player (the same transform as the drawn mesh, a lower LOD) and hands each segment's triangle strips to `Ren_ShadowStrips` (:379-990). Per strip, one modifier volume (`KMY_OBJ_NORMAL_MODIFIER` ... last triangle `KMY_OBJ_LAST_MODIFIER | KMY_VOLUME_INSIDE_LAST`, culling none): every strip triangle as it is, and for each new strip vertex a triangle from the new edge to ONE apex, `fShadowX` = the strip's first vertex x, `fShadowY` = 100000240 (1e8 px below the 240 line), `fShadowZ` = the object's reference vertex 1/w; every 1/w (triangles and apex) times `fShadowZScale` = 499 / 500. No lit test: every triangle casts. The volume is thus a column swept from each triangle straight down the screen at the triangle's own depth: it darkens what lies below it on screen AND at the body's depth (the body under an arm, the field at the feet), nothing behind. The receivers are two-volume polygons (`KMY_OBJ_SHADOW_POLYGON`, intensity mode): inside a volume the second intensity is the ambient alone (`Ren_fAmbient` 0.40, :1940), so a shadowed surface keeps 40-100% of its lit brightness and its texture colour (the "softer grey"), with the in-shadow face colour 0.41 / 0.41 / 0.45 (the colour).
 
@@ -813,7 +813,7 @@ User ruling 2 (`docs/archive/graphics/CE_FIDELITY_PLAN.md`): PVR modifier volume
 - Limits: 192 welded vertices, 320 triangles, 512 boundary edges, 48 nodes, `WS_HEROES` 4 a frame; over a limit, a vertex behind the near plane (he returns from the object), or the frame's `SV_FRAME_TRIS` budget short: the hero keeps its HEDGEHOG limb prisms.
 - Numbers (ESTIMATES, not measured): the Chief's far mesh 153 triangles + about 100 node boundary edges = about 250 modifier triangles a hero (the first version: about 230; the limb prisms: 280).
 
-**WORLD SERIES (HIGH), value 12 (piece 4).** The colour on every receiver, his two-volume mode: `pvr_set_shadow_scale(false)` (normal modifier mode), each receiver header from `prim_world` (only while `prim_mod_cmd`: the opaque BSP, a hero's opaque parts) gets `PVR_TA_CMD_MODIFIERMODE` and `mode2_1 / mode3_1` = its own words (same texture, blend, fog inside), and every vertex after it is 64 B (`pvr_vertex_tpcm_t`): the first half as before, the second (`ta_vertex_inside`) the same uv, the colour times `ws_inside` (0.55 / 0.55 / 0.60: 0.41 / 0.41 / 0.45 relative to blue at the ~0.6 of his ambient-only light), the same offset colour. `ta_mod2` is the switch: set by `prim_world` for such a header, cleared by `level_prim` (the file's `pvr_prim`) for any other header, read by `ta_vertex`, `emit`, `mstrip_send` and the `chunk_strips_*_m2` copies (the 32 B loops stay as they were: the BSP stream with HIGH off is unchanged). Each 64 B vertex costs two units of the 32 B `LIST_VERTEX_BUDGET` (verts_left), so with HIGH on the floor gets about half the vertices (DREAMCAST COST, the user's informed choice; opt-in, in no preset). VERBOSE: `m2` on the VOL row (two-volume vertices a frame), the VTX row's peak KB for the TA buffer. Brooks' receivers are intensity mode (one float, colours in the header) and keep 32 B; ours carry per-vertex RGB (lightmap colour, lights, fog), which intensity mode cannot hold, hence the packed-colour 64 B type. Boot checks: (6) WORLD SERIES (HIGH): the shade on the floor and the armour is blue-grey, textures still visible; no garbage polygons (a 64 B vertex after a 32 B header shows as torn triangles: report the map and shot); `m2` and the VTX peak against WORLD SERIES (LOW) in the same shot; far floor chunks missing in big rooms is the expected cost.
+**WORLD SERIES (HIGH), value 12 (piece 4).** The colour on every receiver, his two-volume mode: `pvr_set_shadow_scale(false)` (normal modifier mode), each receiver header from `prim_world` (only while `prim_mod_cmd`: the opaque BSP, a hero's opaque parts) gets `PVR_TA_CMD_MODIFIERMODE` and `mode2_1 / mode3_1` = its own words (same texture, blend, fog inside), and every vertex after it is 64 B (`pvr_vertex_tpcm_t`): the first half as before, the second (`ta_vertex_inside`) the same uv, the colour times `ws_inside` (0.55 / 0.55 / 0.60: 0.41 / 0.41 / 0.45 relative to blue at the ~0.6 of his ambient-only light), the same offset colour. `ta_mod2` is the switch: set by `prim_world` for such a header, cleared by `level_prim` (the file's `pvr_prim`) for any other header, read by `ta_vertex`, `emit`, `mstrip_send` and the `chunk_strips_*_m2` copies (the 32 B loops stay as they were: the BSP stream with HIGH off is unchanged). Each 64 B vertex costs two units of the 32 B `LIST_VERTEX_BUDGET` (verts_left), so with HIGH on the floor gets about half the vertices (DREAMCAST COST, the maintainer's informed choice; opt-in, in no preset). VERBOSE: `m2` on the VOL row (two-volume vertices a frame), the VTX row's peak KB for the TA buffer. Brooks' receivers are intensity mode (one float, colours in the header) and keep 32 B; ours carry per-vertex RGB (lightmap colour, lights, fog), which intensity mode cannot hold, hence the packed-colour 64 B type. Boot checks: (6) WORLD SERIES (HIGH): the shade on the floor and the armour is blue-grey, textures still visible; no garbage polygons (a 64 B vertex after a 32 B header shows as torn triangles: report the map and shot); `m2` and the VTX peak against WORLD SERIES (LOW) in the same shot; far floor chunks missing in big rooms is the expected cost.
 
 **HYPOTHESIS / not verified.** The look of a column along a leaning light; `WS_SHADE_MIN`; that 1e8 px apex coordinates bin correctly on the PVR when they are not straight down (his are only ever +y); how far the depth slab reaches on a floor seen from above.
 
@@ -856,7 +856,7 @@ desaturation filter of x10 / x20 / x30) and the rest of `cinematic_stop` (letter
 
 **3. Scene clock across a BSP load (x10 hangar baton marine, tick 3382).** Everything of the hangar happens on tick 3382 (bridge destroys, BSP 8, `hangar_marine_2` + batons, camera `baton_1` and `baton_2` over
 120 ticks, attach, `X10GroundCrew`). The loop applied that tick, loaded x10hangar, and only the FIRST load restarted the clock, so the next `cinematic_update` jumped by the whole load time and the 120 tick baton
-shot was gone. OpenCE: `switch_bsp` loads inside one game tick (`scenario_switch_structure_bsp`); game time does not run on during the load. The user asked: wait for the load before starting that frame.
+shot was gone. OpenCE: `switch_bsp` loads inside one game tick (`scenario_switch_structure_bsp`); game time does not run on during the load. requested: wait for the load before starting that frame.
 Port: after EVERY BSP load (`first_frame`), once that tick's audio cues have started, `play_campaign_scene` sets `last` to now (the clock holds) and shifts `diag_cut_start_ms` by the held time (the VERBOSE SYNC
 row stays meaningful); it prints `Cinematic BSP <name> load: <ms> ms, scene clock held at tick <n>` for the boot log. Audio: no a10 dialogue line crosses a switch (x10: cor01 ends 1202 < 1305, cor08 3352 < 3382,
 sgt08 5839 < 5854; x30: the 349-396 line < 483; x20 has none), so dialogue stays in step; a music loop already playing (x10 bridge loop 1756, x30 1958) runs on through the load and is that much ahead after
@@ -929,7 +929,7 @@ unless the profile asks for a card; `cinematic_models` hides a static row of the
 viewport's width / height, so at 4:3 the horizontal half tangent is 0.85 tan(fov/2). The port drew focal = 320 / tan(fov/2) (a picture 1.18 times wider). Now `level.c cutscene_focal(fov)` = 320 / (0.85
 tan(fov/2)) (`OPENCE_FOV_TANGENT_SCALE`) for `play_campaign_scene` and for the in-level scripted camera (`render`, scam: its camera point fov goes through the same `set_window_camera_values`); `set_camera`
 derives frustum_x / frustum_y from focal as before, so the 3D resolution scaler and xsq are unchanged. The player's own view (BASE_HALF_FOV, zoom), the dead camera and the seated chase camera are
-unchanged (the user's scope). Editor: `camera.py apply_camera_state('port')` now shows 2 atan(0.85 tan(fov/2)) across (equal to 'opence' at 4:3), `docs/archive/build/DCE_MAP_EDITOR.md` departures row updated.
+unchanged . Editor: `camera.py apply_camera_state('port')` now shows 2 atan(0.85 tan(fov/2)) across (equal to 'opence' at 4:3), `docs/archive/build/DCE_MAP_EDITOR.md` departures row updated.
 
 **5. Camera transitions run in whole seconds.** OpenCE (CONFIRMED): `camera/camera_scripting.c:283 scripted_camera_set`: camera_time = (short)transition_time / TICKS_PER_SECOND (an integer enum,
 `cseries/cseries.h:34`), the timer in seconds (`:297`); `scripted_camera_time` returns timer x 30 (`:370`). 200 ticks take 180, 375 take 360, under 30 jump. `build_cinematics.camera_transition_ticks`
@@ -951,7 +951,7 @@ Boot checklist (dev image):
 - Camera moves are slightly shorter (200 tick moves take 6 s); dialogue still matches the pictures after the hangar switch.
 - a10 gameplay: the player's cryotube opens as before, and only one tube stands at the Chief's spot (the duplicate x10_tube is gone); the tutorial look panels still react.
 
-# Self-lit glow tuning (2026-10-19, user ruling)
+# Self-lit glow tuning (2026-10-19)
 
 Not OpenCE (the retail shaders animate through their own functions and maps); vertex-colour scale only, no polygons or passes (`level.c update_glow_time`).
 - The Autumn's engine exhaust (`poa engine exhaust`, BSP, `XF_ENGINE`): was a constant full-bright blue, now 0.58 x a slow pulse plus a shimmer that runs along the plume (phase from the vertex position).
@@ -1058,7 +1058,7 @@ The count is rounded at random (floor(c x k + random)) so the average holds. 24 
   deceleration restart on entry (`:1653`), hitscan shots (the port's actor and player hitscan are not projectiles), the cinematic projectiles
   (`level.c cinematic_projectiles`). Hypothesis, unverified on a boot: the splash particles at the surface point face up; `air only` rows at the
   surface depend on the plane test of the point.
-- Default tyre dust (Halo: DCE DEPARTURE, her ask 2026-10-27: "sometimes there is no PARTICLE for the Warthog ... just add the DEFAULT DUST one").
+- Default tyre dust (Halo: DCE DEPARTURE, 2026-10-27: "sometimes there is no PARTICLE for the Warthog ... just add the DEFAULT DUST one").
   OpenCE `material_effects.c material_effect_new :104-116` makes nothing when the material is NONE or the foot tag's row has no effect, and
   `vehicles.c create_slipping_effects :1865` passes the ground material whatever it is. The port now raises the slip event on a surface with no
   material too (`vehicle.c slip_events`: the flat FIREFIGHT floor, a machine panel), and `matfx.c matfx_vehicle` runs the vehicle foot's dirt row
@@ -1097,7 +1097,7 @@ PARTICLES 32 shows only your own splashes, 128 enemies' too. Watch the frame rat
 **Screen panes (user boot 2026-10-21: "the screens look washed out ... feather in from solid to 10% opacity about 7-10% from the edges ... flicker like Cortana's holo emitter / Autumn engines ... a random seed").** NOT OpenCE (a labelled departure). Cause of the wash: the a10 command display's glass (`sgla levels\a10\shaders\monitor huge`: tint 0.38 / 0.50 / 0.53, background tint, a pale tiled grid diffuse map) multiplied the display behind by about half, then laid the grid over it at 28%, then the chrome. A glass shader named monitor / screen / display (`load_model` -> `model_t.screen_glass`, `shader_screen_name`) is a screen pane: the tint pass multiplies toward white inside, the diffuse pass is ADDITIVE (the glass colour x `SCREEN_GLASS_GAIN` 0.8), the reflection pass as before, and every one is full at the pane's edge and `SCREEN_FEATHER_FLOOR` 10% inside over `SCREEN_FEATHER_BAND` 8.5% of each piece's uv extent (`screen_feather_part`: the pane is a few quads with corner vertices only, so each triangle is split along the band's four uv lines, at most 9 pieces, the level carried in the vertex colour). All of it x `screen_flicker(draw_seed)`: holo_flicker's shape (breath, shimmer, flutter, dips) around 1 with per placement phases and a 0.8-1.2 rate. Models only (BSP glass is not split). Test: `tests/test_screen_feather.py`.
 
 Before: every glass surface was a flat 28% wash of one invented blue (`XF_GLASS`, `draw_part` kind 4), no view angle term, and every reflection path
-skipped glass. Now glass gets OpenCE's tint and reflection passes. The user's ruling: glass reads everywhere and stays cheap; Performance / Balanced
+skipped glass. Now glass gets OpenCE's tint and reflection passes.: glass reads everywhere and stays cheap; Performance / Balanced
 get the frosted chrome (matcap), Fidelity / Xtreme the real reflection.
 
 ## What OpenCE does (CONFIRMED, `rasterizer/xbox/rasterizer_xbox_transparent_geometry.c`)
@@ -1151,7 +1151,7 @@ Also sgla with diffuse maps: `needler luminous`, `needler ammo crystal`, `sr amm
 
 - DEPARTURE (PVR one texture per pass): the reflection is `tint x cube`; OpenCE's `(1 - tint) x cube^8` highlight term is dropped. Per vertex, not per
   pixel; the cube is the baked sphere map (as the visor).
-- DEPARTURE (user ruling 2026-10-21, VRAM / CPU): below FULL the cube is the shared chrome matcap tinted by the map's mean; glass is never bare.
+- DEPARTURE (2026-10-21, VRAM / CPU): below FULL the cube is the shared chrome matcap tinted by the map's mean; glass is never bare.
 - DEPARTURE: no tint map (no a10 / a30 / b30 glass has one), no bump map (b30 `glass floor`).
 - DEPARTURE: sotr cube glass keeps its old base (the frost map at 28% x the old wash colour); the reflection adds OpenCE's stage 0 `cube x constant`
   without its `(1 - frost)` factor.
@@ -1195,7 +1195,7 @@ fade source A out = `bridge power`: scale by `a in` = position, clip and normali
 its machines (`cinema_devices`, a30 `cutscene_bridge`), else the rest value. Power inputs keep the rest value 1, so those blobs are byte identical. Census:
 `python tools/assets/texanim.py census-device a30 ...`. Serial: `TEXANIM DEV: model N reads device inputs ...` at load, `TEXANIM DEV live: model N A out x` once per model
 when the fade leaves 0. Remaining difference: one texture per shader, so the three sliding pulse layers of the deck (`bridge energy pulse`, bitm 1933 on maps 1..3 of
-schi 1931: v slide 10 / 6 / -16 s at v scale 5 / 3 / 1, colour function add) are not drawn in the game. DEPARTURE (her ask 2026-10-27, no CE source):
+schi 1931: v slide 10 / 6 / -16 s at v scale 5 / 3 / 1, colour function add) are not drawn in the game. DEPARTURE (2026-10-27, no CE source):
 the game deck takes her viewer values instead (level.c texanim_part / texanim_object through sh4der_knobs: ENERGY 2.30 x the device values, a
 sine pulse of the gain, SPEED 1.20 cycles a second, AMOUNT 0.35, PHASE 0.35, and HUE 150 at TINT 1.00 over its colour). The real layers are
 drawn too since her approval (2026-10-27): the converter writes the extra layer table (texanim.py layer_rows / extend_layers, DCMD v3 @104 / @108) for a
@@ -1254,7 +1254,7 @@ her PULSE / HUE / TINT stay on the base layer. Census (texanim.py census-device,
 | BSP detail layers | do not follow an animated base (no animated senv in a10 / a30 / a50 / b30 has detail maps) |
 | Random periodic tables | `objfunc.c` HYPOTHESIS: OpenCE's formulas, the port's own seed (noise, spark, variable period: the sniper scope, marine eyes) |
 
-## Invented glows kept (user ruling 2026-10-19) and what the tags say instead
+## Invented glows kept (2026-10-19) and what the tags say instead
 
 Kept unchanged: `holo_flicker`, Cortana's breath (`cortana_level`), the `XF_ENGINE` shimmer. Only the uv animation was added. For the user to decide:
 
@@ -1303,7 +1303,7 @@ and C, `tests/objfunc_test.c`), `tools/assets/export_dynamic_lights.py` (build s
   bit 2); otherwise unlit. senv self-illumination (`rasterizer_xbox_environment.c :725-900`): the map's RED x primary colour + GREEN x secondary + the plasma
   channel added to the lightmap light, map uv = base uv x map scale, primary = off x (1 - v) + on x v, v = periodic(function, (t + phase) / period).
 
-## Tag values (read with halotags.py from the user's xiso)
+## Tag values (read with halotags.py from the maintainer's xiso)
 
 - `mach 1730 alert_light` (19 a10 / x10 rows): ligh 1737 `alert_light flare` (flags 0: lens flare only, marker `lens flare`, two instances on the spinning
   node), ligh 1739 `alert_light` (flags 3 dynamic + no specular, radius 2, modifiers 1 / 1, omni, colour lower 0, upper argb (0, 1, .169, .188), gel
@@ -1340,14 +1340,14 @@ and C, `tests/objfunc_test.c`), `tools/assets/export_dynamic_lights.py` (build s
 
 - ADAPTATION: per vertex, not per pixel; gel 16 x 16 per face; 16 lights a frame (OpenCE 128) by camera distance; 3000 BSP vertices a frame; the cluster
   gate uses the owner's cluster (a light reaching into a visible room from a hidden one is dropped).
-- ADAPTATION: screens at 0.58 (OpenCE: the texture at 1.0, unlit; the user's 2026-10-19 ruling against full-bright self-lit glows); the self-illumination
+- ADAPTATION: screens at 0.58 (OpenCE: the texture at 1.0, unlit; the maintainer's 2026-10-19 ruling against full-bright self-lit glows); the self-illumination
   adds over the textured surface (OpenCE: into the light, times the texture); the secondary (GREEN) and plasma channels are not drawn (tech rack jitter,
   monitor / vending plasma slide).
 - HYPOTHESIS: the model / BSP vertex term (the NV2A vertex program is microcode; the formula is what its constants feed); the BSP attenuation (OpenCE reads
   a distance attenuation texture); the gel texcoord rows (-forward, -left, -up) and the D3D face table; a machine's creation pose = its bind pose; the
   random periodic tables (own generator); a change colour without scaled_by = white (OpenCE: the random permutation colour); in a cutscene (no live
   devices) device inputs read 0 (alert lights off); the object functions' phase index = the placement index; object-level incoming values at rest.
-- Balanced stays LIGHTMAP (the lead's sketch had object-only lights on Balanced): the user's ruling lists three values and the walls are the point of item
+- Balanced stays LIGHTMAP (the lead's sketch had object-only lights on Balanced): the maintainer's ruling lists three values and the walls are the point of item
   1; a fourth value would be needed. Fidelity and Xtreme share one BSP budget.
 
 ## Boot checks (dev image, the user boots)
@@ -1491,15 +1491,15 @@ trig is off by up to 0.01 rad, which would leave a camera at rest off its point)
 cutscenes' relative points, no water skin nudge, the focus velocity term (0 for scripted cameras) not kept. Host test: `tests/cam_observer_test.c`.
 Boot checks: the a30 lifepod landing, the title ring, x10's moving shots (bridge, hangar), x30's relative shots.
 
-**Scope cut (user ruling 2026-10-21, departure).** With the observer on every camera, the user saw every shot rubber-band; the source audit found no
-port divergence (the carry-over of speed into the next `camera_set` is OpenCE's own), so this is a departure made on the user's word, with no Dreamcast
+**Scope cut (2026-10-21, departure).** With the observer on every camera, observed every shot rubber-band; the source audit found no
+port divergence (the carry-over of speed into the next `camera_set` is OpenCE's own), so this is a departure made on , with no Dreamcast
 reason. The observer now runs only on: the title's `ring_loop` (`scene.c`), the a30 intro's `camera_set` points (`intro_*`, the lifepod landing;
 `level.c script_camera_set`, `scam_obs_on`), and x10's opening flyby (scene 0 while the BSP is `a10_space`; `level.c play_campaign_scene`). Every
 other camera, including x10 from the Autumn's interior on, is the pre-observer motion again: a cutscene follows `cinematic.c`'s frame eye / angles,
 and an in-level `camera_set` eases from rest with smootherstep. Cuts (0 ticks, or under 30) stay cuts on both paths.
 
-**c10 on the observer (user ruling 2026-10-29).** Her b10 boot: c10's cutscene camera moved on a straight path with no easing. Asked which easing c10 gets, she chose OpenCE's observer for c10 only: every baked c10 scene (x50, the extraction) runs `cine_obs` like x10's flyby (`level.c play_campaign_scene`, `cine_observer_on`); every other map keeps the 2026-10-21 scope. No data change, no rebake. First person shots (Jenkins' helmet, op 35) still override the eye after the observer, as before. Boot check: c10 x50, the camera eases into and out of each moving shot, cuts stay cuts; watch for the rubber-band of 2026-10-21. Test: tests/test_cam_observer.py (scope pin, quarter-way quintic value, velocity carried across a new command).
-**c10 in-level camera on the observer (2026-10-30, her b2 boot of the opening ride: "lerp those camera keyframes").** `level.c script_camera_set`: on c10 every absolute `camera_set` (the `insertion` shots 13:1 and 13:2, 400 ticks = 390 each) runs on OpenCE's observer like the a30 intro points, so the speed carries across the keyframe instead of the smootherstep stopping at every key. Cuts (0 ticks) stay cuts; `camera_control false` returns to the player's view at once, as OpenCE's director_script_camera(FALSE) forces it (no smoothing). The other maps keep the 2026-10-21 scope (her ruling): lifting it for all maps is hers to decide. Host sampler: tests/scam_continuity_test.c (per tick: no step over 0.4 wu, 0.02 rad, 0.01 fov; the step carries over the key). Boot check: the c10 opening ride's camera glides through both keys without stopping.
+**c10 on the observer (2026-10-29).** b10 boot: c10's cutscene camera moved on a straight path with no easing. Asked which easing c10 gets, she chose OpenCE's observer for c10 only: every baked c10 scene (x50, the extraction) runs `cine_obs` like x10's flyby (`level.c play_campaign_scene`, `cine_observer_on`); every other map keeps the 2026-10-21 scope. No data change, no rebake. First person shots (Jenkins' helmet, op 35) still override the eye after the observer, as before. Boot check: c10 x50, the camera eases into and out of each moving shot, cuts stay cuts; watch for the rubber-band of 2026-10-21. Test: tests/test_cam_observer.py (scope pin, quarter-way quintic value, velocity carried across a new command).
+**c10 in-level camera on the observer (2026-10-30, b2 boot of the opening ride: "lerp those camera keyframes").** `level.c script_camera_set`: on c10 every absolute `camera_set` (the `insertion` shots 13:1 and 13:2, 400 ticks = 390 each) runs on OpenCE's observer like the a30 intro points, so the speed carries across the keyframe instead of the smootherstep stopping at every key. Cuts (0 ticks) stay cuts; `camera_control false` returns to the player's view at once, as OpenCE's director_script_camera(FALSE) forces it (no smoothing). The other maps keep the 2026-10-21 scope: lifting it for all maps is hers to decide. Host sampler: tests/scam_continuity_test.c (per tick: no step over 0.4 wu, 0.02 rad, 0.01 fov; the step carries over the key). Boot check: the c10 opening ride's camera glides through both keys without stopping.
 Boot checks: a30 intro smooth; x10 flyby smooth, then hard keyframes inside the Autumn; a10 cryo, x20, x30 and the a30 bridge cutscene as before 0d5df5d.
 
 # x30 last shots: the planet planes and the Covenant bolts (2026-10-22, boot pending)
@@ -1531,7 +1531,7 @@ Now: `build_cinematics.py` writes the three detonation effe tags into value[3..5
 collision once, caches the hit time by (object, start, BSP), and at that time hides the bolt at the hit point and queues the detonation effect for the struck material facing out of the surface.
 Not made: bolts striking objects (the lifepod; OpenCE tests those too), the bolt's light, damage. Tests: `tests/test_cutscene_x30.py`, `tests/cinematic_test.c velocity`.
 
-**Cutscene Chief tier (user ruling 2026-10-22).** At Balanced the cutscene Chief is Halo's medium (1134), high (1605) is Fidelity's and super high (1767) Xtreme's; the OpenCE pick (movie star
+**Cutscene Chief tier (2026-10-22).** At Balanced the cutscene Chief is Halo's medium (1134), high (1605) is Fidelity's and super high (1767) Xtreme's; the OpenCE pick (movie star
 highest, others by the `detail_cutoff_pixels` ladder) is capped at the OBJECT DETAIL setting (`model_tier.h model_tier_cinematic`). A Dreamcast vertex budget decision, not OpenCE: the Xbox draws
 the star at super high at any setting.
 

@@ -2,7 +2,7 @@
  * Existing secondary_motion.h solver is unchanged; admission/range gates are shared. Same paused clock,
  * cut/reset rules, SH4ZAM vectors. No SH4ZAM spring integrator exists: scalar Euler.
  * Five states per placement: old chest pair + hip pair + one head-driven scalar.
- * Pelvis pair: 0.8x frequency. Its WEIGHT with the AGE slider is the upper pair's, whole (her rule 2026-10-25: "keep it the same weight with the age slider"; the hips used
+ * Pelvis pair: 0.8x frequency. Its WEIGHT with the AGE slider is the upper pair's, whole (2026-10-25: "keep it the same weight with the age slider"; the hips used
  * to be 50 % of the gain, 115 % of the cap and 0 / 10 % of the fore-aft and side push, so a turn moved them at 15 % of the chest): body_tuning() below is the one place
  * AGE reaches the hips and the hair, and tests/cortana_motion_age_test.c holds it to that. Head scalar: stiff, damped,
  * outward only, at most 8% of the measured 0.02881 head height (0.4% was invisible).
@@ -321,7 +321,7 @@ static inline float body_soft_amount(const body_soft_t *s, unsigned groups) {
     return a;
 }
 
-/* F2 (her rule): a combat form's actor rolls the soft motion on (BODY_SOFT_ON_SHARE of them) or off, and a strength in
+/* F2: a combat form's actor rolls the soft motion on (BODY_SOFT_ON_SHARE of them) or off, and a strength in
  * BODY_SOFT_STRENGTH_LO .. HI x the tuning, from a per-actor seed (the spawn row, so a reloaded save rolls the same): no
  * rand(), no state. An integer hash (lowbias32); the low 16 bits pick on / off, the high 16 the strength. */
 #define BODY_SOFT_ON_SHARE 0.7f

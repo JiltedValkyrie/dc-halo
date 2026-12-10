@@ -70,7 +70,7 @@ void credits_draw_column(const credits_sink_t *sink, float t, float alpha) {
     s->rect(s->user, 0, 0, CREDITS_COLUMN_SOLID, 480, fade(MW_SCRIM, alpha));
     sink->gradient(s->user, CREDITS_COLUMN_SOLID, 0, 120, 480, fade(MW_SCRIM, alpha), fade(MW_SCRIM, 0.0f));
     s->text(s->user, MW_FONT_HEADER, CREDITS_COLUMN_X, 70, "CREDITS", fade(MW_HEAD, alpha), MW_HEADER_SCALE);
-    /* the bar under the header starts at the text's left edge, runs the column's width (about 300 px) and fades out to the right (her words, batch 9) */
+    /* the bar under the header starts at the text's left edge, runs the column's width (about 300 px) and fades out to the right (batch 9) */
     sink->gradient(s->user, CREDITS_COLUMN_X, 80, CREDITS_BAR_W, 3, fade(MW_ACCENT, alpha), fade(MW_ACCENT, 0.0f));
     for (unsigned i = 0; i < credits_line_count; i++) {
         const credits_line_t *l = &credits_lines[i];

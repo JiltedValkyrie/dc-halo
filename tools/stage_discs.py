@@ -8,7 +8,7 @@
   python tools/stage_discs.py --mp-stage [DEST] [--release]   the MULTIPLAYER-only single image (assets_build/disc_mp) or release disc 3 from the built MP maps
   python tools/stage_discs.py --add-mp FOLDER    F15.exec: the built MP maps into a staged campaign folder (the single image of both halves; then --marker both)
 
-Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R, the user's ruling 2026-10-28 (mkdcdisc's own warning stays at 80 minutes, 360,000 sectors,
+Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R, 2026-10-28 (mkdcdisc's own warning stays at 80 minutes, 360,000 sectors,
 third_party/mkdcdisc/src/disc_layout.hpp CD_80MIN_SECTORS) and the release keeps 3 % of the 800 MB disc free (DISC_LIMIT, 392,850 sectors). DEST/disc1 and DEST/disc2 each get:
   - the map folders of that disc (src/map.c / build_map.MAPS: a10 a30 a50 b30 b40 = 1, c10 c20 c40 d20 d40 = 2; never moved between discs);
   - the root files of SRC (the menu: fonts, sounds, title music.dat, scene, logo; credits_art.pak; story_art.pak (OUTPOST story pictures); gallery.pak + its shadow proxies, which the campaign's
@@ -41,7 +41,7 @@ import release_gate  # noqa: E402  (standard library only: NUMBERED, the name th
 # "CD-R fit"): with every root file on both, disc 1 is 450,000 sectors and disc 2 364,000. Only songs are split, and every reader of them probes the file:
 #   audio.c tracks[] (track_present: MORE > MUSIC and the viewer list fewer songs), main.c dg_present (DISCOGRAPHY lists fewer tracks, an album with none is hidden),
 #   outpost_music.h (a page whose song is missing plays the title theme), outpost_intro.h (the OUTPOST opening plays on without the Halo 2 theme),
-#   level.c credits_music_path (credits.dcm is on EVERY disc since her order 2026-11-27, "credits consistent, not separate": 15,083 sectors on disc 1 and disc 3, disc 2 had it).
+# level.c credits_music_path (credits.dcm is on EVERY disc since 2026-11-27, "credits consistent, not separate": 15,083 sectors on disc 1 and disc 3, disc 2 had it).
 # UNDER COVER OF NIGHT stays on disc 1: it is the song of most OUTPOST pages (outpost_music.h), and OUTPOST's first contracts are disc 1 maps.
 # Never split: gallery.pak + gallery_shadow_proxy.pak (level.c reads gallery.pak outside the viewer: SETTINGS > MASTER CHIEF = HALO 2 in the campaign, the
 # OUTPOST / FIREFIGHT bodies), gallery_h2sky.bin (1.5 MB), credits_art.pak, story_art.pak, and the menu's boot files (fonts, sounds, music.dat, scene, logo).
@@ -53,7 +53,7 @@ ROOT_ONE_DISC = {
     "gallery_opening.dcm": 2, "gallery_long.dcm": 2, "gallery_ending.dcm": 2, "gallery_h2theme.dcm": 2,
     "dce_outpost_opening.dcm": 0, "dce_outpost_endtheme.dcm": 0,   # A ROOM WITH A DOOR, THE LONG WATCH: both discs (8,529 + 9,821 sectors each)
     "dce_*.dcm": 2,          # the DISCOGRAPHY songs (tools/import-discography.py, outpost_music.py), whatever their number
-    "credits.dcm": 0,   # every disc (her order 2026-11-27: the roll plays the same song on the campaign discs and on the MULTIPLAYER disc; +15,083 sectors on disc 1 and 3)
+    "credits.dcm": 0,   # every disc (2026-11-27: the roll plays the same song on the campaign discs and on the MULTIPLAYER disc; +15,083 sectors on disc 1 and 3)
 }
 # Root FOLDERS that go to both discs whole (any other root folder is a map's and goes with its map): FIREFIGHT's fight music (tools/assets/outpost_music.py, level.c FF_MUSIC_DIR).
 ROOT_DIRS = ("ffmusic",)
@@ -63,7 +63,7 @@ SECTOR = 2048
 CD_80MIN_SECTORS = 360_000                  # disc_layout.hpp: the warning "It will not burn to standard media"
 CD_74MIN_SECTORS = 333_000                  # disc_layout.cpp estimate_padding_sectors: a smaller disc is padded up to this
 CD_90MIN_SECTORS = 405_000                  # a 90-minute (800 MB class) CD-R: 90 * 60 * 75 sectors; mkdcdisc still prints its 80-minute warning past 360,000
-CDR_SECTORS = CD_90MIN_SECTORS              # the user's ruling 2026-10-28: the release discs require 800 MB CD-Rs (Dreamcast-Talk reports they work); was the 80-minute disc
+CDR_SECTORS = CD_90MIN_SECTORS              # 2026-10-28: the release discs require 800 MB CD-Rs (Dreamcast-Talk reports they work); was the 80-minute disc
 DISC_LIMIT = CDR_SECTORS * 97 // 100        # the release keeps 3 % free: 392,850 sectors
 SESSION1 = 4500 + 6750 + 150 + 300          # the audio session: lead-in, first lead-out, pregap, the 4 s silence track
 SESSION2 = 4500 + 2250 + 150 + 2            # the data session: lead-in, lead-out, pregap, postgap; the ISO comes on top
@@ -203,7 +203,7 @@ CONTENTS = {"campaign": 1, "multiplayer": 2, "both": 3}   # src/disc_swap.h DISC
 MARKER = "image.bin"
 MARKER_MAGIC = b"DCEIMG"
 # The MULTIPLAYER-only SINGLE image leaves out what only the campaign half reads (Lead 2026-11-03 call 4 and 5): OUTPOST's opening and end theme, OUTPOST's
-# story pictures. The CREDITS roll's music and pictures stay (her order 2026-11-27: the roll is the same on every image, +30.9 MB here). Release disc 3 keeps today's root set (root_on_disc).
+# story pictures. The CREDITS roll's music and pictures stay (2026-11-27: the roll is the same on every image, +30.9 MB here). Release disc 3 keeps today's root set (root_on_disc).
 MP_SINGLE_DROP = ("dce_outpost_opening.dcm", "dce_outpost_endtheme.dcm", "story_art.pak")
 MP_SINGLE = ROOT / "assets_build" / "disc_mp"   # the MULTIPLAYER-only single image's stage (the campaign's is assets_build/disc, release discs assets_build/discs)
 RECYCLE = "move {path} to the Recycle Bin (the build never deletes or overwrites a staged folder), then build again"
@@ -270,7 +270,7 @@ def mp_root_files(single, build=None):
     for name in ("gallery.pak", "gallery_shadow_proxy.pak"):
         if (gallery / name).is_file():
             got[name] = gallery / name
-    for f in (build / "story_art.pak", build / build_map.CREDITS_MAP / "credits_art.pak", build / build_map.CREDITS_MAP / "audio" / "credits.dcm"):   # the roll is the same on every disc (her order 2026-11-27)
+    for f in (build / "story_art.pak", build / build_map.CREDITS_MAP / "credits_art.pak", build / build_map.CREDITS_MAP / "audio" / "credits.dcm"):   # the roll is the same on every disc (2026-11-27)
         if f.is_file():
             got[f.name] = f
     keep = (lambda n: n not in MP_SINGLE_DROP) if single else (lambda n: root_on_disc(n, mp_maps.DISC_MP))
@@ -318,7 +318,7 @@ def add_mp(folder, build=None):
 
 def native_content(folder):
     """#424: a console joins a PC host only when each stock MP map carries opence_content.bin, opence_source.bin and pvp_manifest.bin (src/net/opence_content_kos.c);
-    they derive from the user's own retail map (HALO_XISO), never on the disc itself. The build writes them here, once, right after the MP maps are staged (--add-mp
+    they derive from the maintainer's own retail map (HALO_XISO), never on the disc itself. The build writes them here, once, right after the MP maps are staged (--add-mp
     and --mp-stage, so the full and the MP-only image both get them) and refuses, ValueError, a stage in which one is still missing."""
     sys.path.insert(0, str(ROOT))
     from tools.net import stage_native_content

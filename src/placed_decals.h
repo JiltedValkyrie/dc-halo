@@ -3,7 +3,7 @@
  *
  * Halo: DCE DEPARTURE (docs/plans/FEATURE_GAPS.md F-DECALS-379). OpenCE makes a map's decals per structure cluster while the cluster is in the combined PVS and deletes them when
  * it leaves it (structures/structure_runtime_decals.c:150-240, decal_new permanent, MAXIMUM_DECALS_PER_MAP 2048) and clips each to the BSP surfaces it covers (decals.c decal_new).
- * Constraint: SH-4 vertex budget and VRAM (her logs show 373-650 KB free after a load). Adaptation: a table of at most PD_MAX_ROWS rows; each frame the nearest PD_DRAW_CAP within
+ * Constraint: SH-4 vertex budget and VRAM (hardware logs show 373-650 KB free after a load). Adaptation: a table of at most PD_MAX_ROWS rows; each frame the nearest PD_DRAW_CAP within
  * PD_FADE_WU of the camera (and in front of it, within PD_DZ_WU of its height: the scenario block has no BSP index) are drawn as one flat quad, fading over the last PD_FADE_BAND_WU.
  * Remaining difference: a decal farther out or over the cap is not drawn, a decal over a step is one plane, at most PD_MAX_TEX sign textures. */
 #ifndef PLACED_DECALS_H

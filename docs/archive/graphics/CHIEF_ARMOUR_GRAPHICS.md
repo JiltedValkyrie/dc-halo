@@ -1,8 +1,8 @@
 # Chief armour: graphics (Dreamcast budget) recommendation
 
-Written for: the lead (to present to her), dc-halo-parity (Xbox fidelity authority, will argue it), her pick.
+Written for: the lead (to present to her), dc-halo-parity (Xbox fidelity authority, will argue it), .
 Author: dc-halo-graphics, 2026-10-30. Written BEFORE reading parity's analysis, from the tags, the OpenCE source and the port's own docs/measurements.
-Status: RECOMMENDATION ONLY. No code, no bake, no image. Her pick first.
+Status: RECOMMENDATION ONLY. No code, no bake, no image. chosen first.
 
 ## 1. What the tags and OpenCE say (confirmed)
 
@@ -38,7 +38,7 @@ D. REMOVE the armour reflection entirely (keep the visor): the Xbox armour is mo
 ## 5. Recommendation (budget side)
 
 1. Gameplay: option B (bake) for the armour, the visor keeps its own pass (it is small: 104 triangles, tessellated at Balanced and up). The glassy matcap on the Chief armour goes (BASIC / MEDIUM armour reflections become the baked sheen: no pass at all). It removes the streaks and the reflective black spots by construction.
-2. Cutscenes: option B too; option C only as a later add-on if she wants the view-dependent glint in cutscenes (cutscene pools are empty: 175 KB and one pass are affordable there).
+2. Cutscenes: option B too; option C only as a later add-on if maintainers wants the view-dependent glint in cutscenes (cutscene pools are empty: 175 KB and one pass are affordable there).
 3. Damage / scuffs (her "missing armour damage"): the detail map is scale 10 over the uv, masked by RED (double biased multiply around 0.5, so near neutral): a bake into a 512 texture would need the detail at 2560 px across the map: the baked result keeps only the low frequencies (a faint mottling), not the scuffs. A bump bake (her key light L (0.55, -0.45, 0.70), strength 1.0, existing tool) of the DETAIL map on top of the mask gives a visible mottling at no cost; true high-frequency scuffs need a runtime detail pass (the existing ARMOUR DETAIL pass, extended to accept the mask per texel = the same cost problem as C). Recommendation: bake the low frequencies now, keep ARMOUR DETAIL pass as it is.
 4. Diffuse tone ("darker forest green"): the colour is base x change colour (the armour colour, the player's) x lighting: check the lighting term, not the texture (the port's ambient 0.45 + 0.55 lit floor vs OpenCE's lightmap tint): parity to measure from the shots.
 
@@ -53,10 +53,10 @@ D. REMOVE the armour reflection entirely (keep the visor): the Xbox armour is mo
 - Do the Xbox shots show view-dependent glints on the armour, or only a fixed sparse sheen? (decides B vs C)
 - What is the Xbox armour's overall diffuse brightness vs ours (lighting model)?
 
-## Option C in every baked scene (2026-10-30, her b6 boot; FEATURE_GAPS F73)
+## Option C in every baked scene (2026-10-30, b6 boot; FEATURE_GAPS F73)
 
 The per pixel mask pass (option C) was gated on the scene setting the hs model tint op, so the a10 x10 / x20 / x30 and a30 bridge scenes (no tint op) had only the baked, camera-independent reflection and no glint that moves with the camera. It now runs in every baked scene at (the reflection tint alpha - 0.5): the scene's tint when it sets one, else the object's own lighting sample (a10 x20 0.95, x10 cryo 0.79, x30 0.99; a30 bridge 0.5 = nothing beyond the bake). Gameplay is unchanged (baked only).
 
-## The visor shares the armour's map (2026-10-30, her b6 x20 shot; FEATURE_GAPS F75)
+## The visor shares the armour's map (2026-10-30, b6 x20 shot; FEATURE_GAPS F75)
 
 The visor shader uses the same base map and multipurpose map as the armour, so the baked reflection (cube mean x 0.5 x RED) also lifted the visor's own dark texels (about 10 to 45) and the visor turned pale lemon instead of amber. convert_bitmaps.apply_reflection now leaves the visor parts' uv triangles (plus one texel) out of the bake; the armour bake is unchanged. Needs a bitmaps rebake of the maps that carry the Chief.

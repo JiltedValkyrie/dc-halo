@@ -1,4 +1,4 @@
-/* #410 (her report 2026-11-15, FIREFIGHT contract 4 THE CLIFFSIDE: "her squad doesn't take the ramps up to her, they run straight at the wall below"): the way over a contract piece's
+/* #410 (hardware report 2026-11-15, FIREFIGHT contract 4 THE CLIFFSIDE: "her squad doesn't take the ramps up to her, they run straight at the wall below"): the way over a contract piece's
  * floor. Pure and portable (no KOS), host tested by tests/firefight_nav_test.c (tests/test_firefight_nav.py).
  *
  * Halo: DCE DEPARTURE. OpenCE paths an actor over the sbsp pathfinding surfaces and their edges (ai/path.c path_state_traverse, build_path_edges_for_surface;

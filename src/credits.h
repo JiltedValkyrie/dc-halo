@@ -1,6 +1,5 @@
 /* The credits after the last campaign map. OpenCE main.c:1934 main_roll_credits (past the last level, main_won_map_private) loads the main menu and plays the
- * Bink movie bink/credits.bik (attract_mode.c:222 game_end_credits_start, skippable), then the main menu is back. DREAMCAST ADAPTATION (the user's ruling
- * 2026-10-22: no full-motion video, disc space): the movie is recreated in engine with the HUD font: the port's own credits first, then the movie's text roll
+ * Bink movie bink/credits.bik (attract_mode.c:222 game_end_credits_start, skippable), then the main menu is back. DREAMCAST ADAPTATION ( * 2026-10-22: no full-motion video, disc space): the movie is recreated in engine with the HUD font: the port's own credits first, then the movie's text roll
  * over a drawn background (letterbox, the left rule, the ring emblem, the streak), the starfield with the blue star, a white flash and the Bungie logo, timed
  * as the movie (measured from its frames: text 2.55 s .. 151 s, stars 157 s, flash 165 s, logo 167 s, end 175 s). Its music is the movie's own audio track
  * (<map>/audio/credits.dcm, DCM1 PCM like the title music), silent when the file is missing. With /cd/credits_art.pak (credits_art.h) the background is the picture

@@ -10,7 +10,7 @@ appends an actor, to assets_build/<map>:
                    the ball's own UVs map onto it, the detail layer is dropped (no detail map, not eligible)
   tagindex.bin   + one `mode` row `weapons\\ball\\ball` (the runtime finds the model by named_tag("edom", name))
   models.json   + a row (the editor and the converters see the model)
-#214 (her b5 boot: the skulls wore the floor beside them and she could not see them): the ball wears its OWN base map again, the retail Oddball skull texture (shader
+#214 (b5 boot: the skulls wore the floor beside them and she could not see them): the ball wears its OWN base map again, the retail Oddball skull texture (shader
 `weapons\\ball\\shaders\\bone`, bitmap `weapons\\ball\\bitmaps\\gameball_l00`, 512 x 512 DXT1 in the Xbox map) boxed down to 32 x 32 RGB565, twiddled, with its mip chain: a new
 bitmap row in bitmaps.pak / bitmaps.json / tagindex.bin per map (2,736 B on the disc, RAM and VRAM; 0 runtime code: the DCMD shader just points at the new tag).
 `--floor-texture` keeps the older look (the surface beside the place, skull_model_textures.json, 0 KB VRAM). An older build's first own row `gameball_skull` is taken out again.
@@ -18,7 +18,7 @@ It is idempotent: its own row is found by name, reused (same tag number) and rep
 runs AFTER custom-models / preferred-models (build_map.py order) and any rebake of tags / models / bitmaps / custom-models runs it again.
 Cost per map: the DCMD about 11.5 KB RAM / disc, plus the own map 2,736 B (RAM + VRAM + disc) unless --floor-texture (the numbers are in skull_model.json).
 
-#331 (her b7: the held skull should use the oddball arm set, idle / walk / melee): the ball's FIRST PERSON graph `weapons\\ball\\fp\\fp` (OpenCE: the ball is a weapon whose first person
+#331 (b7: the held skull should use the oddball arm set, idle / walk / melee): the ball's FIRST PERSON graph `weapons\\ball\\fp\\fp` (OpenCE: the ball is a weapon whose first person
 animations pose the Chief's hands and the ball, 38 nodes = the hands' 37 + `frame skull`) is baked into the same maps' anims.pak, three rows (keys below), clips first-person idle,
 melee, moving, overlays and ready (the 83 frame `posing` clip is left out: 14.6 KB, never played). The runtime (level.c viewmodel_init, Senior) makes the held pair from them:
   GRAPH_KEY | BALL_FP_ANTR_KEY   'DCN2' of the five clips (the graph's own node list)
@@ -43,7 +43,7 @@ MODEL_NAME = "weapons\\ball\\ball"
 OLD_BITMAP_NAME = "weapons\\ball\\bitmaps\\gameball_skull"   # the own 32 x 32 map of the first version: taken out again
 TEXTURES = Path(__file__).with_name("skull_model_textures.json")   # map -> the name of the resident bitmap its skull wears
 OWN_BITMAP_NAME = "weapons\\ball\\bitmaps\\gameball_l00"   # the retail name of the ball's base map: the new row's name
-OWN_SIDE = 32   # texels a side; 32 x 32 PAL8, no mips: 1,024 B palette + 1,024 B texels = 2,048 B on disc, 1,024 B of VRAM (her pick 2026-11-24, #474)
+OWN_SIDE = 32   # texels a side; 32 x 32 PAL8, no mips: 1,024 B palette + 1,024 B texels = 2,048 B on disc, 1,024 B of VRAM (2026-11-24, #474)
 PAL8_HEAD = 1024   # convert_bitmaps.PAL8_HEAD, level.c TEX_PAL8_HEAD: 256 ARGB8888 palette entries
 F_TWIDDLE, F_PAL0 = 1, 16   # pak flags: twiddled; src/level.c TEX_F_PAL0: the PAL8 palette goes to bank 0 (entries 0..255), not the volume light's bank 3. Nothing else writes entries 0..255 in a level
 SOURCE_MAP = "bloodgulch"

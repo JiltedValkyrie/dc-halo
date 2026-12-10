@@ -5,43 +5,43 @@
 #include "theatre.h"
 #include "video_grade.h"   /* VIDEO BRIGHTNESS / CONTRAST: the step range (plain header) */
 
-#define VERSION 45   /* v45 (#516, her order 2026-12-07): TAP / HOLD. A binding's 16 bit id may carry BIND_HOLD (bit 15, controls.h): the HOLD of that pad button. No byte grows. CLASSIC and SOUTHPAW take the new default maps (a save before v45 loses its remaps of those two; the other schemes keep theirs). An older build refuses a v45 save.
-                      * v44 (her spec 2026-11-20): FIDELITY is a preset again (active: Performance, Balanced, Fidelity); EFFECTS NORMAL MAPS and DIFFRACTION in byte 363 bits 4-5; SH4DER EYE, SH4FTS and BOX at OFF (hidden defaults). Every save before it is dropped: SETTINGS_GENERATION 3 (settings.h), so the defaults load and only the unlocks, RECORDINGS and the MULTIPLAYER name carry over. An older build refuses a v44 save.
-                      * v43 (her picks 2026-11-02, F-PRESETS-V43): new presets (menu.c video_presets; the v42 rows are v42_presets), DRAW DISTANCE value DYNAMIC (byte 304 = 102; 101 is now
+#define VERSION 45   /* v45 (#516, 2026-12-07): TAP / HOLD. A binding's 16 bit id may carry BIND_HOLD (bit 15, controls.h): the HOLD of that pad button. No byte grows. CLASSIC and SOUTHPAW take the new default maps (a save before v45 loses its remaps of those two; the other schemes keep theirs). An older build refuses a v45 save.
+                      * v44 (2026-11-20): FIDELITY is a preset again (active: Performance, Balanced, Fidelity); EFFECTS NORMAL MAPS and DIFFRACTION in byte 363 bits 4-5; SH4DER EYE, SH4FTS and BOX at OFF (hidden defaults). Every save before it is dropped: SETTINGS_GENERATION 3 (settings.h), so the defaults load and only the unlocks, RECORDINGS and the MULTIPLAYER name carry over. An older build refuses a v44 save.
+                      * v43 (2026-11-02, F-PRESETS-V43): new presets (menu.c video_presets; the v42 rows are v42_presets), DRAW DISTANCE value DYNAMIC (byte 304 = 102; 101 is now
                       * DYNAMIC (STRONG), the v39-42 DYNAMIC), OBJECT DETAIL value 5 = DYNAMIC (0 is now DYNAMIC (STRONG)), WATER RIPPLES a QUALITY knob, byte 327 bit 2 the
                       * EXPERIENCE question. A v42 (or older) save that is exactly a v42 preset (WATER RIPPLES not compared) takes the v43 preset, its WATER RIPPLES and, when the lens was
                       * the preset's, its FOV; any other mix keeps every value (old DYNAMIC values read STRONG, what they did). AGE is the default 30 again (2026-11-04): a saved AGE is read as saved, none is changed on load. Older saves count the
                       * EXPERIENCE question as answered. An older build refuses a v43 save.
                       * v42 (F-THEME-DOSSIER, 2026-11-02): byte 327 bit 0 theme, bit 1 theme asked; read by version, a v41 test save has GRASS there. Below v42: FEET FIRST, no question.
-                      * v41 (user 2026-11-01): WATER RIPPLES in byte 326 (the blob grows to 327 bytes, 329 in the SHADERS_TEST image with GRASS and SNOW; still one VMU block); an older save loads OFF. An older build refuses a v41 save.
-                      * v40 (user 2026-10-29): FAR PROPS ON once. Bytes unchanged. A v39 save held FAR PROPS (byte 319 bit 1) when every preset had it OFF, so a save of v39 or older
+                      * v41 (2026-11-01): WATER RIPPLES in byte 326 (the blob grows to 327 bytes, 329 in the SHADERS_TEST image with GRASS and SNOW; still one VMU block); an older save loads OFF. An older build refuses a v41 save.
+                      * v40 (2026-10-29): FAR PROPS ON once. Bytes unchanged. A v39 save held FAR PROPS (byte 319 bit 1) when every preset had it OFF, so a save of v39 or older
                       * loads with FAR PROPS ON (the default, all four presets) and every other option kept; set before the "was this save a preset" steps, so a v39 preset save stays
                       * that preset. Only a v40 save's bit is read (settings_unpack). An older build refuses a v40 save (newer version) and keeps its defaults.
-                      * v39 (user 2026-10-28): DRAW DISTANCE value DYNAMIC (byte 304 = 101; see draw_byte), the Balanced, Fidelity and Xtreme presets use it. Bytes unchanged. A save of v38 or older that is exactly Balanced, Fidelity or Xtreme with 90% takes DYNAMIC (settings_unpack); any other 90% is a choice and stays. An older build reads 101 as past the last step and clamps it to 100%.
-                      * Also v39 (user 2026-10-28): OBJECT DETAIL (byte 305) gains DYNAMIC as value 0 (menu.h VIDEO_OBJECT_*: the Balanced tier + level.c FRAME FAR); LOW / MEDIUM / HIGH /
+                      * v39 (2026-10-28): DRAW DISTANCE value DYNAMIC (byte 304 = 101; see draw_byte), the Balanced, Fidelity and Xtreme presets use it. Bytes unchanged. A save of v38 or older that is exactly Balanced, Fidelity or Xtreme with 90% takes DYNAMIC (settings_unpack); any other 90% is a choice and stays. An older build reads 101 as past the last step and clamps it to 100%.
+                      * Also v39 (2026-10-28): OBJECT DETAIL (byte 305) gains DYNAMIC as value 0 (menu.h VIDEO_OBJECT_*: the Balanced tier + level.c FRAME FAR); LOW / MEDIUM / HIGH /
                       * SUPER HIGH move from 0..3 to 1..4. settings_unpack reads a v38-or-older byte N as N + 1 before every older step (those steps and the v9 table compare new values),
                       * saved_preset_match reads an explicit MEDIUM as the Balanced preset's DYNAMIC, and once: a save that is exactly the old Balanced preset takes DYNAMIC; any hand-picked
                       * value keeps its meaning (old N -> N + 1). CUTSCENE DETAIL keeps the tiers 0..3.
                       * (2026-10-25, no version step, bytes unchanged: the OBJECT SHADOWS menu lost CALIBUR (LOW) and the WORLD SERIES (LOW) / (HIGH) values; a saved 5, 6, 7 reads CALIBUR (13, the former CALIBUR (HIGH)) and 11, 14 read WORLD SERIES (12, the former COLOUR) through menu.c video_shadow_kept, which menu_sanitize applies on every load, so no save can hold a removed value and an older build reads the stored byte as the value it always was.)
                       * (2026-10-23, no version step: a save whose CLASSIC map is still exactly the old default, face buttons looking and the D-pad the action diamond, loads the swapped default; a remapped one is kept, see settings_unpack.)
-                      * v38 (user 2026-10-22; v36 was reserved for it, 47's Balanced took v37): AGE 0..99 (0 = OFF) in its own byte 320 (the blob grows from 320 to 321 bytes: a VMU file is 512 byte
+                      * v38 (2026-10-22; v36 was reserved for it, 47's Balanced took v37): AGE 0..99 (0 = OFF) in its own byte 320 (the blob grows from 320 to 321 bytes: a VMU file is 512 byte
                       * blocks, so it stays one block); it replaces v35's CHEST MOTION OFF / NORMAL / HIGH (bits 1-2 of byte 319): v35-37 OFF -> 0, NORMAL -> 30 (the default), HIGH -> 99;
                       * a v30-34 ON -> 30, OFF -> 0; older saves 30. Bits 1-2 of byte 319 are no longer written.
-                      * v37 (user 2026-10-22): BALANCED = OBJECT DISTANCE 16 wu (was 24), OBJECT SHADOWS FAIRY (was FOGGY HILL), REFLECTION DISTANCE 12 wu (was 24); every other knob unchanged.
+                      * v37 (2026-10-22): BALANCED = OBJECT DISTANCE 16 wu (was 24), OBJECT SHADOWS FAIRY (was FOGGY HILL), REFLECTION DISTANCE 12 wu (was 24); every other knob unchanged.
                       * A save that is EXACTLY the old Balanced (all three old values, every other QUALITY knob equal) loads as the new Balanced; any other mix keeps its values (reads CUSTOM
                       * as before). Bytes unchanged. (v38 is the AGE byte.)
-                      * v35 (user 2026-10-22): CHEST MOTION OFF / NORMAL / HIGH in bits 1-2 of byte 319 (ARMOUR DETAIL bit 0, FRAME RATE bit 7); a v30-34 ON
+                      * v35 (2026-10-22): CHEST MOTION OFF / NORMAL / HIGH in bits 1-2 of byte 319 (ARMOUR DETAIL bit 0, FRAME RATE bit 7); a v30-34 ON
                       * (bit 1) reads HIGH, OFF reads OFF; before v30 HIGH (not a QUALITY knob: no preset changes).
-                      * v34 (user 2026-10-22): FRAME RATE, bit 7 of byte 319 (0 = 30 CAP, 1 = UNCAPPED); every older save has the bit clear and loads as 30 CAP, which is also what an older build
+                      * v34 (2026-10-22): FRAME RATE, bit 7 of byte 319 (0 = 30 CAP, 1 = UNCAPPED); every older save has the bit clear and loads as 30 CAP, which is also what an older build
                       * should read: the default is the 30 CAP for everyone (the game was free-running before, vblank-limited to 60), no migration step. (v33 was set aside for the chest motion rows, which landed as v35.)
-                      * v32 (user 2026-10-22): SCREEN SHAPE in byte 11 (VIDEO_SHAPE_*: 0 4:3, 1 16:10, 2 16:9; before it 0 off, 1 on): an older save with the byte set loads as 16:9, a clear byte as 4:3. Byte 12 may now
+                      * v32 (2026-10-22): SCREEN SHAPE in byte 11 (VIDEO_SHAPE_*: 0 4:3, 1 16:10, 2 16:9; before it 0 off, 1 on): an older save with the byte set loads as 16:9, a clear byte as 4:3. Byte 12 may now
                       * hold 2 = EXPERIMENTAL 768x480 (VIDEO_RES_WIDE; menu_sanitize turns 2X anti-aliasing off and 4:3 into 16:10 with it).
-                      * v31 (user 2026-10-22): OBJECT SHADOWS renamed (ITALIAN, FAIRY, HEDGEHOG (LOW) / (MED) / (HIGH), FOGGY HILL, WORLD SERIES); 4 / 8 blobs and
+                      * v31 (2026-10-22): OBJECT SHADOWS renamed (ITALIAN, FAIRY, HEDGEHOG (LOW) / (MED) / (HIGH), FOGGY HILL, WORLD SERIES); 4 / 8 blobs and
                       * 16 + SOFT / FULL LIMBS deprecated (menu.h video_shadow_kept: ITALIAN / FOGGY HILL); Performance FOGGY HILL (was 16 + SOFT LIMBS: old_preset_values); bytes unchanged.
-                      * v30 (user 2026-10-22): CHEST MOTION, bit 1 of byte 319 (ARMOUR DETAIL's byte: bit 0); a v19-29 save has the bit clear and reads ON (the option is not a QUALITY knob: no preset
-                      * changes). v29 (user 2026-10-21): OBJECT SHADOWS Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS (were 16 + SOFT LIMBS,
+                      * v30 (2026-10-22): CHEST MOTION, bit 1 of byte 319 (ARMOUR DETAIL's byte: bit 0); a v19-29 save has the bit clear and reads ON (the option is not a QUALITY knob: no preset
+                      * changes). v29 (2026-10-21): OBJECT SHADOWS Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS (were 16 + SOFT LIMBS,
                       * 8 VOLUME, 16 VOLUME; old_preset_values, shadows28); bytes unchanged.
-                      * v28 (user 2026-10-21): Balanced = draw 40%, detail 16 wu, bump 3 wu, objects 24 wu, 16 + SOFT LIMBS, reflections 24 wu, FULL ARMOUR
+                      * v28 (2026-10-21): Balanced = draw 40%, detail 16 wu, bump 3 wu, objects 24 wu, 16 + SOFT LIMBS, reflections 24 wu, FULL ARMOUR
                       * (was 60% / 6 / 6 / 36 / 8 blobs / 9 / FINE VISOR: old_preset_values); bytes unchanged.
                       * v27: DRAW DISTANCE 30-100% (byte 304 the percent, as before, now from 30); presets 50 / 60 / 75 / 90% (were 60 / 80 / 100 / 100: old_preset_values).
                       * v26: OBJECT LIGHTING value 3 = ROOM + ALL LAMPS (LIGHTS_FULL, the Xtreme preset's; a v22-25 Xtreme save stored LIGHTS, bytes unchanged;
@@ -92,7 +92,7 @@ static const video_preset_t v42_presets[VIDEO_PRESETS] = {
 static inline int v42_preset_fov(int preset) { return preset < 2 ? 60 : 70; }
 static int migrate_v42;   /* settings_unpack: the save is older than v43 */
 #define SETTINGS_LIGHTING_CHOSEN 0x80u   /* bit 7 of the lighting byte (VIDEO_MORE_AT + 11): written by this build, the value is the player's */
-static int lighting_marked;   /* #437 (her order 2026-11-18: OBJECT LIGHTING is a row again): the saved lighting byte carries bit 7 when it was written by this build; a save without it holds the preset's value, as the saves of the no row days did (video_lighting_from_preset) */
+static int lighting_marked;   /* #437 (2026-11-18: OBJECT LIGHTING is a row again): the saved lighting byte carries bit 7 when it was written by this build; a save without it holds the preset's value, as the saves of the no row days did (video_lighting_from_preset) */
 
 /* Preset p's v42 values read as its v43 ones (the fields v43 moved); WATER RIPPLES becomes the wildcard (no preset held it before v43) */
 static void v43_values(video_t *w, int p) {
@@ -174,7 +174,7 @@ static void old_preset_values(video_t *w, int p, int version) {
     if (p == VIDEO_PRESET_PERFORMANCE && w->draw_distance == VIDEO_DRAW_INDEX(50)) w->draw_distance = video_presets[p].draw_distance;
     /* v20: Fidelity and Xtreme stored OBJECT SHADOWS 3 (16), now 16 CAST (Xtreme 16 VOLUME since v23) */
     if (version < 20 && w->object_shadows == 3 && shadows28[p] >= VIDEO_SHADOW_CAST) w->object_shadows = shadows28[p];
-    /* v25 (user 2026-10-21: every preset from the cheapest value up): each changed preset value, read as the preset's */
+    /* v25 (2026-10-21: every preset from the cheapest value up): each changed preset value, read as the preset's */
     if (version < 25 && p == VIDEO_PRESET_PERFORMANCE) {
         if (w->anti_aliasing == VIDEO_AA_2X) w->anti_aliasing = video_presets[p].anti_aliasing;
         if (w->detail_distance == 2) w->detail_distance = video_presets[p].detail_distance;
@@ -200,10 +200,10 @@ static void old_preset_values(video_t *w, int p, int version) {
     if (version < 22 && w->object_lighting == VIDEO_LIGHTING_LIGHTMAP && video_presets[p].object_lighting >= VIDEO_LIGHTING_LIGHTS) w->object_lighting = video_presets[p].object_lighting;
     /* v26: Xtreme stored OBJECT LIGHTING LIGHTS (ROOM + LAMPS), now LIGHTS_FULL (ROOM + ALL LAMPS) */
     if (version < 26 && w->object_lighting == VIDEO_LIGHTING_LIGHTS && video_presets[p].object_lighting == VIDEO_LIGHTING_LIGHTS_FULL) w->object_lighting = VIDEO_LIGHTING_LIGHTS_FULL;
-    /* v27 (user 2026-10-21): DRAW DISTANCE Performance 60 -> 50%, Balanced 80 -> 60%, Fidelity 100 -> 75%, Xtreme 100 -> 90% */
+    /* v27 (2026-10-21): DRAW DISTANCE Performance 60 -> 50%, Balanced 80 -> 60%, Fidelity 100 -> 75%, Xtreme 100 -> 90% */
     static const uint8_t old_draw_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 };
     if (version < 27 && w->draw_distance == VIDEO_DRAW_INDEX(old_draw_pct[p])) w->draw_distance = video_presets[p].draw_distance;
-    /* v28 (user 2026-10-21, their framerate picks): Balanced 60% / 6 wu detail / 6 wu bump / 36 wu objects / 8 blobs / 9 wu reflections / FINE VISOR */
+    /* v28 (2026-10-21, their framerate picks): Balanced 60% / 6 wu detail / 6 wu bump / 36 wu objects / 8 blobs / 9 wu reflections / FINE VISOR */
     if (version < 28 && p == VIDEO_PRESET_DEFAULT) {
         const video_preset_t *q = &video_presets[p];
         if (w->draw_distance == VIDEO_DRAW_INDEX(60) || (version < 27 && w->draw_distance == VIDEO_DRAW_INDEX(80))) w->draw_distance = q->draw_distance;
@@ -214,10 +214,10 @@ static void old_preset_values(video_t *w, int p, int version) {
         if (w->reflection_distance == 1 || (version < 25 && w->reflection_distance == 0)) w->reflection_distance = q->reflection_distance;
         if (w->reflection_armour == VIDEO_REFL_MEDIUM) w->reflection_armour = q->reflection_armour;
     }
-    /* v29 (user 2026-10-21): every preset takes the soft limb shadows: Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS
+    /* v29 (2026-10-21): every preset takes the soft limb shadows: Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS
      * (was 16 + SOFT LIMBS, 8 VOLUME, 16 VOLUME). Every line above reads an old preset value as its v28 value (shadows28), this one on to the current. */
     if (version < 29 && w->object_shadows == shadows28[p]) w->object_shadows = video_presets[p].object_shadows;
-    /* v31 (user 2026-10-22): Performance stored 16 + SOFT LIMBS (v29-30, and the line above for older saves), now FOGGY HILL */
+    /* v31 (2026-10-22): Performance stored 16 + SOFT LIMBS (v29-30, and the line above for older saves), now FOGGY HILL */
     if (version < 31 && p == VIDEO_PRESET_PERFORMANCE && w->object_shadows == VIDEO_SHADOW_SOFT) w->object_shadows = video_presets[p].object_shadows;
 }
 
@@ -284,7 +284,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->mp_crossplay & MENU_XPLAY_SAVED));   /* bit 3: the old MIP BIAS 1.00 (now written 0, read once for a save without byte 370: TEXTURE FILTER); bits 4, 5: UI-13 PC CROSSPLAY, bit 6 LAN XBOX (both ELFs keep them); bit 7: RETIRED (was SKULLS > GRUNT BIRTHDAY PARTY, #33; the skull is a profile skull now: written 0, ignored on read, no version step) */
     for (int i = 0; i < 4; i++) out[330 + i] = (uint8_t)(m->played >> (8 * i));
     memcpy(out + 335, m->mp_name, MENU_MP_NAME_LEN);   /* UI-09 NAME, 8 B, 0 ends it; the campaign ELF writes it too */
-    out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.hud_size & 3) << 4 | (m->heartbeat ? 0 : 0x80));   /* bit 6: RETIRED (#276 AUTO FLASHLIGHT, removed 2026-11-11: written 0, ignored on read) */   /* HUD SIZE: bits 4-5 (an older save: 0 = 100 %; an older build reads bits 0-3 only) */   /* #218 EYE ADAPT: bits 2-3 not written since her order 2026-11-20 (an old save's bits are ignored) */   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); #212 bit 1 the TV FILTER question answered (a save without it asks once); no version step */
+    out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.hud_size & 3) << 4 | (m->heartbeat ? 0 : 0x80));   /* bit 6: RETIRED (#276 AUTO FLASHLIGHT, removed 2026-11-11: written 0, ignored on read) */   /* HUD SIZE: bits 4-5 (an older save: 0 = 100 %; an older build reads bits 0-3 only) */   /* #218 EYE ADAPT: bits 2-3 not written since 2026-11-20 (an old save's bits are ignored) */   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); #212 bit 1 the TV FILTER question answered (a save without it asks once); no version step */
     out[SETTINGS_SIZE_TEXFILTER] = (uint8_t)(128 | (m->video.texture_filter >= 0 && m->video.texture_filter < VIDEO_TF_COUNT ? m->video.texture_filter : VIDEO_TF_FAKE_AF));   /* TEXTURE FILTER */
     out[334] = m->mp_armour;   /* UI-09: written by the campaign ELF too, so a campaign save keeps the MULTIPLAYER armour */
     out[326] = 0;   /* WATER RIPPLES (removed 2026-12-02, Lead's order): the byte stays in the layout, written 0, never read; 328 / 329 (the test image's GRASS / SNOW) likewise */
@@ -310,7 +310,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[12] = (uint8_t)m->video.res_index;
     out[13] = (uint8_t)m->debug_info;   /* old saves hold 0 here = OFF */
     out[14] = (uint8_t)m->video.hud_margin;
-    out[15] = (uint8_t)VIDEO_AA_OFF;   /* ANTI-ALIASING 2X removed (her order 2026-12-05): written OFF */
+    out[15] = (uint8_t)VIDEO_AA_OFF;   /* ANTI-ALIASING 2X removed (2026-12-05): written OFF */
     /* bindings from byte 16: every scheme, every action, both slots, 16 bit input ids; then the two chord modifiers */
     uint8_t *p = out + 16;
     for (int s = 0; s < CONTROLS_SCHEMES_LEGACY; s++)
@@ -339,7 +339,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 7] = (uint8_t)m->video.reflection_vehicles;
     out[VIDEO_MORE_AT + 8] = (uint8_t)m->video.reflection_armour;
     out[VIDEO_MORE_AT + 9] = (uint8_t)(m->vmu_screen[0] | m->vmu_screen[1] << 4);    /* v18: the VMU screens, a nibble each */
-    out[VIDEO_MORE_AT + 10] = m->vmu_spare;   /* the old VMU 3 / 4 nibbles (two VMUs since F-VMU-LOADOUT, her 11-03): written back as read, or VMU_SPARE_CHOSEN */
+    out[VIDEO_MORE_AT + 10] = m->vmu_spare;   /* the old VMU 3 / 4 nibbles (two VMUs since F-VMU-LOADOUT, 11-03): written back as read, or VMU_SPARE_CHOSEN */
     out[VIDEO_MORE_AT + 11] = (uint8_t)(m->video.object_lighting | SETTINGS_LIGHTING_CHOSEN);   /* bit 7: the value is the player's (no version step; an older save has it clear) */
     out[VIDEO_MORE_AT + 12] = (uint8_t)m->video.object_shadows;
     out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
@@ -359,7 +359,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
 }
 
 
-/* OBJECT LIGHTING: her decision 2026-11-12 had no row and always the preset's value (the saved byte written and ignored); her order 2026-11-18 (#437) brings the row back with three values, so a save
+/* OBJECT LIGHTING: 2026-11-12 had no row and always the preset's value (the saved byte written and ignored); 2026-11-18 (#437) brings the row back with three values, so a save
  * written by this build (byte bit 7, SETTINGS_LIGHTING_CHOSEN) keeps its value. A save without the bit is from the no row days: the value is the preset's whichever preset the rest of
  * the save matches (ROOM LIGHTS on Performance, ROOM + WEAPONS on Balanced); a save matching none takes Balanced's. */
 static void video_lighting_from_preset(video_t *v) {
@@ -397,16 +397,16 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.skull_all = 0;   /* #473 ALL SKULLS: session only, never in HALOCFG */
     m->video.skull_party = 0;   /* GRUNT BIRTHDAY PARTY: byte 327 bit 7 is RETIRED (the skull is a profile skull now; an old save's bit is ignored, the writer writes 0). The DEBUG SKULLS row is session only. */
     m->video.texture_filter = size > SETTINGS_SIZE_TEXFILTER && (data[SETTINGS_SIZE_TEXFILTER] & 128) && (data[SETTINGS_SIZE_TEXFILTER] & 127) < VIDEO_TF_COUNT ? data[SETTINGS_SIZE_TEXFILTER] & 127
-        : (version >= 43 && size >= SETTINGS_SIZE_V42 && (data[327] >> 3 & 1)) ? VIDEO_TF_BILINEAR : VIDEO_TF_FAKE_AF;   /* TEXTURE FILTER (her order 2026-11-27, no version step): byte 370, else the old MIP BIAS bit read once (1.00 = BILINEAR), else FAKE AF */
+        : (version >= 43 && size >= SETTINGS_SIZE_V42 && (data[327] >> 3 & 1)) ? VIDEO_TF_BILINEAR : VIDEO_TF_FAKE_AF;   /* TEXTURE FILTER (2026-11-27, no version step): byte 370, else the old MIP BIAS bit read once (1.00 = BILINEAR), else FAKE AF */
     m->video.campaign_fov = VIDEO_FOV_ANY;
-    m->video.eye_adapt = 0;   /* #218 EYE ADAPT: the row is gone (her order 2026-11-20); an old save's bits 2-3 are ignored */
-    m->video.grade_brightness = m->video.grade_contrast = 0;   /* #510 (her order 2026-12-05): BRIGHTNESS / CONTRAST removed; a saved 60 is ignored, the two bytes stay in the layout */
+    m->video.eye_adapt = 0;   /* #218 EYE ADAPT: the row is gone (2026-11-20); an old save's bits 2-3 are ignored */
+    m->video.grade_brightness = m->video.grade_contrast = 0;   /* #510 (2026-12-05): BRIGHTNESS / CONTRAST removed; a saved 60 is ignored, the two bytes stay in the layout */
 #if PVR_FX_SUBSET
-    m->video.fx_vig = m->video.fx_grain = 0;   /* #511 (her order 2026-12-05): VIGNETTE and GRAIN removed; a saved ON is ignored (byte 363 bits 2-3) */
-    if (size > SETTINGS_SIZE_FX && (data[SETTINGS_SIZE_FX] & 128)) {   /* her spec 2026-11-12: the player's On / Off rows */
+    m->video.fx_vig = m->video.fx_grain = 0;   /* #511 (2026-12-05): VIGNETTE and GRAIN removed; a saved ON is ignored (byte 363 bits 2-3) */
+    if (size > SETTINGS_SIZE_FX && (data[SETTINGS_SIZE_FX] & 128)) {   /* 2026-11-12: the player's On / Off rows */
         m->video.fx_bloom_on = data[SETTINGS_SIZE_FX] & 1; m->video.fx_rays_on = data[SETTINGS_SIZE_FX] >> 1 & 1;
         m->video.fx_normal = data[SETTINGS_SIZE_FX] >> 4 & 1; m->video.fx_diffraction = data[SETTINGS_SIZE_FX] >> 5 & 1;   /* v44 */
-    } else {   /* a save without them: BLOOM / GODRAYS take the QUALITY preset's (below), VIGNETTE and GRAIN OFF (her change 2026-11-12) */
+    } else {   /* a save without them: BLOOM / GODRAYS take the QUALITY preset's (below), VIGNETTE and GRAIN OFF (2026-11-12) */
         m->video.fx_bloom_on = m->video.fx_rays_on = VIDEO_EYE_ANY;
         m->video.fx_normal = m->video.fx_diffraction = VIDEO_EYE_ANY;   /* v44: the preset's column (below) */
     }
@@ -430,7 +430,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         m->video.debug_ladder = (d >> 3) & 3;
         m->video.debug_bits = (((unsigned)(d >> 5) & 7u) | (unsigned)(e & 31) << 3) & ~(MENU_DBG_GOD | MENU_DBG_FREEZE | MENU_DBG_VIS_OFF | MENU_DBG_LIFT_OFF | MENU_DBG_PERCEPTION | MENU_DBG_BOULDER_HULLS | MENU_DBG_REJECT_OFF | MENU_DBG_KEEP_ON);
     }
-    {   /* RUMBLE STRENGTH (2026-10-25, no version step): byte 321 bits 5-7 hold index + 1; a save without them (0, or a shorter blob) is the default 75 % (her ruling 2026-10-29, was 100 %);
+    {   /* RUMBLE STRENGTH (2026-10-25, no version step): byte 321 bits 5-7 hold index + 1; a save without them (0, or a shorter blob) is the default 75 % (2026-10-29, was 100 %);
          * a stored value is the player's and is kept, a stored 100 % too: no version step, an untouched old default cannot be told from a chosen 100 % */
         const int stored = size >= SETTINGS_SIZE_V39 ? (data[SETTINGS_SIZE_V38] >> MENU_RUMBLE_SHIFT) & 7 : 0;
         m->rumble_strength = stored >= 1 && stored <= RUMBLE_STRENGTH_STEPS ? stored - 1 : RUMBLE_STRENGTH_DEFAULT;
@@ -454,7 +454,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->debug_info = data[13];
     if (version >= 3) {   /* older saves leave the video options as they were (menu_init: the defaults) */
         m->video.cutscene_detail = VIDEO_CUT_ANY;   /* likewise, resolved after VEHICLE PARTICLES */
-        m->video.far_props = 1;   /* FAR PROPS: ON (user 2026-10-29); byte 319 bit 1 of a v40 save is read below; a v39 or older save keeps ON (v39 had OFF presets, v30-37 held AGE in bit 1) */
+        m->video.far_props = 1;   /* FAR PROPS: ON (2026-10-29); byte 319 bit 1 of a v40 save is read below; a v39 or older save keeps ON (v39 had OFF presets, v30-37 held AGE in bit 1) */
         m->video.vehicle_particles = VIDEO_VEH_ANY;   /* the wildcard until the end of this function: every migration below asks "was this save a preset" and the byte is read last */
         m->video.draw_distance = draw_index(data[VIDEO_MORE_AT + 0]);
         m->video.object_detail = data[VIDEO_MORE_AT + 1];
@@ -491,7 +491,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             m->video.object_distance = data[VIDEO_MORE_AT + 14];
         if (version >= 19) {
             m->video.armour_detail = data[VIDEO_MORE_AT + 15] & 1;
-            m->video.far_props = version >= 40 ? (data[VIDEO_MORE_AT + 15] >> 1) & 1 : 1;   /* FAR PROPS (user 2026-10-29): an older save takes the default ON (v30-37 held AGE in bit 1, v39 had OFF presets: v40, once) */
+            m->video.far_props = version >= 40 ? (data[VIDEO_MORE_AT + 15] >> 1) & 1 : 1;   /* FAR PROPS (2026-10-29): an older save takes the default ON (v30-37 held AGE in bit 1, v39 had OFF presets: v40, once) */
             m->video.frame_rate = version >= 34 ? (data[VIDEO_MORE_AT + 15] >> 7) & 1 : VIDEO_FPS_CAP30;   /* before v34 the bit did not exist: 30 CAP */
             m->video.age = version >= 38 ? data[SETTINGS_SIZE_V35]   /* its own byte */
                          : version >= 35 ? (((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 0 ? VIDEO_AGE_OFF : ((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 1 ? VIDEO_AGE_DEFAULT : VIDEO_AGE_MAX)   /* v35 OFF -> 0 / NORMAL -> 30 / HIGH -> 99 */
@@ -670,7 +670,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             if (saved_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video = w;
         }
     }
-    if (version < 39) {   /* v39, once (user 2026-10-28): exactly the v38 Balanced takes DYNAMIC draw distance and DYNAMIC object detail, the v38 Fidelity keeps 90% and takes DYNAMIC object
+    if (version < 39) {   /* v39, once (2026-10-28): exactly the v38 Balanced takes DYNAMIC draw distance and DYNAMIC object detail, the v38 Fidelity keeps 90% and takes DYNAMIC object
                            * detail, the v38 Xtreme takes 100%; Performance is unchanged; a hand-picked mix keeps its values */
         for (int i = VIDEO_PRESET_DEFAULT; i < VIDEO_PRESETS; i++) {
             if ((m->video.draw_distance != VIDEO_DRAW_INDEX(90) && m->video.draw_distance != video_presets[i].draw_distance) || m->video.object_detail != v38_object[i]) continue;
@@ -746,7 +746,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         const int preset = video_preset_of(&m->video);
         m->video.campaign_fov = preset == VIDEO_PRESET_CUSTOM ? 70 : video_preset_fov(preset);
     }
-    /* #218 EYE ADAPT: no row, always OFF (her order 2026-11-20): nothing to resolve */
+    /* #218 EYE ADAPT: no row, always OFF (2026-11-20): nothing to resolve */
 #if PVR_FX_SUBSET
     if (m->video.fx_bloom_on == VIDEO_EYE_ANY || m->video.fx_rays_on == VIDEO_EYE_ANY) {   /* a save without them: the preset's (Performance OFF, the rest ON), any mix ON */
         const int on = video_preset_of(&m->video) != VIDEO_PRESET_PERFORMANCE;
@@ -760,12 +760,12 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
 #endif
     video_preset_rows = rows_in_force;
     if (!lighting_marked) video_lighting_from_preset(&m->video);   /* #437: a save of this build keeps the player's value; an older one takes the preset's */
-    video_shine_lock(&m->video);   /* her spec 2026-11-12: the three SHINE rows are gone, an old save's values read as the locked ones (so the preset below can match) */
-    {   /* FIDELITY and XTREME were removed (her spec 2026-11-12): a save that holds one reads as BALANCED, the highest remaining preset; no version step */
+    video_shine_lock(&m->video);   /* 2026-11-12: the three SHINE rows are gone, an old save's values read as the locked ones (so the preset below can match) */
+    {   /* FIDELITY and XTREME were removed (2026-11-12): a save that holds one reads as BALANCED, the highest remaining preset; no version step */
         const int legacy = video_preset_legacy(&m->video);
         if (legacy >= video_presets_active && legacy < VIDEO_PRESETS) video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
     }
-    if (shadow_stored == VIDEO_SHADOW_MAP || shadow_stored == VIDEO_SHADOW_HIGH) {   /* SHADOW MAP removed (her order 2026-12-02, F-SHADOW-MAP-REMOVE): a save that is
+    if (shadow_stored == VIDEO_SHADOW_MAP || shadow_stored == VIDEO_SHADOW_HIGH) {   /* SHADOW MAP removed (2026-12-02, F-SHADOW-MAP-REMOVE): a save that is
                                                                                                           * a preset but for SHADOW MAP takes the preset's ROCKFORT; any other save reads ROCKFORT LOW (video_shadow_kept); no version step */
         video_t w = m->video;
         for (int p = 0; p < VIDEO_PRESETS; p++) {
@@ -773,13 +773,13 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             if (video_preset_of(&w) == p) { m->video.object_shadows = w.object_shadows; break; }
         }
     }
-    if (m->video.vehicle_particles == VIDEO_VEH_DEFAULT) {   /* SETTINGS DIET (her order 2026-11-15): a save that is the old Balanced (VEHICLE PARTICLES 70 %, the rest
+    if (m->video.vehicle_particles == VIDEO_VEH_DEFAULT) {   /* SETTINGS DIET (2026-11-15): a save that is the old Balanced (VEHICLE PARTICLES 70 %, the rest
                                                               * as Balanced; PARTICLES and REFLECTION DISTANCE keep their index, the step's value moved) takes 50 %; any mix keeps 70 % */
         video_t w = m->video;
         w.vehicle_particles = VIDEO_VEH_BALANCED;
         if (video_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video.vehicle_particles = VIDEO_VEH_BALANCED;
     }
-    {   /* ARMOUR DETAIL has no menu row (her order 2026-12-07, F-FP-ARMS-NO-DETAIL): the preset sets it. A save that is a preset but for the bit takes the
+    {   /* ARMOUR DETAIL has no menu row (2026-12-07, F-FP-ARMS-NO-DETAIL): the preset sets it. A save that is a preset but for the bit takes the
          * preset's (Performance off, the rest on); any other mix keeps its bit, the byte stays where it is; no version step */
         video_t w = m->video;
         for (int p = 0; p < VIDEO_PRESETS; p++) {
@@ -795,7 +795,7 @@ int settings_generation(const uint8_t *data, size_t size) {
     return data && size > SETTINGS_GEN_BYTE && (data[SETTINGS_GEN_BYTE] & SETTINGS_GEN_MARK) ? data[SETTINGS_GEN_BYTE] & (SETTINGS_GEN_MARK - 1u) : 0;
 }
 
-/* her rule 2026-11-15: OBJECT DETAIL is LOW or DYNAMIC; DYNAMIC (STRONG), MEDIUM, HIGH and SUPER HIGH read DYNAMIC. Applied to a save of the current generation (settings_apply_saved), not inside
+/* 2026-11-15: OBJECT DETAIL is LOW or DYNAMIC; DYNAMIC (STRONG), MEDIUM, HIGH and SUPER HIGH read DYNAMIC. Applied to a save of the current generation (settings_apply_saved), not inside
  * settings_unpack: its migrations of older saves still read the stored value. */
 static void settings_retire_values(menu_t *m) { m->video.object_detail = video_object_sanitize(m->video.object_detail); }
 int settings_apply_saved(menu_t *m, const uint8_t *data, size_t size) {

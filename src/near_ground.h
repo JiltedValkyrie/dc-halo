@@ -1,6 +1,6 @@
-/* Video > SHADERS, GRASS and SNOW (F-NEAR-GROUND, her ask 2026-11-01, test rows, default OFF): pictures and placement of the near ground pass (level.c draw_near_ground). No disc data:
+/* Video > SHADERS, GRASS and SNOW (F-NEAR-GROUND, 2026-11-01, test rows, default OFF): pictures and placement of the near ground pass (level.c draw_near_ground). No disc data:
  * a blade's place comes from its world grid cell. Portable (no KOS / PVR), host tested by tests/near_ground_test.c.
- * DEPARTURE, Dreamcast technique, her ask: a stand-in on a30 for OpenCE's detail objects (structures/structure_detail_objects.c:420, render/render.c:414, rasterizer_xbox_detail_objects.c:603), tufts to 3 wu where the tag's fade runs 3 to 8. b40's snow crust has no OpenCE source. */
+ * DEPARTURE, Dreamcast technique,: a stand-in on a30 for OpenCE's detail objects (structures/structure_detail_objects.c:420, render/render.c:414, rasterizer_xbox_detail_objects.c:603), tufts to 3 wu where the tag's fade runs 3 to 8. b40's snow crust has no OpenCE source. */
 #ifndef NEAR_GROUND_H
 #define NEAR_GROUND_H
 

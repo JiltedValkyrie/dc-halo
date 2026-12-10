@@ -2,9 +2,9 @@
 
 > **Library layout (2026-10-26):** the chest core is now the holo effect of **SH4DER-CORE**, `third_party/sh4der-core` (`sh4der_holo.h`, `sh4der_holo_*`, `SH4DER_HOLO_*`; the breath tracker and the glint are its shared parts in `sh4der_core.h`, `SH4DER_BREATH_*`, `SH4DER_GLINT_*`). See [docs/archive/graphics/SH4DER_CORE.md](SH4DER_CORE.md). Paths below are the current ones; API names in the design sections are the pre-merge ones (`sh4der_core_*` is now `sh4der_holo_*`, `SH4DER_CORE_*` tuning `SH4DER_HOLO_*`, `SH4DER_CORE_BREATH_*` `SH4DER_BREATH_*`).
 
-Status 2026-10-26: design + storyboard v2 (after her answers below) + host-tested library (lane B). **Not committed: on hold until she approves the storyboard.** No engine file touched; lane A waits for the lead's go.
+Status 2026-10-26: design + storyboard v2 (after her answers below) + host-tested library (lane B). **Not committed: on hold until approved the storyboard.** No engine file touched; lane A waits for the lead's go.
 
-Her request: use the energy sword's concept to make Cortana glow, with a light inside her (chest, centre of her mass). Keep the Xbox's opaque and translucent sections. She must NOT flicker or distort; she stays filled like that permanently. The glow may oscillate, but not flicker like the sword. Colour like the Xbox: violet-blue, bright cyan-white matrix strokes, dark opaque trim bands, translucent flesh. It is a `cortana2` switch.
+: use the energy sword's concept to make Cortana glow, with a light inside her (chest, centre of her mass). Keep the Xbox's opaque and translucent sections. She must NOT flicker or distort; she stays filled like that permanently. The glow may oscillate, but not flicker like the sword. Colour like the Xbox: violet-blue, bright cyan-white matrix strokes, dark opaque trim bands, translucent flesh. It is a `cortana2` switch.
 
 **Her answers (2026-10-26):**
 1. A build switch only, no menu row.
@@ -14,7 +14,7 @@ Her request: use the energy sword's concept to make Cortana glow, with a light i
 5. The storyboard colour values for now.
 6. **One Cortana everywhere**: this look replaces the current one on every map she is in (a10, b40, c40, d40: the Halo 2 package on both Halo 1 model names). Her other features stay as they are.
 
-Storyboard: [docs/images/sh4der_cortana_storyboard.png](../../images/sh4der_cortana_storyboard.png), made by [tools/sh4der_cortana_storyboard.py](../../../tools/sh4der_cortana_storyboard.py) from her real Balanced mesh posed by her own idle clip. Its `core_weight` / `Breath` / `core_ref` are the reference maths the host tests pin.
+Storyboard: [docs/images/sh4der_cortana_storyboard.png](../../images/sh4der_cortana_storyboard.png), made by [tools/sh4der_cortana_storyboard.py](../../../tools/sh4der_cortana_storyboard.py) from her real Balanced mesh posed on hardware own idle clip. Its `core_weight` / `Breath` / `core_ref` are the reference maths the host tests pin.
 
 ## 0. What the sources say
 
@@ -29,12 +29,12 @@ There is no `cortana2` in `src/`, `tools/` or `docs/` (grep, 2026-10-26). The sw
 | Shaders | `cortana_he_hair`, `cortana_teeth`, `cortana_he_body`: all `sotr` transparent_generic, framebuffer blend **add**. Halo 1 has no opaque part on her. | mode tag 477 |
 | `cortana_he_body` stages | Stage 0: code streams (`particle_stream` x5 / x4, sliding) masked by the body alpha; constant alpha **cosine 1.0 to 0.85, period 0.1 s**, times the sliding noise mask. Stage 1: + body map x white 1.0..0.867. Stage 2: x scratch alpha, scale x4. Stage 3: x colour cosine, **period 2 s**, between (0.20, 0.30, 0.25) and (0.20, 0.016, 0.50), scale x4: a teal-to-violet hue swing. | sotr tag |
 | The flicker she dislikes | Stage 0's 0.1 s alpha cosine (10 Hz) and the sliding noise mask. The port today adds its own: `cortana_level` = 0.72 x (0.93 + 0.05 sin 2.3t + 0.025 sin 8.7t) (`src/level.c update_glow_time`). | |
-| Light `he light` | Attached at marker **`body`**: node 6 `bip01 spine1`, offset (0.0098, 0.0010, 0), bind position (-0.0064, 0, 0.1348). She is 0.18 wu tall, so this is her chest. Radius 1.25, colour white (1, 1, 1), **flags 0 (not dynamic)**, lens flare `he lense flare`. | b40 `attachments.json`; ligh tag 488 |
+| Light `he light` | Attached at marker **`body`**: node 6 `bip01 spine1`, offset (0.0098, 0.0010, 0), bind position (-0.0064, 0, 0.1348). the tester is 0.18 wu tall, so this is her chest. Radius 1.25, colour white (1, 1, 1), **flags 0 (not dynamic)**, lens flare `he lense flare`. | b40 `attachments.json`; ligh tag 488 |
 | What that light does | `light_new` makes a light only for the dynamic bit or a lens flare; only the dynamic bit lights things. So in CE it **lights nothing**: it carries a lens flare. | OpenCE `objects/object_lights.c:853-920` (`light_new`), `:1143` |
-| The lens flare | Reflection 0 is a quad of radius 0.025 wu x the flare's corona scale (4, 6): **0.20 x 0.30 wu, bigger than she is**. Soft flares bitmap 5 (32 px), tint (0.21, 0.48, 0.36) x brightness 0.4, added. Full brightness within 3 wu of the camera, gone past 6.5 wu; occlusion tested (radius 0.0075). | OpenCE `rasterizer/rasterizer_lights.c:988-995`, `:1054-1140`; lens tag |
+| The lens flare | Reflection 0 is a quad of radius 0.025 wu x the flare's corona scale (4, 6): **0.20 x 0.30 wu, bigger than the tester is**. Soft flares bitmap 5 (32 px), tint (0.21, 0.48, 0.36) x brightness 0.4, added. Full brightness within 3 wu of the camera, gone past 6.5 wu; occlusion tested (radius 0.0075). | OpenCE `rasterizer/rasterizer_lights.c:988-995`, `:1054-1140`; lens tag |
 | Draw order | `cortana_hack`: when the scenario flag is set and the model's node checksum is Cortana's, her transparent groups sort after every other transparent group and are never presorted. | OpenCE `models/models.c:986-994`, `rasterizer/rasterizer_transparent_geometry.c:492-500`, `rasterizer_xbox_transparent_geometry.c:3613`, `:3649` |
 
-So her request "a light inside her, at her chest" is **the OpenCE spot**: Halo 1's own Cortana light sits on that marker.
+So "a light inside her, at her chest" is **the OpenCE spot**: Halo 1's own Cortana light sits on that marker.
 
 ### Her breathing (CONFIRMED from the tags; `tools/sh4der_cortana_storyboard.py idle_pose`, b40 `anims.pak`)
 
@@ -53,7 +53,7 @@ So her request "a light inside her, at her chest" is **the OpenCE spot**: Halo 1
   - **1 = flesh** (mean 0.22, 0.23, 0.48).
   - **0 = the circuit trim bands** (dark, 0.05, 0.05, 0.10). The `trace_a` code is not in this map: it is a separate additive pass (`plasma_alpha`).
   - How the template turns alpha into opacity: see **How Halo 2 draws her** below (2026-10-27). The bands are **see-through**, not opaque: the dark look on the Xbox is the room behind her plus the bright code pass, not an opaque band.
-- A colour constant **(0.41, 0.06, 1.00)** in `cortana_body`'s postprocess block: violet-blue, LIKELY her tint (the cache drops parameter names).
+- A colour constant **(0.41, 0.06, 1.00)** in `cortana_body`'s postprocess block: violet-blue, LIKELY the tint (the cache drops parameter names).
 - No light on her in Halo 2.
 
 ### How Halo 2 draws her (read-only reading of `01b_spacestation.map`, 2026-10-26/27; recorded in the decomp clone `docs/dce_notes/h2_cortana_shader.md`)
@@ -200,8 +200,8 @@ The flesh gain (1.6 over 1 / BODY) and the tint mix (0.5) are tuning, set by eye
 | Lane | Files | When |
 | --- | --- | --- |
 | B (now, not committed: her hold) | `third_party/sh4der-core/**`, `tests/test_sh4der_core.py`, `tools/sh4der_cortana_storyboard.py`, `docs/images/sh4der_cortana_storyboard.png`, this doc | done |
-| B (after her yes) | `tools/assets/h2_cortana.py`: the `cortana2_texture` bake as the package texture, ARGB4444, gameplay and 512 px entries; the glint tile (CE soft flares bitmap 5, 32 px) as a second part-less extra. `tools/assets/custom_models.py` / `apply_preferred_models.py`: a material kind `alpha` for the 4444 entry. Their tests. Then a pak rebuild of a10, b40, c40 and d40. | after her yes |
-| A (after the lead's go) | `Makefile`: OBJS + include for sh4der-core. `src/level.c`: the `CORTANA2` switch; the TR alpha header for her parts instead of `add_full`; the weights at model load and tier change; per placement, a breath tracker fed from its node matrices (pelvis, spine1 + marker `body`); the table once a frame; colour = table[weight] where `cortana_level` is used today (mesh path); the glint quad at marker `body`. `src/credits_text.c` + its test, only if a line is wanted (the SH4DER-DC line covers it). | after the go |
+| B (after ) | `tools/assets/h2_cortana.py`: the `cortana2_texture` bake as the package texture, ARGB4444, gameplay and 512 px entries; the glint tile (CE soft flares bitmap 5, 32 px) as a second part-less extra. `tools/assets/custom_models.py` / `apply_preferred_models.py`: a material kind `alpha` for the 4444 entry. Their tests. Then a pak rebuild of a10, b40, c40 and d40. | after approval |
+| A (after the lead's go) | `Makefile`: OBJS + include for sh4der-core. `src/level.c`: the `CORTANA2` switch; the TR alpha header for verification parts instead of `add_full`; the weights at model load and tier change; per placement, a breath tracker fed from its node matrices (pelvis, spine1 + marker `body`); the table once a frame; colour = table[weight] where `cortana_level` is used today (mesh path); the glint quad at marker `body`. `src/credits_text.c` + its test, only if a line is wanted (the SH4DER-DC line covers it). | after the go |
 
 **Revised runtime plan (lead's review, approved 2026-10-26; supersedes the 90-frame tracker and the 64-entry table above for the engine).** Every maths step uses SH4ZAM (AGENTS.md "SH4ZAM first"); the names below are checked against `third_party/sh4zam/include`.
 - **Weights, on the fly in the post pass** (no buffer, no tier-change hook), per vertex from its bind position:
@@ -217,7 +217,7 @@ The flesh gain (1.6 over 1 / BODY) and the tint mix (0.5) are tuning, set by eye
 - **Rain order:** the rain replay is nudged toward the camera (1/w x (1 + 2^-12)), so the PVR's autosort always draws it after her alpha-blended body (alpha then add does not commute). Needs her real-hardware boot check.
 - Where a square root is still needed it is `shz_sqrtf_fsrra`, behind the core test (`d2 <= inner2` first: FSRRA's root of 0 is NaN).
 
-**HARD RULE: the package and the engine ship together (her rulings 2026-10-26: "she will always have the new look going forward").**
+**HARD RULE: the package and the engine ship together (2026-10-26: "she will always have the new look going forward").**
 - `src/level.c` today spots her look by "Cortana and additive". A cortana2 package (alpha material, glint extra) without the engine's CORTANA2 code would lose her code rain and her own glow and be shaded like any solid character.
 - So `tools/assets/apply_preferred_models.py require_cortana2_engine` (the preferred-models build step) refuses:
   - a cortana2 package while `src/level.c` lacks the switch `#define CORTANA2 1` (one regex, `^\s*#define\s+CORTANA2\s+1\b`);
@@ -227,10 +227,10 @@ The flesh gain (1.6 over 1 / BODY) and the tint mix (0.5) are tuning, set by eye
 
 **Credits.** `SH4DER-DC Copyright (c) 2026 Jilted Valkyrie`, as for the sword.
 
-## Hair (option A: Halo 2's own hair keyframes, no physics; her pick 2026-10-27)
+## Hair (option A: Halo 2's own hair keyframes, no physics; 2026-10-27)
 
 **What Halo 2 does (read off `01b_spacestation.map`; recorded in the decomp clone `docs/dce_notes/h2_cortana_hair.md`).**
-- CONFIRMED: she has no physics model, no collision model and no cloth or antenna widget. Her hair moves only by skeleton keyframes. Her 12 hair
+- CONFIRMED: maintainers have no physics model, no collision model and no cloth or antenna widget. Her hair moves only by skeleton keyframes. Her 12 hair
   bones are 35-40 (`hair_{l,r}_{back,bangs,mid}1`) and 44-49 (the `...2` children): six chains of two, and every one of her 31 clips has rotation tracks on them.
 - CONFIRMED: the jmad animation data layout, read on her graph:
   - jmad blocks: +0x0C nodes (32 B), +0x2C animations (108 B), +0xAC resource groups (20 B).
@@ -275,8 +275,8 @@ The flesh gain (1.6 over 1 / BODY) and the tint mix (0.5) are tuning, set by eye
   changes, so `apply_preferred_models` rebuilds her model). Tests: `tests/test_cortana_hair.py`, `tests/test_custom_models.py` (HairSection),
   `tests/test_h2map.py` (AnimationCodecs), `tests/test_h2_cortana.py` (the real-data loop).
 
-## Open for her / the lead
+## Open for verification / the lead
 
-1. Her yes to commit (her hold).
-2. The lead: the lane A go, and the pak rebuild of a10 / b40 / c40 / d40 after her yes.
+1. approval to commit (her hold).
+2. The lead: the lane A go, and the pak rebuild of a10 / b40 / c40 / d40 after .
 3. Tuning after the first dev image: flesh gain 1.6, tint mix 0.5, flesh alpha 0.55, the breath's body swing (+-5 %) and core swing (0.60..1.00).

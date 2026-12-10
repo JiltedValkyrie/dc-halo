@@ -1,5 +1,5 @@
 /* HEAP GATE (docs/plans/FEATURE_GAPS.md F-HEAP-GATE, test images only; empty in a release object). The link wraps malloc, calloc, realloc, aligned_alloc, memalign and free (Makefile).
- * SHADERS_TEST=1: names the caller of the 27,152 B chunks that pile up over plays (her b3 log, HEAPCENSUS: 1, 2, 6). One serial row per call in the size window, at most
+ * SHADERS_TEST=1: names the caller of the 27,152 B chunks that pile up over plays (b3 log, HEAPCENSUS: 1, 2, 6). One serial row per call in the size window, at most
  * ALLOC_TAG_LOAD_ROWS a load and ALLOC_TAG_ROWS for the whole boot; the address goes through sh-elf-addr2line with the image's ELF.
  * SERIAL_VERBOSE=1 (a PARITYTEST image; b40_a heap census, Lead 2026-11-07): every live chunk of ALLOC_OWNER_MIN bytes or more remembers the loading screen asset it was taken
  * for and its caller (alloc_owner_stage, loading.c loading_show), and alloc_owner_rows prints the owners at the HEAP after load row: once per load, ALLOC_OWNER_PRINT rows at most. */

@@ -33,7 +33,7 @@ typedef struct {
  * prompting: show(wrong_disc = 1). *prompts counts the shows (tests). */
 disc_swap_result_t disc_swap_run(const disc_swap_io_t *io, unsigned map, unsigned *prompts);
 
-/* The SINGLE-IMAGE RULE (her ruling 2026-10-26: "on the GDemu build it shouldn't ask for a disc and just load it"): every map 0..count-1 present on the
+/* The SINGLE-IMAGE RULE (2026-10-26: "on the GDemu build it shouldn't ask for a disc and just load it"): every map 0..count-1 present on the
  * inserted disc -> 1. The emulator / GDemu image holds all ten; a release CD-R holds five, so it can never pass (each disc keeps its prompt). One present()
  * per map, stops at the first missing one. */
 int disc_swap_all_present(const disc_swap_io_t *io, unsigned count);

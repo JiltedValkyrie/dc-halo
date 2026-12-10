@@ -19,7 +19,7 @@ Both files are the player and actor mover and the object collision: every number
 
 ## Method
 
-1. Exact and clamp class first, one commit: same rules as b8 (scratchpad b1try.py classifier, SH-4 objdump per function; clamp class value-identical except signed zero / NaN, her order).
+1. Exact and clamp class first, one commit: same rules as b8 (scratchpad b1try.py classifier, SH-4 objdump per function; clamp class value-identical except signed zero / NaN).
 2. Approximate class second, one commit per site group, each with an edge test:
    - 1246 det: the parallel-plane test (det near 0) decides a three-plane corner; record det on the oracle fixtures, swap only if no sign / zero-test flips.
    - 1693 / 1696 speed remap: delta bound on the speed table (all biped kinds, mz over its range).

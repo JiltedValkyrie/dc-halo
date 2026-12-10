@@ -15,7 +15,7 @@ const char *exec_hop(int main_id);
 int exec_hop_gate(const char **path, unsigned *disc);   /* DISC GATE (GD-ROM images): the hop's file and disc; 1 when a release disc must be asked for it */
 #endif
 
-/* The hop record (her 11-04 words: two title screens back to back is too much): the binary the hop starts lands on the page of the row that was chosen, no PRESS START.
+/* The hop record (11-04 words: two title screens back to back is too much): the binary the hop starts lands on the page of the row that was chosen, no PRESS START.
  * Two words at the tail of the IP.BIN area (0x8C00FFF0, written and read uncached): arch_exec copies the new image from 0x8C010000 up and touches nothing below, and a
  * cold boot leaves no record there, so the first start of a disc still shows the title. exec_hop stores it just before the jump (id = the MAIN row's main_id_t);
  * the new main() takes it (read and clear) and presses A on that row. Word 0: 'HOP' and the id, word 1: its complement. RAM 8 B outside the heap, VRAM / AICA 0. */

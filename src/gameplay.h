@@ -9,7 +9,7 @@
 #include "ai_fire.h"  /* ai_fire_t: the burst state of one actor (the implementation is compiled into gameplay.c) */
 
 #define GP_MAX_ACTORS 32
-/* #140 campaign active camouflage (her go 2026-11-08): the actor variant's actv flag. The MULTIPLAYER ELF keeps its own (F15.camo, level.c mp_bots_camo_tick). */
+/* #140 campaign active camouflage (2026-11-08): the actor variant's actv flag. The MULTIPLAYER ELF keeps its own (F15.camo, level.c mp_bots_camo_tick). */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #define GP_ACTOR_CAMO 0
 #else
@@ -37,10 +37,10 @@
 /* Catch-up cap, shared by gameplay_update and the level's AI tick loop (one policy, so AI and gameplay never run different tick counts).
  * PERF_PLAN phase 6 item 7, a Dreamcast departure: OpenCE runs every 30 Hz tick it owes. Below ~15 fps each extra tick lengthens the frame that
  * pays for it (2-3x sim cost per frame), so the port caps the ticks a frame and drops the rest (slow motion; dropped_ticks counts it).
- * The 30 Hz tick itself is unchanged. Campaign (F-ONE-TICK, her rule 2026-12-07, DEPARTURE, perf): 2 is the MAXIMUM; the cap in force is 1 tick a frame (slow
+ * The 30 Hz tick itself is unchanged. Campaign (F-ONE-TICK, 2026-12-07, DEPARTURE, perf): 2 is the MAXIMUM; the cap in force is 1 tick a frame (slow
  * motion between 15 and 30 fps) and 2 only while frames are under 15 fps (catchup_cap.h catchup_floor_frame). OpenCE game_time.c:420-452 runs every owed tick, up to 7. */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-/* MP ELF only; the campaign ELF keeps 2 (her ask 2026-11-03: a player who hitches must not lose out; Lead phase 1 D): 6 ticks a frame, a 200 ms frame
+/* MP ELF only; the campaign ELF keeps 2 (2026-11-03: a player who hitches must not lose out; Lead phase 1 D): 6 ticks a frame, a 200 ms frame
  * still keeps the 30 Hz game time (OpenCE game_time.c:420-452 runs every owed tick up to 7 a frame on a local game, :419-420; 30 on a network game,
  * :414-417, TICKS_PER_SECOND); only past that the ticks drop. The frame draws once (frame skip). Junior's model: at 2 a hitch of H ms loses H / 33.3 - 2 ticks for good. */
 #define GP_MAX_STEPS 6
@@ -563,7 +563,7 @@ typedef struct {
     float actor_muzzle[GP_MAX_ACTORS][3];
     uint32_t actor_muzzle_tick[GP_MAX_ACTORS];
     uint8_t actor_muzzle_weapon[GP_MAX_ACTORS];
-    /* ENEMY HIDE (level.c actor_veil_frame, her decision 2026-10-27; Halo: DCE DEPARTURE): 1 while the renderer hides that actor slot's enemy past OBJECT DISTANCE (not
+    /* ENEMY HIDE (level.c actor_veil_frame, 2026-10-27; Halo: DCE DEPARTURE): 1 while the renderer hides that actor slot's enemy past OBJECT DISTANCE (not
      * fighting the player): the player's rays pass through it (hitscan, projectiles, melee fan, aim assist: gameplay_ray_actors, aim.c). Set each frame by level.c. */
     uint8_t actor_veiled[GP_MAX_ACTORS];
     struct { uint8_t kind, age; } dive[GP_MAX_ACTORS];   /* F-PARITY-EVADE (gameplay.c "AI dive"), per actor slot (gameplay_actor_t keeps its size): kind 0 none, else 1 + GP_DIVE_* while the dive / evade clip runs; age = ticks played */
@@ -767,7 +767,7 @@ int gameplay_actor_death_done(const gameplay_actor_t *actor);
 /* actor_set_dormant(actor, FALSE) (actors.c:2978-3043): a dormant actor wakes and its become_dormant_timer restarts; an awake one is unchanged
  * (the timer keeps what it counted, as in OpenCE). Callers: damage, the player's magic sight, a command list that moves it (actor_moving.c:2258). */
 static inline void gameplay_actor_wake(gameplay_actor_t *a) { if (a->dormant) { a->dormant = 0; a->dormant_ticks = 0; } }
-/* ENEMY SLEEP (her decision 2026-10-27; Halo: DCE DEPARTURE): an enemy of the player farther than `wu` from the player also wants to be dormant (tick_dormancy: the
+/* ENEMY SLEEP (2026-10-27; Halo: DCE DEPARTURE): an enemy of the player farther than `wu` from the player also wants to be dormant (tick_dormancy: the
  * same timer, the same exceptions: fighting the player, force active, damage wakes it). 0: off (OpenCE's PVS rule alone; FIREFIGHT, cutscenes). */
 void gameplay_set_awake_range(float wu);
 /* #441 AI MOVE HZ (dev images): steps a second = 30 / n; 1 = every tick (OpenCE, the default). Realtime; level.c actor_veil_frame sets it each frame. */
@@ -1128,7 +1128,7 @@ int gameplay_seat_clip_aim(const gameplay_seat_fire_t *s, const float from[3], f
 void gameplay_set_gunner_ops(const gameplay_gunner_ops_t *ops);
 void gameplay_set_bombard(uint32_t firing_tag, float range);   /* ai.bin: the variant whose gunner shells a lost target (range 0: none) */
 
-/* AIFIRE diagnostic (VERBOSE row, her c40 "infinite fire" boot report): call gameplay_aifire_tick(gameplay.tick) once a tick (it
+/* AIFIRE diagnostic (VERBOSE row, c40 "infinite fire" boot report): call gameplay_aifire_tick(gameplay.tick) once a tick (it
  * resets at a second boundary and remembers the previous second's worst shooter); gameplay_aifire_worst returns that slot's
  * index (-1 none) and its shot count over that second. */
 void gameplay_aifire_tick(uint32_t tick);

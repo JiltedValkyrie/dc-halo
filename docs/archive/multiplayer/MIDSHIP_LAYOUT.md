@@ -10,7 +10,7 @@ Map frame: symmetric Covenant cruiser hold. Two bases on opposite ends, each a t
 |---|---|---|---|---|---|
 | P2 and opposite base mid floor, on the rail facing mid | Battle Rifle | 1 each = 2 | pistol | 30 | HIGH |
 | Carbine 1 / Carbine 2 ledges, carbine side | Carbine | 1 each = 2 | plasma rifle | 30 | HIGH |
-| Top mid centre platform | Energy Sword | 1 | shotgun (or rockets, her call) | 120 | HIGH |
+| Top mid centre platform | Energy Sword | 1 | shotgun (or rockets) | 120 | HIGH |
 | Bottom mid / street, under the sword | Brute Shot | 1 | rocket launcher if sword became shotgun, else needler | 90 | MED-LOW (post-patch layouts vary) |
 | Each base bottom floor, inner corner | Plasma Rifle | 1 each = 2 | stays | 30 | MED |
 | Ramp side, both ends near open ramp foot | Needler | 1 each = 2 | stays | 45 | MED |
@@ -23,4 +23,4 @@ Map frame: symmetric Covenant cruiser hold. Two bases on opposite ends, each a t
 
 Start loadout H2 Slayer: SMG, 2 frags; CE port: assault rifle + pistol, 2 frags (CE Slayer default). Respawn points: 16, spread base floors (4 each base), ramp side (3), carbine side (3), street (2). Teams: Team Slayer bases = PINK vs BLUE, spawn in own base. Sightlines: top mid sees both P2 rails = the BR/pistol duel lane; keep the sword platform the only roof item.
 
-Verification order: (1) decode H2 netgame equipment block (multiplayer session), (2) this file where it agrees, (3) MLG v-settings differ (sword moved, no brute shot): ignore, she wants default Slayer.
+Verification order: (1) decode H2 netgame equipment block (multiplayer session), (2) this file where it agrees, (3) MLG v-settings differ (sword moved, no brute shot): ignore, maintainers wants default Slayer.

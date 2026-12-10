@@ -1,4 +1,4 @@
-/* Frame pacing (the user, 2026-10-22: "Cap the model viewer to 30 fps", "a 30fps cap or uncapped option", "Default game to 30").
+/* Frame pacing (2026-10-22: "Cap the model viewer to 30 fps", "a 30fps cap or uncapped option", "Default game to 30").
  * OpenCE runs its game at 30 ticks a second (TICKS_PER_SECOND, game_time_update(1 / TICKS_PER_SECOND), main.c:2078) and throttles the frame
  * to a vertical-blank interval: requested_interval = 60 / 30 = 2 (main.c:2550-2556), the frame waits for the vblank index of its target
  * (main.c:2790-2825). The Dreamcast cap is the same rule: a frame is presented only every second vblank of the 60 Hz display ("swap interval 2").
@@ -22,7 +22,7 @@ unsigned frame_pace_remaining(uint32_t vbl_now, uint32_t vbl_last, unsigned inte
  * exactly 1/30 (the viewer's animation, spring and camera steps do not jitter with the timer). */
 float frame_pace_dt(unsigned interval, float measured);
 
-/* AUTO pacing (FIREFIGHT / OUTPOST at FRAME RATE 60; Halo: DCE DEPARTURE, the user 2026-10-27: "it's a slog when it goes between 30-60 in demanding
+/* AUTO pacing (FIREFIGHT / OUTPOST at FRAME RATE 60; Halo: DCE DEPARTURE, 2026-10-27: "it's a slog when it goes between 30-60 in demanding
  * moments"). OpenCE has no 60 mode at all (it is always interval 2, main.c:2550-2556), so the steady fallback IS OpenCE's cadence. Uncapped, a frame
  * that misses its vblank shows for two, so a busy wave alternates 60 / 30 every few frames (judder). The rule: present every vblank until
  * FRAME_PACE_DROP_MISSES frames of a FRAME_PACE_WINDOW frame window took more than one vblank, then lock to every second vblank (a steady 30); go back

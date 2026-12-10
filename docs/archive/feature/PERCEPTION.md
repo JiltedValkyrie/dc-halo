@@ -1,6 +1,6 @@
 # Enemy perception from the actor tags: design and test plan
 
-Status: write-up only (2026-10-30). No AI sensing code is changed until the b3 image has been booted and she has judged the rest of the AI.
+Status: write-up only (2026-10-30). No AI sensing code is changed until the b3 image has been booted and maintainers have judged the rest of the AI.
 Sources: OpenCE `ai/actor_perception.c` (vision `actor_visibility_at_point` :2398, cones `actor_get_vision_distances` :1348, hearing `actor_audibility_at_point` :2582, camouflage :4181), `ai/actors.c`, the `actr` tags of the maps.
 
 ## What the port does now
@@ -53,4 +53,4 @@ Host harness (`tests/gameplay_test.c` style, a30 `weapons.bin` and the `ai.bin` 
 
 ## Not decided
 
-Whether `modified vision range`, the light and fog factors and the knowledge factors (0.4 to 1.0) are worth their cost on the SH-4; the cone and the delay are the visible part. Her boot of b3 decides whether the sensing needs more than the flat 18 wu at all.
+Whether `modified vision range`, the light and fog factors and the knowledge factors (0.4 to 1.0) are worth their cost on the SH-4; the cone and the delay are the visible part. hardware boot of b3 decides whether the sensing needs more than the flat 18 wu at all.

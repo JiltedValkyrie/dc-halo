@@ -3,9 +3,9 @@ r"""MULTIPLAYER ambience of the hosted Halo 2 maps (F15.n; Halo: DCE DEPARTURE, 
 
   python tools/assets/h2_ambience.py --map hangemhigh [--arena lockout] [--plan]
 
-Her order (2026-11-04): ambience in EVERY map. The three Halo 2 maps (mp_maps.MP_H2_HOSTED) ride in hangemhigh's folder, whose sfx_index.bin / ambient.bin know only the host's
+design rule (2026-11-04): ambience in EVERY map. The three Halo 2 maps (mp_maps.MP_H2_HOSTED) ride in hangemhigh's folder, whose sfx_index.bin / ambient.bin know only the host's
 own BSP, so ambient_init("midship") and sfx_enter_area("midship") failed ("BSP is not an area of sfx_index.bin": no ambience, and every area-restricted play block, the match death
-voices among them, skipped). This step reads each Halo 2 map's bed (tools/assets/h2map.py, h2snd.py: the user's own disc, git-ignored export/h2/maps), bakes it with the rules of
+voices among them, skipped). This step reads each Halo 2 map's bed (tools/assets/h2map.py, h2snd.py: the maintainer's own disc, git-ignored export/h2/maps), bakes it with the rules of
 ambient_bank.py and ADDS the arena to the host's sfx/ambient.bin; sfx_areas.py makes the arena an area (alias of the host BSP's sound set) and build_map.stage_mp_hosted marks the staged
 .dcb's clusters with background sound palette 0 (mark_clusters; the Halo 2 converter writes -1).
 
@@ -61,7 +61,7 @@ BEDS = {
     "cyclotron": BS.join(("sound", "ambience", "cyclotron", "cyclotron", "cyclotron")),
     "zanzibar": BS.join(("sound", "ambience", "zanzibar", "zanzibar")),   # #52, host bloodgulch (h2a3 / h2d3); the ocean loop and shaft are sound scenery: not baked
 }
-# arena -> a Halo CE loop imported INSTEAD of the arena's own bed (Zanzibar, her 2026-11-19 ask: real wave sound, no H2 bake): the b30 map's `sound\sfxmbience\exteriors\loopsƇ0medsurf`
+# arena -> a Halo CE loop imported INSTEAD of the arena's own bed (Zanzibar, 2026-11-19 ask: real wave sound, no H2 bake): the b30 map's `sound\sfxmbience\exteriors\loopsƇ0medsurf`
 # (the medium surf, 7.67 s, 8,547 Hz mono, 32,336 B) read from assets_build/<map>/ambient/loops.bin at <offset>, then (keys keep_rate / keep_seconds) decoded, resampled to keep_rate and cut to keep_seconds
 # with the port's seam cross fade (ambient_bank.make_loop): 6,000 Hz x 5.6 s = 16.8 KB instead of 31.6 KB (her #450 order: the fanfare and the bed both fit the tight Zanzibar load, Senior 2026-11-19; the surf has 4 % of its
 # energy above 3 kHz, the AICA plays the 6 kHz loop as it is). The Halo 2 bed

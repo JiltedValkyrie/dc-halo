@@ -67,7 +67,7 @@ CTX_SITE = re.compile(r'\blang_trc\(\s*("(?:[^"\\\n]|\\.)*")\s*,\s*("(?:[^"\\\n]
 # The single-byte code page of each language's texts (the font's glyph row per byte; H3 maps the Cyrillic of CP1251). Not UTF-8: a Russian table is
 # 68,930 B in UTF-8, past the 65,536 B blob, and 39,023 B in CP1251. English keys stay Latin-1 (the C literals' bytes).
 def disabled_codes():
-    """The language codes switched off by src/lang.h LANG_DISABLED_MASK (her order 2026-11-17: Greek and Japanese garbled on hardware): no stage, no disc check for them.
+    """The language codes switched off by src/lang.h LANG_DISABLED_MASK (2026-11-17: Greek and Japanese garbled on hardware): no stage, no disc check for them.
     DCE_LANG_ALL=1 in the environment (#431, the Makefile's LANG_ALL: the same single flag): none, every language staged. Staging only, never a bake input.
     The objects' gate (Parity): a gdrom build never takes it (Makefile DISC_GATE 1; here disc_profile.play_mode gdrom), tools/release_build.py drops it for a release candidate."""
     import os

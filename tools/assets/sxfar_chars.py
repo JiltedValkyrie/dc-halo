@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SUPER XFAR of the retail characters (#265; her ruling, Halo: DCE DEPARTURE, SH4 vertex cost). A character far out on the map is drawn as ONE hand made body of at most
+"""SUPER XFAR of the retail characters (#265; , Halo: DCE DEPARTURE, SH4 vertex cost). A character far out on the map is drawn as ONE hand made body of at most
 SXFAR_MAX_TRIS triangles (cap(name): 110, the Flood combat human 128), skinned to the model's own bones, so it still moves with the animation: Cortana's boxes (grunt, sentinel, elite, marine, jackal and the four Flood forms), kept in the repository as
 import/3d/sxfar/<name>/<name>_sxfar.obj + .mtl + .skin.json.
 
@@ -24,7 +24,7 @@ import import_3d as i3  # noqa: E402
 
 BS = chr(92)
 SXFAR_MAX_TRIS = 110
-TRI_CAPS = {"floodcombat_human": 128}   # per file stem: her ruling 2026-11-13 allows the Flood combat human 118 triangles (the rest keep 110); the faces orient() doubles stay under 128
+TRI_CAPS = {"floodcombat_human": 128}   # per file stem: 2026-11-13 allows the Flood combat human 118 triangles (the rest keep 110); the faces orient doubles stay under 128
 SXFAR_ROOT = ht.ROOT / "import" / "3d" / "sxfar"
 # tag path -> the folder / file stem of its SUPER XFAR files (the retail five: characters\<n>\<n>; the Flood forms: the stem is the folder of Cortana's export, the tag path has a space or an underscore of its own)
 SXFAR_MODELS = {f"characters{BS}{n}{BS}{n}": n for n in ("grunt", "sentinel", "elite", "marine", "jackal")}
@@ -34,7 +34,7 @@ SXFAR_MODELS[f"characters{BS}pilot{BS}pilot"] = "pilot"   # F-LOD-ALL-TIERS: the
 SXFAR_MODELS[f"characters{BS}crewman{BS}crewman"] = "crewman"   # F-LOD-ALL-TIERS: the marine box body on the crewman's bounds
 SXFAR_MODELS[f"characters{BS}monitor{BS}monitor"] = "monitor"   # F-LOD-ALL-TIERS: a 20 triangle icosphere on the monitor's bounds
 SXFAR_MODELS[f"characters{BS}captain_ingame{BS}captain_ingame"] = "captain_ingame"   # F-LOD-ALL-TIERS: the marine box body on the in-game captain's bounds, arms angled down to his A pose
-SXFAR_MODELS[f"characters{BS}marine_armored{BS}marine_armored"] = "marine_armored"   # F-LOD-ALL-TIERS (her 2026-11-15 rule): the armoured marine, one body of the far slot (arms, helmet, face, legs, torso)
+SXFAR_MODELS[f"characters{BS}marine_armored{BS}marine_armored"] = "marine_armored"   # F-LOD-ALL-TIERS (2026-11-15 rule): the armoured marine, one body of the far slot (arms, helmet, face, legs, torso)
 SXFAR_MODELS.update({f"characters{BS}floodcombat_human{BS}floodcombat_human": "floodcombat_human", f"characters{BS}floodcombat elite{BS}floodcombat elite": "floodcombat_elite",
                      f"characters{BS}flood_infection{BS}flood_infection": "flood_infection", f"characters{BS}floodcarrier{BS}floodcarrier": "floodcarrier"})
 

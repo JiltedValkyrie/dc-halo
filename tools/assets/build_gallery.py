@@ -3,7 +3,7 @@
 
   python tools/assets/build_gallery.py [--only LABEL[,LABEL...] | --all] [--out DIR] [--assets DIR] [--raw-budget KB] [--list]
 
-DEPARTURE, not OpenCE: OpenCE has no model viewer. The user asked for the best the port can draw (2026-10-22): Halo's own SUPER HIGH geometry from the
+DEPARTURE, not OpenCE: OpenCE has no model viewer. requested for the best the port can draw (2026-10-22): Halo's own SUPER HIGH geometry from the
 Xbox tags, every map at its authored size, the models' reflection, detail and change colour records, in a pak per disc that holds every entry (the
 viewer never asks for a disc swap).
 
@@ -16,7 +16,7 @@ What it does, per catalog entry (the table in src/gallery.h):
   Package entries   (Cortana: the Halo 2 package, apply_preferred_models.py) the model blob and bitmaps already built into assets_build/<map>, the largest
                 entry of each tag (the 512 px twin included).
   Animations    the model's rig row and graph from assets_build/<map>/anims.pak (the viewer's clip list is that graph).
-  Halo 2 entry  (the Master Chief of the user's Halo 2 disc, her easter egg: H2_SOURCES) built by h2_chief.build_items from export/h2/maps (a missing
+  Halo 2 entry (the Master Chief of the maintainer's Halo 2 disc, her easter egg: H2_SOURCES) built by h2_chief.build_items from export/h2/maps (a missing
                 single_player_shared.map / mainmenu.map stops the build naming the extract commands): its row (row flags, the rig and its own graph of
                 three one-frame pose clips from the item's stats) and its HIDDEN rows (catalog 0xFFFF: his lower levels, the first-person arms and
                 body, the SMG's lower levels, on the disc for later mods and referenced by nothing).
@@ -69,16 +69,16 @@ ENV_LEVEL_FULL = 3   # src/env_levels.h: the Chief armour record (min level FULL
 MASK_LEVELS = (rs.ENV_LEVEL_RING, rs.ENV_LEVEL_SKY_RING, ENV_LEVEL_FULL)   # the env records whose ext bits 8..31 name a mask bitmap (src/env_levels.h)
 MASK_DATA_INDEX = 0xF0   # the grey mask entry of a bitmap (convert_bitmaps SHEEN_MASKS, level.c ENV_MASK_DATA_INDEX)
 GRAPH_KEY = 0x80000000
-RAW_BUDGET_DEFAULT = 0           # KB of one entry's maps resident in VRAM at most when its base maps are 16 bit. 0 = every gallery map is VQ (her ruling 2026-10-25: the 1100 KB raw rule was a mistake, Keyes' 972 KB raw maps failed to upload and the viewer crawled)
+RAW_BUDGET_DEFAULT = 0           # KB of one entry's maps resident in VRAM at most when its base maps are 16 bit. 0 = every gallery map is VQ (2026-10-25: the 1100 KB raw rule was a mistake, Keyes' 972 KB raw maps failed to upload and the viewer crawled)
 ROW = struct.Struct("<HHIIIIIIIIBB4B22x")   # 64 B: ... anim_count, var_off, map, var_count, primary r g b + 1 (primary_colour; 0 0 0 0 none)
 assert ROW.size == 64
 VAR = struct.Struct("<24s12B12x")   # 48 B colour variant: name, the four change colours rgb888 (white = none)
 assert VAR.size == 48
 MAX_VARIANTS = 8
 BUMP_DATA_INDEX = 0xF4           # a base map's bump texels (FMT_BUMP) under the same local id (level.c reads them for a ROW_BUMP entry)
-H2_SOURCES = {"characters\\masterchief_h2\\masterchief_h2"}   # catalog tags built by h2_chief.py from the user's Halo 2 maps (no Halo CE map holds them)
+H2_SOURCES = {"characters\\masterchief_h2\\masterchief_h2"}   # catalog tags built by h2_chief.py from the maintainer's Halo 2 maps (no Halo CE map holds them)
 ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN, ROW_BUMP, ROW_DETAIL = 1, 2, 4, 8, 16
-# Borrowed animations (her asks 2026-10-25): the viewer's Halo CE Chief plays his gameplay graph (a10, the map he is built from, points his model at the x30
+# Borrowed animations (2026-10-25): the viewer's Halo CE Chief plays his gameplay graph (a10, the map he is built from, points his model at the x30
 # cutscene graph, which has no clip: b30's model row has the gameplay one, 95 clips with the rifle run); the Halo 2 Chief's viewer row is his play body on that
 # graph (h2_chief.alt_item, the Halo 1 skeleton: "he has the same skeleton as Halo 1 Chief"); the OUTPOST female marines and Spartans (the Chief's rig; Cortana's
 # graph is her own, smaller, scale and would squash them) play the Chief's gameplay graph. The pilot plays his OWN cutscene graph (OWN_GRAPH): the same 21 nodes as his
@@ -96,7 +96,7 @@ ROW_ALT = 32   # a hidden row the campaign may load in place of a map's model ro
 CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
 TEX = struct.Struct("<IIIHHHBBBBH8x")   # pak_texture, 32 B (level.c)
 # catalog entries built from a package already in assets_build (the Halo 2 Cortana is not on the ISO): label -> (map, model tag path)
-PACKAGES = {"CORTANA": ("a10", "characters\\cortana\\cortana"), "MASTER CHIEF": ("a10", "characters\\cyborg\\cyborg")}   # MASTER CHIEF (her word 2026-10-30, "the gallery uses the real cutscene Chief"): the map's built blob (the hand cut tiers), its baked colour map, the 512 twin and the mask entry
+PACKAGES = {"CORTANA": ("a10", "characters\\cortana\\cortana"), "MASTER CHIEF": ("a10", "characters\\cyborg\\cyborg")}   # MASTER CHIEF (2026-10-30, "the gallery uses the real cutscene Chief"): the map's built blob (the hand cut tiers), its baked colour map, the 512 twin and the mask entry
 ISO_BUDGET_MB = 40               # the 58 catalog entries (the ISO ones) may take this much of each disc (lead's ruling 2026-10-22) ...
 TOTAL_CAP_MB = 42                # ... and the whole pak, with the Halo 2 Chief group (about 1.5 MB, 66's) added on top, stays within this
 # who keeps the 16 bit maps when the pak is over budget: the tabs lose them in this order (props first); HEROES never
@@ -288,7 +288,7 @@ def cc_means(m, tag, variants, means):
 
 
 def primary_colour(blob, means):
-    """The entry's primary colour for its default backdrop (her ask 2026-10-27; level.c gallery_contrast_back): the mean colour of each part's base map
+    """The entry's primary colour for its default backdrop (2026-10-27; level.c gallery_contrast_back): the mean colour of each part's base map
     weighted by the part's index count (its share of the surface, roughly), the opaque parts (shader kind 0) only when there are any; (r, g, b) 0..255,
     None when no part has a base map with a picture. Deterministic: the converter's blob and the bitmaps' own pixels."""
     sh, n, _, _, _, _ = sections(blob)
@@ -330,7 +330,7 @@ def build_iso_entry(entry, assets, raw_budget_kb, variants=None):
     means = {}
     maps, upgrades = encode_maps(m, src_ids, raw_budget_kb, means)
     variants = [(n, [tuple(c) for c in cols]) for n, cols in variants] if variants else cc_variants(m, tag, single=True)   # every map's actors (collect_variants), else this map's
-    primary = primary_colour(blob, cc_means(m, tag, variants, means))   # the change-colour armour judged by its default colour (her ask 2026-10-27)
+    primary = primary_colour(blob, cc_means(m, tag, variants, means))   # the change-colour armour judged by its default colour (2026-10-27)
     stats = dict(stats, variants=variants, copies=cc_copies(m, tag, variants), primary=primary)
     if entry["tag"] == CYBORG:
         stats["anims"] = chief_anims(assets)
@@ -516,7 +516,7 @@ def build_package_entry(entry, assets):
         stats["anims"] = chief_anims(assets)
         stats["row_flags"] = ROW_ANIMS | ROW_BAKED
         stats["extra_rows"] = package_mask_rows(blob, rows, bd, maps)
-    if path == h2ca.H1_MODEL:   # her viewer graph: her gameplay graph + her x20 clips + her Halo 2 clips (h2_cortana_anims.py, her ask 2026-10-27)
+    if path == h2ca.H1_MODEL:   # her viewer graph: her gameplay graph + her x20 clips + her Halo 2 clips (h2_cortana_anims.py, 2026-10-27)
         anims = h2ca.gallery_anims(assets, get_map)
         if anims:
             stats["anims"] = anims
@@ -576,7 +576,7 @@ def h2_items(entry, assets=None):
     anims_json = assets / "a10" / "anims.json"   # no built a10 (the host test's empty assets dir): no cyborg proxy, as before
     cyborg_proxy = item_shadow_proxy({}, assets, "a10", json.loads(anims_json.read_text(encoding="utf-8"))[CYBORG]["model_tag"]) if anims_json.is_file() else None
     alt = next((it for it in items if it[4].get("row_flags", 0) & ROW_ALT), None)
-    if alt is not None:   # the PLAY row is capped (no detail, no 512 twin: her rule 2026-10-25); the viewer's row keeps both
+    if alt is not None:   # the PLAY row is capped (no detail, no 512 twin: 2026-10-25); the viewer's row keeps both
         try:
             alt = h2_chief.alt_item(h2_chief.open_maps(), h2_chief.load_poses(), cyborg=h2_chief.cyborg_blob(assets), viewer=True)
         except (OSError, h2_chief.H2ChiefError):
@@ -585,7 +585,7 @@ def h2_items(entry, assets=None):
         out = [(dict(first[0], index=entry["index"], label=entry["label"]),) + tuple(first[1:])]
     else:
         posed = (dict(first[0], index=0xFFFF, hidden=True),) + tuple(first[1:4]) + (dict(first[4], row_flags=first[4]["row_flags"] | ROW_HIDDEN),) + tuple(first[5:])
-        # his OWN look on the play body's mesh (the same Halo 2 UV atlas): his diffuse and its bump texels (her rule: the gallery's one raw map is his bump),
+        # his OWN look on the play body's mesh (the same Halo 2 UV atlas): his diffuse and its bump texels (the gallery's one raw map is his bump),
         # not the ALT row's Mark VI armour map, its 512 twin or the player's swatch copies (FIREFIGHT's). The SMG's bump stays on the posed row: no SMG here.
         view_maps = {k: v for k, v in alt[5].items() if k not in alt[4].get("hero512_of", {})}
         for k in (h2_chief.ID_DIFFUSE, h2_chief.ID_BUMP):
@@ -903,7 +903,7 @@ def main(argv):
                 o = table_off + i * stride + fields[0]
                 struct.pack_into("<I", blob, o, struct.unpack_from("<I", blob, o)[0] + hdr_size)
     pak = bytes(head) + bytes(blob)
-    for disc in ("disc1", "disc2"):   # the whole gallery on both discs (user ruling 2026-10-22): the same file, staged by DISC_GALLERY
+    for disc in ("disc1", "disc2"):   # the whole gallery on both discs (2026-10-22): the same file, staged by DISC_GALLERY
         (out / disc).mkdir(parents=True, exist_ok=True)
         (out / disc / "gallery.pak").write_bytes(pak)
         (out / disc / "gallery_shadow_proxy.pak").write_bytes(sproxy.write_pak(proxy_rows))

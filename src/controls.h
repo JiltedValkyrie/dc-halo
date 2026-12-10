@@ -4,7 +4,7 @@
  * Schemes (CONTROLS page, SCHEME):
  *   CLASSIC      stick moves (forward/back and strafe); the D-pad looks; RT fire, LT a tap zoom / a hold throw grenade (2026-12-08); the face buttons are the action diamond, each a TAP
  *                and a HOLD (#516): Y jump / flashlight, X reload / nothing, B melee / switch grenade, A crouch / swap weapon
- *   FACE MOVE    southpaw, the DEFAULT (user 2026-10-23): face buttons move (Y forward, A back, X left, B right); stick looks both ways; the triggers as CLASSIC; the D-pad is the action
+ *   FACE MOVE southpaw, the DEFAULT (2026-10-23): face buttons move (Y forward, A back, X left, B right); stick looks both ways; the triggers as CLASSIC; the D-pad is the action
  *                diamond with the same tap / hold pairs (#516): up jump / flashlight, left reload / nothing, right melee / switch grenade, down crouch / swap weapon
  *   DUAL STICK   left stick moves and strafes, second stick looks; D-pad left grenade, right grenade type, down toggle crouch
  *                (up unused); A jump, B melee, X reload/action, Y swap weapon (no Y-hold crouch)
@@ -176,14 +176,14 @@ static inline int controls_padlog_due(controls_padlog_t *log, const void *id, un
 }
 /* #351: a Dreamcast fishing rod (ASCII HKT-8700, KOS CONT_TYPE_FISHING_ROD) reports its ACCELERATION sensor on the pad's trigger and second-stick channels (Sega's spec via Flycast issue
  * #681: A1 reel -> rtrig, A2 accel Z -> ltrig (rests 128), A3 / A4 the thumb stick -> joyx / joyy, A5 / A6 accel X / Y -> joy2x / joy2y). Read as a plain pad it would hold L forever and drift
- * the look. Accel and reel are NOT triggers or a stick: the rod keeps its thumb stick and buttons only, until her yes on a rod mapping. Called by controls_dc.c on a rod after the pad was read. */
+ * the look. Accel and reel are NOT triggers or a stick: the rod keeps its thumb stick and buttons only, until approval on a rod mapping. Called by controls_dc.c on a rod after the pad was read. */
 static inline void controls_rod_filter(controls_input_t *in) {
     in->ltrig = in->rtrig = 0;
     in->pad &= ~((1u << PAD_L) | (1u << PAD_R) | (1u << PAD_DUP) | (1u << PAD_DDOWN) | (1u << PAD_DLEFT) | (1u << PAD_DRIGHT));   /* the d-pad bits too: the thumb stick raises Ua / Da / La / Ra at < 0x30 / > 0xD0 (spec 1.4), so a scheme's d-pad actions would fire with the stick */
     in->rx = in->ry = in->rx_rest = in->ry_rest = 0;
     in->second_stick = 0;
 }
-/* FISHING ROD (EXP) (her order 2026-11-14, Senior's rod_spec; no OpenCE counterpart: DEPARTURE "Dreamcast hardware: rod input"). A layer on top of the player's scheme, never a scheme:
+/* FISHING ROD (EXP) (2026-11-14, Senior's rod_spec; no OpenCE counterpart: DEPARTURE "Dreamcast hardware: rod input"). A layer on top of the player's scheme, never a scheme:
  * tilt = look (rate past a dead zone; roll turns, the sensor cannot see yaw), a flick = melee, the reel turning = fire, the scheme's melee button (B) a tap = grenade (its hold stays the switch grenade, #516).
  * Counts: +-10 G over 0x11..0xF0, so 1 G = about 11 counts (spec Rev 0.80 via Junior; the signs and whether the sensor reports gravity at rest wait for her rod: ROD_SIGN_*). */
 #define ROD_G_COUNTS 11.0f       /* full tilt (90 degrees, 1 G) in counts, ESTIMATE */

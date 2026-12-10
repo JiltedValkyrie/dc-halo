@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MULTIPLAYER female Spartan (F-MP-SPARTAN-FEMALE, her b3 item 10; her yes 2026-11-03 "good enough for now"): the cyborg's own low and far meshes, reshaped.
+"""MULTIPLAYER female Spartan (F-MP-SPARTAN-FEMALE, b3 item 10; 2026-11-03 "good enough for now"): the cyborg's own low and far meshes, reshaped.
 
   python tools/assets/mp_spartan_f.py --map bloodgulch      (mp_models.py runs it after convert_models.py: the MP maps' "models" step)
 
@@ -13,7 +13,7 @@ Output: assets_build/<map>/spartan_f.bin, one DCMD (version 2) laid out like src
 byte for byte, only the lod0 and lod1 geometries' parts kept (the rest emptied, tier rows -1), their vertices and indices reshaped. Report: spartan_f.json.
 Knobs (her look, recorded): LEG_SCALE 1.0, BUTT_AMP 0.022 wu, FOOT_Y 0.85.
 
-DEPARTURE (her ask, not OpenCE: Halo CE has one Spartan body, characters\\cyborg\\cyborg; OpenCE player_profile has colour only). Every check is a stop (SystemExit)."""
+DEPARTURE (not OpenCE: Halo CE has one Spartan body, characters\\cyborg\\cyborg; OpenCE player_profile has colour only). Every check is a stop (SystemExit)."""
 import json
 import struct
 import sys

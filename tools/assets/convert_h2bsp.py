@@ -50,7 +50,7 @@ TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # (end-of-load free minus the 448 KB reserve and 100 KB margin: Ivory Tower 290 KB, Midship 348 KB, Lockout none; Zanzibar 458 KB, used below). +16,384 B each, VQ 565 kept.
 HIRES_LIMIT = 256
 H2_HIRES = {
-    # Zanzibar (#101, her go 2026-11-08, VRAM LEDGER in the b8 log: end of load 1,006 KB free, 548 KB floor): the 16 base maps with the most world area (78 % of it); the beach_deep base is
+    # Zanzibar (#101, 2026-11-08, VRAM LEDGER in the b8 log: end of load 1,006 KB free, 548 KB floor): the 16 base maps with the most world area (78 % of it); the beach_deep base is
     # only 64 x 128 at the source so it stays 128 (0 KB). 15 grow by +16,384 B each = +240 KB.
     "zanzibar": {"zanzibar_ground_beach_deep", "zanzibar_cliff", "concrete_stained_a_dif", "waves_shorline", "massive_concrete", "zanzibar_ground_beach", "zanzibar_seawall", "zanzibar_ground_dirt", "metal_roof",
                  "painted_interior_concrete", "basic_concrete_painted", "palm_frond_a_dif", "floor_base", "ring_metal", "zanzibar_ground_concrete", "treefol"},
@@ -528,7 +528,7 @@ def h2_foot_material(shader):
     return cc.MATERIAL_NONE
 
 
-H2_FOOT_MAPS = ("zanzibar",)   # the maps whose .dcc carries the name-mapped footstep material (her 2026-11-19: Zanzibar's footsteps are the game's own now); every other Halo 2 arena keeps NONE, byte for byte
+H2_FOOT_MAPS = ("zanzibar",)   # the maps whose .dcc carries the name-mapped footstep material (2026-11-19: Zanzibar's footsteps are the game's own now); every other Halo 2 arena keeps NONE, byte for byte
 
 
 def collision_files(b, instances=True, phys=b"", extra=(), foot_map=None):

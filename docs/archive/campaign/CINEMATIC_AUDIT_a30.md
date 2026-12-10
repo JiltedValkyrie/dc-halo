@@ -1,6 +1,6 @@
 # a30 Halo: cinematic + triggered sequence audit, light pass + start-sequence trace (Scholar, 2026-11-01)
 
-Port: docs/cutscenes/a30_bridge.md, a30_in_level_audio.md (57 CONFIRMED, 6 HYPOTHESIS, 2 MISSING), assets_build/a30/campaign/{runtime_audit,scripts,inventory}.json. Her b21/b22 boots: start dropship + Banshees sometimes missing, "seems random".
+Port: docs/cutscenes/a30_bridge.md, a30_in_level_audio.md (57 CONFIRMED, 6 HYPOTHESIS, 2 MISSING), assets_build/a30/campaign/{runtime_audit,scripts,inventory}.json. b21/b22 boots: start dropship + Banshees sometimes missing, "seems random".
 
 | Scene | Lore | Port | Verdict |
 | --- | --- | --- | --- |
@@ -32,7 +32,7 @@ Port hypotheses for MISSING (Parity to check, asked):
 Ask her: did she cross the bridge (lz_bridge) or go along the ledge; how long after the pod did she look back.
 
 ## MISSING ranked
-1. Start dropship + Banshees not seen (her boots): route-dependent by OpenCE design (confirmed Parity); H1 + H2 refuted; open: inline ai_conversation blocking thread (Parity -> Lead). Boot: cross lz_bridge, kill the 9 dropped Covenant, then look for Banshees.
+1. Start dropship + Banshees not seen (hardware boots): route-dependent by OpenCE design (confirmed Parity); H1 + H2 refuted; open: inline ai_conversation blocking thread (Parity -> Lead). Boot: cross lz_bridge, kill the 9 dropped Covenant, then look for Banshees.
 2. pilot_intro not drawn / animated in the intro pod (skipped x6): DEPARTURE, cosmetic, players see empty pilot seat for 2 s. PARK unless cheap.
 3. cutscene_bridge span (F122 PARTLY).
 4. AI vox refused on a30a (F113 v_grunt / v_jackal 168 KB): Grunts silent on first contact. Diagnostic coded F114.

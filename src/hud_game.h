@@ -107,7 +107,7 @@ void hud_game_help_flash(int on, int now);
 /* hud_autosave (hud.c:869): clears the messages, and when a checkpoint begins plays its sound; prints "Checkpoint..." (begin) or
  * "Checkpoint... done" (end) from the hudg checkpoint string indices. */
 void hud_game_autosave(int begin, int now);
-/* F-SAVING-LINE (#9, Cortana's spec; DEPARTURE: OpenCE hud.c:869 has no second line, her order): "SAVING" on the line under the message log, from the checkpoint's
+/* F-SAVING-LINE (#9, Cortana's spec; DEPARTURE: OpenCE hud.c:869 has no second line): "SAVING" on the line under the message log, from the checkpoint's
  * begin (1) until the VMU write returned (0; -1 drops it at once), at least HUD_SAVING_MIN_TICKS, then the message fade. hud_game_clear clears it; hud_game_autosave does not. */
 #define HUD_SAVING_MIN_TICKS 30   /* 1.0 s at the 30 Hz game tick */
 #define HUD_SAVING_DIM 0.6f       /* the line's alpha against the message item's (Gouache 11-07: dim) */

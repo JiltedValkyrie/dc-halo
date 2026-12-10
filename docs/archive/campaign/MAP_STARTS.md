@@ -2,7 +2,7 @@
 
 Base: HEAD 3c59fa3. Evidence (host scratch, per map, with file:line and numbers): `<scratch>/missionstarts/evidence/<map>.md`
 (b40 c10 c20 c40 d20 d40 a30 a50 b30). Labels: C = confirmed (decoded data or read source), H = hypothesis (needs boot or trace).
-OpenCE root: `<OpenCE checkout>/source`. Boots are the user's; no prompt below boots anything.
+OpenCE root: `<OpenCE checkout>/source`. Boots are the maintainer's; no prompt below boots anything.
 
 ## Step 1 summary
 
@@ -37,7 +37,7 @@ Stale docs: `docs/archive/campaign/CHECKPOINT_AUDIT.md:30-37` (says all three sa
 | P5a | c10 placed-dead bodies (67 rows) | c10 | mapstart_c10_bodies | v4 sent: a placed body takes only a free slot beyond CORPSE_ACTOR_RESERVE (6), so at most 9 of the 24 resident stand; one try per body per pool emptying; the ordered pass (nearest to the eye first) runs once the recycler's object events are quiet (3 frames) or at a BSP load / checkpoint restore; host harness over the real level.c block + corpse.c |
 | P5b | c10 Pelican insertion, title, recording | c10 | not started | open, needs vehicle assets + a boot |
 | P6 | Chapter titles (own bounds, up time, shadow) | b40 c20 d20 d40 c40 b30 a30 | mapstart_titles | committed da42a85 (value = up_time | no_shadow << 12) |
-| P7 | a50 `object_set_facing` | a50 | mapstart_a50 | committed f98e04d; flashlight state open (needs her call) |
+| P7 | a50 `object_set_facing` | a50 | mapstart_a50 | committed f98e04d; flashlight state open (needs ) |
 | P8 | d40 `unit_suspended` | d40 | mapstart_d40 | committed a4ac542; asspain_9 / nipple_flood open |
 | P9 | Random start pick (her answer: match OpenCE) | all but a10 | mapstart_randstart | committed ff6db32 |
 | P10 | Doc fixes | docs | mapstart_docs | patch sent |
@@ -104,9 +104,9 @@ Read: evidence/a50.md; runtime_audit.json REQUIRED skipped ops. Trace `objects/o
 
 Read: evidence/d40.md. Trace `asspain_9`, `nipple_flood` startup creation, `unit_suspended`. Task: make the objects creatable (or label the Dreamcast limit) and support unit_suspended for the intro freeze. Acceptance: the two objects present at start in the host object list; skipped-ops list shrinks accordingly.
 
-## P9 prompt: random start pick (her yes first)
+## P9 prompt: random start pick (approval first)
 
-Gameplay change: OpenCE picks one of two starting locations. Ours always loc0. Differences 0.7 to 5.08 wu (b30 also 13.3 deg). Needs her yes. Trace `players.c:1281-1335`, `game_engine.c:3692/7528`; deterministic seed from the campaign seed. Acceptance: both starts valid on the floor (host collision query), pick reproducible per seed.
+Gameplay change: OpenCE picks one of two starting locations. Ours always loc0. Differences 0.7 to 5.08 wu (b30 also 13.3 deg). Needs . Trace `players.c:1281-1335`, `game_engine.c:3692/7528`; deterministic seed from the campaign seed. Acceptance: both starts valid on the floor (host collision query), pick reproducible per seed.
 
 ## P10 prompt: docs
 
@@ -142,7 +142,7 @@ A map whose package did not change is byte-identical after the rebake: compare `
 - **P5b** c10 `insertion`: `VEHICLES False` for c10. Needs: `c10.py` VEHICLES + SIMULATED_VEHICLES (pelican), the vehicle asset steps for c10 (`build_map.py` vehicles, `vehpaths.bin` for `insertion_pelican`, Pelican model, anims, collision),
   `VEHICLE_PATH_OBJECTS`, then the cutscene ops (`unit_enter_vehicle player0`, `recording_play_and_hover`, `vehicle_hover`, `unit_exit_vehicle`, `cinematic_set_title`) as b40 does (`campaign_maps/b40.py` is the model).
   The retail map is needed for the bake; the first checkpoint (`game_save_totally_unsafe` at hover exit) needs the exit pose (UNKNOWN until a boot).
-- **P7b** `units_set_desired_flashlight_state` (a50: 4 calls, player and marines): the Dreamcast flashlight is an automatic-brightness switch (`flashlight.h`, no scripted state). Her call.
+- **P7b** `units_set_desired_flashlight_state` (a50: 4 calls, player and marines): the Dreamcast flashlight is an automatic-brightness switch (`flashlight.h`, no scripted state). .
 - **P8b** `asspain_9` (`mission`: `object_create_containing "asspain"`) and `nipple_flood_1a` (`food_nipple_test`, a startup script): named bipeds outside every encounter. Find out what they are (flood test
   props or real set dressing) before deciding between a FREE_ACTORS row and a body; `unit_set_seat` of the latter is also unsupported.
 - **game_safe_to_save** completeness (`game/game.c:538`): enemy-sees-player, dangerous projectile/item/effect checks are missing in `src/level.c`.

@@ -4,7 +4,7 @@ The maps are CE multiplayer scenarios on her ISO (Scholar's picks, Lead ratified
 like an alpha map (no campaign module: no scripts, no AI encounters) plus two MP steps:
   - netgame: tools/assets/export_netgame.py -> <map>/mpgame.bin (starts, netgame flags, equipment, item collections);
   - mp-nav:  tools/assets/mp_nav_bake.py --map -> <map>/mpnav.bin (bot waypoints over the map's collision BSP, after collision and netgame).
-A hosted Halo 2 map (MP_H2_HOSTED: MIDSHIP in hangemhigh, her pick; Halo: DCE DEPARTURE) adds to its host:
+A hosted Halo 2 map (MP_H2_HOSTED: MIDSHIP in hangemhigh, ; Halo: DCE DEPARTURE) adds to its host:
   - netgame-<h2>: tools/assets/export_netgame_h2.py -> <host>/mpgame_<h2>.bin (the H2 scnr rows, Scholar's weapon swap onto the host's CE tags);
   - mp-nav-<h2>:  tools/assets/mp_nav_bake.py --map <host> --arena <h2> -> <host>/mpnav_<h2>.bin (over assets_build/h2/<h2>/<h2>.dcc, convert_h2bsp.py);
   the BSP files themselves are staged as FIREFIGHT's Halo 2 arenas are (stage_h2_arena.py), S5b with the level's MP map table (S7).

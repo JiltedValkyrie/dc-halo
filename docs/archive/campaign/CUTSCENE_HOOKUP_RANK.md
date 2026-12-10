@@ -1,8 +1,8 @@
 # Campaign cutscene hookup: status per scene, ranked by effort (Scholar, 2026-11-02; status CODED / OPEN updated 11-03 per Senior)
 
-Her goal: every cutscene and scripted sequence works like OpenCE. Read-only census, no boot. Sources: docs/cutscenes/<map>_<scene>.md summary tables (CONFIRMED / DEPARTURE / HYPOTHESIS / MISSING), docs/archive/campaign/CINEMATIC_AUDIT_<map>.md, GAMEPLAY_CUTSCENES.md, CAMPAIGN_RUNTIME.md census (line 1886), FEATURE_GAPS F11 F33 F151, her b3 / b7 logs. OpenCE script = the hs script in the map scenario (OPENCE_SOURCE cutscene/cinematics.c, hs/hs.c); anim tag `cinematics\animations\<map>\<scene>`.
+Her goal: every cutscene and scripted sequence works like OpenCE. Read-only census, no boot. Sources: docs/cutscenes/<map>_<scene>.md summary tables (CONFIRMED / DEPARTURE / HYPOTHESIS / MISSING), docs/archive/campaign/CINEMATIC_AUDIT_<map>.md, GAMEPLAY_CUTSCENES.md, CAMPAIGN_RUNTIME.md census (line 1886), FEATURE_GAPS F11 F33 F151, b3 / b7 logs. OpenCE script = the hs script in the map scenario (OPENCE_SOURCE cutscene/cinematics.c, hs/hs.c); anim tag `cinematics\animations\<map>\<scene>`.
 
-Status: WORKING (rows confirmed, voices heard or a10-b40 stream), SILENT (rows play, no dialogue stream on console: F11, c20 c40 d20 d40; c10 voices staged, boot HEAR), HYPOTHESIS (recordings / custom anims compiled, never seen booted), MISSING (op not in the scene), WRONG (differs from OpenCE on her boot). Two shared gaps NOT counted per scene: `unit_set_emotion` MISSING everywhere (faces stay neutral: x10 7 rows, x20 15) and `cinematic_screen_effect_*` MISSING everywhere (Dreamcast departure, b1 owner, PARKED).
+Status: WORKING (rows confirmed, voices heard or a10-b40 stream), SILENT (rows play, no dialogue stream on console: F11, c20 c40 d20 d40; c10 voices staged, boot HEAR), HYPOTHESIS (recordings / custom anims compiled, never seen booted), MISSING (op not in the scene), WRONG (differs from OpenCE on hardware boot). Two shared gaps NOT counted per scene: `unit_set_emotion` MISSING everywhere (faces stay neutral: x10 7 rows, x20 15) and `cinematic_screen_effect_*` MISSING everywhere (Dreamcast departure, b1 owner, PARKED).
 
 ## Baked scenes (cinematics.bin)
 
@@ -20,13 +20,13 @@ Status: WORKING (rows confirmed, voices heard or a10-b40 stream), SILENT (rows p
 | 10 | b30 | cutscene_extraction_exit (`obj_shafta_goal`) | 0:51 | 96/6/2/1 | WORKING | vehicle_hover Pelican not compiled | S |
 | 11 | b40 | cutscene_insertion (`cutscene_insertion_a/b`) | 0:19 | 41/4/2/2 | WORKING (Pelican head start) | player unit_enter_vehicle x2 not compiled (seat on boot?) | S |
 | 12 | b40 | cutscene_extraction (`game_win_script`) | 2:01 | 211/6/2/1 | WORKING | game_won not compiled (win path elsewhere) | 0 |
-| 13 | c10 | x50 (`mission_control`) | 5:16 | 598/43/33/20 | WRONG on her boot: empty Pelican, marines "shoot each other", Pelican geometry | wake the_horror / control_infection / door_open MISSING (Flood absent); vehicle_hover; set_video x2; 33 HYPOTHESIS recordings; capital-X anim names (X50_4110Mendoza + 7) lookup; Pelican seats + inside tier (F-CINEMA-INSIDE coded) | CODED (F-C10-X50: Flood scripts, seats, anim case), needs bake + boot |
+| 13 | c10 | x50 (`mission_control`) | 5:16 | 598/43/33/20 | WRONG on hardware boot: empty Pelican, marines "shoot each other", Pelican geometry | wake the_horror / control_infection / door_open MISSING (Flood absent); vehicle_hover; set_video x2; 33 HYPOTHESIS recordings; capital-X anim names (X50_4110Mendoza + 7) lookup; Pelican seats + inside tier (F-CINEMA-INSIDE coded) | CODED (F-C10-X50: Flood scripts, seats, anim case), needs bake + boot |
 | 14 | c10 | cutscene_extraction (`mission_swamp_b`) | 0:34 | 73/6 | voices staged, boot HEAR ("I am 343 Guilty Spark") | none | 0 |
 | 15 | c20 | cutscene_insertion (`mission` -> `cinematic_intro`) | 0:36 | 64/8 | SILENT: F11 CODED (voice rows), needs bake + boot | skip flag in doc fixed 11-02 | S (= F11) |
 | 16 | c20 | cutscene_extraction (`cinematic_floor1_door1_opened` / `enc7_10`) | 1:04 | 93/12 | SILENT: F11 CODED (voice rows), needs bake + boot | 12 DEPARTURE = pvs / predict only | S (= F11) |
 | 17 | c40 | cutscene_insertion (`mission_c40`) | 3:52 | 466/41/6/9 | SILENT: F11 CODED, bake + boot; 46 voice rows (Cortana's warning, longest talk) | filters; 6 HYPOTHESIS | M (F11 + boot) |
 | 18 | c40 | cutscene_extraction (`end`) | 0:40 | 72/2 | SILENT: F11 CODED (voice rows), needs bake + boot | none | S (= F11) |
-| 19 | d20 | cutscene_insertion (`mission` -> `cinematic_intro`) | 0:50 | 94/17/0/1 | F11 CODED + WRONG on her boot ("opening cutscene broken") | object_pvs_set_object pvs_rifle not compiled (no visual); skip flag fixed 11-02 | CODED (F-D20-BOOT), needs bake + boot |
+| 19 | d20 | cutscene_insertion (`mission` -> `cinematic_intro`) | 0:50 | 94/17/0/1 | F11 CODED + WRONG on hardware boot ("opening cutscene broken") | object_pvs_set_object pvs_rifle not compiled (no visual); skip flag fixed 11-02 | CODED (F-D20-BOOT), needs bake + boot |
 | 20 | d20 | cutscene_lift (`cinematic_lift`) | 0:08 | 35/4/0/8 | SILENT: F11 CODED (voice rows), needs bake + boot | filters only | S |
 | 21 | d20 | cutscene_fall (`cinematic_drop`) | 0:06 | 40/3 | SILENT: F11 CODED (voice rows), needs bake + boot | none | S |
 | 22 | d20 | cutscene_captain (`cinematic_captain`) | 0:43 | 76/6/1 | SILENT: F11 CODED, bake + boot (Keyes consumed, 5 voice rows) | none | S |
@@ -41,7 +41,7 @@ Status: WORKING (rows confirmed, voices heard or a10-b40 stream), SILENT (rows p
 
 | map | sequence (OpenCE script) | status | gap | effort |
 |---|---|---|---|---|
-| a10 | cryo `tutorial_setup` / `tutorial_action`, titles | WORKING (her boots) | filters | 0 |
+| a10 | cryo `tutorial_setup` / `tutorial_action`, titles | WORKING (hardware boots) | filters | 0 |
 | a30 | `cutscene_intro` (skippable) | WORKING | pilot attach + 3 custom_animation skipped (census C5) | S |
 | a30 | `mission_extraction_{cliff,rubble,river}` + `_skip` + `cutscene_one_rescued_*` | WORKING | 500 -> 480 ticks (gap 5) | 0 |
 | a50 | `cutscene_insertion` (locked) | WORKING (Pelican simulated) | projectiles gap 2 | 0 |
@@ -52,7 +52,7 @@ Status: WORKING (rows confirmed, voices heard or a10-b40 stream), SILENT (rows p
 | c10 | `insertion` (Foehammer, V933 loop) | voices staged, boot HEAR | gap 5 ticks | 0 |
 | c10 | `ini_crazy_marine`, lift collapse, Dubbo marines, swamp Flood emitter, sentinels | compiled, boot | none | 0 |
 | c20 | Spark floor monologue 33 lines (`monitor1_x`, `monitor2_x`, `monitor3_1`); 28 `*_spawner` waves (`ai_spawn_actor` x49) | F11 CODED; Spark guide OPEN (Senior now); her STUCK | free-actor Monitor command lists OPEN (RUNTIME 1672): Spark does not lead | L (`ai_attach_free` + `ai_command_list_by_unit`) |
-| c40 | `chapter_c40_1..4`, `e40_a e46_a e50_a e60_a` | WORKING (her boot, most of level) | none | 0 |
+| c40 | `chapter_c40_1..4`, `e40_a e46_a e50_a e60_a` | WORKING (hardware boot, most of level) | none | 0 |
 | d20 | `chapter_d20_1..3`; `enc3_8 enc6_3 enc7_2 section1` triggers | WORKING | none | 0 |
 | d40 | `timer_begin`, Warthog run, `trench_pelican_thread` Echo 419 shoot-down | CODED option A (wt-hookup 4152faa, 11-03), waits its bake + boot | options in D40_TRENCH_PELICAN.md; F151 | 0 (bake) |
 | d40 | `bridge_1` / `chief_duck` Cortana holo flash | sound only, no sprite | CUTSCENE_CENSUS "Cortana's holo flash" | S |
@@ -61,7 +61,7 @@ Status: WORKING (rows confirmed, voices heard or a10-b40 stream), SILENT (rows p
 
 ## Ranked for Senior (effort x her pain)
 
-1. c10 x50: Flood scripts, Pelican seats, anim name case: CODED (F-C10-X50), needs bake + boot. Her boot broke here.
+1. c10 x50: Flood scripts, Pelican seats, anim name case: CODED (F-C10-X50), needs bake + boot. hardware boot broke here.
 2. d20 cutscene_insertion "broken": CODED (F-D20-BOOT), needs bake + boot.
 3. F11 disc-2 dialogue streams c20, c40, d20, d40: CODED (voice rows), needs bake + boot; 14 SILENT scenes (rows 15-28) turn WORKING on HEAR.
 4. c20 Spark guide (OPEN, Senior now 11-03): `ai_attach_free` + `ai_command_list_by_unit` for the free-actor Monitor (also c10, d40). Her STUCK.

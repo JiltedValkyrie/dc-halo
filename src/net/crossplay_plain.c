@@ -99,7 +99,7 @@ int crossplay_http_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *stat
         else if (have_last_good) { stats->dns_fallback = 1; to.sin_addr = last_good; }
         else { error = DB_ERR_DNS; goto done; }   /* the name never resolved in this session: its own error number for the serial row */
     }
-    /* #462 (her b17, Flycast BBA 2026-11-21: link re-opened "up after 23 ms", XPLIST error=1 ms_dns=0 dns_fallback=1 ms_total=0): on a link that has just come up the first
+    /* #462 (b17, Flycast BBA 2026-11-21: link re-opened "up after 23 ms", XPLIST error=1 ms_dns=0 dns_fallback=1 ms_total=0): on a link that has just come up the first
      * connect can fail at once (no route / ARP yet) and the one lookup that stands in for the retry wait (last_good) cannot help. The connect is tried again on the same schedule
      * as the lookup (net_dns_retry.h: 250 / 500 / 1000 ms, NET_DNS_TRIES in all), the name is asked again between tries, cancel and the budget end the wait at once. Only a
      * failure before any byte was sent: a refused port costs the same 1.75 s. */

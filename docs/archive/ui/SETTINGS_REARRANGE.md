@@ -1,4 +1,4 @@
-# Settings + Video rearrangement proposal (Scholar, 2026-11-01, her order via Lead)
+# Settings + Video rearrangement proposal (Scholar, 2026-11-01, design rule via Lead)
 
 Status: PROPOSAL, docs only. No code, no bake. Tracker F-MENU-REDO. Mockups: dc-halo-cortana. Code owner later: Senior.
 Sources read: src/menu.c (video_tab_rows, video_tab_row_count), src/menu.h (SROW_*, CONTROLS_ROWS, PAUSE_ROWS, menu_page_t), src/menu_draw.c (labels, notes, pause/settings/controls pages), docs/GAME_GUIDE.md "Video settings", docs/CONTROLS.md, docs/archive/ui/MENU_LAYOUT.md, PREGAME_MENU_THEME.md. Halo 2: HALO2_DECOMP clone (config key), include/screen_widgets.h, ui_definition.h, font_loading.h, dialog_callbacks.h, main_menu.h. Halo 2 ISO (HALO2_XISO) NOT extracted this pass: visual facts below from the decomp structs plus well known retail look, each marked.
@@ -27,7 +27,7 @@ Nine tabs on one page when a dev image; six on release. Player order today: how 
 
 ## 2. Proposed tree
 
-Rule: group by purpose, most used first, DEBUG out of the player's path. Halo 2 has ONE Settings screen with sub-screens (section 4): we do the same. MAIN loses VIDEO and CONTROLS as top rows (they become sub-pages of SETTINGS), so MAIN reads: CAMPAIGN, OUTPOST, ONI DATABASE, DISCOGRAPHY, SETTINGS, CREDITS. Pause: RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS, MAIN MENU, QUIT TO TITLE (6 rows; DEBUG INFO leaves the pause list; see DEBUG). Mockup shots2 pause shows 5: QUIT TO TITLE missing, keep it (campaign abandon needs its own row + confirm). If she wants VIDEO kept on MAIN for one-press reach, keep it as a shortcut to SETTINGS > VIDEO, same page.
+Rule: group by purpose, most used first, DEBUG out of the player's path. Halo 2 has ONE Settings screen with sub-screens (section 4): we do the same. MAIN loses VIDEO and CONTROLS as top rows (they become sub-pages of SETTINGS), so MAIN reads: CAMPAIGN, OUTPOST, ONI DATABASE, DISCOGRAPHY, SETTINGS, CREDITS. Pause: RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS, MAIN MENU, QUIT TO TITLE (6 rows; DEBUG INFO leaves the pause list; see DEBUG). Mockup shots2 pause shows 5: QUIT TO TITLE missing, keep it (campaign abandon needs its own row + confirm). If maintainers wants VIDEO kept on MAIN for one-press reach, keep it as a shortcut to SETTINGS > VIDEO, same page.
 
 ### SETTINGS (hub, 4 rows + defaults)
 1. CONTROLS
@@ -65,7 +65,7 @@ Reach: SETTINGS row 6 "DEBUG" on dev / PARITYTEST images (menu_dev_image), hidde
 2. RENDER: DISABLE VEHICLE CARDS, DISABLE ALL CARDS, FLASHLIGHT SENSITIVITY, (GRASS, SNOW on SHADERS_TEST).
 3. COMPARE: the 9 rows as today.
 4. TOOLS: TELEPORT TO CLUSTER, NEXT CLUSTER, GODMODE, FREEZE AI, SHOW HIDDEN WALLS, HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO.
-Pause DEBUG INFO row: drop from the pause list on release (stays reachable through SETTINGS > DEBUG on dev images, and the chord). Release pause = 6 rows (RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS, MAIN MENU, QUIT TO TITLE), all player words. GODMODE stays DEBUG TOOLS only (her ruling 2026-10-28, menu.h:143).
+Pause DEBUG INFO row: drop from the pause list on release (stays reachable through SETTINGS > DEBUG on dev images, and the chord). Release pause = 6 rows (RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS, MAIN MENU, QUIT TO TITLE), all player words. GODMODE stays DEBUG TOOLS only (2026-10-28, menu.h:143).
 
 ## 3. Mapping old row -> new row (ids keep, only video_tab_rows / page tables move)
 
@@ -119,7 +119,7 @@ What Halo 2 has that we skip: profile names, Appearance, Xbox Live rows. What we
 ## 5. Which Halo 2 screen each of ours copies (for Cortana)
 | Ours | Halo 2 screen | Note |
 | --- | --- | --- |
-| MAIN | main menu | left list; H2 description UNDER the list, ours stays RIGHT (6 rows at 31 px end y 386, band at 400: no room; DEPARTURE look, her call, Cortana 11-01) |
+| MAIN | main menu | left list; H2 description UNDER the list, ours stays RIGHT (6 rows at 31 px end y 386, band at 400: no room; DEPARTURE look, Cortana 11-01) |
 | PAUSE | campaign pause | same list skin over the dimmed game, 5 rows |
 | SETTINGS hub | Settings | left list of sub-screens |
 | CONTROLS | Controller Settings | LEFT/RIGHT values; description under the list; BUTTON GUIDE = our own picture page |
@@ -138,7 +138,7 @@ What Halo 2 has that we skip: profile names, Appearance, Xbox Live rows. What we
 ## 7. Cost and risk (for Lead)
 Code: table moves in menu.c video_tab_rows / row counts, a SETTINGS hub page, AUDIO/CONSOLE pages (small), pause list minus one row, DEBUG page gated on menu_dev_image or chord. No new assets, 0 KB VRAM, RAM a few hundred bytes of tables. Risk: HALOCFG layout unchanged (ids keep); tests/menu_draw_render.c and tools/menu_screens.py screenshots need re-golden; CONTROLS.md / GAME_GUIDE.md tables same commit. Her approval needed for: VIDEO leaving MAIN, pause DEBUG INFO leaving release, CHEST MOTION placement, tab names DISTANCE / SHINE / CHARACTERS + OBJECTS.
 
-## 8. Final look: LOCKED (her approval, 2026-11-01; Cortana + Scholar)
+## 8. Final look: LOCKED (2026-11-01; Cortana + Scholar)
 
 Design locked: nobody changes it without her. Mockups stay in Cortana's scratch, not in the repo. Numbers are estimates until Junior measures on real menu code. No src yet: Senior ports after sun stages 1 + 2, on Lead's go.
 
@@ -162,7 +162,7 @@ Look, theme ODST (default):
 | Leap | d20 D20JumpDown, 75, 3.93 | 370 | shotgun | 5397 |
 | Grab, facing camera | d40 D40climbup, 45, 4.71 | 400 | none | 5570 |
 
-- Grab: no hanging or ledge-grab clip was found in our a50 data, so the d40 climb stands in; she approved it on the shot.
+- Grab: no hanging or ledge-grab clip was found in our a50 data, so the d40 climb stands in; maintainers approved it on the shot.
 - Other rows: OUTPOST Warthog, Pelican; ONI DATABASE chip, computer bank; DISCOGRAPHY Guilty Spark, ring record; SETTINGS helmet; CREDITS lifepod. Waveform and cryotube are out.
 - Row art route: small PVR textured quads, not frame pixels. Two slots, 256 x 512 PAL4, 64 KB each. Vertex alpha does the ease, 0 CPU per frame. On each new art, decode one RLE from RAM into the free slot, once per 5 s or per row move. Point filter keeps lines crisp. z between wash and frame quad, so text stays on top. Chief blit leaves the frame, so a press gets cheaper. Rejected: crossfade in the frame, about 30 redraws + 30 x 1 MB uploads per ease (scene.c:316-324). Rejected: disc swap, a seek on each row move during title music.
 - Palette-format trap (Senior): PVR paletted textures must be twiddled, and the palette format is one global register. No src file sets it today (grep at 90a6c27 for pvr_set_pal, PVR_PAL_, PVR_TXRFMT_PAL), so set it at title entry, write 16 entries, and confirm nothing later assumes otherwise. VRAM takes no byte writes: decode and twiddle into a RAM buffer, then upload (RAM cost below). Fallback ARGB4444, 256 KB a slot, 512 KB total, no palette. Slots freed with ui_texture before a level.
@@ -184,9 +184,9 @@ Cost (estimates):
 | ms, not measured | wash + plates under 0.1 ms submit; ease 0 CPU per frame; art decode + twiddle + upload a few ms, once per 5 s or row move, off the ring's frame budget only then |
 | Press | Junior's count on real menu code replaces all earlier estimates; plus the existing 1 MB frame upload. Press only, 0 between |
 
-## 9. Themes: spec for after the first port (her go, 2026-11-01)
+## 9. Themes: spec for after the first port (2026-11-01)
 
-Two themes, her ruling. FEET FIRST (Cortana's name; the locked section 8 look, called ODST in older notes) is the default. Second theme, Reach-based: name from Scholar via Lead, DOSSIER (Scholar pick 2026-11-01, my call). Built after the section 8 port. Mockups stay in Cortana's scratch. Numbers are estimates.
+Two themes, . FEET FIRST (Cortana's name; the locked section 8 look, called ODST in older notes) is the default. Second theme, Reach-based: name from Scholar via Lead, DOSSIER (Scholar pick 2026-11-01, my call). Built after the section 8 port. Mockups stay in Cortana's scratch. Numbers are estimates.
 
 Values as built (Cortana + Lead 2026-11-02, override the table below): DOSSIER head, body, value, selected row text 236,240,244; row 196,206,216; mute 150,165,178; faint 110,122,134 (FEET FIRST 94,106,116); wash 20,28,38, peak 165, flat to x 200 (FEET FIRST 280), ends x 360; vignette 100; band alpha 0. No slab, no text shadow in either theme. Row: 1 px rule at the slab's bottom edge, selected amber plus 3 px tick left of it, other 150,165,178 at alpha 90; a greyed row keeps its rule. HUD, FIREFIGHT overlays, gallery, credits and the intro stay FEET FIRST: the table only holds during a menu page.
 
@@ -209,10 +209,10 @@ One table in menu code, no second draw path. Layout, tabs, keyboard, pause rows 
 - Row art off is a look choice, not a saving. Both themes swap live, so the art sheet (44.4 KB) and slots (128 KB VRAM) stay on the title for either theme; Reach saves only decodes. Amber outline fights the hairlines.
 - Rules are frame pixels, so they add no tris. Target output is progressive 480p (her correction), so 1 px rules hold; 480i is a low-priority check only.
 
-### Main logo (her ruling, both themes)
+### Main logo (both themes)
 
 The real Halo logo, white, alpha kept, above text DREAMCAST EVOLVED (SMALL, dim). Replaces the chrome logo.argb on main. Inner pages keep the text wordmark, so no compact logo. No other logos.
-- Source: tools/assets/data/menu_logo_white.png, tracked (her order: her own asset, not from the ISO; builds never need assets_editable). 320 x 48 RGBA, white, 8-bit alpha, 5215 B, SHA-256 4edb3ac493fea4e40376090d66880b934e6f1a5265cdb213309c933b91dad681. Regenerate only from assets_editable/halo-logo-clean.png (1540 x 455 RGBA, gitignored): crop to alpha bbox 1389 x 207, LANCZOS to 320 x 48, RGB white.
+- Source: tools/assets/data/menu_logo_white.png, tracked (her own asset, not from the ISO; builds never need assets_editable). 320 x 48 RGBA, white, 8-bit alpha, 5215 B, SHA-256 4edb3ac493fea4e40376090d66880b934e6f1a5265cdb213309c933b91dad681. Regenerate only from assets_editable/halo-logo-clean.png (1540 x 455 RGBA, gitignored): crop to alpha bbox 1389 x 207, LANCZOS to 320 x 48, RGB white.
 - Bake: tools/extract-menu-graphics.py reads the tracked file and takes alpha to 16 levels. Drawn 1:1 at x 44, y 44 of 640, so no filter softening; text under it at y 100.
 - Format: 512 x 64 twiddled PAL4 with a 16-entry white alpha ramp in its own palette bank. VRAM 16 KB against 256 KB today, -240 KB; disc -240 KB. Quality matches ARGB4444 here, because white needs only the 4 alpha bits.
 - Fallback if PAL4 is dropped (section 8 palette trap): 512 x 64 ARGB4444, VRAM 64 KB, -192 KB.

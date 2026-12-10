@@ -12,7 +12,7 @@ A stamp is the sha256 of, for one (map, step), taken BEFORE the step runs:
   tools     the external programs whose output is in the bytes (ffmpeg version, wav2adpcm hash, gcc version)
 and the record keeps the sha16 of every output the step wrote (declared globs). A step is "current" only when its stamp matches AND every
 recorded output is there with the same bytes (a hand edit, a half-written file, or a later step that rewrote it in place: not current). A step
-with no row in STEPS is never current: undeclared = always run. bitmaps and models are cached steps (her yes 2026-11-12): later steps (preferred-models,
+with no row in STEPS is never current: undeclared = always run. bitmaps and models are cached steps (2026-11-12): later steps (preferred-models,
 ff-terminal, skull-model) rewrite their paks in place, so their own outputs are kept in .step_cache/ as written and a skip copies those back.
 
 S2 (DCE_STEP_STAMPS=dry): build_map.py prints "would skip" for a current step and runs it anyway; the dry report
@@ -99,7 +99,7 @@ STEPS: dict = {
         "outputs": ("campaign/cinematics.bin", "campaign/cinematic_paths.bin", "campaign/cinematic_vpaths.bin", "campaign/cinematic_anims.pak",
                     "campaign/cinematic_anims.json", "campaign/cinematics_report.json"),
     },
-    # bitmaps / models (her yes 2026-11-12, cache about 0.20 GB MEASURED): preferred-models, ff-terminal and skull-model rewrite these paks in place
+    # bitmaps / models (2026-11-12, cache about 0.20 GB MEASURED): preferred-models, ff-terminal and skull-model rewrite these paks in place
     # after the step, so a skip copies the step's own outputs back from CACHE_DIR (as it wrote them) and the later steps run as before.
     "bitmaps": {
         "sources": ("tools/assets/convert_bitmaps.py", "tools/assets/mp_bitmaps.py"),

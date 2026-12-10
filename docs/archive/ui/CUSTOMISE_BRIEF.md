@@ -4,7 +4,7 @@
 
 One page, reached from the MULTIPLAYER list, where the player sets what other consoles see of them: a callsign, an armour shade, and MALE / FEMALE. Nothing else. Three decisions, one screen, no scroll.
 
-## Where (her words 2026-11-03: "The player's character is CUSTOMISE.")
+## Where (2026-11-03: "The player's character is CUSTOMISE.")
 
 First row of the MULTIPLAYER list, above GAME TYPE. Reason: you first, then the match, then START. The list reads: who you are (CUSTOMISE), what you set for this match (GAME TYPE to BOT SKILL), what you do (START, HOST, JOIN). Never among the bot / match rules. DOSSIER two-column: first row of the PLAYERS column, above your own plate, the thing it changes. Value = the callsign, swatch beside it. Card note: "Your callsign and armour, as other players see them."
 
@@ -80,4 +80,4 @@ Open: her three MCC screenshots (custom game lobby, a settings page, the campaig
 
 Mock 1 (Cortana 11-04, <scratch>/cortana/row_pitch/mp_modes_*): order GOOD. Values SLAYER, TEAM SLAYER, CTF, KING OF THE HILL, ODDBALL, RACE; SCORE 15 KILLS / 50 KILLS / 3 FLAGS / 2:00 / 3 LAPS, TEAM lit for TEAM SLAYER + CTF. KING OF THE HILL: FEET FIRST label 97 % passes; DOSSIER label floor 72 % refused -> the ROW takes a short form on both themes (Scholar's CE-true word, fallback HILL), chip and card title keep KING OF THE HILL. Card value line must not repeat the row's chevrons. Card notes placeholder until Scholar's text via Gouache (MENU_WORDING.md G9).
 
-## Her rows (2026-11-04 night, via Lead; supersede the table above): 01 NAME (8 chars, TAG editor widened as FRIENDS; was CALLSIGN 1-4), 02 COLOUR (18 CE shades, swatch beside the value), 03 SEX (MALE / FEMALE, her word, F-MP-HUMAN-GENDER voice rule), 04 DONE. Panel frame (MENU_LAYOUT.md "Compact pass REDONE"): list, hairline, note, the lobby plate preview under the note, footer line. Default name SPARTAN stays; wire field 12 B holds 8.
+## Her rows (2026-11-04 night, via Lead; supersede the table above): 01 NAME (8 chars, TAG editor widened as FRIENDS; was CALLSIGN 1-4), 02 COLOUR (18 CE shades, swatch beside the value), 03 SEX (MALE / FEMALE, F-MP-HUMAN-GENDER voice rule), 04 DONE. Panel frame (MENU_LAYOUT.md "Compact pass REDONE"): list, hairline, note, the lobby plate preview under the note, footer line. Default name SPARTAN stays; wire field 12 B holds 8.

@@ -1,4 +1,4 @@
-"""Whole-map bake reuse (the user, 2026-11-29: "Why are we wasting time for things that didn't fail? It should just re-use them.").
+"""Whole-map bake reuse (2026-11-29: "Why are we wasting time for things that didn't fail? It should just re-use them.").
 
 `build_map.py --all` / `--mp-all` keep a map whose bake is current and rebake the rest as before. A map is current when
   - its record (assets_build/<map>/bake_reuse.json, PC only: .json is never staged) is complete and of this VERSION,

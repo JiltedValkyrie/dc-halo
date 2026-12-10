@@ -1,6 +1,6 @@
 /* FIREFIGHT / OUTPOST loot of a dead enemy (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; the campaign is unchanged).
  * OpenCE: unit_died drops the dead unit's weapon every time, weapon_drop_delay ticks after the death (units.c:6853-6870; the
- * drop values come from actors.c:2440 actor_customize_unit). Her ask 2026-10-27: "Enemies shouldn't always drop their weapon in
+ * drop values come from actors.c:2440 actor_customize_unit). 2026-10-27: "Enemies shouldn't always drop their weapon in
  * this mode. It clutters the floor ... Weapons dropped should fade away after 30 seconds ... Randomise the table for loot. Add
  * SUPPLY as loot ... Sometimes let enemies drop a grenade, or just ammo, or nothing. 50% nothing dropped."
  * So a death here rolls ONE item from the weighted table below (out of FFLT_W_TOTAL), with the gameplay RNG (gameplay_random_unit):

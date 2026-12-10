@@ -1,13 +1,13 @@
 /* Hero detail tiers (OBJECT DETAIL): the pure rule shared by level.c draw_regions / draw_models and the host test. No SH4ZAM, no KOS.
  * tools/assets/convert_models.py stores, besides lod0 (Performance), more near geometries per permutation:
- * - HALO_LODS, the Chief (user ruling 2026-10-21): Halo's own levels of detail, never machine decimated. Performance low (lod0), Balanced medium,
+ * - HALO_LODS, the Chief (2026-10-21): Halo's own levels of detail, never machine decimated. Performance low (lod0), Balanced medium,
  *   Fidelity high, Xtreme super high (since 2026-10-22 a hand cut of it, tools/assets/blender_cut_chief.py); lod1 is super low. The far switch is OpenCE's (models.c:1059-1064 render_model: below the near slot's
  *   detail_cutoff_pixels the next lower geometry; render_cameras.c:340-354 the projected diameter; render_objects.c:456-471 a movie star in a
  *   cinematic gets REAL_MAX). Dreamcast departure: OBJECT DETAIL fixes the near slot instead of OpenCE walking all five by pixels (SH4 vertex cost).
- *   In a cinematic at OBJECT DETAIL Balanced and up (user rulings 2026-10-21, capped 2026-10-22) the Chief takes OpenCE's own pick, never above the
+ *   In a cinematic at OBJECT DETAIL Balanced and up (2026-10-21, capped 2026-10-22) the Chief takes OpenCE's own pick, never above the
  *   setting: the movie star the highest slot the setting allows, any other cinematic Chief the detail_cutoff_pixels ladder (model_tier_cinematic).
  *   Balanced stops at medium, Fidelity at high, only Xtreme reaches super high. Performance keeps lod0 there too.
- * - HERO_TIERS, the first person hands (user ruling 2026-10-20): Balanced 0.8 of the source, Fidelity the whole source (OpenCE
+ * - HERO_TIERS, the first person hands (2026-10-20): Balanced 0.8 of the source, Fidelity the whole source (OpenCE
  *   first_person_weapons.c:601-614: 0 pixels over all-zero cutoffs), Performance lod0 (the halved hands). Xtreme takes the last tier, Fidelity.
  *
  * DCMD header @88 tier_off u32, @92 tier_count u32 (both 0 in every blob without tiers): low 16 bits = perms, high 16 bits = geometries per row
@@ -99,7 +99,7 @@ static inline int model_tier_far_hold(const model_tier_t *t, float focal, float 
 }
 
 /* The near tier of the Chief in a cinematic. OBJECT DETAIL Performance (and a table without Halo LODs) keeps `setting`. Else OpenCE's pick,
- * capped at `setting` (user ruling 2026-10-22, Dreamcast vertex cost: Balanced cutscenes use Halo's medium, high is Fidelity's and super high
+ * capped at `setting` (2026-10-22, Dreamcast vertex cost: Balanced cutscenes use Halo's medium, high is Fidelity's and super high
  * Xtreme's only): render_objects.c:456-467 object_get_level_of_detail_pixels gives a movie star REAL_MAX, so the highest slot (super high);
  * any other object walks models.c:1059-1063 from the highest slot down while the projected diameter is below the slot's detail_cutoff_pixels
  * (the cyborg: super high 400, high 250, medium 120 px), below the medium cutoff Halo's low (lod0); model_tier_far still drops to super low
@@ -115,17 +115,17 @@ static inline unsigned model_tier_cinematic(const model_tier_t *t, unsigned sett
     return MODEL_TIER_PERFORMANCE;
 }
 
-/* The Chief riding a gameplay vehicle or lying dead (user ruling 2026-10-24: "use Low H1 model for vehicles in gameplay ... Warthog/ghost/banshee all
+/* The Chief riding a gameplay vehicle or lying dead (2026-10-24: "use Low H1 model for vehicles in gameplay ... Warthog/ghost/banshee all
  * other player-driven vehicles and death get low LOD for Chief"; "when he is in in-game cinematic you can bump it up LOD like pelican/drop-ship"):
  * Halo's low (lod0, 653 triangles) at every OBJECT DETAIL; a cinematic keeps `tier` (model_tier_cinematic's pick). Dreamcast departure: OpenCE
  * draws the seated or dead unit at the slot its projected size picks (models.c:1059-1063); here a seated Chief is drawn on top of the vehicle he
  * rides (the a30 Warthog scene's triangle gate, test_vehicle_draw) and a death body under the dead camera, both SH4 vertex cost the player
  * rarely sees up close. */
-static inline unsigned model_tier_rider(unsigned tier, int seated_or_dead, int cinematic) {   /* also FIREFIGHT's Chief bots (level.c: placement_t.bot, her rule 2026-10-25: bots are always low) */
+static inline unsigned model_tier_rider(unsigned tier, int seated_or_dead, int cinematic) {   /* also FIREFIGHT's Chief bots (level.c: placement_t.bot, 2026-10-25: bots are always low) */
     return seated_or_dead && !cinematic ? MODEL_TIER_PERFORMANCE : tier;
 }
 
-/* FIREFIGHT's Chief bots (her rule 2026-10-25): drawn at Halo's low near tier (model_tier_rider) and NEVER on the far mesh (the far LOD is OpenCE's switch below far_pixels, models.c:1059-1064; a
+/* FIREFIGHT's Chief bots (2026-10-25): drawn at Halo's low near tier (model_tier_rider) and NEVER on the far mesh (the far LOD is OpenCE's switch below far_pixels, models.c:1059-1064; a
  * low projected size is not a reason here: the third person camera is close to them and the far models' arms break up close). The far mesh is allowed, only not up close: see
  * model_tier_far_allowed below. */
 #define MODEL_TIER_FAR_MIN_WU 12.2f   /* the marine's near floor: OpenCE's super low cutoff of 30 px of projected diameter (models.c:1059-1063), about 12.2 wu (convert_models.py CHARACTER_FLOOR) */
@@ -133,7 +133,7 @@ static inline unsigned model_tier_rider(unsigned tier, int seated_or_dead, int c
  * the world distance, not the view depth). The player's own body is not asked. level.c draw_models: lod_far for a bot, floor_near for an enemy without a far head of its own. */
 static inline int model_tier_far_allowed(float dist2) { return dist2 >= MODEL_TIER_FAR_MIN_WU * MODEL_TIER_FAR_MIN_WU; }
 
-/* SUPER XFAR (#265, her ruling 2026-11-13: "xxfar when they are <24px ... never appear above 24px"; Halo: DCE DEPARTURE F-SUPER-XFAR, SH-4 vertex
+/* SUPER XFAR (#265, 2026-11-13: "xxfar when they are <24px ... never appear above 24px"; Halo: DCE DEPARTURE F-SUPER-XFAR, SH-4 vertex
  * cost): a third character geometry (90..110 triangles, Cortana's boxes) past the far mesh. OpenCE models.c:1059-1063 stops at super low, the last
  * slot below detail_cutoff_pixels; this one is below that. The measure is the one render_model walks: render_objects.c:456-471 gives it
  * render_cameras.c:340-354 (projection_world_to_screen.j / max(|view depth|, 0.1) * radius * 2; j is the port's focal, the radius the tier's, as
@@ -147,7 +147,7 @@ static inline int model_tier_sxfar_hold(float radius, float focal, float scale, 
     const float edge = focal * 2.0f * radius * scale * (1.0f / MODEL_TIER_SXFAR_PIXELS);
     return z > (was_sxfar ? edge : edge + 2.0f * hold);
 }
-/* #265 (her order 2026-11-15, Lead's reading (a): "xxfar beyond 55 wu", at least there): a campaign enemy past MODEL_TIER_SXFAR_ENEMY_WU of the camera is its SUPER
+/* #265 (2026-11-15, Lead's reading (a): "xxfar beyond 55 wu", at least there): a campaign enemy past MODEL_TIER_SXFAR_ENEMY_WU of the camera is its SUPER
  * XFAR whatever its projected size (the 24 px switch above still takes it nearer). The same hold band past the edge (squared world distance in). Halo: DCE DEPARTURE as
  * F-SUPER-XFAR (OpenCE models.c:1059-1063 stops at super low). */
 #define MODEL_TIER_SXFAR_ENEMY_WU 55.0f
@@ -156,7 +156,7 @@ static inline int model_tier_sxfar_enemy(float dist2, int was_sxfar, float hold)
     return dist2 > edge * edge;
 }
 
-/* Character tier side paks (tools/assets/convert_models.py CHARACTER_TIERS, user rulings 2026-10-22): a non-hero character with hand cuts of
+/* Character tier side paks (tools/assets/convert_models.py CHARACTER_TIERS, 2026-10-22): a non-hero character with hand cuts of
  * Halo's low, medium and high slots is three whole blobs without a tier table; models.pak holds the Performance one (the low cut), models_b.pak
  * the Balanced one (the medium cut), models_f.pak the Fidelity and Xtreme one (the high cut, never super high). A side pak is 'DCMT' | count |
  * count x {tag, offset, size, crc32 of the tag's models.pak blob} | blobs. Dreamcast departure: OpenCE models.c:1059-1063 walks every slot by
@@ -165,7 +165,7 @@ static inline int model_tier_sxfar_enemy(float dist2, int was_sxfar, float hold)
 #define MODEL_TIER_PAK_NONE 0u       /* every model from models.pak */
 #define MODEL_TIER_PAK_BALANCED 1u   /* models_b.pak */
 #define MODEL_TIER_PAK_FIDELITY 2u   /* models_f.pak: Fidelity and Xtreme */
-#define MODEL_TIER_PAK_ARENA 3u      /* models_a.pak: OUTPOST / FIREFIGHT only, the organic props' one geometry, cut to <= 100 triangles or the user's hand cut (near == far; convert_models.py ARENA_FAR_TRIS) */
+#define MODEL_TIER_PAK_ARENA 3u      /* models_a.pak: OUTPOST / FIREFIGHT only, the organic props' one geometry, cut to <= 100 triangles or hand cut (near == far; convert_models.py ARENA_FAR_TRIS) */
 #define MODEL_TIER_PAK_WORDS 4u      /* u32 per side pak row */
 
 #include <stdio.h>

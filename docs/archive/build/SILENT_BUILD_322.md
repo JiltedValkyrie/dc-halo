@@ -1,6 +1,6 @@
 # #322: a Build opens no terminal windows (2026-11-13, Senior)
 
-Her report: during a launcher Build a very large number of terminal windows open for a split second and close, and move the focus away.
+hardware report: during a launcher Build a very large number of terminal windows open for a split second and close, and move the focus away.
 
 ## Cause (by code, MEASURED below)
 

@@ -1,4 +1,4 @@
-/* SERIAL LOG tier (F-SERIAL-OFF, her order 2026-12-05: a campaign on hardware stalls on the cable's 87 us a byte, there is no cable detect, so a PARITYTEST / dev image boots with the serial OFF; Lead ruling: a tester / release image boots at ERRORS).
+/* SERIAL LOG tier (F-SERIAL-OFF, 2026-12-05: a campaign on hardware stalls on the cable's 87 us a byte, there is no cable detect, so a PARITYTEST / dev image boots with the serial OFF; Lead ruling: a tester / release image boots at ERRORS).
  * OFF: dbgio_disable (KOS kernel/debug/dbgio.c: every write returns before the UART, nothing is sent). ERRORS: the QUIET tier (serial_tier.h: errors and one-line summaries).
  * FULL: every row (SERIAL_VERBOSE's gate rows; FLOOD, a PARITYTEST image's 4th step, adds serial_tier.h's flood rows). The boot tier is SERIAL_BOOT (Makefile, from the name: tester 1, PARITYTEST / unnumbered 0;
  * `make SERIAL_BOOT=2` for a Flycast / Parity run). A dev image's DEBUG > SERIAL LOG changes it for the session. The crash page and MEMORY LOG / LOG ON SCREEN read every row whatever the tier. */

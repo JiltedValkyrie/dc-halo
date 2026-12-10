@@ -1,4 +1,4 @@
-# Halo 3: ODST menu reference for our menus (Scholar, 2026-11-03; her ask after "yellow AI picks everywhere"). Description only, no copied art.
+# Halo 3: ODST menu reference for our menus (Scholar, 2026-11-03; design request after "yellow AI picks everywhere"). Description only, no copied art.
 
 Sources: play memory of ODST (Xbox 360, 2009) and MCC; Halopedia Main menu page (menu set in the UNSC Say My Name, a sleeping ODST in his drop pod, music "Overture"); Game UI Database tags for ODST (amber / orange among its colour tags); Nexus mod notes calling the classic ODST menu "too dark" and green-coded in MCC. Web has no design write-up of the ODST menu; what follows is what the screens do, in words.
 
@@ -32,7 +32,7 @@ Sources: play memory of ODST (Xbox 360, 2009) and MCC; Halopedia Main menu page 
 
 - No ODST pictures, logos, Superintendent icons, hazard stripe plates, the Conduit font, the Overture music, or the pod scene: we own none of it. Describe, redraw in our own shapes.
 - No green menu coding (MCC's ODST tab is green: it is MCC's colour, not ODST's).
-- No VISR amber outlines in gameplay: that is a visual feature (no new visible look without her say) and not CE.
+- No VISR amber outlines in gameplay: that is a visual feature (no new visible look without ) and not CE.
 - No breadcrumbs with their wording ("CAMPAIGN > MOMBASA STREETS"): ours stay HALO DREAMCAST EVOLVED > screen name as now.
 - Not their lobby countdown or matchmaking rows: no matchmaking here.
 
@@ -95,4 +95,4 @@ Same as ODST: one live scene backdrop, left list + right panel, one sans in caps
 
 ### DOSSIER theme: which treatment
 
-Her complaint: yellow on DOSSIER "looks awful"; she liked the tight spacing and the original DOSSIER mockup. A dossier / file index is paper and ink, not a glowing console: the amber ODST ribbon and our yellow fill both fight it. Prescription: Reach's Service Record treatment, cooled: (a) selection = a light bar (#C8D2DC at 80 %) with DARK text (#141A22), square corners, 1 px lighter top line; this is also the "highlighted line in a file" idiom; (b) accent = ONE ink colour, desaturated red-brown stamp (#9C2F2F) or cool slate (#7F97B0) for the header rule and the page tab, never yellow; (c) rows: label small caps dim, value right-aligned, hairline rules, Reach pitch 1.35; (d) Saira Semi Condensed stays (it is our dossier type); (e) no gradient, no glow, no translucency: paper is flat. The gradient amber ribbon she asked for the OTHER themes (ODST-style, translucent + amber edge, my candidate A) stays off DOSSIER; DOSSIER gets the Reach bar. Two ribbons, one per theme family, each honest to its material.
+Her complaint: yellow on DOSSIER "looks awful"; she liked the tight spacing and the original DOSSIER mockup. A dossier / file index is paper and ink, not a glowing console: the amber ODST ribbon and our yellow fill both fight it. Prescription: Reach's Service Record treatment, cooled: (a) selection = a light bar (#C8D2DC at 80 %) with DARK text (#141A22), square corners, 1 px lighter top line; this is also the "highlighted line in a file" idiom; (b) accent = ONE ink colour, desaturated red-brown stamp (#9C2F2F) or cool slate (#7F97B0) for the header rule and the page tab, never yellow; (c) rows: label small caps dim, value right-aligned, hairline rules, Reach pitch 1.35; (d) Saira Semi Condensed stays (it is our dossier type); (e) no gradient, no glow, no translucency: paper is flat. The gradient amber ribbon maintainers asked for the OTHER themes (ODST-style, translucent + amber edge, my candidate A) stays off DOSSIER; DOSSIER gets the Reach bar. Two ribbons, one per theme family, each honest to its material.

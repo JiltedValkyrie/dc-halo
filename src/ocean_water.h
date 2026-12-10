@@ -9,7 +9,7 @@
 #include <stdint.h>
 
 #ifndef OCEAN_GALLERY
-#define OCEAN_GALLERY 1   /* the ocean is the game's own now (her 2026-11-19): on in every build; make OCEAN_GALLERY=0 builds without it (the byte compare) */
+#define OCEAN_GALLERY 1   /* the ocean is the game's own now (2026-11-19): on in every build; make OCEAN_GALLERY=0 builds without it (the byte compare) */
 #endif
 #ifndef OCEAN_SCENE
 #define OCEAN_SCENE 0     /* the gallery SCENE of Zanzibar (no bots / pickups / vehicles): only an image built with OCEAN_SCENE=1 (mk: a -OCEAN- name) */
@@ -100,7 +100,7 @@ typedef struct ocean_params {
     float ripple_dir;        /* RIPPLE DIRECTION, degrees: where the ripples travel to */
     float mesh_width;        /* MESH WIDTH: the grid's width over the frame's at each row (1.12 = 12 % over; a30 starts wider, 1.6) */
     const ocean_shore_t *shore;   /* the shore field, NULL: open sea everywhere */
-    int flat;                /* #515 (her order, a30 only): 1 a flat sheet: no wave, swell, ripple or shore sum, the normal straight up; the reflection, Fresnel, glint and body as before. 0 the waves */
+    int flat;                /* #515 (a30 only): 1 a flat sheet: no wave, swell, ripple or shore sum, the normal straight up; the reflection, Fresnel, glint and body as before. 0 the waves */
 } ocean_params_t;
 
 void ocean_params_default(ocean_params_t *p);

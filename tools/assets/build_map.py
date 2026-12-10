@@ -51,7 +51,7 @@ import outpost_lines    # OUTPOST's authored chat lines and story texts: repo da
 import outpost_story
 import pack_bsp         # F-BSP-VPACK (#138): the packed disc copy of the BSPs it names (a50 interiors)
 import step_stamps      # #315: per-step stamps (record after a step; a current step is skipped; DCE_STEP_STAMPS=dry reports, =off runs every step)
-import bake_reuse       # whole-map reuse (the user 2026-11-29): --all / --mp-all keep a map whose bake is current (assets_build/<map>/bake_reuse.json)
+import bake_reuse       # whole-map reuse (2026-11-29): --all / --mp-all keep a map whose bake is current (assets_build/<map>/bake_reuse.json)
 import subtitle_blob     # F-SUBTITLES-DCSB: the ONE list of the subtitle files (disc_file_names), shared with disc_sort and verify_build_inputs
 import static_bakes     # #310 locked chunk visibility: the approved .vis of every locked BSP, no ray for an unchanged map
 import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
@@ -74,16 +74,16 @@ T = "tools/assets/"
 # OpenCE main/main.c:717 scenario_paths, and the release disc of each (docs/MAPS.md)
 MAPS = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}
 CAMPAIGN = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}   # compiled campaigns (campaign_maps/): scripts, AI, checkpoints. map.bin flag alpha 0, src/map.c alpha 0
-CREDITS_RATE = 44100   # credits.dcm sample rate: the movie's own rate, the user's call 2026-10-23 ("credits go"); 22050 was 15.4 MB, 44100 is 30.9 MB in each disc root (docs/AUDIO.md)
+CREDITS_RATE = 44100   # credits.dcm sample rate: the movie's own rate, 2026-10-23 ("credits go"); 22050 was 15.4 MB, 44100 is 30.9 MB in each disc root (docs/AUDIO.md)
 CREDITS_MAP = "d40"   # past it main_roll_credits (OpenCE main.c:1934): audio/credits.dcm (export_credits_audio.py) is built with this map and staged to the ROOT of every disc (stage_credits)
 PREVIEW_MARKER = "vehicle_preview.flag"   # DC_VEHICLE_PREVIEW=1 at staging time; src/level.c vehicle_defs_load
 FULL_CAMPAIGN = "a10"      # built by A10_STEPS (dialogue, music, cinematics, the editor profile) and staged with the disc root (stage_a10_disc), not by steps() / stage_map
 DIALOGUE_MAPS = {"a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}
 # A dialogue map that streams only some categories (music.bin / aivox.bin written empty, the index holds no music loop). Empty: c10 builds the full
-# audio (her order 2026-10-29: "most people use real hardware with GDemu"); a later CD-R (gdrom) profile may cut music and unit vocals here.
+# audio (2026-10-29: "most people use real hardware with GDemu"); a later CD-R (gdrom) profile may cut music and unit vocals here.
 DIALOGUE_CATEGORIES = {}
 # #53 #45 (b12 boot, Lead 11-07: 0 NOT loaded, no content dropped): the unit vocalizations (aivox.bin, AICA RAM) of the maps whose sound already sits at the 11025 Hz floor
-# and still left combat chatter (*_c) out: 8000 Hz frees about 27 % of every voice block (a30 96 KB, b30 93, b40 93, c40 61; c10 and d20: her ok 11-08, b16/b17/b12 logs show c10 v_bisenti / v_fitzgerald / v_grunt_c / v_jackal_c / v_flood_c and d20 v_grunt_c / v_elite_c NOT loaded). Halo: DCE DEPARTURE (sound RAM): lower voice rate.
+# and still left combat chatter (*_c) out: 8000 Hz frees about 27 % of every voice block (a30 96 KB, b30 93, b40 93, c40 61; c10 and d20: 11-08, b16/b17/b12 logs show c10 v_bisenti / v_fitzgerald / v_grunt_c / v_jackal_c / v_flood_c and d20 v_grunt_c / v_elite_c NOT loaded). Halo: DCE DEPARTURE (sound RAM): lower voice rate.
 AIVOX_RATE_MAPS = {"a30": 8000, "b30": 8000, "b40": 8000, "c10": 8000, "c40": 8000, "d20": 8000}
 # build(): the steps run again when sfx_areas.py asks for an sfx quality re-encode (exit 2): the conversion at the planned class rates and what packs its clips.
 SFX_REENCODE_PASSES = 3   # F-BUILD-SFX-PASSES: the first sfx run + up to two re-encodes (c40 needed two, 11-07)
@@ -129,7 +129,7 @@ def has_vehicles(name):
     return bool(module is not None and getattr(module, "VEHICLES", False))
 
 
-# F15.v (her b3 item 13): the multiplayer maps that place vehicles (docs/archive/multiplayer/MP_MAP_INVENTORY.md, ISO 2026-11-03: 2 warthog, 4 ghost_mp, 2 scorpion_mp each).
+# F15.v (b3 item 13): the multiplayer maps that place vehicles (docs/archive/multiplayer/MP_MAP_INVENTORY.md, ISO 2026-11-03: 2 warthog, 4 ghost_mp, 2 scorpion_mp each).
 # Every placement is baked (vehicles.bin, the campaign tools unchanged); the match places its variant set's (src/mp_vehicles.h, Slayer: the 2 Warthogs).
 MP_VEHICLE_MAPS = ("bloodgulch", "sidewinder")
 
@@ -179,7 +179,7 @@ def steps(name):
                  + (["--body-trim-safe", "--actor-trim-ff"] if name in FIREFIGHT_HOSTS and name not in LEAN_BODY_HOSTS else ["--actor-trim-ff"] if name in ANIMS_FF_MAPS else []),   # the campaign pak of a FIREFIGHT host is trimmed too; the whole copy is the anims-ff step
         "preferred-models": [T + "apply_preferred_models.py", *m],  # opt-in import/prefer/<retail tag path>.dcactor geometry swaps
         "impostors": [T + "bake_impostors.py", *m],
-        "cutscene-cards": [T + "cutscene_cards.py", *m],   # cutscene_cards.pak: the atlases of the baked scenes' card rows only (her ruling 2026-10-30); after placements, campaign and impostors
+        "cutscene-cards": [T + "cutscene_cards.py", *m],   # cutscene_cards.pak: the atlases of the baked scenes' card rows only (2026-10-30); after placements, campaign and impostors
         "cross-quads": [T + "xfar.py", *m],   # cross_quads.pak: the far-far cross-quads (docs/PERF_NOTES.md "Far-far props"); after models (reads models.pak / models.json); models_x.pak is written by the models step
         "decals": [T + "decals.py", *m],   # decals.pak (#379 phase 1): the scenario's floor paint / signage and scorches, the sign textures VQ; reads the tags only; campaign maps (the MULTIPLAYER maps drop it below)
         "audio": ["tools/audio/convert_audio.py", *m, "--categories", "sfx"],
@@ -280,7 +280,7 @@ def steps(name):
         order += [k for k in mp if k not in order]   # a hosted Halo 2 map's netgame / nav steps (mp_maps.MP_H2_HOSTED): last, after the host's own
         table.update(mp)
         order.remove("decals"); table.pop("decals")   # #379: placed decals are campaign only
-        table["cross-quads"] = table["cross-quads"] + ["--no-rock-cards", "--no-cards"]   # her 2026-11-04 order: no rock cross-quads in a match; a rock's far form is its models_x.pak hand cut (import/3d/<map>/scenery/<name>/), else it fades at OBJECT DISTANCE. Trees and plants keep their cards. The campaign maps never take this branch.
+        table["cross-quads"] = table["cross-quads"] + ["--no-rock-cards", "--no-cards"]   # 2026-11-04 order: no rock cross-quads in a match; a rock's far form is its models_x.pak hand cut (import/3d/<map>/scenery/<name>/), else it fades at OBJECT DISTANCE. Trees and plants keep their cards. The campaign maps never take this branch.
         table["anims"] = [T + "mp_anims.py"] + table["anims"][1:]   # convert_anims + the match's player unit's rig map (mp_anims.py; convert_anims.py untouched)
         table["models"] = [T + "mp_models.py"] + table["models"][1:]   # convert_models + the female Spartan (mp_spartan_f.py: spartan_f.bin; convert_models.py untouched)
         table["weapons"] = [T + "mp_weapons.py"] + table["weapons"][1:]   # export_weapons + mpcamo.bin, the weapons' camo ding / regrowth (F15.k; export_weapons.py untouched)
@@ -301,11 +301,11 @@ def run(command, env=None):
     subprocess.run(argv, check=True, cwd=ROOT, env=env)
 
 
-# Her order 2026-11-04: maps bake side by side, only the chunk-vis step runs one map at a time (it is the long, multi-threaded step) and takes the whole thread budget.
+# 2026-11-04: maps bake side by side, only the chunk-vis step runs one map at a time (it is the long, multi-threaded step) and takes the whole thread budget.
 CHUNK_VIS_STEPS = ("chunk-vis",)
 CHUNK_VIS_LOCK = threading.Lock()
 
-# Her order 2026-11-05 (a bake of several maps): schedule by STEP TYPE, not map by map. Every campaign map finishes a phase before any map starts the next one: the light bakes
+# 2026-11-05 (a bake of several maps): schedule by STEP TYPE, not map by map. Every campaign map finishes a phase before any map starts the next one: the light bakes
 # together, the sound bakes together, the cards together, then chunk-vis one map after another on the whole budget. Four groups became seven phases because of real inputs
 # (docs/archive/build/BUILD_PHASES.md): vehfx reads matfx <- footsteps <- the converted audio (so it rides with the sound); campaign-runtime and cinematics read the audio and dialogue
 # durations; aivox, sfx and sfx-use read cinematics.bin and the campaign audit (so the sound splits around the campaign chain); cutscene-cards reads cinematics.bin.
@@ -398,10 +398,10 @@ def check_cs_patch(name):
         raise SystemExit(f"cutscene patch: {error}") from None
 
 
-# IMPOSTORS ARE DEPRECATED (her ruling 2026-10-29, src/level.c IMPOSTORS_DEPRECATED, docs/IMPOSTORS.md): the full 'impostors' bake does not run in a map build (#315: the
+# IMPOSTORS ARE DEPRECATED (2026-10-29, src/level.c IMPOSTORS_DEPRECATED, docs/IMPOSTORS.md): the full 'impostors' bake does not run in a map build (#315: the
 # step bakes the cutscene card rows only, impostor_card_args; --bake-impostors bakes every model) and impostors.pak is never staged. The scripts and any file already in assets_build stay, nothing is deleted. XFAR cross-quads
 # (cross_quads.pak) are another system and are staged as before. Set False only together with the runtime constant.
-# CUTSCENE CARD ROWS (her ruling 2026-10-30, reverses it for baked scenes only): 'scripted-impostors' (the scenes' clip cards) runs again, and 'cutscene-cards'
+# CUTSCENE CARD ROWS (2026-10-30, reverses it for baked scenes only): 'scripted-impostors' (the scenes' clip cards) runs again, and 'cutscene-cards'
 # (cutscene_cards.py) keeps impostors.pak's atlases of the scenes' card rows; both are staged (campaign/scripted_impostors.pak, cutscene_cards.pak) and read in a cutscene only.
 IMPOSTORS_DEPRECATED = True
 IMPOSTOR_STEPS = ("impostors",)
@@ -494,7 +494,7 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
                 print(f"== {name} {step}: kept (the cutscene card rows are current; impostors are deprecated in gameplay, --bake-impostors bakes all)", flush=True)
                 continue
             command = [*command, *card_args]
-        # The user, 2026-10-28: rebake the impostors only when a pack of the map is not byte-identical to what they were baked from (the step took
+        # 2026-10-28: rebake the impostors only when a pack of the map is not byte-identical to what they were baked from (the step took
         # 3-4 minutes per map). --bake-impostors always bakes; the card-only bake has its own record (impostor_card_args).
         if step == "impostors" and not card_only and not only and not rebake_impostors and impostors_current(name):
             print(f"== {name} impostors: kept (every pack is byte-identical to the last bake's; --bake-impostors rebakes them)", flush=True)
@@ -558,7 +558,7 @@ PC_ONLY_SUFFIXES = {".json", ".png", ".obj", ".md", ".txt", ".py"}
 REPORTS = B / "disc_report"
 
 
-# Songs that left the game (her ruling 2026-10-27: Svet Sinteze and AnniH8tion are out of the fights and the DISCOGRAPHY). An older build of tools/import-discography.py may have
+# Songs that left the game (2026-10-27: Svet Sinteze and AnniH8tion are out of the fights and the DISCOGRAPHY). An older build of tools/import-discography.py may have
 # left them in assets_build/menu; the files stay where they are (nothing is deleted), stage_a10_disc just never stages them.
 RETIRED_MENU_FILES = ("dce_svet_sinteze.dcm", "dce_annih8tion.dcm")
 DOSSIER_FONTS_PAK = "dossier_fonts.pak"   # F-DOSSIER-SAIRA-DISC: staged only while convert_fonts.dossier_ships() (MW_DOSSIER_SAIRA 1); an old one in assets_build/menu stays there, off the disc
@@ -739,7 +739,7 @@ def stage_mp_hosted(host, dst):
             raise SystemExit(f"MULTIPLAYER: {name} did not stage into {dst}: {exc}") from None
         import h2_ambience
         h2_ambience.mark_staged(B / host, Path(dst), name)   # F15.n: the staged clusters name background sound palette 0 (the arena's bed in sfx/ambient.bin); a map with no bed stays as converted
-        # bsp/<name>.pl: level.c load_models opens it outside FIREFIGHT and fails the load without it (her b3 boot 2026-11-03: "Opening object placements
+        # bsp/<name>.pl: level.c load_models opens it outside FIREFIGHT and fails the load without it (b3 boot 2026-11-03: "Opening object placements
         # /cd/hangemhigh/bsp/midship.pl"). A Halo 2 map has no CE scenario placements (its scenery is not converted, as FIREFIGHT's Halo 2 arenas, which skip the
         # .pl): an empty DCPL, 8 bytes (convert_placements.py format). The match items are mpgame_<name>.bin rows (level.c mp_item_rows), not .pl rows.
         pl = Path(dst) / "bsp" / f"{name}.pl"
@@ -872,7 +872,7 @@ def stage_alpha_maps(disc, maps=None):
 #   a10/video/intro.{vqv,pcm}
 #   (json reports, previews and the PC map editor's files never go on the disc: disc_file)
 A10_STEPS = {
-    # "loading" (convert_loading.py: the loading art, loading.rgb565) is gone: the loading screen is a coloured gradient, no art file (user 2026-10-24)
+    # "loading" (convert_loading.py: the loading art, loading.rgb565) is gone: the loading screen is a coloured gradient, no art file (2026-10-24)
     "fonts": ["tools/assets/convert_fonts.py"],   # fonts.pak at the disc root, needs only the map
     "bitmaps": ["tools/assets/convert_bitmaps.py"],
     "hud-sprites": ["tools/assets/export_hud_sprites.py"],   # needs bitmaps.json
@@ -1411,7 +1411,7 @@ def stage_lang_tables(disc, ships, blobs=("M", "H", "F", "O"), with_story=True):
     import lang_strings
     for src in sorted((ROOT / "src").glob("lang_*.json")) if ships else ():
         code = src.stem[len("lang_"):]
-        if code == "en" or code in lang_strings.disabled_codes():   # switched off in src/lang.h LANG_DISABLED_MASK (her order 2026-11-17): table and fonts stay in the tree, not on the disc
+        if code == "en" or code in lang_strings.disabled_codes():   # switched off in src/lang.h LANG_DISABLED_MASK (2026-11-17): table and fonts stay in the tree, not on the disc
             continue
         english, tr, lang = lang_strings.load_all(), json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code)
         disc.mkdir(parents=True, exist_ok=True)

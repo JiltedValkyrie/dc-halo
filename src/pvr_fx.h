@@ -1,4 +1,4 @@
-/* SH4DER-PVR effects of the DEBUG > SH4DER page (#303, her order 2026-11-11: "update DCE with the new sh4der-pvr library and make sure it's all wired up in debug for untouched things").
+/* SH4DER-PVR effects of the DEBUG > SH4DER page (#303, 2026-11-11: "update DCE with the new sh4der-pvr library and make sure it's all wired up in debug for untouched things").
  * Halo: DCE addition (OpenCE has no post effects), DEPARTURE, dev image rows only, never saved, every row OFF at start, a release image forces them OFF: the release picture is byte-identical.
  * Step 2: the frame read (sh4der_frame), BLOOM, RAYS and CURVE (sh4der_glow); EYE, CA, TAA, FOCUS, AO and VISOR removed 2026-12-02 (Lead's order, removal (B)). The rows' strengths are her demo presets. Campaign ELF only (the match has no debug rows).
  * RAM while any row is on: one malloc, SH4DER_FX_RAM bytes (the two 80 x 60 read grids, the bloom map's staging); freed when every row is OFF. VRAM: the bloom map and its shrink 17 KB while BLOOM or RAYS is on
@@ -13,7 +13,7 @@
 #ifndef DCE_PVR_FX
 #define DCE_PVR_FX 0
 #endif
-/* Two tiers (release tier, her 2026-11-12 spec: BLOOM, GODRAYS, VIGNETTE, GRAIN, SH4FTS are player settings, so the release link carries them; Cortana + Junior, #132 / #303):
+/* Two tiers (release tier, 2026-11-12 spec: BLOOM, GODRAYS, VIGNETTE, GRAIN, SH4FTS are player settings, so the release link carries them; Cortana + Junior, #132 / #303):
  *   DCE_PVR_FX 0  no SH4DER code at all (the match ELF is always 0).
  *   DCE_PVR_FX 2  the release subset, PVR_FX_SUBSET: the frame read, BLOOM, RAYS, CURVE, SH4FTS, BOX / EDGE / COPIES / HALO / READ, VIGNETTE, GRAIN (objects sh4der_frame, glow, shafts, lens + pvr_fx.c).
  *   DCE_PVR_FX 1  the dev tier (PARITYTEST), PVR_FX_LIVE: the subset plus the DEBUG > SH4DER / LENS tabs (same objects).
@@ -28,7 +28,7 @@
 #else
 #define PVR_FX_LIVE 0
 #endif
-/* The normal maps are not a switch (her order 2026-12-02: "that shouldn't even be an option to NOT bake it"): the campaign ELF always has them, a clean checkout and tools/build-game.ps1
+/* The normal maps are not a switch (2026-12-02: "that shouldn't even be an option to NOT bake it"): the campaign ELF always has them, a clean checkout and tools/build-game.ps1
  * build them with no environment and no make argument. The one exception is the MULTIPLAYER ELF: 0 (F-MP-TORCHBUMP-BUILD: level.c's muzzle code is campaign only; a match has no torch normal map). */
 #ifdef TORCH_BUMP
 #error "TORCH_BUMP is not a build switch since 2026-12-02: src/pvr_fx.h sets it (campaign 1, MULTIPLAYER 0)"
@@ -41,7 +41,7 @@
 /* F-TORCH-C-DEBUG: the multi-pass bump's DEBUG > NORMAL MAP PASSES row exists only in a PARITYTEST image (TORCH_C_DEBUG). */
 #define TORCH_C (TORCH_BUMP && PVR_FX_SUBSET)   /* the multi-pass ENGINE (level.c, torch_c_palette.h): in every campaign ELF (TORCH_BUMP 1 above; the bake always makes the layers, tools/assets/torch_bump.py). The NORMAL MAPS row ON = BEST 4 on the map of level.c torch_c_list: c20 */
 #define TORCH_C_DEBUG (TORCH_BUMP && PVR_FX_LIVE)   /* its DEBUG > NORMAL > NORMAL MAP PASSES row and notes: PARITYTEST images only */
-/* The VRAM gate (#336, her b6: "Bloom and godrays dont even work": the fixed 448 KB reserve of 2026-11-12 left them idle at 170-292 KB free): the bloom map (17 KB), SH4FTS (16 KB) and
+/* The VRAM gate (#336, b6: "Bloom and godrays dont even work": the fixed 448 KB reserve of 2026-11-12 left them idle at 170-292 KB free): the bloom map (17 KB), SH4FTS (16 KB) and
  * the grain tile (8 KB) are made when their size, this margin and the lazy bytes still to come (level.c level_lazy_left: the map's effects\ / weapons\ bitmaps and model spheres not
  * yet resident, capped as the load's lazy reserve) are free; a refusal waits for sh4der_fx_wake() (#496: no timer; level.c calls it when a lazy texture lands or fails in play). */
 #define SH4DER_FX_VRAM_MARGIN_KB 48   /* #340: covers the pause fonts (menu_sink_hud.c DOSSIER_VRAM_MAX 40 KB, made on every pause and outside level_lazy_left) + 8 KB: a part never takes the room they need */
@@ -65,13 +65,13 @@ static inline float sh4der_fx_shafts_value(int s) { return sh4der_fx_ladder(s, S
 static inline float sh4der_fx_bloom_value(int s) { return sh4der_fx_ladder(s, SH4DER_FX_BLOOM_STEPS); }
 static inline float sh4der_fx_rays_value(int s) { return sh4der_fx_ladder(s, SH4DER_FX_RAYS_STEPS); }
 
-/* #132 (her ruling 2026-11-12: bloom and rays only matter in a middle box, and she sets it): BOX 0 OFF, 1..15 = size 0.30 .. 1.00 of the screen width (height 0.95 x that), centred; the first ON step is her box
+/* #132 (2026-11-12: bloom and rays only matter in a middle box, and she sets it): BOX 0 OFF, 1..15 = size 0.30 .. 1.00 of the screen width (height 0.95 x that), centred; the first ON step is her box
  * 0.65 (step 8). RAY COPIES (1..6) and GLOW PASSES (1..3) are stored inverted: 0 = the old 6 copies / 3 passes, so a zeroed video_t draws what it did. */
 #define SH4DER_FX_BOX_STEPS 16
 #define SH4DER_FX_BOX_DEFAULT_ON 8
 #define SH4DER_FX_EDGE_STEPS 7        /* BOX EDGE: 0 HARD (the 32 px tile edge), then 0.05 .. 0.30 of the box, the glow and rays fade to 0 over that width inside the box edge */
 #define SH4DER_FX_EDGE_DEFAULT_ON 2   /* 0.10 */
-#define SH4DER_FX_BOX_DEFAULT 0       /* BOX OFF (her spec 2026-11-20, hidden; 15 = size 1.00 before, her defaults 2026-11-12 #308): ONE constant, the debug row starts here; EDGE 0 = HARD (the feather shows a dotted texture, #308) */
+#define SH4DER_FX_BOX_DEFAULT 0       /* BOX OFF (2026-11-20, hidden; 15 = size 1.00 before, her defaults 2026-11-12 #308): ONE constant, the debug row starts here; EDGE 0 = HARD (the feather shows a dotted texture, #308) */
 #define SH4DER_FX_COPIES_STEPS 6
 #define SH4DER_FX_HALO_STEPS 3
 static inline float sh4der_fx_box_size(int s) { return s > 0 && s < SH4DER_FX_BOX_STEPS ? 0.25f + 0.05f * (float)s : 0.0f; }
@@ -80,9 +80,9 @@ static inline int sh4der_fx_copies(int s) { return s >= 0 && s < SH4DER_FX_COPIE
 static inline int sh4der_fx_halo_passes(int s) { return s >= 0 && s < SH4DER_FX_HALO_STEPS ? SH4DER_FX_HALO_STEPS - s : SH4DER_FX_HALO_STEPS; }
 void sh4der_fx_set_box(int box, int edge, int copies, int halo);
 
-/* The player's EFFECTS / CAMERA rows and the debug values behind them (her spec 2026-11-12: "values hidden from Settings, only On/Off; adjustable in debug only"). PVR_FX_SUBSET = the effects a release image may carry
+/* The player's EFFECTS / CAMERA rows and the debug values behind them (2026-11-12: "values hidden from Settings, only On/Off; adjustable in debug only"). PVR_FX_SUBSET = the effects a release image may carry
  * (DCE_PVR_FX >= 1, campaign ELF only; Cortana's tier block in this header defines it, this copy keeps the meaning if that block is not merged first); PVR_FX_LIVE (above) is the dev set on top.
- * BLOOM and GODRAYS (On / Off) follow the QUALITY preset (OFF on Performance), VIGNETTE and GRAIN are ON, SH4FTS runs with GODRAYS and DIFFRACTION (her spec 2026-11-20: 0.65, else OFF); every strength is a fixed value the DEBUG rows can change. */
+ * BLOOM and GODRAYS (On / Off) follow the QUALITY preset (OFF on Performance), VIGNETTE and GRAIN are ON, SH4FTS runs with GODRAYS and DIFFRACTION (2026-11-20: 0.65, else OFF); every strength is a fixed value the DEBUG rows can change. */
 #ifndef PVR_FX_SUBSET
 #if DCE_PVR_FX >= 1 && !DCE_MULTIPLAYER
 #define PVR_FX_SUBSET 1
@@ -92,8 +92,8 @@ void sh4der_fx_set_box(int box, int edge, int copies, int halo);
 #endif
 #define SH4DER_FX_BLOOM_DEFAULT 10    /* BLOOM 0.50 */
 #define SH4DER_FX_RAYS_DEFAULT 10     /* GODRAYS 0.50 */
-#define SH4DER_FX_SHAFTS_DEFAULT 0    /* SH4FTS OFF (her spec 2026-11-20, hidden; 0.40 before): a release image runs it through DIFFRACTION only */
-#define SH4DER_FX_SHAFTS_DIFFRACTION 13   /* DIFFRACTION on (her spec 2026-11-20): the SH4FTS pass at step 13 = 0.65, with GODRAYS on; level.c video_apply_options */
+#define SH4DER_FX_SHAFTS_DEFAULT 0    /* SH4FTS OFF (2026-11-20, hidden; 0.40 before): a release image runs it through DIFFRACTION only */
+#define SH4DER_FX_SHAFTS_DIFFRACTION 13   /* DIFFRACTION on (2026-11-20): the SH4FTS pass at step 13 = 0.65, with GODRAYS on; level.c video_apply_options */
 #define SH4DER_FX_COPIES_DEFAULT 5    /* RAY COPIES 1: stored inverted (sh4der_fx_copies) */
 #define SH4DER_FX_HALO_DEFAULT 2      /* GLOW PASSES 1: stored inverted (sh4der_fx_halo_passes) */
 #define SH4DER_FX_READ_DEFAULT 1      /* FRAME READ 1 READ */

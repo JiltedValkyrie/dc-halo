@@ -1,4 +1,4 @@
-# How humans play CE Slayer -> bot personality table (Scholar, 2026-11-03; her note 5, P1). DATA ONLY, no code.
+# How humans play CE Slayer -> bot personality table (Scholar, 2026-11-03; hardware note 5, P1). DATA ONLY, no code.
 
 Source: Xbox CE Slayer play (Blood Gulch, Hang 'Em High), MLG-era habits, OpenCE weapon numbers (pistol 3-shot headshot, shotgun 1-shot close, rockets splash, sniper 1 head / 2 body), our skill ladder as coded in mp_bot.h (Lead accepted 11-03): react_ticks EASY 24 / NORMAL 15 / HEROIC 10 / LEGENDARY 7 (0.80 / 0.50 / 0.33 / 0.23 s), aim_error 0.140 / 0.080 / 0.050 / 0.035 rad, fov 60 / 70 / 80 / 90 deg, retreat_at 0.50 / 0.40 / 0.30 / 0.25 (resume 0.80 / 0.65 / 0.55 / 0.50). Personality = a multiplier on the skill row, never a new skill: skill stays the difficulty, personality is the flavour. Bots never pick up the sniper (mp_bot_gun.h zoom refusal): sniper rows below are "wants it, walks there, leaves it" until that changes.
 
@@ -34,4 +34,4 @@ Skill scaling: roam_radius and aggression unchanged by skill; accuracy_mul times
 
 ## Why 7 distinct shapes
 
-Camper (Ranger), hunter (Zealot), leader (Ultra), rusher (Bravo), kiter (Echo), wanderer (Kilo), grenadier (Tango). She asked "unique personalities": these are seven different problems for the player, each readable from how the bot moves in 5 s. Rejected: a "sniper only" bot (bots cannot snipe yet), a "vehicle" bot (no driving yet; add when Senior lands Ghost driving: Kilo takes the Ghost, Bravo the hog gun).
+Camper (Ranger), hunter (Zealot), leader (Ultra), rusher (Bravo), kiter (Echo), wanderer (Kilo), grenadier (Tango). maintainers asked "unique personalities": these are seven different problems for the player, each readable from how the bot moves in 5 s. Rejected: a "sniper only" bot (bots cannot snipe yet), a "vehicle" bot (no driving yet; add when Senior lands Ghost driving: Kilo takes the Ghost, Bravo the hog gun).

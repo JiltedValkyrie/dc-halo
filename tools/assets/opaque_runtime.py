@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bitmap tags whose alpha the game never reads, so convert_bitmaps may store them RGB565 (F-RGB565-STRAGGLERS, her ask 2026-11-02: opaque textures RGB565).
+"""Bitmap tags whose alpha the game never reads, so convert_bitmaps may store them RGB565 (F-RGB565-STRAGGLERS, 2026-11-02: opaque textures RGB565).
 
   python tools/assets/opaque_runtime.py --map a30 [--write]     print (or write tools/assets/opaque_runtime/<map>.json) the tag list
   python tools/assets/opaque_runtime.py --check                 every committed table must equal what the baked bsp/*.dcb + models.pak give now (tests/test_opaque_runtime.py)
@@ -28,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 TABLES = Path(__file__).resolve().parent / "opaque_runtime"
 NO_TABLE = ()
-MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40", "bloodgulch", "hangemhigh")   # the two MULTIPLAYER maps too (her b3 shot 106: Blood Gulch ground blotches, the a30 spots again: no table, so no opaque_flatten)
+MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40", "bloodgulch", "hangemhigh")   # the two MULTIPLAYER maps too (b3 shot 106: Blood Gulch ground blotches, the a30 spots again: no table, so no opaque_flatten)
 ENV_ALPHA_ROWS = 2 | 8 | 32
 NONE = 0xFFFFFFFF
 

@@ -1,5 +1,5 @@
 """Bake CPU cap, so a rebake leaves the desktop usable. TOTAL threads across ALL parallel bake processes <= logical - reserve, reserve 2 unless the key says otherwise.
-config/config.local key BAKE_RESERVE_THREADS (or the environment, which wins): logical threads a bake leaves free; unset = 2 (her rule, 2026-11-03: full speed; 2026-11-04: High priority). At least 1 worker always.
+config/config.local key BAKE_RESERVE_THREADS (or the environment, which wins): logical threads a bake leaves free; unset = 2 (2026-11-03: full speed; 2026-11-04: High priority). At least 1 worker always.
 apply(width) at a tool's entry point: width = bake processes running at once; each gets budget // width threads (NUMBA / OMP / OPENBLAS, never raised above that by a caller's value),
 BAKE_WIDTH is exported so child tools (convert_audio --jobs, ambient_bank, ffmpeg pools) take the same share. Each tool sets HIGH priority itself (Windows passes only thread counts down, not High). All inherited by child processes."""
 import os
@@ -58,7 +58,7 @@ def plan(jobs, logical=None, reserve=None):
 
 
 def raise_priority():
-    """HIGH priority class for this process (Windows only; her order 2026-11-04: Windows does not pass High to a child, so every bake tool sets it itself at its entry)."""
+    """HIGH priority class for this process (Windows only; 2026-11-04: Windows does not pass High to a child, so every bake tool sets it itself at its entry)."""
     if os.name != "nt":
         return
     try:
@@ -74,7 +74,7 @@ def raise_priority():
 
 def leave_cores_free():
     """Pin this process (and so every child, affinity is inherited) to the first budget() logical processors: the last BAKE_RESERVE_THREADS stay idle for the desktop.
-    Her order 2026-11-04: a thread count alone did not keep two cores free once the bake ran at High priority (30 busy threads moved over all 32)."""
+    2026-11-04: a thread count alone did not keep two cores free once the bake ran at High priority (30 busy threads moved over all 32)."""
     if os.name != "nt":
         return
     logical = os.cpu_count() or 0
@@ -93,7 +93,7 @@ def leave_cores_free():
 
 
 def apply(env=None, width=None):
-    """Entry point of a bake tool: thread counts for the libraries (a caller's value may lower, never raise, the share), HIGH priority (her order 2026-11-04). Returns the share."""
+    """Entry point of a bake tool: thread counts for the libraries (a caller's value may lower, never raise, the share), HIGH priority (2026-11-04). Returns the share."""
     env = os.environ if env is None else env
     if env is os.environ:
         raise_priority()
