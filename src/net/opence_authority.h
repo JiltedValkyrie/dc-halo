@@ -62,6 +62,11 @@ typedef struct {
     int (*damage)(void *, const opence_damage_event_t *, const opence_authority_object_t *);
     int (*fallback_kill)(void *, unsigned, const opence_authority_object_t *);
     int (*notice)(void *, const opence_host_notice_t *);
+    /* #542: the whole CTF state (rules context OPENCE_RULES_CTF): 1 applied, 0 dropped, -1 failed */
+    int (*ctf)(void *, const opence_ctf_state_t *);
+    /* #542: each inventory as it arrives, before it is applied (who holds a CTF flag); optional, read only */
+    void (*held)(void *, const opence_inventory_t *);
+    int (*king)(void *, const opence_king_state_t *);   /* #544: the host's King state (scores by roster slot, the hill) */
 } opence_authority_ops_t;
 
 typedef struct {
@@ -102,6 +107,7 @@ typedef struct {
     uint16_t retry_count, aim_block_mouse, shield_effects;
     uint8_t roster[OPENCE_AUTH_PLAYERS], team[OPENCE_AUTH_PLAYERS], count, local_slot, active, tick_valid, policy_valid;
     int8_t failure;
+    uint8_t rules_context;   /* enum opence_rules_context after begin; 0 (left by begin): the standard Slayer */
 } opence_authority_t;
 
 /* New connection/content only. A roster of count players (2..OPENCE_AUTH_PLAYERS), one local player. */

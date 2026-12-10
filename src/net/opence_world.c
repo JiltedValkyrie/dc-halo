@@ -220,7 +220,7 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
         opence_dist_view_t state;
         if (opence_dist_compact_state(v,&w->compact)!=OPENCE_DIST_OK) { w->compact_bad++; return soft(w,OPENCE_SOFT_RECORD); }
         w->compact_states++; COMPACT_DIAG(w,w->compact_states,"states");
-        if (w->compact.state_size!=OPENCE_COMPACT_STATE_SLAYER) { mark_unapplied(w,OPENCE_DIST_RULES); return 0; }
+        if (w->compact.state_size!=OPENCE_COMPACT_STATE_SLAYER && w->compact.state_size!=OPENCE_COMPACT_STATE_CTF && w->compact.state_size!=OPENCE_COMPACT_STATE_KING) { mark_unapplied(w,OPENCE_DIST_RULES); return 0; }
         state=*v; state.kind=OPENCE_DIST_RULES; state.count=0;
         state.entries=w->compact.state; state.size=w->compact.state_size;
         if (w->ops.record) {

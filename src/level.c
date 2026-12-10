@@ -1895,6 +1895,7 @@ static FILE *gallery_pak_file;   /* gallery.pak, open while the viewer is: the t
  * tier head), so every Halo 1 clip, seat and death plays on it unchanged; its maps (the 256 px base, its 512 hero twin, detail, sphere maps) are appended
  * to the map's texture entries. No row, a short read or no file: the Halo 1 Chief, logged. Cosmetic only (not OpenCE: a Halo 2 asset). */
 static int alt_chief_want;                 /* level_set_alt_chief */
+static int alt_chief_bits;                 /* the unlocks byte level_set_alt_chief was given (the MASTER CHIEF ASK row) */
 static int alt_chief_block;                /* a load with the Halo 2 Chief failed (load_assets_chief2): the Halo 1 Chief until the next level_set_alt_chief (the next launch) */
 #define CHIEF2_TIER_MAX MODEL_TIER_BALANCED   /* 2026-10-25: the campaign's Halo 2 Chief never above OBJECT DETAIL MEDIUM (1680 triangles, h2_chief play tier "balanced") */
 static const pak_texture *alt_chief_owner; /* the entries array the alternate maps were appended to (NULL none); a new array asks again */
@@ -10255,14 +10256,34 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
 /* The first-person pistol and the Chief's hands. The hands are animated by the weapon's graph: anims.pak key
  * ARMS_KEY | the weapon model's tag. */
 #define ARMS_KEY 0x40000000u
+#if WPN_H2_KINDS
+static uint32_t mp_h2_kinds_skipped(void);   /* defined with the netgame items: bit k = weapon kind k is a Halo 2 gun this match cannot give (#530) */
+#endif
 static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
     uint32_t hands=find_tag(table,mcount,"characters\\cyborg\\fp\\fp");
+#if WPN_H2_KINDS
+    const uint32_t h2_skipped=mp_h2_kinds_skipped();
+    unsigned h2_loaded=0,h2_left=0;
+    char h2_list[48]="";
+#endif
     model_t *first_hands=NULL;   /* the hands' mesh is loaded once; each weapon's hands are a copy over their own rig (W6, SPEC D5) */
     for(unsigned w=0;w<FP_KINDS;w++) {   /* weapons.bin first person model of each weapon kind */
         uint32_t gun=mcount;
+#if WPN_H2_KINDS
+        if(w>=WPN_CE_TYPES && (h2_skipped>>w&1u)) { h2_left++;continue; }   /* a Halo 2 gun no spot of this arena places: no first person model, no graph */
+#endif
         for(uint32_t k=0;k<mcount && weapon_def(w)->fp_model!=WPN_NONE;k++) if(table[k*3]==weapon_def(w)->fp_model) { gun=k;break; }
-        if(gun==mcount || model_count+2>model_capacity) continue;
+        if(gun==mcount || model_count+2>model_capacity) {
+#if WPN_H2_KINDS
+            if(w>=WPN_CE_TYPES && weapon_def(w)->fp_model!=WPN_NONE) printf("HALO 2 GUN: kind %u first person model not loaded (%s)\n",w,gun==mcount?"no row in models.pak":"no model slot left");
+#endif
+            continue;
+        }
         gun_models[w]=load_slot(pakf,table,gun,table[gun*3]);
+#if WPN_H2_KINDS
+        if(!gun_models[w] && w>=WPN_CE_TYPES) printf("HALO 2 GUN: kind %u first person model not loaded (the row did not load)\n",w);
+        else if(w>=WPN_CE_TYPES) { h2_loaded++;snprintf(h2_list+strlen(h2_list),sizeof(h2_list)-strlen(h2_list)," %u",w); }
+#endif
         if(!gun_models[w] || hands==mcount) continue;
         if(!first_hands) {
             model_t *h=load_slot(pakf,table,hands,ARMS_KEY|table[gun*3]);
@@ -10277,6 +10298,9 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
         }
     }
     viewmodel=gun_models[0];armsmodel=hand_models[0];
+#if WPN_H2_KINDS
+    if(h2_loaded || h2_left) printf("HALO 2 GUNS: first person models loaded for kinds%s, %u left out (no spot of this arena places them)\n",h2_loaded?h2_list:" none",h2_left);
+#endif
     if(show_stats>=2) {   /* VERBOSE: the first person load (the arms never spawn on a50, 2026-10-30): the hands row, the guns with a rig, the hand sets */
         unsigned guns=0,sets=0;
         for(unsigned w=0;w<FP_KINDS;w++) { guns+=gun_models[w] && gun_models[w]->rig; sets+=hand_models[w]!=NULL; }
@@ -12691,12 +12715,20 @@ static const model_t *door_far_model(const model_t *m, const placement_t *pl, fl
 }
 
 /* F124: the line test of a falling item (item_phys.h), the structure's collision. */
+#if WPN_H2_KINDS
+static uint8_t pickup_hit_material;   /* the material of the surface pickup_trace last hit (a dropped Halo 2 gun's landing sound) */
+static unsigned pickup_hits;          /* how many hits pickup_trace has returned (a tick that hit raised it) */
+#endif
 static int pickup_trace(void *ctx, const float a[3], const float b[3], float *fraction, float normal[3]) {
     (void)ctx;
     coll_trace_t t;
     if (!coll_trace(a, b, 0.0f, &t) || t.fraction >= 1.0f) return 0;
     *fraction = t.fraction;
     memcpy(normal, t.normal, 12);
+#if WPN_H2_KINDS
+    pickup_hit_material = t.material;
+    pickup_hits++;
+#endif
     return 1;
 }
 /* F124 (lead's go 2026-10-31): a scenario pickup (kinds 3 / 4) drops onto its floor at the load. OpenCE weapons.c weapon_place :648-653 / equipment.c equipment_place :42-53: a
@@ -40582,6 +40614,9 @@ static void take_weapon_pickup(const gameplay_collected_t *c) {
     const wpn_def_t *d=weapon_def(kind);
     unsigned loaded=c->loaded==GP_LOADED_FULL ? (unsigned)(d->rounds_loaded_maximum>0 ? d->rounds_loaded_maximum : 0) : c->loaded;
     if(weapon_take(&weapon,kind,(int)loaded,(int)c->amount,(float)c->age_q/255.0f)) { viewmodel_init();zoom_level=-1; }
+#if WPN_H2_KINDS
+    if(kind>=WPN_CE_TYPES && d->pickup_sound!=WPN_NONE) sfx_play(d->pickup_sound,255,128);   /* a Halo 2 gun's own pick-up sound (its ammo pick-up), unspatialized like an equipment's (equipment.c:64) */
+#endif
 }
 
 /* A dropped weapon lies 0.3 world units ahead of the player, on the ground; its id is persistent (pickup_save), model_tag 0 marks
@@ -40590,6 +40625,9 @@ static void take_weapon_pickup(const gameplay_collected_t *c) {
  * left the unit until it rests on a floor, one tick of the 30 Hz game clock at a time. The drawn pickup is its gameplay position (draw_held_cards' dropped-weapon loop), the persistent
  * row (pickup_save) follows it, so a respawned drop lies where it came to rest. The pickups placed in the scenario keep their placement (their drawn model is the placement row). */
 static item_phys_t pickup_phys[GP_MAX_PICKUPS];
+#if WPN_H2_KINDS
+static uint8_t pickup_in_flight[GP_MAX_PICKUPS];   /* the slot's gun was free of every surface on the tick before: only a tick that goes from flight to contact plays the landing sound (#530) */
+#endif
 static uint32_t pickup_phys_id[GP_MAX_PICKUPS], pickup_phys_tick;
 static struct { uint32_t id; float vel[3]; } pickup_launch;   /* the velocity of the drop spawned next (unit_drop_item), id 0 none */
 static void pickups_physics_reset(void) {   /* F-PICKUP-STALE-PHYS: a level start and a revert refill the pool before any frame sees a slot empty */
@@ -40597,6 +40635,28 @@ static void pickups_physics_reset(void) {   /* F-PICKUP-STALE-PHYS: a level star
     memset(pickup_phys_id, 0, sizeof(pickup_phys_id));
     pickup_launch.id = 0;
 }
+#if WPN_H2_KINDS
+/* A dropped Halo 2 gun's landing sound (#530). Halo 2 plays it from the gun's material effects (the foot tag of the weapon, effect 10: a sound per surface material, `drop` for default_material,
+ * `drop_soft` for soft and tough surfaces, nothing for liquid; dce_notes h2_battle_rifle). The surface here is a Halo CE material (the host maps are Halo CE maps): dirt, sand, snow and leaves are
+ * soft, wood and rubber tough, water liquid, every other one the hard default. DEPARTURE (Halo 2's own impact-speed law is not decoded): the volume follows how hard the gun lands. */
+enum { DROP_HARD, DROP_SOFT, DROP_NONE };
+static unsigned drop_class(unsigned material) {
+    switch (material) {
+        case 0: case 1: case 3: case 29: case 4: case 8: return DROP_SOFT;   /* dirt, sand, snow, leaves, wood, rubber */
+        case 28: return DROP_NONE;   /* water */
+        default: return DROP_HARD;
+    }
+}
+static void pickup_landed(const gameplay_pickup_t *p, float speed) {
+    const unsigned kind = p->kind - GP_PICKUP_WEAPON;
+    if (p->kind < GP_PICKUP_WEAPON || kind < WPN_CE_TYPES || kind >= WPN_TYPES || speed < 0.01f) return;
+    const wpn_h2_t *h2 = weapon_h2(kind);
+    if (!h2) return;
+    const unsigned cls = drop_class(pickup_hit_material);
+    const uint32_t snd = cls == DROP_HARD ? h2->drop_sound : cls == DROP_SOFT ? h2->drop_soft_sound : WPN_NONE;
+    if (snd != WPN_NONE) world_sound(p->pos, snd, 90 + (int)(165.0f * (speed < 0.06f ? speed / 0.06f : 1.0f)));
+}
+#endif
 static void pickups_physics_frame(void) {
 #if DCE_MULTIPLAYER
     if (mp_level_guest()) return;
@@ -40610,9 +40670,31 @@ static void pickups_physics_frame(void) {
         if (!p->occupied) { item_phys_slot(&pickup_phys[i], &pickup_phys_id[i], 0, 0, NULL); continue; }   /* F-PICKUP-STALE-PHYS: an empty slot forgets its drop */
         if (p->model_tag || (p->kind == GP_PICKUP_SKULL && (p->id >> 24) == 0x53u)) continue;   /* a skull at its place floats; a dropped one ('T' id) falls like any drop */
         const int launched = pickup_launch.id == p->id;
-        if (item_phys_slot(&pickup_phys[i], &pickup_phys_id[i], 1, p->id, launched ? pickup_launch.vel : NULL) && launched) pickup_launch.id = 0;   /* a new drop in this slot: launched with the velocity its drop gave it, else from rest */
+        /* a new drop in this slot: launched with the velocity its drop gave it, else from rest */
+#if WPN_H2_KINDS
+        const int restarted = item_phys_slot(&pickup_phys[i], &pickup_phys_id[i], 1, p->id, launched ? pickup_launch.vel : NULL);
+        if (restarted && launched) pickup_launch.id = 0;
+        if (restarted) pickup_in_flight[i] = (uint8_t)launched;   /* a thrown or dropped gun starts in the air; a scenario one settles on its floor without a sound */
+#else
+        if (item_phys_slot(&pickup_phys[i], &pickup_phys_id[i], 1, p->id, launched ? pickup_launch.vel : NULL) && launched) pickup_launch.id = 0;
+#endif
         int moved = 0;
-        for (uint32_t s = 0; s < steps && !pickup_phys[i].at_rest; s++) moved |= item_phys_tick(&pickup_phys[i], p->pos, pickup_trace, NULL);
+        for (uint32_t s = 0; s < steps && !pickup_phys[i].at_rest; s++) {
+#if WPN_H2_KINDS
+            const unsigned hits0 = pickup_hits;
+            const float v0[3] = { pickup_phys[i].vel[0], pickup_phys[i].vel[1], pickup_phys[i].vel[2] - ITEM_GRAVITY };   /* free flight: only gravity changes it; a hit changes more */
+            moved |= item_phys_tick(&pickup_phys[i], p->pos, pickup_trace, NULL);
+            const int hit = pickup_hits != hits0;
+            if (hit && pickup_in_flight[i]) {   /* only the tick that goes from flight to contact; a gun that slides or rolls stays in contact and plays nothing more */
+                const float *v1 = pickup_phys[i].vel;
+                const float dx = v1[0] - v0[0], dy = v1[1] - v0[1], dz = v1[2] - v0[2];
+                pickup_landed(p, shz_sqrtf(shz_dot6f(dx, dy, dz, dx, dy, dz)) / (pickup_phys[i].at_rest ? 1.0f : 1.0f + ITEM_BOUNCE));   /* the speed the gun hit the surface at: the change of velocity over (1 + bounce) */
+            }
+            pickup_in_flight[i] = (uint8_t)!hit;
+#else
+            moved |= item_phys_tick(&pickup_phys[i], p->pos, pickup_trace, NULL);
+#endif
+        }
         if (moved)
             for (unsigned k = 0; k < gameplay.pickup_save_count; k++)
                 if (gameplay.pickup_save[k].id == p->id) { memcpy(gameplay.pickup_save[k].pos, p->pos, 12); break; }
@@ -44267,6 +44349,9 @@ resident_fallback:
         sfx_use_clear(&sfx_use);
         if (campaign_mode && !firefight_mode && sfx_use_load(&sfx_use, map_file("sfx/sfxuse.bin")) == 0)
             printf("SFXUSE: skip %lu response and %lu melee hit sounds\n", (unsigned long)sfx_use.response_count, (unsigned long)sfx_use.melee_count);
+#if WPN_H2_KINDS
+        sfx_use.kind_skip |= mp_h2_kinds_skipped();   /* #530: the sounds of a Halo 2 gun no spot of this arena places stay out of the AICA */
+#endif
         /* 9c FFVSND (Halo: DCE DEPARTURE, FIREFIGHT only): the engine loops of the run's Warthog and Ghost (vehsound_set_types, firefight_vehicles_load) before every
          * other preload. A run preloads every weapon, projectile, material response and melee sound of its host; on c40 and d40 they fill the AICA budget, and the loops
          * (loaded last, as the campaign does) found no room: the Warthog drove silent. The engine loop is gameplay (OpenCE attachments_new) and never gives way; the
@@ -44316,6 +44401,15 @@ resident_fallback:
                 if (x->fire_sound!=WPN_NONE) preload_weapon_sound(x->fire_sound);
                 if (x->empty_sound!=WPN_NONE) preload_weapon_sound(x->empty_sound);
             }
+#if WPN_H2_KINDS
+            if (k>=WPN_CE_TYPES) {   /* a Halo 2 gun's own sounds: pick-up, melee swing and the two landing sounds (weapons.bin names them only on the host maps of a Halo 2 arena) */
+                const wpn_h2_t *h2=weapon_h2(k);
+                if (d->pickup_sound!=WPN_NONE) preload_weapon_sound(d->pickup_sound);
+                if (weapon_melee(k)->anim_sound!=WPN_NONE) preload_weapon_sound(weapon_melee(k)->anim_sound);
+                if (h2 && h2->drop_sound!=WPN_NONE) preload_weapon_sound(h2->drop_sound);
+                if (h2 && h2->drop_soft_sound!=WPN_NONE) preload_weapon_sound(h2->drop_soft_sound);
+            }
+#endif
             for (unsigned s=0;s<WFP_COUNT;s++) if (s!=WFP_PUT_AWAY && s!=WFP_OVERCHARGED && d->fp_sound[s]!=WPN_NONE) preload_weapon_sound(d->fp_sound[s]);   /* the reloads and the other first person animation sounds (ready, overheating, ...: weapon_fp_state_sound) */
             if (campaign_mode && d->tag!=WPN_NONE && k<WPN_TYPES) {   /* the player's melee: the swing's sound and the damage effect's (units.c:8862) */
                 const wpn_melee_t *mel=weapon_melee(k);
@@ -46924,7 +47018,11 @@ int level_outpost_reader(const video_t *video, unsigned doc, const char tag[5], 
 }
 
 int level_campaign_active(void) { return campaign_valid; }
-void level_set_alt_chief(int alternate) { alt_chief_want = alternate != 0; alt_chief_block = 0; }
+void level_set_alt_chief(int unlocks) {
+    alt_chief_bits = unlocks;
+    alt_chief_want = (unlocks & (int)MENU_UNLOCK_H2_CHIEF) && (unlocks & (int)MENU_FLAG_ALT_CHIEF);
+    alt_chief_block = 0;
+}
 /* OUTPOST (Halo: DCE DEPARTURE): the player's earned armour for the next FIREFIGHT load. active 0: the campaign's rules (the Chief and SETTINGS > MASTER CHIEF). shown_tier: oa_shown_tier of the
  * EARNED total; tag: the four characters (a volunteer's head); swatch 0..7: the armour colour (ob_player_swatch), -1 none; a Mark VI and a marine have no swatch. */
 void level_set_outpost_player(int active, unsigned shown_tier, int female, const char tag[4], int swatch) {
@@ -47856,11 +47954,19 @@ int level_outpost_mark_vi_available(void) {
  * appends its maps (pad[1] GALLERY_PAK_MARK: upload_texture reads them from gallery.pak); model_row then serves the cyborg tag from it. Not in the
  * viewer (gallery_on: it owns gallery.pak and the entries). */
 static void alt_chief_prepare(void) {
-    if (!(outpost_player_active() ? outpost_pl_body.alt_body : alt_chief_want && !alt_chief_block) || gallery_on || !entries || alt_chief_owner == entries) return;
+    const int asked = outpost_player_active() ? outpost_pl_body.alt_body : alt_chief_want && !alt_chief_block;
+    /* #537: one row a load, every image: what the choice was and why the Halo 1 Chief stays (the rows below say what happened once it is asked) */
+    printf("MASTER CHIEF ASK: choice %d (found %d, set %d), block %d, gallery %d, tag names %s: %s\n", alt_chief_want, (alt_chief_bits & (int)MENU_UNLOCK_H2_CHIEF) != 0,
+           (alt_chief_bits & (int)MENU_FLAG_ALT_CHIEF) != 0, alt_chief_block, gallery_on, !asset_tag_count() ? "closed" : asset_tag_names_dropped() ? "dropped" : "open",
+           !asked ? "off" : gallery_on || !entries || alt_chief_owner == entries ? "skipped" : "asked");
+    if (!asked || gallery_on || !entries || alt_chief_owner == entries) return;
     alt_chief_owner = entries;   /* asked once per entries array, found or not */
     alt_chief_size = 0;
+    /* #537: the name lookup needs the tag index. level_campaign closes it before each load once the names were dropped, and load_assets opens it only later
+     * (its own open then skips). Here only when the alternate body is asked; this runs after the BSP block, so the index still lands above it. */
+    if (tag_index_needs_open()) LOAD_FILE("tagindex", asset_tagindex_open(map_file("tagindex.bin")));
     alt_chief_tag = named_tag("edom", CHIEF_MODEL_NAME);
-    if (alt_chief_tag == UINT32_MAX) return;   /* no Chief in this map's tags */
+    if (alt_chief_tag == UINT32_MAX) { printf("MASTER CHIEF: no Chief tag name found: the Halo 1 Chief\n"); return; }   /* no Chief in this map's tags, or no names to search */
     if (!gallery_pak_file || !gallery_rows) gallery_pak_open();
     const gallery_row_t *row = NULL;
     for (uint32_t i = 0; i < gallery_row_count && !row; i++)
@@ -50791,6 +50897,13 @@ typedef struct {
     float bounding_offset[3];
     int8_t desired_weapon, desired_grenade, desired_zoom;
     uint8_t crouch;
+    /* #542 CTF: the host's flag weapon tag (UINT32_MAX: not a CTF game); per team, the flag object (-1 none), its carried bit, the player
+     * whose inventory holds it (255 none); the last CTF state (its event counters), whether one came yet, the not-bound row said */
+    uint32_t flag_tag;
+    int32_t flag_id[2];
+    uint8_t flag_carried[2], flag_holder[2], ctf_seen, flag_said;
+    uint8_t king_seen, start_said;   /* #544: a King state came yet; the type's start sound played (both in the padding before ctf) */
+    opence_ctf_state_t ctf;
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
     mp_nv_track_t veh_track[VEHICLE_MAX];   /* XP_VEHICLES: the host's newest pose of each vehicle slot (36 x 56 B) */
     opence_vehicle_exit_t veh_exit;         /* XP_VEHICLES: out of a seat, waiting for the host's placed position (opence_vehicles.h) */
@@ -51316,6 +51429,23 @@ static const wpn_item_t *mp_item_of_object(uint32_t tag) {
     }
     return NULL;
 }
+#if WPN_H2_KINDS
+/* The Halo 2 guns this match can give: a gun (or its ammo) is reachable when one of the netgame rows' item paths is its item. Bit k of the result is set for each Halo 2 kind k that is NOT
+ * reachable (the same bit position as sfx_use kind_skip). Nothing is skipped without a running match. The starting loadout is a rule still open (#530): when it names a gun, that gun
+ * must be added here. Memory gate: a host map's weapons.bin lists the guns of all its arenas, a match loads only its own. */
+static uint32_t mp_h2_kinds_skipped(void) {
+    const mp_run_t *r = mp_run;
+    if (!r) return 0;
+    uint32_t reach = 0;
+    for (unsigned i = 0; i < MP_ITEM_PATHS && i < (unsigned)r->ng.h->paths; i++) {
+        const wpn_item_t *it = mp_item_of_object(r->item_tag[i]);
+        if (it && (it->kind == WPN_ITEM_WEAPON || it->kind == WPN_ITEM_AMMO) && it->weapon_kind >= WPN_CE_TYPES && it->weapon_kind < WPN_TYPES) reach |= 1u << it->weapon_kind;
+    }
+    uint32_t all = 0;
+    for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++) all |= 1u << k;
+    return all & ~reach;
+}
+#endif
 /* An mpgame path's model tag (its object's weapons.bin item), WPN_NONE. */
 static uint32_t mp_item_model(const mp_run_t *r, int path) {
     const wpn_item_t *it = path >= 0 && path < MP_ITEM_PATHS ? mp_item_of_object(r->item_tag[path]) : NULL;
@@ -53743,6 +53873,9 @@ static void mp_level_remote_pickup(mp_run_t *r, mp_remote_t *o, int p, const net
         const wpn_def_t *d = weapon_def(kind);
         const unsigned loaded = c.loaded == GP_LOADED_FULL ? (unsigned)(d->rounds_loaded_maximum > 0 ? d->rounds_loaded_maximum : 0) : c.loaded;
         if (weapon_take(w, kind, (int)loaded, (int)c.amount, (float)c.age_q / 255.0f)) o->arms.zoom = NET_INPUT_NONE;
+#if WPN_H2_KINDS
+        if (kind >= WPN_CE_TYPES && d->pickup_sound != WPN_NONE) world_sound(eye, d->pickup_sound, 200);   /* the gun's pick-up sound, heard from where the taker stands */
+#endif
         mp_weapon_slots_sync(o->arms.slot_kind, w);
         gameplay.actors[slot].weapon = (uint8_t)w->kind;
     } else inventory->grenade_type = (uint8_t)(c.kind - GP_PICKUP_GRENADE);
@@ -54931,6 +55064,10 @@ static void mp_level_net_row(void) {
 }
 #endif
 
+#if DCE_OPENCE_WORLD_PROBE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+static void mp_native_ctf_frame(mp_run_t *r);   /* #542: below, with the native match */
+static void mp_native_king_frame(mp_run_t *r);   /* #544 */
+#endif
 static void mp_level_tick(void) {
 #ifdef MP_VEH_PROOF   /* proof image only: stand beside the first vehicle and name what stands */
     {
@@ -54954,6 +55091,10 @@ static void mp_level_tick(void) {
     }
 #endif
     mp_run_t *r = mp_run;
+#if DCE_OPENCE_WORLD_PROBE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    if (r && mp_live && mp_mode==3 && r->match.game.v.mode==MP_MODE_CTF) mp_native_ctf_frame(r);   /* #542: presentation only */
+    if (r && mp_live && mp_mode==3 && r->match.game.v.mode==MP_MODE_KING) mp_native_king_frame(r);   /* #544: presentation only */
+#endif
     if (!r || !mp_live || mp_mode==3) return;
     gameplay.player.camo_regrowth = weapon.kind < WPN_TYPES ? r->camo_rate[weapon.kind] : 0.0f;   /* F15.k: units.c:5667-5681 reads the weapon in hand each tick */
     if (gameplay_mp_get() != &mp_live->hook) { printf("MP: match hook lost, put back\n"); gameplay_mp_set(&mp_live->hook); }
@@ -55022,6 +55163,131 @@ static void mp_native_set_team(mp_run_t *r,unsigned slot,unsigned team) {
     r->match.game.p[g].team=(int8_t)(r->native->teams?(int)(team&1u):g);
     if (r->native->teams) r->match.hook.team[mp_faction_of(g)]=r->match.game.p[g].team;
 }
+/* #542 CTF: the host runs the flags, captures and scores (game_engine_ctf.c); this console draws them. The flags are the host's weapon objects
+ * (weapon_is_flag, network_objects.c:245-248), made at the same index on every machine (game_engine_ctf.c:1582): bound with no placement,
+ * local_unit MP_NATIVE_FLAG_UNIT + the flag's team. mode_st.ctf.pos follows the host's position; the flag is carried while its change says so
+ * (_distributed_object_carried_bit, network_objects.c:1158-1165), by the player whose inventory names it (network_objects.c:3040-3179). The
+ * flag model, nav points, HUD and the carrier's hold read mode_st as in a match between consoles. */
+#define MP_NATIVE_FLAG_UNIT 0xFFF0u
+static int mp_native_flag_unit(const opence_world_object_t *b) {
+    return b->kind==OPENCE_WORLD_WEAPON && b->local_unit>=MP_NATIVE_FLAG_UNIT && b->local_unit<MP_NATIVE_FLAG_UNIT+2u;
+}
+/* an absolute player number (255 NONE): its game slot, -1 none */
+static int mp_native_ctf_player(const mp_run_t *r,unsigned player) {
+    const int s=player>=128u?-1:mp_native_slot(r,player);
+    return s<0?-1:mp_native_game_slot(r,(unsigned)s);
+}
+static void mp_native_ctf_carriers(mp_run_t *r) {
+    mp_ctf_t *c=&r->mode_st.ctf;
+    for (int p=0;p<MP_MAX_PLAYERS;p++) c->carrying[p]=MP_NONE;
+    for (unsigned t=0;t<2;t++) {
+        const int who=r->native->flag_id[t]!=-1 && r->native->flag_carried[t]?mp_native_ctf_player(r,r->native->flag_holder[t]):-1;
+        c->carrier[t]=(int8_t)(who<0 || who>=MP_MAX_PLAYERS?MP_NONE:who);
+        if (c->carrier[t]!=MP_NONE) c->carrying[who]=(int8_t)t;
+        c->handled[t]=(uint8_t)(c->carrier[t]!=MP_NONE || mp_ctf_dist2(c->pos[t],c->home[t])>0.25f);   /* away: carried, or lying half a unit off its base */
+    }
+}
+static void mp_native_flag_at(mp_run_t *r,unsigned t,const float pos[3],int carried) {
+    r->native->flag_carried[t]=(uint8_t)(carried!=0);
+    if (!carried) memcpy(r->mode_st.ctf.pos[t],pos,12);
+    mp_native_ctf_carriers(r);
+}
+static int mp_native_flag_bind(mp_run_t *r,const opence_object_change_t *c,uint16_t *local) {
+    if (r->match.game.v.mode!=MP_MODE_CTF || c->owner_team<0 || c->owner_team>1) return 0;
+    const unsigned t=(unsigned)c->owner_team;
+    r->native->flag_id[t]=c->object_id;
+    mp_native_flag_at(r,t,c->position,c->flags&1);
+    *local=(uint16_t)(MP_NATIVE_FLAG_UNIT+t); return 1;
+}
+/* The game variant from the host's rules (universal_variant at map_rules+156, game_engine.h): CTF, the host's score to win and flag rules */
+static void mp_native_ctf_variant(mp_run_t *r) {
+    if (!r->native->lobby) return;
+    const uint8_t *u=r->native->lobby->session.settings.map_rules+156;
+    mp_variant_ctf(&r->match.game.v,MP_CTF_CTF);
+    r->match.game.v.score_to_win=(int32_t)((uint32_t)u[40]|(uint32_t)u[41]<<8|(uint32_t)u[42]<<16|(uint32_t)u[43]<<24);
+    r->match.game.v.ctf_must_reset=u[54]; r->match.game.v.ctf_at_home=u[55];
+    r->type=MP_TYPE_CTF;
+    r->native->flag_id[0]=r->native->flag_id[1]=-1;
+    r->native->flag_carried[0]=r->native->flag_carried[1]=r->native->ctf_seen=r->native->flag_said=0;
+    r->native->flag_holder[0]=r->native->flag_holder[1]=255u;
+}
+/* Each frame of a native CTF game, presentation only (never mp_level_step: the host scores): a carried flag stands on its carrier, the
+ * announcer queue runs (game_engine_update_multiplayer_sound), the flag-taken reminder repeats (ctf_sound_update_warning: each machine
+ * times its own), the type's state line. One row a load when a flag is not bound by the first state. */
+static void mp_native_ctf_frame(mp_run_t *r) {
+    mp_ctf_t *c=&r->mode_st.ctf;
+    if (!r->native->start_said) { r->native->start_said=1; mp_level_sound(r,mp_ctf_start_sound()); mp_level_mode_note(r,(unsigned)mp_ctf_start_sound(),0,0xFFu,0,0); }   /* #544: game_engine_game_starting on every machine */
+    for (unsigned t=0;t<2;t++) {
+        const int who=c->carrier[t];
+        if (who==0) memcpy(c->pos[t],gameplay.player_pos,12);
+        else if (who!=MP_NONE) {   /* a native body's row is its own (mp_native_spawn_biped), not the bots' row p - 1: the match's actor_of */
+            const int s=r->match.actor_of[who];
+            if (s>=0 && s<GP_MAX_ACTORS && gameplay.actors[s].occupied && gameplay.actors[s].state!=GP_DEAD) memcpy(c->pos[t],gameplay.actors[s].pos,12);
+        }
+    }
+    static uint32_t last;
+    uint32_t due=gameplay.tick-last; last=gameplay.tick;
+    if (due>GP_MAX_STEPS) due=1u;
+    for (uint32_t k=0;k<due;k++) {
+        mp_level_sound_start(r,mp_sound_queue_update(&r->sq));
+        for (unsigned t=0;t<2;t++) {
+            if (!c->warn[t]) continue;
+            if (c->warn_ticks[t]>MP_CTF_WARNING_TICKS) { mp_level_sound(r,t==0?MP_CTF_SND_BLUE_HAS_FLAG:MP_CTF_SND_RED_HAS_FLAG); c->warn_ticks[t]=0; }
+            c->warn_ticks[t]++;
+        }
+    }
+    if (r->match.game.over) mp_level_sound(r,MP_SOUND_GAME_OVER);   /* game_engine_end_game, once (mp_level_sound) */
+    if (r->native->ctf_seen && !r->native->flag_said && (r->native->flag_id[0]==-1 || r->native->flag_id[1]==-1)) {
+        r->native->flag_said=1;
+        printf("XPCTF flag not bound: red %ld blue %ld (state red %ld blue %ld)\n",(long)r->native->flag_id[0],(long)r->native->flag_id[1],
+               (long)r->native->ctf.flag_id[0],(long)r->native->ctf.flag_id[1]);
+    }
+    char state[96];
+    if (!mp_level_mode_state(r,state,sizeof(state))) mp_hud_state_line(state,sizeof(state),&r->match.game,0,r->match.game.p[0].alive && !gameplay.player.dead);
+    hud_game_mp_state(state);
+}
+/* #544 King: the host runs the score, the hill's moves and the end (game_engine_king.c); this console finds the hill the host names, works out who is
+ * on it and its state from what it sees (king_engine_player_update and king_calculate_hill_state, which a client runs without scoring), and draws it. */
+static void mp_native_king_variant(mp_run_t *r) {
+    if (!r->native->lobby) return;
+    const uint8_t *u=r->native->lobby->session.settings.map_rules+156;
+    mp_variant_t *v=&r->match.game.v;
+    const int teams=v->teams;   /* mp_variant_slayer took the host's teams */
+    mp_variant_king(v,MP_KING_KING);
+    v->teams=(uint8_t)teams; v->king_moving=u[52];
+    v->score_to_win=mp_king_minutes_to_ticks((int)((uint32_t)u[40]|(uint32_t)u[41]<<8|(uint32_t)u[42]<<16|(uint32_t)u[43]<<24));
+    r->type=(uint8_t)(u[52]?MP_TYPE_CRAZY_KING:MP_TYPE_KING);
+    r->native->king_seen=0;
+}
+/* Each frame of a native King game, presentation only (never mp_level_step: the host scores): the start sound, who is on the hill and the
+ * hill's state (its contested / controlled sounds) once a tick, the announcer queue, the type's state line. */
+static void mp_native_king_frame(mp_run_t *r) {
+    mp_game_t *g=&r->match.game;
+    mp_king_t *k=&r->mode_st.king;
+    if (!r->native->start_said) { r->native->start_said=1; mp_level_sound(r,mp_king_start_sound_v(&g->v)); mp_level_mode_note(r,(unsigned)mp_king_start_sound_v(&g->v),0,0xFFu,0,0); }
+    static uint32_t last;
+    uint32_t due=gameplay.tick-last; last=gameplay.tick;
+    if (due>GP_MAX_STEPS) due=1u;
+    for (uint32_t t=0;t<due;t++) {
+        mp_level_sound_start(r,mp_sound_queue_update(&r->sq));
+        k->nsound=0; k->on_hill=0;
+        if (!g->over) for (int p=0;p<g->count && p<MP_MAX_PLAYERS;p++) {
+            const float *pos=NULL;
+            if (p==0) { if (!gameplay.player.dead) pos=gameplay.player_pos; }
+            else {   /* a native body's row: the match's actor_of (mp_native_spawn_biped) */
+                const int s=r->match.actor_of[p];
+                if (s>=0 && s<GP_MAX_ACTORS && gameplay.actors[s].occupied && gameplay.actors[s].state!=GP_DEAD) pos=gameplay.actors[s].pos;
+            }
+            if (pos && mp_king_inside(k,pos)) k->on_hill|=(mp_player_mask_t)(1u<<p);
+        }
+        mp_king_hill_state(k,g);
+        mp_level_mode_sounds(r,k->sound,k->nsound);
+    }
+    if (g->over) mp_level_sound(r,MP_SOUND_GAME_OVER);   /* game_engine_end_game, once (mp_level_sound) */
+    char state[96];
+    if (!mp_level_mode_state(r,state,sizeof(state))) mp_hud_state_line(state,sizeof(state),g,0,g->p[0].alive && !gameplay.player.dead);
+    hud_game_mp_state(state);
+}
 /* Roster player `slot`'s name from the host (network_player.name): the HUD, kill feed, carnage report and VMU leaderboard read
  * game.name[] (mp_hud_name), which offline is NULL for the bot names (Zealot, Ultra, ...). */
 static void mp_native_name(mp_run_t *r,unsigned slot,const uint8_t wide[24]) {
@@ -55067,7 +55333,7 @@ static weapon_t *mp_native_weapon(mp_run_t *r,unsigned slot) {
 static int mp_native_resolve(void *ctx,int32_t id,opence_authority_object_t *out) {
     mp_run_t *r=ctx;
     const opence_world_object_t *b=opence_world_find(&r->native->world,id);
-    if (!b || b->dropped) return 0;
+    if (!b || b->dropped || mp_native_flag_unit(b)) return 0;   /* #542: a flag in an inventory is no weapon slot here (mp_native_held) */
     *out=(opence_authority_object_t){.id=b->native_id,.definition_id=b->definition_id,
         .generation=b->generation,.local_unit=b->local_unit,.kind=b->kind,.player=b->owner,.alive=1};
     if (b->kind==OPENCE_WORLD_BIPED) {
@@ -55460,6 +55726,14 @@ static void mp_native_vehicles_frame(float dt, float focus[3]) {
  * and placement pools; no allocation, disc read or gameplay authority here. */
 static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
     mp_run_t *r=ctx;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (mp_native_flag_unit(b)) {   /* #542: the host deleted the flag (game_engine_objective_weapon_deleted): unbound until its next one */
+        const unsigned t=b->local_unit-MP_NATIVE_FLAG_UNIT;
+        if (r->native->flag_id[t]==b->native_id) { r->native->flag_id[t]=-1; r->native->flag_carried[t]=0; mp_native_ctf_carriers(r); }
+        return 1;
+    }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
     if (b->kind==OPENCE_WORLD_VEHICLE) return mp_native_vehicle_destroy(r,b);
 #endif
@@ -55519,6 +55793,10 @@ static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
 static int mp_native_change(void *ctx, const opence_world_object_t *b, const opence_object_change_t *c) {
     (void)ctx;
     if (b->kind==OPENCE_WORLD_BIPED) return 1; /* kind2 owns unit pose/vitality */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (mp_native_flag_unit(b)) { mp_native_flag_at(ctx,b->local_unit-MP_NATIVE_FLAG_UNIT,c->position,c->flags&1); return 1; }   /* #542 */
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
     if (b->kind==OPENCE_WORLD_VEHICLE) {
         opence_vehicle_pose_t pose;
@@ -55546,6 +55824,10 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
     if (d->kind==OPENCE_WORLD_VEHICLE) return mp_native_vehicle_create(r,d,c,local);
 #endif
     if (d->kind==OPENCE_WORLD_VEHICLE) return 0; /* exact on-foot profile only */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (d->kind==OPENCE_WORLD_WEAPON && r->native->flag_tag!=UINT32_MAX && d->dce_tag==r->native->flag_tag) return mp_native_flag_bind(r,c,local);   /* #542 */
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     if (d->kind==OPENCE_WORLD_BIPED) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if (d->dce_tag!=r->native->biped_tag || !models || player_body<0 ||
@@ -55636,6 +55918,14 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
 static int mp_native_state(void *ctx, const opence_world_object_t *b, const opence_object_state_t *s) {
     (void)ctx;
     if (b->kind==OPENCE_WORLD_BIPED) return 1; /* player-unit stream owns these */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (mp_native_flag_unit(b)) {   /* #542: a lying flag's position; a carried one stands on its carrier (mp_native_ctf_frame) */
+        mp_run_t *r=ctx; const unsigned t=b->local_unit-MP_NATIVE_FLAG_UNIT;
+        if (!r->native->flag_carried[t]) memcpy(r->mode_st.ctf.pos[t],s->position,12);
+        return 1;
+    }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
     if (b->kind==OPENCE_WORLD_VEHICLE) {
         opence_vehicle_pose_t pose;
@@ -56099,7 +56389,12 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             r->native->desired_weapon=r->native->desired_zoom=-1;r->native->desired_grenade=0;
             r->native->fire_origin_tick=-8;
             r->native->biped_tag=named_tag("dpib","characters\\cyborg_mp\\cyborg_mp");
-            if (begun!=1 || !reports || authority!=1 || r->native->biped_tag==UINT32_MAX)
+            /* #542: a CTF game (engine 1, admitted by opence_content): the host's CTF state, and its flags bound by their weapon tag */
+            const int ctf=opence_settings_engine(&l->session.settings)==1u;
+            r->native->flag_tag=ctf?named_tag("weap","weapons\\flag\\flag"):UINT32_MAX;
+            if (ctf) r->native->authority.rules_context=OPENCE_RULES_CTF;
+            if (opence_settings_engine(&l->session.settings)==4u) r->native->authority.rules_context=OPENCE_RULES_KING;   /* #544: a King game's state */
+            if (begun!=1 || !reports || authority!=1 || r->native->biped_tag==UINT32_MAX || (ctf && r->native->flag_tag==UINT32_MAX))
                 snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_BIND "\n" XPLAY_LINE_BIND);
 #else /* POC-ONLY BASELINE */
             r->native.biped_tag=named_tag("dpib","characters\\cyborg_mp\\cyborg_mp");
@@ -56118,6 +56413,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         if (native_probe) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
             mp_variant_slayer(&r->match.game.v,r->native->teams); r->match.game.count=r->native->world.players.count;
+            if (r->native->flag_tag!=UINT32_MAX) mp_native_ctf_variant(r);   /* #542 */
+            if (r->native->authority.rules_context==OPENCE_RULES_KING) mp_native_king_variant(r);   /* #544 */
+            r->native->start_said=0;   /* #544 */
             memset(r->match.actor_of,-1,sizeof r->match.actor_of);
             memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
             if (r->native->teams) for (int f=0;f<GP_MP_FACTION_SLOTS;f++) r->match.hook.team[f]=-1;
@@ -56140,7 +56438,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             if (variant.mode == MP_MODE_ODDBALL && variant.ball_type == 2 && score_to_win >= MP_MINUTE_TICKS) score_to_win /= MP_MINUTE_TICKS;   /* JUGGERNAUT counts points: the SCORE row's minutes become the same number of points */
             mp_match_begin_variant(&r->match, &variant, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
         }
-        if (!native_probe) mp_level_mode_begin(r);
+        if (!native_probe || r->match.game.v.mode == MP_MODE_CTF || r->match.game.v.mode == MP_MODE_KING) mp_level_mode_begin(r);   /* #542: a native CTF game's bases, #544: King's hills (the host runs the rest) */
         mp_hud_set_human_name(&r->match.game, pause_menu ? pause_menu->mp_name : NULL);   /* #41: her CUSTOMISE NAME on the scoreboard, kill feed and carnage report (empty: Spartan) */
         r->match.hook.damage = mp_level_on_damage;
         r->match.hook.trait_scale = mp_level_trait_scale;
@@ -56307,7 +56605,7 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         /* the local human's own SEX (the menu's, as every other match): the death voice, and the body another view draws. No wire change: a PC host carries no sex field, so the
          * roster's other players stay male here and this console's player stays male on every other machine (Parity's ruling 2026-11-19; DEPARTURE row is Parity's). */
-        const int result=level_multiplayer_run(controls,video,(unsigned)native->map,0,0,1,MP_SKILL_NORMAL,15,human_female,0,NULL,native);
+        const int result=level_multiplayer_run(controls,video,(unsigned)native->map,opence_settings_engine(&native->session.settings)==1u?MP_TYPE_CTF:opence_settings_engine(&native->session.settings)==4u?MP_TYPE_KING:MP_TYPE_SLAYER,0,1,MP_SKILL_NORMAL,15,human_female,0,NULL,native);   /* #542: a CTF game loads the CTF starts */
 #else /* POC-ONLY BASELINE */
         const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,MP_SKILL_NORMAL,15,0,0,NULL,native);
 #endif /* POC-ONLY END */

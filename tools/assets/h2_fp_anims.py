@@ -227,6 +227,42 @@ def verify(blob: bytes, baker: Baker, slots: list) -> list:
     return out
 
 
+GRAPH_KEY, ARMS_KEY = 0x80000000, 0x40000000   # anims.pak keys (tools/assets/fp_rigs.py): the graph, and the hands' map over the gun model's tag
+
+
+def pak_rows(mp: h2map.H2Map, kind: str, name: str, fp_model_tag: int, antr_tag: int) -> tuple:
+    """-> ({anims.pak key: blob}, the ticks of the first person slots (frame counts, src/weapon.h WFP_*), the melee clip's frame count). Three rows: the graph, the gun's node map under the gun
+    model's tag, the hands' node map under ARMS_KEY | the gun model's tag."""
+    b = Baker(mp, kind, name, f"objects\\weapons\\{kind}\\{name}\\{name}")
+    blob, slots, rows = b.bake()
+    frames = {r["slot"]: r["frames"] for r in rows}
+    for slot, clip in enumerate(slots):   # a slot that shares a clip (reload full = reload empty) has the same frame count
+        if clip >= 0 and slot not in frames:
+            frames[slot] = next(r["frames"] for r in rows if slots[r["slot"]] == clip)
+    melee_ticks = frames.get(13, 0)   # the melee swing's frame count (slot 13)
+    ticks = [0] * 12   # WFP_RELOAD_EMPTY, RELOAD_FULL, OVERHEATED, READY, PUT_AWAY, OVERCHARGED, ...: items/weapons.h slots 7, 8, 9, 10, 11, 12, ...
+    for wfp, slot in ((0, 7), (1, 8), (3, 10), (4, 11)):
+        ticks[wfp] = frames.get(slot, 0)
+    return {GRAPH_KEY | antr_tag: blob, fp_model_tag: dcar(antr_tag, b.gun_map()), ARMS_KEY | fp_model_tag: dcar(antr_tag, b.hands_map())}, ticks, melee_ticks
+
+
+def add_rows(archive: bytes, rows: dict) -> bytes:
+    """an anims.pak ('DCAP' | count | {key, offset, size} | blobs, 32 B aligned) with `rows` added; a row of the same key is replaced, every other stays byte for byte"""
+    if archive[:4] != b"DCAP":
+        raise ValueError("not a DCAP animation archive")
+    count, = struct.unpack_from("<I", archive, 4)
+    have = [struct.unpack_from("<III", archive, 8 + 12 * i) for i in range(count)]
+    blobs = [(k, archive[o:o + n]) for k, o, n in have if k not in rows] + sorted(rows.items())
+    head = (8 + 12 * len(blobs) + 31) & ~31
+    out, table = bytearray(), []
+    for k, blob in blobs:
+        out += b"\0" * (-(head + len(out)) % 32)
+        table.append((k, head + len(out), len(blob)))
+        out += blob
+    pak = bytearray(b"DCAP" + struct.pack("<I", len(table)) + b"".join(struct.pack("<III", *r) for r in table))
+    return bytes(pak + b"\0" * (head - len(pak)) + out)
+
+
 def main(argv):
     if not argv:
         print(__doc__)

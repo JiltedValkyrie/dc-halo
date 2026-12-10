@@ -702,7 +702,7 @@ static void native_tick(menu_t *m) {
             v->reason = menu_native_waits_player((int)native->profile_result) ? MENU_NATIVE_WAIT_PLAYER : profile == OPENCE_CONTENT_BAD_STATE ? 0 :   /* #489: a bad state no reason, no host game drawn (menu_draw.c lobby_info gate) */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK ? MENU_NATIVE_GAME_PENDING :
-                profile == OPENCE_CONTENT_BAD_RULES ? (opence_settings_engine(&s->settings) != 2u ? MENU_NATIVE_MODE : MENU_NATIVE_RULES) :   /* #538: a game type not played yet */
+                profile == OPENCE_CONTENT_BAD_RULES ? (!OPENCE_ENGINE_NATIVE(opence_settings_engine(&s->settings)) ? MENU_NATIVE_MODE : MENU_NATIVE_RULES) :   /* #538: a game type not played yet */
                 profile == OPENCE_CONTENT_BAD_MAP ? MENU_NATIVE_MAP : MENU_NATIVE_UNSUPPORTED;   /* #501 */
 #else /* POC-ONLY BASELINE */
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
@@ -784,7 +784,8 @@ static void native_tick(menu_t *m) {
                 {   const uint8_t *u = s->settings.map_rules + 156;
                     const uint32_t win = (uint32_t)u[40] | (uint32_t)u[41] << 8 | (uint32_t)u[42] << 16 | (uint32_t)u[43] << 24;
                     v->match.map = native->map; v->match.gametype = u[4] ? NET_GAME_TEAM_SLAYER : NET_GAME_SLAYER;
-                    if (refused_info && engine != 2u) v->match.gametype = engine == 1u ? NET_GAME_CTF : NET_GAME_RACE;   /* #501: the refused game's own type */
+                    if ((refused_info || engine == 1u) && engine != 2u) v->match.gametype = engine == 1u ? NET_GAME_CTF : NET_GAME_RACE;   /* #501: the refused game's own type; #542: an admitted CTF game */
+                    if (engine == 4u) v->match.gametype = u[52] ? NET_GAME_CRAZY_KING : NET_GAME_KING;   /* #544: an admitted King game (variant +52 moving_hill) */
                     v->match.score = (uint8_t)(win > 255u ? 255u : win); }
 #else /* POC-ONLY BASELINE */
                 v->match.map = MAP_MP_DEFAULT; v->match.gametype = 0; v->match.score = 15;

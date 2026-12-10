@@ -44,7 +44,8 @@ typedef struct {
     /* play */
     int16_t hill_id;                                 /* the current hill's id */
     int16_t hill_timer;
-    uint8_t state, on_hill;                          /* MP_KING_*; on_hill: bit per player, this tick */
+    uint8_t state;                                   /* MP_KING_* */
+    mp_player_mask_t on_hill;                        /* bit per player, this tick (#544: 16 players in a crossplay build) */
     int8_t controller;                               /* team (free for all: player) holding it; MP_NONE */
     int16_t controlled_count;
     int32_t score_tick[MP_MAX_PLAYERS];              /* the tick of the team's last point: one per tick however many members are inside */
@@ -233,7 +234,7 @@ static inline void mp_king_tick(mp_king_t *k, mp_game_t *g, const mp_netgame_t *
     for (int i = 0; i < g->count; i++) {   /* A: king_engine_player_update */
         mp_player_t *p = &g->p[i];
         if (!alive[i] || g->over || !mp_king_inside(k, pos[i])) continue;   /* game_engine_can_score per player (king.c:466): a player earlier in the loop may end the game */
-        k->on_hill |= (uint8_t)(1u << i);
+        k->on_hill |= (mp_player_mask_t)(1u << i);
         p->score++;   /* time_on_hill */
         const int t = p->team;
         if (k->score_tick[t] < g->tick) {   /* once per tick per team, however many members are inside */

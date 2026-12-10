@@ -30,6 +30,10 @@ int main(int argc, char **argv) {
     CHECK(d->tag != WPN_NONE && d->trigger_count == 1 && d->rounds_loaded_maximum == 36 && d->rounds_total_maximum == 108, "record 8 is the gun (tag %u, mag %d)", d->tag, d->rounds_loaded_maximum);
     CHECK(weapon_h2(WPN_PISTOL) == NULL && weapon_h2(WPN_H2_BATTLE_RIFLE) && weapon_h2(WPN_H2_BATTLE_RIFLE)->fire_mode == WPN_H2_BURST &&
           weapon_h2(WPN_H2_BATTLE_RIFLE)->burst_shots == 3 && weapon_h2(WPN_H2_BATTLE_RIFLE)->recovery_ticks == 8, "the Halo 2 row");
+    CHECK(weapon_h2(WPN_H2_BATTLE_RIFLE)->drop_sound == 7 && weapon_h2(WPN_H2_BATTLE_RIFLE)->drop_soft_sound == 8, "the drop sounds");
+    CHECK(d->pickup_sound == 10 && weapon_trigger(WPN_H2_BATTLE_RIFLE, 0)->effects[0].empty_sound == 9, "the pickup and the empty-trigger sounds");
+    CHECK(weapon_melee(WPN_H2_BATTLE_RIFLE)->anim_sound == 11 && weapon_melee(WPN_H2_BATTLE_RIFLE)->fp_ticks == 30 && weapon_melee(WPN_H2_BATTLE_RIFLE)->key_frame == 5 &&
+          weapon_melee(WPN_H2_BATTLE_RIFLE)->sound_frame == 1, "the melee swing");
     const wpn_trigger_def_t *t = weapon_trigger(WPN_H2_BATTLE_RIFLE, 0);
     CHECK(t && (t->flags & WPN_TRIGGER_LATCHED) && fabsf(t->rof_initial - 15.0f) < 1e-3f && t->hitscan && t->projectile_def != WPN_NO_PROJECTILE, "the trigger: one press, 15 rounds a second, hitscan");
     const wpn_projectile_def_t *p = weapon_projectile(t->projectile_def);

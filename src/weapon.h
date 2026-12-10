@@ -29,7 +29,7 @@ enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, W
  * the campaign ELF keeps WPN_TYPES == WPN_CE_TYPES, so its tables, saves and code are the same as before. Records in weapons.bin follow the same order. */
 enum { WPN_H2_BATTLE_RIFLE = WPN_CE_TYPES };   /* the first Halo 2 kind; more follow it */
 #ifndef WPN_H2_ON
-#define WPN_H2_ON 0   /* 1 once the multiplayer bake writes the Halo 2 kinds (tools/assets/mp_h2_weapons.py): the ELF and every MP weapons.bin switch together */
+#define WPN_H2_ON 1   /* 1 once the multiplayer bake writes the Halo 2 kinds (tools/assets/mp_h2_weapons.py): the ELF and every MP weapons.bin switch together */
 #endif
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_H2_ON
 #define WPN_H2_KINDS 1
@@ -474,8 +474,8 @@ typedef struct { int mag, reserve, owned, overheated; float heat, age; } weapon_
  * WPN_H2_BURST: one press fires `burst_shots` rounds at the trigger's rate of fire, then the weapon waits `recovery_ticks` before the next press counts (the Battle Rifle's
  * three rounds); the other modes use the trigger as it is (WPN_H2_AUTO: held, WPN_H2_SEMI: latched, WPN_H2_CHARGE: the trigger's charge ticks, WPN_H2_MELEE: melee only). */
 enum { WPN_H2_AUTO, WPN_H2_SEMI, WPN_H2_BURST, WPN_H2_CHARGE, WPN_H2_MELEE };
-typedef struct { uint8_t fire_mode, burst_shots, recovery_ticks, pad; } wpn_h2_t;
-_Static_assert(sizeof(wpn_h2_t) == 4, "weapons.bin Halo 2 row");
+typedef struct { uint8_t fire_mode, burst_shots, recovery_ticks, pad; uint32_t drop_sound, drop_soft_sound; } wpn_h2_t;   /* drop_sound / drop_soft_sound: the snd! tag indices a dropped gun plays where it lands (WPN_NONE none) */
+_Static_assert(sizeof(wpn_h2_t) == 12, "weapons.bin Halo 2 row");
 /* The Halo 2 row of a kind (WPN_CE_TYPES..WPN_TYPES-1); NULL for a campaign kind, outside the multiplayer ELF and in a file without the trailer. */
 #if WPN_H2_KINDS
 const wpn_h2_t *weapon_h2(unsigned kind);

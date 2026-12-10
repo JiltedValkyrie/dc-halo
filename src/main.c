@@ -979,7 +979,7 @@ int main(int argc, char **argv) {
                 menu.page=PAGE_OP_BASE;
             } else if(action==15) {   /* DEBUG > TOOLS > PLAY SCENE (F-THEATRE): one baked scene, no game left in memory, no save; back to the row */
                 const theatre_scene_t *scene=&theatre_scenes[menu_theatre_pick];
-                level_set_alt_chief((menu.unlocks&(int)MENU_UNLOCK_H2_CHIEF) && (menu.unlocks&(int)MENU_FLAG_ALT_CHIEF));
+                level_set_alt_chief(menu.unlocks);
                 if(disc_prompt_ensure(scene->map)) {
                     level_set_map(scene->map);
                     level_theatre(scene->scene,(unsigned)menu.difficulty,&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
@@ -991,7 +991,7 @@ int main(int argc, char **argv) {
                 const int music=menu.music_enabled?menu.music_volume*255/10:0;
                 if(row->map==RECORDING_NO_MAP) level_credits(&menu.video,music);
                 else {
-                    level_set_alt_chief((menu.unlocks&(int)MENU_UNLOCK_H2_CHIEF) && (menu.unlocks&(int)MENU_FLAG_ALT_CHIEF));
+                    level_set_alt_chief(menu.unlocks);
                     if(disc_prompt_ensure(row->map)) {
                         level_set_map(row->map);
                         level_theatre(row->scene,(unsigned)menu.difficulty,&menu.controls,&menu.video,music);
@@ -1022,7 +1022,7 @@ int main(int argc, char **argv) {
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
                 menu.page=PAGE_MAIN;
             } else {
-            level_set_alt_chief((menu.unlocks&(int)MENU_UNLOCK_H2_CHIEF) && (menu.unlocks&(int)MENU_FLAG_ALT_CHIEF));   /* SETTINGS > MASTER CHIEF */
+            level_set_alt_chief(menu.unlocks);   /* SETTINGS > MASTER CHIEF */
             if(action==1 && !disc_prompt_ensure((unsigned)menu.level)) {   /* a map on the other disc: INSERT DISC N first, before a running game is dropped; B: the menu as it was */
                 menu.page=PAGE_CAMPAIGN;
             } else {

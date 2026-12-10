@@ -97,14 +97,14 @@ static inline int mp_mode_rules_take(mp_authority_t *a, mp_mode_rx_t *rx, unsign
 static inline void mp_mode_king_put(mp_mode_state_wire_t *s, const mp_king_t *k) {
     unsigned i = 0;
     while (i < k->hill_count && k->hill[i] != k->hill_id) i++;
-    s->extra[0] = (uint8_t)i; s->extra[1] = k->on_hill; s->nextra = MP_MODE_KING_EXTRA;
+    s->extra[0] = (uint8_t)i; s->extra[1] = (uint8_t)k->on_hill; s->nextra = MP_MODE_KING_EXTRA;
 }
 /* Guest: the same hill from its own copy of the map; on_hill in local slots. An index off the list keeps the last hill. */
 static inline void mp_mode_king_take(mp_king_t *k, const mp_netgame_t *ng, const mp_mode_state_wire_t *s, unsigned me, unsigned count) {
     if (s->nextra != MP_MODE_KING_EXTRA) return;
     if (s->extra[0] < k->hill_count && k->hill[s->extra[0]] != k->hill_id) { k->hill_id = k->hill[s->extra[0]]; mp_king_find_hill(k, ng); }
     k->on_hill = 0;
-    for (unsigned p = 0; p < count && p < NET_MAX_PLAYERS; p++) if (s->extra[1] >> (unsigned)mp_snapshot_slot(me, p) & 1u) k->on_hill |= (uint8_t)(1u << p);
+    for (unsigned p = 0; p < count && p < NET_MAX_PLAYERS; p++) if (s->extra[1] >> (unsigned)mp_snapshot_slot(me, p) & 1u) k->on_hill |= (mp_player_mask_t)(1u << p);
 }
 /* Guest: laps and this lap's flags from the score the host sent (mp_race_mirror, retail Race: free for all, in order, so the flags touched are the lowest ones). */
 static inline void mp_mode_race_take(mp_race_t *r, mp_game_t *g) {

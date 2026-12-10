@@ -63,6 +63,15 @@ H2_TO_CE = {   # Scholar 2026-11-02 (MP_DISC3_MAP_PICKS.md), Lead ratified; Halo
     # Zanzibar (#52), host bloodgulch: camo, same pattern as over_shield (the CE eqip is powerups\active camouflage); the vehicle itmc rows wait for Scholar
     "objects\\powerups\\active_camouflage\\active_camouflage": "powerups\\active camouflage",
 }
+
+
+def ce_target(h2):
+    """the tag path a Halo 2 item is placed as: the Halo 2 gun itself when the engine has it as a kind (a row of mp_h2_guns.GUNS, with WPN_H2_ON), else its Halo CE swap"""
+    import mp_h2_guns
+    import mp_h2_weapons
+    return h2 if mp_h2_weapons.enabled() and any(g["weapon"] == h2 for g in mp_h2_guns.GUNS) else H2_TO_CE[h2]
+
+
 H2_ZANZIBAR_ONLY = ("objects\\powerups\\active_camouflage\\active_camouflage",)   # Zanzibar's host (bloodgulch) has the camo eqip, hangemhigh does not
 H2_COMMON_TARGETS = tuple(dict.fromkeys(v for k, v in H2_TO_CE.items() if k not in H2_ZANZIBAR_ONLY))   # Midship \\ Lockout \\ Ivory Tower (hangemhigh)
 H2_MAP_TARGETS = {   # the CE paths a hosted map's mpgame rows name = what the host's weapons.bin must carry (export_weapons.mp_hosted_item_tags); Zanzibar: the 11 its export lists (#52)
@@ -125,6 +134,29 @@ def spread_starts(starts, cap=MAX_STARTS):
             if d < near[i]:
                 near[i] = d
     return [s for i, s in enumerate(starts) if i in picked]
+
+
+RULE_BLOCK, RULE_SIZE, RULE_CHOICES = 0x128, 0x9C, 0x40   # scnr weapon rules: count +0x128, rows of 0x9c bytes, five itmc references from +0x40, 8 bytes each, datum first (dce_notes h2_mp_loadout.md)
+
+
+def start_weapons(m, o):
+    """the Halo 2 weapon paths the scenario's weapon rules can give a spawning player: every weapon of every item collection a rule names"""
+    mm = m.m
+    n, a = m.block(o, RULE_BLOCK)
+    out = []
+    for k in range(n):
+        for j in range(5):
+            e = a + RULE_SIZE * k + RULE_CHOICES + 8 * j
+            datum, = struct.unpack_from("<I", mm, e)
+            if datum == NONE or not m.ref_name(datum):
+                continue
+            to = m.tag_offset("itmc", m.ref_name(datum))
+            pn, po = m.block(to, 0)
+            for p in range(pn):
+                h2 = m.ref_name(struct.unpack_from("<I", mm, po + 16 * p + 8)[0])
+                if h2 and h2 not in out:
+                    out.append(h2)
+    return out
 
 
 def from_h2(m, spread=False):
@@ -199,13 +231,18 @@ def from_h2(m, spread=False):
                 h2 = m.ref_name(struct.unpack_from("<I", mm, po + 16 * p + 8)[0])
                 if h2 not in H2_TO_CE:
                     raise ValueError(f"{itmc}: Halo 2 item {h2!r} has no CE swap (H2_TO_CE)")
-                perms.append((weight, path_id(H2_TO_CE[h2])))
+                perms.append((weight, path_id(ce_target(h2))))
             coll_index[itmc] = len(collections)
             collections.append((0, perms))
         pos = struct.unpack_from("<3f", mm, e + EQUIP_POS)
         yaw, = struct.unpack_from("<f", mm, e + EQUIP_POS + 12)
         items.append((pos, yaw, tuple(i16(mm, e + 4 + 2 * j) for j in range(4)), -1, i16(mm, e + EQUIP_SPAWN),
                       struct.unpack_from("<I", mm, e)[0] & 0xFFFF, coll_index[itmc]))
+    for h2 in start_weapons(m, o):   # a map's starting gun that is a Halo 2 gun is a path of the match with no row: the engine keeps the kind of every path (level.c mp_h2_kinds_skipped). A gun that swaps to a CE one needs no path, the CE kinds always load
+        if h2 not in H2_TO_CE:
+            raise ValueError(f"starting weapon {h2!r} has no CE swap (H2_TO_CE)")
+        if ce_target(h2) == h2:
+            path_id(h2)
     if empty:
         print(f"export_netgame_h2: skipped {empty} empty itmc")
     if vehicles:

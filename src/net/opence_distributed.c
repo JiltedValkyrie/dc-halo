@@ -220,7 +220,7 @@ static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
      * recognizes ONLY the standard Slayer shape; context is checked by the
      * typed reader. No mode can be inferred solely from a wire length. */
     if (kind == OPENCE_DIST_RULES)
-        return !count && size == 1412 ? OPENCE_DIST_OK : OPENCE_DIST_UNSUPPORTED;
+        return !count && (size == OPENCE_COMPACT_STATE_SLAYER || size == OPENCE_COMPACT_STATE_CTF || size == OPENCE_COMPACT_STATE_KING) ? OPENCE_DIST_OK : OPENCE_DIST_UNSUPPORTED;
     if (kind == OPENCE_DIST_READY)
         return !size && count <= 1 ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
     /* dce_compact.h: the generation byte, then count records (the least is a 5 B delete) or a state (mode, u16 size). */
@@ -570,6 +570,53 @@ int opence_dist_slayer(const opence_dist_view_t *view, unsigned player_index,
     v.individual_score = s32(p + 516 + player_index * 4);
     v.target = p[1028 + player_index]; v.speed = u16(p + 1156 + player_index * 2);
     if (v.postgame_state < 0 || v.postgame_state > 3 || !player(v.target)) return OPENCE_DIST_INVALID;
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_ctf(const opence_dist_view_t *view, enum opence_rules_context context, opence_ctf_state_t *out)
+{
+    opence_ctf_state_t v;
+    const uint8_t *p;
+    if (context != OPENCE_RULES_CTF) return OPENCE_DIST_UNSUPPORTED;
+    if (!view || !out || !view->entries || view->kind != OPENCE_DIST_RULES || view->count || view->size != OPENCE_COMPACT_STATE_CTF)
+        return OPENCE_DIST_INVALID;
+    /* Chupathingy (pin 93e5a61c): the postgame prefix, then source/game/game_engine_ctf.c ctf_network_state (0x38 assert :1629, written :1646): weapon_indices[2] +4, scores[2] +12,
+     * flag_warnings[2] +20 (2 B pad), flag_warning_ticks[2] +24, flag_swap_timer +32, flag_indices[2] +36, flag_team_indices[2] +44,
+     * captures +48, capturers +50, grabs +52, grabbers +54, returns +56, returners +58. Read byte-wise: no wider access to the buffer. */
+    p = view->entries; memset(&v, 0, sizeof(v));
+    v.postgame_state = s32(p);
+    for (unsigned t = 0; t < 2; ++t) {
+        v.score[t] = s32(p + 12 + t * 4); v.warning[t] = p[20 + t];
+        v.flag_id[t] = s32(p + 36 + t * 4); v.flag_team[t] = s16(p + 44 + t * 2);
+        v.captures[t] = p[48 + t]; v.capturers[t] = p[50 + t]; v.grabs[t] = p[52 + t];
+        v.grabbers[t] = p[54 + t]; v.returns[t] = p[56 + t]; v.returners[t] = p[58 + t];
+        if ((v.flag_id[t] != -1 && !object_id(v.flag_id[t])) || v.flag_team[t] < -1 || v.flag_team[t] > 1 || v.warning[t] > 1 ||
+            !player(v.capturers[t]) || !player(v.grabbers[t]) || !player(v.returners[t])) return OPENCE_DIST_INVALID;
+    }
+    if (v.postgame_state < 0 || v.postgame_state > 3) return OPENCE_DIST_INVALID;
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_king(const opence_dist_view_t *view, enum opence_rules_context context, const uint8_t *team, unsigned count, opence_king_state_t *out)
+{
+    opence_king_state_t v;
+    const uint8_t *p;
+    if (context != OPENCE_RULES_KING) return OPENCE_DIST_UNSUPPORTED;
+    if (!view || !out || !team || count > OPENCE_KING_SLOTS || !view->entries || view->kind != OPENCE_DIST_RULES || view->count ||
+        view->size != OPENCE_COMPACT_STATE_KING) return OPENCE_DIST_INVALID;
+    /* Chupathingy (pin 93e5a61c): the postgame prefix, then source/game/game_engine_king.h king_globals at 128 slots: score[128] +4, score_tick[128] +516,
+     * on_the_hill[128] +1028, hill_point_count +1156, hill_points[12] +1160, convex_hull[12] +1304, hill_center +1400, hill_state +1412,
+     * hill_controlled_count +1416, hill_previous_controller +1420, hill_top +1424, hill_bottom +1428, hill_id +1432, hill_timer +1436. Read byte-wise. */
+    p = view->entries; memset(&v, 0, sizeof(v));
+    v.postgame_state = s32(p); v.hill_id = s32(p + 1432);
+    if (v.postgame_state < 0 || v.postgame_state > 3 || v.hill_id < -32768 || v.hill_id > 32767) return OPENCE_DIST_INVALID;
+    for (unsigned i = 0; i < count; ++i) {
+        if (team[i] >= 128) return OPENCE_DIST_INVALID;
+        v.score[i] = s32(p + 4 + team[i] * 4u);
+        if (v.score[i] < 0) return OPENCE_DIST_INVALID;
+    }
     *out = v;
     return OPENCE_DIST_OK;
 }

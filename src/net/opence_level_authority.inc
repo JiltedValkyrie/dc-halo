@@ -20,6 +20,10 @@ static int mp_native_statistics(void *ctx,unsigned slot,const opence_player_stat
     p->suicides=mp_native_stat_short(v->suicides); p->betrayals=mp_native_stat_short(v->friendly_fire_kills);
     p->kills_in_a_row=mp_native_stat_byte(v->kills_in_a_row);
     p->multiple_kills=mp_native_stat_byte(v->multiple_kills); p->last_kill_tick=v->last_kill_time;
+    /* #544: the type's player score from the host's statistics union (Chupathingy game.h multiplayer_statistics): King's time_on_hill (+0),
+     * CTF's flag_scores (+4) */
+    if (r->match.game.v.mode==MP_MODE_KING) p->score=(int16_t)((uint16_t)v->multiplayer[0]|(uint16_t)v->multiplayer[1]<<8);
+    if (r->match.game.v.mode==MP_MODE_CTF) p->score=(int16_t)((uint16_t)v->multiplayer[4]|(uint16_t)v->multiplayer[5]<<8);
     return 1;
 }
 static int mp_native_rules(void *ctx,unsigned slot,const opence_slayer_player_t *v) {
@@ -39,6 +43,112 @@ static int mp_native_rules(void *ctx,unsigned slot,const opence_slayer_player_t 
      * the next settings record queued after this host postgame state. */
     if (r->match.game.over && r->native->ready) mp_native_postgame_begin(r);
     return 1;
+}
+/* #542: the host's CTF state (game_engine_ctf_read_network_state, game_engine_ctf.c:1645-1730): the scores first, the end, then the host's
+ * events since the last state shown as the host showed them (by the flag's team: the grab, the return, then the capture; the first state after
+ * the load only corrects). Messages reach the local player only (multiplayer_message); the lines and sounds are mp_ctf.h's. */
+static void mp_native_ctf_show(mp_run_t *r,unsigned t,const opence_ctf_state_t *v) {
+    mp_game_t *g=&r->match.game;
+    const opence_ctf_state_t *was=&r->native->ctf;
+    if (v->grabs[t]!=was->grabs[t]) {   /* ctf_show_grab */
+        const int p=mp_native_ctf_player(r,v->grabbers[t]);
+        if (p>=0) {
+            const int team=g->p[p].team;
+            mp_level_sound(r,team?MP_CTF_SND_BLUE_HAS_FLAG:MP_CTF_SND_RED_HAS_FLAG);
+            mp_level_mode_msg(r,MP_CTF_STR_ALLY_HAS_FLAG,mp_ctf_team_mask(g,team,p),p,0);
+            mp_level_mode_msg(r,MP_CTF_STR_ENEMY_HAS_FLAG,mp_ctf_team_mask(g,1-team,-1),p,0);
+        }
+    }
+    if (v->returns[t]!=was->returns[t]) {
+        const int p=mp_native_ctf_player(r,v->returners[t]);
+        if (p>=0) {   /* ctf_show_touch_return */
+            const int team=g->p[p].team;
+            mp_level_mode_msg(r,MP_CTF_STR_YOU_RETURNED,1u<<p,p,0);
+            mp_level_mode_msg(r,MP_CTF_STR_ALLY_RETURNED,mp_ctf_team_mask(g,team,p),p,0);
+            mp_level_mode_msg(r,MP_CTF_STR_ENEMY_RETURNED,mp_ctf_team_mask(g,1-team,-1),p,0);
+            mp_level_sound(r,team?MP_CTF_SND_BLUE_RETURNED:MP_CTF_SND_RED_RETURNED);
+        } else {   /* ctf_show_untouched_return */
+            mp_level_sound(r,t?MP_CTF_SND_BLUE_RETURNED:MP_CTF_SND_RED_RETURNED);
+            mp_level_mode_msg(r,MP_CTF_STR_YOUR_FLAG_RETURNED,mp_ctf_team_mask(g,(int)t,-1),0,0);
+            mp_level_mode_msg(r,MP_CTF_STR_ENEMY_FLAG_RETURNED,mp_ctf_team_mask(g,1-(int)t,-1),0,0);
+        }
+    }
+    if (v->captures[t]!=was->captures[t]) {   /* ctf_show_capture: t is the scoring team */
+        const int p=mp_native_ctf_player(r,v->capturers[t]);
+        mp_level_sound(r,t?MP_CTF_SND_BLUE_SCORE:MP_CTF_SND_RED_SCORE);
+        if (p>=0) {
+            const int a=g->team_score[t],b=g->team_score[1-t];
+            mp_level_mode_msg(r,MP_CTF_STR_YOU_SCORED,1u<<p,a,b);
+            mp_level_mode_msg(r,MP_CTF_STR_ALLY_SCORED,mp_ctf_team_mask(g,(int)t,p),a,b);
+            mp_level_mode_msg(r,MP_CTF_STR_ENEMY_SCORED,mp_ctf_team_mask(g,1-(int)t,-1),b,a);
+        }
+    }
+}
+static int mp_native_ctf(void *ctx,const opence_ctf_state_t *v) {
+    mp_run_t *r=ctx;
+    mp_game_t *g=&r->match.game;
+    if (g->v.mode!=MP_MODE_CTF) return 0;
+    if (r->last_tick && !v->postgame_state) return 0;   /* #244 G-3, as mp_native_rules: the report is up */
+    for (unsigned t=0;t<2;t++) g->team_score[t]=v->score[t];
+    mp_ctf_t *c=&r->mode_st.ctf;
+    for (unsigned t=0;t<2;t++) {
+        if (r->native->ctf_seen) mp_native_ctf_show(r,t,v);
+        if (!r->native->ctf_seen || v->warning[t]!=r->native->ctf.warning[t]) { c->warn[t]=v->warning[t]; c->warn_ticks[t]=0; }
+    }
+    r->native->ctf=*v; r->native->ctf_seen=1;
+    g->over=v->postgame_state!=0;
+    if (g->over && r->native->ready) mp_native_postgame_begin(r);
+    return 1;
+}
+/* #544: the host's King state (game_engine_king_read_network_state, game_engine_king.c:1238-1275): the scores with the sounds a client
+ * plays as they pass (king_client_score_sounds :1186-1233), the hill the host moved to (find_hill, the hill_move sound), the end. Who is on
+ * the hill and its state are this console's own (mp_native_king_frame). */
+static int mp_native_king(void *ctx,const opence_king_state_t *v) {
+    mp_run_t *r=ctx;
+    mp_game_t *g=&r->match.game;
+    if (g->v.mode!=MP_MODE_KING) return 0;
+    if (r->last_tick && !v->postgame_state) return 0;   /* #244 G-3, as mp_native_rules: the report is up */
+    const int32_t win=g->v.score_to_win;
+    uint8_t snd[2*MP_MAX_PLAYERS+1]; unsigned n=0;
+    for (unsigned s=0;s<r->native->world.players.count && s<OPENCE_KING_SLOTS;s++) {
+        const int gs=mp_native_game_slot(r,s);
+        if (gs<0 || gs>=MP_MAX_PLAYERS) continue;
+        const int team=g->v.teams?g->p[gs].team:gs;
+        if (team<0 || team>=MP_MAX_PLAYERS) return -1;
+        const int32_t was=g->team_score[team],now=v->score[s];
+        if (r->native->king_seen && now>was && was>=0 && n+3u<=sizeof snd) {   /* a team's members share its score: the first slot moves it, the rest see no change */
+            const int blue=g->v.teams && team;
+            if (was<win-900 && now>=win-900) snd[n++]=(uint8_t)(g->v.teams?(blue?MP_KING_SND_BLUE_30:MP_KING_SND_RED_30):MP_KING_SND_30_SECONDS);
+            if (was<win-1800 && now>=win-1800) snd[n++]=(uint8_t)(g->v.teams?(blue?MP_KING_SND_BLUE_MINUTE:MP_KING_SND_RED_MINUTE):MP_KING_SND_ONE_MINUTE);
+            if (now/150>was/150 && now<win) snd[n++]=MP_KING_SND_COUNTDOWN_END;
+        }
+        g->team_score[team]=now;
+    }
+    mp_king_t *k=&r->mode_st.king;
+    if (v->hill_id!=k->hill_id) {
+        k->hill_id=(int16_t)v->hill_id;
+        mp_king_find_hill(k,&r->ng);
+        if (r->native->king_seen && n<sizeof snd) snd[n++]=MP_KING_SND_HILL_MOVE;
+    }
+    mp_level_mode_sounds(r,snd,n);
+    r->native->king_seen=1;
+    g->over=v->postgame_state!=0;
+    if (g->over && r->native->ready) mp_native_postgame_begin(r);
+    return 1;
+}
+/* #542: who holds each flag: the unit whose inventory names it (its player), dropped from a unit whose inventory no longer does */
+static void mp_native_held(void *ctx,const opence_inventory_t *v) {
+    mp_run_t *r=ctx;
+    if (r->native->flag_tag==UINT32_MAX) return;
+    const opence_world_object_t *u=opence_world_find(&r->native->world,v->unit_id);
+    if (!u || u->kind!=OPENCE_WORLD_BIPED) return;
+    for (unsigned t=0;t<2;t++) {
+        int holds=0;
+        for (unsigned i=0;i<4;i++) holds|=r->native->flag_id[t]!=-1 && v->weapon_ids[i]==r->native->flag_id[t];
+        if (holds) r->native->flag_holder[t]=u->owner;
+        else if (r->native->flag_holder[t]==u->owner) r->native->flag_holder[t]=255u;
+    }
+    mp_native_ctf_carriers(r);
 }
 static const opence_world_definition_t *mp_native_definition(const mp_run_t *r,int32_t id) {
     for (unsigned i=0;i<r->native->world.definitions;i++)
@@ -214,5 +324,6 @@ static const opence_authority_ops_t mp_native_authority_ops={
     .resolve=mp_native_resolve,.inventory_read=mp_native_inventory_read,
     .weapon_limits=mp_native_weapon_limits,.inventory_apply=mp_native_inventory_apply,
     .statistics=mp_native_statistics,.rules=mp_native_rules,.pickup=mp_native_pickup,
-    .damage=mp_native_damage,.fallback_kill=mp_native_fallback_kill,.notice=mp_native_notice
+    .damage=mp_native_damage,.fallback_kill=mp_native_fallback_kill,.notice=mp_native_notice,
+    .ctf=mp_native_ctf,.held=mp_native_held,.king=mp_native_king
 };

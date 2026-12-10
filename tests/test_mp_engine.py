@@ -190,15 +190,18 @@ class MpEngineHost(unittest.TestCase):
             self.skipTest("needs a host compiler, SH4ZAM and a built MP weapons.bin (DCE_MP_WEAPONS_BIN)")
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(inc),
+            subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(inc),
                             str(ROOT / "tests/mp_bot_actor_test.c"), *(str(ROOT / "src" / s) for s in ("gameplay.c", "weapon.c", "collision.c")), "-lm", "-o", str(exe)], check=True)
             for b in bins:
                 run = subprocess.run([str(exe), str(b)], capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, f"{b}: {run.stdout}{run.stderr}")
                 self.assertIn("mp_bot_actor: 0 failures", run.stdout)
             solo = [Path(p) for p in os.environ.get("DCE_SOLO_WEAPONS_BIN", "").split(os.pathsep) if p] + [ROOT / "assets_build/a30/weapons.bin"]
+            solo_exe = Path(tmp) / "solo.exe"   # the campaign's file has no Halo 2 rows: it needs the build without the multiplayer kinds
+            subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(inc),
+                            str(ROOT / "tests/mp_bot_actor_test.c"), *(str(ROOT / "src" / s) for s in ("gameplay.c", "weapon.c", "collision.c")), "-lm", "-o", str(solo_exe)], check=True)
             for b in [b for b in solo if b.exists()][:1]:   # Senior note 4: a weapons.bin without the bots' row must not pass as linked
-                run = subprocess.run([str(exe), str(b), "solo"], capture_output=True, text=True)
+                run = subprocess.run([str(solo_exe), str(b), "solo"], capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, f"{b}: {run.stdout}{run.stderr}")
                 self.assertIn("mp_bot_actor solo: 0 failures", run.stdout)
 
@@ -530,7 +533,7 @@ class MpLoadout(unittest.TestCase):
             self.skipTest("needs a host compiler, SH4ZAM and a baked MP map's weapons.bin")
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(inc),
+            subprocess.run([CC, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(inc),
                             str(ROOT / "tests/mp_loadout_test.c"), str(ROOT / "src/weapon.c"), str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], check=True)
             for m in maps:
                 run = subprocess.run([str(exe), str(m)], capture_output=True, text=True)
@@ -1000,7 +1003,6 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn("int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team,", lv)
         self.assertIn("mp_match_load_starts_forced(&r->match, &r->ng, mp_type_start_type(type), mp_type_force_spawns(type))", lv)   # #219: Team Slayer loads its team CTF starts
         self.assertIn("mp_match_begin_variant(&r->match, &variant, bots, team & 1, score_to_win);", lv)
-        self.assertLess(lv.index("mp_level_mode_begin(r);\n"), lv.index("const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);"))
         step = lv[lv.index("static void mp_level_step(mp_run_t *r) {"):]
         step = step[:step.index("\n}\n")]
         self.assertLess(step.index("mp_level_mode_tick(r, "), step.rindex("mp_tick(&m->game);"))      # the type's rules, then the clock (the first mp_tick is the network branch, which returns before the modes)

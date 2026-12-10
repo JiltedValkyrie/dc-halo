@@ -332,7 +332,7 @@ static void test_delta(void)
 }
 static void test_host_bounds(void)
 {
-    uint8_t p[1420] = {0};
+    uint8_t p[1448] = {0};   /* #544: a King state frame is the largest */
     opence_dist_iter_t it;
     opence_dist_view_t v = {p + 8, 0, 0, 0, 1};
     opence_inventory_t inv, saved_inv;
@@ -375,6 +375,52 @@ static void test_host_bounds(void)
     for (i = 0; i < 1412; ++i) {
         v.size = i;
         CHECK(opence_dist_slayer(&v, 0, 0, OPENCE_RULES_STANDARD_SLAYER, &slayer) < 0);
+    }
+    {   /* #542: the CTF state (Chupathingy game_engine_ctf.c ctf_network_state after the postgame prefix), 60 B in a 68 B frame */
+        opence_ctf_state_t ctf;
+        memset(p, 0, sizeof(p)); header(p, 68, 7, 0, 77);
+        CHECK(opence_dist_init(&it, p, 68, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) == 1);
+        v.entries = p + 8; v.kind = 7; v.count = 0; v.size = 60;
+        put32(p + 8 + 12, 2); put32(p + 8 + 16, 1);                        /* scores red 2, blue 1 */
+        put32(p + 8 + 36, 0x00010005u); put32(p + 8 + 40, UINT32_MAX);    /* red's flag object, blue's NONE */
+        p[8 + 46] = 0xff; p[8 + 47] = 0xff;                                 /* blue's flag team NONE */
+        p[8 + 48] = 1; p[8 + 50] = 3; p[8 + 52] = 2; p[8 + 54] = 255;     /* a capture by player 3, two grabs (grabber NONE) */
+        p[8 + 51] = p[8 + 55] = p[8 + 58] = p[8 + 59] = 255;              /* the other player bytes NONE */
+        CHECK(opence_dist_ctf(&v, OPENCE_RULES_CTF, &ctf) == 1 && ctf.postgame_state == 0 && ctf.score[0] == 2 && ctf.score[1] == 1 &&
+              ctf.flag_id[0] == 0x00010005 && ctf.flag_id[1] == -1 && ctf.flag_team[0] == 0 && ctf.flag_team[1] == -1 &&
+              ctf.captures[0] == 1 && ctf.capturers[0] == 3 && ctf.grabs[0] == 2 && ctf.grabbers[0] == 255);
+        CHECK(opence_dist_ctf(&v, OPENCE_RULES_STANDARD_SLAYER, &ctf) == OPENCE_DIST_UNSUPPORTED);
+        CHECK(opence_dist_slayer(&v, 0, 0, OPENCE_RULES_STANDARD_SLAYER, &slayer) < 0);
+        put32(p + 8, 1); CHECK(opence_dist_ctf(&v, OPENCE_RULES_CTF, &ctf) == 1 && ctf.postgame_state == 1);   /* the game is over */
+        put32(p + 8, 4); CHECK(opence_dist_ctf(&v, OPENCE_RULES_CTF, &ctf) < 0); put32(p + 8, 0);
+        p[8 + 50] = 128; CHECK(opence_dist_ctf(&v, OPENCE_RULES_CTF, &ctf) < 0); p[8 + 50] = 3;               /* no such player */
+        p[8 + 44] = 2; CHECK(opence_dist_ctf(&v, OPENCE_RULES_CTF, &ctf) < 0); p[8 + 44] = 0;                 /* a third team */
+        put32(p + 8 + 40, 7); CHECK(opence_dist_ctf(&v, OPENCE_RULES_CTF, &ctf) < 0); put32(p + 8 + 40, UINT32_MAX);   /* not an object id */
+        v.size = 59; CHECK(opence_dist_ctf(&v, OPENCE_RULES_CTF, &ctf) < 0);
+        v.size = 1412; CHECK(opence_dist_ctf(&v, OPENCE_RULES_CTF, &ctf) < 0);
+        header(p, 67, 7, 0, 77); CHECK(opence_dist_init(&it, p, 67, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);   /* a 59 B state: no engine's */
+    }
+    {   /* #544: the King state (Chupathingy game_engine_king.h king_globals at 128 slots after the postgame prefix), 1440 B in a 1448 B frame */
+        opence_king_state_t k; opence_ctf_state_t ctf;
+        const uint8_t team[3] = { 0, 5, 127 };   /* roster slots' host teams (free for all: each player's own) */
+        memset(p, 0, sizeof(p)); header(p, 1448, 7, 0, 77);
+        CHECK(opence_dist_init(&it, p, 1448, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) == 1);
+        v.entries = p + 8; v.kind = 7; v.count = 0; v.size = 1440;
+        put32(p + 8 + 4, 1800); put32(p + 8 + 4 + 5 * 4, 450); put32(p + 8 + 4 + 127 * 4, 3599);   /* scores of teams 0, 5, 127 */
+        put32(p + 8 + 516, 77); p[8 + 1028] = 1;                                                    /* score_tick, on_the_hill: not taken */
+        put32(p + 8 + 1432, 3); put32(p + 8 + 1436, 1200);                                          /* hill id 3, its timer */
+        CHECK(opence_dist_king(&v, OPENCE_RULES_KING, team, 3, &k) == 1 && k.postgame_state == 0 && k.hill_id == 3 &&
+              k.score[0] == 1800 && k.score[1] == 450 && k.score[2] == 3599);
+        CHECK(opence_dist_king(&v, OPENCE_RULES_CTF, team, 3, &k) == OPENCE_DIST_UNSUPPORTED);
+        CHECK(opence_dist_ctf(&v, OPENCE_RULES_CTF, &ctf) < 0 && opence_dist_slayer(&v, 0, 0, OPENCE_RULES_STANDARD_SLAYER, &slayer) < 0);
+        put32(p + 8, 2); CHECK(opence_dist_king(&v, OPENCE_RULES_KING, team, 3, &k) == 1 && k.postgame_state == 2);   /* the game is over */
+        put32(p + 8, 4); CHECK(opence_dist_king(&v, OPENCE_RULES_KING, team, 3, &k) < 0); put32(p + 8, 0);
+        put32(p + 8 + 1432, 40000); CHECK(opence_dist_king(&v, OPENCE_RULES_KING, team, 3, &k) < 0); put32(p + 8 + 1432, 3);   /* no flag usage id */
+        put32(p + 8 + 4 + 5 * 4, UINT32_MAX); CHECK(opence_dist_king(&v, OPENCE_RULES_KING, team, 3, &k) < 0); put32(p + 8 + 4 + 5 * 4, 450);   /* negative score */
+        { const uint8_t bad[1] = { 128 }; CHECK(opence_dist_king(&v, OPENCE_RULES_KING, bad, 1, &k) < 0); }   /* no such team */
+        CHECK(opence_dist_king(&v, OPENCE_RULES_KING, team, OPENCE_KING_SLOTS + 1u, &k) < 0);
+        v.size = 1412; CHECK(opence_dist_king(&v, OPENCE_RULES_KING, team, 3, &k) < 0);
+        header(p, 1447, 7, 0, 77); CHECK(opence_dist_init(&it, p, 1447, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);   /* a 1439 B state: no engine's */
     }
     memset(p, 0, sizeof(p)); v.entries = p; v.kind = 4; v.count = 1; v.size = 64;
     put32(p, 0xabcd0001); put32(p + 8, UINT32_MAX); put32(p + 12, UINT32_MAX);

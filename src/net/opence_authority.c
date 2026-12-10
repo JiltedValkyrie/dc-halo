@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_authority.h"
+_Static_assert(OPENCE_AUTH_PLAYERS<=OPENCE_KING_SLOTS,"#544: a King score per roster slot");
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
@@ -277,6 +278,8 @@ static int validate(const opence_dist_view_t *v, const opence_authority_t *s) {
     }
     case OPENCE_DIST_RULES: {
         opence_slayer_player_t x;
+        if (s->rules_context==OPENCE_RULES_CTF) { opence_ctf_state_t c; return s->ops.ctf && opence_dist_ctf(v,OPENCE_RULES_CTF,&c)==1; }
+        if (s->rules_context==OPENCE_RULES_KING) { opence_king_state_t k; return s->ops.king && opence_dist_king(v,OPENCE_RULES_KING,s->team,s->count,&k)==1; }
         for (unsigned i=0;i<s->count;i++) if (opence_dist_slayer(v,s->roster[i],s->team[i],OPENCE_RULES_STANDARD_SLAYER,&x)!=1) return 0;
         return 1;
     }
@@ -312,6 +315,7 @@ int opence_authority_take(opence_authority_t *s, const opence_dist_view_t *v,
     case OPENCE_DIST_INVENTORIES:
         for (unsigned i=0;i<v->count;i++) {
             opence_inventory_t x; opence_dist_inventory(v,i,&x);
+            if (s->ops.held) s->ops.held(s->user,&x);
             const int r=inventory_apply(s,&x,now,rtt,1);
             if (r<0) return r;
             if (r>result) result=r;
@@ -326,6 +330,18 @@ int opence_authority_take(opence_authority_t *s, const opence_dist_view_t *v,
         }
         return result;
     case OPENCE_DIST_RULES:
+        if (s->rules_context==OPENCE_RULES_CTF) {
+            if (!s->ops.ctf) return OPENCE_AUTH_IGNORED;   /* validate refuses this first; kept so take never trusts it */
+            opence_ctf_state_t x; opence_dist_ctf(v,OPENCE_RULES_CTF,&x);
+            const int r=mutate(s,s->ops.ctf(s->user,&x)); if (r<0) return r;
+            return OPENCE_AUTH_APPLIED;
+        }
+        if (s->rules_context==OPENCE_RULES_KING) {
+            if (!s->ops.king) return OPENCE_AUTH_IGNORED;
+            opence_king_state_t x; opence_dist_king(v,OPENCE_RULES_KING,s->team,s->count,&x);
+            const int r=mutate(s,s->ops.king(s->user,&x)); if (r<0) return r;
+            return OPENCE_AUTH_APPLIED;
+        }
         for (unsigned i=0;i<s->count;i++) {
             opence_slayer_player_t x; opence_dist_slayer(v,s->roster[i],s->team[i],OPENCE_RULES_STANDARD_SLAYER,&x);
             const int r=mutate(s,s->ops.rules(s->user,i,&x)); if (r<0) return r;

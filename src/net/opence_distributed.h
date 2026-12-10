@@ -169,7 +169,20 @@ typedef struct {
     int32_t killer_score;
 } opence_damage_event_t;
 
-enum opence_rules_context { OPENCE_RULES_UNKNOWN, OPENCE_RULES_STANDARD_SLAYER };
+enum opence_rules_context { OPENCE_RULES_UNKNOWN, OPENCE_RULES_STANDARD_SLAYER, OPENCE_RULES_CTF, OPENCE_RULES_KING };
+/* #542: the CTF game state (Chupathingy pin 93e5a61c source/game/game_engine_ctf.c ctf_network_state, 0x38 B after the 4 B postgame prefix). Indices by team: red 0, blue 1.
+ * flag_id: the host's flag weapon objects (NONE -1), flag_team their owner team. The event counters change once a host event
+ * (grabs / returns by the flag's team, captures by the scoring team); the player bytes are absolute player numbers, 255 NONE. */
+typedef struct {
+    int32_t postgame_state, score[2], flag_id[2];
+    int16_t flag_team[2];
+    uint8_t warning[2], captures[2], capturers[2], grabs[2], grabbers[2], returns[2], returners[2];
+} opence_ctf_state_t;
+/* #544: the King state (Chupathingy pin 93e5a61c source/game/game_engine_king.h king_globals, 1436 B at 128 slots after the 4 B postgame prefix).
+ * score[i]: the host's score (ticks on the hill) of roster slot i's team (free for all: the player's own team). on_the_hill and the hill's state
+ * are not taken: a client works them out from what it sees (game_engine_king_read_network_state). */
+#define OPENCE_KING_SLOTS 16u
+typedef struct { int32_t postgame_state, hill_id, score[OPENCE_KING_SLOTS]; } opence_king_state_t;
 typedef struct {
     int32_t postgame_state, team_score, individual_score;
     uint16_t speed; /* /16384; zero means no player, not speed zero */
@@ -203,6 +216,8 @@ typedef struct { uint8_t player; int16_t offset[3]; } opence_fire_origin_t;
  * this client plays) in 1536; a context generation byte opens each message, and a change of it starts both afresh. */
 #define OPENCE_COMPACT_STATE_BYTES 1536u
 #define OPENCE_COMPACT_STATE_SLAYER 1412u
+#define OPENCE_COMPACT_STATE_CTF 60u
+#define OPENCE_COMPACT_STATE_KING 1440u
 typedef struct {
     struct dce_change_context change;
     uint16_t state_size;
@@ -295,6 +310,10 @@ int opence_dist_action(const opence_dist_view_t *view, size_t *offset,
 int opence_dist_slayer(const opence_dist_view_t *view, unsigned player_index,
                        unsigned team_index, enum opence_rules_context context,
                        opence_slayer_player_t *out);
+/* #542: the whole CTF state (60 B), context OPENCE_RULES_CTF from the session's engine; OK, UNSUPPORTED (other context) or INVALID */
+int opence_dist_ctf(const opence_dist_view_t *view, enum opence_rules_context context, opence_ctf_state_t *out);
+/* #544: the King state (1440 B), context OPENCE_RULES_KING; team[0..count): the host team of each roster slot (count <= OPENCE_KING_SLOTS) */
+int opence_dist_king(const opence_dist_view_t *view, enum opence_rules_context context, const uint8_t *team, unsigned count, opence_king_state_t *out);
 
 /* Entry encoders return exactly 52/108, or zero without writing on failure.
  * Typed inputs must not overlap destination bytes.

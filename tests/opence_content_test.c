@@ -256,6 +256,43 @@ static void broadband_checks(const uint8_t *stock_native) {
         t = s; t.settings.ending[8 + i] ^= 1;
         if (rules(&t, OPENCE_PROFILE_SLAYER) != OPENCE_CONTENT_BAD_RULES) { fprintf(stderr, "broadband option byte %u\n", i); ++failures; }
     }
+    /* #542 CTF (Chupathingy build_game_variant_ctf: engine 1, teams, nav point radar, respawn 300, suicide 150, score 3), players on red 0 / blue 1 */
+    CHECK(OPENCE_ENGINE_NATIVE(1u) && OPENCE_ENGINE_NATIVE(2u) && !OPENCE_ENGINE_NATIVE(3u) && OPENCE_ENGINE_NATIVE(4u) && !OPENCE_ENGINE_NATIVE(5u));
+    {   opence_session_t c = s;
+        put32(c.settings.map_rules + 156, 1); c.settings.map_rules[156 + 4] = 1; put32(c.settings.map_rules + 156 + 12, 1);
+        put32(c.settings.map_rules + 156 + 24, 300); put32(c.settings.map_rules + 156 + 28, 150); put32(c.settings.map_rules + 156 + 40, 3);
+        c.settings.players[0][30] = 0; c.settings.players[1][30] = 1;
+        CHECK(rules(&c, OPENCE_PROFILE_SLAYER) == 0);
+        { opence_session_t m = c; m.player_cap = OPENCE_XP_MODEM_PLAYERS; CHECK(rules(&m, OPENCE_PROFILE_SLAYER) == 0); }   /* the stock bytes on a modem too */
+        t = c; put32(t.settings.map_rules + 156 + 40, 5); t.settings.map_rules[156 + 55] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);   /* score, flag at home: the host's */
+        for (unsigned i = 60; i < 76; ++i) {   /* unused union space on a Chupathingy CTF host: never compared, broadband or modem */
+            t = c; t.settings.map_rules[156 + i] = 0xa5; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);
+            t.player_cap = OPENCE_XP_MODEM_PLAYERS; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);
+        }
+        t = c; t.settings.map_rules[156 + 52] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* assault (one flag) */
+        t = c; put32(t.settings.map_rules + 156 + 56, 60); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* single flag time */
+        t = c; t.settings.map_rules[156 + 4] = 0; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);    /* CTF without teams */
+        t = c; put32(t.settings.map_rules + 156 + 12, 0); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* radar */
+        t = c; put32(t.settings.map_rules + 156, 3); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);  /* Oddball: not yet */
+        t = s; t.settings.map_rules[156 + 55] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* a Slayer byte stays exact */
+        t = c; t.settings.map_rules[156 + 8] |= 0x20; put32(t.settings.map_rules + 156 + 28, 450); t.settings.map_rules[156 + 55] = 1;
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);                                                                     /* #544: CTF Pro (generic equipment) */
+        t = c; t.settings.map_rules[156 + 8] |= 0x04; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* infinite grenades */
+        t = s; t.settings.map_rules[156 + 8] |= 0x20; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* not on a Slayer host */
+    }
+    /* #544 King (Chupathingy build_game_variant_king: engine 4, nav point radar, respawn 150, suicide 150, score 2 minutes) */
+    {   opence_session_t k = s;
+        put32(k.settings.map_rules + 156, 4); put32(k.settings.map_rules + 156 + 12, 1);
+        put32(k.settings.map_rules + 156 + 24, 150); put32(k.settings.map_rules + 156 + 28, 150); put32(k.settings.map_rules + 156 + 40, 2);
+        CHECK(rules(&k, OPENCE_PROFILE_SLAYER) == 0);
+        { opence_session_t m = k; m.player_cap = OPENCE_XP_MODEM_PLAYERS; CHECK(rules(&m, OPENCE_PROFILE_SLAYER) == 0); }
+        t = k; put32(t.settings.map_rules + 156 + 24, 0); t.settings.map_rules[156 + 52] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);   /* Crazy King */
+        t = k; t.settings.map_rules[156 + 4] = 1; put32(t.settings.map_rules + 156 + 24, 300); t.settings.map_rules[156 + 52] = 1;
+        t.settings.players[0][30] = 0; t.settings.players[1][30] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);                         /* Team King */
+        t = k; t.settings.map_rules[156 + 8] |= 0x20; put32(t.settings.map_rules + 156 + 24, 300); put32(t.settings.map_rules + 156 + 28, 450);
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);                                                                                       /* King Pro */
+        t = k; t.settings.map_rules[156 + 54] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);                     /* union space past the hill byte */
+    }
     /* rosters: 2..8 players, distinct slots and machines, one local; a modem's session holds 2 */
     for (unsigned n = 2; n <= OPENCE_XP_PLAYERS; ++n) {
         t = s; t.settings.player_count = (uint16_t)n; t.player_count = (uint16_t)n; t.settings.map_rules[242] = (uint8_t)n;

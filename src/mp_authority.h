@@ -26,6 +26,7 @@
 #define MP_RULES_MODEM_MIN_MS 500u
 _Static_assert(MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) == 261 && MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) <= NET_MAX_PAYLOAD, "match state fits one packet");
 _Static_assert(MP_RULES_BYTES(NET_MAX_PLAYERS) <= NET_MAX_PAYLOAD, "scoreboard fits one packet");
+_Static_assert(WPN_TYPES <= 0x1f, "the weapon kind of the own block is 5 bits (bits 5 and 6 reserved, bit 7 overheated), and 0xff is no weapon");
 
 typedef struct {
     uint8_t kind, heat, age, overheated;   /* kind WPN_TYPES: empty; heat/age fractions x255 */
@@ -158,8 +159,8 @@ static inline int mp_authority_take(mp_snapshot_t *pose, mp_authority_t *a, unsi
     p->life = net_get32(b); p->respawn = (int32_t)net_get32(b + 4); p->speed = net_get_f32(b + 8);
     for (unsigned k = 0; k < MP_AUTH_WEAPONS; k++) {
         mp_authority_weapon_t *w = &p->weapon[k]; const uint8_t *v = b + 12 + 7 * k;
-        if (v[0] != 0xffu && ((v[0] & 0x70u) || (v[0] & 0x0fu) >= WPN_TYPES)) return 0;
-        w->kind = v[0] == 0xffu ? WPN_TYPES : v[0] & 0x0fu; w->overheated = v[0] == 0xffu ? 0 : v[0] >> 7;
+        if (v[0] != 0xffu && ((v[0] & 0x60u) || (v[0] & 0x1fu) >= WPN_TYPES)) return 0;
+        w->kind = v[0] == 0xffu ? WPN_TYPES : v[0] & 0x1fu; w->overheated = v[0] == 0xffu ? 0 : v[0] >> 7;
         w->mag = net_get16(v + 1); w->reserve = net_get16(v + 3); w->heat = v[5]; w->age = v[6];
     }
     p->reload_ticks = net_get16(b + 26); p->cooldown_ticks = net_get16(b + 28); p->charge_ticks = net_get16(b + 30);

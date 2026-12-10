@@ -85,6 +85,9 @@ def main(argv):
     finally:
         undo_blend()
         undo_cc()
+    if "--map" in argv:
+        import mp_h2_assets   # the Halo 2 gun's textures (#530), on the maps that host a Halo 2 arena
+        mp_h2_assets.add_bitmaps(argv[argv.index("--map") + 1])
 
 
 if __name__ == "__main__":

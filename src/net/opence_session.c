@@ -251,7 +251,7 @@ int opence_session_precache_complete(opence_session_t *s, uint32_t revision, uns
     const int late = s && s->phase == OPENCE_LOADING && s->late_begin;
     if (!s || (s->phase != OPENCE_LOBBY && !late) || !s->settings_valid || !revision || revision != s->revision ||
         s->settings_bytes != opence_session_settings_size(s) || checks != OPENCE_CONTENT_ALL ||
-        opence_settings_engine(&s->settings) != 2 || !opence_settings_map(&s->settings)[0] ||
+        !OPENCE_ENGINE_NATIVE(opence_settings_engine(&s->settings)) || !opence_settings_map(&s->settings)[0] ||
         opence_session_local_player(s) < 0) return 0;
     s->content_revision = revision;
     if (late) s->precached = 1;   /* a late begin sends no PRECACHE: the host's game is past it */
@@ -279,7 +279,7 @@ size_t opence_session_prepare(opence_session_t *s, unsigned request, void *out, 
         if (s->phase != OPENCE_LOBBY || s->player_requested || !s->settings_valid ||
             s->settings_bytes != opence_session_settings_size(s) ||
             s->settings.player_count >= opence_session_player_cap(s) || opence_session_local_player(s) >= 0 ||
-            opence_settings_engine(&s->settings) != 2) return 0;
+            !OPENCE_ENGINE_NATIVE(opence_settings_engine(&s->settings))) return 0;
         kind = 13; n = 36; break;
     case OPENCE_REQUEST_PRECACHE:
         if (s->phase != OPENCE_LOBBY || s->precached || !s->content_revision || s->content_revision != s->revision ||

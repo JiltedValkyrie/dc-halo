@@ -15,7 +15,7 @@ What it makes, for one weapon (WEAPONS below names the weapons; every other numb
                   game already swaps per draw (src/level.c numeric_entry). The digit of the tens is position 1, the ones position 0, the limit is the magazine size.
 
 Not made here: markers (the muzzle and the hand points; the world model lists none), the first person parts a world model lacks, normal maps. Tags are synthetic
-(MODEL_TAG_BASE, BITMAP_TAG_BASE + weapon number), far above any Halo CE tag index of a map. Nothing writes into a map's folder unless --into names it."""
+(MODEL_TAG_BASE + 2 x weapon number, BITMAP_TAG_BASE + 64 x weapon number, ANIM_TAG_BASE + weapon number), far above any Halo CE tag index of a map. Nothing writes into a map's folder unless --into names it."""
 import json
 import struct
 import sys
@@ -31,8 +31,10 @@ import h2_chief as hc  # noqa: E402
 import h2_shader_roles as roles  # noqa: E402
 
 BS = chr(92)
-MODEL_TAG_BASE = 0x4D580000
-BITMAP_TAG_BASE = 0x4D590000
+MODEL_TAG_BASE = 0x00F80000   # below 0x20000000: the pak keys of devices (0x20000000 |), first person hands (0x40000000 |) and graphs (0x80000000 |) are a tag with a bit set
+BITMAP_TAG_BASE = 0x00F90000
+ANIM_TAG_BASE = 0x00FA0000
+WEAPON_TAG_BASE = 0x00FB0000   # the weapon's own tag (weapons.bin record tag; a pickup names the weapon by it)
 DATA = HERE / "data" / "h2_weapons"
 DIGIT_SIDE = 32
 LIGHT = np.array([0.55, -0.45, 0.70])   # the relief light, fixed for every weapon
@@ -145,8 +147,16 @@ def level_parts(rm: dict, cut: dict, shader_of: dict) -> list:
 
 
 # ---------------------------------------------------------------------------------------------------- the build
-def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = None, cut=None, low=None) -> dict:
-    """-> dict(blob, tag, textures {bitmap tag: [pak rows]}, report). cut / low: the corner cut dicts (default: tools/assets/data/h2_weapons/<key>_cut.json / _low.json)."""
+def tags_of(key: str) -> dict:
+    """the synthetic tags of one weapon: its first person model, its pickup model, and the first person animation graph"""
+    n = WEAPONS[key]["number"]
+    return dict(weapon=WEAPON_TAG_BASE + n, fp_model=MODEL_TAG_BASE + 2 * n, world_model=MODEL_TAG_BASE + 2 * n + 1, anims=ANIM_TAG_BASE + n)
+
+
+def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = None, cut=None, low=None, encode: bool = True) -> dict:
+    """-> dict(fp, world, tags, textures {bitmap tag: [pak rows]}, report). fp / world: the model rows (the cut for first person and held, the disc's low level for
+    pickups). cut / low: the corner cut dicts (default: tools/assets/data/h2_weapons/<key>_cut.json / _low.json). encode False skips the texture coding (the tags and rows
+    do not depend on it): the models step needs only those."""
     import convert_models as cm
     import convert_bitmaps as cbm
     spec = WEAPONS[key]
@@ -161,21 +171,22 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
     counter = spec.get("counter")
     digits = counter["digits"] if counter else {}
     number = spec["number"]
-    tag = MODEL_TAG_BASE + number
+    tags = tags_of(key)
     next_bitmap = BITMAP_TAG_BASE + number * 64
     textures, shader_rows, shader_of, picture_of = {}, [], {}, {}
     plate_tag = None
     if counter:
         plate_tag = next_bitmap
         next_bitmap += 1
-        textures[plate_tag] = digit_entries(cbm, mp, counter["plate"])
+        if encode:
+            textures[plate_tag] = digit_entries(cbm, mp, counter["plate"])
     for mi in used:
         shader = rm["materials"][mi]
         name = leaf(shader)
         if name in digits:   # a numeric shader: additive digits from the plate, the digit position in the permutation field
-            row = (plate_tag, KIND_ADDITIVE, digits[name], FLAG_NUMERIC | ((int(limit or 0) & 255) << 8))
             if not limit:
                 raise WeaponModelError(f"{key}: the counter needs the magazine size (--limit)")
+            row = (plate_tag, KIND_ADDITIVE, digits[name], FLAG_NUMERIC | ((int(limit) & 255) << 8))
         else:
             if shader not in picture_of:
                 picture_of[shader] = shader_picture(mp, shader, max_side)
@@ -186,7 +197,8 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
                 pic["tag"] = twin["tag"]
             else:
                 pic["tag"], next_bitmap = next_bitmap, next_bitmap + 1
-                textures[pic["tag"]] = [(0,) + hc.encode_vq_small(cbm, pic["image"])]
+                if encode:
+                    textures[pic["tag"]] = [(0,) + hc.encode_vq_small(cbm, pic["image"])]
             row = (pic["tag"], pic["kind"], 0, 0)
         if row not in shader_rows:
             shader_rows.append(row)
@@ -196,37 +208,39 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
     all_uv = np.concatenate([p[1]["uvs"] for lv in levels for p in lv])
     us = max(1.0, float(np.ceil(np.abs(all_uv[:, 0]).max())))
     vs = max(1.0, float(np.ceil(np.abs(all_uv[:, 1]).max())))
-    model = hc.Model(cm, None, nodes_bytes, len(names), us, vs)
-    model.shaders = [(t, t, k) for t, k, _perm, _flags in shader_rows]
-    model.details = [cm.DETAIL_EMPTY for _ in shader_rows]
-    model.envs = [None for _ in shader_rows]
-    geoms, vcount = [], []
-    for lv in levels:
-        first = len(model.parts)
+    rows, vcount, tcount = [], [], []
+    for lv in levels:   # a row each: the first person model holds the cut, the pickup model the low level; each carries only the shaders its parts use
+        shaders = sorted({p[0] for p in lv})
+        local = {sh: i for i, sh in enumerate(shaders)}
+        model = hc.Model(cm, None, nodes_bytes, len(names), us, vs)
+        model.shaders = [(shader_rows[sh][0], shader_rows[sh][0], shader_rows[sh][1]) for sh in shaders]
+        model.details = [cm.DETAIL_EMPTY for _ in shaders]
+        model.envs = [None for _ in shaders]
         total = 0
         for sh, v, tris in lv:
             n0, n1, w16, _ = hc.two_bones(v["bones"], v["weights"])
             vtx = hc.vout(cm, v["positions"], v["normals"], v["uvs"], n0, n1, w16, us, vs)
-            model.part(sh, vtx, tris)
+            model.part(local[sh], vtx, tris)
             total += len(vtx)
-        geoms.append((first, len(model.parts) - first))
+        blob = bytearray(model.blob(len(model.parts)))
+        shaders_off = struct.unpack_from("<I", blob, 52)[0]   # header: 9 section offsets from @36, the shader table is the fifth
+        for i, sh in enumerate(shaders):
+            struct.pack_into("<H", blob, shaders_off + 16 * i + 4, shader_rows[sh][2])
+            struct.pack_into("<I", blob, shaders_off + 16 * i + 12, shader_rows[sh][3])
+        rows.append(bytes(blob))
         vcount.append(total)
-    blob = bytearray(model.blob(geoms, lods=(0, 1)))
-    shaders_off = struct.unpack_from("<I", blob, 52)[0]   # header: 9 section offsets from @36, the shader table is the fifth
-    for i, (t, k, perm, flags) in enumerate(shader_rows):
-        struct.pack_into("<H", blob, shaders_off + 16 * i + 4, perm)
-        struct.pack_into("<I", blob, shaders_off + 16 * i + 12, flags)
-    bitmap_bytes = {t: sum(len(r[-1]) for r in rows) for t, rows in textures.items()}
-    report = dict(weapon=key, tag=tag, nodes=names, shaders=len(shader_rows), parts=len(model.parts), vertices=dict(level0=vcount[0], level1=vcount[1]),
-                  triangles=dict(level0=sum(len(p[2]) for p in levels[0]), level1=sum(len(p[2]) for p in levels[1])), model_bytes=len(blob),
+        tcount.append(sum(len(p[2]) for p in lv))
+    bitmap_bytes = {t: sum(len(r[-1]) for r in rs) for t, rs in textures.items()}
+    report = dict(weapon=key, tags={k: hex(v) for k, v in tags.items()}, nodes=names, shaders=len(shader_rows),
+                  fp_model=dict(vertices=vcount[0], triangles=tcount[0], bytes=len(rows[0])),
+                  world_model=dict(vertices=vcount[1], triangles=tcount[1], bytes=len(rows[1])),
                   textures={hex(t): dict(bytes=b, entries=len(textures[t])) for t, b in bitmap_bytes.items()},
                   texture_bytes=sum(bitmap_bytes.values()), uv_scale=[us, vs],
                   counter=dict(plate=hex(plate_tag), limit=limit, digits=digits) if counter else None,
                   sources={shader: dict(base=p["base"], bump=p["bump"], size=list(p["image"].size), kind=p["kind"]) for shader, p in picture_of.items()})
-    return dict(blob=bytes(blob), tag=tag, textures=textures, report=report)
+    return dict(fp=rows[0], world=rows[1], tags=tags, textures=textures, report=report)
 
 
-# ---------------------------------------------------------------------------------------------------- the paks
 def check(blob: bytes) -> dict:
     """read a model row back (convert_models.py layout) and refuse a table that points outside it: counts, every part's vertices and indices, node bytes, shader rows.
     -> the counts of both geometries."""
@@ -275,12 +289,12 @@ def add_model_blob(archive: bytes, tag: int, blob: bytes) -> bytes:
 
 
 def apply(folder: Path, result: dict) -> dict:
-    """add the model to <folder>/models.pak and the textures to <folder>/bitmaps.pak (both rewritten in place); -> the sizes before and after"""
+    """add the model rows to <folder>/models.pak and the textures to <folder>/bitmaps.pak (both rewritten in place); -> the sizes before and after"""
     import convert_bitmaps as cbm
     folder = Path(folder)
     mp_path, bp_path = folder / "models.pak", folder / "bitmaps.pak"
     models, bitmaps = mp_path.read_bytes(), bp_path.read_bytes()
-    new_models = add_model_blob(models, result["tag"], result["blob"])
+    new_models = add_model_blob(add_model_blob(models, result["tags"]["fp_model"], result["fp"]), result["tags"]["world_model"], result["world"])
     new_bitmaps = bitmaps
     for tag, rows in result["textures"].items():
         new_bitmaps = bytes(cbm.replace_tag_entries(new_bitmaps, tag, rows))
@@ -298,7 +312,7 @@ def main(argv):
     max_side = int(argv[argv.index("--max-side") + 1]) if "--max-side" in argv else 256
     limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else None
     result = build(mp, key, max_side, limit)
-    result["report"]["check"] = check(result["blob"])
+    result["report"]["check"] = dict(fp=check(result["fp"]), world=check(result["world"]))
     print(json.dumps(result["report"], indent=1))
     if "--into" in argv:
         print(apply(Path(argv[argv.index("--into") + 1]), result))

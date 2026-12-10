@@ -106,9 +106,20 @@ static const struct { uint8_t at; uint32_t most; } host_owned_variant[HOST_OWNED
     { 20, 900u }, { 24, 1800u }, { 28, 1800u }, { 40, 999u } };
 static const struct { uint8_t at; uint16_t most; } host_owned_option[HOST_OWNED_OPTION_SHORTS] = {
     { 0, 120u }, { 4, 60u }, { 6, 600u } };
-static int host_owned_variant_byte(unsigned i) {
+/* CTF (#542, engine 1): the host runs the flags, captures and scoring, so its ctf_variant (Chupathingy source/game/game_engine.h, variant +52..+59) is the host's:
+ *   +52 assault 0 only (the single flag game swaps the flag's team: not drawn), +53 reset_on_capture, +54 flag_must_reset, +55 flag_at_home_to_score 0/1,
+ *   +56 single_flag_time 0 only. +8 bit 5 (generic starting equipment, CTF Pro) taken: the host gives every weapon (its inventories).
+ *   +60..+75 is unused union space in Chupathingy's layout (its ctf_variant is 8 B; the union is oddball_variant's 24 B): never
+ *   compared, in any profile (OpenCE alone puts points_per_capture and kills_score there; the host scores either way). */
+static int ctf_engine(const opence_settings_t *s) { return le32(s->map_rules + 156) == 1u; }
+/* King (#544, engine 4): the host runs the hill, its moves and the scores. Its king_variant (Chupathingy source/game/game_engine.h) is +52 moving_hill alone, the
+ * shared host-owned byte; +53 is pad (OpenCE's multi_hill: 0/1 like +53 of every type). King, Crazy King and Team King differ only in host-owned values
+ * (teams, respawn, suicide, moving_hill). King Pro adds generic starting equipment (+8 bit 5, 0x20): taken, as the host gives every weapon (its inventories). */
+static int king_engine(const opence_settings_t *s) { return le32(s->map_rules + 156) == 4u; }
+static int host_owned_variant_byte(const opence_settings_t *s, unsigned i) {
     for (unsigned k = 0; k < HOST_OWNED_VARIANT_LONGS; ++k)
         if (i >= host_owned_variant[k].at && i < host_owned_variant[k].at + 4u) return 1;
+    if (ctf_engine(s) && i >= 53 && i < 56) return 1;
     return i == 4 || i == 52 || i == 53;
 }
 static int host_owned_option_byte(unsigned i) {
@@ -121,6 +132,7 @@ static int host_owned_values_fit(const opence_settings_t *s) {
         if (le32(s->map_rules + 156 + host_owned_variant[k].at) > host_owned_variant[k].most) return 0;
     if (!le32(s->map_rules + 156 + 40)) return 0; /* a score to win of 0 is not a Slayer the host can end */
     if (s->map_rules[156 + 52] > 1 || s->map_rules[156 + 53] > 1 || s->map_rules[156 + 4] > 1) return 0;
+    if (ctf_engine(s) && (s->map_rules[156 + 52] || !s->map_rules[156 + 4] || s->map_rules[156 + 54] > 1 || s->map_rules[156 + 55] > 1)) return 0;
     if (le16(s->ending + 8 + 2) > 3 || s->ending[8 + 8] > 1 || s->ending[8 + 38] > 1) return 0;
     for (unsigned k = 0; k < HOST_OWNED_OPTION_SHORTS; ++k)
         if (le16(s->ending + 8 + host_owned_option[k].at) > host_owned_option[k].most) return 0;
@@ -132,6 +144,16 @@ static int rules_check(const opence_settings_t *s, unsigned profile, int loose, 
     static const uint8_t variant[80] = {
         [0] = 2, [8] = 3, [28] = 0x2c, [29] = 1,
         [38] = 0x80, [39] = 0x3f, [40] = 15, [48] = 2, [76] = 1
+    };
+    /* #542: Chupathingy (pin 93e5a61c) build_game_variant_ctf, source/game/game_engine.c:7389: teams, nav point radar, respawn 300, suicide 150, score 3 */
+    static const uint8_t variant_ctf[80] = {
+        [0] = 1, [4] = 1, [8] = 3, [12] = 1, [24] = 0x2c, [25] = 1, [28] = 150,
+        [38] = 0x80, [39] = 0x3f, [40] = 3, [48] = 2, [76] = 1
+    };
+    /* #544: Chupathingy (pin 93e5a61c) build_game_variant_king, source/game/game_engine.c:6692: nav point radar, respawn 150, suicide 150, score 2 minutes */
+    static const uint8_t variant_king[80] = {
+        [0] = 4, [8] = 3, [12] = 1, [24] = 150, [28] = 150,
+        [38] = 0x80, [39] = 0x3f, [40] = 2, [48] = 2, [76] = 1
     };
     static const uint8_t options[44] = {
         [10] = 2, [11] = 2, [25] = 2, [26] = 3,
@@ -145,11 +167,15 @@ static int rules_check(const opence_settings_t *s, unsigned profile, int loose, 
      * (a partial preset, a high byte, a different limit) stays on the stock bytes and is refused.
      * The host owns score, clock and postgame (opence_level_authority.inc:mp_native_rules); the
      * client enforces no limit, so nothing but this check consumes these values. */
-    const unsigned short_slayer = le32(s->map_rules + 156 + 24) == 90u &&
+    const int ctf = ctf_engine(s);
+    const int king = king_engine(s);
+    const unsigned short_slayer = !ctf && !king && le32(s->map_rules + 156 + 24) == 90u &&
         le32(s->map_rules + 156 + 40) == 10u && le16(s->ending + 8) == 5u;
     for (unsigned i = 0; i < sizeof(variant); ++i) {
-        if (loose && host_owned_variant_byte(i)) continue;
-        uint8_t wanted = variant[i];
+        if (loose && host_owned_variant_byte(s, i)) continue;
+        if (ctf && i >= 60 && i < 76) continue;   /* #542: unused union space on a Chupathingy CTF host (above) */
+        uint8_t wanted = ctf ? variant_ctf[i] : king ? variant_king[i] : variant[i];
+        if ((ctf || king) && i == 8) wanted |= s->map_rules[156 + 8] & 0x20u;   /* #544: CTF Pro's and King Pro's generic equipment bit (above) */
         if (profile != OPENCE_PROFILE_SLAYER && i == 48) wanted = 1;
         if (short_slayer && i == 24) wanted = 90;
         if (short_slayer && i == 40) wanted = 10;

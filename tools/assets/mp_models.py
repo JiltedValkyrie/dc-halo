@@ -28,6 +28,8 @@ def main(argv):
         undo()
     mp_spartan_f.add_row(name)
     mp_xfar.add_rows(name)
+    import mp_h2_assets   # the Halo 2 gun's two model rows (#530), on the maps that host a Halo 2 arena
+    mp_h2_assets.add_models(name)
 
 
 if __name__ == "__main__":
