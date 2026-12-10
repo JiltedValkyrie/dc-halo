@@ -11,7 +11,7 @@ import tempfile
 import unittest
 import zlib
 
-from tests.test_pvp_manifest import MAP, make_stage
+from tests.support import MAP, make_stage
 from tests.test_opence_stage import files, provision, MAP as NATIVE_MAP
 from tools.net import pvp_manifest as manifest
 

@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
-from tests.test_mp_makefile import MAKE, dry, compiles  # noqa: E402
+from tests.support import MAKE, dry, compiles  # noqa: E402
 
 
 class NativeVehicles(unittest.TestCase):

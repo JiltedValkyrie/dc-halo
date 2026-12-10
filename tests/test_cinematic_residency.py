@@ -25,7 +25,7 @@ def extract_static(source, name):
 def mixed_fixture_bin():
     if str(Path(__file__).resolve().parent) not in sys.path:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from test_cinematic import mixed_fixture
+    from tests.support import mixed_fixture
     return mixed_fixture()
 
 

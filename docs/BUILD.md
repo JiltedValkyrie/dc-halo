@@ -450,7 +450,7 @@ Pins:
 - A comment-only change does not move it. Run `test_mp_guest` on every such commit.
 
 Test environment:
-- Export the three keys the shard runner exports from `config/config.local`: KOS_BASE, KOS_CC_BASE, HALO2_XISO. Do NOT export every key: DC_OUT (an absolute output folder) makes four `test_mp_makefile` tests fail (they expect `out/`).
+- Export the three keys the shard runner exports from `config/config.local`: KOS_BASE, KOS_CC_BASE, HALO2_XISO. Do NOT export every key: DC_OUT (an absolute output folder) makes the tests that dry-run `make` fail (they expect `out/`).
 - Put the repo and `tests` folders on PYTHONPATH.
 - MinGW `bin` FIRST on PATH: the Git Bash gcc fails silently otherwise.
 - TMP and TEMP on the data drive, never the system drive.

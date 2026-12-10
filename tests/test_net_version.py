@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tests.test_pvp_manifest import MAP, make_stage
+from tests.support import MAP, make_stage
 from tools.assets.mp_maps import MP_MAPS
 from tools.net import configure_directory, net_version, pvp_manifest as manifest
 

@@ -117,7 +117,7 @@ class EndToEnd(unittest.TestCase):
         # first version of this test ran. Only the runner's output and its logs are checked; the modules' own results are theirs.
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "logs"
-            run = subprocess.run([sys.executable, str(ROOT / "tools" / "run_tests.py"), "--modules", "test_nw_page_ids", "test_h2_modes_rule", "--out", str(out), "--shards", "2"],
+            run = subprocess.run([sys.executable, str(ROOT / "tools" / "run_tests.py"), "--modules", "test_nw_page_ids", "test_net_version", "--out", str(out), "--shards", "2"],
                                  capture_output=True, text=True, timeout=300)
             self.check_run(run, out)
 

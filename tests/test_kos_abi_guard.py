@@ -8,7 +8,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from test_mp_makefile import MAKE
+from tests.support import MAKE
 
 ROOT = Path(__file__).resolve().parents[1]
 MESSAGE = "KOS_CFLAGS has -m4-single-only"

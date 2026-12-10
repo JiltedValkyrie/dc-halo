@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import zlib
 
-from tests.test_pvp_manifest import MAP, make_stage
+from tests.support import MAP, make_stage
 from tools.net import pvp_manifest as manifest
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -43,11 +43,10 @@ class MpLayoutRuns(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "memalign: no such call in the Windows host libc")
     def test_dialogue_with_heap_stream_buffers(self):
-        sys.path.insert(0, str(ROOT / "tests"))
-        import test_dialogue as td
+        from tests import support as td
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            (tmp / "dialogue_index.bin").write_bytes(td.module.build_index(td.fixture(), dict(dialog=1648), td.MOUTHS))
+            (tmp / "dialogue_index.bin").write_bytes(td.build_dialogue.build_index(td.dialogue_fixture(), dict(dialog=1648), td.MOUTHS))
             (tmp / "dialog.bin").write_bytes(b"\x12" * 1248 + b"\xa0\xc0" * 200)
             run = self.build_run(["tests/dialogue_test.c", "src/map.c", "src/spatial.c", "third_party/SH4DER-PVR/third_party/sh4zam/source/sw/shz_xmtrx_sw.c"], str(tmp))
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

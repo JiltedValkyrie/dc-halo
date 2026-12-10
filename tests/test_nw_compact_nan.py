@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.test_mp_makefile import MAKE, dry
+from tests.support import MAKE, dry
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc")) or shutil.which("cc")
