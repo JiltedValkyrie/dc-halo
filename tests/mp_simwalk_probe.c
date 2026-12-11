@@ -7,6 +7,7 @@
  *       world file rows (text, one per line; # comments):
  *         T ticks life seed      ticks to run, the ticks each life lasts (then the body dies and respawns at another start), the seed
  *         H h2                   1: a Halo 2 arena (its fall-kill speed), 0 a Halo CE map
+ *         K primary secondary    the match's spawn guns (WPN_*, 255 none; src/mp_loadout.h): every body holds them, as a bot does at its spawn
  *         S x y z facing         a player start
  *         I x y z kind wpn value a bot item (mp_bot.h mp_item_t: kind MP_ITEM_*, wpn WPN_* or 255, value as mp_bot_items.h gives it)
  *         B persona skill trace  a body: persona row (255 none, 254 the explorer: walks to random nav nodes), skill 0..3, 1 its rows are printed
@@ -18,6 +19,9 @@
  *   PLAYTRACE SIM v1 bodies n ticks t life l seed s h2 h radius r speed v   the header: a booted-trace reader refuses a log with it (mp_playtrace.parse_all sim=False)
  *   ST bb tttt xxxx yyyy zzzz g        body bb, tick (hex, not wrapped), feet at 1/16 wu (int16 two's complement), grounded: a 4 Hz sample of a traced body
  *   SE bb tttt k                       an edge of a traced body: S spawn, D death (the life ended), F a fall death, J a hop, L a landing, B blocked (mp_bot_stuck), T teleport
+ *   SW bb tttt at x y z ... to x y z (d wu) moved m   any body, a second into a push with no progress (halfway to mp_bot_stuck's BLOCKED): where it stands, what it walks at
+ *   SB ...                             SIMWALK_VERBOSE only: the brain's state when the BLOCKED fires
+ *   line <dcc> <dcm> ax ay az bx by    one body walks a -> b for 3 s on the mover, LINE rows every 0.5 s (is a jam a wall or the brain)
  *   SIM END stuck n falls f hops h teleports t   the counts over all bodies */
 #include <stdio.h>
 #include <stdlib.h>
@@ -126,9 +130,25 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
+    if (argc == 9 && !strcmp(argv[1], "line")) {   /* line <dcc> <dcm> ax ay az bx by: one body walks a -> b for 3 s at 2.25 wu/s, facing b; prints where it stood each 0.5 s */
+        if (coll_load(argv[2]) || amove_load(argv[3]) || !amove_on()) { fprintf(stderr, "collision / mover did not load\n"); return 3; }
+        float p[3] = { (float)atof(argv[4]), (float)atof(argv[5]), (float)atof(argv[6]) };
+        const float b[2] = { (float)atof(argv[7]), (float)atof(argv[8]) };
+        yaw[0] = shz_atan2f(b[1] - p[1], b[0] - p[0]);
+        amove_reset(0);
+        for (int t = 1; t <= 90; t++) {
+            const float dx = b[0] - p[0], dy = b[1] - p[1], len = shz_vec2_magnitude(shz_vec2_init(dx, dy)), k = len > 0.05f ? shz_fminf(len, 2.25f * GP_STEP) / len : 0.0f;
+            const float delta[3] = { dx * k, dy * k, 0.0f };
+            const amove_body_t wh = who(0);
+            const int blocked = amove_step(0, &wh, (uint32_t)t, p, delta);
+            if (!(t % 15)) printf("LINE t %d at %.3f %.3f %.3f blocked %d falling %d\n", t, (double)p[0], (double)p[1], (double)p[2], blocked, amove_falling(0));
+        }
+        return 0;
+    }
     if (argc != 6 || strcmp(argv[1], "walk")) { fprintf(stderr, "usage: mp_simwalk_probe personas | walk <dcc> <dcm> <mpnav.bin> <world file>\n"); return 2; }
     int32_t ticks = 0, life = 0, h2 = 0;
     int n = 0, ni = 0, ns = 0;
+    uint8_t kit[2] = { WPN_RIFLE, WPN_PISTOL };   /* the spawn guns (mp_loadout.h mp_kit_of): the Halo CE kit unless a K row names the arena's */
     FILE *wf = fopen(argv[5], "r");
     if (!wf) { fprintf(stderr, "no world file %s\n", argv[5]); return 2; }
     char line[256];
@@ -137,11 +157,12 @@ int main(int argc, char **argv) {
         unsigned a, b, c;
         if (line[0] == 'T' && sscanf(line + 1, "%d %d %u", &ticks, &life, &a) == 3) rng = a ? a : 1;
         else if (line[0] == 'H' && sscanf(line + 1, "%d", &h2) == 1) {}
+        else if (line[0] == 'K' && sscanf(line + 1, "%u %u", &a, &b) == 2) { kit[0] = (uint8_t)a; kit[1] = (uint8_t)b; }
         else if (line[0] == 'S' && ns < MP_SIM_STARTS && sscanf(line + 1, "%f %f %f %f", &v[0], &v[1], &v[2], &v[3]) == 4) memcpy(start[ns++], v, 16);
         else if (line[0] == 'I' && ni < MP_SIM_ITEMS && sscanf(line + 1, "%f %f %f %u %u %u", &v[0], &v[1], &v[2], &a, &b, &c) == 6) {
             mp_item_t *it = &item[ni++];
             memcpy(it->pos, v, 12); it->kind = (uint8_t)a; it->wpn = (uint8_t)b; it->value = (uint8_t)c; it->present = 1;
-        } else if (line[0] == 'B' && n < MP_SIM_BODIES && sscanf(line + 1, "%u %u %u", &a, &b, &c) == 3) { persona[n] = (int)a; self[n].gun[0] = WPN_PISTOL; trace[n] = c != 0; bot[n].skill = (uint8_t)b; n++; }
+        } else if (line[0] == 'B' && n < MP_SIM_BODIES && sscanf(line + 1, "%u %u %u", &a, &b, &c) == 3) { persona[n] = (int)a; trace[n] = c != 0; bot[n].skill = (uint8_t)b; n++; }
     }
     fclose(wf);
     if (!n || !ns || ticks <= 0 || life <= 0) { fprintf(stderr, "world file: bodies %d starts %d ticks %d life %d\n", n, ns, ticks, life); return 2; }
@@ -161,16 +182,18 @@ int main(int argc, char **argv) {
         const int skill = bot[i].skill;
         mp_bot_init(&bot[i], i, skill, next());
         bot[i].persona = persona[i] < MP_PERSONA_COUNT ? (uint8_t)persona[i] : MP_PERSONA_NONE;
-        self[i].facing[0] = 1.0f; self[i].health = self[i].shield = 1.0f; self[i].range = 30.0f; self[i].fight = 12.0f; self[i].gun[1] = MP_PREF_NONE;
+        self[i].facing[0] = 1.0f; self[i].health = self[i].shield = 1.0f; self[i].range = 30.0f; self[i].fight = 12.0f;
+        self[i].gun[0] = kit[0]; self[i].gun[1] = kit[1] < WPN_TYPES && kit[1] != kit[0] ? kit[1] : MP_PREF_NONE;   /* a bot spawns with the match's kit (level.c) */
         body[i].team = (int8_t)i; body[i].camo = 1;   /* no fights: nobody is seen (mp_bot_sees), the radar is off below */
         spawn(i, ns, 0);
     }
     unsigned stuck = 0, falls = 0, hops = 0, tels = 0;
+    const int verbose = getenv("SIMWALK_VERBOSE") != NULL;   /* SB rows: why each block happened (mp_simwalk.py reads none of them) */
     for (int32_t tick = 1; tick <= ticks; tick++) {
         mp_bot_world_t w;
         memset(&w, 0, sizeof w);
         w.body = body; w.count = n; w.item = item; w.item_count = ni; w.nav = &nav;
-        w.los = los; w.tick = tick; w.stuck_watch = 1; w.kit[0] = w.kit[1] = 0xFF;
+        w.los = los; w.tick = tick; w.stuck_watch = 1; w.kit[0] = kit[0]; w.kit[1] = kit[1];
         for (int i = 0; i < n; i++) {
             if (body[i].alive && tick - born[i] >= life) { body[i].alive = 0; row_event(i, tick, 'D'); }
             else if (!body[i].alive) spawn(i, ns, tick);
@@ -221,7 +244,17 @@ int main(int argc, char **argv) {
                         memcpy(p, nav.nodes[b].pos, 12); amove_reset((unsigned)i); tels++; row_event(i, tick, 'T'); break;
                     }
             }
-            if (bt->stuck_why == MP_STUCK_BLOCKED && !said_stuck[i]) { stuck++; row_event(i, tick, 'B'); }
+            if (bt->stuck_walk == MP_BOT_PUSH_TICKS / 2 && o->move)   /* halfway to a BLOCKED: where it stands and what it walks at (mp_simwalk.py blocked.tsv) */
+                printf("SW %02x %04x at %.2f %.2f %.2f state %u goal item %d node %d route %u/%u to %.2f %.2f %.2f (%.2f wu) moved %.3f\n", i, (unsigned)tick, (double)p[0], (double)p[1], (double)p[2],
+                       (unsigned)bt->state, (int)bt->goal_item, (int)bt->goal_node, (unsigned)bt->route_i, (unsigned)bt->route_n, (double)o->move_to[0], (double)o->move_to[1], (double)o->move_to[2],
+                       (double)shz_vec2_distance(shz_vec2_init(o->move_to[0], o->move_to[1]), shz_vec2_init(p[0], p[1])), (double)shz_vec2_distance(shz_vec2_init(p[0], p[1]), shz_vec2_init(was[0], was[1])));
+            if (bt->stuck_why == MP_STUCK_BLOCKED && !said_stuck[i]) {
+                stuck++; row_event(i, tick, 'B');
+                if (verbose) printf("SB %02x %04x at %.2f %.2f %.2f state %u persona %u stuck_n %u move %u to %.2f %.2f %.2f (%.2f wu) route %u/%u unstick %u\n", i, (unsigned)tick,
+                                    (double)p[0], (double)p[1], (double)p[2], (unsigned)bt->state, (unsigned)bt->persona, (unsigned)bt->stuck_n, (unsigned)o->move,
+                                    (double)o->move_to[0], (double)o->move_to[1], (double)o->move_to[2],
+                                    (double)shz_vec2_distance(shz_vec2_init(o->move_to[0], o->move_to[1]), shz_vec2_init(p[0], p[1])), (unsigned)bt->route_i, (unsigned)bt->route_n, (unsigned)bt->unstick_kind);
+            }
             said_stuck[i] = bt->stuck_why == MP_STUCK_BLOCKED;
             if (trace[i] && !(tick % MP_SIM_SAMPLE)) row_sample(i, tick);
         }

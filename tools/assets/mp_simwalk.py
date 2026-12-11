@@ -9,6 +9,8 @@ Output, under assets_build/simwalk/<map or arena>/:
   world_<p>.txt, walk_<p>.log      the job's world file and the probe's rows (PLAYTRACE SIM header, ST / SE rows)
   cand_<p>.tsv                     per persona: a b kind walks walkers (walkers: distinct lives that walked it)
   links.tsv                        all personas merged: a b kind walks walkers persona_mask, sorted by walks; a row is a candidate, never a link
+  blocked.tsv                      a body pushed a second with no progress from node a toward node b: a b link(kind or NOLINK) pushes bodies persona_mask, the
+                                   two node positions; a WALK row the bodies cannot walk is a link the mover refuses (the probe's `line` mode walks it alone)
   summary.txt                      per persona: lives, samples, pairs, candidates by kind, gap cells, blocked / fall / hop / teleport counts
 Run: python tools/assets/mp_simwalk.py --map <name> [--arena <h2>] [--quick] [--ticks n] [--seed s]"""
 import os
@@ -36,6 +38,7 @@ NO_WINDOW, BELOW_NORMAL = 0x08000000, 0x00004000
 SIM_RE = re.compile(r"^PLAYTRACE SIM v1\b")
 ST_RE = re.compile(r"^ST ([0-9a-f]{2}) ([0-9a-f]+) ([0-9a-f]{4}) ([0-9a-f]{4}) ([0-9a-f]{4}) ([01])$")
 SE_RE = re.compile(r"^SE ([0-9a-f]{2}) ([0-9a-f]+) ([SDFJLBT])$")
+SW_RE = re.compile(r"^SW ([0-9a-f]{2}) [0-9a-f]+ at (\S+) (\S+) (\S+) .* to (\S+) (\S+) (\S+) \(")
 END_RE = re.compile(r"^SIM END stuck (\d+) falls (\d+) hops (\d+) teleports (\d+)")
 
 # The bot item row of a netgame item's first permutation (src/mp_bot_items.h mp_bot_item_row): (kind, wpn, value). kind: mp_bot.h MP_ITEM_*.
@@ -65,10 +68,30 @@ def item_row(path):
     return ITEM_WEAPON, wpn, WEAPON_VALUE if wpn in BOT_GUNS else 0
 
 
-def world(mpgame, persona, ticks, seed, h2):
+def wpn_numbers():
+    """WPN_* name -> number, from the two enums of src/weapon.h (the Halo CE kinds, then the Halo 2 kinds after WPN_CE_TYPES)."""
+    text = (ROOT / "src/weapon.h").read_text(encoding="utf-8")
+    ce = re.search(r"enum \{ (WPN_PISTOL[^}]*) \}", text).group(1)
+    h2 = re.search(r"enum \{ WPN_H2_BATTLE_RIFLE = WPN_CE_TYPES([^}]*) \}", text).group(1)
+    names = [n.strip() for n in ce.split(",") if n.strip() != "WPN_CE_TYPES"] + ["WPN_H2_BATTLE_RIFLE"] + [n.strip() for n in h2.split(",") if n.strip()]
+    return {n: i for i, n in enumerate(names)}
+
+
+def kit(arena):
+    """(primary, secondary) a bot spawns with (src/mp_loadout.h mp_kit_of): the arena's row, else the Halo CE kit; 255 none."""
+    nums = wpn_numbers()
+    rows = re.findall(r'\{ "(\w+)", (\w+), (\w+) \}', (ROOT / "src/mp_loadout.h").read_text(encoding="utf-8"))
+    for name, a, b in rows:
+        if name == arena:
+            return nums[a], nums.get(b, 255)
+    return nums["WPN_RIFLE"], nums["WPN_PISTOL"]
+
+
+def world(mpgame, persona, ticks, seed, h2, arena=None):
     """The probe's world file text for one persona's job."""
     starts, _flags, items, colls, paths = en.unpack(Path(mpgame).read_bytes())[:5]
-    rows = [f"T {ticks} {LIFE} {seed}", f"H {1 if h2 else 0}"]
+    k = kit(arena)
+    rows = [f"T {ticks} {LIFE} {seed}", f"H {1 if h2 else 0}", f"K {k[0]} {k[1]}"]
     rows += [f"S {p[0]:.4f} {p[1]:.4f} {p[2]:.4f} {facing:.4f}" for p, facing, *_ in starts]
     for pos, _facing, _types, _team, _spawn, _flags2, coll in items[:64]:
         perms = colls[coll][1] if 0 <= coll < len(colls) else []
@@ -140,6 +163,20 @@ def run_jobs(exe, dcc, dcm, nav, out, jobs):
         log.close()
 
 
+def pushes(nodes, lines):
+    """{(a, b): (rows, bodies)}: the pushes with no progress (SW rows), from the node nearest the body to the node nearest what it walked at."""
+    rows, bodies = {}, {}
+    for line in lines:
+        m = SW_RE.match(line)
+        if not m:
+            continue
+        v = [float(x) for x in m.groups()[1:]]
+        key = (pt.node_of(nodes, None, v[:3]), pt.node_of(nodes, None, v[3:]))
+        rows[key] = rows.get(key, 0) + 1
+        bodies.setdefault(key, set()).add(m.group(1))
+    return {k: (n, len(bodies[k])) for k, n in rows.items()}
+
+
 def analyse_job(nodes, links, coll, lines):
     lives, end = parse_sim(lines)
     cands, walkers, gaps, pairs, samples, n = {}, {}, set(), 0, 0, 0
@@ -192,11 +229,15 @@ def main(argv):
     coll = arena_bake.Coll(dcc)
     jobs = list(range(PERSONAS)) + [EXPLORER]
     for p in jobs:
-        (out / f"world_{p}.txt").write_text(world(mpgame, p, ticks, seed + p, arena is not None), encoding="utf-8")
+        (out / f"world_{p}.txt").write_text(world(mpgame, p, ticks, seed + p, arena is not None, arena), encoding="utf-8")
     run_jobs(build_probe(out), dcc, dcm, nav, out, jobs)
-    merged, summary = {}, []
+    merged, summary, blocked = {}, [], {}
     for p in jobs:
-        r = analyse_job(nodes, links, coll, (out / f"walk_{p}.log").read_text(encoding="utf-8").splitlines())
+        lines = (out / f"walk_{p}.log").read_text(encoding="utf-8").splitlines()
+        for key, (n, b) in pushes(nodes, lines).items():
+            m = blocked.setdefault(key, [0, 0, 0])
+            m[0] += n; m[1] += b; m[2] |= 1 << (p if p < PERSONAS else PERSONAS)
+        r = analyse_job(nodes, links, coll, lines)
         rows = sorted(r["cands"].items(), key=lambda kv: (-kv[1], kv[0]))
         (out / f"cand_{p}.tsv").write_text("".join(f"{a}\t{b}\t{k}\t{c}\t{r['walkers'][(a, b, k)]}\n" for (a, b, k), c in rows), encoding="utf-8")
         for key, c in r["cands"].items():
@@ -209,6 +250,13 @@ def main(argv):
                        f"hops {e.get('hops', '?')}, teleports {e.get('teleports', '?')}")
     rows = sorted(merged.items(), key=lambda kv: (-kv[1][0], kv[0]))
     (out / "links.tsv").write_text("".join(f"{a}\t{b}\t{k}\t{w}\t{n}\t{m:#06x}\n" for (a, b, k), (w, n, m) in rows), encoding="utf-8")
+    kinds = {(a, b): k for a in range(len(nodes)) for b, k, _ in links[a]}
+    names = ("WALK", "DROP", "JUMP", "TELEPORT")
+    rows = sorted(blocked.items(), key=lambda kv: (-kv[1][0], kv[0]))
+    (out / "blocked.tsv").write_text("".join(f"{a}\t{b}\t{names[kinds[(a, b)]] if (a, b) in kinds else 'NOLINK'}\t{n}\t{w}\t{m:#06x}\t"
+                                             f"{nodes[a][0]:.2f} {nodes[a][1]:.2f} {nodes[a][2]:.2f}\t{nodes[b][0]:.2f} {nodes[b][1]:.2f} {nodes[b][2]:.2f}\n"
+                                             for (a, b), (n, w, m) in rows), encoding="utf-8")
+    summary.append(f"pushes with no progress: {sum(v[0] for v in blocked.values())} rows on {len(blocked)} node pairs (blocked.tsv: a b link pushes bodies persona_mask)")
     (out / "summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
     print(f"{arena or name}: {len(nodes)} nodes, {len(rows)} candidate links from {len(jobs)} jobs; {out}")
     print("\n".join(summary))
