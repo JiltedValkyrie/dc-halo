@@ -2043,7 +2043,11 @@ static int ws_option_on = 1;   /* SETTINGS > CONTROLS > WEAPON SHAKE, read with 
 #if WPN_H2_KINDS
 static h2c_state_t h2_cam;   /* #582: the local player's Halo 2 camera impulse and shake (WEAPON SHAKE gates the firing kick, as the Halo CE one) */
 static uint32_t h2_cam_fire_said, h2_cam_hit_said;   /* the kinds whose first firing kick, the rows whose first hit, the H2 CAMERA row said this match */
-static unsigned h2_cam_rows;                          /* H2 CAMERA rows this boot (cap 24) */
+/* the kinds whose first overheat shake was said this match */
+static uint32_t h2_cam_heat_said;
+static unsigned h2_cam_rows;   /* H2 CAMERA rows this boot (cap H2_CAM_ROWS_MAX) */
+#define H2_CAM_ROWS_MAX 24u
+#define H2_CAM_NO_ROW 0xFFFFFFFFu   /* h2_camera_play's `what`: the caller prints its own row */
 static uint32_t h2_cam_turn;                          /* per Halo 2 kind: its next shot takes the first of two firing effects */
 /* function_153d10 at priority 1 for row `row` of the camera section; `dir` the push's direction (world; NULL or flat zero: shake only) */
 __attribute__((noinline)) static void h2_camera_play(unsigned row, const float dir[3], int fire, unsigned what) {   /* noinline: one copy for its three callers */
@@ -2056,7 +2060,7 @@ __attribute__((noinline)) static void h2_camera_play(unsigned row, const float d
     h2c_start(&h2_cam, &d, dir, aim_fwd, (int32_t)gameplay.tick);
     uint32_t *said = fire ? &h2_cam_fire_said : &h2_cam_hit_said;
     const uint32_t bit = 1u << ((fire ? what : row) & 31u);
-    if (!(*said & bit) && h2_cam_rows < 24) {
+    if (what != H2_CAM_NO_ROW && !(*said & bit) && h2_cam_rows < H2_CAM_ROWS_MAX) {
         *said |= bit; h2_cam_rows++;
         printf("H2 CAMERA: %s %u row %u impulse %.2f s pushback %.3f shake %.2f s %.3f wu\n", fire ? "fire kind" : "hit projectile", what, row,
                (double)c->impulse_seconds, (double)c->pushback, (double)c->shake_seconds, (double)c->shake_translation);
@@ -2071,6 +2075,23 @@ static void h2_camera_fire(unsigned kind, int secondary) {   /* the trigger's fi
         h2_cam_turn ^= bit;
     }
     h2_camera_play(weapon_h2_cam_fire(kind, t, effect), back, 1, kind);
+}
+/* A battery gun's overheated effect on its holder (shake only, no push). WEAPON SHAKE stops it, as
+ * the firing kick; a match guest has none */
+static void h2_camera_overheat(unsigned kind) {
+    const unsigned row = weapon_h2_cam_overheat(kind);
+    if (row == WPN_H2_CAM_NONE || !ws_option_on) return;
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
+    h2_camera_play(row, NULL, 1, H2_CAM_NO_ROW);
+    const uint32_t bit = 1u << ((kind - WPN_CE_TYPES) & 31u);
+    if ((h2_cam_heat_said & bit) || h2_cam_rows >= H2_CAM_ROWS_MAX) return;
+    h2_cam_heat_said |= bit;
+    h2_cam_rows++;
+    const wpn_h2_cam_t *c = weapon_h2_cam_row(row);
+    printf("H2 CAMERA: overheat kind %u row %u shake %.2f s %.3f wu\n", kind, row,
+           (double)c->shake_seconds, (double)c->shake_translation);
 }
 /* a Halo 2 projectile's blast (GP_EVENT_EXPLOSION): the player inside the effect's reach (the largest of its damage, +0x64 and +0x68 radii; damage.cpp:838-878,
  * :1043) takes its camera, pushed away from the centre. The super detonation is the blast whose cutoff is not the area one. Reach counts to the nearest
@@ -24314,6 +24335,9 @@ static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
     if (weapon.trigger_state != WPN_TRIGGER_CHARGED) fp_release_charge(&fp);   /* a charged shot that ended without a fire (a misfire, a dry release) */
     if (ev & WPN_EV_FIRE2) fp_message(&fp, FP_MSG_FIRE2);
     if (ev & WPN_EV_OVERHEAT) fp_message(&fp, FP_MSG_OVERHEATING);
+#if WPN_H2_KINDS
+    if (ev & WPN_EV_OVERHEAT) h2_camera_overheat(weapon.kind);
+#endif
     if (ev & WPN_EV_RELOAD) {
         if (shotgun) {   /* first_person_weapons.c:1540 the first cycle is the enter animation, the rest the shell animation */
             if (fp_prev_reload <= 0.0f) { fp_shotgun_empty = mag_before == 0; fp_message(&fp, FP_MSG_SHOTGUN_ENTER); }
@@ -24330,6 +24354,7 @@ static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
         fp_set_overheated(&fp_left, weapon.off.overheated);   /* a battery gun overheats on its own: per hand */
         if (fp_left_ev & WPN_EV_FIRE) fp_message(&fp_left, FP_MSG_FIRE);
         if (fp_left_ev & WPN_EV_OVERHEAT) fp_message(&fp_left, FP_MSG_OVERHEATING);
+        if (fp_left_ev & WPN_EV_OVERHEAT) h2_camera_overheat(weapon.off.kind);
         if (fp_left_ev & WPN_EV_RELOAD) fp_message(&fp_left, fp_left_mag_before == 0 ? FP_MSG_RELOAD_EMPTY : FP_MSG_RELOAD_FULL);
         if (!(fp_left_ev & WPN_EV_RELOAD) && left_reloading && fp_left_prev_reload <= 0.0f) fp_message(&fp_left, weapon.off.mag == 0 ? FP_MSG_RELOAD_EMPTY : FP_MSG_RELOAD_FULL);   /* a guest sees the host's reload start */
         fp_left_prev_reload = weapon.off.reload_t;
@@ -58654,6 +58679,7 @@ static void mp_level_tick(void) {
 #if WPN_H2_KINDS
         rumble_fire_rows_reset();   /* #572: the RUMBLE FIRE row once a kind a match */
         h2_cam_fire_said = h2_cam_hit_said = h2_cam_turn = 0; h2c_reset(&h2_cam);   /* #582: the H2 CAMERA rows once a match; no kick from the last one */
+        h2_cam_heat_said = 0;
         lunge_reset();   /* #583 */
 #endif
         dce_memset(&mlook, 0, sizeof(mlook)); dce_memset(&controls_mouse_tally, 0, sizeof(controls_mouse_tally));   /* #571: the MOUSELOOK row counts this match */

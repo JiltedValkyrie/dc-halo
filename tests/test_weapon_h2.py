@@ -90,11 +90,11 @@ class HostTests(unittest.TestCase):
         items = [struct.unpack_from(ew.ITEM, two, h2["item_off"] + k * struct.calcsize(ew.ITEM)) for k in range(h2["item_count"])]
         self.assertEqual([it[3] for it in items[-2:]], [w.CE_KINDS, w.CE_KINDS + 1])   # each gun's pickup names its own kind
         # one Halo 2 row a kind, the 24 B vitals row, the 60 B blast row, the empty scope
-        # section; the camera section without rows (4 firing bytes a kind, 4 hit bytes a new
-        # projectile); the lunge section (32 B a kind); the rumble section without rows
-        # (4 firing bytes a kind, 4 hit bytes a new projectile)
+        # section; the camera section without rows (4 firing bytes a kind, 2 holder bytes a kind,
+        # 4 grenade bytes, 4 hit bytes a new projectile); the lunge section (32 B a kind); the
+        # rumble section without rows (4 firing bytes a kind, 4 hit bytes a new projectile)
         rows = 2 * struct.calcsize(w.H2_ROW) + 24 + 60 + 12 + 4 * 2
-        cam = struct.calcsize(w.CAM_HEAD) + 4 * 2 + 4 * 2
+        cam = struct.calcsize(w.CAM_HEAD) + 4 * 2 + 2 * 2 + 4 + 4 * 2
         lunge = 8 + 32 * 2
         rumble = struct.calcsize(w.RMB_HEAD) + 4 * 2 + 4 * 2
         self.assertEqual(len(two) - h2["h2_off"], rows + cam + lunge + rumble)
@@ -197,14 +197,47 @@ class HostTests(unittest.TestCase):
         out = mp_h2_weapons.build(data, None)
         self.assertEqual(data, source.read_bytes())
         # a weapon record, a melee record and the Halo 2 row for each gun; the vitals and blast
-        # rows; the empty scope section; the camera section's head and firing bytes; the lunge
-        # section; the rumble section's head and firing bytes (block headers shift nothing)
+        # rows; the empty scope section; the camera section's head, firing, holder and grenade
+        # bytes; the lunge section; the rumble section's head and firing bytes (block headers
+        # shift nothing)
         n = len(guns.GUNS)
         records = 260 * n + 24 + 60 + 12
-        sections = 4 * n + 16 + 4 * n + 8 + 32 * n + 16 + 4 * n
+        sections = 4 * n + 16 + 4 * n + 2 * n + 4 + 8 + 32 * n + 16 + 4 * n
         self.assertEqual(len(out) - len(data), records + sections)
         with self.assertRaises(ValueError):
             mp_h2_weapons.build(out, None)   # a file with the kinds already in it is refused
+
+
+class CameraHolderTableTest(unittest.TestCase):
+    """The camera section's holder and grenade table: each kind's melee and overheat row and the
+    grenade blasts' rows sit between the fire and hit tables, where src/weapon.c reads them."""
+
+    def test_holder_and_grenade_rows(self):
+        import struct
+        import mp_h2_guns as guns
+        import mp_h2_weapons as w
+
+        def cam(impulse, shake, reach=0.0):
+            return dict(impulse_seconds=impulse, fade=0, impulse_rotation=0.02, pushback=0.25,
+                        jitter_lo=0.0, jitter_hi=0.0, shake_seconds=shake, falloff=0,
+                        shake_translation=0.005, shake_rotation=0.0, wobble_weight=0.0,
+                        radius=reach)
+
+        n = len(guns.GUNS)
+        melee, heat = cam(0.4, 0.0), cam(0.0, 0.12)
+        parts = [dict(cam=dict(melee=melee, overheat=heat if k == 1 else None)) for k in range(n)]
+        h2 = dict(SYNTHETIC, grenades=dict(frag=dict(camera=cam(0.5, 1.0, 10.0)),
+                                           plasma=dict(camera=cam(0.5, 0.8, 8.0)),
+                                           plasma_attached=dict(camera=cam(0.5, 0.8))))
+        section = w.cam_section(parts, 20, 3, h2)
+        rows, fire, extra, hit, first = w.unpack_cam(section)
+        self.assertEqual(struct.unpack_from(w.CAM_HEAD, section)[5], w.CAM_EXTRA)
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(list(extra[:4]), [0, 255, 0, 1])   # kind 0: melee only; kind 1: both
+        self.assertEqual(list(extra[2 * n:]), [2, 255, 3, 4])   # frag, no frag stuck, plasma x 2
+        self.assertEqual((len(fire), len(hit), first), (4 * n, 12, 20))
+        head = struct.calcsize(w.CAM_HEAD)
+        self.assertEqual(len(section), head + 40 * 5 + 4 * n + 2 * n + 4 + 12)
 
 
 class SectionCapsTest(unittest.TestCase):

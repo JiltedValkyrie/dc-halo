@@ -357,6 +357,7 @@ def read_weapon(m: h2map.H2Map, path: str, table: dict, sp: dict) -> dict:
         barrels.append(barrel)
     return dict(tag=path, magazines=mags, triggers=trigs, barrels=barrels, mode=fire_mode(trigs, barrels[0] if barrels else None),
                 melee_effect=melee_effect(m, o, table), lunge=lunge(m, o, table),
+                overheat_camera=overheat_camera(m, o),
                 zoom=dict(levels=max(0, _s16(mm, o + WEAP_ZOOM_LEVELS)), lo=_f32(mm, o + WEAP_ZOOM_MAG), hi=_f32(mm, o + WEAP_ZOOM_MAG + 4)))
 
 
@@ -369,6 +370,46 @@ def melee_effect(m: h2map.H2Map, o: int, table: dict):
     if mm[o + WEAP_MELEE_EFFECT - 4:o + WEAP_MELEE_EFFECT] != b"!tpj" or _u32(mm, o + WEAP_MELEE_EFFECT) == 0xFFFFFFFF:
         return None
     return read_damage_effect(m, m.ref_name(_u32(mm, o + WEAP_MELEE_EFFECT)), table)
+
+
+# The effect a battery gun plays on its holder when it overheats (plasma rifle, plasma pistol,
+# beam rifle). CONFIRMED by the tag data on Zanzibar: a tag reference, group 'effe' at +0x16C.
+WEAP_OVERHEATED_EFFECT = 0x170
+EFFE_EVENTS = 0x14        # tag block of events, element EVENT_BYTES
+EVENT_BYTES = 0x38
+EVENT_PARTS = 0x18        # tag block of parts, element PART_BYTES
+PART_BYTES = 0x38
+PART_TYPE = 0x0C          # the part's tag reference: group fourcc, then datum at +0x10
+
+
+def effect_cameras(m: h2map.H2Map, datum: int) -> list:
+    """The camera of every damage effect (jpt!) part of the effect (effe) `datum`, in tag order"""
+    mm = m.m
+    out = []
+    en, eo = m.block(m.off(m.tag("effe", m.ref_name(datum))[2]), EFFE_EVENTS)
+    for e in range(en):
+        pn, po = m.block(eo + EVENT_BYTES * e, EVENT_PARTS)
+        for k in range(pn):
+            at = po + PART_BYTES * k + PART_TYPE
+            part = _u32(mm, at + 4)
+            if mm[at:at + 4] == b"!tpj" and part != 0xFFFFFFFF:
+                out.append(read_camera(mm, m.off(m.tag("jpt!", m.ref_name(part))[2])))
+    return out
+
+
+def overheat_camera(m: h2map.H2Map, o: int):
+    """The camera the gun's overheated effect plays on its holder (weapon tag +0x170), None when
+    it has no effect or none of its damage effects moves the view; two that move it raise"""
+    mm = m.m
+    at = o + WEAP_OVERHEATED_EFFECT
+    if mm[at - 4:at] != b"effe" or _u32(mm, at) == 0xFFFFFFFF:
+        return None
+    moving = [c for c in effect_cameras(m, _u32(mm, at))
+              if c["impulse_seconds"] > 0.0 or c["shake_seconds"] > 0.0]
+    if len(moving) > 1:
+        raise ValueError(f"weapon tag at {o:#x}: {len(moving)} overheat cameras, "
+                         "the port plays one")
+    return moving[0] if moving else None
 
 
 # #583 the lunge values (Halo 2 decomp, docs/dce_notes h2_sword_lunge.md): the aim assist the lunge test reads (unit_object_type.cpp +0x1c8 / +0x1e4 is the

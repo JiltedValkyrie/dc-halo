@@ -703,6 +703,9 @@ typedef struct {
 #if DCE_MULTIPLAYER
     uint8_t player_backstab;      /* host-verified human melee; uses existing padding, no resident state */
 #endif
+#if WPN_H2_KINDS
+    uint8_t melee_cam;            /* a Halo 2 kind's melee blow: its camera row + 1 (0: none) */
+#endif
     const wpn_projectile_def_t *proj;
     const wpn_damage_def_t *def;  /* a damage effect named directly (the player's melee jpt!): else `proj`'s damage for `slot` */
     float point_z;
@@ -721,6 +724,15 @@ typedef struct {
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 } dmg_t;
+#if WPN_H2_KINDS
+/* The Halo 2 camera row a damage plays on the player: a melee blow's, else a shot's or a stuck
+ * blast's (an area blast plays its own, level.c h2_camera_blast) */
+static unsigned hit_cam_row(const dmg_t *d) {
+    if (d->melee_cam) return d->melee_cam - 1u;
+    if (d->slot != WPN_DAMAGE_IMPACT && d->slot != WPN_DAMAGE_ATTACHED) return WPN_H2_CAM_NONE;
+    return weapon_h2_cam_hit(d->proj, d->slot);
+}
+#endif
 static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, const gameplay_hit_t *hit, const gameplay_world_t *world);
 static void vehicle_death_blast(gameplay_t *g, int vehicle, const gameplay_vehicle_info_t *vi, const gameplay_world_t *world);   /* below, with area_damage */
 static int (*media_fn)(void *user, const float from[3], const float to[3], float *fraction, float normal[3]);   /* gameplay.h gameplay_set_media, NULL none */
@@ -1335,9 +1347,11 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         pl->hit_ownerless = source == NULL;
         pl->hit_serial++;
 #if WPN_H2_KINDS
-        {   /* #582: a shot's or stuck needle's Halo 2 camera kick (unit_object_type.cpp:6724 function_153d10 with the damage report's direction),
-             * pending until the view takes it. A melee or blast in the same frame leaves it; of two kicks the longer impulse stays (h2c_start's rule) */
-            const unsigned row = d->slot == WPN_DAMAGE_IMPACT || d->slot == WPN_DAMAGE_ATTACHED ? weapon_h2_cam_hit(d->proj, d->slot) : WPN_H2_CAM_NONE;
+        {   /* #582: a shot's, stuck blast's or melee blow's Halo 2 camera kick
+             * (unit_object_type.cpp:6724 function_153d10 with the damage report's direction),
+             * pending until the view takes it. An area blast in the same frame leaves it; of
+             * two kicks the longer impulse stays (h2c_start's rule) */
+            const unsigned row = hit_cam_row(d);
             const wpn_h2_cam_t *c = weapon_h2_cam_row(row), *was = pl->hit_cam ? weapon_h2_cam_row(pl->hit_cam - 1u) : NULL;
             if (c && (!was || c->impulse_seconds >= was->impulse_seconds)) {
                 const float *travel = hit ? hit->dir : d->dir;
@@ -3209,6 +3223,10 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
                 blow.player_backstab = shz_vec2_dot(shz_vec2_init(feet[0] - source[0], feet[1] - source[1]),
                                                    shz_vec2_init(look.cos, look.sin)) > 0.0f;
             }
+#if WPN_H2_KINDS
+            const unsigned melee_row = weapon_h2_cam_melee(melee);
+            if (melee_row != WPN_H2_CAM_NONE) blow.melee_cam = (uint8_t)(melee_row + 1u);
+#endif
             cause_damage(g, out.actor, &blow, &ctx, source, GP_INVALID_ID, world);
             if (a && a->state != GP_DEAD && hostile(g, faction, a->faction)) {
                 a->target = owner; a->last_seen = 2.0f;

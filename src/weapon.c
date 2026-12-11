@@ -434,10 +434,26 @@ static void scope_load(const uint8_t *s, uint32_t bytes) {
 /* #582: the camera section (weapon.h wpn_h2_cam_t), checked whole: the tables inside, every row finite, not negative, a curve rf_curve knows (0 to 5), every
  * index a row or none; its projectiles inside the file's. */
 #define CAM_HEAD 16u
+#define CAM_FLAGS_AT 14u
+#define CAM_HOLDER_BYTES 2u      /* per kind: melee row, overheat row */
+#define CAM_GRENADE_BYTES 4u     /* frag, frag stuck, plasma, plasma stuck */
+#define CAM_EXTRA_BYTES (CAM_HOLDER_BYTES * WPN_H2_KINDS + CAM_GRENADE_BYTES)
+static uint16_t cam_flags_of(const uint8_t *s) {   /* u16 little endian, read by bytes */
+    return (uint16_t)(s[CAM_FLAGS_AT] | (s[CAM_FLAGS_AT + 1u] << 8));
+}
+static uint32_t cam_extra_bytes(uint16_t flags) {
+    if (flags & WPN_H2_CAM_EXTRA)
+        return CAM_EXTRA_BYTES;
+    return 0;
+}
 static int cam_check(const uint8_t *s, uint32_t bytes, unsigned projectiles) {
     uint16_t rows, first, count;
     dce_memcpy(&rows, s + 8, 2); dce_memcpy(&first, s + 10, 2); dce_memcpy(&count, s + 12, 2);
-    const uint32_t fire = CAM_HEAD + (uint32_t)sizeof(wpn_h2_cam_t) * rows, hit = fire + 4u * WPN_H2_KINDS, end = hit + (uint32_t)WPN_DAMAGE_SLOTS * count;
+    const uint16_t flags = cam_flags_of(s);
+    const uint32_t fire = CAM_HEAD + (uint32_t)sizeof(wpn_h2_cam_t) * rows;
+    const uint32_t hit = fire + 4u * WPN_H2_KINDS + cam_extra_bytes(flags);
+    const uint32_t end = hit + (uint32_t)WPN_DAMAGE_SLOTS * count;
+    if (flags & ~WPN_H2_CAM_EXTRA) return 0;
     if (((end + 3u) & ~3u) != bytes || (unsigned)first + count > projectiles || rows >= 0xFF) return 0;
     for (unsigned i = 0; i < rows; i++) {
         wpn_h2_cam_t r;
@@ -927,17 +943,50 @@ static unsigned cam_rows(void) {
     dce_memcpy(&rows, (const uint8_t *)table.h2_cam + 8, 2);
     return rows;
 }
+static uint16_t cam_flags(void) {
+    return cam_flags_of((const uint8_t *)table.h2_cam);
+}
+static uint32_t cam_fire_at(void) {
+    return CAM_HEAD + (uint32_t)sizeof(wpn_h2_cam_t) * cam_rows();
+}
+/* the holder and grenade table (cam_check: there when the flag is) */
+static uint32_t cam_extra_at(void) {
+    return cam_fire_at() + 4u * WPN_H2_KINDS;
+}
+static int cam_extra_loaded(void) {
+    return weapon_h2_cam_loaded() && (cam_flags() & WPN_H2_CAM_EXTRA);
+}
+static unsigned cam_holder(unsigned kind, unsigned which) {
+    if (!cam_extra_loaded() || kind < WPN_CE_TYPES || kind >= WPN_TYPES) return WPN_H2_CAM_NONE;
+    const uint32_t at = cam_extra_at() + CAM_HOLDER_BYTES * (kind - WPN_CE_TYPES) + which;
+    return ((const uint8_t *)table.h2_cam)[at];
+}
+unsigned weapon_h2_cam_melee(const wpn_melee_t *melee) {
+    if (!table.loaded || melee < table.melee || melee >= table.melee + WPN_TYPES)
+        return WPN_H2_CAM_NONE;
+    return cam_holder((unsigned)(melee - table.melee), 0u);
+}
+unsigned weapon_h2_cam_overheat(unsigned kind) {
+    return cam_holder(kind, 1u);
+}
+/* below, with the grenade blasts */
+static unsigned cam_grenade(unsigned projectile, unsigned slot);
 unsigned weapon_h2_cam_fire(unsigned kind, unsigned trigger, unsigned effect) {
     if (!weapon_h2_cam_loaded() || kind < WPN_CE_TYPES || kind >= WPN_TYPES || trigger > 1 || effect > 1) return WPN_H2_CAM_NONE;
-    return ((const uint8_t *)table.h2_cam)[CAM_HEAD + (uint32_t)sizeof(wpn_h2_cam_t) * cam_rows() + 4u * (kind - WPN_CE_TYPES) + 2u * trigger + effect];
+    const uint32_t at = cam_fire_at() + 4u * (kind - WPN_CE_TYPES) + 2u * trigger + effect;
+    return ((const uint8_t *)table.h2_cam)[at];
 }
 unsigned weapon_h2_cam_hit(const wpn_projectile_def_t *projectile, unsigned slot) {
     if (!weapon_h2_cam_loaded() || slot >= WPN_DAMAGE_SLOTS || !projectile || projectile < table.projectiles || projectile >= table.projectiles + table.projectile_count) return WPN_H2_CAM_NONE;
     const unsigned index = (unsigned)(projectile - table.projectiles);
+    const unsigned grenade = cam_grenade(index, slot);
+    if (grenade != WPN_H2_CAM_NONE) return grenade;
     uint16_t head[2];
     dce_memcpy(head, (const uint8_t *)table.h2_cam + 10, 4);   /* first projectile, projectiles */
     if (index < head[0] || index - head[0] >= head[1]) return WPN_H2_CAM_NONE;
-    return ((const uint8_t *)table.h2_cam)[CAM_HEAD + (uint32_t)sizeof(wpn_h2_cam_t) * cam_rows() + 4u * WPN_H2_KINDS + (uint32_t)WPN_DAMAGE_SLOTS * (index - head[0]) + slot];
+    const uint32_t hit = cam_extra_at() + cam_extra_bytes(cam_flags());
+    const uint32_t at = hit + (uint32_t)WPN_DAMAGE_SLOTS * (index - head[0]) + slot;
+    return ((const uint8_t *)table.h2_cam)[at];
 }
 const wpn_h2_lunge_t *weapon_h2_lunge(unsigned kind) {   /* #583 */
     return table.loaded && table.h2_lunge_kind != 0xFFu && kind == (unsigned)WPN_CE_TYPES + table.h2_lunge_kind ? &table.h2_lunge : NULL;
@@ -981,6 +1030,20 @@ const wpn_h2_rumble_t *weapon_h2_rumble_row(unsigned row) {
  * records' shield and body multipliers. The damage records can be shared with another projectile; only grenades are thrown on an arena, so the multipliers are set for the arena's length. */
 static struct { int on; float area[2][3], attached[2][3]; uint8_t rec_area[2], rec_attached[2]; float mod[2][2][2]; } blast_ce;   /* [type][area / stuck][shield / body] */
 static void blast_forget(void) { dce_memset(&blast_ce, 0, sizeof blast_ce); }
+/* A grenade's blast or stuck blast while the arena's Halo 2 grenade damage is on: its row in the
+ * holder and grenade table (two per grenade type: the blast, the stuck blast) */
+static unsigned cam_grenade(unsigned projectile, unsigned slot) {
+    if (!blast_ce.on || !cam_extra_loaded()) return WPN_H2_CAM_NONE;
+    if (slot != WPN_DAMAGE_AREA && slot != WPN_DAMAGE_ATTACHED) return WPN_H2_CAM_NONE;
+    for (unsigned t = 0; t < 2; t++) {
+        const wpn_grenade_def_t *gd = weapon_grenade(t);
+        if (!gd || gd->projectile_def != projectile) continue;
+        const unsigned stuck = slot == WPN_DAMAGE_ATTACHED;
+        const uint32_t at = cam_extra_at() + CAM_HOLDER_BYTES * WPN_H2_KINDS + 2u * t + stuck;
+        return ((const uint8_t *)table.h2_cam)[at];
+    }
+    return WPN_H2_CAM_NONE;
+}
 void weapon_h2_arena_damage(int on) {
     if (!table.loaded) return;
     on = on && table.h2_blasts.frag.damage_hi > 0.0f;

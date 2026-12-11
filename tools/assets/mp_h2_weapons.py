@@ -307,7 +307,8 @@ def _gun_parts(base, g, gun, h2, tags):
                 row=struct.pack(H2_ROW, FIRE_MODES[mode], burst if mode == "burst" else 0, recovery, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item,
                 # base.projectiles has moved past this record
                 cam=dict(fire=[_fire_cam(gun, 0)],
-                         proj=[(base.projectiles - 1, _cam_slots(bar, False))]),
+                         proj=[(base.projectiles - 1, _cam_slots(bar, False))],
+                         **_holder_cams(gun)),
                 rumble=dict(fire=[_fire_rumble(gun, 0)],
                             proj=[(base.projectiles - 1, _rumble_slots(bar, False))]))
 
@@ -475,12 +476,15 @@ def _template_parts(base, g, gun, h2, tags):
     return dict(weapon=bytes(wp.buf), melee=struct.pack(ew.MELEE, *mel), trigger=b"".join(trig), projectile=b"".join(proj), damage=b"".join(dmg), projdmg=b"".join(projdmg),
                 spatter_link=b"".join(links), sound_trigger=b"".join(snd_trig), sound_projectile=b"".join(snd_proj),
                 row=struct.pack(H2_ROW, FIRE_MODES["melee" if melee_only else "auto"], 0, 0, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item,
-                cam=dict(fire=cam_fire, proj=cam_proj),
+                cam=dict(fire=cam_fire, proj=cam_proj, **_holder_cams(gun)),
                 rumble=dict(fire=rumble_fire, proj=rumble_proj))
 
 
 CAM_HEAD, CAM_ROW, CAM_NONE, CAM_CURVES = "<4sI4H", "<9f2B2x", 0xFF, 6   # #582 weapon.h wpn_h2_cam_t; rumble_fire.h RF_CURVE_* 0..5
-CAM_MAX = 704   # weapon.h WPN_H2_CAM_BYTES: the game's room (632 B a host, 680 B with the Banshee)
+CAM_MAX = 960   # weapon.h WPN_H2_CAM_BYTES: the game's room
+CAM_EXTRA = 1   # weapon.h WPN_H2_CAM_EXTRA: the header flag for the holder and grenade table
+CAM_HOLDER = ("melee", "overheat")   # per kind, in this order (weapon.h)
+CAM_GRENADES = ("frag", None, "plasma", "plasma_attached")   # area and stuck, per grenade type
 SCOPE_MAX = 5056   # weapon.h WPN_H2_SCOPE_BYTES: the game's room for the zoom pictures
 
 
@@ -542,9 +546,65 @@ def _fire_rumble(gun, t):
     return ((bar or {}).get("firing_rumble") or [])[:2]
 
 
-def cam_section(parts, first, count):
-    """#582 the camera section (weapon.h wpn_h2_cam_t): one row per distinct camera that moves the view, the firing rows of each kind's two triggers (two firing effects each), the hit row of each
-    Halo 2 projectile record (from `first`, `count` of them) per damage slot"""
+def _holder_cams(gun):
+    """The cameras a gun plays on its holder: its first melee swing's on the one it hits, its
+    overheated effect's on the one holding it (None: the tag has none)"""
+    melee = (gun or {}).get("melee_effect")
+    return dict(melee=melee["camera"] if melee else None,
+                overheat=(gun or {}).get("overheat_camera"))
+
+
+def _grenade_cams(h2):
+    """The grenade blasts' cameras in CAM_GRENADES order; all None for a map without a Halo 2
+    gun, as blasts_row"""
+    grenades = (h2 or {}).get("grenades")
+    if not grenades or not any(weapon_of(h2, g) is not None for g in guns.GUNS):
+        return [None] * len(CAM_GRENADES)
+    return [grenades[k]["camera"] if k else None for k in CAM_GRENADES]
+
+
+def pack_cam(rows, fire, extra, hit, first):
+    """The CAM1 section from its parts: rows (packed), the fire table, the holder and grenade
+    table (empty: none) and the hit table (u8 each), the first projectile the hit table covers"""
+    if len(rows) >= CAM_NONE:
+        raise ValueError("the camera section outgrew a byte index")
+    if len(hit) % 4:
+        raise ValueError("the camera hit table is not 4 slots a projectile")
+    body = b"".join(rows) + bytes(fire) + bytes(extra) + bytes(hit)
+    body += bytes(-len(body) % 4)
+    size = struct.calcsize(CAM_HEAD) + len(body)
+    if size > CAM_MAX:
+        raise ValueError(f"the camera section is {size} B, over the game's {CAM_MAX} B "
+                         "(weapon.h WPN_H2_CAM_BYTES)")
+    flags = CAM_EXTRA if extra else 0
+    return struct.pack(CAM_HEAD, b"CAM1", size, len(rows), first, len(hit) // 4, flags) + body
+
+
+def unpack_cam(section):
+    """CAM1 bytes -> (rows, fire table, holder and grenade table, hit table, first); the inverse
+    of pack_cam"""
+    magic, size, nrows, first, count, flags = struct.unpack_from(CAM_HEAD, section, 0)
+    if magic != b"CAM1" or size != len(section) or flags & ~CAM_EXTRA:
+        raise ValueError("not a CAM1 section of its own size")
+    at = struct.calcsize(CAM_HEAD)
+    width = struct.calcsize(CAM_ROW)
+    rows = [bytes(section[at + width * i:at + width * (i + 1)]) for i in range(nrows)]
+    at += width * nrows
+    fire = bytearray(section[at:at + 4 * len(guns.GUNS)])
+    at += len(fire)
+    extra_bytes = len(CAM_HOLDER) * len(guns.GUNS) + len(CAM_GRENADES) if flags else 0
+    extra = bytearray(section[at:at + extra_bytes])
+    at += extra_bytes
+    hit = bytearray(section[at:at + 4 * count])
+    return rows, fire, extra, hit, first
+
+
+def cam_section(parts, first, count, h2=None):
+    """The camera section (weapon.h wpn_h2_cam_t): one row per distinct camera that moves the
+    view; the firing rows of each kind's two triggers (two firing effects each); the holder
+    rows of each kind (melee, overheat) and the grenade blasts' rows (h2: the map's h2_weapon
+    dict); the hit row of each Halo 2 projectile record (from `first`, `count` of them) per
+    damage slot"""
     rows, index = [], {}
 
     def row(c):
@@ -570,13 +630,12 @@ def cam_section(parts, first, count):
         for proj, slots in cam.get("proj", []):
             for s, c in slots.items():
                 hit[4 * (proj - first) + s] = row(c)
-    assert len(rows) < CAM_NONE, "the camera section outgrew a byte index"
-    body = b"".join(rows) + bytes(fire) + bytes(hit)
-    body += b"\0" * (-len(body) % 4)
-    size = struct.calcsize(CAM_HEAD) + len(body)
-    if size > CAM_MAX:
-        raise ValueError(f"the camera section is {size} B, over the game's {CAM_MAX} B (weapon.h WPN_H2_CAM_BYTES)")
-    return struct.pack(CAM_HEAD, b"CAM1", size, len(rows), first, count, 0) + body
+    extra = bytearray()
+    for p in parts:
+        cam = p.get("cam") or {}
+        extra += bytes(row(cam.get(k)) for k in CAM_HOLDER)
+    extra += bytes(row(c) for c in _grenade_cams(h2))
+    return pack_cam(rows, fire, extra, hit, first)
 
 
 RMB_HEAD, RMB_ROW = "<4sI4H", "<4B2H4Bf"   # weapon.h wpn_h2_rumble_t
@@ -778,7 +837,7 @@ def build(data, h2=None, tags=None, scopes=None):
     first, count = h["projectile_count"], base.projectiles - h["projectile_count"]
     return (struct.pack(HEADER, *[h2h[name] for name in HEADER_NAMES]) + b"".join(nb[name] for name in BLOCKS) + cat("row") + vitals_row(h2) + blasts_row(h2)
             + (scopes if scopes is not None else h2_scopes.empty_section(n))
-            + cam_section(parts, first, count)
+            + cam_section(parts, first, count, h2)
             + lunge_section(h2) + rumble_section(parts, first, count))
 
 

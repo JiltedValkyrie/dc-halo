@@ -824,17 +824,10 @@ def split_tail(tail, kinds):
 
 def _extend_cam(section, first_new, rows_by_proj):
     """CAM1 with the hit table extended over the appended projectiles (first_new on)"""
-    head = struct.calcsize(mh.CAM_HEAD)
-    width = struct.calcsize(mh.CAM_ROW)
-    _magic, _size, nrows, first, count, _pad = struct.unpack_from(mh.CAM_HEAD, section, 0)
-    if first + count != first_new:
-        raise ValueError(f"CAM1 covers projectiles {first}..{first + count}, "
+    rows, fire, extra, hit, first = mh.unpack_cam(section)
+    if first + len(hit) // 4 != first_new:
+        raise ValueError(f"CAM1 covers projectiles {first}..{first + len(hit) // 4}, "
                          f"not up to {first_new}")
-    rows = [section[head + width * i:head + width * (i + 1)] for i in range(nrows)]
-    at = head + width * nrows
-    fire_bytes = 4 * len(guns.GUNS)
-    fire = section[at:at + fire_bytes]
-    hit = bytearray(section[at + fire_bytes:at + fire_bytes + 4 * count])
     for slots in rows_by_proj:
         cell = bytearray([mh.CAM_NONE] * 4)
         for slot, packed in slots.items():
@@ -842,15 +835,7 @@ def _extend_cam(section, first_new, rows_by_proj):
                 rows.append(packed)
             cell[slot] = rows.index(packed)
         hit += cell
-    if len(rows) >= mh.CAM_NONE:
-        raise ValueError("the camera section outgrew a byte index")
-    body = b"".join(rows) + bytes(fire) + bytes(hit)
-    body += bytes(-len(body) % 4)
-    size = head + len(body)
-    if size > mh.CAM_MAX:
-        raise ValueError(f"CAM1 is {size} B with the imported rows, over {mh.CAM_MAX} B "
-                         "(weapon.h WPN_H2_CAM_BYTES)")
-    return struct.pack(mh.CAM_HEAD, b"CAM1", size, len(rows), first, len(hit) // 4, 0) + body
+    return mh.pack_cam(rows, fire, extra, hit, first)
 
 
 def _extend_rumble(section, first_new, rows_by_proj):

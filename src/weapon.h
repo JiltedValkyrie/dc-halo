@@ -525,11 +525,17 @@ unsigned weapon_h2_scope_layers(unsigned kind);
 /* 4 B aligned; NULL past the last */
 const wpn_scope_layer_t *weapon_h2_scope_layer(unsigned kind, unsigned i);
 /* #582 The Halo 2 guns' camera impulse and shake (the section after the zoom pictures, tools/assets/mp_h2_weapons.py cam_section): u32 'CAM1', u32 bytes, u16 rows,
- * u16 first projectile, u16 projectiles, u16 pad, then `rows` wpn_h2_cam_t, then per kind (WPN_H2_KINDS), trigger (2) and firing effect (2) the row its firing damage
+ * u16 first projectile, u16 projectiles, u16 flags (WPN_H2_CAM_EXTRA), then `rows` wpn_h2_cam_t,
+ * then per kind (WPN_H2_KINDS), trigger (2) and firing effect (2) the row its firing damage
  * effect plays on the shooter (a barrel with two firing effects takes them in turn, weapons.cpp:3117-3143; one: the second 0xFF), then per projectile record from the first one and damage slot (WPN_DAMAGE_SLOTS) the row a hit or blast of it plays on the player (0xFF: none). One row
  * per distinct damage effect: impulse (seconds, rotation in radians, push back and jitter in wu) and shake (seconds, translation in wu, rotation in radians), the
  * reach of a blast's shake (wu) and the curves (rumble_fire.h RF_CURVE_*). Checked whole at load; a section that does not check out is dropped (no camera). */
-#define WPN_H2_CAM_BYTES 704    /* largest section: 632 B a host, 680 B with the Banshee */
+/* With WPN_H2_CAM_EXTRA the fire table is followed by the holder and grenade table: per kind
+ * the row its melee blow plays on the player it hits and the row its overheated effect plays on
+ * its holder, then the grenade blasts (frag, frag stuck, plasma, plasma stuck), then the hit
+ * table. */
+#define WPN_H2_CAM_BYTES 960    /* largest section: 908 B with the Banshee */
+#define WPN_H2_CAM_EXTRA 1u     /* header flag: the holder and grenade table is there */
 typedef struct {
     float impulse_seconds, impulse_rotation, pushback, jitter_lo, jitter_hi, shake_seconds, shake_translation, shake_rotation, radius;
     uint8_t fade, falloff, pad[2];
@@ -539,6 +545,10 @@ _Static_assert(sizeof(wpn_h2_cam_t) == 40, "weapons.bin camera row");
 unsigned weapon_h2_cam_fire(unsigned kind, unsigned trigger, unsigned effect);        /* the row of a kind's trigger and firing effect (0, 1); WPN_H2_CAM_NONE: none (a Halo CE kind, no section, no effect) */
 unsigned weapon_h2_cam_hit(const wpn_projectile_def_t *projectile, unsigned slot);     /* the row of a projectile record (weapon_projectile_tables) and WPN_DAMAGE_* slot */
 const wpn_h2_cam_t *weapon_h2_cam_row(unsigned row);                                   /* NULL: WPN_H2_CAM_NONE or past the rows */
+/* the row a Halo 2 kind's melee blow plays on the player it hits */
+unsigned weapon_h2_cam_melee(const wpn_melee_t *melee);
+/* the row a kind's overheated effect plays on its holder */
+unsigned weapon_h2_cam_overheat(unsigned kind);
 int weapon_h2_cam_loaded(void);   /* 1: the section is there (a Halo 2 kind's firing kick is its own, not the stand-in Halo CE gun's) */
 /* #583 The Halo 2 energy sword lunge (the section after the camera, tools/assets/mp_h2_weapons.py lunge_section): u32 'LNG1', u32 bytes, then per kind (WPN_H2_KINDS)
  * the weapon tag's autoaim angle (+0x208) and range (+0x20C), magnetism angle and range (+0x210, +0x214), the melee ray length (+0x1B8) and the lunge strike's damage
