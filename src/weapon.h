@@ -501,6 +501,19 @@ typedef struct { float damage_min, damage_lo, damage_hi, shield_mult, body_mult;
 typedef struct { wpn_h2_blast_t frag, plasma, plasma_stuck; } wpn_h2_blasts_t;
 _Static_assert(sizeof(wpn_h2_blasts_t) == 60, "weapons.bin Halo 2 blast row");
 void weapon_h2_arena_damage(int on);
+/* #581 The Halo 2 guns' zoom pictures (the weapons.bin trailer's last part, tools/assets/h2_scopes.py writes it): per kind a list of layers, each one colour,
+ * drawn in order. A layer is wpn_scope_layer_t, then for WPN_SCOPE_MASK u16 strips, u16 pad, the strips' lengths (u16, padded to 4 B) and count vertices i16 x, y
+ * (the top left quarter of the screen in 1 / WPN_SCOPE_MASK_UNIT of its width and height, drawn four times mirrored across the centre lines); for
+ * WPN_SCOPE_PIECE count rectangles i16 x0, y0, x1, y1 (quarter pixels from the screen's centre at 640 x 480). zoom: bit 0 shown at the first zoom level,
+ * bit 1 at the second. Checked whole at load; a section that does not check out is dropped (no scope, the file still loads). */
+enum { WPN_SCOPE_MASK, WPN_SCOPE_PIECE };
+#define WPN_SCOPE_MASK_UNIT 8192
+#define WPN_SCOPE_PIECE_UNIT 4
+#define WPN_H2_SCOPE_BYTES 6144   /* the section's largest size (the bake writes about 5 KB) */
+typedef struct { uint8_t kind, zoom; uint16_t count; uint32_t argb; } wpn_scope_layer_t;
+_Static_assert(sizeof(wpn_scope_layer_t) == 8, "weapons.bin scope layer");
+unsigned weapon_h2_scope_layers(unsigned kind);   /* the layers of a kind (0: none, or a campaign kind) */
+const wpn_scope_layer_t *weapon_h2_scope_layer(unsigned kind, unsigned i);   /* 4 B aligned; NULL past the last */
 #endif
 
 #if WPN_H2_KINDS

@@ -275,8 +275,8 @@ def _gun_parts(base, g, gun, h2, tags):
         wp.set(W_SOUNDS + i, tags.get("fp_sounds", {}).get(i, NONE))
     wp.set(W_MELEE_DAMAGE, NONE); wp.set(W_MODEL, tags.get("model_tag", NONE)); wp.set(W_ZOOM_LEVELS, 0); wp.set(W_CHAMBER, 0)
     for i in range(62, 67):
-    _zoom(wp, gun, pistol)
         wp.set(i, 0.0 if i in (62, 63) else NONE)
+    _zoom(wp, gun, pistol)
     mel = list(struct.unpack(ew.MELEE, base.pistol_melee))   # the pistol's blow and response; the swing is the Halo 2 gun's: its sound, its clip length, its key frame
     mel[1] = tags.get("melee_sound", NONE)
     _melee_blow(mel, gun)
@@ -428,9 +428,9 @@ def _template_parts(base, g, gun, h2, tags):
                 row=struct.pack(H2_ROW, FIRE_MODES["melee" if melee_only else "auto"], 0, 0, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item)
 
 
-def build(data, h2=None, tags=None):
+def build(data, h2=None, tags=None, scopes=None):
     """The weapons.bin `data` with the Halo 2 kinds added, one per gun of mp_h2_guns.GUNS in table order. h2: the map's h2_weapon JSON (dict) or None; tags: the baked tag ids and
-    clip lengths of each gun ({gun key: dict}, or one flat dict for the first gun)."""
+    clip lengths of each gun ({gun key: dict}, or one flat dict for the first gun); scopes: the zoom pictures' section (h2_scopes.build), None: the empty section."""
     h = read_header(data)
     b = split(data, h)
     base = _Base(data, h, b)
@@ -481,7 +481,9 @@ def build(data, h2=None, tags=None):
         h2h[name + "_off"] = at
         at += len(nb[name])
     h2h["h2_off"] = at
-    return struct.pack(HEADER, *[h2h[name] for name in HEADER_NAMES]) + b"".join(nb[name] for name in BLOCKS) + cat("row") + vitals_row(h2) + blasts_row(h2)
+    import h2_scopes   # #581: the zoom pictures end the file
+    return (struct.pack(HEADER, *[h2h[name] for name in HEADER_NAMES]) + b"".join(nb[name] for name in BLOCKS) + cat("row") + vitals_row(h2) + blasts_row(h2)
+            + (scopes if scopes is not None else h2_scopes.empty_section(n)))
 
 
 WEAPON_H = Path(__file__).resolve().parents[2] / "src" / "weapon.h"
@@ -515,7 +517,12 @@ def apply(host, weapons_bin, hosted):
     for other in found[1:]:
         if (other["weapons"], other["spartan"], other["grenades"]) != (found[0]["weapons"], found[0]["spartan"], found[0]["grenades"]):
             raise ValueError(f"{host}: the hosted Halo 2 maps {hosted} do not agree on the guns")
-    out = build(data, found[0] if found else None, tags_for(host))
+    scopes = None
+    if found:   # #581: the zoom pictures of the first hosted map (the hosted maps agree on the guns)
+        import h2_scopes
+        with h2map.H2Map(h2map.find_map(found[0]["map"] + ".map")) as m:
+            scopes = h2_scopes.build(m, [g["key"] for g in guns.GUNS])[0]
+    out = build(data, found[0] if found else None, tags_for(host), scopes)
     path.write_bytes(out)
     return len(out)
 

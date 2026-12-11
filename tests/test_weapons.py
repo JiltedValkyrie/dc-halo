@@ -105,7 +105,7 @@ class Bin:
         # a multiplayer host's file (header h2_off, the u32 after percep_off): the Halo 2 kinds follow the eight, then the vehicle weapons; the trailer after the
         # perception rows is one wpn_h2_t (12 B) a kind, the vitals row and the blast row (src/weapon.h wpn_h2_vitals_t, wpn_h2_blasts_t)
         self.h2_off = h[52] | h[53] << 16 if version >= 14 else 0
-        nh2 = (len(d) - self.h2_off - H2_VITALS - H2_BLASTS) // H2_ROW if self.h2_off else 0
+        nh2 = nw - 8 - nvw if self.h2_off else 0   # (#581: the scope section after the blast row has its own size, so the kinds are counted from the header)
         self.weapons, self.h2_weapons, self.vehicle_weapons = every[:8], every[8:8 + nh2], every[8 + nh2:]   # v6: the vehicle weapons follow the kinds
         assert nvw == nw - 8 - nh2
         self.triggers = [d[to + 192 * i: to + 192 * (i + 1)] for i in range(nt)]
@@ -156,6 +156,10 @@ class Bin:
         if self.h2_off:   # the Halo 2 trailer ends the file
             assert self.h2_off == self.end
             self.end = self.h2_off + H2_ROW * nh2 + H2_VITALS + H2_BLASTS
+            if len(d) > self.end:   # #581: the Halo 2 scopes (tools/assets/h2_scopes.py section); a file baked before them ends here
+                magic, size = d[self.end:self.end + 4], struct.unpack_from("<I", d, self.end + 4)[0]
+                assert magic == b"SCP1" and size % 4 == 0
+                self.end += size
         self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
     def trigger(self, weapon, index=0):

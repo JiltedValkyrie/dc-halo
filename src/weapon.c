@@ -152,7 +152,9 @@ static struct {
 #if WPN_H2_KINDS
     wpn_h2_t h2[WPN_H2_KINDS];                       /* the Halo 2 kinds' rows (the trailer) */
     wpn_h2_vitals_t h2_vitals;                       /* the arena's player values (the trailer's row after the kinds) */
-    wpn_h2_blasts_t h2_blasts;                       /* the arena's grenade blasts (the trailer's last row) */
+    wpn_h2_blasts_t h2_blasts;                       /* the arena's grenade blasts (the trailer's row after the vitals) */
+    uint32_t h2_scope[WPN_H2_SCOPE_BYTES / 4];       /* #581 the zoom pictures' section as the file has it (h2_scope_bytes 0: none) */
+    uint32_t h2_scope_bytes;
 #endif
     int loaded;
     int tracers;   /* #172: 1 when the file carries the tracer cadence byte (v17); a stale v16 file reads 0 there = a tracer every round, so the tracers stay off */
@@ -257,6 +259,72 @@ static int finite_bits(const void *p, unsigned count) {
  * stays. Version 10 is read without the spatter blocks (version 11 reads them): the v10 header is the first 144 bytes of the v11 one. */
 #if WPN_H2_KINDS
 static void blast_forget(void);
+
+/* #581: the zoom pictures' section (weapon.h, tools/assets/h2_scopes.py), checked whole: every offset 4 B aligned and inside, every count and coordinate in range.
+ * A mask vertex lies in the top left quarter (a little past the screen's edge is allowed: the bake's outlines close just outside it). */
+static int scope_check(const uint8_t *s, uint32_t bytes) {
+    uint16_t kinds;
+    memcpy(&kinds, s + 8, 2);
+    if (kinds != WPN_H2_KINDS || 12u + 4u * kinds > bytes) return 0;
+    for (unsigned k = 0; k < kinds; k++) {
+        uint32_t lo;
+        memcpy(&lo, s + 12 + 4 * k, 4);
+        if (!lo) continue;
+        if (lo % 4 || lo > bytes - 4) return 0;
+        uint16_t n;
+        memcpy(&n, s + lo, 2);
+        if (4u * n > bytes - lo - 4) return 0;
+        for (unsigned i = 0; i < n; i++) {
+            uint32_t at;
+            memcpy(&at, s + lo + 4 + 4 * i, 4);
+            if (at % 4 || at < 12 || at > bytes - sizeof(wpn_scope_layer_t)) return 0;
+            wpn_scope_layer_t L;
+            memcpy(&L, s + at, sizeof(L));
+            const uint32_t q = at + (uint32_t)sizeof(L);
+            if (L.zoom == 0 || L.zoom > 3 || !L.count) return 0;
+            if (L.kind == WPN_SCOPE_MASK) {
+                uint16_t strips;
+                if (q > bytes - 4) return 0;
+                memcpy(&strips, s + q, 2);
+                const uint32_t lens = q + 4, verts = lens + ((2u * strips + 3u) & ~3u);
+                if (!strips || verts > bytes || 4u * L.count > bytes - verts) return 0;
+                uint32_t sum = 0;
+                for (unsigned j = 0; j < strips; j++) {
+                    uint16_t len;
+                    memcpy(&len, s + lens + 2 * j, 2);
+                    if (len < 3) return 0;
+                    sum += len;
+                }
+                if (sum != L.count) return 0;
+                for (unsigned j = 0; j < L.count; j++) {
+                    int16_t xy[2];
+                    memcpy(xy, s + verts + 4 * j, 4);
+                    if (xy[0] < -WPN_SCOPE_MASK_UNIT / 8 || xy[1] < -WPN_SCOPE_MASK_UNIT / 8 || xy[0] > WPN_SCOPE_MASK_UNIT / 2 || xy[1] > WPN_SCOPE_MASK_UNIT / 2) return 0;
+                }
+            } else if (L.kind == WPN_SCOPE_PIECE) {
+                if (8u * L.count > bytes - q) return 0;
+                for (unsigned j = 0; j < L.count; j++) {
+                    int16_t r[4];
+                    memcpy(r, s + q + 8 * j, 8);
+                    if (r[0] >= r[2] || r[1] >= r[3] || r[0] < -320 * WPN_SCOPE_PIECE_UNIT || r[2] > 320 * WPN_SCOPE_PIECE_UNIT ||
+                        r[1] < -240 * WPN_SCOPE_PIECE_UNIT || r[3] > 240 * WPN_SCOPE_PIECE_UNIT) return 0;
+                }
+            } else return 0;
+        }
+    }
+    return 1;
+}
+static void scope_load(const uint8_t *s, uint32_t bytes) {
+    table.h2_scope_bytes = 0;
+    if (!bytes) { printf("SCOPES: weapons.bin has no zoom pictures (baked before them): Halo CE scopes\n"); return; }
+    if (bytes > sizeof(table.h2_scope)) { printf("SCOPES: section of %u B over the %u B room: no Halo 2 scope\n", (unsigned)bytes, (unsigned)sizeof(table.h2_scope)); return; }
+    memcpy(table.h2_scope, s, bytes);   /* checked in place: the file buffer may not be 4 B aligned */
+    if (!scope_check((const uint8_t *)table.h2_scope, bytes)) { printf("SCOPES: section does not check out: no Halo 2 scope\n"); return; }
+    table.h2_scope_bytes = bytes;
+    unsigned guns = 0;
+    for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++) guns += weapon_h2_scope_layers(k) != 0;
+    printf("SCOPES: %u Halo 2 zoom pictures, %u B\n", guns, (unsigned)bytes);
+}
 #endif
 int weapon_defs_load(const void *data, uint32_t size) {
     header_t h;
@@ -306,6 +374,13 @@ int weapon_defs_load(const void *data, uint32_t size) {
 #if WPN_H2_KINDS
     if (!percep || h.h2_off != expected) return -1;   /* the multiplayer ELF's file carries the Halo 2 rows last */
     expected += (uint32_t)(sizeof(wpn_h2_t) * WPN_H2_KINDS + sizeof(wpn_h2_vitals_t) + sizeof(wpn_h2_blasts_t));
+    uint32_t scope_at = expected, scope_bytes = 0;   /* #581: the zoom pictures' section ends the file, its size in its own header (a file baked before it: none) */
+    if (size != expected) {
+        if (size < expected + 12 || memcmp((const uint8_t *)data + expected, "SCP1", 4)) return -1;
+        memcpy(&scope_bytes, (const uint8_t *)data + expected + 4, 4);
+        if (scope_bytes < 12 || scope_bytes % 4 || scope_bytes > size - expected) return -1;
+        expected += scope_bytes;
+    }
 #endif
     if (expected != size) return -1;
     const uint8_t *p = data;
@@ -457,6 +532,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memcpy(&table.h2_blasts, p + h.h2_off + sizeof(wpn_h2_t) * WPN_H2_KINDS + sizeof(wpn_h2_vitals_t), sizeof(table.h2_blasts));
     if (!finite_bits(&table.h2_blasts, 15)) return -1;
     if (!finite_bits(&table.h2_vitals, 6) || table.h2_vitals.body_recharge_per_tick < 0.0f || table.h2_vitals.body_stun_seconds < 0.0f || table.h2_vitals.max_body < 0.0f || table.h2_vitals.max_shield < 0.0f || table.h2_vitals.shield_recharge_per_tick < 0.0f || table.h2_vitals.shield_stun_seconds < 0.0f) return -1;
+    scope_load(p + scope_at, scope_bytes);
 #endif
     memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * h.weapon_count);
     memcpy(table.triggers, p + h.trigger_off, sizeof(wpn_trigger_def_t) * h.trigger_count);
@@ -561,6 +637,26 @@ const wpn_h2_t *weapon_h2(unsigned kind) {
     return table.loaded && kind >= WPN_CE_TYPES && kind < WPN_TYPES ? &table.h2[kind - WPN_CE_TYPES] : NULL;
 }
 const wpn_h2_vitals_t *weapon_h2_vitals(void) { return table.loaded ? &table.h2_vitals : NULL; }
+
+unsigned weapon_h2_scope_layers(unsigned kind) {
+    if (!table.h2_scope_bytes || kind < WPN_CE_TYPES || kind >= WPN_TYPES) return 0;
+    const uint8_t *s = (const uint8_t *)table.h2_scope;
+    uint32_t lo;
+    memcpy(&lo, s + 12 + 4 * (kind - WPN_CE_TYPES), 4);
+    if (!lo) return 0;
+    uint16_t n;
+    memcpy(&n, s + lo, 2);
+    return n;
+}
+
+const wpn_scope_layer_t *weapon_h2_scope_layer(unsigned kind, unsigned i) {
+    if (i >= weapon_h2_scope_layers(kind)) return NULL;
+    const uint8_t *s = (const uint8_t *)table.h2_scope;
+    uint32_t lo, at;
+    memcpy(&lo, s + 12 + 4 * (kind - WPN_CE_TYPES), 4);
+    memcpy(&at, s + lo + 4 + 4 * i, 4);
+    return (const wpn_scope_layer_t *)(s + at);   /* at is 4 B aligned (scope_check), the section a uint32_t array */
+}
 
 /* The Halo CE records a Halo 2 arena's grenade blasts replace, kept to put them back: per grenade type the projectile's area (and for the plasma grenade attached) damages, and the damage
  * records' shield and body multipliers. The damage records can be shared with another projectile; only grenades are thrown on an arena, so the multipliers are set for the arena's length. */
