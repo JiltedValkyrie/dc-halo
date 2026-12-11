@@ -58,7 +58,7 @@ Remaining unproven items from MP percent log and basis:
 | ID | Area | Status | Date |
 |---|---|---|---|
 | FA1 | Campaign | v1.00: all 10 levels beaten start to finish; closed beta b47 | 2026-12-09 |
-| FA2 | Multiplayer | MP 0.80: all maps and modes played, online host/join + live list proven; Halo 2 arena content coded, first boot in b49 | 2026-12-10 |
+| FA2 | Multiplayer | MP 0.80: all maps and modes played, online host/join + live list proven; Halo 2 arena content coded, first boot in v1.00 b1 (MP 0.80) | 2026-12-10 |
 | FA3 | Performance and resources | SH4ZAM + KOSMOS Maths store-queue paths active; per-build RAM/VRAM audits | 2026-12-09 |
 | FA4 | Cutscenes | all scenes wired and completable; cutscene parity tracked in cutscene parity table | 2026-12-09 |
 | FA5 | Audio | per-map audio budgets and subtitle/voice support active | 2026-12-09 |
