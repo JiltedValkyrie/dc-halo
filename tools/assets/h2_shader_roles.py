@@ -1,19 +1,30 @@
 #!/usr/bin/env python3
-"""Which bitmap of a Halo 2 shader is its base (diffuse) map, and how it blends: the per-template role table H2b P3 needs.
+"""Which bitmap of a Halo 2 shader is its base (diffuse) map, and how it blends.
 
-Halo: DCE DEPARTURE, no OpenCE counterpart. A cache-built Halo 2 `shad` keeps its template (`stem` tag: tex_bump, one_alpha_env, ...) and the bitmaps
-of its postprocess definition in the template's parameter order, but not the parameter NAMES (h2map.H2Map.shader_bitmaps). So the base map is found
-by the template and a position. Every row below was read off the four of her multiplayer maps (Lockout, Midship, Ivory Tower, Zanzibar): in each,
-the bitmap at `base` is the one named like the shader or its `_dif` / `_diffuse` (or, for the lights, the illumination map). CONFIRMED by name
-agreement on 26 templates over 4 maps; the DIRECTION of the bitmaps (position = role) of a template not listed here is a guess and `role()` says so.
-Template -> (base index, kind, two_sided, note). kind: convert_bsp.py material kinds (0 opaque, 1 alpha blend, 2 additive, 3 alpha test)."""
+DEPARTURE: no OpenCE counterpart. A cache-built Halo 2 `shad` keeps its template (`stem` tag:
+tex_bump, one_alpha_env, ...) and the bitmaps of its postprocess definition in the template's
+parameter order, but not the parameter names (h2map.H2Map.shader_bitmaps). So the base map is
+found by template and position. In every row below, the bitmap at `base` is the one named like
+the shader or its `_dif` / `_diffuse` (for the lights, the illumination map). CONFIRMED by name
+agreement on 26 templates over 4 multiplayer maps (Lockout, Midship, Ivory Tower, Zanzibar).
+For a template not listed here the base position is a guess, and `role()` says so.
+
+Template -> (base index, kind, two_sided, note). kind: convert_bsp.py material kinds
+(0 opaque, 1 alpha blend, 2 additive, 3 alpha test).
+"""
 import struct
 
 BS = chr(92)
-OPAQUE, ALPHA, ADD, TEST = 0, 1, 2, 3
-# base: index into shader_bitmaps(); illum: index of the illumination map used as the base when the base is a flat colour (color_black)
-# alpha: index of the P8 bump whose cut-out (index 255) an alpha-test base without alpha takes (#163: zanzibar / cyclotron palm_frond_a and treefol are DXT1
-# with no punch-through; the leaf shape is only in the bump; CONFIRMED by the mask matching the leaf on both)
+OPAQUE = 0
+ALPHA = 1
+ADD = 2
+TEST = 3
+# base: index into shader_bitmaps().
+# illum: index of the illumination map used as the base when the base is a flat colour
+# (color_black).
+# alpha: index of the P8 bump whose cut-out (index 255) an alpha-test base without alpha takes.
+# Some leaf bases are DXT1 with no punch-through, so the leaf shape is only in the bump
+# (CONFIRMED: the mask matches the leaf).
 ROLES = {
     "tex_bump": dict(base=2),
     "tex_bump_illum": dict(base=1),
@@ -34,26 +45,43 @@ ROLES = {
     "tex_alpha_test": dict(base=0, kind=TEST, two_sided=True),
     "one_alpha_env": dict(base=2, kind=ALPHA, two_sided=True),
     "one_alpha_env_illum": dict(base=2, kind=ALPHA, two_sided=True),
-    "plasma_alpha": dict(base=2, kind=ADD, two_sided=True, premultiply=True),   # #528: the mask's picture is its alpha (its colour is near white): colour x alpha
+    # The mask's picture is its alpha (its colour is near white): colour x alpha.
+    "plasma_alpha": dict(base=2, kind=ADD, two_sided=True, premultiply=True),
     "sky_one_add_two_plus_two": dict(base=1, kind=ALPHA, two_sided=True),
     "two_alpha_clouds": dict(base=0, kind=ALPHA, two_sided=True),
     "overlay": dict(base=0, kind=ADD, two_sided=True),
-    "water_pool": dict(base=None, kind=ALPHA, two_sided=True),            # no texture yet: water needs the CE swat path (not P3)
+    # No texture yet: water needs the CE swat path.
+    "water_pool": dict(base=None, kind=ALPHA, two_sided=True),
     "water_edge_blend": dict(base=None, kind=ALPHA, two_sided=True),
-    "sky_two_alpha_clouds": dict(base=None, kind=ALPHA, two_sided=True),  # a sky dome: the host's CE sky draws instead
+    # A sky dome: the host's CE sky draws instead.
+    "sky_two_alpha_clouds": dict(base=None, kind=ALPHA, two_sided=True),
 }
-SKIP_PREFIX = ("default_", "color_", "flat_generic", "linear_corner_fade", "smooth", "noise", "alpha_")
+SKIP_PREFIX = (
+    "default_",
+    "color_",
+    "flat_generic",
+    "linear_corner_fade",
+    "smooth",
+    "noise",
+    "alpha_",
+)
 SKIP_SUFFIX = ("_bump", "_bmp", "_mask", "_specular", "_illum", "_ill")
 
 
 def template_name(mp, shader: str) -> str:
-    """The stem (template) name of a shad tag: the datum at +4 after the 'stem' group word (CONFIRMED on 4 maps)."""
+    """The stem (template) name of a shad tag.
+
+    It is the datum at +4 after the 'stem' group word (CONFIRMED on 4 maps).
+    """
     o = mp.tag_offset("shad", shader)
     return mp.ref_name(struct.unpack_from("<I", mp.m, o + 4)[0]).split(BS)[-1]
 
 
 def guess_base(names):
-    """The first bitmap that is not a stock texture, a bump, a mask or an illumination map; None when there is none."""
+    """Index of the first bitmap that is not a stock texture, bump, mask or illumination map.
+
+    None when there is none.
+    """
     for i, n in enumerate(names):
         s = n.split(BS)[-1].lower()
         if s and not s.startswith(SKIP_PREFIX) and not s.endswith(SKIP_SUFFIX):
@@ -62,19 +90,35 @@ def guess_base(names):
 
 
 IDENTITY_UV = (1.0, 1.0, 0.0, 0.0)
-MAP_BASE, MAP_DETAIL, MAP_BUMP = 0, 1, 2   # map type: low nibble of a bitmap transform remap
+# Map type: low nibble of a bitmap transform remap.
+MAP_BASE = 0
+MAP_DETAIL = 1
+MAP_BUMP = 2
 
 
 def map_transforms(mp, shader: str) -> dict:
-    """shad -> {bitmap index: (map type, (scale u, scale v, offset u, offset v))}: each
-    bitmap's texture-coordinate transform as the game sets it. A cache-built shader
-    keeps no parameter names, but its first postprocess definition keeps the vertex constants (+0x14, 16 B rows) and its template (stem) keeps how the
-    passes use them (stem +0x58 postprocess, 0x28 B: implementations +0x18 (6 B: bitmap, pixel and vertex ranges into the remappings) and remappings +0x20
-    (4 B); a range is start in bits 0..8, count in bits 9..15: a stem can hold more than 255 remappings). A bitmap remap is (stage, -, -, shad bitmap); a vertex remap of type 0xB0..0xBF is a bitmap transform:
-    (type, register, -, shad vertex-constant row), the stage is (register - 1) / 4. Field order: XboxChaos Assembly Plugins/Halo2/shad.xml and stem.xml.
-    CONFIRMED on the 17 hosted arenas: each bitmap gets one transform over every implementation, the type's low nibble is the map (0 base, 1 detail,
-    2 bump) and the nibble 0 bitmap is the role's base wherever the role does not pick an illumination map. The row as (scale, scale, offset, offset): LIKELY
-    (the scales read right on the bump / base / detail pairs; the offsets seen are 0 or whole tiles, kept modulo 1). Bitmaps with no transform are left out (identity)."""
+    """shad -> {bitmap index: (map type, (scale u, scale v, offset u, offset v))}.
+
+    Each bitmap's texture-coordinate transform as the game sets it. A cache-built shader keeps
+    no parameter names, but its first postprocess definition keeps the vertex constants
+    (+0x14, 16 B rows) and its template (stem) keeps how the passes use them:
+    - stem +0x58: postprocess, 0x28 B.
+    - postprocess +0x18: implementations, 6 B each: bitmap, pixel and vertex ranges into the
+      remappings. A range is start in bits 0..8, count in bits 9..15 (a stem can hold more
+      than 255 remappings).
+    - postprocess +0x20: remappings, 4 B each.
+    A bitmap remap is (stage, -, -, shad bitmap). A vertex remap of type 0xB0..0xBF is a bitmap
+    transform: (type, register, -, shad vertex-constant row); its stage is (register - 1) / 4.
+    Field order: XboxChaos Assembly Plugins/Halo2/shad.xml and stem.xml.
+
+    CONFIRMED on the 17 hosted arenas: each bitmap gets one transform over every implementation,
+    the type's low nibble is the map (0 base, 1 detail, 2 bump or a blend template's second
+    detail map), and the nibble 0 bitmap is the role's base wherever the role does not pick an
+    illumination map. The row as
+    (scale, scale, offset, offset) is LIKELY: the scales read right on the bump / base / detail
+    pairs; the offsets seen are 0 or whole tiles, kept modulo 1. Bitmaps with no transform are
+    left out (identity).
+    """
     m = mp.m
     o = mp.tag_offset("shad", shader)
     n, e = mp.block(o, 0x20)
@@ -94,13 +138,20 @@ def map_transforms(mp, shader: str) -> dict:
     out = {}
     for k in range(tin):
         t_bm, _t_pc, t_vc = struct.unpack_from("<3H", m, tio + 6 * k)
-        bs, bc, vs, vc = t_bm & 0x1FF, t_bm >> 9, t_vc & 0x1FF, t_vc >> 9
+        bs = t_bm & 0x1FF
+        bc = t_bm >> 9
+        vs = t_vc & 0x1FF
+        vc = t_vc >> 9
         stage = {remap[bs + j][0]: remap[bs + j][3] for j in range(bc) if bs + j < rn}
         for j in range(vc):
             if vs + j >= rn:
                 continue
             typ, reg, _z, src = remap[vs + j]
-            if typ & 0xF0 == 0xB0 and reg >= 1 and (reg - 1) % 4 == 0 and src < len(rows) and (reg - 1) // 4 in stage:
+            if (typ & 0xF0 == 0xB0
+                    and reg >= 1
+                    and (reg - 1) % 4 == 0
+                    and src < len(rows)
+                    and (reg - 1) // 4 in stage):
                 su, sv, ou, ov = (float(x) for x in rows[src])
                 transform = (su, sv, ou % 1.0, ov % 1.0)   # a whole-tile offset draws as none
                 out.setdefault(stage[(reg - 1) // 4], (typ & 0xF, transform))
@@ -120,7 +171,11 @@ def bump_map(mp, shader: str):
 
 
 def role(mp, shader: str) -> dict:
-    """{template, bitmaps, base (bitmap tag name or None), base_uv (its uv_transforms row), kind, two_sided, guessed, alpha (cut-out bump tag name or None)}."""
+    """The shader's role as a dict.
+
+    Keys: template, bitmaps, base (bitmap tag name or None), base_uv (its uv_transforms row),
+    kind, two_sided, guessed, alpha (cut-out bump tag name or None), premultiply.
+    """
     tpl = template_name(mp, shader)
     names = mp.shader_bitmaps(shader)
     row = ROLES.get(tpl)
@@ -129,11 +184,23 @@ def role(mp, shader: str) -> dict:
         row = dict(base=guess_base(names))
     i = row.get("base")
     base = names[i] if i is not None and i < len(names) else None
-    if base and base.split(BS)[-1].startswith("color_") and row.get("illum") is not None and row["illum"] < len(names):
+    if (base
+            and base.split(BS)[-1].startswith("color_")
+            and row.get("illum") is not None
+            and row["illum"] < len(names)):
         i = row["illum"]
         base = names[i]   # a light panel: the base is black, the picture is the illumination map
     j = row.get("alpha")
     alpha = names[j] if j is not None and j < len(names) else None
     base_uv = uv_transforms(mp, shader).get(i, IDENTITY_UV) if base else IDENTITY_UV
-    return dict(template=tpl, bitmaps=names, base=base or None, base_uv=base_uv, kind=row.get("kind", OPAQUE), two_sided=bool(row.get("two_sided", False)),
-                guessed=guessed, alpha=alpha, premultiply=bool(row.get("premultiply", False)))
+    return dict(
+        template=tpl,
+        bitmaps=names,
+        base=base or None,
+        base_uv=base_uv,
+        kind=row.get("kind", OPAQUE),
+        two_sided=bool(row.get("two_sided", False)),
+        guessed=guessed,
+        alpha=alpha,
+        premultiply=bool(row.get("premultiply", False)),
+    )
