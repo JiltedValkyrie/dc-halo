@@ -59,6 +59,12 @@ JPT_DAMAGE_LOWER, JPT_DAMAGE_UPPER = 0x20, 0x24               # LIKELY: damage b
 JPT_GROUP_A, JPT_GROUP_B = 0x50, 0x54                         # CONFIRMED: the damage groups looked up in the armor table
 JPT_FLAG_HEADSHOT = 0x2                                       # CONFIRMED: a head hit that reaches the body kills (damage.cpp function_d8cb0)
 JPT_FLAG_NO_SHIELD, JPT_FLAG_NO_BODY = 0x200, 0x40            # CONFIRMED
+# #582 the camera fields (decomp unknown_153950.cpp :534-545 reads +0x74 and +0x8C; damage.cpp:354-355 names +0x64 / +0x68). Types LIKELY from the tag data.
+JPT_PLAYER_RADIUS, JPT_RADIUS68 = 0x64, 0x68   # CONFIRMED: a player inside either is shaken by the blast (damage.cpp:838-878, :1043)
+JPT_IMPULSE = 0x74   # CONFIRMED: f32 seconds, s16 fade curve (+0x78), f32 rotation radians (+0x7C), push back wu (+0x80), jitter lo, hi wu (+0x84, +0x88)
+JPT_SHAKE = 0x8C     # CONFIRMED: f32 seconds, s16 falloff curve (+0x90), f32 translation wu (+0x94), rotation radians (+0x98), s16 wobble curve (+0x9C), f32 period (+0xA0), weight (+0xA4)
+BARREL_FIRING_EFFECTS = 0xE4   # LIKELY (#582, tag data): block, element 0x34: two s16 shot counts, then six tag references (group, datum); the firing damage's datum at +0x20
+FIRING_EFFECT_BYTES, FIRING_DAMAGE = 0x34, 0x20
 
 # ---- globals (matg) and the model damage info (hlmt) ----
 MATG_DAMAGE_TABLE = 0xD0     # CONFIRMED: block of one element holding the damage groups (12 B each: name, armor modifiers 8 B each)
@@ -183,6 +189,27 @@ def read_projectile(m: h2map.H2Map, name: str) -> dict:
                 damage_effects=refs.get("damage_effects", []))
 
 
+def read_camera(mm, o: int) -> dict:
+    """#582 a damage effect's camera impulse and shake (the jpt! at file offset o) and the reach of its blast's shake: the largest of its damage radius, +0x64 and +0x68"""
+    f = lambda at: _f32(mm, o + at)   # noqa: E731
+    return dict(impulse_seconds=f(JPT_IMPULSE), fade=_s16(mm, o + JPT_IMPULSE + 4), impulse_rotation=f(JPT_IMPULSE + 8), pushback=f(JPT_IMPULSE + 12),
+                jitter_lo=f(JPT_IMPULSE + 16), jitter_hi=f(JPT_IMPULSE + 20),
+                shake_seconds=f(JPT_SHAKE), falloff=_s16(mm, o + JPT_SHAKE + 4), shake_translation=f(JPT_SHAKE + 8), shake_rotation=f(JPT_SHAKE + 12),
+                wobble_weight=f(JPT_SHAKE + 24), radius=max(f(JPT_RADIUS), f(JPT_PLAYER_RADIUS), f(JPT_RADIUS68)))
+
+
+def firing_camera(m: h2map.H2Map, barrel: int):
+    """#582 the camera of each of a barrel's firing effects in tag order (None for one without a firing damage effect); Halo 2 takes them in turn (weapons.cpp:3117-3143)"""
+    n, eo = m.block(barrel, BARREL_FIRING_EFFECTS)
+    out = []
+    for e in range(n):
+        datum = _u32(m.m, eo + FIRING_EFFECT_BYTES * e + FIRING_DAMAGE)
+        name = m.ref_name(datum) if datum != 0xFFFFFFFF else None
+        tag = m.tag("jpt!", name) if name else None
+        out.append(read_camera(m.m, m.off(tag[2])) if tag else None)
+    return out
+
+
 def read_damage_effect(m: h2map.H2Map, name: str, table: dict) -> dict:
     mm = m.m
     o = m.off(m.tag("jpt!", name)[2])
@@ -193,7 +220,7 @@ def read_damage_effect(m: h2map.H2Map, name: str, table: dict) -> dict:
                 skips_shield=bool(flags & JPT_FLAG_NO_SHIELD), skips_body=bool(flags & JPT_FLAG_NO_BODY),
                 damage_min=_f32(mm, o + JPT_DAMAGE_MIN), damage_lower=_f32(mm, o + JPT_DAMAGE_LOWER), damage_upper=_f32(mm, o + JPT_DAMAGE_UPPER),
                 radius=_f32(mm, o + JPT_RADIUS), radius_lower=_f32(mm, o + JPT_RADIUS_LOWER), core_radius=_f32(mm, o + JPT_CORE_RADIUS),
-                group_a=group_a, group_b=group_b,
+                group_a=group_a, group_b=group_b, camera=read_camera(mm, o),
                 group_a_index=table["groups"].index(group_a) if group_a in table["groups"] else -1,
                 group_b_index=table["groups"].index(group_b) if group_b in table["groups"] else -1)
 
@@ -240,7 +267,7 @@ def read_weapon(m: h2map.H2Map, path: str, table: dict, sp: dict) -> dict:
         barrel = dict(flags=_u32(mm, b + BARREL_FLAGS), rps_min=_f32(mm, b + BARREL_RPS_MIN), rps_max=_f32(mm, b + BARREL_RPS_MAX),
                       shots_min=smin, shots_max=smax, recovery=_f32(mm, b + BARREL_RECOVERY), magazine=_s16(mm, b + BARREL_MAGAZINE),
                       rounds_min=_s16(mm, b + BARREL_ROUNDS_MIN), projectile=m.ref_name(proj_datum),
-                      projectiles_per_shot=_s16(mm, b + BARREL_PROJECTILES_PER_SHOT))
+                      projectiles_per_shot=_s16(mm, b + BARREL_PROJECTILES_PER_SHOT), firing_camera=firing_camera(m, b))
         if barrel["projectile"]:
             proj = read_projectile(m, barrel["projectile"])
             barrel["projectile_data"] = proj

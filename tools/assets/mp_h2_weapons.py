@@ -296,7 +296,8 @@ def _gun_parts(base, g, gun, h2, tags):
     base.triggers += 1; base.projectiles += 1; base.damages += 1
     return dict(weapon=bytes(wp.buf), melee=struct.pack(ew.MELEE, *mel), trigger=trigger, projectile=bytes(pj.buf), damage=bytes(dm), projdmg=bytes(pd), spatter_link=base.pistol_links,
                 sound_trigger=struct.pack("<I", NONE), sound_projectile=struct.pack("<I", NONE),
-                row=struct.pack(H2_ROW, FIRE_MODES[mode], burst if mode == "burst" else 0, recovery, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item)
+                row=struct.pack(H2_ROW, FIRE_MODES[mode], burst if mode == "burst" else 0, recovery, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item,
+                cam=dict(fire=[_fire_cam(gun, 0)], proj=[(base.projectiles - 1, _cam_slots(bar, False))]))   # #582 (base.projectiles moved past this gun's record)
 
 
 def _explosions(bar, pr, slots, b, base, dmg, h2):
@@ -370,6 +371,7 @@ def _template_parts(base, g, gun, h2, tags):
     sp = h2["spartan"]
     halo2_damage = g.get("damage") == "halo2"
     new_proj, new_dmg, links, snd_trig, snd_proj, pd_rows = {}, {}, [], [], [], []
+    cam_fire, cam_proj = [], []   # #582 each trigger's firing camera, each new projectile record's hit cameras
     trig, proj, dmg, projdmg = [], [], [], []
     tcount = h["trigger_count"]
     for i in range(0 if melee_only else count):
@@ -378,8 +380,10 @@ def _template_parts(base, g, gun, h2, tags):
         p = tr.get(T_PROJ_DEF)
         bar = gun["barrels"][min(i, len(gun["barrels"]) - 1)] if gun["barrels"] else None
         eff = bar["damage_effect"] if bar else None
+        cam_fire.append(_fire_cam(gun, i))
         if p != 0xFFFF and p not in new_proj:   # a new projectile record, its impact damage record and its spatter links, once for a projectile two triggers share
             new_proj[p] = base.projectiles + len(proj)
+            cam_proj.append((new_proj[p], _cam_slots(bar, g.get("explosion") == "halo2")))
             pr = Rec(ew.PROJECTILE, b["projectile"][p * base.ps:(p + 1) * base.ps])
             slots = bytearray(b["projdmg"][4 * p:4 * p + 4])
             if halo2_damage and eff and slots[0] != 0xFF:
@@ -455,7 +459,76 @@ def _template_parts(base, g, gun, h2, tags):
     base.triggers += len(trig); base.projectiles += len(proj); base.damages += len(dmg)
     return dict(weapon=bytes(wp.buf), melee=struct.pack(ew.MELEE, *mel), trigger=b"".join(trig), projectile=b"".join(proj), damage=b"".join(dmg), projdmg=b"".join(projdmg),
                 spatter_link=b"".join(links), sound_trigger=b"".join(snd_trig), sound_projectile=b"".join(snd_proj),
-                row=struct.pack(H2_ROW, FIRE_MODES["melee" if melee_only else "auto"], 0, 0, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item)
+                row=struct.pack(H2_ROW, FIRE_MODES["melee" if melee_only else "auto"], 0, 0, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item,
+                cam=dict(fire=cam_fire, proj=cam_proj))
+
+
+CAM_HEAD, CAM_ROW, CAM_NONE, CAM_CURVES = "<4sI4H", "<9f2B2x", 0xFF, 6   # #582 weapon.h wpn_h2_cam_t; rumble_fire.h RF_CURVE_* 0..5
+CAM_MAX = 640   # weapon.h WPN_H2_CAM_BYTES: the game's room for the section
+SCOPE_MAX = 5120   # weapon.h WPN_H2_SCOPE_BYTES: the game's room for the zoom pictures
+
+
+def _cam_slots(bar, explosion):
+    """#582 {WPN_DAMAGE_* slot: camera} of a barrel's projectile: the impact (the gun's damage effect, a Halo 2 blast gun's `_impact` one), and for a Halo 2 blast gun its
+    area, super and stuck needle detonations, picked by name as _explosions picks their damages"""
+    effects = bar.get("effects") or [] if bar else []
+    if not effects:
+        return {}
+    byname = lambda pick: next((e for e in effects if pick(e["name"].rsplit("\\", 1)[-1])), None)   # noqa: E731
+    out = {SLOT_IMPACT: (byname(lambda n: n.endswith("_impact")) if explosion else None) or bar["damage_effect"]}
+    if explosion:
+        out[SLOT_AREA] = byname(lambda n: n.endswith("_explosion"))
+        out[SLOT_SUPER] = byname(lambda n: "super_detonation" in n and "attached" not in n)
+        out[SLOT_ATTACHED] = byname(lambda n: n.endswith("_detonation") and "super" not in n)
+    return {s: e["camera"] for s, e in out.items() if e is not None}
+
+
+def _fire_cam(gun, t):
+    """#582 the firing cameras of trigger t (its barrel's firing effects, up to 2): its barrel's, else the first barrel's that has one (the carbine's barrel 0 names no
+    firing damage, its barrel 1 carbine_trigger)"""
+    bars = gun["barrels"] if gun else []
+    if not bars:
+        return []
+    has = lambda b: any(b.get("firing_camera") or [])   # noqa: E731
+    own = bars[min(t, len(bars) - 1)]
+    return ((own if has(own) else next((b for b in bars if has(b)), own)).get("firing_camera") or [])[:2]
+
+
+def cam_section(parts, first, count):
+    """#582 the camera section (weapon.h wpn_h2_cam_t): one row per distinct camera that moves the view, the firing rows of each kind's two triggers (two firing effects each), the hit row of each
+    Halo 2 projectile record (from `first`, `count` of them) per damage slot"""
+    rows, index = [], {}
+
+    def row(c):
+        if c is None or (c["impulse_seconds"] <= 0.0 and c["shake_seconds"] <= 0.0):
+            return CAM_NONE
+        if c["fade"] >= CAM_CURVES or c["falloff"] >= CAM_CURVES:
+            raise ValueError(f"camera curve {c['fade']} / {c['falloff']} has no rf_curve (0 to {CAM_CURVES - 1})")
+        if c["wobble_weight"] != 0.0:
+            print(f"mp_h2_weapons: a camera shake with wobble weight {c['wobble_weight']}: the port draws it without the wobble")
+        r = struct.pack(CAM_ROW, c["impulse_seconds"], c["impulse_rotation"], c["pushback"], c["jitter_lo"], c["jitter_hi"], c["shake_seconds"], c["shake_translation"],
+                        c["shake_rotation"], c["radius"], c["fade"], c["falloff"])
+        if r not in index:
+            index[r] = len(rows)
+            rows.append(r)
+        return index[r]
+
+    fire, hit = bytearray([CAM_NONE] * (4 * len(parts))), bytearray([CAM_NONE] * (4 * count))
+    for k, p in enumerate(parts):
+        cam = p.get("cam") or {}
+        for t, effects in enumerate(cam.get("fire", [])[:2]):
+            for e, c in enumerate(effects[:2]):
+                fire[4 * k + 2 * t + e] = row(c)
+        for proj, slots in cam.get("proj", []):
+            for s, c in slots.items():
+                hit[4 * (proj - first) + s] = row(c)
+    assert len(rows) < CAM_NONE, "the camera section outgrew a byte index"
+    body = b"".join(rows) + bytes(fire) + bytes(hit)
+    body += b"\0" * (-len(body) % 4)
+    size = struct.calcsize(CAM_HEAD) + len(body)
+    if size > CAM_MAX:
+        raise ValueError(f"the camera section is {size} B, over the game's {CAM_MAX} B (weapon.h WPN_H2_CAM_BYTES)")
+    return struct.pack(CAM_HEAD, b"CAM1", size, len(rows), first, count, 0) + body
 
 
 def build(data, h2=None, tags=None, scopes=None):
@@ -512,8 +585,10 @@ def build(data, h2=None, tags=None, scopes=None):
         at += len(nb[name])
     h2h["h2_off"] = at
     import h2_scopes   # #581: the zoom pictures end the file
+    if scopes is not None and len(scopes) > SCOPE_MAX:
+        raise ValueError(f"the zoom pictures' section is {len(scopes)} B, over the game's {SCOPE_MAX} B (weapon.h WPN_H2_SCOPE_BYTES)")
     return (struct.pack(HEADER, *[h2h[name] for name in HEADER_NAMES]) + b"".join(nb[name] for name in BLOCKS) + cat("row") + vitals_row(h2) + blasts_row(h2)
-            + (scopes if scopes is not None else h2_scopes.empty_section(n)))
+            + (scopes if scopes is not None else h2_scopes.empty_section(n)) + cam_section(parts, h["projectile_count"], base.projectiles - h["projectile_count"]))
 
 
 WEAPON_H = Path(__file__).resolve().parents[2] / "src" / "weapon.h"

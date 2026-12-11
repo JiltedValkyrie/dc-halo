@@ -155,6 +155,8 @@ static struct {
     wpn_h2_blasts_t h2_blasts;                       /* the arena's grenade blasts (the trailer's row after the vitals) */
     uint32_t h2_scope[WPN_H2_SCOPE_BYTES / 4];       /* #581 the zoom pictures' section as the file has it (h2_scope_bytes 0: none) */
     uint32_t h2_scope_bytes;
+    uint32_t h2_cam[WPN_H2_CAM_BYTES / 4];           /* #582 the camera section as the file has it (h2_cam_bytes 0: none) */
+    uint32_t h2_cam_bytes;
 #endif
     int loaded;
     int tracers;   /* #172: 1 when the file carries the tracer cadence byte (v17); a stale v16 file reads 0 there = a tracer every round, so the tracers stay off */
@@ -325,6 +327,37 @@ static void scope_load(const uint8_t *s, uint32_t bytes) {
     for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++) guns += weapon_h2_scope_layers(k) != 0;
     printf("SCOPES: %u Halo 2 zoom pictures, %u B\n", guns, (unsigned)bytes);
 }
+
+/* #582: the camera section (weapon.h wpn_h2_cam_t), checked whole: the tables inside, every row finite, not negative, a curve rf_curve knows (0 to 5), every
+ * index a row or none; its projectiles inside the file's. */
+#define CAM_HEAD 16u
+static int cam_check(const uint8_t *s, uint32_t bytes, unsigned projectiles) {
+    uint16_t rows, first, count;
+    memcpy(&rows, s + 8, 2); memcpy(&first, s + 10, 2); memcpy(&count, s + 12, 2);
+    const uint32_t fire = CAM_HEAD + (uint32_t)sizeof(wpn_h2_cam_t) * rows, hit = fire + 4u * WPN_H2_KINDS, end = hit + (uint32_t)WPN_DAMAGE_SLOTS * count;
+    if (((end + 3u) & ~3u) != bytes || (unsigned)first + count > projectiles || rows >= 0xFF) return 0;
+    for (unsigned i = 0; i < rows; i++) {
+        wpn_h2_cam_t r;
+        memcpy(&r, s + CAM_HEAD + sizeof(r) * i, sizeof(r));
+        if (!finite_bits(&r, 9) || r.fade > 5 || r.falloff > 5) return 0;
+        if (r.impulse_seconds < 0.0f || r.impulse_rotation < 0.0f || r.pushback < 0.0f || r.jitter_lo < 0.0f || r.jitter_hi < r.jitter_lo ||
+            r.shake_seconds < 0.0f || r.shake_translation < 0.0f || r.shake_rotation < 0.0f || r.radius < 0.0f) return 0;
+    }
+    for (uint32_t at = fire; at < end; at++)
+        if (s[at] != 0xFF && s[at] >= rows) return 0;
+    return 1;
+}
+static void cam_load(const uint8_t *s, uint32_t bytes, unsigned projectiles) {
+    table.h2_cam_bytes = 0;
+    if (!bytes) { printf("H2 CAMERA: weapons.bin has no camera section (baked before it): Halo CE stand-in kick\n"); return; }
+    if (bytes > sizeof(table.h2_cam)) { printf("H2 CAMERA: section of %u B over the %u B room: no Halo 2 camera\n", (unsigned)bytes, (unsigned)sizeof(table.h2_cam)); return; }
+    memcpy(table.h2_cam, s, bytes);   /* checked in place: the file buffer may not be 4 B aligned */
+    if (!cam_check((const uint8_t *)table.h2_cam, bytes, projectiles)) { printf("H2 CAMERA: section does not check out: no Halo 2 camera\n"); return; }
+    table.h2_cam_bytes = bytes;
+    uint16_t rows;
+    memcpy(&rows, (const uint8_t *)table.h2_cam + 8, 2);
+    printf("H2 CAMERA: %u effects, %u B\n", (unsigned)rows, (unsigned)bytes);
+}
 #endif
 int weapon_defs_load(const void *data, uint32_t size) {
     header_t h;
@@ -380,6 +413,13 @@ int weapon_defs_load(const void *data, uint32_t size) {
         memcpy(&scope_bytes, (const uint8_t *)data + expected + 4, 4);
         if (scope_bytes < 12 || scope_bytes % 4 || scope_bytes > size - expected) return -1;
         expected += scope_bytes;
+    }
+    uint32_t cam_at = expected, cam_bytes = 0;   /* #582: the camera section after the zoom pictures, its size in its own header (a file baked before it: none) */
+    if (size != expected) {
+        if (size < expected + CAM_HEAD || memcmp((const uint8_t *)data + expected, "CAM1", 4)) return -1;
+        memcpy(&cam_bytes, (const uint8_t *)data + expected + 4, 4);
+        if (cam_bytes < CAM_HEAD || cam_bytes % 4 || cam_bytes > size - expected) return -1;
+        expected += cam_bytes;
     }
 #endif
     if (expected != size) return -1;
@@ -533,6 +573,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     if (!finite_bits(&table.h2_blasts, 15)) return -1;
     if (!finite_bits(&table.h2_vitals, 6) || table.h2_vitals.body_recharge_per_tick < 0.0f || table.h2_vitals.body_stun_seconds < 0.0f || table.h2_vitals.max_body < 0.0f || table.h2_vitals.max_shield < 0.0f || table.h2_vitals.shield_recharge_per_tick < 0.0f || table.h2_vitals.shield_stun_seconds < 0.0f) return -1;
     scope_load(p + scope_at, scope_bytes);
+    cam_load(p + cam_at, cam_bytes, h.projectile_count);
 #endif
     memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * h.weapon_count);
     memcpy(table.triggers, p + h.trigger_off, sizeof(wpn_trigger_def_t) * h.trigger_count);
@@ -606,7 +647,11 @@ int weapon_defs_load_file(const char *path) {
                        sizeof(table.projectile_damage) + sizeof(table.bodies) + sizeof(table.melee) + sizeof(table.melee_sounds) +
                        sizeof(table.vfire) + sizeof(table.mounts) + sizeof(table.trigger_sounds) + sizeof(table.super_sounds) +
                        sizeof(table.defenses) + sizeof(table.appear) + sizeof(table.tints) +
-                       sizeof(table.picks) + sizeof(table.palette) + sizeof(table.spatter) + sizeof(table.spatter_link);
+                       sizeof(table.picks) + sizeof(table.palette) + sizeof(table.spatter) + sizeof(table.spatter_link)
+#if WPN_H2_KINDS
+                       + sizeof(table.h2) + sizeof(table.h2_vitals) + sizeof(table.h2_blasts) + sizeof(table.h2_scope) + sizeof(table.h2_cam)   /* #582: the trailer's sections */
+#endif
+                       ;
     uint8_t *buffer = malloc(cap);
     if (!buffer) {
         fclose(f);
@@ -656,6 +701,30 @@ const wpn_scope_layer_t *weapon_h2_scope_layer(unsigned kind, unsigned i) {
     memcpy(&lo, s + 12 + 4 * (kind - WPN_CE_TYPES), 4);
     memcpy(&at, s + lo + 4 + 4 * i, 4);
     return (const wpn_scope_layer_t *)(s + at);   /* at is 4 B aligned (scope_check), the section a uint32_t array */
+}
+
+/* #582 the camera section's rows (cam_check: the tables in range); a row is at 16 + 40 i, 4 B aligned in the uint32_t array */
+int weapon_h2_cam_loaded(void) { return table.loaded && table.h2_cam_bytes != 0; }
+static unsigned cam_rows(void) {
+    uint16_t rows;
+    memcpy(&rows, (const uint8_t *)table.h2_cam + 8, 2);
+    return rows;
+}
+unsigned weapon_h2_cam_fire(unsigned kind, unsigned trigger, unsigned effect) {
+    if (!weapon_h2_cam_loaded() || kind < WPN_CE_TYPES || kind >= WPN_TYPES || trigger > 1 || effect > 1) return WPN_H2_CAM_NONE;
+    return ((const uint8_t *)table.h2_cam)[CAM_HEAD + (uint32_t)sizeof(wpn_h2_cam_t) * cam_rows() + 4u * (kind - WPN_CE_TYPES) + 2u * trigger + effect];
+}
+unsigned weapon_h2_cam_hit(const wpn_projectile_def_t *projectile, unsigned slot) {
+    if (!weapon_h2_cam_loaded() || slot >= WPN_DAMAGE_SLOTS || !projectile || projectile < table.projectiles || projectile >= table.projectiles + table.projectile_count) return WPN_H2_CAM_NONE;
+    const unsigned index = (unsigned)(projectile - table.projectiles);
+    uint16_t head[2];
+    memcpy(head, (const uint8_t *)table.h2_cam + 10, 4);   /* first projectile, projectiles */
+    if (index < head[0] || index - head[0] >= head[1]) return WPN_H2_CAM_NONE;
+    return ((const uint8_t *)table.h2_cam)[CAM_HEAD + (uint32_t)sizeof(wpn_h2_cam_t) * cam_rows() + 4u * WPN_H2_KINDS + (uint32_t)WPN_DAMAGE_SLOTS * (index - head[0]) + slot];
+}
+const wpn_h2_cam_t *weapon_h2_cam_row(unsigned row) {
+    if (!weapon_h2_cam_loaded() || row >= cam_rows()) return NULL;
+    return (const wpn_h2_cam_t *)((const uint8_t *)table.h2_cam + CAM_HEAD + sizeof(wpn_h2_cam_t) * row);   /* 16 + 40 row: 4 B aligned in the uint32_t array */
 }
 
 /* The Halo CE records a Halo 2 arena's grenade blasts replace, kept to put them back: per grenade type the projectile's area (and for the plasma grenade attached) damages, and the damage

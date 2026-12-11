@@ -1305,6 +1305,20 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         memcpy(pl->hit_source, source ? source : g->player_pos, sizeof(pl->hit_source));
         pl->hit_ownerless = source == NULL;
         pl->hit_serial++;
+#if WPN_H2_KINDS
+        {   /* #582: a shot's or stuck needle's Halo 2 camera kick (unit_object_type.cpp:6724 function_153d10 with the damage report's direction),
+             * pending until the view takes it. A melee or blast in the same frame leaves it; of two kicks the longer impulse stays (h2c_start's rule) */
+            const unsigned row = d->slot == WPN_DAMAGE_IMPACT || d->slot == WPN_DAMAGE_ATTACHED ? weapon_h2_cam_hit(d->proj, d->slot) : WPN_H2_CAM_NONE;
+            const wpn_h2_cam_t *c = weapon_h2_cam_row(row), *was = pl->hit_cam ? weapon_h2_cam_row(pl->hit_cam - 1u) : NULL;
+            if (c && (!was || c->impulse_seconds >= was->impulse_seconds)) {
+                const float *travel = hit ? hit->dir : d->dir;
+                for (int i = 0; i < 3; i++) pl->hit_dir[i] = travel ? travel[i] : 0.0f;
+                if (hit && pl->hit_dir[0] == 0.0f && pl->hit_dir[1] == 0.0f && pl->hit_dir[2] == 0.0f)   /* a needle stuck in the player: from where it sat to the body centre, as detonate's actor line (HYPOTHESIS) */
+                    for (int i = 0; i < 3; i++) pl->hit_dir[i] = g->player_pos[i] + (i == 2 ? GP_PLAYER_HEIGHT * 0.5f : 0.0f) - hit->point[i];
+                pl->hit_cam = (uint8_t)(row + 1u);
+            }
+        }
+#endif
         if (def && def->instantaneous_acceleration > 0.0f && source && valid_pos(source)) {
 #if DCE_MULTIPLAYER
             if (mp_match) human_damage_knock(pl->knock, g->player_pos, source, d, def,

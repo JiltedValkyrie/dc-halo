@@ -188,6 +188,10 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "vmu.h"
 #include "rumble.h"
 #include "weapon_shake.h"   /* #173 F-WEAPON-SHAKE: the view kick of each shot (OpenCE player_effects.c camera shake) */
+#if WPN_H2_KINDS
+#define H2C_SINCOS(a, s, c) do { const shz_sincos_t h2c_sc_ = shz_sincosf(a); (s) = h2c_sc_.sin; (c) = h2c_sc_.cos; } while (0)
+#include "h2_camera.h"      /* #582: a Halo 2 arena's camera impulse and shake (Halo 2 unknown_153950.cpp) */
+#endif
 #include "eye_light.h"   /* #217 LIGHT HALOS (campaign only) */
 #include "perf_counters.h"
 #include "phys_split.h"
@@ -2021,12 +2025,67 @@ static int flash_objects = 1;
 static menu_t *pause_menu;
 static ws_shake_t ws_shake;   /* #173: the running weapon shake of the local player (valid 0 = none) */
 static int ws_option_on = 1;   /* SETTINGS > CONTROLS > WEAPON SHAKE, read with the rumble strength (every frame, so a pause change holds on resume) */
+#if WPN_H2_KINDS
+static h2c_state_t h2_cam;   /* #582: the local player's Halo 2 camera impulse and shake (WEAPON SHAKE gates the firing kick, as the Halo CE one) */
+static uint32_t h2_cam_fire_said, h2_cam_hit_said;   /* the kinds whose first firing kick, the rows whose first hit, the H2 CAMERA row said this match */
+static unsigned h2_cam_rows;                          /* H2 CAMERA rows this boot (cap 24) */
+static uint32_t h2_cam_turn;                          /* per Halo 2 kind: its next shot takes the first of two firing effects */
+/* function_153d10 at priority 1 for row `row` of the camera section; `dir` the push's direction (world; NULL or flat zero: shake only) */
+__attribute__((noinline)) static void h2_camera_play(unsigned row, const float dir[3], int fire, unsigned what) {   /* noinline: one copy for its three callers */
+    const wpn_h2_cam_t *c = weapon_h2_cam_row(row);
+    if (!c || (fire && !ws_option_on)) return;   /* WEAPON SHAKE stops the firing kick only: hits and blasts still move the view (docs/GAME_GUIDE.md) */
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;   /* a match guest: no camera kick, as the Halo CE weapon shake */
+#endif
+    const h2c_def_t d = { c->impulse_seconds, c->impulse_rotation, c->pushback, c->jitter_lo, c->jitter_hi, c->shake_seconds, c->shake_translation, c->shake_rotation, c->fade, c->falloff };
+    h2c_start(&h2_cam, &d, dir, aim_fwd, (int32_t)gameplay.tick);
+    uint32_t *said = fire ? &h2_cam_fire_said : &h2_cam_hit_said;
+    const uint32_t bit = 1u << ((fire ? what : row) & 31u);
+    if (!(*said & bit) && h2_cam_rows < 24) {
+        *said |= bit; h2_cam_rows++;
+        printf("H2 CAMERA: %s %u row %u impulse %.2f s pushback %.3f shake %.2f s %.3f wu\n", fire ? "fire kind" : "hit projectile", what, row,
+               (double)c->impulse_seconds, (double)c->pushback, (double)c->shake_seconds, (double)c->shake_translation);
+    }
+}
+static void h2_camera_fire(unsigned kind, int secondary) {   /* the trigger's firing damage effect on the shooter, pushed back along minus the aim (unit_object_type.cpp:3401-3403) */
+    const float back[3] = { -aim_fwd[0], -aim_fwd[1], -aim_fwd[2] };
+    const unsigned t = secondary ? 1u : 0u, bit = 1u << ((kind - WPN_CE_TYPES) & 31u);
+    unsigned effect = 0;
+    if (weapon_h2_cam_fire(kind, t, 1) != WPN_H2_CAM_NONE) {   /* two firing effects (the plasma rifle): one each shot in turn, the second first (weapons.cpp:3117-3143, LIKELY: the index starts at 0) */
+        effect = (h2_cam_turn & bit) ? 0u : 1u;
+        h2_cam_turn ^= bit;
+    }
+    h2_camera_play(weapon_h2_cam_fire(kind, t, effect), back, 1, kind);
+}
+/* a Halo 2 projectile's blast (GP_EVENT_EXPLOSION): the player inside the effect's reach (the largest of its damage, +0x64 and +0x68 radii; damage.cpp:838-878,
+ * :1043) takes its camera, pushed away from the centre. The super detonation is the blast whose cutoff is not the area one. Reach counts to the nearest
+ * point of the player's capsule (Halo 2: to the bounding sphere, :856-866; ADAPTATION, the port's body is the capsule). Structure between blast and both
+ * the body centre and the eye stops it (Halo 2's obstruction rays must all be blocked; the port's area damage traces the centre) */
+static float world_trace(void *user,const float a[3],const float b[3],float radius);
+__attribute__((noinline)) static void h2_camera_blast(unsigned def, const float pos[3], float cutoff) {
+    const wpn_projectile_def_t *p = weapon_projectile(def);
+    if (!p || cutoff <= 0.0f || gameplay.player.dead) return;
+    const unsigned slot = p->super_cutoff > 0.0f && (p->area_cutoff <= 0.0f || cutoff != p->area_cutoff) ? WPN_DAMAGE_SUPER : WPN_DAMAGE_AREA;
+    const unsigned row = weapon_h2_cam_hit(p, slot);
+    const wpn_h2_cam_t *c = weapon_h2_cam_row(row);
+    if (!c) return;
+    const float *f = gameplay.player_pos, r = GP_PLAYER_RADIUS, h = gameplay.player.crouched ? GP_PLAYER_CROUCH_HEIGHT : GP_PLAYER_HEIGHT;
+    const float lo = f[2] + r, hi = f[2] + h - r, z = pos[2] < lo ? lo : (pos[2] > hi ? hi : pos[2]), reach = c->radius + r;
+    const float near[3] = { f[0] - pos[0], f[1] - pos[1], z - pos[2] };
+    if (near[0] * near[0] + near[1] * near[1] + near[2] * near[2] > reach * reach) return;
+    const float centre[3] = { f[0], f[1], f[2] + h * 0.5f }, eye[3] = { f[0], f[1], f[2] + h * 0.7f };
+    if (world_trace(NULL, pos, centre, 0.0f) < 0.999f && world_trace(NULL, pos, eye, 0.0f) < 0.999f) return;
+    const float away[3] = { centre[0] - pos[0], centre[1] - pos[1], centre[2] - pos[2] };
+    h2_camera_play(row, away, 0, def);
+}
+#endif
 static void weapon_shake_fire(unsigned kind, int secondary) {   /* #173: a shot of the local player's first person weapon (OpenCE weapons.c:2874 -> damage.c:1672 -> player_effects.c:1235) */
     if (!ws_option_on || kind >= WPN_TYPES) return;
 #if DCE_MULTIPLAYER
     if (mp_level_guest()) return;   /* a match guest: no shake (docs/CONTROLS.md WEAPON SHAKE), as its melee path */
 #endif
 #if WPN_H2_KINDS
+    if (kind >= WPN_CE_TYPES && weapon_h2_cam_loaded()) { h2_camera_fire(kind, secondary); return; }   /* #582: a Halo 2 gun's own kick */
     kind = weapon_h2_standin(kind);   /* #572: a Halo 2 kind shakes as its stand-in Halo CE gun (its kind is no row of ws_def); the sword has none */
     if (kind >= WPN_CE_TYPES) return;
 #endif
@@ -7549,6 +7608,37 @@ static float cutscene_focal(float fov) {
 
 static float shake_eye;   /* how far the camera shake moved the eye from cam (set_camera) */
 static uint32_t cine_shake_tick;   /* cinematic_models: the scene tick (elapsed * 30), the shake's seed in a cutscene */
+#if WPN_H2_KINDS
+/* #582: turn the camera's axes by `angle` about the world axis `a` (unit; Rodrigues, exact: the turn is small but the axes stay orthonormal) */
+static void h2_camera_turn(shz_vec3_t *vf, shz_vec3_t *vu, shz_vec3_t *vr, shz_vec3_t a, float angle) {
+    const shz_sincos_t sc = shz_sincosf(angle);
+    shz_vec3_t *v[3] = { vf, vu, vr };
+    for (int i = 0; i < 3; i++)
+        *v[i] = shz_vec3_add(shz_vec3_add(shz_vec3_scale(*v[i], sc.cos), shz_vec3_scale(shz_vec3_cross(a, *v[i]), sc.sin)),
+                             shz_vec3_scale(a, shz_vec3_dot(a, *v[i]) * (1.0f - sc.cos)));
+}
+/* #582: a Halo 2 gun's impulse, then its shake (function_1546f0), camera local x forward, y left, z up; moves the eye and turns the axes. Out of line: set_camera
+ * stays as it is for the Halo CE maps */
+__attribute__((noinline)) static void h2_camera_view(shz_vec3_t *eye, shz_vec3_t *vf, shz_vec3_t *vu, shz_vec3_t *vr) {
+    const int32_t now = (int32_t)gameplay.tick;
+    const shz_vec3_t vl = shz_vec3_neg(*vr);
+    float ax[3], angle, off[3], dist;
+    if(h2c_impulse(&h2_cam, now, ax, &angle, off)) {
+        const shz_vec3_t move = shz_vec3_add(shz_vec3_scale(*vf, off[0]), shz_vec3_add(shz_vec3_scale(vl, off[1]), shz_vec3_scale(*vu, off[2])));
+        *eye = shz_vec3_add(*eye, move);
+        shake_eye += shz_vec3_magnitude(move);
+        h2_camera_turn(vf, vu, vr, shz_vec3_add(shz_vec3_scale(*vf, ax[0]), shz_vec3_scale(vl, ax[1])), angle);   /* up x forward: a unit axis in the level plane */
+    }
+    if(h2c_shake(&h2_cam, now, ax, &angle, off, &dist)) {
+        *eye = shz_vec3_add(*eye, shz_vec3_scale(shz_vec3_init(off[0], off[1], off[2]), dist));   /* a random direction: camera or world axes alike */
+        shake_eye += dist;
+        if(angle > 0.0f) h2_camera_turn(vf, vu, vr, shz_vec3_init(ax[0], ax[1], ax[2]), angle);
+    }
+    right_axis[0] = vr->x; right_axis[1] = vr->y; right_axis[2] = vr->z;
+    up_axis[0] = vu->x; up_axis[1] = vu->y; up_axis[2] = vu->z;
+    fwd_axis[0] = vf->x; fwd_axis[1] = vf->y; fwd_axis[2] = vf->z;
+}
+#endif
 static void set_camera(void) {
     frustum_x = view_half_w * shz_invf_fsrra(focal * xsq);
     frustum_y = 240.0f * shz_invf_fsrra(focal);
@@ -7621,6 +7711,9 @@ static void set_camera(void) {
             }
         }
     }
+#if WPN_H2_KINDS
+    if((h2_cam.impulse.on || h2_cam.shake.on) && !pause_active && !cinema_mode) h2_camera_view(&eye, &vf, &vu, &vr);   /* #582 */
+#endif
     view_eye[0] = eye.x; view_eye[1] = eye.y; view_eye[2] = eye.z;   /* cam unshaken, or cam plus the translation shake */
     {   /* chunk_flash_d is measured from cam, the vertices from the shaken eye: widen the reach by the offset */
         float beam = flashlight_look.radius + shake_eye + 0.01f, near = FLASHLIGHT_NEAR + shake_eye + 0.01f;   /* the look's reach (FLASHLIGHT_RADIUS unless a dev image's DEBUG rows moved it, F-FLASH-TUNE) */
@@ -8768,6 +8861,9 @@ static void unload_models_resident(void) {
     fp_probe_kinds = 0;   /* #195 probe: once per weapon kind a level */
 #endif
     ws_shake.valid = 0;   /* #173: no weapon shake from the last level */
+#if WPN_H2_KINDS
+    h2c_reset(&h2_cam);   /* #582 a Halo 2 kick from the last level */
+#endif
     model_detail_count = model_detail_skin_used = 0;
     lod_pressure = lod_calm_frames = 0;
     frame_far_level_reset();
@@ -29781,6 +29877,13 @@ static void draw_weapon_effects(void) {
         if (gameplay.player.hit_serial != last_hit_serial) {   /* player_effects.c:1282: the damage arrows */
             last_hit_serial = gameplay.player.hit_serial;
             if (!firefight_mode && !gameplay.player.hit_ownerless) hud_game_hit(f.ticks, gameplay.player.hit_source, view_eye, right_axis, fwd_axis, up_axis);   /* OUTPOST FIREFIGHT draws its own (firefight_hits_draw): never two sets */
+#if WPN_H2_KINDS
+            if (gameplay.player.hit_cam) {   /* #582: a Halo 2 shot's pending kick on the player (row + 1); none on the death camera, which player_died reset */
+                const unsigned row = gameplay.player.hit_cam - 1u;
+                if (!gameplay.player.dead) h2_camera_play(row, gameplay.player.hit_dir, 0, row);
+                gameplay.player.hit_cam = 0;
+            }
+#endif
         }
         /* hud_update_nav_point_local_player (hud_nav_points.c:912): flag nav points to the cutscene flag position plus the script's z
          * offset; hud_get_nav_point_render_type (:639) is occluded when a line-of-sight test from the head hits anything. The hit test
@@ -34564,6 +34667,9 @@ static int restore_checkpoint(void) {
     autosave_init(&autosave);campaign.saving=0;
     energy_history_reset();   /* the projectile serials roll back with the copy */
     ws_shake.valid = 0;   /* #192: the tick rolls back with the copy; a shot from the lost timeline does not shake the restored one */
+#if WPN_H2_KINDS
+    h2c_reset(&h2_cam);   /* #582 the same */
+#endif
     if(gameplay_copy(&gameplay,&checkpoint.combat)<0 || ai_state_copy(&ai_state,&checkpoint.ai)<0) return -1;   /* same sizes as the live tables: no allocation */
     gameplay_unstick_reset();   /* #256: no escape walk of the lost timeline (runtime only, not in the copy) */
     devices=checkpoint.doors;weapon=checkpoint.weapon;
@@ -36476,6 +36582,9 @@ static void player_died(const float pos[3]) {
     p->damage_flash = 0.0f;   /* player_effect_update: the flash is wiped (the red rect drawn from it is gone) */
     rumble_clear();
     ws_shake.valid = 0;   /* #192: the camera shake ends with the death (OpenCE effects/player_effects.c:626-645) */
+#if WPN_H2_KINDS
+    h2c_reset(&h2_cam);   /* #582 the Halo 2 kick ends with it */
+#endif
     death_timer_start(&death_clock, gameplay.tick);
     set_camera();   /* the axes of the view the player died looking through */
     dead_cam_seed ^= (uint32_t)timer_us_gettime64() * 2654435761u;   /* dead_camera_new draws from the LOCAL render seed */
@@ -38942,6 +39051,9 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
 #if DCE_MULTIPLAYER
         if (mp_mode == 2) mp_fx_blast(pos,target[0]>0 ? target[0] : 2.5f);
 #endif
+#if WPN_H2_KINDS
+        h2_camera_blast(id & 0xFFFFu,pos,target[0]);   /* #582: a Halo 2 blast's camera on the player in its reach */
+#endif
     }
     if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2698 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
@@ -41119,6 +41231,7 @@ static void off_hand_step(float dt, int fire_held, int reload_pressed, const flo
     if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
         if (weapon_fire_sound(&weapon) != WPN_NONE) sfx_play(weapon_fire_sound(&weapon), 220, 128);
         rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* #572: the left gun's round kicks as the right's does */
+        if (weapon_h2_cam_loaded()) weapon_shake_fire(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* #582: and its firing damage effect kicks the camera (weapons.cpp:3217, per gun) */
         float muzzle[3];
         player_hand_muzzle(muzzle);
         fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
@@ -47961,6 +48074,9 @@ static int campaign_begin_state(unsigned difficulty) {
     opening_headless=0;
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:964); a new map starts with no request */
     ws_shake.valid = 0; memset(shake_translation, 0, sizeof(shake_translation)); memset(shake_rotation, 0, sizeof(shake_rotation));   /* #192: player_effect_initialize_for_new_map (OpenCE effects/player_effects.c:343, game.c:699) clears every shake; the tick starts at 0 again */
+#if WPN_H2_KINDS
+    h2c_reset(&h2_cam);   /* #582 and the Halo 2 ones */
+#endif
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
 #if DCE_MULTIPLAYER   /* F-MP-OFFSET: no machines in a match. Macros, not a split: the campaign's long line stays whole (splitting it reordered 14 B in lamp_bake_apply, SH-4) */
@@ -56113,6 +56229,7 @@ static void mp_level_tick(void) {
         mp_bot_shot_said = 0;   /* #560: the BOT SHOT row once a match */
 #if WPN_H2_KINDS
         rumble_fire_rows_reset();   /* #572: the RUMBLE FIRE row once a kind a match */
+        h2_cam_fire_said = h2_cam_hit_said = h2_cam_turn = 0; h2c_reset(&h2_cam);   /* #582: the H2 CAMERA rows once a match; no kick from the last one */
 #endif
         memset(&mlook, 0, sizeof(mlook)); memset(&controls_mouse_tally, 0, sizeof(controls_mouse_tally));   /* #571: the MOUSELOOK row counts this match */
         mp_deathvox_report();

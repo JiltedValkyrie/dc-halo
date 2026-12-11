@@ -87,7 +87,7 @@ class HostTests(unittest.TestCase):
             self.assertEqual((h1[field] - h0[field], h2[field] - h0[field]), (1, 2), field)
         items = [struct.unpack_from(ew.ITEM, two, h2["item_off"] + k * struct.calcsize(ew.ITEM)) for k in range(h2["item_count"])]
         self.assertEqual([it[3] for it in items[-2:]], [w.CE_KINDS, w.CE_KINDS + 1])   # each gun's pickup names its own kind
-        self.assertEqual(len(two) - h2["h2_off"], 2 * struct.calcsize(w.H2_ROW) + 24 + 60 + 12 + 4 * 2)   # one Halo 2 row a kind, the 24 B vitals row, the 60 B blast row, the empty scope section (#581)
+        self.assertEqual(len(two) - h2["h2_off"], 2 * struct.calcsize(w.H2_ROW) + 24 + 60 + 12 + 4 * 2 + struct.calcsize(w.CAM_HEAD) + 4 * 2 + 4 * 2)   # one Halo 2 row a kind, the 24 B vitals row, the 60 B blast row, the empty scope section (#581), the camera section without rows: 4 firing bytes a kind, 4 hit bytes a new projectile (#582)
 
     def test_a_gun_with_a_halo_ce_template_keeps_the_template_and_takes_the_halo_2_numbers(self):
         source = ROOT / "assets_build/a30/weapons.bin"
@@ -146,7 +146,7 @@ class HostTests(unittest.TestCase):
         data = source.read_bytes()
         out = mp_h2_weapons.build(data, None)
         self.assertEqual(data, source.read_bytes())
-        self.assertEqual(len(out) - len(data), 260 * len(guns.GUNS) + 24 + 60 + 12 + 4 * len(guns.GUNS))   # the empty scope section (#581), the vitals and blast rows, a weapon record, a melee record and the Halo 2 row for each gun (the block header sizes shift nothing else)
+        self.assertEqual(len(out) - len(data), 260 * len(guns.GUNS) + 24 + 60 + 12 + 4 * len(guns.GUNS) + 16 + 4 * len(guns.GUNS))   # the empty scope section (#581), the camera section's head and firing bytes (#582), the vitals and blast rows, a weapon record, a melee record and the Halo 2 row for each gun (the block header sizes shift nothing else)
         with self.assertRaises(ValueError):
             mp_h2_weapons.build(out, None)   # a file with the kinds already in it is refused
 

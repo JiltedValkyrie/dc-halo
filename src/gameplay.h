@@ -416,6 +416,10 @@ typedef struct {
     float camo_regrowth;          /* MP (F15.k): the weapon in hand's active camo regrowth rate, 0 none (level.c sets it each frame of a match; src/mp_camo.h) */
     uint8_t camo_cause;           /* MP: unit.cause_for_camo_regrowth, 1 shot fired (game_engine.c:5545), back to 0 at 1.0 (units.c:5700) */
 #endif
+#if WPN_H2_KINDS
+    float hit_dir[3];             /* #582: the pending Halo 2 camera kick's push direction (world; 0 0 0 none) and its camera row + 1 (0 none; */
+    uint8_t hit_cam;              /* a blast's camera the explosion event starts, a Halo CE effect has none). The view clears it when it plays it */
+#endif
     uint8_t over_charging, hit_ownerless;   /* hit_ownerless: the last hit had no attacker (a fall, a script): player_effects.c :1282 shows no arrow */   /* object.damage_flags over charging bit */
 } gameplay_player_t;
 
