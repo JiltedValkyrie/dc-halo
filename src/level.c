@@ -22425,6 +22425,11 @@ static void dual_slots_load(unsigned kind, uint32_t antr_tag) {
     memcpy(dual_slots[k], row + 8, ANIM_SLOTS * 2);
     dual_have |= (uint16_t)(1u << k);
 }
+/* #550: the pair is drawn only while the left gun is still in the hand: a swap or a drop clears weapon.off between this frame's viewmodel_update and its draw, and kind 0 (the Halo CE pistol)
+ * has no first person model on a Halo 2 arena. */
+static int fp_pair(void) {
+    return fp_dual_ready && weapon.off.active && weapon.off.kind < FP_KINDS && gun_models[weapon.off.kind] && gun_models[weapon.off.kind]->rig;
+}
 static const anim_set_t *dual_set_for(unsigned kind, int hand) {
     const model_t *g = kind < FP_KINDS ? gun_models[kind] : NULL;
     const unsigned k = kind - WPN_CE_TYPES;
@@ -22563,7 +22568,7 @@ static int weapon_effect_position(const char *name, float out[3]) {
 #if WPN_H2_KINDS
     const model_t *vm = viewmodel;
     const anim_mat_t *fw = fp_world;
-    if (fp_hand_left && fp_dual_ready && weapon.kind < FP_KINDS && gun_models[weapon.kind]) { vm = gun_models[weapon.kind]; fw = fp_world_left; }   /* #530: the left gun, built mirrored on the left hand */
+    if (fp_hand_left && fp_pair() && weapon.kind < FP_KINDS && gun_models[weapon.kind]) { vm = gun_models[weapon.kind]; fw = fp_world_left; }   /* #530: the left gun, built mirrored on the left hand */
     if (vm && fp_ready && vm->rig &&
         model_marker(vm, name, 0, &node, &marker) &&
         vm->rig->map[node] < ANIM_MAX_NODES) {
@@ -22730,8 +22735,8 @@ static void draw_viewmodel(int translucent) {
         if (!fp_skin_ready) {
             rig_skin(viewmodel->rig, fp_world, fp_skin_gun);
 #if WPN_H2_KINDS
-            if (fp_dual_ready) rig_skin(gun_models[weapon.off.kind]->rig, fp_world_left, fp_skin_left);   /* #530 */
-            if (arms) rig_skin(armsmodel->rig, fp_dual_ready ? fp_world_arms : fp_world, fp_skin_arms);
+            if (fp_pair()) rig_skin(gun_models[weapon.off.kind]->rig, fp_world_left, fp_skin_left);   /* #530 */
+            if (arms) rig_skin(armsmodel->rig, fp_pair() ? fp_world_arms : fp_world, fp_skin_arms);
 #else
             if (arms) rig_skin(armsmodel->rig, fp_world, fp_skin_arms);
 #endif
@@ -22742,7 +22747,7 @@ static void draw_viewmodel(int translucent) {
             build_ctx(viewmodel, &pl, fp_skin_gun, light);
             draw_regions(viewmodel, 0, translucent, 0);
 #if WPN_H2_KINDS
-            if (fp_dual_ready) {   /* #530: the left gun at the arms' low level (895 / 767 vertices a gun, the gun's own cheaper cut) */
+            if (fp_pair()) {   /* #530: the left gun at the arms' low level (895 / 767 vertices a gun, the gun's own cheaper cut) */
                 model_t *lm = gun_models[weapon.off.kind];
                 viewmodel_env(lm, &pl, light);
                 build_ctx(lm, &pl, fp_skin_left, light);

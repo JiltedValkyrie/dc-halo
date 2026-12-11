@@ -991,7 +991,12 @@ unsigned weapon_count(const weapon_t *w) {
 static int kind_exists(unsigned kind) { return kind < WPN_TYPES && weapon_def(kind)->tag != WPN_NONE; }
 
 /* players.c:4419 unit_should_autopick_weapon: a free slot and a weapon of another definition. */
-int weapon_can_autopick(const weapon_t *w, unsigned kind) { return kind_exists(kind) && !weapon_has(w, kind) && weapon_count(w) < MAX_CARRIED; }
+int weapon_can_autopick(const weapon_t *w, unsigned kind) {
+#if WPN_H2_KINDS
+    if (w->off.active) return 0;   /* #550: both hands full: a walk-over takes no third gun (the swap drops the left gun first, then takes) */
+#endif
+    return kind_exists(kind) && !weapon_has(w, kind) && weapon_count(w) < MAX_CARRIED;
+}
 
 /* units.c:1943 unit_approve_weapon_swap: any weapon the unit does not carry; a carried kind only when it is the one in hand, its
  * battery is used (age > 0) and the pickup's is fresher. */

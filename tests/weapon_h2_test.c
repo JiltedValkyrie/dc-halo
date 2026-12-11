@@ -91,6 +91,7 @@ int main(int argc, char **argv) {
     CHECK(weapon_room_weapon(&w, WPN_H2_MAGNUM) > 0 && !weapon_room_carried(&w, WPN_H2_MAGNUM) && weapon_room_weapon(&w, WPN_H2_BATTLE_RIFLE) > 0, "a second Magnum is a pickup, not rounds only");
     CHECK(weapon_take(&w, WPN_H2_MAGNUM, 10, 20, 0.0f) && weapon_dual_active(&w) && weapon_count(&w) == 1 && w.off.kind == WPN_H2_MAGNUM && w.off.mag == 10 && w.off.reserve == 20, "the second goes to the left hand");
     CHECK(weapon_room_weapon(&w, WPN_H2_MAGNUM) == 0 && weapon_room_carried(&w, WPN_H2_MAGNUM) && !weapon_switch(&w) && !weapon_select(&w, WPN_H2_SMG), "both hands full: no pickup, no switch");
+    CHECK(!weapon_can_autopick(&w, WPN_H2_PLASMA_RIFLE) && !weapon_can_autopick(&w, WPN_H2_BATTLE_RIFLE), "#550: both hands full: a walk-over takes no third gun");
     w.mag = 12; w.off.cooldown = 0.0f;
     {
         weapon_t *o = weapon_off_begin(&w);

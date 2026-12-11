@@ -296,7 +296,7 @@ int fp_build_dual(fp_weapon_t *right, int rounds_right, fp_weapon_t *left, int r
                   anim_mat_t world_right[], anim_mat_t world_left[], anim_mat_t world_arms[]) {
     fp_build(right, rounds_right, root, world_right);
     const anim_set_t *ls = left->set;
-    if (ls->node_count <= FP_DUAL_GUN_NODE || right->set->node_count != ls->node_count || ls->parent[FP_DUAL_GUN_NODE] != FP_RIGHT_HAND_NODE) return 0;   /* not the rig this expects: no left gun */
+    if (ls->node_count <= FP_DUAL_GUN_NODE || right->set->node_count <= FP_DUAL_GUN_NODE || ls->parent[FP_DUAL_GUN_NODE] != FP_RIGHT_HAND_NODE) return 0;   /* not the rig this expects: no left gun */
     fp_build(left, rounds_left, root, world_left);   /* the left state's pose into left->current (and a first set of matrices, redone below with the mirrored gun node) */
     const anim_orient_t *o = left->current;
     for (int n = FP_DUAL_GUN_NODE; n < ls->node_count; n++) {   /* the arm nodes above are already the left state's own */
@@ -312,7 +312,7 @@ int fp_build_dual(fp_weapon_t *right, int rounds_right, fp_weapon_t *left, int r
         }
         anim_mat_mul(&world_left[p], &local, &world_left[n]);
     }
-    for (int n = 0; n < ls->node_count; n++) world_arms[n] = n < FP_ARM_NODES && left_arm[n] ? world_left[n] : world_right[n];
+    for (int n = 0; n < right->set->node_count; n++) world_arms[n] = n < FP_ARM_NODES && left_arm[n] ? world_left[n] : world_right[n];   /* #555: the guns of a pair may differ in nodes (an SMG 41, a Magnum 43): only the 37 arm nodes are shared */
     return 1;
 }
 #endif
