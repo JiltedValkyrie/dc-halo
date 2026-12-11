@@ -712,19 +712,27 @@ def mpnav_bin(ctx):
 def mpgame_bin(ctx):
     d = ctx.data
     need(d, 20, "mpgame")
-    if d[:4] != b"MPG1" or u16(d, 4) != 1:
-        raise ValueError("not MPG1 v1")
-    S, F, I, C, P, PA = u16(d, 6), u16(d, 8), u16(d, 10), u16(d, 12), u16(d, 14), u16(d, 16)
-    if len(d) != 20 + 28 * S + 20 * F + 32 * I + 8 * C + 8 * P + 64 * PA:
-        raise ValueError("mpgame size != header counts (mp_netgame.h:40-42)")
-    o = 20
-    rows = [copy_row("header 20 B", 0, 1, "src/mp_netgame.h:38-42")]
+    if d[:4] != b"MPG1" or u16(d, 4) not in (1, 2):
+        raise ValueError("not MPG1 v1 / v2")
+    S, F, I, C, P, PA, L = (u16(d, 6 + 2 * k) for k in range(7))
+    o = 20 if u16(d, 4) == 1 else 24
+    K = 0 if o == 20 else u16(d, 20)
+    if len(d) != o + 28 * S + 20 * F + 32 * I + 8 * C + 8 * P + 64 * PA + 112 * L + 60 * K:
+        raise ValueError("mpgame size != header counts (mp_netgame.h mp_netgame_parse)")
+    rows = [copy_row(f"header {o} B", 0, 1, "src/mp_netgame.h mp_netgame_parse")]
     rows.append(Table("starts (28 B)", o, 4, "src/mp_netgame.h:45", S, "typed mp_netgame_start_t (float)", stride=28)); o += 28 * S
     rows.append(Table("flags (20 B)", o, 4, "src/mp_netgame.h:46", F, "typed mp_netgame_flag_t (float)", stride=20)); o += 20 * F
     rows.append(Table("items (32 B)", o, 4, "src/mp_netgame.h:47", I, "typed mp_netgame_item_t (float)", stride=32)); o += 32 * I
     rows.append(Table("collections (8 B)", o, 2, "src/mp_netgame.h:48", C, "typed mp_netgame_coll_t (u16 / int16)", stride=8)); o += 8 * C
     rows.append(Table("perms (8 B)", o, 4, "src/mp_netgame.h:49", P, "typed mp_netgame_perm_t (float weight)", stride=8)); o += 8 * P
-    rows.append(copy_row("paths (64 B, NUL terminated)", o, PA, "src/mp_netgame.h:50 + :58-59", "char rows: align 1", stride=64))
+    rows.append(copy_row("paths (64 B, NUL terminated)", o, PA, "src/mp_netgame.h:50 + :58-59",
+                         "char rows: align 1", stride=64))
+    o += 64 * PA
+    rows.append(Table("lifts (112 B)", o, 4, "src/mp_lift.h mp_lift_t", L,
+                      "typed mp_lift_t (float)", stride=112))
+    o += 112 * L
+    rows.append(Table("kill boxes (60 B)", o, 4, "src/mp_kill.h mp_kill_box_t", K,
+                      "typed mp_kill_box_t (float)", stride=60))
     return rows
 
 

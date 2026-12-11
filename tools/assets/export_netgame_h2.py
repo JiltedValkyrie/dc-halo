@@ -485,6 +485,57 @@ def lifts_header(per_map):
             f"static const unsigned char mp_h2_lift_first[{len(first)}] = {{ {', '.join(str(x) for x in first)} }};   /* map k's rows: first[k] .. first[k + 1] - 1 */\n#endif\n")
 
 
+SCNR_TRIGGERS = 0x108      # trigger volumes: 0x44 B each
+SCNR_KILL_LIST = 0x230     # kill volumes: shorts, each a trigger volume index
+TRIGGER_SIZE = 0x44
+TRIGGER_OBJECT = 0x04      # short: the object the volume rides on, -1 none
+TRIGGER_FORWARD = 0x0C
+TRIGGER_UP = 0x18
+TRIGGER_ORIGIN = 0x24
+TRIGGER_EXTENT = 0x30
+UNIT_SLACK = 1e-3
+
+
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def kill_rows(m):
+    """The scenario's kill boxes: [(origin, forward, left, up, extent)], each 3 floats.
+
+    A kill volume is a trigger volume the scenario's kill list names. It is a box in its own
+    frame: a point is inside when its coordinates along forward, left and up are all between 0
+    and the extent. Left is up x forward. Halo 2 decomp: unknown_11c380.cpp function_11c470,
+    unknown_141590.cpp function_1420f0, unknown_1eb8a0.cpp 661-684 (HALO2_DECOMP dce-notes
+    h2_kill_volumes.md).
+    """
+    scn = next(t for t in m.tags if t[0] == "scnr")
+    o = m.off(scn[2])
+    tn, ta = m.block(o, SCNR_TRIGGERS)
+    kn, ka = m.block(o, SCNR_KILL_LIST)
+    out = []
+    for k in range(kn):
+        t = i16(m.m, ka + 2 * k)
+        if t < 0:   # NONE ends the list
+            break
+        if t >= tn:
+            raise ValueError(f"kill volume {k}: trigger volume {t} of {tn}")
+        e = ta + TRIGGER_SIZE * t
+        if i16(m.m, e + TRIGGER_OBJECT) != -1:   # placed on an object's node: not read here
+            raise ValueError(f"kill volume {k}: trigger volume {t} rides on an object")
+        forward = struct.unpack_from("<3f", m.m, e + TRIGGER_FORWARD)
+        up = struct.unpack_from("<3f", m.m, e + TRIGGER_UP)
+        origin = struct.unpack_from("<3f", m.m, e + TRIGGER_ORIGIN)
+        extent = struct.unpack_from("<3f", m.m, e + TRIGGER_EXTENT)
+        for v in (forward, up):
+            if abs(sum(x * x for x in v) - 1.0) > UNIT_SLACK:
+                raise ValueError(f"kill volume {k}: axis {v} is not a unit vector")
+        if min(extent) <= 0.0:
+            raise ValueError(f"kill volume {k}: extent {extent}")
+        out.append((origin, forward, cross(up, forward), up, extent))
+    return out
+
+
 def map_lifts():
     import h2map
     out = []
@@ -509,12 +560,14 @@ def main(argv):
     with h2map.H2Map(path) as m:
         rows = from_h2(m, spread=argv[0] in SPREAD_MAPS)
         lifts = lift_rows(m) if argv[0] not in H2_RETAIL_MAPS else []   # a retail map's lifts are in src/mp_h2_lifts.h; a Map Pack map's ride in its own file (#589)
-    data = en.pack(*rows, lifts=lifts)
+        kills = kill_rows(m)
+    data = en.pack(*rows, lifts=lifts, kills=kills)
     Path(argv[1]).write_bytes(data)
     s, f, i, c, p = rows
     slayer = sum(1 for x in s if en.slayer_start(x))
-    print(f"export_netgame_h2: {argv[0]}: {len(s)} starts ({slayer} Slayer), {len(f)} flags, {len(i)} items, {len(c)} collections, {len(p)} item paths, {len(lifts)} lifts "
-          f"-> {argv[1]} {len(data)} B")
+    print(f"export_netgame_h2: {argv[0]}: {len(s)} starts ({slayer} Slayer), {len(f)} flags, "
+          f"{len(i)} items, {len(c)} collections, {len(p)} item paths, {len(lifts)} lifts, "
+          f"{len(kills)} kill boxes -> {argv[1]} {len(data)} B")
     return 0
 
 

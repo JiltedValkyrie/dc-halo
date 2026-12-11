@@ -8,8 +8,9 @@ What OpenCE reads from the scenario for a game engine, kept 1:1 (field names as 
   - the item collections those name: default spawn time, permutations (weight, item tag path).
 Item tag paths are kept as text (64 B rows): the level maps them to its weapon / equipment slots at load (S6). No starting equipment yet (S5 check).
 
-Format (little endian), version 1:
+Format (little endian), version 2:
   header 20 B   'MPG1', u16 version, u16 starts, u16 flags, u16 items, u16 collections, u16 permutations, u16 paths, u16 lifts (0: none)
+  extra   4 B   u16 kill boxes (0: none), u16 pad (version 2 only)
   start  28 B   f32 pos[3], f32 facing, i16 team, i16 bsp, i16 type[4]
   flag   20 B   f32 pos[3], f32 facing, i16 type, i16 usage
   item   32 B   f32 pos[3], f32 facing, i16 type[4], i16 team, i16 spawn_time, u16 flags, i16 collection (-1 none)
@@ -17,14 +18,17 @@ Format (little endian), version 1:
   perm    8 B   f32 weight, i16 path (-1 none), u16 pad
   path   64 B   tag path, NUL padded
   lift  112 B   u8 kind, 3 pad, f32 a[3], b[3], axes[9], half[3], dir[3], acc[6]: src/mp_lift.h mp_lift_t as the SH-4 lays it out (a Halo 2 Map Pack map's gravity lifts, #589)
+  kill   60 B   f32 origin[3], forward[3], left[3], up[3], extent[3]: src/mp_kill.h
+                mp_kill_box_t (a Halo 2 arena's kill boxes)
 Run: python tools/assets/export_netgame.py <map name> <out mpgame.bin>   (reads the map through halotags, HALO_XISO in config/config.local)"""
 import struct
 import sys
 from pathlib import Path
 
 MAGIC = b"MPG1"
-VERSION = 1
+VERSION = 2
 HEADER = struct.Struct("<4s8H")
+EXTRA = struct.Struct("<HH")
 START = struct.Struct("<4f6h")
 FLAG = struct.Struct("<4f2h")
 ITEM = struct.Struct("<4f6hHh")
@@ -32,6 +36,7 @@ COLL = struct.Struct("<HHhH")
 PERM = struct.Struct("<fhH")
 PATH_BYTES = 64
 LIFT = struct.Struct("<B3x27f")
+KILL = struct.Struct("<15f")
 
 # invader ScenarioSpawnType / ScenarioNetgameFlagType option order = OpenCE's enums (src/mp_engine.h MP_GT_*: none 0 ... all games 12)
 SPAWN_TYPES = ["none", "ctf", "slayer", "oddball", "king of the hill", "race", "terminator", "stub", "ignored1", "ignored2", "ignored3", "ignored4",
@@ -54,15 +59,18 @@ def index16(v):
     return -1 if v in (-1, 0xFFFF) else v
 
 
-def pack(starts, flags, items, collections, paths, lifts=()):
+def pack(starts, flags, items, collections, paths, lifts=(), kills=()):
     """starts: [(pos, facing, team, bsp, types)]; flags: [(pos, facing, type, usage)]; items: [(pos, facing, types, team, spawn_time, flags, coll)];
-    collections: [(default_spawn_time, [(weight, path index)])]; paths: [str]; lifts: [(kind, a[3], b[3], axes 3x3, half[3], dir[3], acc x6)] (export_netgame_h2.lift_rows)."""
+    collections: [(default_spawn_time, [(weight, path index)])]; paths: [str];
+    lifts: [(kind, a[3], b[3], axes 3x3, half[3], dir[3], acc x6)] (export_netgame_h2.lift_rows);
+    kills: [(origin, forward, left, up, extent), each 3 floats] (export_netgame_h2.kill_rows)."""
     perms = [p for _, ps in collections for p in ps]
     for n, what in ((len(starts), "starts"), (len(flags), "flags"), (len(items), "items"), (len(collections), "collections"), (len(perms), "permutations"),
-                    (len(paths), "paths"), (len(lifts), "lifts")):
+                    (len(paths), "paths"), (len(lifts), "lifts"), (len(kills), "kill boxes")):
         if n > 0xFFFF:
             raise ValueError(f"{n} {what}: over 65535")
     out = bytearray(HEADER.pack(MAGIC, VERSION, len(starts), len(flags), len(items), len(collections), len(perms), len(paths), len(lifts)))
+    out += EXTRA.pack(len(kills), 0)
     for pos, facing, team, bsp, types in starts:
         out += START.pack(*pos, facing, team, bsp, *types)
     for pos, facing, typ, usage in flags:
@@ -84,6 +92,8 @@ def pack(starts, flags, items, collections, paths, lifts=()):
         if kind not in (0, 1, 2):   # mp_netgame.h refuses the whole file
             raise ValueError(f"lift shape {kind}: not a box, pill or wedge")
         out += LIFT.pack(kind, *a, *b, *[float(x) for r in axes for x in r], *half, *d, *acc)
+    for box in kills:
+        out += KILL.pack(*[float(x) for v in box for x in v])
     return bytes(out)
 
 
@@ -91,8 +101,9 @@ def unpack(data):
     """The inverse of pack (tests, the census)."""
     magic, version, ns, nf, ni, nc, np_, nt, nl = HEADER.unpack_from(data, 0)
     if magic != MAGIC or version != VERSION:
-        raise ValueError("not an mpgame.bin v1")
-    o = HEADER.size
+        raise ValueError(f"not an mpgame.bin v{VERSION}")
+    nk = EXTRA.unpack_from(data, HEADER.size)[0]
+    o = HEADER.size + EXTRA.size
     starts = []
     for _ in range(ns):
         v = START.unpack_from(data, o); o += START.size
@@ -116,6 +127,7 @@ def unpack(data):
     for _ in range(nt):
         paths.append(data[o:o + PATH_BYTES].split(b"\0")[0].decode("latin-1")); o += PATH_BYTES
     o += nl * LIFT.size   # the lifts: unpack_lifts
+    o += nk * KILL.size   # the kill boxes: unpack_kills
     if o != len(data):
         raise ValueError(f"mpgame.bin: {len(data) - o} B past the rows")
     collections = [(dt, perms[first:first + n]) for first, n, dt, _ in colls]
@@ -125,10 +137,26 @@ def unpack(data):
 def unpack_lifts(data):
     """The lift rows after the paths: [(kind, a, b, axes 3x3, half, dir, acc x6)], pack's order (unpack checks the size)."""
     nl = HEADER.unpack_from(data, 0)[8]
+    first = len(data) - nl * LIFT.size - _kill_count(data) * KILL.size
     rows = []
     for k in range(nl):
-        v = LIFT.unpack_from(data, len(data) - (nl - k) * LIFT.size)
+        v = LIFT.unpack_from(data, first + k * LIFT.size)
         rows.append((v[0], v[1:4], v[4:7], (v[7:10], v[10:13], v[13:16]), v[16:19], v[19:22], *v[22:28]))
+    return rows
+
+
+def _kill_count(data):
+    return EXTRA.unpack_from(data, HEADER.size)[0]
+
+
+def unpack_kills(data):
+    """The kill boxes, last in the file: [(origin, forward, left, up, extent)]."""
+    nk = _kill_count(data)
+    first = len(data) - nk * KILL.size
+    rows = []
+    for k in range(nk):
+        v = KILL.unpack_from(data, first + k * KILL.size)
+        rows.append(tuple(v[3 * j:3 * j + 3] for j in range(5)))
     return rows
 
 

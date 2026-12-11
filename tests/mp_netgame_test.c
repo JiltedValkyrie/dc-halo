@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include "mp_netgame.h"
 #include "mp_lift.h"
+#include "mp_kill.h"
 
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
@@ -40,6 +41,13 @@ int main(int argc, char **argv) {
         const mp_lift_t *l = (const mp_lift_t *)ng.lift + i;
         printf("lift %u %.3f %.3f %.3f in %d up %d\n", (unsigned)l->kind, l->a[0], l->a[1], l->a[2], mp_lift_inside(l, shz_vec3_init(l->a[0], l->a[1], l->a[2])),
                mp_lift_inside(l, shz_vec3_init(l->a[0], l->a[1], l->a[2] + 1.5f)));
+    }
+    for (int i = 0; i < ng.kills; i++) {   /* a point just inside, one past the box */
+        const mp_kill_box_t *k = (const mp_kill_box_t *)ng.kill + i;
+        const float in[3] = { k->origin[0] + 0.5f, k->origin[1] + 0.5f, k->origin[2] + 0.5f };
+        const float out[3] = { k->origin[0] + k->extent[0] + 1.0f, k->origin[1], k->origin[2] };
+        printf("kill %.3f %.3f %.3f in %d out %d\n", k->origin[0], k->origin[1], k->origin[2],
+               mp_kill_box_holds(k, in), mp_kill_box_holds(k, out));
     }
     free(buf);
     return 0;

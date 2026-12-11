@@ -1587,6 +1587,10 @@ static void skull_art_sync(void);   /* sync_actor_models: the skulls as placemen
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
 #include "world_pt.h"     /* #92 the alpha-tested world in the PT list (IVORY TOWER match only) */
 #include "mp_h2_lifts.h"  /* #77 the gravity lifts of the hosted Halo 2 maps (DEPARTURE: Halo 2 phantoms, mp_lift.h) */
+#include "mp_kill.h"      /* the Halo 2 kill boxes */
+static const mp_kill_box_t *mp_kill_rows;   /* the running match's kill boxes, in ng_buf */
+static unsigned mp_kill_n;
+static unsigned mp_kill_said;   /* KILL BOX rows this match */
 static const mp_lift_t *mp_lift_rows;   /* the running match's lifts (level_multiplayer_run), mp_lift_n of them; none off the three arenas */
 static unsigned mp_lift_n;
 /* #499 (2026-12-03: "we cannot have invisible / unsounded lifts") and F15.tele's cue for everyone: the lifts' hum (their look is the arena's own lift surfaces), the pads' cue heard by everyone. DEPARTURE (CE: the lifts are Halo 2 phantoms with no look or sound,
@@ -56796,6 +56800,54 @@ MP_NV_SMALL static void mp_level_vehicles_guest(float dt, float focus[3]) {
     for (int vi = 0; vi < VEHICLE_MAX; vi++) if (vehicles.v[vi].created && vi != own && mp_horn_tick[vi]) { mp_horn_sound(vi); break; }
 }
 
+#define MP_KILL_ROWS 8u   /* KILL BOX rows a match */
+
+/* The kill boxes of the map just loaded: rows of its mpgame file. */
+static void mp_level_kill_boxes_load(const mp_run_t *r) {
+    mp_kill_rows = (const mp_kill_box_t *)r->ng.kill;
+    mp_kill_n = r->ng.kills;
+    mp_kill_said = 0;
+    if (mp_kill_n)
+        printf("MULTIPLAYER kill boxes: %u\n", mp_kill_n);
+}
+
+/* Body p found in a kill box: the Halo 2 distance damage, as a fall past the maximum speed.
+ * A seated body is not hit: Halo 2 tests the biped on foot. A dead bot has no slot.
+ * Returns 1 when damage went. */
+static int mp_level_kill_box_hit(int p) {
+    if (p == 0) {
+        if (player_vehicle >= 0)
+            return 0;
+        gameplay_damage_player(&gameplay, FALL_H2_DAMAGE, &combat_world);
+        return 1;
+    }
+    const int s = mp_level_bot_slot(p);
+    if (s < 0)
+        return 0;
+    if (gameplay.actors[s].ai_flags & GP_AI_SEATED)
+        return 0;
+    gameplay_damage_actor(&gameplay, s, FALL_H2_DAMAGE, &combat_world);
+    return 1;
+}
+
+/* Each living body against one kill box a tick, at its centre (mp_kill.h). Not inlined: the
+ * match step stays the size it was. */
+static __attribute__((noinline)) void mp_level_kill_boxes(const mp_run_t *r) {
+    const int n = r->match.game.count < MP_MAX_PLAYERS ? r->match.game.count : MP_MAX_PLAYERS;
+    for (int p = 0; p < n && mp_kill_n; p++) {
+        const mp_body_t *b = &r->body[p];
+        if (!b->alive)
+            continue;
+        const unsigned k = mp_kill_box_due((uint32_t)gameplay.tick, (unsigned)p, mp_kill_n);
+        const float centre[3] = { b->pos[0], b->pos[1], b->pos[2] + MP_KILL_CENTRE_Z };
+        if (!mp_kill_box_holds(&mp_kill_rows[k], centre) || !mp_level_kill_box_hit(p))
+            continue;
+        if (mp_kill_said++ < MP_KILL_ROWS)
+            printf("KILL BOX %u: player %d at (%.1f, %.1f, %.1f)\n", k, p,
+                   (double)centre[0], (double)centre[1], (double)centre[2]);
+    }
+}
+
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
 static void mp_level_step(mp_run_t *r) {
     if (mp_mode == 2 && r->online.ticket.role != NET_ROLE_HOST) {   /* guest authority is received, never simulated here; only the announcer queue runs */
@@ -56837,6 +56889,7 @@ static void mp_level_step(mp_run_t *r) {
     mp_target_step(r);   /* F15.names: the crosshair's name, a tick at a time (game_engine.c:8531-8547) */
     mp_level_teleport(r);   /* game_engine_update: game_engine_update_teleporter per player, before the respawns' spawn test reads the bodies */
     mp_lift_hum_tick(r);    /* #499: the lifts' hum, by the distance to the nearest column; the human's entry cue */
+    mp_level_kill_boxes(r);
     float pos[MP_MAX_PLAYERS][3];
     uint8_t alive[MP_MAX_PLAYERS];
     for (int p = 0; p < MP_MAX_PLAYERS; p++) { memcpy(pos[p], r->body[p].pos, 12); alive[p] = r->body[p].alive; }
@@ -58542,6 +58595,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     else if (!mp_match_load_starts_forced(&r->match, &r->ng, mp_type_start_type(type), mp_type_force_spawns(type))) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s start", mm->info.id, mp_type_names[mp_type_valid(type) ? type : 0]);
     else {
         if (r->match.dropped_starts) printf("MULTIPLAYER: %u starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
+        mp_level_kill_boxes_load(r);
         if (!mp_lift_n && r->ng.h->lifts) { mp_lift_rows = (const mp_lift_t *)r->ng.lift; mp_lift_n = r->ng.h->lifts; }   /* #589 a Map Pack map's lifts: rows of its mpgame file, in ng_buf (cleared before it is freed) */
         if (bots_here) {
             if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
@@ -58788,6 +58842,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     mp_lift_n = 0;   /* #589: a Map Pack map's lift rows live in ng_buf */
+    mp_kill_n = 0;   /* so do the kill boxes */
     free(r->ng_buf); free(r->nav_buf); free(r);
     mlook_row();   /* #571 */
     printf("MULTIPLAYER leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));

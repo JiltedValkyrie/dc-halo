@@ -11,6 +11,8 @@
 
 #define MP_NETGAME_PATH_BYTES 64
 #define MP_NETGAME_LIFT_BYTES 112   /* a lift row: mp_lift.h mp_lift_t (kind byte first, 0 box / 1 pill / 2 wedge) */
+#define MP_NETGAME_KILL_BYTES 60    /* a kill box row: mp_kill.h mp_kill_box_t */
+#define MP_NETGAME_EXTRA_BYTES 4    /* version 2 after the header: u16 kill boxes, u16 pad */
 enum { MP_FLAG_CTF = 0, MP_FLAG_TELEPORT_FROM = 6, MP_FLAG_TELEPORT_TO = 7 };
 
 typedef struct { char magic[4]; uint16_t version, starts, flags, items, collections, perms, paths, lifts; } mp_netgame_header_t;
@@ -31,6 +33,8 @@ typedef struct {
     const mp_netgame_perm_t *perm;
     const char *path;   /* paths x MP_NETGAME_PATH_BYTES */
     const void *lift;   /* h->lifts x MP_NETGAME_LIFT_BYTES (a Map Pack map's gravity lifts, #589), 4-byte aligned */
+    const void *kill;   /* kills x MP_NETGAME_KILL_BYTES (kill boxes), 4-byte aligned */
+    uint16_t kills;     /* 0 in a version 1 file */
 } mp_netgame_t;
 
 /* 0 and *ng filled, or -1 (bad magic / version, sizes not matching, an index out of range: the map has no multiplayer data). */
@@ -38,11 +42,20 @@ static inline int mp_netgame_parse(const void *buf, uint32_t len, mp_netgame_t *
     memset(ng, 0, sizeof(*ng));
     if (!buf || len < sizeof(mp_netgame_header_t) || ((uintptr_t)buf & 3u)) return -1;
     const mp_netgame_header_t *h = (const mp_netgame_header_t *)buf;
-    if (memcmp(h->magic, "MPG1", 4) != 0 || h->version != 1) return -1;
-    const uint32_t need = (uint32_t)sizeof(*h) + h->starts * 28u + h->flags * 20u + h->items * 32u + h->collections * 8u + h->perms * 8u +
-                          h->paths * (uint32_t)MP_NETGAME_PATH_BYTES + h->lifts * (uint32_t)MP_NETGAME_LIFT_BYTES;
+    if (memcmp(h->magic, "MPG1", 4) != 0 || (h->version != 1 && h->version != 2)) return -1;
+    uint32_t head = (uint32_t)sizeof(*h);
+    if (h->version == 2) {
+        if (len < head + MP_NETGAME_EXTRA_BYTES) return -1;
+        ng->kills = *(const uint16_t *)((const uint8_t *)buf + head);
+        head += MP_NETGAME_EXTRA_BYTES;
+    }
+    const uint32_t need = head + h->starts * 28u + h->flags * 20u + h->items * 32u +
+                          h->collections * 8u + h->perms * 8u +
+                          h->paths * (uint32_t)MP_NETGAME_PATH_BYTES +
+                          h->lifts * (uint32_t)MP_NETGAME_LIFT_BYTES +
+                          ng->kills * (uint32_t)MP_NETGAME_KILL_BYTES;
     if (need != len) return -1;
-    const uint8_t *p = (const uint8_t *)buf + sizeof(*h);
+    const uint8_t *p = (const uint8_t *)buf + head;
     ng->h = h;
     ng->start = (const mp_netgame_start_t *)p; p += h->starts * 28u;
     ng->flag = (const mp_netgame_flag_t *)p;   p += h->flags * 20u;
@@ -51,6 +64,7 @@ static inline int mp_netgame_parse(const void *buf, uint32_t len, mp_netgame_t *
     ng->perm = (const mp_netgame_perm_t *)p;   p += h->perms * 8u;
     ng->path = (const char *)p;                p += h->paths * (uint32_t)MP_NETGAME_PATH_BYTES;
     ng->lift = p;
+    ng->kill = p + h->lifts * (uint32_t)MP_NETGAME_LIFT_BYTES;
     for (unsigned i = 0; i < h->lifts; i++)
         if (p[i * MP_NETGAME_LIFT_BYTES] > 2u) return -1;   /* an unknown shape */
     for (unsigned i = 0; i < h->items; i++)

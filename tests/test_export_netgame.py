@@ -36,7 +36,7 @@ IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 class PackFormat(unittest.TestCase):
     def test_round_trip(self):
         data = ng.pack(*ROWS)
-        self.assertEqual(len(data), 20 + 2 * 28 + 4 * 20 + 3 * 32 + 2 * 8 + 3 * 8 + 3 * 64)
+        self.assertEqual(len(data), 24 + 2 * 28 + 4 * 20 + 3 * 32 + 2 * 8 + 3 * 8 + 3 * 64)
         starts, flags, items, colls, paths = ng.unpack(data)
         self.assertEqual(starts, ROWS[0])
         self.assertEqual(flags, ROWS[1])
@@ -84,11 +84,18 @@ class Reader(unittest.TestCase):
         self.assertEqual(out[11], "coll 120 0.500:weapons\\rocket launcher\\rocket launcher 0.500:powerups\\active camouflage")
         box, wedge = ((0, (1.0, 2.0, 3.0), (1.0, 2.0, 3.0), IDENTITY, (1.0, 1.0, 2.0), (0.0, 0.0, 1.0), 0, 0, 0, 0, 8, 4),   # #589 a Map Pack map's lifts
                       (2, (1.0, 2.0, 3.0), (0.0, 0.0, 1.0), IDENTITY, (1.0, 1.0, 2.0), (0.0, 0.0, 1.0), 0, 0, 0, 0, 8, 4))
-        data = ng.pack(*ROWS, lifts=[box, wedge])
-        self.assertEqual(self.read(data)[12:], ["lift 0 1.000 2.000 3.000 in 1 up 1", "lift 2 1.000 2.000 3.000 in 1 up 0"])
+        kill = ((10.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0),
+                (2.0, 2.0, 2.0))   # a kill box: origin, forward, left, up, extent
+        data = ng.pack(*ROWS, lifts=[box, wedge], kills=[kill])
+        self.assertEqual(self.read(data)[12:], ["lift 0 1.000 2.000 3.000 in 1 up 1",
+                                                "lift 2 1.000 2.000 3.000 in 1 up 0",
+                                                "kill 10.000 0.000 0.000 in 1 out 0"])
+        self.assertEqual(ng.unpack_kills(data), [kill])
         self.assertEqual(ng.unpack(data)[4], ROWS[4])
         self.assertEqual(ng.unpack_lifts(data)[1][:3], (2, (1.0, 2.0, 3.0), (0.0, 0.0, 1.0)))
-        self.assertEqual(self.read(data[:-ng.LIFT.size] + bytes([3]) + data[-ng.LIFT.size + 1:]), ["parse -1"], "an unknown shape")
+        at = len(data) - ng.KILL.size - ng.LIFT.size
+        bad = data[:at] + bytes([3]) + data[at + 1:]
+        self.assertEqual(self.read(bad), ["parse -1"], "an unknown shape")
 
     def test_reader_refuses_bad_files(self):
         good = ng.pack(*ROWS)
