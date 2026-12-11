@@ -1480,16 +1480,25 @@ static void draw_scope(int shape, float full_x0, float full_x1, int night_vision
         built_x0[shape] = full_x0; built_x1[shape] = full_x1; built[shape] = 1;
     }
     const hud_scope_t *g = &geo[shape];
-    const hud_scope_tri_t *lists[3] = { g->outside, g->outline, g->fill };
+    const float (*lists[3])[2] = { g->outside, g->outline, g->fill };
+    const unsigned char *ends[3] = { g->outside_end, g->outline_end, g->fill_end };
     const int counts[3] = { g->outside_count, g->outline_count, night_vision ? g->fill_count : 0 };
     const uint32_t colours[3] = { HUD_SCOPE_DIM_ARGB, HUD_SCOPE_OUTLINE_ARGB, HUD_SCOPE_GREEN_ARGB };
     for (int l = 0; l < 3; l++) {
-        if (!counts[l]) continue;
-        pvr_prim((void *)blend_header(), sizeof(pvr_poly_hdr_t));   /* one header per list: the TA keeps its state across strips */
-        for (int i = 0; i < counts[l]; i++) {
-            float x[4] = { lists[l][i].x[0], lists[l][i].x[1], lists[l][i].x[2], lists[l][i].x[2] };   /* a strip of 4: the 4th repeats the 3rd, a degenerate second triangle */
-            float y[4] = { lists[l][i].y[0], lists[l][i].y[1], lists[l][i].y[2], lists[l][i].y[2] };
-            quad_verts(x, y, 0, 0, 0, 0, colours[l], colours[l]);
+        if (counts[l] < 3) continue;
+        pvr_prim((void *)blend_header(), sizeof(pvr_poly_hdr_t));   /* #576: one header per list; its strips share their vertices, none repeats one (hud_scope.h) */
+        const float z = next_z;
+        next_z += 0.01f;
+        for (int i = 0; i < counts[l]; i++) {   /* straight into the store queues, as quad_verts */
+            pvr_vertex_t *d = pvr_dr_target();
+            d->flags = ends[l][i] ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;   /* the TA keeps the header across strips */
+            d->x = (shz_lerpf(320.0f, lists[l][i][0], squeeze)) * hud_scale_x + hud_off;
+            d->y = lists[l][i][1] * hud_scale;
+            d->z = z;
+            d->u = 0.0f; d->v = 0.0f;
+            d->argb = colours[l];
+            d->oargb = 0;
+            pvr_dr_commit(d);
         }
     }
 }
