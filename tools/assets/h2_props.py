@@ -16,7 +16,7 @@ into the level mesh: each model is held once, and each placement is culled on it
 Tags: MODEL_TAG_BASE + 256 x the arena's place in h2_maps.ARENAS + the model's number: one block per arena, so the arenas a host folder carries never share a tag.
 
   collect(b, mp, shaders) -> (protos, places, gates)      shaders: the material list, the props' shaders appended (as object_sources does)
-  build(short, protos, places, mtable, none, gates) -> (archive, pl, spins, report, gate)   archive: a 'DCMP' of the models; pl: the 'DCPL' rows; spins: the 'DCSP' table;
+  build(short, protos, places, mtable, none, gates, uvx) -> (archive, pl, spins, report, gate)   archive: a 'DCMP' of the models; pl: the 'DCPL' rows; spins: the 'DCSP' table;
                                                                                             gate: the 'DCGT' table or b\"\""""
 import struct
 import sys
@@ -38,7 +38,7 @@ assert SPIN_ROW.size == 8
 
 def arena_number(short: str) -> int:
     import h2_maps
-    return h2_maps.ARENAS.index(short)
+    return (h2_maps.ARENAS + tuple(n[:-4] for n in h2_maps.PACK_MAPS)).index(short)   # a Map Pack arena numbers after the retail ones
 
 
 def _shader_rows(m, shaders, index):
@@ -142,8 +142,8 @@ def _normals(pos, tris, given):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
 
 
-def model_blob(proto, scale, mtable, none):
-    """One static DCMD: a root node, a part per shader used."""
+def model_blob(proto, scale, mtable, none, uvx=None):
+    """One static DCMD: a root node, a part per shader used. uvx: shader -> its base map's uv transform (#602, convert_h2bsp.material_table), the identity when absent."""
     import convert_models as cm
     import h2_chief as hc
     m = proto["mesh"]
@@ -155,15 +155,24 @@ def model_blob(proto, scale, mtable, none):
     uv = np.asarray(m["uv"], np.float64)[used] if m["uv"] is not None else np.zeros((len(used), 2))
     nrm = _normals(np.asarray(m["positions"], np.float64), tris, m["normals"])[used]
     tris = remap[tris]
-    us = max(1.0, float(np.ceil(np.abs(uv[:, 0]).max()))) if len(uv) else 1.0
-    vs = max(1.0, float(np.ceil(np.abs(uv[:, 1]).max()))) if len(uv) else 1.0
+    uvx = uvx or {}
+    shaders = sorted(set(int(x) for x in proto["mt"]))
+    part_uv = {sh: uv * np.array(uvx[sh][:2]) + np.array(uvx[sh][2:]) if sh in uvx else uv for sh in shaders}   # #602: each part's own base map transform
+    spans = [np.abs(part_uv[sh][np.unique(tris[proto["mt"] == sh])]) for sh in shaders if (proto["mt"] == sh).any()]
+    span = np.concatenate(spans) if spans else np.zeros((0, 2))
+    us = max(1.0, float(np.ceil(span[:, 0].max()))) if len(span) else 1.0
+    vs = max(1.0, float(np.ceil(span[:, 1].max()))) if len(span) else 1.0
     root = [dict(parent=-1, translation=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0, 1.0))]
     model = hc.Model(cm, None, hc.node_rows(root), 1, us, vs)
     zero = np.zeros(len(pos), np.uint8)
     full = np.full(len(pos), 32767, np.uint16)
-    v_all = hc.vout(cm, pos, nrm, uv, zero, zero, full, us, vs)
+    v_cache = {}
     report = dict(vertices=0, triangles=0, shaders=0)
-    for sh in sorted(set(int(x) for x in proto["mt"])):
+    for sh in shaders:
+        key = uvx.get(sh)
+        if key not in v_cache:
+            v_cache[key] = hc.vout(cm, pos, nrm, part_uv[sh], zero, zero, full, us, vs)
+        v_all = v_cache[key]
         tag, kind, _two = mtable[sh]
         sel = tris[proto["mt"] == sh]
         if not len(sel):
@@ -186,7 +195,7 @@ def model_blob(proto, scale, mtable, none):
     return blob, report
 
 
-def build(short, protos, places, mtable, none, gates=()):
+def build(short, protos, places, mtable, none, gates=(), uvx=None):
     """-> (archive: 'DCMP' of the prop models, pl: 'DCPL' rows, spins: 'DCSP' table, report, gate: the 'DCGT' table of the arena's gate or b"" (h2_gate.table))"""
     import h2_gate
     import h2_weapon_model as wm
@@ -196,7 +205,7 @@ def build(short, protos, places, mtable, none, gates=()):
     for k, (key, proto) in enumerate(sorted(protos.items(), key=lambda kv: kv[0])):
         if k >= 256:
             raise ValueError(f"{short}: more than 256 prop models")
-        blob, rep = model_blob(proto, key[1], mtable, none)
+        blob, rep = model_blob(proto, key[1], mtable, none, uvx)
         if blob is None:
             continue
         wm.check(blob)

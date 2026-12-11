@@ -163,6 +163,14 @@ def uncut(name, report, cut):
     return not rec or rec.get("version") != cut.VERSION or weld != cut.weld_record(name)
 
 
+def old_convert(report, version):
+    """True when an arena's <name>.h2b.json was written by another convert_h2bsp.CONVERT_VERSION (or none): converted again."""
+    try:
+        return json.loads(Path(report).read_text()).get("convert_version") != version
+    except (OSError, ValueError):
+        return True
+
+
 def props_uncut(report, cut):
     """True when an objects arena's <name>.h2b.json has no with_objects.prop_cut record of h2_level_cut.PROP_VERSION: converted again."""
     try:
@@ -186,9 +194,11 @@ def convert(assets=ASSETS, maps=MAPS, run=subprocess.run):
     jobs.append(("gallery sky", assets / "menu" / SKY_NAME, [sys.executable, str(tools / "export_h2_sky.py"), "--output", str(assets / "menu")]))
     jobs.append(("gallery theme", assets / "menu" / THEME_NAME, [sys.executable, str(ROOT / "tools" / "extract-h2-music.py"), "--output", str(assets / "menu")]))
     import h2_level_cut
+    import convert_h2bsp
     made = []
     for name, product, argv in jobs:
-        if product.is_file() and ("--objects" not in argv or ((product.parent / f"{name}.objects.dcb").is_file() and not props_uncut(product, h2_level_cut))) and not uncut(name, product, h2_level_cut):   # a plain conversion of an objects arena is made again (#499)
+        arena = product.name.endswith(".h2b.json")
+        if product.is_file() and ("--objects" not in argv or ((product.parent / f"{name}.objects.dcb").is_file() and not props_uncut(product, h2_level_cut))) and not uncut(name, product, h2_level_cut)                 and not (arena and old_convert(product, convert_h2bsp.CONVERT_VERSION)):   # a plain conversion of an objects arena is made again (#499); a converter change too (#602)
             continue
         print(f"Halo 2 conversion: {name} ...", flush=True)
         result = run(argv, env=env)

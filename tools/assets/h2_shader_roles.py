@@ -61,8 +61,51 @@ def guess_base(names):
     return None
 
 
+IDENTITY_UV = (1.0, 1.0, 0.0, 0.0)
+
+
+def uv_transforms(mp, shader: str) -> dict:
+    """#602: shad -> {bitmap index: (scale u, scale v, offset u, offset v)}, each bitmap's texture-coordinate transform as the game sets it. A cache-built shader
+    keeps no parameter names, but its first postprocess definition keeps the vertex constants (+0x14, 16 B rows) and its template (stem) keeps how the
+    passes use them (stem +0x58 postprocess, 0x28 B: implementations +0x18 (6 B: bitmap, pixel and vertex ranges into the remappings) and remappings +0x20
+    (4 B); a range is start in bits 0..8, count in bits 9..15: a stem can hold more than 255 remappings). A bitmap remap is (stage, -, -, shad bitmap); a vertex remap of type 0xB0..0xBF is a bitmap transform:
+    (type, register, -, shad vertex-constant row), the stage is (register - 1) / 4. Field order: XboxChaos Assembly Plugins/Halo2/shad.xml and stem.xml.
+    CONFIRMED on the 17 hosted arenas: each bitmap gets one transform over every implementation, the type's low nibble is the map (0 base, 1 detail,
+    2 bump) and the nibble 0 bitmap is the role's base wherever the role does not pick an illumination map. The row as (scale, scale, offset, offset): LIKELY
+    (the scales read right on the bump / base / detail pairs; the offsets seen are 0 or whole tiles, kept modulo 1). Bitmaps with no transform are left out (identity)."""
+    m = mp.m
+    o = mp.tag_offset("shad", shader)
+    n, e = mp.block(o, 0x20)
+    if not n:
+        return {}
+    stem = mp.by_datum.get(mp.u32(e) & 0xFFFF)
+    if stem is None:
+        return {}
+    vn, vo = mp.block(e, 0x14)
+    rows = [struct.unpack_from("<4f", m, vo + 16 * k) for k in range(vn)]
+    pn, pp = mp.block(mp.off(stem[2]), 0x58)
+    if not pn:
+        return {}
+    tin, tio = mp.block(pp, 0x18)
+    rn, ro = mp.block(pp, 0x20)
+    remap = [struct.unpack_from("<4B", m, ro + 4 * k) for k in range(rn)]
+    out = {}
+    for k in range(tin):
+        t_bm, _t_pc, t_vc = struct.unpack_from("<3H", m, tio + 6 * k)
+        bs, bc, vs, vc = t_bm & 0x1FF, t_bm >> 9, t_vc & 0x1FF, t_vc >> 9
+        stage = {remap[bs + j][0]: remap[bs + j][3] for j in range(bc) if bs + j < rn}
+        for j in range(vc):
+            if vs + j >= rn:
+                continue
+            typ, reg, _z, src = remap[vs + j]
+            if typ & 0xF0 == 0xB0 and reg >= 1 and (reg - 1) % 4 == 0 and src < len(rows) and (reg - 1) // 4 in stage:
+                su, sv, ou, ov = (float(x) for x in rows[src])
+                out.setdefault(stage[(reg - 1) // 4], (su, sv, ou % 1.0, ov % 1.0))   # a whole-tile offset draws the same as none (the maps repeat)
+    return out
+
+
 def role(mp, shader: str) -> dict:
-    """{template, bitmaps, base (bitmap tag name or None), kind, two_sided, guessed, alpha (cut-out bump tag name or None)}."""
+    """{template, bitmaps, base (bitmap tag name or None), base_uv (its uv_transforms row), kind, two_sided, guessed, alpha (cut-out bump tag name or None)}."""
     tpl = template_name(mp, shader)
     names = mp.shader_bitmaps(shader)
     row = ROLES.get(tpl)
@@ -72,8 +115,10 @@ def role(mp, shader: str) -> dict:
     i = row.get("base")
     base = names[i] if i is not None and i < len(names) else None
     if base and base.split(BS)[-1].startswith("color_") and row.get("illum") is not None and row["illum"] < len(names):
-        base = names[row["illum"]]   # a light panel: the base is black, the picture is the illumination map
+        i = row["illum"]
+        base = names[i]   # a light panel: the base is black, the picture is the illumination map
     j = row.get("alpha")
     alpha = names[j] if j is not None and j < len(names) else None
-    return dict(template=tpl, bitmaps=names, base=base or None, kind=row.get("kind", OPAQUE), two_sided=bool(row.get("two_sided", False)), guessed=guessed,
-                alpha=alpha, premultiply=bool(row.get("premultiply", False)))
+    base_uv = uv_transforms(mp, shader).get(i, IDENTITY_UV) if base else IDENTITY_UV
+    return dict(template=tpl, bitmaps=names, base=base or None, base_uv=base_uv, kind=row.get("kind", OPAQUE), two_sided=bool(row.get("two_sided", False)),
+                guessed=guessed, alpha=alpha, premultiply=bool(row.get("premultiply", False)))

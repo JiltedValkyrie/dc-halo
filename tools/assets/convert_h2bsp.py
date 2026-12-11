@@ -49,6 +49,7 @@ TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron":
              # the Map Pack maps (#589): 500 ids each (the largest, Turf's objects variant, uses under 100), up to 62499
              "dune": 58000, "warlock": 58500, "deltatap": 59000, "gemini": 59500, "elongation": 60000, "containment": 60500, "triplicate": 61000, "turf": 61500, "backwash": 62000}
 SHORT_NAMES = {"turf_bsp0": "turf"}   # a BSP whose name is not its map's: its files are named after the map, as every build step names the arena
+CONVERT_VERSION = 1   # written to <short>.h2b.json; h2_maps.convert converts an arena again when its record differs. 1: each base map's own uv scale (#602)
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM
@@ -309,9 +310,11 @@ def cbm_opaque():
     return 0
 
 
-def material_table(b, mp, limit, tag_base, shaders=None, details=None):
-    """#101: details (when given) gets base tag id -> (detail tag id, scale) of H2_DETAIL."""
+def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None):
+    """#101: details (when given) gets base tag id -> (detail tag id, scale) of H2_DETAIL. #602: uvx (when given) gets h2 material -> its base map's uv
+    transform (scale u, scale v, offset u, offset v; h2_shader_roles.uv_transforms) where it is not the identity."""
     details = {} if details is None else details
+    uvx = {} if uvx is None else uvx
     """h2 material index -> (base tag id or NONE, kind, two_sided role), the texture entries and the per-material report. A bitmap shared by shaders is encoded once."""
     tags, entries, rows, table = {}, [], {}, {}
     short = b.name.split(BS)[-1]
@@ -338,7 +341,10 @@ def material_table(b, mp, limit, tag_base, shaders=None, details=None):
                 if n and tags[n] is not None:
                     details[tag] = (tags[n], want[1])
         table[i] = (tag, r["kind"], r["two_sided"])
-        rows[i] = dict(h2_material=i, shader=sh, template=r["template"], base=r["base"], tag=None if tag == NONE else tag, kind=r["kind"], guessed=r["guessed"])
+        if tag != NONE and tuple(r.get("base_uv", roles.IDENTITY_UV)) != roles.IDENTITY_UV:
+            uvx[i] = tuple(r["base_uv"])
+        rows[i] = dict(h2_material=i, shader=sh, template=r["template"], base=r["base"], tag=None if tag == NONE else tag, kind=r["kind"], guessed=r["guessed"],
+                       base_uv=uvx.get(i))
     return table, entries, rows
 
 
@@ -410,24 +416,35 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
         protos, places, gates = h2_props.collect(b, mp, shaders)
     srcs = sources(b, object_sources(b, mp, shaders) if objects and not PROPS_SEPARATE else ())
     cl_count = len(b.clusters)
+    uvx = {}   # #602: h2 material -> its base map's uv transform (material_table)
     if textures:
         details = {}
-        mtable, tex_entries, mrows = material_table(b, mp, limit, tag_base, shaders, details)
+        mtable, tex_entries, mrows = material_table(b, mp, limit, tag_base, shaders, details, uvx)
     else:
         mtable, tex_entries, mrows = {i: (NONE, 0, False) for i in range(len(shaders))}, [], {}
         details = {}
     if protos is not None:
         (PROPS_BUILT["archive"], PROPS_BUILT["pl"], PROPS_BUILT["spin"], PROPS_BUILT["report"],
-         PROPS_BUILT["gate"]) = h2_props.build(b.name.split(BS)[-1], protos, places, mtable, NONE, gates)
+         PROPS_BUILT["gate"]) = h2_props.build(SHORT_NAMES.get(b.name.split(BS)[-1], b.name.split(BS)[-1]), protos, places, mtable, NONE, gates, uvx)   # the arena's name (Turf's level is turf_bsp0)
     # (cluster, base tag, kind, two sided) -> accumulated arrays
     acc = {}
+    uv_split = 0   # #602: vertices copied because two materials of one key scale their base map differently
     for ci, _label, pos, uv, nrm, tris, mt, pt, lit in srcs:
         keys = np.array([_key(mtable, int(m_), int(p_)) for m_, p_ in zip(mt, pt)], np.int64).reshape(-1, 3)
+        xf = np.array([uvx.get(int(m_), roles.IDENTITY_UV) for m_ in mt], np.float64).reshape(-1, 4)
         for key in sorted({tuple(int(x) for x in k_) for k_ in keys}):
-            sel = (keys == np.array(key)).all(1)
-            t = tris[sel]
-            used, inv = np.unique(t, return_inverse=True)
-            acc.setdefault((ci,) + key, []).append((pos[used], uv[used] if uv is not None else np.zeros((len(used), 2)), nrm[used], inv.reshape(-1, 3), lit[used]))
+            in_key = (keys == np.array(key)).all(1)
+            groups = sorted({tuple(float(x) for x in r_) for r_ in xf[in_key]})
+            if len(groups) > 1:
+                uv_split += sum(len(np.unique(tris[in_key & (xf == np.array(g)).all(1)])) for g in groups) - len(np.unique(tris[in_key]))
+            for g in groups:
+                sel = in_key & (xf == np.array(g)).all(1)
+                t = tris[sel]
+                used, inv = np.unique(t, return_inverse=True)
+                u = uv[used] if uv is not None else np.zeros((len(used), 2))
+                if g != roles.IDENTITY_UV:   # the base map's own scale and offset (h2_shader_roles.uv_transforms), dropped before #602
+                    u = u * np.array(g[:2]) + np.array(g[2:])
+                acc.setdefault((ci,) + key, []).append((pos[used], u, nrm[used], inv.reshape(-1, 3), lit[used]))
     mat_keys = sorted({k[1:] for k in acc})
     mat_index = {k: i for i, k in enumerate(mat_keys)}
     short = b.name.split(BS)[-1]
@@ -518,7 +535,8 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
                 player_starts=len(player_starts(mp)), start_z=float(np.median([p[2] for p in player_starts(mp)])) if player_starts(mp) else 0.0,
                 centre=[float(np.mean([p[0] for p in player_starts(mp)])), float(np.mean([p[1] for p in player_starts(mp)]))] if player_starts(mp) else [0.0, 0.0],
                 objects=dict(REPORT_OBJECTS) if objects else None, instance_nearest_box_fallback=len(FALLBACK), instances_lit=dict(LIT_STATS),
-                instance_homes={s[1]: s[0] for s in srcs if s[1].startswith("instance")})
+                instance_homes={s[1]: s[0] for s in srcs if s[1].startswith("instance")},
+                uv_transforms=dict(materials=len(uvx), split_vertices=int(uv_split)), convert_version=CONVERT_VERSION)
     if cut_report is not None:
         meta["level_cut"] = cut_report   # h2_maps.py converts again when this record is missing or of another h2_level_cut.VERSION
     obj = None
