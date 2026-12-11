@@ -1002,6 +1002,9 @@ int weapon_can_autopick(const weapon_t *w, unsigned kind) {
  * battery is used (age > 0) and the pickup's is fresher. */
 int weapon_can_swap(const weapon_t *w, unsigned kind, float age) {
     if (!kind_exists(kind) || !weapon_count(w)) return 0;
+#if WPN_H2_KINDS
+    if (weapon_dual_can_swap(w, kind)) return 1;   /* #553: to the free left hand, a carried kind too */
+#endif
     if (!weapon_has(w, kind)) return 1;
     return kind == w->kind && w->age > 0.0f && age < w->age;
 }
@@ -1010,9 +1013,12 @@ int weapon_can_swap(const weapon_t *w, unsigned kind, float age) {
 /* ---- #530 dual wield ---- */
 int weapon_dual_kind(unsigned kind) { return kind == WPN_H2_MAGNUM || kind == WPN_H2_SMG || kind == WPN_H2_NEEDLER || kind == WPN_H2_PLASMA_PISTOL || kind == WPN_H2_PLASMA_RIFLE; }   /* the guns whose graph has the dual clips (Halo 2 weapon flag bit 22) */
 int weapon_dual_active(const weapon_t *w) { return w->off.active != 0; }
-int weapon_dual_can_take(const weapon_t *w, unsigned kind) {
-    return kind_exists(kind) && weapon_dual_kind(kind) && !w->off.active && weapon_count(w) == 1 && w->slots[w->kind].owned && weapon_dual_kind(w->kind);
+/* #553: unit_object_type.cpp function_cd7b0 (retail 0xcd7b0): a unit has two hands and two more slots; the second hand takes a dual gun whenever the first hand holds one, so a holstered weapon
+ * stays. The walk-over (weapon_dual_can_take) keeps the one-gun rule; the swap button takes the left hand with a weapon holstered (which button Halo 2 uses is not in the decomp: UNVERIFIED). */
+int weapon_dual_can_swap(const weapon_t *w, unsigned kind) {
+    return kind_exists(kind) && weapon_dual_kind(kind) && !w->off.active && w->slots[w->kind].owned && weapon_dual_kind(w->kind);
 }
+int weapon_dual_can_take(const weapon_t *w, unsigned kind) { return weapon_dual_can_swap(w, kind) && weapon_count(w) == 1; }
 
 static weapon_t off_work;   /* the left gun lent as a weapon_t (weapon_off_begin) */
 static void off_give(weapon_t *w, unsigned kind, int loaded, int reserve, float age) {
@@ -1092,7 +1098,7 @@ int weapon_room_carried(const weapon_t *w, unsigned kind) {
 
 int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age) {
 #if WPN_H2_KINDS
-    if (weapon_dual_can_take(w, kind)) { off_give(w, kind, loaded, reserve, age); return 1; }
+    if (weapon_dual_can_swap(w, kind)) { off_give(w, kind, loaded, reserve, age); return 1; }   /* #553: callers gate the walk-over by weapon_room_weapon (one gun carried); the swap button and a buy take it with a weapon holstered */
 #endif
     if (!weapon_can_autopick(w, kind)) return 0;
     const wpn_def_t *d = weapon_def(kind);

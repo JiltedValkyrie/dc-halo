@@ -41063,12 +41063,32 @@ static int update_weapon_swap_weapons(const float feet[3]) {
     swap_latched=1;
     gameplay_remove_pickup(&gameplay,slot);   /* first: the dropped weapon needs a pickup slot */
     unsigned dk;int dl,dr;float da;
-    int r=weapon_count(&weapon)<2 ? weapon_drop_last(&weapon,&dk,&dl,&dr,&da) : weapon_drop_current(&weapon,&dk,&dl,&dr,&da);
-    if(r==1) drop_weapon(dk,dl,dr,da,feet);
+#if WPN_H2_KINDS
+    if(weapon.off.active && weapon_count(&weapon)>=2 && !weapon_dual_kind(kind) && weapon_drop_current(&weapon,&dk,&dl,&dr,&da)==1) drop_weapon(dk,dl,dr,da,feet);   /* #553: a two-handed gun with a weapon holstered takes the pair's place: the left gun drops here, the right one below; the holstered weapon stays (UNVERIFIED) */
+    if(!weapon_dual_can_swap(&weapon,kind))   /* #553: a dual gun goes to the free left hand: nothing is dropped, a holstered weapon stays */
+#endif
+    {
+        int r=weapon_count(&weapon)<2 ? weapon_drop_last(&weapon,&dk,&dl,&dr,&da) : weapon_drop_current(&weapon,&dk,&dl,&dr,&da);
+        if(r==1) drop_weapon(dk,dl,dr,da,feet);
+    }
     take_weapon_pickup(&c);
     hud_game_item(weapon_def(kind)->pickup_message,0,(int)(timer_ms_gettime64()*30/1000));
     return 1;
 }
+
+#if WPN_H2_KINDS
+/* #553: the switch button while dual wielding drops the left gun, then brings the holstered weapon to hand (the right gun goes to the holster); with nothing holstered the right gun
+ * stays in hand. Halo 2 behaviour as played; its button code is not in the decomp's named files (UNVERIFIED). 1: the press was taken. */
+static int dual_switch(void) {
+    if(!weapon.off.active) return 0;
+    unsigned dk;int dl,dr;float da;
+    float feet[3];
+    player_unit_origin(feet);
+    if(weapon_drop_current(&weapon,&dk,&dl,&dr,&da)==1) drop_weapon(dk,dl,dr,da,feet);
+    weapon_switch(&weapon);
+    return 1;
+}
+#endif
 
 /* Drops the held skull at the feet: a fresh 'T' pickup that falls (pickups_physics_frame) with the swap's drop speed. */
 static void skull_drop(const float feet[3]) {
@@ -45207,7 +45227,13 @@ resident_fallback:
 #if DCE_MULTIPLAYER
                 if (!mp_level_guest())
 #endif
-                if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && !SKULL_NO_FIRE() && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }   /* #331: a held skull is the readied item (the gun is not drawn): the switch would cycle to weapons nobody sees */   /* not during a throw (units.c:5778-5779) */
+                if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && !SKULL_NO_FIRE() &&
+#if WPN_H2_KINDS
+                   (dual_switch() || weapon_switch(&weapon))
+#else
+                   weapon_switch(&weapon)
+#endif
+                   ) { viewmodel_init();zoom_level=-1; }   /* #331: a held skull is the readied item (the gun is not drawn): the switch would cycle to weapons nobody sees */   /* not during a throw (units.c:5778-5779) */
                 if((co.pressed>>ACT_CROUCH)&1) crouch_latched=(uint8_t)!crouch_latched;
                 /* OpenCE bipeds.c ~3925: crouch moves toward its target by runtime_crouch_transition_velocity, the pill height and
                  * camera height following it (a10 cyborg: 0.2 s). A body that cannot stand stays crouched: on the OpenCE mover that is the exact standing pill against the features
@@ -53667,7 +53693,8 @@ static void mp_tele_cue(mp_run_t *r, int p, const float from[3], const float to[
 }
 /* The lifts' hum, once a game tick: the plasma rifle's charge loop (the resident wpncharge block, pitched down x0.65 so it is no gun), one AICA loop, its volume by the distance to the nearest lift column and
  * its pan from the nearest point. Out of earshot the loop stops. The match's row says the pad count once and the hum's failure once (not resident / no channel). */
-#define MP_LIFT_HEAR 24.0f
+#define MP_LIFT_HEAR 5.0f   /* #559: the Halo 2 lift hum's own reach, lsnd sound\ambience\device_machines\midship_grav_lift +0x10 maximum distance 5.0 wu (colossus.map, midship.map;
+                             * Midship's grav_lift / grav_energy sound scenery the same); 24 wu kept the hum on everywhere on Colossus (5 lifts). Which lsnd the Colossus lift object attaches: not decoded */
 #define MP_LIFT_PITCH 166   /* 256 x 0.65 */
 static void mp_lift_hum_tick(mp_run_t *r) {
     if (!mp_lift_n) return;

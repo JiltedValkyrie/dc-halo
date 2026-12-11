@@ -661,7 +661,8 @@ int weapon_room_carried(const weapon_t *w, unsigned kind);
 /* #530 dual wield (Halo 2 unit_object_type.cpp function_cd7b0: a dual wieldable gun takes the second hand when the first hand holds one too). Departure: Halo CE has no dual wield; the Magnum and the SMG only (first cut). */
 int weapon_dual_kind(unsigned kind);                          /* a Halo 2 gun that can be held in the left hand */
 int weapon_dual_active(const weapon_t *w);                    /* a gun in the left hand */
-int weapon_dual_can_take(const weapon_t *w, unsigned kind);   /* exactly one gun carried, dual wieldable, the left hand free, `kind` dual wieldable */
+int weapon_dual_can_take(const weapon_t *w, unsigned kind);   /* a walk-over to the left hand: weapon_dual_can_swap and exactly one gun carried */
+int weapon_dual_can_swap(const weapon_t *w, unsigned kind);   /* #553: the gun in hand dual wieldable, the left hand free, `kind` dual wieldable; a holstered weapon may be carried */
 /* The left gun as a plain weapon_t: copied into a scratch weapon (shared, one at a time) so weapon_update, weapon_shot_directions and the reads of the HUD run on it unchanged; weapon_off_end copies it back.
  * NULL when the left hand is empty. The pointer is valid until the next weapon_off_begin. */
 weapon_t *weapon_off_begin(weapon_t *w);

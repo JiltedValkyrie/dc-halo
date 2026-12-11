@@ -109,6 +109,10 @@ int main(int argc, char **argv) {
         CHECK(weapon_drop_current(&w, &dk, &dl, &dr, &da) == 1 && dk == WPN_H2_MAGNUM && dl == 9 && dr == 20 && !weapon_dual_active(&w), "the left gun is dropped first, with its own rounds");
     }
     CHECK(w.kind == WPN_H2_MAGNUM && w.mag == 2 && weapon_has(&w, WPN_H2_MAGNUM), "the right gun stays in hand");
+    /* #553: with a weapon holstered the walk-over leaves a second gun on the floor, the swap button puts it in the left hand and the holstered weapon stays */
+    CHECK(weapon_take(&w, WPN_H2_BATTLE_RIFLE, 36, 108, 0.0f) && weapon_select(&w, WPN_H2_MAGNUM) && weapon_count(&w) == 2, "a Magnum in hand, the rifle holstered");
+    CHECK(weapon_room_weapon(&w, WPN_H2_MAGNUM) == 0 && weapon_can_swap(&w, WPN_H2_MAGNUM, 0.0f) && weapon_take(&w, WPN_H2_MAGNUM, 12, 36, 0.0f) &&
+          weapon_dual_active(&w) && w.off.kind == WPN_H2_MAGNUM && weapon_has(&w, WPN_H2_BATTLE_RIFLE) && weapon_count(&w) == 2, "#553: a second Magnum to the left hand, the rifle still holstered");
 
     CHECK(weapon_defs_load_file(argv[2]) == 0, "a map without a Halo 2 gun loads");
     CHECK(weapon_def(WPN_H2_BATTLE_RIFLE)->tag == WPN_NONE && weapon_def(WPN_H2_BATTLE_RIFLE)->trigger_count == 0 && weapon_h2(WPN_H2_BATTLE_RIFLE) != NULL, "kind 8 is empty there");
