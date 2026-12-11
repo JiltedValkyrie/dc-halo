@@ -809,7 +809,9 @@ typedef struct {
     uint8_t said;         /* #494 fix 4, rows once per tag: 1 its VRAM lazy row this load (the rows are calloc'd a load), 2 its read UPFAIL until it uploads, 4 its VRAM late row (#574). Tail padding: RAM 0.
                            * MULTIPLAYER only: the campaign keeps the 64-row cap (its text stays +0 B) */
 #endif
-    uint16_t seen;        /* #596 B1: a picture with a RAM copy (tex_ram): TEX_SEEN_MARK | the light_frame it was last drawn in (15 bits); 0: none, never evicted. Tail padding: RAM 0 */
+    /* A picture with a RAM copy (tex_ram): TEX_SEEN_MARK, TEX_SEEN_BACK (it left VRAM since its
+     * last upload) and the frame it was last drawn in. 0: none, never evicted. Tail padding. */
+    uint16_t seen;
 } gpu_texture;
 /* The rows array is calloc / realloc'd (8 B aligned on KOS), as the 256 B rows were: detail_mul2 sits where op did, at the row's start, and every row keeps a 32 B
  * stride, so the inline header's address modulo 32 is what the old op header's was. */
@@ -3288,38 +3290,107 @@ uint32_t level_lazy_left(void) {
 /* #596: the RAM copy of the first-use pictures (tex_async.h tex_ram) at the end of the load: level_lazy_left's set (effects\ and weapons\ not resident, not refused), in entry
  * order, each while the heap keeps its floor free. Once a load, before the HEAP row (which counts it). Pass 0 sizes the block, pass 1 reads into it (the same picks). */
 #define TEX_SEEN_MARK 0x8000u
-#define TEX_EVICT_AGE 4u   /* frames a picture goes undrawn before its VRAM may go: the PVR may still be rendering the frame before (KOS keeps one in flight) */
-static uint32_t tex_evictions, tex_evicted_kb;   /* this load (the TEX evict row at its end) */
-static void fx_headers_forget(int entry);   /* the effect headers built on a picture (below, with them) */
-/* B1: drawn this frame (texture_for_scope, a kept header used). Only a picture with a RAM copy carries a stamp. */
-static inline void tex_seen(gpu_texture *t) { if (t->seen) t->seen = (uint16_t)(TEX_SEEN_MARK | (light_frame & 0x7FFFu)); }
-/* B1 (decision 2026-12-11, never a drop): the picture with a RAM copy drawn longest ago, and not in the last TEX_EVICT_AGE frames, leaves VRAM; the next draw that asks for
- * it uploads it again from its RAM copy (no disc). A shared upload (tex_dedup) is never taken. 1: one went. */
+#define TEX_SEEN_BACK 0x4000u
+/* The frame clock wraps after 16,384 frames (9 minutes at 30 fps): a picture unseen that long
+ * may look recent, so another goes first. */
+#define TEX_SEEN_FRAME 0x3FFFu
+/* Frames a picture goes undrawn before its VRAM may go: the PVR may still be rendering the frame
+ * before (KOS keeps one in flight). */
+#define TEX_EVICT_AGE 4u
+/* Uploads retried from RAM after a split pool refused one, one more eviction each. */
+#define TEX_EVICT_RETRIES 4
+/* This load, for the TEX evict row at its end. */
+static uint32_t tex_evictions;
+static uint32_t tex_evicted_kb;
+static uint32_t tex_returns;   /* uploads again from RAM after leaving VRAM */
+static void fx_headers_forget(int entry);   /* the effect headers built on a picture (below) */
+
+/* The RAM copy was read: the picture may leave VRAM from now on. */
+static inline void tex_seen_mark(gpu_texture *t) {
+    t->seen = (uint16_t)(TEX_SEEN_MARK | (light_frame & TEX_SEEN_FRAME));
+}
+
+/* Drawn this frame (a texture lookup, a kept header used). Only a picture with a RAM copy
+ * carries a stamp. */
+static inline void tex_seen(gpu_texture *t) {
+    if (!t->seen)
+        return;
+    const uint16_t back = (uint16_t)(t->seen & TEX_SEEN_BACK);
+    t->seen = (uint16_t)(TEX_SEEN_MARK | back | (light_frame & TEX_SEEN_FRAME));
+}
+
+static int tex_evictable(int e, int keep) {
+    const gpu_texture *t = &textures[e];
+    if (e == keep || !t->mem || !t->seen)
+        return 0;
+    return !t->sh.owner && !t->sh.refs;   /* a shared upload (tex_dedup) is never taken */
+}
+
+/* The picture with a RAM copy drawn longest ago, and not in the last TEX_EVICT_AGE frames, leaves
+ * VRAM. The next draw that asks for it uploads it again from its RAM copy (no disc). Never a
+ * drop. 1: one went. */
 static int tex_evict_one(int keep) {
     int best = -1;
     unsigned best_age = TEX_EVICT_AGE - 1u;
     for (uint32_t k = 0; k < tex_ram.n; k++) {
         const int e = tex_ram.entry[k];
-        const gpu_texture *t = &textures[e];
-        if (e == keep || !t->mem || !t->seen || t->sh.owner || t->sh.refs) continue;
-        const unsigned age = (light_frame - t->seen) & 0x7FFFu;
-        if (age > best_age) { best_age = age; best = e; }
+        if (!tex_evictable(e, keep))
+            continue;
+        const unsigned age = (light_frame - textures[e].seen) & TEX_SEEN_FRAME;
+        if (age > best_age) {
+            best_age = age;
+            best = e;
+        }
     }
-    if (best < 0) return 0;
+    if (best < 0)
+        return 0;
     gpu_texture *t = &textures[best];
     tex_vram_free(t);
     t->mem = NULL;
     t->tried = 0;
+    t->seen |= TEX_SEEN_BACK;
     pvr_free_valid = 0;
     fx_headers_forget(best);
     tex_evictions++;
     tex_evicted_kb += (entries[best].size + 1023u) / 1024u;
     return 1;
 }
+
+/* In play, before an upload: pictures with a RAM copy drawn longest ago leave VRAM until this
+ * one fits. */
+static void tex_make_room(int entry) {
+    const uint32_t need = (entries[entry].size + 31u) & ~31u;
+    while (vram_free_now() < need && tex_evict_one(entry))
+        ;
+}
+
+/* An upload refused by a split pool: one more picture goes, then the upload again from RAM
+ * (never the disc), TEX_EVICT_RETRIES times at most. */
+static void tex_retry_from_ram(gpu_texture *t, int entry) {
+    for (int k = 0; !t->mem && k < TEX_EVICT_RETRIES; k++) {
+        if (!tex_ram_bytes(entry) || !tex_evict_one(entry))
+            return;
+        t->mem = upload_texture(&entries[entry]);
+    }
+}
+
+/* A picture uploaded: count it if it came back after leaving VRAM. */
+static void tex_note_return(gpu_texture *t) {
+    if (!t->mem || !(t->seen & TEX_SEEN_BACK))
+        return;
+    t->seen &= (uint16_t)~TEX_SEEN_BACK;
+    tex_returns++;
+}
+
 /* The RAM copy goes (a load, the unload): the load's evictions in one row first. */
 static void tex_ram_end(void) {
-    if (tex_evictions) printf("TEX evict: %lu pictures, %lu KB left VRAM this load (back from RAM when drawn again)\n", (unsigned long)tex_evictions, (unsigned long)tex_evicted_kb);
-    tex_evictions = tex_evicted_kb = 0;
+    if (tex_evictions)
+        printf("TEX evict: %lu pictures, %lu KB left VRAM this load, %lu came back from RAM\n",
+               (unsigned long)tex_evictions, (unsigned long)tex_evicted_kb,
+               (unsigned long)tex_returns);
+    tex_evictions = 0;
+    tex_evicted_kb = 0;
+    tex_returns = 0;
     tex_ram_drop();
 }
 static void tex_ram_fill(void) {
@@ -3340,7 +3411,7 @@ static void tex_ram_fill(void) {
                 tex_ram.entry[n] = (int32_t)i;
                 tex_ram.off[n] = index + bytes;
                 if (!loading_read(upload_src(&entries[i]), (long)entries[i].offset, tex_ram.block + index + bytes, entries[i].size)) { tex_ram.off[n] = UINT32_MAX; failed++; }
-                else textures[i].seen = (uint16_t)(TEX_SEEN_MARK | (light_frame & 0x7FFFu));
+                else tex_seen_mark(&textures[i]);
             }
             n++; bytes += sz;
         }
@@ -3470,7 +3541,7 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
     if (!entries[entry].size)
         return NULL;   /* a stub (convert_bitmaps.py STUB_SHEETS): pixel size only, no texels; level_hud_size still answers, nothing can draw it */
     gpu_texture *t = &textures[entry];
-    tex_seen(t);   /* #596 B1 */
+    tex_seen(t);
     /* A failed upload is retried once VRAM has been freed (a card release, a bump free, a trim) and the texture fits: one compare per
      * frame while the pool stays full, no disc read loop. Without this a full VRAM left a floor or a gun undrawn for the whole BSP. */
 #if DCE_MULTIPLAYER
@@ -3509,14 +3580,16 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
             tex_cap_stats.saved_bytes += baked - e->size;
         /* #596: in play the reader thread reads it; drawn without it until then (the next ask comes back here: tried 0) */
         if (!loading_textures && !gallery_on && !tex_ram_bytes(entry) && tex_async_want(entry, upload_src_id(&entries[entry]), entries[entry].offset, entries[entry].size)) { t->tried = 0; return NULL; }
-        /* #596 B1: in play, room first: pictures with a RAM copy drawn longest ago leave VRAM until this one fits */
-        if (!loading_textures && !gallery_on) while (vram_free_now() < ((entries[entry].size + 31u) & ~31u) && tex_evict_one(entry)) {}
+        const int in_play = !loading_textures && !gallery_on;
+        if (in_play)
+            tex_make_room(entry);
         uint64_t t0 = timer_us_gettime64();
         upload_self = gallery_on ? -1 : entry;
         PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
         upload_self = -1;
-        for (int k = 0; !t->mem && !loading_textures && !gallery_on && k < 4 && tex_ram_bytes(entry) && tex_evict_one(entry); k++)
-            t->mem = upload_texture(&entries[entry]);   /* #596 B1: a split pool refused it: one more picture goes, from RAM again (never the disc) */
+        if (in_play)
+            tex_retry_from_ram(t, entry);
+        tex_note_return(t);
         if (t->mem && upload_shared >= 0) tex_share_borrow(&textures[0].sh, sizeof(gpu_texture), (uint32_t)entry, (uint32_t)upload_shared);
         else if (t->mem) t->sh.hash = upload_hash;
 #if DCE_MULTIPLAYER
@@ -23322,7 +23395,7 @@ static void draw_viewmodel(int translucent) {
  * Drawn at the end of the translucent list so they depth-test against the world in both render paths. Additive sheets add
  * light (flash, sparks, fire); smoke blends. One header per sheet and blend, built when the sheet first loads. */
 static pvr_poly_hdr_t fx_hdr[FX_SHEETS][2];
-static int16_t fx_hdr_entry[FX_SHEETS];   /* #596 B1: the sheet's picture (its stamp, fx_headers_forget) */
+static int16_t fx_hdr_entry[FX_SHEETS];   /* the sheet's picture (its stamp, fx_headers_forget) */
 static uint8_t fx_hdr_state[FX_SHEETS];   /* 0 untried, 1 ready, 2 unavailable */
 static uint16_t fx_sheet_wh[FX_SHEETS][2];   /* the sheet's texture size (F-DECAL-EDGE: draw_decals' half texel inset) */
 static uint8_t fx_hdr_tries[FX_SHEETS];   /* failed texture uploads of a sheet this load: FX_HDR_TRIES of them latch it unavailable (a lazy upload that fails once is tried again) */
@@ -23362,13 +23435,20 @@ static const pvr_poly_hdr_t *fx_tag_header(uint32_t tag, unsigned bitmap, int ad
     }
     if (fx_tag_hdr[i].state != 1 && fx_tag_compile(i, tag, bitmap)) fx_tag_hdr[i].state = 1;
     if (fx_tag_hdr[i].state != 1) return NULL;
-    tex_seen(&textures[fx_tag_hdr[i].entry]);   /* #596 B1 */
+    tex_seen(&textures[fx_tag_hdr[i].entry]);
     return &fx_tag_hdr[i].hdr[additive ? 1 : 0];
 }
-/* #596 B1: a picture left VRAM (tex_evict_one): the headers built on it are built again at their next use. */
+/* A picture left VRAM (tex_evict_one): the headers built on it are built again at their next
+ * use. */
 static void fx_headers_forget(int entry) {
-    for (unsigned s = 0; s < FX_SHEETS; s++) if (fx_hdr_state[s] == 1 && fx_hdr_entry[s] == entry) fx_hdr_state[s] = 0;
-    for (unsigned i = 0; i < fx_tag_hdr_count; i++) if (fx_tag_hdr[i].state == 1 && fx_tag_hdr[i].entry == entry) fx_tag_hdr[i].state = 0;
+    for (unsigned s = 0; s < FX_SHEETS; s++) {
+        if (fx_hdr_state[s] == 1 && fx_hdr_entry[s] == entry)
+            fx_hdr_state[s] = 0;
+    }
+    for (unsigned i = 0; i < fx_tag_hdr_count; i++) {
+        if (fx_tag_hdr[i].state == 1 && fx_tag_hdr[i].entry == entry)
+            fx_tag_hdr[i].state = 0;
+    }
 }
 
 static int fx_sheet_ready(unsigned sheet) {
@@ -23397,7 +23477,8 @@ static int fx_sheet_ready(unsigned sheet) {
             fx_hdr_state[sheet] = 1;
         }
     }
-    if (fx_hdr_state[sheet] == 1) tex_seen(&textures[fx_hdr_entry[sheet]]);   /* #596 B1 */
+    if (fx_hdr_state[sheet] == 1)
+        tex_seen(&textures[fx_hdr_entry[sheet]]);
     return fx_hdr_state[sheet] == 1;
 }
 
@@ -31751,7 +31832,8 @@ static int sun_flare_ready(void) {
         for (int i = 0; same && sun_flare_state == 1 && i < SUN_FLARE_BITMAPS; i++)
             same = textures[sun_flare_entry[i]].mem == sun_flare_mem[i] && entries[sun_flare_entry[i]].side == sun_flare_side[i];
         if (same) {
-            for (int i = 0; sun_flare_state == 1 && i < SUN_FLARE_BITMAPS; i++) tex_seen(&textures[sun_flare_entry[i]]);   /* #596 B1 */
+            for (int i = 0; sun_flare_state == 1 && i < SUN_FLARE_BITMAPS; i++)
+                tex_seen(&textures[sun_flare_entry[i]]);
             return sun_flare_state == 1;
         }
     }
