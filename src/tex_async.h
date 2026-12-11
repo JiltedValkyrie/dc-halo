@@ -43,7 +43,8 @@ static struct {
     uint32_t *stack;                             /* the thread's stack (ours: painted; KOS does not free a stack it was given) */
     unsigned reads;                              /* reads since the start: the stack row only after some */
     volatile int quit;
-    unsigned rows;                               /* TEX async rows this load */
+    unsigned rows, taken;                        /* TEX async rows printed (FULL serial), pictures taken from the reader since the start */
+    uint32_t max_ms;                             /* the slowest of them, from the ask to the end of the read */
     int ready;                                   /* the mutex and semaphore exist */
 } tex_async;
 
@@ -91,7 +92,8 @@ static void tex_async_start(void) {
     if (!tex_async.ready) { mutex_init(&tex_async.lock, MUTEX_TYPE_NORMAL); sem_init(&tex_async.wake, 0); tex_async.ready = 1; }
     memset(tex_async.req, 0, sizeof(tex_async.req));
     tex_async.quit = 0;
-    tex_async.rows = tex_async.reads = 0;
+    tex_async.rows = serial_verbose ? 0u : 64u;   /* the per-picture rows (upload_texture, 64 a load): FULL serial only; QUIET spends them here */
+    tex_async.reads = tex_async.taken = 0; tex_async.max_ms = 0;
     for (unsigned s = 0; s < TEX_ASYNC_SOURCES; s++) tex_async.fd[s] = -1;
     if (!(tex_async.stack = memalign(32, TEX_ASYNC_STACK))) { printf("TEX async: no thread (no heap for its stack): in-play pictures read in the frame\n"); return; }
     for (unsigned i = 0; i < TEX_ASYNC_STACK / 4u; i++) tex_async.stack[i] = STACK_PEAK_PATTERN;
@@ -112,8 +114,9 @@ static void tex_async_stop(void) {
     sem_signal(&tex_async.wake);
     thd_join(tex_async.thd, NULL);
     tex_async.thd = NULL;
-    if (tex_async.reads) printf("TEX async stack: %lu of %lu B used, %u reads%s\n", (unsigned long)stack_peak_used(tex_async.stack, TEX_ASYNC_STACK), (unsigned long)TEX_ASYNC_STACK,
-                                tex_async.reads, stack_peak_painted(tex_async.stack) ? "" : " (FULL: it overflowed)");   /* the high-water mark, once per run with reads */
+    if (tex_async.reads) printf("TEX async: %u reads, %u pictures taken, slowest %lu ms; stack %lu of %lu B used%s\n", tex_async.reads, tex_async.taken, (unsigned long)tex_async.max_ms,
+                                (unsigned long)stack_peak_used(tex_async.stack, TEX_ASYNC_STACK), (unsigned long)TEX_ASYNC_STACK,
+                                stack_peak_painted(tex_async.stack) ? "" : " (FULL: it overflowed)");   /* one summary per run with reads, every serial tier; the high-water mark */
     free(tex_async.stack); tex_async.stack = NULL;
     for (unsigned s = 0; s < TEX_ASYNC_SOURCES; s++) if (tex_async.fd[s] >= 0) { fs_close(tex_async.fd[s]); tex_async.fd[s] = -1; }
     for (unsigned i = 0; i < TEX_ASYNC_SLOTS; i++) { free(tex_async.req[i].buf); tex_async.req[i].buf = NULL; tex_async.req[i].state = TA_FREE; }
@@ -153,6 +156,7 @@ static void *tex_async_take(int entry, uint32_t *ms) {
     for (unsigned i = 0; i < TEX_ASYNC_SLOTS; i++)
         if (tex_async.req[i].state == TA_READY && tex_async.req[i].entry == entry) {
             buf = tex_async.req[i].buf; *ms = tex_async.req[i].ms;
+            tex_async.taken++; if (*ms > tex_async.max_ms) tex_async.max_ms = *ms;   /* the summary at the stop */
             tex_async.req[i].buf = NULL; tex_async.req[i].state = TA_FREE;
             break;
         }
