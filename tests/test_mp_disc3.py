@@ -66,7 +66,8 @@ class MpSteps(unittest.TestCase):
             self.assertEqual(ts[f"netgame-{h2}"], ["tools/assets/export_netgame_h2.py", h2, f"assets_build/{host}/mpgame_{h2}.bin"])
             self.assertEqual(ts[f"mp-nav-{h2}"], ["tools/assets/mp_nav_bake.py", "--map", host, "--arena", h2])
         self.assertNotIn("netgame-midship", build_map.steps("bloodgulch"))
-        self.assertEqual(list(build_map.steps("bloodgulch"))[-6:], ["netgame-zanzibar", "mp-nav-zanzibar", "vehicles-zanzibar", "netgame-burial_mounds", "mp-nav-burial_mounds", "vehicles-burial_mounds"])   # Zanzibar (#52): the Halo 2 map hosted in Blood Gulch (vehicles.bin, vehicle audio)
+        self.assertEqual(list(build_map.steps("bloodgulch"))[-7:], ["netgame-zanzibar", "mp-nav-zanzibar", "vehicles-zanzibar", "netgame-burial_mounds", "mp-nav-burial_mounds", "vehicles-burial_mounds",
+                                                                    "vehicle-imports"])   # Zanzibar (#52): the Halo 2 map hosted in Blood Gulch (vehicles.bin, vehicle audio); vehicle-imports last (mp_banshee.py, after every vehicles-<arena> step)
 
 
 @unittest.skipUnless(INVADER, invader_defs.REASON)
