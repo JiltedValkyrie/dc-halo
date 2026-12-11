@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 # KOS has one CD stream; these files stream or belong to the sound pipeline (dc-halo-4d) and keep plain stdio.
 # credits_art_load.c: the credits roll's picture reads, 64 KB chunks spaced between the roll's music refills on the same disc (credits_play.c): timed and logged as part of the stream.
-STREAMS = {"audio.c", "credits_play.c", "credits_art_load.c", "outpost_story_art_dc.c", "dialogue.c", "sfx.c", "video.c", "aivox.c", "ambient.c", "vehsound.c"}   # outpost_story_art_dc.c: the story pictures are read in chunks beside the reader's music stream, as credits_art_load.c
+STREAMS = {"audio.c", "credits_play.c", "credits_art_load.c", "outpost_story_art_dc.c", "dialogue.c", "sfx.c", "aivox.c", "ambient.c", "vehsound.c"}   # outpost_story_art_dc.c: the story pictures are read in chunks beside the reader's music stream, as credits_art_load.c
 ROUTE = '#include "discio_route.h"'
 MP_IF = ("#if DCE_MULTIPLAYER", "#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER")   # the MP ELF's two guard spellings (level.c, main.c)
 

@@ -40,6 +40,7 @@
 #include "gallery_bios.h"   /* the VMU bios (vmu_bio_set) */
 #include "frame_pace.h"
 #include "hero512.h"
+#include "vram_copy.h"   /* whole textures from RAM to VRAM by PVR DMA, waiting for the end */
 #include "crt_filter.h"   /* #155 VIDEO FILTER */
 #include "pvr_fx.h"   /* #303 SH4DER-PVR effects (DEBUG > SH4DER): PVR_FX_LIVE is 1 only in a PARITYTEST / dev campaign image (plain header) */
 #include "tex_dedup.h"   /* upload once: byte-identical pictures share one VRAM copy (2026-12-02) */
@@ -2191,6 +2192,14 @@ static uint32_t frame_upload_us, prof_submit_us, prof_wait_us, prof_worst_ms;
 #define XF_PAD32(n) (((size_t)(n) + 31u) & ~(size_t)31u)
 static int matcap_tex_ready(void);   /* #438: the enemy chrome picture, made at a10's load (below, with draw_matcap_part) */
 static int shield_ready(void);       /* #438: the plasma shield tile and its shield.bin, likewise */
+
+/* At a load, where no frame is drawn: a first-use picture made and its copy waited for. */
+static int load_first_use(int (*ready)(void)) {
+    if (ready())
+        return 1;
+    vram_job_stop();
+    return ready();
+}
 /* The per-chunk transform buffers load_assets allocates last (xf, xf_out, xf_argb, xf_scr, chunk_order), sized as it sizes them. The body leaves this much heap
  * free: a30_a ended its load at "cyborg" with these allocations refused, and that failure takes the whole level with it. */
 static size_t render_buffer_bytes_for(size_t v) {
@@ -2549,12 +2558,85 @@ static void mp_preload_weapon(uint32_t tag) { preload_sound_n(tag, MP_WEAPON_PER
 #endif
 #define preload_weapon_sound(t_) (mp_mode ? mp_preload_weapon(t_) : preload_sound(t_))   /* mp_mode is the constant 0 in the campaign ELF: the call folds to preload_sound */
 
-#if DCE_MULTIPLAYER
-/* F-MP-TEX-READ: why the last upload_texture returned NULL. A failed read or a full heap used to read as "no VRAM", and at a load spent up to 16 world mip levels on a picture VRAM could already hold. */
-enum { UPLOAD_OK, UPLOAD_NO_RAM, UPLOAD_NO_READ, UPLOAD_NO_VRAM };
+/* Why the last upload_texture returned NULL. A failed read, a full heap or a copy to VRAM
+   that did not happen must not read as "no VRAM": that shrinks world maps for nothing. */
+enum {
+    UPLOAD_OK,
+    UPLOAD_NO_RAM,
+    UPLOAD_NO_READ,
+    UPLOAD_NO_VRAM,
+    UPLOAD_DMA_BUSY,     /* another owner's copy held the PVR-DMA channel */
+    UPLOAD_DMA_FAILED,   /* the PVR-DMA copy refused the source or timed out */
+    UPLOAD_DMA_RUNNING,  /* in play: the copy runs in the background (tex_lazy) */
+    UPLOAD_RESULTS
+};
 static uint8_t upload_result;
+
+/* 1 when the last upload failed at the copy to VRAM, not for want of VRAM, RAM or a read. */
+static int upload_dma_miss(void) {
+    if (upload_result == UPLOAD_DMA_RUNNING)
+        return 1;
+    return upload_result == UPLOAD_DMA_BUSY || upload_result == UPLOAD_DMA_FAILED;
+}
+
+#define VRAM_COPY_ROWS 8u   /* serial rows a load for copies to VRAM that did not happen */
+#define DMA_ALIGN SH4DER_PVRX_DMA_UNIT   /* a PVR-DMA source's alignment */
+static uint8_t vram_copy_rows;
+
+/* One serial row for a copy to VRAM that did not happen: what, its tag (0: none), and why. */
+static void vram_copy_note(const char *what, uint32_t tag, int busy) {
+    if (vram_copy_rows >= VRAM_COPY_ROWS)
+        return;
+    vram_copy_rows++;
+    printf("VRAM copy %s: %s (tag %lu)\n", busy ? "busy" : "failed", what, (unsigned long)tag);
+}
+
+/* A load's copy to VRAM: the block, or NULL with the block freed and one row when the copy
+   did not happen (the caller's failure path follows). */
+static pvr_ptr_t vram_copy_load(pvr_ptr_t mem, const void *src, uint32_t bytes,
+                                const char *what, uint32_t tag) {
+    const int got = vram_copy(mem, src, bytes);
+    if (got == VRAM_COPY_DONE)
+        return mem;
+    vram_copy_note(what, tag, got == VRAM_COPY_BUSY);
+    pvr_mem_free(mem);
+    return NULL;
+}
+
+/* A first-use picture's copy in play, in the background: own (32-byte aligned, made for this
+   copy; the job frees it) to the new block *mem. VRAM_COPY_RUNNING: the copy runs; ask
+   lazy_copy_poll each frame. Otherwise nothing started: own and the block are freed and *mem
+   is NULL (VRAM_COPY_BUSY: make the picture again next frame). */
+static int lazy_copy_start(vram_job_t *job, pvr_ptr_t *mem, void *own, uint32_t bytes,
+                           const char *what) {
+    const int got = vram_job_start(job, *mem, own, bytes, own);
+    if (got == VRAM_COPY_RUNNING)
+        return got;
+    free(own);
+    pvr_mem_free(*mem);
+    *mem = NULL;
+    if (got == VRAM_COPY_FAILED)
+        vram_copy_note(what, 0u, 0);
+    return got;
+}
+
+/* The copy lazy_copy_start began: VRAM_JOB_RUNNING while it goes (the block is not drawn),
+   VRAM_JOB_DONE once it holds the picture. VRAM_JOB_FAILED: the block freed, *mem NULL, one
+   row. */
+static int lazy_copy_poll(vram_job_t *job, pvr_ptr_t *mem, const char *what) {
+    const int state = vram_job_poll(job);
+    if (state != VRAM_JOB_FAILED)
+        return state;
+    pvr_mem_free(*mem);
+    *mem = NULL;
+    vram_copy_note(what, 0u, 0);
+    return state;
+}
+#if DCE_MULTIPLAYER
 #if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
-static uint32_t tex_fail_n[4], tex_lost_n, tex_healed_n, tex_loaded_n, tex_loaded_hash;   /* test image: the row a console with no serial can photograph (mp_tex_row) */
+/* test image: the row a console with no serial can photograph (mp_tex_row) */
+static uint32_t tex_fail_n[UPLOAD_RESULTS];
+static uint32_t tex_lost_n, tex_healed_n, tex_loaded_n, tex_loaded_hash;
 #define TEX_FAIL_COUNT() (tex_fail_n[upload_result]++)
 #else
 #define TEX_FAIL_COUNT() ((void)0)
@@ -2630,7 +2712,15 @@ static int torch_c_bake(const pak_texture *e, const torch_c_list_t *lst, int idx
             for (unsigned t = 0; t < TORCH_C_BYTES; t++) g[(TORCH_C_MAPS + j - 2u) * TORCH_C_BYTES + t] = (uint8_t)(255u - g[j * TORCH_C_BYTES + t]);
         for (unsigned j = 0; j < TORCH_C_VMAPS && ok; j++) {
             s->mem[j] = pvr_mem_malloc(TORCH_C_BYTES);
-            if (s->mem[j]) pvr_txr_load(g + j * TORCH_C_BYTES, s->mem[j], TORCH_C_BYTES); else ok = 0;
+            if (!s->mem[j]) {
+                ok = 0;
+                continue;
+            }
+            const int got = vram_copy(s->mem[j], g + j * TORCH_C_BYTES, TORCH_C_BYTES);
+            if (got != VRAM_COPY_DONE) {
+                vram_copy_note("normal map bake", e->tag, got == VRAM_COPY_BUSY);
+                ok = 0;   /* the !ok path below frees every map's VRAM */
+            }
         }
         for (unsigned j = 0; j < 5u; j++) s->m[j] = m[j];
     }
@@ -2704,6 +2794,40 @@ static int tex_dedup_owner(const pak_texture *e, const void *bytes, uint32_t has
     }
     return -1;
 }
+/* In play a picture's copy runs in the background. It is not drawn until tex_lazy_settle
+   finds the copy done and gives the block to its entry. One at a time. */
+static struct {
+    vram_job_t job;
+    pvr_ptr_t mem;
+    uint32_t hash;
+    int32_t entry;        /* -1: no copy in flight */
+    uint8_t background;   /* texture_for_scope's upload in play: the copy may run alone */
+} tex_lazy = { .entry = -1 };
+
+/* An upload's copy to VRAM. At a load (and in the gallery) it waits for the end. Asked by
+   texture_for_scope in play (tex_lazy.background) it starts in the background: NULL with
+   UPLOAD_DMA_RUNNING, the block in tex_lazy.mem, and own (when not NULL) now the job's,
+   freed when the copy ends. A busy channel or a failed DMA gives the block back, returns NULL
+   and says which in upload_result. */
+static pvr_ptr_t upload_copy(pvr_ptr_t mem, const void *src, uint32_t bytes, void *own) {
+    int got;
+    if (!tex_lazy.background)
+        got = vram_copy(mem, src, bytes);
+    else if (tex_lazy.entry >= 0)
+        got = VRAM_COPY_BUSY;   /* one copy in flight at a time */
+    else
+        got = vram_job_start(&tex_lazy.job, mem, src, bytes, own);
+    if (got == VRAM_COPY_DONE)
+        return mem;
+    if (got == VRAM_COPY_RUNNING) {
+        tex_lazy.mem = mem;
+        upload_result = UPLOAD_DMA_RUNNING;
+        return NULL;
+    }
+    pvr_mem_free(mem);
+    upload_result = got == VRAM_COPY_BUSY ? UPLOAD_DMA_BUSY : UPLOAD_DMA_FAILED;
+    return NULL;
+}
 static pvr_ptr_t upload_texture(const pak_texture *e) {
     uint32_t async_ms = 0;
     void *ready = loading_textures || e < entries || e >= entries + entry_count ? NULL : tex_async_take((int)(e - entries), &async_ms);   /* #596: the reader thread's bytes */
@@ -2714,13 +2838,14 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
         tex_async.rows++;
         printf("TEX async %lu ms: %s (tag %lu) %lu KB\n", (unsigned long)async_ms, name ? name : "?", (unsigned long)e->tag, (unsigned long)((e->size + 1023u) / 1024u));
     }
-#if DCE_MULTIPLAYER
     upload_result = tmp ? UPLOAD_OK : UPLOAD_NO_RAM;
+#if DCE_MULTIPLAYER
     if (!tmp) TEX_FAIL_COUNT();
 #endif
     if (!tmp)
         return NULL;
     pvr_ptr_t mem = NULL;
+    int tmp_given = 0;   /* tmp went to upload_copy as its job's own */
     FILE *src = upload_src(e);
     int read_ok = ready || cached ? 1 : loading_textures ? loading_read(src, e->offset, tmp, e->size)
                                    : read_at(src, e->offset, tmp, e->size);
@@ -2742,9 +2867,10 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
                 const uint32_t c = pal[px[i]];   /* ARGB8888 */
                 wide[i] = (uint16_t)(((c >> 8) & 0xF800u) | ((c >> 5) & 0x07E0u) | ((c >> 3) & 0x001Fu));   /* RGB565, truncated */
             }
-            pvr_txr_load(wide, mem, bytes);
+            mem = upload_copy(mem, wide, bytes, wide);
         }
-        free(wide);
+        if (upload_result != UPLOAD_DMA_RUNNING)
+            free(wide);   /* else the copy's job frees it */
     } else
 #endif
     if (read_ok && e->fmt == TEX_FMT_PAL8) {   /* #405: the palette goes to the PVR's palette RAM, the texels alone to VRAM */
@@ -2753,14 +2879,21 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
             pvr_set_pal_format(PVR_PAL_ARGB8888);   /* the level's format (the sun ramp sets the same); a map with no sun has not set it yet */
             for (unsigned i = 0; i < 256u; i++) pvr_set_pal_entry(tex_pal8_bank(e) * 256u + i, ((const uint32_t *)tmp)[i]);
             menu_hud_dossier_palette();   /* as sun_tex_ready: 4 bit entries written as 4444 before the format changed are written again */
-            pvr_txr_load((uint8_t *)tmp + TEX_PAL8_HEAD, mem, texels);
+            mem = upload_copy(mem, (uint8_t *)tmp + TEX_PAL8_HEAD, texels, cached ? NULL : tmp);
+            tmp_given = 1;
         }
     } else
-    if (read_ok && (mem = pvr_mem_malloc((e->size + 31) & ~31u)))
-        pvr_txr_load(tmp, mem, (e->size + 31) & ~31u);
-    if (!cached) free(tmp);
+    if (read_ok && (mem = pvr_mem_malloc((e->size + 31) & ~31u))) {
+        mem = upload_copy(mem, tmp, (e->size + 31) & ~31u, cached ? NULL : tmp);
+        tmp_given = 1;
+    }
+    if (!cached && !(tmp_given && upload_result == UPLOAD_DMA_RUNNING))
+        free(tmp);   /* a running copy's job frees it */
+    if (!mem && !upload_dma_miss())
+        upload_result = read_ok ? UPLOAD_NO_VRAM : UPLOAD_NO_READ;
 #if DCE_MULTIPLAYER
-    if (!mem) { upload_result = read_ok ? UPLOAD_NO_VRAM : UPLOAD_NO_READ; TEX_FAIL_COUNT(); }
+    if (!mem)
+        TEX_FAIL_COUNT();
 #endif
 #if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
     if (mp_mode && mem && !loading_textures) {   /* test image: what spends VRAM after the load; a gap in free between rows is a spend that is not a texture */
@@ -3282,6 +3415,8 @@ static int fit_shrink_one(void) {
     if (!texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)(e->side / 2))) {
         t->mem = upload_texture(e);   /* nothing to drop after all: put it back as it was */
         if (t->mem) make_headers(t, e);
+        else if (upload_dma_miss())
+            t->tried = 0;   /* the copy did not happen: the next lookup tries again */
         t->shrink_ok = 0;
         return t->mem != NULL;
     }
@@ -3405,6 +3540,8 @@ static void tex_make_room(int entry) {
  * (never the disc), TEX_EVICT_RETRIES times at most. */
 static void tex_retry_from_ram(gpu_texture *t, int entry) {
     for (int k = 0; !t->mem && k < TEX_EVICT_RETRIES; k++) {
+        if (upload_dma_miss())
+            return;   /* the copy failed, not the pool: evicting cannot help */
         if (!tex_ram_bytes(entry) || !tex_evict_one(entry))
             return;
         t->mem = upload_texture(&entries[entry]);
@@ -3764,8 +3901,12 @@ static void tex_spill_drop(void) {
 }
 #endif
 
+static void tex_lazy_drop(void);
+
 /* The RAM copy goes (a load, the unload): the load's evictions in one row first. */
 static void tex_ram_end(void) {
+    tex_lazy_drop();
+    vram_job_stop();
 #if DCE_MULTIPLAYER
     tex_spill_drop();
 #endif
@@ -3813,6 +3954,7 @@ static void tex_ram_fill(void) {
 static uint32_t lazy_reserve_decide(void) {
     uint32_t sum = 0;
     lazy_vram_rows = 0;
+    vram_copy_rows = 0;
 #if DCE_MULTIPLAYER
     late_fail_rows = 0;
 #endif
@@ -3924,6 +4066,134 @@ static int og_buf_get(void);
 /* Set while a bump shade uploads: a failed upload shrinks nothing and is not counted. */
 static uint8_t shade_upload_hold;
 #endif
+#define UPLOAD_BUSY_TRIES 4u        /* tries at the load while another copy holds the channel */
+#define UPLOAD_BUSY_SLEEP_MS 20u
+
+/* 1 while a failed upload at the load wanted VRAM, so shrinking world maps can help. */
+static int upload_ladder_on(const gpu_texture *t, int entry) {
+    if (t->mem || !loading_textures || entries[entry].fmt == TEX_FMT_BUMP)
+        return 0;
+    return !upload_dma_miss();
+}
+
+/* One serial row for a picture uploaded in play: what it took, so the VRAM free steps can be
+   read. FULL serial only, 64 rows a load, an evicted map's return not a new row. */
+#define LAZY_VRAM_ROWS_MAX 64u   /* VRAM lazy rows a load */
+static void lazy_vram_note(gpu_texture *t, int entry) {
+#if DCE_MULTIPLAYER
+    if (t->said & 1u)
+        return;
+#else
+    (void)t;
+#endif
+    if (!serial_verbose || loading_textures || lazy_vram_rows >= LAZY_VRAM_ROWS_MAX)
+        return;
+    const char *lname = asset_tag_name(entries[entry].tag);
+    lazy_vram_rows++;
+#if DCE_MULTIPLAYER
+    t->said |= 1u;
+#endif
+    pvr_free_valid = 0;
+    printf("VRAM lazy: +%s (tag %lu) %lu KB, %lu KB free\n", lname ? lname : "?",
+           (unsigned long)entries[entry].tag, (unsigned long)((entries[entry].size + 31u) / 1024u),
+           (unsigned long)(vram_free_now() / 1024u));
+}
+
+/* A texture whose copy to VRAM did not happen. A busy channel is tried again at the next
+   lookup; a failed DMA waits, like a full pool, until VRAM is freed. */
+static void upload_dma_fail(gpu_texture *t, int entry) {
+    const int busy = upload_result == UPLOAD_DMA_BUSY;
+    if (busy)
+        t->tried = 0;
+    else
+        t->fail_free = (uint32_t)vram_free_now();
+#if DCE_MULTIPLAYER
+    t->read_fails = 0;
+#endif
+    if (busy && !loading_textures)
+        return;   /* in play: the next frame asks again, no row */
+    const char *name = asset_tag_name(entries[entry].tag);
+    vram_copy_note(name ? name : "texture", entries[entry].tag, busy);
+}
+
+/* A copied picture with no RAM for its header slot (make_headers gave the block back): the
+   failure path of texture_for_scope, so it waits for VRAM to be freed and counts. */
+static void tex_lazy_header_fail(gpu_texture *t, int entry) {
+    const uint32_t bytes = (entries[entry].size + 31u) & ~31u;
+    prof_upload_fails++;
+    pvr_free_valid = 0;
+    t->fail_free = (uint32_t)vram_free_now();
+    upfail_note("texture", "no RAM for a header slot", entries[entry].tag, entry, bytes);
+}
+
+/* The picture whose copy ran in the background: drawn from now on once the copy is done. A
+   stopped copy gives the block back and waits, like a full pool, until VRAM is freed. */
+static void tex_lazy_settle(void) {
+    if (tex_lazy.entry < 0)
+        return;
+    const int state = vram_job_poll(&tex_lazy.job);
+    if (state == VRAM_JOB_RUNNING)
+        return;
+    const int entry = tex_lazy.entry;
+    gpu_texture *t = &textures[entry];
+    tex_lazy.entry = -1;
+    if (state != VRAM_JOB_DONE) {
+        pvr_mem_free(tex_lazy.mem);
+        t->tried = 1;   /* waits for VRAM to be freed, as a full pool does */
+        upload_result = UPLOAD_DMA_FAILED;
+        upload_dma_fail(t, entry);
+        return;
+    }
+    t->mem = tex_lazy.mem;
+    t->sh.hash = tex_lazy.hash;
+    tex_note_return(t);
+#if DCE_MULTIPLAYER
+    t->said &= (uint8_t)~2u;
+    t->read_fails = 0;
+#endif
+    make_headers(t, &entries[entry]);   /* no RAM for a header slot drops the upload */
+#if PVR_FX_SUBSET
+    sh4der_fx_wake();
+#endif
+    if (t->mem) {
+        lazy_vram_note(t, entry);
+        return;
+    }
+    tex_lazy_header_fail(t, entry);
+}
+
+/* In play, before a new texture copy: the channel is free and the last copy has landed. */
+static int tex_lazy_channel_free(void) {
+    if (!vram_channel_free())
+        return 0;
+    tex_lazy_settle();
+    return tex_lazy.entry < 0;
+}
+
+/* A load or the unload: the copy in flight stops and its block goes back. */
+static void tex_lazy_drop(void) {
+    if (tex_lazy.entry < 0)
+        return;
+    vram_job_cancel(&tex_lazy.job);
+    pvr_mem_free(tex_lazy.mem);
+    tex_lazy.entry = -1;
+}
+
+/* The PVR restarts: the copy was stopped and its block went with the pool. */
+static void tex_lazy_forget(void) {
+    vram_job_cancel(&tex_lazy.job);
+    tex_lazy.entry = -1;
+}
+
+/* A failed upload is asked again once VRAM was freed since and the texture fits; never the
+   one whose copy is in flight. */
+static int tex_retry_due(const gpu_texture *t, int entry) {
+    const uint32_t bytes = (entries[entry].size + 31u) & ~31u;
+    if (!t->tried || t->mem || entry == tex_lazy.entry)
+        return 0;
+    return vram_free_now() > t->fail_free && vram_free_now() >= bytes;
+}
+
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
         return NULL;
@@ -3932,6 +4202,7 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
     if (!entries[entry].size)
         return NULL;   /* a stub (convert_bitmaps.py STUB_SHEETS): pixel size only, no texels; level_hud_size still answers, nothing can draw it */
     gpu_texture *t = &textures[entry];
+    tex_lazy_settle();
     tex_seen(t);
 #if DCE_MULTIPLAYER
     if (tex_spill_held(t, entry))
@@ -3945,8 +4216,10 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         if (t->read_fails < TEX_READ_TRIES && (uint32_t)timer_ms_gettime64() - t->fail_free < UINT32_C(0x80000000)) t->tried = 0;
     } else
 #endif
-    if (t->tried && !t->mem && vram_free_now() > t->fail_free && vram_free_now() >= ((entries[entry].size + 31) & ~31u))
+    if (tex_retry_due(t, entry))
         t->tried = 0;
+    if (!t->tried && !loading_textures && !gallery_on && !tex_lazy_channel_free())
+        return NULL;   /* in play: another copy holds the channel, so no eviction or read */
     if (!t->tried) {
         t->tried = 1;
         pak_texture *e = &entries[entry];
@@ -3983,10 +4256,22 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
             tex_make_room(entry);
         uint64_t t0 = timer_us_gettime64();
         upload_self = gallery_on ? -1 : entry;
+        tex_lazy.background = (uint8_t)in_play;
         PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
+        for (unsigned i = 0; !t->mem && loading_textures && upload_result == UPLOAD_DMA_BUSY
+                             && i < UPLOAD_BUSY_TRIES; i++) {
+            thd_sleep(UPLOAD_BUSY_SLEEP_MS);   /* at the load: wait for the other copy to end */
+            t->mem = upload_texture(&entries[entry]);
+        }
         upload_self = -1;
         if (in_play)
             tex_retry_from_ram(t, entry);
+        tex_lazy.background = 0;
+        if (upload_result == UPLOAD_DMA_RUNNING) {
+            tex_lazy.entry = entry;
+            tex_lazy.hash = upload_hash;
+            return NULL;   /* drawn once tex_lazy_settle finds the copy done */
+        }
         tex_note_return(t);
         if (t->mem && upload_shared >= 0) tex_share_borrow(&textures[0].sh, sizeof(gpu_texture), (uint32_t)entry, (uint32_t)upload_shared);
         else if (t->mem) t->sh.hash = upload_hash;
@@ -3996,12 +4281,12 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
          * neither takes the ladder below. */
         if (!shade_upload_hold && (t->mem || upload_result == UPLOAD_NO_VRAM)) {
 #endif
-        if (!t->mem && loading_textures && entries[entry].fmt != TEX_FMT_BUMP && fit_room((entries[entry].size + 31) & ~31u))
-            t->mem = upload_texture(&entries[entry]);   /* shrunk the biggest maps to make room (fit_shrink_one) */
+        if (upload_ladder_on(t, entry) && fit_room((entries[entry].size + 31) & ~31u))
+            t->mem = upload_texture(&entries[entry]);   /* after fit_shrink_one made room */
         /* P0 (b12 a30a / b30a: the Chief's hands, his body map, the Pelican, dropship and Warthog maps failed with 27-48 KB "free" for 23 KB asked): fit_room answers from the pool's TOTAL
          * free bytes, so a fragmented pool passes it and the upload still fails. At the load every failed upload now shrinks the largest world map one more level (fit_shrink_one, the
          * existing ladder: detail slots and biggest first) and retries, up to 16 levels, so the must-have gameplay textures win the VRAM over the world maps. */
-        for (int guard = 0; !t->mem && loading_textures && entries[entry].fmt != TEX_FMT_BUMP && guard < 16 && fit_shrink_one(); guard++)
+        for (int guard = 0; upload_ladder_on(t, entry) && guard < 16 && fit_shrink_one(); guard++)
             t->mem = upload_texture(&entries[entry]);
 #if DCE_MULTIPLAYER
         }
@@ -4022,20 +4307,10 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
 #if PVR_FX_SUBSET
         if (!loading_textures) sh4der_fx_wake();   /* #496: a lazy texture landed or failed in play: the lazy bytes to come changed, a pending effect part asks its VRAM gate once (no timer) */
 #endif
-        if (t->mem) {
-#if DCE_MULTIPLAYER
-            if (serial_verbose && !loading_textures && lazy_vram_rows < 64 && !(t->said & 1u)) {
-#else
-            if (serial_verbose && !loading_textures && lazy_vram_rows < 64) {
-#endif   /* F-VRAM-LAZY-LOG (Lead 2026-11-07): what a lazy upload in play took, so the MULTIPLAYER VRAM min free steps can be read; 64 rows a load (#279: 32 ran out before a30's cave), FULL serial only */
-                const char *lname = asset_tag_name(entries[entry].tag);
-                lazy_vram_rows++;
-#if DCE_MULTIPLAYER
-                t->said |= 1u;   /* #494 fix 4: an evicted map's re-upload is not a new row (b31 tag 483 printed 24 times a load) */
-#endif
-                pvr_free_valid = 0;
-                printf("VRAM lazy: +%s (tag %lu) %lu KB, %lu KB free\n", lname ? lname : "?", (unsigned long)entries[entry].tag, (unsigned long)((entries[entry].size + 31u) / 1024u), (unsigned long)(vram_free_now() / 1024u));   /* #279: the tag, a release drops the names */
-            }
+        if (!t->mem && upload_dma_miss()) {
+            upload_dma_fail(t, entry);
+        } else if (t->mem) {
+            lazy_vram_note(t, entry);
 #if DCE_MULTIPLAYER
         } else if (shade_upload_hold) {
             pvr_free_valid = 0;   /* the caller tries one size down or leaves it off */
@@ -5670,7 +5945,7 @@ static int load_assets(const char *name) {
 #endif
     if (map_current() == MAP_A10 && !firefight_mode) {   /* #438 / #436 (Lead 2026-11-18): a10's first enemy (the x10 grunts, the first Elite) no longer makes its VRAM pictures and reads shield.bin in the middle of a frame: both at the load, before the first draw. They took the lazy reserve before too */
         const unsigned long v0 = (unsigned long)(pvr_mem_available() / 1024);
-        const int mc = matcap_tex_ready(), sh = shield_ready();
+        const int mc = load_first_use(matcap_tex_ready), sh = load_first_use(shield_ready);
         printf("VRAM LEDGER: a10 first-use pictures at the load: chrome %s, shield %s, %lu -> %lu KB free (reserve %lu KB)\n", mc ? "ready" : "NO VRAM", sh ? "ready" : "none", v0,
                (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(lazy_reserve / 1024));
     }
@@ -10919,8 +11194,14 @@ static void xfar_load_cross_quads(void) {
                     free(c); free(blob); continue;
                 }
                 dce_memset(blob + size, 0, ((size + 31) & ~31u) - size);
-                pvr_txr_load(blob + tex_offset, c->mem, bytes);   /* the DMA reads the alignment padding too */
+                const int got = vram_copy(c->mem, blob + tex_offset, bytes);   /* padding too */
                 free(blob);
+                if (got != VRAM_COPY_DONE) {
+                    vram_copy_note("xfar cross-quad", m->tag, got == VRAM_COPY_BUSY);
+                    pvr_mem_free(c->mem);
+                    free(c);
+                    continue;
+                }
                 pak_texture e;
                 dce_memset(&e, 0, sizeof(e));
                 e.side = h16[2]; e.fmt = (uint8_t)h16[4]; e.flags = (uint8_t)h16[5]; e.mips = (uint8_t)h16[6];
@@ -15466,7 +15747,7 @@ static __attribute__((noinline)) void matcap_vertices(const model_t *m, const ui
 /* The shield flare's vertices (env_mode 6, draw_shield_part; plasma_shield.h): the normal through the vertex's first node to view space, then
  * plasma_shield_vertex from the model-space position (the primary map's uv, the second map's factor and the facing colour, the alpha folded into the colour). Nearer by ENV_Z_BIAS in
  * place of OpenCE's offset along the normal. A vertex adding nothing is OUT_DARK. */
-static plasma_shield_t shield_fx;
+static plasma_shield_t shield_fx __attribute__((aligned(32)));   /* its tile goes by PVR DMA */
 static plasma_frame_t shield_frame;
 static __attribute__((noinline)) void shield_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const draw_ctx_t *c = &draw_ctx;
@@ -18873,37 +19154,65 @@ static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shade
 #define MATCAP_MODEL_BUDGET 4000
 static pvr_ptr_t matcap_tex;
 static pvr_poly_hdr_t matcap_hdr;
-static uint8_t matcap_tex_state;   /* 0 untried, 1 ready, 2 no VRAM */
+static uint8_t matcap_tex_state;   /* 0 untried, 1 ready, 2 no VRAM, 3 copying */
+static vram_job_t matcap_job;
 /* level_pvr_start / menu_pvr_start re-initialise the PVR, which takes the texture memory with it: the picture is made again on next use. */
-static void matcap_tex_forget(void) { matcap_tex = NULL; matcap_tex_state = 0; }
+static void matcap_tex_forget(void) {
+    vram_job_cancel(&matcap_job);
+    matcap_tex = NULL;
+    matcap_tex_state = 0;
+}
+
+/* The chrome picture's header, once its copy is done. */
+static void matcap_hdr_make(void) {
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED,
+                     MATCAP_SIDE, MATCAP_SIDE, matcap_tex, PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.gen.fog_type = PVR_FOG_DISABLE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+    c.txr.env = PVR_TXRENV_MODULATE;
+    c.txr.uv_clamp = PVR_UVCLAMP_UV;
+    c.blend.src = PVR_BLEND_ONE;
+    c.blend.dst = PVR_BLEND_ONE;
+    pvr_poly_compile(&matcap_hdr, &c);
+}
+
+/* The chrome picture made and its copy started (state 3), or state 2 when it cannot be. */
+static void matcap_tex_start(void) {
+    const uint32_t bytes = MATCAP_SIDE * MATCAP_SIDE * sizeof(uint16_t);
+    matcap_tex_state = 2;
+    uint16_t *texels = memalign(DMA_ALIGN, bytes);
+    if (!texels)
+        return;
+    matcap_tex = pvr_mem_malloc(bytes);
+    if (!matcap_tex) {
+        free(texels);
+        return;
+    }
+    matcap_texture(texels, MATCAP_SIDE);
+    const int got = lazy_copy_start(&matcap_job, &matcap_tex, texels, bytes, "matcap");
+    if (got == VRAM_COPY_RUNNING)
+        matcap_tex_state = 3;
+    else if (got == VRAM_COPY_BUSY)
+        matcap_tex_state = 0;   /* the next frame tries again */
+}
 /* The chrome picture (matcap_texture, 8 KB) and its header: env_header's (TR list, no culling, no fog: the base pass has it, no z write, depth GEQUAL,
  * modulated by the vertex colour, bilinear, uv clamped, ONE / ONE), lazily on first use. */
 static int matcap_tex_ready(void) {
-    if (matcap_tex_state == 0) {
+    if (matcap_tex_state == 0 && vram_channel_free())
+        matcap_tex_start();
+    if (matcap_tex_state != 3)
+        return matcap_tex_state == 1;
+    const int state = lazy_copy_poll(&matcap_job, &matcap_tex, "matcap");
+    if (state == VRAM_JOB_FAILED)
         matcap_tex_state = 2;
-        uint16_t *texels = memalign(32, MATCAP_SIDE * MATCAP_SIDE * sizeof(uint16_t));
-        if (!texels)
-            return 0;
-        matcap_texture(texels, MATCAP_SIDE);
-        matcap_tex = pvr_mem_malloc(MATCAP_SIDE * MATCAP_SIDE * sizeof(uint16_t));
-        if (matcap_tex) {
-            pvr_txr_load(texels, matcap_tex, MATCAP_SIDE * MATCAP_SIDE * sizeof(uint16_t));
-            pvr_poly_cxt_t c;
-            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, MATCAP_SIDE, MATCAP_SIDE, matcap_tex, PVR_FILTER_BILINEAR);
-            c.gen.culling = PVR_CULLING_NONE;
-            c.gen.fog_type = PVR_FOG_DISABLE;
-            c.depth.write = PVR_DEPTHWRITE_DISABLE;
-            c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
-            c.txr.env = PVR_TXRENV_MODULATE;
-            c.txr.uv_clamp = PVR_UVCLAMP_UV;
-            c.blend.src = PVR_BLEND_ONE;
-            c.blend.dst = PVR_BLEND_ONE;
-            pvr_poly_compile(&matcap_hdr, &c);
-            matcap_tex_state = 1;
-        }
-        free(texels);
-    }
-    return matcap_tex_state == 1;
+    if (state != VRAM_JOB_DONE)
+        return 0;
+    matcap_hdr_make();
+    matcap_tex_state = 1;
+    return 1;
 }
 
 LEVEL_HOT
@@ -18945,37 +19254,100 @@ static void draw_matcap_part(const model_t *m, const uint8_t *part, unsigned sha
  * with the PVR: it is made again on next use. */
 static pvr_ptr_t shield_tex;
 static pvr_poly_hdr_t shield_hdr;
-static uint8_t shield_tex_state;   /* 0 untried, 1 ready, 2 unavailable */
+static uint8_t shield_tex_state;   /* 0 untried, 1 ready, 2 unavailable, 3 copying */
 static int shield_overlay;         /* draw_regions: walk the parts for draw_shield_part only */
-static void shield_tex_forget(void) { shield_tex = NULL; shield_tex_state = 0; }
+static vram_job_t shield_job;      /* the tile's copy; its source is shield_fx.tile */
+static void shield_tex_forget(void) {
+    vram_job_cancel(&shield_job);
+    shield_tex = NULL;
+    shield_tex_state = 0;
+}
 
-static int shield_ready(void) {
+/* A first-use picture's copy in play from a static source the caller keeps unchanged while
+   it runs, to the new block *mem. VRAM_COPY_RUNNING: ask lazy_copy_poll each frame.
+   Otherwise nothing started: the block is freed and *mem is NULL (VRAM_COPY_BUSY: try again
+   next frame; VRAM_COPY_FAILED: one row). */
+static int static_copy_start(vram_job_t *job, pvr_ptr_t *mem, const void *src, uint32_t bytes,
+                             const char *what) {
+    const int got = vram_job_start(job, *mem, src, bytes, NULL);
+    if (got == VRAM_COPY_RUNNING)
+        return got;
+    pvr_mem_free(*mem);
+    *mem = NULL;
+    if (got == VRAM_COPY_FAILED)
+        vram_copy_note(what, 0u, 0);
+    return got;
+}
+
+/* A tile copy still running stops and its block goes back: shield.bin is read again over
+   the source. */
+static void shield_copy_drop(void) {
+    if (shield_tex_state != 3)
+        return;
+    vram_job_cancel(&shield_job);
+    pvr_mem_free(shield_tex);
+    shield_tex = NULL;
+    shield_tex_state = 0;
+}
+
+/* shield.bin, read on first use per map: 1 when its tile is in RAM. */
+static int shield_fx_loaded(void) {
     if (shield_fx_state == 0) {
+        shield_copy_drop();
         char path[64];
         snprintf(path, sizeof(path), "%s/shield.bin", map_root());
         shield_fx_state = plasma_shield_load(&shield_fx, path) == 0 ? 1 : 2;
     }
-    if (shield_fx_state != 1) return 0;
-    if (shield_tex_state == 0) {
+    return shield_fx_state == 1;
+}
+
+/* The tile's header, once its copy is done. */
+static void shield_hdr_make(void) {
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
+                     PLASMA_SHIELD_SIDE, PLASMA_SHIELD_SIDE, shield_tex, PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.gen.fog_type = PVR_FOG_DISABLE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+    c.txr.env = PVR_TXRENV_MODULATE;
+    c.txr.uv_clamp = PVR_UVCLAMP_NONE;
+    c.blend.src = PVR_BLEND_ONE;
+    c.blend.dst = PVR_BLEND_ONE;
+    pvr_poly_compile(&shield_hdr, &c);
+}
+
+/* The tile's copy started (state 3), or state 2 when it cannot be. The source is the static
+   tile, which nothing writes while the copy runs. */
+static void shield_tex_start(void) {
+    const uint32_t bytes = sizeof(shield_fx.tile);
+    shield_tex_state = 2;
+    shield_tex = pvr_mem_malloc(bytes);
+    if (!shield_tex)
+        return;
+    const int got = static_copy_start(&shield_job, &shield_tex, shield_fx.tile, bytes,
+                                      "shield flare");
+    if (got == VRAM_COPY_RUNNING)
+        shield_tex_state = 3;
+    else if (got == VRAM_COPY_BUSY)
+        shield_tex_state = 0;   /* the next frame tries again */
+}
+
+static int shield_ready(void) {
+    if (!shield_fx_loaded())
+        return 0;
+    if (shield_tex_state == 0 && vram_channel_free())
+        shield_tex_start();
+    if (shield_tex_state != 3)
+        return shield_tex_state == 1;
+    const int state = lazy_copy_poll(&shield_job, &shield_tex, "shield flare");
+    if (state == VRAM_JOB_FAILED)
         shield_tex_state = 2;
-        shield_tex = pvr_mem_malloc(sizeof(shield_fx.tile));
-        if (shield_tex) {
-            pvr_txr_load(shield_fx.tile, shield_tex, sizeof(shield_fx.tile));
-            pvr_poly_cxt_t c;
-            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED, PLASMA_SHIELD_SIDE, PLASMA_SHIELD_SIDE, shield_tex, PVR_FILTER_BILINEAR);
-            c.gen.culling = PVR_CULLING_NONE;
-            c.gen.fog_type = PVR_FOG_DISABLE;
-            c.depth.write = PVR_DEPTHWRITE_DISABLE;
-            c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
-            c.txr.env = PVR_TXRENV_MODULATE;
-            c.txr.uv_clamp = PVR_UVCLAMP_NONE;
-            c.blend.src = PVR_BLEND_ONE;
-            c.blend.dst = PVR_BLEND_ONE;
-            pvr_poly_compile(&shield_hdr, &c);
-            shield_tex_state = 1;
-        }
-    }
-    return shield_tex_state == 1;
+    if (state != VRAM_JOB_DONE)
+        return 0;
+    shield_hdr_make();
+    shield_tex_state = 1;
+    return 1;
 }
 
 static void draw_shield_part(const model_t *m, const uint8_t *part, unsigned shader) {
@@ -19042,6 +19414,7 @@ static void draw_glass_part(const model_t *m, const uint8_t *part, const model_e
 static struct { int base, hi; uint32_t bytes, key; uint8_t resident; } hero512_slot[HERO512_SLOTS];
 static unsigned hero512_count, hero512_resident_n;
 static int hero512_planned;
+static uint8_t hero512_busy;      /* a twin's copy found the PVR-DMA channel busy: plan again */
 static int hero512_on;            /* draw_models: the placement being drawn is a character in a cutscene whose scene has maps in the pool */
 static int hero512_ladder_step;   /* hero512.h hero_base_tex_size: the RAM ladder's step for this map (0 roomy); the ladder sets it before the cutscene loads */
 __attribute__((unused)) static void hero512_set_ladder_step(int step) { hero512_ladder_step = step; }   /* the RAM ladder's hook: nothing calls it until the ladder does */
@@ -19069,30 +19442,174 @@ static void hero512_add(const model_t *m, int base, unsigned tier) {
     hero512_slot[at] = (typeof(hero512_slot[0])){ base, hi, (entries[hi].size + 31) & ~31u, key, 0 };
 }
 
-/* The twin of slot s into the pool (a disc read through a temporary buffer: a loading screen's, or one frame's of an in-level cutscene). 1: resident. */
-static int hero512_upload(unsigned s) {
-    gpu_texture *t = &textures[hero512_slot[s].hi];
-    if (t->mem) { hero512_slot[s].resident = 1; return 1; }
+#define HERO512_WHAT "cutscene 512 map"
+#define HERO512_DMA_ALIGN 32u
+#define HERO512_NO_SLOT (-1)
+
+/* hero512_rank_key's tiers: the Chief and Cortana, the other featured heroes, every other
+   character, a non-character with cutscene twins (a ship), the rest last. */
+enum {
+    HERO512_TIER_STAR = 0,
+    HERO512_TIER_HERO = 1,
+    HERO512_TIER_CHARACTER = 2,
+    HERO512_TIER_SHIP = 3,
+    HERO512_TIER_REST = 4
+};
+
+/* hero512_start's answer. */
+enum {
+    HERO512_START_RUNNING,
+    HERO512_START_RETRY,   /* the channel was taken: the same slot next frame */
+    HERO512_START_SKIP     /* the base map stays */
+};
+
+static hero512_budget_t hero512_budget;   /* the plan's pool budget, kept across frames */
+static unsigned hero512_next;             /* in play: the next slot to consider */
+static uint8_t hero512_feeding;           /* in play: slots still to consider */
+static vram_job_t hero512_job;            /* in play: the one copy in flight */
+static pvr_ptr_t hero512_job_mem;         /* its block, not drawn before the copy is done */
+static int hero512_job_slot = HERO512_NO_SLOT;
+
+/* The twin of slot s read from the disc into a new 32-byte aligned buffer (the loading
+   screen's reader at a load). NULL: no RAM or a failed read. */
+static uint8_t *hero512_read(unsigned s) {
     const pak_texture *e = &entries[hero512_slot[s].hi];
-    uint8_t *buf = memalign(32, hero512_slot[s].bytes);
-    if (!buf) return 0;
-    dce_memset(buf, 0, hero512_slot[s].bytes);
-    if (!(loading_textures ? loading_read(pak, e->offset, buf, e->size) : read_at(pak, e->offset, buf, e->size))) { free(buf); return 0; }
-    pvr_ptr_t mem = pvr_mem_malloc(hero512_slot[s].bytes);
-    if (!mem) { free(buf); return 0; }   /* the pool is full after all: the base map stays */
-    pvr_txr_load(buf, mem, hero512_slot[s].bytes);
+    const uint32_t bytes = hero512_slot[s].bytes;
+    uint8_t *buf = memalign(HERO512_DMA_ALIGN, bytes);
+    if (!buf)
+        return NULL;
+    dce_memset(buf, 0, bytes);
+    int ok;
+    if (loading_textures)
+        ok = loading_read(pak, e->offset, buf, e->size);
+    else
+        ok = read_at(pak, e->offset, buf, e->size);
+    if (ok)
+        return buf;
     free(buf);
+    return NULL;
+}
+
+/* Slot s's twin now in block mem: drawn from now on. 1: resident. 0: no RAM for a header
+   slot (make_headers freed the twin), the base map stays. */
+static int hero512_attach(unsigned s, pvr_ptr_t mem) {
+    gpu_texture *t = &textures[hero512_slot[s].hi];
     t->mem = mem;
     t->tried = 1;
-    make_headers(t, e);
+    make_headers(t, &entries[hero512_slot[s].hi]);
     pvr_free_valid = 0;
-    if (!t->mem) return 0;   /* F-BITMAP-HDR-LAZY: no RAM for a header slot (make_headers freed the twin): the base map stays */
+    if (!t->mem)
+        return 0;
     hero512_slot[s].resident = 1;
     return 1;
 }
 
+/* Slot s is resident: the budget has its bytes less. */
+static void hero512_take(unsigned s) {
+    hero512_admit(&hero512_budget, hero512_slot[s].bytes);
+    hero512_resident_n++;
+}
+
+/* At a load (a baked scene's loading screen): the twin of slot s into the pool, waiting for
+   the copy. 1: resident. */
+static int hero512_upload(unsigned s) {
+    gpu_texture *t = &textures[hero512_slot[s].hi];
+    if (t->mem) {
+        hero512_slot[s].resident = 1;
+        return 1;
+    }
+    uint8_t *buf = hero512_read(s);
+    if (!buf)
+        return 0;
+    pvr_ptr_t mem = pvr_mem_malloc(hero512_slot[s].bytes);
+    if (!mem) {
+        free(buf);
+        return 0;   /* the pool is full after all: the base map stays */
+    }
+    const int got = vram_copy(mem, buf, hero512_slot[s].bytes);
+    free(buf);
+    if (got != VRAM_COPY_DONE) {   /* the base map stays */
+        pvr_mem_free(mem);
+        hero512_busy = got == VRAM_COPY_BUSY;
+        if (!hero512_busy)
+            vram_copy_note(HERO512_WHAT, entries[hero512_slot[s].hi].tag, 0);
+        return 0;
+    }
+    return hero512_attach(s, mem);
+}
+
+/* In play: the twin of slot s read and its copy started in the background. The job frees
+   the buffer; the block waits in hero512_job_mem until the copy is done. */
+static int hero512_start(unsigned s) {
+    uint8_t *buf = hero512_read(s);
+    if (!buf)
+        return HERO512_START_SKIP;
+    const uint32_t bytes = hero512_slot[s].bytes;
+    pvr_ptr_t mem = pvr_mem_malloc(bytes);
+    if (!mem) {
+        free(buf);
+        return HERO512_START_SKIP;   /* the pool is full after all */
+    }
+    const int got = vram_job_start(&hero512_job, mem, buf, bytes, buf);
+    if (got == VRAM_COPY_RUNNING) {
+        hero512_job_mem = mem;
+        hero512_job_slot = (int)s;
+        return HERO512_START_RUNNING;
+    }
+    free(buf);
+    pvr_mem_free(mem);
+    if (got == VRAM_COPY_BUSY)
+        return HERO512_START_RETRY;
+    vram_copy_note(HERO512_WHAT, entries[hero512_slot[s].hi].tag, 0);
+    return HERO512_START_SKIP;
+}
+
+/* The copy in flight: 1 while it runs. Done: the twin is attached and counted. Stopped: its
+   block goes back with one row and the base map stays. */
+static int hero512_settle(void) {
+    if (hero512_job_slot == HERO512_NO_SLOT)
+        return 0;
+    const int state = vram_job_poll(&hero512_job);
+    if (state == VRAM_JOB_RUNNING)
+        return 1;
+    const unsigned s = (unsigned)hero512_job_slot;
+    pvr_ptr_t mem = hero512_job_mem;
+    hero512_job_slot = HERO512_NO_SLOT;
+    hero512_job_mem = NULL;
+    if (state != VRAM_JOB_DONE) {
+        pvr_mem_free(mem);
+        vram_copy_note(HERO512_WHAT, entries[hero512_slot[s].hi].tag, 0);
+        return 0;
+    }
+    if (hero512_attach(s, mem))
+        hero512_take(s);
+    return 0;
+}
+
+/* The copy in flight stops and its block goes back (it was never drawn). */
+static void hero512_job_drop(void) {
+    if (hero512_job_slot == HERO512_NO_SLOT)
+        return;
+    vram_job_cancel(&hero512_job);
+    pvr_mem_free(hero512_job_mem);
+    hero512_job_mem = NULL;
+    hero512_job_slot = HERO512_NO_SLOT;
+}
+
+/* The list empty, nothing planned. */
+static void hero512_list_clear(void) {
+    dce_memset(hero512_slot, 0, sizeof(hero512_slot));
+    hero512_count = 0;
+    hero512_resident_n = 0;
+    hero512_planned = 0;
+    hero512_on = 0;
+    hero512_next = 0;
+    hero512_feeding = 0;
+}
+
 /* Every twin out of the pool (render_drain first: the TA may still read it), the list empty. */
 static void hero512_release(void) {
+    hero512_job_drop();
     for (unsigned i = 0; i < hero512_count; i++) {
         gpu_texture *t = &textures[hero512_slot[i].hi];
         if (hero512_slot[i].resident && t->mem) {
@@ -19102,56 +19619,152 @@ static void hero512_release(void) {
             pvr_free_valid = 0;
         }
     }
-    dce_memset(hero512_slot, 0, sizeof(hero512_slot));
-    hero512_count = hero512_resident_n = 0;
-    hero512_planned = 0;
-    hero512_on = 0;
+    hero512_list_clear();
 }
 
-static void hero512_forget(void) {   /* unload_assets: the entries array and the pool go with the level; only the list is cleared */
-    dce_memset(hero512_slot, 0, sizeof(hero512_slot));
-    hero512_count = hero512_resident_n = 0;
-    hero512_planned = 0;
-    hero512_on = 0;
+/* unload_assets: the entries array and the pool go with the level; the copy in flight stops,
+   its block goes back, the list is cleared. */
+static void hero512_forget(void) {
+    hero512_job_drop();
+    hero512_list_clear();
 }
 
 static int model_card_requested(const model_t *m);   /* defined with the cinematic card requests below */
 static int model_mesh_requested(const model_t *m);
-/* The scene's characters' base maps, in priority order, each taken only if it fits the free pool; one serial line, like OUTPOST voices. */
-static void hero512_plan(void) {
-    if (!hero512_cutscene()) return;
-    hero512_release();
-    hero512_planned = 1;
+
+/* Whether the model's base maps join the list: a character, or in a baked scene one of its
+   own visible actors that is drawn as a mesh, not as a card. */
+static int hero512_model_wanted(const model_t *m) {
+    if (!(m->character || m->chief || m->cortana || m->cine_twin))
+        return 0;
+    if (!cinema_mode)
+        return 1;
+    if (m->cinema_invisible)
+        return 0;
+    const int star = m->chief || m->cortana || m->hero || m->cine_twin;
+    if (!(m->scene_actor_model || m->movie_star_model || star))
+        return 0;
+    return !(model_card_requested(m) && !model_mesh_requested(m));
+}
+
+/* The model's rank tier (hero512_rank_key): a short pool drops the last tiers first. */
+static unsigned hero512_tier(const model_t *m) {
+    if (m->chief || m->cortana)
+        return HERO512_TIER_STAR;
+    if (m->shadow_hero)
+        return HERO512_TIER_HERO;
+    if (m->character)
+        return HERO512_TIER_CHARACTER;
+    if (m->shadow_box)
+        return HERO512_TIER_SHIP;
+    return HERO512_TIER_REST;
+}
+
+/* The scene's characters' base maps that have a twin, in priority order. A shader whose base
+   map has a tinted copy drawn over it (draw_regions) is left out: a twin would never show. */
+static void hero512_list(void) {
     for (uint32_t i = 0; i < model_count; i++) {
         const model_t *m = &models[i];
-        if (!(m->character || m->chief || m->cortana || m->cine_twin)) continue;
-        if (cinema_mode && (m->cinema_invisible || !(m->scene_actor_model || m->movie_star_model || m->hero || m->chief || m->cortana || m->cine_twin))) continue;   /* a baked scene: its own actors (#151: x70's Longsword and ring are script objects) */
-        if (cinema_mode && model_card_requested(m) && !model_mesh_requested(m)) continue;   /* drawn as a card in this scene: its mesh textures are never seen */
-        const unsigned tier = (m->chief || m->cortana) ? 0u : m->shadow_hero ? 1u : m->character ? 2u : m->shadow_box ? 3u : 4u;   /* #151: the Longsword after every character, the ring last (a short pool drops it first) */
+        if (!hero512_model_wanted(m))
+            continue;
+        const unsigned tier = hero512_tier(m);
         for (unsigned k = 0; k < m->shaders; k++)
-            if (!(m->cc && (m->cc[k] & MODEL_CC_MAP)))   /* a tinted copy of the base map is drawn over it (draw_regions): a twin would never show */
+            if (!(m->cc && (m->cc[k] & MODEL_CC_MAP)))
                 hero512_add(m, m->tex[k], tier);
     }
     for (unsigned i = 1; i < hero512_count; i++) {   /* insertion sort by key: few entries */
         const typeof(hero512_slot[0]) x = hero512_slot[i];
         unsigned j = i;
-        for (; j > 0 && hero512_slot[j - 1].key > x.key; j--) hero512_slot[j] = hero512_slot[j - 1];
+        for (; j > 0 && hero512_slot[j - 1].key > x.key; j--)
+            hero512_slot[j] = hero512_slot[j - 1];
         hero512_slot[j] = x;
     }
-    hero512_budget_t b = { vram_free_now(), cinema_mode ? HERO512_RESERVE_CINEMA : HERO512_RESERVE_LEVEL, hero512_count, 0 };
-    for (unsigned i = 0; i < hero512_count; i++)
-        if (hero512_fits(&b, hero512_slot[i].bytes) && hero512_upload(i)) {
-            hero512_admit(&b, hero512_slot[i].bytes);
-            hero512_resident_n++;
-        }
-    if (b.wanted) printf("CUTSCENE 512: %u of %u at 512, %lu KB free\n", b.loaded, b.wanted, (unsigned long)(vram_free_now() / 1024u));
 }
 
-/* Once a frame, before anything draws: an in-level cutscene's first frame plans; a finished one (or the Performance preset) gives everything back. */
+/* One serial line per plan, like OUTPOST voices. */
+static void hero512_plan_row(void) {
+    if (!hero512_budget.wanted)
+        return;
+    printf("CUTSCENE 512: %u of %u at 512, %lu KB free\n", hero512_budget.loaded,
+           hero512_budget.wanted, (unsigned long)(vram_free_now() / 1024u));
+}
+
+/* At a load: every slot that fits, in priority order, each copy waited for. */
+static void hero512_load_all(void) {
+    for (unsigned i = 0; i < hero512_count && !hero512_busy; i++) {
+        if (!hero512_fits(&hero512_budget, hero512_slot[i].bytes))
+            continue;
+        if (hero512_upload(i))
+            hero512_take(i);
+    }
+    if (hero512_busy)
+        hero512_planned = 0;   /* the channel turned busy: plan again next frame */
+    hero512_plan_row();
+}
+
+/* In play, once a frame: the slots in priority order, each taken only if it fits the plan's
+   budget, one disc read and one background copy at a time. The row once all are done. */
+static void hero512_feed(void) {
+    if (hero512_settle())
+        return;
+    while (hero512_next < hero512_count) {
+        const unsigned s = hero512_next;
+        if (!hero512_fits(&hero512_budget, hero512_slot[s].bytes)) {
+            hero512_next++;
+            continue;
+        }
+        if (textures[hero512_slot[s].hi].mem) {
+            hero512_slot[s].resident = 1;
+            hero512_take(s);
+            hero512_next++;
+            continue;
+        }
+        if (!vram_channel_free())
+            return;   /* another owner's copy holds the channel: next frame */
+        const int got = hero512_start(s);
+        if (got == HERO512_START_RETRY)
+            return;
+        hero512_next++;
+        if (got == HERO512_START_RUNNING)
+            return;
+    }
+    hero512_feeding = 0;
+    hero512_plan_row();
+}
+
+/* The scene's characters' base maps, in priority order, each taken only if it fits the free
+   pool. At a load the copies are waited for; in play hero512_feed takes them across frames. */
+static void hero512_plan(void) {
+    if (!hero512_cutscene())
+        return;
+    if (!vram_channel_free())
+        return;   /* another owner's copy holds the channel: plan next frame */
+    hero512_release();
+    hero512_planned = 1;
+    hero512_busy = 0;
+    hero512_list();
+    size_t reserve = HERO512_RESERVE_LEVEL;
+    if (cinema_mode)
+        reserve = HERO512_RESERVE_CINEMA;
+    hero512_budget = (hero512_budget_t){ vram_free_now(), reserve, hero512_count, 0 };
+    if (loading_textures) {
+        hero512_load_all();
+        return;
+    }
+    hero512_next = 0;
+    hero512_feeding = 1;
+}
+
+/* Once a frame, before anything draws: an in-level cutscene's first frame plans and the next
+   frames take its maps; a finished one (or the Performance preset) gives everything back. */
 static void hero512_frame(void) {
     const int cut = hero512_cutscene();
-    if (cut && !hero512_planned) hero512_plan();
-    else if (!cut && hero512_planned) hero512_release();
+    if (cut && !hero512_planned)
+        hero512_plan();
+    else if (!cut && hero512_planned)
+        hero512_release();
+    if (hero512_feeding)
+        hero512_feed();
 }
 
 /* draw_regions: the base map `t` of the entry, or its twin while that is resident. */
@@ -23415,7 +24028,7 @@ static void load_cards(void) {
         if (card_vram + bytes <= CARD_VRAM_MAX && pvr_mem_available() >= bytes + (m->held_card && !cinema_mode ? CARD_VRAM_RESERVE_HELD : CARD_VRAM_RESERVE) + LAZY_EXTRA &&
             (tex = memalign(32, bytes)) && loading_read(f, offset + im->tex_offset, tex, im->tex_size) &&
             (mem = pvr_mem_malloc(bytes)))
-            pvr_txr_load(tex, mem, bytes);
+            mem = vram_copy_load(mem, tex, bytes, "card", m->tag);
         free(tex);
         tex = NULL;
         if (!mem) {
@@ -23514,7 +24127,13 @@ static void load_motion_cards(void) {
             } else {
                 /* Texture DMA includes alignment padding at the end of our allocation. */
                 dce_memset(blob + size, 0, ((size + 31) & ~31u) - size);
-                pvr_txr_load(blob + metadata, card->mem, bytes);
+                card->mem = vram_copy_load(card->mem, blob + metadata, bytes, "clip card", m->tag);
+                if (!card->mem) {   /* the clip falls back to the mesh */
+                    free(card->data);
+                    free(card);
+                    free(blob);
+                    continue;
+                }
             }
             dce_memcpy(card->data, blob, metadata);
             free(blob);
@@ -24760,32 +25379,72 @@ static void draw_floor_glow(const float pos[3], float half, uint32_t argb) {
 #define LH_RING_RESERVE (448u * 1024u + LH_RING_TEX * LH_RING_TEX * 2u)   /* the ring only while VRAM keeps the gameplay reserve after it (as crt_filter.h CRT_BLEED_RESERVE); else the soft disc only */
 static pvr_ptr_t lh_ring_tex;
 static pvr_poly_hdr_t lh_ring_hdr;
-static uint8_t lh_ring_state;   /* 0 untried, 1 ready, 2 no VRAM: the soft disc only */
+static uint8_t lh_ring_state;   /* 0 untried, 1 ready, 2 no VRAM: the soft disc only, 3 copying */
 static unsigned lh_frame_n;
 static uint8_t torch_said;   /* #293: the torch's serial row is out this load (a PARITYTEST image) */
-static void lh_ring_forget(void) { lh_ring_tex = NULL; lh_ring_state = 0; torch_said = 0; }
-static int lh_ring_ready(void) {
-    if (lh_ring_state == 0) {
-        lh_ring_state = 2;
-        if (pvr_mem_available() >= LH_RING_RESERVE && (lh_ring_tex = pvr_mem_malloc(LH_RING_TEX * LH_RING_TEX * 2u))) {
-            uint16_t row[LH_RING_TEX] __attribute__((aligned(32)));   /* row by row (as crt_filter.c bleed_alloc): no resident upload buffer */
-            for (unsigned y = 0; y < LH_RING_TEX; y++) {
-                for (unsigned x = 0; x < LH_RING_TEX; x++) row[x] = lh_ring_texel(x, y, LH_RING_TEX);
-                pvr_txr_load(row, (uint8_t *)lh_ring_tex + y * LH_RING_TEX * 2u, sizeof(row));
-            }
-            pvr_poly_cxt_t c;
-            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, LH_RING_TEX, LH_RING_TEX, lh_ring_tex, PVR_FILTER_BILINEAR);
-            c.gen.culling = PVR_CULLING_NONE;
-            c.depth.write = PVR_DEPTHWRITE_DISABLE;
-            c.blend.src = PVR_BLEND_ONE;
-            c.blend.dst = PVR_BLEND_ONE;
-            c.txr.env = PVR_TXRENV_MODULATE;
-            c.txr.uv_clamp = PVR_UVCLAMP_UV;
-            pvr_poly_compile(&lh_ring_hdr, &c);
-            lh_ring_state = 1;
-        }
+static vram_job_t lh_ring_job;
+static void lh_ring_forget(void) {
+    vram_job_cancel(&lh_ring_job);
+    lh_ring_tex = NULL;
+    lh_ring_state = 0;
+    torch_said = 0;
+}
+#define LH_RING_BYTES (LH_RING_TEX * LH_RING_TEX * 2u)
+
+/* The ring's header, once its copy is done. */
+static void lh_ring_hdr_make(void) {
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED,
+                     LH_RING_TEX, LH_RING_TEX, lh_ring_tex, PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.blend.src = PVR_BLEND_ONE;
+    c.blend.dst = PVR_BLEND_ONE;
+    c.txr.env = PVR_TXRENV_MODULATE;
+    c.txr.uv_clamp = PVR_UVCLAMP_UV;
+    pvr_poly_compile(&lh_ring_hdr, &c);
+}
+
+/* The ring made in a RAM buffer the copy owns, and its copy to lh_ring_tex started (state
+   3). State 2 when it cannot be; a busy channel leaves the state untried, so the next frame
+   tries again. */
+static void lh_ring_start(void) {
+    lh_ring_state = 2;
+    if (pvr_mem_available() < LH_RING_RESERVE)
+        return;
+    lh_ring_tex = pvr_mem_malloc(LH_RING_BYTES);
+    if (!lh_ring_tex)
+        return;
+    uint16_t *texels = memalign(DMA_ALIGN, LH_RING_BYTES);
+    if (!texels) {
+        pvr_mem_free(lh_ring_tex);
+        lh_ring_tex = NULL;
+        lh_ring_state = 0;   /* no heap now: the next frame tries again */
+        return;
     }
-    return lh_ring_state == 1;
+    for (unsigned y = 0; y < LH_RING_TEX; y++)
+        for (unsigned x = 0; x < LH_RING_TEX; x++)
+            texels[y * LH_RING_TEX + x] = lh_ring_texel(x, y, LH_RING_TEX);
+    const int got = lazy_copy_start(&lh_ring_job, &lh_ring_tex, texels, LH_RING_BYTES,
+                                    "light halo ring");
+    if (got == VRAM_COPY_RUNNING)
+        lh_ring_state = 3;
+    else if (got == VRAM_COPY_BUSY)
+        lh_ring_state = 0;
+}
+static int lh_ring_ready(void) {
+    if (lh_ring_state == 0 && vram_channel_free())
+        lh_ring_start();
+    if (lh_ring_state != 3)
+        return lh_ring_state == 1;
+    const int state = lazy_copy_poll(&lh_ring_job, &lh_ring_tex, "light halo ring");
+    if (state == VRAM_JOB_FAILED)
+        lh_ring_state = 2;
+    if (state != VRAM_JOB_DONE)
+        return 0;
+    lh_ring_hdr_make();
+    lh_ring_state = 1;
+    return 1;
 }
 static __attribute__((noinline)) int lh_live(void) { return campaign_mode && walk_mode && !cinema_mode; }   /* a10 too since 2026-11-10 lift */
 /* One source's halo about its corona (cx, cy, depth inv, half size r output pixels): the soft disc, and the ring when `ring`. level: the source's own, 0..1. */
@@ -26573,6 +27232,7 @@ static void draw_decals(void) {
  * (decal_quality 0), never in a cutscene. At load: the pak's table, each row's ray (decals.c decal_new: collision_test_vector, 1 wu along the direction) against the loaded BSP, so a
  * decal of another BSP finds no surface and is dropped, the sign textures (VQ, at most PD_MAX_TEX) only while they leave VRAM free beyond the lazy reserve. Every frame: the nearest
  * PD_DRAW_CAP within PD_FADE_WU, flat quads (4 vertices), a scorch with the existing scorch cell (no texture of its own), a sign with its own texture on the translucent list. */
+#if !DCE_MULTIPLAYER
 typedef struct { float c[3], t[3], u[3], n[3]; } pd_live_t;   /* the surface point, the quad's right and up axes, its normal */
 static struct {
     pd_row_t *rows;           /* the resolved rows: pos = the surface point */
@@ -26585,32 +27245,168 @@ static struct {
     pd_tex_t tex[PD_MAX_TEX];
     uint32_t vram;
 } pd;
+#define PD_DMA_UNIT 32u        /* a sign copy's source alignment and length unit */
+static vram_job_t pd_job;      /* the in-play reload's copy of one sign texture */
+static pvr_ptr_t pd_job_mem;   /* that copy's block, in pd.mem once the copy is done */
+static uint16_t pd_reload_up;  /* sign textures in VRAM, counted from the first */
+
+/* Every sign texture's block freed, the reload's copy stopped first. */
+static void pd_tex_free(void) {
+    vram_job_cancel(&pd_job);
+    if (pd_job_mem)
+        pvr_mem_free(pd_job_mem);
+    pd_job_mem = NULL;
+    pd_reload_up = 0;
+    for (unsigned i = 0; i < PD_MAX_TEX; i++) {
+        if (pd.mem[i])
+            pvr_mem_free(pd.mem[i]);
+        pd.mem[i] = NULL;
+    }
+}
+
 static void placed_decals_free(void) {
-    for (unsigned i = 0; i < PD_MAX_TEX; i++) if (pd.mem[i]) pvr_mem_free(pd.mem[i]);
-    free(pd.rows); free(pd.live);
+    pd_tex_free();
+    free(pd.rows);
+    free(pd.live);
     dce_memset(&pd, 0, sizeof(pd));
 }
-static void placed_decals_forget(void) {   /* the PVR restarted (level_pvr_start): its texture memory went with it; the next draw uploads them again */
-    for (unsigned i = 0; i < PD_MAX_TEX; i++) pd.mem[i] = NULL;
+
+/* The PVR restarted (level_pvr_start): its texture memory went with it, the reload's block
+   too; the next draw copies the textures again. */
+static void placed_decals_forget(void) {
+    vram_job_cancel(&pd_job);
+    pd_job_mem = NULL;
+    pd_reload_up = 0;
+    for (unsigned i = 0; i < PD_MAX_TEX; i++)
+        pd.mem[i] = NULL;
 }
-static int placed_decal_upload(FILE *f, unsigned i) {
+
+/* Sign texture i read from the pak into a new aligned buffer, padded with zeros to whole
+   32-byte units, and a VRAM block of that size. 0: nothing kept. */
+static int pd_blob_read(FILE *f, unsigned i, uint8_t **blob_out, pvr_ptr_t *mem_out,
+                        uint32_t *bytes_out) {
     const pd_tex_t *t = &pd.tex[i];
-    const uint32_t bytes = (t->bytes + 31u) & ~31u;
-    uint8_t *blob = memalign(32, bytes);
-    pvr_ptr_t mem = blob ? pvr_mem_malloc(bytes) : NULL;
-    if (!blob || !mem || !read_at(f, t->offset, blob, t->bytes)) { if (mem) pvr_mem_free(mem); free(blob); return 0; }
+    const uint32_t bytes = (t->bytes + PD_DMA_UNIT - 1u) & ~(PD_DMA_UNIT - 1u);
+    uint8_t *blob = memalign(PD_DMA_UNIT, bytes);
+    pvr_ptr_t mem = NULL;
+    if (blob)
+        mem = pvr_mem_malloc(bytes);
+    if (!blob || !mem || !read_at(f, t->offset, blob, t->bytes)) {
+        if (mem)
+            pvr_mem_free(mem);
+        free(blob);
+        return 0;
+    }
     dce_memset(blob + t->bytes, 0, bytes - t->bytes);
-    pvr_txr_load(blob, mem, bytes);
-    free(blob);
+    *blob_out = blob;
+    *mem_out = mem;
+    *bytes_out = bytes;
+    return 1;
+}
+
+/* Sign texture i's filled block in place with its header: the translucent list, alpha
+   blended (the paint's own alpha cuts the arrow, the vertex alpha is the fade). */
+static void pd_tex_use(unsigned i, pvr_ptr_t mem) {
+    const pd_tex_t *t = &pd.tex[i];
     pak_texture e;
     dce_memset(&e, 0, sizeof(e));
-    e.side = t->side; e.fmt = (uint8_t)t->fmt; e.flags = (uint8_t)t->flags; e.mips = 0;
+    e.side = t->side;
+    e.fmt = (uint8_t)t->fmt;
+    e.flags = (uint8_t)t->flags;
+    e.mips = 0;
     texhdr_work_t w;
     dce_memset(&w, 0, sizeof(w));
     w.mem = mem;
     make_headers_work(&w, &e);
-    pd.mem[i] = mem; pd.hdr[i] = w.tr;   /* the translucent list, alpha blended: the paint's own alpha cuts the arrow, the vertex alpha is the fade */
+    pd.mem[i] = mem;
+    pd.hdr[i] = w.tr;
+}
+
+/* At a load only (load_assets -> placed_decals_load): sign texture i copied, waiting for the
+   end. 0: not loaded. */
+static int placed_decal_upload(FILE *f, unsigned i) {
+    uint8_t *blob = NULL;
+    pvr_ptr_t mem = NULL;
+    uint32_t bytes = 0;
+    if (!pd_blob_read(f, i, &blob, &mem, &bytes))
+        return 0;
+    const int got = vram_copy(mem, blob, bytes);
+    free(blob);
+    if (got != VRAM_COPY_DONE) {
+        if (got != VRAM_COPY_BUSY)
+            vram_copy_note("decal sign", 0u, 0);
+        pvr_mem_free(mem);
+        return 0;
+    }
+    pd_tex_use(i, mem);
     return 1;
+}
+
+/* The reload gave up: every sign texture freed, signs off (the scorches still draw). */
+static void pd_reload_fail(void) {
+    pd_tex_free();
+    pd.signs_off = 1;
+    printf("DECALS: signs off (PVR restart, the textures did not fit)\n");
+}
+
+/* The next sign texture read (a file open each) and its copy started in the background.
+   Busy: nothing kept, the next frame tries again. */
+static void pd_reload_start(void) {
+    FILE *f = fopen(map_file("decals.pak"), "rb");
+    uint8_t *blob = NULL;
+    pvr_ptr_t mem = NULL;
+    uint32_t bytes = 0;
+    int have = 0;
+    if (f) {
+        have = pd_blob_read(f, pd_reload_up, &blob, &mem, &bytes);
+        fclose(f);
+    }
+    if (!have) {
+        pd_reload_fail();
+        return;
+    }
+    const int got = vram_job_start(&pd_job, mem, blob, bytes, blob);
+    if (got == VRAM_COPY_RUNNING) {
+        pd_job_mem = mem;
+        return;
+    }
+    free(blob);
+    pvr_mem_free(mem);
+    if (got == VRAM_COPY_BUSY)
+        return;
+    vram_copy_note("decal sign", 0u, 0);
+    pd_reload_fail();
+}
+
+/* The running copy: its texture in place once done; a stopped copy writes one row and the
+   signs go off. 1 while it still runs. */
+static int pd_reload_poll(void) {
+    const int state = vram_job_poll(&pd_job);
+    if (state == VRAM_JOB_RUNNING)
+        return 1;
+    const pvr_ptr_t mem = pd_job_mem;
+    pd_job_mem = NULL;
+    if (state == VRAM_JOB_FAILED) {
+        pvr_mem_free(mem);
+        vram_copy_note("decal sign", 0u, 0);
+        pd_reload_fail();
+        return 0;
+    }
+    pd_tex_use(pd_reload_up, mem);
+    pd_reload_up++;
+    return 0;
+}
+
+/* After a PVR restart, the sign textures again, one background copy at a time, each drawn
+   once its copy is done. Not while another copy holds the PVR-DMA channel. */
+static void pd_reload_step(void) {
+    if (pd_job_mem && pd_reload_poll())
+        return;
+    while (pd_reload_up < pd.ntex_up && pd.mem[pd_reload_up])
+        pd_reload_up++;
+    if (pd_reload_up >= pd.ntex_up || pd.signs_off || !vram_channel_free())
+        return;
+    pd_reload_start();
 }
 static void placed_decals_frame_of(const pd_row_t *r, const float n[3], const float dir[3], unsigned index, pd_live_t *out) {
     dce_memcpy(out->n, n, sizeof(out->n));
@@ -26713,17 +27509,7 @@ static void placed_decals_draw(void) {
     float d2[PD_DRAW_CAP];
     const unsigned n = pd_pick(pd.rows, pd.count, cam, fwd_axis, PD_DRAW_CAP, idx, d2);
     if (!n) return;
-    if (pd.ntex_up && !pd.mem[0] && !pd.signs_off) {   /* the PVR restarted since the load: the textures again (a file read once; a failure keeps the scorches only) */
-        FILE *f = fopen(map_file("decals.pak"), "rb");
-        unsigned up = 0;
-        while (f && up < pd.ntex_up && placed_decal_upload(f, up)) up++;
-        if (f) fclose(f);
-        if (up < pd.ntex_up) {
-            for (unsigned i = 0; i < PD_MAX_TEX; i++) if (pd.mem[i]) { pvr_mem_free(pd.mem[i]); pd.mem[i] = NULL; }
-            pd.signs_off = 1;
-            printf("DECALS: signs off (PVR restart, the textures did not fit)\n");
-        }
-    }
+    pd_reload_step();   /* the PVR restarted since the load: the sign textures again */
     const int scorch_ok = fx_sheet_ready(FX_SHEET_DECAL);
     float suv[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
     if (scorch_ok) { fx_sprite_uv(FX_SHEET_DECAL, 0, suv); scorch_uv_inset(suv, fx_sheet_wh[FX_SHEET_DECAL][0], fx_sheet_wh[FX_SHEET_DECAL][1]); }
@@ -26781,47 +27567,110 @@ static void placed_decals_draw(void) {
         frame_triangles += 2;
     }
 }
+#else
+/* The multiplayer program never loads placed decals: a match, the theatre, the gallery and
+   FIREFIGHT all return before the load, and campaign play cannot start there. */
+static void placed_decals_free(void) {
+}
+
+static void placed_decals_forget(void) {
+}
+
+static void placed_decals_load(void) {
+}
+
+static void placed_decals_draw(void) {
+}
+#endif
 
 /* ---- object shadows (shadow.h: OpenCE trace and the Dreamcast quad) ----
  * One 32 x 32 RGB565 soft disc (2 KB of VRAM), made here; one header: translucent list, src ZERO / dst "inverse other colour" so the PVR
  * computes dst x (1 - texel x vertex colour), OpenCE's SRCBLEND ZERO / DESTBLEND INVSRCCOLOR (rasterizer_xbox_shadows.c). */
 static pvr_ptr_t shadow_tex, shadow_box_tex, shadow_foot_tex;
 static pvr_poly_hdr_t shadow_hdr, shadow_box_hdr, shadow_foot_hdr;   /* the disc (characters), the feathered box (vehicles), FAIRY's foot cone: the same blend */
-static uint8_t shadow_tex_state;   /* 0 untried, 1 ready, 2 no VRAM */
+static uint8_t shadow_tex_state;   /* 0 untried, 1 ready, 2 no VRAM, 3 copying */
+static uint8_t shadow_step;        /* while copying: 0 the disc, 1 the box, 2 the foot */
+static vram_job_t shadow_job;
 /* level_pvr_start / menu_pvr_start re-initialise the PVR, which takes the texture memory with it: the disc is made again on next use. */
-static void shadow_tex_forget(void) { shadow_tex = shadow_box_tex = shadow_foot_tex = NULL; shadow_tex_state = 0; }
+static void shadow_tex_forget(void) {
+    vram_job_cancel(&shadow_job);
+    shadow_tex = NULL;
+    shadow_box_tex = NULL;
+    shadow_foot_tex = NULL;
+    shadow_tex_state = 0;
+    shadow_step = 0;
+}
+#define SUN_GLOW_BYTES (SUN_GLOW_TEX * SUN_GLOW_TEX)
+#define SUN_GLOW_WHITE 0x00ffffffu   /* each palette entry: white, alpha the entry's index */
+#define SUN_GLOW_PAL_SIZE 256
 static pvr_ptr_t sun_tex;
 static pvr_poly_hdr_t sun_hdr;
-static uint8_t sun_tex_state;
+static uint8_t sun_tex_state;   /* 0 untried, 1 ready, 2 unavailable, 3 copying */
 static uint8_t sun_flare_state;   /* the chain's flares_generic: 0 untried, 1 ready, 2 none (no VRAM, not on this map): the plain corona stays */
-static void sun_tex_forget(void) { sun_tex = NULL; sun_tex_state = 0; sun_flare_state = 0; }
-static int sun_tex_ready(void) {
-    if (sun_tex_state == 0) {
-        static uint8_t texels[SUN_GLOW_TEX * SUN_GLOW_TEX] __attribute__((aligned(32)));
-        sun_tex_state = 2;
-        sun_glow_texture(texels, SUN_GLOW_TEX);
-        sun_tex = pvr_mem_malloc(sizeof(texels));
-        if (sun_tex) {
-            pvr_txr_load(texels, sun_tex, sizeof(texels));
-            pvr_set_pal_format(PVR_PAL_ARGB8888);   /* bank map: sun_glow.h */
-            for (int i = 0; i < 256; i++) pvr_set_pal_entry(SUN_GLOW_PAL_BANK * 256 + i, ((uint32_t)i << 24) | 0x00ffffffu);
-            menu_hud_dossier_palette();   /* a match's Saira (held from its first frame) was written as 4444: rewrite it in 8888, or it reads alpha 0 to the match's end */
-            pvr_poly_cxt_t c;
-            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(SUN_GLOW_PAL_BANK) | PVR_TXRFMT_TWIDDLED,
-                             SUN_GLOW_TEX, SUN_GLOW_TEX, sun_tex, PVR_FILTER_BILINEAR);
-            c.gen.culling = PVR_CULLING_NONE;
-            c.gen.fog_type = PVR_FOG_DISABLE;
-            c.depth.write = PVR_DEPTHWRITE_DISABLE;
-            c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
-            c.blend.src = PVR_BLEND_SRCALPHA;
-            c.blend.dst = PVR_BLEND_ONE;
-            c.txr.env = PVR_TXRENV_MODULATEALPHA;
-            c.txr.uv_clamp = PVR_UVCLAMP_UV;
-            pvr_poly_compile(&sun_hdr, &c);
-            sun_tex_state = 1;
-        }
+static vram_job_t sun_job;
+/* The glow's source: written only when no copy of it runs. */
+static uint8_t sun_texels[SUN_GLOW_BYTES] __attribute__((aligned(32)));
+static void sun_tex_forget(void) {
+    vram_job_cancel(&sun_job);
+    sun_tex = NULL;
+    sun_tex_state = 0;
+    sun_flare_state = 0;
+}
+
+/* The glow's palette bank (bank map: sun_glow.h) and its header, once its copy is done. */
+static void sun_hdr_make(void) {
+    pvr_set_pal_format(PVR_PAL_ARGB8888);
+    for (int i = 0; i < SUN_GLOW_PAL_SIZE; i++) {
+        const uint32_t argb = ((uint32_t)i << 24) | SUN_GLOW_WHITE;
+        pvr_set_pal_entry(SUN_GLOW_PAL_BANK * SUN_GLOW_PAL_SIZE + i, argb);
     }
-    return sun_tex_state == 1;
+    /* a match's Saira (held from its first frame) was written as 4444: rewrite it in 8888,
+       or it reads alpha 0 to the match's end */
+    menu_hud_dossier_palette();
+    pvr_poly_cxt_t c;
+    const uint32_t fmt = PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(SUN_GLOW_PAL_BANK)
+                       | PVR_TXRFMT_TWIDDLED;
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, fmt, SUN_GLOW_TEX, SUN_GLOW_TEX, sun_tex,
+                     PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.gen.fog_type = PVR_FOG_DISABLE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+    c.blend.src = PVR_BLEND_SRCALPHA;
+    c.blend.dst = PVR_BLEND_ONE;
+    c.txr.env = PVR_TXRENV_MODULATEALPHA;
+    c.txr.uv_clamp = PVR_UVCLAMP_UV;
+    pvr_poly_compile(&sun_hdr, &c);
+}
+
+/* The glow made in its static buffer and its copy started (state 3), or state 2 when it
+   cannot be. */
+static void sun_tex_start(void) {
+    sun_tex_state = 2;
+    sun_glow_texture(sun_texels, SUN_GLOW_TEX);
+    sun_tex = pvr_mem_malloc(SUN_GLOW_BYTES);
+    if (!sun_tex)
+        return;
+    const int got = static_copy_start(&sun_job, &sun_tex, sun_texels, SUN_GLOW_BYTES,
+                                      "sun glow");
+    if (got == VRAM_COPY_RUNNING)
+        sun_tex_state = 3;
+    else if (got == VRAM_COPY_BUSY)
+        sun_tex_state = 0;   /* the next frame tries again */
+}
+static int sun_tex_ready(void) {
+    if (sun_tex_state == 0 && vram_channel_free())
+        sun_tex_start();
+    if (sun_tex_state != 3)
+        return sun_tex_state == 1;
+    const int state = lazy_copy_poll(&sun_job, &sun_tex, "sun glow");
+    if (state == VRAM_JOB_FAILED)
+        sun_tex_state = 2;
+    if (state != VRAM_JOB_DONE)
+        return 0;
+    sun_hdr_make();
+    sun_tex_state = 1;
+    return 1;
 }
 /* Projectile ligh attachments (OpenCE objects.c -> object_lights.c): Dreamcast
  * floor-only substitute. The three nearest plasma bolts, needles (pink: a DEPARTURE, CE gives the projectile no light; src/needle_shape.h) and grenades (#470: the projectile tag's light, frag warm
@@ -26956,14 +27805,30 @@ static void draw_plasma_floor(void) {
     fire_floor_draw();
 }
 
-static pvr_ptr_t shadow_upload(void (*make)(uint16_t *, unsigned), pvr_poly_hdr_t *hdr) {
-    static uint16_t texels[SHADOW_TEXTURE * SHADOW_TEXTURE] __attribute__((aligned(32)));
-    make(texels, SHADOW_TEXTURE);
-    pvr_ptr_t tex = pvr_mem_malloc(sizeof(texels));
-    if (!tex) return NULL;
-    pvr_txr_load(texels, tex, sizeof(texels));
+#define SHADOW_PICS 3u
+#define SHADOW_BYTES (SHADOW_TEXTURE * SHADOW_TEXTURE * 2u)
+typedef void (*shadow_make_fn)(uint16_t *, unsigned);
+static const shadow_make_fn shadow_make[SHADOW_PICS] = {
+    shadow_disc_texture,
+    shadow_box_texture,
+    shadow_foot_texture
+};
+static pvr_ptr_t *const shadow_texs[SHADOW_PICS] = {
+    &shadow_tex,
+    &shadow_box_tex,
+    &shadow_foot_tex
+};
+static pvr_poly_hdr_t *const shadow_hdrs[SHADOW_PICS] = {
+    &shadow_hdr,
+    &shadow_box_hdr,
+    &shadow_foot_hdr
+};
+
+/* A shadow picture's header, once its copy is done. */
+static void shadow_hdr_make(pvr_ptr_t tex, pvr_poly_hdr_t *hdr) {
     pvr_poly_cxt_t c;
-    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, SHADOW_TEXTURE, SHADOW_TEXTURE, tex, PVR_FILTER_BILINEAR);
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED,
+                     SHADOW_TEXTURE, SHADOW_TEXTURE, tex, PVR_FILTER_BILINEAR);
     c.gen.culling = PVR_CULLING_NONE;
     c.depth.write = PVR_DEPTHWRITE_DISABLE;
     c.blend.src = PVR_BLEND_ZERO;
@@ -26971,20 +27836,85 @@ static pvr_ptr_t shadow_upload(void (*make)(uint16_t *, unsigned), pvr_poly_hdr_
     c.txr.env = PVR_TXRENV_MODULATE;
     c.txr.uv_clamp = PVR_UVCLAMP_UV;
     pvr_poly_compile(hdr, &c);
-    return tex;
+}
+
+/* The source of the one shadow copy at a time: made again only when no shadow copy runs. */
+static uint16_t shadow_texels[SHADOW_TEXTURE * SHADOW_TEXTURE] __attribute__((aligned(32)));
+
+/* The step's picture made and its copy started. No VRAM for it: VRAM_COPY_FAILED without a
+   row. */
+static int shadow_pic_start(void) {
+    pvr_ptr_t *tex = shadow_texs[shadow_step];
+    *tex = pvr_mem_malloc(SHADOW_BYTES);
+    if (!*tex)
+        return VRAM_COPY_FAILED;
+    shadow_make[shadow_step](shadow_texels, SHADOW_TEXTURE);
+    return static_copy_start(&shadow_job, tex, shadow_texels, SHADOW_BYTES, "shadow");
+}
+
+/* The step's picture given up: without the disc there are no shadows; the box and the foot
+   take the disc's header. */
+static void shadow_pic_skip(void) {
+    if (shadow_step == 0) {
+        shadow_tex_state = 2;
+        return;
+    }
+    *shadow_hdrs[shadow_step] = shadow_hdr;
+    shadow_step++;
+}
+
+/* The running copy settled: 1 while it still runs. Done: the step's header, then the next
+   step. Failed: the step given up. */
+static int shadow_pic_settle(void) {
+    if (shadow_job.state == VRAM_JOB_IDLE)
+        return 0;
+    const int state = lazy_copy_poll(&shadow_job, shadow_texs[shadow_step], "shadow");
+    if (state == VRAM_JOB_RUNNING)
+        return 1;
+    if (state == VRAM_JOB_DONE) {
+        shadow_hdr_make(*shadow_texs[shadow_step], shadow_hdrs[shadow_step]);
+        shadow_step++;
+    } else if (state == VRAM_JOB_FAILED) {
+        shadow_pic_skip();
+    }
+    vram_job_cancel(&shadow_job);   /* idle again, for the next step */
+    return 0;
+}
+
+/* The step's copy started once the channel is free. A busy channel: the disc goes back to
+   untried, the box or the foot waits for the next frame. */
+static void shadow_pic_next(void) {
+    if (!vram_channel_free())
+        return;
+    const int got = shadow_pic_start();
+    if (got == VRAM_COPY_RUNNING)
+        return;
+    if (got != VRAM_COPY_BUSY)
+        shadow_pic_skip();
+    else if (shadow_step == 0)
+        shadow_tex_state = 0;
+}
+
+/* One frame's work on the three pictures, one copy at a time: ready (state 1) when the last
+   has settled. */
+static void shadow_tex_work(void) {
+    if (shadow_step < SHADOW_PICS && shadow_pic_settle())
+        return;
+    if (shadow_tex_state != 3)
+        return;
+    if (shadow_step >= SHADOW_PICS) {
+        shadow_tex_state = 1;
+        return;
+    }
+    shadow_pic_next();
 }
 static int shadow_tex_ready(void) {
-    if (shadow_tex_state == 0) {
-        shadow_tex_state = 2;
-        shadow_tex = shadow_upload(shadow_disc_texture, &shadow_hdr);
-        if (shadow_tex) {
-            shadow_box_tex = shadow_upload(shadow_box_texture, &shadow_box_hdr);
-            if (!shadow_box_tex) shadow_box_hdr = shadow_hdr;   /* no VRAM for the box: vehicles take the disc */
-            shadow_foot_tex = shadow_upload(shadow_foot_texture, &shadow_foot_hdr);   /* FAIRY: 2 KB more */
-            if (!shadow_foot_tex) shadow_foot_hdr = shadow_hdr;
-            shadow_tex_state = 1;
-        }
+    if (shadow_tex_state == 0 && vram_channel_free()) {
+        shadow_tex_state = 3;
+        shadow_step = 0;
     }
+    if (shadow_tex_state == 3)
+        shadow_tex_work();
     return shadow_tex_state == 1;
 }
 
@@ -28183,6 +29113,62 @@ static void og_shore_build(void) {
     og_p.wave_dir = og_shore.offshore_deg >= 180.0f ? og_shore.offshore_deg - 180.0f : og_shore.offshore_deg + 180.0f;
     printf("OCEAN GALLERY: shore layer %u chunks %u tris, field %ux%u (%u B), offshore %d deg\n", n, tris, og_shore.w, og_shore.h, og_shore.w * og_shore.h, (int)og_shore.offshore_deg);
 }
+#define OG_STATE_COPYING 4   /* og_state: the env's copy runs or waits for the channel */
+static uint8_t og_bake_busy;   /* the bake's copy found the channel busy: og_env_render retries */
+static vram_job_t og_job;      /* the bake's background copy into og_tex */
+
+/* The PVR restart took the env texture: its copy stops, the sea is asked for anew. */
+static void og_tex_forget(void) {
+    vram_job_cancel(&og_job);
+    og_state = 0;
+    og_tex = NULL;
+    og_keep_sky_water = 0;
+}
+
+/* The tag-colour bake into og_tex, copied in the background from a buffer the job frees:
+   a vram_job_start result. No heap is a failure with its own row: the dome render alone. */
+static int og_bake_start(void) {
+    const uint32_t env_b = og_env * og_env * 2u;
+    uint16_t *texels = memalign(DMA_ALIGN, env_b);
+    if (!texels) {
+        printf("OCEAN GALLERY: no heap for the %u KB tag-colour bake: the dome render alone\n",
+               (unsigned)(env_b / 1024u));
+        return VRAM_COPY_DONE;   /* the existing fallback, no second row */
+    }
+    ocean_env_bake_side(texels, &og_sky, og_env);
+    const int got = vram_job_start(&og_job, og_tex, texels, env_b, texels);
+    if (got != VRAM_COPY_RUNNING)
+        free(texels);
+    return got;
+}
+
+/* The env after a bake start: not drawn while the copy runs or waits for the channel. Done,
+   no heap or failed (one row): drawn, and the dome render may still fill it. */
+static void og_bake_started(int got) {
+    og_bake_busy = got == VRAM_COPY_BUSY;
+    if (got == VRAM_COPY_FAILED)
+        vram_copy_note("ocean env bake", 0u, 0);
+    if (got == VRAM_COPY_RUNNING || og_bake_busy)
+        og_state = OG_STATE_COPYING;
+    else
+        og_state = 1;
+}
+
+/* The env's copy, once a frame: started again when the channel is free, then polled; on
+   (state 1) when it ends. A stopped copy writes one row and the env draws, as before. */
+static void og_bake_step(void) {
+    if (og_bake_busy) {
+        if (vram_channel_free())
+            og_bake_started(og_bake_start());
+        return;
+    }
+    const int state = vram_job_poll(&og_job);
+    if (state == VRAM_JOB_RUNNING)
+        return;
+    if (state == VRAM_JOB_FAILED)
+        vram_copy_note("ocean env bake", 0u, 0);
+    og_state = 1;
+}
 /* The env's VRAM (the first water frame on Zanzibar; a30: before the next scene, og_env_render: a fit-ladder re-upload must not run while this frame's list points at the maps). */
 static int og_vram(int kind) {
     const uint32_t env_b = og_env * og_env * 2u;
@@ -28205,14 +29191,7 @@ static int og_vram(int kind) {
         }
         return 0;
     }
-    uint16_t *texels = aligned_alloc(32, og_env * og_env * 2);   /* temporary: freed after the upload */
-    if (texels) {
-        ocean_env_bake_side(texels, &og_sky, og_env);
-        pvr_txr_load(texels, og_tex, og_env * og_env * 2);
-        free(texels);
-    } else {
-        printf("OCEAN GALLERY: no heap for the %u KB tag-colour bake: the dome render alone\n", (unsigned)(og_env * og_env * 2 / 1024));
-    }
+    const int got = og_bake_start();
     og_env_dome = og_env_mode ? 1 : 3;   /* ENV RENDER TAG COLOURS: the bake stays, og_env_render never runs */
     pvr_poly_cxt_t c;
     pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, og_env, og_env, og_tex, PVR_FILTER_BILINEAR);
@@ -28233,8 +29212,8 @@ static int og_vram(int kind) {
         printf("VRAM LEDGER: ocean sky-water map kind %d: env %lu B = paid %lu B (sky water not uploaded %lu B + sky upload tier %lu B + fit ladder %lu B), %s %lu B, free %lu KB, reserve %lu KB\n", kind, (unsigned long)env_b, (unsigned long)paid,
                (unsigned long)og_paid_water, (unsigned long)og_paid_tier, (unsigned long)og_paid_fit, paid >= env_b ? "covered with" : "SHORT", (unsigned long)(paid >= env_b ? paid - env_b : env_b - paid), (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(lazy_reserve / 1024));
     }
-    og_state = 1;
-    return 1;
+    og_bake_started(got);
+    return og_state == 1;   /* copying: the water draws once the copy is done */
 }
 static int og_prepare(void) {
     if (og_state == 1 && !og_grid && !og_buf_get()) og_state = 2;   /* a BSP swap freed the block (unload_assets) and level_pvr_start, the only reset of og_state, did not run: take it again, or no ocean, never a write through NULL */
@@ -28758,73 +29737,226 @@ static void screen_fx_draw(float light, float desat, const float tint[3]) {   /*
 #define SCREEN_FX_NOISE_I   1.0f
 #define SCREEN_FX_GATE_MS   40.0
 #define SCREEN_FX_GATE_FLOOR 1   /* #113: the deepest step, 4x -> 2x; the scanlines and noise stay */
-#define VFX_NOISE_BYTES (64 * 64 * sizeof(uint16_t))
-#define VFX_STRIP_BYTES (8 * 8 * sizeof(uint16_t))
+#define VFX_NOISE_SIDE 64
+#define VFX_STRIP_SIDE 8
+#define VFX_NOISE_BYTES (VFX_NOISE_SIDE * VFX_NOISE_SIDE * sizeof(uint16_t))
+#define VFX_STRIP_BYTES (VFX_STRIP_SIDE * VFX_STRIP_SIDE * sizeof(uint16_t))
+#define VFX_NOISE_SEED 0x2545f491u
+#define VFX_BYTE_MAX 255
+enum {
+    VFX_UNTRIED = 0,
+    VFX_READY = 1,
+    VFX_NO_VRAM = 2,
+    VFX_NOISE_COPYING = 3,   /* the noise tile's copy runs */
+    VFX_STRIP_COPYING = 4    /* the strip's copy runs, or waits for the channel */
+};
+#define VFX_IDLE_FRAMES 60   /* frames without the look before its pictures go back */
 static pvr_ptr_t vfx_noise_tex, vfx_strip_tex;
 static pvr_poly_hdr_t vfx_mask_hdr, vfx_noise_hdr[2], vfx_boost_hdr;   /* noise: [0] DESTCOLOR / ZERO, [1] DESTCOLOR / DESTCOLOR */
-static uint8_t vfx_state;   /* 0 untried, 1 ready, 2 no VRAM */
+static uint8_t vfx_state;   /* VFX_UNTRIED .. VFX_STRIP_COPYING */
 static uint8_t vfx_level, vfx_on, vfx_hot;
 static uint16_t vfx_idle;
-static void vfx_tex_forget(void) { vfx_noise_tex = vfx_strip_tex = NULL; vfx_state = 0; vfx_level = vfx_on = vfx_hot = 0; vfx_idle = 0; }
+static vram_job_t vfx_noise_job;
+static vram_job_t vfx_strip_job;
+static uint16_t *vfx_strip_src;   /* the strip tile until its copy starts (the job then frees it) */
+
+/* Both copies stopped and the strip tile that waits for its copy freed. */
+static void vfx_jobs_cancel(void) {
+    vram_job_cancel(&vfx_noise_job);
+    vram_job_cancel(&vfx_strip_job);
+    free(vfx_strip_src);
+    vfx_strip_src = NULL;
+}
+
+/* level_pvr_start / menu_pvr_start: the tiles went with the PVR's texture memory. */
+static void vfx_tex_forget(void) {
+    vfx_jobs_cancel();
+    vfx_noise_tex = NULL;
+    vfx_strip_tex = NULL;
+    vfx_state = VFX_UNTRIED;
+    vfx_level = 0;
+    vfx_on = 0;
+    vfx_hot = 0;
+    vfx_idle = 0;
+}
+
+/* The tiles' blocks back to the pool, a copy still running stopped first. */
+static void vfx_blocks_free(void) {
+    vfx_jobs_cancel();
+    if (vfx_noise_tex)
+        pvr_mem_free(vfx_noise_tex);
+    if (vfx_strip_tex)
+        pvr_mem_free(vfx_strip_tex);
+    vfx_noise_tex = NULL;
+    vfx_strip_tex = NULL;
+}
 
 static void vfx_release(void) {
-    if (vfx_state == 1) { pvr_mem_free(vfx_noise_tex); pvr_mem_free(vfx_strip_tex); }
+    vfx_blocks_free();
     vfx_tex_forget();
 }
 
-static int vfx_ready(void) {
-    if (vfx_state == 0) {
-        uint16_t *noise = memalign(32, VFX_NOISE_BYTES), *strip = memalign(32, VFX_STRIP_BYTES);   /* temporary: the tiles live in VRAM, no resident copy */
-        static const uint8_t row_alpha[4] = { 3, 3, 11, 15 };   /* 1 - luma of the map's centre rows (0.81, 0.81, 0.28, 0.01) */
-        vfx_state = 2;
-        if (!noise || !strip) { free(noise); free(strip); return 0; }
-        uint32_t s = 0x2545f491u;
-        for (int i = 0; i < 64 * 64; i++) {   /* the map: R mean 112 sd 53, G 211 sd 41, B 215 sd 33; a sum of two bytes keeps a triangular spread, white in space */
-            static const int mean[3] = { 112, 211, 215 }, gain[3] = { 130, 100, 81 };
-            int v[3];
-            for (int c = 0; c < 3; c++) {
-                s ^= s << 13; s ^= s >> 17; s ^= s << 5;
-                v[c] = mean[c] + (((int)(s & 255u) + (int)((s >> 8) & 255u) - 255) * gain[c] >> 8);
-                v[c] = v[c] < 0 ? 0 : v[c] > 255 ? 255 : v[c];
-                v[c] = 255 - (int)((float)(255 - v[c]) * SCREEN_FX_NOISE_I + 0.5f);
-            }
-            noise[i] = (uint16_t)((v[0] >> 3) << 11 | (v[1] >> 2) << 5 | v[2] >> 3);
+/* One noise channel from two random bytes: a triangular spread round the mean, clamped to a
+   byte, then lerped toward white by SCREEN_FX_NOISE_I. */
+static int vfx_noise_channel(uint32_t s, int mean, int gain) {
+    const int spread = (int)(s & 255u) + (int)((s >> 8) & 255u) - VFX_BYTE_MAX;
+    int v = mean + (spread * gain >> 8);
+    if (v < 0)
+        v = 0;
+    if (v > VFX_BYTE_MAX)
+        v = VFX_BYTE_MAX;
+    return VFX_BYTE_MAX - (int)((float)(VFX_BYTE_MAX - v) * SCREEN_FX_NOISE_I + 0.5f);
+}
+
+/* The RGB565 noise tile with the map's statistics (R mean 112 sd 53, G 211 sd 41, B 215
+   sd 33), white in space; the fixed seed makes the same tile every time. */
+static void vfx_noise_make(uint16_t *noise) {
+    static const int mean[3] = { 112, 211, 215 };
+    static const int gain[3] = { 130, 100, 81 };
+    uint32_t s = VFX_NOISE_SEED;
+    for (int i = 0; i < VFX_NOISE_SIDE * VFX_NOISE_SIDE; i++) {
+        int v[3];
+        for (int c = 0; c < 3; c++) {
+            s ^= s << 13;
+            s ^= s >> 17;
+            s ^= s << 5;
+            v[c] = vfx_noise_channel(s, mean[c], gain[c]);
         }
-        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) strip[y * 8 + x] = (uint16_t)(row_alpha[y & 3] << 12);
-        vfx_noise_tex = pvr_mem_malloc(VFX_NOISE_BYTES);   /* #113: was sizeof(noise), the POINTER: 4 B of VRAM, the tiles read whatever lay after it */
-        vfx_strip_tex = pvr_mem_malloc(VFX_STRIP_BYTES);
-        if (vfx_noise_tex && vfx_strip_tex) {
-            pvr_txr_load(noise, vfx_noise_tex, VFX_NOISE_BYTES);
-            pvr_txr_load(strip, vfx_strip_tex, VFX_STRIP_BYTES);
-            pvr_poly_cxt_t c;
-            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED, 8, 8, vfx_strip_tex, PVR_FILTER_NONE);
-            c.gen.culling = PVR_CULLING_NONE; c.gen.fog_type = PVR_FOG_DISABLE;
-            c.depth.write = PVR_DEPTHWRITE_DISABLE; c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
-            c.txr.env = PVR_TXRENV_MODULATEALPHA; c.txr.uv_clamp = PVR_UVCLAMP_NONE;
-            pvr_poly_compile(&vfx_mask_hdr, &c);
-            for (int two = 0; two < 2; two++) {
-                pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, 64, 64, vfx_noise_tex, PVR_FILTER_NONE);
-                c.gen.culling = PVR_CULLING_NONE; c.gen.fog_type = PVR_FOG_DISABLE;
-                c.depth.write = PVR_DEPTHWRITE_DISABLE; c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
-                c.txr.env = PVR_TXRENV_MODULATE; c.txr.uv_clamp = PVR_UVCLAMP_NONE;
-                c.blend.src = PVR_BLEND_DESTCOLOR; c.blend.dst = two ? PVR_BLEND_DESTCOLOR : PVR_BLEND_ZERO;
-                pvr_poly_compile(&vfx_noise_hdr[two], &c);
-            }
-            col_cxt(&c, PVR_LIST_TR_POLY, 3u);
-            c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
-            c.blend.src = PVR_BLEND_DESTCOLOR;
-            c.blend.dst = PVR_BLEND_DESTCOLOR;
-            pvr_poly_compile(&vfx_boost_hdr, &c);
-            vfx_state = 1;
-        } else {
-            if (vfx_noise_tex) pvr_mem_free(vfx_noise_tex);
-            if (vfx_strip_tex) pvr_mem_free(vfx_strip_tex);
-            vfx_noise_tex = vfx_strip_tex = NULL;
-        }
+        noise[i] = (uint16_t)((v[0] >> 3) << 11 | (v[1] >> 2) << 5 | v[2] >> 3);
+    }
+}
+
+/* The ARGB4444 scanline strip: each row's alpha is 1 - luma of the map's centre rows
+   (0.81, 0.81, 0.28, 0.01). */
+static void vfx_strip_make(uint16_t *strip) {
+    static const uint8_t row_alpha[4] = { 3, 3, 11, 15 };
+    for (int y = 0; y < VFX_STRIP_SIDE; y++) {
+        for (int x = 0; x < VFX_STRIP_SIDE; x++)
+            strip[y * VFX_STRIP_SIDE + x] = (uint16_t)(row_alpha[y & 3] << 12);
+    }
+}
+
+/* The look's headers, once both tiles are in VRAM: the strip's mask, the noise without and
+   with the first 2x, the white boost. */
+static void vfx_hdr_make(void) {
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
+                     VFX_STRIP_SIDE, VFX_STRIP_SIDE, vfx_strip_tex, PVR_FILTER_NONE);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.gen.fog_type = PVR_FOG_DISABLE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+    c.txr.env = PVR_TXRENV_MODULATEALPHA;
+    c.txr.uv_clamp = PVR_UVCLAMP_NONE;
+    pvr_poly_compile(&vfx_mask_hdr, &c);
+    for (int two = 0; two < 2; two++) {
+        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED,
+                         VFX_NOISE_SIDE, VFX_NOISE_SIDE, vfx_noise_tex, PVR_FILTER_NONE);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.gen.fog_type = PVR_FOG_DISABLE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+        c.txr.env = PVR_TXRENV_MODULATE;
+        c.txr.uv_clamp = PVR_UVCLAMP_NONE;
+        c.blend.src = PVR_BLEND_DESTCOLOR;
+        c.blend.dst = two ? PVR_BLEND_DESTCOLOR : PVR_BLEND_ZERO;
+        pvr_poly_compile(&vfx_noise_hdr[two], &c);
+    }
+    col_cxt(&c, PVR_LIST_TR_POLY, 3u);
+    c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+    c.blend.src = PVR_BLEND_DESTCOLOR;
+    c.blend.dst = PVR_BLEND_DESTCOLOR;
+    pvr_poly_compile(&vfx_boost_hdr, &c);
+}
+
+/* A copy that did not run or was stopped: busy at the start tries everything again next
+   frame; a failure writes one row and the look stays off. */
+static void vfx_copy_failed(int got) {
+    vfx_blocks_free();
+    if (got == VRAM_COPY_BUSY) {
+        vfx_state = VFX_UNTRIED;
+        return;
+    }
+    vram_copy_note("tape look tiles", 0u, 0);
+    vfx_state = VFX_NO_VRAM;
+}
+
+/* Both tiles made (temporary: they live in VRAM, no resident copy) and the noise tile's copy
+   started; the strip's waits for it. No heap or no VRAM: the look stays off, no row. */
+static void vfx_start(void) {
+    uint16_t *noise = memalign(DMA_ALIGN, VFX_NOISE_BYTES);
+    uint16_t *strip = memalign(DMA_ALIGN, VFX_STRIP_BYTES);
+    vfx_state = VFX_NO_VRAM;
+    if (!noise || !strip) {
         free(noise);
         free(strip);
+        return;
     }
-    return vfx_state == 1;
+    vfx_noise_make(noise);
+    vfx_strip_make(strip);
+    vfx_strip_src = strip;
+    vfx_noise_tex = pvr_mem_malloc(VFX_NOISE_BYTES);
+    vfx_strip_tex = pvr_mem_malloc(VFX_STRIP_BYTES);
+    if (!vfx_noise_tex || !vfx_strip_tex) {
+        free(noise);
+        vfx_blocks_free();
+        return;
+    }
+    const int got = vram_job_start(&vfx_noise_job, vfx_noise_tex, noise, VFX_NOISE_BYTES, noise);
+    if (got == VRAM_COPY_RUNNING) {
+        vfx_state = VFX_NOISE_COPYING;
+        return;
+    }
+    free(noise);
+    vfx_copy_failed(got);
+}
+
+/* The strip's copy, once the channel is free; busy waits for the next frame. */
+static void vfx_strip_start(void) {
+    if (!vram_channel_free())
+        return;
+    const int got = vram_job_start(&vfx_strip_job, vfx_strip_tex, vfx_strip_src,
+                                   VFX_STRIP_BYTES, vfx_strip_src);
+    if (got == VRAM_COPY_RUNNING)
+        vfx_strip_src = NULL;
+    else if (got == VRAM_COPY_FAILED)
+        vfx_copy_failed(got);
+}
+
+/* The copies once a frame: the strip's starts after the noise tile's is done, and the look
+   is ready only when both are. */
+static void vfx_copy_step(void) {
+    if (vfx_state == VFX_NOISE_COPYING) {
+        const int noise = vram_job_poll(&vfx_noise_job);
+        if (noise == VRAM_JOB_RUNNING)
+            return;
+        if (noise == VRAM_JOB_FAILED) {
+            vfx_copy_failed(VRAM_COPY_FAILED);
+            return;
+        }
+        vfx_state = VFX_STRIP_COPYING;
+    }
+    if (vfx_strip_src) {
+        vfx_strip_start();
+        return;
+    }
+    const int strip = vram_job_poll(&vfx_strip_job);
+    if (strip == VRAM_JOB_RUNNING)
+        return;
+    if (strip == VRAM_JOB_FAILED) {
+        vfx_copy_failed(VRAM_COPY_FAILED);
+        return;
+    }
+    vfx_hdr_make();
+    vfx_state = VFX_READY;
+}
+
+static int vfx_ready(void) {
+    if (vfx_state == VFX_UNTRIED && vram_channel_free())
+        vfx_start();
+    if (vfx_state == VFX_NOISE_COPYING || vfx_state == VFX_STRIP_COPYING)
+        vfx_copy_step();
+    return vfx_state == VFX_READY;
 }
 
 /* One full-screen quad of the screen's own z with the given texture coordinates (texels). */
@@ -28933,7 +30065,11 @@ static void fb_probe_frame(void) {
 static void screen_fx_video_draw(const cinematic_frame_t *frame) {
     if (!frame || !frame->screen_video) {
         vfx_on = 0;
-        if (vfx_state == 1 && ++vfx_idle >= 60) vfx_release();   /* the scene's 8 KB goes back to the pool a couple of seconds after the look ends */
+        if (vfx_state == VFX_UNTRIED || vfx_state == VFX_NO_VRAM)
+            return;
+        vfx_idle++;
+        if (vfx_idle >= VFX_IDLE_FRAMES)
+            vfx_release();   /* the look's 8 KB goes back a couple of seconds after it ends */
         return;
     }
     vfx_idle = 0;
@@ -31198,6 +32334,8 @@ static void video_setup_target(const video_t *video) {
 
 /* Level PVR set-up and tear-down: the video mode first (pvr_shutdown before vid_set_mode), then the PVR. */
 static void level_pvr_start(const video_t *video) {
+    vram_job_stop();
+    tex_lazy_forget();
     pvr_shutdown();
     loading_forget_text_sheet();   /* F121: the pool is gone with the PVR */
     video_t live;
@@ -31250,7 +32388,7 @@ static void level_pvr_start(const video_t *video) {
     placed_decals_forget();   /* #379: the sign textures went with the PVR; the next draw uploads them again */
     shadow_tex_forget();
 #if OCEAN_GALLERY
-    og_state = 0; og_tex = NULL; og_keep_sky_water = 0;   /* F-OCEAN-GALLERY: the env texture went with the PVR; the next draw bakes and uploads it again (and asks for the sea anew) */
+    og_tex_forget();   /* the env texture went with the PVR: the next draw bakes it again */
 #endif
     sun_tex_forget();
     lh_ring_forget();   /* #217 */
@@ -31275,6 +32413,8 @@ static void level_pvr_start(const video_t *video) {
 }
 
 static void menu_pvr_start(void) {
+    vram_job_stop();
+    tex_lazy_forget();
     pvr_shutdown();
     loading_forget_text_sheet();
     screen_low = screen_wide = 0;
@@ -31286,7 +32426,7 @@ static void menu_pvr_start(void) {
     shadow_mod_cmd = prim_mod_cmd = mod_vertex_charge = 0;
     shadow_tex_forget();
 #if OCEAN_GALLERY
-    og_state = 0; og_tex = NULL; og_keep_sky_water = 0;
+    og_tex_forget();
 #endif
     sun_tex_forget();
     lh_ring_forget();   /* #217 */
@@ -32103,11 +33243,14 @@ static void og_env_parts(int blended) {
 }
 static void og_env_render(void) {
     if (og_state == 3) { og_state = 2; og_vram(og_map); }   /* a30 / Damnation / b30: the env's VRAM, between frames (og_state 1 on success, 2 on a refusal) */
+    if (og_state == OG_STATE_COPYING)
+        og_bake_step();   /* the dome renders into og_tex only after the bake's copy */
     if (og_state != 1 || og_env_dome != 1) return;
     og_env_dome = 3;
     if (!gsky.nv || sky_index != gsky.sky) { printf("OCEAN GALLERY: no sky dome in this cluster: the reflection keeps the sky tag's colours\n"); return; }
     pvr_wait_ready();
     if (pvr_scene_begin_rtt(og_tex, og_env, og_env, og_env) < 0) { printf("OCEAN GALLERY: render to texture refused: the sky tag's colours stay\n"); return; }
+    og_bake_busy = 0;   /* the dome render fills the whole texture: no bake after it */
     pvr_list_begin(PVR_LIST_OP_POLY);
     {   /* the horizon colour behind the dome (where it has no part) */
         pvr_poly_cxt_t c;
@@ -34382,6 +35525,8 @@ static void render_world(void) {
 #if OCEAN_GALLERY
     og_env_render();   /* F-OCEAN-GALLERY: the sky dome into the water's reflection, once, before this frame's scene */
 #endif
+    vram_job_pump();
+    tex_lazy_settle();
     PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
     ja_glyphs_frame();   /* F-LANG-JA: the glyph pool's line is this frame (HUD text, subtitles, pause) */
     scene_first_list(PVR_LIST_OP_POLY);   /* waits for last frame's render, which ran during update() */
@@ -50258,7 +51403,8 @@ static int gallery_h2sky_load(void) {
             for (int c = 0; c < 3; c++) gallery_h2_colour[c] = sum[c] / (float)(bytes / 2);
         }
         gallery_h2_tex[i] = pvr_mem_malloc(bytes);
-        if (gallery_h2_tex[i]) pvr_txr_load(px, gallery_h2_tex[i], bytes);
+        if (gallery_h2_tex[i])
+            gallery_h2_tex[i] = vram_copy_load(gallery_h2_tex[i], px, bytes, "gallery sky", 0u);
         free(px);
         if (!gallery_h2_tex[i]) { printf("GALLERY h2 sky: no VRAM for a %lux%lu texture\n", (unsigned long)d[0], (unsigned long)d[1]); goto bad; }
         tex_w[i] = d[0]; tex_h[i] = d[1]; tex_fmt[i] = d[2];
@@ -50671,7 +51817,10 @@ static int gallery_load_entry(unsigned index) {
         gallery_anim_reset(&gallery_anim, gallery_montages.count, idle_first ? 1 : 0);
         gallery_mplayer_start(&gallery_mplay, &gallery_montages, idle_first ? 1 : 0);
     }
-    if (m->has_sheen && !matcap_tex_ready()) snprintf(gallery_note, sizeof(gallery_note), "%s: no VRAM for the chrome picture", e->label);   /* the shared chrome, uploaded now, behind the loading screen */
+    /* the shared chrome, uploaded now, behind the loading screen */
+    if (m->has_sheen && !load_first_use(matcap_tex_ready))
+        snprintf(gallery_note, sizeof(gallery_note), "%s: no VRAM for the chrome picture",
+                 e->label);
     trim_scene_textures();   /* keeps this model's maps and the backdrop's, frees the last model's */
     gallery_choose_textures(m, e->label);   /* the largest entry of each map, uploaded now behind the loading screen, not on the first frame */
     gallery_face_prepare(m);   /* Cortana's FACE: her FEATHER (the chosen 0xB0) and ORIGINAL entries, the latter uploaded now too */
@@ -51927,6 +53076,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
 #if SHADOW_BENCH
     sb_frame_begin();
 #endif
+    vram_job_pump();
     pvr_scene_begin();
     pvr_list_begin(PVR_LIST_OP_POLY);
     verts_left = LIST_VERTEX_BUDGET;

@@ -555,11 +555,6 @@
   "count": 4
  },
  {
-  "file": "src/video.c",
-  "rule": "sprintf",
-  "count": 2
- },
- {
   "file": "src/vmu.c",
   "rule": "sprintf",
   "count": 15

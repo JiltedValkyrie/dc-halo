@@ -58,6 +58,7 @@ static void render_drain(void) {}
 static void pvr_mem_free(void *p) { (void)p; }
 static void *upload_texture(const pak_texture *e) { return &slot[e - entries]; }
 static void make_headers(gpu_texture *t, const pak_texture *e) { (void)t; (void)e; }
+static int upload_dma_miss(void) { return 0; }   /* level.c: the copy to VRAM happened */
 static unsigned texcap_drop(uint32_t *size, uint16_t *side, uint8_t *mips, uint8_t *dropped, uint8_t flags, uint16_t height, unsigned limit) {
     (void)flags; (void)height; if (*side > limit) { *side /= 2; *size /= 4; (*mips)--; (*dropped)++; return 1; } return 0;
 }
@@ -116,7 +117,7 @@ class VramRetry(unittest.TestCase):
     def test_a_failed_load_upload_shrinks_and_retries(self):
         at = LEVEL.index("static gpu_texture *texture_for_scope(int entry, int scope) {")
         body = LEVEL[at:LEVEL.index("\n}\n", at)]
-        loop = "for (int guard = 0; !t->mem && loading_textures && entries[entry].fmt != TEX_FMT_BUMP && guard < 16 && fit_shrink_one(); guard++)"
+        loop = "for (int guard = 0; upload_ladder_on(t, entry) && guard < 16 && fit_shrink_one(); guard++)"
         self.assertIn(loop, body)
         self.assertLess(body.index("fit_room((entries[entry].size + 31) & ~31u)"), body.index(loop))
         self.assertLess(body.index(loop), body.index("prof_upload_fails++;"))   # before the failure is counted

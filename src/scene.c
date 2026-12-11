@@ -18,6 +18,7 @@
 #include "crt_filter.h"   /* #155 VIDEO FILTER: over the menus too */
 #include "ja_glyphs.h"   /* F-LANG-JA: the pool's line per frame (ja_glyphs_frame) */
 #include "dce_mem.h"
+#include "vram_copy.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { float x,y,z,u,v; } vertex_t;
@@ -82,7 +83,11 @@ static int read_texture(FILE *f, texture_t *t, unsigned w, unsigned h) {
     if (!t->data) printf("SCENE: no VRAM for the %ux%u texture (%lu KB; %lu KB pool free)\n",w,h,(unsigned long)(size/1024),(unsigned long)(pvr_mem_available()/1024));
     if (t->data) {
         t->w=w; t->h=h;
-        pvr_txr_load(pixels,t->data,size);
+        if (vram_copy(t->data,pixels,(uint32_t)size)!=VRAM_COPY_DONE) {
+            printf("SCENE: the %ux%u texture did not copy to VRAM\n",w,h);
+            pvr_mem_free(t->data);
+            t->data=NULL;
+        }
     }
     free(pixels);
     return t->data!=NULL;
@@ -110,6 +115,16 @@ static void make_header(pvr_poly_hdr_t *h, texture_t *t, int blend) {
 static pvr_ptr_t glint_data;
 static pvr_poly_hdr_t glint_header;
 static float glint_point[3];
+
+/* Copies the star's texels into glint_data; on a failed copy frees it, so no glint shows. */
+static int glint_copied(const uint8_t *star, uint32_t bytes) {
+    if (vram_copy(glint_data,star,bytes)==VRAM_COPY_DONE)
+        return 1;
+    printf("SCENE: the star glint did not copy to VRAM\n");
+    pvr_mem_free(glint_data);
+    glint_data=NULL;
+    return 0;
+}
 
 /* F-TITLE-SUN, when scene.bin carries it: sky_ui light 0's lens, render_sky.c:218-232, rasterizer_lights.c:928-1197, on the menu's heap (no level carries it). The 7 bitmaps are scene textures from `first`.
  * A row: mirror position, half size at unit depth, alpha, rgb | bitmap << 24; the exporter resolved reflection 0's brightness, the tints and the T^6 centre (last row, DEPARTURE: no such PVR combiner). */
@@ -155,18 +170,25 @@ static void load_logo(const char *path, logo_t *l, int slot) {
     char magic[4];
     void *pixels=NULL;
     size_t size=0;
+    size_t dma_size=0;   /* size rounded up to whole 32-byte DMA units */
     if (!read_exact(f,magic,4) || memcmp(magic,"DCLG",4) || !read_exact(f,h,sizeof(h)) || h[4]>2 || h[5]>(h[4]==1 ? 16 : 256) || !h[0] || !h[1] || h[0]>1024 || h[1]>1024 || h[0]&(h[0]-1) || h[1]&(h[1]-1) || !h[2] || !h[3] || h[2]>h[0] || h[3]>h[1] || !read_exact(f,pal,h[5]*2u)) printf("SCENE: %s is not a logo\n",path);
     else {
         size=(size_t)h[0]*h[1]*(h[4]==0 ? 16u : h[4]==1 ? 4u : 8u)/8u;
-        pixels=memalign(32,size);
+        dma_size=sh4der_pvrx_dma_round((uint32_t)size);
+        pixels=memalign(32,dma_size);
         if (pixels && !read_exact(f,pixels,size)) { free(pixels); pixels=NULL; }
+        if (pixels && dma_size>size)
+            dce_memset((uint8_t *)pixels+size,0,dma_size-size);
     }
     fclose(f);
     if (!pixels) return;
-    l->data=pvr_mem_malloc(size);
+    l->data=pvr_mem_malloc(dma_size);
     if (!l->data) printf("SCENE: no VRAM for %s (%lu KB)\n",path,(unsigned long)(size/1024));
-    else {
-        pvr_txr_load(pixels,l->data,size);
+    else if (vram_copy(l->data,pixels,(uint32_t)dma_size)!=VRAM_COPY_DONE) {
+        printf("SCENE: %s did not copy to VRAM\n",path);
+        pvr_mem_free(l->data);
+        l->data=NULL;
+    } else {
         const int bank4=slot ? 61 : 63, bank8=slot ? 2 : 3;
         if (h[4]) {
             const int first=h[4]==1 ? bank4*16 : bank8*256;
@@ -213,8 +235,15 @@ static int load_sheen(FILE *f) {
         return 0;
     }
     matcap_texture(texels,MATCAP_SIDE);
-    pvr_txr_load(texels,texture,texture_bytes);
+    const int copied=vram_copy(texture,texels,(uint32_t)texture_bytes);
     free(texels);
+    if (copied!=VRAM_COPY_DONE) {
+        pvr_mem_free(texture);
+        free(sheen);
+        sheen=NULL;
+        printf("SCENE: no sheen, its texture did not copy to VRAM\n");
+        return 0;
+    }
     texture_t t={texture,MATCAP_SIDE,MATCAP_SIDE,1};
     make_header(&sheen->header,&t,1);
     sheen->texture=texture;
@@ -307,8 +336,9 @@ int scene_init(void) {
         if (tail && !memcmp(magic,"DCFL",4)) { load_flare(f); tail=read_exact(f,magic,4); }
         if (tail && !memcmp(magic,"DCSH",4)) tail=load_sheen(f) && read_exact(f,magic,4);
         if (tail && !memcmp(magic,"DCGL",4) && read_exact(f,glint_point,sizeof(glint_point)) && read_exact(f,pal,sizeof(pal)) && read_exact(f,star,sizeof(star))
-            && finite_float(glint_point[0]) && finite_float(glint_point[1]) && finite_float(glint_point[2]) && (glint_data=pvr_mem_malloc(sizeof(star)))) {
-            pvr_txr_load(star,glint_data,sizeof(star));
+            && finite_float(glint_point[0]) && finite_float(glint_point[1])
+            && finite_float(glint_point[2]) && (glint_data=pvr_mem_malloc(sizeof(star)))
+            && glint_copied(star,sizeof(star))) {
             pvr_set_pal_format(PVR_PAL_ARGB4444);
             for (int i=0; i<16; i++) pvr_set_pal_entry(496+i,pal[i]);
             pvr_poly_cxt_t c;
@@ -588,6 +618,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     }
     pvr_set_zclip(SKY_ZCLIP_SAFE);   /* the background plane under the sky band; pvr_init resets it to 0.0001 */
     MTP_SCENE_END(MTP_PREPARE);
+    vram_job_pump();
     pvr_scene_begin();
     ja_glyphs_frame();   /* F-LANG-JA: the glyph pool's line is this frame (the menu text after it) */
     pvr_list_begin(PVR_LIST_OP_POLY);

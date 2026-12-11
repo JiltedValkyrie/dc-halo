@@ -30,6 +30,7 @@
 #include <malloc.h>
 #include "map_mp.h"
 #include "pvrx_owner.h"   /* one owner for the PVR-DMA channel */
+#include "vram_copy.h"    /* background copies to VRAM */
 #endif
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
@@ -1313,8 +1314,6 @@ static int h2guns_on(void) {
     return h2g && h2g->on;
 }
 
-uint8_t pvrx_owner_now;
-
 /* Ends our upload and frees the channel; never ends another owner's copy */
 static void h2guns_end_upload(void) {
     if (!pvrx_owner_is(PVRX_OWNER_GUNS))
@@ -1632,6 +1631,7 @@ static void h2guns_busy_elsewhere(void) {
 /* Once a frame: a finished upload makes its slot drawable. One still running after
  * H2GUNS_UPLOAD_FRAMES is stopped and its slot freed. */
 static void h2guns_settle(void) {
+    vram_job_pump();   /* a finished background copy gives the channel back first */
     const int busy = sh4der_pvrx_vram_upload_busy();
     if (h2guns_channel_elsewhere(busy)) {
         h2guns_busy_elsewhere();

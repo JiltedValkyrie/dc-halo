@@ -1,5 +1,6 @@
 /* One owner for the PVR-DMA channel at a time: whoever starts a copy owns it until its
-   _end; nobody else calls _end. The gun HUD has priority over level textures. */
+   _end; nobody else calls _end. The gun HUD has priority over level textures. COPY is
+   vram_copy.h: a whole texture copied at a load or a first use. */
 #ifndef PVRX_OWNER_H
 #define PVRX_OWNER_H
 #include <stdint.h>
@@ -7,7 +8,8 @@
 enum {
     PVRX_OWNER_NONE,
     PVRX_OWNER_GUNS,
-    PVRX_OWNER_LEVEL
+    PVRX_OWNER_LEVEL,
+    PVRX_OWNER_COPY
 };
 
 extern uint8_t pvrx_owner_now;

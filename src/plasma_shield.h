@@ -38,11 +38,12 @@ typedef struct {
     float inv_period, dir[3], scale;
 } plasma_map_t;
 
+/* tile first: on a 32-byte aligned object it goes to VRAM straight by PVR DMA */
 typedef struct {
+    uint16_t tile[PLASMA_SHIELD_SIDE * PLASMA_SHIELD_SIDE];   /* ARGB4444 */
     float intensity_exponent, offset_amount, offset_exponent, damage_exponent;
     float perpendicular[4], parallel[4];   /* rgb, alpha */
     plasma_map_t map[2];
-    uint16_t tile[PLASMA_SHIELD_SIDE * PLASMA_SHIELD_SIDE];   /* ARGB4444 */
 } plasma_shield_t;
 
 typedef struct {

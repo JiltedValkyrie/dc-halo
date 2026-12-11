@@ -7,9 +7,35 @@
  * VRAM more), 2 quads. CPU: 30 map rows a frame (1,920 front-buffer reads, 3,840 under AA 2X; 1,920 map read-backs), the row maths, the smear's spots, a 128 B upload a
  * row. RAM: ~40 B static, the stack (~2.6 KB in bleed_read). b6 at 320x240: + the trail, 1 full-screen additive layer textured from the front buffer (VRAM 0). */
 #include <kos.h>
+#include <malloc.h>
 #include <string.h>
 #include "crt_filter.h"
 #include "dce_mem.h"
+#include "vram_copy.h"
+
+#define CRT_COPY_ALIGN 32u          /* the PVR DMA's source alignment */
+#define CRT_BLEED_NEUTRAL 0x8410u   /* the bleed map's x1.0 texel */
+
+enum {
+    BLEED_BUSY = -1,   /* the copy channel was busy: try again next frame */
+    BLEED_NONE = 0,    /* no map at this size */
+    BLEED_MADE = 1,
+    BLEED_COPYING = 2  /* the map's copy runs in the background */
+};
+
+/* A texture part's state (line_ready, t1_ready, corner_ready, band_ready). */
+enum {
+    CRT_PART_UNTRIED = 0,
+    CRT_PART_READY = 1,
+    CRT_PART_NONE = 2,      /* left out until the next PVR start */
+    CRT_PART_COPYING = 3    /* its copy runs: not drawn until it is done */
+};
+
+/* Whether a bleed map's copy may run in the background (a frame is drawn) or waits (a load). */
+enum {
+    CRT_COPY_WAIT = 0,
+    CRT_COPY_IN_PLAY = 1
+};
 
 static int crt_mode;
 static pvr_ptr_t line_mem, t1_mem, corner_mem, band_mem, bleed_mem;
@@ -28,8 +54,26 @@ static uint8_t degauss_pending, untex_ok, fb_live, trail_on, trail_prev, trail_s
 static uint16_t bleed_frames, trail_w, trail_h;
 static uint32_t dev_lit;
 static pvr_ptr_t trail_fb;
+/* Each texture part's background copy to its VRAM block. */
+static vram_job_t line_job;
+static vram_job_t t1_job;
+static vram_job_t corner_job;
+static vram_job_t band_job;
+static vram_job_t bleed_job;
+static uint8_t bleed_copy_cols;   /* the bleed map's width while its copy runs (0: none) */
+
+/* Stops every part's copy: the PVR restart takes the blocks. */
+static void crt_jobs_cancel(void) {
+    vram_job_cancel(&line_job);
+    vram_job_cancel(&t1_job);
+    vram_job_cancel(&corner_job);
+    vram_job_cancel(&band_job);
+    vram_job_cancel(&bleed_job);
+    bleed_copy_cols = 0;
+}
 
 void crt_filter_forget(void) {
+    crt_jobs_cancel();
     line_mem = t1_mem = corner_mem = band_mem = bleed_mem = NULL;
     line_ready = t1_ready = corner_ready = band_ready = 0;
     bleed_cols = bleed_tried = bleed_next = 0;
@@ -48,75 +92,217 @@ static void cxt_over(pvr_poly_cxt_t *c) {
     c->depth.write = PVR_DEPTHWRITE_DISABLE;
 }
 
-/* The frame x the texel (x the corners' flicker: DAD'S TV): FLATSCREEN's dots + lines (crt_flat_texel) or DAD'S TV's T1. Also the colour-only headers (no VRAM). */
-static int tex_make(pvr_ptr_t *mem, uint8_t *ready, pvr_poly_hdr_t *hdr, int t1) {
-    if (*ready) return *ready == 1;
-    *ready = 2;
-    uint16_t px[CRT_LINE_SIDE * CRT_LINE_SIDE] __attribute__((aligned(32)));
-    for (unsigned y = 0; y < CRT_LINE_SIDE; y++)
-        for (unsigned x = 0; x < CRT_LINE_SIDE; x++) px[y * CRT_LINE_SIDE + x] = t1 ? crt_t1_texel(x, y) : crt_flat_texel(x, y);
-    if (!(*mem = pvr_mem_malloc(sizeof(px)))) return 0;
+/* A texture part that cannot be made or copied: its VRAM block, if any, is freed and the part
+   left out. */
+static void texture_drop(pvr_ptr_t *mem, const char *what, const char *why) {
+    printf("CRT: %s texture %s, left out\n", what, why);
+    if (*mem)
+        pvr_mem_free(*mem);
+    *mem = NULL;
+}
+
+/* Starts the copy of a made texture px (32-byte aligned; the job frees it) into its VRAM
+   block: *ready is CRT_PART_COPYING while it runs. A busy copy channel keeps the block and
+   clears *ready, so a later frame makes it again; a failed start drops the part. */
+static void texture_start(pvr_ptr_t *mem, uint8_t *ready, vram_job_t *job, void *px,
+                          uint32_t bytes, const char *what) {
+    const int got = vram_job_start(job, *mem, px, bytes, px);
+    if (got == VRAM_COPY_RUNNING) {
+        *ready = CRT_PART_COPYING;
+        return;
+    }
+    free(px);
+    if (got == VRAM_COPY_BUSY) {
+        *ready = CRT_PART_UNTRIED;
+        return;
+    }
+    texture_drop(mem, what, "copy failed");
+}
+
+/* 1 once the copy texture_start began is done. A failed copy drops the part (*ready
+   CRT_PART_NONE). */
+static int texture_done(pvr_ptr_t *mem, uint8_t *ready, vram_job_t *job, const char *what) {
+    const int state = vram_job_poll(job);
+    if (state == VRAM_JOB_DONE)
+        return 1;
+    if (state == VRAM_JOB_RUNNING)
+        return 0;
+    *ready = CRT_PART_NONE;
+    texture_drop(mem, what, "copy failed");
+    return 0;
+}
+
+#define CRT_LINE_BYTES (CRT_LINE_SIDE * CRT_LINE_SIDE * sizeof(uint16_t))
+#define CRT_CORNER_BYTES (CRT_CORNER_SIDE * CRT_CORNER_SIDE * sizeof(uint16_t))
+#define CRT_BAND_BYTES (CRT_BAND_TILE * CRT_BAND_TILE * sizeof(uint16_t))
+
+/* The frame x the texel texture: FLATSCREEN's dots + lines (crt_flat_texel) or DAD'S TV's T1. */
+static void line_texels(uint16_t *px, int t1) {
+    for (unsigned y = 0; y < CRT_LINE_SIDE; y++) {
+        for (unsigned x = 0; x < CRT_LINE_SIDE; x++) {
+            uint16_t texel = crt_flat_texel(x, y);
+            if (t1)
+                texel = crt_t1_texel(x, y);
+            px[y * CRT_LINE_SIDE + x] = texel;
+        }
+    }
+}
+
+/* The line texture's VRAM block (0: no VRAM, the part is left out). */
+static int line_vram(pvr_ptr_t *mem, const char *what) {
+    *mem = pvr_mem_malloc(CRT_LINE_BYTES);
+    if (!*mem)
+        return 0;
 #if SERIAL_VERBOSE
-    printf("CRT: %s texture %u B at %08lx, %lu KB free\n", t1 ? "T1" : "FLATSCREEN", (unsigned)sizeof(px), (unsigned long)(uintptr_t)*mem, (unsigned long)(pvr_mem_available() / 1024u));   /* #340 VRAM MAP: the FILTER's own row */
+    printf("CRT: %s texture %u B at %08lx, %lu KB free\n", what, (unsigned)CRT_LINE_BYTES,
+           (unsigned long)(uintptr_t)*mem, (unsigned long)(pvr_mem_available() / 1024u));
+#else
+    (void)what;
 #endif
-    pvr_txr_load(px, *mem, sizeof(px));
+    return 1;
+}
+
+/* Makes the line texture in a new RAM buffer and starts its copy. */
+static void line_start(pvr_ptr_t *mem, uint8_t *ready, vram_job_t *job, int t1,
+                       const char *what) {
+    *ready = CRT_PART_NONE;
+    uint16_t *px = memalign(CRT_COPY_ALIGN, CRT_LINE_BYTES);
+    if (!px) {
+        texture_drop(mem, what, "no RAM to make it");
+        return;
+    }
+    line_texels(px, t1);
+    if (!*mem && !line_vram(mem, what)) {   /* a busy copy channel last time kept the block */
+        free(px);
+        return;
+    }
+    texture_start(mem, ready, job, px, (uint32_t)CRT_LINE_BYTES, what);
+}
+
+/* The line texture's multiply header, and the colour-only headers (no VRAM). */
+static void line_headers(pvr_ptr_t mem, pvr_poly_hdr_t *hdr) {
     pvr_poly_cxt_t c;
-    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED, CRT_LINE_SIDE, CRT_LINE_SIDE, *mem, PVR_FILTER_NONE);   /* point: each row exact */
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
+                     CRT_LINE_SIDE, CRT_LINE_SIDE, mem, PVR_FILTER_NONE);   /* each row exact */
     cxt_over(&c);
     c.gen.shading = PVR_SHADE_GOURAUD;
     c.blend.src = PVR_BLEND_DESTCOLOR;
     c.blend.dst = PVR_BLEND_ZERO;
     c.txr.env = PVR_TXRENV_MODULATE;
     pvr_poly_compile(hdr, &c);
-    pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);   /* the haze, the dropout: vertex colour only, added */
+    pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);   /* the haze, the dropout: vertex colour, added */
     cxt_over(&c);
     c.gen.shading = PVR_SHADE_GOURAUD;
     c.blend.src = PVR_BLEND_SRCALPHA;
     c.blend.dst = PVR_BLEND_ONE;
     pvr_poly_compile(&haze_hdr, &c);
-    c.blend.dst = PVR_BLEND_INVSRCALPHA;   /* #199 the head-switch: black over */
+    c.blend.dst = PVR_BLEND_INVSRCALPHA;   /* the head-switch: black over */
     pvr_poly_compile(&dark_hdr, &c);
-    *ready = 1;
+}
+
+/* The frame x the texel (x the corners' flicker: DAD'S TV), made and copied on first use;
+   1 once its copy is done and its headers made. */
+static int tex_make(pvr_ptr_t *mem, uint8_t *ready, pvr_poly_hdr_t *hdr, int t1) {
+    vram_job_t *job = &line_job;
+    const char *what = "FLATSCREEN";
+    if (t1) {
+        job = &t1_job;
+        what = "T1";
+    }
+    if (*ready == CRT_PART_UNTRIED && vram_channel_free())
+        line_start(mem, ready, job, t1, what);
+    if (*ready != CRT_PART_COPYING)
+        return *ready == CRT_PART_READY;
+    if (!texture_done(mem, ready, job, what))
+        return 0;
+    line_headers(*mem, hdr);
+    *ready = CRT_PART_READY;
     return 1;
 }
 
-static int corner_make(void) {
-    if (corner_ready) return corner_ready == 1;
-    corner_ready = 2;
-    uint16_t px[CRT_CORNER_SIDE * CRT_CORNER_SIDE] __attribute__((aligned(32)));
-    for (unsigned y = 0; y < CRT_CORNER_SIDE; y++)
-        for (unsigned x = 0; x < CRT_CORNER_SIDE; x++) px[y * CRT_CORNER_SIDE + x] = crt_corner_texel(x, y);
-    if (!(corner_mem = pvr_mem_malloc(sizeof(px)))) return 0;
-    pvr_txr_load(px, corner_mem, sizeof(px));
+/* Makes the corner mask in a new RAM buffer and starts its copy. */
+static void corner_start(void) {
+    corner_ready = CRT_PART_NONE;
+    uint16_t *px = memalign(CRT_COPY_ALIGN, CRT_CORNER_BYTES);
+    if (!px) {
+        texture_drop(&corner_mem, "corner", "no RAM to make it");
+        return;
+    }
+    for (unsigned y = 0; y < CRT_CORNER_SIDE; y++) {
+        for (unsigned x = 0; x < CRT_CORNER_SIDE; x++)
+            px[y * CRT_CORNER_SIDE + x] = crt_corner_texel(x, y);
+    }
+    if (!corner_mem)   /* a busy copy channel last time kept the block */
+        corner_mem = pvr_mem_malloc(CRT_CORNER_BYTES);
+    if (!corner_mem) {
+        free(px);
+        return;
+    }
+    texture_start(&corner_mem, &corner_ready, &corner_job, px, (uint32_t)CRT_CORNER_BYTES,
+                  "corner");
+}
+
+static void corner_header(void) {
     pvr_poly_cxt_t c;
-    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED, CRT_CORNER_SIDE, CRT_CORNER_SIDE, corner_mem, PVR_FILTER_BILINEAR);
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
+                     CRT_CORNER_SIDE, CRT_CORNER_SIDE, corner_mem, PVR_FILTER_BILINEAR);
     cxt_over(&c);
     c.blend.src = PVR_BLEND_SRCALPHA;
     c.blend.dst = PVR_BLEND_INVSRCALPHA;
     c.txr.env = PVR_TXRENV_MODULATEALPHA;
     c.txr.uv_clamp = PVR_UVCLAMP_UV;
     pvr_poly_compile(&corner_hdr, &c);
-    corner_ready = 1;
+}
+
+/* The corner mask, made and copied on first use; 1 once its copy is done. */
+static int corner_make(void) {
+    if (corner_ready == CRT_PART_UNTRIED && vram_channel_free())
+        corner_start();
+    if (corner_ready != CRT_PART_COPYING)
+        return corner_ready == CRT_PART_READY;
+    if (!texture_done(&corner_mem, &corner_ready, &corner_job, "corner"))
+        return 0;
+    corner_header();
+    corner_ready = CRT_PART_READY;
     return 1;
 }
 
-/* #199: the band's noise tile, only while VRAM keeps the reserve + the tile (said once a PVR start when it does not). The multiply header lerps the frame toward the
- * noise by the vertex grey a, its offset colour adding back 1 - a (frame x (a x noise + 1 - a)); the add header puts the sparks on by the vertex alpha. */
-static int band_make(void) {
-    if (band_ready) return band_ready == 1;
-    band_ready = 2;
-    const size_t bytes = CRT_BAND_TILE * CRT_BAND_TILE * 2u;
-    if (pvr_mem_available() < CRT_BAND_RESERVE || !(band_mem = pvr_mem_malloc(bytes))) {
-        printf("CRT: tracking band off, VRAM %lu KB free\n", (unsigned long)(pvr_mem_available() / 1024u));
-        return 0;
+static int band_vram(size_t bytes) {
+    if (pvr_mem_available() >= CRT_BAND_RESERVE && (band_mem = pvr_mem_malloc(bytes)))
+        return 1;
+    printf("CRT: tracking band off, VRAM %lu KB free\n",
+           (unsigned long)(pvr_mem_available() / 1024u));
+    return 0;
+}
+
+/* The whole tile is made in one aligned RAM buffer, which its copy job frees. */
+static void band_fill(size_t bytes) {
+    uint16_t *px = memalign(CRT_COPY_ALIGN, bytes);
+    if (!px) {
+        texture_drop(&band_mem, "band", "no RAM to make it");
+        return;
     }
-    uint16_t row[CRT_BAND_TILE] __attribute__((aligned(32)));
-    for (unsigned y = 0; y < CRT_BAND_TILE; y++) {
-        for (unsigned x = 0; x < CRT_BAND_TILE; x++) row[x] = crt_band_texel(x, y);
-        pvr_txr_load(row, (uint8_t *)band_mem + y * sizeof(row), sizeof(row));
-    }
+    for (unsigned y = 0; y < CRT_BAND_TILE; y++)
+        for (unsigned x = 0; x < CRT_BAND_TILE; x++)
+            px[y * CRT_BAND_TILE + x] = crt_band_texel(x, y);
+    texture_start(&band_mem, &band_ready, &band_job, px, (uint32_t)bytes, "band");
+}
+
+/* The band's VRAM block (kept from a busy copy channel last time) and its copy started. */
+static void band_start(void) {
+    band_ready = CRT_PART_NONE;
+    if (!band_mem && !band_vram(CRT_BAND_BYTES))
+        return;
+    band_fill(CRT_BAND_BYTES);
+}
+
+/* The multiply header lerps the frame toward the noise by the vertex grey a, its offset colour
+   adding back 1 - a (frame x (a x noise + 1 - a)); the add header puts the sparks on by the
+   vertex alpha. */
+static void band_headers(void) {
     pvr_poly_cxt_t c;
-    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED, CRT_BAND_TILE, CRT_BAND_TILE, band_mem, PVR_FILTER_NONE);
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
+                     CRT_BAND_TILE, CRT_BAND_TILE, band_mem, PVR_FILTER_NONE);
     cxt_over(&c);
     c.gen.shading = PVR_SHADE_GOURAUD;
     c.gen.specular = PVR_SPECULAR_ENABLE;
@@ -129,7 +315,19 @@ static int band_make(void) {
     c.blend.dst = PVR_BLEND_ONE;
     c.txr.env = PVR_TXRENV_MODULATEALPHA;
     pvr_poly_compile(&band_add_hdr, &c);
-    band_ready = 1;
+}
+
+/* The band's noise tile, only while VRAM keeps the reserve + the tile (said once a PVR start
+   when it does not); 1 once its copy is done. */
+static int band_make(void) {
+    if (band_ready == CRT_PART_UNTRIED && vram_channel_free())
+        band_start();
+    if (band_ready != CRT_PART_COPYING)
+        return band_ready == CRT_PART_READY;
+    if (!texture_done(&band_mem, &band_ready, &band_job, "band"))
+        return 0;
+    band_headers();
+    band_ready = CRT_PART_READY;
     return 1;
 }
 
@@ -189,41 +387,144 @@ static void dads_moments(float x0, float x1, float h, float s, uint32_t ms) {
     }
 }
 
-/* #199 GRAMPA'S: the bleed map of `cols` cells across, neutral (0x8410: x1.0) until the first strips are read, while VRAM keeps the reserve after it. */
-static int bleed_alloc(unsigned cols) {
-    const size_t bytes = cols * CRT_BLEED_TEX_ROWS * 2u;
-    if (pvr_mem_available() < CRT_BLEED_RESERVE + bytes || !(bleed_mem = pvr_mem_malloc(bytes))) return 0;
-    uint16_t row[CRT_BLEED_COLS] __attribute__((aligned(32)));
-    for (unsigned x = 0; x < cols; x++) row[x] = 0x8410u;
-    for (unsigned y = 0; y < CRT_BLEED_TEX_ROWS; y++) pvr_txr_load(row, (uint8_t *)bleed_mem + y * cols * 2u, cols * 2u);
+/* A bleed map copy that did not start (VRAM_COPY_BUSY or VRAM_COPY_FAILED): a busy channel
+   frees the block and says BLEED_BUSY; a failed copy frees it and says BLEED_NONE. */
+static int bleed_unstarted(int got) {
+    if (got == VRAM_COPY_FAILED) {
+        texture_drop(&bleed_mem, "REC ROOM map", "copy failed");
+        return BLEED_NONE;
+    }
+    pvr_mem_free(bleed_mem);
+    bleed_mem = NULL;
+    return BLEED_BUSY;
+}
+
+/* The map's copy started in the background (px is the job's): BLEED_COPYING while it runs. */
+static int bleed_start(uint16_t *px, size_t bytes) {
+    const int got = vram_job_start(&bleed_job, bleed_mem, px, (uint32_t)bytes, px);
+    if (got == VRAM_COPY_RUNNING)
+        return BLEED_COPYING;
+    free(px);
+    return bleed_unstarted(got);
+}
+
+/* The whole neutral map made in one aligned RAM buffer and copied once: in the background in
+   play (BLEED_COPYING), waited for at a load. */
+static int bleed_fill(size_t bytes, int in_play) {
+    uint16_t *px = memalign(CRT_COPY_ALIGN, bytes);
+    if (!px) {
+        texture_drop(&bleed_mem, "REC ROOM map", "no RAM to make it");
+        return BLEED_NONE;
+    }
+    const size_t texels = bytes / sizeof(*px);
+    for (size_t i = 0; i < texels; i++)
+        px[i] = CRT_BLEED_NEUTRAL;
+    if (in_play)
+        return bleed_start(px, bytes);
+    const int got = vram_copy(bleed_mem, px, (uint32_t)bytes);
+    free(px);
+    if (got == VRAM_COPY_DONE)
+        return BLEED_MADE;
+    return bleed_unstarted(got);
+}
+
+/* The bleed map of `cols` cells across, once its neutral texels are in VRAM: its header, the
+   read-back check and the switch-on. */
+static void bleed_setup(unsigned cols) {
     pvr_poly_cxt_t c;
-    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, cols, CRT_BLEED_TEX_ROWS, bleed_mem, PVR_FILTER_BILINEAR);
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, cols,
+                     CRT_BLEED_TEX_ROWS, bleed_mem, PVR_FILTER_BILINEAR);
     cxt_over(&c);
-    c.blend.src = PVR_BLEND_DESTCOLOR;   /* frame x texel + texel x frame: the frame x 2 x the texel (0x8410 x the vertex colour = 1.0) */
+    /* frame x texel + texel x frame: the frame x 2 x the texel (0x8410 x the vertex colour
+       = 1.0) */
+    c.blend.src = PVR_BLEND_DESTCOLOR;
     c.blend.dst = PVR_BLEND_DESTCOLOR;
     c.txr.env = PVR_TXRENV_MODULATE;
     c.txr.uv_clamp = PVR_UVCLAMP_UV;   /* the map's edges do not wrap */
     pvr_poly_compile(&bleed_hdr, &c);
     bleed_cols = (uint8_t)cols;
     bleed_next = 0;
-    untex_ok = *(const volatile uint16_t *)bleed_mem == 0x8410u;   /* b6: the CPU reads the map back as written (else b5's damped strength) */
-    if (!untex_ok) printf("CRT: REC ROOM map read-back %04x, not 8410: bleed at %.1f\n", *(const volatile uint16_t *)bleed_mem, (double)CRT_BLEED_STRENGTH_OLD);
-    degauss_pending = 1;   /* b6: a load (a new PVR start) switches the set on */
-    fb_live = trail_said = 0;
+    /* the CPU reads the map back as written (else the older, damped strength) */
+    const uint16_t back = *(const volatile uint16_t *)bleed_mem;
+    untex_ok = back == CRT_BLEED_NEUTRAL;
+    if (!untex_ok)
+        printf("CRT: REC ROOM map read-back %04x, not 8410: bleed at %.1f\n", back,
+               (double)CRT_BLEED_STRENGTH_OLD);
+    degauss_pending = 1;   /* a load (a new PVR start) switches the set on */
+    fb_live = 0;
+    trail_said = 0;
     bleed_frames = 0;
     dev_sum = 0.0f;
     dev_lit = 0;
-    return 1;
 }
 
-/* The map at 64 cells, else 32. */
-static int bleed_try(void) { return bleed_alloc(CRT_BLEED_COLS) || bleed_alloc(CRT_BLEED_COLS / 2u); }
+/* The bleed map of `cols` cells across, neutral (0x8410: x1.0) until the first strips are
+   read, while VRAM keeps the reserve after it. */
+static int bleed_alloc(unsigned cols, int in_play) {
+    const size_t bytes = cols * CRT_BLEED_TEX_ROWS * 2u;
+    if (pvr_mem_available() < CRT_BLEED_RESERVE + bytes)
+        return BLEED_NONE;
+    if (!(bleed_mem = pvr_mem_malloc(bytes)))
+        return BLEED_NONE;
+    const int filled = bleed_fill(bytes, in_play);
+    if (filled == BLEED_COPYING)
+        bleed_copy_cols = (uint8_t)cols;
+    if (filled != BLEED_MADE)
+        return filled;
+    bleed_setup(cols);
+    return BLEED_MADE;
+}
+
+/* The map at 64 cells, else 32 (a busy copy channel tries no smaller map). */
+static int bleed_try(int in_play) {
+    const int big = bleed_alloc(CRT_BLEED_COLS, in_play);
+    if (big != BLEED_NONE)
+        return big;
+    return bleed_alloc(CRT_BLEED_COLS / 2u, in_play);
+}
+
+/* A bleed map try in play: a busy channel tries again next frame, no map says so once. */
+static void bleed_tried_in_play(int got) {
+    if (got == BLEED_BUSY) {
+        bleed_tried = 0;
+        return;
+    }
+    if (got == BLEED_NONE)
+        printf("CRT: REC ROOM colour map off, VRAM %lu KB free: AERIALS look\n",
+               (unsigned long)(pvr_mem_available() / 1024u));
+}
+
+/* The map's background copy: set up once it is done; a failed copy drops the map and tries
+   the small one, as a failed copy at the try did. */
+static void bleed_settle(void) {
+    const int state = vram_job_poll(&bleed_job);
+    if (state == VRAM_JOB_RUNNING)
+        return;
+    const unsigned cols = bleed_copy_cols;
+    bleed_copy_cols = 0;
+    if (state == VRAM_JOB_DONE) {
+        bleed_setup(cols);
+        return;
+    }
+    texture_drop(&bleed_mem, "REC ROOM map", "copy failed");
+    int got = BLEED_NONE;
+    if (cols == CRT_BLEED_COLS)
+        got = bleed_alloc(CRT_BLEED_COLS / 2u, CRT_COPY_IN_PLAY);
+    bleed_tried_in_play(got);
+}
 
 void crt_filter_load(uint32_t (*fit)(void)) {
     if (crt_mode != 3 || bleed_tried) return;
     bleed_tried = 1;
     uint32_t saved = 0;
-    const int ok = bleed_try() || (fit && (saved = fit()) && bleed_try());
+    int got = bleed_try(CRT_COPY_WAIT);   /* a load: no frame is drawn */
+    if (got == BLEED_NONE && fit && (saved = fit()))
+        got = bleed_try(CRT_COPY_WAIT);
+    if (got == BLEED_BUSY) {   /* the first early draw tries again */
+        bleed_tried = 0;
+        return;
+    }
+    const int ok = got == BLEED_MADE;
     if (!ok) printf("CRT: REC ROOM colour map off, VRAM %lu KB free: AERIALS look\n", (unsigned long)(pvr_mem_available() / 1024u));
     else if (saved) printf("CRT: REC ROOM colour map %u KB after one texture fit step (%lu KB), %lu KB free\n", (unsigned)bleed_cols / 8u, (unsigned long)(saved / 1024u),
                            (unsigned long)(pvr_mem_available() / 1024u));
@@ -348,9 +649,13 @@ static void trail_draw(float x0, float w, float h) {
 void crt_filter_early(float x0, float w, float h, unsigned fb_w, unsigned fb_h, int aa) {
     if (crt_mode != 3) return;
     if (!bleed_tried) {   /* the menus, or GRAMPA'S picked in play: no fit step there */
-        bleed_tried = 1;
-        if (!bleed_try()) printf("CRT: REC ROOM colour map off, VRAM %lu KB free: AERIALS look\n", (unsigned long)(pvr_mem_available() / 1024u));
+        if (vram_channel_free()) {   /* else the next frame tries */
+            bleed_tried = 1;
+            bleed_tried_in_play(bleed_try(CRT_COPY_IN_PLAY));
+        }
     }
+    if (bleed_copy_cols)   /* the map is not drawn until its copy is done */
+        bleed_settle();
     const float x1 = x0 + w;
     quad_z = CRT_BLEED_Z;
     trail_prev = trail_on;

@@ -5,6 +5,7 @@
 #include <math.h>
 #include "loading.h"
 #include "dce_mem.h"
+#include "vram_copy.h"
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 #include "loading_service.h"
 #else
@@ -184,6 +185,17 @@ void loading_set_hold_fill(int on,uint32_t argb) {
 #endif
 }
 
+/* Says once on the serial line that the text sheet did not reach VRAM; that redraw shows
+   the bar and backdrop without the text, and the next redraw tries again. */
+static void text_copy_failed(int result) {
+    static int said;
+    if(said)
+        return;
+    said=1;
+    printf("LOADING: text sheet did not copy to VRAM (%s)\n",
+           result==VRAM_COPY_BUSY ? "PVR DMA busy" : "failed");
+}
+
 static void progress_draw(size_t done,size_t total,int known) {
     /* No persistent texture: level transitions destroy and recreate PVR. */
     uint64_t w0=timer_us_gettime64();
@@ -226,7 +238,8 @@ static void progress_draw(size_t done,size_t total,int known) {
         if(texture) {
             pixels=memalign(32,sheet);
             if(pixels) break;
-            if(texture!=held_sheet) pvr_mem_free(texture);
+            if (texture != held_sheet)
+                pvr_mem_free(texture);
             texture=NULL;
             printf("LOADING: text staging %d rows did not fit (RAM free %lu KB)\n",text_rows,(unsigned long)(mallinfo().fordblks/1024));
         } else
@@ -253,8 +266,14 @@ static void progress_draw(size_t done,size_t total,int known) {
             } else if(text_rows>=128 && banner[0]) {   /* a plain load keeps its notice under the bar (the Alpha map, a save from another build dropped; Parity review 11-03) */
                 line(pixels,text_rows,LOADING_HEAD_X(th),top,banner,FONT_SMALL,argb4444(th->mute),100);
             }
-            pvr_txr_load(pixels,texture,512*(unsigned)text_rows*2);
+            const int copied=vram_copy(texture,pixels,512*(unsigned)text_rows*2);
             free(pixels);
+            if(copied!=VRAM_COPY_DONE) {
+                text_copy_failed(copied);
+                if (texture != held_sheet)
+                    pvr_mem_free(texture);
+                texture=NULL;
+            }
         }
     }
     pvr_poly_cxt_t ctx;

@@ -470,6 +470,13 @@ static uint32_t vram_free; static unsigned grants;
 static uint32_t pvr_mem_available(void) { return vram_free; }
 static pvr_ptr_t pvr_mem_malloc(uint32_t n) { if (n > vram_free) return NULL; vram_free -= n; grants++; return malloc(n); }
 static void pvr_txr_load(const void *s, pvr_ptr_t d, uint32_t n) { memcpy(d, s, n); }
+static pvr_ptr_t vram_copy_load(pvr_ptr_t d, const void *s, uint32_t n, const char *what,
+                                uint32_t tag) {   /* level.c: the PVR DMA copy; it always lands here */
+    (void)what;
+    (void)tag;
+    memcpy(d, s, n);
+    return d;
+}
 static void pvr_mem_free(pvr_ptr_t p) { free(p); }
 static void load_motion_cards(void);
 static int loading_read(FILE *f, uint32_t off, void *dst, size_t n);

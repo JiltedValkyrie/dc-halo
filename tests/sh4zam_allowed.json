@@ -620,12 +620,6 @@
       "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
     },
     {
-      "file": "src/video.c",
-      "kind": "clamp",
-      "contains": "snd_stream_volume(stream, volume < 0 ? 0 : volume > 255 ? 255 : volume",
-      "reason": "no SH4ZAM equivalent (integer clamp: shz_clampf / shz_saturatef are float only)"
-    },
-    {
       "file": "src/video_costs.c",
       "kind": "clamp",
       "contains": "return level < 0 ? 0 : level > max_pips ? max_pips : level;",

@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "dce_mem.h"
+#include "vram_copy.h"
 
 #if MW_DOSSIER_SAIRA
 #define DOSSIER_RESERVE (448u * 1024u)   /* VRAM LEDGER's gate: a match (held while the game runs) never eats it */
@@ -17,7 +18,8 @@
 #define DOSSIER_VRAM_MAX (40u * 1024u)   /* the three atlases with Latin-1 (H2: 256 x (118 + 94 + 60), padded 128 + 128 + 64 = 40,960 B, tests/test_dossier_fonts.py; ASCII only was 32 KB; H1's HUD fonts freed 96 KB): a bigger pak is refused, the gate below stays true */
 _Static_assert((256u * 128u + 256u * 128u + 256u * 64u) / 2u <= DOSSIER_VRAM_MAX, "the three atlases of the bake: Medium 17 px 256 x 128, 14 px 256 x 128, 11 px 256 x 64, 4 bits");
 #define DOSSIER_PAK_RAM (48u * 1024u)       /* dossier_fonts.pak, read whole while a pause page is open (H2: 42,144 B; tests/test_dossier_fonts.py keeps the bake under it) */
-#define DOSSIER_UPLOAD_RAM (16u * 1024u)    /* dossier_upload's twiddle buffer, the biggest atlas: 256 x 128 at 4 bits */
+/* dossier_copy_start's twiddle buffer, the biggest atlas: 256 x 128 at 4 bits */
+#define DOSSIER_UPLOAD_RAM (16u * 1024u)
 #define DOSSIER_RAM_FLOOR LANG_RAM_FLOOR   /* the gameplay floor (ram_floor.h): the pause font never takes the heap below it */
 #define DOSSIER_PAL_BANK 30              /* 4 bit bank 30, entries 480..495 (inside 8 bit bank 1, so no 8 bit palette may use bank 1). Gameplay holds only the torch normal maps' palettes (8 bit banks 0 and 3, level.c torch_c_list) and the sun ramp (8 bit bank 2, sun_glow.h); the title scene (banks 31, 61, 63, 8 bit 2, 3) is shut before a level */
 #define DOSSIER_ATLASES 3
@@ -40,39 +42,158 @@ static uint32_t spread(uint32_t v) {
     v = (v | v << 2) & 0x33333333u;
     return (v | v << 1) & 0x55555555u;
 }
-static int dossier_upload(dossier_atlas_t *a, font_id_t id) {
-    int w, h;
-    const uint8_t *src = font_atlas(id, &w, &h);
-    if (!src) return -1;
-    const int th = pow2_at_least(h);
-    if (w < th) return -1;
-    const size_t bytes = (size_t)w * th / 2;
-    if (bytes > DOSSIER_VRAM_MAX - dossier_vram) return -1;
-    dossier_vram += bytes;
-    uint8_t *buf = memalign(32, bytes);
-    if (!buf) return -1;
+#define DOSSIER_COPY_ALIGN 32u   /* the PVR DMA's source alignment */
+static const font_id_t dossier_font[DOSSIER_ATLASES] = {
+    FONT_DOSSIER_TITLE,
+    FONT_DOSSIER_TEXT,
+    FONT_DOSSIER_SMALL
+};
+static vram_job_t dossier_job;   /* the one atlas copy that runs: the atlases go one by one */
+static uint8_t dossier_copied;   /* atlases whose copy is done: atlas i is drawn once i < this */
+static uint8_t dossier_failed;   /* a copy failed: the HUD fonts until the close */
+
+/* The atlas's 4-bit texels twiddled into buf (bytes long), low nibble first. */
+static void dossier_twiddle(uint8_t *buf, size_t bytes, const uint8_t *src, int w, int h,
+                            int th) {
     dce_memset(buf, 0, bytes);
     const int stride = (w + 1) / 2;
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-        const uint8_t b = src[y * stride + x / 2];
-        const unsigned n = x & 1 ? b >> 4 : b & 15u;
-        if (!n) continue;
-        const uint32_t i = spread((uint32_t)x % th) << 1 | spread((uint32_t)y) | (uint32_t)(x / th) * th * th;
-        buf[i / 2] |= (uint8_t)(i & 1 ? n << 4 : n);   /* low nibble first */
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const uint8_t b = src[y * stride + x / 2];
+            unsigned n = b & 15u;
+            if (x & 1)
+                n = b >> 4;
+            if (!n)
+                continue;
+            const uint32_t square = (uint32_t)(x / th) * th * th;
+            const uint32_t i = spread((uint32_t)x % th) << 1 | spread((uint32_t)y) | square;
+            uint8_t nibble = (uint8_t)n;
+            if (i & 1)
+                nibble = (uint8_t)(n << 4);
+            buf[i / 2] |= nibble;
+        }
     }
+}
+
+/* The atlas's VRAM block and header; its texels follow in the background
+   (dossier_copy_step). */
+static int dossier_alloc(dossier_atlas_t *a, font_id_t id) {
+    int w;
+    int h;
+    if (!font_atlas(id, &w, &h))
+        return -1;
+    const int th = pow2_at_least(h);
+    if (w < th)
+        return -1;
+    const size_t bytes = (size_t)w * th / 2;
+    if (bytes > DOSSIER_VRAM_MAX - dossier_vram)
+        return -1;
+    dossier_vram += bytes;
     a->mem = pvr_mem_malloc(bytes);
-    if (a->mem) {
-        pvr_txr_load(buf, a->mem, bytes);
-        pvr_poly_cxt_t ctx;
-        pvr_poly_cxt_txr(&ctx, PVR_LIST_TR_POLY, PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(DOSSIER_PAL_BANK), w, th, a->mem, PVR_FILTER_BILINEAR);
-        ctx.gen.culling = PVR_CULLING_NONE;
-        ctx.depth.comparison = PVR_DEPTHCMP_ALWAYS;
-        ctx.depth.write = PVR_DEPTHWRITE_DISABLE;
-        pvr_poly_compile(&a->header, &ctx);
-        a->w = (float)w; a->h = (float)th;
+    if (!a->mem)
+        return -1;   /* the caller prints the one row and keeps the HUD fonts */
+    pvr_poly_cxt_t ctx;
+    pvr_poly_cxt_txr(&ctx, PVR_LIST_TR_POLY,
+                     PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(DOSSIER_PAL_BANK), w, th, a->mem,
+                     PVR_FILTER_BILINEAR);
+    ctx.gen.culling = PVR_CULLING_NONE;
+    ctx.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+    ctx.depth.write = PVR_DEPTHWRITE_DISABLE;
+    pvr_poly_compile(&a->header, &ctx);
+    a->w = (float)w;
+    a->h = (float)th;
+    return 0;
+}
+
+/* Atlas i's texels made in a new RAM buffer and its copy started (the job frees the buffer):
+   VRAM_COPY_RUNNING, VRAM_COPY_BUSY (try later) or VRAM_COPY_FAILED. */
+static int dossier_copy_start(int i) {
+    int w;
+    int h;
+    const uint8_t *src = font_atlas(dossier_font[i], &w, &h);
+    if (!src)
+        return VRAM_COPY_FAILED;
+    const int th = pow2_at_least(h);
+    const size_t bytes = (size_t)w * th / 2;
+    uint8_t *buf = memalign(DOSSIER_COPY_ALIGN, bytes);
+    if (!buf)
+        return VRAM_COPY_FAILED;
+    dossier_twiddle(buf, bytes, src, w, h, th);
+    const int got = vram_job_start(&dossier_job, dossier_atlas[i].mem, buf, (uint32_t)bytes,
+                                   buf);
+    if (got != VRAM_COPY_RUNNING)
+        free(buf);
+    return got;
+}
+
+/* Moves the atlas copies on, one at a time: the next starts once the last is done. -1 when a
+   copy failed just now (dossier_failed set); the caller says so. */
+static int dossier_copy_step(void) {
+    while (dossier_copied < DOSSIER_ATLASES && !dossier_failed) {
+        int state = vram_job_poll(&dossier_job);
+        if (state == VRAM_JOB_IDLE) {
+            const int got = dossier_copy_start(dossier_copied);
+            if (got == VRAM_COPY_BUSY)
+                return 0;
+            state = VRAM_JOB_FAILED;
+            if (got == VRAM_COPY_RUNNING)
+                state = vram_job_poll(&dossier_job);
+        }
+        if (state == VRAM_JOB_RUNNING)
+            return 0;
+        if (state != VRAM_JOB_DONE) {
+            dossier_failed = 1;
+            return -1;
+        }
+        vram_job_cancel(&dossier_job);   /* idle again: the next atlas's copy may start */
+        dossier_copied++;
     }
-    free(buf);
-    return a->mem ? 0 : -1;
+    return 0;
+}
+
+/* The copies moved on from a draw; a failed one is said once. */
+static void dossier_copy_pump(void) {
+    if (dossier_copy_step() < 0)
+        printf("DOSSIER: pause keeps the HUD fonts (VRAM %lu KB free)\n",
+               (unsigned long)(pvr_mem_available() / 1024));
+}
+
+/* Every atlas's block and header made and the first copy started; -1: the HUD fonts. */
+static int dossier_atlases_open(void) {
+    vram_job_cancel(&dossier_job);
+    dossier_copied = 0;
+    dossier_failed = 0;
+    for (int i = 0; i < DOSSIER_ATLASES; i++) {
+        if (dossier_alloc(&dossier_atlas[i], dossier_font[i]))
+            return -1;
+    }
+    return dossier_copy_step();
+}
+
+/* Stops the running copy, then frees every atlas's VRAM block. */
+static void dossier_atlases_free(void) {
+    vram_job_cancel(&dossier_job);
+    for (int i = 0; i < DOSSIER_ATLASES; i++) {
+        if (dossier_atlas[i].mem)
+            pvr_mem_free(dossier_atlas[i].mem);
+        dossier_atlas[i].mem = NULL;
+    }
+    dossier_copied = 0;
+    dossier_failed = 0;
+}
+
+/* 1 while the atlases can still draw (no copy failed). */
+static int dossier_usable(void) {
+    return !dossier_failed;
+}
+
+/* The atlas of a dossier font. */
+static int dossier_index(font_id_t id) {
+    if (id == FONT_DOSSIER_TITLE)
+        return 0;
+    if (id == FONT_DOSSIER_TEXT)
+        return 1;
+    return 2;
 }
 
 #if SERIAL_VERBOSE
@@ -87,7 +208,7 @@ void menu_hud_dossier_close(void) {
     mw_dossier_loaded = 0;
     const int held = dossier_vram != 0;
     dossier_vram = 0;
-    for (int i = 0; i < DOSSIER_ATLASES; i++) { if (dossier_atlas[i].mem) pvr_mem_free(dossier_atlas[i].mem); dossier_atlas[i].mem = NULL; }
+    dossier_atlases_free();
     font_dossier_free();
     if (held) printf("DOSSIER: pause fonts freed, VRAM %lu KB free\n", (unsigned long)(pvr_mem_available() / 1024));   /* #201: the boot check, equal to the open row's "before" */
 }
@@ -113,8 +234,12 @@ int menu_hud_dossier_open(int paused, const char *pak_path) {
         menu_hud_dossier_close();
         return -1;
     }
-    if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX || font_dossier_load(pak_path) ||
-        dossier_upload(&dossier_atlas[0], FONT_DOSSIER_TITLE) || dossier_upload(&dossier_atlas[1], FONT_DOSSIER_TEXT) || dossier_upload(&dossier_atlas[2], FONT_DOSSIER_SMALL)) {
+    size_t margin = DOSSIER_RESERVE;
+    if (paused)
+        margin = DOSSIER_PAUSE_MARGIN;
+    /* the atlases' copies run in the background: each is drawn once its copy is done */
+    if (before < margin + DOSSIER_VRAM_MAX || font_dossier_load(pak_path) ||
+        dossier_atlases_open()) {
         printf("DOSSIER: pause keeps the HUD fonts (VRAM %lu KB free)\n", (unsigned long)(pvr_mem_available() / 1024));
         menu_hud_dossier_close();
         return -1;
@@ -131,7 +256,11 @@ int menu_hud_dossier_open(int paused, const char *pak_path) {
 /* One quad per glyph, as hud.c text_draw; texel edges on whole pixels at 100 %: Saira draws 1:1. */
 static void dossier_text(mw_font_t font, int x, float baseline, const char *s, uint32_t argb, int pct) {
     const font_id_t id = menu_page_font(font, &pct);
-    const dossier_atlas_t *a = &dossier_atlas[id == FONT_DOSSIER_TITLE ? 0 : id == FONT_DOSSIER_TEXT ? 1 : 2];
+    const int index = dossier_index(id);
+    dossier_copy_pump();
+    if (index >= dossier_copied)   /* its copy is not done: not drawn yet */
+        return;
+    const dossier_atlas_t *a = &dossier_atlas[index];
     const float k = (float)pct / 100.0f, aspect = hud_get_aspect();
     float pen = (float)x;
     pvr_prim(&a->header, sizeof(a->header));
@@ -159,6 +288,10 @@ uintptr_t menu_hud_dossier_atlas(int i, uint32_t *bytes) { (void)i; *bytes = 0; 
 #endif
 int menu_hud_dossier_open(int paused, const char *pak_path) { (void)paused; (void)pak_path; return -1; }
 void menu_hud_dossier_palette(void) {}
+
+static int dossier_usable(void) {
+    return 1;
+}
 #endif
 
 static void hud_rect(void *user, int x, int y, int w, int h, uint32_t argb) {
@@ -179,6 +312,8 @@ void menu_hud_text_f(mw_font_t font, int x, float baseline, const char *s, uint3
  * measured whole by the HUD fonts and the level's glyph pool. The other paks hold every glyph a text can have. */
 static int dossier_covers(mw_font_t font, const char *s) {
     int pct = 100;
+    if (!dossier_usable())   /* a failed atlas copy: drawn and measured by the HUD fonts */
+        return 0;
     return font_has_text(menu_page_font(font, &pct), s);
 }
 

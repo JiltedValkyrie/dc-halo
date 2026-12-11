@@ -40,7 +40,6 @@
 #include "disc_prompt.h"
 #include "exec_hop.h"   /* F15.exec: MAIN > MULTIPLAYER (campaign ELF) / CAMPAIGN, FIREFIGHT (MP ELF) hand over to the other binary (launch 19) */
 #include "theatre.h"
-#include "video.h"
 #include "settings.h"
 #include "font.h"
 #include "hud.h"
@@ -67,6 +66,7 @@ _Static_assert(MENU_MP_BOTS_MAX == MP_LOCAL_PLAYERS - 1 && MENU_MP_SKILLS == MP_
 #include "discio.h"       /* ... read through the disc route (disc_fopen / disc_fread) */
 #include "outpost_story_art.h"   /* OUTPOST story pictures: the BRIEFING page's, the reader's document */
 #include "lang.h"
+#include "vram_copy.h"     /* background copies stop before the PVR restarts */
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
@@ -324,6 +324,7 @@ static void draw_resident_menu(const menu_t *m,int controller,uint64_t now) {
 static int wide_live_test(menu_t *m) {
     scene_shutdown();
     title_buffers_shutdown();
+    vram_job_stop();
     pvr_shutdown();
     vid_set_mode(DM_768x480, PM_RGB565);
     pvr_init_defaults();
@@ -358,6 +359,7 @@ static int wide_live_test(menu_t *m) {
     scene_set_frame_offset(0.0f);
     scene_shutdown();
     title_buffers_shutdown();
+    vram_job_stop();
     pvr_shutdown();
     vid_set_mode(DM_640x480, PM_RGB565);
     pvr_init_defaults();

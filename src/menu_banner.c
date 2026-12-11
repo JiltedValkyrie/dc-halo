@@ -8,6 +8,7 @@
 #include <string.h>
 #include <malloc.h>
 #include "dce_mem.h"
+#include "vram_copy.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 static const char *const pak_name[2] = { "/cd/menu_banners_sp.pak", "/cd/menu_banners_mp.pak" };   /* MW_IMAGE_SP, MW_IMAGE_MP */
@@ -87,7 +88,15 @@ int menu_banner_load(int set) {
             free_all();
             return 0;
         }
-        pvr_txr_load(stage, bank[i].memory, MENU_BANNER_BYTES);
+        const int copied = vram_copy(bank[i].memory, stage, MENU_BANNER_BYTES);
+        if (copied != VRAM_COPY_DONE) {
+            printf("MENU BANNER: %s banner %lu not copied to video memory (%d)\n",
+                   pak_name[set], (unsigned long)i, copied);
+            free(stage);
+            fclose(f);
+            free_all();
+            return 0;
+        }
         compile_header(&bank[i].header, bank[i].memory);
     }
     free(stage);
