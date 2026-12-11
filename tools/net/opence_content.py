@@ -29,6 +29,15 @@ MAX_TAGS, MAX_DAMAGES, MAX_PROJECTILES = 65535, 48, 32
 PORT_APPENDED_TAGS = frozenset({("snd!", "sound\\sfx\\ui\\grunt_birthday_party")})   # tools/assets/fanfare_audio.py NAME
 
 
+def port_appended_tags():
+    """Every row the port may append past the retail rows: the fanfare and the `weap` row of each Halo 2 gun (tools/assets/mp_h2_assets.ensure_weapon_tag, on a host
+    of a Halo 2 arena). The sidecar's own records still name retail tags only (export checks each against the source map), so nothing of Halo 2 reaches a crossplay peer."""
+    sys.path.insert(0, str(ROOT / "tools/assets"))
+    import mp_h2_assets
+    import mp_h2_guns
+    return PORT_APPENDED_TAGS | {("weap", mp_h2_assets.weapon_path(g)) for g in mp_h2_guns.GUNS}
+
+
 def tagindex_rows(data):
     if len(data) < 8 or data[:4] != b"DCTI":
         raise ValueError("bad DCTI header")
@@ -122,9 +131,10 @@ def export(source, tagindex, weapons, info, definitions=None):
     m = ht.HaloMap(source)
     expected = [(t.cls, t.path) for t in m.tags]
     rows = tagindex_rows(tagindex)
-    # Rows the port appends past the retail count (the skull fanfare sound, tools/assets/fanfare_audio.py) have no source tag; the retail prefix must still match
-    # row for row, so every native id / index in the sidecar keeps its DCTI position. The runtime checks the DCTI bytes by hash, not by count.
-    if rows[:len(expected)] != expected or any(r not in PORT_APPENDED_TAGS for r in rows[len(expected):]):
+    # Rows the port appends past the retail count (the skull fanfare sound, the Halo 2 guns' `weap` rows: port_appended_tags) have no source tag; the retail prefix must
+    # still match row for row, so every native id / index in the sidecar keeps its DCTI position. The runtime checks the DCTI bytes by hash, not by count.
+    appended = port_appended_tags() if len(rows) > len(expected) else PORT_APPENDED_TAGS
+    if rows[:len(expected)] != expected or any(r not in appended for r in rows[len(expected):]):
         raise ValueError("complete source/DCTI class/path mapping differs")
     if len(weapons) < 164 or weapons[:4] != b"DCWP" or not 14 <= struct.unpack_from("<H", weapons, 4)[0] <= 17:   # v15..v17 (#424) change the percep record, a response record's pad bytes and a trigger byte; the blocks read below (header offsets 36..68, projectile 200 B, damage 164 B, link 4 B) are as in v14
         raise ValueError("requires verified weapons.bin v14..v17")
@@ -132,6 +142,11 @@ def export(source, tagindex, weapons, info, definitions=None):
     projoff, = struct.unpack_from("<I", weapons, 40)
     dmgoff, linkoff = struct.unpack_from("<II", weapons, 56)
     ndamage, = struct.unpack_from("<H", weapons, 68)
+    h2_off, = struct.unpack_from("<I", weapons, 160)
+    if h2_off:   # a host of a Halo 2 arena: the Halo 2 guns' projectile and damage records follow the retail ones (tools/assets/mp_h2_weapons.py); the sidecar covers the retail prefix only
+        if len(info.get("damage", [])) > ndamage or len(info.get("projectiles", [])) > count:
+            raise ValueError("JSON/binary count mismatch")
+        count, ndamage = len(info.get("projectiles", [])), len(info.get("damage", []))
     if count > MAX_PROJECTILES or ndamage > MAX_DAMAGES:
         raise ValueError("weapon tables exceed runtime bounds")
     if len(info.get("damage", [])) != ndamage or len(info.get("projectiles", [])) != count:
