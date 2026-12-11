@@ -209,7 +209,7 @@ def from_h2(m, spread=False):
         pos = struct.unpack_from("<3f", mm, e)
         facing, = struct.unpack_from("<f", mm, e + 0x0C)
         if typ in H2_TELEPORT_TYPES:
-            pads.setdefault((team, ident), {}).setdefault(typ, []).append((pos, facing))
+            pads.setdefault(ident, {}).setdefault(typ, []).append((pos, facing))   # #594: a pair is its identifier alone (team ignored), rows in flag block order
         elif typ == H2_FLAG_SPAWN and team in (0, 1):
             flags.append((pos, facing, CE_FLAG_CTF, team))
         elif typ == H2_BALL_SPAWN:
@@ -219,12 +219,14 @@ def from_h2(m, spread=False):
             hills.setdefault(typ - H2_HILL_FIRST, []).append(pos)
     for hill in sorted(hills):
         flags += [(p, 0.0, CE_FLAG_HILL, hill) for p in hill_points(hills[hill])]
-    for g, key in enumerate(sorted(pads)):
+    for g, key in enumerate(sorted(pads)):   # #594: one way, source to destination, as Halo 2 pairs them: the first source and the first destination of an identifier
         src, dst = pads[key].get(H2_TELEPORT_TYPES[0], []), pads[key].get(H2_TELEPORT_TYPES[1], [])
-        if len(src) != 1 or len(dst) != 1:
-            raise ValueError(f"netgame teleporters of team / identifier {key}: {len(src)} source and {len(dst)} destination rows, a pair needs one of each")
+        if not src or not dst:
+            raise ValueError(f"netgame teleporters of identifier {key}: {len(src)} source and {len(dst)} destination rows, a pair needs one of each")
+        if len(src) > 1 or len(dst) > 1:
+            print(f"export_netgame_h2: teleporter identifier {key}: {len(src)} sources, {len(dst)} destinations, the first of each kept")
         (pa, fa), (pb, fb) = src[0], dst[0]
-        flags += [(pa, fa, CE_FLAG_TELE_FROM, 2 * g), (pb, fb, CE_FLAG_TELE_TO, 2 * g), (pb, fb, CE_FLAG_TELE_FROM, 2 * g + 1), (pa, fa, CE_FLAG_TELE_TO, 2 * g + 1)]
+        flags += [(pa, fa, CE_FLAG_TELE_FROM, g), (pb, fb, CE_FLAG_TELE_TO, g)]
     homes = {f[3]: f[0] for f in reversed(flags) if f[2] == CE_FLAG_CTF}
     if len(homes) == 2:   # DEPARTURE: Halo 2 starts carry no usable team (midship all neutral, lockout / cyclotron all red) and CE CTF spawns a team only at its own starts
         starts = [(p, fa, min(homes, key=lambda t: sum((p[j] - homes[t][j]) ** 2 for j in range(3))), b, ty) for p, fa, _, b, ty in starts]   # team_bound reads it, only CTF: nearer own flag

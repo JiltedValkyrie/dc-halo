@@ -147,6 +147,16 @@ class H2Rows(unittest.TestCase):
         with self.assertRaises(ValueError):
             h2.from_h2(m)
 
+    def test_teleporters_one_way_by_identifier(self):   # #594: Beaver Creek's rows (team 1 / 8 sources, team 0 / 1 destinations), extra rows of an identifier dropped
+        S, D = h2.H2_TELEPORT_TYPES
+        rows = [((1.0, 0.0, 0.0), S, 1, 0), ((2.0, 0.0, 0.0), S, 8, 1), ((3.0, 0.0, 0.0), D, 0, 0), ((4.0, 0.0, 0.0), D, 1, 1), ((5.0, 0.0, 0.0), D, 0, 1)]
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, flags, _, _, _ = h2.from_h2(FakeH2([], rows, [], []))
+        tele = [(f[0][0], f[2], f[3]) for f in flags if f[2] in (h2.CE_FLAG_TELE_FROM, h2.CE_FLAG_TELE_TO)]
+        self.assertEqual(tele, [(1.0, h2.CE_FLAG_TELE_FROM, 0), (3.0, h2.CE_FLAG_TELE_TO, 0), (2.0, h2.CE_FLAG_TELE_FROM, 1), (4.0, h2.CE_FLAG_TELE_TO, 1)])
+
     def test_empty_itmc_row_skipped_and_logged(self):   # Lockout: 2 equipment rows name no collection
         import contextlib
         import io
