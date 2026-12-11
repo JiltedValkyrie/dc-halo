@@ -74,6 +74,14 @@ int lang_table_open(void);               /* the language in use's table into mem
 int lang_table_open_paused(void);        /* #522: the same inside a pause, against LANG_PAUSE_FLOOR (the game is frozen; the pause font pak was gated on the full floor first) */
 void lang_table_close(void);             /* the table freed and English text; the language in use stays */
 size_t lang_table_release(void);         /* menu_buffers owner: lang_table_close, the bytes it freed */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* A match load reads the menu table once and holds it out of its slot. lang_table_open puts it in
+ * for the pause (no disc read), lang_table_close takes it out again. 0, or -1 refused (English in
+ * the pause, never read in play). */
+int lang_table_hold(void);
+/* Match end: the held table freed, its bytes returned; lang_table_open reads the disc again. */
+size_t lang_table_unhold(void);
+#endif
 const char *lang_dossier_pak(void);      /* the menu / pause Saira pak of the language in use: Russian has its own (Cyrillic, CP1251 map) */
 enum { LANG_PAUSE_PAK_NONE, LANG_PAUSE_PAK_PAUSE, LANG_PAUSE_PAK_SETTINGS, LANG_PAUSE_PAK_CONTROLS, LANG_PAUSE_PAK_VIDEO, LANG_PAUSE_PAK_WIDE, LANG_PAUSE_PAKS };   /* the pause's page groups (level.c pause_pak_group) */
 const char *lang_pause_pak(int group);   /* the pak the pause page group draws with: Japanese has a small one per group (ja_pause.pak, ja_settings.pak, ja_controls.pak, ja_video.pak, ja_wide.pak: tools/assets/ja_pause_paks.py) and none for a page outside them (English); the other languages: lang_dossier_pak */

@@ -3013,7 +3013,7 @@ static void mp_match_frame(uint32_t tris, uint32_t drawn_chunks) {
     }
 }
 /* F-MP-SAIRA (Lead call 11-05,: Saira on the names, the carnage report and the scoreboard; the top-left help keeps the Halo font): dossier_fonts.pak's three atlases
- * (32 KB VRAM, menu_sink_hud.c) once a match, at its first frame after the world's textures, gated as the pause (free >= 448 + 32 KB, else the Halo fonts and one row);
+ * (32 KB VRAM, menu_sink_hud.c) once a match, at its load end (mp_pause_preload), gated as the pause (free >= 448 + 32 KB, else the Halo fonts and one row);
  * held to the match's end (the match's pause pages read the same copy), freed after level_view returns (the PVR is still up: level_pvr_start shuts it at the next load). */
 static uint8_t mp_fonts_tried;
 static void render_drain(void);
@@ -32544,6 +32544,14 @@ static int firefight_overlay_frame(void) {
  * run over the running game as FIREFIGHT's SETTINGS do (firefight_overlay_frame): the world, the bots, the match clock, the sound go on; none of resident_pause (no pause_active, no
  * silence, no render_drain, no settings_save: HALOCFG's dirty flag waits for the main menu, as FIREFIGHT's). START or B closes it. */
 static void pause_lang_sync(int open);   /* the menu table over the pause (below, with the campaign's pause) */
+/* A running match reads nothing from the disc: the pause's fonts and menu table come in at the
+ * load end and stay until the match ends. */
+static void mp_pause_preload(void) {
+    mp_fonts_open();
+    if (mw_dossier_loaded)
+        lang_table_hold();
+}
+
 static void mp_pause_close(void) {
     mp_pause_open = 0;
     mp_carnage_open = 0;
@@ -32551,7 +32559,10 @@ static void mp_pause_close(void) {
     pause_menu->launch_level = 0;
     pause_lang_sync(0);   /* the M table (menu words of the pause) goes with the pause; H stays with the match */
     video_apply_options(&pause_menu->video);   /* as the pause menu's resume: a detail map switched off stops drawing, its textures stay until the match ends */
-    shadow_proxy_sync();
+    /* Switched off, the rows go now; switched on, they are read at the next match load
+     * (no disc read while a match runs). */
+    if (!shadow_mesh_mode)
+        shadow_proxy_sync();
     dialogue_set_volumes(255, pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0);
 }
 /* F15.e: START in a match, as FIREFIGHT's (firefight_chat_input): a tap opens the pause on its release (open: START closes it at once), a hold shows the
@@ -45860,6 +45871,10 @@ resident_fallback:
     lang_mission(1);   /* 2026-11-16: no language change from here to unload_assets, every mode (lang.c lang_set refuses) */
     lang_level_open(mp_mode ? NULL : map_root(), mp_mode ? LANG_MODE_MULTIPLAYER : firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN);   /* D2: H, T, F; each keeps the RAM floor (ram_floor.h) free or is not read. MP: H and P (map_dir NULL: no T; P the match's HUD, pause and pickup words, lang_<code>_mp.bin) */
     if (mp_mode) sxfar_load_meshes();   /* #534: the match's far figure, after every other load, right before the HEAP row, only while the match floor stays free past it (MP_XFAR_RAM_FREE) */
+#if DCE_MULTIPLAYER
+    if (mp_mode)
+        mp_pause_preload();
+#endif
     tex_async_stop(); tex_ram_fill(); tex_async_start();   /* #596: the RAM copy, last (after the far figure), read while no reader runs */
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();
@@ -58343,6 +58358,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         mp_ram_min_end();
         mp_vram_min_end();
         mp_fonts_close();   /* F-MP-SAIRA: before the next load's PVR set-up */
+        lang_table_unhold();
         if (status == 5 && !online && !native_probe) continue;   /* online rematch needs a fresh host ticket */
         mp_round_over = online && r->match.game.over;
         result = status == 6 || status == 1 ? 0 : -1;

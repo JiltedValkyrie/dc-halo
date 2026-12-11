@@ -216,8 +216,20 @@ void lang_probe(void) {
     lang_subtitle_data = (uint8_t)(lang_on_disc("/cd/a10/subtitles_en.bin") || lang_on_disc("/cd/a10/subtitles_pt_br.bin") || lang_on_disc("/cd/a10/subtitles_ru.bin") || lang_on_disc("/cd/a10/subtitles_fr.bin") || lang_on_disc("/cd/a10/subtitles_it.bin") || lang_on_disc("/cd/a10/subtitles_de.bin") || (lang_included(LANG_JA) && lang_on_disc("/cd/a10/subtitles_ja.bin")) || (lang_included(LANG_EL) && lang_on_disc("/cd/a10/subtitles_el.bin")));
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* A match's menu table (M), read at its load and held to its end. It sits in its slot only while
+ * the pause is up, so the HUD's words in play stay as without it. held_on: a match asked for it,
+ * so its pause never reads the disc (a refused table stays English there). */
+static void *lang_held;
+static size_t lang_held_size;
+static uint8_t lang_held_on;
+#endif
+
 static void slot_close(int blob) {
     lang_slot_t *t = &lang_slots[blob];
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (t->owned != lang_held)
+#endif
     free(t->owned);
     memset(t, 0, sizeof *t);
     lang_hooks();
@@ -235,8 +247,17 @@ void lang_table_close(void) {
 }
 
 size_t lang_table_release(void) {
-    const size_t bytes = lang_slots[LANG_BLOB_M].owned_size + (lang_menu_mode ? lang_slots[LANG_BLOB_B].owned_size : 0);
+    size_t bytes = lang_slots[LANG_BLOB_M].owned_size;
+    if (lang_menu_mode)
+        bytes += lang_slots[LANG_BLOB_B].owned_size;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (lang_slots[LANG_BLOB_M].owned == lang_held)
+        bytes -= lang_held_size;   /* counted once, by the unhold below */
+#endif
     lang_table_close();
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    bytes += lang_table_unhold();
+#endif
     return bytes;
 }
 
@@ -264,9 +285,25 @@ static int slot_read_floor(int blob, const char *path, const char **why, size_t 
 
 static int slot_read(int blob, const char *path, const char **why) { return slot_read_floor(blob, path, why, LANG_RAM_FLOOR); }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* A match's pause: the held copy goes in the M slot, no disc. 0, or -1 when none was held. */
+static int held_to_slot(void) {
+    if (!lang_held)
+        return -1;
+    if (lang_use_blob(LANG_BLOB_M, lang_held, lang_held_size))
+        return -1;
+    lang_slots[LANG_BLOB_M].owned = lang_held;
+    lang_slots[LANG_BLOB_M].owned_size = lang_held_size;
+    return 0;
+}
+#endif
+
 static int table_open_floor(size_t floor) {
     if (lang_now == LANG_EN) return 0;
     if (lang_slots[LANG_BLOB_M].owned) return 0;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (lang_held_on) return held_to_slot();
+#endif
     if (lang_refused) return -1;
     const char *path = lang_files[lang_now], *why;
     if (slot_read_floor(LANG_BLOB_M, path, &why, floor)) {
@@ -279,6 +316,31 @@ static int table_open_floor(size_t floor) {
 
 int lang_table_open(void) { return table_open_floor(LANG_RAM_FLOOR); }
 int lang_table_open_paused(void) { return table_open_floor(LANG_PAUSE_FLOOR); }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+int lang_table_hold(void) {
+    lang_table_unhold();
+    /* The one read, at the match load; a refusal prints its row once, here. */
+    const int r = table_open_floor(LANG_RAM_FLOOR);
+    lang_slot_t *t = &lang_slots[LANG_BLOB_M];
+    lang_held = t->owned;
+    lang_held_size = t->owned_size;
+    lang_held_on = 1;
+    if (lang_held)
+        slot_close(LANG_BLOB_M);   /* out of the slot; slot_close keeps the held bytes */
+    return r;
+}
+
+size_t lang_table_unhold(void) {
+    const size_t bytes = lang_held_size;
+    if (lang_held && lang_slots[LANG_BLOB_M].owned == lang_held)
+        slot_close(LANG_BLOB_M);
+    free(lang_held);
+    lang_held = NULL;
+    lang_held_size = 0;
+    lang_held_on = 0;
+    return bytes;
+}
+#endif
 
 int lang_menu_mode_open(int mode) {
     if (mode != LANG_MODE_OUTPOST) { if (lang_menu_mode || lang_menu_refused) lang_menu_mode_close(); return 0; }
