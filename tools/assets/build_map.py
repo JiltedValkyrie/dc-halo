@@ -794,7 +794,8 @@ def stage_mp_hosted(host, dst):
         except (ValueError, FileNotFoundError) as exc:
             raise SystemExit(f"MULTIPLAYER: {name} did not stage into {dst}: {exc}") from None
         import h2_ambience
-        h2_ambience.mark_staged(B / host, Path(dst), name)   # F15.n: the staged clusters name background sound palette 0 (the arena's bed in sfx/ambient.bin); a map with no bed stays as converted
+        # Each staged cluster names its own bed (sfx/ambient.bin); no bed = stays as converted.
+        h2_ambience.mark_staged(B / host, Path(dst), name)
         # bsp/<name>.pl: level.c load_models opens it outside FIREFIGHT and fails the load without it (b3 boot 2026-11-03: "Opening object placements
         # /cd/hangemhigh/bsp/midship.pl"). A Halo 2 map has no CE scenario placements (its scenery is not converted, as FIREFIGHT's Halo 2 arenas, which skip the
         # .pl): an empty DCPL, 8 bytes (convert_placements.py format). The match items are mpgame_<name>.bin rows (level.c mp_item_rows), not .pl rows.
