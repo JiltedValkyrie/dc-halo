@@ -3884,6 +3884,7 @@ static void load_kind_report(void) {
 #if DCE_MULTIPLAYER
 /* A match's sky at half side (2026-11-05, "half sized sky seems fine"; F-MP-SKY-HALF): the baked chain's own second level, top level left on the disc. A sky picture without a mip chain stays as baked. */
 #define TEXCAP_SCOPE_MATCH_SKY 3
+#define TEXCAP_SCOPE_DETAIL_HALF 4   /* a bump shade one size down (detail_shades_load) */
 /* A match with every vehicle (F-NET-VEH-ALL): the Ghost's and Scorpion's least seen maps one level down, so VRAM stays over the reserve in a fight. Default on; a test image may build MP_VEHICLE_SOFT_MAPS=0. VISIBLE: softer treads, softer wreck. */
 #ifndef MP_VEHICLE_SOFT_MAPS
 #define MP_VEHICLE_SOFT_MAPS 1
@@ -3919,6 +3920,10 @@ static int og_map_kind(void);
 static void og_buf_free(void);
 static int og_buf_get(void);
 #endif
+#if DCE_MULTIPLAYER
+/* Set while a bump shade uploads: a failed upload shrinks nothing and is not counted. */
+static uint8_t shade_upload_hold;
+#endif
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
         return NULL;
@@ -3953,8 +3958,11 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
 #endif
         texcap_prepare_limit(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, side_limit);
 #if DCE_MULTIPLAYER
-        if (scope == TEXCAP_SCOPE_MATCH_SKY) texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)e->side / 2u);   /* half of what it would draw */
-        else texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)e->side >> mp_vehicle_soft_map(e->tag));
+        const int halved = scope == TEXCAP_SCOPE_MATCH_SKY || scope == TEXCAP_SCOPE_DETAIL_HALF;
+        unsigned want = (unsigned)e->side >> mp_vehicle_soft_map(e->tag);
+        if (halved)
+            want = (unsigned)e->side / 2u;   /* half of what it would draw */
+        texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, want);
 #endif
 #if OCEAN_GALLERY
         if (og_map_kind() >= 2) {   /* a30, Damnation, b30: the ledger counts what the drop saves */
@@ -3984,7 +3992,9 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         else if (t->mem) t->sh.hash = upload_hash;
 #if DCE_MULTIPLAYER
         for (unsigned i = 0; !t->mem && loading_textures && upload_result == UPLOAD_NO_READ && i < 2u; i++) { thd_sleep(20); t->mem = upload_texture(&entries[entry]); }
-        if (t->mem || upload_result == UPLOAD_NO_VRAM) {   /* a lost read has nothing to find in VRAM: the ladder below would shrink the world for it */
+        /* A lost read has nothing to find in VRAM, and a bump shade must not shrink the world:
+         * neither takes the ladder below. */
+        if (!shade_upload_hold && (t->mem || upload_result == UPLOAD_NO_VRAM)) {
 #endif
         if (!t->mem && loading_textures && entries[entry].fmt != TEX_FMT_BUMP && fit_room((entries[entry].size + 31) & ~31u))
             t->mem = upload_texture(&entries[entry]);   /* shrunk the biggest maps to make room (fit_shrink_one) */
@@ -4026,6 +4036,11 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
                 pvr_free_valid = 0;
                 printf("VRAM lazy: +%s (tag %lu) %lu KB, %lu KB free\n", lname ? lname : "?", (unsigned long)entries[entry].tag, (unsigned long)((entries[entry].size + 31u) / 1024u), (unsigned long)(vram_free_now() / 1024u));   /* #279: the tag, a release drops the names */
             }
+#if DCE_MULTIPLAYER
+        } else if (shade_upload_hold) {
+            pvr_free_valid = 0;   /* the caller tries one size down or leaves it off */
+            t->fail_free = (uint32_t)vram_free_now();
+#endif
         } else {
             prof_upload_fails++;
             pvr_free_valid = 0;
@@ -4070,6 +4085,87 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
 }
 
 static gpu_texture *texture_for(int entry) { return texture_for_scope(entry, TEXCAP_SCOPE_NONE); }
+
+#if DCE_MULTIPLAYER
+/* The bump shade of a Halo 2 arena: a material's second detail layer, a texture of the arena's
+ * own pak. It uploads after the load's fit pass: at its baked size while VRAM free stays at or
+ * over the reserve, else one size down (the same blob less its top level), else not at all. */
+#define SHADE_FULL 0u
+#define SHADE_HALF 1u
+#define SHADE_OFF 2u
+#define SHADE_TIERS 3u
+static uint32_t shade_verts_peak;   /* most second-layer vertices one detail pass sent */
+static uint8_t shade_resident;      /* a bump shade is in VRAM this match */
+
+static int detail_shade_entry(int entry) {
+    return mp_mode && entry >= 0 && entries[entry].pad[1] == H2_PAK_MARK;
+}
+
+/* VRAM the bump shade takes, rounded as uploaded; half: one level down. */
+static uint32_t detail_shade_bytes(int entry, int half) {
+    const pak_texture *e = &entries[entry];
+    uint32_t size = e->size;
+    if (half)
+        size -= texcap_top_bytes(e->side, e->flags);
+    return (size + 31u) & ~31u;
+}
+
+/* Whether bytes more can go up and leave the reserve free. */
+static int detail_shade_fits(uint32_t bytes) {
+    return (uint32_t)pvr_mem_available() >= bytes + lazy_reserve;
+}
+
+/* Uploads one bump shade at the largest tier that fits; returns the tier. */
+static unsigned detail_shade_try(int entry) {
+    if (detail_shade_fits(detail_shade_bytes(entry, 0)) && texture_for(entry))
+        return SHADE_FULL;
+    textures[entry].tried = 0;
+    if (entries[entry].mips < 2u || !detail_shade_fits(detail_shade_bytes(entry, 1)))
+        return SHADE_OFF;
+    if (!texture_for_scope(entry, TEXCAP_SCOPE_DETAIL_HALF))
+        return SHADE_OFF;
+    return SHADE_HALF;
+}
+
+/* A shade that does not fit stays off: no world map shrinks for it, and UPFAIL does not count it
+ * (a split pool can pass the free-bytes test and still refuse the upload). */
+static unsigned detail_shade_upload(int entry) {
+    shade_upload_hold = 1;
+    const unsigned tier = detail_shade_try(entry);
+    shade_upload_hold = 0;
+    return tier;
+}
+
+/* Every bump shade of the match, then one row. With DETAIL DISTANCE off they stay off for the
+ * match, so nothing uploads in play. */
+static void detail_shades_load(void) {
+    unsigned tiers[SHADE_TIERS] = { 0u, 0u, 0u };
+    uint32_t bytes = 0;
+    shade_verts_peak = 0;
+    shade_resident = 0;
+    if (!mp_mode || !material_detail_texture)
+        return;
+    for (uint32_t i = 0; i < counts[0]; i++) {
+        const int entry = material_detail_texture[i][1];
+        if (!detail_shade_entry(entry))
+            continue;
+        if (detail_far > 0.0f && !textures[entry].tried) {
+            tiers[detail_shade_upload(entry)]++;
+            if (textures[entry].mem)
+                bytes += (entries[entry].size + 31u) & ~31u;
+        }
+        if (!textures[entry].mem)
+            material_detail_texture[i][1] = -1;
+    }
+    shade_resident = tiers[SHADE_FULL] + tiers[SHADE_HALF] > 0u;
+    if (!tiers[SHADE_FULL] && !tiers[SHADE_HALF] && !tiers[SHADE_OFF])
+        return;
+    printf("VRAM LEDGER: detail shade %u full, %u half, %u off, %lu KB, "
+           "%lu KB free (reserve %lu KB)\n", tiers[SHADE_FULL], tiers[SHADE_HALF],
+           tiers[SHADE_OFF], (unsigned long)(bytes / 1024u),
+           (unsigned long)(pvr_mem_available() / 1024u), (unsigned long)(lazy_reserve / 1024u));
+}
+#endif
 
 /* Step 2's guard (above): after the load, are the copies affordable? Every copy entry of the pak counts (a map holds only its own). */
 static void cc_copies_decide(void) {
@@ -5462,6 +5558,10 @@ static int load_assets(const char *name) {
             if ((bump ? bump_far : detail_far) <= 0.0f && !(l == 0 && flow_row(i))) continue;   /* a flowing material's picture is not a DETAIL DISTANCE layer */
             int entry = material_detail_texture[i][l];
             if (entry < 0 || textures[entry].tried) continue;
+#if DCE_MULTIPLAYER
+            if (l == 1 && detail_shade_entry(entry))
+                continue;   /* a bump shade: detail_shades_load, after the fit pass */
+#endif
 #if TORCH_C
             if (material_c_slot && material_c_slot[i * 2u + (unsigned)l] <= -2) continue;   /* a multi-pass candidate: torch_c_bake_fit decides after the cards (its normal map only if it keeps dot3) */
 #endif
@@ -5554,6 +5654,7 @@ static int load_assets(const char *name) {
 #endif
 #if DCE_MULTIPLAYER
     if (mp_mode && map_current() != MAP_A10 && map_data()->sky_count) gsky_load(0);   /* after the fit pass, so it cannot shrink a world map; the first frame would upload these anyway */
+    detail_shades_load();   /* after the sky, so the reserve test sees the whole load */
 #endif
     if (!cinema_mode) keep512_row();
     if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB, free %lu B, reserve %lu B\n", (unsigned long)(pvr_mem_available() / 1024),
@@ -27361,6 +27462,9 @@ static void draw_detail(void) {
     if (avail > NM_UNIT_BUDGET + 6)
         avail = NM_UNIT_BUDGET + 6;
     uint32_t held = verts_left - avail;   /* draw_chunk stops at 6 left: hide the rest from it */
+#if DCE_MULTIPLAYER
+    uint32_t shade_verts = 0;   /* second-layer vertices this pass */
+#endif
     verts_left = avail;
     if (detail_far > 0.0f)
         draw_model_detail(0);   /* objects first: they are the nearer, smaller set (rocks, trunks) */
@@ -27441,7 +27545,14 @@ static void draw_detail(void) {
 #endif
             header = detail_depth_layer(header, &detail_depth_hdr, l == 1 && drawn0, is_bump || wrow != NULL);   /* #460: the layer's lift (a layer 1 one rung over a drawn layer 0); ALWAYS sends a copy */
             if (header) pvr_prim(header, sizeof(*header));
+#if DCE_MULTIPLAYER
+            const uint32_t verts_before = verts_left;
+#endif
             draw_chunk_ranked(c);
+#if DCE_MULTIPLAYER
+            if (l == 1)
+                shade_verts += verts_before - verts_left;
+#endif
             drawn0 |= l == 0;
             bump_parameters = 0;
 #if TORCH_BUMP
@@ -27464,6 +27575,10 @@ static void draw_detail(void) {
     detail_mode = 0;
     detail_xf_chunk = NULL;
     verts_left += held;
+#if DCE_MULTIPLAYER
+    if (shade_verts > shade_verts_peak)
+        shade_verts_peak = shade_verts;
+#endif
 }
 
 /* BSP self-illumination (CE fidelity plan B3, docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Dynamic lights" / "Screens"): OpenCE's environment lightmap pass adds
@@ -58929,6 +59044,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     mp_kill_n = 0;   /* so do the kill boxes */
     free(r->ng_buf); free(r->nav_buf); free(r);
     mlook_row();   /* #571 */
+    if (shade_resident)
+        printf("DETAIL second layer: peak %lu vertices in one frame\n",
+               (unsigned long)shade_verts_peak);
     printf("MULTIPLAYER leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     return result;
 }

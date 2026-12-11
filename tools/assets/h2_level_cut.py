@@ -43,6 +43,7 @@ AIM_TOLERANCE = 0.02
 AIM_OVERSHOOT = 50   # kept triangles above target + this: the locks stopped the cut
 AIM_STEP_POWER = 1.3  # how hard each run moves the target toward the aimed share
 ROUND_DECIMALS = 4   # positions and texture coordinates match after rounding to this
+NORM_FLOOR = 1e-9    # a zero-length row is divided by this, not by 0
 SKIP = ("midship",)  # converted as before
 
 # The weld (Map Pack maps only). In these maps nearly every vertex is copied at each
@@ -73,7 +74,7 @@ def weld_record(short: str):
 
 def _unit_rows(v):
     """Each row of v scaled to length 1 (zero rows stay near zero)."""
-    return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+    return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), NORM_FLOOR)
 
 
 def weld_part(pos, uv, nrm, lit, angle, light, gain, match=None):

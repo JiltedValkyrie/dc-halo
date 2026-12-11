@@ -9,8 +9,9 @@ Prints one summary per BSP. Maps are found as h2map.find_map does (DCE_H2_MAPS, 
 DEPARTURE, no OpenCE counterpart: OpenCE has no Halo 2. Every layout below is recorded, with its
 confidence, in the Halo 2 decomp clone (branch dce-notes) docs/dce_notes/h2_mp_bsp.md and
 addresses/h2_mp_bsp.csv. CONFIRMED = a matched decomp function or the retail default.xbe
-disassembly AND the data of 10 BSPs (Lockout, Midship, Ivory Tower, Zanzibar, 01b_spacestation);
-LIKELY = the data is consistent; HYPOTHESIS = guess. Read only: this never writes a map.
+disassembly AND the data of 10 BSPs (Lockout, Midship, Ivory Tower, Zanzibar,
+01b_spacestation); LIKELY = the data is consistent; HYPOTHESIS = guess. Read only: this never
+writes a map.
 
   scnr +0x210 'structure bsps' (0x44): +0 file offset, +4 size, +8 region base,
        +0x10 sbsp ref, +0x18 ltmp ref                                                 CONFIRMED
@@ -65,6 +66,12 @@ SB_CLUSTERS = (0x9C, 0xB0)
 SB_MATERIALS = (0xA4, 0x20)
 SB_DEFS = (0x138, 0xC8)
 SB_INSTANCES = (0x140, 0x58)
+SB_SURFACE_RANGES = (0x2C, 8)
+# collision and render bit fields
+TRIANGLE_LIST_FLAG = 8
+PLANE_FLIP_BIT = 0x8000
+PLANE_INDEX_MASK = 0x7FFF
+LEAF_INDEX_MASK = 0x7FFFFF
 # collision bsp blocks: (name, rel, element size)
 COLL = [
     ("nodes3d", 0x00, 8),
@@ -134,7 +141,8 @@ def section(rg: Region, sb: int, label: str) -> dict:
     incident (n,3) light direction when the section has a 0x30 buffer,
     parts [{type, flags, material, start, length}], counts as the section declares them.
     An empty section has positions None."""
-    m, mp = rg.m, rg.mp
+    m = rg.m
+    mp = rg.mp
     nverts, ntris, nparts = struct.unpack_from("<3H", m, sb)
     klass = struct.unpack_from("<H", m, sb + 0x14)[0]
     lflags = struct.unpack_from("<H", m, sb + 0x26)[0]
@@ -219,13 +227,12 @@ def section(rg: Region, sb: int, label: str) -> dict:
     idx = np.frombuffer(blocks[0x20][1], "<u2")
     tris = []
     tri_part = []
-    triangle_list_flag = 8
     for k in range(len(pdata) // pe):
         ptype, pflags, material, start, length = struct.unpack_from("<hhhHH", pdata, pe * k)
         out["parts"].append(
             dict(type=ptype, flags=pflags, material=material, start=start, length=length))
         s = idx[start:start + length]
-        if pflags & triangle_list_flag:
+        if pflags & TRIANGLE_LIST_FLAG:
             # triangle list (CONFIRMED on every BSP part of 10 BSPs)
             for i in range(0, len(s) - 2, 3):
                 tris.append((int(s[i]), int(s[i + 1]), int(s[i + 2])))
@@ -306,9 +313,9 @@ def surface_loops(col: dict):
     """Each collision surface as (vertex index loop, plane vector, surface flags, collision
     material); an open loop is skipped and counted. Returns (loops, open loop count)."""
     max_loop_edges = 64
-    plane_flip_bit = 0x8000
-    plane_index_mask = 0x7FFF
-    edges, surf, planes = col["edges"], col["surfaces"], col["planes"]
+    edges = col["edges"]
+    surf = col["surfaces"]
+    planes = col["planes"]
     loops = []
     bad = 0
     for s in range(len(surf)):
@@ -331,8 +338,8 @@ def surface_loops(col: dict):
             bad += 1
             continue
         pi = int(surf[s, 0])
-        flip = bool(pi & plane_flip_bit)
-        a, b, c, d = planes[pi & plane_index_mask]
+        flip = bool(pi & PLANE_FLIP_BIT)
+        a, b, c, d = planes[pi & PLANE_INDEX_MASK]
         plane = np.array([-a, -b, -c, -d]) if flip else np.array([a, b, c, d])
         loops.append((loop, plane, int(surf[s, 2]) & 0xFF, int(surf[s, 3])))
     return loops, bad
@@ -342,18 +349,16 @@ def point_leaf(col: dict, p) -> int:
     """The bsp3d leaf index holding p, or -1 for NONE (solid / outside).
     Matched decomp 0x14a280: distance = n . p - d, >= 0 takes bytes 5-7."""
     max_depth = 4096
-    plane_index_mask = 0x7FFF
-    leaf_index_mask = 0x7FFFFF
     node = 0
     planes = col["planes"]
     for _ in range(max_depth):
-        pl = planes[col["node_plane"][node] & plane_index_mask]
+        pl = planes[col["node_plane"][node] & PLANE_INDEX_MASK]
         dist = pl[0] * p[0] + pl[1] * p[1] + pl[2] * p[2] - pl[3]
         c = int(col["node_front"][node] if dist >= 0 else col["node_back"][node])
         if c == -1:
             return -1
         if c < 0:
-            return (c & leaf_index_mask)
+            return (c & LEAF_INDEX_MASK)
         node = c
     raise H2Error("bsp3d walk did not end")
 
@@ -437,7 +442,7 @@ class Bsp:
         s32 first triangle ref), one per collision leaf. CONFIRMED: decomp 0x1e1500
         actor_update_bsp_locations indexes it with the 0x14a280 leaf; data: count = leaves,
         cluster < cluster count."""
-        rn, ro = rg.block(sb, 0x2C)
+        rn, ro = rg.block(sb, SB_SURFACE_RANGES[0])
         if rn:
             ranges = np.frombuffer(self.mp.m, "<i2", rn * 4, ro).reshape(-1, 4)
             self.leaf_cluster = ranges[:, 0].astype(np.int64)
@@ -510,7 +515,8 @@ class Lightmap:
     PAGE_FLAG_SWIZZLED = 8
 
     def __init__(self, b: "Bsp"):
-        rg, mp = b.rg, b.mp
+        rg = b.rg
+        mp = b.mp
         gn, go = rg.block(rg.ltmp, 0x80)
         if not gn:
             raise H2Error("ltmp has no lightmap group")
@@ -553,7 +559,8 @@ class Lightmap:
         the bucket on Lockout, Ivory Tower and Zanzibar. The meaning (a vertex RGB light) is
         LIKELY."""
         if k not in self._buckets:
-            rg, mp = self._b.rg, self.mp
+            rg = self._b.rg
+            mp = self.mp
             e = self.bucket_base + 0x38 * k
             loc, size, hs, _ds = struct.unpack_from("<iIII", mp.m, e + 0x0C)
             out = None
@@ -586,7 +593,7 @@ class Lightmap:
                 self._offsets[i] = (bk, run.get(bk, 0))
                 run[bk] = run.get(bk, 0) + b.defs[inst["definition"]]["vertices"]
         # slack beyond the summed vertex counts leads the bucket (Ivory Tower bucket 0:
-        # 7910 vertices for 7904)
+        # 7910 vertices for 7904); leading slack beats trailing: edge coherence 0.85 vs 0.56
         for i, (bk, off) in list(self._offsets.items()):
             data = self._bucket_or_none(bk)
             slack = 0

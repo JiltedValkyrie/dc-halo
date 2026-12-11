@@ -50,7 +50,7 @@ TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron":
              "dune": 58000, "warlock": 58500, "deltatap": 59000, "gemini": 59500, "elongation": 60000, "containment": 60500, "triplicate": 61000, "turf": 61500, "backwash": 62000,
              "coagulation": 62500, "headlong": 63000, "waterworks": 63500, "h2_beavercreek": 64000}   # #594: 500 ids each, up to 64499
 SHORT_NAMES = {"turf_bsp0": "turf", "beavercreek": "h2_beavercreek"}   # a BSP whose name is not its map's: its files are named after the map, as every build step names the arena
-CONVERT_VERSION = 3   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
+CONVERT_VERSION = 4   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM
@@ -64,15 +64,26 @@ H2_HIRES = {
     "cyclotron": {"dark_metal", "nm_building_slopedface", "park_glass_opaque_dif", "concrete_block_dif", "interior_plaster", "nm_metal_grey_panels", "park_concrete", "window_high_rise", "palm_frond_a_dif", "blue_concrete_painted", "concrete_finished", "matte_grey", "coffered_ceiling", "cyclotron_column_color", "window_roof", "park_concrete_edge", "wood_floor", "cyclotron_ground"},
     "midship": {"midship_glass", "midship_cov_dark_blue", "cov_rib", "midship_cov_dark_purple", "midship_cov_grey", "midship_strip_a_grey_lit_dif", "midship_panel_f_purple_dif", "midship_panel_f_blue_dif", "midship_strip_a_purple", "midship_strip_a_grey_dif", "midship_panel_f_grey_dif", "grav_bridge_mask", "midship_panel_f_darkpurple_dif", "midship_rubber_trim_a_dif", "cov_machine_a_dif", "scallop_dif", "midship_cov_gold", "midship_cov_purple", "rounded_caripace", "midship_strip_a_gold", "midship_strip_a_blue_dif"},
 }
-# #101 B: terrain under 10 texels per world unit at 128 px gets its own Halo 2 detail map back (the shader's next bitmap after the base), C = 2*C*D, near only
-# (DETAIL_FAR_UNLIMITED: the runtime's DETAIL DISTANCE governs). The cache drops the shader's scale, so it is ours: 32 detail texels per world unit (128 px every 4 wu),
-# scale = 32 / the base's texels per wu at 128 px. Ivory Tower none (translucent TA at 26,943 of 27,000), Midship none (no terrain), Zanzibar the 8 below. base leaf -> (detail leaf, scale)
+# Terrain bases that get their Halo 2 detail map back, drawn near only (C = 2*C*D; the runtime's
+# DETAIL DISTANCE sets how far). The detail map and its scale come from the shader (detail_of).
 H2_DETAIL = {
-    # Zanzibar (#101 B): the 8 terrain bases under 10 texels per world unit at 128 px (waves_shorline is a blended water base: no detail); 6 detail maps (sand_grey, slate, poured, stucco_rough_a,
-    # zanzibar_dirt_pebble, zanzibar_concrete), each from the shader's own bitmaps. Scale = 32 / the length-weighted median texels per wu at 128 px (the Lockout rows below reproduce within 3 %).
-    "zanzibar": {"zanzibar_ground_beach_deep": ("sand_grey", 24.64), "zanzibar_cliff": ("slate", 19.23), "concrete_stained_a_dif": ("poured", 6.43), "massive_concrete": ("stucco_rough_a", 4.25),
-                 "zanzibar_ground_beach": ("sand_grey", 9.54), "zanzibar_ground_dirt": ("zanzibar_dirt_pebble", 8.63), "floor_base": ("zanzibar_concrete", 3.86), "zanzibar_ground_concrete": ("poured", 5.22)},
-    "lockout": {"cliff_rock_snow": ("craggy", 26.67), "center_pad_exterior": ("poured", 7.62), "right_tower_exterior": ("poured", 7.11), "catwalks": ("poured", 8.89), "main_cell_exterior": ("poured", 10.32)},
+    "zanzibar": {
+        "zanzibar_ground_beach_deep",
+        "zanzibar_cliff",
+        "concrete_stained_a_dif",
+        "massive_concrete",
+        "zanzibar_ground_beach",
+        "zanzibar_ground_dirt",
+        "floor_base",
+        "zanzibar_ground_concrete",
+    },
+    "lockout": {
+        "cliff_rock_snow",
+        "center_pad_exterior",
+        "right_tower_exterior",
+        "catwalks",
+        "main_cell_exterior",
+    },
 }
 INSTANCE_SAMPLES = 24
 LIT_STATS = {"page": 0, "bucket": 0, "fallback": 0}   # instances lit from a lightmap page / from their geometry bucket's vertex colours / from their home cluster's mean
@@ -491,6 +502,220 @@ def apply_relief(img, mp, relief, side):
     return Image.fromarray(px.astype(np.uint8), "RGBA")
 
 
+# The bump shade layer: a detail base's Halo 2 bump map, lit once by its light direction and
+# drawn as the material's second detail layer (C = 2*C*D) at the bump's own repeat.
+SHADE_SIDE = {"zanzibar": 128, "lockout": 128}   # largest shade side per arena; 0 builds none
+# The bases that get a shade, per arena: ground and pier only; walls keep the detail map
+SHADE_BASES = {
+    "zanzibar": ("zanzibar_ground_beach", "zanzibar_ground_beach_deep",
+                 "zanzibar_ground_dirt", "concrete_stained_a_dif"),
+}
+SHADE_NEUTRAL = 127.5   # texel value of shade 1: 2 x 127.5 / 255 leaves the colour as it is
+SHADE_LOBES = 3         # Lanczos lobes of the wrap-around resize
+SHADE_BUILT = {}        # base tag name -> (side, "full" or "residual"), for the report
+
+
+def wrap_axis(a, n_out, axis):
+    """a resized to n_out samples along axis by a Lanczos filter that wraps past the edge, so a
+    repeating texture has no seam. A whole downsample ratio is a plain box (also wrap-safe)."""
+    a = np.moveaxis(np.asarray(a, np.float64), axis, 0)
+    n = a.shape[0]
+    if n == n_out:
+        return np.moveaxis(a, 0, axis)
+    if n % n_out == 0:
+        out = a.reshape((n_out, n // n_out) + a.shape[1:]).mean(1)
+        return np.moveaxis(out, 0, axis)
+    scale = n / n_out
+    width = max(scale, 1.0)
+    reach = int(np.ceil(SHADE_LOBES * width))
+    centre = (np.arange(n_out) + 0.5) * scale - 0.5
+    taps = np.floor(centre).astype(np.int64)[:, None] + np.arange(-reach, reach + 1)[None, :]
+    x = (taps - centre[:, None]) / width
+    w = np.sinc(x) * np.sinc(x / SHADE_LOBES) * (np.abs(x) < SHADE_LOBES)
+    w /= w.sum(1, keepdims=True)
+    out = np.einsum("ot,ot...->o...", w, a[taps % n])
+    return np.moveaxis(out, 0, axis)
+
+
+def wrap_resize(plane, size):
+    """A float plane (h x w [x c]) resized to size (w, h) with wrap_axis on both axes."""
+    return wrap_axis(wrap_axis(plane, size[1], 0), size[0], 1)
+
+
+def box_mips(plane):
+    """A square float plane and its 2:1 box mips down to 1 x 1, largest first."""
+    levels = [plane]
+    while levels[-1].shape[0] > 1:
+        p = levels[-1]
+        levels.append((p[0::2, 0::2] + p[1::2, 0::2] + p[0::2, 1::2] + p[1::2, 1::2]) / 4.0)
+    return levels
+
+
+SEAM_LINE = 2.0     # a wrap step over this many median steps is a drawn joint line: kept
+SEAM_SMOOTH = 4     # texels each side the wrap step is averaged over along the edge
+SEAM_REACH = 16     # the step is taken out over 1 / SEAM_REACH of the side each side of the edge
+SEAM_BAND = 4       # a crease is looked for within 1 / SEAM_BAND of the side of the edge
+SEAM_CREASE = 1.5   # band line means this many times the inside's spread are a crease
+SEAM_BROAD = 2      # texels each side a line mean is averaged over: narrow grooves stay
+
+
+def heal_axis(plane, axis):
+    """plane with no border across axis: the smooth part of the wrap step is faded out over a
+    few texels each side of the edge, then a broad crease beside the edge is evened out. An axis
+    with drawn joint lines is kept."""
+    a = np.moveaxis(np.asarray(plane, np.float64), axis, 1).copy()
+    n = a.shape[1]
+    jump = a[:, 0] - a[:, -1]
+    median_step = float(np.median(np.abs(np.diff(a, axis=1)).mean(0)))
+    if np.abs(jump).mean() > SEAM_LINE * median_step:
+        return plane
+    near = range(-SEAM_SMOOTH, SEAM_SMOOTH + 1)
+    smooth = sum(np.roll(jump, k) for k in near) / len(near)
+    reach = max(1, n // SEAM_REACH)
+    x = np.arange(n) + 0.5
+    fade = np.maximum(0.0, 1.0 - x / reach) - np.maximum(0.0, 1.0 - (n - x) / reach)
+    a -= 0.5 * smooth[:, None] * fade[None, :]
+    return np.moveaxis(even_crease(a), 1, axis)
+
+
+def edge_band(n):
+    """Per line across the edge: 1 at the wrap, falling to 0 at 1 / SEAM_BAND of the side."""
+    band = max(1, n // SEAM_BAND)
+    x = np.arange(n) + 0.5
+    return np.clip(1.0 - np.minimum(x, n - x) / band, 0.0, 1.0)
+
+
+def even_crease(a):
+    """a (lines along axis 1) with a broad dark or light band beside the wrap evened out. Left
+    as it is when the band's line means spread no more than the inside's."""
+    weight = edge_band(a.shape[1])
+    dev = a.mean(0) - a.mean()
+    band_rms = np.sqrt((dev[weight > 0] ** 2).mean())
+    inside_rms = np.sqrt((dev[weight == 0] ** 2).mean())
+    if band_rms <= SEAM_CREASE * inside_rms:
+        return a
+    near = range(-SEAM_BROAD, SEAM_BROAD + 1)
+    broad = sum(np.roll(dev, k) for k in near) / len(near)
+    out = a - (broad * weight)[None, :]
+    return out + (a.mean() - out.mean())
+
+
+def heal_seams(plane):
+    """heal_axis across both axes."""
+    return heal_axis(heal_axis(plane, 1), 0)
+
+
+def pow2_floor(n):
+    """The largest power of two not above n (n >= 1)."""
+    return 1 << (int(n).bit_length() - 1)
+
+
+def shade_specs(mp, shaders, light, bases):
+    """base bitmap -> (bump, (su, sv) of the bump over the base, shift (u, v) in repeats, light
+    in the bump's texture space) for the bases named in bases. A base whose shaders draw
+    different bumps, or none, is left out. A shader with no lit triangle adds the mean light."""
+    total = sum((v for v, _a in light.values()), np.zeros(3))
+    if not np.linalg.norm(total):
+        return {}
+    mean = total / np.linalg.norm(total)
+    keys, sums = {}, {}
+    for i, sh in enumerate(shaders):
+        if not sh:
+            continue
+        r = roles.role(mp, sh)
+        if not r["base"] or r["base"].split(BS)[-1] not in bases or r["kind"] != cbm_opaque():
+            continue
+        bm = roles.bump_map(mp, sh)
+        su, sv, ou, ov = r["base_uv"][:4]
+        if bm is None or bm[0] >= len(r["bitmaps"]) or not su or not sv:
+            keys.setdefault(r["base"], set()).add(None)
+            continue
+        ratio = (bm[1][0] / su, bm[1][1] / sv)
+        shift = (bm[1][2] - ratio[0] * ou, bm[1][3] - ratio[1] * ov)
+        key = (r["bitmaps"][bm[0]], tuple(round(x, 6) for x in ratio + shift))
+        keys.setdefault(r["base"], set()).add(key)
+        sums[r["base"]] = sums.get(r["base"], np.zeros(3)) + (light[i][0] if i in light else mean)
+    out = {}
+    for base, ks in keys.items():
+        if len(ks) != 1 or None in ks or not np.linalg.norm(sums[base]):
+            continue
+        bump, nums = next(iter(ks))
+        ratio, shift = nums[:2], nums[2:]
+        lit = sums[base] * np.array([np.sign(ratio[0]), np.sign(ratio[1]), 1.0])
+        out[base] = (bump, ratio, shift, lit)
+    return out
+
+
+def bump_plane(mp, bump, side):
+    """The bump's unit normals at side x side (one repeat, wrap-aware), or None."""
+    try:
+        idx = mp.p8_bump_indices(bump, 0)
+    except h2o.h2map.H2Error:
+        return None
+    nb = h2o.h2map.p8_bump_normals(idx).astype(np.float64)
+    nb[idx == h2o.h2map.P8_CUT] = (0.0, 0.0, 1.0)
+    nb = wrap_resize(nb, (side, side))
+    return nb / np.maximum(np.linalg.norm(nb, axis=-1, keepdims=True), EPS_TEXEL)
+
+
+def shade_of(normals, light):
+    """relief_shade of a whole plane (every texel seen)."""
+    return relief_shade(normals, np.ones(normals.shape[:2]), light)
+
+
+def residual_shade(normals, light, per_repeat):
+    """The shade the base's baked relief cannot hold: the full shade over the shade the base
+    shows at per_repeat (w, h) texels a repeat, scaled to mean 1."""
+    side = normals.shape[0]
+    coarse = wrap_resize(normals, per_repeat)
+    coarse /= np.maximum(np.linalg.norm(coarse, axis=-1, keepdims=True), EPS_TEXEL)
+    low = wrap_resize(shade_of(coarse, light), (side, side))
+    shade = np.clip(shade_of(normals, light) / np.maximum(low, EPS_TEXEL), 0.0, RELIEF_MAX)
+    return shade / max(float(shade.mean()), EPS_TEXEL)
+
+
+def shade_texture(levels):
+    """Float shade mips (largest first) -> (w, h, side, fmt, flags, mips, blob): grey RGB565, VQ,
+    twiddled. The blob stores the smallest mip first, so its first bytes are the same texture
+    one size down."""
+    px = []
+    for plane in levels:
+        grey = np.clip(np.rint(plane * SHADE_NEUTRAL), 0, 255).astype(np.uint8)
+        rgba = np.dstack([grey, grey, grey, np.full_like(grey, 255)])
+        px.append(cbm.pack_pixels_rounded(rgba, cbm.FMT_565))
+    side = levels[0].shape[0]
+    blob = cbm.vq_encode(px, cbm.FMT_565, None, cbm.VQ_KMEANS_ITERS)
+    flags = cbm.F_TWIDDLE | cbm.F_MIPS | cbm.F_VQ
+    return side, side, side, cbm.FMT_565, flags, len(levels), blob
+
+
+def shade_entry(mp, spec, cap, base_relief=None, base_side=0):
+    """(shade_texture entry, "full" or "residual") of one base, or None. base_relief: the base's
+    own relief from reliefs() when it was baked at base_side; the layer then adds only what is
+    finer."""
+    bump, _ratio, shift, light = spec
+    try:
+        h, w = mp.p8_bump_indices(bump, 0).shape
+    except h2o.h2map.H2Error:
+        return None
+    side = min(cap, pow2_floor(min(w, h)))
+    if side < 32:
+        return None
+    normals = bump_plane(mp, bump, side)
+    roll = [-int(round((s % 1.0) * side)) for s in shift]
+    normals = np.roll(normals, (roll[1], roll[0]), (0, 1))
+    if base_relief is None:
+        shade = shade_of(normals, light)
+        kind = "full"
+    else:
+        tiles = base_relief[2]
+        per_repeat = tuple(max(1, int(round(base_side / t))) for t in tiles)
+        shade = residual_shade(normals, light, per_repeat)
+        kind = "residual"
+    shade = heal_seams(shade)
+    return shade_texture(box_mips(shade)), kind
+
+
 def texture_entry(mp, name, kind, limit, alpha=None, premultiply=False, relief=None):
     """One Halo 2 bitmap as a bitmaps.pak entry (convert_bitmaps.py's own encoder: square side <= limit, mips, VQ from 32 x 32 up, colour format by alpha).
     alpha: an alpha-test base's cut-out bump (h2_shader_roles alpha), used only when the base's own alpha is solid (#163).
@@ -537,11 +762,53 @@ def texture_entry(mp, name, kind, limit, alpha=None, premultiply=False, relief=N
 
 
 def detail_rows(details, key):
-    """The two detail layers of one material key (base tag or -1, kind, two_sided): #101 H2_DETAIL on an opaque base, else none."""
+    """The two detail layers of one material key (base tag or -1, kind, two_sided): its
+    H2_DETAIL map on an opaque base and its bump shade layer, else none."""
     d = details.get(key[0]) if key[1] == 0 else None
     if not d:
         return (cb.DETAIL_NONE, cb.DETAIL_NONE)
-    return ((d[0], d[1], d[1], cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY), cb.DETAIL_NONE)
+    tag, su, sv, shade = d
+    layer = (tag, su, sv, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY)
+    if shade is None:
+        return (layer, cb.DETAIL_NONE)
+    stag, ssu, ssv = shade
+    second = (stag, ssu, ssv, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY)
+    return (layer, second)
+
+
+BLEND_SUFFIX = "_blend"   # a detail template whose base alpha mixes two detail maps
+BLEND_ALPHA = 0.5         # base alpha above this shows the second detail map
+BLEND_SHARE = 0.5         # the second map is drawn when it covers more than this share
+
+
+def blend_detail(mp, r, maps, first):
+    """Index of the detail map that covers most of the base in a blend template: alpha 0 shows
+    the first detail map, alpha 1 the next mapped bitmap."""
+    second = [k for k in sorted(maps) if first < k < len(r["bitmaps"])]
+    if not second:
+        return first
+    alpha = np.asarray(mp.bitmap(r["base"]).convert("RGBA"))[..., 3] / 255.0
+    share = float((alpha > BLEND_ALPHA).mean())
+    if share > BLEND_SHARE:
+        return second[0]
+    return first
+
+
+def detail_of(mp, shader, r):
+    """(detail bitmap, scale u, scale v) of the shader's detail map, or None. The scale is the
+    detail's over the base's, as the vertex coordinates already carry the base's."""
+    names = r["bitmaps"]
+    maps = roles.map_transforms(mp, shader)
+    found = [k for k, (kind, _row) in sorted(maps.items()) if kind == roles.MAP_DETAIL]
+    found = [k for k in found if k < len(names)]
+    base_su, base_sv = r["base_uv"][:2]
+    if not found or not base_su or not base_sv:
+        return None
+    k = found[0]
+    if r["template"].endswith(BLEND_SUFFIX):
+        k = blend_detail(mp, r, maps, k)
+    detail_su, detail_sv = maps[k][1][:2]
+    return names[k], detail_su / base_su, detail_sv / base_sv
 
 
 def cbm_opaque():
@@ -598,16 +865,44 @@ def doubled_materials(b, candidates):
     return {m for m, n in count.items() if twins[m] >= DOUBLED_SHARE * n}
 
 
-def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None, relief=None):
-    """#101: details (when given) gets base tag id -> (detail tag id, scale) of H2_DETAIL. #602: uvx (when given) gets h2 material -> its base map's uv
-    transform (scale u, scale v, offset u, offset v; h2_shader_roles.uv_transforms)
-    where it is not the identity.
+def shade_layer(mp, base, shade, relief, base_side, tags, entries, tag_base):
+    """(tag, scale u, scale v) of a detail base's bump shade layer, its texture entry added
+    once; None when the base has none. shade: (shade_specs(), largest side) or None."""
+    specs, cap = shade if shade else ({}, 0)
+    spec = specs.get(base)
+    if spec is None or not cap:
+        return None
+    key = ("shade", base)
+    if key not in tags:
+        baked = base.split(BS)[-1] in RELIEF_BAKED
+        own = (relief or {}).get(base) if baked else None
+        made = shade_entry(mp, spec, cap, own, base_side)
+        e = made[0] if made else None
+        if e:
+            SHADE_BUILT[base] = (e[2], made[1])
+        tags[key] = None if e is None else tag_base + len(entries)
+        if e:
+            entries.append((tags[key],) + e)
+    if tags[key] is None:
+        return None
+    return tags[key], spec[1][0], spec[1][1]
+
+
+def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None, relief=None,
+                   shade=None):
+    """details (when given) gets base tag id -> (detail tag id, scale u, scale v, shade layer)
+    of H2_DETAIL (detail_of; shade layer from shade_layer, or None). uvx (when given) gets
+    h2 material -> its base map's uv transform (scale u, scale v, offset u, offset v;
+    h2_shader_roles.uv_transforms) where it is not the identity.
     relief (when given): reliefs(), base bitmap -> its relief for texture_entry.
+    shade (when given): (shade_specs(), largest side) for the bump shade layer.
     A two-sided material whose faces are stored back to back (doubled_materials) draws one-sided."""
     details = {} if details is None else details
     uvx = {} if uvx is None else uvx
     """h2 material index -> (base tag id or NONE, kind, two_sided role), the texture entries and the per-material report. A bitmap shared by shaders is encoded once."""
     tags, entries, rows, table = {}, [], {}, {}
+    base_sides = {}
+    shaded = []   # (base tag, base, base side) of each detail base, for its shade layer
     short = b.name.split(BS)[-1]
     hires, detail = H2_HIRES.get(short, set()), H2_DETAIL.get(short, {})
     for i, sh in enumerate(b.shaders if shaders is None else shaders):
@@ -623,23 +918,29 @@ def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None,
                 tags[r["base"]] = None if e is None else tag_base + len(entries)
                 if e:
                     entries.append((tags[r["base"]],) + e)
+                    base_sides[r["base"]] = e[2]
             tag = tags[r["base"]] if tags[r["base"]] is not None else NONE
-            want = detail.get(leaf) if r["kind"] == 0 and tag != NONE else None
-            if want and tag not in details:
-                n = next((x for x in r["bitmaps"] if x.split(BS)[-1] == want[0]), None)
-                if n and n not in tags:
+            want = leaf in detail and r["kind"] == 0 and tag != NONE and tag not in details
+            found = detail_of(mp, sh, r) if want else None
+            if found:
+                n = found[0]
+                if n not in tags:
                     e = texture_entry(mp, n, 0, cbm.LIMIT["detail"])
                     tags[n] = None if e is None else tag_base + len(entries)
                     if e:
                         entries.append((tags[n],) + e)
-                if n and tags[n] is not None:
-                    details[tag] = (tags[n], want[1])
+                if tags[n] is not None:
+                    details[tag] = (tags[n], found[1], found[2], None)
+                    shaded.append((tag, r["base"], base_sides.get(r["base"], 0)))
         two_sided = r["two_sided"] and i not in DOUBLED
         table[i] = (tag, r["kind"], two_sided)
         if tag != NONE and tuple(r.get("base_uv", roles.IDENTITY_UV)) != roles.IDENTITY_UV:
             uvx[i] = tuple(r["base_uv"])
         rows[i] = dict(h2_material=i, shader=sh, template=r["template"], base=r["base"], tag=None if tag == NONE else tag, kind=r["kind"], guessed=r["guessed"],
                        base_uv=uvx.get(i))
+    for tag, base, side in shaded:   # after every other texture: their tag ids do not move
+        layer = shade_layer(mp, base, shade, relief, side, tags, entries, tag_base)
+        details[tag] = details[tag][:3] + (layer,)
     return table, entries, rows
 
 
@@ -707,6 +1008,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
     FALLBACK.clear()
     RELIEF_BAKED.clear()
     RELIEF_SHARED.clear()
+    SHADE_BUILT.clear()
     DOUBLED.clear()
     LIT_STATS.update(page=0, bucket=0, fallback=0)
     REPORT_OBJECTS.update(placed={}, triangles=0, no_model=[], unreadable=[], skipped_weapons=0, prop_cut={})
@@ -721,9 +1023,13 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
     if textures:
         details = {}
         DOUBLED.update(doubled_materials(b, solid_two_sided(mp, shaders)))
-        relief = reliefs(mp, shaders, light_dirs(b))
+        light = light_dirs(b)
+        relief = reliefs(mp, shaders, light)
+        short = b.name.split(BS)[-1]
+        specs = shade_specs(mp, shaders, light, SHADE_BASES.get(short, ()))
+        shade = (specs, SHADE_SIDE.get(short, 0))
         mtable, tex_entries, mrows = material_table(b, mp, limit, tag_base, shaders, details,
-                                                    uvx, relief)
+                                                    uvx, relief, shade)
     else:
         mtable, tex_entries, mrows = {i: (NONE, 0, False) for i in range(len(shaders))}, [], {}
         details = {}
@@ -846,6 +1152,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
                 instance_homes={s[1]: s[0] for s in srcs if s[1].startswith("instance")},
                 uv_transforms=dict(materials=len(uvx), split_vertices=int(uv_split)),
                 relief=dict(baked=sorted(RELIEF_BAKED), shared_plain=sorted(RELIEF_SHARED)),
+                shade={k: list(v) for k, v in sorted(SHADE_BUILT.items())},
                 one_sided_doubled=sorted({shaders[m].split(BS)[-1] for m in DOUBLED}),
                 convert_version=CONVERT_VERSION)
     if cut_report is not None:

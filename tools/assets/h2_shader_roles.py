@@ -94,6 +94,13 @@ IDENTITY_UV = (1.0, 1.0, 0.0, 0.0)
 MAP_BASE = 0
 MAP_DETAIL = 1
 MAP_BUMP = 2
+MAP_TYPE_MASK = 0xF
+# Postprocess implementation ranges and vertex remaps.
+RANGE_START_MASK = 0x1FF
+RANGE_COUNT_SHIFT = 9
+REMAP_KIND_MASK = 0xF0
+REMAP_TRANSFORM = 0xB0
+REGISTERS_PER_STAGE = 4
 
 
 def map_transforms(mp, shader: str) -> dict:
@@ -112,12 +119,11 @@ def map_transforms(mp, shader: str) -> dict:
     Field order: XboxChaos Assembly Plugins/Halo2/shad.xml and stem.xml.
 
     CONFIRMED on the 17 hosted arenas: each bitmap gets one transform over every implementation,
-    the type's low nibble is the map (0 base, 1 detail, 2 bump or a blend template's second
-    detail map), and the nibble 0 bitmap is the role's base wherever the role does not pick an
-    illumination map. The row as
-    (scale, scale, offset, offset) is LIKELY: the scales read right on the bump / base / detail
-    pairs; the offsets seen are 0 or whole tiles, kept modulo 1. Bitmaps with no transform are
-    left out (identity).
+    the type's low nibble is the map (0 base, 1 detail, 2 bump, or a second detail map on some
+    detail and blend templates), and the nibble 0 bitmap is the role's base wherever the role
+    does not pick an illumination map. The row as (scale, scale, offset, offset) is LIKELY: the
+    scales read right on the bump / base / detail pairs; the offsets seen are 0 or whole tiles,
+    kept modulo 1. Bitmaps with no transform are left out (identity).
     """
     m = mp.m
     o = mp.tag_offset("shad", shader)
@@ -138,23 +144,24 @@ def map_transforms(mp, shader: str) -> dict:
     out = {}
     for k in range(tin):
         t_bm, _t_pc, t_vc = struct.unpack_from("<3H", m, tio + 6 * k)
-        bs = t_bm & 0x1FF
-        bc = t_bm >> 9
-        vs = t_vc & 0x1FF
-        vc = t_vc >> 9
+        bs = t_bm & RANGE_START_MASK
+        bc = t_bm >> RANGE_COUNT_SHIFT
+        vs = t_vc & RANGE_START_MASK
+        vc = t_vc >> RANGE_COUNT_SHIFT
         stage = {remap[bs + j][0]: remap[bs + j][3] for j in range(bc) if bs + j < rn}
         for j in range(vc):
             if vs + j >= rn:
                 continue
             typ, reg, _z, src = remap[vs + j]
-            if (typ & 0xF0 == 0xB0
+            if (typ & REMAP_KIND_MASK == REMAP_TRANSFORM
                     and reg >= 1
-                    and (reg - 1) % 4 == 0
+                    and (reg - 1) % REGISTERS_PER_STAGE == 0
                     and src < len(rows)
-                    and (reg - 1) // 4 in stage):
+                    and (reg - 1) // REGISTERS_PER_STAGE in stage):
                 su, sv, ou, ov = (float(x) for x in rows[src])
                 transform = (su, sv, ou % 1.0, ov % 1.0)   # a whole-tile offset draws as none
-                out.setdefault(stage[(reg - 1) // 4], (typ & 0xF, transform))
+                which = stage[(reg - 1) // REGISTERS_PER_STAGE]
+                out.setdefault(which, (typ & MAP_TYPE_MASK, transform))
     return out
 
 
@@ -164,7 +171,10 @@ def uv_transforms(mp, shader: str) -> dict:
 
 
 def bump_map(mp, shader: str):
-    """(bitmap index, uv transform) of the shader's bump map, or None."""
+    """(bitmap index, uv transform) of the shader's bump map, or None.
+
+    The lowest-index type 2 map: the true bump only on the bump templates.
+    """
     items = map_transforms(mp, shader).items()
     bumps = [(i, row) for i, (kind, row) in items if kind == MAP_BUMP]
     return min(bumps) if bumps else None
