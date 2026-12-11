@@ -237,7 +237,7 @@
  {
   "file": "src/hud_game.c",
   "rule": "divide by cast",
-  "count": 7
+  "count": 3
  },
  {
   "file": "src/hud_game.c",
