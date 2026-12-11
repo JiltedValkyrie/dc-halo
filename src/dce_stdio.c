@@ -66,4 +66,15 @@ int fprintf(FILE *stream, const char *fmt, ...) {
     va_end(ap);
     return n;
 }
+
+#if defined(__sh__)
+#include <time.h>
+
+/* Local time is UTC: nothing sets a time zone (no TZ), so newlib's localtime_r gives the same
+   result. This one takes its place at link time (the VMU file stamp is its only caller), and
+   newlib's time zone code and the scanner it uses are never linked. */
+struct tm *localtime_r(const time_t *when, struct tm *out) {
+    return gmtime_r(when, out);
+}
+#endif
 #endif
