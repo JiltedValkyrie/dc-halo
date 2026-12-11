@@ -152,7 +152,7 @@ int main(void) {
     tap(&m, INPUT_RIGHT); CHECK(m.mp_type == 0);
     /* MAP starts on BLOOD GULCH and wraps over the match maps */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_MAP);
-    for (int k = 0; k < MAP_MP_COUNT; k++) tap(&m, INPUT_RIGHT);
+    for (int k = 0; k < MAP_MP_RETAIL_COUNT; k++) tap(&m, INPUT_RIGHT);   /* no /cd here: the Map Pack rows are not installed and are stepped over */
     CHECK(m.mp_map == MAP_MP_DEFAULT);
     tap(&m, INPUT_LEFT); CHECK(m.mp_map == MAP_MP_DEFAULT - 1);
     /* PC CROSSPLAY (LOCAL (LAN)'s bit, mirrored here), then BOTS: 0..6 on a network match (#532: a place stays free), wrapping */

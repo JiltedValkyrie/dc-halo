@@ -44,11 +44,11 @@ uint32_t mp_data_build(void) {
     return net_version_build(halo_version_long(), (DCE_OPENCE ? 1u : 0u) | (DCE_OPENCE_WORLD_PROBE ? 2u : 0u));   /* a PC-admission image never meets a plain one */
 }
 uint32_t mp_data_map_crc(int map) {
-    const map_mp_t *m = map >= 0 ? map_mp(MAP_MP_FIRST + (unsigned)map) : NULL;
+    const map_mp_t *m = map >= 0 && map_mp_installed(map) ? map_mp(MAP_MP_FIRST + (unsigned)map) : NULL;   /* #589: a Map Pack map this disc lacks has no value: never equal to a host's */
     return m ? net_version_map(mp_data_build(), (unsigned)map, m->folder) : 0u;
 }
 int mp_data_begin(int map) {
-    if (request_active || data_native_busy() || map < -1 || map >= MP_DATA_NET_MAPS) return -1;
+    if (request_active || data_native_busy() || map < -1 || (map >= 0 && (!mp_data_net_row((unsigned)map) || !map_mp_installed(map)))) return -1;
     request_map = map; request_active = 1;
     return 0;
 }

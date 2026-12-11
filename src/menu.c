@@ -857,11 +857,11 @@ int menu_mp_map_shared(int map) {
     return mm && !strcmp(mm->folder, mm->info.id);
 }
 
-/* MAP LEFT / RIGHT: the next map, wrapping; with PC CROSSPLAY on, the next one a PC has too (UI-13; a CE map is always there) */
+/* MAP LEFT / RIGHT: the next map, wrapping; with PC CROSSPLAY on, the next one a PC has too (UI-13; a CE map is always there); a Map Pack map only when this disc has it (#589) */
 static void mp_map_step(menu_t *m, int r) {
     for (int i = 0; i < MAP_MP_COUNT; i++) {
         m->mp_map = (m->mp_map + r + MAP_MP_COUNT) % MAP_MP_COUNT;
-        if ((!menu_mp_crossplay(m) || menu_mp_map_shared(m->mp_map)) && mp_type_on_map(m->mp_type, m->mp_map)) return;
+        if (map_mp_installed(m->mp_map) && (!menu_mp_crossplay(m) || menu_mp_map_shared(m->mp_map)) && mp_type_on_map(m->mp_type, m->mp_map)) return;
     }
 }
 
@@ -2674,6 +2674,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (id == MAIN_MULTIPLAYER) {   /* MULTIPLAYER (F15, DEPARTURE: offline, bots): its setup page, then main.c runs level_multiplayer; not over a campaign in progress (hidden there, main_hidden) */
             if (m->campaign_active) return MENU_SILENT;
+            map_mp_scan();   /* #589: which Map Pack maps this disc carries (9 stats, here only) */
+            if (!map_mp_installed(m->mp_map)) m->mp_map = MAP_MP_DEFAULT;
             m->page = PAGE_MP_HUB;   /* UI-13: the row left last time (FIND MATCH the first) */
             return MENU_ACCEPT;
         }

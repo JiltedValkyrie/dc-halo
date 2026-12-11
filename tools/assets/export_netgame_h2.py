@@ -292,7 +292,8 @@ def type_mask(flags):
     return mask
 
 
-H2_MAPS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension")   # mp_maps rows 13 .. (src/map.c: the Halo 2 maps follow the CE ones; #541 adds the rows after Zanzibar)
+H2_RETAIL_MAPS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension")   # mp_maps rows 13 .. (src/map.c: the Halo 2 maps follow the CE ones; #541 adds the rows after Zanzibar); the lifts header covers these
+H2_MAPS = H2_RETAIL_MAPS + ("dune", "warlock", "deltatap", "gemini", "elongation", "containment", "triplicate", "turf", "backwash")   # then the Map Pack rows 21-29 (#589, mp_maps.MP_H2_PACK order): the types header has every row
 
 
 def types_header(masks):
@@ -418,8 +419,8 @@ def lifts_header(per_map):
             f = lambda v: ", ".join(f"{float(x):.4f}f" for x in v)   # noqa: E731
             rows.append(f"    {{ {kind}, {{ {f(a)} }}, {{ {f(b)} }}, {{ {f([x for r in axes for x in r])} }}, {{ {f(half)} }}, {{ {f(d)} }}, {{ {f(acc)} }} }},")
     first.append(len(rows))
-    return ("/* GENERATED: python tools/assets/export_netgame_h2.py --lifts src/mp_h2_lifts.h. #77 the Halo 2 gravity lifts (DEPARTURE: Havok phantoms, no CE source) of rows 13-" + str(12 + len(H2_MAPS)) + " = "
-            f"{', '.join(H2_MAPS)}: shape (0 box, 1 pill), a, b, box axes, half sizes / radius, push direction, center / axis / direction acc and max (wu/s^2, wu/s). "
+    return ("/* GENERATED: python tools/assets/export_netgame_h2.py --lifts src/mp_h2_lifts.h. #77 the Halo 2 gravity lifts (DEPARTURE: Havok phantoms, no CE source) of rows 13-" + str(12 + len(H2_RETAIL_MAPS)) + " = "
+            f"{', '.join(H2_RETAIL_MAPS)}: shape (0 box, 1 pill), a, b, box axes, half sizes / radius, push direction, center / axis / direction acc and max (wu/s^2, wu/s). "
             "tests/test_mp_lift.py checks it against the maps. */\n"
             "#ifndef MP_H2_LIFTS_H\n#define MP_H2_LIFTS_H\n#include \"mp_lift.h\"\n"
             f"#define MP_H2_LIFT_COUNT {len(rows)}\n"
@@ -430,7 +431,7 @@ def lifts_header(per_map):
 def map_lifts():
     import h2map
     out = []
-    for name in H2_MAPS:
+    for name in H2_RETAIL_MAPS:   # a Map Pack map's lifts ride in its own mpgame file (#589), not in this always-resident table
         with h2map.H2Map(h2map.require_maps(name + ".map")[name + ".map"]) as m:
             out.append(lift_rows(m))
     return out

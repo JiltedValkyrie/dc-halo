@@ -45,7 +45,7 @@ typedef struct {
 /* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap, 4 host's new map in the room. */
 /* map 13+ (Halo 2): what the map's rows can run, as mp_types.h mp_type_on_map (this header stays free of the engine) */
 static inline int mp_lobby_rules_valid(const net_match_t *m) {
-    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && m->map < MP_DATA_NET_MAPS && (m->map < MP_H2_FIRST_MAP || m->map >= MP_H2_FIRST_MAP + MP_H2_MAP_COUNT || (m->gametype < 8u && (mp_h2_types[m->map - MP_H2_FIRST_MAP] >> m->gametype & 1u))) && net_game_valid(m->gametype, m->score);
+    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && mp_data_net_row(m->map) && (m->map < MP_H2_FIRST_MAP || m->map >= MP_H2_FIRST_MAP + MP_H2_MAP_COUNT || (m->gametype < 8u && (mp_h2_types[m->map - MP_H2_FIRST_MAP] >> m->gametype & 1u))) && net_game_valid(m->gametype, m->score);
 }
 static inline void mp_lobby_games_reset(mp_lobby_t *l) {
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) { net_pregame_reset(&l->game[i]); l->roster_sent[i] = 0; l->roster_ms[i] = 0; }

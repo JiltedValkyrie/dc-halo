@@ -92,6 +92,9 @@ class ConnectValues(unittest.TestCase):
         rows = re.findall(r"^map (\d+) (\S+) ([0-9a-f]{8})$", run.stdout, re.M)
         self.assertGreaterEqual(len(rows), 13)
         for index, folder, value in rows:
+            if 21 <= int(index) < 30:   # a Map Pack row: no /cd here, so not installed, and its value is 0 (the guest leaves with NET_R_MAP)
+                self.assertEqual(int(value, 16), 0, folder)
+                continue
             self.assertEqual(int(value, 16), net_version.map_value(build, int(index), folder), folder)
         self.assertEqual(len(MP_MAPS), 13)
         for index, folder in enumerate(MP_MAPS):   # the table's order is the wire's map index

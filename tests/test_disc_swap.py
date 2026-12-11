@@ -91,9 +91,9 @@ class Wiring(unittest.TestCase):
         import build_map
         import mp_maps
         runtime = {m: int(d) for m, d in re.findall(r'\{\s*"([a-z0-9_]+)",\s*"[^"]*",\s*(\d+),', self.text("src/map.c"))}
-        mp = {m: d for m, d in runtime.items() if m in mp_maps.MP_MAPS or m in mp_maps.MP_H2_HOSTED}   # map.c MP rows (MP ELF only, F15 S7a): disc 3
+        mp = {m: d for m, d in runtime.items() if m in mp_maps.MP_MAPS or m in mp_maps.MP_H2_ALL}   # map.c MP rows (MP ELF only, F15 S7a): disc 3, the Map Pack rows too (#589)
         self.assertEqual({m: d for m, d in runtime.items() if m not in mp}, build_map.MAPS)
-        self.assertEqual(mp, {**mp_maps.MP_MAPS, **{h2: mp_maps.DISC_MP for h2 in mp_maps.MP_H2_HOSTED}})
+        self.assertEqual(mp, {**mp_maps.MP_MAPS, **{h2: mp_maps.DISC_MP for h2 in mp_maps.MP_H2_ALL}})
 
     def test_every_start_passes_the_prompt(self):
         level = self.text("src/level.c")

@@ -29,6 +29,8 @@ static const map_info_t maps[MAP_COUNT] = {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D; the campaign never includes map_mp.h (its default lives in gameplay.h) */
 #define MAP_MP 1
 #include "map_mp.h"
+#include <stdint.h>
+#include <sys/stat.h>
 /* The match maps (map_mp.h MAP_MP_FIRST): disc 3, one BSP each, in tools/assets/mp_maps.py order (MP_MAPS, then MP_H2_HOSTED). Row i of the CE maps is the
  * Xbox map list index i and its title that list's name (OpenCE port/assets/menus/ce/strings.xml main_menu/mp_map_list :247-259; the scenario name -> index
  * map: interface/ui_widget_game_data_input_functions.c:2431-2493). Rows 13-15: the Halo 2 maps (DEPARTURE, F15.n). */
@@ -54,7 +56,31 @@ static const map_mp_t mp_maps[MAP_MP_COUNT] = {
     { { "colossus", "COLOSSUS", 3, 0, 1, { "colossus" } }, "hangemhigh", "mpgame_colossus.bin", "mpnav_colossus.bin", NULL },
     { { "burial_mounds", "BURIAL MOUNDS", 3, 0, 1, { "burial_mounds" } }, "bloodgulch", "mpgame_burial_mounds.bin", "mpnav_burial_mounds.bin", "vehicles_burial_mounds.bin" },   /* #541: hosted in bloodgulch (vehicles.bin, vehicle audio) */
     { { "ascension", "ASCENSION", 3, 0, 1, { "ascension" } }, "hangemhigh", "mpgame_ascension.bin", "mpnav_ascension.bin", NULL },   /* #541: Halo 2 arena in the host's bsp/ */
+    /* #589: the Map Pack maps (mp_maps.py MP_H2_PACK order), fixed rows whether or not this disc carries them (a row number names the same map on every console) */
+    { { "dune", "RELIC", 3, 0, 1, { "dune" } }, "bloodgulch", "mpgame_dune.bin", "mpnav_dune.bin", "vehicles_dune.bin" },
+    { { "warlock", "WARLOCK", 3, 0, 1, { "warlock" } }, "hangemhigh", "mpgame_warlock.bin", "mpnav_warlock.bin", NULL },
+    { { "deltatap", "SANCTUARY", 3, 0, 1, { "deltatap" } }, "hangemhigh", "mpgame_deltatap.bin", "mpnav_deltatap.bin", NULL },
+    { { "gemini", "GEMINI", 3, 0, 1, { "gemini" } }, "hangemhigh", "mpgame_gemini.bin", "mpnav_gemini.bin", NULL },
+    { { "elongation", "ELONGATION", 3, 0, 1, { "elongation" } }, "hangemhigh", "mpgame_elongation.bin", "mpnav_elongation.bin", NULL },
+    { { "containment", "CONTAINMENT", 3, 0, 1, { "containment" } }, "bloodgulch", "mpgame_containment.bin", "mpnav_containment.bin", "vehicles_containment.bin" },
+    { { "triplicate", "TERMINAL", 3, 0, 1, { "triplicate" } }, "bloodgulch", "mpgame_triplicate.bin", "mpnav_triplicate.bin", "vehicles_triplicate.bin" },
+    { { "turf", "TURF", 3, 0, 1, { "turf" } }, "bloodgulch", "mpgame_turf.bin", "mpnav_turf.bin", "vehicles_turf.bin" },
+    { { "backwash", "BACKWASH", 3, 0, 1, { "backwash" } }, "hangemhigh", "mpgame_backwash.bin", "mpnav_backwash.bin", NULL },
 };
+_Static_assert(MAP_MP_COUNT - MAP_MP_RETAIL_COUNT == 9 && MAP_MP_RETAIL_COUNT == 21, "mp_data.h MP_DATA_PACK_FIRST / _COUNT and menu.h MENU_MP_PACK_* name these rows");
+static uint32_t mp_pack_mask;   /* bit i - MAP_MP_RETAIL_COUNT: that Map Pack row's netgame file is on the disc (map_mp_scan) */
+int map_mp_installed(int i) { return i >= 0 && i < MAP_MP_COUNT && (i < MAP_MP_RETAIL_COUNT || (mp_pack_mask >> (i - MAP_MP_RETAIL_COUNT) & 1u)); }
+void map_mp_scan(void) {
+    uint32_t mask = 0;
+    for (int i = MAP_MP_RETAIL_COUNT; i < MAP_MP_COUNT; i++) {
+        char path[48];
+        struct stat st;
+        snprintf(path, sizeof(path), "/cd/%s/%s", mp_maps[i].folder, mp_maps[i].netgame);
+        if (stat(path, &st) == 0) mask |= 1u << (i - MAP_MP_RETAIL_COUNT);
+    }
+    if (mask != mp_pack_mask) printf("MAP PACK: %d of %d Map Pack maps on this disc (mask 0x%03X)\n", __builtin_popcount(mask), MAP_MP_COUNT - MAP_MP_RETAIL_COUNT, (unsigned)mask);   /* once per change */
+    mp_pack_mask = mask;
+}
 #define MAP_ROOT_BYTES 24   /* "/cd/boardingaction" + NUL = 19 (the campaign ELF: 16, unchanged) */
 _Static_assert(sizeof("/cd/boardingaction") <= MAP_ROOT_BYTES, "map.c root holds every MP folder");
 const map_mp_t *map_mp(unsigned map) { return map >= MAP_MP_FIRST && map < MAP_ALL_COUNT ? &mp_maps[map - MAP_MP_FIRST] : NULL; }

@@ -2832,7 +2832,8 @@ static void page_mp(page_t *p, const menu_t *m) {
         "A four-way arena with crates and vent lifts.",
         "A symmetrical arena with a power lift.",
         "A floodlit arena with two recharge stations.",
-        "Platforms and walkways around a rocky pillar."
+        "Platforms and walkways around a rocky pillar.",
+        "", "", "", "", "", "", "", "", ""   /* #589 Map Pack rows: no note until its text is sourced (OPEN) */
     };
     const char *const *const types = mp_type_names;
     const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
@@ -2842,7 +2843,12 @@ static void page_mp(page_t *p, const menu_t *m) {
     const int bots = locked ? 0 : m->mp_bots >= off && m->mp_bots <= MENU_MP_BOTS_MAX ? (m->mp_bots > bots_max ? bots_max : m->mp_bots) : off ? 3 : 0, team = m->mp_team & 1;   /* OFFLINE (BOTS): 1..7 */   /* the saved count is kept; locked shows 0 */
     const int score_n = menu_mp_score_count(type), score = m->mp_score >= 0 && m->mp_score < score_n ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;
     const char *map_names[MAP_MP_COUNT];
-    for (int i = 0; i < MAP_MP_COUNT; i++) { const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + i)); map_names[i] = mi ? mi->title : "?"; }
+    int map_n = 0, map_at = 0;   /* the maps on this disc only (#589: a Map Pack map this disc lacks has no row), and where the chosen one sits */
+    for (int i = 0; i < MAP_MP_COUNT; i++) {
+        if (!map_mp_installed(i)) continue;
+        if (i == map) map_at = map_n;
+        const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + i)); map_names[map_n++] = mi ? mi->title : "?";
+    }
     char score_names[16][8];
     const char *scores[16];
     for (int i = 0; i < score_n && i < 16; i++) { lang_snprintf(score_names[i], sizeof(score_names[i]), "%d", mp_type_score_value(type, i)); scores[i] = score_names[i]; }
@@ -2851,7 +2857,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     for (int t = 0; t < MENU_MP_TYPES; t++) if (mp_type_offered(t)) { if (t == type) offered_at = offered_n; offered_names[offered_n++] = types[t]; }
     char type_value[24], map_value[24], bots_value[16], team_value[24], score_value[24], skill_value[24], note[128];   /* PT-BR / RU: "< VERMELHO >" 12, the hardest skill 15 (the PT-BR / RU table lengths) */
     lang_snprintf(type_value, sizeof(type_value), "< %s >", types[type]);
-    lang_snprintf(map_value, sizeof(map_value), "< %s >", map_names[map]);
+    lang_snprintf(map_value, sizeof(map_value), "< %s >", map_names[map_at]);
     lang_snprintf(bots_value, sizeof(bots_value), locked ? "%d" : "< %d >", bots);
     lang_snprintf(team_value, sizeof(team_value), "< %s >", teams[team]);
     lang_snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
@@ -2889,8 +2895,8 @@ static void page_mp(page_t *p, const menu_t *m) {
     case MP_ROW_MAP: {
         const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
         const int swapped = mm && strcmp(mm->folder, mm->info.id) != 0;   /* a Halo 2 arena on a CE map's folder (map.c): its weapons are the CE stand-ins */
-        lang_snprintf(note, sizeof(note), "%s%s", map_notes[map], swapped ? " Some weapons swapped." : "");   /* WHAT, not WHERE: no disc number (Cortana 2026-11-03) */
-        c.name = "MAP"; c.value = map_value; c.options = map_names; c.option_count = MAP_MP_COUNT; c.option_current = map; c.note = map_off ? "Not available during crossplay." : note;
+        lang_snprintf(note, sizeof(note), "%s%s", map_notes[map], swapped ? (map_notes[map][0] ? " Some weapons swapped." : "Some weapons swapped.") : "");   /* WHAT, not WHERE: no disc number (Cortana 2026-11-03) */
+        c.name = "MAP"; c.value = map_value; c.options = map_names; c.option_count = map_n; c.option_current = map_at; c.note = map_off ? "Not available during crossplay." : note;
         break;
     }
     case MP_ROW_XPLAY: c.name = "CROSSPLAY"; c.value = lan_xplay_names[lx]; c.note = lan_xplay_notes[lx]; break;

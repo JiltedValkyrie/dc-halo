@@ -15,6 +15,7 @@ int main(void) {
     mp_data_result_t r = { 0, 0, 1 };
     assert(mp_data_poll(&r) == -1);                       /* no request */
     assert(mp_data_begin(-2) == -1 && mp_data_begin(MP_DATA_NET_MAPS) == -1);
+    assert(mp_data_begin(MP_DATA_PACK_FIRST) == -1 && mp_data_map_crc(MP_DATA_PACK_FIRST) == 0u);   /* #589: a Map Pack row this disc lacks (no /cd here) */
     assert(mp_data_begin(-1) == 0);
     assert(mp_data_begin(0) == -1);                       /* one at a time */
     assert(mp_data_poll(&r) == 1 && !r.error && !r.map_crc);   /* the next poll */

@@ -57414,7 +57414,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     const unsigned map = MAP_MP_FIRST + mp_index;
     mp_ach_map = mp_index;
     mp_lift_n = 0;
-    if (mp_index >= MP_H2_FIRST_MAP && mp_index < MP_H2_FIRST_MAP + MP_H2_MAP_COUNT) {
+    if (mp_index >= MP_H2_FIRST_MAP && mp_index < MP_H2_FIRST_MAP + sizeof(mp_h2_lift_first) - 1u) {   /* the retail Halo 2 rows of mp_h2_lifts.h (#589: a Map Pack map's lifts are not in it) */
         mp_lift_rows = &mp_h2_lifts[mp_h2_lift_first[mp_index - MP_H2_FIRST_MAP]];
         mp_lift_n = mp_h2_lift_first[mp_index - MP_H2_FIRST_MAP + 1u] - mp_h2_lift_first[mp_index - MP_H2_FIRST_MAP];
     }

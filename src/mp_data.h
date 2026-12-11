@@ -4,6 +4,11 @@
 #define DCE_MP_DATA_H
 #include <stdint.h>
 #define MP_DATA_NET_MAPS 16   /* every row of map.c mp_maps: the 13 CE maps and the 3 hosted Halo 2 maps (F-MP-MAPS-ONLINE) */
+#define MP_DATA_PACK_FIRST 21   /* map.c rows 21-29, the Map Pack maps (#589; map_mp.h MAP_MP_RETAIL_COUNT, map.c asserts it): online too, but only on a disc that has the map */
+#define MP_DATA_PACK_COUNT 9
+/* A row a network match can name. Rows 16-20 stay offline (not booted online). Whether a Map Pack row is on THIS disc is mp_data_begin's test: a guest without it
+ * gets -1 there and leaves with NET_R_MAP (mp_lobby.h), the host's menu never offers it. Pure: the lobby header and its host tests use it. */
+static inline int mp_data_net_row(unsigned map) { return map < MP_DATA_NET_MAPS || (map >= MP_DATA_PACK_FIRST && map < MP_DATA_PACK_FIRST + MP_DATA_PACK_COUNT); }
 typedef struct { uint32_t build, map_crc; int error; } mp_data_result_t;
 int mp_data_begin(int map);             /* 0 started, -1 busy/unavailable */
 int mp_data_poll(mp_data_result_t *r);  /* 1 success, -1 no request */

@@ -28,6 +28,16 @@ static const mp_kit_t mp_kit_table[] = {
     { "ascension", WPN_H2_SMG, MP_START_NONE },
     { "zanzibar", WPN_H2_SMG, MP_START_NONE },
     { "burial_mounds", WPN_H2_SMG, MP_START_NONE },
+    /* #589 the Map Pack maps: each map's own starting-weapon rule names the SMG (read from the maps 2026-12-11), the Halo 2 map default */
+    { "dune", WPN_H2_SMG, MP_START_NONE },
+    { "warlock", WPN_H2_SMG, MP_START_NONE },
+    { "deltatap", WPN_H2_SMG, MP_START_NONE },
+    { "gemini", WPN_H2_SMG, MP_START_NONE },
+    { "elongation", WPN_H2_SMG, MP_START_NONE },
+    { "containment", WPN_H2_SMG, MP_START_NONE },
+    { "triplicate", WPN_H2_SMG, MP_START_NONE },
+    { "turf", WPN_H2_SMG, MP_START_NONE },
+    { "backwash", WPN_H2_SMG, MP_START_NONE },
 };
 
 /* The loadout of arena `id` (the map id, NULL or an unknown one: the Halo CE kit). A Halo 2 kind needs the Halo 2 kinds compiled in; without them the Halo CE kit stands. */

@@ -11,7 +11,7 @@
 #define PRF_EGG_SHIPPED 0u   /* Megg, Madrigal, pipe, thirsty Grunt, T-Rex: no egg behaviour is in this build, so no egg row (an egg comes back with its egg build and its hook) */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* #51: Grand Tour counts the match maps of the disc (bit = map - MAP_MP_FIRST); the mask is u32 (F-MP-MAPS-U32, 32 maps at most); the campaign build keeps profile_save.h's all-ones fallback and never sets a map bit */
 #include "map_mp.h"
-#define PRF_MP_MAPS_ALL (MAP_MP_COUNT >= 32 ? 0xFFFFFFFFu : (1u << MAP_MP_COUNT) - 1u)
+#define PRF_MP_MAPS_ALL (MAP_MP_RETAIL_COUNT >= 32 ? 0xFFFFFFFFu : (1u << MAP_MP_RETAIL_COUNT) - 1u)   /* the retail rows only: a Map Pack map (#589) is not on every disc, so it never counts */
 #endif
 #include "profile_save.h"
 
