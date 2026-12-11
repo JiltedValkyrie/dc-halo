@@ -91,6 +91,7 @@ typedef struct {
 } opence_load_ticket_t;
 
 unsigned opence_content_min_players(const opence_session_t *s);   /* L4: 1 on a dedicated host, else 2 */
+int opence_content_variant_refused(const opence_settings_t *s);   /* 1: CTF's single flag game or an Oddball ball type other than the normal ball (refused) */
 int opence_content_profile(const opence_session_t *s, unsigned profile,
                            uint32_t implemented, opence_profile_t *out);
 /* expected_hashes = provisioned SHA256(source map), measured SHA256(tagindex.bin),

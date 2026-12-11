@@ -96,6 +96,24 @@ static int mp_native_ctf(void *ctx,const opence_ctf_state_t *v) {
     if (g->v.mode!=MP_MODE_CTF) return 0;
     if (r->last_tick && !v->postgame_state) return 0;   /* #244 G-3, as mp_native_rules: the report is up */
     for (unsigned t=0;t<2;t++) g->team_score[t]=v->score[t];
+    if (g->v.ctf_single_flag) {   /* #542 single flag (game_engine_ctf_read_network_state :1700-1730): the flag's slot follows the host's team; a swap says so */
+        int moved=0;
+        for (unsigned k=0;k<2;k++) {
+            const int team=v->flag_team[k];
+            if (v->flag_id[k]==-1 || team<0 || team>1 || r->native->flag_id[team]==v->flag_id[k] || r->native->flag_id[1-team]!=v->flag_id[k]) continue;   /* unbound: its bind takes the team */
+            mp_native_flag_move(r,(unsigned)(1-team),(unsigned)team); moved=1;
+            if (r->native->ctf_seen) {
+                mp_level_mode_msg(r,MP_CTF_STR_TIME_EXPIRED,mp_ctf_team_mask(g,0,-1)|mp_ctf_team_mask(g,1,-1),0,0);
+                mp_level_sound(r,team==0?MP_CTF_SND_BLUE_TEAM_CTF:MP_CTF_SND_RED_TEAM_CTF);
+            }
+            mp_level_mode_msg(r,MP_CTF_STR_DEFENSE,mp_ctf_team_mask(g,team,-1),0,0);   /* ctf_single_flag_what_is_up_message :1272-1278 */
+            mp_level_mode_msg(r,MP_CTF_STR_OFFENSE,mp_ctf_team_mask(g,1-team,-1),0,0);
+        }
+        if (!r->native->ctf_seen && !moved) for (unsigned k=0;k<2;k++) if (v->flag_id[k]!=-1 && v->flag_team[k]>=0 && v->flag_team[k]<=1 && r->native->flag_id[v->flag_team[k]]==v->flag_id[k]) {
+            mp_level_mode_msg(r,MP_CTF_STR_DEFENSE,mp_ctf_team_mask(g,v->flag_team[k],-1),0,0);   /* the first state: who defends (the host said it at its start) */
+            mp_level_mode_msg(r,MP_CTF_STR_OFFENSE,mp_ctf_team_mask(g,1-v->flag_team[k],-1),0,0);
+        }
+    }
     mp_ctf_t *c=&r->mode_st.ctf;
     for (unsigned t=0;t<2;t++) {
         if (r->native->ctf_seen) mp_native_ctf_show(r,t,v);

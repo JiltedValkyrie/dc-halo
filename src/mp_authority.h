@@ -1,5 +1,5 @@
-/* Match state, NET_PROTO 5: one SNAP per guest, one RULES per guest. Wire table in docs/archive/multiplayer/NET_PROTOCOL.md.
- * SNAP = head 12 + this guest's own block 37 + its own full pose 37 + 25 for each other player. 2 players 111 B, 4 161 B, 8 261 B.
+/* Match state, NET_PROTO 9 (5 for the layout it grew from): one SNAP per guest, one RULES per guest. Wire table in docs/archive/multiplayer/NET_PROTOCOL.md.
+ * SNAP = head 12 + this guest's own block 46 (37 + the left hand's gun, NET_PROTO 9) + its own full pose 37 + 25 for each other player. 2 players 120 B, 4 170 B, 8 270 B.
  * RULES = the scoreboard, 18 + 13 a player, sent on change (bounded) and at 1 Hz. 2 players 44 B, 4 70 B, 8 122 B.
  * Current-state repetition repairs lost unit births/inventory/statistics; it does not deliver transient events.
  * OpenCE network_distributed.c distributed_handle_unit_state binds unit_index,
@@ -14,7 +14,7 @@
 #include "mp_weapon.h"
 
 #define MP_AUTH_HEAD_BYTES 12u
-#define MP_AUTH_OWN_BYTES 37u
+#define MP_AUTH_OWN_BYTES 46u   /* 37 + the left hand's gun (9, NET_PROTO 9) */
 #define MP_AUTH_SNAP_BYTES(n) (MP_AUTH_HEAD_BYTES + MP_AUTH_OWN_BYTES + NET_SNAP_PLAYER_BYTES + ((n) - 1u) * NET_SNAP_COMPACT_BYTES)
 #define MP_AUTH_THROWING (1u << 2) /* pose unit_flags only: host animation still busy */
 #define MP_AUTH_WEAPONS 2u
@@ -24,7 +24,7 @@
 #define MP_RULES_REPEAT_MS 1000u
 #define MP_RULES_MIN_MS 200u
 #define MP_RULES_MODEM_MIN_MS 500u
-_Static_assert(MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) == 261 && MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) <= NET_MAX_PAYLOAD, "match state fits one packet");
+_Static_assert(MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) == 270 && MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) <= NET_MAX_PAYLOAD, "match state fits one packet");
 _Static_assert(MP_RULES_BYTES(NET_MAX_PLAYERS) <= NET_MAX_PAYLOAD, "scoreboard fits one packet");
 _Static_assert(WPN_TYPES <= 0x1f, "the weapon kind of the own block is 5 bits (bits 5 and 6 reserved, bit 7 overheated), and 0xff is no weapon");
 
@@ -38,6 +38,9 @@ typedef struct {
     float speed;
     uint16_t kills, deaths, suicides, betrayals;
     mp_authority_weapon_t weapon[MP_AUTH_WEAPONS];
+    mp_authority_weapon_t off;            /* #530: the gun in the left hand (kind WPN_TYPES: none) */
+    uint16_t off_reload_ticks;
+    uint8_t off_active;                   /* off.kind is only read when this is set (a zeroed record is no left gun) */
     uint16_t reload_ticks, cooldown_ticks, charge_ticks;
     int8_t zoom;
     uint8_t team, grenades, plasma, grenade_type;
@@ -72,6 +75,16 @@ static inline uint16_t mp_authority_rounds(int value) { return (uint16_t)(value 
 /* Active magazine/reserve/heat/age live in weapon_t, not its cached slot. */
 static inline void mp_authority_inventory(mp_authority_player_t *p, const weapon_t *w, const uint8_t *slots) {
     memset(p->weapon, 0, sizeof p->weapon);
+    memset(&p->off, 0, sizeof p->off);
+    p->off_active = 0; p->off_reload_ticks = 0;
+#if WPN_H2_KINDS
+    if (w->off.active) {
+        p->off_active = 1; p->off.kind = w->off.kind; p->off.mag = mp_authority_rounds(w->off.mag); p->off.reserve = mp_authority_rounds(w->off.reserve);
+        p->off.heat = mp_authority_fraction(&w->off.heat); p->off.age = mp_authority_fraction(&w->off.age);
+        p->off.overheated = (uint8_t)(w->off.overheated != 0);
+        p->off_reload_ticks = mp_authority_ticks(&w->off.reload_t);
+    }
+#endif
     for (unsigned i = 0; i < MP_AUTH_WEAPONS; i++) {
         mp_authority_weapon_t *d = &p->weapon[i];
         const unsigned kind = slots[i];
@@ -107,6 +120,9 @@ static inline int mp_authority_own_valid(const mp_authority_player_t *p, const n
             seen |= 1u << w->kind;
         }
     }
+    if (!p->off_active) {
+        if (p->off.kind || p->off.mag || p->off.reserve || p->off.heat || p->off.age || p->off.overheated || p->off_reload_ticks) return 0;
+    } else if (p->off.kind >= WPN_TYPES || p->off.overheated > 1) return 0;
     const int selected = pose->weapon;
     if (selected != NET_INPUT_NONE && (selected < 0 || (unsigned)selected >= MP_AUTH_WEAPONS ||
             p->weapon[selected].kind == WPN_TYPES)) return 0;
@@ -126,6 +142,11 @@ static inline unsigned mp_authority_put(uint8_t *out, uint32_t tick, const net_s
         const mp_authority_weapon_t *w = &p->weapon[k]; uint8_t *v = b + 12 + 7 * k;
         v[0] = w->kind == WPN_TYPES ? 0xffu : (uint8_t)(w->kind | (w->overheated << 7));
         net_put16(v + 1, w->mag); net_put16(v + 3, w->reserve); v[5] = w->heat; v[6] = w->age;
+    }
+    {   /* the left hand's gun: kind (0xff none) with the overheated bit, magazine, reserve, heat, age, reload ticks */
+        const mp_authority_weapon_t *w = &p->off; uint8_t *v = b + 37;
+        v[0] = !p->off_active ? 0xffu : (uint8_t)(w->kind | (w->overheated << 7));
+        net_put16(v + 1, w->mag); net_put16(v + 3, w->reserve); v[5] = w->heat; v[6] = w->age; net_put16(v + 7, p->off_reload_ticks);
     }
     net_put16(b + 26, p->reload_ticks); net_put16(b + 28, p->cooldown_ticks); net_put16(b + 30, p->charge_ticks);
     b[32] = p->team; b[33] = (uint8_t)(p->grenades | (p->plasma << 4)); b[34] = p->grenade_type; b[35] = (uint8_t)p->zoom; b[36] = pose[me].events;
@@ -162,6 +183,12 @@ static inline int mp_authority_take(mp_snapshot_t *pose, mp_authority_t *a, unsi
         if (v[0] != 0xffu && ((v[0] & 0x60u) || (v[0] & 0x1fu) >= WPN_TYPES)) return 0;
         w->kind = v[0] == 0xffu ? WPN_TYPES : v[0] & 0x1fu; w->overheated = v[0] == 0xffu ? 0 : v[0] >> 7;
         w->mag = net_get16(v + 1); w->reserve = net_get16(v + 3); w->heat = v[5]; w->age = v[6];
+    }
+    {
+        mp_authority_weapon_t *w = &p->off; const uint8_t *v = b + 37;
+        if (v[0] != 0xffu && ((v[0] & 0x60u) || (v[0] & 0x1fu) >= WPN_TYPES)) return 0;
+        p->off_active = v[0] != 0xffu; w->kind = p->off_active ? v[0] & 0x1fu : 0; w->overheated = p->off_active ? v[0] >> 7 : 0;
+        w->mag = net_get16(v + 1); w->reserve = net_get16(v + 3); w->heat = v[5]; w->age = v[6]; p->off_reload_ticks = net_get16(v + 7);
     }
     p->reload_ticks = net_get16(b + 26); p->cooldown_ticks = net_get16(b + 28); p->charge_ticks = net_get16(b + 30);
     p->team = b[32]; p->grenades = b[33] & 15u; p->plasma = b[33] >> 4; p->grenade_type = b[34]; p->zoom = (int8_t)b[35];

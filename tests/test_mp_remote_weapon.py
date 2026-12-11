@@ -45,6 +45,7 @@ _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"a network match costs
 #include "mp_camo.h"
 typedef struct {mp_match_t match;mp_online_t online;float pitch[7];gthrow_t gthrow[7];uint8_t gren[7];uint32_t model_tag;float camo_ding[WPN_TYPES];float bot_camo[7];uint8_t bot_camo_cause[7];} mp_run_t;   /* #68: a guest's shot dings its camo, as a bot's */
 static mp_run_t *mp_run;
+static mp_kit_t mp_kit(void) { return mp_kit_of(NULL); }   /* the Halo CE kit: the test builds no map */
 static void mp_level_remote_move(mp_run_t *r,mp_remote_t *o,int p,const net_action_t *a) {(void)r;(void)o;(void)p;motion_calls++;motion_flags=a->flags;}
 static int mp_level_remote_seat(mp_run_t *r,mp_remote_t *o,int p,const net_action_t *a) {(void)r;(void)o;(void)p;(void)a;return 0;}
 """ + helpers + "\n".join(function(level, name) for name in (

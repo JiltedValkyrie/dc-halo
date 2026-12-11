@@ -28,6 +28,10 @@ typedef struct {
     int mag, mag_capacity, reserve, reloading, can_fire;
     float heat, age;
     int overheated;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    int off_active, off_kind, off_mag, off_mag_capacity, off_reserve, off_overheated;   /* #530 dual wield: the gun in the left hand, its counter (off_active 0: none) */
+    float off_heat, off_age;
+#endif
     int trigger_held, throw_held, throw_pending;
     /* unit */
     float shield, health;        /* vitality 0..1 */

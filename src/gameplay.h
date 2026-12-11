@@ -1071,6 +1071,9 @@ void gameplay_set_spartan_actors(int (*fn)(const gameplay_actor_t *a));
  * caller refills them (level.c apply_player_event). Default without a call: the cyborg of weapons.bin (75 / 75), else 100 / 100; (-1, -1)
  * returns to that default (a new map: only the a10 Normal tutorial's script sets 100 / 75, the cyborg is 75 / 75 everywhere else). */
 int gameplay_set_player_max(gameplay_t *g, float body, float shield);
+/* #530 a Halo 2 arena (multiplayer ELF only, level.c mp_level_vitals): the shield recharge per tick (a fraction of the maximum) and the seconds it waits after a hit, for the
+ * player and every actor of the match; a Halo CE map and the campaign never set it (recharge 0 = the weapons.bin body record's own). */
+void gameplay_set_arena_vitals(float shield_recharge_per_tick, float shield_stun_seconds, float body_recharge_per_tick, float body_stun_seconds);
 /* FIREFIGHT (Halo: DCE DEPARTURE): the player takes this share (0.05..1) of the damage an enemy deals; 1, the default, everywhere else (level_firefight puts it back). */
 void gameplay_set_player_damage_scale(float scale);
 /* The campaign's held skull (Halo: DCE DEPARTURE, her design 2026-11-14; level.c every tick): the share (0.05..1) of every damage the player takes, his melee reach in wu (0.8 .. 1.6,

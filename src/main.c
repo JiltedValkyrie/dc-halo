@@ -1002,6 +1002,8 @@ int main(int argc, char **argv) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
             } else if(action==17) {   /* MULTIPLAYER (F15, level_mp.h; DEPARTURE: offline, bots): INSERT DISC 3 when the match map is not on this disc, then the match; back to its page */
                 if(disc_prompt_ensure(MAP_MP_FIRST+(unsigned)menu.mp_map)) {
+                    level_set_alt_chief(0);   /* #h2-arms: no Halo 2 Chief body in a match, even if an earlier launch in this program left the flag set */
+                    level_set_alt_arms(menu.unlocks);   /* SETTINGS > MASTER CHIEF: the arms only in a match (level.c arms_rule); after the line above, which clears them too */
                     level_multiplayer(&menu.controls,&menu.video,(unsigned)menu.mp_map,menu.mp_type,menu.mp_team,(unsigned)(menu_mp_offline(&menu)?menu.mp_bots:menu_mp_net_bots(&menu)),menu.mp_skill,menu_mp_score(menu.mp_type,menu.mp_score),
                                       menu_mp_female(&menu),menu_mp_armour(&menu));   /* UI-09 CUSTOMISE: SEX (its own; not set: the OUTPOST profile's), the ARMOUR row (seeded at boot) */
                     if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the match could not start (no netgame, no RAM): the same pop-up */

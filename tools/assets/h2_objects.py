@@ -38,7 +38,7 @@ def euler_rotation(yaw: float, pitch: float, roll: float) -> np.ndarray:
 
 
 def placements(mp) -> list:
-    """Every placed scenery, machine and crate: dict(kind, index, tag (the object tag's name), position, R, scale, flags)."""
+    """Every placed scenery, machine and crate: dict(kind, index, tag (the object tag's name), position, R, angles (yaw, pitch, roll as stored), scale, flags)."""
     so = mp.off(next(t for t in mp.tags if t[0] == "scnr")[2])
     out = []
     for kind, rel, es, prel in KINDS:
@@ -53,7 +53,7 @@ def placements(mp) -> list:
             yaw, pitch, roll = struct.unpack_from("<3f", mp.m, b + 0x14)
             scale = struct.unpack_from("<f", mp.m, b + 0x20)[0]
             out.append(dict(kind=kind, index=i, tag=palette[pi], position=np.array(struct.unpack_from("<3f", mp.m, b + 8), np.float64),
-                            R=euler_rotation(yaw, pitch, roll), scale=scale if scale > 0.0 else 1.0, flags=mp.u32(b + 4)))
+                            R=euler_rotation(yaw, pitch, roll), angles=(yaw, pitch, roll), scale=scale if scale > 0.0 else 1.0, flags=mp.u32(b + 4)))
     return out
 
 

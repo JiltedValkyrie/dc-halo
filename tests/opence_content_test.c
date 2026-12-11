@@ -270,7 +270,8 @@ static void broadband_checks(const uint8_t *stock_native) {
             t.player_cap = OPENCE_XP_MODEM_PLAYERS; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);
         }
         t = c; t.settings.map_rules[156 + 52] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* assault (one flag) */
-        t = c; put32(t.settings.map_rules + 156 + 56, 60); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* single flag time */
+        t = c; put32(t.settings.map_rules + 156 + 56, 60); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);   /* single flag time: admitted, decision 2026-12-10 */
+        t = c; put32(t.settings.map_rules + 156 + 56, 0x10000); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* timer beyond 16 bits */
         t = c; t.settings.map_rules[156 + 4] = 0; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);    /* CTF without teams */
         t = c; put32(t.settings.map_rules + 156 + 12, 0); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* radar */
         t = c; put32(t.settings.map_rules + 156, 3); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);  /* Oddball: not yet */

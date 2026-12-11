@@ -48,7 +48,8 @@ enum {
     NET_INPUT_CROUCH = 1u << 0, NET_INPUT_JUMP = 1u << 1, NET_INPUT_LIGHT = 1u << 4, NET_INPUT_ACTION = 1u << 6,
     NET_INPUT_HORN = 1u << 9,   /* Halo: DCE DEPARTURE: a guest driver holds the horn (level.c); not an OpenCE bit */
     NET_INPUT_MELEE = 1u << 7,   /* _unit_control_use_equipment_bit: the melee button sets it (player_control.c:1486-1489) */
-    NET_INPUT_RELOAD = 1u << 10, NET_INPUT_FIRE = 1u << 11, NET_INPUT_SECONDARY = 1u << 12, NET_INPUT_GRENADE = 1u << 13, NET_INPUT_SWAP = 1u << 14
+    NET_INPUT_RELOAD = 1u << 10, NET_INPUT_FIRE = 1u << 11, NET_INPUT_SECONDARY = 1u << 12, NET_INPUT_GRENADE = 1u << 13, NET_INPUT_SWAP = 1u << 14,
+    NET_INPUT_LEFT = 1u << 15   /* Halo: DCE DEPARTURE (#530, Halo 2 dual wield, console to console): the left gun's trigger; not an OpenCE bit, never sent to a PC host */
 };
 
 /* One tick's player action as the game uses it (struct player_action, players.h:52-62; control_flags: the 16 bits the wire carries, NET_INPUT_*). */

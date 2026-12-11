@@ -11204,6 +11204,10 @@
    "tr": "ZOOM"
   },
   {
+   "text": "ZOOM / LEFT GUN",
+   "tr": "ZOOM / ARMA ESQUERDA"
+  },
+  {
    "text": "beavercreek",
    "tr": "beavercreek"
   },
@@ -20098,8 +20102,8 @@
 "tr": "O mapa deste servidor não está disponível."
 },
 {
-"text": "This game type is not supported yet.",
-"tr": "Este tipo de jogo ainda não é suportado."
+"text": "Mode not currently supported",
+"tr": "Modo não suportado no momento"
 },
   {
    "text": "This disc cannot go online. LOCAL (LAN) still works.",

@@ -253,10 +253,12 @@ class Model:
             alts.append(len(self.parts))
         self.alt_of[part_index] = tuple(alts) + (0,) * (2 - len(alts))   # the 16x slot stays 0 (env_reflect.TESS_LEVELS, F-VISOR-4X-CAP)
 
-    def blob(self, geometry_parts, tiers=None, lods=(0, 0), markers=(b"", 0), tier_head=None) -> bytes:
+    def blob(self, geometry_parts, tiers=None, lods=(0, 0), markers=(b"", 0), tier_head=None, extra=(-1, -1)) -> bytes:
         """geometry_parts: the part count of the one geometry (an int, parts 0..n-1) or [(first part, count), ...] one per geometry. tiers: None, or one
         (balanced, fidelity, xtreme) geometry index per permutation (the DCMD tier table, model_tier.h, words 3). lods: the permutation's (lod0, lod1);
-        markers: (the marker section bytes, count); tier_head: None (no far switch), or (far_pixels, radius, (ladder x3)) for a MODEL_TIER_LADDER head."""
+        markers: (the marker section bytes, count); tier_head: None (no far switch), or (far_pixels, radius, (ladder x3)) for a MODEL_TIER_LADDER head.
+        extra: (extra far, bot near) geometries, -1 none, in the permutation's last two bytes as index + 1 (level.c PERM_LOD2_BYTE / PERM_BOT_BYTE; 0 none,
+        which every other blob's padding already reads as)."""
         cm, er = self.cm, self.er
         geoms = [(0, geometry_parts)] if isinstance(geometry_parts, int) else list(geometry_parts)
         Va, Ia = np.concatenate(self.V), np.concatenate(self.I)
@@ -265,7 +267,7 @@ class Model:
         sec = {
             "nodes": self.nodes,
             "regions": cm.name32("default") + struct.pack("<HH4x", 0, 1),
-            "perms": cm.name32("base") + struct.pack("<hhHHIh2x", lods[0], lods[1], 0, 0, 0, 0),
+            "perms": cm.name32("base") + struct.pack("<hhHHIhBB", lods[0], lods[1], 0, 0, 0, 0, extra[0] + 1, extra[1] + 1),   # #chief-wiring
             "markers": markers[0],
             "shaders": b"".join(struct.pack("<IHHII", tag, 0, kind, base, 0) for tag, base, kind in self.shaders),
             "geoms": b"".join(struct.pack("<HH4x", first, count) for first, count in geoms),
@@ -356,8 +358,9 @@ def encode_bump(normals: np.ndarray, side: int):
     """Unit normals (h, w, 3; x along +u, y along +v as stored) -> PVR S/R bump texels, twiddled, no mips (convert_bitmaps FMT_BUMP)."""
     import convert_bitmaps as cbm
     import pvr_bump
+    # #chief-wiring (2026-12-10): no y flip. With it the viewer lit the Halo 2 map upside down: its lighting matched the vertically mirrored map
+    # (correlation 0.70..0.79 over four lights), not the map itself (-0.09..0.24). The stored rows go to pvr_bump.encode_vectors as they are.
     n = normals.astype(np.float32).copy()
-    n[..., 1] *= -1.0   # pvr_bump.encode_vectors takes the OpenGL convention (y up the image)
     texels = pvr_bump.encode_vectors(n, side)
     return (normals.shape[1], normals.shape[0], side, 0, cbm.FMT_BUMP, cbm.F_TWIDDLE, 1, cbm.twiddled_bytes(texels.astype(np.uint16)))
 
@@ -671,12 +674,14 @@ def low_with_visor(low: dict, top: dict, backing: dict) -> dict:
 
 
 def play_tiers(mp: h2map.H2Map | None = None, poses: dict | None = None, cuts: dict | None = None) -> dict:
-    """The geometry of playing as him, per OBJECT DETAIL (2026-10-24), each a model_levels level in the H2 bind with the grip baked and the finger
-    bones folded into the hands (the emblem left out):
-      performance (also the seated rider and the death body, 6e086f4): Halo 2's level 3 + the top level's visor + the black backing   819 triangles
-      balanced:  her Blender cut of the top level (1500) with level 4's hands ('medium hand good')                                        1680
-      fidelity (and xtreme): Halo 2's level 4, whole                                                                                        2124
-      far: Halo 2's level 2                                                                                                                  378
+    """The geometry of playing as him, each a model_levels level in the H2 bind with the grip baked and the finger bones folded into the hands (the
+    emblem left out). Decision 2026-12-10 (#chief-wiring): Halo 2's own levels only, no hand cut.
+      performance (gameplay at every OBJECT DETAIL, cutscenes at Low and Medium, the rider and the death body): Halo 2's level 3 + the top level's
+                   visor + the black backing                                                                                         819 triangles
+      fidelity (cutscenes at High and above): Halo 2's level 4, whole                                                                  2124
+      far: Halo 2's level 2                                                                                                             378
+      xfar (FIREFIGHT / OUTPOST only, past the 24 px line): Halo 2's level 1, its uvs clamped to 0..1 (12 forearm triangles reach 1.092)  198
+      bot_visor: level 3's own 6 triangle visor; with performance's armour it is a FIREFIGHT bot's near body (no backing, no top visor)
     Patch B binds these to the Halo 1 skeleton (the rig) and writes chief_h2.pak."""
     mp = mp or open_maps()
     poses = poses or load_poses()
@@ -692,18 +697,22 @@ def play_tiers(mp: h2map.H2Map | None = None, poses: dict | None = None, cuts: d
         return dict(positions=level["positions"][used], normals=level["normals"][used], uvs=level["uvs"][used], bones=level["bones"][used],
                     weights=level["weights"][used], triangles=tris, materials=level["materials"][keep])
     lv = [no_emblem(level) for level in chief["levels"]]   # L1, L2, L3, L4, top
-    top, l4, l3, l2 = lv[-1], lv[MEDIUM_CHIEF], lv[MEDIUM_CHIEF - 1], lv[1]
-    g4 = hands.grip(l4, names, W, A)
-    out = dict(performance=hands.grip(low_with_visor(l3, top, cuts["visor_backing"]), names, W, A),
-               balanced=hands.transplant_hands(hands.grip(corner_level(cuts["balanced"], top), names, W, A), g4, names),
-               fidelity=g4, far=hands.grip(l2, names, W, A))
+    top, l4, l3, l2, l1 = lv[-1], lv[MEDIUM_CHIEF], lv[MEDIUM_CHIEF - 1], lv[1], lv[0]
+    l1 = dict(l1, uvs=np.clip(np.asarray(l1["uvs"], float), 0.0, 1.0))   # #chief-wiring: keeps the body's uv scale at 1 (a scale of 2 halves every tier's uv precision)
+    visor3, _tris = subset(l3, np.asarray(l3["materials"]) == 2)
+    bot_visor = dict(positions=l3["positions"][visor3], normals=l3["normals"][visor3], uvs=l3["uvs"][visor3], bones=l3["bones"][visor3],
+                     weights=l3["weights"][visor3], triangles=_tris, materials=np.full(len(_tris), 2))
+    out = dict(performance=hands.grip(low_with_visor(l3, top, cuts["visor_backing"]), names, W, A), fidelity=hands.grip(l4, names, W, A),
+               far=hands.grip(l2, names, W, A), xfar=hands.grip(l1, names, W, A), bot_visor=hands.grip(bot_visor, names, W, A))
     return out
 
 
 ROW_ALT = 32                  # build_gallery ROW_ALT (level.c GALLERY_ROW_ALT)
 LADDER_FLAG = 0x100           # model_tier.h MODEL_TIER_LADDER (@92 high half)
 ALT_TAG = MODEL_TAG + "_alt"  # the alternate body row (hidden; flag ROW_ALT): his play tiers on the Halo 1 cyborg skeleton
-ALT_SIDE = 256                # its base map in gameplay; the 512 map is its hero512 twin (HERO512_DATA_INDEX), drawn in cutscenes when it fits
+ALT_SIDE = 256                # its base map in FIREFIGHT / OUTPOST (the colour copies too); the campaign draws the 512 one (ALT_CAMPAIGN_DATA_INDEX)
+ALT_CAMPAIGN_SIDE = 512       # #chief-wiring (decision 2026-12-10): the campaign's base map, in place of the 256 one (level.c alt_chief_prepare)
+ALT_CAMPAIGN_DATA_INDEX = 0xB5   # level.c ALT_CAMPAIGN_DATA_INDEX: the campaign's base map, a second entry of the base map's id
 ID_BLACK = 0x7E0010           # the low tier's visor backing: an 8 px black map
 CYBORG = "characters\\cyborg\\cyborg"
 
@@ -780,11 +789,12 @@ def to_cyborg(level: dict, names, W2: np.ndarray, W1: np.ndarray) -> dict:
 
 def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: bytes | None = None, viewer: bool = False):
     """The ALT BODY row (hidden, flag ROW_ALT; the game swaps it in for the Halo 1 Chief's model row when the player picks it): play_tiers on the cyborg
-    skeleton, its markers and tier head, lod0 = performance, lod1 = far, tiers (balanced, fidelity, fidelity). Maps: the base at ALT_SIDE (VQ) with its
-    512 twin, the detail map, the two sphere maps, the backing's black.
-    PLAY (viewer False, 2026-10-25 "no bump on Chief 2 or any texture above 256 for him"): every map at most 256 px (the base, the 128 px sphere maps, the
-    8 px black), no 512 twin, no detail layer (no metal_dirty map, the armour shader's detail entry empty), no bump. VIEWER True: the gallery's own row keeps the
-    detail layer and the 512 twin (build_gallery.h2_items), never loaded by the game."""
+    skeleton, its markers and tier head. Geometries: 0 performance (lod0, and the balanced tier), 1 far (lod1), 2 fidelity (the fidelity tier; no xtreme
+    entry: level.c caps the body below it), 3 xfar (the extra far), 4 a FIREFIGHT bot's near body (performance's armour part and level 3's own visor).
+    Maps: the base at ALT_SIDE (VQ, FIREFIGHT / OUTPOST), the campaign's at ALT_CAMPAIGN_SIDE, the visor's sphere map, the backing's black. The armour has
+    no reflection pass (decision 2026-12-10, #chief-wiring): its light is baked into the base map (outpost_mark_vi_f.armour_diffuse: the relief and the
+    sheen); the visor keeps its own. No detail layer and no bump in play. VIEWER True: the gallery's own row also keeps the detail layer and the 512 twin
+    (build_gallery.h2_items), never loaded by the game."""
     import convert_models as cm
     import convert_bsp as cb
     import convert_bitmaps as cbm
@@ -803,11 +813,9 @@ def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: byt
     top = chief["levels"][-1]
     import outpost_mark_vi_f as mk6   # the Mark VI's look (darker forest green, the key light's bump relief baked in) and the player's colour copies
     visor_uvs = top["uvs"][top["triangles"][top["materials"] == 2]]
-    diffuse, alpha = mk6.armour_diffuse(mp, None, None, visor_uvs)
-    red = armour_mask(alpha, diffuse)
+    diffuse, _alpha = mk6.armour_diffuse(mp, None, None, visor_uvs)
     small = diffuse.resize((ALT_SIDE, ALT_SIDE), Image.LANCZOS)
     maps = {ID_DIFFUSE: (ID_DIFFUSE,) + encode_vq_small(cbm, small) + (None,),
-            ID_ARMOR_SPHERE: (ID_ARMOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, ARMOR_CUBE)) + (None,),
             ID_VISOR_SPHERE: (ID_VISOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, VISOR_CUBE)) + (None,),
             ID_BLACK: (ID_BLACK,) + encode_raw(cbm, Image.new("RGB", (8, 8), (0, 0, 0))) + (None,)}
     if viewer:
@@ -815,7 +823,7 @@ def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: byt
         maps[ID_DETAIL] = (ID_DETAIL,) + encode_raw(cbm, mp.bitmap(DETAIL)) + (None,)
     model = Model(cm, er, node_bytes, count, us, vs)
     detail = None if not viewer else (ID_DETAIL, DETAIL_SCALE, DETAIL_SCALE, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, 0, cm.DETAIL_ELIGIBLE)
-    sh_armour = model.shader(ID_DIFFUSE, detail, env_row(er, ID_ARMOR_SPHERE, ARMOR_ENV, ENV_LEVEL_ARMOR))
+    sh_armour = model.shader(ID_DIFFUSE, detail, None)   # #chief-wiring: no armour reflection row (its light is in the base map)
     sh_visor = model.shader(ID_DIFFUSE, None, env_row(er, ID_VISOR_SPHERE, VISOR_ENV, ENV_LEVEL_VISOR))
     sh_black = model.shader(ID_BLACK)
 
@@ -834,28 +842,33 @@ def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: byt
             v = vout(cm, level["positions"][used], level["normals"][used], level["uvs"][used], n0[used], n1[used], w16[used], us, vs)
             index, v, flat = model.part(sh, v, tris)
             v = v.copy()
-            if sh == sh_armour:
-                uv = v["uv"].astype(np.float64) / 32767.0 * np.array([us, vs])
-                v["pad"] = er.fit_vertex_mask(red, uv, flat)
-            else:
-                v["pad"] = full(v, flat)
+            v["pad"] = full(v, flat)   # no armour reflection: no vertex mask for it
             model.V[-1] = v
             if sh == sh_visor and near:
                 visor = (index, v, flat)
         return (first, len(model.parts) - first), visor
-    order = ("performance", "far", "balanced", "fidelity")   # geometry 0 lod0, 1 lod1, 2 / 3 the tiers
+    # #chief-wiring: the bot's own visor part goes right before performance's parts, so the bot body (its visor + performance's armour part) is one run
+    bot_first = len(model.parts)
+    geometry(tiers["bot_visor"], False)
+    order = ("performance", "far", "fidelity", "xfar")   # geometry 0 lod0, 1 lod1, 2 the fidelity tier, 3 the extra far
     geoms, visors = [], []
     for k in order:
-        g, vis = geometry(tiers[k], k != "far")
+        g, vis = geometry(tiers[k], k in ("performance", "fidelity"))
         geoms.append(g)
         if vis:
             visors.append(vis)
+    if geoms[0][0] != bot_first + 1:
+        raise H2ChiefError("the bot body's parts are not one run")
+    geoms.append((bot_first, 2))   # geometry 4: the bot's visor, performance's armour
     for vis in visors:
         model.tessellate(*vis, full)
-    blob = mk6.mark_shader_flags(model.blob(geoms, tiers=[(2, 3, 3)], lods=(0, 1), markers=markers, tier_head=head))
+    blob = mk6.mark_shader_flags(model.blob(geoms, tiers=[(0, 2, 2 if viewer else -1)], lods=(0, 1), markers=markers, tier_head=head, extra=(3, 4)))   # the viewer opens at its top tier: level 4
     stats = dict(triangles=len(tiers["fidelity"]["triangles"]), vertices=len(tiers["fidelity"]["positions"]), row_flags=bg.ROW_HIDDEN | ROW_ALT,
                  anims=[], name=ALT_TAG, hero512_of={ID_DIFFUSE | 0x100: ID_DIFFUSE} if viewer else {},
                  alt_triangles={k: len(v["triangles"]) for k, v in tiers.items()}, copies=mk6.swatch_copies(mp, ID_DIFFUSE, visor_uvs, ALT_SIDE))   # copies: 256 px swatches
+    if not viewer:   # #chief-wiring: the campaign's 512 base map (level.c alt_chief_prepare swaps it in for the 256 one; FIREFIGHT / OUTPOST drop it)
+        big = diffuse if diffuse.size == (ALT_CAMPAIGN_SIDE, ALT_CAMPAIGN_SIDE) else diffuse.resize((ALT_CAMPAIGN_SIDE, ALT_CAMPAIGN_SIDE), Image.LANCZOS)
+        stats["extra_rows"] = [(ID_DIFFUSE, ALT_CAMPAIGN_DATA_INDEX, (ID_DIFFUSE,) + encode_vq_small(cbm, big) + (None,))]
     entry = dict(index=0xFFFF, tab="HEROES", sub=0, label="H2 CHIEF ALT", tag=ALT_TAG, alt=None, maps=0, h2=True, hidden=True)
     return (entry, "a10", MODEL_IDS + 0x80, blob, stats, maps, {})
 

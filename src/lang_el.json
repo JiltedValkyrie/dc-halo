@@ -3102,8 +3102,8 @@
 "tr": "Ο χάρτης αυτού του διακομιστή δεν είναι διαθέσιμος."
 },
 {
-"text": "This game type is not supported yet.",
-"tr": "Αυτός ο τύπος παιχνιδιού δεν υποστηρίζεται ακόμη."
+"text": "Mode not currently supported",
+"tr": "Η λειτουργία δεν υποστηρίζεται προς το παρόν"
 },
   {
    "text": "Choose any level to play.",
@@ -15685,6 +15685,10 @@
   {
    "text": "ZOOM",
    "tr": "ΖΟΥΜ"
+  },
+  {
+   "text": "ZOOM / LEFT GUN",
+   "tr": "ΖΟΥΜ / ΑΡΙΣΤΕΡΟ ΟΠΛΟ"
   },
   {
    "text": "[START]",

@@ -3626,8 +3626,8 @@
 "tr": "Карта этого сервера недоступна."
 },
 {
-"text": "This game type is not supported yet.",
-"tr": "Этот тип игры пока не поддерживается."
+"text": "Mode not currently supported",
+"tr": "Режим в данный момент не поддерживается"
 },
   {
    "text": "Choose any level to play.",
@@ -16609,6 +16609,10 @@
   {
    "text": "ZOOM",
    "tr": "ПРИЦЕЛ"
+  },
+  {
+   "text": "ZOOM / LEFT GUN",
+   "tr": "ПРИЦЕЛ / ЛЕВОЕ ОРУЖИЕ"
   },
   {
    "text": "a broken ring, going silver",

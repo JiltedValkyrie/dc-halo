@@ -44,6 +44,7 @@ int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, con
 int level_outpost_reader(const video_t *video, unsigned doc, const char tag[5], int female, int music_volume);   /* a diary or mission report (outpost_reader.h): 1 when read to the end */
 int level_outpost_mark_vi_available(void);   /* OUTPOST: 1 when gallery.pak carries the alternate player body (the Mark VI of a male player); the shown tier falls back to MARK V without it (outpost_armour.h oa_shown_tier) */
 void level_set_outpost_player(int active, unsigned shown_tier, int female, const char tag[4], int swatch);   /* OUTPOST earned armour (outpost_armour.h): the player's body and armour swatch in the next FIREFIGHT load; active 0 = the campaign's rules */
+void level_set_alt_arms(int unlocks);    /* an offline match: SETTINGS > MASTER CHIEF = HALO 2 sets the Halo 2 first-person arms only (level.c arms_rule), never the Chief's body */
 void level_set_alt_chief(int unlocks);   /* SETTINGS > MASTER CHIEF: menu.unlocks; MENU_UNLOCK_H2_CHIEF and MENU_FLAG_ALT_CHIEF both set: the alternate model in place of the campaign Chief's (gallery.pak row ROW_ALT), from the next load */
 void level_set_debug_info(int enabled);
 /* CAMPAIGN_SECTIONS index (campaign.h) a new campaign begins at; 0 is the very beginning. Call before level_campaign(1, ...). */

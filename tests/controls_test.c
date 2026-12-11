@@ -468,6 +468,40 @@ static void test_vehicle_map(void) {
     assert(v.throttle == 0.0f);
 }
 
+#if DCE_MULTIPLAYER
+/* #530 dual wield: the left trigger (ZOOM) fires the left gun; what shared its input moves, nothing else does. */
+static void test_dual_wield(void) {
+    controls_map_t d;
+    begin(SCHEME_CLASSIC);
+    const controls_map_t *m = controls_dual_map(&map, &d);
+    assert(m == &d);
+    int grenade_on_left_hold = 0;
+    for (int s = 0; s < CONTROLS_SLOTS; s++) grenade_on_left_hold |= map.slot[ACT_GRENADE][s].input == ((IN_PAD + PAD_L) | BIND_HOLD);
+    assert(grenade_on_left_hold);   /* the single-gun map keeps the grenade where it was */
+    for (int s = 0; s < CONTROLS_SLOTS; s++) assert(!d.slot[ACT_GRENADE][s].input);   /* no throw with both hands full */
+    assert(d.slot[ACT_ZOOM][0].input == map.slot[ACT_ZOOM][0].input);   /* the left trigger stays ZOOM: it is the left fire */
+    button(IN_PAD + PAD_L, 1);   /* the left trigger of the pad: the left gun fires at once, no wait for a tap to end */
+    controls_eval(&d, NULL, &in, &st, 0.033f, &out);
+    assert(HELD(ACT_ZOOM) && (out.pressed >> ACT_ZOOM & 1u) && !HELD(ACT_GRENADE));
+    begin(SCHEME_CLASSIC);
+    button(IN_PAD + PAD_L, 1);
+    controls_eval(&map, NULL, &in, &st, 0.033f, &out);
+    assert(!(out.pressed >> ACT_ZOOM & 1u));   /* one gun: a tap zooms when LT is let go, the hold throws */
+    begin(SCHEME_KEY_MOUSE);   /* a keyboard alone: Z (zoom) is the left gun, right ctrl the right gun */
+    controls_dual_map(&map, &d);
+    key(0x1d, 1);   /* Z */
+    controls_eval(&d, controls_key_mouse_pad_map(), &in, &st, 0.033f, &out);
+    assert(HELD(ACT_ZOOM) && !HELD(ACT_FIRE));
+    key(0x1d, 0);
+    in.mouse_buttons = 1u << MOUSE_BTN_RIGHT;   /* right mouse button: the left gun, not the grenade */
+    controls_eval(&d, controls_key_mouse_pad_map(), &in, &st, 0.033f, &out);
+    assert(HELD(ACT_ZOOM) && !HELD(ACT_GRENADE));
+    key(0x0a, 1);   /* G: no grenade either */
+    controls_eval(&d, controls_key_mouse_pad_map(), &in, &st, 0.033f, &out);
+    assert(!HELD(ACT_GRENADE));
+}
+#endif
+
 /* A keyboard or mouse plugged in plays beside every pad scheme (the extra map), and I J K L look on the keyboard without being listed in any player map. */
 static void test_keyboard_beside_pad(void) {
     static const int schemes[] = { SCHEME_CLASSIC, SCHEME_FACE_MOVE, SCHEME_DUAL_STICK };
@@ -832,6 +866,9 @@ int main(void) {
     test_dual();
     test_keyboard_mouse();
     test_keyboard_beside_pad();
+#if DCE_MULTIPLAYER
+    test_dual_wield();
+#endif
     test_remap();
     test_defaults_complete();
     test_hint_text();

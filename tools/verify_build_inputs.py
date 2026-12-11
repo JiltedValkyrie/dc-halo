@@ -58,7 +58,7 @@ import static_bakes  # noqa: E402  (#310 locked chunk visibility; standard libra
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 MP_H2_VEHICLES = ("zanzibar", "burial_mounds")   # mirror of mp_maps.MP_H2_VEHICLES
-MP_H2_OBJECTS = ("midship",)   # tools/assets/mp_maps.py MP_H2_OBJECTS (tests/test_mp_disc3.py pins both mirrors): the hosted maps staged as the --objects variant (#499)
+MP_H2_OBJECTS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension")   # tools/assets/mp_maps.py MP_H2_OBJECTS (tests/test_mp_disc3.py pins both mirrors): the hosted maps staged as the --objects variant (#499)
 MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
                 "foundation": "hangemhigh", "colossus": "hangemhigh", "burial_mounds": "bloodgulch", "ascension": "hangemhigh"}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal)
 MP_CE_MAPS = ("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel", "boardingaction", "bloodgulch", "wizard", "putput", "longest")   # mp_maps.MP_MAPS (tests/test_mp_dco_touch.py keeps them equal)
@@ -123,7 +123,8 @@ GALLERY_SOURCES = tuple("tools/assets/" + n for n in (
     "build_gallery.py", "h2_cortana.py", "h2_cortana_anims.py", "h2_codecs.py", "h2_chief.py", "h2_chief_hands.py", "h2_chief_cuts.json",
     "h2_chief_poses.json", "h2map.py", "texanim.py", "convert_models.py", "convert_bitmaps.py", "convert_anims.py", "custom_models.py",
     "shadow_proxy.py", "shadow_proxy/crewman_shadow_proxy.json", "shadow_proxy/crewman_reference_boxes.json",   # F-SHADOW-PROXY-GUARD (Parity): the proxy's JSON too
-    "env_reflect.py", "ring_sheen.py", "outpost_bodies.py", "halotags.py")) + ("src/gallery.h", PACKAGE_REL)
+    "env_reflect.py", "ring_sheen.py", "outpost_bodies.py", "halotags.py",
+    "outpost_mark_vi_f.py", "chief_sheen.py")) + ("src/gallery.h", PACKAGE_REL)   # #chief-wiring: the Mark VI armour map and its baked relief and sheen
 GALLERY_RECORD = "gallery_inputs.json"
 TEXT_SUFFIXES = (".py", ".h", ".c", ".json", ".txt", ".md")   # hashed with CRLF folded to LF: a Windows checkout and a clone agree
 

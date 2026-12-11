@@ -1041,7 +1041,7 @@ enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
        MENU_NATIVE_PASSWORD, MENU_NATIVE_FULL, MENU_NATIVE_NOT_OPEN, MENU_NATIVE_DISCORD, MENU_NATIVE_ADDRESS_FULL,   /* src/net/join_reasons.h: codes 3, 4, 5, 10-12, 13 (F-MP-JOIN-REASONS-L8) */
        MENU_NATIVE_GAME_OVER,
        MENU_NATIVE_RULES, MENU_NATIVE_MAP,
-       MENU_NATIVE_MODE };   /* #538: the host's game type is listed but not one a native match plays yet (BAD_RULES on an engine other than Slayer) */   /* #501: the host's rules (opence_content BAD_RULES) or map (BAD_MAP) are not ones this disc plays: the cause named on the lobby line */   /* the game ended and the room closed after its report: no next-round stay yet (F-MP-LOBBY-C13-INTERIM) */
+       MENU_NATIVE_MODE };   /* #538: the host's game type is not one a native match plays (BAD_RULES on an engine past Race, or a refused variant: opence_content_variant_refused) */   /* #501: the host's rules (opence_content BAD_RULES) or map (BAD_MAP) are not ones this disc plays: the cause named on the lobby line */   /* the game ended and the room closed after its report: no next-round stay yet (F-MP-LOBBY-C13-INTERIM) */
 #endif
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the

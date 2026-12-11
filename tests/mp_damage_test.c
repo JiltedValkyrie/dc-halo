@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include "../src/weapon.c"
 #include "gameplay.h"
 #if DCE_MULTIPLAYER
@@ -118,6 +119,14 @@ static void stun_and_fall(void) {
     CHECK(mp_motion_landing_damage(&reaction,0,FALL_MAX_SPEED)==0);
     reaction.air_ticks=255;reaction.grounded=0;
     CHECK(mp_motion_landing_damage(&reaction,0,0)==0 && reaction.air_ticks==255);
+    /* #530 a Halo 2 arena's law: nothing to 6.21 wu/s, 0 .. 125 up to 8.01, 125 above 9.48 */
+    CHECK(fall_damage_h2_amount(6.2f)==0 && fall_damage_h2_amount(8.1f)==125 && fall_damage_h2_amount(9.5f)==125);
+    CHECK(fabsf(fall_damage_h2_amount((FALL_H2_MIN_SPEED+FALL_H2_MAX_SPEED)*.5f)-62.5f)<.01f);
+#if DCE_MULTIPLAYER
+    fall_h2_arena=1;reaction.air_ticks=8;reaction.grounded=1;
+    CHECK(mp_motion_landing_damage(&reaction,MP_MOTION_LAND,FALL_KILL_SPEED)==125);   /* Halo CE's kill speed: the Halo 2 125, not 155 */
+    fall_h2_arena=0;
+#endif
     release();
 }
 static void human_impulses(void) {

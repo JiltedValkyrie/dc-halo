@@ -55,6 +55,15 @@ static inline int mp_guest_inventory(weapon_t *w, uint8_t slots[NET_INPUT_WEAPON
     w->reload_t = (float)s->reload_ticks * GP_STEP;
     w->cooldown = (float)s->cooldown_ticks * GP_STEP;
     w->charge_t = (float)s->charge_ticks * GP_STEP;
+#if WPN_H2_KINDS
+    if (kind < WPN_TYPES && s->off_active) {   /* #530: the gun in the left hand, the host's numbers */
+        weapon_off_t *o = &w->off;
+        if (!o->active || o->kind != s->off.kind) memset(o, 0, sizeof *o);
+        o->active = 1; o->kind = s->off.kind; o->mag = s->off.mag; o->reserve = s->off.reserve;
+        o->heat = (float)s->off.heat * (1.0f / 255.0f); o->age = (float)s->off.age * (1.0f / 255.0f);
+        o->overheated = s->off.overheated; o->reload_t = (float)s->off_reload_ticks * GP_STEP;
+    } else memset(&w->off, 0, sizeof w->off);
+#endif
     return changed;
 }
 
@@ -64,6 +73,13 @@ static inline int mp_guest_own_shot(const weapon_t *w, unsigned was_kind, int wa
     if (new_life || selected != was_selected || w->kind != was_kind || w->kind >= WPN_TYPES) return 0;
     return w->mag < was_mag || w->heat > was_heat;
 }
+
+#if WPN_H2_KINDS
+/* #530: the left gun's shot, as mp_guest_own_shot reads the right one: its magazine fell or its heat rose since the last SNAP, same gun. */
+static inline int mp_guest_off_shot(const weapon_t *w, int was_active, unsigned was_kind, int was_mag, float was_heat, int new_life) {
+    return !new_life && was_active && w->off.active && w->off.kind == was_kind && (w->off.mag < was_mag || w->off.heat > was_heat);
+}
+#endif
 
 static inline void mp_guest_player(gameplay_player_t *p, const net_snap_player_t *s,
         const mp_authority_player_t *a) {

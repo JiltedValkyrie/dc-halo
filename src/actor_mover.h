@@ -141,6 +141,8 @@ void amove_probe_report(amove_probe_report_t *out);
 /* The body fell faster than the tag's maximum falling velocity since the last call (bipeds.c:838-851 biped_falling_damage's maximum_distance_damage branch): returns 1 once
  * and clears it. The caller kills the actor (level.c actor_settle). Flying rows, rows immune to falling damage and corpses never set it. */
 int amove_fell(unsigned body);
+/* #530 multiplayer: the falling speed (wu/tick) past which amove_fell reports a body; a Halo 2 arena's is lower. The campaign keeps AMOVE_MAX_FALL_VELOCITY. */
+void amove_set_fall_limit(float wu_per_tick);
 /* Free heap bytes right now (level.c knows how to ask the KOS heap); amove_load declines when less than the .dcm + structures + the scratch (if not resident yet) + AMOVE_RAM_RESERVE are free. NULL: no check (host tests). */
 void amove_set_heap_probe(size_t (*free_bytes)(void));
 /* Gravity for the bodies that are airborne and did not move for some ticks (an actor that walked off a ledge and then stopped): one tick of the mover with no

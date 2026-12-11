@@ -114,8 +114,8 @@ static void per_guest_stream(void) {
     setup(&host);
     controls_out_t co={.held=(1u<<ACT_FIRE),.pressed=(1u<<ACT_JUMP)|(1u<<ACT_MELEE)};
     mp_level_snapshot_send(&co);
-    CHECK(sent==2 && sent_len==161 && sent_rules==2);   /* one SNAP per guest; 4 players 161 B */
-    CHECK(MP_AUTH_SNAP_BYTES(2)==111 && MP_AUTH_SNAP_BYTES(4)==161 && MP_AUTH_SNAP_BYTES(8)==261);
+    CHECK(sent==2 && sent_len==170 && sent_rules==2);   /* one SNAP per guest; 4 players 170 B */
+    CHECK(MP_AUTH_SNAP_BYTES(2)==120 && MP_AUTH_SNAP_BYTES(4)==170 && MP_AUTH_SNAP_BYTES(8)==270);   /* NET_PROTO 9: +9 B, the left hand's gun */
     guest_of(&g1,&host,1); guest_of(&g2,&host,2);
     CHECK(mp_snapshot_local(&g1.online.snapshot,1,0)==NULL);
     take(&g1,NET_K_SNAP,packet[1],sent_len);
@@ -220,7 +220,7 @@ static void corrupt(void) {
     const uint32_t tag=mp_authority_tag(NONCE(1),0x12345678u);
     mp_snapshot_reset(&s); memset(&a,0,sizeof a);
     const unsigned n=mp_authority_put(data,10,state,4,&host.online.authority,1,tag);
-    CHECK(n==161 && mp_authority_take(&s,&a,1,4,tag,data,n) && s.clock.tick==10);
+    CHECK(n==170 && mp_authority_take(&s,&a,1,4,tag,data,n) && s.clock.tick==10);
     const mp_snapshot_t good_s=s; const mp_authority_t good_a=a;
     CHECK(!mp_authority_take(&s,&a,1,4,tag,NULL,n) && !mp_authority_take(&s,&a,1,4,tag,data,0) && !mp_authority_take(&s,&a,1,4,tag,data,n-1));
     CHECK(!mp_authority_take(&s,&a,1,4,tag,data,n));   /* same tick */
@@ -231,7 +231,7 @@ static void corrupt(void) {
     memcpy(t,data,n); net_put32(t,10+0x80000000u); CHECK(!mp_authority_take(&s,&a,1,4,tag,t,n));
     enum { OWN=MP_AUTH_HEAD_BYTES, POSE=MP_AUTH_HEAD_BYTES+MP_AUTH_OWN_BYTES, REST=POSE+NET_SNAP_PLAYER_BYTES };
     /* A future tick with one bad part must not poison time or commit the good parts. */
-    for (unsigned bad=0;bad<22;bad++) {
+    for (unsigned bad=0;bad<24;bad++) {
         memcpy(t,data,n); net_put32(t,1000);
         uint8_t *p=t+OWN;
         if (bad==0) t[10]=2;                      /* over */
@@ -256,11 +256,17 @@ static void corrupt(void) {
         if (bad==19) t[REST]=NET_MAX_PLAYERS;     /* foreign */
         if (bad==20) { t[REST+1]=0; t[REST+23]=NET_MAX_PLAYERS; } /* dead, foreign killer */
         if (bad==21) t[REST+21]=WPN_TYPES;        /* no such weapon */
+        if (bad==22) p[37]=WPN_TYPES;             /* #530: the left hand's gun is no such weapon */
+        if (bad==23) p[37]=0x21;                  /* its reserved bit */
         CHECK(!mp_authority_take(&s,&a,1,4,tag,t,n) && !memcmp(&s,&good_s,sizeof s) && !memcmp(&a,&good_a,sizeof a));
     }
     /* Life only forward. */
     memcpy(t,data,n); net_put32(t,11); CHECK(mp_authority_take(&s,&a,1,4,tag,t,n));
     memcpy(t,data,n); net_put32(t,12); net_put32(t+OWN,0x80000002u); CHECK(!mp_authority_take(&s,&a,1,4,tag,t,n));
+    /* #530: the left hand's gun comes through, with its overheated bit */
+    memcpy(t,data,n); net_put32(t,13); t[OWN+37]=(uint8_t)(WPN_PISTOL|0x80u); net_put16(t+OWN+38,7); net_put16(t+OWN+40,70); t[OWN+42]=128; net_put16(t+OWN+44,9);
+    CHECK(mp_authority_take(&s,&a,1,4,tag,t,n) && a.player[1].off_active && a.player[1].off.kind==WPN_PISTOL && a.player[1].off.overheated==1 &&
+          a.player[1].off.mag==7 && a.player[1].off.reserve==70 && a.player[1].off.heat==128 && a.player[1].off_reload_ticks==9);
     /* Tick wrap */
     s.clock.tick=0xfffffffeu; memcpy(t,data,n); net_put32(t,2); CHECK(mp_authority_take(&s,&a,1,4,tag,t,n) && s.clock.tick==2);
     /* A compact entry never leaves the world and keeps its accuracy at the edge. */
@@ -331,7 +337,7 @@ static void loadout_and_death_fields(void) {
 static void deliver(mp_run_t *host,mp_run_t *guest,int tick) {
     const unsigned before=sent;
     controls_out_t co={0}; mp_run=host; host->match.game.tick=tick; test_ms+=1000; mp_level_snapshot_send(&co);
-    CHECK(sent==before+2 && sent_len==161 && !mp_leave);
+    CHECK(sent==before+2 && sent_len==170 && !mp_leave);
     take(guest,NET_K_SNAP,packet[1],sent_len);
     /* RULES carries its own tag: this is the copy to the last guest, retagged for this one */
     net_put32(rules,mp_authority_tag(NONCE(1),guest->online.ticket.match.seed));

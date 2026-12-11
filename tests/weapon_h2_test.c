@@ -83,6 +83,32 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 12; i++) { n += hold(&w, 1, 1, at, 16, &clock); hold(&w, 1, 0, at, 16, &clock); }   /* a press every two ticks for 24 ticks */
     CHECK(n >= 3 && n <= 9, "presses every two ticks fire about one in two, got %d", n);
 
+    /* #530 dual wield: a second Magnum goes to the left hand, which fires, reloads and drops on its own */
+    weapon_init(&w);
+    w.slots[WPN_PISTOL].owned = 0;
+    CHECK(weapon_dual_kind(WPN_H2_MAGNUM) && weapon_dual_kind(WPN_H2_SMG) && weapon_dual_kind(WPN_H2_NEEDLER) && weapon_dual_kind(WPN_H2_PLASMA_PISTOL) && weapon_dual_kind(WPN_H2_PLASMA_RIFLE) && !weapon_dual_kind(WPN_H2_BATTLE_RIFLE) && !weapon_dual_kind(WPN_RIFLE), "which kinds are dual wieldable");
+    CHECK(weapon_take(&w, WPN_H2_MAGNUM, 12, 36, 0.0f) && w.kind == WPN_H2_MAGNUM && !weapon_dual_active(&w), "the first Magnum is the right hand");
+    CHECK(weapon_room_weapon(&w, WPN_H2_MAGNUM) > 0 && !weapon_room_carried(&w, WPN_H2_MAGNUM) && weapon_room_weapon(&w, WPN_H2_BATTLE_RIFLE) > 0, "a second Magnum is a pickup, not rounds only");
+    CHECK(weapon_take(&w, WPN_H2_MAGNUM, 10, 20, 0.0f) && weapon_dual_active(&w) && weapon_count(&w) == 1 && w.off.kind == WPN_H2_MAGNUM && w.off.mag == 10 && w.off.reserve == 20, "the second goes to the left hand");
+    CHECK(weapon_room_weapon(&w, WPN_H2_MAGNUM) == 0 && weapon_room_carried(&w, WPN_H2_MAGNUM) && !weapon_switch(&w) && !weapon_select(&w, WPN_H2_SMG), "both hands full: no pickup, no switch");
+    w.mag = 12; w.off.cooldown = 0.0f;
+    {
+        weapon_t *o = weapon_off_begin(&w);
+        CHECK(o && o->kind == WPN_H2_MAGNUM && o->mag == 10, "the left gun lent as a weapon");
+        const int ev = weapon_update(o, TICK, 1, 0, eye, dir);
+        weapon_off_end(&w);
+        CHECK((ev & WPN_EV_FIRE) && w.off.mag == 9 && w.mag == 12, "the left gun fires alone: left %d, right %d", w.off.mag, w.mag);
+    }
+    w.off.mag = 3;   /* the emptier magazine takes the one reload button */
+    CHECK(weapon_dual_reload_hand(&w) == 1, "the reload goes to the left hand (3 of 12 against 12 of 12)");
+    w.mag = 2; w.off.mag = 9;
+    CHECK(weapon_dual_reload_hand(&w) == 0, "and to the right hand when it is the emptier");
+    {
+        unsigned dk = 99; int dl = 0, dr = 0; float da = 0.0f;
+        CHECK(weapon_drop_current(&w, &dk, &dl, &dr, &da) == 1 && dk == WPN_H2_MAGNUM && dl == 9 && dr == 20 && !weapon_dual_active(&w), "the left gun is dropped first, with its own rounds");
+    }
+    CHECK(w.kind == WPN_H2_MAGNUM && w.mag == 2 && weapon_has(&w, WPN_H2_MAGNUM), "the right gun stays in hand");
+
     CHECK(weapon_defs_load_file(argv[2]) == 0, "a map without a Halo 2 gun loads");
     CHECK(weapon_def(WPN_H2_BATTLE_RIFLE)->tag == WPN_NONE && weapon_def(WPN_H2_BATTLE_RIFLE)->trigger_count == 0 && weapon_h2(WPN_H2_BATTLE_RIFLE) != NULL, "kind 8 is empty there");
     CHECK(weapon_defs_load_file(argv[1]) == 0, "and the Halo 2 file loads again");

@@ -75,7 +75,7 @@ class GuestState(unittest.TestCase):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         apply = function(level, "static void mp_level_guest_apply(")
         self.assertIn("mp_guest_own_shot(&weapon, shot_kind, shot_mag, shot_heat, r->online.guest_selected, (int8_t)local->weapon, new_life)", apply)
-        self.assertEqual(level.count("mp_level_guest_own_shot()"), 1)   # only the guest's SNAP apply calls it
+        self.assertEqual(level.count("mp_level_guest_own_shot()"), 2)   # the guest's SNAP apply, and the left gun's shot (#530) which shows it through the same function
         shot = function(level, "static void mp_level_guest_own_shot(")
         self.assertIn("sfx_play(t->effects[0].fire_sound, 220, 128)", shot)
         self.assertIn("fx_muzzle(&fx_pool, muzzle, !t->hitscan)", shot)
@@ -102,6 +102,7 @@ static float cam[3];
 #define mp_dv_unwire(c) 0
 static void mp_deathvox_play(int p,int voc,const float at[3],int own) { (void)p;(void)voc;(void)at;(void)own; death_cries++; }
 static void mp_level_guest_own_shot(void) { own_shots++; }
+static void mp_level_guest_off_shot(void) { own_shots++; }
 static int mp_level_bot_slot(int p) {
     int slot=mp_run->match.actor_of[p];
     return slot>=0 && gameplay.actors[slot].occupied && gameplay.actors[slot].state!=GP_DEAD ? slot : -1;

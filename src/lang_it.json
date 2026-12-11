@@ -3104,8 +3104,8 @@
 "tr": "La mappa di questo server non è disponibile."
 },
 {
-"text": "This game type is not supported yet.",
-"tr": "Questo tipo di partita non è ancora supportato."
+"text": "Mode not currently supported",
+"tr": "Modalità attualmente non supportata"
 },
   {
    "text": "Choose any level to play.",
@@ -15676,6 +15676,10 @@
   {
    "text": "ZOOM",
    "tr": "ZOOM"
+  },
+  {
+   "text": "ZOOM / LEFT GUN",
+   "tr": "ZOOM / ARMA SINISTRA"
   },
   {
    "text": "[START]",

@@ -23,12 +23,12 @@
  * sniper; the plasma guns are refused by their own numbers anyway (heat). */
 static inline unsigned mp_bot_kind_class(unsigned kind) {
     switch (kind) {
-    case WPN_RIFLE: case WPN_NEEDLER: return MP_GUN_RIFLE;
+    case WPN_RIFLE: case WPN_NEEDLER: case WPN_H2_SMG: return MP_GUN_RIFLE;   /* #530: the Halo 2 start guns (mp_loadout.h mp_start_table): a bot spawns with one; the other Halo 2 kinds stay refused */
     case WPN_PISTOL: return MP_GUN_PISTOL;
     case WPN_ROCKET: return MP_GUN_ROCKET;
     case WPN_SHOTGUN: return MP_GUN_SHOTGUN;
     case WPN_SNIPER: return MP_GUN_SNIPER;   /* #169 S4: a far gun (mp_bot_inv.h) */
-    case WPN_PLASMA_RIFLE: case WPN_PLASMA_PISTOL: return MP_GUN_PLASMA;   /* #230: the heat guns */
+    case WPN_PLASMA_RIFLE: case WPN_PLASMA_PISTOL: case WPN_H2_PLASMA_RIFLE: return MP_GUN_PLASMA;   /* #230: the heat guns */
     default: return MP_GUN_REFUSED;
     }
 }

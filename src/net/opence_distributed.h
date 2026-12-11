@@ -174,7 +174,7 @@ enum opence_rules_context { OPENCE_RULES_UNKNOWN, OPENCE_RULES_STANDARD_SLAYER, 
  * flag_id: the host's flag weapon objects (NONE -1), flag_team their owner team. The event counters change once a host event
  * (grabs / returns by the flag's team, captures by the scoring team); the player bytes are absolute player numbers, 255 NONE. */
 typedef struct {
-    int32_t postgame_state, score[2], flag_id[2];
+    int32_t postgame_state, score[2], flag_id[2], swap_timer;   /* swap_timer: the single flag game's ticks to the next swap (0 otherwise) */
     int16_t flag_team[2];
     uint8_t warning[2], captures[2], capturers[2], grabs[2], grabbers[2], returns[2], returners[2];
 } opence_ctf_state_t;

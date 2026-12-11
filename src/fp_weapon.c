@@ -284,3 +284,35 @@ void fp_build(fp_weapon_t *fp, int rounds_loaded, const anim_mat_t *root, anim_m
     }
     anim_world(set, o, root, world);
 }
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* #530 dual wield, Halo 2 unknown_165ce5.cpp (the second weapon's nodes) and s_animation_state::nodes_compute_mirrored (retail 0x1cbd80): the left gun is the same clips with the gun's own node
+ * mirrored onto the other hand. Its local transform has position.y, forward.y and up.y negated and left rebuilt as up x forward (a proper turn: the model is not flipped), and it hangs from the
+ * left hand node instead of the right one. The nodes under the gun (barrel, magazine ...) follow it unchanged. The left arm (every node of graph flag 0x20) comes from the left gun's state, the rest of the
+ * arms from the right gun's. The 37 arm nodes are the same rig in every graph (tools/assets/h2_fp_anims.py bind_check), so the node numbers are fixed: the left arm is these. */
+static const uint8_t left_arm[FP_ARM_NODES] = { [1] = 1, [3] = 1, [5] = 1, [7] = 1, [8] = 1, [9] = 1, [10] = 1, [11] = 1, [17] = 1, [18] = 1, [19] = 1, [20] = 1, [21] = 1, [27] = 1, [28] = 1, [29] = 1, [30] = 1, [31] = 1 };
+
+int fp_build_dual(fp_weapon_t *right, int rounds_right, fp_weapon_t *left, int rounds_left, const anim_mat_t *root,
+                  anim_mat_t world_right[], anim_mat_t world_left[], anim_mat_t world_arms[]) {
+    fp_build(right, rounds_right, root, world_right);
+    const anim_set_t *ls = left->set;
+    if (ls->node_count <= FP_DUAL_GUN_NODE || right->set->node_count != ls->node_count || ls->parent[FP_DUAL_GUN_NODE] != FP_RIGHT_HAND_NODE) return 0;   /* not the rig this expects: no left gun */
+    fp_build(left, rounds_left, root, world_left);   /* the left state's pose into left->current (and a first set of matrices, redone below with the mirrored gun node) */
+    const anim_orient_t *o = left->current;
+    for (int n = FP_DUAL_GUN_NODE; n < ls->node_count; n++) {   /* the arm nodes above are already the left state's own */
+        anim_mat_t local;
+        anim_mat_from(o[n].rot, o[n].pos, &local);
+        int p = ls->parent[n];
+        if (n == FP_DUAL_GUN_NODE) {
+            float *e = local.elem;
+            e[1] = -e[1]; e[7] = -e[7]; e[10] = -e[10];   /* forward.y, up.y, position.y */
+            const shz_vec3_t l = shz_vec3_cross(shz_vec3_init(e[6], e[7], e[8]), shz_vec3_init(e[0], e[1], e[2]));   /* left = up x forward */
+            e[3] = l.x; e[4] = l.y; e[5] = l.z;
+            p = FP_LEFT_HAND_NODE;
+        }
+        anim_mat_mul(&world_left[p], &local, &world_left[n]);
+    }
+    for (int n = 0; n < ls->node_count; n++) world_arms[n] = n < FP_ARM_NODES && left_arm[n] ? world_left[n] : world_right[n];
+    return 1;
+}
+#endif

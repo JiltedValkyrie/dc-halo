@@ -1294,8 +1294,8 @@
 "tr": "このサーバーのマップは利用できません。"
 },
 {
-"text": "This game type is not supported yet.",
-"tr": "このゲームタイプはまだ対応していません。"
+"text": "Mode not currently supported",
+"tr": "このモードは現在対応していません"
 },
   {
    "text": "Choose any level to play.",
@@ -15737,6 +15737,10 @@
   {
    "text": "ZOOM",
    "tr": "ZOOM"
+  },
+  {
+   "text": "ZOOM / LEFT GUN",
+   "tr": "ZOOM / 左手の銃"
   },
   {
    "text": "[START]",

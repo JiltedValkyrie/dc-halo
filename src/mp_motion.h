@@ -48,7 +48,7 @@ static inline void mp_motion_stun(mp_motion_t *m, const float hit[3], float mini
 /* Same 0.25 s spawn/teleport grace as the local DCE human, at 30 Hz. The
  * returned damage is host collision evidence; no client impact is consumed. */
 static inline float mp_motion_landing_damage(mp_motion_t *m, int events, float impact) {
-    const float damage = (events & MP_MOTION_LAND) && m->air_ticks >= 8 ? fall_damage_amount(impact) : 0.0f;
+    const float damage = (events & MP_MOTION_LAND) && m->air_ticks >= 8 ? fall_damage_for_map(impact) : 0.0f;
     if (m->grounded) m->air_ticks = 0;
     else if (m->air_ticks < UINT8_MAX) m->air_ticks++;
     return damage;

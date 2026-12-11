@@ -10,8 +10,9 @@ Without them a first-time builder silently gets no Halo 2 arenas and no gallery 
 
 HALO2_XISO is an Xbox disc image (.iso/.xiso, read with tools/audio/xiso.py) or an extracted disc folder (maps/<name>, or <name> at its top).
 A map also counts as present when it sits in a DCE_H2_MAPS folder (tools/assets/h2map.py find_map). A map the disc does not hold stops the run
-with its name. It is run by the builder routes (launcher, build-game.ps1, make h2-map) and is not a hashed bake source; the bakes keep reading export/h2/maps through h2map.require_maps. The conversions need numpy and Pillow, the theme ffmpeg (wmav2). A product is skipped when it exists: after a change to a converter, delete that arena / sky / theme output (Recycle Bin) to make it again. Tools only: no RAM, VRAM or audio cost."""
+with its name. It is run by the builder routes (launcher, build-game.ps1, make h2-map) and is not a hashed bake source; the bakes keep reading export/h2/maps through h2map.require_maps. The conversions need numpy and Pillow, the theme ffmpeg (wmav2). A product is skipped when it exists: after a change to a converter, delete that arena / sky / theme output (Recycle Bin) to make it again. An arena that takes the level cut (h2_level_cut.py) is made again when its report has no level_cut record of the cut's version. Tools only: no RAM, VRAM or audio cost."""
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -98,6 +99,26 @@ def ensure(source=None, dest=MAPS, names=H2_MAPS):
     return there, done, missing
 
 
+def uncut(name, report, cut):
+    """True when arena `name` takes the level cut (h2_level_cut.applies) and its <name>.h2b.json has no level_cut record of the cut's VERSION: converted again."""
+    if name not in ARENAS or not cut.applies(name):
+        return False
+    try:
+        rec = json.loads(Path(report).read_text()).get("level_cut")
+    except (OSError, ValueError):
+        return True
+    return not rec or rec.get("version") != cut.VERSION
+
+
+def props_uncut(report, cut):
+    """True when an objects arena's <name>.h2b.json has no with_objects.prop_cut record of h2_level_cut.PROP_VERSION: converted again."""
+    try:
+        rec = (json.loads(Path(report).read_text()).get("with_objects") or {}).get("prop_cut")
+    except (OSError, ValueError):
+        return True
+    return not rec or rec.get("version") != cut.PROP_VERSION
+
+
 def convert(assets=ASSETS, maps=MAPS, run=subprocess.run):
     """The conversions the disc stages read, each skipped when its output is there: assets/h2/<arena>/<arena>.h2b.json (the converter's last file) for the four arenas and
     assets/menu/gallery_h2sky.bin and assets/menu/gallery_h2theme.dcm. The maps are found through DCE_H2_MAPS (h2map.find_map). Returns the names made; SystemExit naming the step that failed."""
@@ -111,9 +132,10 @@ def convert(assets=ASSETS, maps=MAPS, run=subprocess.run):
             for name in ARENAS]
     jobs.append(("gallery sky", assets / "menu" / SKY_NAME, [sys.executable, str(tools / "export_h2_sky.py"), "--output", str(assets / "menu")]))
     jobs.append(("gallery theme", assets / "menu" / THEME_NAME, [sys.executable, str(ROOT / "tools" / "extract-h2-music.py"), "--output", str(assets / "menu")]))
+    import h2_level_cut
     made = []
     for name, product, argv in jobs:
-        if product.is_file() and ("--objects" not in argv or (product.parent / f"{name}.objects.dcb").is_file()):   # a plain conversion of an objects arena is made again (#499)
+        if product.is_file() and ("--objects" not in argv or ((product.parent / f"{name}.objects.dcb").is_file() and not props_uncut(product, h2_level_cut))) and not uncut(name, product, h2_level_cut):   # a plain conversion of an objects arena is made again (#499)
             continue
         print(f"Halo 2 conversion: {name} ...", flush=True)
         result = run(argv, env=env)

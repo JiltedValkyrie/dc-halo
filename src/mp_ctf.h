@@ -28,7 +28,7 @@ enum { MP_CTF_IGNORE = 0, MP_CTF_TAKE, MP_CTF_RETURN };   /* mp_ctf_touch result
 enum {
     MP_CTF_SND_GAME_OVER = 1, MP_CTF_SND_BLUE_HAS_FLAG = 8, MP_CTF_SND_BLUE_RETURNED = 9, MP_CTF_SND_BLUE_SCORE = 10,
     MP_CTF_SND_RED_HAS_FLAG = 11, MP_CTF_SND_RED_RETURNED = 12, MP_CTF_SND_RED_SCORE = 13,
-    MP_CTF_SND_START = 22, MP_CTF_SND_FLAG_FAILURE = 28
+    MP_CTF_SND_START = 22, MP_CTF_SND_FLAG_FAILURE = 28, MP_CTF_SND_BLUE_TEAM_CTF = 37, MP_CTF_SND_RED_TEAM_CTF = 38   /* the single flag game's swap (#542) */
 };
 /* ui\multiplayer_game_text string ids (game_engine_ctf.c:192-209) */
 enum {

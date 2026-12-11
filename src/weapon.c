@@ -48,7 +48,11 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define MAX_VARIANTS 64
 #define MAX_ITEMS 64
 #define MAX_CARRIED 2        /* units.c MAXIMUM_WEAPONS_PER_UNIT */
+#if WPN_H2_KINDS
+#define MAX_PROJECTILES 32   /* the multiplayer ELF: the Halo 2 guns that copy a Halo CE gun's projectile add records (#530: bloodgulch 26) */
+#else
 #define MAX_PROJECTILES 24   /* distinct projectile tags per map (the largest, c40: 19 with the vehicle weapons; F-DECAL-SIZES 2026-11-07: 32 -> 24 pays for the response rows) */
+#endif
 #define MAX_RESPONSES 116    /* distinct material responses per map (the largest, c40: 110 with the decal responses, F-DECAL-SIZES 2026-11-07) */
 #define MAX_DAMAGES 48       /* distinct damage effects (jpt!) the projectiles and the melee use per map (the largest, c40: 32) */
 #define MAX_BODIES 16        /* distinct unit collision bodies per map, the player's included (the largest, c10 / c40: 13) */
@@ -147,6 +151,8 @@ static struct {
     unsigned player_body;
 #if WPN_H2_KINDS
     wpn_h2_t h2[WPN_H2_KINDS];                       /* the Halo 2 kinds' rows (the trailer) */
+    wpn_h2_vitals_t h2_vitals;                       /* the arena's player values (the trailer's row after the kinds) */
+    wpn_h2_blasts_t h2_blasts;                       /* the arena's grenade blasts (the trailer's last row) */
 #endif
     int loaded;
     int tracers;   /* #172: 1 when the file carries the tracer cadence byte (v17); a stale v16 file reads 0 there = a tracer every round, so the tracers stay off */
@@ -249,6 +255,9 @@ static int finite_bits(const void *p, unsigned count) {
 
 /* Every block, index and float is checked; a version 3 to 9 file is refused (the way campaign_load refuses an old DCAM): the previous table
  * stays. Version 10 is read without the spatter blocks (version 11 reads them): the v10 header is the first 144 bytes of the v11 one. */
+#if WPN_H2_KINDS
+static void blast_forget(void);
+#endif
 int weapon_defs_load(const void *data, uint32_t size) {
     header_t h;
     const uint32_t v10_size = offsetof(header_t, spatter_link_off);
@@ -296,7 +305,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     }
 #if WPN_H2_KINDS
     if (!percep || h.h2_off != expected) return -1;   /* the multiplayer ELF's file carries the Halo 2 rows last */
-    expected += (uint32_t)(sizeof(wpn_h2_t) * WPN_H2_KINDS);
+    expected += (uint32_t)(sizeof(wpn_h2_t) * WPN_H2_KINDS + sizeof(wpn_h2_vitals_t) + sizeof(wpn_h2_blasts_t));
 #endif
     if (expected != size) return -1;
     const uint8_t *p = data;
@@ -443,6 +452,11 @@ int weapon_defs_load(const void *data, uint32_t size) {
         if (r.fire_mode > WPN_H2_MELEE || (r.fire_mode == WPN_H2_BURST && !r.burst_shots)) return -1;
         table.h2[k] = r;
     }
+    memcpy(&table.h2_vitals, p + h.h2_off + sizeof(wpn_h2_t) * WPN_H2_KINDS, sizeof(table.h2_vitals));
+    blast_forget();   /* a fresh file: its records are the Halo CE ones again */
+    memcpy(&table.h2_blasts, p + h.h2_off + sizeof(wpn_h2_t) * WPN_H2_KINDS + sizeof(wpn_h2_vitals_t), sizeof(table.h2_blasts));
+    if (!finite_bits(&table.h2_blasts, 15)) return -1;
+    if (!finite_bits(&table.h2_vitals, 6) || table.h2_vitals.body_recharge_per_tick < 0.0f || table.h2_vitals.body_stun_seconds < 0.0f || table.h2_vitals.max_body < 0.0f || table.h2_vitals.max_shield < 0.0f || table.h2_vitals.shield_recharge_per_tick < 0.0f || table.h2_vitals.shield_stun_seconds < 0.0f) return -1;
 #endif
     memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * h.weapon_count);
     memcpy(table.triggers, p + h.trigger_off, sizeof(wpn_trigger_def_t) * h.trigger_count);
@@ -545,6 +559,39 @@ const wpn_def_t *weapon_def(unsigned kind) {
 #if WPN_H2_KINDS
 const wpn_h2_t *weapon_h2(unsigned kind) {
     return table.loaded && kind >= WPN_CE_TYPES && kind < WPN_TYPES ? &table.h2[kind - WPN_CE_TYPES] : NULL;
+}
+const wpn_h2_vitals_t *weapon_h2_vitals(void) { return table.loaded ? &table.h2_vitals : NULL; }
+
+/* The Halo CE records a Halo 2 arena's grenade blasts replace, kept to put them back: per grenade type the projectile's area (and for the plasma grenade attached) damages, and the damage
+ * records' shield and body multipliers. The damage records can be shared with another projectile; only grenades are thrown on an arena, so the multipliers are set for the arena's length. */
+static struct { int on; float area[2][3], attached[2][3]; uint8_t rec_area[2], rec_attached[2]; float mod[2][2][2]; } blast_ce;   /* [type][area / stuck][shield / body] */
+static void blast_forget(void) { memset(&blast_ce, 0, sizeof blast_ce); }
+void weapon_h2_arena_damage(int on) {
+    if (!table.loaded) return;
+    on = on && table.h2_blasts.frag.damage_hi > 0.0f;
+    if (on == blast_ce.on) return;
+    const wpn_h2_blast_t *src[2][2] = { { &table.h2_blasts.frag, NULL }, { &table.h2_blasts.plasma, &table.h2_blasts.plasma_stuck } };
+    for (unsigned t = 0; t < 2; t++) {
+        const wpn_grenade_def_t *gd = weapon_grenade(t);
+        if (!gd || gd->projectile_def >= table.projectile_count) continue;
+        wpn_projectile_def_t *pd = &table.projectiles[gd->projectile_def];
+        const uint8_t *slot = table.projectile_damage[gd->projectile_def].damage;
+        float *dst[2][3] = { { &pd->area_min, &pd->area_lo, &pd->area_hi }, { &pd->attached_min, &pd->attached_lo, &pd->attached_hi } };
+        float *ce[2] = { blast_ce.area[t], blast_ce.attached[t] };
+        const unsigned rec[2] = { slot[WPN_DAMAGE_AREA], slot[WPN_DAMAGE_ATTACHED] };
+        for (unsigned k = 0; k < 2; k++) {   /* k 0: the explosion, 1: the stuck blast */
+            if (!src[t][k]) continue;
+            if (on) { for (unsigned i = 0; i < 3; i++) ce[k][i] = *dst[k][i]; }
+            for (unsigned i = 0; i < 3; i++) *dst[k][i] = on ? (&src[t][k]->damage_min)[i] : ce[k][i];
+            if (rec[k] < table.damage_count) {
+                float *shield = &table.damages[rec[k]].material_modifier[WPN_MAT_CYBORG_ENERGY_SHIELD], *body = &table.damages[rec[k]].material_modifier[WPN_MAT_CYBORG];
+                if (on) { blast_ce.mod[t][k][0] = *shield; blast_ce.mod[t][k][1] = *body; }
+                *shield = on ? src[t][k]->shield_mult : blast_ce.mod[t][k][0];
+                *body = on ? src[t][k]->body_mult : blast_ce.mod[t][k][1];
+            }
+        }
+    }
+    blast_ce.on = on;
 }
 #endif
 
@@ -912,6 +959,9 @@ void weapon_machine_ready(weapon_t *w) {
 #endif /* POC-ONLY END */
 int weapon_select(weapon_t *w, unsigned kind) {
     if (kind >= WPN_TYPES || kind == w->kind || !w->slots[kind].owned) return 0;
+#if WPN_H2_KINDS
+    if (w->off.active) return 0;   /* #530: both hands hold a gun, there is nothing to switch to */
+#endif
     stop_reload(w);
     w->melee_ticks = 0; w->melee_accum = 0.0f;
     store_slot(w);
@@ -951,7 +1001,94 @@ int weapon_can_swap(const weapon_t *w, unsigned kind, float age) {
     return kind == w->kind && w->age > 0.0f && age < w->age;
 }
 
+#if WPN_H2_KINDS
+/* ---- #530 dual wield ---- */
+int weapon_dual_kind(unsigned kind) { return kind == WPN_H2_MAGNUM || kind == WPN_H2_SMG || kind == WPN_H2_NEEDLER || kind == WPN_H2_PLASMA_PISTOL || kind == WPN_H2_PLASMA_RIFLE; }   /* the guns whose graph has the dual clips (Halo 2 weapon flag bit 22) */
+int weapon_dual_active(const weapon_t *w) { return w->off.active != 0; }
+int weapon_dual_can_take(const weapon_t *w, unsigned kind) {
+    return kind_exists(kind) && weapon_dual_kind(kind) && !w->off.active && weapon_count(w) == 1 && w->slots[w->kind].owned && weapon_dual_kind(w->kind);
+}
+
+static weapon_t off_work;   /* the left gun lent as a weapon_t (weapon_off_begin) */
+static void off_give(weapon_t *w, unsigned kind, int loaded, int reserve, float age) {
+    const wpn_def_t *d = weapon_def(kind);
+    weapon_off_t *o = &w->off;
+    memset(o, 0, sizeof(*o));
+    o->active = 1; o->kind = (uint8_t)kind;
+    if (has_magazine(kind)) {
+        o->mag = loaded < 0 ? 0 : loaded > d->rounds_loaded_maximum ? d->rounds_loaded_maximum : loaded;
+        o->reserve = reserve < 0 ? 0 : reserve > d->rounds_total_maximum ? d->rounds_total_maximum : reserve;
+    }
+    o->age = shz_saturatef(age);
+    o->cooldown = shz_fmaxf((float)d->fp_ticks[WFP_READY] * TICK, 0.25f);   /* not ready until its ready animation is over, as weapon_select */
+    o->seed = (w->seed ^ (0x85ebca6bu * (kind + 1u))) | 1u;
+}
+weapon_t *weapon_off_begin(weapon_t *w) {
+    const weapon_off_t *o = &w->off;
+    if (!o->active) return NULL;
+    weapon_t *s = &off_work;
+    memset(s, 0, sizeof(*s));
+    for (int i = 0; i < WPN_IMPACTS; i++) s->impacts[i].age = 1e9f;
+    s->kind = o->kind; s->mag = o->mag; s->reserve = o->reserve; s->cooldown = o->cooldown; s->reload_t = o->reload_t;
+    s->kick = o->kick; s->flash = o->flash; s->heat = o->heat; s->age = o->age; s->rate_of_fire = o->rate_of_fire; s->error = o->error;
+    s->charge_t = o->charge_t; s->recoil_t = o->recoil_t; s->reload_total = o->reload_total; s->seed = o->seed;
+    s->trigger_state = o->trigger_state; s->overheated = o->overheated; s->effect_index = o->effect_index; s->last_effect = o->last_effect;
+    s->last_trigger = o->last_trigger; s->burst_left = o->burst_left;
+    s->slots[o->kind].owned = 1;
+    return s;
+}
+void weapon_off_end(weapon_t *w) {
+    weapon_off_t *o = &w->off;
+    const weapon_t *s = &off_work;
+    if (!o->active) return;
+    o->mag = s->mag; o->reserve = s->reserve; o->cooldown = s->cooldown; o->reload_t = s->reload_t; o->kick = s->kick; o->flash = s->flash;
+    o->heat = s->heat; o->age = s->age; o->rate_of_fire = s->rate_of_fire; o->error = s->error; o->charge_t = s->charge_t;
+    o->recoil_t = s->recoil_t; o->reload_total = s->reload_total; o->seed = s->seed;
+    o->trigger_state = s->trigger_state; o->overheated = s->overheated; o->effect_index = s->effect_index; o->last_effect = s->last_effect;
+    o->last_trigger = s->last_trigger; o->burst_left = s->burst_left;
+}
+/* Halo 2 reloads a hand on its own request (unknown_0a76b0.cpp function_e7280: types 0/1 the first hand, 10/11 the second); which button asks which hand is not in the decomp, so the one reload
+ * button goes to the hand whose magazine holds the smaller share of its capacity (UNVERIFIED, tie: the right hand). A hand with no reserve cannot reload and is skipped. */
+int weapon_dual_reload_hand(const weapon_t *w) {
+    if (!w->off.active) return 0;
+    const int main_ok = has_magazine(w->kind) && w->reserve > 0 && w->mag < weapon_def(w->kind)->rounds_loaded_maximum && w->reload_t <= 0;
+    const int off_ok = has_magazine(w->off.kind) && w->off.reserve > 0 && w->off.mag < weapon_def(w->off.kind)->rounds_loaded_maximum && w->off.reload_t <= 0;
+    if (!off_ok) return 0;
+    if (!main_ok) return 1;
+    return w->off.mag * weapon_def(w->kind)->rounds_loaded_maximum < w->mag * weapon_def(w->off.kind)->rounds_loaded_maximum;
+}
+/* The left gun leaves the hand: its values for the drop (the left hand is dropped first, UNVERIFIED in the decomp). */
+static int off_drop(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age) {
+    if (kind) *kind = w->off.kind;
+    if (loaded) *loaded = w->off.mag;
+    if (reserve) *reserve = w->off.reserve;
+    if (age) *age = w->off.age;
+    const int fireable = w->off.age < 1.0f;
+    memset(&w->off, 0, sizeof(w->off));
+    return fireable;
+}
+#endif
+
+#if WPN_H2_KINDS
+/* What a walk-over pickup of `kind` brings and whether the kind counts as carried (level.c, remote humans): the old autopick and carried tests, and a dual wieldable second gun for the free left hand. */
+unsigned weapon_room_weapon(const weapon_t *w, unsigned kind) {
+    if (kind < WPN_TYPES && weapon_dual_can_take(w, kind)) {
+        const wpn_def_t *d = weapon_def(kind);
+        return has_magazine(kind) ? (unsigned)(d->rounds_loaded_maximum + d->rounds_total_maximum) : 1u;
+    }
+    return weapon_can_autopick(w, kind) ? weapon_pickup_room(w, kind) : 0;
+}
+int weapon_room_carried(const weapon_t *w, unsigned kind) {
+    if (kind < WPN_TYPES && weapon_dual_can_take(w, kind)) return 0;
+    if (kind < WPN_TYPES && w->off.active && w->off.kind == kind) return 1;
+    return weapon_has(w, kind);
+}
+#endif
+
 int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age) {
+#if WPN_H2_KINDS
+    if (weapon_dual_can_take(w, kind)) { off_give(w, kind, loaded, reserve, age); return 1; }
+#endif
     if (!weapon_can_autopick(w, kind)) return 0;
     const wpn_def_t *d = weapon_def(kind);
     weapon_slot_t *s = &w->slots[kind];
@@ -972,6 +1109,9 @@ int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age) 
 }
 
 int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age) {
+#if WPN_H2_KINDS
+    if (w->off.active) return off_drop(w, kind, loaded, reserve, age);
+#endif
     if (weapon_count(w) < 2) return -1;   /* the only weapon stays (players.c:3884 swaps one for another) */
     store_slot(w);
     unsigned dropped = w->kind;
@@ -989,6 +1129,9 @@ int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, 
 /* players.c :4321-4362 + units.c:1943: a unit with ONE weapon may swap it for the same kind with a fresher battery; the held weapon is dropped whole (the swap then takes the
  * pickup, weapon_take puts it in hand). Returns what weapon_drop_current returns (1 drop it, 0 a spent battery is deleted), -1 unless exactly one weapon is carried. */
 int weapon_drop_last(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age) {
+#if WPN_H2_KINDS
+    if (w->off.active) return off_drop(w, kind, loaded, reserve, age);
+#endif
     if (weapon_count(w) != 1) return -1;
     store_slot(w);
     unsigned dropped = w->kind;
@@ -1013,9 +1156,19 @@ void weapon_refill(weapon_t *w) {
     const wpn_def_t *d = weapon_def(w->kind);
     if (has_magazine(w->kind)) { w->mag = d->rounds_loaded_maximum; w->reserve = d->rounds_total_maximum; }
     w->heat = w->age = 0.0f; w->overheated = 0;
+#if WPN_H2_KINDS
+    if (w->off.active) {
+        const wpn_def_t *od = weapon_def(w->off.kind);
+        if (has_magazine(w->off.kind)) { w->off.mag = od->rounds_loaded_maximum; w->off.reserve = od->rounds_total_maximum; }
+        w->off.heat = w->off.age = 0.0f; w->off.overheated = 0;
+    }
+#endif
 }
 
 int weapon_switch(weapon_t *w) {
+#if WPN_H2_KINDS
+    if (w->off.active) return 0;   /* #530: both hands are full */
+#endif
     for (unsigned step = 1; step < WPN_TYPES; step++)   /* the next owned weapon */
         if (weapon_select(w, (w->kind + step) % WPN_TYPES)) return 1;
     return 0;
@@ -1040,6 +1193,12 @@ void weapon_bandanna_refill(weapon_t *w) {
 }
 
 unsigned weapon_ammo_room(const weapon_t *w, unsigned kind) {
+#if WPN_H2_KINDS
+    if (kind < WPN_TYPES && w->off.active && w->off.kind == kind && kind != w->kind && has_magazine(kind)) {   /* #530: the rounds of the gun in the left hand (the same kind as the right hand's: the right hand's) */
+        const int cap = weapon_def(kind)->rounds_total_maximum;
+        return w->off.reserve < cap ? (unsigned)(cap - w->off.reserve) : 0;
+    }
+#endif
     if (kind >= WPN_TYPES || !w->slots[kind].owned || !has_magazine(kind)) return 0;
     int reserve = kind == w->kind ? w->reserve : w->slots[kind].reserve, cap = weapon_def(kind)->rounds_total_maximum;
     return reserve < cap ? (unsigned)(cap - reserve) : 0;
@@ -1058,6 +1217,9 @@ unsigned weapon_add_ammo(weapon_t *w, unsigned kind, unsigned rounds) {
     unsigned room = weapon_ammo_room(w, kind);
     if (rounds > room) rounds = room;
     if (!rounds) return 0;
+#if WPN_H2_KINDS
+    if (w->off.active && w->off.kind == kind && kind != w->kind) { w->off.reserve += (int)rounds; return rounds; }
+#endif
     if (kind == w->kind) w->reserve += (int)rounds;
     else w->slots[kind].reserve += (int)rounds;
     return rounds;
@@ -1225,6 +1387,12 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
     const wpn_trigger_def_t *t0 = weapon_trigger(w->kind, 0);
     int ev = 0;
     if (w->melee_ticks > 0) fire_held = 0;   /* units.c:6047 a melee swing sets the weapon's user busy bit: weapons.c:3181 no trigger is down */
+#if WPN_H2_KINDS
+    if (fire_held && w->kind >= WPN_CE_TYPES && w->kind < WPN_TYPES) {   /* #530: a melee-only Halo 2 weapon (the energy sword): its trigger is the strike */
+        const wpn_h2_t *h2 = weapon_h2(w->kind);
+        if (h2 && h2->fire_mode == WPN_H2_MELEE) { weapon_melee_begin(w, 0); fire_held = 0; }
+    }
+#endif
     for (int i = 0; i < WPN_IMPACTS; i++)
         w->impacts[i].age += dt;
     w->kick = shz_fmaxf(w->kick - 8.0f * dt, 0.0f);

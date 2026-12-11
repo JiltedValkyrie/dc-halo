@@ -779,6 +779,32 @@ _Static_assert(sizeof(gameplay_actor_t) == 424, "gameplay_actor_t size (J2a uses
 _Static_assert(offsetof(gameplay_actor_t, dcrouch) == 89 && offsetof(gameplay_actor_t, dcrouch_timer) == 106 &&
                offsetof(gameplay_actor_t, dcrouch_yaw) == 265, "the J2a fields sit in the former padding");
 
+#if WPN_H2_KINDS
+static struct { float recharge, stun, body_recharge, body_stun; } arena_vitals;   /* #530: set only on a Halo 2 arena (gameplay_set_arena_vitals); 0 = the weapons.bin body record's own numbers */
+void gameplay_set_arena_vitals(float shield_recharge_per_tick, float shield_stun_seconds, float body_recharge_per_tick, float body_stun_seconds) {
+    arena_vitals.recharge = shield_recharge_per_tick; arena_vitals.stun = shield_stun_seconds; arena_vitals.body_recharge = body_recharge_per_tick; arena_vitals.body_stun = body_stun_seconds;
+}
+/* #530 a Halo 2 arena's body regeneration (damage.cpp function_d5de0, the body half: once body_stun_ticks run out the body gains the damage info's rate a second up to the
+ * full body; the stun starts on any body damage, the Spartan's body stun threshold +0x2C being 0, damage.cpp line 1817). Ticks per actor slot, the player at GP_MAX_ACTORS;
+ * nothing while body_recharge is 0 (a Halo CE map). */
+static uint16_t body_stun_ticks[GP_MAX_ACTORS + 1];
+static void body_stun_start(int slot) { if (arena_vitals.body_recharge > 0.0f) body_stun_ticks[slot] = (uint16_t)(arena_vitals.body_stun * 30.0f); }
+/* one tick of a body; health is out of `full` (100 for the player's percent, max_body for an actor); row: the team's recharge row, as the shield's */
+static float body_regen(int slot, float health, float full, float row) {
+    if (!(arena_vitals.body_recharge > 0.0f)) return health;
+    if (!(health > 0.0f) || health >= full) { body_stun_ticks[slot] = 0; return health; }   /* dead or full: a new life (spawn, respawn, guest proxy) starts with no wait, as the decomp's new object */
+    if (body_stun_ticks[slot]) { body_stun_ticks[slot]--; return health; }
+    return shz_fminf(health + arena_vitals.body_recharge * row * full, full);
+}
+#define SHIELD_RECHARGE(c, legacy) (arena_vitals.recharge > 0.0f ? arena_vitals.recharge : (c) ? (c)->shield_recharge_velocity : (legacy))
+#define SHIELD_STUN(c, legacy) (arena_vitals.recharge > 0.0f ? arena_vitals.stun : (c) ? (c)->shield_stun_time : (legacy))
+#define ACTOR_SHIELD_RECHARGE(b) (arena_vitals.recharge > 0.0f ? arena_vitals.recharge : (b)->shield_recharge_velocity)
+#else
+#define SHIELD_RECHARGE(c, legacy) ((c) ? (c)->shield_recharge_velocity : (legacy))
+#define SHIELD_STUN(c, legacy) ((c) ? (c)->shield_stun_time : (legacy))
+#define ACTOR_SHIELD_RECHARGE(b) ((b)->shield_recharge_velocity)
+#endif
+
 /* damage.c:455-479 the player's maximum body / shield: the cyborg 75 / 75 (or gameplay_set_player_max) x the friend vitality / shield
  * rows; falling damage skips the rows (damage.c:842-847, :1186-1191). A player without a shield (the a10 tutorial) has 0. */
 static void player_pools(const gameplay_t *g, int falling, float *body, float *shield) {
@@ -1311,7 +1337,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         }
         if (stun) {
             const wpn_body_t *c = tables_on() ? wpn_player_body() : NULL;
-            float seconds = c ? c->shield_stun_time : GP_LEGACY_STUN;
+            float seconds = SHIELD_STUN(c, GP_LEGACY_STUN);
             pl->shield_stun = (uint16_t)(seconds * 30.0f);
             pl->hurt_delay = (float)pl->shield_stun * GP_STEP;
         }
@@ -1320,6 +1346,9 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         else
 #endif
         if (body_loss > 0.0f && max_body > 0.0f) pl->health -= body_loss * 100.0f / max_body;
+#if WPN_H2_KINDS
+        if (body_loss > 0.0f) body_stun_start(GP_MAX_ACTORS);
+#endif
         emit_player_hurt(g, world, rumble_source, d->scale > 0.0f ? d->scale : 1.0f);
         if (pl->health <= 0.0f) {
             pl->health = 0.0f; pl->dead = 1;
@@ -1382,10 +1411,13 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     }
     if (stun) {
         const wpn_body_t *c = bt;
-        a->shield_stun = (uint16_t)((c ? c->shield_stun_time : GP_LEGACY_STUN) * 30.0f);
+        a->shield_stun = (uint16_t)(SHIELD_STUN(c, GP_LEGACY_STUN) * 30.0f);
     }
     if (killed_instantly) a->health = 0.0f;
     else a->health -= body_loss;
+#if WPN_H2_KINDS
+    if (body_loss > 0.0f) body_stun_start((int)(a - g->actors));
+#endif
     if (body_fraction > 0.0f) {
         a->current_body_damage += body_fraction;
         a->recent_body_damage += body_fraction;
@@ -5051,11 +5083,14 @@ static void tick_player_shield(gameplay_t *g) {
         else {   /* the held skull's shield rush: no stun wait, twice the recharge (gameplay_set_player_held_item) */
             const wpn_body_t *c = tables_on() ? wpn_player_body() : NULL;
             if (player_shield_rush) p->shield_stun = 0;
-            p->shield += (c ? c->shield_recharge_velocity : GP_LEGACY_RECHARGE) * team_row(g, WPN_DIFF_ENEMY_RECHARGE, 0) * 100.0f * (player_shield_rush ? 2.0f : 1.0f);
+            p->shield += SHIELD_RECHARGE(c, GP_LEGACY_RECHARGE) * team_row(g, WPN_DIFF_ENEMY_RECHARGE, 0) * 100.0f * (player_shield_rush ? 2.0f : 1.0f);
             p->shield = shz_fminf(p->shield, 100.0f);
         }
     }
     p->hurt_delay = (float)p->shield_stun * GP_STEP;   /* seconds, for the HUD's shield-charging test */
+#if WPN_H2_KINDS
+    if (!p->dead) p->health = body_regen(GP_MAX_ACTORS, p->health, 100.0f, team_row(g, WPN_DIFF_ENEMY_RECHARGE, 0));
+#endif
 }
 
 /* One living actor's per-tick vitality: the moving memory, the late variant link, the shield recharge (the same rule as the player's,
@@ -5063,11 +5098,14 @@ static void tick_player_shield(gameplay_t *g) {
 static void tick_actor_vitality(gameplay_t *g, gameplay_actor_t *a, int slot) {
     if (a->moving && !--a->moving) a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
     if (a->vlink == GP_VLINK_UNSET && a->variant_tag != GP_INVALID_ID) gameplay_set_actor_variant_tag(g, slot, a->variant_tag);
+#if WPN_H2_KINDS
+    if (a->state != GP_DEAD) a->health = body_regen(slot, a->health, a->max_body, team_row(g, WPN_DIFF_ENEMY_RECHARGE, enemy_of_player(g, a->faction)));
+#endif
     if (a->vlink != GP_VLINK_LINKED || !(a->max_shield > 0.0f) || a->shield >= a->max_shield) return;
     if (a->shield_stun) { a->shield_stun--; return; }
     const wpn_body_t *b = actor_body(a);
     if (!b) return;
-    a->shield += b->shield_recharge_velocity * team_row(g, WPN_DIFF_ENEMY_RECHARGE, enemy_of_player(g, a->faction)) * a->max_shield;
+    a->shield += ACTOR_SHIELD_RECHARGE(b) * team_row(g, WPN_DIFF_ENEMY_RECHARGE, enemy_of_player(g, a->faction)) * a->max_shield;
     a->shield = shz_fminf(a->shield, a->max_shield);
 }
 

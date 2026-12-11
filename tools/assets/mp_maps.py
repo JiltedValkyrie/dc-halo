@@ -22,7 +22,7 @@ MP_MAPS = {"beavercreek": DISC_MP, "sidewinder": DISC_MP, "damnation": DISC_MP, 
 BODY_PATHS = ("characters\\cyborg_mp\\cyborg_mp", "characters\\cyborg\\cyborg")   # the MP player unit (matg multiplayer information, CONFIRMED) first, the campaign Chief's second
 MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
                 "foundation": "hangemhigh", "colossus": "hangemhigh", "burial_mounds": "bloodgulch", "ascension": "hangemhigh"}   # Halo 2 map -> its CE host folder (decision 2026-11-02, plan section 1; #541: a map with Warthogs or Ghosts goes to bloodgulch, the folder with those vehicle types, the rest to hangemhigh)
-MP_H2_OBJECTS = ("midship",)   # the hosted Halo 2 maps staged as the convert_h2bsp.py --objects variant (placed scenery, machines and crates + their solids): Midship's platform crate (the glowing grav_bridge top) and mid pillars (#499; +about 0.4 MB disc, MP RAM in F-MP-MIDSHIP-OBJECTS)
+MP_H2_OBJECTS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension")   # the hosted Halo 2 maps staged as the convert_h2bsp.py --objects variant (placed scenery, machines and crates + their solids, the props cut by h2_level_cut.cut_prop): Midship since #499, every arena since 2026-12-10 (F-H2-PROPS-CUT)
 MP_H2_VEHICLES = ("zanzibar", "burial_mounds")   # the hosted Halo 2 maps that place vehicles: <host>/vehicles_<h2>.bin (export_vehicles_h2.py, map_mp_t vehicles; #52)
 MP_STEPS = ("netgame", "mp-nav")
 

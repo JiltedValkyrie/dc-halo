@@ -84,6 +84,9 @@ class HostTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("ok"), out)
 
 
+H2_ROW, H2_VITALS, H2_BLASTS = 12, 24, 60   # src/weapon.h: wpn_h2_t, wpn_h2_vitals_t, wpn_h2_blasts_t
+
+
 class Bin:
     """weapons.bin (v10, or v11 with the spatter blocks) split into its blocks (tools/assets/export_weapons.py)."""
 
@@ -99,8 +102,12 @@ class Bin:
         self.player_body = player
         d = self.data
         every = [struct.unpack_from(ex.WEAPON, d, wo + 208 * i) for i in range(nw)]
-        self.weapons, self.vehicle_weapons = every[:8], every[8:]   # v6: the vehicle weapons follow the eight kinds
-        assert nvw == nw - 8
+        # a multiplayer host's file (header h2_off, the u32 after percep_off): the Halo 2 kinds follow the eight, then the vehicle weapons; the trailer after the
+        # perception rows is one wpn_h2_t (12 B) a kind, the vitals row and the blast row (src/weapon.h wpn_h2_vitals_t, wpn_h2_blasts_t)
+        self.h2_off = h[52] | h[53] << 16 if version >= 14 else 0
+        nh2 = (len(d) - self.h2_off - H2_VITALS - H2_BLASTS) // H2_ROW if self.h2_off else 0
+        self.weapons, self.h2_weapons, self.vehicle_weapons = every[:8], every[8:8 + nh2], every[8 + nh2:]   # v6: the vehicle weapons follow the kinds
+        assert nvw == nw - 8 - nh2
         self.triggers = [d[to + 192 * i: to + 192 * (i + 1)] for i in range(nt)]
         self.grenades = [struct.unpack_from(ex.GRENADE, d, go + 76 * i) for i in range(ng)]
         self.variants = {v[0]: v for v in (struct.unpack_from(ex.VARIANT, d, vo + 144 * i) for i in range(nv))}
@@ -113,10 +120,10 @@ class Bin:
         self.projdmg = [struct.unpack_from(ex.PROJDMG, d, pdo + 4 * i) for i in range(npj)]
         self.bodies = [struct.unpack_from(ex.BODY, d, bdo + 512 * i) for i in range(nbd)]
         self.melee = [struct.unpack_from(ex.MELEE, d, mo + 40 * i) for i in range(8)]   # the eight kinds only
-        self.melee_sounds = struct.unpack_from(ex.MELEE_MATERIALS, d, mo + 40 * 8)
+        self.melee_sounds = struct.unpack_from(ex.MELEE_MATERIALS, d, mo + 40 * (8 + nh2))
         self.melee_off = mo
         assert mo == bdo + 512 * nbd   # the melee block follows the bodies
-        assert vfo == mo + 40 * 8 + 132 and mto == vfo + struct.calcsize(ex.AIFIRE) * nvw and so == mto + 228 * nmt   # v6 blocks
+        assert vfo == mo + 40 * (8 + nh2) + 132 and mto == vfo + struct.calcsize(ex.AIFIRE) * nvw and so == mto + 228 * nmt   # v6 blocks
         self.vfire = [struct.unpack_from(ex.AIFIRE, d, vfo + struct.calcsize(ex.AIFIRE) * i) for i in range(nvw)]
         self.mounts = [struct.unpack_from(ex.MOUNT, d, mto + 228 * i) for i in range(nmt)]
         self.trigger_sounds = struct.unpack_from("<%dI" % nt, d, so)
@@ -146,6 +153,9 @@ class Bin:
             stride = 60 if version >= 15 else 52
             self.percep = [struct.unpack_from(ex.PERCEP if version >= 15 else ex.PERCEP_V14, d, percep_off + stride * i) + (() if version >= 15 else (0.0, 0.0)) for i in range(nv)]
             self.end = percep_off + stride * nv
+        if self.h2_off:   # the Halo 2 trailer ends the file
+            assert self.h2_off == self.end
+            self.end = self.h2_off + H2_ROW * nh2 + H2_VITALS + H2_BLASTS
         self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
     def trigger(self, weapon, index=0):
@@ -1164,14 +1174,14 @@ class AllMapsTests(unittest.TestCase):
                 self.assertTrue(all(x == ex.NO_SPATTER or x < len(b.spatter) for x in link), name)
             for r in b.spatter:   # the exporter's caps (burst 2, trail 12) and the marker range (0..4, or none)
                 self.assertTrue(r[1] <= 2 and r[2] <= 12 and (r[3] <= 4 or r[3] == 255), name)
-            self.assertEqual(b.header[2], 8 + len(b.vehicle_weapons), name)
+            self.assertEqual(b.header[2], 8 + len(b.h2_weapons) + len(b.vehicle_weapons), name)
             self.assertEqual(len(b.data), b.end, name)
             self.assertEqual([w[0] != NONE for w in b.weapons[:4]], [True] * 4, name)
             for w in b.weapons:   # a kind the map lacks is a zeroed record without triggers
                 self.assertEqual(w[0] == NONE, w[5] == 0 and w[25] == NONE and w[27] == NONE and w[59] == NONE, name)
             present[name] = sum(w[0] != NONE for w in b.weapons)
             self.assertLessEqual(len(b.triggers), ex.MAX_TRIGGERS, name)
-            self.assertLessEqual(len(b.projectiles), ex.MAX_PROJECTILES, name)
+            self.assertLessEqual(len(b.projectiles), 32 if b.h2_off else ex.MAX_PROJECTILES, name)   # src/weapon.c: the multiplayer ELF's MAX_PROJECTILES is 32
             self.assertLessEqual(len(b.responses), ex.MAX_RESPONSES, name)
             for i in range(len(b.triggers)):
                 pd = struct.unpack_from(ex.TRIGGER, b.triggers[i], 0)[26]

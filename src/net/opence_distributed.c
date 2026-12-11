@@ -586,7 +586,7 @@ int opence_dist_ctf(const opence_dist_view_t *view, enum opence_rules_context co
      * flag_warnings[2] +20 (2 B pad), flag_warning_ticks[2] +24, flag_swap_timer +32, flag_indices[2] +36, flag_team_indices[2] +44,
      * captures +48, capturers +50, grabs +52, grabbers +54, returns +56, returners +58. Read byte-wise: no wider access to the buffer. */
     p = view->entries; memset(&v, 0, sizeof(v));
-    v.postgame_state = s32(p);
+    v.postgame_state = s32(p); v.swap_timer = s32(p + 32);
     for (unsigned t = 0; t < 2; ++t) {
         v.score[t] = s32(p + 12 + t * 4); v.warning[t] = p[20 + t];
         v.flag_id[t] = s32(p + 36 + t * 4); v.flag_team[t] = s16(p + 44 + t * 2);
@@ -595,7 +595,7 @@ int opence_dist_ctf(const opence_dist_view_t *view, enum opence_rules_context co
         if ((v.flag_id[t] != -1 && !object_id(v.flag_id[t])) || v.flag_team[t] < -1 || v.flag_team[t] > 1 || v.warning[t] > 1 ||
             !player(v.capturers[t]) || !player(v.grabbers[t]) || !player(v.returners[t])) return OPENCE_DIST_INVALID;
     }
-    if (v.postgame_state < 0 || v.postgame_state > 3) return OPENCE_DIST_INVALID;
+    if (v.postgame_state < 0 || v.postgame_state > 3 || v.swap_timer < 0) return OPENCE_DIST_INVALID;
     *out = v;
     return OPENCE_DIST_OK;
 }

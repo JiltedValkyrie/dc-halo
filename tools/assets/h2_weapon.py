@@ -47,6 +47,8 @@ PROJ_REF_FIRST, PROJ_REF_LAST = 0xE8, 0x1A0           # the tag references of a 
 
 # ---- damage effect (jpt!) layout ----
 JPT_SIDE_EFFECT, JPT_CATEGORY, JPT_FLAGS = 0x10, 0x12, 0x14   # CONFIRMED (src/damage.cpp s_damage_effect_definition)
+JPT_RADIUS = 0x04                                             # CONFIRMED: damage.cpp s_damage_definition radius04, the area damage's outer radius (wu)
+JPT_DAMAGE_MIN = 0x1C                                         # LIKELY: the third damage bound (the Halo CE jpt keeps the same three: min, lower, upper; weapon.h wpn_melee_t damage_min / lo / hi); no named reader in the decomp
 JPT_DAMAGE_LOWER, JPT_DAMAGE_UPPER = 0x20, 0x24               # LIKELY: damage bounds; the BR bullet is 6.0 at both. The word at +0x1C is 6.0 on the BR and 0 on the SMG: unknown
 JPT_GROUP_A, JPT_GROUP_B = 0x50, 0x54                         # CONFIRMED: the damage groups looked up in the armor table
 JPT_FLAG_HEADSHOT = 0x2                                       # CONFIRMED: a head hit that reaches the body kills (damage.cpp function_d8cb0)
@@ -58,6 +60,9 @@ MATG_MATERIALS = 0x150       # CONFIRMED: global materials, 0xB4 B each: name at
 MATERIAL_BYTES = 0xB4
 HLMT_DAMAGE_INFO = 0x60      # CONFIRMED: first element of this block holds the vitality (damage.cpp function_d5c90)
 DAMAGE_BODY, DAMAGE_SHIELD, DAMAGE_SHIELD_MATERIAL = 0x28, 0x8C, 0xCC   # CONFIRMED
+# damage.cpp s_damage_info (CONFIRMED by its readers): body stun threshold +0x2C and time +0x30 (the body damage, line 1817), shield stun time +0x98,
+# shield and body recharge per second +0xD0 / +0xD4 and the body's recharge cap (a fraction of the maximum) +0x38 (function_d5de0)
+DAMAGE_BODY_STUN_THRESHOLD, DAMAGE_BODY_STUN, DAMAGE_BODY_CAP, DAMAGE_SHIELD_STUN, DAMAGE_SHIELD_RECHARGE, DAMAGE_BODY_RECHARGE = 0x2C, 0x30, 0x38, 0x98, 0xD0, 0xD4
 SPARTAN_MODEL = "objects\\characters\\masterchief\\masterchief_mp"
 # LIKELY: the armor type a hit on the Spartan's body lands on. The collision model does not name it, the shipped materials have one for the Spartan
 # (hard_metal_thin_hum_masterchief); every damage group the battle rifle uses reads 1.0 against both candidates, a later weapon is checked again.
@@ -145,7 +150,10 @@ def spartan(m: h2map.H2Map) -> dict:
     mats = global_materials(m)
     shield = mats[_s16(mm, e + DAMAGE_SHIELD_MATERIAL)]
     body = next(x for x in mats if x[0] == SPARTAN_BODY_MATERIAL)
-    return dict(body=_f32(mm, e + DAMAGE_BODY), shield=_f32(mm, e + DAMAGE_SHIELD), shield_armor=shield[1], body_armor=body[1])
+    return dict(body=_f32(mm, e + DAMAGE_BODY), shield=_f32(mm, e + DAMAGE_SHIELD), shield_armor=shield[1], body_armor=body[1],
+                shield_recharge=_f32(mm, e + DAMAGE_SHIELD_RECHARGE), shield_stun=_f32(mm, e + DAMAGE_SHIELD_STUN),
+                body_recharge=_f32(mm, e + DAMAGE_BODY_RECHARGE), body_stun=_f32(mm, e + DAMAGE_BODY_STUN),
+                body_stun_threshold=_f32(mm, e + DAMAGE_BODY_STUN_THRESHOLD), body_cap=_f32(mm, e + DAMAGE_BODY_CAP))
 
 
 def _ref(m, base, off):
@@ -176,7 +184,8 @@ def read_damage_effect(m: h2map.H2Map, name: str, table: dict) -> dict:
     group_a, group_b = m.sid(_u32(mm, o + JPT_GROUP_A)), m.sid(_u32(mm, o + JPT_GROUP_B))
     return dict(name=name, side_effect=side, category=category, flags=flags, headshot=bool(flags & JPT_FLAG_HEADSHOT),
                 skips_shield=bool(flags & JPT_FLAG_NO_SHIELD), skips_body=bool(flags & JPT_FLAG_NO_BODY),
-                damage_lower=_f32(mm, o + JPT_DAMAGE_LOWER), damage_upper=_f32(mm, o + JPT_DAMAGE_UPPER),
+                damage_min=_f32(mm, o + JPT_DAMAGE_MIN), damage_lower=_f32(mm, o + JPT_DAMAGE_LOWER), damage_upper=_f32(mm, o + JPT_DAMAGE_UPPER),
+                radius=_f32(mm, o + JPT_RADIUS),
                 group_a=group_a, group_b=group_b,
                 group_a_index=table["groups"].index(group_a) if group_a in table["groups"] else -1,
                 group_b_index=table["groups"].index(group_b) if group_b in table["groups"] else -1)
@@ -229,12 +238,35 @@ def read_weapon(m: h2map.H2Map, path: str, table: dict, sp: dict) -> dict:
             barrel["projectile_data"] = proj
             effects = [read_damage_effect(m, n, table) for n in proj["damage_effects"]]
             barrel["damage_effect"] = effects[0] if effects else None
+            barrel["effects"] = effects   # every damage effect of the projectile, in tag order (impact, explosion ...)
             if effects:
                 e = effects[0]
                 barrel["vs_spartan"] = dict(shield=e["damage_lower"] * multiplier(table, e["group_a_index"], e["group_b_index"], sp["shield_armor"]),
                                             body=e["damage_lower"] * multiplier(table, e["group_a_index"], e["group_b_index"], sp["body_armor"]))
         barrels.append(barrel)
-    return dict(tag=path, magazines=mags, triggers=trigs, barrels=barrels, mode=fire_mode(trigs, barrels[0] if barrels else None))
+    return dict(tag=path, magazines=mags, triggers=trigs, barrels=barrels, mode=fire_mode(trigs, barrels[0] if barrels else None),
+                melee_effect=melee_effect(m, o, table))
+
+
+WEAP_MELEE_EFFECT = 0x1C0   # CONFIRMED on every gun of the arenas: the first jpt! reference of the weapon tag is its player melee damage (strike_melee, smash_melee, slice_melee)
+
+
+def melee_effect(m: h2map.H2Map, o: int, table: dict):
+    """the damage effect of the gun's first melee swing (weapon tag +0x1C0), None when the tag has none"""
+    mm = m.m
+    if mm[o + WEAP_MELEE_EFFECT - 4:o + WEAP_MELEE_EFFECT] != b"!tpj" or _u32(mm, o + WEAP_MELEE_EFFECT) == 0xFFFFFFFF:
+        return None
+    return read_damage_effect(m, m.ref_name(_u32(mm, o + WEAP_MELEE_EFFECT)), table)
+
+
+GRENADE_EFFECTS = dict(frag=r"objects\weapons\grenade\frag_grenade\damage_effects\frag_grenade_explosion",
+                       plasma=r"objects\weapons\grenade\plasma_grenade\damage_effects\plasma_grenade_explosion",
+                       plasma_attached=r"objects\weapons\grenade\plasma_grenade\damage_effects\plasma_grenade_attached_explosion")
+
+
+def grenades(m: h2map.H2Map, table: dict) -> dict:
+    """the explosions of the two grenades and the plasma grenade's stuck blast: {key: damage effect}"""
+    return {k: read_damage_effect(m, name, table) for k, name in GRENADE_EFFECTS.items()}
 
 
 def clips(m: h2map.H2Map, kind: str, name: str) -> dict:

@@ -38,7 +38,8 @@ def _build(host: str, g: dict, encode: bool):
     arena, path = arena_of(host)
     assert h2_weapon_model.WEAPONS[g["key"]]["number"] == guns.index(g), f"{g['key']}: h2_weapon_model.WEAPONS number is not the gun's place in mp_h2_guns.GUNS"
     h2 = mp_h2_weapons.h2_data(arena)
-    limit = int(mp_h2_weapons.weapon_of(h2, g)["magazines"][0]["loaded_max"])   # the counter's limit is the magazine size
+    mags = mp_h2_weapons.weapon_of(h2, g)["magazines"]
+    limit = int(mags[0]["loaded_max"]) if mags else 0   # the counter's limit is the magazine size (a battery gun has none)
     return h2_weapon_model.build(h2map.H2Map(path), g["key"], limit=limit, encode=encode)
 
 
@@ -61,6 +62,10 @@ def add_bitmaps(host: str, plan: bool = False):
     if not plan:
         pak.write_bytes(out)
     print(f"mp_h2_assets {host}: bitmaps.pak +{len(out) - len(data)} B")
+    import h2_arms   # #h2-arms: the Halo 2 arms' colour maps, after the guns
+    reports["h2_arms"] = h2_arms.add_bitmaps(host, plan)
+    import h2_gun_icons   # the Halo 2 guns' HUD icons (one 128 x 128 texture, tools/assets/h2_gun_icons.py)
+    reports["h2_gun_icons"] = h2_gun_icons.add_bitmaps(host, plan)
     return reports
 
 
@@ -84,6 +89,8 @@ def add_models(host: str, plan: bool = False):
     if not plan:
         pak.write_bytes(out)
     print(f"mp_h2_assets {host}: models.pak +{len(out) - len(data)} B")
+    import h2_arms   # #h2-arms: the Halo 2 arms model, after the guns
+    reports["h2_arms"] = h2_arms.add_models(host, plan)
     return reports
 
 
@@ -93,7 +100,7 @@ def anim_rows(host: str, g: dict):
     import h2_weapon_model
     arena, path = arena_of(host)
     tags = h2_weapon_model.tags_of(g["key"])
-    return h2_fp_anims.pak_rows(h2map.H2Map(path), g["graph_kind"], g["graph_name"], tags["fp_model"], tags["anims"])
+    return h2_fp_anims.pak_rows(h2map.H2Map(path), g["graph_kind"], g["graph_name"], tags["fp_model"], tags["anims"], g.get("clips"))
 
 
 def add_anims(host: str, plan: bool = False):

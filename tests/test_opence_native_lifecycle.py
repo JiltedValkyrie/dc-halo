@@ -108,6 +108,7 @@ def write_production_slice(destination):
     # B-5 / B-20 (review #239): the reclaim choice is its own helper, extracted with the spawn that calls it.
     function("src/level.c", "reclaim_actor")
     function("src/level.c", "mp_native_spawn_biped")
+    function("src/level.c", "mp_native_flag_slot")   # #542: the destroy of a bound CTF flag asks its team slot
     function("src/level.c", "mp_native_destroy")
     function("src/net/opence_world.c", "opence_world_find")
     function("src/level.c", "mp_native_resolve")

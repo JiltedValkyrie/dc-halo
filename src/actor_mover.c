@@ -39,6 +39,12 @@
 #include "actor_mover.h"
 #include "bipmove.h"
 #include "collision.h"
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static float fall_limit = AMOVE_MAX_FALL_VELOCITY;   /* #530: amove_set_fall_limit */
+#define AMOVE_FALL_LIMIT fall_limit
+#else
+#define AMOVE_FALL_LIMIT AMOVE_MAX_FALL_VELOCITY
+#endif
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define MAX_KINDS 40            /* the .dcm holds 8-19 bipd rows per map */
@@ -613,7 +619,7 @@ int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3
     memcpy(pos, origin, sizeof origin);
     memcpy(b->last, origin, sizeof origin);
     b->stamp = now;
-    if (!who->dead && !(k->biped_flags & (BIPMOVE_KIND_FLYING | BIPED_IMMUNE_TO_FALLING_DAMAGE)) && b->st.velocity[2] < -AMOVE_MAX_FALL_VELOCITY) b->fell = 1;   /* bipeds.c:838-851 */
+    if (!who->dead && !(k->biped_flags & (BIPMOVE_KIND_FLYING | BIPED_IMMUNE_TO_FALLING_DAMAGE)) && b->st.velocity[2] < -AMOVE_FALL_LIMIT) b->fell = 1;   /* bipeds.c:838-851 */
     frame.moves++; amove_total_moves++;
     int wall = blocked_by_wall(&step, k);
     if (hens_ai_on) {
@@ -1322,6 +1328,9 @@ int amove_player_step(const amove_player_in_t *in, float feet[3], amove_player_o
     return amove_player_step_aim(in, yaw_aim, feet, out);
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+void amove_set_fall_limit(float wu_per_tick) { fall_limit = wu_per_tick; }
+#endif
 int amove_fell(unsigned body) {
     if (body >= AMOVE_BODIES || !bodies[body].fell) return 0;
     bodies[body].fell = 0;

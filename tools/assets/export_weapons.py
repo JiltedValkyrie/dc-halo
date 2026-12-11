@@ -13,7 +13,7 @@ Dreamcast reads fixed records instead of walking tags. Tag ids are tag indices (
 
 Layout (little endian, NONE = 0xFFFFFFFF; sizes are static-asserted in src/weapon.c). Version 5 (v4 + the melee block; v4 was
 difficulty + damage data, v3 the weapon expansion, W1; an older file is refused by every reader, src/weapon.c weapon_defs_load):
-  header 80B: 'DCWP', version u16, weapon_count u16, trigger_count u16, grenade_count u16, variant_count u16, item_count u16,
+  header (80 B in version 5, the first fields below; 164 B now, HEADER at the end of the version notes): 'DCWP', version u16, weapon_count u16, trigger_count u16, grenade_count u16, variant_count u16, item_count u16,
               weapon_off, trigger_off, grenade_off, variant_off, item_off u32, projectile_count u16, response_count u16,
               projectile_off, response_off u32 (these first 48 bytes are the v3 header, unchanged), then
               difficulty_off, aifire_off, damage_off, projdmg_off, body_off u32, damage_count u16, body_count u16,

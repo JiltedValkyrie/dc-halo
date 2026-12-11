@@ -46,6 +46,18 @@ void fp_update(fp_weapon_t *fp, float dt, float throttle_forward, float throttle
 /* The graph matrices for this frame (root: where the camera is). rounds_loaded drives the ammunition overlay. */
 void fp_build(fp_weapon_t *fp, int rounds_loaded, const anim_mat_t *root, anim_mat_t world[]);
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* #530 dual wield. The graphs of every Halo 2 gun share the Chief's 37 arm nodes, then the gun's own: node 37 is the gun, hung from the right hand (node 6); the left hand is node 5. fp_build_dual builds
+ * the right gun as fp_build does into world_right, the left gun (its own state, the gun node mirrored onto the left hand) into world_left, and in world_arms the arms the two states drive together: the left arm from
+ * the left gun's state, the rest from the right gun's. Returns 0 (only world_right built) when the graphs are not that rig. */
+#define FP_ARM_NODES 37
+#define FP_DUAL_GUN_NODE 37
+#define FP_RIGHT_HAND_NODE 6
+#define FP_LEFT_HAND_NODE 5
+int fp_build_dual(fp_weapon_t *right, int rounds_right, fp_weapon_t *left, int rounds_left, const anim_mat_t *root,
+                  anim_mat_t world_right[], anim_mat_t world_left[], anim_mat_t world_arms[]);
+#endif
+
 /* OpenCE accelerate_to_position (math/real_math.c): a velocity limited spring toward a target. */
 int fp_accelerate(float *position, float *velocity, float target, float max_velocity, float acceleration, float min_position, float max_position);
 

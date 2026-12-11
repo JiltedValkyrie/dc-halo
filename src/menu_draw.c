@@ -2424,7 +2424,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         if (m->mp_native && v->reason == MENU_NATIVE_UNSUPPORTED) line = "Choose another game type.";
         if (m->mp_native && v->reason == MENU_NATIVE_RULES) line = "This server's rules are not supported.";   /* #501: the cause, in plain words */
         if (m->mp_native && v->reason == MENU_NATIVE_MAP) line = "This server's map is not available.";
-        if (m->mp_native && v->reason == MENU_NATIVE_MODE) line = "This game type is not supported yet.";   /* #538 */
+        if (m->mp_native && v->reason == MENU_NATIVE_MODE) line = "Mode not currently supported";   /* #538; the wording: decision 2026-12-10 */
 #endif
         lobby_room_draw(p, m, v, 0);
         lobby_bottom(p, line, 0, f, nf);

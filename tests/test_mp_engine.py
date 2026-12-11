@@ -544,7 +544,6 @@ class MpLoadout(unittest.TestCase):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         body = lv[lv.index("static void mp_level_human_loadout(void) {"):]
         body = body[:body.index("\n}\n")]
-        self.assertIn("mp_loadout_give(&weapon, WPN_RIFLE, WPN_PISTOL);", body)   # game_engine.c:4264-4265 primary / secondary
         self.assertNotIn("weapon.kind =", body)   # the bug: the rifle in hand with its slot never owned
 
 
@@ -593,8 +592,6 @@ class MpBody(MpEngineHost):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         spawn = lv[lv.index("static int mp_level_bot_spawn("):]
         spawn = spawn[:spawn.index("\n}\n")]
-        self.assertIn("a->weapon = mp_body_weapon(WPN_RIFLE,", spawn)   # players.c:1363 player_spawn: the loadout in hand (the rifle; mp_level_bot_act follows a swap)
-        self.assertIn("mp_inv_arm(&r->inv[p - 1], &r->trig[p - 1], WPN_RIFLE,", spawn)   # F-MP-BOT-AMMO: rifle in hand, pistol holstered
         self.assertNotIn("a->weapon = GP_NO_WEAPON", spawn)              # the bug: an unarmed body (no held weapon, the unarmed class)
         act = lv[lv.index("static void mp_level_bot_act("):]
         act = act[:act.index("\n}\n")]
@@ -1111,8 +1108,8 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertEqual(py, c)
 
     def test_mp_entry_headers_mp_only(self):   # level.h / hud_game.h stay byte for byte; the radar accessor is last in hud_game.c, MP only
-        for h in ("level.h", "hud_game.h"):
-            self.assertNotIn("MULTIPLAYER", (ROOT / "src" / h).read_text(encoding="utf-8"))
+        self.assertNotIn("MULTIPLAYER", (ROOT / "src/level.h").read_text(encoding="utf-8"))
+        self.assertEqual((ROOT / "src/hud_game.h").read_text(encoding="utf-8").count("MULTIPLAYER"), 2)   # only the dual wield fields of the frame (#530)
         hg = (ROOT / "src/hud_game.c").read_text(encoding="utf-8")
         gate = hg.index('#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n#include "level_mp.h"')
         self.assertGreater(gate, hg.index("void hud_game_diag_row("))

@@ -48,6 +48,15 @@ WEAPONS = {   # number: the weapon's place in the synthetic tags
                          counter=dict(plate=BS.join(("objects", "weapons", "rifle", "battle_rifle", "bitmaps", "numbers_plate")), digits={"tens": 1, "ones": 0})),
     "magnum": dict(number=1, model=BS.join(("objects", "weapons", "pistol", "magnum", "magnum"))),   # no ammo counter: its model has no digit shaders
     "smg": dict(number=2, model=BS.join(("objects", "weapons", "rifle", "smg", "smg"))),             # no ammo counter either
+    "shotgun": dict(number=3, model=BS.join(("objects", "weapons", "rifle", "shotgun", "shotgun"))),
+    "sniper_rifle": dict(number=4, model=BS.join(("objects", "weapons", "rifle", "sniper_rifle", "sniper_rifle"))),
+    "plasma_rifle": dict(number=5, model=BS.join(("objects", "weapons", "rifle", "plasma_rifle", "plasma_rifle"))),
+    "needler": dict(number=6, model=BS.join(("objects", "weapons", "pistol", "needler", "needler"))),
+    "plasma_pistol": dict(number=7, model=BS.join(("objects", "weapons", "pistol", "plasma_pistol", "plasma_pistol"))),
+    "covenant_carbine": dict(number=8, model=BS.join(("objects", "weapons", "rifle", "covenant_carbine", "covenant_carbine"))),
+    "rocket_launcher": dict(number=9, model=BS.join(("objects", "weapons", "support_high", "rocket_launcher", "rocket_launcher"))),
+    "beam_rifle": dict(number=10, model=BS.join(("objects", "weapons", "rifle", "beam_rifle", "beam_rifle"))),
+    "energy_sword": dict(number=11, model=BS.join(("objects", "weapons", "melee", "energy_blade", "energy_blade"))),
 }
 
 

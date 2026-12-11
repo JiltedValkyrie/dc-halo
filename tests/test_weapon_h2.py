@@ -16,7 +16,8 @@ SHIELD, BODY = 0.5, 2.0   # the synthetic armor table's multipliers: not 1.0, so
 
 SYNTHETIC = {
     "map": "synthetic",
-    "spartan": {"body": 45.0, "shield": 70.0, "shield_armor": "energy_shield_thin", "body_armor": "hard_metal_thin"},
+    "spartan": {"body": 45.0, "shield": 70.0, "shield_armor": "energy_shield_thin", "body_armor": "hard_metal_thin",
+                "shield_recharge": 0.5, "shield_stun": 5.0, "body_recharge": 0.2, "body_stun": 10.0, "body_stun_threshold": 0.0, "body_cap": 1.0},
     "damage_table": {"groups": [""] * 13 + ["bullet_fast"], "armors": ["energy_shield_thin", "hard_metal_thin"], "palette": [1.0, SHIELD, BODY],
                      "index": [[0, 0]] * 13 + [[1, 2]]},
     "weapons": [{
@@ -86,7 +87,37 @@ class HostTests(unittest.TestCase):
             self.assertEqual((h1[field] - h0[field], h2[field] - h0[field]), (1, 2), field)
         items = [struct.unpack_from(ew.ITEM, two, h2["item_off"] + k * struct.calcsize(ew.ITEM)) for k in range(h2["item_count"])]
         self.assertEqual([it[3] for it in items[-2:]], [w.CE_KINDS, w.CE_KINDS + 1])   # each gun's pickup names its own kind
-        self.assertEqual(len(two) - h2["h2_off"], 2 * struct.calcsize(w.H2_ROW))      # one Halo 2 row a kind
+        self.assertEqual(len(two) - h2["h2_off"], 2 * struct.calcsize(w.H2_ROW) + 24 + 60)      # one Halo 2 row a kind, then the 24 B vitals row and the 60 B blast row
+
+    def test_a_gun_with_a_halo_ce_template_keeps_the_template_and_takes_the_halo_2_numbers(self):
+        source = ROOT / "assets_build/a30/weapons.bin"
+        if not source.exists():
+            self.skipTest("no baked a30 weapons.bin")
+        import struct
+        import mp_h2_guns as guns
+        import mp_h2_weapons as w
+        import export_weapons as ew
+        data = source.read_bytes()
+        h0 = dict(zip(w.HEADER_NAMES, struct.unpack_from(w.HEADER, data, 0)))
+        base = w._Base(data, h0, w.split(data, h0))
+        ce = w.Rec(ew.WEAPON, base.b["weapon"][3 * base.ws:4 * base.ws])   # the Halo CE plasma rifle
+        if not ce.get(w.W_TRIGGERS):
+            self.skipTest("a30 has no plasma rifle")
+        plasma = next(g for g in guns.GUNS if g["key"] == "plasma_rifle")
+        import copy
+        h2 = copy.deepcopy(SYNTHETIC)
+        h2["weapons"] = [dict(h2["weapons"][0], tag=plasma["weapon"], mode="auto", magazines=[{"loaded_max": 0, "total_max": 0, "reloaded": 0, "initial_total": 0}])]
+        h2["weapons"][0]["barrels"][0]["damage_effect"] = dict(h2["weapons"][0]["barrels"][0]["damage_effect"], damage_lower=10.0, damage_upper=10.0)
+        parts = w._gun_parts(base, plasma, h2["weapons"][0], h2, {"tag": 77, "fp_sound_dummy": 0, "fire_sound": 55})
+        rec = w.Rec(ew.WEAPON, parts["weapon"])
+        self.assertEqual((rec.get(w.W_TAG), rec.get(w.W_TYPE), rec.get(w.W_FLAGS)), (77, ce.get(w.W_TYPE), ce.get(w.W_FLAGS)))   # the Halo 2 gun's tag, the CE gun's behaviour flags
+        self.assertEqual(rec.get(w.W_LOADED_MAX), ce.get(w.W_LOADED_MAX))   # a battery gun keeps its battery
+        trig = w.Rec(ew.TRIGGER, parts["trigger"][:struct.calcsize(ew.TRIGGER)])
+        ce_trig = w.Rec(ew.TRIGGER, base.b["trigger"][ce.get(w.W_FIRST) * base.ts:][:struct.calcsize(ew.TRIGGER)])
+        self.assertEqual(trig.get(w.T_ROF0), ce_trig.get(w.T_ROF0))         # the CE rate of fire stays
+        self.assertEqual(trig.get(w.T_DMG_HI), 10.0)                        # the Halo 2 damage goes on top
+        self.assertEqual(struct.unpack_from("<I", parts["trigger"], struct.calcsize(ew.TRIGGER) + 12)[0], 55)   # the Halo 2 fire sound is the first effect's
+        self.assertEqual(trig.get(w.T_PROJ_DEF), base.projectiles - 1)      # its own projectile record (the counts moved on)
 
     def test_the_campaign_file_is_not_touched(self):
         source = ROOT / "assets_build/a30/weapons.bin"
@@ -97,7 +128,7 @@ class HostTests(unittest.TestCase):
         data = source.read_bytes()
         out = mp_h2_weapons.build(data, None)
         self.assertEqual(data, source.read_bytes())
-        self.assertEqual(len(out) - len(data), 260 * len(guns.GUNS))   # a weapon record, a melee record and the Halo 2 row for each gun (the block header sizes shift nothing else)
+        self.assertEqual(len(out) - len(data), 260 * len(guns.GUNS) + 24 + 60)   # the vitals and blast rows, a weapon record, a melee record and the Halo 2 row for each gun (the block header sizes shift nothing else)
         with self.assertRaises(ValueError):
             mp_h2_weapons.build(out, None)   # a file with the kinds already in it is refused
 

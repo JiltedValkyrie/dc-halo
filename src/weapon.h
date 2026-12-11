@@ -27,12 +27,12 @@ enum { WPN_EV_FIRE = 1, WPN_EV_DRY = 2, WPN_EV_RELOAD = 4, WPN_EV_HIT = 8,
 enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER, WPN_CE_TYPES };
 /* The Halo 2 weapons (#530) are kinds after the eight campaign ones and exist only in the multiplayer ELF (DCE_MULTIPLAYER 1, the one default is in gameplay.h):
  * the campaign ELF keeps WPN_TYPES == WPN_CE_TYPES, so its tables, saves and code are the same as before. Records in weapons.bin follow the same order. */
-enum { WPN_H2_BATTLE_RIFLE = WPN_CE_TYPES, WPN_H2_MAGNUM, WPN_H2_SMG };   /* the Halo 2 kinds, in the order of tools/assets/mp_h2_guns.py GUNS; more follow */   /* #530 */
+enum { WPN_H2_BATTLE_RIFLE = WPN_CE_TYPES, WPN_H2_MAGNUM, WPN_H2_SMG, WPN_H2_SHOTGUN, WPN_H2_SNIPER_RIFLE, WPN_H2_PLASMA_RIFLE, WPN_H2_NEEDLER, WPN_H2_PLASMA_PISTOL, WPN_H2_CARBINE, WPN_H2_ROCKET_LAUNCHER, WPN_H2_BEAM_RIFLE, WPN_H2_ENERGY_SWORD };   /* the Halo 2 kinds, in the order of tools/assets/mp_h2_guns.py GUNS; more follow */   /* #530 */
 #ifndef WPN_H2_ON
 #define WPN_H2_ON 1   /* 1 once the multiplayer bake writes the Halo 2 kinds (tools/assets/mp_h2_weapons.py): the ELF and every MP weapons.bin switch together */
 #endif
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_H2_ON
-#define WPN_H2_KINDS 3
+#define WPN_H2_KINDS 12
 #else
 #define WPN_H2_KINDS 0
 #endif
@@ -479,6 +479,30 @@ _Static_assert(sizeof(wpn_h2_t) == 12, "weapons.bin Halo 2 row");
 /* The Halo 2 row of a kind (WPN_CE_TYPES..WPN_TYPES-1); NULL for a campaign kind, outside the multiplayer ELF and in a file without the trailer. */
 #if WPN_H2_KINDS
 const wpn_h2_t *weapon_h2(unsigned kind);
+/* The player values of a Halo 2 arena (the weapons.bin trailer's last row, after the kind rows; multiplayer ELF only): the Spartan's maximum body and shield, the shield's
+ * recharge per tick (a fraction of the maximum) and the seconds it waits after a hit. Halo 2 damage.cpp function_d5de0 / function_d9110, the Spartan's damage info block.
+ * Applied by level.c only on a Halo 2 arena; a Halo CE map keeps its own body record. NULL: no file loaded. */
+typedef struct { float max_body, max_shield, shield_recharge_per_tick, shield_stun_seconds, body_recharge_per_tick, body_stun_seconds; } wpn_h2_vitals_t;   /* body: function_d5de0, damage info +0xD4 / +0x30 */
+_Static_assert(sizeof(wpn_h2_vitals_t) == 24, "weapons.bin Halo 2 vitals row");
+const wpn_h2_vitals_t *weapon_h2_vitals(void);
+/* The Halo 2 grenade blasts of a Halo 2 arena (the trailer's row after the vitals): the frag grenade's explosion, the plasma grenade's explosion and its stuck blast, each as the three
+ * damages (min, lower, upper) and the armor multipliers against the Spartan's shield and body. Halo 2 damage.cpp function_d6c80 / function_d74e0 (the area), function_d5bc0 (the multiplier).
+ * weapon_h2_arena_damage(1) lays them over the Halo CE grenade records, (0) puts the file's own back; level.c calls it with the map's kind. All zero in a file without a Halo 2 arena. */
+typedef struct { float damage_min, damage_lo, damage_hi, shield_mult, body_mult; } wpn_h2_blast_t;
+typedef struct { wpn_h2_blast_t frag, plasma, plasma_stuck; } wpn_h2_blasts_t;
+_Static_assert(sizeof(wpn_h2_blasts_t) == 60, "weapons.bin Halo 2 blast row");
+void weapon_h2_arena_damage(int on);
+#endif
+
+#if WPN_H2_KINDS
+/* #530 Halo 2 dual wield: the gun in the other (left) hand. It is a second weapon that fires, reloads, heats and runs dry on its own, so it keeps the fields weapon_update reads for one
+ * gun and nothing else (no inventory slots, no impacts, no melee: those stay with the weapon in the right hand). weapon_off_begin lends it to the ordinary weapon code as a weapon_t. */
+typedef struct {
+    uint8_t active, kind, trigger_state, overheated, effect_index, last_effect, last_trigger, burst_left;
+    int mag, reserve;
+    float cooldown, reload_t, kick, flash, heat, age, rate_of_fire, error, charge_t, recoil_t, reload_total;
+    uint32_t seed;
+} weapon_off_t;
 #endif
 
 typedef struct {
@@ -496,6 +520,9 @@ typedef struct {
     uint8_t last_trigger, burst_left, pad[2];   /* burst_left: rounds of a Halo 2 burst still to come (weapon_update), 0 for every campaign weapon */
     int16_t melee_ticks, melee_attack_tick, melee_elapsed;   /* bipeds.c player_melee_ticks / player_melee_attack_tick; ticks since the swing began */
     float melee_accum;                                       /* seconds toward the next 30 Hz melee tick */
+#if WPN_H2_KINDS
+    weapon_off_t off;                                        /* #530: the left hand's gun while dual wielding (off.active), at the end so no earlier field moves */
+#endif
 } weapon_t;
 
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -624,6 +651,24 @@ int weapon_has(const weapon_t *w, unsigned kind);
 unsigned weapon_count(const weapon_t *w);
 int weapon_can_autopick(const weapon_t *w, unsigned kind);          /* players.c:4419: a free slot, not already carried */
 int weapon_can_swap(const weapon_t *w, unsigned kind, float age);   /* units.c:1943 unit_approve_weapon_swap */
+/* The pickup tests of the walk-over collection (level.c): what weapon_can_autopick and the carried flag were, plus #530 dual wield. weapon_room_weapon is the rounds a pickup of `kind` would bring, 0 when it is refused;
+ * weapon_room_carried says the kind is already carried, so a pickup of it gives rounds only (a second gun of a dual wieldable kind is NOT carried while the left hand is free). */
+#if WPN_H2_KINDS
+unsigned weapon_room_weapon(const weapon_t *w, unsigned kind);
+int weapon_room_carried(const weapon_t *w, unsigned kind);
+#endif
+#if WPN_H2_KINDS
+/* #530 dual wield (Halo 2 unit_object_type.cpp function_cd7b0: a dual wieldable gun takes the second hand when the first hand holds one too). Departure: Halo CE has no dual wield; the Magnum and the SMG only (first cut). */
+int weapon_dual_kind(unsigned kind);                          /* a Halo 2 gun that can be held in the left hand */
+int weapon_dual_active(const weapon_t *w);                    /* a gun in the left hand */
+int weapon_dual_can_take(const weapon_t *w, unsigned kind);   /* exactly one gun carried, dual wieldable, the left hand free, `kind` dual wieldable */
+/* The left gun as a plain weapon_t: copied into a scratch weapon (shared, one at a time) so weapon_update, weapon_shot_directions and the reads of the HUD run on it unchanged; weapon_off_end copies it back.
+ * NULL when the left hand is empty. The pointer is valid until the next weapon_off_begin. */
+weapon_t *weapon_off_begin(weapon_t *w);
+void weapon_off_end(weapon_t *w);
+/* Which hand a reload asks for: 1 = the left hand (its magazine holds a smaller share of its capacity and it can reload), else 0. */
+int weapon_dual_reload_hand(const weapon_t *w);
+#endif
 void weapon_bandanna_refill(weapon_t *w);   /* BANDANNA skull (#33): reserves full, batteries fresh, once a frame */
 int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age);   /* 1 taken, 0 refused */
 /* Remove the weapon in hand (units.c:7779 unit_drop_selected_weapon): the other becomes current. 1 = a fireable weapon to drop

@@ -44,7 +44,7 @@ class FallDamage(unittest.TestCase):
         self.assertIn('#include "fall_damage.h"', LEVEL)
         i = LEVEL.index("static void player_fall_damage(float impact) {")
         body = LEVEL[i:LEVEL.index("\n}\n", i)]
-        for gate in ("!campaign_mode", "firefight_mode", "cinema_mode", "gameplay.player.dead", "god_active()", "fall_damage_amount(impact)", "gameplay_damage_player"):
+        for gate in ("!campaign_mode", "firefight_mode", "cinema_mode", "gameplay.player.dead", "god_active()", "fall_damage_for_map(impact)", "gameplay_damage_player"):
             self.assertIn(gate, body)
         self.assertEqual(LEVEL.count("player_fall_damage(impact);"), 2)   # both landing branches
 

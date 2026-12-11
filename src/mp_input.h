@@ -149,7 +149,7 @@ static inline void mp_input_sample(mp_input_t *s, const controls_out_t *co,
     const unsigned counts[2] = {a->grenades, a->plasma};
     if ((co->pressed & (1u << ACT_SWITCH_GRENADE)) || !counts[(unsigned)s->grenade])
         if (counts[1u - (unsigned)s->grenade]) s->grenade = (int8_t)(1 - s->grenade);
-    unsigned levels = mp_input_owned(a, s->weapon) ? zooms[s->weapon] : 0;
+    unsigned levels = mp_input_owned(a, s->weapon) && !a->off_active ? zooms[s->weapon] : 0;   /* #530: no zoom with a gun in each hand */
     if (levels > 128u) levels = 128u; /* signed wire index: 0..127 */
     if (a->reload_ticks || s->zoom >= (int)levels) s->zoom = NET_INPUT_NONE;
     if ((co->pressed & (1u << ACT_ZOOM)) && levels && !a->reload_ticks)
@@ -168,13 +168,15 @@ static inline void mp_input_sample(mp_input_t *s, const controls_out_t *co,
     out->trigger = co->value[ACT_FIRE];
     if (crouch) out->flags |= NET_INPUT_CROUCH;
     if (co->held & (1u << ACT_FIRE)) out->flags |= NET_INPUT_FIRE;
+    if (a->off_active && (co->held & (1u << ACT_ZOOM))) out->flags |= NET_INPUT_LEFT;   /* #530: ZOOM is the left gun's trigger while two guns are held (the dual map) */
     if (co->held & (1u << ACT_RELOAD)) out->flags |= NET_INPUT_ACTION | NET_INPUT_RELOAD;
-    if (co->held & (1u << ACT_GRENADE)) out->flags |= NET_INPUT_GRENADE | NET_INPUT_SECONDARY;
+    if ((co->held & (1u << ACT_GRENADE)) && !a->off_active) out->flags |= NET_INPUT_GRENADE | NET_INPUT_SECONDARY;   /* #530: no throw with both hands full */
     if (co->pressed & (1u << ACT_JUMP)) s->pending |= NET_INPUT_JUMP;
     if (co->pressed & (1u << ACT_MELEE)) s->pending |= NET_INPUT_MELEE;
     if (co->pressed & (1u << ACT_FIRE)) s->pending |= NET_INPUT_FIRE;
+    if (a->off_active && (co->pressed & (1u << ACT_ZOOM))) s->pending |= NET_INPUT_LEFT;
     if (co->pressed & (1u << ACT_RELOAD)) s->pending |= NET_INPUT_ACTION | NET_INPUT_RELOAD;
-    if (co->pressed & (1u << ACT_GRENADE)) s->pending |= NET_INPUT_GRENADE | NET_INPUT_SECONDARY;
+    if ((co->pressed & (1u << ACT_GRENADE)) && !a->off_active) s->pending |= NET_INPUT_GRENADE | NET_INPUT_SECONDARY;
 }
 
 /* Record each completed tick's buttons, send only the newest when due. A

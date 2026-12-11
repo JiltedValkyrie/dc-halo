@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE))
 
 ROW = 7                      # gallery row = its place in outpost_bodies.BODIES (src/outpost_bodies.h ob_bodies[OB_SPARTAN_F_MARK_VI].row): catalog OB_ROW_CATALOG | ROW
 PLAYER_SWATCH = (0, 2, 3, 5, 6, 7, 8, 13)   # src/outpost_bodies.h ob_player_swatch: indices into the recruit palette (pinned by tests/test_outpost_mark_vi_f.py)
-RELIEF = HERE / "h2_chief_relief_512.png"   # her key light's bump relief baked over the armour map (see armour_diffuse)
+SHEEN_GAIN = 0.55 * 0.75   # #chief-wiring (decision 2026-12-10): the baked sheen added at 75 % of its first strength (armour_diffuse)
 # The armour's change colour (the H2 shader's primary and secondary: tools/assets/h2_chief.tinted_diffuse, the mask masterchief_cc: red primary, green secondary, black untinted).
 # Her request (2026-10-25): darker and a little more foresty than the olive h2_chief.OLIVE, and the player's colour in place of it.
 FOREST = np.array([0.26, 0.36, 0.17], np.float32)
@@ -103,20 +103,20 @@ def swatch_colours(argb):
     return primary.astype(np.float32), (primary * 0.55).astype(np.float32)
 
 
-def relief_gain(side=512):
-    """The bump relief as a gain map (float, side x side): I = 1 + 1.25 * min(D, 0) + 0.5 * max(D, 0), D = dot(n_bump, L) - dot(n_geom, L), L = (0.55, -0.45, 0.70), s = 1.0
-    (memory bump-bake-keylight, her approved armour split gains), baked from 9c's Cycles EMIT bakes of the H2 Chief bind (bake_bump / bake_flat, 2048 px) by
-    <scratch>/dc-halo-03/mk6_relief.py into h2_chief_relief_512.png (L, I / 2). The Dreamcast has no runtime bump for a model that is not the viewer's."""
+def relief_gain(side=512, mp=None):
+    """The bump relief as a gain map (float, side x side): I = 1 + 1.25 * min(D, 0) + 0.5 * max(D, 0), D = dot(n_bump, L) - dot(n_geom, L), L = (0.55, -0.45, 0.70)
+    (#chief-wiring: chief_sheen.relief_gain, rendered from the Halo 2 Chief's top level and bump map in the build, cached). The Dreamcast has no runtime bump for a
+    model that is not the viewer's."""
+    import chief_sheen
     from PIL import Image
-    img = Image.open(RELIEF).convert("L")
-    if img.size != (side, side):
-        img = img.resize((side, side), Image.BILINEAR)
-    return np.asarray(img, np.float32) / 255.0 * 2.0
+    gain, _sheen = chief_sheen.cached(mp)
+    return gain if gain.shape == (side, side) else np.asarray(Image.fromarray(gain).resize((side, side), Image.BILINEAR))
 
 
 def armour_diffuse(mp, primary=None, secondary=None, visor_uv_tris=None):
-    """His 512 px diffuse (h2_chief.tinted_diffuse's recipe) with the colour mask taking (primary, secondary), the bump relief baked in (gamma space multiply), and the visor's
-    amber island painted last (the relief leaves it alone: its lines are the reflection's). -> (RGB PIL image, the diffuse alpha uint8)."""
+    """His 512 px diffuse (h2_chief.tinted_diffuse's recipe) with the colour mask taking (primary, secondary), the bump relief baked in (gamma space multiply), the visor's
+    amber island painted last (the relief leaves it alone: its lines are the reflection's), then the baked sheen (chief_sheen.sheen_layer, added at SHEEN_GAIN) over all but
+    the visor island. -> (RGB PIL image, the diffuse alpha uint8)."""
     import h2_chief as hc
     from PIL import Image, ImageDraw
     primary = FOREST if primary is None else primary
@@ -126,7 +126,7 @@ def armour_diffuse(mp, primary=None, secondary=None, visor_uv_tris=None):
     cc = np.asarray(cc).astype(np.float32) / 255.0
     r, g = cc[..., 0:1], cc[..., 1:2]
     tint = r * primary + g * secondary + (1.0 - np.clip(r + g, 0.0, 1.0))
-    rgb = np.clip(d[..., :3] * tint * 1.5 * relief_gain(d.shape[0])[..., None], 0.0, 1.0)
+    rgb = np.clip(d[..., :3] * tint * 1.5 * relief_gain(d.shape[0], mp)[..., None], 0.0, 1.0)
     img = Image.fromarray(np.rint(rgb * 255).astype(np.uint8), "RGB")
     if visor_uv_tris is not None:
         draw = ImageDraw.Draw(img)
@@ -134,6 +134,20 @@ def armour_diffuse(mp, primary=None, secondary=None, visor_uv_tris=None):
         col = tuple(int(round(c * 255)) for c in hc.VISOR_AMBER)
         for tri in visor_uv_tris:
             draw.polygon([(float(u) * w, float(v) * h) for u, v in tri], fill=col)
+        # #chief-wiring: the sheen over everything but the visor island (the same triangles at the sheen's side)
+        import chief_sheen
+        _gain, sheen = chief_sheen.cached(mp)
+        side = sheen.shape[0]
+        island = Image.new("L", (side, side), 0)
+        mark = ImageDraw.Draw(island)
+        for tri in visor_uv_tris:
+            mark.polygon([(float(u) * side, float(v) * side) for u, v in tri], fill=255)
+        r = np.asarray(img).astype(np.float32) / 255.0
+        sh = sheen.astype(np.float32) / 255.0
+        if r.shape[:2] != sh.shape[:2]:
+            raise ValueError(f"armour_diffuse: the diffuse is {r.shape[1]} px, the sheen {side} px")
+        keep = (np.asarray(island) > 0)[..., None]
+        img = Image.fromarray(np.rint(np.where(keep, r, np.clip(r + SHEEN_GAIN * sh, 0, 1)) * 255).astype(np.uint8))
     return img, np.rint(d[..., 3] * 255).astype(np.uint8)
 
 
@@ -184,17 +198,15 @@ def build_item(src=None, body=ROW, mp=None, poses=None, cuts=None):
     vs = max(1.0, float(np.ceil(np.abs(uv[:, 1]).max())))
     top = chief["levels"][-1]
     visor_uvs = top["uvs"][top["triangles"][top["materials"] == 2]]
-    diffuse, alpha = armour_diffuse(mp, None, None, visor_uvs)   # forest green, her bump relief baked in; the swatch copies below
-    red = hc.armour_mask(alpha, diffuse)
+    diffuse, _alpha = armour_diffuse(mp, None, None, visor_uvs)   # forest green, the relief and the sheen baked in; the swatch copies below
     small = diffuse.resize((hc.ALT_SIDE, hc.ALT_SIDE), Image.LANCZOS)
     maps = {hc.ID_DIFFUSE: (hc.ID_DIFFUSE,) + hc.encode_vq_small(cbm, small) + (None,),
-            hc.ID_ARMOR_SPHERE: (hc.ID_ARMOR_SPHERE,) + hc.encode_raw(cbm, hc.sphere_map(er, mp, hc.ARMOR_CUBE)) + (None,),
             hc.ID_VISOR_SPHERE: (hc.ID_VISOR_SPHERE,) + hc.encode_raw(cbm, hc.sphere_map(er, mp, hc.VISOR_CUBE)) + (None,),
             hc.ID_BLACK: (hc.ID_BLACK,) + hc.encode_raw(cbm, Image.new("RGB", (8, 8), (0, 0, 0))) + (None,)}
     import convert_bsp as cb
     model = hc.Model(cm, er, node_bytes, count, us, vs)
     detail = None   # 2026-10-25: no detail layer on the Halo 2 body (every map here is at most 256 px)
-    sh_armour = model.shader(hc.ID_DIFFUSE, detail, hc.env_row(er, hc.ID_ARMOR_SPHERE, hc.ARMOR_ENV, hc.ENV_LEVEL_ARMOR))
+    sh_armour = model.shader(hc.ID_DIFFUSE, detail, None)   # #chief-wiring (decision 2026-12-10): no armour reflection pass, its light is in the base map
     sh_visor = model.shader(hc.ID_DIFFUSE, None, hc.env_row(er, hc.ID_VISOR_SPHERE, hc.VISOR_ENV, hc.ENV_LEVEL_VISOR))
     sh_black = model.shader(hc.ID_BLACK)
 
@@ -211,11 +223,7 @@ def build_item(src=None, body=ROW, mp=None, poses=None, cuts=None):
         v = hc.vout(cm, level["positions"][used], level["normals"][used], level["uvs"][used], n0[used], n1[used], w16[used], us, vs)
         index, v, flat = model.part(sh, v, tris)
         v = v.copy()
-        if sh == sh_armour:
-            uvf = v["uv"].astype(np.float64) / 32767.0 * np.array([us, vs])
-            v["pad"] = er.fit_vertex_mask(red, uvf, flat)
-        else:
-            v["pad"] = full(v, flat)
+        v["pad"] = full(v, flat)   # no armour reflection: no vertex mask for it
         model.V[-1] = v
         if sh == sh_visor:
             visor = (index, v, flat)

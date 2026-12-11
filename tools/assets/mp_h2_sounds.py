@@ -34,7 +34,8 @@ FIRE_TAIL = 1.5                  # h2_weapon.FIRE_TAIL_SECONDS
 FADE = 0.02                      # seconds of fade at a cut, so a cut sound does not click
 FP_FPS = 30.0
 ENC_CHANNELS = {0: 1, 1: 2}
-SLOT_KEYS = {"fire": "fire_sound", "empty": "empty_sound", "pickup": "pickup_sound", "melee": "melee_sound", "drop": "drop_sound", "drop_soft": "drop_soft_sound"}
+MAX_PERMS = 2                    # #530: a Halo 2 gun sound keeps 2 variations, like the CE weapon sounds in a match (src/level.c MP_WEAPON_PERMS)
+SLOT_KEYS = {"fire": "fire_sound", "empty": "empty_sound", "pickup": "pickup_sound", "melee": "melee_sound", "drop": "drop_sound", "drop_soft": "drop_soft_sound", "fire_charged": "fire_charged_sound"}
 
 
 def tag_of(g: dict, name: str) -> int:
@@ -73,7 +74,7 @@ def bake_sound(mp, g: dict, s: dict, tmp: Path) -> list:
     import numpy as np
     import ambient_bank as ab
     import h2snd
-    rate, enc, comp, perms = h2snd.read_leaf(mp, g["sound_dir"] + s["name"])
+    rate, enc, comp, perms = h2snd.read_leaf(mp, s.get("path") or g["sound_dir"] + s["name"])
     if rate is None or comp != h2snd.XBOX_ADPCM or enc not in ENC_CHANNELS:
         raise ValueError(f"{s['name']}: encoding {enc} compression {comp} rate {rate} (expected mono or stereo Xbox ADPCM)")
     ch = ENC_CHANNELS[enc]
@@ -89,8 +90,33 @@ def bake_sound(mp, g: dict, s: dict, tmp: Path) -> list:
             pcm[len(pcm) - n:] *= np.linspace(1.0, 0.0, n)
             pcm = np.round(pcm).astype("<i2")
         data = ab.adpcm(pcm, RATE, wav2adpcm, tmp, f"{s['name']}_{i}")
-        out.append(dict(data=data, size=len(data), rate=RATE, samples=len(pcm), seconds=round(len(pcm) / RATE, 3), label=label))
-    return out
+        out.append(dict(data=data, size=len(data), rate=RATE, samples=len(pcm), seconds=round(len(pcm) / RATE, 3), label=label, pcm=pcm))
+    picked = most_different(out)
+    return [{k: v for k, v in out[i].items() if k != "pcm"} for i in picked]
+
+
+def spectrum(pcm) -> "np.ndarray":
+    """loudness in 16 frequency bands of the whole clip, normalised (a sound's colour, for most_different)"""
+    import numpy as np
+    mag = np.abs(np.fft.rfft(pcm.astype(np.float64), 4096))
+    bands = np.array([b.sum() for b in np.array_split(mag, 16)])
+    return bands / max(bands.sum(), 1e-9)
+
+
+def most_different(perms: list) -> list:
+    """#530: the indices of the MAX_PERMS variations kept, in their original order: the pair whose band spectra and lengths differ most (a tie keeps the earlier pair)"""
+    import numpy as np
+    if len(perms) <= MAX_PERMS:
+        return list(range(len(perms)))
+    spec = [spectrum(p["pcm"]) for p in perms]
+    longest = max(p["seconds"] for p in perms) or 1.0
+    best, pair = -1.0, (0, 1)
+    for i in range(len(perms)):
+        for j in range(i + 1, len(perms)):
+            d = float(np.abs(spec[i] - spec[j]).sum()) + abs(perms[i]["seconds"] - perms[j]["seconds"]) / longest
+            if d > best:
+                best, pair = d, (i, j)
+    return list(pair)
 
 
 def play_block(g: dict, clips: dict, areas: list, clips_file: str) -> tuple:

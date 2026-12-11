@@ -9,8 +9,41 @@
 #ifndef DCE_MP_LOADOUT_H
 #define DCE_MP_LOADOUT_H
 
+#include <string.h>
 #include "weapon.h"
 #include "mp_engine.h"   /* mp_player_mask_t, MP_MAX_PLAYERS */
+
+/* #530: the spawn loadout of each Halo 2 arena, the one table: the human, the bots and a remote player spawn with these two kinds (the secondary MP_START_NONE: one gun, as Halo 2's
+ * own map default gives, decoded from the retail function 0x19ef40 in the Halo 2 notes, h2_mp_loadout.md), and the arena keeps their first person models and sounds (level.c
+ * mp_sound_kinds_skipped, load_viewmodel; tools/assets/sfx_areas.py reads this table for the plan). A map not in the table, every Halo CE map, spawns with the assault rifle and
+ * the pistol. One row a line: arena id, primary, secondary (WPN_* names or MP_START_NONE only). */
+#define MP_START_NONE 0xFFu
+typedef struct { const char *arena; uint8_t primary, secondary; } mp_kit_t;
+static const mp_kit_t mp_kit_table[] = {
+    { "midship", WPN_H2_PLASMA_RIFLE, MP_START_NONE },
+    { "lockout", WPN_H2_SMG, MP_START_NONE },
+    { "cyclotron", WPN_H2_SMG, MP_START_NONE },
+    { "foundation", WPN_H2_SMG, MP_START_NONE },
+    { "colossus", WPN_H2_SMG, MP_START_NONE },
+    { "ascension", WPN_H2_SMG, MP_START_NONE },
+    { "zanzibar", WPN_H2_SMG, MP_START_NONE },
+    { "burial_mounds", WPN_H2_SMG, MP_START_NONE },
+};
+
+/* The loadout of arena `id` (the map id, NULL or an unknown one: the Halo CE kit). A Halo 2 kind needs the Halo 2 kinds compiled in; without them the Halo CE kit stands. */
+static inline mp_kit_t mp_kit_of(const char *id) {
+#if WPN_H2_KINDS
+    for (unsigned i = 0; id && i < sizeof mp_kit_table / sizeof *mp_kit_table; i++)
+        if (!strcmp(mp_kit_table[i].arena, id)) return mp_kit_table[i];
+#else
+    (void)id; (void)mp_kit_table;
+#endif
+    const mp_kit_t kit = { NULL, WPN_RIFLE, WPN_PISTOL };
+    return kit;
+}
+
+/* How many guns the loadout gives: two, one when the secondary is none or the primary again. */
+static inline unsigned mp_kit_count(const mp_kit_t *s) { return s->secondary < WPN_TYPES && s->secondary != s->primary ? 2u : 1u; }
 
 /* weapons.c:870-871: a new weapon's loaded and reserve rounds */
 static inline void mp_loadout_rounds(unsigned kind, unsigned *loaded, unsigned *reserve) {
@@ -20,7 +53,7 @@ static inline void mp_loadout_rounds(unsigned kind, unsigned *loaded, unsigned *
     *reserve = (unsigned)initial - *loaded;
 }
 
-/* w: the human's weapon state. Returns the number of weapons carried (2 when the map's data has both kinds). */
+/* w: the human's weapon state. Returns the number of weapons carried (2 when the map's data has both kinds; secondary MP_START_NONE or past the kinds: the primary alone). */
 static inline unsigned mp_loadout_give(weapon_t *w, unsigned primary, unsigned secondary) {
     unsigned loaded, reserve;
     weapon_init(w);   /* weapon.c: the pistol owned and in hand */
@@ -32,7 +65,7 @@ static inline unsigned mp_loadout_give(weapon_t *w, unsigned primary, unsigned s
     }
     const unsigned give[2] = { primary, secondary };
     for (int i = 0; i < 2; i++) {
-        if (give[i] == WPN_PISTOL || (i == 1 && give[1] == give[0])) continue;
+        if (give[i] >= WPN_TYPES || give[i] == WPN_PISTOL || (i == 1 && give[1] == give[0])) continue;   /* no secondary: one gun */
         mp_loadout_rounds(give[i], &loaded, &reserve);
         weapon_give_raw(w, give[i], loaded, reserve);
     }

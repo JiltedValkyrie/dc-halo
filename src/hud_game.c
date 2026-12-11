@@ -23,6 +23,7 @@
 #include "weapon.h"
 #include "lang.h"
 #include "objfunc.h"
+#include "serial_out.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define MAX_BLOBS 64   /* the globals, the unit / grenade huds and eight weapon hud chains (weapons.bin lists all WPN_TYPES) */
@@ -395,8 +396,22 @@ static void sniper_caption_draw(const hud_draw_t *d) {
 }
 
 /* hud_draw_bitmap_internal :1548 on the PVR. Colour alpha 0 in a tag means "unused" (docs/archive/feature/HUD.md). */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* #530 dual wield: the left gun's block mirrors the right one's box across HUD_LEFT_BLOCK_AXIS (320: the screen middle), so it sits as far from the left edge as the right block from the right
+ * edge, at the same height, its contents in the same order. sink_measure: a dry pass of the Halo CE block that only takes its box (min and max of its quads). */
+#define HUD_LEFT_BLOCK_AXIS 320.0f
+static float sink_min_x, sink_max_x, sink_min_y, sink_max_y;
+static int sink_measure;
+static int sink_log;                 /* the next measure pass prints its elements (FULL log, once a load) */
+/* F-H2-GUN-ICONS, decided 2026-12-10: a Halo 2 gun has its own ammo block (h2_block below) in the place of the Halo CE block: a slanted box, the loaded count on the left, the reserve small beside it,
+ * a thin divider, the gun's icon on the right (bitmaps.pak tag H2_GUN_ICONS_TAG, data index 0; 64 x 16 cells, 2 columns, cell = kind - WPN_CE_TYPES). Halo CE guns keep the Halo CE block. */
+#define H2_GUN_ICONS_TAG 0x00F9FE00u
+#define H2_GUN_ICON_CELLS 12
+#endif
 static void sink_draw(void *user, const hud_draw_t *d) {
     (void)user;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#endif
     if (d->bitmap == sniper_bars_tag && d->sequence < 0) { sniper_bars_draw(d, (unsigned)(d->frame < 0 ? 0 : d->frame)); return; }
     if (d->bitmap == sniper_caption_tag) { sniper_caption_draw(d); return; }
     unsigned data_index, w, h;
@@ -422,6 +437,14 @@ static void sink_draw(void *user, const hud_draw_t *d) {
     }
     float x[4], y[4];
     hud_quad(d, (u1 - u0) * (float)w, (v1 - v0) * (float)h, x, y);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (sink_measure) {
+        for (int i = 0; i < 4; i++) { if (x[i] < sink_min_x) sink_min_x = x[i]; if (x[i] > sink_max_x) sink_max_x = x[i]; if (y[i] < sink_min_y) sink_min_y = y[i]; if (y[i] > sink_max_y) sink_max_y = y[i]; }
+        if (sink_log && serial_out_tier() >= SERIAL_FULL)   /* #530: once a load, every element of the block (finds the gun icon's bitmap and sequence) */
+            printf("HUD BLOCK: bitmap 0x%08x seq %d frame %d meter %d box %.0f,%.0f-%.0f,%.0f\n", (unsigned)d->bitmap, (int)d->sequence, (int)d->frame, (int)d->meter, x[0], y[0], x[3], y[3]);
+        return;
+    }
+#endif
     if (shape) {
         uint32_t tint = hud_color_alpha(d->argb);
         draw_pips(shape, 0, 0, x, y, d, &tint);
@@ -454,6 +477,103 @@ static void sink_draw(void *user, const hud_draw_t *d) {
     for (int i = 0; i < count; i++) draw_pips(mt, bands[i].above, bands[i].up_to, x, y, d, NULL);
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* The Halo 2 ammo block (layout px, every offset times hud_size from the box's top right corner; x grows left as negative). The box is 126 x 19 with an 8 px slant, its bottom right corner
+ * where the Halo CE block's box ends, so both sit at the same inset. Flat quads for the box (a stretched sprite would blur its 1 px edge), the Halo CE number digits at their own size. */
+#define H2B_W 126.0f
+#define H2B_H 19.0f
+#define H2B_SLANT 8.0f
+#define H2B_FILL 0x5A787878u
+#define H2B_EDGE 0xAAFFFFFFu
+#define H2B_LOADED_X (-112.0f)
+#define H2B_LOADED_Y 1.0f
+#define H2B_LOADED_ARGB 0xFFFFF0E6u
+#define H2B_RESERVE_X (-88.0f)          /* 8 px further right with a 3 digit magazine */
+#define H2B_RESERVE_Y 3.0f
+#define H2B_RESERVE_SCALE 0.75f
+#define H2B_RESERVE_ARGB 0xE62896FFu
+#define H2B_DIVIDER_X (-62.0f)
+#define H2B_DIVIDER_Y0 3.0f
+#define H2B_DIVIDER_Y1 17.0f
+#define H2B_DIVIDER_ARGB 0x96FFFFFFu
+#define H2B_ICON_X (-66.0f)
+#define H2B_ICON_Y 1.0f
+#define H2B_ICON_ARGB 0xFF2896FFu
+#define H2B_HOT_ARGB 0xFFFF5050u        /* a charge gun's percent above 85 % heat */
+static const pvr_poly_hdr_t *flat_header(void) {
+    static pvr_poly_hdr_t header;
+    static int built;
+    if (!built) {
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        pvr_poly_compile(&header, &c);
+        built = 1;
+    }
+    return &header;
+}
+static void h2_rect(float x0, float y0, float x1, float y1, uint32_t argb) {
+    const float x[4] = { x0, x1, x0, x1 }, y[4] = { y0, y0, y1, y1 };
+    quad(flat_header(), x, y, 0, 0, 0, 0, argb, argb);
+}
+/* Up to `count` digits of `value`, right aligned in the field whose top left is (x, y). */
+static void h2_digits(const hud_sink_t *sk, float x, float y, int value, int count, float scale, uint32_t argb) {
+    uint32_t size;
+    const hud_digits_t *dg = (const hud_digits_t *)tag_blob(NULL, digits_tag, &size);
+    if (!dg || size < sizeof(*dg) || dg->bitmap.index == HUD_NONE) return;
+    const float advance = (float)dg->screen_width * scale;
+    if (value < 0) value = 0;
+    float cx = x + (float)(count - 1) * advance;
+    for (int i = 0; i < count; i++) {
+        if (i && !value) break;
+        hud_draw_t d;
+        memset(&d, 0, sizeof(d));
+        d.bitmap = dg->bitmap.index; d.sequence = 0; d.frame = value % 10; d.corner = HUD_ANCHOR_TOP_LEFT; d.has_point = 1;
+        d.px = (int)cx; d.py = (int)y; d.scale = scale; d.argb = argb;
+        sk->draw(sk->user, &d);
+        cx -= advance; value /= 10;
+    }
+}
+/* One Halo 2 gun's block, its box's top right corner at (right, top). A gun with no magazine (a charge gun) shows its battery percent in the loaded count's place and no reserve. */
+static void h2_block(const hud_sink_t *sk, float right, float top, int kind, int mag, int mag_capacity, int reserve, float heat, float age, int overheated) {
+    const float k = hud_size, bottom = top + H2B_H * k;
+    {   /* the box: its fill, then its four edges */
+        const float x[4] = { right - (H2B_W - H2B_SLANT) * k, right, right - H2B_W * k, right - H2B_SLANT * k }, y[4] = { top, top, bottom, bottom };
+        quad(flat_header(), x, y, 0, 0, 0, 0, H2B_FILL, H2B_FILL);
+        h2_rect(x[0], top, x[1], top + 1.0f, H2B_EDGE);
+        h2_rect(x[2], bottom - 1.0f, x[3], bottom, H2B_EDGE);
+        const float lx[4] = { x[0], x[0] + 1.0f, x[2], x[2] + 1.0f }, rx[4] = { x[1] - 1.0f, x[1], x[3] - 1.0f, x[3] };
+        quad(flat_header(), lx, y, 0, 0, 0, 0, H2B_EDGE, H2B_EDGE);
+        quad(flat_header(), rx, y, 0, 0, 0, 0, H2B_EDGE, H2B_EDGE);
+    }
+    if (mag_capacity > 0) {
+        const int wide = mag_capacity >= 100;
+        h2_digits(sk, right + H2B_LOADED_X * k, top + H2B_LOADED_Y * k, mag, wide ? 3 : 2, k, H2B_LOADED_ARGB);
+        h2_digits(sk, right + (H2B_RESERVE_X + (wide ? 8.0f : 0.0f)) * k, top + H2B_RESERVE_Y * k, reserve, reserve >= 100 ? 3 : 2, k * H2B_RESERVE_SCALE, H2B_RESERVE_ARGB);
+    } else {
+        const int percent = (int)((1.0f - shz_saturatef(age)) * 100.0f + 0.5f);
+        h2_digits(sk, right + H2B_LOADED_X * k, top + H2B_LOADED_Y * k, percent, 3, k, overheated || heat > 0.85f ? H2B_HOT_ARGB : H2B_LOADED_ARGB);
+    }
+    h2_rect(right + H2B_DIVIDER_X * k, top + H2B_DIVIDER_Y0 * k, right + (H2B_DIVIDER_X + 1.0f) * k, top + H2B_DIVIDER_Y1 * k, H2B_DIVIDER_ARGB);
+    const int i = kind - WPN_CE_TYPES;
+    unsigned w, h;
+    const pvr_poly_hdr_t *hdr = i >= 0 && i < H2_GUN_ICON_CELLS ? level_hud_texture(H2_GUN_ICONS_TAG, 0, &w, &h) : NULL;
+    if (hdr) {
+        const float u0 = (float)(i % 2) * 0.5f, v0 = (float)(i / 2) * 0.125f, ix = right + H2B_ICON_X * k, iy = top + H2B_ICON_Y * k;
+        const float x[4] = { ix, ix + 64.0f * k, ix, ix + 64.0f * k }, y[4] = { iy, iy, iy + 16.0f * k, iy + 16.0f * k };
+        quad(hdr, x, y, u0, v0, u0 + 0.5f, v0 + 0.125f, H2B_ICON_ARGB, H2B_ICON_ARGB);
+    }
+}
+/* One block's box (a dry pass of its quads): 0 when it draws nothing. */
+static int block_box(hud_state_t *st, const hud_sink_t *sk, uint32_t wphi, const hud_weapon_state_t *ws, int32_t now, uint32_t digits) {
+    sink_measure = 1; sink_min_x = sink_min_y = 1e9f; sink_max_x = sink_max_y = -1e9f;
+    hud_weapon_render(st, sk, wphi, ws, now, digits);
+    sink_measure = 0; sink_log = 0;
+    return sink_max_x > sink_min_x;
+}
+#endif
+
 /* Every bitmap a sprite draw can ask level_hud_texture for: each non-meter sprite of each sheet (a meter or a traced crosshair is flat
  * pips, no texture; the messaging icons are text).
  * level.c uploads these before the world's textures and keeps them through a trim, so a full VRAM costs the world a texture, never the HUD
@@ -475,6 +595,9 @@ void hud_game_each_texture(void (*fn)(uint32_t tag, unsigned data_index, void *u
             }
         }
     }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    fn(H2_GUN_ICONS_TAG, 0, user);   /* F-H2-GUN-ICONS: not a hud_sprites.pak sheet; only the Halo 2 hosts carry it (elsewhere find_entry misses and nothing is kept) */
+#endif
 }
 
 /* Pixel size of one sprite: its rectangle times the bitmap's original size. */
@@ -586,6 +709,9 @@ void hud_game_release(void) {
 void hud_game_reset(void) {
     if (ready) { hud_state_init(&state); hud_sensor_reset(&sensor); }
     last_weapon = -2;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    sink_log = 1;
+#endif
     hud_game_silence();
     hud_sound_reset(&sounds);
     beat_on = 0; beat_shield = -1.0f;
@@ -1472,7 +1598,24 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     }
     if (wphi != HUD_NONE) {
         if (!(f->hide & HUD_PIECE_CROSSHAIR) && !f->seat_no_crosshair) hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        {   /* F-H2-GUN-ICONS: a Halo 2 gun draws its own block where the Halo CE block's box ends (a dry pass of the Halo CE block finds it). #530 dual wield: the left gun's block at the top left,
+             * mirrored across HUD_LEFT_BLOCK_AXIS with its contents in the same order; one shared crosshair, no grenade counter. */
+            const int right_h2 = f->veh_weapon <= 0 && f->weapon_kind >= WPN_CE_TYPES && f->weapon_kind < WPN_TYPES;
+            const int left_h2 = f->off_active && f->off_kind >= WPN_CE_TYPES && f->off_kind < WPN_TYPES;
+            int saved[HUD_FLASH_REFERENCES];
+            memcpy(saved, state.weapon_flash, sizeof(saved));   /* the dry pass must not move the flash clocks */
+            const int have_box = (right_h2 || left_h2) && block_box(&state, &sink, wphi, &weapon_state, now, digits_tag);
+            memcpy(state.weapon_flash, saved, sizeof(saved));
+            const float box_right = sink_max_x, box_top = sink_max_y - H2B_H * hud_size;
+            if (!right_h2) hud_weapon_render(&state, &sink, wphi, &weapon_state, now, digits_tag);
+            else if (have_box) h2_block(&sink, box_right, box_top, f->weapon_kind, f->mag, f->mag_capacity, f->reserve, f->heat, f->age, f->overheated);
+            if (have_box && left_h2)
+                h2_block(&sink, 2.0f * HUD_LEFT_BLOCK_AXIS - box_right + H2B_W * hud_size, box_top, f->off_kind, f->off_mag, f->off_mag_capacity, f->off_reserve, f->off_heat, f->off_age, f->off_overheated);
+        }
+#else
         hud_weapon_render(&state, &sink, wphi, &weapon_state, now, digits_tag);
+#endif
         if (!f->grenade_hidden) hud_grenade_render(&state, &sink, f->grenade_type == 1 && grhi_plasma_tag != HUD_NONE ? grhi_plasma_tag : grhi_tag, f->grenades, now, digits_tag);
     }
     prof_lap(HUD_PROF_WEAPON);

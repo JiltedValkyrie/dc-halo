@@ -6,14 +6,21 @@
 #include "gameplay.h"
 #include "body_mesh.h"
 #include "mp_engine.h"
+#include "mp_modes.h"
+#include "mp_netgame.h"
+#include "net/opence_distributed.h"
 #include "mp_motion.h"
 #include "net/opence_world.h"
 #include "net/opence_authority.h"
 #include "net/opence_reports.h"
 typedef struct { const uint8_t *data; uint32_t tag; uint16_t nodes; } model_t;
 typedef struct {opence_world_t world;opence_reports_t reports;uint32_t life[2];int32_t life_id[2];
-    mp_motion_t motion[2];int8_t desired_zoom;uint8_t ready;} fixture_native_t;
-typedef struct {struct {mp_game_t game;} match;fixture_native_t *native;uint32_t last_tick;} mp_run_t;
+    mp_motion_t motion[2];int8_t desired_zoom;uint8_t ready;
+    /* the game type fields of level.c's mp_native_t the .inc reads */
+    uint32_t flag_tag;int32_t flag_id[2];uint8_t flag_carried[2],flag_holder[2],ctf_seen,flag_said,king_seen,start_said;
+    uint32_t ball_tag;int32_t ball_id;int8_t ball_host;uint8_t ball_local,oddball_seen,ball_resets,ball_start;
+    uint8_t race_seen,race_best,race_touches[OPENCE_KING_SLOTS],race_slot[32];opence_ctf_state_t ctf;} fixture_native_t;
+typedef struct {struct {mp_game_t game;} match;fixture_native_t *native;uint32_t last_tick;mp_mode_state_t mode_st;mp_netgame_t ng;} mp_run_t;
 static fixture_native_t native_storage;
 static gameplay_t gameplay;
 static gameplay_world_t combat_world;
@@ -78,6 +85,15 @@ static void mp_native_postgame_begin(mp_run_t *r){CHECK(r->match.game.over && r-
 static void mp_level_kill_feed(mp_run_t *r,const mp_kill_msgs_t *m,int dead,int killer){
     CHECK(dead==1 && killer==0);feed_calls++;feed_messages=*m;feed_score=r->match.game.p[killer].score;
 }
+/* level.c's game type helpers: not reached by these checks */
+static int serial_verbose;
+static void mp_level_sound(mp_run_t *r,int sound){(void)r;(void)sound;}
+static void mp_level_mode_sounds(mp_run_t *r,const uint8_t *id,unsigned n){(void)r;(void)id;(void)n;}
+static void mp_level_mode_msg(mp_run_t *r,int str,unsigned to,int a,int b){(void)r;(void)str;(void)to;(void)a;(void)b;}
+static int mp_native_ctf_player(const mp_run_t *r,unsigned player){(void)r;(void)player;return -1;}
+static void mp_native_ctf_carriers(mp_run_t *r){(void)r;}
+static void mp_native_flag_move(mp_run_t *r,unsigned from,unsigned to){(void)r;(void)from;(void)to;}
+static void mp_native_ball_owner(mp_run_t *r){(void)r;}
 #include "net/opence_level_authority.inc"
 static mp_run_t run={.native=&native_storage};
 int main(void){

@@ -1426,8 +1426,8 @@
 "tr": "Die Karte dieses Servers ist nicht verfügbar."
 },
 {
-"text": "This game type is not supported yet.",
-"tr": "Dieser Spielmodus wird noch nicht unterstützt."
+"text": "Mode not currently supported",
+"tr": "Modus derzeit nicht unterstützt"
 },
 {
 "text": "Choose any level to play.",
@@ -5505,6 +5505,10 @@
 {
 "text": "ZOOM",
 "tr": "ZOOM"
+},
+{
+"text": "ZOOM / LEFT GUN",
+"tr": "ZOOM / LINKE WAFFE"
 },
 {
 "text": "alone. A death ends the run.",

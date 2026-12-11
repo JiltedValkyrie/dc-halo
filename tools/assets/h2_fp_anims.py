@@ -41,6 +41,33 @@ SLOTS = {   # first person weapon animation slot -> the Halo 2 clip
 CONJUGATE = np.array([-1.0, -1.0, -1.0, 1.0])
 
 
+DUAL_KEY = 0xF0000000   # anims.pak: DUAL_KEY | antr tag = 'DCDS' (the slot table of the dual wield clips, which are baked into the same graph as extra clips)
+DUALS = {   # #530 dual wield: the clips both hands play while two guns are held (Halo 2 plays each gun's own graph's first_person:dual clips for both hands); graph name -> slot -> clip. A slot not named here keeps its single clip (the melee).
+    "magnum": {0: "first_person:dual:idle:var1", 2: "first_person:dual:fire_1:var1", 3: "first_person:dual:moving", 4: "first_person:dual:overlays", 7: "first_person:dual:reload_empty:var1",
+               8: "first_person:dual:reload_full:var1", 10: "first_person:dual:ready:var1", 11: "first_person:dual:put_away:var1"},
+    "smg": {0: "first_person:dual:idle:var0", 2: "first_person:dual:fire_1:var0", 3: "first_person:dual:moving:var0", 4: "first_person:dual:overlays", 7: "first_person:dual:reload_full:var0",
+            8: "first_person:dual:reload_full:var0", 10: "first_person:dual:ready:var0", 11: "first_person:dual:put_away:var0"},   # the SMG's dual set has no reload_empty
+    "needler": {0: "first_person:dual:idle:var0", 2: "first_person:dual:fire_1:var0", 3: "first_person:dual:moving:var0", 4: "first_person:dual:overlays", 7: "first_person:dual:reload_full:var0",
+                8: "first_person:dual:reload_full:var0", 10: "first_person:dual:ready:var0", 11: "first_person:dual:put_away:var0"},
+    "plasma_pistol": {0: "first_person:dual:idle:var0", 2: "first_person:dual:fire_1:var0", 3: "first_person:dual:moving:var0", 4: "first_person:dual:overlays", 9: "first_person:dual:overheated",
+                      10: "first_person:dual:ready:var0", 11: "first_person:dual:put_away:var0", 12: "first_person:dual:overcharged", 14: "first_person:dual:fire_2:var0",
+                      21: "first_person:dual:overheating", 26: "first_person:dual:o_h_exit:var0"},   # no reload: a battery gun
+    "plasma_rifle": {0: "first_person:dual:idle:var0", 2: "first_person:dual:fire_1:var0", 3: "first_person:dual:moving:var0", 4: "first_person:dual:overlays", 10: "first_person:dual:ready:var0",
+                     11: "first_person:dual:put_away:var0", 21: "first_person:dual:overheating:var0", 26: "first_person:dual:o_h_exit:var0"},
+}
+
+
+def slots_of(clips: dict | None) -> dict:
+    """the slot -> clip table of one gun: SLOTS with the gun's own clip names (mp_h2_guns.GUNS `clips`: slot -> clip name, None = the gun has none, an unnamed slot is added)"""
+    out = dict(SLOTS)
+    for slot, name in (clips or {}).items():
+        if name is None:
+            out.pop(slot, None)
+        else:
+            out[slot] = name if ":" in name else "first_person:" + name
+    return out
+
+
 def graph_nodes(mp: h2map.H2Map, graph: str) -> tuple:
     """-> (names, parents) of the graph's nodes without camera_control (it is the last node and nothing hangs from it)."""
     o = mp.tag_offset("jmad", graph)
@@ -85,8 +112,11 @@ def same_turn(q: np.ndarray, ref: np.ndarray) -> np.ndarray:
 class Baker:
     """One weapon: reads the graph and the world model's bind once, bakes the clips."""
 
-    def __init__(self, mp: h2map.H2Map, kind: str, name: str, model_tag: str):
+    def __init__(self, mp: h2map.H2Map, kind: str, name: str, model_tag: str, clips: dict | None = None, dual: dict | None = None):
         self.mp = mp
+        self.slots = slots_of(clips)
+        self.dual = dict(dual or {})   # #530: slot -> dual wield clip
+        self.dslots = None             # the slot table of the dual clips after bake()
         self.graph = h2_weapon.FP_GRAPH.format(kind=kind, name=name)
         self.names, self.parents = graph_nodes(mp, self.graph)
         self.count = len(self.names)
@@ -146,27 +176,44 @@ class Baker:
 
     def bake(self) -> tuple:
         """-> (DCN2 blob, the slot table, report rows)"""
-        idle = self.clip(SLOTS[0])
+        idle = self.clip(self.slots[0])
         clips, rows, slots = [], [], [-1] * convert_anims.SLOTS
         tracks = []
-        for slot, cname in SLOTS.items():
+        for slot, cname in self.slots.items():
             c = self.clip(cname)
             rot, pos, rflags, pflags = self.tracks(cname, idle)
             twin = next((i for i, (r, p, t) in enumerate(tracks) if t == c["type"] and r.shape == rot.shape and np.array_equal(r, rot)
                          and np.abs(p - pos).max() < 1e-5), None)   # Halo 2's reload full and reload empty are one clip to 1e-7: stored once
             tracks.append((rot, pos, c["type"]))
             if twin is not None:
-                slots[slot] = slots[list(SLOTS)[twin]]
+                slots[slot] = slots[list(self.slots)[twin]]
                 continue
             k = ca.Clip(cname.split(":", 1)[1].replace(":", " "), rot, pos, loop=c["loop"])
             k.type = c["type"]
             k.rot_flags, k.pos_flags = rflags, pflags
             slots[slot] = len(clips)
             clips.append(k)
+        if self.dual:   # #530: the dual wield clips follow the single ones in the same graph; their own slot table (a slot with no dual clip keeps the single one)
+            self.dslots = list(slots)
+            dtracks, dorder = [], list(self.dual)
+            for slot, cname in self.dual.items():
+                c = self.clip(cname)
+                rot, pos, rflags, pflags = self.tracks(cname, idle)
+                twin = next((i for i, (r_, p_, t_) in enumerate(dtracks) if t_ == c["type"] and r_.shape == rot.shape and np.array_equal(r_, rot) and np.abs(p_ - pos).max() < 1e-5), None)
+                dtracks.append((rot, pos, c["type"]))
+                if twin is not None:
+                    self.dslots[slot] = self.dslots[dorder[twin]]
+                    continue
+                k = ca.Clip(cname.split(":", 1)[1].replace(":", " "), rot, pos, loop=c["loop"])
+                k.type = c["type"]
+                k.rot_flags, k.pos_flags = rflags, pflags
+                self.dslots[slot] = len(clips)
+                clips.append(k)
         nodes = list(zip(self.names, self.parents))
         blob, count, _ = convert_anims.bake_values(nodes, clips, slots, tag_flags=True)
         for i, k in enumerate(clips):
-            rows.append(dict(slot=[s for s, v in enumerate(slots) if v == i][0], name=k.name, frames=k.frames, type=k.type))
+            owner = [s for s, v in enumerate(slots) if v == i] or [s for s, v in enumerate(self.dslots or []) if v == i]
+            rows.append(dict(slot=owner[0], name=k.name, frames=k.frames, type=k.type))
         return blob, slots, rows
 
     def gun_map(self) -> bytes:
@@ -210,9 +257,9 @@ def verify(blob: bytes, baker: Baker, slots: list) -> list:
     """every baked clip read back against Halo 2's own values: the worst turn (degrees) and shift (world units) of any node, and, for the base clips, how far the
     gun node ends up from where Halo 2's arm chain puts it (forward kinematics of both, in the game's frame)."""
     out = []
-    for slot, cname in SLOTS.items():
+    for slot, cname in baker.slots.items():
         rot, pos, flags = read_clip(blob, slots[slot])
-        want_rot, want_pos, rflags, pflags = baker.tracks(cname, baker.clip(SLOTS[0]))
+        want_rot, want_pos, rflags, pflags = baker.tracks(cname, baker.clip(baker.slots[0]))
         if baker.clip(cname)["type"] == 1:   # an overlay keeps only the nodes the clip moves: the rest is not applied
             keep = rflags
         else:
@@ -232,10 +279,13 @@ def verify(blob: bytes, baker: Baker, slots: list) -> list:
 GRAPH_KEY, ARMS_KEY = 0x80000000, 0x40000000   # anims.pak keys (tools/assets/fp_rigs.py): the graph, and the hands' map over the gun model's tag
 
 
-def pak_rows(mp: h2map.H2Map, kind: str, name: str, fp_model_tag: int, antr_tag: int) -> tuple:
+FP_TICK_SLOTS = ((0, 7), (1, 8), (2, 9), (3, 10), (4, 11), (5, 12), (6, 21), (7, 22), (8, 23), (9, 24), (10, 25), (11, 26))   # (src/weapon.h WFP_*, first person animation slot)
+
+
+def pak_rows(mp: h2map.H2Map, kind: str, name: str, fp_model_tag: int, antr_tag: int, clips: dict | None = None) -> tuple:
     """-> ({anims.pak key: blob}, the ticks of the first person slots (frame counts, src/weapon.h WFP_*), the melee clip's frame count). Three rows: the graph, the gun's node map under the gun
     model's tag, the hands' node map under ARMS_KEY | the gun model's tag."""
-    b = Baker(mp, kind, name, f"objects\\weapons\\{kind}\\{name}\\{name}")
+    b = Baker(mp, kind, name, f"objects\\weapons\\{kind}\\{name}\\{name}", clips, DUALS.get(name))
     blob, slots, rows = b.bake()
     frames = {r["slot"]: r["frames"] for r in rows}
     for slot, clip in enumerate(slots):   # a slot that shares a clip (reload full = reload empty) has the same frame count
@@ -243,9 +293,12 @@ def pak_rows(mp: h2map.H2Map, kind: str, name: str, fp_model_tag: int, antr_tag:
             frames[slot] = next(r["frames"] for r in rows if slots[r["slot"]] == clip)
     melee_ticks = frames.get(13, 0)   # the melee swing's frame count (slot 13)
     ticks = [0] * 12   # WFP_RELOAD_EMPTY, RELOAD_FULL, OVERHEATED, READY, PUT_AWAY, OVERCHARGED, ...: items/weapons.h slots 7, 8, 9, 10, 11, 12, ...
-    for wfp, slot in ((0, 7), (1, 8), (3, 10), (4, 11)):
+    for wfp, slot in FP_TICK_SLOTS:
         ticks[wfp] = frames.get(slot, 0)
-    return {GRAPH_KEY | antr_tag: blob, fp_model_tag: dcar(antr_tag, b.gun_map()), ARMS_KEY | fp_model_tag: dcar(antr_tag, b.hands_map())}, ticks, melee_ticks
+    out = {GRAPH_KEY | antr_tag: blob, fp_model_tag: dcar(antr_tag, b.gun_map()), ARMS_KEY | fp_model_tag: dcar(antr_tag, b.hands_map())}
+    if b.dslots:   # #530: 'DCDS', antr tag u32, 28 x s16 clip index per slot (the game's anim_set_t slots for the dual wield set, over the same graph)
+        out[DUAL_KEY | antr_tag] = b"DCDS" + struct.pack("<I", antr_tag) + struct.pack("<%dh" % convert_anims.SLOTS, *b.dslots)
+    return out, ticks, melee_ticks
 
 
 def add_rows(archive: bytes, rows: dict) -> bytes:

@@ -104,9 +104,40 @@ T_PROJ_DEF, T_DAMAGE, T_V0, T_VF, T_GRAV, T_GUIDED, T_RANGE, T_PROJ_FLAGS, T_DMG
 T_EFFECTS = struct.calcsize(ew.TRIGGER)
 P_TAG, P_FLAGS, P_V0, P_VF, P_VMIN, P_RANGE = range(6)
 P_IMPACT_MIN, P_IMPACT_LO, P_IMPACT_HI = 17, 18, 19
+P_AREA_MIN, P_SUPER_MIN = 24, 31   # area_min / lo / hi and super_min / lo / hi: three consecutive floats each (weapon.h wpn_projectile_def_t)
+SLOT_AREA, SLOT_SUPER = 2, 3       # weapon.h WPN_DAMAGE_AREA, WPN_DAMAGE_SUPER: the projectile's damage record slots
+P_AREA_MIN, P_SUPER_MIN = 24, 31   # area_min / lo / hi and super_min / lo / hi: three consecutive floats each (weapon.h wpn_projectile_def_t)
+SLOT_AREA, SLOT_SUPER = 2, 3       # weapon.h WPN_DAMAGE_AREA, WPN_DAMAGE_SUPER: the projectile's damage record slots
 D_MODIFIERS = 4            # byte offset of the damage record's flags; the 33 material modifiers follow at +4 (DAMAGE "<2B2xI33ff5f")
 D_FLAGS_OFF, D_MOD_OFF = 4, 8
 TICK = 1.0 / 30.0
+
+
+
+
+def vitals_row(h2):
+    """weapon.h wpn_h2_vitals_t, the trailer's row after the kinds: body, shield, shield recharge per tick, shield stun seconds, body recharge per tick, body stun seconds,
+    all from the Spartan's damage info block (h2_weapon.spartan; damage.cpp function_d5de0); zeros for a map without a Halo 2 arena"""
+    if h2 is None or not any(weapon_of(h2, g) is not None for g in guns.GUNS):
+        return struct.pack("<6f", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    sp = h2["spartan"]
+    assert sp["body_stun_threshold"] == 0.0 and sp["body_cap"] == 1.0, "gameplay.c starts the body stun on any body damage and regenerates to the full body"
+    return struct.pack("<6f", float(sp["body"]), float(sp["shield"]), sp["shield_recharge"] * TICK, sp["shield_stun"], sp["body_recharge"] * TICK, sp["body_stun"])
+
+
+def blasts_row(h2):
+    """weapon.h wpn_h2_blasts_t, the trailer's last row: the Halo 2 frag grenade's explosion, the plasma grenade's explosion and its stuck blast, each min / lower / upper damage and the
+    armor multipliers against the Spartan's shield and body (damage.cpp function_d5bc0); zeros for a map without a Halo 2 arena"""
+    out = b""
+    for key in ("frag", "plasma", "plasma_attached"):
+        e = h2["grenades"][key] if h2 and h2.get("grenades") else None
+        if e is None or not any(weapon_of(h2, g) is not None for g in guns.GUNS):
+            out += struct.pack("<5f", 0.0, 0.0, 0.0, 0.0, 0.0)
+            continue
+        sp, table = h2["spartan"], h2["damage_table"]
+        out += struct.pack("<5f", e["damage_min"], e["damage_lower"], e["damage_upper"], h2_weapon.multiplier(table, e["group_a_index"], e["group_b_index"], sp["shield_armor"]),
+                           h2_weapon.multiplier(table, e["group_a_index"], e["group_b_index"], sp["body_armor"] or SPARTAN_BODY_ARMOR_FALLBACK))
+    return out
 
 
 def read_header(data):
@@ -180,6 +211,12 @@ def _gun_parts(base, g, gun, h2, tags):
         parts = dict(weapon=ew.missing_weapon(), melee=ew.missing_melee(), trigger=b"", projectile=b"", damage=b"", projdmg=b"", spatter_link=b"", sound_trigger=b"", sound_projectile=b"",
                      row=struct.pack(H2_ROW, FIRE_MODES["auto"], 0, 0, 0, NONE, NONE), item=item)
         return parts
+    if g.get("template") is not None:   # a gun with a Halo CE template (mp_h2_guns.GUNS) the host map's weapons.bin carries
+        if Rec(ew.WEAPON, b["weapon"][g["template"] * base.ws:(g["template"] + 1) * base.ws]).get(W_TRIGGERS) >= 1:
+            return _template_parts(base, g, gun, h2, tags)
+        if not gun["magazines"]:
+            raise ValueError(f"{g['key']}: a battery gun needs its Halo CE kind {g['template']} in the host's weapons.bin")
+        print(f"mp_h2_weapons: {g['key']}: the host has no Halo CE kind {g['template']}; the pistol's hitscan record stands in (an arena that places the gun needs the template)")
     pistol = base.pistol
     bar = gun["barrels"][0]
     mag = gun["magazines"][0]
@@ -201,6 +238,7 @@ def _gun_parts(base, g, gun, h2, tags):
     pj.set(P_TAG, tags.get("projectile_tag", NONE))
     for i in (P_IMPACT_MIN, P_IMPACT_LO, P_IMPACT_HI):
         pj.set(i, float(eff["damage_lower"]) if i != P_IMPACT_HI else float(eff["damage_upper"]))
+    pj.set(P_IMPACT_HI + 1, struct.unpack_from("<I", dm, D_FLAGS_OFF)[0])   # impact_flags: the impact damage record's flags (weapon.h wpn_projectile_def_t, after impact_hi)
     pj.set(P_RANGE, float(bar["projectile_data"]["range"]) if bar["projectile_data"]["range"] > 0 else 0.0)
     # trigger: held rate of fire of the barrel, one press per burst
     tr = Rec(ew.TRIGGER, base.pistol_trigger[:struct.calcsize(ew.TRIGGER)])
@@ -240,6 +278,7 @@ def _gun_parts(base, g, gun, h2, tags):
         wp.set(i, 0.0 if i in (62, 63) else NONE)
     mel = list(struct.unpack(ew.MELEE, base.pistol_melee))   # the pistol's blow and response; the swing is the Halo 2 gun's: its sound, its clip length, its key frame
     mel[1] = tags.get("melee_sound", NONE)
+    _melee_blow(mel, gun)
     mel[-3:] = [int(tags.get("melee_ticks", mel[-3])), int(tags.get("melee_key_frame", mel[-2])), int(tags.get("melee_sound_frame", mel[-1]))]
     pd = bytearray(b["projdmg"][4 * base.pistol_projectile_index:4 * base.pistol_projectile_index + 4])
     pd[0] = base.damages
@@ -253,6 +292,126 @@ def _gun_parts(base, g, gun, h2, tags):
     return dict(weapon=bytes(wp.buf), melee=struct.pack(ew.MELEE, *mel), trigger=trigger, projectile=bytes(pj.buf), damage=bytes(dm), projdmg=bytes(pd), spatter_link=base.pistol_links,
                 sound_trigger=struct.pack("<I", NONE), sound_projectile=struct.pack("<I", NONE),
                 row=struct.pack(H2_ROW, FIRE_MODES[mode], burst if mode == "burst" else 0, recovery, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item)
+
+
+def _explosions(bar, pr, slots, b, base, dmg, h2):
+    """a gun with explosion="halo2" (the needler's super detonation, the rocket's explosion): the Halo 2 damage effect's three damages replace the Halo CE area / super damages of the
+    projectile record, and its damage record is a copy with the Halo 2 armor multipliers against the Spartan's shield and body (damage.cpp function_d5bc0). The radius, the falloff and the
+    cutoff stay the Halo CE ones (DEPARTURE, OPEN in FEATURE_GAPS)."""
+    if not bar:
+        return
+    sp, table = h2["spartan"], h2["damage_table"]
+    for slot, first, pick in ((SLOT_AREA, P_AREA_MIN, lambda n: n.endswith("_explosion")), (SLOT_SUPER, P_SUPER_MIN, lambda n: "super_detonation" in n and "attached" not in n)):
+        eff = next((x for x in bar["effects"] if pick(x["name"].rsplit(chr(92), 1)[-1])), None)
+        if eff is None or slots[slot] == 0xFF:
+            continue
+        for k, v in enumerate((eff["damage_min"], eff["damage_lower"], eff["damage_upper"])):
+            pr.set(first + k, float(v))
+        dm = bytearray(b["damage"][slots[slot] * base.ds:(slots[slot] + 1) * base.ds])
+        struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG_SHIELD, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["shield_armor"]))
+        struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["body_armor"] or SPARTAN_BODY_ARMOR_FALLBACK))
+        slots[slot] = base.damages + len(dmg)
+        assert slots[slot] < 0xFF, "the damage block outgrew a byte index"
+        dmg.append(bytes(dm))
+
+
+def _melee_blow(mel, gun):
+    """the Halo 2 gun's first melee swing: its damage effect's three damages (the Halo CE record's 40 / 50 / 60 replaced); the response and the hit sounds stay"""
+    eff = gun.get("melee_effect") if gun else None
+    if eff:
+        mel[2], mel[3], mel[4] = float(eff["damage_min"]), float(eff["damage_lower"]), float(eff["damage_upper"])
+
+
+def _template_parts(base, g, gun, h2, tags):
+    """The records of a Halo 2 gun that has a Halo CE template (g["template"], a CE weapon kind): the CE gun's weapon, triggers, projectiles and the impact damage records are copied and the
+    Halo 2 gun's numbers and assets go on top, so the CE gun's own behaviour (battery and heat, charge, pellets, homing, explosion) stays. What changes: the tag, label, models, animation
+    ticks, sounds, pick-up and melee swing; the magazine when the Halo 2 gun has one; and, with damage "halo2", the trigger's and projectile's damage and the impact damage record's
+    multipliers against the Spartan's shield and body (resolved from the armor table, as the Battle Rifle's). The rate of fire, flight, range and the explosion stay the CE gun's."""
+    h, b = base.h, base.b
+    t = g["template"]
+    w = Rec(ew.WEAPON, b["weapon"][t * base.ws:(t + 1) * base.ws])
+    first, count = w.get(W_FIRST), w.get(W_TRIGGERS)
+    melee_only = g.get("melee_only")   # a weapon with no trigger (the energy sword): the strike is the fire button (weapon.c, WPN_H2_MELEE)
+    mags = gun["magazines"]
+    sp = h2["spartan"]
+    halo2_damage = g.get("damage") == "halo2"
+    new_proj, new_dmg, links, snd_trig, snd_proj, pd_rows = {}, {}, [], [], [], []
+    trig, proj, dmg, projdmg = [], [], [], []
+    tcount = h["trigger_count"]
+    for i in range(0 if melee_only else count):
+        tb = bytearray(b["trigger"][(first + i) * base.ts:(first + i + 1) * base.ts])
+        tr = Rec(ew.TRIGGER, tb[:struct.calcsize(ew.TRIGGER)])
+        p = tr.get(T_PROJ_DEF)
+        bar = gun["barrels"][min(i, len(gun["barrels"]) - 1)] if gun["barrels"] else None
+        eff = bar["damage_effect"] if bar else None
+        if p != 0xFFFF and p not in new_proj:   # a new projectile record, its impact damage record and its spatter links, once for a projectile two triggers share
+            new_proj[p] = base.projectiles + len(proj)
+            pr = Rec(ew.PROJECTILE, b["projectile"][p * base.ps:(p + 1) * base.ps])
+            slots = bytearray(b["projdmg"][4 * p:4 * p + 4])
+            if halo2_damage and eff and slots[0] != 0xFF:
+                dm = bytearray(b["damage"][slots[0] * base.ds:(slots[0] + 1) * base.ds])
+                if eff["headshot"]:
+                    struct.pack_into("<I", dm, D_FLAGS_OFF, struct.unpack_from("<I", dm, D_FLAGS_OFF)[0] | (1 << 1))
+                table = h2["damage_table"]
+                struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG_SHIELD, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["shield_armor"]))
+                struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["body_armor"] or SPARTAN_BODY_ARMOR_FALLBACK))
+                slots[0] = base.damages + len(dmg)
+                assert slots[0] < 0xFF, "the damage block outgrew a byte index"
+                dmg.append(bytes(dm))
+                for k in (P_IMPACT_MIN, P_IMPACT_LO):
+                    pr.set(k, float(eff["damage_lower"]))
+                pr.set(P_IMPACT_HI, float(eff["damage_upper"]))
+            if g.get("explosion") == "halo2":
+                _explosions(bar, pr, slots, b, base, dmg, h2)
+            proj.append(bytes(pr.buf))
+            projdmg.append(bytes(slots))
+            links.append(b["spatter_link"][p * 26:(p + 1) * 26])
+            snd_proj.append(b["sound"][4 * tcount + 4 * p:4 * tcount + 4 * p + 4])
+        if p != 0xFFFF:
+            tr.set(T_PROJ_DEF, new_proj[p])
+        if halo2_damage and eff:
+            tr.set(T_DMG_MIN, float(eff["damage_lower"])); tr.set(T_DMG_LO, float(eff["damage_lower"])); tr.set(T_DMG_HI, float(eff["damage_upper"]))
+        tb[:struct.calcsize(ew.TRIGGER)] = tr.buf
+        sounds = {3: tags.get("fire_sound") if i == 0 else tags.get("fire_charged_sound"), 5: tags.get("empty_sound") if i == 0 else None}
+        for slot, sound in sounds.items():
+            if sound is not None:
+                struct.pack_into("<I", tb, struct.calcsize(ew.TRIGGER) + 4 * slot, sound)
+        trig.append(bytes(tb))
+        snd_trig.append(b["sound"][4 * (first + i):4 * (first + i) + 4])
+    wp = Rec(ew.WEAPON, w.buf)
+    wp.set(W_TAG, tags.get("tag", NONE))
+    wp.set(W_LABEL, g["label"])
+    wp.set(W_FIRST, base.triggers)
+    if melee_only:
+        wp.set(W_TRIGGERS, 0)
+        for k in (W_INITIAL, W_TOTAL_MAX, W_LOADED_MAX, W_RELOADED):
+            wp.set(k, 0)
+    if mags and mags[0]["loaded_max"] > 0 and w.get(W_LOADED_MAX) > 0:   # a magazine gun: the Halo 2 rounds; a battery gun keeps the CE battery
+        mag = mags[0]
+        wp.set(W_INITIAL, int(mag["initial_total"])); wp.set(W_TOTAL_MAX, int(mag["total_max"])); wp.set(W_LOADED_MAX, int(mag["loaded_max"])); wp.set(W_RELOADED, int(mag["reloaded"]))
+    wp.set(W_FP_MODEL, tags.get("fp_model", NONE)); wp.set(W_FP_ANIMS, tags.get("fp_anims", NONE))
+    wp.set(W_PICKUP_SOUND, tags.get("pickup_sound", NONE))
+    for i, tick in enumerate(tags.get("ticks", [0] * ew.FP_COUNT)):
+        wp.set(W_TICKS + i, tick)
+    for i in range(ew.FP_COUNT):
+        wp.set(W_SOUNDS + i, tags.get("fp_sounds", {}).get(i, NONE))
+    wp.set(W_MODEL, tags.get("model_tag", NONE))
+    mel = list(struct.unpack(ew.MELEE, b["melee"][t * base.ms:(t + 1) * base.ms]))
+    mel[1] = tags.get("melee_sound", NONE)
+    if melee_only:   # the Halo 2 blow of the weapon's melee damage effect (slice_melee 70); the CE template's damage record and hit sounds stay
+        mel[2] = mel[3] = mel[4] = float(melee_only)
+    else:
+        _melee_blow(mel, gun)
+    mel[-3:] = [int(tags.get("melee_ticks", mel[-3])), int(tags.get("melee_key_frame", mel[-2])), int(tags.get("melee_sound_frame", mel[-1]))]
+    ce_item = next((it for it in (struct.unpack_from(ew.ITEM, b["item"], k * struct.calcsize(ew.ITEM)) for k in range(h["item_count"])) if it[2] == ew.ITEM_WEAPON and it[3] == t), None)
+    item = b""
+    if "model_tag" in tags and "tag" in tags and ce_item is not None:
+        rounds = max(0, int(mags[0]["total_max"]) - int(mags[0]["loaded_max"])) if mags and mags[0]["loaded_max"] > 0 and w.get(W_LOADED_MAX) > 0 else ce_item[6]
+        item = struct.pack(ew.ITEM, tags["model_tag"], tags["tag"], ew.ITEM_WEAPON, CE_KINDS + guns.index(g), 0xFF, 0xFF, rounds, ce_item[7])
+    base.triggers += len(trig); base.projectiles += len(proj); base.damages += len(dmg)
+    return dict(weapon=bytes(wp.buf), melee=struct.pack(ew.MELEE, *mel), trigger=b"".join(trig), projectile=b"".join(proj), damage=b"".join(dmg), projdmg=b"".join(projdmg),
+                spatter_link=b"".join(links), sound_trigger=b"".join(snd_trig), sound_projectile=b"".join(snd_proj),
+                row=struct.pack(H2_ROW, FIRE_MODES["melee" if melee_only else "auto"], 0, 0, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item)
 
 
 def build(data, h2=None, tags=None):
@@ -279,7 +438,17 @@ def build(data, h2=None, tags=None):
     nb["spatter_link"] = b["spatter_link"] + cat("spatter_link")
     nb["melee"] = b["melee"][:ms * CE_KINDS] + cat("melee") + b["melee"][ms * CE_KINDS:]
     item = cat("item")
-    nb["item"] = b["item"] + item
+    ammo_items = bytearray(b["item"])
+    isz = struct.calcsize(ew.ITEM)
+    for g in guns.GUNS:   # a Halo 2 gun on a Halo CE template: the CE gun's ammo item refills the Halo 2 gun (the CE kind is not placed in a match)
+        if g.get("template") is None or weapon_of(h2, g) is None:
+            continue
+        for k in range(h["item_count"]):
+            f = list(struct.unpack_from(ew.ITEM, ammo_items, k * isz))
+            if f[2] == ew.ITEM_AMMO and f[3] == g["template"]:
+                f[3] = CE_KINDS + guns.index(g)
+                struct.pack_into(ew.ITEM, ammo_items, k * isz, *f)
+    nb["item"] = bytes(ammo_items) + item
     tcount = h["trigger_count"]
     nb["sound"] = b["sound"][:4 * tcount] + cat("sound_trigger") + b["sound"][4 * tcount:] + cat("sound_projectile")
     mounts = bytearray(b["mount"])
@@ -288,12 +457,6 @@ def build(data, h2=None, tags=None):
         w, = struct.unpack_from("<H", mounts, i * mound + 4)
         struct.pack_into("<H", mounts, i * mound + 4, w + n)
     nb["mount"] = bytes(mounts)
-    if any(weapon_of(h2, g) is not None for g in guns.GUNS):   # the player's body of a Halo 2 map: the Spartan's pools
-        bs = (h["melee_off"] - h["body_off"]) // h["body_count"]
-        body = bytearray(b["body"])
-        o = h["player_body"] * bs
-        struct.pack_into("<2f", body, o + 4, float(h2["spartan"]["body"]), float(h2["spartan"]["shield"]))
-        nb["body"] = bytes(body)
     # the header: counts, then offsets from the block sizes
     h2h = dict(h)
     h2h["weapon_count"] += n
@@ -304,7 +467,7 @@ def build(data, h2=None, tags=None):
         h2h[name + "_off"] = at
         at += len(nb[name])
     h2h["h2_off"] = at
-    return struct.pack(HEADER, *[h2h[name] for name in HEADER_NAMES]) + b"".join(nb[name] for name in BLOCKS) + cat("row")
+    return struct.pack(HEADER, *[h2h[name] for name in HEADER_NAMES]) + b"".join(nb[name] for name in BLOCKS) + cat("row") + vitals_row(h2) + blasts_row(h2)
 
 
 WEAPON_H = Path(__file__).resolve().parents[2] / "src" / "weapon.h"
@@ -323,7 +486,8 @@ def h2_data(h2_name):
     with h2map.H2Map(h2map.find_map(h2_name + ".map")) as m:
         table = h2_weapon.damage_table(m)
         sp = h2_weapon.spartan(m)
-        return dict(map=h2_name, spartan=sp, weapons=[h2_weapon.read_weapon(m, g["weapon"], table, sp) for g in guns.GUNS], damage_table=table)
+        return dict(map=h2_name, spartan=sp, weapons=[h2_weapon.read_weapon(m, g["weapon"], table, sp) for g in guns.GUNS], damage_table=table,
+                    grenades=h2_weapon.grenades(m, table))
 
 
 def apply(host, weapons_bin, hosted):
@@ -335,7 +499,7 @@ def apply(host, weapons_bin, hosted):
     import h2map
     found = [h2_data(n) for n in hosted if h2map.find_map(n + ".map") is not None]   # a map that is not extracted: no Halo 2 gun, the empty records
     for other in found[1:]:
-        if (other["weapons"], other["spartan"]) != (found[0]["weapons"], found[0]["spartan"]):
+        if (other["weapons"], other["spartan"], other["grenades"]) != (found[0]["weapons"], found[0]["spartan"], found[0]["grenades"]):
             raise ValueError(f"{host}: the hosted Halo 2 maps {hosted} do not agree on the guns")
     out = build(data, found[0] if found else None, tags_for(host))
     path.write_bytes(out)

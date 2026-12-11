@@ -139,7 +139,11 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_LOOK_RIGHT, MOUSE(MOUSE_MOVE_RIGHT), 0);
         set(m, ACT_JUMP, KEY(KEY_SPACE), 0);
         set(m, ACT_CROUCH, KEY(KEY_LCTRL), KEY(0x06));            /* left ctrl, C */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        set(m, ACT_FIRE, MOUSE(MOUSE_BTN_LEFT), KEY(KEY_RCTRL));   /* left mouse button, right ctrl (#530: with Z, the two guns of a dual wield from the keyboard alone) */
+#else
         set(m, ACT_FIRE, MOUSE(MOUSE_BTN_LEFT), 0);
+#endif
         set(m, ACT_GRENADE, MOUSE(MOUSE_BTN_RIGHT), KEY(0x0a));   /* right mouse button, G */
         set(m, ACT_MELEE, KEY(0x09), MOUSE(MOUSE_BTN_SIDE));      /* F, side mouse button */
         set(m, ACT_RELOAD, KEY(0x15), 0);                         /* R */
@@ -429,7 +433,13 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
 /* ---- text ---- */
 static const char *const action_names[ACT_COUNT] = {
     "MOVE FORWARD", "MOVE BACK", "STRAFE LEFT", "STRAFE RIGHT", "LOOK UP", "LOOK DOWN", "LOOK LEFT", "LOOK RIGHT",
-    "JUMP", "CROUCH", "FIRE", "THROW GRENADE", "MELEE", "RELOAD", "ZOOM", "SWITCH WEAPON", "SWITCH GRENADE", "FLASHLIGHT"
+    "JUMP", "CROUCH", "FIRE", "THROW GRENADE", "MELEE", "RELOAD",
+#if DCE_MULTIPLAYER
+    "ZOOM / LEFT GUN",   /* #530: with a gun in each hand the zoom input is the left gun's trigger */
+#else
+    "ZOOM",
+#endif
+    "SWITCH WEAPON", "SWITCH GRENADE", "FLASHLIGHT"
 };
 static const char *const scheme_names[CONTROLS_SCHEMES] = {
     "CLASSIC (STICK MOVES)", "SOUTHPAW (STICK LOOKS)", "DUAL STICK", "KEYBOARD + MOUSE", "CLASSIC + MOUSE"
@@ -575,6 +585,26 @@ int controls_scheme_effective(int scheme, const controls_input_t *in) {
 const controls_map_t *controls_effective_map(const controls_map_t *maps, int scheme, const controls_input_t *in) {
     return &maps[controls_scheme_effective(scheme, in)];
 }
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* #530 dual wield, Halo 2: the left trigger fires the left gun (the right mouse button on a PC). The port has the one ZOOM action for that trigger (a gun in each hand has no zoom), so while two guns are held
+ * ZOOM is the left hand's fire, held and immediate. Halo 2 forbids a grenade with both hands full: every grenade binding is off while two guns are held, which also frees the left trigger's hold and the right mouse
+ * button, and the right mouse button becomes a second ZOOM input (the left gun). Nothing else changes, and a binding the player moved is kept as it is. */
+const controls_map_t *controls_dual_map(const controls_map_t *map, controls_map_t *out) {
+    *out = *map;
+    int mouse_right_grenade = 0;
+    for (int s = 0; s < CONTROLS_SLOTS; s++) {
+        controls_binding_t *g = &out->slot[ACT_GRENADE][s];
+        mouse_right_grenade |= !g->modifier && g->input == MOUSE(MOUSE_BTN_RIGHT);
+        g->input = 0; g->modifier = 0;
+    }
+    if (mouse_right_grenade) {
+        out->slot[ACT_ZOOM][1].input = MOUSE(MOUSE_BTN_RIGHT);
+        out->slot[ACT_ZOOM][1].modifier = 0;
+    }
+    return out;
+}
+#endif
 
 /* #347, OpenCE xinput_sdl.c:853-868 + 1055-1090 wheel_update: a scroll switches once; the wheel must be still for CONTROLS_WHEEL_GAP before the next one counts. The notches of the scroll's
  * later frames are swallowed. */

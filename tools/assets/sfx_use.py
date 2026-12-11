@@ -77,7 +77,8 @@ def read_weapons(path):
         row = struct.unpack_from(PROJECTILE, data, p_off + i * psize)
         projectiles.append(list(row[-36:-3]))   # response_index u8[33]
     responses = [struct.unpack_from(RESPONSE, data, r_off + i * rsize)[-3:] for i in range(rc)]
-    melee = list(struct.unpack_from("<33I", data, melee_off + MELEE_KINDS * MELEE_SIZE)) if melee_off else [NONE] * RESPONSES
+    player_kinds = wc - struct.unpack_from("<H", data, 80)[0]   # a multiplayer file's melee block has a record per Halo 2 kind too (mp_h2_weapons.py), before the material table
+    melee = list(struct.unpack_from("<33I", data, melee_off + player_kinds * MELEE_SIZE)) if melee_off else [NONE] * RESPONSES
     return projectiles, responses, melee
 
 

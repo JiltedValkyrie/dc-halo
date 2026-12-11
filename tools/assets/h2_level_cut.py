@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""A Halo 2 arena's level mesh made lighter before the converter builds its chunks (convert_h2bsp.py): quadric edge collapse (decimate.py) aimed at
+75 % of the vertices.
+
+Halo: DCE DEPARTURE (Dreamcast RAM and vertex cost; a Halo 2 arena has no OpenCE counterpart). Decided 2026-12-10 on looks: the seven Halo 2 arenas other
+than Midship take this cut; Midship (SKIP) is converted as before.
+
+How the cut keeps the level whole:
+  - node = material: a vertex where two materials meet holds one position in two nodes, so decimate.py never moves it, and the material borders stay
+    where they are; open edges are locked (lock_open), so no gap opens;
+  - back faces: a double-sided sheet is a triangle plus a back face on the same positions (opposite winding, its own vertices). Welded by position, the
+    pair looks closed, its edges are not open, and the collapse folds both sides away (whole floors went: the Cyclotron plane, the Ascension ground).
+    So the back faces leave the mesh before the cut, the fronts are cut with their sheet edges now open and locked, and each surviving front triangle
+    gets its back face again on the back vertices at its corners' positions;
+  - the aim: decimate.py takes a triangle target; it starts at SHARE of the front triangles and is moved toward SHARE of the vertices, at most
+    AIM_RUNS runs. A level whose locked edges stop the cut earlier keeps what it has (most arenas end at 84 to 98 %).
+Plain Python and numpy, no Blender. The same input gives the same output (decimate.py breaks ties by index)."""
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import decimate as dm  # noqa: E402
+
+VERSION = 1          # the record convert_h2bsp.py writes (<short>.h2b.json level_cut); h2_maps.py converts an arena again when its record has another version
+SHARE = 0.75         # of the level's vertices
+AIM_RUNS = 4
+AIM_TOLERANCE = 0.02
+SKIP = ("midship",)  # converted as before
+
+
+def applies(short: str) -> bool:
+    return short not in SKIP
+
+
+def _back_faces(pos, tris):
+    """(back: bool per triangle, twin: front vertex -> back vertex at the same position). A back face is a triangle whose three corners sit on the
+    positions of an earlier triangle's corners."""
+    _, weld = np.unique(np.round(pos, 4), axis=0, return_inverse=True)
+    weld = weld.reshape(-1)
+    key = np.sort(weld[tris], 1)
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    inv = inv.reshape(-1)
+    back = np.arange(len(tris)) != first[inv]
+    twin = {}
+    for b in np.nonzero(back)[0]:
+        for vf in tris[first[inv[b]]]:
+            for vb in tris[b]:
+                if weld[vf] == weld[vb]:
+                    twin.setdefault(int(vf), int(vb))
+    return back, twin
+
+
+def _decimate(pos, uv, tris, nodes, target):
+    verts = [(int(n), (float(p[0]), float(p[1]), float(p[2])), (float(u[0]), float(u[1]))) for p, u, n in zip(pos, uv, nodes)]
+    out = dm.decimate(verts, [tuple(int(x) for x in t) for t in tris], target, lock_open=True)
+    return np.array(out, np.int64).reshape(-1, 3)
+
+
+def cut(pos, uv, tris, materials, share=SHARE):
+    """pos (n, 3), uv (n, 2), tris (m, 3) vertex indices, materials (n,) a node per VERTEX (the vertex's material) -> (tris kept (k, 3), report).
+    The kept triangles index the same vertices; a rebuilt back face takes the back vertices at its front's corners. share: of the vertices aimed at."""
+    SHARE = share   # noqa: N806 (the aim below reads it)
+    tris = np.asarray(tris, np.int64).reshape(-1, 3)
+    back, twin = _back_faces(pos, tris)
+    front = tris[~back]
+    nv0 = len(np.unique(tris))
+    target, runs = int(len(front) * SHARE), 0
+    while True:
+        kept = _decimate(pos, uv, front, materials, target)
+        runs += 1
+        whole = np.array([all(int(v) in twin for v in t) for t in kept], bool) if len(kept) else np.zeros(0, bool)
+        backs = np.array([[twin[int(t[0])], twin[int(t[2])], twin[int(t[1])]] for t in kept[whole]], np.int64).reshape(-1, 3)
+        out = np.concatenate([kept, backs])
+        share = len(np.unique(out)) / max(nv0, 1)
+        if runs >= AIM_RUNS or abs(share - SHARE) < AIM_TOLERANCE or len(kept) > target + 50:   # within reach, or the locks stop it before the target
+            break
+        target = int(target * (SHARE / share) ** 1.3)
+    report = dict(version=VERSION, share_aimed=SHARE, vertices=[int(nv0), int(len(np.unique(out)))], triangles=[int(len(tris)), int(len(out))],
+                  back_faces=[int(back.sum()), int(len(backs))], runs=runs)
+    return out, report
+
+
+# The placed props of an arena's objects variant (convert_h2bsp.py object_sources): each distinct prop model is cut once, before it is placed, by the same
+# method (node = material, open edges locked, back faces rebuilt), aimed at PROP_SHARE of its vertices. Decided 2026-12-10 (Dreamcast RAM and vertex cost;
+# no look test). The level cut then runs over the whole variant as before (Midship: SKIP, the props cut only).
+PROP_VERSION = 3    # the record convert_h2bsp.py writes (<short>.h2b.json with_objects.prop_cut); h2_maps.py converts an objects arena again when it differs
+PROP_SHARE = 0.6
+PROP_MIN_TRIANGLES = 24   # a smaller prop is kept whole: the locks leave nothing to take
+
+
+def cut_prop(mesh):
+    """mesh: h2_objects.model_mesh's dict (positions, uv, normals, tris, shaders: one per triangle) -> (the same dict with the kept triangles and their
+    shaders, report). Vertices are not renumbered: unused ones are dropped where the converter gathers the used vertices of each part."""
+    tris = np.asarray(mesh["tris"], np.int64).reshape(-1, 3)
+    if len(tris) < PROP_MIN_TRIANGLES:
+        return mesh, dict(vertices=[int(len(np.unique(tris)))] * 2, triangles=[int(len(tris))] * 2, kept_whole=True)
+    shader_ids = {}
+    tri_mat = np.array([shader_ids.setdefault(s, len(shader_ids)) for s in mesh["shaders"]], np.int64)
+    vm = np.full(len(mesh["positions"]), -1, np.int64)
+    vm[tris[::-1].reshape(-1)] = np.repeat(tri_mat[::-1], 3)   # a vertex's material: its first triangle's
+    uv = mesh["uv"] if mesh["uv"] is not None else np.zeros((len(mesh["positions"]), 2))
+    kept, report = cut(np.asarray(mesh["positions"], np.float64), np.asarray(uv, np.float64), tris, vm, PROP_SHARE)
+    names = list(shader_ids)
+    out = dict(mesh, tris=kept, shaders=[names[int(vm[t[0]])] for t in kept])
+    return out, report

@@ -140,6 +140,85 @@ def cluster_union(cluster, lo, hi):
     return ulo, uhi
 
 
+def h2_templated():
+    """#530: the Halo CE kinds a Halo 2 gun stands on (mp_h2_guns.GUNS template): their ammo items refill that Halo 2 gun, so an ammo path of the CE kind does not reach the CE kind"""
+    import mp_h2_guns
+    import mp_h2_weapons
+    return {g["template"] for g in mp_h2_guns.GUNS if g.get("template") is not None} if mp_h2_weapons.enabled() else set()
+
+
+def start_kinds(arena):
+    """#530: the spawn loadout's kinds of a Halo 2 arena, read from the table in src/mp_loadout.h (mp_kit_table: arena id, primary, secondary; WPN_* names in src/weapon.h order,
+    MP_START_NONE for no secondary); an arena not in the table spawns with the Halo CE kit, the assault rifle and the pistol"""
+    import re
+    src = Path(__file__).resolve().parents[2] / "src"
+    header = (src / "weapon.h").read_text(encoding="utf-8")
+    ce = re.search(r"enum \{ (WPN_PISTOL[^}]*)WPN_CE_TYPES \}", header).group(1)
+    h2 = re.search(r"enum \{ WPN_H2_BATTLE_RIFLE = WPN_CE_TYPES,([^}]*)\}", header).group(1)
+    names = [n.strip() for n in ce.split(",") if n.strip()] + ["WPN_H2_BATTLE_RIFLE"] + [n.strip() for n in h2.split(",") if n.strip()]
+    text = (src / "mp_loadout.h").read_text(encoding="utf-8")
+    for a, p, s in re.findall(r'\{\s*"(\w+)",\s*(WPN_\w+),\s*(WPN_\w+|MP_START_NONE)\s*\}', text):
+        if a == arena:
+            return {names.index(k) for k in (p, s) if k != "MP_START_NONE"}
+    return {names.index("WPN_RIFLE"), names.index("WPN_PISTOL")}
+
+
+def arena_skipped_tags(name, root, areas):
+    """#530 (src/level.c mp_sound_kinds_skipped): {area: weapon sound tags a Halo 2 arena leaves out}. Each Halo 2 arena the map hosts
+    (mpgame_<area>.bin) keep the Halo CE kinds a netgame path gives (the gun or its ammo) and the spawn loadout's; the other kinds' sounds (weapons.json: fire, empty,
+    first person slots, zoom, charge) stay out unless a kept kind names the same tag. Grenades, pickups and the projectiles' detonation sounds are not per kind. Empty for a Halo CE map."""
+    import export_netgame
+    wpath = root / name / "weapons.json"
+    if not wpath.exists():
+        return {}
+    weapons = json.loads(wpath.read_text())["weapons"]
+    folders = [w["path"].split("\\")[1] for w in weapons]
+
+    def tags_of(w):
+        tmp = {"weapons": [w]}
+        out = set()
+        keys = {"fire", "misfire", "empty", "charge_sound", "charging_sound", "zoom_in_sound", "zoom_out_sound"}
+
+        def walk(v, key=None):
+            if isinstance(v, dict):
+                for k, x in v.items():
+                    if k == "fp_sound" and isinstance(x, dict):
+                        out.update(s for s in x.values() if isinstance(s, int))
+                    else:
+                        walk(x, k)
+            elif isinstance(v, list):
+                for x in v:
+                    walk(x, key)
+            elif isinstance(v, int) and key in keys:
+                out.add(v)
+        walk(tmp)
+        out.discard(NONE_TAG)
+        return out
+    per_kind = [tags_of(w) for w in weapons]
+    import struct
+    import sfx_use
+    bin_path = root / name / "weapons.bin"
+    if bin_path.exists():   # the Halo CE kinds' melee swing and damage sounds (the melee block of weapons.bin; weapons.json does not carry them): a skipped kind's go too
+        data = bin_path.read_bytes()
+        melee_off = struct.unpack_from("<I", data, 76)[0]
+        for k in range(min(len(per_kind), sfx_use.MELEE_KINDS)):
+            per_kind[k] |= {t for t in struct.unpack_from("<2I", data, melee_off + k * sfx_use.MELEE_SIZE) if t != sfx_use.NONE}
+    out = {}
+    for a in areas:
+        f = root / name / f"mpgame_{a}.bin"
+        if a == name or not f.exists():
+            continue
+        paths = export_netgame.unpack(f.read_bytes())[-1]
+        reach = set(start_kinds(a))
+        for p in paths:
+            for k, w in enumerate(weapons):
+                if p == w["path"] or (p.startswith("powerups\\") and folders[k] + " ammo" in p and k not in h2_templated()):
+                    reach.add(k)
+        kept = set().union(*(per_kind[k] for k in reach if k < len(per_kind))) if reach else set()   # weapons.json lists the Halo CE kinds; a Halo 2 kind's sounds are its own play block, placed by arena
+        out[a] = set().union(*(per_kind[k] for k in range(len(weapons)) if k not in reach)) - kept
+    return out
+
+
 def weapon_sound_tags(path):
     """Every snd! / effect tag id weapons.json names (trigger fire / misfire / empty, first person slots, ...): the build gate's
     list. Collects the integer values of the keys that hold sounds; NONE and a missing file give nothing."""
@@ -510,7 +589,7 @@ def yield_block(block):
     return name.startswith(BLOCK_DETAIL_PREFIX) or name.endswith(CHATTER_SUFFIX) or bool(block.get("ally"))
 
 
-def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, metas=None, perm_caps=None, area_tags=None, floor_perms=None, play_caps=None):
+def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, metas=None, perm_caps=None, area_tags=None, floor_perms=None, play_caps=None, area_skip=None):
     """Per area: bytes the runtime keeps resident = the play blocks of the area + the `resident` tags (common, script and the
     area's own group). {area: {"play", "pinned", "total", "floor", "yield"}}; the caller fails the build for an area whose FLOOR is above `budget`.
     floor (R1, AUDIO_TIERS.md): what the level load pins before the yielding tiers (T1, the voices, the ambient beds); yield: the response variety
@@ -540,7 +619,7 @@ def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, met
                     yielded += size
                 if whole:
                     blocks += size
-        tagset = resident_tags | (area_tags or {}).get(a, frozenset())   # area_tags {area: set}: the machine sounds of the machines placed in that BSP (device_sound_tags_by_area)
+        tagset = (resident_tags | (area_tags or {}).get(a, frozenset())) - (area_skip or {}).get(a, frozenset())   # area_skip {area: set}: #530, the weapon sounds a Halo 2 arena leaves out (arena_skipped_tags); area_tags {area: set}: the machine sounds of the machines placed in that BSP (device_sound_tags_by_area)
         seen = {}   # perm_caps {tag: n}: only the first n playable permutations of a capped tag are pinned (src/level.c DEVICE_SOUND_PERMS, preload_sound_n)
         pinned = 0
         for g in ("common", "script", a):
@@ -623,7 +702,7 @@ MP_RESPAWN_SOUNDS = (29, 31, 27)   # matg multiplayer_information[0].sounds: cou
 MP_MODE_SOUNDS = {   # the announcer set src/level.c mp_level_sounds_load makes resident per type (the MUST lines, Lead call 11-04): matg rows, 0-based; docs/archive/multiplayer/MP_MODE_*.md
     "slayer": (1, 14, 15, 16, 17, 18, 21, 35),   # game_over, double_kill..killing_spree, slayer, team_slayer
     "king": (1, 2, 3, 30, 32, 36, 39, 40, 42),   # + team_king_of_the_hill, hill_move, countdown_timer_end (#206: the kill streaks load late outside Slayer, level.c mp_level_sounds_late)
-    "ctf": (1, 8, 9, 10, 11, 12, 13, 22, 28),   # blue / red has_the_flag, flag_returned, score, capture_the_flag, flag_failure
+    "ctf": (1, 8, 9, 10, 11, 12, 13, 22, 28, 37, 38),   # blue / red has_the_flag, flag_returned, score, capture_the_flag, flag_failure; blue / red team ctf (single flag, #542)
     "oddball": (0, 1, 2, 3, 19, 30, 33, 42),   # play_ball, oddball, team_oddball; #206: one minute / 30 seconds (free for all, oddball.c :453-476)
     "race": (1, 20, 26, 34, 42),   # race, team_race, countdown_timer
 }
@@ -994,7 +1073,9 @@ def main(argv):
     devfx_path = root / name / "campaign" / "devfx.bin"
     perm_caps = {**mp_caps, **{t: DEVICE_SOUND_PERMS for t in device_sound_tags(devfx_path)}}
     area_tags = device_sound_tags_by_area(devfx_path, areas, scenario_bsp_names(name))
-    report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget, perm_caps=perm_caps, area_tags=area_tags, floor_perms=floor_perms, play_caps=play_caps)
+    area_skip = arena_skipped_tags(name, root, areas) if name in MP_MAP_NAMES else {}   # #530: per Halo 2 arena, as src/level.c mp_sound_kinds_skipped
+    report["arena_skipped_tags"] = {a: len(t) for a, t in area_skip.items()}
+    report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget, perm_caps=perm_caps, area_tags=area_tags, floor_perms=floor_perms, play_caps=play_caps, area_skip=area_skip)
     report["runtime_over_budget"] = [k for k, v in report["runtime"].items() if v["floor"] > budget]
     # Sound effect quality (docs/AUDIO.md): the steps of tools/audio/sfx_tiers.json that fit every BSP under the budget minus the margin. The size estimate at
     # the class rates the audio already has is exact, at other rates it is scaled; when audio converted at the planned rates still exceeds the line (the scaling
@@ -1016,7 +1097,7 @@ def main(argv):
         def measure(v, tier):
             return v["total"] if tier == "S" else v["floor"] if tier == "floor" else v["floor"] + v["blocks"]
         return sfxq.plan_quality(tiers, lambda rates, tier="A": {k: measure(v, tier) for k, v in runtime_report(
-                                     groups, areas, play, resident_tags, budget, rates_sizer(tiers, {**rates, **caps}, base_rate), metas, perm_caps, area_tags, floor_perms, play_caps).items()},
+                                     groups, areas, play, resident_tags, budget, rates_sizer(tiers, {**rates, **caps}, base_rate), metas, perm_caps, area_tags, floor_perms, play_caps, area_skip).items()},
                                  line - extra - ESTIMATE_SLACK)
     plan = plan_with(penalty)
     plan["rates"] = {**plan["rates"], **caps}

@@ -80,7 +80,7 @@ class MpNavMapPaths(unittest.TestCase):
     def test_hosted_arena(self):
         dcc, game, out = mp_nav_bake.map_paths("hangemhigh", "X", arena="midship")
         self.assertEqual((dcc, game, out), (Path("X/h2/midship/midship.objects.dcc"), Path("X/hangemhigh/mpgame_midship.bin"), Path("X/hangemhigh/mpnav_midship.bin")))   # #499: the staged collision (the objects variant's)
-        self.assertEqual(mp_nav_bake.map_paths("hangemhigh", "X", arena="lockout")[0], Path("X/h2/lockout/lockout.dcc"))   # the plain level stays for the others
+        self.assertEqual(mp_nav_bake.map_paths("hangemhigh", "X", arena="lockout")[0], Path("X/h2/lockout/lockout.objects.dcc"))   # every arena stages its objects variant (2026-12-10)
 
     def test_not_one_bsp_is_an_error(self):
         with tempfile.TemporaryDirectory() as t:
@@ -328,7 +328,7 @@ class MpHostedArenaStage(unittest.TestCase):
                     return {}
                 stage_h2_arena.stage = fake_stage
                 self.assertEqual(build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst"), ["midship", "lockout", "cyclotron", "foundation", "colossus", "ascension"])
-                self.assertEqual(staged, {"midship": True, "lockout": False, "cyclotron": False, "foundation": False, "colossus": False, "ascension": False})   # #499: only Midship stages its placed objects
+                self.assertEqual(staged, {"midship": True, "lockout": True, "cyclotron": True, "foundation": True, "colossus": True, "ascension": True})   # every arena stages its placed objects (2026-12-10)
                 for h2 in ("midship", "lockout", "cyclotron", "foundation", "colossus", "ascension"):   # hangemhigh's; Zanzibar and Burial Mounds are bloodgulch's
                     pl = (Path(tmp) / "dst" / "bsp" / f"{h2}.pl").read_bytes()
                     self.assertEqual(pl, b"DCPL\0\0\0\0", h2)   # level.c load_models: 'DCPL', 0 rows, size 8 + 0 x PL_ROW_BYTES

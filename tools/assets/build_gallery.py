@@ -91,6 +91,7 @@ OWN_GRAPH = {"characters\\pilot\\pilot": ("a10", "cinematics\\animations\\pilot\
 BODY_VIEWS = {"outpost\\bodies\\marine_f_3": 3, "outpost\\bodies\\marine_f_4": 4, "outpost\\bodies\\marine_f_5": 5,
               "outpost\\bodies\\spartan_f_6": 6, "outpost\\bodies\\mark_vi_f_7": 7}   # catalog tag -> outpost_bodies body id (the female marines, then the female Spartans)
 ROW_BODY = 64  # a hidden OUTPOST / FIREFIGHT bot body (outpost_bodies.py; catalog 0xFE00 | body id): level.c loads it in FIREFIGHT only, beside the Chief
+ROW_ARMS = 256   # the hidden Halo 2 first-person arms (h2_arms.gallery_item): level.c alt_arms_prepare loads them in place of the Halo CE hands when SETTINGS > MASTER CHIEF = HALO 2
 ROW_BAKED = 128   # the real campaign Chief (PACKAGES "MASTER CHIEF"): the viewer draws him as a baked scene, no per-vertex armour pass, the per pixel mask pass (level.c GALLERY_ROW_BAKED)
 ROW_ALT = 32   # a hidden row the campaign may load in place of a map's model row (level.c ALT BODY); the viewer never lists it   # pak row flags (level.c GALLERY_ROW_*); ROW_BUMP: the model has a bump map (66's H2 Chief), else HELP says none exists on the Xbox; ROW_DETAIL: its DCMD tier table holds a MEDIUM and a HIGH geometry (MORE > DETAIL)
 CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
@@ -608,7 +609,9 @@ def h2_items(entry, assets=None):
         if cyborg_proxy:
             st["shadow_proxy"] = cyborg_proxy
         views.append((dict(it[0], index=cat[tag]["index"], tab=cat[tag]["tab"], label=cat[tag]["label"], tag=tag, hidden=False), it[1], it[2], it[3], st, it[5], {}))
-    return out + items[1:] + bodies + views
+    import h2_arms
+    arms = [h2_arms.gallery_item()]
+    return out + items[1:] + bodies + views + arms
 
 
 def item_shadow_proxy(stats, assets, mapname, model_tag):

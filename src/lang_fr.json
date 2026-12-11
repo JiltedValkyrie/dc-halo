@@ -3670,8 +3670,8 @@
 "tr": "La carte de ce serveur n'est pas disponible."
 },
 {
-"text": "This game type is not supported yet.",
-"tr": "Ce type de partie n'est pas encore pris en charge."
+"text": "Mode not currently supported",
+"tr": "Mode actuellement non pris en charge"
 },
   {
    "text": "Choose any level to play.",
@@ -16849,6 +16849,10 @@
   {
    "text": "ZOOM",
    "tr": "ZOOM"
+  },
+  {
+   "text": "ZOOM / LEFT GUN",
+   "tr": "ZOOM / ARME GAUCHE"
   },
   {
    "text": "[START]",

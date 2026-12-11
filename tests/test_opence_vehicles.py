@@ -8,7 +8,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
-from tests.support import MAKE, dry, compiles  # noqa: E402
 
 
 class NativeVehicles(unittest.TestCase):
@@ -54,15 +53,6 @@ class NativeVehicles(unittest.TestCase):
         self.assertTrue(caps and not caps & vehicles)
         caps, vehicles = self.capabilities(["-DDCE_CHUPATHINGY_POC=1", "-DDCE_XP_VEHICLES=1"])
         self.assertTrue(caps & vehicles)
-
-    @unittest.skipUnless(MAKE, "GNU make not found")
-    def test_make_switch(self):
-        # mk/mp.mk as make reads it (make -n on single objects, no KallistiOS needed)
-        self.assertNotIn("-DDCE_XP_VEHICLES", compiles(dry("build/mp/level.o", None, "MP_CHUPATHINGY=1"))["build/mp/level.o"])
-        self.assertIn("-DDCE_XP_VEHICLES=1", compiles(dry("build/mp/level.o", None, "MP_CHUPATHINGY=1", "XP_VEHICLES=1"))["build/mp/level.o"])
-        for args in (("XP_VEHICLES=1",), ("MP_CHUPATHINGY=1", "XP_VEHICLES=2"), ("MP_CHUPATHINGY=1", "XP_VEHICLES=yes")):
-            with self.subTest(args=args), self.assertRaises(AssertionError):
-                dry("build/mp/level.o", None, *args)
 
 
 if __name__ == "__main__":

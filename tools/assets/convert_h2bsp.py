@@ -38,6 +38,8 @@ import convert_collision as cc  # noqa: E402
 import collision_features as cf  # noqa: E402
 import h2_collision as h2c  # noqa: E402
 import h2_objects as h2o  # noqa: E402
+import h2_level_cut as h2lc  # noqa: E402
+import h2_props  # noqa: E402
 
 NONE = 0xFFFFFFFF
 BS = chr(92)
@@ -175,6 +177,9 @@ def object_sources(b, mp, shaders):
         if name not in cache:
             try:
                 cache[name] = h2o.model_mesh(mp, name)
+                if PROP_CUT and len(cache[name]["tris"]):   # h2_level_cut.cut_prop: each prop model cut once, before it is placed
+                    cache[name], rep = h2lc.cut_prop(cache[name])
+                    REPORT_OBJECTS["prop_cut"][name.split(chr(92))[-1]] = rep
             except h2o.h2map.H2Error as exc:
                 cache[name] = None
                 REPORT_OBJECTS["unreadable"].append(f"{name.split(chr(92))[-1]}: {exc}")
@@ -198,7 +203,10 @@ def object_sources(b, mp, shaders):
     return out
 
 
-REPORT_OBJECTS = dict(placed={}, triangles=0, no_model=[], unreadable=[], skipped_weapons=0)
+REPORT_OBJECTS = dict(placed={}, triangles=0, no_model=[], unreadable=[], skipped_weapons=0, prop_cut={})
+PROP_CUT = True   # h2_level_cut.cut_prop on the objects variant's props (decided 2026-12-10)
+PROPS_SEPARATE = True   # the objects variant's props as placed objects (h2_props.py, decided 2026-12-10); False: merged into the level mesh (object_sources) as before
+PROPS_BUILT = {}        # convert(): archive ('DCMP' of the prop models), pl ('DCPL' rows), report
 
 
 def octahedral(cn):
@@ -247,9 +255,10 @@ def bump_cutout(mp, name, size):
     return m if m.size == size else m.resize(size, Image.NEAREST)
 
 
-def texture_entry(mp, name, kind, limit, alpha=None):
+def texture_entry(mp, name, kind, limit, alpha=None, premultiply=False):
     """One Halo 2 bitmap as a bitmaps.pak entry (convert_bitmaps.py's own encoder: square side <= limit, mips, VQ from 32 x 32 up, colour format by alpha).
     alpha: an alpha-test base's cut-out bump (h2_shader_roles alpha), used only when the base's own alpha is solid (#163).
+    premultiply: an additive base whose picture is its alpha (h2_shader_roles premultiply: plasma_alpha masks): colour x alpha before the alpha is dropped (#528).
     -> (orig w, orig h, side, fmt, flags, mips, blob), or None when the bitmap cannot be decoded."""
     try:
         img = mp.bitmap(name).convert("RGBA")
@@ -262,6 +271,10 @@ def texture_entry(mp, name, kind, limit, alpha=None):
             img.putalpha(cut)
             a = np.asarray(cut)
     if kind in (cbm_opaque(), 2):
+        if premultiply and kind == 2:
+            from PIL import Image
+            px = np.asarray(img).astype(np.uint16)
+            img = Image.fromarray(np.dstack([(px[..., :3] * px[..., 3:] + 127) // 255, px[..., 3]]).astype(np.uint8), "RGBA")
         img.putalpha(255)   # an opaque or additive material ignores the alpha (H2 keeps a specular / mask there)
         fmt = cbm.FMT_565
     elif a.min() >= 250:
@@ -306,7 +319,7 @@ def material_table(b, mp, limit, tag_base, shaders=None, details=None):
         if r["base"]:
             leaf = r["base"].split(BS)[-1]
             if r["base"] not in tags:
-                e = texture_entry(mp, r["base"], r["kind"], HIRES_LIMIT if leaf in hires else limit, r.get("alpha"))
+                e = texture_entry(mp, r["base"], r["kind"], HIRES_LIMIT if leaf in hires else limit, r.get("alpha"), r.get("premultiply", False))
                 tags[r["base"]] = None if e is None else tag_base + len(entries)
                 if e:
                     entries.append((tags[r["base"]],) + e)
@@ -345,12 +358,42 @@ def _key(mtable, m, part_type):
     return (tag if tag != NONE else -1, kind, int(ts))
 
 
-def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=TAG_BASE, gain=LM_GAIN, objects=False):
+def cut_level(acc, mat_index):
+    """h2_level_cut.py on the whole level: every part of acc ((cluster, base tag, kind, two sided) -> [(pos, uv, nrm, tris, lit)]) in one mesh, node = the
+    part's material, and the kept triangles handed back to their parts (a collapse keeps each corner in its own part). A rebuilt back face whose corners lie
+    in two parts (a sheet cut by a cluster border) is dropped and counted. A part left with no triangle goes. -> the cut's report."""
+    order = [(k, j) for k in sorted(acc) for j in range(len(acc[k]))]
+    base, P, U, T, N, n = [], [], [], [], [], 0
+    for k, j in order:
+        p, u, _nrm, t, _lit = acc[k][j]
+        base.append(n)
+        P.append(p), U.append(u), T.append(t + n), N.append(np.full(len(p), mat_index[k[1:]], np.int64))
+        n += len(p)
+    kept, rep = h2lc.cut(np.concatenate(P), np.concatenate(U), np.concatenate(T), np.concatenate(N))
+    part = np.searchsorted(np.array(base), kept, side="right") - 1
+    one = (part[:, 0] == part[:, 1]) & (part[:, 1] == part[:, 2])
+    rep["split_backs_dropped"] = int((~one).sum())
+    kept, part = kept[one], part[one, 0]
+    for i, (k, j) in enumerate(order):
+        p, u, nrm, _t, lit = acc[k][j]
+        acc[k][j] = (p, u, nrm, kept[part == i] - base[i], lit)
+    for k in list(acc):
+        acc[k] = [x for x in acc[k] if len(x[3])]
+        if not acc[k]:
+            del acc[k]
+    return rep
+
+
+def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=TAG_BASE, gain=LM_GAIN, objects=False, level_cut=False):
     FALLBACK.clear()
     LIT_STATS.update(page=0, bucket=0, fallback=0)
-    REPORT_OBJECTS.update(placed={}, triangles=0, no_model=[], unreadable=[], skipped_weapons=0)
+    REPORT_OBJECTS.update(placed={}, triangles=0, no_model=[], unreadable=[], skipped_weapons=0, prop_cut={})
     shaders = list(b.shaders)
-    srcs = sources(b, object_sources(b, mp, shaders) if objects else ())
+    PROPS_BUILT.clear()
+    protos = places = None
+    if objects and PROPS_SEPARATE:   # h2_props.py: the props as placed objects (models + .pl rows), not in the level mesh
+        protos, places = h2_props.collect(b, mp, shaders)
+    srcs = sources(b, object_sources(b, mp, shaders) if objects and not PROPS_SEPARATE else ())
     cl_count = len(b.clusters)
     if textures:
         details = {}
@@ -358,6 +401,8 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
     else:
         mtable, tex_entries, mrows = {i: (NONE, 0, False) for i in range(len(shaders))}, [], {}
         details = {}
+    if protos is not None:
+        PROPS_BUILT["archive"], PROPS_BUILT["pl"], PROPS_BUILT["spin"], PROPS_BUILT["report"] = h2_props.build(b.name.split(BS)[-1], protos, places, mtable, NONE)
     # (cluster, base tag, kind, two sided) -> accumulated arrays
     acc = {}
     for ci, _label, pos, uv, nrm, tris, mt, pt, lit in srcs:
@@ -369,6 +414,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
             acc.setdefault((ci,) + key, []).append((pos[used], uv[used] if uv is not None else np.zeros((len(used), 2)), nrm[used], inv.reshape(-1, 3), lit[used]))
     mat_keys = sorted({k[1:] for k in acc})
     mat_index = {k: i for i, k in enumerate(mat_keys)}
+    cut_report = cut_level(acc, mat_index) if level_cut else None   # h2_level_cut.py: the arena's level made lighter (Midship: h2_level_cut.SKIP)
     wind = {k: [0, 0, 0] for k in mat_keys}
     out_verts, out_idx, chunks, cones, owners = [], [], [], [], []
     cluster_first, group_next, vbase, ibase, tri_count, strip_count = [], 0, 0, 0, 0, 0
@@ -456,6 +502,8 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
                 centre=[float(np.mean([p[0] for p in player_starts(mp)])), float(np.mean([p[1] for p in player_starts(mp)]))] if player_starts(mp) else [0.0, 0.0],
                 objects=dict(REPORT_OBJECTS) if objects else None, instance_nearest_box_fallback=len(FALLBACK), instances_lit=dict(LIT_STATS),
                 instance_homes={s[1]: s[0] for s in srcs if s[1].startswith("instance")})
+    if cut_report is not None:
+        meta["level_cut"] = cut_report   # h2_maps.py converts again when this record is missing or of another h2_level_cut.VERSION
     obj = None
     if with_obj:
         lines, base = [], 1
@@ -568,7 +616,7 @@ def main(argv=None):
     short = b.name.split("\\")[-1]
     if a.tag_base is None:
         a.tag_base = TAG_BASES.get(short, TAG_BASE)
-    blob, owners, cones, meta, obj, tex = convert(b, mp, a.obj, not a.no_textures, a.limit, a.tag_base, a.lm_gain, False)
+    blob, owners, cones, meta, obj, tex = convert(b, mp, a.obj, not a.no_textures, a.limit, a.tag_base, a.lm_gain, False, h2lc.applies(short))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{short}.dcb").write_bytes(blob)
@@ -577,21 +625,29 @@ def main(argv=None):
     if tex:
         (out / f"{short}.h2bm").write_bytes(tex)   # DCBM pak of the Halo 2 textures only (tag ids from --tag-base); P5 merges it into the host's bitmaps.pak
     if a.objects:   # the variant a build stages with H2_OBJECTS=1 (build_map.py stage_h2_arenas): the same level plus its placed objects, its own texture pak
-        blob2, owners2, cones2, meta2, _o2, tex2 = convert(b, mp, False, not a.no_textures, a.limit, a.tag_base, a.lm_gain, True)
+        blob2, owners2, cones2, meta2, _o2, tex2 = convert(b, mp, False, not a.no_textures, a.limit, a.tag_base, a.lm_gain, True, h2lc.applies(short))
         (out / f"{short}.objects.dcb").write_bytes(blob2)
         (out / f"{short}.objects.dco").write_bytes(cb.pack_owners(owners2))
         (out / f"{short}.objects.dcn").write_bytes(cb.pack_cones(cones2))
         if tex2:
             (out / f"{short}.objects.h2bm").write_bytes(tex2)
+        props = PROPS_BUILT.get("report")
+        if props is not None:   # h2_props.py: the prop models (merged into the host's models.pak at staging) and the .pl rows
+            (out / f"{short}.objects.props.pak").write_bytes(PROPS_BUILT["archive"])
+            (out / f"{short}.objects.pl").write_bytes(PROPS_BUILT["pl"])
+            (out / f"{short}.objects.spin").write_bytes(PROPS_BUILT["spin"])
         meta["with_objects"] = dict(triangles=meta2["triangles"], vertices=meta2["vertices"], chunks=meta2["chunks"], bytes=len(blob2), textures=meta2["textures"],
-                                    texture_bytes=meta2["texture_bytes"], objects=meta2["objects"])
+                                    texture_bytes=meta2["texture_bytes"], objects=meta2["objects"], props=props,
+                                    prop_cut=dict(version=h2lc.PROP_VERSION, share_aimed=h2lc.PROP_SHARE,
+                                                  models=props["per_model"] if props else meta2["objects"].get("prop_cut", {})) if PROP_CUT else None)
         if not a.no_collision:   # the variant's collision: the same level plus the solids of its scenery and crates
             dcc2, dcm2, rep2 = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", object_collision(mp), foot_map=short)
             (out / f"{short}.objects.dcc").write_bytes(dcc2)
             (out / f"{short}.objects.dcm").write_bytes(dcm2)
             meta["with_objects"]["collision"] = rep2
             print(f"  objects collision: .dcc {len(dcc2) / 1024:.0f} KB, .dcm {len(dcm2) / 1024:.0f} KB, {rep2['objects_merged']} object solids merged")
-        print(f"  objects variant: {meta2['triangles']} tris, {len(blob2) / 1048576:.2f} MB dcb, {meta2['textures']} textures {meta2['texture_bytes'] / 1048576:.2f} MB, placed {meta2['objects']['placed']}")
+        print(f"  objects variant: {meta2['triangles']} tris, {len(blob2) / 1048576:.2f} MB dcb, {meta2['textures']} textures {meta2['texture_bytes'] / 1048576:.2f} MB, "
+              + (f"props as objects: {props['models']} models {props['model_bytes'] / 1024:.0f} KB, {props['placements']} placements" if props else f"placed {meta2['objects']['placed']}"))
     if not a.no_collision:
         dcc, dcm, rep_ = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", foot_map=short)
         (out / f"{short}.dcc").write_bytes(dcc)

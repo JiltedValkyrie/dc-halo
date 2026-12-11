@@ -746,8 +746,20 @@ def stage_mp_hosted(host, dst):
         # bsp/<name>.pl: level.c load_models opens it outside FIREFIGHT and fails the load without it (b3 boot 2026-11-03: "Opening object placements
         # /cd/hangemhigh/bsp/midship.pl"). A Halo 2 map has no CE scenario placements (its scenery is not converted, as FIREFIGHT's Halo 2 arenas, which skip the
         # .pl): an empty DCPL, 8 bytes (convert_placements.py format). The match items are mpgame_<name>.bin rows (level.c mp_item_rows), not .pl rows.
+        # An objects arena whose props are separate objects (h2_props.py) stages their rows instead, and its prop models join the host's models.pak (load_models
+        # reads only the tags a .pl names, so the host's own maps load as before).
         pl = Path(dst) / "bsp" / f"{name}.pl"
-        pl.write_bytes(b"DCPL" + struct.pack("<I", 0))
+        props_pl, props_pak = B / "h2" / name / f"{name}.objects.pl", B / "h2" / name / f"{name}.objects.props.pak"
+        if objects and props_pl.exists() and props_pak.exists():
+            import h2_props
+            pak = Path(dst) / "models.pak"
+            pak.write_bytes(h2_props.merge(pak.read_bytes(), props_pak.read_bytes()))
+            copy(props_pl, pl)
+            spins = B / "h2" / name / f"{name}.objects.spin"   # the machines that turn on the spot (h2_props.spin; level.c prop_spin_load reads spin_<name>.bin)
+            if spins.exists():
+                (Path(dst) / f"spin_{name}.bin").write_bytes(spins.read_bytes())
+        else:
+            pl.write_bytes(b"DCPL" + struct.pack("<I", 0))
         done.append(name)
     zsky = B / host / "sky_zanzibar.bin"   # F-ZANZIBAR-SKY: tools/assets/zanzibar_sky.py's 512 px cloud composite (made from the retail map when missing), read by Zanzibar's match (src/level.c og_sky_patch)
     if "zanzibar" in done:

@@ -134,6 +134,11 @@ extern int controls_second_stick_mode;   /* STICK2_*: menu.c keeps it equal to t
 /* The scheme the frame plays: DUAL STICK on a pad with one stick, and CLASSIC + MOUSE with no mouse plugged in, play as CLASSIC (a saved choice is never changed). */
 int controls_scheme_effective(int scheme, const controls_input_t *in);
 const controls_map_t *controls_effective_map(const controls_map_t *maps, int scheme, const controls_input_t *in);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* #530 dual wield: `map` as the frame evaluates it while a gun is held in each hand (written into `out`, which is returned): ZOOM is the left gun's fire (the left trigger, the right mouse button, Z), and the grenade
+ * has no binding (Halo 2: no throw with both hands full). */
+const controls_map_t *controls_dual_map(const controls_map_t *map, controls_map_t *out);
+#endif
 /* The map evaluated beside the player's: KEY + MOUSE the classic pad, CLASSIC + MOUSE (a mouse in) the keyboard's rows alone (its own mouse rows are the scheme's), else the keyboard and mouse defaults. */
 const controls_map_t *controls_overlay_map(int scheme, const controls_input_t *in);
 /* The second stick's rest value and whether it is a stick at all (controls_dc.c keeps one of these). The state starts again, rest and "seen to move" forgotten, when another pad answers, when its capability

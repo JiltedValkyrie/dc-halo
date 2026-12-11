@@ -702,7 +702,7 @@ static void native_tick(menu_t *m) {
             v->reason = menu_native_waits_player((int)native->profile_result) ? MENU_NATIVE_WAIT_PLAYER : profile == OPENCE_CONTENT_BAD_STATE ? 0 :   /* #489: a bad state no reason, no host game drawn (menu_draw.c lobby_info gate) */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK ? MENU_NATIVE_GAME_PENDING :
-                profile == OPENCE_CONTENT_BAD_RULES ? (!OPENCE_ENGINE_NATIVE(opence_settings_engine(&s->settings)) ? MENU_NATIVE_MODE : MENU_NATIVE_RULES) :   /* #538: a game type not played yet */
+                profile == OPENCE_CONTENT_BAD_RULES ? (!OPENCE_ENGINE_NATIVE(opence_settings_engine(&s->settings)) || opence_content_variant_refused(&s->settings) ? MENU_NATIVE_MODE : MENU_NATIVE_RULES) :   /* #538: a game type not played; a refused variant reads as one */
                 profile == OPENCE_CONTENT_BAD_MAP ? MENU_NATIVE_MAP : MENU_NATIVE_UNSUPPORTED;   /* #501 */
 #else /* POC-ONLY BASELINE */
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;

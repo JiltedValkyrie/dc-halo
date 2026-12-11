@@ -143,7 +143,8 @@ static const struct { uint8_t at; uint16_t most; } host_owned_option[HOST_OWNED_
     { 0, 120u }, { 4, 60u }, { 6, 600u } };
 /* CTF (#542, engine 1): the host runs the flags, captures and scoring, so its ctf_variant (Chupathingy source/game/game_engine.h, variant +52..+59) is the host's:
  *   +52 assault 0 only (the single flag game swaps the flag's team: not drawn), +53 reset_on_capture, +54 flag_must_reset, +55 flag_at_home_to_score 0/1,
- *   +56 single_flag_time 0 only. +8 bit 5 (generic starting equipment, CTF Pro) taken: the host gives every weapon (its inventories).
+ *   +56 single_flag_time (long ticks, 0..65535: the single flag game, decision 2026-12-10; the host swaps the flag's team, the client follows its state).
+ *   +8 bit 5 (generic starting equipment, CTF Pro) taken: the host gives every weapon (its inventories).
  *   +60..+75 is unused union space in Chupathingy's layout (its ctf_variant is 8 B; the union is oddball_variant's 24 B): never
  *   compared, in any profile (OpenCE alone puts points_per_capture and kills_score there; the host scores either way). */
 static int ctf_engine(const opence_settings_t *s) { return le32(s->map_rules + 156) == 1u; }
@@ -162,10 +163,15 @@ static int oddball_engine(const opence_settings_t *s) { return le32(s->map_rules
  * count of a team's players). Race, Rally, Team Race and Team Rally differ only in host-owned values (teams, score, race_type). The warthog set (+48 2) is
  * the vehicle rule of every profile, as CTF's. */
 static int race_engine(const opence_settings_t *s) { return le32(s->map_rules + 156) == 5u; }
+/* A refused variant of an admitted game type (decision 2026-12-10: the lobby line names it as a mode, not as a rule): CTF's Assault (+52), or an Oddball ball type
+ * other than the normal ball (+68: Reverse Tag, Accumulation, Juggernaut, Stalker). */
+int opence_content_variant_refused(const opence_settings_t *s) {
+    return s && ((ctf_engine(s) && s->map_rules[156 + 52]) || (oddball_engine(s) && le32(s->map_rules + 156 + 68)));
+}
 static int host_owned_variant_byte(const opence_settings_t *s, unsigned i) {
     for (unsigned k = 0; k < HOST_OWNED_VARIANT_LONGS; ++k)
         if (i >= host_owned_variant[k].at && i < host_owned_variant[k].at + 4u) return 1;
-    if (ctf_engine(s) && i >= 53 && i < 56) return 1;
+    if (ctf_engine(s) && i >= 53 && i < 60) return 1;   /* +56..+59: single_flag_time */
     return i == 4 || i == 52 || i == 53;
 }
 static int host_owned_option_byte(unsigned i) {
@@ -179,7 +185,8 @@ static int host_owned_values_fit(const opence_settings_t *s) {
     if (!le32(s->map_rules + 156 + 40)) return 0; /* a score to win of 0 is not a Slayer the host can end */
     if (s->map_rules[156 + 52] > (race_engine(s) ? 2 : 1) || s->map_rules[156 + 53] > 1 || s->map_rules[156 + 4] > 1) return 0;
     if (race_engine(s) && s->map_rules[156 + 53]) return 0;   /* #545: race_type is a long, 0..2 */
-    if (ctf_engine(s) && (s->map_rules[156 + 52] || !s->map_rules[156 + 4] || s->map_rules[156 + 54] > 1 || s->map_rules[156 + 55] > 1)) return 0;
+    if (ctf_engine(s) && (s->map_rules[156 + 52] || !s->map_rules[156 + 4] || s->map_rules[156 + 54] > 1 || s->map_rules[156 + 55] > 1 ||
+                          le32(s->map_rules + 156 + 56) > 0xFFFFu)) return 0;   /* single_flag_time fits mp_variant_t.ctf_single_flag */
     if (le16(s->ending + 8 + 2) > 3 || s->ending[8 + 8] > 1 || s->ending[8 + 38] > 1) return 0;
     for (unsigned k = 0; k < HOST_OWNED_OPTION_SHORTS; ++k)
         if (le16(s->ending + 8 + host_owned_option[k].at) > host_owned_option[k].most) return 0;

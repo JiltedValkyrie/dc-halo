@@ -34,7 +34,7 @@ ROLES = {
     "tex_alpha_test": dict(base=0, kind=TEST, two_sided=True),
     "one_alpha_env": dict(base=2, kind=ALPHA, two_sided=True),
     "one_alpha_env_illum": dict(base=2, kind=ALPHA, two_sided=True),
-    "plasma_alpha": dict(base=2, kind=ADD, two_sided=True),
+    "plasma_alpha": dict(base=2, kind=ADD, two_sided=True, premultiply=True),   # #528: the mask's picture is its alpha (its colour is near white): colour x alpha
     "sky_one_add_two_plus_two": dict(base=1, kind=ALPHA, two_sided=True),
     "two_alpha_clouds": dict(base=0, kind=ALPHA, two_sided=True),
     "overlay": dict(base=0, kind=ADD, two_sided=True),
@@ -76,4 +76,4 @@ def role(mp, shader: str) -> dict:
     j = row.get("alpha")
     alpha = names[j] if j is not None and j < len(names) else None
     return dict(template=tpl, bitmaps=names, base=base or None, kind=row.get("kind", OPAQUE), two_sided=bool(row.get("two_sided", False)), guessed=guessed,
-                alpha=alpha)
+                alpha=alpha, premultiply=bool(row.get("premultiply", False)))

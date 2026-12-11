@@ -1897,10 +1897,18 @@ static FILE *gallery_pak_file;   /* gallery.pak, open while the viewer is: the t
 static int alt_chief_want;                 /* level_set_alt_chief */
 static int alt_chief_bits;                 /* the unlocks byte level_set_alt_chief was given (the MASTER CHIEF ASK row) */
 static int alt_chief_block;                /* a load with the Halo 2 Chief failed (load_assets_chief2): the Halo 1 Chief until the next level_set_alt_chief (the next launch) */
-#define CHIEF2_TIER_MAX MODEL_TIER_BALANCED   /* 2026-10-25: the campaign's Halo 2 Chief never above OBJECT DETAIL MEDIUM (1680 triangles, h2_chief play tier "balanced") */
+#define CHIEF2_TIER_MAX MODEL_TIER_BALANCED   /* #chief-wiring (decision 2026-12-10): the Halo 2 Chief in gameplay: Halo 2's level 3 (819 triangles; its balanced tier is lod0) */
+#define CHIEF2_CINE_TIER_MAX MODEL_TIER_FIDELITY   /* #chief-wiring: in a cutscene at most Halo 2's level 4 (2,124 triangles: cutscene detail High and up); the row has no xtreme geometry */
+#define ALT_CAMPAIGN_DATA_INDEX 0xB5   /* #chief-wiring: h2_chief.py ALT_CAMPAIGN_DATA_INDEX: the campaign's 512 px base map, a second entry of the 256 one's id */
 static const pak_texture *alt_chief_owner; /* the entries array the alternate maps were appended to (NULL none); a new array asks again */
 static uint32_t alt_chief_tag = UINT32_MAX, alt_chief_off, alt_chief_size;   /* the cyborg's tag and the blob's place in gallery.pak; size 0: off */
 static void alt_chief_prepare(void);   /* after the gallery code */
+/* #h2-arms: the Halo 2 first-person arms from gallery.pak's ROW_ARMS row (the rules: arms_rules at load_viewmodel). Same route as the alternate Chief: the row's maps are
+ * appended to the map's entries (GALLERY_PAK_MARK), model_row serves the hands tag from the row's blob. */
+static int alt_arms_want;                  /* SETTINGS > MASTER CHIEF = HALO 2: level_set_alt_chief, level_set_alt_arms */
+static const pak_texture *alt_arms_owner;  /* the entries array the arms' maps were appended to (NULL none); a new array asks again */
+static uint32_t alt_arms_tag = UINT32_MAX, alt_arms_off, alt_arms_size, alt_arms_tex;   /* the hands tag (load_viewmodel), the blob's place in gallery.pak (size 0: off), the maps' local id */
+static void alt_arms_prepare(void);        /* after the gallery code */
 /* FIREFIGHT's bot bodies (Halo: DCE DEPARTURE, not OpenCE: no Firefight, no bots; docs/archive/outpost/OUTPOST.md 3.8 / 8.1): a bot slot's companion body
  * (ff_slot, outpost_bodies.h ob_squad_slots) from its hidden gallery.pak row (GALLERY_ROW_BODY, catalog OB_ROW_CATALOG | row), bound to the Chief's rig and graph.
  * The Chief's own body (KILN) has no row. Only FIREFIGHT calls these: the campaign never opens a body row. */
@@ -4445,6 +4453,7 @@ static int load_assets(const char *name) {
     }
     if (firefight_mode) ff_bodies_prepare();
     alt_chief_prepare();
+    alt_arms_prepare();
     make_glass_header();
 
     material_texture = malloc(counts[0] * sizeof(int));
@@ -4979,6 +4988,7 @@ static int load_assets_firefight(const char *name) {
     }
     if (firefight_mode) ff_bodies_prepare();
     alt_chief_prepare();
+    alt_arms_prepare();
     make_glass_header();
     ff_arena_headers();
     coll_set_analytic(1);
@@ -5235,6 +5245,7 @@ static void unload_assets(void) {
     hud_keep = NULL; entries = NULL; textures = NULL; pak = NULL; entry_count = 0; entry_epoch++;
     max_part_vertices = 0;
     alt_chief_owner = NULL; alt_chief_size = 0;   /* the next map asks gallery.pak again */
+    alt_arms_owner = NULL; alt_arms_size = 0; alt_arms_tag = UINT32_MAX;   /* #h2-arms: so do the arms */
     ff_bodies_owner = NULL;   /* ... and so do the bot bodies */
 }
 
@@ -6103,6 +6114,13 @@ static unsigned chief_balanced_pick(int key, float dist2, unsigned base) {
     return chief_high_state[slot].high ? MODEL_TIER_FIDELITY : base;
 }
 static unsigned draw_tier = MODEL_TIER_XTREME;   /* draw_regions: the near tier of the model being drawn: hero_tier, or the cinematic Chief's (model_tier_cinematic) */
+/* #chief-wiring: draw_tier's high bits (alt_body_geom): a permutation's own geometry instead of lod0 / lod1, in its last two bytes as index + 1 (0 none: every other
+ * blob's padding). h2_chief.py Model.blob extra. */
+#define DRAW_TIER_MASK 0x0Fu
+#define DRAW_GEOM_BOT 0x10u    /* near: a FIREFIGHT bot's body (perm byte PERM_BOT_BYTE) */
+#define DRAW_GEOM_LOD2 0x20u   /* far: the extra far geometry (perm byte PERM_LOD2_BYTE) */
+#define PERM_LOD2_BYTE 46u
+#define PERM_BOT_BYTE 47u
 /* The level whose textures stay resident / are preloaded: a gameplay Chief is a seated driver (armor reflection off) or a corpse, so the armor sphere map
  * uploads lazily; a cutscene preloads everything. */
 static unsigned env_resident_level(void) {
@@ -7798,7 +7816,8 @@ typedef struct {
     uint32_t screen_open;       /* #255: of those, the a10 bridge main screen pane (SCREEN_GLASS_OPEN_SHADER): its inside level is SCREEN_GLASS_INSIDE, not SCREEN_FEATHER_FLOOR */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
     uint8_t chief;              /* characters\\cyborg\\cyborg: Performance cutscenes use the far mesh only past 12 wu */
-    uint8_t alt_campaign;       /* the campaign's Halo 2 Chief (SETTINGS > MASTER CHIEF = HALO 2, the gallery.pak ALT row): drawn at MEDIUM at most (CHIEF2_TIER_MAX) */
+    uint8_t alt_campaign;       /* the campaign's Halo 2 Chief (SETTINGS > MASTER CHIEF = HALO 2, the gallery.pak ALT row) */
+    uint8_t alt_body;           /* #chief-wiring: the gallery.pak ALT row in any mode (the campaign, FIREFIGHT / OUTPOST): CHIEF2_TIER_MAX, alt_body_geom */
     uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
     uint8_t euler_ce;           /* cinematics\scenery\planets\*: a cutscene actor of it is oriented by OpenCE's matrix4x3_rotation_from_angles (rotation_ce), not the port's yaw / pitch / roll */
     uint8_t enemy_ship;         /* ENEMY_SHIP_MODELS (Banshee, Ghost, Wraith, c_dropship, Pelican #409): as a gameplay vehicle, seen out to the map's fog distance */
@@ -9398,6 +9417,10 @@ static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base
         *row = (model_row_t){ .file = gallery_pak_file, .offset = alt_chief_off, .size = alt_chief_size, .crc = 0, .tier = MODEL_TIER_PAK_NONE };
         return;
     }
+    if (alt_arms_size && tag == alt_arms_tag && gallery_pak_file && alt_arms_owner == entries) {   /* #h2-arms, rule 2 */
+        *row = (model_row_t){ .file = gallery_pak_file, .offset = alt_arms_off, .size = alt_arms_size, .crc = 0, .tier = MODEL_TIER_PAK_NONE };
+        return;
+    }
     const int ka = arena_pak && !base ? model_tier_pak_find(arena_index, arena_count, tag) : -1;   /* an organic prop of an OUTPOST / FIREFIGHT arena: its near mesh and the <= 100 triangle far mesh */
     if (ka >= 0) {
         const uint32_t *r = arena_index + (uint32_t)ka * MODEL_TIER_PAK_WORDS;
@@ -9771,6 +9794,15 @@ static void sxfar_load_meshes(void) {
 static const model_t *sxfar_mesh(const model_t *m, uint32_t placement, int lod) {
     return lod && m->xfar && m->character && placement_floor_far && placement < placement_capacity && (placement_floor_far[placement] & SXFAR_STATE) ? (const model_t *)m->xfar : m;
 }
+/* #chief-wiring (decision 2026-12-10): the Halo 2 Chief in FIREFIGHT / OUTPOST. A bot draws its own near body (Halo 2's level 3 with its own 6 triangle visor, 732 triangles,
+ * against the player's 819 with the top level's visor and its backing); past the SUPER XFAR line (the same 24 px switch and hold as the other characters') it draws Halo 2's
+ * level 1 (198 triangles). The campaign keeps lod0 / lod1. -> draw_tier flags (DRAW_GEOM_*). Halo: DCE DEPARTURE as F-SUPER-XFAR: OpenCE models.c:1059-1064 picks the level by
+ * the projected pixels against the model's own detail_cutoff_pixels, and its levels end at super low; a level below that, and a separate bot mesh, are ours (SH-4 vertex cost). */
+static unsigned alt_body_geom(const model_t *m, const placement_t *pl, uint32_t placement) {
+    if (!m->alt_body || !firefight_mode) return 0;
+    return (pl->bot ? DRAW_GEOM_BOT : 0u) |
+           (placement_floor_far && placement < placement_capacity && (placement_floor_far[placement] & SXFAR_STATE) ? DRAW_GEOM_LOD2 : 0u);
+}
 /* 1: this character's far draw takes its SUPER XFAR mesh: model_tier_sxfar_hold, in a match mp_xfar_small at MP_XFAR_PIXELS (the same 24 px line, the same band past the edge: in at edge + 2 * hold, out at the edge). */
 static inline int sxfar_wanted(const model_t *m, const placement_t *pl, float focal, float depth, int was) {
     const float radius = m->tier.radius > 0.0f ? m->tier.radius : m->radius;
@@ -10035,6 +10067,7 @@ static int load_model_slot_read(model_t *m, FILE *pakf, const uint32_t *table, u
     const int alt = alt_chief_size && table[slot * 3] == alt_chief_tag && row.file == gallery_pak_file;
     if (load_model(m, &row) == 0) {
         m->alt_campaign = (uint8_t)(alt && !firefight_mode);
+        m->alt_body = (uint8_t)alt;
         return 0;
     }
     if (alt && !firefight_mode) {   /* the campaign's Halo 2 Chief blob did not load (RAM): the Halo 1 Chief's own row, never a failed level (FIREFIGHT / OUTPOST as before) */
@@ -10042,6 +10075,15 @@ static int load_model_slot_read(model_t *m, FILE *pakf, const uint32_t *table, u
         free_model(m);
         memset(m, 0, sizeof(*m));
         alt_chief_size = 0;
+        model_row(pakf, table, slot, 0, &row);
+        if (load_model(m, &row) == 0)
+            return 0;
+    }
+    if (alt_arms_size && table[slot * 3] == alt_arms_tag && row.file == gallery_pak_file) {   /* #h2-arms: the Halo 2 arms did not load (RAM): the Halo CE hands' own row */
+        printf("ARMS H2: the gallery arms did not load: the Halo CE hands\n");
+        free_model(m);
+        memset(m, 0, sizeof(*m));
+        alt_arms_size = 0;
         model_row(pakf, table, slot, 0, &row);
         if (load_model(m, &row) == 0)
             return 0;
@@ -10256,13 +10298,66 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
 /* The first-person pistol and the Chief's hands. The hands are animated by the weapon's graph: anims.pak key
  * ARMS_KEY | the weapon model's tag. */
 #define ARMS_KEY 0x40000000u
+/* #530: this match's spawn loadout (mp_loadout.h mp_kit_table): the Halo 2 arena's own, else the Halo CE kit of the assault rifle and the pistol. */
+#if DCE_MULTIPLAYER
+static mp_kit_t mp_kit(void) {
+    const map_mp_t *mm = map_mp(map_current());
+    return mp_kit_of(mm ? mm->info.id : NULL);
+}
+#endif
 #if WPN_H2_KINDS
 static uint32_t mp_h2_kinds_skipped(void);   /* defined with the netgame items: bit k = weapon kind k is a Halo 2 gun this match cannot give (#530) */
+static uint32_t mp_sound_kinds_skipped(void);   /* #530: bit k = no player can have kind k on this Halo 2 arena: its sounds stay out */
+#endif
+/* #h2-arms: which first-person arms a load draws (tools/assets/h2_arms.py; Halo: DCE DEPARTURE, decided 2026-12-10). Halo 2's arms are cut to about the Halo CE hands'
+ * vertex count and share their 37-node rig, so every gun's hands animation drives them unchanged. The three rules, decided here and nowhere else:
+ *  1. A Halo 2 arena (a match whose map has its own .h2bm open): Halo 2's arms from the host folder's models.pak and bitmaps.pak (h2_arms.add_models / add_bitmaps),
+ *     whatever SETTINGS > MASTER CHIEF says, online and offline. Those paks are inside the match's admission manifest.
+ *  2. Else SETTINGS > MASTER CHIEF = HALO 2 (alt_arms_want): Halo 2's arms from gallery.pak's ROW_ARMS row (h2_arms.gallery_item): the campaign and an offline Halo CE
+ *     match, the modes with a first-person view. Never FIREFIGHT / OUTPOST (third person only). Never an online match: gallery.pak is outside its admission manifest (F-DATA-SCOPE), level_multiplayer_online clears the flag, so an
+ *     online Halo CE map keeps the Halo CE hands. The Halo 2 Chief's body does not follow the switch in a match: main.c sets only the arms' flag for one.
+ *  3. Else the Halo CE hands, exactly as before.
+ * Colour: in a match the arms draw the copy of the local player's colour (h2_arms_colour); the campaign draws the campaign Chief's colours. */
+enum { ARMS_CE, ARMS_ARENA, ARMS_GALLERY };
+static int arms_rule(void) {
+#if DCE_MULTIPLAYER
+    if (mp_mode && h2_pak_file) return ARMS_ARENA;
+#endif
+    return alt_arms_want && !firefight_mode ? ARMS_GALLERY : ARMS_CE;   /* FIREFIGHT / OUTPOST are third person only */
+}
+#if DCE_MULTIPLAYER
+/* The match colour (rules 1 and 2): one copy of the map per colour row, 0..17 the profile colour, 18 / 19 team red / blue (OpenCE game_engine.c:7319-7346: one colour a
+ * player, in every change colour). Rule 1: bitmaps.pak data index = row; rule 2: CC_COPY_DATA_INDEX + row under the row's local id. Checked at each draw, so a colour the
+ * roster changes mid-match reaches the arms; only the drawn copy uploads. */
+#define H2_ARMS_MODEL_TAG 0x00F8FF00u
+#define H2_ARMS_BITMAP_TAG 0x00F9FF00u
+static const model_t *h2_arms;   /* the loaded arms (first hand set; the copies share its tex table), NULL on every other map */
+static int h2_arms_row_on = -1;
+static uint32_t h2_arms_tex = H2_ARMS_BITMAP_TAG, h2_arms_di;   /* the maps' tag and the data index of row 0 */
+static void h2_arms_colour(void) {
+    if (!h2_arms || !mp_live) return;
+    const int row = mp_live->game.v.teams ? 18 + (mp_live->game.p[0].team & 1) : (int)mp_colour_row[0];
+    if (row == h2_arms_row_on) return;
+    const int e = find_entry(h2_arms_tex, (int)h2_arms_di + row);
+    if (e < 0) return;
+    for (unsigned s = 0; s < h2_arms->shaders; s++) h2_arms->tex[s] = e;
+    h2_arms_row_on = row;
+    printf("ARMS H2 fp_h2 row %d tex %lu KB\n", row, (unsigned long)((entries[e].size + 1023u) / 1024u));   /* once a load, and on a colour change */
+}
+#endif
+#if WPN_H2_KINDS
+static void dual_slots_load(unsigned kind, uint32_t antr_tag);   /* #530: below, with the dual wield state */
 #endif
 static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
     uint32_t hands=find_tag(table,mcount,"characters\\cyborg\\fp\\fp");
+    const int arms=arms_rule();   /* #h2-arms */
+#if DCE_MULTIPLAYER
+    h2_arms=NULL;h2_arms_row_on=-1;
+    if(arms==ARMS_ARENA) for(uint32_t k=0;k<mcount;k++) if(table[k*3]==H2_ARMS_MODEL_TAG) { hands=k;break; }
+#endif
+    if(arms==ARMS_GALLERY && alt_arms_size && hands<mcount) alt_arms_tag=table[hands*3];   /* model_row serves this tag from gallery.pak */
 #if WPN_H2_KINDS
-    const uint32_t h2_skipped=mp_h2_kinds_skipped();
+    const uint32_t h2_skipped=mp_sound_kinds_skipped();   /* #530: a Halo 2 arena also leaves out the Halo CE guns no spot places and no spawn carries */
     unsigned h2_loaded=0,h2_left=0;
     char h2_list[48]="";
 #endif
@@ -10270,7 +10365,7 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
     for(unsigned w=0;w<FP_KINDS;w++) {   /* weapons.bin first person model of each weapon kind */
         uint32_t gun=mcount;
 #if WPN_H2_KINDS
-        if(w>=WPN_CE_TYPES && (h2_skipped>>w&1u)) { h2_left++;continue; }   /* a Halo 2 gun no spot of this arena places: no first person model, no graph */
+        if(h2_skipped>>w&1u) { h2_left++;continue; }   /* a gun no spot of this arena places and no spawn carries: no first person model, no graph */
 #endif
         for(uint32_t k=0;k<mcount && weapon_def(w)->fp_model!=WPN_NONE;k++) if(table[k*3]==weapon_def(w)->fp_model) { gun=k;break; }
         if(gun==mcount || model_count+2>model_capacity) {
@@ -10281,6 +10376,7 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
         }
         gun_models[w]=load_slot(pakf,table,gun,table[gun*3]);
 #if WPN_H2_KINDS
+        if(gun_models[w] && gun_models[w]->graph && w>=WPN_CE_TYPES) dual_slots_load(w,gun_models[w]->graph->tag);   /* #530 */
         if(!gun_models[w] && w>=WPN_CE_TYPES) printf("HALO 2 GUN: kind %u first person model not loaded (the row did not load)\n",w);
         else if(w>=WPN_CE_TYPES) { h2_loaded++;snprintf(h2_list+strlen(h2_list),sizeof(h2_list)-strlen(h2_list)," %u",w); }
 #endif
@@ -10298,6 +10394,10 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
         }
     }
     viewmodel=gun_models[0];armsmodel=hand_models[0];
+#if DCE_MULTIPLAYER
+    if(first_hands && hands<mcount && table[hands*3]==H2_ARMS_MODEL_TAG) { h2_arms_tex=H2_ARMS_BITMAP_TAG;h2_arms_di=0;h2_arms=first_hands;h2_arms_colour(); }   /* #h2-arms */
+    else if(first_hands && mp_mode && arms==ARMS_GALLERY && alt_arms_size) { h2_arms_tex=alt_arms_tex;h2_arms_di=CC_COPY_DATA_INDEX;h2_arms=first_hands;h2_arms_colour(); }
+#endif
 #if WPN_H2_KINDS
     if(h2_loaded || h2_left) printf("HALO 2 GUNS: first person models loaded for kinds%s, %u left out (no spot of this arena places them)\n",h2_loaded?h2_list:" none",h2_left);
 #endif
@@ -12242,6 +12342,61 @@ static void vehicles_frame(float dt, float focus[3]) {
     vehicle_runover_frame();                       /* CE fidelity G / V2: a moving vehicle pushes and runs over the bipeds it touches */
 }
 
+#if DCE_MULTIPLAYER
+/* A Halo 2 arena's machines that turn on the spot (Zanzibar's blades, wheel and flywheels, Foundation's fans): spin_<arena>.bin, 'DCSP' | count u32 | count x
+ * { model tag u32, axis u8 (0 x, 1 y, 2 z), direction s8, ticks per turn u16 } (tools/assets/h2_props.py spin: axis, direction and rate are the Halo 2 machine's).
+ * Every placement of such a model turns about that model axis with gameplay.tick, its rest rotation kept. Drawing only: the solids stay in the level collision.
+ * Halo: DCE DEPARTURE (Halo 2 data, no OpenCE counterpart; OpenCE turns a machine through its device position, devices.c, and these have no device here). */
+#define PROP_SPIN_MAX 16
+typedef struct { float base[9]; uint16_t placement, period; uint8_t axis; int8_t dir; uint8_t pad[2]; } prop_spin_t;   /* 48 B */
+static prop_spin_t prop_spin[PROP_SPIN_MAX];
+static unsigned prop_spin_count;
+
+static void prop_spin_load(const char *name) {
+    prop_spin_count = 0;
+    if (!mp_mode || !h2_pak_file) return;
+    char path[128];
+    snprintf(path, sizeof(path), "%s/spin_%s.bin", map_root(), name);
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    uint32_t head[2];
+    uint8_t row[8];
+    if (read_at(f, 0, head, 8) && !memcmp(head, "DCSP", 4) && head[1] <= 64)
+        for (uint32_t k = 0; k < head[1] && read_at(f, 8 + 8 * k, row, 8); k++) {
+            uint32_t tag;
+            uint16_t period;
+            memcpy(&tag, row, 4);
+            memcpy(&period, row + 6, 2);
+            if (row[4] > 2 || !period) continue;
+            for (uint32_t i = 0; i < placement_count && prop_spin_count < PROP_SPIN_MAX; i++)
+                if (models[placements[i].model].tag == tag) {
+                    prop_spin_t *s = &prop_spin[prop_spin_count++];
+                    memcpy(s->base, placements[i].r, sizeof(s->base));
+                    s->placement = (uint16_t)i; s->period = period; s->axis = row[4]; s->dir = (int8_t)row[5];
+                }
+        }
+    fclose(f);
+    printf("PROP SPIN %s: %u placements turn\n", name, prop_spin_count);   /* once per load */
+}
+
+/* r[3 * row + column], the columns the model's axes (euler_ce.h): a turn by t about axis a moves column b to cos t b + sin t c and c to cos t c - sin t b. */
+static void prop_spin_frame(void) {
+    for (unsigned k = 0; k < prop_spin_count; k++) {
+        const prop_spin_t *s = &prop_spin[k];
+        if (s->placement >= placement_count) continue;
+        placement_t *p = &placements[s->placement];
+        const shz_sincos_t sc = shz_sincosf((float)s->dir * (float)(gameplay.tick % s->period) * (6.28318531f / (float)s->period));
+        const int b = (s->axis + 1) % 3, c = (s->axis + 2) % 3;
+        for (int row = 0; row < 3; row++) {
+            const float *m = s->base + 3 * row;
+            p->r[3 * row + s->axis] = m[s->axis];
+            p->r[3 * row + b] = sc.cos * m[b] + sc.sin * m[c];
+            p->r[3 * row + c] = sc.cos * m[c] - sc.sin * m[b];
+        }
+    }
+}
+#endif
+
 /* The vehicles' and their seated riders' placements, rebuilt every frame from the vehicle state (the actors' and bodies' way, sync_actor_models):
  * the vehicle at its pose origin (vehicle_node_pose), then a Chief for every seat the player occupies (rider 1), at the seat marker of the
  * posed vehicle (units.c unit_enter_seat / object_attach_to_marker) in the seat's idle clip. */
@@ -13020,6 +13175,9 @@ static int load_models(const char *name) {
         }
     }
     assign_script_names(placement_count);   /* one named object per row (the static rows: nothing else is in yet) */
+#if DCE_MULTIPLAYER
+    prop_spin_load(name);   /* the static rows only: nothing else is in yet */
+#endif
     placed_resident_count=0;   /* rebuilt below, after the spawns' models (the pool was emptied by unload_models) */
     /* F122 (b14: a30 cutscene_bridge never showed the span): a baked scene's load binds no device, so the bridge row kept device -1 and drew its rest pose (arms retracted, frame 0
      * = the bind pose, host checked) although cinema_devices runs the machines and the scene's device_set_position moves it. The torpedo bridge row (bridge_always) takes the device
@@ -13153,7 +13311,7 @@ static int load_models(const char *name) {
      * redundant disc reads sit at the end of every BSP transition, delaying
      * the next shot while the music is already playing. */
     campaign_body_placeholder_free();   /* the body's hole goes back BEFORE the first person rigs load (F68: our own 1 MiB hole was still held when load_viewmodel ran and starved the rigs; the body, an addition, degrades first) */
-    if (!cinema_mode && !((resident_reload || bsp_switch_keep) && gun_models[0])) load_viewmodel(pakf, table, mcount);   /* a resident reload keeps the first person guns and hands (load_viewmodel always loads new copies) */
+    if (!cinema_mode && !firefight_mode && !((resident_reload || bsp_switch_keep) && gun_models[0])) load_viewmodel(pakf, table, mcount);   /* a resident reload keeps the first person guns and hands (load_viewmodel always loads new copies). FIREFIGHT / OUTPOST: third person only, so no first person guns, hands, graphs or maps (2026-12-10) */
     skull_ball_load();   /* #331: after the hands (a kept load keeps the pair) */
     ram_step_row(RAM_STEP_FP_RIGS);
     if (campaign_mode && !cinema_mode && player_body < 0) player_body_load(pakf, table, mcount);   /* M4: after the first person rigs, which need their slots first */
@@ -17958,7 +18116,11 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
         int16_t geom[2];
         memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
         int16_t g = geom[lod] >= 0 ? geom[lod] : geom[1 - lod];
-        if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, draw_tier, g, m->geoms);   /* OBJECT DETAIL hero tier, or the cinematic Chief's */
+        if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, draw_tier & DRAW_TIER_MASK, g, m->geoms);   /* OBJECT DETAIL hero tier, or the cinematic Chief's */
+        if (draw_tier & (lod ? DRAW_GEOM_LOD2 : DRAW_GEOM_BOT)) {   /* #chief-wiring: alt_body_geom */
+            const unsigned x = m->data[m->off[2] + perm * 48 + (lod ? PERM_LOD2_BYTE : PERM_BOT_BYTE)];
+            if (x && x - 1u < m->geoms) g = (int16_t)(x - 1u);
+        }
         if (g < 0 || g >= m->geoms)
             continue;
         uint16_t first_part, part_count;
@@ -21344,7 +21506,7 @@ static void draw_models(int translucent) {
         const int enemy_xxfar = m->xfar && m->character && placement_floor_far && campaign_mode && !firefight_mode && !pl->vehicle && !pl->seated && placement_enemy(pl) &&
                                 model_tier_sxfar_enemy(dist2, (placement_floor_far[placement_order[k].i] & SXFAR_STATE) != 0, CHAR_FLOOR_HOLD);
         if (enemy_xxfar && mode == IMPOSTOR_DRAW_NEAR) mode = IMPOSTOR_DRAW_FAR;
-        if (m->xfar && m->character && placement_floor_far && !translucent) {   /* SUPER XFAR (#265): past 24 px (or a campaign enemy past 55 wu), a far draw takes the third geometry; the translucent pass reads it */
+        if ((m->xfar || (m->alt_body && firefight_mode)) && m->character && placement_floor_far && !translucent) {   /* SUPER XFAR (#265): past 24 px (or a campaign enemy past 55 wu), a far draw takes the third geometry (the Halo 2 Chief's own: alt_body_geom); the translucent pass reads it */
             uint8_t *const sx = &placement_floor_far[placement_order[k].i];
             const int on = mode == IMPOSTOR_DRAW_FAR && !cinema_mode && !pl->cinema_anim && !pl->movie_star && !pl->vehicle && !pl->seated &&
                            (int)placement_order[k].i != player_foot_placement &&
@@ -21513,6 +21675,7 @@ static void draw_models(int translucent) {
             if (draw_env_base_missing)
                 draw_env_on = 0;   /* the opaque pass drew no mesh of it (the list was full): no base pass for GEQUAL to land on */
             draw_env_level = draw_env_vehicle ? ENV_LEVEL_FULL : env_level_for(env_level, cinema_mode, pl->seated);
+            if (m->alt_body && draw_env_level > ENV_LEVEL_TESS) draw_env_level = ENV_LEVEL_TESS;   /* #chief-wiring: the Halo 2 Chief's visor at most 4x, in every scene */
             if (m->chief && !cinema_mode && !draw_env_vehicle) draw_env_level = ENV_LEVEL_VISOR;   /* FEATURE_GAPS F83 (her directive 2026-10-31, x30's in-level scene still 'very shiny'): the Chief outside a baked cutscene keeps the baked colour map's reflection and the plain visor mesh, no 4x / 16x tessellated reflection; the baked cutscenes (cinema_mode) and the viewer keep the full level */
             env_light_update(m, pl, light);
         }
@@ -21538,8 +21701,10 @@ static void draw_models(int translucent) {
         /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
          * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (2026-10-25: all bots use low models only; the player's own body keeps its tier) */
         const unsigned rider_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);
-        const unsigned drawn_tier = m->alt_campaign && rider_tier > CHIEF2_TIER_MAX ? CHIEF2_TIER_MAX : rider_tier;   /* the campaign's Halo 2 Chief: MEDIUM at most */
-        draw_tier = drawn_tier;
+        const unsigned alt_cap = cinema_mode || cinematic_on ? CHIEF2_CINE_TIER_MAX : CHIEF2_TIER_MAX;   /* #chief-wiring: the Halo 2 Chief, any mode */
+        const unsigned drawn_tier = m->alt_body && rider_tier > alt_cap ? alt_cap : rider_tier;
+        const unsigned drawn_geom = drawn_tier | alt_body_geom(m, pl, placement_order[k].i);   /* the queued detail and fog passes draw the same geometry */
+        draw_tier = drawn_geom;
 #if SERIAL_VERBOSE
         if (!translucent) cine_chief_row(m, pl, drawn_tier, mode, dist2);
         if (!translucent) cine_chief_light_row(m, light);   /* CHIEF LIGHT */
@@ -21614,7 +21779,7 @@ static void draw_models(int translucent) {
                 model_detail_queue_t *q = &model_detail_queue[model_detail_count++];
                 q->placement = placement_order[k].i;
                 q->lod = mode == IMPOSTOR_DRAW_FAR;
-                q->tier = (uint8_t)drawn_tier;
+                q->tier = (uint8_t)drawn_geom;
                 q->skin = 0;
                 q->near_sq = d > 0.0f ? d * d : 0.0f;
             }
@@ -21629,7 +21794,7 @@ static void draw_models(int translucent) {
                 pfog_model_t *q = &pfog_model[pfog_model_count++];
                 q->placement = placement_order[k].i;
                 q->lod = mode == IMPOSTOR_DRAW_FAR;
-                q->tier = (uint8_t)drawn_tier;
+                q->tier = (uint8_t)drawn_geom;
                 q->skin = 0;
                 if (posed) {
                     memcpy(pfog_skin[pfog_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
@@ -22236,6 +22401,39 @@ static float throttle_forward, throttle_left;
 static int airborne;
 
 static float fp_prev_reload;
+#if WPN_H2_KINDS
+/* #530 dual wield: a gun in each hand. Each Halo 2 gun's graph carries the dual wield clips as extra clips and the DCDS row names them per slot (anims.pak, tools/assets/h2_fp_anims.py): the same graph blob
+ * read through a second slot table, so the two guns play the dual set. fp is the right hand's state, fp_left the left's; fp_build_dual poses the left gun mirrored on the left hand and the arms from both. */
+#define DUAL_KEY 0xF0000000u
+static int16_t dual_slots[WPN_H2_KINDS][ANIM_SLOTS];   /* 56 B a Halo 2 kind: DCDS slots */
+static uint16_t dual_have;                              /* bit k: kind WPN_CE_TYPES + k has a DCDS row */
+static anim_set_t dual_set[2];                          /* [0] the right gun's set, [1] the left's */
+static fp_weapon_t fp_left;
+static int fp_dual_ready;                               /* both guns drawn as a pair this frame */
+static int fp_dual_was;
+static float fp_left_prev_reload;
+static int fp_hand_left;                                 /* the left hand's step is running: weapon_effect_position reads the left gun */
+static int fp_left_ev, fp_left_mag_before, fp_left_drew;   /* the left hand's events of this tick (the off-hand block of the frame) */
+static anim_mat_t fp_world_left[ANIM_MAX_NODES], fp_world_arms[ANIM_MAX_NODES], fp_skin_left[ANIM_MAX_NODES];
+
+/* The DCDS row of a Halo 2 kind (read once at the first person load, while anims.pak is open). */
+static void dual_slots_load(unsigned kind, uint32_t antr_tag) {
+    uint32_t size, offset;
+    uint8_t row[8 + ANIM_SLOTS * 2];
+    const unsigned k = kind - WPN_CE_TYPES;
+    if (kind < WPN_CE_TYPES || k >= WPN_H2_KINDS || !anim_entry(DUAL_KEY | antr_tag, &size, &offset) || size != sizeof(row) || !read_at(anim_pak, offset, row, size) || memcmp(row, "DCDS", 4)) return;
+    memcpy(dual_slots[k], row + 8, ANIM_SLOTS * 2);
+    dual_have |= (uint16_t)(1u << k);
+}
+static const anim_set_t *dual_set_for(unsigned kind, int hand) {
+    const model_t *g = kind < FP_KINDS ? gun_models[kind] : NULL;
+    const unsigned k = kind - WPN_CE_TYPES;
+    if (kind < WPN_CE_TYPES || k >= WPN_H2_KINDS || !(dual_have >> k & 1u) || !g || !g->graph || !g->rig) return NULL;
+    dual_set[hand] = g->graph->set;
+    dual_set[hand].slots = dual_slots[k];
+    return &dual_set[hand];
+}
+#endif
 /* #331: a held skull readies the ball (OpenCE weapons\ball\ball, flags 216 "must be readied"): its pair, not the gun's */
 static inline int skull_ball_view(void) { return skull_held && skull_world_ok() && skull_art_model >= 0 && ball_gun && ball_hands; }
 static void viewmodel_init(void) {
@@ -22243,6 +22441,23 @@ static void viewmodel_init(void) {
     fp_ball = (uint8_t)skull_ball_view();
     viewmodel = fp_ball ? ball_gun : gun_models[weapon.kind]; armsmodel = fp_ball ? ball_hands : hand_models[weapon.kind];
     fp_ready = viewmodel && viewmodel->graph && viewmodel->rig;
+#if WPN_H2_KINDS
+    fp_dual_ready = 0;
+    fp_dual_was = weapon_dual_active(&weapon);
+    fp_left_prev_reload = 0.0f;
+    if (fp_ready && !fp_ball && fp_dual_was) {   /* #530: both hands from the dual set; a kind with no DCDS row plays the single graph and draws one gun */
+        const anim_set_t *rs = dual_set_for(weapon.kind, 0), *ls = dual_set_for(weapon.off.kind, 1);
+        if (rs && ls) {
+            fp_init(&fp, rs);
+            fp_init(&fp_left, ls);
+            fp_set_overheated(&fp, weapon.overheated);
+            fp_message(&fp, FP_MSG_READY);
+            fp_message(&fp_left, FP_MSG_READY);
+            fp_dual_ready = 1;
+            return;
+        }
+    }
+#endif
     if (fp_ready) {
         fp_init(&fp, &viewmodel->graph->set);
         if (!fp_ball) fp_set_overheated(&fp, weapon.overheated);
@@ -22253,6 +22468,9 @@ static void viewmodel_init(void) {
 /* fp_prev_reload (above): weapon.reload_t of the last frame; a chained shotgun reload is told from a new one by it */
 static uint8_t fp_shotgun_empty;   /* the shotgun's reload began on an empty magazine: it ends with the pump (exit empty) */
 static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
+#if WPN_H2_KINDS
+    if (weapon_dual_active(&weapon) != fp_dual_was) viewmodel_init();   /* #530: a second gun taken or dropped: the pair or the single gun, with its ready clip */
+#endif
     if (skull_ball_view() != fp_ball) viewmodel_init();   /* #331: taken, dropped, a revert, the model bound on the first frame: the pair or the gun, with its ready clip */
     int reloading = weapon.reload_t > 0.0f;
     if (fp_ready && fp_ball) {   /* #331: the ball's clips only (ready, idle, the moving overlay, melee from the swing); it fires, reloads and overheats nothing (SKULL_NO_FIRE), no gun sound */
@@ -22288,6 +22506,24 @@ static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
         fp_message(&fp, fp_shotgun_empty ? FP_MSG_SHOTGUN_EXIT_EMPTY : FP_MSG_SHOTGUN_EXIT_FULL);
     fp_prev_reload = weapon.reload_t;
     fp_update(&fp, dt, throttle_forward, throttle_left, airborne, yaw, pitch);
+#if WPN_H2_KINDS
+    if (fp_dual_ready) {   /* #530: the left hand's own state: its fire, reload and ready, the same messages as the right's */
+        const int left_reloading = weapon.off.reload_t > 0.0f;
+        if (fp_left_drew) fp_message(&fp_left, FP_MSG_READY);
+        fp_set_overheated(&fp_left, weapon.off.overheated);   /* a battery gun overheats on its own: per hand */
+        if (fp_left_ev & WPN_EV_FIRE) fp_message(&fp_left, FP_MSG_FIRE);
+        if (fp_left_ev & WPN_EV_OVERHEAT) fp_message(&fp_left, FP_MSG_OVERHEATING);
+        if (fp_left_ev & WPN_EV_RELOAD) fp_message(&fp_left, fp_left_mag_before == 0 ? FP_MSG_RELOAD_EMPTY : FP_MSG_RELOAD_FULL);
+        if (!(fp_left_ev & WPN_EV_RELOAD) && left_reloading && fp_left_prev_reload <= 0.0f) fp_message(&fp_left, weapon.off.mag == 0 ? FP_MSG_RELOAD_EMPTY : FP_MSG_RELOAD_FULL);   /* a guest sees the host's reload start */
+        fp_left_prev_reload = weapon.off.reload_t;
+        fp_left_ev = 0; fp_left_drew = 0;
+        fp_update(&fp_left, dt, throttle_forward, throttle_left, airborne, yaw, pitch);
+        anim_mat_t root2;
+        anim_mat_identity(&root2);
+        fp_dual_ready = fp_build_dual(&fp, weapon.mag, &fp_left, weapon.off.mag, &root2, fp_world, fp_world_left, fp_world_arms);
+        return;
+    }
+#endif
     if (fp.state != fp_state_before || (drew && fp.state == FP_STATE_READY)) {   /* first_person_weapons.c :1880: the entered state's animation sound (ready, overheating, overheated exit ...), first person only */
         const uint32_t fp_snd = weapon_fp_state_sound(weapon.kind, fp.state);
         if (fp_snd != WPN_NONE) sfx_play(fp_snd, 200, 128);
@@ -22324,10 +22560,20 @@ static int weapon_effect_position(const char *name, float out[3]) {
     unsigned node;
     anim_mat_t marker, posed;
     int found = 0;
+#if WPN_H2_KINDS
+    const model_t *vm = viewmodel;
+    const anim_mat_t *fw = fp_world;
+    if (fp_hand_left && fp_dual_ready && weapon.kind < FP_KINDS && gun_models[weapon.kind]) { vm = gun_models[weapon.kind]; fw = fp_world_left; }   /* #530: the left gun, built mirrored on the left hand */
+    if (vm && fp_ready && vm->rig &&
+        model_marker(vm, name, 0, &node, &marker) &&
+        vm->rig->map[node] < ANIM_MAX_NODES) {
+        anim_mat_mul(&fw[vm->rig->map[node]], &marker, &posed);
+#else
     if (viewmodel && fp_ready && viewmodel->rig &&
         model_marker(viewmodel, name, 0, &node, &marker) &&
         viewmodel->rig->map[node] < ANIM_MAX_NODES) {
         anim_mat_mul(&fp_world[viewmodel->rig->map[node]], &marker, &posed);
+#endif
         local = shz_vec3_init(posed.elem[9], posed.elem[10], posed.elem[11]);
         found = 1;
     }
@@ -22483,15 +22729,33 @@ static void draw_viewmodel(int translucent) {
         const int arms = armsmodel && armsmodel->rig;
         if (!fp_skin_ready) {
             rig_skin(viewmodel->rig, fp_world, fp_skin_gun);
+#if WPN_H2_KINDS
+            if (fp_dual_ready) rig_skin(gun_models[weapon.off.kind]->rig, fp_world_left, fp_skin_left);   /* #530 */
+            if (arms) rig_skin(armsmodel->rig, fp_dual_ready ? fp_world_arms : fp_world, fp_skin_arms);
+#else
             if (arms) rig_skin(armsmodel->rig, fp_world, fp_skin_arms);
+#endif
             fp_skin_ready = 1;
         }
         if (!skull) {
             viewmodel_env(viewmodel, &pl, light);
             build_ctx(viewmodel, &pl, fp_skin_gun, light);
             draw_regions(viewmodel, 0, translucent, 0);
+#if WPN_H2_KINDS
+            if (fp_dual_ready) {   /* #530: the left gun at the arms' low level (895 / 767 vertices a gun, the gun's own cheaper cut) */
+                model_t *lm = gun_models[weapon.off.kind];
+                viewmodel_env(lm, &pl, light);
+                build_ctx(lm, &pl, fp_skin_left, light);
+                draw_tier = fp_arms_tier;
+                draw_regions(lm, 0, translucent, 0);
+                draw_tier = hero_tier;
+            }
+#endif
         }
         if (arms) {
+#if DCE_MULTIPLAYER
+            h2_arms_colour();   /* #h2-arms: one compare unless the colour changed */
+#endif
             viewmodel_env(armsmodel, &pl, light);
             build_ctx(armsmodel, &pl, fp_skin_arms, light);
             draw_tier = fp_arms_tier;
@@ -29121,6 +29385,10 @@ static void draw_weapon_effects(void) {
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
     f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD; a skull in hand: no ammo (the ball's hud interface is null); 9c_hog_passenger_fire: a seat that can use the weapon shows it and its reticle */
     f.mag = weapon.mag;
+#if WPN_H2_KINDS
+    f.off_active = weapon.off.active; f.off_kind = weapon.off.kind; f.off_mag = weapon.off.mag; f.off_reserve = weapon.off.reserve; f.off_overheated = weapon.off.overheated; f.off_heat = weapon.off.heat; f.off_age = weapon.off.age;   /* #530 */
+    f.off_mag_capacity = weapon.off.active ? weapon_def(weapon.off.kind)->rounds_loaded_maximum : 0;
+#endif
     f.mag_capacity = weapon_mag_capacity(&weapon);
     f.reserve = weapon.reserve;
     f.heat = weapon.heat;
@@ -29153,7 +29421,11 @@ static void draw_weapon_effects(void) {
     if (skull_hand_view()) f.seat_no_crosshair = 1;   /* the skull in hand: no reticle (the ball's hud interface is null) */
     f.grenades_total = campaign_mode ? gameplay.player.grenades + gameplay.player.plasma_grenades : 0;
     f.grenade_hidden = f.weapon_kind < 0 || (player_vehicle >= 0 && !player_seat_fire) || f.reloading ||
-                       (weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES);   /* hud_weapon.c:584 + weapons.c:810: no weapon, the sword, a reload, a driver / gunner seat */
+                       (weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES)
+#if WPN_H2_KINDS
+                       || weapon.off.active   /* #530: no throw with both hands full, its counter gives its place to the left gun's */
+#endif
+                       ;   /* hud_weapon.c:584 + weapons.c:810: no weapon, the sword, a reload, a driver / gunner seat */
     if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;   /* the skull in hand: the grenade count shows, and the campaign skull throws (her design 2026-11-14 over OpenCE's ball flags 216; the Oddball ball keeps the block: MP_CARRYING) */
 #if DCE_MULTIPLAYER
     if (mp_level_ball_hand() >= 0) { f.weapon_kind = -1; f.grenade_hidden = 1; }   /* #214: the ball in hand: its hud interface is null (no ammo, no reticle) and it throws no grenade */
@@ -38412,7 +38684,7 @@ static void player_fall_damage(float impact) {
     } else
 #endif
     if (!campaign_mode || firefight_mode || cinema_mode || cinematic_on || gameplay.player.dead || god_active() || air_time < 0.25f) return;
-    const float damage = fall_damage_amount(impact);
+    const float damage = fall_damage_for_map(impact);
     if (damage <= 0.0f) return;
     skull_held_apply();   /* the skull's share for this landing */
     printf("FALL: landed at %.1f wu/s after %.1f s, damage %.0f\n", (double)impact, (double)air_time, (double)damage);
@@ -40213,6 +40485,9 @@ static void sync_actor_models(void) {
     skull_art_sync();   /* #33: the skull model at its places and where one was dropped */
     boom_skull_update();   /* #473: the boom 0.2 s after a skull grenade */
     sync_vehicle_placements();   /* P-B3: the gameplay vehicles and their seated riders, after the actors and the bodies */
+#if DCE_MULTIPLAYER
+    prop_spin_frame();   /* a Halo 2 arena's turning machines */
+#endif
     sync_cryo_choreography();
     firefight_player_body();   /* FIREFIGHT's third person Chief */
     firefight_bot_bodies();    /* ... and its Chief bots */
@@ -40520,6 +40795,41 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
         }
     }
 }
+#if WPN_H2_KINDS
+/* #530 dual wield: the left hand's step of the frame. The left gun is lent to the ordinary code as a weapon_t (weapon_off_begin), put in the player's place for this step, and handed back: weapon_update, the shot, the
+ * fire sound, the muzzle and the reload sound all run as they do for the right hand, on the left gun's own state. Both hands play the single wield sounds. Zoom is off while two guns are held. */
+static weapon_t off_main_save;
+static void off_hand_step(float dt, int fire_held, int reload_pressed, const float fire_dir[3]) {
+    weapon_t *scratch = weapon_off_begin(&weapon);
+    if (!scratch) return;
+    off_main_save = weapon;
+    weapon = *scratch;
+    fp_hand_left = 1;
+    zoom_level = -1;
+    const int mag_before = weapon.mag;
+    const int ev = weapon_update(&weapon, dt, fire_held, reload_pressed, cam, fire_dir);
+    if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
+        if (weapon_fire_sound(&weapon) != WPN_NONE) sfx_play(weapon_fire_sound(&weapon), 220, 128);
+        float muzzle[3];
+        player_hand_muzzle(muzzle);
+        fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
+        muzzle_light_note(-1, muzzle, weapon.kind);
+        if (campaign_mode) fire_player_shot(fire_dir, NULL, NULL);
+        else if (ev & WPN_EV_HIT) {
+            const wpn_impact *im = &weapon.impacts[(weapon.next_impact + WPN_IMPACTS - 1) % WPN_IMPACTS];
+            fx_impact_ex(&fx_pool, im->pos, im->normal, fx_scorch_on_structure(im->pos, fire_dir));
+        }
+    }
+    if ((ev & WPN_EV_DRY) && weapon_empty_sound(&weapon) != WPN_NONE) sfx_play(weapon_empty_sound(&weapon), 200, 128);
+    if ((ev & WPN_EV_RELOAD) && weapon_reload_sound(&weapon) != WPN_NONE) sfx_play(weapon_reload_sound(&weapon), 200, 128);
+    fp_left_ev |= ev;
+    fp_left_mag_before = mag_before;
+    fp_hand_left = 0;
+    *scratch = weapon;
+    weapon = off_main_save;
+    weapon_off_end(&weapon);
+}
+#endif
 #if DCE_MULTIPLAYER
 /* A remote human's already-fired weapon: retain its real error ramp, selected
  * trigger, zoom and random stream. The actor slot owns damage/projectiles.
@@ -44350,7 +44660,7 @@ resident_fallback:
         if (campaign_mode && !firefight_mode && sfx_use_load(&sfx_use, map_file("sfx/sfxuse.bin")) == 0)
             printf("SFXUSE: skip %lu response and %lu melee hit sounds\n", (unsigned long)sfx_use.response_count, (unsigned long)sfx_use.melee_count);
 #if WPN_H2_KINDS
-        sfx_use.kind_skip |= mp_h2_kinds_skipped();   /* #530: the sounds of a Halo 2 gun no spot of this arena places stay out of the AICA */
+        sfx_use.kind_skip |= mp_sound_kinds_skipped();   /* #530: the sounds of a gun no spot of this arena places and no spawn carries stay out of the AICA */
 #endif
         /* 9c FFVSND (Halo: DCE DEPARTURE, FIREFIGHT only): the engine loops of the run's Warthog and Ghost (vehsound_set_types, firefight_vehicles_load) before every
          * other preload. A run preloads every weapon, projectile, material response and melee sound of its host; on c40 and d40 they fill the AICA budget, and the loops
@@ -44748,7 +45058,16 @@ resident_fallback:
         ff_scheme_now=ctl->scheme;
         int ff_start_tap=0;
         const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame; HOLD B takes B out of cin.pad first */
+#if WPN_H2_KINDS
+        {   /* #530: a gun in each hand: ZOOM (the left trigger, the right mouse button, Z) is the left gun's fire, the grenade that shared its input moves (controls_dual_map) */
+            static controls_map_t dual_scheme_store, dual_overlay_store;
+            const controls_map_t *overlay_map=controls_overlay_map(ctl->scheme,&cin);
+            if(weapon_dual_active(&weapon)) { scheme_map=controls_dual_map(scheme_map,&dual_scheme_store); overlay_map=controls_dual_map(overlay_map,&dual_overlay_store); }
+            PROFILE_JOB(FP_INPUT, controls_eval(scheme_map,overlay_map,&cin,&cstate,dt,&co));
+        }
+#else
         PROFILE_JOB(FP_INPUT, controls_eval(scheme_map,controls_overlay_map(ctl->scheme,&cin),&cin,&cstate,dt,&co));
+#endif
         if(ctl->rod_on) controls_rod_apply(&co,&cin,ctl->rod_level ? ctl->rod_rest : NULL);   /* FISHING ROD (EXP): tilt look, flick melee, reel fire, the melee button's tap a grenade; OFF: #351 as before */
         if(perf_pad_poll(st)) { memset(&co,0,sizeof(co)); cstate.btn_cancel|=(uint16_t)(1u<<PAD_L); }   /* VERBOSE perf overlay chord (hold L + R, X next view, Y freeze): the game gets no input while it is held; the L press was the chord's, so neither its zoom tap nor its grenade hold comes after */
         const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1821) */
@@ -44925,7 +45244,11 @@ resident_fallback:
                     if(fp_ready) fp_message(&fp,FP_MSG_MELEE);   /* the skull in hand too: the weapon's melee clip swings the arms and the skull rides the grip (F-SKULL-HELD-FIX) */
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4366) */
                 }
-                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && !(reload_light_shared && ((co.held>>ACT_RELOAD)&1) && (swap_slot>=0 || skull_offer || skull_held || swap_latched || control_latch)) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw; #516: a REMAP can put the grenade on the HOLD of the action button: then the hold that swaps for a weapon on the ground (or works a switch) is not a throw; #331: the ball (weapon flags 216, bit 6) too: a held skull throws nothing, OpenCE weapon_prevents_grenade_throwing */
+                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() &&
+#if WPN_H2_KINDS
+                   !weapon_dual_active(&weapon) &&   /* #530: Halo 2 has no throw with both hands full */
+#endif
+                    !(reload_light_shared && ((co.held>>ACT_RELOAD)&1) && (swap_slot>=0 || skull_offer || skull_held || swap_latched || control_latch)) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw; #516: a REMAP can put the grenade on the HOLD of the action button: then the hold that swaps for a weapon on the ground (or works a switch) is not a throw; #331: the ball (weapon flags 216, bit 6) too: a held skull throws nothing, OpenCE weapon_prevents_grenade_throwing */
                     /* units.c:4520-4634 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
 #if DCE_MULTIPLAYER
                     mp_fx_note(-1, NET_SNAP_EV_THROW);
@@ -44945,7 +45268,11 @@ resident_fallback:
                     gameplay_throw_grenade(&gameplay,cam,dir);
                 }
                 if(((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)) gameplay_switch_grenade(&gameplay);   /* units.c grenade type switch: the next type the player has; not during a throw (5753-5754) */
-                if((co.pressed>>ACT_ZOOM)&1) {
+                if(((co.pressed>>ACT_ZOOM)&1)
+#if WPN_H2_KINDS
+                   && !weapon_dual_active(&weapon)   /* #530: ZOOM is the left gun's trigger */
+#endif
+                  ) {
 #if DCE_MULTIPLAYER
                     if (mp_mode != 2 || !gthrow_busy(&player_throw))
                     {
@@ -45328,11 +45655,21 @@ after_input:
                 }
             }
             /* players.c:4984-4992: the action press reloads only a unit on foot (parent_object_index NONE); seated it is the exit, the magazine reloads itself when empty */
+#if WPN_H2_KINDS
+            const int rc_all = !mp_level_guest() ? reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt) : 0;
+            const int rc_left = weapon_dual_active(&weapon) && weapon_dual_reload_hand(&weapon);   /* #530: the one reload button asks the emptier hand */
+#endif
             int ev =
 #if DCE_MULTIPLAYER
                 mp_level_guest() ? 0 :
 #endif
+#if WPN_H2_KINDS
+                weapon_update(&weapon, dt, fire_held, rc_all && !rc_left, seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
+            if (!mp_level_guest() && weapon_dual_active(&weapon) && !seated_fire)
+                off_hand_step(dt, ((co.held >> ACT_ZOOM) & 1u) && !gthrow_busy(&player_throw) && !MP_CARRYING() && !SKULL_NO_FIRE(), rc_all && rc_left, fire_dir);
+#else
                 weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt), seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
+#endif
             if (seat_fire_unlimited(firefight_mode, seated_fire)) seat_fire_keep_ammo(&ammo_before, &weapon.mag, &weapon.reserve, &weapon.age);   /* Halo: DCE DEPARTURE (FIREFIGHT, her playtest 2 item 5): a passenger's ammo is unlimited */
             int melee_ev =
 #if DCE_MULTIPLAYER
@@ -45509,6 +45846,11 @@ after_input:
             gameplay_collected_t pickup;
             gameplay_inventory_room_t room;
             for(unsigned k=0;k<WPN_TYPES;k++) {
+#if WPN_H2_KINDS
+                room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=!(hud_trigger && (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED)) ? weapon_room_weapon(&weapon,k) : 0;   /* #530: a second gun of a dual wieldable kind fits the free left hand */
+                room.carried[k]=(uint8_t)weapon_room_carried(&weapon,k);
+                continue;
+#endif
                 room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=weapon_can_autopick(&weapon,k) && !(hud_trigger && (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED)) ? weapon_pickup_room(&weapon,k) : 0;   /* players.c :4309-4312: a held trigger blocks the auto pickup of a must-be-readied weapon */
                 room.carried[k]=(uint8_t)weapon_has(&weapon,k);
             }
@@ -47022,6 +47364,10 @@ void level_set_alt_chief(int unlocks) {
     alt_chief_bits = unlocks;
     alt_chief_want = (unlocks & (int)MENU_UNLOCK_H2_CHIEF) && (unlocks & (int)MENU_FLAG_ALT_CHIEF);
     alt_chief_block = 0;
+    alt_arms_want = alt_chief_want;   /* #h2-arms rule 2: the arms follow the switch (0 clears both: an online match) */
+}
+void level_set_alt_arms(int unlocks) {   /* #h2-arms rule 2 for an offline match: the arms only, the Chief's body stays */
+    alt_arms_want = (unlocks & (int)MENU_UNLOCK_H2_CHIEF) && (unlocks & (int)MENU_FLAG_ALT_CHIEF);
 }
 /* OUTPOST (Halo: DCE DEPARTURE): the player's earned armour for the next FIREFIGHT load. active 0: the campaign's rules (the Chief and SETTINGS > MASTER CHIEF). shown_tier: oa_shown_tier of the
  * EARNED total; tag: the four characters (a volunteer's head); swatch 0..7: the armour colour (ob_player_swatch), -1 none; a Mark VI and a marine have no swatch. */
@@ -47890,7 +48236,8 @@ _Static_assert(sizeof(gallery_var_t) == 48, "gallery.pak colour variant");
 #define GALLERY_ROW_DETAIL 16u      /* the model holds a MEDIUM and a HIGH geometry (DCMD tier table): the DETAIL row (the Halo 2 Chief) */
 #define GALLERY_ROW_ALT 32u         /* hidden: the campaign Chief's alternate model (SETTINGS > MASTER CHIEF, alt_chief_prepare) */
 #define GALLERY_ROW_BODY 64u        /* hidden: a FIREFIGHT bot body (tools/assets/outpost_bodies.py; ff_bodies_prepare) */
-#define GALLERY_ROW_BAKED 128u      /* the real campaign Chief, built from the map's own blob and baked maps (build_gallery.py ROW_BAKED): the viewer draws him as a baked scene (gallery_baked_entry) */
+#define GALLERY_ROW_ARMS 256u       /* hidden: the Halo 2 first-person arms (build_gallery.py ROW_ARMS; #h2-arms rule 2, alt_arms_prepare) */
+#define GALLERY_ROW_BAKED 128u     /* the real campaign Chief, built from the map's own blob and baked maps (build_gallery.py ROW_BAKED): the viewer draws him as a baked scene (gallery_baked_entry) */
 static int gallery_has_bump;
 static int gallery_has_detail;
 static int gallery_detail = GALLERY_DETAIL_DEFAULT;   /* MODEL > DETAIL: GALLERY_DETAIL_MEDIUM (default) or HIGH; the default again on every load */
@@ -47982,14 +48329,19 @@ static void alt_chief_prepare(void) {
         printf("MASTER CHIEF: its maps did not read: the Halo 1 Chief\n");
         return;
     }
-    uint32_t kept = n;
-    if (!firefight_mode) {   /* the campaign (2026-10-25): no 512 px map (the hero512 twin, 89,430 B VQ: VRAM in cutscenes and its RAM copy), no OUTPOST swatch copies */
-        kept = 0;
-        for (uint32_t i = 0; i < n; i++) {
-            const uint8_t di = entries[entry_count + i].data_index;
-            if (di == HERO512_DATA_INDEX || (di >= 0xC0u && di <= 0xEFu)) continue;
-            entries[entry_count + kept++] = entries[entry_count + i];
-        }
+    /* The campaign: no hero512 twin, no OUTPOST swatch copies; #chief-wiring (decision 2026-12-10): its 512 px base map (ALT_CAMPAIGN_DATA_INDEX) takes the 256 one's
+     * place (data index 0). FIREFIGHT / OUTPOST: the 256 one and the copies, never the 512 one. */
+    uint32_t kept = 0, big_tag = UINT32_MAX;
+    for (uint32_t i = 0; i < n && !firefight_mode; i++)
+        if (entries[entry_count + i].data_index == ALT_CAMPAIGN_DATA_INDEX) big_tag = entries[entry_count + i].tag;
+    for (uint32_t i = 0; i < n; i++) {
+        pak_texture *e = &entries[entry_count + i];
+        const uint8_t di = e->data_index;
+        if (di == ALT_CAMPAIGN_DATA_INDEX) {
+            if (firefight_mode) continue;
+            e->data_index = 0;
+        } else if (!firefight_mode && (di == HERO512_DATA_INDEX || (di >= 0xC0u && di <= 0xEFu) || (di == 0 && e->tag == big_tag))) continue;
+        entries[entry_count + kept++] = *e;
     }
     memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
     for (uint32_t i = 0; i < kept; i++) entries[entry_count + i].pad[1] = GALLERY_PAK_MARK;
@@ -47998,6 +48350,44 @@ static void alt_chief_prepare(void) {
     alt_chief_off = row->model_off;
     alt_chief_size = row->model_size;
     printf("MASTER CHIEF: Halo 2 (%lu KB model, %lu of %lu maps)\n", (unsigned long)(alt_chief_size / 1024), (unsigned long)kept, (unsigned long)n);
+}
+
+/* #h2-arms rule 2 (arms_rule): once the map's texture entries exist, finds gallery.pak's ROW_ARMS row and appends its maps (GALLERY_PAK_MARK). A match keeps the 20 colour
+ * copies (h2_arms_colour picks one); the campaign keeps only the campaign colours (data index 0). Only the drawn map uploads. No row, a short read
+ * or no file: the Halo CE hands, logged. Not in the viewer. */
+static void alt_arms_prepare(void) {
+    if (arms_rule() != ARMS_GALLERY || gallery_on || !entries || alt_arms_owner == entries) return;
+    alt_arms_owner = entries;   /* asked once per entries array, found or not */
+    alt_arms_size = 0;
+    if (!gallery_pak_file || !gallery_rows) gallery_pak_open();
+    const gallery_row_t *row = NULL;
+    for (uint32_t i = 0; i < gallery_row_count && !row; i++)
+        if (gallery_rows[i].flags & GALLERY_ROW_ARMS) row = &gallery_rows[i];
+    if (!row || !row->model_size || !row->tex_count || row->tex_count > 32) { printf("ARMS H2: no arms row in gallery.pak: the Halo CE hands\n"); return; }
+    const uint32_t n = row->tex_count;
+    pak_texture *grown = realloc(entries, (entry_count + n + 1) * sizeof(pak_texture));
+    if (grown) entries = grown;
+    gpu_texture *tex = grown ? realloc(textures, (entry_count + n + 1) * sizeof(gpu_texture)) : NULL;
+    if (tex) textures = tex;
+    alt_arms_owner = entries;   /* realloc may have moved it */
+    if (!grown || !tex || !read_at(gallery_pak_file, row->tex_off, entries + entry_count, n * sizeof(pak_texture))) {
+        printf("ARMS H2: its maps did not read: the Halo CE hands\n");
+        return;
+    }
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const pak_texture e = entries[entry_count + i];
+        if (!mp_mode && e.data_index) continue;   /* outside a match: the campaign colours only */
+        entries[entry_count + kept++] = e;
+    }
+    memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
+    for (uint32_t i = 0; i < kept; i++) entries[entry_count + i].pad[1] = GALLERY_PAK_MARK;
+    alt_arms_tex = kept ? entries[entry_count].tag : UINT32_MAX;
+    entry_count += kept;
+    entry_epoch++;   /* find_entry's cache describes the old array */
+    alt_arms_off = row->model_off;
+    alt_arms_size = row->model_size;
+    printf("ARMS H2 gallery: %lu KB model, %lu of %lu maps\n", (unsigned long)(alt_arms_size / 1024), (unsigned long)kept, (unsigned long)n);
 }
 
 /* FIREFIGHT: the bot slots' body rows (the match's bots only: ff_match_bots). Their maps go after the map's entries as the alternate Chief's do
@@ -51454,6 +51844,24 @@ static uint32_t mp_h2_kinds_skipped(void) {
     for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++) all |= 1u << k;
     return all & ~reach;
 }
+/* #530: the kinds whose sounds a Halo 2 arena (a map in another map's folder) leaves out: every kind, CE or Halo 2, that no netgame path of the arena gives (a gun or its
+ * ammo) and the spawn loadout does not carry (mp_loadout.h mp_kit_table). A dead player drops only what it carries, so the drops are covered.
+ * A Halo CE map keeps every CE kind of its host data, as before. Grenades, pickups, the projectiles' detonation sounds and the vehicle guns load outside the kind
+ * loops. The weapon set option is stored only today; when it places other guns, their kinds must be added here. tools/assets/sfx_areas.py plans the same. */
+static uint32_t mp_sound_kinds_skipped(void) {
+    const map_mp_t *mm = map_mp(map_current());
+    const mp_run_t *r = mp_run;
+    if (!r || !mm || !strcmp(mm->folder, mm->info.id)) return mp_h2_kinds_skipped();
+    const mp_kit_t start = mp_kit();
+    uint32_t reach = 1u << start.primary | (start.secondary < WPN_TYPES ? 1u << start.secondary : 0u);
+    for (unsigned i = 0; i < MP_ITEM_PATHS && i < (unsigned)r->ng.h->paths; i++) {
+        const wpn_item_t *it = mp_item_of_object(r->item_tag[i]);
+        if (it && (it->kind == WPN_ITEM_WEAPON || it->kind == WPN_ITEM_AMMO) && it->weapon_kind < WPN_TYPES) reach |= 1u << it->weapon_kind;
+    }
+    uint32_t all = 0;
+    for (unsigned k = 0; k < WPN_TYPES; k++) all |= 1u << k;
+    return all & ~reach;
+}
 #endif
 /* An mpgame path's model tag (its object's weapons.bin item), WPN_NONE. */
 static uint32_t mp_item_model(const mp_run_t *r, int path) {
@@ -52050,7 +52458,8 @@ static int mp_level_throw_begin(gthrow_t *t, unsigned kind) {
  * must exist; every other available throwable weapon needs its class clip.
  * Temporary throw state checks the same timing path, with no gameplay effect. */
 static int mp_level_online_assets(void) {
-    if (weapon_def(WPN_RIFLE)->tag == WPN_NONE || weapon_def(WPN_PISTOL)->tag == WPN_NONE) {
+    const mp_kit_t start = mp_kit();
+    if (weapon_def(start.primary)->tag == WPN_NONE || (start.secondary < WPN_TYPES && weapon_def(start.secondary)->tag == WPN_NONE)) {
         snprintf(campaign_error, sizeof campaign_error, "MULTIPLAYER: starting weapon data missing");
         return 0;
     }
@@ -52063,13 +52472,48 @@ static int mp_level_online_assets(void) {
     return 1;
 }
 
+#if WPN_H2_KINDS
+/* #530 a Halo 2 arena falls by the Halo 2 globals (fall_damage.h): the landing damage of the player and of a remote player, and the speed past which a bot dies. One row when it changes. */
+static void mp_level_fall(int arena) {
+    static int was = -1;
+    fall_h2_arena = arena;
+    amove_set_fall_limit(arena ? FALL_H2_KILL_SPEED / 30.0f : AMOVE_MAX_FALL_VELOCITY);
+    if (arena != was) printf("FALL RULES: %s, harmful %.2f .. %.2f wu/s, death above %.2f wu/s\n", arena ? "Halo 2" : "Halo CE",
+        (double)(arena ? FALL_H2_MIN_SPEED : FALL_MIN_SPEED), (double)(arena ? FALL_H2_MAX_SPEED : FALL_MAX_SPEED), (double)(arena ? FALL_H2_KILL_SPEED : AMOVE_MAX_FALL_VELOCITY * 30.0f));
+    was = arena;
+}
+#endif
+/* #530 the player values of a Halo 2 arena (a map in another map's folder): the Spartan's body 45 and shield 70, the shield's recharge and wait (weapons.bin trailer, weapon_h2_vitals).
+ * Returns the row on an arena, else NULL; a Halo CE map (and so the host map of an arena) clears them, so it keeps the cyborg's own body record. */
+static const wpn_h2_vitals_t *mp_level_vitals(void) {
+#if WPN_H2_KINDS
+    const map_mp_t *mm = map_mp(map_current());
+    const wpn_h2_vitals_t *v = weapon_h2_vitals();
+    if (mm && strcmp(mm->folder, mm->info.id) && v && v->max_shield > 0.0f && v->max_body > 0.0f) {
+        gameplay_set_player_max(&gameplay, v->max_body, v->max_shield);
+        gameplay_set_arena_vitals(v->shield_recharge_per_tick, v->shield_stun_seconds, v->body_recharge_per_tick, v->body_stun_seconds);
+        weapon_h2_arena_damage(1);   /* the Halo 2 grenade blasts */
+        mp_level_fall(1);
+        return v;
+    }
+    gameplay_set_player_max(&gameplay, -1.0f, -1.0f);
+    gameplay_set_arena_vitals(0.0f, 0.0f, 0.0f, 0.0f);
+    weapon_h2_arena_damage(0);
+    mp_level_fall(0);
+#endif
+    return NULL;
+}
+
 /* The human's spawn loadout (players.c player_spawn + the variant's starting equipment: game_variant_options_default, game/game_engine.c:4264-4265, primary the
  * assault rifle, secondary the pistol; the frag grenades the globals' 2 under game_engine_postspawn_player_update's cap, mp_spawn_grenade_max, HYPOTHESIS the 2). */
 static void mp_level_human_loadout(void) {
-    mp_loadout_give(&weapon, WPN_RIFLE, WPN_PISTOL);   /* both owned, the rifle in hand, a new weapon's rounds (src/mp_loadout.h: b3 note 15, the rifle's slot was never owned) */
+    const mp_kit_t start = mp_kit();
+    mp_level_vitals();
+    mp_loadout_give(&weapon, start.primary, start.secondary);   /* #530: mp_loadout.h's table; the Halo CE kit owns both, the rifle in hand, a new weapon's rounds (src/mp_loadout.h: b3 note 15, the rifle's slot was never owned); a Halo 2 arena's one gun */
     if (mp_mode == 2 && mp_run) {
         memset(mp_run->online.local_slots, WPN_TYPES, sizeof mp_run->online.local_slots);
-        mp_run->online.local_slots[0] = WPN_RIFLE; mp_run->online.local_slots[1] = WPN_PISTOL;
+        mp_run->online.local_slots[0] = start.primary;
+        if (start.secondary < WPN_TYPES && start.secondary != start.primary) mp_run->online.local_slots[1] = start.secondary;
         mp_run->online.dead_killer[0] = NET_SNAP_NO_PLAYER; mp_run->online.dead_flags[0] = 0; mp_run->online.dead_voc[0] = 0;
     }
     gameplay.player.grenades = (uint8_t)mp_spawn_grenade_max(mp_live ? mp_live->game.count : 1u, 2);
@@ -52107,6 +52551,20 @@ static void mp_level_guest_own_shot(void) {
     printf("GUEST own shot kind=%u mag=%d heat=%.3f veh=%d\n", weapon.kind, weapon.mag, (double)weapon.heat, player_vehicle);
 #endif
 }
+#if WPN_H2_KINDS
+/* #530: the guest's left gun shot, shown as the right one (the gun put in the player's place for the call; the left muzzle). */
+static void mp_level_guest_off_shot(void) {
+    weapon_t *left = weapon_off_begin(&weapon);
+    if (!left) return;
+    off_main_save = weapon;
+    weapon = *left;
+    fp_hand_left = 1;
+    mp_level_guest_own_shot();
+    fp_left_ev |= WPN_EV_FIRE;
+    fp_hand_left = 0;
+    weapon = off_main_save;
+}
+#endif
 /* game_engine.c:5512-5551 game_engine_weapon_fired, one shot of the human's weapon (weapons.c:2812-2822): the radar's firing tick (motion_sensor.c:1018) and the camo ding of the weapon in hand. */
 static void mp_level_human_fired(void) {
     mp_human_fired = (int32_t)gameplay.tick;
@@ -52160,6 +52618,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     gameplay_actor_t *a = &gameplay.actors[slot];
     a->faction = (uint8_t)mp_faction_of(p);
     gameplay_set_actor_variant(&gameplay, slot, 0);   /* again with the match faction (the variant rows read it) */
+    { const wpn_h2_vitals_t *v = mp_level_vitals(); if (v) { a->max_body = a->health = v->max_body; a->max_shield = a->shield = v->max_shield; } }   /* #530: a Halo 2 arena's bot is the Spartan: 45 / 70 */
     if (!r->row_checked) {   /* one row a match (Senior note 4): a weapons.bin without the bots' row must not pass silently */
         r->row_checked = 1;
         if (mp_bot_row_linked(wpn_variant_at(0), a->vlink)) printf("MP bot variant linked: body %.0f / %.0f\n", (double)a->max_body, (double)a->max_shield);
@@ -52169,7 +52628,8 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     a->health = a->max_body; a->shield = a->max_shield;
     a->ai_flags |= GP_AI_BRAINDEAD; a->goal_valid = 0;
     a->target = -2; a->last_seen = 0.0f;
-    a->weapon = mp_body_weapon(WPN_RIFLE, WPN_TYPES, weapon_def(WPN_RIFLE) && weapon_def(WPN_RIFLE)->tag != WPN_NONE);   /* F15.h: its gun in hand, its class's clips (mp_body.h); mp_level_bot_act follows a swap */
+    const mp_kit_t start = mp_kit();
+    a->weapon = mp_body_weapon(start.primary, WPN_TYPES, weapon_def(start.primary) && weapon_def(start.primary)->tag != WPN_NONE);   /* F15.h: its gun in hand, its class's clips (mp_body.h); mp_level_bot_act follows a swap */
     a->grenades = 0;   /* the campaign actor's own count stays 0: gameplay.c grenade_update never runs for the braindead bot; its frags are r->gren */
     r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);   /* as the human (mp_level_human_loadout) */
     memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
@@ -52177,11 +52637,11 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0; r->bot_camo_cause[p - 1] = 0;   /* a new unit: no camouflage (units.c unit_new) */ gameplay.over_charging[slot] = 0;   /* #68: the new body's own slot (bot_slot(p) is the old body before mp_match_bind, Parity) */
     mp_match_bind(&r->match, p, slot);
     r->blow[p] = GP_TARGET_NONE;
-    {   /* F-MP-BOT-AMMO: the human's loadout, the rifle in hand and the pistol holstered (mp_loadout.h: a new weapon's loaded / reserve rounds); the rifle keeps its old give */
-        unsigned loaded, reserve;
-        mp_loadout_rounds(WPN_PISTOL, &loaded, &reserve);
-        const int pistol = mp_inv_usable(WPN_PISTOL, r->guns, WPN_TYPES);
-        mp_inv_arm(&r->inv[p - 1], &r->trig[p - 1], WPN_RIFLE, r->guns[WPN_RIFLE].magazine, r->gun_reserve, pistol ? WPN_PISTOL : MP_INV_NONE, (int)loaded, (int)reserve);
+    {   /* F-MP-BOT-AMMO: the human's loadout, the first gun in hand and the second holstered, when the arena gives one (mp_loadout.h: a new weapon's loaded / reserve rounds); the first keeps its old give */
+        unsigned loaded = 0, reserve = 0;
+        const int second = start.secondary < WPN_TYPES && mp_inv_usable(start.secondary, r->guns, WPN_TYPES);   /* #530: mp_loadout.h's table */
+        if (second) mp_loadout_rounds(start.secondary, &loaded, &reserve);
+        mp_inv_arm(&r->inv[p - 1], &r->trig[p - 1], start.primary, r->guns[start.primary].magazine, r->gun_reserve, second ? start.secondary : MP_INV_NONE, (int)loaded, (int)reserve);
     }
     r->pitch[p - 1] = 0.0f;
     if (mp_mode == 2) {
@@ -52192,8 +52652,8 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
         if (host) mp_authority_spawn(&r->online.authority, (unsigned)p);
         if (o) {
             mp_motion_reset(&o->motion);
-            if (!weapon_defs_loaded() || mp_weapon_spawn(&o->arms, WPN_RIFLE, WPN_PISTOL,
-                    r->rng ^ (uint32_t)r->match.game.tick ^ 0x9e3779b9u ^ (uint32_t)p * 40503u) != 2) {
+            if (!weapon_defs_loaded() || mp_weapon_spawn(&o->arms, start.primary, start.secondary,
+                    r->rng ^ (uint32_t)r->match.game.tick ^ 0x9e3779b9u ^ (uint32_t)p * 40503u) != mp_kit_count(&start)) {
                 snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote loadout unavailable"); mp_leave = 1; return -1;
             }
             a->weapon = (uint8_t)o->arms.weapon.kind;
@@ -52258,7 +52718,7 @@ static void mp_level_sounds_load(void) {
      * the bake's plan keeps CTF the heaviest set). The time calls are King's and Oddball's only (king.c :549-570, oddball.c :453-476): 2 / 3 free for all; a team game calls
      * 4-7 (not baked: tools/assets/sfx_areas.py MP_MODE_SOUNDS), so team King no longer holds 2 / 3 */
     static const uint8_t set_king[] = { 36, 40, 39, 30, 42, 1, 2, 3 }, set_king_team[] = { 32, 40, 39, 30, 42, 1 };
-    static const uint8_t set_ctf[] = { 22, 11, 8, 13, 10, 12, 9, 1, 28 };
+    static const uint8_t set_ctf[] = { 22, 11, 8, 13, 10, 12, 9, 1, 28 }, set_ctf_single[] = { 22, 11, 8, 13, 10, 12, 9, 1, 28, 37, 38 };   /* #542: + blue / red team ctf (the swap) */
     static const uint8_t set_oddball[] = { 19, 0, 42, 1, 30, 2, 3 }, set_oddball_team[] = { 33, 19, 0, 42, 1, 30 };
     static const uint8_t set_race[] = { 20, 26, 42, 1 }, set_race_team[] = { 34, 20, 26, 42, 1 };
     static const uint8_t set_slayer[] = { 14, 15, 16, 17, 18, 21, 1 }, set_slayer_team[] = { 14, 15, 16, 17, 18, 35, 1 };   /* the kill streaks, the type's name, game over (announcer table, Junior 391086) */
@@ -52267,7 +52727,7 @@ static void mp_level_sounds_load(void) {
     const int teams = r->match.game.v.teams;
     switch (r->match.game.v.mode) {
     case MP_MODE_KING: set = teams ? set_king_team : set_king; set_n = teams ? sizeof(set_king_team) : sizeof(set_king); break;
-    case MP_MODE_CTF: set = set_ctf; set_n = sizeof(set_ctf); break;
+    case MP_MODE_CTF: set = r->match.game.v.ctf_single_flag ? set_ctf_single : set_ctf; set_n = r->match.game.v.ctf_single_flag ? sizeof(set_ctf_single) : sizeof(set_ctf); break;
     case MP_MODE_ODDBALL: set = teams ? set_oddball_team : set_oddball; set_n = teams ? sizeof(set_oddball_team) : sizeof(set_oddball); break;
     case MP_MODE_RACE: set = teams ? set_race_team : set_race; set_n = teams ? sizeof(set_race_team) : sizeof(set_race); break;
     case MP_MODE_SLAYER: set = teams ? set_slayer_team : set_slayer; set_n = teams ? sizeof(set_slayer_team) : sizeof(set_slayer); break;
@@ -52933,7 +53393,13 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
         }
         if (local_new || !r->online.guest_valid) { yaw = local->yaw; pitch = local->pitch; }
         const unsigned shot_kind = weapon.kind; const int shot_mag = weapon.mag; const float shot_heat = weapon.heat;
+#if WPN_H2_KINDS
+        const int off_was = weapon.off.active; const unsigned off_kind = weapon.off.kind; const int off_mag = weapon.off.mag; const float off_heat = weapon.off.heat;
+#endif
         if (mp_guest_inventory(&weapon, r->online.local_slots, la, local->weapon)) viewmodel_init();
+#if WPN_H2_KINDS
+        if (mp_guest_off_shot(&weapon, off_was, off_kind, off_mag, off_heat, new_life)) mp_level_guest_off_shot();
+#endif
         if (mp_guest_own_shot(&weapon, shot_kind, shot_mag, shot_heat, r->online.guest_selected, (int8_t)local->weapon, new_life)) mp_level_guest_own_shot();
         r->online.guest_selected = (int8_t)local->weapon;
         campaign_armed = local->weapon != NET_INPUT_NONE;
@@ -53868,6 +54334,12 @@ static void mp_level_remote_pickup(mp_run_t *r, mp_remote_t *o, int p, const net
     weapon_t *w = &o->arms.weapon;
     gameplay_inventory_room_t room;
     for (unsigned k = 0; k < WPN_TYPES; ++k) {
+#if WPN_H2_KINDS
+        room.ammo[k] = weapon_ammo_room(w, k);
+        room.weapon[k] = !((action->flags & (NET_INPUT_FIRE | NET_INPUT_SECONDARY)) && (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED)) ? weapon_room_weapon(w, k) : 0;   /* #530 */
+        room.carried[k] = (uint8_t)weapon_room_carried(w, k);
+        continue;
+#endif
         room.ammo[k] = weapon_ammo_room(w, k);
         room.weapon[k] = weapon_can_autopick(w, k) && !((action->flags & (NET_INPUT_FIRE | NET_INPUT_SECONDARY)) &&
             (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED)) ? weapon_pickup_room(w, k) : 0;
@@ -53916,6 +54388,9 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
     if (!gthrow_busy(throwing) && action->grenade >= 0 && action->grenade < GP_GRENADE_TYPES &&
             (action->grenade ? inventory->plasma : r->gren[p - 1])) inventory->grenade_type = (uint8_t)action->grenade;
     if ((pressed & NET_INPUT_GRENADE) && (r->gren[p - 1] || inventory->plasma) && !weapon_melee_busy(w) &&
+#if WPN_H2_KINDS
+            !weapon_dual_active(w) &&   /* #530: no throw with both hands full */
+#endif
             w->reload_t <= 0.0f && !(weapon_def(w->kind)->flags & WPN_FLAG_PREVENTS_GRENADES) &&
             mp_level_throw_begin(throwing, w->kind)) {
         if (!(inventory->grenade_type ? inventory->plasma : r->gren[p - 1])) inventory->grenade_type ^= 1u;
@@ -53939,6 +54414,18 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
         if (mp_fire_human_weapon(w, o->arms.zoom >= 0, eye, dir, slot) > 0 && (mp_camo_fired(&r->bot_camo[p - 1], &r->bot_camo_cause[p - 1], mp_camo_decrease(w->kind < WPN_TYPES ? r->camo_ding[w->kind] : 0.0f, weapon_def(w->kind) ? weapon_def(w->kind)->flags : 0u)), 1))
             o->fired = (int32_t)gameplay.tick;
     }
+#if WPN_H2_KINDS
+    if (ev & MP_WEAPON_LEFT_FIRE) {   /* #530: the left gun's shot, the same call on the gun lent as a weapon_t */
+        weapon_t *left = weapon_off_begin(w);
+        if (left) {
+            if (mp_fire_human_weapon(left, 0, eye, dir, slot) > 0) {
+                mp_camo_fired(&r->bot_camo[p - 1], &r->bot_camo_cause[p - 1], mp_camo_decrease(left->kind < WPN_TYPES ? r->camo_ding[left->kind] : 0.0f, weapon_def(left->kind) ? weapon_def(left->kind)->flags : 0u));
+                o->fired = (int32_t)gameplay.tick;
+            }
+            weapon_off_end(w);
+        }
+    }
+#endif
     const wpn_melee_t *melee = weapon_melee(w->kind);
     if ((ev & MP_WEAPON_MELEE_SOUND) && melee->anim_sound != WPN_NONE) world_sound(a->pos, melee->anim_sound, 200);
     if (ev & MP_WEAPON_MELEE_HIT) {
@@ -55185,6 +55672,11 @@ static void mp_native_set_team(mp_run_t *r,unsigned slot,unsigned team) {
 static int mp_native_flag_unit(const opence_world_object_t *b) {
     return b->kind==OPENCE_WORLD_WEAPON && b->local_unit>=MP_NATIVE_FLAG_UNIT && b->local_unit<MP_NATIVE_FLAG_UNIT+2u;
 }
+/* #542: a bound flag's team slot now: the slot that holds its object (the single flag game moves it, mp_native_flag_move), else the team it was bound with */
+static unsigned mp_native_flag_slot(const mp_run_t *r,const opence_world_object_t *b) {
+    for (unsigned t=0;t<2;t++) if (r->native->flag_id[t]==b->native_id) return t;
+    return (unsigned)(b->local_unit-MP_NATIVE_FLAG_UNIT);
+}
 /* an absolute player number (255 NONE): its game slot, -1 none */
 static int mp_native_ctf_player(const mp_run_t *r,unsigned player) {
     const int s=player>=128u?-1:mp_native_slot(r,player);
@@ -55212,6 +55704,13 @@ static int mp_native_flag_bind(mp_run_t *r,const opence_object_change_t *c,uint1
     mp_native_flag_at(r,t,c->position,c->flags&1);
     *local=(uint16_t)(MP_NATIVE_FLAG_UNIT+t); return 1;
 }
+/* #542 single flag: the host swapped the one flag's team (game_engine_ctf.c:745-761): its object, carried bit, holder and position move to the new team's slot */
+static void mp_native_flag_move(mp_run_t *r,unsigned from,unsigned to) {
+    r->native->flag_id[to]=r->native->flag_id[from]; r->native->flag_carried[to]=r->native->flag_carried[from]; r->native->flag_holder[to]=r->native->flag_holder[from];
+    memcpy(r->mode_st.ctf.pos[to],r->mode_st.ctf.pos[from],12);
+    r->native->flag_id[from]=-1; r->native->flag_carried[from]=0; r->native->flag_holder[from]=255u;
+    mp_native_ctf_carriers(r);
+}
 /* The game variant from the host's rules (universal_variant at map_rules+156, game_engine.h): CTF, the host's score to win and flag rules */
 static void mp_native_ctf_variant(mp_run_t *r) {
     if (!r->native->lobby) return;
@@ -55219,6 +55718,7 @@ static void mp_native_ctf_variant(mp_run_t *r) {
     mp_variant_ctf(&r->match.game.v,MP_CTF_CTF);
     r->match.game.v.score_to_win=(int32_t)((uint32_t)u[40]|(uint32_t)u[41]<<8|(uint32_t)u[42]<<16|(uint32_t)u[43]<<24);
     r->match.game.v.ctf_must_reset=u[54]; r->match.game.v.ctf_at_home=u[55];
+    r->match.game.v.ctf_single_flag=(uint16_t)((uint32_t)u[56]|(uint32_t)u[57]<<8);   /* #542: admitted up to 65535 ticks (opence_content host_owned_values_fit) */
     r->type=MP_TYPE_CTF;
     r->native->flag_id[0]=r->native->flag_id[1]=-1;
     r->native->flag_carried[0]=r->native->flag_carried[1]=r->native->ctf_seen=r->native->flag_said=0;
@@ -55250,7 +55750,7 @@ static void mp_native_ctf_frame(mp_run_t *r) {
         }
     }
     if (r->match.game.over) mp_level_sound(r,MP_SOUND_GAME_OVER);   /* game_engine_end_game, once (mp_level_sound) */
-    if (r->native->ctf_seen && !r->native->flag_said && (r->native->flag_id[0]==-1 || r->native->flag_id[1]==-1)) {
+    if (r->native->ctf_seen && !r->native->flag_said && !r->match.game.v.ctf_single_flag && (r->native->flag_id[0]==-1 || r->native->flag_id[1]==-1)) {   /* single flag: one flag */
         r->native->flag_said=1;
         printf("XPCTF flag not bound: red %ld blue %ld (state red %ld blue %ld)\n",(long)r->native->flag_id[0],(long)r->native->flag_id[1],
                (long)r->native->ctf.flag_id[0],(long)r->native->ctf.flag_id[1]);
@@ -55849,7 +56349,7 @@ static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
         return 1;
     }
     if (mp_native_flag_unit(b)) {   /* #542: the host deleted the flag (game_engine_objective_weapon_deleted): unbound until its next one */
-        const unsigned t=b->local_unit-MP_NATIVE_FLAG_UNIT;
+        const unsigned t=mp_native_flag_slot(r,b);
         if (r->native->flag_id[t]==b->native_id) { r->native->flag_id[t]=-1; r->native->flag_carried[t]=0; mp_native_ctf_carriers(r); }
         return 1;
     }
@@ -55915,7 +56415,7 @@ static int mp_native_change(void *ctx, const opence_world_object_t *b, const ope
     (void)ctx;
     if (b->kind==OPENCE_WORLD_BIPED) return 1; /* kind2 owns unit pose/vitality */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-    if (mp_native_flag_unit(b)) { mp_native_flag_at(ctx,b->local_unit-MP_NATIVE_FLAG_UNIT,c->position,c->flags&1); return 1; }   /* #542 */
+    if (mp_native_flag_unit(b)) { mp_native_flag_at(ctx,mp_native_flag_slot(ctx,b),c->position,c->flags&1); return 1; }   /* #542 */
     if (mp_native_ball_unit(b)) { if (!(c->flags&1)) memcpy(((mp_run_t *)ctx)->mode_st.oddball.pos[0],c->position,12); return 1; }   /* #543: a lying ball */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
@@ -56043,7 +56543,7 @@ static int mp_native_state(void *ctx, const opence_world_object_t *b, const open
     if (b->kind==OPENCE_WORLD_BIPED) return 1; /* player-unit stream owns these */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     if (mp_native_flag_unit(b)) {   /* #542: a lying flag's position; a carried one stands on its carrier (mp_native_ctf_frame) */
-        mp_run_t *r=ctx; const unsigned t=b->local_unit-MP_NATIVE_FLAG_UNIT;
+        mp_run_t *r=ctx; const unsigned t=mp_native_flag_slot(r,b);
         if (!r->native->flag_carried[t]) memcpy(r->mode_st.ctf.pos[t],s->position,12);
         return 1;
     }
@@ -56665,8 +57165,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         campaign_valid = 1;
         memset(&mp_drops, 0, sizeof mp_drops);
         for (unsigned k = 0; k < WPN_TYPES; k++) mp_bot_gun_fill(&r->guns[k], k, weapon_def(k), weapon_trigger(k, 0));   /* the refused kinds fill too: class REFUSED */
-        const wpn_def_t *gd = weapon_def(WPN_RIFLE);
-        r->gun_reserve = (int16_t)(gd && gd->rounds_total_maximum > r->guns[WPN_RIFLE].magazine ? gd->rounds_total_maximum - r->guns[WPN_RIFLE].magazine : 0);   /* the human's give: the magazine from the total */
+        const mp_kit_t loadout = mp_kit();
+        const wpn_def_t *gd = weapon_def(loadout.primary);
+        r->gun_reserve = (int16_t)(gd && gd->rounds_total_maximum > r->guns[loadout.primary].magazine ? gd->rounds_total_maximum - r->guns[loadout.primary].magazine : 0);   /* the human's give: the magazine from the total */
         mp_level_camo_load(r);
         mp_level_colours(r, human_armour);
         if (!native_probe) mp_level_human_loadout();
