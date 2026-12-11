@@ -43,6 +43,7 @@ PD_RE = re.compile(r"\bPD ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,4}) ([0-9a-fA-F]{1,4
 STUCK_RE = re.compile(r"\bBOT stuck (\d+) at (-?[\d.]+),(-?[\d.]+),(-?[\d.]+)")
 WPN_NONE = 0xFF                        # src/level.c MP_PLAYTRACE_WPN_NONE
 VEH_NONE = 0xFF                        # PV vehicle field on foot
+SIM_HEADER = "PLAYTRACE SIM"           # #586: the first row of a simulated walk (tools/assets/mp_simwalk.py); a booted trace never has it
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -89,6 +90,8 @@ def parse_all(lines):
         return tuple(_s16(int(c, 16)) * POS_STEP for c in v)
 
     for line in lines:
+        if line.startswith(SIM_HEADER):
+            raise ValueError("a simulated walk log (tests/mp_simwalk_probe.c): read it with mp_simwalk.parse_sim, not as a booted play trace")
         m = PT_RE.search(line)
         if m:
             t, x, y, z, yw, pt, bt, g, wp = m.groups()
