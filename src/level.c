@@ -809,6 +809,7 @@ typedef struct {
     uint8_t said;         /* #494 fix 4, rows once per tag: 1 its VRAM lazy row this load (the rows are calloc'd a load), 2 its read UPFAIL until it uploads, 4 its VRAM late row (#574). Tail padding: RAM 0.
                            * MULTIPLAYER only: the campaign keeps the 64-row cap (its text stays +0 B) */
 #endif
+    uint16_t seen;        /* #596 B1: a picture with a RAM copy (tex_ram): TEX_SEEN_MARK | the light_frame it was last drawn in (15 bits); 0: none, never evicted. Tail padding: RAM 0 */
 } gpu_texture;
 /* The rows array is calloc / realloc'd (8 B aligned on KOS), as the 256 B rows were: detail_mul2 sits where op did, at the row's start, and every row keeps a 32 B
  * stride, so the inline header's address modulo 32 is what the old op header's was. */
@@ -3286,6 +3287,41 @@ uint32_t level_lazy_left(void) {
 }
 /* #596: the RAM copy of the first-use pictures (tex_async.h tex_ram) at the end of the load: level_lazy_left's set (effects\ and weapons\ not resident, not refused), in entry
  * order, each while the heap keeps its floor free. Once a load, before the HEAP row (which counts it). Pass 0 sizes the block, pass 1 reads into it (the same picks). */
+#define TEX_SEEN_MARK 0x8000u
+#define TEX_EVICT_AGE 4u   /* frames a picture goes undrawn before its VRAM may go: the PVR may still be rendering the frame before (KOS keeps one in flight) */
+static uint32_t tex_evictions, tex_evicted_kb;   /* this load (the TEX evict row at its end) */
+static void fx_headers_forget(int entry);   /* the effect headers built on a picture (below, with them) */
+/* B1: drawn this frame (texture_for_scope, a kept header used). Only a picture with a RAM copy carries a stamp. */
+static inline void tex_seen(gpu_texture *t) { if (t->seen) t->seen = (uint16_t)(TEX_SEEN_MARK | (light_frame & 0x7FFFu)); }
+/* B1 (decision 2026-12-11, never a drop): the picture with a RAM copy drawn longest ago, and not in the last TEX_EVICT_AGE frames, leaves VRAM; the next draw that asks for
+ * it uploads it again from its RAM copy (no disc). A shared upload (tex_dedup) is never taken. 1: one went. */
+static int tex_evict_one(int keep) {
+    int best = -1;
+    unsigned best_age = TEX_EVICT_AGE - 1u;
+    for (uint32_t k = 0; k < tex_ram.n; k++) {
+        const int e = tex_ram.entry[k];
+        const gpu_texture *t = &textures[e];
+        if (e == keep || !t->mem || !t->seen || t->sh.owner || t->sh.refs) continue;
+        const unsigned age = (light_frame - t->seen) & 0x7FFFu;
+        if (age > best_age) { best_age = age; best = e; }
+    }
+    if (best < 0) return 0;
+    gpu_texture *t = &textures[best];
+    tex_vram_free(t);
+    t->mem = NULL;
+    t->tried = 0;
+    pvr_free_valid = 0;
+    fx_headers_forget(best);
+    tex_evictions++;
+    tex_evicted_kb += (entries[best].size + 1023u) / 1024u;
+    return 1;
+}
+/* The RAM copy goes (a load, the unload): the load's evictions in one row first. */
+static void tex_ram_end(void) {
+    if (tex_evictions) printf("TEX evict: %lu pictures, %lu KB left VRAM this load (back from RAM when drawn again)\n", (unsigned long)tex_evictions, (unsigned long)tex_evicted_kb);
+    tex_evictions = tex_evicted_kb = 0;
+    tex_ram_drop();
+}
 static void tex_ram_fill(void) {
     tex_ram_drop();
     if (cinema_mode || !textures) return;
@@ -3304,6 +3340,7 @@ static void tex_ram_fill(void) {
                 tex_ram.entry[n] = (int32_t)i;
                 tex_ram.off[n] = index + bytes;
                 if (!loading_read(upload_src(&entries[i]), (long)entries[i].offset, tex_ram.block + index + bytes, entries[i].size)) { tex_ram.off[n] = UINT32_MAX; failed++; }
+                else textures[i].seen = (uint16_t)(TEX_SEEN_MARK | (light_frame & 0x7FFFu));
             }
             n++; bytes += sz;
         }
@@ -3433,6 +3470,7 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
     if (!entries[entry].size)
         return NULL;   /* a stub (convert_bitmaps.py STUB_SHEETS): pixel size only, no texels; level_hud_size still answers, nothing can draw it */
     gpu_texture *t = &textures[entry];
+    tex_seen(t);   /* #596 B1 */
     /* A failed upload is retried once VRAM has been freed (a card release, a bump free, a trim) and the texture fits: one compare per
      * frame while the pool stays full, no disc read loop. Without this a full VRAM left a floor or a gun undrawn for the whole BSP. */
 #if DCE_MULTIPLAYER
@@ -3471,10 +3509,14 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
             tex_cap_stats.saved_bytes += baked - e->size;
         /* #596: in play the reader thread reads it; drawn without it until then (the next ask comes back here: tried 0) */
         if (!loading_textures && !gallery_on && !tex_ram_bytes(entry) && tex_async_want(entry, upload_src_id(&entries[entry]), entries[entry].offset, entries[entry].size)) { t->tried = 0; return NULL; }
+        /* #596 B1: in play, room first: pictures with a RAM copy drawn longest ago leave VRAM until this one fits */
+        if (!loading_textures && !gallery_on) while (vram_free_now() < ((entries[entry].size + 31u) & ~31u) && tex_evict_one(entry)) {}
         uint64_t t0 = timer_us_gettime64();
         upload_self = gallery_on ? -1 : entry;
         PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
         upload_self = -1;
+        for (int k = 0; !t->mem && !loading_textures && !gallery_on && k < 4 && tex_ram_bytes(entry) && tex_evict_one(entry); k++)
+            t->mem = upload_texture(&entries[entry]);   /* #596 B1: a split pool refused it: one more picture goes, from RAM again (never the disc) */
         if (t->mem && upload_shared >= 0) tex_share_borrow(&textures[0].sh, sizeof(gpu_texture), (uint32_t)entry, (uint32_t)upload_shared);
         else if (t->mem) t->sh.hash = upload_hash;
 #if DCE_MULTIPLAYER
@@ -4930,7 +4972,7 @@ static int load_assets(const char *name) {
         }
     }
     loading_hold_text_sheet();   /* F121: the loading screens keep their stage line while the textures fill the pool (32 KB, released before the fit pass) */
-    tex_async_stop(); tex_ram_drop();   /* #596: one disc reader: none in play while a load reads; the entries' RAM copies go with them */
+    tex_async_stop(); tex_ram_end();   /* #596: one disc reader: none in play while a load reads; the entries' RAM copies go with them */
     loading_textures = 1;
     hud_keep_upload();   /* the HUD first: whatever VRAM is short comes out of the world, not the crosshair and counters */
     for (uint32_t i = 0; i < counts[0]; i++) {
@@ -5188,7 +5230,7 @@ static int load_assets_firefight(const char *name) {
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
     loading_hold_text_sheet();   /* F121: the loading screens keep their stage line while the textures fill the pool (32 KB, released before the fit pass) */
-    tex_async_stop(); tex_ram_drop();   /* #596: one disc reader: none in play while a load reads; the entries' RAM copies go with them */
+    tex_async_stop(); tex_ram_end();   /* #596: one disc reader: none in play while a load reads; the entries' RAM copies go with them */
     loading_textures = 1;
     hud_keep_upload();
     load_phase("world textures");
@@ -5394,7 +5436,7 @@ static void unload_assets(void) {
     if (textures)
         for (uint32_t i = 0; i < entry_count; i++)
             if (textures[i].mem) tex_vram_free(&textures[i]);
-    tex_async_stop(); tex_ram_drop();   /* #596: before the files and the entries go */
+    tex_async_stop(); tex_ram_end();   /* #596: before the files and the entries go */
     tex_async_source(0u, ""); tex_async_source(1u, ""); tex_async_source(2u, "");
     if (pak) fclose(pak);
     if (h2_pak_file) { fclose(h2_pak_file); h2_pak_file = NULL; }   /* H2b: the arena's own textures go with the entries */
@@ -23280,6 +23322,7 @@ static void draw_viewmodel(int translucent) {
  * Drawn at the end of the translucent list so they depth-test against the world in both render paths. Additive sheets add
  * light (flash, sparks, fire); smoke blends. One header per sheet and blend, built when the sheet first loads. */
 static pvr_poly_hdr_t fx_hdr[FX_SHEETS][2];
+static int16_t fx_hdr_entry[FX_SHEETS];   /* #596 B1: the sheet's picture (its stamp, fx_headers_forget) */
 static uint8_t fx_hdr_state[FX_SHEETS];   /* 0 untried, 1 ready, 2 unavailable */
 static uint16_t fx_sheet_wh[FX_SHEETS][2];   /* the sheet's texture size (F-DECAL-EDGE: draw_decals' half texel inset) */
 static uint8_t fx_hdr_tries[FX_SHEETS];   /* failed texture uploads of a sheet this load: FX_HDR_TRIES of them latch it unavailable (a lazy upload that fails once is tried again) */
@@ -23287,7 +23330,7 @@ static uint8_t fx_hdr_tries[FX_SHEETS];   /* failed texture uploads of a sheet t
 /* Data-driven sprites (fx_particle_t.tag != 0: attachment emitters, material effects): one header pair per bitmaps.pak tag and bitmap data
  * index (a sheet of two sub-bitmaps is two rows), alpha blend and add. */
 #define FX_TAG_HEADERS 48
-static struct { uint32_t tag; uint8_t bitmap, state; pvr_poly_hdr_t hdr[2]; } fx_tag_hdr[FX_TAG_HEADERS];
+static struct { uint32_t tag; uint8_t bitmap, state; int16_t entry; pvr_poly_hdr_t hdr[2]; } fx_tag_hdr[FX_TAG_HEADERS];   /* entry: #596 B1, in the padding before hdr */
 static unsigned fx_tag_hdr_count;
 static void reset_fx_headers(void) { memset(fx_hdr_state,0,sizeof(fx_hdr_state)); memset(fx_hdr_tries,0,sizeof(fx_hdr_tries)); fx_tag_hdr_count = 0; }
 
@@ -23298,6 +23341,7 @@ static int fx_tag_compile(unsigned i, uint32_t tag, unsigned bitmap) {
     int entry = find_entry(tag, (int)bitmap);
     gpu_texture *t = texture_for(entry);
     if (!t) return 0;
+    fx_tag_hdr[i].entry = (int16_t)entry;
     const pak_texture *e = &entries[entry];
     for (int add = 0; add < 2; add++) {
         pvr_poly_cxt_t c;
@@ -23317,7 +23361,14 @@ static const pvr_poly_hdr_t *fx_tag_header(uint32_t tag, unsigned bitmap, int ad
         fx_tag_hdr_count++;
     }
     if (fx_tag_hdr[i].state != 1 && fx_tag_compile(i, tag, bitmap)) fx_tag_hdr[i].state = 1;
-    return fx_tag_hdr[i].state == 1 ? &fx_tag_hdr[i].hdr[additive ? 1 : 0] : NULL;
+    if (fx_tag_hdr[i].state != 1) return NULL;
+    tex_seen(&textures[fx_tag_hdr[i].entry]);   /* #596 B1 */
+    return &fx_tag_hdr[i].hdr[additive ? 1 : 0];
+}
+/* #596 B1: a picture left VRAM (tex_evict_one): the headers built on it are built again at their next use. */
+static void fx_headers_forget(int entry) {
+    for (unsigned s = 0; s < FX_SHEETS; s++) if (fx_hdr_state[s] == 1 && fx_hdr_entry[s] == entry) fx_hdr_state[s] = 0;
+    for (unsigned i = 0; i < fx_tag_hdr_count; i++) if (fx_tag_hdr[i].state == 1 && fx_tag_hdr[i].entry == entry) fx_tag_hdr[i].state = 0;
 }
 
 static int fx_sheet_ready(unsigned sheet) {
@@ -23327,6 +23378,7 @@ static int fx_sheet_ready(unsigned sheet) {
         gpu_texture *t = texture_for(entry);
         if (!t && entry >= 0 && ++fx_hdr_tries[sheet] < FX_HDR_TRIES) fx_hdr_state[sheet] = 0;   /* FEATURE_GAPS "Sentinel" B: a failed lazy upload (no VRAM that frame) does not silence the sheet for the whole map: tried again next call */
         if (t) {
+            fx_hdr_entry[sheet] = (int16_t)entry;
             const pak_texture *e = &entries[entry];
             for (int additive = 0; additive < 2; additive++) {
                 pvr_poly_cxt_t c;
@@ -23345,6 +23397,7 @@ static int fx_sheet_ready(unsigned sheet) {
             fx_hdr_state[sheet] = 1;
         }
     }
+    if (fx_hdr_state[sheet] == 1) tex_seen(&textures[fx_hdr_entry[sheet]]);   /* #596 B1 */
     return fx_hdr_state[sheet] == 1;
 }
 
@@ -31697,7 +31750,10 @@ static int sun_flare_ready(void) {
         int same = sun_flare_epoch == entry_epoch;
         for (int i = 0; same && sun_flare_state == 1 && i < SUN_FLARE_BITMAPS; i++)
             same = textures[sun_flare_entry[i]].mem == sun_flare_mem[i] && entries[sun_flare_entry[i]].side == sun_flare_side[i];
-        if (same) return sun_flare_state == 1;
+        if (same) {
+            for (int i = 0; sun_flare_state == 1 && i < SUN_FLARE_BITMAPS; i++) tex_seen(&textures[sun_flare_entry[i]]);   /* #596 B1 */
+            return sun_flare_state == 1;
+        }
     }
     sun_flare_state = 2;
     sun_flare_epoch = entry_epoch;
