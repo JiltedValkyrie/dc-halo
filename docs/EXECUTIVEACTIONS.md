@@ -1192,3 +1192,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: 80 counting the batch as coded (maps, game types, pickups, colours and HUD rows); 77 under the booted-only rule. Scholar not rated (session not running).
 - Call: MP 0.80 for the next image, a one-time exception to the booted-only rule (project decision). Build number 1: the counter restarts when either version steps.
 - Why: the batch adds a large amount of multiplayer content; the b49 boot checks it, and the percent is never lowered.
+
+## 2026-12-11: Banshee on Containment, memory gate and default vehicle set
+- Question: the Banshee model adds about 152 KB while Containment is loaded, with no offset. Is that resident growth that needs an offset? And may the Default vehicle set place a Banshee, which OpenCE's multiplayer Default set never does?
+- Sides: Parity: back on memory (152 KB, no offset); the Default-set change is a departure that needs a ruling. Cortana: the model loads only with Containment and is freed with it; the Default-set rule changes nothing on a map that places no Banshee.
+- Call: (1) map content that loads and unloads with one arena is judged by that arena's free memory after load (multiplayer gate: at least 1 MB), not by the offset rule, which covers memory every match holds (program code, static tables). Containment's gate stays open until a release image measures it. (2) The Default set places the Banshee where a Halo 2 arena places one (departure row on the Banshee tracker row); Halo CE maps place none, so they are unchanged.
+- Why: the Banshee on Containment was approved as Halo 2 content; matches load with several MB free, and only Containment pays the cost.
