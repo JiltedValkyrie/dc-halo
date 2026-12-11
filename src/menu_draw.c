@@ -2833,7 +2833,8 @@ static void page_mp(page_t *p, const menu_t *m) {
         "A symmetrical arena with a power lift.",
         "A floodlit arena with two recharge stations.",
         "Platforms and walkways around a rocky pillar.",
-        "", "", "", "", "", "", "", "", ""   /* #589 Map Pack rows: no note until its text is sourced (OPEN) */
+        "", "", "", "", "", "", "", "", "",   /* #589 Map Pack rows: no note until its text is sourced (OPEN) */
+        "", "", "", ""   /* #594 rows: the same */
     };
     const char *const *const types = mp_type_names;
     const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;

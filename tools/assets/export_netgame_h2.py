@@ -36,7 +36,7 @@ EQUIP_BLOCK, EQUIP_SIZE = 0x120, 0x90
 EQUIP_SPAWN, EQUIP_POS, EQUIP_ITMC = 0x0E, 0x40, 0x58
 NONE = 0xFFFFFFFF   # an empty tag reference
 H2_TELEPORT_TYPES = (7, 8)   # source, destination
-H2_TELEPORT_ID_MAX = 15   # Halo 2 ignores a teleporter identifier above this
+H2_TELEPORT_ID_MAX = 15   # Halo 2 ignores a teleporter identifier above this (decomp src/teleporters.cpp 70-80, h2_mp_maps_on_disc.md; CONFIRMED)
 H2_FLAG_SPAWN, H2_BALL_SPAWN, H2_HILL_FIRST, H2_HILL_LAST = 0, 4, 11, 18
 CE_FLAG_CTF, CE_FLAG_BALL, CE_FLAG_RACE, CE_FLAG_HILL = 0, 2, 3, 8   # export_netgame.FLAG_TYPES
 CE_FLAG_TELE_FROM, CE_FLAG_TELE_TO = 6, 7   # export_netgame.FLAG_TELEPORT_FROM / _TO
@@ -109,6 +109,11 @@ H2_MAP_TARGETS.update({   # the Map Pack maps (#589): the swaps of the items eac
     "turf": (_P, _SG, _PR, _PP, _RL, _AR, _SR, _FG, _PG, "powerups\\pistol ammo\\pistol ammo", "powerups\\shotgun ammo\\shotgun ammo",
              "powerups\\assault rifle ammo\\assault rifle ammo", "powerups\\sniper rifle ammo\\sniper rifle ammo"),
     "backwash": (_P, _SG, _PR, _PP, _RL, _AR, _SR, _FG, _PG, _CAMO),
+    # #594 (listed from the maps 2026-12-11)
+    "coagulation": (_P, _SG, _ND, _PR, _PP, _RL, _SR, _FG, _PG, _RLA, _CAMO, _OS, "powerups\\sniper rifle ammo\\sniper rifle ammo"),
+    "headlong": (_P, _SG, _ND, _PR, _PP, _RL, _AR, _SR, _FG, _PG, _RLA, _CAMO, _OS, "powerups\\sniper rifle ammo\\sniper rifle ammo"),
+    "waterworks": (_P, _SG, _ND, _PR, _PP, _RL, _AR, _SR, _FG, _PG, _RLA),
+    "h2_beavercreek": (_P, _SG, _ND, _PR, _PP, _RL, _AR, _SR, _FG, _PG, _OS),
 })
 
 
@@ -141,7 +146,7 @@ def hill_points(rows):
     return hull
 
 
-SPREAD_MAPS = ("foundation", "colossus", "burial_mounds", "ascension", "dune", "warlock", "deltatap", "gemini", "elongation", "containment", "triplicate", "turf", "backwash")   # #541 and Map Pack (#589) maps: the cut by spread; Lockout (66 rows) and Zanzibar (112) keep the match's own first 64
+SPREAD_MAPS = ("foundation", "colossus", "burial_mounds", "ascension", "dune", "warlock", "deltatap", "gemini", "elongation", "containment", "triplicate", "turf", "backwash", "coagulation", "headlong", "waterworks", "h2_beavercreek")   # #541, Map Pack (#589) and #594 maps: the cut by spread; Lockout (66 rows) and Zanzibar (112) keep the match's own first 64
 MAX_STARTS = 64   # src/mp_level.h MP_LEVEL_MAX_STARTS: the match keeps the first 64 starts of its game type and drops the rest
 
 
@@ -299,7 +304,7 @@ def type_mask(flags):
 
 
 H2_RETAIL_MAPS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension")   # mp_maps rows 13 .. (src/map.c: the Halo 2 maps follow the CE ones; #541 adds the rows after Zanzibar); the lifts header covers these
-H2_MAPS = H2_RETAIL_MAPS + ("dune", "warlock", "deltatap", "gemini", "elongation", "containment", "triplicate", "turf", "backwash")   # then the Map Pack rows 21-29 (#589, mp_maps.MP_H2_PACK order): the types header has every row
+H2_MAPS = H2_RETAIL_MAPS + ("dune", "warlock", "deltatap", "gemini", "elongation", "containment", "triplicate", "turf", "backwash") + ("coagulation", "headlong", "waterworks", "h2_beavercreek")   # then the Map Pack rows 21-29 (#589, mp_maps.MP_H2_PACK order) and rows 30-33 (#594, MP_H2_RETAIL2): the types header has every row; their lifts ride in their own mpgame file
 
 
 def types_header(masks):

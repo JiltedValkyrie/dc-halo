@@ -280,12 +280,12 @@ static inline int prf_unlock2(prf_state_t *s, int allowed, unsigned row) {
 /* A MULTIPLAYER match won by the player (or his team) in game type `mode` on match map index `map`: Lock and Load, that type's row, the two masks, Full House and Grand Tour. Bots count. 1 when something changed. */
 static inline int prf_mp_win(prf_state_t *s, int allowed, unsigned mode, unsigned map) {
     static const uint8_t mode_row[PRF_MP_MODES] = { PRF_A2_MP0 + 1, PRF_A2_MP0 + 3, PRF_A2_MP0 + 2, PRF_A2_MP0 + 4, PRF_A2_MP0 + 5 };   /* Slayer, King, CTF, Oddball, Race */
-    if (!prf_open(s, allowed) || mode >= PRF_MP_MODES || map >= 32u) return 0;
+    if (!prf_open(s, allowed) || mode >= PRF_MP_MODES) return 0;
     int changed = prf_unlock2(s, allowed, PRF_A2_MP_WIN);
     changed |= prf_unlock2(s, allowed, mode_row[mode]);
     const uint8_t m0 = s->p.mp_modes; const uint32_t p0 = s->p.mp_maps;
     s->p.mp_modes |= (uint8_t)(1u << mode);
-    s->p.mp_maps |= 1u << map;
+    if (map < 32u) s->p.mp_maps |= 1u << map;   /* rows 32 and up have no bit (#594): the win still counts for the rest */
     s->p.mp_maps &= PRF_MP_MAPS_ALL;
     if (s->p.mp_modes != m0 || s->p.mp_maps != p0) { s->dirty = 1; s->write_pending = 1; s->saving_drawn = 0; changed = 1; }
     if (s->p.mp_modes == PRF_MP_MODES_ALL) changed |= prf_unlock2(s, allowed, PRF_A2_MP_FULLHOUSE);

@@ -66,19 +66,24 @@ static const map_mp_t mp_maps[MAP_MP_COUNT] = {
     { { "triplicate", "TERMINAL", 3, 0, 1, { "triplicate" } }, "bloodgulch", "mpgame_triplicate.bin", "mpnav_triplicate.bin", "vehicles_triplicate.bin", "triplicate" },
     { { "turf", "TURF", 3, 0, 1, { "turf" } }, "bloodgulch", "mpgame_turf.bin", "mpnav_turf.bin", "vehicles_turf.bin", NULL },
     { { "backwash", "BACKWASH", 3, 0, 1, { "backwash" } }, "hangemhigh", "mpgame_backwash.bin", "mpnav_backwash.bin", NULL, NULL },
+    /* #594: four more retail Halo 2 maps (mp_maps.py MP_H2_RETAIL2), always on the disc; offline only, as rows 16-20. Beaver Creek is h2_beavercreek: row 0 is the Halo CE map */
+    { { "coagulation", "COAGULATION", 3, 0, 1, { "coagulation" } }, "bloodgulch", "mpgame_coagulation.bin", "mpnav_coagulation.bin", "vehicles_coagulation.bin", "coagulation" },
+    { { "headlong", "HEADLONG", 3, 0, 1, { "headlong" } }, "bloodgulch", "mpgame_headlong.bin", "mpnav_headlong.bin", "vehicles_headlong.bin", "headlong" },
+    { { "waterworks", "WATERWORKS", 3, 0, 1, { "waterworks" } }, "bloodgulch", "mpgame_waterworks.bin", "mpnav_waterworks.bin", "vehicles_waterworks.bin", "waterworks" },
+    { { "h2_beavercreek", "BEAVER CREEK", 3, 0, 1, { "h2_beavercreek" } }, "hangemhigh", "mpgame_h2_beavercreek.bin", "mpnav_h2_beavercreek.bin", NULL, NULL },
 };
-_Static_assert(MAP_MP_COUNT - MAP_MP_RETAIL_COUNT == 9 && MAP_MP_RETAIL_COUNT == 21, "mp_data.h MP_DATA_PACK_FIRST / _COUNT and menu.h MENU_MP_PACK_* name these rows");
+_Static_assert(MAP_MP_PACK_COUNT == 9 && MAP_MP_RETAIL_COUNT == 21 && MAP_MP_COUNT == MAP_MP_RETAIL_COUNT + MAP_MP_PACK_COUNT + 4, "mp_data.h MP_DATA_PACK_FIRST / _COUNT and menu.h MENU_MP_PACK_* name the Map Pack rows");
 static uint32_t mp_pack_mask;   /* bit i - MAP_MP_RETAIL_COUNT: that Map Pack row's netgame file is on the disc (map_mp_scan) */
-int map_mp_installed(int i) { return i >= 0 && i < MAP_MP_COUNT && (i < MAP_MP_RETAIL_COUNT || (mp_pack_mask >> (i - MAP_MP_RETAIL_COUNT) & 1u)); }
+int map_mp_installed(int i) { return i >= 0 && i < MAP_MP_COUNT && (i < MAP_MP_RETAIL_COUNT || i >= MAP_MP_RETAIL_COUNT + MAP_MP_PACK_COUNT || (mp_pack_mask >> (i - MAP_MP_RETAIL_COUNT) & 1u)); }
 void map_mp_scan(void) {
     uint32_t mask = 0;
-    for (int i = MAP_MP_RETAIL_COUNT; i < MAP_MP_COUNT; i++) {
+    for (int i = MAP_MP_RETAIL_COUNT; i < MAP_MP_RETAIL_COUNT + MAP_MP_PACK_COUNT; i++) {
         char path[48];
         struct stat st;
         snprintf(path, sizeof(path), "/cd/%s/%s", mp_maps[i].folder, mp_maps[i].netgame);
         if (stat(path, &st) == 0) mask |= 1u << (i - MAP_MP_RETAIL_COUNT);
     }
-    if (mask != mp_pack_mask) printf("MAP PACK: %d of %d Map Pack maps on this disc (mask 0x%03X)\n", __builtin_popcount(mask), MAP_MP_COUNT - MAP_MP_RETAIL_COUNT, (unsigned)mask);   /* once per change */
+    if (mask != mp_pack_mask) printf("MAP PACK: %d of %d Map Pack maps on this disc (mask 0x%03X)\n", __builtin_popcount(mask), MAP_MP_PACK_COUNT, (unsigned)mask);   /* once per change */
     mp_pack_mask = mask;
 }
 #define MAP_ROOT_BYTES 24   /* "/cd/boardingaction" + NUL = 19 (the campaign ELF: 16, unchanged) */

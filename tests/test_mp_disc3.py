@@ -59,14 +59,16 @@ class MpSteps(unittest.TestCase):
         self.assertEqual(list(mp_maps.MP_H2_HOSTED)[:len(mp_maps.MP_H2_RETAIL)], list(mp_maps.MP_H2_RETAIL))   # then the extracted Map Pack maps (#589)
         self.assertTrue(set(mp_maps.MP_H2_HOSTED) <= set(mp_maps.MP_H2_ALL))
         t = build_map.steps("hangemhigh")
-        order = [s for s in t if not any(s.endswith("-" + p) for p in mp_maps.MP_H2_PACK)]   # the retail steps (a Map Pack map's come after them)
+        later = {**mp_maps.MP_H2_PACK, **mp_maps.MP_H2_RETAIL2}   # the Map Pack (#589) and #594 maps' steps come after the first retail ones
+        order = [s for s in t if not any(s.endswith("-" + p) for p in later)]
         self.assertEqual(order[-6:],[f"{k}-{h2}" for h2 in ("foundation", "colossus", "ascension") for k in ("netgame", "mp-nav")])   # after the host's own
         for h2, host in mp_maps.MP_H2_HOSTED.items():
             ts = build_map.steps(host)
             self.assertEqual(ts[f"netgame-{h2}"], ["tools/assets/export_netgame_h2.py", h2, f"assets_build/{host}/mpgame_{h2}.bin"])
             self.assertEqual(ts[f"mp-nav-{h2}"], ["tools/assets/mp_nav_bake.py", "--map", host, "--arena", h2])
         self.assertNotIn("netgame-midship", build_map.steps("bloodgulch"))
-        self.assertEqual(list(build_map.steps("bloodgulch"))[-7:], ["netgame-zanzibar", "mp-nav-zanzibar", "vehicles-zanzibar", "netgame-burial_mounds", "mp-nav-burial_mounds", "vehicles-burial_mounds",
+        self.assertEqual(list(build_map.steps("bloodgulch"))[-1], "vehicle-imports")
+        self.assertEqual([s for s in build_map.steps("bloodgulch") if not any(s.endswith("-" + p) for p in later)][-7:], ["netgame-zanzibar", "mp-nav-zanzibar", "vehicles-zanzibar", "netgame-burial_mounds", "mp-nav-burial_mounds", "vehicles-burial_mounds",
                                                                     "vehicle-imports"])   # Zanzibar (#52): the Halo 2 map hosted in Blood Gulch (vehicles.bin, vehicle audio); vehicle-imports last (mp_banshee.py, after every vehicles-<arena> step)
 
 
@@ -330,9 +332,9 @@ class MpHostedArenaStage(unittest.TestCase):
                     staged[name] = objects
                     return {}
                 stage_h2_arena.stage = fake_stage
-                self.assertEqual(build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst"), ["midship", "lockout", "cyclotron", "foundation", "colossus", "ascension"])
-                self.assertEqual(staged, {"midship": True, "lockout": True, "cyclotron": True, "foundation": True, "colossus": True, "ascension": True})   # every arena stages its placed objects (2026-12-10)
-                for h2 in ("midship", "lockout", "cyclotron", "foundation", "colossus", "ascension"):   # hangemhigh's; Zanzibar and Burial Mounds are bloodgulch's
+                self.assertEqual(build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst"), ["midship", "lockout", "cyclotron", "foundation", "colossus", "ascension", "h2_beavercreek"])
+                self.assertEqual(staged, {"midship": True, "lockout": True, "cyclotron": True, "foundation": True, "colossus": True, "ascension": True, "h2_beavercreek": True})   # every arena stages its placed objects (2026-12-10)
+                for h2 in ("midship", "lockout", "cyclotron", "foundation", "colossus", "ascension", "h2_beavercreek"):   # hangemhigh's; Zanzibar and Burial Mounds are bloodgulch's
                     pl = (Path(tmp) / "dst" / "bsp" / f"{h2}.pl").read_bytes()
                     self.assertEqual(pl, b"DCPL\0\0\0\0", h2)   # level.c load_models: 'DCPL', 0 rows, size 8 + 0 x PL_ROW_BYTES
         finally:

@@ -57,14 +57,15 @@ import static_bakes  # noqa: E402  (#310 locked chunk visibility; standard libra
 
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
-MP_H2_VEHICLES = ("zanzibar", "burial_mounds", "dune", "containment", "triplicate", "turf")   # mirror of mp_maps.MP_H2_VEHICLES
+MP_H2_VEHICLES = ("zanzibar", "burial_mounds", "dune", "containment", "triplicate", "turf", "coagulation", "headlong", "waterworks")   # mirror of mp_maps.MP_H2_VEHICLES
 MP_H2_PACK = {"dune": "bloodgulch", "warlock": "hangemhigh", "deltatap": "hangemhigh", "gemini": "hangemhigh", "elongation": "hangemhigh",
               "containment": "bloodgulch", "triplicate": "bloodgulch", "turf": "bloodgulch", "backwash": "hangemhigh"}   # mirror of mp_maps.MP_H2_PACK (#589)
-MP_H2_OBJECTS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension") + tuple(MP_H2_PACK)   # tools/assets/mp_maps.py MP_H2_OBJECTS (tests/test_mp_disc3.py pins both mirrors): the hosted maps staged as the --objects variant (#499)
+MP_H2_RETAIL2 = {"coagulation": "bloodgulch", "headlong": "bloodgulch", "waterworks": "bloodgulch", "h2_beavercreek": "hangemhigh"}   # mirror of mp_maps.MP_H2_RETAIL2 (#594)
+MP_H2_OBJECTS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension") + tuple(MP_H2_PACK) + tuple(MP_H2_RETAIL2)   # tools/assets/mp_maps.py MP_H2_OBJECTS (tests/test_mp_disc3.py pins both mirrors): the hosted maps staged as the --objects variant (#499)
 MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
                 "foundation": "hangemhigh", "colossus": "hangemhigh", "burial_mounds": "bloodgulch", "ascension": "hangemhigh",
                 **{h2: host for h2, host in MP_H2_PACK.items()
-                   if any((d / f"{h2}.map").is_file() for d in [Path(p) for p in os.environ.get("DCE_H2_MAPS", "").split(os.pathsep) if p] + [ROOT / "export" / "h2" / "maps"])}}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal): the retail maps, then each extracted Map Pack map
+                   if any((d / f"{h2}.map").is_file() for d in [Path(p) for p in os.environ.get("DCE_H2_MAPS", "").split(os.pathsep) if p] + [ROOT / "export" / "h2" / "maps"])}, **MP_H2_RETAIL2}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal): the retail maps, then each extracted Map Pack map, then the #594 maps
 MP_CE_MAPS = ("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel", "boardingaction", "bloodgulch", "wizard", "putput", "longest")   # mp_maps.MP_MAPS (tests/test_mp_dco_touch.py keeps them equal)
 H2_ARENA_GENERATORS = ("tools/assets/convert_h2bsp.py", "tools/assets/h2bsp.py", "tools/assets/h2map.py", "tools/assets/h2_shader_roles.py", "tools/assets/h2_collision.py", "tools/assets/h2_objects.py")   # what makes assets_build/h2/<arena>/<arena>.dcb and .h2bm (the staged hosted arenas are copies of them)
 MP_HOSTED_BSP_FILES =(".dcb", ".dco", ".dcn", ".dcc", ".dcm", ".h2bm", ".pl")   # build_map.stage_mp_hosted: what level.c opens of a hosted match map

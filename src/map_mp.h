@@ -12,8 +12,9 @@
 #include "map.h"
 #include <string.h>
 
-#define MAP_MP_COUNT 30
+#define MAP_MP_COUNT 34
 #define MAP_MP_RETAIL_COUNT 21   /* rows 0-20: always on the disc. Rows 21-29: the Map Pack maps (#589), on the disc only when the builder had the Map Pack (map_mp_installed) */
+#define MAP_MP_PACK_COUNT 9      /* rows 21-29; rows 30-33 after them (#594) are retail Halo 2 maps again, always on the disc */
 #define MAP_MP_DEFAULT 9  /* BLOOD GULCH (Xbox list index 9): the MAP row's first value, the baked and tested map (Lead 2026-11-03) */
 #define MAP_MP_FIRST MAP_COUNT
 #define MAP_ALL_COUNT (MAP_COUNT + MAP_MP_COUNT)
@@ -28,9 +29,10 @@ typedef struct {
 
 /* this map stands vehicles in a match (tools/assets/convert_vehicle_collision.py MP_VEHICLE_HULLS) */
 static inline int map_mp_has_vehicles(const map_mp_t *m) { return m && (!strcmp(m->info.id, "bloodgulch") || !strcmp(m->info.id, "sidewinder") || !strcmp(m->info.id, "burial_mounds") ||
-                                                                         !strcmp(m->info.id, "dune") || !strcmp(m->info.id, "containment") || !strcmp(m->info.id, "triplicate") || !strcmp(m->info.id, "turf")); }
+                                                                         !strcmp(m->info.id, "dune") || !strcmp(m->info.id, "containment") || !strcmp(m->info.id, "triplicate") || !strcmp(m->info.id, "turf") ||
+                                                                         !strcmp(m->info.id, "coagulation") || !strcmp(m->info.id, "headlong") || !strcmp(m->info.id, "waterworks")); }
 const map_mp_t *map_mp(unsigned map);   /* map: MAP_MP_FIRST + i; NULL for a campaign map or past the list */
-/* Row i (0 .. MAP_MP_COUNT - 1) is on this disc: a retail row always; a Map Pack row when its netgame file is in its folder (map_mp_scan, once per MULTIPLAYER
+/* Row i (0 .. MAP_MP_COUNT - 1) is on this disc: a retail row (0-20, 30-33) always; a Map Pack row when its netgame file is in its folder (map_mp_scan, once per MULTIPLAYER
  * menu open; never per frame). Read by the menu (no row when not installed), Grand Tour (retail rows only) and the online rule (mp_data.h). */
 int map_mp_installed(int i);
 void map_mp_scan(void);

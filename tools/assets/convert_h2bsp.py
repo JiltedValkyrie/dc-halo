@@ -47,8 +47,9 @@ TAG_BASE = 50000     # synthetic bitmaps.pak tag ids of the Halo 2 textures (fin
 # One block of 1000 ids per arena: all of them live in the same host's tag space (level.c find_entry; stage_h2_arena.check_pak_clash), the objects variant uses at most 56
 TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron": 53000, "ascension": 54000, "burial_mounds": 55000, "colossus": 56000, "foundation": 57000,
              # the Map Pack maps (#589): 500 ids each (the largest, Turf's objects variant, uses under 100), up to 62499
-             "dune": 58000, "warlock": 58500, "deltatap": 59000, "gemini": 59500, "elongation": 60000, "containment": 60500, "triplicate": 61000, "turf": 61500, "backwash": 62000}
-SHORT_NAMES = {"turf_bsp0": "turf"}   # a BSP whose name is not its map's: its files are named after the map, as every build step names the arena
+             "dune": 58000, "warlock": 58500, "deltatap": 59000, "gemini": 59500, "elongation": 60000, "containment": 60500, "triplicate": 61000, "turf": 61500, "backwash": 62000,
+             "coagulation": 62500, "headlong": 63000, "waterworks": 63500, "h2_beavercreek": 64000}   # #594: 500 ids each, up to 64499
+SHORT_NAMES = {"turf_bsp0": "turf", "beavercreek": "h2_beavercreek"}   # a BSP whose name is not its map's: its files are named after the map, as every build step names the arena
 CONVERT_VERSION = 1   # written to <short>.h2b.json; h2_maps.convert converts an arena again when its record differs. 1: each base map's own uv scale (#602)
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap

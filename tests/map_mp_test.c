@@ -9,9 +9,10 @@ static int failures;
 int main(void) {
     static const char *const ids[MAP_MP_COUNT] = { "beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel",
                                                    "boardingaction", "bloodgulch", "wizard", "putput", "longest", "midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension",
-                                                   "dune", "warlock", "deltatap", "gemini", "elongation", "containment", "triplicate", "turf", "backwash" };   /* #589: the Map Pack rows */
+                                                   "dune", "warlock", "deltatap", "gemini", "elongation", "containment", "triplicate", "turf", "backwash",   /* #589: the Map Pack rows */
+                                                   "coagulation", "headlong", "waterworks", "h2_beavercreek" };   /* #594 */
     enum { CE_ROWS = 13 };   /* tools/assets/mp_maps.py MP_MAPS; then MP_H2_RETAIL and MP_H2_PACK, in their hosts' folders */
-    static const char *const own_vehicles[] = { "zanzibar", "burial_mounds", "dune", "containment", "triplicate", "turf" };   /* mp_maps.py MP_H2_VEHICLES: in bloodgulch, each its own vehicles table */
+    static const char *const own_vehicles[] = { "zanzibar", "burial_mounds", "dune", "containment", "triplicate", "turf", "coagulation", "headlong", "waterworks" };   /* mp_maps.py MP_H2_VEHICLES: in bloodgulch, each its own vehicles table */
     char roots[MAP_MP_COUNT][24], games[MAP_MP_COUNT][32], navs[MAP_MP_COUNT][32];
     int veh[MAP_MP_COUNT] = { 0 };
     for (unsigned i = 0; i < MAP_MP_COUNT; i++) {
@@ -20,9 +21,9 @@ int main(void) {
         if (i < CE_ROWS) { snprintf(games[i], sizeof(games[i]), "mpgame.bin"); snprintf(navs[i], sizeof(navs[i]), "mpnav.bin"); }
         else { snprintf(games[i], sizeof(games[i]), "mpgame_%s.bin", ids[i]); snprintf(navs[i], sizeof(navs[i]), "mpnav_%s.bin", ids[i]); }
     }
-    CHECK(MAP_MP_FIRST == MAP_COUNT && MAP_ALL_COUNT == MAP_COUNT + 30 && MAP_MP_RETAIL_COUNT == 21, "match ids follow the campaign's");
+    CHECK(MAP_MP_FIRST == MAP_COUNT && MAP_ALL_COUNT == MAP_COUNT + 34 && MAP_MP_RETAIL_COUNT == 21 && MAP_MP_PACK_COUNT == 9, "match ids follow the campaign's");
     map_mp_scan();   /* no /cd here: no Map Pack map is on the disc */
-    for (int i = -1; i <= MAP_MP_COUNT; i++) CHECK(map_mp_installed(i) == (i >= 0 && i < MAP_MP_RETAIL_COUNT), "retail rows always there, a Map Pack row only on a disc with it");
+    for (int i = -1; i <= MAP_MP_COUNT; i++) CHECK(map_mp_installed(i) == (i >= 0 && i < MAP_MP_COUNT && (i < MAP_MP_RETAIL_COUNT || i >= MAP_MP_RETAIL_COUNT + MAP_MP_PACK_COUNT)), "retail rows always there, a Map Pack row only on a disc with it");
     CHECK(!strcmp(map_info(MAP_MP_FIRST + MAP_MP_DEFAULT)->id, "bloodgulch") && !strcmp(map_info(MAP_MP_FIRST + 11)->title, "CHIRON TL34"), "the Xbox list: BLOOD GULCH 9, CHIRON TL34 11");
     CHECK(map_mp(MAP_A10) == NULL && map_mp(MAP_COUNT - 1) == NULL && map_mp(MAP_ALL_COUNT) == NULL, "map_mp: match ids only");
     CHECK(map_info(MAP_ALL_COUNT) == NULL, "map_info: NULL past the match maps");

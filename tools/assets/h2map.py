@@ -59,8 +59,12 @@ class H2Error(ValueError):
     pass
 
 
+FILE_ALIAS = {"h2_beavercreek.map": "beavercreek.map"}   # #594: an arena named apart from its Halo 2 map file (the Halo CE map holds beavercreek)
+
+
 def find_map(name: str):
     """The first export folder holding `name` (DCE_H2_MAPS folders first, then export/h2/maps), or None."""
+    name = FILE_ALIAS.get(name, name)
     for d in MAP_DIRS:
         if (d / name).is_file():
             return d / name

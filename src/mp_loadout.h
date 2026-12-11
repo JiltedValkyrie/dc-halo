@@ -38,6 +38,11 @@ static const mp_kit_t mp_kit_table[] = {
     { "triplicate", WPN_H2_SMG, MP_START_NONE },
     { "turf", WPN_H2_SMG, MP_START_NONE },
     { "backwash", WPN_H2_SMG, MP_START_NONE },
+    /* #594: each map's own starting-weapon rule (read from the maps 2026-12-11): Waterworks the plasma rifle, the others the SMG */
+    { "coagulation", WPN_H2_SMG, MP_START_NONE },
+    { "headlong", WPN_H2_SMG, MP_START_NONE },
+    { "waterworks", WPN_H2_PLASMA_RIFLE, MP_START_NONE },
+    { "h2_beavercreek", WPN_H2_SMG, MP_START_NONE },
 };
 
 /* The loadout of arena `id` (the map id, NULL or an unknown one: the Halo CE kit). A Halo 2 kind needs the Halo 2 kinds compiled in; without them the Halo CE kit stands. */
