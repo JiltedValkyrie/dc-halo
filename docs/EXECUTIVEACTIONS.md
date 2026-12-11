@@ -1186,3 +1186,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: the network path follows Chupathingy only, whose mode list names SWAT and Hardcore. Senior: no new join, lobby or transport code; only the engine byte, the stock bytes and the host's own records, which live servers already send and which match Chupathingy's layout line for line.
 - Call (Lead, with the user): (1) admit the modes on the host's records, cited to Chupathingy; the host owns the equipment flag, so the Pro variants are admitted; single flag stays refused. Departures are rows on F-XP-CTF and F-XP-KING. (2) Accepted without an offset: a fix for a Halo 2 Chief that did not show. (3) Accepted on Halo 2 arenas only, on two conditions: the release boot ends a match with at least 1 MB free, and a per-arena filter loads only the guns an arena places (landed in this change).
 - Why: the code adds no network path, the bytes were compared against both sources, and the campaign object code compared identical.
+
+## 2026-12-10: multiplayer version 0.80 before the Halo 2 boot
+- Question: the multiplayer percent counts only booted work; the Halo 2 arena batch (5e6bcae7) is coded and reviewed but not booted. Does b49 carry 0.77 or 0.80?
+- Sides: Parity: 80 counting the batch as coded (maps, game types, pickups, colours and HUD rows); 77 under the booted-only rule. Scholar not rated (session not running).
+- Call: MP 0.80 for b49, a one-time exception to the booted-only rule (project decision). Build number 49.
+- Why: the batch adds a large amount of multiplayer content; the b49 boot checks it, and the percent is never lowered.
