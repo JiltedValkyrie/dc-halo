@@ -2628,6 +2628,16 @@ static int torch_c_bake(const pak_texture *e, const torch_c_list_t *lst, int idx
     return 1;
 }
 #endif
+#include "tex_async.h"   /* #596: in-play texture reads on the reader thread */
+/* upload_src's file as a reader-thread source (tex_async_source): 0 bitmaps.pak, 1 the arena's .h2bm, 2 Zanzibar's sky; 255 the gallery's (read in the frame) */
+static unsigned upload_src_id(const pak_texture *e) {
+    if (e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file) return 255u;
+    if (e->pad[1] == H2_PAK_MARK && h2_pak_file) return 1u;
+#if OCEAN_GALLERY
+    if (e->pad[1] == OG_SKY_MARK && og_sky_file) return 2u;
+#endif
+    return 0u;
+}
 static FILE *upload_src(const pak_texture *e) {
     FILE *src = e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file ? gallery_pak_file : pak;   /* a gallery.pak entry (pad[1] is 0 in every bitmaps.pak) */
     if (e->pad[1] == H2_PAK_MARK && h2_pak_file) src = h2_pak_file;   /* a Halo 2 arena's texture: its own bsp/<name>.h2bm */
@@ -2655,7 +2665,15 @@ static int tex_dedup_owner(const pak_texture *e, const void *bytes, uint32_t has
     return -1;
 }
 static pvr_ptr_t upload_texture(const pak_texture *e) {
-    void *tmp = memalign(32, (e->size + 31) & ~31u);
+    uint32_t async_ms = 0;
+    void *ready = loading_textures || e < entries || e >= entries + entry_count ? NULL : tex_async_take((int)(e - entries), &async_ms);   /* #596: the reader thread's bytes */
+    void *cached = ready || loading_textures || e < entries || e >= entries + entry_count ? NULL : (void *)tex_ram_bytes((int)(e - entries));   /* #596: the RAM copy (kept) */
+    void *tmp = ready ? ready : cached ? cached : memalign(32, (e->size + 31) & ~31u);
+    if (ready && tex_async.rows < 64u) {
+        const char *name = asset_tag_name(e->tag);
+        tex_async.rows++;
+        printf("TEX async %lu ms: %s (tag %lu) %lu KB\n", (unsigned long)async_ms, name ? name : "?", (unsigned long)e->tag, (unsigned long)((e->size + 1023u) / 1024u));
+    }
 #if DCE_MULTIPLAYER
     upload_result = tmp ? UPLOAD_OK : UPLOAD_NO_RAM;
     if (!tmp) TEX_FAIL_COUNT();
@@ -2664,13 +2682,13 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
         return NULL;
     pvr_ptr_t mem = NULL;
     FILE *src = upload_src(e);
-    int read_ok = loading_textures ? loading_read(src, e->offset, tmp, e->size)
+    int read_ok = ready || cached ? 1 : loading_textures ? loading_read(src, e->offset, tmp, e->size)
                                    : read_at(src, e->offset, tmp, e->size);
     upload_shared = -1; upload_hash = 0;
-    if (read_ok && upload_self >= 0 && e->fmt != TEX_FMT_PAL8) {
+    if (read_ok && upload_self >= 0 && e->fmt != TEX_FMT_PAL8 && (loading_textures || !tex_async_running())) {   /* #596: the share test reads the owner's bytes again: not in play */
         upload_hash = tex_dedup_hash(tmp, e->size);
         const int o = tex_dedup_owner(e, tmp, upload_hash);
-        if (o >= 0) { free(tmp); upload_shared = o; return textures[o].mem; }   /* no VRAM taken: the owner's copy */
+        if (o >= 0) { if (!cached) free(tmp); upload_shared = o; return textures[o].mem; }   /* no VRAM taken: the owner's copy */
     }
 #if TORCH_C && TORCH_C_SKULL16   /* only a TORCH_C image (and approval on the 16 bit ball) needs bank 0 for b40: a TORCH_BUMP 0 image keeps the skull on bank 0, byte-identical */
     if (read_ok && e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) {   /* 2026-12-02: the skull's ball (#474, 32 px) as 16 bit RGB565 (the palette's alpha is opaque), so palette bank 0 is free for
@@ -2700,7 +2718,7 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
     } else
     if (read_ok && (mem = pvr_mem_malloc((e->size + 31) & ~31u)))
         pvr_txr_load(tmp, mem, (e->size + 31) & ~31u);
-    free(tmp);
+    if (!cached) free(tmp);
 #if DCE_MULTIPLAYER
     if (!mem) { upload_result = read_ok ? UPLOAD_NO_VRAM : UPLOAD_NO_READ; TEX_FAIL_COUNT(); }
 #endif
@@ -3266,6 +3284,39 @@ uint32_t level_lazy_left(void) {
     }
     return sum > LAZY_RESERVE_MAX ? LAZY_RESERVE_MAX : sum;
 }
+/* #596: the RAM copy of the first-use pictures (tex_async.h tex_ram) at the end of the load: level_lazy_left's set (effects\ and weapons\ not resident, not refused), in entry
+ * order, each while the heap keeps its floor free. Once a load, before the HEAP row (which counts it). Pass 0 sizes the block, pass 1 reads into it (the same picks). */
+static void tex_ram_fill(void) {
+    tex_ram_drop();
+    if (cinema_mode || !textures) return;
+    const size_t free_now = sys_free_ram(), floor = (mp_mode ? 1024u : 2048u) * 1024u + TEX_RAM_MARGIN;
+    const uint32_t budget = free_now > floor ? (uint32_t)(free_now - floor) : 0u;
+    uint32_t n = 0, bytes = 0, left = 0, left_kb = 0, failed = 0, index = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        n = bytes = left = left_kb = 0;
+        for (uint32_t i = 0; i < entry_count; i++) {
+            if (textures[i].mem || textures[i].tried || !entries[i].size || upload_src_id(&entries[i]) == 255u) continue;
+            const char *nm = asset_tag_name(entries[i].tag);
+            if (!nm || (strncmp(nm, "effects\\", 8) && strncmp(nm, "weapons\\", 8))) continue;
+            const uint32_t sz = (entries[i].size + 31u) & ~31u;
+            if (((8u * (n + 1u) + 31u) & ~31u) + bytes + sz > budget) { left++; left_kb += sz / 1024u; continue; }
+            if (pass) {
+                tex_ram.entry[n] = (int32_t)i;
+                tex_ram.off[n] = index + bytes;
+                if (!loading_read(upload_src(&entries[i]), (long)entries[i].offset, tex_ram.block + index + bytes, entries[i].size)) { tex_ram.off[n] = UINT32_MAX; failed++; }
+            }
+            n++; bytes += sz;
+        }
+        if (pass || !n) break;
+        index = (8u * n + 31u) & ~31u;
+        if (!(tex_ram.block = memalign(32, index + bytes))) { printf("TEX RAM: no %lu KB block (%lu KB free): first-use pictures read in play\n", (unsigned long)((index + bytes) / 1024u), (unsigned long)(free_now / 1024u)); return; }
+        tex_ram.entry = (int32_t *)tex_ram.block;
+        tex_ram.off = (uint32_t *)(tex_ram.block + 4u * n);
+    }
+    tex_ram.n = n; tex_ram.bytes = index + bytes;
+    printf("TEX RAM: %lu pictures, %lu KB kept for play (%lu not kept, %lu KB; %lu reads failed), %lu KB free\n", (unsigned long)n, (unsigned long)(tex_ram.bytes / 1024u),
+           (unsigned long)left, (unsigned long)left_kb, (unsigned long)failed, (unsigned long)(sys_free_ram() / 1024u));
+}
 static uint32_t lazy_reserve_decide(void) {
     uint32_t sum = 0;
     lazy_vram_rows = 0;
@@ -3418,6 +3469,8 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
             tex_cap_stats.kept_no_mips++;   /* no chain to halve: uploaded as baked */
         if (baked > e->size)
             tex_cap_stats.saved_bytes += baked - e->size;
+        /* #596: in play the reader thread reads it; drawn without it until then (the next ask comes back here: tried 0) */
+        if (!loading_textures && !gallery_on && !tex_ram_bytes(entry) && tex_async_want(entry, upload_src_id(&entries[entry]), entries[entry].offset, entries[entry].size)) { t->tried = 0; return NULL; }
         uint64_t t0 = timer_us_gettime64();
         upload_self = gallery_on ? -1 : entry;
         PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
@@ -4336,6 +4389,7 @@ static void h2_arena_textures_prepare(const char *name) {
     entry_count += n;
     entry_epoch++;   /* find_entry's cache describes the old array */
     h2_pak_file = f;
+    tex_async_source(1u, path);   /* #596 */
     printf("H2 ARENA %s: %lu textures\n", name, (unsigned long)n);
 }
 /* The tag index must be (re)read: none open, or a campaign load gave its names back (tag_names_drop): every loader reads names. */
@@ -4876,6 +4930,7 @@ static int load_assets(const char *name) {
         }
     }
     loading_hold_text_sheet();   /* F121: the loading screens keep their stage line while the textures fill the pool (32 KB, released before the fit pass) */
+    tex_async_stop(); tex_ram_drop();   /* #596: one disc reader: none in play while a load reads; the entries' RAM copies go with them */
     loading_textures = 1;
     hud_keep_upload();   /* the HUD first: whatever VRAM is short comes out of the world, not the crosshair and counters */
     for (uint32_t i = 0; i < counts[0]; i++) {
@@ -5012,6 +5067,7 @@ static int load_assets(const char *name) {
                (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(lazy_reserve / 1024));
     }
     loading_textures = 0;
+    if (pak) { tex_async_source(0u, map_file("bitmaps.pak")); tex_async_start(); }   /* #596 */
     if (!cinema_mode) holo_flip_preload();   /* #279: before any lazy upload; play (loading_textures 0), so it shrinks nothing */
     cc_copies_decide();
     load_phase("fit room");
@@ -5132,6 +5188,7 @@ static int load_assets_firefight(const char *name) {
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
     loading_hold_text_sheet();   /* F121: the loading screens keep their stage line while the textures fill the pool (32 KB, released before the fit pass) */
+    tex_async_stop(); tex_ram_drop();   /* #596: one disc reader: none in play while a load reads; the entries' RAM copies go with them */
     loading_textures = 1;
     hud_keep_upload();
     load_phase("world textures");
@@ -5185,6 +5242,7 @@ static int load_assets_firefight(const char *name) {
     printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB, free %lu B, reserve %lu B\n", (unsigned long)(pvr_mem_available() / 1024),
            (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024), (unsigned long)pvr_mem_available(), (unsigned long)lazy_reserve);
     loading_textures = 0;
+    if (pak) { tex_async_source(0u, map_file("bitmaps.pak")); tex_async_start(); }   /* #596 */
     if (!cinema_mode) holo_flip_preload();   /* #279: before any lazy upload; play (loading_textures 0), so it shrinks nothing */
     cc_copies_decide();
     load_phase("fit room");
@@ -5336,6 +5394,8 @@ static void unload_assets(void) {
     if (textures)
         for (uint32_t i = 0; i < entry_count; i++)
             if (textures[i].mem) tex_vram_free(&textures[i]);
+    tex_async_stop(); tex_ram_drop();   /* #596: before the files and the entries go */
+    tex_async_source(0u, ""); tex_async_source(1u, ""); tex_async_source(2u, "");
     if (pak) fclose(pak);
     if (h2_pak_file) { fclose(h2_pak_file); h2_pak_file = NULL; }   /* H2b: the arena's own textures go with the entries */
 #if OCEAN_GALLERY
@@ -27196,6 +27256,7 @@ static void og_sky_patch(int entry) {
     if (entry < 0 || !og_zanzibar_map()) return;
     if (!og_sky_file) {
         og_sky_file = fopen(map_file("sky_zanzibar.bin"), "rb");
+        tex_async_source(2u, og_sky_file ? map_file("sky_zanzibar.bin") : "");   /* #596 */
         if (!og_sky_file) { printf("OCEAN GALLERY: no sky_zanzibar.bin: the sky keeps the pak's textures\n"); return; }
     }
     uint8_t head[16];
@@ -34855,15 +34916,17 @@ static int save_write_ex(int won,int quiet) {
     heap_frag_row("vmu save");   /* D0: what save_build's devices_t + save_t + gameplay_t copies (~240 KB) get to take from */
     save_t *s=save_build(won);
     if(!s) { if(quiet) snprintf(save_message,sizeof(save_message),"%s", LH("No checkpoint reached: game not saved."));return 0; }   /* LANG H */
-    static uint8_t blob[SAVE_MAX_BYTES];
-    size_t size=save_pack(s,blob,sizeof(blob));
+    uint8_t *blob=malloc(SAVE_MAX_BYTES);   /* #596 offset: the pack buffer only while a save runs (save_build's copies take ~240 KB the same moment), not resident */
+    size_t size=blob ? save_pack(s,blob,SAVE_MAX_BYTES) : 0;
     free(s);
-    if(!size) { snprintf(save_message,sizeof(save_message),"%s", LH("Save too large: game not saved."));return 0; }   /* LANG H */
+    if(!blob) { snprintf(save_message,sizeof(save_message),"%s", LH("VMU write failed: game not saved."));return 0; }   /* LANG H */
+    if(!size) { free(blob); snprintf(save_message,sizeof(save_message),"%s", LH("Save too large: game not saved."));return 0; }   /* LANG H */
     if(!quiet) loading_show("Saving game","VMU");
     int ok=0;
     const unsigned blocks=(unsigned)((size+SAVE_FILE_OVERHEAD+SAVE_BLOCK-1)/SAVE_BLOCK);
     const uint64_t t0=timer_ms_gettime64();
     const int r=save_vmu_write(blob,size);
+    free(blob);
     const unsigned long ms=(unsigned long)(timer_ms_gettime64()-t0);
     switch(r) {
     case SAVE_VMU_OK: ok=1;snprintf(save_message,sizeof(save_message),"%s", won ? LH("Level complete: saved to VMU.") : LH("Saved to VMU."));break;   /* LANG H */
@@ -45545,6 +45608,7 @@ resident_fallback:
     lang_mission(1);   /* 2026-11-16: no language change from here to unload_assets, every mode (lang.c lang_set refuses) */
     lang_level_open(mp_mode ? NULL : map_root(), mp_mode ? LANG_MODE_MULTIPLAYER : firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN);   /* D2: H, T, F; each keeps the RAM floor (ram_floor.h) free or is not read. MP: H and P (map_dir NULL: no T; P the match's HUD, pause and pickup words, lang_<code>_mp.bin) */
     if (mp_mode) sxfar_load_meshes();   /* #534: the match's far figure, after every other load, right before the HEAP row, only while the match floor stays free past it (MP_XFAR_RAM_FREE) */
+    tex_async_stop(); tex_ram_fill(); tex_async_start();   /* #596: the RAM copy, last (after the far figure), read while no reader runs */
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();
         char frag[112];
