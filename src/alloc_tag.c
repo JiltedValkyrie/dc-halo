@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "dce_mem.h"
+#if defined(_arch_dreamcast)
+#include <kos/irq.h>
+#endif
 
 #if SHADERS_TEST || SERIAL_VERBOSE
 void *__real_malloc(size_t n);
@@ -54,6 +57,30 @@ static char owner_pending[ALLOC_OWNER_TEXT];   /* the asset loading now; it take
 static int owner_pending_set;
 static uintptr_t owner_lo = UINTPTR_MAX, owner_hi;
 
+/* The owner table changes from threads and from frees made inside an interrupt: each change
+ * runs with interrupts off. */
+#if defined(_arch_dreamcast)
+typedef irq_mask_t owner_mask_t;
+
+static owner_mask_t owner_lock(void) {
+    return irq_disable();
+}
+
+static void owner_unlock(owner_mask_t old) {
+    irq_restore(old);
+}
+#else
+typedef unsigned owner_mask_t;
+
+static owner_mask_t owner_lock(void) {
+    return 0u;
+}
+
+static void owner_unlock(owner_mask_t old) {
+    (void)old;
+}
+#endif
+
 void alloc_owner_stage(const char *stage, const char *asset) {   /* loading.c loading_show: every asset */
     const size_t room = ALLOC_OWNER_TEXT - 1, need = strlen(stage) + 2 + strlen(asset);
     if (need > room) asset += need - room < strlen(asset) ? need - room : strlen(asset);   /* a long path keeps its end: the tag name */
@@ -62,7 +89,13 @@ void alloc_owner_stage(const char *stage, const char *asset) {   /* loading.c lo
 }
 
 static void owner_add(void *p, size_t n, void *caller) {
-    if (!p || n < ALLOC_OWNER_MIN || owner_n >= ALLOC_OWNER_CHUNKS) return;
+    if (!p || n < ALLOC_OWNER_MIN)
+        return;
+    const owner_mask_t old = owner_lock();
+    if (owner_n >= ALLOC_OWNER_CHUNKS) {
+        owner_unlock(old);
+        return;
+    }
     if (owner_pending_set) {
         owner_pending_set = 0;
         owner_label = (owner_label + 1) % ALLOC_OWNER_LABELS;
@@ -72,13 +105,20 @@ static void owner_add(void *p, size_t n, void *caller) {
     owner_chunk[owner_n++] = (owner_chunk_t){ (uintptr_t)p, (uintptr_t)caller, (uint32_t)n, (uint16_t)owner_label, owner_label < ALLOC_OWNER_LABELS ? owner_text_gen[owner_label] : 0 };
     if ((uintptr_t)p < owner_lo) owner_lo = (uintptr_t)p;
     if ((uintptr_t)p > owner_hi) owner_hi = (uintptr_t)p;
+    owner_unlock(old);
 }
 
 static void owner_drop(void *p) {
     const uintptr_t a = (uintptr_t)p;
     if (!p || a < owner_lo || a > owner_hi) return;   /* most frees are small chunks outside the tracked span's ends: no scan */
-    for (unsigned i = 0; i < owner_n; i++)
-        if (owner_chunk[i].p == a) { owner_chunk[i] = owner_chunk[--owner_n]; return; }
+    const owner_mask_t old = owner_lock();
+    for (unsigned i = 0; i < owner_n; i++) {
+        if (owner_chunk[i].p == a) {
+            owner_chunk[i] = owner_chunk[--owner_n];
+            break;
+        }
+    }
+    owner_unlock(old);
 }
 
 /* HEAPOWNER rows: the live chunks of ALLOC_OWNER_MIN bytes or more summed by the asset that took them, largest first, with the largest chunk's caller (sh-elf-addr2line with the
