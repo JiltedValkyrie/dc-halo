@@ -45,7 +45,11 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define TICK (1.0f / 30.0f)
 #define MAX_TRIGGERS 48      /* the 9 player triggers plus the triggers of every other weapon an actor carries, plus the vehicle weapons' (v6) */
 #define MAX_GRENADES 4
-#define MAX_VARIANTS 64
+#if WPN_H2_KINDS && !(defined(DCE_MP_FF) && DCE_MP_FF)
+#define MAX_VARIANTS 8       /* a match: every arena's weapons.bin has 1 actor variant (13 hosts baked); 452 B a row across the five variant arrays */
+#else
+#define MAX_VARIANTS 64      /* the campaign (c40: 40); the match ELF's FIREFIGHT test loads the c40 copy */
+#endif
 #define MAX_ITEMS 64
 #define MAX_CARRIED 2        /* units.c MAXIMUM_WEAPONS_PER_UNIT */
 #if WPN_H2_KINDS

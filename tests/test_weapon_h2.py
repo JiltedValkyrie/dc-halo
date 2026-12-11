@@ -52,7 +52,7 @@ class HostTests(unittest.TestCase):
                                                                      "magnum": {"tag": 0x4243, "melee_ticks": 29}}))
             without.write_bytes(mp_h2_weapons.build(data, None))
             exe = tmp / "t.exe"
-            built = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-DWPN_H2_ON=1", "-Dmemalign(a,n)=malloc(n)",
+            built = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-DWPN_H2_ON=1", "-DDCE_MP_FF=1", "-Dmemalign(a,n)=malloc(n)",
                             "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/weapon_h2_test.c"), str(ROOT / "src/weapon.c"), str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(built.returncode, 0, built.stderr)

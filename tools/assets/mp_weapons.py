@@ -44,6 +44,9 @@ def main(argv):
     import mp_h2_weapons
     import mp_maps
     if mp_h2_weapons.enabled():   # src/weapon.h WPN_H2_ON 1: this ELF reads one weapon kind more than the campaign's eight (#530)
+        variants = mp_h2_weapons.read_header((ROOT / "assets_build" / name / "weapons.bin").read_bytes())["variant_count"]
+        if variants > 8:   # src/weapon.c MAX_VARIANTS in the match ELF: more and the game refuses the file
+            raise SystemExit(f"mp_weapons: {name}: {variants} actor variants, the match holds 8 (src/weapon.c MAX_VARIANTS)")
         size = mp_h2_weapons.apply(name, ROOT / "assets_build" / name / "weapons.bin", [h2 for h2, host in mp_maps.MP_H2_HOSTED.items() if host == name])
         print(f"mp_weapons: {name}: weapons.bin with the Halo 2 kinds, {size} bytes")
     m = ht.load_map(name)
