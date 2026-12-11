@@ -4164,7 +4164,7 @@ static void page_vmu(page_t *p, const menu_t *m) {
 static void page_controls(page_t *p, const menu_t *m) {
     static const char *const labels[CONTROLS_ROWS] = { "CONTROL SCHEME", "SECOND STICK", "LOOK SPEED", "INVERT LOOK Y", "RUMBLE STRENGTH", "HEARTBEAT", "REMAP CONTROLS", "BUTTON GUIDE", "RESTORE DEFAULTS", "FISHING ROD (EXP)" };
     static const char *const notes[CONTROLS_ROWS] = {
-        "Stick + D-pad, or face buttons, dual stick, mouse.", "AUTO checks the pad; ON or OFF is your choice.", "Turn speed and mouse speed.", "Push up to look down.",
+        "Stick and face buttons, dual stick, or mouse.", "AUTO checks the pad; ON or OFF is your choice.", "Turn speed and mouse speed.", "Push up to look down.",
         "How hard the pad shakes.", "The pad beats while your shield is down.",   /* F-RUMBLE-HEARTBEAT */
         "Change what each button does.", "What each button does now.", "All schemes, bindings and rumble.",
         "Experimental: tilt, swing and reel the rod to play."   /* Gouache 2026-11-14 (rod_wording.md); which move does what: docs/CONTROLS.md */
@@ -4388,7 +4388,7 @@ static void page_wide_test(page_t *p, const menu_t *m) {
 /* The first start: which controls do you have (menu.c PAGE_SCHEME_ASK), then, for DUAL STICK, the adapter warning (PAGE_SCHEME_WARN). Platform UI, not OpenCE. */
 static void page_scheme_ask(page_t *p, const menu_t *m) {
     static const char *const notes[CONTROLS_SCHEMES] = {
-        "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
+        "The stick moves, the face buttons look, the D-pad acts. One stick is enough.",
         "The face buttons move, the stick looks, the D-pad acts. One stick is enough. The default.",
         "Left stick moves, right stick looks. Needs a PantherDC or a USB4Maple adapter.",
         "A keyboard and a mouse.",

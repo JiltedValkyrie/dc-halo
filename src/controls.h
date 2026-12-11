@@ -2,12 +2,12 @@
  * Maple devices into a controls_input_t and the level asks controls_eval() what the player is doing.
  *
  * Schemes (CONTROLS page, SCHEME):
- *   CLASSIC      stick moves (forward/back and strafe); the D-pad looks; RT fire, LT a tap zoom / a hold throw grenade (2026-12-08); the face buttons are the action diamond, each a TAP
- *                and a HOLD (#516): Y jump / flashlight, X reload / nothing, B melee / switch grenade, A crouch / swap weapon
+ *   CLASSIC      SOUTHPAW with the stick and the face buttons swapped (#578): stick moves (forward/back and strafe); the face buttons look (Y up, A down, X left, B right); the
+ *                triggers and the D-pad action diamond as SOUTHPAW
  *   FACE MOVE southpaw, the DEFAULT (2026-10-23): face buttons move (Y forward, A back, X left, B right); stick looks both ways; the triggers as CLASSIC; the D-pad is the action
  *                diamond with the same tap / hold pairs (#516): up jump / flashlight, left reload / nothing, right melee / switch grenade, down crouch / swap weapon
- *   DUAL STICK   left stick moves and strafes, second stick looks; D-pad left grenade, right grenade type, down toggle crouch
- *                (up unused); A jump, B melee, X reload/action, Y swap weapon (no Y-hold crouch)
+ *   DUAL STICK   left stick moves and strafes, second stick looks; RT fire, LT a tap zoom / a hold throw grenade (#578); D-pad up flashlight, right grenade type, down toggle
+ *                crouch, left free; A jump, B melee, X reload/action, Y swap weapon (no Y-hold crouch)
  *   KEY + MOUSE  OpenCE's own defaults (port/linux/README.md "Controls"): W A S D, mouse aim, left mouse fire, ...
  *   CLASSIC + MOUSE  the pad is the left hand (stick moves, LT jumps, D-pad crouch / reload / grenade type / light, START pauses), the mouse the right (look, left click fire, right click
  *                grenade, side button melee, wheel click zoom, wheel switches weapon: the OpenCE mouse buttons). No mouse plugged in: it plays as CLASSIC.
@@ -23,8 +23,8 @@ enum {
     ACT_FORWARD, ACT_BACK, ACT_STRAFE_LEFT, ACT_STRAFE_RIGHT,
     ACT_LOOK_UP, ACT_LOOK_DOWN, ACT_LOOK_LEFT, ACT_LOOK_RIGHT,
     ACT_JUMP, ACT_CROUCH, ACT_FIRE, ACT_GRENADE, ACT_MELEE, ACT_RELOAD, ACT_ZOOM, ACT_SWITCH_WEAPON, ACT_SWITCH_GRENADE,
-    ACT_FLASHLIGHT,   /* #276 OpenCE _game_control_flashlight (Xbox WHITE, keyboard Q): a press toggles it. #292: on CLASSIC / SOUTHPAW it shares the melee button: a HOLD of CONTROLS_TAP_TIME
-                       * toggles (no grenade chord in the hold); DUAL STICK: D-pad up, a press */
+    ACT_FLASHLIGHT,   /* #276 OpenCE _game_control_flashlight (Xbox WHITE, keyboard Q): a press toggles it. #516: on CLASSIC / SOUTHPAW the HOLD of D-pad up (its tap jumps);
+                       * DUAL STICK: D-pad up, a press */
     ACT_COUNT
 };
 #define ACT_SAVED ACT_FLASHLIGHT   /* the actions the HALOCFG binding table holds from byte 16 (settings.c); the flashlight's bindings sit in the save's tail */
@@ -118,9 +118,10 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
 void controls_input_off(controls_out_t *out);
 /* The look actions a frame deflects past `threshold` (OpenCE player_control.c:1756 player_control_action_test_note latches them for the scripts' look tests): bit 0 up, 1 down, 2 left, 3 right. */
 unsigned controls_look_latch(const controls_out_t *out, float threshold);
-/* DUAL STICK looks with the second analog stick. A pad that has none (a standard Dreamcast pad) could never turn the camera, so there DUAL STICK is played as CLASSIC (stick moves,
- * D-pad looks): the DUAL STICK map's own D-pad is the grenade / grenade type / crouch, so the D-pad cannot simply be added to it. The player's maps, REMAP and BUTTON GUIDE are unchanged;
- * this is the map the frame evaluates (and the HUD prompts name). */
+/* DUAL STICK looks with the second analog stick. A pad that has none (a standard Dreamcast pad) could never turn the camera, so there DUAL STICK is played as CLASSIC with the D-pad
+ * looking (#578: controls_effective_map's D-pad look map, stick moves, face buttons the action diamond; a fishing rod on CLASSIC plays it too): the DUAL STICK map's own D-pad is the
+ * light / grenade type / crouch, so the D-pad cannot simply be added to it. The player's maps, REMAP and BUTTON GUIDE are unchanged; this is the map the frame evaluates (and the HUD
+ * prompts name). */
 int controls_dual_fallback(int scheme, const controls_input_t *in);
 /* #442 SECOND STICK (SETTINGS > CONTROLS): AUTO decides from the pad, ON plays the second stick, OFF never. Her PantherDC on a USB4Maple answers the capability word 0xFFFF3F00: EVERY bit set,
  * the second D-pad, Z and D too (a standard Dreamcast pad is 0xFE060F00, a dual analog pad or the fishing rod 0xFE063F00; none sets Z, D or the second D-pad), with the right stick coming in as

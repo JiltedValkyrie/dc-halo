@@ -83,7 +83,7 @@ static void pad_actions(controls_map_t *m, unsigned melee_button) {
     chord(m, ACT_SWITCH_GRENADE, PAD(PAD_R), melee_button);
 }
 
-/* #516 the action diamond of CLASSIC (the face buttons) and SOUTHPAW (the D-pad): fire R, zoom the TAP of L, throw grenade the HOLD of L (F-LT-GRENADE; OpenCE's grenade is the left
+/* #516 the action diamond of CLASSIC and SOUTHPAW, on the D-pad in both (#578; the face buttons for the D-pad look map below): fire R, zoom the TAP of L, throw grenade the HOLD of L (F-LT-GRENADE; OpenCE's grenade is the left
  * trigger, input_abstraction.c:906; zoom keeps L, so it fires on the release), and on each of the four buttons a TAP and a HOLD: top jump / flashlight, left reload / nothing, right melee /
  * switch grenade, bottom crouch / swap weapon. OpenCE throws a grenade on the press (units.c); the hold is a DEPARTURE (a button that also does something else cannot tell a press from a
  * hold before it is let go or held long enough). */
@@ -123,11 +123,12 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_RELOAD, PAD(PAD_X), 0);
         set(m, ACT_SWITCH_WEAPON, PAD(PAD_Y), 0);
         set(m, ACT_CROUCH, PAD(PAD_DDOWN), 0);   /* toggle in level.c: D-pad down is not shared with swap */
-        pad_actions(m, PAD(PAD_B));
-        set(m, ACT_GRENADE, PAD(PAD_DLEFT), 0);           /* overwrites the L+melee chord: two sticks, D-pad is free */
+        set(m, ACT_MELEE, PAD(PAD_B), 0);
+        set(m, ACT_FIRE, PAD(PAD_R), 0);
+        set(m, ACT_ZOOM, PAD(PAD_L), 0);        set(m, ACT_GRENADE, PAD(PAD_L) | BIND_HOLD, 0);   /* #578: LT tap zoom, hold throw, as CLASSIC and SOUTHPAW */
         set(m, ACT_SWITCH_GRENADE, PAD(PAD_DRIGHT), 0);
-        set(m, ACT_FLASHLIGHT, PAD(PAD_DUP), 0);     /* #292: the free D-pad up, a plain press (OpenCE toggles on the press) */
-        break;
+        set(m, ACT_FLASHLIGHT, PAD(PAD_DUP), 0);     /* #292: D-pad up, a plain press (OpenCE toggles on the press), in a match too */
+        break;   /* #578: D-pad left has no action (push-to-talk later, F-MP-VOICE) */
     case SCHEME_KEY_MOUSE:   /* OpenCE port/linux/README.md "Controls" */
         set(m, ACT_FORWARD, KEY(0x1a), 0);        /* W */
         set(m, ACT_BACK, KEY(0x16), 0);           /* S */
@@ -172,19 +173,37 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_ZOOM, MOUSE(MOUSE_BTN_MIDDLE), 0);          /* the wheel's click */
         set(m, ACT_SWITCH_WEAPON, MOUSE(MOUSE_WHEEL_ANY), 0);  /* a scroll either way: one switch (controls_wheel_step) */
         break;
-    default:   /* SCHEME_CLASSIC (STICK MOVES; 2026-10-23: swap the D-pad and the face buttons): the stick walks, the D-pad looks, the face diamond is the action diamond
-                * (Y tap crouch / hold swap, A jump, X reload / use, B melee) */
+    default:   /* SCHEME_CLASSIC (STICK MOVES; #578, 2026-12-11): SOUTHPAW with the stick and the face buttons swapped, nothing else: the stick walks, the face buttons look,
+                * the D-pad is SOUTHPAW's action diamond */
         set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
         set(m, ACT_BACK, PAD(PAD_LS_DOWN), 0);
         set(m, ACT_STRAFE_LEFT, PAD(PAD_LS_LEFT), 0);
         set(m, ACT_STRAFE_RIGHT, PAD(PAD_LS_RIGHT), 0);
-        set(m, ACT_LOOK_UP, PAD(PAD_DUP), 0);
-        set(m, ACT_LOOK_DOWN, PAD(PAD_DDOWN), 0);
-        set(m, ACT_LOOK_LEFT, PAD(PAD_DLEFT), 0);
-        set(m, ACT_LOOK_RIGHT, PAD(PAD_DRIGHT), 0);
-        diamond(m, PAD_Y, PAD_X, PAD_B, PAD_A);   /* 2026-10-23: jump on TOP (Y), crouch on BOTTOM (A); #516: each a TAP and a HOLD, Up = Y, Left = X, Right = B, Down = A */
+        set(m, ACT_LOOK_UP, PAD(PAD_Y), 0);
+        set(m, ACT_LOOK_DOWN, PAD(PAD_A), 0);
+        set(m, ACT_LOOK_LEFT, PAD(PAD_X), 0);
+        set(m, ACT_LOOK_RIGHT, PAD(PAD_B), 0);
+        diamond(m, PAD_DUP, PAD_DLEFT, PAD_DRIGHT, PAD_DDOWN);
         break;
     }
+}
+
+/* #578: the map a pad plays when its D-pad must look: DUAL STICK on a pad with no second stick (a PantherDC sends its right stick as the D-pad) and a fishing rod on CLASSIC (the rod
+ * filter drops the D-pad). The stick walks, the D-pad looks, the face buttons are the action diamond (Y top, X left, B right, A bottom): CLASSIC as it was before #578. Fixed: a remap of
+ * CLASSIC does not reach it. */
+static const controls_map_t *dpad_look_map(void) {
+    static controls_map_t map;
+    static int ready;
+    if (!ready) {
+        controls_scheme_defaults(&map, SCHEME_CLASSIC);
+        set(&map, ACT_LOOK_UP, PAD(PAD_DUP), 0);
+        set(&map, ACT_LOOK_DOWN, PAD(PAD_DDOWN), 0);
+        set(&map, ACT_LOOK_LEFT, PAD(PAD_DLEFT), 0);
+        set(&map, ACT_LOOK_RIGHT, PAD(PAD_DRIGHT), 0);
+        diamond(&map, PAD_Y, PAD_X, PAD_B, PAD_A);
+        ready = 1;
+    }
+    return &map;
 }
 
 /* The CLASSIC layout before 2026-10-23 (face buttons looked, the D-pad was the action diamond): the model viewer's map on a single stick pad (level.c). */
@@ -583,7 +602,9 @@ int controls_scheme_effective(int scheme, const controls_input_t *in) {
 }
 
 const controls_map_t *controls_effective_map(const controls_map_t *maps, int scheme, const controls_input_t *in) {
-    return &maps[controls_scheme_effective(scheme, in)];
+    const int eff = controls_scheme_effective(scheme, in);
+    if (controls_dual_fallback(scheme, in) || (eff == SCHEME_CLASSIC && in->have_rod)) return dpad_look_map();   /* #578 */
+    return &maps[eff];
 }
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
