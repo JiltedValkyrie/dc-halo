@@ -51,6 +51,19 @@ int aim_tags_load(void) {
     for (unsigned k = 0; k < WPN_TYPES; k++) {
         uint32_t tag = weapon_def(k)->tag;
         if (tag != WPN_NONE && load_index(&pak, tag, parse_weapon, &weapons[k])) weapons_loaded |= 1u << k;
+#if WPN_TYPES > WPN_CE_TYPES
+        /* A Halo 2 kind has no tag blob in tags.pak: its zoom comes from its weapons.bin record (the Halo 2 tag's levels and
+         * magnification, mp_h2_weapons.py). No aim assist: the Halo 2 numbers are not ported (DEPARTURE, #572). */
+        else if (k >= WPN_CE_TYPES && weapon_def(k)->zoom_levels) {
+            const wpn_def_t *d = weapon_def(k);
+            memset(&weapons[k], 0, sizeof(weapons[k]));
+            weapons[k].zoom_levels = d->zoom_levels;
+            weapons[k].zoom_min = d->zoom_mag_lo;
+            weapons[k].zoom_max = d->zoom_mag_hi;
+            weapons[k].only_zoomed = 1;
+            weapons_loaded |= 1u << k;
+        }
+#endif
     }
     vehicle_loaded = 0;   /* the vehicle guns (a map without vehicles has none: the getter returns NULL, the shot is not bent, as a weapon without aim assist) */
     for (unsigned k = 0; k < wpn_vehicle_weapon_count() && k < AIM_TAGS_VEHICLE_WEAPONS; k++) {

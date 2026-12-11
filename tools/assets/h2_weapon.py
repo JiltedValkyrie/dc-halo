@@ -26,6 +26,8 @@ import h2map  # noqa: E402
 WEAP_MAGAZINES = 0x2C0   # CONFIRMED: tag block, element 0x68 B (src/weapons.cpp s_weapon_definition)
 WEAP_TRIGGERS = 0x2C8    # CONFIRMED: element 0x40 B
 WEAP_BARRELS = 0x2D0     # CONFIRMED: element 0xEC B
+WEAP_ZOOM_LEVELS = 0x1FE   # CONFIRMED: s16 zoom levels (src/weapons.cpp:138)
+WEAP_ZOOM_MAG = 0x200      # CONFIRMED: f32 magnification min, then max at +4 (src/weapons.cpp:139-140)
 MAG_BYTES, TRIG_BYTES, BARREL_BYTES = 0x68, 0x40, 0xEC
 MAG_LOADED_MAX, MAG_TOTAL_MAX, MAG_RELOADED = 0x0A, 0x0C, 0x14   # CONFIRMED: rounds in the clip, the reserve cap, rounds one reload moves
 MAG_INITIAL_TOTAL = 0x06   # LIKELY: the reserve a new weapon carries (no reader in the decomp)
@@ -245,7 +247,8 @@ def read_weapon(m: h2map.H2Map, path: str, table: dict, sp: dict) -> dict:
                                             body=e["damage_lower"] * multiplier(table, e["group_a_index"], e["group_b_index"], sp["body_armor"]))
         barrels.append(barrel)
     return dict(tag=path, magazines=mags, triggers=trigs, barrels=barrels, mode=fire_mode(trigs, barrels[0] if barrels else None),
-                melee_effect=melee_effect(m, o, table))
+                melee_effect=melee_effect(m, o, table),
+                zoom=dict(levels=max(0, _s16(mm, o + WEAP_ZOOM_LEVELS)), lo=_f32(mm, o + WEAP_ZOOM_MAG), hi=_f32(mm, o + WEAP_ZOOM_MAG + 4)))
 
 
 WEAP_MELEE_EFFECT = 0x1C0   # CONFIRMED on every gun of the arenas: the first jpt! reference of the weapon tag is its player melee damage (strike_melee, smash_melee, slice_melee)

@@ -119,6 +119,24 @@ class HostTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<I", parts["trigger"], struct.calcsize(ew.TRIGGER) + 12)[0], 55)   # the Halo 2 fire sound is the first effect's
         self.assertEqual(trig.get(w.T_PROJ_DEF), base.projectiles - 1)      # its own projectile record (the counts moved on)
 
+    def test_the_zoom_is_the_halo_2_tags(self):   # #572: levels and magnification from the Halo 2 tag, the pistol's zoom sounds when the record has none; none without zoom
+        source = ROOT / "assets_build/a30/weapons.bin"
+        if not source.exists():
+            self.skipTest("no baked a30 weapons.bin")
+        import struct
+        import mp_h2_weapons as w
+        import export_weapons as ew
+        data = source.read_bytes()
+        h0 = dict(zip(w.HEADER_NAMES, struct.unpack_from(w.HEADER, data, 0)))
+        base = w._Base(data, h0, w.split(data, h0))
+        rec = w.Rec(ew.WEAPON, base.b["weapon"][0:base.ws])
+        rec.set(w.W_ZOOM_IN_SOUND, w.NONE); rec.set(w.W_ZOOM_OUT_SOUND, w.NONE)
+        w._zoom(rec, {"zoom": {"levels": 2, "lo": 3.5, "hi": 9.5}}, base.pistol)
+        self.assertEqual((rec.get(w.W_ZOOM_LEVELS), rec.get(w.W_ZOOM_MAG), rec.get(w.W_ZOOM_MAG + 1)), (2, 3.5, 9.5))
+        self.assertEqual((rec.get(w.W_ZOOM_IN_SOUND), rec.get(w.W_ZOOM_OUT_SOUND)), (base.pistol.get(w.W_ZOOM_IN_SOUND), base.pistol.get(w.W_ZOOM_OUT_SOUND)))
+        w._zoom(rec, {}, base.pistol)
+        self.assertEqual((rec.get(w.W_ZOOM_LEVELS), rec.get(w.W_ZOOM_MAG), rec.get(w.W_ZOOM_IN_SOUND)), (0, 0.0, w.NONE))
+
     def test_the_campaign_file_is_not_touched(self):
         source = ROOT / "assets_build/a30/weapons.bin"
         if not source.exists():

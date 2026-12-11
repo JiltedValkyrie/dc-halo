@@ -99,6 +99,7 @@ class Rec:
 W_TAG, W_LABEL, W_FLAGS, W_TYPE, W_SECONDARY, W_TRIGGERS, W_FIRST, W_RECHARGED, W_INITIAL, W_TOTAL_MAX, W_LOADED_MAX, W_RELOADED, W_MAG_FLAGS, W_MAG_COUNT, W_RECOIL = range(15)
 W_FP_MODEL, W_FP_ANIMS, W_HUD, W_PICKUP_SOUND, W_READY, W_OVERHEATED, W_AMMO_EQ, W_AMMO_ROUNDS, W_PICKUP_MSG = range(25, 34)
 W_TICKS, W_SOUNDS, W_MELEE_DAMAGE, W_MODEL, W_ZOOM_LEVELS, W_CHAMBER = 34, 46, 58, 59, 60, 61
+W_ZOOM_MAG, W_ZOOM_IN_SOUND, W_ZOOM_OUT_SOUND = 62, 65, 66   # zoom_mag_lo (hi at +1), the zoom in / out sounds (64 is the charge sound)
 T_FLAGS, T_ROF0, T_ROF1, T_ROF_ACCEL, T_ROF_DECEL, T_MAGAZINE, T_ROUNDS, T_MIN_ROUNDS, T_PROJECTILES = range(9)
 T_PROJ_DEF, T_DAMAGE, T_V0, T_VF, T_GRAV, T_GUIDED, T_RANGE, T_PROJ_FLAGS, T_DMG_MIN, T_DMG_LO, T_DMG_HI, T_HITSCAN = 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37
 T_EFFECTS = struct.calcsize(ew.TRIGGER)
@@ -275,6 +276,7 @@ def _gun_parts(base, g, gun, h2, tags):
         wp.set(W_SOUNDS + i, tags.get("fp_sounds", {}).get(i, NONE))
     wp.set(W_MELEE_DAMAGE, NONE); wp.set(W_MODEL, tags.get("model_tag", NONE)); wp.set(W_ZOOM_LEVELS, 0); wp.set(W_CHAMBER, 0)
     for i in range(62, 67):
+    _zoom(wp, gun, pistol)
         wp.set(i, 0.0 if i in (62, 63) else NONE)
     mel = list(struct.unpack(ew.MELEE, base.pistol_melee))   # the pistol's blow and response; the swing is the Halo 2 gun's: its sound, its clip length, its key frame
     mel[1] = tags.get("melee_sound", NONE)
@@ -313,6 +315,17 @@ def _explosions(bar, pr, slots, b, base, dmg, h2):
         slots[slot] = base.damages + len(dmg)
         assert slots[slot] < 0xFF, "the damage block outgrew a byte index"
         dmg.append(bytes(dm))
+
+def _zoom(wp, gun, pistol):
+    """#572: the Halo 2 tag's zoom levels and magnification range (h2_weapon.read_weapon). The zoom sounds stay the record's (the Halo CE template's), or the pistol's when the
+    template has none; the Halo 2 zoom sounds are not converted."""
+    z = gun.get("zoom") or dict(levels=0, lo=0.0, hi=0.0)
+    levels = int(z["levels"]) if z["levels"] > 0 else 0
+    wp.set(W_ZOOM_LEVELS, levels)
+    wp.set(W_ZOOM_MAG, float(z["lo"]) if levels else 0.0); wp.set(W_ZOOM_MAG + 1, float(z["hi"]) if levels else 0.0)
+    for i in (W_ZOOM_IN_SOUND, W_ZOOM_OUT_SOUND):
+        wp.set(i, (wp.get(i) if wp.get(i) != NONE else pistol.get(i)) if levels else NONE)
+
 
 
 def _melee_blow(mel, gun):
@@ -396,6 +409,7 @@ def _template_parts(base, g, gun, h2, tags):
         wp.set(W_TICKS + i, tick)
     for i in range(ew.FP_COUNT):
         wp.set(W_SOUNDS + i, tags.get("fp_sounds", {}).get(i, NONE))
+    _zoom(wp, gun, base.pistol)
     wp.set(W_MODEL, tags.get("model_tag", NONE))
     mel = list(struct.unpack(ew.MELEE, b["melee"][t * base.ms:(t + 1) * base.ms]))
     mel[1] = tags.get("melee_sound", NONE)

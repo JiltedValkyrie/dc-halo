@@ -202,7 +202,7 @@ GUNS = (
              dict(name="rocket_melee_strike", slots=("melee",), keep=None),
          ),
          unplayed=("rocket_fire_anim", "rocket_posing", "zoom_in", "zoom_out")),
-    dict(key="beam_rifle", label=b"BEAM", block="h2_beam", template=4, damage="halo2",   # the sniper rifle's zoom and projectile; the Halo 2 beam rifle has a heat battery and no magazine, so the CE magazine stands (DEPARTURE)
+    dict(key="beam_rifle", label=b"BEAM", block="h2_beam", template=4, damage="halo2",   # the sniper rifle's projectile (its zoom is its own Halo 2 tag's, #572); the Halo 2 beam rifle has a heat battery and no magazine, so the CE magazine stands (DEPARTURE)
          weapon=BS.join(("objects", "weapons", "rifle", "beam_rifle", "beam_rifle")),
          graph_kind="rifle", graph_name="beam_rifle",
          clips={2: "first_person:fire_1:var1", 7: None, 8: None, 9: "overheated", 21: "overheating", 26: "o_h_exit"},

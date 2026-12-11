@@ -1622,6 +1622,16 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
             const int have_box = (right_h2 || left_h2) && block_box(&state, &sink, wphi, &weapon_state, now, digits_tag);
             memcpy(state.weapon_flash, saved, sizeof(saved));
             const float box_right = sink_max_x, box_top = sink_max_y - H2B_H * hud_size;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_H2_ON
+    /* #572: a zoomed Halo 2 gun draws a Halo CE scope until the Halo 2 HUD (#567): the sniper's for the sniper and beam rifles, the pistol's for the battle rifle and
+     * carbine; no night vision. The rocket launcher has none, as the Halo CE one. */
+    else if (f->veh_weapon <= 0 && f->zoom_level >= 0 && (f->weapon_kind == WPN_H2_SNIPER_RIFLE || f->weapon_kind == WPN_H2_BEAM_RIFLE
+             || f->weapon_kind == WPN_H2_BATTLE_RIFLE || f->weapon_kind == WPN_H2_CARBINE)) {
+        const float half = 320.0f + hud_off / hud_scale_x;
+        const int sniper = f->weapon_kind == WPN_H2_SNIPER_RIFLE || f->weapon_kind == WPN_H2_BEAM_RIFLE;
+        draw_scope(sniper ? HUD_SCOPE_SNIPER : HUD_SCOPE_PISTOL, 320.0f - half / squeeze, 320.0f + half / squeeze, 0);
+    }
+#endif
             if (!right_h2) hud_weapon_render(&state, &sink, wphi, &weapon_state, now, digits_tag);
             else if (have_box) h2_block(&sink, box_right, box_top, f->weapon_kind, f->mag, f->mag_capacity, f->reserve, f->heat, f->age, f->overheated);
             if (have_box && left_h2)
