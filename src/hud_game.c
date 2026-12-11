@@ -24,6 +24,10 @@
 #include "lang.h"
 #include "objfunc.h"
 #include "serial_out.h"
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include <malloc.h>
+#include "map_mp.h"
+#endif
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define MAX_BLOBS 64   /* the globals, the unit / grenade huds and eight weapon hud chains (weapons.bin lists all WPN_TYPES) */
@@ -590,6 +594,160 @@ static int block_box(hud_state_t *st, const hud_sink_t *sk, uint32_t wphi, const
     sink_measure = 0; sink_log = 0;
     return sink_max_x > sink_min_x;
 }
+
+/* F-H2-HUD-LATER (Halo: DCE DEPARTURE, Halo 2 data, decided 2026-12-11): a Halo 2 arena draws the Halo 2 shield meter and motion tracker (ui\hud\masterchief, tools/assets/h2_hud.py)
+ * in the place of the Halo CE unit HUD. <folder>/h2hud.pak holds the widget table and a 4 bit atlas (one 16 level alpha layer per mask, the HUD's linear coverage palette,
+ * tinted by the vertex colour); the tracker is bitmaps.pak tag H2HUD_TRACKER_TAG (8 bit paletted, premultiplied). Placement as retail 0x22AFF1: the anchor's screen point
+ * (0x1396C7; only bottom left is baked) plus the widget's offset, the bitmap's top left there, one texel a pixel (times HUD SIZE). The corner inset is the HUD margin setting
+ * (DEPARTURE: Halo 2's own view inset is not traced; about 24 px in Halo 2 footage). No table, no Halo 2 arena: the Halo CE unit HUD as before. */
+#define H2HUD_TRACKER_TAG 0x00F9FC00u   /* tools/assets/h2_hud.py TRACKER_TAG */
+#define H2HUD_PAL_BANK 29               /* = hud.c HUD_PAL_BANK, the linear coverage ramp */
+#define H2HUD_MAX_WIDGETS 8
+#define H2HUD_MAX_COLUMNS 128
+#define H2HUD_PAK_MAX (16u * 1024u)
+#define H2HUD_ANCHOR_BOTTOM_LEFT 2
+enum { H2HUD_SHIELD = 1, H2HUD_DEPLETED = 2, H2HUD_TRACKER = 3 };
+enum { H2HUD_FROM_ATLAS = 0, H2HUD_FROM_TEXTURE = 1 };
+/* nhdt unit state bits (the widget's YES / NO masks): default, single and dual wielding, unzoomed, zoom level 1 and 2, motion sensor enabled, shield enabled */
+enum { H2U_DEFAULT = 0x1, H2U_SINGLE = 0x10, H2U_DUAL = 0x20, H2U_UNZOOMED = 0x40, H2U_ZOOM1 = 0x80, H2U_ZOOM2 = 0x100, H2U_SENSOR = 0x800, H2U_SHIELD = 0x1000 };
+typedef struct {
+    uint8_t kind, source; uint16_t data, yes, no; int16_t x, y; uint8_t anchor, pad0; uint16_t pad1, w, h, ax, ay; uint32_t argb, dim, columns;
+} h2hud_widget_t;
+_Static_assert(sizeof(h2hud_widget_t) == 36, "tools/assets/h2_hud.py WIDGET");
+static struct {
+    int on, tracker_drawn, cx, cy;   /* the tracker drawn this frame and its centre: the blips' place */
+    unsigned count, aw, ah, skipped;
+    h2hud_widget_t w[H2HUD_MAX_WIDGETS];
+    uint8_t columns[H2HUD_MAX_WIDGETS][H2HUD_MAX_COLUMNS];
+    pvr_ptr_t mem;
+    pvr_poly_hdr_t hdr;
+} h2hud;
+/* retail 0x22AFF1, special type 5: the overshield passes' colours, one per shield level above the first (HYPOTHESIS: level k takes entry k) */
+static const uint32_t h2hud_over[5] = { 0x000000u, 0xFF0000u, 0x00FF00u, 0xFFFF00u, 0x7F00FFu };
+
+static void h2hud_release(void) {
+    if (h2hud.mem) pvr_mem_free(h2hud.mem);
+    memset(&h2hud, 0, sizeof(h2hud));
+}
+
+static void h2hud_load(void) {
+    h2hud_release();
+    const map_mp_t *mm = map_mp(map_current());
+    if (!mm || !strcmp(mm->folder, mm->info.id)) return;   /* a Halo CE map (level.c mp_level_vitals' test): its own HUD */
+    char path[64];
+    snprintf(path, sizeof(path), "%s/h2hud.pak", map_root());
+    FILE *f = fopen(path, "rb");
+    if (!f) { printf("H2HUD: no h2hud.pak, the Halo CE HUD\n"); return; }
+    fseek(f, 0, SEEK_END);
+    const long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *buf = n >= 20 && (unsigned long)n <= H2HUD_PAK_MAX ? memalign(32, (size_t)n) : NULL;   /* 32 B: the atlas goes to VRAM by store queue */
+    const int read_ok = buf && fread(buf, 1, (size_t)n, f) == (size_t)n;
+    fclose(f);
+    uint16_t version = 0, count = 0, aw = 0, ah = 0;
+    uint32_t at = 0, bytes = 0;
+    const char *why = !buf ? "size" : !read_ok ? "read" : NULL;
+    if (!why) {   /* the header (tools/assets/h2_hud.py HEADER), copied out: no wide read of the file buffer */
+        memcpy(&version, buf + 4, 2); memcpy(&count, buf + 6, 2); memcpy(&aw, buf + 8, 2); memcpy(&ah, buf + 10, 2); memcpy(&at, buf + 12, 4); memcpy(&bytes, buf + 16, 4);
+        if (memcmp(buf, "H2HD", 4) || version != 1) why = "magic";
+        else if (!count || count > H2HUD_MAX_WIDGETS || 20u + 36u * count > (uint32_t)n) why = "widgets";
+        else if (aw < 8 || ah < 8 || (aw & (aw - 1)) || (ah & (ah - 1)) || ah > aw || bytes != (uint32_t)aw * ah / 2u || (at & 31u) || at + bytes > (uint32_t)n) why = "atlas";
+    }
+    for (unsigned i = 0; !why && i < count; i++) {
+        h2hud_widget_t *w = &h2hud.w[i];
+        memcpy(w, buf + 20 + 36 * i, sizeof(*w));
+        if (w->columns && (w->w > H2HUD_MAX_COLUMNS || w->columns + w->w > (uint32_t)n)) why = "columns";
+        else if (w->columns) memcpy(h2hud.columns[i], buf + w->columns, w->w);
+        if (w->source == H2HUD_FROM_ATLAS && (w->ax + w->w > aw || w->ay + w->h > ah)) why = "atlas place";
+    }
+    if (!why && !(h2hud.mem = pvr_mem_malloc(bytes))) why = "VRAM";
+    if (why) {
+        printf("H2HUD: h2hud.pak not used (%s), the Halo CE HUD\n", why);
+        free(buf);
+        h2hud_release();
+        return;
+    }
+    pvr_txr_load(buf + at, h2hud.mem, bytes);
+    free(buf);
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(H2HUD_PAL_BANK) | PVR_TXRFMT_TWIDDLED, aw, ah, h2hud.mem, PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    pvr_poly_compile(&h2hud.hdr, &c);
+    h2hud.count = count; h2hud.aw = aw; h2hud.ah = ah; h2hud.on = 1;
+    printf("H2HUD: %u widgets, atlas %u x %u %lu B VRAM, VRAM %lu KB free\n", (unsigned)count, (unsigned)aw, (unsigned)ah, (unsigned long)bytes, (unsigned long)(pvr_mem_available() / 1024));
+}
+
+/* A sprite of the Halo CE unit HUD's own panels (background, shield, health, motion sensor): not kept on a Halo 2 arena, whose unit HUD is the Halo 2 one. */
+static int h2hud_ce_unit_sprite(uint32_t tag, uint32_t sequence) {
+    uint32_t size;
+    const hud_unhi_t *u = h2hud.on ? (const hud_unhi_t *)tag_blob(NULL, unhi_tag, &size) : NULL;
+    if (!u || size < sizeof(*u)) return 0;
+    const hud_static_t *panels[5] = { &u->background, &u->shield.background, &u->health.background, &u->motion.background, &u->motion.foreground };
+    for (int i = 0; i < 5; i++)
+        if (panels[i]->bitmap.index == tag && panels[i]->sequence >= 0 && (uint32_t)panels[i]->sequence == sequence) return 1;
+    return 0;
+}
+
+static unsigned h2hud_unit_bits(const hud_frame_t *f) {
+    unsigned b = H2U_DEFAULT | H2U_SHIELD;   /* every match player has a shield */
+    b |= f->zoom_level < 0 ? H2U_UNZOOMED : f->zoom_level == 0 ? H2U_ZOOM1 : H2U_ZOOM2;
+    if (f->motion_sensor) b |= H2U_SENSOR;
+    b |= f->off_active ? H2U_DUAL : H2U_SINGLE;
+    return b;
+}
+
+/* columns [c0, c1) of an atlas widget whose top left is at (x, y), in one colour */
+static void h2hud_columns(const h2hud_widget_t *w, float x, float y, int c0, int c1, uint32_t argb) {
+    const float k = hud_size, iw = 1.0f / (float)h2hud.aw, ih = 1.0f / (float)h2hud.ah;
+    const float sx[4] = { x + (float)c0 * k, x + (float)c1 * k, x + (float)c0 * k, x + (float)c1 * k }, sy[4] = { y, y, y + (float)w->h * k, y + (float)w->h * k };
+    quad(&h2hud.hdr, sx, sy, (float)(w->ax + c0) * iw, (float)w->ay * ih, (float)(w->ax + c1) * iw, (float)(w->ay + w->h) * ih, argb, argb);
+}
+
+/* special type 5: a column is lit while its grey (the fill threshold) is at or under the shield; runs of lit and unlit columns, one quad each */
+static void h2hud_shield(int i, float x, float y, float fraction, uint32_t lit, uint32_t unlit) {
+    const h2hud_widget_t *w = &h2hud.w[i];
+    const int cut = (int)(fraction * 255.0f + 0.5f);
+    int start = 0, was = -1;
+    for (int c = 0; c <= w->w; c++) {
+        const int on = c < w->w ? h2hud.columns[i][c] <= cut : -1;
+        if (on == was) continue;
+        if (was >= 0 && (was ? lit : unlit) >> 24) h2hud_columns(w, x, y, start, c, was ? lit : unlit);
+        start = c; was = on;
+    }
+}
+
+static void h2hud_draw(const hud_frame_t *f) {
+    h2hud.tracker_drawn = 0;
+    hud_large_header();   /* the coverage palette in the entry format in use (an 8 bit paletted upload switches it); one register read */
+    const unsigned bits = h2hud_unit_bits(f);
+    for (unsigned i = 0; i < h2hud.count; i++) {
+        const h2hud_widget_t *w = &h2hud.w[i];
+        if (!(w->yes & bits) || (w->no & bits) || w->anchor != H2HUD_ANCHOR_BOTTOM_LEFT) continue;
+        if (w->kind == H2HUD_TRACKER ? (f->hide & HUD_PIECE_MOTION) != 0 : (f->hide & HUD_PIECE_SHIELD) != 0) continue;
+        int px, py;
+        hud_calculate_point(HUD_ANCHOR_BOTTOM_LEFT, w->x, -w->y, &px, &py);   /* the Halo 2 offset's y grows down, the corner's up */
+        const float x = (float)px, y = (float)py, k = hud_size;
+        if (w->kind == H2HUD_SHIELD) {
+            h2hud_shield((int)i, x, y, shz_saturatef(f->shield), w->argb, w->dim);
+            for (int level = 1; level < 5 && f->shield > (float)level; level++)
+                h2hud_shield((int)i, x, y, shz_saturatef(f->shield - (float)level), 0xFF000000u | h2hud_over[level], 0);
+        } else if (w->kind == H2HUD_DEPLETED) {
+            if (f->shield <= 0.0f) h2hud_columns(w, x, y, 0, w->w, w->argb);
+        } else if (w->kind == H2HUD_TRACKER && w->source == H2HUD_FROM_TEXTURE) {
+            unsigned tw, th;
+            const pvr_poly_hdr_t *t = level_hud_texture(H2HUD_TRACKER_TAG, w->data, &tw, &th);
+            if (!t || !tw || !th) continue;
+            pvr_poly_hdr_t h = *t;   /* premultiplied: src ONE, dst 1 - src alpha */
+            h.mode2 = (h.mode2 & ~(0x3Fu << 26)) | ((uint32_t)PVR_BLEND_ONE << 29) | ((uint32_t)PVR_BLEND_INVSRCALPHA << 26);
+            const float sx[4] = { x, x + (float)w->w * k, x, x + (float)w->w * k }, sy[4] = { y, y, y + (float)w->h * k, y + (float)w->h * k };
+            quad(&h, sx, sy, 0.0f, 0.0f, (float)w->w / (float)tw, (float)w->h / (float)th, w->argb, w->argb);
+            h2hud.tracker_drawn = 1;
+            h2hud.cx = (int)(x + (float)w->w * 0.5f * k);
+            h2hud.cy = (int)(y + (float)w->h * 0.5f * k);
+        }
+    }
+}
 #endif
 
 /* Every bitmap a sprite draw can ask level_hud_texture for: each non-meter sprite of each sheet (a meter or a traced crosshair is flat
@@ -609,12 +767,19 @@ void hud_game_each_texture(void (*fn)(uint32_t tag, unsigned data_index, void *u
             for (uint32_t k = 0; k < seq->count; k++) {
                 uint32_t sp = seq->first + k;
                 if (sp >= spr.sprite_count || meter_for((int)sp)) continue;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+                if (h2hud_ce_unit_sprite(sh->tag, q)) { h2hud.skipped++; continue; }
+#endif
                 fn(sh->tag, spr.sprites[sp].bitmap, user);
             }
         }
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     fn(H2_GUN_ICONS_TAG, 0, user);   /* F-H2-GUN-ICONS: not a hud_sprites.pak sheet; only the Halo 2 hosts carry it (elsewhere find_entry misses and nothing is kept) */
+    for (unsigned i = 0; i < h2hud.count; i++)   /* F-H2-HUD-LATER: the Halo 2 tracker */
+        if (h2hud.w[i].source == H2HUD_FROM_TEXTURE) fn(H2HUD_TRACKER_TAG, h2hud.w[i].data, user);
+    if (h2hud.on) printf("H2HUD: %u Halo CE unit HUD sprites not kept\n", h2hud.skipped);
+    h2hud.skipped = 0;
 #endif
 }
 
@@ -706,6 +871,9 @@ int hud_game_ready(void) {
            diag.tags_missing & 16 ? "MISSING" : "ok", blob_count, MAX_BLOBS, hud_text_ready() ? "ok" : "MISSING");
     if (!tag_blob(NULL, unhi_tag, NULL)) { hud_game_release(); tried = 1; fail_reason = "unit hud tag not found"; return -1; }
     if (load_sprites() < 0) { hud_game_release(); tried = 1; fail_reason = "hud_sprites.pak"; return -1; }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    h2hud_load();   /* F-H2-HUD-LATER: a Halo 2 arena's shield and tracker */
+#endif
     hud_state_init(&state);
     hud_sensor_reset(&sensor);
     ready = 1;
@@ -719,6 +887,9 @@ void hud_game_release(void) {
     free(sprite_file);
     sprite_file = NULL;
     memset(&spr, 0, sizeof(spr));
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    h2hud_release();
+#endif
     for (int s = 0; s < PIP_CACHE_SLOTS; s++) { pip_cache[s].valid = 0; free(pip_cache[s].out); pip_cache[s].out = NULL; pip_cache[s].cap = 0; }   /* the cached bands point into the sprite tables just freed; their buffers (27 KB a full band, grown mid-level) would splinter the next load's holes (F-HEAP-GATE) */
     ready = tried = 0;
     last_weapon = -2;
@@ -1714,12 +1885,20 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
         if (!f->grenade_hidden) hud_grenade_render(&state, &sink, f->grenade_type == 1 && grhi_plasma_tag != HUD_NONE ? grhi_plasma_tag : grhi_tag, f->grenades, now, digits_tag);
     }
     prof_lap(HUD_PROF_WEAPON);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (h2hud.on) h2hud_draw(f);   /* F-H2-HUD-LATER: the Halo 2 shield and tracker in the place of the Halo CE unit HUD */
+    else
+#endif
     hud_unit_render(&state, &sink, unhi_tag, &unit_state, now, f->motion_sensor);
     prof_lap(HUD_PROF_UNIT);
     if (hg && f->motion_sensor && !(f->hide & HUD_PIECE_MOTION)) {
         const hud_unhi_t *u = (const hud_unhi_t *)tag_blob(NULL, unhi_tag, &size);
         int cx, cy;
         hud_calculate_point(HUD_ANCHOR_BOTTOM_LEFT, u->blip.x, u->blip.y, &cx, &cy);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (h2hud.on) { cx = h2hud.cx; cy = h2hud.cy; }   /* the Halo 2 tracker's centre (its radius, 41.5 px, is the Halo CE panel's 42) */
+        if (!h2hud.on || h2hud.tracker_drawn)
+#endif
         hud_sensor_draw(&sensor, &in, &sink, blip_tag, cx, cy, now);
     }
     prof_lap(HUD_PROF_SENSOR);
