@@ -22,7 +22,8 @@ Output (assets_build/<map>/):
                      primary and secondary scale function, change colour), the owner's object functions, and per pctl / effe what the runtime
                      keeps and leaves out. Phase B2 (dynamic lights) reads the ligh rows from its own exporter.
   bsp/<name>.att     the DCAT emitter table of the pctl / effe attachments (src/fx.h, layout there): the flattened particle systems and
-                     effects of the map, then this BSP's instances (static placements of its .pl, plus one template per vehicles.bin type)
+                     effects of the map, then this BSP's instances (static placements of its .pl, plus one template per vehicles.bin type,
+                     and one per attachment of the projectiles in PROJECTILE_EMITTERS: owner_kind 5)
 
 A non-empty marker or effect location name the owner's model lacks emits nothing there, as OpenCE; it is listed in attachments.json
 missing_markers and printed, and is a build error on a10 / a30 (STRICT_MAPS, --strict): retail c20 (platform `lightning`) and d20 (coolant
@@ -59,6 +60,21 @@ OWNER_SCRIPTED_EFFECT, OWNER_SCRIPTED_PCTL = 2, 3
 # x30's poa_fire_emitter debris on the Autumn). One template per palette object tag with emitters, keyed by its model tag (owner_model); the runtime
 # runs one emitter per cutscene actor of that model (src/level.c att_cinematic)
 OWNER_CINEMATIC = 4
+# owner_kind 5: a projectile's attachment (objects.c attachments_new makes a projectile's attachments when it is created). One template per projectile
+# tag in PROJECTILE_EMITTERS: owner_model is the proj tag index (the weapon table's projectile record carries the same index, export_weapons.py), and the
+# runtime runs one emitter per live projectile of that tag (src/level.c proj_att_update).
+OWNER_PROJECTILE = 5
+# The projectile tags whose attachments the runtime runs, and whose hand-drawn look it drops (2026-12-11, #593: the rocket, the frag and plasma grenades,
+# the charged plasma rifle bolt and the two fuel rods join the Wraith mortar). The rest of the projectiles with a pctl / effe attachment are listed in
+# attachments.json ("projectiles") and not packed: the plain plasma bolts, the Ghost and turret bolts and the Scorpion shell keep the port's look.
+# Each tag adds its generators to every BSP's .att (resident RAM; attachments.json "bytes_tables") and its live particles to the pool.
+PROJECTILE_EMITTERS = ("vehicles\\wraith\\wraith mortar", "weapons\\rocket launcher\\rocket", "weapons\\frag grenade\\frag grenade",
+                       "weapons\\plasma grenade\\plasma grenade", "weapons\\plasma rifle\\charged bolt", "weapons\\fuel rod gun\\fuel rod",
+                       "vehicles\\banshee\\banshee fuel rod")
+# The light volume (mgs2 widget) of a projectile is FX_LIGHT_ROWS = 2 point rows in the points table (src/fx.h). Row 0 holds count, offset from marker,
+# length, radius hither / yon, the radius, offset and colour exponents, the brightness exponent, the near / far fade distances and the perpendicular
+# brightness. Row 1 holds the parallel brightness and the colour hither and yon (a, r, g, b). The template row names row 0 in its pl_row field.
+FX_LIGHT_ROWS = 2
 GEN_PART, GEN_PCTL = 0, 1
 FUNCTION_OUT = {"none": -1, "a out": 0, "b out": 1, "c out": 2, "d out": 3}
 TICKS = 30.0
@@ -668,6 +684,93 @@ def build(name, root=None, strict=False):
         it["template_ord"] = tags_of.index(it["info"]["tag"].index) + 1 if len(tags_of) > 1 and name != "a10" else 0   # a10's movies stay as baked
         report["cinematic_templates"][it["info"]["tag"].path] = dict(model_tag=it["model"], ord=it["template_ord"])
 
+    # projectiles (owner_kind 5): the pctl / effe attachments of each proj tag in PROJECTILE_EMITTERS (a template per attachment). Packed before the part
+    # systems below, because an effect's parts can make particle systems of their own.
+    proj_report = []
+    projectiles = []
+
+    def projectile_rows(tag, info):
+        out = []
+        for a in info["atts"]:
+            if a["cls"] not in ("pctl", "effe"):
+                continue
+            fx_index, rep = packer.effect(a["dep"])
+            report["effects"][a["tag"]] = rep
+            if not rep["generators"]:   # nothing the runtime draws (sounds and lights only)
+                continue
+            names = [a["marker"]] if a["cls"] == "pctl" else rep["location_names"]
+            locs = []
+            for loc in names:
+                if not loc:   # the projectile's own origin: node 0 of its model, or the identity when it has no model (the frame is the flight's)
+                    locs.append(markers(info["model"], "") if info["model"] is not None else [np.eye(4)])
+                    continue
+                pts = markers(info["model"], loc) if info["model"] is not None else None
+                if pts is None:   # objects.c object_get_marker_by_name: a marker the model lacks emits nothing there
+                    missing.append(dict(owner=f"projectile ({tag.path})", tag=a["tag"], marker=loc, model=info["model"].path if info["model"] else None))
+                    pts = []
+                locs.append(pts)
+            if any(locs):
+                out.append((fx_index, a, locs))
+        return out
+
+    def table_counts():
+        return dict(gens=len(packer.gens), effects=len(packer.effects), events=len(packer.events), parts=len(packer.parts),
+                    keys=len(packer.keys), tstates=len(packer.tstates), sprites=len(sheets.sprites), seqs=len(sheets.seqs))
+
+    def light_rows(tag, info):
+        """The light volume (mgs2 widget) of a projectile tag: (FX_LIGHT_ROWS packed point rows, report) or (None, None) when it has none. Frame 0 only;
+        the brightness scale function is not followed (the tags here have none)."""
+        for w in list(info["tag"].node["widgets"]):
+            ref = w["reference"]
+            if not ref or ref.cls != "mgs2" or not ref.tag:
+                continue
+            lv = ref.tag.node
+            frames = list(lv["frames"])
+            notes = []
+            if not frames:
+                return None, dict(light=ref.path, count=int(lv["count"]), notes=["no frame: nothing drawn"])
+            f = frames[0]
+            if len(frames) > 1:
+                notes.append(f"{len(frames)} frames: frame 0 only (the frame animation function is not followed)")
+            if lv["brightness scale source"] != "none":
+                notes.append(f"brightness scale {lv['brightness scale source']} not followed")
+            if int(lv["flags"]):
+                notes.append(f"flags {int(lv['flags'])}: colours interpolated in rgb")
+            if lv["map"] and lv["map"].tag:
+                notes.append("light volume bitmap not drawn: the glow sheet stands in for it")
+            ch, cy = f["tint color hither"], f["tint color yon"]
+            row0 = [float(lv["count"]), float(f["offset from marker"]), float(f["length"]), float(f["radius hither"]), float(f["radius yon"]),
+                    float(f["radius exponent"]), float(f["offset exponent"]), float(f["tint color exponent"]), float(f["brightness exponent"]),
+                    float(lv["near fade distance"]), float(lv["far fade distance"]), float(lv["perpendicular brightness scale"])]
+            row1 = [float(lv["parallel brightness scale"]), *map(float, ch[:4]), *map(float, cy[:4]), 0.0, 0.0, 0.0]
+            return [struct.pack("<12f", *row0), struct.pack("<12f", *row1)], dict(light=ref.path, count=int(lv["count"]), notes=notes)
+        return None, None
+
+    for tag in m.find("proj"):
+        info = object_info(tag)
+        emitting = [a for a in info["atts"] if a["cls"] in ("pctl", "effe")]
+        if not emitting:
+            continue
+        on = tag.path in PROJECTILE_EMITTERS
+        entry = dict(tag=tag.path, index=tag.index, enabled=on, attachments=[dict(cls=a["cls"], tag=a["tag"], marker=a["marker"]) for a in emitting])
+        proj_report.append(entry)
+        if not on:
+            continue
+        before = table_counts()
+        rows = projectile_rows(tag, info)
+        after = table_counts()
+        delta = {k: after[k] - before[k] for k in after}
+        entry["table_rows"] = delta
+        entry["bytes_tables"] = sum(delta[k] * ROW_SIZE[k] for k in delta)   # the rows this tag adds to the BSP's tables (a shared effect adds none the second time)
+        lights, lrep = light_rows(tag, info)
+        entry["light"] = lrep
+        entry["template_rows"] = len(rows)
+        for n, (fx_index, a, locs) in enumerate(rows):
+            projectiles.append(dict(owner_kind=OWNER_PROJECTILE, pos=(0.0, 0.0, 0.0), model=tag.index, pl_row=0xFFFF, effect=fx_index, att=a, locs=locs,
+                                    info=info, id=f"projectile:{tag.path}", incoming=([0, 0, 0, 0], [0.0, 0.0, 0.0, 0.0]),
+                                    light=lights if n == 0 else None))
+    report["projectiles"] = proj_report
+
     # the particle systems effect parts make (every effect is packed by now: statics, templates, scripted, cutscene templates)
     part_systems = [dict(owner_kind=OWNER_SCRIPTED_PCTL, pos=(0.0, 0.0, 0.0), model=0, pl_row=0xFFFF, effect=fx_index,
                          att=dict(index=0, primary="none", secondary="none", tag=f"effect {fx_index}", marker=""),
@@ -676,7 +779,7 @@ def build(name, root=None, strict=False):
 
     written = {}
     for short, insts in bsp_insts.items():
-        allrows = insts + templates + scripted + cinematic + part_systems
+        allrows = insts + templates + scripted + cinematic + part_systems + projectiles
         locs, points, funcs, inst_rows, func_at = [], [], [], [], {}
         for it in allrows:
             info = it["info"] or dict(tag=None, func_blob=b"", func_count=0)
@@ -685,6 +788,9 @@ def build(name, root=None, strict=False):
                 func_at[key] = len(funcs)
                 blob = info["func_blob"]
                 funcs.extend(blob[i:i + 64] for i in range(0, len(blob), 64))
+            if it.get("light"):   # a projectile's light volume: its rows come first in the points table, the template names row 0 (pl_row)
+                it["pl_row"] = len(points)
+                points.extend(it["light"])
             loc_first = len(locs)
             for pts in it["locs"]:
                 locs.append(struct.pack("<HH", len(points), len(pts)))

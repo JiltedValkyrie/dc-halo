@@ -7,7 +7,7 @@
 
 #include <stdint.h>
 
-#define FX_MAX 256   /* PARTICLES Xtreme (index 3): attachment emitters at their OpenCE counts; lower tiers wrap the ring at fx_set_cap */
+#define FX_MAX 256   /* PARTICLES Xtreme (index 3): attachment emitters at their OpenCE counts; lower tiers use fewer slots (fx_set_cap). The pool size is the DEPARTURE: a full pool drops the new particle (OpenCE particles.c particle_new :882-885) */
 
 /* One bitmaps.pak sheet each (tag, data index 0). Smoke is blended, the rest add light. Decal is the plasma-burn scorch. */
 /* NEEDLE: weapons\needler\bitmaps\needler contrail (the needle's contrail map, additive; one 32 px picture, no sprites). */
@@ -65,8 +65,8 @@ typedef struct {
 
 typedef struct {
     fx_particle_t p[FX_MAX];
-    unsigned next;           /* ring cursor: oldest particle is recycled when the pool is full */
-    unsigned cap;            /* particles in use, 1..FX_MAX: the ring wraps here (VIDEO MORE particles, a Dreamcast option) */
+    unsigned next;           /* the slot the next search for a free particle starts at; a full pool drops the new particle (fx.c spawn) */
+    unsigned cap;            /* particles in use, 1..FX_MAX: no particle is made past here (VIDEO MORE particles, a Dreamcast option) */
     fx_decal_t d[FX_DECAL_MAX];
     unsigned decal_next, decal_cap;
     uint8_t decal_quality;   /* 0 Performance, 1 Balanced, 2 Fidelity */
@@ -75,7 +75,7 @@ typedef struct {
 } fx_t;
 
 void fx_init(fx_t *fx);      /* cap = FX_MAX, Balanced decals */
-/* Pool size (clamped to 1..FX_MAX). Particles at or past the new cap die; the ring restarts inside it. */
+/* Pool size (clamped to 1..FX_MAX). Particles at or past the new cap die; new ones take the slots below it. */
 void fx_set_cap(fx_t *fx, unsigned cap);
 void fx_set_spark_scale(float scale);     /* FIREFIGHT only (DEPARTURE, src/ff_pickup_tags.h FFP_SPARK_SCALE): the bullet impact sparks' size, and a redder tint below 1; 1.0 (OpenCE's size and colour) elsewhere */
 void fx_set_gravity_scale(float scale);   /* the arena's gravity (FIREFIGHT TERMINUS; DEPARTURE, OpenCE's global_gravity is a constant): casings, sparks, debris and dust fall at this share; 1.0 elsewhere */
@@ -129,7 +129,7 @@ void fx_decal_rot(fx_t *fx, const float pos[3], const float normal[3], float rad
 extern void (*fx_decal_hook)(const float pos[3], const float normal[3], int blood);
 /* A body hit's blood (GP_EVENT_BODY_IMPACT, the struck material's response effect: weapons.bin wpn_spatter_t). rgb 0..1 the species colour.
  * Bursts: `bursts` short mists of radius burst_radius at the hit; trails: `trails` drops thrown along `dir` at trail_speed, falling, trail_life s.
- * Every particle is a ring slot, so they count toward the PARTICLES cap (fx_set_cap); trails are held to cap / 8 so one hit never empties the ring. */
+ * Every particle takes a pool slot, so they count toward the PARTICLES cap (fx_set_cap); trails are held to cap / 8 so one hit never fills the pool. */
 void fx_blood_spatter(fx_t *fx, const float pos[3], const float dir[3], const float rgb[3], unsigned bursts, float burst_radius,
                       unsigned trails, float trail_radius, float trail_speed, float trail_life);
 /* A blood splat on the structure: the same ring, cap, life and decay as fx_decal (one pool for every decal), tinted rgb 0..1. */
@@ -145,7 +145,8 @@ float fx_fade(const fx_particle_t *p);
 float fx_size(const fx_particle_t *p);
 
 /* One data-driven sprite particle: bitmaps.pak `tag`, bitmap data index `bitmap`, sprite rectangle uv, flags FX_ADDITIVE / FX_FP.
- * level.c draw_fx draws tag != 0 particles from that tag (header cache per tag, bitmap and blend). Returns the particle to tune. */
+ * level.c draw_fx draws tag != 0 particles from that tag (header cache per tag, bitmap and blend). Returns the particle to tune, or NULL when the pool is full
+ * (the sprite is then not made). */
 fx_particle_t *fx_spawn_sprite(fx_t *fx, uint32_t tag, unsigned bitmap, const float uv[4], unsigned flags, const float pos[3], float life,
                                float size0, float size1);
 
@@ -228,7 +229,10 @@ typedef struct {
 } fx_effect_t;                             /* 20 B */
 /* One attachment on one object. owner_kind 0: a static placement (.pl row pl_row at owner_pos, model tag owner_model); 1: every gameplay
  * vehicle of vehicles.bin type vehicle_type (a template, one fx_emitter_t per created vehicle); 2: an effect a script fires (hs effect_new at a cutscene
- * flag; no owner, an identity point per location: the caller places the emitter); 3: a particle system an effect part makes (no owner, one point). */
+ * flag; no owner, an identity point per location: the caller places the emitter); 3: a particle system an effect part makes (no owner, one point);
+ * 5: an attachment of a projectile tag in PROJECTILE_EMITTERS (owner_model: the proj tag index; one emitter per live projectile, level.c proj_att_update).
+ *    pl_row then names the first of the tag's FX_LIGHT_ROWS points rows (its light volume, level.c draw_proj_light), 0xFFFF none. */
+#define FX_LIGHT_ROWS 2   /* the points rows of one projectile light volume (owner_kind 5, pl_row); tools/assets/export_attachments.py writes them */
 typedef struct {
     float owner_pos[3];
     uint32_t owner_model;
@@ -279,6 +283,9 @@ void fx_emitters_bind(fx_t *fx, fx_emitters_t *e);
 void fx_emitter_start(fx_t *fx, fx_emitter_t *em, unsigned def);
 /* One update: OpenCE particle_system_update / effect_update for this emitter. active: the object's function is active (0 stops it). */
 void fx_emitter_update(fx_t *fx, fx_emitter_t *em, unsigned index, float dt, int active);
+/* The marker frame of a flight, row-major like fx_emitter_t.r: column 0 (forward) along fwd, column 1 (left) and column 2 (up) make a right-handed
+ * frame with Z up. fwd need not be unit length. A zero vector gives the identity. A flight straight up or down takes its left from X. */
+void fx_frame_from_forward(const float fwd[3], float r[9]);
 /* A one-shot emitter (scripted effect / part system) has finished: the effect ran its last event, or the particle system's every type ended and its
  * particles died (particle_system_update :1085-1425 deletes it then). A looping attachment never is. */
 int fx_emitter_done(const fx_t *fx, const fx_emitter_t *em);

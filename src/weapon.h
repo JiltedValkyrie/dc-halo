@@ -66,7 +66,7 @@ enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED, WPN_TRIGGER_
 #define WPN_MATERIALS 33           /* material responses per projectile (the shipped tags: up to 33) */
 #define WPN_DECAL_STEP 1000.0f     /* v16 decal size bytes: 1/1000 wu (export_weapons.py DECAL_STEP) */
 /* projectile_def.render_class. TRACER (53 VF2): an explosive projectile with no model and no light that its tag draws through attachments only (the Scorpion's tank shell: a
- * `cont` contrail; the Wraith's mortar: an effect, a looping sound, a light volume): the port draws a glowing streak (level.c); a bullet stays WPN_RENDER_BULLET, invisible. */
+ * `cont` contrail, drawn as a glowing streak; the Wraith's mortar: an effect, a looping sound, a light volume, its effect run by level.c proj_att_update); a bullet stays WPN_RENDER_BULLET, invisible. */
 enum { WPN_RENDER_BULLET, WPN_RENDER_BOLT, WPN_RENDER_MODEL, WPN_RENDER_GRENADE, WPN_RENDER_TRACER };
 /* wpn_response_t default / potential actions (items/projectiles.c :1591-1800) */
 enum { WPN_RESP_DISAPPEAR, WPN_RESP_DETONATE, WPN_RESP_REFLECT, WPN_RESP_OVERPENETRATE, WPN_RESP_ATTACH };
