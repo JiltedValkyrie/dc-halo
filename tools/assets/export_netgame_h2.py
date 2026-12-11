@@ -23,6 +23,7 @@ source / destination reading of the two types is from the Assembly plugin; the t
 is refused.
 Weapons: Scholar's swap (MP_DISC3_MAP_PICKS.md "MIDSHIP weapon swap") maps each Halo 2 item path onto the HOST map's CE tag path (H2_TO_CE); an unmapped path fails.
 Run: python tools/assets/export_netgame_h2.py <midship> <out mpgame.bin>   (the map from DCE_H2_MAPS / export/h2/maps, h2map.find_map)"""
+import itertools
 import struct
 import sys
 from pathlib import Path
@@ -331,8 +332,20 @@ LIFT_PAIRS = {   # object tag (last path part) -> [(shape, phantom type marker)]
     "foun_hvac_lift_short": [(("pill", 0), "direction_up"), (("pill", 1), "direction_in")],
     "col_power_lift_high": [(("pill", 0), "direction")],
     "grav_colossus": [(("prism", 0), "vector")],
+    # #589 the Map Pack lifts (their mpgame file carries them, export_netgame.pack lifts). ("hbox", i): the phmo's Havok box i (+0x60); ("wedge", first plane): six planes, an
+    # axis-aligned box cut by one slanted plane. Gemini's jump pad (box "lift", marker up); Warlock's lift (a box with a slanted top, the push 28 degrees off upright);
+    # Backwash's lift (LIKELY): box 1 (phantom_01_new, z 0.05-2.56) rises at the align type, box 0 (phantom_02_new, z 2.56-3.43) throws the body out along the spit marker
+    # (-x, toward the middle of the four lifts). The other way round the narrow lower box would push a body sideways out of it. Shape byte +0x1E indexes the phmo phantoms
+    # block (+0x108, phantom i = shape i in every lift tag), so by order it would pair phantom i with type i; that fails on Cyclotron (its upright power_up pill would get the
+    # lateral type), so the pairing stays by name, marker and shape.
+    # Not lifts: Gemini's grav_column_gemini (type holder: a centre pull only, no push, as midship_phantom_volume); Relic's watchtower (cov_watchtower_base / _pod):
+    # OFF until its push is read (a project decision, FEATURE_GAPS F-MMP-LIFTS).
+    "jump_pad": [(("hbox", 0), "direction")],
+    "warlock_lift": [(("wedge", 0), "direction_up")],
+    "backwash_lift": [(("hbox", 1), "align"), (("hbox", 0), "spit")],
 }
-LIFT_SHAPE_BOX, LIFT_SHAPE_PILL = 0, 1
+LIFT_PHMO_BOXES, LIFT_BOX_SIZE = 0x60, 0x90   # a Havok box: half sizes +0x30, rotation rows +0x50 / +0x60 / +0x70 (16 B each), translation +0x80 (its volume field +0x14 = 8 x the half sizes' product)
+LIFT_SHAPE_BOX, LIFT_SHAPE_PILL, LIFT_SHAPE_WEDGE = 0, 1, 2
 
 
 def quat_forward(q):
@@ -343,14 +356,15 @@ def quat_forward(q):
 
 def lift_rows(m):
     """[(shape kind, a[3], b[3], axes[9], half[3] / radius, direction[3], center acc, center max, axis acc, axis max, direction acc, direction max)] in world space.
-    A box: a = the centre, axes = its three unit axes (rows), half = its half sizes. A pill: a, b = the segment ends, half[0] = the radius."""
+    A box: a = the centre, axes = its three unit axes (rows), half = its half sizes. A pill: a, b = the segment ends, half[0] = the radius.
+    A wedge: a box, and b = the cut plane's normal over its distance past the centre (inside: b . (p - a) <= 1)."""
     import h2_objects
     import numpy as np
     out = []
     for p in h2_objects.placements(m):
         name = p["tag"].split("\\")[-1]
-        if p["kind"] not in ("crate", "machine") or name not in LIFT_PAIRS:
-            continue
+        if p["kind"] not in ("crate", "machine") or name not in LIFT_PAIRS or p["flags"] & 1:   # bit 0 'not automatically' (LIKELY, the editor's flag names): not created
+            continue                                                                           # at load (Backwash's two hvac_lift_short crates; every retail lift has it clear)
         po, mo = m.tag_offset("phmo", p["tag"]), m.tag_offset("mode", p["tag"])
         tn, ta = m.block(po, LIFT_PHMO_TYPES)
         types = {m.sid(m.u32(ta + LIFT_TYPE_SIZE * i + 8)): struct.unpack_from("<6f", m.m, ta + LIFT_TYPE_SIZE * i + 0x20) for i in range(tn)}
@@ -382,6 +396,39 @@ def lift_rows(m):
                     raise ValueError(f"{name}: the prism's sides are not a regular polygon round the axis")
                 a, b = world((0.0, 0.0, lows[0])), world((0.0, 0.0, max(lows[0], highs[0] - r)))
                 out.append((LIFT_SHAPE_PILL, a, b, np.eye(3), (r * s, 0.0, 0.0), d, *types[marker]))
+            elif kind == "hbox":
+                bn, ba = m.block(po, LIFT_PHMO_BOXES)
+                if index >= bn:
+                    raise ValueError(f"{name}: box {index} absent")
+                e = ba + LIFT_BOX_SIZE * index
+                rot = np.asarray([struct.unpack_from("<3f", m.m, e + 0x50 + 16 * k) for k in range(3)])
+                if np.abs(rot - np.eye(3)).max() > 1e-3:   # every pack lift box is unrotated; a turned one needs its row / column order read first
+                    raise ValueError(f"{name}: box {index} is rotated in its object")
+                half = struct.unpack_from("<3f", m.m, e + 0x30)
+                centre = world(struct.unpack_from("<3f", m.m, e + 0x80))
+                out.append((LIFT_SHAPE_BOX, centre, centre, R, tuple(s * h for h in half), d, *types[marker]))
+            elif kind == "wedge":
+                if index + 6 > qn:
+                    raise ValueError(f"{name}: planes {index}..{index + 5} absent")
+                planes = [np.asarray(struct.unpack_from("<4f", m.m, qa + 16 * (index + k)), np.float64) for k in range(6)]
+                corners = []   # the solid's corners: every three planes that meet at a point inside the other three
+                for i, j, k in itertools.combinations(range(6), 3):
+                    A = np.stack([planes[i][:3], planes[j][:3], planes[k][:3]])
+                    if abs(np.linalg.det(A)) < 1e-6:
+                        continue
+                    q = np.linalg.solve(A, -np.asarray([planes[i][3], planes[j][3], planes[k][3]]))
+                    if all(pl[:3] @ q + pl[3] <= 1e-4 for pl in planes):
+                        corners.append(q)
+                slanted = [pl for pl in planes if np.abs(np.abs(pl[:3]) - 1.0).min() > 1e-3]
+                if len(corners) < 6 or len(slanted) != 1:
+                    raise ValueError(f"{name}: planes {index}.. are not a box cut by one plane ({len(corners)} corners, {len(slanted)} slanted)")
+                lo, hi = np.min(corners, axis=0), np.max(corners, axis=0)
+                centre = world((lo + hi) / 2)
+                n = slanted[0][:3] @ R   # the cut in the world: n . p <= n . P - s d, kept as b = n / c with c its distance past the centre (inside: b . (p - centre) <= 1)
+                c = float(n @ P - s * slanted[0][3] - n @ centre)
+                if c <= 1e-3:
+                    raise ValueError(f"{name}: the slanted plane does not hold the box's centre")
+                out.append((LIFT_SHAPE_WEDGE, centre, n / c, R, tuple(s * (hi[k] - lo[k]) / 2 for k in range(3)), d, *types[marker]))
             elif kind == "pill":
                 if index >= pn:
                     raise ValueError(f"{name}: pill {index} absent")
@@ -451,12 +498,13 @@ def main(argv):
     path = h2map.require_maps(argv[0] + ".map")[argv[0] + ".map"]
     with h2map.H2Map(path) as m:
         rows = from_h2(m, spread=argv[0] in SPREAD_MAPS)
-    data = en.pack(*rows)
+        lifts = lift_rows(m) if argv[0] not in H2_RETAIL_MAPS else []   # a retail map's lifts are in src/mp_h2_lifts.h; a Map Pack map's ride in its own file (#589)
+    data = en.pack(*rows, lifts=lifts)
     Path(argv[1]).write_bytes(data)
     s, f, i, c, p = rows
     slayer = sum(1 for x in s if en.slayer_start(x))
-    print(f"export_netgame_h2: {argv[0]}: {len(s)} starts ({slayer} Slayer), {len(f)} flags, {len(i)} items, {len(c)} collections, {len(p)} item paths -> {argv[1]} "
-          f"{len(data)} B")
+    print(f"export_netgame_h2: {argv[0]}: {len(s)} starts ({slayer} Slayer), {len(f)} flags, {len(i)} items, {len(c)} collections, {len(p)} item paths, {len(lifts)} lifts "
+          f"-> {argv[1]} {len(data)} B")
     return 0
 
 

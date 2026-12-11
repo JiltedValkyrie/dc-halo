@@ -10,9 +10,10 @@
 #include "mp_engine.h"
 
 #define MP_NETGAME_PATH_BYTES 64
+#define MP_NETGAME_LIFT_BYTES 112   /* a lift row: mp_lift.h mp_lift_t (kind byte first, 0 box / 1 pill / 2 wedge) */
 enum { MP_FLAG_CTF = 0, MP_FLAG_TELEPORT_FROM = 6, MP_FLAG_TELEPORT_TO = 7 };
 
-typedef struct { char magic[4]; uint16_t version, starts, flags, items, collections, perms, paths, pad; } mp_netgame_header_t;
+typedef struct { char magic[4]; uint16_t version, starts, flags, items, collections, perms, paths, lifts; } mp_netgame_header_t;
 typedef struct { float pos[3], facing; int16_t team, bsp, types[4]; } mp_netgame_start_t;
 typedef struct { float pos[3], facing; int16_t type, usage; } mp_netgame_flag_t;
 typedef struct { float pos[3], facing; int16_t types[4], team, spawn_time; uint16_t flags; int16_t collection; } mp_netgame_item_t;
@@ -29,6 +30,7 @@ typedef struct {
     const mp_netgame_coll_t *coll;
     const mp_netgame_perm_t *perm;
     const char *path;   /* paths x MP_NETGAME_PATH_BYTES */
+    const void *lift;   /* h->lifts x MP_NETGAME_LIFT_BYTES (a Map Pack map's gravity lifts, #589), 4-byte aligned */
 } mp_netgame_t;
 
 /* 0 and *ng filled, or -1 (bad magic / version, sizes not matching, an index out of range: the map has no multiplayer data). */
@@ -38,7 +40,7 @@ static inline int mp_netgame_parse(const void *buf, uint32_t len, mp_netgame_t *
     const mp_netgame_header_t *h = (const mp_netgame_header_t *)buf;
     if (memcmp(h->magic, "MPG1", 4) != 0 || h->version != 1) return -1;
     const uint32_t need = (uint32_t)sizeof(*h) + h->starts * 28u + h->flags * 20u + h->items * 32u + h->collections * 8u + h->perms * 8u +
-                          h->paths * (uint32_t)MP_NETGAME_PATH_BYTES;
+                          h->paths * (uint32_t)MP_NETGAME_PATH_BYTES + h->lifts * (uint32_t)MP_NETGAME_LIFT_BYTES;
     if (need != len) return -1;
     const uint8_t *p = (const uint8_t *)buf + sizeof(*h);
     ng->h = h;
@@ -47,7 +49,10 @@ static inline int mp_netgame_parse(const void *buf, uint32_t len, mp_netgame_t *
     ng->item = (const mp_netgame_item_t *)p;   p += h->items * 32u;
     ng->coll = (const mp_netgame_coll_t *)p;   p += h->collections * 8u;
     ng->perm = (const mp_netgame_perm_t *)p;   p += h->perms * 8u;
-    ng->path = (const char *)p;
+    ng->path = (const char *)p;                p += h->paths * (uint32_t)MP_NETGAME_PATH_BYTES;
+    ng->lift = p;
+    for (unsigned i = 0; i < h->lifts; i++)
+        if (p[i * MP_NETGAME_LIFT_BYTES] > 2u) return -1;   /* an unknown shape */
     for (unsigned i = 0; i < h->items; i++)
         if (ng->item[i].collection >= (int)h->collections) return -1;
     for (unsigned i = 0; i < h->collections; i++)

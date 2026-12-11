@@ -30,6 +30,7 @@ ROWS = (
     [(0, [(1.0, 0)]), (120, [(0.5, 1), (0.5, 2)])],
     ["weapons\\assault rifle\\assault rifle", "weapons\\rocket launcher\\rocket launcher", "powerups\\active camouflage"],
 )
+IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 
 class PackFormat(unittest.TestCase):
@@ -81,6 +82,13 @@ class Reader(unittest.TestCase):
         self.assertEqual(out[8], "item 1.000 1.000 1.000 2 0 0 0 0 45 1 1")
         self.assertEqual(out[10], "coll 0 1.000:weapons\\assault rifle\\assault rifle")
         self.assertEqual(out[11], "coll 120 0.500:weapons\\rocket launcher\\rocket launcher 0.500:powerups\\active camouflage")
+        box, wedge = ((0, (1.0, 2.0, 3.0), (1.0, 2.0, 3.0), IDENTITY, (1.0, 1.0, 2.0), (0.0, 0.0, 1.0), 0, 0, 0, 0, 8, 4),   # #589 a Map Pack map's lifts
+                      (2, (1.0, 2.0, 3.0), (0.0, 0.0, 1.0), IDENTITY, (1.0, 1.0, 2.0), (0.0, 0.0, 1.0), 0, 0, 0, 0, 8, 4))
+        data = ng.pack(*ROWS, lifts=[box, wedge])
+        self.assertEqual(self.read(data)[12:], ["lift 0 1.000 2.000 3.000 in 1 up 1", "lift 2 1.000 2.000 3.000 in 1 up 0"])
+        self.assertEqual(ng.unpack(data)[4], ROWS[4])
+        self.assertEqual(ng.unpack_lifts(data)[1][:3], (2, (1.0, 2.0, 3.0), (0.0, 0.0, 1.0)))
+        self.assertEqual(self.read(data[:-ng.LIFT.size] + bytes([3]) + data[-ng.LIFT.size + 1:]), ["parse -1"], "an unknown shape")
 
     def test_reader_refuses_bad_files(self):
         good = ng.pack(*ROWS)

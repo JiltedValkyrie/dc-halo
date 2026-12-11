@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#define PRF_MP_MAPS_ALL 0x1FFFFu   /* F-MP-MAPS-U32: 17 match maps (the 16 of the disc plus Zanzibar), bit 16 needs the wide mask */
+#define PRF_MP_MAPS_ALL 0x1FFFFFu   /* F-MP-MAPS-U32: the 21 retail match maps (profile.h, MAP_MP_RETAIL_COUNT; a Map Pack row never counts, #589), bit 16 up needs the wide mask */
 #include "profile_save.h"
 
 static int failures;
@@ -131,10 +131,10 @@ int main(void) {
         CHECK(!(s.p.ach2 >> PRF_A2_MP_FULLHOUSE & 1u));
         for (unsigned m = 1; m < PRF_MP_MODES; m++) prf_mp_win(&s, 1, m, 3);
         CHECK(s.p.mp_modes == PRF_MP_MODES_ALL && (s.p.ach2 >> PRF_A2_MP_FULLHOUSE & 1u) && !(s.p.ach2 >> PRF_A2_MP_GRAND & 1u));
-        for (unsigned map = 0; map < 16; map++) prf_mp_win(&s, 1, 0, map);
-        CHECK(!(s.p.ach2 >> PRF_A2_MP_GRAND & 1u) && s.p.mp_maps == 0xFFFFu);   /* 16 of 17: no Grand Tour yet */
-        CHECK(prf_mp_win(&s, 1, 0, 16) && s.p.mp_maps == 0x1FFFFu);
-        CHECK(!prf_mp_win(&s, 1, 0, 17) && s.p.mp_maps == 0x1FFFFu);   /* past the disc's maps: refused by the clamp */
+        for (unsigned map = 0; map < 20; map++) prf_mp_win(&s, 1, 0, map);
+        CHECK(!(s.p.ach2 >> PRF_A2_MP_GRAND & 1u) && s.p.mp_maps == 0xFFFFFu);   /* 20 of 21: no Grand Tour yet */
+        CHECK(prf_mp_win(&s, 1, 0, 20) && s.p.mp_maps == 0x1FFFFFu);
+        CHECK(!prf_mp_win(&s, 1, 0, 21) && s.p.mp_maps == 0x1FFFFFu);   /* a Map Pack row (21): refused by the clamp */
         CHECK((s.p.mp_maps & PRF_MP_MAPS_ALL) == PRF_MP_MAPS_ALL && (s.p.ach2 >> PRF_A2_MP_GRAND & 1u));
         CHECK(!prf_mp_win(&s, 0, 1, 1));   /* a campaign / OUTPOST gate refuses MP rows */
     }

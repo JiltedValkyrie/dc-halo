@@ -30,7 +30,7 @@ static inline int map_mp_has_vehicles(const map_mp_t *m) { return m && (!strcmp(
                                                                          !strcmp(m->info.id, "dune") || !strcmp(m->info.id, "containment") || !strcmp(m->info.id, "triplicate") || !strcmp(m->info.id, "turf")); }
 const map_mp_t *map_mp(unsigned map);   /* map: MAP_MP_FIRST + i; NULL for a campaign map or past the list */
 /* Row i (0 .. MAP_MP_COUNT - 1) is on this disc: a retail row always; a Map Pack row when its netgame file is in its folder (map_mp_scan, once per MULTIPLAYER
- * menu open and after a disc change; never per frame). Read by the menu (no row when not installed), Grand Tour (retail rows only) and the online rule (mp_data.h). */
+ * menu open; never per frame). Read by the menu (no row when not installed), Grand Tour (retail rows only) and the online rule (mp_data.h). */
 int map_mp_installed(int i);
 void map_mp_scan(void);
 

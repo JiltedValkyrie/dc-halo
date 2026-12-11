@@ -9,13 +9,14 @@ What OpenCE reads from the scenario for a game engine, kept 1:1 (field names as 
 Item tag paths are kept as text (64 B rows): the level maps them to its weapon / equipment slots at load (S6). No starting equipment yet (S5 check).
 
 Format (little endian), version 1:
-  header 20 B   'MPG1', u16 version, u16 starts, u16 flags, u16 items, u16 collections, u16 permutations, u16 paths, u16 pad
+  header 20 B   'MPG1', u16 version, u16 starts, u16 flags, u16 items, u16 collections, u16 permutations, u16 paths, u16 lifts (0: none)
   start  28 B   f32 pos[3], f32 facing, i16 team, i16 bsp, i16 type[4]
   flag   20 B   f32 pos[3], f32 facing, i16 type, i16 usage
   item   32 B   f32 pos[3], f32 facing, i16 type[4], i16 team, i16 spawn_time, u16 flags, i16 collection (-1 none)
   coll    8 B   u16 first permutation, u16 count, i16 default spawn time, u16 pad
   perm    8 B   f32 weight, i16 path (-1 none), u16 pad
   path   64 B   tag path, NUL padded
+  lift  112 B   u8 kind, 3 pad, f32 a[3], b[3], axes[9], half[3], dir[3], acc[6]: src/mp_lift.h mp_lift_t as the SH-4 lays it out (a Halo 2 Map Pack map's gravity lifts, #589)
 Run: python tools/assets/export_netgame.py <map name> <out mpgame.bin>   (reads the map through halotags, HALO_XISO in config/config.local)"""
 import struct
 import sys
@@ -30,13 +31,14 @@ ITEM = struct.Struct("<4f6hHh")
 COLL = struct.Struct("<HHhH")
 PERM = struct.Struct("<fhH")
 PATH_BYTES = 64
+LIFT = struct.Struct("<B3x27f")
 
 # invader ScenarioSpawnType / ScenarioNetgameFlagType option order = OpenCE's enums (src/mp_engine.h MP_GT_*: none 0 ... all games 12)
 SPAWN_TYPES = ["none", "ctf", "slayer", "oddball", "king of the hill", "race", "terminator", "stub", "ignored1", "ignored2", "ignored3", "ignored4",
                "all games", "all except ctf", "all except race and ctf"]
 FLAG_TYPES = ["ctf flag", "ctf vehicle", "oddball ball spawn", "race track", "race vehicle", "vegas bank", "teleport from", "teleport to", "hill flag"]
 FLAG_TELEPORT_FROM, FLAG_TELEPORT_TO = 6, 7
-assert HEADER.size == 20 and START.size == 28 and FLAG.size == 20 and ITEM.size == 32 and COLL.size == 8 and PERM.size == 8
+assert HEADER.size == 20 and START.size == 28 and FLAG.size == 20 and ITEM.size == 32 and COLL.size == 8 and PERM.size == 8 and LIFT.size == 112
 
 
 def enum_index(value, options):
@@ -52,15 +54,15 @@ def index16(v):
     return -1 if v in (-1, 0xFFFF) else v
 
 
-def pack(starts, flags, items, collections, paths):
+def pack(starts, flags, items, collections, paths, lifts=()):
     """starts: [(pos, facing, team, bsp, types)]; flags: [(pos, facing, type, usage)]; items: [(pos, facing, types, team, spawn_time, flags, coll)];
-    collections: [(default_spawn_time, [(weight, path index)])]; paths: [str]."""
+    collections: [(default_spawn_time, [(weight, path index)])]; paths: [str]; lifts: [(kind, a[3], b[3], axes 3x3, half[3], dir[3], acc x6)] (export_netgame_h2.lift_rows)."""
     perms = [p for _, ps in collections for p in ps]
     for n, what in ((len(starts), "starts"), (len(flags), "flags"), (len(items), "items"), (len(collections), "collections"), (len(perms), "permutations"),
-                    (len(paths), "paths")):
+                    (len(paths), "paths"), (len(lifts), "lifts")):
         if n > 0xFFFF:
             raise ValueError(f"{n} {what}: over 65535")
-    out = bytearray(HEADER.pack(MAGIC, VERSION, len(starts), len(flags), len(items), len(collections), len(perms), len(paths), 0))
+    out = bytearray(HEADER.pack(MAGIC, VERSION, len(starts), len(flags), len(items), len(collections), len(perms), len(paths), len(lifts)))
     for pos, facing, team, bsp, types in starts:
         out += START.pack(*pos, facing, team, bsp, *types)
     for pos, facing, typ, usage in flags:
@@ -78,12 +80,16 @@ def pack(starts, flags, items, collections, paths):
         if len(b) >= PATH_BYTES:
             raise ValueError(f"tag path over {PATH_BYTES - 1} B: {p}")
         out += b.ljust(PATH_BYTES, b"\0")
+    for kind, a, b, axes, half, d, *acc in lifts:
+        if kind not in (0, 1, 2):   # mp_netgame.h refuses the whole file
+            raise ValueError(f"lift shape {kind}: not a box, pill or wedge")
+        out += LIFT.pack(kind, *a, *b, *[float(x) for r in axes for x in r], *half, *d, *acc)
     return bytes(out)
 
 
 def unpack(data):
     """The inverse of pack (tests, the census)."""
-    magic, version, ns, nf, ni, nc, np_, nt, _ = HEADER.unpack_from(data, 0)
+    magic, version, ns, nf, ni, nc, np_, nt, nl = HEADER.unpack_from(data, 0)
     if magic != MAGIC or version != VERSION:
         raise ValueError("not an mpgame.bin v1")
     o = HEADER.size
@@ -109,10 +115,21 @@ def unpack(data):
     paths = []
     for _ in range(nt):
         paths.append(data[o:o + PATH_BYTES].split(b"\0")[0].decode("latin-1")); o += PATH_BYTES
+    o += nl * LIFT.size   # the lifts: unpack_lifts
     if o != len(data):
         raise ValueError(f"mpgame.bin: {len(data) - o} B past the rows")
     collections = [(dt, perms[first:first + n]) for first, n, dt, _ in colls]
     return starts, flags, items, collections, paths
+
+
+def unpack_lifts(data):
+    """The lift rows after the paths: [(kind, a, b, axes 3x3, half, dir, acc x6)], pack's order (unpack checks the size)."""
+    nl = HEADER.unpack_from(data, 0)[8]
+    rows = []
+    for k in range(nl):
+        v = LIFT.unpack_from(data, len(data) - (nl - k) * LIFT.size)
+        rows.append((v[0], v[1:4], v[4:7], (v[7:10], v[10:13], v[13:16]), v[16:19], v[19:22], *v[22:28]))
+    return rows
 
 
 def from_scenario(scn):

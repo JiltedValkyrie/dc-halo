@@ -24379,6 +24379,12 @@ static void mp_lift_disc(const float w[3], float radius, float level, const floa
 /* The column of lift row `l`: its foot, the vector along the push direction to its head, and its radius (a pill: a to b; a box: its centre +- half the third axis along the push). */
 static float mp_lift_column(const mp_lift_t *l, float foot[3], float up[3]) {
     if (l->kind == MP_LIFT_PILL) { for (int k = 0; k < 3; k++) { foot[k] = l->a[k]; up[k] = l->b[k] - l->a[k]; } return l->half[0]; }
+    if (l->kind == MP_LIFT_WEDGE) {   /* #589: up its own third axis from the floor's middle to the cut (its push leans, so a column along the push would miss the solid) */
+        const float bz = l->b[0] * l->axes[6] + l->b[1] * l->axes[7] + l->b[2] * l->axes[8];
+        const float len = bz > 1.0e-4f ? shz_fminf(2.0f * l->half[2], shz_divf(1.0f, bz) + l->half[2]) : 2.0f * l->half[2];
+        for (int k = 0; k < 3; k++) { foot[k] = l->a[k] - l->axes[6 + k] * l->half[2]; up[k] = l->axes[6 + k] * len; }
+        return shz_fmaxf(l->half[0], l->half[1]);
+    }
     for (int k = 0; k < 3; k++) { foot[k] = l->a[k] - l->dir[k] * l->half[2]; up[k] = l->dir[k] * 2.0f * l->half[2]; }
     return shz_fmaxf(l->half[0], l->half[1]);
 }
@@ -57492,6 +57498,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     else if (!mp_match_load_starts_forced(&r->match, &r->ng, mp_type_start_type(type), mp_type_force_spawns(type))) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s start", mm->info.id, mp_type_names[mp_type_valid(type) ? type : 0]);
     else {
         if (r->match.dropped_starts) printf("MULTIPLAYER: %u starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
+        if (!mp_lift_n && r->ng.h->lifts) { mp_lift_rows = (const mp_lift_t *)r->ng.lift; mp_lift_n = r->ng.h->lifts; }   /* #589 a Map Pack map's lifts: rows of its mpgame file, in ng_buf (cleared before it is freed) */
         if (bots_here) {
             if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
             if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
@@ -57735,6 +57742,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
 #endif
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
+    mp_lift_n = 0;   /* #589: a Map Pack map's lift rows live in ng_buf */
     free(r->ng_buf); free(r->nav_buf); free(r);
     mlook_row();   /* #571 */
     printf("MULTIPLAYER leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));

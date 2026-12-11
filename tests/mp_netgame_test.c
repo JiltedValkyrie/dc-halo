@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "mp_netgame.h"
+#include "mp_lift.h"
 
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
@@ -34,6 +35,11 @@ int main(int argc, char **argv) {
             printf(" %.3f:%s", p->weight, p->path >= 0 ? mp_netgame_path(&ng, p->path) : "-");
         }
         printf("\n");
+    }
+    for (int i = 0; i < ng.h->lifts; i++) {   /* #589: read in place; the centre, and a point 1.5 up (inside a box 2 high, past a cut 1 up) */
+        const mp_lift_t *l = (const mp_lift_t *)ng.lift + i;
+        printf("lift %u %.3f %.3f %.3f in %d up %d\n", (unsigned)l->kind, l->a[0], l->a[1], l->a[2], mp_lift_inside(l, shz_vec3_init(l->a[0], l->a[1], l->a[2])),
+               mp_lift_inside(l, shz_vec3_init(l->a[0], l->a[1], l->a[2] + 1.5f)));
     }
     free(buf);
     return 0;
