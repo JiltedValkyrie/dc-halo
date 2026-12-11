@@ -15,7 +15,7 @@ def level():
     return (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
 
 
-PAKS = ("models*.pak", "gallery.pak", "spartan_f.bin", "cross_quads.pak", "xfar_cards.pak")   # the files the bakers write DCMD / DCXC blobs into
+PAKS = ("models*.pak", "gallery.pak", "spartan_f.bin", "spartan_h2.bin", "cross_quads.pak", "xfar_cards.pak")   # the files the bakers write DCMD / DCXC blobs into
 
 
 def blobs(magic):

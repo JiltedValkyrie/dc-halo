@@ -4258,6 +4258,7 @@ static void xfar_load_meshes(void);
 static void sxfar_load_meshes(void);
 #if DCE_MULTIPLAYER
 static void mp_female_load(void);   /* the female Spartan (spartan_f.bin), after the level's models */
+static void mp_h2body_load(void);   /* #558: the male players' Halo 2 body (spartan_h2.bin), a Halo 2 arena only */
 #endif
 /* XFAR quad VRAM: pvr_mem_malloc, and while the pool is too fragmented to give the block, one more shrink of the largest world map (F112 ladder), up to 16 times. */
 static pvr_ptr_t xfar_vram_alloc(size_t bytes) {
@@ -4751,7 +4752,7 @@ static int load_assets(const char *name) {
     if (load_models(name) < 0)
         return -1;
 #if DCE_MULTIPLAYER
-    if (mp_mode) mp_female_load();   /* before the XFAR load: its RAM still counts in the XFAR row, the row follows its own load (test_ram_priority) */
+    if (mp_mode) { mp_female_load(); mp_h2body_load(); }   /* before the XFAR load: their RAM still counts in the XFAR row, the row follows its own load (test_ram_priority) */
 #endif
     xfar_load_meshes();   /* XFAR: the far-far props' meshes (gameplay only, optional; the cards after every texture, below) */
     if (!mp_mode) sxfar_load_meshes();   /* SUPER XFAR (#265): the characters' third geometry, counted in the same RAM row (a match loads it last: MP_XFAR_RAM_FREE) */
@@ -8659,9 +8660,15 @@ static void cryo_choreo_reset(void);
  * its skin, its clips), freed with the level's models. No file, other nodes or no RAM: every player is the cyborg, as before. */
 static model_t *mp_female_mesh;
 static uint32_t mp_female_tag;   /* the player body's tag: the placements it stands in for */
+/* #558 (DEPARTURE, Halo 2 asset, 2026-12-11): on a Halo 2 arena every male match player wears the Halo 2 Chief (spartan_h2.bin, tools/assets/mp_h2_body.py) on the
+ * same 19 nodes, skin and clips; the colour from its vertex mask like the cyborg's (MODEL_SHADER_CC). Freed with the female mesh. No file or no RAM: the cyborg, as before. */
+static model_t *mp_h2_body_mesh;
+static uint32_t mp_h2_body_tag;
 static void mp_female_free(void) {
     if (mp_female_mesh) { free_model(mp_female_mesh); free(mp_female_mesh); mp_female_mesh = NULL; }
     mp_female_tag = 0;
+    if (mp_h2_body_mesh) { free_model(mp_h2_body_mesh); free(mp_h2_body_mesh); mp_h2_body_mesh = NULL; }
+    mp_h2_body_tag = 0;
 }
 #endif
 static void mc_cache_free(void);   /* #378: below, with draw_part */
@@ -9985,11 +9992,48 @@ static void mp_female_load(void) {
     if (mp_female_mesh) printf("MP FEMALE: tag %lu, %lu B, players 0x%02x\n", (unsigned long)mp_female_tag, (unsigned long)mp_female_mesh->data_bytes, (unsigned)mp_female_players);
     else printf("MP FEMALE: none (%s)\n", !body ? "no player body" : size <= 0 ? "no spartan_f.bin" : "did not load");
 }
-/* draw_models: the mesh a match player draws with: a female bot's actor wears the female mesh. */
+/* #558: the male players' Halo 2 body, a Halo 2 arena only (its .h2bm open), after mp_female_load (which frees the last one). One row a load. */
+static void mp_h2body_load(void) {
+    if (!h2_pak_file) return;
+    const model_t *body = NULL;
+    for (uint32_t i = 0; i < model_count && !body; i++) if (models[i].chief && models[i].data) body = &models[i];
+    FILE *f = body ? fopen(map_file("spartan_h2.bin"), "rb") : NULL;
+    long size = -1;
+    if (f && !fseek(f, 0, SEEK_END)) size = ftell(f);
+    if (f && size > 0 && size <= 256 * 1024 && sys_free_ram() >= (size_t)size + XFAR_RAM_MARGIN) {
+        model_t *x = calloc(1, sizeof(model_t));
+        const model_row_t row = { .file = f, .offset = 0, .size = (uint32_t)size, .crc = body->model_crc, .tier = MODEL_TIER_PAK_ARENA };   /* the cyborg's crc: its far figure (XFAR) */
+        if (!x || load_model(x, &row) < 0 || x->nodes != body->nodes) { if (x) { free_model(x); free(x); } }
+        else {
+            x->tag = body->tag; x->chief = body->chief; x->character = body->character;   /* drawn as the body it stands in for */
+            mp_h2_body_mesh = x; mp_h2_body_tag = body->tag;
+        }
+    }
+    if (f) fclose(f);
+    if (mp_h2_body_mesh) printf("MP H2 BODY: tag %lu, %lu B, %lu KB RAM free\n", (unsigned long)mp_h2_body_tag, (unsigned long)mp_h2_body_mesh->data_bytes, (unsigned long)(sys_free_ram() / 1024u));
+    else printf("MP H2 BODY: none (%s)\n", !body ? "no player body" : size <= 0 ? "no spartan_h2.bin" : "did not load");
+}
+/* #558: the Halo 2 body's base map is resident, or uploads now while it leaves this load's lazy reserve free (as far_twin_texture). It is not in models[], so
+ * preload_model_textures never uploads it; refused, the player draws the cyborg (resident) until VRAM frees. */
+static int mp_h2body_map_ok(void) {
+    for (unsigned s = 0; s < mp_h2_body_mesh->shaders; s++) {
+        const int e = mp_h2_body_mesh->tex[s];
+        if (e < 0 || textures[e].mem) continue;
+        if (textures[e].tried && vram_free_now() <= textures[e].fail_free) return 0;
+        if (vram_free_now() < ((entries[e].size + 31u) & ~31u) + lazy_reserve) return 0;
+        if (!texture_for_scope(e, TEXCAP_SCOPE_ACTOR)) return 0;
+    }
+    return 1;
+}
+/* draw_models: the mesh a match player draws with: a female player's actor wears the female mesh, a male one on a Halo 2 arena the Halo 2 body (#558). */
 static const model_t *mp_body_pick(const model_t *m, const placement_t *pl) {
-    if (!mp_mode || !mp_female_mesh || m->tag != mp_female_tag || pl->actor < 0 || pl->actor >= GP_MAX_ACTORS) return m;
+    if (!mp_mode || (!mp_female_mesh && !mp_h2_body_mesh) || pl->actor < 0 || pl->actor >= GP_MAX_ACTORS) return m;
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
-    return a->occupied && a->id < MP_MAX_PLAYERS - 1u && mp_player_female((int)a->id + 1) ? mp_female_mesh : m;
+    if (!a->occupied || a->id >= MP_MAX_PLAYERS - 1u) return m;
+    const int female = mp_player_female((int)a->id + 1);
+    if (female && mp_female_mesh && m->tag == mp_female_tag) return mp_female_mesh;
+    if (!female && mp_h2_body_mesh && m->tag == mp_h2_body_tag && mp_h2body_map_ok()) return mp_h2_body_mesh;
+    return m;
 }
 #endif
 static void xfar_load_cross_quads(void) {

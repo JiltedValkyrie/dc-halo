@@ -461,7 +461,7 @@ CHECKS = [
     (r"(^|/)tagindex\.bin$", check_tagindex),
     (r"(^|/)hud_sprites\.pak$", check_hud_sprites),
     (r"(^|/)campaign/customanim\.bin$", check_customanim),
-    (r"(^|/)spartan_f\.bin$", check_spartan),
+    (r"(^|/)spartan_(f|h2)\.bin$", check_spartan),   # spartan_h2.bin: the Halo 2 male body (tools/assets/mp_h2_body.py), one DCMD like spartan_f.bin
     (r"(^|/)cross_quads\.pak$", check_cross_quads),
     (r"(^|/)(anims|anims_ff|cinematic_anims)\.pak$", check_anims_pak),
     (r"(^|/)ffbody\.bin$", check_ffbody),

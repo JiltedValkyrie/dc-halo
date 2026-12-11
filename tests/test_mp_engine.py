@@ -736,7 +736,7 @@ class MpFemale(unittest.TestCase):
     def test_level_wiring(self):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         for at in (lv.index("static int mp_player_female(int p)"), lv.index("static void mp_female_load(void) {"), lv.index("static const model_t *mp_body_pick("),
-                   lv.index("    if (mp_mode) mp_female_load();"), lv.index("    mp_female_free();\n#endif\n    placed_decals_free();")):
+                   lv.index("    if (mp_mode) { mp_female_load(); mp_h2body_load(); }"), lv.index("static void mp_h2body_load(void) {"), lv.index("    mp_female_free();\n#endif\n    placed_decals_free();")):
             self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(lv, at))   # MP ELF only
         self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("static int level_multiplayer_run("))   # each match, after the bots' personas
         # F-MP-HUMAN-GENDER part A (2026-11-03): the human's bit from main.c, the OUTPOST profile's gender (set on CUSTOMISE, UI-09, 11-04)
@@ -754,7 +754,10 @@ class MpFemale(unittest.TestCase):
         self.assertIn(".tier = MODEL_TIER_PAK_ARENA", load)   # never the F85 slice: the blob is already lod0 + lod1
         pick = lv[lv.index("static const model_t *mp_body_pick("):]
         pick = pick[:pick.index("\n}\n")]
-        self.assertIn("m->tag != mp_female_tag || pl->actor < 0", pick)   # the player body's placements, actors only
+        self.assertIn("pl->actor < 0", pick)   # actors only
+        self.assertIn("female && mp_female_mesh && m->tag == mp_female_tag", pick)   # the player body's placements
+        self.assertIn("!female && mp_h2_body_mesh && m->tag == mp_h2_body_tag && mp_h2body_map_ok()", pick)   # #558: a male player on a Halo 2 arena
+        self.assertIn("+ lazy_reserve) return 0;", lv[lv.index("static int mp_h2body_map_ok(void) {"):lv.index("static const model_t *mp_body_pick(")])   # its map keeps the lazy reserve
         self.assertIn("mp_player_female((int)a->id + 1)", pick)   # actor row b is match player b + 1
         self.assertIn("#else\n#define mp_dm m   /* the campaign ELF", lv)   # a macro: no new declaration in draw_models (SH-4: lamp_bake_apply moved with one)
         self.assertIn("build_ctx(sx_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);", lv)
