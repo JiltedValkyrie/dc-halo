@@ -9,8 +9,17 @@ counts the effects\\ and weapons\\ ones). This tool walks the tags a match can r
   Ocean          Zanzibar's sky reflection (256 x 256 RGB565, 128 KB) and Damnation's (64 x 64, 8 KB), uploaded on the first water frame (src/level.c og_env).
 A picture counts whole (every bitmap of its tag), rounded to 32 B as the PVR allocates.
 
-  python tools/assets/mp_vram_demand.py [--logs DIR] [map ...]   the table: demand, and the end-of-load free VRAM of the newest serial log in DIR that loaded the map
-                                                                 (DIR default: the launcher's serial log folder); tools/stage_discs.py prints it when it stages the MP maps
+In play a picture that does not fit pushes out the one drawn longest ago, which comes back
+later from its RAM copy (src/level.c tex_make_room, the TEX RAM copy made at the end of the
+load). So a demand over the free VRAM is covered when the RAM copy holds every first-use
+picture; a picture is missing for a frame only when it has no RAM copy, or when one fight draws
+more than the free VRAM within a few frames.
+
+  python tools/assets/mp_vram_demand.py [--logs DIR] [map ...]
+      the table per map: demand, the end-of-load free VRAM and how much the demand is over it, and
+      whether the RAM copy covers it, from the newest serial log in DIR that loaded the map (DIR
+      default: the launcher's serial log folder). tools/stage_discs.py prints it when it stages the
+      MP maps; it never refuses an image.
 """
 import json
 import re
@@ -26,6 +35,8 @@ CAP = 1056 * 1024   # the largest demand the match reserve holds (the whole effe
 LAZY_PREFIXES = ("effects\\", "weapons\\")   # src/level.c lazy_reserve_decide
 SCENARIO_ROOTS = ("netgame equipment", "starting equipment", "vehicle palette", "weapon palette", "equipment palette")
 GLOBAL_ROOTS = ("multiplayer information", "grenades", "materials", "falling damage", "first person interface")
+# src/level.c tex_ram_fill: the match RAM floor plus TEX_RAM_MARGIN stay free
+RAM_COPY_FLOOR_KB = 1024 + 256
 OCEAN = {"zanzibar": 256 * 256 * 2, "damnation": 64 * 64 * 2}   # src/level.c og_env: OCEAN_ENV on Zanzibar, 64 on the others
 H2_BITMAP_BASE, H2_GUN_SPAN = 0x00F90000, 64   # h2_weapon_model.BITMAP_TAG_BASE, its 64 tags a gun
 H2_BODY, H2_ICONS, H2_ARMS = 0x00F9FD00, 0x00F9FE00, 0x00F9FF00   # mp_h2_body, h2_gun_icons, h2_arms
@@ -103,22 +114,49 @@ def demands(host):
     return out
 
 
-def logged_free(log_dir):
-    """{map: end-of-load free KB} from the newest serial log that loaded each map (the 'MULTIPLAYER <map>:' row, then 'VRAM LEDGER: end of load')"""
-    free = {}
+TEX_RAM_ROW = r"TEX RAM: \d+ pictures, \d+ KB kept for play \(\d+ not kept, (\d+) KB"
+
+
+def logged_loads(log_dir):
+    """{map: its newest load's rows} from the serial logs, oldest file first: 'vram' the end-of-load
+    free VRAM KB, 'heap' the HEAP after load free KB, 'not_kept' the KB of first-use pictures the
+    TEX RAM row left without a RAM copy (None: a log from before the RAM copy)"""
+    loads = {}
     if not log_dir or not Path(log_dir).is_dir():
-        return free
+        return loads
     for f in sorted(Path(log_dir).glob("*.txt"), key=lambda p: p.stat().st_mtime):
-        name = None
+        row = None
         for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
             g = re.match(r"MULTIPLAYER (\w+): .* starts, nav ", line)   # the match's own row (not 'MULTIPLAYER items:')
             if g:
-                name = g.group(1)
+                row = loads[g.group(1)] = dict(vram=None, heap=None, not_kept=None)
+                continue
+            if row is None:
+                continue
             g = re.match(r"VRAM LEDGER: end of load: (\d+) KB free", line)
-            if g and name:
-                free[name] = int(g.group(1))
-                name = None
-    return free
+            if g:
+                row["vram"] = int(g.group(1))
+            g = re.match(TEX_RAM_ROW, line)
+            if g:
+                row["not_kept"] = int(g.group(1))
+            g = re.match(r"HEAP after load: free (\d+) KB", line)
+            if g:
+                row["heap"] = int(g.group(1))
+                row = None   # the load's last row this table reads
+    return loads
+
+
+def ram_copy(load, demand_kb):
+    """whether the RAM copy holds the demand: from the TEX RAM row, else estimated from the free
+    heap of a log from before the RAM copy ('-': no log)"""
+    if load is None:
+        return "-"
+    if load["not_kept"] is not None:
+        return "all" if load["not_kept"] == 0 else f"{load['not_kept']} KB not kept"
+    if load["heap"] is None:
+        return "-"
+    over = demand_kb - (load["heap"] - RAM_COPY_FLOOR_KB)
+    return "fits (est.)" if over <= 0 else f"{over} KB over (est.)"
 
 
 def default_logs():
@@ -127,7 +165,8 @@ def default_logs():
 
 
 def report(maps=None, log_dir=None):
-    """the table, for the image build: never refuses (a map that would need a world shrink is listed, the match keeps what is free); a missing disc image or bake skips it"""
+    """the table, for the image build: never refuses (a map over its free VRAM is listed with
+    whether the RAM copy covers it); a missing disc image or bake skips it"""
     try:
         return main(([] if maps is None else list(maps)) + ["--logs", log_dir or default_logs()])
     except (SystemExit, OSError, KeyError, ValueError) as e:
@@ -139,21 +178,32 @@ def main(argv):
     import mp_maps
     log_dir = argv[argv.index("--logs") + 1] if "--logs" in argv else default_logs()
     maps = [a for a in argv if a in mp_maps.MP_MAPS] or list(mp_maps.MP_MAPS)
-    free = logged_free(log_dir)
-    print(f"{'map':16} {'demand KB':>9} {'last free KB':>12}  shrink  parts (KB)")
-    short, capped = [], []
+    loads = logged_loads(log_dir)
+    print(f"{'map':16} {'demand KB':>9} {'VRAM free KB':>12} {'short KB':>8}  "
+          f"{'RAM copy':20}  parts (KB)")
+    swapped, missing, capped = [], [], []
     for host in maps:
         for name, total, parts in demands(host):
             kb = (min(total, CAP) + 1023) // 1024
-            f = free.get(name)
-            shrink = "?" if f is None else "yes" if f < kb else "no"
-            if shrink == "yes":
-                short.append(name)
+            load = loads.get(name)
+            free = load["vram"] if load else None
+            short = None if free is None else max(0, kb - free)
+            copy = ram_copy(load, kb)
+            if short:
+                (swapped if copy in ("all", "fits (est.)") else missing).append(name)
             if total > CAP:
                 capped.append(name)
-            print(f"{name:16} {kb:9} {'-' if f is None else f:>12}  {shrink:6}  " + ", ".join(f"{k} {(v + 1023) // 1024}" for k, v in parts.items() if v), flush=True)
-    if short:
-        print(f"mp_vram_demand: worst case over the last logged free (the match keeps what is free, no world shrink): {', '.join(short)}")
+            free_text = "-" if free is None else str(free)
+            short_text = "-" if short is None else str(short)
+            part_text = ", ".join(f"{k} {(v + 1023) // 1024}" for k, v in parts.items() if v)
+            print(f"{name:16} {kb:9} {free_text:>12} {short_text:>8}  {copy:20}  {part_text}",
+                  flush=True)
+    if swapped:
+        print("mp_vram_demand: worst case over the free VRAM, swapped from RAM in a big fight: "
+              + ", ".join(swapped))
+    if missing:
+        print("mp_vram_demand: worst case over the free VRAM and the RAM copy "
+              "(a picture may be missing for a frame): " + ", ".join(missing))
     if capped:
         print(f"mp_vram_demand: worst case over the {CAP // 1024} KB cap (shown capped): {', '.join(capped)}")
     return 0
