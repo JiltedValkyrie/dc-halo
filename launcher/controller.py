@@ -205,7 +205,7 @@ class Controller:
         v = self.values
         log_dir = str(L.serial_log_dir({**self.current(), "FLYCAST_LOG_DIR": self.file_cfg.get("FLYCAST_LOG_DIR", "")})) if hasattr(L, "serial_log_dir") else ""
         item = lambda key, label, value=None: {"key": key, "label": label, "value": v.get(key, "") if value is None else value}
-        groups = [("Discs", [item("HALO_XISO", "Halo CE"), item("HALO2_XISO", "Halo 2")]),
+        groups = [("Discs", [item("HALO_XISO", "Halo CE"), item("HALO2_XISO", "Halo 2"), item("HALO2_MMP_XISO", "Halo 2 Map Pack (optional)")]),
                   ("Tools", [item("KOS_BASE", "KallistiOS"), item("KOS_CC_BASE", "Compiler")]),
                   ("Emulators", [item("FLYCAST_EXE", "Flycast"), item("DC_EMU", "Demul")]),
                   ("Output", [item("DC_OUT", "Images"), item("FLYCAST_LOG_DIR", "Serial log folder", self.file_cfg.get("FLYCAST_LOG_DIR") or log_dir)])]
@@ -252,8 +252,9 @@ class Controller:
         if sid in ("disc_ce", "disc_h2"):
             key = "HALO_XISO" if sid == "disc_ce" else "HALO2_XISO"
             # Xbox discs are the only input. MCC (PC) installs are not build input (docs/BUILD.md): shown, never wired in.
-            return (("Xbox ISO...", lambda: self.choose(key)), ("Xbox folder...", lambda: self.choose(key, True)),
-                    ("MCC (PC): not supported", None))
+            pack = (("Map Pack ISO (optional)...", lambda: self.choose("HALO2_MMP_XISO")),) if sid == "disc_h2" else ()
+            return (("Xbox ISO...", lambda: self.choose(key)), ("Xbox folder...", lambda: self.choose(key, True))) + pack + (
+                    ("MCC (PC): not supported", None),)
         if sid == "tools":
             return (("Get missing tools", self.get_tools),)
         if sid == "mode":
@@ -280,7 +281,7 @@ class Controller:
 
     def browse(self, key):   # the Settings page's Browse button
         cur = self.values.get(key) or str(self.L.ROOT)
-        kind = "disc_file" if key in {"HALO_XISO", "HALO2_XISO"} else "file" if key in self.L.FILE_KEYS else "folder"
+        kind = "disc_file" if key in {"HALO_XISO", "HALO2_XISO", "HALO2_MMP_XISO"} else "file" if key in self.L.FILE_KEYS else "folder"
         p = self.ui.pick(kind, key, cur)
         if p:
             self.values[key] = p

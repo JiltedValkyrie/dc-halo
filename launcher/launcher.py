@@ -71,6 +71,7 @@ KEYS = {
     "KOS_CC_BASE": "sh-elf toolchain root (contains bin/sh-elf-gcc)",
     "HALO_XISO": "YOUR OWN Halo CE Xbox disc image (.iso/.xiso) or extracted folder",
     "HALO2_XISO": "YOUR OWN Halo 2 Xbox disc image (.iso/.xiso) or extracted folder",
+    "HALO2_MMP_XISO": "YOUR OWN Halo 2 Multiplayer Map Pack Xbox disc image (.iso/.xiso) or extracted folder (optional: adds its nine maps)",
     "HALO_DECOMP": "OpenCE decomp checkout (OpenCommunityEdition/OpenCE), reference only: read for behaviour, not compiled in",
     "PLAY_MODE": "how you play: emulator, gdemu or gdrom (see the 'How to play' step)",
     "BUILD_CONTENT": "what to build: campaign, multiplayer or both (see the 'What to build' step)",
@@ -80,11 +81,12 @@ KEYS = {
     "DC_BIOS_DIR": "Dreamcast BIOS directory (optional)",
     "DC_OUT": "output directory for assets + disc image",
 }
-OPTIONAL = {"DC_BIOS_DIR", "HALO_DECOMP", "EMU", "FLYCAST_EXE", "DC_EMU", "PLAY_MODE", "BUILD_CONTENT"}
+OPTIONAL = {"DC_BIOS_DIR", "HALO_DECOMP", "HALO2_MMP_XISO", "EMU", "FLYCAST_EXE", "DC_EMU", "PLAY_MODE", "BUILD_CONTENT"}
 # Plain-language names for the settings screen and setup; the KEY stays visible in small print for config.local readers.
 LABELS = {
     "HALO_XISO": "Halo CE disc",
     "HALO2_XISO": "Halo 2 disc",
+    "HALO2_MMP_XISO": "Halo 2 Map Pack disc",
     "KOS_BASE": "KallistiOS folder",
     "KOS_CC_BASE": "sh-elf compiler folder",
     "HALO_DECOMP": "OpenCE source folder",
@@ -337,7 +339,7 @@ def cmd_setup(_):
         cur = cfg.get(k) or g.get(k, "")
         ans = _ask(f"{LABELS[k]}  ({k})\n  {KEYS[k]}\n  [{cur}]: ").strip().strip('"')
         cfg[k] = ans or cur
-    for k in ("HALO_XISO", "HALO2_XISO"):
+    for k in ("HALO_XISO", "HALO2_XISO", "HALO2_MMP_XISO"):
         ask_key(k)
     for k in ("KOS_BASE", "KOS_CC_BASE"):
         if k in env_overrides(file_cfg) or (cfg.get(k) and Path(cfg[k]).exists()):
@@ -391,7 +393,7 @@ def run_checks(cfg):
     def chk(ok, msg, fix, group="tools"):
         add("ok" if ok else "FAIL", msg, None if ok else fix, group)
 
-    groups = {"HALO_XISO": "disc_ce", "HALO2_XISO": "disc_h2", "EMU": "emulator", "FLYCAST_EXE": "emulator",
+    groups = {"HALO_XISO": "disc_ce", "HALO2_XISO": "disc_h2", "HALO2_MMP_XISO": "disc_mmp", "EMU": "emulator", "FLYCAST_EXE": "emulator",
               "DC_EMU": "emulator", "DC_BIOS_DIR": "emulator", "PLAY_MODE": "mode", "BUILD_CONTENT": "content"}
     for k in KEYS:
         v = cfg.get(k, "")
@@ -1375,6 +1377,8 @@ def build_problem(cfg):
     for k in ("HALO_XISO", "HALO2_XISO"):
         if not Path(cfg[k]).exists():
             return f"{LABELS[k]} not found at {cfg[k]}. Run: {L} setup"
+    if cfg.get("HALO2_MMP_XISO") and not Path(cfg["HALO2_MMP_XISO"]).exists():   # optional, but a saved path must still be there
+        return f"{LABELS['HALO2_MMP_XISO']} not found at {cfg['HALO2_MMP_XISO']}. Pick it again or clear it in Settings (or: {L} setup)"
     if not cfg.get("KOS_BASE"):
         return f"KallistiOS is not set up yet. Run: {L} setup (or {L} install kos), then {L} doctor"
     if not (Path(cfg["KOS_BASE"]) / "lib" / "dreamcast" / "libkallisti.a").exists():

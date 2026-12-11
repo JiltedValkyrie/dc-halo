@@ -19,7 +19,7 @@ You need your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted fol
 
 Normal maps are always built in: no setting, no environment variable. The result is `halo-dce-v<0.PP>-b<N>.cdi` in your images folder; a multiplayer image carries `-mp<0.PP>` ([docs/VERSIONING.md](docs/VERSIONING.md)). Emulator and GDemu use one image with all ten maps; GD-ROM uses two discs (a10-b40, c10-d40). More: [docs/BUILD.md](docs/BUILD.md).
 
-Your choices are saved in `config/config.local` (git-ignored), by key: `HALO_XISO`, `HALO2_XISO` (discs), `KOS_BASE`, `KOS_CC_BASE` (build tools), `FLYCAST_EXE`, `DC_EMU`, `EMU` (emulators), `DC_OUT` (images folder), `PLAY_MODE` (how you play), `BUILD_CONTENT` (what the image holds).
+Your choices are saved in `config/config.local` (git-ignored), by key: `HALO_XISO`, `HALO2_XISO`, `HALO2_MMP_XISO` (discs; the Map Pack disc is optional), `KOS_BASE`, `KOS_CC_BASE` (build tools), `FLYCAST_EXE`, `DC_EMU`, `EMU` (emulators), `DC_OUT` (images folder), `PLAY_MODE` (how you play), `BUILD_CONTENT` (what the image holds).
 
 ## Launcher
 
