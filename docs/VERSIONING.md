@@ -55,7 +55,7 @@ From now a version is written as the percent itself, two digits: the campaign is
 three constants and ONE helper, `tools/build_number.py spell()`, writes the percent). The title / log strings in `src/version.c` (`v0.5.5 Build N (hash)`,
 `Halo: DCE 0.5.5+N.hash`) are NOT respelled.
 
-- ONE build counter per campaign version: `docs/BUILDS.md` rows spelled `0.5.5` (old) and `0.55` (new) are the SAME key, so the build number continues; old rows are
+- ONE build counter per campaign and MULTIPLAYER version pair (2026-12-10): it starts at 1 again when either version steps. `docs/BUILDS.md` rows spelled `0.5.5` (old) and `0.55` (new) are the SAME key, so the build number continues; old rows are
   never rewritten and no old image is renamed. New rows and new image names use the percent spelling only.
 - Tools accept both spellings everywhere a version is read (`build_number.rows()` / `next_build()` / `record()`, `verify_build_inputs.RELEASE_NAME`, the launcher's
   image patterns and log tag, `tools/mapeditor/bake.py NUMBERED_IMAGE`): an old `halo-dce-v0.5.5-b4.cdi` stays a release image and stays launchable.
@@ -66,7 +66,7 @@ Every image named `halo-dce-v<NN>-b<N>.cdi` (for example `halo-dce-v0.55-b3.cdi`
 `batch##`: batch not a release identity. Hash stays on title screen, in `docs/BUILDS.md` and release notes.
 
 Build profiles (F15.content, Lead 2026-11-03; MP_PORT_PLAN.md sec 14): SAME build counter for all three, suffix = content. The MULTIPLAYER version `<0.NN>`
-(section below) is a LABEL in the name, never a second counter; `<N>` stays the count of images at the campaign version `<NN>`:
+(section below) is a label in the name and half of the counter's key; `<N>` is the count of images at the campaign version `<NN>` and MP version `<0.NN>`:
 
 | Content | Name | Made by |
 |---|---|---|
@@ -79,14 +79,14 @@ then (F15). GD-ROM disc images keep `halo-dce-disc1/2/3.cdi` (disc 3 `-PARITYTES
 
 Gallery side images (2026-11-18, F-OCEAN-GALLERY): an MP-only image that carries a gallery-only effect names it before `-PARITYTEST`: `halo-dce-v<NN>-b<N>-mp<0.NN>-OCEAN-PARITYTEST.cdi` (`-OCEAN-` switches OCEAN_GALLERY on, mk/mp.mk; Zanzibar with the SH4DER-PVR ocean demo's water). Still last part `-PARITYTEST`, same build counter. Its BUILDS row says "gallery, never sent"; it is never sent to testers. A release or an ordinary PARITYTEST image has no such object and no hook (byte compare).
 
-## MULTIPLAYER version (a label, not a counter)
+## MULTIPLAYER version
 
 Same idea as the campaign version, for the MULTIPLAYER half only (Lead 2026-11-03): the number is the MP percent, `0.15` = 15 % of a finished MULTIPLAYER (spelled like the campaign: two digits). It is set by hand
 by dc-halo-lead in `src/version.h` (`HALO_MP_VERSION_MAJOR` / `_MINOR` / `_PATCH`) from Scholar's and Parity's percent (average of the two, only booted and proven
 counts; [MP_PERCENT.md](archive/multiplayer/MP_PERCENT.md), basis [MP_PERCENT_BASIS.md](archive/multiplayer/MP_PERCENT_BASIS.md)). The campaign version is NOT touched by it.
 
 - It is a LABEL: it names the MP / full image (`-mp<0.NN>`); `tools/build_number.py mpversion` prints it. On screen the campaign pages show the campaign version and the MULTIPLAYER menu and match show the MP version (the swap), and the title shows both (Lead 2026-11-03; #44 Gouache 2026-11-06: one rule for every page, the version in the footer hint row at the bottom right, hint font, slate, 24 px right margin, dropped when it would sit within 32 px of the hints, no header copy; `src/menu_draw.c` version_text, Senior). The long string (`v0.5.5 Build N (hash)`, `halo_version_long()`) is unchanged.
-- It is NOT a counter: `docs/BUILDS.md` rows, `next` and `Build N` count images at the campaign version only (`rows()` reads the version and number columns, so an MP bump never restarts or skips a number).
+- An MP step restarts the build number at 1, like a campaign step (2026-12-10). `tools/build_number.py` reads a row's MP version from its image name (`-mp<0.NN>`); a row whose name has no MP label counts under none.
 - The campaign string and log form (`src/version.c`) are unchanged; the campaign image name uses the percent spelling above.
 - The MP ELF carries the same `Build N` as its image name (`build/mp/version_stamp.h`, `mk/mp.mk`).
 

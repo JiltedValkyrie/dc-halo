@@ -1,5 +1,5 @@
-"""The build number (2026-10-26): a build is one image made, not a commit. The number counts the images made for the current version and
-starts at 1 again when the version changes. docs/BUILDS.md is the record, one table row per image. #411 (2026-11-15: a clone built elsewhere showed
+"""The build number (2026-10-26): a build is one image made, not a commit. The number counts the images made for the current campaign and MP version pair and
+starts at 1 again when either version changes (2026-12-10). docs/BUILDS.md is the record, one table row per image. #411 (2026-11-15: a clone built elsewhere showed
 "b0"): the number itself is COMMITTED, src/version.h HALO_BUILD, set by dc-halo-lead before each image; a clone of the same code shows the same build, and
 an image made anywhere else never moves it (record only adds the row to that tree's docs/BUILDS.md).
   build_number.py next                      print the number the next image gets (src/version.h HALO_BUILD)
@@ -75,8 +75,8 @@ def version(text=None):
 
 
 def mp_version(text=None):
-    """The MULTIPLAYER version in the percent spelling ("0.15"), from src/version.h HALO_MP_VERSION_MAJOR / _MINOR / _PATCH. A label in the MP image names, NOT a
-    counter: the build number stays the count of images at the campaign version (rows() / committed_build() never see it)."""
+    """The MULTIPLAYER version in the percent spelling ("0.15"), from src/version.h HALO_MP_VERSION_MAJOR / _MINOR / _PATCH. A label in the MP image names, and
+    half of the counter's key: the build number counts images at the campaign and MP version pair (recorded_next / taken)."""
     h = (ROOT / "src" / "version.h").read_text(encoding="utf-8") if text is None else text
     percent = _define_percent(h, "HALO_MP_VERSION")
     if percent is None:
@@ -123,21 +123,45 @@ def committed_build(text=None):
     return int(m.group(1))
 
 
-def recorded_next(ver=None, text=None):
-    """The number after docs/BUILDS.md's highest row for the version (1 for a version with no row): what dc-halo-lead sets HALO_BUILD to before the next image."""
-    ver = key(ver) if ver else version()
-    return max([b for v, b in rows(text) if v == ver] or [0]) + 1
+MP_LABEL = re.compile(r"-mp(\d+\.\d\d)")
 
 
-def taken(ver=None, build=None, commit=None, text=None):
-    """The docs/BUILDS.md rows [(commit, image)] that already hold this version and build number from ANOTHER commit (the PARITYTEST and TESTER images of one
-    tree share a number: same commit, not taken). Empty: the number is free for this code."""
+def row_mp(image):
+    """The MP version label an image name carries ("0.80"), or None for a name without one (a campaign-only or odd test image)."""
+    m = MP_LABEL.search(image or "")
+    return m.group(1) if m else None
+
+
+def same_counter(row_image, mp, unlabelled):
+    """2026-12-10 (project decision): the counter restarts when EITHER version steps, so a row counts under the current MP version only when its name carries
+    that label. A row with no label (a campaign-only image) cannot say which MP version it was: taken() counts it under every one, so a clash is never missed;
+    recorded_next() skips it, so the three autojoin test images of 1.00 do not push the first number of a new MP version past 1."""
+    label = row_mp(row_image)
+    return label == mp or (label is None and unlabelled)
+
+
+def recorded_next(ver=None, text=None, mp=None):
+    """The number after docs/BUILDS.md's highest row for the campaign and MP version pair (1 for a pair with no row): what dc-halo-lead sets HALO_BUILD to
+    before the next image."""
     ver = key(ver) if ver else version()
+    mp = key(mp) if mp else mp_version()
+    text = BUILDS.read_text(encoding="utf-8") if text is None and BUILDS.exists() else (text or "")
+    found = [int(m.group(2)) for m in re.finditer(r"^\| (\d+\.\d+(?:\.\d+)?) \| (\d+) \| [^|]* \| ([^|]*) \|", text, re.M)
+             if key(m.group(1)) == ver and same_counter(m.group(3).strip(), mp, False)]
+    return max(found or [0]) + 1
+
+
+def taken(ver=None, build=None, commit=None, text=None, mp=None):
+    """The docs/BUILDS.md rows [(commit, image)] that already hold this campaign and MP version pair and build number from ANOTHER commit (the PARITYTEST and
+    TESTER images of one tree share a number: same commit, not taken). Empty: the number is free for this code."""
+    ver = key(ver) if ver else version()
+    mp = key(mp) if mp else mp_version()
     build = committed_build() if build is None else int(build)
     text = BUILDS.read_text(encoding="utf-8") if text is None and BUILDS.exists() else (text or "")
     found = []
     for m in re.finditer(r"^\| (\d+\.\d+(?:\.\d+)?) \| (\d+) \| ([^|]*) \| ([^|]*) \|", text, re.M):
-        if key(m.group(1)) == ver and int(m.group(2)) == build and m.group(3).strip().replace("-dirty", "") != (commit or "").replace("-dirty", ""):
+        if key(m.group(1)) == ver and int(m.group(2)) == build and same_counter(m.group(4).strip(), mp, True) \
+                and m.group(3).strip().replace("-dirty", "") != (commit or "").replace("-dirty", ""):
             found.append((m.group(3).strip(), m.group(4).strip()))
     return found
 
