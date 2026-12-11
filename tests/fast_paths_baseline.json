@@ -1,0 +1,582 @@
+[
+ {
+  "file": "src/actor_mover.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/ai_fire.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/aim.c",
+  "rule": "libm float",
+  "count": 1
+ },
+ {
+  "file": "src/aim_tags.c",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/aivox.c",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/alloc_tag.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/asset_stats.h",
+  "rule": "sprintf",
+  "count": 9
+ },
+ {
+  "file": "src/audio.c",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/audio_diag.h",
+  "rule": "sprintf",
+  "count": 3
+ },
+ {
+  "file": "src/bba/bba_fs.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/bipmove.c",
+  "rule": "divide by cast",
+  "count": 2
+ },
+ {
+  "file": "src/bsp_spike.h",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/campaign.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/campaign.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/cine_wing.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/cinematic.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/cinematic.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/confetti.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/confetti.h",
+  "rule": "libm float",
+  "count": 5
+ },
+ {
+  "file": "src/controls.c",
+  "rule": "sprintf",
+  "count": 11
+ },
+ {
+  "file": "src/corpse.c",
+  "rule": "divide by cast",
+  "count": 2
+ },
+ {
+  "file": "src/credits_draw.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/credits_play.c",
+  "rule": "divide by cast",
+  "count": 3
+ },
+ {
+  "file": "src/crt_filter.c",
+  "rule": "divide by cast",
+  "count": 9
+ },
+ {
+  "file": "src/devices.c",
+  "rule": "libm float",
+  "count": 2
+ },
+ {
+  "file": "src/dialogue.c",
+  "rule": "sprintf",
+  "count": 5
+ },
+ {
+  "file": "src/disc_prompt.c",
+  "rule": "sprintf",
+  "count": 3
+ },
+ {
+  "file": "src/discog_player.h",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/dmgtarget.c",
+  "rule": "libm float",
+  "count": 3
+ },
+ {
+  "file": "src/energy_glow.h",
+  "rule": "divide by cast",
+  "count": 3
+ },
+ {
+  "file": "src/firefight.h",
+  "rule": "divide by cast",
+  "count": 3
+ },
+ {
+  "file": "src/firefight_chat.h",
+  "rule": "sprintf",
+  "count": 18
+ },
+ {
+  "file": "src/firefight_report.h",
+  "rule": "sprintf",
+  "count": 7
+ },
+ {
+  "file": "src/firefight_revive.h",
+  "rule": "divide by cast",
+  "count": 4
+ },
+ {
+  "file": "src/firefight_spawn.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/firefight_tp.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/firefight_vehicles.h",
+  "rule": "divide by cast",
+  "count": 2
+ },
+ {
+  "file": "src/firefight_wavehud.h",
+  "rule": "sprintf",
+  "count": 12
+ },
+ {
+  "file": "src/firefight_waves.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/flashlight.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/footstep.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/gallery.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/gallery_anim.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/gallery_ui.h",
+  "rule": "sprintf",
+  "count": 17
+ },
+ {
+  "file": "src/gameplay.c",
+  "rule": "divide by cast",
+  "count": 4
+ },
+ {
+  "file": "src/grenade_throw.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/hud.c",
+  "rule": "divide by cast",
+  "count": 4
+ },
+ {
+  "file": "src/hud_game.c",
+  "rule": "divide by cast",
+  "count": 7
+ },
+ {
+  "file": "src/hud_game.c",
+  "rule": "libm float",
+  "count": 2
+ },
+ {
+  "file": "src/hud_game.c",
+  "rule": "sprintf",
+  "count": 24
+ },
+ {
+  "file": "src/hud_help.c",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/hud_layout.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/hud_scope.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/hud_sensor.c",
+  "rule": "libm float",
+  "count": 2
+ },
+ {
+  "file": "src/impostor.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/jet_glow.c",
+  "rule": "divide by cast",
+  "count": 2
+ },
+ {
+  "file": "src/jet_glow.c",
+  "rule": "libm float",
+  "count": 2
+ },
+ {
+  "file": "src/lang.c",
+  "rule": "sprintf",
+  "count": 6
+ },
+ {
+  "file": "src/level.c",
+  "rule": "divide by cast",
+  "count": 32
+ },
+ {
+  "file": "src/level.c",
+  "rule": "sprintf",
+  "count": 356
+ },
+ {
+  "file": "src/loading.c",
+  "rule": "sprintf",
+  "count": 4
+ },
+ {
+  "file": "src/main.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/map.c",
+  "rule": "sprintf",
+  "count": 3
+ },
+ {
+  "file": "src/menu.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/menu_buffers.h",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/menu_mp_opt.h",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/mp_carnage.h",
+  "rule": "sprintf",
+  "count": 4
+ },
+ {
+  "file": "src/mp_hud.h",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/musicstream.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/net/crossplay_fetch.c",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/net/crossplay_plain.c",
+  "rule": "sprintf",
+  "count": 3
+ },
+ {
+  "file": "src/net/dce_compact.c",
+  "rule": "libm float",
+  "count": 10
+ },
+ {
+  "file": "src/net/directory_console.c",
+  "rule": "sprintf",
+  "count": 4
+ },
+ {
+  "file": "src/net/directory_console_kos.c",
+  "rule": "sprintf",
+  "count": 4
+ },
+ {
+  "file": "src/net/directory_fetch.c",
+  "rule": "sprintf",
+  "count": 3
+ },
+ {
+  "file": "src/net/directory_publish.c",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/net/directory_relay.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/net/directory_sign.c",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/net/menu_net.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/net/net_kos.c",
+  "rule": "sprintf",
+  "count": 3
+ },
+ {
+  "file": "src/net/opence_content_kos.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/net/opence_tick.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/net/xp_autopilot.c",
+  "rule": "sprintf",
+  "count": 14
+ },
+ {
+  "file": "src/net/xp_tunnel.c",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/net_manifest_io.h",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/net_play.h",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/objfunc.c",
+  "rule": "libm float",
+  "count": 19
+ },
+ {
+  "file": "src/objlight.c",
+  "rule": "divide by cast",
+  "count": 2
+ },
+ {
+  "file": "src/outpost_chat.h",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/outpost_docs.h",
+  "rule": "sprintf",
+  "count": 11
+ },
+ {
+  "file": "src/outpost_files.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/outpost_intro.h",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/outpost_reader.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/outpost_story_art.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/outpost_story_art.c",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/outpost_talk.c",
+  "rule": "sprintf",
+  "count": 3
+ },
+ {
+  "file": "src/perf_window.h",
+  "rule": "divide by cast",
+  "count": 3
+ },
+ {
+  "file": "src/phys_split.h",
+  "rule": "sprintf",
+  "count": 1
+ },
+ {
+  "file": "src/portal_door.h",
+  "rule": "divide by cast",
+  "count": 3
+ },
+ {
+  "file": "src/pvr_fx.c",
+  "rule": "divide by cast",
+  "count": 3
+ },
+ {
+  "file": "src/rumble.c",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/scene.c",
+  "rule": "divide by cast",
+  "count": 2
+ },
+ {
+  "file": "src/scorch_probe.h",
+  "rule": "divide by cast",
+  "count": 2
+ },
+ {
+  "file": "src/secondary_motion.h",
+  "rule": "libm float",
+  "count": 2
+ },
+ {
+  "file": "src/sentinel_beam.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/sentinel_hum.h",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/sfx.c",
+  "rule": "sprintf",
+  "count": 6
+ },
+ {
+  "file": "src/shadow_volume.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/sndclass.c",
+  "rule": "divide by cast",
+  "count": 1
+ },
+ {
+  "file": "src/subtitles.c",
+  "rule": "divide by cast",
+  "count": 2
+ },
+ {
+  "file": "src/vehicle.c",
+  "rule": "divide by cast",
+  "count": 4
+ },
+ {
+  "file": "src/video.c",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/vmu.c",
+  "rule": "sprintf",
+  "count": 15
+ },
+ {
+  "file": "src/vmu_bio.h",
+  "rule": "sprintf",
+  "count": 2
+ },
+ {
+  "file": "src/vmu_leaderboard.h",
+  "rule": "sprintf",
+  "count": 5
+ },
+ {
+  "file": "src/vmu_loadout.h",
+  "rule": "sprintf",
+  "count": 4
+ }
+]
