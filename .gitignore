@@ -25,6 +25,7 @@ third_party/KallistiOS/
 third_party/OpenCE/
 third_party/invader/
 third_party/mkdcdisc/
+third_party/dcload-ip/
 third_party/SH4DER-PVR/
 third_party/SH4DER-PVR.part/
 # the old layout's fetched SH4ZAM: the build no longer reads it and tests/test_kosmaths.py fails while it is on disk (Recycle Bin), but a leftover is never committed

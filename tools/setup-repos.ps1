@@ -18,7 +18,8 @@ $Repos = @(
     @{ Name = 'SH4DER-PVR'; Destination = (Join-Path $Root 'third_party/SH4DER-PVR'); Url = 'https://github.com/JiltedValkyrie/SH4DER-PVR.git'; Ref = '8ae4b4a7c682060704e3c217db114c9329e0c475'; Submodules = @('third_party/kosmaths', 'third_party/sh4zam'); Note = 'effect library, pinned by commit, with the two submodules it records: KOSMOS Maths and SH4ZAM (the game builds from these copies only; tools/fresh_deps.py checks them)' },
     @{ Name = 'Invader definitions'; Destination = (Join-Path $Root 'third_party/invader'); Url = 'https://github.com/SnowyMouse/invader.git'; Note = 'GPLv3 build-time tag schema reference; never shipped' },
     @{ Name = 'OpenCE'; Destination = (Join-Path $Root 'third_party/OpenCE'); Url = 'https://github.com/OpenCommunityEdition/OpenCE.git'; Note = 'behavior reference source' },
-    @{ Name = 'mkdcdisc'; Destination = (Join-Path $Root 'third_party/mkdcdisc'); Url = 'https://gitlab.com/simulant/mkdcdisc.git'; Note = 'Dreamcast disc-image builder source' }
+    @{ Name = 'mkdcdisc'; Destination = (Join-Path $Root 'third_party/mkdcdisc'); Url = 'https://gitlab.com/simulant/mkdcdisc.git'; Note = 'Dreamcast disc-image builder source' },
+    @{ Name = 'dcload-ip'; Destination = (Join-Path $Root 'third_party/dcload-ip'); Url = 'https://github.com/KallistiOS/dcload-ip.git'; Ref = '91724ed0ace4e0e57646f4c6f156f6a52f1ca495'; Note = 'BBA boot: dc-tool-ip and the loader disc (tools/bba_boot.py --setup)' }
 )
 
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {

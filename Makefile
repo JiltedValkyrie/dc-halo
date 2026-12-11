@@ -383,9 +383,9 @@ $(LANG_ALL_STAMP): FORCE
 $(filter build/%.o,$(OBJS)): $(LANG_ALL_STAMP)
 $(filter build/%.o,$(OBJS)): EXTRA_CFLAGS += $(if $(filter 1,$(LANG_ALL_NOW)),-DLANG_DISABLED_MASK=0u,)
 
-$(TARGET): $(OBJS) $(SH4ZAM_LIB)
+$(TARGET): $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 	@mkdir -p $(DC_OUT)
-	kos-cc -Wl$(comma)--wrap=pvr_prim $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc$(comma)--wrap=pvr_mem_free) -o $@ $(OBJS) $(SH4ZAM_LIB)
+	kos-cc -Wl$(comma)--wrap=pvr_prim $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc$(comma)--wrap=pvr_mem_free) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 
 # TC-1 (Parity 4.1a audit): a numbered image's name decides SERIAL_VERBOSE, the dev screens and the PVR tier, and a TESTER name (no PARITYTEST) keeps every test and A/B switch at its default.
 # Every switch above is `?=`, so an environment variable or a make argument of the same name beats the name; this prerequisite (first, before the compile) refuses a numbered CDI_OUT whose switches
@@ -475,3 +475,4 @@ $(OBJS): $(PVR_FX_STAMP)
 # A stale lib linked under new headers once shipped as the 0.9 build (10-25).
 -include tools/sh4zam_lib.mk
 -include mk/mp.mk
+-include mk/bba.mk

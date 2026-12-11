@@ -80,6 +80,7 @@ class Controller:
         self.building = False
         self.stop = {"on": False, "proc": None}   # the Stop button / closing the window ends the running build step and its children
         self.emulator = {"proc": None}            # the emulator this window started: one at a time
+        self.bba = {"proc": None, "log": None}    # F-BBA-BOOT: tools/bba_boot.py, the game on a Dreamcast over the Broadband Adapter
         self.updating = False
         self.checking = False
         self.badge = ""
@@ -187,6 +188,7 @@ class Controller:
             return m
         stamp = time.strftime("%d %b, %H:%M", time.localtime(image.stat().st_mtime)).lstrip("0")
         m.update(title=image.stem, built=f"Built {stamp}")
+        m["bba"] = {"label": "Stop the Dreamcast session (BBA)" if self.bba_running() else "Boot on Dreamcast (BBA)", "enabled": not self.building}
         if mode == "emulator" and any(L.emulator_exe(c, e) for e in L.EMULATORS):
             name = (c.get("EMU") if c.get("EMU") in L.EMULATORS else next(e for e in L.EMULATORS if L.emulator_exe(c, e))).capitalize()
             m.update(state="ready", emulator=name, button="PLAYING" if self.playing() else "PLAY", action="play", enabled=not (self.building or self.playing()), line=None, link=None)
@@ -208,7 +210,8 @@ class Controller:
         groups = [("Discs", [item("HALO_XISO", "Halo CE"), item("HALO2_XISO", "Halo 2"), item("HALO2_MMP_XISO", "Halo 2 Map Pack (optional)")]),
                   ("Tools", [item("KOS_BASE", "KallistiOS"), item("KOS_CC_BASE", "Compiler")]),
                   ("Emulators", [item("FLYCAST_EXE", "Flycast"), item("DC_EMU", "Demul")]),
-                  ("Output", [item("DC_OUT", "Images"), item("FLYCAST_LOG_DIR", "Serial log folder", self.file_cfg.get("FLYCAST_LOG_DIR") or log_dir)])]
+                  ("Output", [item("DC_OUT", "Images"), item("FLYCAST_LOG_DIR", "Serial log folder", self.file_cfg.get("FLYCAST_LOG_DIR") or log_dir)]),
+                  ("Dreamcast (BBA)", [dict(item("DC_IP", "Console IP", self.file_cfg.get("DC_IP", "")), text=True)])]
         return {"groups": [{"title": t, "items": its} for t, its in groups], "auto_update": self.auto_update, "badge": self.badge, "updating": self.updating,
                 "actions": [("Check everything", lambda: self.run_check(L.cmd_doctor)), ("Fetch source repos", self.fetch_repos), ("Get missing tools", self.get_tools)]}
 
@@ -280,6 +283,9 @@ class Controller:
             self.ui.refresh()
 
     def browse(self, key):   # the Settings page's Browse button
+        if key == "DC_IP":   # F-BBA-BOOT: typed, not browsed
+            self.ask_ip()
+            return
         cur = self.values.get(key) or str(self.L.ROOT)
         kind = "disc_file" if key in {"HALO_XISO", "HALO2_XISO", "HALO2_MMP_XISO"} else "file" if key in self.L.FILE_KEYS else "folder"
         p = self.ui.pick(kind, key, cur)
@@ -289,7 +295,7 @@ class Controller:
 
     def save_setting(self, key, value):   # a typed or browsed value on the Settings page: saved as it changes
         self.values[key] = value
-        if key == "FLYCAST_LOG_DIR":   # not a KEYS field: it lives in config.local beside the others
+        if key in ("FLYCAST_LOG_DIR", "DC_IP"):   # not KEYS fields: they live in config.local beside the others
             c = self.L.load_file()
             c[key] = value
             self.L.save(c)
@@ -340,6 +346,10 @@ class Controller:
     def get_tools(self):
         try:
             self.L.offer_missing(self.grab(), self.ask)
+            if not self.L.bba_tool(self.current()) and self.ui.yes_no("Halo: DCE", "Get dc-tool-ip and the dcload-ip loader disc, to boot on a Dreamcast over the Broadband Adapter?"):
+                self.set_status("Building dc-tool-ip and the loader disc...")
+                rc = self.L.bba_setup()
+                self.set_status("dc-tool-ip ready; the loader disc is dcload-ip.cdi in the output folder." if rc == 0 else "dc-tool-ip was not built: see build/bba/*.log.")
         finally:
             self.reload_after_install()
 
@@ -564,6 +574,48 @@ class Controller:
             self.ui.error("Cannot start the game", str(exc))
             if "not found" in str(exc) and self.ui.yes_no("Halo: DCE", "Get the missing emulator now? (It asks again before every download.)"):
                 self.get_tools()
+
+    # ---- F-BBA-BOOT: the game on a real Dreamcast over the Broadband Adapter (tools/bba_boot.py) ----------------------------------
+    def bba_running(self):
+        p = self.bba["proc"]
+        return p is not None and p.poll() is None
+
+    def ask_ip(self):
+        ip = self.ui.ask_text("Console IP", "The IP the dcload-ip loader disc shows on the Dreamcast's screen:", self.file_cfg.get("DC_IP", ""))
+        if ip is not None:
+            self.save_setting("DC_IP", ip.strip())
+        return bool(self.file_cfg.get("DC_IP"))
+
+    def boot_bba(self):
+        L = self.L
+        if self.bba_running():   # the same link stops it: dc-tool-ip waits for a console that never answers, and serves files until stopped
+            L.stop_tree(self.bba["proc"])
+            self.set_status("Dreamcast session stopped.")
+            self.ui.refresh()
+            return
+        if self.building:
+            return
+        c = self.grab()
+        if not c.get("DC_IP") and not self.ask_ip():
+            return
+        if not L.bba_tool(c):
+            if self.ui.yes_no("Halo: DCE", "dc-tool-ip is not set up yet. Get it now?"):
+                self.get_tools()
+            return
+        image = self.image.strip().strip('"')
+        log = L.serial_log_path(c, image)
+        self.bba.update(proc=L.bba_boot(image, log), log=log)
+        self.set_status(f"Linking and sending the game to {c.get('DC_IP')}; the console's output goes to {log.name}.")
+        self.ui.refresh()
+
+        def poll():
+            p = self.bba["proc"]
+            if p.poll() is None:
+                self.ui.after(1000, poll)
+                return
+            self.ui.refresh()
+            self.set_status("Dreamcast session ended." if p.returncode == 0 else f"BBA boot stopped (exit {p.returncode}): see {self.bba['log']} and build/bba/*.log.")
+        self.ui.after(1000, poll)
 
     # ---- updates: opt-in check of the main branch, a badge, and an Update that never discards anything --------------------------
     def show_badge(self, behind):

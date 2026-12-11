@@ -238,6 +238,10 @@ class TkView:
             return self._modal(title, text, [("Flycast", True, "primary"), ("Demul", False, "primary"), ("Cancel", None, "link")])
         return self._modal(title, text, [("Yes", True, "primary"), ("No", False, "primary"), ("Cancel", None, "link")])
 
+    def ask_text(self, title, text, initial=""):   # F-BBA-BOOT: the console IP; None when cancelled
+        from tkinter import simpledialog
+        return simpledialog.askstring(title, text, initialvalue=initial, parent=self.root)
+
     def pick(self, kind, key, initial):
         from tkinter import filedialog   # the system dialogs stay native: they are the OS's, not the launcher's look
         if kind == "disc_folder":
@@ -507,6 +511,7 @@ class TkView:
             self._toggle(f, "Play with keyboard and mouse", m["km"]["on"], lambda: c.set_km(not m["km"]["on"]), enabled=m["km"]["enabled"]).place(x=px(GUTTER), y=px(208))
             self._button(f, m["button"], c.launch, enabled=m["enabled"]).place(x=px(GUTTER), y=px(232))
             self._link(f, m["other"], c.browse_image).place(x=px(GUTTER), y=px(298))
+            self._bba(f, m, 298)
             self._cover(f, m, 344)
             return
         self._label(f, m["line"], fg="SEC").place(x=px(GUTTER), y=px(140))
@@ -516,7 +521,14 @@ class TkView:
         else:
             self._label(f, m["note"], fg="TXT").place(x=px(GUTTER), y=px(244))
         self._link(f, m["other"], c.browse_image).place(x=px(GUTTER), y=px(290))
+        self._bba(f, m, 290)
         self._cover(f, m, 336)
+
+    def _bba(self, f, m, y):
+        """F-BBA-BOOT: boot this image on a Dreamcast over the Broadband Adapter (tools/bba_boot.py)."""
+        b = m.get("bba")
+        if b:
+            self._link(f, b["label"], self.c.boot_bba if b["enabled"] else (lambda: None), fg="SEC" if b["enabled"] else "LINE").place(x=self.px(GUTTER + 200), y=self.px(y))
 
     def _cover(self, f, m, y):
         """F-GDEMU-COVER: the GDemu menu's cover, NA / EU / JP as the Build page's Content row, and the link that writes it."""
@@ -675,7 +687,7 @@ class TkView:
                 self._label(f, it["label"]).place(x=px(GUTTER), y=px(y + 8))
                 val = it["value"] or "Not set"
                 self._label(f, val if len(val) < 52 else "..." + val[-49:], fg="SEC" if not it["value"] else "TXT").place(x=px(GUTTER + 180), y=px(y + 8))
-                br = self._link(f, "Browse", lambda k=it["key"]: c.browse(k), font="body", fg="SEC", underline=False)
+                br = self._link(f, "Change" if it.get("text") else "Browse", lambda k=it["key"]: c.browse(k), font="body", fg="SEC", underline=False)
                 br.place(x=px(W - RAIL_W - 1 - GUTTER - 46), y=px(y + 8))
                 y += 36
             y += 10

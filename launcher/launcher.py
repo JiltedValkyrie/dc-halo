@@ -637,6 +637,29 @@ def serial_log_path(cfg, image, now=None):
     return path
 
 
+BBA_BOOT = ROOT / "tools" / "bba_boot.py"   # F-BBA-BOOT: the game on a Dreamcast over the Broadband Adapter, the disc read from this PC
+
+
+def bba_tool(cfg):
+    """dc-tool-ip.exe (DC_TOOL_IP, else the one tools/bba_boot.py --setup builds), or None."""
+    p = Path(cfg.get("DC_TOOL_IP") or ROOT / "third_party" / "dcload-ip" / "host-src" / "tool" / "dc-tool-ip.exe")
+    return p if p.is_file() else None
+
+
+def bba_setup():
+    """tools/bba_boot.py --setup, hidden: dcload-ip's source, dc-tool-ip.exe and the loader disc. Its exit code."""
+    return subprocess.call([build_python(), str(BBA_BOOT), "--setup"], cwd=ROOT, creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+
+
+def bba_boot(image, log):
+    """tools/bba_boot.py for this image, hidden: links the BBA ELFs, sends one to the console, logs its output to `log`. The process, still running."""
+    out = ROOT / "build" / "bba"
+    out.mkdir(parents=True, exist_ok=True)
+    with open(out / "boot.log", "w", encoding="utf-8") as f:   # its own refusals ("no console IP", "build first"); the child keeps the handle
+        return subprocess.Popen([build_python(), str(BBA_BOOT), "--image", str(image), "--log", str(log)], cwd=ROOT,
+                                stdout=f, stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+
+
 def console_copy(exe):
     """On Windows: a copy of the Flycast exe whose PE subsystem is console, so it can write the serial lines to a redirected stdout
     (see PE_SUBSYSTEM_CONSOLE). Made once per exe version, never overwritten; anything that is not a Windows PE is returned as it is."""
