@@ -78,3 +78,21 @@ struct tm *localtime_r(const time_t *when, struct tm *out) {
 }
 #endif
 #endif
+
+#if defined(__sh__)
+#include <stdarg.h>
+#include <stdio.h>
+
+int vsiscanf(const char *str, const char *fmt, va_list ap);
+
+/* sscanf reads integers only, in both ELFs: newlib's integer scanner takes it at link time, and
+   its float scanner and strtod are never linked. Every caller (the menu's version label, the
+   KallistiOS pty) reads no %e, %f or %g; a new caller that needs one must not use sscanf. */
+int sscanf(const char *str, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsiscanf(str, fmt, ap);
+    va_end(ap);
+    return n;
+}
+#endif
