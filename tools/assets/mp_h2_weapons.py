@@ -145,12 +145,17 @@ def blasts_row(h2):
     return out
 
 
+MP_MAX_BODIES, MP_MAX_DAMAGES = 12, 52   # src/weapon.c MAX_BODIES / MAX_DAMAGES under WPN_H2_KINDS (F-MMP-BANSHEE)
+
+
 def read_header(data):
     h = dict(zip(HEADER_NAMES, struct.unpack_from(HEADER, data, 0)))
     if h["magic"] != b"DCWP" or h["version"] != ew.VERSION:
         raise ValueError(f"not a weapons.bin of version {ew.VERSION}: {h['magic']!r} v{h['version']}")
     if h["h2_off"]:
         raise ValueError("this weapons.bin already has Halo 2 kinds")
+    if h["body_count"] > MP_MAX_BODIES or h["damage_count"] > MP_MAX_DAMAGES:   # the multiplayer ELF's tables (src/weapon.c, WPN_H2_KINDS): the loader would refuse the file
+        raise ValueError(f"{h['body_count']} bodies / {h['damage_count']} damage effects: the multiplayer game holds {MP_MAX_BODIES} / {MP_MAX_DAMAGES} (src/weapon.c MAX_BODIES / MAX_DAMAGES)")
     return h
 
 
