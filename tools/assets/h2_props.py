@@ -10,7 +10,7 @@ into the level mesh: each model is held once, and each placement is culled on it
   - a placement whose scale is not 1 takes its own scaled copy of the model (a .pl row has no scale);
   - every row is kind 0 (scenery) at rest pose; a machine that turns on the spot (spin(): Zanzibar's blades, wheel and flywheels, Foundation's fans)
     gets a row in the spin table, and the engine turns its placements at the Halo 2 rate; Zanzibar's gate is split into its moving parts (h2_gate.py,
-    the 'DCGT' table); a prop listed in h2_prop_motion.MOTIONS (Ascension's teleporters and
+    the 'DCGT' table); a prop listed in h2_prop_motion.MOTIONS (the teleporters, Ascension's
     antennas, Midship's holo signs) is split into its moving parts, each a spin or swing row;
     the other machines that move otherwise (elevators) stand still;
   - weapons laid out as scenery are skipped (the port's guns are Halo CE's), as before;

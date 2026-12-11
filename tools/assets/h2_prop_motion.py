@@ -32,9 +32,14 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 BS = chr(92)
+TELEPORTER = BS.join(("objects", "multi", "2way_teleporter", "2way_teleporter"))
+# Keyed by the level's own name (h2_props.collect): Beaver Creek's level is "beavercreek".
 MOTIONS = {
-    "ascension": (BS.join(("objects", "multi", "2way_teleporter", "2way_teleporter")),
+    "ascension": (TELEPORTER,
                   BS.join(("scenarios", "objects", "multi", "ascension", "antenna", "antenna"))),
+    "coagulation": (TELEPORTER,),
+    "waterworks": (TELEPORTER,),
+    "beavercreek": (TELEPORTER,),
     "midship": (BS.join(("scenarios", "objects", "covenant", "residential", "holo_panels",
                          "holo_hallway_signs", "holo_hallway_signs")),),
 }
