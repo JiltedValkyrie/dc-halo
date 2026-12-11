@@ -8,7 +8,7 @@ player sees most; this file holds the shield meter and the motion tracker. Maste
 What it writes, per host (tools/assets/mp_h2_assets.py calls add_bitmaps after the guns):
   - bitmaps.pak, tag TRACKER_TAG: the motion tracker in full colour (decided 2026-12-11), data index 0 sensor on, 1 sensor off; 128 x 128, 8 bits a texel paletted
     (FMT_PAL8: 256 ARGB8888 entries shared by both, so the soft glow keeps its 8 bit alpha; ARGB4444 and VQ banded it), the 83 x 83 picture at the top left.
-    Premultiplied: rgb = B * TRACKER_B + G * TRACKER_G, alpha = A, drawn with src ONE, dst 1 - src alpha.
+    Premultiplied: rgb = A * TRACKER_A + B * TRACKER_B + G * TRACKER_G, alpha = A, drawn with src ONE, dst 1 - src alpha.
   - <host>/h2hud.pak: the widget table and a 4 bits a texel atlas, one 16 level layer per mask (decided 2026-12-11), drawn through the HUD's linear coverage palette
     (src/hud.c HUD_PAL_BANK) and tinted by the vertex colour. Layout (little endian, every table 4 byte aligned):
       header 20 B: "H2HD", u16 version, u16 widget count, u16 atlas width, u16 atlas height, u32 atlas offset (32 byte aligned), u32 atlas bytes
@@ -20,8 +20,8 @@ What it writes, per host (tools/assets/mp_h2_assets.py calls add_bitmaps after t
 
 Where each value comes from:
   widget fields: the nhdt widget (docs/dce_notes in the Halo 2 notes, h2_hud_tags.md), anchors and the draw rule from retail 0x1396C7 and 0x22AFF1;
-  colours: the shader combine is not decoded, so the mix is fitted to a Halo 2 recording (decided 2026-12-11): the tracker's blue mask adds 75BAFF (the HUD globals'
-  default text colour), its green mask 0D2636; the full shield 34A0FF; the unfilled shield the same colour at alpha 0x37 (shader shield_test); the depleted shield
+  colours: the shader combine is not decoded, so the mix is fitted to a Halo 2 recording (decided 2026-12-11): the tracker's alpha fills its disc with 0355A4 (the
+  blue fill, picked over a mask-only fit), its blue mask adds 705645, its green mask 05090B (mean error 9 / 255); the full shield 34A0FF; the unfilled shield the same colour at alpha 0x37 (shader shield_test); the depleted shield
   mask red (shader widget_flash_red_pulse) at its alpha. A table entry, so a decoded combine later changes only this file.
 
 The bake refuses a widget it cannot draw as read: any flag, effect, registration point, or an anchor other than bottom left.
@@ -49,7 +49,7 @@ INPUT_DEPLETED = 0x16   # widget input: time on depleted shield
 ANCHOR_BOTTOM_LEFT = 2
 KIND_SHIELD, KIND_DEPLETED, KIND_TRACKER = 1, 2, 3
 SOURCE_ATLAS, SOURCE_TEXTURE = 0, 1
-TRACKER_B, TRACKER_G = 0x75BAFF, 0x0D2636   # fitted, see the file comment
+TRACKER_A, TRACKER_B, TRACKER_G = 0x0355A4, 0x705645, 0x05090B   # fitted, see the file comment
 SHIELD_ARGB, SHIELD_DIM_ARGB = 0xFF34A0FF, 0x3734A0FF
 DEPLETED_ARGB = 0xFFFF0000
 MAGIC, VERSION = b"H2HD", 1
@@ -132,7 +132,7 @@ def tracker_rows(mp, sequences):
         size = size or (w, h)
         if (w, h) != size:
             raise ValueError(f"{TRACKER_BITMAP}: sequences differ in size")
-        rgb = px[..., 2:3] * col(TRACKER_B) + px[..., 1:2] * col(TRACKER_G)
+        rgb = px[..., 3:4] * col(TRACKER_A) + px[..., 2:3] * col(TRACKER_B) + px[..., 1:2] * col(TRACKER_G)
         img = np.zeros((TRACKER_SIDE, TRACKER_SIDE, 4), np.uint8)
         img[:h, :w, :3] = np.clip(np.rint(rgb * 255), 0, 255)
         img[:h, :w, 3] = np.rint(px[..., 3] * 255)
