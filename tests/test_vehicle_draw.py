@@ -152,6 +152,7 @@ static void unload_watch_add(int slot) { (void)slot; }   /* AIPOST: the unit tha
 static void vehicle_pilot_reset_all(void) {}   /* the pilots' fire state: tests/test_banshee_pilot_fire.py */
 static void vehicle_movie_keep_drop(void) {}   /* the table kept across a baked scene: tests/test_level_regressions.py pins its order */
 static void vehicle_switch_clear(void) {}      /* the kept seat of a gameplay BSP switch (level.c vehicle_switch_*): tests/test_level_regressions.py pins it */
+static void objpvs_refresh(void) {}            /* OBJPVS: every vehicle steps here, none is out of a PVS */
 static uint8_t vehicle_carried[VEHICLE_MAX];   /* 1: a row the BSP switch carried into this BSP (vehicle_switch_rows); the reconcile reads it */
 static int loading_bsp;                        /* level.c: the BSP being loaded */
 static int g_cluster_split;   /* 5b only: x > 0 is inside the new BSP; else every point is in a cluster (#377: vehicle_exit_fit takes a spot only in one) */
