@@ -1611,6 +1611,8 @@ static void mp_level_vehicles_guest(float dt, float focus[3]);   /* a guest's ve
 static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
 static const char *mp_vehicles_file(void);   /* the match's vehicles table: the folder's vehicles.bin, or a hosted Halo 2 map's own (map_mp_t vehicles; Zanzibar in bloodgulch, #52) */
 #define VEHICLES_FILE() (mp_mode ? mp_vehicles_file() : map_file("vehicles.bin"))
+static const char *mp_arena_file(const char *base, const char *ext);   /* <base><ext> in the folder, or <base>_<arena><ext> for a hosted map with its own (map_mp_t arena) */
+#define WEAPONS_FILE() (mp_mode ? mp_arena_file("weapons", ".bin") : map_file("weapons.bin"))
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
 static void mp_native_vehicles_frame(float dt, float focus[3]);   /* XP_VEHICLES: a native crossplay match's vehicles, the host's, eased (below mp_native_change) */
 #endif
@@ -1641,6 +1643,7 @@ static inline void mp_hook_attach(void) {}
 #endif
 #if !DCE_MULTIPLAYER
 #define VEHICLES_FILE() map_file("vehicles.bin")   /* the campaign ELF: the folder's table (#52) */
+#define WEAPONS_FILE() map_file("weapons.bin")
 #define MP_CARRYING() 0
 #define MP_BALL_HELD() 0
 #define MP_ART_PLACE 0
@@ -4801,7 +4804,7 @@ static int load_assets(const char *name) {
     far_gameplay = map_far * draw_scale;
     /* weapon, grenade, actor variant and pickup tables (tools/assets/export_weapons.py); without the file the built-in a10
      * pistol and rifle stand in. Before load_models: the first-person models are found by weapons.bin's tags. */
-    if (!weapon_defs_loaded() && weapon_defs_load_file(map_file("weapons.bin")) < 0) {
+    if (!weapon_defs_loaded() && weapon_defs_load_file(WEAPONS_FILE()) < 0) {
         /* v4 carries the difficulty, damage and collision-body tables the combat chain reads (gameplay.c); without it every actor
          * would fight on the legacy numbers (the Normal-feels-like-Legendary bug), so a campaign refuses to start. The test maps
          * keep the built-in pistol and rifle. */
@@ -52941,6 +52944,13 @@ static const char *mp_vehicles_file(void) {
     const map_mp_t *mm = map_mp(map_current());
     return map_file(mm && mm->vehicles ? mm->vehicles : "vehicles.bin");   /* NULL: every CE map as before */
 }
+static const char *mp_arena_file(const char *base, const char *ext) {
+    const map_mp_t *mm = map_mp(map_current());
+    char rel[48];
+    if (mm && mm->arena) snprintf(rel, sizeof(rel), "%s_%s%s", base, mm->arena, ext);
+    else snprintf(rel, sizeof(rel), "%s%s", base, ext);
+    return map_file(rel);   /* copies rel into its own ring */
+}
 static void mp_vehicles_filter(void) {
 #if OCEAN_GALLERY
     const int set = og_scene_on() ? MP_VEH_SET_NONE : MP_LEVEL_VEHICLE_SET >= 0 ? MP_LEVEL_VEHICLE_SET : mp_live ? (int)mp_live->game.v.vehicle_set : mp_vehicle_set_slayer(0);   /* F-OCEAN-GALLERY: the scene has none */
@@ -58007,11 +58017,11 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             if (objcoll_load(map_file("campaign/objcoll.pak")) == 0) objcoll_load_features(map_file("campaign/objfeat.pak"));   /* #204: the match's scenery (trees, rocks, bases) solid for the player, the vehicles and the shots, as level_campaign loads them; missing = walk-through as before. Before vehicle_coll_load, whose hulls register level_objects_gather too (the gather below is what the BSP load's add_object_collision then fills) */
             bipmove_set_objects(objcoll_features_loaded() ? level_objects_gather : NULL, NULL);   /* #204: after objcoll_load_features (it registers objcoll_gather alone) */
             vehicle_defs_load(mp_vehicles_file(), NULL, NULL);   /* #170: the match's own table: a hosted Halo 2 map (Zanzibar in bloodgulch) has its own placements, not the folder's */
-            vehicle_coll_load(map_file("vehcoll.pak"), map_file("vehfeat.pak"));   /* the folder's hulls are right for a hosted map: rows by vehicle type, and its table keeps the host's types byte for byte (export_vehicles_h2.py; OpenCE: a vehicle's collision is its own definition's, object_definitions.h:146, objects.c:3299-3305) */
+            vehicle_coll_load(mp_arena_file("vehcoll", ".pak"), mp_arena_file("vehfeat", ".pak"));   /* Containment: its own pair (the Banshee row); else the folder's hulls are right for a hosted map: rows by vehicle type, and its table keeps the host's types byte for byte (export_vehicles_h2.py; OpenCE: a vehicle's collision is its own definition's, object_definitions.h:146, objects.c:3299-3305) */
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
         } else {   /* XP_VEHICLES: a native match loads the vehicle table and hulls too; only the host's creates place them */
             vehicle_defs_load(mp_vehicles_file(), NULL, NULL);
-            vehicle_coll_load(map_file("vehcoll.pak"), map_file("vehfeat.pak"));
+            vehicle_coll_load(mp_arena_file("vehcoll", ".pak"), mp_arena_file("vehfeat", ".pak"));
 #endif
         }
         mp_live = &r->match;

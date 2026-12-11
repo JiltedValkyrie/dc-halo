@@ -24,18 +24,26 @@ H2_VEHICLE_SWAP = {
     BS.join(("multiplayer", "single_vehicles", "warthog")): (BS.join(("vehicles", "warthog", "warthog")),),
     BS.join(("multiplayer", "single_vehicles", "ghost")): (BS.join(("vehicles", "ghost", "ghost_mp")),),
     BS.join(("multiplayer", "single_vehicles", "h_turret_ap")): None,
-    # the Map Pack maps (#589, tracker F-MMP-SWAP-*): Containment's Scorpions are the host's. Its Banshees and Terminal's Wraith are dropped until a CE Banshee and Wraith
-    # are in a match host (neither CE host, bloodgulch or hangemhigh, has one): OPEN
+    # the Map Pack maps (#589, tracker F-MMP-SWAP-*): Containment's Scorpions are the host's. Its Banshees are the campaign Banshee (vehicles\banshee\banshee),
+    # which mp_banshee.py appends to the host's types after this file is written (EXTRA_TYPES); Terminal's Wraith is dropped until a CE Wraith is in a match host
     BS.join(("multiplayer", "single_vehicles", "scorpion")): (BS.join(("vehicles", "scorpion", "scorpion_mp")),),
-    BS.join(("multiplayer", "single_vehicles", "banshee")): None,
+    BS.join(("multiplayer", "single_vehicles", "banshee")): (BS.join(("vehicles", "banshee", "banshee")),),
     BS.join(("multiplayer", "single_vehicles", "wraith")): None,
 }
 
 
-def from_h2(m, host_blob):
-    """(vehicles.bin bytes, [(h2 vehicle, host type path, pos, yaw)]) of an h2map.H2Map and the host's vehicles.bin bytes."""
+# Types a map's spawns name that the host's vehicles.bin does not have: appended after the host's types by mp_banshee.py (the step that also writes
+# their model, animation and weapon rows). The placements here take the index the type will have (the host's type count + its position).
+EXTRA_TYPES = {"containment": (BS.join(("vehicles", "banshee", "banshee")),)}
+ALL_EXTRA_TYPES = {p for paths in EXTRA_TYPES.values() for p in paths}
+
+
+def from_h2(m, host_blob, extra_types=()):
+    """(vehicles.bin bytes, [(h2 vehicle, host type path, pos, yaw)]) of an h2map.H2Map and the host's vehicles.bin bytes. extra_types: the paths of
+    the types appended after the host's (EXTRA_TYPES); a spawn of one of them takes the index it will have."""
     model = ev.unpack(host_blob)
     by_path = {t["path"]: i for i, t in enumerate(model["types"])}
+    by_path.update({p: len(model["types"]) + k for k, p in enumerate(extra_types)})
     scn = next(t for t in m.tags if t[0] == "scnr")
     o, mm = m.off(scn[2]), m.m
     n, a = m.block(o, en2.EQUIP_BLOCK)
@@ -52,6 +60,8 @@ def from_h2(m, host_blob):
         if want is None:
             continue
         path = next((p for p in want if p in by_path), None)
+        if path is None and any(p in ALL_EXTRA_TYPES for p in want):   # a map whose file lacks the appended type (EXTRA_TYPES names it for Containment only): dropped as before
+            continue
         if path is None:
             raise ValueError(f"{name}: none of {want} is a vehicle type of the host (vehicles.bin has {sorted(by_path)})")
         types = struct.unpack_from("<4h", mm, e + EQUIP_GAME_TYPE)
@@ -74,7 +84,7 @@ def main(argv):
     path = h2map.require_maps(argv[0] + ".map")[argv[0] + ".map"]
     host = Path(argv[1]).read_bytes()
     with h2map.H2Map(path) as m:
-        blob, report = from_h2(m, host)
+        blob, report = from_h2(m, host, EXTRA_TYPES.get(argv[0], ()))
     Path(argv[2]).write_bytes(blob)
     print(f"export_vehicles_h2: {argv[0]}: {len(report)} placements ({', '.join(sorted({r[1].rsplit(BS, 1)[-1] for r in report}))}) -> {argv[2]} {len(blob)} B")
     return 0

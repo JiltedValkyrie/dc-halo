@@ -318,6 +318,9 @@ def external_paths(name: str, table: dict) -> dict:
             ce = h2_ambience.CE_LOOPS.get(h2) if host == name else None
             if ce:
                 out[f"{ce['map']}/{ce['file']}"] = ce["map"]
+    if "banshee-containment" in table:   # mp_banshee.py: the Halo CE Banshee's rows read out of the built campaign map b30 (F-MMP-BANSHEE)
+        for f in ("models.pak", "models.json", "bitmaps.pak", "bitmaps.json", "anims.pak", "tagindex.bin", "vehicles.bin", "vehcoll.pak", "vehfeat.pak", "weapons.bin"):
+            out[f"b30/{f}"] = "b30"
     if "cinematics" in table:   # build_cinematics: the frozen profile pin (step_stamps "^cutscene-profile-build.json")
         out["cutscene-profile-build.json"] = ""
     out.pop(name, None)

@@ -35,37 +35,37 @@ static const map_info_t maps[MAP_COUNT] = {
  * Xbox map list index i and its title that list's name (OpenCE port/assets/menus/ce/strings.xml main_menu/mp_map_list :247-259; the scenario name -> index
  * map: interface/ui_widget_game_data_input_functions.c:2431-2493). Rows 13-15: the Halo 2 maps (DEPARTURE, F15.n). */
 static const map_mp_t mp_maps[MAP_MP_COUNT] = {
-    { { "beavercreek", "BATTLE CREEK", 3, 0, 1, { "beavercreek" } }, "beavercreek", "mpgame.bin", "mpnav.bin", NULL },
-    { { "sidewinder", "SIDEWINDER", 3, 0, 1, { "sidewinder" } }, "sidewinder", "mpgame.bin", "mpnav.bin", NULL },
-    { { "damnation", "DAMNATION", 3, 0, 1, { "damnation" } }, "damnation", "mpgame.bin", "mpnav.bin", NULL },
-    { { "ratrace", "RAT RACE", 3, 0, 1, { "ratrace" } }, "ratrace", "mpgame.bin", "mpnav.bin", NULL },
-    { { "prisoner", "PRISONER", 3, 0, 1, { "prisoner" } }, "prisoner", "mpgame.bin", "mpnav.bin", NULL },
-    { { "hangemhigh", "HANG 'EM HIGH", 3, 0, 1, { "hangemhigh" } }, "hangemhigh", "mpgame.bin", "mpnav.bin", NULL },
-    { { "chillout", "CHILL OUT", 3, 0, 1, { "chillout" } }, "chillout", "mpgame.bin", "mpnav.bin", NULL },
-    { { "carousel", "DERELICT", 3, 0, 1, { "carousel" } }, "carousel", "mpgame.bin", "mpnav.bin", NULL },
-    { { "boardingaction", "BOARDING ACTION", 3, 0, 1, { "boardingaction" } }, "boardingaction", "mpgame.bin", "mpnav.bin", NULL },
-    { { "bloodgulch", "BLOOD GULCH", 3, 0, 1, { "bloodgulch" } }, "bloodgulch", "mpgame.bin", "mpnav.bin", NULL },
-    { { "wizard", "WIZARD", 3, 0, 1, { "wizard" } }, "wizard", "mpgame.bin", "mpnav.bin", NULL },
-    { { "putput", "CHIRON TL34", 3, 0, 1, { "putput" } }, "putput", "mpgame.bin", "mpnav.bin", NULL },
-    { { "longest", "LONGEST", 3, 0, 1, { "longest" } }, "longest", "mpgame.bin", "mpnav.bin", NULL },
-    { { "midship", "MIDSHIP", 3, 0, 1, { "midship" } }, "hangemhigh", "mpgame_midship.bin", "mpnav_midship.bin", NULL },   /* Halo 2 arena in the host's bsp/ (stage_h2_arena.py) */
-    { { "lockout", "LOCKOUT", 3, 0, 1, { "lockout" } }, "hangemhigh", "mpgame_lockout.bin", "mpnav_lockout.bin", NULL },
-    { { "cyclotron", "IVORY TOWER", 3, 0, 1, { "cyclotron" } }, "hangemhigh", "mpgame_cyclotron.bin", "mpnav_cyclotron.bin", NULL },
-    { { "zanzibar", "ZANZIBAR", 3, 0, 1, { "zanzibar" } }, "bloodgulch", "mpgame_zanzibar.bin", "mpnav_zanzibar.bin", "vehicles_zanzibar.bin" },   /* Halo 2 arena hosted in bloodgulch (vehicles.bin, vehicle audio) */
-    { { "foundation", "FOUNDATION", 3, 0, 1, { "foundation" } }, "hangemhigh", "mpgame_foundation.bin", "mpnav_foundation.bin", NULL },   /* #541: Halo 2 arena in the host's bsp/ */
-    { { "colossus", "COLOSSUS", 3, 0, 1, { "colossus" } }, "hangemhigh", "mpgame_colossus.bin", "mpnav_colossus.bin", NULL },
-    { { "burial_mounds", "BURIAL MOUNDS", 3, 0, 1, { "burial_mounds" } }, "bloodgulch", "mpgame_burial_mounds.bin", "mpnav_burial_mounds.bin", "vehicles_burial_mounds.bin" },   /* #541: hosted in bloodgulch (vehicles.bin, vehicle audio) */
-    { { "ascension", "ASCENSION", 3, 0, 1, { "ascension" } }, "hangemhigh", "mpgame_ascension.bin", "mpnav_ascension.bin", NULL },   /* #541: Halo 2 arena in the host's bsp/ */
+    { { "beavercreek", "BATTLE CREEK", 3, 0, 1, { "beavercreek" } }, "beavercreek", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "sidewinder", "SIDEWINDER", 3, 0, 1, { "sidewinder" } }, "sidewinder", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "damnation", "DAMNATION", 3, 0, 1, { "damnation" } }, "damnation", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "ratrace", "RAT RACE", 3, 0, 1, { "ratrace" } }, "ratrace", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "prisoner", "PRISONER", 3, 0, 1, { "prisoner" } }, "prisoner", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "hangemhigh", "HANG 'EM HIGH", 3, 0, 1, { "hangemhigh" } }, "hangemhigh", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "chillout", "CHILL OUT", 3, 0, 1, { "chillout" } }, "chillout", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "carousel", "DERELICT", 3, 0, 1, { "carousel" } }, "carousel", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "boardingaction", "BOARDING ACTION", 3, 0, 1, { "boardingaction" } }, "boardingaction", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "bloodgulch", "BLOOD GULCH", 3, 0, 1, { "bloodgulch" } }, "bloodgulch", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "wizard", "WIZARD", 3, 0, 1, { "wizard" } }, "wizard", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "putput", "CHIRON TL34", 3, 0, 1, { "putput" } }, "putput", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "longest", "LONGEST", 3, 0, 1, { "longest" } }, "longest", "mpgame.bin", "mpnav.bin", NULL, NULL },
+    { { "midship", "MIDSHIP", 3, 0, 1, { "midship" } }, "hangemhigh", "mpgame_midship.bin", "mpnav_midship.bin", NULL, NULL },   /* Halo 2 arena in the host's bsp/ (stage_h2_arena.py) */
+    { { "lockout", "LOCKOUT", 3, 0, 1, { "lockout" } }, "hangemhigh", "mpgame_lockout.bin", "mpnav_lockout.bin", NULL, NULL },
+    { { "cyclotron", "IVORY TOWER", 3, 0, 1, { "cyclotron" } }, "hangemhigh", "mpgame_cyclotron.bin", "mpnav_cyclotron.bin", NULL, NULL },
+    { { "zanzibar", "ZANZIBAR", 3, 0, 1, { "zanzibar" } }, "bloodgulch", "mpgame_zanzibar.bin", "mpnav_zanzibar.bin", "vehicles_zanzibar.bin", NULL },   /* Halo 2 arena hosted in bloodgulch (vehicles.bin, vehicle audio) */
+    { { "foundation", "FOUNDATION", 3, 0, 1, { "foundation" } }, "hangemhigh", "mpgame_foundation.bin", "mpnav_foundation.bin", NULL, NULL },   /* #541: Halo 2 arena in the host's bsp/ */
+    { { "colossus", "COLOSSUS", 3, 0, 1, { "colossus" } }, "hangemhigh", "mpgame_colossus.bin", "mpnav_colossus.bin", NULL, NULL },
+    { { "burial_mounds", "BURIAL MOUNDS", 3, 0, 1, { "burial_mounds" } }, "bloodgulch", "mpgame_burial_mounds.bin", "mpnav_burial_mounds.bin", "vehicles_burial_mounds.bin", NULL },   /* #541: hosted in bloodgulch (vehicles.bin, vehicle audio) */
+    { { "ascension", "ASCENSION", 3, 0, 1, { "ascension" } }, "hangemhigh", "mpgame_ascension.bin", "mpnav_ascension.bin", NULL, NULL },   /* #541: Halo 2 arena in the host's bsp/ */
     /* #589: the Map Pack maps (mp_maps.py MP_H2_PACK order), fixed rows whether or not this disc carries them (a row number names the same map on every console) */
-    { { "dune", "RELIC", 3, 0, 1, { "dune" } }, "bloodgulch", "mpgame_dune.bin", "mpnav_dune.bin", "vehicles_dune.bin" },
-    { { "warlock", "WARLOCK", 3, 0, 1, { "warlock" } }, "hangemhigh", "mpgame_warlock.bin", "mpnav_warlock.bin", NULL },
-    { { "deltatap", "SANCTUARY", 3, 0, 1, { "deltatap" } }, "hangemhigh", "mpgame_deltatap.bin", "mpnav_deltatap.bin", NULL },
-    { { "gemini", "GEMINI", 3, 0, 1, { "gemini" } }, "hangemhigh", "mpgame_gemini.bin", "mpnav_gemini.bin", NULL },
-    { { "elongation", "ELONGATION", 3, 0, 1, { "elongation" } }, "hangemhigh", "mpgame_elongation.bin", "mpnav_elongation.bin", NULL },
-    { { "containment", "CONTAINMENT", 3, 0, 1, { "containment" } }, "bloodgulch", "mpgame_containment.bin", "mpnav_containment.bin", "vehicles_containment.bin" },
-    { { "triplicate", "TERMINAL", 3, 0, 1, { "triplicate" } }, "bloodgulch", "mpgame_triplicate.bin", "mpnav_triplicate.bin", "vehicles_triplicate.bin" },
-    { { "turf", "TURF", 3, 0, 1, { "turf" } }, "bloodgulch", "mpgame_turf.bin", "mpnav_turf.bin", "vehicles_turf.bin" },
-    { { "backwash", "BACKWASH", 3, 0, 1, { "backwash" } }, "hangemhigh", "mpgame_backwash.bin", "mpnav_backwash.bin", NULL },
+    { { "dune", "RELIC", 3, 0, 1, { "dune" } }, "bloodgulch", "mpgame_dune.bin", "mpnav_dune.bin", "vehicles_dune.bin", NULL },
+    { { "warlock", "WARLOCK", 3, 0, 1, { "warlock" } }, "hangemhigh", "mpgame_warlock.bin", "mpnav_warlock.bin", NULL, NULL },
+    { { "deltatap", "SANCTUARY", 3, 0, 1, { "deltatap" } }, "hangemhigh", "mpgame_deltatap.bin", "mpnav_deltatap.bin", NULL, NULL },
+    { { "gemini", "GEMINI", 3, 0, 1, { "gemini" } }, "hangemhigh", "mpgame_gemini.bin", "mpnav_gemini.bin", NULL, NULL },
+    { { "elongation", "ELONGATION", 3, 0, 1, { "elongation" } }, "hangemhigh", "mpgame_elongation.bin", "mpnav_elongation.bin", NULL, NULL },
+    { { "containment", "CONTAINMENT", 3, 0, 1, { "containment" } }, "bloodgulch", "mpgame_containment.bin", "mpnav_containment.bin", "vehicles_containment.bin", "containment" },   /* the Banshee: its own weapons and hulls (export_vehicles_h2.py) */
+    { { "triplicate", "TERMINAL", 3, 0, 1, { "triplicate" } }, "bloodgulch", "mpgame_triplicate.bin", "mpnav_triplicate.bin", "vehicles_triplicate.bin", NULL },
+    { { "turf", "TURF", 3, 0, 1, { "turf" } }, "bloodgulch", "mpgame_turf.bin", "mpnav_turf.bin", "vehicles_turf.bin", NULL },
+    { { "backwash", "BACKWASH", 3, 0, 1, { "backwash" } }, "hangemhigh", "mpgame_backwash.bin", "mpnav_backwash.bin", NULL, NULL },
 };
 _Static_assert(MAP_MP_COUNT - MAP_MP_RETAIL_COUNT == 9 && MAP_MP_RETAIL_COUNT == 21, "mp_data.h MP_DATA_PACK_FIRST / _COUNT and menu.h MENU_MP_PACK_* name these rows");
 static uint32_t mp_pack_mask;   /* bit i - MAP_MP_RETAIL_COUNT: that Map Pack row's netgame file is on the disc (map_mp_scan) */

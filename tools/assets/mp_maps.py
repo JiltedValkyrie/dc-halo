@@ -53,4 +53,6 @@ def mp_step_commands(name, tools="tools/assets/"):
             steps[f"mp-nav-{h2}"] = [tools + "mp_nav_bake.py", "--map", name, "--arena", h2]
             if h2 in MP_H2_VEHICLES:   # after the host's own vehicles step (it reads the host's vehicles.bin)
                 steps[f"vehicles-{h2}"] = [tools + "export_vehicles_h2.py", h2, f"assets_build/{name}/vehicles.bin", f"assets_build/{name}/vehicles_{h2}.bin"]
+                if h2 == "containment":   # F-MMP-BANSHEE: the Banshee type, its rows and its gun, after vehicles-containment (it rewrites the file that step wrote) and every shared-pak step
+                    steps["banshee-containment"] = [tools + "mp_banshee.py", "--map", name, "--arena", h2]
     return steps

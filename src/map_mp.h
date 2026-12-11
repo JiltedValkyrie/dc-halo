@@ -23,6 +23,7 @@ typedef struct {
     const char *folder;         /* /cd/<folder> */
     const char *netgame, *nav;  /* the match's starts / items and the bot graph, in the folder */
     const char *vehicles;       /* the match's own vehicles table in the folder (a hosted Halo 2 map's placements), NULL: the folder's vehicles.bin */
+    const char *arena;          /* a hosted map with a vehicle type its host has not (Containment's Banshee): weapons_<arena>.bin, vehcoll_<arena>.pak, vehfeat_<arena>.pak; NULL: the folder's */
 } map_mp_t;
 
 /* this map stands vehicles in a match (tools/assets/convert_vehicle_collision.py MP_VEHICLE_HULLS) */

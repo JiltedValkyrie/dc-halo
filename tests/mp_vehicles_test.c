@@ -29,6 +29,7 @@ int main(void) {
     CHECK(mp_vehicle_type_of_name("vehicles\\banshee\\banshee_mp") == MP_VEH_BANSHEE);
     CHECK(mp_vehicle_type_of_name("vehicles\\c gun turret\\c gun turret_mp") == MP_VEH_GUN_TURRET);
     CHECK(mp_vehicle_type_of_name("vehicles\\pelican\\pelican") == MP_VEH_NONE);
+    CHECK(mp_vehicle_type_of_name("vehicles\\wraith\\wraith") == MP_VEH_SCORPION);   /* F-MMP-WRAITH (DEPARTURE): placed with the tank's set */
     CHECK(mp_vehicle_type_of_name(NULL) == MP_VEH_NONE);
 
     /* the sets (game_engine.c:7837-7850) */
@@ -36,7 +37,10 @@ int main(void) {
     CHECK(mp_vehicle_placement_allowed(MP_VEH_SET_GHOST, MP_VEH_GHOST) && !mp_vehicle_placement_allowed(MP_VEH_SET_GHOST, MP_VEH_SCORPION));
     CHECK(mp_vehicle_placement_allowed(MP_VEH_SET_TANK, MP_VEH_SCORPION) && !mp_vehicle_placement_allowed(MP_VEH_SET_TANK, MP_VEH_WARTHOG));
     CHECK(!mp_vehicle_placement_allowed(MP_VEH_SET_NONE, MP_VEH_WARTHOG) && !mp_vehicle_placement_allowed(MP_VEH_SET_NONE, MP_VEH_NONE));
-    CHECK(mp_vehicle_placement_allowed(MP_VEH_SET_DEFAULT, MP_VEH_SCORPION) && !mp_vehicle_placement_allowed(MP_VEH_SET_DEFAULT, MP_VEH_BANSHEE));
+    CHECK(mp_vehicle_placement_allowed(MP_VEH_SET_DEFAULT, MP_VEH_SCORPION));
+    /* F-MMP-BANSHEE (DEPARTURE): Default places a Banshee (Containment); every one-type set and none still do not */
+    CHECK(mp_vehicle_placement_allowed(MP_VEH_SET_DEFAULT, MP_VEH_BANSHEE) && !mp_vehicle_placement_allowed(MP_VEH_SET_NONE, MP_VEH_BANSHEE));
+    CHECK(!mp_vehicle_placement_allowed(MP_VEH_SET_WARTHOG, MP_VEH_BANSHEE) && !mp_vehicle_placement_allowed(MP_VEH_SET_GHOST, MP_VEH_BANSHEE) && !mp_vehicle_placement_allowed(MP_VEH_SET_TANK, MP_VEH_BANSHEE));
     CHECK(mp_vehicle_placement_allowed(MP_VEH_SET_DEFAULT, MP_VEH_NONE) && mp_vehicle_placement_allowed(MP_VEH_SET_WARTHOG, MP_VEH_NONE));
     CHECK(!mp_vehicle_placement_allowed(MP_VEH_SET_WARTHOG, MP_VEH_ROCKET_WARTHOG));
     CHECK(mp_vehicle_set_slayer(0) == MP_VEH_SET_WARTHOG && mp_vehicle_set_slayer(1) == MP_VEH_SET_WARTHOG);

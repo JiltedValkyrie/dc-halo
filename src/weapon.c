@@ -58,8 +58,13 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define MAX_PROJECTILES 24   /* distinct projectile tags per map (the largest, c40: 19 with the vehicle weapons; F-DECAL-SIZES 2026-11-07: 32 -> 24 pays for the response rows) */
 #endif
 #define MAX_RESPONSES 116    /* distinct material responses per map (the largest, c40: 110 with the decal responses, F-DECAL-SIZES 2026-11-07) */
+#if WPN_H2_KINDS
+#define MAX_DAMAGES 52       /* the multiplayer ELF: Containment's own table is the Blood Gulch host's 47 + the Banshee's bolt and fuel rod explosion (F-MMP-BANSHEE) */
+#define MAX_BODIES 12        /* the multiplayer ELF: every MP host has 2 (all 13 checked 2026-12-11), the host test's a30 file 10; 4 x 512 B less pays the 4 damage rows (F-MMP-BANSHEE) */
+#else
 #define MAX_DAMAGES 48       /* distinct damage effects (jpt!) the projectiles and the melee use per map (the largest, c40: 32) */
 #define MAX_BODIES 16        /* distinct unit collision bodies per map, the player's included (the largest, c10 / c40: 13) */
+#endif
 #define WEAPONS_BIN_V10 10       /* still read: no spatter (the accessors return NULL) */
 #define WEAPONS_BIN_V12 12       /* still read: the AI fire record without the grenade floats */
 #define WEAPONS_BIN_V11 11       /* still read: the damage record without the stun / camo / acceleration floats */

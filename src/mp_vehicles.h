@@ -30,12 +30,15 @@ static inline int mp_vehicle_type_of_name(const char *name) {
     if (strstr(name, "warthog")) return MP_VEH_WARTHOG;
     if (strstr(name, "ghost")) return MP_VEH_GHOST;
     if (strstr(name, "scorpion")) return MP_VEH_SCORPION;
+    if (strstr(name, "wraith")) return MP_VEH_SCORPION;   /* DEPARTURE (2026-12-11, F-MMP-WRAITH): OpenCE's MP sets have no Wraith; a hosted Halo 2 map's Wraith (Terminal) is a tank with the tank */
     return MP_VEH_NONE;
 }
 
 /* game_engine.c:7837-7850 for a built-in set (not PC, not custom counts): 1 placed. */
 static inline int mp_vehicle_placement_allowed(int set, int type) {
-    if (set == MP_VEH_SET_DEFAULT) return type == MP_VEH_NONE || type <= MP_VEH_SCORPION;
+    /* DEPARTURE (2026-12-11, F-MMP-BANSHEE): the Default set also places a Banshee. OpenCE's Default stops at the scorpion; no CE host places a Banshee, so only a hosted
+     * Halo 2 map's Banshee spawn (Containment) meets this, as its own Default set has it. */
+    if (set == MP_VEH_SET_DEFAULT) return type == MP_VEH_NONE || type <= MP_VEH_SCORPION || type == MP_VEH_BANSHEE;
     if (type == MP_VEH_NONE) return set != MP_VEH_SET_NONE;
     return set != MP_VEH_SET_NONE && set - MP_VEH_SET_WARTHOG == type;
 }
