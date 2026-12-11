@@ -268,7 +268,7 @@ def _gun_parts(base, g, gun, h2, tags):
         wp.set(i, 0.0)
     wp.set(W_FP_MODEL, tags.get("fp_model", NONE)); wp.set(W_FP_ANIMS, tags.get("fp_anims", NONE)); wp.set(W_HUD, tags["hud"] if "hud" in tags else pistol.get(W_HUD))   # the Halo 2 HUD is not made yet: the pistol's (crosshair, ammo count) until it is
     wp.set(W_PICKUP_SOUND, tags.get("pickup_sound", NONE)); wp.set(W_READY, NONE); wp.set(W_OVERHEATED, NONE); wp.set(W_AMMO_EQ, NONE)
-    wp.set(W_AMMO_ROUNDS, 0); wp.set(W_PICKUP_MSG, 0)
+    wp.set(W_AMMO_ROUNDS, 0); wp.set(W_PICKUP_MSG, tags.get("pickup_message", guns.PICKUP_NONE))   # #551: the gun's own line in the host's list (mp_h2_assets.pickup_messages), none when it has none
     for i, t in enumerate(tags.get("ticks", [0] * ew.FP_COUNT)):
         wp.set(W_TICKS + i, t)
     for i in range(ew.FP_COUNT):
@@ -391,6 +391,7 @@ def _template_parts(base, g, gun, h2, tags):
         wp.set(W_INITIAL, int(mag["initial_total"])); wp.set(W_TOTAL_MAX, int(mag["total_max"])); wp.set(W_LOADED_MAX, int(mag["loaded_max"])); wp.set(W_RELOADED, int(mag["reloaded"]))
     wp.set(W_FP_MODEL, tags.get("fp_model", NONE)); wp.set(W_FP_ANIMS, tags.get("fp_anims", NONE))
     wp.set(W_PICKUP_SOUND, tags.get("pickup_sound", NONE))
+    wp.set(W_PICKUP_MSG, tags.get("pickup_message", guns.PICKUP_NONE))   # #551: the gun's own line, not the template's (the sword read "shotgun", the beam rifle "sniper rifle")
     for i, tick in enumerate(tags.get("ticks", [0] * ew.FP_COUNT)):
         wp.set(W_TICKS + i, tick)
     for i in range(ew.FP_COUNT):

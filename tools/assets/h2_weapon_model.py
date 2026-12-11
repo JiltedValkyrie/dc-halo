@@ -37,6 +37,7 @@ ANIM_TAG_BASE = 0x00FA0000
 WEAPON_TAG_BASE = 0x00FB0000   # the weapon's own tag (weapons.bin record tag; a pickup names the weapon by it)
 DATA = HERE / "data" / "h2_weapons"
 DIGIT_SIDE = 32
+METER_W, METER_H = 64, 16   # a meter frame (meter_entries): 2 KB at 16 bit
 LIGHT = np.array([0.55, -0.45, 0.70])   # the relief light, fixed for every weapon
 LIGHT = LIGHT / np.linalg.norm(LIGHT)
 STOCK = ("default_", "color_", "linear_corner_fade", "flat_generic", "smooth", "noise", "alpha_")
@@ -98,8 +99,37 @@ def bake(base_img, bump_img):
     return Image.fromarray(np.rint(b * 255).astype(np.uint8), "RGBA")
 
 
+PLASMA = "plasma_mask_offset"   # the energy sword's blade: bitmaps noise, noise, offset, mask (h2map.shader_bitmaps order)
+
+
+def plasma_tint(mp, shader: str) -> tuple:
+    """the brightest colour constant of a plasma or meter shader's postprocess row (block +0x0C, a 4 B word each, B G R A in memory; HYPOTHESIS by the sword's: cyan 91 255 255,
+    with a dark violet 21 6 26 and black; the carbine meter's: green 15 255 99) -> (r, g, b) in 0..1"""
+    n, po = mp.block(mp.tag_offset("shad", shader), 0x20)
+    cn, co = mp.block(po, 0x0C) if n else (0, 0)
+    words = [mp.m[co + 4 * i:co + 4 * i + 3] for i in range(cn)]
+    if not words:
+        raise WeaponModelError(f"{shader}: no colour constant")
+    b, g, r = max(words, key=sum)
+    return r / 255.0, g / 255.0, b / 255.0
+
+
+def plasma_picture(mp, shader: str, max_side: int) -> dict:
+    """a plasma shader as one additive map: its mask (the glow's shape, alpha its strength) times the shader's tint. The scrolling noise and offset maps are not drawn."""
+    base = next(n for n in mp.shader_bitmaps(shader) if leaf(n).lower().endswith("_mask"))
+    m = np.asarray(mp.bitmap(base).convert("RGBA")).astype(np.float64) / 255.0
+    rgb = m[..., :3] * m[..., 3:4] * np.array(plasma_tint(mp, shader))
+    img = Image.fromarray(np.rint(np.dstack([rgb, np.ones(rgb.shape[:2])]) * 255).astype(np.uint8), "RGBA")
+    if max(img.size) > max_side:
+        k = max_side / max(img.size)
+        img = img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))), Image.LANCZOS)
+    return dict(image=img, kind=KIND_ADDITIVE, base=base, bump=None)
+
+
 def shader_picture(mp, shader: str, max_side: int) -> dict:
     """-> dict(image RGBA, kind, base name, bump name): one shader's baked base map and the model shader kind of it"""
+    if roles.template_name(mp, shader) == PLASMA:
+        return plasma_picture(mp, shader, max_side)
     base, bump = pick(mp, shader)
     if not base:
         raise WeaponModelError(f"{shader}: no base bitmap")
@@ -124,6 +154,42 @@ def digit_entries(cbm, mp, plate: str) -> list:
     return rows
 
 
+def meter_entries(cbm, mp, shader: str, limit: int) -> list:
+    """a meter shader (the carbine's ammo bar) as limit + 1 additive frames, frame k = k rounds of limit: the numeric counter path picks it (src/level.c numeric_entry, digit 0,
+    counter = rounds loaded). HYPOTHESIS, the Halo 2 meter read off its two maps: the glow map's alpha is a stepped gradient along the bar (255 at one end, 0 at the other), a texel is
+    lit where that gradient is below the fill (k / limit), its shape the plain map's alpha, its colour the shader's brightest colour constant (the carbine's: green 15 255 99); an
+    unlit texel draws nothing."""
+    if limit + 1 == 8 or limit >= 255:
+        raise WeaponModelError(f"{shader}: a meter of {limit} rounds reads as the compass (8 frames) or the countdown (limit 255) in numeric_entry")
+    illum, plain = mp.shader_bitmaps(shader)[:2]
+    def small(name):
+        return np.asarray(mp.bitmap(name).convert("RGBA").resize((METER_W, METER_H), Image.LANCZOS)).astype(np.float64) / 255.0
+    grad, shape = small(illum)[..., 3], small(plain)[..., 3] * small(illum)[..., 0]
+    tint = np.array(plasma_tint(mp, shader))
+    rows = []
+    for k in range(limit + 1):
+        lit = (grad < k / limit).astype(np.float64)
+        rgb = (shape * lit)[..., None] * tint
+        img = np.rint(np.dstack([rgb, np.ones(grad.shape)]) * 255).astype(np.uint8)
+        rows.append((k, METER_W, METER_H, METER_W, METER_H, cbm.FMT_565, cbm.F_TWIDDLE, 1, cbm.twiddled_bytes(cbm.pack_pixels(img, cbm.FMT_565))))
+    return rows
+
+
+GAUGE_LEVEL = 0.5   # a battery gun's gauge (heat, charge) has no counter the engine reads: drawn at this constant share of its glow
+
+
+def gauge_picture(mp, shader: str) -> dict:
+    """a battery gun's meter (the plasma guns' heat gauge, no magazine) as one additive 64 x 16 picture: the meter's shape (meter_entries' plain alpha x glow red) in its
+    shader colour at GAUGE_LEVEL; it does not follow the heat. Plain, the gauge's bitmap is white in every colour channel and drew a solid white patch."""
+    illum, plain = mp.shader_bitmaps(shader)[:2]
+    def small(name):
+        return np.asarray(mp.bitmap(name).convert("RGBA").resize((METER_W, METER_H), Image.LANCZOS)).astype(np.float64) / 255.0
+    shape = small(plain)[..., 3] * small(illum)[..., 0]
+    rgb = shape[..., None] * np.array(plasma_tint(mp, shader)) * GAUGE_LEVEL
+    img = Image.fromarray(np.rint(np.dstack([rgb, np.ones(shape.shape)]) * 255).astype(np.uint8), "RGBA")
+    return dict(image=img, kind=KIND_ADDITIVE, base=illum, bump=None)
+
+
 # ---------------------------------------------------------------------------------------------------- geometry
 def load_cut(path: Path) -> dict:
     cut = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -132,17 +198,20 @@ def load_cut(path: Path) -> dict:
     return cut
 
 
-def level_cut(rm: dict, section: int) -> dict:
-    """a corner cut that keeps every triangle of one section of the disc model (the disc's own level of detail): the cut of a weapon that has no authored cut file"""
-    sec = rm["sections"][section]
-    tris = [[[section, int(a)], [section, int(b)], [section, int(c)], int(m)] for (a, b, c), m in zip(sec["triangles"], sec["materials"])]
+def level_cut(rm: dict, sections: list) -> dict:
+    """a corner cut that keeps every triangle of the given sections of the disc model (one level of detail): the cut of a weapon that has no authored cut file"""
+    tris = [[[s, int(a)], [s, int(b)], [s, int(c)], int(m)] for s in sections
+            for (a, b, c), m in zip(rm["sections"][s]["triangles"], rm["sections"][s]["materials"])]
     return dict(nodes=[nd["name"] for nd in rm["nodes"]], materials=[leaf(x) for x in rm["materials"]], triangles=tris)
 
 
 def default_cuts(rm: dict) -> tuple:
-    """(first person cut, pickup cut) for a weapon with no authored files: the disc's most detailed level and its least detailed one"""
-    order = sorted(range(len(rm["sections"])), key=lambda i: len(rm["sections"][i]["positions"]))
-    return level_cut(rm, order[-1]), level_cut(rm, order[0])
+    """(first person cut, pickup cut) for a weapon with no authored files: the disc's most detailed level and its least detailed one, each the section that level
+    names in every region's first permutation (the sword's blade and handle, the needler's needles and body are regions of their own; the sword's second blade
+    permutation, noblade, is the spent sword)"""
+    def level(lod):
+        return sorted({r["permutations"][0]["sections"][lod] for r in rm["regions"] if r["permutations"]} - {-1})
+    return level_cut(rm, level(5)), level_cut(rm, level(0))
 
 
 def level_parts(rm: dict, cut: dict, shader_of: dict) -> list:
@@ -213,9 +282,16 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
             if not limit:
                 raise WeaponModelError(f"{key}: the counter needs the magazine size (--limit)")
             row = (plate_tag, KIND_ADDITIVE, digits[name], FLAG_NUMERIC | ((int(limit) & 255) << 8))
+        elif limit and roles.template_name(mp, shader).startswith("meter"):   # an ammo bar: its fill frames on the numeric path, digit 0. A battery gun's meter (heat, charge) has no
+            if shader not in picture_of:                                       # magazine to read: it is gauge_picture below
+                picture_of[shader] = dict(tag=next_bitmap, base=shader, bump=None, kind=KIND_ADDITIVE)
+                next_bitmap += 1
+                if encode:
+                    textures[picture_of[shader]["tag"]] = meter_entries(cbm, mp, shader, int(limit))
+            row = (picture_of[shader]["tag"], KIND_ADDITIVE, 0, FLAG_NUMERIC | ((int(limit) & 255) << 8))
         else:
             if shader not in picture_of:
-                picture_of[shader] = shader_picture(mp, shader, max_side)
+                picture_of[shader] = gauge_picture(mp, shader) if roles.template_name(mp, shader).startswith("meter") else shader_picture(mp, shader, max_side)
             pic = picture_of[shader]
             same = (pic["base"], pic["bump"], pic["kind"])   # shaders that bake the same maps share one texture
             twin = next((p for p in picture_of.values() if "tag" in p and (p["base"], p["bump"], p["kind"]) == same), None)
@@ -263,7 +339,7 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
                   textures={hex(t): dict(bytes=b, entries=len(textures[t])) for t, b in bitmap_bytes.items()},
                   texture_bytes=sum(bitmap_bytes.values()), uv_scale=[us, vs],
                   counter=dict(plate=hex(plate_tag), limit=limit, digits=digits) if counter else None,
-                  sources={shader: dict(base=p["base"], bump=p["bump"], size=list(p["image"].size), kind=p["kind"]) for shader, p in picture_of.items()})
+                  sources={shader: dict(base=p["base"], bump=p["bump"], size=list(p["image"].size) if "image" in p else [METER_W, METER_H], kind=p["kind"]) for shader, p in picture_of.items()})
     return dict(fp=rows[0], world=rows[1], tags=tags, textures=textures, report=report)
 
 

@@ -24,6 +24,8 @@ import h2_weapon_model as wm  # noqa: E402
 import h2_arms_cut  # noqa: E402
 
 KEEP_WHOLE = ("lens", "scope", "reticle", "tens", "ones", "digit")   # material name parts that stay uncut
+READOUT = ("tens", "ones", "digit")   # the ammo readout: the parts around it stay uncut too (KEEP_AROUND), or a new triangle of the collapse can lie over the digits
+KEEP_AROUND = 0.01   # wu past the readout's box (the Battle Rifle's counter sits in a recess: its 48 metal triangles within 1 cm)
 RUNS = 10
 LOCK_OPEN = "--free-edges" not in sys.argv
 
@@ -37,6 +39,11 @@ def _cut(rm: dict, section: int, want: int):
     h2_arms_cut.WEIGHT_STEP = None   # a gun is rigid: the node is the vertex's strongest bone
     skin = h2_arms_cut._main_bone(sec)
     pos, uv = np.asarray(sec["positions"], np.float64), np.asarray(sec["uvs"], np.float64)
+    readout = np.array([any(p in names[m] for p in READOUT) for m in mats])
+    if readout.any():
+        rv = pos[tris[readout].reshape(-1)]
+        lo, hi = rv.min(0) - KEEP_AROUND, rv.max(0) + KEEP_AROUND
+        whole |= ((pos[tris] >= lo) & (pos[tris] <= hi)).all(axis=2).any(axis=1)
     pair, verts, origin = {}, [], []
 
     def vid(v, m):
@@ -73,7 +80,7 @@ def main(argv):
         rm = mp.render_model(wm.WEAPONS[key]["model"])
     order = sorted(range(len(rm["sections"])), key=lambda i: len(rm["sections"][i]["positions"]))
     cut, before, after = _cut(rm, order[-1], want)
-    low = wm.level_cut(rm, order[0])
+    low = wm.level_cut(rm, [order[0]])
     for name, c in (("cut", cut), ("low", low)):
         (wm.DATA / f"{key}_{name}.json").write_text(json.dumps(c, separators=(",", ":")), encoding="utf-8")
     print(f"h2_weapon_cut {key}: {before} -> {after} vertices, {len(cut['triangles'])} triangles")

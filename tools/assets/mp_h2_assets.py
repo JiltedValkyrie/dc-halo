@@ -66,6 +66,8 @@ def add_bitmaps(host: str, plan: bool = False):
     reports["h2_arms"] = h2_arms.add_bitmaps(host, plan)
     import h2_gun_icons   # the Halo 2 guns' HUD icons (one 128 x 128 texture, tools/assets/h2_gun_icons.py)
     reports["h2_gun_icons"] = h2_gun_icons.add_bitmaps(host, plan)
+    import mp_h2_body   # #558: the male players' Halo 2 body, its base map
+    reports["h2_body"] = mp_h2_body.add_bitmaps(host, plan)
     return reports
 
 
@@ -91,6 +93,8 @@ def add_models(host: str, plan: bool = False):
     print(f"mp_h2_assets {host}: models.pak +{len(out) - len(data)} B")
     import h2_arms   # #h2-arms: the Halo 2 arms model, after the guns
     reports["h2_arms"] = h2_arms.add_models(host, plan)
+    import mp_h2_body   # #558: the male players' Halo 2 body (spartan_h2.bin, beside models.pak)
+    reports["h2_body"] = mp_h2_body.add_models(host, plan)
     return reports
 
 
@@ -143,17 +147,36 @@ def ensure_weapon_tag(host: str, g: dict) -> int:
     return len(rows) - 1
 
 
+def pickup_messages(host: str) -> dict:
+    """#551: {gun key: its pickup line's index in the host's hud item messages (assets_build/<host>/tags.pak, written by the tags step before weapons), mp_h2_guns.PICKUP_NONE
+    when the list has no "Picked up <name>" for the gun}. One row per gun with no line."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import lang_tags
+    folder = ROOT / "assets_build" / host
+    pak, index = lang_tags.read_pak((folder / "tags.pak").read_bytes()), lang_tags.read_index((folder / "tagindex.bin").read_bytes())
+    i = next(k for k, (_cls, name) in enumerate(index) if name == "ui\\hud\\hud_item_messages")
+    lines = [lang_tags.to_ascii(u) for u in lang_tags.ustr_strings(pak[i])]
+    out = {}
+    for g in guns.GUNS:
+        want = "Picked up " + guns.PICKUP[g["key"]]
+        out[g["key"]] = lines.index(want) if want in lines else guns.PICKUP_NONE
+        if out[g["key"]] == guns.PICKUP_NONE:
+            print(f"mp_h2_assets {host}: {g['key']}: no {want!r} in the hud item messages: no pickup line")
+    return out
+
+
 def weapon_tags(host: str) -> dict:
     """what weapons.bin needs of each gun's pieces (mp_h2_weapons.tags_for): {gun key: its own tag, the first person and pickup models, the graph, the slot frame counts,
     the sounds}"""
     import mp_h2_sounds
     import h2_weapon_model
     out = {}
+    pickup = pickup_messages(host)
     for g in guns.GUNS:
         tags = h2_weapon_model.tags_of(g["key"])
         _rows, ticks, melee_ticks = anim_rows(host, g)
         out[g["key"]] = dict(tag=ensure_weapon_tag(host, g), fp_model=tags["fp_model"], model_tag=tags["world_model"], fp_anims=tags["anims"], ticks=ticks, melee_ticks=melee_ticks,
-                             melee_key_frame=g["melee_key_frame"], melee_sound_frame=g["melee_sound_frame"], **mp_h2_sounds.sound_tags(g))
+                             melee_key_frame=g["melee_key_frame"], melee_sound_frame=g["melee_sound_frame"], pickup_message=pickup[g["key"]], **mp_h2_sounds.sound_tags(g))
     return out
 
 
