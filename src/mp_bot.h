@@ -216,6 +216,7 @@ typedef struct {
     void *user;
     int32_t tick;
     uint8_t stuck_watch;                      /* #40: 1 the bodies really move (the level): mp_bot_stuck watches the progress; 0 (the brain's host tests with still bodies) never */
+    uint8_t kit[2];                           /* #560: the match's spawn guns (mp_loadout.h; 0xFF none): a bot knows them as well as the Halo CE kit (the strange-gun test) */
 } mp_bot_world_t;
 
 typedef struct {   /* the bot's own body, the level's numbers */
@@ -842,7 +843,8 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
     if (w->tick < b->notice_tick && !b->target_eyes) return d;   /* not noticed yet: no aim, no shot, no throw (the body keeps its own heading) */
     if ((w->tick + b->self) % sk.aim_ticks == 0 || (b->aim_err[0] == 0.0f && b->aim_err[1] == 0.0f && b->aim_err[2] == 0.0f)) {
         const mp_bot_persona_t *p = mp_bot_persona(b);
-        const float strange = p && b->gun[0] != WPN_RIFLE && b->gun[0] != WPN_PISTOL && mp_bot_pref_mul(p, b->gun[0]) == 1.0f ? 1.5f : 1.0f;   /* #230: a gun it picked up and does not prefer (not the spawn kit): x1.5 */
+        const float strange = p && b->gun[0] != WPN_RIFLE && b->gun[0] != WPN_PISTOL && b->gun[0] != w->kit[0] && b->gun[0] != w->kit[1] &&
+                              mp_bot_pref_mul(p, b->gun[0]) == 1.0f ? 1.5f : 1.0f;   /* #230: a gun it picked up and does not prefer (not the spawn kit: #560 a Halo 2 arena's own too): x1.5 */
         const float e = sk.aim_error * d * (p ? (float)p->accuracy * 0.01f : 1.0f) * strange;   /* small angle: error distance = angle x range; a persona's accuracy % */
         for (int k = 0; k < 3; k++) b->aim_err[k] = (mp_bot_rand(b) * 2.0f - 1.0f) * e;
     }

@@ -1115,7 +1115,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
 #endif /* POC-ONLY END */
 #if DCE_MULTIPLAYER
     /* #211 B: a match hit with no actor variant behind it (a bot's or a player's shot, its blast) rumbles from its projectile's damage (rumble.c rumble_mp_weapons) */
-    if (mp_match && rumble_source == GP_INVALID_ID && d->proj) rumble_source = d->proj->tag;
+    if (mp_match && (rumble_source == GP_INVALID_ID || rumble_source == 0) && d->proj) rumble_source = d->proj->tag;   /* #572: 0 is the scenario tag, a bot's own source on the Halo 2 arenas (b1 log: 'source 0 ... no rumble'), never a damage */
 #endif
     gameplay_player_t *pl = &g->player;
     gameplay_actor_t *a = NULL;

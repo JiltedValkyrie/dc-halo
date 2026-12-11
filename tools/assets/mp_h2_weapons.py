@@ -235,8 +235,7 @@ def _gun_parts(base, g, gun, h2, tags):
     struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG_SHIELD, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["shield_armor"]))
     struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["body_armor"] or SPARTAN_BODY_ARMOR_FALLBACK))
     # projectile: the pistol's hitscan bullet at the Halo 2 damage and range
-    pj = Rec(ew.PROJECTILE, base.pistol_projectile)
-    pj.set(P_TAG, tags.get("projectile_tag", NONE))
+    pj = Rec(ew.PROJECTILE, base.pistol_projectile)   # its tag stays the pistol bullet's: a hit rumbles from that bullet's damage effect (rumble.c rumble_mp_weapons; DEPARTURE #560, the Halo 2 damage effects are not ported)
     for i in (P_IMPACT_MIN, P_IMPACT_LO, P_IMPACT_HI):
         pj.set(i, float(eff["damage_lower"]) if i != P_IMPACT_HI else float(eff["damage_upper"]))
     pj.set(P_IMPACT_HI + 1, struct.unpack_from("<I", dm, D_FLAGS_OFF)[0])   # impact_flags: the impact damage record's flags (weapon.h wpn_projectile_def_t, after impact_hi)

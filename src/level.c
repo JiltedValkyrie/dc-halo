@@ -9040,7 +9040,15 @@ static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
         const wpn_def_t *d = k < WPN_TYPES ? weapon_def(k) : NULL;
         if (d && d->tag == WPN_NONE) continue;   /* no such weapon in this table: its empty label is not "unarmed" */
         int16_t idle, move, air;
+#if WPN_H2_KINDS
+        /* #560: a Halo 2 gun's label ('SMG ', 'MAG ', 'BR  ') has no row in the Halo CE bodies' class table: a match body holding one stood in no class (it read as a pistol) and an
+         * online throw found no throw clip. Each takes the class of the Halo CE gun it stands in for (DEPARTURE: the Halo 2 bodies' own classes are not ported); the sword stands unarmed. */
+        static const char h2_class[WPN_H2_KINDS][3] = { "ar", "hp", "ar", "sg", "sr", "pr", "ne", "pp", "ar", "rl", "sr", "" };
+        const int h2 = k >= WPN_CE_TYPES && k < WPN_TYPES;
+        if (anim_stance_find_air(stance, size, h2 ? h2_class[k - WPN_CE_TYPES] : d ? d->label : "", h2 ? 2 : d ? sizeof(d->label) : 0, &idle, &move, &air) < 0) continue;
+#else
         if (anim_stance_find_air(stance, size, d ? d->label : "", d ? sizeof(d->label) : 0, &idle, &move, &air) < 0) continue;
+#endif
         if (air >= 0 && air < g->set.anim_count) m->stance_air[k] = air;
         if (idle >= 0 && idle < g->set.anim_count) m->stance_idle[k] = idle;
         if (move >= 0 && move < g->set.anim_count) m->stance_move[k] = move;
@@ -40891,9 +40899,16 @@ static void mp_fx_shot(const float muzzle[3], const float end[3], const wpn_trig
     if (!t->hitscan) add_tracer(muzzle, end, 0.12f, 0.02f, 0xff80c0ffu);
     else if (pd && pd->contrail_tag != WPN_NONE) add_tracer(muzzle, end, 0.07f, 0.012f, 0xffffe0a0u);
 }
-/* the drawn muzzle of an actor when this tick's draw left one (held_muzzle.h), else the eye */
-static const float *mp_fx_muzzle(int slot, const float eye[3]) {
-    return gameplay.tick - gameplay.actor_muzzle_tick[slot] <= 2u ? gameplay.actor_muzzle[slot] : eye;
+/* the drawn muzzle of an actor when this tick's draw left one (held_muzzle.h), else where a held gun's muzzle sits: ahead of the eye and a little below it (#560: a Halo 2 gun's
+ * world model has no muzzle marker and a body drawn as a card leaves none; the flash at the eye itself sat inside the helmet, where the body hid it). Cosmetic: the shot leaves the eye. */
+#define MP_FX_MUZZLE_AHEAD 0.2f   /* wu along the aim (HYPOTHESIS: about a held rifle's reach, the cyborg's eye at 0.62 wu) */
+#define MP_FX_MUZZLE_DROP 0.1f    /* wu below the eye */
+static const float *mp_fx_muzzle(int slot, const float eye[3], const float dir[3]) {
+    static float at[3];
+    if (gameplay.tick - gameplay.actor_muzzle_tick[slot] <= 2u) return gameplay.actor_muzzle[slot];
+    for (int k = 0; k < 3; k++) at[k] = eye[k] + dir[k] * MP_FX_MUZZLE_AHEAD;
+    at[2] -= MP_FX_MUZZLE_DROP;
+    return at;
 }
 static int mp_fire_human_weapon(weapon_t *w, int zoomed, const float origin[3], const float dir[3], int slot) {
     const wpn_trigger_def_t *t = weapon_trigger(w->kind, w->last_trigger);
@@ -40907,8 +40922,11 @@ static int mp_fire_human_weapon(weapon_t *w, int zoomed, const float origin[3], 
             gameplay_hitscan_def(&gameplay, t->projectile_def, origin, dirs[i], slot, &combat_world, &shot);
             if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, dirs[i]));
             float end[3]; for (int k = 0; k < 3; k++) end[k] = shot.hit_world || shot.bodies ? shot.point[k] : origin[k] + dirs[i][k] * 60.0f;
-            if (!i) mp_fx_shot(mp_fx_muzzle(slot, origin), end, t);
-        } else gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);
+            if (!i) mp_fx_shot(mp_fx_muzzle(slot, origin, dir), end, t);
+        } else {
+            if (!i) fx_muzzle(&fx_pool, mp_fx_muzzle(slot, origin, dir), 1);   /* #560: a projectile gun's flash too (the bolt itself is drawn: no streak) */
+            gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);
+        }
     }
     return n;
 }
@@ -40922,6 +40940,7 @@ static int mp_fire_human_weapon(weapon_t *w, int zoomed, const float origin[3], 
  * The world impact is the player's hitscan impact (fx_impact_ex), no new look. The shot's SOUND is the trigger's firing effect sound at the muzzle (weapons.c:2717, as the
  * vehicle guns' vehicle_gun_shots: world_sound, 200, the distance fades it): b6 had none, so a bot's gun was silent and only its impacts were heard. Once a shot, not a pellet.
  * Returns the pellets fired. */
+static uint8_t mp_bot_shot_said;   /* #560: the BOT SHOT row printed this match */
 static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[3], const float dir[3], int slot, uint32_t seed, int automatic) {
     const wpn_trigger_def_t *t = weapon_trigger(kind, trigger);
     if (!t || t->projectile_def == WPN_NO_PROJECTILE || slot < 0 || slot >= GP_MAX_ACTORS) return 0;   /* no weapons.bin row: no bot shot (the built-in table is the player's) */
@@ -40930,15 +40949,25 @@ static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[
     w.kind = kind; w.last_trigger = (uint8_t)trigger; w.error = automatic ? 1.0f : 0.0f; w.seed = seed ? seed : 1u;
     float dirs[16][3];
     const int n = weapon_shot_directions(&w, dir, 0, dirs, 16);
-    if (n > 0) { world_sound(origin, t->effects[0].fire_sound, 200); mp_fx_note(slot, NET_SNAP_EV_SHOT); }
+    if (n > 0) {
+        const int ch = world_sound(origin, t->effects[0].fire_sound, 200);
+        mp_fx_note(slot, NET_SNAP_EV_SHOT);
+        if (!mp_bot_shot_said) {   /* #560: once a match, the first bot shot: is its sound heard (channel -1: not resident, refused or no free channel) */
+            mp_bot_shot_said = 1;
+            printf("BOT SHOT: kind %u sound 0x%08lx channel %d, %d pellets, %s\n", kind, (unsigned long)t->effects[0].fire_sound, ch, n, t->hitscan ? "hitscan" : "projectile");
+        }
+    }
     for (int i = 0; i < n; i++) {
         if (t->hitscan) {
             gameplay_shot_t shot;
             gameplay_hitscan_def(&gameplay, t->projectile_def, origin, dirs[i], slot, &combat_world, &shot);
             if (shot.hit_world) fx_impact_r(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, dirs[i]) ? bullet_decal_radius(t->projectile_def, shot.material, shot.point) : 0.0f);
             float end[3]; for (int k = 0; k < 3; k++) end[k] = shot.hit_world || shot.bodies ? shot.point[k] : origin[k] + dirs[i][k] * 60.0f;
-            if (!i) mp_fx_shot(mp_fx_muzzle(slot, origin), end, t);
-        } else gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:543-544) */
+            if (!i) mp_fx_shot(mp_fx_muzzle(slot, origin, dir), end, t);
+        } else {
+            if (!i) fx_muzzle(&fx_pool, mp_fx_muzzle(slot, origin, dir), 1);   /* #560: a projectile gun's flash too (the bolt itself is drawn: no streak) */
+            gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:543-544) */
+        }
     }
     return n;
 }
@@ -51463,6 +51492,7 @@ typedef struct {
     uint8_t art_bound;
     uint8_t stuck_said[MP_LEVEL_BOTS];     /* #40: the MP_STUCK_* each bot's last BOT stuck row named (a row when it changes to another one) */
     uint8_t stuck_rows;                    /* ... MP_LEVEL_STUCK_ROWS a match */
+    uint8_t dry_said[MP_LEVEL_BOTS], dry_rows;   /* #560: a BOT dry row once a bot runs out (again after a refill), MP_LEVEL_STUCK_ROWS a match */
 #if SERIAL_VERBOSE
     int16_t goal_said[MP_LEVEL_BOTS][3];   /* #228 / #233: the state, goal item and wander node each bot's last BOT goal row named */
     uint8_t goal_rows;                     /* ... MP_LEVEL_GOAL_ROWS a match */
@@ -51730,7 +51760,7 @@ static void mp_fx_guest(mp_run_t *r, unsigned wire, uint8_t ev, const float eye[
 #endif
     if (t && shots) {
         float far[3], end[3], at[3];
-        memcpy(at, slot >= 0 ? mp_fx_muzzle(slot, eye) : eye, 12);
+        memcpy(at, slot >= 0 ? mp_fx_muzzle(slot, eye, dir) : eye, 12);
         if (m) for (int k = 0; k < 3; k++) at[k] = eye[k] + dir[k];
         const wpn_projectile_def_t *pd = t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
         const float range = pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;
@@ -55414,6 +55444,11 @@ static void mp_level_step(mp_run_t *r) {
             sf->range = range;
             sf->gun[0] = r->inv[b].kind[0]; sf->gun[1] = r->inv[b].kind[1];
             sf->low = (uint8_t)mp_inv_low(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES);
+            if (sf->low < 2) r->dry_said[b] = 0;
+            else if (!r->dry_said[b] && r->dry_rows < MP_LEVEL_STUCK_ROWS) {   /* #560: is a bot that walks up and stares out of rounds */
+                r->dry_said[b] = 1; r->dry_rows++;
+                printf("BOT dry %d: gun %u (holster %u) at tick %ld\n", b + 1, gk, (unsigned)r->inv[b].kind[1], (long)m->game.tick);
+            }
         }
         sf->fight = sf->range * 0.4f;   /* HYPOTHESIS: the rifle likes 40 % of its reach */
         sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : r->gren[b];
@@ -55449,6 +55484,7 @@ static void mp_level_step(mp_run_t *r) {
     w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
     w.tick = m->game.tick;
     w.stuck_watch = 1;   /* #40: the bodies move here (mp_level_bot_act) */
+    { const mp_kit_t kit = mp_kit(); w.kit[0] = kit.primary; w.kit[1] = kit.secondary; }   /* #560: a Halo 2 arena's spawn gun is no strange gun */
     mp_bots_think(r->bot + base, bots, &w, r->self + base, MP_LEVEL_RAYS, r->out + base);
     mp_level_bot_flip_act(r, spots, base, n);
     for (int b = 0; b + 1 < n && b < MP_LEVEL_BOTS; b++) {   /* #40: BOT stuck, once a bot a reason (mp_bot_stuck), MP_LEVEL_STUCK_ROWS a match; QUIET images leave it out (serial_tier.h) */
@@ -55676,6 +55712,7 @@ static void mp_level_tick(void) {
     if (gameplay_mp_get() != &mp_live->hook) { printf("MP: match hook lost, put back\n"); gameplay_mp_set(&mp_live->hook); }
     if (!r->ready) {   /* the first frame: the map's tags are in */
         r->ready = 1;
+        mp_bot_shot_said = 0;   /* #560: the BOT SHOT row once a match */
         mp_deathvox_report();
         float range = 0.0f, vs = 0.0f;
         if (hud_game_motion_sensor(&range, &vs)) { r->radar_range = range; r->radar_speed2 = vs * 30.0f * 30.0f; }   /* hud_game.c compares squared wu a tick; the bodies move in wu a second */
@@ -55688,7 +55725,7 @@ static void mp_level_tick(void) {
         r->hearing = pc && pc->hearing_distance > 0.0f ? pc->hearing_distance : MP_BOT_HEARING_WU;
         r->last_tick = gameplay.tick;
         printf("MULTIPLAYER bots: radar %.1f wu, hearing %.1f wu, walk %.2f wu/s, gun kind %u class %d noise %u, %u nav nodes\n", (double)r->radar_range,
-               (double)r->hearing, (double)r->speed, (unsigned)WPN_RIFLE, mp_bot_gun_class(&r->guns[WPN_RIFLE]), (unsigned)mp_level_noise(WPN_RIFLE), (unsigned)r->nav.node_count);
+               (double)r->hearing, (double)r->speed, (unsigned)mp_kit().primary, mp_bot_gun_class(&r->guns[mp_kit().primary]), (unsigned)mp_level_noise(mp_kit().primary), (unsigned)r->nav.node_count);   /* #560: the spawn gun of this match (was the assault rifle on every map) */
     }
     uint32_t due = gameplay.tick - r->last_tick;
     if (due > GP_MAX_STEPS) due = 1u;   /* a load: one tick, never a burst; a long frame runs every tick gameplay_update ran (up to GP_MAX_STEPS 6: frame skip) */
