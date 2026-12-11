@@ -2632,6 +2632,10 @@ static int torch_c_bake(const pak_texture *e, const torch_c_list_t *lst, int idx
 }
 #endif
 #include "tex_async.h"   /* #596: in-play texture reads on the reader thread */
+#if DCE_MULTIPLAYER
+#include "sh4der_pvrx.h"   /* level pictures to RAM and back (tex_spill) */
+#include "pvrx_owner.h"
+#endif
 #include "pvrx_bench.h"
 /* upload_src's file as a reader-thread source (tex_async_source): 0 bitmaps.pak, 1 the arena's .h2bm, 2 Zanzibar's sky; 255 the gallery's (read in the frame) */
 static unsigned upload_src_id(const pak_texture *e) {
@@ -3383,8 +3387,356 @@ static void tex_note_return(gpu_texture *t) {
     tex_returns++;
 }
 
+#if DCE_MULTIPLAYER
+/* In a match a BSP floor or wall map not drawn for a while may leave VRAM when it runs low: its
+ * texels go to RAM by the PVR's DMA channel in the background and come back the same way when it
+ * is drawn again. Until it is back it is not drawn. One copy at a time, started, finished or
+ * stopped at the start of a frame (tex_spill_tick), never waited for. The copy table and the
+ * candidates are one heap block from the end of the match load to tex_ram_end. */
+#define TEX_SPILL_ROWS 64u
+#define TEX_SPILL_MAX_BYTES (128u * 1024u)
+#define TEX_SPILL_FLOOR (1024u * 1024u + TEX_RAM_MARGIN)
+#define TEX_SPILL_LOW (448u * 1024u + TEX_SPILL_MAX_BYTES)   /* VRAM free under this: one goes */
+#define TEX_SPILL_EVERY 16u          /* frames between two looks for a picture to send or bring */
+#define TEX_SPILL_STUCK_FRAMES 8u    /* a copy still running after this many frames is stopped */
+#define TEX_SPILL_RETRY_FRAMES 60u   /* no copy back for this long after one found no header room */
+
+enum {
+    TEX_SPILL_IDLE,
+    TEX_SPILL_OUT,
+    TEX_SPILL_IN
+};
+
+typedef struct {
+    int32_t entry;   /* -1: a free row */
+    void *ram;
+} tex_spill_row_t;
+
+static struct {
+    tex_spill_row_t *row;     /* TEX_SPILL_ROWS rows, the candidates after them */
+    uint16_t *cand;
+    uint32_t cand_n;
+    int32_t want;             /* a picture in RAM drawn since the last frame, -1 none */
+    int32_t job_entry;
+    pvr_ptr_t job_vram;
+    uint32_t job_frame;       /* light_frame the copy started */
+    uint8_t job;              /* TEX_SPILL_IDLE, TEX_SPILL_OUT or TEX_SPILL_IN */
+    uint8_t job_row;
+    uint16_t retry_wait;      /* frames left before a picture in RAM may start back */
+    uint32_t out;
+    uint32_t out_kb;
+    uint32_t back;
+    uint32_t refused;
+    uint32_t stuck;
+    uint32_t drawn_without;   /* draws skipped while the picture was in RAM */
+} tex_spill __attribute__((aligned(8))) = { .want = -1 };
+_Static_assert(sizeof(tex_spill) % 8u == 0, "shz_memset8 clears it");
+
+static int tex_spill_row_of(int entry) {
+    for (uint32_t k = 0; k < TEX_SPILL_ROWS; k++)
+        if (tex_spill.row[k].entry == entry)
+            return (int)k;
+    return -1;
+}
+
+static void tex_spill_row_clear(int k) {
+    free(tex_spill.row[k].ram);
+    tex_spill.row[k].entry = -1;
+    tex_spill.row[k].ram = NULL;
+}
+
+/* The bytes of a picture's VRAM block, as upload_texture took it. */
+static uint32_t tex_spill_bytes(int entry) {
+    return (entries[entry].size + 31u) & ~31u;
+}
+
+/* The candidate drawn longest ago, and not in the last TEX_EVICT_AGE frames; -1 none. */
+static int tex_spill_oldest(void) {
+    int best = -1;
+    unsigned best_age = TEX_EVICT_AGE - 1u;
+    for (uint32_t k = 0; k < tex_spill.cand_n; k++) {
+        const int e = tex_spill.cand[k];
+        if (!tex_evictable(e, -1))
+            continue;
+        const unsigned age = (light_frame - textures[e].seen) & TEX_SEEN_FRAME;
+        if (age > best_age) {
+            best_age = age;
+            best = e;
+        }
+    }
+    return best;
+}
+
+/* The channel is ours from here to tex_spill_settle or tex_spill_abort. */
+static void tex_spill_job(uint8_t job, int entry, int k, pvr_ptr_t vram) {
+    tex_spill.job = job;
+    tex_spill.job_entry = entry;
+    tex_spill.job_row = (uint8_t)k;
+    tex_spill.job_vram = vram;
+    tex_spill.job_frame = light_frame;
+}
+
+/* The oldest candidate starts its copy to RAM; it stays drawable until the copy is done. */
+static void tex_spill_start_out(void) {
+    const int e = tex_spill_oldest();
+    const int k = tex_spill_row_of(-1);
+    if (e < 0 || k < 0)
+        return;
+    const uint32_t bytes = tex_spill_bytes(e);
+    if (sys_free_ram() <= TEX_SPILL_FLOOR + bytes)
+        return;
+    void *ram = memalign(32, bytes);
+    if (!ram)
+        return;
+    if (!pvrx_owner_take(PVRX_OWNER_LEVEL)) {
+        free(ram);
+        return;
+    }
+    pvr_ptr_t vram = textures[e].mem;
+    if (sh4der_pvrx_vram_download_start(ram, vram, bytes, SH4DER_PVRX_AREA_64) < 0) {
+        pvrx_owner_give(PVRX_OWNER_LEVEL);
+        free(ram);
+        tex_spill.refused++;
+        return;
+    }
+    tex_spill.row[k].entry = e;
+    tex_spill.row[k].ram = ram;
+    tex_spill_job(TEX_SPILL_OUT, e, k, vram);
+}
+
+/* A picture in RAM starts its copy back into new VRAM; it is drawn once the copy is done. */
+static void tex_spill_start_in(int entry) {
+    const int k = tex_spill_row_of(entry);
+    if (k < 0)
+        return;
+    const uint32_t bytes = tex_spill_bytes(entry);
+    tex_make_room(entry);
+    pvr_ptr_t vram = pvr_mem_malloc(bytes);
+    pvr_free_valid = 0;
+    if (!vram)
+        return;
+    if (!pvrx_owner_take(PVRX_OWNER_LEVEL)) {
+        pvr_mem_free(vram);
+        return;
+    }
+    if (sh4der_pvrx_vram_upload_start(vram, tex_spill.row[k].ram, bytes,
+                                      SH4DER_PVRX_AREA_64) < 0) {
+        pvrx_owner_give(PVRX_OWNER_LEVEL);
+        pvr_mem_free(vram);
+        tex_spill.refused++;
+        return;
+    }
+    tex_spill_job(TEX_SPILL_IN, entry, k, vram);
+}
+
+/* With VRAM to spare, the first picture in RAM that fits comes back before it is drawn. */
+static void tex_spill_start_back(void) {
+    const size_t free_now = vram_free_now();
+    for (uint32_t k = 0; k < TEX_SPILL_ROWS; k++) {
+        const int e = tex_spill.row[k].entry;
+        if (e >= 0 && free_now > TEX_SPILL_LOW + tex_spill_bytes(e)) {
+            tex_spill_start_in(e);
+            return;
+        }
+    }
+}
+
+/* The copy to RAM is done: the VRAM goes, unless the picture was drawn or freed meanwhile. */
+static void tex_spill_finish_out(void) {
+    const int e = tex_spill.job_entry;
+    gpu_texture *t = &textures[e];
+    const unsigned age = (light_frame - t->seen) & TEX_SEEN_FRAME;
+    if (t->mem != tex_spill.job_vram || !t->seen || age < TEX_EVICT_AGE) {
+        tex_spill_row_clear(tex_spill.job_row);
+        return;
+    }
+    tex_vram_free(t);
+    t->mem = NULL;
+    t->seen |= TEX_SEEN_BACK;
+    pvr_free_valid = 0;
+    fx_headers_forget(e);
+    tex_spill.out++;
+    tex_spill.out_kb += tex_spill_bytes(e) / 1024u;
+}
+
+/* The copy back is done: the picture draws from its new VRAM and its RAM copy goes. */
+static void tex_spill_finish_in(void) {
+    const int e = tex_spill.job_entry;
+    gpu_texture *t = &textures[e];
+    t->mem = tex_spill.job_vram;
+    make_headers(t, &entries[e]);
+    if (!t->mem) {   /* no header room: the VRAM went, the RAM copy stays and waits */
+        tex_spill.retry_wait = TEX_SPILL_RETRY_FRAMES;
+        tex_spill.refused++;
+        return;
+    }
+    tex_note_return(t);
+    tex_spill_row_clear(tex_spill.job_row);
+    tex_spill.back++;
+}
+
+static int tex_spill_busy(void) {
+    if (tex_spill.job == TEX_SPILL_IN)
+        return sh4der_pvrx_vram_upload_busy();
+    return sh4der_pvrx_vram_download_busy();
+}
+
+/* Ends (or stops, when still running) our copy and frees the channel. */
+static void tex_spill_end(void) {
+    if (tex_spill.job == TEX_SPILL_IN)
+        sh4der_pvrx_vram_upload_end();
+    else
+        sh4der_pvrx_vram_download_end();
+    pvrx_owner_give(PVRX_OWNER_LEVEL);
+}
+
+/* The running copy is stopped: a copy out keeps the VRAM, a copy in keeps the RAM copy. */
+static void tex_spill_abort(void) {
+    tex_spill_end();
+    if (tex_spill.job == TEX_SPILL_OUT) {
+        tex_spill_row_clear(tex_spill.job_row);
+    } else {
+        pvr_mem_free(tex_spill.job_vram);
+        pvr_free_valid = 0;
+    }
+    tex_spill.job = TEX_SPILL_IDLE;
+}
+
+/* The running copy: done, still going, or stuck. */
+static void tex_spill_settle(void) {
+    if (tex_spill_busy()) {
+        if (light_frame - tex_spill.job_frame > TEX_SPILL_STUCK_FRAMES) {
+            tex_spill.stuck++;
+            tex_spill_abort();
+        }
+        return;
+    }
+    tex_spill_end();
+    if (tex_spill.job == TEX_SPILL_OUT)
+        tex_spill_finish_out();
+    else
+        tex_spill_finish_in();
+    tex_spill.job = TEX_SPILL_IDLE;
+}
+
+/* Once a frame in a match: one copy step. A picture drawn while in RAM comes back first; every
+ * TEX_SPILL_EVERY frames one picture goes when VRAM is low, or comes back when it is not. */
+static void tex_spill_tick(void) {
+    if (!tex_spill.row)
+        return;
+    if (tex_spill.job != TEX_SPILL_IDLE) {
+        tex_spill_settle();
+        return;
+    }
+    if (tex_spill.retry_wait) {
+        tex_spill.retry_wait--;
+        return;
+    }
+    if (tex_spill.want >= 0) {
+        tex_spill_start_in(tex_spill.want);
+        tex_spill.want = -1;
+        return;
+    }
+    if (light_frame % TEX_SPILL_EVERY)
+        return;
+    if (vram_free_now() < TEX_SPILL_LOW)
+        tex_spill_start_out();
+    else
+        tex_spill_start_back();
+}
+
+/* 1: the picture is in RAM, or on its way back, and is not drawn now; it is asked for. */
+static int tex_spill_held(const gpu_texture *t, int entry) {
+    if (t->mem || !t->tried || !(t->seen & TEX_SEEN_BACK) || !tex_spill.row)
+        return 0;
+    if (tex_spill_row_of(entry) < 0)
+        return 0;
+    if (tex_spill.job != TEX_SPILL_IN || tex_spill.job_entry != entry)
+        tex_spill.want = entry;
+    tex_spill.drawn_without++;
+    return 1;
+}
+
+static int gsky_uses(int entry);
+
+/* A floor or wall map that may go to RAM: not shared, bump, 8 bit, too big, HUD, sky, or a
+ * picture with a load-time RAM copy (seen set). */
+static int tex_spill_candidate(int e) {
+    const gpu_texture *t = &textures[e];
+    const pak_texture *p = &entries[e];
+    if (!t->mem || t->seen || t->sh.owner || t->sh.refs)
+        return 0;
+    if (p->fmt == TEX_FMT_BUMP || p->fmt == TEX_FMT_PAL8)
+        return 0;
+    if (tex_spill_bytes(e) > TEX_SPILL_MAX_BYTES)
+        return 0;
+    if (hud_keep && hud_keep[e])
+        return 0;
+    return !gsky_uses(e);
+}
+
+/* The end of the match load: the table and the BSP's floor and wall maps that may go. */
+static void tex_spill_begin(void) {
+    const size_t rows = TEX_SPILL_ROWS * sizeof(tex_spill_row_t);
+    if (!material_texture)
+        return;
+    tex_spill.row = memalign(32, rows + counts[0] * sizeof(uint16_t));
+    if (!tex_spill.row)
+        return;
+    tex_spill.cand = (uint16_t *)(tex_spill.row + TEX_SPILL_ROWS);
+    for (uint32_t k = 0; k < TEX_SPILL_ROWS; k++) {
+        tex_spill.row[k].entry = -1;
+        tex_spill.row[k].ram = NULL;
+    }
+    tex_spill.cand_n = 0;
+    for (uint32_t i = 0; i < counts[0]; i++) {
+        const int e = material_texture[i];
+        if (e < 0 || !tex_spill_candidate(e))
+            continue;
+        tex_seen_mark(&textures[e]);
+        tex_spill.cand[tex_spill.cand_n++] = (uint16_t)e;
+    }
+}
+
+static void tex_spill_report(void) {
+    if (!tex_spill.out && !tex_spill.refused && !tex_spill.stuck)
+        return;
+    printf("TEX spill: %lu pictures, %lu KB went to RAM this match, %lu came back, "
+           "%lu draws waited; PVR-DMA %lu refused, %lu stuck\n",
+           (unsigned long)tex_spill.out, (unsigned long)tex_spill.out_kb,
+           (unsigned long)tex_spill.back, (unsigned long)tex_spill.drawn_without,
+           (unsigned long)tex_spill.refused, (unsigned long)tex_spill.stuck);
+}
+
+/* A load or the unload: the running copy stops and every RAM copy goes; its picture reloads
+ * from the pak as at a load. */
+static void tex_spill_drop(void) {
+    if (!tex_spill.row)
+        return;
+    if (tex_spill.job != TEX_SPILL_IDLE)
+        tex_spill_abort();
+    for (uint32_t k = 0; k < TEX_SPILL_ROWS; k++) {
+        const int32_t e = tex_spill.row[k].entry;
+        if (e < 0)
+            continue;
+        free(tex_spill.row[k].ram);
+        if (textures && (uint32_t)e < entry_count) {
+            textures[e].tried = 0;
+            textures[e].seen = 0;
+        }
+    }
+    tex_spill_report();
+    free(tex_spill.row);
+    shz_memset8(&tex_spill, 0, sizeof(tex_spill));
+    tex_spill.want = -1;
+}
+#endif
+
 /* The RAM copy goes (a load, the unload): the load's evictions in one row first. */
 static void tex_ram_end(void) {
+#if DCE_MULTIPLAYER
+    tex_spill_drop();
+#endif
     if (tex_evictions)
         printf("TEX evict: %lu pictures, %lu KB left VRAM this load, %lu came back from RAM\n",
                (unsigned long)tex_evictions, (unsigned long)tex_evicted_kb,
@@ -3543,6 +3895,10 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         return NULL;   /* a stub (convert_bitmaps.py STUB_SHEETS): pixel size only, no texels; level_hud_size still answers, nothing can draw it */
     gpu_texture *t = &textures[entry];
     tex_seen(t);
+#if DCE_MULTIPLAYER
+    if (tex_spill_held(t, entry))
+        return NULL;
+#endif
     /* A failed upload is retried once VRAM has been freed (a card release, a bump free, a trim) and the texture fits: one compare per
      * frame while the pool stays full, no disc read loop. Without this a full VRAM left a floor or a gun undrawn for the whole BSP. */
 #if DCE_MULTIPLAYER
@@ -33751,6 +34107,9 @@ static void render_world(void) {
         if (pfog_on) planarfog_view(&pfog_frame, view_mat.elem);   /* the models' plane, in this frame's view space */
     }
     light_frame++;      /* placement_lighting: one update per placement this frame */
+#if DCE_MULTIPLAYER
+    tex_spill_tick();   /* one background copy step of a floor or wall map, VRAM to RAM or back */
+#endif
     dyn_frame_update();   /* this frame's dynamic lights (OBJECT LIGHTING value 2), after compute_visibility (the cluster gate) */
     detail_pool_used = 0;   /* detail_store: this frame's kept transforms */
     shadow_count = 0;   /* the opaque model pass queues this frame's casters */
@@ -45900,6 +46259,10 @@ resident_fallback:
         mp_pause_preload();
 #endif
     tex_async_stop(); tex_ram_fill(); tex_async_start();   /* #596: the RAM copy, last (after the far figure), read while no reader runs */
+#if DCE_MULTIPLAYER
+    if (mp_mode)
+        tex_spill_begin();   /* the floor and wall maps that may go to RAM in play */
+#endif
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();
         char frag[112];
