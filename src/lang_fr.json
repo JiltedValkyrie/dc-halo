@@ -10982,6 +10982,10 @@
    "tr": "Ramassé un battle rifle"
   },
   {
+   "text": "Hold %s to open the gate",
+   "tr": "Maintenez %s pour ouvrir le portail"
+  },
+  {
    "text": "Picked up %d rounds for battle rifle",
    "tr": "Ramassé %d munitions pour battle rifle"
   },

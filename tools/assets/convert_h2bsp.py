@@ -390,9 +390,9 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
     REPORT_OBJECTS.update(placed={}, triangles=0, no_model=[], unreadable=[], skipped_weapons=0, prop_cut={})
     shaders = list(b.shaders)
     PROPS_BUILT.clear()
-    protos = places = None
+    protos = places = gates = None
     if objects and PROPS_SEPARATE:   # h2_props.py: the props as placed objects (models + .pl rows), not in the level mesh
-        protos, places = h2_props.collect(b, mp, shaders)
+        protos, places, gates = h2_props.collect(b, mp, shaders)
     srcs = sources(b, object_sources(b, mp, shaders) if objects and not PROPS_SEPARATE else ())
     cl_count = len(b.clusters)
     if textures:
@@ -402,7 +402,8 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
         mtable, tex_entries, mrows = {i: (NONE, 0, False) for i in range(len(shaders))}, [], {}
         details = {}
     if protos is not None:
-        PROPS_BUILT["archive"], PROPS_BUILT["pl"], PROPS_BUILT["spin"], PROPS_BUILT["report"] = h2_props.build(b.name.split(BS)[-1], protos, places, mtable, NONE)
+        (PROPS_BUILT["archive"], PROPS_BUILT["pl"], PROPS_BUILT["spin"], PROPS_BUILT["report"],
+         PROPS_BUILT["gate"]) = h2_props.build(b.name.split(BS)[-1], protos, places, mtable, NONE, gates)
     # (cluster, base tag, kind, two sided) -> accumulated arrays
     acc = {}
     for ci, _label, pos, uv, nrm, tris, mt, pt, lit in srcs:
@@ -636,6 +637,11 @@ def main(argv=None):
             (out / f"{short}.objects.props.pak").write_bytes(PROPS_BUILT["archive"])
             (out / f"{short}.objects.pl").write_bytes(PROPS_BUILT["pl"])
             (out / f"{short}.objects.spin").write_bytes(PROPS_BUILT["spin"])
+            gate_file = out / f"{short}.objects.gate"   # h2_gate.py (#569): the gate's 'DCGT' table, only for an arena with a gate
+            if PROPS_BUILT["gate"]:
+                gate_file.write_bytes(PROPS_BUILT["gate"])
+            else:
+                gate_file.unlink(missing_ok=True)
         meta["with_objects"] = dict(triangles=meta2["triangles"], vertices=meta2["vertices"], chunks=meta2["chunks"], bytes=len(blob2), textures=meta2["textures"],
                                     texture_bytes=meta2["texture_bytes"], objects=meta2["objects"], props=props,
                                     prop_cut=dict(version=h2lc.PROP_VERSION, share_aimed=h2lc.PROP_SHARE,

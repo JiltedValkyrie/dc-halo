@@ -9,13 +9,15 @@ into the level mesh: each model is held once, and each placement is culled on it
     tag ids from convert_h2bsp.material_table), built as the Halo 2 guns and arms are (h2_chief.Model);
   - a placement whose scale is not 1 takes its own scaled copy of the model (a .pl row has no scale);
   - every row is kind 0 (scenery) at rest pose; a machine that turns on the spot (spin(): Zanzibar's blades, wheel and flywheels, Foundation's fans)
-    gets a row in the spin table, and the engine turns its placements at the Halo 2 rate; the machines that move otherwise (gates, elevators) stand still;
+    gets a row in the spin table, and the engine turns its placements at the Halo 2 rate; Zanzibar's gate is split into its moving parts (h2_gate.py,
+    the 'DCGT' table); the other machines that move otherwise (elevators) stand still;
   - weapons laid out as scenery are skipped (the port's guns are Halo CE's), as before;
   - the props' solids stay in the level's collision (convert_h2bsp.object_collision), unchanged.
 Tags: MODEL_TAG_BASE + 256 x the arena's place in h2_maps.ARENAS + the model's number: one block per arena, so the arenas a host folder carries never share a tag.
 
-  collect(b, mp, shaders) -> (protos, places)      shaders: the material list, the props' shaders appended (as object_sources does)
-  build(short, protos, places, mtable, none) -> (archive, pl, spins, report)   archive: a 'DCMP' of the models; pl: the 'DCPL' rows; spins: the 'DCSP' table"""
+  collect(b, mp, shaders) -> (protos, places, gates)      shaders: the material list, the props' shaders appended (as object_sources does)
+  build(short, protos, places, mtable, none, gates) -> (archive, pl, spins, report, gate)   archive: a 'DCMP' of the models; pl: the 'DCPL' rows; spins: the 'DCSP' table;
+                                                                                            gate: the 'DCGT' table or b\"\""""
 import struct
 import sys
 from pathlib import Path
@@ -39,14 +41,35 @@ def arena_number(short: str) -> int:
     return h2_maps.ARENAS.index(short)
 
 
+def _shader_rows(m, shaders, index):
+    mt = []
+    for s in m["shaders"]:
+        if s not in index:
+            index[s] = len(shaders)
+            shaders.append(s)
+        mt.append(index[s])
+    return np.array(mt, np.int64)
+
+
 def collect(b, mp, shaders):
-    """-> (protos {(model name, scale): dict(mesh, mt (shader index per triangle), label)}, places [(key, position, (yaw, pitch, roll))]).
-    The props' shaders are appended to `shaders` (index into it per triangle)."""
+    """-> (protos {(model name, scale): dict(mesh, mt (shader index per triangle), label)}, places [(key, position, (yaw, pitch, roll))], gates [h2_gate.split()]).
+    The props' shaders are appended to `shaders` (index into it per triangle). A gate (h2_gate.GATES, #569) becomes one model per moving part, keyed
+    ("<model>#<node>", 1.0), each placed where the closed gate puts it."""
     import h2_objects as h2o
     import h2_level_cut as h2lc
+    import h2_gate
+    short = b.name.split(BS)[-1]
     index = {s: i for i, s in reversed(list(enumerate(shaders)))}
-    meshes, protos, places = {}, {}, []
+    meshes, protos, places, gates = {}, {}, [], []
     for pl in h2o.placements(mp):
+        gate = h2_gate.split(mp, pl, short)
+        if gate is not None:
+            for p in gate["parts"]:
+                m, _rep = h2lc.cut_prop(p["mesh"])
+                protos[(p["key"], 1.0)] = dict(mesh=m, mt=_shader_rows(m, shaders, index), label=p["key"].split(BS)[-1], spin=None)
+                places.append(((p["key"], 1.0), np.asarray(p["rest"], np.float64), tuple(float(a) for a in pl["angles"])))
+            gates.append(gate)
+            continue
         name = h2o.model_name(mp, pl["tag"])
         if not name or name.startswith("objects" + BS + "weapons" + BS):
             continue
@@ -63,15 +86,9 @@ def collect(b, mp, shaders):
             continue
         key = (name, round(float(pl["scale"]), 4))
         if key not in protos:
-            mt = []
-            for s in m["shaders"]:
-                if s not in index:
-                    index[s] = len(shaders)
-                    shaders.append(s)
-                mt.append(index[s])
-            protos[key] = dict(mesh=m, mt=np.array(mt, np.int64), label=name.split(BS)[-1], spin=spin(mp, pl["tag"]) if pl["kind"] == "machine" else None)
+            protos[key] = dict(mesh=m, mt=_shader_rows(m, shaders, index), label=name.split(BS)[-1], spin=spin(mp, pl["tag"]) if pl["kind"] == "machine" else None)
         places.append((key, np.asarray(pl["position"], np.float64), tuple(float(a) for a in pl["angles"])))
-    return protos, places
+    return protos, places, gates
 
 
 def spin(mp, tag):
@@ -169,8 +186,9 @@ def model_blob(proto, scale, mtable, none):
     return blob, report
 
 
-def build(short, protos, places, mtable, none):
-    """-> (archive: 'DCMP' of the prop models, pl: 'DCPL' rows, spins: 'DCSP' table, report)"""
+def build(short, protos, places, mtable, none, gates=()):
+    """-> (archive: 'DCMP' of the prop models, pl: 'DCPL' rows, spins: 'DCSP' table, report, gate: the 'DCGT' table of the arena's gate or b"" (h2_gate.table))"""
+    import h2_gate
     import h2_weapon_model as wm
     first = MODEL_TAG_BASE + 256 * arena_number(short)
     archive = b"DCMP" + struct.pack("<I", 0)
@@ -192,7 +210,14 @@ def build(short, protos, places, mtable, none):
     report = dict(models=len(models), placements=len(rows), model_bytes=sum(r["bytes"] for r in models.values()),
                   vertices=sum(r["vertices"] for r in models.values()), per_model=models,
                   spin={p["label"]: dict(axis="xyz"[p["spin"][0]], direction=p["spin"][1], ticks_per_turn=p["spin"][2]) for _t, p in turning})
-    return archive, pl, spins, report
+    if len(gates) > 1:
+        raise ValueError(f"{short}: {len(gates)} gates, the engine moves one")
+    gate = b""
+    for g in gates:
+        g = dict(g, parts=[p for p in g["parts"] if (p["key"], 1.0) in tags])   # a part cut to nothing has no model and no row
+        gate = h2_gate.table(g, [tags[(p["key"], 1.0)] for p in g["parts"]])
+        report["gate"] = h2_gate.report(g)
+    return archive, pl, spins, report, gate
 
 
 def merge(models_pak: bytes, archive: bytes) -> bytes:

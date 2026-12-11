@@ -11792,6 +11792,10 @@
    "tr": "Pegou um fuzil de batalha"
   },
   {
+   "text": "Hold %s to open the gate",
+   "tr": "Segure %s para abrir o portão"
+  },
+  {
    "text": "Picked up %d rounds for battle rifle",
    "tr": "Pegou %d balas para fuzil de batalha"
   },

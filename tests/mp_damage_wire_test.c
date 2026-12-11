@@ -148,8 +148,22 @@ static void session_guards(void) {
         CHECK(!memcmp(&guest,&before,sizeof guest));
     }
 }
+/* #569 ITEMS v10: Zanzibar's 65 spots (the camouflage is spot 64) and the gate's bit 72 cross the wire; a v9 20 B frame is refused. */
+static void items_zanzibar(void) {
+    uint32_t sent[MP_ITEM_SYNC_WORDS]={0},got[MP_ITEM_SYNC_WORDS]={0},newest=0;
+    for(unsigned s=0;s<65;s+=2) sent[s>>5]|=UINT32_C(1)<<(s&31u);
+    sent[MP_ITEM_SYNC_GATE_BIT>>5]|=UINT32_C(1)<<(MP_ITEM_SYNC_GATE_BIT&31u);
+    uint8_t data[MP_ITEM_SYNC_BYTES];
+    CHECK(MP_ITEM_SYNC_BYTES==24);
+    mp_item_sync_put(data,7,9,100,sent);
+    CHECK(!mp_item_sync_take(got,&newest,7,9,data,20));   /* the v9 length */
+    CHECK(mp_item_sync_take(got,&newest,7,9,data,sizeof data) && newest==100);
+    for(unsigned s=0;s<65;s++) CHECK(mp_item_sync_bit(got,s)==!(s&1u));
+    CHECK(mp_item_sync_bit(got,64) && mp_item_sync_bit(got,MP_ITEM_SYNC_GATE_BIT) && !mp_item_sync_bit(got,71) && !mp_item_sync_bit(got,96));
+    CHECK(!mp_item_sync_take(got,&newest,7,8,data,sizeof data));   /* another session */
+}
 int main(void) {
-    loss_and_order();atomic_validation();saturation_and_wrap();session_guards();
+    loss_and_order();atomic_validation();saturation_and_wrap();session_guards();items_zanzibar();
     printf("PASS damage wire: ordered application, loss/retry, atomic rejection, wrap, bounded queue, cadence, roles and legacy; %zu B channel, %u B payload\n",sizeof(mp_damage_channel_t),MP_DAMAGE_BYTES);
     return 0;
 }

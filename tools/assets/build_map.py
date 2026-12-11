@@ -88,7 +88,7 @@ DIALOGUE_CATEGORIES = {}
 AIVOX_RATE_MAPS = {"a30": 8000, "b30": 8000, "b40": 8000, "c10": 8000, "c40": 8000, "d20": 8000}
 # build(): the steps run again when sfx_areas.py asks for an sfx quality re-encode (exit 2): the conversion at the planned class rates and what packs its clips.
 SFX_REENCODE_PASSES = 3   # F-BUILD-SFX-PASSES: the first sfx run + up to two re-encodes (c40 needed two, 11-07)
-SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience", "h2-weapon-audio", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
+SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience", "h2-weapon-audio", "h2-gate-audio", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
 
 
 # sfx/*.bin that stay on the PC (docs/plans/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop (and scripted loop) is copied into sfx_play.bin by sfx_areas.py
@@ -296,6 +296,8 @@ def steps(name):
             if mp_h2_weapons.enabled():   # #530: the Halo 2 gun's sounds (mp_h2_sounds.py): play blocks next to the ambience's, read by "sfx"; nothing while weapon.h WPN_H2_ON is 0
                 order.insert(order.index("sfx"), "h2-weapon-audio")
                 table["h2-weapon-audio"] = [T + "mp_h2_sounds.py", "--map", name]
+            order.insert(order.index("sfx"), "h2-gate-audio")   # #569: Zanzibar's gate open sound (h2_gate.py): a play block read by "sfx"; nothing on a host without a gate arena
+            table["h2-gate-audio"] = [T + "h2_gate.py", "--map", name]
         table = {k: table[k] for k in order}
     return table
 
@@ -319,7 +321,7 @@ PHASE = {
     "object-lights": "P1", "dynamic-lights": "P1", "planar-fog": "P1",
     "audio": "P2a", "stitch-music": "P2a", "dialogue": "P2a", "subtitles": "P2a", "discography-arena": "P2a", "weapon-audio": "P2a", "ambient": "P2a", "footsteps": "P2a", "matfx": "P2a", "vehfx": "P2a", "vehicle-audio": "P2a",
     "campaign": "P2b", "vehicle-paths": "P2b", "campaign-runtime": "P2b", "cinematics": "P2b",
-    "aivox": "P2c", "outpost-voices": "P2c", "h2-ambience": "P2c", "h2-weapon-audio": "P2c", "sfx": "P2c", "sfx-use": "P2c", "credits-audio": "P2c", "credits-art": "P2c",
+    "aivox": "P2c", "outpost-voices": "P2c", "h2-ambience": "P2c", "h2-weapon-audio": "P2c", "h2-gate-audio": "P2c", "sfx": "P2c", "sfx-use": "P2c", "credits-audio": "P2c", "credits-art": "P2c",
     "impostors": "P3", "cutscene-cards": "P3", "ff-terminal": "P3", "skull-model": "P3",
     "chunk-vis": "P4",
 }
@@ -758,6 +760,11 @@ def stage_mp_hosted(host, dst):
             spins = B / "h2" / name / f"{name}.objects.spin"   # the machines that turn on the spot (h2_props.spin; level.c prop_spin_load reads spin_<name>.bin)
             if spins.exists():
                 (Path(dst) / f"spin_{name}.bin").write_bytes(spins.read_bytes())
+            gate, staged_gate = B / "h2" / name / f"{name}.objects.gate", Path(dst) / f"gate_{name}.bin"   # #569: the gate's moving parts (h2_gate.py; level.c mp_gate_load reads gate_<name>.bin)
+            if gate.exists():
+                staged_gate.write_bytes(gate.read_bytes())
+            else:
+                staged_gate.unlink(missing_ok=True)
         else:
             pl.write_bytes(b"DCPL" + struct.pack("<I", 0))
         done.append(name)

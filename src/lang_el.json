@@ -20219,6 +20219,10 @@
    "tr": "Πήρες battle rifle"
   },
   {
+   "text": "Hold %s to open the gate",
+   "tr": "Κράτα %s για να ανοίξει η πύλη"
+  },
+  {
    "text": "Picked up %d rounds for battle rifle",
    "tr": "Πήρες %d φυσίγγια για battle rifle"
   },

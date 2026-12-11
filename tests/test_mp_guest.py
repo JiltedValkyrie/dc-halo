@@ -44,7 +44,8 @@ def function(source, signature):
 #   level.c 7f1438a1: #504 MP AA off gates (campaign token only, level.o byte-identical); before it 3302d37a.
 #   level.c ed8b66f4: #506 rod port hooks (3 sites) + #505 no heartbeat in a cutscene (rumble_tick), campaign tokens, level.o campaign net small (Parity measured); before it 7f1438a1.
 #   level.c, gameplay.c, gameplay.h 5e6bcae7: Halo 2 arms and Chief on campaign maps, gallery rows, body-recharge macro (campaign gameplay.o and weapon.o byte-identical); before it bd2a4e9b / 071014d3.
-BASELINES = {"src/level.c": "5e6bcae7", "src/gameplay.c": "5e6bcae7", "src/gameplay.h": "5e6bcae7"}
+#   level.c 99b09431: #551 lang_level_open takes LANG_MODE_MULTIPLAYER behind mp_mode (token only, mp_mode is 0 in the campaign); before it 0fe2c085: #553 Y while dual wielding drops the left gun (dual state tokens; the campaign never holds two guns, behaviour unchanged); before it 5e6bcae7.
+BASELINES = {"src/level.c": "99b09431", "src/gameplay.c": "5e6bcae7", "src/gameplay.h": "5e6bcae7"}
 
 
 def campaign_tokens(cc, text, file):

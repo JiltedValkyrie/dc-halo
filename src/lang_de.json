@@ -6263,6 +6263,10 @@
 "tr": "Battle Rifle aufgenommen"
 },
 {
+"text": "Hold %s to open the gate",
+"tr": "%s halten, um das Tor zu öffnen"
+},
+{
 "text": "Picked up %d rounds for battle rifle",
 "tr": "%d Schuss für Battle Rifle aufgenommen"
 },

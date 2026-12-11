@@ -20222,6 +20222,10 @@
    "tr": "Raccolto: Battle Rifle"
   },
   {
+   "text": "Hold %s to open the gate",
+   "tr": "Tieni premuto %s per aprire il cancello"
+  },
+  {
    "text": "Picked up %d rounds for battle rifle",
    "tr": "Raccolto: %d munizioni per Battle Rifle"
   },

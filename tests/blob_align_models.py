@@ -456,7 +456,34 @@ def check_customanim(ctx):
                   note="byte reads")]
 
 
+def check_spin(ctx):
+    """spin_<arena>.bin 'DCSP' | count u32 | count x 8 B {model tag u32, axis u8, direction s8, ticks per turn u16} (level.c prop_spin_load: read_at into stack, memcpy)."""
+    d = ctx.data
+    if d[:4] != b"DCSP" or len(d) < 8:
+        return [Table(f"{ctx.rel}: not DCSP", 0, 1, "src/level.c prop_spin_load")]
+    n = u32(d, 4)
+    return [Table(f"{ctx.rel}: head (magic, count)", 0, 1, "src/level.c prop_spin_load read_at(f, 0, head, 8): fread into uint32_t head[2]", note="copied"),
+            Table(f"{ctx.rel}: spin rows x{n} (8 B)", 8, 1, "src/level.c prop_spin_load read_at(f, 8 + 8 * k, row, 8), memcpy tag / period", count=n, stride=8,
+                  note="byte / memcpy reads")]
+
+
+def check_gate(ctx):
+    """gate_<arena>.bin 'DCGT' (src/mp_gate.h) | 96 B head | parts x 32 B | parts x frames x 28 B (level.c mp_gate_load: head and part rows read_at into
+    byte arrays and memcpy; the frames read_at into a malloc block, so their file offset is not the read offset)."""
+    d = ctx.data
+    if d[:4] != b"DCGT" or len(d) < 96:
+        return [Table(f"{ctx.rel}: not DCGT", 0, 1, "src/level.c mp_gate_load")]
+    parts, frames = u32(d, 8), u32(d, 12)
+    return [Table(f"{ctx.rel}: head 96 B", 0, 1, "src/level.c mp_gate_load read_at(head), memcpy", note="memcpy"),
+            Table(f"{ctx.rel}: part rows x{parts} (32 B)", 96, 1, "src/level.c mp_gate_load read_at(row), memcpy tag / flags / box", count=parts, stride=32,
+                  note="memcpy"),
+            Table(f"{ctx.rel}: frames x{parts * frames} (28 B, read into a malloc block)", 0, 4, "src/level.c mp_gate_load mp_gate.frame = malloc, typed float q / t",
+                  count=parts * frames, stride=28, note="block offset: the read lands at the block's start")]
+
+
 CHECKS = [
+    (r"(^|/)spin_[a-z0-9_]+\.bin$", check_spin),
+    (r"(^|/)gate_[a-z0-9_]+\.bin$", check_gate),
     (r"(^|/)models(_[abfx])?\.pak$", check_models_pak),
     (r"(^|/)tagindex\.bin$", check_tagindex),
     (r"(^|/)hud_sprites\.pak$", check_hud_sprites),

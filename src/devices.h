@@ -180,6 +180,12 @@ int device_control_frontfacing(const device_control_t *c, const float aim[3]);
 /* players.c player_examine_nearby_device for every bound control: the player's bounding sphere (body_centre, body_radius) overlaps the control's, the aiming
  * segment (camera, aim, unit length) meets the control's bounding sphere, it is front facing and its position can change. Returns the nearest control index or -1. */
 int device_control_examine(const devices_t *d, const device_controls_t *t, const float body_centre[3], float body_radius, const float camera[3], const float aim[3]);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* #569 MULTIPLAYER: box (a plain devices_add box) at a new place and rotation, its world bounds again; the aim segment camera .. camera + aim against a sphere
+ * (fast_vector_intersects_sphere, as device_control_examine tests a control). */
+void devices_box_place(devices_t *d, unsigned box, const float pos[3], const float rotation[9]);
+int devices_aim_meets_sphere(const float camera[3], const float aim[3], const float centre[3], float radius);
+#endif
 /* device_controls.c control_toggle on the control's position group (toggle / on / off / call value), device_group_set_desired_value; returns 1 when the group changed
  * (OpenCE then plays the on or off effect: the control tags of the maps name none that the port plays, F3), 0 when it was denied. */
 int device_control_toggle(devices_t *d, const device_control_t *c);

@@ -649,6 +649,18 @@ static int vector_intersects_sphere(const float point[3], const float vector[3],
     if (nab < 0.0f) return 1;
     return nab * nab < disc;
 }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* #569 MULTIPLAYER (Zanzibar's gate, level.c mp_gate_*): a plain box moved with the part it stands for, and the control aim test for a keypad that is not a scenario control. */
+void devices_box_place(devices_t *d, unsigned box, const float pos[3], const float rotation[9]) {
+    if (box >= d->count) return;
+    device_box_t *b = &d->boxes[box];
+    memcpy(b->pos, pos, 12); memcpy(b->rotation, rotation, 36);
+    box_bounds(b, NULL);
+}
+int devices_aim_meets_sphere(const float camera[3], const float aim[3], const float centre[3], float radius) {
+    return vector_intersects_sphere(camera, aim, centre, radius);
+}
+#endif
 
 int device_control_examine(const devices_t *d, const device_controls_t *t, const float body_centre[3], float body_radius, const float camera[3], const float aim[3]) {
     int best = -1;

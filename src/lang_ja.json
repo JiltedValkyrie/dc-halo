@@ -20219,6 +20219,10 @@
    "tr": "バトルライフルを拾った"
   },
   {
+   "text": "Hold %s to open the gate",
+   "tr": "%sを長押しでゲートを開く"
+  },
+  {
    "text": "Picked up %d rounds for battle rifle",
    "tr": "バトルライフル用 %d発を拾った"
   },

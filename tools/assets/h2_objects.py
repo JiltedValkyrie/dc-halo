@@ -6,6 +6,8 @@ carries only the level; the palms, bushes, concrete chunks, crates, and Zanzibar
 
   scnr +0x50 scenery (0x5C) with palette +0x58 (0x28), +0xA8 machines (0x48) with palette +0xB0, +0x328 crates (0x4C) with palette +0x330 (the palette element's tagref is
        at +4 of its 0x28 bytes)                                                                                                                   CONFIRMED (names resolve, positions lie in the play space)
+  scnr +0xB8 controls with palette +0xC0: element 0x44 LIKELY (the object part 0x34, device groups and flags +0x34..+0x3B, control flags; only Zanzibar places one, so the
+       stride is unchecked); position, rotation and palette as above CONFIRMED (Zanzibar's house_gate_control lands on the gate house wall)
   placement: s16 palette index +0, flags u32 +4, position f32 x3 +8, rotation f32 x3 +0x14 (yaw, pitch, roll in radians), scale f32 +0x20 (0 = 1)  LIKELY (Assembly order; data agrees)
   object tag (scen, bloc, mach, crea ...): the model tagref ('hlmt') at +0x34 (group word) / +0x38 (datum); hlmt +0 = the render model ('mode'), +8 = the collision model   CONFIRMED
   orientation: OpenCE's matrix4x3_rotation_from_angles (src/euler_ce.h) for the Halo 1 object; assumed the same engine routine for Halo 2 (HYPOTHESIS, objects rest on the floor
@@ -24,7 +26,7 @@ import h2map  # noqa: E402
 import h2_collision as h2c  # noqa: E402
 
 BS = chr(92)
-KINDS = (("scenery", 0x50, 0x5C, 0x58), ("machine", 0xA8, 0x48, 0xB0), ("crate", 0x328, 0x4C, 0x330))
+KINDS = (("scenery", 0x50, 0x5C, 0x58), ("machine", 0xA8, 0x48, 0xB0), ("crate", 0x328, 0x4C, 0x330), ("control", 0xB8, 0x44, 0xC0))
 OBJECT_GROUPS = ("scen", "bloc", "mach", "crea", "ctrl", "lifi")
 DEFAULT_LOD = 3
 
@@ -38,7 +40,7 @@ def euler_rotation(yaw: float, pitch: float, roll: float) -> np.ndarray:
 
 
 def placements(mp) -> list:
-    """Every placed scenery, machine and crate: dict(kind, index, tag (the object tag's name), position, R, angles (yaw, pitch, roll as stored), scale, flags)."""
+    """Every placed scenery, machine, crate and control: dict(kind, index, tag (the object tag's name), position, R, angles (yaw, pitch, roll as stored), scale, flags)."""
     so = mp.off(next(t for t in mp.tags if t[0] == "scnr")[2])
     out = []
     for kind, rel, es, prel in KINDS:
@@ -134,8 +136,8 @@ def node_offsets(mp, name: str):
 
 
 def model_mesh(mp, name: str, lod: int = DEFAULT_LOD) -> dict:
-    """The static mesh of a render model: positions (n, 3), uv (n, 2), normals (n, 3) or None, tris (m, 3), material per triangle as a SHADER NAME. Permutation 0 of each
-    region, its section at `lod` (the nearest listed one when that is missing)."""
+    """The static mesh of a render model: positions (n, 3), uv (n, 2), normals (n, 3) or None, tris (m, 3), material per triangle as a SHADER NAME, bones (n,) each vertex's
+    first (heaviest) node. Permutation 0 of each region, its section at `lod` (the nearest listed one when that is missing)."""
     r = mp.render_model(name)
     chosen = []
     for region in r["regions"]:
@@ -146,17 +148,20 @@ def model_mesh(mp, name: str, lod: int = DEFAULT_LOD) -> dict:
         idx = next((secs[k] for k in order if 0 <= k < len(secs) and 0 <= secs[k] < len(r["sections"])), -1)
         if idx >= 0 and idx not in chosen:
             chosen.append(idx)
-    pos, uv, nrm, tris, mats, base = [], [], [], [], [], 0
+    pos, uv, nrm, tris, mats, bones, base = [], [], [], [], [], [], 0
     for idx in chosen:
         s = r["sections"][idx]
         pos.append(s["positions"])
+        b = np.asarray(s["bones"], np.int64)
+        bones.append(b[:, 0] if b.ndim == 2 else b)
         uv.append(s["uvs"])
         nrm.append(s["normals"] if s["normals"] is not None else np.zeros((len(s["positions"]), 3)))
         tris.append(s["triangles"] + base)
         mats += [r["materials"][m] if 0 <= m < len(r["materials"]) else "" for m in s["materials"]]
         base += len(s["positions"])
     if not pos:
-        return dict(positions=np.zeros((0, 3)), uv=np.zeros((0, 2)), normals=None, tris=np.zeros((0, 3), np.int64), shaders=[], nodes=len(r["nodes"]))
+        return dict(positions=np.zeros((0, 3)), uv=np.zeros((0, 2)), normals=None, tris=np.zeros((0, 3), np.int64), shaders=[], nodes=len(r["nodes"]),
+                    bones=np.zeros(0, np.int64))
     nrm = np.concatenate(nrm)
     return dict(positions=np.concatenate(pos), uv=np.concatenate(uv), normals=nrm if np.linalg.norm(nrm, axis=1).min() > 0.5 else None,
-                tris=np.concatenate(tris), shaders=mats, nodes=len(r["nodes"]))
+                tris=np.concatenate(tris), shaders=mats, nodes=len(r["nodes"]), bones=np.concatenate(bones))

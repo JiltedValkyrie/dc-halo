@@ -1593,6 +1593,7 @@
     {"text": "Hit. I'm down.", "files": ["src/firefight_bots.h"], "blob": "F"},
     {"text": "Hitting them now.", "files": ["src/firefight_bots.h"], "blob": "F"},
     {"text": "Hold ", "files": ["src/hud_game.c"], "blob": "H"},
+    {"text": "Hold %s to open the gate", "files": ["src/mp_gate.h"], "blob": "P", "fmt": true},
     {"text": "Hold BACK for score", "files": ["src/mp_hud.h"], "blob": "P"},
     {"text": "Hold on to something!", "files": ["src/firefight_bots.h"], "blob": "F"},
     {"text": "Hold on! Hold on!", "files": ["src/firefight_bots.h"], "blob": "F"},

@@ -564,7 +564,7 @@ CHECKS = [
     (r"(^|/)music\.dat$", dcm),
     (r"(^|/)subtitles_[^/]+\.bin$", subtitles),
     (r"(^|/)lang_[^/]+\.bin$", lang),
-    (r"(^|/)(fonts|dossier_fonts[^/]*|hud_fonts_[^/]+|subtitle_font_[^/]+)\.pak$", font),
+    (r"(^|/)(fonts|dossier_fonts[^/]*|hud_fonts_[^/]+|subtitle_font_[^/]+|ja_[a-z]+)\.pak$", font),   # ja_<group>.pak: the Japanese pause page groups (lang.c lang_pause_pak), DCFT read by menu_hud_dossier_open
     (r"(^|/)gallery\.pak$", gallery_pak),
     (r"(^|/)gallery_h2sky\.bin$", gallery_h2sky),
     (r"(^|/)gallery_shadow_proxy\.pak$", gallery_shadow_proxy),

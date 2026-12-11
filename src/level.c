@@ -5225,7 +5225,13 @@ static void subtitles_level_open(void) {
     subs_state = subtitles_open(map_file(rel), lang == LANG_RU ? "/cd/subtitle_font_ru.pak" : lang == LANG_JA ? ja_font : lang == LANG_EL ? "/cd/subtitle_font_el.pak" : "/cd/subtitle_font_latin.pak", lang, SUBS_RAM_FLOOR, lazy_reserve) ? 2 : 1;
 }
 
+#if DCE_MULTIPLAYER
+static void mp_gate_unload(void);
+#endif
 static void unload_assets(void) {
+#if DCE_MULTIPLAYER
+    mp_gate_unload();   /* #569: its frames leave the heap with the map */
+#endif
     subtitles_close();   /* the callers drained the PVR: the font row's VRAM goes with the textures */
     ja_glyphs_close();   /* F-LANG-JA: the pool's VRAM and the glyph file */
     subs_state = 0;
@@ -12451,6 +12457,167 @@ static void prop_spin_frame(void) {
         }
     }
 }
+
+/* #569: Zanzibar's house gate (src/mp_gate.h: the table, the OpenCE rules, the departures). The parts are the arena's prop rows, posed here from the table;
+ * each solid part also has a plain box in the devices table (device MP_GATE_ID: a match places no scenario device), moved with it and gone at position 1.0.
+ * Every machine runs its own gate; the host decides when it opens (mp_gate_use), a guest hears it in ITEMS (mp_gate_heard). */
+#include "mp_gate.h"
+#define MP_GATE_ID (DEVICE_NAMES - 1u)
+#define MP_GATE_SOUND_MIN 1.0f    /* wu, the open sound's full volume and silent distances: UNVERIFIED (the snd! class is not read) */
+#define MP_GATE_SOUND_MAX 15.0f
+typedef struct { float q[4], t[3]; } mp_gate_frame_t;   /* the file's 28 B row */
+static struct {
+    mp_gate_frame_t *frame;   /* parts x frames, part major: this load's (malloc) */
+    float pos[3], g[9], centre[3], key_centre[3], key_fwd[3], key_radius, rate, accel, position, velocity, posed;   /* velocity: position a tick */
+    uint32_t sound, tick;
+    int16_t placement[MP_GATE_PARTS_MAX], box[MP_GATE_PARTS_MAX];
+    uint8_t on, parts, frames, open, heard, offer, key_flags, pad;
+} mp_gate;
+static uint8_t *mp_gate_blocked;            /* the bots' links the closed gate cuts (mp_gate_nav), a bit per link */
+static const void *mp_gate_blocked_for;     /* ... of this graph's links */
+static void device_sound(const float pos[3], uint32_t sound, int volume, float min_dist, float max_dist);
+static void mp_gate_draw(void);
+
+static void mp_gate_unload(void) {
+    if (mp_gate.on && !DEVICES_RESIDENT) { devices.count = 0; devices.dev[MP_GATE_ID].absent = 0; }   /* the next load (a FIREFIGHT run too) starts with no box */
+    free(mp_gate.frame);
+    free(mp_gate_blocked);
+    mp_gate_blocked = NULL; mp_gate_blocked_for = NULL;
+    memset(&mp_gate, 0, sizeof(mp_gate));
+}
+
+static void mp_gate_load(const char *name) {
+    mp_gate_unload();
+    if (!mp_mode || !h2_pak_file || DEVICES_RESIDENT) return;
+    char path[128];
+    snprintf(path, sizeof(path), "%s/gate_%s.bin", map_root(), name);
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    uint8_t head[MP_GATE_HEAD_BYTES];
+    uint32_t word[6];
+    float v[16];
+    const char *why = NULL;
+    if (!read_at(f, 0, head, sizeof(head))) why = "short file";
+    else {
+        memcpy(word, head, sizeof(word)); memcpy(v, head + 24, sizeof(v));   /* magic, version, parts, frames, rate, sound; then the 16 floats from +24 */
+        if (memcmp(head, "DCGT", 4) || word[1] != 1u) why = "not a version 1 gate table";
+        else if (!word[2] || word[2] > MP_GATE_PARTS_MAX || word[3] < 2u || word[3] > MP_GATE_FRAMES_MAX) why = "part or frame count out of range";
+        else if (devices.dev[MP_GATE_ID].valid) why = "its device id is taken";
+        else for (unsigned b = 0; b < devices.count; b++) if (devices.boxes[b].id == MP_GATE_ID) { why = "its device id is taken"; break; }
+    }
+    if (!why) {
+        mp_gate.parts = (uint8_t)word[2]; mp_gate.frames = (uint8_t)word[3];
+        memcpy(&mp_gate.rate, head + 16, 4); mp_gate.sound = word[5];
+        memcpy(mp_gate.pos, v, 12); memcpy(mp_gate.centre, v + 6, 12); memcpy(mp_gate.key_centre, v + 9, 12); memcpy(mp_gate.key_fwd, v + 12, 12);
+        mp_gate.key_radius = v[15];
+        memcpy(word, head + 88, 4); mp_gate.key_flags = (uint8_t)(word[0] & (MP_GATE_KEY_BOTH_SIDES | MP_GATE_KEY_NOT_USABLE));
+        memcpy(&mp_gate.accel, head + 92, 4);
+        if (!(mp_gate.accel > 0.0f)) mp_gate.accel = mp_gate.rate / GP_STEP;   /* none in the table: full speed in one tick */
+        euler_ce_rotation(v[3], v[4], v[5], 0.0f, mp_gate.g);
+        const size_t bytes = (size_t)mp_gate.parts * mp_gate.frames * sizeof(mp_gate_frame_t);
+        mp_gate.frame = malloc(bytes);
+        if (!mp_gate.frame || !read_at(f, MP_GATE_HEAD_BYTES + MP_GATE_PART_BYTES * mp_gate.parts, mp_gate.frame, bytes)) why = "frames not read";
+    }
+    unsigned solid = 0, placed = 0;
+    for (unsigned k = 0; !why && k < mp_gate.parts; k++) {
+        uint8_t row[MP_GATE_PART_BYTES];
+        float box[6];
+        uint32_t tag, flags;
+        mp_gate.placement[k] = mp_gate.box[k] = -1;
+        if (!read_at(f, MP_GATE_HEAD_BYTES + MP_GATE_PART_BYTES * k, row, sizeof(row))) { why = "part rows not read"; break; }
+        memcpy(&tag, row, 4); memcpy(&flags, row + 4, 4); memcpy(box, row + 8, sizeof(box));
+        for (uint32_t i = 0; i < placement_count; i++)
+            if (models[placements[i].model].tag == tag) { mp_gate.placement[k] = (int16_t)i; placed++; break; }
+        if (mp_gate.placement[k] < 0 || !(flags & MP_GATE_PART_SOLID)) continue;
+        const placement_t *p = &placements[mp_gate.placement[k]];   /* at rest: the bake placed it at frame 0 */
+        if (!devices_add(&devices, MP_GATE_ID, p->pos, p->r, box, box + 3)) { mp_gate.box[k] = (int16_t)(devices.count - 1u); solid++; }
+    }
+    fclose(f);
+    if (why) {
+        printf("GATE %s: refused (%s): the gate stands closed and passable\n", name, why);   /* once per load */
+        mp_gate_unload();
+        return;
+    }
+    devices.dev[MP_GATE_ID].position = 0.0f; devices.dev[MP_GATE_ID].absent = 0;   /* a plain box blocks below position .9 (devices.c trace_boxes): the gate's never moves */
+    mp_gate.on = 1; mp_gate.tick = gameplay.tick;
+    printf("GATE %s: %u parts (%u drawn, %u solid boxes), %u frames, opens in %.1f s, keypad at (%.2f %.2f %.2f) radius %.2f, %u B\n", name, mp_gate.parts, placed, solid,   /* once per load */
+           mp_gate.frames, (double)(mp_gate.rate > 0.0f ? 1.0f / mp_gate.rate : 0.0f), (double)mp_gate.key_centre[0], (double)mp_gate.key_centre[1], (double)mp_gate.key_centre[2],
+           (double)mp_gate.key_radius, (unsigned)((size_t)mp_gate.parts * mp_gate.frames * sizeof(mp_gate_frame_t)));
+}
+
+/* math/real_math.c:3051-3141 accelerate_to_position for a range 0..1 that does not loop: acc a tick squared, maxv a tick (devices.c:499-507 passes the
+ * acceleration first, then the velocity). 1 when the position reached the target. */
+static int mp_gate_accelerate(float *position, float *velocity, float target, float acc, float maxv) {
+    const float delta = target - *position;
+    if (shz_fabsf(delta - *velocity) <= shz_fminf(acc, maxv)) { *velocity = 0.0f; *position = shz_clampf(target, 0.0f, 1.0f); return 1; }
+    const float braking = 2.0f * acc * shz_fabsf(delta);
+    float speed = braking >= maxv * maxv ? maxv : shz_sqrtf(braking);
+    if (delta < 0.0f) speed = -speed;
+    const float step = shz_clampf(speed - *velocity, -acc, acc);
+    *velocity += step;
+    *position = shz_clampf(step * 0.5f + *velocity + *position, 0.0f, 1.0f);
+    return 0;
+}
+
+/* Once a frame on every machine: the position moves toward open at the machine's acceleration and rate (game ticks), and the parts and their boxes follow it. */
+static void mp_gate_frame(void) {
+    if (!mp_gate.on) return;
+    const uint32_t ticks = gameplay.tick - mp_gate.tick;
+    mp_gate.tick = gameplay.tick;
+    for (uint32_t t = 0; mp_gate.open && mp_gate.position < 1.0f && t < ticks && t < 30u; t++)   /* devices.c:470-507: once a tick, toward 1.0 */
+        (void)mp_gate_accelerate(&mp_gate.position, &mp_gate.velocity, 1.0f, mp_gate.accel * GP_STEP * GP_STEP, mp_gate.rate * GP_STEP);
+    if (mp_gate.position == mp_gate.posed) return;
+    mp_gate.posed = mp_gate.position;
+    const float at = mp_gate.position * (float)(mp_gate.frames - 1u);
+    const unsigned f0 = at >= (float)(mp_gate.frames - 2u) ? mp_gate.frames - 2u : (unsigned)at;
+    const float u = shz_fminf(at - (float)f0, 1.0f);
+    for (unsigned k = 0; k < mp_gate.parts; k++) {
+        const mp_gate_frame_t *a = &mp_gate.frame[k * mp_gate.frames + f0], *b = a + 1;
+        shz_mat4x4_t m;
+        shz_mat4x4_set_rotation_quat(&m, shz_quat_nlerp(shz_quat_init(a->q[3], a->q[0], a->q[1], a->q[2]), shz_quat_init(b->q[3], b->q[0], b->q[1], b->q[2]), u));
+        const shz_vec3_t t = shz_vec3_init(shz_lerpf(a->t[0], b->t[0], u), shz_lerpf(a->t[1], b->t[1], u), shz_lerpf(a->t[2], b->t[2], u));
+        float pos[3], rot[9];
+        for (int i = 0; i < 3; i++) {   /* r = G R, pos = gate + G t; r[3 row + column], R's column j is elem2D[j] */
+            const shz_vec3_t gi = shz_vec3_init(mp_gate.g[3 * i], mp_gate.g[3 * i + 1], mp_gate.g[3 * i + 2]);
+            for (int j = 0; j < 3; j++) rot[3 * i + j] = shz_vec3_dot(gi, shz_vec3_init(m.elem2D[j][0], m.elem2D[j][1], m.elem2D[j][2]));
+            pos[i] = mp_gate.pos[i] + shz_vec3_dot(gi, t);
+        }
+        if (mp_gate.placement[k] >= 0 && (uint32_t)mp_gate.placement[k] < placement_count) {
+            placement_t *p = &placements[mp_gate.placement[k]];
+            memcpy(p->pos, pos, sizeof(pos)); memcpy(p->r, rot, sizeof(rot));
+        }
+        if (mp_gate.box[k] >= 0) devices_box_place(&devices, (unsigned)mp_gate.box[k], pos, rot);
+    }
+    devices.dev[MP_GATE_ID].absent = mp_gate.position >= 1.0f;   /* objects.c:3288-3296: fully open, no obstacle */
+}
+
+static void mp_gate_start(void) {
+    mp_gate.open = 1;
+    device_sound(mp_gate.centre, mp_gate.sound, 200, MP_GATE_SOUND_MIN, MP_GATE_SOUND_MAX);
+}
+/* Host (or a match with no guest): a player used the keypad. The gate's group changes only once: a second use does nothing. */
+static void mp_gate_use(int player) {
+    if (!mp_gate.on || mp_gate.open) return;
+    mp_gate_start();
+    printf("GATE: opened by player %d at tick %lu\n", player, (unsigned long)gameplay.tick);   /* once per load: it opens once */
+}
+/* Guest: the gate bit of the host's ITEMS. Open in this guest's first ITEMS: the gate was open before it heard, so it stands open, silent. */
+static void mp_gate_heard(int open) {
+    const int first = !mp_gate.heard;
+    mp_gate.heard = 1;
+    if (!mp_gate.on || !open || mp_gate.open) return;
+    if (first) { mp_gate.open = 1; mp_gate.position = 1.0f; }
+    else mp_gate_start();
+    printf("GATE: the host opened it%s\n", first ? " before this guest's first ITEMS" : "");   /* once per load */
+}
+/* The keypad's control test (devices.c device_control_examine for one control): the body's sphere meets the keypad's, the aim line meets it, from the front. */
+static int mp_gate_reaches(const float body[3], const float camera[3], const float aim[3]) {
+    if (!mp_gate.on || mp_gate.open || (mp_gate.key_flags & MP_GATE_KEY_NOT_USABLE)) return 0;   /* devices.c:895-927 device_can_change_position */
+    const float reach = mp_gate.key_radius + DEVICE_BIPED_RADIUS;
+    if (!(shz_vec3_distance_sqr(shz_vec3_init(body[0], body[1], body[2]), shz_vec3_init(mp_gate.key_centre[0], mp_gate.key_centre[1], mp_gate.key_centre[2])) <= reach * reach)) return 0;
+    if (!devices_aim_meets_sphere(camera, aim, mp_gate.key_centre, mp_gate.key_radius)) return 0;
+    return (mp_gate.key_flags & MP_GATE_KEY_BOTH_SIDES) || !(shz_dot6f(aim[0], aim[1], aim[2], mp_gate.key_fwd[0], mp_gate.key_fwd[1], mp_gate.key_fwd[2]) > 0.0f);
+}
 #endif
 
 /* The vehicles' and their seated riders' placements, rebuilt every frame from the vehicle state (the actors' and bodies' way, sync_actor_models):
@@ -13233,6 +13400,7 @@ static int load_models(const char *name) {
     assign_script_names(placement_count);   /* one named object per row (the static rows: nothing else is in yet) */
 #if DCE_MULTIPLAYER
     prop_spin_load(name);   /* the static rows only: nothing else is in yet */
+    mp_gate_load(name);     /* #569: Zanzibar's gate parts (their rows are static rows too) */
 #endif
     placed_resident_count=0;   /* rebuilt below, after the spawns' models (the pool was emptied by unload_models) */
     /* F122 (b14: a30 cutscene_bridge never showed the span): a baked scene's load binds no device, so the bridge row kept device -1 and drew its rest pose (arms retracted, frame 0
@@ -33143,6 +33311,9 @@ static void render_world(void) {
     mp_pause_draw();   /* a match's pause, over the running match */
 #endif
     firefight_terminal_draw();  /* BUY TERMINAL: its prompt, and its menu during a wave */
+#if DCE_MULTIPLAYER
+    mp_gate_draw();             /* #569: Zanzibar's gate keypad prompt */
+#endif
     if(campaign_mode && !cinema_mode) {
         /* M4: no red flash and no "YOU DIED - RETRYING" while dead (neither is in OpenCE; player_effect_update wipes the flash of the killing blow) */
         if(gameplay.player.damage_flash>0 && !gameplay.player.dead) rect(0,0,640,480,0x30ff1000);
@@ -40548,6 +40719,7 @@ static void sync_actor_models(void) {
     sync_vehicle_placements();   /* P-B3: the gameplay vehicles and their seated riders, after the actors and the bodies */
 #if DCE_MULTIPLAYER
     prop_spin_frame();   /* a Halo 2 arena's turning machines */
+    mp_gate_frame();     /* ... and Zanzibar's gate */
 #endif
     sync_cryo_choreography();
     firefight_player_body();   /* FIREFIGHT's third person Chief */
@@ -41017,7 +41189,11 @@ static uint32_t drop_serial;
 static uint8_t reload_light_shared;   /* #276, #516: the live map's reload button also has a HOLD (controls_action_tap_deferred): the reload is the release of a short press. No default map gives it one since F-LT-GRENADE; a REMAP can */
 static int reload_command(int held,float dt) {
     int tap=0;
+#if DCE_MULTIPLAYER
+    const int offer=swap_slot>=0 || skull_offer || skull_held || mp_gate.offer;   /* #569: the hold at the keypad opens the gate, never reloads */
+#else
     const int offer=swap_slot>=0 || skull_offer || skull_held;
+#endif
     if(held) reload_hold+=dt;
     else { tap=reload_hold>0 && reload_hold<(offer || !reload_light_shared ? SWAP_HOLD_TICKS*GP_STEP : CONTROLS_TAP_TIME) && !swap_latched; reload_hold=0;swap_latched=0; }   /* a press that already did something (took or dropped a skull, a menu's key) is no tap */
     return offer || reload_light_shared || swap_latched ? tap : held;   /* a latched press (the hold that dropped a skull or swapped a weapon) never reloads, even once nothing is on offer while it is still held */   /* #276: a button that also holds the flashlight reloads on a short press's release, as with a swap on offer */   /* #33: with a skull on offer or in hand the reload is the short press's release, like a swap on offer: the press that takes it, and the hold that puts it down, never reload */
@@ -41151,6 +41327,12 @@ static int update_weapon_swap_weapons(const float feet[3]) {
 #endif
     hud_game_swap_prompt(-1);
     swap_slot=-1;
+#if DCE_MULTIPLAYER
+    if(mp_gate.offer) {   /* #569: the keypad outranks a weapon on the floor (players.c player_set_action_result: touch_device 10 over swap_for_weapon 6); held as a weapon take */
+        if(reload_hold>=SWAP_HOLD_TICKS*GP_STEP && !swap_latched) { swap_latched=1; mp_gate_use(0); }
+        return 1;
+    }
+#endif
     if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0 || (firefight_mode && ff_term.offer)) { reload_hold=0;return 1; }   /* (the BUY TERMINAL's offer too) player_set_action_result: enter_vehicle (8), touch_device (10) and flip_vehicle (11, G / V2) outrank swap_for_weapon (6) */
     if(!campaign_armed || gameplay.player.dead || weapon_count(&weapon)<1) return 0;   /* one weapon is enough for the battery swap (weapon_can_swap) */
     gameplay_collected_t c;
@@ -41612,6 +41794,31 @@ static void firefight_terminal_offer(const float feet[3]) {
     hud_game_vehicle_prompt(0, -1, -1);
     hud_game_swap_prompt(-1);
 }
+#if DCE_MULTIPLAYER
+/* #569: once a frame on foot, after the control offer: the keypad on offer outranks the seat and the weapon swap (control_offer_update's rule). A guest gets
+ * the prompt too; its hold reaches the host as the INPUT swap flag (mp_level_remote_seat). */
+static void mp_gate_offer_update(void) {
+    mp_gate.offer = 0;
+    if (!mp_gate.on || mp_gate.open || player_vehicle >= 0 || gameplay.player.dead || player_input_off || cinematic_on) return;
+    float centre[3];
+    vehicle_body_centre(centre);
+    if (!mp_gate_reaches(centre, cam, aim_fwd)) return;
+    mp_gate.offer = 1;
+    vehicle_action_reset(&vehicle_offer);
+    hud_game_vehicle_prompt(0, -1, -1);
+    hud_game_swap_prompt(-1);
+}
+/* The prompt, where the BUY TERMINAL's stands: Halo 2's line with the action button's name. */
+static void mp_gate_draw(void) {
+    if (!mp_gate.offer || !hud_text_ready()) return;
+    const mw_sink_t *s = gallery_mw();
+    char key[24] = "X", line[64];
+    if (hud_controls) controls_binding_text(hud_controls, ACT_RELOAD, key, sizeof(key));
+    snprintf(line, sizeof(line), LH(MP_GATE_PROMPT), key);
+    const int w = s->width(s->user, MW_FONT_ITEM, line, MW_ITEM_SCALE);
+    mw_text_fit(s, MW_FONT_ITEM, 320 - w / 2, 330, line, MW_WHITE, 600, MW_ITEM_SCALE, 70, 0);
+}
+#endif
 /* The prompt (on offer) and the menu (open), in the HUD's pass. */
 static void firefight_terminal_draw(void) {
     if (!firefight_mode || !hud_text_ready() || ff.report_on || ff_overlay.open) return;
@@ -46025,6 +46232,9 @@ after_input:
             }
             vehicle_offer_update(dt,feet);   /* players.c player_examine_nearby_objects: the seat on offer first, it outranks the weapon actions */
             control_offer_update();          /* ... and a control (touch_device) outranks the seat */
+#if DCE_MULTIPLAYER
+            mp_gate_offer_update();          /* ... and so does Zanzibar's gate keypad (#569) */
+#endif
             if(firefight_mode) firefight_terminal_offer(feet);   /* ... and the BUY TERMINAL outranks both (FIREFIGHT has no control) */
             if(campaign_mode && !campaign_armed)   /* #474: unarmed, the weapon block (reload_command) does not run: the action button's hold is read here for the skull alone; its tap reloads nothing */
                 (void)reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch, dt);
@@ -51347,7 +51557,7 @@ typedef struct {
     mp_prediction_host_t prediction;     /* bounded remote positions */
     mp_damage_tx_t damage;               /* reliable aftermath */
     float damage_impulse[3];             /* per-hit callback scratch, wu/s */
-    uint32_t item_mask[2], item_ms;      /* ITEMS as last sent to this guest */
+    uint32_t item_mask[MP_ITEM_SYNC_WORDS], item_ms;   /* ITEMS as last sent to this guest */
     uint32_t rules_sig, rules_ms;        /* RULES as last sent to this guest */
     uint32_t blast_ms;                   /* the last BLAST sent to a modem guest */
     uint8_t item_valid, rules_valid, nv_seated;   /* nv_seated: its actor had a seat last tick */
@@ -51365,7 +51575,7 @@ typedef struct {
     uint8_t guest_valid, item_dirty, damage_velocity_valid, damage_hit_valid;
     uint32_t guest_tick, guest_life[NET_MAX_PLAYERS]; /* applied tick and local-slot life identities */
     mp_input_t outgoing;                 /* guest controls/history/cadence */
-    uint32_t item_mask[2], item_tick;    /* guest: ITEMS shown spots, newest tick */
+    uint32_t item_mask[MP_ITEM_SYNC_WORDS], item_tick;   /* guest: ITEMS shown spots (and the gate's bit), newest tick */
     int8_t guest_selected;   /* the hand of the last applied SNAP: mp_guest_own_shot */
     uint32_t damage_velocity_tick, damage_hit_tick; /* guest: host clock of correction / applied hit */
     uint8_t fx_ev[NET_MAX_PLAYERS];        /* host, wire order: NET_SNAP_EV_* counters; guest, wire order: the last shown */
@@ -51535,6 +51745,49 @@ typedef struct {
     mp_online_t online;                    /* last: an offline match does not allocate it */
 } mp_run_t;
 static mp_run_t *mp_run;
+
+/* #569: the bots' graph knows no gate (the bake walks the open floor): while it stands in the way (closed or moving: ai/path_obstacles.c:217-228, a machine is a
+ * pathfinding obstacle until its position is 1.0) the links whose line
+ * crosses a solid part's world box, at knee height, are skipped by the search. Found once per graph (a bit per link, malloc with the gate's frames), cleared at 1.0. */
+static int mp_gate_segment_hits(const float a[3], const float b[3], const float lo[3], const float hi[3]) {
+    float enter = 0.0f, leave = 1.0f;
+    for (int k = 0; k < 3; k++) {
+        const float d = b[k] - a[k];
+        if (shz_fabsf(d) < 1e-6f) { if (a[k] < lo[k] || a[k] > hi[k]) return 0; continue; }
+        float t0 = (lo[k] - a[k]) * shz_invf(d), t1 = (hi[k] - a[k]) * shz_invf(d);
+        if (t0 > t1) { const float s = t0; t0 = t1; t1 = s; }
+        enter = shz_fmaxf(enter, t0); leave = shz_fminf(leave, t1);
+        if (enter > leave) return 0;
+    }
+    return 1;
+}
+static void mp_gate_nav(mp_run_t *r) {
+    if (!mp_gate.on || !r->nav.node_count || mp_gate.position >= 1.0f) { r->nav.blocked = NULL; return; }
+    if (mp_gate_blocked_for != r->nav.links) {
+        free(mp_gate_blocked);
+        mp_gate_blocked = calloc(((size_t)r->nav.link_count + 7u) / 8u, 1);
+        mp_gate_blocked_for = r->nav.links;
+        unsigned cut = 0;
+        for (unsigned i = 0; mp_gate_blocked && i < r->nav.node_count; i++) {
+            const mp_nav_node_t *nd = &r->nav.nodes[i];
+            for (unsigned k = nd->first; k < (unsigned)nd->first + nd->count && k < r->nav.link_count; k++) {
+                const mp_nav_link_t *l = &r->nav.links[k];
+                if (l->kind == MP_LINK_TELEPORT || l->to >= r->nav.node_count) continue;
+                const float a[3] = { nd->pos[0], nd->pos[1], nd->pos[2] + 0.3f }, *q = r->nav.nodes[l->to].pos, b[3] = { q[0], q[1], q[2] + 0.3f };
+                for (unsigned p = 0; p < mp_gate.parts; p++) {
+                    if (mp_gate.box[p] < 0) continue;
+                    const device_box_t *bx = &devices.boxes[mp_gate.box[p]];
+                    if (!mp_gate_segment_hits(a, b, bx->world_lo, bx->world_hi)) continue;
+                    mp_gate_blocked[k >> 3] |= (uint8_t)(1u << (k & 7u)); cut++;
+                    break;
+                }
+            }
+        }
+        if (!mp_gate_blocked) printf("GATE: no RAM for the bot link bits (%u B): bots path through the closed gate\n", (unsigned)(((size_t)r->nav.link_count + 7u) / 8u));   /* once per graph and load */
+        else printf("GATE: %u of %u bot links cross the closed gate\n", cut, (unsigned)r->nav.link_count);   /* once per graph and load */
+    }
+    r->nav.blocked = mp_gate_blocked;
+}
 #if DCE_MULTIPLAYER && SERIAL_VERBOSE
 static void mp_offline_ceiling_row(void) { if (mp_run) ceiling_row("MPCEIL",(unsigned)mp_run->match.game.count,0u,0u,0u); }
 #endif
@@ -53613,6 +53866,24 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
     net_action_t action;
     mp_input_sample(&r->online.outgoing, co, pose, a, zooms, no_grenades, yaw, pitch, crouch_latched,
         blocked || !r->online.guest_valid || gameplay.player.dead || r->match.game.over, &action);
+    {   /* #569: from the tick the keypad is on offer, a reload press sends no reload while held, however it began (the host opens the gate on its swap
+         * flag); its release before the hold time sends one reload, as reload_command does for the host's own player */
+        static uint32_t press;    /* the reload press's first tick + 1, 0 when none */
+        static uint8_t at_gate;   /* this press has had the keypad on offer */
+        if (blocked || !r->online.guest_valid || gameplay.player.dead || r->match.game.over) press = at_gate = 0;
+        else {
+            if (co->pressed & (1u << ACT_RELOAD)) { press = gameplay.tick + 1u; at_gate = 0; }
+            if (press && mp_gate.offer) at_gate = 1;
+        }
+        if (at_gate) {
+            action.flags &= (uint16_t)~NET_INPUT_RELOAD;
+            r->online.outgoing.pending &= (uint16_t)~NET_INPUT_RELOAD;
+        }
+        if (press && !(co->held & (1u << ACT_RELOAD))) {
+            if (at_gate && gameplay.tick + 1u - press < MP_INPUT_SWAP_TICKS) r->online.outgoing.pending |= NET_INPUT_RELOAD;
+            press = at_gate = 0;
+        }
+    }
     if (player_vehicle >= 0 && !blocked) {   /* the driver's brake and crouch are held controls (controls_vehicle_map) */
         if (vehicle_horn_want) action.flags |= NET_INPUT_HORN;
         if (co->held & (1u << ACT_JUMP)) action.flags |= NET_INPUT_JUMP;
@@ -54676,6 +54947,11 @@ MP_NV_SMALL static int mp_level_remote_seat(mp_run_t *r, mp_remote_t *o, int p, 
         mp_motion_reset(&o->motion); amove_reset((unsigned)slot);
         o->prediction.pending.valid = o->prediction.echo_valid = 0;
     }
+    if ((action->flags & NET_INPUT_SWAP) && mp_gate.on && !mp_gate.open) {   /* #569: the guest holds the action at the keypad (mp_input.h: the swap flag on every tick after 7 held), judged on each tick's aim: a hold that reaches the keypad mid-hold counts */
+        const shz_vec3_t aim = shz_vec3_from_sincos(shz_sincosf(action->yaw), shz_sincosf(action->pitch));
+        const float body[3] = { a->pos[0], a->pos[1], a->pos[2] + COLL_RADIUS + 0.5f * COLL_HEAD }, eye[3] = { a->pos[0], a->pos[1], a->pos[2] + MP_BOT_EYE_WU }, dir[3] = { aim.x, aim.y, aim.z };
+        if (mp_gate_reaches(body, eye, dir)) mp_gate_use(p);
+    }
     if (!(pressed & NET_INPUT_ACTION)) return 0;
     const float centre[3] = { a->pos[0], a->pos[1], a->pos[2] + COLL_RADIUS + 0.5f * COLL_HEAD };
     const float speed2 = shz_mag_sqr3f(a->vel[0], a->vel[1], a->vel[2]);
@@ -55505,6 +55781,7 @@ static void mp_level_step(mp_run_t *r) {
     const int spots = w.item_count;
     w.item_count = mp_level_bot_flips(r, spots, base, n);   /* #207: then the vehicles to flip */
     mp_level_bot_horns(r, spots, base, n);   /* #229: a mate's horn calls a bot aboard */
+    mp_gate_nav(r);   /* #569 */
     w.nav = r->nav.node_count ? &r->nav : NULL;
     w.radar_range = r->radar_range; w.radar_speed2 = r->radar_speed2;
     w.hearing = r->hearing;   /* actor_audibility_at_point (mp_bot_hears) */
@@ -55574,31 +55851,34 @@ static void mp_level_step(mp_run_t *r) {
 
 /* Host authority over the floor; guest only mirrors it. A rerolled model on a multi-item
  * collection and death drops are not carried (F-NET-GUEST-ITEMS). */
+_Static_assert(MP_ITEMS_MAX <= MP_ITEM_SYNC_GATE_BIT && MP_ITEM_SYNC_GATE_BIT < 32u * MP_ITEM_SYNC_WORDS, "ITEMS: every spot, then the gate's bit, in the frame's words");
 static void mp_level_items_sync(mp_run_t *r) {
     if (r->online.ticket.proto != NET_PROTO || !r->items_bound && r->online.ticket.role == NET_ROLE_HOST) return;
     if (r->online.ticket.role == NET_ROLE_GUEST) {
         if (!r->online.item_dirty) return;
         r->online.item_dirty = 0; mp_items_bind(r);
-        for (unsigned s = 0; s < r->items.count && s < 64u; s++) {
+        for (unsigned s = 0; s < r->items.count && s < MP_ITEMS_MAX; s++) {
             const int at = r->items.spot[s].placement;
-            if (at >= 0) placements[at].hidden = !(r->online.item_mask[s >> 5] >> (s & 31u) & 1u);
+            if (at >= 0) placements[at].hidden = !mp_item_sync_bit(r->online.item_mask, s);
         }
+        mp_gate_heard(mp_item_sync_bit(r->online.item_mask, MP_ITEM_SYNC_GATE_BIT));   /* #569: the host's gate */
         return;
     }
-    uint32_t mask[2] = {0, 0};
-    for (unsigned s = 0; s < r->items.count && s < 64u; s++) {
+    uint32_t mask[MP_ITEM_SYNC_WORDS] = {0, 0, 0};
+    for (unsigned s = 0; s < r->items.count && s < MP_ITEMS_MAX; s++) {
         const int at = r->items.spot[s].placement;
         if (at >= 0 && !placements[at].hidden) mask[s >> 5] |= UINT32_C(1) << (s & 31u);
     }
+    if (mp_gate.open) mask[MP_ITEM_SYNC_GATE_BIT >> 5] |= UINT32_C(1) << (MP_ITEM_SYNC_GATE_BIT & 31u);
     const uint32_t now = (uint32_t)timer_ms_gettime64();
     for (unsigned g = 1; g < r->online.ticket.humans; g++) {
         mp_remote_t *o = &r->online.remote[g - 1];
         if (!mp_net_slot_live(&r->online.ticket, g)) continue;
-        const int changed = mask[0] != o->item_mask[0] || mask[1] != o->item_mask[1];
+        const int changed = memcmp(mask, o->item_mask, sizeof(mask)) != 0;
         if (!mp_item_sync_due(o->item_valid, changed, o->item_ms, now)) continue;
         uint8_t data[MP_ITEM_SYNC_BYTES];
         mp_item_sync_put(data, r->online.ticket.nonce[g], r->online.ticket.match.seed, (uint32_t)r->match.game.tick + r->end_ticks, mask);
-        o->item_mask[0] = mask[0]; o->item_mask[1] = mask[1]; o->item_ms = now; o->item_valid = 1;
+        memcpy(o->item_mask, mask, sizeof(mask)); o->item_ms = now; o->item_valid = 1;
         (void)mp_net_send(&r->online.ticket, g, NET_K_ITEMS, data, sizeof data);
     }
 }

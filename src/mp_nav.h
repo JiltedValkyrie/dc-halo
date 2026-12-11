@@ -23,7 +23,12 @@ enum { MP_LINK_WALK = 0, MP_LINK_DROP = 1, MP_LINK_JUMP = 2, MP_LINK_TELEPORT = 
 
 typedef struct { float pos[3]; uint16_t first, count; } mp_nav_node_t;   /* its links are links[first .. first + count) */
 typedef struct { uint16_t to; uint8_t kind, pad; float cost; } mp_nav_link_t;   /* cost: wu of travel (a teleporter: its own small cost) */
-typedef struct { const mp_nav_node_t *nodes; const mp_nav_link_t *links; uint16_t node_count, link_count; } mp_nav_t;
+typedef struct {
+    const mp_nav_node_t *nodes; const mp_nav_link_t *links; uint16_t node_count, link_count;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const uint8_t *blocked;   /* #569: a bit per link the search skips (Zanzibar's gate while it is closed or moving), NULL none */
+#endif
+} mp_nav_t;
 
 typedef struct {   /* the search's work arrays: MP_NAV_MAX x 17 B = 17 KB, the caller's (heap, one per match) */
     float g[MP_NAV_MAX], f[MP_NAV_MAX];
@@ -157,6 +162,9 @@ static inline int mp_nav_route_capped(const mp_nav_t *nav, mp_nav_work_t *w, int
             const mp_nav_link_t *l = &nav->links[k];
             const int nx = l->to;
             if (nx >= n || w->state[nx] == 2) continue;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            if (nav->blocked && (nav->blocked[k >> 3] >> (k & 7u) & 1u)) continue;
+#endif
             const float g = w->g[cur] + l->cost;
             if (w->state[nx] == 1 && g >= w->g[nx]) continue;
             w->f[nx] = g + (w->state[nx] == 1 ? w->f[nx] - w->g[nx] : mp_nav_heur(w, teleports, dijkstra, nav->nodes[nx].pos, goal));   /* an open node keeps its heuristic */

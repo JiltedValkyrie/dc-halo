@@ -38,8 +38,9 @@ BLOB_FILES = {
     "src/credits_text.c": "H",
     "src/outpost_intro_play.c": "O", "src/outpost_intro_text.c": "O", "src/outpost_talk.c": "O",
     "src/mp_hud.h": "P", "src/mp_carnage.h": "P",   # MULTIPLAYER: the kill feed, state and score lines (mp_hud_text / mp_hud_format) and the CARNAGE REPORT's words (P: a match's own table, beside H)
+    "src/mp_gate.h": "P",   # #569: Zanzibar's gate prompt (level.c mp_gate_draw, LH(MP_GATE_PROMPT))
 }
-FORMAT_FILES = ("src/mp_hud.h",)   # the table's own templates: each is a format (mp_hud_format walks its %s / %d / %.2f), a translation keeps the conversions
+FORMAT_FILES = ("src/mp_hud.h", "src/mp_gate.h")   # the table's own templates: each is a format (mp_hud_format walks its %s / %d / %.2f), a translation keeps the conversions
 BLOB_GLOBS = (("src/firefight*.h", "F"), ("src/ff_*.h", "F"), ("src/outpost_*.h", "O"))
 BLOB_SKIP = ("src/outpost_names.h", "src/outpost_callsigns.h")
 SITE_FILES = ("src/level.c",)   # mixed files (debug rows next to prompts): only LH("...") (H), LB("...") (F and O) and the literals of a line marked /* LANG H */ or /* LANG B */

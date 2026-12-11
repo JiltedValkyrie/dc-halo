@@ -166,25 +166,33 @@ static inline unsigned mp_damage_ack_send(mp_damage_rx_t *r, uint32_t nonce, uin
     return MP_DAMAGE_ACK_BYTES;
 }
 /* ITEMS (v4, host to guest): which netgame spots show. Whole state, repeated, so
- * loss heals at the next send; no ACK. OpenCE: item objects replicate from the host. */
-#define MP_ITEM_SYNC_BYTES 20u
+ * loss heals at the next send; no ACK. OpenCE: item objects replicate from the host.
+ * v10 (#569): three mask words. Bit s is spot s (up to MP_ITEMS_MAX, 72: Zanzibar has 65),
+ * bit MP_ITEM_SYNC_GATE_BIT is Zanzibar's gate, opened (mp_gate.h). */
+#define MP_ITEM_SYNC_WORDS 3u
+#define MP_ITEM_SYNC_BYTES (12u + 4u * MP_ITEM_SYNC_WORDS)
+#define MP_ITEM_SYNC_GATE_BIT 72u
 #define MP_ITEM_SYNC_REPEAT_MS 1000u
 #define MP_ITEM_SYNC_MIN_MS 250u
 static inline int mp_item_sync_due(int valid, int changed, uint32_t last, uint32_t now) {
     const uint32_t age = now - last;
     return !valid || age >= MP_ITEM_SYNC_REPEAT_MS || (changed && age >= MP_ITEM_SYNC_MIN_MS);
 }
-static inline void mp_item_sync_put(uint8_t out[MP_ITEM_SYNC_BYTES], uint32_t nonce, uint32_t seed, uint32_t tick, const uint32_t mask[2]) {
+static inline void mp_item_sync_put(uint8_t out[MP_ITEM_SYNC_BYTES], uint32_t nonce, uint32_t seed, uint32_t tick, const uint32_t mask[MP_ITEM_SYNC_WORDS]) {
     net_put32(out, nonce); net_put32(out + 4, seed); net_put32(out + 8, tick);
-    net_put32(out + 12, mask[0]); net_put32(out + 16, mask[1]);
+    for (unsigned w = 0; w < MP_ITEM_SYNC_WORDS; w++) net_put32(out + 12 + 4 * w, mask[w]);
 }
 /* Rejects wrong size, session or an older tick; *newest keeps order under reordering. */
-static inline int mp_item_sync_take(uint32_t mask[2], uint32_t *newest, uint32_t nonce, uint32_t seed, const uint8_t *data, unsigned len) {
+static inline int mp_item_sync_take(uint32_t mask[MP_ITEM_SYNC_WORDS], uint32_t *newest, uint32_t nonce, uint32_t seed, const uint8_t *data, unsigned len) {
     if (len != MP_ITEM_SYNC_BYTES || net_get32(data) != nonce || net_get32(data + 4) != seed) return 0;
     const uint32_t tick = net_get32(data + 8);
     if (tick - *newest >= UINT32_C(0x80000000)) return 0;
-    *newest = tick; mask[0] = net_get32(data + 12); mask[1] = net_get32(data + 16);
+    *newest = tick;
+    for (unsigned w = 0; w < MP_ITEM_SYNC_WORDS; w++) mask[w] = net_get32(data + 12 + 4 * w);
     return 1;
+}
+static inline int mp_item_sync_bit(const uint32_t mask[MP_ITEM_SYNC_WORDS], unsigned bit) {
+    return bit < 32u * MP_ITEM_SYNC_WORDS && (mask[bit >> 5] >> (bit & 31u) & 1u);
 }
 static inline int mp_damage_ack_receive(mp_damage_tx_t *t, uint32_t nonce, uint32_t seed,
         const uint8_t *data, unsigned len) {
