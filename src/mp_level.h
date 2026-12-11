@@ -133,6 +133,7 @@ static inline void mp_match_begin_variant(mp_match_t *m, const mp_variant_t *var
     m->hook.damage = mp_match_on_damage;
     m->hook.user = m;
     m->hook.damage_scale = mp_damage_multiplier(v.health);
+    m->hook.infinite_grenades = v.infinite_grenades;
 }
 
 static inline void mp_match_begin(mp_match_t *m, int teams, unsigned bots, int own, int32_t score_to_win) {

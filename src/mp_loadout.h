@@ -16,34 +16,49 @@
 /* #530: the spawn loadout of each Halo 2 arena, the one table: the human, the bots and a remote player spawn with these two kinds (the secondary MP_START_NONE: one gun, as Halo 2's
  * own map default gives, decoded from the retail function 0x19ef40 in the Halo 2 notes, h2_mp_loadout.md), and the arena keeps their first person models and sounds (level.c
  * mp_sound_kinds_skipped, load_viewmodel; tools/assets/sfx_areas.py reads this table for the plan). A map not in the table, every Halo CE map, spawns with the assault rifle and
- * the pistol. One row a line: arena id, primary, secondary (WPN_* names or MP_START_NONE only). */
+ * the pistol. One row a line: arena id, primary, secondary (WPN_* names or MP_START_NONE only),
+ * grenades. */
 #define MP_START_NONE 0xFFu
-typedef struct { const char *arena; uint8_t primary, secondary; } mp_kit_t;
+
+/* The grenades a player spawns with, from the map's weapon rule (scnr +0x128, row flags at +0x00:
+ * bit 0 none, bit 1 plasma instead of frag). A Halo CE map gives frags. */
+enum {
+    MP_GRENADES_FRAG,
+    MP_GRENADES_PLASMA,
+    MP_GRENADES_NONE,
+};
+
+typedef struct {
+    const char *arena;
+    uint8_t primary;
+    uint8_t secondary;
+    uint8_t grenades;
+} mp_kit_t;
 static const mp_kit_t mp_kit_table[] = {
-    { "midship", WPN_H2_PLASMA_RIFLE, MP_START_NONE },
-    { "lockout", WPN_H2_SMG, MP_START_NONE },
-    { "cyclotron", WPN_H2_SMG, MP_START_NONE },
-    { "foundation", WPN_H2_SMG, MP_START_NONE },
-    { "colossus", WPN_H2_SMG, MP_START_NONE },
-    { "ascension", WPN_H2_SMG, MP_START_NONE },
-    { "zanzibar", WPN_H2_SMG, MP_START_NONE },
-    { "burial_mounds", WPN_H2_SMG, MP_START_NONE },
+    { "midship", WPN_H2_PLASMA_RIFLE, MP_START_NONE, MP_GRENADES_PLASMA },
+    { "lockout", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "cyclotron", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "foundation", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "colossus", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "ascension", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "zanzibar", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "burial_mounds", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
     /* #589 the Map Pack maps: each map's own starting-weapon rule names the SMG (read from the maps 2026-12-11), the Halo 2 map default */
-    { "dune", WPN_H2_SMG, MP_START_NONE },
-    { "warlock", WPN_H2_SMG, MP_START_NONE },
-    { "deltatap", WPN_H2_SMG, MP_START_NONE },
-    { "gemini", WPN_H2_SMG, MP_START_NONE },
-    { "elongation", WPN_H2_SMG, MP_START_NONE },
-    { "containment", WPN_H2_SMG, MP_START_NONE },
-    { "triplicate", WPN_H2_SMG, MP_START_NONE },
-    { "turf", WPN_H2_SMG, MP_START_NONE },
-    { "backwash", WPN_H2_SMG, MP_START_NONE },
+    { "dune", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "warlock", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "deltatap", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "gemini", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_PLASMA },
+    { "elongation", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "containment", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "triplicate", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "turf", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "backwash", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_NONE },
     /* Each map's own starting-weapon rule, read from the maps: Waterworks the plasma rifle,
      * the others the SMG. */
-    { "coagulation", WPN_H2_SMG, MP_START_NONE },
-    { "headlong", WPN_H2_SMG, MP_START_NONE },
-    { "waterworks", WPN_H2_PLASMA_RIFLE, MP_START_NONE },
-    { "h2_beavercreek", WPN_H2_SMG, MP_START_NONE },
+    { "coagulation", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "headlong", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
+    { "waterworks", WPN_H2_PLASMA_RIFLE, MP_START_NONE, MP_GRENADES_FRAG },
+    { "h2_beavercreek", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
 };
 
 /* The loadout of arena `id` (the map id, NULL or an unknown one: the Halo CE kit). A Halo 2 kind needs the Halo 2 kinds compiled in; without them the Halo CE kit stands. */
@@ -54,8 +69,17 @@ static inline mp_kit_t mp_kit_of(const char *id) {
 #else
     (void)id; (void)mp_kit_table;
 #endif
-    const mp_kit_t kit = { NULL, WPN_RIFLE, WPN_PISTOL };
+    const mp_kit_t kit = { NULL, WPN_RIFLE, WPN_PISTOL, MP_GRENADES_FRAG };
     return kit;
+}
+
+/* The spawn grenades of a kit: `count` of the kit's kind (the player-count cap,
+ * mp_spawn_grenade_max), none of the other. */
+static inline void mp_kit_grenades(const mp_kit_t *kit, int count, uint8_t *frags,
+                                   uint8_t *plasmas) {
+    const uint8_t n = (uint8_t)count;
+    *frags = kit->grenades == MP_GRENADES_FRAG ? n : 0u;
+    *plasmas = kit->grenades == MP_GRENADES_PLASMA ? n : 0u;
 }
 
 /* How many guns the loadout gives: two, one when the secondary is none or the primary again. */

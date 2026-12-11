@@ -52875,6 +52875,8 @@ typedef struct {
     mp_bot_trigger_t trig[MP_LEVEL_BOTS];
     float pitch[MP_LEVEL_BOTS];
     uint8_t gren[MP_LEVEL_BOTS];           /* each bot's frags: the human's spawn count (mp_spawn_grenade_max) at each spawn */
+    uint8_t plasma[MP_LEVEL_BOTS];         /* each bot's plasma grenades */
+    mp_kit_t kit;                          /* the arena's spawn kit, read once at the start */
     gthrow_t gthrow[MP_LEVEL_BOTS];        /* a bot's throw under way (grenade_throw.h: the cyborg's wind-up, released at the key frame) */
     mp_body_t body[MP_MAX_PLAYERS];
     int16_t blow[MP_MAX_PLAYERS];          /* gameplay's attacker of the last hit on each player's unit (-1 the human, a slot, GP_TARGET_NONE) */
@@ -54158,8 +54160,13 @@ static void mp_level_human_loadout(void) {
         if (start.secondary < WPN_TYPES && start.secondary != start.primary) mp_run->online.local_slots[1] = start.secondary;
         mp_run->online.dead_killer[0] = NET_SNAP_NO_PLAYER; mp_run->online.dead_flags[0] = 0; mp_run->online.dead_voc[0] = 0;
     }
-    gameplay.player.grenades = (uint8_t)mp_spawn_grenade_max(mp_live ? mp_live->game.count : 1u, 2);
-    gameplay.player.plasma_grenades = 0;
+    const int count = mp_spawn_grenade_max(mp_live ? mp_live->game.count : 1u, 2);
+    uint8_t frags;
+    uint8_t plasmas;
+    mp_kit_grenades(&start, count, &frags, &plasmas);
+    gameplay.player.grenades = frags;
+    gameplay.player.plasma_grenades = plasmas;
+    gameplay.player.grenade_type = (!frags && plasmas) ? 1u : 0u;
     viewmodel_init(); zoom_level = -1;
 }
 
@@ -54273,7 +54280,8 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     const mp_kit_t start = mp_kit();
     a->weapon = mp_body_weapon(start.primary, WPN_TYPES, weapon_def(start.primary) && weapon_def(start.primary)->tag != WPN_NONE);   /* F15.h: its gun in hand, its class's clips (mp_body.h); mp_level_bot_act follows a swap */
     a->grenades = 0;   /* the campaign actor's own count stays 0: gameplay.c grenade_update never runs for the braindead bot; its frags are r->gren */
-    r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);   /* as the human (mp_level_human_loadout) */
+    const int count = mp_spawn_grenade_max(r->match.game.count, 2);
+    mp_kit_grenades(&start, count, &r->gren[p - 1], &r->plasma[p - 1]);   /* as the human's */
     dce_memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
     gameplay.actor_camo_damage[slot] = 0.0f;
     r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0; r->bot_camo_cause[p - 1] = 0;   /* a new unit: no camouflage (units.c unit_new) */ gameplay.over_charging[slot] = 0;   /* #68: the new body's own slot (bot_slot(p) is the old body before mp_match_bind, Parity) */
@@ -54302,8 +54310,10 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
             o->fired = INT32_MIN / 2;
             o->buttons = 0;
             r->online.authority.player[p].grenades = r->gren[p - 1];
-            r->online.authority.player[p].plasma = 0;
-            r->online.authority.player[p].grenade_type = 0;
+            r->online.authority.player[p].plasma = r->plasma[p - 1];
+            const int plasma_only = !r->gren[p - 1] && r->plasma[p - 1];
+            r->online.authority.player[p].grenade_type = plasma_only ? 1u : 0u;
+            r->plasma[p - 1] = 0;   /* from here the authority row counts its plasma grenades */
             net_input_host_reset(&o->input); /* old-life held/pending actions cannot drive the new unit */
             mp_prediction_host_reset(&o->prediction);
         }
@@ -54567,7 +54577,7 @@ static void mp_level_death_drops(const gameplay_actor_t *dead, unsigned delay, c
     const mp_remote_t *o = mp_level_remote(r, p);
     if (o) {   /* a guest's human: the host holds its arms */
         mp_drop_arms(&o->arms.weapon, dead->id, delay, pos);
-        mp_drop_grenades(0, r->online.authority.player[p].grenades, pos);
+        mp_drop_grenades(0, r->gren[p - 1], pos);   /* its frags; each snapshot copies them out */
         mp_drop_grenades(1, r->online.authority.player[p].plasma, pos);
         return;
     }
@@ -54577,6 +54587,7 @@ static void mp_level_death_drops(const gameplay_actor_t *dead, unsigned delay, c
     if (d && d->tag != WPN_NONE && mp_drop_worth(d->rounds_loaded_maximum <= 0, t->rounds, t->reserve, 0.0f))
         actor_drop_weapon(dead->id, delay, gk, d->rounds_loaded_maximum <= 0 ? 0u : (unsigned)t->reserve, d->rounds_loaded_maximum <= 0 ? 0u : (unsigned)t->rounds, 0u, pos);
     mp_drop_grenades(0, r->gren[p - 1], pos);
+    mp_drop_grenades(1, r->plasma[p - 1], pos);
 }
 
 static void mp_level_died(mp_run_t *r, int p) {
@@ -55766,12 +55777,22 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     gthrow_t *gt = &r->gthrow[b];
     const uint32_t now = (uint32_t)r->match.game.tick;
     const int held = mp_level_holds(r, p);   /* #573 #577: the flag or ball readied: no throw, no shot, no swap (players.c:5016-5027; the brain gets no trigger, so it never drops it) */
-    if (o->grenade && !held && r->gren[b] && !gthrow_busy(gt)) gthrow_begin(gt, now);
+    const int stock = r->gren[b] || r->plasma[b];
+    if (o->grenade && !held && stock && !gthrow_busy(gt)) {
+        gthrow_begin(gt, now);
+    }
     const int throwing = gthrow_busy(gt);
     if (throwing && gthrow_step(gt, now) == GTHROW_EV_RELEASE) {
         const float *k = r->bot[b].known;
         const float to[3] = { k[0], k[1], k[2] + 0.2f };   /* the body + 0.2, as actor_combat.c:805 find_grenade_target (gameplay.c grenade_consider) */
-        if (gameplay_mp_bot_throw(&gameplay, s, eye, to) && r->gren[b]) { r->gren[b]--; mp_fx_note(s, NET_SNAP_EV_THROW); }
+        const unsigned type = r->gren[b] ? 0u : 1u;   /* a bot carries one kind: the arena's */
+        uint8_t *left = type ? &r->plasma[b] : &r->gren[b];
+        if (*left && gameplay_mp_bot_throw(&gameplay, s, eye, to, type)) {
+            if (!r->match.game.v.infinite_grenades) {   /* infinite: no count used (units.c:7945) */
+                (*left)--;
+            }
+            mp_fx_note(s, NET_SNAP_EV_THROW);
+        }
     }
     {   /* #169 S4: is its target far (the sniper's range: past MP_BOT_SNIPER_FAR_WU; 1.5 wu nearer while the sniper is in hand) */
         const unsigned hk = r->inv[b].kind[0];
@@ -56496,7 +56517,8 @@ static float mp_level_mode_speed(const mp_run_t *r, int p) {
 }
 
 /* What the type and the universal variant do to the units, once a tick after the type's rules: the carrier's active camo drops to 0.5 (game_engine_player_depower_active_camo),
- * the ball's invisible trait and the variant's always invisible raise it to full, no shields takes them off, infinite grenades refills. The human's walk speed
+ * the ball's invisible trait and the variant's always invisible raise it to full,
+ * no shields takes them off. The human's walk speed
  * (mp_move_scale, read by the movement) and the bots' (mp_level_bot_act). A bot's own camouflage (mp_bots_camo_tick) drops the same way. */
 static void mp_level_mode_units(mp_run_t *r) {
     mp_game_t *g = &r->match.game;
@@ -56512,15 +56534,13 @@ static void mp_level_mode_units(mp_run_t *r) {
         if (invisible0) gameplay.player.camo = 1.0f;
         else if ((depower & 1u) && gameplay.player.camo > 0.5f) gameplay.player.camo = 0.5f;
         if (g->v.no_shields) gameplay.player.shield = 0.0f;
-        if (g->v.infinite_grenades) gameplay.player.grenades = (uint8_t)mp_spawn_grenade_max(g->count, 2);
     }
     for (int b = 0; b + 1 < g->count; b++)   /* the carrier of the flag / ball: a bot's pickup camouflage down to 0.5 (game_engine.c:3931) */
         if ((depower >> (b + 1) & 1u) && r->bot_camo[b] > 0.5f) r->bot_camo[b] = 0.5f;
-    for (int b = 0; b + 1 < g->count && (g->v.no_shields || g->v.infinite_grenades); b++) {
+    for (int b = 0; b + 1 < g->count && g->v.no_shields; b++) {
         const int s = mp_level_bot_slot(b + 1);
         if (s < 0) continue;
-        if (g->v.no_shields) gameplay.actors[s].shield = 0.0f;
-        if (g->v.infinite_grenades) r->gren[b] = (uint8_t)mp_spawn_grenade_max(g->count, 2);
+        gameplay.actors[s].shield = 0.0f;
     }
 }
 
@@ -57117,7 +57137,7 @@ static void mp_level_step(mp_run_t *r) {
             }
         }
         sf->fight = sf->range * 0.4f;   /* HYPOTHESIS: the rifle likes 40 % of its reach */
-        sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : r->gren[b];
+        sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : (uint8_t)(r->gren[b] + r->plasma[b]);
         sf->hurt = a->current_body_damage > 0.0f;   /* actions.c:3311 try_to_throw: unit current_body_damage > 0 refuses */
         sf->carry = (uint8_t)mp_level_bot_carries(r, b + 1);
         if ((a->ai_flags & GP_AI_SEATED) && actor_vehicle[s]) sf->seat = vehicle_driver_actor(&vehicles.v[actor_vehicle[s] - 1]) == s ? MP_SEAT_DRIVE : MP_SEAT_RIDE;   /* #209 */
@@ -57151,7 +57171,8 @@ static void mp_level_step(mp_run_t *r) {
     w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
     w.tick = m->game.tick;
     w.stuck_watch = 1;   /* #40: the bodies move here (mp_level_bot_act) */
-    { const mp_kit_t kit = mp_kit(); w.kit[0] = kit.primary; w.kit[1] = kit.secondary; }   /* #560: a Halo 2 arena's spawn gun is no strange gun */
+    w.kit[0] = r->kit.primary;   /* #560: a Halo 2 arena's spawn gun is no strange gun */
+    w.kit[1] = r->kit.secondary;
     mp_bots_think(r->bot + base, bots, &w, r->self + base, MP_LEVEL_RAYS, r->out + base);
     mp_level_bot_flip_act(r, spots, base, n);
     for (int b = 0; b + 1 < n && b < MP_LEVEL_BOTS; b++) {   /* #40: BOT stuck, once a bot a reason (mp_bot_stuck), MP_LEVEL_STUCK_ROWS a match; QUIET images leave it out (serial_tier.h) */
@@ -58751,6 +58772,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     campaign_mode = 1;
     ram_floor_match = 1;   /* ram_floor.h: the match floor from here to the match end */
     mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); aimd_target_reset(&mp_aim_target); mp_sight_reset(); mp_human_fired = INT32_MIN / 2;
+    r->kit = mp_kit();
     mp_run = r;
 #if OCEAN_GALLERY
     if (og_scene_on()) { bots = 0; printf("OCEAN GALLERY: Zanzibar scene: 0 bots, no pickups, no vehicles, assault rifle and pistol (the variant's start)\n"); }

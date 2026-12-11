@@ -148,7 +148,8 @@ def h2_templated():
 
 
 def start_kinds(arena):
-    """#530: the spawn loadout's kinds of a Halo 2 arena, read from the table in src/mp_loadout.h (mp_kit_table: arena id, primary, secondary; WPN_* names in src/weapon.h order,
+    """#530: the spawn loadout's kinds of a Halo 2 arena, read from the table in src/mp_loadout.h
+    (mp_kit_table: arena id, primary, secondary, grenades; WPN_* names in src/weapon.h order,
     MP_START_NONE for no secondary); an arena not in the table spawns with the Halo CE kit, the assault rifle and the pistol"""
     import re
     src = Path(__file__).resolve().parents[2] / "src"
@@ -157,7 +158,8 @@ def start_kinds(arena):
     h2 = re.search(r"enum \{ WPN_H2_BATTLE_RIFLE = WPN_CE_TYPES,([^}]*)\}", header).group(1)
     names = [n.strip() for n in ce.split(",") if n.strip()] + ["WPN_H2_BATTLE_RIFLE"] + [n.strip() for n in h2.split(",") if n.strip()]
     text = (src / "mp_loadout.h").read_text(encoding="utf-8")
-    for a, p, s in re.findall(r'\{\s*"(\w+)",\s*(WPN_\w+),\s*(WPN_\w+|MP_START_NONE)\s*\}', text):
+    row = r'\{\s*"(\w+)",\s*(WPN_\w+),\s*(WPN_\w+|MP_START_NONE),\s*MP_GRENADES_\w+\s*\}'
+    for a, p, s in re.findall(row, text):
         if a == arena:
             return {names.index(k) for k in (p, s) if k != "MP_START_NONE"}
     return {names.index("WPN_RIFLE"), names.index("WPN_PISTOL")}

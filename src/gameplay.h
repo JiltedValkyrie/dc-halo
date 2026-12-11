@@ -671,6 +671,7 @@ typedef struct {
     void *user;
     float damage_scale;   /* every hit's multiplier in the match (1 for the default variants) */
     float (*trait_scale)(void *user, int victim, int attacker);   /* game_engine_get_damage_multiplier's trait part (game_engine.c:7919-7928: attacker EXTRA DAMAGE x1.5, victim DAMAGE RESISTANT x0.5); NULL: 1 */
+    uint8_t infinite_grenades;   /* the variant's infinite grenades: a throw uses no count */
 } gameplay_mp_t;
 const gameplay_mp_t *gameplay_mp_get(void);   /* the match hook, NULL outside a match (level_multiplayer's assert) */
 void gameplay_mp_set(const gameplay_mp_t *mp);
@@ -1105,8 +1106,10 @@ void gameplay_set_actor_grenade_hand(gameplay_t *g, int slot, const float p[3]);
  * Does not change the local player's inventory or use bot ballistic aiming. */
 int gameplay_mp_human_throw(gameplay_t *g, int owner, const float eye[3], const float dir[3], float power,
                             uint8_t *frags, uint8_t *plasmas, uint8_t *selected);
-/* MP: a bot's frag released from `origin` toward `to` on the low arc at the unit's grenade velocity; owner = the bot's actor slot. 1 thrown. */
-int gameplay_mp_bot_throw(gameplay_t *g, int slot, const float origin[3], const float to[3]);
+/* MP: a bot's grenade of `type` (0 frag, 1 plasma) thrown from `origin` toward `to` on the
+ * low arc at the unit's grenade velocity; the owner is the bot's actor slot. 1 thrown. */
+int gameplay_mp_bot_throw(gameplay_t *g, int slot, const float origin[3], const float to[3],
+                          unsigned type);
 /* MP: the live grenades (frag and plasma defs) for the bots' danger test: position, velocity (wu a tick), blast radius (its jpt cutoff), parent (GP_PF_ATTACHED: -1 the
  * player, an actor slot; GP_TARGET_NONE loose). Returns how many were written (at most max). */
 typedef struct { float pos[3], vel[3], radius; int16_t attached; } gameplay_danger_t;

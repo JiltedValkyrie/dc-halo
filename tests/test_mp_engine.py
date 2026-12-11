@@ -636,15 +636,17 @@ class MpBotGrenade(unittest.TestCase):
 
     def test_level_wiring(self):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        self.assertIn("r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);", lv)
-        self.assertIn("sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : r->gren[b];", lv)
+        self.assertIn("mp_kit_grenades(&start, count, &r->gren[p - 1], &r->plasma[p - 1]);", lv)
+        self.assertIn("sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : "
+                      "(uint8_t)(r->gren[b] + r->plasma[b]);", lv)
         self.assertIn("sf->hurt = a->current_body_damage > 0.0f;", lv)
         self.assertNotIn("sf->grenades = 0;", lv)
         act = lv[lv.index("static void mp_level_bot_act(mp_run_t *r, int p) {"):]
         act = act[:act.index("\n}\n")]
         self.assertIn("r->gthrow[b].state = GTHROW_IDLE; return; }", act)   # a death in the wind-up cancels
-        self.assertIn("if (o->grenade && !held && r->gren[b] && !gthrow_busy(gt)) gthrow_begin(gt, now);", act)   # #573 #577: a carrier never throws
-        self.assertIn("gameplay_mp_bot_throw(&gameplay, s, eye, to)", act)
+        # #573 #577: a carrier never throws
+        self.assertIn("if (o->grenade && !held && stock && !gthrow_busy(gt)) {", act)
+        self.assertIn("gameplay_mp_bot_throw(&gameplay, s, eye, to, type)", act)
         self.assertIn("o->fire && !throwing", act)   # the weapon is busy during the throw
         bodies = lv[lv.index("static void mp_level_bodies(mp_run_t *r) {"):]
         self.assertIn("|| gthrow_busy(&r->gthrow[p - 1]);", bodies[:bodies.index("\n}\n")])
@@ -654,6 +656,10 @@ class MpBotGrenade(unittest.TestCase):
         bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
         self.assertIn("#define MP_BOT_GRENADE_COS 0.8660254f", bot)
         self.assertIn("!s->hurt", bot)
+        kit = (ROOT / "src/mp_loadout.h").read_text(encoding="utf-8")   # weapon-rule flags
+        self.assertIn('{ "midship", WPN_H2_PLASMA_RIFLE, MP_START_NONE, MP_GRENADES_PLASMA }', kit)
+        self.assertIn('{ "gemini", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_PLASMA }', kit)
+        self.assertIn('{ "backwash", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_NONE }', kit)
 
 
 class MpFrameSkip(unittest.TestCase):

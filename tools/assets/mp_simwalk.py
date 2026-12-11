@@ -80,7 +80,8 @@ def wpn_numbers():
 def kit(arena):
     """(primary, secondary) a bot spawns with (src/mp_loadout.h mp_kit_of): the arena's row, else the Halo CE kit; 255 none."""
     nums = wpn_numbers()
-    rows = re.findall(r'\{ "(\w+)", (\w+), (\w+) \}', (ROOT / "src/mp_loadout.h").read_text(encoding="utf-8"))
+    row = r'\{ "(\w+)", (\w+), (\w+), MP_GRENADES_\w+ \}'
+    rows = re.findall(row, (ROOT / "src/mp_loadout.h").read_text(encoding="utf-8"))
     for name, a, b in rows:
         if name == arena:
             return nums[a], nums.get(b, 255)

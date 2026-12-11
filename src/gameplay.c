@@ -153,6 +153,16 @@ static void unstick_forget(int slot);
 void gameplay_mp_set(const gameplay_mp_t *mp) { mp_match = mp; unstick_clear(); }   /* #256: a match starts with no escape walk */
 const gameplay_mp_t *gameplay_mp_get(void) { return mp_match; }
 
+/* A match whose variant has infinite grenades: no throw uses a count, of any kind
+ * (units.c:7945-7967). */
+static int mp_infinite_grenades(void) {
+#if DCE_MULTIPLAYER
+    return mp_match && mp_match->infinite_grenades;
+#else
+    return 0;   /* the campaign has no game variant */
+#endif
+}
+
 /* a match: the players' teams (game_team_is_enemy over player teams); a faction with no team (GP_NEUTRAL, -1) is nobody's enemy. Out of line and cold so
  * the campaign's hostile() stays the small inline test it was (the one extra load and branch). */
 static __attribute__((noinline, cold)) int mp_hostile(unsigned a, unsigned b) {
@@ -4984,7 +4994,9 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
         speed = GP_GRENADE_SPEED * power + (0.02f + aif_unit(&g->rng) * 0.026666667f) * (1.0f - power);
     }
     for (int k = 0; k < 3; k++) p->vel[k] = direction[k] * inv * speed;
-    (*count)--;
+    if (!mp_infinite_grenades()) {
+        (*count)--;
+    }
 #if DCE_MULTIPLAYER
     *selected = (uint8_t)type;
     if (!*count && (type == 0 ? *plasmas : *frags)) *selected = (uint8_t)(type ^ 1u);
@@ -5010,11 +5022,15 @@ int gameplay_mp_human_throw(gameplay_t *g, int owner, const float eye[3], const 
     return throw_grenade_owner(g, eye, direction, power, owner, frags, plasmas, selected);
 }
 
-/* MP bot slot's frag at the release (units.c:11884-11994 unit_throw_grenade_release, the aim read then): the unit's grenade velocity (the cyborg's 10 wu/s, GP_GRENADE_SPEED,
- * the human's throw) on the low arc to `to` (projectiles.c:1898 projectile_aim, as the actors' grenade_arc), else straight at it when the speed does not reach.
- * The owner is the bot's slot (its kills). 1 thrown. */
-int gameplay_mp_bot_throw(gameplay_t *g, int slot, const float origin[3], const float to[3]) {
-    const wpn_projectile_def_t *d = pdef(grenade_defs[0]);
+/* A bot's grenade of `type` (0 frag, 1 plasma) at the release (units.c:11884-11994
+ * unit_throw_grenade_release). It flies at the unit's grenade velocity (10 wu/s,
+ * GP_GRENADE_SPEED) on the low arc to `to` (projectiles.c:1898 projectile_aim), or straight
+ * at it when that speed does not reach. The owner is the bot's slot. Returns 1 when thrown. */
+int gameplay_mp_bot_throw(gameplay_t *g, int slot, const float origin[3], const float to[3],
+                          unsigned type) {
+    if (type >= GP_GRENADE_TYPES)
+        return 0;
+    const wpn_projectile_def_t *d = pdef(grenade_defs[type]);
     if (!d || slot < 0 || slot >= GP_MAX_ACTORS || !valid_pos(origin) || !valid_pos(to)) return 0;
     float v[3];
     if (!grenade_arc(origin, to, GP_GRENADE_SPEED, d->grav_per_tick2 * gravity_scale, v)) {
@@ -5023,7 +5039,8 @@ int gameplay_mp_bot_throw(gameplay_t *g, int slot, const float origin[3], const 
         const float k = shz_inv_sqrtf(l2) * GP_GRENADE_SPEED;
         for (int i = 0; i < 3; i++) v[i] = dir[i] * k;
     }
-    const int made = gameplay_fire_projectile(g, grenade_defs[0], origin, v, slot, GP_TARGET_NONE);
+    const int made = gameplay_fire_projectile(g, grenade_defs[type], origin, v, slot,
+                                              GP_TARGET_NONE);
     if (made < 0) return 0;
     for (int i = 0; i < 3; i++) g->projectiles[made].vel[i] = v[i];
     return 1;
