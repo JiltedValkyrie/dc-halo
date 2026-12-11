@@ -2,6 +2,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 #include "anim.h"
+#include "dce_mem.h"
 
 /* DCN2 (tools/assets/convert_anims.py):
  *   0 'DCN2', 4 node_count u16, 6 anim_count u16, 8 slots int16[28], 64 parents int16[node_count] (padded to 4),
@@ -13,11 +14,11 @@ typedef struct { char name[32]; uint16_t frames, loop; int16_t next; uint16_t ty
 
 int anim_set_init(anim_set_t *set, const void *blob, size_t size) {
     const uint8_t *b = blob;
-    memset(set, 0, sizeof(*set));
+    dce_memset(set, 0, sizeof(*set));
     if (size < 64 || memcmp(b, "DCN2", 4))
         return -1;
-    memcpy(&set->node_count, b + 4, 2);
-    memcpy(&set->anim_count, b + 6, 2);
+    dce_memcpy(&set->node_count, b + 4, 2);
+    dce_memcpy(&set->anim_count, b + 6, 2);
     size_t table = 64 + (((size_t)set->node_count * 2 + 3) & ~(size_t)3);
     if (set->node_count > ANIM_MAX_NODES || table + (size_t)set->anim_count * 48 > size)
         return -1;
@@ -50,25 +51,25 @@ int anim_set_append(const uint8_t *base, size_t base_size, const uint8_t *extra,
     const size_t bdata = bt + bn * 48, edata = et + en * 48;
     const size_t shift = en * 48;                                              /* the base's data moves down by the extra table */
     const size_t estart = ((bt + (bn + en) * 48 + (base_size - bdata)) + 3) & ~(size_t)3;   /* the extra data, 4 aligned like every clip's */
-    memset(out, 0, total);
-    memcpy(out, base, bt);
+    dce_memset(out, 0, total);
+    dce_memcpy(out, base, bt);
     const uint16_t count = (uint16_t)(bn + en);
-    memcpy(out + 6, &count, 2);
+    dce_memcpy(out + 6, &count, 2);
     for (size_t i = 0; i < bn; i++) {
         entry_t x;
-        memcpy(&x, b.table + 48 * i, 48);
+        dce_memcpy(&x, b.table + 48 * i, 48);
         x.offset += (uint32_t)shift;
-        memcpy(out + bt + 48 * i, &x, 48);
+        dce_memcpy(out + bt + 48 * i, &x, 48);
     }
     for (size_t i = 0; i < en; i++) {
         entry_t x;
-        memcpy(&x, e.table + 48 * i, 48);
+        dce_memcpy(&x, e.table + 48 * i, 48);
         x.offset = (uint32_t)(estart + (x.offset - edata));
         x.next = x.next >= 0 ? (int16_t)(x.next + (int)bn) : (int16_t)-1;
-        memcpy(out + bt + 48 * (bn + i), &x, 48);
+        dce_memcpy(out + bt + 48 * (bn + i), &x, 48);
     }
-    memcpy(out + bt + (bn + en) * 48, base + bdata, base_size - bdata);
-    memcpy(out + estart, extra + edata, extra_size - edata);
+    dce_memcpy(out + bt + (bn + en) * 48, base + bdata, base_size - bdata);
+    dce_memcpy(out + estart, extra + edata, extra_size - edata);
     return 0;
 }
 
@@ -130,8 +131,8 @@ int anim_stance_find_air(const void *blob, size_t size, const char *label, size_
     if (!b || size < 8 || memcmp(b, "DCWC", 4) || n == sizeof(want)) return -1;
     for (size_t i = 0; i < n; i++) want[i] = (char)(label[i] >= 'A' && label[i] <= 'Z' ? label[i] + 32 : label[i]);
     uint16_t count, version;
-    memcpy(&count, b + 4, 2);
-    memcpy(&version, b + 6, 2);   /* the pad word of a v0 blob: 20 B rows; 1: 22 B rows with the airborne clip */
+    dce_memcpy(&count, b + 4, 2);
+    dce_memcpy(&version, b + 6, 2);   /* the pad word of a v0 blob: 20 B rows; 1: 22 B rows with the airborne clip */
     if (version > 1) return -1;
     size_t stride = version ? 22 : 20;
     if (8 + (size_t)count * stride > size) return -1;
@@ -140,11 +141,11 @@ int anim_stance_find_air(const void *blob, size_t size, const char *label, size_
         size_t len = 0;
         while (len < 16 && row[len]) len++;
         if (len != n || memcmp(row, want, n)) continue;   /* the exporter stores lower case */
-        memcpy(idle, row + 16, 2);
-        memcpy(move, row + 18, 2);
+        dce_memcpy(idle, row + 16, 2);
+        dce_memcpy(move, row + 18, 2);
         if (airborne) {
             *airborne = -1;
-            if (version) memcpy(airborne, row + 20, 2);
+            if (version) dce_memcpy(airborne, row + 20, 2);
         }
         return 0;
     }
@@ -158,7 +159,7 @@ int anim_stance_find(const void *blob, size_t size, const char *label, size_t la
 int anim_mouth_find(const void *blob, size_t size, int16_t *mouth) {
     const uint8_t *b = blob;
     if (!b || !mouth || size != 8 || memcmp(b, "DCMA", 4)) return -1;
-    memcpy(mouth, b + 4, 2);
+    dce_memcpy(mouth, b + 4, 2);
     return 0;
 }
 
@@ -166,7 +167,7 @@ int anim_emotion_find(const void *blob, size_t size, int16_t *emotion) {
     const uint8_t *b = blob;
     uint16_t word;
     if (!b || !emotion || size != 8 || memcmp(b, "DCMA", 4)) return -1;
-    memcpy(&word, b + 6, 2);
+    dce_memcpy(&word, b + 6, 2);
     if (!word) return -1;
     *emotion = (int16_t)(word - 1u);
     return 0;
@@ -187,9 +188,9 @@ int anim_find_related(const anim_set_t *s, int idle, const char *action) {
     size_t prefix = (size_t)(suffix - name), action_len = strlen(action);
     if (prefix + 1 + action_len >= name_cap) return -1;
     char target[32];
-    memcpy(target, name, prefix);
+    dce_memcpy(target, name, prefix);
     target[prefix] = ' ';
-    memcpy(target + prefix + 1, action, action_len + 1);
+    dce_memcpy(target + prefix + 1, action, action_len + 1);
     return find_name_or_permutation(s, target);
 }
 
@@ -205,8 +206,8 @@ int anim_find_in_seat(const anim_set_t *s, int idle, const char *seat) {
     size_t seat_len = strlen(seat), rest = length - (size_t)(space - name);
     if (seat_len + rest >= name_cap) return -1;
     char target[32];
-    memcpy(target, seat, seat_len);
-    memcpy(target + seat_len, space, rest);
+    dce_memcpy(target, seat, seat_len);
+    dce_memcpy(target + seat_len, space, rest);
     target[seat_len + rest] = 0;
     return find_name_or_permutation(s, target);
 }
@@ -312,7 +313,7 @@ int anim_dying_hold_frame(const anim_set_t *s, int anim) {
 /* ---- 3x4 matrices: SH4ZAM's XMTRX ---- */
 
 void anim_mat_identity(anim_mat_t *m) {
-    memset(m, 0, sizeof(*m));
+    dce_memset(m, 0, sizeof(*m));
     m->elem[0] = m->elem[4] = m->elem[8] = 1.0f;
 }
 
@@ -346,12 +347,12 @@ typedef struct { const uint8_t *flags, *defaults, *frames; int stride; int align
 
 static inline void load_q16(const uint8_t *p, int aligned, int16_t q[4]) {
     if (aligned) { const anim_i16_t *s = (const anim_i16_t *)p; q[0] = s[0]; q[1] = s[1]; q[2] = s[2]; q[3] = s[3]; }
-    else memcpy(q, p, 8);
+    else dce_memcpy(q, p, 8);
 }
 
 static inline void load_f3(const uint8_t *p, int aligned, float v[3]) {
     if (aligned) { const anim_f32_t *s = (const anim_f32_t *)p; v[0] = s[0]; v[1] = s[1]; v[2] = s[2]; }
-    else memcpy(v, p, 12);
+    else dce_memcpy(v, p, 12);
 }
 
 static adata_t adata(const anim_set_t *set, const entry_t *e) {
@@ -382,7 +383,7 @@ void anim_orient_base(const anim_set_t *set, int anim, float t, anim_orient_t ou
     int nn = set->node_count;
     if (anim < 0 || anim >= set->anim_count) {
         for (int n = 0; n < nn; n++) {
-            memset(&out[n], 0, sizeof(out[n]));
+            dce_memset(&out[n], 0, sizeof(out[n]));
             out[n].rot[3] = 1.0f;
         }
         return;
@@ -424,7 +425,7 @@ void anim_orient_base(const anim_set_t *set, int anim, float t, anim_orient_t ou
                 shz_vec3_t position = shz_vec3_lerp(shz_vec3_init(a[0], a[1], a[2]),
                                                     shz_vec3_init(b[0], b[1], b[2]), fr);
                 o->pos[0] = position.x; o->pos[1] = position.y; o->pos[2] = position.z;
-            } else memcpy(o->pos, a, sizeof(a));
+            } else dce_memcpy(o->pos, a, sizeof(a));
             p0 += 12; p1 += 12;
         }
     }
@@ -500,7 +501,7 @@ void anim_orient_overlay_mapped(const anim_set_t *set, int anim, int frame, floa
         if (source >= set->node_count) continue;
         float rotation[4];
         quat_mul(delta[source].rot, io[n].rot, rotation);
-        memcpy(io[n].rot, rotation, sizeof(rotation));
+        dce_memcpy(io[n].rot, rotation, sizeof(rotation));
         io[n].pos[0] += delta[source].pos[0];
         io[n].pos[1] += delta[source].pos[1];
         io[n].pos[2] += delta[source].pos[2];
@@ -565,16 +566,16 @@ void anim_orient_overlay_grid(const anim_set_t *set, int anim, const int16_t fra
 
 void anim_orient_bind(const uint8_t *model_nodes, int count, anim_orient_t out[]) {
     for (int n = 0; n < count; n++) {   /* DCMD node: translation at +8, rotation quat xyzw at +20 (as rig_init) */
-        memcpy(out[n].pos, model_nodes + 44 * n + 8, 12);
-        memcpy(out[n].rot, model_nodes + 44 * n + 20, 16);
+        dce_memcpy(out[n].pos, model_nodes + 44 * n + 8, 12);
+        dce_memcpy(out[n].rot, model_nodes + 44 * n + 20, 16);
     }
 }
 
 int anim_device_find(const void *blob, size_t size, int16_t *position, int16_t *power) {
     const uint8_t *b = blob;
     if (!b || size < 8 || memcmp(b, "DCDV", 4)) return -1;
-    memcpy(position, b + 4, 2);
-    memcpy(power, b + 6, 2);
+    dce_memcpy(position, b + 4, 2);
+    dce_memcpy(power, b + 6, 2);
     return 0;
 }
 
@@ -587,7 +588,7 @@ int anim_rider_find(const void *blob, size_t size, const char *seat_label, anim_
     const uint8_t *b = blob;
     if (!b || !seat_label || !out || size < RIDER_HEAD || memcmp(b, "DCVS", 4)) return -1;
     uint16_t version, kind, count, ext;
-    memcpy(&version, b + 4, 2); memcpy(&kind, b + 6, 2); memcpy(&count, b + 8, 2); memcpy(&ext, b + 10, 2);
+    dce_memcpy(&version, b + 4, 2); dce_memcpy(&kind, b + 6, 2); dce_memcpy(&count, b + 8, 2); dce_memcpy(&ext, b + 10, 2);
     const int snd = (ext & RIDER_SND_FLAG) != 0;
     ext = (uint16_t)(ext & ~RIDER_SND_FLAG);
     if (version != 1 || kind != 1 || (ext != 0 && ext != RIDER_EXT)) return -1;
@@ -601,24 +602,26 @@ int anim_rider_find(const void *blob, size_t size, const char *seat_label, anim_
             if (!a) { i = 32; break; }
         }
         if (i != 32) continue;
-        memset(out, 0, sizeof(*out));
-        memcpy(&out->enter, row + 32, 2); memcpy(&out->exit, row + 34, 2); memcpy(&out->idle, row + 36, 2);
+        dce_memset(out, 0, sizeof(*out));
+        dce_memcpy(&out->enter, row + 32, 2); dce_memcpy(&out->exit, row + 34, 2); dce_memcpy(&out->idle, row + 36, 2);
         out->armed_idle = out->aim = -1;
         out->enter_snd = out->exit_snd = ANIM_RIDER_NO_SOUND;
         if (snd) {
             const uint8_t *e = b + RIDER_HEAD + (size_t)count * (RIDER_ROW + ext) + (size_t)k * RIDER_SND;
-            memcpy(&out->enter_snd, e, 4); memcpy(&out->exit_snd, e + 4, 4);
-            memcpy(&out->enter_snd_frame, e + 8, 2); memcpy(&out->exit_snd_frame, e + 10, 2);
+            dce_memcpy(&out->enter_snd, e, 4); dce_memcpy(&out->exit_snd, e + 4, 4);
+            dce_memcpy(&out->enter_snd_frame, e + 8, 2); dce_memcpy(&out->exit_snd_frame, e + 10,
+                2);
         }
         if (ext) {
             const uint8_t *e = b + RIDER_HEAD + (size_t)count * RIDER_ROW + (size_t)k * RIDER_EXT;
             uint16_t flags;
-            memcpy(&out->armed_idle, e, 2); memcpy(&out->aim, e + 2, 2); memcpy(&flags, e + 4, 2);
+            dce_memcpy(&out->armed_idle, e, 2); dce_memcpy(&out->aim, e + 2, 2); dce_memcpy(&flags,
+                e + 4, 2);
             out->has_ext = 1;
             out->armed = (uint8_t)(flags & 1u);
             out->type_count = e[6] > ANIM_RIDER_TYPES ? ANIM_RIDER_TYPES : e[6];
-            memcpy(out->bounds, e + 8, 16);
-            memcpy(out->types, e + 24, sizeof(out->types));
+            dce_memcpy(out->bounds, e + 8, 16);
+            dce_memcpy(out->types, e + 24, sizeof(out->types));
         }
         return 0;
     }
@@ -655,21 +658,21 @@ static int span_ok(size_t size, uint32_t off, size_t count, size_t stride) {
 
 int anim_damage_init(anim_damage_t *d, const void *blob, size_t size, int anim_count) {
     const uint8_t *b = blob;
-    memset(d, 0, sizeof(*d));
+    dce_memset(d, 0, sizeof(*d));
     if (!b || size < DAMAGE_HEADER || memcmp(b, "DCDA", 4))
         return -1;
     anim_damage_t t;
-    memset(&t, 0, sizeof(t));
-    memcpy(&t.table_count, b + 4, 2);
-    memcpy(&t.clip_count, b + 6, 2);
-    memcpy(&t.airborne_dead, b + 8, 2);
-    memcpy(&t.landing_dead, b + 10, 2);
-    memcpy(&t.variant_count, b + 12, 2);
-    memcpy(&t.flags, b + 14, 2);
-    memcpy(&t.table_off, b + 16, 4);
-    memcpy(&t.clips_off, b + 20, 4);
-    memcpy(&t.variants_off, b + 24, 4);
-    memcpy(&t.info_off, b + 28, 4);
+    dce_memset(&t, 0, sizeof(t));
+    dce_memcpy(&t.table_count, b + 4, 2);
+    dce_memcpy(&t.clip_count, b + 6, 2);
+    dce_memcpy(&t.airborne_dead, b + 8, 2);
+    dce_memcpy(&t.landing_dead, b + 10, 2);
+    dce_memcpy(&t.variant_count, b + 12, 2);
+    dce_memcpy(&t.flags, b + 14, 2);
+    dce_memcpy(&t.table_off, b + 16, 4);
+    dce_memcpy(&t.clips_off, b + 20, 4);
+    dce_memcpy(&t.variants_off, b + 24, 4);
+    dce_memcpy(&t.info_off, b + 28, 4);
     if (t.table_count > ANIM_DAMAGE_TABLE || t.clip_count > DAMAGE_MAX_CLIPS || !t.variant_count)
         return -1;
     if (anim_count >= 0 && t.clip_count != anim_count)
@@ -681,7 +684,7 @@ int anim_damage_init(anim_damage_t *d, const void *blob, size_t size, int anim_c
         return -1;
     if (t.flags & ANIM_DAMAGE_BLOB_MOVES) {   /* the moves trailer: rows, then count u16 and 'MV' as the last 4 bytes; a bad one is dropped, the rest of the blob stays */
         uint16_t n = 0, magic = 0;
-        if (size >= (size_t)t.info_off + 4u) { memcpy(&n, b + size - 4, 2); memcpy(&magic, b + size - 2, 2); }
+        if (size >= (size_t)t.info_off + 4u) { dce_memcpy(&n, b + size - 4, 2); dce_memcpy(&magic, b + size - 2, 2); }
         if (magic != DAMAGE_MOVES_MAGIC || (size_t)n * 4u > size - 4u - t.info_off) t.flags &= (uint16_t)~ANIM_DAMAGE_BLOB_MOVES;
     }
     t.blob = b;
@@ -706,21 +709,21 @@ int anim_damage_head(const anim_damage_t *d, int type, int direction, int part) 
     int i = anim_damage_index(type, direction, part);
     if (!d || !d->blob || i < 0 || i >= d->table_count) return -1;   /* OpenCE: an index past the block is none (units.c:6682) */
     int16_t clip;
-    memcpy(&clip, d->blob + d->table_off + (size_t)i * 2, 2);
+    dce_memcpy(&clip, d->blob + d->table_off + (size_t)i * 2, 2);
     return clip >= 0 && clip < d->clip_count ? clip : -1;
 }
 
 float anim_damage_weight(const anim_damage_t *d, int clip) {
     const uint8_t *c = damage_clip(d, clip);
     float w = 0.0f;
-    if (c) memcpy(&w, c, 4);
+    if (c) dce_memcpy(&w, c, 4);
     return w;
 }
 
 static int clip_link(const anim_damage_t *d, int clip, int at) {
     const uint8_t *c = damage_clip(d, clip);
     int16_t v = -1;
-    if (c) memcpy(&v, c + at, 2);
+    if (c) dce_memcpy(&v, c + at, 2);
     return v >= 0 && v < d->clip_count ? v : -1;
 }
 
@@ -754,20 +757,20 @@ int anim_damage_landing_dead(const anim_damage_t *d) { return d && d->blob ? d->
 
 static void damage_variant(const anim_damage_t *d, int i, anim_damage_thresholds_t *out) {
     const uint8_t *v = d->blob + d->variants_off + (size_t)i * DAMAGE_VARIANT;
-    memcpy(&out->biped_tag, v, 4);
-    memcpy(&out->soft_ping, v + 4, 4);
-    memcpy(&out->hard_ping, v + 8, 4);
-    memcpy(&out->hard_death, v + 12, 4);
-    memcpy(&out->soft_ticks, v + 16, 2);
-    memcpy(&out->hard_ticks, v + 18, 2);
-    memcpy(&out->flags, v + 20, 4);
+    dce_memcpy(&out->biped_tag, v, 4);
+    dce_memcpy(&out->soft_ping, v + 4, 4);
+    dce_memcpy(&out->hard_ping, v + 8, 4);
+    dce_memcpy(&out->hard_death, v + 12, 4);
+    dce_memcpy(&out->soft_ticks, v + 16, 2);
+    dce_memcpy(&out->hard_ticks, v + 18, 2);
+    dce_memcpy(&out->flags, v + 20, 4);
 }
 
 int anim_damage_thresholds(const anim_damage_t *d, uint32_t biped_tag, anim_damage_thresholds_t *out) {
     if (!d || !d->blob || !out || !d->variant_count) return -1;
     for (int i = 0; i < d->variant_count; i++) {
         uint32_t tag;
-        memcpy(&tag, d->blob + d->variants_off + (size_t)i * DAMAGE_VARIANT, 4);
+        dce_memcpy(&tag, d->blob + d->variants_off + (size_t)i * DAMAGE_VARIANT, 4);
         if (tag == biped_tag) {
             damage_variant(d, i, out);
             return 0;
@@ -789,13 +792,13 @@ int anim_damage_frame_info(const anim_damage_t *d, int clip, int frame, float ou
     uint8_t kind = c[8];
     uint16_t frames;
     uint32_t off;
-    memcpy(&frames, c + 10, 2);
-    memcpy(&off, c + 12, 4);
+    dce_memcpy(&frames, c + 10, 2);
+    dce_memcpy(&off, c + 12, 4);
     if (kind == ANIM_INFO_NONE || kind > ANIM_INFO_DX_DY_DZ_DYAW || frame < 0 || frame >= frames) return ANIM_INFO_NONE;
     size_t stride = (size_t)floats[kind] * 4;
     if (off < d->info_off || !span_ok(d->size, off, frames, stride)) return ANIM_INFO_NONE;
     float v[4] = { 0 };
-    memcpy(v, d->blob + off + (size_t)frame * stride, stride);
+    dce_memcpy(v, d->blob + off + (size_t)frame * stride, stride);
     /* biped_update_moving: type 1 and 2 are dx dy [dyaw]; type 3 is dx dy dz dyaw.  Ours: dx, dy, dz, dyaw. */
     out[0] = v[0];
     out[1] = v[1];
@@ -807,15 +810,15 @@ int anim_damage_frame_info(const anim_damage_t *d, int clip, int frame, float ou
 float anim_damage_move_speed(const anim_damage_t *d, int clip) {
     if (!d || !d->blob || !(d->flags & ANIM_DAMAGE_BLOB_MOVES) || clip < 0) return 0.0f;   /* init checked the trailer */
     uint16_t n;
-    memcpy(&n, d->blob + d->size - 4, 2);
+    dce_memcpy(&n, d->blob + d->size - 4, 2);
     const uint8_t *rows = d->blob + d->size - 4 - (size_t)n * 4;
     int lo = 0, hi = (int)n - 1;
     while (lo <= hi) {   /* rows ascend by clip */
         const int mid = (lo + hi) >> 1;
         int16_t c;
         uint16_t milli;
-        memcpy(&c, rows + (size_t)mid * 4, 2);
-        if (c == clip) { memcpy(&milli, rows + (size_t)mid * 4 + 2, 2); return (float)milli * 0.001f; }
+        dce_memcpy(&c, rows + (size_t)mid * 4, 2);
+        if (c == clip) { dce_memcpy(&milli, rows + (size_t)mid * 4 + 2, 2); return (float)milli * 0.001f; }
         if (c < clip) lo = mid + 1; else hi = mid - 1;
     }
     return 0.0f;
@@ -860,8 +863,8 @@ enum { FIRE_HEADER = 8, FIRE_LABEL = 28, FIRE_NAME = 16, FIRE_CHAIN = 8 };
 static int fire_counts(const uint8_t *b, size_t size, unsigned *labels, unsigned *chains) {
     uint16_t lc, cc;
     if (!b || size < FIRE_HEADER || memcmp(b, "DCFA", 4)) return 0;
-    memcpy(&lc, b + 4, 2);
-    memcpy(&cc, b + 6, 2);
+    dce_memcpy(&lc, b + 4, 2);
+    dce_memcpy(&cc, b + 6, 2);
     size_t rest = size - FIRE_HEADER;
     if (rest / FIRE_LABEL < lc || (rest - (size_t)lc * FIRE_LABEL) / FIRE_CHAIN < cc) return 0;
     *labels = lc;
@@ -882,7 +885,7 @@ int anim_fire_find(const void *blob, size_t size, const char *label, size_t labe
         size_t len = 0;
         while (len < FIRE_NAME && row[len]) len++;
         if (len != n || memcmp(row, want, n)) continue;   /* the exporter stores lower case */
-        memcpy(clips, row + FIRE_NAME, ANIM_FIRE_CLIPS * 2);
+        dce_memcpy(clips, row + FIRE_NAME, ANIM_FIRE_CLIPS * 2);
         return 0;
     }
     return -1;
@@ -903,15 +906,15 @@ int anim_fire_pick(const void *blob, size_t size, int head, float r) {
         const uint8_t *row = NULL;
         for (unsigned i = 0; i < chains && !row; i++) {
             int16_t clip;
-            memcpy(&clip, table + (size_t)i * FIRE_CHAIN, 2);
+            dce_memcpy(&clip, table + (size_t)i * FIRE_CHAIN, 2);
             if (clip == a) row = table + (size_t)i * FIRE_CHAIN;
         }
         last = a;
         if (!row) return a;   /* the chain table lists every clip the bake reached; an unlisted one stands alone */
         float weight;
         int16_t next;
-        memcpy(&next, row + 2, 2);
-        memcpy(&weight, row + 4, 4);
+        dce_memcpy(&next, row + 2, 2);
+        dce_memcpy(&weight, row + 4, 4);
         if (r <= weight) return a;   /* model_animations.c:743 random <= runtime_normalized_weight */
         a = next;
     }
@@ -931,8 +934,8 @@ int anim_melee_find(const void *blob, size_t size, const char *label, size_t lab
     uint16_t count, chains;
     while (label && n < label_len && n < sizeof(want) && label[n]) n++;
     if (!b || !attack || n == sizeof(want) || size < MELEE_HEADER || memcmp(b, "DCMC", 4)) return -1;
-    memcpy(&count, b + 4, 2);
-    memcpy(&chains, b + 6, 2);
+    dce_memcpy(&count, b + 4, 2);
+    dce_memcpy(&chains, b + 6, 2);
     size_t rest = size - MELEE_HEADER;
     if (rest / MELEE_LABEL < count || (rest - (size_t)count * MELEE_LABEL) / MELEE_CHAIN < chains) return -1;
     for (size_t i = 0; i < n; i++) want[i] = (char)(label[i] >= 'A' && label[i] <= 'Z' ? label[i] + 32 : label[i]);   /* units.c:8192 _stricmp */
@@ -941,7 +944,7 @@ int anim_melee_find(const void *blob, size_t size, const char *label, size_t lab
         size_t len = 0;
         while (len < MELEE_NAME && row[len]) len++;
         if (len != n || memcmp(row, want, n)) continue;   /* the exporter stores lower case */
-        memcpy(attack, row + MELEE_NAME, 2);
+        dce_memcpy(attack, row + MELEE_NAME, 2);
         return 0;
     }
     return -1;
@@ -953,18 +956,19 @@ int anim_aim_find(const void *blob, size_t size, int idle, anim_aim_t *out) {
     const uint8_t *b = blob;
     uint16_t version, count;
     if (!b || !out || idle < 0 || idle > INT16_MAX || size < AIM_HEADER || memcmp(b, "DCAI", 4)) return -1;
-    memcpy(&version, b + 4, 2);
-    memcpy(&count, b + 6, 2);
+    dce_memcpy(&version, b + 4, 2);
+    dce_memcpy(&count, b + 6, 2);
     if (version != 1 || (size - AIM_HEADER) / AIM_ROW < count) return -1;
     for (unsigned i = 0; i < count; i++) {
         const uint8_t *row = b + AIM_HEADER + (size_t)i * AIM_ROW;
         int16_t clip;
-        memcpy(&clip, row, 2);
+        dce_memcpy(&clip, row, 2);
         if (clip != idle) continue;
         out->idle = clip;
         out->yaw_neg = row[4]; out->yaw_pos = row[5]; out->pitch_neg = row[6]; out->pitch_pos = row[7];
-        memcpy(&out->yaw_neg_delta, row + 8, 4); memcpy(&out->yaw_pos_delta, row + 12, 4);
-        memcpy(&out->pitch_neg_delta, row + 16, 4); memcpy(&out->pitch_pos_delta, row + 20, 4);
+        dce_memcpy(&out->yaw_neg_delta, row + 8, 4); dce_memcpy(&out->yaw_pos_delta, row + 12, 4);
+        dce_memcpy(&out->pitch_neg_delta, row + 16, 4); dce_memcpy(&out->pitch_pos_delta, row + 20,
+            4);
         return 0;
     }
     return -1;
@@ -974,17 +978,17 @@ int anim_melee_next(const void *blob, size_t size, int clip, int16_t *next) {
     const uint8_t *b = blob;
     uint16_t count, chains;
     if (!b || !next || clip < 0 || clip > INT16_MAX || size < MELEE_HEADER || memcmp(b, "DCMC", 4)) return -1;
-    memcpy(&count, b + 4, 2);
-    memcpy(&chains, b + 6, 2);
+    dce_memcpy(&count, b + 4, 2);
+    dce_memcpy(&chains, b + 6, 2);
     size_t rest = size - MELEE_HEADER;
     if (rest / MELEE_LABEL < count || (rest - (size_t)count * MELEE_LABEL) / MELEE_CHAIN < chains) return -1;
     const uint8_t *table = b + MELEE_HEADER + (size_t)count * MELEE_LABEL;
     for (unsigned i = 0; i < chains; i++) {
         const uint8_t *row = table + (size_t)i * MELEE_CHAIN;
         int16_t c;
-        memcpy(&c, row, 2);
+        dce_memcpy(&c, row, 2);
         if (c != clip) continue;
-        memcpy(next, row + 2, 2);
+        dce_memcpy(next, row + 2, 2);
         return 0;
     }
     return -1;
@@ -1107,10 +1111,10 @@ void anim_orient_state(const anim_set_t *set, int anim, float frame, int prev_an
     if (weight < 1.0f) {
         anim_orient_t from[ANIM_MAX_NODES];
         if (prev_anim >= 0 && prev_anim < set->anim_count) anim_orient_base(set, prev_anim, prev_frame, from);
-        else memcpy(from, io, (size_t)set->node_count * sizeof(io[0]));
+        else dce_memcpy(from, io, (size_t)set->node_count * sizeof(io[0]));
         anim_orient_blend(from, clip, set->node_count, weight);
     }
-    memcpy(io, clip, (size_t)set->node_count * sizeof(io[0]));
+    dce_memcpy(io, clip, (size_t)set->node_count * sizeof(io[0]));
 }
 
 void anim_world(const anim_set_t *set, const anim_orient_t o[], const anim_mat_t *root, anim_mat_t world[]) {
@@ -1137,9 +1141,9 @@ int rig_init(rig_t *rig, const uint8_t *nodes, int count, const uint8_t *map) {
         int16_t parent;
         float t[3], q[4];
         anim_mat_t local;
-        memcpy(&parent, n, 2);
-        memcpy(t, n + 8, 12);
-        memcpy(q, n + 20, 16);
+        dce_memcpy(&parent, n, 2);
+        dce_memcpy(t, n + 8, 12);
+        dce_memcpy(q, n + 20, 16);
         anim_mat_from(q, t, &local);
         if (parent >= 0 && parent < i)
             anim_mat_mul(&world[parent], &local, &world[i]);

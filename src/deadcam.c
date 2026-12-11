@@ -2,6 +2,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "deadcam.h"
+#include "dce_mem.h"
 
 #define PI_F 3.14159265358979323846f
 #define WORLD_LIMIT 5000.0f             /* observer_postcheck pins every world coordinate to +-5000 */
@@ -9,7 +10,7 @@
 /* -ffast-math (the DC build) folds v == v to true, so test the exponent bits instead. */
 static int finite_f(float v) {
     uint32_t u;
-    memcpy(&u, &v, sizeof u);
+    dce_memcpy(&u, &v, sizeof u);
     return (u & 0x7F800000u) != 0x7F800000u;
 }
 static int finite3(const float v[3]) { return finite_f(v[0]) && finite_f(v[1]) && finite_f(v[2]); }
@@ -36,7 +37,7 @@ void deadcam_up_from_forward(const float forward[3], float up[3]) {
  * would need that object) from the inline pieces: columns left = up x forward (Halo's left), up, forward. Stored (w, x, y, z). */
 static void pose_quat(const float fwd[3], const float up[3], float q[4]) {
     shz_mat4x4_t m;
-    memset(&m, 0, sizeof m);
+    dce_memset(&m, 0, sizeof m);
     m.forward = shz_vec3_vec4(shz_vec3_normalize(load3(fwd)), 0.0f);
     m.left = shz_vec3_vec4(shz_vec3_normalize(shz_vec3_cross(load3(up), m.forward.xyz)), 0.0f);
     m.up = shz_vec3_vec4(shz_vec3_normalize(shz_vec3_cross(m.forward.xyz, m.left.xyz)), 0.0f);
@@ -58,10 +59,10 @@ void deadcam_start(deadcam_t *cam, uint32_t *rng_seed, const float eye[3], const
     uint32_t local = 0;
     uint32_t *seed = rng_seed ? rng_seed : &local;
     float eye_in[3] = {0.0f, 0.0f, 0.0f}, fwd_in[3] = {1.0f, 0.0f, 0.0f};   /* copied first: the inputs may live inside *cam */
-    if (eye && finite3(eye)) memcpy(eye_in, eye, sizeof eye_in);
+    if (eye && finite3(eye)) dce_memcpy(eye_in, eye, sizeof eye_in);
     if (forward && finite3(forward) && shz_vec3_dot(load3(forward), load3(forward)) > 1.0e-12f)
         store3(fwd_in, shz_vec3_normalize(load3(forward)));
-    memset(cam, 0, sizeof *cam);
+    dce_memset(cam, 0, sizeof *cam);
 
     /* dead_camera_new, draw order is the statement order: distance, yaw, pitch (dead_camera.c:106-110) */
     cam->dist = seed_range(seed, DEADCAM_DIST_MIN, DEADCAM_DIST_MAX);
@@ -72,10 +73,10 @@ void deadcam_start(deadcam_t *cam, uint32_t *rng_seed, const float eye[3], const
     cam->orient_u = 0.0f;
 
     for (int i = 0; i < 3; i++) cam->eye0[i] = pin(eye_in[i], -WORLD_LIMIT, WORLD_LIMIT);
-    memcpy(cam->focus, cam->eye0, sizeof cam->focus);     /* the first-person camera: depth 0, so the eye IS the focus */
+    dce_memcpy(cam->focus, cam->eye0, sizeof cam->focus);     /* the first-person camera: depth 0, so the eye IS the focus */
     cam->fov0 = finite_f(fov) && fov >= 0.001f && fov <= PI_F * 0.5f ? fov : DEADCAM_FOV;
 
-    memcpy(cam->fwd0, fwd_in, sizeof fwd_in);
+    dce_memcpy(cam->fwd0, fwd_in, sizeof fwd_in);
     deadcam_up_from_forward(cam->fwd0, cam->up0);
 
     /* vector3d_from_euler_angles2d (real_math.c:2493): (cos yaw cos pitch, sin yaw cos pitch, sin pitch); negative pitch looks down */
@@ -87,7 +88,7 @@ void deadcam_start(deadcam_t *cam, uint32_t *rng_seed, const float eye[3], const
     cam->active = 1;
 }
 
-void deadcam_done(deadcam_t *cam) { if (cam) memset(cam, 0, sizeof *cam); }
+void deadcam_done(deadcam_t *cam) { if (cam) dce_memset(cam, 0, sizeof *cam); }
 int deadcam_active(const deadcam_t *cam) { return cam && cam->active; }
 
 /* observer_collision_test_with_t: a hit reports its fraction t, a miss leaves t alone. The level trace returns 1.0 for clear. */
@@ -134,8 +135,8 @@ static float check_penetration(deadcam_trace_fn trace, void *user, shz_vec3_t fo
 /* One advancing frame: dead_camera_update's command, then observer_update_command / observer_pass_time collapsed into closed forms.
  * Requires dt > 0 and finite. */
 static void advance(deadcam_t *c, float dt, const float focus_pos[3]) {
-    if (!focus_pos) memcpy(c->focus, c->eye0, sizeof c->focus);    /* object_try_and_get failed: camera->position (dead_camera.c:140) */
-    else if (finite3(focus_pos)) memcpy(c->focus, focus_pos, sizeof c->focus);   /* else keep the last one rather than jump */
+    if (!focus_pos) dce_memcpy(c->focus, c->eye0, sizeof c->focus);    /* object_try_and_get failed: camera->position (dead_camera.c:140) */
+    else if (finite3(focus_pos)) dce_memcpy(c->focus, focus_pos, sizeof c->focus);   /* else keep the last one rather than jump */
 
     float before = c->timer;
     int first = before == DEADCAM_TIMER;                 /* the exact-equality first-frame test (dead_camera.c:~165) */

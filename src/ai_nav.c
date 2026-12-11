@@ -2,6 +2,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "ai_nav.h"
+#include "dce_mem.h"
 
 static float dist3(const float a[3], const float b[3]) {
     shz_vec3_t d = shz_vec3_sub(shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2]));
@@ -75,6 +76,6 @@ static int nav_search(const ai_nav_t *nav, const float from[3], const float to[3
     for (int p = found; p >= 0 && count < AI_NAV_MAX_PORTALS; p = parent[p]) chain[count++] = p;
     int written = 0;
     for (int k = count - 1; k >= 0 && written < max; k--)
-        memcpy(out[written++], nav->portals[chain[k]].centroid, 3 * sizeof(float));
+        dce_memcpy(out[written++], nav->portals[chain[k]].centroid, 3 * sizeof(float));
     return written;
 }

@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "outpost_intro.h"
+#include "dce_mem.h"
 
 #define OST_FILE "outpost_story.bin"
 #define OST_MAX_LINES 232
@@ -44,7 +45,7 @@ static inline uint32_t ost_u32(const uint8_t *p) { return (uint32_t)p[0] | (uint
 /* -> 1 when the file is well formed: magic, sizes, entries sorted by (kind, id), every line range and text offset inside the file */
 static inline int ost_open(ost_img_t *im, const void *data, size_t n) {
     const uint8_t *d = (const uint8_t *)data;
-    memset(im, 0, sizeof(*im));
+    dce_memset(im, 0, sizeof(*im));
     if (!d || n < 12 || memcmp(d, OST_MAGIC, 4) || d[n - 1]) return 0;   /* the pool ends in a NUL: a file cut mid-string cannot make a text run past the buffer */
     const unsigned entries = ost_u16(d + 4), lines = ost_u16(d + 6);
     const size_t pool = ost_u32(d + 8), lines_off = 12 + 16 * (size_t)entries;

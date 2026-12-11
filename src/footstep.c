@@ -8,6 +8,7 @@
 #include "collision.h"
 #include "sfx.h"
 #include "spatial.h"
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* footsteps.bin ('DCFS', tools/assets/export_footsteps.py): 112 byte header, feet (u16 snd[6][32]), bipeds, sounds. */
@@ -66,7 +67,7 @@ static struct {
 
 void footstep_free(void) {
     free(T.buf);
-    memset(&T, 0, sizeof(T));
+    dce_memset(&T, 0, sizeof(T));
     T.player_foot = -1;
     T.vehicle_foot = -1;
     live_count = 0;
@@ -78,7 +79,7 @@ int footstep_vehicle_ready(void) { return T.buf != NULL && T.vehicle_foot >= 0 &
 
 static uint16_t foot_snd(unsigned foot, unsigned event, unsigned material) {
     uint16_t v;
-    memcpy(&v, T.feet + foot * FOOT_BYTES + (event * FOOT_MATERIALS + material) * 2u, 2);
+    dce_memcpy(&v, T.feet + foot * FOOT_BYTES + (event * FOOT_MATERIALS + material) * 2u, 2);
     return v;
 }
 
@@ -118,15 +119,15 @@ int footstep_load(const char *path) {
     if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) { fclose(f); free(buf); return -1; }
     fclose(f);
     uint16_t version, feet, bipds, snds;
-    memcpy(&version, buf + 4, 2); memcpy(&feet, buf + 6, 2); memcpy(&bipds, buf + 8, 2); memcpy(&snds, buf + 10, 2);
+    dce_memcpy(&version, buf + 4, 2); dce_memcpy(&feet, buf + 6, 2); dce_memcpy(&bipds, buf + 8, 2); dce_memcpy(&snds, buf + 10, 2);
     size_t want = HEADER_BYTES + (size_t)feet * FOOT_BYTES + (size_t)bipds * BIPD_BYTES + (size_t)snds * SND_BYTES;
     if (memcmp(buf, "DCFS", 4) || version != 1 || (size_t)n != want || (buf[12] != NO_FOOT && buf[12] >= feet)) { free(buf); return -1; }
     T.buf = buf;
     T.foot_count = feet; T.bipd_count = bipds; T.snd_count = snds;
     T.player_foot = buf[12] == NO_FOOT ? -1 : buf[12];
     T.vehicle_foot = buf[13] == NO_FOOT ? -1 : buf[13];   /* byte 13 was padding: an older file reads as no vehicle foot */
-    memcpy(T.landing, buf + 16, sizeof(T.landing));
-    memcpy(T.clips, buf + 36, sizeof(T.clips));
+    dce_memcpy(T.landing, buf + 16, sizeof(T.landing));
+    dce_memcpy(T.clips, buf + 36, sizeof(T.clips));
     T.feet = buf + HEADER_BYTES;
     T.bipds = T.feet + (size_t)feet * FOOT_BYTES;
     T.snds = T.bipds + (size_t)bipds * BIPD_BYTES;
@@ -188,7 +189,7 @@ int footstep_preload_surfaces(uint32_t material_mask, uint32_t permutations) {
                 const uint16_t snd = foot_snd(foot, event, material);
                 if (snd == FOOT_NO_SND) continue;
                 uint32_t tag;
-                memcpy(&tag, T.snds + snd * SND_BYTES, 4);
+                dce_memcpy(&tag, T.snds + snd * SND_BYTES, 4);
                 unsigned k = 0;
                 while (k < seen_count && seen[k] != tag) k++;
                 if (k < seen_count) continue;
@@ -202,7 +203,7 @@ int footstep_preload_surfaces(uint32_t material_mask, uint32_t permutations) {
 int footstep_foot_for_model(uint32_t model_tag) {
     for (unsigned i = 0; i < T.bipd_count; i++) {
         uint32_t tag;
-        memcpy(&tag, T.bipds + i * BIPD_BYTES, 4);
+        dce_memcpy(&tag, T.bipds + i * BIPD_BYTES, 4);
         if (tag == model_tag) return T.bipds[i * BIPD_BYTES + 4];
     }
     return -1;
@@ -210,11 +211,11 @@ int footstep_foot_for_model(uint32_t model_tag) {
 
 void footstep_reset(void) {
     live_count = 0;
-    memset(&stats, 0, sizeof(stats));
+    dce_memset(&stats, 0, sizeof(stats));
     stats_frames = 0;
-    memset(&pstats, 0, sizeof(pstats));
-    memset(actors, 0, sizeof(actors));
-    memset(&player, 0, sizeof(player));
+    dce_memset(&pstats, 0, sizeof(pstats));
+    dce_memset(actors, 0, sizeof(actors));
+    dce_memset(&player, 0, sizeof(player));
     player.clip = -1;
     vlive_count = 0;
     now_ms = 0;
@@ -226,7 +227,7 @@ const footstep_stats_t *footstep_stats(void) { return &stats; }
 /* ---- listener and clock ---- */
 
 void footstep_frame(float dt, const float e[3], const float f[3], const float r[3]) {
-    memcpy(eye, e, sizeof(eye)); memcpy(forward_axis, f, sizeof(forward_axis)); memcpy(right_axis, r, sizeof(right_axis));
+    dce_memcpy(eye, e, sizeof(eye)); dce_memcpy(forward_axis, f, sizeof(forward_axis)); dce_memcpy(right_axis, r, sizeof(right_axis));
     if (dt > 0) {
         ms_fraction += dt * 1000.0f;
         uint32_t whole = (uint32_t)ms_fraction;
@@ -307,7 +308,7 @@ static void emit(int foot, int event, const float pos[3], int player) {
     uint16_t snd = foot_snd_or_fallback((unsigned)foot, (unsigned)event, material);   /* F123: a floor whose sound the export cut takes its fallback's */
     if (snd == FOOT_NO_SND) { stats.silent++; pstats.silent += player != 0; return; }
     uint32_t tag;
-    memcpy(&tag, T.snds + snd * SND_BYTES, 4);
+    dce_memcpy(&tag, T.snds + snd * SND_BYTES, 4);
     float fade;
     int pan;
     spatial_gains(eye, forward_axis, right_axis, at, FOOT_MIN_DISTANCE, &fade, &pan);   /* spatial.c: DS3D min / d, the pan of the listener frame */
@@ -360,7 +361,7 @@ void footstep_vehicle(int event, unsigned material, float scale, const float pos
     if (snd == FOOT_NO_SND) { stats.vehicle_silent++; return; }
     const uint8_t *r = T.snds + snd * SND_BYTES;
     uint32_t tag;
-    memcpy(&tag, r, 4);
+    dce_memcpy(&tag, r, 4);
     const float near = (float)r[5] * 0.1f, far = (float)r[6] * 0.5f;   /* the snd! tag's minimum / maximum distance */
     if (distance_sqr_to_eye(pos) >= far * far) { stats.vehicle_culled++; return; }
     const float k = shz_clampf(scale, 0.0f, 1.0f);
@@ -460,7 +461,7 @@ void footstep_player_land(float speed, const float feet[3]) {
     if (range <= 0.0f) return;
     float k = shz_clampf(velocity * shz_invf(range), 0.0f, 1.0f);
     int recovery = (int)(time * 30.0f * k);
-    memcpy(player.land_feet, feet, sizeof(player.land_feet));
+    dce_memcpy(player.land_feet, feet, sizeof(player.land_feet));
     player.land_ticks = recovery < 2 ? 1 : 2;
     player.land_hold = recovery < 1 ? 1 : recovery;   /* biped_update_landing sets the land state for max(recovery time, 1) updates */
     player.land_hard = speed >= T.landing[1];

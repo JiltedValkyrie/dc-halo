@@ -2,6 +2,7 @@
 #include "shadow_volume.h"
 
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 static shz_vec3_t v3(const float p[3]) { return shz_vec3_init(p[0], p[1], p[2]); }
 static void put(float out[3], shz_vec3_t v) { out[0] = v.x; out[1] = v.y; out[2] = v.z; }

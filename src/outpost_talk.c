@@ -6,6 +6,7 @@
 #include "outpost_team.h"
 #include "outpost_files.h"
 #include "lang.h"
+#include "dce_mem.h"
 
 static void *talk_data;
 static oct_img_t talk_img;
@@ -16,7 +17,7 @@ static uint8_t talk_base[OAF_BOTS];
 static int talk_run_ready;
 
 void outpost_talk_close(void) {
-    memset(&talk_img, 0, sizeof(talk_img));
+    dce_memset(&talk_img, 0, sizeof(talk_img));
     free(talk_data);
     talk_data = NULL;
 }
@@ -24,8 +25,8 @@ void outpost_talk_new_run(void) { talk_run_ready = 0; }
 
 static void log_push(menu_t *m, int who, const char *text) {
     if (m->talk_log_n == MENU_TALK_LOG) {
-        memmove(m->talk_log[0], m->talk_log[1], sizeof(m->talk_log[0]) * (MENU_TALK_LOG - 1));
-        memmove(m->talk_who, m->talk_who + 1, MENU_TALK_LOG - 1);
+        dce_memmove(m->talk_log[0], m->talk_log[1], sizeof(m->talk_log[0]) * (MENU_TALK_LOG - 1));
+        dce_memmove(m->talk_who, m->talk_who + 1, MENU_TALK_LOG - 1);
         m->talk_log_n--;
     }
     snprintf(m->talk_log[m->talk_log_n], sizeof(m->talk_log[0]), "%s", text);
@@ -54,7 +55,7 @@ int outpost_talk_open(menu_t *m, int id) {
         log_push(m, 1, "NO LINES ON THIS DISC.");
         return 0;
     }
-    memset(&talk_state, 0, sizeof(talk_state));
+    dce_memset(&talk_state, 0, sizeof(talk_state));
     talk_state.rng = ((uint32_t)(m->op.runs * 2654435761u) ^ (uint32_t)(m->op.earned * 40503u) ^ ((uint32_t)id << 9)) | 1u;
     ot_mem(&m->op, &talk_mem);
     wheel(m);

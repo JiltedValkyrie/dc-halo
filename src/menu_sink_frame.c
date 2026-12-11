@@ -2,6 +2,7 @@
 #include "font.h"
 #include "div255.h"
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
 

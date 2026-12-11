@@ -1,13 +1,14 @@
 /* HUD warning sounds, portable part. See hud_sound.h and docs/archive/feature/HUD.md (HUD warning sounds). */
 #include <string.h>
 #include "hud_sound.h"
+#include "dce_mem.h"
 
 /* by flag bit: shield_charge 1418, shield_hit 1416, shield_low 1420, shield_depleted 1422, health_low_heart 1424. The unhi block's lsnd
  * wrappers (1417/1419/1421/1423) only name the snd! beside them. */
 const uint32_t hud_sound_default_tags[HUD_SOUND_COUNT] = { 1418, 1416, 1420, 1422, 1424 };
 uint32_t hud_sound_tags[HUD_SOUND_COUNT] = { 1418, 1416, 1420, 1422, 1424 };
 
-void hud_sound_set_tags(const uint32_t tags[HUD_SOUND_COUNT]) { memcpy(hud_sound_tags, tags, sizeof(hud_sound_tags)); }
+void hud_sound_set_tags(const uint32_t tags[HUD_SOUND_COUNT]) { dce_memcpy(hud_sound_tags, tags, sizeof(hud_sound_tags)); }
 
 uint32_t hud_sound_flags(const hud_sound_in_t *in) {   /* hud_unit.c:454-489 */
     uint32_t flags = 0;
@@ -34,7 +35,7 @@ static void stop_if_running(hud_sound_t *s, const hud_sound_io_t *io, int bit, i
 }
 
 void hud_sound_reset(hud_sound_t *s) {
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     for (int i = 0; i < HUD_SOUND_COUNT; i++) s->chan[i] = -1;
 }
 

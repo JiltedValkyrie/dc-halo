@@ -22,6 +22,7 @@
 #include "outpost_bodies.h"       /* ob_player_swatch_nearest */
 #include "outpost_persona.h"      /* OPX_A_*, opx_interest_name */
 #include "outpost_roster_data.h"  /* OPR_SKILL_*, opr_skill_names */
+#include "dce_mem.h"
 
 #define OPSH_SYMBOLS 8             /* eight 6-bit symbols */
 #define OPSH_BITS 48
@@ -186,7 +187,7 @@ static inline const char *opsh_role_name(unsigned role) { return opr_skill_names
 
 /* ---- code <-> payload ---- */
 static inline void opsh_from_ops(const ops_t *o, ops_share_t *out) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     for (unsigned i = 0; i < OPS_TAG_LEN && o->tag[i]; i++) out->tag[i] = o->tag[i];
     out->gender = o->gender ? 1 : 0;
     out->swatch = (uint8_t)ob_player_swatch_nearest(opp_colour_argb(o->colour));
@@ -269,7 +270,7 @@ static inline int opsh_decode(const char *typed, ops_share_t *out) {
     if ((word & 0xFFFu) != opsh_crc12(payload)) return OPSH_E_CHECK;
     if (payload >= OPSH_PROFILE_VALUES) return OPSH_E_BAD;
     ops_share_t s;
-    memset(&s, 0, sizeof(s));
+    dce_memset(&s, 0, sizeof(s));
     const unsigned rank = (unsigned)(payload % OPSH_INTEREST_SETS);
     /* After removing interests, the value is below TAG_VALUES * 48 (<2^27).
      * Keep the remaining divisions 32-bit on SH4. */
@@ -344,7 +345,7 @@ static inline unsigned opsh_bio(const char *name, unsigned tier, uint16_t intere
         unsigned use = 0;
         for (unsigned k = 0; k < nj; k++) if (brk[k] <= OPSH_LINE_MAX) use = k;
         char a[OPSH_LINE_MAX + 1];
-        memcpy(a, full, brk[use]);
+        dce_memcpy(a, full, brk[use]);
         a[brk[use]] = 0;
         opsh_cat(lines[n++], 0, a);
         opsh_cat(lines[n++], 0, full + nxt[use]);

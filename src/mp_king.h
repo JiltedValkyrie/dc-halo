@@ -12,6 +12,7 @@
 #include <string.h>
 #include "mp_netgame.h"
 #include "mp_presets.h"
+#include "dce_mem.h"
 
 #define MP_KING_FLAG_HILL 8          /* netgame flag type "hill" (export_netgame.py FLAG_TYPES); usage = the hill id (invader 'usage id' = team_index) */
 #define MP_KING_MAX_HILLS 64         /* king.c: more ids is an error */
@@ -152,7 +153,7 @@ static inline int mp_king_inside(const mp_king_t *k, const float pos[3]) {
 /* Hills of the map, then hill 0. Returns 1 when hill id 0 has an area (a map without one has no King: the OpenCE assert; 12 baked CE maps have it, Midship
  * has no hill flag). The game `g` must be begun with mp_variant_king(kind) (mp_match_begin_variant). */
 static inline int mp_king_load(mp_king_t *k, const mp_netgame_t *ng, int kind) {
-    memset(k, 0, sizeof(*k));
+    dce_memset(k, 0, sizeof(*k));
     k->kind = (uint8_t)kind;
     k->moving = (uint8_t)mp_king_moving(kind);
     k->controller = MP_NONE;

@@ -23,6 +23,7 @@ typedef uint32_t pvr_ptr_t;   /* the SH4's 4 B pointer: level.c's _Static_assert
 typedef struct { uint32_t tag; } pak_texture;
 #define DCE_MULTIPLAYER 0
 #include "tex_dedup.h"   /* gpu_texture carries a tex_share_t since upload once (5db13719) */
+#include "dce_mem.h"   /* the cut block copies through dce_memcpy / dce_memset */
 @BLOCK@
 static void fill(texhdr_work_t *w, uint32_t seed) {
     uint32_t *p = (uint32_t *)&w->op;

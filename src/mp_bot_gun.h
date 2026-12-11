@@ -17,6 +17,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 enum { MP_GUN_REFUSED, MP_GUN_SHOTGUN, MP_GUN_ROCKET, MP_GUN_PISTOL, MP_GUN_RIFLE, MP_GUN_SNIPER, MP_GUN_PLASMA };   /* higher = picked first (Senior 2026-11-03: rifle, pistol, rocket, shotgun);
                                                                                                    * #169 S4: the sniper ranks last when idle (mp_bot_gun_rank) */
@@ -55,7 +56,7 @@ static inline int mp_bot_gun_class(const mp_bot_gun_t *g) {
 }
 
 static inline void mp_bot_trigger_arm(mp_bot_trigger_t *t, int rounds, int reserve) {   /* a new gun in hand (spawn loadout, pickup or swap): a running reload is dropped */
-    memset(t, 0, sizeof(*t));
+    dce_memset(t, 0, sizeof(*t));
     t->rounds = (int16_t)rounds;
     t->reserve = (int16_t)reserve;
 }

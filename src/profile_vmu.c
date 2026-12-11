@@ -4,6 +4,7 @@
 #include "profile.h"
 #include <stdio.h>
 #include <string.h>
+#include "dce_mem.h"
 
 /* the state itself (profile) and the words (profile_ach_name ...) are menu.c's and menu_draw.c's: the pages are their only readers besides level.c, and a host test that builds the menu alone links */
 
@@ -28,7 +29,7 @@ static int card_read(void *user, int slot, uint8_t *buf, unsigned cap) {
         int n = -1;
         if (vmu_pkg_parse(raw, (size_t)size, &pkg) == 0 && pkg.data_len > 0) {
             n = pkg.data_len < (int)cap ? pkg.data_len : (int)cap;
-            memcpy(buf, pkg.data, (size_t)n);
+            dce_memcpy(buf, pkg.data, (size_t)n);
         }
         free(raw);
         if (n > 0) return n;
@@ -40,7 +41,7 @@ static int card_write(void *user, int slot, const uint8_t *buf, unsigned n) {
     maple_device_t *dev = maple_enum_type(0, MAPLE_FUNC_MEMCARD);
     if (!dev) return -1;
     vmu_pkg_t pkg;
-    memset(&pkg, 0, sizeof(pkg));
+    dce_memset(&pkg, 0, sizeof(pkg));
     strcpy(pkg.desc_short, "Halo Profile");
     strcpy(pkg.desc_long, "Achievements and skulls");
     strcpy(pkg.app_id, "HaloDCE");

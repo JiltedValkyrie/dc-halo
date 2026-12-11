@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "mbedtls/platform_util.h"
+#include "../dce_mem.h"
 #if SERIAL_VERBOSE
 #define DIAG(code) do { code; } while(0)
 enum { DP_CONFIG=1, DP_IDENTITY, DP_SEED, DP_SIGN, DP_HTTP, DP_TICKET, DP_PROOF };
@@ -121,7 +122,7 @@ static int exchange(publisher_t *p,uint32_t sequence,int remove,directory_dce_ti
     if(error||remove)goto done;
     DIAG(p->diagnostic_phase=DP_TICKET);
     directory_headers_t h={{reply.signature,strlen(reply.signature)},{reply.key,strlen(reply.key)}};
-    directory_trust_t trust={0};memcpy(trust.key,p->endpoint.master_key,32);
+    directory_trust_t trust={0};dce_memcpy(trust.key,p->endpoint.master_key,32);
     trust.now=reply.utc;trust.time_trusted=1;trust.network_version=NET_DIRECTORY_VERSION;
     directory_crypto_t crypto;directory_crypto_native(&crypto);
     if(!directory_dce_ticket_read(ticket,p->request.response,p->request.length,&h,&trust,&crypto,reply.signature_time)||strcmp(ticket->id,p->id))error=DB_ERR_VERIFY;
@@ -150,7 +151,7 @@ static void *publish_worker(void *context) {
     mbedtls_platform_zeroize(random,sizeof random);
     uint8_t seen=p->acks;
     while(!p->stop&&sequence<UINT32_MAX) {
-        directory_dce_ticket_t ticket;memset(&ticket,0,sizeof ticket);
+        directory_dce_ticket_t ticket;dce_memset(&ticket,0,sizeof ticket);
         const uint32_t started=ms(p);
         while(p->held&&!p->stop)thd_sleep(20);
         if(p->stop)break;
@@ -171,7 +172,7 @@ static void *publish_worker(void *context) {
         }
         p->exchanging=0;
         if(!p->error&&ticket.relay_ip&&!p->grant_ready) {
-            memcpy(p->grant,"DCERLY1",8);memcpy(p->grant+8,ticket.relay_token,16);
+            dce_memcpy(p->grant,"DCERLY1",8);dce_memcpy(p->grant+8,ticket.relay_token,16);
             p->grant_ip=ticket.relay_ip;p->grant_port=ticket.relay_port;
             __sync_synchronize();p->grant_ready=1;
         }
@@ -233,7 +234,7 @@ void directory_publish_poll(const directory_publish_info_t *info) {
         }
         if(p->grant_ready) {
             __sync_synchronize();
-            memcpy(p->hello,p->grant,24);p->hello_ip=p->grant_ip;p->hello_port=p->grant_port;p->hello_at=ms(p)-10000;
+            dce_memcpy(p->hello,p->grant,24);p->hello_ip=p->grant_ip;p->hello_port=p->grant_port;p->hello_at=ms(p)-10000;
             __sync_synchronize();p->grant_ready=0;
         }
         if(p->hello_ip&&!p->stop&&(uint32_t)(ms(p)-p->hello_at)>=10000&&net_link_state()==NET_L_UP) {
@@ -269,7 +270,7 @@ int directory_publish_intercept(const void *data,unsigned size,uint32_t ip,uint1
         p->incoming.writing=1;__sync_synchronize();
         if(!p->incoming.claimed) {
             DIAG(DIAG_INC(p->diagnostic_rx));
-            memcpy(p->incoming.bytes,data,121);p->incoming.ip=ip;p->incoming.port=port;
+            dce_memcpy(p->incoming.bytes,data,121);p->incoming.ip=ip;p->incoming.port=port;
             __sync_synchronize();p->incoming.ready=1;
         }
         __sync_synchronize();p->incoming.writing=0;
@@ -277,7 +278,7 @@ int directory_publish_intercept(const void *data,unsigned size,uint32_t ip,uint1
     return 1;
 }
 void directory_publish_status(directory_publish_status_t *out) {
-    memset(out,0,sizeof *out);
+    dce_memset(out,0,sizeof *out);
     const publisher_t *p=publisher;
     if(!p||p->stop)return;
     out->state=p->state;out->error=p->status_error;out->failures=p->failures;

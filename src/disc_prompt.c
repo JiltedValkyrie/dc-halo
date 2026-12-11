@@ -22,6 +22,7 @@
 #include "menu.h"
 #include "controls_dc.h"
 #include "vmu.h"   /* F-VMU-LOADOUT: the Halo logo on every VMU at INSERT DISC */
+#include "dce_mem.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: a match map is its netgame file in its folder (MP ELF only) */
 #endif

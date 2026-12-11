@@ -18,6 +18,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define OKZ_MARGIN_WU 4.0f        /* the floor sits this far below the lowest chunk of the arena */
 #define OKZ_NONE 1.0e30f          /* "no BSP seen": okz_floor of it is above everything, okz_below never fires */
@@ -70,12 +71,12 @@ static inline float okz_probe_circle(float cx, float cy, float r, float step, fl
 
 /* A body standing on the ground above the floor remembers where. */
 static inline void okz_note(okz_safe_t *s, const float p[3], float floor_z, int grounded) {
-    if (grounded && p[2] >= floor_z) { memcpy(s->pos, p, 12); s->valid = 1; }
+    if (grounded && p[2] >= floor_z) { dce_memcpy(s->pos, p, 12); s->valid = 1; }
 }
 /* Where a fallen friend is put: its last ground, else `fallback` (the player's last ground, or the player). 0 when there is nowhere. */
 static inline int okz_place(const okz_safe_t *s, const okz_safe_t *fallback, float out[3]) {
-    if (s && s->valid) { memcpy(out, s->pos, 12); return 1; }
-    if (fallback && fallback->valid) { memcpy(out, fallback->pos, 12); return 1; }
+    if (s && s->valid) { dce_memcpy(out, s->pos, 12); return 1; }
+    if (fallback && fallback->valid) { dce_memcpy(out, fallback->pos, 12); return 1; }
     return 0;
 }
 #endif

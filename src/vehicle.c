@@ -8,6 +8,7 @@
  *   - the ground adapter, the sweep bookkeeping and the suspension shift are plain scalar logic around the SH4ZAM calls.
  */
 #include "vehicle.h"
+#include "dce_mem.h"
 
 static float gravity_scale = 1.0f;
 void vehicle_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
@@ -92,7 +93,7 @@ int vehicle_fixed_wanted(const vehicles_t *vs, const vehicle_defs_t *defs, const
  * loading */
 
 int vehicles_load(vehicle_defs_t *d, const void *blob, size_t size) {
-    memset(d, 0, sizeof(*d));
+    dce_memset(d, 0, sizeof(*d));
     if (!blob) return VEHICLE_LOAD_NULL;
     if (((uintptr_t)blob & 3u) != 0) return VEHICLE_LOAD_ALIGN;
     if (size < sizeof(dcvh_header_t)) return VEHICLE_LOAD_TRUNCATED;
@@ -235,7 +236,7 @@ static void rotate_by_angular_velocity(const float f[3], const float u[3], const
         nu = shz_vec3_add(nu, shz_vec3_scale(nf, -shz_vec3_dot(nu, nf)));
         vput(fo, nf); vput(uo, shz_vec3_normalize_safe(nu));
     } else {
-        memcpy(fo, f, 12); memcpy(uo, u, 12);
+        dce_memcpy(fo, f, 12); dce_memcpy(uo, u, 12);
     }
 }
 
@@ -391,7 +392,7 @@ static __attribute__((noinline)) void point_forces(const point_ctx_t *c, const d
     const drive_t *drv = c->drv;
     const dcvh_type_t *t = c->t;
     shz_vec3_t zaxis = shz_vec3_init(0.0f, 0.0f, 1.0f);
-    memset(m, 0, sizeof(*m));
+    dce_memset(m, 0, sizeof(*m));
     m->r = shz_mat3x3_transform_vec3(&c->F, shz_vec3_sub(vget(d->position), vget(ph->com)));
     m->pos = shz_vec3_add(c->com, m->r);
     m->vel = shz_vec3_add(c->vel, shz_vec3_cross(c->ang, m->r));
@@ -513,7 +514,7 @@ static void push_sound(int kind, float scale) {
 int vehicle_pop_sound_event(vehicle_sound_event_t *out) {
     if (!sound_ring_n) return 0;
     *out = sound_ring[0];
-    memmove(sound_ring, sound_ring + 1, (sound_ring_n - 1) * sizeof(sound_ring[0]));
+    dce_memmove(sound_ring, sound_ring + 1, (sound_ring_n - 1) * sizeof(sound_ring[0]));
     sound_ring_n--;
     return 1;
 }
@@ -528,7 +529,7 @@ static unsigned slip_ring_n;
 int vehicle_pop_slip_event(vehicle_slip_event_t *out) {
     if (!slip_ring_n) return 0;
     *out = slip_ring[0];
-    memmove(slip_ring, slip_ring + 1, (slip_ring_n - 1) * sizeof(slip_ring[0]));
+    dce_memmove(slip_ring, slip_ring + 1, (slip_ring_n - 1) * sizeof(slip_ring[0]));
     slip_ring_n--;
     return 1;
 }
@@ -753,7 +754,7 @@ static void physics_step(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_ty
         }
     }
     float prev_vel[3];
-    memcpy(prev_vel, v->vel, 12);   /* vehicle_update's previous_velocity, for create_crashing_effects */
+    dce_memcpy(prev_vel, v->vel, 12);   /* vehicle_update's previous_velocity, for create_crashing_effects */
     const int scout = t->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT;
     make_drive(t, v, &drv);
     compute_forces(defs, t, ph, v, &drv, sim, mp, &tf, &tt);
@@ -796,7 +797,7 @@ static void physics_step(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_ty
             if (shz_vec3_dot(delta, vget(h.normal)) >= 0.0f) continue;
             if (!found || worst_t > h.fraction) {
                 found = 1; worst_t = h.fraction; worst_delta = delta;
-                memcpy(worst_n, h.normal, 12);
+                dce_memcpy(worst_n, h.normal, 12);
             }
         }
         if (!found) break;
@@ -820,8 +821,8 @@ static void physics_step(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_ty
         /* After the last pass the corrected state is applied (OpenCE would leave the position unchanged when every pass hit; DC adaptation 4). */
     }
     vput(v->com, position);
-    memcpy(v->forward, fwd, 12);
-    memcpy(v->up, up, 12);
+    dce_memcpy(v->forward, fwd, 12);
+    dce_memcpy(v->up, up, 12);
 
     int rest_points = 0, ground = 0, antigraving = 0;
     for (unsigned i = 0; i < t->point_count; i++) { rest_points += mp[i].rest; ground += mp[i].ground; antigraving += mp[i].antigrav; }
@@ -860,7 +861,7 @@ static void slowly_stop(vehicle_t *v) {
     if (!v->stop_time) { vel = shz_vec3_fill(0.0f); ang = shz_vec3_fill(0.0f); }
     vput(v->vel, vel); vput(v->ang, ang);
     vput(v->com, position);
-    memcpy(v->forward, fwd, 12); memcpy(v->up, up, 12);
+    dce_memcpy(v->forward, fwd, 12); dce_memcpy(v->up, up, 12);
 }
 
 /* ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -871,18 +872,18 @@ static void vehicle_tick(const vehicle_defs_t *defs, vehicle_t *v, const vehicle
     if (!vehicle_type_simulated(t)) return;              /* phase C vehicles are kinematic: nothing moves them here */
 
     if (v->parent) {                                     /* a carried vehicle zeroes its velocities and skips physics */
-        memset(v->vel, 0, 12); memset(v->ang, 0, 12);
+        dce_memset(v->vel, 0, 12); dce_memset(v->ang, 0, 12);
         v->at_rest = 0;
         return;
     }
     /* unit_update: the vehicle copies its driver's control; no driver = zero throttle.  seat_power ramps by 1/(powerup * 30). */
     if (v->driver >= 0 && ctl) {
         v->throttle_i = ctl->throttle_i; v->throttle_j = ctl->throttle_j;
-        memcpy(v->facing, ctl->facing, 12);
+        dce_memcpy(v->facing, ctl->facing, 12);
         if (ctl->flags & VEHICLE_CTL_CROUCH) v->flags |= VEH_F_CROUCH; else v->flags &= ~VEH_F_CROUCH;
     } else {
         v->throttle_i = v->throttle_j = 0.0f;
-        memset(v->facing, 0, 12);                        /* HYPOTHESIS: an empty seat leaves desired_facing_vector zero, so the steering angle is 0 */
+        dce_memset(v->facing, 0, 12);                        /* HYPOTHESIS: an empty seat leaves desired_facing_vector zero, so the steering angle is 0 */
         v->flags &= ~VEH_F_CROUCH;
     }
     {   /* units.c :6058-6098: seat 0 is powered while there is a driver and the unit is not dead (:6079 _object_dead_bit) */
@@ -964,7 +965,7 @@ static void vehicle_tick(const vehicle_defs_t *defs, vehicle_t *v, const vehicle
  * the table */
 
 void vehicles_init(vehicles_t *vs) {
-    memset(vs, 0, sizeof(*vs));
+    dce_memset(vs, 0, sizeof(*vs));
     vs->last_evicted_placement = -1;
     vs->last_exit_vehicle = -1;
     for (int i = 0; i < 4; i++) vs->gone[i] = vs->pilot_kill[i] = vs->rider_kill[i] = -1;
@@ -977,8 +978,8 @@ void vehicle_destroy(vehicles_t *vs, int vi) {
         for (int i = 0; i < VEHICLE_MAX; i++)
             if (vs->v[i].created && vs->v[i].parent == vi + 1) vehicle_cargo_unload(vs, i);
     }
-    for (int r = 0; r < VEHICLE_BOARD_MAX; r++) if (vs->board[r].spawn && vs->board[r].vehicle == vi) memset(&vs->board[r], 0, sizeof(vs->board[r]));   /* a slot is reused: no walk may lead to the next vehicle */
-    memset(&vs->v[vi], 0, sizeof(vs->v[vi]));
+    for (int r = 0; r < VEHICLE_BOARD_MAX; r++) if (vs->board[r].spawn && vs->board[r].vehicle == vi) dce_memset(&vs->board[r], 0, sizeof(vs->board[r]));   /* a slot is reused: no walk may lead to the next vehicle */
+    dce_memset(&vs->v[vi], 0, sizeof(vs->v[vi]));
 }
 
 int vehicle_find_placement(const vehicles_t *vs, int placement) {
@@ -1075,7 +1076,7 @@ int vehicles_update_budget(vehicles_t *vs, const vehicle_defs_t *defs, const veh
     sim_t sim = { world, 0 };
     vs->tick++;
     vehicle_exit_expire(vs);                             /* the run-over grace rows whose 90 ticks ended (units.c:3245-3246 / physics.c:1136-1139) */
-    if (focus) { memcpy(vs->focus, focus, 12); vs->has_focus = 1; }
+    if (focus) { dce_memcpy(vs->focus, focus, 12); vs->has_focus = 1; }
     kinematic_pass(vs, defs, world);                     /* P-C2: the ships' baked paths first, then the cargo on their seats */
     player_fighter_pass(vs, defs, ctl, world);           /* a Banshee whose driver seat the player holds flies on his throttle and look (c40 / d20 / d40 / b40), a vacated one falls */
     uint64_t awake = select_awake(vs, defs);
@@ -1151,7 +1152,7 @@ static int drop_to_ground(const vehicle_defs_t *defs, const vehicle_world_t *wor
     int lowest = 0;
     for (unsigned i = 0; i < t->point_count; i++) if (bottom[i] < low + 0.02f) lowest++;
     v->com[2] = ground_z - low - ph->ground_depth / (float)(lowest > 0 ? lowest : 1);
-    memset(v->vel, 0, 12); memset(v->ang, 0, 12);
+    dce_memset(v->vel, 0, 12); dce_memset(v->ang, 0, 12);
     v->at_rest = 1; v->stop_time = 0; v->ground_points = (uint8_t)lowest;
     return 1;
 }
@@ -1173,10 +1174,10 @@ int vehicle_create(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_wor
     }
     const dcvh_type_t *t = &defs->types[pl->type];
     vehicle_t *v = &vs->v[slot];
-    memset(v, 0, sizeof(*v));
+    dce_memset(v, 0, sizeof(*v));
     const float *p = pos ? pos : pl->pos, *r = rot ? rot : pl->rot;
     euler_axes(r, v->forward, v->up);
-    memcpy(v->com, p, 12);
+    dce_memcpy(v->com, p, 12);
     v->type = pl->type; v->placement = (uint16_t)placement;
     v->created = 1; v->enterable = 1; v->driver = -1; v->gunner = -1; v->parent_seat = -1;
     v->serial = ++vs->serial_next;
@@ -1215,7 +1216,7 @@ int vehicle_create(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_wor
 
 int vehicle_probe(const vehicle_defs_t *defs, const vehicle_t *v, const vehicle_world_t *world, vehicle_probe_t *out) {
     const dcvh_type_t *t = &defs->types[v->type];
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     if (!vehicle_type_simulated(t)) return 0;
     sim_t sim = { world, 0 };
     mp_t mp[VEHICLE_MAX_POINTS];
@@ -1246,7 +1247,7 @@ void vehicle_point_world(const vehicle_defs_t *defs, const vehicle_t *v, int poi
 void vehicle_node_pose(const vehicle_defs_t *defs, const vehicle_t *v, vehicle_pose_t *out) {
     const dcvh_type_t *t = &defs->types[v->type];
     const dcvh_physics_t *ph = &defs->physics[v->type];
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     out->steer_clip = out->speed_clip = -1;
     out->door_clip = out->door_prev_clip = -1; out->door_blend = 1.0f;
     out->aim_clip = -1;
@@ -1390,7 +1391,7 @@ static const dcvh_seat_t *seat_row(const vehicle_defs_t *defs, const vehicle_t *
 static int seat_points_in(const vframe_t *f, const dcvh_seat_t *s, const vehicle_marker_t *m, shz_vec3_t *entry, shz_vec3_t *seat_pos) {
     if (!s || !m || !m->ok || (s->flags & DCVH_SEAT_NOT_ENTERABLE)) return 0;
     shz_mat3x3_t M;
-    memcpy(&M, m->r, sizeof(M));
+    dce_memcpy(&M, m->r, sizeof(M));
     /* entrance_matrix = seat_marker.matrix * root_matrix(enter clip, frame 0): the marker's position plus its axes applied to the root translation */
     *entry = vframe_world(f, shz_vec3_add(vget(m->pos), shz_mat3x3_transform_vec3(&M, vget(s->enter_offset))));
     *seat_pos = vframe_world(f, vget(m->pos));
@@ -1678,7 +1679,7 @@ void vehicle_exit_velocity(const vehicle_defs_t *defs, const vehicle_t *v, const
     shz_vec3_t tick = vget(v->vel);
     if (root_step && marker && marker->ok) {
         shz_mat3x3_t M;
-        memcpy(&M, marker->r, sizeof(M));
+        dce_memcpy(&M, marker->r, sizeof(M));
         const shz_vec3_t step = shz_mat3x3_transform_vec3(&M, vget(root_step));
         const float zero[3] = { 0.0f, 0.0f, 0.0f }, local[3] = { step.x, step.y, step.z };
         float a[3], b[3];
@@ -1700,7 +1701,7 @@ int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int se
     int n = 0;
     if (hint) {                                                 /* where the exit clip leaves the Chief, accepted only beside the seat, never over the hull */
         shz_mat3x3_t M;
-        memcpy(&M, marker->r, sizeof(M));
+        dce_memcpy(&M, marker->r, sizeof(M));
         shz_vec3_t local = shz_vec3_add(vget(marker->pos), shz_mat3x3_transform_vec3(&M, vget(hint)));
         if (shz_fabsf(local.y) >= lateral + body->radius) cand[n++] = vframe_world(&f, local);
     }
@@ -1727,7 +1728,7 @@ int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int se
     for (int i = 0; i < n; i++) {
         float p[3], feet[3];
         vput(p, cand[i]);
-        if (body->fit(body->ctx, p, feet)) { memcpy(out, feet, 12); return 1; }
+        if (body->fit(body->ctx, p, feet)) { dce_memcpy(out, feet, 12); return 1; }
     }
     return 0;
 }
@@ -2057,7 +2058,7 @@ int vehicle_board_order(vehicles_t *vs, const vehicle_defs_t *defs, int vi, unsi
         int row = old;                                              /* actor_action_change replaces the unit's action: its old walk is gone */
         if (row < 0) for (int r = 0; r < VEHICLE_BOARD_MAX; r++) if (!vs->board[r].spawn) { row = r; break; }
         if (row < 0) break;                                         /* the table is full (16 rows for the 12 + 3 seats: only units that walk to several vehicles at once could fill it) */
-        memset(&vs->board[row], 0, sizeof(vs->board[row]));
+        dce_memset(&vs->board[row], 0, sizeof(vs->board[row]));
         vs->board[row].spawn = (uint16_t)(spawn + 1u); vs->board[row].vehicle = (int8_t)vi; vs->board[row].seat = (int8_t)seat;
         avail[slot] = -1;                                           /* precomputed_seat_indices[seat_index_index] = NONE */
         sent++;
@@ -2075,7 +2076,7 @@ int vehicle_board_count(const vehicles_t *vs, int vi) {
 int vehicle_board_dest(const vehicles_t *vs, unsigned spawn, float out[3]) {
     const int r = vehicle_board_find(vs, spawn);
     if (r < 0 || !vs->board[r].has_dest) return 0;
-    memcpy(out, vs->board[r].dest, 12);
+    dce_memcpy(out, vs->board[r].dest, 12);
     return 1;
 }
 
@@ -2087,7 +2088,7 @@ int vehicle_board_spawns(const vehicles_t *vs, uint16_t *out, int max) {
 
 void vehicle_board_cancel(vehicles_t *vs, unsigned spawn) {
     const int r = vehicle_board_find(vs, spawn);
-    if (r >= 0) memset(&vs->board[r], 0, sizeof(vs->board[r]));
+    if (r >= 0) dce_memset(&vs->board[r], 0, sizeof(vs->board[r]));
 }
 
 static void board_seat_unit(const vehicle_defs_t *defs, vehicle_t *v, int seat, unsigned spawn) {
@@ -2166,7 +2167,7 @@ void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicl
             }
             if (near2 < VEHICLE_BOARD_RANGE * VEHICLE_BOARD_RANGE) {                                            /* within_range: unit_enter_seat (no facing test, DC departure) */
                 board_seat_unit(defs, v, e->seat, spawn);
-                memset(e, 0, sizeof(*e));
+                dce_memset(e, 0, sizeof(*e));
                 if (ops && ops->done) ops->done(user, spawn, 1);
                 continue;
             }
@@ -2174,12 +2175,12 @@ void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicl
             if (ops && ops->floor && ops->floor(user, walk, dest)) {                                         /* action_vehicle_find_destination */
                 const float ex = dest[0] - e->dest[0], ey = dest[1] - e->dest[1], ez = dest[2] - e->dest[2];
                 /* ai.c steer keys its path and its stuck strikes on the exact destination: a seat marker that drifts (a Pelican that is still landing) would replan every tick and never strike */
-                if (!e->has_dest || shz_mag_sqr3f(ex, ey, ez) >= VEHICLE_BOARD_DEST_SLACK * VEHICLE_BOARD_DEST_SLACK) memcpy(e->dest, dest, 12);
+                if (!e->has_dest || shz_mag_sqr3f(ex, ey, ez) >= VEHICLE_BOARD_DEST_SLACK * VEHICLE_BOARD_DEST_SLACK) dce_memcpy(e->dest, dest, 12);
                 e->has_dest = 1; e->failures = 0;
             } else if (++e->failures > (e->impromptu ? VEHICLE_IMPROMPTU_FAILURES : VEHICLE_BOARD_FAILURE_LIMIT)) fail = 1;   /* pathfinding_failures (:908-915) */
         }
         if (fail) {
-            memset(e, 0, sizeof(*e));
+            dce_memset(e, 0, sizeof(*e));
             if (ops && ops->done) ops->done(user, spawn, 0);
         }
     }
@@ -2238,7 +2239,7 @@ static vehicle_enterable_t *enterable_slot(vehicles_t *vs, int placement) {
     for (; k < ai->enterable_count; k++) if (ai->enterable[k].placement1 == (uint16_t)(placement + 1)) return &ai->enterable[k];
     if (k >= VEHICLE_ENTERABLE_MAX) return NULL;                    /* :1755 "too many enterable vehicles": nothing is set */
     vehicle_enterable_t *e = &ai->enterable[k];
-    memset(e, 0, sizeof(*e));
+    dce_memset(e, 0, sizeof(*e));
     e->placement1 = (uint16_t)(placement + 1);
     e->radius = VEHICLE_ENTERABLE_RADIUS;
     ai->enterable_count++;
@@ -2279,7 +2280,7 @@ void vehicle_enterable_disable(vehicles_t *vs, int placement) {
         if (ai->enterable[k].placement1 != (uint16_t)(placement + 1)) continue;
         ai->enterable_count--;                                      /* :1910-1915: the last slot takes this one's place */
         if (k < ai->enterable_count) ai->enterable[k] = ai->enterable[ai->enterable_count];
-        memset(&ai->enterable[ai->enterable_count], 0, sizeof(ai->enterable[0]));
+        dce_memset(&ai->enterable[ai->enterable_count], 0, sizeof(ai->enterable[0]));
         return;
     }
 }
@@ -2294,7 +2295,7 @@ int vehicle_fake_set(vehicles_t *vs, int placement, int encounter, int squad) {
     }
     if (row >= 0) previous = ai->fake[row].encounter;
     if (encounter < 0 || squad < 0) {                               /* :3168 fake_encounter_index = NONE */
-        if (row >= 0) memset(&ai->fake[row], 0, sizeof(ai->fake[row]));
+        if (row >= 0) dce_memset(&ai->fake[row], 0, sizeof(ai->fake[row]));
         return previous;
     }
     if (row < 0) row = free_row;
@@ -2342,7 +2343,7 @@ int vehicle_migrated_store(vehicles_t *vs, unsigned spawn, unsigned encounter, u
 }
 
 void vehicle_migrated_clear(vehicles_t *vs, unsigned spawn) {
-    for (int k = 0; k < VEHICLE_MIGRATED_MAX; k++) if (vs->ai.migrated[k].spawn1 == spawn + 1u) memset(&vs->ai.migrated[k], 0, sizeof(vs->ai.migrated[k]));
+    for (int k = 0; k < VEHICLE_MIGRATED_MAX; k++) if (vs->ai.migrated[k].spawn1 == spawn + 1u) dce_memset(&vs->ai.migrated[k], 0, sizeof(vs->ai.migrated[k]));
 }
 
 int vehicle_unit_rides(const vehicles_t *vs, unsigned spawn) { return unit_rides(vs, spawn); }
@@ -2435,7 +2436,7 @@ int vehicle_board_impromptu(vehicles_t *vs, const vehicle_defs_t *defs, int vi, 
     for (int r = 0; r < VEHICLE_BOARD_MAX; r++) {
         if (vs->board[r].spawn) continue;
         vehicle_board_t *e = &vs->board[r];
-        memset(e, 0, sizeof(*e));
+        dce_memset(e, 0, sizeof(*e));
         e->spawn = (uint16_t)(spawn + 1u); e->vehicle = (int8_t)vi; e->seat = (int8_t)seat;
         e->impromptu = 1;                                            /* :985 state_data->impromptu = TRUE */
         e->attempt_q = attempt >= 8191.0f ? (uint16_t)VEHICLE_ATTEMPT_UNLIMITED : (uint16_t)(attempt * 8.0f + 0.5f);
@@ -2449,8 +2450,8 @@ void vehicle_teleport(vehicles_t *vs, int vi, const float pos[3], float yaw, flo
     vehicle_t *v = &vs->v[vi];
     const float rot[3] = { yaw, -pitch, 0.0f };          /* a flag's pitch is up, the scenario rotation's is down (euler_axes) */
     euler_axes(rot, v->forward, v->up);
-    memcpy(v->com, pos, 12);
-    memset(v->vel, 0, 12); memset(v->ang, 0, 12);        /* object_reset */
+    dce_memcpy(v->com, pos, 12);
+    dce_memset(v->vel, 0, 12); dce_memset(v->ang, 0, 12);        /* object_reset */
     v->speed = v->slide = v->turn = 0.0f;
     v->at_rest = 0; v->stop_time = 0; v->air_ticks = 0;
     if (v->parent) vehicle_cargo_unload(vs, vi);         /* object_detach: a carried vehicle is let go (its carrier's seat is free again) */
@@ -2534,7 +2535,7 @@ int vehicle_path_ticks(const vehicle_defs_t *d, int row) {
 
 int vehicle_path_start(const vehicle_defs_t *d, int row, float out[3]) {
     if (row < 0 || row >= (int)d->path_count) return 0;
-    memcpy(out, path_header(d, row)->start, 12);
+    dce_memcpy(out, path_header(d, row)->start, 12);
     return 1;
 }
 
@@ -2546,7 +2547,7 @@ static __attribute__((noinline)) void path_eval(const vehicle_defs_t *d, vehicle
     const int last = (int)h->keys - 1, stride = (int)h->stride;
     int n = t / stride;
     if (n > last - 1) n = last - 1;
-    if (v->path_key > n) { v->path_key = 0; memcpy(v->path_kpos, h->start, 12); }
+    if (v->path_key > n) { v->path_key = 0; dce_memcpy(v->path_kpos, h->start, 12); }
     while (v->path_key < n) {
         const dcvp_key_t *kk = &k[++v->path_key];
         v->path_kpos[0] += (float)kk->d[0] * (1.0f / 128.0f);
@@ -2584,10 +2585,10 @@ int vehicle_record_play(vehicles_t *vs, const vehicle_defs_t *d, int vi, int rec
     const dcvp_header_t *h = path_header(d, row);
     v->path_index = (uint16_t)(row + 1); v->path_state = VEH_PATH_PLAY; v->path_mode = (uint8_t)(mode == VEH_REC_PILOT_DIES ? VEH_REC_PILOT_DIES : mode ? VEH_REC_DELETE : VEH_REC_HOVER);
     v->path_tick = 0; v->path_key = 0;
-    memcpy(v->path_kpos, h->start, 12);
+    dce_memcpy(v->path_kpos, h->start, 12);
     shz_vec3_t off = shz_vec3_sub(vget(v->com), vget(h->start));
     if (shz_vec3_magnitude_sqr(off) > VEHICLE_PATH_SNAP * VEHICLE_PATH_SNAP) vput(v->path_off, off);   /* P-C1 appendix: a path from another start is translated, never rotated */
-    else memset(v->path_off, 0, 12);
+    else dce_memset(v->path_off, 0, 12);
     v->flags &= ~VEH_F_HOVER;                            /* the scripts release the hold (vehicle_hover false) before the next play; a play ends it either way (departure: OpenCE would stay frozen) */
     return (int)h->ticks;
 }
@@ -2603,8 +2604,8 @@ void vehicle_record_head_start(vehicles_t *vs, const vehicle_defs_t *d, int vi, 
     const int t = ticks < total ? ticks : total - 1;
     float pos[3], fwd[3], up[3];
     path_eval(d, v, row, t, pos, fwd, up);
-    memcpy(v->com, pos, 12); memcpy(v->forward, fwd, 12); memcpy(v->up, up, 12);
-    memset(v->vel, 0, 12);
+    dce_memcpy(v->com, pos, 12); dce_memcpy(v->forward, fwd, 12); dce_memcpy(v->up, up, 12);
+    dce_memset(v->vel, 0, 12);
     v->path_tick = (uint16_t)t;
 }
 
@@ -2681,9 +2682,9 @@ static void fall_tick(vehicle_t *v, const vehicle_world_t *w) {
     if (w && w->trace && w->trace(w->ctx, v->com, to, VEHICLE_WRECK_RADIUS, &hit)) {
         const float f = shz_saturatef(hit.fraction);
         vput(v->com, shz_vec3_lerp(a, b, f));
-        memset(v->ang, 0, 12);
+        dce_memset(v->ang, 0, 12);
         if (hit.normal[2] >= VEHICLE_WRECK_FLOOR_NZ || v->com[2] < -500.0f) {   /* a floor (or the world's bottom): it stays */
-            memset(v->vel, 0, 12);
+            dce_memset(v->vel, 0, 12);
             v->at_rest = 1;
             return;
         }
@@ -2694,7 +2695,7 @@ static void fall_tick(vehicle_t *v, const vehicle_world_t *w) {
         vput(v->com, shz_vec3_add(vget(v->com), shz_vec3_scale(n, 0.02f)));
         return;
     }
-    memcpy(v->com, to, 12);
+    dce_memcpy(v->com, to, 12);
 }
 
 /* recorded_animations_update for one ship: pose(path_tick) this tick, the thread ends the tick after the last pose (hs_object_destroy for a delete, vehicle_hover(TRUE) else). */
@@ -2714,7 +2715,7 @@ static void ship_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi) {
             v->fly_mode = VEH_FLY_FIGHT; v->fly_charge = 0xFFFFu; v->fly_timer = 0; v->fly_pos = -1;
             return;
         }
-        memset(v->vel, 0, 12);
+        dce_memset(v->vel, 0, 12);
         if (mode == VEH_REC_DELETE) {
             for (int i = 0; i < 4; i++) if (vs->gone[i] < 0) { vs->gone[i] = (int16_t)placement; break; }
             vehicle_delete(vs, vi);                      /* hs_object_destroy -> object_delete: the children (the boarded marines) go with it */
@@ -2725,7 +2726,7 @@ static void ship_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi) {
         float pos[3], fwd[3], up[3];
         path_eval(d, v, row, v->path_tick, pos, fwd, up);
         for (int c = 0; c < 3; c++) v->vel[c] = pos[c] - v->com[c];
-        memcpy(v->com, pos, 12); memcpy(v->forward, fwd, 12); memcpy(v->up, up, 12);
+        dce_memcpy(v->com, pos, 12); dce_memcpy(v->forward, fwd, 12); dce_memcpy(v->up, up, 12);
     }
     v->path_tick++;
 }
@@ -2739,7 +2740,7 @@ static void cargo_pose(const vehicle_defs_t *d, const vehicles_t *vs, vehicle_t 
     const vehicle_marker_t *m = d->seat_markers && c->parent_seat >= 0 ? &d->seat_markers[p->type * VEHICLE_MAX_SEATS + c->parent_seat] : NULL;
     if (m && m->ok) {
         shz_mat3x3_t M;
-        memcpy(&M, m->r, sizeof(M));
+        dce_memcpy(&M, m->r, sizeof(M));
         origin = vframe_world(&pf, vget(m->pos));
         fwd = shz_mat3x3_transform_vec3(&pf.F, M.col[0]);
         up = shz_mat3x3_transform_vec3(&pf.F, M.col[2]);
@@ -2780,7 +2781,7 @@ int vehicle_cargo_load(vehicles_t *vs, const vehicle_defs_t *d, int carrier, int
     if (seat < 0) return -1;
     p->rider[seat] = 3; p->rider_actor[seat] = (uint8_t)(cargo + 1);
     c->parent = (uint8_t)(carrier + 1); c->parent_seat = (int8_t)seat;
-    memset(c->vel, 0, 12); memset(c->ang, 0, 12);
+    dce_memset(c->vel, 0, 12); dce_memset(c->ang, 0, 12);
     c->at_rest = 0; c->stop_time = 0;
     cargo_pose(d, vs, c);                                // the seat marker pose at once (the next tick would do it too)
     return seat;
@@ -2999,7 +3000,7 @@ static int fly_step(vehicle_t *v, const dcvh_type_t *t, const float *goal, float
     vel = mag <= limit ? desired : shz_vec3_add(vel, shz_vec3_scale(dv, limit / mag));
     if (v->speed == 0.0f && shz_vec3_magnitude_sqr(vel) < 1.0e-14f) vel = shz_vec3_init(0.0f, 0.0f, 0.0f);
     vput(v->forward, fwd); vput(v->up, up);
-    memset(v->ang, 0, 12);
+    dce_memset(v->ang, 0, 12);
     v->at_rest = 0;
     const float step2 = shz_vec3_magnitude_sqr(vel);
     if (step2 < 1.0e-12f) { vput(v->vel, vel); return 0; }
@@ -3106,7 +3107,7 @@ static int fighter_pick(vehicles_t *vs, const vehicle_defs_t *d, int vi, int slo
             }
             if (total > best_total) { best_total = total; best = m; }
         }
-        if (best >= 0) { memcpy(out, cand[best].pos, 12); return cand[best].id; }
+        if (best >= 0) { dce_memcpy(out, cand[best].pos, 12); return cand[best].id; }
     }
     return -1;
 }
@@ -3159,7 +3160,7 @@ static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const 
             if (tol < VEHICLE_FIGHTER_ARRIVE) tol = VEHICLE_FIGHTER_ARRIVE;
             if (tol < t->max_fwd) tol = t->max_fwd;      /* a ship cannot stop on a dime: one tick of full speed (the P-C4 bake's rule) */
             if (fly_dist(vget(v->com), vget(a.point)) <= tol) { v->fly_atom++; continue; }
-            memcpy(v->fly_goal, a.point, 12);
+            dce_memcpy(v->fly_goal, a.point, 12);
             goal = v->fly_goal;
             break;
         }
@@ -3181,7 +3182,7 @@ static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const 
             v->fly_mode = VEH_FLY_FIGHT; v->fly_timer = 0;
         } else {
             v->fly_charge = 0;                           /* action_charge.c:746 last_vehicle_charge_time = now, every tick of the charge */
-            memcpy(v->fly_goal, tpos, 12);
+            dce_memcpy(v->fly_goal, tpos, 12);
             goal = v->fly_goal;
         }
     }
@@ -3195,7 +3196,7 @@ static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const 
             const int id = fighter_pick(vs, d, vi, slot, engaged, tpos, w, pos, &traces);
             if (id >= 0 && id != v->fly_pos) fighter_discard(v);
             v->fly_pos = (int16_t)id;
-            if (id >= 0) memcpy(v->fly_goal, pos, 12);
+            if (id >= 0) dce_memcpy(v->fly_goal, pos, 12);
             v->fly_timer = (uint16_t)((engaged ? FIGHTER_RESELECT_ENGAGED : FIGHTER_RESELECT_SEARCH) + (vi & 7));
         }
         if (v->fly_pos >= 0) goal = v->fly_goal;
@@ -3271,7 +3272,7 @@ int vehicle_fighter_wants_fire(const vehicles_t *vs, const vehicle_defs_t *defs,
     const dcvh_type_t *t = &defs->types[v->type];
     const shz_vec3_t to = shz_vec3_sub(vget(tpos), vget(v->com));
     const float dist = shz_vec3_magnitude(to);
-    if (target) memcpy(target, tpos, 12);   /* also out of range: a burst under way keeps shooting at it (actor_combat.c:1976-1979) */
+    if (target) dce_memcpy(target, tpos, 12);   /* also out of range: a burst under way keeps shooting at it (actor_combat.c:1976-1979) */
     if (t->ai_fire_range > 0.0f && dist > t->ai_fire_range) return 0;
     if (aim_dot) *aim_dot = dist > 1.0e-4f ? shz_vec3_dot(vget(v->forward), shz_vec3_scale(to, 1.0f / dist)) : 1.0f;
     return 1;

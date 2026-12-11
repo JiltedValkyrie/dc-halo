@@ -2,6 +2,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "corpse.h"
+#include "dce_mem.h"
 
 static int finite_f(float v) { return v == v && shz_fabsf(v) < 1.0e30f; }
 
@@ -14,7 +15,7 @@ static int recently_seen(const corpse_t *c, uint32_t frame) {
 /* True if a is older than b (insertion order, wrap safe). */
 static int older(const corpse_t *a, const corpse_t *b) { return (int32_t)(a->seq - b->seq) < 0; }
 
-void corpse_init(corpse_pool_t *p) { if (p) memset(p, 0, sizeof *p); }
+void corpse_init(corpse_pool_t *p) { if (p) dce_memset(p, 0, sizeof *p); }
 void corpse_clear(corpse_pool_t *p) { corpse_init(p); }
 
 /* The slot an actor body takes. objects.c:4365-4377 walks the garbage list from its end (the oldest) and skips whatever a player can
@@ -50,7 +51,7 @@ int corpse_add(corpse_pool_t *p, const corpse_spawn_t *s, uint32_t frame) {
         if (slot < 0) slot = pick_actor_slot(p, frame);
     }
     corpse_t *c = &p->c[slot];
-    memset(c, 0, sizeof *c);
+    dce_memset(c, 0, sizeof *c);
     c->model_tag = s->model_tag; c->actor_id = s->is_player ? CORPSE_NO_ACTOR : s->actor_id; c->start_tick = s->start_tick;
     for (int k = 0; k < 3; k++) c->pos[k] = s->pos[k];
     c->yaw = s->yaw;
@@ -135,7 +136,7 @@ int corpse_step(corpse_pool_t *p, uint32_t tick, corpse_motion_fn fn, void *user
 }
 
 void corpse_remove(corpse_pool_t *p, int slot) {
-    if (p && slot >= 0 && slot < CORPSE_MAX) memset(&p->c[slot], 0, sizeof p->c[slot]);
+    if (p && slot >= 0 && slot < CORPSE_MAX) dce_memset(&p->c[slot], 0, sizeof p->c[slot]);
 }
 
 int corpse_remove_model(corpse_pool_t *p, uint32_t model_tag) {

@@ -4,9 +4,10 @@
 #include <string.h>
 
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 int atmofog_select(int sky_index, unsigned sky_count, const atmofog_params_t *outdoor, const atmofog_params_t *indoor, atmofog_params_t *out) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     if (!sky_count)
         return 0;   /* no sky reference at all: scenario.c leaves the fog unset */
     if (sky_index >= 0 && (unsigned)sky_index < sky_count)
@@ -34,7 +35,7 @@ void atmofog_update(atmofog_state_t *s, const atmofog_params_t *target, const fl
         s->cur = *target;
         s->valid = 1;
     }
-    memcpy(s->camera, camera, sizeof(s->camera));
+    dce_memcpy(s->camera, camera, sizeof(s->camera));
 }
 
 int atmofog_resolve(const atmofog_params_t *p, float *density, float *start, float *maximum) {

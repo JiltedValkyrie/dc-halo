@@ -150,6 +150,18 @@ class FastPaths(unittest.TestCase):
         ]
         self.assertFalse(stale, "lower the allowance (--update):\n" + "\n".join(lines))
 
+    def test_every_game_file_includes_dce_mem(self):
+        """The copies the compiler makes itself (struct copies, fill loops) reach SH4ZAM only
+        in a file that includes dce_mem.h."""
+        include = re.compile(r'^\s*#\s*include\s*"(\.\./)*dce_mem\.h"', re.M)
+        missing = [
+            path.relative_to(ROOT).as_posix()
+            for path in sorted(ROOT.glob("src/**/*.c"))
+            if path.name != "dce_mem.c"
+            and not include.search(path.read_text(encoding="utf-8", errors="replace"))
+        ]
+        self.assertFalse(missing, "add #include \"dce_mem.h\":\n" + "\n".join(missing))
+
 
 if __name__ == "__main__":
     if "--update" in sys.argv:

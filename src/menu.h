@@ -34,6 +34,7 @@
 
 #include "controls.h"
 #include "flashlight_tune.h"   /* F-FLASH-TUNE: the DEBUG > RENDER flashlight rows' tables */
+#include "dce_mem.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "net_play.h"   /* MULTIPLAYER HOST / JOIN: what the net pages draw (menu_net_view_t) */
 /* The net pages' view of the link and the session (src/net/menu_net.c menu_net_tick copies it from net_play once a frame), kept in menu_t so the page cache
@@ -853,7 +854,7 @@ static inline void menu_imp_new_name(const menu_t *m, char out[8]) {
     for (int i = 0; i < OPS_IMPORTS; i++) if ((m->op.import[i].flags & 1u) && !(m->imp_stage == IMP_SENDHOME && m->imp_pending && (unsigned)i == (unsigned)m->imp_slot) && !memcmp(m->op.import[i].tag, m->imp_decoded.tag, OPS_TAG_LEN)) used[n++] = m->op.import[i].counter;
     for (; c <= OPS_COUNTERS; c++) { unsigned k = 0; while (k < n && used[k] != c) k++; if (k == n) break; }
     char tag[OPS_TAG_LEN];
-    memcpy(tag, m->imp_decoded.tag, OPS_TAG_LEN);
+    dce_memcpy(tag, m->imp_decoded.tag, OPS_TAG_LEN);
     opsh_name(tag, c, out);
 }
 #define MENU_FF_DISC_SHIFT 8

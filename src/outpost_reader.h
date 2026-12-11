@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include "controls.h"
 #include "outpost_intro.h"
+#include "dce_mem.h"
 
 #define OI_READ_SPEED 15.0f     /* px/s of the auto-scroll: a line (21.5 px) every 1.4 s; was 12 (a line every 1.8 s), 25 % faster at her request (the opening is slower on purpose: it is timed to the song) */
 #define OI_READ_HOLD_S 7.0f     /* seconds the text rests at the top before the auto-scroll starts (tester report b8: it moved off before it could be read) */
@@ -37,7 +38,7 @@ typedef struct {
 } oi_reader_in_t;
 
 static inline void outpost_reader_init(oi_reader_t *r, const oi_doc_t *d) {
-    memset(r, 0, sizeof(*r));
+    dce_memset(r, 0, sizeof(*r));
     r->travel = outpost_doc_travel(d);
     r->read_end = outpost_doc_read_end(d);
     r->y = OI_READ_START;

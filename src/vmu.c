@@ -6,6 +6,7 @@
 #include "vmu_icon.h"
 #include "gallery.h"   /* gallery_vmu_role */
 #include "vmu_bio.h"
+#include "dce_mem.h"
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 #include "vmu_leaderboard.h"
 #endif
@@ -56,7 +57,7 @@ static int vmu_shown(const int *screens, int i) {
 
 static void render(int screen, const vmu_stats_t *st, int frame, uint8_t bmp[LCD_BYTES]) {   /* frame: the Cortana frame, read once by the caller */
     char line[16];
-    memset(bmp, 0, LCD_BYTES);
+    dce_memset(bmp, 0, LCD_BYTES);
     switch (screen) {
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
         case VMU_SCREEN_LEADERBOARD:
@@ -68,10 +69,10 @@ static void render(int screen, const vmu_stats_t *st, int frame, uint8_t bmp[LCD
             vmu_loadout_render(&loadout, bmp);   /* vmu_loadout.h */
             break;
         case VMU_SCREEN_CORTANA:
-            memcpy(bmp, vmu_cortana_frames[frame], LCD_BYTES);
+            dce_memcpy(bmp, vmu_cortana_frames[frame], LCD_BYTES);
             break;
         case VMU_SCREEN_LOGO:
-            memcpy(bmp, vmu_icon_halo, LCD_BYTES);
+            dce_memcpy(bmp, vmu_icon_halo, LCD_BYTES);
             break;
         case VMU_SCREEN_FPS: {   /* title, -FPS-, then the number in 9x15 digits (3 px apart), all centred */
             unsigned fps = (unsigned)(st->fps + 0.5f);
@@ -119,7 +120,7 @@ static uint8_t kept[LCD_KEPT][LCD_BYTES] __attribute__((aligned(4)));
 static uint8_t kept_valid[LCD_KEPT];
 static void keep(int i, const uint8_t *bmp) {
     if (i < 0 || i >= LCD_KEPT) return;
-    memcpy(kept[i], bmp, LCD_BYTES);
+    dce_memcpy(kept[i], bmp, LCD_BYTES);
     kept_valid[i] = 1;
 }
 
@@ -127,7 +128,7 @@ void vmu_screens_show(const int *screens, const vmu_stats_t *stats) {
     static uint8_t bmp[LCD_BYTES] __attribute__((aligned(4)));   /* vmu_draw_lcd_rotated: byte 0 = top-left; 4-byte aligned */
     static const vmu_stats_t zero;
     maple_device_t *dev;
-    if (!showing_valid) { memset(showing, -1, sizeof(showing)); showing_valid = 1; }
+    if (!showing_valid) { dce_memset(showing, -1, sizeof(showing)); showing_valid = 1; }
     if (!stats) stats = &zero;
     int cortana_now = vmu_cortana_frame(&cortana, (uint32_t)timer_ms_gettime64());   /* one clock read for every LCD */
     for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
@@ -161,7 +162,7 @@ void vmu_loadout_tick(const int *screens, const vmu_loadout_t *l) {
     if (!showing_valid) return;   /* vmu_screens_show has not drawn yet: it draws this sample */
     for (int i = 0; i < VMU_SLOTS && (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
         if (vmu_shown(screens, i) != VMU_SCREEN_LOADOUT || (showing[i] == VMU_SCREEN_LOADOUT && !memcmp(&loadout_shown[i], &loadout, sizeof(loadout)))) continue;
-        memset(bmp, 0, LCD_BYTES);
+        dce_memset(bmp, 0, LCD_BYTES);
         vmu_loadout_render(&loadout, bmp);
         int written = vmu_draw_lcd_rotated(dev, bmp) == MAPLE_EOK;   /* not written (maple busy): the next tick tries again */
         if (written) { keep(i, bmp); loadout_shown[i] = loadout; }
@@ -172,10 +173,10 @@ void vmu_loadout_tick(const int *screens, const vmu_loadout_t *l) {
 void vmu_logo_all(void) {
     static uint8_t logo[LCD_BYTES] __attribute__((aligned(4)));
     maple_device_t *dev;
-    if (!showing_valid) { memset(showing, -1, sizeof(showing)); showing_valid = 1; }
+    if (!showing_valid) { dce_memset(showing, -1, sizeof(showing)); showing_valid = 1; }
     for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
         if (i < LCD_MAX && showing[i] == VMU_SCREEN_LOGO) continue;   /* already up: no maple write */
-        memcpy(logo, vmu_icon_halo, LCD_BYTES);
+        dce_memcpy(logo, vmu_icon_halo, LCD_BYTES);
         int written = vmu_draw_lcd_rotated(dev, logo) == MAPLE_EOK;
         if (written) keep(i, logo);
         if (i < LCD_MAX) vmu_lcd_note(written, &showing[i], &showing_frame[i], VMU_SCREEN_LOGO, -1);
@@ -194,7 +195,7 @@ void vmu_screens_animate(const int *screens) {
     int frame = vmu_cortana_frame(&cortana, (uint32_t)timer_ms_gettime64());
     for (int i = 0; i < VMU_SLOTS && (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
         if (vmu_screen_effective(screens, i) != VMU_SCREEN_CORTANA || (showing[i] == VMU_SCREEN_CORTANA && showing_frame[i] == frame)) continue;
-        memcpy(bmp, vmu_cortana_frames[frame], LCD_BYTES);
+        dce_memcpy(bmp, vmu_cortana_frames[frame], LCD_BYTES);
         int written = vmu_draw_lcd_rotated(dev, bmp) == MAPLE_EOK;   /* not written (maple busy): retry on the next tick */
         if (written) keep(i, bmp);
         vmu_lcd_note(written, &showing[i], &showing_frame[i], VMU_SCREEN_CORTANA, frame);
@@ -208,20 +209,21 @@ void vmu_screens_clear(void) {
         vmu_draw_lcd_rotated(dev, blank);
         keep(i, blank);
     }
-    memset(showing, -1, sizeof(showing));
+    dce_memset(showing, -1, sizeof(showing));
     showing_valid = 1;
 }
 
 void vmu_gallery_show(const char *const *lines, int count) {
     static uint8_t text[LCD_BYTES] __attribute__((aligned(4))), logo[LCD_BYTES] __attribute__((aligned(4)));
-    memset(text, 0, LCD_BYTES);
+    dce_memset(text, 0, LCD_BYTES);
     const int top = (LCD_H - (count * 7 - 2)) / 2;
     for (int k = 0; k < count; k++) put_centred(text, top + k * 7, lines[k]);
-    memcpy(logo, vmu_icon_halo, LCD_BYTES);
+    dce_memcpy(logo, vmu_icon_halo, LCD_BYTES);
     maple_device_t *dev;
     for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i)   /* an absent VMU is simply not enumerated */
         vmu_draw_lcd_rotated(dev, gallery_vmu_role(i) == GALLERY_VMU_TEXT ? text : logo);   /* not kept: vmu_text_restore puts back what was there before */
-    memset(showing, -1, sizeof(showing));   /* the next vmu_screens_show redraws even the logo */
+    dce_memset(showing, -1,
+        sizeof(showing));   /* the next vmu_screens_show redraws even the logo */
     showing_valid = 1;
 }
 
@@ -232,7 +234,7 @@ static int bio_shown = -1, bio_live;
 
 static void bio_write(int offset) {
     static uint8_t bmp[LCD_BYTES] __attribute__((aligned(4)));
-    memset(bmp, 0, LCD_BYTES);
+    dce_memset(bmp, 0, LCD_BYTES);
     for (int k = 0; k < VMU_BIO_ROWS && offset + k < bio.count; k++) put_text(bmp, 0, 2 + k * VMU_BIO_PITCH, bio.line[offset + k]);
     maple_device_t *dev;
     for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i)

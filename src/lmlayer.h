@@ -17,6 +17,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define LMLAYER_FLAG 0x40000000u          /* detail layer func bit (convert_bsp DETAIL_LAYER_LIGHTMAP); tag = lightmap tag | page << 16 */
 #define LMLAYER_HEADER 16u
@@ -28,9 +29,9 @@ static inline int lmlayer_header(const uint8_t *blob, uint32_t size, uint32_t ve
     float g;
     if (!blob || size < LMLAYER_HEADER || memcmp(blob, "DCLU", 4))
         return 0;
-    memcpy(&version, blob + 4, 4);
-    memcpy(&count, blob + 8, 4);
-    memcpy(&g, blob + 12, 4);
+    dce_memcpy(&version, blob + 4, 4);
+    dce_memcpy(&count, blob + 8, 4);
+    dce_memcpy(&g, blob + 12, 4);
     if (version != 1 || count != vertex_count || count > (0xFFFFFFFFu - LMLAYER_HEADER) / 4u || size - LMLAYER_HEADER < count * 4u)
         return 0;
     if (!(g > 0.0f && g <= 1.0f))   /* a gain the vertex colour cannot carry (NaN fails too) */

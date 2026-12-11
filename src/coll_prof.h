@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "phys_split.h"
+#include "dce_mem.h"
 
 #define CP_WINDOW 120u
 #define CP_ACTOR_KINDS 11u                  /* gameplay.h GP_KINDS (level.c checks it) */
@@ -71,7 +72,7 @@ static inline cp_ent_t *cp_ents_find(cp_ents_t *t, uint32_t key) {
         if (!i) {
             if (t->n >= CP_ENT_CAP) { t->dropped++; return NULL; }
             cp_ent_t *e = &t->e[t->n];
-            memset(e, 0, sizeof(*e));
+            dce_memset(e, 0, sizeof(*e));
             e->key = key;
             t->index[h] = (uint8_t)(++t->n);
             return e;
@@ -105,7 +106,7 @@ static inline void cp_ents_publish(cp_ents_t *t) {
     }
     t->pub_frames = (uint16_t)t->frames; t->pub_dropped = t->dropped;
     t->n = 0; t->dropped = 0; t->frames = 0;
-    memset(t->index, 0, sizeof(t->index));
+    dce_memset(t->index, 0, sizeof(t->index));
 }
 static inline void cp_ents_frame_end(cp_ents_t *t) {
     for (unsigned i = 0; i < t->n; i++) {
@@ -174,7 +175,7 @@ static inline unsigned cp_phys_enter(cp_t *cp, phys_split_t *s, unsigned part, u
 static inline void cp_publish(cp_t *cp) {
     cp_out_t *o = &cp->out;
     const unsigned f = cp->ents.pub_frames ? cp->ents.pub_frames : 1u;   /* cp_ents_publish ran just before and kept the window's frame count */
-    memset(o->cell, 0, sizeof(o->cell));
+    dce_memset(o->cell, 0, sizeof(o->cell));
     o->cell_n = 0;
     o->frames = (uint16_t)f;
     for (unsigned w = 0; w < CW_WHO; w++) { o->avg_us[w] = cp->who_sum[w] / f; o->max_us[w] = cp->who_max[w]; o->calls_x10[w] = cp->who_calls[w] * 10u / f; }
@@ -194,9 +195,10 @@ static inline void cp_publish(cp_t *cp) {
         o->cell[o->cell_n++] = (cp_cell_t){ (uint8_t)bw, (uint8_t)bp, best / f, cp->cell_calls[bw][bp] * 10u / f };
     }
     cp->valid = 1;
-    memset(cp->cell_us, 0, sizeof(cp->cell_us)); memset(cp->cell_calls, 0, sizeof(cp->cell_calls));
-    memset(cp->who_sum, 0, sizeof(cp->who_sum)); memset(cp->who_max, 0, sizeof(cp->who_max)); memset(cp->who_calls, 0, sizeof(cp->who_calls));
-    memset(cp->part_sum, 0, sizeof(cp->part_sum)); memset(cp->part_max, 0, sizeof(cp->part_max)); memset(cp->part_calls, 0, sizeof(cp->part_calls));
+    dce_memset(cp->cell_us, 0, sizeof(cp->cell_us)); dce_memset(cp->cell_calls, 0,
+        sizeof(cp->cell_calls));
+    dce_memset(cp->who_sum, 0, sizeof(cp->who_sum)); dce_memset(cp->who_max, 0, sizeof(cp->who_max)); dce_memset(cp->who_calls, 0, sizeof(cp->who_calls));
+    dce_memset(cp->part_sum, 0, sizeof(cp->part_sum)); dce_memset(cp->part_max, 0, sizeof(cp->part_max)); dce_memset(cp->part_calls, 0, sizeof(cp->part_calls));
     cp->total_sum = cp->total_max = cp->ops = 0;
 }
 /* A frame ends (once, after the physics of the frame): fold it into the window, publish and start again after CP_WINDOW frames. */

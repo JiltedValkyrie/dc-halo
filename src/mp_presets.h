@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "mp_engine.h"
+#include "dce_mem.h"
 
 enum {
     MP_PRESET_KING = 0, MP_PRESET_CRAZY_KING, MP_PRESET_KING_PRO, MP_PRESET_TEAM_KING,
@@ -72,7 +73,7 @@ static const mp_preset_t mp_presets[MP_PRESET_COUNT] = {
  * or none when the variant's motion sensor bit is off, both teams' vehicles the variant's set). */
 static inline void mp_variant_preset(mp_variant_t *v, int id) {
     const mp_preset_t *r = &mp_presets[id];
-    memset(v, 0, sizeof(*v));
+    dce_memset(v, 0, sizeof(*v));
     v->mode = r->mode;
     v->teams = r->teams;
     v->motion_sensor = r->motion;

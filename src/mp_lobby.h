@@ -20,6 +20,7 @@
 #include "net_roster.h"
 #include "mp_data.h"
 #include "mp_h2_types.h"
+#include "dce_mem.h"
 
 typedef struct {
     net_play_t play;
@@ -93,8 +94,9 @@ static inline void mp_lobby_round_end(mp_lobby_t *l) {
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) { p->peer[i].match.seed = next; l->round_from[i] = prev; }
     p->locked = 0;
     p->running = 0;   /* no held slot or late join carries into the next round (F-NET-REJOIN) */
-    memset(p->slot, 0, sizeof p->slot);
-    memset(l->roster_left, 0, sizeof l->roster_left); memset(l->late_ms, 0, sizeof l->late_ms);
+    dce_memset(p->slot, 0, sizeof p->slot);
+    dce_memset(l->roster_left, 0, sizeof l->roster_left); dce_memset(l->late_ms, 0,
+        sizeof l->late_ms);
     l->round_again = 1; l->round_prev = prev;
 }
 static inline void mp_lobby_round_take(mp_lobby_t *l, const uint8_t *b, unsigned n) {
@@ -227,16 +229,16 @@ static inline unsigned mp_lobby_bots(const mp_lobby_t *l, unsigned humans) {
 /* Host: the plates as the wire shows them. Before START it follows the room; START locks it, so slots stay the ticket's. */
 static inline void mp_lobby_roster_build(mp_lobby_t *l) {
     net_play_t *p = &l->play;
-    net_roster_t t; memset(&t, 0, sizeof t);
+    net_roster_t t; dce_memset(&t, 0, sizeof t);
     t.valid = 1; t.version = l->roster.version; t.you = 0;
     t.flags = (uint8_t)net_play_limit_flags(p); t.capacity = (uint8_t)net_play_capacity(p);
-    t.p[0].link = p->s.link; t.p[0].colour = p->me.colour; memcpy(t.p[0].name, p->me.name, sizeof t.p[0].name); t.p[0].ready = 1;   /* the host has no toggle */
+    t.p[0].link = p->s.link; t.p[0].colour = p->me.colour; dce_memcpy(t.p[0].name, p->me.name, sizeof t.p[0].name); t.p[0].ready = 1;   /* the host has no toggle */
     unsigned n = 1;
     l->slot_peer[0] = 0xFFu;
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) {
         const net_session_t *o = &p->peer[i];
         if (o->state != NET_S_JOINED) continue;
-        t.p[n].link = o->peer_link; t.p[n].colour = o->peer.colour; memcpy(t.p[n].name, o->peer.name, sizeof t.p[n].name);
+        t.p[n].link = o->peer_link; t.p[n].colour = o->peer.colour; dce_memcpy(t.p[n].name, o->peer.name, sizeof t.p[n].name);
         t.p[n].ready = (uint8_t)(l->game[i].peer_ready && l->game[i].peer_phase >= NET_PRE_READY);   /* the guest's toggle, a checked guest's only */
         l->slot_peer[n++] = (uint8_t)i;
     }
@@ -295,7 +297,7 @@ static inline void mp_lobby_late_promote(mp_lobby_t *l, unsigned peer) {
     if (!s) { net_play_drop_peer(p, peer, NET_R_FULL); return; }
     net_slot_t *q = &p->slot[s - 1u];
     q->fresh = q->state != NET_SLOT_BACK;
-    if (q->fresh) { q->colour = o->peer.colour; memcpy(q->name, o->peer.name, sizeof q->name); }
+    if (q->fresh) { q->colour = o->peer.colour; dce_memcpy(q->name, o->peer.name, sizeof q->name); }
     q->state = NET_SLOT_LIVE; q->peer = (uint8_t)peer; q->nonce = o->peer_nonce; q->link = o->peer_link;
     l->slot_peer[s] = (uint8_t)peer;
     t.flags = (uint8_t)net_play_limit_flags(p); t.capacity = (uint8_t)net_play_capacity(p);
@@ -379,7 +381,7 @@ static inline void mp_lobby_host_tick(mp_lobby_t *l) {
         }
         uint8_t payload[NET_ROUND_BYTES];
         if (l->round_prev && !g->peer_phase && now - l->round_ms[i] >= NET_ROUND_RETRY_MS) {
-            memset(payload, 0, sizeof payload); payload[1] = NET_ROUND_VERSION;
+            dce_memset(payload, 0, sizeof payload); payload[1] = NET_ROUND_VERSION;
             net_put32(payload + 4, o->peer_nonce); net_put32(payload + 8, l->round_from[i]); net_put32(payload + 12, o->match.seed);
             payload[16] = o->match.map; payload[17] = o->match.gametype; payload[18] = o->match.score; net_put32(payload + 20, o->match.map_crc);
             net_play_send_to(p, i, NET_K_PREGAME, payload, NET_ROUND_BYTES);
@@ -496,7 +498,7 @@ static inline int mp_lobby_start(mp_lobby_t *l) {
         const net_session_t *o = &l->play.peer[l->slot_peer[s]];
         net_slot_t *q = &l->play.slot[s - 1u];
         q->state = NET_SLOT_LIVE; q->peer = l->slot_peer[s]; q->nonce = o->peer_nonce; q->colour = o->peer.colour; q->link = o->peer_link;
-        memcpy(q->name, o->peer.name, sizeof q->name);
+        dce_memcpy(q->name, o->peer.name, sizeof q->name);
     }
     l->round_prev = 0;
     l->host_phase = NET_PRE_LOAD;

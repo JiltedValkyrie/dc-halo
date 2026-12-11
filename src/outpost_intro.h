@@ -15,6 +15,7 @@
 #include "credits_draw.h"
 #include "outpost_callsigns.h"   /* the pick lines: what she says about the callsign (oc_response) */
 #include "lang.h"   /* O2: a line's template in the player's language before the fill */
+#include "dce_mem.h"
 
 enum { OI_BLANK, OI_HEADER, OI_TEXT };
 typedef struct { uint8_t kind; const char *text; } oi_line_t;
@@ -83,7 +84,7 @@ static inline void oi_pick(const char *in, unsigned k, char *out, size_t cap) {
     size_t a = 0;
     while (a < n && out[a] == ' ') a++;
     if (a) {
-        memmove(out, out + a, n - a);
+        dce_memmove(out, out + a, n - a);
         n -= a;
     }
     while (n && out[n - 1] == ' ') n--;

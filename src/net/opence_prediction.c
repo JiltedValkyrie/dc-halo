@@ -2,9 +2,10 @@
 #include "opence_prediction.h"
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "../dce_mem.h"
 
 static int finite32(float f) {
-    uint32_t bits;memcpy(&bits,&f,4);return (bits&0x7f800000u)!=0x7f800000u;
+    uint32_t bits;dce_memcpy(&bits,&f,4);return (bits&0x7f800000u)!=0x7f800000u;
 }
 static int point(const float *p) {
     if(!p)return 0;
@@ -31,7 +32,7 @@ static int axes(const opence_unit_state_t *u,opence_prediction_pose_t *pose) {
 }
 void opence_prediction_reset(opence_prediction_t *s) {
     if(!s)return;
-    memset(s,0,sizeof *s);s->last_tick=-1;
+    dce_memset(s,0,sizeof *s);s->last_tick=-1;
     for(unsigned i=0;i<OPENCE_PREDICTION_HISTORY;i++)
         s->history[i].tick=s->history[i].unit=s->history[i].elevator=-1;
 }
@@ -41,8 +42,9 @@ int opence_prediction_note(opence_prediction_t *s,int32_t tick,
         (unit==-1 ? (generation!=0 || elevator!=-1) :
             (!object_id(unit) || !generation || !point(pos) || (elevator!=-1 && !object_id(elevator)))))return 0;
     opence_prediction_entry_t *e=&s->history[(uint32_t)tick&63u];
-    memset(e,0,sizeof *e);e->tick=tick;e->unit=unit;e->generation=generation;e->elevator=elevator;
-    if(unit!=-1)memcpy(e->position,pos,12);
+    dce_memset(e,0,sizeof *e);e->tick=tick;e->unit=unit;e->generation=generation;
+    e->elevator=elevator;
+    if(unit!=-1)dce_memcpy(e->position,pos,12);
     s->last_tick=tick;s->clock=1;s->sent=0;return 1;
 }
 int opence_prediction_correct(opence_prediction_t *s,int32_t now,
@@ -54,7 +56,7 @@ int opence_prediction_correct(opence_prediction_t *s,int32_t now,
         (u->parts&OPENCE_UNIT_RIDING))return -1;
     opence_prediction_pose_t pose;
     if(!axes(u,&pose))return -1;
-    memcpy(pose.position,u->position,12);
+    dce_memcpy(pose.position,u->position,12);
     int matched=0;
     if(u->flags&OPENCE_UNIT_PREDICTED) {
         const uint32_t ago=(uint16_t)((uint16_t)now-(uint16_t)u->predicted_tick);
@@ -109,5 +111,5 @@ int opence_prediction_pack(int16_t out[3],const float vector[3],float scale) {
         const float bounded=value>32767 ? 32767 : value< -32767 ? -32767 : value;
         packed[i]=(int16_t)shz_floorf(bounded+.5f);
     }
-    memcpy(out,packed,sizeof packed);return 1;
+    dce_memcpy(out,packed,sizeof packed);return 1;
 }

@@ -1,5 +1,6 @@
 #include <string.h>
 #include "sndclass.h"
+#include "dce_mem.h"
 
 static const char *const names[SNDCLASS_COUNT] = {
     "projectile_impact", "projectile_detonation", "", "", "weapon_fire", "weapon_ready", "weapon_reload", "weapon_empty", "weapon_charge", "weapon_overheat", "weapon_idle", "", "",

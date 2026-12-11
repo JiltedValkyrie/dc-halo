@@ -4,6 +4,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include <stdio.h>
 #include <string.h>
+#include "../dce_mem.h"
 
 static const char *const names[XPA_STEPS] = { "SPAWN_WAIT", "GOTO_RIDE", "WAIT_RIDE", "RIDE", "WAIT_OUT_RIDE",
     "GOTO_DRIVE", "WAIT_DRIVE", "DRIVE", "WAIT_OUT_DRIVE", "ROAM" };
@@ -14,7 +15,7 @@ static float frand(xpa_t *a) { return (float)(rnd(a) >> 8) * (1.0f / 16777216.0f
 static float dist2d(const float a[3], const float b[3]) { return shz_vec2_distance(shz_vec2_init(a[0], a[1]), shz_vec2_init(b[0], b[1])); }
 
 void xpa_init(xpa_t *a, int mode, uint32_t seed, unsigned ride_seconds, unsigned drive_seconds) {
-    memset(a, 0, sizeof *a);
+    dce_memset(a, 0, sizeof *a);
     a->mode = (uint8_t)(mode == XPA_WANDER ? XPA_WANDER : XPA_SCRIPT);
     a->rng = seed ? seed : 1u;
     a->want_vehicle = a->want_seat = -1;
@@ -36,7 +37,7 @@ static void walk(xpa_t *a, const xpa_self_t *s, const float goal[3], xpa_cmd_t *
     const float dx = goal[0] - s->pos[0], dy = goal[1] - s->pos[1];
     cmd->yaw = shz_atan2f(dy, dx);
     cmd->forward = 1.0f;
-    if (dist2d(s->pos, a->progress) > XPA_STUCK_WU) { memcpy(a->progress, s->pos, 12); a->stuck_tick = s->tick; }
+    if (dist2d(s->pos, a->progress) > XPA_STUCK_WU) { dce_memcpy(a->progress, s->pos, 12); a->stuck_tick = s->tick; }
     else if (s->tick - a->stuck_tick > XPA_STUCK_TICKS) cmd->strafe = ((s->tick - a->stuck_tick) / XPA_TICKS) & 1u ? 1.0f : -1.0f;
 }
 static int pick(const xpa_seat_t *seats, unsigned n, const float at[3], int driver) {
@@ -50,7 +51,7 @@ static int pick(const xpa_seat_t *seats, unsigned n, const float at[3], int driv
     return best;
 }
 static void roam(xpa_t *a, const xpa_self_t *s, xpa_cmd_t *cmd) {
-    if (!a->home_set) { memcpy(a->home, s->pos, 12); a->home_set = 1; }
+    if (!a->home_set) { dce_memcpy(a->home, s->pos, 12); a->home_set = 1; }
     if (s->tick - a->press_tick > 6u * XPA_TICKS || dist2d(s->pos, a->goal) < 1.5f || (a->goal[0] == 0 && a->goal[1] == 0)) {
         const float ang = frand(a) * 6.2831853f, r = 4.0f + frand(a) * (XPA_WANDER_RADIUS - 4.0f);
         const shz_sincos_t sc = shz_sincosf(ang);
@@ -62,7 +63,7 @@ static void roam(xpa_t *a, const xpa_self_t *s, xpa_cmd_t *cmd) {
 
 void xpa_tick(xpa_t *a, const xpa_self_t *s, const xpa_seat_t *seats, unsigned n, xpa_cmd_t *cmd, char *log, size_t cap) {
     if (log && cap) log[0] = 0;
-    memset(cmd, 0, sizeof *cmd);
+    dce_memset(cmd, 0, sizeof *cmd);
     cmd->yaw = s->yaw;
     if (n > XPA_MAX_SEATS) n = XPA_MAX_SEATS;
     const uint32_t t = s->tick, in_step = t - a->step_tick;
@@ -72,7 +73,7 @@ void xpa_tick(xpa_t *a, const xpa_self_t *s, const xpa_seat_t *seats, unsigned n
     }
     switch (a->step) {
     case XPA_SPAWN_WAIT:
-        memcpy(a->home, s->pos, 12); a->home_set = 1; memcpy(a->progress, s->pos, 12);
+        dce_memcpy(a->home, s->pos, 12); a->home_set = 1; dce_memcpy(a->progress, s->pos, 12);
         step_to(a, a->mode == XPA_WANDER ? XPA_ROAM : XPA_GOTO_RIDE, t, log, cap);
         return;
     case XPA_GOTO_RIDE: case XPA_GOTO_DRIVE: {
@@ -95,7 +96,7 @@ void xpa_tick(xpa_t *a, const xpa_self_t *s, const xpa_seat_t *seats, unsigned n
             return;
         }
         a->want_vehicle = seats[i].vehicle; a->want_seat = seats[i].seat;
-        memcpy(a->goal, seats[i].pos, 12);
+        dce_memcpy(a->goal, seats[i].pos, 12);
         if (dist2d(s->pos, seats[i].pos) > XPA_REACH_WU) { walk(a, s, seats[i].pos, cmd); return; }
         a->presses++; a->press_tick = t;
         cmd->action = 1; cmd->yaw = shz_atan2f(seats[i].pos[1] - s->pos[1], seats[i].pos[0] - s->pos[0]);
@@ -118,7 +119,7 @@ void xpa_tick(xpa_t *a, const xpa_self_t *s, const xpa_seat_t *seats, unsigned n
                 return;
             }
             if (driver) a->wrong = 0;
-            memcpy(a->drive_from, s->pos, 12); a->yaw = s->yaw; a->drive_far = 0.0f;
+            dce_memcpy(a->drive_from, s->pos, 12); a->yaw = s->yaw; a->drive_far = 0.0f;
             a->step = (uint8_t)(driver ? XPA_DRIVE : XPA_RIDE); a->step_tick = t; a->last_tick = t;
             return;
         }
@@ -165,7 +166,7 @@ void xpa_tick(xpa_t *a, const xpa_self_t *s, const xpa_seat_t *seats, unsigned n
                 else { a->wrong = 0; a->fail++; snprintf(log + strlen(log), cap - strlen(log), "; XPQA FAIL host gave a non-driver seat %u times", (unsigned)XPA_PRESSES); }
             }
             a->step = (uint8_t)next; a->step_tick = a->stuck_tick = t; a->presses = 0;
-            memcpy(a->progress, s->pos, 12);
+            dce_memcpy(a->progress, s->pos, 12);
             return;
         }
         if (t - a->press_tick > XPA_ANSWER_TICKS) {

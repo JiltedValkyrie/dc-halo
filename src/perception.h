@@ -18,6 +18,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "weapon.h"
+#include "dce_mem.h"
 
 enum { PERCEPTION_NONCOMBAT = 0, PERCEPTION_GUARD = 1, PERCEPTION_SEARCHING = 2, PERCEPTION_DEFINITE = 3 };   /* actor_perception.c knowledge types */
 
@@ -118,7 +119,7 @@ static inline int perception_sight_ack(const wpn_percep_t *p, int knowledge, flo
         if (!perception_pitch_ok(dz, horizontal)) return 0;
         float off = shz_atan2f(dy, dx) - yaw;
         uint32_t off_bits;
-        memcpy(&off_bits, &off, sizeof(off_bits));   /* the bits: a -ffast-math (finite math only) build folds NaN and infinity tests away */
+        dce_memcpy(&off_bits, &off, sizeof(off_bits));   /* the bits: a -ffast-math (finite math only) build folds NaN and infinity tests away */
         if ((off_bits & 0x7f800000u) == 0x7f800000u || off > 1.0e6f || off < -1.0e6f) return PERCEPTION_NONE;   /* NaN, infinity or a yaw that is no heading: nothing is seen (and no loop to wrap it) */
         off -= 6.2831853f * shz_floorf((off + 3.14159265f) * 0.15915494f);   /* one wrap into -pi .. pi */
         if (off < 0.0f) off = -off;

@@ -5,6 +5,7 @@
  * video plays here). ASCII only (the HUD font). */
 #include "credits.h"
 #include "menu_widgets.h"   /* MW_DOSSIER_SAIRA */
+#include "dce_mem.h"
 
 #ifndef MP_CHUPATHINGY
 #define MP_CHUPATHINGY 0        /* the crossplay image (the networking build sets it) */

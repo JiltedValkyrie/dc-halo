@@ -6,19 +6,20 @@
 #include "crossplay_catalog.h"
 #include "crossplay_modem_limits.h"
 #include <string.h>
+#include "../dce_mem.h"
 
 enum { F_INVITE, F_NAME, F_MAP, F_ENGINE, F_PLAYERS, F_MAXIMUM, F_OPEN, F_VERSION, F_AGE,
        F_HOSTING = 14, F_GAMETYPE = 17, F_LABEL = 23, F_REQUIRED = 8 };
 #define CP_NUMBER_MAX 65535u
 
 static void line_reset(crossplay_catalog_t *c) {
-    memset(&c->work, 0, sizeof c->work);
+    dce_memset(&c->work, 0, sizeof c->work);
     c->line_bytes = 0; c->field = 0; c->field_len = 0; c->number = 0; c->number_ok = 0;
     c->line_bad = 0; c->utf8_left = 0; c->dedicated = 0; c->open = 0; c->have_open = 0;
 }
 
 void crossplay_catalog_init(crossplay_catalog_t *c, crossplay_row_t *rows, unsigned capacity, int route_available, const crossplay_limits_t *limits) {
-    memset(c, 0, sizeof *c);
+    dce_memset(c, 0, sizeof *c);
     c->rows = rows; c->capacity = capacity; c->limits = limits;
     c->route_available = route_available ? 1 : 0;
 }

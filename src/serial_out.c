@@ -1,5 +1,6 @@
 /* SERIAL LOG tier (serial_out.h, F-SERIAL-OFF). */
 #include "serial_out.h"
+#include "dce_mem.h"
 #ifdef _arch_dreamcast
 #include <kos/dbgio.h>
 #else

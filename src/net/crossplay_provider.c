@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../dce_mem.h"
 
 typedef struct {
     crossplay_warthog_t catalog;   /* the console game list's reader (crossplay_warthog.h); .c is what the report and publish read */
@@ -77,8 +78,8 @@ static void fill_page(void) {
     for (unsigned i = first; i < list_count && view.count < CROSSPLAY_PAGE_ROWS; i++) {
         const crossplay_row_t *r = &list[i];
         directory_browser_row_t *o = &view.rows[view.count++];
-        memset(o, 0, sizeof *o);
-        memcpy(o->id, r->invite, sizeof o->id - 1u); /* display only; identity stays the whole invite */
+        dce_memset(o, 0, sizeof *o);
+        dce_memcpy(o->id, r->invite, sizeof o->id - 1u); /* display only; identity stays the whole invite */
         strcpy(o->name, r->name);
         o->official = r->official;
         strcpy(o->map, r->map);
@@ -140,7 +141,7 @@ static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count)
         }
         snprintf(first->name, sizeof first->name, "%s", pin->name);
         /* The pinned invite always; a listed copy of the hash has no say in the token. */
-        memcpy(first->invite, pin->invite, sizeof first->invite);
+        dce_memcpy(first->invite, pin->invite, sizeof first->invite);
         first->official = 1;
 #if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
         if (modem && first->reason == CP_REASON_CANDIDATE &&

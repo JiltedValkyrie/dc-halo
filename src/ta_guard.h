@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include "dce_mem.h"
 
 static inline unsigned ta_cmd_type(uint32_t word) { return word >> 29; }
 static inline int ta_cmd_ok(uint32_t word) {
@@ -27,7 +28,7 @@ static inline int ta_guard_send_copy(const void *data, size_t size, ta_guard_sen
     const uint8_t *src = (const uint8_t *)data;
     while (size) {
         const size_t n = size > TA_GUARD_PIECE ? TA_GUARD_PIECE : size;
-        memcpy(tmp, src, n);
+        dce_memcpy(tmp, src, n);
         const int rc = send(tmp, n);
         if (rc) return rc;
         src += n; size -= n;

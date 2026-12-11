@@ -3,6 +3,7 @@
 #include "io_prof.h"   /* the IO tab: each ring refill is timed (no-ops off the console) */
 
 #include <string.h>
+#include "dce_mem.h"
 
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
@@ -37,7 +38,7 @@ uint32_t music_half_ms(uint32_t buffer_bytes, uint32_t rate) {
 }
 
 void music_stats_reset(music_stats_t *s, uint32_t half_ms, uint32_t full_ms) {
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     s->half_ms = half_ms;
     s->full_ms = full_ms;
 }
@@ -91,13 +92,13 @@ int music_probe(FILE *f, dcm_info_t *out) {
 }
 
 int music_open(music_t *m, FILE *f, uint8_t *mem, music_stats_t *stats) {
-    memset(m, 0, sizeof(*m));
+    dce_memset(m, 0, sizeof(*m));
     m->file_at = -1;
     if (!f) return DCM_IO;
     const int code = music_probe(f, &m->info);
     if (code != DCM_OK) {
         fclose(f);
-        memset(m, 0, sizeof(*m));
+        dce_memset(m, 0, sizeof(*m));
         return code;
     }
     m->file = f;
@@ -112,7 +113,7 @@ int music_open(music_t *m, FILE *f, uint8_t *mem, music_stats_t *stats) {
 
 void music_close(music_t *m) {
     if (m->file) fclose(m->file);
-    memset(m, 0, sizeof(*m));
+    dce_memset(m, 0, sizeof(*m));
     m->file_at = -1;
 }
 
@@ -202,7 +203,7 @@ size_t music_read(music_t *m, void *dst_, size_t n) {
         const uint32_t len = m->slot_len[m->first];
         size_t take = len - m->slot_used;
         if (take > n - done) take = n - done;
-        memcpy(dst + done, m->mem + (size_t)m->first * MUSIC_SLOT_BYTES + m->slot_used, take);
+        dce_memcpy(dst + done, m->mem + (size_t)m->first * MUSIC_SLOT_BYTES + m->slot_used, take);
         m->slot_used += (uint32_t)take;
         done += take;
         if (m->slot_used == len) {
@@ -212,7 +213,7 @@ size_t music_read(music_t *m, void *dst_, size_t n) {
         }
     }
     const size_t real = done;
-    if (done < n) memset(dst + done, 0, n - done);
+    if (done < n) dce_memset(dst + done, 0, n - done);
     if (m->once && !m->failed && real < n && m->src >= m->info.payload_bytes && !m->count) done = n;   /* a once track past its end is silence, not a failure */
     m->consumed += done;
     return done;

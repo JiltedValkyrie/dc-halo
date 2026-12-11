@@ -9,6 +9,7 @@
 #include "controls.h"
 #include "mp_authority.h"
 #include "net_rate.h"
+#include "dce_mem.h"
 
 #define MP_INPUT_BYTES (NET_INPUT_BYTES + 32u)
 #define MP_INPUT_SWAP_TICKS 7u /* level.c SWAP_HOLD_TICKS, action-held pickup */
@@ -36,7 +37,7 @@ _Static_assert(sizeof(mp_input_prediction_t) == 36, "pending prediction budget")
 static inline int mp_input_prediction_valid(const mp_input_prediction_t *p) {
     for (unsigned k = 0; k < 3; k++) {
         uint32_t pos, vel;
-        memcpy(&pos, &p->pos[k], 4); memcpy(&vel, &p->vel[k], 4);
+        dce_memcpy(&pos, &p->pos[k], 4); dce_memcpy(&vel, &p->vel[k], 4);
         if (!net_finite_bits(pos) || !net_finite_bits(vel) ||
                 shz_fabsf(p->pos[k]) > NET_SNAP_WORLD_BOUND) return 0;
     }
@@ -44,7 +45,7 @@ static inline int mp_input_prediction_valid(const mp_input_prediction_t *p) {
 }
 
 static inline void mp_input_reset(mp_input_t *s) {
-    memset(s, 0, sizeof *s);
+    dce_memset(s, 0, sizeof *s);
     s->weapon = s->grenade = s->zoom = NET_INPUT_NONE; s->kind = WPN_TYPES;
 }
 
@@ -61,7 +62,7 @@ static inline unsigned mp_input_put(uint8_t *out, unsigned proto, const net_inpu
     net_put32(out + NET_INPUT_BYTES + 4, seed);
     net_put32(out + NET_INPUT_BYTES + 8, life);
     uint8_t *p = out + NET_INPUT_BYTES + 12;
-    memset(p, 0, 20);
+    dce_memset(p, 0, 20);
     if (prediction && prediction->valid) {
         for (unsigned k = 0; k < 3; k++) {
             net_put_f32(p + 4*k, prediction->pos[k]);
@@ -127,7 +128,7 @@ static inline void mp_input_sample(mp_input_t *s, const controls_out_t *co,
         s->weapon = pose->weapon; s->grenade = (int8_t)a->grenade_type; s->zoom = a->zoom;
         s->kind = mp_input_owned(a, s->weapon) ? a->weapon[s->weapon].kind : WPN_TYPES;
     }
-    memset(out, 0, sizeof *out);
+    dce_memset(out, 0, sizeof *out);
     out->yaw = yaw; out->pitch = pitch;
     out->weapon = out->grenade = out->zoom = NET_INPUT_NONE;
     if (!alive || blocked) {

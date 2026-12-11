@@ -1,11 +1,12 @@
 #include <string.h>
 #include <stdint.h>
 #include "chasecam.h"
+#include "dce_mem.h"
 
 /* -ffast-math (the DC build) folds v == v to true, so test the exponent bits instead (same as deadcam.c). */
 static int finite_f(float v) {
     uint32_t u;
-    memcpy(&u, &v, sizeof u);
+    dce_memcpy(&u, &v, sizeof u);
     return (u & 0x7F800000u) != 0x7F800000u;
 }
 
@@ -35,13 +36,13 @@ static void unpack(const float in[CHASECAM_REALS], chasecam_cmd_t *out) {
 }
 
 void chasecam_reset(chasecam_t *c) {
-    memset(c, 0, sizeof *c);
+    dce_memset(c, 0, sizeof *c);
 }
 
 void chasecam_foot(chasecam_t *c, const float eye[3]) {
     if (c->active || !finite_f(eye[0]) || !finite_f(eye[1]) || !finite_f(eye[2])) return;
-    memset(c->foot, 0, sizeof c->foot);
-    memcpy(c->foot, eye, 12);
+    dce_memset(c->foot, 0, sizeof c->foot);
+    dce_memcpy(c->foot, eye, 12);
     c->have_foot = 1;
 }
 
@@ -144,15 +145,15 @@ int chasecam_update(chasecam_t *c, float dt, int following, int crouched, const 
         c->active = 1;                                     /* following_camera_new + director_set_camera(interpolate) */
         c->following = 1;
         c->crouched = 0;
-        memset(c->vel, 0, sizeof c->vel);
-        memset(c->acc, 0, sizeof c->acc);
-        memset(c->timer, 0, sizeof c->timer);
-        memset(c->force, 0, sizeof c->force);
+        dce_memset(c->vel, 0, sizeof c->vel);
+        dce_memset(c->acc, 0, sizeof c->acc);
+        dce_memset(c->timer, 0, sizeof c->timer);
+        dce_memset(c->force, 0, sizeof c->force);
         if (c->have_foot) {
-            memcpy(c->p, c->foot, sizeof c->p);            /* the observer is still where the first person view left it */
+            dce_memcpy(c->p, c->foot, sizeof c->p);            /* the observer is still where the first person view left it */
             c->pause = CHASECAM_PAUSE;
         } else {
-            memcpy(c->p, target, sizeof c->p);             /* nothing to ease from: the camera cuts, as before the smoothing */
+            dce_memcpy(c->p, target, sizeof c->p);             /* nothing to ease from: the camera cuts, as before the smoothing */
             c->pause = 0.0f;
         }
     } else if ((following != 0) != c->following) {
@@ -196,8 +197,8 @@ int chasecam_update(chasecam_t *c, float dt, int following, int crouched, const 
         c->timer[i] = *timer;
         c->force[i] = force[i];
     }
-    memcpy(c->target, target, sizeof c->target);
-    memcpy(c->focus_velocity, cmd->velocity, sizeof c->focus_velocity);
+    dce_memcpy(c->target, target, sizeof c->target);
+    dce_memcpy(c->focus_velocity, cmd->velocity, sizeof c->focus_velocity);
 
     if (dt > 0.0f) pass_time(c, dt);                       /* observer_update skips it at dtime 0 */
 
@@ -206,6 +207,6 @@ int chasecam_update(chasecam_t *c, float dt, int following, int crouched, const 
         return 0;
     }
     unpack(c->p, out);
-    memcpy(out->velocity, cmd->velocity, sizeof out->velocity);
+    dce_memcpy(out->velocity, cmd->velocity, sizeof out->velocity);
     return 1;
 }

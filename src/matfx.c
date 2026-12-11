@@ -5,6 +5,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "matfx.h"
 #include "vehicle_fx_density.h"   /* VEHICLE PARTICLES: the vehicles' effects at the option's share of OpenCE's counts */
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* matfx.bin ('DCMX', tools/assets/export_matfx.py) */
@@ -82,20 +83,20 @@ static const float count_scale[MATFX_TIERS] = { 0.25f, 0.34f, 0.5f, 1.0f };
 
 void matfx_free(void) {
     free(T.buf);
-    memset(&T, 0, sizeof(T));
+    dce_memset(&T, 0, sizeof(T));
     T.vehicle_foot = -1;
-    memset(live, 0, sizeof(live));
+    dce_memset(live, 0, sizeof(live));
 }
 
 int matfx_loaded(void) { return T.buf != NULL; }
 
 static const uint8_t *foot_row(unsigned foot) { return T.buf + T.o_feet + foot * FOOT_BYTES; }
-static void get_event(unsigned i, event_t *e) { memcpy(e, T.buf + T.o_events + i * EVENT_BYTES, sizeof(*e)); }
-static void get_emitter(unsigned i, emitter_t *m) { memcpy(m, T.buf + T.o_emitters + i * EMITTER_BYTES, sizeof(*m)); }
-static void get_part(unsigned i, part_t *p) { memcpy(p, T.buf + T.o_parts + i * PART_BYTES, sizeof(*p)); }
+static void get_event(unsigned i, event_t *e) { dce_memcpy(e, T.buf + T.o_events + i * EVENT_BYTES, sizeof(*e)); }
+static void get_emitter(unsigned i, emitter_t *m) { dce_memcpy(m, T.buf + T.o_emitters + i * EMITTER_BYTES, sizeof(*m)); }
+static void get_part(unsigned i, part_t *p) { dce_memcpy(p, T.buf + T.o_parts + i * PART_BYTES, sizeof(*p)); }
 static void get_recipe(unsigned i, unsigned *first, unsigned *count) {
     uint16_t v[2];
-    memcpy(v, T.buf + T.o_recipes + i * RECIPE_BYTES, 4);
+    dce_memcpy(v, T.buf + T.o_recipes + i * RECIPE_BYTES, 4);
     *first = v[0]; *count = v[1];
 }
 
@@ -139,7 +140,7 @@ int matfx_load(const char *path) {
     if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) { fclose(f); free(buf); return -1; }
     fclose(f);
     uint16_t h[10];
-    memcpy(h, buf + 4, sizeof(h));
+    dce_memcpy(h, buf + 4, sizeof(h));
     if (memcmp(buf, "DCMX", 4) || h[0] != 1) { free(buf); return -1; }
     T.feet = h[1]; T.vehicle_foot = h[2] == NONE16 ? -1 : h[2]; T.vehis = h[3]; T.recipes = h[4]; T.events = h[5];
     T.emitters = h[6]; T.parts = h[7]; T.sprites = h[8];
@@ -159,8 +160,8 @@ int matfx_load(const char *path) {
 }
 
 void matfx_reset(void) {
-    memset(live, 0, sizeof(live));
-    memset(&stats, 0, sizeof(stats));
+    dce_memset(live, 0, sizeof(live));
+    dce_memset(&stats, 0, sizeof(stats));
     serial = 0;
 }
 
@@ -168,7 +169,8 @@ void matfx_set_tier(int t) { tier = t < 0 ? 0 : t >= MATFX_TIERS ? MATFX_TIERS -
 int matfx_tier(void) { return tier; }
 float matfx_count_scale(int t) { return count_scale[t < 0 ? 0 : t >= MATFX_TIERS ? MATFX_TIERS - 1 : t]; }
 void matfx_set_visible_fn(int (*fn)(const float p[3])) { visible_fn = fn; }
-void matfx_frame(const float e[3], int fp) { memcpy(eye, e, sizeof(eye)); first_person = fp != 0; }
+void matfx_frame(const float e[3], int fp) { dce_memcpy(eye, e,
+    sizeof(eye)); first_person = fp != 0; }
 const matfx_stats_t *matfx_stats(void) { return &stats; }
 
 unsigned matfx_live(void) {
@@ -180,7 +182,7 @@ unsigned matfx_live(void) {
 int matfx_vehicle_foot(uint32_t vehi_tag) {
     for (unsigned i = 0; T.buf && i < T.vehis; i++) {
         uint32_t tag;
-        memcpy(&tag, T.buf + T.o_vehis + i * VEHI_BYTES, 4);
+        dce_memcpy(&tag, T.buf + T.o_vehis + i * VEHI_BYTES, 4);
         if (tag == vehi_tag) return T.buf[T.o_vehis + i * VEHI_BYTES + 4];
     }
     return -1;
@@ -321,7 +323,7 @@ static __attribute__((noinline)) void spawn_particle(fx_t *fx, const live_t *e, 
     unsigned s = part.first_sprite + (unsigned)(frand() * part.sprite_count) % part.sprite_count;
     const uint8_t *sp = T.buf + T.o_sprites + s * SPRITE_BYTES;
     float uv[4];
-    memcpy(uv, sp + 4, sizeof(uv));
+    dce_memcpy(uv, sp + 4, sizeof(uv));
     if ((part.flags & PART_MIRROR_U) && frand() < 0.5f) { float x = uv[0]; uv[0] = uv[2]; uv[2] = x; }
     if ((part.flags & PART_MIRROR_V) && frand() < 0.5f) { float x = uv[1]; uv[1] = uv[3]; uv[3] = x; }
     float life = shz_lerpf(part.life[0], part.life[1], frand());
@@ -334,7 +336,7 @@ static __attribute__((noinline)) void spawn_particle(fx_t *fx, const live_t *e, 
     p->drag_k = part.drag_k;
     p->rot = rot;
     p->spin = spin;
-    memcpy(p->rgb, rgb, sizeof(rgb));
+    dce_memcpy(p->rgb, rgb, sizeof(rgb));
     p->alpha = shz_clampf(alpha, 0.0f, 1.0f);
     p->fade_in = part.fade_in;
     p->fade_out = part.fade_out;
@@ -385,7 +387,7 @@ static void set_event(live_t *e, unsigned event) {   /* effects.c effect_set_eve
 /* the particle counts of an event entering its duration (effect_update :2432-2458), times the tier's count scale */
 static void roll_counts(live_t *e, const event_t *ev) {
     float k = count_scale[tier];
-    memset(e->counts, 0, sizeof(e->counts));
+    dce_memset(e->counts, 0, sizeof(e->counts));
     for (unsigned i = 0; i < ev->emitter_count; i++) {
         emitter_t m;
         get_emitter(ev->first_emitter + i, &m);
@@ -484,7 +486,7 @@ static void start(unsigned recipe, const float point[3], const float forward[3],
             if ((int32_t)(live[i].serial - e->serial) < 0) e = &live[i];
         stats.recycled++;
     }
-    memset(e, 0, sizeof(*e));
+    dce_memset(e, 0, sizeof(*e));
     e->live = 1;
     e->fresh = 1;
     e->death = (uint8_t)(death != 0);
@@ -492,7 +494,7 @@ static void start(unsigned recipe, const float point[3], const float forward[3],
     e->recipe = (uint8_t)recipe;
     e->serial = ++serial;
     e->scale_a = shz_clampf(scale, 0.0f, 1.0f);
-    memcpy(e->pos, point, sizeof(e->pos));
+    dce_memcpy(e->pos, point, sizeof(e->pos));
     e->under = (uint8_t)matfx_underwater(point);
     marker_frame(e, forward);
     set_event(e, 0);

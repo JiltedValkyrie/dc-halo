@@ -1,6 +1,7 @@
 #include "menu_widgets.h"
 #include "lang.h"
 #include <string.h>
+#include "dce_mem.h"
 
 static const mw_theme_t mw_themes[3] = {
     /* FEET FIRST pass 1 (Gouache, 2026-11-03): one ice line per screen, the 3 px tick of the selected row; every other accent paper, the selected text white, no slab, no slash band */
@@ -273,7 +274,7 @@ static int wrap_lines(const mw_sink_t *s, mw_font_t font, int x, int baseline, c
         size_t len = (size_t)(end - text);
         int piece = 0;   /* the word is longer than one buffer piece */
         if (len > sizeof(line) - 2) { len = sizeof(line) - 2; piece = 1; }
-        memcpy(trial, text, len);
+        dce_memcpy(trial, text, len);
         trial[len] = 0;
         hard_spaces(trial, len);
         if (piece || text_w(s, font, trial, scale_pct) > max_w) {   /* wider than a whole line: it starts a line of its own and is cut at the width */
@@ -296,7 +297,7 @@ static int wrap_lines(const mw_sink_t *s, mw_font_t font, int x, int baseline, c
             continue;
         }
         if (n && (size_t)n + 1 + len <= sizeof(line) - 1) {
-            memcpy(trial, line, (size_t)n); trial[n] = ' '; memcpy(trial + n + 1, text, len); trial[n + 1 + (int)len] = 0;
+            dce_memcpy(trial, line, (size_t)n); trial[n] = ' '; dce_memcpy(trial + n + 1, text, len); trial[n + 1 + (int)len] = 0;
             hard_spaces(trial + n + 1, len);
         }
         if (n && ((size_t)n + 1 + len > sizeof(line) - 1 || text_w(s, font, trial, scale_pct) > max_w)) {   /* the word does not fit (or the buffer is full): flush the line, retry the word on the next */
@@ -304,7 +305,7 @@ static int wrap_lines(const mw_sink_t *s, mw_font_t font, int x, int baseline, c
             lines++; n = 0; line[0] = 0;
             continue;
         }
-        memcpy(line, trial, strlen(trial) + 1);
+        dce_memcpy(line, trial, strlen(trial) + 1);
         n = (int)strlen(line);
         text = end;
     }
@@ -355,7 +356,7 @@ int mw_wrap_widow(const mw_sink_t *s, mw_font_t font, int x, int baseline, const
         for (;;) {   /* the longest run of whole words from i that fits */
             int k = j;
             while (k < len && text[k] != ' ') k++;
-            memcpy(buf, text + i, (size_t)(k - i)); buf[k - i] = 0;
+            dce_memcpy(buf, text + i, (size_t)(k - i)); buf[k - i] = 0;
             if (text_w(s, font, buf, pct) > max_w) break;
             last = k;
             if (k >= len) break;
@@ -369,12 +370,13 @@ int mw_wrap_widow(const mw_sink_t *s, mw_font_t font, int x, int baseline, const
         int sp = end[n - 2] - 1;
         while (sp > start[n - 2] && text[sp] != ' ') sp--;
         if (sp > start[n - 2]) {
-            memcpy(buf, text + sp + 1, (size_t)(end[n - 1] - sp - 1)); buf[end[n - 1] - sp - 1] = 0;
+            dce_memcpy(buf, text + sp + 1,
+                (size_t)(end[n - 1] - sp - 1)); buf[end[n - 1] - sp - 1] = 0;
             if (text_w(s, font, buf, pct) <= max_w) { end[n - 2] = sp; start[n - 1] = sp + 1; }
         }
     }
     for (int l = 0; l < n; l++) {
-        memcpy(buf, text + start[l], (size_t)(end[l] - start[l])); buf[end[l] - start[l]] = 0;
+        dce_memcpy(buf, text + start[l], (size_t)(end[l] - start[l])); buf[end[l] - start[l]] = 0;
         s->text(s->user, font, x, baseline + l * lead, buf, argb, pct);
     }
     return n;
@@ -417,12 +419,12 @@ static int text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, con
         size_t n = strlen(text);
         if (n > sizeof(buffer) - 4) n = mw_cut_floor(text, sizeof(buffer) - 4);
         while (n > 1) {
-            memcpy(buffer, text, n);
-            memcpy(buffer + n, "...", 4);
+            dce_memcpy(buffer, text, n);
+            dce_memcpy(buffer + n, "...", 4);
             if (text_w(s, font, buffer, p) <= max_width) break;
             n = mw_cut_floor(text, n - 1);
         }
-        if (n <= 1) { const size_t c = mw_char_len(text); memcpy(buffer, text, c); memcpy(buffer + c, "...", 4); }
+        if (n <= 1) { const size_t c = mw_char_len(text); dce_memcpy(buffer, text, c); dce_memcpy(buffer + c, "...", 4); }
         text = buffer;
         w = text_w(s, font, buffer, p);
     }

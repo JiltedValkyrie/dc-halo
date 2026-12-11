@@ -32,6 +32,7 @@
 #include <string.h>
 #include "lang.h"   /* LH: the table's words (H, read with the match: level.c lang_level_open) */
 #include "mp_engine.h"
+#include "dce_mem.h"
 
 /* ---- the words (text/text_group.c fallback_multiplayer_game_text_strings, indices 36..101) ---- */
 
@@ -314,7 +315,7 @@ typedef struct { int32_t count; mp_queued_sound_t q[MP_SOUND_QUEUE_MAX]; } mp_so
 
 /* game_engine_intialize_queued_sounds: one empty entry 2 s long, so the first queued sound waits for the match to settle. */
 static inline void mp_sound_queue_init(mp_sound_queue_t *s) {
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     s->count = 1;
     s->q[0].sound = MP_NONE;
     s->q[0].delay = MP_SOUND_QUEUE_INITIAL_DELAY;

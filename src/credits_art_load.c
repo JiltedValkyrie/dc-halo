@@ -4,6 +4,7 @@
 #include <string.h>
 #include <malloc.h>
 #include "menu_buffers.h"
+#include "dce_mem.h"
 
 typedef struct {
     pvr_ptr_t memory;
@@ -28,7 +29,7 @@ static const char *format_name(unsigned f) { return f == CREDITS_ART_VQ ? "VQ" :
 
 unsigned credits_art_open(const char *path, credits_motion_t motion[CREDITS_ART_MAX]) {
     credits_art_close();
-    memset(slot, 0, sizeof(slot));
+    dce_memset(slot, 0, sizeof(slot));
     all_chunks = all_ms = worst_chunk_ms = pictures_loaded = 0;
     last_chunk_ms = 0;
     file = fopen(path ? path : "/cd/credits_art.pak", "rb");
@@ -60,8 +61,8 @@ unsigned credits_art_open(const char *path, credits_motion_t motion[CREDITS_ART_
         }
     }
     for (unsigned i = 0; i < art.count; i++) {
-        memcpy(motion[i].start, art.row[i].start, sizeof(motion[i].start));
-        memcpy(motion[i].end, art.row[i].end, sizeof(motion[i].end));
+        dce_memcpy(motion[i].start, art.row[i].start, sizeof(motion[i].start));
+        dce_memcpy(motion[i].end, art.row[i].end, sizeof(motion[i].end));
     }
     printf("CREDITS ART: %u pictures, 2 slots of %u KB\n", art.count, (unsigned)(biggest / 1024));
     return art.count;

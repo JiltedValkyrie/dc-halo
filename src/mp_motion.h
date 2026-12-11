@@ -9,6 +9,7 @@
 #include "player_motion.h"
 #include "net_input.h"
 #include "fall_damage.h"
+#include "dce_mem.h"
 
 typedef struct {
     float velocity[2], fall, crouch, grounded_ticks, land_freeze;
@@ -20,7 +21,7 @@ typedef struct {
 _Static_assert(sizeof(mp_motion_t) == 36, "remote motion and damage state budget");
 
 enum { MP_MOTION_JUMP = 1, MP_MOTION_LAND = 2 };
-static inline void mp_motion_reset(mp_motion_t *m) { memset(m, 0, sizeof *m); }
+static inline void mp_motion_reset(mp_motion_t *m) { dce_memset(m, 0, sizeof *m); }
 
 /* Age on the gameplay clock, not once per catch-up move. Hits may arrive on
  * either side of a move; a second call at the same tick cannot age them twice. */

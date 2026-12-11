@@ -14,6 +14,7 @@
 #include "firefight_waves.h"
 #include "menu_widgets.h"
 #include "firefight_chat.h"   /* the live chat log box: ffc_log_count / ffc_log_get, the speakers' names and colours */
+#include "dce_mem.h"
 
 #define FFREP_WEAPONS FFR_WEAPONS
 
@@ -33,7 +34,7 @@ typedef struct {
     uint16_t downs[1 + FFB_BOTS];        /* the times each player went down: 0 the human, 1.. the bots */
 } ffrep_t;
 
-static inline void ffrep_reset(ffrep_t *r) { memset(r, 0, sizeof(*r)); r->rank = -1; }
+static inline void ffrep_reset(ffrep_t *r) { dce_memset(r, 0, sizeof(*r)); r->rank = -1; }
 
 /* A kill the run made. flags: FF_K_* (0: the player did not make it, it counts for nothing here but the kill); kind: the weapon in his hand (FFREP_WEAPONS or more: none);
  * chain: ff_wave_t.run after this kill. A chain that reaches 2 is one multikill; best_chain is the longest. */

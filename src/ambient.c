@@ -6,6 +6,7 @@
 #include "sfx.h"
 #include "sndmath.h"
 #include "loading.h"
+#include "dce_mem.h"
 
 /* Ambient sound. What OpenCE does and what is kept (docs/archive/audio/AUDIO.md, "Ambient"):
  *  - game_sound.c game_sound_update :820-870: the camera's cluster names a background sound palette entry (scenario.c
@@ -139,7 +140,7 @@ static int loop_entry(int loop) {   /* sfx entry id of a bank loop, -1 not resid
 }
 
 static void voice_free(amb_voice_t *v) {
-    memset(v, 0, sizeof(*v));
+    dce_memset(v, 0, sizeof(*v));
     v->chan = -1;
     v->loop = -1;
 }
@@ -236,7 +237,7 @@ static void bed_reconcile(void) {
 }
 
 static void bed_details_reset(void) {
-    memset(amb_bed_detail_next, 0, sizeof(amb_bed_detail_next));
+    dce_memset(amb_bed_detail_next, 0, sizeof(amb_bed_detail_next));
     if (amb_bed_lsnd < 0) return;
     const amb_lsnd_t *ls = &amb_lsnds[amb_bed_lsnd];
     for (uint32_t k = 0; k < ls->detail_count && k < MAX_BED_DETAILS; k++) {
@@ -445,7 +446,7 @@ static unsigned preload_blocks(int beds) {
     for (uint32_t k = 0; k < amb_bspr->block_count; k++) {
         uint16_t id = amb_bsp_blocks[k];
         char name[17];
-        memcpy(name, amb_block_names + 16 * (size_t)id, 16);
+        dce_memcpy(name, amb_block_names + 16 * (size_t)id, 16);
         name[16] = 0;
         if ((strncmp(name, "ambl", 4) == 0) != (beds != 0) || amb_block_first[id] != ~0u) continue;
         sfx_block_t blk;
@@ -486,7 +487,7 @@ int ambient_init(const char *bsp_name, const char *bank_path, ambient_cluster_fn
     for (int i = 0; i < AMBIENT_SSCE_VOICES; i++) voice_free(&amb_sc[i]);
     amb_duck = 1.0f; amb_mute = amb_mute_goal = 1.0f; amb_paused = 0; amb_now_ms = 0; amb_acc = 0;
     amb_bed_lsnd = -1; amb_cam_cluster = -2; amb_rng = 0x1234567u;
-    memset(amb_live_until, 0, sizeof(amb_live_until));
+    dce_memset(amb_live_until, 0, sizeof(amb_live_until));
     if (!bsp_name || !bank_path) return -1;
     FILE *f = fopen(bank_path, "rb");
     if (!f) return -1;
@@ -498,7 +499,7 @@ int ambient_init(const char *bsp_name, const char *bank_path, ambient_cluster_fn
     fclose(f);
     uint32_t hdr[1 + 9 + 10];
     if (!ok) goto fail;
-    memcpy(hdr, amb_blob + 4, sizeof(hdr));
+    dce_memcpy(hdr, amb_blob + 4, sizeof(hdr));
     if (memcmp(amb_blob, "DCAB", 4) || hdr[0] != 1) goto fail;
     const uint32_t *cnt = hdr + 1, *off = hdr + 10;   /* loops lsnds tracks details bsps palettes ssce blocks bsp_blocks (pas offset last) */
     if (!section_ok((size_t)size, off[0], cnt[0], 16) || !section_ok((size_t)size, off[1], cnt[1], 32) ||

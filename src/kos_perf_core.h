@@ -6,6 +6,7 @@
  * Event numbers are the SH7750 PMCR modes KOS names in perfctr.h (PMCR_*_MODE values), kept as numbers so this header needs no KOS include; kos_perf.c checks them against the KOS enum. */
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define KP_PAIRS 5
 #define KP_PAIR_FRAMES 30       /* frames a pair is measured for before the next one starts */
@@ -48,7 +49,7 @@ static inline void kp_resume(kp_t *k, uint64_t now_ns) {
 }
 
 static inline void kp_begin(kp_t *k, uint64_t now_ns) {
-    memset(k, 0, sizeof(*k));
+    dce_memset(k, 0, sizeof(*k));
     kp_resume(k, now_ns);
 }
 

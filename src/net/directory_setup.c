@@ -3,6 +3,7 @@
 #include "directory_setup.h"
 #include <kos.h>
 #include <string.h>
+#include "../dce_mem.h"
 static directory_setup_view_t view;
 static struct {
     kthread_t *thread;
@@ -38,7 +39,7 @@ void directory_setup_poll(void) {
         }
     }
     if(job.thread||!job.wanted)return;
-    memset(&job.result,0,sizeof job.result);job.cancel=job.done=0;job.generation=view.generation;job.hosting=job.requested_host;
+    dce_memset(&job.result,0,sizeof job.result);job.cancel=job.done=0;job.generation=view.generation;job.hosting=job.requested_host;
     job.result.device=directory_platform_device(); /* failed thread allocation is not a hotplug */
     const kthread_attr_t attr={.create_detached=false,.stack_size=16*1024,.prio=PRIO_DEFAULT+1,.label="online-vmu-check"};
     job.thread=thd_create_ex(&attr,check_worker,NULL);

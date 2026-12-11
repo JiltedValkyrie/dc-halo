@@ -27,6 +27,7 @@
 #include <string.h>
 
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define WATER_VERSION 2
 #define WATER_HEADER_BYTES 16
@@ -44,10 +45,10 @@ typedef struct {
 
 /* Map a DCWT file in memory (4-byte aligned; the set points into it). 0 on success; damage returns a negative code and leaves *s empty. */
 static inline int water_parse(water_set_t *s, const uint8_t *data, size_t size) {
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     if (!data || size < WATER_HEADER_BYTES || memcmp(data, "DCWT", 4) || ((uintptr_t)data & 3u)) return -1;
     uint32_t h[3];
-    memcpy(h, data + 4, sizeof(h));
+    dce_memcpy(h, data + 4, sizeof(h));
     if (h[0] != WATER_VERSION) return -2;
     if (h[1] > 4096 || h[2] > 4096) return -3;
     const uint64_t need = WATER_HEADER_BYTES + (uint64_t)h[1] * WATER_PLANE_BYTES + (uint64_t)h[2] * WATER_REGION_BYTES;

@@ -3,6 +3,7 @@
 #include "opence_vehicles.h"
 #include <sh4zam/shz_sh4zam.h>
 #include <string.h>
+#include "../dce_mem.h"
 
 int opence_vehicle_pick(unsigned count, uint32_t vehi_tag, const float pos[3], opence_vehicle_place_fn place, void *context) {
     int best = -1;
@@ -41,7 +42,7 @@ static int axes_ok(const float f[3], const float u[3]) {
 int opence_vehicle_pose_of_state(const opence_object_state_t *s, opence_vehicle_pose_t *out) {
     opence_vehicle_pose_t p;
     if (!s || !out) return 0;
-    memset(&p, 0, sizeof p);
+    dce_memset(&p, 0, sizeof p);
     for (unsigned k = 0; k < 3; k++) {
         p.com[k] = s->position[k];
         p.forward[k] = (float)s->forward[k] / 32767.0f;
@@ -58,8 +59,8 @@ int opence_vehicle_pose_of_state(const opence_object_state_t *s, opence_vehicle_
 int opence_vehicle_pose_of_change(const opence_object_change_t *c, opence_vehicle_pose_t *out) {
     opence_vehicle_pose_t p;
     if (!c || !out) return 0;
-    memset(&p, 0, sizeof p);
-    memcpy(p.com, c->position, 12); memcpy(p.forward, c->forward, 12); memcpy(p.up, c->up, 12); memcpy(p.vel, c->velocity, 12);
+    dce_memset(&p, 0, sizeof p);
+    dce_memcpy(p.com, c->position, 12); dce_memcpy(p.forward, c->forward, 12); dce_memcpy(p.up, c->up, 12); dce_memcpy(p.vel, c->velocity, 12);
     if (!axes_ok(p.forward, p.up)) return 0;
     /* A create's velocity is a float the decoder only checks for finite; the eased track adds it every tick (mp_nv_smooth), so a huge one
      * would carry the vehicle (and its riders' camera) to infinity. Held to the object state's own range (int16 / 1024). */

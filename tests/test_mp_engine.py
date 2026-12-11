@@ -985,7 +985,7 @@ class LevelMatchWiring(unittest.TestCase):
         start = lv.index("if (mp_mode && pause_menu && pause_draw) {")
         self.assertLess(start, lv.index("if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap"))
         self.assertIn("mp_pause_toggle();\n            } else\n#endif\n            if (firefight_mode && pause_menu && pause_draw)", lv)   # a match never reaches resident_pause
-        self.assertIn("if(mp_pause_open) memset(&co,0,sizeof(co));", lv)
+        self.assertIn("if(mp_pause_open) dce_memset(&co,0,sizeof(co));", lv)
         self.assertIn("if(mp_pa==1) { paused=6;break; }", lv)
         self.assertIn("    mp_pause_draw();", lv)
         body = lv[lv.index("static void mp_pause_close(void) {"):lv.index("static void mp_pause_draw(void) {")]

@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "sh4zam/shz_sh4zam.h"
+#include "dce_mem.h"
 
 enum { CONFETTI_POOL = 64, CONFETTI_STREAM = 32, CONFETTI_MIN_STREAM = 12, CONFETTI_FOUNTAINS = 3, CONFETTI_COLOURS = 6, CONFETTI_EXP_TICKS = 74 };
 #define CONFETTI_STREAM_S 1.2f        /* the fountain's length */
@@ -87,7 +88,7 @@ static inline float confetti_exp(const float *table, float ticks) {
 }
 
 static inline void confetti_init(confetti_t *c) {
-    memset(c, 0, sizeof *c);
+    dce_memset(c, 0, sizeof *c);
     for (int i = 0; i < CONFETTI_FOUNTAINS; i++) c->f[i].corpse = -1;
     for (int i = 0; i < CONFETTI_EXP_TICKS; i++) c->exp_tab[i] = expf(-CONFETTI_DRAG * (float)i * (1.0f / CONFETTI_FPS));
 }
@@ -130,7 +131,7 @@ static inline void confetti_emit_piece(confetti_t *c, confetti_fountain_t *fo, c
     confetti_piece_t *p = &c->p[c->next];
     c->next = (uint8_t)((c->next + 1u) % CONFETTI_POOL);
     uint32_t *r = &fo->rng;
-    memcpy(p->p0, at, 12);
+    dce_memcpy(p->p0, at, 12);
     p->floor_z = fo->floor_z;
     const float speed = 2.0f + 1.2f * confetti_rand01(r);
     const float elev = (78.0f + 10.0f * confetti_rand01(r)) * (3.14159265f / 180.0f);   /* above the horizontal */
@@ -163,14 +164,14 @@ static inline int confetti_start(confetti_t *c, uint32_t seed, int corpse, const
         emitting--;
     }
     confetti_fountain_t *fo = &c->f[slot];
-    memset(fo, 0, sizeof *fo);
+    dce_memset(fo, 0, sizeof *fo);
     fo->live = 1;
     fo->corpse = (int16_t)corpse;
     fo->rng = seed * 2654435761u + 0x1234567u;
     fo->owner = seed;
     fo->start = (uint16_t)c->clock;
     fo->start_frac = c->frac;
-    memcpy(fo->head, head, 12);
+    dce_memcpy(fo->head, head, 12);
     fo->floor_z = floor_z;
     unsigned total = CONFETTI_POOL / (unsigned)(emitting + 1);
     if (total > CONFETTI_STREAM) total = CONFETTI_STREAM;
@@ -200,7 +201,7 @@ static inline void confetti_step(confetti_t *c, float dt) {
     }
     /* Everything has expired: clear the slots. A piece's age is a 16 bit tick difference, so a dead piece left in the pool would read young again after 65536 ticks (about 36 minutes of play). */
     if (c->end_clock && c->clock > c->end_clock && !c->f[0].live && !c->f[1].live && !c->f[2].live) {
-        memset(c->p, 0, sizeof c->p);
+        dce_memset(c->p, 0, sizeof c->p);
         c->end_clock = 0;
         c->next = 0;
     }

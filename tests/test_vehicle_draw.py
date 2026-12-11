@@ -57,6 +57,7 @@ HARNESS = r'''
 #include <stdlib.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 #include "vehicle.h"
 #include "vehicle_ai.h"
 #include "collision.h"

@@ -18,6 +18,7 @@
 #include "weapon.h"
 #include "mp_bot.h"
 #include "mp_bot_fill.h"   /* mp_bot_kind_class: the refused guns */
+#include "dce_mem.h"
 
 #define MP_BOT_ITEM_POWER_VALUE 200u
 #define MP_BOT_ITEM_WEAPON_VALUE 80u
@@ -27,8 +28,8 @@
 
 /* The bot row of a weapons.bin item record (NULL: an item this map has no record of, value 0) at pos; present 1 lying there; period the spot's ticks. */
 static inline void mp_bot_item_row(mp_item_t *out, const wpn_item_t *wi, const float pos[3], int present, int32_t period, int32_t tick, int want_weapons) {
-    memset(out, 0, sizeof(*out));
-    memcpy(out->pos, pos, sizeof(out->pos));
+    dce_memset(out, 0, sizeof(*out));
+    dce_memcpy(out->pos, pos, sizeof(out->pos));
     out->kind = MP_ITEM_WEAPON;
     out->wpn = MP_PREF_NONE;
     out->present = (uint8_t)(present != 0);

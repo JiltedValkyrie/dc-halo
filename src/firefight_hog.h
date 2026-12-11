@@ -29,6 +29,7 @@
 #include <string.h>
 #include "firefight_allies.h"   /* FFA_BOTS, FFB_DRIVE_* */
 #include "firefight_bots.h"     /* FFB_PREF_* */
+#include "dce_mem.h"
 
 #define FFH_BOARD_WU 25.0f
 enum { FFH_ROLE_DRIVER, FFH_ROLE_GUNNER, FFH_ROLE_PASSENGER, FFH_ROLES };
@@ -81,7 +82,7 @@ static inline unsigned ffh_rank(const ffh_bot_t *b, int role) {
 }
 
 static inline void ffh_assign(const ffh_in_t *in, const ffh_bot_t bot[FFA_BOTS], ffh_out_t *out) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     uint8_t held[FFH_ROLES] = { 0, 0, 0 };
     int ordered_wheel = 0;
     for (unsigned i = 0; i < FFA_BOTS; i++) {

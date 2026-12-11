@@ -12,6 +12,7 @@
 #define DCE_MP_AUTHORITY_H
 #include "mp_snapshot.h"
 #include "mp_weapon.h"
+#include "dce_mem.h"
 
 #define MP_AUTH_HEAD_BYTES 12u
 #define MP_AUTH_OWN_BYTES 46u   /* 37 + the left hand's gun (9, NET_PROTO 9) */
@@ -74,8 +75,8 @@ static inline uint16_t mp_authority_rounds(int value) { return (uint16_t)(value 
 
 /* Active magazine/reserve/heat/age live in weapon_t, not its cached slot. */
 static inline void mp_authority_inventory(mp_authority_player_t *p, const weapon_t *w, const uint8_t *slots) {
-    memset(p->weapon, 0, sizeof p->weapon);
-    memset(&p->off, 0, sizeof p->off);
+    dce_memset(p->weapon, 0, sizeof p->weapon);
+    dce_memset(&p->off, 0, sizeof p->off);
     p->off_active = 0; p->off_reload_ticks = 0;
 #if WPN_H2_KINDS
     if (w->off.active) {
@@ -106,7 +107,7 @@ static inline void mp_authority_inventory(mp_authority_player_t *p, const weapon
 
 /* One player's own block as this end holds it, against its own pose. */
 static inline int mp_authority_own_valid(const mp_authority_player_t *p, const net_snap_player_t *pose, unsigned me) {
-    uint32_t bits; memcpy(&bits, &p->speed, sizeof bits);
+    uint32_t bits; dce_memcpy(&bits, &p->speed, sizeof bits);
     if (!net_finite_bits(bits) || p->speed <= 0.0f || p->speed > 4.0f || p->respawn < 0 ||
             p->team >= NET_MAX_PLAYERS || p->grenades > 15 || p->plasma > 15 || p->grenade_type > 1 || p->zoom < -1 ||
             pose->player != me || ((pose->flags & NET_SNAP_ALIVE) && !p->life)) return 0;
@@ -172,7 +173,7 @@ static inline int mp_authority_take(mp_snapshot_t *pose, mp_authority_t *a, unsi
     const uint8_t over = data[10];
     if (over > 1 || (!over && end_ticks)) return 0;
 
-    mp_snapshot_t next_pose; memset(&next_pose, 0, sizeof next_pose);
+    mp_snapshot_t next_pose; dce_memset(&next_pose, 0, sizeof next_pose);
     mp_authority_t next = *a;
     const uint8_t *b = data + MP_AUTH_HEAD_BYTES;
     mp_authority_player_t *p = &next.player[me];
@@ -195,9 +196,9 @@ static inline int mp_authority_take(mp_snapshot_t *pose, mp_authority_t *a, unsi
 
     net_snap_guest_t unused = {0};
     uint8_t own[NET_SNAP_HEAD_BYTES + NET_SNAP_PLAYER_BYTES]; uint32_t own_tick;
-    memcpy(own, data, NET_SNAP_HEAD_BYTES);
-    memcpy(own + NET_SNAP_HEAD_BYTES, data + MP_AUTH_HEAD_BYTES + MP_AUTH_OWN_BYTES, NET_SNAP_PLAYER_BYTES);
-    net_snap_player_t entry; memset(&entry, 0, sizeof entry);
+    dce_memcpy(own, data, NET_SNAP_HEAD_BYTES);
+    dce_memcpy(own + NET_SNAP_HEAD_BYTES, data + MP_AUTH_HEAD_BYTES + MP_AUTH_OWN_BYTES, NET_SNAP_PLAYER_BYTES);
+    net_snap_player_t entry; dce_memset(&entry, 0, sizeof entry);
     if (net_snap_take(&unused, own, sizeof own, &own_tick) != 1 || !net_snap_get_player(&entry, own, 0) || entry.player != me) return 0;
     entry.kind = entry.weapon >= 0 && (unsigned)entry.weapon < MP_AUTH_WEAPONS && p->weapon[entry.weapon].kind < WPN_TYPES ? p->weapon[entry.weapon].kind : NET_SNAP_NO_KIND;
     entry.events = b[36];

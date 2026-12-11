@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define VMU_BIO_COLS 12
 #define VMU_BIO_ROWS 4          /* lines visible */
@@ -24,7 +25,7 @@ typedef struct { char line[VMU_BIO_LINES][VMU_BIO_COLS + 1]; int count; } vmu_bi
 
 static inline int vmu_bio_push(vmu_bio_t *b, const char *s, size_t n) {
     if (b->count >= VMU_BIO_LINES) return 0;
-    memcpy(b->line[b->count], s, n);
+    dce_memcpy(b->line[b->count], s, n);
     b->line[b->count][n] = 0;
     b->count++;
     return 1;
@@ -49,7 +50,7 @@ static inline void vmu_bio_words(vmu_bio_t *b, const char *text) {
         }
         if (len && len + 1 + n > VMU_BIO_COLS) { vmu_bio_push(b, cur, len); len = 0; }
         if (len) cur[len++] = ' ';
-        memcpy(cur + len, w, n);
+        dce_memcpy(cur + len, w, n);
         len += n;
     }
     if (len) vmu_bio_push(b, cur, len);

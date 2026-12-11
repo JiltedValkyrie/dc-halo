@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 /* Port of OpenCE source/devices/devices.c (device_update, groups) and device_machines.c (machine_update). Dreamcast
  * departures are listed in docs/archive/campaign/CAMPAIGN_RUNTIME.md: biped spheres are the player and resident actors only, every device
@@ -30,7 +31,7 @@ static void fx_reset(void) {
     fx_dist_count = 0;
     free(fx_dist);
     fx_dist = NULL;
-    memset(fx_index, 0, sizeof(fx_index));
+    dce_memset(fx_index, 0, sizeof(fx_index));
     free(fx_rows);
     fx_rows = NULL;
 }
@@ -41,7 +42,7 @@ int device_fx_load(const void *blob, size_t size) {
     uint32_t count;
     fx_reset();
     if (!b || size < 8 || memcmp(b, "DCDX", 4)) return -1;
-    memcpy(&count, b + 4, 4);
+    dce_memcpy(&count, b + 4, 4);
     const size_t rows_end = 8 + (size_t)count * row;
     uint32_t dist_n = 0;
     size_t dist_at = 0;
@@ -54,7 +55,7 @@ int device_fx_load(const void *blob, size_t size) {
     while (at < size) {
         uint32_t n;
         if (size < at + 8) return -1;
-        memcpy(&n, b + at + 4, 4);
+        dce_memcpy(&n, b + at + 4, 4);
         if (!memcmp(b + at, "DDST", 4) && !dist_seen) {
             if (n > 4096 || size < at + 8 + (size_t)n * 12) return -1;
             dist_seen = 1; dist_n = n; dist_at = at + 8; at += 8 + (size_t)n * 12;
@@ -68,9 +69,9 @@ int device_fx_load(const void *blob, size_t size) {
     if (!fx_rows) { printf("DEVFX: no RAM for %lu rows, the machines are silent\n", (unsigned long)count); return -1; }
     for (uint32_t i = 0; i < count; i++) {
         const uint8_t *r = b + 8 + (size_t)i * row;
-        memcpy(&fx_rows[i].id, r, 4);
-        for (int k = 0; k < DEVICE_FX_KINDS; k++) memcpy(&fx_rows[i].tag[k], r + 4 + 4 * k, 4);
-        memcpy(&fx_rows[i].machine, r + 4 + 4 * DEVICE_FX_KINDS, 4);
+        dce_memcpy(&fx_rows[i].id, r, 4);
+        for (int k = 0; k < DEVICE_FX_KINDS; k++) dce_memcpy(&fx_rows[i].tag[k], r + 4 + 4 * k, 4);
+        dce_memcpy(&fx_rows[i].machine, r + 4 + 4 * DEVICE_FX_KINDS, 4);
         fx_rows[i].bsp_mask = 0xFFFFFFFFu;
         if (fx_rows[i].id >= DEVICE_NAMES) { fx_reset(); return -1; }
         fx_index[fx_rows[i].id] = (uint16_t)(i + 1);
@@ -78,8 +79,8 @@ int device_fx_load(const void *blob, size_t size) {
     fx_count = count;
     for (uint32_t i = 0; i < bsp_n; i++) {   /* the BSPs each device is placed in */
         uint32_t id, mask;
-        memcpy(&id, b + bsp_at + (size_t)i * 8, 4);
-        memcpy(&mask, b + bsp_at + (size_t)i * 8 + 4, 4);
+        dce_memcpy(&id, b + bsp_at + (size_t)i * 8, 4);
+        dce_memcpy(&mask, b + bsp_at + (size_t)i * 8 + 4, 4);
         if (id < DEVICE_NAMES && fx_index[id]) fx_rows[fx_index[id] - 1].bsp_mask = mask;
     }
     if (dist_n) {
@@ -87,9 +88,9 @@ int device_fx_load(const void *blob, size_t size) {
         if (fx_dist) {
             for (uint32_t i = 0; i < dist_n; i++) {
                 const uint8_t *r = b + dist_at + (size_t)i * 12;
-                memcpy(&fx_dist[i].tag, r, 4);
-                memcpy(&fx_dist[i].min, r + 4, 4);
-                memcpy(&fx_dist[i].max, r + 8, 4);
+                dce_memcpy(&fx_dist[i].tag, r, 4);
+                dce_memcpy(&fx_dist[i].min, r + 4, 4);
+                dce_memcpy(&fx_dist[i].max, r + 8, 4);
             }
             fx_dist_count = dist_n;
         }   /* no RAM: the device_door fallback */
@@ -189,9 +190,9 @@ static uint32_t elev_moving[(DEVICE_NAMES + 31) / 32];
 static uint8_t elev_rows;
 #endif
 void devices_init(devices_t *d) {
-    memset(d, 0, sizeof(*d));
+    dce_memset(d, 0, sizeof(*d));
 #if SERIAL_VERBOSE
-    memset(elev_moving, 0, sizeof(elev_moving)); elev_rows = 0;   /* the ELEV row budget is per level */
+    dce_memset(elev_moving, 0, sizeof(elev_moving)); elev_rows = 0;   /* the ELEV row budget is per level */
 #endif
     for (unsigned i = 0; i < DEVICE_NAMES; i++) { d->dev[i].power_group = d->dev[i].position_group = -1; d->dev[i].power = 1; }
 }
@@ -217,7 +218,7 @@ void devices_load_scenario(devices_t *d, const campaign_door_t *rows, unsigned n
         const campaign_door_t *r = &rows[i];
         if (r->object_name >= DEVICE_NAMES) continue;
         device_t *dev = &d->dev[r->object_name];
-        memset(dev, 0, sizeof(*dev));
+        dce_memset(dev, 0, sizeof(*dev));
         int pg = r->power_group < scenario ? (int)r->power_group : -1;
         int ng = r->position_group < scenario ? (int)r->position_group : -1;
         if (pg < 0) pg = new_group(d, (r->device_flags & 2) ? 0.0f : 1.0f, 0);
@@ -230,7 +231,7 @@ void devices_load_scenario(devices_t *d, const campaign_door_t *rows, unsigned n
         dev->v_pow = r->v_pow; dev->a_pow = r->a_pow; dev->v_pos = r->v_pos; dev->a_pos = r->a_pos;
         dev->v_dep = r->v_dep; dev->a_dep = r->a_dep;
         dev->delay_max = r->delay_ticks; dev->activation_radius = r->activation_radius; dev->bound_radius = r->bound_radius;
-        memcpy(dev->bound_offset, r->bound_offset, sizeof(dev->bound_offset));
+        dce_memcpy(dev->bound_offset, r->bound_offset, sizeof(dev->bound_offset));
         dev->open_max = (int32_t)r->door_open_ticks;
         dev->type = (uint8_t)r->type;
         dev->mflags = (uint8_t)r->machine_flags;
@@ -250,15 +251,15 @@ int devices_bind(devices_t *d, unsigned id, const float pos[3], const float rota
         dev->centre[k] = pos[k] + shz_vec3_dot(shz_vec3_init(rotation[k * 3], rotation[k * 3 + 1], rotation[k * 3 + 2]), off);
     dev->forward[0] = rotation[0]; dev->forward[1] = rotation[3]; dev->forward[2] = rotation[6];   /* column 0 */
     dev->bound = 1;
-    memcpy(bind_frame[id], pos, 12);
-    memcpy(bind_frame[id] + 3, rotation, 36);
+    dce_memcpy(bind_frame[id], pos, 12);
+    dce_memcpy(bind_frame[id] + 3, rotation, 36);
     return 0;
 }
 
 int devices_frame(const devices_t *d, unsigned id, float origin[3], float r[9]) {
     if (id >= DEVICE_NAMES || !d->dev[id].valid || !d->dev[id].bound) return 0;
-    memcpy(origin, bind_frame[id], 12);
-    memcpy(r, bind_frame[id] + 3, 36);
+    dce_memcpy(origin, bind_frame[id], 12);
+    dce_memcpy(r, bind_frame[id] + 3, 36);
     return 1;
 }
 
@@ -282,7 +283,7 @@ static void box_bounds(device_box_t *b, const float skin[12]) {
         if (skin) {
             shz_vec4_t v = shz_vec4_init(p[0], p[1], p[2], 1.0f);
             for (int r = 0; r < 3; r++) q[r] = shz_vec4_dot(shz_vec4_init(skin[r * 4], skin[r * 4 + 1], skin[r * 4 + 2], skin[r * 4 + 3]), v);
-        } else memcpy(q, p, sizeof(q));
+        } else dce_memcpy(q, p, sizeof(q));
         for (int k = 0; k < 3; k++) {
             float w = b->pos[k] + shz_vec3_dot(shz_vec3_init(b->rotation[k * 3], b->rotation[k * 3 + 1], b->rotation[k * 3 + 2]),
                                                shz_vec3_init(q[0], q[1], q[2]));
@@ -290,17 +291,17 @@ static void box_bounds(device_box_t *b, const float skin[12]) {
             hi[k] = shz_fmaxf(hi[k], w);
         }
     }
-    memcpy(b->world_lo, lo, sizeof(lo));
-    memcpy(b->world_hi, hi, sizeof(hi));
+    dce_memcpy(b->world_lo, lo, sizeof(lo));
+    dce_memcpy(b->world_hi, hi, sizeof(hi));
 }
 
 int devices_add(devices_t *d, unsigned id, const float pos[3], const float rotation[9], const float lo[3], const float hi[3]) {
     if (id >= DEVICE_NAMES) return -1;
     if (d->count >= DEVICE_MAX) { printf("devices: DEVICE_MAX boxes reached, door %u has no collision\n", id); return -1; }
     device_box_t *b = &d->boxes[d->count++];
-    memset(b, 0, sizeof(*b));
+    dce_memset(b, 0, sizeof(*b));
     b->id = (uint16_t)id;
-    memcpy(b->pos, pos, 12); memcpy(b->rotation, rotation, 36); memcpy(b->lo, lo, 12); memcpy(b->hi, hi, 12);
+    dce_memcpy(b->pos, pos, 12); dce_memcpy(b->rotation, rotation, 36); dce_memcpy(b->lo, lo, 12); dce_memcpy(b->hi, hi, 12);
     box_bounds(b, NULL);
     return 0;
 }
@@ -309,8 +310,8 @@ int devices_add_model(devices_t *d, unsigned id, const float pos[3], const float
     if (devices_add(d, id, pos, rotation, lo, hi)) return -1;
     device_box_t *b = &d->boxes[d->count - 1];
     b->model = model; b->node = (int16_t)node;
-    memcpy(b->to_node_bind, to_node_bind, sizeof(b->to_node_bind));
-    memcpy(b->to_node, to_node_bind, sizeof(b->to_node));
+    dce_memcpy(b->to_node_bind, to_node_bind, sizeof(b->to_node_bind));
+    dce_memcpy(b->to_node, to_node_bind, sizeof(b->to_node));
     return 0;
 }
 
@@ -584,20 +585,20 @@ static float trace_boxes(const devices_t *d, const float a[3], const float b[3],
 
 /* ---- controls ---- */
 int device_controls_parse(device_controls_t *t, const void *blob, size_t size) {
-    memset(t, 0, sizeof(*t));
+    dce_memset(t, 0, sizeof(*t));
     const uint8_t *b = blob;
     uint32_t count;
     if (!b || size < 8 || memcmp(b, "DCCT", 4)) return -1;
-    memcpy(&count, b + 4, 4);
+    dce_memcpy(&count, b + 4, 4);
     if (count > DEVICE_CONTROL_MAX || size != 8 + (size_t)count * 40) return -1;
     for (uint32_t i = 0; i < count; i++) {   /* name u32, model tag u32, type u16, triggers_when u16, call value f32, flags u32, custom name i32, icon text i32, pos 3f */
         const uint8_t *r = b + 8 + (size_t)i * 40;
         device_control_t *c = &t->c[i];
-        memcpy(&c->id, r, 4); memcpy(&c->model_tag, r + 4, 4); memcpy(&c->type, r + 8, 2); memcpy(&c->triggers_when, r + 10, 2);
-        memcpy(&c->call_value, r + 12, 4); memcpy(&c->flags, r + 16, 4); memcpy(&c->custom_name, r + 20, 4); memcpy(&c->icon_text, r + 24, 4);
-        memcpy(c->pos, r + 28, 12);
+        dce_memcpy(&c->id, r, 4); dce_memcpy(&c->model_tag, r + 4, 4); dce_memcpy(&c->type, r + 8, 2); dce_memcpy(&c->triggers_when, r + 10, 2);
+        dce_memcpy(&c->call_value, r + 12, 4); dce_memcpy(&c->flags, r + 16, 4); dce_memcpy(&c->custom_name, r + 20, 4); dce_memcpy(&c->icon_text, r + 24, 4);
+        dce_memcpy(c->pos, r + 28, 12);
         if (c->id >= DEVICE_NAMES || c->type > DEVICE_CONTROL_CALL || c->triggers_when > DEVICE_CONTROL_DESTROYED || !(c->call_value == c->call_value)) {
-            memset(t, 0, sizeof(*t));
+            dce_memset(t, 0, sizeof(*t));
             return -1;
         }
     }
@@ -654,7 +655,7 @@ static int vector_intersects_sphere(const float point[3], const float vector[3],
 void devices_box_place(devices_t *d, unsigned box, const float pos[3], const float rotation[9]) {
     if (box >= d->count) return;
     device_box_t *b = &d->boxes[box];
-    memcpy(b->pos, pos, 12); memcpy(b->rotation, rotation, 36);
+    dce_memcpy(b->pos, pos, 12); dce_memcpy(b->rotation, rotation, 36);
     box_bounds(b, NULL);
 }
 int devices_aim_meets_sphere(const float camera[3], const float aim[3], const float centre[3], float radius) {
@@ -703,7 +704,7 @@ int devices_pop_sound(const devices_t *d, device_sound_t *out) {
         out->id = id;
         out->tag = fx_rows[fx_index[id] - 1].tag[kind];
         out->kind = (uint8_t)kind;
-        memcpy(out->pos, d->dev[id].centre, sizeof(out->pos));
+        dce_memcpy(out->pos, d->dev[id].centre, sizeof(out->pos));
         out->min_dist = out->max_dist = 0.0f;
         device_fx_distance(out->tag, &out->min_dist, &out->max_dist);
         return 1;

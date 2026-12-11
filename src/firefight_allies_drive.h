@@ -8,6 +8,7 @@
 #include "gameplay.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "firefight_allies.h"
+#include "dce_mem.h"
 
 #define FFA_SIGHT_WU 30.0f   /* an enemy farther than this does not count for the decisions */
 #define FFA_ARRIVE_WU 0.35f
@@ -166,7 +167,7 @@ static inline void ffa_nogo_walk(const ffa_t *a, ffa_tac_t *t, gameplay_actor_t 
 
 /* One tick. results[0..3] as ffa_step. player_alive: the human can be a reviver (not downed, not dead); player_crouched: the crouch control is held. */
 static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int player_crouched, int results[FFA_BOTS + 1]) {
-    memcpy(a->player_pos, g->player_pos, sizeof(a->player_pos));
+    dce_memcpy(a->player_pos, g->player_pos, sizeof(a->player_pos));
     { const shz_vec2_t aim = shz_vec2_normalize_safe(shz_vec2_init(g->player_aim[0], g->player_aim[1])); a->player_aim[0] = aim.x; a->player_aim[1] = aim.y; }   /* #342 COVER ME */
     a->player_crouched = (uint8_t)(player_crouched && a->player_state == FFA_ALIVE);
     /* the bots' records from their actors */
@@ -181,7 +182,7 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
                 else ffa_bot_died(a, i + 1, at);
                 continue;
             }
-            memcpy(b->pos, act->pos, sizeof(b->pos));
+            dce_memcpy(b->pos, act->pos, sizeof(b->pos));
             b->health = act->max_body > 0.0f ? act->health * 100.0f / act->max_body : 100.0f;
             b->shield = act->max_shield > 0.0f ? act->shield * 100.0f / act->max_shield : 0.0f;
             b->crouched = (act->dcrouch & GP_DCROUCH_DOWN) != 0;
@@ -209,13 +210,13 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
         }
         if (b->boarding) { b->crouched = 0; continue; }   /* walking to a seat: level.c sets its goal after this frame (9c, playtest 2 item 17), no plan of ours may touch it */
         ffa_bot_view_t view;
-        memcpy(view.pos, b->pos, sizeof(view.pos));
+        dce_memcpy(view.pos, b->pos, sizeof(view.pos));
         view.health_fraction = (b->health + b->shield) / 200.0f;
         view.fit = act->max_body + act->max_shield > 0.0f ? (act->health + act->shield) / (act->max_body + act->max_shield) : 1.0f;
         view.enemy_distance = ffa_nearest_enemy_pos(g, b->pos, view.enemy_pos);
         view.enemy_near_body = enemy_near_body;
         view.clock = clock;
-        memcpy(view.enemy_near_bots, enemy_near_bots, sizeof(view.enemy_near_bots));
+        dce_memcpy(view.enemy_near_bots, enemy_near_bots, sizeof(view.enemy_near_bots));
         view.hunt_ok = a->orders[i].stance == FFB_STANCE_PUSH && ffa_hunt_enemy(g, a->player_pos, b->pos, view.hunt_pos);   /* #342: only an ATTACK bot scans */
         ffa_bot_plan_t plan;
         ffa_bot_decide(a, i + 1, &view, reviver, &plan);

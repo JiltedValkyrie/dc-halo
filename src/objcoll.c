@@ -7,6 +7,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "objcoll.h"
 #include "bipmove.h"
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #ifndef SERIAL_VERBOSE
@@ -88,7 +89,7 @@ int objcoll_load_features(const char *path) {
     int ok = buf && fread(buf, 1, (size_t)n, f) == (size_t)n;
     fclose(f);
     uint32_t h[4] = { 0, 0, 0, 0 };
-    if (ok) memcpy(h, buf, sizeof(h));
+    if (ok) dce_memcpy(h, buf, sizeof(h));
     ok = ok && !memcmp(buf, "DCOF", 4) && h[1] == 1 && h[2] == part_count && (size_t)n >= 16 + (size_t)part_count * 8;
     bipmove_bsp_t *bsps = ok ? calloc(part_count, sizeof(*bsps)) : NULL;
     bipmove_cache_t *cache = ok ? bipmove_cache_new(BIPMOVE_OBJECT_SURF_SLOTS, BIPMOVE_OBJECT_LEAF_SLOTS) : NULL;
@@ -96,7 +97,7 @@ int objcoll_load_features(const char *path) {
     uint32_t done = 0;
     for (; ok && done < part_count; done++) {
         uint32_t row[2];
-        memcpy(row, buf + 16 + 8 * done, 8);
+        dce_memcpy(row, buf + 16 + 8 * done, 8);
         ok = row[0] % 4 == 0 && row[0] <= (uint32_t)n && row[1] <= (uint32_t)n - row[0] &&
              bipmove_part_init(&bsps[done], pak + parts[done].offset, parts[done].size, buf + row[0], row[1], cache, done * 5u) == 0;
     }
@@ -135,7 +136,7 @@ int objcoll_load(const char *path) {
     int ok = buf && fread(buf, 1, (size_t)n, f) == (size_t)n;
     fclose(f);
     uint32_t h[4];
-    if (ok) memcpy(h, buf, sizeof(h));
+    if (ok) dce_memcpy(h, buf, sizeof(h));
     /* v2: 36 byte model rows (no alt parts); v3: 40 byte rows with alt_first (the convex hull parts the movers use when objcoll_set_mover_hulls is on) */
     const size_t row = ok && h[1] == 3 ? sizeof(objcoll_model_t) : 36;
     ok = ok && !memcmp(buf, "DCOC", 4) && (h[1] == 2 || h[1] == 3) && h[2] <= ((size_t)n - 16) / row &&
@@ -148,7 +149,7 @@ int objcoll_load(const char *path) {
     if (ok && h[1] == 2) {
         widened = h[2] ? malloc(h[2] * sizeof(objcoll_model_t)) : NULL;
         if (h[2] && !widened) ok = 0;
-        for (uint32_t i = 0; ok && i < h[2]; i++) { memcpy(&widened[i], buf + 16 + 36 * (size_t)i, 36); widened[i].alt_first = OBJCOLL_NO_ALT; }
+        for (uint32_t i = 0; ok && i < h[2]; i++) { dce_memcpy(&widened[i], buf + 16 + 36 * (size_t)i, 36); widened[i].alt_first = OBJCOLL_NO_ALT; }
         m = widened;
     }
     for (uint32_t i = 0; ok && i < h[2]; i++) {   /* parts follow the models; their count is the highest first + count (alt parts included) */
@@ -206,7 +207,7 @@ int objcoll_add(int entry, const float pos[3], const float r[9], float scale, in
     }
     objcoll_instance_t *o = &inst[inst_count];
     const objcoll_model_t *m = &models[entry];
-    memcpy(o->pos, pos, sizeof(o->pos));
+    dce_memcpy(o->pos, pos, sizeof(o->pos));
     for (int k = 0; k < 3; k++)
         for (int j = 0; j < 3; j++) o->rt[k * 3 + j] = r[j * 3 + k];
     o->inv_scale = shz_invf(scale);
@@ -311,7 +312,7 @@ int objcoll_gather(void *user, const float center[3], float radius, int ignore, 
     float lo[3], hi[3];
     for (int k = 0; k < 3; k++) { lo[k] = center[k] - radius; hi[k] = center[k] + radius; }
     if (hi[0] < grid_x || hi[1] < grid_y || lo[0] > grid_end_x || lo[1] > grid_end_y) return 0;
-    if (++stamp == 0) { memset(stamps, 0, inst_count * sizeof(uint32_t)); stamp = 1; }
+    if (++stamp == 0) { dce_memset(stamps, 0, inst_count * sizeof(uint32_t)); stamp = 1; }
     uint32_t x0 = cell_x(lo[0]), x1 = cell_x(hi[0]), y0 = cell_y(lo[1]), y1 = cell_y(hi[1]);
     for (uint32_t y = y0; y <= y1; y++)
         for (uint32_t x = x0; x <= x1; x++) {
@@ -412,7 +413,7 @@ int objcoll_trace(const float a[3], const float b[3], float radius, coll_trace_t
     float lo[3], hi[3];
     for (int k = 0; k < 3; k++) { lo[k] = shz_fminf(a[k], b[k]) - radius; hi[k] = shz_fmaxf(a[k], b[k]) + radius; }
     if (hi[0] < grid_x || hi[1] < grid_y || lo[0] > grid_end_x || lo[1] > grid_end_y) return 0;
-    if (++stamp == 0) { memset(stamps, 0, inst_count * sizeof(uint32_t)); stamp = 1; }
+    if (++stamp == 0) { dce_memset(stamps, 0, inst_count * sizeof(uint32_t)); stamp = 1; }
     float dx = b[0] - a[0], dy = b[1] - a[1];
     uint32_t y0 = cell_y(lo[1]), y1 = cell_y(hi[1]);
     for (uint32_t y = y0; y <= y1; y++) {

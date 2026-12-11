@@ -12,6 +12,7 @@
 #include "outpost_chain.h"        /* STORY: the 27 contracts, their state and the unlock rules */
 #include "campaign.h"
 #include "profile.h"   /* #23 ACHIEVEMENTS / #33 SKULLS pages: the profile (profile_save.h) */
+#include "dce_mem.h"
 prf_state_t profile;   /* the one profile of the session (profile.h); profile_vmu.c loads and writes it, level.c earns into it. Defined here so every build that has the menu has it */
 #include <stdio.h>
 #include <string.h>
@@ -96,7 +97,7 @@ static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LEADERBOARD, VMU_SCREEN_
 #else
 static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA };   /* F-VMU-LOADOUT (11-03) */
 #endif
-void vmu_screens_defaults(int screens[VMU_SLOTS]) { memcpy(screens, vmu_defaults, sizeof(vmu_defaults)); }
+void vmu_screens_defaults(int screens[VMU_SLOTS]) { dce_memcpy(screens, vmu_defaults, sizeof(vmu_defaults)); }
 
 const char *vmu_screen_name(int screen) {
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
@@ -161,7 +162,7 @@ static void controls_defaults(menu_t *m) {
     for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_scheme_defaults(&m->controls.maps[s], s);
     m->controls.rod_on = 0; controls_rod_mode = 0;   /* FISHING ROD (EXP): OFF, the automatic level */
     m->controls.rod_level = 0;
-    memset(m->controls.rod_rest, 0, sizeof(m->controls.rod_rest));
+    dce_memset(m->controls.rod_rest, 0, sizeof(m->controls.rod_rest));
 }
 
 const int video_res_width[VIDEO_RES_COUNT] = { 320, 640, 768 };
@@ -587,7 +588,7 @@ void menu_init(menu_t *m) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if(menu_online_cancel)menu_online_cancel(); /* reset cannot resume an old action */
 #endif
-    memset(m, 0, sizeof(*m));
+    dce_memset(m, 0, sizeof(*m));
     defaults(m);
     controls_defaults(m);
     video_defaults(m);
@@ -599,7 +600,7 @@ void menu_init(menu_t *m) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     m->mp_late = 1; m->mp_map = MAP_MP_DEFAULT; m->mp_bots = 3; m->mp_score = menu_mp_score_default(0); m->mp_skill = 1;   /* MULTIPLAYER: SLAYER, BLOOD GULCH, 3 bots (4 players), 15 kills, NORMAL (MP_SKILL_NORMAL) */
     static const uint8_t join_default[MENU_MP_JOIN_DIGITS] = { 1, 9, 2, 1, 6, 8, 0, 0, 1, 0, 0, 0, 0, 5, 1, 5, 0 };   /* JOIN: 192.168.001.000 : 05150 (NET_PORT_DEFAULT), the home LAN's usual start */
-    memcpy(m->mp_join_digits, join_default, sizeof join_default);
+    dce_memcpy(m->mp_join_digits, join_default, sizeof join_default);
 #endif
 }
 
@@ -935,7 +936,7 @@ void menu_sanitize(menu_t *m) {
     m->video.texture_filter = clamp(m->video.texture_filter, 0, VIDEO_TF_COUNT - 1);   /* TEXTURE FILTER; VIDEO_TF_PLAIN is the gallery's and never reaches a menu */
     if (video_presets_active < VIDEO_PRESETS) m->video.flash_objects = 1;   /* FLASHLIGHT ON OBJECTS: ON for every preset, no row, no setting (2026-11-12: zero frame time measured); the saved bytes keep being written and are ignored */
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
-    if (!menu_dev_image) memset(m->video.flash_tune, 0, sizeof(m->video.flash_tune));   /* F-FLASH-TUNE: a release image draws the release beam */
+    if (!menu_dev_image) dce_memset(m->video.flash_tune, 0, sizeof(m->video.flash_tune));   /* F-FLASH-TUNE: a release image draws the release beam */
     if (!menu_dev_image) { menu_carve_start = MENU_CARVE_START_DEFAULT; menu_carve_end = MENU_CARVE_END_DEFAULT; menu_mip_debug = 0; }   /* #293, #333, #512: likewise */
     if (!menu_dev_image) { menu_enemy_cap = 0; menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT; menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX; }   /* #265, #441: a release image keeps the release rule */
 #if PVR_FX_LIVE
@@ -1156,7 +1157,7 @@ const char *menu_help_line(const char *p, char line[MENU_HELP_COLUMNS + 1]) {
         n++;
     }
     if (n == MENU_HELP_COLUMNS && p[n] && p[n] != '\n' && space > 0) n = space;
-    memcpy(line, p, (size_t)n); line[n] = 0;
+    dce_memcpy(line, p, (size_t)n); line[n] = 0;
     p += n;
     if (*p == '\n') p++;
     else while (*p == ' ') p++;
@@ -1276,7 +1277,7 @@ static void import_open(menu_t *m, int stage, int slot, int pending) {
     m->imp_err = 0;
     if (stage == IMP_GRID) {
         m->imp_n = 0;
-        memset(m->imp_code, 0, sizeof(m->imp_code));
+        dce_memset(m->imp_code, 0, sizeof(m->imp_code));
         m->imp_cell = 0;
     }
     m->imp_row = 0;
@@ -1299,7 +1300,7 @@ static menu_sound_t import_page(menu_t *m, unsigned pressed, unsigned movement) 
             const int had_entry = m->imp_n > 0 || m->imp_err;
             m->imp_n = 0;
             m->imp_err = 0;
-            memset(m->imp_code, 0, sizeof(m->imp_code));
+            dce_memset(m->imp_code, 0, sizeof(m->imp_code));
             return had_entry ? MENU_BACK : MENU_SILENT;
         }
         if (movement & (INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT)) {
@@ -1820,7 +1821,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (m->page == PAGE_OP_PROFILE && m->profile_edit) {   /* TAG: UP / DOWN change the letter, LEFT / RIGHT move to the next, A or B is done (before the general B, which would leave the page) */
         m->profile_pos = clamp(m->profile_pos, 0, OPS_TAG_LEN - 1);
         if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->profile_edit = 0; return MENU_ACCEPT; }
-        if (movement & (INPUT_UP | INPUT_DOWN)) { opp_tag_edit(m->op.tag, OPS_TAG_LEN, (unsigned)m->profile_pos, (movement & INPUT_UP) ? 1 : -1); if (opp_callsign_ok(&m->op)) memcpy(m->profile_tag_ok, m->op.tag, OPS_TAG_LEN + 1); m->op_dirty = 1; return MENU_MOVE; }
+        if (movement & (INPUT_UP | INPUT_DOWN)) { opp_tag_edit(m->op.tag, OPS_TAG_LEN, (unsigned)m->profile_pos, (movement & INPUT_UP) ? 1 : -1); if (opp_callsign_ok(&m->op)) dce_memcpy(m->profile_tag_ok, m->op.tag, OPS_TAG_LEN + 1); m->op_dirty = 1; return MENU_MOVE; }
         if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->profile_pos = (m->profile_pos + ((movement & INPUT_RIGHT) ? 1 : OPS_TAG_LEN - 1)) % OPS_TAG_LEN; return MENU_MOVE; }
         return MENU_SILENT;
     }
@@ -1859,7 +1860,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->mp_start_wait = 0;
             if (m->mp_round_edit) {   /* F-MP-ROOM-RULES: back in the room, nothing changed */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-                memcpy(menu_mp_opt_store, menu_mp_opt_keep, sizeof menu_mp_opt_store);   /* VEHICLES and GAME OPTIONS too */
+                dce_memcpy(menu_mp_opt_store, menu_mp_opt_keep, sizeof menu_mp_opt_store);   /* VEHICLES and GAME OPTIONS too */
 #endif
                 m->mp_type = m->mp_round_keep[0]; m->mp_map = m->mp_round_keep[1]; m->mp_bots = m->mp_round_keep[2]; m->mp_score = m->mp_round_keep[3]; m->mp_late = m->mp_round_keep[4];
                 m->mp_round_edit = 0; m->page = PAGE_MP_HOST;
@@ -1916,8 +1917,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_OP_ROSTER) { m->page = m->rost_back ? (menu_page_t)m->rost_back : PAGE_OUTPOST; m->rost_back = 0; return MENU_BACK; }   /* #399: back to the briefing or the contracts when the prompt sent her here */
         if (m->page == PAGE_OP_ROSTER_NOTE) { m->page = m->note_next ? (menu_page_t)m->note_next : PAGE_OP_CONTRACTS; m->note_next = 0; return MENU_BACK; }   /* B is CONTINUE */
         if (m->page == PAGE_OP_SQUAD_ASK) { m->page = PAGE_OP_BRIEFING; return MENU_BACK; }
-        if (m->page == PAGE_OP_PROFILE && !opp_callsign_ok(&m->op) && m->profile_tag_ok[0]) { memcpy(m->op.tag, m->profile_tag_ok, OPS_TAG_LEN + 1); m->op_dirty = 1; }   /* left with a callsign that is not allowed: the last one that was */
-        if (m->page == PAGE_OP_PROFILE) memset(m->profile_tag_ok, 0, sizeof(m->profile_tag_ok));   /* a fresh visit seeds it again: never a stale tag for another profile */
+        if (m->page == PAGE_OP_PROFILE && !opp_callsign_ok(&m->op) && m->profile_tag_ok[0]) { dce_memcpy(m->op.tag, m->profile_tag_ok, OPS_TAG_LEN + 1); m->op_dirty = 1; }   /* left with a callsign that is not allowed: the last one that was */
+        if (m->page == PAGE_OP_PROFILE) dce_memset(m->profile_tag_ok, 0, sizeof(m->profile_tag_ok));   /* a fresh visit seeds it again: never a stale tag for another profile */
         if (m->page == PAGE_OP_PROFILE && OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the first time out of PROFILE: the OUTPOST opening (main.c) */
         if (m->page == PAGE_OP_PROFILE || m->page == PAGE_OP_INTERESTS) { m->page = m->page == PAGE_OP_PROFILE ? PAGE_OUTPOST : PAGE_OP_PROFILE; return MENU_BACK; }
         if (m->page == PAGE_CAMPAIGN && !m->campaign_active && m->save_present) { m->page = PAGE_CAMPAIGN_START; m->campaign_row = 0; return MENU_BACK; }   /* LEVEL SELECT back to CONTINUE/LEVEL SELECT; no save, or a game paused (PAUSED, not LEVEL SELECT): PAGE_MAIN below, as before */
@@ -2267,7 +2268,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (m->page == PAGE_OP_PROFILE) {   /* your Spartan (docs/archive/outpost/OUTPOST.md O4): UP / DOWN pick a row, LEFT / RIGHT change it, A edits the TAG / opens INTERESTS / finishes, B goes back (above) */
         m->profile_row = clamp(m->profile_row, 0, PROFILE_ROWS - 1);
         if (!menu_profile_row_shown(m, m->profile_row)) m->profile_row = PROFILE_TAG;   /* FRIEND ID does not exist until the profile is made */
-        if (!m->profile_tag_ok[0] && opp_callsign_ok(&m->op)) memcpy(m->profile_tag_ok, m->op.tag, OPS_TAG_LEN + 1);   /* the callsign the page opened with: the one to go back to */
+        if (!m->profile_tag_ok[0] && opp_callsign_ok(&m->op)) dce_memcpy(m->profile_tag_ok, m->op.tag, OPS_TAG_LEN + 1);   /* the callsign the page opened with: the one to go back to */
         m->profile_rnd = m->profile_rnd * 1664525u + 1013904223u + (uint32_t)pressed + ((uint32_t)movement << 8);   /* the RANDOMISE generator: the player's presses are the entropy */
         if (movement & (INPUT_UP|INPUT_DOWN)) {   /* a hidden row (FRIEND ID before the profile is made) is stepped over */
             int next = m->profile_row;
@@ -2293,7 +2294,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->profile_row == PROFILE_RANDOM) {   /* RANDOMISE: every field, the callsign too (a clean one) */
             if (!accept) return MENU_SILENT;
             opp_randomise(&m->op, &m->profile_rnd);
-            if (opp_callsign_ok(&m->op)) memcpy(m->profile_tag_ok, m->op.tag, OPS_TAG_LEN + 1);
+            if (opp_callsign_ok(&m->op)) dce_memcpy(m->profile_tag_ok, m->op.tag, OPS_TAG_LEN + 1);
             m->op_dirty = 1;
             return MENU_MOVE;
         }
@@ -2565,7 +2566,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->mp_host_row) {   /* F-MP-ROOM-RULES: CHANGE GAME: SET UP MATCH, whose START reads DONE */
             m->mp_round_keep[0] = m->mp_type; m->mp_round_keep[1] = m->mp_map; m->mp_round_keep[2] = m->mp_bots; m->mp_round_keep[3] = m->mp_score; m->mp_round_keep[4] = m->mp_late;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-            memcpy(menu_mp_opt_keep, menu_mp_opt_store, sizeof menu_mp_opt_keep);
+            dce_memcpy(menu_mp_opt_keep, menu_mp_opt_store, sizeof menu_mp_opt_keep);
 #endif
             m->mp_round_edit = 1; m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE;
             return MENU_ACCEPT;

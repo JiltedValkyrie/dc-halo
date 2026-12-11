@@ -2,6 +2,7 @@
 #include "env_probe.h"
 
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 static unsigned spread(unsigned v) {   /* bits 0..4 -> even bits 0..8 */
     unsigned r = 0;

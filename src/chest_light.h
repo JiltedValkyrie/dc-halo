@@ -13,6 +13,7 @@
 #include <sh4zam/shz_sh4zam.h>
 
 #include "dynlight.h"
+#include "dce_mem.h"
 
 #define CHEST_LIGHT_RADIUS 1.25f          /* wu: OpenCE's ligh 488 radius */
 #define CHEST_LIGHT_LEVEL 0.5f            /* "not too bright": the tint times this */
@@ -37,7 +38,7 @@ static inline void chest_light_point(const float place[12], const float *skin, c
 
 /* The frame light: omni (fscale 0), dynamic, no specular, held-style (never the main cone of an object). breath 0..1 (out of range is clamped). */
 static inline void chest_light_make(dynlight_frame_light_t *l, const float pos[3], float breath) {
-    memset(l, 0, sizeof(*l));
+    dce_memset(l, 0, sizeof(*l));
     const float k = CHEST_LIGHT_LEVEL * shz_fmaf(CHEST_LIGHT_BREATH_AMP, shz_saturatef(breath), CHEST_LIGHT_BREATH_BASE);
     for (int a = 0; a < 3; a++) {
         l->pos[a] = pos[a];

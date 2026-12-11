@@ -9,6 +9,7 @@
 #include "outpost_callsigns.h"   /* oc_class: the banned, questionable and reserved callsigns (tools/assets/outpost_lists.py) */
 
 #include "outpost_persona.h"   /* 83's texts: the chat lines read them ("from %s", "worked as %s", "lost %s") */
+#include "dce_mem.h"
 /* the 16 interests and the five backstory picks: the texts are outpost_persona.h's, so the PROFILE page and the lines say the same words */
 #define opp_interest_names opx_interest_name
 enum { OPP_HOMETOWN, OPP_JOB, OPP_SERVICE, OPP_WHY, OPP_LOSS, OPP_FIELDS };   /* ops_t.backstory[] index */
@@ -88,7 +89,7 @@ static inline void opp_randomise(ops_t *o, uint32_t *rnd) {
     for (int i = 0; i < OPS_BACKSTORY; i++) o->backstory[i] = (uint8_t)(opp_rand(rnd) % OPS_BACKSTORY_CHOICES);
     o->flags = (uint8_t)((o->flags & ~OPS_F_ROMANCE) | ((opp_rand(rnd) & 1u) ? OPS_F_ROMANCE : 0u));
     char keep[OPS_TAG_LEN + 1];
-    memcpy(keep, o->tag, sizeof(keep));
+    dce_memcpy(keep, o->tag, sizeof(keep));
     for (int draw = 0; draw < 64; draw++) {
         for (int i = 0; i < OPS_TAG_LEN; i++) {
             const uint32_t k = opp_rand(rnd) % 36u;
@@ -97,7 +98,7 @@ static inline void opp_randomise(ops_t *o, uint32_t *rnd) {
         o->tag[OPS_TAG_LEN] = 0;
         if (oc_class(o->tag) == OC_CLEAN) return;
     }
-    memcpy(o->tag, keep, sizeof(keep));
+    dce_memcpy(o->tag, keep, sizeof(keep));
 }
 
 /* the CHARACTER ID a created profile gets (never 0: 0 is "not created"); r is a fresh random draw */

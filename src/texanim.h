@@ -28,6 +28,7 @@
 
 #include "objfunc.h"
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define TEXANIM_RECORD_BYTES 80          /* tools/assets/texanim.py RECORD */
 #define TEXANIM_MODEL_HEADER_BYTES 32    /* tools/assets/texanim.py MODEL_HEADER: the object's function sources before the DCMD records */
@@ -110,7 +111,7 @@ static inline void texanim_apply(const texanim_xf_t *t, float *u, float *v) {
 }
 
 /* Records out of a table (count at off, file size checked by the caller): -> a malloc'd copy is the caller's; this reads one. */
-static inline void texanim_read(const uint8_t *src, texanim_rec_t *out) { memcpy(out, src, sizeof(*out)); }
+static inline void texanim_read(const uint8_t *src, texanim_rec_t *out) { dce_memcpy(out, src, sizeof(*out)); }
 
 /* The object's outgoing function values for one placement this frame: OpenCE object_compute_function_values (objfunc_compute) over the model's
  * object function records, the incoming values from in_kind (rest value, the vehicle's, the mouth). vehicle_out: the vehicle sound state's
@@ -138,7 +139,7 @@ static inline void texanim_object_values_tread(const texanim_model_hdr_t *h, con
         if (tread && h->in_kind[i] == TEXANIM_IN_TREAD_RIGHT) in[i] = tread[1];
     }
     objfunc_state_t st;
-    memset(&st, 0, sizeof(st));
+    dce_memset(&st, 0, sizeof(st));
     objfunc_compute(defs, h->fn_count > OBJFUNC_MAX ? OBJFUNC_MAX : h->fn_count, abs_index, ticks, in, &st);
     for (int i = 0; i < 4; i++) out[i] = st.out[i];
 }

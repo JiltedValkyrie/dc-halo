@@ -4,6 +4,7 @@
  * string engine, write through stdio to the same stream. newlib's vfprintf member is then never linked. No KOS change.
  * Both engines are one source file in newlib (vfprintf.c, STRING_ONLY), so the bytes are the same, floats included.
  * A row over 256 B formats again in a bigger buffer, so nothing is ever cut unless the heap fails on a row over 2 KB. */
+#include "dce_mem.h"
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 #include <stdarg.h>
 #include <stdio.h>

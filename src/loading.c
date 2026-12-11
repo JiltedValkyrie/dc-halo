@@ -4,6 +4,7 @@
 #include <string.h>
 #include <math.h>
 #include "loading.h"
+#include "dce_mem.h"
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 #include "loading_service.h"
 #else
@@ -48,7 +49,7 @@ static void line(uint16_t *pixels, int rows, int x, unsigned y, const char *text
         font_draw_scaled(font,FONT_ARGB4444,pixels,512,512,rows,x,y,colour,shown,pct);   /* clipped to the sheet's own rows */
         return;
     }
-    if(strlen(clipped)>42) memmove(clipped,clipped+strlen(clipped)-42,43);
+    if(strlen(clipped)>42) dce_memmove(clipped,clipped+strlen(clipped)-42,43);
     if((int)y+24>rows) return;
     bfont_draw_str_ex(pixels+y*512+x,512,colour,0,16,false,clipped);
 }
@@ -234,7 +235,7 @@ static void progress_draw(size_t done,size_t total,int known) {
     }
     if(texture) {
         {
-            memset(pixels,0,512*(unsigned)text_rows*2);
+            dce_memset(pixels,0,512*(unsigned)text_rows*2);
             /* G7 (Gouache 2026-11-03): a menu page with nothing on it. The title at the header's size, left margin and line; the stage and asset stay on the serial log
              * (LOADRAM / LOADTIME rows), the screen shows them only for a message nothing follows (loading_show_now: INSERT DISC, a reload, the 768 note), at note size. */
             (void)total;(void)known;

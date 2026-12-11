@@ -2,6 +2,7 @@
  * missing file never touches the settings or the campaign save, and HALOCFG stays at its version. DEPARTURE, not OpenCE: OpenCE has no Firefight. */
 #include "firefight_record.h"
 #include "firefight_vmu.h"
+#include "dce_mem.h"
 
 #ifdef _arch_dreamcast
 #include <kos.h>
@@ -12,7 +13,7 @@
 static maple_device_t *card(void) { return maple_enum_type(0, MAPLE_FUNC_MEMCARD); }
 
 int firefight_vmu_load(ffr_table_t *t) {
-    memset(t, 0, sizeof(*t));
+    dce_memset(t, 0, sizeof(*t));
     maple_device_t *dev = card();
     void *buf = NULL;
     int size = 0;
@@ -35,7 +36,7 @@ int firefight_vmu_save(const ffr_table_t *t) {
     uint8_t blob[FFR_FILE_MAX];
     const unsigned n = ffr_pack(t, blob);
     vmu_pkg_t pkg;
-    memset(&pkg, 0, sizeof(pkg));
+    dce_memset(&pkg, 0, sizeof(pkg));
     strcpy(pkg.desc_short, "Halo OUTPOST");
     strcpy(pkg.desc_long, "OUTPOST FIREFIGHT high scores");
     strcpy(pkg.app_id, "HaloDCE");
@@ -49,6 +50,6 @@ int firefight_vmu_save(const ffr_table_t *t) {
     return result;
 }
 #else
-int firefight_vmu_load(ffr_table_t *t) { memset(t, 0, sizeof(*t)); return -1; }
+int firefight_vmu_load(ffr_table_t *t) { dce_memset(t, 0, sizeof(*t)); return -1; }
 int firefight_vmu_save(const ffr_table_t *t) { (void)t; return -1; }
 #endif

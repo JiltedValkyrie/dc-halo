@@ -21,6 +21,7 @@
 #include "firefight_chat.h"
 #include "outpost_affinity.h"
 #include "outpost_codex.h"
+#include "dce_mem.h"
 
 /* O2: a roster word in lower case for a chat line: A-Z, and the capitals of the language's code page (Latin-1 0xC0-0xDE but the sign 0xD7; CP1251 0xC0-0xDF
  * and 0xA8). English names are A-Z: as before. */
@@ -104,7 +105,7 @@ static inline unsigned oct_u24(const uint8_t *p) { return (unsigned)p[0] | (unsi
 /* -> 1 when the image is well formed: the magic, the sizes, the records sorted by (owner, topic), every text offset inside the pool */
 static inline int oct_img_open(oct_img_t *im, const void *data, size_t n) {
     const uint8_t *d = (const uint8_t *)data;
-    memset(im, 0, sizeof(*im));
+    dce_memset(im, 0, sizeof(*im));
     if (!d || n < 12 || memcmp(d, "OLN1", 4) || d[n - 1]) return 0;   /* the pool ends in a NUL (the bake NUL ends every text): a file cut mid-string cannot make a text run past the buffer, as ost_open */
     const unsigned count = (unsigned)d[4] | (unsigned)d[5] << 8;
     const size_t pool = (size_t)d[8] | (size_t)d[9] << 8 | (size_t)d[10] << 16 | (size_t)d[11] << 24;
@@ -440,7 +441,7 @@ static const int8_t oct_fallback_sit[OCT_TOPICS] = {
 typedef struct { int topic, other, interest, arena; } oct_ask_t;   /* what was asked, with its slots (-1 none) */
 
 static inline void oct_query_for(const oct_mem_t *m, int bot, const oct_ask_t *a, oct_query_t *q) {
-    memset(q, 0, sizeof(*q));
+    dce_memset(q, 0, sizeof(*q));
     q->bot = bot; q->voice = -1; q->topic = a->topic; q->other = a->other; q->rel = a->other >= 0 ? oct_relation(bot, a->other) : -1;
     q->tier = oaf_tier(bot >= 0 && bot < OAF_BOTS ? m->affinity[bot] : 0u);
     q->player_female = m->gender == OAF_GENDER_FEMALE;
@@ -475,7 +476,7 @@ static inline const char *oct_reply(const oct_img_t *im, oct_state_t *st, oct_me
 /* A situation line for a mission (the roster bot `bot`, or a walk-in: bot -1 with its voice): NULL when the image has none (the caller falls back to ffb_say). m may be NULL. */
 static inline const char *oct_event_line(const oct_img_t *im, oct_state_t *st, const oct_mem_t *m, int bot, int voice, int situation, char *out, size_t cap) {
     oct_query_t q;
-    memset(&q, 0, sizeof(q));
+    dce_memset(&q, 0, sizeof(q));
     q.bot = bot; q.voice = voice; q.topic = situation; q.rel = -1; q.other = -1;
     if (m) { q.tier = oaf_tier(bot >= 0 && bot < OAF_BOTS ? m->affinity[bot] : 0u); q.player_female = m->gender == OAF_GENDER_FEMALE; q.facts = oct_facts(m, bot); }
     const char *line = oct_pick(im, st, &q);
@@ -490,7 +491,7 @@ static inline const char *oct_event_line(const oct_img_t *im, oct_state_t *st, c
 static inline const char *oct_event_line_import(const oct_img_t *im, oct_state_t *st, const oct_mem_t *m, int voice, unsigned affinity, int situation, char *out, size_t cap) {
     if (voice < 0 || voice >= OPX_VOICES) return NULL;
     oct_query_t q;
-    memset(&q, 0, sizeof(q));
+    dce_memset(&q, 0, sizeof(q));
     q.bot = -1; q.voice = voice; q.topic = situation; q.rel = -1; q.other = -1;
     q.tier = oaf_tier(affinity > OAF_WALKIN_MAX ? OAF_WALKIN_MAX : affinity);
     q.flirt_ok = 0;

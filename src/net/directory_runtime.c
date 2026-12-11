@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "../dce_mem.h"
 #ifdef __DREAMCAST__
 #include <malloc.h>
 #include <arch/arch.h>
@@ -64,7 +65,7 @@ uintptr_t directory_platform_device(void) {
     return (uintptr_t)maple_enum_type(0,MAPLE_FUNC_MEMCARD);
 }
 void directory_platform_check(int hosting,directory_setup_result_t *out) {
-    memset(out,0,sizeof *out);out->state=DSET_NO_CARD;
+    dce_memset(out,0,sizeof *out);out->state=DSET_NO_CARD;
     maple_device_t *device=(maple_device_t *)directory_platform_device();
     if(!device)return;
     out->device=(uintptr_t)device;out->port=(uint8_t)device->port;out->unit=(uint8_t)device->unit;
@@ -105,7 +106,7 @@ void directory_platform_check(int hosting,directory_setup_result_t *out) {
             }
         } else if(memcmp(package.data,"DCESIGN1",8)||mbedtls_sha256(package.data,72,digest,0)||memcmp(digest,package.data+72,32))out->state=DSET_CORRUPT;
         else {
-            memcpy(seed_bytes,package.data+8,32);crypto_ed25519_key_pair(secret,public_key,seed_bytes);
+            dce_memcpy(seed_bytes,package.data+8,32);crypto_ed25519_key_pair(secret,public_key,seed_bytes);
             if(memcmp(public_key,package.data+40,32))out->state=DSET_CORRUPT;
         }
         if(data){if(length>0)mbedtls_platform_zeroize(data,(size_t)length);free(data);}
@@ -126,7 +127,7 @@ static int seed_read(void *context,uint8_t out[DIRECTORY_SEED_BYTES]) {
     if(vmufs_read(device,SEED_FILE,&data,&length)<0)return 0;
     vmu_pkg_t package;
     if(length>=128&&vmu_pkg_parse(data,(size_t)length,&package)==0&&package.data_len==DIRECTORY_SEED_BYTES) {
-        memcpy(out,package.data,DIRECTORY_SEED_BYTES);result=1;
+        dce_memcpy(out,package.data,DIRECTORY_SEED_BYTES);result=1;
     }
     if(data){if(length>0)mbedtls_platform_zeroize(data,(size_t)length);free(data);}return result;
 }
@@ -144,7 +145,7 @@ static int seed_write(void *context,const uint8_t in[DIRECTORY_SEED_BYTES]) {
  * repeats a state, which this hardware cannot detect (directory_seed.c header). */
 int directory_platform_seed(uint8_t out[64],uint32_t *utc) {
     if(!out||!utc)return DB_ERR_ENTROPY;
-    memset(out,0,64);*utc=0;
+    dce_memset(out,0,64);*utc=0;
     time_t now=time(NULL);
     if(now<0||(uint64_t)now>UINT32_MAX)return DB_ERR_CLOCK;
     maple_device_t *device=maple_enum_type(0,MAPLE_FUNC_MEMCARD);
@@ -171,7 +172,7 @@ uint32_t directory_platform_heap_free(void) {
 }
 int directory_platform_identity(uint8_t secret[64],uint8_t public_key[32]) {
     if(!secret||!public_key)return DB_ERR_IDENTITY;
-    memset(secret,0,64);memset(public_key,0,32);
+    dce_memset(secret,0,64);dce_memset(public_key,0,32);
     maple_device_t *device=maple_enum_type(0,MAPLE_FUNC_MEMCARD);
     if(!device||mutex_lock_timed(&seed_lock,3000))return DB_ERR_IDENTITY;
     void *data=NULL;int length=0,error=DB_ERR_IDENTITY;
@@ -179,13 +180,13 @@ int directory_platform_identity(uint8_t secret[64],uint8_t public_key[32]) {
     if(vmufs_read(device,"HALONETK",&data,&length)<0)goto done;
     if(length<128||vmu_pkg_parse(data,(size_t)length,&package)||package.data_len!=104||memcmp(package.data,"DCESIGN1",8))goto done;
     if(mbedtls_sha256(package.data,72,digest,0)||memcmp(digest,package.data+72,32))goto done;
-    memcpy(seed_bytes,package.data+8,32);crypto_ed25519_key_pair(secret,public_key,seed_bytes);
+    dce_memcpy(seed_bytes,package.data+8,32);crypto_ed25519_key_pair(secret,public_key,seed_bytes);
     if(memcmp(public_key,package.data+40,32))goto done;
     error=DB_ERR_NONE;
 done:
     if(data){if(length>0)mbedtls_platform_zeroize(data,(size_t)length);free(data);}
     mbedtls_platform_zeroize(seed_bytes,sizeof seed_bytes);mbedtls_platform_zeroize(digest,sizeof digest);
-    if(error){mbedtls_platform_zeroize(secret,64);memset(public_key,0,32);}
+    if(error){mbedtls_platform_zeroize(secret,64);dce_memset(public_key,0,32);}
     mutex_unlock(&seed_lock);return error;
 }
 static int cancelled(void *context) { return ((directory_job_t *)context)->cancel; }
@@ -207,7 +208,7 @@ int directory_runtime_endpoint(directory_endpoint_t *e,unsigned protocol) {
     unsigned host=header[10]|(unsigned)header[11]<<8,ca=header[12]|(unsigned)header[13]<<8;
     e->network_version=header[8]|(uint16_t)header[9]<<8;
     if(!host||host>=sizeof e->hostname||!ca||ca>sizeof e->certificate)goto done;
-    memcpy(e->master_key,header+14,32);
+    dce_memcpy(e->master_key,header+14,32);
     if(fread(e->hostname,1,host,f)!=host||fread(e->certificate,1,ca,f)!=ca||fgetc(f)!=EOF)goto done;
     e->hostname[host]=0;e->certificate_size=ca;good=1;
 done:fclose(f);return good;
@@ -217,7 +218,7 @@ static int fetch_dce(directory_job_t *j,const directory_fetch_ops_t *ops) {
     directory_http_reply_t reply;int error=directory_https(&j->request,&j->endpoint,ops,&http,&reply);
     if(error)return error;
     directory_headers_t h={{reply.signature,strlen(reply.signature)},{reply.key,strlen(reply.key)}};
-    directory_trust_t trust={0};memcpy(trust.key,j->endpoint.master_key,32);
+    directory_trust_t trust={0};dce_memcpy(trust.key,j->endpoint.master_key,32);
     trust.now=reply.utc;trust.time_trusted=1;trust.network_version=NET_DIRECTORY_VERSION;
     directory_crypto_t crypto;directory_crypto_native(&crypto);
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
@@ -306,8 +307,9 @@ void directory_runtime_poll(void) {
             else {
                 if(job->protocol==DB_PROTOCOL_DCE)for(unsigned i=0;i<job->dce.count;i++) {
                     const directory_dce_entry_t *e=&job->dce.entries[i];
-                    directory_browser_row_t *row=&view.rows[view.count++];memset(row,0,sizeof *row);
-                    memcpy(row->id,e->id,sizeof row->id);clean_text(row->name,sizeof row->name,e->name);
+                    directory_browser_row_t *row=&view.rows[view.count++];
+                    dce_memset(row,0,sizeof *row);
+                    dce_memcpy(row->id,e->id,sizeof row->id);clean_text(row->name,sizeof row->name,e->name);
                     const map_mp_t *map=map_mp(MAP_MP_FIRST+e->map);
                     clean_text(row->map,sizeof row->map,map?map->info.title:"UNAVAILABLE");
                     clean_text(row->mode,sizeof row->mode,net_game_name(e->mode));
@@ -317,8 +319,9 @@ void directory_runtime_poll(void) {
                 else for(unsigned i=0;i<job->request.result.count;i++) {
                     const directory_entry_t *entry=&job->request.result.entries[i];
                     const directory_listing_t *l=&entry->listing;
-                    directory_browser_row_t *row=&view.rows[view.count++];memset(row,0,sizeof *row);
-                    memcpy(row->id,entry->id,sizeof row->id);
+                    directory_browser_row_t *row=&view.rows[view.count++];
+                    dce_memset(row,0,sizeof *row);
+                    dce_memcpy(row->id,entry->id,sizeof row->id);
                     clean_text(row->name,sizeof row->name,l->name);
                     clean_text(row->map,sizeof row->map,l->map);
                     clean_text(row->mode,sizeof row->mode,l->gametype);

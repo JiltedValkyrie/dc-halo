@@ -16,6 +16,7 @@
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+#include "../dce_mem.h"
 #if defined(_arch_dreamcast)
 #include <kos/thread.h>
 #endif
@@ -37,7 +38,7 @@ static uint8_t have_last_good;
 static int keep_address(const struct addrinfo *a, struct sockaddr_in *to) {
     if (!a || a->ai_family != AF_INET || a->ai_addrlen < sizeof *to) return 0;
     struct sockaddr_in found;
-    memcpy(&found, a->ai_addr, sizeof found);   /* the resolver's buffer: copied, not cast (alignment) */
+    dce_memcpy(&found, a->ai_addr, sizeof found);   /* the resolver's buffer: copied, not cast (alignment) */
     last_good = found.sin_addr; have_last_good = 1;
     if (to) to->sin_addr = last_good;
     return 1;
@@ -73,7 +74,7 @@ static int counted_sink(void *user, const void *data, size_t size) {
 
 int crossplay_http_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *stats) {
     if (!f || !stats || !f->cancelled || !f->milliseconds || !f->sink || !f->host || !f->path) return DB_ERR_CONFIG;
-    memset(stats, 0, sizeof *stats);
+    dce_memset(stats, 0, sizeof *stats);
     plain_t s = { f, f->milliseconds(f->context), 0 };
     crossplay_http_t http;
     uint8_t input[1024];
@@ -92,7 +93,7 @@ int crossplay_http_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *stat
         r = have_last_good ? getaddrinfo(f->host, port, &hints, &addresses) : net_dns_lookup(getaddrinfo, f->host, port, &hints, &addresses, dns_go, &s, dns_nap, NULL);
         stats->ms_dns = f->milliseconds(f->context) - t;
         if (!active(&s)) goto done;
-        memset(&to, 0, sizeof to);
+        dce_memset(&to, 0, sizeof to);
         to.sin_family = AF_INET;
         to.sin_port = htons((uint16_t)(f->port ? f->port : WARTHOG_LIST_PORT));
         if (!r && keep_address(addresses, &to)) {}

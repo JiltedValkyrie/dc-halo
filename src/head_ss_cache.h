@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #ifndef HEAD_SS_PACKS
 #define HEAD_SS_PACKS 32          /* slots (528 B each at SH4DOW_COLUMN_MAX 16); a drawn character needs 33 keys on average (tests/head_ss_cache_test.c) */
@@ -32,9 +33,9 @@ typedef struct {
 } head_ss_cache_t;
 
 static inline void head_ss_cache_reset(head_ss_cache_t *c) {
-    memset(c->owner, 0xFF, sizeof c->owner);
-    memset(c->node_slot, 0xFF, sizeof c->node_slot);
-    memset(c->pair_key, 0xFF, sizeof c->pair_key);
+    dce_memset(c->owner, 0xFF, sizeof c->owner);
+    dce_memset(c->node_slot, 0xFF, sizeof c->node_slot);
+    dce_memset(c->pair_key, 0xFF, sizeof c->pair_key);
     c->next = 0;
 }
 static inline unsigned head_ss_pair_hash(unsigned n0, unsigned n1) { return (n0 * 7u + n1) & (HEAD_SS_PAIR_HASH - 1u); }
@@ -78,7 +79,7 @@ static inline unsigned head_ss_cache_take(head_ss_cache_t *c, unsigned n, unsign
 /* A vertex record (24 bytes: node 0 at +20, node 1 at +21, node 0's weight at +22) is a two-bone blend. */
 static inline int head_ss_blended(const uint8_t *vb, unsigned nodes) {
     uint16_t w;
-    memcpy(&w, vb + 22, 2);
+    dce_memcpy(&w, vb + 22, 2);
     return vb[21] != vb[20] && vb[21] < nodes && w < HEAD_SS_BLEND_W;
 }
 /* The end of the run of node n0's single-bone vertices starting at i (src[i] is one): at most HEAD_SS_RUN, stops at another node or a blend. */

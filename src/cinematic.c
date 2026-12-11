@@ -6,6 +6,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "atan2_refined.h"
 #include "finite_f32.h"   /* OP_OFFSET: NaN / infinity refused by their bits (-ffast-math folds isfinite) */
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
@@ -105,7 +106,7 @@ static screen_fx_t play_fx;
  * (v[0..3] light lo hi, desaturation lo hi, v[5] seconds), 3 tint (v[0..2]), 4 video (aux overbright, v[0] noise). `tick`: the clock of the state (scene or game ticks). */
 static void screen_fx_apply(screen_fx_t *s, uint32_t op, uint32_t aux, const float *v, float tick) {
     switch (op) {
-    case 0: if (aux || !s->ever) { memset(s->tint, 0, sizeof(s->tint)); s->video = 0; } s->ever = s->control = 1; break;   /* clear zeroes the parameters (the video too), not the ramp */
+    case 0: if (aux || !s->ever) { dce_memset(s->tint, 0, sizeof(s->tint)); s->video = 0; } s->ever = s->control = 1; break;   /* clear zeroes the parameters (the video too), not the ramp */
     case 1: s->control = 0; break;   /* the state is kept, only no longer applied */
     case 2:
         s->light[0] = v[0]; s->light[1] = v[1]; s->desat[0] = v[2]; s->desat[1] = v[3];
@@ -113,10 +114,10 @@ static void screen_fx_apply(screen_fx_t *s, uint32_t op, uint32_t aux, const flo
         s->video = 0;   /* set_filter forces the video off (:259-266) */
         break;
     case 4:   /* set_video memsets every parameter, zeroes the convolution and the filter (:424-436), video_on, overbright, noise */
-        memset(s->tint, 0, sizeof(s->tint)); s->light[0] = s->light[1] = s->desat[0] = s->desat[1] = 0;
+        dce_memset(s->tint, 0, sizeof(s->tint)); s->light[0] = s->light[1] = s->desat[0] = s->desat[1] = 0;
         s->video = 1; s->over = (int)aux; s->noise = v[0];
         break;
-    default: memcpy(s->tint, v, sizeof(s->tint)); break;
+    default: dce_memcpy(s->tint, v, sizeof(s->tint)); break;
     }
 }
 
@@ -140,7 +141,7 @@ static const char *titles[] = {"THE PILLAR OF AUTUMN", "CAPTAIN KEYES", "ESCAPE 
 /* Bit check remains valid under -ffast-math. */
 static int finite_value(float value) {
     uint32_t bits;
-    memcpy(&bits, &value, 4);
+    dce_memcpy(&bits, &value, 4);
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
 
@@ -154,8 +155,8 @@ void cinematic_stop(void) {
     }
     playing = failed = 0;
     pending_read = pending_write = 0;
-    memset(actors, 0, sizeof(actors));
-    memset(&frame, 0, sizeof(frame));
+    dce_memset(actors, 0, sizeof(actors));
+    dce_memset(&frame, 0, sizeof(frame));
     cd_ms = cd_on = 0; cd_since = 0;
     frame.actors = actors;
     frame.fov = 1.22173048f;
@@ -164,8 +165,8 @@ void cinematic_stop(void) {
     frame.fp_object = UINT32_MAX;
     fp_vpath = -1;
     focus_pending = eye_noted = 0;
-    memset(&sfx, 0, sizeof(sfx));
-    memset(&fade, 0, sizeof(fade));
+    dce_memset(&sfx, 0, sizeof(sfx));
+    dce_memset(&fade, 0, sizeof(fade));
     fade.ticks = -1;   /* player_effect_initialize_for_new_map: screen_fade.ticks = NONE */
 }
 
@@ -173,13 +174,13 @@ void cinematic_unload(void) {
     cinematic_stop();
     cinematic_play_screen_fx_reset();   /* rasterizer_screen_effects_initialize_for_new_map */
     for (uint32_t i = 0; i < path_count; ++i) free(paths[i].data);
-    memset(paths, 0, sizeof(paths)); path_count = 0;
+    dce_memset(paths, 0, sizeof(paths)); path_count = 0;
     for (uint32_t i = 0; i < ztrack_count; ++i) free(ztracks[i]);
-    memset(ztracks, 0, sizeof(ztracks)); ztrack_count = 0;
+    dce_memset(ztracks, 0, sizeof(ztracks)); ztrack_count = 0;
     for (uint32_t i = 0; i < vpath_count; ++i) { free(vpaths[i].pos); free(vpaths[i].q); }
-    memset(vpaths, 0, sizeof(vpaths)); vpath_count = 0;
+    dce_memset(vpaths, 0, sizeof(vpaths)); vpath_count = 0;
     free(events); events = NULL; event_count = 0;
-    memset(scenes, 0, sizeof(scenes));
+    dce_memset(scenes, 0, sizeof(scenes));
     scene_count = 0;
 }
 
@@ -530,7 +531,7 @@ static int load_paths(const char *scene_file) {
     if (back > slash) slash = back;
     size_t directory = slash ? (size_t)(slash - scene_file) + 1 : 0;
     if (directory + sizeof("cinematic_paths.bin") > sizeof(name)) return -1;
-    memcpy(name, scene_file, directory);
+    dce_memcpy(name, scene_file, directory);
     strcpy(name + directory, "cinematic_paths.bin");
     FILE *file = fopen(name, "rb");
     if (!file) return 0;
@@ -573,7 +574,7 @@ static int load_vpaths(const char *scene_file) {
     if (back > slash) slash = back;
     size_t directory = slash ? (size_t)(slash - scene_file) + 1 : 0;
     if (directory + sizeof("cinematic_vpaths.bin") > sizeof(name)) return -1;
-    memcpy(name, scene_file, directory);
+    dce_memcpy(name, scene_file, directory);
     strcpy(name + directory, "cinematic_vpaths.bin");
     FILE *file = fopen(name, "rb");
     if (!file) return 0;
@@ -593,8 +594,8 @@ static int load_vpaths(const char *scene_file) {
         uint16_t version, stride;
         uint32_t ticks, keys, flags;
         float start[3];
-        memcpy(&version, blob + 4, 2); memcpy(&stride, blob + 6, 2);
-        memcpy(&ticks, blob + 8, 4); memcpy(&keys, blob + 12, 4); memcpy(&flags, blob + 16, 4); memcpy(start, blob + 20, 12);
+        dce_memcpy(&version, blob + 4, 2); dce_memcpy(&stride, blob + 6, 2);
+        dce_memcpy(&ticks, blob + 8, 4); dce_memcpy(&keys, blob + 12, 4); dce_memcpy(&flags, blob + 16, 4); dce_memcpy(start, blob + 20, 12);
         if (memcmp(blob, "DCVP", 4) || version != 1 || stride < 1 || stride > 64 || ticks < 2 || ticks > CINE_VPATH_TICKS ||
             keys != (ticks - 1 + stride - 1) / stride + 1 || size != 32 + 14 * keys || (flags & ~3u)) goto done;
         for (int k = 0; k < 3; ++k) if (!finite_value(start[k]) || start[k] < -100000 || start[k] > 100000) goto done;
@@ -607,7 +608,7 @@ static int load_vpaths(const char *scene_file) {
         float at[3] = { start[0], start[1], start[2] };
         for (uint32_t k = 0; k < keys; ++k) {
             int16_t row[7];
-            memcpy(row, blob + 32 + 14 * k, 14);
+            dce_memcpy(row, blob + 32 + 14 * k, 14);
             for (int c = 0; c < 3; ++c) { at[c] += (float)row[c] * (1.0f / 128.0f); p->pos[k][c] = at[c]; }
             float len2 = 0;
             for (int c = 0; c < 4; ++c) { p->q[k][c] = row[3 + c]; len2 += (float)row[3 + c] * (float)row[3 + c]; }
@@ -709,13 +710,13 @@ static void sample_camera(float tick) {
         }
         result[i] = camera_from[i] + delta * t;
     }
-    memcpy(frame.eye, result, 12);
+    dce_memcpy(frame.eye, result, 12);
     frame.yaw = result[3]; frame.pitch = result[4]; frame.roll = result[5]; frame.fov = result[6];
     frame.focus_t = t;   /* a relative camera: level.c places the eye at from + (centre + point - from) * t */
-    memcpy(frame.focus_from, camera_from, 12); memcpy(frame.focus_point, camera_to, 12);
+    dce_memcpy(frame.focus_from, camera_from, 12); dce_memcpy(frame.focus_point, camera_to, 12);
 }
 
-void cinematic_note_eye(const float eye[3]) { memcpy(eye_drawn, eye, 12); eye_noted = 1; }
+void cinematic_note_eye(const float eye[3]) { dce_memcpy(eye_drawn, eye, 12); eye_noted = 1; }
 
 static cinematic_actor_t *find_actor(uint32_t object_index) {
     for (uint32_t i = 0; i < frame.actor_count; ++i)
@@ -728,7 +729,7 @@ static cinematic_actor_t *find_actor(uint32_t object_index) {
 void cinematic_actor_pose(uint32_t object, const float position[3], float yaw, float pitch, float roll) {
     cinematic_actor_t *a=find_actor(object);
     if(a && a->parent_object != UINT32_MAX) {
-        memcpy(a->position,position,12);a->yaw=yaw;a->pitch=pitch;a->roll=roll;
+        dce_memcpy(a->position,position,12);a->yaw=yaw;a->pitch=pitch;a->roll=roll;
         if(a->detach_pending) { a->parent_object=UINT32_MAX; a->detach_pending=0; }
     }
 }
@@ -758,22 +759,22 @@ static int apply(const event_t *e) {
     switch (e->op) {
     case OP_BSP: frame.bsp = e->arg; break;
     case OP_FOCUS:
-        focus_pending = 1; focus_pending_object = e->arg; memcpy(focus_pending_offset, e->value, 12);
+        focus_pending = 1; focus_pending_object = e->arg; dce_memcpy(focus_pending_offset, e->value, 12);
         break;
     case OP_CAMERA:
         sample_camera((float)e->tick);
-        memcpy(camera_from, frame.focus_object != UINT32_MAX && eye_noted ? eye_drawn : frame.eye, 12);   /* a relative shot's eye is level.c's */
+        dce_memcpy(camera_from, frame.focus_object != UINT32_MAX && eye_noted ? eye_drawn : frame.eye, 12);   /* a relative shot's eye is level.c's */
         frame.focus_object = focus_pending ? focus_pending_object : UINT32_MAX;
-        memcpy(frame.focus_offset, focus_pending_offset, 12);
+        dce_memcpy(frame.focus_offset, focus_pending_offset, 12);
         focus_pending = 0;
         frame.camera_serial++;
-        if (e->value[7] <= 0.0f && frame.focus_object == UINT32_MAX) { frame.camera_cut_serial = frame.camera_serial; memcpy(frame.camera_cut, e->value, sizeof(frame.camera_cut)); }
+        if (e->value[7] <= 0.0f && frame.focus_object == UINT32_MAX) { frame.camera_cut_serial = frame.camera_serial; dce_memcpy(frame.camera_cut, e->value, sizeof(frame.camera_cut)); }
         else if (frame.focus_object != UINT32_MAX) frame.camera_cut_serial = 0;   /* a focus-object camera supersedes a same-tick cut (review fix) */
         frame.fp_object = UINT32_MAX;   /* scripted_camera_set: the camera point mode */
-        memcpy(frame.camera_target, e->value, sizeof(frame.camera_target));
+        dce_memcpy(frame.camera_target, e->value, sizeof(frame.camera_target));
         frame.camera_seconds = e->value[7] * (1.0f / 30.0f);
         camera_from[3] = frame.yaw; camera_from[4] = frame.pitch; camera_from[5] = frame.roll; camera_from[6] = frame.fov;
-        memcpy(camera_to, e->value, sizeof(camera_to));
+        dce_memcpy(camera_to, e->value, sizeof(camera_to));
         camera_start = (float)e->tick; camera_end = camera_start + e->value[7];
         camera_inverse = e->value[7] > 0 ? 1.0f / e->value[7] : 0; /* once per camera key */
         frame.bsp = e->aux;
@@ -785,7 +786,7 @@ static int apply(const event_t *e) {
             actor = &actors[frame.actor_count++];
         }
         actor->object_index = e->arg; actor->model_tag = e->aux;
-        memcpy(actor->position, e->value, 12);
+        dce_memcpy(actor->position, e->value, 12);
         actor->yaw = e->value[3]; actor->pitch = e->value[4]; actor->roll = e->value[5];
         actor->scale = e->value[6]; actor->kind = (uint32_t)e->value[7] & 15u;
         actor->non_speaking = ((uint32_t)e->value[7] & 16u) != 0;
@@ -807,9 +808,9 @@ static int apply(const event_t *e) {
     case OP_VELOCITY:
         actor = find_actor(e->arg);
         if (actor) {
-            memcpy(actor->velocity, e->value, 12);
+            dce_memcpy(actor->velocity, e->value, 12);
             for (int k = 0; k < 3; k++) actor->detonate[k] = e->value[3 + k] >= 0.0f && e->value[3 + k] < 65536.0f ? (uint32_t)e->value[3 + k] : 0;
-            memcpy(actor->velocity_origin, actor->position, 12);
+            dce_memcpy(actor->velocity_origin, actor->position, 12);
             actor->velocity_start = (float)e->tick;
         }
         break;
@@ -839,7 +840,7 @@ static int apply(const event_t *e) {
         break;
     case OP_TITLE:
         frame.title_string = (int32_t)e->arg; frame.title_value = e->aux; frame.title_serial++;
-        memcpy(frame.title_layout, e->value, sizeof(frame.title_layout));
+        dce_memcpy(frame.title_layout, e->value, sizeof(frame.title_layout));
         break;
     case OP_HERO:
         actor = find_actor(e->arg);
@@ -855,7 +856,7 @@ static int apply(const event_t *e) {
         break;
     case OP_OFFSET:
         actor = find_actor(e->arg);
-        if (actor) memcpy(actor->offset, e->value, 16);
+        if (actor) dce_memcpy(actor->offset, e->value, 16);
         break;
     case OP_DESTROY:
         actor = find_actor(e->arg);
@@ -870,7 +871,7 @@ static int apply(const event_t *e) {
     case OP_MOVE:
         actor = find_actor(e->arg);
         if (actor) {
-            memcpy(actor->position, e->value, 12);
+            dce_memcpy(actor->position, e->value, 12);
             actor->yaw = e->value[3]; actor->pitch = e->value[4]; actor->roll = e->value[5];
             actor->vpath = -1;   /* object_teleport (hs_object_orient): the vehicle starts again from the flag; a VPATH of the same tick, if any, follows */
             if (actor->detach_pending) detach_now(actor);   /* detached, then teleported in the same tick: the flag wins */
@@ -908,7 +909,7 @@ static int apply(const event_t *e) {
         actor = find_actor(e->arg);
         if (actor && e->aux < path_count) {
             actor->path = (int16_t)e->aux; actor->path_start = (float)e->tick; actor->path_turn = 0;   /* #144: a new path faces as recorded */
-            memcpy(actor->path_origin, actor->position, 12);   /* where the unit stands now: a path may follow another */
+            dce_memcpy(actor->path_origin, actor->position, 12);   /* where the unit stands now: a path may follow another */
             const int z = e->value[4] >= 1.0f && e->value[4] <= (float)ztrack_count ? (int)e->value[4] - 1 : -1;   /* #288: its floor track, baked for this origin */
             actor->path_z = (int16_t)(z >= 0 && ztrack_len[z] == paths[e->aux].samples ? z : -1);
         }
@@ -917,7 +918,7 @@ static int apply(const event_t *e) {
         actor = find_actor(e->arg);
         if (actor && find_actor(e->aux) && (actor->parent_object == UINT32_MAX || actor->detach_pending) && e->arg != e->aux) {
             actor->parent_object = e->aux; actor->detach_pending = 0;   /* attached again before the detach was drawn: the new parent */
-            memcpy(actor->attachment,e->value,sizeof(actor->attachment));
+            dce_memcpy(actor->attachment,e->value,sizeof(actor->attachment));
         }
         break;
     case OP_DETACH:
@@ -984,7 +985,7 @@ static int apply(const event_t *e) {
     case OP_FIRST_PERSON:   /* camera_set_first_person (camera_scripting.c:225): the camera follows the unit until the next camera_set */
         frame.fp_object = e->arg;
         frame.fp_height = e->value[0];
-        memcpy(frame.fp_marker, e->value + 1, 12);
+        dce_memcpy(frame.fp_marker, e->value + 1, 12);
         frame.fp_node = (int32_t)e->value[4];
         frame.fp_seated = e->value[5] != 0.0f;
         fp_vpath = e->aux != UINT32_MAX && e->aux < vpath_count ? (int)e->aux : -1;
@@ -1015,11 +1016,11 @@ static int apply(const event_t *e) {
         if (pending_write - pending_read >= 64) pending_read++;
         pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_FIRE_SOUND, e->arg, e->aux, (int)e->value[0], { e->value[1], 0, 0 }, 0, 0, { 0, 0, 0, 0 }};
         break;
-    case OP_MODEL_TINT: memcpy(frame.model_tint, e->value, sizeof(frame.model_tint)); break;   /* rasterizer_model_ambient_reflection_tint: alpha red green blue */
+    case OP_MODEL_TINT: dce_memcpy(frame.model_tint, e->value, sizeof(frame.model_tint)); break;   /* rasterizer_model_ambient_reflection_tint: alpha red green blue */
     case OP_NEAR: frame.near_clip = e->value[0]; break;   /* rasterizer_set_near_clip_distance; 0 restores the default */
     case OP_SCREEN_FX: screen_fx_apply(&sfx, e->arg, e->aux, e->value, (float)e->tick); break;
     case OP_FADE:   /* player_effect_screen_fade_in / _out: colour, ticks, direction, start = now */
-        memcpy(fade.rgb, e->value, sizeof(fade.rgb));
+        dce_memcpy(fade.rgb, e->value, sizeof(fade.rgb));
         fade.ticks = (int)e->aux; fade.out = e->arg == 1; fade.start = (float)e->tick;
         break;
     default: return -1;
@@ -1051,7 +1052,7 @@ int cinematic_start(unsigned scene) {
     frame.bsp = scenes[scene].bsp & CINEMATIC_SCENE_BSP;
     frame.duration = (float)scenes[scene].ticks / 30.0f;
     frame.title = a10 && scene < 3 ? titles[scene] : "";
-    frame.title_string = -1; frame.title_value = 0; memset(frame.title_layout, 0, sizeof(frame.title_layout));
+    frame.title_string = -1; frame.title_value = 0; dce_memset(frame.title_layout, 0, sizeof(frame.title_layout));
     next_event = scenes[scene].first; end_event = next_event + scenes[scene].count;
     if (a10 && scene == 0) {
         for (uint32_t i = next_event; i < end_event; ++i)
@@ -1060,8 +1061,8 @@ int cinematic_start(unsigned scene) {
                 break;
             }
     }
-    memset(camera_from, 0, sizeof(camera_from));
-    memset(camera_to, 0, sizeof(camera_to));
+    dce_memset(camera_from, 0, sizeof(camera_from));
+    dce_memset(camera_to, 0, sizeof(camera_to));
     camera_from[6] = camera_to[6] = frame.fov;
     playing = 1;
     return cinematic_update(0) < 0 ? -1 : 0;
@@ -1081,7 +1082,7 @@ static void update_paths(float ticks) {
         if (i >= last) { i = last; fraction = 0; }
         int16_t s0[3], s1[3];
         const uint8_t *r0 = p->data + (size_t)i * 8, *r1 = p->data + (size_t)(i < last ? i + 1 : i) * 8;
-        memcpy(s0, r0, 6); memcpy(s1, r1, 6);
+        dce_memcpy(s0, r0, 6); dce_memcpy(s1, r1, 6);
         a->position[0] = a->path_origin[0] + ((float)s0[0] + ((float)s1[0] - (float)s0[0]) * fraction) * (1.0f / 1024.0f);
         a->position[1] = a->path_origin[1] + ((float)s0[1] + ((float)s1[1] - (float)s0[1]) * fraction) * (1.0f / 1024.0f);
         a->position[2] = a->path_origin[2];
@@ -1180,7 +1181,7 @@ static void update_screen_fx(float ticks) {
     if (sfx.video) { frame.screen_video = 1 + (uint32_t)sfx.over; frame.screen_noise = sfx.noise > 1.0f ? 1.0f : sfx.noise; frame.screen_video_tick = (uint32_t)ticks; return; }
     float light, desat, tint[3];
     if (!screen_fx_eval(&sfx, ticks, &light, &desat, tint)) return;
-    frame.screen_light = light; frame.screen_desat = desat; memcpy(frame.screen_tint, tint, sizeof(tint));
+    frame.screen_light = light; frame.screen_desat = desat; dce_memcpy(frame.screen_tint, tint, sizeof(tint));
 }
 
 /* #364 (CAMP_SCREEN_FX): a gameplay script's call, on the game tick. Play draws the filter only (no video, no convolution: the converter keeps them out). */
@@ -1188,7 +1189,7 @@ void cinematic_play_screen_fx(uint32_t op, uint32_t aux, const float v[6], uint3
 int cinematic_play_screen_fx_frame(uint32_t game_tick, float *light, float *desat, float tint[3]) {
     return play_fx.control && !play_fx.video && screen_fx_eval(&play_fx, (float)game_tick, light, desat, tint);
 }
-void cinematic_play_screen_fx_reset(void) { memset(&play_fx, 0, sizeof(play_fx)); }
+void cinematic_play_screen_fx_reset(void) { dce_memset(&play_fx, 0, sizeof(play_fx)); }
 
 static void update_fade(float ticks) {
     frame.fade_argb = 0;
@@ -1263,7 +1264,7 @@ void cinematic_projectile_stop(uint32_t object, const float pos[3], uint32_t eff
     cinematic_actor_t *actor = find_actor(object);
     if (!actor) return;
     actor->velocity_start = -1.0f;   /* cinematic_update stops moving it */
-    memcpy(actor->position, pos, 12);
+    dce_memcpy(actor->position, pos, 12);
     actor->hidden = 1;
     if (!effect) return;
     if (pending_write - pending_read >= 64) pending_read++;

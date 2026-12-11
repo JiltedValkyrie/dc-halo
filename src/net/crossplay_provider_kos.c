@@ -13,6 +13,7 @@
 #include <kos.h>
 #include <arch/timer.h>
 #include <stdio.h>
+#include "../dce_mem.h"
 #ifndef DIRECTORY_CONFIG_ROOT
 #define DIRECTORY_CONFIG_ROOT "/cd"
 #endif
@@ -86,15 +87,15 @@ static int local_list_seed(uint8_t out[64], uint32_t *utc) {
     uint8_t ikm[36 + EDGE_RING * 8 + 8];
     const uint64_t ns = timer_ns_gettime64();
     const uint32_t us = (uint32_t)timer_us_gettime64(), rt = (uint32_t)now, fr = (uint32_t)mi.fordblks, ar = (uint32_t)mi.arena, n = ++counter;
-    memcpy(ikm, &ns, 8); memcpy(ikm + 8, &us, 4); memcpy(ikm + 12, &rt, 4); memcpy(ikm + 16, &fr, 4); memcpy(ikm + 20, &ar, 4); memcpy(ikm + 24, &n, 4);
+    dce_memcpy(ikm, &ns, 8); dce_memcpy(ikm + 8, &us, 4); dce_memcpy(ikm + 12, &rt, 4); dce_memcpy(ikm + 16, &fr, 4); dce_memcpy(ikm + 20, &ar, 4); dce_memcpy(ikm + 24, &n, 4);
     const uint32_t sp = (uint32_t)(uintptr_t)&mi, used = (uint32_t)mi.uordblks;
-    memcpy(ikm + 28, &sp, 4); memcpy(ikm + 32, &used, 4);   /* the caller's stack address and the used heap */
-    memcpy(ikm + 36, edge_ns, sizeof edge_ns); memcpy(ikm + 36 + sizeof edge_ns, &last_dns_ms, 4); memcpy(ikm + 40 + sizeof edge_ns, &last_hs_ms, 4);
+    dce_memcpy(ikm + 28, &sp, 4); dce_memcpy(ikm + 32, &used, 4);   /* the caller's stack address and the used heap */
+    dce_memcpy(ikm + 36, edge_ns, sizeof edge_ns); dce_memcpy(ikm + 36 + sizeof edge_ns, &last_dns_ms, 4); dce_memcpy(ikm + 40 + sizeof edge_ns, &last_hs_ms, 4);
     /* HKDF-SHA256 by hand from xp_hmac (extract with the label as salt, expand two blocks, empty info) */
     uint8_t prk[32], blk[33];
     xp_hmac((const uint8_t *)"HaloDCE list seed", 17, ikm, sizeof ikm, prk);
     blk[0] = 1; xp_hmac(prk, sizeof prk, blk, 1, out);
-    memcpy(blk, out, 32); blk[32] = 2; xp_hmac(prk, sizeof prk, blk, 33, out + 32);
+    dce_memcpy(blk, out, 32); blk[32] = 2; xp_hmac(prk, sizeof prk, blk, 33, out + 32);
     for (volatile uint8_t *w = ikm; w < ikm + sizeof ikm; w++) *w = 0;
     for (volatile uint8_t *w = prk; w < prk + sizeof prk; w++) *w = 0;
     for (volatile uint8_t *w = blk; w < blk + sizeof blk; w++) *w = 0;

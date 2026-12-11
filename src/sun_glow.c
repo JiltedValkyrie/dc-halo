@@ -3,6 +3,7 @@
 #include "sun_glow.h"
 
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 typedef struct {
     unsigned char map, sky;

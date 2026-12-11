@@ -2,6 +2,7 @@
  * a loaded flag; the file is read through a stack buffer on the list worker. No heap. */
 #include "crossplay_official.h"
 #include <string.h>
+#include "../dce_mem.h"
 
 static crossplay_official_set_t official;
 static unsigned char loaded;
@@ -10,7 +11,7 @@ static int lower_hex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <
 
 int crossplay_official_parse(const char *text, size_t size, crossplay_official_set_t *out) {
     if (!out) return -1;
-    memset(out, 0, sizeof *out);
+    dce_memset(out, 0, sizeof *out);
     if (!text || !size || size > CROSSPLAY_OFFICIAL_FILE_MAX) return -1;
     for (size_t at = 0; at < size;) {
         if (out->count == CROSSPLAY_OFFICIAL_PIN_MAX) goto refuse;
@@ -30,13 +31,13 @@ int crossplay_official_parse(const char *text, size_t size, crossplay_official_s
         for (unsigned q = 0; q < out->count; q++)
             if (!memcmp(out->pins[q].invite, line, CROSSPLAY_OFFICIAL_HASH_HEX)) goto refuse; /* one key, one pin */
         crossplay_official_pin_t *pin = &out->pins[out->count++];
-        memcpy(pin->invite, line, CROSSPLAY_OFFICIAL_INVITE_HEX);
-        memcpy(pin->name, name, name_len);
+        dce_memcpy(pin->invite, line, CROSSPLAY_OFFICIAL_INVITE_HEX);
+        dce_memcpy(pin->name, name, name_len);
         at = end + 1u;
     }
     return 0;
 refuse:
-    memset(out, 0, sizeof *out);
+    dce_memset(out, 0, sizeof *out);
     return -1;
 }
 void crossplay_official_load(void) {

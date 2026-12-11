@@ -2,6 +2,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 #include "fp_weapon.h"
+#include "dce_mem.h"
 
 #define TICK (1.0f / 30.0f)
 #define PUSH_BACK_VELOCITY 0.05f   /* FIRST_PERSON_WEAPON_FIRING_PUSH_BACK_VELOCITY */
@@ -38,7 +39,7 @@ int fp_accelerate(float *position, float *velocity, float target, float max_velo
 }
 
 static void start_interpolation(fp_weapon_t *fp, int frames) {
-    memcpy(fp->original, fp->current, sizeof(anim_orient_t) * fp->set->node_count);
+    dce_memcpy(fp->original, fp->current, sizeof(anim_orient_t) * fp->set->node_count);
     if (frames >= fp->interp_count - fp->interp_index) {
         fp->interp_index = 0;
         fp->interp_count = frames;
@@ -92,7 +93,7 @@ static void set_state(fp_weapon_t *fp, int state) {
 }
 
 void fp_init(fp_weapon_t *fp, const anim_set_t *set) {
-    memset(fp, 0, sizeof(*fp));
+    dce_memset(fp, 0, sizeof(*fp));
     fp->set = set;
     fp->state = -1;
     fp->moving_anim = -1;

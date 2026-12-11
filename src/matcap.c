@@ -2,6 +2,7 @@
 #include "matcap.h"
 
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define MATCAP_RIM 0.36f   /* the disc's edge and outside: one colour, so a uv chord across the singular rim stays flat */
 

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* Header followed by nine tightly packed tables and the group table (reserved[0] rows); all disk scalars little endian. */
@@ -29,7 +30,7 @@ static uint32_t hash_bytes(const unsigned char *data, size_t size) {
 }
 
 static uint32_t mix32(uint32_t h, uint32_t v) { for (int k = 0; k < 4; ++k, v >>= 8) h = (h ^ (v & 255u)) * 16777619u; return h; }   /* #391 R2: FNV-1a over a word */
-static uint32_t mixf(uint32_t h, float f) { uint32_t u; memcpy(&u, &f, 4); return mix32(h, u); }
+static uint32_t mixf(uint32_t h, float f) { uint32_t u; dce_memcpy(&u, &f, 4); return mix32(h, u); }
 static uint32_t mix_bytes(uint32_t h, const void *p, size_t n) { const unsigned char *b = p; while (n--) h = (h ^ *b++) * 16777619u; return h; }
 
 static int failure(campaign_t *c, const char *message) {
@@ -41,7 +42,7 @@ static int failure(campaign_t *c, const char *message) {
 void campaign_free(campaign_t *c) {
     if (!c) return;
     free(c->storage);
-    memset(c, 0, sizeof(*c));
+    dce_memset(c, 0, sizeof(*c));
 }
 
 /* Open interval matches Halo's scenario_trigger_volume_test_point. */
@@ -93,7 +94,7 @@ const campaign_spawn_t *campaign_dynamic_template(const campaign_t *c, const cam
 }
 
 static void dynamic_blank(campaign_spawn_t *r, uint32_t id) {
-    memset(r,0,sizeof(*r));
+    dce_memset(r,0,sizeof(*r));
     r->id=id; r->encounter=r->squad=r->platoon=r->bsp=CAMPAIGN_NONE; r->kind=CAMPAIGN_KIND_INFECTION;
 }
 
@@ -101,10 +102,10 @@ static int dynamic_fill(const campaign_t *c, campaign_spawn_t *r, uint32_t id, u
     if (parent>=campaign_package_spawns(c)) return 0;
     const campaign_spawn_t *p=c->spawns+parent, *t=clone ? p : campaign_dynamic_template(c,p);
     if (!t || p->encounter>=CAMPAIGN_MAX_ENCOUNTERS || p->squad==CAMPAIGN_NONE) return 0;
-    memset(r,0,sizeof(*r));
+    dce_memset(r,0,sizeof(*r));
     r->id=id; r->encounter=p->encounter; r->squad=p->squad; r->platoon=p->platoon; r->bsp=p->bsp;
     r->model_tag=t->model_tag; r->variant_tag=t->variant_tag; r->kind=t->kind; r->faction=t->faction;
-    memcpy(r->pos,p->pos,sizeof(r->pos)); r->yaw=p->yaw;
+    dce_memcpy(r->pos,p->pos,sizeof(r->pos)); r->yaw=p->yaw;
     r->flags=t->flags&CAMPAIGN_SPAWN_LOD_MASK;
     return 1;
 }
@@ -134,7 +135,8 @@ uint32_t campaign_dynamic_enable(campaign_t *c) {
     size_t total=(size_t)(end-old), head=(size_t)((char *)(c->spawns+c->spawn_count)-old), gap=n*sizeof(campaign_spawn_t);
     char *fresh=malloc(total+gap);
     if (!fresh) return 0;
-    memcpy(fresh,old,head); memset(fresh+head,0,gap); memcpy(fresh+head+gap,old+head,total-head);
+    dce_memcpy(fresh,old,head); dce_memset(fresh+head,0,gap);
+    dce_memcpy(fresh+head+gap,old+head,total-head);
 #define MOVE(field,type) do { if (c->field) c->field=(type *)(fresh+((char *)c->field-old)+((size_t)((char *)c->field-old)>=head ? gap : 0)); } while (0)
     MOVE(volumes,campaign_volume_t); MOVE(switches,campaign_switch_t); MOVE(points,campaign_point_t); MOVE(spawns,campaign_spawn_t);
     MOVE(doors,campaign_door_t); MOVE(tracks,campaign_track_t); MOVE(instructions,campaign_instruction_t); MOVE(predicates,campaign_predicate_t);
@@ -153,7 +155,7 @@ static int dynamic_spawn(campaign_t *c, uint32_t parent, const float feet[3], fl
     for (d=base;d<c->spawn_count;++d) if (!(c->state.spawn_original_count[d]>>CAMPAIGN_DYN_PARENT_SHIFT)) { found=d; break; }   /* unused first */
     for (d=base;d<c->spawn_count && found==CAMPAIGN_NONE;++d) if (!campaign_spawn_alive(c,d)) found=d;                      /* then a dead or erased unit's row */
     if (found==CAMPAIGN_NONE || !dynamic_fill(c,c->spawns+found,found,parent,clone)) return -1;
-    memcpy(c->spawns[found].pos,feet,sizeof(c->spawns[found].pos)); c->spawns[found].yaw=yaw;
+    dce_memcpy(c->spawns[found].pos,feet,sizeof(c->spawns[found].pos)); c->spawns[found].yaw=yaw;
     c->state.spawn_original_count[found]=(uint16_t)(((parent+1u)<<CAMPAIGN_DYN_PARENT_SHIFT)|(clone ? CAMPAIGN_DYN_CLONE : 0u)|1u);   /* encounter_attach_unit: original_count++ (encounters.c:2138) */
     bit_set(c->state.spawn_active,found,1); bit_set(c->state.spawn_dead,found,0);
     c->state.spawn_body_vitality[found]=1.0f; c->state.spawn_flags[found]=0; c->state.spawn_health[found]=0.0f; c->landing[found]=0;
@@ -228,7 +230,7 @@ void campaign_spawn_start_pos(const campaign_t *c, uint32_t id, float out[3]) {
         out[0]=shz_fmaf(ring[id&7u][0],radius,p[0]); out[1]=shz_fmaf(ring[id&7u][1],radius,p[1]); out[2]=p[2];
         return;
     }
-    memcpy(out,c->spawns[id].pos,3*sizeof(float));
+    dce_memcpy(out,c->spawns[id].pos,3*sizeof(float));
 }
 
 int campaign_spawn_alive(const campaign_t *c, uint32_t id) {
@@ -346,11 +348,11 @@ static float can_see(const campaign_t *c, uint32_t target, uint32_t code) {
     int found=0;
     if (target>=CAMP_SEE_DOOR) {
         if ((target&0xff000000u)==CAMP_SEE_FLAG) {
-            memcpy(point,c->points[target&0xffffu].pos,sizeof(point));
+            dce_memcpy(point,c->points[target&0xffffu].pos,sizeof(point));
             found=1;
         } else {
             for (i=0;i<c->door_count;++i) if (c->doors[i].object_name==(target&0xffffu)) {
-                memcpy(point,c->doors[i].pos,sizeof(point));
+                dce_memcpy(point,c->doors[i].pos,sizeof(point));
                 point[2]+=c->doors[i].height*0.5f;
                 found=1;
                 break;
@@ -361,7 +363,7 @@ static float can_see(const campaign_t *c, uint32_t target, uint32_t code) {
         int nth=campaign_nth_living_spawn(c,target,n?n-1u:0u);
         if (nth<0) return 0.0f;
         i=(uint32_t)nth;
-        memcpy(point,c->spawn_pos ? c->spawn_pos[i] : c->spawns[i].pos,sizeof(point));
+        dce_memcpy(point,c->spawn_pos ? c->spawn_pos[i] : c->spawns[i].pos,sizeof(point));
         point[2]+=0.5f;   /* the head of a standing biped: campaign data has no unit height */
         found=1;
     }
@@ -723,7 +725,7 @@ int campaign_load(campaign_t *c, const char *path) {
     c->groups=(campaign_group_t *)cursor; c->group_count=groups; cursor+=groups*sizeof(campaign_group_t);
     c->waypoints=h.reserved[1] ? (const float (*)[3])cursor : NULL; c->waypoint_point_count=h.reserved[1]; cursor+=h.reserved[1]*sizeof(float[3]);
     if (!validate(c)) { campaign_free(c); return failure(c,"Campaign invalid instruction or geometry"); }
-    memset(c->parkable,0,sizeof(c->parkable));   /* the tracks a CAMP_WAKE aux 1 parks (validate checked their index) */
+    dce_memset(c->parkable,0,sizeof(c->parkable));   /* the tracks a CAMP_WAKE aux 1 parks (validate checked their index) */
     for (i=0;i<c->instruction_count;++i) {
         const campaign_instruction_t *in=c->instructions+i;
         if (in->op==CAMP_OP_EVENT && in->a==CAMP_WAKE && in->c==1 && in->b<c->track_count) bit_set(c->parkable,in->b,1);
@@ -826,12 +828,12 @@ int campaign_hud_timer_frame(campaign_t *c, int *ticks, int *flash, int *time_up
 
 void campaign_start(campaign_t *c, unsigned difficulty) {
     uint32_t i;
-    memset(&c->state,0,sizeof(c->state));
-    memset(c->landing,0,sizeof(c->landing));
-    memset(c->conv_hold,0,sizeof(c->conv_hold));
+    dce_memset(&c->state,0,sizeof(c->state));
+    dce_memset(c->landing,0,sizeof(c->landing));
+    dce_memset(c->conv_hold,0,sizeof(c->conv_hold));
     c->pending_valid=0;
     if (!c->storage) { failure(c,"Campaign not loaded"); return; }
-    memcpy(c->state.globals,c->initial_globals,c->global_count*sizeof(float));
+    dce_memcpy(c->state.globals,c->initial_globals,c->global_count*sizeof(float));
     c->state.difficulty=difficulty>3 ? 1 : difficulty;
     c->state.random_seed=0xDEADBEEFu;   /* game.c:412 options->random_seed, set at game_initialize_for_new_map (:660) (#359) */
     c->state.help_message=-1;
@@ -868,7 +870,7 @@ void campaign_update(campaign_t *c, float dt, const float player_center[3]) {
         failure(c,"Campaign invalid simulation input"); return;
     }
     dt=shz_fminf(dt,0.25f);
-    memcpy(c->position,player_center,sizeof(c->position));
+    dce_memcpy(c->position,player_center,sizeof(c->position));
     for (i=0;i<32;++i) {
         c->state.sound_remaining[i]-=dt*30.0f;
         if (c->state.sound_remaining[i]<0) c->state.sound_remaining[i]=0;
@@ -985,7 +987,7 @@ int campaign_ack(campaign_t *c, uint32_t id) {
     }
     case CAMP_NAV_OFF:
         for (i=0;i<CAMPAIGN_MAX_NAV;++i)
-            if (c->state.nav[i].used && c->state.nav[i].flag==event->arg) memset(&c->state.nav[i],0,sizeof(c->state.nav[i]));
+            if (c->state.nav[i].used && c->state.nav[i].flag==event->arg) dce_memset(&c->state.nav[i],0,sizeof(c->state.nav[i]));
         break;
     case CAMP_WIN: c->state.status=CAMP_FINISHED; c->state.stage=3; break;
     case CAMP_HUD_TIMER: {   /* interface/hud_messaging.c :696-806 */
@@ -1163,7 +1165,7 @@ int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved) {
     c->state=*saved;
     c->state.random_seed=seed;
     campaign_dynamic_rebuild(c,&c->state);   /* the runtime rows are what the state says (campaign.h) */
-    memset(c->landing,0,sizeof(c->landing));   /* the P-A5 dropship interim is not saved: a restored squad is at its start */
+    dce_memset(c->landing,0,sizeof(c->landing));   /* the P-A5 dropship interim is not saved: a restored squad is at its start */
     if (c->state.status==CAMP_CINEMATIC) c->state.status=CAMP_PLAYING; /* Unacknowledged scene replays. */
     c->pending_valid=0;
     c->error[0]=0;
@@ -1203,7 +1205,7 @@ uint32_t campaign_track_hash(const campaign_t *c, uint32_t track) {
 }
 
 void campaign_resume_prepare(const campaign_t *c, const campaign_snapshot_t *s, campaign_resume_t *r) {
-    memset(r,0,sizeof(*r));
+    dce_memset(r,0,sizeof(*r));
     r->table_key=c->table_key; r->valid=c->table_key!=0;
     for (uint32_t t=0;t<c->track_count && r->valid;++t) {
         const campaign_track_t *tr=c->tracks+t;
@@ -1273,7 +1275,7 @@ static uint32_t opening_bsp_on(campaign_t *c, int *headless, campaign_snapshot_t
     if (!c->storage) return CAMPAIGN_NONE;
     const campaign_point_t *start = campaign_start_point(c, 0);
     float player[3] = { 0.0f, 0.0f, 0.0f };
-    if (start) memcpy(player, start->pos, sizeof(player));
+    if (start) dce_memcpy(player, start->pos, sizeof(player));
     campaign_save(c, OPENING_PROBE);
     const uint32_t first = c->state.bsp, difficulty = c->state.difficulty;
     uint32_t target = CAMPAIGN_NONE, result = CAMPAIGN_NONE, pre_spawn[8], pre_spawns = 0;

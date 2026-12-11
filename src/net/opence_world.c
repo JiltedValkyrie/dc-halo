@@ -2,6 +2,7 @@
 #include "opence_world.h"
 #include <stdio.h>
 #include <string.h>
+#include "../dce_mem.h"
 
 static uint32_t read32(const uint8_t *p) {
     return p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;
@@ -50,7 +51,7 @@ int opence_world_begin(opence_world_t *w, const opence_load_ticket_t *ticket,
         !ops->change || !ops->destroy || !ops->state || !ops->unit ||
         !ticket->generation || !ticket->revision || content->crc!=ticket->sidecar_crc ||
         !content->tags || content->tags>OPENCE_CONTENT_MAX_TAGS) return OPENCE_WORLD_INVALID;
-    memset(w,0,sizeof *w);
+    dce_memset(w,0,sizeof *w);
 #if DCE_XP_PC_MAPS
     pc_family=0; pc_unbound_count=0;
 #endif
@@ -69,7 +70,7 @@ int opence_world_begin(opence_world_t *w, const opence_load_ticket_t *ticket,
         if (!kind) continue;
         if (w->definitions==OPENCE_WORLD_DEFINITIONS) return fail(w,OPENCE_WORLD_CAPACITY);
         opence_world_definition_t *d=&w->definition[w->definitions++];
-        memcpy(&d->native_id,row,4); d->dce_tag=i; d->kind=(uint8_t)kind;
+        dce_memcpy(&d->native_id,row,4); d->dce_tag=i; d->kind=(uint8_t)kind;
     }
     unsigned local=0;
     while (local<ticket->count && local<OPENCE_XP_PLAYERS && ticket->slots[local]!=ticket->local_slot) local++;
@@ -87,7 +88,7 @@ int opence_world_pc_map(opence_world_t *w, int32_t pc_biped, uint32_t dce_biped)
         if (w->definition[i].kind!=OPENCE_WORLD_BIPED || w->definition[i].dce_tag!=dce_biped) continue;
         opence_world_definition_t d=w->definition[i];
         d.native_id=pc_biped;
-        memset(w->definition,0,sizeof w->definition);
+        dce_memset(w->definition,0,sizeof w->definition);
         w->definition[0]=d; w->definitions=1;
         pc_family=3;
         return 1;
@@ -130,8 +131,8 @@ static int record_refused(opence_world_t *w, int result) {
 static int destroy(opence_world_t *w, opence_world_object_t *b) {
     if (!b->dropped && w->ops.destroy(w->user,b)!=1) { soft(w,OPENCE_SOFT_DESTROY); return 0; }
     opence_player_state_forget(&w->players,w->ticket.revision,b->native_id,b->generation);
-    memset(&w->object_chain[b-w->object],0,sizeof w->object_chain[0]);
-    memset(b,0,sizeof *b); w->objects--;
+    dce_memset(&w->object_chain[b-w->object],0,sizeof w->object_chain[0]);
+    dce_memset(b,0,sizeof *b); w->objects--;
     return 1;
 }
 /* The id stays known, so its later states and delete are quiet instead of asking for a resend. */
@@ -282,7 +283,7 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
             if (r!=OPENCE_DIST_OK) { soft(w,OPENCE_SOFT_ROW); continue; }
             if (!one_size) { w->dg_unit_drops++; continue; }
             if (n>=OPENCE_COMPACT_UNITS_PER_VIEW) { soft(w,OPENCE_SOFT_ROW); continue; }
-            memcpy(legacy+used,one,one_size); used+=one_size; n++;
+            dce_memcpy(legacy+used,one,one_size); used+=one_size; n++;
         }
         w->dg_units+=n; COMPACT_DIAG(w,w->dg_units,"units");
         if (!n) return 0;

@@ -11,6 +11,7 @@
 #include <string.h>
 #include "mp_netgame.h"
 #include "mp_presets.h"
+#include "dce_mem.h"
 
 #define MP_RACE_MAX_FLAGS 32            /* lap_completed_value is a 32 bit mask (team_index >= 32: ignored) */
 #define MP_RACE_FLAG_TRACK 3            /* netgame flag type: race track */
@@ -73,11 +74,11 @@ static inline int mp_race_new_rally(const mp_race_t *r, int old, float (*rnd)(vo
 /* The track flags (type 3) in team_index order (the netgame flag's usage); a duplicate index gets a free one (race_flags_make_unique: ADAPT, the free index
  * is marked used), index >= 32 ignored. Returns the number of flags (0: the map has no track, no lap can ever be made). */
 static inline int mp_race_load_rules(mp_race_t *r, const mp_netgame_t *ng, int race_type, int team_scoring, float (*rnd)(void *), void *user) {
-    memset(r, 0, sizeof(*r));
+    dce_memset(r, 0, sizeof(*r));
     r->type = (uint8_t)race_type;
     r->team_scoring = (uint8_t)team_scoring;
     r->rally_slot = 0xFF;
-    memset(r->first, 0xFF, sizeof(r->first));
+    dce_memset(r->first, 0xFF, sizeof(r->first));
     uint32_t used = 0;
     int idx[MP_RACE_MAX_FLAGS], src[MP_RACE_MAX_FLAGS];
     int n = 0;

@@ -16,6 +16,7 @@
 #include <string.h>
 #include "weapon.h"
 #include "mp_bot_gun.h"
+#include "dce_mem.h"
 
 #define MP_BOT_FILL_SHOTGUN_TYPE 1   /* weapon_definitions.h weapon type shotgun (weapon.c WPN_TYPE_SHOTGUN) */
 
@@ -35,7 +36,7 @@ static inline unsigned mp_bot_kind_class(unsigned kind) {
 
 /* One gun row from a weapon record and its first trigger (the one a bot pulls). 0 ok; -1 no record or trigger (the row is refused). */
 static inline int mp_bot_gun_fill(mp_bot_gun_t *g, unsigned kind, const wpn_def_t *d, const wpn_trigger_def_t *t) {
-    memset(g, 0, sizeof(*g));
+    dce_memset(g, 0, sizeof(*g));
     if (!d || !t) return -1;
     g->rate_of_fire = t->rof_final > 0.0f ? t->rof_final : t->rof_initial;
     g->heat_per_round = t->heat_per_round;

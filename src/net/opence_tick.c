@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_tick.h"
 #include <string.h>
+#include "../dce_mem.h"
 
 static int finite_nonnegative(float f) {
-    uint32_t bits; memcpy(&bits, &f, sizeof bits);
+    uint32_t bits; dce_memcpy(&bits, &f, sizeof bits);
     return (bits & 0x7f800000u) != 0x7f800000u && f >= 0.0f;
 }
 static void clear_work(opence_tick_t *s) {
@@ -28,13 +29,13 @@ static int same_player(const opence_tick_identity_t *a,
         a->player == b->player && a->slot == b->slot;
 }
 void opence_tick_init(opence_tick_t *s) {
-    if (s) memset(s, 0, sizeof *s);
+    if (s) dce_memset(s, 0, sizeof *s);
 }
 int opence_tick_start(opence_tick_t *s, uint32_t connection,
                       uint32_t revision, uint32_t tick) {
     if (!s || !connection || !revision || tick > INT32_MAX) return 0;
     uint32_t epoch = s->epoch;
-    memset(s, 0, sizeof *s);
+    dce_memset(s, 0, sizeof *s);
     s->epoch = epoch;
     if (!barrier(s)) return 0;
     s->identity.connection = connection;

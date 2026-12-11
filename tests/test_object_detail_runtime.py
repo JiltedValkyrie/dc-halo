@@ -70,7 +70,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
             "none": (blob(2, [(1010, 8.0, 8.0, 25.0, 0, 0, 0)]), [0]),
         }
         c = ["#include <stdint.h>", "#include <stdio.h>", "#include <stdlib.h>", "#include <string.h>",
-             "#define DETAIL_NONE 0xFFFFFFFFu", "#define DETAIL_FUNC_MUL 1",
+             '#include "dce_mem.h"', "#define DETAIL_NONE 0xFFFFFFFFu", "#define DETAIL_FUNC_MUL 1",
              "static int find_entry(uint32_t tag, int data_index) { return data_index == 0 && tag >= 1000 ? (int)(tag - 1000) : -1; }"]
         c += parts
         main = ["int main(void) {"]
@@ -86,7 +86,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
             path.write_text("\n".join(c + main) + "\n", encoding="utf-8")
-            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", str(path), "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(path), "-o", str(exe)], check=True)
             out = dict(line.split(" ", 1) for line in
                        subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.splitlines())
         self.assertEqual(out["v1"], "NULL")            # v1 blobs keep drawing with no detail layer

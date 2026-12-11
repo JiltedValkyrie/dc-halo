@@ -21,6 +21,7 @@
 #include "ff_beacon.h"        /* ffl_rgb: the beam colour of a kind */
 #include "ff_sprites.h"       /* ffs_weapon_rgb, ffs_top_rgb: a weapon's own colour */
 #include "firefight_tags.h"   /* fft_view_t, fft_project, fft_argb, the sink */
+#include "dce_mem.h"
 
 /* 2026-10-25 (design ruling after the boot: she loves the floating text and the icons; amended: only when you are close): the icon and the name float over a pickup again, the same shapes and colours as before, but they
  * appear only when the player is within FFP_ICON_REACH (3 wu, about 9 m) of the pickup, fading in over the last FFP_LABEL_FADE..FFP_LABEL_REACH (half a wu) so nothing pops. They are anchored just above the real
@@ -155,7 +156,7 @@ static inline float ffp_plate_alpha(float distance) { return ffp_label_alpha(dis
 /* The height of an item's top above its position, from its model's upper bound `hi_z` (wu, model space; a negative value: the model is not at hand): clamped to FFP_TOP_MIN..FFP_TOP_MAX. */
 static inline float ffp_item_top(float hi_z) {
     uint32_t bits;   /* NaN by its bits: the game builds with -ffast-math (-ffinite-math-only), under which `x != x` folds away and a NaN would pass every compare below as itself */
-    memcpy(&bits, &hi_z, sizeof(bits));
+    dce_memcpy(&bits, &hi_z, sizeof(bits));
     if ((bits & 0x7fffffffu) > 0x7f800000u || hi_z == FFP_TOP_UNKNOWN) return FFP_TOP_DEFAULT;   /* NaN is "not known" too; the one sentinel is exactly FFP_TOP_UNKNOWN */
     return shz_clampf(hi_z, FFP_TOP_MIN, FFP_TOP_MAX);   /* any other negative bound (and -inf) is a flat item: the least, +inf the most */
 }

@@ -1,6 +1,7 @@
 /* See crossplay_http.h. Length framed or chunked; one framing only; no compression. */
 #include "crossplay_http.h"
 #include <string.h>
+#include "../dce_mem.h"
 
 enum { S_STATUS, S_HEADERS, S_BODY, S_CHUNK_SIZE, S_CHUNK_DATA, S_CHUNK_END, S_TRAILER, S_DONE };
 
@@ -21,7 +22,7 @@ static int word_is(const char *v, const char *word) {
 }
 
 void crossplay_http_init(crossplay_http_t *h, crossplay_sink_fn sink, void *user) {
-    memset(h, 0, sizeof *h);
+    dce_memset(h, 0, sizeof *h);
     h->sink = sink; h->user = user;
 }
 

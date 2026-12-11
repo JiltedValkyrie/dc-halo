@@ -2,6 +2,7 @@
 #include "opence_player_state.h"
 
 #include <string.h>
+#include "../dce_mem.h"
 
 /* Unsigned serial arithmetic avoids signed overflow. The transport must reset
  * on a clock discontinuity; exactly half the space is never an ordering proof.
@@ -16,7 +17,7 @@ static int order(uint32_t now, uint32_t before)
 
 static void empty_player(opence_player_inbox_t *p)
 {
-    memset(p, 0, sizeof(*p));
+    dce_memset(p, 0, sizeof(*p));
     p->native_id = p->definition_id = p->retired_id = -1;
     p->unit.unit_id = p->unit.vehicle_id = -1;
     p->unit.seat = -1; p->unit.killer = 255; p->unit.up[2] = 32767;
@@ -35,7 +36,7 @@ int opence_player_state_init(opence_player_state_t *s, uint32_t revision,
         if (roster[i] >= 128) return OPENCE_PLAYER_INVALID;
         for (k = 0; k < i; ++k) if (roster[k] == roster[i]) return OPENCE_PLAYER_INVALID;
     }
-    memset(&next, 0, sizeof(next));
+    dce_memset(&next, 0, sizeof(next));
     for (i = 0; i < OPENCE_PLAYER_SLOTS; ++i) {
         empty_player(&next.player[i]);
         next.roster[i] = i < count ? roster[i] : 255;
@@ -63,7 +64,7 @@ int opence_player_state_add(opence_player_state_t *s, unsigned native)
 
 void opence_player_state_close(opence_player_state_t *s)
 {
-    if (s) memset(s, 0, sizeof(*s));
+    if (s) dce_memset(s, 0, sizeof(*s));
 }
 
 static int slot_of(const opence_player_state_t *s, uint8_t native)
@@ -82,16 +83,16 @@ static void canonical(opence_unit_state_t *u)
 {
     if (!(u->flags & OPENCE_UNIT_ALIVE)) {
         uint8_t player = u->player, flags = u->flags, parts = u->parts, killer = u->killer;
-        memset(u, 0, sizeof(*u));
+        dce_memset(u, 0, sizeof(*u));
         u->player = player; u->flags = flags; u->parts = parts; u->killer = killer;
         u->unit_id = u->vehicle_id = -1; u->seat = -1; u->up[2] = 32767;
         return;
     }
     if (!(u->flags & OPENCE_UNIT_PLACED)) {
-        memset(u->position, 0, sizeof(u->position));
-        memset(u->velocity, 0, sizeof(u->velocity));
-        memset(u->forward, 0, sizeof(u->forward));
-        memset(u->up, 0, sizeof(u->up)); u->up[2] = 32767;
+        dce_memset(u->position, 0, sizeof(u->position));
+        dce_memset(u->velocity, 0, sizeof(u->velocity));
+        dce_memset(u->forward, 0, sizeof(u->forward));
+        dce_memset(u->up, 0, sizeof(u->up)); u->up[2] = 32767;
     }
     if (!(u->flags & OPENCE_UNIT_PREDICTED)) u->predicted_tick = 0;
 }
@@ -140,7 +141,7 @@ static int take_one(opence_player_state_t *s, unsigned slot, uint32_t tick,
         return OPENCE_PLAYER_UNSUPPORTED;
 #endif
     if (!resolve) return OPENCE_PLAYER_OBJECT;
-    memset(&object, 0, sizeof(object));
+    dce_memset(&object, 0, sizeof(object));
     if (resolve(user, u->unit_id, &object) != 1 ||
         object.native_id != u->unit_id || object.content_revision != s->content_revision ||
         object.definition_id == -1 || object.local_unit == UINT16_MAX ||
@@ -186,10 +187,10 @@ static int take_one(opence_player_state_t *s, unsigned slot, uint32_t tick,
     if (u->flags & OPENCE_UNIT_PLACED) {
         p->pose_tick = tick; p->valid |= OPENCE_PLAYER_POSE;
     } else {
-        memcpy(p->unit.position, keep.position, sizeof(keep.position));
-        memcpy(p->unit.velocity, keep.velocity, sizeof(keep.velocity));
-        memcpy(p->unit.forward, keep.forward, sizeof(keep.forward));
-        memcpy(p->unit.up, keep.up, sizeof(keep.up));
+        dce_memcpy(p->unit.position, keep.position, sizeof(keep.position));
+        dce_memcpy(p->unit.velocity, keep.velocity, sizeof(keep.velocity));
+        dce_memcpy(p->unit.forward, keep.forward, sizeof(keep.forward));
+        dce_memcpy(p->unit.up, keep.up, sizeof(keep.up));
     }
     if (u->flags & OPENCE_UNIT_PREDICTED) {
         p->prediction_tick = tick; p->valid |= OPENCE_PLAYER_PREDICTION;

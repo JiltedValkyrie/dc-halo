@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "sh4zam/shz_sh4zam.h"
+#include "dce_mem.h"
 
 #define MP_NAV_MAX 1024   /* was 512 (Lead 2026-11-03): the reader's cap; a map's own cap is the bake's (mp_nav_bake.py MAP_NODE_CAP: Blood Gulch 512); work arrays 17 KB, heap, one per match */
 #define MP_NAV_NONE (-1)
@@ -98,7 +99,7 @@ static inline void mp_nav_tel_prepare(const mp_nav_t *nav, mp_nav_work_t *w, con
             for (unsigned k = nav->nodes[i].first; k < (unsigned)nav->nodes[i].first + nav->nodes[i].count && k < nav->link_count; k++) {
                 if (nav->links[k].kind != MP_LINK_TELEPORT) continue;
                 if (w->tel_n == MP_NAV_TEL_MAX) { w->tel_n = -1; break; }
-                memcpy(w->tel_src[w->tel_n], nav->nodes[i].pos, 12); memcpy(w->tel_dst[w->tel_n], nav->nodes[nav->links[k].to].pos, 12);
+                dce_memcpy(w->tel_src[w->tel_n], nav->nodes[i].pos, 12); dce_memcpy(w->tel_dst[w->tel_n], nav->nodes[nav->links[k].to].pos, 12);
                 w->tel_cost[w->tel_n++] = nav->links[k].cost;
             }
     }
@@ -137,7 +138,7 @@ static inline int mp_nav_route_capped(const mp_nav_t *nav, mp_nav_work_t *w, int
     w->partial = 0;
     if (from < 0 || to < 0 || from >= n || to >= n || n > MP_NAV_MAX) return -1;
     if (from == to) return 0;
-    memset(w->state, 0, (size_t)n);
+    dce_memset(w->state, 0, (size_t)n);
     const float *goal = nav->nodes[to].pos;
     int heap_n = 0, end = MP_NAV_NONE;
     float end_h = 3.4e38f;
@@ -192,11 +193,11 @@ static inline int mp_nav_route(const mp_nav_t *nav, mp_nav_work_t *w, int from, 
  * (the buffer 4-byte aligned). 0 and *nav filled, or -1 (bad magic / version / size, over MP_NAV_MAX nodes, a link span or target out of range). */
 _Static_assert(sizeof(mp_nav_node_t) == 16 && sizeof(mp_nav_link_t) == 8, "mpnav.bin v1 rows (mp_nav_bake.py NODE / LINK)");
 static inline int mp_nav_parse(const void *buf, uint32_t len, mp_nav_t *nav) {
-    memset(nav, 0, sizeof(*nav));
+    dce_memset(nav, 0, sizeof(*nav));
     if (!buf || len < 12 || ((uintptr_t)buf & 3u)) return -1;
     const uint8_t *b = (const uint8_t *)buf;
     uint16_t version, nodes, links;
-    memcpy(&version, b + 4, 2); memcpy(&nodes, b + 6, 2); memcpy(&links, b + 8, 2);
+    dce_memcpy(&version, b + 4, 2); dce_memcpy(&nodes, b + 6, 2); dce_memcpy(&links, b + 8, 2);
     if (memcmp(b, "MPN1", 4) != 0 || version != 1 || nodes > MP_NAV_MAX || len != 12u + nodes * 16u + links * 8u) return -1;
     const mp_nav_node_t *n = (const mp_nav_node_t *)(b + 12);
     const mp_nav_link_t *l = (const mp_nav_link_t *)(b + 12 + nodes * 16u);

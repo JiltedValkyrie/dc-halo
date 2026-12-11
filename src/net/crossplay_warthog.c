@@ -3,19 +3,20 @@
 #include "crossplay_warthog.h"
 #include "crossplay_modem_limits.h"
 #include <string.h>
+#include "../dce_mem.h"
 
 enum { W_INVITE, W_NAME, W_MAP, W_ENGINE, W_GAMETYPE, W_PLAYERS, W_MAXIMUM, W_NETVER, W_REGION, W_STATE, W_FIELDS,   /* W_FIELDS: the fields every line must have */
        W_PLATFORM = W_FIELDS, W_HOSTING, W_PROTOCOL, W_END };   /* after the tenth: read when the service sends them, a line without them is as good */
 
 static void line_reset(crossplay_warthog_t *w) {
     crossplay_catalog_t *c = &w->c;
-    memset(&c->work, 0, sizeof c->work);
+    dce_memset(&c->work, 0, sizeof c->work);
     c->line_bytes = 0; c->field = 0; c->field_len = 0; c->number = 0; c->number_ok = 0; c->line_bad = 0;
     w->word_len = 0; w->hex_bad = 0; w->tabs = 0; w->kind_len = 0;
 }
 
 void crossplay_warthog_init(crossplay_warthog_t *w, crossplay_row_t *rows, unsigned capacity, int route_available, const crossplay_limits_t *limits) {
-    memset(w, 0, sizeof *w);
+    dce_memset(w, 0, sizeof *w);
     crossplay_catalog_init(&w->c, rows, capacity, route_available, limits);
 }
 

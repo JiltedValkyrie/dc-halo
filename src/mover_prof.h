@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "bipmove.h"
+#include "dce_mem.h"
 
 #define MP_WINDOW 120u
 enum mp_kind { MK_STEP, MK_PROBE, MK_PLAYER, MK_KINDS };   /* an actor walk step, a steering probe, the player's move of a frame (player_walk_bip: up to 4 mover calls and the clip) */
@@ -31,7 +32,7 @@ typedef struct { uint32_t v[MPF_N]; } mp_vec_t;
 
 /* bipmove_stats counters to the page's fields (the structure's share = total less the objects'). */
 static inline void mp_from_stats(const bipmove_stats_t *s, mp_vec_t *o) {
-    memset(o, 0, sizeof(*o));
+    dce_memset(o, 0, sizeof(*o));
     o->v[MPF_US_STRUCT] = (uint32_t)s->us_struct; o->v[MPF_US_GATHER] = (uint32_t)s->us_gather; o->v[MPF_US_PARTS] = (uint32_t)s->us_parts; o->v[MPF_US_MOVE] = (uint32_t)s->us_move;
     o->v[MPF_CALLS] = (uint32_t)s->calls;
     o->v[MPF_NODES] = (uint32_t)(s->node_visits - s->obj_nodes); o->v[MPF_LEAVES] = (uint32_t)s->leaves;
@@ -85,7 +86,7 @@ static inline void mp_publish(mp_t *m) {
         m->out.worst[c] = k->worst;
     }
     m->valid = 1;
-    memset(m->k, 0, sizeof(m->k));
+    dce_memset(m->k, 0, sizeof(m->k));
     m->frames = 0;
 }
 static inline void mp_frame_end(mp_t *m) {

@@ -14,6 +14,7 @@
 #include "firefight_heal.h"   /* the bots and the packs: their walk and their getting out of a seat for one (Halo: DCE DEPARTURE) */
 #include "firefight_nogo.h"   /* OUTPOST M2: the arena's no-go cells (ffa_set_nogo) */
 #include "firefight_allies_skills.h"   /* OUTPOST O3: ffa_t.skill, all zero = today's bot */
+#include "dce_mem.h"
 
 /* the orders (src/firefight_chat_data.h defines the real ones; this is the same layout for a build without that header) */
 #if defined(__has_include)
@@ -135,13 +136,13 @@ static inline void ffa_event(ffa_t *a, unsigned kind, int slot, float arg) { if 
 static inline void ffa_init(ffa_t *a, unsigned players) {
     ffa_event_fn ev = a->event; void *user = a->user;
     ffa_route_fn route = a->route; ffa_los_fn los = a->los; void *env_user = a->env_user;
-    memset(a, 0, sizeof(*a));
+    dce_memset(a, 0, sizeof(*a));
     a->event = ev; a->user = user; a->route = route; a->los = los; a->env_user = env_user;
     a->players = (uint8_t)(players < 1 ? 1 : players > 4 ? 4 : players);
     for (unsigned i = 0; i < FFA_BOTS; i++) ffhl_init(&a->heal[i]);
     a->player_state = FFA_ALIVE;
     for (unsigned i = 0; i < FFA_BOTS; i++) { a->bot[i].actor = -1; a->bot[i].state = i < ffa_bots_for(a->players) ? FFA_ALIVE : FFA_ABSENT; a->bot[i].health = a->bot[i].shield = 100.0f; a->orders[i].follow = FFB_FOLLOW_NORMAL; a->orders[i].stance = FFB_STANCE_NORMAL; }
-    memset(a->reviving, 0xFF, sizeof(a->reviving));
+    dce_memset(a->reviving, 0xFF, sizeof(a->reviving));
 }
 
 static inline unsigned ffa_alive_bots(const ffa_t *a) { unsigned n = 0; for (unsigned i = 0; i < FFA_BOTS; i++) n += a->bot[i].state == FFA_ALIVE; return n; }
@@ -163,7 +164,7 @@ static inline int ffa_bot_died(ffa_t *a, unsigned slot, const float pos[3]) {
     if (slot < 1 || slot > FFA_BOTS) return 0;
     ffa_bot_t *b = &a->bot[slot - 1];
     if (b->state != FFA_ALIVE) return b->state == FFA_DOWNED;
-    memcpy(b->pos, pos, sizeof(b->pos));
+    dce_memcpy(b->pos, pos, sizeof(b->pos));
     b->crouched = 0;
     unsigned other_bots = 0;
     for (unsigned i = 0; i < FFA_BOTS; i++) other_bots += i + 1 != slot && a->bot[i].state == FFA_ALIVE;
@@ -194,7 +195,7 @@ static inline int ffa_pick_reviver(const ffa_t *a, const float body[3], const ui
  * results[0] the player's body, results[1..3] the bots'. A revived body is ALIVE again here (the level respawns the actor / stands the player up); an expired body is DEAD. */
 static inline void ffa_step(ffa_t *a, float dt, int results[FFA_BOTS + 1]) {
     for (unsigned i = 0; i <= FFA_BOTS; i++) results[i] = FFV_EV_NONE;
-    memset(a->reviving, 0xFF, sizeof(a->reviving));
+    dce_memset(a->reviving, 0xFF, sizeof(a->reviving));
     for (unsigned body = 0; body <= FFA_BOTS; body++) {
         ffv_t *v = body == 0 ? &a->player_v : &a->bot_v[body - 1];
         const int downed = body == 0 ? a->player_state == FFA_DOWNED : a->bot[body - 1].state == FFA_DOWNED;
@@ -256,10 +257,10 @@ static inline float ffa_follow_wu(unsigned follow) {
 /* slot 1..3. reviver_slot: the bot ffa_pick_reviver chose for the player's body (-1 none). The player's body is the only one a bot revives on its own account; a downed bot is the player's to revive. */
 static inline void ffa_bot_decide(const ffa_t *a, unsigned slot, const ffa_bot_view_t *in, int reviver_slot, ffa_bot_plan_t *out) {
     const ffb_orders_t *o = &a->orders[slot - 1];
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     out->want = FFA_WANT_FOLLOW;
     out->follow_wu = ffa_follow_wu(o->follow);
-    memcpy(out->goal, a->player_pos, sizeof(out->goal));
+    dce_memcpy(out->goal, a->player_pos, sizeof(out->goal));
     if (o->stance == FFB_STANCE_COVER) {   /* #342 COVER ME: close, at his back, the bots 45 degrees apart; no look yet: the plain follow */
         out->follow_wu = FFA_COVER_FOLLOW_WU;
         const shz_vec2_t aim = shz_vec2_init(a->player_aim[0], a->player_aim[1]);
@@ -271,13 +272,13 @@ static inline void ffa_bot_decide(const ffa_t *a, unsigned slot, const ffa_bot_v
             out->at_back = 1;
         }
     }
-    if (o->stance == FFB_STANCE_HOLD) { out->want = FFA_WANT_HOLD; memcpy(out->goal, in->pos, sizeof(out->goal)); }
+    if (o->stance == FFB_STANCE_HOLD) { out->want = FFA_WANT_HOLD; dce_memcpy(out->goal, in->pos, sizeof(out->goal)); }
     if (a->player_state == FFA_DOWNED && reviver_slot == (int)slot - 1) {
         const int forced = o->revive_first_until > in->clock;
         const int hurt = in->health_fraction < FFA_BOT_FLEE_HEALTH && in->enemy_distance < FFA_BOT_FLEE_WU;
         const float downed_for = FFV_DOWNED_SECONDS - a->player_v.downed_left;   /* the record's own countdown: no second timer */
         if ((in->enemy_near_body >= FFA_REVIVE_SAFE_WU || forced || downed_for >= FFA_REVIVE_FALLBACK_S) && !hurt) {
-            memcpy(out->goal, a->player_v.pos, sizeof(out->goal));
+            dce_memcpy(out->goal, a->player_v.pos, sizeof(out->goal));
             out->want = shz_vec2_distance_sqr(shz_vec2_init(in->pos[0], in->pos[1]), shz_vec2_init(a->player_v.pos[0], a->player_v.pos[1])) <= FFV_RADIUS * FFV_RADIUS * 0.64f ? FFA_WANT_REVIVE : FFA_WANT_GO_REVIVE;   /* inside 0.8 of the radius: stop and crouch */
             out->crouch = out->want == FFA_WANT_REVIVE;
         }
@@ -292,7 +293,7 @@ static inline void ffa_bot_decide(const ffa_t *a, unsigned slot, const ffa_bot_v
             if (d < bd) { bd = d; best = (int)j; }
         }
         if (best >= 0) {
-            memcpy(out->goal, a->bot_v[best].pos, sizeof(out->goal));
+            dce_memcpy(out->goal, a->bot_v[best].pos, sizeof(out->goal));
             out->want = bd <= FFV_RADIUS * FFV_RADIUS * 0.64f ? FFA_WANT_REVIVE : FFA_WANT_GO_REVIVE;
             out->crouch = out->want == FFA_WANT_REVIVE;
         }
@@ -316,7 +317,7 @@ static inline int ffa_fell_lost(const ffa_t *a, const float p[3]) { return ff_no
 static inline void ffa_bot_lost(ffa_t *a, unsigned slot, const float pos[3]) {
     if (slot < 1 || slot > FFA_BOTS || a->bot[slot - 1].state != FFA_ALIVE) return;
     ffa_bot_t *b = &a->bot[slot - 1];
-    memcpy(b->pos, pos, sizeof(b->pos));
+    dce_memcpy(b->pos, pos, sizeof(b->pos));
     b->crouched = 0;
     b->state = FFA_DEAD;
     ffa_event(a, FFA_E_BOT_DEAD, (int)slot, 0.0f);

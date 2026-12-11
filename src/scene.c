@@ -17,6 +17,7 @@
 #include "menu_sink_frame.h"
 #include "crt_filter.h"   /* #155 VIDEO FILTER: over the menus too */
 #include "ja_glyphs.h"   /* F-LANG-JA: the pool's line per frame (ja_glyphs_frame) */
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { float x,y,z,u,v; } vertex_t;
@@ -67,7 +68,7 @@ static int read_exact(FILE *f, void *data, size_t bytes) {
 /* Integer exponent check survives -ffast-math's finite-value assumption. */
 static int finite_float(float value) {
     uint32_t bits;
-    memcpy(&bits,&value,sizeof(bits));
+    dce_memcpy(&bits,&value,sizeof(bits));
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
 
@@ -188,7 +189,7 @@ static void load_flare(FILE *f) {
     uint32_t first;
     flare=memalign(32,sizeof(*flare));
     if (!flare) return;
-    memset(flare,0,sizeof(*flare));
+    dce_memset(flare,0,sizeof(*flare));
     int good=read_exact(f,&first,sizeof(first)) && first+FLARE_BITMAPS<=texture_count && read_exact(f,flare->direction,sizeof(flare->direction)) && read_exact(f,flare->row,sizeof(flare->row));
     for (int i=0; good && i<FLARE_ROWS; i++) good=(flare->row[i].rgb_bitmap>>24)<FLARE_BITMAPS;
     if (!good) { free(flare); flare=NULL; return; }
@@ -239,7 +240,7 @@ int scene_init(void) {
         ui_texture=NULL;
         return -1;
     }
-    memset(upload,0,UPLOAD_BYTES);
+    dce_memset(upload,0,UPLOAD_BYTES);
     texture_t ui={ui_texture,1024,512};
     make_header(&ui_header,&ui,3);
     ui_uploaded=0;
@@ -267,7 +268,7 @@ int scene_init(void) {
         for (int j=0;j<7;++j) if (!finite_float(steps[i].camera[j])) goto bad;
     }
     if (steps[0].delay>2.0f) steps[0].delay=2.0f;   /* Halo: DCE DEPARTURE: the ring_loop script sleeps 200 ticks, 6.67 s, on every step (extract-menu-graphics.py); step 0 at 2 s, every lap 4.67 s shorter */
-    memcpy(start,current,sizeof(start));
+    dce_memcpy(start,current,sizeof(start));
     for (unsigned i=0;i<texture_count;++i) {
         uint32_t dim[2];
         if (!read_exact(f,dim,sizeof(dim)) || dim[0]>>16>1 || !read_texture(f,&textures[i],dim[0]&0xffff,dim[1])) goto bad;
@@ -362,8 +363,8 @@ static uint64_t title_last;
 
 static void title_command(const float p[7], float seconds) {
     cam_obs_params_t t;
-    memset(&t,0,sizeof(t));
-    memcpy(t.focus,p,12);t.fov=p[6];
+    dce_memset(&t,0,sizeof(t));
+    dce_memcpy(t.focus,p,12);t.fov=p[6];
     cam_obs_axes(p[3],p[4],p[5],t.forward,t.up);
     cam_observer_command(&title_obs,&t,shz_floorf(seconds),0);
 }
@@ -558,7 +559,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     if (upload && !(ui_hold && ui_uploaded)) {   /* an unchanged frame (main.c's page cache) is not copied and uploaded again: about 1 MB a frame */
         /* SH4ZAM shz_memcpy32: a row is 1280 bytes (40 x 32), the upload buffer is aligned(32) and its pitch 2048, the frame a memalign(32) buffer (8 is enough for the source) */
         if (!((uintptr_t)ui & 7)) for (int y=0;y<480;++y) shz_memcpy32(upload+y*1024,ui+y*640,640*2);
-        else for (int y=0;y<480;++y) memcpy(upload+y*1024,ui+y*640,640*2);
+        else for (int y=0;y<480;++y) dce_memcpy(upload+y*1024,ui+y*640,640*2);
         pvr_txr_load(upload,ui_texture,UPLOAD_BYTES);
         ui_uploaded=1;
     }

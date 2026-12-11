@@ -1,6 +1,7 @@
 #include "hud_scope.h"
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 /* sniper: black box 63,8 .. 449,248 of 512x256 texels (centre 256,128) -> HUD 127,120 .. 513,360, ring 2 outside it: 125,118 .. 515,362, radius 14 + 2.
  * pistol: black disc radius 119 of 256x256 texels (centre 128,128) -> HUD centre 320,240; ring 2 outside it: radius 121. Numbers read from the
@@ -65,7 +66,7 @@ void hud_scope_build(hud_scope_t *out, int shape, float full_x0, float full_x1) 
         edge[m][0] = edge[i][0]; edge[m][1] = edge[i][1]; inner[m][0] = inner[i][0]; inner[m][1] = inner[i][1];
         m++;
     }
-    memset(out, 0, sizeof(*out));   /* the end flags: only the strip ends are written */
+    dce_memset(out, 0, sizeof(*out));   /* the end flags: only the strip ends are written */
     if (m < 3) return;
     for (int i = 0; i < m; i++) side[i] = to_screen_edge(edge[i], full_x0, full_x1, rim[i]);
     /* outside: a quad from each window segment straight out to the screen edge (rim i, edge i, rim j, edge j ...). Where the screen turns a corner between

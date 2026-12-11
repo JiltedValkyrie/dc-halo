@@ -12,6 +12,7 @@
 #include "profile.h"   /* #23 / #33: the permanent profile */
 #include "version.h"
 #include "audio.h"
+#include "dce_mem.h"
 #if defined(DCE_DISC_GATE) && DCE_DISC_GATE
 #include "dialogue.h"   /* DISCOGRAPHY: the fight copies (discog_host) */
 #endif

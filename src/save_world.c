@@ -1,5 +1,6 @@
 #include "save_world.h"
 #include <string.h>
+#include "dce_mem.h"
 
 _Static_assert(SAVE_MAX_VEHICLES == VEHICLE_MAX, "the save keeps one row per table slot");
 _Static_assert(SAVE_MAX_RIDERS == VEHICLE_MAX_SEATS, "the save keeps every seat");
@@ -38,9 +39,9 @@ void save_world_capture_vehicles(save_t *s, const vehicles_t *vs, const int32_t 
         if (!v->created) continue;
         kept[i] = 1;
         save_vehicle_t *o = &s->vehicles[s->vehicle_count++];
-        memset(o, 0, sizeof(*o));
+        dce_memset(o, 0, sizeof(*o));
         o->slot = (uint8_t)i; o->placement = v->placement; o->type = v->type;
-        memcpy(o->com, v->com, 12); memcpy(o->forward, v->forward, 12); memcpy(o->up, v->up, 12); memcpy(o->vel, v->vel, 12);
+        dce_memcpy(o->com, v->com, 12); dce_memcpy(o->forward, v->forward, 12); dce_memcpy(o->up, v->up, 12); dce_memcpy(o->vel, v->vel, 12);
         o->flags = v->flags; o->serial = v->serial;
         o->enterable = v->enterable; o->parent = v->parent; o->parent_seat = v->parent_seat < 0 ? 0xffu : (uint8_t)v->parent_seat;
         o->door_state = v->door_state; o->door_tick = v->door_tick;
@@ -48,7 +49,7 @@ void save_world_capture_vehicles(save_t *s, const vehicles_t *vs, const int32_t 
         o->body = v->body; o->fly_list = v->fly_list; o->fly_atom = v->fly_atom; o->fly_radius = v->fly_radius;   /* CE fidelity F: written by their flag bits */
         if (v->path_state == VEH_PATH_PLAY) {
             o->path_state = v->path_state; o->path_mode = v->path_mode; o->path_index = v->path_index; o->path_tick = v->path_tick; o->path_key = v->path_key;
-            memcpy(o->path_kpos, v->path_kpos, 12); memcpy(o->path_off, v->path_off, 12);
+            dce_memcpy(o->path_kpos, v->path_kpos, 12); dce_memcpy(o->path_off, v->path_off, 12);
         }
         for (int seat = 0; seat < VEHICLE_MAX_SEATS; seat++) {
             const uint8_t kind = v->rider[seat];
@@ -87,8 +88,8 @@ int save_world_apply_vehicles(vehicles_t *vs, const save_t *s, const vehicle_def
         const save_vehicle_t *o = &s->vehicles[n];
         if (o->slot >= VEHICLE_MAX || o->placement >= defs->placement_count || o->type >= defs->type_count || defs->placements[o->placement].type != o->type) continue;
         vehicle_t *v = &vs->v[o->slot];
-        memset(v, 0, sizeof(*v));
-        memcpy(v->com, o->com, 12); memcpy(v->forward, o->forward, 12); memcpy(v->up, o->up, 12); memcpy(v->vel, o->vel, 12);
+        dce_memset(v, 0, sizeof(*v));
+        dce_memcpy(v->com, o->com, 12); dce_memcpy(v->forward, o->forward, 12); dce_memcpy(v->up, o->up, 12); dce_memcpy(v->vel, o->vel, 12);
         v->type = o->type; v->placement = o->placement; v->flags = o->flags; v->serial = o->serial;
         v->created = 1; v->enterable = o->enterable != 0; v->driver = -1; v->gunner = -1;
         v->parent = o->parent; v->parent_seat = o->parent_seat == 0xffu ? -1 : (int8_t)o->parent_seat;
@@ -101,7 +102,7 @@ int save_world_apply_vehicles(vehicles_t *vs, const save_t *s, const vehicle_def
         else v->flags &= ~VEH_F_FLY_LIST;                 /* the fighter's AI state otherwise starts over (fly_mode NONE: it chooses again), as every unit's AI does */
         if (o->path_state == VEH_PATH_PLAY && o->path_index && o->path_index <= defs->path_count) {   /* a row of this build's vehpaths.bin, else the ship stands where it was */
             v->path_state = VEH_PATH_PLAY; v->path_mode = o->path_mode; v->path_index = o->path_index; v->path_tick = o->path_tick; v->path_key = o->path_key;
-            memcpy(v->path_kpos, o->path_kpos, 12); memcpy(v->path_off, o->path_off, 12);
+            dce_memcpy(v->path_kpos, o->path_kpos, 12); dce_memcpy(v->path_off, o->path_off, 12);
         }
         if (o->serial > vs->serial_next) vs->serial_next = o->serial;
         const unsigned seats = defs->types[v->type].seat_count;

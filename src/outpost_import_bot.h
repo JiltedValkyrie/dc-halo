@@ -16,6 +16,7 @@
 
 #include "outpost_share.h"      /* ops_import_t, opsh_role, opsh_role_skill, opsh_name (pulls outpost_save.h, outpost_bodies.h, outpost_persona.h, outpost_roster_data.h) */
 #include "outpost_affinity.h"   /* oaf_run_t, oaf_commit, OAF_WALKIN_MAX */
+#include "dce_mem.h"
 
 /* the role (OPSH_ROLE_*) the import's interests give */
 static inline unsigned oib_role(const ops_import_t *im) { return opsh_role(im->interests); }
@@ -55,7 +56,7 @@ static inline ob_slot_t oib_slot(const ops_import_t *im, const char *name) {
 /* The tracker for a run: import slot i is entry i; the x1.5 follows the player's shared interest with that import. */
 static inline void oib_run_begin(oaf_run_t *r, const ops_t *o) {
     uint16_t interests[OAF_BOTS];
-    memset(interests, 0, sizeof(interests));
+    dce_memset(interests, 0, sizeof(interests));
     for (unsigned i = 0; i < OPS_IMPORTS; i++) interests[i] = (o->import[i].flags & 1u) ? o->import[i].interests : 0u;
     oaf_run_begin(r, o->interests, interests);
 }

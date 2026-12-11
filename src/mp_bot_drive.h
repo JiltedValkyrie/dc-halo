@@ -10,12 +10,13 @@
 #include "sh4zam/shz_sh4zam.h"
 #include "mp_bot.h"
 #include "net_input.h"
+#include "dce_mem.h"
 
 #define MP_BOT_DRIVE_SLOW_WU 4.0f
 #define MP_BOT_DRIVE_MIN 0.35f
 
 static inline void mp_bot_drive(const float com[3], const float forward[3], const mp_bot_out_t *o, int scout, net_action_t *a) {
-    memset(a, 0, sizeof *a);
+    dce_memset(a, 0, sizeof *a);
     a->weapon = a->grenade = a->zoom = NET_INPUT_NONE;
     const shz_vec2_t to = o->move ? shz_vec2_init(o->move_to[0] - com[0], o->move_to[1] - com[1]) : shz_vec2_init(0.0f, 0.0f);
     const float len = shz_vec2_magnitude(to);

@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define FFV_DOWNED_SECONDS 30.0f   /* the countdown to death */
 #define FFV_REVIVE_SECONDS 5.0f    /* a crouching friend inside the circle fills the progress in this long */
@@ -33,12 +34,12 @@ typedef struct {
     float pos[3];          /* the body */
 } ffv_t;
 
-static inline void ffv_reset(ffv_t *v) { memset(v, 0, sizeof(*v)); }
+static inline void ffv_reset(ffv_t *v) { dce_memset(v, 0, sizeof(*v)); }
 static inline void ffv_start(ffv_t *v, const float pos[3]) {
-    memset(v, 0, sizeof(*v));
+    dce_memset(v, 0, sizeof(*v));
     v->state = FFV_DOWNED;
     v->downed_left = FFV_DOWNED_SECONDS;
-    memcpy(v->pos, pos, sizeof(v->pos));
+    dce_memcpy(v->pos, pos, sizeof(v->pos));
 }
 
 /* Inside the circle: the distance on the ground (z ignored, a revive is not a climb). A zero distance is inside (shz_sqrtf has the zero test; shz_vec2_magnitude does not). */

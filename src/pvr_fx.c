@@ -2,6 +2,7 @@
  * read the frame on screen, take last frame's glow off it, upload the bloom map, then draw the bloom and the rays; the stamp goes last of the frame.
  * EYE, CA, TAA, FOCUS, AO (CAVITY) and VISOR (THERMAL) removed 2026-12-02 (Lead's order, removal (B)): the gain stays 1.0 (the history, unfeed, black-frame guard and fade stay). */
 #include "pvr_fx.h"
+#include "dce_mem.h"
 #if PVR_FX_SUBSET
 #include <kos.h>
 #include <stdio.h>
@@ -151,7 +152,7 @@ static void box_clip(pvr_poly_hdr_t *const *hd, int n, float w, float h, int har
     if (!row_box || !hard) return;
     const float size = sh4der_fx_box_size(row_box), bw = size, bh = shz_fminf(size * 0.95f, 1.0f);
     pvr_poly_hdr_t clip;
-    memset(&clip, 0, sizeof(clip));
+    dce_memset(&clip, 0, sizeof(clip));
     clip.cmd = PVR_CMD_USERCLIP;
     clip.start_x = (uint32_t)(w * (0.5f - 0.5f * bw) * (1.0f / 32.0f));
     clip.start_y = (uint32_t)(h * (0.5f - 0.5f * bh) * (1.0f / 32.0f));

@@ -2,6 +2,7 @@
 #include <sys/stat.h>
 #include "discio.h"
 #include "io_prof.h"   /* the IO tab: time on the game thread inside disc calls (docs/plans/FEATURE_GAPS.md F127) */
+#include "dce_mem.h"
 #if defined(_arch_dreamcast) || defined(DISCIO_REAL)
 #include <string.h>
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
@@ -43,7 +44,7 @@ FILE *disc_fopen(const char *path, const char *mode) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
     if (f) {
         const size_t n = strlen(path), skip = n > 27 ? n - 27 : 0;
-        recent[recent_at].f = f; memcpy(recent[recent_at].name, path + skip, n - skip + 1); recent_at = (recent_at + 1) & 7u;
+        recent[recent_at].f = f; dce_memcpy(recent[recent_at].name, path + skip, n - skip + 1); recent_at = (recent_at + 1) & 7u;
         const uint32_t us = (uint32_t)(IO_NOW() - io_t);
         if (us >= SLOW_MS_US) slow_note("open", f, path, us, 0);
     }
@@ -97,7 +98,7 @@ static size_t disc_fread_impl(void *dst, size_t size, size_t count, FILE *f) {
             if (!((uintptr_t)(p + done) & 31u)) { const size_t got = fread(p + done, 1, want, f); done += got; if (got != want) goto out; break; }
             if (want > DISC_BOUNCE) want = DISC_BOUNCE;
             const size_t got = fread(bounce, 1, want, f);
-            memcpy(p + done, bounce, got);
+            dce_memcpy(p + done, bounce, got);
             done += got;
             stream -= got;
             disc_stats.bounced++;
@@ -107,7 +108,7 @@ static size_t disc_fread_impl(void *dst, size_t size, size_t count, FILE *f) {
             size_t want = n - done;
             if (want > DISC_BOUNCE - 1u) want = DISC_BOUNCE - 1u;
             const size_t got = fread(bounce + 1, 1, want, f);
-            memcpy(p + done, bounce + 1, got);
+            dce_memcpy(p + done, bounce + 1, got);
             done += got;
             disc_stats.bounced++;
             if (got != want) break;
@@ -124,7 +125,7 @@ static size_t disc_fread_impl(void *dst, size_t size, size_t count, FILE *f) {
         if (want > DISC_BOUNCE)
             want = DISC_BOUNCE;
         const size_t got = fread(bounce, 1, want, f);
-        memcpy(p + done, bounce, got);
+        dce_memcpy(p + done, bounce, got);
         done += got;
         disc_stats.bounced++;
         if (got != want)

@@ -22,6 +22,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 /* ---- wire constants ---------------------------------------------------------------------------------------------------------------------------------------- */
 #define NET_MAGIC 0x4E44u            /* "DN" first two bytes: anything else on the port is dropped */
@@ -138,7 +139,7 @@ static inline int net_seq_newer(uint16_t a, uint16_t b) { return (int16_t)(uint1
 /* ---- sending ----------------------------------------------------------------------------------------------------------------------------------------------- */
 /* host: listen; guest: join ip:port. now = ms. Call it once the link is NET_L_UP (src/net.h): the guest's 10 s join timer starts here, a dial must not eat it. */
 static inline void net_session_init(net_session_t *s, int role, uint8_t link, uint32_t build, uint32_t peer_ip, uint16_t peer_port, uint32_t now) {
-    memset(s, 0, sizeof *s);
+    dce_memset(s, 0, sizeof *s);
     s->role = (uint8_t)role; s->link = link; s->build = build; s->peer_ip = peer_ip; s->peer_port = peer_port;
     s->state = role == NET_ROLE_HOST ? NET_S_WAITING : NET_S_JOINING;
     s->t_start = s->t_rx = now; s->t_hello = now - NET_HELLO_MS;   /* the first HELLO goes on the first tick */
@@ -163,7 +164,7 @@ static inline unsigned net_session_wrap(net_session_t *s, int kind, const void *
     if (len > NET_MAX_PAYLOAD || ((kind == NET_K_PREGAME || kind == NET_K_DAMAGE || kind == NET_K_DAMAGE_ACK || kind == NET_K_ITEMS || kind == NET_K_ROSTER || kind == NET_K_RULES || kind == NET_K_BLAST) && s->proto != NET_PROTO)) return 0;
     net_put16(out + NET_O_MAGIC, NET_MAGIC); out[NET_O_KIND] = (uint8_t)kind; out[NET_O_FLAGS] = s->peer_chan;
     net_put16(out + NET_O_SEQ, ++s->seq_out); net_put16(out + NET_O_ACK, s->seq_in); net_put16(out + NET_O_ACK_BITS, s->in_bits);
-    if (len) memcpy(out + NET_HDR_BYTES, payload, len);
+    if (len) dce_memcpy(out + NET_HDR_BYTES, payload, len);
     s->tx_pkts++; s->tx_bytes += NET_HDR_BYTES + len;
     return NET_HDR_BYTES + len;
 }
@@ -257,7 +258,7 @@ static inline int net_host_join_request(net_session_t *s, uint16_t seq, unsigned
         return NET_RX_CONTROL;
     }
     s->peer_ip = ip; s->peer_port = port; s->peer_chan = chan; s->peer_link = b[1]; s->reason = NET_R_NONE;
-    memset(&s->peer, 0, sizeof s->peer); s->peer_nonce = 0;
+    dce_memset(&s->peer, 0, sizeof s->peer); s->peer_nonce = 0;
     if (s->proto != NET_PROTO_LEGACY) {
         s->peer.colour = b[6]; net_get_name(s->peer.name, b + 7); s->peer_nonce = net_get32(b + 19);
         s->last_nonce = n >= NET_HELLO_REJOIN_BYTES ? net_get32(b + 23) : 0u;
@@ -294,7 +295,7 @@ static inline int net_rx_welcome(net_session_t *s, const uint8_t *b, unsigned n,
     if (n < (s->proto == NET_PROTO_LEGACY ? NET_WELCOME_LEGACY_BYTES : NET_WELCOME_BYTES)) return NET_RX_DROP;
     s->match.slot = b[0]; s->match.map = b[1]; s->match.gametype = b[2]; s->match.score = b[3];
     s->match.seed = net_get32(b + 4); s->match.map_crc = net_get32(b + 8);
-    s->players = 2u; s->peer_link = 0; memset(&s->peer, 0, sizeof s->peer);
+    s->players = 2u; s->peer_link = 0; dce_memset(&s->peer, 0, sizeof s->peer);
     if (s->proto != NET_PROTO_LEGACY) {
         s->players = b[12]; s->peer_link = b[13]; s->peer.colour = b[14]; net_get_name(s->peer.name, b + 15);
     }

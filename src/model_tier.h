@@ -20,6 +20,7 @@
 #include <stdint.h>
 #include <sh4zam/shz_sh4zam.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define MODEL_TIER_PERFORMANCE 0
 #define MODEL_TIER_BALANCED 1
@@ -42,8 +43,8 @@ static inline model_tier_t model_tier_table(const uint8_t *d, uint32_t size, uns
     model_tier_t t = { NULL, 0, 0.0f, 0.0f, { 0.0f, 0.0f, 0.0f } };
     uint32_t off = 0, count = 0;
     if (size < 96) return t;
-    memcpy(&off, d + 88, 4);
-    memcpy(&count, d + 92, 4);
+    dce_memcpy(&off, d + 88, 4);
+    dce_memcpy(&count, d + 92, 4);
     unsigned rows = count & 0xFFFFu, flags = count >> 16, words = flags & 0xFFu, ladder = (flags & MODEL_TIER_LADDER) != 0;
     unsigned head = words ? (ladder ? 20u : 8u) : 0u;
     if ((flags & ~(0xFFu | MODEL_TIER_LADDER)) || (ladder && !words)) return t;
@@ -52,12 +53,12 @@ static inline model_tier_t model_tier_table(const uint8_t *d, uint32_t size, uns
         (size - off) < head || (size - off - head) / (2u * words) < rows)
         return t;
     if (head) {
-        memcpy(&t.far_pixels, d + off, 4);
-        memcpy(&t.radius, d + off + 4, 4);
+        dce_memcpy(&t.far_pixels, d + off, 4);
+        dce_memcpy(&t.radius, d + off + 4, 4);
         if (!(t.far_pixels > 0.0f && t.radius > 0.0f)) t.far_pixels = t.radius = 0.0f;
     }
     if (ladder) {
-        memcpy(t.ladder, d + off + 8, sizeof(t.ladder));
+        dce_memcpy(t.ladder, d + off + 8, sizeof(t.ladder));
         if (!(t.radius > 0.0f && t.ladder[0] > 0.0f && t.ladder[0] <= t.ladder[1] && t.ladder[1] <= t.ladder[2]))
             t.ladder[0] = t.ladder[1] = t.ladder[2] = 0.0f;   /* not a usable ladder: model_tier_cinematic keeps the setting */
     }
@@ -72,7 +73,7 @@ static inline int model_tier_geom(const model_tier_t *t, unsigned perm, unsigned
     if (!t->rows || tier == MODEL_TIER_PERFORMANCE || tier > MODEL_TIER_XTREME) return base;
     unsigned word = tier - 1 < t->words ? tier - 1 : t->words - 1;
     int16_t g;
-    memcpy(&g, t->rows + (perm * t->words + word) * 2, 2);
+    dce_memcpy(&g, t->rows + (perm * t->words + word) * 2, 2);
     return g >= 0 && (unsigned)g < geoms ? g : base;
 }
 

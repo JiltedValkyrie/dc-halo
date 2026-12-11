@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_weapons.h"
 #include <string.h>
+#include "../dce_mem.h"
 
 _Static_assert(sizeof(opence_weapon_slot_t)==96, "native weapon identity budget");
 _Static_assert(sizeof(opence_weapons_t)==396, "native four-slot inventory budget");
@@ -16,7 +17,7 @@ static int find(const opence_weapons_t *s, int32_t id, uint32_t generation) {
     return -1;
 }
 static void empty(opence_weapon_slot_t *p) {
-    memset(p,0,sizeof *p); p->id=-1; p->fired_tick=-1; p->machine.kind=WPN_TYPES;
+    dce_memset(p,0,sizeof *p); p->id=-1; p->fired_tick=-1; p->machine.kind=WPN_TYPES;
 }
 static void capture(opence_weapons_t *s, const weapon_t *w) {
     if (s->current>=0) weapon_machine_save(&s->slot[(unsigned)s->current].machine,w);
@@ -39,7 +40,7 @@ static void forget(opence_weapons_t *s, unsigned i) {
 /* Compatibility mirror only. Duplicate definitions have independent native
  * objects; the selected object's copy wins the campaign kind-indexed view. */
 static void mirror(const opence_weapons_t *s, weapon_t *w) {
-    memset(w->slots,0,sizeof w->slots);
+    dce_memset(w->slots,0,sizeof w->slots);
     for (int i=0;i<4;i++) if (s->slot[i].id!=-1) {
         const weapon_machine_t *m=&s->slot[i].machine;
         weapon_slot_t *v=&w->slots[m->kind];
@@ -49,11 +50,11 @@ static void mirror(const opence_weapons_t *s, weapon_t *w) {
 }
 int opence_weapons_construct(weapon_machine_t *m, unsigned kind, uint32_t seed) {
     if (!m || !supported(kind)) return 0;
-    memset(m,0,sizeof *m); m->kind=kind; m->seed=seed?seed:1u;
+    dce_memset(m,0,sizeof *m); m->kind=kind; m->seed=seed?seed:1u;
     return 1;
 }
 void opence_weapons_begin(opence_weapons_t *s, weapon_t *w, int32_t unit, uint32_t generation) {
-    memset(s,0,sizeof *s); s->unit=unit; s->generation=generation;
+    dce_memset(s,0,sizeof *s); s->unit=unit; s->generation=generation;
     s->current=s->desired=-1;
     for (unsigned i=0;i<4;i++) empty(&s->slot[i]);
     weapon_machine_load(w,&s->slot[0].machine); mirror(s,w);
@@ -72,7 +73,7 @@ int opence_weapons_ready(opence_weapons_t *s, weapon_t *w, int busy, int32_t tic
         weapon_machine_ready(w); capture(s,w);
         s->slot[(unsigned)s->current].used_tick=tick;
     } else {
-        weapon_machine_t m; memset(&m,0,sizeof m); m.kind=WPN_TYPES;
+        weapon_machine_t m; dce_memset(&m,0,sizeof m); m.kind=WPN_TYPES;
         weapon_machine_load(w,&m);
     }
     mirror(s,w); return 1;
@@ -125,7 +126,7 @@ int opence_weapons_apply(opence_weapons_t *s, weapon_t *w,
     *s=next;
     if (s->current>=0) weapon_machine_load(w,&s->slot[(unsigned)s->current].machine);
     else {
-        weapon_machine_t m; memset(&m,0,sizeof m); m.kind=WPN_TYPES;
+        weapon_machine_t m; dce_memset(&m,0,sizeof m); m.kind=WPN_TYPES;
         weapon_machine_load(w,&m);
     }
     mirror(s,w); return 1;
@@ -136,9 +137,9 @@ void opence_weapons_note(opence_weapons_t *s, const weapon_t *w, int32_t tick, i
 }
 void opence_weapons_read(opence_weapons_t *s, const weapon_t *w, const int8_t grenades[2],
                          opence_authority_inventory_state_t *out) {
-    capture(s,w); memset(out,0,sizeof *out); out->inventory.unit_id=s->unit;
+    capture(s,w); dce_memset(out,0,sizeof *out); out->inventory.unit_id=s->unit;
     out->inventory.current_weapon=s->current;
-    memcpy(out->inventory.grenades,grenades,2);
+    dce_memcpy(out->inventory.grenades,grenades,2);
     for (unsigned i=0;i<4;i++) {
         const opence_weapon_slot_t *p=&s->slot[i]; const weapon_machine_t *m=&p->machine;
         out->inventory.weapon_ids[i]=p->id; out->fired_tick[i]=p->fired_tick;

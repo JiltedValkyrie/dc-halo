@@ -2,6 +2,7 @@
  * HALOCFG and from the campaign save: a bad or missing file never touches them. No card: the session keeps the RAM copy `outpost` and outpost_store() reports -1. DEPARTURE, not OpenCE: OpenCE has no Firefight. */
 #include "outpost_save.h"
 #include "outpost_train.h"   /* FIELD OPS (VMU): the auto-check reads FIELDCHR from every card (outpost_train_scan) */
+#include "dce_mem.h"
 
 ops_t outpost;
 
@@ -32,7 +33,7 @@ int outpost_store(void) {
     uint8_t blob[OPS_FILE_BYTES];
     const unsigned n = ops_pack(&outpost, blob);
     vmu_pkg_t pkg;
-    memset(&pkg, 0, sizeof(pkg));
+    dce_memset(&pkg, 0, sizeof(pkg));
     strcpy(pkg.desc_short, "Halo OUTPOST");
     strcpy(pkg.desc_long, "OUTPOST roster, base and progress");
     strcpy(pkg.app_id, "HaloDCE");
@@ -72,7 +73,7 @@ unsigned outpost_train_scan(ot_report_t *r) {
     vchr_card_t cards[OT_CARDS_MAX];
     unsigned n = 0;
 #ifdef _arch_dreamcast
-    memset(cards, 0, sizeof(cards));
+    dce_memset(cards, 0, sizeof(cards));
     for (size_t k = 0; n < OT_CARDS_MAX; k++) {
         maple_device_t *dev = maple_enum_type(k, MAPLE_FUNC_MEMCARD);
         if (!dev) break;

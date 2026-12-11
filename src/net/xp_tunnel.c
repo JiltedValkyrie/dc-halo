@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../dce_mem.h"
 
 enum {
     MAGIC = 0x69, HEADER = 15, TAG = 16, MAX_INNER = 1400,
@@ -50,7 +51,7 @@ static void sha_block(uint32_t *h, const uint8_t *p) {
     uint32_t w[64], v[8]; int t;
     for (t = 0; t < 16; t++) w[t] = (uint32_t)p[t*4] << 24 | (uint32_t)p[t*4+1] << 16 | (uint32_t)p[t*4+2] << 8 | p[t*4+3];
     for (t = 16; t < 64; t++) w[t] = w[t-16] + (ROR(w[t-15],7) ^ ROR(w[t-15],18) ^ (w[t-15] >> 3)) + w[t-7] + (ROR(w[t-2],17) ^ ROR(w[t-2],19) ^ (w[t-2] >> 10));
-    memcpy(v, h, sizeof v);
+    dce_memcpy(v, h, sizeof v);
     for (t = 0; t < 64; t++) {
         uint32_t a = v[7] + (ROR(v[4],6) ^ ROR(v[4],11) ^ ROR(v[4],25)) + ((v[4] & v[5]) ^ (~v[4] & v[6])) + K[t] + w[t];
         uint32_t b = (ROR(v[0],2) ^ ROR(v[0],13) ^ ROR(v[0],22)) + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
@@ -60,13 +61,13 @@ static void sha_block(uint32_t *h, const uint8_t *p) {
 }
 static void sha_begin(sha_t *s) {
     static const uint32_t I[8] = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
-    memcpy(s->h, I, sizeof I); s->size = 0;
+    dce_memcpy(s->h, I, sizeof I); s->size = 0;
 }
 static void sha_add(sha_t *s, const void *data, size_t n) {
     const uint8_t *p = data;
     while (n) {
         size_t at = (size_t)(s->size % 64), take = 64 - at < n ? 64 - at : n;
-        memcpy(s->block + at, p, take); s->size += take; p += take; n -= take;
+        dce_memcpy(s->block + at, p, take); s->size += take; p += take; n -= take;
         if (at + take == 64) sha_block(s->h, s->block);
     }
 }
@@ -81,8 +82,8 @@ static void sha_end(sha_t *s, uint8_t *out) {
 void xp_sha256(const void *d, size_t n, uint8_t out[32]) { sha_t s; sha_begin(&s); sha_add(&s, d, n); sha_end(&s, out); }
 void xp_hmac(const uint8_t *key, size_t ks, const void *d, size_t n, uint8_t out[32]) {
     uint8_t b[64], inner[32]; sha_t s; int i;
-    memset(b, 0, 64);
-    if (ks > 64) xp_sha256(key, ks, b); else memcpy(b, key, ks);
+    dce_memset(b, 0, 64);
+    if (ks > 64) xp_sha256(key, ks, b); else dce_memcpy(b, key, ks);
     for (i = 0; i < 64; i++) b[i] ^= 0x36;
     sha_begin(&s); sha_add(&s, b, 64); sha_add(&s, d, n); sha_end(&s, inner);
     for (i = 0; i < 64; i++) b[i] ^= 0x36 ^ 0x5c;
@@ -97,7 +98,7 @@ static void aead_tag(const uint8_t *key, const uint8_t *nonce, const void *ad, s
     if (ad_size % 16) crypto_poly1305_update(&c, zero, 16 - ad_size % 16);
     if (size) crypto_poly1305_update(&c, ct, size);
     if (size % 16) crypto_poly1305_update(&c, zero, 16 - size % 16);
-    memset(lengths, 0, 16);
+    dce_memset(lengths, 0, 16);
     for (i = 0; i < 4; i++) { lengths[i] = (uint8_t)((uint32_t)ad_size >> (8*i)); lengths[8+i] = (uint8_t)((uint32_t)size >> (8*i)); }
     crypto_poly1305_update(&c, lengths, 16);
     crypto_poly1305_final(&c, tag);
@@ -131,20 +132,20 @@ int xp_invite_parse(const char *text, uint8_t hash[XP_HASH_BYTES], uint8_t token
     for (i = 0; i < 64; i++) if (hex(text[i]) < 0) return 0; /* stops at the terminator too */
     if (text[64]) return 0;
     for (i = 0; i < 32; i++) all[i] = (uint8_t)(hex(text[i*2]) << 4 | hex(text[i*2+1]));
-    memcpy(hash, all, 16); memcpy(token, all + 16, 16);
+    dce_memcpy(hash, all, 16); dce_memcpy(token, all + 16, 16);
     return 1;
 }
-static void id_from_hash(const uint8_t *hash, uint8_t *id) { memcpy(id, hash, 6); id[0] = (uint8_t)((id[0] & 0xFC) | 2); }
+static void id_from_hash(const uint8_t *hash, uint8_t *id) { dce_memcpy(id, hash, 6); id[0] = (uint8_t)((id[0] & 0xFC) | 2); }
 static void derive(const uint8_t *token, const char *label, const uint8_t *id, uint8_t *digest) {
     uint8_t data[22]; size_t n = strlen(label);
-    memcpy(data, label, n);
-    if (id) { memcpy(data + n, id, 6); n += 6; }
+    dce_memcpy(data, label, n);
+    if (id) { dce_memcpy(data + n, id, 6); n += 6; }
     xp_hmac(token, XP_TOKEN_BYTES, data, n, digest);
 }
 static void make_topic(const uint8_t *token, const char *label, const uint8_t *id, char *topic) {
     static const char d[] = "0123456789abcdef"; uint8_t digest[32]; int i;
     derive(token, label, id, digest);
-    memcpy(topic, "hceu/3/", 7);
+    dce_memcpy(topic, "hceu/3/", 7);
     for (i = 0; i < 16; i++) { topic[7+i*2] = d[digest[i] >> 4]; topic[8+i*2] = d[digest[i] & 15]; }
     topic[39] = 0;
 }
@@ -156,7 +157,8 @@ static void fail(xp_tunnel_t *t, unsigned why) { if (t->state != XP_FAILED) { t-
 size_t xp_dns_query(uint8_t *out, size_t cap, const char *host, uint16_t id) {
     size_t n = 12, at = 12; const char *p = host;
     if (cap < 12 + 2 + 4 || !*host) return 0;
-    memset(out, 0, 12); out[0] = (uint8_t)(id >> 8); out[1] = (uint8_t)id; out[2] = 1; out[5] = 1;
+    dce_memset(out, 0,
+        12); out[0] = (uint8_t)(id >> 8); out[1] = (uint8_t)id; out[2] = 1; out[5] = 1;
     n = 13;
     for (;; p++) {
         if (*p == '.' || !*p) {
@@ -194,7 +196,7 @@ int xp_dns_answer(const uint8_t *m, size_t n, const uint8_t *query, size_t query
         if (!(at = dns_skip(m, n, at)) || at + 10 > n) return 0;
         type = (unsigned)m[at] << 8 | m[at + 1]; size = (unsigned)m[at + 8] << 8 | m[at + 9]; at += 10;
         if (size > n - at) return 0;
-        if (type == 1 && size == 4 && m[at - 8] == 0 && m[at - 7] == 1) { memcpy(ip, m + at, 4); return 1; }
+        if (type == 1 && size == 4 && m[at - 8] == 0 && m[at - 7] == 1) { dce_memcpy(ip, m + at, 4); return 1; }
         at += size;
     }
     return 0;
@@ -211,7 +213,7 @@ static void broker_flush(xp_tunnel_t *t, broker_t *b) {
         int n = t->io->tcp_send(t->ctx, b->fd, b->out, b->out_used);
         if (n == -2) return;
         if (n <= 0) { broker_close(t, b); return; }
-        memmove(b->out, b->out + n, b->out_used - (size_t)n); b->out_used = (uint16_t)(b->out_used - n);
+        dce_memmove(b->out, b->out + n, b->out_used - (size_t)n); b->out_used = (uint16_t)(b->out_used - n);
     }
 }
 /* Whole packet or nothing: signalling repeats anyway. */
@@ -221,17 +223,17 @@ static void broker_send(xp_tunnel_t *t, broker_t *b, uint8_t type, const uint8_t
     h[0] = type;
     do { uint8_t c = v & 127; v >>= 7; h[hs++] = (uint8_t)(v ? c | 128 : c); } while (v);
     if (b->out_used + hs + size > OUT_BYTES) return;
-    memcpy(b->out + b->out_used, h, hs);
-    if (size) memcpy(b->out + b->out_used + hs, body, size);
+    dce_memcpy(b->out + b->out_used, h, hs);
+    if (size) dce_memcpy(b->out + b->out_used + hs, body, size);
     b->out_used = (uint16_t)(b->out_used + hs + size); b->sent = now(t);
     broker_flush(t, b);
 }
-static size_t put_string(uint8_t *o, const char *s) { size_t n = strlen(s); o[0] = (uint8_t)(n >> 8); o[1] = (uint8_t)n; memcpy(o + 2, s, n); return n + 2; }
+static size_t put_string(uint8_t *o, const char *s) { size_t n = strlen(s); o[0] = (uint8_t)(n >> 8); o[1] = (uint8_t)n; dce_memcpy(o + 2, s, n); return n + 2; }
 static void publish(xp_tunnel_t *t, const char *topic, const uint8_t *data, size_t size) {
     uint8_t body[2 + TOPIC + MAX_MESSAGE + 28]; int i;
     size_t n = put_string(body, topic);
     if (n + size > sizeof body) return;
-    memcpy(body + n, data, size);
+    dce_memcpy(body + n, data, size);
     for (i = 0; i < BROKERS; i++) if (t->signal->brokers[i].state == B_READY) broker_send(t, &t->signal->brokers[i], 0x30, body, n + size);
 }
 static size_t put_candidates(xp_tunnel_t *t, uint8_t *m, int version) {
@@ -244,7 +246,7 @@ static size_t put_candidates(xp_tunnel_t *t, uint8_t *m, int version) {
         if (k == n) c[n++] = s->stun[i].address;
     }
     m[0] = (uint8_t)n;
-    for (i = 0; i < n; i++) { memcpy(m + 1 + i*6, &c[i].ip, 4); memcpy(m + 5 + i*6, &c[i].port, 2); }
+    for (i = 0; i < n; i++) { dce_memcpy(m + 1 + i*6, &c[i].ip, 4); dce_memcpy(m + 5 + i*6, &c[i].port, 2); }
     k = 1 + n*6;
     if (version == V_WEBRTC) m[k++] = 0;
     return k;
@@ -252,15 +254,15 @@ static size_t put_candidates(xp_tunnel_t *t, uint8_t *m, int version) {
 static void send_join_version(xp_tunnel_t *t, int version) {
     xp_signal_t *s = t->signal; uint8_t m[MAX_MESSAGE], sealed[MAX_MESSAGE + 28]; size_t n = 0;
     m[n++] = 'J'; m[n++] = (uint8_t)version;
-    memcpy(m + n, s->public_key, 32); n += 32;
-    memcpy(m + n, s->nonce, 8); n += 8;
+    dce_memcpy(m + n, s->public_key, 32); n += 32;
+    dce_memcpy(m + n, s->nonce, 8); n += 8;
     n += put_candidates(t, m + n, version);
     if (t->answered) {
         uint8_t data[6 + MAX_MESSAGE], digest[32];
-        memcpy(m + n, s->host_nonce, 8); n += 8;
-        memcpy(data, "join", 4); memcpy(data + 4, m, n);
+        dce_memcpy(m + n, s->host_nonce, 8); n += 8;
+        dce_memcpy(data, "join", 4); dce_memcpy(data + 4, m, n);
         xp_hmac(s->base, 32, data, 4 + n, digest);
-        memcpy(m + n, digest, 16); n += 16;
+        dce_memcpy(m + n, digest, 16); n += 16;
     }
     t->io->random(t->ctx, sealed, 12);
     n = 12 + xp_aead_seal(s->join_key, sealed, NULL, 0, m, n, sealed + 12);
@@ -293,7 +295,7 @@ static void add_candidates(xp_tunnel_t *t, const uint8_t *m, unsigned count) {
     unsigned i, k;
     for (i = 0; i < count; i++) {
         uint32_t ip; uint16_t port;
-        memcpy(&ip, m + i*6, 4); memcpy(&port, m + 4 + i*6, 2);
+        dce_memcpy(&ip, m + i*6, 4); dce_memcpy(&port, m + 4 + i*6, 2);
         if (!usable(ip, port)) continue;
         for (k = 0; k < t->candidate_count; k++) if (t->candidates[k].ip == ip && t->candidates[k].port == port) break;
         if (k < t->candidate_count) continue;
@@ -309,15 +311,15 @@ static void accept_received(xp_tunnel_t *t, const uint8_t *m, size_t size) {
     if (t->answered && (!same(host_public, s->host_public, 32) || !same(host_nonce, s->host_nonce, 8))) return;
     xp_sha256(host_public, 32, digest);
     if (!same(digest, t->host_hash, XP_HASH_BYTES)) return; /* wrong peer */
-    if (t->answered) memcpy(base, s->base, 32);
+    if (t->answered) dce_memcpy(base, s->base, 32);
     else {
         uint8_t shared[32], in[6 + 64]; static const uint8_t zero[32];
         crypto_x25519(shared, s->secret, host_public);
         if (same(shared, zero, 32)) return;
-        memcpy(in, "hceu/2", 6); memcpy(in + 6, s->public_key, 32); memcpy(in + 38, host_public, 32);
+        dce_memcpy(in, "hceu/2", 6); dce_memcpy(in + 6, s->public_key, 32); dce_memcpy(in + 38, host_public, 32);
         xp_hmac(shared, 32, in, sizeof in, base);
     }
-    memcpy(data, "accept", 6); memcpy(data + 6, m, size - 16);
+    dce_memcpy(data, "accept", 6); dce_memcpy(data + 6, m, size - 16);
     xp_hmac(base, 32, data, 6 + size - 16, digest);
     if (!same(digest, m + size - 16, 16)) return; /* not the host's */
     count = m[fixed];
@@ -331,12 +333,13 @@ static void accept_received(xp_tunnel_t *t, const uint8_t *m, size_t size) {
     add_candidates(t, m + fixed + 1, count);
     if (t->answered) return;
     { uint8_t in[7 + 16], secret[32];
-      memcpy(in, "session", 7); memcpy(in + 7, nonce, 8); memcpy(in + 15, host_nonce, 8);
+      dce_memcpy(in, "session", 7); dce_memcpy(in + 7, nonce, 8); dce_memcpy(in + 15, host_nonce,
+          8);
       xp_hmac(base, 32, in, sizeof in, secret);
       /* a host peer: upstream sends with the "joiner" key, receives with "host" */
       xp_hmac(secret, 32, "joiner", 6, t->send_key);
       xp_hmac(secret, 32, "host", 4, t->receive_key); }
-    memcpy(s->base, base, 32); memcpy(s->host_public, host_public, 32); memcpy(s->host_nonce, host_nonce, 8);
+    dce_memcpy(s->base, base, 32); dce_memcpy(s->host_public, host_public, 32); dce_memcpy(s->host_nonce, host_nonce, 8);
     s->version = (uint8_t)version;
     t->answered = 1; t->offered = now(t); t->sent = 0; t->receive_window = 1;
     send_join(t);
@@ -382,7 +385,7 @@ static void broker_read(xp_tunnel_t *t, broker_t *b) {
             if (t->state != XP_REACHING || b->fd < 0) return;
             used += hs + rem;
         }
-        if (b->fd >= 0 && used) { memmove(b->in, b->in + used, b->in_used - used); b->in_used = (uint16_t)(b->in_used - used); }
+        if (b->fd >= 0 && used) { dce_memmove(b->in, b->in + used, b->in_used - used); b->in_used = (uint16_t)(b->in_used - used); }
     }
 }
 static void broker_update(xp_tunnel_t *t, broker_t *b) {
@@ -402,7 +405,7 @@ static void broker_update(xp_tunnel_t *t, broker_t *b) {
         if (r) {
             uint8_t body[64]; size_t n;
             static const uint8_t head[] = {0,4,'M','Q','T','T',4,2,0,60};
-            memcpy(body, head, sizeof head); n = sizeof head;
+            dce_memcpy(body, head, sizeof head); n = sizeof head;
             n += put_string(body + n, s->client_id);
             broker_send(t, b, 0x10, body, n);
             b->state = B_ACK; b->since = now(t) | 1;
@@ -420,9 +423,9 @@ static void broker_update(xp_tunnel_t *t, broker_t *b) {
 static void seal_to(xp_tunnel_t *t, xp_endpoint_t to, const uint8_t *inner, size_t size) {
     uint8_t packet[HEADER + MAX_INNER + TAG], nonce[12]; uint64_t c = ++t->send_counter; int i;
     if (size > MAX_INNER) return;
-    packet[0] = MAGIC; memcpy(packet + 1, t->id, 6);
+    packet[0] = MAGIC; dce_memcpy(packet + 1, t->id, 6);
     for (i = 0; i < 8; i++) packet[7 + i] = (uint8_t)(c >> (i * 8));
-    memset(nonce, 0, 4); memcpy(nonce + 4, packet + 7, 8);
+    dce_memset(nonce, 0, 4); dce_memcpy(nonce + 4, packet + 7, 8);
     size = xp_aead_seal(t->send_key, nonce, packet, HEADER, inner, size, packet + HEADER);
     t->io->udp_send(t->ctx, t->udp_fd, to.ip, to.port, packet, HEADER + size);
     t->packets_out++; t->bytes_out += (uint32_t)(HEADER + size);
@@ -430,28 +433,28 @@ static void seal_to(xp_tunnel_t *t, xp_endpoint_t to, const uint8_t *inner, size
 static void send_inner(xp_tunnel_t *t, const uint8_t *inner, size_t size) { if (t->state == XP_CONNECTED) seal_to(t, t->endpoint, inner, size); }
 static void ping(xp_tunnel_t *t, xp_endpoint_t to) {
     uint8_t inner[5]; uint32_t n = now(t);
-    inner[0] = P_PING; memcpy(inner + 1, &n, 4);
+    inner[0] = P_PING; dce_memcpy(inner + 1, &n, 4);
     seal_to(t, to, inner, 5);
 }
 static int kcp_output(const char *buffer, int size, ikcpcb *kcp, void *user) {
     xp_tunnel_t *t = user; uint8_t inner[MAX_INNER]; (void)kcp;
     if (size + 1 > MAX_INNER) return -1;
-    inner[0] = P_STREAM; memcpy(inner + 1, buffer, (size_t)size);
+    inner[0] = P_STREAM; dce_memcpy(inner + 1, buffer, (size_t)size);
     send_inner(t, inner, (size_t)size + 1);
     return 0;
 }
 static void ring_put(uint8_t *ring, uint32_t cap, uint32_t head, uint32_t used, const uint8_t *data, uint32_t n) {
     uint32_t at = (head + used) % cap, first = cap - at < n ? cap - at : n;
-    memcpy(ring + at, data, first); memcpy(ring, data + first, n - first);
+    dce_memcpy(ring + at, data, first); dce_memcpy(ring, data + first, n - first);
 }
 static void ring_get(const uint8_t *ring, uint32_t cap, uint32_t head, uint8_t *data, uint32_t n) {
     uint32_t first = cap - head < n ? cap - head : n;
-    memcpy(data, ring + head, first); memcpy(data + first, ring, n - first);
+    dce_memcpy(data, ring + head, first); dce_memcpy(data + first, ring, n - first);
 }
 static void datagram_received(xp_tunnel_t *t, const uint8_t *inner, size_t size) {
     uint16_t port; uint8_t len[2]; uint32_t n;
     if (size < 5 || !t->udp_open) return;
-    memcpy(&port, inner + 3, 2);
+    dce_memcpy(&port, inner + 3, 2);
     if (port != t->game_port_be) return; /* only our game port */
     n = (uint32_t)size - 5;
     if (n + 2 > XP_DATAGRAM_RING - t->gram_used) return; /* full: unreliable, dropped */
@@ -468,7 +471,7 @@ static void packet_received(xp_tunnel_t *t, const uint8_t *p, size_t size, uint3
         behind = t->receive_highest - c;
         if (behind >= 64 || ((t->receive_window >> behind) & 1)) return; /* replay */
     }
-    memset(nonce, 0, 4); memcpy(nonce + 4, p + 7, 8);
+    dce_memset(nonce, 0, 4); dce_memcpy(nonce + 4, p + 7, 8);
     n = xp_aead_open(t->receive_key, nonce, p, HEADER, p + HEADER, size - HEADER, inner);
     if (n < 1) return;
     newest = c > t->receive_highest;
@@ -503,9 +506,9 @@ static void stun_received(xp_tunnel_t *t, const uint8_t *p, size_t size, uint32_
         if (off + 4 + len > size) return;
         if ((type == 0x20 || type == 1) && len >= 8 && v[1] == 1) {
             uint8_t pt[2], a[4]; int k;
-            memcpy(pt, v + 2, 2); memcpy(a, v + 4, 4);
+            dce_memcpy(pt, v + 2, 2); dce_memcpy(a, v + 4, 4);
             if (type == 0x20) { for (k = 0; k < 2; k++) pt[k] ^= p[4+k]; for (k = 0; k < 4; k++) a[k] ^= p[4+k]; }
-            memcpy(&s->stun[i].address.ip, a, 4); memcpy(&s->stun[i].address.port, pt, 2);
+            dce_memcpy(&s->stun[i].address.ip, a, 4); dce_memcpy(&s->stun[i].address.port, pt, 2);
             if (usable(s->stun[i].address.ip, s->stun[i].address.port)) { if (!s->stun[i].mapped && t->stun_ok < 255) t->stun_ok++; s->stun[i].mapped = 1; if (!t->mapped_class) t->mapped_class = (uint8_t)xp_address_class(s->stun[i].address.ip); }
             return;
         }
@@ -536,8 +539,8 @@ static void stun_update(xp_tunnel_t *t) {
         uint8_t q[20];
         if (s->stun[i].mapped || s->stun[i].tries >= STUN_TRIES || (s->stun[i].tries && !over(t, s->stun[i].sent, STUN_RETRY_MS))) continue;
         if (!s->stun[i].tries) t->io->random(t->ctx, s->stun[i].transaction, 12);
-        memset(q, 0, 20); q[1] = 1; q[4] = 0x21; q[5] = 0x12; q[6] = 0xA4; q[7] = 0x42;
-        memcpy(q + 8, s->stun[i].transaction, 12);
+        dce_memset(q, 0, 20); q[1] = 1; q[4] = 0x21; q[5] = 0x12; q[6] = 0xA4; q[7] = 0x42;
+        dce_memcpy(q + 8, s->stun[i].transaction, 12);
         t->io->udp_send(t->ctx, t->udp_fd, s->servers.stun[i].ip, s->servers.stun[i].port, q, 20);
         s->stun[i].sent = now(t); s->stun[i].tries++;
     }
@@ -576,7 +579,7 @@ static void signal_update(xp_tunnel_t *t) {
 /* ---- public ---- */
 int xp_begin(xp_tunnel_t *t, const xp_io_t *io, void *ctx, const char *invite, const xp_servers_t *servers) {
     uint8_t token[XP_TOKEN_BYTES], digest[32]; xp_signal_t *s; static const char an[] = "abcdefghijklmnopqrstuvwxyz0123456789"; unsigned i;
-    memset(t, 0, offsetof(xp_tunnel_t, stream));
+    dce_memset(t, 0, offsetof(xp_tunnel_t, stream));
     t->io = io; t->ctx = ctx; t->udp_fd = -1; t->state = XP_FAILED;
     if (io->local_ip) t->lan_class = (uint8_t)xp_address_class(io->local_ip(ctx));
     if (!servers || !xp_invite_parse(invite, t->host_hash, token)) { t->failure = XP_FAIL_INVITE; return -1; }
@@ -654,7 +657,7 @@ void xp_end(xp_tunnel_t *t) {
 
 /* ---- transport seam ---- */
 static int route_ok(uint32_t ip, uint16_t port) { return ip == XP_ROUTE_IP && port == XP_GAME_PORT; }
-static uint16_t big(uint16_t v) { uint8_t b[2]; uint16_t r; b[0] = (uint8_t)(v >> 8); b[1] = (uint8_t)v; memcpy(&r, b, 2); return r; }
+static uint16_t big(uint16_t v) { uint8_t b[2]; uint16_t r; b[0] = (uint8_t)(v >> 8); b[1] = (uint8_t)v; dce_memcpy(&r, b, 2); return r; }
 int xp_open_udp(xp_tunnel_t *t, uint32_t ip, uint16_t port, uint16_t local_port, uint16_t *bound) {
     uint16_t chosen = local_port ? local_port : XP_CLIENT_PORT;
     if (t->state != XP_CONNECTED || !route_ok(ip, port) || t->udp_open) return -1;
@@ -677,8 +680,8 @@ int xp_open_tcp(xp_tunnel_t *t, uint32_t ip, uint16_t port) {
     t->kcp->rcv_wnd = t->stream_window ? t->stream_window : KCP_WINDOW;
     ikcp_setmtu(t->kcp, KCP_MTU);
     open[0] = S_OPEN;
-    v = big(port); memcpy(open + 1, &v, 2);
-    v = big(XP_CLIENT_PORT); memcpy(open + 3, &v, 2);
+    v = big(port); dce_memcpy(open + 1, &v, 2);
+    v = big(XP_CLIENT_PORT); dce_memcpy(open + 3, &v, 2);
     ikcp_send(t->kcp, (const char *)open, 5);
     t->stream_open = 1; t->stream_remote_closed = t->stream_local_closed = 0; t->stream_head = t->stream_used = 0;
     return 1;
@@ -692,9 +695,9 @@ int xp_send(xp_tunnel_t *t, int fd, const void *data, size_t size) {
     if (fd == 2) {
         uint8_t inner[MAX_INNER]; uint16_t v;
         if (size + 5 > MAX_INNER || !t->udp_open) return -1;
-        inner[0] = P_DATAGRAM; memcpy(inner + 1, &t->game_port_be, 2);
-        v = big(XP_GAME_PORT); memcpy(inner + 3, &v, 2);
-        memcpy(inner + 5, data, size);
+        inner[0] = P_DATAGRAM; dce_memcpy(inner + 1, &t->game_port_be, 2);
+        v = big(XP_GAME_PORT); dce_memcpy(inner + 3, &v, 2);
+        dce_memcpy(inner + 5, data, size);
         send_inner(t, inner, size + 5);
         return (int)size;
     }
@@ -702,7 +705,7 @@ int xp_send(xp_tunnel_t *t, int fd, const void *data, size_t size) {
         uint8_t m[1 + CHUNK]; size_t n = size < CHUNK ? size : CHUNK;
         if (t->stream_remote_closed) return -1;
         if (ikcp_waitsnd(t->kcp) >= STREAM_WINDOW) return -2;
-        m[0] = S_DATA; memcpy(m + 1, data, n);
+        m[0] = S_DATA; dce_memcpy(m + 1, data, n);
         ikcp_send(t->kcp, (const char *)m, (int)n + 1);
         return (int)n;
     }

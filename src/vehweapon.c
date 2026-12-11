@@ -4,6 +4,7 @@
 #include "vehweapon.h"
 #include "aim_line.h"
 #include "atan2_refined.h"
+#include "dce_mem.h"
 
 #define PI_F 3.14159265f
 #define TWO_PI_F 6.28318531f
@@ -44,7 +45,7 @@ static int yaw_wraps(const wpn_mount_t *m) { return (m->yaw_hi - m->yaw_lo) - TW
 void vehweapon_local_angles(const vehweapon_frame_t *f, const float v[3], float *yaw, float *pitch) { angles_of(to_local(f, v), yaw, pitch); }
 
 void vehweapon_clip(const wpn_mount_t *m, const vehweapon_frame_t *f, const float in[3], float out[3]) {
-    if (!screen(m)) { memcpy(out, in, 12); return; }
+    if (!screen(m)) { dce_memcpy(out, in, 12); return; }
     float yaw, pitch;
     angles_of(to_local(f, in), &yaw, &pitch);
     if (!yaw_wraps(m)) yaw = shz_clampf(yaw, m->yaw_lo, m->yaw_hi);
@@ -56,12 +57,12 @@ void vehweapon_clip(const wpn_mount_t *m, const vehweapon_frame_t *f, const floa
 }
 
 void vehweapon_reset(vehweapon_t *w, uint32_t serial, unsigned kind, const float forward[3]) {
-    memset(w, 0, sizeof(*w));
+    dce_memset(w, 0, sizeof(*w));
     w->serial = serial;
     w->seed = 0x2545F491u ^ serial;
     const wpn_def_t *d = weapon_def_any(kind);
     w->kind = d && kind >= WPN_TYPES ? (uint16_t)kind : 0xFFFFu;
-    if (forward) memcpy(w->aim, forward, 12); else w->aim[0] = 1.0f;
+    if (forward) dce_memcpy(w->aim, forward, 12); else w->aim[0] = 1.0f;
     if (w->kind == 0xFFFFu) return;
     if (d->rounds_loaded_maximum > 0) {   /* weapons.c weapon_new: the magazine starts loaded (rounds total initial, at most the magazine) */
         int loaded = d->rounds_total_initial < d->rounds_loaded_maximum ? d->rounds_total_initial : d->rounds_loaded_maximum;
@@ -207,9 +208,9 @@ static void ai_direction(const vehweapon_t *w, const wpn_mount_t *m, const vehwe
 
 static void direction(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, int trigger, const float origin[3], const float marker_fwd[3], float out[3]) {
     if (f->ai) ai_direction(w, m, f, trigger, origin, out);                  /* actor_aim_projectile (weapons.c:2534) */
-    else if (f->posed_ok[trigger & 1]) memcpy(out, marker_fwd, 12);         /* weapons.c:2497-2502: the posed barrel's forward */
+    else if (f->posed_ok[trigger & 1]) dce_memcpy(out, marker_fwd, 12);         /* weapons.c:2497-2502: the posed barrel's forward */
     else if (screen(m)) vehweapon_clip(m, f, w->aim, out);                  /* no posed barrel: the clipped aim stands for it */
-    else memcpy(out, marker_fwd, 12);                                        /* no aiming screen: the gun does not move (the Banshee) */
+    else dce_memcpy(out, marker_fwd, 12);                                        /* no aiming screen: the gun does not move (the Banshee) */
     const shz_vec3_t d = shz_vec3_init(out[0], out[1], out[2]);
     const float l2 = shz_vec3_magnitude_sqr(d);
     if (l2 < 1.0e-12f) { out[0] = f->r[0]; out[1] = f->r[3]; out[2] = f->r[6]; return; }
@@ -225,7 +226,7 @@ static void direction(const vehweapon_t *w, const wpn_mount_t *m, const vehweapo
 
 void vehweapon_muzzle(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, float origin[3], float dir[3]) {
     float fwd[3] = { f->r[0], f->r[3], f->r[6] };
-    memcpy(origin, f->origin, 12);
+    dce_memcpy(origin, f->origin, 12);
     if (m && m->marker_count[0]) marker_world(m, f, 0, 0, origin, fwd);
     direction(w, m, f, 0, origin, fwd, dir);
 }
@@ -299,12 +300,12 @@ int vehweapon_tick(vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t
         if (per > 4) per = 4;
         for (int k = 0; k < markers; k++) {
             float origin[3], fwd[3] = { f->r[0], f->r[3], f->r[6] }, dir[3];
-            memcpy(origin, f->origin, 12);
+            dce_memcpy(origin, f->origin, 12);
             if (m->marker_count[ti]) marker_world(m, f, (int)ti, k, origin, fwd);
             direction(w, m, f, (int)ti, origin, fwd, dir);
             for (int p = 0; p < per && made < max; p++) {
                 vehweapon_shot_t *s = &out[made++];
-                memcpy(s->origin, origin, 12);
+                dce_memcpy(s->origin, origin, 12);
                 cone(w, dir, t->error_inner, error, s->dir);
                 s->projectile_def = t->projectile_def;
                 s->trigger = (uint8_t)ti;

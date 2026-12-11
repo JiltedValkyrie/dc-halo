@@ -7,6 +7,7 @@
 #include "ocean_water.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "sh4der_water.h"
+#include "dce_mem.h"
 
 /* The demo's waves (demo/ocean_scene.h of SH4DER-PVR b10): four swells that move the geometry, three ripples that bend the normals only. */
 static const sh4der_water_wave_t ocean_waves[] = {
@@ -140,7 +141,7 @@ int ocean_shore_begin(ocean_shore_t *s, uint8_t *buf, const float lo[2], const f
     s->y0 = sh4der_fma_(ocean_uf(s->h), -0.5f * OCEAN_SHORE_CELL, 0.5f * (lo[1] + hi[1]));
     s->m = buf;
     s->offshore_deg = 90.0f;
-    memset(buf, 255, s->w * s->h);
+    dce_memset(buf, 255, s->w * s->h);
     return 1;
 }
 

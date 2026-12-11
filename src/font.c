@@ -4,6 +4,7 @@
 #include "font.h"
 #include "div255.h"
 #include "menu_widgets.h"   /* MW_DOSSIER_SAIRA */
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define HEAD 16u
@@ -78,7 +79,7 @@ static int parse_pak(const uint8_t *pak, size_t size, font_t *out, unsigned coun
         uint32_t id = rd32(e), off = rd32(e + 4), len = rd32(e + 8);
         if (id != i || off > size || len > size - off || parse_font(&next[i], pak + off, len)) return -1;
     }
-    memcpy(out, next, count * sizeof(font_t));
+    dce_memcpy(out, next, count * sizeof(font_t));
     return 0;
 }
 
@@ -177,7 +178,7 @@ static int usable(font_id_t id) { return owner_ready(id); }
 
 void font_shutdown(void) {
     ready = 0;
-    memset(fonts, 0, sizeof(fonts));
+    dce_memset(fonts, 0, sizeof(fonts));
     free(owned);
     owned = NULL;
     font_dossier_free();

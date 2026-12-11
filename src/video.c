@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "video.h"
+#include "dce_mem.h"
 
 #define AUDIO_BUFFER (32 * 1024)
 static FILE *pcm;
@@ -27,7 +28,7 @@ static void *fill(snd_stream_hnd_t hnd, int bytes, int *received) {
     size_t got = fread(audio_chunk, 1, (size_t)bytes, pcm);
     if (ferror(pcm)) audio_failed = 1;
     if (got < (size_t)bytes)
-        memset((char *)audio_chunk + got, 0, (size_t)bytes - got);
+        dce_memset((char *)audio_chunk + got, 0, (size_t)bytes - got);
     *received = bytes;
     return audio_chunk;
 }

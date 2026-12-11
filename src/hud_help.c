@@ -5,6 +5,7 @@
 #include <string.h>
 #include "hud_layout.h"
 #include "lang.h"
+#include "dce_mem.h"
 
 /* OpenCE's names (icon_names[], ui_widget.c:1569-1614) the baked help strings use. device: the word for the device the action sits on (controls_device_text), else its
  * binding ("R", "L + B"). move / left-stick are the left thumbstick on the Xbox, look / right-stick the right one, primary-trigger the right trigger, throw-grenade the left. */

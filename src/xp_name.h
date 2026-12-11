@@ -9,6 +9,7 @@
 #define DCE_XP_NAME_H
 #include <stddef.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define XP_NAME_MAX 11u        /* OpenCE's network player name: 11 characters and a NUL (players.c:1249-1250) */
 #define XP_NAME_TAG_LEN 3u     /* "(F)" / "(M)" */
@@ -38,7 +39,7 @@ static inline void xp_name_make(char out[XP_NAME_MAX + 1u], const char *name, in
     size_t n = 0;
     for (const char *c = name ? name : ""; *c && n < XP_NAME_OWN_MAX; c++)
         if (*c != '|' && *c != ':' && (unsigned char)*c >= 32u && (unsigned char)*c <= 126u) out[n++] = *c;
-    if (!n) { memcpy(out, "SPARTAN", 7); n = 7; }
+    if (!n) { dce_memcpy(out, "SPARTAN", 7); n = 7; }
     out[n++] = '('; out[n++] = female ? 'F' : 'M'; out[n++] = ')';
     out[n] = 0;
 }

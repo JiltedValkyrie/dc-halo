@@ -1,6 +1,7 @@
 #include "disc_swap.h"
 
 #include <string.h>
+#include "dce_mem.h"
 
 disc_swap_result_t disc_swap_run(const disc_swap_io_t *io, unsigned map, unsigned *prompts) {
     unsigned shown = 0;

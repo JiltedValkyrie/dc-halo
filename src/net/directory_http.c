@@ -1,6 +1,7 @@
 #include "directory_http.h"
 #include <string.h>
 #include <stdint.h>
+#include "../dce_mem.h"
 enum { H_STATUS, H_HEADERS, H_FIXED, H_CHUNK_SIZE, H_CHUNK, H_CHUNK_CR,
        H_CHUNK_LF, H_TRAILER, H_DONE, H_ERROR };
 static int equal(const char *a,const char *b) {
@@ -88,7 +89,7 @@ static int line_done(directory_http_t *h) {
     return 1;
 }
 void directory_http_init(directory_http_t *h,directory_request_t *r,uint32_t generation) {
-    memset(h,0,sizeof *h);h->request=r;h->generation=generation;h->expected_status=200;
+    dce_memset(h,0,sizeof *h);h->request=r;h->generation=generation;h->expected_status=200;
 }
 void directory_http_expect(directory_http_t *h,unsigned status) { h->expected_status=status; }
 int directory_http_feed(directory_http_t *h,const void *bytes,size_t size) {

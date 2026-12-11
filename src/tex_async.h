@@ -13,6 +13,7 @@
 #include <malloc.h>
 #include <string.h>
 #include "stack_peak.h"
+#include "dce_mem.h"
 
 #define TEX_ASYNC_SLOTS 16u                      /* requests queued or in flight: an effect asks for a few pictures at once, a gun pickup about 10 */
 #define TEX_ASYNC_READY 2u                       /* read buffers waiting to be taken, at most */
@@ -90,7 +91,7 @@ static void *tex_async_main(void *arg) {
 static void tex_async_start(void) {
     if (tex_async.thd) return;
     if (!tex_async.ready) { mutex_init(&tex_async.lock, MUTEX_TYPE_NORMAL); sem_init(&tex_async.wake, 0); tex_async.ready = 1; }
-    memset(tex_async.req, 0, sizeof(tex_async.req));
+    dce_memset(tex_async.req, 0, sizeof(tex_async.req));
     tex_async.quit = 0;
     tex_async.rows = serial_verbose ? 0u : 64u;   /* the per-picture rows (upload_texture, 64 a load): FULL serial only; QUIET spends them here */
     tex_async.reads = tex_async.taken = 0; tex_async.max_ms = 0;
@@ -181,5 +182,5 @@ static const void *tex_ram_bytes(int entry) {
     while (lo < hi) { const uint32_t m = (lo + hi) / 2u; if (tex_ram.entry[m] < entry) lo = m + 1u; else hi = m; }
     return lo < tex_ram.n && tex_ram.entry[lo] == entry && tex_ram.off[lo] != UINT32_MAX ? tex_ram.block + tex_ram.off[lo] : NULL;
 }
-static void tex_ram_drop(void) { free(tex_ram.block); memset(&tex_ram, 0, sizeof(tex_ram)); }
+static void tex_ram_drop(void) { free(tex_ram.block); dce_memset(&tex_ram, 0, sizeof(tex_ram)); }
 #endif

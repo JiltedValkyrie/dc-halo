@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "dce_mem.h"
 #ifdef _arch_dreamcast
 #include <kos.h>
 #include <kos/mm.h>
@@ -315,8 +316,8 @@ static const char *row_load(const uint8_t *pak, size_t size, uint32_t vram_reser
         row[c - ROW_FIRST] = (row_glyph_t){ (uint16_t)rd16(p), (uint16_t)rd16(p + 2), p[4], p[5], (int8_t)p[6], (int8_t)p[7], p[8], 0 };
         row_has[c - ROW_FIRST] = 1;
     }
-    memcpy(pixels, f + glyph_end, atlas);
-    memset(pixels + atlas, 0, bytes - atlas);
+    dce_memcpy(pixels, f + glyph_end, atlas);
+    dce_memset(pixels + atlas, 0, bytes - atlas);
     row_tex = pvr_mem_malloc(bytes);
     if (row_tex) {
         pvr_txr_load_ex(pixels, row_tex, 256, th, PVR_TXRLOAD_4BPP);   /* KOS twiddles the 4 bit texels (a palette texture must be twiddled), as hud.c make_atlas */
@@ -355,9 +356,9 @@ void subtitles_close(void) {
     free(row); row = NULL;
     subs_set_pair_advance(NULL);
     if (own_ja) { ja_glyphs_close(); own_ja = 0; }
-    memset(row_has, 0, sizeof(row_has));
+    dce_memset(row_has, 0, sizeof(row_has));
     free(blob); blob = NULL; blob_bytes = 0;
-    memset(&subs, 0, sizeof(subs));
+    dce_memset(&subs, 0, sizeof(subs));
 }
 
 int subtitles_ready(void) { return blob != NULL; }

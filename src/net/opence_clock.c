@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_clock.h"
 #include <string.h>
+#include "../dce_mem.h"
 
 static uint32_t be32(const uint8_t *p) {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 |
@@ -26,7 +27,7 @@ int opence_clock_decode(opence_clock_update_t *out, const uint8_t *p, size_t n) 
     return 1;
 }
 void opence_clock_reset(opence_clock_t *s) {
-    if (s) memset(s, 0, sizeof *s);
+    if (s) dce_memset(s, 0, sizeof *s);
 }
 void opence_clock_start(opence_clock_t *s) {
     if (s) { opence_clock_reset(s); s->active = s->pending = 1; }

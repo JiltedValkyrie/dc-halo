@@ -7,6 +7,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include <float.h>
 #include <string.h>
+#include "../dce_mem.h"
 
 _Static_assert(sizeof(float) == 4 && FLT_RADIX == 2 && FLT_MANT_DIG == 24 &&
                FLT_MAX_EXP == 128, "requires IEEE binary32");
@@ -58,20 +59,20 @@ static float f32(const uint8_t *p)
 {
     uint32_t bits = u32(p);
     float value;
-    memcpy(&value, &bits, 4);
+    dce_memcpy(&value, &bits, 4);
     return value;
 }
 static void wf32(uint8_t *p, float value)
 {
     uint32_t bits;
-    memcpy(&bits, &value, 4);
+    dce_memcpy(&bits, &value, 4);
     w32(p, bits);
 }
 /* Bit checks remain effective under the game's -ffast-math. */
 static int finite32(float value)
 {
     uint32_t bits;
-    memcpy(&bits, &value, 4);
+    dce_memcpy(&bits, &value, 4);
     return (bits & UINT32_C(0x7f800000)) != UINT32_C(0x7f800000);
 }
 /* A received forward or up axis, normalised in place: 1 = kept, 0 = refused. Zero (a delete's axes) stays zero; a native sender's unit vector is 1
@@ -288,7 +289,7 @@ int opence_dist_init(opence_dist_iter_t *it, const void *frame, size_t size,
     uint16_t header;
     int result;
     if (!it) return OPENCE_DIST_INVALID;
-    memset(it, 0, sizeof(*it)); it->failed = 1;
+    dce_memset(it, 0, sizeof(*it)); it->failed = 1;
     if (!p || size < 8 || size > OPENCE_DIST_TCP_MAX ||
         (transport != OPENCE_DIST_TCP && transport != OPENCE_DIST_UDP) ||
         (direction != OPENCE_DIST_FROM_HOST && direction != OPENCE_DIST_FROM_CLIENT) ||
@@ -297,7 +298,7 @@ int opence_dist_init(opence_dist_iter_t *it, const void *frame, size_t size,
      * Only this u16 is network order; native distributed flags are zero. */
     header = (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
     if ((header & 15u) != 8u || (header >> 4) != size) return OPENCE_DIST_INVALID;
-    memset(&scan, 0, sizeof(scan));
+    dce_memset(&scan, 0, sizeof(scan));
     scan.frame = p; scan.size = size; scan.tick = s32(p + 4);
     scan.transport = (uint8_t)transport; scan.direction = (uint8_t)direction;
     scan.batch = p[2] == OPENCE_DIST_BATCH;
@@ -343,7 +344,7 @@ int opence_dist_object(const opence_dist_view_t *view, size_t index,
     /* forward and up: as OpenCE's normalize3d, with the fsrra scale on SH-4 (axis_normalise). */
     for (i = 1; i <= 2; ++i)
         if (!axis_normalise(vectors[i])) return OPENCE_DIST_INVALID;
-    memcpy(v.region_permutations, p + 124, 8);
+    dce_memcpy(v.region_permutations, p + 124, 8);
     *out = v;
     return OPENCE_DIST_OK;
 }
@@ -360,7 +361,7 @@ int opence_dist_unit(const opence_dist_view_t *view, size_t *offset,
     p = view->entries + *offset;
     n = unit_size(p, view->size - *offset);
     if (!n || p[0] >= 128) return OPENCE_DIST_INVALID;
-    memset(&v, 0, sizeof(v));
+    dce_memset(&v, 0, sizeof(v));
     v.unit_id = -1; v.vehicle_id = -1; v.seat = -1; v.killer = 255; v.up[2] = 32767;
     v.player = p[0]; v.flags = p[1]; v.parts = p[2]; p += 3;
     if (!(v.flags & OPENCE_UNIT_ALIVE)) {
@@ -416,7 +417,7 @@ int opence_dist_inventory(const opence_dist_view_t *view, size_t index, opence_i
     /* network_objects.c:312-325,1618-1657,1802-1809,3100-3160.
      * Raw signed magazine counts retained: actual native magazine limits and
      * negative-to-zero application require the matching weapon definition. */
-    memset(&v, 0, sizeof(v));
+    dce_memset(&v, 0, sizeof(v));
     v.unit_id = s32(p); v.grenades[0] = s8(p[4]); v.grenades[1] = s8(p[5]);
     v.current_weapon = s8(p[6]);
     if (!object_id(v.unit_id) || v.current_weapon < -1 || v.current_weapon >= 4 ||
@@ -443,7 +444,7 @@ int opence_dist_statistics(const opence_dist_view_t *view, size_t index,
     if (!p || !out) return OPENCE_DIST_INVALID;
     /* game/game.h:58-117, network_distributed.c:440-448,3606-3688.
      * Ignore ABI padding at2,38,62; retain the six-byte game-type union. */
-    memset(&v, 0, sizeof(v));
+    dce_memset(&v, 0, sizeof(v));
     v.player = s16(p); v.sort_key = s16(p + 4); v.games_played = s16(p + 6);
     v.games_won = s16(p + 8); v.kills_in_a_row = s16(p + 10);
     v.multiple_kills = s16(p + 12); v.last_kill_time = s16(p + 14);
@@ -451,7 +452,7 @@ int opence_dist_statistics(const opence_dist_view_t *view, size_t index,
     v.friendly_fire_kills = s16(p + 32); v.deaths = s16(p + 34); v.suicides = s16(p + 36);
     v.shots_fired = s32(p + 40); v.shots_hit = s32(p + 44); v.seconds_online = s32(p + 48);
     v.killed_teammate_since_death = s16(p + 52); v.custom_data_size = s16(p + 54);
-    memcpy(v.multiplayer, p + 56, 6);
+    dce_memcpy(v.multiplayer, p + 56, 6);
     if (v.player < 0 || v.player >= 128 || v.custom_data_size < 0 || v.custom_data_size > 6)
         return OPENCE_DIST_INVALID;
     *out = v;
@@ -470,7 +471,7 @@ int opence_dist_action(const opence_dist_view_t *view, size_t *offset, opence_re
     p = view->entries + cursor; n = action_size(p, view->size - cursor);
     if (!n) return OPENCE_DIST_INVALID;
     /* network_distributed.c:392-410,2976-3046,3280-3348. */
-    memset(&v, 0, sizeof(v));
+    dce_memset(&v, 0, sizeof(v));
     v.host_update = s32(view->entries); v.player = p[0]; v.parts = p[1];
     v.weapon = s8(p[2]); v.grenade = s8(p[3]); v.zoom = s8(p[4]);
     v.yaw = s16(p + 5); v.pitch = s16(p + 7);
@@ -494,7 +495,7 @@ int opence_dist_object_state(const opence_dist_view_t *view, size_t index, openc
     if (!p || !out) return OPENCE_DIST_INVALID;
     /* network_objects.c:293-310,1608-1615; quantized axes/velocity same scales
      * as units, angular velocity /4096. Bit4, not bit5 alone, asserts light. */
-    memset(&v, 0, sizeof(v));
+    dce_memset(&v, 0, sizeof(v));
     v.object_id = s32(p); v.flags = p[4]; v.predicted_tick = s16(p + 6);
     if (!object_id(v.object_id) || (v.flags & 0xc0)) return OPENCE_DIST_INVALID;
     for (i = 0; i < 3; ++i) {
@@ -513,7 +514,7 @@ static int read_damage(const uint8_t *p, opence_damage_t *v)
     /* network_damage.c:291-310,556-598,1960-1970: owner may be absent for
      * environment damage. Shared damage is68 B; kind10 starts it at8, while
      * kind11 starts it at4. Neither may be cast to the other layout. */
-    memset(v, 0, sizeof(*v));
+    dce_memset(v, 0, sizeof(*v));
     v->definition_id = s32(p); v->flags = u32(p + 4); v->owner_player = p[8];
     v->owner_team = s16(p + 10); v->owner_object_id = s32(p + 12);
     for (i = 0; i < 3; ++i) {
@@ -537,7 +538,7 @@ int opence_dist_damage(const opence_dist_view_t *view, size_t index, opence_dama
     /* network_damage.c:312-337,850-965,2609-2680,2686-2760. No life mutation,
      * score addition or replay here. Reliable kills repeat; dedup by actual
      * full life identity at application. Aftermath is explicitly not death. */
-    memset(&v, 0, sizeof(v));
+    dce_memset(&v, 0, sizeof(v));
     v.kind = p[0]; v.player = p[1]; v.kill_flags = p[2]; v.object_id = s32(p + 4);
     if (v.kind > OPENCE_DAMAGE_STATIC || !player(v.player) || (v.kill_flags & 0xf8) ||
         (v.kind == OPENCE_DAMAGE_PLAYER_EFFECT ? (v.object_id != -1 || v.player == 255) :
@@ -566,7 +567,7 @@ int opence_dist_slayer(const opence_dist_view_t *view, unsigned player_index,
     /* game_engine.c:655-661,9757-9818; game_engine_slayer.c:119-125,725-811.
      * Postgame prefix then128 team scores,128 individual scores,128 targets,
      *128 speeds. No array copied. Context must exclude Infection/mods. */
-    p = view->entries; memset(&v, 0, sizeof(v));
+    p = view->entries; dce_memset(&v, 0, sizeof(v));
     v.postgame_state = s32(p); v.team_score = s32(p + 4 + team_index * 4);
     v.individual_score = s32(p + 516 + player_index * 4);
     v.target = p[1028 + player_index]; v.speed = u16(p + 1156 + player_index * 2);
@@ -585,7 +586,7 @@ int opence_dist_ctf(const opence_dist_view_t *view, enum opence_rules_context co
     /* Chupathingy (pin 93e5a61c): the postgame prefix, then source/game/game_engine_ctf.c ctf_network_state (0x38 assert :1629, written :1646): weapon_indices[2] +4, scores[2] +12,
      * flag_warnings[2] +20 (2 B pad), flag_warning_ticks[2] +24, flag_swap_timer +32, flag_indices[2] +36, flag_team_indices[2] +44,
      * captures +48, capturers +50, grabs +52, grabbers +54, returns +56, returners +58. Read byte-wise: no wider access to the buffer. */
-    p = view->entries; memset(&v, 0, sizeof(v));
+    p = view->entries; dce_memset(&v, 0, sizeof(v));
     v.postgame_state = s32(p); v.swap_timer = s32(p + 32);
     for (unsigned t = 0; t < 2; ++t) {
         v.score[t] = s32(p + 12 + t * 4); v.warning[t] = p[20 + t];
@@ -610,7 +611,7 @@ int opence_dist_king(const opence_dist_view_t *view, enum opence_rules_context c
     /* Chupathingy (pin 93e5a61c): the postgame prefix, then source/game/game_engine_king.h king_globals at 128 slots: score[128] +4, score_tick[128] +516,
      * on_the_hill[128] +1028, hill_point_count +1156, hill_points[12] +1160, convex_hull[12] +1304, hill_center +1400, hill_state +1412,
      * hill_controlled_count +1416, hill_previous_controller +1420, hill_top +1424, hill_bottom +1428, hill_id +1432, hill_timer +1436. Read byte-wise. */
-    p = view->entries; memset(&v, 0, sizeof(v));
+    p = view->entries; dce_memset(&v, 0, sizeof(v));
     v.postgame_state = s32(p); v.hill_id = s32(p + 1432);
     if (v.postgame_state < 0 || v.postgame_state > 3 || v.hill_id < -32768 || v.hill_id > 32767) return OPENCE_DIST_INVALID;
     for (unsigned i = 0; i < count; ++i) {
@@ -633,7 +634,7 @@ int opence_dist_oddball(const opence_dist_view_t *view, enum opence_rules_contex
     /* Chupathingy (pin 93e5a61c): the postgame prefix, then source/game/game_engine_oddball.c oddball_network_state at 128 slots: team_score[128] +4,
      * individual_score[128] +516, ball_spawn_timer[16] +1028, current_ball_owner[16] +1092, resets +1108, touched_resets +1109, transfers +1110,
      * transfer_player +1111. Read byte-wise. */
-    p = view->entries; memset(&v, 0, sizeof(v));
+    p = view->entries; dce_memset(&v, 0, sizeof(v));
     v.postgame_state = s32(p);
     if (v.postgame_state < 0 || v.postgame_state > 3) return OPENCE_DIST_INVALID;
     for (unsigned i = 0; i < count; ++i) {
@@ -665,7 +666,7 @@ int opence_dist_race(const opence_dist_view_t *view, enum opence_rules_context c
      * (lap_completed_value +4, first_flag[128] +8, lap_bit_vector[128] +520, rally_flag +1032, team_laps[128] +1036, persistent_team_score +1548,
      * vehicles_have_been_added +1552), touches[128] +1556, laps[128] +1684, best_laps[128] +1812, last_lap_times[128] +1940, best_lap_times[128] +2196,
      * laps_completed[128] +2452. Read byte-wise. */
-    p = view->entries; memset(&v, 0, sizeof(v));
+    p = view->entries; dce_memset(&v, 0, sizeof(v));
     v.postgame_state = s32(p); v.done_mask = (uint32_t)s32(p + 4); v.rally_flag = s32(p + 1032);
     if (v.postgame_state < 0 || v.postgame_state > 3 || !race_flag(v.rally_flag)) return OPENCE_DIST_INVALID;
     for (unsigned i = 0; i < count; ++i) {
@@ -687,7 +688,7 @@ int opence_dist_ping(const opence_dist_view_t *view, size_t index, opence_player
     const uint8_t *p = fixed_entry(view, index, OPENCE_DIST_PINGS, 4);
     if (!p || !out || p[0] >= 128) return OPENCE_DIST_INVALID;
     /* network_distributed.c:456-465,3542-3558. 65535 UNKNOWN retained. */
-    memset(&v, 0, sizeof(v)); v.player = p[0]; v.milliseconds = u16(p + 2);
+    dce_memset(&v, 0, sizeof(v)); v.player = p[0]; v.milliseconds = u16(p + 2);
     *out = v;
     return OPENCE_DIST_OK;
 }
@@ -729,7 +730,7 @@ int opence_dist_notice(const opence_dist_view_t *view, opence_host_notice_t *out
     if (!view || !out || !view->entries || view->kind != OPENCE_DIST_NOTICE ||
         shape(view->kind, view->count, view->entries, view->size,
               OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) != OPENCE_DIST_OK) return OPENCE_DIST_INVALID;
-    memset(&v, 0, sizeof(v));
+    dce_memset(&v, 0, sizeof(v));
     for (i = 0; i + 1 < view->size; ++i) {
         uint8_t c = view->entries[i];
         v.text[i] = c < 32 || c > 126 ? '?' : (char)c;
@@ -792,7 +793,7 @@ size_t opence_dist_encode_input(void *dst, size_t cap, const opence_player_input
         !bounded(v->throttle[1], 1) || !bounded(v->trigger, 1) || v->trigger < 0 ||
         v->weapon < -1 || v->weapon > 3 || v->grenade < -1 || v->grenade > 1 ||
         v->zoom < -1 || (v->controls & UINT32_C(0xffff0000))) return 0;
-    memset(p, 0, 52);
+    dce_memset(p, 0, 52);
     p[0] = v->player; p[1] = v->bsp; p[2] = v->coop_no_friendly_fire;
     w32(p + 4, (uint32_t)v->client_tick); w32(p + 8, (uint32_t)v->observed_host_tick);
     w32(p + 12, v->controls); wf32(p + 16, v->yaw); wf32(p + 20, v->pitch);
@@ -821,7 +822,7 @@ size_t opence_dist_encode_hit(void *dst, size_t cap, const opence_hit_report_t *
         !point(v->normal, v->has_normal ? 2.0f : FLT_MAX) || v->has_normal > 1 ||
         v->node < -1 || v->region < -1 || v->region >= 8 || v->material < -1 ||
         v->observed_host_tick == -1) return 0;
-    memset(p, 0, 108);
+    dce_memset(p, 0, 108);
     w32(p, (uint32_t)v->target_id); w32(p + 4, (uint32_t)d->definition_id);
     w32(p + 8, d->flags); p[12] = d->owner_player;
     w16(p + 14, (uint16_t)d->owner_team); w32(p + 16, (uint32_t)d->owner_object_id);
@@ -850,7 +851,7 @@ size_t opence_dist_frame(void *dst, size_t cap, uint8_t kind, uint8_t count,
         (direction != OPENCE_DIST_FROM_HOST && direction != OPENCE_DIST_FROM_CLIENT) ||
         (transport == OPENCE_DIST_UDP && size > OPENCE_DIST_UDP_MAX - 8) ||
         shape(kind, count, payload, size, transport, direction) != OPENCE_DIST_OK) return 0;
-    if (size) memmove(p + 8, payload, size);
+    if (size) dce_memmove(p + 8, payload, size);
     header = (uint16_t)(((size + 8) << 4) | 8);
     p[0] = (uint8_t)(header >> 8); p[1] = (uint8_t)header;
     p[2] = kind; p[3] = count; w32(p + 4, (uint32_t)tick);
@@ -862,7 +863,7 @@ size_t opence_dist_frame(void *dst, size_t cap, uint8_t kind, uint8_t count,
 
 void opence_compact_reset(opence_compact_t *c)
 {
-    memset(c, 0, sizeof(*c));
+    dce_memset(c, 0, sizeof(*c));
     dce_change_context_reset(&c->change);
 }
 
@@ -897,7 +898,7 @@ int opence_dist_compact_object(const opence_dist_view_t *view, size_t *offset, o
     n = dce_change_decode(&c->change, view->entries + at, view->size - at, &d);
     if (!n) { c->failed = 1; return OPENCE_DIST_INVALID; }
     *offset = at + n;
-    memset(&v, 0, sizeof(v));
+    dce_memset(&v, 0, sizeof(v));
     v.change = d.change; v.flags = d.flags; v.owner_player = d.owner_player; v.shader_permutation = d.shader;
     v.object_id = d.object_index; v.definition_id = d.definition_index;
     v.owner_team = d.owner_team; v.variant = d.variant;
@@ -906,7 +907,7 @@ int opence_dist_compact_object(const opence_dist_view_t *view, size_t *offset, o
         v.velocity[j] = d.velocity[j]; v.angular_velocity[j] = d.angular_velocity[j];
     }
     for (i = 0; i < 4; ++i) for (j = 0; j < 3; ++j) v.colors[i][j] = d.colors[i][j];
-    memcpy(v.region_permutations, d.regions, 8);
+    dce_memcpy(v.region_permutations, d.regions, 8);
     /* the checks of opence_dist_object, on what a native sender can make */
     if (v.change > 1 || (v.flags & 0xf8) || !object_id(v.object_id) ||
         (!v.change && (!player(v.owner_player) || v.owner_team < -1 || v.owner_team >= 128 ||
@@ -989,7 +990,7 @@ int opence_dist_compact_unit(const opence_dist_view_t *view, size_t *offset, str
         if (u.parts & OPENCE_UNIT_CAMOUFLAGE) { out[at++] = u.unit_flags; out[at++] = u.camouflage; }
     }
     /* what a native sender can make: the checks of the legacy decoder, on this one entry */
-    memset(&one, 0, sizeof(one));
+    dce_memset(&one, 0, sizeof(one));
     one.entries = out; one.size = at; one.count = 1; one.kind = OPENCE_DIST_UNITS;
     i = 0;
     if (opence_dist_unit(&one, &i, &check) != OPENCE_DIST_OK || i != at) { chains[u.player].valid = 0; *need_keys = 1; return OPENCE_DIST_ROUTE; }
@@ -1023,14 +1024,14 @@ int opence_dist_compact_object_state(const opence_dist_view_t *view, size_t *off
     if (!view || !offset || !out || !out_size || !need_keys || !view->entries ||
         view->kind != OPENCE_DIST_COMPACT_OBJECT_STATES || *offset > view->size) return OPENCE_DIST_INVALID;
     *out_size = 0;
-    if (!chain) { memset(&scratch, 0, sizeof(scratch)); chain = &scratch; }
+    if (!chain) { dce_memset(&scratch, 0, sizeof(scratch)); chain = &scratch; }
     n = dce_object_decode(chain, view->entries + *offset, view->size - *offset, &o, &status);
     if (!n) return OPENCE_DIST_INVALID;
     *offset += n;
     if (!status) { *need_keys = 1; return OPENCE_DIST_OK; }
     if (!c_position_ok(o.position)) { chain->valid = 0; *need_keys = 1; return OPENCE_DIST_ROUTE; }
     /* the legacy object state entry (44 B, opence_dist_object_state's layout) */
-    memset(out, 0, OPENCE_COMPACT_OBJECT_LEGACY);
+    dce_memset(out, 0, OPENCE_COMPACT_OBJECT_LEGACY);
     w32(out, o.object_index); out[4] = o.flags; w16(out + 6, (uint16_t)o.time);
     for (i = 0; i < 3; ++i) wf32(out + 8 + i * 4, dce_position_dequantize(o.position[i]));
     dce_axes_unpack(o.axes, f, up);
@@ -1038,7 +1039,7 @@ int opence_dist_compact_object_state(const opence_dist_view_t *view, size_t *off
         w16(out + 20 + i * 2, (uint16_t)c_axis(f[i])); w16(out + 26 + i * 2, (uint16_t)c_axis(up[i]));
         w16(out + 32 + i * 2, (uint16_t)o.velocity[i]); w16(out + 38 + i * 2, (uint16_t)o.angular_velocity[i]);
     }
-    memset(&one, 0, sizeof(one));
+    dce_memset(&one, 0, sizeof(one));
     one.entries = out; one.size = OPENCE_COMPACT_OBJECT_LEGACY; one.count = 1; one.kind = OPENCE_DIST_OBJECT_STATES;
     if (opence_dist_object_state(&one, 0, &check) != OPENCE_DIST_OK) { chain->valid = 0; *need_keys = 1; return OPENCE_DIST_ROUTE; }
     *out_size = OPENCE_COMPACT_OBJECT_LEGACY;
@@ -1080,7 +1081,7 @@ size_t opence_dist_epoch_strip(uint8_t *frame, size_t size, int stream, uint32_t
             return 0;
         }
         if (frame[2] >= EPOCH_KIND_FIRST || !*epoch || e != *epoch) return 0;
-        memmove(frame + 8, frame + in, size - in);
+        dce_memmove(frame + 8, frame + in, size - in);
         put_header_size(frame, size - EPOCH_BYTES);
         return size - EPOCH_BYTES;
     }
@@ -1093,8 +1094,8 @@ size_t opence_dist_epoch_strip(uint8_t *frame, size_t size, int stream, uint32_t
         if (*epoch && le32(frame + in + 2 + 6) == *epoch && frame[in + 2] < EPOCH_KIND_FIRST) {
             const size_t out = length - EPOCH_BYTES;
             frame[at] = (uint8_t)out; frame[at + 1] = (uint8_t)(out >> 8);
-            memmove(frame + at + 2, frame + in + 2, 6);
-            memmove(frame + at + 8, frame + in + 2 + 6 + EPOCH_BYTES, length - 6 - EPOCH_BYTES);
+            dce_memmove(frame + at + 2, frame + in + 2, 6);
+            dce_memmove(frame + at + 8, frame + in + 2 + 6 + EPOCH_BYTES, length - 6 - EPOCH_BYTES);
             at += 2 + out;
         }
         in += 2 + length;
@@ -1108,10 +1109,10 @@ size_t opence_dist_epoch_stamp(const uint8_t *frame, size_t size, uint8_t *out, 
 {
     size_t in = 8, at = 8 + EPOCH_BYTES;
     if (!frame || !out || frame == out || size < 8 || size + EPOCH_BYTES > room) return 0;
-    memcpy(out, frame, 8);
+    dce_memcpy(out, frame, 8);
     out[8] = (uint8_t)epoch; out[9] = (uint8_t)(epoch >> 8); out[10] = (uint8_t)(epoch >> 16); out[11] = (uint8_t)(epoch >> 24);
     if (frame[2] != OPENCE_DIST_BATCH) {
-        memcpy(out + at, frame + in, size - in);
+        dce_memcpy(out + at, frame + in, size - in);
         at += size - in;
     } else {
         while (in < size) {
@@ -1120,10 +1121,10 @@ size_t opence_dist_epoch_stamp(const uint8_t *frame, size_t size, uint8_t *out, 
             length = (size_t)frame[in] | ((size_t)frame[in + 1] << 8);
             if (length < 6 || length > size - in - 2 || at + 2 + length + EPOCH_BYTES > room) return 0;
             out[at] = (uint8_t)(length + EPOCH_BYTES); out[at + 1] = (uint8_t)((length + EPOCH_BYTES) >> 8);
-            memcpy(out + at + 2, frame + in + 2, 6);
+            dce_memcpy(out + at + 2, frame + in + 2, 6);
             out[at + 8] = (uint8_t)epoch; out[at + 9] = (uint8_t)(epoch >> 8);
             out[at + 10] = (uint8_t)(epoch >> 16); out[at + 11] = (uint8_t)(epoch >> 24);
-            memcpy(out + at + 12, frame + in + 8, length - 6);
+            dce_memcpy(out + at + 12, frame + in + 8, length - 6);
             at += 2 + length + EPOCH_BYTES;
             in += 2 + length;
         }

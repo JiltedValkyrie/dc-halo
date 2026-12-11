@@ -1,5 +1,6 @@
 /* Shared MP admission reader; one copy for DC and native content checks. */
 #include "../net_manifest_io.h"
+#include "../dce_mem.h"
 
 /* Keep this frame separate: KOS fopen nests two PATH_MAX (4 KiB) arrays.
  * Allocating the read buffer across fopen would overflow the 16 KiB worker.

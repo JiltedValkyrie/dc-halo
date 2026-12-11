@@ -10,6 +10,7 @@
 #include "outpost_save.h"
 #include "outpost_share.h"
 #include "vmu_char.h"
+#include "dce_mem.h"
 
 #define OT_SUPPLY_PER_DAY 10u     /* SUPPLY and EARNED for a merge that brings a VMU day stamp not seen before (the first merge ever counts) */
 #define OT_SUPPLY_PER_LEVEL 1u    /* more SUPPLY per skill level that merge raised */
@@ -42,7 +43,7 @@ static inline uint64_t ot_ident(const ops_t *o) {
 static inline void ot_check(ops_t *o, const vchr_card_t *cards, unsigned n, ot_report_t *r) {
     const uint64_t ident = ot_ident(o);
     unsigned foreign = 0;
-    memset(r, 0, sizeof(*r));
+    dce_memset(r, 0, sizeof(*r));
     for (unsigned i = 0; i < n; i++) {
         if (!cards[i].ok) continue;
         r->cards++;

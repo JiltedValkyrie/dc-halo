@@ -14,6 +14,7 @@
 #include "mp_netgame.h"
 #include "gameplay.h"
 #include "weapon.h"
+#include "dce_mem.h"
 
 #define MP_BOT_VARIANT_TAG 0u    /* the bots' actor variant row of an MP weapons.bin (tools/assets/export_weapons.py MP_BOT_VARIANT_TAG; Lead ruling 2026-11-03 "A1 as data"): tag 0 sorts first = variant index 0 */
 #define MP_LEVEL_MAX_STARTS 64  /* Slayer starts kept at load (BG 16, HEH 28, Midship 48 of their 71 / 67 / 48 rows); more are dropped with a note */
@@ -88,9 +89,9 @@ static inline unsigned mp_match_load_starts(mp_match_t *m, const mp_netgame_t *n
 static inline void mp_match_begin_variant(mp_match_t *m, const mp_variant_t *variant, unsigned bots, int own, int32_t score_to_win) {
     const uint8_t starts = m->starts, dropped = m->dropped_starts;
     mp_start_t keep[MP_LEVEL_MAX_STARTS];
-    memcpy(keep, m->start, sizeof(keep));
-    memset(m, 0, sizeof(*m));
-    memcpy(m->start, keep, sizeof(keep));
+    dce_memcpy(keep, m->start, sizeof(keep));
+    dce_memset(m, 0, sizeof(*m));
+    dce_memcpy(m->start, keep, sizeof(keep));
     m->starts = starts; m->dropped_starts = dropped;
     mp_variant_t v = *variant;
     if (score_to_win > 0) v.score_to_win = score_to_win;
@@ -104,7 +105,7 @@ static inline void mp_match_begin_variant(mp_match_t *m, const mp_variant_t *var
         m->actor_of[p] = -1;
         mp_attackers_clear(&m->att[p]);
     }
-    memset(m->player_of_actor, 0xff, sizeof(m->player_of_actor));
+    dce_memset(m->player_of_actor, 0xff, sizeof(m->player_of_actor));
     m->hook.damage = mp_match_on_damage;
     m->hook.user = m;
     m->hook.damage_scale = mp_damage_multiplier(v.health);
@@ -144,8 +145,8 @@ static inline unsigned mp_match_respawns(mp_match_t *m, const float (*pos)[3], c
     uint8_t lalive[MP_MAX_PLAYERS];
     unsigned n = 0;
     const int count = m->game.count < MP_MAX_PLAYERS ? m->game.count : MP_MAX_PLAYERS;
-    memcpy(lpos, pos, sizeof(lpos));
-    memcpy(lalive, alive, sizeof(lalive));
+    dce_memcpy(lpos, pos, sizeof(lpos));
+    dce_memcpy(lalive, alive, sizeof(lalive));
     if (human_sound) *human_sound = MP_SND_NONE;
     for (int i = 0; i < count; i++) {
         if (m->game.p[i].alive) continue;
@@ -156,7 +157,7 @@ static inline unsigned mp_match_respawns(mp_match_t *m, const float (*pos)[3], c
         const int k = mp_pick_start(&m->game, i, m->start, m->starts, (const float (*)[3])lpos, lalive, NULL, rnd, user);
         if (k == MP_NONE) { m->game.p[i].respawn_timer = 1; continue; }   /* player_spawn made no unit */
         who[n] = (int8_t)i; start[n] = (uint8_t)k; n++;
-        memcpy(lpos[i], m->start[k].pos, sizeof(lpos[i]));
+        dce_memcpy(lpos[i], m->start[k].pos, sizeof(lpos[i]));
         lalive[i] = 1;
     }
     return n;

@@ -26,6 +26,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "sh4zam/shz_sh4zam.h"
+#include "dce_mem.h"
 
 #define MP_LOCAL_PLAYERS 8           /* her cap for a match this console runs itself (offline, LAN, head to head): the player and 7 bots */
 /* The slot tables. A crossplay image also seats a PC host's native roster in them (level.c: a native player is a game slot; src/net/opence_players.h OPENCE_XP_PLAYERS, 16,
@@ -142,7 +143,7 @@ typedef struct {
 
 /* build_game_variant_slayer (teams 0) / build_game_variant_team_slayer (teams 1), plus game_variant_options_default (no time limit). */
 static inline void mp_variant_slayer(mp_variant_t *v, int teams) {
-    memset(v, 0, sizeof(*v));
+    dce_memset(v, 0, sizeof(*v));
     v->teams = teams ? 1 : 0;
     v->motion_sensor = 1;
     v->friendly_navpoints = 1;
@@ -158,7 +159,7 @@ static inline void mp_variant_slayer(mp_variant_t *v, int teams) {
 /* game_engine_initialize_for_new_map + game_engine_player_added for slots 0..count-1. team: the teams of a team game (0 red, 1 blue), NULL: OpenCE's join order
  * (next_team_index alternating from 0). Free for all: team = the slot. initialize_player_multiplayer_data: speed 1. */
 static inline void mp_game_init(mp_game_t *g, const mp_variant_t *v, unsigned count, const int8_t *team) {
-    memset(g, 0, sizeof(*g));
+    dce_memset(g, 0, sizeof(*g));
     g->v = *v;
     if (count > MP_MAX_PLAYERS) count = MP_MAX_PLAYERS;
     g->count = (uint8_t)count;

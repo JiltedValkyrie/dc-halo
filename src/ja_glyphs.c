@@ -1,4 +1,5 @@
 #include "ja_glyphs.h"
+#include "dce_mem.h"
 
 unsigned ja_glyph_id(unsigned char lead, unsigned char trail) { return ((unsigned)(lead & 0x7Fu) << 7) | (trail & 0x7Fu); }
 int ja_is_pair(const char *p) { return (unsigned char)p[0] >= 0x80 && (unsigned char)p[1] >= 0x80; }

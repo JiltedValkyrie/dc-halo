@@ -2,6 +2,7 @@
 #include "opence_control.h"
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "../dce_mem.h"
 
 enum { N_CROUCH=1u, N_JUMP=2u, N_ACTION=64u, N_MELEE=128u,
        N_FIRE=2048u, N_SECONDARY=4096u, N_GRENADE=8192u, N_SWAP=16384u,
@@ -9,7 +10,7 @@ enum { N_CROUCH=1u, N_JUMP=2u, N_ACTION=64u, N_MELEE=128u,
 
 /* Bit check remains valid under the game's -ffast-math flags. */
 static int finite_value(float f) {
-    uint32_t u; memcpy(&u,&f,sizeof u);
+    uint32_t u; dce_memcpy(&u,&f,sizeof u);
     return (u & 0x7f800000u) != 0x7f800000u;
 }
 static int fraction(float f) { return finite_value(f) && f >= 0 && f <= 1; }
@@ -24,7 +25,7 @@ static unsigned actions(uint32_t bits) {
     if (bits & (1u << ACT_GRENADE)) n |= N_GRENADE | N_SECONDARY;
     return n;
 }
-void opence_control_reset(opence_control_t *s) { if (s) memset(s,0,sizeof *s); }
+void opence_control_reset(opence_control_t *s) { if (s) dce_memset(s,0,sizeof *s); }
 
 int opence_control_sample(opence_control_t *s, const opence_player_state_t *p,
                           const controls_out_t *co, const opence_control_sample_t *v) {
@@ -54,7 +55,7 @@ int opence_control_sample(opence_control_t *s, const opence_player_state_t *p,
     s->valid=s->fresh=1; s->generation=v->generation; s->revision=p->content_revision;
     s->slot=p->local_slot;
     opence_player_input_t *a=&s->sampled;
-    memset(a,0,sizeof *a);
+    dce_memset(a,0,sizeof *a);
     a->player=p->roster[p->local_slot]; a->bsp=v->bsp;
     a->observed_host_tick=v->observed_host_tick;
     a->yaw=v->yaw; a->pitch=v->pitch;

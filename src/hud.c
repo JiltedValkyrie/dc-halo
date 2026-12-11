@@ -7,6 +7,7 @@
 #include "hud_game.h"
 #include "font.h"
 #include "ja_glyphs.h"   /* F-LANG-JA: the level's ja glyph pool */
+#include "dce_mem.h"
 /* Glyph atlases rendered from Halo's own large and small UI fonts: 16x20 cells, 16 per row, ASCII 32..126. */
 #define CELL_W 16
 #define CELL_H 20
@@ -58,8 +59,8 @@ static font_id_t glyph_font(int small,unsigned c) { return (hud_lang==LANG_RU ||
 static unsigned cell_span(unsigned c) { return 1u+(wide_of[c>>3]>>(c&7)&1u); }
 static void hud_layout(void) {
     unsigned n=0;
-    memset(cell_of,HUD_NO_CELL,sizeof(cell_of));
-    memset(wide_of,0,sizeof(wide_of));
+    dce_memset(cell_of,HUD_NO_CELL,sizeof(cell_of));
+    dce_memset(wide_of,0,sizeof(wide_of));
     for(unsigned c=32;c<127;c++) cell_of[c]=(uint8_t)n++;
     if(hud_lang==LANG_EN) { cell_of[0xF1]=HUD_CELL_NTILDE;return; }
     for(unsigned c=(hud_lang==LANG_RU || hud_lang==LANG_EL)?0x80:0xA0;c<256;c++) {
@@ -78,7 +79,7 @@ static int make_atlas(text_atlas_t *out,int small) {
     const unsigned atlas_h=hud_lang?LANG_ATLAS_H:ATLAS_H,cell_h=hud_lang?LANG_CELL_H:CELL_H,base=hud_lang?LANG_CELL_BASE:CELL_BASE,bytes=ATLAS_W*atlas_h/2;
     uint8_t *pixels=memalign(32,bytes);   /* linear, two texels a byte, the even x in the low nibble (pvr_txr_load_ex PVR_TXRLOAD_4BPP) */
     if(!pixels) return -1;
-    memset(pixels,0,bytes);
+    dce_memset(pixels,0,bytes);
     out->atlas_h=(uint16_t)atlas_h;out->cell_h=(uint8_t)cell_h;out->base=(uint8_t)base;
     for(unsigned c=0;c<256;c++) {
         const unsigned cell=cell_of[c];

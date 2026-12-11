@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "dce_mem.h"
 #if defined(__SH4__) || defined(_arch_dreamcast)
 #include <malloc.h>
 #define BM_ALLOC(n) memalign(32, (n))
@@ -202,7 +203,7 @@ static inline uint32_t br_eg(br_t *r, unsigned k) {   /* Exp-Golomb order k: q o
     return ((1u << nb) | br_get(r, nb)) - (1u << k);
 }
 
-static inline uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static inline uint32_t rd32(const uint8_t *p) { uint32_t v; dce_memcpy(&v, p, 4); return v; }
 
 #define DCM_HEADER_WORDS 31
 enum { H_VERSION, H_DCC_NODES, H_DCC_PLANES, H_LEAVES, H_SURFACES, H_VERTICES, H_FILE_SIZE, H_VMODE, H_NX, H_NY, H_NZ, H_BITS, H_OFF_AXIS,
@@ -234,7 +235,7 @@ void bipmove_cache_free(bipmove_cache_t *c) { free(c); }
 
 static int init_tables(bipmove_bsp_t *b, const uint32_t *nodes, uint32_t node_count, const float *planes, uint32_t plane_count,
                        const void *dcm, size_t dcm_size, bipmove_cache_t *shared, uint32_t salt) {
-    memset(b, 0, sizeof *b);
+    dce_memset(b, 0, sizeof *b);
     if (!nodes || !planes || !dcm || dcm_size < 4 + 4 * DCM_HEADER_WORDS || ((uintptr_t)dcm & 3) || ((uintptr_t)nodes & 3) || ((uintptr_t)planes & 3))
         return -1;
     const uint8_t *f = dcm;
@@ -360,7 +361,7 @@ void bipmove_free(bipmove_bsp_t *b) {
     if (b->own_cache)
         bipmove_cache_free(b->cache);
     free(b->owned);
-    memset(b, 0, sizeof *b);
+    dce_memset(b, 0, sizeof *b);
 }
 
 size_t bipmove_memory(const bipmove_bsp_t *b) { return b->dcm_size + sizeof *b + (b->own_cache ? bipmove_cache_bytes(b->cache->surf_mask + 1, b->cache->leaf_mask + 1) : 0); }
@@ -371,7 +372,7 @@ void bipmove_set_breakable_flags(bipmove_bsp_t *b, const uint32_t *flags, uint32
 void bipmove_vertex(const bipmove_bsp_t *b, uint32_t v, float out[3]) {
     BM_STAT(vertex_decodes);
     if (b->vmode) {
-        memcpy(out, b->vert_bits + 12 * (size_t)v, 12);
+        dce_memcpy(out, b->vert_bits + 12 * (size_t)v, 12);
         return;
     }
     br_t r = { b->vert_bits, v * (b->bx + b->by + b->bz) };
@@ -467,7 +468,7 @@ static inline const bipmove_surface_t *surface_get(bipmove_bsp_t *b, uint32_t id
 
 void bipmove_surface(bipmove_bsp_t *b, uint32_t surface, bipmove_surface_t *out) {
     if (surface >= b->surfaces) {
-        memset(out, 0, sizeof *out);
+        dce_memset(out, 0, sizeof *out);
         return;
     }
     *out = *surface_get(b, surface);
@@ -609,7 +610,7 @@ static uint8_t breakable_index(const bipmove_bsp_t *b, uint32_t surface) {
     uint32_t lo = 0, hi = b->breakable_count;
     while (lo < hi) {
         uint32_t mid = (lo + hi) / 2;
-        uint16_t s; memcpy(&s, b->breakable + 4 * mid, 2);
+        uint16_t s; dce_memcpy(&s, b->breakable + 4 * mid, 2);
         if (s == surface) return b->breakable[4 * mid + 2];
         if (s < surface) lo = mid + 1; else hi = mid;
     }
@@ -833,7 +834,7 @@ static void q_test_surface(qctx_t *c, uint32_t id, bipmove_surface_t *sf) {
     float sg = flip ? -1.0f : 1.0f;
     put3(pr->n, shz_vec3_scale(V3(raw), sg)); pr->d = raw[3] * sg;
     pr->h = c->width; pr->axis = (uint8_t)axis; pr->sign = (uint8_t)sign; pr->count = (uint8_t)n;
-    memcpy(pr->pt, pt2, sizeof(float) * 2 * n);
+    dce_memcpy(pr->pt, pt2, sizeof(float) * 2 * n);
     if (c->height > 0.0f && pr->n[2] < 0.0f) {       /* ceiling facing planes are lowered by the pill height (collision_features.c:245) */
         pr->d -= c->height * pr->n[2];
         if (pr->axis != 2) {
@@ -1671,7 +1672,7 @@ int bipmove_kind_row(const bipmove_bsp_t *b, int row, bipmove_kind_t *out) {
         return -1;
     const uint8_t *r = b->phys + off;
     float f[PHYS_ROW_WORDS];
-    memcpy(f, r, sizeof f);
+    dce_memcpy(f, r, sizeof f);
     out->tag_index = rd32(r); out->gp_kind = rd32(r + 4); out->biped_flags = rd32(r + 8);
     out->collision_radius = f[4]; out->height_standing = f[5]; out->height_crouching = f[6];
     out->maximum_slope_angle = f[7]; out->minimum_normal_k = f[8];
@@ -1694,12 +1695,12 @@ int bipmove_kind_by_tag(const bipmove_bsp_t *b, uint32_t tag_index, bipmove_kind
 int bipmove_player_info(const bipmove_bsp_t *b, bipmove_player_info_t *out) {
     if (!b->phys)
         return -1;
-    memcpy(out, b->phys + PHYS_HEAD, sizeof *out);
+    dce_memcpy(out, b->phys + PHYS_HEAD, sizeof *out);
     return 0;
 }
 
 void bipmove_kind_default(bipmove_kind_t *k, float radius) {
-    memset(k, 0, sizeof *k);
+    dce_memset(k, 0, sizeof *k);
     k->collision_radius = radius;
     k->height_standing = 0.70f; k->height_crouching = 0.50f;
     k->maximum_slope_angle = 0.7853982f; k->minimum_normal_k = 0.70710677f;   /* cyborg / marine tags: cos 45 degrees */
@@ -1763,17 +1764,18 @@ static int32_t neighbour_across(bipmove_bsp_t *b, uint32_t es, const bipmove_sur
         uint32_t lo = 0, hi = b->neigh_count;
         while (lo < hi) {
             uint32_t mid = (lo + hi) / 2;
-            uint16_t rs; memcpy(&rs, rows + 4 * mid, 2);
+            uint16_t rs; dce_memcpy(&rs, rows + 4 * mid, 2);
             if (rs < es) lo = mid + 1; else hi = mid;
         }
         uint16_t rs;
-        if (lo < b->neigh_count && (memcpy(&rs, rows + 4 * lo, 2), rs == es)) {
+        if (lo < b->neigh_count && (dce_memcpy(&rs, rows + 4 * lo, 2), rs == es)) {
             uint16_t first, next_first;
-            memcpy(&first, rows + 4 * lo + 2, 2); memcpy(&next_first, rows + 4 * (lo + 1) + 2, 2);
+            dce_memcpy(&first, rows + 4 * lo + 2, 2); dce_memcpy(&next_first,
+                rows + 4 * (lo + 1) + 2, 2);
             for (uint32_t e = first; e < next_first; e++) {
                 const uint8_t *ent = rows + 4 * (b->neigh_count + 1) + 4 * e;
                 if (ent[2] == k) {
-                    uint16_t nb; memcpy(&nb, ent, 2);
+                    uint16_t nb; dce_memcpy(&nb, ent, 2);
                     *reverse = ent[3];
                     return nb == 0xFFFF ? -1 : (int32_t)nb;
                 }
@@ -1988,12 +1990,12 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
                 const uint8_t *rows = b->climb;
                 for (uint32_t r = 0; r < b->climb_count; r++) {
                     uint16_t rs, first, next_first;
-                    memcpy(&rs, rows + 4 * r, 2); memcpy(&first, rows + 4 * r + 2, 2); memcpy(&next_first, rows + 4 * (r + 1) + 2, 2);
+                    dce_memcpy(&rs, rows + 4 * r, 2); dce_memcpy(&first, rows + 4 * r + 2, 2); dce_memcpy(&next_first, rows + 4 * (r + 1) + 2, 2);
                     if (rs != es)
                         continue;
                     for (uint32_t e = first; e < next_first; e++) {
                         const uint8_t *ent = rows + 4 * (b->climb_count + 1) + 4 * e;
-                        uint16_t nb; memcpy(&nb, ent, 2);
+                        uint16_t nb; dce_memcpy(&nb, ent, 2);
                         unsigned k = ent[2];
                         bipmove_surface_t ns;
                         bipmove_surface(b, nb, &ns);
@@ -2126,7 +2128,7 @@ int bipmove_cannot_stand(bipmove_bsp_t *b, const float base[3], float standing_h
 /* per actor wrappers                                                                                                                       */
 
 void bipmove_input_default(bipmove_input_t *in) {
-    memset(in, 0, sizeof *in);
+    dce_memset(in, 0, sizeof *in);
     in->forward[0] = 1.0f;
     in->aiming[0] = 1.0f;
     in->acceleration_maximum = 0.0053333333f;   /* bipeds.c:3554 */
@@ -2134,7 +2136,7 @@ void bipmove_input_default(bipmove_input_t *in) {
 }
 
 void bipmove_actor_init(bipmove_actor_t *a) {
-    memset(a, 0, sizeof *a);
+    dce_memset(a, 0, sizeof *a);
     a->ground_plane = bipmove_depths_of_hell;   /* bipeds.c:4164 biped_new, :645 biped_reset */
     a->support_surface = -1;
 }
@@ -2179,7 +2181,7 @@ int bipmove_actor_find_support(bipmove_bsp_t *b, bipmove_actor_t *a, const bipmo
 }
 
 static int actor_tick(bipmove_bsp_t *b, bipmove_actor_t *a, const bipmove_kind_t *k, const bipmove_input_t *in, const float origin[3], bipmove_physics_t *p) {
-    memset(p, 0, sizeof *p);
+    dce_memset(p, 0, sizeof *p);
     float base[3];
     bipmove_pill(k, in, origin, base, &p->height, &p->width);
     uint16_t fl = (uint16_t)(in->flags & (BIPMOVE_IN_DEAD | BIPMOVE_IN_NO_COLLISION | BIPMOVE_IN_PASS_THROUGH_BIPEDS | BIPMOVE_IN_ABSOLUTE_MOVEMENT));

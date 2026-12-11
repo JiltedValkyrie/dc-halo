@@ -6,6 +6,7 @@
  */
 #include "opence_session.h"
 #include <string.h>
+#include "../dce_mem.h"
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
 #include <stdio.h>
 #endif
@@ -22,7 +23,7 @@ static uint32_t le32(const uint8_t *p) { return (uint32_t)le16(p + 2) << 16 | le
 static void put16(uint8_t *p, unsigned v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
 static int fail(opence_session_t *s, unsigned error) {
     s->phase = OPENCE_FAILED; s->error = (uint8_t)error;
-    memset(s->token, 0, sizeof s->token);
+    dce_memset(s->token, 0, sizeof s->token);
     return -1;
 }
 static int name_copy(char *dst, size_t capacity, const char *src) {
@@ -33,18 +34,18 @@ static int name_copy(char *dst, size_t capacity, const char *src) {
         n++;
     }
     if (n == capacity) return 0;
-    memcpy(dst, src, n); return 1; /* destination was zeroed */
+    dce_memcpy(dst, src, n); return 1; /* destination was zeroed */
 }
 int opence_session_init(opence_session_t *s, const char *machine_name,
                         const char *player_name, const uint8_t token[16]) {
     if (!s) return 0;
-    memset(s, 0, sizeof *s);
+    dce_memset(s, 0, sizeof *s);
     s->machine = 255; s->countdown = -1;
     if (!token || !name_copy(s->machine_name, sizeof s->machine_name, machine_name) ||
         !name_copy(s->player_name, sizeof s->player_name, player_name)) {
         fail(s, OPENCE_ERROR_STATE); return 0;
     }
-    memcpy(s->token, token, sizeof s->token); return 1;
+    dce_memcpy(s->token, token, sizeof s->token); return 1;
 }
 #if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
 int opence_session_init_version(opence_session_t *s, const char *machine,
@@ -57,7 +58,7 @@ int opence_session_init_version(opence_session_t *s, const char *machine,
 #endif
 void opence_session_close(opence_session_t *s) {
     if (!s) return;
-    memset(s, 0, sizeof *s); s->phase = OPENCE_CLOSED; s->machine = 255;
+    dce_memset(s, 0, sizeof *s); s->phase = OPENCE_CLOSED; s->machine = 255;
 }
 const char *opence_settings_map(const opence_settings_t *s) { return (const char *)s->map_rules + 4; }
 uint32_t opence_settings_engine(const opence_settings_t *s) { return le32(s->map_rules + 156); }
@@ -105,7 +106,7 @@ static int settings_byte(opence_session_t *s, unsigned at, uint8_t value) {
             if (p->player_count >= opence_session_player_cap(s)) return -1;
             for (unsigned k = 0; k < p->player_count; k++)
                 if (p->players[k][28] == machine && p->players[k][29] == s->entry[29]) return 0;
-            memcpy(p->players[p->player_count], s->entry, 32);
+            dce_memcpy(p->players[p->player_count], s->entry, 32);
             p->player_slots[p->player_count++] = (uint8_t)slot;
         }
     } else if (at >= ENDING_AT && at < opence_session_settings_size(s) - 4u && at < ENDING_AT + sizeof p->ending) p->ending[at - ENDING_AT] = value;   /* a Delta record (13,200 B) carries 64 bytes past the 4 of local data that nothing here uses: read and left */
@@ -123,8 +124,8 @@ static int settings_fragment(opence_session_t *s, const uint8_t *payload, size_t
     if (total != opence_session_settings_size(s) || !length || length > OPENCE_SESSION_FRAGMENT_BYTES ||
         offset + length > total) return fail(s, OPENCE_ERROR_SETTINGS);
     if (!offset) {
-        memset(&s->pending_settings, 0, sizeof s->pending_settings);
-        memset(s->machines, 0, sizeof s->machines);
+        dce_memset(&s->pending_settings, 0, sizeof s->pending_settings);
+        dce_memset(s->machines, 0, sizeof s->machines);
         s->settings_bytes = s->machine_count = s->player_count = 0;
         /* settings_bytes blocks readiness while the replacement is incomplete.
          * A byte-identical repeat (native host sends one before BEGIN_GAME)
@@ -173,11 +174,11 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
     case 4:
         if (s->phase != OPENCE_JOINING || n != 6 || be16(p + 4) >= 128) return fail(s, OPENCE_ERROR_STATE);
         s->admission_seed = be32(p); s->machine = (uint8_t)be16(p + 4); s->phase = OPENCE_ADMITTED;
-        memset(s->token, 0, sizeof s->token); e->kind = OPENCE_EVENT_ACCEPTED; break;
+        dce_memset(s->token, 0, sizeof s->token); e->kind = OPENCE_EVENT_ACCEPTED; break;
     case 5: /* Chupathingy network_client_message_handler.c:1047-1075 (handle_message_server_machine_rejected; pin 93e5a61c): joining or pregame (both of ours) */
         if ((s->phase != OPENCE_JOINING && s->phase != OPENCE_ADMITTED && s->phase != OPENCE_LOBBY) || n != 2) return fail(s, OPENCE_ERROR_STATE);
         s->rejection_reason = (int16_t)be16(p); s->phase = OPENCE_REJECTED;
-        memset(s->token, 0, sizeof s->token); e->kind = OPENCE_EVENT_REJECTED; break;
+        dce_memset(s->token, 0, sizeof s->token); e->kind = OPENCE_EVENT_REJECTED; break;
     case 6: {
         int done = settings_fragment(s, p, n);
         if (done < 0) return -1;
@@ -221,7 +222,7 @@ uint16_t opence_session_failed_kind; /* diagnostics: kind | phase << 8 | error <
 int opence_session_feed(opence_session_t *s, const void *bytes, size_t size,
                         size_t *consumed, opence_session_event_t *e) {
     if (consumed) *consumed = 0;
-    if (e) memset(e, 0, sizeof *e);
+    if (e) dce_memset(e, 0, sizeof *e);
     if (!s || !consumed || !e || (!bytes && size)) return -1;
     if (s->phase >= OPENCE_REJECTED) return -1;
     const uint8_t *p = bytes;
@@ -229,7 +230,7 @@ int opence_session_feed(opence_session_t *s, const void *bytes, size_t size,
         unsigned target = s->used < 2 ? 2 : s->frame_size;
         size_t take = target - s->used;
         if (take > size - *consumed) take = size - *consumed;
-        memcpy(s->frame + s->used, p + *consumed, take);
+        dce_memcpy(s->frame + s->used, p + *consumed, take);
         s->used = (uint16_t)(s->used + take); *consumed += take;
         if (s->used == 2 && !s->frame_size) {
             unsigned header = be16(s->frame), type = (header >> 2) & 3, length = header >> 4;
@@ -308,10 +309,10 @@ size_t opence_session_prepare(opence_session_t *s, unsigned request, void *out, 
     }
     if (capacity < n) return 0;
     uint8_t *p = out;
-    memset(p, 0, n); put16(p, (n << 4) | 12); p[2] = 1; p[n - 1] = (uint8_t)kind;
+    dce_memset(p, 0, n); put16(p, (n << 4) | 12); p[2] = 1; p[n - 1] = (uint8_t)kind;
     switch (request) {
     case OPENCE_REQUEST_JOIN:
-        wide(p + 3, s->machine_name); memcpy(p + 67, s->token, 16); memset(p + 83, '0', 32);
+        wide(p + 3, s->machine_name); dce_memcpy(p + 67, s->token, 16); dce_memset(p + 83, '0', 32);
         if (opence_session_delta(s)) { p[n - 3] = (uint8_t)(s->delta_version >> 8); p[n - 2] = (uint8_t)s->delta_version; }   /* the host's network version, big endian, 234 bytes past the first 0x70 (network_rules.h NETWORK_RULES_EPOCH_JOIN_VERSION_AT; the frame's own 3 and last byte around them) */
         break;
     case OPENCE_REQUEST_SETTINGS:
@@ -319,7 +320,7 @@ size_t opence_session_prepare(opence_session_t *s, unsigned request, void *out, 
     case OPENCE_REQUEST_PLAYER:
         wide(p + 3, s->player_name); p[29] = p[30] = 255; p[31] = s->machine; p[33] = p[34] = 255; break;
     case OPENCE_REQUEST_PRECACHE:
-        memcpy(p + 3, opence_settings_map(&s->settings), 128); break;
+        dce_memcpy(p + 3, opence_settings_map(&s->settings), 128); break;
     case OPENCE_REQUEST_START: put16(p + 3, 1); break;
     default: break;
     }

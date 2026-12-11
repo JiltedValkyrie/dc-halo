@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "menu_widgets.h"
+#include "dce_mem.h"
 
 enum { FFGO_NONE, FFGO_RETRY, FFGO_MENU };
 enum { FFGO_NAV_LEFT = 1, FFGO_NAV_RIGHT = 2, FFGO_NAV_UP = 4, FFGO_NAV_DOWN = 8 };
@@ -20,7 +21,7 @@ typedef struct {
 
 /* The buttons held when the screen opens are no presses. RETRY is chosen at first. */
 static inline void ffgo_open(ffgo_t *g, int a_held, int b_held, unsigned nav_held) {
-    memset(g, 0, sizeof(*g));
+    dce_memset(g, 0, sizeof(*g));
     g->held_a = (uint8_t)(a_held != 0); g->held_b = (uint8_t)(b_held != 0); g->held_nav = (uint8_t)nav_held;
 }
 

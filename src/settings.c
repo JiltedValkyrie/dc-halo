@@ -4,6 +4,7 @@
 #include <string.h>
 #include "theatre.h"
 #include "video_grade.h"   /* VIDEO BRIGHTNESS / CONTRAST: the step range (plain header) */
+#include "dce_mem.h"
 
 #define VERSION 46   /* v46 (#578, 2026-12-11): CLASSIC is SOUTHPAW with the stick and the face buttons swapped, DUAL STICK throws on the LT hold. CLASSIC and DUAL STICK take the new default maps (no migration: a save before v46 loses its remaps of those two; SOUTHPAW, KEYBOARD + MOUSE and CLASSIC + MOUSE keep theirs). No byte grows.
                       * v45 (#516, 2026-12-07): TAP / HOLD. A binding's 16 bit id may carry BIND_HOLD (bit 15, controls.h): the HOLD of that pad button. No byte grows. CLASSIC and SOUTHPAW take the new default maps (a save before v45 loses its remaps of those two; the other schemes keep theirs). An older build refuses a v45 save.
@@ -280,11 +281,11 @@ static int preset_of_v13(const video_t *v) {
 }
 
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
-    memset(out, 0, SETTINGS_SIZE);
+    dce_memset(out, 0, SETTINGS_SIZE);
     out[324] = (uint8_t)m->video.campaign_fov;
     out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->mp_crossplay & MENU_XPLAY_SAVED));   /* bit 3: the old MIP BIAS 1.00 (now written 0, read once for a save without byte 370: TEXTURE FILTER); bits 4, 5: UI-13 PC CROSSPLAY, bit 6 LAN XBOX (both ELFs keep them); bit 7: RETIRED (was SKULLS > GRUNT BIRTHDAY PARTY, #33; the skull is a profile skull now: written 0, ignored on read, no version step) */
     for (int i = 0; i < 4; i++) out[330 + i] = (uint8_t)(m->played >> (8 * i));
-    memcpy(out + 335, m->mp_name, MENU_MP_NAME_LEN);   /* UI-09 NAME, 8 B, 0 ends it; the campaign ELF writes it too */
+    dce_memcpy(out + 335, m->mp_name, MENU_MP_NAME_LEN);   /* UI-09 NAME, 8 B, 0 ends it; the campaign ELF writes it too */
     out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.hud_size & 3) << 4 | (m->heartbeat ? 0 : 0x80));   /* bit 6: RETIRED (#276 AUTO FLASHLIGHT, removed 2026-11-11: written 0, ignored on read) */   /* HUD SIZE: bits 4-5 (an older save: 0 = 100 %; an older build reads bits 0-3 only) */   /* #218 EYE ADAPT: bits 2-3 not written since 2026-11-20 (an old save's bits are ignored) */   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); #212 bit 1 the TV FILTER question answered (a save without it asks once); no version step */
     out[SETTINGS_SIZE_TEXFILTER] = (uint8_t)(128 | (m->video.texture_filter >= 0 && m->video.texture_filter < VIDEO_TF_COUNT ? m->video.texture_filter : VIDEO_TF_FAKE_AF));   /* TEXTURE FILTER */
     out[334] = m->mp_armour;   /* UI-09: written by the campaign ELF too, so a campaign save keeps the MULTIPLAYER armour */
@@ -299,7 +300,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[SETTINGS_SIZE_FX] = (uint8_t)(128 | (m->video.fx_bloom_on == 1) | (m->video.fx_rays_on == 1) << 1 | 0 << 2 | 0 << 3 |   /* #511: VIGNETTE / GRAIN bits written 0 */  (m->video.fx_normal == 1) << 4 | (m->video.fx_diffraction == 1) << 5);   /* BLOOM / GODRAYS / VIGNETTE / GRAIN: bit 7 = written; v44: bit 4 NORMAL MAPS, bit 5 DIFFRACTION */
 #endif
     out[343] = (uint8_t)(m->video.crt_filter >= 0 && m->video.crt_filter < VIDEO_CRT_COUNT ? m->video.crt_filter : VIDEO_CRT_OFF);   /* FILTER (#155): byte 343, optional, no version step */
-    memcpy(out, "HALO", 4);
+    dce_memcpy(out, "HALO", 4);
     out[4] = VERSION;
     out[5] = (uint8_t)m->music_enabled;
     out[6] = (uint8_t)m->music_volume;
@@ -387,7 +388,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     const video_preset_t *const rows_in_force = video_preset_rows;
     int shadow_stored = -1;   /* OBJECT SHADOWS as the save holds it (menu_sanitize below moves a removed value before the preset steps see it) */
     video_presets_saved(1);   /* #333: the steps below see the presets the save was made with (the rows before #333); put back before OBJECT LIGHTING and the FIDELITY / XTREME step */
-    memset(m->mp_name, 0, sizeof(m->mp_name));
+    dce_memset(m->mp_name, 0, sizeof(m->mp_name));
     if (size > 342) { for (int i = 0; i < MENU_MP_NAME_LEN && data[335 + i]; i++) { const char c = (char)data[335 + i]; if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c == '-' && (i == 1 || i == 2)))) break; m->mp_name[i] = c; } }   /* a bad byte ends the name */
     m->mp_armour = size > 334 && (data[334] & 63u) <= 18 ? data[334] : 0;   /* UI-09: 0 not set (a shorter save, or a bad byte); bits 6-7 SEX ride along (11-05) */
     m->played = size >= SETTINGS_SIZE_RECORDINGS ? ((uint32_t)data[330] | (uint32_t)data[331] << 8 | (uint32_t)data[332] << 16 | (uint32_t)data[333] << 24) & RECORDING_MASK : 0;
@@ -816,7 +817,7 @@ int settings_apply_saved(menu_t *m, const uint8_t *data, size_t size) {
     if (ok) {
         m->unlocks |= old->unlocks & (int)MENU_UNLOCK_H2_CHIEF;   /* found once, kept for good (menu.h); the FLAG bits are answers and switches: the defaults */
         m->played = old->played;                                   /* RECORDINGS: the scenes seen */
-        memcpy(m->mp_name, old->mp_name, sizeof(m->mp_name));      /* the MULTIPLAYER name and armour: who the player is, not a setting */
+        dce_memcpy(m->mp_name, old->mp_name, sizeof(m->mp_name));      /* the MULTIPLAYER name and armour: who the player is, not a setting */
         m->mp_armour = old->mp_armour;
         m->dirty = 1;
     }
@@ -858,7 +859,7 @@ int settings_save(const menu_t *m) {
     uint8_t blob[SETTINGS_SIZE];
     settings_pack(m, blob);
     vmu_pkg_t pkg;
-    memset(&pkg, 0, sizeof(pkg));
+    dce_memset(&pkg, 0, sizeof(pkg));
     strcpy(pkg.desc_short, "Halo DCE");
     strcpy(pkg.desc_long, "Halo settings");
     strcpy(pkg.app_id, "HaloDCE");

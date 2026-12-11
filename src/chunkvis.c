@@ -6,26 +6,27 @@
 #include <string.h>
 #include "finite_f32.h"
 
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio */
 
 void chunkvis_free(chunkvis_t *v) {
     free(v->owned);
-    memset(v, 0, sizeof(*v));
+    dce_memset(v, 0, sizeof(*v));
 }
 
 int chunkvis_parse(chunkvis_t *v, const uint8_t *d, size_t size, uint32_t chunks) {
-    memset(v, 0, sizeof(*v));
+    dce_memset(v, 0, sizeof(*v));
     if (!d || size < CHUNKVIS_HEADER_BYTES || memcmp(d, "DCVS", 4)) return -1;
     uint32_t version, nchunks, nx, ny, cells;
     float cell, ox, oy;
-    memcpy(&version, d + 4, 4);
-    memcpy(&nchunks, d + 8, 4);
-    memcpy(&cell, d + 12, 4);
-    memcpy(&ox, d + 16, 4);
-    memcpy(&oy, d + 20, 4);
-    memcpy(&nx, d + 24, 4);
-    memcpy(&ny, d + 28, 4);
-    memcpy(&cells, d + 32, 4);
+    dce_memcpy(&version, d + 4, 4);
+    dce_memcpy(&nchunks, d + 8, 4);
+    dce_memcpy(&cell, d + 12, 4);
+    dce_memcpy(&ox, d + 16, 4);
+    dce_memcpy(&oy, d + 20, 4);
+    dce_memcpy(&nx, d + 24, 4);
+    dce_memcpy(&ny, d + 28, 4);
+    dce_memcpy(&cells, d + 32, 4);
     if (version != CHUNKVIS_VERSION) return -2;
     if (nchunks != chunks || nchunks == 0) return -3;   /* built for another BSP build: no data */
     if (!finite_f32(cell) || !finite_f32(ox) || !finite_f32(oy) || cell < 0.5f || nx == 0 || ny == 0 || (uint64_t)nx * ny > CHUNKVIS_MAX_COLUMNS || cells > CHUNKVIS_MAX_CELLS) return -4;
@@ -41,12 +42,13 @@ int chunkvis_parse(chunkvis_t *v, const uint8_t *d, size_t size, uint32_t chunks
     p += (size_t)cells * 8;
     v->bits = (const uint32_t *)(const void *)p;
     /* every column offset in range and non-decreasing, every band finite with z_lo < z_hi and disjoint ascending inside its column */
-    if (v->column[0] != 0 || v->column[cols - 1] != cells) { memset(v, 0, sizeof(*v)); return -7; }
+    if (v->column[0] != 0 || v->column[cols - 1] != cells) { dce_memset(v, 0,
+        sizeof(*v)); return -7; }
     for (size_t k = 0; k + 1 < cols; k++) {
-        if (v->column[k + 1] < v->column[k] || v->column[k + 1] > cells) { memset(v, 0, sizeof(*v)); return -7; }
+        if (v->column[k + 1] < v->column[k] || v->column[k + 1] > cells) { dce_memset(v, 0, sizeof(*v)); return -7; }
         for (uint32_t c = v->column[k]; c < v->column[k + 1]; c++) {
             const float lo = v->band[2 * c], hi = v->band[2 * c + 1];
-            if (!finite_f32(lo) || !finite_f32(hi) || !(lo < hi) || (c > v->column[k] && lo < v->band[2 * c - 1])) { memset(v, 0, sizeof(*v)); return -8; }
+            if (!finite_f32(lo) || !finite_f32(hi) || !(lo < hi) || (c > v->column[k] && lo < v->band[2 * c - 1])) { dce_memset(v, 0, sizeof(*v)); return -8; }
         }
     }
     v->chunk_count = nchunks; v->nx = nx; v->ny = ny; v->cell_count = cells; v->words = words;
@@ -55,7 +57,7 @@ int chunkvis_parse(chunkvis_t *v, const uint8_t *d, size_t size, uint32_t chunks
 }
 
 int chunkvis_load(chunkvis_t *v, const char *path, uint32_t chunks) {
-    memset(v, 0, sizeof(*v));
+    dce_memset(v, 0, sizeof(*v));
     FILE *f = fopen(path, "rb");
     if (!f) return -9;
     fseek(f, 0, SEEK_END);

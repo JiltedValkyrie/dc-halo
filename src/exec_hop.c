@@ -12,6 +12,7 @@
 #include "disc_prompt.h"
 #include "disc_swap.h"
 #include "loading.h"
+#include "dce_mem.h"
 
 /* One direction per ELF (gate 3: campaign text <= +1 KB, MP_PORT_PLAN.md sec 12.1): the campaign ELF only goes to MULTIPLAYER, the MP ELF only back. */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER

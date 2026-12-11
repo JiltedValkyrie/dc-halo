@@ -10,6 +10,7 @@
 #include <string.h>
 #include "firefight.h"   /* ff_hash */
 #include "firefight_difficulty.h"   /* FF_DIFFS: the guests by difficulty */
+#include "dce_mem.h"
 
 /* ---- weapons ---- */
 enum { FFM_W_NONE, FFM_W_PISTOL, FFM_W_PLASMA_PISTOL, FFM_W_RIFLE, FFM_W_PLASMA_RIFLE, FFM_W_NEEDLER, FFM_W_SHOTGUN, FFM_W_ROCKET, FFM_W_FUEL_ROD, FFM_W_SWORD, FFM_W_COUNT };
@@ -90,7 +91,7 @@ static inline int ffm_weapon_for(const ffm_entry_t *e, int wave) {
  * kind that is not the cheapest kind on offer, the cost within the budget leaving the cheapest unit for every unit still to come. When nothing fits (a host whose roster starts high: d40's Covenant has only specops
  * grunts and elites), the cheapest usable entry is taken whatever its kind's wave, so the wave is always full. Returns the units made (count, capped at FFM_PLAN_MAX). */
 static inline unsigned ffm_compose_at(ffm_plan_t *p, const ffm_entry_t *e, unsigned n, int wave, int tier, unsigned count, uint32_t seed, unsigned budget_base) {
-    memset(p, 0, sizeof(*p));
+    dce_memset(p, 0, sizeof(*p));
     p->wave = wave;
     if (!n) return 0;
     if (n > FFM_ENTRIES) n = FFM_ENTRIES;
@@ -173,7 +174,7 @@ static inline void ffm_quar_split(unsigned count, const uint8_t pct[FFM_GROUPS],
 }
 /* Composes a QUARANTINE wave: as ffm_compose_at, with the count (and the budget) split by pct over the groups. Returns the units made. */
 static inline unsigned ffm_compose_mixed(ffm_plan_t *p, const ffm_entry_t *e, unsigned n, int wave, int tier, unsigned count, uint32_t seed, unsigned budget_base, const uint8_t pct[FFM_GROUPS]) {
-    memset(p, 0, sizeof(*p));
+    dce_memset(p, 0, sizeof(*p));
     p->wave = wave;
     if (!n) return 0;
     if (n > FFM_ENTRIES) n = FFM_ENTRIES;

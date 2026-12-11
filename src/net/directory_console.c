@@ -7,6 +7,7 @@
 #include "mbedtls/platform_util.h"
 #include <stdio.h>
 #include <string.h>
+#include "../dce_mem.h"
 #define WIPE(x) mbedtls_platform_zeroize((x),sizeof (x))
 #define KEY_BYTES 104u
 static const char seed_name[]="HALONETR",key_name[]="HALONETK";
@@ -14,7 +15,7 @@ static int derive(const uint8_t *salt,size_t salt_size,const uint8_t *ikm,size_t
     return mbedtls_hkdf(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),salt,salt_size,ikm,ikm_size,(const uint8_t *)info,strlen(info),out,size);
 }
 void directory_pool_init(directory_pool_t *p) {
-    memset(p,0,sizeof *p);mbedtls_sha256_init(&p->sha);mbedtls_sha256_starts(&p->sha,0);
+    dce_memset(p,0,sizeof *p);mbedtls_sha256_init(&p->sha);mbedtls_sha256_starts(&p->sha,0);
 }
 void directory_pool_mix(directory_pool_t *p,const void *bytes,size_t size) {mbedtls_sha256_update(&p->sha,bytes,size);}
 void directory_pool_input(directory_pool_t *p,uint32_t buttons,uint8_t left,uint8_t right,uint8_t x,uint8_t y,uint64_t ns) {   /* a free bonus, never a gate */
@@ -23,7 +24,7 @@ void directory_pool_input(directory_pool_t *p,uint32_t buttons,uint8_t left,uint
 }
 int directory_pool_finish(directory_pool_t *p,uint8_t root[32]) {
     uint8_t digest[32];int result=DCON_ENTROPY;
-    memset(root,0,32);
+    dce_memset(root,0,32);
     if(!mbedtls_sha256_finish(&p->sha,digest)&&!derive(NULL,0,digest,sizeof digest,"HaloDCE console root v1",root,32))result=DCON_OK;
     mbedtls_sha256_free(&p->sha);mbedtls_platform_zeroize(p,sizeof *p);WIPE(digest);return result;
 }
@@ -36,15 +37,15 @@ static int put(const directory_console_ops_t *o,const char *name,const uint8_t *
 static int key_intact(const uint8_t body[KEY_BYTES],uint8_t secret[64],uint8_t public_key[32]) {
     uint8_t digest[32],seed[32];int good=0;
     if(!memcmp(body,"DCESIGN1",8)&&!mbedtls_sha256(body,72,digest,0)&&!memcmp(digest,body+72,32)) {
-        memcpy(seed,body+8,32);crypto_ed25519_key_pair(secret,public_key,seed);
+        dce_memcpy(seed,body+8,32);crypto_ed25519_key_pair(secret,public_key,seed);
         good=!memcmp(public_key,body+40,32);
     }
     WIPE(digest);WIPE(seed);return good;
 }
 static int key_create(const directory_console_ops_t *o,const uint8_t seed[32]) {
     uint8_t body[KEY_BYTES],secret[64],public_key[32],copy[32];int result=DCON_IO;
-    memcpy(body,"DCESIGN1",8);memcpy(body+8,seed,32);memcpy(copy,seed,32);
-    crypto_ed25519_key_pair(secret,public_key,copy);memcpy(body+40,public_key,32);
+    dce_memcpy(body,"DCESIGN1",8);dce_memcpy(body+8,seed,32);dce_memcpy(copy,seed,32);
+    crypto_ed25519_key_pair(secret,public_key,copy);dce_memcpy(body+40,public_key,32);
     if(!mbedtls_sha256(body,72,body+72,0))result=put(o,key_name,body,sizeof body,0);
     WIPE(body);WIPE(secret);WIPE(copy);return result;
 }

@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define SCORCH_PROBE_BACK_WU 0.1f    /* the probe starts this far before the impact point */
 #define SCORCH_PROBE_AHEAD_WU 4.0f   /* and ends this far past it (4x the 1 wu a plain box stops a 1000 wu trace early) */
@@ -156,7 +157,7 @@ static inline float scorch_fit(const float at[3], const float n[3], float rot, f
 static inline float scorch_decal_pick(unsigned lo, unsigned hi, const float pos[3], float step, float fallback) {
     if (!hi) return fallback;
     uint32_t w[3];
-    memcpy(w, pos, sizeof(w));
+    dce_memcpy(w, pos, sizeof(w));
     uint32_t h = w[2] ^ w[1] ^ w[0] ^ 0xdeadc0deu;
     h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
     const float t = (float)(h >> 8) * (1.0f / 16777216.0f);

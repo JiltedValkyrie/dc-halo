@@ -4,6 +4,7 @@
 #include "../net.h"
 #include <stdio.h>
 #include <string.h>
+#include "../dce_mem.h"
 
 #define PMP_PORT 5351u
 #define PMP_LIFETIME 7200u
@@ -40,7 +41,7 @@ static void send_pmp_map(const pubaddr_t *p, uint32_t lifetime) {
 
 static void send_stun(const pubaddr_t *p, unsigned server) {
     uint8_t q[20] = { 0, 1 };   /* Binding request, no attributes */
-    put32(q + 4, STUN_COOKIE); memcpy(q + 8, p->txn, 12);
+    put32(q + 4, STUN_COOKIE); dce_memcpy(q + 8, p->txn, 12);
     net_aux_send(stun_servers[server].ip, stun_servers[server].port, q, sizeof q);
 }
 
@@ -53,7 +54,7 @@ static void to_stun(pubaddr_t *p, uint32_t now, unsigned server) {
 
 int pubaddr_gated(uint32_t ip) { return ip >> 16 == (10u << 8 | 77u); }
 
-void pubaddr_reset(pubaddr_t *p) { memset(p, 0, sizeof *p); }
+void pubaddr_reset(pubaddr_t *p) { dce_memset(p, 0, sizeof *p); }
 
 void pubaddr_start(pubaddr_t *p, uint32_t now) {
     pubaddr_reset(p);

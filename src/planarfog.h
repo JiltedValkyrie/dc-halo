@@ -28,6 +28,7 @@
 #include <string.h>
 
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define PLANARFOG_VERSION 1
 #define PLANARFOG_HEADER_BYTES 32
@@ -63,10 +64,10 @@ typedef struct {
 
 /* Map a DCPF file in memory (4-byte aligned; the set points into it). 0 on success; damage returns a negative code and leaves *s empty. */
 static inline int planarfog_parse(planarfog_set_t *s, const uint8_t *data, size_t size) {
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     if (!data || size < PLANARFOG_HEADER_BYTES || memcmp(data, "DCPF", 4) || ((uintptr_t)data & 3u)) return -1;
     uint32_t h[4];
-    memcpy(h, data + 4, sizeof(h));
+    dce_memcpy(h, data + 4, sizeof(h));
     if (h[0] != PLANARFOG_VERSION) return -2;
     const uint64_t need = PLANARFOG_HEADER_BYTES + (uint64_t)h[1] * PLANARFOG_PLANE_BYTES + (uint64_t)h[2] * 4u + (uint64_t)h[3] * PLANARFOG_FOG_BYTES;
     if (need > size || h[1] > 4096 || h[2] > 4096 || h[3] > 4096) return -3;
@@ -86,7 +87,7 @@ static inline int planarfog_parse(planarfog_set_t *s, const uint8_t *data, size_
  * fog (start, opaque distance, maximum density; a_end <= a_start: none). 1 when a fog is on this frame. */
 static inline int planarfog_select(const planarfog_set_t *s, int designator, const float cam[3], float a_start, float a_end, float a_max,
                                    planarfog_frame_t *f) {
-    memset(f, 0, sizeof(*f));
+    dce_memset(f, 0, sizeof(*f));
     if (designator == -1 || !s->fog_count) return 0;
     const unsigned raw = (unsigned)designator & 0xFFFFu;
     uint32_t region;
@@ -102,12 +103,12 @@ static inline int planarfog_select(const planarfog_set_t *s, int designator, con
     if ((fog->flags & PLANARFOG_F_FOG_SCREEN_ONLY) || !(fog->opaque_distance > 0.0f)) return 0;
     f->pmax = fog->max_density > 0.0f ? fog->max_density : 1.0f;
     f->inv_distance = 1.0f / fog->opaque_distance;
-    memcpy(f->colour, fog->colour, sizeof(f->colour));
+    dce_memcpy(f->colour, fog->colour, sizeof(f->colour));
     float s_cam = 0.0f;
     if (plane) {
         if (!(fog->opaque_depth > 0.0f)) return 0;
         f->mode = PLANARFOG_PLANE;
-        memcpy(f->n, plane->n, sizeof(f->n));
+        dce_memcpy(f->n, plane->n, sizeof(f->n));
         f->d = plane->d;
         f->inv_depth = 1.0f / fog->opaque_depth;
         s_cam = shz_vec3_dot(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_init(plane->n[0], plane->n[1], plane->n[2])) - plane->d;

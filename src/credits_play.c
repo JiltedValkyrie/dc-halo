@@ -16,6 +16,7 @@
 #include "menu_sink_hud.h"
 #include "musicstream.h"
 #include "menu_buffers.h"
+#include "dce_mem.h"
 
 /* ---- music: a DCM file (src/musicstream.h; tools/assets/export_credits_audio.py writes DCM1 at 22050 Hz, or 44100 Hz with --rate 44100): stereo signed 16-bit PCM, played once ---- */
 #define CREDITS_BUFFER (64 * 1024)
@@ -41,7 +42,7 @@ static void *fill(snd_stream_hnd_t handle, int requested, int *received) {
         if (ms > music_worst_ms) music_worst_ms = ms;
         played += (uint32_t)got;
     }
-    if (got < want) memset((char *)pcm + got, 0, want - got);   /* past the end: silence */
+    if (got < want) dce_memset((char *)pcm + got, 0, want - got);   /* past the end: silence */
     *received = (int)want;
     return pcm;
 }
@@ -82,7 +83,7 @@ static uint32_t argb(float a, uint32_t rgb) { int k = (int)(shz_clampf(a, 0.0f, 
 static void quad4(const float x[4], const float y[4], const uint32_t c[4], float z) {   /* corners 0 1 2 3 = top left, top right, bottom left, bottom right */
     pvr_prim(&flat, sizeof(flat));
     pvr_vertex_t v;
-    memset(&v, 0, sizeof(v));
+    dce_memset(&v, 0, sizeof(v));
     for (int i = 0; i < 4; i++) {
         v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         v.x = x[i] * hud_scale_x + hud_off; v.y = y[i] * hud_scale; v.z = z; v.argb = c[i];
@@ -171,7 +172,7 @@ static void art_picture(void *user, const credits_view_t *v) {
     const float u[4] = { v->u0, v->u1, v->u0, v->u1 }, w[4] = { v->v0, v->v0, v->v1, v->v1 };
     const uint32_t color = argb(v->alpha, 0xffffff);
     pvr_vertex_t vertex;
-    memset(&vertex, 0, sizeof(vertex));
+    dce_memset(&vertex, 0, sizeof(vertex));
     for (int i = 0; i < 4; i++) {
         vertex.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         vertex.x = x[i] * hud_scale_x + hud_off; vertex.y = y[i] * hud_scale; vertex.z = 100.0f + 0.5f * (float)v->index;   /* later pictures nearer: the next fades in over the current */

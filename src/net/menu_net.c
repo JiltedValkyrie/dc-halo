@@ -24,6 +24,7 @@
 #include "directory_publish.h"
 #include "directory_relay.h"
 #include "directory_setup.h"
+#include "../dce_mem.h"
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 #include "crossplay_provider.h"
 #include "crossplay_route.h"
@@ -195,7 +196,7 @@ static void directory_host_poll(void) {
         /* A held slot is not counted, so its owner can still pick the row; a stranger who tries it is refused FULL by the host. */
         info.players=(uint8_t)(1u+net_play_guests(&np));info.capacity=(uint8_t)net_play_capacity(&np);info.flags=(uint8_t)(net_play_limit_flags(&np)&NET_LIMIT_LISTING_MASK);
         info.held=mp_lobby_publish_mode(&lobby)==2;info.match=mp_lobby_phase(&lobby)>=NET_PRE_LOAD;
-        memcpy(info.name,np.s.me.name,NET_NAME_LEN);
+        dce_memcpy(info.name,np.s.me.name,NET_NAME_LEN);
         directory_publish_poll(&info);
     } else directory_publish_poll(NULL);
 }
@@ -216,11 +217,11 @@ static void lan_host_poll(void) {
     lan_beacon_next = now + LAN_BEACON_MS;
     const net_match_t *match = net_play_match(&np);
     lan_beacon_t b;
-    memset(&b, 0, sizeof b);
+    dce_memset(&b, 0, sizeof b);
     b.build = np.build; b.map_crc = match->map_crc; b.port = net_link_port(); b.map = match->map; b.mode = match->gametype; b.score = match->score;
     b.players = (uint8_t)(1u + net_play_guests(&np)); b.capacity = (uint8_t)net_play_capacity(&np);
     b.flags = (uint8_t)(net_play_limit_flags(&np) & NET_LIMIT_LISTING_MASK) | (b.players >= b.capacity || np.locked ? LAN_BEACON_FULL : 0u);
-    memcpy(b.name, np.s.me.name, NET_NAME_LEN);
+    dce_memcpy(b.name, np.s.me.name, NET_NAME_LEN);
     uint8_t w[LAN_BEACON_BYTES];
     const int sent = net_lan_send(LAN_BEACON_PORT, w, lan_beacon_encode(w, &b));
 #if SERIAL_VERBOSE
@@ -240,9 +241,9 @@ static void lan_view_rebuild(lan_ui_t *u, uint32_t now) {
         const lan_row_t *r = &u->list.row[i];
         if (!r->used) continue;
         directory_browser_row_t *row = &v->rows[v->count];
-        memset(row, 0, sizeof *row);
+        dce_memset(row, 0, sizeof *row);
         const map_mp_t *map = r->b.map < MAP_MP_COUNT ? map_mp(MAP_MP_FIRST + r->b.map) : NULL;
-        memcpy(row->name, r->b.name, sizeof r->b.name);
+        dce_memcpy(row->name, r->b.name, sizeof r->b.name);
         strncpy(row->map, map ? map->info.title : "UNAVAILABLE", sizeof row->map - 1);
         strncpy(row->mode, net_game_name(r->b.mode), sizeof row->mode - 1);
         row->players = r->b.players; row->capacity = r->b.capacity; row->protocol = DB_PROTOCOL_DCE;
@@ -291,21 +292,21 @@ static void lan_list_tick(menu_t *m) {
 static void lan_list_refresh(menu_t *m) {
     if (!lan_ui) { lan_ui = calloc(1, sizeof *lan_ui); if (!lan_ui) return; }
     lan_ui_t *u = lan_ui;
-    memset(&u->list, 0, sizeof u->list);
+    dce_memset(&u->list, 0, sizeof u->list);
     u->seen_revision = 0; u->scanned = 0; u->heard = u->decoded = 0; u->scan_until = net_link_ms() + 2u * LAN_BEACON_MS + 300u;
     u->view.state = DB_LOADING; u->view.error = 0; u->view.count = 0; u->view.protocol = DB_PROTOCOL_DCE; u->view.revision++;
     m->mp_lan_revision = u->view.revision;
 }
 
 static void menu_net_me(const menu_t *m, net_player_t *me) {
-    memset(me, 0, sizeof *me);
+    dce_memset(me, 0, sizeof *me);
     me->colour = (uint8_t)((unsigned)menu_mp_armour(m) | (menu_mp_female(m) ? NET_COLOUR_FEMALE : 0u) | (mp_type_teams(m->mp_type) && m->mp_team ? NET_COLOUR_BLUE : 0u));   /* net_roster.h: the CUSTOMISE row and SEX, and the team asked for */
     /* UI-09 CUSTOMISE NAME first, then the OUTPOST tag, then the default. The wire's name field is unchanged (NET_NAME_LEN, no protocol step). */
     size_t custom = 0, tag = 0;
     while (custom < MENU_MP_NAME_LEN && m->mp_name[custom]) custom++;
     while (tag < OPS_TAG_LEN && m->op.tag[tag]) tag++;
     const char *const name = custom ? m->mp_name : tag ? m->op.tag : "SPARTAN";
-    memcpy(me->name, name, custom ? custom : tag ? tag : sizeof "SPARTAN" - 1);   /* no terminator copied: the memset keeps one */
+    dce_memcpy(me->name, name, custom ? custom : tag ? tag : sizeof "SPARTAN" - 1);   /* no terminator copied: the memset keeps one */
 }
 
 /* a new HOST / JOIN: what the last link left on the page goes */
@@ -330,7 +331,8 @@ static void relay_guest_poll(menu_t *m) {
             if(!cancelled&&r==-2)m->mp_net.lost=1;
             else if(!cancelled) {
                 if(r>0) {
-                    memcpy(relay_guest.hello,"DCERLY2",8);memcpy(relay_guest.hello+8,join.token,16);
+                    dce_memcpy(relay_guest.hello,"DCERLY2",8);
+                    dce_memcpy(relay_guest.hello+8,join.token,16);
                     relay_guest.ip=join.ip;relay_guest.port=join.port;relay_guest.armed=1;relay_guest.hello_due=net_link_ms();
                 }
                 net_player_t me;menu_net_me(m,&me);
@@ -423,12 +425,12 @@ int mp_net_take_load(mp_net_ticket_t *t) {
         !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP || !net_play_joined(&np) ||
         !lobby.roster.valid || !mp_lobby_take_load(&lobby)) return 0;
     const net_roster_t *r = &lobby.roster;
-    memset(t, 0, sizeof *t);
+    dce_memset(t, 0, sizeof *t);
     t->match = *net_play_match(&np); t->role = (uint8_t)np.role;
     t->local_link = np.s.link; t->peer_link = np.role == NET_ROLE_GUEST ? r->p[0].link : np.s.peer_link; t->proto = np.s.proto;
     t->me = np.role == NET_ROLE_HOST ? 0u : r->you; t->humans = r->humans; t->bots = r->bots; t->flags = r->flags; t->version = r->version;
     for (unsigned i = 0; i < r->humans; i++) {
-        t->player[i].colour = r->p[i].colour; memcpy(t->player[i].name, r->p[i].name, sizeof t->player[i].name);
+        t->player[i].colour = r->p[i].colour; dce_memcpy(t->player[i].name, r->p[i].name, sizeof t->player[i].name);
         t->link[i] = r->p[i].link;
         if (np.role == NET_ROLE_HOST && i) {
             const unsigned peer = lobby.slot_peer[i];
@@ -445,7 +447,7 @@ int mp_net_roster_sync(mp_net_ticket_t *t, unsigned *seated, unsigned *fresh) {
     if (!mp_net_ticket_current(t) || !r->valid || r->version == t->version) return 0;
     const uint32_t own = t->nonce[t->me];
     for (unsigned i = 0; i < r->humans; i++) {
-        t->player[i].colour = r->p[i].colour; memcpy(t->player[i].name, r->p[i].name, sizeof t->player[i].name);
+        t->player[i].colour = r->p[i].colour; dce_memcpy(t->player[i].name, r->p[i].name, sizeof t->player[i].name);
         t->link[i] = r->p[i].link;
         if (np.role != NET_ROLE_HOST || !i) continue;
         net_slot_t *q = &np.slot[i - 1u];
@@ -598,7 +600,7 @@ int menu_net_crossplay(menu_t *m, int enabled) {
         return -1;
     }
     m->mp_native = enabled != 0;
-    memset(&m->mp_net, 0, sizeof m->mp_net);
+    dce_memset(&m->mp_net, 0, sizeof m->mp_net);
     return 0;
 }
 /* F-NET-STARTING-REFUSAL (connect-first): the link is still dialling. menu.c says "Still connecting" for a CROSSPLAY toggle or a JOIN refused now; the closing words stay for a link really closing. */
@@ -633,8 +635,8 @@ _Static_assert(MENU_XP_ROSTER_MAX == OPENCE_XP_PLAYERS, "the lobby lists the who
 static void xp_join_pending_tick(menu_t *m) {
     if (!xp_join_pending) return;
     if (crossplay_provider_drained()) {
-        crossplay_row_t row; memset(&row, 0, sizeof row);
-        memcpy(row.invite, xp_pending_invite, sizeof row.invite);
+        crossplay_row_t row; dce_memset(&row, 0, sizeof row);
+        dce_memcpy(row.invite, xp_pending_invite, sizeof row.invite);
         xp_join_pending = 0;
         if (!crossplay_route_join(m, &row)) return;
         printf("XPJOIN refused: the route did not start\n");
@@ -669,7 +671,7 @@ static void native_tick(menu_t *m) {
                    (unsigned)native->session.player_count, (unsigned)native->verified, (unsigned)native->failure, (unsigned)native->transport_error, (unsigned)native->session.phase, (unsigned long)net_link_ms());
         }
     }
-    memset(v, 0, sizeof *v);
+    dce_memset(v, 0, sizeof *v);
     v->ind.ping_ms = NET_PING_NONE;
     v->busy = native->phase != OPENCE_LOBBY_CLOSED;
     v->checking = native->data_pending ? (native->phase == OPENCE_LOBBY_CLOSING ? 3 : 1) : 0;
@@ -710,13 +712,13 @@ static void native_tick(menu_t *m) {
             v->players = s->settings.player_count > NET_MAX_HUMANS ? NET_MAX_HUMANS : s->settings.player_count;
             v->capacity = s->settings.map_rules[238];   /* C6: PLAYERS n / m on the plates too (h[238]) */
             {   static char said[16];   /* C4: the host's game name, one row a change */
-                if (memcmp(said, s->settings.name, sizeof said)) { memcpy(said, s->settings.name, sizeof said); printf("XPLOBBY server=\"%s\" max=%u time=%u\n", said, (unsigned)s->settings.map_rules[238], (unsigned)(s->settings.ending[8] | s->settings.ending[9] << 8)); }
+                if (memcmp(said, s->settings.name, sizeof said)) { dce_memcpy(said, s->settings.name, sizeof said); printf("XPLOBBY server=\"%s\" max=%u time=%u\n", said, (unsigned)s->settings.map_rules[238], (unsigned)(s->settings.ending[8] | s->settings.ending[9] << 8)); }
             }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
             /* The whole roster for the compact list past two players (menu_xp_lobby.h): names, Team Slayer teams, yours. */
             {
                 /* opence_content_teams' rule, read here: Team Slayer (universal_variant teams, map_rules[156 + 4]) each player's team_index */
-                menu_xp_roster_t next; memset(&next, 0, sizeof next);
+                menu_xp_roster_t next; dce_memset(&next, 0, sizeof next);
                 next.teams = s->settings.map_rules[156 + 4] ? 1u : 0u;
                 next.players = s->settings.player_count > 2u ? (uint8_t)(s->settings.player_count > MENU_XP_ROSTER_MAX ? MENU_XP_ROSTER_MAX : s->settings.player_count) : 0u;
                 next.time_limit = (uint8_t)(s->settings.ending[8] | s->settings.ending[9] << 8);   /* C5: variant_options.time_limit, a little endian short at ending[8] (Chupathingy network_game_manager.h struct network_game: random_seed, number_of_games_played, variant_options), 0..120 checked by opence_content */
@@ -1045,7 +1047,7 @@ void menu_net_tick(menu_t *m) {
     v->capacity = (uint8_t)net_play_capacity(&np);
     v->vehicles = (uint8_t)(np.role == NET_ROLE_HOST ? np.vehicles : lobby.roster.valid && (lobby.roster.flags & NET_LIMIT_VEHICLES));
     if (np.role == NET_ROLE_HOST && lobby.roster.valid && !np.locked && lobby.roster.humans == v->players)   /* the host's plates read what it sends: same order until START */
-        for (unsigned i = 0; i < v->players; i++) { v->slots[i].colour = lobby.roster.p[i].colour; memcpy(v->slots[i].name, lobby.roster.p[i].name, sizeof v->slots[i].name); }
+        for (unsigned i = 0; i < v->players; i++) { v->slots[i].colour = lobby.roster.p[i].colour; dce_memcpy(v->slots[i].name, lobby.roster.p[i].name, sizeof v->slots[i].name); }
     if (np.role == NET_ROLE_HOST) {   /* F-LOBBY16: the names light as each guest says it is set (its toggle, after its own file check); the host is always lit */
         const int rostered = lobby.roster.valid && !np.locked && lobby.roster.humans == v->players;
         for (unsigned s = 0, k = 0; s < v->players && s < NET_MAX_HUMANS; s++) {
@@ -1061,11 +1063,11 @@ void menu_net_tick(menu_t *m) {
     if (np.role == NET_ROLE_GUEST && lobby.roster.valid && net_play_joined(&np) && v->players) {   /* the host's list, its own ping kept on the host's plate */
         const net_roster_t *r = &lobby.roster;
         const net_play_slot_t host_plate = v->slots[0];
-        memset(v->slots, 0, sizeof v->slots);
+        dce_memset(v->slots, 0, sizeof v->slots);
         for (unsigned i = 0; i < r->humans; i++) {
             net_play_slot_t *sl = &v->slots[i];
             sl->present = 1; sl->is_host = i == 0; sl->is_you = i == r->you; sl->link = r->p[i].link; sl->colour = r->p[i].colour; sl->ping_ms = NET_PING_NONE; sl->ready = r->p[i].ready;   /* the host's word (v8) */
-            memcpy(sl->name, r->p[i].name, sizeof sl->name);
+            dce_memcpy(sl->name, r->p[i].name, sizeof sl->name);
         }
         v->slots[0].quality = host_plate.quality; v->slots[0].ping_ms = host_plate.ping_ms;
         v->players = r->humans;
@@ -1167,7 +1169,7 @@ int menu_net_join(menu_t *m) {
         uint32_t generation = 0;
         native = menu_native_arena_acquire(sizeof *native, &generation);
         if (!native) { m->mp_net.error = NET_E_NOMEM; return -1; }
-        memset(&m->mp_net, 0, sizeof m->mp_net);
+        dce_memset(&m->mp_net, 0, sizeof m->mp_net);
         char xp_me[XP_NAME_MAX + 1u]; xp_name_make(xp_me, me.name, menu_mp_female(m));   /* a PC host's game: the Dreamcast ending says the console and the SEX (src/xp_name.h) */
         if (opence_lobby_begin(native, xp_me, ip, port, generation) < 0) {
             menu_native_arena_release(native); native = NULL;
@@ -1198,8 +1200,8 @@ int menu_net_join_invite(void *menu, const char *invite) {
     uint32_t generation = 0;
     native = menu_native_arena_acquire(sizeof *native, &generation);
     if (!native) { m->mp_net.error = NET_E_NOMEM; return -1; }
-    memset(&m->mp_net, 0, sizeof m->mp_net);
-    memcpy(route_invite, invite, sizeof route_invite);
+    dce_memset(&m->mp_net, 0, sizeof m->mp_net);
+    dce_memcpy(route_invite, invite, sizeof route_invite);
     char xp_me[XP_NAME_MAX + 1u]; xp_name_make(xp_me, me.name, menu_mp_female(m));   /* as the direct join above */
     if (opence_lobby_begin_invite(native, xp_me, route_invite, generation) < 0) {
         menu_native_arena_release(native); native = NULL;
@@ -1343,7 +1345,7 @@ int menu_directory_join(menu_t *m,unsigned row) {
         crossplay_provider_release();crossplay_provider_poll();
         /* #484 (b25 log: XPJOIN, no route, XPLIST error=1): a fetch still draining made the pick fail on the spot. The join now waits for it, bounded (xp_join_pending_tick). */
         if (!crossplay_provider_drained()) {
-            memcpy(xp_pending_invite, picked.invite, sizeof xp_pending_invite);
+            dce_memcpy(xp_pending_invite, picked.invite, sizeof xp_pending_invite);
             xp_join_pending = 1; xp_join_pending_ms = net_wait_start(net_link_ms());
             printf("XPJOIN pending: the list worker drains first\n");
             return 0;

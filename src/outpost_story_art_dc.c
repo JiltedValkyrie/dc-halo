@@ -10,6 +10,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "hud.h"
 #include "outpost_story_art.h"
+#include "dce_mem.h"
 
 #define OSA_CHUNK (16u * 1024u)
 
@@ -50,7 +51,7 @@ static void pack_close(void) {
 
 static void slot_free(slot_t *s) {
     if (s->memory) pvr_mem_free(s->memory);
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     s->resident = s->loading = -1;
 }
 static int slot_alloc(slot_t *s, uint32_t bytes, uint32_t spare) {
@@ -97,7 +98,7 @@ static void picture_quad(const pvr_poly_hdr_t *header, float x0, float x1, float
     const float x[4] = { x0, x1, x0, x1 }, y[4] = { 0.0f, 0.0f, 480.0f * yscale, 480.0f * yscale };
     const float u[4] = { uv[0], uv[2], uv[0], uv[2] }, v[4] = { uv[1], uv[1], uv[3], uv[3] };
     pvr_vertex_t vertex;
-    memset(&vertex, 0, sizeof(vertex));
+    dce_memset(&vertex, 0, sizeof(vertex));
     for (int i = 0; i < 4; i++) {
         vertex.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         vertex.x = x[i]; vertex.y = y[i]; vertex.z = z;
@@ -147,7 +148,7 @@ int osa_page_open(unsigned doc, const oi_doc_t *d, float scroll) {
     char codes[OSA_PICS][OSA_CODE];
     const unsigned n = osa_doc_codes(doc, codes);
     if (!n || !d || !pack_open()) { pack_close(); return 0; }
-    memset(&page, 0, sizeof(page));
+    dce_memset(&page, 0, sizeof(page));
     page.count = osa_doc_anchors(d, doc, page.anchor);
     for (unsigned k = 0; k < n; k++) {
         page.row[k] = osa_find(&pack, codes[k]);
@@ -219,7 +220,7 @@ void osa_page_draw(float alpha) {
 
 void osa_page_close(void) {
     for (int i = 0; i < 2; i++) slot_free(&page.slot[i]);
-    memset(&page, 0, sizeof(page));
+    dce_memset(&page, 0, sizeof(page));
     page.cur = page.prev = -1;
     page.slot[0].resident = page.slot[0].loading = page.slot[1].resident = page.slot[1].loading = -1;
     pack_close();

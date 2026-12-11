@@ -3,6 +3,7 @@
 #include <string.h>
 #include "assets.h"
 #include "loading_service.h"
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 static uint8_t *tag_index;
@@ -19,14 +20,14 @@ static int read_at(FILE *f, uint32_t offset, void *dst, size_t size) {
 }
 
 int asset_pak_open(asset_pak *pak, const char *path) {
-    memset(pak, 0, sizeof(*pak));
+    dce_memset(pak, 0, sizeof(*pak));
     FILE *f = fopen(path, "rb");
     if (!f)
         return -1;
     uint32_t head[2];
     if (!read_at(f, 0, head, sizeof(head)))
         goto fail;
-    memcpy(pak->magic, &head[0], 4);
+    dce_memcpy(pak->magic, &head[0], 4);
     pak->count = head[1];
     int tagged = memcmp(pak->magic, "DCTG", 4) == 0;      /* 16 byte entries with class */
     if (!tagged && memcmp(pak->magic, "DCMP", 4) != 0)
@@ -43,14 +44,14 @@ int asset_pak_open(asset_pak *pak, const char *path) {
     for (uint32_t i = 0; i < pak->count; i++) {
         const uint8_t *e = table + i * raw;
         asset_entry *d = &pak->entries[i];
-        memcpy(&d->tag_index, e, 4);
+        dce_memcpy(&d->tag_index, e, 4);
         if (tagged) {
-            memcpy(d->cls, e + 4, 4);
-            memcpy(&d->offset, e + 8, 4);
-            memcpy(&d->size, e + 12, 4);
+            dce_memcpy(d->cls, e + 4, 4);
+            dce_memcpy(&d->offset, e + 8, 4);
+            dce_memcpy(&d->size, e + 12, 4);
         } else {
-            memcpy(&d->offset, e + 4, 4);
-            memcpy(&d->size, e + 8, 4);
+            dce_memcpy(&d->offset, e + 4, 4);
+            dce_memcpy(&d->size, e + 8, 4);
         }
     }
     free(table);
@@ -67,7 +68,7 @@ void asset_pak_close(asset_pak *pak) {
     if (pak->file)
         fclose(pak->file);
     free(pak->entries);
-    memset(pak, 0, sizeof(*pak));
+    dce_memset(pak, 0, sizeof(*pak));
 }
 
 const asset_entry *asset_pak_find(const asset_pak *pak, uint32_t tag_index) {
@@ -104,28 +105,28 @@ size_t asset_tag_names_drop(int (*keep)(const char *name)) {
     uint32_t prev = rows, w = rows;
     for (uint32_t i = 0; i < tag_total; i++) {   /* the move below needs strictly ascending offsets (a name shared by two rows would be read after it moved) */
         uint32_t off;
-        memcpy(&off, tag_index + 8 + i * 12 + 4, 4);
+        dce_memcpy(&off, tag_index + 8 + i * 12 + 4, 4);
         if ((i ? off <= prev : off < prev) || off >= tag_index_size) return 0;
         prev = off;
     }
     for (uint32_t i = 0; i < tag_total; i++) {
         uint32_t off;
-        memcpy(&off, tag_index + 8 + i * 12 + 4, 4);
+        dce_memcpy(&off, tag_index + 8 + i * 12 + 4, 4);
         const char *name = (const char *)tag_index + off;
         const size_t n = strnlen(name, tag_index_size - off);
         uint32_t now = 0xFFFFFFFFu;   /* out of range: asset_tag_name gives NULL */
         if (n < tag_index_size - off && keep(name)) {
-            memmove(tag_index + w, name, n + 1);
+            dce_memmove(tag_index + w, name, n + 1);
             now = w;
             w += (uint32_t)n + 1u;
         }
-        memcpy(tag_index + 8 + i * 12 + 4, &now, 4);
+        dce_memcpy(tag_index + 8 + i * 12 + 4, &now, 4);
     }
     const size_t freed = tag_index_size - w;
     /* F128: not an in-place realloc shrink. The index was read at the load's start into the biggest free run (about 190 KB); a shrink leaves the kept rows (about 38 KB)
      * standing in the middle of it for the whole map and splits the hole the next BSP needs. A fresh small block lands in a small hole; the big one goes back whole. */
     uint8_t *shrunk = malloc(w ? w : 1);
-    if (shrunk) { memcpy(shrunk, tag_index, w); free(tag_index); tag_index = shrunk; }
+    if (shrunk) { dce_memcpy(shrunk, tag_index, w); free(tag_index); tag_index = shrunk; }
     tag_index_size = w;
     names_dropped = 1;
     return freed;
@@ -159,7 +160,7 @@ int asset_tagindex_open(const char *path) {
     fclose(f);
     tag_index_size = (uint32_t)n;
     names_dropped = 0;
-    memcpy(&tag_total, tag_index + 4, 4);
+    dce_memcpy(&tag_total, tag_index + 4, 4);
     return 0;
 }
 
@@ -171,7 +172,7 @@ const char *asset_tag_name(uint32_t i) {
     if (!tag_index || i >= tag_total)
         return NULL;
     uint32_t off;
-    memcpy(&off, tag_index + 8 + i * 12 + 4, 4);
+    dce_memcpy(&off, tag_index + 8 + i * 12 + 4, 4);
     return off < tag_index_size ? (const char *)tag_index + off : NULL;
 }
 

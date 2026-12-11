@@ -1,6 +1,7 @@
 #include "directory_crypto.h"
 #include "directory_native_crypto.h" /* generated from exact pinned OpenCE */
 #include <string.h>
+#include "../dce_mem.h"
 
 static int verify(void *context, const uint8_t key[32], const uint8_t *message,
                   size_t length, const uint8_t signature[64]) {
@@ -14,7 +15,7 @@ static int sha256(void *context, const uint8_t *message, size_t length, uint8_t 
     (void)context;
     if (!out) return 0;
     if ((!message && length) || length > DIRECTORY_RESPONSE_MAX) {
-        memset(out, 0, 32); return 0;
+        dce_memset(out, 0, 32); return 0;
     }
     p2p_sha256(message, (int)length, out);
     return 1;

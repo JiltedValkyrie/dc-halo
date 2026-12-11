@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define FHIT_MAX 4              /* arrows at once */
 #define FHIT_HOLD_S 1.0f        /* full strength this long (OpenCE: one second) ... */
@@ -33,7 +34,7 @@ typedef struct {
 } fhit_slot_t;
 typedef struct { fhit_slot_t s[FHIT_MAX]; } fhit_t;
 
-static inline void fhit_reset(fhit_t *h) { memset(h, 0, sizeof(*h)); }
+static inline void fhit_reset(fhit_t *h) { dce_memset(h, 0, sizeof(*h)); }
 
 static inline float fhit_angle_diff(float a, float b) {
     float d = a - b;
@@ -57,7 +58,7 @@ static inline int fhit_add(fhit_t *h, const float source[3], const float player[
         for (int i = 1; i < FHIT_MAX; i++) if (h->s[i].age > h->s[pick].age) pick = i;
     }
     fhit_slot_t *s = &h->s[pick];
-    memcpy(s->pos, source, sizeof(s->pos));
+    dce_memcpy(s->pos, source, sizeof(s->pos));
     s->world_angle = angle;
     s->age = 0.0f;
     s->used = 1;

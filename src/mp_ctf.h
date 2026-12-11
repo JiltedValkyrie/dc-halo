@@ -13,6 +13,7 @@
 #include <string.h>
 #include "mp_netgame.h"
 #include "mp_presets.h"
+#include "dce_mem.h"
 
 #define MP_CTF_RETURN_TICKS 510      /* CTF_FLAG_RETURN_TIME (17 s) */
 #define MP_CTF_WARNING_TICKS 600     /* CTF_WARNING_SOUND_INTERVAL (20 s) */
@@ -88,7 +89,7 @@ static inline unsigned mp_ctf_team_mask(const mp_game_t *g, int team, int except
 /* The flag slots: the first CTF netgame flag of team index t (usage id) is slot t (assault: (t + 1) % 2). 1 when both teams have one; 0: "failed to find one of
  * the ctf flags" (Midship has none: CTF is not offered there). `g` has been begun with mp_variant_ctf. */
 static inline int mp_ctf_load(mp_ctf_t *c, const mp_netgame_t *ng, int kind, int assault) {
-    memset(c, 0, sizeof(*c));
+    dce_memset(c, 0, sizeof(*c));
     c->kind = (uint8_t)kind;
     c->assault = (uint8_t)assault;
     c->flag_must_reset = kind == MP_CTF_IRON;
@@ -101,10 +102,10 @@ static inline int mp_ctf_load(mp_ctf_t *c, const mp_netgame_t *ng, int kind, int
         const int slot = assault ? (t + 1) % 2 : t;
         c->slot_flag[slot] = (int16_t)found;
         if (found < 0) { ok = 0; continue; }
-        memcpy(c->home[slot], ng->flag[found].pos, sizeof(c->home[slot]));
+        dce_memcpy(c->home[slot], ng->flag[found].pos, sizeof(c->home[slot]));
     }
     for (int t = 0; t < 2; t++) {   /* create_the_flag: object t at slot t, owner t */
-        memcpy(c->pos[t], c->home[t], sizeof(c->pos[t]));
+        dce_memcpy(c->pos[t], c->home[t], sizeof(c->pos[t]));
         c->carrier[t] = MP_NONE;
     }
     for (int i = 0; i < MP_MAX_PLAYERS; i++) c->carrying[i] = MP_NONE;
@@ -145,7 +146,7 @@ static inline int mp_ctf_load_variant(mp_ctf_t *c, const mp_netgame_t *ng, const
 static inline void mp_ctf_reset_flag(mp_ctf_t *c, int t, int32_t tick) {   /* ctf_reset_flag (:1420-1435) + game_engine_flag_reset */
     c->warn[t] = 0; c->warn_ticks[t] = 0;
     if (c->carrier[t] != MP_NONE) { c->carrying[c->carrier[t]] = MP_NONE; c->carrier[t] = MP_NONE; }
-    memcpy(c->pos[t], c->home[t], sizeof(c->pos[t]));
+    dce_memcpy(c->pos[t], c->home[t], sizeof(c->pos[t]));
     c->last_owned[t] = tick;
     c->handled[t] = 0;
 }
@@ -196,7 +197,7 @@ static inline void mp_ctf_unit_died(mp_ctf_t *c, int player, const float pos[3])
     const int f = c->carrying[player];
     c->carrying[player] = MP_NONE;
     c->carrier[f] = MP_NONE;
-    memcpy(c->pos[f], pos, sizeof(c->pos[f]));   /* last_owned stops being refreshed: the 17 s run from the last carried tick */
+    dce_memcpy(c->pos[f], pos, sizeof(c->pos[f]));   /* last_owned stops being refreshed: the 17 s run from the last carried tick */
 }
 
 /* ---- per tick (game_engine.c:4928-4955, :8010-8110) ---- */
@@ -206,7 +207,7 @@ static inline void mp_ctf_tick(mp_ctf_t *c, mp_game_t *g, const float (*pos)[3],
     c->depower = 0;
     const int can_score = !g->over;
     for (int t = 0; t < 2; t++) {   /* A: ctf_engine_weapon_update */
-        if (c->carrier[t] != MP_NONE) { c->last_owned[t] = g->tick; memcpy(c->pos[t], pos[c->carrier[t]], sizeof(c->pos[t])); continue; }
+        if (c->carrier[t] != MP_NONE) { c->last_owned[t] = g->tick; dce_memcpy(c->pos[t], pos[c->carrier[t]], sizeof(c->pos[t])); continue; }
         if (g->tick - c->last_owned[t] > MP_CTF_RETURN_TICKS) {
             if (c->handled[t]) {   /* ctf_show_untouched_return */
                 mp_ctf_sound(c, t ? MP_CTF_SND_BLUE_RETURNED : MP_CTF_SND_RED_RETURNED);
@@ -248,12 +249,12 @@ static inline void mp_ctf_tick(mp_ctf_t *c, mp_game_t *g, const float (*pos)[3],
  * slot position +0.5 in y. 1 and *out when player i sees flag t's icon. */
 static inline int mp_ctf_nav_flag(const mp_ctf_t *c, const mp_game_t *g, int i, int t, float out[3]) {
     if (g->p[i].team == t || c->carrier[t] == i) return 0;
-    memcpy(out, c->pos[t], sizeof(float) * 3);
+    dce_memcpy(out, c->pos[t], sizeof(float) * 3);
     return 1;
 }
 static inline int mp_ctf_nav_capture(const mp_ctf_t *c, const mp_game_t *g, int i, float out[3]) {
     if (c->carrying[i] == MP_NONE) return 0;
-    memcpy(out, c->home[g->p[i].team], sizeof(float) * 3);
+    dce_memcpy(out, c->home[g->p[i].team], sizeof(float) * 3);
     out[1] += 0.5f;
     return 1;
 }

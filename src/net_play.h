@@ -23,6 +23,7 @@
 #include "net.h"
 #include "net_proto.h"
 #include "net_limits.h"
+#include "dce_mem.h"
 
 #define NET_PLAY_JUNK_CALLS 8u   /* net_link_recv calls a frame that may return NET_LINK_RX_JUNK: at most 8 x NET_LINK_INTERCEPT_SKIP (64) directory datagrams read past a frame, so a junk flood neither starves the game's packets nor spins the frame (#69) */
 #define NET_PLAY_RX_PER_FRAME (8u * NET_MAX_HUMANS)   /* datagrams drained a frame at most: each guest sends 1-2 a tick, a frame can run 6 ticks; the rest waits for the next frame */
@@ -247,7 +248,7 @@ static inline void net_play_window(net_play_t *p, uint32_t now) {
         printf("\n");
     }
 #ifdef NET_PLAY_KIND_COUNTS
-    memset(p->kind_pkts, 0, sizeof p->kind_pkts); memset(p->kind_bytes, 0, sizeof p->kind_bytes); p->rx_dropped = 0;
+    dce_memset(p->kind_pkts, 0, sizeof p->kind_pkts); dce_memset(p->kind_bytes, 0, sizeof p->kind_bytes); p->rx_dropped = 0;
 #endif
     if (p->role == NET_ROLE_HOST && p->started) {   /* #502: b34 host played on 88 s with its guest gone and no row; one row a session (release) */
         uint32_t rx = 0;
@@ -318,7 +319,7 @@ static __attribute__((noinline, unused)) int net_play_open(net_play_t *p, int ro
         return link == NET_L_STARTING ? net_link_open(p->port, 0) : 0;   /* a close asked during the dial is called off */
     }
     if (link != NET_L_DOWN) net_play_end(p, NET_R_QUIT);                             /* the other role's session ends; the link stays */
-    memset(p, 0, sizeof *p);
+    dce_memset(p, 0, sizeof *p);
     p->role = (uint8_t)role; p->build = build; p->verbose = (uint8_t)(verbose != 0); p->opened = 1;
     p->tag = role == NET_ROLE_HOST ? 'A' : 'B';
     p->port = role == NET_ROLE_HOST ? (uint16_t)NET_PORT_DEFAULT : (uint16_t)NET_PORT_CLIENT;
@@ -573,12 +574,12 @@ static inline net_ind_t net_play_indicator(const net_play_t *p) {
 
 /* The player plates, slot 0 the host, then the guests; returns how many are present. A guest: itself and the host until the ROSTER (mp_lobby) fills the rest. Empty slots have present 0. */
 static inline unsigned net_play_slots(const net_play_t *p, net_play_slot_t out[NET_MAX_HUMANS]) {
-    memset(out, 0, sizeof(net_play_slot_t) * NET_MAX_HUMANS);
+    dce_memset(out, 0, sizeof(net_play_slot_t) * NET_MAX_HUMANS);
     if (!p->started || p->link != NET_L_UP) return 0;   /* no plates off a dead or closing link */
     const unsigned you = p->role == NET_ROLE_HOST ? 0u : 1u;
     net_play_slot_t *m = &out[you];
     m->present = 1; m->is_you = 1; m->is_host = p->role == NET_ROLE_HOST; m->link = p->s.link; m->colour = p->me.colour; m->ping_ms = NET_PING_NONE;
-    memcpy(m->name, p->me.name, sizeof m->name);
+    dce_memcpy(m->name, p->me.name, sizeof m->name);
     if (p->s.state != NET_S_JOINED) return 1;
     if (p->role == NET_ROLE_HOST) {
         unsigned n = 1;
@@ -587,13 +588,13 @@ static inline unsigned net_play_slots(const net_play_t *p, net_play_slot_t out[N
             if (o->state != NET_S_JOINED) continue;
             net_play_slot_t *g = &out[n++];
             g->present = 1; g->link = o->peer_link; g->colour = o->peer.colour; g->quality = p->pq[i].quality; g->ping_ms = o->srtt;
-            memcpy(g->name, o->peer.name, sizeof g->name);
+            dce_memcpy(g->name, o->peer.name, sizeof g->name);
         }
         return n;
     }
     net_play_slot_t *o = &out[0];
     o->present = 1; o->is_host = 1; o->link = p->s.peer_link; o->colour = p->s.peer.colour; o->quality = p->quality; o->ping_ms = p->s.srtt;
-    memcpy(o->name, p->s.peer.name, sizeof o->name);
+    dce_memcpy(o->name, p->s.peer.name, sizeof o->name);
     return 2;
 }
 

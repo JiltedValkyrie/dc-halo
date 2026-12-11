@@ -10,6 +10,7 @@
 #define DCE_MP_NET_MODES_H
 #include "mp_authority.h"
 #include "mp_modes.h"
+#include "dce_mem.h"
 
 #define MP_MODE_OBJECTS 2u        /* two flags, or the ball in slot 0 */
 #define MP_MODE_HEAD_BYTES 2u     /* events | lying << 4, away */
@@ -41,7 +42,7 @@ typedef struct {                  /* guest */
 
 /* the seq byte: 1, 2, .. wrapping; a guest starts at 0 */
 static inline void mp_mode_note(mp_mode_tx_t *t, unsigned sound, unsigned str, unsigned to, int a, int b, uint32_t now) {
-    if (t->count == MP_MODE_EV_RING) { memmove(&t->ring[0], &t->ring[1], sizeof(t->ring[0]) * (MP_MODE_EV_RING - 1u)); t->count--; }
+    if (t->count == MP_MODE_EV_RING) { dce_memmove(&t->ring[0], &t->ring[1], sizeof(t->ring[0]) * (MP_MODE_EV_RING - 1u)); t->count--; }
     mp_mode_tx_ev_t *e = &t->ring[t->count++];
     e->ev.seq = ++t->seq; e->ev.sound = (uint8_t)sound; e->ev.str = (uint8_t)str; e->to = (uint8_t)to; e->ms = now;
     e->ev.a = (int8_t)(a > 127 ? 127 : a < -127 ? -127 : a); e->ev.b = (int16_t)(b > 32767 ? 32767 : b < -32767 ? -32767 : b);

@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define VCHR_FILE_BYTES 16
 #define VCHR_MAGIC 0xC1u                 /* magic and version: v1 only, future formats are refused, not guessed */
@@ -59,7 +60,7 @@ static inline int vchr_pack(const vchr_t *c, uint8_t out[VCHR_FILE_BYTES]) {
         if (c->level[i] > VCHR_LEVEL_MAX) return VCHR_E_RANGE;
         levels |= (uint16_t)(c->level[i] << (3u * i));
     }
-    memset(out, 0, VCHR_FILE_BYTES);
+    dce_memset(out, 0, VCHR_FILE_BYTES);
     out[0] = VCHR_MAGIC;
     for (unsigned i = 0; i < 5; i++) out[1 + i] = (uint8_t)(c->ident >> (8u * i));
     out[6] = (uint8_t)levels;

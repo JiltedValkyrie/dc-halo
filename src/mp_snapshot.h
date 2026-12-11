@@ -8,6 +8,7 @@
 #define DCE_MP_SNAPSHOT_H
 #include "net_snap.h"
 #include "net_rate.h"
+#include "dce_mem.h"
 
 typedef struct {
     net_snap_guest_t clock;
@@ -17,7 +18,7 @@ typedef struct {
 _Static_assert(sizeof(net_snap_player_t) == 56, "player state budget");
 _Static_assert(sizeof(mp_snapshot_t) <= 12 + NET_MAX_PLAYERS * 56, "snapshot inbox budget");
 
-static inline void mp_snapshot_reset(mp_snapshot_t *s) { memset(s, 0, sizeof *s); }
+static inline void mp_snapshot_reset(mp_snapshot_t *s) { dce_memset(s, 0, sizeof *s); }
 
 /* Local match slot 0 is always this machine's human. Wire slots: host 0, humans 1.., bots after. me is this console's wire slot (host 0).
  * Local <-> wire swaps 0 and me and leaves the rest, so bots keep one index on every console and killers map the same way.

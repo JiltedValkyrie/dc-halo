@@ -10,6 +10,7 @@
 #include "rumble.h"
 #include "weapon.h"   /* WPN_ kinds: the gunfire kick classes */
 #include "finite_f32.h"
+#include "dce_mem.h"
 #define RF_SQRTF(x) shz_sqrtf(x)
 #define RF_COSF(a) (shz_sincosf((a) + 1.5707964f).sin)   /* cos a = sin(a + pi / 2) */
 #include "rumble_fire.h"   /* the gunfire kicks (Halo: DCE DEPARTURE, campaign and FIREFIGHT; docs/archive/feature/RUMBLE.md) */
@@ -143,7 +144,7 @@ static const uint8_t *load_tag(uint32_t index, void **allocation, uint32_t *size
 
 static uint32_t read_u32(const uint8_t *blob, uint32_t size, uint32_t offset) {
     uint32_t value = GP_INVALID_ID;
-    if (blob && offset <= size && size - offset >= 4) memcpy(&value, blob + offset, 4);
+    if (blob && offset <= size && size - offset >= 4) dce_memcpy(&value, blob + offset, 4);
     return value;
 }
 
@@ -217,33 +218,33 @@ static const damage_cache_t *damage_definition(uint32_t index) {
     const uint8_t *blob = load_tag(index, &memory, &size);
     if (!blob || size < DAMAGE_SCALE_FLOOR + 4) { free(memory); return NULL; }
     damage_cache_t *out = &damage_cache[damage_cursor++ % RUMBLE_CACHE];
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     out->tag = index;
-    memcpy(&out->motor[0].scale, blob + DAMAGE_LOW_SCALE, 4);
-    memcpy(&out->motor[0].duration, blob + DAMAGE_LOW_DURATION, 4);
-    memcpy(&out->motor[0].transition, blob + DAMAGE_LOW_TRANSITION, 2);
-    memcpy(&out->motor[1].scale, blob + DAMAGE_HIGH_SCALE, 4);
-    memcpy(&out->motor[1].duration, blob + DAMAGE_HIGH_DURATION, 4);
-    memcpy(&out->motor[1].transition, blob + DAMAGE_HIGH_TRANSITION, 2);
-    memcpy(&out->scale_floor, blob + DAMAGE_SCALE_FLOOR, 4);
+    dce_memcpy(&out->motor[0].scale, blob + DAMAGE_LOW_SCALE, 4);
+    dce_memcpy(&out->motor[0].duration, blob + DAMAGE_LOW_DURATION, 4);
+    dce_memcpy(&out->motor[0].transition, blob + DAMAGE_LOW_TRANSITION, 2);
+    dce_memcpy(&out->motor[1].scale, blob + DAMAGE_HIGH_SCALE, 4);
+    dce_memcpy(&out->motor[1].duration, blob + DAMAGE_HIGH_DURATION, 4);
+    dce_memcpy(&out->motor[1].transition, blob + DAMAGE_HIGH_TRANSITION, 2);
+    dce_memcpy(&out->scale_floor, blob + DAMAGE_SCALE_FLOOR, 4);
     out->valid = 1;
     free(memory);
     return out;
 }
 
 void rumble_init(void) {
-    memset(impulses, 0, sizeof(impulses));
-    memset(scripted_motors, 0, sizeof(scripted_motors));
+    dce_memset(impulses, 0, sizeof(impulses));
+    dce_memset(scripted_motors, 0, sizeof(scripted_motors));
     scripted_max = scripted_timer = scripted_total = scripted_scale = 0.0f;
     scripted_active = scripted_stopping = 0;
     hb_shield = -1.0f; hb_age = hb_phase = 0.0f;   /* a death, a level exit: the beat ends (the option stays) */
     paused = 0;
-    memset(damage_cache, 0, sizeof(damage_cache));
-    memset(variant_cache, 0, sizeof(variant_cache));
+    dce_memset(damage_cache, 0, sizeof(damage_cache));
+    dce_memset(variant_cache, 0, sizeof(variant_cache));
     damage_cursor = variant_cursor = 0;
 #if DCE_MULTIPLAYER
-    memset(mp_proj, 0xFF, sizeof(mp_proj));   /* GP_INVALID_ID: an empty table until rumble_mp_weapons (never 0: tag 0 is the scenario) */
-    memset(mp_damage, 0xFF, sizeof(mp_damage));
+    dce_memset(mp_proj, 0xFF, sizeof(mp_proj));   /* GP_INVALID_ID: an empty table until rumble_mp_weapons (never 0: tag 0 is the scenario) */
+    dce_memset(mp_damage, 0xFF, sizeof(mp_damage));
 #endif
     char path[64];
     snprintf(path, sizeof(path), "%s/tagindex.bin", map_root());
@@ -429,14 +430,14 @@ void rumble_update(float dt) {
 void rumble_pause(int on) {
     paused = on != 0;
     if (paused) {
-        memset(impulses, 0, sizeof(impulses));
+        dce_memset(impulses, 0, sizeof(impulses));
         send_level(0.0f);
     }
 }
 
 void rumble_clear(void) {
-    memset(impulses, 0, sizeof(impulses));
-    memset(scripted_motors, 0, sizeof(scripted_motors));
+    dce_memset(impulses, 0, sizeof(impulses));
+    dce_memset(scripted_motors, 0, sizeof(scripted_motors));
     scripted_max = scripted_timer = scripted_total = scripted_scale = 0.0f;
     scripted_active = scripted_stopping = 0;
     hb_shield = -1.0f; hb_age = hb_phase = 0.0f;   /* a death, a level exit: the beat ends (the option stays) */

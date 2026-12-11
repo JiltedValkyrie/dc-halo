@@ -17,12 +17,13 @@
 #include "outpost_reader.h"
 #include "outpost_reader_music.h"
 #include "outpost_story_art.h"
+#include "dce_mem.h"
 
 static pvr_poly_hdr_t flat;
 static void quad4(const float x[4], const float y[4], const uint32_t c[4], float z) {   /* corners 0 1 2 3 = top left, top right, bottom left, bottom right */
     pvr_prim(&flat, sizeof(flat));
     pvr_vertex_t v;
-    memset(&v, 0, sizeof(v));
+    dce_memset(&v, 0, sizeof(v));
     for (int i = 0; i < 4; i++) {
         v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         v.x = x[i] * hud_scale_x + hud_off; v.y = y[i] * hud_scale; v.z = z; v.argb = c[i];
@@ -76,7 +77,7 @@ int outpost_intro_play(const char tag[5], int female, int music_volume) {
     credits_clock_start(&clock);
     uint32_t vbl_previous = frame_pace_count();
     controls_input_t now_in, before_in;
-    memset(&before_in, 0, sizeof(before_in));
+    dce_memset(&before_in, 0, sizeof(before_in));
     controls_dc_poll(&before_in, 1.0f / 60.0f);   /* a button already held when the scene starts is no press */
     int skipped = 0;
     float t = 0.0f;
@@ -87,7 +88,7 @@ int outpost_intro_play(const char tag[5], int female, int music_volume) {
         t = credits_clock_step(&clock, wall, vbl_now - vbl_previous);
         osa_page_frame(outpost_intro_scroll(t), t - t_before);
         vbl_previous = vbl_now;
-        memset(&now_in, 0, sizeof(now_in));
+        dce_memset(&now_in, 0, sizeof(now_in));
         controls_dc_poll(&now_in, 1.0f / 60.0f);
         oi_reader_in_t in;
         outpost_reader_input(&now_in, &before_in, &in);
@@ -145,14 +146,14 @@ int outpost_reader_play_doc(const oi_doc_t *d, const char tag[5], int female, in
     const uint64_t start = timer_ms_gettime64();
     uint64_t last = start;
     controls_input_t now_in, before_in;
-    memset(&before_in, 0, sizeof(before_in));
+    dce_memset(&before_in, 0, sizeof(before_in));
     controls_dc_poll(&before_in, 1.0f / 60.0f);
     float fade = 0.0f;
     for (;;) {
         const uint64_t now = timer_ms_gettime64();
         const float dt = (float)(now - last) * 0.001f > 0.1f ? 0.1f : (float)(now - last) * 0.001f;
         last = now;
-        memset(&now_in, 0, sizeof(now_in));
+        dce_memset(&now_in, 0, sizeof(now_in));
         controls_dc_poll(&now_in, 1.0f / 60.0f);
         oi_reader_in_t in;
         outpost_reader_input(&now_in, &before_in, &in);

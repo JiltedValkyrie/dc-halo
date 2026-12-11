@@ -40,6 +40,7 @@
  * Constraint: SH-4 vertex and PVR fill cost per frame. Adaptation: one budget controller over port-only knobs. Remaining difference: OpenCE draws the full PVS,
  * picks LOD by size on screen (models.c:1059-1064) and detail maps by mip; none of the three stages has an OpenCE equivalent. */
 #include <string.h>
+#include "dce_mem.h"
 
 #define DYN_START_PCT 90.0f
 #define DYN_FLOOR_PCT 30.0f     /* the slider's lowest step (Performance's value): the 20% suggested is below anything the scenery tables and the fog were tuned for */
@@ -87,7 +88,7 @@ typedef struct {
 } dyndist_t;
 
 static inline void dyndist_reset(dyndist_t *d) {
-    memset(d, 0, sizeof(*d));
+    dce_memset(d, 0, sizeof(*d));
     d->max_pct = DYN_MAX_PCT;
     d->pct = d->target = DYN_START_PCT;
     d->up_need_s = DYN_UP_S;

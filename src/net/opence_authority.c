@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_authority.h"
+#include "../dce_mem.h"
 _Static_assert(OPENCE_AUTH_PLAYERS<=OPENCE_KING_SLOTS,"#544: a King score per roster slot");
 #include <limits.h>
 #include <stdio.h>
@@ -34,11 +35,11 @@ static int slot_for(const opence_authority_t *s, unsigned player) {
     return -1;
 }
 static int resolve(opence_authority_t *s, int32_t id, opence_authority_object_t *o) {
-    memset(o,0,sizeof *o);
+    dce_memset(o,0,sizeof *o);
     if (id==-1) return 0;
     const int r=s->ops.resolve(s->user,id,o);
     if (r<0) return failure(s,OPENCE_AUTH_CALLBACK);
-    if (!r) { memset(o,0,sizeof *o); return 0; }
+    if (!r) { dce_memset(o,0,sizeof *o); return 0; }
     if (r!=1 || o->id!=id || !o->generation || o->kind<OPENCE_AUTH_BIPED ||
         o->kind>OPENCE_AUTH_STATIC || o->alive>1)
         return failure(s,OPENCE_AUTH_CALLBACK);
@@ -46,7 +47,7 @@ static int resolve(opence_authority_t *s, int32_t id, opence_authority_object_t 
 }
 static int read_inventory(opence_authority_t *s, const opence_authority_object_t *o,
                           opence_authority_inventory_state_t *v) {
-    memset(v,0,sizeof *v);
+    dce_memset(v,0,sizeof *v);
     const int r=s->ops.inventory_read(s->user,o,v);
     if (r<0 || r>1) return failure(s,OPENCE_AUTH_CALLBACK);
     if (r && (v->inventory.unit_id!=o->id || v->inventory.current_weapon<-1 ||
@@ -58,7 +59,7 @@ static int mutate(opence_authority_t *s, int result) {
     return result;
 }
 static unsigned rtt_ceil(float f) {
-    uint32_t bits; memcpy(&bits,&f,4);
+    uint32_t bits; dce_memcpy(&bits,&f,4);
     /* Native NaN/nonpositive fallback6; clamp before conversion, even fast-math. */
     if ((bits&UINT32_C(0x7fffffff))>=UINT32_C(0x7f800000) || !(f>0)) return 6;
     if (f>60) f=60;
@@ -72,7 +73,7 @@ static void own_note(opence_authority_t *s, const opence_authority_object_t *o,
                      const opence_authority_inventory_state_t *v, int32_t now, int compare) {
     opence_authority_own_t *p=&s->own;
     if (!p->valid || p->previous.inventory.unit_id!=o->id || p->generation!=o->generation) {
-        memset(p,0,sizeof *p);
+        dce_memset(p,0,sizeof *p);
         p->generation=o->generation;
         for (unsigned i=0;i<2;i++) p->grenade_tick[i]=-1;
         for (unsigned i=0;i<4;i++) {
@@ -99,7 +100,7 @@ static void own_note(opence_authority_t *s, const opence_authority_object_t *o,
 }
 static void retry_remove(opence_authority_t *s, unsigned i) {
     s->retry[i]=s->retry[--s->retry_count];
-    memset(&s->retry[s->retry_count],0,sizeof s->retry[0]);
+    dce_memset(&s->retry[s->retry_count],0,sizeof s->retry[0]);
 }
 static void retry_forget(opence_authority_t *s, int32_t id) {
     for (unsigned i=0;i<s->retry_count;i++) if (s->retry[i].inventory.unit_id==id) {
@@ -148,12 +149,12 @@ static int inventory_apply(opence_authority_t *s, const opence_inventory_t *v,
     if (player<0) return failure(s,OPENCE_AUTH_UNSUPPORTED);
     opence_authority_inventory_state_t current;
     int r=read_inventory(s,&unit,&current); if (r<=0) return r<0?r:(whole?0:OPENCE_AUTH_DEFERRED);
-    opence_authority_inventory_plan_t plan; memset(&plan,0,sizeof plan);
+    opence_authority_inventory_plan_t plan; dce_memset(&plan,0,sizeof plan);
     plan.inventory=current.inventory;
     const int local=(unsigned)player==s->local_slot;
     const opence_authority_own_t *own=local && s->own.valid && s->own.generation==unit.generation &&
         s->own.previous.inventory.unit_id==unit.id?&s->own:NULL;
-    int32_t inventory_ids[4]; memcpy(inventory_ids,current.inventory.weapon_ids,sizeof inventory_ids);
+    int32_t inventory_ids[4]; dce_memcpy(inventory_ids,current.inventory.weapon_ids,sizeof inventory_ids);
     int selected=current.inventory.current_weapon;
     for (unsigned i=0;i<4;i++) {
         if (!(available&(1u<<i))) continue;
@@ -184,7 +185,7 @@ static int inventory_apply(opence_authority_t *s, const opence_inventory_t *v,
         if (v->weapon_ids[i]==-1 || !(available&(1u<<i))) continue;
         if (own && own->previous.inventory.weapon_ids[i]==v->weapon_ids[i] &&
             !settled(now,own->weapon_tick[i],rtt)) continue;
-        opence_authority_weapon_limits_t limits; memset(&limits,0,sizeof limits);
+        opence_authority_weapon_limits_t limits; dce_memset(&limits,0,sizeof limits);
         r=s->ops.weapon_limits(s->user,&weapons[i],&limits);
         if (r!=1 || limits.magazines>2) return failure(s,OPENCE_AUTH_CALLBACK);
         for (unsigned m=0;m<limits.magazines;m++) {
@@ -216,13 +217,13 @@ static int inventory_apply(opence_authority_t *s, const opence_inventory_t *v,
     return whole?OPENCE_AUTH_APPLIED:OPENCE_AUTH_DEFERRED;
 }
 
-void opence_authority_close(opence_authority_t *s) { if (s) memset(s,0,sizeof *s); }
+void opence_authority_close(opence_authority_t *s) { if (s) dce_memset(s,0,sizeof *s); }
 int opence_authority_add(opence_authority_t *s, unsigned native, unsigned team) {
     if (!s || !s->active || native>=128 || team>=128) return 0;
     for (unsigned i=0;i<s->count;i++) if (s->roster[i]==native) return 1;
     if (s->count>=OPENCE_AUTH_PLAYERS) return 0;
     const unsigned i=s->count;
-    memset(&s->player[i],0,sizeof s->player[i]);
+    dce_memset(&s->player[i],0,sizeof s->player[i]);
     s->player[i].unit=-1; s->player[i].dead_since=-1;
     s->roster[i]=(uint8_t)native; s->team[i]=(uint8_t)team; s->count=(uint8_t)(i+1u);
     return 1;
@@ -237,9 +238,9 @@ int opence_authority_begin(opence_authority_t *s, uint32_t connection,
         if (roster[i]>=128 || team[i]>=128) return 0;
         for (unsigned k=0;k<i;k++) if (roster[k]==roster[i]) return 0;
     }
-    memset(s,0,sizeof *s); s->ops=*ops; s->user=user; stale_told=0;
+    dce_memset(s,0,sizeof *s); s->ops=*ops; s->user=user; stale_told=0;
     s->connection=connection; s->revision=revision; s->local_slot=(uint8_t)local; s->count=(uint8_t)count;
-    memcpy(s->roster,roster,count); memcpy(s->team,team,count);
+    dce_memcpy(s->roster,roster,count); dce_memcpy(s->team,team,count);
     s->active=1; s->aim_block_mouse=1; s->picked.definition=-1;
     for (unsigned i=0;i<count;i++) { s->player[i].unit=-1; s->player[i].dead_since=-1; }
     return 1;
@@ -484,7 +485,7 @@ static int ready_pickup(opence_authority_t *s, int32_t now) {
         matched=(int)i;
     }
     if (matched<0) return OPENCE_AUTH_DEFERRED;
-    opence_authority_inventory_plan_t plan; memset(&plan,0,sizeof plan);
+    opence_authority_inventory_plan_t plan; dce_memset(&plan,0,sizeof plan);
     plan.inventory=current.inventory; plan.inventory.current_weapon=(int8_t)matched; plan.select_weapon=1;
     {   const int applied=s->ops.inventory_apply(s->user,&object,&plan);
         if (applied<0 || applied>1) return failure(s,OPENCE_AUTH_CALLBACK);
@@ -525,7 +526,7 @@ int opence_authority_rebase(opence_authority_t *s, int32_t tick) {
     s->completed_tick=tick; s->tick_valid=1; return 1;
 }
 void opence_authority_stream_rebase(opence_authority_t *s) {
-    if (s) { s->kind_valid=0; memset(s->kind_tick,0,sizeof s->kind_tick); }
+    if (s) { s->kind_valid=0; dce_memset(s->kind_tick,0,sizeof s->kind_tick); }
 }
 int opence_authority_action(opence_authority_t *s, unsigned slot,
     opence_relayed_action_t *out, uint16_t *buttons) {

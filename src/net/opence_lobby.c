@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
+#include "../dce_mem.h"
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 /* See opence_lobby.h. Default admission cannot launch a map. The separately
  * gated private world probe grants no gameplay capability. Data verification,
@@ -21,7 +22,7 @@ static uint32_t roster_said;   /* #494 fix 4: the last XPROSTER packet's hash; a
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
                        uint16_t port, uint32_t generation) {
     if (!l) return -1;
-    memset(l, 0, sizeof *l);
+    dce_memset(l, 0, sizeof *l);
     leaving = 0; roster_said = 0;
     l->phase = OPENCE_LOBBY_CLOSED;
     if (!player || !generation || !ip || !(ip >> 24) ||
@@ -42,7 +43,7 @@ int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
 
 int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char *invite, uint32_t generation) {
     if (!l) return -1;
-    memset(l, 0, sizeof *l);
+    dce_memset(l, 0, sizeof *l);
     leaving = 0; roster_said = 0;
     l->phase = OPENCE_LOBBY_CLOSED;
     if (!player || !invite || !generation || (net_link_state() != NET_L_DOWN && net_link_state() != NET_L_UP)) return -1;
@@ -74,7 +75,7 @@ static void leave_done(opence_lobby_t *l, const char *how) {
 }
 void opence_lobby_end(opence_lobby_t *l) {
 #if DCE_OPENCE_WORLD_PROBE
-    if (l) memset(&l->probe_clock,0,sizeof l->probe_clock);
+    if (l) dce_memset(&l->probe_clock,0,sizeof l->probe_clock);
 #endif
     if (!l || l->phase >= OPENCE_LOBBY_CLOSING) return;
     if (l->data_pending) mp_data_cancel();
@@ -253,7 +254,7 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
 static int source_read(void *context, uint32_t offset, void *out, size_t bytes) {
     opence_lobby_t *l=context;
     if (offset!=32 || bytes!=32) return 0;
-    memcpy(out,l->content.source_sha256,32); return 1;
+    dce_memcpy(out,l->content.source_sha256,32); return 1;
 }
 int opence_lobby_queue_joined(opence_lobby_t *l, const uint8_t *frame, size_t size) {
     if (!l || !frame || size!=3u+32u+1u) { if (l) l->joined_dropped++; return 0; }
@@ -287,11 +288,12 @@ int opence_lobby_probe_loaded(opence_lobby_t *l, opence_world_t *world, int32_t 
     }
     if (!opence_session_load_complete(&l->session,l->probe_ticket.revision)) return 0;
     l->world=world; l->probe_tick=loaded_tick;
-    memset(&l->probe_clock,0,sizeof l->probe_clock);
+    dce_memset(&l->probe_clock,0,sizeof l->probe_clock);
     return 1; /* poll retains/retries the request through partial writes */
 }
 void opence_lobby_probe_detach(opence_lobby_t *l) {
-    if (l) { l->world=NULL; l->runtime_tick=NULL; memset(&l->probe_clock,0,sizeof l->probe_clock); }
+    if (l) { l->world=NULL; l->runtime_tick=NULL;
+    dce_memset(&l->probe_clock,0,sizeof l->probe_clock); }
 }
 int opence_lobby_bind_tick(opence_lobby_t *l,opence_tick_t *s) {
     if (!l || !s || !l->world || l->runtime_tick || !opence_lobby_probe_current(l)) return 0;
@@ -499,7 +501,7 @@ static uint8_t leaving;
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
                        uint16_t port, uint32_t generation) {
     if (!l) return -1;
-    memset(l, 0, sizeof *l);
+    dce_memset(l, 0, sizeof *l);
     leaving = 0;
     l->phase = OPENCE_LOBBY_CLOSED;
     if (!player || !generation || !ip || !(ip >> 24) ||
@@ -531,7 +533,7 @@ static void leave_done(opence_lobby_t *l, const char *how) {
 }
 void opence_lobby_end(opence_lobby_t *l) {
 #if DCE_OPENCE_WORLD_PROBE
-    if (l) memset(&l->probe_clock,0,sizeof l->probe_clock);
+    if (l) dce_memset(&l->probe_clock,0,sizeof l->probe_clock);
 #endif
     if (!l || l->phase >= OPENCE_LOBBY_CLOSING) return;
     if (l->data_pending) mp_data_cancel();
@@ -646,7 +648,7 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
 static int source_read(void *context, uint32_t offset, void *out, size_t bytes) {
     opence_lobby_t *l=context;
     if (offset!=32 || bytes!=32) return 0;
-    memcpy(out,l->content.source_sha256,32); return 1;
+    dce_memcpy(out,l->content.source_sha256,32); return 1;
 }
 int opence_lobby_probe_current(const opence_lobby_t *l) {
     if (!(l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
@@ -664,11 +666,11 @@ int opence_lobby_probe_loaded(opence_lobby_t *l, opence_world_t *world, int32_t 
         memcmp(&world->ticket,&l->probe_ticket,sizeof l->probe_ticket)) return 0;
     if (!opence_session_load_complete(&l->session,l->probe_ticket.revision)) return 0;
     l->world=world; l->probe_tick=loaded_tick;
-    memset(&l->probe_clock,0,sizeof l->probe_clock);
+    dce_memset(&l->probe_clock,0,sizeof l->probe_clock);
     return 1; /* poll retains/retries the request through partial writes */
 }
 void opence_lobby_probe_detach(opence_lobby_t *l) {
-    if (l) { l->world=NULL; memset(&l->probe_clock,0,sizeof l->probe_clock); }
+    if (l) { l->world=NULL; dce_memset(&l->probe_clock,0,sizeof l->probe_clock); }
 }
 const opence_probe_clock_t *opence_lobby_probe_clock(const opence_lobby_t *l) {
     return opence_lobby_probe_current(l) && l->probe_taken && l->world &&

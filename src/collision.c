@@ -7,6 +7,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "../third_party/SH4DER-PVR/third_party/kosmaths/include/ksma_bsp.h"   /* by path from src/, not -I: 40+ host harnesses compile collision.c with their own flags */
 #include "collision.h"
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define NONE 0xFFFFFFFFu
@@ -142,7 +143,7 @@ int coll_load(const char *path) {
         /* v4 appends plane_material u8[plane_count], padded to 4 bytes, after the sheets (tools/assets/convert_collision.py) */
         size_t tail = buf[1] == 4 ? ((size_t)buf[3] + 3) & ~(size_t)3 : 0;
         if ((size_t)n - base < 16 + tail) { free(buf); return -1; }
-        memcpy(&count, (uint8_t *)buf + base, 4);
+        dce_memcpy(&count, (uint8_t *)buf + base, 4);
         if (count > ((size_t)n - base - 16 - tail) / sizeof(sheet_t) ||
             (size_t)n - base - 16 - tail != (size_t)count * sizeof(sheet_t)) { free(buf); return -1; }
         sheets = (const sheet_t *)((uint8_t *)buf + base + 16);
@@ -170,7 +171,7 @@ int coll_model_parse(const void *data, size_t size, coll_model_t *m) {
     if (base > size || size - base < 16)
         return -1;
     uint32_t count;
-    memcpy(&count, (const uint8_t *)data + base, 4);
+    dce_memcpy(&count, (const uint8_t *)data + base, 4);
     if (count > (size - base - 16) / sizeof(sheet_t))
         return -1;
     m->nodes = buf + 4;
@@ -406,7 +407,7 @@ static inline __attribute__((always_inline)) void trace_one_sheet(const sheet_t 
     t->normal[0] = normal.x; t->normal[1] = normal.y; t->normal[2] = normal.z;
     t->push[0] = t->push[1] = 0;
     uint32_t kind = COLL_MATERIAL_NONE;
-    if (sheet_material) memcpy(&kind, &s->pad, 4);   /* v4: the pad word is the sheet's material type */
+    if (sheet_material) dce_memcpy(&kind, &s->pad, 4);   /* v4: the pad word is the sheet's material type */
     t->material = kind < 32 ? (uint8_t)kind : COLL_MATERIAL_NONE;
 }
 
@@ -810,14 +811,14 @@ static int slide(float pos[3], const float delta[3], float head, float hit_n[3])
         float end[3] = { end_v.x, end_v.y, end_v.z };
         coll_trace_t t;
         if (!coll_trace_body_height(pos, end, head, &t)) {
-            memcpy(pos, end, sizeof(end));
+            dce_memcpy(pos, end, sizeof(end));
             break;
         }
         shz_vec3_t moved = shz_vec3_add(shz_vec3_init(pos[0], pos[1], pos[2]), shz_vec3_scale(shz_vec3_init(vel[0], vel[1], vel[2]), t.fraction));
         pos[0] = moved.x; pos[1] = moved.y; pos[2] = moved.z;
         blocked = 1;
         if (hit_n)
-            memcpy(hit_n, t.normal, sizeof(t.normal));
+            dce_memcpy(hit_n, t.normal, sizeof(t.normal));
         if (!nudged && (t.push[0] != 0 || t.push[1] != 0)) {
             /* a flank caught head-on on a recess jamb or deep frame: slide the body out sideways by this move's length
              * (once per slide) instead of clipping the move dead against the face. Ends clear after a few frames. */
@@ -834,7 +835,7 @@ static int slide(float pos[3], const float delta[3], float head, float hit_n[3])
             continue;
         }
         if (np < 4)
-            memcpy(pn[np++], t.normal, sizeof(t.normal));
+            dce_memcpy(pn[np++], t.normal, sizeof(t.normal));
         shz_vec3_t damped = shz_vec3_scale(shz_vec3_init(vel[0], vel[1], vel[2]), 1.0f - t.fraction);
         vel[0] = damped.x; vel[1] = damped.y; vel[2] = damped.z;
         coll_clip_to_planes(vel, pn, np);

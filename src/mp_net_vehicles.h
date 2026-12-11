@@ -10,6 +10,7 @@
 #include "mp_authority.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "vehicle.h"
+#include "dce_mem.h"
 
 #define MP_NV_HEAD_BYTES 11u   /* count u8, echo u16, live u64 */
 #define MP_NV_ENTRY_BYTES 36u
@@ -74,7 +75,7 @@ int mp_nv_snap_take(mp_snapshot_t *pose, mp_authority_t *a, unsigned me, unsigne
 typedef struct { float com[3], forward[3], up[3], vel[3]; uint16_t age; uint8_t have, pad; } mp_nv_track_t;
 
 static inline void mp_nv_track_set(mp_nv_track_t *t, const mp_nv_entry_t *e) {
-    memcpy(t->com, e->com, 12); memcpy(t->forward, e->forward, 12); memcpy(t->up, e->up, 12); memcpy(t->vel, e->vel, 12);
+    dce_memcpy(t->com, e->com, 12); dce_memcpy(t->forward, e->forward, 12); dce_memcpy(t->up, e->up, 12); dce_memcpy(t->vel, e->vel, 12);
     t->age = 0; t->have = 1;
 }
 /* ticks of presentation for one vehicle. Returns 1 when it jumped. */

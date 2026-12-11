@@ -35,6 +35,7 @@ HARNESS = r'''
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include "dce_mem.h"
 enum { NET_L_DOWN, NET_L_STARTING, NET_L_UP, NET_L_FAILED, NET_L_CLOSING };
 enum { NET_E_NONE, NET_E_NO_ADAPTER, NET_E_LINK_LOST = 8, NET_E_NOMEM = 9 };
 enum { NET_LINK_NONE, NET_LINK_BBA, NET_LINK_MODEM };
@@ -237,7 +238,7 @@ class NetCloseWorkers(unittest.TestCase):
             c = Path(tmp) / "test.c"
             c.write_text(harness, encoding="utf-8")
             exe = Path(tmp) / "test.exe"
-            build = subprocess.run([CC, "-std=c11", "-O1", "-Wall", "-Wno-unused-function", "-pthread", str(c), "-o", str(exe)],
+            build = subprocess.run([CC, "-std=c11", "-O1", "-Wall", "-Wno-unused-function", "-pthread", "-I", str(ROOT / "src"), str(c), "-o", str(exe)],
                                    text=True, capture_output=True, timeout=60)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe)], text=True, capture_output=True, timeout=30)

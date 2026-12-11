@@ -4,12 +4,13 @@
 #ifndef DCE_VMU_LEADERBOARD_H
 #define DCE_VMU_LEADERBOARD_H
 #include "vmu_loadout.h"
+#include "dce_mem.h"
 
 static inline void vmu_leaderboard_render(uint8_t *bmp, const char *name,
         unsigned place, unsigned page, unsigned count, uint16_t kills,
         uint16_t deaths, int you) {
     char line[16], label[9];
-    memset(bmp, 0, VMU_LCD_BYTES);
+    dce_memset(bmp, 0, VMU_LCD_BYTES);
     if (!name || !count || count>8 || page>=count || !place || place>8) {
         vmu_lcd_text(bmp, 1, 7, "LEADERBOARD", 1);
         vmu_lcd_text(bmp, 5, 19, "NO MATCH", 1);

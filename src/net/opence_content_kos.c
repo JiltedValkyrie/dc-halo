@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_content_kos.h"
 #include <limits.h>
+#include "../dce_mem.h"
 
 /* SHA-256 (FIPS180-4 sections4.1.2/4.2.2/6.2), worker-local streaming state.
  * DCE/KOS have no SHA256 dependency; do not pull all of native mbedTLS into the
@@ -48,21 +49,21 @@ static void sha_block(content_sha256_t *s) {
 static void sha_begin(content_sha256_t *s) {
     static const uint32_t initial[8] = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
         0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
-    memcpy(s->h,initial,sizeof initial); s->bytes=0; s->used=0;
+    dce_memcpy(s->h,initial,sizeof initial); s->bytes=0; s->used=0;
 }
 static void sha_add(content_sha256_t *s, const uint8_t *data, size_t size) {
     s->bytes += size;
     while (size) {
         size_t n=64-s->used; if (n>size) n=size;
-        memcpy(s->block+s->used,data,n); s->used+=(unsigned)n; data+=n; size-=n;
+        dce_memcpy(s->block+s->used,data,n); s->used+=(unsigned)n; data+=n; size-=n;
         if (s->used==64) { sha_block(s); s->used=0; }
     }
 }
 static void sha_end(content_sha256_t *s, uint8_t digest[32]) {
     uint64_t bits=s->bytes*8;
     s->block[s->used++]=0x80;
-    if (s->used>56) { memset(s->block+s->used,0,64-s->used); sha_block(s); s->used=0; }
-    memset(s->block+s->used,0,56-s->used);
+    if (s->used>56) { dce_memset(s->block+s->used,0,64-s->used); sha_block(s); s->used=0; }
+    dce_memset(s->block+s->used,0,56-s->used);
     for (unsigned i=0;i<8;++i) s->block[63-i]=(uint8_t)(bits>>(i*8));
     sha_block(s);
     for (unsigned i=0;i<32;++i) digest[i]=(uint8_t)(s->h[i/4]>>(24-(i&3)*8));
@@ -117,7 +118,7 @@ static int cancellable_read(void *ctx, uint32_t offset, void *out, size_t size) 
 int opence_content_verify(const char *root, const char *map, opence_verified_content_t *out,
                            net_manifest_continue_fn keep, void *user) {
     if (!out) return NET_DATA_FORMAT;
-    memset(out,0,sizeof *out);
+    dce_memset(out,0,sizeof *out);
     /* Stock maps only: the folder comes from our table, no peer path enters I/O. */
     if (!root || !map || !opence_content_folder_map(map)) return NET_DATA_FORMAT;
     if (keep && !keep(user)) return NET_DATA_CANCEL;
@@ -133,7 +134,7 @@ int opence_content_verify(const char *root, const char *map, opence_verified_con
     if (fclose(f)) return NET_DATA_IO;
     if (!valid || memcmp(scratch,"OCID",4) || net_get16(scratch+4)!=1 ||
         net_get16(scratch+6)!=48 || (!net_get32(scratch+8) && !net_get32(scratch+12))) return NET_DATA_FORMAT;
-    memcpy(hashes,scratch+16,32);
+    dce_memcpy(hashes,scratch+16,32);
     /* The staged bytes of tagindex.bin and weapons.bin, to be compared with OCCT's header copies (opence_content_open). */
     int result;
     if (!map_path(path,root,map,"tagindex.bin")) return NET_DATA_FORMAT;
@@ -152,6 +153,6 @@ int opence_content_verify(const char *root, const char *map, opence_verified_con
     }
     if (fclose(f) && !result) result=NET_DATA_IO;
     if (!result && keep && !keep(user)) result=NET_DATA_CANCEL;
-    if (!result) { out->view=view; out->manifest_crc=manifest.expected_crc; memcpy(out->source_sha256,hashes,32); }
+    if (!result) { out->view=view; out->manifest_crc=manifest.expected_crc; dce_memcpy(out->source_sha256,hashes,32); }
     return result;
 }

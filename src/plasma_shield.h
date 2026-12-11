@@ -28,6 +28,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define PLASMA_SHIELD_SIDE 32
 #define PLASMA_SHIELD_ARMS_OFFSET 0.0075f   /* plasma_energy.c:54 PLASMA_FIRST_PERSON_MAXIMUM_OFFSET (wu) */
@@ -53,21 +54,21 @@ typedef struct {
 static inline int plasma_shield_parse(plasma_shield_t *out, const uint8_t *blob, size_t size) {
     if (size != PLASMA_SHIELD_SIZE || memcmp(blob, "DCPS", 4) != 0) return -1;
     uint16_t version;
-    memcpy(&version, blob + 4, 2);
+    dce_memcpy(&version, blob + 4, 2);
     if (version != 1) return -1;
     float f[22];
-    memcpy(f, blob + 8, sizeof(f));
+    dce_memcpy(f, blob + 8, sizeof(f));
     out->intensity_exponent = f[0]; out->offset_amount = f[1]; out->offset_exponent = f[2]; out->damage_exponent = f[3];
-    memcpy(out->perpendicular, f + 4, 16);
-    memcpy(out->parallel, f + 8, 16);
+    dce_memcpy(out->perpendicular, f + 4, 16);
+    dce_memcpy(out->parallel, f + 8, 16);
     for (int k = 0; k < 2; k++) {
         const float *m = f + 12 + k * 5;
         if (!(m[0] > 0.0f)) return -1;   /* plasma_energy.c:264-271 asserts both periods are not 0 */
         out->map[k].inv_period = 1.0f / m[0];
-        memcpy(out->map[k].dir, m + 1, 12);
+        dce_memcpy(out->map[k].dir, m + 1, 12);
         out->map[k].scale = m[4];
     }
-    memcpy(out->tile, blob + 8 + sizeof(f), sizeof(out->tile));
+    dce_memcpy(out->tile, blob + 8 + sizeof(f), sizeof(out->tile));
     return 0;
 }
 

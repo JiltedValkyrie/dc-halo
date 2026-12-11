@@ -15,6 +15,7 @@
 
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 static inline shz_vec3_t aget(const float *a) { return shz_vec3_init(a[0], a[1], a[2]); }
 static inline void aput(float *o, shz_vec3_t v) { o[0] = v.x; o[1] = v.y; o[2] = v.z; }
@@ -63,7 +64,7 @@ int vehicle_ai_kind_of(const vehicle_defs_t *defs, const vehicle_t *v) {
 }
 
 void vehicle_ai_tag_of(const vehicle_defs_t *defs, unsigned type, vehicle_ai_tag_t *out) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     if (type >= defs->type_count) return;
     const dcvh_type_t *t = &defs->types[type];
     out->destination_radius = t->ai_destination_radius;
@@ -94,7 +95,7 @@ static void stopping_distances(const vehicle_ai_tag_t *tag, float current_speed,
 }
 
 void vehicle_ai_move(int kind, const vehicle_ai_tag_t *tag, const vehicle_ai_in_t *in, vehicle_ai_state_t *st, vehicle_ai_out_t *out) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     shz_vec3_t input_facing = aget(in->facing);
     if (flat_normalize(&input_facing) == 0.0f) input_facing = shz_vec3_init(1.0f, 0.0f, 0.0f);   /* actors.c :1838-1848: global forward */
     aput(out->facing, input_facing);                    /* actor_clear_output :1426 / actor_move_update :3037: the facing stays, no throttle */
@@ -314,7 +315,7 @@ static void dir_output(float steer, float t, const vehicle_ai_tag_t *tag, float 
 
 void vehicle_ai_move_directional(const vehicle_ai_tag_t *tag, float max_rev, const vehicle_ai_in_t *in, vehicle_ai_dir_state_t *st,
                                  const vehicle_world_t *world, vehicle_ai_out_t *out, int *traces) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     shz_vec3_t f3 = aget(in->facing);
     if (flat_normalize(&f3) == 0.0f) f3 = shz_vec3_init(1.0f, 0.0f, 0.0f);
     const shz_vec2_t F = shz_vec2_init(f3.x, f3.y), p = shz_vec2_init(in->position[0], in->position[1]);
@@ -452,14 +453,14 @@ int vehicle_ai_dir_engage_goal(const float com[3], const float forward[3], const
 static vehicle_ai_driver_t drivers[VEHICLE_MAX];
 
 void vehicle_ai_reset(void) {
-    memset(drivers, 0, sizeof(drivers));
+    dce_memset(drivers, 0, sizeof(drivers));
     for (int i = 0; i < VEHICLE_MAX; i++) drivers[i].pos = -1;
 }
 
 static vehicle_ai_driver_t *driver_of(const vehicle_t *v, int vi) {
     vehicle_ai_driver_t *d = &drivers[vi];
     if (d->serial != v->serial) {                        /* another vehicle in the slot: fresh memory */
-        memset(d, 0, sizeof(*d));
+        dce_memset(d, 0, sizeof(*d));
         d->pos = -1;
         d->serial = v->serial;
     }
@@ -469,7 +470,7 @@ static vehicle_ai_driver_t *driver_of(const vehicle_t *v, int vi) {
 void vehicle_ai_go_to(const vehicles_t *vs, int vi, const float point[3]) {
     if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created) return;
     vehicle_ai_driver_t *d = driver_of(&vs->v[vi], vi);
-    if (point) { memcpy(d->goal, point, 12); d->has_goal = 1; d->order = 1; d->arrived = 0; }
+    if (point) { dce_memcpy(d->goal, point, 12); d->has_goal = 1; d->order = 1; d->arrived = 0; }
     else { d->order = 0; d->has_goal = 0; d->arrived = 0; d->timer = 0; d->pos = -1; }
 }
 
@@ -556,7 +557,7 @@ static int ground_pick(const vehicles_t *vs, const vehicle_defs_t *defs, int vi,
             }
             if (total > best_total) { best_total = total; best = m; }
         }
-        if (best >= 0) { memcpy(out, cand[best].pos, 12); return cand[best].id; }
+        if (best >= 0) { dce_memcpy(out, cand[best].pos, 12); return cand[best].id; }
     }
     return -1;
 }
@@ -598,42 +599,42 @@ int vehicle_ai_frame(const vehicles_t *vs, const vehicle_defs_t *defs, const veh
                 if (id >= 0 && id != d->pos) { discard(d); d->arrived = 0; }
                 d->pos = (int16_t)id;
                 d->has_goal = id >= 0;
-                if (id >= 0) memcpy(d->goal, pos, 12);
+                if (id >= 0) dce_memcpy(d->goal, pos, 12);
                 d->timer = (uint16_t)((engaged ? VAI_RESELECT_ENGAGED : VAI_RESELECT_SEARCH) + (vi & 7));
             }
             if (directional && engaged && d->pos < 0) {  /* no firing position (the FIREFIGHT arena has none): circle with a gunner, hold at range alone */
                 float g[3];
                 if (vehicle_ai_dir_engage_goal(v->com, v->forward, tpos, riders, g, &keep_moving)) {
                     if (!d->has_goal || shz_vec3_distance_sqr(aget(g), aget(d->goal)) > 4.0f) d->arrived = 0;
-                    memcpy(d->goal, g, 12); d->has_goal = 1;
+                    dce_memcpy(d->goal, g, 12); d->has_goal = 1;
                 } else d->has_goal = 0;
             }
             keep_moving = keep_moving || (riders && engaged);
         }
         if (d->has_goal && goal_clamp) goal_clamp(goal_clamp_user, d->goal);   /* a goal outside the arena's barrier is a wall the hog would drive at for good */
         vehicle_ai_in_t in;
-        memset(&in, 0, sizeof(in));
-        memcpy(in.position, v->com, 12);
-        memcpy(in.facing, v->forward, 12);
-        memcpy(in.up, v->up, 12);
+        dce_memset(&in, 0, sizeof(in));
+        dce_memcpy(in.position, v->com, 12);
+        dce_memcpy(in.facing, v->forward, 12);
+        dce_memcpy(in.up, v->up, 12);
         in.forward_speed = shz_vec3_dot(aget(v->vel), aget(v->forward));
         in.up_k = v->up[2];
         in.hover = v->hover_level;
         in.airborne_ticks = v->airborne_ticks;
         in.has_destination = d->has_goal && !d->arrived;
-        memcpy(in.destination, d->goal, 12);
+        dce_memcpy(in.destination, d->goal, 12);
         in.has_aim = engaged;
         if (engaged) aput(in.aim, shz_vec3_sub(aget(tpos), aget(v->com)));
         vehicle_ai_out_t out;
         if (directional) {
-            memcpy(in.velocity, v->vel, 12);
+            dce_memcpy(in.velocity, v->vel, 12);
             in.keep_moving = keep_moving;
             vehicle_ai_move_directional(&tag, defs->types[v->type].max_rev, &in, &d->dir, world, &out, &traces);
         } else vehicle_ai_move(kind, &tag, &in, &d->move, &out);
         if (out.complete) d->arrived = 1;               /* movement_complete: moving FALSE until a new destination */
         ctl[vi].throttle_i = out.throttle[0];
         ctl[vi].throttle_j = out.throttle[1];
-        memcpy(ctl[vi].facing, out.facing, 12);
+        dce_memcpy(ctl[vi].facing, out.facing, 12);
         ctl[vi].flags = 0;                              /* crouch FALSE for every driver (:3247); allow_jump drives no control bit here */
     }
     return traces;

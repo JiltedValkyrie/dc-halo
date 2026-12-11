@@ -4,6 +4,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "controls.h"
 #include "lang.h"
+#include "dce_mem.h"
 
 #define PAD(n) ((uint16_t)(IN_PAD + (n)))
 #define KEY(n) ((uint16_t)(IN_KEY + (n)))
@@ -97,7 +98,7 @@ static void diamond(controls_map_t *m, unsigned top, unsigned left, unsigned rig
 }
 
 void controls_scheme_defaults(controls_map_t *m, int scheme) {
-    memset(m, 0, sizeof(*m));
+    dce_memset(m, 0, sizeof(*m));
     switch (scheme) {
     case SCHEME_FACE_MOVE:   /* SOUTHPAW (STICK LOOKS): face diamond walks, stick looks; D-pad is the action diamond */
         set(m, ACT_FORWARD, PAD(PAD_Y), 0);
@@ -208,7 +209,7 @@ static const controls_map_t *dpad_look_map(void) {
 
 /* The CLASSIC layout before 2026-10-23 (face buttons looked, the D-pad was the action diamond): the model viewer's map on a single stick pad (level.c). */
 void controls_classic_defaults_v38(controls_map_t *m) {
-    memset(m, 0, sizeof(*m));
+    dce_memset(m, 0, sizeof(*m));
     set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
     set(m, ACT_BACK, PAD(PAD_LS_DOWN), 0);
     set(m, ACT_STRAFE_LEFT, PAD(PAD_LS_LEFT), 0);
@@ -321,7 +322,7 @@ int controls_action_tap_deferred(const controls_map_t *map, int action) {
 }
 
 /* ---- evaluation ---- */
-void controls_state_reset(controls_state_t *s) { memset(s, 0, sizeof(*s)); }
+void controls_state_reset(controls_state_t *s) { dce_memset(s, 0, sizeof(*s)); }
 
 typedef struct { unsigned id[24]; int n; } idlist_t;
 static void add(idlist_t *l, unsigned id) { if (l->n < 24) l->id[l->n++] = id; }
@@ -332,10 +333,10 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
     const controls_map_t *maps[2] = { map, extra };
     int nm = extra ? 2 : 1;
     idlist_t suppressed, modifiers_down, modifier_ids;
-    memset(out, 0, sizeof(*out));
-    memset(&suppressed, 0, sizeof(suppressed));
-    memset(&modifiers_down, 0, sizeof(modifiers_down));
-    memset(&modifier_ids, 0, sizeof(modifier_ids));
+    dce_memset(out, 0, sizeof(*out));
+    dce_memset(&suppressed, 0, sizeof(suppressed));
+    dce_memset(&modifiers_down, 0, sizeof(modifiers_down));
+    dce_memset(&modifier_ids, 0, sizeof(modifier_ids));
     /* chords: a binding with its modifier held takes its input from every plain binding of that input */
     for (int m = 0; m < nm; m++)
         for (int a = 0; a < ACT_COUNT; a++)
@@ -642,7 +643,7 @@ int controls_wheel_step(controls_wheel_t *w, int raw, float dt) {
 }
 
 /* ---- FISHING ROD (EXP) layer (controls.h) ---- */
-void controls_rod_reset(controls_rod_t *r) { memset(r, 0, sizeof(*r)); }
+void controls_rod_reset(controls_rod_t *r) { dce_memset(r, 0, sizeof(*r)); }
 
 void controls_rod_step(controls_rod_t *r, controls_input_t *in, float dt) {
     const float raw[3] = { in->rod_raw[0], in->rod_raw[1], in->rod_raw[2] };
@@ -764,7 +765,7 @@ void controls_map_sanitize(controls_map_t *map) {
 
 void controls_stick2_absent(controls_stick2_t *st) { st->valid = 0; }
 int controls_stick2_poll(controls_stick2_t *st, const void *id, unsigned caps, int8_t rx, int8_t ry, int8_t *rest_rx, int8_t *rest_ry) {
-    if (!st->valid || st->id != id || st->caps != caps) { memset(st, 0, sizeof(*st)); st->id = id; st->caps = caps; st->valid = 1; }
+    if (!st->valid || st->id != id || st->caps != caps) { dce_memset(st, 0, sizeof(*st)); st->id = id; st->caps = caps; st->valid = 1; }
     if (!st->rest_set) { st->rest_rx = rx; st->rest_ry = ry; st->rest_set = 1; }
     if (abs(rx - st->rest_rx) >= 48 || abs(ry - st->rest_ry) >= 48) st->seen = 1;
     *rest_rx = st->rest_rx; *rest_ry = st->rest_ry;

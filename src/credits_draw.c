@@ -1,6 +1,7 @@
 #include "credits_draw.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "credits_art.h"
+#include "dce_mem.h"
 
 static float clampf(float v, float lo, float hi) { return shz_clampf(v, lo, hi); }
 static float lerpf(float a, float b, float k) { return shz_lerpf(a, b, k); }

@@ -171,7 +171,7 @@ class FirefightPins(unittest.TestCase):
                        # aim_line.h (tests/test_aim_line.py): the ray of this frame's camera, traced from abreast of the body through what his shots strike
                        "aim_line_segment(o, aim_fwd, unit, start, end);", "gameplay_player_aim_point(&gameplay, start, end, &combat_world, p);",
                        "fftp_converge(cam, aim_fwd, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);",
-                       "const int tp_aim = ff_tp_aim(fire_dir, tp_hit);", "if(!ff_tp_aim(dir,NULL)) memcpy(dir,aim_fwd,sizeof(dir));",
+                       "const int tp_aim = ff_tp_aim(fire_dir, tp_hit);", "if(!ff_tp_aim(dir,NULL)) dce_memcpy(dir,aim_fwd,sizeof(dir));",
                        "ff_tp_action_start(FF_TP_ACT_MELEE);", "ff_tp_action_start(FF_TP_ACT_THROW);", "player_throw_step((co.held>>ACT_GRENADE)&1)==GTHROW_EV_RELEASE",
                        'anim_find(&m->graph->set, "stand rifle throw-grenade")', 'snprintf(act, sizeof(act), "%.4s melee", d->label);',
                        '"turn-left"', '"turn-right"', "fftp_pose_in_t pose_in = {", "int clip = fftp_pose(&pose_in, &one_shot), looping = !one_shot;",   # the pose is firefight_tp.h's (tests/test_firefight_tp_pose.py)
@@ -298,8 +298,8 @@ class FirefightPins(unittest.TestCase):
         branch = loop[loop.rindex("if (firefight_mode && pause_menu && pause_draw) {", 0, start):start]
         self.assertIn("if (ff_start_tap && walk_mode && code_progress != 10)", branch)   # START's tap (a hold may be the chat wheel: firefight_chat_input)
         self.assertLess(start, loop.index("int action=resident_pause();"))   # the campaign keeps resident_pause, behind the FIREFIGHT branch
-        self.assertIn("if(firefight_mode && (ff.report_on || !ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));", loop)   # the overlay or the chat's typing / wheel
-        self.assertLess(loop.index("memset(&co,0,sizeof(co));"), loop.index("controls_eval(") + 4000)
+        self.assertIn("if(firefight_mode && (ff.report_on || !ffo_player_input(&ff_overlay) || ff_chat_owns)) dce_memset(&co,0,sizeof(co));", loop)   # the overlay or the chat's typing / wheel
+        self.assertLess(loop.index("dce_memset(&co,0,sizeof(co));"), loop.index("controls_eval(") + 4000)
         frame = loop[loop.index("if(firefight_mode && ff_overlay.open) {"):loop.index("after_input:")]
         self.assertNotIn("continue;", frame[:frame.index("if(ff_overlay_was_open && !ff_overlay.open)") + 200])   # the frame goes on to the simulation
         self.assertIn("const int ff_pad=ffo_player_input(&ff_overlay) && !ff_chat_latch;", loop)   # the victory screen's A / B are not the menu's
@@ -311,7 +311,7 @@ class FirefightPins(unittest.TestCase):
                        "menu_save_failed(pause_menu, \"No save in FIREFIGHT. The new resolution applies from the main menu.\"", "static const ffa_t *ff_overlay_allies(void)", "static const ffc_t *ff_overlay_chat(void)", "static int ff_overlay_report(ffrep_t *out)"):
             self.assertIn(needle, body, needle)
         self.assertIn("firefight_overlay_draw();", level)
-        self.assertIn("memset(&ff_overlay, 0, sizeof(ff_overlay));", level)
+        self.assertIn("dce_memset(&ff_overlay, 0, sizeof(ff_overlay));", level)
 
     def test_bot_poses(self):
         """The Chief-body bots: the stance clips of the weapon they carry, the directional walk, the crouch of a revive, and a downed or dead bot lying where it fell (a hard kill clip held at its last frame)."""

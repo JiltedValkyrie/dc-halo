@@ -1,5 +1,6 @@
 #include "credits_clock.h"
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define VBLANK (1.0f / 60.0f)
 

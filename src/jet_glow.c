@@ -8,6 +8,7 @@
 #include <sh4zam/shz_sh4zam.h>   /* shz_fabsf (SH4ZAM sweep b1) */
 #include "sh4der_core.h"
 #include "finite_f32.h"
+#include "dce_mem.h"
 
 #define JET_GLOW_TIP 0.61f          /* the far ring's radius as a fraction of the nozzle's (parity: 0.57-0.65, jet 0.57, hover 0.65) */
 #define JET_GLOW_STREAK_LINES 6     /* the faint streak: this many lines round the plume (her tuner, off by default) */
@@ -153,7 +154,7 @@ int jet_glow_build(const jet_glow_tune_t *t, const float origin[3], const float 
             for (int c = 0; c < 3; c++)
                 rgb[c] = sh4der_lerp_(edge_c[c], core_c[c], mix) * k * t->tint[c];
             jet_glow_vtx_t *o = &out[r * JET_GLOW_SIDES + s];
-            memcpy(o->xyz, p, sizeof p);
+            dce_memcpy(o->xyz, p, sizeof p);
             o->argb = pack_argb(t->opacity * k * dim * facing, rgb);   /* the disc and the facing fade scale the alpha alone: linear in the sum */
         }
     }
@@ -162,7 +163,7 @@ int jet_glow_build(const jet_glow_tune_t *t, const float origin[3], const float 
 
 static shz_vec3_t vtx_at(const uint8_t *vb, uint32_t i) {
     float p[3];
-    memcpy(p, vb + i * 24u, sizeof p);
+    dce_memcpy(p, vb + i * 24u, sizeof p);
     return shz_vec3_init(p[0], p[1], p[2]);
 }
 
@@ -235,8 +236,8 @@ int jet_glow_part_nozzles(const uint8_t *vb, uint32_t count, const float (*marks
         const float l = shz_sqrtf(l2);
         const shz_vec3_t a = shz_vec3_scale(line, shz_invf(l));
         jet_nozzle_t *j = &out[k];
-        memcpy(j->origin, c[nz].e, sizeof j->origin);
-        memcpy(j->axis, a.e, sizeof j->axis);
+        dce_memcpy(j->origin, c[nz].e, sizeof j->origin);
+        dce_memcpy(j->axis, a.e, sizeof j->axis);
         j->length = l;
         j->radius = rr[nz];
         j->node = node[k];

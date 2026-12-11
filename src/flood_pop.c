@@ -1,4 +1,5 @@
 /* #153 the Flood's death pop: see flood_pop.h. Pure logic; the draw is level.c draw_flood_pop. */
+#include "dce_mem.h"
 #if !DCE_MULTIPLAYER   /* #153: the MP image carries no flood pops (level.c stubs flood_pop_at) */
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
@@ -33,7 +34,7 @@ uint32_t flp_hash(uint32_t seed, uint32_t idx) {   /* integer mix: the picks, ro
     return h;
 }
 
-void flp_reset(void) { memset(slots, 0, sizeof(slots)); }
+void flp_reset(void) { dce_memset(slots, 0, sizeof(slots)); }
 
 unsigned flp_live(void) {
     unsigned n = 0;
@@ -187,11 +188,11 @@ int flp_item(const fp_slot_t *s, float e, unsigned idx, fp_item_t *out) {
     const float t = s->age;
     const uint32_t h = flp_hash(s->seed, idx);
     float v[3];
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     out->sheet = FX_SHEET_SMOKE;
     if (idx == 0) {   /* the one cloud: a smoke cell (one cell of the sheet, never the whole sheet) */
         if (t >= flp_cloud_hold(kind) + cloud_fade(kind)) return 0;
-        memcpy(out->pos, s->o, sizeof(out->pos));
+        dce_memcpy(out->pos, s->o, sizeof(out->pos));
         out->pos[2] += FP_CLOUD_RISE * t;
         out->r = flp_cloud_radius(kind, s->body_r, t);
         out->alpha = flp_cloud_alpha(kind, t);
@@ -203,12 +204,12 @@ int flp_item(const fp_slot_t *s, float e, unsigned idx, fp_item_t *out) {
     if (kind == FP_KIND_CARRIER) {
         if (idx == 1) {   /* the flare: clamped to 0.9 wu, additive, 0.25 s */
             if (t >= FP_FLARE_LIFE) return 0;
-            memcpy(out->pos, s->o, sizeof(out->pos));
+            dce_memcpy(out->pos, s->o, sizeof(out->pos));
             out->r = FP_FLARE_R;
             out->alpha = 1.0f - t / FP_FLARE_LIFE;
             out->sheet = FX_SHEET_FLASH;
             out->add = 1;
-            memcpy(out->rgb, white, sizeof(out->rgb));
+            dce_memcpy(out->rgb, white, sizeof(out->rgb));
             return 1;
         }
         const unsigned bits = flp_bit_count(kind, tier);
@@ -220,7 +221,7 @@ int flp_item(const fp_slot_t *s, float e, unsigned idx, fp_item_t *out) {
             out->r = FP_CARRIER_BIT_R;
             out->alpha = FP_CARRIER_BIT_ALPHA * (1.0f - t / FP_CARRIER_BIT_LIFE);
             out->sheet = FX_SHEET_VENT;
-            memcpy(out->rgb, blood, sizeof(out->rgb));
+            dce_memcpy(out->rgb, blood, sizeof(out->rgb));
             roll(h, t, &out->rot);
             return 1;
         }
@@ -231,7 +232,7 @@ int flp_item(const fp_slot_t *s, float e, unsigned idx, fp_item_t *out) {
         motion(s, e, v, out->pos);
         out->r = (j < skin / 2) ? FP_SKIN_R_BIG : FP_SKIN_R_SMALL;
         out->alpha = FP_CARRIER_BIT_ALPHA * (1.0f - t / FP_SKIN_LIFE);
-        memcpy(out->rgb, olive_brown, sizeof(out->rgb));
+        dce_memcpy(out->rgb, olive_brown, sizeof(out->rgb));
         roll(h, t, &out->rot);
         return 1;
     }
@@ -243,7 +244,7 @@ int flp_item(const fp_slot_t *s, float e, unsigned idx, fp_item_t *out) {
             out->r = FP_GUN_BIT_R;
             out->alpha = 1.0f - t / FP_GUN_PIECE_LIFE;
             out->sheet = FX_SHEET_VENT;
-            memcpy(out->rgb, blood, sizeof(out->rgb));
+            dce_memcpy(out->rgb, blood, sizeof(out->rgb));
             roll(h, t, &out->rot);
             return 1;
         }
@@ -253,7 +254,7 @@ int flp_item(const fp_slot_t *s, float e, unsigned idx, fp_item_t *out) {
             motion(s, e, v, out->pos);
             out->r = FP_GUN_BIG_R;
             out->alpha = 1.0f - t / FP_GUN_PIECE_LIFE;
-            memcpy(out->rgb, dark_olive, sizeof(out->rgb));
+            dce_memcpy(out->rgb, dark_olive, sizeof(out->rgb));
             roll(h, t, &out->rot);
             return 1;
         }
@@ -266,7 +267,7 @@ int flp_item(const fp_slot_t *s, float e, unsigned idx, fp_item_t *out) {
     out->r = FP_BIT_R;
     out->alpha = 1.0f - t / FP_BIT_LIFE;
     out->sheet = FX_SHEET_VENT;
-    memcpy(out->rgb, blood, sizeof(out->rgb));
+    dce_memcpy(out->rgb, blood, sizeof(out->rgb));
     roll(h, t, &out->rot);
     return 1;
 }

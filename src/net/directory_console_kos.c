@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "mbedtls/platform_util.h"
+#include "../dce_mem.h"
 #define MIN_HEAP (256u*1024u)
 mutex_t *directory_platform_lock(void);
 directory_seed_session_t *directory_platform_session(void);
@@ -92,7 +93,7 @@ static int file_read(void *context,const char *name,uint8_t *body,size_t size) {
     const int status=vmufs_read(context,name,&data,&length);
     if(status==-2)result=0;
     else if(status>=0) {
-        if(length>=128&&!vmu_pkg_parse(data,(size_t)length,&package)&&package.data_len==(int)size){memcpy(body,package.data,size);result=1;}
+        if(length>=128&&!vmu_pkg_parse(data,(size_t)length,&package)&&package.data_len==(int)size){dce_memcpy(body,package.data,size);result=1;}
         else result=-2;
     }
     if(data){if(length>0)mbedtls_platform_zeroize(data,(size_t)length);free(data);}
@@ -104,7 +105,7 @@ static int file_write(void *context,const char *name,const uint8_t *body,size_t 
 #ifdef DCON_TEST_PULL_VMU
     if(++pulled==2)return 0;
 #endif
-    memset(&package,0,sizeof package);
+    dce_memset(&package,0,sizeof package);
     strcpy(package.desc_short,key?"Halo host key":"Halo network RNG");
     strcpy(package.desc_long,key?"Private directory host identity":"Private device network seed");strcpy(package.app_id,"HaloDCE");
     package.data=(uint8_t *)body;package.data_len=(int)size;
@@ -132,7 +133,7 @@ static void arm(void *context,const uint8_t material[64],uint32_t utc,uint32_t e
     mutex_unlock(directory_platform_lock());
 }
 void directory_console_kos_vmu_ops(directory_console_ops_t *o,void *device) {
-    memset(o,0,sizeof *o);o->context=device;o->read=file_read;o->write=file_write;o->free_blocks=file_space;o->set_clock=set_clock;o->arm=arm;
+    dce_memset(o,0,sizeof *o);o->context=device;o->read=file_read;o->write=file_write;o->free_blocks=file_space;o->set_clock=set_clock;o->arm=arm;
 }
 #ifndef DIRECTORY_CONSOLE_VMU_ONLY
 #include "directory_runtime.h"
@@ -143,7 +144,7 @@ static uint32_t ms(void *context){(void)context;return (uint32_t)timer_ms_gettim
 static int bootstrap_seed(void *context,uint8_t out[64],uint32_t *utc) {
     console_t *j=context;
     if(!j->random_ready)return DB_ERR_ENTROPY;
-    memcpy(out,j->random,64);mbedtls_platform_zeroize(j->random,64);j->random_ready=0;*utc=1;return DB_ERR_NONE;
+    dce_memcpy(out,j->random,64);mbedtls_platform_zeroize(j->random,64);j->random_ready=0;*utc=1;return DB_ERR_NONE;
 }
 static int live_seed(void *context,uint8_t out[64],uint32_t *utc){(void)context;return directory_platform_seed(out,utc);}
 /* ops.context is the card for VMU calls; network seams use c, alive until join. */
@@ -157,7 +158,7 @@ static int signed_time(void *context,const uint8_t random[64],uint32_t *utc,uint
     snprintf(path,sizeof path,"/v1/dce/servers?limit=1&nonce=%s",nonce);
     directory_http_request_t http={"GET",path,NULL,NULL,0,200,1,0};
     directory_http_reply_t reply;
-    memcpy(j->random,keys,64);j->random_ready=1;
+    dce_memcpy(j->random,keys,64);j->random_ready=1;
     dcon_log("time-start");
     mbedtls_sha256_init(&j->jit);mbedtls_sha256_starts(&j->jit,0);directory_fetch_tap=console_tap;
     int error=directory_https(&j->request,&j->endpoint,&ops,&http,&reply);
@@ -169,7 +170,7 @@ static int signed_time(void *context,const uint8_t random[64],uint32_t *utc,uint
     uint32_t stamp=0;
     for(const char *p=reply.signature_time;*p;p++)stamp=stamp*10u+(uint32_t)(*p-'0');
     directory_headers_t headers={{reply.signature,strlen(reply.signature)},{reply.key,strlen(reply.key)}};
-    directory_trust_t trust={0};memcpy(trust.key,j->endpoint.master_key,32);
+    directory_trust_t trust={0};dce_memcpy(trust.key,j->endpoint.master_key,32);
     trust.now=stamp;trust.time_trusted=1;trust.network_version=NET_DIRECTORY_VERSION;trust.nonce=nonce;
     directory_crypto_t crypto;directory_crypto_native(&crypto);
     if(!stamp||!directory_dce_read(&j->dce,j->request.response,j->request.length,&headers,&trust,&crypto,reply.signature_time))return DB_ERR_VERIFY;
@@ -191,7 +192,7 @@ static int post(void *context,const char *route,const char *body,size_t size,cha
     const int error=directory_https(&j->request,&j->endpoint,&ops,&http,&reply);
     if(error)return error;
     if(j->request.length>capacity)return DB_ERR_VERIFY;
-    memcpy(out,j->request.response,j->request.length);*length=j->request.length;return 0;
+    dce_memcpy(out,j->request.response,j->request.length);*length=j->request.length;return 0;
 }
 /* The listing worker's enrollment, on its own request and thread: only after a PUT was refused as not approved. */
 static directory_request_t *listing_request;
@@ -206,7 +207,7 @@ static int listing_post(void *context,const char *route,const char *body,size_t 
     const int error=directory_https(listing_request,listing_endpoint,listing_ops,&http,&reply);
     if(error)return error;
     if(listing_request->length>capacity)return DB_ERR_VERIFY;
-    memcpy(out,listing_request->response,listing_request->length);*length=listing_request->length;return 0;
+    dce_memcpy(out,listing_request->response,listing_request->length);*length=listing_request->length;return 0;
 }
 int directory_console_enroll_listing(directory_request_t *request,const directory_endpoint_t *endpoint,const directory_fetch_ops_t *ops) {
     directory_console_ops_t o;

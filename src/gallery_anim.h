@@ -32,6 +32,7 @@
 #include <string.h>
 #include "anim.h"
 #include "atan2_refined.h"
+#include "dce_mem.h"
 
 #define GALLERY_SPEEDS 3
 static const float gallery_speed_values[GALLERY_SPEEDS] = { 1.0f, 0.5f, 0.25f };
@@ -49,7 +50,7 @@ typedef struct {
 static inline const char *gallery_clip_name(const anim_set_t *set, int clip) { return (const char *)(set->table + (size_t)clip * 48); }
 static inline int gallery_clip_is_base(const anim_set_t *set, int clip) {
     uint16_t type;
-    memcpy(&type, set->table + (size_t)clip * 48 + 38, 2);
+    dce_memcpy(&type, set->table + (size_t)clip * 48 + 38, 2);
     return type == 0;
 }
 
@@ -115,7 +116,7 @@ static inline int gallery_clip_find(const anim_set_t *set, const uint16_t *list,
 }
 
 static inline void gallery_anim_reset(gallery_anim_t *a, int clips, int start_pos) {
-    memset(a, 0, sizeof(*a));
+    dce_memset(a, 0, sizeof(*a));
     a->count = 1 + (clips > 0 ? clips : 0);
     a->pos = start_pos > 0 && start_pos < a->count ? start_pos : 0;
 }

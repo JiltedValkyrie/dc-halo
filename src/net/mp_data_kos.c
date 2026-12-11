@@ -9,6 +9,7 @@
 #include "../net_version.h"
 #include "../version.h"
 #include <string.h>
+#include "../dce_mem.h"
 #if DCE_OPENCE
 #include <stdio.h>
 #include <kos/thread.h>
@@ -79,7 +80,7 @@ typedef struct {
 #endif
 } data_progress_t;
 static void data_progress_begin(data_progress_t *p, const char *phase) {
-    memset(p,0,sizeof *p);
+    dce_memset(p,0,sizeof *p);
 #if SERIAL_VERBOSE
     p->started=(uint32_t)timer_ms_gettime64(); p->last=5000u; p->phase=phase;
     printf("MPDATA start phase=%s map=%s\n",phase,data_job.map[0]?data_job.map:"boot");
@@ -138,8 +139,8 @@ int mp_data_begin_native(int map, opence_verified_content_t *output) {
     if (!output || data_native_busy() || map<0 || map>=MP_DATA_NET_MAPS) return -1;
     const map_mp_t *m=map_mp(MAP_MP_FIRST+(unsigned)map);
     if (!m || !opence_content_folder_map(m->folder) || opence_content_folder_map(m->folder)->mp_index!=map) return -1;
-    memset(&data_job,0,sizeof data_job);
-    memset(output,0,sizeof *output);
+    dce_memset(&data_job,0,sizeof data_job);
+    dce_memset(output,0,sizeof *output);
     strcpy(data_job.map,m->folder);
     data_job.done=2; data_job.native.output=output;
     const kthread_attr_t attr={.create_detached=false,.stack_size=16*1024,

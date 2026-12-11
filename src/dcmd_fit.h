@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define DCMD_FIT_HEADER 72u
 
@@ -20,7 +21,7 @@ static inline int dcmd_tables_fit(const uint8_t *d, uint32_t size) {
     if (size < DCMD_FIT_HEADER || memcmp(d, "DCMD", 4)) return 0;
     uint16_t h[8];
     uint32_t vcount, icount, off[9];
-    memcpy(h, d + 4, 16); memcpy(&vcount, d + 20, 4); memcpy(&icount, d + 24, 4); memcpy(off, d + 36, 36);
+    dce_memcpy(h, d + 4, 16); dce_memcpy(&vcount, d + 20, 4); dce_memcpy(&icount, d + 24, 4); dce_memcpy(off, d + 36, 36);
     for (int i = 1; i < 9; i++) if (i != 3 && (off[i] & 3u)) return 0;   /* the loaders read the vertex floats and the u16 indices through typed pointers: a table off a 4 byte boundary (a garbage blob; all 1488 built blobs are aligned) is an address error on the SH-4 */
     return dcmd_table_fits(off[1], h[2], 40, size) && dcmd_table_fits(off[2], h[3], 48, size) && dcmd_table_fits(off[4], h[4], 16, size) &&
            dcmd_table_fits(off[5], h[5], 8, size) && dcmd_table_fits(off[6], h[6], 40, size) && dcmd_table_fits(off[7], vcount, 24, size) &&

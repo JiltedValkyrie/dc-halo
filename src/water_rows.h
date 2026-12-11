@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define WATER_ROWS_FLAG 0x20000000u   /* func bit 29 (bit 30 is lmlayer.h LMLAYER_FLAG): an older bake has no rows, the option then changes nothing */
 #define WATER_ROWS_STEPS 4            /* menu.h VIDEO_WATER_RIPPLE_STEPS */
@@ -22,7 +23,7 @@ typedef struct { water_row_t row[2]; float weight0; } water_rows_t;
 /* layer: a bsp_detail_layer, 5 words (tag, su, sv, far_sq, func). 1 when it holds rows. */
 static inline int water_rows_read(const void *layer, water_rows_t *out) {
     uint32_t w[5];
-    memcpy(w, layer, sizeof(w));
+    dce_memcpy(w, layer, sizeof(w));
     if (w[0] != 0xFFFFFFFFu || !(w[4] & WATER_ROWS_FLAG))
         return 0;
     for (int r = 0; r < 2; r++) {

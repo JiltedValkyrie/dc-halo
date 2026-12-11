@@ -9,6 +9,7 @@
 #include <kos.h>
 #include <string.h>
 #include "crt_filter.h"
+#include "dce_mem.h"
 
 static int crt_mode;
 static pvr_ptr_t line_mem, t1_mem, corner_mem, band_mem, bleed_mem;

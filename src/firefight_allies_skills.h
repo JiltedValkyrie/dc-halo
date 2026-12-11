@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "outpost_caps.h"
+#include "dce_mem.h"
 
 enum { FFS_NONE, FFS_DRIVER, FFS_GUNNER, FFS_SNIPER, FFS_MEDIC, FFS_SHOTGUN, FFS_RUNNER, FFS_ANCHOR, FFS_SCOUT, FFS_DEMO, FFS_ENGINEER, FFS_RIFLEMAN, FFS_MARKSMAN, FFS_SKILLS };
 enum { FFS_SPARTAN, FFS_MARINE };
@@ -77,7 +78,7 @@ typedef struct { uint8_t skill, kind, weapon, drive_pref, companion, affinity, m
 /* A row from the roster's numbers (src/outpost_roster_data.h: skill OPR_SKILL_* = this file's FFS_* - 1, the weapon in WPN_ order, drive_pref FFB_PREF_*, drive_skill 0..3). */
 static inline ffs_row_t ffs_row_from_roster(unsigned opr_skill, int marine, unsigned weapon, unsigned drive_pref, unsigned drive_skill, int companion) {
     ffs_row_t r;
-    memset(&r, 0, sizeof(r));
+    dce_memset(&r, 0, sizeof(r));
     r.skill = (uint8_t)(opr_skill + 1u < FFS_SKILLS ? opr_skill + 1u : FFS_NONE);
     r.kind = (uint8_t)(marine ? FFS_MARINE : FFS_SPARTAN);
     r.weapon = (uint8_t)(weapon < FFS_WEAPONS ? weapon : FFS_NO_WEAPON);
@@ -89,7 +90,7 @@ static inline ffs_row_t ffs_row_from_roster(unsigned opr_skill, int marine, unsi
 static inline float ffs_or(float v, float dflt) { return v > 0.0f ? v : dflt; }
 
 static inline void ffs_resolve(int outpost, const ffs_row_t *r, ffs_bot_t *out) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     if (!outpost || !r || r->skill >= FFS_SKILLS) return;
     const ffs_skill_t *s = &ffs_skills[r->skill];
     out->skill = r->skill; out->kind = r->kind; out->drive_pref = r->drive_pref;

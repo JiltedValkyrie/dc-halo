@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
@@ -18,7 +19,7 @@ int osa_parse(const uint8_t *head, size_t head_bytes, size_t file_size, osa_pack
     if (count < 1 || count > OSA_MAX) return -1;
     if (start != (16 + count * CREDITS_ART_ROW_BYTES + 31) / 32 * 32 || head_bytes < 16 + count * CREDITS_ART_ROW_BYTES || start > file_size) return -1;
     static osa_pack_t parsed;   /* 2 KB: off the stack (the caller's copy is the result) */
-    memset(&parsed, 0, sizeof(parsed));
+    dce_memset(&parsed, 0, sizeof(parsed));
     parsed.count = count;
     for (uint32_t i = 0; i < count; i++) {
         const uint8_t *r = head + 16 + i * CREDITS_ART_ROW_BYTES;
@@ -27,7 +28,7 @@ int osa_parse(const uint8_t *head, size_t head_bytes, size_t file_size, osa_pack
         row->width = rd16(r + 8); row->height = rd16(r + 10);
         row->format = r[12]; row->flags = r[13];
         for (int k = 0; k < 4; k++) { row->start[k] = rd16(r + 14 + 2 * k); row->end[k] = rd16(r + 22 + 2 * k); }
-        memcpy(row->name, r + 30, 10);
+        dce_memcpy(row->name, r + 30, 10);
         row->name[10] = 0;
         const uint32_t bytes = credits_art_bytes(row->format, row->width, row->height);
         if (!bytes || row->length != bytes) return -1;

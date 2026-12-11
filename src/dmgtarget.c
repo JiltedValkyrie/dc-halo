@@ -5,6 +5,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "dmgtarget.h"
 #include "finite_f32.h"
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen reads the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { uint32_t name; float pos[3], radius, max_body, vitality; uint8_t damageable; } target_t;
@@ -19,14 +20,14 @@ int dmgt_load(const char *path) {
     uint8_t head[12];
     if (fread(head, 1, 12, f) != 12 || memcmp(head, "DCDT", 4)) { fclose(f); return -1; }
     uint32_t version, count;
-    memcpy(&version, head + 4, 4); memcpy(&count, head + 8, 4);
+    dce_memcpy(&version, head + 4, 4); dce_memcpy(&count, head + 8, 4);
     if (version != 1 || count > DMGT_MAX) { fclose(f); return -1; }
     for (uint32_t i = 0; i < count; i++) {
         uint8_t row[32];
         if (fread(row, 1, 32, f) != 32) { fclose(f); target_count = 0; return -1; }
         target_t *t = &targets[i];
         uint32_t flags;
-        memcpy(&t->name, row, 4); memcpy(t->pos, row + 4, 12); memcpy(&t->radius, row + 16, 4); memcpy(&t->max_body, row + 20, 4); memcpy(&flags, row + 24, 4);
+        dce_memcpy(&t->name, row, 4); dce_memcpy(t->pos, row + 4, 12); dce_memcpy(&t->radius, row + 16, 4); dce_memcpy(&t->max_body, row + 20, 4); dce_memcpy(&flags, row + 24, 4);
         /* finite_f32 first: under -ffinite-math-only `!(x >= 0)` compiles to `0 > x`, which a NaN passes (sh-elf-gcc 15.2, tests/test_finite_f32.py) */
         if (!finite_f32(t->radius) || !(t->radius > 0.0f) || !finite_f32(t->max_body) || t->max_body < 0.0f || !finite_f32(t->pos[0]) || !finite_f32(t->pos[1]) || !finite_f32(t->pos[2])) { fclose(f); target_count = 0; return -1; }
         t->vitality = 1.0f; t->damageable = (flags & 1u) ? 0 : 1;

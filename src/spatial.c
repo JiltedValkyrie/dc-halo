@@ -1,5 +1,6 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "spatial.h"
+#include "dce_mem.h"
 
 #define PAN_SCALE 0.75f   /* port/linux/src/dsound_sdl.c spatialize: pan *= 0.75 */
 

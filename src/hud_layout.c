@@ -3,6 +3,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "hud_layout.h"
+#include "dce_mem.h"
 
 #define SZ_ASSERT(type, size) typedef char type##_size_assert[sizeof(type) == (size) ? 1 : -1]
 SZ_ASSERT(hud_absolute_t, 0x24);
@@ -78,14 +79,14 @@ void hud_bitmap_bounds(int corner, float w, float h, float b[4]) {   /* hud_draw
 
 /* ---- hud_sprites.pak ---- */
 int hud_sprites_parse(const uint8_t *data, uint32_t size, hud_sprites_t *out) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     if (!data || size < 20 || memcmp(data, "DCHS", 4) || ((uintptr_t)data & 3)) return -1;
     uint32_t h[3];
-    memcpy(h, data + 4, sizeof(h));
+    dce_memcpy(h, data + 4, sizeof(h));
     uint64_t o = 16 + (uint64_t)h[0] * sizeof(hud_spr_sheet_t) + (uint64_t)h[1] * sizeof(hud_spr_seq_t) + (uint64_t)h[2] * sizeof(hud_spr_sprite_t);
     if (o + 4 > size) return -1;
     uint32_t meters;
-    memcpy(&meters, data + o, 4);
+    dce_memcpy(&meters, data + o, 4);
     uint64_t pips_at = o + 4 + (uint64_t)meters * sizeof(hud_spr_meter_t);
     if (pips_at > size || (size - pips_at) % sizeof(hud_pip_t)) return -1;
     out->sheets = (const hud_spr_sheet_t *)(data + 16); out->sheet_count = h[0];
@@ -184,11 +185,11 @@ uint32_t hud_flash_color(const hud_color_t *c, int32_t reference, int32_t now) {
     int reverse = (c->flash_flags & 1) != 0;   /* _hud_flash_reverse_colors_bit */
     unpack(c->color, base);
     unpack(c->flash_color, flash);
-    memcpy(out, base, sizeof(out));
+    dce_memcpy(out, base, sizeof(out));
     if (phase < (float)c->number_of_flashes * (c->flash_delay + c->flash_length)) {
         phase = fmodf_pos(phase, c->flash_delay + c->flash_length);
         if (!reference) {
-            memcpy(out, reverse ? base : flash, sizeof(out));
+            dce_memcpy(out, reverse ? base : flash, sizeof(out));
         } else if (phase < c->flash_length) {
             float f = 1.0f - (shz_cosf(phase / c->flash_length * 6.283f) + 1.0f) * 0.5f;
             f = shz_saturatef(f);
@@ -203,7 +204,7 @@ uint32_t hud_flash_color(const hud_color_t *c, int32_t reference, int32_t now) {
             const float *a = reverse ? flash : base, *b = reverse ? base : flash;
             for (int i = 0; i < 4; i++) out[i] = shz_lerpf(a[i], b[i], f);
         } else {
-            memcpy(out, reverse ? flash : base, sizeof(out));
+            dce_memcpy(out, reverse ? flash : base, sizeof(out));
         }
     }
     return pack(out);
@@ -220,7 +221,7 @@ uint32_t hud_color_alpha(uint32_t argb) {
 }
 
 void hud_state_init(hud_state_t *s) {
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     for (int i = 0; i < HUD_CROSSHAIR_STATES; i++) s->crosshair[i] = -1;
     s->crosshair[XH_AIM] = 0;
     s->crosshair[XH_ZOOM] = 0;
@@ -257,7 +258,7 @@ void hud_quad(const hud_draw_t *d, float w, float h, float x[4], float y[4]) {
 static void emit(const hud_sink_t *sink, uint32_t bitmap, int sequence, int frame, int corner, const hud_placement_t *pl, float scale,
                  uint32_t argb) {
     hud_draw_t d;
-    memset(&d, 0, sizeof(d));
+    dce_memset(&d, 0, sizeof(d));
     d.bitmap = bitmap; d.sequence = sequence; d.frame = frame; d.corner = corner; d.placement = pl; d.scale = scale; d.argb = argb;
     sink->draw(sink->user, &d);
 }
@@ -273,7 +274,7 @@ static void draw_meter(const hud_sink_t *sink, int corner, const hud_meter_t *m,
     (void)now;
     if (m->bitmap.index == HUD_NONE) return;
     hud_draw_t d;
-    memset(&d, 0, sizeof(d));
+    dce_memset(&d, 0, sizeof(d));
     int a0 = m->alpha_multiplier * min_value + m->alpha_bias, a1 = m->alpha_multiplier * max_value + m->alpha_bias;
     a0 = a0 < 0 ? 0 : a0 > 255 ? 255 : a0;
     a1 = a1 < 0 ? 0 : a1 > 255 ? 255 : a1;
@@ -317,7 +318,7 @@ static void draw_meter(const hud_sink_t *sink, int corner, const hud_meter_t *m,
 
 static void draw_digit(const hud_sink_t *sink, const hud_digits_t *digits, int frame, int corner, int x, int y, float scale, uint32_t color) {
     hud_draw_t d;
-    memset(&d, 0, sizeof(d));
+    dce_memset(&d, 0, sizeof(d));
     d.bitmap = digits->bitmap.index; d.sequence = 0; d.frame = frame; d.corner = corner; d.has_point = 1; d.px = x; d.py = y;
     d.scale = scale; d.argb = color;
     sink->draw(sink->user, &d);
@@ -386,10 +387,10 @@ void hud_timer_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag
     const uint8_t *db = digits_tag == HUD_NONE ? NULL : sink->tag(sink->user, digits_tag, &size);
     if (!gb || !db) return;
     hud_number_t n;
-    memset(&n, 0, sizeof(n));
+    dce_memset(&n, 0, sizeof(n));
     n.digits = 2; n.fractional_digits = 4; n.flags = NUM_SHOW_ALL_LEADING_ZEROS;   /* :846-848 */
     n.placement.x = (int16_t)x; n.placement.y = (int16_t)y; n.placement.sx = n.placement.sy = 1.0f;
-    memcpy(&n.colors, ((const hud_globals_t *)gb)->timer + (time_up ? sizeof(hud_color_t) : 0), sizeof(n.colors));   /* hud_timer_definition: color, time_up_color */
+    dce_memcpy(&n.colors, ((const hud_globals_t *)gb)->timer + (time_up ? sizeof(hud_color_t) : 0), sizeof(n.colors));   /* hud_timer_definition: color, time_up_color */
     int advance = (int)((float)((const hud_digits_t *)db)->screen_width * 2.0f);   /* :856 */
     switch (corner) {   /* :861-878 */
     case HUD_ANCHOR_TOP_RIGHT: case HUD_ANCHOR_BOTTOM_RIGHT: n.placement.x = (int16_t)(n.placement.x + 5 * advance); advance = -advance; break;
@@ -544,7 +545,7 @@ void hud_crosshairs_draw(hud_state_t *s, const hud_sink_t *sink, uint32_t wphi, 
                 }
                 if (frame < 0 || (sprite && frame >= frames)) continue;
                 hud_draw_t dr;
-                memset(&dr, 0, sizeof(dr));
+                dce_memset(&dr, 0, sizeof(dr));
                 dr.bitmap = el->crosshairs.bitmap.index;
                 dr.sequence = sprite ? it->sequence : -1;
                 dr.frame = sprite ? frame : it->sequence;
@@ -574,7 +575,7 @@ static int overlay_flags(int flashing, int reload, int empty) {
 
 static void weapon_flags(const hud_wphi_t *def, const hud_weapon_state_t *ws, weapon_flags_t *f) {   /* render_weapon_hud :1406 */
     const hud_flash_cutoffs_t *cut = &def->flash;
-    memset(f, 0, sizeof(*f));
+    dce_memset(f, 0, sizeof(*f));
     int *st = f->state_flags, *ov = f->overlay_flags;
     for (int k = 0; k < 2; k++) {   /* states 0, 1: the primary magazine; 4, 5: the secondary */
         const hud_magazine_t *m = &ws->mag[k];
@@ -840,7 +841,7 @@ void hud_damage_render(hud_state_t *s, const hud_sink_t *sink, uint32_t hudg, in
         else if (d == HUD_DAMAGE_BOTTOM) y = HUD_HEIGHT - g->dmg_bottom - inset_y;
         else x = HUD_WIDTH - g->dmg_right - inset_x;
         hud_draw_t dr;
-        memset(&dr, 0, sizeof(dr));
+        dce_memset(&dr, 0, sizeof(dr));
         dr.bitmap = g->dmg_bitmap.index; dr.sequence = g->dmg_sequence; dr.frame = 0;
         dr.corner = HUD_ANCHOR_CENTER; dr.has_point = 1; dr.px = x; dr.py = y; dr.scale = 1.0f; dr.theta = theta[d];
         dr.argb = g->dmg_color;
@@ -914,7 +915,7 @@ void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, 
         uint32_t argb = (alpha << 24) | rgb;
         int px = (int)at.x, py = (int)at.y;
         hud_draw_t dr;
-        memset(&dr, 0, sizeof(dr));
+        dce_memset(&dr, 0, sizeof(dr));
         dr.bitmap = w->arrow_bitmap.index; dr.sequence = arrow->sequence[at.type]; dr.frame = 0;
         dr.corner = HUD_ANCHOR_CENTER; dr.has_point = 1; dr.px = px; dr.py = py; dr.scale = at.scale; dr.theta = at.theta;
         dr.argb = argb;
@@ -924,7 +925,7 @@ void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, 
         float sw = 32.0f, sh = 32.0f;
         if (sink->sprite_size) sink->sprite_size(sink->user, dr.bitmap, dr.sequence, 0, &sw, &sh);
         hud_number_t n;
-        memset(&n, 0, sizeof(n));
+        dce_memset(&n, 0, sizeof(n));
         n.colors.color = n.colors.flash_color = argb;
         n.digits = 3; n.fractional_digits = 1; n.flags = NUM_SHOW_ALL_LEADING_ZEROS | NUM_SHOW_TRAILING_M;
         n.placement.x = (int16_t)(int)(sw * 0.5f * at.scale * 0.33000001f + (float)px) - (int16_t)inset_x;   /* hud_calculate_point adds the inset */
@@ -939,15 +940,15 @@ void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, 
 int hud_message_find(const uint8_t *b, uint32_t size, const char *name, hud_run_t *runs, int max_runs) {
     if (!b || size < 0x80) return 0;
     uint32_t text_size, text_off, element_count, element_off, message_count, message_off;
-    memcpy(&text_size, b, 4); memcpy(&text_off, b + 12, 4);
-    memcpy(&element_count, b + 0x14, 4); memcpy(&element_off, b + 0x18, 4);
-    memcpy(&message_count, b + 0x20, 4); memcpy(&message_off, b + 0x24, 4);
+    dce_memcpy(&text_size, b, 4); dce_memcpy(&text_off, b + 12, 4);
+    dce_memcpy(&element_count, b + 0x14, 4); dce_memcpy(&element_off, b + 0x18, 4);
+    dce_memcpy(&message_count, b + 0x20, 4); dce_memcpy(&message_off, b + 0x24, 4);
     if ((uint64_t)text_off + text_size > size || (uint64_t)element_off + element_count * 2 > size || (uint64_t)message_off + message_count * 0x40 > size) return 0;
     for (uint32_t m = 0; m < message_count; m++) {
         const uint8_t *msg = b + message_off + m * 0x40;
         if (strncmp((const char *)msg, name, 32)) continue;
         uint16_t text_start, element_start;
-        memcpy(&text_start, msg + 0x20, 2); memcpy(&element_start, msg + 0x22, 2);
+        dce_memcpy(&text_start, msg + 0x20, 2); dce_memcpy(&element_start, msg + 0x22, 2);
         int count = msg[0x24], out = 0;
         uint32_t position = text_start;
         for (int k = 0; k < count && out < max_runs && element_start + (uint32_t)k < element_count; k++) {
@@ -971,9 +972,9 @@ int hud_message_find(const uint8_t *b, uint32_t size, const char *name, hud_run_
 int hud_message_name(const uint8_t *b, uint32_t size, int index, char name[33]) {
     if (!b || size < 0x80 || index < 0) return 0;
     uint32_t message_count, message_off;
-    memcpy(&message_count, b + 0x20, 4); memcpy(&message_off, b + 0x24, 4);
+    dce_memcpy(&message_count, b + 0x20, 4); dce_memcpy(&message_off, b + 0x24, 4);
     if ((uint32_t)index >= message_count || (uint64_t)message_off + (uint64_t)message_count * 0x40 > size) return 0;
-    memcpy(name, b + message_off + (uint32_t)index * 0x40, 32);
+    dce_memcpy(name, b + message_off + (uint32_t)index * 0x40, 32);
     name[32] = 0;
     return 1;
 }
@@ -995,11 +996,11 @@ int hud_ascii_unit(unsigned u, char out[3]) {
 int hud_string_get(const uint8_t *b, uint32_t size, int index, const uint16_t **text, int *length) {
     if (!b || size < 12) return 0;
     int32_t count; uint32_t offset;
-    memcpy(&count, b, 4); memcpy(&offset, b + 4, 4);
+    dce_memcpy(&count, b, 4); dce_memcpy(&offset, b + 4, 4);
     if (index < 0 || index >= count || (uint64_t)offset + (uint64_t)(index + 1) * 20 > size) return 0;
     uint32_t bytes, address;
-    memcpy(&bytes, b + offset + (uint32_t)index * 20, 4);
-    memcpy(&address, b + offset + (uint32_t)index * 20 + 12, 4);
+    dce_memcpy(&bytes, b + offset + (uint32_t)index * 20, 4);
+    dce_memcpy(&address, b + offset + (uint32_t)index * 20 + 12, 4);
     if ((uint64_t)address + bytes > size || bytes < 2) return 0;
     *text = (const uint16_t *)(b + address);
     int n = (int)(bytes / 2);

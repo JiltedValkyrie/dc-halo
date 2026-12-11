@@ -28,6 +28,7 @@ HOLES = r'''
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "dce_mem.h"
 #define KEEP_HOLE_TAG UINT32_MAX
 typedef struct { uint32_t tag; int data; } model_t;
 static model_t models[8];
@@ -72,7 +73,7 @@ class KeepAcrossBsp(unittest.TestCase):
             c = Path(tmp) / "t.c"
             c.write_text(src)
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True)
+            subprocess.run([CC, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(c), "-o", str(exe)], check=True)
             r = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual("ok", r.stdout.strip(), r.stdout)
 
@@ -135,7 +136,7 @@ class KeepAcrossBsp(unittest.TestCase):
         self.assertIn("model_epoch++;", sw)
         self.assertIn("jet_cache_reset();", sw)   # F57: a kept switch refills model slots, so the jet nozzles go: cache, slot count and the generation every jet_slot is checked against
         reset = body("jet_cache_reset")
-        for src in ("memset(jet_cache, 0, sizeof(jet_cache));", "jet_slots_used = 0;", "if (++jet_gen == 0) jet_gen = 1;"):
+        for src in ("dce_memset(jet_cache, 0, sizeof(jet_cache));", "jet_slots_used = 0;", "if (++jet_gen == 0) jet_gen = 1;"):
             self.assertIn(src, reset)
         self.assertIn("ta_model = NULL;", sw)
         # VRAM forget: matcap / shield / sun / shadow textures are only forgotten where the PVR restarts (the kept switch never does), so they are never made twice

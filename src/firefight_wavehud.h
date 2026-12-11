@@ -16,6 +16,7 @@
 #include "firefight_hits.h"
 #include "firefight_tags.h"
 #include "menu_widgets.h"
+#include "dce_mem.h"
 
 #define FWH_LAST_MAX 3          /* markers for this many enemies or fewer */
 #define FWH_PLATE_X 170         /* the plate: 300 wide, centred, its top inside the TV's safe area */
@@ -64,7 +65,7 @@ static inline int fwh_marks_any(const fft_view_t *v, const fwh_enemy_t *e, int c
     for (int i = 0; i < count && n < FWH_LAST_MAX; i++) {
         const float head[3] = { e[i].feet[0], e[i].feet[1], e[i].feet[2] + e[i].height + 0.25f };
         fwh_mark_t *m = &out[n];
-        memset(m, 0, sizeof(*m));
+        dce_memset(m, 0, sizeof(*m));
         fft_point_t p;
         const int in_front = fft_project(v, head, &p);
         if (in_front && p.x >= FFT_MARGIN && p.x <= 640 - FFT_MARGIN && p.y >= FFT_MARGIN + 18 && p.y <= 480 - FFT_MARGIN) {

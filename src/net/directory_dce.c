@@ -3,6 +3,7 @@
 #include "directory_json.h"
 #include "net_proto.h"
 #include <string.h>
+#include "../dce_mem.h"
 typedef directory_json_span_t span;
 typedef directory_json_iter_t iter;
 #define begin directory_json_begin
@@ -71,7 +72,7 @@ static int entry(directory_dce_entry_t *out,span s,uint32_t now) {
         "build","map","map_crc","mode","score","players","capacity","name","sequence",
         "time","instance","game_port","endpoint","updated","expires","reachable","flags"};
     iter it;span f;char key[32];uint32_t seen=0,game_port=0;int more;
-    memset(out,0,sizeof *out);
+    dce_memset(out,0,sizeof *out);
     if(!begin(&it,s,'{'))return 0;
     while((more=next(&it,key,&f))>0) {
         unsigned i;uint32_t n=0;
@@ -120,7 +121,7 @@ static int authenticate(const uint8_t *body,size_t n,const directory_headers_t *
 int directory_dce_read(directory_dce_response_t *out,const uint8_t *body,size_t n,
     const directory_headers_t *h,const directory_trust_t *trust,const directory_crypto_t *crypto,const char *stamp) {
     if(!out)return 0;
-    memset(out,0,sizeof *out);
+    dce_memset(out,0,sizeof *out);
     char id[17],key[32];uint32_t utc=0,seen=0;iter it;span f,rows={0};int more;
     if(!authenticate(body,n,h,trust,crypto,stamp,id,&utc)||!begin(&it,(span){body,n},'{'))return 0;
     while((more=next(&it,key,&f))>0) {
@@ -150,12 +151,12 @@ int directory_dce_read(directory_dce_response_t *out,const uint8_t *body,size_t 
     }
     if(more<0)goto fail;
     return 1;
-fail:memset(out,0,sizeof *out);return 0;
+fail:dce_memset(out,0,sizeof *out);return 0;
 }
 int directory_dce_ticket_read(directory_dce_ticket_t *out,const uint8_t *body,size_t n,
     const directory_headers_t *h,const directory_trust_t *trust,const directory_crypto_t *crypto,const char *stamp) {
     if(!out)return 0;
-    memset(out,0,sizeof *out);
+    dce_memset(out,0,sizeof *out);
     char id[17],key[32],ticket[33];uint32_t utc=0,seen=0;iter it;span f;int more;
     if(!authenticate(body,n,h,trust,crypto,stamp,id,&utc)||!begin(&it,(span){body,n},'{'))return 0;
     while((more=next(&it,key,&f))>0) {
@@ -178,12 +179,12 @@ int directory_dce_ticket_read(directory_dce_ticket_t *out,const uint8_t *body,si
     if(more<0||(seen&255)!=255||utc!=out->master_time||utc>UINT32_MAX-30||out->expires!=utc+30)goto fail;
     hex16(ticket,out->ticket);
     return 1;
-fail:memset(out,0,sizeof *out);return 0;
+fail:dce_memset(out,0,sizeof *out);return 0;
 }
 int directory_dce_join_read(directory_dce_join_t *out,const char want[17],const uint8_t *body,size_t n,
     const directory_headers_t *h,const directory_trust_t *trust,const directory_crypto_t *crypto,const char *stamp) {
     if(!out||!want)return 0;
-    memset(out,0,sizeof *out);
+    dce_memset(out,0,sizeof *out);
     char id[17],key[32],got[17],address[16],token[33];uint32_t utc=0,seen=0,port=0,expires=0,master=0;iter it;span f;int more;
     if(!authenticate(body,n,h,trust,crypto,stamp,id,&utc)||!begin(&it,(span){body,n},'{'))return 0;
     while((more=next(&it,key,&f))>0) {
@@ -204,5 +205,5 @@ int directory_dce_join_read(directory_dce_join_t *out,const char want[17],const 
     if(more<0||seen!=255||utc!=master||strcmp(got,want)||utc>UINT32_MAX-30||expires!=utc+30||!ipv4(address,&out->ip))goto fail;
     out->port=(uint16_t)port;hex16(token,out->token);
     return 1;
-fail:memset(out,0,sizeof *out);return 0;
+fail:dce_memset(out,0,sizeof *out);return 0;
 }

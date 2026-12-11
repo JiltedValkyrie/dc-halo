@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "firefight.h"
+#include "dce_mem.h"
 
 #define FFAF_VERSION 2   /* #410: 2 adds the walk graph; 1 still reads (no graph: the portal route) */
 #define FFAF_NAV_MAX (12u + 1024u * 16u + 16384u * 8u)   /* a graph is at most this long: MP_NAV_MAX nodes, 16 links a node */
@@ -58,7 +59,7 @@ FFAF_COLD static float ffaf_f32(ffaf_cur_t *c) {
     if (!p) return 0.0f;
     const uint32_t v = ffaf_u32(p);
     float f;
-    memcpy(&f, &v, 4);
+    dce_memcpy(&f, &v, 4);
     if ((v & 0x7f800000u) == 0x7f800000u) c->bad = 1;   /* NaN or Inf: the exponent bits, not isfinite (the game builds with -ffast-math, which may fold that to 1) */
     return f;
 }
@@ -69,7 +70,7 @@ FFAF_COLD static void ffaf_floats(ffaf_cur_t *c, float *dst, unsigned n) { for (
 static inline void ffaf_name(ffaf_cur_t *c, char *dst, size_t n) {
     const uint8_t *p = ffaf_take(c, n);
     if (!p) { dst[0] = 0; return; }
-    memcpy(dst, p, n);
+    dce_memcpy(dst, p, n);
     size_t len = 0;
     while (len < n && dst[len]) len++;
     if (len == n || len == 0) c->bad = 1;
@@ -78,7 +79,7 @@ static inline void ffaf_name(ffaf_cur_t *c, char *dst, size_t n) {
 
 /* Parses one record (len bytes) of `contract` into out; FFAF_OK, or FFAF_E_RECORD with out cleared. */
 static inline int ffaf_parse(const uint8_t *rec, size_t len, int contract, ffaf_piece_t *out) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     ffaf_cur_t c = { rec, len, 0 };
     ff_bsp_arena_t *a = &out->arena;
     ffaf_name(&c, out->map, sizeof(out->map));
@@ -110,12 +111,12 @@ static inline int ffaf_parse(const uint8_t *rec, size_t len, int contract, ffaf_
         const unsigned has_holes = ffaf_u8(&c);
         (void)ffaf_take(&c, 3);
         if (!bits || has_holes > 1) goto bad;
-        memcpy(out->bits, bits, bytes);
+        dce_memcpy(out->bits, bits, bytes);
         n->bits = out->bits;
         if (has_holes) {
             const uint8_t *holes = ffaf_take(&c, bytes);
             if (!holes) goto bad;
-            memcpy(out->holes, holes, bytes);
+            dce_memcpy(out->holes, holes, bytes);
             n->holes = out->holes;
         }
         a->nogo = n;
@@ -134,14 +135,14 @@ static inline int ffaf_parse(const uint8_t *rec, size_t len, int contract, ffaf_
     a->pick = FF_PICK_CONTRACT;
     return FFAF_OK;
 bad:
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     return FFAF_E_RECORD;
 }
 
 /* Reads contract's piece from the arenas file at path into out (one heap block of the caller's, never copied). FFAF_OK, or the reason as a negative FFAF_E_*; out is cleared on failure. The
  * record is read into a temporary block that is freed before this returns. */
 static inline int ffaf_load(const char *path, int contract, ffaf_piece_t *out) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     FILE *f = fopen(path, "rb");
     if (!f) return FFAF_E_OPEN;
     uint8_t head[8], index[FFAF_MAX_PIECES * 20];

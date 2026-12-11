@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "mp_engine.h"
+#include "dce_mem.h"
 
 #define MP_NETGAME_PATH_BYTES 64
 #define MP_NETGAME_LIFT_BYTES 112   /* a lift row: mp_lift.h mp_lift_t (kind byte first, 0 box / 1 pill / 2 wedge) */
@@ -39,7 +40,7 @@ typedef struct {
 
 /* 0 and *ng filled, or -1 (bad magic / version, sizes not matching, an index out of range: the map has no multiplayer data). */
 static inline int mp_netgame_parse(const void *buf, uint32_t len, mp_netgame_t *ng) {
-    memset(ng, 0, sizeof(*ng));
+    dce_memset(ng, 0, sizeof(*ng));
     if (!buf || len < sizeof(mp_netgame_header_t) || ((uintptr_t)buf & 3u)) return -1;
     const mp_netgame_header_t *h = (const mp_netgame_header_t *)buf;
     if (memcmp(h->magic, "MPG1", 4) != 0 || (h->version != 1 && h->version != 2)) return -1;
@@ -86,10 +87,10 @@ static inline const char *mp_netgame_path(const mp_netgame_t *ng, int i) {
 static inline mp_start_t mp_netgame_start(const mp_netgame_t *ng, int i) {
     mp_start_t s;
     const mp_netgame_start_t *r = &ng->start[i];
-    memcpy(s.pos, r->pos, sizeof(s.pos));
+    dce_memcpy(s.pos, r->pos, sizeof(s.pos));
     s.facing = r->facing;
     s.team = r->team;
-    memcpy(s.types, r->types, sizeof(s.types));
+    dce_memcpy(s.types, r->types, sizeof(s.types));
     return s;
 }
 

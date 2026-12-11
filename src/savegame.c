@@ -3,6 +3,7 @@
 #include "finite_f32.h"
 #include <stdlib.h>
 #include <string.h>
+#include "dce_mem.h"
 
 /* File layout (little endian). Header, 28 bytes: "HSAV", u8 version, u8 map, u8 difficulty, u8 flags (bit 0 won, bit 1 the cave half of a30_a, F-BSP-CHUNKS), u16 bsp, u16 track_count,
  * u32 package_id, u16 spawn_count, u16 allegiance (the pairs of factions a script allied, SAVE_ALLEGIANCE_PAIRS bits), u32 body size, u32 crc32 of the body. Then the body, in the order of save_pack. Arrays of
@@ -15,7 +16,7 @@ typedef struct { const uint8_t *p; size_t size, at; int bad; } reader_t;
 static void put8(writer_t *w, unsigned v) { if (w->size + 1 > w->cap) w->overflow = 1; else w->p[w->size] = (uint8_t)v; w->size++; }
 static void put16(writer_t *w, unsigned v) { put8(w, v & 255u); put8(w, (v >> 8) & 255u); }
 static void put32(writer_t *w, uint32_t v) { put16(w, v & 0xffffu); put16(w, v >> 16); }
-static void putf(writer_t *w, float v) { uint32_t u; memcpy(&u, &v, 4); put32(w, u); }
+static void putf(writer_t *w, float v) { uint32_t u; dce_memcpy(&u, &v, 4); put32(w, u); }
 
 static unsigned get8(reader_t *r) { if (r->at + 1 > r->size) { r->bad = 1; return 0; } return r->p[r->at++]; }
 static unsigned get16(reader_t *r) { unsigned lo = get8(r); return lo | get8(r) << 8; }
@@ -23,7 +24,7 @@ static uint32_t get32(reader_t *r) { uint32_t lo = get16(r); return lo | (uint32
 static float getf(reader_t *r) {
     uint32_t u = get32(r);
     float v;
-    memcpy(&v, &u, 4);
+    dce_memcpy(&v, &u, 4);
     if (!finite_f32(v)) { r->bad = 1; return 0.0f; }
     return v;
 }
@@ -200,7 +201,7 @@ static int save_drop_vehicle(save_t *s, int ridden) {
         for (unsigned r = 0; r < v->rider_count; ++r) player |= v->riders[r].kind == 1;
         if (player || (!ridden && v->rider_count)) continue;
         const uint8_t slot = v->slot;
-        memmove(&s->vehicles[i], &s->vehicles[i + 1], (s->vehicle_count - (unsigned)i - 1u) * sizeof(s->vehicles[0]));
+        dce_memmove(&s->vehicles[i], &s->vehicles[i + 1], (s->vehicle_count - (unsigned)i - 1u) * sizeof(s->vehicles[0]));
         s->vehicle_count--;
         for (unsigned b = 0; b < s->board_count;) {
             if (s->board[b].vehicle == slot) { s->board[b] = s->board[--s->board_count]; continue; }
@@ -222,7 +223,7 @@ size_t save_pack(save_t *s, uint8_t *out, size_t capacity) {
         put_body(&body, s, actors);
         if (!body.overflow && HEADER_BYTES + body.size <= SAVE_MAX_BYTES) {
             writer_t head = { out, 0, HEADER_BYTES, 0 };
-            memcpy(out, "HSAV", 4); head.size = 4;
+            dce_memcpy(out, "HSAV", 4); head.size = 4;
             put8(&head, SAVE_VERSION); put8(&head, s->map); put8(&head, s->difficulty); put8(&head, (s->won ? 1u : 0u) | (s->chunk ? 2u : 0u));
             put16(&head, s->bsp); put16(&head, s->track_count); put32(&head, s->package_id); put16(&head, s->spawn_count); put16(&head, s->allegiance);
             put32(&head, (uint32_t)body.size); put32(&head, save_crc32(out + HEADER_BYTES, body.size));
@@ -266,7 +267,7 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
     uint16_t tracks, spawns, allegiance;
     int result = check_header(data, size, &info, &tracks, &spawns, &allegiance);
     if (result != SAVE_OK) return result;
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     s->map = info.map; s->difficulty = info.difficulty; s->won = info.won; s->chunk = info.chunk; s->bsp = info.bsp; s->package_id = info.package_id;
     s->track_count = tracks; s->spawn_count = spawns; s->allegiance = allegiance;
     reader_t r = { data, size, HEADER_BYTES, 0 };
@@ -417,8 +418,8 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
 
 /* 32x32, 4 bits per pixel, two colours: the LCD icon (48x32, 1 bit) squeezed to 32 columns. */
 static void file_icon(uint8_t icon[512], uint16_t palette[16]) {
-    memset(icon, 0, 512);
-    memset(palette, 0, 32);
+    dce_memset(icon, 0, 512);
+    dce_memset(palette, 0, 32);
     palette[0] = 0xf000;   /* ARGB4444: opaque black */
     palette[1] = 0xfcff;   /* a pale Halo green-white */
     for (int y = 0; y < 32; ++y)
@@ -439,14 +440,14 @@ int save_vmu_write(const uint8_t *data, size_t size) {
     static uint16_t palette[16];
     file_icon(icon, palette);
     vmu_pkg_t pkg;
-    memset(&pkg, 0, sizeof(pkg));
+    dce_memset(&pkg, 0, sizeof(pkg));
     strcpy(pkg.desc_short, "Halo DCE save");
     strcpy(pkg.desc_long, "Halo campaign checkpoint");
     strcpy(pkg.app_id, "HaloDCE");
     pkg.icon_cnt = 1;
     pkg.icon_anim_speed = 0;
     pkg.icon_data = icon;
-    memcpy(pkg.icon_pal, palette, sizeof(palette));
+    dce_memcpy(pkg.icon_pal, palette, sizeof(palette));
     pkg.eyecatch_type = VMUPKG_EC_NONE;
     pkg.data_len = (int)size;
     pkg.data = data;
@@ -486,7 +487,7 @@ uint8_t *save_vmu_read(size_t *size) {
     vmu_pkg_t pkg;
     if (vmu_pkg_parse(buf, (size_t)length, &pkg) != 0 || pkg.data_len <= 0 || (size_t)pkg.data_len > SAVE_MAX_BYTES) { free(buf); return NULL; }
     uint8_t *copy = malloc((size_t)pkg.data_len);
-    if (copy) { memcpy(copy, pkg.data, (size_t)pkg.data_len); *size = (size_t)pkg.data_len; }
+    if (copy) { dce_memcpy(copy, pkg.data, (size_t)pkg.data_len); *size = (size_t)pkg.data_len; }
     free(buf);
     return copy;
 }

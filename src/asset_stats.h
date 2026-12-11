@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define ASSET_STATS_ROWS 64
 #define ASSET_CODENAME 13
@@ -33,7 +34,7 @@ typedef struct {
     uint32_t total_verts, total_tris;              /* every part of the frame, kept rows and over alike */
 } asset_stats_t;
 
-static inline void asset_stats_clear(asset_stats_t *s) { memset(s, 0, sizeof(*s)); }
+static inline void asset_stats_clear(asset_stats_t *s) { dce_memset(s, 0, sizeof(*s)); }
 
 static inline asset_stat_t *asset_stats_find(asset_stats_t *s, uint32_t tag) {
     for (unsigned i = 0; i < s->n; i++) if (s->row[i].tag == tag) return &s->row[i];
@@ -50,7 +51,7 @@ static inline asset_stat_t *asset_stats_part(asset_stats_t *s, uint32_t tag, uin
             return NULL;
         }
         r = &s->row[s->n++];
-        memset(r, 0, sizeof(*r));
+        dce_memset(r, 0, sizeof(*r));
         r->tag = tag;
     }
     r->verts += verts; r->tris += tris;
@@ -88,7 +89,7 @@ static inline const char *asset_codename(const char *path, uint32_t tag, char *o
     for (const char *p = path;;) {
         const char *q = p;
         while (*q && *q != '\\' && *q != '/') q++;
-        if (count == 4) { memmove(start, start + 1, 3 * sizeof(start[0])); memmove(len, len + 1, 3 * sizeof(len[0])); count = 3; }
+        if (count == 4) { dce_memmove(start, start + 1, 3 * sizeof(start[0])); dce_memmove(len, len + 1, 3 * sizeof(len[0])); count = 3; }
         start[count] = p; len[count] = (size_t)(q - p); count++;
         if (!*q) break;
         p = q + 1;

@@ -12,6 +12,7 @@
 #include "io_prof.h"   /* the IO tab: sfx opens and loads are timed */
 #include "ram32.h"
 #include "serial_tier.h"
+#include "dce_mem.h"
 /* DEBUG MEMORY LOG / LOG ON SCREEN (level.c, dev images): the SFX block lines also go to sfx_log_hook while it is set. */
 void (*sfx_log_hook)(const char *line);
 int sfx_log_verbose = SERIAL_VERBOSE;   /* F-SERIAL-TIER: level.c video_apply_options keeps it the level's serial_verbose */
@@ -62,7 +63,7 @@ static void hw_chn_free(int chan) { snd_sfx_chn_free(chan); }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 static int hw_play_on(int chan, sfxhnd_t h, int vol, int pan) {   /* #206: a one-shot on a channel this file owns (freq 0: the clip's own rate, as snd_sfx_play) */
     sfx_play_data_t d;
-    memset(&d, 0, sizeof(d));
+    dce_memset(&d, 0, sizeof(d));
     d.chn = chan; d.idx = h; d.vol = vol; d.pan = pan;
     return snd_sfx_play_ex(&d);
 }
@@ -73,7 +74,7 @@ static float hw_duck(void) { return dialogue_duck_factor(); }   /* sound_manager
 /* Looping voice on an allocated channel. loopend is the exact sample count (AICA loop registers are 16 bit). */
 static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, uint32_t loopend) {
     sfx_play_data_t d;
-    memset(&d, 0, sizeof(d));
+    dce_memset(&d, 0, sizeof(d));
     d.chn = chan; d.idx = h; d.vol = vol; d.pan = pan; d.loop = 1;
     d.freq = (int)rate; d.loopstart = 0; d.loopend = loopend;
     return snd_sfx_play_ex(&d);
@@ -81,7 +82,7 @@ static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, u
 /* One AICA_CH_CMD_UPDATE packet carrying volume and pan (the same packet snd_sfx_stop builds, with the update bits). */
 static void hw_chan_update(int chan, int vol, int pan) {
     AICA_CMDSTR_CHANNEL(tmp, cmd, ch);
-    memset(tmp, 0, sizeof(tmp));
+    dce_memset(tmp, 0, sizeof(tmp));
     cmd->cmd = AICA_CMD_CHAN;
     cmd->timestamp = 0;
     cmd->size = AICA_CMDSTR_CHANNEL_SIZE;
@@ -94,7 +95,7 @@ static void hw_chan_update(int chan, int vol, int pan) {
 /* One AICA_CH_CMD_UPDATE packet carrying the playback frequency in Hz (arm/main.c: AICA_CH_UPDATE_SET_FREQ -> aica_freq). */
 static void hw_chan_freq(int chan, int hz) {
     AICA_CMDSTR_CHANNEL(tmp, cmd, ch);
-    memset(tmp, 0, sizeof(tmp));
+    dce_memset(tmp, 0, sizeof(tmp));
     cmd->cmd = AICA_CMD_CHAN;
     cmd->timestamp = 0;
     cmd->size = AICA_CMDSTR_CHANNEL_SIZE;
@@ -225,7 +226,7 @@ static uint32_t sfx_budget_free(void) { uint32_t b = sfx_budget_bytes(); return 
 
 int sfx_init(void) {
     sfx_shutdown();
-    memset(&sdiag, 0, sizeof(sdiag));
+    dce_memset(&sdiag, 0, sizeof(sdiag));
     char index_path[64];
     snprintf(index_path, sizeof(index_path), "%s/sfx/sfx_index.bin", map_root());
     sfx_fail_lines = sfx_fail_quiet = 0;
@@ -260,7 +261,7 @@ int sfx_init(void) {
         return -1;
     }
     fclose(f);
-    memcpy(h, blob, sizeof(h));
+    dce_memcpy(h, blob, sizeof(h));
     /* Version 1: groups, entries, tags, areas, preload. Version 2 appends u32 block_count and the block rows
      * (tools/assets/sfx_areas.py write_index). Both load. */
     if (memcmp(blob, "DCSX", 4) || h[1] < 1 || h[1] > 4 || h[2] > SFX_MAX_GROUPS) {
@@ -290,7 +291,7 @@ int sfx_init(void) {
     if (index_version >= 2) {
         uint32_t nb;
         if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no block count"); return -1; }
-        memcpy(&nb, blob + off, 4);
+        dce_memcpy(&nb, blob + off, 4);
         off += 4;
         if (nb > ((size_t)n - off) / sizeof(block_row)) { sfx_shutdown(); sfx_fail(index_path, "block rows run past the file"); return -1; }
         block_count = nb;
@@ -306,7 +307,7 @@ int sfx_init(void) {
     if (index_version >= 3) {   /* the gain table: u32 count, then count x 8 bytes */
         uint32_t ng;
         if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no gain count"); return -1; }
-        memcpy(&ng, blob + off, 4);
+        dce_memcpy(&ng, blob + off, 4);
         off += 4;
         if (ng > ((size_t)n - off) / 8) { sfx_shutdown(); sfx_fail(index_path, "gain rows run past the file"); return -1; }
         gain_rows = blob + off;
@@ -316,7 +317,7 @@ int sfx_init(void) {
     if (index_version >= 4) {   /* the pitch table: u32 count, then count x 12 bytes */
         uint32_t np;
         if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no pitch count"); return -1; }
-        memcpy(&np, blob + off, 4);
+        dce_memcpy(&np, blob + off, 4);
         off += 4;
         if (np > ((size_t)n - off) / 12) { sfx_shutdown(); sfx_fail(index_path, "pitch rows run past the file"); return -1; }
         pitch_rows = blob + off;
@@ -329,7 +330,7 @@ int sfx_init(void) {
         return -1;
     }
     slots = calloc(entry_count ? entry_count : 1, sizeof(slot_t));
-    memset(live_pool, 0, sizeof live_pool);
+    dce_memset(live_pool, 0, sizeof live_pool);
     tagstate = calloc(tag_count ? tag_count : 1, sizeof(tagstate_t));
     if (!slots || !tagstate) { sfx_shutdown(); sfx_fail(index_path, "malloc of the slot tables"); return -1; }
     return 0;
@@ -341,7 +342,7 @@ static void loop_release(loop_t *l) {
         return;
     hw_stop(l->chan);
     hw_chn_free(l->chan);
-    memset(l, 0, sizeof(*l));
+    dce_memset(l, 0, sizeof(*l));
 }
 
 static void evict(uint32_t id) {
@@ -350,7 +351,7 @@ static void evict(uint32_t id) {
             loop_release(&loops[i]);
     hw_unload(slots[id].handle);
     resident -= entries[id].size;
-    memset(&slots[id], 0, sizeof(slots[id]));
+    dce_memset(&slots[id], 0, sizeof(slots[id]));
 }
 
 static FILE *group_stream(unsigned group) {
@@ -415,7 +416,7 @@ static sfxhnd_t ensure_loaded(uint32_t id) {
         sfx_fail(what, f ? "malloc" : "group pak open");
         return SFXHND_INVALID;
     }
-    memset(buf, 0, padded);
+    dce_memset(buf, 0, padded);
     sfxhnd_t h = SFXHND_INVALID;
     if (sfx_loading_read(f, (long)e->offset, buf, e->size))
         h = hw_load(buf, padded, e->rate);
@@ -520,7 +521,7 @@ static const char *block_label(uint32_t first) {
     static char label[BLOCK_NAME_BYTES + 1];
     for (uint32_t b = 0; b < block_count; b++)
         if (blocks[b].first == first) {
-            memcpy(label, blocks[b].name, BLOCK_NAME_BYTES);
+            dce_memcpy(label, blocks[b].name, BLOCK_NAME_BYTES);
             label[BLOCK_NAME_BYTES] = 0;
             return label;
         }
@@ -588,7 +589,7 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
         }
         at = 0;
         while (block_run(first, count, cap, &at, &run_start, &run_end)) {
-            memset(buf, 0, padded_largest);
+            dce_memset(buf, 0, padded_largest);
             if (!sfx_loading_read(f, (long)run_start, buf, run_end - run_start)) {
                 free(buf);
                 SFX_LOG("SFX block %s NOT loaded: read failed at %u\n", block_label(first), (unsigned)run_start);
@@ -601,7 +602,7 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
                     continue;
                 size_t padded = (e->size + 31) & ~31u;
                 uint8_t *clip = buf + (e->offset - run_start);
-                memset(clip + e->size, 0, padded - e->size);   /* the gap up to the next 32 byte boundary belongs to nobody */
+                dce_memset(clip + e->size, 0, padded - e->size);   /* the gap up to the next 32 byte boundary belongs to nobody */
                 sfxhnd_t h = hw_load(clip, padded, e->rate);
                 if (h == SFXHND_INVALID)
                     continue;
@@ -625,8 +626,8 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
 uint32_t sfx_block_count(void) { return block_count; }
 
 static void block_out(uint32_t b, sfx_block_t *out) {
-    memset(out, 0, sizeof(*out));
-    memcpy(out->name, blocks[b].name, BLOCK_NAME_BYTES);
+    dce_memset(out, 0, sizeof(*out));
+    dce_memcpy(out->name, blocks[b].name, BLOCK_NAME_BYTES);
     out->first = blocks[b].first;
     out->count = blocks[b].count;
     out->area_mask = blocks[b].area_mask;
@@ -675,8 +676,8 @@ static int entry_gain_x1000(uint32_t id) {
         const uint32_t mid = (lo + hi) / 2;
         uint32_t entry;
         uint16_t q;
-        memcpy(&entry, gain_rows + (size_t)mid * 8, 4);
-        if (entry == id) { memcpy(&q, gain_rows + (size_t)mid * 8 + 4, 2); return q; }
+        dce_memcpy(&entry, gain_rows + (size_t)mid * 8, 4);
+        if (entry == id) { dce_memcpy(&q, gain_rows + (size_t)mid * 8 + 4, 2); return q; }
         if (entry < id) lo = mid + 1; else hi = mid;
     }
     return 1000;
@@ -732,14 +733,14 @@ static int entry_pitch_x1000(uint32_t id) {
     uint32_t lo = 0, hi = pitch_count;
     while (lo < hi) {
         uint32_t mid = (lo + hi) / 2, row;
-        memcpy(&row, pitch_rows + (size_t)mid * 12, 4);
+        dce_memcpy(&row, pitch_rows + (size_t)mid * 12, 4);
         if (row < tag) lo = mid + 1; else hi = mid;
     }
     uint32_t row = ~0u;
-    if (lo < pitch_count) memcpy(&row, pitch_rows + (size_t)lo * 12, 4);
+    if (lo < pitch_count) dce_memcpy(&row, pitch_rows + (size_t)lo * 12, 4);
     if (row != tag) return 1000;
     uint16_t p[3];
-    memcpy(p, pitch_rows + (size_t)lo * 12 + 4, 6);
+    dce_memcpy(p, pitch_rows + (size_t)lo * 12 + 4, 6);
     if (p[2] & SFX_PITCH_ONE_PERM) {   /* the departure: only while one permutation of the sound is resident */
         const tag_row *t = find_tag(tag);
         unsigned ready = 0;
@@ -937,7 +938,7 @@ int sfx_loop_start(uint32_t entry, int volume, int pan) {
         hw_chn_free(chan);
         return -1;
     }
-    memset(l, 0, sizeof(*l));
+    dce_memset(l, 0, sizeof(*l));
     l->active = 1; l->chan = chan; l->entry = entry;
     l->vol = l->tvol = vol;
     l->pan = l->tpan = p;
@@ -1104,7 +1105,7 @@ void sfx_silence(void) {
 #endif
     if (slots)
         hw_stop_all();
-    memset(live_pool, 0, sizeof live_pool);   /* every channel is gone: no live instance may count against a class limit */
+    dce_memset(live_pool, 0, sizeof live_pool);   /* every channel is gone: no live instance may count against a class limit */
 }
 
 void sfx_shutdown(void) {

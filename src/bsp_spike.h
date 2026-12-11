@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "perf_layout.h"
+#include "dce_mem.h"
 
 enum { BS_XFORM, BS_SUBMIT, BS_DSTORE, BS_REST, BS_PARTS };
 static const char *const bs_part_names[BS_PARTS] = { "BSP transform + light", "BSP submit to TA", "BSP detail store", "BSP rest (headers, glass)" };
@@ -72,14 +73,14 @@ static inline void bs_feed(bs_state_t *s, const bs_frame_t *f) {
 
 /* A new window (the text was rebuilt): the averages and the worst start again; the last slow frame and the counts stay. */
 static inline void bs_window_reset(bs_state_t *s) {
-    memset(s->sum_part, 0, sizeof(s->sum_part));
+    dce_memset(s->sum_part, 0, sizeof(s->sum_part));
     s->sum_bsp = s->sum_frame = 0;
     s->n = 0;
-    memset(&s->worst, 0, sizeof(s->worst));
+    dce_memset(&s->worst, 0, sizeof(s->worst));
 }
 
 /* A level or scene ended: everything goes. */
-static inline void bs_reset(bs_state_t *s) { memset(s, 0, sizeof(*s)); }
+static inline void bs_reset(bs_state_t *s) { dce_memset(s, 0, sizeof(*s)); }
 
 /* "12.3" from microseconds, no float printing. Nine whole digits and one decimal fit; larger values are explicit. */
 static inline const char *bs_ms(char out[12], uint64_t us) {

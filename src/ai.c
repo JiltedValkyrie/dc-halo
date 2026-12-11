@@ -5,6 +5,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "ai.h"
 #include "perf_counters.h"
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define TICKS 30
@@ -62,7 +63,7 @@ typedef char ai_position_size_check[sizeof(ai_position_t) == 16 ? 1 : -1];
 
 /* ---- data ---- */
 int ai_load(ai_data_t *d, const char *path) {
-    memset(d, 0, sizeof(*d));
+    dce_memset(d, 0, sizeof(*d));
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
     fseek(f, 0, SEEK_END);
@@ -72,7 +73,7 @@ int ai_load(ai_data_t *d, const char *path) {
     int ok = buf && fread(buf, 1, (size_t)n, f) == (size_t)n;
     fclose(f);
     uint32_t h[12];
-    if (ok) memcpy(h, buf, sizeof(h));
+    if (ok) dce_memcpy(h, buf, sizeof(h));
     ok = ok && !memcmp(buf, "DCAI", 4) && (h[1] >= 1 && h[1] <= 4);
     size_t at = sizeof(h);
     static const size_t sizes[10] = { 16, 16, 12, 32, 44, 8, 16, 2, 8, 8 };
@@ -92,15 +93,15 @@ int ai_load(ai_data_t *d, const char *path) {
     d->lists = (const ai_list_t *)tables[0]; d->atoms = (const ai_atom_t *)tables[1]; d->points = (const ai_point_t *)tables[2];
     d->encounters = (const ai_encounter_t *)tables[3]; d->squads = (const ai_squad_t *)tables[4];
     d->platoons = (const ai_platoon_t *)tables[5]; d->positions = (const ai_position_t *)tables[6]; d->spawn_lists = (const int16_t *)tables[7];
-    if (tail) { memcpy(&d->bombard_tag, buf + at + gate_bytes, 4); memcpy(&d->bombard_range, buf + at + gate_bytes + 4, 4); }
-    if (tail == 12u) memcpy(&d->bombard_super_ballistic, buf + at + gate_bytes + 8, 4);
+    if (tail) { dce_memcpy(&d->bombard_tag, buf + at + gate_bytes, 4); dce_memcpy(&d->bombard_range, buf + at + gate_bytes + 4, 4); }
+    if (tail == 12u) dce_memcpy(&d->bombard_super_ballistic, buf + at + gate_bytes + 8, 4);
     /* #491: conversations, participants and gates (u32 / f32 rows) follow the 2 byte spawn lists, so with an odd spawn_list_count they sit 2 mod 4 and a 32 bit load
      * of them is an address error on the SH-4 (a10 b28: 233 spawn lists, ai_conversation_begin). One aligned copy of the three tables, contiguous in the file. */
     const size_t conv_bytes = (size_t)h[10] * sizeof(ai_conversation_t), part_bytes = (size_t)h[11] * sizeof(ai_participant_t);
     const size_t copy_bytes = conv_bytes + part_bytes + gate_bytes;
     uint8_t *copy = copy_bytes ? malloc(copy_bytes) : NULL;
     if (copy) {
-        memcpy(copy, tables[8], copy_bytes);
+        dce_memcpy(copy, tables[8], copy_bytes);
         d->aligned = copy;
         d->conversations = (const ai_conversation_t *)copy; d->participants = (const ai_participant_t *)(copy + conv_bytes);
         if (gate_bytes) d->gates = (const ai_gate_t *)(copy + conv_bytes + part_bytes);
@@ -110,7 +111,7 @@ int ai_load(ai_data_t *d, const char *path) {
     return 0;
 }
 
-void ai_free(ai_data_t *d) { free(d->storage); free(d->aligned); memset(d, 0, sizeof(*d)); }
+void ai_free(ai_data_t *d) { free(d->storage); free(d->aligned); dce_memset(d, 0, sizeof(*d)); }
 
 /* ---- helpers ---- */
 static float dist2d(const float a[3], const float b[3]) {
@@ -153,7 +154,7 @@ static gameplay_actor_t *actor_of(gameplay_t *g, uint32_t index) {
 }
 
 static void clear_list(ai_cl_t *cl) {
-    memset(cl, 0, sizeof(*cl));
+    dce_memset(cl, 0, sizeof(*cl));
     cl->list = AI_NO_LIST;
     cl->cur = 255;
 }
@@ -179,9 +180,9 @@ int ai_state_copy(ai_state_t *dst, const ai_state_t *src) {
         if (src->rows && !unit) return -1;
         if (!aliased) free(dst->unit);
     }
-    memcpy(dst, src, sizeof(*dst));   /* the fields; the two pointers are set back to dst's own block below */
+    dce_memcpy(dst, src, sizeof(*dst));   /* the fields; the two pointers are set back to dst's own block below */
     dst->unit = unit; dst->service = unit ? (uint8_t *)(unit + src->rows) : NULL;
-    if (src->rows) { memcpy(dst->unit, src->unit, (size_t)src->rows * sizeof(ai_unit_t)); memcpy(dst->service, src->service, src->rows); }
+    if (src->rows) { dce_memcpy(dst->unit, src->unit, (size_t)src->rows * sizeof(ai_unit_t)); dce_memcpy(dst->service, src->service, src->rows); }
     return 0;
 }
 
@@ -274,8 +275,8 @@ void ai_set_skip_async(int on) { skip_async_on = on != 0; }   /* answers of jobs
 void ai_skip_async_stats(uint32_t out[4]) { for (int i = 0; i < 4; i++) out[i] = skip_async_stat[i]; }
 static int infection_swarm_on;   /* #441 AI INFECTION SWARM, see charge() */
 void ai_set_infection_swarm(int on) { infection_swarm_on = on != 0; }
-void ai_set_unreachable(int on) { on = on != 0; if (on != unreach_on) { memset(unr, 0, sizeof unr); unr_next = 0; } unreach_on = on; }
-void ai_unreachable_stats(uint32_t out[3]) { memcpy(out, unr_stat, sizeof unr_stat); }
+void ai_set_unreachable(int on) { on = on != 0; if (on != unreach_on) { dce_memset(unr, 0, sizeof unr); unr_next = 0; } unreach_on = on; }
+void ai_unreachable_stats(uint32_t out[3]) { dce_memcpy(out, unr_stat, sizeof unr_stat); }
 static int unreach_marked(uint32_t position, unsigned kind) {
     for (int i = 0; i < UNR_N; i++)
         if (unr[i].live && unr[i].position == position && unr[i].kind == (uint8_t)kind) {
@@ -294,20 +295,22 @@ static void unreach_mark(uint32_t position, unsigned kind) {
 static uint32_t gren_ran_mask;   /* the slots whose danger_tick ran this ai_update: the others lose their notice state at the next one (ai_update) */   /* F-AI-GRENADE-DANGER: per actor slot, the notice state of the grenade zone holding it (grenade_zone); ai_reset clears it */
 static uint32_t danger_logged;   /* the slots that already printed their AIDANGER row (danger_tick); ai_reset clears both: once per actor per level, 24 rows at most */
 int ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d) {
-    danger_log_count = 0; danger_logged = 0; memset(grenade_ack, 0, sizeof(grenade_ack)); gren_ran_mask = 0;
-    memset(flee_cache, 0, sizeof(flee_cache)); memset(pick_memo, 0, sizeof(pick_memo));   /* #122 */
-    memset(pick_wait, 0, sizeof(pick_wait));   /* #122 ASYNC PICK (the level drops its jobs at a load) */
-    memset(unr, 0, sizeof unr); unr_next = 0; unr_all_marked = 0;   /* #441 AI UNREACHABLE: a new level knows nothing */
+    danger_log_count = 0; danger_logged = 0; dce_memset(grenade_ack, 0, sizeof(grenade_ack)); gren_ran_mask = 0;
+    dce_memset(flee_cache, 0, sizeof(flee_cache)); dce_memset(pick_memo, 0,
+        sizeof(pick_memo));   /* #122 */
+    dce_memset(pick_wait, 0, sizeof(pick_wait));   /* #122 ASYNC PICK (the level drops its jobs at a load) */
+    dce_memset(unr, 0, sizeof unr); unr_next = 0; unr_all_marked = 0;   /* #441 AI UNREACHABLE: a new level knows nothing */
     const uint32_t rows = (c->spawn_count + 31u) & ~31u;   /* the campaign's rows, the runtime rows included (campaign_dynamic_enable runs first) */
     ai_unit_t *unit = s->unit;
     if (!unit || s->rows != rows) {
         free(s->unit);
         unit = rows_block(rows);
     }
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     if (rows && !unit) return -1;   /* no AI state: an empty one (rows 0), and the caller fails the load */
     s->unit = unit; s->service = unit ? (uint8_t *)(unit + rows) : NULL; s->rows = rows;
-    if (rows) { memset(s->unit, 0, (size_t)rows * sizeof(ai_unit_t)); memset(s->service, 0, rows); }
+    if (rows) { dce_memset(s->unit, 0, (size_t)rows * sizeof(ai_unit_t)); dce_memset(s->service, 0,
+        rows); }
     for (uint32_t i = 0; i < s->rows; i++) {
         ai_unit_t *u = &s->unit[i];
         clear_list(&u->cl);
@@ -357,10 +360,10 @@ static int cl_begin(const ai_data_t *d, gameplay_t *g, const ai_world_t *w, ai_u
         if (!p1) return 0;
         cl->pause = 0;
         cl->stuck = 0;
-        memcpy(cl->dest, p1, sizeof(cl->dest));
+        dce_memcpy(cl->dest, p1, sizeof(cl->dest));
         cl->flags |= AI_CL_DEST;
         cl->flags &= (uint8_t)~(AI_CL_FACE | AI_CL_ARRIVED);
-        if (at->type == AI_ATOM_GO_TO_AND_FACE && p2) { memcpy(cl->face, p2, sizeof(cl->face)); cl->flags |= AI_CL_FACE; }
+        if (at->type == AI_ATOM_GO_TO_AND_FACE && p2) { dce_memcpy(cl->face, p2, sizeof(cl->face)); cl->flags |= AI_CL_FACE; }
         return 1;
     case AI_ATOM_LOOK:
     case AI_ATOM_LOOK_RANDOM:
@@ -408,7 +411,7 @@ static int cl_begin(const ai_data_t *d, gameplay_t *g, const ai_world_t *w, ai_u
         return 1;
     case AI_ATOM_TELEPORT:
         if (!p1) return 0;
-        memcpy(a->pos, p1, sizeof(a->pos));
+        dce_memcpy(a->pos, p1, sizeof(a->pos));
         return 1;
     default:
         return 0;   /* animate, action, vocalize, vehicle, jumps, scripts and recordings: skipped (no animations or vocalisation here) */
@@ -436,7 +439,7 @@ static int cl_perform(const ai_data_t *d, ai_unit_t *u, gameplay_actor_t *a) {
                 arrived = d < tol || (d < tol + 0.5f && away < 0.0f);
             }
             if (++cl->stuck > STUCK_TICKS && !arrived) {   /* the world blocked it: it ends where it was told to */
-                memcpy(a->pos, cl->dest, sizeof(a->pos));
+                dce_memcpy(a->pos, cl->dest, sizeof(a->pos));
                 arrived = 1;
             }
             if (!arrived) return 0;
@@ -577,8 +580,8 @@ static int detour_memo_on;
 static struct { int16_t cx, cy, cz, tx, ty; uint8_t kind, state; uint32_t tick; float pt[2]; } dmemo[DMEMO_N];   /* state 0 free, 1 a detour (pt), 2 none */
 static unsigned dmemo_next;
 static uint32_t dmemo_stat[3];   /* answers with a detour, answers 'none', stores */
-void ai_set_detour_memo(int on) { on = on != 0; if (on != detour_memo_on) { memset(dmemo, 0, sizeof dmemo); dmemo_next = 0; } detour_memo_on = on; }
-void ai_detour_memo_stats(uint32_t out[3]) { memcpy(out, dmemo_stat, sizeof dmemo_stat); }
+void ai_set_detour_memo(int on) { on = on != 0; if (on != detour_memo_on) { dce_memset(dmemo, 0, sizeof dmemo); dmemo_next = 0; } detour_memo_on = on; }
+void ai_detour_memo_stats(uint32_t out[3]) { dce_memcpy(out, dmemo_stat, sizeof dmemo_stat); }
 static void dmemo_key(const gameplay_actor_t *a, const float from[3], const float target[3], int16_t k[5]) {
     k[0] = (int16_t)shz_floorf(from[0] * DMEMO_CELLS_PER_WU); k[1] = (int16_t)shz_floorf(from[1] * DMEMO_CELLS_PER_WU); k[2] = (int16_t)shz_floorf(a->pos[2]);   /* the height of the unit (a ring search's `from` is xy only) */
     k[3] = (int16_t)shz_floorf(target[0] + 0.5f); k[4] = (int16_t)shz_floorf(target[1] + 0.5f);
@@ -603,7 +606,7 @@ static void dmemo_put(const gameplay_actor_t *a, const float from[3], const floa
 }
 static void nav_plan(const ai_world_t *w, nav_cache_t *nc, const gameplay_actor_t *a, const float dest[3]) {
     nc->index = 0; nc->count = 0; nc->phase = 0; nc->retry = 0; nc->plan_gen++;
-    memcpy(nc->dest, dest, sizeof(nc->dest));
+    dce_memcpy(nc->dest, dest, sizeof(nc->dest));
     nc->dest_cluster = (int16_t)cluster_of(w, dest);
     if (w && w->nav) {
         /* the route from the body, not from the feet: the mover leaves the feet exactly on the floor plane, where the cluster lookup (coll_point_leaf) answers
@@ -676,7 +679,7 @@ static int pick_detour(const ai_world_t *w, const gameplay_actor_t *a, const flo
         /* a full walk is preferred to a partial one: any heading the body walks all of beats every heading it is stopped on (the probe's reach is progress along
          * the heading, so a stopped heading's end is where it stopped; ranking it by that end alone sent a grunt into the cryo pod base it was stuck on) */
         float d = dist2d(end, dest) + (1.0f - reach) * length * DETOUR_PARTIAL_COST;
-        if (d < best) { best = d; memcpy(out, end, sizeof(end)); found = 1; }
+        if (d < best) { best = d; dce_memcpy(out, end, sizeof(end)); found = 1; }
     }
     *best_io = best;
     return found;
@@ -723,7 +726,7 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
         if (follow && dist3(dest, nc->dest) > FOLLOW_REPLAN_DIST) {
             if (nc->strikes >= GIVE_UP_STRIKES) { nc->strikes = 0; nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1]; }   /* given up on a body that has since moved: try again */
             if (cluster_of(w, dest) != nc->dest_cluster) nav_plan(w, nc, a, dest);   /* another route */
-            else memcpy(nc->dest, dest, sizeof(nc->dest));                            /* the same route, measured from here on */
+            else dce_memcpy(nc->dest, dest, sizeof(nc->dest));                            /* the same route, measured from here on */
         }
         if ((nc->retry && !--nc->retry) || (nc->count == MAX_PATH && nc->index >= nc->count)) {
             nav_plan(w, nc, a, dest);   /* the failed plan is tried again; a path cut short at MAX_PATH points ran out: plan on from here */
@@ -731,7 +734,7 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
     }
     if (nc->detour_ticks) {   /* heading round an obstacle: nothing else until it is reached or the time is up */
         if (--nc->detour_ticks && dist2d(a->pos, nc->detour) >= PATH_ARRIVE) {
-            memcpy(a->goal, nc->detour, sizeof(a->goal));
+            dce_memcpy(a->goal, nc->detour, sizeof(a->goal));
             a->goal_valid = 1;
             return 0;
         }
@@ -755,7 +758,7 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
             ai_probe_caller = AI_PROBE_OTHER;
             if (h >= 0) {   /* -1: it cannot, -2: every job is busy: the unit asks again next tick */
                 skip_wait[q].h = (int16_t)(h + 1); skip_wait[q].slot = (int8_t)slot; skip_wait[q].index = nc->index; skip_wait[q].plan_gen = nc->plan_gen; skip_wait[q].key = nc->key;
-                memcpy(skip_wait[q].from, a->pos, sizeof(skip_wait[q].from));
+                dce_memcpy(skip_wait[q].from, a->pos, sizeof(skip_wait[q].from));
                 nc->phase = 2; skip_async_stat[0]++;
             }
         }
@@ -820,7 +823,7 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
                 }
                 if (found > 0) nc->detour_none = 0;
                 if (found > 0) {
-                    memcpy(a->goal, nc->detour, sizeof(a->goal));
+                    dce_memcpy(a->goal, nc->detour, sizeof(a->goal));
                     nc->detour_ticks = DETOUR_TICKS;
                     a->goal_valid = 1;
                     a->blocked = 0; nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
@@ -833,19 +836,19 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
         nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
     }
     if (nc->detour_ring && !found) {   /* #122 DETOUR RINGS: the search goes on next tick; the unit holds where it is (pushing on would rub the wall it is stuck on) */
-        memcpy(a->goal, a->pos, sizeof(a->goal));
+        dce_memcpy(a->goal, a->pos, sizeof(a->goal));
         a->goal_valid = 1;
         return 0;
     }
     if (found > 0) {   /* #122 DETOUR RINGS: a later ring found the way round */
         nc->detour_none = 0;
-        memcpy(a->goal, nc->detour, sizeof(a->goal));
+        dce_memcpy(a->goal, nc->detour, sizeof(a->goal));
         nc->detour_ticks = DETOUR_TICKS;
         a->goal_valid = 1;
         a->blocked = 0; nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1];
         return 0;
     }
-    memcpy(a->goal, target, sizeof(a->goal));
+    dce_memcpy(a->goal, target, sizeof(a->goal));
     a->goal_valid = 1;
     return nc->strikes >= GIVE_UP_STRIKES;
 }
@@ -927,13 +930,13 @@ static int grenade_zone(const ai_world_t *w, gameplay_t *g, const gameplay_actor
         float z[9];
         if (!gameplay_grenade_zone(g, a, slot, gren_live[k], z)) continue;
         const float d2 = shz_vec3_distance_sqr(shz_vec3_init(z[0], z[1], z[2]), shz_vec3_init(a->pos[0], a->pos[1], a->pos[2]));
-        if (d2 < near_d2) { near_d2 = d2; memcpy(near_zone, z, sizeof(z)); have_near = 1; }
+        if (d2 < near_d2) { near_d2 = d2; dce_memcpy(near_zone, z, sizeof(z)); have_near = 1; }
         zone_line_t l;
         zone_line(a->pos, z, 1, &l);
-        if (l.dist < z[6] + DANGER_ESCAPE_MARGIN && l.dist < hold_d) { hold_d = l.dist; memcpy(hold_zone, z, sizeof(z)); have_hold = 1; }
+        if (l.dist < z[6] + DANGER_ESCAPE_MARGIN && l.dist < hold_d) { hold_d = l.dist; dce_memcpy(hold_zone, z, sizeof(z)); have_hold = 1; }
     }
     if (!have_near) { grenade_ack[slot] = 0; return 0; }
-    memcpy(zone, have_hold ? hold_zone : near_zone, 9 * sizeof(float));
+    dce_memcpy(zone, have_hold ? hold_zone : near_zone, 9 * sizeof(float));
     uint8_t s = grenade_ack[slot];
     const uint8_t was = s;
     if (!(s & GREN_NOTICED)) {
@@ -1060,7 +1063,7 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
         zone_line(flee_cache[slot].goal, zone, flying, &gl);
         const int same = moved2 <= FLEE_CACHE_MOVE * FLEE_CACHE_MOVE && zone[6] == flee_cache[slot].radius && gl.dist >= escape;
         if (same && !(reprobe = steer_tick - flee_cache[slot].tick >= FLEE_CACHE_TICKS && steer_take(slot, 1))) {   /* fresh, or stale with no budget: keep it */
-            memcpy(a->goal, flee_cache[slot].goal, sizeof(a->goal));
+            dce_memcpy(a->goal, flee_cache[slot].goal, sizeof(a->goal));
             a->goal_valid = 1;
             a->flags |= GP_ACTOR_DANGER;
             if (!(a->target != -2 && a->vis)) a->ai_flags |= GP_AI_OBEY;
@@ -1076,12 +1079,12 @@ static int danger_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamep
         const float reach_to = w->body_trace ? body_reach(w, a, a->pos, to) : 1.0f;
         ai_probe_caller = AI_PROBE_OTHER;
         if (reach_to < 0.999f) continue;
-        memcpy(a->goal, to, sizeof(a->goal));
+        dce_memcpy(a->goal, to, sizeof(a->goal));
         a->goal_valid = 1;
         a->flags |= GP_ACTOR_DANGER;   /* the walk outranks a crouching unit's halt (gameplay.c move_actor) */
         if (slot >= 0 && slot < GP_MAX_ACTORS) {   /* #122 FLEE CACHE */
-            memcpy(flee_cache[slot].centre, zone, sizeof(flee_cache[slot].centre)); flee_cache[slot].radius = zone[6];
-            memcpy(flee_cache[slot].goal, to, sizeof(flee_cache[slot].goal)); flee_cache[slot].tick = steer_tick; flee_cache[slot].live = 1; flee_cache[slot].side = (uint8_t)flying;   /* side: unused here, it marks a grenade's entry (gren_drop) */
+            dce_memcpy(flee_cache[slot].centre, zone, sizeof(flee_cache[slot].centre)); flee_cache[slot].radius = zone[6];
+            dce_memcpy(flee_cache[slot].goal, to, sizeof(flee_cache[slot].goal)); flee_cache[slot].tick = steer_tick; flee_cache[slot].live = 1; flee_cache[slot].side = (uint8_t)flying;   /* side: unused here, it marks a grenade's entry (gren_drop) */
         }
         if (!(a->target != -2 && a->vis)) a->ai_flags |= GP_AI_OBEY;   /* gameplay.c does not chase a target while a unit is ordered; a fighting actor keeps aiming */
         gameplay_actor_wake(a);
@@ -1122,7 +1125,7 @@ static int gren_place(const gameplay_actor_t *a, const float zone[9], int slot, 
     flee_cache[slot].radius = zone[6]; flee_cache[slot].tick = steer_tick;
     for (; side <= 2; side++) {
         if (!gren_side(a, zone, side, to)) continue;
-        memcpy(flee_cache[slot].goal, to, sizeof(flee_cache[slot].goal));
+        dce_memcpy(flee_cache[slot].goal, to, sizeof(flee_cache[slot].goal));
         flee_cache[slot].side = (uint8_t)side; flee_cache[slot].live = GREN_WALK; flee_cache[slot].confirm = 1;
         return 1;
     }
@@ -1157,7 +1160,7 @@ static int gren_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamepla
         if (r >= 0.999f) flee_cache[slot].confirm = 0;
         else if (!gren_place(a, zone, slot, flee_cache[slot].side + 1)) return 0;   /* blocked: the next side, heading only again; none left: it stands */
     }
-    memcpy(a->goal, flee_cache[slot].goal, sizeof(a->goal));
+    dce_memcpy(a->goal, flee_cache[slot].goal, sizeof(a->goal));
     a->goal_valid = 1;
     a->flags |= GP_ACTOR_DANGER;
     if (!(a->target != -2 && a->vis)) a->ai_flags |= GP_AI_OBEY;
@@ -1268,7 +1271,7 @@ static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay
     int sight = engaged && w && w->trace && a->target != -2;
     float to[3] = { 0.0f, 0.0f, 0.0f };
     if (sight) {
-        if (a->target == -1) memcpy(to, g->player_pos, sizeof(to)); else memcpy(to, g->actors[a->target].pos, sizeof(to));
+        if (a->target == -1) dce_memcpy(to, g->player_pos, sizeof(to)); else dce_memcpy(to, g->actors[a->target].pos, sizeof(to));
         to[2] += 0.5f;
     }
     for (int pass = 0; pass < 2 && best < 0; pass++) {   /* pass 1 ignores the discards: with nothing else left a discarded position is better than none */
@@ -1310,7 +1313,7 @@ static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay
                         ai_probe_caller = AI_PROBE_OTHER;
                         if (h >= 0) {
                             pick_wait[q].h = (int16_t)(h + 1); pick_wait[q].slot = (int8_t)slot; pick_wait[q].position = (uint16_t)(e->first_position + i);
-                            memcpy(pick_wait[q].from, a->pos, sizeof(pick_wait[q].from));
+                            dce_memcpy(pick_wait[q].from, a->pos, sizeof(pick_wait[q].from));
                             walks++;
                         }
                     }
@@ -1367,7 +1370,7 @@ static void charge(const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int s
     u->position = -1; u->reselect = 0; u->stall = 0; u->last_distance = 1.0e9f;
     if (infection_swarm_on && a->kind == GP_INFECTION) {   /* #441 AI INFECTION SWARM (a DEBUG row, default off): OpenCE moves the infection form with infection_swarm_control (actor_type_infection.c:466-472 towards_prop while its attack delay is 0), a direct vector from the swarm component to the prop's body position (:643-657): no path, no probe; the walls are the mover's. DIFFERENCE kept: no leap (the form bites from the pill's edge, gameplay.c) and no move away while its delay runs. */
         if (dist2d(a->pos, a->last_target) <= CHARGE_ACCEPT_RADIUS) { a->goal_valid = 0; return; }
-        memcpy(a->goal, a->last_target, sizeof(a->goal));
+        dce_memcpy(a->goal, a->last_target, sizeof(a->goal));
         a->goal_valid = 1;
         return;
     }
@@ -1995,7 +1998,7 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
     }
     case AI_OP_FOLLOW_DISTANCE: {   /* ai_scripting_follow_distance (ai_script.c:1508): encounter->follow_target_distance = distance, the float bits in extra (ai_script.c:1521) */
         const uint32_t e = a & 0xffffu;
-        if (e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS) memcpy(&s->encounter[e].follow_distance, &extra, sizeof(float));
+        if (e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS) dce_memcpy(&s->encounter[e].follow_distance, &extra, sizeof(float));
         return;
     }
     case AI_OP_RETREAT:
@@ -2092,9 +2095,9 @@ void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, ui
         c->landing[i] = (uint16_t)(flag + 1u);
         campaign_spawn_start_pos(c, i, at);
         gameplay_actor_t *a = actor_of(g, i);
-        if (a) { memcpy(a->pos, at, sizeof(at)); memset(a->vel, 0, sizeof(a->vel)); }
+        if (a) { dce_memcpy(a->pos, at, sizeof(at)); dce_memset(a->vel, 0, sizeof(a->vel)); }
         for (unsigned k = 0; k < g->persistent_count; k++)
-            if (g->persistent[k].id == i) memcpy(g->persistent[k].pos, at, sizeof(at));
+            if (g->persistent[k].id == i) dce_memcpy(g->persistent[k].pos, at, sizeof(at));
     }
 }
 
@@ -2106,11 +2109,11 @@ void ai_teleport(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref
     const campaign_point_t *p = &c->points[flag];
     for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
         if (only >= 0 ? (uint32_t)only != i : (!campaign_spawn_alive(c, i) || !member_of(s, c, i, ref))) continue;
-        memcpy(c->spawns[i].pos, p->pos, sizeof(p->pos)); c->spawns[i].yaw = p->yaw; c->landing[i] = 0;
+        dce_memcpy(c->spawns[i].pos, p->pos, sizeof(p->pos)); c->spawns[i].yaw = p->yaw; c->landing[i] = 0;
         gameplay_actor_t *a = actor_of(g, i);
-        if (a) { memcpy(a->pos, p->pos, sizeof(p->pos)); a->yaw = p->yaw; memset(a->vel, 0, sizeof(a->vel)); }
+        if (a) { dce_memcpy(a->pos, p->pos, sizeof(p->pos)); a->yaw = p->yaw; dce_memset(a->vel, 0, sizeof(a->vel)); }
         for (unsigned k = 0; k < g->persistent_count; k++)
-            if (g->persistent[k].id == i) { memcpy(g->persistent[k].pos, p->pos, sizeof(p->pos)); g->persistent[k].yaw = p->yaw; }
+            if (g->persistent[k].id == i) { dce_memcpy(g->persistent[k].pos, p->pos, sizeof(p->pos)); g->persistent[k].yaw = p->yaw; }
     }
 }
 
@@ -2118,7 +2121,7 @@ void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint3
     if (spawn >= c->spawn_count || spawn >= s->rows) return;
     const campaign_spawn_t *sp = &c->spawns[spawn];
     ai_unit_t fresh;
-    memset(&fresh, 0, sizeof(fresh));
+    dce_memset(&fresh, 0, sizeof(fresh));
     fresh.encounter = (uint16_t)sp->encounter; fresh.squad = (uint8_t)sp->squad; fresh.platoon = (uint8_t)sp->platoon;
     clear_list(&fresh.cl);
     if (spawn < d->spawn_list_count && d->spawn_lists[spawn] >= 0) start_list(&fresh.cl, d->spawn_lists[spawn]);   /* the starting location's command list */
@@ -2137,7 +2140,7 @@ void ai_place_spawned(ai_state_t *s, const ai_data_t *d, const campaign_t *c, ui
     if (spawn >= c->spawn_count || spawn >= s->rows) return;
     const campaign_spawn_t *sp = &c->spawns[spawn];
     ai_unit_t fresh;
-    memset(&fresh, 0, sizeof(fresh));
+    dce_memset(&fresh, 0, sizeof(fresh));
     fresh.encounter = (uint16_t)sp->encounter; fresh.squad = (uint8_t)sp->squad; fresh.platoon = (uint8_t)sp->platoon;
     clear_list(&fresh.cl);
     fresh.position = -1; clear_discards(&fresh); fresh.last_distance = 1.0e9f;
@@ -2300,7 +2303,7 @@ static void magic_sight(ai_state_t *s, gameplay_t *g) {
                 if (g->player.dead) continue;
                 gameplay_actor_wake(a);   /* actors.c:3540-3543: magic sight of a player wakes a dormant actor */
                 a->target = -1; a->last_seen = 6.0f;
-                memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
+                dce_memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
                 continue;
             }
             int best = -1;
@@ -2314,7 +2317,7 @@ static void magic_sight(ai_state_t *s, gameplay_t *g) {
             }
             if (best < 0) continue;
             a->target = (int16_t)best; a->last_seen = 6.0f;
-            memcpy(a->last_target, g->actors[best].pos, sizeof(a->last_target));
+            dce_memcpy(a->last_target, g->actors[best].pos, sizeof(a->last_target));
             a->last_target[2] += g->actors[best].height * 0.6f;
         }
     }
@@ -2332,7 +2335,7 @@ static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, 
         const uint32_t squads = enc->squad_count < 64u ? enc->squad_count : 64u;
         uint32_t current_count[64], squad_groups[64], all_groups = 0;
         uint8_t present[64], migrating[64];
-        memset(current_count, 0, sizeof(current_count)); memset(present, 0, sizeof(present)); memset(migrating, 0, sizeof(migrating)); memset(squad_groups, 0, sizeof(squad_groups));
+        dce_memset(current_count, 0, sizeof(current_count)); dce_memset(present, 0, sizeof(present)); dce_memset(migrating, 0, sizeof(migrating)); dce_memset(squad_groups, 0, sizeof(squad_groups));
         for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {   /* squad->current_count: the living actors (a squad still in its delay has none) */
             const ai_unit_t *u = &s->unit[i];
             if (u->encounter == e && u->squad < squads && campaign_spawn_alive(c, i) && !(u->flags & AI_U_HELD)) current_count[u->squad]++;
@@ -2503,7 +2506,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
         if (a->ai_flags & GP_AI_SEATED) { a->goal_valid = 0; continue; }   /* a rider takes no orders: no command list, no firing position, no chase (units.c unit_enter_seat) */
         if (u->flags & AI_U_WAKE_SIGHT) {   /* squad_magic_sight_after_timer: a released squad knows where the player is */
             u->flags &= (uint8_t)~AI_U_WAKE_SIGHT;
-            if (!g->player.dead) { gameplay_actor_wake(a); a->target = -1; a->last_seen = 6.0f; memcpy(a->last_target, g->player_pos, sizeof(a->last_target)); }
+            if (!g->player.dead) { gameplay_actor_wake(a); a->target = -1; a->last_seen = 6.0f; dce_memcpy(a->last_target, g->player_pos, sizeof(a->last_target)); }
         }
         if (u->flags & AI_U_BRAINDEAD) { a->goal_valid = 0; continue; }
         const int listed = u->cl.list >= 0 && (uint32_t)u->cl.list < d->list_count && !(u->cl.flags & AI_CL_FINISHED);
@@ -2537,7 +2540,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
             if (u->cl.flags & AI_CL_FACE) a->ai_flags |= GP_AI_KEEP_YAW;   /* cl_perform writes the yaw (go to and face): move_actor must not turn the unit to its target */
             if ((u->cl.flags & AI_CL_DEST) && !(u->cl.flags & AI_CL_ARRIVED)) {
                 gameplay_actor_wake(a);   /* actor_moving.c:2250-2258 actor_move_to_*: an order to move wakes a dormant actor (phase 7) */
-                if (a->kind == GP_MONITOR) { memcpy(a->goal, u->cl.dest, sizeof(a->goal)); a->goal_valid = 1; }   /* flies (gameplay.c monitor_fly): no ground path */
+                if (a->kind == GP_MONITOR) { dce_memcpy(a->goal, u->cl.dest, sizeof(a->goal)); a->goal_valid = 1; }   /* flies (gameplay.c monitor_fly): no ground path */
                 else steer(w, a, k, u->cl.dest);
             } else a->goal_valid = 0;
             continue;

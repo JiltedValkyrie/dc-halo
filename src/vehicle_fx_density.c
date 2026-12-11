@@ -1,4 +1,5 @@
 #include "vehicle_fx_density.h"
+#include "dce_mem.h"
 
 static int percent = VEHICLE_FX_PERCENT_MAX;
 

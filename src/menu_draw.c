@@ -1,6 +1,7 @@
 #include "menu_draw.h"
 #include "lang.h"
 #include "profile.h"   /* #23 ACHIEVEMENTS / #33 SKULLS pages and the SAVING corner */
+#include "dce_mem.h"
 /* The words (Gouache, final copy 2026-11-06; Scholar's names, Parity fact checked): one copy for the list, the toast and the tests. Rows in profile_save.h order (the bit number). Points: mission 10, egg 10,
  * skull 10, difficulty 10 / 20 / 40 / 60 (Easy .. Legendary), Finish the Fight 20, Headhunter 30, It's Thinking 100, Two Heads are Better than One 10. */
 typedef struct { const char *name, *note; uint8_t points; } prf_text_t;
@@ -598,7 +599,7 @@ static int card_extra_lines(const mw_sink_t *s, int x, int y, const char *text, 
         char line[24];
         size_t len = e ? (size_t)(e - text) : strlen(text);
         if (len >= sizeof line) len = sizeof line - 1;
-        memcpy(line, text, len); line[len] = 0;
+        dce_memcpy(line, text, len); line[len] = 0;
         mw_text_fit(s, MW_FONT_SMALL, x, y + i * lead, line, MW_WHITE, w, 100, 70, 0);
         text = e ? e + 1 : text;
     }
@@ -622,7 +623,7 @@ static int card_extra_wrapped(const mw_sink_t *s, int x, int y, const char *text
             const char *e = strchr(t, '\n');
             size_t len = e ? (size_t)(e - t) : strlen(t);
             if (len >= sizeof seg) len = sizeof seg - 1;
-            memcpy(seg, t, len); seg[len] = 0;
+            dce_memcpy(seg, t, len); seg[len] = 0;
             if (len) n += mw_wrap_lines(s, MW_FONT_SMALL, seg, w, p);
             t = e ? e + 1 : t + strlen(t);
         }
@@ -633,7 +634,7 @@ static int card_extra_wrapped(const mw_sink_t *s, int x, int y, const char *text
         const char *e = strchr(t, '\n');
         size_t len = e ? (size_t)(e - t) : strlen(t);
         if (len >= sizeof seg) len = sizeof seg - 1;
-        memcpy(seg, t, len); seg[len] = 0;
+        dce_memcpy(seg, t, len); seg[len] = 0;
         const int room = (bottom - y) / pitch + 1 - row;   /* lines left above bottom */
         if (len && room > 0) row += mw_wrap(s, MW_FONT_SMALL, x, y + row * pitch, seg, MW_WHITE, w, pitch, room, p);
         t = e ? e + 1 : t + strlen(t);
@@ -1934,7 +1935,7 @@ static int net_line(const page_t *p, int base, const char *label, const char *va
 /* CUSTOMISE: your name (menu_t mp_name); none yet: SPARTAN (Lead ruling 11-03: everywhere, CE has no default name) */
 #define MP_CALLSIGN_CAP (MENU_MP_NAME_LEN + 1)
 static void mp_callsign(const menu_t *m, char out[MP_CALLSIGN_CAP]) {
-    if (m->mp_name[0]) { memcpy(out, m->mp_name, MENU_MP_NAME_LEN); out[MENU_MP_NAME_LEN] = 0; } else memcpy(out, "SPARTAN", 8);
+    if (m->mp_name[0]) { dce_memcpy(out, m->mp_name, MENU_MP_NAME_LEN); out[MENU_MP_NAME_LEN] = 0; } else dce_memcpy(out, "SPARTAN", 8);
 }
 
 /* UI-13: the panel header "PARENT / PAGE" (the page in slate, the two at one size, shrunk together to fit), and the link indicator (offline: its word, net_indicator);
@@ -2098,7 +2099,7 @@ static struct { char name[33], cut[37]; int width, pct; } md_room;
 static void md_room_cut(void *user, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int pct) {
     (void)user; (void)font; (void)x; (void)baseline; (void)argb;
     size_t n = strlen(text); if (n > sizeof md_room.cut - 1u) n = sizeof md_room.cut - 1u;
-    memcpy(md_room.cut, text, n); md_room.cut[n] = 0; md_room.pct = pct;
+    dce_memcpy(md_room.cut, text, n); md_room.cut[n] = 0; md_room.pct = pct;
 }
 /* the host tag's words (2026-12-03, Gouache's look; menu_native_details.h MENU_HOST_TAG_*): one source for the lobby and the JOIN list */
 static const char *host_tag_text(int kind) { return kind == 1 ? "DEDICATED SERVER" : kind == 2 ? "PLAYER HOSTED" : NULL; }
@@ -2393,7 +2394,8 @@ static void page_mp_join(page_t *p, const menu_t *m) {
                     if (width != md_room.width || strcmp(room, md_room.name)) {   /* Lead: the cut once a name or width change, not each frame */
                         mw_sink_t cut = *p->s; cut.text = md_room_cut;
                         size_t n = strlen(room); if (n > sizeof md_room.name - 1u) n = sizeof md_room.name - 1u;
-                        memcpy(md_room.name, room, n); md_room.name[n] = 0; md_room.width = width;
+                        dce_memcpy(md_room.name, room,
+                            n); md_room.name[n] = 0; md_room.width = width;
                         mw_text_fit(&cut, MW_FONT_ITEM, 0, 0, room, MW_MUTE, width, 100, 70, 0);
                     }
                     p->s->text(p->s->user, MW_FONT_ITEM, x, LOBBY_TITLE_Y, md_room.cut, MW_MUTE, md_room.pct);
@@ -3350,7 +3352,7 @@ static void page_op_profile(page_t *p, const menu_t *m) {
     char id[8];
     lang_snprintf(id, sizeof(id), "%04X", (unsigned)o->char_id);
     list_item_t items[PROFILE_ROWS];
-    memset(items, 0, sizeof(items));
+    dce_memset(items, 0, sizeof(items));
     char friend_code[OPSH_TEXT_LEN];
     const int friend_ok = made && opsh_encode_ops(o, friend_code) == OPSH_OK;   /* the code is made from the profile every time it is shown; a refused callsign has none */
     if (!friend_ok) strcpy(friend_code, "-");
@@ -3436,7 +3438,7 @@ static void page_op_roster(page_t *p, const menu_t *m) {
     const int imp = menu_op_roster_import(m, row), import_row = row == rows - 1;   /* an imported friend / the IMPORT row (Halo: DCE DEPARTURE, outpost_share.h) */
     list_item_t items[OPS_ROSTER + OPS_IMPORTS + 1];
     char seats[OPS_ROSTER][16], names[OPS_IMPORTS][8], import_seats[OPS_IMPORTS][16];
-    memset(items, 0, sizeof(items));
+    dce_memset(items, 0, sizeof(items));
     for (int i = 0; i < OPS_ROSTER; i++) {
         const int st = o->bot[i].state, seat = ops_slot_of(o, (unsigned)i);
         seats[i][0] = 0;
@@ -3554,7 +3556,7 @@ static void page_op_import(page_t *p, const menu_t *m) {
         list_item_t items[OPS_IMPORTS];
         char names[OPS_IMPORTS][8];
         int n = 0, at = 0;
-        memset(items, 0, sizeof(items));
+        dce_memset(items, 0, sizeof(items));
         for (int i = 0; i < OPS_IMPORTS; i++) {
             if (!(m->op.import[i].flags & 1u)) continue;
             ops_import_name(&m->op.import[i], names[n]);
@@ -3605,7 +3607,7 @@ static int codex_wrap(const mw_sink_t *s, const char *text, int width, codex_lin
             if (*q == ' ' || *q == 0) {
                 const int n = (int)(q - start);
                 if (n >= (int)sizeof(probe)) break;
-                memcpy(probe, start, (size_t)n);
+                dce_memcpy(probe, start, (size_t)n);
                 probe[n] = 0;
                 if (tw(s, MW_FONT_SMALL, probe, 100) > width && best_len) break;
                 best = q;
@@ -3624,7 +3626,7 @@ static int codex_wrap(const mw_sink_t *s, const char *text, int width, codex_lin
 static void codex_draw_line(const mw_sink_t *s, int x, int y, const codex_line_t *l, uint32_t argb) {
     char buf[96];
     const int n = l->length < (int)sizeof(buf) - 1 ? l->length : (int)sizeof(buf) - 1;
-    memcpy(buf, l->text, (size_t)n);
+    dce_memcpy(buf, l->text, (size_t)n);
     buf[n] = 0;
     if (!l->kind) lang_raw++;
     s->text(s->user, MW_FONT_SMALL, x, y, buf, argb, 100);
@@ -3647,7 +3649,7 @@ static void page_op_codex_story(page_t *p, const menu_t *m) {
     const int row = m->story_row >= 0 && m->story_row < OD_DOCS ? m->story_row : 0;
     list_item_t items[OD_DOCS];
     char titles[OD_DOCS][40];
-    memset(items, 0, sizeof(items));
+    dce_memset(items, 0, sizeof(items));
     for (unsigned id = 0; id < OD_DOCS; id++) {
         const int open = od_open(o, id);
         od_title(id, titles[id], sizeof(titles[id]));
@@ -3680,7 +3682,7 @@ static void page_op_codex(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
     const int row = m->cdx_row >= 0 && m->cdx_row < OPS_ROSTER ? m->cdx_row : 0;
     list_item_t items[OPS_ROSTER];
-    memset(items, 0, sizeof(items));
+    dce_memset(items, 0, sizeof(items));
     for (int i = 0; i < OPS_ROSTER; i++) {
         const int st = o->bot[i].state;
         items[i] = (list_item_t){ st == OPS_BOT_LOCKED ? "? ? ?" : opr_rows[i].callsign, st == OPS_BOT_LOCKED ? NULL : oaf_tier_name[ops_affinity_tier(o, (unsigned)i)], 0, st == OPS_BOT_LOCKED };
@@ -3746,7 +3748,7 @@ static void page_op_talk(page_t *p, const menu_t *m) {
     const int rows = m->talk_stage ? m->talk_choice_n : m->talk_topic_n;
     const int sel = rows > 0 ? (m->talk_sel < 0 ? 0 : m->talk_sel >= rows ? rows - 1 : m->talk_sel) : 0;
     list_item_t items[MENU_TALK_MAX + 1];
-    memset(items, 0, sizeof(items));
+    dce_memset(items, 0, sizeof(items));
     int count = 0;
     for (int i = 0; i < rows && i < MENU_TALK_MAX; i++) {
         const int v = m->talk_stage ? m->talk_choice[i] : m->talk_topics[i];
@@ -3870,7 +3872,7 @@ static void page_op_base(page_t *p, const menu_t *m) {
     const int row = m->base_row >= 0 && m->base_row < BASE_ROWS ? m->base_row : 0, open = ops_base_open(o);
     list_item_t items[BASE_ROWS];
     char levels[BASE_ROWS][16];
-    memset(items, 0, sizeof(items));
+    dce_memset(items, 0, sizeof(items));
     int engineer_row = 0;   /* an ENGINEER in the team's roster takes 10 % off the MOTOR POOL (the price the card shows) */
     for (unsigned i = 0; i < OPS_ROSTER && i < OPR_COUNT; i++) if (o->bot[i].state == OPS_BOT_RECRUITED && opr_rows[i].skill == OPR_SKILL_ENGINEER) engineer_row = 1;
     for (int f = 0; f < OPS_FACILITIES; f++) {
@@ -4569,7 +4571,7 @@ static const char *plain(const char *v, char *out, size_t cap) {
     size_t n = strlen(v);
     if (n >= 4 && (v[0] == '<' || v[0] == FONT_GHOST_LT) && v[1] == ' ') { v += 2; n -= 4; }
     if (n >= cap) n = cap - 1;
-    memcpy(out, v, n);
+    dce_memcpy(out, v, n);
     out[n] = 0;
     return out;
 }
@@ -5026,7 +5028,7 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text, int kind) {   /*
     if (split) {
         size_t n = (size_t)(split - text);
         if (n >= sizeof title_text) n = sizeof title_text - 1;
-        memcpy(title_text, text, n);
+        dce_memcpy(title_text, text, n);
         title_text[n] = 0;
         title = title_text;
         text = split + 1;

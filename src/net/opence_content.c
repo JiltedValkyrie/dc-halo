@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_content.h"
 #include <string.h>
+#include "../dce_mem.h"
 
 static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | (unsigned)p[1] << 8); }
 static uint32_t le32(const uint8_t *p) {
@@ -291,7 +292,7 @@ unsigned opence_content_min_players(const opence_session_t *s) {
 int opence_content_profile(const opence_session_t *s, unsigned profile,
                            uint32_t implemented, opence_profile_t *out) {
     if (!out) return OPENCE_CONTENT_BAD_STATE;
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     if (!session_valid(s)) return OPENCE_CONTENT_BAD_STATE;
     const opence_settings_t *v = &s->settings;
     const opence_stock_map_t *map = opence_content_session_map(s);
@@ -386,7 +387,7 @@ int opence_content_open(opence_content_t *out, opence_content_read_fn read,
                         void *ctx, uint32_t bytes, const uint8_t hashes[96], uint8_t b[128]) {
     opence_content_t v;
     if (!out) return 0;
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     if (!read || !hashes || !b || bytes < 128 || !read(ctx, 0, b, 128) ||
         memcmp(b, "OCCT", 4) || le16(b + 4) != 1 || le16(b + 6) != 128 ||
         le32(b + 28) || memcmp(b + 32, hashes, 96)) return 0;
@@ -441,7 +442,7 @@ int opence_content_ticket(opence_load_ticket_t *out, const opence_session_t *s,
                           const opence_content_t *v, opence_content_read_fn read, void *ctx) {
     opence_profile_t checked;
     if (!out) return 0;
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     if (!generation || !p || !v || !read || !session_valid(s) || p->revision != s->revision ||
         p->missing || opence_content_profile(s, p->profile, p->required, &checked) ||
         memcmp(p, &checked, sizeof(checked)) || !v->tags || v->bytes < 128) return 0;
@@ -476,7 +477,7 @@ void opence_content_name(const uint8_t wide[24], char out[OPENCE_CONTENT_NAME + 
         out[n] = cp >= 32u && cp < 127u ? (char)cp : '?';
     }
     out[n] = 0;
-    if (!n) memcpy(out, "Player", 7);
+    if (!n) dce_memcpy(out, "Player", 7);
 }
 int opence_content_teams(const opence_session_t *s, uint8_t team[OPENCE_XP_PLAYERS]) {
     if (!s || !team) return 0;

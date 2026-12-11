@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define TABLE_SIZE 1024
 #define TABLE_MASK (TABLE_SIZE - 1)
@@ -140,28 +141,28 @@ float objfunc_transition(int type, float v) {
  *  28 f32 inverse_step | 32 f32 inverse_sawtooth | 36 i8 add | 37 i8 scale_result | 38 i8 bounds_mode | 39 i8 turn_off (-1 none)
  *  40 f32 lower | 44 f32 upper | 48 f32 inverse_bounds | 52 f32 scale_by | 56..63 zero */
 void objfunc_def_read(const uint8_t *r, objfunc_def_t *o) {
-    memset(o, 0, sizeof(*o));
-    memcpy(&o->flags, r + 0, 4);
-    memcpy(&o->inverse_period, r + 4, 4);
+    dce_memset(o, 0, sizeof(*o));
+    dce_memcpy(&o->flags, r + 0, 4);
+    dce_memcpy(&o->inverse_period, r + 4, 4);
     o->scale_period_by = (int8_t)r[8];
     o->wave = (int8_t)r[9];
     o->scale_function_by = (int8_t)r[10];
     o->wobble_wave = (int8_t)r[11];
-    memcpy(&o->wobble_period, r + 12, 4);
-    memcpy(&o->wobble_magnitude, r + 16, 4);
-    memcpy(&o->square_threshold, r + 20, 4);
-    memcpy(&o->step_count, r + 24, 2);
+    dce_memcpy(&o->wobble_period, r + 12, 4);
+    dce_memcpy(&o->wobble_magnitude, r + 16, 4);
+    dce_memcpy(&o->square_threshold, r + 20, 4);
+    dce_memcpy(&o->step_count, r + 24, 2);
     o->map_to = (int8_t)r[26];
-    memcpy(&o->inverse_step, r + 28, 4);
-    memcpy(&o->inverse_sawtooth, r + 32, 4);
+    dce_memcpy(&o->inverse_step, r + 28, 4);
+    dce_memcpy(&o->inverse_sawtooth, r + 32, 4);
     o->add = (int8_t)r[36];
     o->scale_result = (int8_t)r[37];
     o->bounds_mode = (int8_t)r[38];
     o->turn_off = (int8_t)r[39];
-    memcpy(&o->lower, r + 40, 4);
-    memcpy(&o->upper, r + 44, 4);
-    memcpy(&o->inverse_bounds, r + 48, 4);
-    memcpy(&o->scale_by, r + 52, 4);
+    dce_memcpy(&o->lower, r + 40, 4);
+    dce_memcpy(&o->upper, r + 44, 4);
+    dce_memcpy(&o->inverse_bounds, r + 48, 4);
+    dce_memcpy(&o->scale_by, r + 52, 4);
 }
 
 /* OBJECT_INCOMING_FUNCTION_GET_VALUE (objects.c :87-92) */

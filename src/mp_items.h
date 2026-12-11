@@ -19,6 +19,7 @@
 #include <string.h>
 #include "mp_engine.h"
 #include "mp_netgame.h"
+#include "dce_mem.h"
 
 #define MP_ITEMS_MAX 72   /* Zanzibar has 65 Slayer rows (the active camouflage is the 65th), the CE maps at most 50; MP_BOT_ITEM_BITS (mp_bot.h) must cover it */
 
@@ -44,7 +45,7 @@ static inline int32_t mp_item_spot_period(const mp_netgame_t *ng, const mp_netga
 
 /* The spots of game type `type` (MP_GT_*): every netgame equipment row that matches (match_game_type) and names a collection, in scenario order. */
 static inline void mp_items_build(mp_items_t *s, const mp_netgame_t *ng, int type) {
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     for (unsigned i = 0; ng->h && i < ng->h->items; i++) {
         const mp_netgame_item_t *it = &ng->item[i];
         if (it->collection < 0 || !mp_match_game_type(type, 4, it->types)) continue;

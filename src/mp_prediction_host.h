@@ -9,6 +9,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "mp_prediction.h"
 #include "bipmove.h"
+#include "dce_mem.h"
 
 #define MP_HOST_PREDICTION_ACCEPT 3.5f
 #define MP_HOST_PREDICTION_BLEND .25f
@@ -42,7 +43,8 @@ typedef struct {
     uint32_t airborne_ticks;
 } mp_prediction_bound_t;
 
-static inline void mp_prediction_host_reset(mp_prediction_host_t *h) { memset(h, 0, sizeof *h); }
+static inline void mp_prediction_host_reset(mp_prediction_host_t *h) { dce_memset(h, 0,
+    sizeof *h); }
 
 static inline void mp_prediction_bound(mp_prediction_host_t *h, uint32_t now, uint32_t life,
         const bipmove_player_info_t *pi, const bipmove_kind_t *kind, float run_scale,
@@ -50,13 +52,14 @@ static inline void mp_prediction_bound(mp_prediction_host_t *h, uint32_t now, ui
     mp_prediction_speed_t *n = &h->noted;
     float taken = shz_vec3_magnitude(n->velocity);
     if (n->life != life) {
-        memset(n, 0, sizeof *n); n->life = life; n->ground_time = now;
+        dce_memset(n, 0, sizeof *n); n->life = life; n->ground_time = now;
         n->ground_height = n->top_height = position.z; taken = 0.0f;
         h->anchor.valid = h->echo_valid = 0;
     }
     const uint32_t span = now - n->time;
     if (span >= 2u * MP_HOST_PREDICTION_SPAN) {
-        n->time = now; memset(n->speeds, 0, sizeof n->speeds); memset(n->rises, 0, sizeof n->rises);
+        n->time = now; dce_memset(n->speeds, 0, sizeof n->speeds); dce_memset(n->rises, 0,
+            sizeof n->rises);
     } else if (span >= MP_HOST_PREDICTION_SPAN) {
         n->time = now; n->speeds[1] = n->speeds[0]; n->rises[1] = n->rises[0];
         n->speeds[0] = n->rises[0] = 0.0f;
@@ -183,7 +186,7 @@ static inline int mp_prediction_host_step(mp_prediction_host_t *h, uint32_t now,
                         if (riding) h->anchor.position.z = position.z;
                     }
                     h->anchor.taken_host_time = now; h->anchor.taken_position = position;
-                    memcpy(pos, position.e, sizeof position.e); memcpy(vel, velocity.e, sizeof velocity.e);
+                    dce_memcpy(pos, position.e, sizeof position.e); dce_memcpy(vel, velocity.e, sizeof velocity.e);
                 }
             }
         }

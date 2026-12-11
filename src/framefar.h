@@ -34,6 +34,7 @@
  * against 0 and 2) in exchange for 10x fewer near/far flips (the a50 pops). */
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define FF_MAX 64u
 #define FF_EMA_S 0.35f
@@ -80,7 +81,7 @@ static inline void framefar_prime(framefar_t *f) {   /* the timers framefar_rese
     f->ready = 1;
 }
 static inline void framefar_reset(framefar_t *f) {
-    memset(f, 0, sizeof(*f));
+    dce_memset(f, 0, sizeof(*f));
     framefar_prime(f);
 }
 
@@ -112,7 +113,7 @@ static inline void framefar_add(framefar_t *f, const framefar_seen_t *s) {
     f->n++;
 }
 static inline void framefar_remove(framefar_t *f, unsigned i) {
-    memmove(&f->far[i], &f->far[i + 1], (f->n - i - 1) * sizeof(f->far[0]));
+    dce_memmove(&f->far[i], &f->far[i + 1], (f->n - i - 1) * sizeof(f->far[0]));
     f->n--;
 }
 /* Drop one key from the far set (its character is gone and the key may come back as another one: a reused actor row). */

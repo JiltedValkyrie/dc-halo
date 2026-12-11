@@ -2,6 +2,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "impostor.h"
 #include "env_levels.h"
+#include "dce_mem.h"
 
 /* impostors.pak blob (tools/assets/bake_impostors.py), little endian:
  *   0 'DCIM', 4 version u16, 6 cels u16, 8 side u16, 10 grid u16, 12 fmt u8, 13 flags u8, 14 mips u8, 15 pad,
@@ -10,26 +11,26 @@
 int impostor_parse(impostor_t *im, const void *blob, uint32_t size) {
     const uint8_t *b = blob;
     uint16_t version;
-    memset(im, 0, sizeof(*im));
+    dce_memset(im, 0, sizeof(*im));
     if (size < IMPOSTOR_HEADER || memcmp(b, "DCIM", 4))
         return -1;
-    memcpy(&version, b + 4, 2);
-    memcpy(&im->cels, b + 6, 2);
-    memcpy(&im->side, b + 8, 2);
-    memcpy(&im->grid, b + 10, 2);
+    dce_memcpy(&version, b + 4, 2);
+    dce_memcpy(&im->cels, b + 6, 2);
+    dce_memcpy(&im->side, b + 8, 2);
+    dce_memcpy(&im->grid, b + 10, 2);
     im->fmt = b[12]; im->flags = b[13]; im->mips = b[14];
-    memcpy(&im->half, b + 16, 4);
-    memcpy(&im->radius, b + 20, 4);
-    memcpy(&im->cutoff0, b + 24, 4);
-    memcpy(im->centre, b + 28, 12);
-    memcpy(&im->tex_offset, b + 40, 4);
-    memcpy(&im->tex_size, b + 44, 4);
+    dce_memcpy(&im->half, b + 16, 4);
+    dce_memcpy(&im->radius, b + 20, 4);
+    dce_memcpy(&im->cutoff0, b + 24, 4);
+    dce_memcpy(im->centre, b + 28, 12);
+    dce_memcpy(&im->tex_offset, b + 40, 4);
+    dce_memcpy(&im->tex_size, b + 44, 4);
     if (version != 1 || !im->cels || im->cels > IMPOSTOR_MAX_CELS || !im->grid || (uint32_t)im->grid * im->grid < im->cels ||
         im->side < 8 || im->side > 1024 || (im->side & (im->side - 1)) || !(im->half > 0.0f) ||
         im->tex_offset < IMPOSTOR_HEADER + (uint32_t)im->cels * IMPOSTOR_CEL_BYTES || (im->tex_offset & 31) || !im->tex_size ||
         size < IMPOSTOR_HEADER + (uint32_t)im->cels * IMPOSTOR_CEL_BYTES)
         return -1;
-    memcpy(im->cel, b + IMPOSTOR_HEADER, (size_t)im->cels * IMPOSTOR_CEL_BYTES);
+    dce_memcpy(im->cel, b + IMPOSTOR_HEADER, (size_t)im->cels * IMPOSTOR_CEL_BYTES);
     return 0;
 }
 
@@ -57,14 +58,14 @@ uint32_t impostor_crc32(const void *data, uint32_t size) {
 
 static float motion_float(const uint8_t *p) {
     float value;
-    memcpy(&value, p, 4);
+    dce_memcpy(&value, p, 4);
     return value;
 }
 
 /* Bit check remains effective under the Dreamcast build's -ffast-math. */
 static int motion_finite(const uint8_t *p) {
     uint32_t bits;
-    memcpy(&bits, p, 4);
+    dce_memcpy(&bits, p, 4);
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
 
@@ -80,13 +81,13 @@ int impostor_motion_parse(impostor_motion_t *m, const void *blob, uint32_t size)
     const uint8_t *b = blob;
     uint16_t version, views;
     uint32_t atlas, roots, samples;
-    memset(m, 0, sizeof(*m));
+    dce_memset(m, 0, sizeof(*m));
     if (size < 32 || memcmp(b, "DCIA", 4)) return -1;
-    memcpy(&version, b + 4, 2); memcpy(&m->frames, b + 6, 2);
-    memcpy(&m->poses, b + 8, 2); memcpy(&views, b + 10, 2);
-    memcpy(&atlas, b + 12, 4); memcpy(&roots, b + 16, 4); memcpy(&samples, b + 20, 4);
-    memcpy(&m->graph_crc, b + 24, 4);
-    memcpy(&m->model_crc, b + 28, 4);
+    dce_memcpy(&version, b + 4, 2); dce_memcpy(&m->frames, b + 6, 2);
+    dce_memcpy(&m->poses, b + 8, 2); dce_memcpy(&views, b + 10, 2);
+    dce_memcpy(&atlas, b + 12, 4); dce_memcpy(&roots, b + 16, 4); dce_memcpy(&samples, b + 20, 4);
+    dce_memcpy(&m->graph_crc, b + 24, 4);
+    dce_memcpy(&m->model_crc, b + 28, 4);
     /* Two layouts: the 8 / 58 view clip atlas (512 square, 16 x 16 cells of 32 px, up to 32 poses) and Cortana's one front view (1024
      * square, 4 x 4 cells of 256 px, up to 16 poses: cortana_card.py, an additive card). */
     int classic = views == 8 || views == 58, hires = views == 1;
@@ -129,7 +130,7 @@ void impostor_motion_sample(const impostor_motion_t *m, float frame, impostor_sa
     unsigned a = (unsigned)frame, b = a + 1 < m->frames ? a + 1 : a;
     float fraction = frame - a;
     float qa[4], qb[4];
-    memcpy(qa, m->roots + a * 28, 16); memcpy(qb, m->roots + b * 28, 16);
+    dce_memcpy(qa, m->roots + a * 28, 16); dce_memcpy(qb, m->roots + b * 28, 16);
     shz_quat_t q0 = shz_quat_init(qa[3], qa[0], qa[1], qa[2]);
     shz_quat_t q1 = shz_quat_init(qb[3], qb[0], qb[1], qb[2]);
     shz_quat_t q = shz_quat_nlerp(q0, q1, fraction);
@@ -144,7 +145,7 @@ void impostor_motion_sample(const impostor_motion_t *m, float frame, impostor_sa
     while (pose + 1 < m->poses && frame >= .5f *
            (motion_float(m->samples + pose * 20) + motion_float(m->samples + (pose + 1) * 20))) pose++;
     out->half = motion_float(m->samples + pose * 20 + 4);
-    memcpy(out->centre, m->samples + pose * 20 + 8, 12);
+    dce_memcpy(out->centre, m->samples + pose * 20 + 8, 12);
     out->first_cell = pose * m->atlas.cels;
     unsigned lo = 0;   /* the last pose at or before the frame, and the next one */
     while (lo + 1 < m->poses && frame >= motion_float(m->samples + (lo + 1) * 20)) lo++;
@@ -157,7 +158,7 @@ void impostor_motion_sample(const impostor_motion_t *m, float frame, impostor_sa
     for (unsigned i = 0; i < 2; i++) {
         out->pair_cell[i] = pick[i] * m->atlas.cels;
         out->pair_half[i] = motion_float(m->samples + pick[i] * 20 + 4);
-        memcpy(out->pair_centre[i], m->samples + pick[i] * 20 + 8, 12);
+        dce_memcpy(out->pair_centre[i], m->samples + pick[i] * 20 + 8, 12);
     }
 }
 

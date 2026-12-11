@@ -29,6 +29,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define MODEL_BOUNDS_MAX_NODES 64     /* = ANIM_MAX_NODES: a part's node set is one 64 bit mask */
 #define MODEL_BOUNDS_EPS 0.005f       /* wu added to every view space radius: float rounding of the vertex transform and of the sphere centre (|error| < 1e-4 at 100 wu) */
@@ -87,16 +88,16 @@ static inline uint64_t model_bounds_build(const uint8_t *vertices, uint32_t vcou
     for (int pass = 0; pass < 2; pass++) {   /* pass 0: boxes and part sets, pass 1: radii about the box centres */
         for (unsigned p = 0; p < nparts; p++) {
             uint32_t first, count;
-            memcpy(&first, parts + p * 40 + 4, 4);
-            memcpy(&count, parts + p * 40 + 8, 4);
+            dce_memcpy(&first, parts + p * 40 + 4, 4);
+            dce_memcpy(&count, parts + p * 40 + 8, 4);
             uint64_t set = 0;
             if (first > vcount || count > vcount - first) { part_nodes[p] = 0; continue; }   /* a part that is not inside the array is never culled */
             for (uint32_t i = first; i < first + count; i++) {
                 const uint8_t *vb = vertices + (size_t)i * 24;
                 float v[3];
                 uint16_t wq;
-                memcpy(v, vb, 12);
-                memcpy(&wq, vb + 22, 2);
+                dce_memcpy(v, vb, 12);
+                dce_memcpy(&wq, vb + 22, 2);
                 unsigned n0 = vb[20], n1 = vb[21];
                 if (n0 >= nodes) n0 = 0;
                 if (n1 >= nodes) n1 = n0;

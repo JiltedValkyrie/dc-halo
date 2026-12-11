@@ -1,7 +1,8 @@
 #include <string.h>
 #include "autosave.h"
+#include "dce_mem.h"
 
-void autosave_init(autosave_t *a) { memset(a, 0, sizeof(*a)); }
+void autosave_init(autosave_t *a) { dce_memset(a, 0, sizeof(*a)); }
 
 void autosave_request(autosave_t *a, int mode) {
     if (mode == AUTOSAVE_UNSAFE) {   /* main_save_map_nonsafe */

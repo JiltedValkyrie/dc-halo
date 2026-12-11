@@ -4,6 +4,7 @@
 #include "shadow.h"
 
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 float shadow_intensity(float diameter_px, const float shadow_color[3], float camo) {
     float darkness = 1.0f - (shz_dot6f(shadow_color[0], shadow_color[1], shadow_color[2], 0.299f, 0.587f, 0.114f));
@@ -242,12 +243,12 @@ unsigned shadow_queue_add(shadow_queue_t *q, unsigned count, unsigned char_cap, 
         if ((q[i].vehicle != 0) == veh) { same++; far = i; }   /* far: the last of its kind = the farthest, the queue is nearest first */
     if (same >= cap) {   /* this kind is full: the new one replaces the farthest of the kind when it is nearer */
         if (!(q[far].dist2 > dist2)) return count;
-        memmove(&q[far], &q[far + 1], (count - far - 1) * sizeof(q[0]));
+        dce_memmove(&q[far], &q[far + 1], (count - far - 1) * sizeof(q[0]));
         count--;
     }
     unsigned at = count;
     while (at > 0 && q[at - 1].dist2 > dist2) at--;
-    memmove(&q[at + 1], &q[at], (count - at) * sizeof(q[0]));
+    dce_memmove(&q[at + 1], &q[at], (count - at) * sizeof(q[0]));
     q[at] = (shadow_queue_t){ (uint16_t)placement, dist2, diameter, 0, (uint8_t)veh };
     return count + 1;
 }

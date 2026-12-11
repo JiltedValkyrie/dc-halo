@@ -25,6 +25,7 @@
 #include "lang.h"
 #include "objfunc.h"
 #include "serial_out.h"
+#include "dce_mem.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include <malloc.h>
 #include "map_mp.h"
@@ -235,8 +236,8 @@ static uint32_t prof_us[HUD_PROF_SLOTS], prof_pips;
 static uint64_t prof_mark;
 static void prof_lap(int slot) { uint64_t now = timer_us_gettime64(); prof_us[slot] += (uint32_t)(now - prof_mark); prof_mark = now; }
 void hud_game_profile(uint32_t us[HUD_PROF_SLOTS], uint32_t *pips) {
-    memcpy(us, prof_us, sizeof(prof_us)); *pips = prof_pips;
-    memset(prof_us, 0, sizeof(prof_us)); prof_pips = 0;
+    dce_memcpy(us, prof_us, sizeof(prof_us)); *pips = prof_pips;
+    dce_memset(prof_us, 0, sizeof(prof_us)); prof_pips = 0;
 }
 
 static const pvr_poly_hdr_t *meter_header(void) {
@@ -297,10 +298,10 @@ static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4],
     uint64_t pip_t0 = timer_us_gettime64();
     prof_pips += n;
     pip_key_t key;
-    memset(&key, 0, sizeof(key));   /* padding too: the key is compared with memcmp */
+    dce_memset(&key, 0, sizeof(key));   /* padding too: the key is compared with memcmp */
     key.mt = mt; key.above = shape ? INT32_MIN : above; key.up_to = shape ? (int)*shape : up_to;   /* a shape keys on its tint */
     key.squeeze = squeeze; key.scale = hud_scale; key.scale_x = hud_scale_x; key.off = hud_off;
-    memcpy(key.x, x, sizeof(key.x)); memcpy(key.y, y, sizeof(key.y));
+    dce_memcpy(key.x, x, sizeof(key.x)); dce_memcpy(key.y, y, sizeof(key.y));
     if (!shape) hud_meter_pip_prepare(d, &key.colors);   /* the meter's colours unpacked once, not per pip */
     const pvr_poly_hdr_t *hdr = meter_header();
     pvr_prim((void *)hdr, sizeof(*hdr));   /* one header for the whole range: a pip is just its four vertices */
@@ -552,7 +553,7 @@ static void h2_digits(const hud_sink_t *sk, float x, float y, int value, int cou
     for (int i = 0; i < count; i++) {
         if (i && !value) break;
         hud_draw_t d;
-        memset(&d, 0, sizeof(d));
+        dce_memset(&d, 0, sizeof(d));
         d.bitmap = dg->bitmap.index; d.sequence = 0; d.frame = value % 10; d.corner = HUD_ANCHOR_TOP_LEFT; d.has_point = 1;
         d.px = (int)cx; d.py = (int)y; d.scale = scale; d.argb = argb;
         sk->draw(sk->user, &d);
@@ -2237,7 +2238,7 @@ void hud_game_release(void) {
     blob_count = 0;
     free(sprite_file);
     sprite_file = NULL;
-    memset(&spr, 0, sizeof(spr));
+    dce_memset(&spr, 0, sizeof(spr));
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     h2hud_release();
     h2guns_release();
@@ -2260,7 +2261,7 @@ void hud_game_reset(void) {
     help_name[0] = 0;
     swap_item = -1; swap_remind = 0; skull_name[0] = 0;
     veh_prompt = 0; veh_arg0 = veh_arg1 = -1;
-    memset(log_lines, 0, sizeof(log_lines));
+    dce_memset(log_lines, 0, sizeof(log_lines));
     hud_game_screen_reset();
 }
 
@@ -2486,7 +2487,7 @@ static float draw_runs(const dc_run_t *runs, int count, float x0, float y, uint3
                     char buf[RUN_TEXT];
                     size_t len = (size_t)(s - seg);
                     if (len >= sizeof(buf)) len = sizeof(buf) - 1;
-                    memcpy(buf, seg, len); buf[len] = 0;
+                    dce_memcpy(buf, seg, len); buf[len] = 0;
                     if (len) { hud_text(x, y, buf, MSG_SCALE, 60, argb); x += hud_text_width(buf, MSG_SCALE); }
                     if (!*s) break;
                     x = x0; y += line; seg = s + 1;   /* "|n": a new line */
@@ -2677,7 +2678,7 @@ void hud_game_help(const char *name) {
 
 static void clear_lines(void) {
     help_name[0] = 0;
-    memset(log_lines, 0, sizeof(log_lines));
+    dce_memset(log_lines, 0, sizeof(log_lines));
 }
 void hud_game_clear(void) {
     clear_lines();
@@ -2882,8 +2883,8 @@ static const pvr_poly_hdr_t *additive_header(void) {   /* untextured, source alp
 }
 
 void hud_game_screen_reset(void) {
-    memset(&flash, 0, sizeof(flash));
-    memset(&letterbox, 0, sizeof(letterbox));
+    dce_memset(&flash, 0, sizeof(flash));
+    dce_memset(&letterbox, 0, sizeof(letterbox));
     for (int i = 0; i < TITLE_SLOTS; i++) titles[i].string = -1;
     fade.active = 0;
 }
@@ -3163,7 +3164,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
         }
         last_weapon = f->weapon_kind;
     }
-    memset(&weapon_state, 0, sizeof(weapon_state));
+    dce_memset(&weapon_state, 0, sizeof(weapon_state));
     weapon_state.has_weapon = f->weapon_kind >= 0 || f->veh_weapon > 0;
     weapon_state.magazine_count = f->mag_capacity > 0;
     weapon_state.heat = f->heat;
@@ -3207,14 +3208,14 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     const uint8_t *gb = hudg_tag == HUD_NONE ? NULL : tag_blob(NULL, hudg_tag, &size);
     const hud_globals_t *hg = gb && size >= sizeof(hud_globals_t) ? (const hud_globals_t *)gb : NULL;
     hud_sensor_in_t in;
-    memset(&in, 0, sizeof(in));
+    dce_memset(&in, 0, sizeof(in));
     if (hg && f->motion_sensor) {
         in.range = hg->motion_sensor_range; in.scale = hg->motion_sensor_scale; in.velocity_sensitivity = hg->motion_sensor_velocity_sensitivity;
         int count = f->unit_count > HUD_SENSOR_UNITS ? HUD_SENSOR_UNITS : f->unit_count;
         for (int i = 0; i < count; i++) {
             hud_sensor_unit_t *u = &sensor_units[i];
             u->valid = (f->unit_flags[i] & HUD_UNIT_VALID) != 0;
-            memcpy(u->pos, f->unit_pos[i], sizeof(u->pos));
+            dce_memcpy(u->pos, f->unit_pos[i], sizeof(u->pos));
             u->enemy = (f->unit_flags[i] & HUD_UNIT_ENEMY) != 0;
             u->self = (f->unit_flags[i] & HUD_UNIT_SELF) != 0;
             u->size = (f->unit_flags[i] >> HUD_UNIT_SIZE_SHIFT) & 3;
@@ -3222,13 +3223,13 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
                 float dx = u->pos[0] - sensor_prev[i][0], dy = u->pos[1] - sensor_prev[i][1], dz = u->pos[2] - sensor_prev[i][2];
                 const float gap = sensor_prev_tick >= 0 && now > sensor_prev_tick ? (float)(now - sensor_prev_tick) : 1.0f;   /* OpenCE reads the velocity per tick: a slow frame spans several */
                 u->moving = sensor_prev_tick >= 0 && (shz_mag_sqr3f(dx, dy, dz)) / (gap * gap) >= in.velocity_sensitivity;
-                memcpy(sensor_prev[i], u->pos, sizeof(u->pos));
+                dce_memcpy(sensor_prev[i], u->pos, sizeof(u->pos));
             }
             if (f->unit_flags[i] & HUD_UNIT_FIRING) u->moving = 1;
         }
         sensor_prev_tick = now;
         in.units = sensor_units; in.unit_count = count;
-        memcpy(in.eye, f->eye, sizeof(in.eye)); in.yaw = f->yaw;
+        dce_memcpy(in.eye, f->eye, sizeof(in.eye)); in.yaw = f->yaw;
         hud_sensor_tick(&sensor, now, &in);
     }
 
@@ -3284,8 +3285,8 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     prof_lap(HUD_PROF_SENSOR);
     if (f->nav_count > 0) {   /* hud.c:1512: after the unit interface, before the damage indicators */
         hud_nav_view_t view;
-        memcpy(view.eye, f->eye, sizeof(view.eye)); memcpy(view.right, f->right, sizeof(view.right));
-        memcpy(view.forward, f->forward, sizeof(view.forward)); memcpy(view.up, f->up, sizeof(view.up));
+        dce_memcpy(view.eye, f->eye, sizeof(view.eye)); dce_memcpy(view.right, f->right, sizeof(view.right));
+        dce_memcpy(view.forward, f->forward, sizeof(view.forward)); dce_memcpy(view.up, f->up, sizeof(view.up));
         view.focal = f->focal;
         hud_nav_render(&sink, hudg_tag, digits_tag, &view, f->nav, f->nav_count > HUD_MAX_NAV ? HUD_MAX_NAV : f->nav_count);
     }

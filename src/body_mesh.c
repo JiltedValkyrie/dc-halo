@@ -2,21 +2,22 @@
 
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define HEADER_BYTES 8
 #define BODY_HEADER_BYTES 16
 #define REGION_BYTES 12
 #define PIECE_BYTES 20
 
-static uint16_t rd16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
-static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static uint16_t rd16(const uint8_t *p) { uint16_t v; dce_memcpy(&v, p, 2); return v; }
+static uint32_t rd32(const uint8_t *p) { uint32_t v; dce_memcpy(&v, p, 4); return v; }
 
 /* The body at byte `off`: its header and table bounds, every piece inside its vertex / triangle arrays, every triangle's corners inside its piece. */
 static int parse_body(const uint8_t *data, uint32_t size, uint32_t off, body_mesh_t *b) {
     if (off < HEADER_BYTES || (off & 3u) || off > size || size - off < BODY_HEADER_BYTES) return -1;
     const uint8_t *p = data + off;
     b->coll_tag = rd32(p); b->model_tag = rd32(p + 4);
-    memcpy(&b->scale, p + 8, 4);
+    dce_memcpy(&b->scale, p + 8, 4);
     b->piece_count = rd16(p + 12); b->region_count = p[14];
     if (!(b->scale > 0.0f && b->scale < 1.0f) || !b->piece_count || !b->region_count || b->region_count > BODY_MESH_MAX_REGIONS) return -1;
     uint32_t tables = BODY_HEADER_BYTES + (uint32_t)b->region_count * REGION_BYTES + (uint32_t)b->piece_count * PIECE_BYTES;
@@ -51,7 +52,7 @@ static int parse_body(const uint8_t *data, uint32_t size, uint32_t off, body_mes
 }
 
 int body_mesh_load(body_mesh_set_t *set, const uint8_t *data, uint32_t size) {
-    memset(set, 0, sizeof(*set));
+    dce_memset(set, 0, sizeof(*set));
     if (!data || size < HEADER_BYTES || memcmp(data, "DCBK", 4) || rd16(data + 4) != 1) return -1;
     unsigned count = rd16(data + 6);
     if (size - HEADER_BYTES < count * 4u) return -1;
@@ -142,7 +143,7 @@ int body_mesh_ray(const body_mesh_t *b, const uint8_t perm[], body_mesh_node_fn 
         const float s = b->scale;
         {   /* the piece's bounding sphere: |lo + t ld - c|^2 = r^2 has no root -> the ray passes it (ld is not unit: a = ld.ld) */
             int16_t c16[3];
-            memcpy(c16, pc + 12, 6);
+            dce_memcpy(c16, pc + 12, 6);
             float r = rd16(pc + 18) * s;
             shz_vec3_t oc = shz_vec3_sub(lo, shz_vec3_init(c16[0] * s, c16[1] * s, c16[2] * s));
             float a = shz_vec3_dot(ld, ld), bq = shz_vec3_dot(oc, ld), cq = shz_vec3_dot(oc, oc) - r * r;

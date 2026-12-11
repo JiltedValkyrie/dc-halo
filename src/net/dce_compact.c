@@ -6,6 +6,7 @@
 
 #include <math.h>
 #include <string.h>
+#include "../dce_mem.h"
 
 #define POSITION_SCALE 256.0f /* 1/256 world unit in 3 bytes: the whole +-32768 range */
 #define VELOCITY_SCALE 1024.0f
@@ -266,7 +267,7 @@ static void axes_unpack(uint32_t packed, float forward[3], float up[3])
 
 void dce_change_context_reset(struct dce_change_context *context)
 {
-	memset(context, 0, sizeof(*context));
+	dce_memset(context, 0, sizeof(*context));
 }
 
 static void quantize_colors(float const colors[4][3], uint8_t out[12])
@@ -313,7 +314,7 @@ size_t dce_change_encode(struct dce_change_context *context, struct dce_change c
 	entry = &context->entries[(uint32_t)c->definition_index % DCE_CHANGE_CACHE_ENTRIES];
 	if (!entry->valid || entry->definition_index != c->definition_index)
 	{
-		memset(entry, 0, sizeof(*entry));
+		dce_memset(entry, 0, sizeof(*entry));
 		entry->definition_index = c->definition_index;
 		entry->valid = 1;
 		extra |= EXTRA_COLORS | EXTRA_REGIONS;
@@ -366,15 +367,15 @@ size_t dce_change_encode(struct dce_change_context *context, struct dce_change c
 		*p++ = extra;
 		if (extra & EXTRA_COLORS)
 		{
-			memcpy(p, colors, 12);
+			dce_memcpy(p, colors, 12);
 			p += 12;
-			memcpy(entry->colors, colors, 12);
+			dce_memcpy(entry->colors, colors, 12);
 		}
 		if (extra & EXTRA_REGIONS)
 		{
-			memcpy(p, c->regions, 8);
+			dce_memcpy(p, c->regions, 8);
 			p += 8;
-			memcpy(entry->regions, c->regions, 8);
+			dce_memcpy(entry->regions, c->regions, 8);
 		}
 		if (extra & EXTRA_SHADER)
 			*p++ = c->shader;
@@ -400,7 +401,7 @@ size_t dce_change_decode(struct dce_change_context *context, uint8_t const *in, 
 	struct dce_change_entry *entry;
 	int i;
 
-	memset(c, 0, sizeof(*c));
+	dce_memset(c, 0, sizeof(*c));
 	c->owner_player = 0xFF;
 	c->owner_team = -1;
 	if (size < 1)
@@ -463,7 +464,7 @@ size_t dce_change_decode(struct dce_change_context *context, uint8_t const *in, 
 	entry = &context->entries[(uint32_t)c->definition_index % DCE_CHANGE_CACHE_ENTRIES];
 	if (!entry->valid || entry->definition_index != c->definition_index)
 	{
-		memset(entry, 0, sizeof(*entry));
+		dce_memset(entry, 0, sizeof(*entry));
 		entry->definition_index = c->definition_index;
 		entry->valid = 1;
 		/* (the encoder sends both when it has none) */
@@ -480,14 +481,14 @@ size_t dce_change_decode(struct dce_change_context *context, uint8_t const *in, 
 		{
 			if (end - p < 12)
 				return 0;
-			memcpy(entry->colors, p, 12);
+			dce_memcpy(entry->colors, p, 12);
 			p += 12;
 		}
 		if (extra & EXTRA_REGIONS)
 		{
 			if (end - p < 8)
 				return 0;
-			memcpy(entry->regions, p, 8);
+			dce_memcpy(entry->regions, p, 8);
 			p += 8;
 		}
 		if (extra & EXTRA_SHADER)
@@ -509,7 +510,7 @@ size_t dce_change_decode(struct dce_change_context *context, uint8_t const *in, 
 	}
 	for (i = 0; i < 12; i++)
 		c->colors[i / 3][i % 3] = (float)entry->colors[i] / 255.0f;
-	memcpy(c->regions, entry->regions, 8);
+	dce_memcpy(c->regions, entry->regions, 8);
 	context->previous_definition = c->definition_index;
 	context->previous_valid = 1;
 	return (size_t)(p - in);
@@ -566,7 +567,7 @@ size_t dce_state_encode(uint8_t const *previous, size_t previous_size, uint8_t c
 			}
 			p += dce_put_varint(p, (uint32_t)(start - last_end));
 			p += dce_put_varint(p, (uint32_t)(end - start));
-			memcpy(p, state + start, end - start);
+			dce_memcpy(p, state + start, end - start);
 			p += end - start;
 			last_end = end;
 			i = end;
@@ -583,8 +584,8 @@ size_t dce_state_encode(uint8_t const *previous, size_t previous_size, uint8_t c
 			{
 				out[0] = 1;
 				put16(out + 1, (uint16_t)size);
-				memcpy(out + 3, count_bytes, count_size);
-				memcpy(out + 3 + count_size, scratch, (size_t)(p - scratch));
+				dce_memcpy(out + 3, count_bytes, count_size);
+				dce_memcpy(out + 3 + count_size, scratch, (size_t)(p - scratch));
 				return written;
 			}
 		}
@@ -592,7 +593,7 @@ size_t dce_state_encode(uint8_t const *previous, size_t previous_size, uint8_t c
 whole_state:
 	out[0] = 0;
 	put16(out + 1, (uint16_t)size);
-	memcpy(out + 3, state, size);
+	dce_memcpy(out + 3, state, size);
 	return whole;
 }
 
@@ -612,7 +613,7 @@ int dce_state_decode(uint8_t *state, size_t *size, size_t capacity, uint8_t cons
 	{
 		if ((size_t)(end - p) != new_size)
 			return 0;
-		memcpy(state, p, new_size);
+		dce_memcpy(state, p, new_size);
 		*size = new_size;
 		return 1;
 	}
@@ -640,7 +641,7 @@ int dce_state_decode(uint8_t *state, size_t *size, size_t capacity, uint8_t cons
 				(size_t)(end - p) < length)
 				return 0;
 			offset += gap;
-			memcpy(state + offset, p, length);
+			dce_memcpy(state + offset, p, length);
 			offset += length;
 			p += length;
 		}
@@ -732,14 +733,14 @@ static uint8_t const *unit_get_tail(uint8_t const *p, struct dce_unit *u)
 			u->damage[i] = get16(p);
 	}
 	else
-		memset(u->damage, 0, sizeof(u->damage));
+		dce_memset(u->damage, 0, sizeof(u->damage));
 	if (u->parts & DCE_PART_POWERUPS)
 	{
 		for (i = 0; i < 2; i++, p += 2)
 			u->powerups[i] = get_s16(p);
 	}
 	else
-		memset(u->powerups, 0, sizeof(u->powerups));
+		dce_memset(u->powerups, 0, sizeof(u->powerups));
 	if (u->parts & DCE_PART_CAMOUFLAGE)
 	{
 		u->unit_flags = p[0];
@@ -918,7 +919,7 @@ size_t dce_unit_decode(struct dce_unit_chain *chains, size_t chain_count, uint8_
 		if (usable)
 			u = chain->state;
 		else
-			memset(&u, 0, sizeof(u));
+			dce_memset(&u, 0, sizeof(u));
 		if (mask & UD_POSITION)
 		{
 			if (end - p < 6)
@@ -993,7 +994,7 @@ size_t dce_unit_decode(struct dce_unit_chain *chains, size_t chain_count, uint8_
 		/* Keys additionally carry flags and parts. */
 		if (size < 4)
 			return 0;
-		memset(&u, 0, sizeof(u));
+		dce_memset(&u, 0, sizeof(u));
 		u.player = head;
 		u.killer = 255;
 		u.seat = -1;
@@ -1231,7 +1232,7 @@ size_t dce_object_decode(struct dce_object_chain *chain, uint8_t const *in, size
 		if (usable)
 			o = chain->state;
 		else
-			memset(&o, 0, sizeof(o));
+			dce_memset(&o, 0, sizeof(o));
 		if (mask & OD_POSITION)
 		{
 			if (end - p < 6)
@@ -1290,7 +1291,7 @@ size_t dce_object_decode(struct dce_object_chain *chain, uint8_t const *in, size
 		struct dce_object o;
 		uint8_t seq, kmask;
 
-		memset(&o, 0, sizeof(o));
+		dce_memset(&o, 0, sizeof(o));
 		if (end - p < 1 + 1 + 1 + 2 + 13)
 			return 0;
 		seq = *p++;
@@ -1404,7 +1405,7 @@ size_t dce_action_decode(uint8_t const *in, size_t size, struct dce_action *a)
 	uint8_t mask;
 	int h;
 
-	memset(a, 0, sizeof(*a));
+	dce_memset(a, 0, sizeof(*a));
 	a->weapon = a->grenade = a->zoom = -1;
 	if (size < 6)
 		return 0;

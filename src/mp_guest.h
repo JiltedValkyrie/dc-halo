@@ -8,6 +8,7 @@
 #define DCE_MP_GUEST_H
 #include "mp_authority.h"
 #include "mp_level.h"
+#include "dce_mem.h"
 
 /* Local slots: 0 this console, the rest as mp_snapshot_slot. Scores come from RULES, life and clock from SNAP. */
 static inline void mp_guest_rules(mp_match_t *m, const mp_authority_t *a,
@@ -36,9 +37,9 @@ static inline int mp_guest_inventory(weapon_t *w, uint8_t slots[NET_INPUT_WEAPON
         const mp_authority_player_t *s, int selected) {
     const unsigned kind = selected >= 0 && (unsigned)selected < MP_AUTH_WEAPONS ? s->weapon[selected].kind : WPN_TYPES;
     const int changed = w->kind != kind;
-    if (changed) { memset(w, 0, sizeof *w); w->kind = kind; }
-    memset(w->slots, 0, sizeof w->slots);
-    memset(slots, WPN_TYPES, NET_INPUT_WEAPONS);
+    if (changed) { dce_memset(w, 0, sizeof *w); w->kind = kind; }
+    dce_memset(w->slots, 0, sizeof w->slots);
+    dce_memset(slots, WPN_TYPES, NET_INPUT_WEAPONS);
     for (unsigned i = 0; i < MP_AUTH_WEAPONS; i++) {
         const mp_authority_weapon_t *v = &s->weapon[i];
         if (v->kind >= WPN_TYPES) continue;
@@ -58,11 +59,11 @@ static inline int mp_guest_inventory(weapon_t *w, uint8_t slots[NET_INPUT_WEAPON
 #if WPN_H2_KINDS
     if (kind < WPN_TYPES && s->off_active) {   /* #530: the gun in the left hand, the host's numbers */
         weapon_off_t *o = &w->off;
-        if (!o->active || o->kind != s->off.kind) memset(o, 0, sizeof *o);
+        if (!o->active || o->kind != s->off.kind) dce_memset(o, 0, sizeof *o);
         o->active = 1; o->kind = s->off.kind; o->mag = s->off.mag; o->reserve = s->off.reserve;
         o->heat = (float)s->off.heat * (1.0f / 255.0f); o->age = (float)s->off.age * (1.0f / 255.0f);
         o->overheated = s->off.overheated; o->reload_t = (float)s->off_reload_ticks * GP_STEP;
-    } else memset(&w->off, 0, sizeof w->off);
+    } else dce_memset(&w->off, 0, sizeof w->off);
 #endif
     return changed;
 }
@@ -94,7 +95,7 @@ static inline void mp_guest_player(gameplay_player_t *p, const net_snap_player_t
 }
 
 static inline void mp_guest_actor(gameplay_actor_t *p, const net_snap_player_t *s) {
-    memcpy(p->pos, s->pos, sizeof p->pos); memcpy(p->vel, s->vel, sizeof p->vel);
+    dce_memcpy(p->pos, s->pos, sizeof p->pos); dce_memcpy(p->vel, s->vel, sizeof p->vel);
     p->yaw = s->yaw;
     p->health = s->body * p->max_body; p->shield = s->shield * p->max_shield;
     p->dcrouch = (uint8_t)((p->dcrouch & ~GP_DCROUCH_DOWN) | ((s->buttons & NET_INPUT_CROUCH) ? GP_DCROUCH_DOWN : 0));

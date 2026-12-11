@@ -1,5 +1,6 @@
 #include "video_costs.h"
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 /* Every figure is cpu, gpu, vram (0..4, -1 none) of one STORED value of the row (the order of the arrays is the order of the stored value, as menu.h names it).
  * The source line of each block says where the numbers come from; "estimate" means no measurement exists and the figure is the ordering the row's own hint text gives

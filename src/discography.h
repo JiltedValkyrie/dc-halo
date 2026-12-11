@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 typedef struct {
     const char *title;       /* exact spelling: shown as is */
@@ -134,21 +135,21 @@ static inline uint32_t discog_campaign_tag(int flat) {
 static inline uint32_t discog_fight_ms(const uint8_t *index, size_t bytes, uint32_t loop_tag) {
     uint32_t head[6];
     if (!index || !loop_tag || bytes < sizeof(head)) return 0u;
-    memcpy(head, index, sizeof(head));
+    dce_memcpy(head, index, sizeof(head));
     if (memcmp(head, "DCDL", 4) || head[1] != 4u || head[4] != 32u || head[5] != 24u || head[2] > 8192u || head[3] > 256u) return 0u;
     const size_t entries = 24u, loops = entries + (size_t)head[2] * 32u;
     if (bytes < loops + (size_t)head[3] * 24u) return 0u;
     uint32_t sound = 0xFFFFFFFFu;
     for (uint32_t i = 0; i < head[3]; i++) {
         uint32_t row[3];
-        memcpy(row, index + loops + (size_t)i * 24u, sizeof(row));
+        dce_memcpy(row, index + loops + (size_t)i * 24u, sizeof(row));
         if (row[0] == loop_tag) { sound = row[2]; break; }
     }
     for (uint32_t i = 0; sound != 0xFFFFFFFFu && i < head[2]; i++) {
         uint32_t e[4];
         uint16_t rate;
-        memcpy(e, index + entries + (size_t)i * 32u, sizeof(e));
-        memcpy(&rate, index + entries + (size_t)i * 32u + 16u, sizeof(rate));
+        dce_memcpy(e, index + entries + (size_t)i * 32u, sizeof(e));
+        dce_memcpy(&rate, index + entries + (size_t)i * 32u + 16u, sizeof(rate));
         if (e[0] == sound) return rate ? (uint32_t)(((uint64_t)e[3] * 1000u + rate - 1u) / rate) : 0u;
     }
     return 0u;

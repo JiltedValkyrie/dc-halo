@@ -251,6 +251,7 @@ class CinematicResidencyTests(unittest.TestCase):
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "dce_mem.h"
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; uint16_t hslot; } gpu_texture;
 static void texhdr_clear(gpu_texture *t) { (void)t; }   /* level.c F-BITMAP-HDR-LAZY: the header slab (no slots here) */
@@ -394,7 +395,7 @@ int main(void) {
             c = folder / "residency.c"
             exe = folder / "residency.exe"
             c.write_text(fixture + functions + cases)
-            subprocess.run([cc, "-std=c99", "-fasm", "-Wall", "-Wextra", str(c), "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=c99", "-fasm", "-Wall", "-Wextra", "-I", str(ROOT / "src"), str(c), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
     def test_real_load_cards_and_load_motion_cards(self):
@@ -427,6 +428,7 @@ int main(void) {
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "dce_mem.h"
 #include "impostor.h"
 #include "ram32.h"   /* MOTION_CARD_RAM_MAX: 256 KB on a stock console (KOS HW_MEMSIZE below) */
 #define HW_MEMSIZE (16u << 20)

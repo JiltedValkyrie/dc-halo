@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "dce_mem.h"
 
 enum phys_part {
     PS_OUT,        /* not in FP_PHYSICS (never printed) */
@@ -44,7 +45,7 @@ static inline unsigned phys_split_enter(phys_split_t *s, unsigned part, uint64_t
 /* A new window: the running part is kept (a reset inside a part does not lose the switch back). */
 static inline void phys_split_reset(phys_split_t *s, uint64_t now) {
     unsigned cur = s->cur;
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     s->cur = cur < PS_PARTS ? cur : PS_OUT;
     s->last = now;
 }

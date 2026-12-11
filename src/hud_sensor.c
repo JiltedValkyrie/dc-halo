@@ -2,12 +2,13 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "hud_sensor.h"
+#include "dce_mem.h"
 
 static const float blip_colors[3][3] = { { 1.0f, 0.5f, 0.0f }, { 1.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f } };
 static const float size_scale[3] = { 0.0f, -0.75f, 1.0f };   /* scale[size + 1], motion_sensor.c:253 */
 
 void hud_sensor_reset(hud_sensor_t *s) {
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     s->last_update = -1;
     for (int h = 0; h < SENSOR_HISTORY; h++)
         for (int i = 0; i < SENSOR_MAX_BLIPS; i++) { s->slot[h].blip[i].type = BLIP_NONE; s->slot[h].blip[i].unit = -1; }
@@ -94,7 +95,7 @@ void hud_sensor_draw(const hud_sensor_t *s, const hud_sensor_in_t *in, const hud
             if (half < 2.0f) half = 2.0f;   /* halo-64: no blip smaller than 2 pixels */
             const float *c = blip_colors[b->type];
             hud_draw_t dr;
-            memset(&dr, 0, sizeof(dr));
+            dce_memset(&dr, 0, sizeof(dr));
             dr.bitmap = bitmap; dr.sequence = -1; dr.frame = 0;
             dr.corner = HUD_ANCHOR_CENTER; dr.has_point = 1;
             dr.px = cx + (int)(x * -0.03125f * SENSOR_PANEL_RADIUS * hud_size);   /* HUD SIZE: the tracker grows about its centre */

@@ -33,6 +33,7 @@
 #include "sh4zam/shz_sh4zam.h"
 #include "net_proto.h"
 #include "net_input.h"
+#include "dce_mem.h"
 
 #define NET_SNAP_HEAD_BYTES 4u
 #define NET_SNAP_PLAYER_BYTES 37u
@@ -117,8 +118,8 @@ static inline uint16_t net_snap_vitality_pack(float v) {           /* finite v; 
     return (uint16_t)net_snap_round(x);
 }
 
-static inline void net_put_f32(uint8_t *b, float f) { uint32_t u; memcpy(&u, &f, 4); net_put32(b, u); }
-static inline float net_get_f32(const uint8_t *b) { const uint32_t u = net_get32(b); float f; memcpy(&f, &u, 4); return f; }
+static inline void net_put_f32(uint8_t *b, float f) { uint32_t u; dce_memcpy(&u, &f, 4); net_put32(b, u); }
+static inline float net_get_f32(const uint8_t *b) { const uint32_t u = net_get32(b); float f; dce_memcpy(&f, &u, 4); return f; }
 
 /* ---- host --------------------------------------------------------------------------------------------------------------------------------------------------- */
 
@@ -126,7 +127,7 @@ static inline float net_get_f32(const uint8_t *b) { const uint32_t u = net_get32
 static inline void net_snap_put_one(uint8_t *e, const net_snap_player_t *p) {
     e[0] = p->player; e[1] = p->flags; e[2] = p->killer; e[3] = p->unit_flags;
     /* Copy position words exactly; the receiver rejects invalid positions. */
-    for (unsigned k = 0; k < 3; k++) { uint32_t u; memcpy(&u, &p->pos[k], 4); net_put32(e + 4 + 4 * k, u); }
+    for (unsigned k = 0; k < 3; k++) { uint32_t u; dce_memcpy(&u, &p->pos[k], 4); net_put32(e + 4 + 4 * k, u); }
     for (unsigned k = 0; k < 3; k++) net_put16(e + 16 + 2 * k, (uint16_t)net_snap_part_pack(net_f32_or_zero(&p->vel[k]), NET_SNAP_VELOCITY_SCALE));
     net_put16(e + 22, net_angle_pack(net_f32_or_zero(&p->yaw))); net_put16(e + 24, net_angle_pack(net_f32_or_zero(&p->pitch)));
     net_put16(e + 26, net_snap_vitality_pack(net_f32_or_zero(&p->body))); net_put16(e + 28, net_snap_vitality_pack(net_f32_or_zero(&p->shield)));
@@ -175,7 +176,7 @@ static inline void net_snap_compact_put(uint8_t *e, const net_snap_player_t *p, 
 
 /* 0: bad player or killer (the whole SNAP is refused by the caller). Position cannot leave the world: s24 at 1/256 wu. */
 static inline int net_snap_compact_get(net_snap_player_t *p, uint8_t *life, const uint8_t *e) {
-    memset(p, 0, sizeof *p);
+    dce_memset(p, 0, sizeof *p);
     p->player = e[0]; p->flags = e[1]; *life = e[2]; p->unit_flags = e[3];
     p->killer = (p->flags & NET_SNAP_ALIVE) ? NET_SNAP_NO_PLAYER : e[23];
     if (p->player >= NET_MAX_PLAYERS || (p->killer != NET_SNAP_NO_PLAYER && p->killer >= NET_MAX_PLAYERS)) return 0;
@@ -194,7 +195,7 @@ static inline int net_snap_compact_get(net_snap_player_t *p, uint8_t *life, cons
 
 /* ---- guest -------------------------------------------------------------------------------------------------------------------------------------------------- */
 
-static inline void net_snap_guest_reset(net_snap_guest_t *g) { memset(g, 0, sizeof *g); }
+static inline void net_snap_guest_reset(net_snap_guest_t *g) { dce_memset(g, 0, sizeof *g); }
 
 /* A SNAP payload: its entry count when it is the newest host tick yet (then *tick is it), 0 when short, empty, not whole entries, more than NET_SNAP_MAX_ENTRIES, or not newer (SNAP is unreliable:
  * an older or repeated one is dropped whole). */

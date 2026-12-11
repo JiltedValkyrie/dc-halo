@@ -113,6 +113,7 @@
 #include "gameplay.h"
 #include "perception.h"   /* perception_starts_on: the F21 flag by difficulty (F21-DIFF) */
 #include "item_phys.h"   /* F124: dropped pickups fall (OpenCE items.c item_update) */
+#include "dce_mem.h"
 #define PICKUP_DROP_HEIGHT 0.5f   /* a drop leaves the unit's hand this high over its feet (port: the hand marker is not read) */
 #define PICKUP_DROP_SPEED 0.0333f  /* units.c unit_drop_item: real_random_range(0.0267, 0.040) wu a tick, the middle */
 #include "seat_fire.h"   /* 9c_hog_passenger_fire: the player's own weapon in a vehicle seat (the seat rule, the aim clip, FIREFIGHT's unlimited ammo) */
@@ -408,7 +409,7 @@ static int dyn_obj_lights;               /* the frame list has lights for the OB
  * on: she was drawn last frame (the light is live); need: the chunk being drawn takes the light (set in draw_chunk before xform_chunk, cleared after chest_chunk). */
 static struct { float pos[3], breath; uint32_t left; uint8_t seen, on, need; } chest_light;
 #define CHEST_NEEDED (chest_light.need)
-#define CHEST_RESET() memset(&chest_light, 0, sizeof(chest_light))
+#define CHEST_RESET() dce_memset(&chest_light, 0, sizeof(chest_light))
 #else
 #define CHEST_NEEDED 0
 #define CHEST_RESET() ((void)0)
@@ -455,7 +456,7 @@ static anim_mat_t pfog_skin[PFOG_SKIN_SLOTS][ANIM_MAX_NODES];
 static void pfog_load(const char *path) {
     free(pfog_data);
     pfog_data = NULL;
-    memset(&pfog_set, 0, sizeof(pfog_set));
+    dce_memset(&pfog_set, 0, sizeof(pfog_set));
     FILE *f = fopen(path, "rb");
     if (!f) return;   /* optional: a BSP without fog planes has no file */
     long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
@@ -467,7 +468,7 @@ static void pfog_load(const char *path) {
     fclose(f);
     free(pfog_data);
     pfog_data = NULL;
-    memset(&pfog_set, 0, sizeof(pfog_set));
+    dce_memset(&pfog_set, 0, sizeof(pfog_set));
 }
 /* Water media (src/water.h): bsp/<name>.dcw, the fog planes of a BSP whose fog tag is water (b30, c10, d20); water_at answers matfx / footsteps
  * "is this point under water" from the point's cluster designator (bsp_cluster.fog). No file: every point is in air. */
@@ -480,7 +481,7 @@ static uint32_t *water_data;         /* the .dcw (water_set points into it) */
 static void water_load(const char *path) {
     free(water_data);
     water_data = NULL;
-    memset(&water_set, 0, sizeof(water_set));
+    dce_memset(&water_set, 0, sizeof(water_set));
     FILE *f = fopen(path, "rb");
     if (!f) return;   /* optional: a BSP without a water fog has no file */
     long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
@@ -492,7 +493,7 @@ static void water_load(const char *path) {
     fclose(f);
     free(water_data);
     water_data = NULL;
-    memset(&water_set, 0, sizeof(water_set));
+    dce_memset(&water_set, 0, sizeof(water_set));
 }
 /* Attachment emitters (CE fidelity plan B1, src/fx.h, docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Attachment emitters"): bsp/<name>.att, the pctl / effe
  * attachments of the placed objects and the gameplay vehicles, run through fx.c into the particle pool (att_update, draw_fx). */
@@ -732,8 +733,8 @@ static int campaign_resident_take(void) {
     if (campaign_resident) return 0;
     campaign_resident = memalign(32, sizeof(*campaign_resident));
     if (!campaign_resident) return -1;
-    memset(campaign_resident, 0, sizeof(*campaign_resident));
-    memset(&devices, 0, sizeof(devices));
+    dce_memset(campaign_resident, 0, sizeof(*campaign_resident));
+    dce_memset(&devices, 0, sizeof(devices));
     return 0;
 }
 static void cine_foot_give(void);   /* below, with the scene footsteps: their state is heap on the MP ELF too */
@@ -743,7 +744,7 @@ static void campaign_resident_give(void) {
     gameplay_release(&checkpoint.combat); ai_state_release(&checkpoint.ai);
     free(campaign_resident);
     campaign_resident = NULL;
-    memset(&devices, 0, sizeof(devices));   /* a match reads the head (count, group_count) unguarded: 0, as the old 16 B head */
+    dce_memset(&devices, 0, sizeof(devices));   /* a match reads the head (count, group_count) unguarded: 0, as the old 16 B head */
 }
 #else
 } checkpoint;
@@ -846,7 +847,7 @@ static inline const texhdr_t *texhdr_of(const gpu_texture *t) {
 static int texhdr_store(gpu_texture *t, const texhdr_work_t *w) {
     if (!t->hslot && texhdr_free_head) {   /* a given back slot first */
         t->hslot = (uint16_t)texhdr_free_head;
-        memcpy(&texhdr_free_head, &texhdr_chunk[(t->hslot - 1u) / TEXHDR_CHUNK][(t->hslot - 1u) % TEXHDR_CHUNK], sizeof(texhdr_free_head));
+        dce_memcpy(&texhdr_free_head, &texhdr_chunk[(t->hslot - 1u) / TEXHDR_CHUNK][(t->hslot - 1u) % TEXHDR_CHUNK], sizeof(texhdr_free_head));
     }
     if (!t->hslot) {
         if (texhdr_used >= 0xFFFFu) return 0;
@@ -875,21 +876,21 @@ static int texhdr_store(gpu_texture *t, const texhdr_work_t *w) {
 }
 /* A released row: its slot reads zero, stays its own (see above). */
 static void texhdr_clear(gpu_texture *t) {
-    if (t->hslot) memset(&texhdr_chunk[(t->hslot - 1u) / TEXHDR_CHUNK][(t->hslot - 1u) % TEXHDR_CHUNK], 0, sizeof(texhdr_t));
+    if (t->hslot) dce_memset(&texhdr_chunk[(t->hslot - 1u) / TEXHDR_CHUNK][(t->hslot - 1u) % TEXHDR_CHUNK], 0, sizeof(texhdr_t));
 }
 /* The row reset the releases use: VRAM freed by the caller, the row zeroed, the slot kept for its reload. */
 static void texture_row_release(gpu_texture *t) {
     const uint16_t keep = t->hslot;
     texhdr_clear(t);
-    memset(t, 0, sizeof(*t));
+    dce_memset(t, 0, sizeof(*t));
     t->hslot = keep;
 }
 /* A row that is cut (the gallery's entry change, after its render_drain: no frame holds the slot): its slot zeroed and chained for the next texhdr_store. */
 static void texhdr_give_back(gpu_texture *t) {
     if (!t->hslot) return;
     texhdr_t *s = &texhdr_chunk[(t->hslot - 1u) / TEXHDR_CHUNK][(t->hslot - 1u) % TEXHDR_CHUNK];
-    memset(s, 0, sizeof(*s));
-    memcpy(s, &texhdr_free_head, sizeof(texhdr_free_head));
+    dce_memset(s, 0, sizeof(*s));
+    dce_memcpy(s, &texhdr_free_head, sizeof(texhdr_free_head));
     texhdr_free_head = t->hslot;
     t->hslot = 0;
 }
@@ -1185,14 +1186,14 @@ static void bsp_texanim_load(uint32_t size) {
     bsp_texanim_free();
     uint32_t off, count;
     if (*(uint32_t *)(bsp + 4) < 7 || size < 136) return;
-    memcpy(&off, bsp + 128, 4);
-    memcpy(&count, bsp + 132, 4);
+    dce_memcpy(&off, bsp + 128, 4);
+    dce_memcpy(&count, bsp + 132, 4);
     if (!count || count >= TEXANIM_NONE || off < 160 || (off & 3) || off > size || (size - off) / TEXANIM_RECORD_BYTES < count) return;
     bsp_texanim = malloc(count * sizeof(*bsp_texanim));
     bsp_texanim_xf = malloc(count * sizeof(*bsp_texanim_xf));
     bsp_texanim_of = malloc(counts[0] ? counts[0] : 1);
     if (!bsp_texanim || !bsp_texanim_xf || !bsp_texanim_of) { bsp_texanim_free(); return; }
-    memset(bsp_texanim_of, TEXANIM_NONE, counts[0] ? counts[0] : 1);
+    dce_memset(bsp_texanim_of, TEXANIM_NONE, counts[0] ? counts[0] : 1);
     for (uint32_t i = 0; i < count; i++) {
         texanim_read(bsp + off + i * TEXANIM_RECORD_BYTES, &bsp_texanim[i]);
         if (bsp_texanim[i].index < counts[0] && (bsp_texanim[i].flags & TEXANIM_UV)) bsp_texanim_of[bsp_texanim[i].index] = (uint8_t)i;
@@ -1398,8 +1399,8 @@ static inline uint32_t ws_inside(uint32_t argb) {
  * the vertex's u / v words (an untextured vertex has no use for them). */
 static inline __attribute__((always_inline)) void pcm_colours(pvr_vertex_t *d, uint32_t argb) {
     const uint32_t outside = argb, inside = ws_inside(argb);
-    memcpy(&d->u, &outside, 4);
-    memcpy(&d->v, &inside, 4);
+    dce_memcpy(&d->u, &outside, 4);
+    dce_memcpy(&d->v, &inside, 4);
     d->argb = d->oargb = 0;
     frame_mod2_vertices++;
 }
@@ -1723,7 +1724,7 @@ static int firefight_extra_trace(const float a[3], const float b[3], float radiu
     int found = ff_trace(&ff_world, a, b, radius, &h);
     if (found) {
         t->fraction = h.fraction;
-        memcpy(t->normal, h.normal, sizeof(t->normal));
+        dce_memcpy(t->normal, h.normal, sizeof(t->normal));
         t->push[0] = t->push[1] = 0.0f;
         t->material = WPN_MAT_STONE;   /* the floor, the props and the barrier: footsteps, impacts and decals read stone (OpenCE material type 2) */
     }
@@ -2344,7 +2345,7 @@ static ftl_t *ftl_find(ftl_tab_t *t, unsigned who, int ent, unsigned part) {
         if (!i) {
             if (t->n >= t->cap) { t->over++; return NULL; }
             ftl_t *r = &t->row[t->n];
-            memset(r, 0, sizeof(*r));
+            dce_memset(r, 0, sizeof(*r));
             r->who = (uint8_t)who; r->part = (uint8_t)part; r->ent = (int16_t)ent;
             t->idx[h] = (uint8_t)(++t->n);
             return r;
@@ -2549,7 +2550,7 @@ static void torch_c_free_all(void) {
     for (unsigned i = 0; i < TORCH_C_SLOTS; i++)
         for (unsigned j = 0; j < TORCH_C_VMAPS; j++)
             if (torch_c_slot[i].mem[j]) pvr_mem_free(torch_c_slot[i].mem[j]);
-    memset(torch_c_slot, 0, sizeof(torch_c_slot));
+    dce_memset(torch_c_slot, 0, sizeof(torch_c_slot));
     torch_c_n = 0;
 }
 /* sin / cos of a texel's two bytes (decode of sh4der_bump_normal_decode: S is the slope byte xor 0xff, R the azimuth): lut[0] sa, lut[1] ca indexed by the S byte as stored, lut[2] cos, lut[3] sin of R. */
@@ -2782,7 +2783,7 @@ static void tex_vram_free(gpu_texture *t) {
 /* A row's headers: built on the stack, stored in its slot. No RAM for a slab chunk frees the upload, so the caller sees a failed one (t->mem NULL). */
 static void make_headers(gpu_texture *t, const pak_texture *e) {
     texhdr_work_t w;
-    memset(&w, 0, sizeof(w));
+    dce_memset(&w, 0, sizeof(w));
     w.mem = t->mem;
     make_headers_work(&w, e);
     if (!texhdr_store(t, &w)) {
@@ -3155,7 +3156,7 @@ static void upfail_note(const char *what, const char *why, uint32_t tag, int ent
     if (!dbg_upfails) return;
     if (!upfail_log && !(upfail_log = calloc(UPFAIL_LOG, sizeof(upfail_t)))) return;
     upfail_t *u = &upfail_log[upfail_n++ % UPFAIL_LOG];
-    memset(u, 0, sizeof(*u));
+    dce_memset(u, 0, sizeof(*u));
     const char *name = tag != UINT32_MAX ? asset_tag_name(tag) : NULL;
     snprintf(u->name, sizeof(u->name), "%.39s", name ? name : what);
     u->tag = tag; u->asked = asked; u->what = what; u->why = why;
@@ -3833,14 +3834,15 @@ static const char *const load_kind_names[LOAD_KINDS] = { "models", "anims", "tex
 static struct { uint64_t us, bytes; unsigned n; } load_kind[LOAD_KINDS];
 #define LOAD_SLOW_ROWS 6
 static struct { uint32_t tag, us, bytes; uint8_t kind; } load_slow[LOAD_SLOW_ROWS];
-static void load_kind_reset(void) { memset(load_kind, 0, sizeof(load_kind)); memset(load_slow, 0, sizeof(load_slow)); }
+static void load_kind_reset(void) { dce_memset(load_kind, 0, sizeof(load_kind)); dce_memset(load_slow, 0, sizeof(load_slow)); }
 static void load_kind_add(int kind, uint32_t tag, uint64_t t0, uint32_t bytes) {
     const uint32_t us = (uint32_t)(timer_us_gettime64() - t0);
     load_kind[kind].us += us; load_kind[kind].bytes += bytes; load_kind[kind].n++;
     int at = LOAD_SLOW_ROWS;
     while (at > 0 && us > load_slow[at - 1].us) at--;
     if (at == LOAD_SLOW_ROWS) return;
-    memmove(&load_slow[at + 1], &load_slow[at], (LOAD_SLOW_ROWS - 1 - at) * sizeof(load_slow[0]));
+    dce_memmove(&load_slow[at + 1], &load_slow[at],
+        (LOAD_SLOW_ROWS - 1 - at) * sizeof(load_slow[0]));
     load_slow[at].tag = tag; load_slow[at].us = us; load_slow[at].bytes = bytes; load_slow[at].kind = (uint8_t)kind;
 }
 static void load_kind_report(void) {
@@ -4026,7 +4028,7 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
             if (upload_fail_logged == 0) vram_report();
             {
                 const char *fname = asset_tag_name(entries[entry].tag);
-                memmove(fail_recent[1], fail_recent[0], sizeof(fail_recent[0]) * 2);
+                dce_memmove(fail_recent[1], fail_recent[0], sizeof(fail_recent[0]) * 2);
                 snprintf(fail_recent[0], sizeof(fail_recent[0]), "%.24s %luKB", fname ? fname : "?", (unsigned long)(entries[entry].size / 1024));
                 fail_recent_n++;
             }
@@ -4712,7 +4714,7 @@ void level_firefight_contract_free(void) {
     ff_contract_piece = NULL;
     free(ff_nav_buf); free(ff_nav_work); free(ff_walk_route);
     ff_nav_buf = NULL; ff_nav_work = NULL; ff_walk_route = NULL;
-    memset(&ff_walk, 0, sizeof(ff_walk));
+    dce_memset(&ff_walk, 0, sizeof(ff_walk));
 }
 static void ff_nav_load(const ffaf_piece_t *piece) {
     if (!piece->nav_len) return;
@@ -4727,7 +4729,7 @@ static void ff_nav_load(const ffaf_piece_t *piece) {
     printf("FIREFIGHT contract nav: not loaded (%lu B, %s), the portal route\n", (unsigned long)piece->nav_len, ff_nav_buf && ff_nav_work && ff_walk_route ? "bad graph" : "no heap");
     free(ff_nav_buf); free(ff_nav_work); free(ff_walk_route);
     ff_nav_buf = NULL; ff_nav_work = NULL; ff_walk_route = NULL;
-    memset(&ff_walk, 0, sizeof(ff_walk));
+    dce_memset(&ff_walk, 0, sizeof(ff_walk));
 }
 const ff_bsp_arena_t *level_firefight_contract_arena(int contract) {
     level_firefight_contract_free();
@@ -4860,7 +4862,7 @@ static void h2_arena_textures_prepare(const char *name) {
     gpu_texture *tex = grown ? realloc(textures, (entry_count + n + 1) * sizeof(gpu_texture)) : NULL;
     if (tex) textures = tex;
     if (!grown || !tex || !read_at(f, 8, entries + entry_count, n * sizeof(pak_texture))) { fclose(f); printf("H2 ARENA %s: entries did not read, untextured\n", path); return; }
-    memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
+    dce_memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
     for (uint32_t i = 0; i < n; i++) entries[entry_count + i].pad[1] = H2_PAK_MARK;
     entry_count += n;
     entry_epoch++;   /* find_entry's cache describes the old array */
@@ -4993,9 +4995,9 @@ static int load_assets(const char *name) {
     load_file_row("bsp dcb", t_dcb);
     bsp_wound = *(uint32_t *)(bsp + 4) >= 3;
     bsp_strips = *(uint32_t *)(bsp + 4) >= 4;
-    memcpy(counts, bsp + 8, sizeof(counts));
-    memcpy(offsets, bsp + 64, sizeof(offsets));
-    memcpy(start_pos, bsp + 92, sizeof(start_pos));
+    dce_memcpy(counts, bsp + 8, sizeof(counts));
+    dce_memcpy(offsets, bsp + 64, sizeof(offsets));
+    dce_memcpy(start_pos, bsp + 92, sizeof(start_pos));
     for (int k = 0; k < 7; k++)   /* F-ALIGN-SWEEP b: the sections are read through u16 / u32 / float pointers; an offset off 4 is an address error on the SH-4: refused (convert_bsp.py pads them to 32) */
         if (offsets[k] & 3u) { printf("LOAD FAILED: %s: section %d at %lu is not 4 byte aligned\n", path, k, (unsigned long)offsets[k]); return -1; }
     materials = (bsp_material *)(bsp + offsets[0]);
@@ -5005,7 +5007,8 @@ static int load_assets(const char *name) {
     vpack = NULL; cpack = NULL; vunpack_chunk = NULL;
     if (*(uint32_t *)(bsp + 4) == BSP_VPACK_VERSION) {   /* F-BSP-VPACK: @136 the chunk rows, @140 their count, @144 the vertex size (pack_bsp.py) */
         uint32_t row_off, row_n, vbytes;
-        memcpy(&row_off, bsp + 136, 4); memcpy(&row_n, bsp + 140, 4); memcpy(&vbytes, bsp + 144, 4);
+        dce_memcpy(&row_off, bsp + 136, 4); dce_memcpy(&row_n, bsp + 140, 4); dce_memcpy(&vbytes,
+            bsp + 144, 4);
         if (vbytes != BSP_VPACK_BYTES || row_n != counts[2] || (row_off & 3) || ((uintptr_t)(bsp + offsets[3]) & 3) || row_off > (uint32_t)n || ((uint32_t)n - row_off) / sizeof(bsp_cpack_t) < row_n) {
             printf("LOAD FAILED: %s: packed vertex header\n", path);
             return -1;
@@ -5021,15 +5024,15 @@ static int load_assets(const char *name) {
         return -1;
     free(portal_adj_items);
     portal_adj_items = NULL;
-    memset(portal_adj_start, 0, sizeof(portal_adj_start));
+    dce_memset(portal_adj_start, 0, sizeof(portal_adj_start));
     if (counts[5] && counts[5] < 0x8000u && (portal_adj_items = malloc(2 * (size_t)counts[5] * sizeof(uint16_t))))
         portal_adj_build(portals, sizeof(bsp_portal), counts[5], counts[1], portal_adj_start, portal_adj_items);
     {
         /* v5 detail layer blob: offset at byte 108, count (= materials) at 112, 40 bytes per material. Older files, or a blob that
          * does not fit, draw no detail. */
         uint32_t detail_off, detail_count;
-        memcpy(&detail_off, bsp + 108, 4);
-        memcpy(&detail_count, bsp + 112, 4);
+        dce_memcpy(&detail_off, bsp + 108, 4);
+        dce_memcpy(&detail_count, bsp + 112, 4);
         detail_layers = NULL;
         if (*(uint32_t *)(bsp + 4) >= 5 && detail_off && !(detail_off & 3) && detail_count == counts[0] &&
             detail_off <= (uint32_t)n && (uint32_t)n - detail_off >= detail_count * 2 * sizeof(bsp_detail_layer))
@@ -5038,8 +5041,8 @@ static int load_assets(const char *name) {
     {
         /* v6 world reflection blob: offset @116, count (= materials) @120, 40 bytes each. */
         uint32_t env_off, env_count;
-        memcpy(&env_off, bsp + 116, 4);
-        memcpy(&env_count, bsp + 120, 4);
+        dce_memcpy(&env_off, bsp + 116, 4);
+        dce_memcpy(&env_count, bsp + 120, 4);
         world_env = NULL;
         if (*(uint32_t *)(bsp + 4) >= 6 && env_off && !(env_off & 3) && env_count == counts[0] &&
             env_off <= (uint32_t)n && (uint32_t)n - env_off >= env_count * sizeof(*world_env))
@@ -5131,7 +5134,8 @@ static int load_assets(const char *name) {
         torch_c_free_all();
         free(material_c_slot);
         material_c_slot = c_list ? malloc(counts[0] * 2u) : NULL;
-        if (material_c_slot) memset(material_c_slot, 0xff, counts[0] * 2u); else torch_c_map = 0;
+        if (material_c_slot) dce_memset(material_c_slot, 0xff,
+            counts[0] * 2u); else torch_c_map = 0;
 #endif
         for (uint32_t i = 0; i < counts[0]; i++)
             for (int l = 0; l < 2; l++) {
@@ -5280,7 +5284,7 @@ static int load_assets(const char *name) {
             for (uint32_t i = 0; i < counts[2]; i++) {
                 if (i == 0 || chunk_cone[i][9] != chunk_cone[i - 1][9]) {
                     first = i;
-                    memcpy(group_box[i], chunks[i].lo, 12); memcpy(group_box[i] + 3, chunks[i].hi, 12);
+                    dce_memcpy(group_box[i], chunks[i].lo, 12); dce_memcpy(group_box[i] + 3, chunks[i].hi, 12);
                 }
                 chunk_group_first[i] = (uint16_t)first;
                 for (int k = 0; k < 3; k++) {
@@ -5587,11 +5591,11 @@ static int load_assets_firefight(const char *name) {
     loading_show("Building the arena", name);
     bsp = memalign(32, 64);
     if (!bsp) return -1;
-    memset(bsp, 0, 64);
+    dce_memset(bsp, 0, 64);
     bsp_wound = bsp_strips = 1;
-    memset(counts, 0, sizeof(counts));
-    memset(offsets, 0, sizeof(offsets));
-    memset(start_pos, 0, sizeof(start_pos));
+    dce_memset(counts, 0, sizeof(counts));
+    dce_memset(offsets, 0, sizeof(offsets));
+    dce_memset(start_pos, 0, sizeof(start_pos));
     materials = NULL; chunks = NULL; vertices = NULL; indices = NULL; portals = NULL; portal_verts = NULL;
     vpack = NULL; cpack = NULL; vunpack_chunk = NULL;
     detail_layers = NULL; world_env = NULL; flow_materials = 0;
@@ -5759,8 +5763,8 @@ static void unload_bsp(void) {
     holo_flip_reset();   /* the flipbooks' 4 / 8 frame choice is made again for this load's VRAM */
     objlight_free(&light_grid);
     lamp_bake_drop();
-    free(pfog_data); pfog_data = NULL; memset(&pfog_set, 0, sizeof(pfog_set)); pfog_on = 0;
-    free(water_data); water_data = NULL; memset(&water_set, 0, sizeof(water_set));
+    free(pfog_data); pfog_data = NULL; dce_memset(&pfog_set, 0, sizeof(pfog_set)); pfog_on = 0;
+    free(water_data); water_data = NULL; dce_memset(&water_set, 0, sizeof(water_set));
     dynlight_free(&dyn_set);
     chunkvis_free(&chunk_vis);
     chunk_vis_cell = NULL;
@@ -5784,7 +5788,7 @@ static void unload_bsp(void) {
     free(chunk_gate); free(group_gate); free(placement_gate); free(door_drawn);
     chunk_gate = group_gate = placement_gate = NULL; door_drawn = NULL; placement_gate_count = 0; door_gate_seen = 0;
     chunk_cone = NULL; free(chunk_group_first); chunk_group_first = NULL; free(group_box); group_box = NULL;
-    portal_adj_items = NULL; memset(portal_adj_start, 0, sizeof(portal_adj_start));
+    portal_adj_items = NULL; dce_memset(portal_adj_start, 0, sizeof(portal_adj_start));
     free(leaf_clusters); leaf_clusters = NULL; leaf_cluster_count = 0; cam_home_last = -1;
     free(mat_zs); mat_zs = NULL;
     bsp = NULL; material_texture = NULL; xf = NULL; xf_out = NULL; xf_argb = NULL; xf_scr = NULL;
@@ -5970,7 +5974,7 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
     if (has_rect[ci] && cr[0] <= r[0] && cr[1] <= r[1] && cr[2] >= r[2] && cr[3] >= r[3])
         return;   /* already seen through at least this much */
     if (!has_rect[ci]) {
-        memcpy(cr, r, sizeof(float) * 4);
+        dce_memcpy(cr, r, sizeof(float) * 4);
         has_rect[ci] = 1;
     } else {
         cr[0] = shz_fminf(cr[0], r[0]);
@@ -6007,7 +6011,7 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
         if (pt->vert_count < 3) {   /* A3: fewer than three corners, no rectangle to project: traversed unclipped, the whole screen (a superset of OpenCE's edge-on pass-through, structure_visibility.c:1784) */
             nr[0] = -1.0f; nr[1] = -1.0f; nr[2] = 1.0f; nr[3] = 1.0f;
         } else if (pt->vert_count > 16 || !screen_rect((const float (*)[3])q, n, pr)) {
-            memcpy(nr, r, sizeof(nr));
+            dce_memcpy(nr, r, sizeof(nr));
         } else {
             nr[0] = shz_fmaxf(pr[0], r[0]);
             nr[1] = shz_fmaxf(pr[1], r[1]);
@@ -6025,7 +6029,7 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
 
 LEVEL_HOT
 static void compute_visibility(void) {
-    memset(visible, 0, sizeof(visible));
+    dce_memset(visible, 0, sizeof(visible));
     door_gate_frame();
     int inside_any = 0, home = -1;
     float best = 1e30f;
@@ -6069,7 +6073,7 @@ static void compute_visibility(void) {
         visible[home] = 1;
         for (int hop = 0; hop < 3; hop++) {
             uint8_t next[256];
-            memcpy(next, visible, sizeof(next));
+            dce_memcpy(next, visible, sizeof(next));
             for (uint32_t p = 0; p < counts[5]; p++) {
                 int a = portals[p].front, b = portals[p].back;
                 if (a < 0 || b < 0 || a >= 256 || b >= 256)
@@ -6077,7 +6081,7 @@ static void compute_visibility(void) {
                 if (visible[a]) next[b] = 1;
                 if (visible[b]) next[a] = 1;
             }
-            memcpy(visible, next, sizeof(visible));
+            dce_memcpy(visible, next, sizeof(visible));
         }
     }
     vis_home_f = home;
@@ -6088,13 +6092,13 @@ static void compute_visibility(void) {
     if (portal_rects_on) {
         static const float screen[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
         uint8_t pvs_set[256];
-        memcpy(pvs_set, visible, sizeof(pvs_set));
-        memset(vis_pvs_bits, 0, sizeof(vis_pvs_bits));
+        dce_memcpy(pvs_set, visible, sizeof(pvs_set));
+        dce_memset(vis_pvs_bits, 0, sizeof(vis_pvs_bits));
         for (uint32_t c = 0; c < counts[1] && c < 256; c++)
             if (pvs_set[c]) vis_pvs_bits[c >> 5] |= 1u << (c & 31);
-        memset(has_rect, 0, sizeof(has_rect));
-        memset(walk_open, 0, sizeof(walk_open));
-        memset(walk_skipped, 0, sizeof(walk_skipped));
+        dce_memset(has_rect, 0, sizeof(has_rect));
+        dce_memset(walk_open, 0, sizeof(walk_open));
+        dce_memset(walk_skipped, 0, sizeof(walk_skipped));
         portal_walks = 0;
         portal_incomplete = 0;
         if (leaf_clusters)
@@ -6113,13 +6117,13 @@ static void compute_visibility(void) {
              * refused after the overrun (A1, walk_skipped) is taken whole (the full screen), so nothing it could show is dropped. */
             for (uint32_t c = 0; c < counts[1] && c < 256; c++)
                 if (pvs_set[c] && (!has_rect[c] || walk_open[c] || walk_skipped[c])) {
-                    memcpy(cluster_rect[c], screen, sizeof(float) * 4);
+                    dce_memcpy(cluster_rect[c], screen, sizeof(float) * 4);
                     has_rect[c] = 1;
                 }
         }
-        memcpy(visible, has_rect, sizeof(visible));
+        dce_memcpy(visible, has_rect, sizeof(visible));
     }
-    memset(vis_bits, 0, sizeof(vis_bits));
+    dce_memset(vis_bits, 0, sizeof(vis_bits));
     vis_portal_f = 0;
     for (uint32_t c = 0; c < counts[1] && c < 256; c++)
         if (visible[c]) {
@@ -6393,7 +6397,7 @@ static int clip_side(float in[][XF_CLIP_STRIDE], int n, float out[][XF_CLIP_STRI
             m++;
         }
         if (dc >= 0)
-            memcpy(out[m++], cur, (size_t)clip_floats * sizeof(float));
+            dce_memcpy(out[m++], cur, (size_t)clip_floats * sizeof(float));
         last = cur;
         dl = dc;
     }
@@ -6421,7 +6425,7 @@ static void clip_emit(const float *p0, const float *p1, const float *p2) {
             count++;
         }
         if (cur_in)
-            memcpy(poly[count++], cur, (size_t)clip_floats * sizeof(float));
+            dce_memcpy(poly[count++], cur, (size_t)clip_floats * sizeof(float));
         last = cur;
     }
     if (count < 3)
@@ -6454,9 +6458,9 @@ static void clip_emit(const float *p0, const float *p1, const float *p2) {
 static int xf_clip_alpha;   /* draw_chunk: this chunk's base pass has per vertex alpha */
 static void clip_emit_alpha(const float *a, const float *b, const float *c, uint32_t ia, uint32_t ib, uint32_t ic) {
     float ra[XF_CLIP_STRIDE], rb[XF_CLIP_STRIDE], rc[XF_CLIP_STRIDE];
-    memcpy(ra, a, XF_STRIDE * sizeof(float)); ra[XF_STRIDE] = (float)(xf_argb[ia] >> 24);
-    memcpy(rb, b, XF_STRIDE * sizeof(float)); rb[XF_STRIDE] = (float)(xf_argb[ib] >> 24);
-    memcpy(rc, c, XF_STRIDE * sizeof(float)); rc[XF_STRIDE] = (float)(xf_argb[ic] >> 24);
+    dce_memcpy(ra, a, XF_STRIDE * sizeof(float)); ra[XF_STRIDE] = (float)(xf_argb[ia] >> 24);
+    dce_memcpy(rb, b, XF_STRIDE * sizeof(float)); rb[XF_STRIDE] = (float)(xf_argb[ib] >> 24);
+    dce_memcpy(rc, c, XF_STRIDE * sizeof(float)); rc[XF_STRIDE] = (float)(xf_argb[ic] >> 24);
     clip_floats = XF_CLIP_STRIDE;
     clip_emit(ra, rb, rc);
     clip_floats = XF_STRIDE;
@@ -6539,7 +6543,7 @@ static void env_probes_forget(void) {
     for (int i = 0; i < ENV_PROBES; i++) used += env_probes[i].probe != NULL;
     printf("ENV PROBES: %d of %d slots, %d B heap\n", used, ENV_PROBES, used * (int)sizeof(env_probe_t));   /* the census per map (#481): once per unload, a VERBOSE row (serial_tier.h) */
     for (int i = 0; i < ENV_PROBES; i++) free(env_probes[i].probe);
-    memset(env_probes, 0, sizeof(env_probes));
+    dce_memset(env_probes, 0, sizeof(env_probes));
     env_probe_next = 0;
 }
 
@@ -7709,7 +7713,7 @@ static void __attribute__((noinline)) torch_cell_leaf(const float *a, const floa
     const float *src[3] = { a, b, c };
     float smax = 0.0f;
     for (int i = 0; i < 3; i++) {
-        memcpy(r[i], src[i], XF_STRIDE * sizeof(float));
+        dce_memcpy(r[i], src[i], XF_STRIDE * sizeof(float));
 
         const float s = torch_bump_strength(shz_vec3_init(src[i][0], src[i][1], shz_fmaxf(src[i][2], near_z)));   /* a corner behind the near plane grades as the plane's: the clip lerps it */
         r[i][5] = r[i][6] = r[i][7] = s;
@@ -8019,8 +8023,8 @@ static float shake_random(uint32_t *seed) {
  * counts down from 180; under 30 ticks jumps. A word of 32768 or more is a negative short: no transition. */
 static cam_observer_t scam_obs;   /* OpenCE's observer for the absolute scripted points (src/cam_observer.h) */
 static void scam_obs_params(const float p[7], cam_obs_params_t *t) {
-    memset(t,0,sizeof(*t));
-    memcpy(t->focus,p,12);t->fov=p[6];
+    dce_memset(t,0,sizeof(*t));
+    dce_memcpy(t->focus,p,12);t->fov=p[6];
     cam_obs_axes(p[3],p[4],p[5],t->forward,t->up);
 }
 /* 2026-10-21 (departure, no Dreamcast reason: the observer everywhere read as a rubber band): only the a30 intro's points (`intro_*`, the
@@ -8038,9 +8042,9 @@ static void script_camera_set(uint32_t index, float ticks) {
     if(!(mi && ((!strcmp(mi->id,"a30") && !strncmp(c->name,"intro_",6)) || !strcmp(mi->id,"c10")))) {
         scam_obs_on=0;
         scam.rel_name=0;scam.fp_name=0;
-        memcpy(scam.to,to,sizeof(to));
-        if(!scam.have || ticks<=0.0f) { memcpy(scam.cur,to,sizeof(to));scam.timer=scam.total=0.0f;scam.have=1; }
-        else { memcpy(scam.from,scam.cur,sizeof(scam.from));scam.timer=scam.total=ticks*(1.0f/30.0f); }
+        dce_memcpy(scam.to,to,sizeof(to));
+        if(!scam.have || ticks<=0.0f) { dce_memcpy(scam.cur,to,sizeof(to));scam.timer=scam.total=0.0f;scam.have=1; }
+        else { dce_memcpy(scam.from,scam.cur,sizeof(scam.from));scam.timer=scam.total=ticks*(1.0f/30.0f); }
         return;
     }
     /* the observer goes on from where the camera is: after a relative / first person / dead camera (which wrote scam.cur themselves) or an eased point it starts there */
@@ -8050,11 +8054,11 @@ static void script_camera_set(uint32_t index, float ticks) {
         if(scam.have) { cam_obs_params_t from;scam_obs_params(scam.cur,&from);cam_observer_command(&scam_obs,&from,0.0f,0); }
     }
     scam.rel_name=0;scam.fp_name=0;   /* an absolute camera_set ends a relative or first person one (camera_script_globals.mode = point, relative_object_index NONE) */
-    memcpy(scam.to,to,sizeof(to));
+    dce_memcpy(scam.to,to,sizeof(to));
     cam_obs_params_t t;
     scam_obs_params(to,&t);
     cam_observer_command(&scam_obs,&t,ticks*(1.0f/30.0f),0);   /* a cut (0) or the first pose jumps */
-    if(!scam.have || ticks<=0.0f) memcpy(scam.cur,to,sizeof(to));
+    if(!scam.have || ticks<=0.0f) dce_memcpy(scam.cur,to,sizeof(to));
     scam.timer=scam.total=ticks*(1.0f/30.0f);
     scam.have=1;
 }
@@ -8144,7 +8148,7 @@ static void apply_player_event(const campaign_event_t *e) {
     case CAMP_PLAYER_INVERT_PITCH: look_invert_script=e->arg!=0;break;
     case CAMP_PLAYER_DAMAGE: player_script_damage(e->arg,e->value);break;
     case CAMP_PLAYER_UNZOOM: zoom_level=-1;break;
-    case CAMP_PLAYER_DAMAGE_SCALE: memcpy(&script_damage_shield,&e->arg,sizeof(script_damage_shield));script_damage_body=e->value;script_damage_scaled=1;break;
+    case CAMP_PLAYER_DAMAGE_SCALE: dce_memcpy(&script_damage_shield,&e->arg,sizeof(script_damage_shield));script_damage_body=e->value;script_damage_scaled=1;break;
     case CAMP_PLAYER_NO_DAMAGE: gameplay.player_no_damage=(uint8_t)(e->arg!=0);break;   /* object_cannot_take_damage (players) */
     case CAMP_PLAYER_PREFERRED: gameplay.player_preferred=(uint8_t)(e->arg!=0);break;   /* ai_prefer_target (players) */
     case CAMP_PLAYER_IGNORED: gameplay.player_ignored=(uint8_t)(e->arg!=0);break;   /* ai_disregard (players) */
@@ -8222,7 +8226,7 @@ static void set_camera(void) {
             up_axis[k]=shz_fmaf(up_axis[k],r.cos,-(old*r.sin));
         }
     }
-    memcpy(aim_right, right_axis, sizeof(aim_right)); memcpy(aim_up, up_axis, sizeof(aim_up)); memcpy(aim_fwd, fwd_axis, sizeof(aim_fwd));   /* the unshaken camera, kept before the shake rotates the draw axes */
+    dce_memcpy(aim_right, right_axis, sizeof(aim_right)); dce_memcpy(aim_up, up_axis, sizeof(aim_up)); dce_memcpy(aim_fwd, fwd_axis, sizeof(aim_fwd));   /* the unshaken camera, kept before the shake rotates the draw axes */
     shz_vec3_t eye = shz_vec3_init(cam[0], cam[1], cam[2]);
     shz_vec3_t vr = shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]);
     shz_vec3_t vu = shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]);
@@ -8639,7 +8643,7 @@ static uint32_t shadow_proxy_taken, shadow_proxy_declined;
 static void shadow_proxy_attach(model_t *m) {
     if (dbg_ladder >= 1) return;   /* DEBUG FORCE RAM LADDER L1: no shadow proxy rows */
     if (skull_ram_row() && skull_ram_row()->l1_shadow_proxy) return;   /* #474: the skull's RAM offset table (skull_ram_rows) */
-    memset(&m->proxy, 0, sizeof(m->proxy));
+    dce_memset(&m->proxy, 0, sizeof(m->proxy));
     free(m->proxy_row);
     m->proxy_row = NULL;
     if ((!shadow_proxy_ready && !gallery_on) || !shadow_mesh_mode || !m->character) return;   /* only WORLD SERIES draws a mesh shadow: every other value pays no RAM */
@@ -8652,15 +8656,15 @@ static void shadow_proxy_attach(model_t *m) {
     long total = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
     int have = total >= 12 && fseek(f, 0, SEEK_SET) == 0 && fread(head, 1, 12, f) == 12 && !memcmp(head, "DCSP", 4);
     if (have) {
-        memcpy(&version, head + 4, 4);
-        memcpy(&count, head + 8, 4);
+        dce_memcpy(&version, head + 4, 4);
+        dce_memcpy(&count, head + 8, 4);
         have = version == 1 && count <= 4096 && 12 + (uint64_t)count * 12 <= (uint64_t)total;
     }
     int hit = 0;
     for (uint32_t i = 0; have && i < count && !hit; i++) {
         uint8_t r[12];
         if (fread(r, 1, 12, f) != 12) { have = 0; break; }
-        memcpy(found, r, 12);
+        dce_memcpy(found, r, 12);
         hit = found[0] == (gallery_proxy ? gallery_proxy_catalog : m->tag);
     }
     if (hit && (found[2] < SHADOW_PROXY_ROW_HEADER || found[2] > SHADOW_PROXY_ROW_MAX || found[1] > (uint32_t)total || found[2] > (uint32_t)total - found[1])) hit = 0;
@@ -8675,7 +8679,7 @@ static void shadow_proxy_attach(model_t *m) {
                 shadow_proxy_taken++;
             } else {
                 free(row);
-                memset(&m->proxy, 0, sizeof(m->proxy));
+                dce_memset(&m->proxy, 0, sizeof(m->proxy));
             }
         }
     }
@@ -8705,7 +8709,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
             for (unsigned depth = 0; n >= 0 && n < m->nodes && depth < m->nodes; depth++) {
                 if (n == 12) { m->ws_head_nodes |= UINT64_C(1) << k; break; }
                 int16_t parent;
-                memcpy(&parent, m->data + m->off[0] + 44 * n, 2);
+                dce_memcpy(&parent, m->data + m->off[0] + 44 * n, 2);
                 n = parent;
             }
         }
@@ -8831,7 +8835,7 @@ static void shadow_proxy_sync(void) {
         } else if (m->proxy_tried || m->proxy_row) {
             free(m->proxy_row);
             m->proxy_row = NULL;
-            memset(&m->proxy, 0, sizeof(m->proxy));
+            dce_memset(&m->proxy, 0, sizeof(m->proxy));
             m->proxy_tried = 0;
         }
     }
@@ -8916,10 +8920,10 @@ static placement_halo_t *placement_halo;
 #define PL_HALO_SIZE_MAX 6.0f
 #define PL_HALO_DEPTH_MAX 12.0f
 static void unpack_placement_halo(const uint8_t *r, placement_halo_t *out) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     if (!r[0]) return;   /* brightness byte 0: no halo (cp.normalize_halo's gate) */
     int16_t x, y, z;
-    memcpy(&x, r + 10, 2); memcpy(&y, r + 12, 2); memcpy(&z, r + 14, 2);
+    dce_memcpy(&x, r + 10, 2); dce_memcpy(&y, r + 12, 2); dce_memcpy(&z, r + 14, 2);
     out->brightness = (float)r[0] * (PL_HALO_BRIGHT_MAX / 255.0f);
     out->size = (float)r[1] * (PL_HALO_SIZE_MAX / 255.0f);
     out->feather = (float)r[2] * (1.0f / 255.0f);
@@ -9399,7 +9403,7 @@ static void unload_models(void) {
     model_detail_count = model_detail_skin_used = 0;
     lod_pressure = lod_calm_frames = 0; viewmodel = armsmodel = NULL; model_count = placement_count = 0; player_foot_placement = -1;
     frame_far_level_reset();
-    memset(gun_models,0,sizeof(gun_models)); memset(hand_models,0,sizeof(hand_models)); ball_gun = ball_hands = NULL;
+    dce_memset(gun_models,0,sizeof(gun_models)); dce_memset(hand_models,0,sizeof(hand_models)); ball_gun = ball_hands = NULL;
     for(unsigned k=0;k<WPN_TYPES;k++) held_models[k]=-1;
     held_extra_count=0;
     grenade_models[0]=grenade_models[1]=-1;
@@ -9423,7 +9427,7 @@ static void unload_models_resident(void) {
     wdiag_reset();   /* #371 */
     vtrails_forget();   /* #198: no trail carried into the next level */
 #if SERIAL_VERBOSE
-    fbp_frame = 0; memset(fbp_acc, 0, sizeof(fbp_acc)); fbp_last_us = 0; fbp_n[0] = fbp_n[1] = 0; fbp_prev_on = 2;   /* #199 probe: once a level */
+    fbp_frame = 0; dce_memset(fbp_acc, 0, sizeof(fbp_acc)); fbp_last_us = 0; fbp_n[0] = fbp_n[1] = 0; fbp_prev_on = 2;   /* #199 probe: once a level */
 #endif
 #if SERIAL_VERBOSE
     fp_probe_kinds = 0;   /* #195 probe: once per weapon kind a level */
@@ -9464,7 +9468,7 @@ static void trim_scene_textures(void) {
             if (textures[i].mem) tex_vram_free(&textures[i]);
             const uint16_t hslot = textures[i].hslot;   /* F-BITMAP-HDR-LAZY: the slot stays the row's, zeroed: a reload writes it again */
             texhdr_clear(&textures[i]);
-            memset(&textures[i], 0, sizeof(textures[i]));
+            dce_memset(&textures[i], 0, sizeof(textures[i]));
             textures[i].hslot = hslot;
         } else if (!textures[i].mem) {
             /* A previous allocation failure is not a resident texture. */
@@ -9686,8 +9690,8 @@ static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
         return;
     uint32_t antr;
     uint16_t count;
-    memcpy(&antr, map + 4, 4);
-    memcpy(&count, map + 8, 2);
+    dce_memcpy(&antr, map + 4, 4);
+    dce_memcpy(&count, map + 8, 2);
     if (graph_tag != UINT32_MAX) antr = graph_tag;
     graph_t *g = load_graph(antr);
     if (!g || count != m->nodes || count > ANIM_MAX_NODES)
@@ -9760,8 +9764,8 @@ static void load_anims(model_t *m, uint32_t key) { load_anims_graph(m, key, UINT
 static model_detail_t *load_model_detail(const uint8_t *d, uint32_t size, uint16_t version, unsigned shaders, const uint8_t *kind) {
     uint32_t detail_off = 0, detail_count = 0;
     if (version >= 2 && size >= 80) {
-        memcpy(&detail_off, d + 72, 4);
-        memcpy(&detail_count, d + 76, 4);
+        dce_memcpy(&detail_off, d + 72, 4);
+        dce_memcpy(&detail_count, d + 76, 4);
     }
     if (!detail_count || detail_count != shaders || detail_off < 80 || detail_off > size ||
         (size - detail_off) / MODEL_DETAIL_ENTRY < detail_count)
@@ -9772,13 +9776,13 @@ static model_detail_t *load_model_detail(const uint8_t *d, uint32_t size, uint16
         const uint8_t *e = d + detail_off + i * MODEL_DETAIL_ENTRY;
         uint32_t tag;
         uint16_t flags;
-        memcpy(&tag, e, 4);
-        memcpy(&dt[i].su, e + 4, 4);
-        memcpy(&dt[i].sv, e + 8, 4);
-        memcpy(&dt[i].far_sq, e + 12, 4);
+        dce_memcpy(&tag, e, 4);
+        dce_memcpy(&dt[i].su, e + 4, 4);
+        dce_memcpy(&dt[i].sv, e + 8, 4);
+        dce_memcpy(&dt[i].far_sq, e + 12, 4);
         dt[i].func = e[16];
         dt[i].mask = e[17];
-        memcpy(&flags, e + 18, 2);
+        dce_memcpy(&flags, e + 18, 2);
         int ok = (flags & MODEL_DETAIL_ELIGIBLE) && tag != DETAIL_NONE && dt[i].func <= DETAIL_FUNC_MUL && dt[i].mask <= MODEL_DETAIL_MASK_RED &&
                  kind[i] == 0 && dt[i].far_sq > 0.0f;
         dt[i].tex = ok ? find_entry(tag, 0) : -1;
@@ -9792,23 +9796,23 @@ static model_detail_t *load_model_detail(const uint8_t *d, uint32_t size, uint16
  * (never eligible) detail entry su, sv, far_sq; the sword light's tag colour (0, 1, 1) when it is missing or not a colour. */
 static void load_model_sh4der(model_t *m, const uint8_t *d, uint32_t size, uint16_t version) {
     static const float fallback[3] = { 0.0f, 1.0f, 1.0f };
-    memcpy(m->sh4der_rgb, fallback, sizeof(fallback));
+    dce_memcpy(m->sh4der_rgb, fallback, sizeof(fallback));
     if (!m->sh4der_mask) return;
     uint32_t detail_off = 0, detail_count = 0;
     if (version >= 2 && size >= 80) {
-        memcpy(&detail_off, d + 72, 4);
-        memcpy(&detail_count, d + 76, 4);
+        dce_memcpy(&detail_off, d + 72, 4);
+        dce_memcpy(&detail_count, d + 76, 4);
     }
     const unsigned i = (unsigned)__builtin_ctz(m->sh4der_mask);
     if (detail_count != m->shaders || i >= detail_count || detail_off < 80 || detail_off > size || (size - detail_off) / MODEL_DETAIL_ENTRY <= i)
         return;
     float rgb[3];
     uint32_t bits[3];
-    memcpy(rgb, d + detail_off + i * MODEL_DETAIL_ENTRY + 4, sizeof(rgb));
-    memcpy(bits, rgb, sizeof(bits));
+    dce_memcpy(rgb, d + detail_off + i * MODEL_DETAIL_ENTRY + 4, sizeof(rgb));
+    dce_memcpy(bits, rgb, sizeof(bits));
     for (int k = 0; k < 3; k++)   /* a bit test: -ffast-math folds a NaN compare away */
         if ((bits[k] & 0x7f800000u) == 0x7f800000u || rgb[k] < 0.0f || rgb[k] > 1.0f) return;
-    if (rgb[0] + rgb[1] + rgb[2] > 0.0f) memcpy(m->sh4der_rgb, rgb, sizeof(rgb));
+    if (rgb[0] + rgb[1] + rgb[2] > 0.0f) dce_memcpy(m->sh4der_rgb, rgb, sizeof(rgb));
 }
 
 /* DCMD env table: @80 env_off, @84 env_count (= shaders), ENV_ENTRY_BYTES each (zero in every blob built before it: the old header padding, so an old
@@ -9817,8 +9821,8 @@ static void load_model_sh4der(model_t *m, const uint8_t *d, uint32_t size, uint1
 static model_env_t *load_model_env(const uint8_t *d, uint32_t size, uint16_t version, unsigned shaders, const uint8_t *kind, const int *base_tex) {
     uint32_t env_off = 0, env_count = 0;
     if (version >= 2 && size >= 96) {
-        memcpy(&env_off, d + 80, 4);
-        memcpy(&env_count, d + 84, 4);
+        dce_memcpy(&env_off, d + 80, 4);
+        dce_memcpy(&env_count, d + 84, 4);
     }
     if (!env_count || env_count != shaders || env_off < 96 || (env_off & 3) || env_off > size ||
         (size - env_off) / ENV_ENTRY_BYTES < env_count)
@@ -9829,18 +9833,18 @@ static model_env_t *load_model_env(const uint8_t *d, uint32_t size, uint16_t ver
         const uint8_t *e = d + env_off + i * ENV_ENTRY_BYTES;
         uint32_t tag;
         uint16_t flags, mapping;
-        memcpy(&tag, e, 4);
-        memcpy(&flags, e + 4, 2);
-        memcpy(&mapping, e + 6, 2);
-        memcpy(et[i].perp_tint, e + 8, 12);
-        memcpy(&et[i].perp_brightness, e + 20, 4);
-        memcpy(et[i].para_tint, e + 24, 12);
-        memcpy(&et[i].para_brightness, e + 36, 4);
-        memcpy(&et[i].falloff, e + 40, 4);
-        memcpy(&et[i].cutoff, e + 44, 4);
-        memcpy(&et[i].mask_scale, e + 48, 4);
+        dce_memcpy(&tag, e, 4);
+        dce_memcpy(&flags, e + 4, 2);
+        dce_memcpy(&mapping, e + 6, 2);
+        dce_memcpy(et[i].perp_tint, e + 8, 12);
+        dce_memcpy(&et[i].perp_brightness, e + 20, 4);
+        dce_memcpy(et[i].para_tint, e + 24, 12);
+        dce_memcpy(&et[i].para_brightness, e + 36, 4);
+        dce_memcpy(&et[i].falloff, e + 40, 4);
+        dce_memcpy(&et[i].cutoff, e + 44, 4);
+        dce_memcpy(&et[i].mask_scale, e + 48, 4);
         uint32_t ext;
-        memcpy(&ext, e + 52, 4);
+        dce_memcpy(&ext, e + 52, 4);
         et[i].min_level = (uint8_t)env_record_min_level(ext);   /* 0 in every pak built before the armor: the visor, level 1 */
         /* glass (ENV_LEVEL_GLASS): any shader kind, no base map needed (sgla without a diffuse map has none); the tint pass needs no sphere map */
         et[i].glass = (ext & 255u) == ENV_LEVEL_GLASS && (flags & ENV_FLAG_ELIGIBLE) && mapping == ENV_MAPPING_SPHERE_NEG_Z;
@@ -9902,11 +9906,11 @@ static uint32_t env_lazy_bytes(void) {
 static void load_model_texanim(model_t *m, const uint8_t *d, uint32_t size, uint16_t version) {
     uint32_t off, count;
     if (version < 3 || size < 104) return;
-    memcpy(&off, d + 96, 4);
-    memcpy(&count, d + 100, 4);
+    dce_memcpy(&off, d + 96, 4);
+    dce_memcpy(&count, d + 100, 4);
     if (!count || count >= TEXANIM_NONE || off < 128 || (off & 3) || off > size || size - off < TEXANIM_MODEL_HEADER_BYTES) return;
     texanim_model_hdr_t hdr;
-    memcpy(&hdr, d + off, sizeof(hdr));
+    dce_memcpy(&hdr, d + off, sizeof(hdr));
     const uint32_t fns = hdr.fn_count > OBJFUNC_MAX ? OBJFUNC_MAX : hdr.fn_count;
     const uint32_t recs_at = off + TEXANIM_MODEL_HEADER_BYTES + hdr.fn_count * OBJFUNC_RECORD_BYTES;
     if (hdr.rec_count != count || recs_at > size || (size - recs_at) / TEXANIM_RECORD_BYTES < count) return;
@@ -9918,7 +9922,7 @@ static void load_model_texanim(model_t *m, const uint8_t *d, uint32_t size, uint
         m->ta = NULL; m->ta_of = NULL; m->ta_fn = NULL;
         return;
     }
-    memset(m->ta_of, TEXANIM_NONE, m->shaders ? m->shaders : 1);
+    dce_memset(m->ta_of, TEXANIM_NONE, m->shaders ? m->shaders : 1);
     for (uint32_t i = 0; i < fns; i++) objfunc_def_read(d + off + TEXANIM_MODEL_HEADER_BYTES + i * OBJFUNC_RECORD_BYTES, &m->ta_fn[i]);
     for (uint32_t i = 0; i < count; i++) {
         texanim_read(d + recs_at + i * TEXANIM_RECORD_BYTES, &m->ta[i]);
@@ -9927,10 +9931,10 @@ static void load_model_texanim(model_t *m, const uint8_t *d, uint32_t size, uint
     hdr.fn_count = (uint8_t)fns;
     m->ta_hdr = hdr;
     uint32_t loff = 0, lcount = 0;   /* the extra layers (@104 / @108, 0 / 0 in every blob without them) */
-    if (size >= 112) { memcpy(&loff, d + 104, 4); memcpy(&lcount, d + 108, 4); }
+    if (size >= 112) { dce_memcpy(&loff, d + 104, 4); dce_memcpy(&lcount, d + 108, 4); }
     if (lcount && lcount <= TEXANIM_LAYERS_MAX && loff >= 128 && !(loff & 3) && loff <= size && (size - loff) / TEXANIM_LAYER_BYTES >= lcount &&
         (m->ta_layer = malloc(lcount * sizeof(*m->ta_layer)))) {
-        memcpy(m->ta_layer, d + loff, lcount * sizeof(*m->ta_layer));
+        dce_memcpy(m->ta_layer, d + loff, lcount * sizeof(*m->ta_layer));
         m->ta_layer_count = (uint8_t)lcount;
         for (uint32_t i = 0; i < lcount; i++) m->ta_layer[i].pad[0] = find_entry(m->ta_layer[i].tag, 0);   /* -1: the pak has no such map (the layer is skipped) */
     }
@@ -9959,17 +9963,17 @@ static void ta_layers_multiplied_drop(model_t *m, const char *name) {
 static const uint8_t *load_model_hair(const uint8_t *d, uint32_t size, uint32_t off, unsigned nodes) {
     if (!CORTANA_HAIR || off < 96 || off > size || size - off < HAIR_HEADER_BYTES || memcmp(d + off, "HAIR", 4)) return NULL;
     uint16_t hv[5];   /* version, nodes, keys, period ms, cap cos */
-    memcpy(hv, d + off + 4, sizeof(hv));
+    dce_memcpy(hv, d + off + 4, sizeof(hv));
     if (hv[0] != 1 || !hv[1] || hv[1] > HAIR_MAX_NODES || hv[2] < 2 || !hv[3]) return NULL;
     if (size - off < HAIR_HEADER_BYTES + hv[1] * (HAIR_NODE_BYTES + hv[2] * 8u)) return NULL;
     const uint8_t *keys = d + off + HAIR_HEADER_BYTES + hv[1] * HAIR_NODE_BYTES;
     for (unsigned n = 0; n < hv[1]; n++) {
         uint16_t node;
-        memcpy(&node, d + off + HAIR_HEADER_BYTES + n * HAIR_NODE_BYTES, 2);
+        dce_memcpy(&node, d + off + HAIR_HEADER_BYTES + n * HAIR_NODE_BYTES, 2);
         if (node >= nodes || node >= ANIM_MAX_NODES) return NULL;
         for (unsigned k = 0; k < hv[2]; k++) {
             int16_t w;
-            memcpy(&w, keys + (n * hv[2] + k) * 8u + 6, 2);
+            dce_memcpy(&w, keys + (n * hv[2] + k) * 8u + 6, 2);
             if ((w < 0 ? -(int)w : (int)w) < (int)hv[4]) return NULL;
         }
     }
@@ -9980,13 +9984,13 @@ static const uint8_t *load_model_hair(const uint8_t *d, uint32_t size, uint32_t 
  * (screen_feather). By name: sgla carries no screen flag. */
 static int shader_tyre_name(const model_t *m, unsigned i) {   /* #378: "vehicles\warthog\shaders\warthog tires": rubber, no chrome */
     uint32_t tag;
-    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    dce_memcpy(&tag, m->data + m->off[4] + i * 16, 4);
     const char *name = asset_tag_name(tag);
     return name && strstr(name, "vehicles\\") == name && strstr(name, " tires");
 }
 static int shader_screen_name(const model_t *m, unsigned i) {
     uint32_t tag;
-    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    dce_memcpy(&tag, m->data + m->off[4] + i * 16, 4);
     const char *name = asset_tag_name(tag);
     return name && (strstr(name, "monitor") || strstr(name, "screen") || strstr(name, "display"));
 }
@@ -9995,7 +9999,7 @@ static int shader_screen_name(const model_t *m, unsigned i) {
 #define SCREEN_GLASS_OPEN_SHADER "levels\\a10\\shaders\\monitor huge"
 static int shader_screen_open(const model_t *m, unsigned i) {
     uint32_t tag;
-    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    dce_memcpy(&tag, m->data + m->off[4] + i * 16, 4);
     const char *name = asset_tag_name(tag);
     return name && !strcmp(name, SCREEN_GLASS_OPEN_SHADER);
 }
@@ -10012,7 +10016,7 @@ static int shader_screen_open(const model_t *m, unsigned i) {
 #define LOCK_LIGHT_LOCKED_B 0.10f
 static int shader_lock_light_name(const model_t *m, unsigned i) {
     uint32_t tag;
-    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    dce_memcpy(&tag, m->data + m->off[4] + i * 16, 4);
     const char *name = asset_tag_name(tag);
     return name && strstr(name, LOCK_LIGHT_SHADER) != NULL;
 }
@@ -10047,7 +10051,7 @@ static const model_t *gen_glow_m;
 static float gen_glow_tint[3];
 static int shader_add_glow(const model_t *m, unsigned i) {
     uint32_t tag;
-    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    dce_memcpy(&tag, m->data + m->off[4] + i * 16, 4);
     const char *name = asset_tag_name(tag);
     for (unsigned k = 0; name && k < sizeof(ADD_GLOW_SHADERS) / sizeof(ADD_GLOW_SHADERS[0]); k++)
         if (!strcmp(name, ADD_GLOW_SHADERS[k])) return 1;
@@ -10055,7 +10059,7 @@ static int shader_add_glow(const model_t *m, unsigned i) {
 }
 static int shader_beam_far(const model_t *m, unsigned i) {   /* #408 */
     uint32_t tag;
-    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    dce_memcpy(&tag, m->data + m->off[4] + i * 16, 4);
     const char *name = asset_tag_name(tag);
     for (unsigned k = 0; name && k < sizeof(BEAM_FAR_SHADERS) / sizeof(BEAM_FAR_SHADERS[0]); k++)
         if (!strcmp(name, BEAM_FAR_SHADERS[k])) return 1;
@@ -10197,13 +10201,13 @@ static int load_model(model_t *m, const model_row_t *row) {
     /* a side pak blob carries its models.pak blob's crc: the cards are baked from models.pak and stay valid at every tier */
     m->model_crc = slimmed ? 0 : row->tier ? row->crc : impostor_crc32(d, size);   /* the slice is another file: a motion card baked from the whole blob is rejected (cards only come from the editor for a cutscene) */
     uint16_t h[8];
-    memcpy(h, d + 4, sizeof(h));
+    dce_memcpy(h, d + 4, sizeof(h));
     m->nodes = h[0]; m->markers = h[1]; m->regions = h[2]; m->perms = h[3]; m->shaders = h[4]; m->geoms = h[5]; m->parts = h[6];
     uint32_t vcount;
-    memcpy(&vcount, d + 20, 4);
-    memcpy(&m->uscale, d + 28, 4);
-    memcpy(&m->vscale, d + 32, 4);
-    memcpy(m->off, d + 36, sizeof(m->off));
+    dce_memcpy(&vcount, d + 20, 4);
+    dce_memcpy(&m->uscale, d + 28, 4);
+    dce_memcpy(&m->vscale, d + 32, 4);
+    dce_memcpy(m->off, d + 36, sizeof(m->off));
     for (int k = 0; k < 9; k++)   /* F-ALIGN-SWEEP c: every section is read through typed pointers (vertices f32, indices u16): an offset off 4 is an address error on the SH-4, refused (the DCMD writers pad to 32) */
         if (m->off[k] & 3u) { printf("MODEL REFUSED: tag %lu section %d at %lu is not 4 byte aligned\n", (unsigned long)row->tag, k, (unsigned long)m->off[k]); return -1; }
     m->tex = malloc((m->shaders ? m->shaders : 1) * sizeof(int));
@@ -10227,10 +10231,10 @@ static int load_model(model_t *m, const model_row_t *row) {
         const uint8_t *sh = d + m->off[4] + i * 16;
         uint16_t kind, permutation;
         uint32_t base, flags;
-        memcpy(&permutation, sh + 4, 2);
-        memcpy(&kind, sh + 6, 2);
-        memcpy(&base, sh + 8, 4);
-        memcpy(&flags, sh + 12, 4);
+        dce_memcpy(&permutation, sh + 4, 2);
+        dce_memcpy(&kind, sh + 6, 2);
+        dce_memcpy(&base, sh + 8, 4);
+        dce_memcpy(&flags, sh + 12, 4);
         if ((flags & 2) && base != 0xFFFFFFFFu) {   /* numeric digits: convert_models.py shader flags */
             /* the digit bitmaps: one scan here instead of two per part per frame. Digit k must be entry first + k (the pak lists a
              * tag's bitmaps in data index order); anything else leaves the shader on its static bitmap. */
@@ -10310,7 +10314,7 @@ static int load_model(model_t *m, const model_row_t *row) {
     }
     for (unsigned g = 0; g < m->parts; g++) {
         uint32_t n;
-        memcpy(&n, d + m->off[6] + g * 40 + 8, 4);
+        dce_memcpy(&n, d + m->off[6] + g * 40 + 8, 4);
         if (n > max_part_vertices) max_part_vertices = n;
     }
     /* model_bounds.h: the posed node spheres (draw_models cull_setup). An allocation that fails leaves the model unbounded (never culled), not unloaded. */
@@ -10549,14 +10553,14 @@ static void aimf_set(int on) {
 static void aimf_slot_clear(int i) {
     if (aimf.mesh[i]) { free_model(aimf.mesh[i]); free(aimf.mesh[i]); aimf.mesh[i] = NULL; }
     free(aimf.blob[i]); aimf.blob[i] = NULL;
-    memset(&aimf.slot[i], 0, sizeof(aimf.slot[i]));
+    dce_memset(&aimf.slot[i], 0, sizeof(aimf.slot[i]));
 }
 static void aimf_free(void) {
     const uint8_t on = aimf.on;
     for (int i = 0; i < AIMD_SLOTS; i++) aimf_slot_clear(i);
     if (aimf.pak) fclose(aimf.pak);
     free(aimf.rows);
-    memset(&aimf, 0, sizeof(aimf));
+    dce_memset(&aimf, 0, sizeof(aimf));
     aimf.on = on;
     aimd_target_reset(&aimf.target);
 }
@@ -10625,7 +10629,7 @@ static void aimf_pump(void) {
         }
         x->tag = base->tag; x->character = base->character; x->cine_hero = base->cine_hero;
         x->soft_groups = base->soft_groups; x->soft_random = base->soft_random; x->soft_size = base->soft_size;
-        memcpy(x->soft_node, base->soft_node, sizeof(x->soft_node));
+        dce_memcpy(x->soft_node, base->soft_node, sizeof(x->soft_node));
         x->far_lighter = base->far_lighter; x->ff_low_far = base->ff_low_far;
         aimf.mesh[i] = x;
         s->state = AIMD_READY;
@@ -10765,7 +10769,7 @@ static void xfar_load_cross_quads(void) {
                 float fl[5];
                 uint32_t tex_offset = 0, tex_bytes = 0;
                 if (!blob || !loading_read(f, rows[k * 3 + 1], blob, size) || memcmp(blob, "DCXC", 4)) { free(blob); continue; }
-                memcpy(h16, blob + 4, 16); memcpy(fl, blob + 20, 20); memcpy(&tex_offset, blob + 44, 4); memcpy(&tex_bytes, blob + 48, 4);
+                dce_memcpy(h16, blob + 4, 16); dce_memcpy(fl, blob + 20, 20); dce_memcpy(&tex_offset, blob + 44, 4); dce_memcpy(&tex_bytes, blob + 48, 4);
                 const uint32_t bytes = (tex_bytes + 31) & ~31u;
                 xfar_quad_t *c = NULL;
                 /* P0 (b12,: XFAR is never the thing that loses): the world maps ate the VRAM first (15+ 'cross-quad skipped ... 48 KB free, 7 KB asked + 96 KB reserve' in one map).
@@ -10778,14 +10782,14 @@ static void xfar_load_cross_quads(void) {
                     printf("XFAR: cross-quad skipped (tag %lu): %lu KB VRAM free, %lu KB asked + %lu KB reserve\n", (unsigned long)m->tag, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(bytes / 1024), (unsigned long)(XFAR_VRAM_RESERVE / 1024));
                     free(c); free(blob); continue;
                 }
-                memset(blob + size, 0, ((size + 31) & ~31u) - size);
+                dce_memset(blob + size, 0, ((size + 31) & ~31u) - size);
                 pvr_txr_load(blob + tex_offset, c->mem, bytes);   /* the DMA reads the alignment padding too */
                 free(blob);
                 pak_texture e;
-                memset(&e, 0, sizeof(e));
+                dce_memset(&e, 0, sizeof(e));
                 e.side = h16[2]; e.fmt = (uint8_t)h16[4]; e.flags = (uint8_t)h16[5]; e.mips = (uint8_t)h16[6];
                 texhdr_work_t t;   /* F-BITMAP-HDR-LAZY: a card's headers, built on the stack (no slab slot) */
-                memset(&t, 0, sizeof(t));
+                dce_memset(&t, 0, sizeof(t));
                 t.mem = c->mem;
                 make_headers_work(&t, &e);
                 c->hdr = t.tr;   /* 1-bit alpha on the translucent list, as the cards (draw_cards); a fade rides the vertex alpha */
@@ -10822,7 +10826,7 @@ static int load_model_slot_read(model_t *m, FILE *pakf, const uint32_t *table, u
     if (alt && !firefight_mode) {   /* the campaign's Halo 2 Chief blob did not load (RAM): the Halo 1 Chief's own row, never a failed level (FIREFIGHT / OUTPOST as before) */
         printf("MASTER CHIEF: the Halo 2 model did not load: the Halo 1 Chief\n");
         free_model(m);
-        memset(m, 0, sizeof(*m));
+        dce_memset(m, 0, sizeof(*m));
         alt_chief_size = 0;
         model_row(pakf, table, slot, 0, &row);
         if (load_model(m, &row) == 0)
@@ -10831,7 +10835,7 @@ static int load_model_slot_read(model_t *m, FILE *pakf, const uint32_t *table, u
     if (alt_arms_size && table[slot * 3] == alt_arms_tag && row.file == gallery_pak_file) {   /* #h2-arms: the Halo 2 arms did not load (RAM): the Halo CE hands' own row */
         printf("ARMS H2: the gallery arms did not load: the Halo CE hands\n");
         free_model(m);
-        memset(m, 0, sizeof(*m));
+        dce_memset(m, 0, sizeof(*m));
         alt_arms_size = 0;
         model_row(pakf, table, slot, 0, &row);
         if (load_model(m, &row) == 0)
@@ -10846,7 +10850,7 @@ static int load_model_slot_read(model_t *m, FILE *pakf, const uint32_t *table, u
         const char *n = asset_tag_name(table[slot * 3]);
         printf("Model tier fallback: %s -> models.pak\n", n ? n : "unnamed");
         free_model(m);
-        memset(m, 0, sizeof(*m));
+        dce_memset(m, 0, sizeof(*m));
         model_row(pakf, table, slot, 1, &row);
         if (load_model(m, &row) == 0)
             return 0;
@@ -10863,7 +10867,7 @@ static void soft_model_flags(model_t *m) {
     if (!m->data || !(m->soft_size > 1e-4f)) return;
     for (unsigned k = 0; k < m->nodes && k < ANIM_MAX_NODES; k++) {
         int16_t pad;
-        memcpy(&pad, m->data + m->off[0] + 44 * k + 6, 2);
+        dce_memcpy(&pad, m->data + m->off[0] + 44 * k + 6, 2);
         const int g = pad & 0x0F;   /* group + 1; bit 4 (body_weights.SOFT_RANDOM): the actors roll */
         if (pad > 0 && pad <= (0x10 | BODY_SOFT_GROUPS) && g >= 1 && g <= BODY_SOFT_GROUPS) {
             m->soft_node[g - 1] = (uint8_t)k;
@@ -10877,12 +10881,12 @@ static void soft_model_flags(model_t *m) {
 static unsigned model_geom_tris(const model_t *m, int g) {
     if (g < 0 || g >= (int)m->geoms) return 0;
     uint16_t first_part, part_count;
-    memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
-    memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
+    dce_memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
+    dce_memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
     unsigned tris = 0;
     for (unsigned q = 0; q < part_count && first_part + q < m->parts; q++) {
         uint32_t index_count;
-        memcpy(&index_count, m->data + m->off[6] + (first_part + q) * 40 + 16, 4);
+        dce_memcpy(&index_count, m->data + m->off[6] + (first_part + q) * 40 + 16, 4);
         tris += index_count / 3u;
     }
     return tris;
@@ -10892,12 +10896,12 @@ static unsigned model_geom_tris(const model_t *m, int g) {
 static unsigned model_geom_verts(const model_t *m, int g) {
     if (g < 0 || g >= (int)m->geoms) return 0;
     uint16_t first_part, part_count;
-    memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
-    memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
+    dce_memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
+    dce_memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
     unsigned verts = 0;
     for (unsigned q = 0; q < part_count && first_part + q < m->parts; q++) {
         uint32_t vertex_count;
-        memcpy(&vertex_count, m->data + m->off[6] + (first_part + q) * 40 + 8, 4);
+        dce_memcpy(&vertex_count, m->data + m->off[6] + (first_part + q) * 40 + 8, 4);
         verts += vertex_count;
     }
     return verts;
@@ -10906,12 +10910,12 @@ static unsigned model_lod_verts(const model_t *m, unsigned tier, int lod) {
     unsigned verts = 0;
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first_perm, perm_count;
-        memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
-        memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
+        dce_memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
+        dce_memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
         unsigned best = 0;
         for (unsigned p = first_perm; p < (unsigned)first_perm + perm_count && p < m->perms; p++) {
             int16_t geom[2];
-            memcpy(geom, m->data + m->off[2] + p * 48 + 32, 4);
+            dce_memcpy(geom, m->data + m->off[2] + p * 48 + 32, 4);
             int g = geom[lod] >= 0 ? geom[lod] : geom[1 - lod];
             if (!lod && m->tier.rows) g = model_tier_geom(&m->tier, p, tier, g, m->geoms);
             const unsigned n = model_geom_verts(m, g);
@@ -10934,12 +10938,12 @@ static int model_far_lighter(const model_t *m) {
     unsigned near = 0, far = 0;
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first_perm, perm_count;
-        memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
-        memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
+        dce_memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
+        dce_memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
         unsigned n = 0, f = 0;
         for (unsigned p = first_perm; p < (unsigned)first_perm + perm_count && p < m->perms; p++) {
             int16_t geom[2];
-            memcpy(geom, m->data + m->off[2] + p * 48 + 32, 4);
+            dce_memcpy(geom, m->data + m->off[2] + p * 48 + 32, 4);
             const unsigned gn = model_geom_tris(m, geom[0]), gf = geom[1] >= 0 ? model_geom_tris(m, geom[1]) : gn;
             if (gn > n) n = gn;
             if (gf > f) f = gf;
@@ -10959,7 +10963,7 @@ static model_t *model_slot_next(void) {
 static void model_slot_taken(const model_t *m) { if (m == &models[model_count]) model_count++; }
 static void model_slot_failed(model_t *m) {
     free_model(m);
-    memset(m, 0, sizeof(model_t));
+    dce_memset(m, 0, sizeof(model_t));
     if (m != &models[model_count]) m->tag = KEEP_HOLE_TAG;
 }
 /* F-CHIEF-DETAIL-BAKE (2026-12-07): every map the Chief draws carries his armour detail baked (convert_bitmaps.py DETAIL_BAKE: play 256, cutscenes and matches
@@ -11033,7 +11037,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     if (name && !strcmp(name, "vehicles\\lifepod\\lifepod"))   /* a10 lifepod: 3080 of its 4615 triangles are the sealed cut's interior (interior_vinyl / _metal / _seats) */
         for (unsigned s = 0; s < m->shaders && s < 32; s++) {
             uint32_t stag;
-            memcpy(&stag, m->data + m->off[4] + s * 16, 4);   /* as shader_screen_name */
+            dce_memcpy(&stag, m->data + m->off[4] + s * 16, 4);   /* as shader_screen_name */
             const char *sn = asset_tag_name(stag);
             if (sn && strstr(sn, "\\interior_")) m->interior_mask |= 1u << s;
         }
@@ -11139,7 +11143,7 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
             c->shared_mesh=1;c->rig=NULL;c->graph=NULL;c->card=NULL;c->card_mem=0;c->motion_cards=NULL;c->cinema_rig=NULL;c->cinema_blob=NULL;
             load_anims(c,ARMS_KEY|table[gun*3]);
             if(c->rig) { model_count++;hand_models[w]=c; }
-            else memset(c,0,sizeof(*c));
+            else dce_memset(c,0,sizeof(*c));
         }
     }
     viewmodel=gun_models[0];armsmodel=hand_models[0];
@@ -11205,7 +11209,7 @@ static void ff_body_merge(uint32_t gtag) {
     const int ok = x && fread(x, 1, (size_t)size, f) == (size_t)size;
     fclose(f);
     uint32_t antr = 0;
-    if (ok) memcpy(&antr, x + 4, 4);
+    if (ok) dce_memcpy(&antr, x + 4, 4);
     anim_set_t e;
     if (!ok || memcmp(x, "DCFB", 4) || antr != gtag || anim_set_init(&e, x + 8, (size_t)size - 8) || anim_find(&g->set, (const char *)e.table) >= 0) { free(x); return; }   /* the first extra clip already there: merged */
     const size_t total = anim_set_append_size(g->blob, bsize, x + 8, (size_t)size - 8);
@@ -11272,7 +11276,7 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
         m->cinema_rig = NULL; m->cinema_blob = NULL;
     } else if (load_model_slot(m, pakf, table, slot) < 0) {
         free_model(m);
-        memset(m, 0, sizeof(*m));
+        dce_memset(m, 0, sizeof(*m));
         printf("Player body unavailable (model read): camera-only dead camera\n");
         return;
     }
@@ -11284,7 +11288,7 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
     load_anims_graph(m, mtag, gtag);
     if (!m->graph || !m->rig || !m->graph->has_damage || m->graph->tag != gtag) {
         free_model(m);
-        memset(m, 0, sizeof(*m));
+        dce_memset(m, 0, sizeof(*m));
         printf("Player body unavailable (graph %lu, rig or damage table): camera-only dead camera\n", (unsigned long)gtag);
         return;
     }
@@ -11304,7 +11308,7 @@ static int sphere_meets_portal(const bsp_portal *pt, const float pos[3], float r
 static void clusters_in_sphere(int home, const float pos[3], float rad, uint32_t reach[8]) {
     uint8_t stack[256];
     int top = 0;
-    memset(reach, 0, 8 * sizeof(uint32_t));
+    dce_memset(reach, 0, 8 * sizeof(uint32_t));
     if (home < 0 || home >= (int)counts[1] || counts[1] > 256) return;
     reach[home >> 5] |= 1u << (home & 31);
     stack[top++] = (uint8_t)home;
@@ -11331,7 +11335,7 @@ static void placement_visibility(placement_t *p) {
         clusters_in_sphere(p->cluster, p->pos, rad, p->reach);
         return;
     }
-    memset(p->reach,0,sizeof(p->reach));
+    dce_memset(p->reach,0,sizeof(p->reach));
     for(uint32_t c=0;c<counts[1];c++) {
         int hit=1;
         for(int k=0;k<3;k++) if(p->pos[k]+rad<cluster_lo[c][k] || p->pos[k]-rad>cluster_hi[c][k]) { hit=0;break; }
@@ -11358,9 +11362,9 @@ static int skull_art_put(const float pos[3], float yaw) {
     if (skull_art_used >= SKULL_ART_PLACE || placement_count >= placement_capacity) return 0;   /* the reserved slots only: a dropped skull never eats a vehicle's or a rider's */
     skull_art_used++;
     placement_t *p = &placements[placement_count++];
-    memset(p, 0, sizeof(*p));
+    dce_memset(p, 0, sizeof(*p));
     p->model = (uint16_t)skull_art_model; p->actor = -1; p->device = -1; p->script_name = -1; p->scale = SKULL_ART_SCALE;
-    memcpy(p->pos, pos, sizeof(p->pos));
+    dce_memcpy(p->pos, pos, sizeof(p->pos));
     rotation(yaw, 0.0f, 0.0f, p->r);
     p->anim.anim = -1;
     placement_visibility(p);
@@ -11512,14 +11516,14 @@ static int door_features_load(const char *path) {
     int ok=buf && fread(buf,1,(size_t)n,f)==(size_t)n;
     fclose(f);
     uint32_t h[4]={0,0,0,0};
-    if(ok) memcpy(h,buf,sizeof(h));
+    if(ok) dce_memcpy(h,buf,sizeof(h));
     ok=ok && !memcmp(buf,"DCOF",4) && h[1]==1 && h[2]==parts && (size_t)n>=16+(size_t)parts*8;
     bipmove_bsp_t *bsps=ok?calloc(parts,sizeof(*bsps)):NULL;
     bipmove_cache_t *cache=ok?bipmove_cache_new(BIPMOVE_OBJECT_SURF_SLOTS,BIPMOVE_OBJECT_LEAF_SLOTS):NULL;
     if(ok && (!bsps || !cache)) ok=0;
     uint32_t done=0;
     for(;ok && done<parts;done++) {
-        uint32_t row[2];memcpy(row,buf+16+8*done,8);
+        uint32_t row[2];dce_memcpy(row,buf+16+8*done,8);
         ok=row[0]%4==0 && row[0]<=(uint32_t)n && row[1]<=(uint32_t)n-row[0] &&
            bipmove_part_init(&bsps[done],door_coll+door_coll_parts[done].offset,door_coll_parts[done].size,buf+row[0],row[1],cache,done*7u+3u)==0;
     }
@@ -11548,7 +11552,7 @@ static int door_collision_load(const char *path) {
     uint32_t count=0,parts=0;
     int ok=buf && fread(buf,1,(size_t)size,f)==(size_t)size && !memcmp(buf,"DCD2",4);
     fclose(f);
-    if(ok) { memcpy(&count,buf+4,4);ok=count<=64 && 8+(size_t)count*12<=(size_t)size; }
+    if(ok) { dce_memcpy(&count,buf+4,4);ok=count<=64 && 8+(size_t)count*12<=(size_t)size; }
     if(ok) {
         const door_coll_entry_t *e=(const door_coll_entry_t *)(buf+8);
         for(uint32_t i=0;i<count;i++) if(e[i].first+e[i].count>parts) parts=e[i].first+e[i].count;
@@ -11767,7 +11771,7 @@ static uint8_t lift_dev[DEVICE_NAMES];
 static float lift_delta[DEVICE_NAMES][3];
 static elevator_rider_t player_lift={-1,0};
 static void devices_refresh_poses(int all) {
-    if(all) { memset(lift_dev,0,sizeof(lift_dev));memset(lift_delta,0,sizeof(lift_delta)); }
+    if(all) { dce_memset(lift_dev,0,sizeof(lift_dev));dce_memset(lift_delta,0,sizeof(lift_delta)); }
     for(uint32_t i=0;i<placement_count;i++) {
         const placement_t *pl=&placements[i];
         if(pl->kind!=5 || pl->device<0 || pl->device>=DEVICE_NAMES) continue;
@@ -11798,11 +11802,11 @@ static void devices_refresh_poses(int all) {
                 float after[3],d2=0.0f,best=0.0f;
                 for(int k=0;k<3;k++) { after[k]=0.5f*(devices.boxes[b].world_lo[k]+devices.boxes[b].world_hi[k])-before[k];d2+=after[k]*after[k]; }
                 for(int k=0;k<3;k++) best+=lift_delta[pl->device][k]*lift_delta[pl->device][k];
-                if(d2>best) memcpy(lift_delta[pl->device],after,12);
+                if(d2>best) dce_memcpy(lift_delta[pl->device],after,12);
             }
         }
     }
-    if(all) memset(lift_delta,0,sizeof(lift_delta));   /* a load or a restore moves the platform from its bind pose to its state: nobody rides that */
+    if(all) dce_memset(lift_delta,0,sizeof(lift_delta));   /* a load or a restore moves the platform from its bind pose to its state: nobody rides that */
 }
 /* Before the devices move: is the player's body on a lift (OpenCE: his collision touched the machine this tick)? feet_bottom = the sole. A lift: the old touch, the feet a radius under the sole
  * (feet_bottom - COLL_RADIUS, as every build before d57637e4); a d40 piston: STANDING on its top, a fresh contact needs him grounded (src/elevator.h). */
@@ -11848,7 +11852,7 @@ static void lift_carry(float cam_pos[3],const float feet_bottom[3]) {
             }
         }
     }
-    memset(lift_delta,0,sizeof(lift_delta));
+    dce_memset(lift_delta,0,sizeof(lift_delta));
 }
 
 
@@ -11936,15 +11940,15 @@ static void assign_script_names(uint32_t count) {
 }
 
 static void cryo_choreo_reset(void) {
-    memset(cryo_hatch_open,0,sizeof(cryo_hatch_open));
-    memset(cryo_exit_active,0,sizeof(cryo_exit_active));
-    memset(cryo_seated,0,sizeof(cryo_seated));
-    memset(cryo_hatch_start,0,sizeof(cryo_hatch_start));
-    memset(cryo_exit_start,0,sizeof(cryo_exit_start));
+    dce_memset(cryo_hatch_open,0,sizeof(cryo_hatch_open));
+    dce_memset(cryo_exit_active,0,sizeof(cryo_exit_active));
+    dce_memset(cryo_seated,0,sizeof(cryo_seated));
+    dce_memset(cryo_hatch_start,0,sizeof(cryo_hatch_start));
+    dce_memset(cryo_exit_start,0,sizeof(cryo_exit_start));
 }
 
 static void cryo_choreo_stop_exits(void) {
-    memset(cryo_exit_active,0,sizeof(cryo_exit_active));
+    dce_memset(cryo_exit_active,0,sizeof(cryo_exit_active));
 }
 
 static void cryo_choreo_event(uint32_t object_name,uint32_t action) {
@@ -11992,7 +11996,7 @@ static void scripted_objects_load(const char *path) {
  * Dreamcast adaptations: the 16 slot corpse pool stands in for the object pool (placed bodies are evicted last, corpse.c); the permutation of
  * the kill row is hashed from the placement, where OpenCE draws from the game's random stream, so a body shows the same clip on every load and
  * a checkpoint restore, and the gameplay stream (gameplay.rng, the replay) is not consumed. */
-static void placed_bodies_free(void) { free(placed_body_rows);placed_body_rows=NULL;placed_body_count=0;placed_resident_count=0;memset(placed_attempted,0,sizeof(placed_attempted)); }
+static void placed_bodies_free(void) { free(placed_body_rows);placed_body_rows=NULL;placed_body_count=0;placed_resident_count=0;dce_memset(placed_attempted,0,sizeof(placed_attempted)); }
 
 static void placed_bodies_load(const char *path) {
     placed_bodies_free();
@@ -12051,7 +12055,7 @@ static int placed_body_add(unsigned i) {
 }
 
 /* The pool was emptied (a BSP load, a checkpoint restore): every body gets its one try again. */
-static void placed_bodies_reset(void) { memset(placed_attempted,0,sizeof(placed_attempted));placed_settle=0; }
+static void placed_bodies_reset(void) { dce_memset(placed_attempted,0,sizeof(placed_attempted));placed_settle=0; }
 
 /* The ordered try pass: every wanted body that has not had its one try, nearest to the eye first (swamp A's 25 of c10 do not all fit: CORPSE_ACTOR_RESERVE slots stay free for kills, corpse.h). */
 static void placed_bodies_pass(void) {
@@ -12221,7 +12225,7 @@ static void stuck_watch_actors(void) {
             stuck_oxy_log("actor stuck");
             lines++; next_ok[i] = gameplay.tick + 150u;
         }
-        memcpy(ref[i], a->pos, 12);
+        dce_memcpy(ref[i], a->pos, 12);
         ref_tick[i] = gameplay.tick;
     }
 }
@@ -12428,7 +12432,7 @@ static void vehicle_switch_clear(void);
 static void vehicle_player_clear(void) {
     player_vehicle = player_seat = -1;
     vehicle_action_reset(&vehicle_offer);
-    memset(vehicle_ctl, 0, sizeof(vehicle_ctl));
+    dce_memset(vehicle_ctl, 0, sizeof(vehicle_ctl));
     vehicle_player_last_valid = 0;
     hud_game_vehicle_prompt(0, -1, -1);
 }
@@ -12440,15 +12444,15 @@ static void vehicle_defs_free(void) {
     vehicle_blob = NULL;
     free(vehicle_paths_blob);
     vehicle_paths_blob = NULL;
-    memset(&vehicle_defs, 0, sizeof(vehicle_defs));
+    dce_memset(&vehicle_defs, 0, sizeof(vehicle_defs));
     vehicle_ready = vehicle_preview = vehicle_preview_placed = 0;
     vehicle_pilot_reset_all();
     vehicles_init(&vehicles);
     vehicle_accum = 0.0f;
     for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;
-    memset(vehicle_seat_draw, 0, sizeof(vehicle_seat_draw));
-    memset(vehicle_seat_marker, 0, sizeof(vehicle_seat_marker));
-    memset(vehicle_cam_marker, 0, sizeof(vehicle_cam_marker));
+    dce_memset(vehicle_seat_draw, 0, sizeof(vehicle_seat_draw));
+    dce_memset(vehicle_seat_marker, 0, sizeof(vehicle_seat_marker));
+    dce_memset(vehicle_cam_marker, 0, sizeof(vehicle_cam_marker));
     vehicle_player_clear();
 }
 
@@ -12584,10 +12588,10 @@ static int vehicle_marker(const model_t *m, int index, unsigned *node, anim_mat_
     if (index < 0 || index >= (int)m->markers) return 0;
     const uint8_t *r = m->data + m->off[3] + (unsigned)index * 68;
     int16_t nd;
-    memcpy(&nd, r + 32, 2);
+    dce_memcpy(&nd, r + 32, 2);
     if (nd < 0 || nd >= m->nodes) return 0;
     float q[4], t[3];
-    memcpy(q, r + 36, 16); memcpy(t, r + 52, 12);
+    dce_memcpy(q, r + 36, 16); dce_memcpy(t, r + 52, 12);
     *node = (unsigned)nd;
     anim_mat_from(q, t, local);
     return 1;
@@ -12601,8 +12605,8 @@ static int vehicle_marker_named(const model_t *m, const char *name, unsigned *no
 }
 static void vehicle_marker_from(const anim_mat_t *world, vehicle_marker_t *out) {
     out->ok = 1;
-    memcpy(out->r, world->elem, 36);        /* the first nine floats: the marker's axes as columns, as vehicle_marker_t wants them */
-    memcpy(out->pos, world->elem + 9, 12);
+    dce_memcpy(out->r, world->elem, 36);        /* the first nine floats: the marker's axes as columns, as vehicle_marker_t wants them */
+    dce_memcpy(out->pos, world->elem + 9, 12);
 }
 /* Controls (devices.h, OpenCE device_controls.c). A kind 6 placement binds to its type 3 row of the machine table and to its controls.bin row, found by model tag
  * and position the way the machines are; devices_bind gives the device its bounding sphere. object_get_marker_by_name(control, "front") (devices.c
@@ -12616,7 +12620,7 @@ static uint32_t aim_row_ms;   /* control_near_rows: CONTROL AIM rows, one per CO
 static unsigned aim_rows;
 #endif
 static void controls_load(const char *path) {
-    memset(&device_controls, 0, sizeof(device_controls));
+    dce_memset(&device_controls, 0, sizeof(device_controls));
 #if SERIAL_VERBOSE
     offered_bits = 0; offered_rows = 0; near_bits[0] = near_bits[1] = 0; near_rows = 0; aim_rows = 0;
 #endif
@@ -12662,7 +12666,7 @@ static void control_bind_placement(const placement_t *p, const model_t *m) {
             if (has_front) {
                 model_node_bind(m, node, &bind);
                 anim_mat_mul(&bind, &marker, &world);
-                memcpy(front, world.elem, 12);
+                dce_memcpy(front, world.elem, 12);
             }
             devices_bind(&devices, d->object_name, p->pos, p->r);
             device_control_bind(&device_controls, c, p->r, has_front ? front : NULL);
@@ -12768,18 +12772,18 @@ static uint16_t vehgun_wait[VEHICLE_MAX];
 static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {
     const int carry = vehicle_switch_carry;   /* a gameplay BSP switch: the table is kept (vehicle_switch_save); level_view clears it once the new BSP is in (a fallback reload of the same BSP keeps it) */
     for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;
-    memset(vehicle_seat_draw, 0, sizeof(vehicle_seat_draw));
-    memset(vehicle_carried, 0, sizeof(vehicle_carried));
+    dce_memset(vehicle_seat_draw, 0, sizeof(vehicle_seat_draw));
+    dce_memset(vehicle_carried, 0, sizeof(vehicle_carried));
     if (!carry) vehicles_init(&vehicles);   /* a BSP load: the vehicles come back from the campaign state at their placements (vehicles_reconcile); a switch keeps them (vehicle_switch_rows) */
     vehicle_ai_reset();         /* VEHICLES P4: the AI drivers' memory goes with the table (not checkpointed: they choose again on their next tick) */
     vehicle_accum = 0.0f;
-    memset(vehicle_seat_marker, 0, sizeof(vehicle_seat_marker));
-    memset(vehicle_cam_marker, 0, sizeof(vehicle_cam_marker));
+    dce_memset(vehicle_seat_marker, 0, sizeof(vehicle_seat_marker));
+    dce_memset(vehicle_cam_marker, 0, sizeof(vehicle_cam_marker));
     vehicle_player_clear();   /* the player is on foot until vehicle_switch_seats puts him back in a kept seat (vehicles spec D11, docs/archive/feature/VEHICLES.md) */
     vehicle_bsp = loading_bsp;
     vehicle_preview_placed = 0;
 #if SERIAL_VERBOSE
-    vehgun_rowed = vehgun_fired = 0; memset(vehgun_wait, 0, sizeof(vehgun_wait));   /* #272 VEHGUN: once a vehicle a load */
+    vehgun_rowed = vehgun_fired = 0; dce_memset(vehgun_wait, 0, sizeof(vehgun_wait));   /* #272 VEHGUN: once a vehicle a load */
 #endif
     if (!vehicle_ready) { vehicle_checkpoint_pending = 0; vehicle_switch_clear(); return; }
     if (carry) vehicle_switch_rows();
@@ -12938,7 +12942,7 @@ static void pose_vehicle(const model_t *m, const vehicle_pose_t *vp, anim_mat_t 
 static void vehicle_world_matrix(const vehicle_pose_t *vp, anim_mat_t *place) {
     for (int c = 0; c < 3; c++)   /* columns: the images of the model's x, y, z axes; vp->r is row major */
         for (int row = 0; row < 3; row++) place->elem[c * 3 + row] = vp->r[row * 3 + c];
-    memcpy(place->elem + 9, vp->origin, 12);
+    dce_memcpy(place->elem + 9, vp->origin, 12);
 }
 
 static int vehicle_trace(void *ctx, const float a[3], const float b[3], float radius, vehicle_hit_t *out) {
@@ -12946,12 +12950,12 @@ static int vehicle_trace(void *ctx, const float a[3], const float b[3], float ra
     coll_trace_t t;
     int hit = coll_trace(a, b, radius, &t);
     out->fraction = t.fraction;
-    memcpy(out->normal, t.normal, 12);
+    dce_memcpy(out->normal, t.normal, 12);
     out->material = t.material;
     if (campaign_mode) {   /* OpenCE collides vehicles with every machine's coll tag: the torpedo bridge of a30 is a Warthog's road once it is out (docs/archive/feature/VEHICLES.md) */
         float n[3];
         float f = devices_trace(&devices, a, b, radius, n);
-        if (f < out->fraction) { out->fraction = f; memcpy(out->normal, n, 12); out->material = VEHICLE_MATERIAL_NONE; hit = 1; }
+        if (f < out->fraction) { out->fraction = f; dce_memcpy(out->normal, n, 12); out->material = VEHICLE_MATERIAL_NONE; hit = 1; }
     }
     return hit;
 }
@@ -13079,7 +13083,7 @@ static void vehicles_frame(float dt, float focus[3]) {
 #endif
 #endif
     vehicle_traces_frame = 0;
-    if (!vehicle_ready || !coll_loaded()) { memset(actor_vehicle, 0, sizeof(actor_vehicle)); return; }
+    if (!vehicle_ready || !coll_loaded()) { dce_memset(actor_vehicle, 0, sizeof(actor_vehicle)); return; }
     vehicle_defs.armed_mask = vehicle_armed_types();   /* CE fidelity G / V1: an armed gun turret takes the player (vehicle_find_seat) */
     vehicles_reconcile();
 #if !DCE_MULTIPLAYER
@@ -13096,7 +13100,7 @@ static void vehicles_frame(float dt, float focus[3]) {
     vehicles_advance(&vehicles, &vehicle_defs, &world, vehicle_ctl, focus, dt, &vehicle_accum, &traces);
     seat_pose_invalidate();   /* the vehicles moved: a seat frame posed before this step is a frame old (RIDERPOSE) */
     vehicle_traces_frame = (uint32_t)(traces + ai_traces);
-    memset(vehicle_ctl, 0, sizeof(vehicle_ctl));   /* the seated input of the next frame fills it again */
+    dce_memset(vehicle_ctl, 0, sizeof(vehicle_ctl));   /* the seated input of the next frame fills it again */
     vehicle_player_frame(focus);                   /* focus is the player's feet: they follow the seat, or leave it */
     vehicle_riders_frame();                        /* P-B5: the seated actors follow their seats */
     vehicle_guns_frame(dt);                        /* CE fidelity G / V1: the gunners' weapons fire from the posed vehicles */
@@ -13126,13 +13130,13 @@ static void prop_spin_load(const char *name) {
         for (uint32_t k = 0; k < head[1] && read_at(f, 8 + 8 * k, row, 8); k++) {
             uint32_t tag;
             uint16_t period;
-            memcpy(&tag, row, 4);
-            memcpy(&period, row + 6, 2);
+            dce_memcpy(&tag, row, 4);
+            dce_memcpy(&period, row + 6, 2);
             if (row[4] > 2 || !period) continue;
             for (uint32_t i = 0; i < placement_count && prop_spin_count < PROP_SPIN_MAX; i++)
                 if (models[placements[i].model].tag == tag) {
                     prop_spin_t *s = &prop_spin[prop_spin_count++];
-                    memcpy(s->base, placements[i].r, sizeof(s->base));
+                    dce_memcpy(s->base, placements[i].r, sizeof(s->base));
                     s->placement = (uint16_t)i; s->period = period; s->axis = row[4]; s->dir = (int8_t)row[5];
                 }
         }
@@ -13182,7 +13186,7 @@ static void mp_gate_unload(void) {
     free(mp_gate.frame);
     free(mp_gate_blocked);
     mp_gate_blocked = NULL; mp_gate_blocked_for = NULL;
-    memset(&mp_gate, 0, sizeof(mp_gate));
+    dce_memset(&mp_gate, 0, sizeof(mp_gate));
 }
 
 static void mp_gate_load(const char *name) {
@@ -13198,7 +13202,7 @@ static void mp_gate_load(const char *name) {
     const char *why = NULL;
     if (!read_at(f, 0, head, sizeof(head))) why = "short file";
     else {
-        memcpy(word, head, sizeof(word)); memcpy(v, head + 24, sizeof(v));   /* magic, version, parts, frames, rate, sound; then the 16 floats from +24 */
+        dce_memcpy(word, head, sizeof(word)); dce_memcpy(v, head + 24, sizeof(v));   /* magic, version, parts, frames, rate, sound; then the 16 floats from +24 */
         if (memcmp(head, "DCGT", 4) || word[1] != 1u) why = "not a version 1 gate table";
         else if (!word[2] || word[2] > MP_GATE_PARTS_MAX || word[3] < 2u || word[3] > MP_GATE_FRAMES_MAX) why = "part or frame count out of range";
         else if (devices.dev[MP_GATE_ID].valid) why = "its device id is taken";
@@ -13206,11 +13210,11 @@ static void mp_gate_load(const char *name) {
     }
     if (!why) {
         mp_gate.parts = (uint8_t)word[2]; mp_gate.frames = (uint8_t)word[3];
-        memcpy(&mp_gate.rate, head + 16, 4); mp_gate.sound = word[5];
-        memcpy(mp_gate.pos, v, 12); memcpy(mp_gate.centre, v + 6, 12); memcpy(mp_gate.key_centre, v + 9, 12); memcpy(mp_gate.key_fwd, v + 12, 12);
+        dce_memcpy(&mp_gate.rate, head + 16, 4); mp_gate.sound = word[5];
+        dce_memcpy(mp_gate.pos, v, 12); dce_memcpy(mp_gate.centre, v + 6, 12); dce_memcpy(mp_gate.key_centre, v + 9, 12); dce_memcpy(mp_gate.key_fwd, v + 12, 12);
         mp_gate.key_radius = v[15];
-        memcpy(word, head + 88, 4); mp_gate.key_flags = (uint8_t)(word[0] & (MP_GATE_KEY_BOTH_SIDES | MP_GATE_KEY_NOT_USABLE));
-        memcpy(&mp_gate.accel, head + 92, 4);
+        dce_memcpy(word, head + 88, 4); mp_gate.key_flags = (uint8_t)(word[0] & (MP_GATE_KEY_BOTH_SIDES | MP_GATE_KEY_NOT_USABLE));
+        dce_memcpy(&mp_gate.accel, head + 92, 4);
         if (!(mp_gate.accel > 0.0f)) mp_gate.accel = mp_gate.rate / GP_STEP;   /* none in the table: full speed in one tick */
         euler_ce_rotation(v[3], v[4], v[5], 0.0f, mp_gate.g);
         const size_t bytes = (size_t)mp_gate.parts * mp_gate.frames * sizeof(mp_gate_frame_t);
@@ -13224,7 +13228,8 @@ static void mp_gate_load(const char *name) {
         uint32_t tag, flags;
         mp_gate.placement[k] = mp_gate.box[k] = -1;
         if (!read_at(f, MP_GATE_HEAD_BYTES + MP_GATE_PART_BYTES * k, row, sizeof(row))) { why = "part rows not read"; break; }
-        memcpy(&tag, row, 4); memcpy(&flags, row + 4, 4); memcpy(box, row + 8, sizeof(box));
+        dce_memcpy(&tag, row, 4); dce_memcpy(&flags, row + 4, 4); dce_memcpy(box, row + 8,
+            sizeof(box));
         for (uint32_t i = 0; i < placement_count; i++)
             if (models[placements[i].model].tag == tag) { mp_gate.placement[k] = (int16_t)i; placed++; break; }
         if (mp_gate.placement[k] < 0 || !(flags & MP_GATE_PART_SOLID)) continue;
@@ -13283,7 +13288,7 @@ static void mp_gate_frame(void) {
         }
         if (mp_gate.placement[k] >= 0 && (uint32_t)mp_gate.placement[k] < placement_count) {
             placement_t *p = &placements[mp_gate.placement[k]];
-            memcpy(p->pos, pos, sizeof(pos)); memcpy(p->r, rot, sizeof(rot));
+            dce_memcpy(p->pos, pos, sizeof(pos)); dce_memcpy(p->r, rot, sizeof(rot));
         }
         if (mp_gate.box[k] >= 0) devices_box_place(&devices, (unsigned)mp_gate.box[k], pos, rot);
     }
@@ -13331,13 +13336,13 @@ static void sync_vehicle_placements(void) {
         if (!v->created || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0) continue;
         if (placement_count >= placement_capacity) return;
         placement_t *p = &placements[placement_count++];
-        memset(p, 0, sizeof(*p));
+        dce_memset(p, 0, sizeof(*p));
         p->model = (uint16_t)vehicle_model[v->type]; p->actor = -1; p->device = -1; p->scale = 1.0f;
         p->vehicle = (uint8_t)(slot + 1); p->representation = 1; p->anim.anim = -1;
         vehicle_pose_t vp;
         vehicle_pose_with_aim(slot, &vp);   /* 9c AIM: the gunner's seat marker rides the posed turret */
-        memcpy(p->pos, vp.origin, 12);
-        memcpy(p->r, vp.r, sizeof(p->r));
+        dce_memcpy(p->pos, vp.origin, 12);
+        dce_memcpy(p->r, vp.r, sizeof(p->r));
         placement_visibility(p);
         if (player_body < 0 || !models[player_body].graph || !models[player_body].rig) continue;
         const model_t *vm = &models[vehicle_model[v->type]];
@@ -13362,12 +13367,12 @@ static void sync_vehicle_placements(void) {
             else local = d->local;
             anim_mat_mul(&place, &local, &world);
             placement_t *c = &placements[placement_count++];
-            memset(c, 0, sizeof(*c));
+            dce_memset(c, 0, sizeof(*c));
             c->model = (uint16_t)player_body; c->actor = -1; c->device = -1; c->scale = 1.0f; c->seated = 1;
             if (bot >= 0) { c->model = (uint16_t)(ff_body_model[bot] >= 0 ? ff_body_model[bot] : player_body); c->bot = (uint8_t)(bot + 1); }   /* its armour colour, its body */
             else { c->model = (uint16_t)player_drawn_body(); c->outpost_pl = (uint8_t)outpost_player_active(); }   /* the player: the OUTPOST body and swatch in every seat, as on foot (hardware boot 2026-10-25: "turns into Master Chief" when seated) */
             if (bot < 0) c->scale = player_drawn_scale();   /* the grunt's real size, about the seat marker's origin (Halo: DCE DEPARTURE; 1 for every other body) */
-            memcpy(c->pos, world.elem + 9, 12);
+            dce_memcpy(c->pos, world.elem + 9, 12);
             shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)c->r);   /* column major -> row major, as capture_held */
             /* units.c unit_enter_seat / unit_try_and_exit_seat: the enter clip, then the idle loop, then the exit clip (held on its last frame until the
              * unit is detached); the clip time is the ticks gone plus the part of the next one the accumulator holds */
@@ -13418,28 +13423,28 @@ static unsigned ff_drawn_shape(const model_t *m, float roll, float cx, float cy,
     for (int k = 0; k < 8; k++) oct[k] = -1e30f;
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first_perm, perm_count;
-        memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
-        memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
+        dce_memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
+        dce_memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
         if (!perm_count || first_perm >= m->perms) continue;
         int16_t geom[2];
-        memcpy(geom, m->data + m->off[2] + first_perm * 48 + 32, 4);
+        dce_memcpy(geom, m->data + m->off[2] + first_perm * 48 + 32, 4);
         const int16_t g = geom[1] >= 0 ? geom[1] : geom[0];
         if (g < 0 || g >= m->geoms) continue;
         uint16_t first_part, part_count;
-        memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
-        memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
+        dce_memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
+        dce_memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
         for (unsigned q = 0; q < part_count && first_part + q < m->parts; q++) {
             const uint8_t *part = m->data + m->off[6] + (first_part + q) * 40;
             uint16_t flags;
             uint32_t pv[4];
-            memcpy(&flags, part + 2, 2);
+            dce_memcpy(&flags, part + 2, 2);
             if (flags & PART_CINEMATIC_ONLY) continue;
-            memcpy(pv, part + 4, 16);   /* first vertex, count, first index, count */
+            dce_memcpy(pv, part + 4, 16);   /* first vertex, count, first index, count */
             tris += pv[3] / 3u;
             for (uint32_t i = 0; i < pv[1]; i++) {
                 if ((size_t)m->off[7] + (size_t)(pv[0] + i + 1u) * 24u > m->data_bytes) break;
                 float v[3];
-                memcpy(v, m->data + m->off[7] + (size_t)(pv[0] + i) * 24u, 12);
+                dce_memcpy(v, m->data + m->off[7] + (size_t)(pv[0] + i) * 24u, 12);
                 if (rolled) { const float x = v[0], y = v[1], z = v[2]; v[0] = shz_vec3_dot(shz_vec3_init(r0[0], r0[1], r0[2]), shz_vec3_init(x, y, z)); v[1] = shz_vec3_dot(shz_vec3_init(r0[3], r0[4], r0[5]), shz_vec3_init(x, y, z)); }
                 const float lx = v[0] - cx, ly = v[1] - cy;
                 for (int k = 0; k < 4; k++) {
@@ -13489,7 +13494,7 @@ static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32
             { "scenery\\c_field_generator\\c_field_generator", 4, 1, 1004, 0.0f, 0 } } },
     };
     const char *host_id = map_info(map_current())->id;
-    memset(ff_world.kind, 0, sizeof(ff_world.kind));
+    dce_memset(ff_world.kind, 0, sizeof(ff_world.kind));
     for (unsigned k = 0; k < FF_PROP_KINDS; k++) { ff_prop_model[k] = -1; ff_prop_entry[k] = -1; }
     for (unsigned h = 0; h < sizeof(want) / sizeof(want[0]); h++) {
         if (strcmp(want[h].host, host_id)) continue;
@@ -13626,9 +13631,9 @@ static uint32_t skull_art_row(const uint32_t *table, uint32_t mcount, uint8_t *r
     const uint32_t tag = named_tag("edom", "weapons\\ball\\ball");
     if (tag == UINT32_MAX || !ff_pak_has(table, mcount, tag)) { printf("SKULL art: no weapons\\ball\\ball on this map, the glint stays\n"); return 0; }
     const float f[6] = { 0.0f, 0.0f, SKULL_ART_PARK_Z, 0.0f, 0.0f, 0.0f };
-    memset(row, 0, PL_ROW_BYTES);
-    memcpy(row, &tag, 4);
-    memcpy(row + 4, f, sizeof(f));
+    dce_memset(row, 0, PL_ROW_BYTES);
+    dce_memcpy(row, &tag, 4);
+    dce_memcpy(row + 4, f, sizeof(f));
     skull_art_tag = tag;
     return 1;
 }
@@ -13668,9 +13673,9 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
         ff_ring_spot(&ff_world, i, pos);   /* a BSP arena's baked spot on the level's floor, else the circle round the origin on z 0 */
         f[0] = pos[0]; f[1] = pos[1]; f[2] = pos[2] + 0.03f; f[3] = (float)i * 0.7f; f[4] = 0.0f; f[5] = 0.0f;
         uint8_t *r = rows + count * PL_ROW_BYTES;
-        memset(r, 0, PL_ROW_BYTES);
-        memcpy(r, &tags[i], 4);
-        memcpy(r + 4, f, sizeof(f));
+        dce_memset(r, 0, PL_ROW_BYTES);
+        dce_memcpy(r, &tags[i], 4);
+        dce_memcpy(r + 4, f, sizeof(f));
         r[28] = i < WPN_CE_TYPES ? 4 : 3;   /* .pl kinds: 3 equipment (grenades, health, ammo), 4 weapon (convert_campaign.py OBJECT_TABLES) */
         count++;
     }
@@ -13678,13 +13683,13 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
     const uint32_t term = find_tag(table, mcount, FFT_MODEL_NAME);   /* BUY TERMINAL: the ring's centre (a BSP arena's ring is baked round start 0), never solid (add_object_collision) */
     ff_term.on = term < mcount && !ff_range.on;   /* never on the SHOOTING RANGE */
     if (ff_term.on) {
-        if (ff_world.bsp) { memcpy(ff_term.pos, ff_world.bsp->starts[0], sizeof(ff_term.pos)); ff_term.yaw = ff_world.bsp->starts[0][3]; }
+        if (ff_world.bsp) { dce_memcpy(ff_term.pos, ff_world.bsp->starts[0], sizeof(ff_term.pos)); ff_term.yaw = ff_world.bsp->starts[0][3]; }
         else { ff_term.pos[0] = ff_term.pos[1] = ff_term.pos[2] = 0.0f; ff_term.yaw = 0.0f; }
         float f[6] = { ff_term.pos[0], ff_term.pos[1], ff_term.pos[2], ff_term.yaw + 3.14159265f, 0.0f, 0.0f };   /* turned to the player, who starts behind it facing the start's yaw (level_firefight) */
         uint8_t *r = rows + count * PL_ROW_BYTES;
-        memset(r, 0, PL_ROW_BYTES);
-        memcpy(r, &table[term * 3], 4);
-        memcpy(r + 4, f, sizeof(f));
+        dce_memset(r, 0, PL_ROW_BYTES);
+        dce_memcpy(r, &table[term * 3], 4);
+        dce_memcpy(r + 4, f, sizeof(f));
         r[28] = 0;   /* scenery */
         r[29] = 1;   /* a mesh, never a card (placement_representation) */
         ff_term.row = count++;
@@ -13709,7 +13714,7 @@ static int ff_seal_door(const ff_bsp_arena_t *a, uint32_t row) {
 static int ff_row_not_automatic(const uint8_t *r) {
     uint32_t tag;
     float pos[3];
-    memcpy(&tag, r, sizeof(tag)); memcpy(pos, r + 4, sizeof(pos));
+    dce_memcpy(&tag, r, sizeof(tag)); dce_memcpy(pos, r + 4, sizeof(pos));
     for (uint32_t j = 0; j < scripted_object_count; j++) {
         const scripted_object_t *o = &scripted_objects[j];
         if (!(o->flags & 1u) || o->kind != r[28] || o->model_tag != tag) continue;
@@ -13734,18 +13739,18 @@ static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {
         for (uint32_t i = 0; i < head[1]; i++) {
             const uint8_t *r = all + (size_t)i * PL_ROW_BYTES;
             float pos[3];
-            memcpy(pos, r + 4, sizeof(pos));
-            if (r[28] == 5 && ff_seal_door(ff_world.bsp, i)) { memmove(all + (size_t)kept * PL_ROW_BYTES, r, PL_ROW_BYTES); kept++; continue; }   /* SEALS: the door a sealer asks for, shut (bind pose) */
+            dce_memcpy(pos, r + 4, sizeof(pos));
+            if (r[28] == 5 && ff_seal_door(ff_world.bsp, i)) { dce_memmove(all + (size_t)kept * PL_ROW_BYTES, r, PL_ROW_BYTES); kept++; continue; }   /* SEALS: the door a sealer asks for, shut (bind pose) */
             if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr(shz_vec2_init(pos[0], pos[1]), shz_vec2_init(ox, oy)) > reach * reach) continue;
             if (ff_row_not_automatic(r)) { scripted++; continue; }   /* #116: a script's object (a10 Mess Hall: the x10 dressing) */
-            memmove(all + (size_t)kept * PL_ROW_BYTES, r, PL_ROW_BYTES);
+            dce_memmove(all + (size_t)kept * PL_ROW_BYTES, r, PL_ROW_BYTES);
             kept++;
         }
     } else head[1] = 0;
     if (f) fclose(f);
     scripted_objects_free();
     *out = malloc((size_t)(kept + FF_RING_ROWS) * PL_ROW_BYTES + 1);
-    if (*out && kept) memcpy(*out, all, (size_t)kept * PL_ROW_BYTES);
+    if (*out && kept) dce_memcpy(*out, all, (size_t)kept * PL_ROW_BYTES);
     free(all);
     printf("FIREFIGHT arena scenery: %lu of %lu rows of %s (kinds 0 and 7 within %.0f wu, %lu script-created left out)\n", (unsigned long)kept, (unsigned long)head[1], path, (double)(ff_radius(&ff_world) + FF_SCENERY_REACH), (unsigned long)scripted);
     return kept;
@@ -13801,7 +13806,7 @@ static int pickup_trace(void *ctx, const float a[3], const float b[3], float *fr
     coll_trace_t t;
     if (!coll_trace(a, b, 0.0f, &t) || t.fraction >= 1.0f) return 0;
     *fraction = t.fraction;
-    memcpy(normal, t.normal, 12);
+    dce_memcpy(normal, t.normal, 12);
 #if WPN_H2_KINDS
     pickup_hit_material = t.material;
     pickup_hits++;
@@ -13850,8 +13855,8 @@ static void mp_item_rest_again(uint32_t i, placement_t *p) {
     while (!s.at_rest) item_phys_tick(&s, pos, pickup_trace, NULL);
     if (mp_item_rest_pose(p, pos)) return;
     static const float identity[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };   /* the new weapon has no ground point: upright on the floor, not in the last weapon's lying pose */
-    memcpy(p->r, identity, sizeof(identity));
-    memcpy(p->pos, pos, 12);
+    dce_memcpy(p->r, identity, sizeof(identity));
+    dce_memcpy(p->pos, pos, 12);
 }
 #endif
 static void pickups_settle_placed(void) {
@@ -13868,8 +13873,8 @@ static void pickups_settle_placed(void) {
         if (drop <= 0.0f || drop > PICKUP_SETTLE_DROP || dx * dx + dy * dy > PICKUP_SETTLE_SLIDE * PICKUP_SETTLE_SLIDE || s.ticks > ITEM_MAX_FALL_TICKS)
             continue;   /* safety guards: no fall, a long fall (an origin at or under its floor falls through it), a long slide, nothing under it: kept where the scenario put it */
         pickup_settled[pickup_settled_count].placement = (uint16_t)i;
-        memcpy(pickup_settled[pickup_settled_count++].pos, p->pos, 12);
-        memcpy(p->pos, pos, 12);
+        dce_memcpy(pickup_settled[pickup_settled_count++].pos, p->pos, 12);
+        dce_memcpy(p->pos, pos, 12);
 #if DCE_MULTIPLAYER
         if (mp_mode) mp_item_rest_pose(p, pos);   /* F15.itemrest: pos is the contact; the marker, not the origin, lies on it */
 #endif
@@ -13996,8 +14001,8 @@ static int load_models(const char *name) {
         const uint8_t *r = rows + i * PL_ROW_BYTES;
         uint32_t tag;
         float f[6];
-        memcpy(&tag, r, 4);
-        memcpy(f, r + 4, sizeof(f));
+        dce_memcpy(&tag, r, 4);
+        dce_memcpy(f, r + 4, sizeof(f));
         if (bsp_chunk_cur && !firefight_mode && !bsp_chunk_has_point(f)) continue;   /* F-BSP-CHUNKS: a row of the half that is not resident (no model, no placement) */
         int cryo_unit=campaign_mode && r[28]==2 && campaign_cryo_model(tag);
         if(campaign_mode && (r[28]==1 || (r[28]==2 && !cryo_unit))) continue;
@@ -14051,7 +14056,7 @@ static int load_models(const char *name) {
         p->device=p->actor=-1;p->kind=cryo_unit ? 5 : r[28];
         p->ff_terminal = (uint8_t)(firefight_mode && ff_term.on && i == ff_scenery + ff_term.row);   /* the BUY TERMINAL (firefight_ring_rows' last row) */
         p->model = (uint16_t)loaded_as[slot];
-        memcpy(p->pos, f, 12);
+        dce_memcpy(p->pos, f, 12);
         euler_ce_rotation(f[3], f[4], f[5], 0.0f, p->r);   /* #16: OpenCE's orientation for EVERY placement (objects.c:4101 -> matrix_math.c:656-686, euler_ce.h): yaw, then pitch (positive = nose up), then roll about the world axes. rotation() (pitch down positive, roll sign flipped) agreed only with yaw alone or roll alone: pitch or two angles tilted trees, rocks, crashed ships and the c10 door_blast_collision slabs the wrong way, collision and mesh alike. Runtime only, no rebake. */
         p->scale = p->ff_terminal ? FFT_SCALE : 1.0f;   /* the BUY TERMINAL at half width and height (tester report b8) */
         p->script_name=-1;   /* assign_script_names, once every row is in */
@@ -14130,7 +14135,7 @@ static int load_models(const char *name) {
          * row still unbound the nearest device no row has (an exact one first, a tie to the earlier device). The three command display rows of a10b are three devices (machine 178 and the
          * never created x10_display, x20_display), not one device bound three times whose absence the last row decides. */
         uint8_t device_taken[DEVICE_NAMES];
-        memset(device_taken,0,sizeof(device_taken));
+        dce_memset(device_taken,0,sizeof(device_taken));
         for(int pass=0;pass<2;pass++)
             for(uint32_t i=0;i<placement_count;i++) {
                 placement_t *p=&placements[i]; const model_t *m=&models[p->model];
@@ -14396,7 +14401,7 @@ static uint8_t jet_slots_used;
 static uint16_t jet_gen = 1;          /* never 0: a fresh (calloc'd) model_t reads as not checked */
 static int jet_cap_logged;            /* the radius cap acted: logged once a load */
 static void jet_cache_reset(void) {
-    memset(jet_cache, 0, sizeof(jet_cache));
+    dce_memset(jet_cache, 0, sizeof(jet_cache));
     jet_slots_used = 0;
     jet_cap_logged = 0;
     if (++jet_gen == 0) jet_gen = 1;
@@ -14408,15 +14413,15 @@ static unsigned model_marker_points(const model_t *m, const char *name, float (*
         const uint8_t *r = m->data + m->off[3] + i * 68;
         if (r[34] == 0xFF || strncasecmp((const char *)r, name, 32)) continue;
         int16_t nd;
-        memcpy(&nd, r + 32, 2);
+        dce_memcpy(&nd, r + 32, 2);
         if (nd < 0 || nd >= m->nodes) continue;
         float q[4], t[3];
         anim_mat_t bind, local, w;
-        memcpy(q, r + 36, 16); memcpy(t, r + 52, 12);
+        dce_memcpy(q, r + 36, 16); dce_memcpy(t, r + 52, 12);
         model_node_bind(m, (unsigned)nd, &bind);
         anim_mat_from(q, t, &local);
         anim_mat_mul(&bind, &local, &w);
-        memcpy(out[n++], &w.elem[9], 12);
+        dce_memcpy(out[n++], &w.elem[9], 12);
     }
     return n;
 }
@@ -14427,13 +14432,13 @@ static const jet_nozzles_t *jet_nozzles_of(const model_t *m) {
     mw->jet_slot = JET_SLOT_NONE;
     if (!m->ta || !m->geoms) return &jet_none;
     jet_nozzles_t found, *out = &found;
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     uint16_t first, parts;
-    memcpy(&first, m->data + m->off[5], 2); memcpy(&parts, m->data + m->off[5] + 2, 2);   /* geom 0 */
+    dce_memcpy(&first, m->data + m->off[5], 2); dce_memcpy(&parts, m->data + m->off[5] + 2, 2);   /* geom 0 */
     for (unsigned g = first; g < (unsigned)first + parts && g < m->parts; g++) {
         const uint8_t *part = m->data + m->off[6] + g * 40;
         int16_t shader;
-        memcpy(&shader, part, 2);
+        dce_memcpy(&shader, part, 2);
         if (shader < 0 || shader >= (int)m->shaders || m->ta_of[shader] == TEXANIM_NONE) continue;
         const uint8_t src = m->ta[m->ta_of[shader]].fade_src;
         if (src != 1 && src != 2) continue;   /* hover A out / jet B out: the afterburn ligh's two markers */
@@ -14441,7 +14446,7 @@ static const jet_nozzles_t *jet_nozzles_of(const model_t *m) {
         const unsigned marks_n = model_marker_points(m, src == 1 ? "hover thrusters" : "jet thrusters", marks, 16);
         if (!marks_n) continue;
         uint32_t vfirst, count;
-        memcpy(&vfirst, part + 4, 4); memcpy(&count, part + 8, 4);
+        dce_memcpy(&vfirst, part + 4, 4); dce_memcpy(&count, part + 8, 4);
         const int got = jet_glow_part_nozzles(m->data + m->off[7] + vfirst * 24, count, (const float (*)[3])marks, marks_n, src, out->n + out->count, JET_NOZZLES_MAX - out->count);
         if (got > 0) out->count += (uint8_t)got;   /* -1: a pod off its marker: the whole part keeps its plume */
         else if (got == -2) {   /* no room left (the Pelican's 8 fill the cap exactly, so never today): log once a model, the part keeps its plume */
@@ -14558,7 +14563,7 @@ static const struct { const char *path; uint16_t x0, y0, x1, y1; } holo_flip_box
 static int8_t holo_flip_n[HOLO_FLIP_TYPES];   /* frames shown per type this load: 0 not decided yet, 4 or 8, -1 no flipbook */
 static uint8_t holo_flip_active;            /* draw_regions: the part being drawn shows a flipbook frame (type + 1) */
 static const uint8_t *holo_flip_part;       /* ... that part: draw_part maps the uv only for it (a culled part's `continue` must not leak the flag to another draw) */
-static void holo_flip_reset(void) { memset(holo_flip_n, 0, sizeof(holo_flip_n)); holo_flip_active = 0; }
+static void holo_flip_reset(void) { dce_memset(holo_flip_n, 0, sizeof(holo_flip_n)); holo_flip_active = 0; }
 /* the game (never a baked scene, never the viewer, which keeps the layered reference), and BAND / READOUT off (on: the old added layers, for comparison) */
 static int holo_flip_wanted(const model_t *m) {
     return m->holo_flip && !cinema_mode && !gallery_on && holo_knob(GH_HL_BAND) <= 0.5f && holo_knob(GH_HL_READ) <= 0.5f && holo_knob(GH_HL_BASE) > 0.5f;   /* BASE off: the layered reference */
@@ -14670,7 +14675,7 @@ static const float *ta_rgb;      /* the viewer's BRIDGE TINT: per channel x the 
 LEVEL_DISPLAY
 static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, texanim_xf_t *t) {
     int16_t shader;
-    memcpy(&shader, part, 2);
+    dce_memcpy(&shader, part, 2);
     ta_force_uv = 0;
     ta_rgb = NULL;
     if (ta_layer_rec && m->ta) {   /* an extra layer: its own slide and the shader's fade, none of the base layer's knobs */
@@ -14819,7 +14824,7 @@ static int mp_cc_prepare(const model_t *m, const placement_t *pl) {
 #endif
     float rgb[3];
     mp_change_colour(mp_live->game.v.teams, mp_live->game.p[p].team, mp_colour_row[p], rgb);
-    for (unsigned c = 0; c < WPN_CHANGE_COLORS; c++) { memcpy(cc_colour.rgb[c], rgb, sizeof(rgb)); cc_colour.row[c] = 0xFFu; }
+    for (unsigned c = 0; c < WPN_CHANGE_COLORS; c++) { dce_memcpy(cc_colour.rgb[c], rgb, sizeof(rgb)); cc_colour.row[c] = 0xFFu; }
     cc_colour.m = m;
     return 1;
 }
@@ -15085,7 +15090,7 @@ static int pose_cull_setup(const model_t *m, const placement_t *pl) {
         const float radius = m->radius + (draw_ctx.jig_on || draw_ctx.body_on || draw_ctx.body_soft_on ? draw_ctx.jig_pad : 0.0f);   /* the same growth the posed sphere has */
         uint8_t out1;
         pose_cull.inside = (uint8_t)mb_nodes_classify(&f, origin, &radius, 1, 1, pl->scale, (const shz_vec4_t (*)[3])draw_ctx.row, &out1, 1);
-        memset(pose_cull.out, 0, sizeof(pose_cull.out));   /* no per node verdict: pose_part_culled finds no common plane, nothing is skipped (same pixels) */
+        dce_memset(pose_cull.out, 0, sizeof(pose_cull.out));   /* no per node verdict: pose_part_culled finds no common plane, nothing is skipped (same pixels) */
         pose_cull.keep = 0xFF;
         pose_cull.on = 1;
         return 0;
@@ -15113,7 +15118,7 @@ static inline int pose_part_culled(const model_t *m, const uint8_t *part) {
     const size_t index = (size_t)(part - table) / 40;
     if (index >= m->parts || !(mb_set_out(pose_cull.out, m->part_nodes[index]) & pose_cull.keep & OUT_PLANES)) return 0;
     uint32_t count;
-    memcpy(&count, part + 8, 4);
+    dce_memcpy(&count, part + 8, 4);
     prof_pcull[PCULL_PARTS]++;
     prof_pcull[PCULL_VERTS] += count;
     return 1;
@@ -15444,11 +15449,11 @@ static float blade_scroll_offset(float t, float rate, unsigned fn) {
  * blob has no detail table or the entry names another function: the blade then draws without its noise. */
 static int blade_scroll_load(const uint8_t *d, uint32_t size, uint16_t version, unsigned shaders, unsigned i) {
     uint32_t off = 0, count = 0;
-    if (version >= 2 && size >= 80) { memcpy(&off, d + 72, 4); memcpy(&count, d + 76, 4); }
+    if (version >= 2 && size >= 80) { dce_memcpy(&off, d + 72, 4); dce_memcpy(&count, d + 76, 4); }
     if (count != shaders || i >= count || off < 80 || off > size || (size - off) / MODEL_DETAIL_ENTRY < count) return 0;
     const uint8_t *e = d + off + i * MODEL_DETAIL_ENTRY;
     float rate[2];
-    memcpy(rate, e + 4, 8);
+    dce_memcpy(rate, e + 4, 8);
     for (int k = 0; k < 2; k++)
         if ((e[16 + k] != 6 && e[16 + k] != 9) || !(rate[k] > -64.0f && rate[k] < 64.0f)) return 0;
     blade_rate[0] = rate[0]; blade_rate[1] = rate[1];
@@ -15819,7 +15824,7 @@ static int draw_sd_screen;     /* ... or d40's self destruct countdown panel (sh
 static int shader_is_holo(const model_t *m, int shader) {
     if (shader < 0 || shader >= m->shaders) return 0;
     uint32_t tag;
-    memcpy(&tag, m->data + m->off[4] + (unsigned)shader * 16, 4);
+    dce_memcpy(&tag, m->data + m->off[4] + (unsigned)shader * 16, 4);
     const char *name = asset_tag_name(tag);
     /* the holo displays only (review 2026-10-30): "holo control" (b30 interior tech objects, a50 holo control dual / sphere), "holo panel", "holo state control"; not the rings, halos, beams or Cortana's */
     return name && (strstr(name, "holo control") || strstr(name, "holo panel") || strstr(name, "holo state")) && !strstr(name, "ring") && !strstr(name, "halo");
@@ -15829,14 +15834,14 @@ static int shader_is_holo(const model_t *m, int shader) {
 static int shader_is_sd(const model_t *m, int shader) {
     if (shader < 0 || shader >= m->shaders) return 0;
     uint32_t tag;
-    memcpy(&tag, m->data + m->off[4] + (unsigned)shader * 16, 4);
+    dce_memcpy(&tag, m->data + m->off[4] + (unsigned)shader * 16, 4);
     const char *name = asset_tag_name(tag);
     return name && strstr(name, "levels\\d40\\shaders\\sd ") != NULL;
 }
 static int shader_unlit_screen(const model_t *m, int shader) {
     if (shader < 0 || shader >= m->shaders || m->cortana || m->holo) return 0;   /* Cortana and the holo stand keep their own tuned levels */
     uint32_t tag;
-    memcpy(&tag, m->data + m->off[4] + (unsigned)shader * 16, 4);
+    dce_memcpy(&tag, m->data + m->off[4] + (unsigned)shader * 16, 4);
     const char *cls = asset_tag_class(tag);   /* classes are stored reversed */
     if (!cls || (memcmp(cls, "rtos", 4) && memcmp(cls, "ihcs", 4) && memcmp(cls, "xecs", 4))) return 0;
     return !dynlight_shader_lit(&dyn_set, tag);
@@ -16124,7 +16129,7 @@ static void cortana_hair_apply(const model_t *m, anim_mat_t skin[]) {
     const uint8_t *h = m->hair;
     if (!CORTANA_HAIR || !h) return;
     uint16_t hv[5];
-    memcpy(hv, h + 4, sizeof(hv));
+    dce_memcpy(hv, h + 4, sizeof(hv));
     const unsigned count = hv[1], keys_n = hv[2];
     const float at = (float)(texanim_ms % hv[3]) * shz_divf((float)keys_n, (float)hv[3]);
     unsigned k0 = (unsigned)at;
@@ -16136,10 +16141,10 @@ static void cortana_hair_apply(const model_t *m, anim_mat_t skin[]) {
         uint16_t node;
         float p[3];
         int16_t a[4], b[4];
-        memcpy(&node, h + HAIR_HEADER_BYTES + n * HAIR_NODE_BYTES, 2);
-        memcpy(p, h + HAIR_HEADER_BYTES + n * HAIR_NODE_BYTES + 4, sizeof(p));
-        memcpy(a, keys + (n * keys_n + k0) * 8u, sizeof(a));
-        memcpy(b, keys + (n * keys_n + k1) * 8u, sizeof(b));
+        dce_memcpy(&node, h + HAIR_HEADER_BYTES + n * HAIR_NODE_BYTES, 2);
+        dce_memcpy(p, h + HAIR_HEADER_BYTES + n * HAIR_NODE_BYTES + 4, sizeof(p));
+        dce_memcpy(a, keys + (n * keys_n + k0) * 8u, sizeof(a));
+        dce_memcpy(b, keys + (n * keys_n + k1) * 8u, sizeof(b));
         const shz_quat_t q = shz_quat_nlerp(shz_quat_init(a[3] * s, a[0] * s, a[1] * s, a[2] * s), shz_quat_init(b[3] * s, b[0] * s, b[1] * s, b[2] * s), f);
         const float qa[4] = { q.x, q.y, q.z, q.w };
         anim_mat_t turn, out;
@@ -16302,7 +16307,7 @@ static void screen_feather_part(const uint8_t *src, const uint16_t *idx, uint32_
         int cur = 0, n = 1;
         list[0][0].n = 3;
         for (int k = 0; k < 3; k++) {
-            memcpy(list[0][0].v[k].a, &xf[t[k] * XF_STRIDE], sizeof(list[0][0].v[k].a));
+            dce_memcpy(list[0][0].v[k].a, &xf[t[k] * XF_STRIDE], sizeof(list[0][0].v[k].a));
             list[0][0].v[k].s[0] = su[t[k]]; list[0][0].v[k].s[1] = sv[t[k]];
         }
         for (int line = 0; line < 4; line++) {   /* u = lo + band, u = hi - band, then v */
@@ -16367,7 +16372,7 @@ static __attribute__((noinline)) void body_part_vertices(const model_t *m, const
     const body_weights_t w = body_weights(m->data, m->data_bytes, part, nv);
     if (!w.count) return;
     uint16_t part_flags;
-    memcpy(&part_flags, part + 2, 2);
+    dce_memcpy(&part_flags, part + 2, 2);
     if (part_flags & PART_BODY_SOFT) {   /* Flood soft groups: bits 6..7 the group, 0..5 the weight / 63, along world up */
         if (c->body_soft_on) body_soft_vertices(&w);
         return;
@@ -16558,7 +16563,7 @@ static inline int mc_cache_ram_ok(size_t free_ram) { return free_ram >= MC_CACHE
 static struct { struct { const uint8_t *part; uint16_t first, n; } e[MC_CACHE_PARTS]; unsigned parts, used; float *v; uint8_t *oc; } mc_cache;
 static const uint8_t *mc_store_part, *mc_use_part;   /* set by draw_regions / draw_matcap_part around the one draw_part that stores / restores */
 static void mc_cache_reset(void) { mc_cache.parts = mc_cache.used = 0; }
-static void mc_cache_free(void) { free(mc_cache.v); free(mc_cache.oc); memset(&mc_cache, 0, sizeof(mc_cache)); }
+static void mc_cache_free(void) { free(mc_cache.v); free(mc_cache.oc); dce_memset(&mc_cache, 0, sizeof(mc_cache)); }
 static void mc_cache_store(const uint8_t *part, uint32_t n) {
     if (!n || n > 0xFFFFu || mc_cache.parts >= MC_CACHE_PARTS || mc_cache.used + n > MC_CACHE_VERTS) return;
     if (!mc_cache.v && (!mc_cache_ram_ok(sys_free_ram()) || !(mc_cache.v = malloc(MC_CACHE_VERTS * 6u * sizeof(float))))) return;
@@ -16606,14 +16611,14 @@ LEVEL_HOT
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     uint16_t part_flags;
-    memcpy(&part_flags, part + 2, 2);
+    dce_memcpy(&part_flags, part + 2, 2);
     pad_packed = (part_flags & PART_PAD_PACKED) != 0;   /* pad_red / pad_cc of this part's vertices */
-    memcpy(&first_vertex, part + 4, 4);
-    memcpy(&vertex_count, part + 8, 4);
+    dce_memcpy(&first_vertex, part + 4, 4);
+    dce_memcpy(&vertex_count, part + 8, 4);
     frame_transforms += vertex_count;
     TRP_BEGIN();   /* #378 */
-    memcpy(&first_index, part + 12, 4);
-    memcpy(&index_count, part + 16, 4);
+    dce_memcpy(&first_index, part + 12, 4);
+    dce_memcpy(&index_count, part + 16, 4);
     const draw_ctx_t *c = &draw_ctx;
     const uint8_t *src = m->data + m->off[7] + first_vertex * 24;
     const float us = m->uscale * (1.0f / 32767.0f), vs_ = m->vscale * (1.0f / 32767.0f);
@@ -16921,7 +16926,7 @@ static inline int pl_variant_key(const placement_t *pl) { return (int)((uint16_t
 #define PERM_PICK_PERMS 32
 typedef struct { const uint8_t *data; uint32_t key; uint8_t pick[PERM_PICK_REGIONS]; } perm_pick_t;   /* pick: the permutation index per region (< m->perms <= PERM_PICK_PERMS) */
 static perm_pick_t perm_pick_cache[PERM_PICK_CACHE];   /* 64 x 16 B = 1,024 B; cleared with the models (unload_models: models[] is a new array every map, a stale pointer must never hit) */
-static void perm_pick_reset(void) { memset(perm_pick_cache, 0, sizeof(perm_pick_cache)); }
+static void perm_pick_reset(void) { dce_memset(perm_pick_cache, 0, sizeof(perm_pick_cache)); }
 
 /* A model has a look to choose when one region holds two or more permutations that may be chosen at random (variant number below 100, not flagged) and one of them has a variant number
  * (the marines' and the crewman's heads); decided once per model (model_t.perm_choice), so the grunts, elites, jackals, rocks and the Flood never touch the cache. */
@@ -16929,14 +16934,14 @@ static int perm_has_choice(const model_t *m) {
     if (m->regions > PERM_PICK_REGIONS || m->perms > PERM_PICK_PERMS) return 0;
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first, count;
-        memcpy(&first, m->data + m->off[1] + r * 40 + 32, 2);
-        memcpy(&count, m->data + m->off[1] + r * 40 + 34, 2);
+        dce_memcpy(&first, m->data + m->off[1] + r * 40 + 32, 2);
+        dce_memcpy(&count, m->data + m->off[1] + r * 40 + 34, 2);
         unsigned n = 0, has_variant = 0;
         for (unsigned k = first; k < first + count && k < m->perms; k++) {
             uint32_t flags;
             int16_t v;
-            memcpy(&flags, m->data + m->off[2] + k * 48 + 40, 4);
-            memcpy(&v, m->data + m->off[2] + k * 48 + 44, 2);
+            dce_memcpy(&flags, m->data + m->off[2] + k * 48 + 40, 4);
+            dce_memcpy(&v, m->data + m->off[2] + k * 48 + 44, 2);
             if (!(flags & 1) && v < 100) { n++; has_variant |= v > 0; }
         }
         if (n >= 2 && has_variant) return 1;
@@ -16953,13 +16958,13 @@ static __attribute__((noinline)) void perm_pick_resolve(const model_t *m, uint32
     if (m->regions > PERM_PICK_REGIONS || m->perms > PERM_PICK_PERMS) return;
     for (unsigned k = 0; k < m->perms; k++) {
         uint32_t flags;
-        memcpy(&flags, m->data + m->off[2] + k * 48 + 40, 4);
-        memcpy(&pv[k], m->data + m->off[2] + k * 48 + 44, 2);
+        dce_memcpy(&flags, m->data + m->off[2] + k * 48 + 40, 4);
+        dce_memcpy(&pv[k], m->data + m->off[2] + k * 48 + 44, 2);
         pg[k] = (uint8_t)(flags & 1);
     }
     for (unsigned r = 0; r < m->regions; r++) {
-        memcpy(&first[r], m->data + m->off[1] + r * 40 + 32, 2);
-        memcpy(&count[r], m->data + m->off[1] + r * 40 + 34, 2);
+        dce_memcpy(&first[r], m->data + m->off[1] + r * 40 + 32, 2);
+        dce_memcpy(&count[r], m->data + m->off[1] + r * 40 + 34, 2);
         if (first[r] > m->perms) count[r] = 0;
         else if (first[r] + count[r] > m->perms) count[r] = (uint16_t)(m->perms - first[r]);
     }
@@ -17004,7 +17009,7 @@ static __attribute__((noinline)) unsigned perm_seeded(const model_t *m, unsigned
     if (e->pick[0] != 0xFF)
         for (unsigned r = 0; r < m->regions; r++) {
             uint16_t f;
-            memcpy(&f, m->data + m->off[1] + r * 40 + 32, 2);
+            dce_memcpy(&f, m->data + m->off[1] + r * 40 + 32, 2);
             if (f == first && e->pick[r] < m->perms) return e->pick[r];
         }
     return ~0u;
@@ -17025,8 +17030,8 @@ static unsigned region_permutation(const model_t *m, unsigned first, unsigned co
             const uint8_t *perm = m->data + m->off[2] + k * 48;
             uint32_t flags;
             int16_t v;
-            memcpy(&flags, perm + 40, 4);
-            memcpy(&v, perm + 44, 2);
+            dce_memcpy(&flags, perm + 40, 4);
+            dce_memcpy(&v, perm + 44, 2);
             if (!(flags & 1) && v < 100) return k;
         }
         return first;
@@ -17036,8 +17041,8 @@ static unsigned region_permutation(const model_t *m, unsigned first, unsigned co
             const uint8_t *perm = m->data + m->off[2] + k * 48;
             uint32_t flags;
             int16_t v;
-            memcpy(&flags, perm + 40, 4);
-            memcpy(&v, perm + 44, 2);
+            dce_memcpy(&flags, perm + 40, 4);
+            dce_memcpy(&v, perm + 44, 2);
             if (!(flags & 1) && v == want)
                 return k;
         }
@@ -17053,13 +17058,13 @@ static int model_marker(const model_t *m, const char *name, int variant, unsigne
         if (r[34] == 0xFF || strncasecmp((const char *)r, name, 32)) continue;   /* 0xFF: a permutation marker */
         int16_t nd;
         uint16_t first, count;
-        memcpy(&nd, r + 32, 2);
+        dce_memcpy(&nd, r + 32, 2);
         if (nd < 0 || nd >= m->nodes || r[34] >= m->regions) continue;
-        memcpy(&first, m->data + m->off[1] + r[34] * 40 + 32, 2);
-        memcpy(&count, m->data + m->off[1] + r[34] * 40 + 34, 2);
+        dce_memcpy(&first, m->data + m->off[1] + r[34] * 40 + 32, 2);
+        dce_memcpy(&count, m->data + m->off[1] + r[34] * 40 + 34, 2);
         if (!count || region_permutation(m, first, count, variant) - first != r[35]) continue;
         float q[4], t[3];
-        memcpy(q, r + 36, 16); memcpy(t, r + 52, 12);
+        dce_memcpy(q, r + 36, 16); dce_memcpy(t, r + 52, 12);
         *node = (unsigned)nd;
         anim_mat_from(q, t, local);
         return 1;
@@ -17073,7 +17078,7 @@ static void model_node_bind(const model_t *m, unsigned node, anim_mat_t *out) {
     for (int k = (int)node; k >= 0 && n < ANIM_MAX_NODES && k < m->nodes; ) {
         chain[n++] = (unsigned)k;
         int16_t parent;
-        memcpy(&parent, m->data + m->off[0] + 44 * k, 2);
+        dce_memcpy(&parent, m->data + m->off[0] + 44 * k, 2);
         k = parent >= 0 && parent < k ? parent : -1;
     }
     anim_mat_identity(out);
@@ -17081,7 +17086,7 @@ static void model_node_bind(const model_t *m, unsigned node, anim_mat_t *out) {
         const uint8_t *nd = m->data + m->off[0] + 44 * chain[n];
         float q[4], t[3];
         anim_mat_t local, next;
-        memcpy(t, nd + 8, 12); memcpy(q, nd + 20, 16);
+        dce_memcpy(t, nd + 8, 12); dce_memcpy(q, nd + 20, 16);
         anim_mat_from(q, t, &local);
         anim_mat_mul(out, &local, &next);
         *out = next;
@@ -17365,7 +17370,7 @@ static void env_header(const gpu_texture *t, const pak_texture *e, pvr_poly_hdr_
  * (u16 each, env_levels.h); NULL when absent, out of range, or not the same shader. */
 static const uint8_t *env_alt_part(const model_t *m, const uint8_t *part, unsigned k) {
     uint16_t alt;
-    memcpy(&alt, part + 32 + 2 * (k - 1), 2);
+    dce_memcpy(&alt, part + 32 + 2 * (k - 1), 2);
     if (!alt || alt > m->parts)
         return NULL;
     const uint8_t *a = m->data + m->off[6] + (alt - 1u) * 40;
@@ -17388,7 +17393,7 @@ static float object_sphere(const model_t *m, const placement_t *pl, float c[3]) 
  * cinematic.c OP_MODEL_TINT, held in cinematic_frame()->model_tint (alpha, red, green, blue). Halo: DCE: the reflection part only; the port draws no per object specular term there. */
 static void env_light_update_own(const model_t *m, const placement_t *pl, const objlight_lighting_t *L) {
     if (L) {   /* the placement's tracked lighting (placement_lighting): the same sample, smoothed as OpenCE smooths it */
-        memcpy(draw_env_light, L->reflection_tint, sizeof(draw_env_light));
+        dce_memcpy(draw_env_light, L->reflection_tint, sizeof(draw_env_light));
         draw_env_light[0] *= chief_refl_scale(m);
         return;
     }
@@ -17403,7 +17408,7 @@ static void env_light_update(const model_t *m, const placement_t *pl, const objl
     const cinematic_frame_t *fr = cinematic_frame();
     const float *t = fr ? fr->model_tint : NULL;
     env_light_from_tint = 0;
-    if (t && (t[0] > 0.0f || t[1] > 0.0f || t[2] > 0.0f || t[3] > 0.0f)) { memcpy(draw_env_light, t, sizeof(draw_env_light)); env_light_from_tint = 1; draw_env_light[0] *= chief_refl_scale(m); }   /* alpha, red, green, blue as draw_env_light */
+    if (t && (t[0] > 0.0f || t[1] > 0.0f || t[2] > 0.0f || t[3] > 0.0f)) { dce_memcpy(draw_env_light, t, sizeof(draw_env_light)); env_light_from_tint = 1; draw_env_light[0] *= chief_refl_scale(m); }   /* alpha, red, green, blue as draw_env_light */
 }
 
 /* The object's lighting this frame (render_objects.c object_render_state_refresh, OpenCE trace in objlight.h): the five point sample at its
@@ -17477,13 +17482,13 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
         if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182: a shot's muzzle light (FULL: a frame light) */
         L->st.primed = 0;
         objlight_state_update(&L->st, &L->desired, 1);
-        memcpy(L->centre, c, sizeof(c));
+        dce_memcpy(L->centre, c, sizeof(c));
     } else {
         if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY || sword || L->sword || relit) {   /* L->sword: once more after the sword left, so its tint goes */
             objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
             lamp_glow_object(c, r, &L->desired, live, dyn_class_of(m, pl));
             if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182 */
-            memcpy(L->centre, c, sizeof(c));
+            dce_memcpy(L->centre, c, sizeof(c));
         }
         uint32_t ticks = gameplay.tick - L->tick;
         objlight_state_update(&L->st, &L->desired, ticks < 1 ? 1 : ticks > 30 ? 30 : ticks); /* no SH4ZAM equivalent: integer clamp */
@@ -17506,7 +17511,7 @@ static int gallery_ground_trace(const float from[3], const float to[3], coll_tra
     if (dz >= -1e-6f || from[2] <= gallery_floor_z) return 0;
     const float f = (gallery_floor_z - from[2]) / dz;
     if (f <= 0.0f || f >= 1.0f) return 0;
-    memset(t, 0, sizeof(*t));
+    dce_memset(t, 0, sizeof(*t));
     t->fraction = f;
     t->normal[2] = 1.0f;
     return 1;
@@ -17594,7 +17599,7 @@ static void dyn_bind(void) {
             if (models[pl->model].tag == o->model_tag && dx * dx + dy * dy + dz * dz < 1e-4f) { dyn_set.placement[i] = (int16_t)j; break; }
         }
         unbound += dyn_set.placement[i] < 0;
-        memset(&dyn_set.state[i], 0, sizeof(dyn_set.state[i]));
+        dce_memset(&dyn_set.state[i], 0, sizeof(dyn_set.state[i]));
     }
     for (uint32_t i = 0; i < dyn_set.light_count; i++) {
         const dynlight_light_def_t *L = &dyn_set.lights[i];
@@ -17652,7 +17657,7 @@ static void sword_lights_update(void) {
         sh4der_blade_frame_t f;
         if (!sh4der_blade_prepare(&f, sh4der_blade_params_now(), sh4der_tick() + (h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u), 1.0f)) continue;   /* the light breathes with her tuned pulse */
         dynlight_frame_light_t *l = &sword_lights[sword_light_count++];
-        memset(l, 0, sizeof(*l));
+        dce_memset(l, 0, sizeof(*l));
         for (int a = 0; a < 3; a++) {   /* h->r is row-major: world = pos + r x at */
             l->pos[a] = h->pos[a] + shz_dot6f(h->r[a * 3], h->r[a * 3 + 1], h->r[a * 3 + 2], sword_light_at[0], sword_light_at[1], sword_light_at[2]);
             l->colour[a] = sword_light_rgb[a] * f.light;
@@ -17709,7 +17714,7 @@ static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
         if (at < 0) return;
     }
     muzzle_light_t *m = &muzzle_lights[at];
-    memcpy(m->pos, pos, sizeof(m->pos));
+    dce_memcpy(m->pos, pos, sizeof(m->pos));
     m->tick = gameplay.tick;
     m->owner = (int16_t)owner;
     m->kind = (uint8_t)kind;
@@ -17762,8 +17767,8 @@ static void blast_light_note(unsigned def, const float pos[3], int skull) {
     for (int k = 0; k < BLAST_LIGHTS_MAX && at < 0; k++) if (!blast_lights[k].live || blast_level(&blast_lights[k]) <= 0.0f) at = k;
     if (at < 0) { at = 0; for (int k = 1; k < BLAST_LIGHTS_MAX; k++) if (blast_lights[k].tick < blast_lights[at].tick) at = k; }
     blast_light_t *b = &blast_lights[at];
-    memset(b, 0, sizeof(*b));
-    memcpy(b->pos, pos, sizeof(b->pos));
+    dce_memset(b, 0, sizeof(*b));
+    dce_memcpy(b->pos, pos, sizeof(b->pos));
     b->tick = gameplay.tick;
     b->kind = (uint8_t)kind;
     b->live = 1;
@@ -17776,7 +17781,7 @@ static void blast_light_note(unsigned def, const float pos[3], int skull) {
         b->floor = 1;
     }
 }
-static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); memset(blast_lights, 0, sizeof(blast_lights)); }
+static void muzzle_lights_forget(void) { dce_memset(muzzle_lights, 0, sizeof(muzzle_lights)); dce_memset(blast_lights, 0, sizeof(blast_lights)); }
 #if TORCH_BUMP
 /* F-TORCH-BUMP-ROLLOUT: once a frame before the bump pass: ONE muzzle light (lit on this tick or the last as muzzle_glow_object reads it) in view space, with its weight and reach.
  * #470 (2026-11-23, "enemy fire lights enemies too"; OpenCE has no player gate, weapons.c:2152-2185 weapon_effect_new, objects.c:3472): ANY shooter's light, the player's, an actor's or a vehicle gun's:
@@ -17908,9 +17913,9 @@ static void muzzle_lights_push(void) {
         if (!m->live) continue;
         if (gameplay.tick - m->tick > 1u) { m->live = 0; continue; }   /* weapons.c:1054: off once the last shot is more than a tick old */
         dynlight_frame_light_t l;
-        memset(&l, 0, sizeof(l));
-        memcpy(l.pos, m->pos, sizeof(l.pos));
-        memcpy(l.colour, muzzle_light_def[m->kind].rgb, sizeof(l.colour));
+        dce_memset(&l, 0, sizeof(l));
+        dce_memcpy(l.pos, m->pos, sizeof(l.pos));
+        dce_memcpy(l.colour, muzzle_light_def[m->kind].rgb, sizeof(l.colour));
         l.fwd[0] = 1.0f;
         l.radius = muzzle_light_def[m->kind].radius;
         l.inv_r2 = 1.0f / (l.radius * l.radius);
@@ -17928,8 +17933,8 @@ static void muzzle_lights_push(void) {
         const float lv = blast_level(b);
         if (lv <= 0.0f) { b->live = 0; continue; }
         dynlight_frame_light_t l;
-        memset(&l, 0, sizeof(l));
-        memcpy(l.pos, b->pos, sizeof(l.pos));
+        dce_memset(&l, 0, sizeof(l));
+        dce_memcpy(l.pos, b->pos, sizeof(l.pos));
         for (int j = 0; j < 3; j++) l.colour[j] = blast_def[b->kind].rgb[j] * lv;
         l.fwd[0] = 1.0f;
         l.radius = blast_def[b->kind].radius;
@@ -17946,7 +17951,7 @@ static void muzzle_lights_push(void) {
 #else
 #define muzzle_lights_push() ((void)0)
 #define blast_light_note(def, pos, skull) ((void)0)
-static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); }   /* the MP image keeps the player's shot only */
+static void muzzle_lights_forget(void) { dce_memset(muzzle_lights, 0, sizeof(muzzle_lights)); }   /* the MP image keeps the player's shot only */
 static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain) { (void)c; (void)r; (void)L; (void)gain; }
 static int muzzle_reaches(const float c[3], float r) { (void)c; (void)r; return 0; }
 #endif
@@ -17998,7 +18003,7 @@ static void dyn_fade_apply(void) {
     if (!gone) return;
     int out = 0;
     for (int i = 0; i < dyn_frame.count; i++)
-        if (!(gone >> i & 1u)) { if (out != i) memcpy(&dyn_frame.l[out], &dyn_frame.l[i], sizeof(dyn_frame.l[0])); out++; }
+        if (!(gone >> i & 1u)) { if (out != i) dce_memcpy(&dyn_frame.l[out], &dyn_frame.l[i], sizeof(dyn_frame.l[0])); out++; }
     dyn_frame.count = out;
 }
 /* The frame's end: the swords' lights and the Warthog's headlight spots after the placed ones (OBJECT LIGHTING FULL), then the frame's gates. */
@@ -18127,7 +18132,7 @@ static int beam_sound_origin(uint32_t device, float origin[3]) {
                 beam_sound[beam_sound_n++].device = placements[j].device;
     }
     for (unsigned k = 0; k < beam_sound_n; k++)
-        if ((uint32_t)beam_sound[k].device == device) { memcpy(origin, beam_sound[k].pos, sizeof(beam_sound[k].pos)); return 1; }
+        if ((uint32_t)beam_sound[k].device == device) { dce_memcpy(origin, beam_sound[k].pos, sizeof(beam_sound[k].pos)); return 1; }
     return 0;
 }
 #else
@@ -18278,7 +18283,7 @@ static void lamp_bake_revert(void) {
 /* unload_bsp: the baked vertices go with the BSP */
 static void lamp_bake_drop(void) {
     free(lamp_bake.index); free(lamp_bake.orig); free(lamp_bake.lights);
-    memset(&lamp_bake, 0, sizeof(lamp_bake));
+    dce_memset(&lamp_bake, 0, sizeof(lamp_bake));
 }
 
 /* ROOM LIGHT: find_point_light_for_object's two brightest baked lamps (object_lights.c :1994-2056: reach when distance < r_object + r_light,
@@ -18527,7 +18532,7 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
             const float dx = l->pos[0] - c[0], dy = l->pos[1] - c[1], dz = l->pos[2] - c[2];
             const float w = shadow_foot_layer_weight(shz_sqrtf(shz_mag_sqr3f(dx, dy, dz)), l->radius);   /* the farther the light, the fainter */
             if (!(w > 0.0f)) continue;
-            memcpy(f->xlight[f->extra], l->pos, sizeof(f->xlight[0]));
+            dce_memcpy(f->xlight[f->extra], l->pos, sizeof(f->xlight[0]));
             f->xweight[f->extra++] = w;
         }
     }
@@ -18547,7 +18552,7 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
             } else {
                 f->extra++;
             }
-            memcpy(f->xlight[at], p, sizeof(f->xlight[0]));
+            dce_memcpy(f->xlight[at], p, sizeof(f->xlight[0]));
             f->xweight[at] = w;
         }
     }
@@ -18557,7 +18562,7 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
         const float d = shz_sqrtf(shz_mag_sqr3f(gallery_sword_cone.pos[0] - c[0], gallery_sword_cone.pos[1] - c[1], gallery_sword_cone.pos[2] - c[2]));
         const float w = shadow_foot_layer_weight(d, gallery_sword_cone.reach);
         if (w > 0.0f) {
-            memcpy(f->xlight[f->extra], gallery_sword_cone.pos, sizeof(f->xlight[0]));
+            dce_memcpy(f->xlight[f->extra], gallery_sword_cone.pos, sizeof(f->xlight[0]));
             f->xweight[f->extra++] = w;
         }
     }
@@ -18585,7 +18590,7 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
         return;
     const int budgeted = !cinema_mode && !m->chief;   /* #186 */
     uint32_t vertex_count;
-    memcpy(&vertex_count, (mesh ? alt1 : part) + 8, 4);
+    dce_memcpy(&vertex_count, (mesh ? alt1 : part) + 8, 4);
     if (budgeted && (vertex_count > matcap_model_left || verts_left <= FX_VERTEX_RESERVE + vertex_count))
         return;
     float perp[3], para[3];   /* shader tint x lighting.reflection_tint.rgb (rasterizer_xbox_models.c:1748-1800), per channel with the lightmap lit tint */
@@ -18693,7 +18698,7 @@ static void draw_matcap_part(const model_t *m, const uint8_t *part, unsigned sha
     const env_probe_t *p = env_probe_for(ev->tex);
     const float fraction = env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff);   /* the elite's 10 / 12 wu fade */
     uint32_t vertex_count;
-    memcpy(&vertex_count, part + 8, 4);
+    dce_memcpy(&vertex_count, part + 8, 4);
     if (!p || fraction <= 0.0f || vertex_count > matcap_model_left || verts_left <= FX_VERTEX_RESERVE + vertex_count || !matcap_tex_ready() ||
         pose_part_culled(m, part))
         return;
@@ -18761,7 +18766,7 @@ static void draw_shield_part(const model_t *m, const uint8_t *part, unsigned sha
     if (m->tex[shader] < 0 || !textures[m->tex[shader]].mem)   /* resident only: the base pass drew the part */
         return;
     uint32_t vertex_count;
-    memcpy(&vertex_count, part + 8, 4);
+    dce_memcpy(&vertex_count, part + 8, 4);
     if (verts_left <= FX_VERTEX_RESERVE + vertex_count || pose_part_culled(m, part))
         return;
     pvr_prim(&shield_hdr, sizeof(shield_hdr));
@@ -18776,7 +18781,7 @@ static void draw_shield_part(const model_t *m, const uint8_t *part, unsigned sha
  * glass; the TR list keeps FX_VERTEX_RESERVE. No pose cull here: the base pass just passed it. */
 static void draw_glass_part(const model_t *m, const uint8_t *part, const model_env_t *ev, int cull) {
     uint32_t vertex_count;
-    memcpy(&vertex_count, part + 8, 4);
+    dce_memcpy(&vertex_count, part + 8, 4);
     if (ev->tex < 0 || !(ev->perp_brightness > 0.0f || ev->para_brightness > 0.0f) || vertex_count > glass_left ||
         verts_left <= FX_VERTEX_RESERVE + vertex_count)
         return;
@@ -18855,7 +18860,7 @@ static int hero512_upload(unsigned s) {
     const pak_texture *e = &entries[hero512_slot[s].hi];
     uint8_t *buf = memalign(32, hero512_slot[s].bytes);
     if (!buf) return 0;
-    memset(buf, 0, hero512_slot[s].bytes);
+    dce_memset(buf, 0, hero512_slot[s].bytes);
     if (!(loading_textures ? loading_read(pak, e->offset, buf, e->size) : read_at(pak, e->offset, buf, e->size))) { free(buf); return 0; }
     pvr_ptr_t mem = pvr_mem_malloc(hero512_slot[s].bytes);
     if (!mem) { free(buf); return 0; }   /* the pool is full after all: the base map stays */
@@ -18877,18 +18882,18 @@ static void hero512_release(void) {
         if (hero512_slot[i].resident && t->mem) {
             render_drain();
             tex_vram_free(t);
-            memset(t, 0, sizeof(*t));
+            dce_memset(t, 0, sizeof(*t));
             pvr_free_valid = 0;
         }
     }
-    memset(hero512_slot, 0, sizeof(hero512_slot));
+    dce_memset(hero512_slot, 0, sizeof(hero512_slot));
     hero512_count = hero512_resident_n = 0;
     hero512_planned = 0;
     hero512_on = 0;
 }
 
 static void hero512_forget(void) {   /* unload_assets: the entries array and the pool go with the level; only the list is cleared */
-    memset(hero512_slot, 0, sizeof(hero512_slot));
+    dce_memset(hero512_slot, 0, sizeof(hero512_slot));
     hero512_count = hero512_resident_n = 0;
     hero512_planned = 0;
     hero512_on = 0;
@@ -18973,10 +18978,10 @@ static unsigned part_view_vertex(const model_t *m, const uint8_t *vb, int *loade
  * which the base pass rewrites. */
 static void ws_part(const model_t *m, const uint8_t *part) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
-    memcpy(&first_vertex, part + 4, 4);
-    memcpy(&vertex_count, part + 8, 4);
-    memcpy(&first_index, part + 12, 4);
-    memcpy(&index_count, part + 16, 4);
+    dce_memcpy(&first_vertex, part + 4, 4);
+    dce_memcpy(&vertex_count, part + 8, 4);
+    dce_memcpy(&first_index, part + 12, 4);
+    dce_memcpy(&index_count, part + 16, 4);
     if (ws_cur->full) return;   /* a limit was hit (sm_light then returns 0 and the hero keeps its limb prisms): the rest of the mesh is walked for nothing. The Halo 2 Chief's 4253 vertices fill the 192 of SM_MAX_VERTS in the first part */
     const uint8_t *src = m->data + m->off[7] + first_vertex * 24;
     int loaded = -1;
@@ -19063,13 +19068,13 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
     int sh4der_bloomed = 0;   /* the sword's bloom is drawn once this draw (sh4der_bloom_draw) */
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first_perm, perm_count;
-        memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
-        memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
+        dce_memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
+        dce_memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
         if (!perm_count || first_perm >= m->perms)
             continue;
         unsigned perm = shield_swap_permutation(m, r, first_perm, perm_count, region_permutation(m, first_perm, perm_count, variant));
         int16_t geom[2];
-        memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
+        dce_memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
         int16_t g = geom[lod] >= 0 ? geom[lod] : geom[1 - lod];
         if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, draw_tier & DRAW_TIER_MASK, g, m->geoms);   /* OBJECT DETAIL hero tier, or the cinematic Chief's */
         if (draw_tier & (lod ? DRAW_GEOM_LOD2 : DRAW_GEOM_BOT)) {   /* #chief-wiring: alt_body_geom */
@@ -19079,14 +19084,14 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
         if (g < 0 || g >= m->geoms)
             continue;
         uint16_t first_part, part_count;
-        memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
-        memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
+        dce_memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
+        dce_memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
         for (unsigned q = 0; q < part_count && first_part + q < m->parts; q++) {
             const uint8_t *part = m->data + m->off[6] + (first_part + q) * 40;
             int16_t shader;
             uint16_t part_flags;
-            memcpy(&shader, part, 2);
-            memcpy(&part_flags, part + 2, 2);
+            dce_memcpy(&shader, part, 2);
+            dce_memcpy(&part_flags, part + 2, 2);
             wdiag_note(m, part, shader, lod, translucent);   /* #371: weapons only, once a part a load, PARITYTEST / SERIAL LOG FULL images */
             if (m == beam_only_m && !cinema_mode && !(shader >= 0 && shader < 32 && (m->beam_far >> shader & 1u))) continue;   /* #408: past the body's reach: the beam alone */
             if (draw_hide_mask && shader >= 0 && shader < 32 && (draw_hide_mask >> shader & 1u)) continue;   /* interior_hide_mask */
@@ -19446,7 +19451,7 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
             if (shadow_heroes[j].placement == ws_hero[slot].owner && shadow_heroes[j].mesh == slot) shadow_heroes[j].mesh = -1;
     ws_hero_t *h = &ws_hero[slot];
     sm_lit_copy(&h->mesh, &w->mesh);
-    memcpy(h->dir, w->dir, sizeof(h->dir));
+    dce_memcpy(h->dir, w->dir, sizeof(h->dir));
     h->owner = (uint16_t)placement; h->prio = prio; h->dist2 = dist2;
     if ((unsigned)slot == ws_hero_count) ws_hero_count++;
     return slot;
@@ -19516,7 +19521,7 @@ static void pose_placement_b(const model_t *m, const animator_t *a, int cinema_a
         else if (m->graph && m->rig && m->nodes <= (unsigned)set->node_count && m->graph->set.node_count <= ANIM_MAX_NODES) {
             anim_orient_t g[ANIM_MAX_NODES];
             anim_orient_base(&m->graph->set, bl->prev, bl->prev_t, g);
-            memcpy(from, o, sizeof(from));
+            dce_memcpy(from, o, sizeof(from));
             for (unsigned n = 0; n < m->nodes; n++) if (m->rig->map[n] < m->graph->set.node_count) from[n] = g[m->rig->map[n]];
             ok = 1;
         }
@@ -19548,7 +19553,8 @@ typedef struct {
 typedef struct { const graph_t *g; int idle; int still, moving; anim_aim_t row; uint8_t state; } aim_cache_t;   /* state 0 empty, 1 resolved, 2 none */
 static aim_cache_t aim_cache[24];
 static unsigned aim_cache_next;
-static void aim_cache_reset(void) { memset(aim_cache, 0, sizeof(aim_cache)); aim_cache_next = 0; }
+static void aim_cache_reset(void) { dce_memset(aim_cache, 0,
+    sizeof(aim_cache)); aim_cache_next = 0; }
 static int aim_layer(const model_t *m, int idle, int moving, float body_yaw, const float aim[3], pose_layers_t *l) {
     if (!m->graph || !m->graph->aim_blob || idle < 0) return 0;
     aim_cache_t *e = NULL;
@@ -19556,7 +19562,7 @@ static int aim_layer(const model_t *m, int idle, int moving, float body_yaw, con
         if (aim_cache[i].state && aim_cache[i].g == m->graph && aim_cache[i].idle == idle) { e = &aim_cache[i]; break; }
     if (!e) {
         e = &aim_cache[aim_cache_next++ % (sizeof(aim_cache) / sizeof(aim_cache[0]))];
-        memset(e, 0, sizeof(*e));
+        dce_memset(e, 0, sizeof(*e));
         e->g = m->graph; e->idle = idle; e->still = e->moving = -1; e->state = 2;
         if (anim_aim_find(m->graph->aim_blob, m->graph->aim_size, idle, &e->row) == 0) {
             e->still = anim_find_related(&m->graph->set, idle, "aim-still");
@@ -19571,7 +19577,7 @@ static int aim_layer(const model_t *m, int idle, int moving, float body_yaw, con
     aimscr_angles(body_yaw, aim, &yaw, &pitch);
     if (!aimscr_cell(&e->row, yaw, pitch, &cell)) return 0;
     l->aim_on = 1; l->aim_clip = clip;
-    memcpy(l->aim_frame, cell.frame, sizeof(l->aim_frame));
+    dce_memcpy(l->aim_frame, cell.frame, sizeof(l->aim_frame));
     l->aim_yaw_fraction = cell.yaw_fraction; l->aim_pitch_fraction = cell.pitch_fraction;
     return 1;
 }
@@ -19665,7 +19671,7 @@ static int world_sound(const float pos[3], uint32_t sound, int volume);   /* def
 static struct { uint32_t due; float pos[3]; uint8_t live; } boom_skull[2];
 static uint8_t boom_skull_ready;   /* the block is resident on this load */
 static void boom_skull_load(void) {
-    memset(boom_skull, 0, sizeof(boom_skull));
+    dce_memset(boom_skull, 0, sizeof(boom_skull));
     boom_skull_ready = 0;
     sfx_block_t b;
     if (!skull_art_wanted() || sfx_block_find("boomskull", &b) < 0) return;
@@ -19677,7 +19683,7 @@ static void boom_skull_note(const float pos[3]) {   /* GP_EVENT_EXPLOSION of a s
     int at = 0;
     if (boom_skull[0].live) at = boom_skull[1].live ? (boom_skull[1].due < boom_skull[0].due ? 1 : 0) : 1;   /* a free slot, else the older one gives way */
     boom_skull[at].due = gameplay.tick + BOOM_SKULL_DELAY;
-    memcpy(boom_skull[at].pos, pos, sizeof(boom_skull[at].pos));
+    dce_memcpy(boom_skull[at].pos, pos, sizeof(boom_skull[at].pos));
     boom_skull[at].live = 1;
 }
 static void boom_skull_update(void) {   /* once a frame */
@@ -19695,8 +19701,8 @@ static uint8_t rider_enter_pending[(CAMPAIGN_MAX_SPAWNS + 7) / 8];   /* spawns t
 
 static void vehicle_rider_rows_setup(void) {
     vehicle_rider_row_count = 0;
-    memset(actor_seat_anim, 0, sizeof(actor_seat_anim));
-    memset(rider_enter_pending, 0, sizeof(rider_enter_pending));
+    dce_memset(actor_seat_anim, 0, sizeof(actor_seat_anim));
+    dce_memset(rider_enter_pending, 0, sizeof(rider_enter_pending));
     if (!vehicle_ready || !models) return;
     static anim_mat_t skin[ANIM_MAX_NODES];
     unsigned dropped = 0;
@@ -19721,14 +19727,14 @@ static void vehicle_rider_rows_setup(void) {
                 if (!seat->label[0] || anim_rider_find(blob, size, seat->label, &r) < 0) continue;
                 if (vehicle_rider_row_count >= VEHICLE_RIDER_ROWS) { dropped++; continue; }
                 vehicle_rider_row_t *row = &vehicle_rider_rows[vehicle_rider_row_count++];
-                memset(row, 0, sizeof(*row));
+                dce_memset(row, 0, sizeof(*row));
                 row->graph_tag = m->graph->tag; row->type = (uint8_t)t; row->seat = (uint8_t)s;
                 const int16_t clips[4] = { r.enter, r.exit, r.idle, r.armed_idle };
                 int16_t *dst[4] = { &row->enter, &row->exit, &row->idle, &row->armed_idle };
                 for (int k = 0; k < 4; k++) *dst[k] = clips[k] >= 0 && clips[k] < set->anim_count ? clips[k] : (int16_t)-1;
                 row->enter_snd = r.enter_snd; row->exit_snd = r.exit_snd;
                 row->aim = r.armed && r.aim >= 0 && r.aim < set->anim_count;
-                memcpy(row->bounds, r.bounds, sizeof(row->bounds));
+                dce_memcpy(row->bounds, r.bounds, sizeof(row->bounds));
                 for (unsigned k = 0; k < WPN_TYPES && k < 16; k++) {
                     const wpn_def_t *d = weapon_def(k);
                     if (d && d->tag != WPN_NONE && anim_rider_weapon_ok(&r, d->label, sizeof(d->label))) row->weapons |= (uint16_t)(1u << k);
@@ -19739,14 +19745,14 @@ static void vehicle_rider_rows_setup(void) {
                     anim_mat_t local;
                     pose_layers(m, &l, skin);
                     anim_mat_mul(&skin[m->hand_node], &m->hand_local, &local);
-                    memcpy(row->hand, local.elem + 9, 12);
+                    dce_memcpy(row->hand, local.elem + 9, 12);
                     row->hand_ok = 1;
                 }
                 const int n = row->exit >= 0 ? anim_frame_count(set, row->exit) : 0;
                 if (n > 0 && set->node_count > 0 && set->node_count <= ANIM_MAX_NODES) {   /* as vehicle_exit_hint: the exit clip's root on its last frame */
                     anim_orient_t o[ANIM_MAX_NODES];
                     anim_orient_base(set, row->exit, (float)(n - 1), o);
-                    memcpy(row->hint, o[0].pos, 12);
+                    dce_memcpy(row->hint, o[0].pos, 12);
                     row->hint_ok = 1;
                 }
             }
@@ -19820,7 +19826,7 @@ static int vehicle_seat_world(int vi, int seat, anim_mat_t *world) {
             for (unsigned s = 0; s < ty->seat_count && s < VEHICLE_MAX_SEATS; s++) {
                 if (!vehicle_seat_marker[v->type][s].ok || vehicle_seat_node[v->type][s] >= vm->nodes) continue;
                 anim_mat_t rest;
-                memcpy(rest.elem, vehicle_seat_marker[v->type][s].r, 36); memcpy(rest.elem + 9, vehicle_seat_marker[v->type][s].pos, 12);
+                dce_memcpy(rest.elem, vehicle_seat_marker[v->type][s].r, 36); dce_memcpy(rest.elem + 9, vehicle_seat_marker[v->type][s].pos, 12);
                 anim_mat_mul(&skin[vehicle_seat_node[v->type][s]], &rest, &local);
                 anim_mat_mul(&place, &local, &seat_pose[k].seat[s]);
             }
@@ -19835,7 +19841,7 @@ static int vehicle_seat_world(int vi, int seat, anim_mat_t *world) {
     vehicle_model_matrix(&vehicle_defs, v, m12);
     for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) place.elem[c * 3 + r] = m12[r * 4 + c];
     for (int r = 0; r < 3; r++) place.elem[9 + r] = m12[r * 4 + 3];
-    memcpy(marker.elem, mk->r, 36); memcpy(marker.elem + 9, mk->pos, 12);
+    dce_memcpy(marker.elem, mk->r, 36); dce_memcpy(marker.elem + 9, mk->pos, 12);
     anim_mat_mul(&place, &marker, world);
     return 1;
 }
@@ -19876,13 +19882,13 @@ static int rider_exit_clip(int slot, const gameplay_actor_t *a, int vi, int seat
 static void rider_phase_clear(int slot, gameplay_actor_t *a) {
     rider_anim_t *s = &actor_seat_anim[slot];
     if (s->id == a->id && s->shown) a->anim.base.anim = -1;
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
 }
 static int vehicle_actor_exit_hint(const gameplay_actor_t *a, int vi, int seat, float hint[3]) {
     (void)vi; (void)seat;
     const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
     if (!r || !r->hint_ok) return 0;
-    memcpy(hint, r->hint, 12);
+    dce_memcpy(hint, r->hint, 12);
     return 1;
 }
 static void rider_enter_mark(unsigned spawn) { if (spawn < CAMPAIGN_MAX_SPAWNS) rider_enter_pending[spawn >> 3] |= (uint8_t)(1u << (spawn & 7)); }
@@ -19904,11 +19910,11 @@ static void rider_enter_start(int slot, const gameplay_actor_t *a, int vi, int s
 static int seat_fire_frame(int vi, int seat, const vehicle_rider_row_t *r, gameplay_seat_fire_t *out) {
     anim_mat_t w;
     if (!vehicle_seat_world(vi, seat, &w)) return 0;
-    memcpy(out->forward, w.elem, 12); memcpy(out->left, w.elem + 3, 12); memcpy(out->up, w.elem + 6, 12);
+    dce_memcpy(out->forward, w.elem, 12); dce_memcpy(out->left, w.elem + 3, 12); dce_memcpy(out->up, w.elem + 6, 12);
     if (r->hand_ok) seat_world_point(&w, r->hand, out->muzzle);
     else { const float up[3] = { 0.0f, 0.0f, 0.5f }; seat_world_point(&w, up, out->muzzle); }
     out->aim = r->aim;
-    memcpy(out->bounds, r->bounds, sizeof(out->bounds));
+    dce_memcpy(out->bounds, r->bounds, sizeof(out->bounds));
     return 1;
 }
 /* gameplay_gunner_ops_t.passenger (gameplay.c attack): a seated unit that guns nothing fires its own weapon from its seat when the seat can use it, not while a seat transition
@@ -20008,10 +20014,10 @@ static void shield_rows_load(const char *path) {
     if (!f) return;   /* missing: no shield scenery (a map without it, or an older bake) */
     uint8_t head[12], row[SHIELD_ROW_BYTES];
     uint32_t count = 0, version = 0;
-    if (fread(head, 1, 12, f) == 12 && !memcmp(head, "DCOS", 4)) { memcpy(&version, head + 4, 4); memcpy(&count, head + 8, 4); }
+    if (fread(head, 1, 12, f) == 12 && !memcmp(head, "DCOS", 4)) { dce_memcpy(&version, head + 4, 4); dce_memcpy(&count, head + 8, 4); }
     for (uint32_t i = 0; version == 1 && i < count && shield_row_count < SHIELD_ROW_MAX && fread(row, 1, SHIELD_ROW_BYTES, f) == SHIELD_ROW_BYTES; i++) {
         shield_row_t *r = &shield_rows[shield_row_count];
-        memcpy(&r->model, row, 4); memcpy(&r->max_shield, row + 4, 16); memcpy(r->sound, row + 20, 8); memcpy(&r->material, row + 28, 4); memcpy(r->region, row + 32, 15);
+        dce_memcpy(&r->model, row, 4); dce_memcpy(&r->max_shield, row + 4, 16); dce_memcpy(r->sound, row + 20, 8); dce_memcpy(&r->material, row + 28, 4); dce_memcpy(r->region, row + 32, 15);
         r->region[15] = 0;
         if (r->max_shield > 0.0f) shield_row_count++;
     }
@@ -20021,7 +20027,7 @@ static void shield_rows_load(const char *path) {
 /* After objcoll_build (add_object_collision): every instance of a shield model is a generator, whole. */
 static void shield_gens_bind(void) {
     shield_gen_count = 0;
-    memset(shield_gen_recent, 0, sizeof(shield_gen_recent));
+    dce_memset(shield_gen_recent, 0, sizeof(shield_gen_recent));
     shield_gen_tick_seen = gameplay.tick;
     for (unsigned r = 0; r < shield_row_count; r++) {
         shield_rows[r].on = (int16_t)objcoll_find_model(shield_rows[r].model);
@@ -20094,7 +20100,7 @@ static int shield_gen_info(int g, gameplay_vehicle_info_t *out) {
     int depleted = 0;
     const shield_row_t *r = g >= 0 && (unsigned)g < shield_gen_count ? shield_gen_row(&shield_gens[g], &depleted) : NULL;
     if (!r || depleted) return 0;
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     out->max_body = r->max_shield; out->body_mult = 1.0f; out->material = r->material; out->faction = GP_NEUTRAL; out->driver = -1; out->shield_only = 1;
     return 1;
 }
@@ -20234,14 +20240,14 @@ static void shield_swap_prepare(const model_t *m, const placement_t *pl) {
             const uint8_t *row = m->data + m->off[1] + r * 40;
             if (rl && (strlen((const char *)row) != (size_t)rl || strncasecmp((const char *)row, entry, (size_t)rl))) continue;
             uint16_t first, count;
-            memcpy(&first, row + 32, 2); memcpy(&count, row + 34, 2);
+            dce_memcpy(&first, row + 32, 2); dce_memcpy(&count, row + 34, 2);
             for (unsigned j = 0; j < count && first + j < m->perms; j++)
                 if (!strcasecmp((const char *)(m->data + m->off[2] + (first + j) * 48), want)) { region[n] = (uint8_t)r; perm[n++] = (uint8_t)j; break; }
         }
     }
     if (!n) return;
     for (unsigned i = 0; i < shield_swap.count && n < BODY_MESH_MAX_REGIONS && shield_swap.m == m; i++) { region[n] = shield_swap.region[i]; perm[n++] = shield_swap.perm[i]; }
-    memcpy(shield_swap.region, region, n); memcpy(shield_swap.perm, perm, n);
+    dce_memcpy(shield_swap.region, region, n); dce_memcpy(shield_swap.perm, perm, n);
     shield_swap.count = (uint8_t)n;
     shield_swap.m = m;
 }
@@ -20249,7 +20255,7 @@ static void shield_swap_prepare(const model_t *m, const placement_t *pl) {
 static void body_mesh_unload(void) {
     free(body_meshes_data);
     body_meshes_data = NULL;
-    memset(&body_meshes, 0, sizeof(body_meshes));
+    dce_memset(&body_meshes, 0, sizeof(body_meshes));
 }
 
 #define BODY_MESH_FILE_MAX (256u * 1024u)
@@ -20286,7 +20292,7 @@ static int body_node_matrix(void *user, unsigned node, float out[12]) {
     b[11] = -(b[2] * r[9] + b[5] * r[10] + b[8] * r[11]);
     anim_mat_mul(&p->skin[node], &bind, &posed);
     anim_mat_mul(&p->place, &posed, &world);
-    memcpy(out, world.elem, sizeof(world.elem));
+    dce_memcpy(out, world.elem, sizeof(world.elem));
     return 1;
 }
 
@@ -20311,8 +20317,8 @@ static int body_test_slot(void *user, int slot, unsigned body, const float origi
         shown[r] = BODY_MESH_NONE;
         if (rr == BODY_MESH_NONE || rr >= m->regions) continue;
         uint16_t first, count;
-        memcpy(&first, m->data + m->off[1] + rr * 40 + 32, 2);
-        memcpy(&count, m->data + m->off[1] + rr * 40 + 34, 2);
+        dce_memcpy(&first, m->data + m->off[1] + rr * 40 + 32, 2);
+        dce_memcpy(&count, m->data + m->off[1] + rr * 40 + 34, 2);
         if (!count || first >= m->perms) continue;
         unsigned k = region_permutation(m, first, count, pl_variant_key(pl)) - first;
         if (k < BODY_MESH_NONE) shown[r] = (uint8_t)k;
@@ -20372,9 +20378,9 @@ static void confetti_track_head(const model_t *m, const placement_t *pl, const a
         placement_matrix(pl, &place);
         anim_mat_mul(&skin[h->node], &h->bm, &tmp);
         anim_mat_mul(&place, &tmp, &world);
-        memcpy(f->head, world.elem + 9, 12);
+        dce_memcpy(f->head, world.elem + 9, 12);
         const corpse_t *b = corpse_get(&corpse_pool, f->corpse);
-        if (b) memcpy(w->feet[i], b->pos, 12);   /* the root motion is added from here on in confetti_frame */
+        if (b) dce_memcpy(w->feet[i], b->pos, 12);   /* the root motion is added from here on in confetti_frame */
     }
 }
 /* once a frame: follow the bodies, emit what is due */
@@ -21048,8 +21054,8 @@ static void portal_doors_build(void) {
         if (!dev->valid || !dev->bound || (dev->dflags & DEVICE_F_REVERSED)) continue;
         portal_door_cand_t *c = &cand[n++];
         c->model = m->data;
-        memcpy(c->pos, pl->pos, sizeof(c->pos));
-        memcpy(c->r, pl->r, sizeof(c->r));
+        dce_memcpy(c->pos, pl->pos, sizeof(c->pos));
+        dce_memcpy(c->r, pl->r, sizeof(c->r));
         c->scale = pl->scale;
         c->id = (int32_t)k;
         c->glass_ok = m->blast_gate;   /* a shut blast door gates through its window (2026-10-28) */
@@ -21203,7 +21209,7 @@ static void held_diag_frame(void) {
     if (show_stats >= 2 && gameplay.tick - held_diag_tick >= 30u && (held_armed || held_bots) && memcmp(row, held_diag_last, sizeof(row))) {
         printf("HELD armed bodies drawn %lu, weapon at the hand %lu (bots %lu), no hand marker %lu, no weapon model %lu\n", (unsigned long)held_armed, (unsigned long)held_captured,
                (unsigned long)held_bots, (unsigned long)held_no_hand, (unsigned long)held_no_model);
-        memcpy(held_diag_last, row, sizeof(row));
+        dce_memcpy(held_diag_last, row, sizeof(row));
         held_diag_tick = gameplay.tick;
     }
     held_armed = held_captured = held_no_hand = held_no_model = held_bots = 0;
@@ -21328,7 +21334,7 @@ static void capture_held_grenade(const model_t *m, const placement_t *pl, const 
     h->model = (uint16_t)w;
     h->actor = pl->actor;
     h->lod = (uint8_t)placement_lod(pl);
-    memcpy(h->pos, world.elem + 9, 12);
+    dce_memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
 }
 
@@ -21368,7 +21374,7 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     h->model = (uint16_t)w;
     h->actor = pl->actor;
     h->lod = (uint8_t)placement_lod(pl);   /* the map editor's LOD of the carrier (campaign spawn flags / .pl byte 29) */
-    memcpy(h->pos, world.elem + 9, 12);
+    dce_memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
 #if DCE_MULTIPLAYER
     if (ball >= 0) return;   /* the ball fires nothing: no muzzle */
@@ -21396,7 +21402,7 @@ static void capture_player_held(model_t *m, const placement_t *pl, const anim_ma
     h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
     h->model = (uint16_t)w;
     h->actor = -1;
-    memcpy(h->pos, world.elem + 9, 12);
+    dce_memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
     if (skin && !seated) {   /* the posed hand's muzzle (held_muzzle_capture's rule): the third person shot's flash and tracer start there (player_tp_muzzle_at) */
         const anim_mat_t *trigger = weapon_muzzle_local(&models[w]);
@@ -21432,7 +21438,7 @@ static void capture_bot_held(model_t *m, const placement_t *pl, const anim_mat_t
     h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
     h->model = (uint16_t)w;
     h->actor = b->actor;
-    memcpy(h->pos, world.elem + 9, 12);
+    dce_memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
     held_muzzle_capture(&models[w], &world, skin != NULL, b->actor, a->weapon);
 }
@@ -21453,8 +21459,8 @@ static void capture_cine_held(const placement_t *pl) {
     h->actor = -1;
     h->lod = (uint8_t)placement_lod(pl);   /* the cutscene weapon object's own OP_LOD (the dce-map-editor per-actor LOD) */
     h->scale = pl->scale;   /* #96: its own object_set_scale (c10 cutscene_extraction: rifle 0.1 as the Chief teleports out; objects.c:1910, scenery snaps) */
-    memcpy(h->pos, pl->pos, sizeof(h->pos));
-    memcpy(h->r, pl->r, sizeof(h->r));
+    dce_memcpy(h->pos, pl->pos, sizeof(h->pos));
+    dce_memcpy(h->r, pl->r, sizeof(h->r));
 }
 
 /* The object's bounding sphere, as the screen rectangle of its box, against the portal rectangle of each visible cluster it
@@ -21546,9 +21552,9 @@ static xband_t xband;   /* #265: the per-second maxima of the hostiles drawn at 
 #endif
 static int aim_pin_last = -1; static unsigned aim_pin_rows;   /* #458: the last aimed actor a row named, and the rows of this level (cap AIM_PIN_ROWS) */
 #define AIM_PIN_ROWS 40u
-static void aifire_map_reset(void) { aim_pin_last = -1; aim_pin_rows = 0; memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; doorset_rows = 0; aifire_alert_tick = 0; camp_unhandled_seen = 0; camp_unhandled_rows = 0;
+static void aifire_map_reset(void) { aim_pin_last = -1; aim_pin_rows = 0; dce_memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; doorset_rows = 0; aifire_alert_tick = 0; camp_unhandled_seen = 0; camp_unhandled_rows = 0;
 #if SERIAL_VERBOSE
-    memset(&xband, 0, sizeof(xband));
+    dce_memset(&xband, 0, sizeof(xband));
 #endif
 }
 #if SERIAL_VERBOSE
@@ -21591,9 +21597,9 @@ static void balanced_near_frame(void) {
         if (aall) printf("BALANCED ALLY NEAR %u of %u allies\n", an, aall);
         bal_row_tick = (uint32_t)gameplay.tick;
     }
-    memset(bal_hostile, 0, sizeof(bal_hostile));   /* the next opaque pass notes again */
-    memset(bal_friend, 0, sizeof(bal_friend));
-    memset(bal_eligible, 0, sizeof(bal_eligible));
+    dce_memset(bal_hostile, 0, sizeof(bal_hostile));   /* the next opaque pass notes again */
+    dce_memset(bal_friend, 0, sizeof(bal_friend));
+    dce_memset(bal_eligible, 0, sizeof(bal_eligible));
 }
 /* FRAME FAR (2026-10-28, "that's OpenCE, this is a Dreamcast"): Halo: DCE DEPARTURE. OpenCE picks a character's geometry by its size on
  * screen (models.c:1059-1064, lod_far) and that pick stays the base: FRAME FAR only turns a character it draws NEAR into its far geometry while the
@@ -21790,7 +21796,7 @@ static void xfar_draw_in(const model_t *m, const placement_t *pl, float dist2, i
                                               shz_vec3_scale(shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(q[k][i][0], q[k][i][1], q[k][i][2])), pl->scale));
             const shz_vec3_t e = shz_vec3_dot3(shz_vec3_init(w.x - view_eye[0], w.y - view_eye[1], w.z - view_eye[2]), shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]),
                                                shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
-            memset(vx[i], 0, sizeof(vx[i]));
+            dce_memset(vx[i], 0, sizeof(vx[i]));
             vx[i][0] = e.x; vx[i][1] = e.y; vx[i][2] = e.z;
             vx[i][3] = uv[k][i][0]; vx[i][4] = uv[k][i][1];
             vx[i][5] = vx[i][6] = vx[i][7] = b;
@@ -22077,7 +22083,7 @@ LEVEL_HOT
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
-        memset(hot_model, 0, sizeof(hot_model));
+        dce_memset(hot_model, 0, sizeof(hot_model));
         ffp_solid = ffp_cull_reach = ffp_cull_rects = ffp_cull_cluster = ffp_none = 0;
         xfar_quads_drawn = xfar_meshes_drawn = xfar_budget_skipped = sxfar_meshes_drawn = 0;
         occl_frame++;
@@ -22099,9 +22105,9 @@ static void draw_models(int translucent) {
             xband_sent(&xband);
         }
 #endif
-        if (placement_card) memset(placement_card, 0, placement_count);
-        if (placement_drew) memset(placement_drew, 0, placement_count);
-        if (placement_matcap) memset(placement_matcap, 0, placement_count);
+        if (placement_card) dce_memset(placement_card, 0, placement_count);
+        if (placement_drew) dce_memset(placement_drew, 0, placement_count);
+        if (placement_matcap) dce_memset(placement_matcap, 0, placement_count);
         matcap_skin_used = 0;
         mc_cache_reset();   /* #378 */
         aimf_frame();   /* AIMED DETAIL: who holds the Fidelity near mesh, the blob's next chunk */
@@ -22260,7 +22266,7 @@ static void draw_models(int translucent) {
             placements[placement_order[k].i].movie_star || placements[placement_order[k].i].kind == 1 ||
             placements[placement_order[k].i].vehicle) {   /* P-C6: a gameplay ship is few triangles and must not starve behind scenery */
             chunk_key_t key = placement_order[k];
-            memmove(&placement_order[priority + 1], &placement_order[priority],
+            dce_memmove(&placement_order[priority + 1], &placement_order[priority],
                     (k - priority) * sizeof(*placement_order));
             placement_order[priority++] = key;
         }
@@ -22531,7 +22537,7 @@ static void draw_models(int translucent) {
         if (translucent && mc_mark && mode == IMPOSTOR_DRAW_FAR)
             mode = IMPOSTOR_DRAW_NEAR;   /* the opaque pass drew the near mesh: the matcap goes over that one */
         if (translucent && mc_mark && mc_mark <= MATCAP_SKIN_SLOTS && posed)
-            memcpy(skin, matcap_skin[mc_mark - 1], (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));   /* the opaque pass's pose, not a second one */
+            dce_memcpy(skin, matcap_skin[mc_mark - 1], (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));   /* the opaque pass's pose, not a second one */
         else if (posed_vehicle) {
             vehicle_pose_t vp;
             vehicle_pose_with_aim(pl->vehicle - 1, &vp);
@@ -22561,7 +22567,7 @@ static void draw_models(int translucent) {
                 matcap_sheen_n++;
                 uint8_t mark = MATCAP_POSE_AGAIN;
                 if (posed && matcap_skin_used < MATCAP_SKIN_SLOTS) {
-                    memcpy(matcap_skin[matcap_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
+                    dce_memcpy(matcap_skin[matcap_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
                     mark = (uint8_t)++matcap_skin_used;
                 }
                 placement_matcap[placement_order[k].i] = mark;
@@ -22766,7 +22772,7 @@ static void draw_models(int translucent) {
                 q->tier = (uint8_t)drawn_geom;
                 q->skin = 0;
                 if (posed) {
-                    memcpy(pfog_skin[pfog_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
+                    dce_memcpy(pfog_skin[pfog_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
                     q->skin = (uint8_t)++pfog_skin_used;
                 }
             }
@@ -22868,13 +22874,13 @@ static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lo
     if (!m->data) return;
     float dx = pos[0] - cam[0], dy = pos[1] - cam[1], dz = pos[2] - cam[2];
     placement_t tmp;
-    memset(&tmp, 0, sizeof(tmp));
+    dce_memset(&tmp, 0, sizeof(tmp));
     tmp.model = (uint16_t)w;
     tmp.actor = -1;
     tmp.scale = scale;
     tmp.anim.anim = -1;
-    memcpy(tmp.pos, pos, sizeof(tmp.pos));
-    memcpy(tmp.r, r, sizeof(tmp.r));
+    dce_memcpy(tmp.pos, pos, sizeof(tmp.pos));
+    dce_memcpy(tmp.r, r, sizeof(tmp.r));
     build_ctx(m, &tmp, NULL, NULL);
     pose_cull.on = 0;
     draw_part_missing = 0;
@@ -22912,7 +22918,7 @@ static void draw_held_cards(uint32_t argb) {
             held_card_t *gh = &held_cards[held_count++];
             static const float gflat[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
             gh->lod = PLACEMENT_LOD_AUTO; gh->scale = 1.0f; gh->model = (uint16_t)gm; gh->actor = -1;
-            memcpy(gh->r, gflat, sizeof(gflat));
+            dce_memcpy(gh->r, gflat, sizeof(gflat));
             gh->pos[0] = p->pos[0]; gh->pos[1] = p->pos[1]; gh->pos[2] = p->pos[2] + 0.05f;
             continue;
         }
@@ -22935,7 +22941,7 @@ static void draw_held_cards(uint32_t argb) {
         static const float flat[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
         h->model = (uint16_t)w;
         h->actor = -1;
-        memcpy(h->r, flat, sizeof(flat));
+        dce_memcpy(h->r, flat, sizeof(flat));
         h->pos[0] = p->pos[0]; h->pos[1] = p->pos[1]; h->pos[2] = p->pos[2] + 0.08f;
     }
     for (uint32_t k = 0; k < held_count && verts_left > 12; k++) {
@@ -23073,11 +23079,11 @@ static void motion_cards_prepare(void) {
         pvr_wait_render_done();
         pvr_txr_load(card->tex_ram, m->motion_slot, m->motion_slot_bytes);
         pak_texture entry;
-        memset(&entry, 0, sizeof(entry));
+        dce_memset(&entry, 0, sizeof(entry));
         entry.side = card->motion.atlas.side; entry.fmt = card->motion.atlas.fmt;
         entry.flags = card->motion.atlas.flags; entry.mips = card->motion.atlas.mips;
         texhdr_work_t texture;   /* F-BITMAP-HDR-LAZY: a card's headers, built on the stack (no slab slot) */
-        memset(&texture, 0, sizeof(texture)); texture.mem = m->motion_slot;
+        dce_memset(&texture, 0, sizeof(texture)); texture.mem = m->motion_slot;
         make_headers_work(&texture, &entry);
         card->hdr = m->cortana ? texture.add_full : texture.tr;
         if (m->motion_slot_owner) m->motion_slot_owner->mem = NULL;
@@ -23202,10 +23208,10 @@ static void load_cards(void) {
             continue;
         }
         pak_texture e;
-        memset(&e, 0, sizeof(e));
+        dce_memset(&e, 0, sizeof(e));
         e.side = im->side; e.fmt = im->fmt; e.flags = im->flags; e.mips = im->mips;
         texhdr_work_t t;   /* F-BITMAP-HDR-LAZY: a card's headers, built on the stack (no slab slot) */
-        memset(&t, 0, sizeof(t));
+        dce_memset(&t, 0, sizeof(t));
         t.mem = mem;
         make_headers_work(&t, &e);
         m->card = im;
@@ -23284,15 +23290,15 @@ static void load_motion_cards(void) {
                 }
                 card->tex_ram = memalign(32, bytes);
                 if (!card->tex_ram) { free(card->data); free(card); free(blob); continue; }
-                memset(card->tex_ram, 0, bytes);
-                memcpy(card->tex_ram, blob + metadata, card->motion.atlas.tex_size);
+                dce_memset(card->tex_ram, 0, bytes);
+                dce_memcpy(card->tex_ram, blob + metadata, card->motion.atlas.tex_size);
                 card->lazy = 1;
             } else {
                 /* Texture DMA includes alignment padding at the end of our allocation. */
-                memset(blob + size, 0, ((size + 31) & ~31u) - size);
+                dce_memset(blob + size, 0, ((size + 31) & ~31u) - size);
                 pvr_txr_load(blob + metadata, card->mem, bytes);
             }
-            memcpy(card->data, blob, metadata);
+            dce_memcpy(card->data, blob, metadata);
             free(blob);
             /* Rebind borrowed root/pose pointers to retained metadata. */
             if (impostor_motion_parse(&card->motion, card->data, metadata) < 0) {
@@ -23301,11 +23307,11 @@ static void load_motion_cards(void) {
             card->bytes = bytes;
             if (!lazy) {
                 pak_texture entry;
-                memset(&entry, 0, sizeof(entry));
+                dce_memset(&entry, 0, sizeof(entry));
                 entry.side = card->motion.atlas.side; entry.fmt = card->motion.atlas.fmt;
                 entry.flags = card->motion.atlas.flags; entry.mips = card->motion.atlas.mips;
                 texhdr_work_t texture;   /* F-BITMAP-HDR-LAZY: a card's headers, built on the stack (no slab slot) */
-                memset(&texture, 0, sizeof(texture)); texture.mem = card->mem;
+                dce_memset(&texture, 0, sizeof(texture)); texture.mem = card->mem;
                 make_headers_work(&texture, &entry);
                 card->hdr = m->cortana ? texture.add_full : texture.tr;
                 card_vram += bytes;
@@ -23391,7 +23397,7 @@ static void dual_slots_load(unsigned kind, uint32_t antr_tag) {
     uint8_t row[8 + ANIM_SLOTS * 2];
     const unsigned k = kind - WPN_CE_TYPES;
     if (kind < WPN_CE_TYPES || k >= WPN_H2_KINDS || !anim_entry(DUAL_KEY | antr_tag, &size, &offset) || size != sizeof(row) || !read_at(anim_pak, offset, row, size) || memcmp(row, "DCDS", 4)) return;
-    memcpy(dual_slots[k], row + 8, ANIM_SLOTS * 2);
+    dce_memcpy(dual_slots[k], row + 8, ANIM_SLOTS * 2);
     dual_have |= (uint16_t)(1u << k);
 }
 /* #550: the pair is drawn only while the left gun is still in the hand: a swap or a drop clears weapon.off between this frame's viewmodel_update and its draw, and kind 0 (the Halo CE pistol)
@@ -23572,7 +23578,7 @@ static int skull_hand_grip(float local[3]) {
         at = &posed;
     } else if (viewmodel->rig->map[0] < ANIM_MAX_NODES) at = &fp_world[viewmodel->rig->map[0]];
     if (!at || at->elem[9] < 0.05f) return 0;   /* behind or at the eye: not a usable grip */
-    memcpy(local, at->elem + 9, 12);
+    dce_memcpy(local, at->elem + 9, 12);
     return 1;
 }
 /* The skull's centre at the grip, facing the player, SKULL_HAND_SPAN screen pixels tall at the grip's distance (Gouache's size, any field of view). */
@@ -23638,7 +23644,7 @@ static float camo_viewmodel_alpha(void) {
 static void skull_hand_draw(int arms, int translucent, const objlight_lighting_t *light) {
     model_t *sk = &models[SKULL_HAND_MODEL()];
     placement_t spl;
-    memset(&spl, 0, sizeof(spl));
+    dce_memset(&spl, 0, sizeof(spl));
     spl.model = (uint16_t)SKULL_HAND_MODEL(); spl.actor = -1; spl.device = -1; spl.script_name = -1; spl.anim.anim = -1;
     float hand[3];
     const int grip = arms && skull_hand_grip(hand);
@@ -23766,7 +23772,7 @@ static uint8_t fx_hdr_tries[FX_SHEETS];   /* failed texture uploads of a sheet t
 #define FX_TAG_HEADERS 48
 static struct { uint32_t tag; uint8_t bitmap, state; int16_t entry; pvr_poly_hdr_t hdr[2]; } fx_tag_hdr[FX_TAG_HEADERS];   /* entry: #596 B1, in the padding before hdr */
 static unsigned fx_tag_hdr_count;
-static void reset_fx_headers(void) { memset(fx_hdr_state,0,sizeof(fx_hdr_state)); memset(fx_hdr_tries,0,sizeof(fx_hdr_tries)); fx_tag_hdr_count = 0; }
+static void reset_fx_headers(void) { dce_memset(fx_hdr_state,0,sizeof(fx_hdr_state)); dce_memset(fx_hdr_tries,0,sizeof(fx_hdr_tries)); fx_tag_hdr_count = 0; }
 
 /* Compiles the alpha and add headers of fx_tag_hdr[i] from its bitmaps.pak texture: 1 when the texture is resident. A miss leaves the entry to retry
  * (state 0). Before, the entry was marked failed at its first particle and never retried for the BSP, so a sheet whose lazy upload missed VRAM once
@@ -23853,7 +23859,7 @@ static unsigned next_tracer;
 
 static void add_tracer(const float a[3], const float b[3], float life, float size, uint32_t rgb) {
     tracer_t *t = &tracers[next_tracer++ % MAX_TRACERS];
-    memcpy(t->a, a, 12); memcpy(t->b, b, 12);
+    dce_memcpy(t->a, a, 12); dce_memcpy(t->b, b, 12);
     t->age = 0.0f; t->life = life; t->size = size; t->rgb = rgb; t->sheet = FX_SHEET_FLASH; t->sniper = 0; t->faint = 0;
 }
 
@@ -24179,7 +24185,7 @@ static void wing_marker_find(int type, const model_t *m) {
         if (!vehicle_marker(m, (int)i, &node, &marker)) continue;
         model_node_bind(m, node, &bind);
         anim_mat_mul(&bind, &marker, &local);
-        memcpy(wing_marker[type].loc[wing_marker[type].n++], local.elem + 9, 3 * sizeof(float));
+        dce_memcpy(wing_marker[type].loc[wing_marker[type].n++], local.elem + 9, 3 * sizeof(float));
     }
 }
 static void wing_release(int vi) {   /* the ribbon slot goes back: the Banshee is off, far, gone or destroyed; the next ribbon starts at the wing */
@@ -24233,7 +24239,7 @@ static void draw_hunter_charge_glow(void) {
         if (!(gameplay.actor_muzzle_tick[i] && gameplay.tick >= gameplay.actor_muzzle_tick[i] && gameplay.tick - gameplay.actor_muzzle_tick[i] <= HELD_MUZZLE_MAX_AGE))
             actor_muzzle_refresh(i);   /* #518: the gameplay pose's trigger marker, not the ready point (a no-op in the MP ELF) */
         const uint32_t stamp = gameplay.actor_muzzle_tick[i];
-        if (stamp && gameplay.tick >= stamp && gameplay.tick - stamp <= HELD_MUZZLE_MAX_AGE && gameplay.actor_muzzle_weapon[i] == a->weapon) memcpy(m, gameplay.actor_muzzle[i], sizeof(m));
+        if (stamp && gameplay.tick >= stamp && gameplay.tick - stamp <= HELD_MUZZLE_MAX_AGE && gameplay.actor_muzzle_weapon[i] == a->weapon) dce_memcpy(m, gameplay.actor_muzzle[i], sizeof(m));
         else {
             const shz_sincos_t sc = shz_sincosf(a->yaw);
             const float aim[3] = { a->pos[0] + sc.cos * 10.0f, a->pos[1] + sc.sin * 10.0f, a->pos[2] };
@@ -24308,7 +24314,7 @@ static int weapon_world_model(unsigned wk) {
 static void ff_loot_add(const float pos[3], float yaw, unsigned kind, int model) {
     if (ff_loot_count >= FFS_LIST) return;
     ff_loot_t *e = &ff_loot[ff_loot_count++];
-    memcpy(e->pos, pos, sizeof(e->pos));
+    dce_memcpy(e->pos, pos, sizeof(e->pos));
     e->yaw = yaw; e->kind = (uint16_t)kind; e->model = (int16_t)model;
 }
 
@@ -24889,7 +24895,7 @@ static vtrail_t *vtrail_of(int slot, int take) {
     return take ? free_one : NULL;
 }
 static void vtrails_forget(void) {
-    memset(vtrails, 0, sizeof(vtrails));
+    dce_memset(vtrails, 0, sizeof(vtrails));
 }
 /* A slot whose vehicle is gone (destroyed, despawned) or off the brake is free again (Parity v1: the release sat after the `created` continue). */
 static void vtrails_sweep(void) {
@@ -24910,9 +24916,9 @@ static void vtail_streaks(const vehicle_t *v, const vehicle_pose_t *vp, int mark
     if (!lamps) return;
     if (tr->tick != gameplay.tick) {   /* a new tick: push this tick's points, the oldest falls off */
         tr->tick = gameplay.tick;
-        memmove(&tr->p[0][1], &tr->p[0][0], sizeof(tr->p[0]) - sizeof(tr->p[0][0]));
-        memmove(&tr->p[1][1], &tr->p[1][0], sizeof(tr->p[1]) - sizeof(tr->p[1][0]));
-        for (unsigned l = 0; l < lamps; l++) memcpy(tr->p[l][0], now[l], sizeof(now[l]));
+        dce_memmove(&tr->p[0][1], &tr->p[0][0], sizeof(tr->p[0]) - sizeof(tr->p[0][0]));
+        dce_memmove(&tr->p[1][1], &tr->p[1][0], sizeof(tr->p[1]) - sizeof(tr->p[1][0]));
+        for (unsigned l = 0; l < lamps; l++) dce_memcpy(tr->p[l][0], now[l], sizeof(now[l]));
         if (tr->n < VTRAIL_POINTS) tr->n++;
     }
     for (unsigned l = 0; l < lamps; l++) {
@@ -24993,8 +24999,8 @@ static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {
             } else n++;
             dist[at] = dd;
             dynlight_frame_light_t *l = &out[at];
-            memset(l, 0, sizeof(*l));
-            memcpy(l->pos, w, sizeof(w));
+            dce_memset(l, 0, sizeof(*l));
+            dce_memcpy(l->pos, w, sizeof(w));
             l->fwd[0] = vp.r[0]; l->fwd[1] = vp.r[3]; l->fwd[2] = vp.r[6];
             for (int k = 0; k < 3; k++) l->colour[k] = base[k] * power;
             l->radius = 12.0f;
@@ -25416,11 +25422,11 @@ static struct { uint32_t serial; float dir[3]; int have; } needle_last_dir[GP_MA
 /* gameplay_init (a new map) and gameplay_copy from a checkpoint restart or roll back the projectile serials, so a slot's history could match a different
  * needle: both per-slot histories are cleared there (the serial alone guards a reused slot). */
 static void energy_history_reset(void) {
-    memset(energy_trail, 0, sizeof(energy_trail));
-    memset(wing_trail, 0, sizeof(wing_trail));
-    memset(wing_owner, 0, sizeof(wing_owner));
-    memset(wing_marker, 0, sizeof(wing_marker));   /* a new map loads other models: the marker cache is found again */
-    memset(needle_last_dir, 0, sizeof(needle_last_dir));
+    dce_memset(energy_trail, 0, sizeof(energy_trail));
+    dce_memset(wing_trail, 0, sizeof(wing_trail));
+    dce_memset(wing_owner, 0, sizeof(wing_owner));
+    dce_memset(wing_marker, 0, sizeof(wing_marker));   /* a new map loads other models: the marker cache is found again */
+    dce_memset(needle_last_dir, 0, sizeof(needle_last_dir));
 }
 
 static int proj_tagged(uint32_t tag);
@@ -25614,10 +25620,10 @@ static void att_free(void) {
     if (fx_pool.emitters == &att_set) fx_emitters_bind(&fx_pool, NULL);   /* their particles die with the tables */
     free(att_blob); free(att_em); free(att_owner); free(att_cluster); free(att_template); free(att_running); free(att_fn);
     att_blob = NULL; att_em = NULL; att_owner = NULL; att_cluster = NULL; att_template = NULL; att_running = NULL; att_fn = NULL;
-    memset(&att_set, 0, sizeof(att_set));
+    dce_memset(&att_set, 0, sizeof(att_set));
     att_insts = att_templates = att_count = 0;
     att_proj_n = 0;
-    memset(proj_slot, 0, sizeof(proj_slot));
+    dce_memset(proj_slot, 0, sizeof(proj_slot));
 }
 
 static void att_load(const char *name) {
@@ -25631,7 +25637,7 @@ static void att_load(const char *name) {
     fseek(f, 0, SEEK_SET);
     if (size > 0 && size < (1 << 20) && (att_blob = malloc((size_t)size)) && fread(att_blob, 1, (size_t)size, f) == (size_t)size) {
         int err = fx_emitters_parse(&att_set, att_blob, (uint32_t)size);
-        if (err < 0) { printf("ATT %s: bad file (%d), no emitters\n", path, err); free(att_blob); att_blob = NULL; memset(&att_set, 0, sizeof(att_set)); }
+        if (err < 0) { printf("ATT %s: bad file (%d), no emitters\n", path, err); free(att_blob); att_blob = NULL; dce_memset(&att_set, 0, sizeof(att_set)); }
     } else { free(att_blob); att_blob = NULL; }
     fclose(f);
 }
@@ -25707,8 +25713,8 @@ static void att_bind(void) {
             if (models[pl->model].tag != d->owner_model || dx * dx + dy * dy + dz * dz > 1e-4f) continue;
             fx_emitter_t *em = &att_em[i];
             att_owner[i] = (int16_t)j;
-            memcpy(em->pos, pl->pos, sizeof(em->pos));
-            memcpy(em->r, pl->r, sizeof(em->r));
+            dce_memcpy(em->pos, pl->pos, sizeof(em->pos));
+            dce_memcpy(em->r, pl->r, sizeof(em->r));
             float at[3];
             att_first_point(em, d, at);
             att_cluster[i] = (int16_t)cluster_at(at);
@@ -25732,8 +25738,8 @@ static void att_bind(void) {
 /* (Re)attach the tables to the pool (fx_init clears the link) and start every emitter afresh: effect_new_looping / particle_system_new_attached. */
 static void att_restart(void) {
     fx_emitters_bind(&fx_pool, &att_set);
-    memset(att_running, 0, att_count);
-    memset(proj_slot, 0, sizeof(proj_slot));
+    dce_memset(att_running, 0, att_count);
+    dce_memset(proj_slot, 0, sizeof(proj_slot));
 }
 
 /* One update of emitter i: started afresh when its owner (re)appeared, its function evaluated, then fx.c. */
@@ -25748,7 +25754,7 @@ static void att_run_dev(uint32_t i, float dt, float rate, uint32_t ticks, int ci
     em->rate_scale = rate;
     if (!att_running[i]) {
         fx_emitter_start(&fx_pool, em, em->def);
-        memset(&att_fn[i], 0, sizeof(att_fn[i]));
+        dce_memset(&att_fn[i], 0, sizeof(att_fn[i]));
         att_running[i] = 1;
     }
     int active = 1;
@@ -25775,10 +25781,10 @@ static void att_script_spawn(unsigned def, const float pos[3], const float r[9],
     for (uint32_t i = att_script0; i < att_cine0; i++) {
         if (att_running[i]) continue;
         fx_emitter_t *em = &att_em[i];
-        memcpy(em->pos, pos, sizeof(em->pos));
-        memcpy(em->r, r, sizeof(em->r));
+        dce_memcpy(em->pos, pos, sizeof(em->pos));
+        dce_memcpy(em->r, r, sizeof(em->r));
         objlight_lighting_t L;
-        if (light) memcpy(em->light, light, sizeof(em->light));
+        if (light) dce_memcpy(em->light, light, sizeof(em->light));
         else if (objlight_point(&light_grid, pos, 0, &L))
             for (int k = 0; k < 3; k++) em->light[k] = shz_clampf(L.ambient[k] + L.light0_color[k] + L.light1_color[k] + 0.1f, 0.0f, 1.0f);
         else
@@ -25875,8 +25881,8 @@ static void att_cinematic(float dt, float rate, uint32_t ticks) {
                 if (!att_running[att_cine0 + k] && !seen[k]) { slot = k; att_cine_obj[k] = object; att_em[att_cine0 + k].def = (uint16_t)d; }
             if (slot == ATT_CINE) continue;   /* every slot taken this frame */
             fx_emitter_t *em = &att_em[att_cine0 + slot];
-            memcpy(em->pos, pl->pos, sizeof(em->pos));
-            memcpy(em->r, pl->r, sizeof(em->r));
+            dce_memcpy(em->pos, pl->pos, sizeof(em->pos));
+            dce_memcpy(em->r, pl->r, sizeof(em->r));
             if (!att_running[att_cine0 + slot]) {   /* lit once, at its start (particles.c light_particle at the emitter) */
                 float at[3];
                 att_first_point(em, def, at);
@@ -25907,8 +25913,8 @@ static int proj_tagged(uint32_t tag) {
 /* The flight direction a projectile's effects and light use: the slot's last one while it flies, else its velocity, else the X axis. */
 static void proj_flight_dir(uint32_t i, const gameplay_projectile_t *pr, float out[3]) {
     for (uint32_t q = 0; q < PROJ_EMIT_SLOTS; q++)
-        if (proj_slot[q].live && proj_slot[q].owner == (int16_t)i && proj_slot[q].serial == pr->serial) { memcpy(out, proj_slot[q].dir, sizeof(float) * 3); return; }
-    if (shz_mag_sqr3f(pr->vel[0], pr->vel[1], pr->vel[2]) > 1e-8f) { memcpy(out, pr->vel, sizeof(float) * 3); return; }
+        if (proj_slot[q].live && proj_slot[q].owner == (int16_t)i && proj_slot[q].serial == pr->serial) { dce_memcpy(out, proj_slot[q].dir, sizeof(float) * 3); return; }
+    if (shz_mag_sqr3f(pr->vel[0], pr->vel[1], pr->vel[2]) > 1e-8f) { dce_memcpy(out, pr->vel, sizeof(float) * 3); return; }
     out[0] = 1.0f; out[1] = out[2] = 0.0f;
 }
 
@@ -25921,8 +25927,8 @@ static void proj_run(uint32_t i, const gameplay_projectile_t *pr, uint32_t k, un
         for (uint32_t q = 0; q < PROJ_EMIT_SLOTS && s < 0; q++) if (!proj_slot[q].live) s = (int)q;
         if (s < 0) return;   /* every slot in use: this attachment draws nothing until one frees (PROJ_EMIT_SLOTS) */
         fx_emitter_t *em = &att_em[att_proj0 + (uint32_t)s];
-        memcpy(em->pos, pr->pos, sizeof(em->pos));
-        if (shz_mag_sqr3f(pr->vel[0], pr->vel[1], pr->vel[2]) > 1e-8f) memcpy(proj_slot[s].dir, pr->vel, sizeof(float) * 3);
+        dce_memcpy(em->pos, pr->pos, sizeof(em->pos));
+        if (shz_mag_sqr3f(pr->vel[0], pr->vel[1], pr->vel[2]) > 1e-8f) dce_memcpy(proj_slot[s].dir, pr->vel, sizeof(float) * 3);
         else { proj_slot[s].dir[0] = 1.0f; proj_slot[s].dir[1] = proj_slot[s].dir[2] = 0.0f; }
         fx_frame_from_forward(proj_slot[s].dir, em->r);
         /* particles.c light_particle at the emitter: the light grid under it, as the other attachments at their start */
@@ -25940,9 +25946,9 @@ static void proj_run(uint32_t i, const gameplay_projectile_t *pr, uint32_t k, un
     }
     proj_slot[s].stamp = stamp;
     fx_emitter_t *em = &att_em[att_proj0 + (uint32_t)s];
-    memcpy(em->pos, pr->pos, sizeof(em->pos));
+    dce_memcpy(em->pos, pr->pos, sizeof(em->pos));
     if (shz_mag_sqr3f(pr->vel[0], pr->vel[1], pr->vel[2]) > 1e-8f) {   /* a stuck projectile keeps the way it flew */
-        memcpy(proj_slot[s].dir, pr->vel, sizeof(float) * 3);
+        dce_memcpy(proj_slot[s].dir, pr->vel, sizeof(float) * 3);
         fx_frame_from_forward(pr->vel, em->r);
     }
     em->rate_scale = rate;
@@ -25983,7 +25989,7 @@ static void draw_proj_light(uint32_t i, uint32_t tag, const gameplay_projectile_
     for (uint32_t k = 0; k < att_proj_n && row == 0xFFFFu; k++) if (att_proj_tag[k] == tag) row = att_proj_light[k];
     if (row == 0xFFFFu || row + FX_LIGHT_ROWS > att_set.count[FX_ATT_POINTS]) return;
     float L[FX_LIGHT_ROWS * 12];
-    memcpy(L, &att_set.points[row], sizeof(L));
+    dce_memcpy(L, &att_set.points[row], sizeof(L));
     float fwd[3];
     proj_flight_dir(i, pr, fwd);
     {
@@ -26055,8 +26061,8 @@ static void att_update(float dt) {
             if (alive) {   /* the vehicle's pose (vehicle_node_pose: its origin and rotation), the marker at rest relative to it */
                 vehicle_pose_t vp;
                 vehicle_node_pose(&vehicle_defs, v, &vp);
-                memcpy(em->pos, vp.origin, sizeof(em->pos));
-                memcpy(em->r, vp.r, sizeof(em->r));
+                dce_memcpy(em->pos, vp.origin, sizeof(em->pos));
+                dce_memcpy(em->r, vp.r, sizeof(em->r));
                 float at[3];
                 att_first_point(em, d, at);
                 att_cluster[i] = (int16_t)cluster_at(at);
@@ -26128,7 +26134,7 @@ static void draw_fx(void) {
             if (area > fill_left) { fx_fill_skipped++; continue; }   /* PARTICLE FILL BUDGET */
             fill_left -= area;
             fx_fill_drawn++;
-            memcpy(uv, p->uv, sizeof(uv));
+            dce_memcpy(uv, p->uv, sizeof(uv));
             float r = shz_clampf(p->rgb[0], 0.0f, 1.0f), g = shz_clampf(p->rgb[1], 0.0f, 1.0f), b = shz_clampf(p->rgb[2], 0.0f, 1.0f);
             if (add)   /* render_sprite.c build_sprite: a non alpha blend sprite's alpha is the fade alone (its colour alpha is not used) */
                 argb = 0xff000000u | ((uint32_t)(r * fade * 255.0f) << 16) | ((uint32_t)(g * fade * 255.0f) << 8) | (uint32_t)(b * fade * 255.0f);
@@ -26364,7 +26370,7 @@ static struct {
 static void placed_decals_free(void) {
     for (unsigned i = 0; i < PD_MAX_TEX; i++) if (pd.mem[i]) pvr_mem_free(pd.mem[i]);
     free(pd.rows); free(pd.live);
-    memset(&pd, 0, sizeof(pd));
+    dce_memset(&pd, 0, sizeof(pd));
 }
 static void placed_decals_forget(void) {   /* the PVR restarted (level_pvr_start): its texture memory went with it; the next draw uploads them again */
     for (unsigned i = 0; i < PD_MAX_TEX; i++) pd.mem[i] = NULL;
@@ -26375,21 +26381,21 @@ static int placed_decal_upload(FILE *f, unsigned i) {
     uint8_t *blob = memalign(32, bytes);
     pvr_ptr_t mem = blob ? pvr_mem_malloc(bytes) : NULL;
     if (!blob || !mem || !read_at(f, t->offset, blob, t->bytes)) { if (mem) pvr_mem_free(mem); free(blob); return 0; }
-    memset(blob + t->bytes, 0, bytes - t->bytes);
+    dce_memset(blob + t->bytes, 0, bytes - t->bytes);
     pvr_txr_load(blob, mem, bytes);
     free(blob);
     pak_texture e;
-    memset(&e, 0, sizeof(e));
+    dce_memset(&e, 0, sizeof(e));
     e.side = t->side; e.fmt = (uint8_t)t->fmt; e.flags = (uint8_t)t->flags; e.mips = 0;
     texhdr_work_t w;
-    memset(&w, 0, sizeof(w));
+    dce_memset(&w, 0, sizeof(w));
     w.mem = mem;
     make_headers_work(&w, &e);
     pd.mem[i] = mem; pd.hdr[i] = w.tr;   /* the translucent list, alpha blended: the paint's own alpha cuts the arrow, the vertex alpha is the fade */
     return 1;
 }
 static void placed_decals_frame_of(const pd_row_t *r, const float n[3], const float dir[3], unsigned index, pd_live_t *out) {
-    memcpy(out->n, n, sizeof(out->n));
+    dce_memcpy(out->n, n, sizeof(out->n));
     if ((r->flags & PD_FLAG_NO_RANDOM_ROTATION) && r->kind == PD_KIND_SIGN) {
         /* the paint keeps the direction its placement gave: on a floor or ceiling the arrow points along the dominant horizontal axis of the direction (the a10 CRYO B arrows come in
          * +y / -y pairs by lane: decals.c:1617 snap to axis), on a wall the sign stands upright. DEPARTURE from OpenCE's tangent rule (decals.c:1610-1670), checked against the data only. */
@@ -26430,14 +26436,14 @@ static void placed_decals_load(void) {
         ok = rows && tab && (!h.ntex || read_at(f, 64, tab, 32u * h.ntex)) && (!h.count || read_at(f, h.rows_off, rows, (size_t)h.count * sizeof(pd_row_t))) && !pd_check_rows(rows, h.count, h.ntex);
     }
     if (ok) {
-        memcpy(pd.tex, tab, 32u * h.ntex);
+        dce_memcpy(pd.tex, tab, 32u * h.ntex);
         for (unsigned i = 0; i < h.ntex && ok; i++) {   /* the texture rows: inside the file, a VQ twiddled ARGB4444 square of a sane size */
             const pd_tex_t *t = &pd.tex[i];
             ok = t->side >= 8 && t->side <= 256 && !(t->side & (t->side - 1)) && t->fmt == 2 && t->flags == 3 && t->bytes >= 2048u && t->bytes <= 70000u && (long)t->offset + (long)t->bytes <= fsz;
         }
     }
     free(tab);
-    if (!ok) { printf("DECALS: %s refused (bad or stale decals.pak)\n", map_file("decals.pak")); free(rows); fclose(f); memset(&pd, 0, sizeof(pd)); return; }
+    if (!ok) { printf("DECALS: %s refused (bad or stale decals.pak)\n", map_file("decals.pak")); free(rows); fclose(f); dce_memset(&pd, 0, sizeof(pd)); return; }
     pd.ntex = h.ntex;
     /* the textures: the most used first, while VRAM beyond the lazy reserve and a 32 KB slack remains (the level then runs as before for the rest) */
     unsigned up = 0, signs_wanted = 0;
@@ -26474,7 +26480,7 @@ static void placed_decals_load(void) {
         printf("DECALS: none on this BSP (%lu in the pak, %lu without a surface here, %lu without a texture)\n", (unsigned long)h.count, (unsigned long)no_surface, (unsigned long)no_tex);
         free(live); free(rows);
         for (unsigned i = 0; i < PD_MAX_TEX; i++) if (pd.mem[i]) { pvr_mem_free(pd.mem[i]); pd.mem[i] = NULL; }
-        memset(&pd, 0, sizeof(pd));
+        dce_memset(&pd, 0, sizeof(pd));
         return;
     }
     pd.rows = rows; pd.live = live; pd.count = kept;
@@ -26819,12 +26825,12 @@ static unsigned fairy_layers(const fairy_figure_t *f, const float room[3], fairy
     fairy_layer_t cand[SHADOW_FOOT_LAYERS + 1];
     unsigned nc = 0;
     for (unsigned i = 0; i < f->extra; i++) {
-        memcpy(cand[nc].v, f->xlight[i], sizeof(cand[nc].v));
+        dce_memcpy(cand[nc].v, f->xlight[i], sizeof(cand[nc].v));
         cand[nc].w = f->xweight[i];
         cand[nc++].positional = 1;
     }
     if (f->lit) {   /* the main cone follows a lamp: the room's light is a layer of its own */
-        memcpy(cand[nc].v, room, sizeof(cand[nc].v));
+        dce_memcpy(cand[nc].v, room, sizeof(cand[nc].v));
         cand[nc].w = shadow_foot_layer_weight(0.0f, 0.0f);
         cand[nc++].positional = 0;
     }
@@ -26972,7 +26978,7 @@ static void draw_shadows(void) {
         for (uint32_t i = 0; i < count; i++) vehicles += shadow_queue[i].vehicle;
         printf("SHADOW queued %lu (%u vehicles) prepare %u: no light %u, too dim %u (darkness %.2f of 0.19), no size %u, no floor %u, ok %u; verts left %lu\n", (unsigned long)count, vehicles, shd_why[0], shd_why[1], shd_why[2], shd_dark, shd_why[3], shd_why[4], shd_why[5], (unsigned long)verts_left);
     }
-    memset(shd_why, 0, sizeof(shd_why));
+    dce_memset(shd_why, 0, sizeof(shd_why));
 }
 
 /* One queued caster (shadow_enqueue): its lighting (placement_lighting: shadow vector and colour), OpenCE's intensity (shadow_intensity), the
@@ -27035,8 +27041,8 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
                     P->normal[a] = t.normal[a];
                 }
             }
-            memcpy(P->ray_centre, sc.centre, sizeof(sc.centre));
-            memcpy(P->ray_dir, sc.dir, sizeof(sc.dir));
+            dce_memcpy(P->ray_centre, sc.centre, sizeof(sc.centre));
+            dce_memcpy(P->ray_dir, sc.dir, sizeof(sc.dir));
             P->ray_valid = 1;
         }
         if (!P->ray_hit) { shd_why[4]++; return NULL; }
@@ -27871,13 +27877,13 @@ static void og_sky_patch(int entry) {
     uint8_t head[16];
     uint32_t count = 0;
     if (fseek(og_sky_file, 0, SEEK_SET) || fread(head, 1, 16, og_sky_file) != 16 || memcmp(head, "ZSKY", 4)) return;
-    memcpy(&count, head + 8, 4);
+    dce_memcpy(&count, head + 8, 4);
     for (uint32_t i = 0; i < count && i < 8u; i++) {
         uint8_t row[16];
         uint32_t tag, off, size;
         uint16_t di;
         if (fread(row, 1, 16, og_sky_file) != 16) return;
-        memcpy(&tag, row, 4); memcpy(&di, row + 4, 2); memcpy(&off, row + 8, 4); memcpy(&size, row + 12, 4);
+        dce_memcpy(&tag, row, 4); dce_memcpy(&di, row + 4, 2); dce_memcpy(&off, row + 8, 4); dce_memcpy(&size, row + 12, 4);
         pak_texture *e = &entries[entry];
         if (e->tag != tag || e->data_index != (uint8_t)di) continue;
         e->fmt = row[6]; e->flags = 1; e->mips = 1; e->height = 0; e->pad[0] = 0; e->pad[1] = OG_SKY_MARK;   /* twiddled, no VQ, no mips */
@@ -29254,7 +29260,7 @@ static void perf_feed(void) {
 static void bsd_feed(int crossed) {
     if (!bsd_on || !frame_profile.last_total) return;
     bs_frame_t f;
-    memset(&f, 0, sizeof(f));
+    dce_memset(&f, 0, sizeof(f));
     for (unsigned i = 0; i < PL_PHASES; i++) {
         uint64_t us = 0;
         for (unsigned j = 0; j < pl_phases[i].jobs; j++) us += frame_profile.last_us[pl_phases[i].job[j]];
@@ -29333,7 +29339,7 @@ static void cperf_second(uint64_t now_us, uint64_t gpu_ns) {
     static uint64_t start, us[FP_JOBS], gpu, total;
     static uint32_t frames, v[CV_COUNT], gpu_n;
     if (!X10PERF || !cinema_mode) { start = 0; return; }
-    if (!start) { start = now_us; memset(us, 0, sizeof(us)); memset(v, 0, sizeof(v)); frames = gpu_n = 0; gpu = total = 0; memset(cperf_v, 0, sizeof(cperf_v)); return; }
+    if (!start) { start = now_us; dce_memset(us, 0, sizeof(us)); dce_memset(v, 0, sizeof(v)); frames = gpu_n = 0; gpu = total = 0; dce_memset(cperf_v, 0, sizeof(cperf_v)); return; }
     for (unsigned i = 0; i < FP_JOBS; i++) us[i] += frame_profile.last_us[i];
     total += frame_profile.last_total;
     for (unsigned i = 0; i < CV_COUNT; i++) { v[i] += cperf_v[i]; cperf_v[i] = 0; }
@@ -29351,7 +29357,7 @@ static void cperf_second(uint64_t now_us, uint64_t gpu_ns) {
            us[FP_PRESENT] / ms, gpu_n ? (double)gpu / (1.0e6 * gpu_n) : 0.0,
            (unsigned long)(v[CV_VIEW] / frames), (unsigned long)(v[CV_MODELS_OP] / frames), (unsigned long)(v[CV_BSP_OP] / frames), (unsigned long)(v[CV_LM] / frames),
            (unsigned long)(v[CV_BSP_TR] / frames), (unsigned long)(v[CV_MODELS_TR] / frames), (unsigned long)(v[CV_FX] / frames), (unsigned long)(v[CV_PASSES] / frames), cperf_off);
-    start = now_us; memset(us, 0, sizeof(us)); memset(v, 0, sizeof(v)); frames = gpu_n = 0; gpu = total = 0;
+    start = now_us; dce_memset(us, 0, sizeof(us)); dce_memset(v, 0, sizeof(v)); frames = gpu_n = 0; gpu = total = 0;
 }
 
 static char *pf_put(char *o, unsigned v, unsigned min_digits) {
@@ -29448,16 +29454,16 @@ static float cp_measure_cost(cp_t *cp) {
     phys_split_t s;
     const cp_ctx_t saved = cp_ctx;
     CP_SET(CW_ACTOR0 + GP_MARINE, 3);
-    memset(&s, 0, sizeof(s));
+    dce_memset(&s, 0, sizeof(s));
     uint64_t t0 = timer_us_gettime64();
     for (unsigned i = 0; i < N; i++) { phys_split_enter(&s, PS_WALK, t0 + 2u * i); phys_split_enter(&s, PS_OUT, t0 + 2u * i + 1u); }
     const uint64_t base = timer_us_gettime64() - t0;
-    memset(&s, 0, sizeof(s));
+    dce_memset(&s, 0, sizeof(s));
     t0 = timer_us_gettime64();
     for (unsigned i = 0; i < N; i++) { cp_phys_enter(cp, &s, PS_WALK, t0 + 2u * i); cp_phys_enter(cp, &s, PS_OUT, t0 + 2u * i + 1u); }
     const uint64_t with = timer_us_gettime64() - t0;
     cp_ctx = saved;
-    memset(cp, 0, sizeof(*cp));
+    dce_memset(cp, 0, sizeof(*cp));
     return with > base ? (float)(with - base) / (float)(2u * N) : 0.0f;   /* two enters = one charge and one entry counted per pair */
 }
 static void coll_ent_name(uint32_t key, char *out, size_t size) {
@@ -29546,7 +29552,7 @@ static void coll_page_sync(int want) {   /* the tab is up (want): allocate; not 
 /* Once per rendered frame, from physdiag_frame (the frame's physics is done; `fresh`: a level or a scene began, the window starts again). */
 static void coll_page_frame(int fresh) {
     if (!coll_prof) return;
-    if (fresh) { memset(&coll_page->cp, 0, sizeof(coll_page->cp)); return; }
+    if (fresh) { dce_memset(&coll_page->cp, 0, sizeof(coll_page->cp)); return; }
     cp_frame_end(coll_prof);
     if (!coll_prof->ents.frames) { coll_page_build(); if (show_stats >= 2) coll_prof_log(); }   /* the window just published */
 }
@@ -29593,7 +29599,7 @@ static void model_page_sync(int want) {
             const uint64_t t0 = timer_us_gettime64();
             for (unsigned i = 0; i < 200; i++) { (void)timer_us_gettime64(); cp_ents_add(&model_page->ents, i & 15u, 3u, 1, 10); }
             model_page->cost_us = (float)(timer_us_gettime64() - t0) / 200.0f;
-            memset(&model_page->ents, 0, sizeof(model_page->ents));
+            dce_memset(&model_page->ents, 0, sizeof(model_page->ents));
         }
     }
     if (!want && model_page) { model_prof = NULL; free(model_page); model_page = NULL; }
@@ -29602,7 +29608,7 @@ static void model_page_sync(int want) {
 static void model_page_frame(int fresh) {
     if (!model_prof) return;
     model_page_t *p = model_page;
-    if (fresh) { memset(p, 0, offsetof(model_page_t, cost_us)); p->valid = 0; mt_loop_us = 0; return; }
+    if (fresh) { dce_memset(p, 0, offsetof(model_page_t, cost_us)); p->valid = 0; mt_loop_us = 0; return; }
     const uint32_t v[MPG_SPLIT + 1] = { prof_mod_us[0], prof_mod_us[1], prof_mod_us[2], mt_loop_us };
     for (unsigned i = 0; i <= MPG_SPLIT; i++) { p->sum[i] += v[i]; if (v[i] > p->max[i]) p->max[i] = v[i]; }
     mt_loop_us = 0;
@@ -29611,7 +29617,7 @@ static void model_page_frame(int fresh) {
         p->pub_frames = p->ents.pub_frames; p->pub_dropped = p->ents.pub_dropped; p->valid = 1;
         model_page_build();
         if (show_stats >= 2) model_prof_log();
-        memset(p->sum, 0, sizeof(p->sum)); memset(p->max, 0, sizeof(p->max));
+        dce_memset(p->sum, 0, sizeof(p->sum)); dce_memset(p->max, 0, sizeof(p->max));
     }
 }
 
@@ -29666,7 +29672,7 @@ static void mover_page_sync(int want) {
             for (unsigned i = 0; i < 200; i++) (void)timer_us_gettime64();
             const uint64_t t2 = timer_us_gettime64();
             mover_prof = NULL;
-            memset(&mover_page->mp, 0, sizeof(mover_page->mp));
+            dce_memset(&mover_page->mp, 0, sizeof(mover_page->mp));
             mover_page->cost_pair_us = (float)(t1 - t0) / 100.0f;
             mover_page->cost_read_us = (float)(t2 - t1) / 200.0f;
             bipmove_decode_bench(amove_world_bsp(), 2048, mover_clock, &mover_page->dec_seq_ns, &mover_page->dec_scat_ns);   /* about 2 ms, once, at open */
@@ -29744,7 +29750,7 @@ static void mover_types_publish(mover_page_t *p) {
         else { row->name[0] = 't'; row->name[1] = 'a'; row->name[2] = 'g'; row->name[3] = ' '; pf_u(row->name + 4, t->tag); }
         pf_ms1(row->v[0], (float)t->parts / (float)frames); pf_ms1(row->v[1], (float)t->tests / (float)frames); pf_ms1(row->v[2], (float)t->vdec / (float)frames);
     }
-    memset(bipmove_type_stats, 0, sizeof(bipmove_type_stats));
+    dce_memset(bipmove_type_stats, 0, sizeof(bipmove_type_stats));
     bipmove_type_stats_n = 0;
 }
 static void mover_prof_log(void) {
@@ -29770,7 +29776,7 @@ static void mover_prof_log(void) {
 }
 static void mover_page_frame(int fresh) {
     if (!mover_prof) return;
-    if (fresh) { memset(&mover_page->mp, 0, sizeof(mover_page->mp)); bipmove_type_stats_n = 0; return; }
+    if (fresh) { dce_memset(&mover_page->mp, 0, sizeof(mover_page->mp)); bipmove_type_stats_n = 0; return; }
     mp_frame_end(mover_prof);
     if (!mover_prof->frames) { mover_page_build(); mover_types_publish(mover_page); if (show_stats >= 2) mover_prof_log(); }   /* the window just published */
 }
@@ -30363,7 +30369,7 @@ static int nav_object_position(uint32_t name, float pos[3]) {
         const scripted_object_t *o = &scripted_objects[i];
         if (o->name != name || (o->flags & 2)) continue;
         if (!campaign_object_alive(&campaign, name, !(o->flags & 1))) return 0;
-        memcpy(pos, o->pos, 12);
+        dce_memcpy(pos, o->pos, 12);
         return 1;
     }
     return 0;
@@ -30407,7 +30413,7 @@ static void loadout_gun(vmu_loadout_t *l, int line, unsigned kind, int mag, int 
     }
 }
 static void vmu_loadout_fill(vmu_loadout_t *l) {
-    memset(l, 0, sizeof(*l));   /* the LCD compares the struct whole */
+    dce_memset(l, 0, sizeof(*l));   /* the LCD compares the struct whole */
     l->kind[0] = l->kind[1] = -1;
     if (!campaign_mode) return;   /* no player: LOADOUT centred */
     l->valid = 1;
@@ -30457,7 +30463,7 @@ static void draw_weapon_effects(void) {
         return;
     /* muzzle flash and impacts are particles now (fx.c, draw_fx). The HUD is the OpenCE tag HUD (hud_game.c, docs/archive/feature/HUD.md). */
     hud_frame_t f;
-    memset(&f, 0, sizeof(f));
+    dce_memset(&f, 0, sizeof(f));
     f.visible = (!campaign_mode || !gameplay.player.dead) && !(campaign_mode && scam.on && scam.have);   /* hud.c:1502-1519 / first_person_weapons.c:675: only a scripted camera (camera_control true) hides the weapon and the HUD pieces; cinematic_start alone hides nothing, the scripts' show_hud false does (hud_hide) */
     f.hide = (uint8_t)(hud_hide | (firefight_ui_cover() || MP_UI_COVER() ? HUD_PIECE_ALL : 0)); f.blink = hud_blink; f.controls = hud_controls;   /* #81: a FIREFIGHT menu is the top layer */
     f.keyboard_mouse = pause_menu && pause_menu->controls.scheme == SCHEME_KEY_MOUSE;
@@ -30519,8 +30525,8 @@ static void draw_weapon_effects(void) {
 #endif
     f.zoom_level = zoom_level;
     f.motion_sensor = campaign_mode;
-    memcpy(f.eye, view_eye, sizeof(f.eye)); memcpy(f.right, right_axis, sizeof(f.right));
-    memcpy(f.forward, fwd_axis, sizeof(f.forward)); memcpy(f.up, up_axis, sizeof(f.up));
+    dce_memcpy(f.eye, view_eye, sizeof(f.eye)); dce_memcpy(f.right, right_axis, sizeof(f.right));
+    dce_memcpy(f.forward, fwd_axis, sizeof(f.forward)); dce_memcpy(f.up, up_axis, sizeof(f.up));
     f.yaw = yaw;
     f.focal = focal;
     if (campaign_mode) {   /* motion sensor units: the actors' body centres, enemies and friends */
@@ -30556,7 +30562,7 @@ static void draw_weapon_effects(void) {
         /* The local player's own unit is scanned too (game_engine_draw_object_in_motion_sensor is TRUE in the campaign): blip_type_get :849 gives it the self colour. */
         unit_flag[units] = 0;
         if (!gameplay.player.dead) {
-            memcpy(unit_pos[units], view_eye, sizeof(unit_pos[units]));   /* the self blip: hud_sensor takes unit - eye, and f.eye is view_eye */
+            dce_memcpy(unit_pos[units], view_eye, sizeof(unit_pos[units]));   /* the self blip: hud_sensor takes unit - eye, and f.eye is view_eye */
             unit_flag[units] = HUD_UNIT_VALID | HUD_UNIT_SELF | ((hud_trigger || hud_throw) ? HUD_UNIT_FIRING : 0);
         }
         units++;
@@ -30590,11 +30596,11 @@ static void draw_weapon_effects(void) {
                 if (!nav_actor_position(nav->flag, where)) continue;
             } else {
                 if (nav->flag >= campaign.point_count) continue;
-                memcpy(where, campaign.points[nav->flag].pos, sizeof(where));
+                dce_memcpy(where, campaign.points[nav->flag].pos, sizeof(where));
             }
             hud_nav_point_t *np = &f.nav[f.nav_count++];
             coll_trace_t los;
-            memcpy(np->pos, where, sizeof(np->pos));
+            dce_memcpy(np->pos, where, sizeof(np->pos));
             np->pos[2] += nav->z;
             np->arrow = (int)nav->arrow;
             np->occluded = coll_trace(cam, np->pos, 0.0f, &los) && los.fraction < 0.995f;
@@ -30663,7 +30669,7 @@ static void __attribute__((noinline, optimize("Os"))) shadow_rows(int s) {
     const unsigned cine = cinema_mode || cinematic_on ? 1u : 0u;
     const uint8_t cur[6] = { (uint8_t)s, (uint8_t)shadow_setting, shadow_soft_limbs, shadow_fairy, (uint8_t)cine, (uint8_t)cine_tier };
     if (memcmp(cur, prev, sizeof(cur))) {
-        memcpy(prev, cur, sizeof(cur));
+        dce_memcpy(prev, cur, sizeof(cur));
         if (rows_scene == 40u) { rows_scene = 41u; printf("SHADOW SCENE: ROWS capped\n"); }
         else if (rows_scene < 40u && ++rows_scene)
             printf("SHADOW SCENE: set %d app %d soft %u cone %u cine %u tier %u\n", shadow_setting, s, cur[2], cur[3], cine, cine_tier);
@@ -31131,7 +31137,7 @@ static void frame_counters_reset(void) {
     if (vpack) { vpack_us += vpack_frame_us; if (vpack_frame_us > vpack_worst_us) vpack_worst_us = vpack_frame_us; vpack_frames++; }   /* F-BSP-VPACK: the last frame's unpack */
     vpack_frame_us = 0;
 #endif
-    memset(bsd_part, 0, sizeof(bsd_part));
+    dce_memset(bsd_part, 0, sizeof(bsd_part));
     bsd_dstores = bsd_tries = bsd_held = bsd_packs = 0;
     bsd_up0 = prof_uploads; bsd_upf0 = prof_upload_fails;
 #if DEV_OVERLAYS
@@ -31168,7 +31174,7 @@ static void frame_counters_reset(void) {
     for(int i=0;i<3;i++) { mod_us_f[i] = prof_mod_us[i];mod_vtx_f[i] = prof_mod_vtx[i];prof_mod_us[i] = prof_mod_vtx[i] = 0; }
     part_f[0] = prof_part_vtx_us;part_f[1] = prof_part_tri_us;part_f[2] = prof_parts;part_f[3] = prof_part_tris;
     prof_part_vtx_us = prof_part_tri_us = prof_parts = prof_part_tris = 0;
-    memcpy(pcull_f, prof_pcull, sizeof(pcull_f));memset(prof_pcull, 0, sizeof(prof_pcull));
+    dce_memcpy(pcull_f, prof_pcull, sizeof(pcull_f));dce_memset(prof_pcull, 0, sizeof(prof_pcull));
     hud_game_profile(hud_prof_f, &hud_pips_f);
 }
 
@@ -31221,7 +31227,7 @@ static void build_chunk_order(void) {
             uint32_t g = chunk_group_first[i];
             if (g != group_tested) {
                 bsp_chunk box = chunks[g];
-                memcpy(box.lo, group_box[g], 12); memcpy(box.hi, group_box[g] + 3, 12);
+                dce_memcpy(box.lo, group_box[g], 12); dce_memcpy(box.hi, group_box[g] + 3, 12);
                 group_tested = g;
                 group_leak = group_gate && door_gate_seen && (group_gate[g] & door_gate_seen) != 0;
                 group_visible = chunk_in_view(&box, g, group_leak);
@@ -31343,7 +31349,7 @@ static void load_sky_mesh(int sky, const char *name) {
     uint16_t h[8];
     uint32_t off[9], vcount, icount;
     float us, vs;
-    memcpy(h, d + 4, 16); memcpy(&vcount, d + 20, 4); memcpy(&icount, d + 24, 4); memcpy(&us, d + 28, 4); memcpy(&vs, d + 32, 4); memcpy(off, d + 36, 36);
+    dce_memcpy(h, d + 4, 16); dce_memcpy(&vcount, d + 20, 4); dce_memcpy(&icount, d + 24, 4); dce_memcpy(&us, d + 28, 4); dce_memcpy(&vs, d + 32, 4); dce_memcpy(off, d + 36, 36);
     sky_mesh_t *s = &sky_mesh[sky];
     unsigned nv = 0, ni = 0;
     float radius = 0;
@@ -31352,20 +31358,20 @@ static void load_sky_mesh(int sky, const char *name) {
         for (unsigned r = 0; r < h[2]; r++) {
             const uint8_t *region = d + off[1] + r * 40;
             char region_name[33];   /* the 32 byte name field, NUL ended here: a blob whose name has no NUL would run strstr past the end */
-            memcpy(region_name, region, 32); region_name[32] = 0;
+            dce_memcpy(region_name, region, 32); region_name[32] = 0;
             if (!strstr(region_name, want ? "galaxy" : "space")) continue;
             uint16_t first_perm;
             int16_t g;
-            memcpy(&first_perm, region + 32, 2);
+            dce_memcpy(&first_perm, region + 32, 2);
             if (first_perm >= h[3]) continue;
-            memcpy(&g, d + off[2] + first_perm * 48 + 32, 2);
+            dce_memcpy(&g, d + off[2] + first_perm * 48 + 32, 2);
             if (g < 0 || g >= h[5]) continue;
             uint16_t first_part, part_count;
-            memcpy(&first_part, d + off[5] + g * 8, 2);
-            memcpy(&part_count, d + off[5] + g * 8 + 2, 2);
+            dce_memcpy(&first_part, d + off[5] + g * 8, 2);
+            dce_memcpy(&part_count, d + off[5] + g * 8 + 2, 2);
             for (unsigned q = 0; q < part_count && first_part + q < h[6]; q++) {
                 uint32_t p[4];
-                memcpy(p, d + off[6] + (first_part + q) * 40 + 4, 16);   /* first vertex, count, first index, count */
+                dce_memcpy(p, d + off[6] + (first_part + q) * 40 + 4, 16);   /* first vertex, count, first index, count */
                 if (!dcmd_part_fits(p, vcount, icount)) continue;
                 if (nv + p[1] > SKY_MAX_VERTICES || ni + p[3] > SKY_MAX_INDICES) {   /* Parity (2026-11-20): never a silent drop; a10's sky is 199 vertices / 1,008 indices today, the caps 288 / 1,536 */
                     printf("SKY: sky mesh %d part %u not loaded: %lu vertices / %lu indices would pass the caps %d / %d (loaded %u / %u)\n", sky, (unsigned)(first_part + q), (unsigned long)p[1], (unsigned long)p[3], SKY_MAX_VERTICES, SKY_MAX_INDICES, nv, ni);
@@ -31374,8 +31380,8 @@ static void load_sky_mesh(int sky, const char *name) {
                 for (uint32_t i = 0; i < p[1]; i++) {
                     const uint8_t *src = d + off[7] + (p[0] + i) * 24;
                     int16_t uv[2];
-                    memcpy(s->v[nv + i], src, 12);
-                    memcpy(uv, src + 16, 4);
+                    dce_memcpy(s->v[nv + i], src, 12);
+                    dce_memcpy(uv, src + 16, 4);
                     s->v[nv + i][3] = uv[0] * (us / 32767.0f);
                     s->v[nv + i][4] = uv[1] * (vs / 32767.0f);
                     float l = shz_sqrtf(shz_vec3_dot(shz_vec3_init(s->v[nv + i][0], s->v[nv + i][1], s->v[nv + i][2]),
@@ -31457,7 +31463,7 @@ static void space_planet_triangle(const float *a, const float *b, const float *c
                 poly[count][k] = shz_lerpf(last[k], cur[k], t);
             poly[count++][2] = space_znear;
         }
-        if (new_in) memcpy(poly[count++], cur, XF_STRIDE * sizeof(float));
+        if (new_in) dce_memcpy(poly[count++], cur, XF_STRIDE * sizeof(float));
         last = cur;
     }
     if (count < 3) return;
@@ -31503,7 +31509,7 @@ static void sky_layer(const sky_mesh_t *s, unsigned first, unsigned count, const
     float (*xv)[XF_STRIDE] = (float (*)[XF_STRIDE])sv_scratch_tris;   /* #365 offset: was its own 9,216 B; a layer fills, sends and leaves it, no shadow pass runs inside */
     _Static_assert(sizeof(sv_scratch_tris) >= SKY_MAX_VERTICES * XF_STRIDE * sizeof(float), "sky_layer's transformed vertices fit the shared scratch");
     static uint8_t done[SKY_MAX_VERTICES];
-    memset(done, 0, sizeof(done));
+    dce_memset(done, 0, sizeof(done));
     pvr_prim(header, sizeof(*header));
     sky_stat.parts++;
     for (unsigned t = first; t + 2 < first + count; t += 3) {
@@ -31563,11 +31569,11 @@ static uint8_t gsky_ta_on[GSKY_MAX_PARTS];
 static int gsky_texanim_for(const uint8_t *d, uint32_t size, uint16_t version, int shader, texanim_rec_t *out) {
     uint32_t off, count;
     if (version < 3 || size < 104) return 0;
-    memcpy(&off, d + 96, 4);
-    memcpy(&count, d + 100, 4);
+    dce_memcpy(&off, d + 96, 4);
+    dce_memcpy(&count, d + 100, 4);
     if (!count || off < 128 || (off & 3) || off > size || size - off < TEXANIM_MODEL_HEADER_BYTES) return 0;
     texanim_model_hdr_t hdr;
-    memcpy(&hdr, d + off, sizeof(hdr));
+    dce_memcpy(&hdr, d + off, sizeof(hdr));
     const uint32_t at = off + TEXANIM_MODEL_HEADER_BYTES + hdr.fn_count * OBJFUNC_RECORD_BYTES;
     if (at > size || (size - at) / TEXANIM_RECORD_BYTES < count) return 0;
     for (uint32_t i = 0; i < count; i++) {
@@ -31582,7 +31588,7 @@ static void sky_bg_set(float r, float g, float b) { sky_bg[0] = r; sky_bg[1] = g
 
 static void gsky_free(void) {
     free(gsky.v); free(gsky.xv); free(gsky.idx);
-    memset(&gsky, 0, sizeof(gsky));
+    dce_memset(&gsky, 0, sizeof(gsky));
     gsky.sky = -1;
 }
 
@@ -31598,7 +31604,7 @@ static int gsky_uses(int entry) {
  * vertex is fixed: the colour is baked here once, no per frame CPU. src: the part's DCMD vertices; v: its first index in gsky.v. */
 static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsigned v, uint32_t count, const gsky_part_t *ring) {
     uint32_t ext, mask_tag;
-    memcpy(&ext, d + rec + 52, 4);
+    dce_memcpy(&ext, d + rec + 52, 4);
     if ((ext & 255u) != ENV_LEVEL_SKY_RING || !(mask_tag = env_record_mask_tag(ext)))
         return;
     int entry = find_entry(mask_tag, ENV_MASK_DATA_INDEX);
@@ -31606,8 +31612,8 @@ static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsig
     if (!t)
         return;
     float perp[3], para[3], pb, qb;
-    memcpy(perp, d + rec + 8, 12); memcpy(&pb, d + rec + 20, 4);
-    memcpy(para, d + rec + 24, 12); memcpy(&qb, d + rec + 36, 4);
+    dce_memcpy(perp, d + rec + 8, 12); dce_memcpy(&pb, d + rec + 20, 4);
+    dce_memcpy(para, d + rec + 24, 12); dce_memcpy(&qb, d + rec + 36, 4);
     env_shade_t sh;
     env_shade_init(&sh, perp, pb, para, qb, 1.0f, 1.0f, 1.0f, 1.0f);
     for (uint32_t i = 0; i < count; i++) {
@@ -31635,7 +31641,7 @@ static void gsky_load(int sky) {
 #if OCEAN_GALLERY
     og_sky_water_skipped = 0;   /* set again below when this load drops the water part for the ocean */
 #endif
-    memset(gsky_ta_on, 0, sizeof(gsky_ta_on));
+    dce_memset(gsky_ta_on, 0, sizeof(gsky_ta_on));
     gsky.sky = sky;   /* tried: a sky that cannot load is not retried every frame */
     gsky.edge_el = 10.0f;
     const map_data_t *md = map_data();
@@ -31653,10 +31659,10 @@ static void gsky_load(int sky) {
     uint16_t h[8];
     uint32_t off[9], vcount, icount;
     float us, vs;
-    memcpy(h, d + 4, 16); memcpy(&vcount, d + 20, 4); memcpy(&icount, d + 24, 4);
-    memcpy(&us, d + 28, 4); memcpy(&vs, d + 32, 4); memcpy(off, d + 36, 36);
+    dce_memcpy(h, d + 4, 16); dce_memcpy(&vcount, d + 20, 4); dce_memcpy(&icount, d + 24, 4);
+    dce_memcpy(&us, d + 28, 4); dce_memcpy(&vs, d + 32, 4); dce_memcpy(off, d + 36, 36);
     uint32_t env_off = 0, env_count = 0;   /* the env table (load_model_env): a sky ring's invented sheen, ENV_LEVEL_SKY_RING */
-    if (h[7] >= 2) { memcpy(&env_off, d + 80, 4); memcpy(&env_count, d + 84, 4); }
+    if (h[7] >= 2) { dce_memcpy(&env_off, d + 80, 4); dce_memcpy(&env_count, d + 84, 4); }
     if (env_count != h[4] || env_off < 96 || (env_off & 3) || env_off > size || (size - env_off) / ENV_ENTRY_BYTES < env_count) env_count = 0;
     gsky.v = malloc(vcount * sizeof(*gsky.v));
     gsky.idx = malloc((icount ? icount : 1) * sizeof(*gsky.idx));
@@ -31669,28 +31675,28 @@ static void gsky_load(int sky) {
         const uint8_t *region = d + off[1] + r * 40;
         uint16_t first_perm;
         int16_t g;
-        memcpy(&first_perm, region + 32, 2);
+        dce_memcpy(&first_perm, region + 32, 2);
         if (first_perm >= h[3]) continue;
-        memcpy(&g, d + off[2] + first_perm * 48 + 32, 2);   /* the best geometry */
+        dce_memcpy(&g, d + off[2] + first_perm * 48 + 32, 2);   /* the best geometry */
         if (g < 0 || g >= h[5]) continue;
         uint16_t first_part, part_count;
-        memcpy(&first_part, d + off[5] + g * 8, 2);
-        memcpy(&part_count, d + off[5] + g * 8 + 2, 2);
+        dce_memcpy(&first_part, d + off[5] + g * 8, 2);
+        dce_memcpy(&part_count, d + off[5] + g * 8 + 2, 2);
         for (unsigned q = 0; q < part_count && first_part + q < h[6] && gsky.np < GSKY_MAX_PARTS; q++) {
             const uint8_t *part = d + off[6] + (first_part + q) * 40;
             int16_t shader;
             uint32_t p[4];
-            memcpy(&shader, part, 2);
-            memcpy(p, part + 4, 16);   /* first vertex, count, first index, count */
+            dce_memcpy(&shader, part, 2);
+            dce_memcpy(p, part + 4, 16);   /* first vertex, count, first index, count */
             if (shader < 0 || shader >= h[4] || !dcmd_part_fits(p, vcount, icount) || nv + p[1] > vcount || ni + p[3] > icount) continue;
             if (p[1] > SKY_MAX_VERTICES) { printf("SKY: sky %d part %u has %lu vertices, over the %d the per-part transform holds: not drawn\n", sky, (unsigned)(first_part + q), (unsigned long)p[1], SKY_MAX_VERTICES); sky_skipped++; continue; }   /* none in the real skies (largest 222): a row, not a silent drop */
             const uint8_t *sh = d + off[4] + shader * 16;
             uint16_t kind;
             uint32_t base;
-            memcpy(&kind, sh + 6, 2); memcpy(&base, sh + 8, 4);
+            dce_memcpy(&kind, sh + 6, 2); dce_memcpy(&base, sh + 8, 4);
 #if OCEAN_GALLERY
             {   uint32_t sf = 0;   /* a30's OCEAN image: the water part is the sea the ocean module draws instead: no part, no texture upload (4,096 B for 'water dusk') */
-                memcpy(&sf, sh + 12, 4);
+                dce_memcpy(&sf, sh + 12, 4);
                 if ((sf & MODEL_SHADER_SKY_WATER) && og_map_kind() >= 2 && !og_keep_sky_water) {   /* a30, Damnation, b30: the ocean is the sea (F-OCEAN-SKYWATER, 2026-11-20): the sky's water plane is not drawn and its texture not uploaded */
                     const int we = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
                     og_sky_water_skipped = 1; og_paid_water += we >= 0 ? (entries[we].size + 31u) & ~31u : 4096u; continue;
@@ -31704,7 +31710,7 @@ static void gsky_load(int sky) {
              * carries the mask's alpha in the vertex pad byte. OpenCE keeps map 0, the mask, FIXED on the mesh and slides only map 1, the picture (shader_transparent_chicago_preprocessor.c :162-198,
              * shader_texture_animation_evaluate): here the picture is the tile's own entry (data index 0), uv x its scale, wrapped, sliding 1 / period tiles a second, and the mask is the vertex alpha. */
             uint16_t part_flags;
-            memcpy(&part_flags, part + 2, 2);
+            dce_memcpy(&part_flags, part + 2, 2);
             int cloud = (part_flags & 0x0800u) && base != WPN_NONE && (base >> 24) && ((base >> 16) & 255u) > SKY_COMPOSITE_BASE;
             const float cloud_scale = cloud ? (float)(((base >> 16) & 255u) - SKY_COMPOSITE_BASE) : 1.0f;
             if (cloud) {
@@ -31744,7 +31750,7 @@ static void gsky_load(int sky) {
             gp->v0 = (uint16_t)nv;
             gp->vn = (uint16_t)p[1];
             uint32_t shader_flags = 0;
-            memcpy(&shader_flags, sh + 12, 4);
+            dce_memcpy(&shader_flags, sh + 12, 4);
             gp->blended = kind != 0 && kind != 3 && !(shader_flags & MODEL_SHADER_SKY_WATER);
 #if OCEAN_GALLERY
             if (kind == 3 && (og_map_kind() == 2 || og_map_kind() == 3)) { gp->blended = 1; og_ground_part = (int)gsky.np; }   /* a30's sky GROUND ('horizon land', a 1 bit cut-out): OpenCE draws the sky model IMMEDIATE (render_sky.c:267-283 rasterizer_models_begin(TRUE) + render_model(..., TRUE) = _render_model_immediate_bit, models.c:1258-1264: no z buffer, no sort, no queue; xbox/rasterizer_xbox_models.c:1116-1135 keeps the z test only when that flag is clear), so the model's region order decides: the water region, then the ground, whose cut-out channels show the water. Here the ground goes to the translucent list over the ocean (opaque list, in the sky band): the same result. */
@@ -31761,8 +31767,8 @@ static void gsky_load(int sky) {
             for (uint32_t i = 0; i < p[1]; i++) {
                 const uint8_t *src = d + off[7] + (p[0] + i) * 24;
                 int16_t uv[2];
-                memcpy(gsky.v[nv + i], src, 12);
-                memcpy(uv, src + 16, 4);
+                dce_memcpy(gsky.v[nv + i], src, 12);
+                dce_memcpy(uv, src + 16, 4);
                 gsky.v[nv + i][3] = uv[0] * (us / 32767.0f) * cloud_scale;
                 gsky.v[nv + i][4] = uv[1] * (vs / 32767.0f) * cloud_scale;
                 gsky.v[nv + i][5] = gsky.v[nv + i][6] = gsky.v[nv + i][7] = 1.0f;
@@ -32109,7 +32115,7 @@ static int sun_occl_here(void) {
 static int cam_cut_since(float last_cam[3], float last_fwd[3]) {
     const shz_vec3_t d = shz_vec3_init(cam[0] - last_cam[0], cam[1] - last_cam[1], cam[2] - last_cam[2]);
     const int cut = shz_vec3_dot(shz_vec3_init(aim_fwd[0], aim_fwd[1], aim_fwd[2]), shz_vec3_init(last_fwd[0], last_fwd[1], last_fwd[2])) < 0.985f || shz_vec3_dot(d, d) > 2.25f;
-    memcpy(last_cam, cam, 12); memcpy(last_fwd, aim_fwd, 12);
+    dce_memcpy(last_cam, cam, 12); dce_memcpy(last_fwd, aim_fwd, 12);
     return cut;
 }
 /* A cutscene's camera cut: every ray again at once, as OpenCE's per-frame query (rasterizer_lights.c:668-705) sees the new shot at once;
@@ -32125,7 +32131,7 @@ static int sun_ray_clear(int i) {
     sun_occl_offset(i, &ox, &oy);
     float dir[3];
 #if OCEAN_GALLERY
-    if (og_state == 1 && og_map == 1) memcpy(dir, og_sky.sun, sizeof(dir)); else   /* Zanzibar of the OCEAN image: the panel's sun */
+    if (og_state == 1 && og_map == 1) dce_memcpy(dir, og_sky.sun, sizeof(dir)); else   /* Zanzibar of the OCEAN image: the panel's sun */
 #endif
     sun_glow_direction(map_current(), sky_index, dir);
     for (int k = 0; k < 3; k++)
@@ -32554,7 +32560,7 @@ static void player_shadow_enqueue(void) {
     if (!p) {
         if (placement_count >= placement_capacity) return;
         p = &placements[placement_count++];
-        memset(p, 0, sizeof(*p));
+        dce_memset(p, 0, sizeof(*p));
         p->model = (uint16_t)player_body; p->actor = -1; p->device = -1; p->scale = 1.0f; p->hidden = 1; p->blob_only = 1; p->cluster = -1;
         p->r[0] = p->r[4] = p->r[8] = 1.0f;
     }
@@ -32846,8 +32852,8 @@ static int firefight_chat_input(controls_input_t *in, const controls_map_t *map,
     ffc_t *c = &ff.chat;
     *start_tap = 0;
     const uint32_t raw_pad = in->pad;   /* what the player pressed: ffc_bhold_update below takes B out of in->pad while it may be the wheel */
-    if (ff_chat_fresh) { ff_chat_fresh = 0; held = 0.0f; from_start = consumed = latch = 0; was = (uint8_t)in->start; pad_prev = in->pad; memset(&ff_bhold, 0, sizeof(ff_bhold)); key_diag = 0; }
-    if (ff_chat_prime && ff_allies_ready) { ff_chat_prime = 0; memcpy(c->keys_prev, in->keys, sizeof(c->keys_prev)); }   /* ffc_init zeroed keys_prev: an Enter / T still held is not a press that opens the typing box */
+    if (ff_chat_fresh) { ff_chat_fresh = 0; held = 0.0f; from_start = consumed = latch = 0; was = (uint8_t)in->start; pad_prev = in->pad; dce_memset(&ff_bhold, 0, sizeof(ff_bhold)); key_diag = 0; }
+    if (ff_chat_prime && ff_allies_ready) { ff_chat_prime = 0; dce_memcpy(c->keys_prev, in->keys, sizeof(c->keys_prev)); }   /* ffc_init zeroed keys_prev: an Enter / T still held is not a press that opens the typing box */
     const int busy = ff.report_on || ff_overlay.open || ff_term_menu.open;
     if (ff_allies_ready && c->typing && !in->have_keyboard) { c->typing = 0; c->len = 0; c->text[0] = 0; }   /* the keyboard went away mid line: only Esc / Enter leave typing, which the pad cannot send */
     const int closed = ff_allies_ready && c->typing && ((((in->pad & ~pad_prev) >> PAD_B) & 1u) || (in->start && !was));   /* the pad's B or START (Esc too) closes an open line: else a pad player who bumped T has no way out */
@@ -33167,7 +33173,7 @@ static void firefight_tags_draw(void) {
         fft_ally_t *t = &allies[n++];
         t->name = ffa_name((int)i + 1);
         t->argb = ff_slot[i].row != OB_NO_CC_ROW ? ff_slot[i].argb : ffa_argb((int)i + 1);   /* a seeded Spartan's tag in its armour colour */
-        memcpy(t->feet, feet, sizeof(t->feet));
+        dce_memcpy(t->feet, feet, sizeof(t->feet));
         t->body = ob_bodies[ff_slot[i].body].cls >= OB_CLASS_MARINE_M ? FFT_BODY_MARINE : FFT_BODY_SPARTAN;
         t->downed = b->state == FFA_DOWNED;
         t->typing = ffc_bot_typing(&ff.chat, (int)i);
@@ -33183,7 +33189,7 @@ static void firefight_tags_draw(void) {
     }
     if (!n) return;
     fft_view_t v;
-    memcpy(v.cam, view_eye, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    dce_memcpy(v.cam, view_eye, sizeof(v.cam)); dce_memcpy(v.right, right_axis, sizeof(v.right)); dce_memcpy(v.up, up_axis, sizeof(v.up)); dce_memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
     v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
     v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
     if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
@@ -33304,11 +33310,11 @@ static void firefight_wave_plate_draw(void) {
         else if (d2 < e_d2[FWH_LAST_MAX + 1]) at = FWH_LAST_MAX + 1;
         else continue;
         while (at > 0 && e_d2[at - 1] > d2) { e[at] = e[at - 1]; e_d2[at] = e_d2[at - 1]; at--; }
-        memcpy(e[at].feet, a->pos, sizeof(e[at].feet)); e[at].height = a->height; e_d2[at] = d2;
+        dce_memcpy(e[at].feet, a->pos, sizeof(e[at].feet)); e[at].height = a->height; e_d2[at] = d2;
     }
     if (!n) return;
     fft_view_t v;
-    memcpy(v.cam, view_eye, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    dce_memcpy(v.cam, view_eye, sizeof(v.cam)); dce_memcpy(v.right, right_axis, sizeof(v.right)); dce_memcpy(v.up, up_axis, sizeof(v.up)); dce_memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
     v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
     v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
     if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
@@ -33345,12 +33351,12 @@ static void firefight_pickup_tags_draw(void) {
     float pos[FFS_LIST][3], top[FFS_LIST];
     uint16_t kinds[FFS_LIST];
     for (unsigned i = 0; i < ff_loot_count; i++) {
-        memcpy(pos[i], ff_loot[i].pos, sizeof(pos[i])); kinds[i] = ff_loot[i].kind;
+        dce_memcpy(pos[i], ff_loot[i].pos, sizeof(pos[i])); kinds[i] = ff_loot[i].kind;
         const int mi = ff_loot[i].model;   /* the real item's model: its upper bound is where the tag starts (a rocket launcher and an ammo box each get their own gap) */
         top[i] = ffp_item_top(mi >= 0 && (uint32_t)mi < model_count ? models[mi].hi[2] : FFP_TOP_UNKNOWN);
     }
     fft_view_t v;
-    memcpy(v.cam, view_eye, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    dce_memcpy(v.cam, view_eye, sizeof(v.cam)); dce_memcpy(v.right, right_axis, sizeof(v.right)); dce_memcpy(v.up, up_axis, sizeof(v.up)); dce_memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
     v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
     v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
     if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
@@ -33467,7 +33473,7 @@ static int camdiag_bad(const float *f, unsigned n, unsigned *first) {   /* count
     int bad = 0;
     for (unsigned i = 0; i < n; i++) {
         uint32_t u;
-        memcpy(&u, &f[i], 4);
+        dce_memcpy(&u, &f[i], 4);
         const uint32_t e = (u >> 23) & 255u;
         if (e == 255u || (e == 0u && (u & 0x7fffffu))) { if (!bad) *first = i; bad++; }
     }
@@ -33570,7 +33576,7 @@ static void ft_phys_sample(int fresh) {   /* once a frame in physdiag_frame, BEF
         ft_phys_prev_us[i] = phys_split.us[i]; ft_phys_prev_calls[i] = phys_split.calls[i];
     }
 }
-static void ft_phys_prev_clear(void) { memset(ft_phys_prev_us, 0, sizeof(ft_phys_prev_us)); memset(ft_phys_prev_calls, 0, sizeof(ft_phys_prev_calls)); }
+static void ft_phys_prev_clear(void) { dce_memset(ft_phys_prev_us, 0, sizeof(ft_phys_prev_us)); dce_memset(ft_phys_prev_calls, 0, sizeof(ft_phys_prev_calls)); }
 static void ft_push(const char *line) {
     if (!ft_ring) ft_ring = malloc(FT_RING_LINES * FT_LINE);
     if (!ft_ring) return;
@@ -33669,8 +33675,8 @@ static void ftl_hitch_rows(unsigned n) {   /* HITCHC.. and HITCHP of hitch #n, f
              kind == 2 ? " " : "", kind == 2 ? ftl_target_name(key) : "", FTL_MS(best), (unsigned long)bw->tr, (unsigned long)bw->boxes, (unsigned long)bw->faces, (unsigned long)bw->hits, ftl_fr.n, ftl_fr.over, (unsigned long)ftl_obs_n, FTL_MS(ftl_obs_n * ftl_obs_ns / 1000u));
     ft_push(b);
 }
-static void ftl_tab_clear(ftl_tab_t *t) { memset(t->idx, 0, sizeof(t->idx)); t->n = 0; t->over = 0; }
-static void ftl_reset(void) { ftl_tab_clear(&ftl_fr); ftl_tab_clear(&ftl_win); if (ftl_peak) memset(ftl_peak, 0, FTW_CAP * sizeof(*ftl_peak)); ftl_open = 0; memset(ftl_own, 0, sizeof(ftl_own)); }
+static void ftl_tab_clear(ftl_tab_t *t) { dce_memset(t->idx, 0, sizeof(t->idx)); t->n = 0; t->over = 0; }
+static void ftl_reset(void) { ftl_tab_clear(&ftl_fr); ftl_tab_clear(&ftl_win); if (ftl_peak) dce_memset(ftl_peak, 0, FTW_CAP * sizeof(*ftl_peak)); ftl_open = 0; dce_memset(ftl_own, 0, sizeof(ftl_own)); }
 static void ftl_alloc(void) {   /* once, when the first counted frame ends: about 12 KB of heap in a verbose image, none in a release one */
     if (ftl_fr.row) return;
     ftl_fr.row = calloc(FTL_CAP, sizeof(ftl_t)); ftl_win.row = calloc(FTW_CAP, sizeof(ftl_t)); ftl_peak = calloc(FTW_CAP, sizeof(*ftl_peak));
@@ -33702,10 +33708,10 @@ static void ftl_window_rows(unsigned frames) {   /* WINC.. of the window that ju
     uint8_t ord[10];
     ftl_rows_push(1, (unsigned)map_current(), &ftl_win, ord, ftl_order(&ftl_win, ord, 10u), frames);
     ftl_tab_clear(&ftl_win);
-    if (ftl_peak) memset(ftl_peak, 0, FTW_CAP * sizeof(*ftl_peak));
+    if (ftl_peak) dce_memset(ftl_peak, 0, FTW_CAP * sizeof(*ftl_peak));
 }
 static void ftl_next(void) {   /* the frame's last act (after the fold and the window rows): decide whether the next frame counts */
-    ftl_open = 0; memset(ftl_own, 0, sizeof(ftl_own)); ftl_tick = 2u;
+    ftl_open = 0; dce_memset(ftl_own, 0, sizeof(ftl_own)); ftl_tick = 2u;
     if (FT_ON()) ftl_alloc();
     ftl_active = FT_ON() && ftl_fr.cap;
     coll_set_observer(ftl_active ? ftl_obs : NULL);
@@ -33759,8 +33765,8 @@ static void ft_window_row(void) {
         for (unsigned i = 0; i < TRP_N && k < sizeof(b); i++)
             k += (unsigned)snprintf(b + k, sizeof(b) - k, " %s %lu/%lu", trp_name[i], (unsigned long)(trp_vtx[i] / nf), (unsigned long)(trp_us[i] / nf));
         ft_push(b);
-        memset(trp_us, 0, sizeof(trp_us));
-        memset(trp_vtx, 0, sizeof(trp_vtx));
+        dce_memset(trp_us, 0, sizeof(trp_us));
+        dce_memset(trp_vtx, 0, sizeof(trp_vtx));
     }
 }
 static void ft_frame_diag(const uint32_t f_us) {   /* the histogram, the 120-frame row, the next frame's clean slate */
@@ -33772,10 +33778,10 @@ static void ft_frame_diag(const uint32_t f_us) {   /* the histogram, the 120-fra
         w->f_us += f_us; w->log_us += lg_us; w->log_bytes += lg_bytes; w->obs += ftl_obs_n;
         w->steps += (unsigned)sim_gp_f; w->full += sim_gp_f >= gameplay_step_cap && gameplay_step_cap > 0;
         w->moves += amove_f.moves; w->probes += amove_f.probes; w->probe_steps += amove_f.probe_steps; w->probe_capped += amove_f.probe_capped; w->mover_us += amove_f.us;
-        if (f_us > w->worst_us) { w->worst_us = f_us; w->worst_map = (int)map_current(); memcpy(w->worst_pos, cam, sizeof(w->worst_pos)); }
-        if (++w->frames >= 120u) { ft_window_row(); ftl_window_rows(w->frames); memset(w, 0, sizeof(*w)); }
+        if (f_us > w->worst_us) { w->worst_us = f_us; w->worst_map = (int)map_current(); dce_memcpy(w->worst_pos, cam, sizeof(w->worst_pos)); }
+        if (++w->frames >= 120u) { ft_window_row(); ftl_window_rows(w->frames); dce_memset(w, 0, sizeof(*w)); }
     }
-    memset(&ft, 0, sizeof(ft));
+    dce_memset(&ft, 0, sizeof(ft));
     if (!lg_cal_done && lg_cal_bytes >= LG_CAL_BYTES) {   /* the one SERIALRATE row */
         char b[FT_LINE];
         lg_cal_done = 1;
@@ -34119,7 +34125,7 @@ static void render_world(void) {
     shadow_count = 0;   /* the opaque model pass queues this frame's casters */
     player_shadow_enqueue();   /* ... after the first person Chief's round blob (WORLD SERIES) */
     shadow_hero_count = 0;   /* ... and captures this frame's shadow volume heroes */
-    memcpy(sv_range_prev, sv_range_cur, sv_range_cur_count * sizeof(sv_range_cur[0]));   /* ... inside the volume range this frame / last (shadow_hero_of) */
+    dce_memcpy(sv_range_prev, sv_range_cur, sv_range_cur_count * sizeof(sv_range_cur[0]));   /* ... inside the volume range this frame / last (shadow_hero_of) */
     sv_range_prev_count = sv_range_cur_count;
     sv_range_cur_count = 0;
     ws_hero_count = 0;
@@ -34449,7 +34455,7 @@ static void script_camera_first_person(void) {
     vehicle_model_to_world(&vehicle_defs,v,mk && mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 },eye);   /* units.c :7408: no camera marker -> the object's position */
     const shz_vec3_t vf=shz_vec3_init(v->forward[0],v->forward[1],v->forward[2]),vu=shz_vec3_init(v->up[0],v->up[1],v->up[2]),vl=shz_vec3_cross(vu,vf);
     if(scam.fp_row>=0) script_camera_aim(scam.fp_row,(int)(gameplay.tick-scam.fp_start),f);
-    else memcpy(f,v->forward,sizeof(f));   /* no recording yet (it starts in the same tick in a30): the vehicle's facing */
+    else dce_memcpy(f,v->forward,sizeof(f));   /* no recording yet (it starts in the same tick in a30): the vehicle's facing */
     /* observer_up_from_forward (observer.c :469) in the vehicle frame: right = normalize(f.j, -f.i, 0), up = right x forward, back to world */
     const shz_vec3_t wf=shz_vec3_normalize(shz_vec3_init(f[0],f[1],f[2]));
     const shz_vec3_t lf=shz_vec3_init(shz_vec3_dot(wf,vf),shz_vec3_dot(wf,vl),shz_vec3_dot(wf,vu));
@@ -34462,7 +34468,7 @@ static void script_camera_first_person(void) {
     shz_sincos_t ys=shz_sincosf(y),ps=shz_sincosf(p);
     const shz_vec3_t level_right=shz_vec3_init(ys.sin,-ys.cos,0.0f),level_up=shz_vec3_init(-ps.sin*ys.cos,-ps.sin*ys.sin,ps.cos);
     const float pose[7]={eye[0],eye[1],eye[2],y,p,shz_atan2f(-shz_vec3_dot(wu,level_right),shz_vec3_dot(wu,level_up)),1.2217305f};   /* DEGREES_TO_RADIANS(70) */
-    memcpy(scam.cur,pose,sizeof(pose));memcpy(scam.to,pose,sizeof(pose));
+    dce_memcpy(scam.cur,pose,sizeof(pose));dce_memcpy(scam.to,pose,sizeof(pose));
 }
 
 /* camera_set_relative (camera_scripting.c scripted_camera_set with a relative object; scripted_camera_update _camera_script_mode_point :392-:448, observer.c
@@ -34531,18 +34537,18 @@ static void script_camera_aim_recording(uint32_t name, uint32_t recording) {
 static void script_camera_set_relative(uint32_t index, uint32_t name, float ticks) {
     if(index>=camera_point_count || name>=CAMPAIGN_MAX_OBJECTS) return;
     float old[7];
-    memcpy(old,scam.cur,sizeof(old));   /* the pose the camera has NOW (a transition under way included): the start of the new one */
+    dce_memcpy(old,scam.cur,sizeof(old));   /* the pose the camera has NOW (a transition under way included): the start of the new one */
     const int had=scam.have;
     script_camera_set(index,0.0f);
     scam.rel_name=name+1u;
-    memcpy(scam.rel_off,camera_points[index].pos,sizeof(scam.rel_off));
+    dce_memcpy(scam.rel_off,camera_points[index].pos,sizeof(scam.rel_off));
     scam.rel_left=scam.rel_total=0.0f;
     const int vi=ticks>0.0f && had && vehicle_ready ? vehicle_slot_of_name(name) : -1;
     if(vi>=0) {
         float focus[3];
         vehicle_bounding_centre(&vehicle_defs,&vehicles.v[vi],focus);
         for(int i=0;i<3;i++) scam.rel_from_off[i]=old[i]-focus[i];
-        memcpy(scam.rel_from_ang,old+3,sizeof(scam.rel_from_ang));
+        dce_memcpy(scam.rel_from_ang,old+3,sizeof(scam.rel_from_ang));
         scam.rel_left=scam.rel_total=ticks*(1.0f/30.0f);
     }
     script_camera_follow();
@@ -34556,13 +34562,13 @@ static void render(void) {
          * and the dead camera it is swapped in for the frame, gameplay keeps the body's eye. following_camera_update fixes the field of view at 70
          * degrees (the on-foot field, unzoomed); the ease back to the first person view keeps the on-foot field. */
         const float saved_cam[3]={cam[0],cam[1],cam[2]},saved_focal=focal;
-        memcpy(cam,chase_view_pos,sizeof(cam));
+        dce_memcpy(cam,chase_view_pos,sizeof(cam));
         if(chase_view_seated) {
             shz_sincos_t half=shz_sincosf(gameplay_half_fov());
             focal=320.0f*half.cos*shz_invf(half.sin);
         }
         render_world();
-        memcpy(cam,saved_cam,sizeof(cam));focal=saved_focal;
+        dce_memcpy(cam,saved_cam,sizeof(cam));focal=saved_focal;
         set_camera();
         return;
     }
@@ -34573,7 +34579,7 @@ static void render(void) {
          * from the level up of this forward (set_camera: right = (sin yaw, -cos yaw, 0), roll turns right and up about forward). */
         const float saved_cam[3]={cam[0],cam[1],cam[2]},saved_yaw=yaw,saved_pitch=pitch,saved_roll=camera_roll,saved_focal=focal;
         const float *f=dv->forward,*u=dv->up;
-        memcpy(cam,dv->eye,sizeof(cam));
+        dce_memcpy(cam,dv->eye,sizeof(cam));
         yaw=atan2_refined(f[1],f[0]);pitch=shz_asinf(shz_fmaxf(-1.0f,shz_fminf(1.0f,f[2])));
         shz_sincos_t y=shz_sincosf(yaw),p=shz_sincosf(pitch);
         shz_vec3_t level_right=shz_vec3_init(y.sin,-y.cos,0.0f),level_up=shz_vec3_init(-p.sin*y.cos,-p.sin*y.sin,p.cos);
@@ -34582,16 +34588,16 @@ static void render(void) {
         shz_sincos_t half=shz_sincosf(dv->fov*0.5f);
         focal=320.0f*half.cos*shz_invf(half.sin);
         render_world();
-        memcpy(cam,saved_cam,sizeof(cam));yaw=saved_yaw;pitch=saved_pitch;camera_roll=saved_roll;focal=saved_focal;
+        dce_memcpy(cam,saved_cam,sizeof(cam));yaw=saved_yaw;pitch=saved_pitch;camera_roll=saved_roll;focal=saved_focal;
         set_camera();
         return;
     }
     if(!(scam.on && scam.have)) { render_world();return; }
     const float saved_cam[3]={cam[0],cam[1],cam[2]},saved_yaw=yaw,saved_pitch=pitch,saved_roll=camera_roll,saved_focal=focal;
-    memcpy(cam,scam.cur,sizeof(cam));yaw=scam.cur[3];pitch=scam.cur[4];camera_roll=scam.cur[5];
+    dce_memcpy(cam,scam.cur,sizeof(cam));yaw=scam.cur[3];pitch=scam.cur[4];camera_roll=scam.cur[5];
     focal=cutscene_focal(scam.cur[6]);   /* the scripted camera's point fov goes through the same rasterizer path (set_window_camera_values) */
     render_world();
-    memcpy(cam,saved_cam,sizeof(cam));yaw=saved_yaw;pitch=saved_pitch;camera_roll=saved_roll;focal=saved_focal;
+    dce_memcpy(cam,saved_cam,sizeof(cam));yaw=saved_yaw;pitch=saved_pitch;camera_roll=saved_roll;focal=saved_focal;
     set_camera();
 }
 
@@ -34628,8 +34634,8 @@ static void script_loop_update(float dt) {
 static void ambient_frame(float dt) {
     script_loop_update(dt);
     ambient_view_t v;
-    memcpy(v.cam, cam, sizeof(v.cam));
-    memcpy(v.right, aim_right, sizeof(v.right));
+    dce_memcpy(v.cam, cam, sizeof(v.cam));
+    dce_memcpy(v.right, aim_right, sizeof(v.right));
     v.cluster = cluster_at(cam);
 #if OCEAN_GALLERY
     v.sea_gain = og_sea_gain();
@@ -34653,7 +34659,7 @@ static int vehicle_sound_marker(void *user, unsigned type, int marker_index, flo
     if (!vehicle_marker(m, marker_index, &node, &marker)) return 0;
     model_node_bind(m, node, &bind);
     anim_mat_mul(&bind, &marker, &world);
-    memcpy(out, world.elem + 9, 12);
+    dce_memcpy(out, world.elem + 9, 12);
     return 1;
 }
 
@@ -34717,8 +34723,8 @@ static void vehicle_sound_frame(float dt) {
         vehicle_node_pose(&vehicle_defs, v, &vp);
         s->serial = v->serial;
         s->type = v->type;
-        memcpy(s->origin, vp.origin, sizeof(s->origin));
-        memcpy(s->r, vp.r, sizeof(s->r));
+        dce_memcpy(s->origin, vp.origin, sizeof(s->origin));
+        dce_memcpy(s->r, vp.r, sizeof(s->r));
         vehsound_sample(&vehicle_defs.types[v->type], v, &s->in);
     }
     cine_ship_sounding = 0;
@@ -34731,20 +34737,20 @@ static void vehicle_sound_frame(float dt) {
             const float forward[3] = { pl->r[0], pl->r[3], pl->r[6] };   /* the first column of the row major model -> world matrix: the model's forward */
             s->serial = 0x10000000u | c->object;
             s->type = c->type;
-            memcpy(s->origin, c->track.pos, sizeof(s->origin));
-            memcpy(s->r, pl->r, sizeof(s->r));
+            dce_memcpy(s->origin, c->track.pos, sizeof(s->origin));
+            dce_memcpy(s->r, pl->r, sizeof(s->r));
             vehsound_sample_path(&vehicle_defs.types[c->type], forward, c->track.vel, 1, &s->in);
             cine_ship_sounding = 1;
         }
     ambient_view_t view;
-    memset(&view, 0, sizeof(view));
+    dce_memset(&view, 0, sizeof(view));
     if (scam.on && scam.have) {
         shz_sincos_t y = shz_sincosf(scam.cur[3]);
-        memcpy(view.cam, scam.cur, sizeof(view.cam));
+        dce_memcpy(view.cam, scam.cur, sizeof(view.cam));
         view.right[0] = y.sin; view.right[1] = -y.cos; view.right[2] = 0.0f;   /* set_camera: right = (sin yaw, -cos yaw, 0) */
     } else {
-        memcpy(view.cam, cam, sizeof(view.cam));
-        memcpy(view.right, aim_right, sizeof(view.right));
+        dce_memcpy(view.cam, cam, sizeof(view.cam));
+        dce_memcpy(view.right, aim_right, sizeof(view.right));
     }
     view.cluster = view.bg_palette = view.sound_env = -1;
     view.dialogue = dialogue_busy();
@@ -34763,7 +34769,7 @@ static void vehicle_sound_frame(float dt) {
             if (!vehsound_machine_reach((unsigned)type, view.cam, s->origin) || !devices_function_inputs(&devices, object, in)) continue;
             s->serial = 0x80000000u | object;
             s->type = (uint16_t)type;
-            memset(&s->in, 0, sizeof(s->in));
+            dce_memset(&s->in, 0, sizeof(s->in));
             s->in.dev_power = in[0]; s->in.dev_power_change = in[1]; s->in.dev_position = in[2]; s->in.dev_position_change = in[3]; s->in.dev_delay = in[4];
             count++;
         }
@@ -34786,10 +34792,10 @@ static void vehicle_sound_frame(float dt) {
             const gameplay_actor_t *a = &gameplay.actors[slot];
             vehsnd_source_t *s = &src[count++];
             const shz_sincos_t sc = shz_sincosf(a->yaw);
-            memset(s, 0, sizeof(*s));
+            dce_memset(s, 0, sizeof(*s));
             s->serial = 0x40000000u | a->id;
             s->type = (uint16_t)type_of[pick[j]];
-            memcpy(s->origin, a->pos, sizeof(s->origin));
+            dce_memcpy(s->origin, a->pos, sizeof(s->origin));
             s->r[0] = sc.cos; s->r[1] = -sc.sin; s->r[3] = sc.sin; s->r[4] = sc.cos; s->r[8] = 1.0f;   /* model -> world: a turn about up */
             s->in.actor_alive = a->state == GP_DEAD ? 0.0f : 1.0f;   /* objects.c :2362: the dead bit */
             s->in.actor_aim_change = sh_track(&track[slot], a->id, a->yaw, gameplay.tick);
@@ -35383,7 +35389,7 @@ static int restore_checkpoint(void) {
     devices=checkpoint.doors;weapon=checkpoint.weapon;
     elevator_clear(&player_lift);   /* the 60 tick memory of the lift is not in the snapshot */
     amove_reset_all();   /* the mover's per actor state is not in the snapshot: every actor starts again as biped_new does (the positions come back with it) */
-    memcpy(cam,checkpoint.eye,12);yaw=checkpoint.yaw;pitch=checkpoint.pitch;campaign_armed=checkpoint.armed;
+    dce_memcpy(cam,checkpoint.eye,12);yaw=checkpoint.yaw;pitch=checkpoint.pitch;campaign_armed=checkpoint.armed;
     weapon.melee_ticks=0;air_time=0;   /* no swing survives a revert */
     actor_death_reset(0);   /* M4: the bodies and the pending weapon drops belong to deaths the revert undid; the animators came back with the snapshot */
     pickups_physics_reset();   /* F-PICKUP-STALE-PHYS: the same actor's drop after the revert falls again */
@@ -35484,10 +35490,10 @@ static save_t *save_build(int won) {
     s->package_id=campaign.package_id;s->script=*script;
     campaign_resume_prepare(&campaign,script,&s->resume);   /* #391 R2: what another build of this map needs to resume it */
     s->track_count=(uint16_t)campaign.track_count;s->spawn_count=(uint16_t)campaign_package_spawns(&campaign);   /* the runtime rows (campaign.h) are not in the header: a save of a map with none is unchanged */
-    memset(s->script.sound_remaining,0,sizeof(s->script.sound_remaining));
+    dce_memset(s->script.sound_remaining,0,sizeof(s->script.sound_remaining));
     for(int i=0;i<32;i++) s->script.sound_tags[i]=CAMPAIGN_NONE;
     if(won || !checkpoint_valid) return s;
-    memcpy(s->eye,checkpoint.eye,sizeof(s->eye));s->yaw=checkpoint.yaw;s->pitch=checkpoint.pitch;s->head=checkpoint.head;
+    dce_memcpy(s->eye,checkpoint.eye,sizeof(s->eye));s->yaw=checkpoint.yaw;s->pitch=checkpoint.pitch;s->head=checkpoint.head;
     s->armed=(uint8_t)checkpoint.armed;s->hud_hide=checkpoint.hud_hide;s->hud_blink=checkpoint.hud_blink;
     s->input_off=(uint8_t)checkpoint.player_input_off;s->cinematic_on=(uint8_t)checkpoint.cinematic_on;s->look_invert=(int8_t)checkpoint.look_invert_script;
     s->max_body=checkpoint.player_max_body;s->max_shield=checkpoint.player_max_shield;
@@ -35633,12 +35639,12 @@ static int save_apply(const save_t *s) {
     for(unsigned k=0;k<s->actor_count && checkpoint.combat.persistent_count<checkpoint.combat.persistent_cap;k++) {
         const save_actor_t *a=&s->actors[k];
         gameplay_persistent_t *r=&checkpoint.combat.persistent[checkpoint.combat.persistent_count++];
-        memset(r,0,sizeof(*r));
-        r->id=a->id;memcpy(r->pos,a->pos,sizeof(r->pos));r->yaw=a->yaw;r->health=a->health;r->shield=a->shield;r->dead=a->dead;r->waypoint=a->waypoint;
+        dce_memset(r,0,sizeof(*r));
+        r->id=a->id;dce_memcpy(r->pos,a->pos,sizeof(r->pos));r->yaw=a->yaw;r->health=a->health;r->shield=a->shield;r->dead=a->dead;r->waypoint=a->waypoint;
     }
     for(unsigned k=0;k<s->collected_count && checkpoint.combat.pickup_save_count<GP_MAX_PICKUP_SAVE;k++) {
         gameplay_pickup_save_t *r=&checkpoint.combat.pickup_save[checkpoint.combat.pickup_save_count++];
-        memset(r,0,sizeof(*r));
+        dce_memset(r,0,sizeof(*r));
         r->id=s->collected[k];   /* nothing remaining: gameplay_spawn_pickup reports it taken */
     }
     devices_init(&checkpoint.doors);
@@ -35653,8 +35659,8 @@ static int save_apply(const save_t *s) {
     w->slots[w->kind].owned=1;
     w->mag=w->slots[w->kind].mag;w->reserve=w->slots[w->kind].reserve;w->heat=w->slots[w->kind].heat;w->age=w->slots[w->kind].age;
     w->overheated=(uint8_t)w->slots[w->kind].overheated;
-    memcpy(checkpoint.combat.player_pos,s->eye,12);
-    memcpy(checkpoint.eye,s->eye,12);checkpoint.yaw=s->yaw;checkpoint.pitch=s->pitch;checkpoint.armed=s->armed;
+    dce_memcpy(checkpoint.combat.player_pos,s->eye,12);
+    dce_memcpy(checkpoint.eye,s->eye,12);checkpoint.yaw=s->yaw;checkpoint.pitch=s->pitch;checkpoint.armed=s->armed;
     checkpoint.head=s->head>0.0f ? s->head : COLL_HEAD;checkpoint.fall=0;checkpoint.grounded=0;
     checkpoint.music=s->music;checkpoint.music_volume=s->music_volume;checkpoint.music_alt=(int)s->music_alt;
     checkpoint.hud_hide=s->hud_hide;checkpoint.hud_blink=s->hud_blink;checkpoint.skull_held=0;
@@ -35663,7 +35669,7 @@ static int save_apply(const save_t *s) {
     checkpoint.player_max_body=s->max_body>0.0f ? s->max_body : 75.0f;checkpoint.player_max_shield=s->max_shield;
     if(s->max_body>0.0f) gameplay_set_player_max(&checkpoint.combat,s->max_body,s->max_shield); else gameplay_set_player_max(&checkpoint.combat,-1.0f,-1.0f);
     checkpoint.combat.player.shield_off=s->shield_off;   /* the setter derives it from the maximum; the save's flag wins as before */
-    memset(&checkpoint.scam,0,sizeof(checkpoint.scam));
+    dce_memset(&checkpoint.scam,0,sizeof(checkpoint.scam));
     /* F11 (work item H): the saved game keeps the vehicle table of the checkpoint (poses, ships mid path, riders, cargo, marines walking to a seat; a driven truck restarts at rest) and the
      * player's seat, as game_state_revert puts every vehicle and the seated player back bit for bit. checkpoint.eye is the spot outside the seat: vehicle_checkpoint_apply snaps the Chief into
      * the seat after the BSP load, and if the table does not come back (no rows, no vehicles.bin, a placement that changed) he stands there on foot and the vehicles start from the object bits. */
@@ -35741,7 +35747,7 @@ static int body_cluster(int body) {
     float dx=feet[0]-vis_cluster_at[k][0],dy=feet[1]-vis_cluster_at[k][1],dz=feet[2]-vis_cluster_at[k][2];
     if(vis_cluster_epoch[k]!=vis_epoch || shz_mag_sqr3f(dx,dy,dz)>0.25f*0.25f) {
         float probe[3]={feet[0],feet[1],feet[2]+0.3f};   /* off the floor: the feet point itself can sit on the solid side */
-        vis_cluster[k]=(int16_t)cluster_at(probe);memcpy(vis_cluster_at[k],feet,12);vis_cluster_epoch[k]=vis_epoch;
+        vis_cluster[k]=(int16_t)cluster_at(probe);dce_memcpy(vis_cluster_at[k],feet,12);vis_cluster_epoch[k]=vis_epoch;
     }
     return vis_cluster[k];
 }
@@ -35756,7 +35762,7 @@ static int activating_cluster(void) {
     if(!name || !nav_object_position(name-1u,at)) return -1;
     float dx=at[0]-pvs_act_at[0],dy=at[1]-pvs_act_at[1],dz=at[2]-pvs_act_at[2];
     if(pvs_act_name!=name || pvs_act_epoch!=vis_epoch || shz_mag_sqr3f(dx,dy,dz)>0.25f*0.25f) {
-        pvs_act_cluster=(int16_t)cluster_at(at);memcpy(pvs_act_at,at,12);pvs_act_name=name;pvs_act_epoch=vis_epoch;
+        pvs_act_cluster=(int16_t)cluster_at(at);dce_memcpy(pvs_act_at,at,12);pvs_act_name=name;pvs_act_epoch=vis_epoch;
     }
     return pvs_act_cluster;
 }
@@ -35837,11 +35843,11 @@ static float world_trace_n(void *user,const float a[3],const float b[3],float ra
     const int door=f<t.fraction;
     trace_nm.valid=door || t.fraction<1;
     if(trace_nm.valid) {   /* world_trace_m's answer for this segment */
-        memcpy(trace_nm.a,a,12);memcpy(trace_nm.b,b,12);trace_nm.radius=radius;
+        dce_memcpy(trace_nm.a,a,12);dce_memcpy(trace_nm.b,b,12);trace_nm.radius=radius;
         trace_nm.fraction=door ? f : t.fraction;trace_nm.material=door ? COLL_MATERIAL_NONE : t.material;trace_nm.device=door ? id : -1;
     }
-    if(door) { memcpy(normal,dn,12);return f; }
-    if(t.fraction<1) memcpy(normal,t.normal,12);
+    if(door) { dce_memcpy(normal,dn,12);return f; }
+    if(t.fraction<1) dce_memcpy(normal,t.normal,12);
     return t.fraction;
 }
 
@@ -35873,8 +35879,8 @@ static void body_devices_clip(const float a[3],const float b[3],float head,coll_
     float ha[3]={a[0],a[1],a[2]+head},hb[3]={b[0],b[1],b[2]+head};
     float f=devices_trace(&devices,a,b,COLL_RADIUS,n);
     float hf=devices_trace(&devices,ha,hb,COLL_RADIUS,hn);
-    if(hf<f) { f=hf;memcpy(n,hn,12); }
-    if(f<t->fraction) { t->fraction=f;memcpy(t->normal,n,12);t->material=COLL_MATERIAL_NONE;t->push[0]=t->push[1]=0.0f; }
+    if(hf<f) { f=hf;dce_memcpy(n,hn,12); }
+    if(f<t->fraction) { t->fraction=f;dce_memcpy(t->normal,n,12);t->material=COLL_MATERIAL_NONE;t->push[0]=t->push[1]=0.0f; }
 }
 
 /* The FALLBACK mover (no .dcm, a stale one, a short heap: amove_on() is 0): the static BSP slide with no step-up (coll_slide_height), then the moving door panels clip that
@@ -35882,14 +35888,14 @@ static void body_devices_clip(const float a[3],const float b[3],float head,coll_
  * (tests/door_open_walk_test.c, docs/PERF_NOTES.md "K2-C3"): in a10 and d40 about 2.5% of the door-axis lines of the open pose end at a threshold a 0.12 wu raise would clear, the
  * rest pass or meet a panel standing beside the opening. The fallback: a disc cannot lack the files (a missing .dcm is a build failure, tests/test_campaign_staging.py), but a short heap can still select it (a30 pod and bridge are stuck then). */
 static int move_body(float pos[3],const float delta[3],float head) {
-    float origin[3];memcpy(origin,pos,12);
+    float origin[3];dce_memcpy(origin,pos,12);
     int blocked=coll_slide_height(pos,delta,head);
     if(!campaign_mode) return blocked;
     float n[3],head_a[3]={origin[0],origin[1],origin[2]+head};
     float head_b[3]={pos[0],pos[1],pos[2]+head};
     float frac=devices_trace(&devices,head_a,head_b,COLL_RADIUS,n);
     float feet_n[3],feet_frac=devices_trace(&devices,origin,pos,COLL_RADIUS,feet_n);
-    if(feet_frac<frac) { frac=feet_frac;memcpy(n,feet_n,12); }
+    if(feet_frac<frac) { frac=feet_frac;dce_memcpy(n,feet_n,12); }
     if(frac<1) {
         shz_vec3_t start=shz_vec3_init(origin[0],origin[1],origin[2]);
         shz_vec3_t finish=shz_vec3_init(pos[0],pos[1],pos[2]);
@@ -35900,7 +35906,7 @@ static int move_body(float pos[3],const float delta[3],float head) {
         remainder=shz_vec3_sub(remainder,shz_vec3_scale(normal,shz_vec3_dot(remainder,normal)));
         pos[0]=contact.x;pos[1]=contact.y;pos[2]=contact.z;
         float remain[3]={remainder.x,remainder.y,remainder.z};
-        float candidate[3];memcpy(candidate,pos,12);coll_slide_height(candidate,remain,head);
+        float candidate[3];dce_memcpy(candidate,pos,12);coll_slide_height(candidate,remain,head);
         float f=devices_trace(&devices,pos,candidate,COLL_RADIUS,n);
         for(int k=0;k<3;k++) pos[k]+=(candidate[k]-pos[k])*f;
         blocked=1;
@@ -35924,11 +35930,11 @@ static float bip_world_clip(const float origin[3],const float pos[3],float radiu
     if(campaign_mode && devices.count) {
         float a[3]={origin[0],origin[1],origin[2]+lift},b[3]={pos[0],pos[1],pos[2]+lift},n[3];
         f=devices_trace_unfeatured(&devices,a,b,radius,n);   /* the door panels at rest are features of the mover (level_objects_gather) */
-        if(f<1.0f) memcpy(normal,n,12);
+        if(f<1.0f) dce_memcpy(normal,n,12);
     }
     if(firefight_mode) {   /* FIREFIGHT's barrier: the OpenCE mover walks the level's features, never coll_trace's extra hook (her 2nd playtest, addendum 3 G: walked through it on a BSP arena) */
         float n[3],g=ff_barrier_trace(&ff_world,origin,pos,radius,n);
-        if(g<f) { f=g;memcpy(normal,n,12); }
+        if(g<f) { f=g;dce_memcpy(normal,n,12); }
     }
     return f;
 }
@@ -35951,7 +35957,7 @@ static uint8_t mover_far(int body,const float pos[3]) {
 static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const float delta[3]) {
     mp_mark_t mk;mover_mark(&mk);
     if(mk.live) mk.far=mover_far((int)body,pos);
-    float origin[3];memcpy(origin,pos,12);
+    float origin[3];dce_memcpy(origin,pos,12);
     bipmove_set_ignore_object(vehicle_walk_ignore(who->id,(int)body));   /* VEHICLES B: not the hull of the vehicle it boards or rides */
 #if DCE_MULTIPLAYER
     if(mp_mode&&mp_lift_n&&!who->dead) {   /* #77 a gravity lift carries a bot (mp_lift.h; the mover's velocity, one tick) */
@@ -35970,7 +35976,7 @@ static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const flo
         amove_moved(body,pos);
         float leg[3]={rest.x,rest.y,0.0f};
         if(shz_vec2_magnitude_sqr(shz_vec2_init(leg[0],leg[1]))>1.0e-8f) {   /* the rest of the step along the panel, through the mover (the walls still count) */
-            float mid[3];memcpy(mid,pos,12);
+            float mid[3];dce_memcpy(mid,pos,12);
             amove_step(body,who,gameplay.tick,pos,leg);
             float g=bip_world_clip_t(&mk,mid,pos,radius,lift,n);
             if(g<1.0f) { for(int k=0;k<3;k++) pos[k]=shz_lerpf(mid[k],pos[k],g);amove_moved(body,pos); }
@@ -35985,7 +35991,7 @@ static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const flo
 static int bip_probe(const amove_body_t *who,float pos[3],const float delta[3],float *reach) {
     mp_mark_t mk;mover_mark(&mk);
     if(mk.live) mk.far=mover_far(-1,pos);   /* the probe knows no slot: by distance only */
-    float origin[3];memcpy(origin,pos,12);
+    float origin[3];dce_memcpy(origin,pos,12);
     float r=1.0f;
     bipmove_set_ignore_object(vehicle_walk_ignore(who->id,-1));   /* VEHICLES B: a boarding walk's probes see the same hulls as its steps */
     int blocked=amove_probe_reach(who,pos,delta,&r);
@@ -36007,13 +36013,13 @@ static float player_clip(void *user,const float a[3],const float b[3],float heig
     (void)user;
     if(firefight_mode) {   /* FIREFIGHT's barrier (bip_world_clip says why): an upright cylinder, the feet sphere is enough */
         float n[3],g=ff_barrier_trace(&ff_world,a,b,r,n);
-        if(g<f) { f=g;memcpy(normal,n,12); }
+        if(g<f) { f=g;dce_memcpy(normal,n,12); }
     }
     if(!(campaign_mode && devices.count)) return f;
     for(int s=0;s<2;s++) {
         float pa[3]={a[0],a[1],a[2]+(s ? height : 0.0f)},pb[3]={b[0],b[1],b[2]+(s ? height : 0.0f)};
         float n[3],df=devices_trace_unfeatured(&devices,pa,pb,r,n);   /* the door panels at rest are features of the mover (level_objects_gather) */
-        if(df<f) { f=df;memcpy(normal,n,12); }
+        if(df<f) { f=df;dce_memcpy(normal,n,12); }
     }
     return f;
 }
@@ -36086,7 +36092,7 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
         *impact=0.0f;
         if(lift_total!=0.0f && !*grounded) amove_player_crouch_lift(lift_total/(float)pieces);
         if(amove_player_step_aim(&in,aiming,feet,&out)) { mover_end(&mk,MK_PLAYER);return 0; }
-        memcpy(origin,out.start,12);   /* the clip sweeps from where the step started (a placement may have been lifted out of a wall first) */
+        dce_memcpy(origin,out.start,12);   /* the clip sweeps from where the step started (a placement may have been lifted out of a wall first) */
         *fall_speed=out.fall_speed;*grounded=out.grounded;*impact=out.impact;
         if(limits) { vel[0]=out.velocity[0];vel[1]=out.velocity[1]; }
         amove_clip_t clip;   /* the door panels clip the finished step (the props are features of the mover) */
@@ -36236,8 +36242,8 @@ static int swarm_ray(void *ctx, const float a[3], const float b[3], float *fract
     (void)ctx;
     coll_trace_t t;
     float best = 1.0f;
-    if (coll_trace(a, b, 0.0f, &t) && t.fraction < best) { best = t.fraction; memcpy(normal, t.normal, 12); }
-    if (vehicle_ready && vehcoll_trace(&vehicle_coll, &vehicles, &vehicle_defs, a, b, 0.0f, -1, 0, &t) && t.fraction < best) { best = t.fraction; memcpy(normal, t.normal, 12); }
+    if (coll_trace(a, b, 0.0f, &t) && t.fraction < best) { best = t.fraction; dce_memcpy(normal, t.normal, 12); }
+    if (vehicle_ready && vehcoll_trace(&vehicle_coll, &vehicles, &vehicle_defs, a, b, 0.0f, -1, 0, &t) && t.fraction < best) { best = t.fraction; dce_memcpy(normal, t.normal, 12); }
     *fraction = best;
     return best < 1.0f;
 }
@@ -36248,7 +36254,7 @@ static int swarm_walk(int slot, float pos[3], const float delta[3]) {
     PERF_ADD(trace_move);
     const amove_body_t who = actor_who(&gameplay.actors[slot]);
     const float radius = amove_radius(&who);
-    float origin[3]; memcpy(origin, pos, 12);
+    float origin[3]; dce_memcpy(origin, pos, 12);
     int r = swarm_step(pos, delta, radius, swarm_ray, NULL);
     if (r >= 0) {
         float n[3];
@@ -36750,7 +36756,7 @@ static float actor_dive_time(const gameplay_actor_t *a, const model_t *m) {
 /* The bipd's DCDA row: the variant's unit tag (wpn_variant_t.unit_tag, export_weapons.py: actv `unit`) picks its thresholds, an actor
  * with no variant gets the graph's default row. 1 when the row exists. */
 static int actor_damage_row(const gameplay_actor_t *a, const model_t *m, anim_damage_thresholds_t *th) {
-    memset(th, 0, sizeof(*th));
+    dce_memset(th, 0, sizeof(*th));
     if (!m->graph->has_damage) return 0;
     const wpn_variant_t *v = weapon_variant(a->variant_tag);
     return anim_damage_thresholds(&m->graph->damage, v ? v->unit_tag : 0, th) >= 0;
@@ -36761,7 +36767,7 @@ static int actor_damage_row(const gameplay_actor_t *a, const model_t *m, anim_da
  * one leaves the actor unable to ping, as before. */
 static void actor_set_thresholds(int slot, const gameplay_actor_t *a) {
     actor_fire[slot].active = 0;   /* a new unit in the slot starts with no weapon overlay (the spawn zeroes its animator the same way) */
-    memset(&actor_melee[slot], 0, sizeof(actor_melee[slot]));   /* and no swing clip: the animator it zeroed is not in a swing */
+    dce_memset(&actor_melee[slot], 0, sizeof(actor_melee[slot]));   /* and no swing clip: the animator it zeroed is not in a swing */
     const model_t *m = animated_model(a->model_tag);
     anim_damage_thresholds_t th;
     if (!m || !actor_damage_row(a, m, &th)) return;
@@ -36863,8 +36869,8 @@ static void custom_anim_load(const char *path) {
     script_perm_count = 0;   /* the rows' keys are this map's object names and spawn ids */
     sndclass_reset();
     conv_gate_reset();
-    memset(custom_spawn, 0, sizeof(custom_spawn));
-    memset(actor_custom, 0, sizeof(actor_custom));
+    dce_memset(custom_spawn, 0, sizeof(custom_spawn));
+    dce_memset(actor_custom, 0, sizeof(actor_custom));
     FILE *f = fopen(path, "rb");
     if (!f) return;
     uint32_t head[2];
@@ -36876,8 +36882,8 @@ static void custom_anim_load(const char *path) {
  * shield_swap_permutation, the same swap the Jackal's depleted shield uses (shield_swap_prepare). The rows are by scenario object name (machines, scenery) or by spawn row (a unit of an ai
  * reference, resolved when the script runs); the "region|permutation" names are campaign/customanim.bin entries after the clip names. A permutation the model lacks changes nothing. */
 static void custom_anim_reset(void) {
-    memset(custom_spawn, 0, sizeof(custom_spawn));
-    memset(actor_custom, 0, sizeof(actor_custom));
+    dce_memset(custom_spawn, 0, sizeof(custom_spawn));
+    dce_memset(actor_custom, 0, sizeof(actor_custom));
     script_perm_count = 0;
     sndclass_reset();   /* the class gains are the script's: a revert and a new map start them whole */
     conv_gate_reset();  /* and so are the conversations' runs and holds */
@@ -37144,7 +37150,7 @@ static void corpse_move(int slot,corpse_t *c,const float delta[3]) {
 }
 static void corpse_tick(uint32_t now) {
     float before[CORPSE_MAX][3];
-    for (int i = 0; i < CORPSE_MAX; i++) memcpy(before[i], corpse_pool.c[i].pos, 12);
+    for (int i = 0; i < CORPSE_MAX; i++) dce_memcpy(before[i], corpse_pool.c[i].pos, 12);
     corpse_step(&corpse_pool, now, corpse_motion, NULL);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     if (mp_mode!=3) corpse_pressure(&corpse_pool, now, CORPSE_PRESSURE_FREE, CORPSE_PRESSURE_FADING, CORPSE_FADE_DELAY, CORPSE_FADE_TICKS, corpse_exempt_cb, NULL);   /* native host owns object destruction */
@@ -37155,7 +37161,7 @@ static void corpse_tick(uint32_t now) {
         corpse_t *c = &corpse_pool.c[i];
         float delta[3] = { c->pos[0] - before[i][0], c->pos[1] - before[i][1], 0.0f };
         if (!c->used || (delta[0] == 0.0f && delta[1] == 0.0f)) continue;
-        memcpy(c->pos, before[i], 12);
+        dce_memcpy(c->pos, before[i], 12);
         if (c->is_player) continue;   /* the player's biped uses player physics: its throttle replaces frame_info, its death clip does not slide (bipeds.c:3752-3824) */
         corpse_move(i, c, delta);
         corpse_ground_tilt(i, c->pos);   /* #164: the slope it slid onto */
@@ -37179,7 +37185,7 @@ static void drop_weapon_now(const weapon_drop_t *w) {
     float pos[3] = { w->pos[0], w->pos[1], w->pos[2] };
     int slot = corpse_find_by_actor(&corpse_pool, w->id);
     const corpse_t *c = slot >= 0 ? corpse_get(&corpse_pool, slot) : NULL;
-    if (c) memcpy(pos, c->pos, 12);
+    if (c) dce_memcpy(pos, c->pos, 12);
     pos[2] += PICKUP_DROP_HEIGHT;   /* F124: from the hand, it falls to the floor (pickups_physics_frame) */
 #if DCE_MULTIPLAYER
     if (mp_mode) { gameplay_spawn_weapon_pickup(&gameplay, mp_drop_id(), 0, w->kind, w->reserve, w->loaded, w->age_q, pos); return; }
@@ -37211,16 +37217,16 @@ static void actor_death_reset(int drops) {
     if (drops) for (unsigned i = 0; i < weapon_drop_count; i++) drop_weapon_now(&weapon_drops[i]);
     weapon_drop_count = 0;
     corpse_clear(&corpse_pool);
-    memset(veil, 0, sizeof(veil));   /* ENEMY HIDE: every actor and body starts in its state again */
+    dce_memset(veil, 0, sizeof(veil));   /* ENEMY HIDE: every actor and body starts in its state again */
 #if !DCE_MULTIPLAYER
-    memset(sfade, 0, sizeof(sfade)); sfade_calm = 0;   /* F-ENEMY-FADE-IN: the level's own population (the next SFADE_SETTLE_TICKS updates) starts drawn */
+    dce_memset(sfade, 0, sizeof(sfade)); sfade_calm = 0;   /* F-ENEMY-FADE-IN: the level's own population (the next SFADE_SETTLE_TICKS updates) starts drawn */
 #endif
-    memset(corpse_blend, 0, sizeof(corpse_blend));
-    memset(corpse_vis, 0, sizeof(corpse_vis));
-    memset(actor_ping, 0, sizeof(actor_ping));
-    memset(actor_fire, 0, sizeof(actor_fire));
-    memset(actor_melee, 0, sizeof(actor_melee));
-    memset(actor_dive_cache, 0, sizeof(actor_dive_cache));   /* a restored checkpoint brings dives (gameplay_t.dive) the cache never saw: the clip is looked up again */
+    dce_memset(corpse_blend, 0, sizeof(corpse_blend));
+    dce_memset(corpse_vis, 0, sizeof(corpse_vis));
+    dce_memset(actor_ping, 0, sizeof(actor_ping));
+    dce_memset(actor_fire, 0, sizeof(actor_fire));
+    dce_memset(actor_melee, 0, sizeof(actor_melee));
+    dce_memset(actor_dive_cache, 0, sizeof(actor_dive_cache));   /* a restored checkpoint brings dives (gameplay_t.dive) the cache never saw: the clip is looked up again */
     animator_tick = gameplay.tick;
 }
 
@@ -37311,7 +37317,7 @@ static void player_died(const float pos[3]) {
     float dir[3] = { pos[0] - p->hit_source[0], pos[1] - p->hit_source[1], 0.0f };
     unsigned side = gameplay_damage_side(dir, yaw);
     anim_damage_thresholds_t th;
-    memset(&th, 0, sizeof(th));
+    dce_memset(&th, 0, sizeof(th));
     if (player_body_bipd != UINT32_MAX) anim_damage_thresholds(&bm->graph->damage, player_body_bipd, &th);
     /* the pose the body blends from: the player's third person unit was in its idle (HYPOTHESIS, approximation: its real state and time are
      * not simulated while the first person view hides it) */
@@ -37341,18 +37347,18 @@ static void script_camera_set_dead(uint32_t ref) {
     float eye[3], fwd[3];
     float fov = DEADCAM_FOV;
     if (scam.have) {
-        memcpy(eye, scam.cur, sizeof(eye));
+        dce_memcpy(eye, scam.cur, sizeof(eye));
         shz_sincos_t y = shz_sincosf(scam.cur[3]), p = shz_sincosf(scam.cur[4]);
         fwd[0] = p.cos * y.cos; fwd[1] = p.cos * y.sin; fwd[2] = p.sin;
         if (scam.cur[6] > 0.01f) fov = scam.cur[6];
     } else {
-        memcpy(eye, cam, sizeof(eye));
-        memcpy(fwd, aim_fwd, sizeof(fwd));
+        dce_memcpy(eye, cam, sizeof(eye));
+        dce_memcpy(fwd, aim_fwd, sizeof(fwd));
         fov = 2.0f * shz_atan2f(320.0f, focal);
     }
     dead_cam_seed ^= (uint32_t)timer_us_gettime64() * 2654435761u;   /* dead_camera_new draws from the LOCAL render seed */
     deadcam_start(&sdead_cam, &dead_cam_seed, eye, fwd, fov);
-    memcpy(sdead_last, eye, sizeof(sdead_last));
+    dce_memcpy(sdead_last, eye, sizeof(sdead_last));
     sdead_ref = ref;
     sdead_active = 1;
     scam.have = 1;   /* the scripted camera owns the picture (camera_control true came first) */
@@ -37370,7 +37376,7 @@ static void script_dead_camera_frame(float dt) {
     }
     sdead_on = deadcam_update(&sdead_cam, dt, sdead_last, world_trace, NULL, &sdead_view);
     if (sdead_on) {   /* the scripted camera's pose (the vehicle sound listener, the scripted-camera tests) follows the dead camera's eye */
-        memcpy(scam.cur, sdead_view.eye, 3 * sizeof(float));
+        dce_memcpy(scam.cur, sdead_view.eye, 3 * sizeof(float));
         scam.cur[3] = shz_atan2f(sdead_view.forward[1], sdead_view.forward[0]);
         scam.cur[4] = shz_asinf(shz_clampf(sdead_view.forward[2], -1.0f, 1.0f));
     }
@@ -37491,7 +37497,7 @@ static void confetti_party(const gameplay_actor_t *a) {
     if (!confetti_pool) {
         confetti_pool = memalign(32, sizeof(*confetti_pool));
         if (!confetti_pool) return;
-        memset(confetti_pool, 0, sizeof(*confetti_pool));
+        dce_memset(confetti_pool, 0, sizeof(*confetti_pool));
         confetti_init(&confetti_pool->c);
     }
     const int cs = corpse_find_by_actor(&corpse_pool, a->id);
@@ -37500,8 +37506,8 @@ static void confetti_party(const gameplay_actor_t *a) {
     const float head[3] = { feet[0], feet[1], feet[2] + 0.44f };   /* the head centre until the draw pass hands over the marker (Junior: 0.44 wu above the feet, top 0.54) */
     const int i = confetti_start(&confetti_pool->c, a->id, cs, head, feet[2]);
     if (i >= 0 && i < CONFETTI_FOUNTAINS) {
-        memset(&confetti_pool->head[i], 0, sizeof(confetti_pool->head[i]));
-        memcpy(confetti_pool->feet[i], feet, 12);
+        dce_memset(&confetti_pool->head[i], 0, sizeof(confetti_pool->head[i]));
+        dce_memcpy(confetti_pool->feet[i], feet, 12);
     }
     if (pickup_snd[3] != WPN_NONE) sfx_play(pickup_snd[3], 255, 128);   /* the fanfare, baked about -6 dB; plays with the debug row on too; nothing is counted here */
 }
@@ -37625,7 +37631,7 @@ static void carrier_burst_flush(void) {
         const campaign_spawn_t *par=&campaign.spawns[q->parent];
         float feet[3]={q->at[0],q->at[1],q->at[2]};
         burst_floor(feet,par->pos[2]);
-        memcpy(campaign.spawns[row].pos,feet,sizeof(feet));
+        dce_memcpy(campaign.spawns[row].pos,feet,sizeof(feet));
         ai_place_spawned(&ai_state,&ai_data,&campaign,(uint32_t)row);
         made[made_count++]=(uint32_t)row;
     }
@@ -37636,7 +37642,7 @@ static void carrier_burst_flush(void) {
         for(int i=0;i<GP_MAX_ACTORS;i++) {
             gameplay_actor_t *a=&gameplay.actors[i];
             if(!a->occupied || a->id!=made[k] || a->state==GP_DEAD || gameplay.player.dead) continue;
-            a->target=-1;a->last_seen=2.0f;memcpy(a->last_target,gameplay.player_pos,sizeof(a->last_target));   /* actor_default_state_alert */
+            a->target=-1;a->last_seen=2.0f;dce_memcpy(a->last_target,gameplay.player_pos,sizeof(a->last_target));   /* actor_default_state_alert */
             break;
         }
 }
@@ -37706,7 +37712,7 @@ static void firefight_forget_drop(uint32_t id) {
     if (id >= 0x10000u && id - 0x10000u < FF_SPAWN_ROWS) ff.loot_fades[id - 0x10000u] = ff.loot_pending[id - 0x10000u] = 0;   /* src/ff_loot.h: its clock stops */
     for (int i = 0; i < GP_MAX_PICKUPS; i++) if (gameplay.pickups[i].occupied && gameplay.pickups[i].id == id) { gameplay.pickups[i].occupied = 0; gameplay.pickups[i].amount = 0; }
     for (unsigned k = 0; k < gameplay.pickup_save_count; k++)
-        if (gameplay.pickup_save[k].id == id) { memmove(&gameplay.pickup_save[k], &gameplay.pickup_save[k + 1], (size_t)(gameplay.pickup_save_count - k - 1) * sizeof(gameplay.pickup_save[0])); gameplay.pickup_save_count--; break; }
+        if (gameplay.pickup_save[k].id == id) { dce_memmove(&gameplay.pickup_save[k], &gameplay.pickup_save[k + 1], (size_t)(gameplay.pickup_save_count - k - 1) * sizeof(gameplay.pickup_save[0])); gameplay.pickup_save_count--; break; }
 }
 static void firefight_drops_trim(void) {
     unsigned alive = 0;
@@ -37782,7 +37788,7 @@ static void firefight_take_supply(unsigned amount) {
  * its record, else taking it would leave no mark and populate_pickups would put it down again at once. */
 static void firefight_rearm_ring(void) {
     for (unsigned k = 0; k < gameplay.pickup_save_count; ) {
-        if (gameplay.pickup_save[k].model_tag && !gameplay.pickup_save[k].remaining) { memmove(&gameplay.pickup_save[k], &gameplay.pickup_save[k + 1], (size_t)(gameplay.pickup_save_count - k - 1) * sizeof(gameplay.pickup_save[0])); gameplay.pickup_save_count--; }
+        if (gameplay.pickup_save[k].model_tag && !gameplay.pickup_save[k].remaining) { dce_memmove(&gameplay.pickup_save[k], &gameplay.pickup_save[k + 1], (size_t)(gameplay.pickup_save_count - k - 1) * sizeof(gameplay.pickup_save[0])); gameplay.pickup_save_count--; }
         else k++;
     }
     for (uint32_t i = 0; i < static_placement_count; i++) if (placements[i].kind == 3 || placements[i].kind == 4) placements[i].hidden = 0;
@@ -37877,7 +37883,7 @@ static unsigned ff_special_cap_run = 1;                  /* sword commanders + s
 #define FF_GUESTS (OPC_GUEST_SLOTS + 1)                  /* the contract's guest column + the sword commander from wave 8 */
 static struct { int entry; uint8_t wave, sword; } ff_guest[FF_GUESTS];
 static uint8_t ff_row_special[FF_SPAWN_ROWS];            /* the row's unit is a SPECIAL (a sword commander or a sentinel: firefight_mix.h ffm_is_special) */
-static void ff_mix_reset(void) { memset(ff_row_special, 0, sizeof(ff_row_special)); ff_mix_ready = 0; ff_mix_n = 0; memset(&ff_mix, 0, sizeof(ff_mix)); memset(ff_row_weapon, 0xFF, sizeof(ff_row_weapon)); }
+static void ff_mix_reset(void) { dce_memset(ff_row_special, 0, sizeof(ff_row_special)); ff_mix_ready = 0; ff_mix_n = 0; dce_memset(&ff_mix, 0, sizeof(ff_mix)); dce_memset(ff_row_weapon, 0xFF, sizeof(ff_row_weapon)); }
 static void ff_mix_prepare(void) {
     ff_mix_ready = 1;
     for (unsigned k = 0; k < WPN_TYPES; k++) {
@@ -37944,7 +37950,7 @@ static int firefight_spawn(const ff_order_t *o) {
             const unsigned count = ff_wave_units_at(wave, ff.dir.step) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), budget = ff_budget_at(ffm_budget(wave), ff.dir.step);
             if (ff.side == FF_SIDE_QUARANTINE) {   /* QUARANTINE: the wave's Covenant / Flood / sentinel shares, a contract's fixed row or drawn per wave from the seed */
                 uint8_t pct[FFM_GROUPS];
-                if (ff_quar_fixed) memcpy(pct, ff_quar_mix, sizeof(pct)); else ffm_quar_share(ff.dir.seed, wave, pct);
+                if (ff_quar_fixed) dce_memcpy(pct, ff_quar_mix, sizeof(pct)); else ffm_quar_share(ff.dir.seed, wave, pct);
                 ffm_compose_mixed(&ff_mix, ff_mix_e, ff_mix_n, wave, tier, count, ff.dir.seed, budget, pct);
                 printf("FIREFIGHT QUARANTINE wave %d: covenant %u%% flood %u%% sentinel %u%% (%s), %u units\n", wave, (unsigned)pct[FFM_G_COVENANT], (unsigned)pct[FFM_G_FLOOD], (unsigned)pct[FFM_G_SENTINEL],
                        ff_quar_fixed ? "the contract's" : "this wave's draw", ff_mix.count);
@@ -38029,7 +38035,7 @@ static const char *firefight_chat_line(int slot, int situation) {
 }
 static void firefight_lines_close(void) {
     ffc_line_hook = NULL;
-    memset(&ff_lines, 0, sizeof(ff_lines));
+    dce_memset(&ff_lines, 0, sizeof(ff_lines));
     free(ff_lines_data);
     ff_lines_data = NULL;
 }
@@ -38039,7 +38045,7 @@ static void firefight_lines_open(void) {
     size_t n = 0;
     ff_lines_data = outpost_file_load("outpost_lines.bin", &n);
     if (!ff_lines_data || !oct_img_open(&ff_lines, ff_lines_data, n)) { printf("OUTPOST chat: no lines image on this disc: the roster bots stay quiet\n"); firefight_lines_close(); return; }
-    memset(&ff_lines_state, 0, sizeof(ff_lines_state));
+    dce_memset(&ff_lines_state, 0, sizeof(ff_lines_state));
     ff_lines_state.rng = (uint32_t)timer_us_gettime64() | 1u;
     ot_mem(&outpost, &ff_lines_mem);
     ffc_line_hook = firefight_chat_line;
@@ -38201,7 +38207,7 @@ static void firefight_record_run(void) {
     int score = ff.score;
     if (!ff.over && ff.dir.state != FF_DIR_VICTORY) score += ff_open_wave_score(ff.dir.wave, (gameplay.player.health + (gameplay.player.shield > 100.0f ? 100.0f : gameplay.player.shield)) * 0.5f);
     ffr_entry_t e;
-    memset(&e, 0, sizeof(e));
+    dce_memset(&e, 0, sizeof(e));
     e.score = score > 0 ? (uint32_t)score : 0u;
     e.wave = (uint8_t)(ff.dir.wave > 255 ? 255 : ff.dir.wave);
     e.side = (uint8_t)(ff.side | ff.pick << 4);   /* the low nibble the side, the high one the ARENA row's pick (old entries: PURGATORY; 0 / 1 are the flat two as before) */
@@ -38338,11 +38344,11 @@ static uint32_t * __attribute__((noinline)) models_pak_table(uint32_t *mcount_ou
     return table;
 }
 static unsigned firefight_resolve_bots(void) {
-    memset(&ff_bot_ros, 0, sizeof(ff_bot_ros));
+    dce_memset(&ff_bot_ros, 0, sizeof(ff_bot_ros));
     uint32_t *table = NULL, mcount = 0;
     table = models_pak_table(&mcount);
     unsigned n = 0;
-    for (unsigned i = 0; i < FFA_BOTS; i++) { ffs_resolve(OUTPOST_RELEASE, firefight_bot_row(i), &ff_bot_skill[i]); memset(&ff_refill[i], 0, sizeof(ff_refill[i])); }
+    for (unsigned i = 0; i < FFA_BOTS; i++) { ffs_resolve(OUTPOST_RELEASE, firefight_bot_row(i), &ff_bot_skill[i]); dce_memset(&ff_refill[i], 0, sizeof(ff_refill[i])); }
     for (unsigned i = 0; table && i < FFA_BOTS; i++)
         for (unsigned k = 0; k < 2; k++) {
             const uint32_t model = named_tag("edom", ff_bot_defs[i][k].model);
@@ -38382,7 +38388,7 @@ static int firefight_bot_actor(unsigned i) {
 static int ff_bot_los(void *user, const float a[3], const float b[3]) {
     (void)user;
     coll_trace_t t;
-    memset(&t, 0, sizeof(t));
+    dce_memset(&t, 0, sizeof(t));
     t.fraction = 1.0f;
     coll_trace(a, b, 0.0f, &t);
     return t.fraction >= 0.999f;
@@ -38395,12 +38401,12 @@ static void firefight_allies_start(void) {
     if (want && !body) printf("FIREFIGHT bots: no Chief body on this host (player body not loaded): none this run\n");
     ffa_event_fn ev = ff_allies.event;
     void *user = ff_allies.user;
-    memset(&ff_allies, 0, sizeof(ff_allies));
+    dce_memset(&ff_allies, 0, sizeof(ff_allies));
     ff_allies.event = ev; ff_allies.user = user;
     ffa_init(&ff_allies, 1u + want);
-    memcpy(ff_allies.skill, ff_bot_skill, sizeof(ff_allies.skill));   /* O3: after ffa_init (it clears the record) */
+    dce_memcpy(ff_allies.skill, ff_bot_skill, sizeof(ff_allies.skill));   /* O3: after ffa_init (it clears the record) */
     ff_allies.player_revive_time = ffs_player_revive_time(OUTPOST_RELEASE, ff_base_medbay);   /* O9 MED BAY */
-    memset(&ff_ghost, 0, sizeof(ff_ghost));
+    dce_memset(&ff_ghost, 0, sizeof(ff_ghost));
     ff_allies.event = firefight_ally_event; ff_allies.user = NULL;   /* ffa_init keeps what was set; the run start cleared it */
     gameplay.pickup_pack_range = FFA_PACK_RESIDENT_WU;   /* the bots can see the health and shield packs round the arena, not only the ones at the player's feet */
     ffa_set_env(&ff_allies, firefight_route, ff_bot_los, NULL);   /* B3: the COVER stance and a hurt bot look for a hidden spot; the route: the BSP arena's portals (A2; 0 on the plane: straight) */
@@ -38411,7 +38417,7 @@ static void firefight_allies_start(void) {
         if (i >= want || !ff_bot_ros.ok[i] || !body) { b->state = FFA_ABSENT; continue; }
         const shz_sincos_t sc = shz_sincosf(0.5f + (float)i * 2.0943951f);
         float at[3] = { gameplay.player_pos[0] + sc.cos * 2.0f, gameplay.player_pos[1] + sc.sin * 2.0f, 0.0f };
-        if (ff_world.bsp && i + 1 < ff_world.bsp->start_count) memcpy(at, ff_world.bsp->starts[i + 1], sizeof(at));   /* 69 ARENA: the baked starts beside the player's */
+        if (ff_world.bsp && i + 1 < ff_world.bsp->start_count) dce_memcpy(at, ff_world.bsp->starts[i + 1], sizeof(at));   /* 69 ARENA: the baked starts beside the player's */
         campaign_synth_unit(&campaign, FF_BOT_ROW0 + i, ff_bot_ros.model_tag[i], ff_bot_ros.variant_tag[i], GP_MARINE, GP_HUMAN, at, atan2_refined(-sc.sin, -sc.cos), 1);
         made++;
     }
@@ -38434,7 +38440,7 @@ static void firefight_allies_start(void) {
 static void firefight_bot_revive(unsigned i) {
     const uint32_t row = FF_BOT_ROW0 + i;
     float at[3], yaw = 0.0f;
-    memcpy(at, ff_allies.bot_v[i].pos, sizeof(at));
+    dce_memcpy(at, ff_allies.bot_v[i].pos, sizeof(at));
     const int old = firefight_bot_actor(i);
     if (old >= 0) yaw = gameplay.actors[old].yaw;
     forget_actor(row);
@@ -38503,8 +38509,8 @@ static void firefight_allies_frame(float dt) {
         const int ghost = ffa_ghost_step(&ff_ghost, &ff_allies, i, dt);
         if (ghost == FFA_GHOST_RETRY) {
             float at[3];
-            memcpy(at, b->pos, sizeof(at));
-            if (at[0] == 0.0f && at[1] == 0.0f && at[2] == 0.0f) memcpy(at, gameplay.player_pos, sizeof(at));   /* never placed: next to the player */
+            dce_memcpy(at, b->pos, sizeof(at));
+            if (at[0] == 0.0f && at[1] == 0.0f && at[2] == 0.0f) dce_memcpy(at, gameplay.player_pos, sizeof(at));   /* never placed: next to the player */
             campaign_synth_unit(&campaign, FF_BOT_ROW0 + i, ff_bot_ros.model_tag[i], ff_bot_ros.variant_tag[i], GP_MARINE, GP_HUMAN, at, 0.0f, 1);
             populate_actors();
             b->actor = (int16_t)firefight_bot_actor(i);
@@ -38638,7 +38644,7 @@ static void firefight_ghost_wave_start(void) {
         gameplay_actor_t *a = &gameplay.actors[i];
         if (!a->occupied || a->id != (uint32_t)row || a->state == GP_DEAD) continue;
         a->target = -1; a->last_seen = 2.0f;
-        memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
+        dce_memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
         firefight_difficulty_shape(a);   /* DIFFICULTY: the driver is one of the wave's units */
         if (seat >= 0 && vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, i)) a->ai_flags |= GP_AI_SEATED;
         printf("FIREFIGHT wave %d: a Ghost (slot %d) driven by %s\n", ff.dir.wave, vi, ff_ros.kind[roster] == GP_ELITE ? "an elite" : "a jackal");
@@ -38828,7 +38834,7 @@ static void firefight_hog_seats(void) {
             ff_veh.board[i] = 0;
             continue;
         }
-        memcpy(a->goal, feet, 12); a->goal_valid = 1; a->ai_flags &= (uint16_t)~GP_AI_HOLD;
+        dce_memcpy(a->goal, feet, 12); a->goal_valid = 1; a->ai_flags &= (uint16_t)~GP_AI_HOLD;
     }
     if (++ff_veh.seat_timer < FFVH_SEAT_PERIOD) return;
     ff_veh.seat_timer = 0;
@@ -38840,7 +38846,7 @@ static void firefight_hog_seats(void) {
     if (vi < 0) return;
     const vehicle_t *v = &vehicles.v[vi];
     ffh_in_t in;
-    memset(&in, 0, sizeof(in));
+    dce_memset(&in, 0, sizeof(in));
     in.player_role = (int8_t)(player_vehicle == vi && player_seat >= 0 ? firefight_hog_seat_role(v, player_seat) : -1);
     if (player_vehicle == vi && in.player_role < 0) in.player_role = FFH_ROLE_PASSENGER;   /* a seat the table does not name: he rides */
     in.usable = !(v->flags & VEH_F_DEAD) && v->up[2] > FFVH_UPRIGHT_K;
@@ -38857,7 +38863,7 @@ static void firefight_hog_seats(void) {
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         const ffa_bot_t *b = &ff_allies.bot[i];
         ffh_bot_t *o = &bots[i];
-        memset(o, 0, sizeof(*o));
+        dce_memset(o, 0, sizeof(*o));
         o->role = -1;
         o->alive = b->state == FFA_ALIVE && b->actor >= 0;
         o->drive_pref = ot_slot_roster((int)i) >= 0 ? opr_rows[ot_slot_roster((int)i)].drive_pref : ot_slot_import((int)i) >= 0 ? (uint8_t)oib_drive_pref(&outpost.import[ot_slot_import((int)i)]) : ffb_people[i].drive_pref;   /* the seated bot's own (OPR_DRIVE_* is the order of FFB_PREF_*; a friend's import: DRIVER loves it, the rest drive if nobody else), else the slot's companion */
@@ -38925,9 +38931,9 @@ static void firefight_sentinels_tick(float dt) {
         int kind = FFS_GOAL_NONE;
         if (a->target != -2 && a->last_seen > 0.0f) {
             const int seen = gameplay_actor_sees_target(a);
-            if (seen && a->target == -1) memcpy(goal, gameplay.player_pos, sizeof(goal));
-            else if (seen && a->target >= 0 && a->target < GP_MAX_ACTORS && gameplay.actors[a->target].occupied) memcpy(goal, gameplay.actors[a->target].pos, sizeof(goal));
-            else memcpy(goal, a->last_target, sizeof(goal));
+            if (seen && a->target == -1) dce_memcpy(goal, gameplay.player_pos, sizeof(goal));
+            else if (seen && a->target >= 0 && a->target < GP_MAX_ACTORS && gameplay.actors[a->target].occupied) dce_memcpy(goal, gameplay.actors[a->target].pos, sizeof(goal));
+            else dce_memcpy(goal, a->last_target, sizeof(goal));
             kind = seen ? FFS_GOAL_SEEN : FFS_GOAL_KNOWN;
         }
         for (int k = 0; k < steps; k++) {
@@ -38943,11 +38949,11 @@ static void firefight_sentinels_tick(float dt) {
             const float to[3] = { a->pos[0] + delta[0], a->pos[1] + delta[1], a->pos[2] + delta[2] };
             coll_trace_t h;
             float f = 1.0f, n[3] = { 0.0f, 0.0f, 1.0f };
-            if (coll_trace(a->pos, to, FFS_RADIUS, &h) && h.fraction < f) { f = h.fraction; memcpy(n, h.normal, sizeof(n)); }
+            if (coll_trace(a->pos, to, FFS_RADIUS, &h) && h.fraction < f) { f = h.fraction; dce_memcpy(n, h.normal, sizeof(n)); }
             {
                 float bn[3];
                 const float b = ff_barrier_trace(&ff_world, a->pos, to, FFS_RADIUS, bn);
-                if (b < f) { f = b; memcpy(n, bn, sizeof(n)); }
+                if (b < f) { f = b; dce_memcpy(n, bn, sizeof(n)); }
             }
             if (f < 1.0f) { f = f > 0.02f ? f - 0.02f : 0.0f; ffs_hit(s, n); }
             for (int c = 0; c < 3; c++) a->pos[c] += delta[c] * f;
@@ -38989,7 +38995,7 @@ static void firefight_aggro(gameplay_actor_t *a) {
     if (best == -2) return;
     a->target = (int16_t)best;
     if (a->last_seen < 1.0f) a->last_seen = 1.0f;
-    memcpy(a->last_target, at, sizeof(a->last_target));
+    dce_memcpy(a->last_target, at, sizeof(a->last_target));
 }
 #define FF_ADVANCE_WU 32.8f    /* 100 m in wu */
 #define FF_ADVANCE_STOP 5.0f   /* wu: nearer its target than this a unit fights where it stands (the armed keep of gameplay.c is 4) */
@@ -39147,9 +39153,9 @@ static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
     float scale = 1.0f;
     const ff_bsp_arena_t *a = ff_world.bsp;
     if (ff_lanes.count) {   /* the lanes beyond the barrier: the enemies come in from outside (outpost_lanes.h); the same out-of-sight / not-near / not-recent rules choose */
-        for (; n < ff_lanes.count && n < FFSP_MAX_SPOTS; n++) memcpy(spot[n], ff_lanes.p[n], sizeof(spot[n]));
+        for (; n < ff_lanes.count && n < FFSP_MAX_SPOTS; n++) dce_memcpy(spot[n], ff_lanes.p[n], sizeof(spot[n]));
     } else if (a && a->spawn_count) {
-        for (; n < a->spawn_count && n < FFSP_MAX_SPOTS; n++) memcpy(spot[n], a->spawns[n], sizeof(spot[n]));
+        for (; n < a->spawn_count && n < FFSP_MAX_SPOTS; n++) dce_memcpy(spot[n], a->spawns[n], sizeof(spot[n]));
         scale = ff_bsp_spawn_scale(a);   /* OUTPOST M2: the piece's spawn minimum over FFSP_NEAR_WU (the bake's; exactly 1 for the free-play four, 10 wu); a room keeps tier 0 reachable */
     } else {   /* the plane: the arena's spawn circle, as the director's points were */
         scale = ff.dir.spawn_r * (1.0f / FF_SPAWN_R);
@@ -39161,7 +39167,7 @@ static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
     unsigned nw = 0, nv = 0;
     if (!gameplay.player.dead) {   /* the player: the camera's eye and facing */
         ffsp_watcher_t *p = &w[nw++];
-        memcpy(p->pos, cam, sizeof(p->pos));
+        dce_memcpy(p->pos, cam, sizeof(p->pos));
         const float l2 = shz_vec2_magnitude_sqr(shz_vec2_init(aim_fwd[0], aim_fwd[1]));
         const float k = l2 > 1e-6f ? shz_inv_sqrtf(l2) : 0.0f;
         p->fwd[0] = aim_fwd[0] * k; p->fwd[1] = aim_fwd[1] * k;
@@ -39239,13 +39245,13 @@ static float firefight_killz_floor(void) {
             lowest = okz_lowest_circle(chunks, sizeof(bsp_chunk), offsetof(bsp_chunk, lo), offsetof(bsp_chunk, hi), counts[2], ox, oy, r);
         okz_floor_z = okz_floor_deep(okz_floor(lowest), okz_spot_low(ar));   /* #398: never more than OKZ_DEEP_WU under the baked cells: a pit under the arena is out of it */
         okz_key[0] = ox; okz_key[1] = oy; okz_key[2] = r; okz_key_ok = 1;
-        memset(&okz_player, 0, sizeof(okz_player)); memset(okz_bot, 0, sizeof(okz_bot));
+        dce_memset(&okz_player, 0, sizeof(okz_player)); dce_memset(okz_bot, 0, sizeof(okz_bot));
     }
     return okz_floor_z;
 }
 static void firefight_killz_player_to(const float feet[3]) {   /* the player's last ground (feet): the camera, the body and the revive circle all use it */
     cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + coll_eye_offset(player_head);
-    memcpy(gameplay.player_pos, feet, 12);
+    dce_memcpy(gameplay.player_pos, feet, 12);
     player_fall = 0.0f;
 }
 static void firefight_killz(void);   /* below, with combat_world and actor_fall_kills */
@@ -39922,7 +39928,7 @@ static void firefight_killz(void) {
         if (bot >= 0 && bot < FFA_BOTS) {
             float to[3];
             if (okz_place(&okz_bot[bot], &okz_player, to)) {   /* tester report b8 (OUTPOST contract 2, the lifepod docks): a fallen ally comes back, alive, on its last ground (was: put there and killed) */
-                memcpy(a->pos, to, 12); a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
+                dce_memcpy(a->pos, to, 12); a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
                 continue;
             }
         }
@@ -39933,13 +39939,13 @@ static void firefight_killz(void) {
     for (unsigned b = 0; b < FFA_BOTS; b++) {
         float to[3];
         if (ff_allies.bot[b].state == FFA_DOWNED && okz_below(ff_allies.bot[b].pos[2], floor_z) && okz_place(&okz_bot[b], &okz_player, to)) {
-            memcpy(ff_allies.bot[b].pos, to, 12); memcpy(ff_allies.bot_v[b].pos, to, 12);
-            ff_allies.bot[b].state = FFA_ALIVE; ffv_reset(&ff_allies.bot_v[b]); memcpy(ff_allies.bot_v[b].pos, to, 12);   /* the b8 report: it does not wait for a revive, it is up again on its last ground */
+            dce_memcpy(ff_allies.bot[b].pos, to, 12); dce_memcpy(ff_allies.bot_v[b].pos, to, 12);
+            ff_allies.bot[b].state = FFA_ALIVE; ffv_reset(&ff_allies.bot_v[b]); dce_memcpy(ff_allies.bot_v[b].pos, to, 12);   /* the b8 report: it does not wait for a revive, it is up again on its last ground */
             firefight_bot_revive(b);
         }
     }
     if (ff_allies.player_state == FFA_DOWNED && okz_below(ff_allies.player_v.pos[2], floor_z) && okz_player.valid) {
-        memcpy(ff_allies.player_v.pos, okz_player.pos, 12);
+        dce_memcpy(ff_allies.player_v.pos, okz_player.pos, 12);
     }
 }
 
@@ -39973,7 +39979,7 @@ static void firefight_outside_tick(float dt) {
             if (!outside) okz_note(&ffsr_bot_safe[bot], a->pos, -OKZ_NONE, 1);
             if (ffsr_friend_step(&ffsr_bot_out[bot], outside, dt)) {
                 float to[3];
-                if (okz_place(&ffsr_bot_safe[bot], &ffsr_player_safe, to)) { memcpy(a->pos, to, 12); a->vel[0] = a->vel[1] = a->vel[2] = 0.0f; }
+                if (okz_place(&ffsr_bot_safe[bot], &ffsr_player_safe, to)) { dce_memcpy(a->pos, to, 12); a->vel[0] = a->vel[1] = a->vel[2] = 0.0f; }
             }
             continue;
         }
@@ -39999,7 +40005,7 @@ static void firefight_outside_tick(float dt) {
  * checks that). The effect's screen flash, vibration and sound are the events the compiler emits next to this one. */
 static void player_script_damage(uint32_t lower_bits, float upper) {
     float lower;
-    memcpy(&lower, &lower_bits, sizeof(lower));
+    dce_memcpy(&lower, &lower_bits, sizeof(lower));
     const int scaled=script_damage_scaled;
     script_damage_scaled=0;
     if(gameplay.player.dead || !(upper>=lower) || !(upper>0.0f)) return;
@@ -40013,8 +40019,8 @@ static int ff_tp_active(void) {
     return firefight_mode && FIREFIGHT_THIRD_PERSON && campaign_mode && !cinema_mode && player_vehicle < 0 && !gameplay.player.dead && !(scam.on && scam.have) && !dead_view_on;
 }
 static void ff_tp_reset(void) {
-    memset(&ff_tp_cam, 0, sizeof(ff_tp_cam)); memset(&ff_tp_turn, 0, sizeof(ff_tp_turn));
-    memset(ff_tp_seat_ok, 0, sizeof(ff_tp_seat_ok)); ff_tp_air_ticks = ff_tp_land_prev = 0; ff_tp_pose_tick = ff_tp_land_tick = 0;   /* a new run: the clips are resolved again, the air and landing clocks at rest */
+    dce_memset(&ff_tp_cam, 0, sizeof(ff_tp_cam)); dce_memset(&ff_tp_turn, 0, sizeof(ff_tp_turn));
+    dce_memset(ff_tp_seat_ok, 0, sizeof(ff_tp_seat_ok)); ff_tp_air_ticks = ff_tp_land_prev = 0; ff_tp_pose_tick = ff_tp_land_tick = 0;   /* a new run: the clips are resolved again, the air and landing clocks at rest */
     ff_tp_aim_k = 0.0f; ff_tp_side = (float)ff_tp_side_manual; ff_tp_stick[0] = ff_tp_stick[1] = 0.0f;
     ff_tp_action_clip = -1;
 }
@@ -40046,19 +40052,19 @@ static void ff_tp_socket_blend(float pos[3]) {
  * Otherwise the eye (first_person_camera_deterministic): returns 0. */
 static int player_view_ray(float pos[3]) {
     if (ff_tp_active() && chase_view_on) {
-        if (!ff_tp_cam.valid) { memcpy(pos, chase_view_pos, 3 * sizeof(float)); return 1; }
+        if (!ff_tp_cam.valid) { dce_memcpy(pos, chase_view_pos, 3 * sizeof(float)); return 1; }
         float offset[3], full[3];
         ff_tp_offset(offset);
         const shz_vec3_t p = shz_vec3_add(shz_vec3_init(ff_tp_cam.pos[0], ff_tp_cam.pos[1], ff_tp_cam.pos[2]),
                                         shz_vec3_init(offset[0], offset[1], offset[2]));
         full[0] = p.x; full[1] = p.y; full[2] = p.z;
         ff_tp_socket_blend(full);   /* zoomed: the weapon's firing socket, as the drawn camera */
-        memcpy(pos, cam, sizeof(full));
+        dce_memcpy(pos, cam, sizeof(full));
         fftp_cam_blend(pos, full, ff_tp_pull);
         return 1;
     }
     if (player_vehicle >= 0 && vehicle_view_position(pos)) return 1;
-    memcpy(pos, cam, 3 * sizeof(float));
+    dce_memcpy(pos, cam, 3 * sizeof(float));
     return 0;
 }
 /* units.c unit_get_camera_position :7404-7419: a seated unit's camera position is its seat's camera marker (the vehicle's position when the seat names none) = the focus of the seat's
@@ -40069,7 +40075,7 @@ static int player_seat_camera(float out[3]) {
     if (!v->created || vehicle_player_seat(v) != player_seat || v->type >= VEHICLE_TYPES_MAX || player_seat < 0 || player_seat >= VEHICLE_MAX_SEATS) return 0;
     chasecam_cmd_t cmd;
     vehicle_camera_command(&vehicle_defs, v, player_seat, &vehicle_cam_marker[v->type][player_seat], pitch, &cmd);
-    memcpy(out, cmd.focus, 3 * sizeof(float));
+    dce_memcpy(out, cmd.focus, 3 * sizeof(float));
     return 1;
 }
 static void player_unit_origin(float out[3]);   /* the player's unit position (OpenCE object.position), below with the seat's eye */
@@ -40084,7 +40090,7 @@ static int ff_tp_aim(float out[3], float hit[3]) {
     player_unit_origin(unit);
     aim_line_segment(o, aim_fwd, unit, start, end);
     gameplay_player_aim_point(&gameplay, start, end, &combat_world, p);
-    if (hit) memcpy(hit, p, sizeof(p));
+    if (hit) dce_memcpy(hit, p, sizeof(p));
     fftp_converge(cam, aim_fwd, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);
     return 1;
 }
@@ -40185,7 +40191,7 @@ static void player_melee_blow(void) {
     lunge_blow = 0; lunge_left = 0.0f;
 #endif
     float dir[3];
-    if(!ff_tp_aim(dir,NULL)) memcpy(dir,aim_fwd,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle */
+    if(!ff_tp_aim(dir,NULL)) dce_memcpy(dir,aim_fwd,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle */
     gameplay_melee_t r=gameplay_melee(&gameplay,cam,dir,m,scale,&combat_world);
 #if WPN_H2_KINDS
     if (lunge) skull_held_apply();   /* back to OpenCE's reach */
@@ -40266,7 +40272,7 @@ static void probe_census_add(const gameplay_actor_t *a, float length, uint32_t u
            (unsigned long)probe_census[1][0], (unsigned long)probe_census[1][1], (unsigned long)probe_census[1][2], (unsigned long)probe_census[1][3],
            (unsigned long)probe_census_us[0][0], (unsigned long)probe_census_us[0][1], (unsigned long)probe_census_us[0][2], (unsigned long)probe_census_us[0][3],
            (unsigned long)probe_census_us[1][0], (unsigned long)probe_census_us[1][1], (unsigned long)probe_census_us[1][2], (unsigned long)probe_census_us[1][3]);
-    memset(probe_census, 0, sizeof probe_census); memset(probe_census_us, 0, sizeof probe_census_us);
+    dce_memset(probe_census, 0, sizeof probe_census); dce_memset(probe_census_us, 0, sizeof probe_census_us);
 }
 
 /* HITCHM (F-HITCH-PROBES, Lead ruling 2026-11-06; SERIAL_VERBOSE images, SERIAL LOG FULL): with a Hitch row, the frame's steering body probes by caller (skip / detour / reach /
@@ -40277,7 +40283,7 @@ static uint32_t hitchm_deferred0, hitchm_steer0;   /* #122: the steer budget's d
 static void hitchm_add(const gameplay_actor_t *a, float length, uint32_t us, int blocked) {
     const unsigned c = ai_probe_caller >= 0 && ai_probe_caller < AI_PROBE_CALLERS ? (unsigned)ai_probe_caller : 0u;
     hitchm.n[c]++; hitchm.chunks[c] += (uint32_t)(length * (1.0f / AMOVE_PROBE_STEP)) + 1u; hitchm.us[c] += us; hitchm.blocked[c] += blocked != 0;
-    if (us > hitchm.worst_us) { hitchm.worst_us = us; hitchm.worst_slot = (int)(a - gameplay.actors); memcpy(hitchm.worst_pos, a->pos, sizeof(hitchm.worst_pos)); }
+    if (us > hitchm.worst_us) { hitchm.worst_us = us; hitchm.worst_slot = (int)(a - gameplay.actors); dce_memcpy(hitchm.worst_pos, a->pos, sizeof(hitchm.worst_pos)); }
 }
 #define HITCHM_ADD(a, length, us, blocked) do { if (serial_verbose) hitchm_add((a), (length), (us), (blocked)); } while (0)
 static void hitchm_row(void) {
@@ -40295,7 +40301,7 @@ static void hitchm_row(void) {
     if (n > 0 && n < (int)sizeof(buf)) snprintf(buf + n, sizeof(buf) - (size_t)n, " | deferred %lu steer %lu capped %lu | worst %lu us slot %d, %u actors within 3 wu", (unsigned long)(ai_skip_deferred() - hitchm_deferred0), (unsigned long)(ai_steer_deferred() - hitchm_steer0), (unsigned long)amove_f.probe_capped, (unsigned long)hitchm.worst_us, hitchm.worst_slot, crowd);
     printf("%s\n", buf);
 }
-static void hitchm_frame_end(void) { memset(&hitchm, 0, sizeof(hitchm)); hitchm_deferred0 = ai_skip_deferred(); hitchm_steer0 = ai_steer_deferred(); }
+static void hitchm_frame_end(void) { dce_memset(&hitchm, 0, sizeof(hitchm)); hitchm_deferred0 = ai_skip_deferred(); hitchm_steer0 = ai_steer_deferred(); }
 #else
 #define HITCHM_ADD(a, length, us, blocked) ((void)0)
 #endif
@@ -40354,7 +40360,7 @@ static float ai_body_trace_for(void *user,const gameplay_actor_t *actor,const fl
         probe_sync_walks++;probe_sync_us+=(uint32_t)(t1-t0);if((uint32_t)(t1-t0)>probe_sync_worst_us) probe_sync_worst_us=(uint32_t)(t1-t0);
         const float answer=reach>=0.999f ? 1.0f : reach;
 #if !DCE_MULTIPLAYER
-        if(ms>=0) { probe_memo_t *e=&probe_memo[ms][probe_memo_next[ms]++%PROBE_MEMO_WAYS];e->id=who.id;e->tick=(uint16_t)gameplay.tick;memcpy(e->k,mk,sizeof mk);e->reach=answer; }
+        if(ms>=0) { probe_memo_t *e=&probe_memo[ms][probe_memo_next[ms]++%PROBE_MEMO_WAYS];e->id=who.id;e->tick=(uint16_t)gameplay.tick;dce_memcpy(e->k,mk,sizeof mk);e->reach=answer; }
 #endif
         return answer;
     } else actor_move(user,pos,delta);
@@ -40369,7 +40375,7 @@ static struct { uint8_t live,done,caller; int8_t job; int16_t ignore; uint16_t g
 static uint16_t aiq_gen;
 static uint32_t aiq_seq;
 static void aiq_reset(void) {   /* amove_load drops every job; F-PROBE-MEMO: and every memo answer */
-    memset(aiq,0,sizeof(aiq));
+    dce_memset(aiq,0,sizeof(aiq));
 #if !DCE_MULTIPLAYER
     probe_memo_reset();
 #endif
@@ -40387,11 +40393,11 @@ static int aiq_start(void *user,const gameplay_actor_t *actor,const float a[3],c
     const int job=amove_probe_job_start(&who,pos,delta);
     if(job<0) return -2;
     aiq_gen=(uint16_t)((aiq_gen+1u)&0xfffu);   /* 12 bits: q | gen << 2 + 1 fits ai.c's int16_t */
-    memset(&aiq[q],0,sizeof(aiq[q]));
+    dce_memset(&aiq[q],0,sizeof(aiq[q]));
     aiq[q].live=1;aiq[q].job=(int8_t)job;aiq[q].caller=(uint8_t)caller;aiq[q].gen=aiq_gen;aiq[q].seq=aiq_seq++;aiq[q].who=who;aiq[q].length=length;
     aiq[q].slot=actor>=gameplay.actors && actor<gameplay.actors+GP_MAX_ACTORS ? (int)(actor-gameplay.actors) : -1;
     aiq[q].ignore=(int16_t)vehicle_walk_ignore(who.id,-1);   /* VEHICLES B: as bip_probe */
-    memcpy(aiq[q].origin,pos,12);
+    dce_memcpy(aiq[q].origin,pos,12);
     return q|(int)aiq_gen<<2;
 }
 static int aiq_entry(int handle) { const int q=handle&3; return handle>=0 && q<AMOVE_PROBE_JOBS && aiq[q].live && aiq[q].gen==(uint16_t)(handle>>2) ? q : -1; }
@@ -40465,7 +40471,7 @@ static int board_actor(void *user,unsigned spawn,float pos[3]) {
         const gameplay_actor_t *a=&gameplay.actors[k];
         if(!a->occupied || a->id!=spawn) continue;
         if(a->state==GP_DEAD) return -1;
-        memcpy(pos,a->pos,12);
+        dce_memcpy(pos,a->pos,12);
         return 1;
     }
     return 0;   /* populate_actors keeps a walking unit resident, so this is the few ticks before it is made */
@@ -40502,8 +40508,8 @@ typedef struct {
 } conv_run_t;
 static conv_run_t conv_run[CAMPAIGN_MAX_CONVERSATIONS];
 static void conv_gate_reset(void) {
-    memset(conv_run, 0, sizeof(conv_run));
-    memset(campaign.conv_hold, 0, sizeof(campaign.conv_hold));
+    dce_memset(conv_run, 0, sizeof(conv_run));
+    dce_memset(campaign.conv_hold, 0, sizeof(campaign.conv_hold));
 }
 static const gameplay_actor_t *conv_actor(uint32_t spawn) {
     for (int i = 0; i < GP_MAX_ACTORS; i++) if (gameplay.actors[i].occupied && gameplay.actors[i].id == spawn) return &gameplay.actors[i];
@@ -40551,7 +40557,7 @@ static void conv_collect(unsigned conv, conv_run_t *r) {
 static void conv_gate_begin(unsigned conv) {
     if (conv >= CAMPAIGN_MAX_CONVERSATIONS || !ai_data.gates || conv >= ai_data.conversation_count) return;
     conv_run_t *r = &conv_run[conv];
-    memset(r, 0, sizeof(*r));
+    dce_memset(r, 0, sizeof(*r));
     r->on = 1; r->start_tick = gameplay.tick;
     conv_collect(conv, r);
     const ai_gate_t *g = &ai_data.gates[conv];
@@ -40569,7 +40575,7 @@ static void conv_gate_end(unsigned conv) {
     uint32_t spawns[CONV_MAX_RUN];
     unsigned n = 0;
     for (unsigned k = 0; k < r->n; k++) if (r->p[k].state == CONV_RUNNING) spawns[n++] = r->p[k].spawn;
-    memset(r, 0, sizeof(*r));   /* before the release: this conversation no longer owns them */
+    dce_memset(r, 0, sizeof(*r));   /* before the release: this conversation no longer owns them */
     for (unsigned k = 0; k < n; k++) conv_release(conv, spawns[k]);
     conv_set_hold(conv, 0);
     conv_set_hold(conv + CAMPAIGN_MAX_CONVERSATIONS, 0);
@@ -40614,7 +40620,7 @@ static void conv_gate_frame(void) {
         if (tick_changed && (g->flags & AI_CONV_KEEP_TRYING) && g->trigger_distance > 0.0f && gameplay.tick - r->start_tick < CONV_BEGIN_TICKS && !gameplay.player.dead) {
             float nearest = 1.0e30f;
             conv_run_t probe;
-            memset(&probe, 0, sizeof(probe));
+            dce_memset(&probe, 0, sizeof(probe));
             conv_collect(conv, &probe);
             for (unsigned k = 0; k < probe.n; k++) { const gameplay_actor_t *a = conv_actor(probe.p[k].spawn); if (a) { const float d = conv_player_distance(a); if (d < nearest) nearest = d; } }
             begin_hold = conv_begin_hold(1, g->trigger_distance, (int)probe.n, nearest, gameplay.tick - r->start_tick, gameplay.player.dead);
@@ -40635,7 +40641,7 @@ static int conv_gate_dest(uint32_t spawn, float dest[3]) {
         const conv_run_t *r = &conv_run[conv];
         if (!r->on) continue;
         for (unsigned k = 0; k < r->n; k++)
-            if (r->p[k].spawn == spawn && r->p[k].state == CONV_RUNNING) { memcpy(dest, gameplay.player_pos, 3 * sizeof(float)); return 1; }
+            if (r->p[k].spawn == spawn && r->p[k].state == CONV_RUNNING) { dce_memcpy(dest, gameplay.player_pos, 3 * sizeof(float)); return 1; }
     }
     return 0;
 }
@@ -40802,11 +40808,11 @@ static void vehicle_impromptu_tick(void) {
         if (a->id >= campaign.spawn_count || a->id >= ai_state.rows || !campaign_spawn_alive(&campaign, a->id) || ai_unit_held(&ai_state, a->id)) continue;
         if (vehicle_board_find(&vehicles, a->id) >= 0 || vehicle_ai_certain(&vehicles, k) < VEHICLE_IMPROMPTU_COMBAT) continue;   /* :3875 */
         vehicle_ai_actor_t q;
-        memset(&q, 0, sizeof(q));
+        dce_memset(&q, 0, sizeof(q));
         unsigned enc = 0, squad = 0, platoon = 0;
         ai_unit_group(&ai_state, a->id, &enc, &squad, &platoon);
         q.spawn = (uint16_t)a->id; q.kind = a->kind; q.faction = a->faction; q.encounter = (uint16_t)enc; q.squad = (uint8_t)squad; q.platoon = (uint8_t)platoon;
-        memcpy(q.pos, a->pos, 12);
+        dce_memcpy(q.pos, a->pos, 12);
         float attempt = 0.0f, cont = 0.0f;
         const int vi = vehicle_impromptu_pick(&vehicles, &q, vehicle_ignored   /* 9c P1: the 180 tick window after an exit (actions.c :3771) */, &attempt, &cont);
         if (vi < 0) continue;
@@ -40836,7 +40842,7 @@ static void ai_nav_build(void) {
     if(!portals || counts[5]==0 || counts[5]>AI_NAV_MAX_PORTALS) return;   /* too big for the table: the units walk straight */
     for(uint32_t i=0;i<counts[5];i++) {
         ai_nav_portals[i].front=portals[i].front;ai_nav_portals[i].back=portals[i].back;
-        memcpy(ai_nav_portals[i].centroid,portals[i].centroid,12);
+        dce_memcpy(ai_nav_portals[i].centroid,portals[i].centroid,12);
     }
     ai_navigation.portals=ai_nav_portals;ai_navigation.portal_count=(int)counts[5];ai_navigation.cluster_count=(int)counts[1];
     ai_navigation.cluster_at=ai_cluster;ai_navigation.user=NULL;ai_navigation.portal_blocked=ai_portal_blocked;
@@ -40892,8 +40898,8 @@ static void firefight_routes_tick(float dt) {
         if (!a->occupied || a->state == GP_DEAD || ff_is_bot_id(a->id) || (a->ai_flags & GP_AI_SEATED) || a->kind == GP_SENTINEL_K || r->id != a->id) {
             if (r->owns && a->occupied && r->id == a->id) a->goal_valid = 0;
             if (!a->occupied || !ff_is_bot_id(a->id)) ai_chase_forget(i);   /* a bot's plan is firefight_bots_steer's */
-            memset(r, 0, sizeof(*r));
-            if (ff_walk_route) memset(&ff_walk_route[i], 0, sizeof(ff_walk_route[i]));
+            dce_memset(r, 0, sizeof(*r));
+            if (ff_walk_route) dce_memset(&ff_walk_route[i], 0, sizeof(ff_walk_route[i]));
             r->id = a->occupied ? a->id : UINT32_MAX;
             continue;
         }
@@ -40962,8 +40968,8 @@ static int separate_skips(const gameplay_actor_t *a, int i) {
 }
 static void firefight_separate(void) {
     float push_xy[GP_MAX_ACTORS][2], push_z[GP_MAX_ACTORS];   /* each body's push summed over its pairs, then ONE probe a body (a heap of 16 made two probes a pair); push_z: a sentinel's, it is a sphere */
-    memset(push_xy, 0, sizeof(push_xy));
-    memset(push_z, 0, sizeof(push_z));
+    dce_memset(push_xy, 0, sizeof(push_xy));
+    dce_memset(push_z, 0, sizeof(push_z));
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &gameplay.actors[i];
         if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED) || separate_skips(a, i)) continue;
@@ -41043,7 +41049,7 @@ static void unload_watch_add(int slot) {
     for(int i=0;i<UNLOAD_WATCH;i++) {
         if(unload_watch[i].slot>0 && unload_watch[i].shown<2) continue;
         unload_watch[i].slot=(int16_t)(slot+1);unload_watch[i].id=(uint16_t)a->id;unload_watch[i].tick=ai_state.tick;unload_watch[i].shown=0;
-        memcpy(unload_watch[i].at,a->pos,sizeof(unload_watch[i].at));
+        dce_memcpy(unload_watch[i].at,a->pos,sizeof(unload_watch[i].at));
         return;
     }
 #if SERIAL_VERBOSE
@@ -41189,7 +41195,7 @@ static int spoils_weapon_for(const gameplay_actor_t *a, uint32_t model_tag) {
 static uint8_t spoils_logged[(GP_KINDS * WPN_TYPES * SPOILS_RESULTS + 7) / 8];
 static int spoils_logged_map = -1;
 static void spoils_log(const gameplay_actor_t *a, int native, int result, int to) {
-    if (spoils_logged_map != (int)map_current()) { spoils_logged_map = (int)map_current(); memset(spoils_logged, 0, sizeof(spoils_logged)); printf("SPOILS: on\n"); }
+    if (spoils_logged_map != (int)map_current()) { spoils_logged_map = (int)map_current(); dce_memset(spoils_logged, 0, sizeof(spoils_logged)); printf("SPOILS: on\n"); }
     if (a->kind >= GP_KINDS || native < 0 || native >= WPN_TYPES) return;
     const unsigned bit = ((unsigned)a->kind * WPN_TYPES + (unsigned)native) * SPOILS_RESULTS + (unsigned)result;
     if (spoils_logged[bit >> 3] & (1u << (bit & 7u))) return;
@@ -41218,7 +41224,7 @@ static void populate_actors(void) {
     populate_waiting=0;
     uint8_t *riding=populate_riding;uint16_t riders[VEHICLE_MAX*VEHICLE_MAX_SEATS];
     if(!candidates || !riding || campaign.spawn_count>populate_rows) return;   /* no tables (an Alpha map spawns nothing) */
-    memset(riding,0,populate_rows);
+    dce_memset(riding,0,populate_rows);
     for(int k=vehicle_ready ? vehicle_ride_spawns(&vehicles,riders,VEHICLE_MAX*VEHICLE_MAX_SEATS) : 0;k-->0;) if(riders[k]<populate_rows) riding[riders[k]]=1;   /* P-C3: a squad unit that holds a dropship seat stays resident (its slot is bound to the seat) */
     for(int k=vehicle_ready ? vehicle_board_spawns(&vehicles,riders,VEHICLE_BOARD_MAX) : 0;k-->0;) if(riders[k]<populate_rows) riding[riders[k]]=1;   /* work item E: so does one that walks to a seat (the sort puts them first, GP_MAX_ACTORS stays 32) */
     for(uint32_t i=0;i<campaign.spawn_count;i++) {
@@ -41349,10 +41355,10 @@ static void sync_cryo_choreography(void) {
         placement_matrix(tube,&place);
         anim_mat_mul(&place,&local,&world);
         placement_t *chief=&placements[placement_count++];
-        memset(chief,0,sizeof(*chief));
+        dce_memset(chief,0,sizeof(*chief));
         chief->model=(uint16_t)player_body;chief->actor=-1;chief->device=-1;chief->script_name=-1;
         chief->kind=1;chief->scale=1.0f;chief->seated=1;
-        memcpy(chief->pos,world.elem+9,12);
+        dce_memcpy(chief->pos,world.elem+9,12);
         shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem,(shz_mat3x3_t *)chief->r);
         if(seated) {   /* OpenCE: the seat's idle clip until the exit clip starts */
             chief->anim.anim=idle_clip;
@@ -41381,11 +41387,11 @@ static void firefight_prop_models_frame(void) {
         const int mi = ff_prop_model[p->kind];
         if (!p->live || mi < 0 || (unsigned)mi >= model_count) continue;
         placement_t *pl = &placements[placement_count++];
-        memset(pl, 0, sizeof(*pl));
+        dce_memset(pl, 0, sizeof(*pl));
         pl->model = (uint16_t)mi; pl->actor = -1; pl->device = -1; pl->script_name = -1; pl->kind = 0; pl->scale = 1.0f; pl->anim.anim = -1;
         float r[9];
         firefight_prop_transform(p, pl->pos, r);
-        memcpy(pl->r, r, sizeof(pl->r));
+        dce_memcpy(pl->r, r, sizeof(pl->r));
         placement_visibility(pl);
     }
 }
@@ -41398,7 +41404,7 @@ static const fftp_seat_t *ff_tp_seat_get(const model_t *m, int k, int crouch) {
     if (ff_tp_seat_ok[k][crouch]) return s;
     ff_tp_seat_ok[k][crouch] = 1;
     const anim_set_t *set = &m->graph->set;
-    memset(s, 0xff, sizeof(*s));   /* every clip -1 */
+    dce_memset(s, 0xff, sizeof(*s));   /* every clip -1 */
     const int idle = crouch ? m->stance_crouch[k] : m->stance_idle[k] >= 0 ? m->stance_idle[k] : m->idle;
     if (idle < 0) return s;
     s->idle = (int16_t)idle;
@@ -41453,7 +41459,7 @@ static void firefight_player_body(void) {
         else ff_tp_action_clip = -1;
     }
     placement_t *p = &placements[placement_count++];
-    memset(p, 0, sizeof(*p));
+    dce_memset(p, 0, sizeof(*p));
     p->model = (uint16_t)player_drawn_body(); p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;   /* OUTPOST: the tier's body on the Chief's rig and graph */
     p->outpost_pl = (uint8_t)outpost_player_active();   /* cc_colour_prepare: the player's swatch row */
     p->scale = player_drawn_scale();   /* the grunt of a refused callsign at its real size about the feet (pos is the sole); 1 for every other body */
@@ -41471,7 +41477,7 @@ static void firefight_player_body(void) {
         if (aim_ok && seat && seat->idle >= 0) {
             p->aim_on = 1; p->aim_idle = seat->idle; p->aim_yaw = yaw;
             p->aim_moving = fftp_move_slot_dz(ff_tp_stick[0], ff_tp_stick[1], FFTP_STICK_DEAD) != -2;
-            memcpy(p->aim, aim_fwd, sizeof(p->aim));
+            dce_memcpy(p->aim, aim_fwd, sizeof(p->aim));
         }
     }
     placement_visibility(p);
@@ -41553,11 +41559,11 @@ static void firefight_bot_bodies(void) {
             pos = a->pos;
         }
         placement_t *p = &placements[placement_count++];
-        memset(p, 0, sizeof(*p));
+        dce_memset(p, 0, sizeof(*p));
         const int bm = ff_body_model[i] >= 0 ? ff_body_model[i] : player_body;   /* the slot's companion body (outpost_bodies.h) on the Chief's rig and graph, else the Chief's */
         p->model = (uint16_t)bm; p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;
         p->bot = (uint8_t)(i + 1);   /* its armour colour: cc_colour_prepare picks the copy row of this bot */
-        memcpy(p->pos, pos, sizeof(p->pos));
+        dce_memcpy(p->pos, pos, sizeof(p->pos));
         rotation(yaw, 0.0f, 0.0f, p->r);
         p->anim.anim = -1;
         if (clip >= 0) {
@@ -41566,7 +41572,7 @@ static void firefight_bot_bodies(void) {
             p->anim.t = t >= 0.0f ? t : frames > 0 ? (float)((gameplay.tick + 7u * i) % (uint32_t)frames) : 0.0f;
             p->anim.looping = (uint8_t)looping;
         }
-        if (aim_idle >= 0) { p->aim_on = 1; p->aim_idle = (int16_t)aim_idle; p->aim_moving = (uint8_t)aim_moving; memcpy(p->aim, aim_vec, sizeof(p->aim)); p->aim_yaw = yaw; }
+        if (aim_idle >= 0) { p->aim_on = 1; p->aim_idle = (int16_t)aim_idle; p->aim_moving = (uint8_t)aim_moving; dce_memcpy(p->aim, aim_vec, sizeof(p->aim)); p->aim_yaw = yaw; }
         placement_visibility(p);
     }
 }
@@ -41613,7 +41619,8 @@ static void sync_actor_models(void) {
         }
         if(placement_count>=placement_capacity) { if(!loading_error) printf("Actor placements full (%u of %u)\n",(unsigned)placement_count,(unsigned)placement_capacity);loading_error=1;return; }
         placement_t *p=&placements[placement_count++];
-        memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=(int16_t)i;p->device=-1;p->scale=1;
+        dce_memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=(int16_t)i;p->device=-1;
+        p->scale=1;
         actor_pl_index[i]=(int16_t)(p-placements);   /* #518: actor_muzzle_refresh finds it without a scan */
         /* the spawn's dce-map-editor LOD (campaign spawn flags bits 1-2; spawn id == row index, campaign.c validate) */
         if(a->id<campaign.spawn_count && campaign.spawns && campaign.spawns[a->id].id==a->id) {
@@ -41625,12 +41632,12 @@ static void sync_actor_models(void) {
         /* a dead actor with no death clip (a model with no DCDA row) keeps the old death: the idle pose rolled 90 degrees */
         float rate_pos[3],rate_yaw=a->yaw;   /* F-AI-RATE-TIER: a far enemy walks in steps, drawn between them (gameplay_actor_draw_pose: 0 = the simulation pose, as before) */
         const float rate_frac=gameplay.accumulator*30.0f;
-        if(gameplay_actor_draw_pose(&gameplay,i,rate_frac>1.0f?1.0f:rate_frac,rate_pos,&rate_yaw)) memcpy(p->pos,rate_pos,12); else memcpy(p->pos,a->pos,12);
+        if(gameplay_actor_draw_pose(&gameplay,i,rate_frac>1.0f?1.0f:rate_frac,rate_pos,&rate_yaw)) dce_memcpy(p->pos,rate_pos,12); else dce_memcpy(p->pos,a->pos,12);
         rotation(rate_yaw,0,a->state==GP_DEAD?1.5707963f:0,p->r);
         if(a->ai_flags&GP_AI_SEATED) {   /* 9c P2: a rider with seat clips is drawn in the seat marker frame (object_attach_to_marker; the clip root is the seat), as the Chief is */
             int svi=-1,sseat=-1;
             anim_mat_t sw;
-            if(actor_seat_row(a,&svi,&sseat) && vehicle_seat_world(svi,sseat,&sw)) { memcpy(p->pos,sw.elem+9,12);shz_mat3x3_transpose((const shz_mat3x3_t *)sw.elem,(shz_mat3x3_t *)p->r); }
+            if(actor_seat_row(a,&svi,&sseat) && vehicle_seat_world(svi,sseat,&sw)) { dce_memcpy(p->pos,sw.elem+9,12);shz_mat3x3_transpose((const shz_mat3x3_t *)sw.elem,(shz_mat3x3_t *)p->r); }
 #if DCE_MULTIPLAYER
             if(mp_mode && actor_vehicle[i]) {   /* an invisible seat hides its rider (OpenCE units.c:10479); Terminal's Wraith (F-MMP-WRAITH): the rider's graph has no row for the seat */
                 const vehicle_t *iv=&vehicles.v[actor_vehicle[i]-1];
@@ -41665,20 +41672,21 @@ static void sync_actor_models(void) {
         if(model==model_count || !models[model].graph || !models[model].rig) continue;   /* its model is not loaded in this BSP: not drawn, kept until evicted */
         if(placement_count>=placement_capacity) break;
         placement_t *p=&placements[placement_count++];
-        memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=-1;p->device=-1;p->scale=1;p->corpse=(uint8_t)(s+1);
+        dce_memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=-1;p->device=-1;p->scale=1;p->corpse=(uint8_t)(s+1);
         if(c->actor_id<campaign.spawn_count && campaign.spawns && campaign.spawns[c->actor_id].id==c->actor_id)   /* F35: a dead leader keeps its variant's permutations (the object is the same) */
             p->variant=(int16_t)campaign_spawn_leader_variant(campaign.spawns[c->actor_id].flags,c->actor_id);
         p->perm_seed=(uint8_t)(c->actor_id%255u+1u);   /* F-HEAD-DEFAULTS: the body keeps the head the living actor had */
         if(c->is_player) p->outpost_pl=(uint8_t)outpost_player_active();   /* cc_colour_prepare: the OUTPOST player's swatch on the dead body too, as on foot */
         if(firefight_mode && c->actor_id<FF_SPAWN_ROWS && ff.row_scale[c->actor_id]>0.0f) p->scale=ff.row_scale[c->actor_id];   /* a MAYHEM unit dies at its size */
         if(c->is_player) p->scale=player_drawn_scale();   /* the dead grunt keeps its real size (after the MAYHEM row scale, which is for actors) */
-        memcpy(p->pos,c->pos,12);corpse_rotation(s,c->yaw,p->r);   /* #164: tilted onto its floor */
+        dce_memcpy(p->pos,c->pos,12);
+        corpse_rotation(s,c->yaw,p->r);   /* #164: tilted onto its floor */
         p->anim.anim=c->clip;p->anim.t=corpse_hold_time(&models[model],c,now);
         /* a settled body keeps its cluster reach; a moving one flows through the portals again each frame */
-        if(corpse_vis[s].valid) { memcpy(p->reach,corpse_vis[s].reach,sizeof(p->reach));p->cluster=corpse_vis[s].cluster; }
+        if(corpse_vis[s].valid) { dce_memcpy(p->reach,corpse_vis[s].reach,sizeof(p->reach));p->cluster=corpse_vis[s].cluster; }
         else {
             placement_visibility(p);
-            memcpy(corpse_vis[s].reach,p->reach,sizeof(p->reach));corpse_vis[s].cluster=p->cluster;corpse_vis[s].valid=c->done;
+            dce_memcpy(corpse_vis[s].reach,p->reach,sizeof(p->reach));corpse_vis[s].cluster=p->cluster;corpse_vis[s].valid=c->done;
         }
     }
     mp_art_sync();   /* MULTIPLAYER: the flag, the ball, the track flags */
@@ -41883,7 +41891,7 @@ static void pickup_census_row(const char *where) { (void)where; }
  * fresh, else just past the hands of the aim pose ahead of the chest (2026-10-27: never the hip; it was 0.30 wu under the eye). */
 static void player_hand_muzzle(float out[3]) {
     const int tp = ff_tp_active();
-    if (tp && held_muzzle_usable(gameplay.tick, player_tp_muzzle_tick, player_tp_muzzle_kind, weapon.kind, player_tp_muzzle, cam)) { memcpy(out, player_tp_muzzle, 12); return; }
+    if (tp && held_muzzle_usable(gameplay.tick, player_tp_muzzle_tick, player_tp_muzzle_kind, weapon.kind, player_tp_muzzle, cam)) { dce_memcpy(out, player_tp_muzzle, 12); return; }
     /* #195 (b9: the flash sat where the gun hides it): first person, the posed gun's `primary trigger` marker, the barrel's front on every fp gun (the cache tags: pistol, assault
      * rifle, plasma rifle / pistol, needler, shotgun, sniper, rocket, flamethrower); OpenCE's firing effect sits there (its location `primary trigger`, first_person_weapons.c:624
      * first_person_weapon_get_marker_by_name poses the fp model's marker). No marker or no rig: the fixed offset below as before. */
@@ -41902,10 +41910,10 @@ static void fp_marker_probe(void) {
     for (unsigned i = 0; i < viewmodel->markers && i < 24u; i++) {
         const uint8_t *r = viewmodel->data + viewmodel->off[3] + i * 68;
         int16_t nd;
-        memcpy(&nd, r + 32, 2);
+        dce_memcpy(&nd, r + 32, 2);
         if (nd < 0 || nd >= viewmodel->nodes || viewmodel->rig->map[nd] >= ANIM_MAX_NODES) continue;
         float q[4], t[3];
-        memcpy(q, r + 36, 16); memcpy(t, r + 52, 12);
+        dce_memcpy(q, r + 36, 16); dce_memcpy(t, r + 52, 12);
         anim_mat_t local, posed;
         anim_mat_from(q, t, &local);
         anim_mat_mul(&fp_world[viewmodel->rig->map[nd]], &local, &posed);
@@ -41963,10 +41971,10 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
             const int tracer_round=weapon_tracers_known() && bullet_tracer_round(&tracer_round_seq[weapon.kind][weapon.last_trigger&1u], t->rounds_between_tracers, t->rof_final);   /* a stale v16 bin: none (weapon.c logs it) */
             if(pd && (pd->contrail_tag!=WPN_NONE || firefight_mode)) {   /* the assault rifle and the sniper leave a streak (projectile contrail, W7); FIREFIGHT: every hitscan shot does (src/ff_bullets.h) */
                 float range=pd->max_range>0 ? pd->max_range : 60.0f,end[3];
-                if(shot.hit_world || shot.bodies) memcpy(end,shot.point,12);
+                if(shot.hit_world || shot.bodies) dce_memcpy(end,shot.point,12);
                 else for(int k=0;k<3;k++) end[k]=from[k]+dirs[i][k]*range;
                 float start[3];   /* TP2: from the third person Chief's hands (player_hand_muzzle) */
-                if(muzzle) memcpy(start,muzzle,sizeof(start));
+                if(muzzle) dce_memcpy(start,muzzle,sizeof(start));
                 else player_hand_muzzle(start);
                 if(weapon.kind == WPN_SNIPER) add_sniper_trail(start,end);
                 else if(firefight_mode) add_tracer(start,end,FFB_TRACER_LIFE,FFB_TRACER_SIZE,FFB_FRIEND_RGB);
@@ -41974,7 +41982,7 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
             }
         } else {
             float origin[3]={cam[0]+dirs[i][0]*0.3f,cam[1]+dirs[i][1]*0.3f,cam[2]+dirs[i][2]*0.3f},dir[3]={dirs[i][0],dirs[i][1],dirs[i][2]};
-            if(origin_in) memcpy(origin,origin_in,sizeof(origin));
+            if(origin_in) dce_memcpy(origin,origin_in,sizeof(origin));
             else if(ff_tp_active()) {   /* Halo: DCE DEPARTURE (third person only; OpenCE's cyborg fires from the camera, weapons.c:2493 unit_adjust_projectile_ray): a bolt (plasma pistol, needler,
                                          * rocket ...) leaves the hands, not the head (2026-10-27), aimed at where the eye's ray meets the world (40 wu at most) so it still lands on the reticle */
                 float far[3],hit[3];
@@ -42109,13 +42117,13 @@ static void mlook_row(void) {
     printf("MOUSELOOK: scheme %u sens %u, takes %u (menu %u), raw dx %ld (menu %ld) dy %ld, largest dx %d, turned %ld deg in %u frames, longest one way %ld deg, %ld deg per 1000, yaw set outside the look %u\n",
            mlook.scheme, mlook.sens, t->takes, t->menu_takes, t->abs_dx, t->menu_abs_dx, t->abs_dy, t->max_dx, (long)mlook.deg, mlook.frames, (long)mlook.best,
            look_dx > 0 ? (long)(mlook.deg * 1000.0f / mlook.raw) : 0L, mlook.outside);
-    memset(&mlook, 0, sizeof(mlook));
+    dce_memset(&mlook, 0, sizeof(mlook));
 }
 static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[3], const float dir[3], int slot, uint32_t seed, int automatic) {
     const wpn_trigger_def_t *t = weapon_trigger(kind, trigger);
     if (!t || t->projectile_def == WPN_NO_PROJECTILE || slot < 0 || slot >= GP_MAX_ACTORS) return 0;   /* no weapons.bin row: no bot shot (the built-in table is the player's) */
     weapon_t w;
-    memset(&w, 0, sizeof(w));
+    dce_memset(&w, 0, sizeof(w));
     w.kind = kind; w.last_trigger = (uint8_t)trigger; w.error = automatic ? 1.0f : 0.0f; w.seed = seed ? seed : 1u;
     float dirs[16][3];
     const int n = weapon_shot_directions(&w, dir, 0, dirs, 16);
@@ -42193,8 +42201,8 @@ static uint8_t pickup_in_flight[GP_MAX_PICKUPS];   /* the slot's gun was free of
 static uint32_t pickup_phys_id[GP_MAX_PICKUPS], pickup_phys_tick;
 static struct { uint32_t id; float vel[3]; } pickup_launch;   /* the velocity of the drop spawned next (unit_drop_item), id 0 none */
 static void pickups_physics_reset(void) {   /* F-PICKUP-STALE-PHYS: a level start and a revert refill the pool before any frame sees a slot empty */
-    memset(pickup_phys, 0, sizeof(pickup_phys));
-    memset(pickup_phys_id, 0, sizeof(pickup_phys_id));
+    dce_memset(pickup_phys, 0, sizeof(pickup_phys));
+    dce_memset(pickup_phys_id, 0, sizeof(pickup_phys_id));
     pickup_launch.id = 0;
 }
 #if WPN_H2_KINDS
@@ -42259,7 +42267,7 @@ static void pickups_physics_frame(void) {
         }
         if (moved)
             for (unsigned k = 0; k < gameplay.pickup_save_count; k++)
-                if (gameplay.pickup_save[k].id == p->id) { memcpy(gameplay.pickup_save[k].pos, p->pos, 12); break; }
+                if (gameplay.pickup_save[k].id == p->id) { dce_memcpy(gameplay.pickup_save[k].pos, p->pos, 12); break; }
     }
 }
 
@@ -42455,7 +42463,7 @@ static void update_weapon_swap(const float feet[3]) {
  * seat marker (units.c unit_enter_seat), the port's eye is that marker + VEHICLE_SEAT_EYE x the vehicle's up (vehicle_player_frame). A gunner aims with the vehicle instead
  * (units.c:4064), whose object.position is the centre of mass (physics.c physics_instance_new :562-571 moves object.position back by the centre of mass to the model origin): v->com. */
 static void player_unit_origin(float out[3]) {
-    memcpy(out, cam, 3 * sizeof(float));
+    dce_memcpy(out, cam, 3 * sizeof(float));
     if (player_vehicle >= 0 && player_vehicle < VEHICLE_MAX && vehicles.v[player_vehicle].created) {
         const vehicle_t *v = &vehicles.v[player_vehicle];
         for (int k = 0; k < 3; k++) out[k] = cam[k] - v->up[k] * VEHICLE_SEAT_EYE;
@@ -42487,7 +42495,7 @@ static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) {
 #if DCE_MULTIPLAYER
     if (mp_mode == 2) { mp_level_seat_rule(vi, 0, rule); return; }
 #endif
-    memset(rule, 0, sizeof(*rule));
+    dce_memset(rule, 0, sizeof(*rule));
     const vehicle_t *v = &vehicles.v[vi];
     for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
         if (v->rider[s] == 2 && !v->rider_actor[s] && v->rider_spawn[s] && v->rider_spawn[s] <= campaign.spawn_count && campaign.spawns) {   /* a reserved squad unit (not resident yet): it is a child unit of the vehicle in OpenCE, so an enemy one refuses the player at every seat too (units.c :2998-3006) */
@@ -42517,7 +42525,7 @@ static void vehicle_offer_update(float dt, const float feet[3]) {
         const float ticks = dt * 30.0f;   /* wu per tick squared: the magnitude is not taken (the fsrra magnitude of a zero step is NaN) */
         speed2 = shz_vec3_magnitude_sqr(shz_vec3_init(d[0], d[1], d[2])) / (ticks * ticks);
     }
-    memcpy(vehicle_player_last, feet, 12);
+    dce_memcpy(vehicle_player_last, feet, 12);
     vehicle_player_last_valid = 1;
     if (!vehicle_ready || player_vehicle >= 0 || gameplay.player.dead || player_input_off || cinematic_on) return;
     /* player_examine_nearby_vehicle: !unit_overcharged (weapons.c weapon_overcharged: the primary trigger charging or charged, a held plasma pistol shot) */
@@ -42597,7 +42605,7 @@ static void fall_watch(const char *map, const float feet[3], int grounded, int v
     static float last[3];
     static int armed;
     if (!valid) { armed = 0; return; }
-    if (grounded) { memcpy(last, feet, sizeof(last)); armed = 1; return; }
+    if (grounded) { dce_memcpy(last, feet, sizeof(last)); armed = 1; return; }
     if (armed && last[2] - feet[2] > FALL_WATCH_DROP) {
         armed = 0;
         printf("FALL %s: cluster %d at (%.1f %.1f %.1f), last stood at (%.1f %.1f %.1f), %.1f wu down so far\n", map, cluster_at(feet), (double)feet[0], (double)feet[1], (double)feet[2],
@@ -42912,7 +42920,7 @@ static int vehicle_exit_hint(unsigned type, int seat, float out[3]) {
     if (n <= 0 || set->node_count == 0 || set->node_count > ANIM_MAX_NODES) return 0;
     anim_orient_t o[ANIM_MAX_NODES];
     anim_orient_base(set, clip, (float)(n - 1), o);
-    memcpy(out, o[0].pos, 12);
+    dce_memcpy(out, o[0].pos, 12);
     return 1;
 }
 
@@ -42955,7 +42963,7 @@ static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
      * the hull, over the ground, upright or on its back. */
     const float *sight = vehicles.v[c->vi].com;
     if ((coll_trace(sight, pos, 0.0f, &t) && t.fraction < 1.0f) || (coll_trace(pos, sight, 0.0f, &t) && t.fraction < 1.0f)) return 0;
-    memcpy(top, pos, 12);
+    dce_memcpy(top, pos, 12);
     top[2] += 0.05f;
     if (coll_trace_body(pos, top, &t) && t.fraction < 1.0f) return 0;
     float from[3] = { c->relaxed ? c->centre[0] : c->seat[0], c->relaxed ? c->centre[1] : c->seat[1], pos[2] };   /* biped_exit_seat_end :1361-1368: a line to the vehicle's centre */
@@ -42963,7 +42971,7 @@ static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
     if (vehicle_hull_inside(c->vi, pos) || vehicle_hull_inside(c->vi, head)) return 0;
     if (vehicle_exit_sphere_touches(c, pos) || vehicle_exit_sphere_touches(c, head)) return 0;
     if (vehicle_hull_pill(c->vi, pos)) return 0;   /* #284 (b40 boot 2026-11-13, after 5e1c104f): the radial sweep misses a fender or a wheel arch beside the spot; the mover's own feature test does not */
-    memcpy(feet, pos, 12);
+    dce_memcpy(feet, pos, 12);
     return 1;
 }
 
@@ -42999,7 +43007,7 @@ static int vehicle_exit_spot_of(int vi, int seat, const float hint[3], float fee
     /* #377: nothing fits. OpenCE does not move the biped then (units/bipeds.c:1349-1353: "couldn't teleport the biped out"); here the first of these that is in a
      * cluster (not in solid): over the hull's top (the body lands on it), the seat, the bounding centre. Was the first ring spot, unchecked (it could be under the ground). */
     const float over[3] = { ctx.centre[0], ctx.centre[1], ctx.centre[2] + reach };
-    memcpy(feet, cluster_at(over) >= 0 ? over : cluster_at(ctx.seat) >= 0 ? ctx.seat : ctx.centre, 12);
+    dce_memcpy(feet, cluster_at(over) >= 0 ? over : cluster_at(ctx.seat) >= 0 ? ctx.seat : ctx.centre, 12);
     return 1;
 }
 
@@ -43021,7 +43029,7 @@ static int vehicle_exit_root_step(unsigned type, int seat, float out[3]) {
     if (n <= 1 || set->node_count == 0 || set->node_count > ANIM_MAX_NODES) return 0;
     anim_orient_t o[ANIM_MAX_NODES];
     anim_orient_base(set, clip, (float)(n - 1), o);
-    memcpy(out, o[0].pos, 12);
+    dce_memcpy(out, o[0].pos, 12);
     anim_orient_base(set, clip, (float)(n - 2), o);
     for (int k = 0; k < 3; k++) out[k] -= o[0].pos[k];
     return 1;
@@ -43059,7 +43067,7 @@ static void vehicle_player_leave(void) {
 /* The saved player position while seated is where he would stand outside (vehicles spec D11): a revert puts him beside where the vehicle was. */
 static void vehicle_checkpoint_eye(float eye[3]) {
     float feet[3];
-    memcpy(eye, cam, 12);
+    dce_memcpy(eye, cam, 12);
     if (vehicle_player_exit_point(feet)) { eye[0] = feet[0]; eye[1] = feet[1]; eye[2] = feet[2] + coll_eye_offset(player_head); }
 }
 
@@ -43174,7 +43182,7 @@ static void vehicle_player_frame(float feet[3]) {
     }
     const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][player_seat];
     float seat_w[3];
-    if (mk->ok) vehicle_model_to_world(&vehicle_defs, v, mk->pos, seat_w); else memcpy(seat_w, v->com, 12);
+    if (mk->ok) vehicle_model_to_world(&vehicle_defs, v, mk->pos, seat_w); else dce_memcpy(seat_w, v->com, 12);
     for (int k = 0; k < 3; k++) cam[k] = seat_w[k] + v->up[k] * VEHICLE_SEAT_EYE;
     const int settled = v->seat_phase == VEHICLE_PHASE_SEATED;
     if (!seat_view_follows(vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + player_seat].flags, settled) && vehicle_cam_marker[v->type][player_seat].ok)
@@ -43251,14 +43259,14 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
     /* units.c :5546-5596 unit_update: the vehicle copies its DRIVER's throttle and facing; a passenger's or a gunner's stick moves nothing (her playtest 2: "he can drive"
      * from the side seat, where a bot or nobody held the wheel). The gunner's aim below is the seat's own. */
     if (vehicle_player_seat(v) < 0 || v->driver != 0) {
-        memcpy(vehicle_gun_player_aim, aim_fwd, 12);
+        dce_memcpy(vehicle_gun_player_aim, aim_fwd, 12);
         vehicle_gun_player_held = ((co->held >> ACT_FIRE) & 1u) | ((((co->held >> ACT_GRENADE) & 1u)) << 1);
         throttle_forward = throttle_left = 0.0f;
         if (cv.action_pressed && !entered_now && seat_exit_ok(v->seat_phase == VEHICLE_PHASE_SEATED, gameplay.player.dead, player_input_off, cinematic_on, scam.on && scam.have)) vehicle_player_request_exit();   /* the exit, as below */
         return;
     }
     vehicle_control_t *c = &vehicle_ctl[player_vehicle];
-    memset(c, 0, sizeof(*c));
+    dce_memset(c, 0, sizeof(*c));
     c->throttle_i = shz_clampf(cv.throttle, -1.0f, 1.0f);   /* the target speed in wu/tick (spec D10) */
     c->throttle_j = shz_clampf(cv.strafe, -1.0f, 1.0f);           /* +left (controls_vehicle_map, OpenCE input_abstraction.c :643-651) */
     if (vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT) {
@@ -43267,11 +43275,11 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
         const float m2 = c->throttle_i * c->throttle_i + c->throttle_j * c->throttle_j;
         if (m2 > 1.0f) { const float k = 1.0f / shz_sqrtf(m2); c->throttle_i *= k; c->throttle_j *= k; }
     }
-    memcpy(c->facing, aim_fwd, 12);
+    dce_memcpy(c->facing, aim_fwd, 12);
     c->flags = (cv.brake ? VEHICLE_CTL_JUMP : 0u) | (cv.crouch ? VEHICLE_CTL_CROUCH : 0u);
     /* CE fidelity G / V1 (units.c :5590): the seat's gunner aims along the facing and pulls the primary trigger with fire, the secondary with the grenade
      * button (the Xbox left trigger: the Banshee's fuel rod, the tank's machine gun). vehicle_guns_frame uses it only when this seat holds the gunner slot. */
-    memcpy(vehicle_gun_player_aim, aim_fwd, 12);
+    dce_memcpy(vehicle_gun_player_aim, aim_fwd, 12);
     vehicle_gun_player_held = ((co->held >> ACT_FIRE) & 1u) | ((((co->held >> ACT_GRENADE) & 1u)) << 1);
     throttle_forward = throttle_left = 0.0f;
     /* Halo: DCE DEPARTURE horn (no CE source; Halo 2 lsnd sound\vehicles\warthog\warthog_horn, docs/archive/audio/AUDIO.md "Vehicle sound: the horn"): the Warthog's
@@ -43293,7 +43301,7 @@ static int vehicle_view_position(float pos[3]) {
     vehicle_cam_t vc;
     vehicle_world_t world = { vehicle_trace, NULL };
     vehicle_camera(&vehicle_defs, v, player_seat, &vehicle_cam_marker[v->type][player_seat], yaw, pitch, &world, &vc);
-    memcpy(pos, vc.position, 12);
+    dce_memcpy(pos, vc.position, 12);
     return 1;
 }
 
@@ -43322,7 +43330,7 @@ static void chase_camera_frame(float dt) {
             if (fa < FF_TP_SWAP_BLOCK) { const float fb = coll_trace(cam, b, FF_TP_RADIUS, &t) ? t.fraction : 1.0f; if (fb > fa) want_side = -want_side; }
         }
         ff_tp_side += shz_clampf((float)want_side - ff_tp_side, -2.0f * step, 2.0f * step);
-        memcpy(ff_tp_prev_eye, cam, sizeof(ff_tp_prev_eye));
+        dce_memcpy(ff_tp_prev_eye, cam, sizeof(ff_tp_prev_eye));
         float offset[3], pos[3];   /* the shoulder offset in the aim's frame: rigid, so a turn never lags; only the eye it hangs from trails (fftp_cam_follow) */
         ff_tp_offset(offset);
         fftp_cam_follow(&ff_tp_cam, cam, offset, dt, pos);
@@ -43333,7 +43341,7 @@ static void chase_camera_frame(float dt) {
             for (int i = 0; i < 3; i++) pos[i] = shz_lerpf(cam[i], pos[i], k);
             ff_tp_pull = k;
         }
-        memcpy(chase_view_pos, pos, sizeof(chase_view_pos));
+        dce_memcpy(chase_view_pos, pos, sizeof(chase_view_pos));
         fftp_turn_step(&ff_tp_turn, yaw, fftp_move_slot_dz(ff_tp_stick[0], ff_tp_stick[1], FFTP_STICK_DEAD) != -2, dt);   /* the legs: a fast standing turn steps (the body reads it next sync) */
         chase_view_on = 1;
         chase_view_seated = 0;
@@ -43352,8 +43360,8 @@ static void chase_camera_frame(float dt) {
         }
     }
     if (!seated) {
-        memset(&cmd, 0, sizeof cmd);   /* first_person_camera_for_unit_and_vector: the eye, offset 0, depth 0 */
-        memcpy(cmd.focus, cam, 12);
+        dce_memset(&cmd, 0, sizeof cmd);   /* first_person_camera_for_unit_and_vector: the eye, offset 0, depth 0 */
+        dce_memcpy(cmd.focus, cam, 12);
         chasecam_foot(&chase_cam, cam);
     }
     chasecam_cmd_t out;
@@ -43361,7 +43369,7 @@ static void chase_camera_frame(float dt) {
     vehicle_world_t world = { vehicle_trace, NULL };
     vehicle_cam_t vc;
     vehicle_camera_place(out.focus, out.offset, out.distance, yaw, pitch, &world, &vc);
-    memcpy(chase_view_pos, vc.position, 12);
+    dce_memcpy(chase_view_pos, vc.position, 12);
     chase_view_on = 1;
     chase_view_seated = seated;
 }
@@ -43556,9 +43564,10 @@ static int vc_ray(void *user, const float from[3], const float dir[3], float max
     const int id = vehicle_ready ? vehicle_hull_ray(&vehicles, &vehicle_defs, from, dir, max_dist, radius, skip, dist, normal) : -1;
     float td, tn[3];
     const int ti = dmgt_count() ? dmgt_ray(from, dir, id >= 0 ? *dist : max_dist, radius, &td, tn) : -1;
-    if (ti >= 0) { *dist = td; memcpy(normal, tn, sizeof(tn)); }
+    if (ti >= 0) { *dist = td; dce_memcpy(normal, tn, sizeof(tn)); }
     const int gi = shield_gen_count ? shield_gen_ray(from, dir, ti >= 0 || id >= 0 ? *dist : max_dist, radius, &td, tn) : -1;   /* #142 */
-    if (gi >= 0) { *dist = td; memcpy(normal, tn, sizeof(tn)); return VEHICLE_MAX + DMGT_MAX + gi; }
+    if (gi >= 0) { *dist = td; dce_memcpy(normal, tn,
+        sizeof(tn)); return VEHICLE_MAX + DMGT_MAX + gi; }
     return ti >= 0 ? VEHICLE_MAX + ti : id;
 }
 static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
@@ -43568,7 +43577,7 @@ static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
         const int ti = vi - VEHICLE_MAX;
         if (ti >= dmgt_count() || !(dmgt_max_body(ti) > 0.0f)) return 0;
         { static uint32_t dmgt_noted; if (ti < 32 && !(dmgt_noted >> ti & 1u)) { dmgt_noted |= 1u << ti; printf("DMGT detector %d: a hit lands from any weapon (OpenCE flag only-hurt-by-explosives, bit 5, is not read here: DEPARTURE, #10)\n", ti); } }   /* #10: once per detector */
-        memset(out, 0, sizeof(*out));
+        dce_memset(out, 0, sizeof(*out));
         out->max_body = dmgt_max_body(ti); out->body_mult = 1.0f; out->material = 0xFFFF; out->faction = (uint8_t)gameplay_faction_of_team(3); out->driver = -1;   /* game team 3: the covenant biped of the detector tag */
         return 1;
     }
@@ -43576,7 +43585,7 @@ static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
     const vehicle_t *v = &vehicles.v[vi];
     const dcvh_type_t *t = &vehicle_defs.types[v->type];
     const int driver = vehicle_driver_actor(v);
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     out->max_body = t->body_vitality; out->body_mult = t->hull_body_mult; out->child_fraction = t->child_damage_fraction; out->resist_flags = t->coll_flags;
     out->material = t->hull_material; out->driven = (uint8_t)vehicle_driven(v); out->player_aboard = (uint8_t)(player_vehicle == vi); out->accel_scale = (float)t->accel_milli * 0.001f;
     out->driver = (int16_t)(driver >= 0 && driver < GP_MAX_ACTORS && gameplay.actors[driver].occupied ? driver : -1);
@@ -43731,7 +43740,7 @@ static int vc_death(void *user, int vi, gameplay_vehicle_blast_t *out) {
     const vehfx_vehicle_t *row = vehfx_vehicle(vehicle_defs.types[vehicles.v[vi].type].vehi_tag);
     vehfx_effect_t e;
     if (!row || row->depleted == VEHFX_NONE || !vehfx_effect(row->depleted, &e) || !e.has_blast) return 0;
-    memcpy(out->pos, vehicles.v[vi].com, sizeof(out->pos));
+    dce_memcpy(out->pos, vehicles.v[vi].com, sizeof(out->pos));
     out->falloff = e.blast.falloff; out->cutoff = e.blast.cutoff;
     out->lower = e.blast.lower; out->lo = e.blast.lo; out->hi = e.blast.hi;
     out->flags = e.blast.flags;
@@ -43760,12 +43769,12 @@ static int vf_atom(void *user, int list, int index, vehicle_fly_atom_t *out) {
     const ai_list_t *l = &ai_data.lists[list];
     if ((uint32_t)index >= l->atom_count) return 0;
     const ai_atom_t *a = &ai_data.atoms[l->first_atom + (uint32_t)index];
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     switch (a->type) {
     case AI_ATOM_GO_TO: case AI_ATOM_GO_TO_AND_FACE:
         if (a->point1 < 0 || (uint32_t)a->point1 >= l->point_count) { out->kind = VEH_ATOM_OTHER; break; }
         out->kind = VEH_ATOM_GO_TO; out->keep_moving = a->modifier == AI_GO_TO_KEEP_MOVING;
-        memcpy(out->point, ai_data.points[l->first_point + (uint32_t)a->point1].pos, 12);
+        dce_memcpy(out->point, ai_data.points[l->first_point + (uint32_t)a->point1].pos, 12);
         break;
     case AI_ATOM_SET_RADIUS: out->kind = VEH_ATOM_SET_RADIUS; out->radius = a->p1; break;
     case AI_ATOM_DIE: out->kind = VEH_ATOM_DIE; break;
@@ -43779,11 +43788,11 @@ static int vf_target(void *user, int slot, float pos[3]) {
     const gameplay_actor_t *a = &gameplay.actors[slot];
     if (!a->occupied || a->state == GP_DEAD || a->dormant || (a->ai_flags & GP_AI_BRAINDEAD) || ai_state.inactive) return -1;   /* no thinking: the ship gets no input */
     if (a->target == -2 || !(a->last_seen > 0.0f)) return 0;
-    if (a->target == -1 && !gameplay.player.dead) { memcpy(pos, gameplay.player_pos, 12); pos[2] += 0.5f; return 1; }
+    if (a->target == -1 && !gameplay.player.dead) { dce_memcpy(pos, gameplay.player_pos, 12); pos[2] += 0.5f; return 1; }
     if (a->target >= 0 && a->target < GP_MAX_ACTORS && gameplay.actors[a->target].occupied && gameplay.actors[a->target].state != GP_DEAD) {
-        memcpy(pos, gameplay.actors[a->target].pos, 12); pos[2] += gameplay.actors[a->target].height * 0.5f; return 1;
+        dce_memcpy(pos, gameplay.actors[a->target].pos, 12); pos[2] += gameplay.actors[a->target].height * 0.5f; return 1;
     }
-    memcpy(pos, a->last_target, 12);
+    dce_memcpy(pos, a->last_target, 12);
     return 1;
 }
 static int vf_positions(void *user, int slot, int engaged, vehicle_fly_cand_t *out, int max) {
@@ -43800,7 +43809,7 @@ static int vf_positions(void *user, int slot, int engaged, vehicle_fly_cand_t *o
     for (uint32_t i = 0; i < e->position_count && n < max; i++) {
         const ai_position_t *p = &ai_data.positions[e->first_position + i];
         if (p->group >= 32 || !((mask >> p->group) & 1u)) continue;
-        memcpy(out[n].pos, p->pos, 12);
+        dce_memcpy(out[n].pos, p->pos, 12);
         out[n].id = (int16_t)(e->first_position + i); out[n].pad = 0;
         n++;
     }
@@ -43825,7 +43834,7 @@ static int ffv_target(void *user, int slot, float pos[3]) {
         if (d < best) { best = d; found = i; }
     }
     if (found < 0) return 0;
-    memcpy(pos, gameplay.actors[found].pos, 12); pos[2] += gameplay.actors[found].height * 0.5f;
+    dce_memcpy(pos, gameplay.actors[found].pos, 12); pos[2] += gameplay.actors[found].height * 0.5f;
     return 1;
 }
 static int ffv_positions(void *user, int slot, int engaged, vehicle_fly_cand_t *out, int max) {
@@ -43833,7 +43842,7 @@ static int ffv_positions(void *user, int slot, int engaged, vehicle_fly_cand_t *
     float p[FFVH_POSITIONS][3];
     int16_t ids[FFVH_POSITIONS];
     const int n = ffvh_positions(&ff_world, p, ids, max < FFVH_POSITIONS ? max : FFVH_POSITIONS);
-    for (int i = 0; i < n; i++) { memcpy(out[i].pos, p[i], 12); out[i].id = ids[i]; out[i].pad = 0; }
+    for (int i = 0; i < n; i++) { dce_memcpy(out[i].pos, p[i], 12); out[i].id = ids[i]; out[i].pad = 0; }
     return n;
 }
 static void ffv_clamp_goal(void *user, float goal[3]) { (void)user; if (firefight_mode) ffvh_clamp_goal(&ff_world, goal); }   /* the arena's barrier: no driver goal outside it */
@@ -43898,9 +43907,9 @@ static const wpn_mount_t *vehicle_mount(const vehicle_t *v) {
 static void vehicle_gun_frame(const vehicle_t *v, vehweapon_frame_t *f) {
     vehicle_pose_t vp;
     vehicle_node_pose(&vehicle_defs, v, &vp);
-    memset(f, 0, sizeof(*f));
-    memcpy(f->origin, vp.origin, 12);
-    memcpy(f->r, vp.r, sizeof(f->r));
+    dce_memset(f, 0, sizeof(*f));
+    dce_memcpy(f->origin, vp.origin, 12);
+    dce_memcpy(f->r, vp.r, sizeof(f->r));
 }
 
 /* 9c AIM: the trigger markers on the turned barrel. weapons.c:1897 trigger_create_projectiles takes the marker of the posed object (objects.c object_get_marker_by_name
@@ -43944,8 +43953,8 @@ static int vehicle_gun_angles(int vi, const vehicle_pose_t *vp, float *yaw, floa
     *yaw = *pitch = 0.0f;
     if (!wpn_mount_count() || !vehicle_mount(v) || vehicle_gun[vi].serial != v->serial) return 0;
     vehweapon_frame_t f;
-    memcpy(f.origin, vp->origin, 12);
-    memcpy(f.r, vp->r, sizeof(f.r));
+    dce_memcpy(f.origin, vp->origin, 12);
+    dce_memcpy(f.r, vp->r, sizeof(f.r));
     vehweapon_local_angles(&f, vehicle_gun[vi].aim, yaw, pitch);
     return 1;
 }
@@ -44000,7 +44009,7 @@ static void vg_fire(void *user, int slot, int pull, const float aim[3], float er
         if (vehicle_ai_gunner(&vehicles.v[vi]) != slot) continue;
         if (pull && vehicle_gun_pulls[vi] < 8) vehicle_gun_pulls[vi]++;
         vehicle_gun_has_aim[vi] = aim != NULL;
-        if (aim) memcpy(vehicle_gun_aim[vi], aim, 12);
+        if (aim) dce_memcpy(vehicle_gun_aim[vi], aim, 12);
         vehicle_gun_error[vi] = error;
         return;
     }
@@ -44030,7 +44039,7 @@ static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int t
             const wpn_projectile_def_t *pd = weapon_projectile(s[i].projectile_def);
             if (pd && (pd->contrail_tag != WPN_NONE || firefight_mode)) {   /* FIREFIGHT: every hitscan round of a vehicle gun leaves a tracer */
                 float range = pd->max_range > 0 ? pd->max_range : 60.0f, end[3];
-                if (shot.hit_world || shot.bodies) memcpy(end, shot.point, 12);
+                if (shot.hit_world || shot.bodies) dce_memcpy(end, shot.point, 12);
                 else for (int k = 0; k < 3; k++) end[k] = s[i].origin[k] + s[i].dir[k] * range;
                 if (firefight_mode) add_tracer(s[i].origin, end, FFB_TRACER_LIFE, FFB_TRACER_SIZE,
                                                ffb_color(owner >= 0 && owner < GP_MAX_ACTORS && gameplay_factions_hostile(&gameplay, GP_PLAYER_FACTION, gameplay.actors[owner].faction)));
@@ -44064,7 +44073,8 @@ static int vehicle_gun_player_converge(vehweapon_player_aim_t *a) {
     vehicle_gun_aim_traces++;
     aim_target_t t;
     a->has_target = (uint8_t)(aim_find_c(&gameplay, aim_tags_control(), &ap, view, dir, &combat_world, &t) != 0);   /* aim_assist.c:586 from the camera */
-    if (a->has_target) { memcpy(a->target, t.position, sizeof(a->target)); a->level = t.autoaim; }
+    if (a->has_target) { dce_memcpy(a->target, t.position,
+        sizeof(a->target)); a->level = t.autoaim; }
     else a->level = 0.0f;
     a->deviation = ap.deviation_angle;
     return 1;
@@ -44143,7 +44153,7 @@ static void vehicle_guns_frame(float dt) {
              * tick here (the port's earlier rule: the state holds). Settled (the aim along forward): nothing to do, no cost. */
             if (!(m->flags & WPN_MOUNT_AIM_SCREEN) || (m->flags & WPN_MOUNT_NO_AIMING)) continue;
             vehweapon_t *w = vehicle_gun_state(vi, m);
-            if (shz_vec3_dot(shz_vec3_init(w->aim[0], w->aim[1], w->aim[2]), shz_vec3_init(v->forward[0], v->forward[1], v->forward[2])) >= VEHICLE_GUN_REST_DOT) { memcpy(w->aim, v->forward, 12); w->aim_vel[0] = w->aim_vel[1] = 0.0f; continue; }
+            if (shz_vec3_dot(shz_vec3_init(w->aim[0], w->aim[1], w->aim[2]), shz_vec3_init(v->forward[0], v->forward[1], v->forward[2])) >= VEHICLE_GUN_REST_DOT) { dce_memcpy(w->aim, v->forward, 12); w->aim_vel[0] = w->aim_vel[1] = 0.0f; continue; }
             vehweapon_frame_t f;
             vehicle_gun_frame(v, &f);
             for (int k = 0; k < ticks; k++) vehweapon_aim(w, m, &f, v->forward);
@@ -44153,7 +44163,7 @@ static void vehicle_guns_frame(float dt) {
         vehweapon_frame_t f;
         vehicle_gun_frame(v, &f);
         vehweapon_player_aim_t gun_aim;   /* aim_line.h: toward what is under the reticle, traced by the first round that fires this frame (the camera is the frame's) */
-        if (player) { memset(&gun_aim, 0, sizeof(gun_aim)); gun_aim.resolve = vehicle_gun_player_converge; gun_aim.user = v; f.player = &gun_aim; }
+        if (player) { dce_memset(&gun_aim, 0, sizeof(gun_aim)); gun_aim.resolve = vehicle_gun_player_converge; gun_aim.user = v; f.player = &gun_aim; }
         for (int k = 0; k < ticks; k++) {
             unsigned held = 0;
             float desired[3], error = -1.0f;
@@ -44179,14 +44189,14 @@ static void vehicle_guns_frame(float dt) {
                     want = desired;
                     /* actor_combat.c:2013-2030: no burst before the WEAPON VECTOR (:402 actor_get_weapon_vector: the clipped aiming vector, the hull's forward when the
                      * weapon cannot rotate) is aligned with the aim */
-                    if (m->flags & WPN_MOUNT_CANNOT_ROTATE) memcpy(wv, v->forward, 12); else vehweapon_clip(m, &f, w->aim, wv);
+                    if (m->flags & WPN_MOUNT_CANNOT_ROTATE) dce_memcpy(wv, v->forward, 12); else vehweapon_clip(m, &f, w->aim, wv);
                     const float along = shz_vec3_dot(shz_vec3_init(wv[0], wv[1], wv[2]), shz_vec3_init(desired[0], desired[1], desired[2]));
                     if (vehicle_gun_pulls[vi] && along >= VEHICLE_GUN_ALIGNED) held = 1;
 #if SERIAL_VERBOSE
                     vehgun_row(vi, v, held, vehicle_gun_pulls[vi], along, f.lob);
 #endif
                     f.ai = 1;   /* the shots go at the burst target by actor_aim_projectile (vehweapon.c ai_direction) */
-                    memcpy(f.ai_target, vehicle_gun_aim[vi], 12);
+                    dce_memcpy(f.ai_target, vehicle_gun_aim[vi], 12);
                     f.gravity_scale = vehicle_gravity_scale();
                 }
                 if (vehicle_gun_pulls[vi]) vehicle_gun_pulls[vi]--;
@@ -44202,7 +44212,7 @@ static void vehicle_guns_frame(float dt) {
                  * within 30 degrees of the weapon vector, which for the Banshee (`ai weapon cannot rotate`, actor_combat.c:418-428) is the hull's forward. It was the marker's
                  * forward along the hull. The target is the flight's (vehicle_fighter_wants_fire): the port's pilot has no burst geometry (as before). */
                 f.ai = held != 0;
-                if (held) { memcpy(f.ai_target, target, 12); f.gravity_scale = vehicle_gravity_scale(); }
+                if (held) { dce_memcpy(f.ai_target, target, 12); f.gravity_scale = vehicle_gravity_scale(); }
             }
             vehweapon_aim(w, m, &f, want);
             if (held) vehicle_gun_posed(vi, &f);   /* 9c AIM: the shots leave the turned barrel; AIM_barrel: posed every tick a trigger is held, so they go along it */
@@ -44327,7 +44337,7 @@ static void vehicle_riders_die(int vi) {
 }
 
 static void vehicle_riders_frame(void) {
-    memset(actor_vehicle, 0, sizeof(actor_vehicle));   /* rebuilt below: the vehicle each seated AI rider is in (OBJECT DISTANCE: the crew follows its vehicle's reach) */
+    dce_memset(actor_vehicle, 0, sizeof(actor_vehicle));   /* rebuilt below: the vehicle each seated AI rider is in (OBJECT DISTANCE: the crew follows its vehicle's reach) */
     vehicle_lost_riders();
     for (int k; (k = vehicle_pop_pilot_kill(&vehicles)) >= 0;) vehicle_pilot_die(k);   /* P-C4: a flight that ended with `die` */
     for (int k; (k = vehicle_pop_rider_kill(&vehicles)) >= 0;) vehicle_riders_die(k);   /* 53 VF1: a vehicle whose body was depleted kills everything seated in it */
@@ -44647,7 +44657,8 @@ static void voice_frame(void) {
     if(!aivox.loaded) return;
     aivox_set_scripted(&aivox,voice_started || voice_read!=voice_write || dialogue_busy());
     aivox_listener_t ears;
-    memcpy(ears.eye,cam,12);memcpy(ears.right,aim_right,12);memcpy(ears.forward,aim_fwd,12);
+    dce_memcpy(ears.eye,cam,12);dce_memcpy(ears.right,aim_right,12);
+    dce_memcpy(ears.forward,aim_fwd,12);
     aivox_world_t world={voice_trace,NULL};
     aivox_update(&aivox,gameplay.tick,&gameplay,&ears,&world);
 }
@@ -44660,14 +44671,14 @@ static void campaign_step(float dt,const float player[3]) {
     const uint32_t rows=campaign_spawn_pos && campaign.spawn_count<=campaign_spawn_pos_rows ? campaign.spawn_count : 0;
     for(uint32_t i=0;i<rows;i++) campaign_spawn_start_pos(&campaign,i,campaign_spawn_pos[i]);
     for(unsigned k=0;k<gameplay.persistent_count;k++)
-        if(gameplay.persistent[k].id<rows) memcpy(campaign_spawn_pos[gameplay.persistent[k].id],gameplay.persistent[k].pos,12);
+        if(gameplay.persistent[k].id<rows) dce_memcpy(campaign_spawn_pos[gameplay.persistent[k].id],gameplay.persistent[k].pos,12);
     for(int k=0;k<GP_MAX_ACTORS;k++)
         if(gameplay.actors[k].occupied && gameplay.actors[k].id<rows) {
-            memcpy(campaign_spawn_pos[gameplay.actors[k].id],gameplay.actors[k].pos,12);
+            dce_memcpy(campaign_spawn_pos[gameplay.actors[k].id],gameplay.actors[k].pos,12);
             campaign_spawn_pos[gameplay.actors[k].id][2]+=gameplay.actors[k].height*0.5f;   /* F98: the body centre, not the feet (scenario.c:901 tests the unit's bounding sphere centre) */
         }
     campaign.spawn_pos=rows ? (const float (*)[3])campaign_spawn_pos : NULL;
-    memcpy(campaign.view_eye,cam,12); memcpy(campaign.view_dir,aim_fwd,12);
+    dce_memcpy(campaign.view_eye,cam,12); dce_memcpy(campaign.view_dir,aim_fwd,12);
     campaign.player_grenades=(float)(gameplay.player.grenades+gameplay.player.plasma_grenades);
     campaign.player_shield=gameplay.player.shield*0.01f;   /* gameplay.c shield is 0..100 */
     campaign.allegiance_broken=(uint8_t)(gameplay_allegiance_broken(&gameplay,0) | gameplay_allegiance_broken(&gameplay,1)<<1);   /* ai_allegiance_broken */
@@ -44725,13 +44736,13 @@ static void ai_teleport_start_event(uint32_t ref, uint32_t only_unsupported) {
         if (!a->occupied || a->state == GP_DEAD || a->id >= campaign.spawn_count || !campaign_spawn_matches(&campaign.spawns[a->id], ref)) continue;
         if (only_unsupported && ((a->ai_flags & GP_AI_SEATED) || !actor_in_air(i, a))) continue;
         const campaign_spawn_t *sp = &campaign.spawns[a->id];
-        memcpy(a->pos, sp->pos, sizeof(a->pos)); a->yaw = sp->yaw; memset(a->vel, 0, sizeof(a->vel));
+        dce_memcpy(a->pos, sp->pos, sizeof(a->pos)); a->yaw = sp->yaw; dce_memset(a->vel, 0, sizeof(a->vel));
     }
     if (only_unsupported) return;
     for (unsigned k = 0; k < gameplay.persistent_count; k++) {
         gameplay_persistent_t *p = &gameplay.persistent[k];
         if (p->id >= campaign.spawn_count || p->dead || !campaign_spawn_matches(&campaign.spawns[p->id], ref)) continue;
-        memcpy(p->pos, campaign.spawns[p->id].pos, sizeof(p->pos)); p->yaw = campaign.spawns[p->id].yaw;
+        dce_memcpy(p->pos, campaign.spawns[p->id].pos, sizeof(p->pos)); p->yaw = campaign.spawns[p->id].yaw;
     }
 }
 
@@ -44983,7 +44994,7 @@ static int campaign_events(float dt) {
             const campaign_point_t *p=&campaign.points[e.arg];
             if(p->bsp!=CAMPAIGN_NONE && p->bsp!=(unsigned)loading_bsp) { vehicle_switch_save(); return 2; }
             if(player_vehicle>=0) vehicle_player_leave();   /* hs_object_orient (hs_library_external.c:956): a seated unit leaves the seat first (unit_exit_seat_end), the vehicle stays */
-            memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);yaw=p->yaw;pitch=p->pitch;
+            dce_memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);yaw=p->yaw;pitch=p->pitch;
             player_fall=0;player_grounded=0;walk_vel[0]=walk_vel[1]=0.0f;   /* object_reset */
             cryo_choreo_stop_exits();
         } else if(e.type==CAMP_CHOREO) {
@@ -45147,7 +45158,7 @@ static int campaign_events(float dt) {
 #endif
         if(camp_unhandled_first(&camp_unhandled_seen,&camp_unhandled_rows,e.type)) printf("CAMP event %lu unhandled\n",(unsigned long)e.type);   /* no branch below or in campaign_ack takes this type: acked and dropped; once a type, 4 rows a level */
         uint8_t placed_fresh[CAMPAIGN_MAX_SPAWNS/8];
-        memset(placed_fresh,0,sizeof(placed_fresh));
+        dce_memset(placed_fresh,0,sizeof(placed_fresh));
         /* object_destroy (list_get (ai_actors ref) n) (hs_library_external.c:479 hs_object_destroy -> object_delete; list_get :596): the unit
          * is chosen before the ack, which marks it gone, and freed after it. The a30 cont_*_kill scripts delete a leftover wave unit the player
          * cannot see so it stops holding one of the GP_MAX_ACTORS slots. No death, no body and no weapon drop (OpenCE deletes the unit and
@@ -45335,7 +45346,7 @@ static int keep_build_set(const char *next_name, int next_bsp) {
         for (uint32_t k = 0; k < n; k++) {
             const uint8_t *r = rows + k * PL_ROW_BYTES;
             uint32_t tag;
-            memcpy(&tag, r, 4);
+            dce_memcpy(&tag, r, 4);
             if (r[28] == 1 || (r[28] == 2 && !campaign_cryo_model(tag))) continue;   /* the rows load_models skips in the campaign */
             keep_mark_tag(tag);
         }
@@ -45416,7 +45427,7 @@ static int level_bsp_switch(const char *old_name) {
         if (keep_set && keep_set[j]) { kept++; if (!m->shared_mesh) kept_b += keep_model_bytes(m->tag); continue; }
         freed++; if (!m->shared_mesh) freed_b += keep_model_bytes(m->tag);
         free_model(m);
-        memset(m, 0, sizeof(*m));
+        dce_memset(m, 0, sizeof(*m));
         m->tag = KEEP_HOLE_TAG;
     }
     free(keep_set); keep_set = NULL;
@@ -45433,7 +45444,7 @@ static int level_bsp_switch(const char *old_name) {
         if (used) { g_kept++; continue; }
         g_freed++;
         free(gr->blob); free(gr->damage_blob); free(gr->fire_blob); free(gr->melee_blob); free(gr->aim_blob);
-        memset(gr, 0, sizeof(*gr));
+        dce_memset(gr, 0, sizeof(*gr));
         gr->tag = KEEP_HOLE_TAG;
     }
     aim_cache_reset();   /* the cache keys graph pointers */
@@ -45444,7 +45455,7 @@ static int level_bsp_switch(const char *old_name) {
             const model_t *m = x ? (const model_t *)models[j].xfar : &models[j];
             for (unsigned g = 0; m && m->data && g < m->parts; g++) {
                 uint32_t n;
-                memcpy(&n, m->data + m->off[6] + g * 40 + 8, 4);
+                dce_memcpy(&n, m->data + m->off[6] + g * 40 + 8, 4);
                 if (n > max_part_vertices) max_part_vertices = n;
             }
         }
@@ -45463,7 +45474,7 @@ static int level_bsp_switch(const char *old_name) {
     pvr_free_valid = 0;
     stats_previous_end = 0; stats_valid = 0;
     fog_sent_valid = 0; fog_state.valid = 0;
-    memset(&tex_cap_stats, 0, sizeof(tex_cap_stats));
+    dce_memset(&tex_cap_stats, 0, sizeof(tex_cap_stats));
     printf("KEEP: %s -> %s: kept %u models %lu KB, freed %u models %lu KB; graphs kept %u freed %u; textures kept %lu KB freed %lu KB; free RAM %lu KB\n", old_name, keep_next_name,
            kept, (unsigned long)(kept_b / 1024), freed, (unsigned long)(freed_b / 1024), g_kept, g_freed, (unsigned long)(vram_after / 1024),
            (unsigned long)((vram_before - vram_after) / 1024), (unsigned long)(sys_free_ram() / 1024));
@@ -45724,7 +45735,7 @@ static void debug_teleport_frame(void) {
      * section counts it done (campaign_end_opening), and the screen, HUD, input and scripted camera are what campaign_begin_state gives a start past it. Dev images only. */
     if (campaign_mode && campaign_end_opening(&campaign)) {
         hud_game_screen_reset(); hud_game_clear(); hud_hide = 0;
-        player_input_off = player_suspended = 0; memset(&scam, 0, sizeof(scam)); cryo_choreo_reset();
+        player_input_off = player_suspended = 0; dce_memset(&scam, 0, sizeof(scam)); cryo_choreo_reset();
         printf("DEBUG TELEPORT: a10 opening ended (screen, HUD, input back)\n");
     }
 }
@@ -45802,7 +45813,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     loading_title(NULL);   /* G7 */
     static float saved_cam[3], saved_yaw, saved_pitch;
     int paused = 0;
-    memset(&player_throw, 0, sizeof(player_throw));   /* no throw carries over a load, a revert or a new BSP */
+    dce_memset(&player_throw, 0, sizeof(player_throw));   /* no throw carries over a load, a revert or a new BSP */
     float fall_speed=campaign_mode?player_fall:0;
     int grounded=campaign_mode?player_grounded:0;
     static controls_t default_controls;
@@ -45837,7 +45848,7 @@ full_start:
     load_phase("pvr start");
     video_setup(video);   /* before load_assets: the render target takes its VRAM first, textures page into the rest */
     load_phase("video setup");
-    memset(&tex_cap_stats, 0, sizeof(tex_cap_stats));
+    dce_memset(&tex_cap_stats, 0, sizeof(tex_cap_stats));
     hud_init();
     if (resident_fallback_note) { resident_fallback_note=0;loading_show_now("Reloading everything",resident_why ? resident_why : "the quick retry gave up"); }
     if (wide_note) { wide_note=0;loading_show_now("768x480 not used","Does not fit this map: 640x480");thd_sleep(2500); }   /* long enough to read */
@@ -45944,7 +45955,7 @@ resident_fallback:
             player_died(feet);
         }
     } else if (resume) {
-        memcpy(cam, saved_cam, sizeof(cam)); yaw = saved_yaw; pitch = saved_pitch;
+        dce_memcpy(cam, saved_cam, sizeof(cam)); yaw = saved_yaw; pitch = saved_pitch;
     } else {
         cam[0] = start_pos[0]; cam[1] = start_pos[1]; cam[2] = start_pos[2];
         yaw = start_pos[3]; pitch = 0;
@@ -46242,10 +46253,10 @@ resident_fallback:
     gameplay_muzzle_refresh = actor_muzzle_refresh;   /* #518: a stale muzzle is posed from the animator (campaign ELF only: MP peers stay identical) */
 #endif
 #if SERIAL_VERBOSE
-    memset(&muzzle_pose_stat, 0, sizeof(muzzle_pose_stat));
+    dce_memset(&muzzle_pose_stat, 0, sizeof(muzzle_pose_stat));
 #endif
     /* ... and the load's time is not the first frame's (b15 'Hitch #2 49333ms: update 38172' was the 49 s load counted as one frame): the frame clock starts here */
-    memset(frame_profile.us, 0, sizeof(frame_profile.us)); frame_profile.start = frame_profile.last = timer_us_gettime64(); frame_profile.job = FP_UPDATE;
+    dce_memset(frame_profile.us, 0, sizeof(frame_profile.us)); frame_profile.start = frame_profile.last = timer_us_gettime64(); frame_profile.job = FP_UPDATE;
 #if DCE_OPENCE_WORLD_PROBE
     if (mp_mode != 3)   /* the native load after this looks up the biped's and the globals' tags by name */
 #endif
@@ -46311,7 +46322,7 @@ resident_fallback:
         /* Both machines loaded. The normal MP loop owns host simulation and
          * guest application; waiting time must not become catch-up game ticks. */
         last = timer_ms_gettime64();
-        memset(frame_profile.us, 0, sizeof(frame_profile.us));
+        dce_memset(frame_profile.us, 0, sizeof(frame_profile.us));
         frame_profile.start = frame_profile.last = timer_us_gettime64(); frame_profile.job = FP_UPDATE;
     }
 #endif
@@ -46385,18 +46396,18 @@ resident_fallback:
         PROFILE_JOB(FP_INPUT, controls_eval(scheme_map,controls_overlay_map(ctl->scheme,&cin),&cin,&cstate,dt,&co));
 #endif
         if(ctl->rod_on) controls_rod_apply(&co,&cin,ctl->rod_level ? ctl->rod_rest : NULL);   /* FISHING ROD (EXP): tilt look, flick melee, reel fire, the melee button's tap a grenade; OFF: #351 as before */
-        if(perf_pad_poll(st)) { memset(&co,0,sizeof(co)); cstate.btn_cancel|=(uint16_t)(1u<<PAD_L); }   /* VERBOSE perf overlay chord (hold L + R, X next view, Y freeze): the game gets no input while it is held; the L press was the chord's, so neither its zoom tap nor its grenade hold comes after */
+        if(perf_pad_poll(st)) { dce_memset(&co,0,sizeof(co)); cstate.btn_cancel|=(uint16_t)(1u<<PAD_L); }   /* VERBOSE perf overlay chord (hold L + R, X next view, Y freeze): the game gets no input while it is held; the L press was the chord's, so neither its zoom tap nor its grenade hold comes after */
         const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1821) */
         look_diag(&raw,&cin,ctl->scheme,dt);
         if(campaign_mode && player_input_off) {   /* players.c:4982: player_enable_input false - the player can still free-look, but nothing else */
             controls_input_off(&co);
         }
         const int ff_overlay_was_open=ff_overlay.open || ff_term_menu.open;   /* the BUY TERMINAL's menu too: while it is open and on the frame it closes, no held button is the player's */
-        if(firefight_mode && (ff.report_on || !ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));   /* ... and none behind the CARNAGE REPORT (after VICTORY he is alive) */   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:663-667 csmemset) */
-        if(firefight_mode && ff_term_menu.open) memset(&co,0,sizeof(co));   /* BUY TERMINAL: its menu holds the pad as the overlay does (during a wave the world runs on) */
+        if(firefight_mode && (ff.report_on || !ffo_player_input(&ff_overlay) || ff_chat_owns)) dce_memset(&co,0,sizeof(co));   /* ... and none behind the CARNAGE REPORT (after VICTORY he is alive) */   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:663-667 csmemset) */
+        if(firefight_mode && ff_term_menu.open) dce_memset(&co,0,sizeof(co));   /* BUY TERMINAL: its menu holds the pad as the overlay does (during a wave the world runs on) */
 #if DCE_MULTIPLAYER
         const int mp_pause_was_open=mp_pause_open;
-        if(mp_pause_open) memset(&co,0,sizeof(co));   /* a match's pause holds the pad, the match runs on (player_control.c:663-667 csmemset) */
+        if(mp_pause_open) dce_memset(&co,0,sizeof(co));   /* a match's pause holds the pad, the match runs on (player_control.c:663-667 csmemset) */
 #endif
         pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
         look_inverted_now=pitch_sign<0.0f;
@@ -46591,7 +46602,7 @@ resident_fallback:
                 if(player_throw_step((co.held>>ACT_GRENADE)&1)==GTHROW_EV_RELEASE) {   /* units.c:10366-10371: the throw clip's key frame releases it, the aim read now (units.c:11924) */
                     set_camera();
                     float dir[3];
-                    if(!ff_tp_aim(dir,NULL)) memcpy(dir,aim_fwd,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle; else the eye's forward */
+                    if(!ff_tp_aim(dir,NULL)) dce_memcpy(dir,aim_fwd,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle; else the eye's forward */
                     gameplay_throw_grenade(&gameplay,cam,dir);
                 }
                 if(((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)) gameplay_switch_grenade(&gameplay);   /* units.c grenade type switch: the next type the player has; not during a throw (5753-5754) */
@@ -46717,7 +46728,7 @@ resident_fallback:
                     aim_params_t ap;
                     set_camera();
                     float aim_from[3];   /* TP2: the reticle's ray is the camera's in FIREFIGHT third person (the red reticle shows what that ray finds), this frame's (player_view_ray); else the eye */
-                    if (player_vehicle >= 0) memcpy(aim_from, cam, sizeof(aim_from)); else player_view_ray(aim_from);
+                    if (player_vehicle >= 0) dce_memcpy(aim_from, cam, sizeof(aim_from)); else player_view_ray(aim_from);
                     if (aw && aim_parameters(aw, zoom_level, &ap)) aim_has = aim_find_c(&gameplay, ac, &ap, aim_from, aim_fwd, &combat_world, &aim_cur);
                     float moved[2] = { look[0], look[1] };
                     aim_magnetism(ac, &aim_track, aim_has ? &aim_cur : NULL, cam, moved, dt);
@@ -46959,11 +46970,11 @@ after_input:
             const int tp_aim = ff_tp_aim(fire_dir, tp_hit);   /* TP2: from the eye toward what is under the reticle (FIREFIGHT third person); first person: the eye's forward */
             float view[3];   /* aim_line.h: where the reticle's ray starts (the eye on foot, the shoulder camera); it runs along aim_fwd. Seated, the reticle's target of every frame uses the last
                               * drawn camera (no trace); a shot takes the seat's chase camera of this frame (player_view_ray, one camera trace) below */
-            if (seated_fire) memcpy(view, chase_view_on ? chase_view_pos : cam, sizeof(view)); else player_view_ray(view);
+            if (seated_fire) dce_memcpy(view, chase_view_on ? chase_view_pos : cam, sizeof(view)); else player_view_ray(view);
             float seat_origin[3] = { cam[0], cam[1], cam[2] };   /* seated: where the shot starts (below: on the seat camera's line, units.c:5030-5040) */
             if (seated_fire) {   /* units.c:7579: the aiming vector clipped to the seat's aiming screen; the reticle's target is looked for every frame, as on foot (aim_find_c) */
                 seat_fire_clip_dir(&player_seat_aim, fire_dir);
-                memcpy(seat_origin, player_seat_aim.muzzle, sizeof(seat_origin));
+                dce_memcpy(seat_origin, player_seat_aim.muzzle, sizeof(seat_origin));
                 const aim_weapon_t *aw = aim_tags_load() == 0 ? aim_tags_weapon(weapon.kind) : NULL;
                 aim_params_t ap;
                 aim_has = aw && aim_parameters(aw, zoom_level, &ap) ? aim_find_c(&gameplay, aim_tags_control(), &ap, view, aim_fwd, &combat_world, &aim_cur) : 0;
@@ -47029,7 +47040,7 @@ after_input:
                 if (!seated_fire) weapon_shake_fire(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* #173: first person only */
                 rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* a subtle kick per round: Halo 2's trigger envelope, campaign and FIREFIGHT (Halo: DCE DEPARTURE, src/rumble_fire.h, docs/archive/feature/RUMBLE.md) */
                 float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest; seated: the seat pose's hand, weapons.c:2497-2502) */
-                if (seated_fire) memcpy(muzzle, player_seat_aim.muzzle, sizeof(muzzle));
+                if (seated_fire) dce_memcpy(muzzle, player_seat_aim.muzzle, sizeof(muzzle));
                 else { player_hand_muzzle(muzzle); fp_marker_probe(); }   /* #195 probe: PARITYTEST only */
                 fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
                 muzzle_light_note(-1, muzzle, weapon.kind);   /* #154 */
@@ -47075,7 +47086,7 @@ after_input:
         air_time = airborne ? air_time + dt : 0.0f;
         if(!cinema_mode) {   /* footsteps (docs/archive/audio/AUDIO.md): the listener, the live clips' clock and the player's 30 Hz foot clock; none in a cutscene */
             footstep_player_t foot;
-            memset(&foot,0,sizeof(foot));
+            dce_memset(&foot,0,sizeof(foot));
             foot.feet[0]=cam[0];foot.feet[1]=cam[1];foot.feet[2]=cam[2]-coll_eye_offset(campaign_mode ? player_head : COLL_HEAD)-COLL_RADIUS;
             foot.throttle[0]=throttle_forward;foot.throttle[1]=throttle_left;
             foot.grounded=walk_mode && grounded && player_vehicle<0;   /* a seated Chief has no footsteps */
@@ -47093,11 +47104,12 @@ after_input:
 #endif
             {   /* OpenCE order: devices tick, then the pose follows (collision sees this frame's panels), then script state reads them */
                 device_biped_t list[1+GP_MAX_ACTORS];unsigned listed=0;
-                memcpy(list[0].centre,feet,12);list[0].radius=DEVICE_BIPED_RADIUS;list[0].enemy=0;listed++;
+                dce_memcpy(list[0].centre,feet,12);list[0].radius=DEVICE_BIPED_RADIUS;list[0].enemy=0;listed++;
                 for(int i=0;i<GP_MAX_ACTORS;i++) {
                     const gameplay_actor_t *a=&gameplay.actors[i];
                     if(!a->occupied || a->state==GP_DEAD) continue;
-                    memcpy(list[listed].centre,a->pos,12);list[listed].radius=DEVICE_BIPED_RADIUS;
+                    dce_memcpy(list[listed].centre,a->pos,12);
+                    list[listed].radius=DEVICE_BIPED_RADIUS;
                     list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction);listed++;   /* device_machines.c:255 !game_team_is_enemy(_game_team_player, unit owner team) */
                 }
                 lift_contact(feet,campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0,grounded);   /* the sole (feet[2] is the ground under him); a lift: the old touch, a d40 piston: standing on it */
@@ -47337,16 +47349,16 @@ after_input:
         render();
         if(campaign_mode) PROFILE_JOB(FP_AUDIO, dialogue_poll());   /* a second poll per frame, after the long part: the stream rings are checked twice as often (docs/archive/audio/AUDIO.md "Real hardware: stream margins") */
     }
-    memcpy(saved_cam, cam, sizeof(cam)); saved_yaw = yaw; saved_pitch = pitch;
+    dce_memcpy(saved_cam, cam, sizeof(cam)); saved_yaw = yaw; saved_pitch = pitch;
     goto cleanup;
 bsp_switch:   /* KEEP ACROSS BSP (level_switch_keep_ok said so): the next BSP loads in place, its kept models and textures as they are */
-    memset(&player_throw,0,sizeof(player_throw));
+    dce_memset(&player_throw,0,sizeof(player_throw));
     chief_light_carry=1;   /* #300 */
     if(level_bsp_switch(name)==0) { name=keep_next_name;paused=0;goto reload_scene; }
     chief_light_carry=0;
     paused=2;goto cleanup;   /* the script moved on: the old path (the cleanup frees what is left, level_campaign loads the BSP) */
 resident_revert:   /* the checkpoint comes back in place (level_resident_ok said so): no cleanup, no driver round trip, no second level_view */
-    memset(&player_throw,0,sizeof(player_throw));   /* the tick goes back with the checkpoint: no throw survives it */
+    dce_memset(&player_throw,0,sizeof(player_throw));   /* the tick goes back with the checkpoint: no throw survives it */
     if(level_resident_revert()==0) { paused=0;goto reload_scene; }
     paused=5;   /* the restore refused (a state that did not belong to this campaign) or the restored script leaves this BSP: the driver's status 5 does it all, the full cleanup below frees what is left */
 cleanup:
@@ -47407,7 +47419,7 @@ static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t sta
             shz_mat3x3_t *place_axes=(shz_mat3x3_t *)place.elem;
             shz_mat3x3_transpose((const shz_mat3x3_t *)parent->r,place_axes);
             shz_mat3x3_scale(place_axes,place_axes,parent->scale);
-            memcpy(place.elem+9,parent->pos,12);
+            dce_memcpy(place.elem+9,parent->pos,12);
             cine_world_shift(parent,&place);   /* #288: a world relative parent */
             anim_mat_identity(&node_world);
             if(node>=0) {
@@ -47419,8 +47431,8 @@ static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t sta
                 anim_mat_t bind[ANIM_MAX_NODES];
                 for(unsigned k=0;k<m->nodes;k++) {
                     const uint8_t *n=m->data+m->off[0]+44*k;
-                    int16_t ancestor;memcpy(&ancestor,n,2);
-                    float q[4],t[3];memcpy(t,n+8,12);memcpy(q,n+20,16);
+                    int16_t ancestor;dce_memcpy(&ancestor,n,2);
+                    float q[4],t[3];dce_memcpy(t,n+8,12);dce_memcpy(q,n+20,16);
                     anim_mat_from(q,t,&local);
                     if(ancestor>=0 && ancestor<(int)k) anim_mat_mul(&bind[ancestor],&local,&bind[k]);
                     else bind[k]=local;
@@ -47435,7 +47447,7 @@ static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t sta
             anim_mat_from(a->attachment+3,a->attachment,&local);
             anim_mat_mul(&node_world,&local,&aligned);
             anim_mat_mul(&place,&aligned,&result);
-            memcpy(p->pos,result.elem+9,12);
+            dce_memcpy(p->pos,result.elem+9,12);
             float scale=parent->scale;
             if(scale<=0) scale=1;
             shz_mat3x3_transpose((const shz_mat3x3_t *)result.elem,(shz_mat3x3_t *)p->r);
@@ -47463,12 +47475,12 @@ static int cinematic_focus(const cinematic_frame_t *frame,float out[3]) {
     shz_mat3x3_t *axes=(shz_mat3x3_t *)place.elem;
     shz_mat3x3_transpose((const shz_mat3x3_t *)p->r,axes);
     shz_mat3x3_scale(axes,axes,p->scale>0.0f?p->scale:1.0f);
-    memcpy(place.elem+9,p->pos,12);
+    dce_memcpy(place.elem+9,p->pos,12);
     cine_world_shift(p,&place);   /* #288 */
     anim_mat_identity(&node_world);
     if(m->nodes>0) {
         const uint8_t *n=m->data+m->off[0];
-        float q[4],t[3];memcpy(t,n+8,12);memcpy(q,n+20,16);
+        float q[4],t[3];dce_memcpy(t,n+8,12);dce_memcpy(q,n+20,16);
         anim_mat_t bind0;anim_mat_from(q,t,&bind0);
         node_world=bind0;
         if(p->anim.anim>=0 && (p->cinema_anim?m->cinema_rig!=NULL:m->rig && m->graph)) {
@@ -47482,7 +47494,7 @@ static int cinematic_focus(const cinematic_frame_t *frame,float out[3]) {
     anim_mat_from(ident,frame->focus_offset,&local);
     anim_mat_mul(&node_world,&local,&world);
     anim_mat_t result;anim_mat_mul(&place,&world,&result);
-    memcpy(out,result.elem+9,12);
+    dce_memcpy(out,result.elem+9,12);
     return 1;
 }
 
@@ -47530,7 +47542,7 @@ static int cine_held_card_test(uint32_t child_model, uint32_t parent_model) {
 #define CINE_MOUTH_ROWS 48
 #define CINE_MOUTH_WAIT 3.0f
 static struct { uint32_t tag, obj; float start, raw, shown, last; int16_t mouth_anim; uint8_t open, actor, rows; } cine_mouth;
-static void cine_mouth_reset(void) { memset(&cine_mouth, 0, sizeof(cine_mouth)); }
+static void cine_mouth_reset(void) { dce_memset(&cine_mouth, 0, sizeof(cine_mouth)); }
 static void cine_mouth_close(const char *what, float since) {
     printf("CINE MOUTH tag %lu obj %ld actor %d mouth_anim %d raw %.2f shown %.2f in %.2f s %s\n", (unsigned long)cine_mouth.tag, cine_mouth.obj == UINT32_MAX ? -1L : (long)cine_mouth.obj, cine_mouth.actor, cine_mouth.mouth_anim, cine_mouth.raw, cine_mouth.shown, (double)since, what);
     cine_mouth.open = 0;
@@ -47569,7 +47581,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
     placement_count=static_placement_count;
     cine_shake_tick=frame->elapsed>0.0f?(uint32_t)(frame->elapsed*30.0f):0u;
     cine_lifepod_scene=0;   /* shadow.h shadow_actor_t.lifepod_scene: set below by any lifepod actor of the scene */
-    memset(cine_world_mask,0,sizeof(cine_world_mask));   /* #288: set below per world relative row */
+    dce_memset(cine_world_mask,0,sizeof(cine_world_mask));   /* #288: set below per world relative row */
     for(uint32_t i=0;i<frame->actor_count;i++) {
         const cinematic_actor_t *a=&frame->actors[i];unsigned model=model_count;
         for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
@@ -47581,7 +47593,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
             else printf("Cinematic models: placements full (%u of %u, %lu actors)\n",(unsigned)placement_count,(unsigned)placement_capacity,(unsigned long)frame->actor_count);
             return -1;
         }
-        placement_t *p=&placements[placement_count++];memset(p,0,sizeof(*p));
+        placement_t *p=&placements[placement_count++];dce_memset(p,0,sizeof(*p));
 #if SERIAL_VERBOSE
         cine_row_tick=(int32_t)(frame->elapsed*30.0f+0.5f);
         if(i<CINE_ROW_MAX) cine_row_obj[i]=a->object_index;
@@ -47607,7 +47619,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         /* a card request the model could not satisfy was degraded to its mesh at load (resolve_card_requests) */
         p->card_far=(uint8_t)(a->representation==2 && models[model].card_degraded);   /* the editor's card, deprecated 2026-10-29: drawn as the model's far mesh, not the full near mesh (cutscene frame cost: x10) */
         p->representation=(uint8_t)impostor_card_representation(a->representation,models[model].card_degraded?IMPOSTOR_CARD_DEGRADE:IMPOSTOR_CARD_OK);
-        memcpy(p->pos,a->position,12);
+        dce_memcpy(p->pos,a->position,12);
         if(models[model].euler_ce && a->path<0 && a->vpath<0)   /* a planet backdrop (x30's halo_closeup planes, 120 degrees off with rotation()): OpenCE's own orientation (euler_ce.h); OP_OFFSET yaw outermost */
             euler_ce_rotation(a->yaw,a->pitch,a->roll,a->offset[3],p->r);
         else rotation(a->yaw+a->offset[3],a->pitch,a->roll,p->r);   /* OP_OFFSET yaw: Rz about world up, outermost */
@@ -47648,7 +47660,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         if((p->cinema_anim && a->animation_world) ||   /* #105 (c20 extraction grab index, c10 x50, d20): a world relative clip (OpenCE objects.c:2785 / :2833): node 0 is in world space, the object's position and facing are not applied */
            (!p->cinema_anim && p->anim.anim>=0 && models[model].graph && anim_world_relative(&models[model].graph->set,p->anim.anim))) {   /* #288: the same for a graph idle (d20 captain: Keyes' flood_captain idle) */
             const size_t k=(size_t)(p-placements)-static_placement_count;   /* #288: the position stays (cull, LOD, light, shadow); cine_world_shift drops it from the matrix */
-            if(k<CINEMATIC_MAX_ACTORS) { memcpy(cine_world_base[k],p->pos,12);cine_world_mask[k>>5]|=1u<<(k&31); }
+            if(k<CINEMATIC_MAX_ACTORS) { dce_memcpy(cine_world_base[k],p->pos,12);cine_world_mask[k>>5]|=1u<<(k&31); }
             rotation(a->offset[3],0.0f,0.0f,p->r);   /* the facing is not applied either; the OP_OFFSET yaw turns it about where it stands */
         }
         /* dce-map-editor OP_OFFSET (Dreamcast departure): after the floor snap and the static-prop match above, both of which
@@ -47684,15 +47696,15 @@ static int cinematic_actor_marker(const cinematic_frame_t *frame,uint32_t object
     shz_mat3x3_t *place_axes=(shz_mat3x3_t *)place.elem;
     shz_mat3x3_transpose((const shz_mat3x3_t *)parent->r,place_axes);
     shz_mat3x3_scale(place_axes,place_axes,parent->scale>0.0f?parent->scale:1.0f);
-    memcpy(place.elem+9,parent->pos,12);
+    dce_memcpy(place.elem+9,parent->pos,12);
     cine_world_shift(parent,&place);   /* #288 */
     anim_mat_identity(&node_world);
     if(node>=0) {
         anim_mat_t bind[ANIM_MAX_NODES];
         for(unsigned k=0;k<m->nodes;k++) {
             const uint8_t *nd=m->data+m->off[0]+44*k;
-            int16_t ancestor;memcpy(&ancestor,nd,2);
-            float q[4],t[3];memcpy(t,nd+8,12);memcpy(q,nd+20,16);
+            int16_t ancestor;dce_memcpy(&ancestor,nd,2);
+            float q[4],t[3];dce_memcpy(t,nd+8,12);dce_memcpy(q,nd+20,16);
             anim_mat_from(q,t,&local);
             if(ancestor>=0 && ancestor<(int)k) anim_mat_mul(&bind[ancestor],&local,&bind[k]);
             else bind[k]=local;
@@ -47717,7 +47729,7 @@ typedef struct { uint32_t object, start, ticks; int node; float target[3], pos[3
 static cine_fire_t cine_fire[8];
 static void cinematic_fire_beams(const cinematic_frame_t *frame) {
     static float last_elapsed = -1.0f;
-    if (frame->elapsed < last_elapsed) { memset(cine_fire, 0, sizeof(cine_fire)); sbm_clear(&scene_beams); }   /* a new scene or a restart: nothing of the last one stays */
+    if (frame->elapsed < last_elapsed) { dce_memset(cine_fire, 0, sizeof(cine_fire)); sbm_clear(&scene_beams); }   /* a new scene or a restart: nothing of the last one stays */
     last_elapsed = frame->elapsed;
     const uint32_t tick = frame->elapsed > 0.0f ? (uint32_t)(frame->elapsed * 30.0f) : 0u;
     scene_beam_tick = tick;
@@ -47758,7 +47770,7 @@ static void cine_shot_flash(const cinematic_frame_t *frame, uint32_t shooter) {
 }
 static void cinematic_fire_sounds(const cinematic_frame_t *frame) {
     static float last_elapsed = -1.0f;
-    if (frame->elapsed < last_elapsed) memset(cine_shot, 0, sizeof(cine_shot));   /* a new scene or a restart */
+    if (frame->elapsed < last_elapsed) dce_memset(cine_shot, 0, sizeof(cine_shot));   /* a new scene or a restart */
     last_elapsed = frame->elapsed;
     const uint32_t tick = frame->elapsed > 0.0f ? (uint32_t)(frame->elapsed * 30.0f) : 0u;
     for (unsigned n = 0; n < CINE_SHOTS; n++) {
@@ -47791,7 +47803,7 @@ static const wing_marks_t *cine_wing_marks_of(const model_t *m) {
         if (!vehicle_marker(m, (int)i, &node, &marker)) continue;
         model_node_bind(m, node, &bind);
         anim_mat_mul(&bind, &marker, &local);
-        memcpy(e->loc[e->n++], local.elem + 9, 3 * sizeof(float));
+        dce_memcpy(e->loc[e->n++], local.elem + 9, 3 * sizeof(float));
     }
     return e;
 }
@@ -47800,7 +47812,7 @@ static const wing_marks_t *cine_wing_marks_of(const model_t *m) {
 static void cinematic_wing_ribbons(const cinematic_frame_t *frame) {
     static float last_elapsed = -1.0f;
     const uint32_t tick = frame->elapsed > 0.0f ? (uint32_t)(frame->elapsed * 30.0f) : 0u;
-    if (frame->elapsed < last_elapsed) memset(cine_wing, 0, sizeof(cine_wing));   /* a new scene or a restart: no ribbon of the last one */
+    if (frame->elapsed < last_elapsed) dce_memset(cine_wing, 0, sizeof(cine_wing));   /* a new scene or a restart: no ribbon of the last one */
     last_elapsed = frame->elapsed;
     cine_wing_now = tick;
     for (int k = 0; k < CINE_WING_SLOTS; k++) cine_wing[k].seen = 0;
@@ -47821,9 +47833,9 @@ static void cinematic_wing_ribbons(const cinematic_frame_t *frame) {
         for (int t = 0; t < 2; t++) {
             anim_mat_t local, world;
             anim_mat_identity(&local);
-            memcpy(local.elem + 9, wm->loc[t], 3 * sizeof(float));
+            dce_memcpy(local.elem + 9, wm->loc[t], 3 * sizeof(float));
             anim_mat_mul(&place, &local, &world);
-            memcpy(tips[t], world.elem + 9, 3 * sizeof(float));
+            dce_memcpy(tips[t], world.elem + 9, 3 * sizeof(float));
         }
         cine_wing[slot].seen = 1;
         cine_wing_step(&cine_wing[slot], fresh, tick, tips);
@@ -47833,7 +47845,7 @@ static void cinematic_wing_ribbons(const cinematic_frame_t *frame) {
 
 /* cinematic_models failed this frame (a model not resident, placements full): no actor placement is valid, so no ribbon is kept (draw_cine_wing_ribbons draws a used slot's last head): every
  * slot is released and the next good frame restarts its history. Called on every frame cinematic_wing_ribbons is not. */
-static void cinematic_wing_release(void) { memset(cine_wing, 0, sizeof(cine_wing)); }
+static void cinematic_wing_release(void) { dce_memset(cine_wing, 0, sizeof(cine_wing)); }
 
 static void cinematic_marker_effects(const cinematic_frame_t *frame) {
     for(unsigned n=0;n<cine_marker_fx_count;n++) {
@@ -47965,7 +47977,7 @@ static void preload_scene_animations(unsigned scene) {
                 m->cinema_rig = rig;
             } else {
                 free(rig);
-                memset(&m->cinema_set, 0, sizeof(m->cinema_set));
+                dce_memset(&m->cinema_set, 0, sizeof(m->cinema_set));
                 printf("Cinematic animation unavailable for model %lu\n", (unsigned long)m->tag);
             }
             break;
@@ -48207,7 +48219,7 @@ static int cinematic_head(uint32_t object,float out[3],void *context) {
         anim_mat_mul(&skin[node],&bind,&node_world);
     }
     anim_mat_mul(&place,&node_world,&world);
-    memcpy(out,world.elem+9,12);
+    dce_memcpy(out,world.elem+9,12);
     return 1;
 }
 
@@ -48230,20 +48242,20 @@ static int cinematic_first_person(const cinematic_frame_t *frame,float eye[3],fl
         static const float ident[4]={0.0f,0.0f,0.0f,1.0f};
         anim_mat_t marker;
         if(!cinematic_actor_marker(frame,a->parent_object,frame->fp_node,frame->fp_marker,ident,&marker)) return 0;
-        memcpy(eye,marker.elem+9,12);
+        dce_memcpy(eye,marker.elem+9,12);
         unsigned v=0;
         while(v<frame->actor_count && frame->actors[v].object_index!=a->parent_object) v++;
         if(v<frame->actor_count && static_placement_count+v<placement_count) {   /* the vehicle's up: the third axis of its placement */
             shz_mat3x3_t axes;
             shz_mat3x3_transpose((const shz_mat3x3_t *)placements[static_placement_count+v].r,&axes);
-            memcpy(up,(const float *)&axes+6,12);
+            dce_memcpy(up,(const float *)&axes+6,12);
         }
     } else {
         const placement_t *p=&placements[static_placement_count+i];
         eye[0]=p->pos[0];eye[1]=p->pos[1];eye[2]=p->pos[2]+frame->fp_height;   /* bipeds.c:992 biped_get_sight_position: the origin up the standing camera height */
     }
     float f[3];
-    if(frame->fp_look) memcpy(f,frame->fp_forward,12);
+    if(frame->fp_look) dce_memcpy(f,frame->fp_forward,12);
     else { shz_sincos_t y=shz_sincosf(a->yaw);f[0]=y.cos;f[1]=y.sin;f[2]=0.0f; }
     float d=shz_dot6f(f[0],f[1],f[2],up[0],up[1],up[2]),u[3]={up[0]-d*f[0],up[1]-d*f[1],up[2]-d*f[2]};   /* observer_up_from_forward */
     if(shz_mag_sqr3f(u[0],u[1],u[2])<1.0e-8f) { u[0]=-f[2];u[1]=0.0f;u[2]=f[0]; }
@@ -48298,16 +48310,16 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     scene_skip_prompt=(uint8_t)skippable;
     const float lock_at=scene_skip_lock=cinematic_scene_lock_seconds(scene);   /* a10's x20 carries the Keyes handover on its end: outside OpenCE's skip window, START does nothing from there */
     open_scene_animations(scene);
-    float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
+    float saved[3],saved_yaw=yaw,saved_pitch=pitch;dce_memcpy(saved,cam,12);
     stats_scene=scene;stats_previous_end=0;stats_valid=0;
 #if DCE_MULTIPLAYER
     if(!cine_foot) cine_foot=memalign(32,CINEMATIC_MAX_ACTORS*sizeof(*cine_foot));   /* F-MP-OFFSET (#573): the scene footsteps' state, freed with the campaign block */
-    if(cine_foot) memset(cine_foot,0,CINEMATIC_MAX_ACTORS*sizeof(*cine_foot));
-    memset(&frame_profile,0,sizeof(frame_profile));io_prof_reset(&io_prof);   /* a scene start: its load is not frame IO */
+    if(cine_foot) dce_memset(cine_foot,0,CINEMATIC_MAX_ACTORS*sizeof(*cine_foot));
+    dce_memset(&frame_profile,0,sizeof(frame_profile));io_prof_reset(&io_prof);   /* a scene start: its load is not frame IO */
 #else
-    memset(&frame_profile,0,sizeof(frame_profile));memset(cine_foot,0,sizeof(cine_foot));io_prof_reset(&io_prof);   /* a scene start: its load is not frame IO */
+    dce_memset(&frame_profile,0,sizeof(frame_profile));dce_memset(cine_foot,0,sizeof(cine_foot));io_prof_reset(&io_prof);   /* a scene start: its load is not frame IO */
 #endif
-    memset(&wing_mem, 0, sizeof(wing_mem));   /* the ribbon block is the scene's now (the gameplay Banshees' trails are idle in a scene) */
+    dce_memset(&wing_mem, 0, sizeof(wing_mem));   /* the ribbon block is the scene's now (the gameplay Banshees' trails are idle in a scene) */
     cinema_mode=1;wide_forced_off=1;   /* cutscenes run at 640x480: the heroes' textures need the whole pool, and no fallback reload mid-scene */
 #if SERIAL_VERBOSE
     cine_mouth_reset();   /* F-LIPSYNC-DIAG */
@@ -48371,7 +48383,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 }
             SWAP_CRUMB("4 scene actors",bsp_name);
             loading_show("Preparing cutscene actors", bsp_name);
-            memset(cine_watch_seen, 0, sizeof(cine_watch_seen));   /* CINE WATCH: once a BSP load of the scene; cinematic_models runs every frame, and serial blocks */
+            dce_memset(cine_watch_seen, 0, sizeof(cine_watch_seen));   /* CINE WATCH: once a BSP load of the scene; cinematic_models runs every frame, and serial blocks */
 #if SERIAL_VERBOSE && CINE_SHAKE_OFF
             printf("CINE SHAKE OFF: scene %u, the player_effect camera shake is not drawn (CINE_SHAKE_OFF test image)\n", scene);
 #endif
@@ -48464,7 +48476,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 if(klass) { if(!cine_class_saved) { sndclass_save(cine_class_before);cine_class_saved=1; }sndclass_set_gain(klass,event.pos[0],event.volume); }
             }
             else if(event.type==CINEMATIC_PLAYER_EFFECT) {   /* hs player_effect_*: the scripted camera shake (set_camera) and rumble, the in-level script's own code (CAMP_SHAKE / CAMP_RUMBLE_*) */
-                if(event.tag==CINEMATIC_FX_TRANSLATION) memcpy(shake_translation,event.pos,sizeof(shake_translation));
+                if(event.tag==CINEMATIC_FX_TRANSLATION) dce_memcpy(shake_translation,event.pos,sizeof(shake_translation));
                 else if(event.tag==CINEMATIC_FX_ROTATION) for(int k=0;k<3;k++) shake_rotation[k]=event.pos[k]*(3.14159265f/180.0f);   /* scripted_player_effect_set_rotation: DEGREES_TO_RADIANS */
                 else if(event.tag==CINEMATIC_FX_RUMBLE_SET) rumble_scripted_values(event.pos[0],event.pos[1]);
                 else if(event.tag==CINEMATIC_FX_RUMBLE_START) rumble_scripted_start(event.pos[0],event.pos[1]);
@@ -48491,7 +48503,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         cine_view_note(frame);   /* #319 CINE VIEW */
 #endif
         if(model_result>=0) { cinematic_marker_effects(frame); cinematic_fire_beams(frame); cinematic_fire_sounds(frame); cinematic_wing_ribbons(frame); cine_ship_update(frame); }
-        else { cine_marker_fx_count=0; cinematic_wing_release(); memset(cine_ship,0,sizeof(cine_ship)); }
+        else { cine_marker_fx_count=0; cinematic_wing_release(); dce_memset(cine_ship,0,sizeof(cine_ship)); }
         if(!CPERF_OFF(CP_FX)) {   /* CINEMA PERF */
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* the effects of the scene (scripted effect_new) and the placed objects' attachments, as gameplay */
         PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
@@ -48528,7 +48540,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         const int cine_observer_on=1;   /* a10 too (2026-11-10 lift of F78 / F82, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry) */
         if(!cine_observer_on) {
             cam_observer_reset(&cine_obs);
-            if(frame->focus_object==UINT32_MAX) memcpy(cam,frame->eye,12);
+            if(frame->focus_object==UINT32_MAX) dce_memcpy(cam,frame->eye,12);
             else {   /* hs camera_set_relative: the point follows the object's bounding sphere centre (cinematic.h focus_object); gone, the eye holds */
                 float centre[3];
                 if(cinematic_focus(frame,centre))
@@ -48545,21 +48557,21 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 /* a cut (`camera_set a 0`) and the drift after it (`camera_set b N`) on one tick reach this frame together: the observer jumps to a first, so the drift eases from
                  * the shot's own start, not from the last shot's end (x70, c40, b40: every shot glided in from the one before; a10's x10 flyby keeps its 2026-10-21 look) */
                 cam_obs_params_t cut;
-                memset(&cut,0,sizeof(cut));
+                dce_memset(&cut,0,sizeof(cut));
                 cut.fov=frame->camera_cut[6];
                 cam_obs_axes(frame->camera_cut[3],frame->camera_cut[4],frame->camera_cut[5],cut.forward,cut.up);
-                memcpy(cut.focus,frame->camera_cut,12);
+                dce_memcpy(cut.focus,frame->camera_cut,12);
                 cam_observer_reset(&cine_obs);   /* the next command jumps (a cut ends at rest) */
                 cam_observer_command(&cine_obs,&cut,0.0f,0);
             }
             if((frame->camera_serial!=cine_obs_serial || !cine_obs.valid) && (!rel || have_centre)) {
                 cine_obs_serial=frame->camera_serial;
                 cam_obs_params_t t;
-                memset(&t,0,sizeof(t));
+                dce_memset(&t,0,sizeof(t));
                 t.fov=frame->camera_target[6];
                 cam_obs_axes(frame->camera_target[3],frame->camera_target[4],frame->camera_target[5],t.forward,t.up);
-                if(rel) { memcpy(t.focus,centre,12);cam_observer_relative(frame->camera_target,t.forward,t.offset,&t.distance); }
-                else memcpy(t.focus,frame->camera_target,12);
+                if(rel) { dce_memcpy(t.focus,centre,12);cam_observer_relative(frame->camera_target,t.forward,t.offset,&t.distance); }
+                else dce_memcpy(t.focus,frame->camera_target,12);
                 cam_observer_command(&cine_obs,&t,frame->camera_seconds,rel);
             } else if(have_centre) cam_observer_retarget_focus(&cine_obs,centre);
             cam_observer_update(&cine_obs,frame->elapsed-cine_obs_elapsed);
@@ -48601,11 +48613,11 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 #endif
     cinematic_stop();dialogue_stop();dialogue_music_kill_keep(cine_music_carry);cine_music_carry=UINT32_MAX;   /* a marked loop plays on into the level */
     cinema_devices=0;cine_ship_sounding=0;
-    rumble_clear();memset(shake_translation,0,sizeof(shake_translation));memset(shake_rotation,0,sizeof(shake_rotation));   /* a skipped scene ends mid shake: the scripted effect is the scene's own */
+    rumble_clear();dce_memset(shake_translation,0,sizeof(shake_translation));dce_memset(shake_rotation,0,sizeof(shake_rotation));   /* a skipped scene ends mid shake: the scripted effect is the scene's own */
     world_near_z=near_z=NEAR_Z_WORLD;   /* cinematics.c:257 cinematic_stop: rasterizer_set_near_clip_distance(0) */
-    memset(&wing_mem, 0, sizeof(wing_mem));   /* and gameplay's again: no scene bytes read as a trail */
+    dce_memset(&wing_mem, 0, sizeof(wing_mem));   /* and gameplay's again: no scene bytes read as a trail */
     cinema_mode=0;camera_roll=0;focal=320.0f/.70020753821f;
-    memcpy(cam,saved,12);yaw=saved_yaw;pitch=saved_pitch;
+    dce_memcpy(cam,saved,12);yaw=saved_yaw;pitch=saved_pitch;
     perf_close();   /* the VERBOSE KOS counters stop with the scene */
     x10_swap=0;   /* #436: the gameplay loads after the scene use the arena as before */
     return result;
@@ -48650,7 +48662,7 @@ void level_credits(const video_t *video, int music_volume) {
 void level_outpost_base(const uint8_t levels[6], unsigned armoury_pick) {
     loading_title(NULL);   /* G7 */
     _Static_assert(OBA_FACILITIES == 6, "level.h level_outpost_base takes the six HALOPOST base bytes");
-    memset(ff_base, 0, sizeof(ff_base));
+    dce_memset(ff_base, 0, sizeof(ff_base));
     ff_armoury_pick = 0;
     if (!OUTPOST_RELEASE || !levels) return;
     for (unsigned f = 0; f < OBA_FACILITIES; f++) ff_base[f] = (uint8_t)obase_level(levels, f);
@@ -48665,10 +48677,10 @@ int level_outpost_range(const controls_t *controls, const video_t *video, int mu
     loading_title(NULL);   /* G7 */
     const oba_range_t cfg = obase_range(ff_base);
     if (!OUTPOST_RELEASE || !cfg.open) return -1;
-    memset(&ff_range, 0, sizeof(ff_range));
+    dce_memset(&ff_range, 0, sizeof(ff_range));
     ff_range.on = 1; ff_range.cfg = cfg;
     const int status = level_firefight(controls, video, music_volume, side, 0, record);   /* the table for its FRAME RATE flag only: firefight_record_run writes nothing on the range */
-    memset(&ff_range, 0, sizeof(ff_range));
+    dce_memset(&ff_range, 0, sizeof(ff_range));
     return status;
 }
 
@@ -48735,7 +48747,7 @@ void level_set_outpost_player(int active, unsigned shown_tier, int female, const
     outpost_pl_body = oa_body(shown_tier, female != 0, tag);
     outpost_pl_scale = ob_body_scale(outpost_pl_body.body);
     char real[5] = { 0 };
-    if (tag) memcpy(real, tag, 4);
+    if (tag) dce_memcpy(real, tag, 4);
     snprintf(outpost_pl_tag, sizeof(outpost_pl_tag), "%s", oc_label(real));   /* the bots say the label: LOSR for a callsign that is not allowed (a byte edited save) */
     outpost_pl_female = female != 0;
     ff_player_cc_row = active && oa_takes_colour(&outpost_pl_body) && swatch >= 0 ? ob_player_row((unsigned)swatch) : (uint8_t)OB_NO_CC_ROW;
@@ -48864,14 +48876,14 @@ static void campaign_headless_opening(void) {
                 if(e.arg>=campaign.point_count) return;
                 const campaign_point_t *p=&campaign.points[e.arg];
                 if(p->bsp!=CAMPAIGN_NONE && p->bsp!=campaign.state.bsp) return;   /* another BSP: the level handles it */
-                memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);yaw=p->yaw;pitch=p->pitch;
+                dce_memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);yaw=p->yaw;pitch=p->pitch;
                 player_fall=0;player_grounded=0;
                 break;
             }
             default: return;
             }
             uint8_t fresh[(CAMPAIGN_MAX_SPAWNS+7)/8];
-            memset(fresh,0,sizeof(fresh));
+            dce_memset(fresh,0,sizeof(fresh));
             if(e.type==CAMP_SPAWN)   /* campaign_events: the rows this ai_place makes (not alive before it) get their start list, squad hold and wake sight from ai_place_unit */
                 for(uint32_t id=0;id<campaign.spawn_count && id<CAMPAIGN_MAX_SPAWNS;id++)
                     if(campaign_spawn_matches(&campaign.spawns[id],e.arg) && !campaign_spawn_alive(&campaign,id)) fresh[id>>3]|=(uint8_t)(1u<<(id&7));
@@ -48895,7 +48907,7 @@ static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);diag_diffctl_row("start");
     opening_headless=0;
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:964); a new map starts with no request */
-    ws_shake.valid = 0; memset(shake_translation, 0, sizeof(shake_translation)); memset(shake_rotation, 0, sizeof(shake_rotation));   /* #192: player_effect_initialize_for_new_map (OpenCE effects/player_effects.c:343, game.c:699) clears every shake; the tick starts at 0 again */
+    ws_shake.valid = 0; dce_memset(shake_translation, 0, sizeof(shake_translation)); dce_memset(shake_rotation, 0, sizeof(shake_rotation));   /* #192: player_effect_initialize_for_new_map (OpenCE effects/player_effects.c:343, game.c:699) clears every shake; the tick starts at 0 again */
 #if WPN_H2_KINDS
     h2c_reset(&h2_cam);   /* #582 and the Halo 2 ones */
 #endif
@@ -48924,7 +48936,7 @@ static int campaign_begin_state(unsigned difficulty) {
     skull_held=0;skull_two=0;skull_carry_map=-1;skull_rush_end=skull_rush_last=0;   /* F-SKULL-CARRY: New Game, Continue, RESTART LEVEL start with no skull in hand (only a death revert's checkpoint gives it back); BSP switches and scenes never come here */
     if(skull_head_start()) { skull_held=(uint8_t)(SKULL_BOOM+1u);skull_carry_map=(int8_t)map_current();printf("SKULL start: Boom in hand (HEAD START)\n"); }   /* #473: Headhunter's reward, or the DEBUG ALL SKULLS row; the same hold a pickup gives (no found bit: Boom is only the name), the bundle follows skull_held at the next skull_frame */
     hud_hide=hud_blink=0;
-    player_input_off=cinematic_on=player_suspended=0;world_near_z=near_z=NEAR_Z_WORLD;look_invert_script=-1;player_max_body=player_max_shield=75.0f;gameplay_set_player_max(&gameplay,-1.0f,-1.0f);memset(&scam,0,sizeof(scam));sdead_active=sdead_on=0;
+    player_input_off=cinematic_on=player_suspended=0;world_near_z=near_z=NEAR_Z_WORLD;look_invert_script=-1;player_max_body=player_max_shield=75.0f;gameplay_set_player_max(&gameplay,-1.0f,-1.0f);dce_memset(&scam,0,sizeof(scam));sdead_active=sdead_on=0;
     hud_game_screen_reset();
     player_head=COLL_HEAD;player_fall=0;player_grounded=0;
     voice_read=voice_write=0;voice_started=0;
@@ -48933,10 +48945,10 @@ static int campaign_begin_state(unsigned difficulty) {
      * default pool (gameplay_reserve runs before gameplay_init, above). The checkpoint's copies are made now at the same size, so save_checkpoint / restore_checkpoint never allocate. */
     if(spawn_tables_reserve((campaign.spawn_count+31u)&~31u)<0) return -1;
     if(ai_reset(&ai_state,&campaign,&ai_data)<0) return -1;
-    memset(unload_watch,0,sizeof(unload_watch));unload_watch_rows=0;   /* AIPOST */
+    dce_memset(unload_watch,0,sizeof(unload_watch));unload_watch_rows=0;   /* AIPOST */
 #if SERIAL_VERBOSE
     unload_watch_capped=0;
-    death_summary();memset(death_count,0,sizeof(death_count));death_logged=0;   /* F138: the count of the map that ends here, then a new one */
+    death_summary();dce_memset(death_count,0,sizeof(death_count));death_logged=0;   /* F138: the count of the map that ends here, then a new one */
 #endif
     seat_pose_stale_logged=0;   /* RIDERPOSE */
 #if DCE_MULTIPLAYER
@@ -48951,7 +48963,7 @@ static int campaign_begin_state(unsigned difficulty) {
         campaign.state.bsp=p->bsp;
         campaign_armed=1;
         give_starting_profile();
-        memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);
+        dce_memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);
         yaw=p->yaw;pitch=p->pitch;
         return 0;
     }
@@ -48993,8 +49005,8 @@ static int campaign_begin_state(unsigned difficulty) {
         if(opening!=CAMPAIGN_NONE) campaign.state.bsp=opening;
         opening_headless=(uint8_t)headless;   /* consumed by the campaign loop's first pass; a saved game clears it */
     }
-    memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);
-    if(START_POINT_TOOLS && start_floor_pending) memcpy(start_floor_at,p->pos,12);   /* #54: start_floor_fix checks only a player still standing here */
+    dce_memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);
+    if(START_POINT_TOOLS && start_floor_pending) dce_memcpy(start_floor_at,p->pos,12);   /* #54: start_floor_fix checks only a player still standing here */
     yaw=p->yaw;pitch=p->pitch;
     return 0;
 }
@@ -49705,7 +49717,7 @@ static void alt_chief_prepare(void) {
         } else if (!firefight_mode && (di == HERO512_DATA_INDEX || (di >= 0xC0u && di <= 0xEFu) || (di == 0 && e->tag == big_tag))) continue;
         entries[entry_count + kept++] = *e;
     }
-    memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
+    dce_memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
     for (uint32_t i = 0; i < kept; i++) entries[entry_count + i].pad[1] = GALLERY_PAK_MARK;
     entry_count += kept;
     entry_epoch++;   /* find_entry's cache describes the old array */
@@ -49742,7 +49754,7 @@ static void alt_arms_prepare(void) {
         if (!mp_mode && e.data_index) continue;   /* outside a match: the campaign colours only */
         entries[entry_count + kept++] = e;
     }
-    memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
+    dce_memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
     for (uint32_t i = 0; i < kept; i++) entries[entry_count + i].pad[1] = GALLERY_PAK_MARK;
     alt_arms_tex = kept ? entries[entry_count].tag : UINT32_MAX;
     entry_count += kept;
@@ -49795,7 +49807,7 @@ static void ff_bodies_prepare(void) {
     if (firefight_mode) ff_squad_prepare();
     if (!firefight_mode || gallery_on || !entries || ff_bodies_owner == entries) return;
     ff_bodies_owner = entries;
-    memset(ff_body_size, 0, sizeof(ff_body_size));
+    dce_memset(ff_body_size, 0, sizeof(ff_body_size));
     const unsigned bots = ff_match_bots < 0 ? 0u : ff_match_bots > FFA_BOTS ? FFA_BOTS : (unsigned)ff_match_bots;
     for (unsigned slot = outpost_player_active() ? 0u : 1u; slot <= bots; slot++) {   /* slot 0: the OUTPOST player's own body */
         const int body = slot ? ff_slot[slot - 1].body : outpost_pl_body.body;
@@ -49818,7 +49830,7 @@ static void ff_bodies_prepare(void) {
             printf("FIREFIGHT body: the maps of %s did not read: the Chief's body\n", ob_bodies[body].name);
             continue;
         }
-        memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
+        dce_memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
         for (uint32_t i = 0; i < n; i++) entries[entry_count + i].pad[1] = GALLERY_PAK_MARK;
         entry_count += n;
         entry_epoch++;   /* find_entry's cache describes the old array */
@@ -49848,18 +49860,18 @@ static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {
                 while (row_slot < mcount && table[row_slot * 3] != chief->tag) row_slot++;
                 if (row_slot == mcount || model_count >= model_capacity) { printf("FIREFIGHT body: no Halo 1 Chief for the bots (alternate body on)\n"); break; }
                 model_t *m = &models[model_count];
-                memset(m, 0, sizeof(*m));
+                dce_memset(m, 0, sizeof(*m));
                 model_row_t row;
                 const uint32_t kept = alt_chief_size;
                 alt_chief_size = 0;   /* model_row: the map's own row, not the alternate blob */
                 model_row(pakf, table, row_slot, 1, &row);
                 alt_chief_size = kept;
-                if (load_model(m, &row) < 0) { free_model(m); memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: the Halo 1 Chief did not load\n"); break; }
+                if (load_model(m, &row) < 0) { free_model(m); dce_memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: the Halo 1 Chief did not load\n"); break; }
                 m->tag = 0xFE000000u | OB_NO_ROW;   /* no actor, prop or card names it; the player's body keeps the cyborg's tag */
                 m->character = 1;
                 m->card_tried = m->motion_tried = 1;
                 load_anims_graph(m, chief->tag, chief->graph->tag);
-                if (!m->graph || !m->rig) { free_model(m); memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: the Halo 1 Chief has no rig\n"); break; }
+                if (!m->graph || !m->rig) { free_model(m); dce_memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: the Halo 1 Chief has no rig\n"); break; }
                 ce = (int16_t)model_count++;
             }
             ff_body_model[slot - 1] = ce;
@@ -49874,14 +49886,14 @@ static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {
         if (of_body[body] < 0) {
             if (model_count >= model_capacity) { printf("FIREFIGHT body: no model slot for %s\n", ob_bodies[body].name); continue; }
             model_t *m = &models[model_count];
-            memset(m, 0, sizeof(*m));
+            dce_memset(m, 0, sizeof(*m));
             const model_row_t row = { .file = gallery_pak_file, .offset = ff_body_off[body], .size = ff_body_size[body], .crc = 0, .tier = MODEL_TIER_PAK_NONE };
-            if (load_model(m, &row) < 0) { free_model(m); memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: %s did not load\n", ob_bodies[body].name); continue; }
+            if (load_model(m, &row) < 0) { free_model(m); dce_memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: %s did not load\n", ob_bodies[body].name); continue; }
             m->tag = 0xFE000000u | ob_bodies[body].row;   /* no actor, prop or card names it */
             m->character = 1;
             m->card_tried = m->motion_tried = 1;
             load_anims_graph(m, chief->tag, chief->graph->tag);
-            if (!m->graph || !m->rig) { free_model(m); memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: %s has no rig\n", ob_bodies[body].name); continue; }
+            if (!m->graph || !m->rig) { free_model(m); dce_memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: %s has no rig\n", ob_bodies[body].name); continue; }
             of_body[body] = (int16_t)model_count++;
         }
         if (slot) ff_body_model[slot - 1] = of_body[body]; else ff_player_model = of_body[body];
@@ -49898,7 +49910,7 @@ static const gallery_row_t *gallery_row_of(unsigned catalog) {
 static int gallery_open_map(unsigned map) {
     if (pak && map == map_current()) return 0;
     gallery_close_map();
-    memset(counts, 0, sizeof(counts));   /* no BSP: trim_scene_textures and the detail pass walk counts[0] materials */
+    dce_memset(counts, 0, sizeof(counts));   /* no BSP: trim_scene_textures and the detail pass walk counts[0] materials */
     level_set_map(map);
     gallery_music_tick();
     if (tag_index_needs_open() && asset_tagindex_open(map_file("tagindex.bin")) < 0) return -1;   /* one fread of ~200 KB: the music is fed on each side */
@@ -49924,7 +49936,7 @@ static int gallery_back_needs(int back) { return back == GALLERY_BACK_SPACE ? MA
 /* Which maps on the disc have a sky backdrop and its colour: every map.bin (a few hundred bytes each) once a visit. a10 counts for its SPACE. */
 static void gallery_sky_scan(void) {
     gallery_sky_maps = 0;
-    memset(gallery_sky_fog, 0, sizeof(gallery_sky_fog));
+    dce_memset(gallery_sky_fog, 0, sizeof(gallery_sky_fog));
     static map_data_t md;
     uint8_t blob[MAP_DATA_SIZE];
     for (unsigned m = 0; m < MAP_COUNT; m++) {
@@ -49939,7 +49951,7 @@ static void gallery_sky_scan(void) {
         if (map_data_parse(&md, blob, n) < 0 || !md.sky_count) continue;
         if (m != MAP_A10 && md.skies[0].model == WPN_NONE) continue;   /* b40, c10, c20, c40: no sky model */
         gallery_sky_maps |= (uint16_t)(1u << m);
-        memcpy(gallery_sky_fog[m], md.skies[0].fog, sizeof(gallery_sky_fog[m]));
+        dce_memcpy(gallery_sky_fog[m], md.skies[0].fog, sizeof(gallery_sky_fog[m]));
     }
 }
 
@@ -49965,7 +49977,7 @@ LEVEL_COLD
 static int gallery_h2sky_load(void) {
     gallery_h2sky_free();
     gsky_free();
-    memset(gsky_ta_on, 0, sizeof(gsky_ta_on));
+    dce_memset(gsky_ta_on, 0, sizeof(gsky_ta_on));
     FILE *f = fopen("/cd/gallery_h2sky.bin", "rb");
     uint32_t head[4], tex_w[GALLERY_H2_TEXTURES], tex_h[GALLERY_H2_TEXTURES], tex_fmt[GALLERY_H2_TEXTURES];
     if (!f || fread(head, 1, sizeof(head), f) != sizeof(head) || memcmp(head, "DCSK", 4) || head[1] != 1 || !head[2] || head[2] > GALLERY_H2_TEXTURES ||
@@ -50194,7 +50206,7 @@ static void gallery_held_load_row(const gallery_held_t *h) {
         printf("GALLERY held weapon %s: its maps did not read\n", h->weapon);
         return;
     }
-    memset(textures + base, 0, (n + 1) * sizeof(gpu_texture));
+    dce_memset(textures + base, 0, (n + 1) * sizeof(gpu_texture));
     for (uint32_t i = 0; i < n; i++) entries[base + i].pad[1] = GALLERY_PAK_MARK;
     entry_count = base + n;
     entry_epoch++;
@@ -50275,7 +50287,7 @@ static int gallery_load_entry(unsigned index) {
             snprintf(gallery_note, sizeof(gallery_note), "%s: its maps did not read", e->label);
             return -1;
         }
-        memset(textures + gallery_map_entries, 0, (n + 1) * sizeof(gpu_texture));
+        dce_memset(textures + gallery_map_entries, 0, (n + 1) * sizeof(gpu_texture));
         for (uint32_t i = 0; i < n; i++) entries[gallery_map_entries + i].pad[1] = GALLERY_PAK_MARK;
         entry_count = gallery_map_entries + n;
         entry_epoch++;
@@ -50342,7 +50354,7 @@ static int gallery_load_entry(unsigned index) {
     pl->anim.anim = -1;   /* the bind pose (slice 1; the stand idle is slice 2) */
     for (int k = 0; k < 3; k++) gallery_centre[k] = 0.5f * (m->lo[k] + m->hi[k]);
     gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f;
-    memset(&gallery_spin, 0, sizeof(gallery_spin));
+    dce_memset(&gallery_spin, 0, sizeof(gallery_spin));
     gallery_place();
     const shz_vec3_t span = shz_vec3_init(m->hi[0] - m->lo[0], m->hi[1] - m->lo[1], m->hi[2] - m->lo[2]);
     gallery_radius = 0.5f * shz_sqrtf(shz_vec3_dot(span, span));
@@ -50436,8 +50448,8 @@ static int gallery_load_entry(unsigned index) {
         float lo[3], hi[3];   /* the box about the centre (the origin of the gallery's frame) */
         for (int k = 0; k < 3; k++) { lo[k] = m->lo[k] + pl->pos[k]; hi[k] = m->hi[k] + pl->pos[k]; }
         gallery_cam_reset(&gallery_cam, lo, hi);
-        memcpy(gallery_box_lo, lo, sizeof(lo));
-        memcpy(gallery_box_hi, hi, sizeof(hi));
+        dce_memcpy(gallery_box_lo, lo, sizeof(lo));
+        dce_memcpy(gallery_box_hi, hi, sizeof(hi));
     }
     printf("GALLERY %s from %s (%s): %u shaders, radius %.2f wu, %lu KB VRAM free, %lu KB RAM free\n", e->label, map_info((unsigned)map)->id, tag,
            m->shaders, (double)gallery_radius, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(sys_free_ram() / 1024));
@@ -50450,7 +50462,7 @@ static void gallery_place(void) {
     if (!placements) return;
     placement_t *pl = &placements[0];
     const shz_sincos_t t = shz_sincosf(gallery_turn);
-    memset(pl->r, 0, sizeof(pl->r));
+    dce_memset(pl->r, 0, sizeof(pl->r));
     pl->r[0] = t.cos; pl->r[1] = -t.sin; pl->r[3] = t.sin; pl->r[4] = t.cos; pl->r[8] = 1.0f;   /* row major, model -> frame */
     pl->pos[0] = gallery_slide[0] - shz_vec2_dot(shz_vec2_init(pl->r[0], pl->r[1]), shz_vec2_init(gallery_centre[0], gallery_centre[1]));
     pl->pos[1] = gallery_slide[1] - shz_vec2_dot(shz_vec2_init(pl->r[3], pl->r[4]), shz_vec2_init(gallery_centre[0], gallery_centre[1]));
@@ -50465,7 +50477,7 @@ static shz_vec3_t gallery_vertex(const uint8_t *vb) {
     if (!gallery_posed) return p;
     unsigned n0 = vb[20], n1 = vb[21];
     uint16_t w16;
-    memcpy(&w16, vb + 22, 2);
+    dce_memcpy(&w16, vb + 22, 2);
     const float w = w16 * (1.0f / 32767.0f);
     const model_t *m = &models[0];
     if (n0 >= m->nodes) n0 = 0;
@@ -50502,13 +50514,13 @@ static void gallery_pose(void) {
     anim_mat_t world[ANIM_MAX_NODES], root;
     anim_mat_identity(&root);
     float bind_root[3];
-    memcpy(bind_root, m->data + m->off[0] + 8, sizeof(bind_root));   /* node 0's bind translation (DCMD node: parent, pad, t[3], q[4]) */
+    dce_memcpy(bind_root, m->data + m->off[0] + 8, sizeof(bind_root));   /* node 0's bind translation (DCMD node: parent, pad, t[3], q[4]) */
     if (idle >= 0) gallery_orient_anchored(&m->graph->set, idle, gallery_anim.t, o, bind_root, 2.0f * m->radius);   /* the idle, looping */
     if (mclip >= 0 && mw > 0.0f) {   /* the montage's clip, blended over the idle (gallery_montage.h: per node nlerp + lerp) */
         anim_orient_t oc[ANIM_MAX_NODES];
         gallery_orient_anchored(&m->graph->set, mclip, gallery_mplay.clip_t, oc, bind_root, 2.0f * m->radius);
         if (idle >= 0 && mw < 1.0f) gallery_pose_blend(o, oc, m->graph->set.node_count, mw, o);
-        else memcpy(o, oc, sizeof(anim_orient_t) * m->graph->set.node_count);
+        else dce_memcpy(o, oc, sizeof(anim_orient_t) * m->graph->set.node_count);
     }
     anim_world(&m->graph->set, o, &root, world);
     rig_skin(m->rig, world, gallery_skin);
@@ -50531,28 +50543,28 @@ static void gallery_probe(shz_vec3_t eye, shz_vec3_t dir) {
     const shz_vec3_t o = shz_vec3_init(tn.cos * from.x + tn.sin * from.y, -tn.sin * from.x + tn.cos * from.y, from.z);
     dir = shz_vec3_init(tn.cos * dir.x + tn.sin * dir.y, -tn.sin * dir.x + tn.cos * dir.y, dir.z);
     uint32_t vcount;
-    memcpy(&vcount, m->data + 20, 4);
+    dce_memcpy(&vcount, m->data + 20, 4);
     float best = 1e30f, near2 = 1e30f;
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first_perm, perm_count;
-        memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
-        memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
+        dce_memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
+        dce_memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
         if (!perm_count || first_perm >= m->perms) continue;
         const unsigned perm = region_permutation(m, first_perm, perm_count, pl_variant_key(pl));
         int16_t geom[2];
-        memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
+        dce_memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
         int16_t g = geom[0] >= 0 ? geom[0] : geom[1];
         if (m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, gallery_tier(), g, m->geoms);
         if (g < 0 || g >= m->geoms) continue;
         uint16_t first_part, part_count;
-        memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
-        memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
+        dce_memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
+        dce_memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
         for (unsigned q = 0; q < part_count && first_part + q < m->parts; q++) {
             const uint8_t *part = m->data + m->off[6] + (first_part + q) * 40;
             uint16_t part_flags;
             uint32_t pv[4];   /* first vertex, count, first index, count (load_sky_mesh) */
-            memcpy(&part_flags, part + 2, 2);
-            memcpy(pv, part + 4, 16);
+            dce_memcpy(&part_flags, part + 2, 2);
+            dce_memcpy(pv, part + 4, 16);
             if ((part_flags & PART_CINEMATIC_ONLY) || pv[0] + pv[1] > vcount) continue;
             const uint8_t *vb = m->data + m->off[7] + (size_t)pv[0] * 24;
             for (uint32_t i = 0; i < pv[1]; i++) {
@@ -50624,13 +50636,13 @@ static void gallery_key_fill(objlight_lighting_t *key_fill) {
     const float f[3] = GALLERY_FILL_TO_LIGHT;
     gallery_key_dir(&gallery_key_eff, k);   /* fixed in the room, the same vector the shadow and the bump pass take */
     const shz_vec3_t kn = shz_vec3_normalize(shz_vec3_init(k[0], k[1], k[2])), fn = shz_vec3_normalize(shz_vec3_init(f[0], f[1], f[2]));
-    memset(key_fill, 0, sizeof(*key_fill));
+    dce_memset(key_fill, 0, sizeof(*key_fill));
     key_fill->light0_dir[0] = -kn.x; key_fill->light0_dir[1] = -kn.y; key_fill->light0_dir[2] = -kn.z;   /* OpenCE stores the direction the light travels */
     key_fill->light1_dir[0] = -fn.x; key_fill->light1_dir[1] = -fn.y; key_fill->light1_dir[2] = -fn.z;
     const float key_c[3] = { 0.50f, 0.47f, 0.42f }, fill_c[3] = { 0.16f, 0.20f, 0.27f }, amb_c[3] = { 0.20f, 0.20f, 0.22f };
-    memcpy(key_fill->light0_color, key_c, sizeof(key_c));
-    memcpy(key_fill->light1_color, fill_c, sizeof(fill_c));
-    memcpy(key_fill->ambient, amb_c, sizeof(amb_c));
+    dce_memcpy(key_fill->light0_color, key_c, sizeof(key_c));
+    dce_memcpy(key_fill->light1_color, fill_c, sizeof(fill_c));
+    dce_memcpy(key_fill->ambient, amb_c, sizeof(amb_c));
     key_fill->reflection_tint[0] = ENV_LIGHT_ALPHA; key_fill->reflection_tint[1] = key_fill->reflection_tint[2] = key_fill->reflection_tint[3] = ENV_LIGHT_RGB;
 }
 
@@ -50666,7 +50678,7 @@ static void gallery_sword_light(void) {
     }
     const float radius = max ? GALLERY_GLOW_SWORD_RADIUS : SWORD_LIGHT_RADIUS;
     dynlight_frame_light_t fl;
-    memset(&fl, 0, sizeof(fl));
+    dce_memset(&fl, 0, sizeof(fl));
     for (int a = 0; a < 3; a++) {   /* w is column-major: row a of its rotation is elem[a], elem[3 + a], elem[6 + a] */
         fl.pos[a] = w.elem[9 + a] + shz_dot6f(w.elem[a], w.elem[3 + a], w.elem[6 + a], sword_light_at[0], sword_light_at[1], sword_light_at[2]);
         fl.colour[a] = max ? 1.0f : sword_light_rgb[a] * level;
@@ -50679,7 +50691,7 @@ static void gallery_sword_light(void) {
     fl.gel = -1;
     fl.flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_NO_SPECULAR | DYNLIGHT_F_PORT_HELD;
     gallery_sword_cone.on = 1;   /* : the sword's light adds a FAIRY cone (an extra layer, fairy_capture) */
-    memcpy(gallery_sword_cone.pos, fl.pos, sizeof(gallery_sword_cone.pos));
+    dce_memcpy(gallery_sword_cone.pos, fl.pos, sizeof(gallery_sword_cone.pos));
     gallery_sword_cone.reach = max ? 2.0f * SWORD_CONE_REACH : SWORD_CONE_REACH;
     dynlight_draw_light_t *d = &dyn_obj.l[0];
     dynlight_draw_world(&dyn_set, &fl, OBJ_LIGHT_GAIN * brightness, d);
@@ -50963,7 +50975,7 @@ static void gallery_model_pass(int translucent) {
         model_detail_queue_t *q = &model_detail_queue[model_detail_count++];
         q->placement = 0; q->lod = 0; q->tier = gallery_tier(); q->skin = 0;
         if (gallery_posed) {
-            memcpy(model_detail_skin[0], gallery_skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
+            dce_memcpy(model_detail_skin[0], gallery_skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
             q->skin = 1;
         }
         q->near_sq = d > 0.0f ? d * d : 0.0f;
@@ -50995,7 +51007,7 @@ static void gallery_floor_draw(int back) {
         float base[3];
         if (sky >= 0) gallery_floor_match(gallery_sky_fog[sky], base);
         else if (back == GALLERY_BACK_H2) gallery_floor_match(gallery_h2_colour, base);
-        else memcpy(base, rim, sizeof(base));
+        else dce_memcpy(base, rim, sizeof(base));
         for (int c = 0; c < 3; c++) { mid[c] = base[c] * grey * (1.0f / 0.8f); mid[c] = shz_fminf(mid[c], 1.0f); }
         if (sky >= 0 || back == GALLERY_BACK_H2) for (int c = 0; c < 3; c++) rim[c] = base[c] * 0.6f;   /* a gradient keeps its horizon at the rim */
     }
@@ -51468,7 +51480,7 @@ static const struct { uint8_t casters, cones, moving; const char *name, *tag; } 
 };
 typedef struct { uint32_t frames, prims, verts, ta_bytes; uint64_t cpu_us, work_us, reg_ns, rnd_ns; uint32_t cpu_max, rnd_max; } sb_sum_t;
 static struct { uint64_t start; unsigned phase, done; uint64_t work0; sb_sum_t cur, res[SB_PHASES]; uint32_t last_prims, last_verts, last_cpu; } sb;
-static void sb_reset_phase(unsigned phase, uint64_t now_ms) { sb.phase = phase; sb.start = now_ms; memset(&sb.cur, 0, sizeof(sb.cur)); }
+static void sb_reset_phase(unsigned phase, uint64_t now_ms) { sb.phase = phase; sb.start = now_ms; dce_memset(&sb.cur, 0, sizeof(sb.cur)); }
 /* The frame's CPU start: right after pvr_wait_ready (gallery_frame). */
 static void sb_frame_begin(void) { sb.work0 = timer_us_gettime64(); }
 /* The casters of the current phase, after the model's own shadows (the translucent list, the decals' blend). */
@@ -51596,9 +51608,9 @@ static void gallery_held_pass(void) {
     if (!gallery_held_world(&world)) return;
     const model_t *w = &models[gallery_held];
     placement_t tmp;
-    memset(&tmp, 0, sizeof(tmp));
+    dce_memset(&tmp, 0, sizeof(tmp));
     tmp.model = (uint16_t)gallery_held; tmp.actor = -1; tmp.scale = 1.0f; tmp.anim.anim = -1;
-    memcpy(tmp.pos, world.elem + 9, sizeof(tmp.pos));
+    dce_memcpy(tmp.pos, world.elem + 9, sizeof(tmp.pos));
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)tmp.r);   /* column-major -> row-major, as capture_held */
     objlight_lighting_t key_fill;
     const int keyed = GALLERY_LIGHTS_USE_KEY(gallery_lights);
@@ -51764,7 +51776,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     gallery_halo_set = 1;
     gallery_osc_s = gallery_pulse_turns = gallery_flow_u = 0.0f;
     gallery_close_map();   /* nothing of a level that ran before stays (a quit campaign has already freed it) */
-    memset(counts, 0, sizeof(counts));
+    dce_memset(counts, 0, sizeof(counts));
     tex_cap_on = 0;
     gallery_on = 1;
     env_caps_apply();   /* SPHERE MAP CAP: the viewer keeps the full set (video_apply_options ran before gallery_on) */
@@ -51916,7 +51928,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                 switch (ev.act) {
                     case GUI_PICK_ANIM: gallery_anim.pos = ev.value; gallery_mplayer_start(&gallery_mplay, &gallery_montages, ev.value); break;   /* FULL SUITE (0) or one montage, looped */
                     case GUI_TOGGLE_PLAY: if (gallery_montages.count) gallery_anim_pause_toggle(&gallery_anim); break;
-                    case GUI_RESET: gallery_anim.t = 0.0f; gallery_mplayer_start(&gallery_mplay, &gallery_montages, gallery_anim.pos); gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f; memset(&gallery_spin, 0, sizeof(gallery_spin)); gallery_key = gallery_key_default(); break;   /* the clip from frame 0, the model back where it stood, the key light where it began */
+                    case GUI_RESET: gallery_anim.t = 0.0f; gallery_mplayer_start(&gallery_mplay, &gallery_montages, gallery_anim.pos); gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f; dce_memset(&gallery_spin, 0, sizeof(gallery_spin)); gallery_key = gallery_key_default(); break;   /* the clip from frame 0, the model back where it stood, the key light where it began */
                     case GUI_STEP:   /* a frame of the montage's clip (paused); in the idle between clips nothing to step */
                         if (aclip >= 0) {
                             const float last = (float)(anim_frame_count(aset, aclip) - 1);
@@ -52190,7 +52202,7 @@ static unsigned firefight_resolve(int side, unsigned groups) {
     unsigned defs = 0;
     uint32_t *table = NULL, mcount = 0;
     table = models_pak_table(&mcount);
-    memset(&ff_ros, 0, sizeof(ff_ros));
+    dce_memset(&ff_ros, 0, sizeof(ff_ros));
     int infection = 0;
     for (int g = 0; g < FF_GROUPS; g++) {
         if (!(groups >> g & 1u)) continue;
@@ -52375,8 +52387,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         if (bsp_arena) campaign_bsp_hold_size(campaign_bsp_file_size(bsp_arena->bsp));   /* #115: the arena BSP's hole, held as a campaign start holds it (campaign_bsp_hold_early): the run state, map.bin and the rows below were carving it (a d40 run, quit, then a10b: 3,668,920 B wanted, 3424 KB largest); load_assets takes it (a10: the arena) or frees it right before its memalign */
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: %s has no map.bin", map_info((unsigned)host)->id); break; }
         campaign_point_t start;
-        memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
-        if (bsp_arena) { memcpy(start.pos, bsp_arena->starts[0], sizeof(start.pos)); start.yaw = bsp_arena->starts[0][3]; }
+        dce_memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
+        if (bsp_arena) { dce_memcpy(start.pos, bsp_arena->starts[0], sizeof(start.pos)); start.yaw = bsp_arena->starts[0][3]; }
         firefight_terminal_start(&start, bsp_arena);   /* BUY TERMINAL: it stands at the ring's centre; he starts behind it, facing it */
         if (campaign_synth(&campaign, &start, FF_SPAWN_ROWS) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
         ff_base_medbay = (uint8_t)obase_medbay(ff_base);   /* O9: before the bots' skills (firefight_resolve_bots) and the allies' start read it */
@@ -52407,29 +52419,30 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         gameplay.player.grenades = kit.frags;
         gameplay.player.plasma_grenades = kit.plasmas;
         loading_bsp = 0;
-        memset(&ff_world, 0, sizeof(ff_world));
+        dce_memset(&ff_world, 0, sizeof(ff_world));
         ff_world.arena = &ff_arenas[arena];   /* before level_view: the ring rows and the first props read it */
         ff_world.prof = bsp_arena ? NULL : outpost_props_profile(ff_arenas[arena].name);   /* OUTPOST: the new arenas' prop mix by name (outpost_props.h) */
         ff_world.bsp = bsp_arena;
         ff_world.ground = bsp_arena ? firefight_bsp_ground : NULL;
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
-        memset(&ff, 0, sizeof(ff));
+        dce_memset(&ff, 0, sizeof(ff));
         ff_range.started = 0; ff_range.downs = 0;   /* O9: a retried range run sets its targets again */
-        memset(ff_route, 0, sizeof(ff_route));   /* A2: no unit of the last run keeps a route */
+        dce_memset(ff_route, 0, sizeof(ff_route));   /* A2: no unit of the last run keeps a route */
         for (int k = 0; k < GP_MAX_ACTORS; k++) ai_chase_forget(k);   /* ... nor a chase plan (ai_chase_steer) */
-        memset(ff_unseen, 0, sizeof(ff_unseen)); memset(ff_unseen_id, 0xff, sizeof(ff_unseen_id));   /* ... nor a LOST clock */
-        ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0; ff_veh.pool_started = 0; memset(ff_veh.pool_serial, 0, sizeof(ff_veh.pool_serial)); memset(ff_exit_wait, 0, sizeof(ff_exit_wait));   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
-        memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
-        memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
-        memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
-        memset(&ff_term, 0, sizeof(ff_term)); memset(&ff_term_menu, 0, sizeof(ff_term_menu));
+        dce_memset(ff_unseen, 0, sizeof(ff_unseen)); dce_memset(ff_unseen_id, 0xff, sizeof(ff_unseen_id));   /* ... nor a LOST clock */
+        ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0; ff_veh.pool_started = 0; dce_memset(ff_veh.pool_serial, 0, sizeof(ff_veh.pool_serial)); dce_memset(ff_exit_wait, 0, sizeof(ff_exit_wait));   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
+        dce_memset(ff_veh.board, 0, sizeof(ff_veh.board)); dce_memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
+        dce_memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); dce_memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
+        dce_memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
+        dce_memset(&ff_term, 0, sizeof(ff_term)); dce_memset(&ff_term_menu, 0,
+            sizeof(ff_term_menu));
         ff_term.adren_free = (uint8_t)((cc ? contract_diff : ff_match_level) == FF_DIFF_EASY ? FFT_ADRENALINE_FREE_EASY : 0);   /* #117: EASY starts the run holding one BIOFOAM, outside the 3 bought */   /* ... and the BUY TERMINAL closed, nothing bought (load_models places it again) */
         ff_mix_reset();   /* the wave composer builds its entries again once the run's models are resident */
         gameplay_set_player_damage_scale(ff_wave_damage_scale(1));   /* the 30 s before wave 1 as wave 1 */
         gameplay_set_overshield_decay(1);
         ff_tp_reset();   /* ... and the third person camera, legs and pending throw from rest */
         ff_input_reset();   /* ... and the chat's and the director's held-button edges */
-        memset(&ff_allies, 0, sizeof(ff_allies)); ff_allies_ready = 0; ff_invuln_left = 0.0f; ff_revive_sound_tick = 0;   /* the allies start with the run's first tick */
+        dce_memset(&ff_allies, 0, sizeof(ff_allies)); ff_allies_ready = 0; ff_invuln_left = 0.0f; ff_revive_sound_tick = 0;   /* the allies start with the run's first tick */
         ffrep_reset(&ff.rep);
         ff.side = side;
         ff.arena = arena;
@@ -52439,8 +52452,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff.contract = (uint8_t)(cc ? contract_n : 0u); ff.contract_level = (uint8_t)(cc ? contract_diff : (unsigned)FF_DIFF_NORMAL);   /* M3: a chain contract is not an old mission */
         ff.humans = (uint8_t)ff_match_humans; ff.bots = (uint8_t)ff_match_bots;
         ff_dir_init(&ff.dir, ff_world.seed ^ 0xa5a55a5au, ff_ros.count, ff_arenas[arena].spawn_r, ff_arenas[arena].mayhem);
-        ff_lanes_ready = 0; memset(&ff_lanes, 0, sizeof(ff_lanes));   /* the spawn lanes are built on the first tick, once the arena's collision is in (firefight_lanes_ensure) */
-        memset(ffsr_timer, 0, sizeof(ffsr_timer)); memset(ffsr_walking, 0, sizeof(ffsr_walking)); memset(&ffsr_player_safe, 0, sizeof(ffsr_player_safe)); memset(ffsr_bot_safe, 0, sizeof(ffsr_bot_safe)); ffsr_player_out = 0.0f; memset(ffsr_bot_out, 0, sizeof(ffsr_bot_out));
+        ff_lanes_ready = 0; dce_memset(&ff_lanes, 0, sizeof(ff_lanes));   /* the spawn lanes are built on the first tick, once the arena's collision is in (firefight_lanes_ensure) */
+        dce_memset(ffsr_timer, 0, sizeof(ffsr_timer)); dce_memset(ffsr_walking, 0, sizeof(ffsr_walking)); dce_memset(&ffsr_player_safe, 0, sizeof(ffsr_player_safe)); dce_memset(ffsr_bot_safe, 0, sizeof(ffsr_bot_safe)); ffsr_player_out = 0.0f; dce_memset(ffsr_bot_out, 0, sizeof(ffsr_bot_out));
         if (cc && (cc->flags & OPC_F_MAYHEM)) ff.dir.mayhem = 1;   /* M3: THE LAST RUN runs MAYHEM on its own piece */
         /* DIFFICULTY: the run's step (NORMAL: 3, today's waves). A chain contract plays ff_step_of(stars, level) (STORY's DIFFICULTY), never the row */
         ff_dir_set_step(&ff.dir, cc ? ff_step_of(cc->stars, contract_diff) : ff.mission >= 0 ? (unsigned)FF_STEP_TODAY : ff_match_step);   /* M3: a chain contract plays stars + the player's offset, clamped (ff_step_of) */
@@ -53107,7 +53120,7 @@ static void mp_fx_guest(mp_run_t *r, unsigned wire, uint8_t ev, const float eye[
 #endif
     if (t && shots) {
         float far[3], end[3], at[3];
-        memcpy(at, slot >= 0 ? mp_fx_muzzle(slot, eye, dir) : eye, 12);
+        dce_memcpy(at, slot >= 0 ? mp_fx_muzzle(slot, eye, dir) : eye, 12);
         if (m) for (int k = 0; k < 3; k++) at[k] = eye[k] + dir[k];
         const wpn_projectile_def_t *pd = t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
         const float range = pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;
@@ -53350,9 +53363,9 @@ static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *ro
         const wpn_item_t *wi = weapon_item(model);
         const float f[6] = { it->pos[0], it->pos[1], it->pos[2], 0.0f, 0.0f, 0.0f };   /* the Xbox copies no facing (game_engine.c:9109-9112) */
         uint8_t *row = rows + count * PL_ROW_BYTES;
-        memset(row, 0, PL_ROW_BYTES);
-        memcpy(row, &model, 4);
-        memcpy(row + 4, f, sizeof(f));
+        dce_memset(row, 0, PL_ROW_BYTES);
+        dce_memcpy(row, &model, 4);
+        dce_memcpy(row + 4, f, sizeof(f));
         row[28] = wi && wi->kind == WPN_ITEM_WEAPON ? 4 : 3;   /* .pl kinds: 4 weapon, 3 equipment */
         count++;
     }
@@ -53381,9 +53394,9 @@ static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *row
         if (tag == UINT32_MAX || !ff_pak_has(table, mcount, tag)) { printf("MULTIPLAYER art: no %s on this map, not drawn\n", path[k]); continue; }
         const float f[6] = { 0.0f, 0.0f, MP_ART_PARK_Z, 0.0f, 0.0f, 0.0f };
         uint8_t *row = rows + count * PL_ROW_BYTES;
-        memset(row, 0, PL_ROW_BYTES);
-        memcpy(row, &tag, 4);
-        memcpy(row + 4, f, sizeof(f));
+        dce_memset(row, 0, PL_ROW_BYTES);
+        dce_memcpy(row, &tag, 4);
+        dce_memcpy(row + 4, f, sizeof(f));
         r->art_tag[k] = tag;
         count++;
     }
@@ -53392,9 +53405,9 @@ static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *row
 static int mp_art_put(int model, const float pos[3], float rise, float yaw) {   /* the placement's index, -1 none */
     if (placement_count >= placement_capacity) return -1;
     placement_t *p = &placements[placement_count++];
-    memset(p, 0, sizeof(*p));
+    dce_memset(p, 0, sizeof(*p));
     p->model = (uint16_t)model; p->actor = -1; p->device = -1; p->script_name = -1; p->scale = 1.0f;
-    memcpy(p->pos, pos, sizeof(p->pos));
+    dce_memcpy(p->pos, pos, sizeof(p->pos));
     p->pos[2] += rise;
     rotation(yaw, 0.0f, 0.0f, p->r);
     p->anim.anim = -1;
@@ -53581,7 +53594,7 @@ static void mp_item_forget(uint32_t i, const placement_t *p) {
     for (unsigned k = 0; k < 12; k++) id = (id ^ bytes[k]) * 16777619u;
     id ^= models[p->model].tag;
     for (unsigned k = 0; k < gameplay.pickup_save_count; ) {
-        if (gameplay.pickup_save[k].id == id) { memmove(&gameplay.pickup_save[k], &gameplay.pickup_save[k + 1], (size_t)(gameplay.pickup_save_count - k - 1) * sizeof(gameplay.pickup_save[0])); gameplay.pickup_save_count--; }
+        if (gameplay.pickup_save[k].id == id) { dce_memmove(&gameplay.pickup_save[k], &gameplay.pickup_save[k + 1], (size_t)(gameplay.pickup_save_count - k - 1) * sizeof(gameplay.pickup_save[0])); gameplay.pickup_save_count--; }
         else k++;
     }
 }
@@ -53734,7 +53747,7 @@ __attribute__((noinline)) static int mp_level_bot_flips(mp_run_t *r, int n, int 
         else mp_bots_item_refill(r->bot, MP_LEVEL_BOTS, n + k);   /* reached this tick or not, still down (or boardable): still a goal */
         for (int b = base; !none && c < 0 && b + 1 < players && b < MP_LEVEL_BOTS; b++) if (r->bot[b].goal_item == n + k && r->body[b + 1].alive) c = b;
         r->flip_claim[k] = (int8_t)(c + 1);
-        memset(it, 0, sizeof(*it));
+        dce_memset(it, 0, sizeof(*it));
         it->kind = ride ? MP_ITEM_RIDE : MP_ITEM_FLIP; it->wpn = ride ? (uint8_t)free : MP_PREF_NONE;   /* #229: a ride row's free seats */
         if (none) continue;
         vehicle_bounding_centre(&vehicle_defs, v, it->pos);
@@ -53796,7 +53809,7 @@ MP_NV_SMALL static void mp_level_bot_board(mp_run_t *r, int b, int vi, int item,
     }
     if (seat >= 0 && seat < (int)MP_NV_SEATS && vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, slot)) {
         a->ai_flags |= GP_AI_SEATED;
-        memset(a->vel, 0, sizeof a->vel); a->moving = 0;
+        dce_memset(a->vel, 0, sizeof a->vel); a->moving = 0;
         r->ride_ticks[b] = 0; r->hop[b] = 0; r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE;
         return;
     }
@@ -53894,7 +53907,7 @@ static unsigned mp_level_pickup_peers(float out[][3]) {
         if (!mp_run->match.game.p[p].in_game || !mp_run->match.game.p[p].alive) continue;
         const int slot = mp_level_bot_slot((int)p);
         if (slot < 0 || !mp_prediction_point(gameplay.actors[slot].pos)) continue;
-        memcpy(out[n++], gameplay.actors[slot].pos, 12);
+        dce_memcpy(out[n++], gameplay.actors[slot].pos, 12);
     }
     return n;
 }
@@ -53977,7 +53990,7 @@ static void mp_level_human_loadout(void) {
     mp_level_vitals();
     mp_loadout_give(&weapon, start.primary, start.secondary);   /* #530: mp_loadout.h's table; the Halo CE kit owns both, the rifle in hand, a new weapon's rounds (src/mp_loadout.h: b3 note 15, the rifle's slot was never owned); a Halo 2 arena's one gun */
     if (mp_mode == 2 && mp_run) {
-        memset(mp_run->online.local_slots, WPN_TYPES, sizeof mp_run->online.local_slots);
+        dce_memset(mp_run->online.local_slots, WPN_TYPES, sizeof mp_run->online.local_slots);
         mp_run->online.local_slots[0] = start.primary;
         if (start.secondary < WPN_TYPES && start.secondary != start.primary) mp_run->online.local_slots[1] = start.secondary;
         mp_run->online.dead_killer[0] = NET_SNAP_NO_PLAYER; mp_run->online.dead_flags[0] = 0; mp_run->online.dead_voc[0] = 0;
@@ -53993,10 +54006,10 @@ static void mp_level_human_spawn(const mp_start_t *s) {
     gameplay.player.dead = 0;
     gameplay.player.health = 100.0f; gameplay.player.shield = 100.0f;   /* a percent of the maximum (gameplay.h) */
     player_death_reset();
-    memcpy(cam, s->pos, 12); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
+    dce_memcpy(cam, s->pos, 12); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
     yaw = s->facing; pitch = 0.0f;
     player_fall = 0; player_grounded = 0; walk_vel[0] = walk_vel[1] = 0.0f;
-    memcpy(gameplay.player_pos, s->pos, 12);
+    dce_memcpy(gameplay.player_pos, s->pos, 12);
     mp_level_human_loadout();
     gameplay.player.camo = 0.0f; gameplay.player.camo_ticks = 0; gameplay.player.camo_cause = 0;   /* a new unit: no camo, cause default (units.c unit_new) */
     mp_match_human_spawned(mp_live);
@@ -54098,7 +54111,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     a->weapon = mp_body_weapon(start.primary, WPN_TYPES, weapon_def(start.primary) && weapon_def(start.primary)->tag != WPN_NONE);   /* F15.h: its gun in hand, its class's clips (mp_body.h); mp_level_bot_act follows a swap */
     a->grenades = 0;   /* the campaign actor's own count stays 0: gameplay.c grenade_update never runs for the braindead bot; its frags are r->gren */
     r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);   /* as the human (mp_level_human_loadout) */
-    memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
+    dce_memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
     gameplay.actor_camo_damage[slot] = 0.0f;
     r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0; r->bot_camo_cause[p - 1] = 0;   /* a new unit: no camouflage (units.c unit_new) */ gameplay.over_charging[slot] = 0;   /* #68: the new body's own slot (bot_slot(p) is the old body before mp_match_bind, Parity) */
     mp_match_bind(&r->match, p, slot);
@@ -54161,11 +54174,11 @@ static void mp_level_sounds_load(void) {
         const asset_entry *e = asset_pak_find(&pak, matg);
         uint8_t *b = e ? asset_pak_load(&pak, e) : NULL;
         uint32_t info_n = 0, info_off = 0, n = 0, off = 0;
-        if (b && e->size >= 0x16C) { memcpy(&info_n, b + 0x164, 4); memcpy(&info_off, b + 0x168, 4); }
-        if (info_n && info_off && info_off + 0xA0u <= e->size) { memcpy(&n, b + info_off + 0x5C, 4); memcpy(&off, b + info_off + 0x60, 4); }
+        if (b && e->size >= 0x16C) { dce_memcpy(&info_n, b + 0x164, 4); dce_memcpy(&info_off, b + 0x168, 4); }
+        if (info_n && info_off && info_off + 0xA0u <= e->size) { dce_memcpy(&n, b + info_off + 0x5C, 4); dce_memcpy(&off, b + info_off + 0x60, 4); }
         if (n > MP_SOUND_COUNT) n = MP_SOUND_COUNT;
         if (off && off + n * 16u <= e->size)
-            for (uint32_t k = 0; k < n; k++) { uint32_t t; memcpy(&t, b + off + k * 16u + 12u, 4); if (t < asset_tag_count()) { r->sound_tag[k] = t; found++; } }
+            for (uint32_t k = 0; k < n; k++) { uint32_t t; dce_memcpy(&t, b + off + k * 16u + 12u, 4); if (t < asset_tag_count()) { r->sound_tag[k] = t; found++; } }
         free(b);
         asset_pak_close(&pak);
     }
@@ -54328,7 +54341,7 @@ __attribute__((noinline)) static void mp_deathvox_play(int p, int voc, const flo
     int volume = 255, pan = 128;
     if (!own) {
         aivox_listener_t ears;
-        memcpy(ears.eye, cam, 12); memcpy(ears.right, aim_right, 12); memcpy(ears.forward, aim_fwd, 12);
+        dce_memcpy(ears.eye, cam, 12); dce_memcpy(ears.right, aim_right, 12); dce_memcpy(ears.forward, aim_fwd, 12);
         const float d = shz_vec3_distance(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_init(at[0], at[1], at[2]));
         volume = (int)(255.0f * aivox_volume(d) + 0.5f);
         if (volume < 3) return;
@@ -54513,13 +54526,13 @@ static void mp_bots_camo_tick(mp_run_t *r) {
 /* The bodies the bots sense (mp_bot.h): feet, wu a second, team, alive, firing, its gun's noise. */
 static void mp_level_bodies(mp_run_t *r) {
     const mp_match_t *m = &r->match;
-    memset(r->body, 0, sizeof(r->body));
+    dce_memset(r->body, 0, sizeof(r->body));
     for (int p = 0; p < m->game.count && p < MP_MAX_PLAYERS; p++) {
         mp_body_t *b = &r->body[p];
         b->team = m->game.p[p].team;
         if (p == 0) {
             b->alive = m->game.p[0].alive && !gameplay.player.dead;
-            memcpy(b->pos, gameplay.player_pos, 12);
+            dce_memcpy(b->pos, gameplay.player_pos, 12);
             for (int k = 0; k < 3; k++) b->vel[k] = gameplay.player_vel[k] * 30.0f;
             b->firing = (int32_t)gameplay.tick - mp_human_fired <= 1;
             b->camo = gameplay.player.camo > 0.5f;   /* actor_perception.c:4066 prop->active_camouflage; mp_bot_sees reads it (:4183) */
@@ -54530,7 +54543,7 @@ static void mp_level_bodies(mp_run_t *r) {
         if (s < 0) continue;
         const gameplay_actor_t *a = &gameplay.actors[s];
         b->alive = m->game.p[p].alive;
-        memcpy(b->pos, a->pos, 12);
+        dce_memcpy(b->pos, a->pos, 12);
         for (int k = 0; k < 3; k++) b->vel[k] = a->vel[k] * 30.0f;
         const mp_remote_t *o = mp_level_remote((mp_run_t *)r, p);
         b->firing = (o ? (int32_t)gameplay.tick - o->fired <= 1 : r->trig[p - 1].held) || gthrow_busy(&r->gthrow[p - 1]);   /* a throw running shows on the radar (motion_sensor.c:1018) */
@@ -54545,7 +54558,7 @@ static void mp_level_bodies(mp_run_t *r) {
  * OpenCE network_distributed.c:1691-1762 distributed_state_from_player.
  * PREDICTED stays clear until client prediction is actually reconciled. */
 static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net_snap_player_t out[NET_MAX_PLAYERS]) {
-    memset(out, 0, NET_MAX_PLAYERS * sizeof *out);
+    dce_memset(out, 0, NET_MAX_PLAYERS * sizeof *out);
     mp_weapon_slots_sync(r->online.local_slots, &weapon);
     const unsigned n = r->match.game.count;
     for (unsigned p = 0; p < n && p < NET_MAX_PLAYERS; p++) {
@@ -54565,7 +54578,7 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
         if (mp_level_mode_online(r) && mp_level_holds(r, (int)p)) s->unit_flags |= NET_SNAP_CARRIER;
         if (p == 0) {
             const gameplay_player_t *a = &gameplay.player;
-            memcpy(s->pos, gameplay.player_pos, sizeof s->pos); memcpy(s->vel, gameplay.player_vel, sizeof s->vel);
+            dce_memcpy(s->pos, gameplay.player_pos, sizeof s->pos); dce_memcpy(s->vel, gameplay.player_vel, sizeof s->vel);
             s->yaw = yaw; s->pitch = pitch; s->body = a->health * 0.01f; s->shield = a->shield * 0.01f;
             s->weapon = mp_weapon_selected_slot(r->online.local_slots, &weapon);
             s->kind = weapon.kind < WPN_TYPES && s->weapon != NET_INPUT_NONE ? (uint8_t)weapon.kind : NET_SNAP_NO_KIND;
@@ -54585,7 +54598,7 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
         } else {
             const gameplay_actor_t *a = &gameplay.actors[slot];
             mp_remote_t *o = mp_level_remote(r, (int)p);
-            memcpy(s->pos, a->pos, sizeof s->pos); memcpy(s->vel, a->vel, sizeof s->vel);
+            dce_memcpy(s->pos, a->pos, sizeof s->pos); dce_memcpy(s->vel, a->vel, sizeof s->vel);
             s->yaw = a->yaw; s->pitch = r->pitch[p - 1];
             s->body = a->max_body > 0.0f ? shz_divf(a->health, a->max_body) : 0.0f;
             s->shield = a->max_shield > 0.0f ? shz_divf(a->shield, a->max_shield) : 0.0f;
@@ -54660,13 +54673,13 @@ static void mp_level_guest_damage(mp_run_t *r) {
                     (newer && newer < UINT32_C(0x80000000)))) {
                 const shz_vec3_t impulse = shz_vec3_add(mp_prediction_vector(gameplay.player.knock),
                     mp_prediction_vector(e->impulse));
-                memcpy(gameplay.player.knock, impulse.e, sizeof gameplay.player.knock);
+                dce_memcpy(gameplay.player.knock, impulse.e, sizeof gameplay.player.knock);
             }
             const uint32_t age = (uint32_t)r->online.authority.rules_tick - e->tick;
             const unsigned elapsed = age < UINT32_C(0x80000000) ? age : 0;
             gameplay.player.stun_ticks = !gameplay.player.dead && elapsed < e->stun_ticks ? (uint16_t)(e->stun_ticks - elapsed) : 0;
             gameplay.player.body_stun = gameplay.player.stun_ticks ? e->stun : 0.0f;
-            memcpy(gameplay.player.hit_source, e->source, sizeof e->source);
+            dce_memcpy(gameplay.player.hit_source, e->source, sizeof e->source);
             gameplay.player.hit_ownerless = (e->flags & MP_DAMAGE_OWNERLESS) != 0;
             gameplay.player.hit_serial++;
             if (!gameplay.player.dead) {
@@ -54731,19 +54744,19 @@ static void mp_level_seat(mp_run_t *r, int p, int fresh) {
     mp_player_t *pl = &g->p[p];
     if (fresh) {
         const int8_t team = pl->team;
-        memset(pl, 0, sizeof *pl);
+        dce_memset(pl, 0, sizeof *pl);
         pl->team = team; pl->speed = 1.0f; pl->last_kill_tick = MP_NONE;
         if (!g->v.teams) g->team_score[p] = 0;
         if (g->v.mode == MP_MODE_RACE) { mp_race_t *q = &r->mode_st.race; q->bits[p] = 0; q->laps[p] = 0; q->first[p] = 0xFF; q->lap_start[p] = g->tick; q->last_lap[p] = q->best_lap[p] = 0; }   /* the bot's laps go with it: mp_race_mirror would give them back as score */
         mp_authority_player_t *a = &r->online.authority.player[p];
         const uint32_t life = a->life;
-        memset(a, 0, sizeof *a);
+        dce_memset(a, 0, sizeof *a);
         a->life = life; a->speed = 1.0f; a->team = (uint8_t)team;
     }
     pl->in_game = 1; pl->alive = 0; pl->respawn_timer = 0;
     r->online.dead_killer[p] = NET_SNAP_NO_PLAYER; r->online.dead_flags[p] = 0; r->online.dead_voc[p] = 0; r->online.fx_ev[p] = 0;
     mp_remote_t *o = &r->online.remote[p - 1];
-    memset(o, 0, sizeof *o);
+    dce_memset(o, 0, sizeof *o);
     net_input_host_reset(&o->input); mp_motion_reset(&o->motion); net_rate_reset(&o->snapshot_rate);
     o->fired = INT32_MIN / 2;
     r->match.actor_of[p] = -1;
@@ -54770,8 +54783,8 @@ static int mp_level_guest_proxy(mp_run_t *r, int p, const net_snap_player_t *s, 
     int slot = mp_level_bot_slot(p);
     if (s->flags & NET_SNAP_ALIVE) {
         if (life != r->online.guest_life[p] || slot < 0) {
-            mp_start_t start; memset(&start, 0, sizeof start);
-            memcpy(start.pos, s->pos, sizeof start.pos); start.facing = s->yaw;
+            mp_start_t start; dce_memset(&start, 0, sizeof start);
+            dce_memcpy(start.pos, s->pos, sizeof start.pos); start.facing = s->yaw;
             if (mp_level_bot_spawn(r, p, &start) < 0) return 0;
             slot = mp_level_bot_slot(p);
             if (slot < 0) return 0;
@@ -54780,7 +54793,7 @@ static int mp_level_guest_proxy(mp_run_t *r, int p, const net_snap_player_t *s, 
         mp_guest_actor(a, s); r->pitch[p - 1] = s->pitch;
         a->weapon = s->kind == NET_SNAP_NO_KIND ? GP_NO_WEAPON : s->kind;
         r->bot_camo[p - 1] = s->camo;
-        memcpy(r->body[p].pos, s->pos, sizeof s->pos);   /* a dead entry has no position: its cry comes from here */
+        dce_memcpy(r->body[p].pos, s->pos, sizeof s->pos);   /* a dead entry has no position: its cry comes from here */
         {   /* cosmetic: its shots since the last SNAP; at a vehicle gun, the gun's */
             const float eye[3] = { s->pos[0], s->pos[1], s->pos[2] + 0.62f };
             mp_fx_guest(r, s->player, s->events, eye, s->yaw, s->pitch, s->kind, slot, (a->ai_flags & GP_AI_SEATED) && actor_vehicle[slot] && vehicle_ai_gunner(&vehicles.v[actor_vehicle[slot] - 1]) == slot ? actor_vehicle[slot] - 1 : -1);
@@ -54788,7 +54801,8 @@ static int mp_level_guest_proxy(mp_run_t *r, int p, const net_snap_player_t *s, 
     } else if (slot >= 0) {
         gameplay_actor_t *a = &gameplay.actors[slot];
         a->state = GP_DEAD; a->health = a->shield = 0.0f; a->death_age = 0.0f;
-        memset(a->death_dir, 0, sizeof a->death_dir); /* damage direction is not in this packet */
+        dce_memset(a->death_dir, 0,
+            sizeof a->death_dir); /* damage direction is not in this packet */
         unsigned unused_delay;
         (void)actor_death_start(slot, a, &unused_delay);
         campaign_set_dead(&campaign, a->id);
@@ -54826,37 +54840,37 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
         if (local_new || !r->online.guest_valid) {
             player_head = (local->buttons & NET_INPUT_CROUCH) ? COLL_CROUCH_HEAD : COLL_HEAD;
             crouch_latched = (local->buttons & NET_INPUT_CROUCH) != 0;
-            mp_start_t start; memset(&start, 0, sizeof start);
-            memcpy(start.pos, local->pos, sizeof start.pos); start.facing = local->yaw;
+            mp_start_t start; dce_memset(&start, 0, sizeof start);
+            dce_memcpy(start.pos, local->pos, sizeof start.pos); start.facing = local->yaw;
             mp_level_human_spawn(&start);
             amove_reset(AMOVE_PLAYER_BODY);
-            memset(&player_throw, 0, sizeof player_throw);
+            dce_memset(&player_throw, 0, sizeof player_throw);
             land_freeze = grounded_ticks = walk_speed_ticks = 0.0f;
             mp_prediction_reset(&r->online.prediction, la->life);
             r->online.damage_velocity_valid = r->online.damage_hit_valid = 0;
-            memset(gameplay.player.knock, 0, sizeof gameplay.player.knock);
+            dce_memset(gameplay.player.knock, 0, sizeof gameplay.player.knock);
             gameplay.player.stun_ticks = 0; gameplay.player.body_stun = 0.0f;
         }
         const int rebase = r->online.nv_rebase && (local->flags & NET_SNAP_PLACED);   /* just out of a seat: the host's spot */
         if (rebase) r->online.nv_rebase = 0;
         const int new_life = local_new || !r->online.guest_valid || rebase;
         const int lift = player_grounded && player_lift.ticks == ELEVATOR_STICKY_TICKS ? player_lift.device : -1;
-        if (new_life) memcpy(gameplay.player_pos, local->pos, sizeof local->pos);
+        if (new_life) dce_memcpy(gameplay.player_pos, local->pos, sizeof local->pos);
         const int corrected = new_life ? 1 : mp_prediction_correct(&r->online.prediction,
             gameplay.tick, la->life, local, lift, gameplay.player_pos);
         if (corrected > 0) {
             const uint32_t hit_ahead = r->online.damage_hit_tick - snap->clock.tick;
             if (!r->online.damage_hit_valid || !hit_ahead || hit_ahead >= UINT32_C(0x80000000)) {
-                memcpy(gameplay.player_vel, local->vel, sizeof local->vel);
+                dce_memcpy(gameplay.player_vel, local->vel, sizeof local->vel);
                 if (!new_life) {
                     walk_vel[0] = local->vel[0] * 30.0f; walk_vel[1] = local->vel[1] * 30.0f;
                     player_fall = -local->vel[2] * 30.0f; *fall_speed = player_fall;
                 }
-                memset(gameplay.player.knock, 0, sizeof gameplay.player.knock);
+                dce_memset(gameplay.player.knock, 0, sizeof gameplay.player.knock);
                 r->online.damage_velocity_tick = snap->clock.tick; r->online.damage_velocity_valid = 1;
             }
             if (!new_life) amove_reset(AMOVE_PLAYER_BODY); /* contact planes belonged to the old position */
-            memcpy(cam, gameplay.player_pos, sizeof local->pos); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
+            dce_memcpy(cam, gameplay.player_pos, sizeof local->pos); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
         }
         if (local_new || !r->online.guest_valid) { yaw = local->yaw; pitch = local->pitch; }
         const unsigned shot_kind = weapon.kind; const int shot_mag = weapon.mag; const float shot_heat = weapon.heat;
@@ -54879,7 +54893,7 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
         gameplay.player.dead = 1;   /* F-MP-CAM-SKY: the first SNAP, no body yet ("Waiting for space to clear"): not a death. player_died here left a corpse and a dead camera at the map's origin, under the ground */
     } else if (!gameplay.player.dead) {
         gameplay.player.dead = 1;
-        memcpy(gameplay.player.hit_source, gameplay.player_pos, sizeof gameplay.player_pos);
+        dce_memcpy(gameplay.player.hit_source, gameplay.player_pos, sizeof gameplay.player_pos);
         player_died(gameplay.player_pos);
         weapon_audio_silence();
     }
@@ -54974,8 +54988,8 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
     if (!blocked && r->online.guest_valid && !gameplay.player.dead && !r->match.game.over && player_vehicle < 0 &&
             r->online.prediction.valid && own->tick == gameplay.tick && own->life == r->online.outgoing.life) {
         prediction.valid = 1; prediction.tick = own->tick; prediction.life = own->life;
-        memcpy(prediction.pos, own->pos, sizeof prediction.pos);
-        memcpy(prediction.vel, gameplay.player_vel, sizeof prediction.vel);
+        dce_memcpy(prediction.pos, own->pos, sizeof prediction.pos);
+        dce_memcpy(prediction.vel, gameplay.player_vel, sizeof prediction.vel);
     }
     uint8_t data[MP_INPUT_BYTES];
     const unsigned len = mp_input_put(data, r->online.ticket.proto, &input,
@@ -54987,7 +55001,7 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
 MP_NV_SMALL static void mp_level_vehicle_entry(const mp_run_t *r, int vi, mp_nv_entry_t *e) {
     const vehicle_t *v = &vehicles.v[vi];
     const dcvh_type_t *t = &vehicle_defs.types[v->type];
-    memset(e, 0, sizeof *e);
+    dce_memset(e, 0, sizeof *e);
     e->placement = (uint8_t)v->placement;
     e->flags = (uint8_t)((v->at_rest ? 0u : MP_NV_MOVING) | ((v->flags & VEH_F_DEAD) ? MP_NV_DEAD : 0u));
     const int host = vehicle_player_seat(v);
@@ -55009,7 +55023,7 @@ MP_NV_SMALL static void mp_level_vehicle_entry(const mp_run_t *r, int vi, mp_nv_
     e->turn = (int8_t)net_snap_round((tank ? shz_clampf(v->tread[1] * circ_inv, 0.0f, 1.0f) : shz_clampf(v->turn, -1.0f, 1.0f)) * 127.0f);
     e->speed = (int8_t)net_snap_round(shz_clampf(v->speed, -1.0f, 1.0f) * 127.0f);
     mp_nv_susp_put(e, v->susp, tank);
-    memcpy(e->com, v->com, 12); memcpy(e->forward, v->forward, 12); memcpy(e->up, v->up, 12); memcpy(e->vel, v->vel, 12);
+    dce_memcpy(e->com, v->com, 12); dce_memcpy(e->forward, v->forward, 12); dce_memcpy(e->up, v->up, 12); dce_memcpy(e->vel, v->vel, 12);
 }
 
 /* The trailer after this guest's match state: moving or changed vehicles, a resting keyframe when due. A SNAP with
@@ -55140,7 +55154,8 @@ static void mp_pos_play(uint32_t tag, const float at[3], aivox_listener_t *ears,
 }
 static void mp_pos_cue(mp_run_t *r, const float at[3]) {   /* teleporter_activate at a pad, for any jumper: CE plays it to the jumper only (departure) */
     aivox_listener_t ears;
-    memcpy(ears.eye, cam, 12); memcpy(ears.right, aim_right, 12); memcpy(ears.forward, aim_fwd, 12);
+    dce_memcpy(ears.eye, cam, 12); dce_memcpy(ears.right, aim_right, 12); dce_memcpy(ears.forward,
+        aim_fwd, 12);
     mp_pos_play(r->sound_tag[MP_SOUND_TELEPORTER_ACTIVATE], at, &ears, shz_vec3_distance(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_init(at[0], at[1], at[2])));
 }
 /* A jump's two ends: the sound at each (a jump of anyone but the human, whose own cue plays at once). */
@@ -55178,7 +55193,8 @@ static void mp_lift_hum_tick(mp_run_t *r) {
     if (mp_lift_chan >= 0 && !sfx_loop_playing(mp_lift_chan, mp_lift_entry)) mp_lift_chan = -1;   /* a pause or a scene change took it */
     if (vol < 6) { if (mp_lift_chan >= 0) { sfx_loop_stop(mp_lift_chan); mp_lift_chan = -1; } return; }
     aivox_listener_t ears;
-    memcpy(ears.eye, cam, 12); memcpy(ears.right, aim_right, 12); memcpy(ears.forward, aim_fwd, 12);
+    dce_memcpy(ears.eye, cam, 12); dce_memcpy(ears.right, aim_right, 12); dce_memcpy(ears.forward,
+        aim_fwd, 12);
     const int pan = mp_dv_pan(at, &ears, dist);
     if (mp_lift_chan < 0) {
         mp_lift_chan = sfx_loop_start(mp_lift_entry, vol, pan);
@@ -55220,8 +55236,8 @@ static void mp_level_tele_build(mp_run_t *r) {
 
 /* The human after a jump: the spawn's pose pattern (mp_level_human_spawn) without the reset of the fall state or the velocity. */
 static void mp_tele_human(const float pos[3], float turn) {
-    memcpy(cam, pos, 12); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
-    memcpy(gameplay.player_pos, pos, 12);
+    dce_memcpy(cam, pos, 12); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
+    dce_memcpy(gameplay.player_pos, pos, 12);
     yaw += turn;   /* player_control_set_facing: the new forward */
     player_grounded = 0;
 }
@@ -55264,7 +55280,7 @@ static void mp_level_teleport(mp_run_t *r) {
             const int s = mp_level_bot_slot(p);
             if (s < 0) continue;
             gameplay_actor_t *a = &gameplay.actors[s];
-            memcpy(a->pos, dst->pos, 12);
+            dce_memcpy(a->pos, dst->pos, 12);
             a->yaw += turn;
             mp_bot_t *bot = &r->bot[p - 1];
             if (!(bot->route_i < bot->route_n && bot->route[bot->route_i] == r->tele_node_to[k])) bot->need_route = 1;   /* not its plan: a new route from here */
@@ -55275,7 +55291,7 @@ static void mp_level_teleport(mp_run_t *r) {
             }
 #endif
         }
-        memcpy(b->pos, dst->pos, 12);
+        dce_memcpy(b->pos, dst->pos, 12);
         int land = -1;   /* find_netgame_flag(position, 1.0, 0, teleporter_source): a two-way pad does not send it straight back */
         for (unsigned j = 0; j < r->tele_n && land < 0; j++) if (mp_tele_d2(fl[r->tele_from[j]].pos, dst->pos) <= 1.0f) land = r->tele_from[j];
         r->tele_idx[p] = (int16_t)land;
@@ -55299,7 +55315,7 @@ static void mp_level_tele_steer(mp_run_t *r, int base, int bots) {
         mp_bot_out_t *o = &r->out[b];
         if (!o->move || bot->route_i < 1 || bot->route_i >= bot->route_n) continue;
         for (unsigned k = 0; k < r->tele_n; k++)
-            if (r->tele_node_to[k] == bot->route[bot->route_i] && r->tele_node_from[k] == bot->route[bot->route_i - 1]) { memcpy(o->move_to, r->ng.flag[r->tele_from[k]].pos, 12); break; }
+            if (r->tele_node_to[k] == bot->route[bot->route_i] && r->tele_node_from[k] == bot->route[bot->route_i - 1]) { dce_memcpy(o->move_to, r->ng.flag[r->tele_from[k]].pos, 12); break; }
     }
 }
 
@@ -55338,8 +55354,9 @@ static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS
         out[i].team = (int8_t)(g->v.teams ? g->p[i].team : i);
         out[i].alive = (uint8_t)(i ? s >= 0 : !gameplay.player.dead);
         out[i].camo = mp_player_camo(r, i);
-        if (s >= 0) memcpy(out[i].feet, gameplay.actors[s].pos, sizeof(out[i].feet));
-        else memcpy(out[i].feet, cam, sizeof(out[i].feet));   /* the human: only his team is read */
+        if (s >= 0) dce_memcpy(out[i].feet, gameplay.actors[s].pos, sizeof(out[i].feet));
+        else dce_memcpy(out[i].feet, cam,
+            sizeof(out[i].feet));   /* the human: only his team is read */
     }
     return g->count < MP_MAX_PLAYERS ? g->count : MP_MAX_PLAYERS;
 }
@@ -55369,7 +55386,7 @@ static int mp_los(const float to[3], int slot) {
  * refreshes do not land on one frame. mpm_draw asks only an enemy that passed the range and camo cuts. Cleared at the match start (mp_sight_reset). */
 #define MP_SIGHT_TICKS 4
 static struct { uint32_t at; uint8_t valid, seen; } mp_sight[MP_MAX_PLAYERS];
-static void mp_sight_reset(void) { memset(mp_sight, 0, sizeof(mp_sight)); }
+static void mp_sight_reset(void) { dce_memset(mp_sight, 0, sizeof(mp_sight)); }
 static int mp_names_seen(void *user, int p) {   /* hud_player_name_in_sight (hud.c:1074-1102), the head */
     const mpm_player_t *pl = user;
     if (p < 0 || p >= MP_MAX_PLAYERS) return 0;
@@ -55411,7 +55428,7 @@ static void mpm_tri(void *user, const float x[3], const float y[3], uint32_t arg
 static void mp_markers_draw(void) {
     if (!mp_run || mp_run->match.game.over || cinema_mode || !hud_text_ready()) return;
     fft_view_t v;
-    memcpy(v.cam, view_eye, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    dce_memcpy(v.cam, view_eye, sizeof(v.cam)); dce_memcpy(v.right, right_axis, sizeof(v.right)); dce_memcpy(v.up, up_axis, sizeof(v.up)); dce_memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
     v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
     v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
     if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
@@ -55452,12 +55469,12 @@ static void mp_goals_nav(hud_frame_t *f) {
     float at[3];
     int kind[HUD_MAX_NAV], n = 0;
     float where[HUD_MAX_NAV][3];
-#define MPN_ADD(k, dz) do { if (n < HUD_MAX_NAV && arrow[k] >= 0) { kind[n] = (k); memcpy(where[n], at, sizeof at); where[n][2] += (dz); n++; } } while (0)
+#define MPN_ADD(k, dz) do { if (n < HUD_MAX_NAV && arrow[k] >= 0) { kind[n] = (k); dce_memcpy(where[n], at, sizeof at); where[n][2] += (dz); n++; } } while (0)
     switch (g->v.mode) {
     case MP_MODE_KING: if (mp_king_nav(&r->mode_st.king, 0, at)) MPN_ADD(MPN_CROWN, 0.0f); break;   /* the helper stands it 0.63 up */
     case MP_MODE_RACE: {
         const int s = mp_race_next_slot(&r->mode_st.race, 0);
-        if (s >= 0 && r->mode_st.race.laps[0] < g->v.score_to_win) { memcpy(at, mp_race_slot_pos(&r->mode_st.race, &r->ng, s), sizeof at); MPN_ADD(MPN_FLAG, 0.63f); }
+        if (s >= 0 && r->mode_st.race.laps[0] < g->v.score_to_win) { dce_memcpy(at, mp_race_slot_pos(&r->mode_st.race, &r->ng, s), sizeof at); MPN_ADD(MPN_FLAG, 0.63f); }
         break;
     }
     case MP_MODE_CTF:
@@ -55468,7 +55485,7 @@ static void mp_goals_nav(hud_frame_t *f) {
         const mp_oddball_t *o = &r->mode_st.oddball;
         float pos[MP_MAX_PLAYERS][3];   /* a carried "it" stands on its carrier: types 1 and 2 */
         if (o->type != MP_BALL_NORMAL)
-            for (int p = 1; p < g->count && p < MP_MAX_PLAYERS; p++) { const int s = mp_level_bot_slot(p); if (s >= 0) memcpy(pos[p], gameplay.actors[s].pos, sizeof pos[p]); else memset(pos[p], 0, sizeof pos[p]); }
+            for (int p = 1; p < g->count && p < MP_MAX_PLAYERS; p++) { const int s = mp_level_bot_slot(p); if (s >= 0) dce_memcpy(pos[p], gameplay.actors[s].pos, sizeof pos[p]); else dce_memset(pos[p], 0, sizeof pos[p]); }
         for (int b = 0; b < o->ball_count; b++) if (mp_oddball_nav(o, 0, b, (const float (*)[3])pos, at)) MPN_ADD(o->type == MP_BALL_NORMAL ? MPN_BALL : MPN_TARGET, 0.63f);
         break;
     }
@@ -55479,7 +55496,7 @@ static void mp_goals_nav(hud_frame_t *f) {
     for (int i = 0; i < n; i++) {
         hud_nav_point_t *np = &f->nav[f->nav_count++];
         coll_trace_t los;
-        memcpy(np->pos, where[i], sizeof np->pos);
+        dce_memcpy(np->pos, where[i], sizeof np->pos);
         np->arrow = arrow[kind[i]];
         np->occluded = coll_trace(cam, where[i], 0.0f, &los) && los.fraction < 0.995f;
     }
@@ -55529,8 +55546,8 @@ MP_NV_SMALL static void mp_level_bot_seated(mp_run_t *r, int p, int s, gameplay_
         a->yaw = mp_level_turn(a->yaw, shz_atan2f(dy, dx), MP_LEVEL_TURN);
         r->pitch[b] = mp_level_turn(r->pitch[b], shz_atan2f(dz, shz_vec2_magnitude(shz_vec2_init(dx, dy))), MP_LEVEL_TURN);
     } else r->pitch[b] = mp_level_turn(r->pitch[b], 0.0f, MP_LEVEL_TURN);
-    memset(gameplay.knock_actor[s], 0, sizeof gameplay.knock_actor[s]);
-    memset(a->vel, 0, sizeof a->vel); a->moving = 0; r->hop[b] = 0;
+    dce_memset(gameplay.knock_actor[s], 0, sizeof gameplay.knock_actor[s]);
+    dce_memset(a->vel, 0, sizeof a->vel); a->moving = 0; r->hop[b] = 0;
     a->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
     const int driver = vehicle_driver_actor(v) == s, turret = vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_TURRET;
     if (driver) { if (r->self[b].hold && r->ride_ticks[b] < 255 && !(r->match.game.tick & 3)) r->ride_ticks[b]++; }   /* #229: the wait it has spent (once a boarding) */
@@ -55624,10 +55641,10 @@ static void mp_level_separate(mp_run_t *r, int n) {
     int slot[MP_SEP_MAX];
     float push[MP_SEP_MAX][2];
     if (n > MP_SEP_MAX) n = MP_SEP_MAX;
-    memset(body, 0, sizeof(body));
+    dce_memset(body, 0, sizeof(body));
     body[0].live = r->match.game.p[0].alive && !gameplay.player.dead && player_vehicle < 0;
     body[0].fixed = 1;
-    memcpy(body[0].pos, gameplay.player_pos, 12);
+    dce_memcpy(body[0].pos, gameplay.player_pos, 12);
     body[0].radius = amove_player_radius();
     slot[0] = -1;
     for (int p = 1; p < n; p++) {
@@ -55637,7 +55654,7 @@ static void mp_level_separate(mp_run_t *r, int n) {
         const gameplay_actor_t *a = &gameplay.actors[s];
         body[p].live = r->match.game.p[p].alive && !(a->ai_flags & GP_AI_SEATED);
         body[p].fixed = (a->ai_flags & GP_AI_REMOTE_HUMAN) != 0;   /* #88: an online guest is a human, as body 0: bots step off it, the host never pushes the guest's own move */
-        memcpy(body[p].pos, a->pos, 12);
+        dce_memcpy(body[p].pos, a->pos, 12);
         body[p].radius = a->radius;
     }
     mp_separate_push(body, (unsigned)n, push);
@@ -55694,7 +55711,7 @@ static void mp_level_remote_damage(unsigned kind, uint32_t id, const float sourc
     if (!o || slot < 0 || !(gameplay.actors[slot].ai_flags & GP_AI_REMOTE_HUMAN)) return;
     if (kind == GP_EVENT_HUMAN_IMPULSE) {
         const shz_vec3_t impulse = shz_vec3_scale(mp_prediction_vector(hit), 30.0f);
-        memcpy(o->damage_impulse, impulse.e, sizeof o->damage_impulse);
+        dce_memcpy(o->damage_impulse, impulse.e, sizeof o->damage_impulse);
         return;
     }
     mp_motion_stun_tick(&o->motion, gameplay.tick);
@@ -55702,8 +55719,8 @@ static void mp_level_remote_damage(unsigned kind, uint32_t id, const float sourc
         .tick = (uint32_t)r->match.game.tick + 1u, .effect = id,
         .stun = o->motion.stun, .stun_ticks = o->motion.stun_ticks, .scale = hit[0],
         .flags = (uint16_t)((hit[1] ? MP_DAMAGE_OWNERLESS : 0) | (hit[2] ? MP_DAMAGE_KILLED : 0))};
-    memcpy(e.source, source, sizeof e.source); memcpy(e.impulse, o->damage_impulse, sizeof e.impulse);
-    memset(o->damage_impulse, 0, sizeof o->damage_impulse);
+    dce_memcpy(e.source, source, sizeof e.source); dce_memcpy(e.impulse, o->damage_impulse, sizeof e.impulse);
+    dce_memset(o->damage_impulse, 0, sizeof o->damage_impulse);
     o->prediction.pending.valid = o->prediction.echo_valid = 0;
     o->arms.zoom = -1;
     /* Health/score travel in SNAP/RULES; this is aftermath only. Backlog on a bad link
@@ -55971,7 +55988,7 @@ MP_NV_SMALL static int mp_level_rider_player(const mp_run_t *r, const vehicle_t 
 /* OpenCE units.c:2993 unit_can_enter_seat refuses every seat while a unit hostile to the entrant rides; a human is
  * never offered as evictable (ai_try_vehicle_eviction is for actors). entrant: match row, local order. Same team: seats stay open. */
 MP_NV_SMALL static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_t *rule) {
-    memset(rule, 0, sizeof(*rule));
+    dce_memset(rule, 0, sizeof(*rule));
     const vehicle_t *v = &vehicles.v[vi];
     const mp_run_t *r = mp_run;
     if (!r) return;
@@ -56019,8 +56036,8 @@ MP_NV_SMALL static int mp_level_remote_seat(mp_run_t *r, mp_remote_t *o, int p, 
             if (vehicle_driver_actor(&vehicles.v[hv]) == slot && vehicle_horn_gate(vehicle_defs.types[vehicles.v[hv].type].vehicle_type, vehicles.v[hv].seat_phase, 1, 0, 0, 0)) mp_horn_tick[hv] = (uint16_t)(gameplay.tick + 1u);
         }
         r->pitch[p - 1] = shz_clampf(action->pitch, -1.4922565f, 1.4922565f);
-        memset(gameplay.knock_actor[slot], 0, sizeof gameplay.knock_actor[slot]);
-        memset(a->vel, 0, sizeof a->vel); a->moving = 0;
+        dce_memset(gameplay.knock_actor[slot], 0, sizeof gameplay.knock_actor[slot]);
+        dce_memset(a->vel, 0, sizeof a->vel); a->moving = 0;
         o->prediction.pending.valid = o->prediction.echo_valid = 0;
         if (pressed & NET_INPUT_ACTION) (void)vehicle_actor_try_exit(slot);
         mp_level_remote_passenger_fire(r, o, p, slot, action);
@@ -56182,8 +56199,8 @@ static int mp_level_in_seat(int p, int *stowed) {
 
 static void mp_level_mode_begin(mp_run_t *r) {
     mp_game_t *g = &r->match.game;
-    memset(&r->mode_st, 0, sizeof(r->mode_st));
-    memset(mp_carry_seen, 0, sizeof(mp_carry_seen)); mp_carry_latch = 0; memset(mp_carry_ignore, 0, sizeof(mp_carry_ignore));   /* #573 #577 */
+    dce_memset(&r->mode_st, 0, sizeof(r->mode_st));
+    dce_memset(mp_carry_seen, 0, sizeof(mp_carry_seen)); mp_carry_latch = 0; dce_memset(mp_carry_ignore, 0, sizeof(mp_carry_ignore));   /* #573 #577 */
     r->art_bound = 0;   /* the art models bind on the first frame, after load_models (mp_art_sync) */
     switch (g->v.mode) {
     case MP_MODE_KING:
@@ -56273,32 +56290,32 @@ static int mp_level_mode_goal(const mp_run_t *r, int p, float out[3], int *hold)
         const mp_king_t *k = &r->mode_st.king;
         if (!k->point_count) return 0;
         if (k->on_hill >> p & 1u) { *hold = 1; return 1; }
-        memcpy(out, k->center, 12);
+        dce_memcpy(out, k->center, 12);
         return 1;
     }
     case MP_MODE_CTF: {
         const mp_ctf_t *c = &r->mode_st.ctf;
         const int team = g->p[p].team & 1;
-        if (c->carrying[p] != MP_NONE) { memcpy(out, c->home[team], 12); return 1; }               /* carry it home */
-        if (c->handled[team] && c->carrier[team] == MP_NONE && !c->flag_must_reset) { memcpy(out, c->pos[team], 12); return 1; }   /* touch your own flag back */
-        if (c->carrier[team] != MP_NONE) { memcpy(out, r->body[c->carrier[team]].pos, 12); return 1; }   /* kill the carrier */
-        if (c->carrier[1 - team] != MP_NONE && c->carrier[1 - team] != p) { memcpy(out, r->body[c->carrier[1 - team]].pos, 12); return 1; }   /* stay with yours */
-        memcpy(out, c->pos[1 - team], 12);                                                          /* take theirs */
+        if (c->carrying[p] != MP_NONE) { dce_memcpy(out, c->home[team], 12); return 1; }               /* carry it home */
+        if (c->handled[team] && c->carrier[team] == MP_NONE && !c->flag_must_reset) { dce_memcpy(out, c->pos[team], 12); return 1; }   /* touch your own flag back */
+        if (c->carrier[team] != MP_NONE) { dce_memcpy(out, r->body[c->carrier[team]].pos, 12); return 1; }   /* kill the carrier */
+        if (c->carrier[1 - team] != MP_NONE && c->carrier[1 - team] != p) { dce_memcpy(out, r->body[c->carrier[1 - team]].pos, 12); return 1; }   /* stay with yours */
+        dce_memcpy(out, c->pos[1 - team], 12);                                                          /* take theirs */
         return 1;
     }
     case MP_MODE_ODDBALL: {
         const mp_oddball_t *o = &r->mode_st.oddball;
         if (o->type != MP_BALL_NORMAL) return 0;
         if (mp_oddball_held(o, p)) { *hold = 1; return 1; }
-        for (int i = 0; i < o->ball_count; i++) if ((o->created >> i & 1u) && o->owner[i] == MP_NONE) { memcpy(out, o->pos[i], 12); return 1; }
-        for (int i = 0; i < o->ball_count; i++) if ((o->created >> i & 1u) && o->owner[i] != MP_NONE) { memcpy(out, r->body[o->owner[i]].pos, 12); return 1; }
+        for (int i = 0; i < o->ball_count; i++) if ((o->created >> i & 1u) && o->owner[i] == MP_NONE) { dce_memcpy(out, o->pos[i], 12); return 1; }
+        for (int i = 0; i < o->ball_count; i++) if ((o->created >> i & 1u) && o->owner[i] != MP_NONE) { dce_memcpy(out, r->body[o->owner[i]].pos, 12); return 1; }
         return 0;
     }
     case MP_MODE_RACE: {
         const mp_race_t *rc = &r->mode_st.race;
         const int s = mp_race_next_slot(rc, p);
         if (s < 0) return 0;
-        memcpy(out, mp_race_slot_pos(rc, &r->ng, s), 12);
+        dce_memcpy(out, mp_race_slot_pos(rc, &r->ng, s), 12);
         return 1;
     }
     default: return 0;
@@ -56508,7 +56525,7 @@ static void mp_playtrace_tick(const mp_run_t *r) {
     const uint8_t alive = b->alive, grounded = player_grounded != 0, crouch = crouch_latched != 0;
     const uint8_t wpn = (uint8_t)mp_playtrace_wpn();
     if (playtrace.run != r || t < playtrace.prev) {   /* a new match: no edges against the last one */
-        memset(&playtrace, 0, sizeof(playtrace));
+        dce_memset(&playtrace, 0, sizeof(playtrace));
         playtrace.run = r; playtrace.next = t; playtrace.fired = mp_human_fired;
         playtrace.alive = alive; playtrace.grounded = grounded; playtrace.crouch = crouch; playtrace.weapon = wpn;
         playtrace.veh = (int16_t)player_vehicle; playtrace.seat = (int16_t)player_seat;
@@ -56582,20 +56599,20 @@ static uint8_t mp_level_carrier_seats(int p) {
 }
 /* Host: flags and ball for one guest's RULES. Carried objects travel as NET_SNAP_CARRIER. */
 static unsigned mp_level_mode_put(const mp_run_t *r, uint8_t *out, unsigned g, uint32_t now) {
-    mp_mode_state_wire_t s; memset(&s, 0, sizeof s);
+    mp_mode_state_wire_t s; dce_memset(&s, 0, sizeof s);
     if (r->match.game.v.mode == MP_MODE_KING) mp_mode_king_put(&s, &r->mode_st.king);
     else if (r->match.game.v.mode == MP_MODE_CTF) {
         const mp_ctf_t *c = &r->mode_st.ctf;
         for (unsigned t = 0; t < 2; t++) {
             if (!c->handled[t]) continue;
             s.away |= (uint8_t)(1u << t);
-            if (c->carrier[t] == MP_NONE) { s.lying |= (uint8_t)(1u << t); memcpy(s.pos[t], c->pos[t], 12); }
+            if (c->carrier[t] == MP_NONE) { s.lying |= (uint8_t)(1u << t); dce_memcpy(s.pos[t], c->pos[t], 12); }
         }
     } else if (r->match.game.v.mode == MP_MODE_ODDBALL) {
         const mp_oddball_t *o = &r->mode_st.oddball;
         if (o->created & 1u) {
             s.away = 1;
-            if (o->owner[0] == MP_NONE) { s.lying = 1; memcpy(s.pos[0], o->pos[0], 12); }
+            if (o->owner[0] == MP_NONE) { s.lying = 1; dce_memcpy(s.pos[0], o->pos[0], 12); }
         }
     }
     return mp_mode_put(out, &s, &r->online.mode_tx, g, now);
@@ -56617,13 +56634,13 @@ static void mp_level_guest_mode(mp_run_t *r, const mp_snapshot_t *snap, unsigned
             if (!(w->unit_flags & NET_SNAP_CARRIER) || !(w->flags & NET_SNAP_ALIVE)) continue;
             const int f = 1 - (g->p[p].team & 1);
             c->carrier[f] = (int8_t)p; c->carrying[p] = (int8_t)f; c->handled[f] = 1;
-            memcpy(c->pos[f], w->pos, 12);
+            dce_memcpy(c->pos[f], w->pos, 12);
         }
         for (unsigned t = 0; t < 2 && rx->valid; t++) {
             if (c->carrier[t] != MP_NONE) continue;
             c->handled[t] = (rx->state.away >> t) & 1u;
-            if (rx->state.lying >> t & 1u) memcpy(c->pos[t], rx->state.pos[t], 12);
-            else if (!c->handled[t]) memcpy(c->pos[t], c->home[t], 12);   /* else: just dropped, the last carried spot until RULES says */
+            if (rx->state.lying >> t & 1u) dce_memcpy(c->pos[t], rx->state.pos[t], 12);
+            else if (!c->handled[t]) dce_memcpy(c->pos[t], c->home[t], 12);   /* else: just dropped, the last carried spot until RULES says */
         }
     } else {
         mp_oddball_t *o = &r->mode_st.oddball;
@@ -56631,11 +56648,11 @@ static void mp_level_guest_mode(mp_run_t *r, const mp_snapshot_t *snap, unsigned
         for (int p = 0; p < g->count; p++) {
             const net_snap_player_t *w = &snap->wire[mp_snapshot_slot(me, (unsigned)p)];
             if (!(w->unit_flags & NET_SNAP_CARRIER) || !(w->flags & NET_SNAP_ALIVE)) continue;
-            o->owner[0] = (int8_t)p; o->created |= 1u; memcpy(o->pos[0], w->pos, 12);
+            o->owner[0] = (int8_t)p; o->created |= 1u; dce_memcpy(o->pos[0], w->pos, 12);
         }
         if (rx->valid && o->owner[0] == MP_NONE) {
             o->created = rx->state.away & 1u;
-            if (rx->state.lying & 1u) memcpy(o->pos[0], rx->state.pos[0], 12);
+            if (rx->state.lying & 1u) dce_memcpy(o->pos[0], rx->state.pos[0], 12);
         }
         o->state[0].str = 0;   /* the line mp_oddball_tick writes on the host */
         if (o->owner[0] == 0 && !g->over) {
@@ -56738,7 +56755,7 @@ MP_NV_SMALL static void mp_level_guest_turrets(mp_run_t *r, unsigned ticks) {
         float want[3];
         const int ai = vehicle_ai_gunner(v);
         if (v->gunner == 0 && vehicle_player_seat(v) >= 0) {
-            memcpy(want, vehicle_gun_player_aim, 12);
+            dce_memcpy(want, vehicle_gun_player_aim, 12);
             const mp_authority_player_t *la = mp_authority_local(&r->online.authority, &r->online.snapshot, me, 0);
             if (la) { vehweapon_t *own = vehicle_gun_state(vi, m); uint8_t over; own->heat = mp_nv_heat_unpack(la->charge_ticks, &over); own->overheated = over; weapon.charge_t = 0.0f; }
         }
@@ -56753,7 +56770,7 @@ MP_NV_SMALL static void mp_level_guest_turrets(mp_run_t *r, unsigned ticks) {
                 found = 1;
             }
             if (!found) continue;
-        } else memcpy(want, v->forward, 12);
+        } else dce_memcpy(want, v->forward, 12);
         vehweapon_t *w = vehicle_gun_state(vi, m);
         vehweapon_frame_t f;
         vehicle_gun_frame(v, &f);
@@ -56784,7 +56801,7 @@ MP_NV_SMALL static void mp_level_vehicles_guest(float dt, float focus[3]) {
         for (vehicle_accum += dt; vehicle_accum >= VEHICLE_STEP && ticks < VEHICLE_MAX_STEPS; ticks++) vehicle_accum -= VEHICLE_STEP;
         if (vehicle_accum > VEHICLE_STEP) vehicle_accum = 0.0f;
     }
-    memset(vehicle_ctl, 0, sizeof(vehicle_ctl));
+    dce_memset(vehicle_ctl, 0, sizeof(vehicle_ctl));
     for (int vi = 0; vi < VEHICLE_MAX; vi++) {
         vehicle_t *v = &vehicles.v[vi];
         if (v->created && vi != own) (void)mp_nv_smooth(&r->online.nv_track[vi], v->com, v->forward, v->up, v->vel, ticks);
@@ -56892,7 +56909,7 @@ static void mp_level_step(mp_run_t *r) {
     mp_level_kill_boxes(r);
     float pos[MP_MAX_PLAYERS][3];
     uint8_t alive[MP_MAX_PLAYERS];
-    for (int p = 0; p < MP_MAX_PLAYERS; p++) { memcpy(pos[p], r->body[p].pos, 12); alive[p] = r->body[p].alive; }
+    for (int p = 0; p < MP_MAX_PLAYERS; p++) { dce_memcpy(pos[p], r->body[p].pos, 12); alive[p] = r->body[p].alive; }
     int8_t who[MP_MAX_PLAYERS];
     uint8_t at[MP_MAX_PLAYERS];
     int sound = MP_SND_NONE;
@@ -56918,7 +56935,7 @@ static void mp_level_step(mp_run_t *r) {
     for (int b = base; b + 1 < n; b++) {   /* the bot's own numbers (mp_bot_self_t) */
         mp_bot_self_t *sf = &r->self[b];
         const int s = mp_level_bot_slot(b + 1);
-        memset(sf, 0, sizeof(*sf));
+        dce_memset(sf, 0, sizeof(*sf));
         if (s < 0) continue;
         const gameplay_actor_t *a = &gameplay.actors[s];
         const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
@@ -56951,7 +56968,7 @@ static void mp_level_step(mp_run_t *r) {
         }
     }
     mp_bot_world_t w;
-    memset(&w, 0, sizeof(w));
+    dce_memset(&w, 0, sizeof(w));
     w.body = r->body; w.count = n;
     w.item = r->bot_item; w.item_count = r->items_bound ? mp_level_bot_items(r) : 0;   /* F15.r: the netgame spots */
     const int spots = w.item_count;
@@ -56965,7 +56982,7 @@ static void mp_level_step(mp_run_t *r) {
     mp_danger_t danger[MP_LEVEL_DANGERS];
     const int nd = gameplay_mp_dangers(&gameplay, gd, MP_LEVEL_DANGERS);
     for (int i = 0; i < nd; i++) {
-        memcpy(danger[i].pos, gd[i].pos, sizeof(danger[i].pos)); memcpy(danger[i].vel, gd[i].vel, sizeof(danger[i].vel));
+        dce_memcpy(danger[i].pos, gd[i].pos, sizeof(danger[i].pos)); dce_memcpy(danger[i].vel, gd[i].vel, sizeof(danger[i].vel));
         danger[i].radius = gd[i].radius;
         danger[i].stuck = gd[i].attached == -1 ? 0 : MP_NONE;
         for (int p = 1; p < n && gd[i].attached >= 0; p++) if (mp_level_bot_slot(p) == gd[i].attached) { danger[i].stuck = (int8_t)p; break; }
@@ -56994,7 +57011,7 @@ static void mp_level_step(mp_run_t *r) {
         const mp_bot_t *bt = &r->bot[b];
         const int16_t key[3] = { (int16_t)bt->state, bt->goal_item, (int16_t)(bt->state == MP_BOT_ROAM && bt->goal_item < 0 ? bt->goal_node : -1) };
         if ((bt->state != MP_BOT_ROAM && bt->state != MP_BOT_ENGAGE) || !memcmp(key, r->goal_said[b], sizeof(key))) continue;
-        memcpy(r->goal_said[b], key, sizeof(key));
+        dce_memcpy(r->goal_said[b], key, sizeof(key));
         r->goal_rows++;
         const float *q = r->body[b + 1].pos;
         if (bt->goal_item >= 0 && bt->goal_item < w.item_count)
@@ -57054,7 +57071,7 @@ static void mp_level_items_sync(mp_run_t *r) {
         if (!mp_item_sync_due(o->item_valid, changed, o->item_ms, now)) continue;
         uint8_t data[MP_ITEM_SYNC_BYTES];
         mp_item_sync_put(data, r->online.ticket.nonce[g], r->online.ticket.match.seed, (uint32_t)r->match.game.tick + r->end_ticks, mask);
-        memcpy(o->item_mask, mask, sizeof(mask)); o->item_ms = now; o->item_valid = 1;
+        dce_memcpy(o->item_mask, mask, sizeof(mask)); o->item_ms = now; o->item_valid = 1;
         (void)mp_net_send(&r->online.ticket, g, NET_K_ITEMS, data, sizeof data);
     }
 }
@@ -57080,7 +57097,7 @@ static void mp_level_veh_rows(const mp_run_t *r, int second) {
         const int changed = memcmp(now, last[vi], 5) != 0;
         /* #237: one ev row a second between the 1 Hz passes (a row ~190 B, ~18 ms of serial; 8 a second was ~140 ms). A held change keeps last[], so the next pass prints it. */
         if (changed && !second) { static uint32_t ev_at; const uint32_t t = (uint32_t)timer_ms_gettime64(); if (t - ev_at < 1000u) continue; ev_at = t; }
-        memcpy(last[vi], now, 5);
+        dce_memcpy(last[vi], now, 5);
         if (!changed && !(second && v->created && (now[1] || now[2] || !v->at_rest))) continue;
         printf("NET %c veh %s tick=%lu vi=%d pl=%d live=%u me=%u other=%u others=%02x dead=%u flip=%u rest=%u body=%.2f pos=%.2f,%.2f,%.2f vel=%.2f,%.2f,%.2f up=%.2f wire=%u\n",
             guest ? 'B' : 'A', changed ? "ev" : "sec", (unsigned long)r->match.game.tick, vi, v->created ? (int)v->placement : -1, (unsigned)now[0], (unsigned)now[1], (unsigned)now[2], (unsigned)now[4],
@@ -57109,14 +57126,14 @@ static void mp_level_net_row(void) {
                pi, bp ? (int)bp->model : -1, bp ? bp->hidden : -1, bp ? bp->cluster : -9, bp ? (double)placement_veil(bp) : -1.0, ba ? (double)ba->pos[0] : 0.0, ba ? (double)ba->pos[1] : 0.0, ba ? (double)ba->pos[2] : 0.0,
                ahead, (unsigned long)mp_body_drawn[0], (unsigned long)mp_body_drawn[q]);
     }
-    float v[2][5]; memset(v, 0, sizeof v);
+    float v[2][5]; dce_memset(v, 0, sizeof v);
     const int guest = r->online.ticket.role == NET_ROLE_GUEST, slot = mp_level_bot_slot(guest ? (int)mp_level_me(r) : 1);
     const mp_remote_t *first = !guest && r->online.ticket.humans > 1 ? &r->online.remote[0] : NULL;
-    memcpy(v[guest], gameplay.player_pos, 12);
+    dce_memcpy(v[guest], gameplay.player_pos, 12);
     v[guest][3] = gameplay.player.health; v[guest][4] = gameplay.player.shield;
     if (slot >= 0) {
         const gameplay_actor_t *a = &gameplay.actors[slot];
-        memcpy(v[!guest], a->pos, 12);
+        dce_memcpy(v[!guest], a->pos, 12);
         v[!guest][3] = a->max_body > 0.0f ? a->health * 100.0f / a->max_body : 0.0f;
         v[!guest][4] = a->max_shield > 0.0f ? a->shield * 100.0f / a->max_shield : 0.0f;
     }
@@ -57211,7 +57228,7 @@ static void mp_level_tick(void) {
         h2_cam_fire_said = h2_cam_hit_said = h2_cam_turn = 0; h2c_reset(&h2_cam);   /* #582: the H2 CAMERA rows once a match; no kick from the last one */
         lunge_reset();   /* #583 */
 #endif
-        memset(&mlook, 0, sizeof(mlook)); memset(&controls_mouse_tally, 0, sizeof(controls_mouse_tally));   /* #571: the MOUSELOOK row counts this match */
+        dce_memset(&mlook, 0, sizeof(mlook)); dce_memset(&controls_mouse_tally, 0, sizeof(controls_mouse_tally));   /* #571: the MOUSELOOK row counts this match */
         mp_deathvox_report();
         float range = 0.0f, vs = 0.0f;
         if (hud_game_motion_sensor(&range, &vs)) { r->radar_range = range; r->radar_speed2 = vs * 30.0f * 30.0f; }   /* hud_game.c compares squared wu a tick; the bodies move in wu a second */
@@ -57306,7 +57323,7 @@ static void mp_native_ctf_carriers(mp_run_t *r) {
 }
 static void mp_native_flag_at(mp_run_t *r,unsigned t,const float pos[3],int carried) {
     r->native->flag_carried[t]=(uint8_t)(carried!=0);
-    if (!carried) memcpy(r->mode_st.ctf.pos[t],pos,12);
+    if (!carried) dce_memcpy(r->mode_st.ctf.pos[t],pos,12);
     mp_native_ctf_carriers(r);
 }
 static int mp_native_flag_bind(mp_run_t *r,const opence_object_change_t *c,uint16_t *local) {
@@ -57319,7 +57336,7 @@ static int mp_native_flag_bind(mp_run_t *r,const opence_object_change_t *c,uint1
 /* #542 single flag: the host swapped the one flag's team (game_engine_ctf.c:745-761): its object, carried bit, holder and position move to the new team's slot */
 static void mp_native_flag_move(mp_run_t *r,unsigned from,unsigned to) {
     r->native->flag_id[to]=r->native->flag_id[from]; r->native->flag_carried[to]=r->native->flag_carried[from]; r->native->flag_holder[to]=r->native->flag_holder[from];
-    memcpy(r->mode_st.ctf.pos[to],r->mode_st.ctf.pos[from],12);
+    dce_memcpy(r->mode_st.ctf.pos[to],r->mode_st.ctf.pos[from],12);
     r->native->flag_id[from]=-1; r->native->flag_carried[from]=0; r->native->flag_holder[from]=255u;
     mp_native_ctf_carriers(r);
 }
@@ -57344,10 +57361,10 @@ static void mp_native_ctf_frame(mp_run_t *r) {
     if (!r->native->start_said) { r->native->start_said=1; mp_level_sound(r,mp_ctf_start_sound()); mp_level_mode_note(r,(unsigned)mp_ctf_start_sound(),0,0xFFu,0,0); }   /* #544: game_engine_game_starting on every machine */
     for (unsigned t=0;t<2;t++) {
         const int who=c->carrier[t];
-        if (who==0) memcpy(c->pos[t],gameplay.player_pos,12);
+        if (who==0) dce_memcpy(c->pos[t],gameplay.player_pos,12);
         else if (who!=MP_NONE) {   /* a native body's row is its own (mp_native_spawn_biped), not the bots' row p - 1: the match's actor_of */
             const int s=r->match.actor_of[who];
-            if (s>=0 && s<GP_MAX_ACTORS && gameplay.actors[s].occupied && gameplay.actors[s].state!=GP_DEAD) memcpy(c->pos[t],gameplay.actors[s].pos,12);
+            if (s>=0 && s<GP_MAX_ACTORS && gameplay.actors[s].occupied && gameplay.actors[s].state!=GP_DEAD) dce_memcpy(c->pos[t],gameplay.actors[s].pos,12);
         }
     }
     static uint32_t last;
@@ -57466,7 +57483,7 @@ static int mp_native_ball_bind(mp_run_t *r,const opence_object_change_t *c,uint1
     mp_oddball_t *o=&r->mode_st.oddball;
     if (r->match.game.v.mode!=MP_MODE_ODDBALL || r->native->ball_id!=-1) return 0;   /* one ball */
     r->native->ball_id=c->object_id; o->created|=1u; o->timer[0]=0;
-    if (!(c->flags&1)) memcpy(o->pos[0],c->position,12);
+    if (!(c->flags&1)) dce_memcpy(o->pos[0],c->position,12);
     *local=(uint16_t)MP_NATIVE_BALL_UNIT; return 1;
 }
 /* The game variant from the host's rules (universal_variant at map_rules+156): Oddball or Team Oddball by the host's teams, its score to win (minutes) */
@@ -57500,10 +57517,10 @@ static void mp_native_oddball_frame(mp_run_t *r) {
         mp_level_sound_start(r,mp_sound_queue_update(&r->sq));
     }
     const int who=o->owner[0];
-    if (who==0) memcpy(o->pos[0],gameplay.player_pos,12);
+    if (who==0) dce_memcpy(o->pos[0],gameplay.player_pos,12);
     else if (who!=MP_NONE) {   /* a native body's row: the match's actor_of (mp_native_spawn_biped) */
         const int s=r->match.actor_of[who];
-        if (s>=0 && s<GP_MAX_ACTORS && gameplay.actors[s].occupied && gameplay.actors[s].state!=GP_DEAD) memcpy(o->pos[0],gameplay.actors[s].pos,12);
+        if (s>=0 && s<GP_MAX_ACTORS && gameplay.actors[s].occupied && gameplay.actors[s].state!=GP_DEAD) dce_memcpy(o->pos[0],gameplay.actors[s].pos,12);
     }
     mp_move_scale=mp_oddball_speed(o,0);
     o->state[0].str=0;   /* the client's line, the host's time with the ball */
@@ -57600,7 +57617,7 @@ static int mp_native_weapon_limits(void *ctx,const opence_authority_object_t *o,
     if (!mp_native_transfer(r,o->id,o->generation,&machine,0)) return 0;
     const wpn_def_t *d=weapon_def(machine.kind);
     if (!d || d->magazine_count>1) return -1; /* energy weapons: none, age only */
-    memset(out,0,sizeof *out);out->magazines=(uint8_t)d->magazine_count;
+    dce_memset(out,0,sizeof *out);out->magazines=(uint8_t)d->magazine_count;
     if (!out->magazines) return 1;
     out->total[0]=d->rounds_total_initial>d->rounds_total_maximum?d->rounds_total_initial:d->rounds_total_maximum;
     out->loaded[0]=d->rounds_loaded_maximum;return 1;
@@ -57742,7 +57759,7 @@ static int mp_native_promote(mp_run_t *r,opence_player_inbox_t *p) {
             !gameplay.actors[r->native->pose_actor].occupied) return 0;
         uint16_t retired=(uint16_t)r->native->pose_actor;
         gameplay_actor_t *a=&gameplay.actors[retired];
-        memcpy(a->pos,gameplay.player_pos,12);a->yaw=yaw;
+        dce_memcpy(a->pos,gameplay.player_pos,12);a->yaw=yaw;
         a->health=a->max_body*gameplay.player.health*0.01f;
         a->shield=a->max_shield*gameplay.player.shield*0.01f;
         a->state=gameplay.player.dead?GP_DEAD:GP_IDLE;
@@ -57784,7 +57801,7 @@ static int mp_native_promote(mp_run_t *r,opence_player_inbox_t *p) {
         }
     }
     gameplay_actor_t *source=&gameplay.actors[p->local_unit];
-    memcpy(gameplay.player_pos,source->pos,12);
+    dce_memcpy(gameplay.player_pos,source->pos,12);
     r->native->pose_actor=(int16_t)p->local_unit;
     gameplay.actor_veiled[p->local_unit]=1;
     next->local_unit=GP_MAX_ACTORS;next->generation=++w->next_generation;
@@ -57802,7 +57819,7 @@ static int mp_native_promote(mp_run_t *r,opence_player_inbox_t *p) {
     if (xpveh_k==1) printf(__VA_ARGS__); else if (xpveh_k==2) printf("XPVEH further vehicle rows this match not shown\n"); } while (0)
 static void mp_native_vehicle_track(mp_run_t *r, int vi, const opence_vehicle_pose_t *p) {
     mp_nv_track_t *t=&r->native->veh_track[vi];
-    memcpy(t->com,p->com,12);memcpy(t->forward,p->forward,12);memcpy(t->up,p->up,12);memcpy(t->vel,p->vel,12);
+    dce_memcpy(t->com,p->com,12);dce_memcpy(t->forward,p->forward,12);dce_memcpy(t->up,p->up,12);dce_memcpy(t->vel,p->vel,12);
     t->age=0;t->have=1;
     vehicle_t *v=&vehicles.v[vi];
     v->at_rest=p->at_rest;
@@ -57814,7 +57831,7 @@ static int mp_native_vehicle_place(void *context, unsigned i, opence_vehicle_pla
     const dcvh_placement_t *pl=&vehicle_defs.placements[i];
     if (pl->type>=vehicle_defs.type_count || pl->type>=VEHICLE_TYPES_MAX || vehicle_model[pl->type]<0 || !MP_VEH_OK(i) ||
         vehicle_find_placement(&vehicles,(int)i)>=0) return 0;
-    out->vehi_tag=vehicle_defs.types[pl->type].vehi_tag; memcpy(out->pos,pl->pos,12);
+    out->vehi_tag=vehicle_defs.types[pl->type].vehi_tag; dce_memcpy(out->pos,pl->pos,12);
     return 1;
 }
 static int mp_native_vehicle_create(mp_run_t *r, const opence_world_definition_t *d, const opence_object_change_t *c, uint16_t *local) {
@@ -57825,7 +57842,7 @@ static int mp_native_vehicle_create(mp_run_t *r, const opence_world_definition_t
     const int vi=vehicle_create(&vehicles,&vehicle_defs,&(vehicle_world_t){ vehicle_trace, NULL },pi,NULL,NULL,0);
     if (vi<0||vi>=VEHICLE_MAX) return 0;
     vehicle_t *v=&vehicles.v[vi];
-    memcpy(v->com,pose.com,12);memcpy(v->forward,pose.forward,12);memcpy(v->up,pose.up,12);memcpy(v->vel,pose.vel,12);
+    dce_memcpy(v->com,pose.com,12);dce_memcpy(v->forward,pose.forward,12);dce_memcpy(v->up,pose.up,12);dce_memcpy(v->vel,pose.vel,12);
     mp_native_vehicle_track(r,vi,&pose);
     XPVEH_ROW(r,"XPVEH new id %08lx tag %lu placement %d slot %d\n",(unsigned long)c->object_id,(unsigned long)d->dce_tag,pi,vi);
     *local=(uint16_t)vi; return 1;
@@ -57897,7 +57914,7 @@ static void mp_native_autopilot(mp_run_t *r, controls_out_t *co) {
             const vehicle_marker_t *mk=&vehicle_seat_marker[v->type][s];
             float seat_pos[3];
             /* the seat's entrance point (units.c unit_get_seat_entrance_point): the host's unit_find_nearby_seat measures from it, so the driver door, not the seat */
-            if (!vehicle_seat_points(&vehicle_defs,v,(int)s,mk,q->pos,seat_pos)) { if (mk->ok) vehicle_model_to_world(&vehicle_defs,v,mk->pos,q->pos); else memcpy(q->pos,v->com,12); }
+            if (!vehicle_seat_points(&vehicle_defs,v,(int)s,mk,q->pos,seat_pos)) { if (mk->ok) vehicle_model_to_world(&vehicle_defs,v,mk->pos,q->pos); else dce_memcpy(q->pos,v->com,12); }
             if ((flags&DCVH_SEAT_DRIVER) && mk->ok) {   /* the driver: outside its door (seen: the entrance point and the seat both got the gunner's seat; the owner's door walk got the driver's) */
                 vehicle_model_to_world(&vehicle_defs,v,mk->pos,seat_pos);
                 const shz_vec2_t out=shz_vec2_init(seat_pos[0]-v->com[0],seat_pos[1]-v->com[1]);
@@ -57909,8 +57926,8 @@ static void mp_native_autopilot(mp_run_t *r, controls_out_t *co) {
         }
     }
     xpa_self_t self;
-    memset(&self,0,sizeof self);
-    memcpy(self.pos,gameplay.player_pos,12); self.yaw=yaw; self.alive=!gameplay.player.dead;
+    dce_memset(&self,0,sizeof self);
+    dce_memcpy(self.pos,gameplay.player_pos,12); self.yaw=yaw; self.alive=!gameplay.player.dead;
     self.vehicle=(int8_t)player_vehicle; self.seat=(int8_t)player_seat; self.tick=(uint32_t)gameplay.tick;
     if (player_vehicle>=0) self.driver=(vehicle_defs.seats[vehicle_defs.types[vehicles.v[player_vehicle].type].first_seat+player_seat].flags&DCVH_SEAT_DRIVER)!=0;
     xpa_cmd_t c;
@@ -57934,7 +57951,7 @@ static void mp_native_vehicles_frame(float dt, float focus[3]) {
     unsigned ticks=0;
     for (vehicle_accum+=dt;vehicle_accum>=VEHICLE_STEP && ticks<VEHICLE_MAX_STEPS;ticks++) vehicle_accum-=VEHICLE_STEP;
     if (vehicle_accum>VEHICLE_STEP) vehicle_accum=0.0f;
-    memset(vehicle_ctl,0,sizeof(vehicle_ctl));
+    dce_memset(vehicle_ctl,0,sizeof(vehicle_ctl));
     for (int vi=0;vi<VEHICLE_MAX;vi++) {
         vehicle_t *v=&vehicles.v[vi];
         if (v->created && r->native->veh_track[vi].have) (void)mp_nv_smooth(&r->native->veh_track[vi],v->com,v->forward,v->up,v->vel,ticks);
@@ -58018,7 +58035,7 @@ static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
     placements[b->local_unit].hidden=1; placements[b->local_unit].absent=1;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) if (r->native->item[i].id==b->native_id &&
-        r->native->item[i].generation==b->generation) memset(&r->native->item[i],0,sizeof r->native->item[i]);
+        r->native->item[i].generation==b->generation) dce_memset(&r->native->item[i],0,sizeof r->native->item[i]);
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     return 1;
@@ -58028,7 +58045,7 @@ static int mp_native_change(void *ctx, const opence_world_object_t *b, const ope
     if (b->kind==OPENCE_WORLD_BIPED) return 1; /* kind2 owns unit pose/vitality */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     if (mp_native_flag_unit(b)) { mp_native_flag_at(ctx,mp_native_flag_slot(ctx,b),c->position,c->flags&1); return 1; }   /* #542 */
-    if (mp_native_ball_unit(b)) { if (!(c->flags&1)) memcpy(((mp_run_t *)ctx)->mode_st.oddball.pos[0],c->position,12); return 1; }   /* #543: a lying ball */
+    if (mp_native_ball_unit(b)) { if (!(c->flags&1)) dce_memcpy(((mp_run_t *)ctx)->mode_st.oddball.pos[0],c->position,12); return 1; }   /* #543: a lying ball */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
@@ -58040,7 +58057,7 @@ static int mp_native_change(void *ctx, const opence_world_object_t *b, const ope
 #endif
     if (b->local_unit>=static_placement_count) return 0;
     placement_t *p=&placements[b->local_unit];
-    memcpy(p->pos,c->position,12);
+    dce_memcpy(p->pos,c->position,12);
     const shz_vec3_t forward=shz_vec3_init(c->forward[0],c->forward[1],c->forward[2]);
     const shz_vec3_t up=shz_vec3_init(c->up[0],c->up[1],c->up[2]);
     const shz_vec3_t left=shz_vec3_cross(up,forward);
@@ -58085,7 +58102,7 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
                 r->native.world.object[i].kind==OPENCE_WORLD_BIPED && r->native.world.object[i].local_unit==GP_MAX_ACTORS) return 0;
             /* Existing loaded human body becomes this actual native object.
              * No local spawn selection, inventory, score or readiness event. */
-            memcpy(gameplay.player_pos,c->position,12); gameplay.player.dead=1;
+            dce_memcpy(gameplay.player_pos,c->position,12); gameplay.player.dead=1;
             *local=GP_MAX_ACTORS; return 1; /* actual gameplay.player, after actor slots0..31 */
         }
         if (r->match.actor_of[1]>=0) return 0; /* corpse reuse needs a real destructor */
@@ -58136,7 +58153,7 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
     while (slot<r->native.placement_end && !placements[slot].absent) slot++;
     if (slot==r->native.placement_end) return 0;
 #endif /* POC-ONLY END */
-    placement_t *p=&placements[slot]; memset(p,0,sizeof *p);
+    placement_t *p=&placements[slot]; dce_memset(p,0,sizeof *p);
     p->model=(uint16_t)model; p->actor=-1; p->device=-1; p->script_name=-1;
     p->scale=1; p->anim.anim=-1; p->kind=d->kind==OPENCE_WORLD_WEAPON?4:3;
     opence_world_object_t binding={0}; binding.local_unit=(uint16_t)slot;
@@ -58156,12 +58173,13 @@ static int mp_native_state(void *ctx, const opence_world_object_t *b, const open
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     if (mp_native_flag_unit(b)) {   /* #542: a lying flag's position; a carried one stands on its carrier (mp_native_ctf_frame) */
         mp_run_t *r=ctx; const unsigned t=mp_native_flag_slot(r,b);
-        if (!r->native->flag_carried[t]) memcpy(r->mode_st.ctf.pos[t],s->position,12);
+        if (!r->native->flag_carried[t]) dce_memcpy(r->mode_st.ctf.pos[t],s->position,12);
         return 1;
     }
     if (mp_native_ball_unit(b)) {   /* #543: a lying ball's position; a carried one stands on its carrier (mp_native_oddball_frame) */
         mp_run_t *r=ctx;
-        if (r->mode_st.oddball.owner[0]==MP_NONE) memcpy(r->mode_st.oddball.pos[0],s->position,12);
+        if (r->mode_st.oddball.owner[0]==MP_NONE)
+            dce_memcpy(r->mode_st.oddball.pos[0],s->position,12);
         return 1;
     }
 #else /* POC-ONLY BASELINE */
@@ -58174,7 +58192,7 @@ static int mp_native_state(void *ctx, const opence_world_object_t *b, const open
     }
 #endif
     if (b->local_unit>=static_placement_count) return 0;
-    placement_t *p=&placements[b->local_unit]; memcpy(p->pos,s->position,12);
+    placement_t *p=&placements[b->local_unit]; dce_memcpy(p->pos,s->position,12);
     const shz_vec3_t forward=shz_vec3_init(s->forward[0]/32767.0f,s->forward[1]/32767.0f,s->forward[2]/32767.0f);
     const shz_vec3_t up=shz_vec3_init(s->up[0]/32767.0f,s->up[1]/32767.0f,s->up[2]/32767.0f);
     const shz_vec3_t left=shz_vec3_cross(up,forward);
@@ -58192,12 +58210,12 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
 #endif /* POC-ONLY END */
     mp_run_t *r=ctx;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-    memcpy(gameplay.player_pos,pose->position,12);
+    dce_memcpy(gameplay.player_pos,pose->position,12);
     mp_motion_t *motion=&r->native->motion[r->native->world.players.local_slot];
     motion->velocity[0]=pose->velocity[0]*30.0f;motion->velocity[1]=pose->velocity[1]*30.0f;
     motion->fall=-pose->velocity[2]*30.0f;
     amove_reset(AMOVE_PLAYER_BODY);
-    memcpy(actual,gameplay.player_pos,12);
+    dce_memcpy(actual,gameplay.player_pos,12);
     return 1;
 }
 static int mp_native_unit_why;
@@ -58224,8 +58242,8 @@ static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inb
         r->native->grenade_type[slot]=0;
         if (own) {
             player_death_reset();amove_reset(AMOVE_PLAYER_BODY);
-            memset(&player_throw,0,sizeof player_throw);
-            memset(gameplay.player.knock,0,sizeof gameplay.player.knock);
+            dce_memset(&player_throw,0,sizeof player_throw);
+            dce_memset(gameplay.player.knock,0,sizeof gameplay.player.knock);
             gameplay.player.body_stun=0;gameplay.player.stun_ticks=0;
             gameplay.player.camo=0;gameplay.player.camo_ticks=0;gameplay.player.camo_cause=0;
             gameplay.player.grenades=gameplay.player.plasma_grenades=0;
@@ -58233,7 +58251,7 @@ static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inb
             r->native->crouch=0;r->native->action_hold=0;zoom_level=-1;
         } else {
             const int g=mp_native_game_slot(r,slot);
-            amove_reset(p->local_unit);memset(&r->gthrow[g-1],0,sizeof r->gthrow[g-1]);
+            amove_reset(p->local_unit);dce_memset(&r->gthrow[g-1],0,sizeof r->gthrow[g-1]);
             r->match.actor_of[g]=(int8_t)p->local_unit;r->match.player_of_actor[p->local_unit]=(int8_t)g;
         }
     }
@@ -58253,20 +58271,21 @@ static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inb
         if ((p->valid&OPENCE_PLAYER_POSE) && (fresh || (p->unit.flags&OPENCE_UNIT_PLACED))) {
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
             const int exit_snap=opence_vehicle_exit_take(&r->native->veh_exit,(p->unit.flags&OPENCE_UNIT_PLACED)!=0);
-            if (exit_snap) { mp_motion_reset(&r->native->motion[slot]); amove_reset(AMOVE_PLAYER_BODY); memset(gameplay.player_vel,0,12);
+            if (exit_snap) { mp_motion_reset(&r->native->motion[slot]); amove_reset(AMOVE_PLAYER_BODY); dce_memset(gameplay.player_vel,0,12);
                 XPVEH_ROW(r,"XPVEH out of the seat: the host's position %.1f %.1f %.1f\n",(double)p->unit.position[0],(double)p->unit.position[1],(double)p->unit.position[2]); }
             if (fresh || exit_snap) {
 #else
             if (fresh) {
 #endif
-                memcpy(gameplay.player_pos,p->unit.position,12);
+                dce_memcpy(gameplay.player_pos,p->unit.position,12);
                 yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
                 pitch=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
             } else if (opence_prediction_correct(&r->native->prediction,(int32_t)gameplay.tick,&p->unit,
                 p->local_generation,gameplay.player_pos,-1,mp_native_prediction_apply,r)<0) { mp_native_unit_why=4; return 0; }
 #else /* POC-ONLY BASELINE */
         if (p->valid&OPENCE_PLAYER_POSE) {
-            memcpy(gameplay.player_pos,p->unit.position,12); memcpy(cam,p->unit.position,12);
+            dce_memcpy(gameplay.player_pos,p->unit.position,12);
+            dce_memcpy(cam,p->unit.position,12);
             cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);
             yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
             pitch=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
@@ -58290,7 +58309,7 @@ static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inb
         gameplay_actor_t *a=&gameplay.actors[p->local_unit];
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if ((p->valid&OPENCE_PLAYER_POSE) && (p->unit.flags&OPENCE_UNIT_PLACED)) {
-            memcpy(a->pos,p->unit.position,12);a->yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
+            dce_memcpy(a->pos,p->unit.position,12);a->yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
             r->pitch[mp_native_game_slot(r,slot)-1]=shz_atan2f((float)p->unit.forward[2],shz_vec2_magnitude(shz_vec2_init((float)p->unit.forward[0], (float)p->unit.forward[1])));
             for (unsigned k=0;k<3;k++) a->vel[k]=p->unit.velocity[k]*(1.0f/1024);
             r->native->motion[slot].velocity[0]=a->vel[0]*30.0f;r->native->motion[slot].velocity[1]=a->vel[1]*30.0f;
@@ -58301,7 +58320,7 @@ static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inb
         /* Native remote camouflage/powerup facts remain in this bound inbox;
          * gameplay_actor_t has no unrelated campaign powerup state. */
 #else /* POC-ONLY BASELINE */
-        if (p->valid&OPENCE_PLAYER_POSE) { memcpy(a->pos,p->unit.position,12); a->yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]); }
+        if (p->valid&OPENCE_PLAYER_POSE) { dce_memcpy(a->pos,p->unit.position,12); a->yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]); }
         if (p->valid&OPENCE_PLAYER_VITALITY) { a->health=a->max_body*p->unit.body/16384.0f; a->shield=a->max_shield*p->unit.shield/16384.0f; }
 #endif /* POC-ONLY END */
     }
@@ -58345,7 +58364,7 @@ static int mp_native_load_metadata(mp_run_t *r) {
     uint8_t object[20];int ok=biped && biped->size>=sizeof object &&
         fseek((FILE *)pak.file,(long)biped->offset,SEEK_SET)==0 &&
         fread(object,1,sizeof object,(FILE *)pak.file)==sizeof object;
-    if (ok) memcpy(r->native->bounding_offset,object+8,12);
+    if (ok) dce_memcpy(r->native->bounding_offset,object+8,12);
     const uint32_t globals=named_tag("gtam","globals\\globals");
     const asset_entry *entry=asset_pak_find(&pak,globals);
     uint32_t control[2]={0};
@@ -58398,7 +58417,8 @@ static int mp_native_wait_loaded(void) {
 #else /* POC-ONLY BASELINE */
     for (unsigned i=static_placement_count;i<r->native.placement_end;i++) {
 #endif /* POC-ONLY END */
-        memset(&placements[i],0,sizeof placements[i]); placements[i].hidden=placements[i].absent=1;
+        dce_memset(&placements[i],0,sizeof placements[i]);
+        placements[i].hidden=placements[i].absent=1;
         placements[i].actor=placements[i].device=-1; placements[i].anim.anim=-1; placements[i].scale=1;
     }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -58505,7 +58525,7 @@ static void mp_match_rows_rearm(void) {
     printf("MPROWS re-armed: hitches %u, anim rows %u, header row %u\n", (unsigned)frame_profile.hitches, anim_fail_logged, (unsigned)tex_hdr_logged);
     mp_ceiling_reset();   /* #494 fix 3: the last match's frame and receive clocks never reach this one's first XPCEIL / MPCEIL window */
 #endif
-    memset(&frame_profile, 0, sizeof(frame_profile));   /* as a scene start (cinematic_start); level_view_match sets its clocks at the load */
+    dce_memset(&frame_profile, 0, sizeof(frame_profile));   /* as a scene start (cinematic_start); level_view_match sets its clocks at the load */
     resource_peak_ram = resource_peak_vram = 0; resource_peak_audio = 0;
     anim_fail_logged = 0; tex_hdr_logged = 0;
     mpm_t0_ms = (uint32_t)timer_ms_gettime64(); mpm_tick0 = gameplay.tick;
@@ -58575,7 +58595,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
                 net_input_host_reset(&r->online.remote[g].input); mp_motion_reset(&r->online.remote[g].motion);
                 net_rate_reset(&r->online.remote[g].snapshot_rate);
             }
-        memset(r->online.dead_killer, NET_SNAP_NO_PLAYER, sizeof r->online.dead_killer);
+        dce_memset(r->online.dead_killer, NET_SNAP_NO_PLAYER, sizeof r->online.dead_killer);
     }
     r->rng = online ? online->match.seed : (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -58598,7 +58618,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         mp_level_kill_boxes_load(r);
         if (!mp_lift_n && r->ng.h->lifts) { mp_lift_rows = (const mp_lift_t *)r->ng.lift; mp_lift_n = r->ng.h->lifts; }   /* #589 a Map Pack map's lifts: rows of its mpgame file, in ng_buf (cleared before it is freed) */
         if (bots_here) {
-            if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
+            if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) dce_memset(&r->nav, 0, sizeof(r->nav));
             if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
         }
         mp_items_resolve(r);
@@ -58680,8 +58700,8 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             if (r->native->authority.rules_context==OPENCE_RULES_ODDBALL) mp_native_oddball_variant(r);   /* #543 */
             if (r->native->authority.rules_context==OPENCE_RULES_RACE) mp_native_race_variant(r);   /* #545 */
             r->native->start_said=0;   /* #544 */
-            memset(r->match.actor_of,-1,sizeof r->match.actor_of);
-            memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
+            dce_memset(r->match.actor_of,-1,sizeof r->match.actor_of);
+            dce_memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
             if (r->native->teams) for (int f=0;f<GP_MP_FACTION_SLOTS;f++) r->match.hook.team[f]=-1;
             for (unsigned s=0;s<r->native->world.players.count;s++) {
                 mp_native_set_team(r,s,r->native->team[s]);
@@ -58689,8 +58709,8 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             }
 #else /* POC-ONLY BASELINE */
             mp_variant_slayer(&r->match.game.v,0); r->match.game.count=2;
-            memset(r->match.actor_of,-1,sizeof r->match.actor_of);
-            memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
+            dce_memset(r->match.actor_of,-1,sizeof r->match.actor_of);
+            dce_memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
             r->match.game.p[0].in_game=r->match.game.p[1].in_game=1;
 #endif /* POC-ONLY END */
         } else {
@@ -58741,7 +58761,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         if (r->native) mp_female_players |= r->native->female;   /* the roster's Dreamcast women (mp_native_name read their names above): after the mask was made, before the level loads the female mesh */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
-        memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
+        dce_memset(r->trig, 0, sizeof(r->trig)); dce_memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;
         mp_sound_queue_init(&r->sq); r->sound_said = 0; r->over_said = r->start_said = 0;   /* game_engine_intialize_queued_sounds: each match */
         for (int p = 0; p < MP_MAX_PLAYERS; p++) { r->tele_idx[p] = -1; r->tele_frag[p] = 0; }   /* F15.tele: player_new teleporter_index NONE, telefrag_timeout 0 */
@@ -58750,8 +58770,8 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         for (int k = 0; k < MP_SOUND_COUNT; k++) r->sound_tag[k] = UINT32_MAX;   /* the level's sound preload reads them (mp_level_sounds_load) */
         hud_game_mp_state(NULL);
         campaign_point_t start;
-        memset(&start, 0, sizeof(start));
-        memcpy(start.pos, r->match.start[0].pos, sizeof(start.pos));   /* the level loads him here; the match's first tick spawns him at its pick */
+        dce_memset(&start, 0, sizeof(start));
+        dce_memcpy(start.pos, r->match.start[0].pos, sizeof(start.pos));   /* the level loads him here; the match's first tick spawns him at its pick */
         start.yaw = r->match.start[0].facing;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         const uint32_t rows = native_probe ? GP_MAX_ACTORS : online ? MP_LEVEL_BOTS : r->match.game.count > 1 ? (uint32_t)r->match.game.count - 1u : 1u;
@@ -58777,7 +58797,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         if (campaign_begin_state(1) < 0) { campaign_fail("MULTIPLAYER start state failed (actor tables)"); break; }   /* normal: the bots' 75 / 75 */
         gameplay.friendly_damage = r->match.game.v.friendly_fire;   /* the variant's friendly fire (Lead ruling 2026-11-03: ON, OpenCE game/game_engine.c:4260-4262, :7654-7691; free for all: everyone is an enemy anyway) */
         campaign_valid = 1;
-        memset(&mp_drops, 0, sizeof mp_drops);
+        dce_memset(&mp_drops, 0, sizeof mp_drops);
         for (unsigned k = 0; k < WPN_TYPES; k++) mp_bot_gun_fill(&r->guns[k], k, weapon_def(k), weapon_trigger(k, 0));   /* the refused kinds fill too: class REFUSED */
         const mp_kit_t loadout = mp_kit();
         const wpn_def_t *gd = weapon_def(loadout.primary);

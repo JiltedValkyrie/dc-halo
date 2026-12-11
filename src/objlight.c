@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define FILE_MAX_BYTES (8u * 1024u * 1024u)
@@ -16,7 +17,7 @@ static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1]
 static float rdf(const uint8_t *p) {
     uint32_t u = rd32(p);
     float f;
-    memcpy(&f, &u, 4);
+    dce_memcpy(&f, &u, 4);
     return f;
 }
 
@@ -45,7 +46,7 @@ void objlight_vertex_colour(const objlight_lighting_t *l, const float n[3], floa
 static int finite_at(const uint8_t *p) { return ((rd32(p) >> 23) & 0xFF) != 0xFF; }
 
 int objlight_parse(objlight_grid_t *g, const uint8_t *d, size_t size) {
-    memset(g, 0, sizeof(*g));
+    dce_memset(g, 0, sizeof(*g));
     objlight_default_object(&g->dflt);
     if (!d || size < OBJLIGHT_HEADER_BYTES || memcmp(d, "DCOL", 4))
         return -1;
@@ -96,24 +97,24 @@ int objlight_parse(objlight_grid_t *g, const uint8_t *d, size_t size) {
     g->x0 = x0;
     g->y0 = y0;
     g->z0 = z0;
-    memcpy(g->bounds, bounds, sizeof(bounds));
+    dce_memcpy(g->bounds, bounds, sizeof(bounds));
     if (flags & 1) {
         g->has_default = 1;
-        memcpy(g->dflt.ambient, block, 12);
+        dce_memcpy(g->dflt.ambient, block, 12);
         g->dflt.reflection_tint[0] = block[3];
         g->dflt.reflection_tint[1] = block[4];
         g->dflt.reflection_tint[2] = block[5];
         g->dflt.reflection_tint[3] = block[6];
-        memcpy(g->dflt.light0_color, block + 7, 12);
-        memcpy(g->dflt.light0_dir, block + 10, 12);
-        memcpy(g->dflt.light1_color, block + 13, 12);
-        memcpy(g->dflt.light1_dir, block + 16, 12);
+        dce_memcpy(g->dflt.light0_color, block + 7, 12);
+        dce_memcpy(g->dflt.light0_dir, block + 10, 12);
+        dce_memcpy(g->dflt.light1_color, block + 13, 12);
+        dce_memcpy(g->dflt.light1_dir, block + 16, 12);
     }
     return 0;
 }
 
 int objlight_load(objlight_grid_t *g, const char *path) {
-    memset(g, 0, sizeof(*g));
+    dce_memset(g, 0, sizeof(*g));
     objlight_default_object(&g->dflt);
     FILE *f = fopen(path, "rb");
     if (!f)
@@ -140,7 +141,7 @@ int objlight_load(objlight_grid_t *g, const char *path) {
 
 void objlight_free(objlight_grid_t *g) {
     free(g->owned);
-    memset(g, 0, sizeof(*g));
+    dce_memset(g, 0, sizeof(*g));
     objlight_default_object(&g->dflt);
 }
 
@@ -294,7 +295,7 @@ int objlight_point(const objlight_grid_t *g, const float p[3], unsigned flags, o
             used[u++] = i;
             total += cands[i].w;
         }
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     shz_vec3_t d0 = shz_vec3_init(0.0f, 0.0f, 0.0f), d1 = d0, ds = d0;
     for (int j = 0; j < u; j++) {
         objlight_lighting_t l;
@@ -324,7 +325,7 @@ int objlight_point(const objlight_grid_t *g, const float p[3], unsigned flags, o
 /* object_lights.c:2612-2731 */
 void objlight_object(const objlight_grid_t *g, const float center[3], float radius, unsigned flags, objlight_lighting_t *out) {
     objlight_lighting_t sum, s;
-    memset(&sum, 0, sizeof(sum));
+    dce_memset(&sum, 0, sizeof(sum));
     shz_vec3_t d0 = shz_vec3_init(0.0f, 0.0f, 0.0f), d1 = d0, ds = d0;
     int count = 0;
     for (int i = 0; i < 5; i++) {
@@ -377,7 +378,7 @@ void objlight_object(const objlight_grid_t *g, const float center[3], float radi
 void objlight_reflection_tint(const objlight_grid_t *g, const float center[3], float radius, float out[4]) {
     objlight_lighting_t l;
     objlight_object(g, center, radius, 0, &l);
-    memcpy(out, l.reflection_tint, 4 * sizeof(float));
+    dce_memcpy(out, l.reflection_tint, 4 * sizeof(float));
 }
 
 /* ---------------------------------------------------------------- temporal smoothing (render_objects.c:711-788, 983-1020) */

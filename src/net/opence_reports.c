@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_reports.h"
 #include <string.h>
-void opence_reports_close(opence_reports_t *s) { if (s) memset(s,0,sizeof *s); }
+#include "../dce_mem.h"
+void opence_reports_close(opence_reports_t *s) { if (s) dce_memset(s,0,sizeof *s); }
 int opence_reports_begin(opence_reports_t *s,const opence_load_ticket_t *t,
         const opence_content_t *c,opence_content_read_fn read,void *user) {
     if (!s) return 0;
@@ -56,7 +57,7 @@ size_t opence_reports_take(opence_reports_t *s,int32_t post,
     unsigned n=(unsigned)((cap-8)/OPENCE_DIST_HIT_BYTES);
     if (n>kept) n=kept;
     uint8_t *out=frame;
-    for (unsigned i=0;i<n;i++) memcpy(out+8+i*OPENCE_DIST_HIT_BYTES,
+    for (unsigned i=0;i<n;i++) dce_memcpy(out+8+i*OPENCE_DIST_HIT_BYTES,
         s->entry[(s->head+i)%OPENCE_REPORTS_CAPACITY].encoded,OPENCE_DIST_HIT_BYTES);
     size_t size=opence_dist_frame(frame,cap,OPENCE_DIST_HITS,(uint8_t)n,post,
         out+8,n*OPENCE_DIST_HIT_BYTES,OPENCE_DIST_TCP,OPENCE_DIST_FROM_CLIENT);

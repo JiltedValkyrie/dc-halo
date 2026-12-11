@@ -12,6 +12,7 @@
 #include "menu_buffers.h"
 #include <errno.h>
 #include "io_prof.h"   /* the IO tab: music opens are timed */
+#include "dce_mem.h"
 
 /* fopen timed for the IO tab (an open walks the iso9660 directories on the game thread). */
 static FILE *music_fopen(const char *path, const char *mode) {
@@ -117,8 +118,8 @@ void audio_init(void) {
 
     tracks_scanned = 0;
     track_now = 0;
-    memset(track_present, 0, sizeof(track_present));
-    memset(&stats, 0, sizeof(stats));
+    dce_memset(track_present, 0, sizeof(track_present));
+    dce_memset(&stats, 0, sizeof(stats));
     snprintf(stats_label, sizeof(stats_label), "MUSIC");
     underrun_lines = 0;
     /* The read-ahead: 256 KB of main RAM while the music runs (freed in audio_shutdown, so a campaign does not carry it). No memory: reads go straight to the buffer. */
@@ -180,10 +181,10 @@ void audio_shutdown(void) {
  * dialogue streams. Afterwards audio_shutdown + audio_init (the sounds are loaded again). */
 void audio_music_release(void) {
     sfxhnd_t keep[3];
-    memcpy(keep, effects, sizeof(keep));
-    memset(effects, 0, sizeof(effects));
+    dce_memcpy(keep, effects, sizeof(keep));
+    dce_memset(effects, 0, sizeof(effects));
     audio_shutdown();
-    memcpy(effects, keep, sizeof(effects));
+    dce_memcpy(effects, keep, sizeof(effects));
 }
 #endif
 

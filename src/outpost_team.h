@@ -13,6 +13,7 @@
 #include "outpost_codex.h"   /* the cards: a bot's full name */
 #include "outpost_chat.h"    /* oct_mem_t: what a bot knows */
 #include "outpost_import_bot.h"   /* a friend's imported bot (the Friend ID, Halo: DCE DEPARTURE): its role, voice, body and trust */
+#include "dce_mem.h"
 
 _Static_assert(FFA_ID_IMPORT0 == OPS_ID_IMPORT0 && FFA_IMPORTS == OPS_IMPORTS, "firefight_slots.h names the import ids of the save");
 
@@ -73,7 +74,7 @@ static inline unsigned ot_apply(const ops_t *o) {
 
 /* What a bot knows about the player, for the chat (outpost_chat.h): HALOPOST's profile, contracts, last mission, flags and trust. oct_mem_t keeps the last result as 0 none / 1 won / 2 lost. */
 static inline void ot_mem(const ops_t *o, oct_mem_t *m) {
-    memset(m, 0, sizeof(*m));
+    dce_memset(m, 0, sizeof(*m));
     snprintf(m->tag, sizeof(m->tag), "%s", oc_label(o->tag));   /* the bots say LOSR for a callsign that is not allowed (a byte edited save); the saved one is never changed */
     m->gender = o->gender; m->romance = (o->flags & OPS_F_ROMANCE) != 0;
     for (int i = 0; i < OPS_BACKSTORY && i < OPX_BACKSTORY; i++) m->backstory[i] = o->backstory[i];

@@ -100,7 +100,7 @@ class WiringTests(unittest.TestCase):
                        "gameplay_player_aim_point(&gameplay, start, end, &combat_world, a->point);", "a->deviation = ap.deviation_angle;"):
             self.assertIn(needle, conv, needle)
         frame = function("vehicle_guns_frame")
-        self.assertIn("if (player) { memset(&gun_aim, 0, sizeof(gun_aim)); gun_aim.resolve = vehicle_gun_player_converge; gun_aim.user = v; f.player = &gun_aim; }", frame)
+        self.assertIn("if (player) { dce_memset(&gun_aim, 0, sizeof(gun_aim)); gun_aim.resolve = vehicle_gun_player_converge; gun_aim.user = v; f.player = &gun_aim; }", frame)
         self.assertNotIn("vehicle_gun_player_converge(v, m, &f)", frame)   # no trace on a frame where no round fires (lead review item 4)
         vw = read("src/vehweapon.c")
         self.assertIn("if (!a->asked) { a->asked = 1; a->ok = (uint8_t)(a->resolve && a->resolve(a) != 0); }", vw)

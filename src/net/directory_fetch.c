@@ -18,6 +18,7 @@
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/x509_crt.h"
 #include "mbedtls/platform_util.h"
+#include "../dce_mem.h"
 #ifdef __DREAMCAST__
 #include <kos/thread.h>
 #include <kos/timer.h>
@@ -121,7 +122,7 @@ typedef struct {
 static int entropy_source(void *context,unsigned char *out,size_t n,size_t *written) {
     fetch_t *f=context;*written=0;
     if(!f->seed_available||n<sizeof f->seed)return MBEDTLS_ERR_ENTROPY_SOURCE_FAILED;
-    memcpy(out,f->seed,sizeof f->seed);*written=sizeof f->seed;f->seed_available=0;
+    dce_memcpy(out,f->seed,sizeof f->seed);*written=sizeof f->seed;f->seed_available=0;
     mbedtls_platform_zeroize(f->seed,sizeof f->seed);return 0;
 }
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
@@ -170,7 +171,7 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
                     const directory_fetch_ops_t *ops,const directory_http_request_t *http,
                     directory_http_reply_t *reply) {
     if(!request||!endpoint||!ops||!ops->seed||!ops->milliseconds||!ops->cancelled||!http||!reply)return DB_ERR_CONFIG;
-    memset(reply,0,sizeof *reply);
+    dce_memset(reply,0,sizeof *reply);
     if(!http->method||!http->path||http->path[0]!='/'||strlen(http->path)>128||
        (strcmp(http->method,"GET")&&strcmp(http->method,"PUT")&&strcmp(http->method,"DELETE")
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
@@ -333,7 +334,7 @@ int directory_fetch(directory_request_t *request,const directory_endpoint_t *end
     const directory_http_request_t http={"GET",path,NULL,NULL,0,200};directory_http_reply_t reply;
     int error=directory_https(request,endpoint,ops,&http,&reply);if(error)return error;
     directory_headers_t headers={{reply.signature,strlen(reply.signature)},{reply.key,strlen(reply.key)}};
-    directory_trust_t trust={0};memcpy(trust.key,endpoint->master_key,32);
+    directory_trust_t trust={0};dce_memcpy(trust.key,endpoint->master_key,32);
     trust.now=reply.utc;trust.time_trusted=1;trust.network_version=endpoint->network_version;
     directory_crypto_t crypto;directory_crypto_native(&crypto);
     if(directory_request_finish(request,request->generation,&headers,&trust,&crypto))return DB_ERR_NONE;

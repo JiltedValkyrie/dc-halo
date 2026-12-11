@@ -2,6 +2,7 @@
 #define FRAME_PROFILE_H
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 /* Exclusive wall-clock buckets. Nested work suspends its caller's bucket. */
 enum frame_job { FP_UPDATE, FP_VISIBILITY, FP_BSP, FP_MODELS, FP_ANIMATION,
@@ -33,12 +34,12 @@ static inline void frame_profile_finish(frame_profile_t *p, uint64_t now) {
     if (p->active) {
         frame_profile_enter(p, FP_UPDATE, now);
         uint64_t elapsed = now - p->start;
-        memcpy(p->last_us, p->us, sizeof(p->last_us));
+        dce_memcpy(p->last_us, p->us, sizeof(p->last_us));
         p->last_total = elapsed;
         p->window += elapsed;
         if (elapsed > p->peak) p->peak = elapsed;
         if (elapsed > FRAME_HITCH_US) {
-            memcpy(p->hitch_us, p->us, sizeof(p->hitch_us));
+            dce_memcpy(p->hitch_us, p->us, sizeof(p->hitch_us));
             p->hitch_total = elapsed;
             p->hitches++;
             p->hitch_new = 1;
@@ -50,11 +51,11 @@ static inline void frame_profile_finish(frame_profile_t *p, uint64_t now) {
             p->worst_ms = p->peak / 1000.0;
             for (unsigned i = 0; i < FP_JOBS; i++) p->mean[i] = (double)p->sum[i] / (1000.0 * p->frames);
             p->valid = 1;
-            memset(p->sum, 0, sizeof(p->sum));
+            dce_memset(p->sum, 0, sizeof(p->sum));
             p->window = p->peak = p->frames = 0;
         }
     }
-    memset(p->us, 0, sizeof(p->us));
+    dce_memset(p->us, 0, sizeof(p->us));
     p->start = p->last = now;
     p->job = FP_UPDATE;
     p->active = 1;

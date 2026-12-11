@@ -10,6 +10,7 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
+#include "../dce_mem.h"
 #if defined(__DREAMCAST__)
 #include <arch/timer.h>
 #else
@@ -32,7 +33,7 @@ static void sockets_close(opence_transport_t *t) {
     if (t->tcp_fd >= 0) t->io->close(t->io_context, t->tcp_fd);
     if (t->udp_fd >= 0) t->io->close(t->io_context, t->udp_fd);
     t->tcp_fd = t->udp_fd = -1;
-    memset(t->tx, 0, sizeof t->tx); memset(t->nonce, 0, sizeof t->nonce);
+    dce_memset(t->tx, 0, sizeof t->tx); dce_memset(t->nonce, 0, sizeof t->nonce);
     t->tx_size = t->tx_used = 0;
     opence_dist_set_delta(0);   /* the unit-part layout of the host that was */
 }
@@ -67,7 +68,7 @@ int opence_transport_init(opence_transport_t *t, opence_session_t *s,
     if (!t || !s || !io || !io->now_ms || !io->open_udp || !io->open_tcp ||
         !io->ready || !io->send || !io->recv || !io->close ||
         (!!workspace != !!capacity) || (workspace && capacity < OPENCE_TRANSPORT_UDP_BYTES)) return 0;
-    memset(t, 0, sizeof *t); t->tcp_fd = t->udp_fd = -1;
+    dce_memset(t, 0, sizeof *t); t->tcp_fd = t->udp_fd = -1;
     t->session = s; t->io = io; t->io_context = context;
     t->udp_workspace = workspace; t->udp_capacity = capacity;
     if (!opence_session_init(s, machine, player, empty_token)) {
@@ -80,7 +81,7 @@ int opence_transport_start(opence_transport_t *t, uint32_t ip, uint16_t port,
     if (!t || !t->io || !nonce || t->phase != OPENCE_TRANSPORT_IDLE || !port ||
         !generation || !ip || ip == UINT32_MAX || (ip >> 28) >= 14) return 0;
     t->connection_generation = generation;
-    t->server_ip = ip; t->server_port = port; memcpy(t->nonce, nonce, 8);
+    t->server_ip = ip; t->server_port = port; dce_memcpy(t->nonce, nonce, 8);
     t->started = t->next_search = t->io->now_ms(t->io_context);
     t->udp_fd = t->io->open_udp(t->io_context, ip, port, local_port, &t->local_port);
     if (t->udp_fd < 0 || !t->local_port) return failed(t, OPENCE_TRANSPORT_SOCKET);
@@ -125,7 +126,7 @@ static int advertisement(opence_transport_t *t, const uint8_t *p, unsigned n) {
 #endif
     t->session->player_cap = t->slow_line ? (uint8_t)OPENCE_XP_MODEM_PLAYERS : 0; /* a modem line carries two players */
     if (le16(a + 56) != 0) return -2; /* a well formed answer from a host whose game is already running */
-    memcpy(t->session->token, a + 260, 16); return 1;
+    dce_memcpy(t->session->token, a + 260, 16); return 1;
 }
 int opence_transport_request(opence_transport_t *t, unsigned request) {
     if (!t || t->phase != OPENCE_TRANSPORT_STREAM || t->tx_size) return 0;
@@ -155,7 +156,7 @@ int opence_transport_reliable(opence_transport_t *t, const void *frame, size_t s
     if (t->session->delta_version) {   /* the 12-byte header with the client's epoch */
         size = opence_dist_epoch_stamp(frame, size, t->tx, sizeof t->tx, t->session->epoch);
         if (!size) return 0;
-    } else memcpy(t->tx, frame, size);
+    } else dce_memcpy(t->tx, frame, size);
     t->tx_size = (uint16_t)size; t->tx_used = 0;
     t->tx_session = 0; t->tx_revision = t->session->revision;
     t->tx_started = t->io->now_ms(t->io_context); return 1;
@@ -196,7 +197,7 @@ static int poll_inner(opence_transport_t *t, opence_transport_callback_t callbac
                 uint8_t search[16] = {0};
                 put16(search, 16u << 4 | 12u); search[2] = 1;
                 put16(search + 3, t->local_port); put16(search + 5, 2);
-                memcpy(search + 7, t->nonce, 8);
+                dce_memcpy(search + 7, t->nonce, 8);
                 int n = t->io->send(t->io_context, t->udp_fd, search, sizeof search); calls++;
                 if (n == -2) break;
                 if (n != 16) return failed(t, OPENCE_TRANSPORT_SOCKET);
@@ -242,7 +243,7 @@ static int poll_inner(opence_transport_t *t, opence_transport_callback_t callbac
                 t->tx_used += (uint16_t)n; t->sent_bytes += (unsigned)n;
                 if (t->tx_used == t->tx_size) {
                     if (t->tx_session && !opence_session_sent(t->session)) return failed(t, OPENCE_TRANSPORT_STALE);
-                    memset(t->tx, 0, sizeof t->tx); t->tx_size = t->tx_used = 0;
+                    dce_memset(t->tx, 0, sizeof t->tx); t->tx_size = t->tx_used = 0;
                 }
             }
             if (calls >= OPENCE_TRANSPORT_IO_BUDGET) break;
@@ -328,7 +329,7 @@ static int nonblock(int fd) {
     return flags < 0 ? -1 : fcntl(fd, F_SETFL, flags | O_NONBLOCK);
 }
 static struct sockaddr_in address(uint32_t ip, uint16_t port) {
-    struct sockaddr_in a; memset(&a, 0, sizeof a);
+    struct sockaddr_in a; dce_memset(&a, 0, sizeof a);
     a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(ip); a.sin_port = htons(port); return a;
 }
 static int socket_udp(void *context, uint32_t ip, uint16_t port, uint16_t local_port, uint16_t *bound) {

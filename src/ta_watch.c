@@ -2,6 +2,7 @@
 #include <dc/asic.h>
 #include <stdio.h>
 #include "ta_watch.h"
+#include "dce_mem.h"
 
 static volatile uint32_t isp_count, opb_count, input_count;
 static uint32_t isp_seen, opb_seen, input_seen, frame_no;

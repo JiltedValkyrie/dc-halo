@@ -10,6 +10,7 @@
 #include <strings.h>
 #include <math.h>
 
+#include "dce_mem.h"
 #include "devices.h"
 #include "gameplay.h"
 #include "elevator.h"

@@ -1,4 +1,5 @@
 #include "glyph_pool.h"
+#include "dce_mem.h"
 
 void glyph_pool_reset(glyph_pool_t *p) {
     for (unsigned i = 0; i < GLYPH_POOL_SLOTS; i++) { p->glyph[i] = GLYPH_POOL_NONE; p->line[i] = 0; }

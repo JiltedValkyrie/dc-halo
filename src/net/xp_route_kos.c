@@ -19,6 +19,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include "../dce_mem.h"
 
 typedef struct {
     xp_tunnel_t tunnel;
@@ -39,13 +40,13 @@ static void k_random(void *c, void *out, size_t n) {
     while (n) {
         uint8_t block[32]; size_t take = n < 32 ? n : 32; uint32_t k = ++r->counter;
         xp_hmac(r->seed, sizeof r->seed, &k, sizeof k, block);
-        memcpy(p, block, take); p += take; n -= take;
+        dce_memcpy(p, block, take); p += take; n -= take;
     }
 }
 static uint32_t k_lan(void *c) {
     netif_t *d = net_default_dev; uint32_t ip; (void)c;
     if (!d) return 0;
-    memcpy(&ip, d->ip_addr, 4);
+    dce_memcpy(&ip, d->ip_addr, 4);
     return ip;
 }
 static int nonblock(int fd) { int f = fcntl(fd, F_GETFL, 0); return f < 0 ? -1 : fcntl(fd, F_SETFL, f | O_NONBLOCK); }
@@ -55,7 +56,7 @@ static int k_uopen(void *c, uint16_t *port) {
     for (tries = 0; tries < 8; tries++) {
         struct sockaddr_in a; uint16_t pick; socklen_t l = sizeof a;
         k_random(r, &pick, 2);
-        memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_port = htons((uint16_t)(20000u + pick % 40000u));
+        dce_memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_port = htons((uint16_t)(20000u + pick % 40000u));
         if (!bind(s, (struct sockaddr *)&a, sizeof a) && !getsockname(s, (struct sockaddr *)&a, &l) && !nonblock(s)) { *port = a.sin_port; return s; }
     }
     close(s);
@@ -63,7 +64,7 @@ static int k_uopen(void *c, uint16_t *port) {
 }
 static int k_usend(void *c, int fd, uint32_t ip, uint16_t port, const void *d, size_t n) {
     struct sockaddr_in a; (void)c;
-    memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_addr.s_addr = ip; a.sin_port = port;
+    dce_memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_addr.s_addr = ip; a.sin_port = port;
     return (int)sendto(fd, d, n, 0, (struct sockaddr *)&a, sizeof a);
 }
 static int k_urecv(void *c, int fd, void *d, size_t cap, uint32_t *ip, uint16_t *port) {
@@ -78,7 +79,7 @@ static int k_topen(void *c, uint32_t ip, uint16_t port) {
     /* Small buffers before connect: the default peak is 2 x 65,535 B a socket. */
     setsockopt(s, SOL_SOCKET, SO_RCVBUF, &receive, sizeof receive);
     setsockopt(s, SOL_SOCKET, SO_SNDBUF, &sending, sizeof sending);
-    memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_addr.s_addr = ip; a.sin_port = port;
+    dce_memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_addr.s_addr = ip; a.sin_port = port;
     if (nonblock(s) || (connect(s, (struct sockaddr *)&a, sizeof a) && errno != EINPROGRESS && errno != EAGAIN)) { close(s); return -1; }
     return s;
 }
@@ -105,8 +106,8 @@ static int lookup(route_t *r, const char *host, uint16_t port, xp_endpoint_t *ou
     k_random(r, &id, sizeof id);
     if (!(size = xp_dns_query(q, sizeof q, host, (uint16_t)id))) return 0;
     if ((s = socket(AF_INET, SOCK_DGRAM, 0)) < 0) return 0;
-    memset(&to, 0, sizeof to); to.sin_family = AF_INET; to.sin_port = htons(53);
-    memcpy(&to.sin_addr.s_addr, nif->dns, 4);
+    dce_memset(&to, 0, sizeof to); to.sin_family = AF_INET; to.sin_port = htons(53);
+    dce_memcpy(&to.sin_addr.s_addr, nif->dns, 4);
     if (nonblock(s)) { close(s); return 0; }
     for (tries = 0; tries < 3 && !ok && !r->stop; tries++) {
         uint32_t t0 = k_now(NULL);
@@ -142,15 +143,15 @@ static void *worker(void *arg) {
     static const char *const brokers[XP_MAX_ENDPOINTS] = {"mqtt.chupathingy.org", "broker.emqx.io", "test.mosquitto.org"};
 #endif
     unsigned i;
-    memset(&s, 0, sizeof s);
+    dce_memset(&s, 0, sizeof s);
     r->brokers_listed = (uint8_t)(sizeof brokers / sizeof *brokers);
     /* #423: the VMU seed when there is one, else the list's local HKDF seed (a console with no DCE enrollment can join too): the session's ephemeral key and nonces come from it. */
     if (crossplay_platform_seed(NULL, r->seed, &utc)) { r->failure = XP_FAIL_ENTROPY; r->state = XP_FAILED; report(r, "seed"); goto wait; }
     {   /* #423 (Parity): key the stretch with the invite (it carries the host's key hash), so two sessions never share a stream and a table made ahead does not fit */
         uint8_t msg[XP_INVITE_TEXT + 1], fresh[64];
-        memcpy(msg, r->invite, XP_INVITE_TEXT);
+        dce_memcpy(msg, r->invite, XP_INVITE_TEXT);
         for (i = 0; i < 2; i++) { msg[XP_INVITE_TEXT] = (uint8_t)i; xp_hmac(r->seed, sizeof r->seed, msg, sizeof msg, fresh + 32 * i); }
-        memcpy(r->seed, fresh, sizeof r->seed);
+        dce_memcpy(r->seed, fresh, sizeof r->seed);
         crypto_wipe(fresh, sizeof fresh);
     }
     for (i = 0; i < sizeof brokers / sizeof *brokers && i < XP_MAX_ENDPOINTS; i++) if (lookup(r, brokers[i], 1883, &s.brokers[s.broker_count])) s.broker_count++;
@@ -187,7 +188,7 @@ int xp_route_start(const char *invite) {
     if (route || !xp_invite_parse(invite, h, t)) return -1;
     if (!(r = calloc(1, sizeof *r))) return -1;
     mutex_init(&r->lock, MUTEX_TYPE_NORMAL);
-    memcpy(r->invite, invite, XP_INVITE_TEXT);
+    dce_memcpy(r->invite, invite, XP_INVITE_TEXT);
     crossplay_platform_entropy_note();   /* #423: the player's JOIN press is a point in time the local seed folds in */
     r->state = XP_REACHING;
     r->tunnel.udp_fd = -1;

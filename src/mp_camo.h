@@ -13,6 +13,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define MP_CAMO_DING_DEFAULT 0.1f                /* game_engine.c:5525 */
 #define MP_CAMO_REGROWTH_DEFAULT (1.0f / 120.0f) /* units.c:5685, :5652, :5655 */
@@ -78,15 +79,15 @@ static inline int mp_camo_find(const void *blob, uint32_t len, uint32_t tag, flo
     uint32_t head[2];
     *ding = 0.0f; *rate = 0.0f;
     if (!b || len < 8u) return -1;
-    memcpy(head, b, 8);
+    dce_memcpy(head, b, 8);
     if (head[0] != MP_CAMO_MAGIC || head[1] > (len - 8u) / MP_CAMO_ROW_BYTES) return -1;
     for (uint32_t i = 0; i < head[1]; i++) {
         uint32_t t;
         const uint8_t *r = b + 8u + i * MP_CAMO_ROW_BYTES;
-        memcpy(&t, r, 4);
+        dce_memcpy(&t, r, 4);
         if (t != tag) continue;
-        memcpy(ding, r + 4, 4);
-        memcpy(rate, r + 8, 4);
+        dce_memcpy(ding, r + 4, 4);
+        dce_memcpy(rate, r + 8, 4);
         if (!(*ding >= 0.0f && *ding <= 1.0f)) *ding = 0.0f;   /* NaN or out of the tag's range: the fallback */
         if (!(*rate >= 0.0f && *rate <= 1.0f)) *rate = 0.0f;
         return 1;

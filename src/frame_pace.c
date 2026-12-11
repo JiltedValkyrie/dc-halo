@@ -1,5 +1,6 @@
 #include "frame_pace.h"
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 unsigned frame_pace_interval(int frame_rate) { return frame_rate ? 1u : FRAME_PACE_CAP30; }
 

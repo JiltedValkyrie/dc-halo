@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include <sh4zam/shz_sh4zam.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define FFSR_ANGLES 24
 #define FFSR_RINGS 3
@@ -55,7 +56,7 @@ static inline int ffsr_grid_h(float radius) { return (int)(radius + 1.0f); }
 static inline int ffsr_grid_n(float radius) { return 2 * ffsr_grid_h(radius) + 1; }
 static inline unsigned ffsr_flood(int16_t *zc, uint8_t *reach, float cx, float cy, float cz, float radius, ffsr_ground_fn ground, void *user, const float (*seed)[2], unsigned seeds) {
     const int h = ffsr_grid_h(radius), n = 2 * h + 1;
-    memset(reach, 0, (size_t)n * (size_t)n);
+    dce_memset(reach, 0, (size_t)n * (size_t)n);
     for (int iy = 0; iy < n; iy++)
         for (int ix = 0; ix < n; ix++) {
             const float dx = (float)(ix - h), dy = (float)(iy - h);
@@ -108,7 +109,7 @@ static inline int ffsr_reached(const int16_t *zc, const uint8_t *reach, float ra
 /* A BSP arena: the lanes round (cx, cy) at height cz, barrier radius `radius`. Returns the lane count (also lanes->count). cos / sin come from the caller's table-free evaluation. */
 static inline unsigned ffsr_build(ffsr_lanes_t *lanes, float cx, float cy, float cz, float radius, ffsr_ground_fn ground, ffsr_sweep_fn sweep, ffsr_joined_fn joined, void *user,
                                   const float cos_t[FFSR_ANGLES], const float sin_t[FFSR_ANGLES]) {
-    memset(lanes, 0, sizeof(*lanes));
+    dce_memset(lanes, 0, sizeof(*lanes));
     for (unsigned k = 0; k < FFSR_ANGLES; k++) {
         const float c = cos_t[k], s = sin_t[k];
         for (unsigned r = 0; r < FFSR_RINGS; r++) {
@@ -145,7 +146,7 @@ static inline int ffsr_plan_joined(void *u, float x, float y, float z) { const f
 static inline unsigned ffsr_plan(ffsr_lanes_t *lanes, float cx, float cy, float cz, float radius, int barrier, const float (*starts)[4], unsigned start_count,
                                  ffsr_ground_fn ground, ffsr_sweep_fn sweep, void *user, const float cos_t[FFSR_ANGLES], const float sin_t[FFSR_ANGLES],
                                  int16_t *zc, uint8_t *reach, int *why) {
-    memset(lanes, 0, sizeof(*lanes));
+    dce_memset(lanes, 0, sizeof(*lanes));
     *why = 0;
     if (!barrier) { *why = 1; return 0; }
     if (!zc || !reach || !start_count || radius > FFSR_GRID_MAX_RADIUS) { *why = 2; return 0; }
@@ -163,7 +164,7 @@ static inline unsigned ffsr_plan(ffsr_lanes_t *lanes, float cx, float cy, float 
 
 /* The plane: the ring FFSR_FLAT_WU beyond the barrier at floor height `floor_z`. */
 static inline unsigned ffsr_build_flat(ffsr_lanes_t *lanes, float cx, float cy, float floor_z, float radius, const float cos_t[FFSR_ANGLES], const float sin_t[FFSR_ANGLES]) {
-    memset(lanes, 0, sizeof(*lanes));
+    dce_memset(lanes, 0, sizeof(*lanes));
     for (unsigned k = 0; k < FFSR_ANGLES; k++) {
         lanes->p[k][0] = cx + (radius + FFSR_FLAT_WU) * cos_t[k]; lanes->p[k][1] = cy + (radius + FFSR_FLAT_WU) * sin_t[k]; lanes->p[k][2] = floor_z;
         lanes->in[k][0] = cx + (radius - FFSR_INSIDE_WU) * cos_t[k]; lanes->in[k][1] = cy + (radius - FFSR_INSIDE_WU) * sin_t[k];

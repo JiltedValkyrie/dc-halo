@@ -5,6 +5,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "vehcoll.h"
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define VEHCOLL_SURF_SLOTS 16   /* the parts of a few ships: half the scenery cache (BIPMOVE_OBJECT_SURF_SLOTS) */
@@ -14,15 +15,15 @@ void vehcoll_free(vehcoll_t *vc) {
     if (!vc) return;
     if (vc->bsps) for (uint32_t i = 0; i < vc->part_count; i++) bipmove_free(&vc->bsps[i]);
     free(vc->bsps); free(vc->models); bipmove_cache_free(vc->cache); free(vc->pak); free(vc->feat); free(vc->box); free(vc->reach);
-    memset(vc, 0, sizeof(*vc));
+    dce_memset(vc, 0, sizeof(*vc));
 }
 
 int vehcoll_init(vehcoll_t *vc, uint8_t *pak, size_t pak_size, uint8_t *feat, size_t feat_size, uint32_t type_count) {
-    memset(vc, 0, sizeof(*vc));
+    dce_memset(vc, 0, sizeof(*vc));
     vc->pak = pak; vc->feat = feat;
     uint32_t h[4] = { 0, 0, 0, 0 }, f[4] = { 0, 0, 0, 0 };
     int ok = pak && feat && pak_size >= 16 && feat_size >= 16;
-    if (ok) { memcpy(h, pak, 16); memcpy(f, feat, 16); }
+    if (ok) { dce_memcpy(h, pak, 16); dce_memcpy(f, feat, 16); }
     ok = ok && !memcmp(pak, "DCVC", 4) && h[1] == 1 && h[2] == type_count && 16 + (size_t)type_count * 8 <= pak_size;
     uint32_t parts = 0;
     const vehcoll_type_t *types = ok ? (const vehcoll_type_t *)(pak + 16) : NULL;
@@ -42,10 +43,10 @@ int vehcoll_init(vehcoll_t *vc, uint8_t *pak, size_t pak_size, uint8_t *feat, si
     uint32_t done = 0;
     for (; ok && done < parts; done++) {
         uint32_t row[2];
-        memcpy(row, feat + 16 + 8 * done, 8);
+        dce_memcpy(row, feat + 16 + 8 * done, 8);
         ok = row[0] % 4 == 0 && row[0] <= feat_size && row[1] <= feat_size - row[0] &&
              bipmove_part_init(&vc->bsps[done], pak + rows[done].offset, rows[done].size, feat + row[0], row[1], vc->cache, done * 3u + 1u) == 0;
-        if (ok && coll_model_parse(pak + rows[done].offset, rows[done].size, &vc->models[done])) memset(&vc->models[done], 0, sizeof(vc->models[done]));   /* no tree: vehcoll_trace skips it */
+        if (ok && coll_model_parse(pak + rows[done].offset, rows[done].size, &vc->models[done])) dce_memset(&vc->models[done], 0, sizeof(vc->models[done]));   /* no tree: vehcoll_trace skips it */
     }
     vc->part_count = done;
     vc->box = ok ? calloc(type_count ? type_count : 1, sizeof(*vc->box)) : NULL;
@@ -92,7 +93,7 @@ size_t vehcoll_bytes(const vehcoll_t *vc) {
     uint32_t pak_end = 16 + vc->type_count * 8 + vc->part_count * (uint32_t)sizeof(vehcoll_part_t), feat_end = 16 + vc->part_count * 8;
     for (uint32_t i = 0; i < vc->part_count; i++) {
         uint32_t row[2];
-        memcpy(row, vc->feat + 16 + 8 * i, 8);
+        dce_memcpy(row, vc->feat + 16 + 8 * i, 8);
         if (vc->parts[i].offset + vc->parts[i].size > pak_end) pak_end = vc->parts[i].offset + vc->parts[i].size;
         if (row[0] + row[1] > feat_end) feat_end = row[0] + row[1];
     }

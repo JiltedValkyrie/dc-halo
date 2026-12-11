@@ -5,6 +5,7 @@
 #include "aim.h"
 #include "aim_line.h"
 #include "atan2_refined.h"
+#include "dce_mem.h"
 
 #define PI_F 3.14159265f
 #define MAX_CANDIDATES 32
@@ -16,9 +17,9 @@ static int hostile_to_player(const gameplay_t *g, unsigned faction) {
     return gameplay_factions_hostile(g, faction, GP_PLAYER_FACTION);
 }
 
-static float rd_f(const uint8_t *b, uint32_t off) { float v; memcpy(&v, b + off, 4); return v; }
-static uint32_t rd_u(const uint8_t *b, uint32_t off) { uint32_t v; memcpy(&v, b + off, 4); return v; }
-static int rd_s(const uint8_t *b, uint32_t off) { int16_t v; memcpy(&v, b + off, 2); return v; }
+static float rd_f(const uint8_t *b, uint32_t off) { float v; dce_memcpy(&v, b + off, 4); return v; }
+static uint32_t rd_u(const uint8_t *b, uint32_t off) { uint32_t v; dce_memcpy(&v, b + off, 4); return v; }
+static int rd_s(const uint8_t *b, uint32_t off) { int16_t v; dce_memcpy(&v, b + off, 2); return v; }
 
 int aim_weapon_from_tag(const uint8_t *b, uint32_t size, aim_weapon_t *out) {   /* weapon_definition offsets: weapon_definitions.h, halotags schema */
     if (!b || size < 0x3f8) return 0;
@@ -163,9 +164,9 @@ int aim_find_c(const gameplay_t *g, const aim_control_t *c, const aim_params_t *
          * invisible, and carries no active camouflage state (none of a10's hostile units uses it), so those tests have nothing to read. */
         if (!a->occupied || a->state == GP_DEAD || !hostile_to_player(g, a->faction) || (a->aim_flags & GP_AIM_IGNORED) || g->actor_veiled[i]) continue;   /* ENEMY HIDE: a hidden enemy is no target */
         aim_target_t t;
-        memset(&t, 0, sizeof(t));
+        dce_memset(&t, 0, sizeof(t));
         t.actor = i;
-        memcpy(t.actor_pos, a->pos, sizeof(t.actor_pos));
+        dce_memcpy(t.actor_pos, a->pos, sizeof(t.actor_pos));
         autoaim_point(a, position, direction, t.position);
         shz_vec3_t vector = shz_vec3_sub(v3(t.position), position);
         put(t.vector, vector);
@@ -268,7 +269,7 @@ float aim_pitch_input(float held) {
     return shz_fminf(v, 1.0f);
 }
 
-void aim_tracker_reset(aim_tracker_t *t) { memset(t, 0, sizeof(*t)); t->actor = -1; }
+void aim_tracker_reset(aim_tracker_t *t) { dce_memset(t, 0, sizeof(*t)); t->actor = -1; }
 
 void aim_magnetism(const aim_control_t *c, aim_tracker_t *t, const aim_target_t *target, const float eye[3], float look[2], float dt) {
     if (!target || target->magnetism <= 0.0f) { t->valid = 0; return; }
@@ -296,8 +297,8 @@ void aim_magnetism(const aim_control_t *c, aim_tracker_t *t, const aim_target_t 
         }
     }
     t->actor = target->actor; t->valid = 1;
-    memcpy(t->target, target->actor_pos, sizeof(t->target));
-    memcpy(t->eye, eye, sizeof(t->eye));
+    dce_memcpy(t->target, target->actor_pos, sizeof(t->target));
+    dce_memcpy(t->eye, eye, sizeof(t->eye));
     float friction = shz_saturatef(c->magnetism_friction);
     float adhesion = shz_saturatef(c->magnetism_adhesion);
     float input_scale = 1.0f - target->magnetism * friction, magnetism_scale = target->magnetism * adhesion;

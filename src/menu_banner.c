@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <malloc.h>
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 static const char *const pak_name[2] = { "/cd/menu_banners_sp.pak", "/cd/menu_banners_mp.pak" };   /* MW_IMAGE_SP, MW_IMAGE_MP */

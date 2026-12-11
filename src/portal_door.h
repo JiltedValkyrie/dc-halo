@@ -18,6 +18,7 @@
 #include <string.h>
 #include <math.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define PORTAL_DOOR_GRID 32                                         /* sample points per axis over the portal's bounding rectangle */
 #define PORTAL_DOOR_POINTS (PORTAL_DOOR_GRID * PORTAL_DOOR_GRID)
@@ -50,7 +51,7 @@ static inline shz_vec3_t portal_door_v3(const float *p) { return shz_vec3_init(p
 /* Builds the sample grid of a convex portal polygon (pv: x y z per vertex). 0 when it is not usable (degenerate, concave, too small). */
 static inline int portal_door_grid_init(portal_door_grid_t *g, const float *pv, uint32_t n) {
     if (n < 3 || n > PORTAL_DOOR_VERTS) return 0;
-    memset(g, 0, sizeof(*g));
+    dce_memset(g, 0, sizeof(*g));
     shz_vec3_t c = shz_vec3_init(0.0f, 0.0f, 0.0f);
     float nx = 0.0f, ny = 0.0f, nz = 0.0f, best_len2 = 0.0f;
     shz_vec3_t axis = shz_vec3_init(0.0f, 0.0f, 0.0f);
@@ -140,10 +141,10 @@ static inline void portal_door_grid_cover(portal_door_grid_t *g, const float pos
         int near_plane = 1, ok = 1;
         for (int k = 0; k < 3 && ok; k++) {
             uint16_t index;
-            memcpy(&index, idx + 2 * (t + (uint32_t)k), 2);
+            dce_memcpy(&index, idx + 2 * (t + (uint32_t)k), 2);
             if (index >= vcount) { ok = 0; break; }
             float x[3];
-            memcpy(x, vertices + (size_t)index * PORTAL_DOOR_VERTEX_STRIDE, sizeof(x));
+            dce_memcpy(x, vertices + (size_t)index * PORTAL_DOOR_VERTEX_STRIDE, sizeof(x));
             shz_vec3_t m = shz_vec3_init(x[0], x[1], x[2]);
             shz_vec3_t w = shz_vec3_add(at, shz_vec3_scale(shz_vec3_init(shz_vec3_dot(row0, m), shz_vec3_dot(row1, m), shz_vec3_dot(row2, m)), scale));
             shz_vec3_t d = shz_vec3_sub(w, o);
@@ -191,10 +192,10 @@ typedef struct { const uint8_t *d; uint32_t vc, ic, off[9]; uint16_t shaders, ge
 static inline int portal_door_mesh_init(portal_door_mesh_t *m, const uint8_t *d) {
     if (!d || memcmp(d, "DCMD", 4)) return 0;
     uint16_t h[8];
-    memcpy(h, d + 4, sizeof(h));
-    memcpy(&m->vc, d + 20, 4);
-    memcpy(&m->ic, d + 24, 4);
-    memcpy(m->off, d + 36, sizeof(m->off));
+    dce_memcpy(h, d + 4, sizeof(h));
+    dce_memcpy(&m->vc, d + 20, 4);
+    dce_memcpy(&m->ic, d + 24, 4);
+    dce_memcpy(m->off, d + 36, sizeof(m->off));
     m->d = d;
     m->shaders = h[4]; m->geoms = h[5]; m->parts = h[6]; m->version = h[7];
     return m->shaders > 0 && m->geoms > 0 && m->parts > 0;
@@ -204,7 +205,7 @@ static inline int portal_door_mesh_init(portal_door_mesh_t *m, const uint8_t *d)
 static inline int portal_door_mesh_opaque(const portal_door_mesh_t *m) {
     for (uint32_t i = 0; i < m->shaders; i++) {
         uint16_t kind;
-        memcpy(&kind, m->d + m->off[4] + (size_t)i * PORTAL_DOOR_SHADER_STRIDE + 6, 2);
+        dce_memcpy(&kind, m->d + m->off[4] + (size_t)i * PORTAL_DOOR_SHADER_STRIDE + 6, 2);
         if (kind != 0) return 0;
     }
     return 1;
@@ -216,26 +217,26 @@ static inline int portal_door_mesh_covers(const portal_door_mesh_t *m, portal_do
     uint32_t need = (uint32_t)shz_ceilf((float)g->points * PORTAL_DOOR_COVER);
     for (uint32_t gi = 0; gi < m->geoms; gi++) {
         uint16_t first, count;
-        memcpy(&first, m->d + m->off[5] + (size_t)gi * PORTAL_DOOR_GEOM_STRIDE, 2);
-        memcpy(&count, m->d + m->off[5] + (size_t)gi * PORTAL_DOOR_GEOM_STRIDE + 2, 2);
+        dce_memcpy(&first, m->d + m->off[5] + (size_t)gi * PORTAL_DOOR_GEOM_STRIDE, 2);
+        dce_memcpy(&count, m->d + m->off[5] + (size_t)gi * PORTAL_DOOR_GEOM_STRIDE + 2, 2);
         if (!count || (uint32_t)first + count > m->parts) return 0;   /* an empty geometry draws nothing: not a door we can reason about */
-        memset(g->hit, 0, sizeof(g->hit));
+        dce_memset(g->hit, 0, sizeof(g->hit));
         uint32_t tris = 0;
         for (uint32_t p = first; p < (uint32_t)first + count; p++) {
             const uint8_t *part = m->d + m->off[6] + (size_t)p * PORTAL_DOOR_PART_STRIDE;
             int16_t shader;
             uint16_t flags;
             uint32_t first_vertex, vertex_count, first_index, index_count;
-            memcpy(&shader, part, 2);
-            memcpy(&flags, part + 2, 2);
-            memcpy(&first_vertex, part + 4, 4);
-            memcpy(&vertex_count, part + 8, 4);
-            memcpy(&first_index, part + 12, 4);
-            memcpy(&index_count, part + 16, 4);
+            dce_memcpy(&shader, part, 2);
+            dce_memcpy(&flags, part + 2, 2);
+            dce_memcpy(&first_vertex, part + 4, 4);
+            dce_memcpy(&vertex_count, part + 8, 4);
+            dce_memcpy(&first_index, part + 12, 4);
+            dce_memcpy(&index_count, part + 16, 4);
             if (flags & PORTAL_DOOR_PART_CINEMA_ONLY) continue;
             if (shader < 0 || shader >= m->shaders || (uint64_t)first_vertex + vertex_count > m->vc || (uint64_t)first_index + index_count > m->ic) return 0;
             uint32_t shader_flags;
-            memcpy(&shader_flags, m->d + m->off[4] + (size_t)shader * PORTAL_DOOR_SHADER_STRIDE + 12, 4);
+            dce_memcpy(&shader_flags, m->d + m->off[4] + (size_t)shader * PORTAL_DOOR_SHADER_STRIDE + 12, 4);
             int culled = m->version >= 1 && !(shader_flags & 1u);
             portal_door_grid_cover(g, pos, r, scale, m->d + m->off[7] + (size_t)first_vertex * PORTAL_DOOR_VERTEX_STRIDE, vertex_count,
                                    m->d + m->off[8] + (size_t)first_index * 2, index_count, culled, glass_ok ? PORTAL_DOOR_PLANE_BLAST : PORTAL_DOOR_PLANE);
@@ -350,8 +351,8 @@ static inline int portal_door_plane_init(portal_door_plane_t *p, const float *pv
     if (n < 3 || n > PORTAL_DOOR_VERTS) return 0;
     float nrm[3], cen[3];
     if (!portal_door_newell(pv, n, nrm, cen)) return 0;
-    memcpy(p->n, nrm, sizeof(p->n));
-    memcpy(p->o, cen, sizeof(p->o));
+    dce_memcpy(p->n, nrm, sizeof(p->n));
+    dce_memcpy(p->o, cen, sizeof(p->o));
     float lo[3], hi[3];
     portal_door_bounds(pv, n, lo, hi);
     for (int k = 0; k < 3; k++) { p->lo[k] = lo[k] - PORTAL_DOOR_LEAK_NEAR; p->hi[k] = hi[k] + PORTAL_DOOR_LEAK_NEAR; }

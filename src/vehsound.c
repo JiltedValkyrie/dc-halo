@@ -7,6 +7,7 @@
 #include "sfx.h"
 #include "sndmath.h"
 #include "loading.h"
+#include "dce_mem.h"
 
 /* Vehicle sound. What OpenCE does and what is kept (docs/archive/audio/AUDIO.md, "Vehicle sound"):
  *  - objects.c attachments_new :3272-3370: every lsnd attachment of a vehicle tag is a game_looping_sound with the attachment's marker and its
@@ -246,7 +247,7 @@ float vehsound_device_mode_value(int mode, const vehsnd_in_t *in) {
 }
 
 void vehsound_sample(const dcvh_type_t *t, const vehicle_t *v, vehsnd_in_t *o) {
-    memset(o, 0, sizeof(*o));
+    dce_memset(o, 0, sizeof(*o));
     o->max_fwd = shz_fabsf(t->max_fwd);
     o->max_rev = shz_fabsf(t->max_rev);
     o->vehicle_type = t->vehicle_type;
@@ -271,7 +272,7 @@ void vehsound_sample(const dcvh_type_t *t, const vehicle_t *v, vehsnd_in_t *o) {
 }
 
 void vehsound_sample_path(const dcvh_type_t *t, const float forward[3], const float vel[3], int powered, vehsnd_in_t *o) {
-    memset(o, 0, sizeof(*o));
+    dce_memset(o, 0, sizeof(*o));
     o->max_fwd = shz_fabsf(t->max_fwd);
     o->max_rev = shz_fabsf(t->max_rev);
     o->vehicle_type = t->vehicle_type;
@@ -287,20 +288,20 @@ void vehsound_sample_path(const dcvh_type_t *t, const float forward[3], const fl
 
 void vehsound_track_ship(vehsnd_track_t *t, const float pos[3], float tick, float max_fwd) {
     if (!t->live || tick < t->tick) {                   /* first frame, or the scene restarted: no motion known */
-        memset(t->vel, 0, sizeof(t->vel));
+        dce_memset(t->vel, 0, sizeof(t->vel));
     } else {
         const float dt = tick - t->tick;
         if (dt < VEHSND_SHIP_MIN_TICKS) return;         /* too close to the last sample: keep it (position and tick stay) */
         const shz_vec3_t d = shz_vec3_init(pos[0] - t->pos[0], pos[1] - t->pos[1], pos[2] - t->pos[2]);
         const float top = shz_fabsf(max_fwd);   /* the sign is ignored, as vehsound_sample_path does */
         const float reach = VEHSND_SHIP_JUMP * (top > 0.0f ? top : 1.0f) * dt;
-        if (shz_vec3_magnitude_sqr(d) > reach * reach) memset(t->vel, 0, sizeof(t->vel));
+        if (shz_vec3_magnitude_sqr(d) > reach * reach) dce_memset(t->vel, 0, sizeof(t->vel));
         else {
             const float k = shz_invf(dt);
             t->vel[0] = d.x * k; t->vel[1] = d.y * k; t->vel[2] = d.z * k;
         }
     }
-    memcpy(t->pos, pos, sizeof(t->pos));
+    dce_memcpy(t->pos, pos, sizeof(t->pos));
     t->tick = tick;
     t->live = 1;
 }
@@ -392,7 +393,7 @@ static vstate_t *vs_state_for(uint32_t serial) {
         if (!vs_states[i].inuse && !free_slot) free_slot = &vs_states[i];
     }
     if (!free_slot) return NULL;
-    memset(free_slot, 0, sizeof(*free_slot));
+    dce_memset(free_slot, 0, sizeof(*free_slot));
     free_slot->inuse = 1;
     free_slot->serial = serial;
     return free_slot;
@@ -491,7 +492,7 @@ void vehsound_shutdown(void) {
         vs_voices[i].att = -1;
     }
     vs_free_tables();
-    memset(vs_states, 0, sizeof(vs_states));
+    dce_memset(vs_states, 0, sizeof(vs_states));
     vs_ready = 0;
     vs_acc = 0.0f;
     vs_horn_in = vs_horn_loop = -1;
@@ -526,7 +527,7 @@ uint32_t vehsound_preload_shots(void) {
 /* One loop entry resident (its block's base recorded for vs_loop_entry); 0 when the sfx index does not know it or the AICA budget has no room. */
 static int vs_preload_loop(const char *names, const vehsnd_loop_t *l) {
     char name[17];
-    memcpy(name, names + 16 * (size_t)l->block, 16);
+    dce_memcpy(name, names + 16 * (size_t)l->block, 16);
     name[16] = 0;
     sfx_block_t blk;
     if (sfx_block_find(name, &blk) < 0 || l->entry >= blk.count || sfx_preload_block(blk.first + l->entry, 1) <= 0) return 0;
@@ -556,7 +557,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     for (int i = 0; i < VEHSND_VOICES; i++) { vs_voices[i].chan = -1; vs_voices[i].att = -1; }
     vs_duck = 1.0f; vs_mute = vs_mute_goal = 1.0f; vs_paused = 0; vs_acc = 0.0f;
     vs_horn_in = vs_horn_loop = -1; vs_horn_want = vs_horn_ticks = 0;
-    memset(vs_marker_pos, 0, sizeof(vs_marker_pos));
+    dce_memset(vs_marker_pos, 0, sizeof(vs_marker_pos));
     if (!path) return -1;
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
@@ -568,18 +569,18 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     fclose(f);
     if (!ok) goto fail;
     vehsnd_header_t h;
-    memcpy(&h, vs_blob, sizeof(h));
+    dce_memcpy(&h, vs_blob, sizeof(h));
     if (memcmp(h.magic, "DCVF", 4) || h.version < 1 || h.version > 3 || h.type_count > VEHSND_MAX_TYPES || h.block_count > 64) goto fail;
     uint32_t off_shots = 0, off_mach = 0, mach_count = 0;
     vs_old_tiers = h.version < 3;
     if (h.version >= 2) {   /* the sixth offset follows the version 1 header; version 3 adds the machine table (offset, count) */
         const size_t head = sizeof(h) + (h.version == 3 ? 12 : 4);
         if ((size_t)size < head) goto fail;
-        memcpy(&off_shots, vs_blob + sizeof(h), 4);
+        dce_memcpy(&off_shots, vs_blob + sizeof(h), 4);
         if (off_shots < head || !vs_section_ok((size_t)size, off_shots, 2u * h.type_count, sizeof(vehsnd_shot_t))) goto fail;
         if (h.version == 3) {
-            memcpy(&off_mach, vs_blob + sizeof(h) + 4, 4);
-            memcpy(&mach_count, vs_blob + sizeof(h) + 8, 4);
+            dce_memcpy(&off_mach, vs_blob + sizeof(h) + 4, 4);
+            dce_memcpy(&mach_count, vs_blob + sizeof(h) + 8, 4);
             if (off_mach < head || mach_count > 4096 || !vs_section_ok((size_t)size, off_mach, mach_count, sizeof(vehsnd_mach_t))) goto fail;
         }
     }
@@ -636,7 +637,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     }
     for (uint32_t i = 0; i < vs_block_rows && !MASKED; i++) {
         char name[17];
-        memcpy(name, names + 16 * (size_t)i, 16);
+        dce_memcpy(name, names + 16 * (size_t)i, 16);
         name[16] = 0;
         sfx_block_t blk;
         int bi = sfx_block_find(name, &blk);
@@ -675,7 +676,7 @@ fail:
 
 void vehsound_horn(int want, const float pos[3]) {
     vs_horn_want = want != 0;
-    if (pos) memcpy(vs_horn_pos, pos, sizeof(vs_horn_pos));
+    if (pos) dce_memcpy(vs_horn_pos, pos, sizeof(vs_horn_pos));
 }
 
 int vehsound_horn_loaded(void) { return vs_ready && vs_horn_in >= 0 && vs_horn_loop >= 0; }
@@ -754,7 +755,7 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
                                                            shz_vec3_init(st->prev_r[3 * row], st->prev_r[3 * row + 1], st->prev_r[3 * row + 2])));
             st->spin = shz_sqrtf(sum * 0.5f) * shz_invf((float)steps);
         } else st->spin = 0.0f;
-        memcpy(st->prev_r, s->r, sizeof(st->prev_r));
+        dce_memcpy(st->prev_r, s->r, sizeof(st->prev_r));
         st->have_prev = 1;
         float pos[VEHSND_MAX_ATT][3], d[VEHSND_MAX_ATT];
         for (unsigned a = 0; a < ty->att_count; a++) {
@@ -775,7 +776,7 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
             g *= distance_law(d[a], at->min_dist) * as->act * as->range;   // the class gain (hs sound_class_set_gain) is applied once, by sfx.c, to every one shot and loop
             cand_t *c = &cand[n++];
             c->src = si; c->att = (int)a; c->serial = s->serial; c->entry = entry; c->eff = g; c->tier = vs_tier(at);
-            memcpy(c->pos, pos[a], sizeof(c->pos));
+            dce_memcpy(c->pos, pos[a], sizeof(c->pos));
             c->pan = pan_toward(view->cam, view->right, pos[a], at->min_dist);
             const int q = (int)(as->pitch * shz_invf(at->natural_pitch) * (float)SFX_PITCH_ONE + 0.5f);
             c->pitch256 = q < SFX_PITCH_MIN ? SFX_PITCH_MIN : q > SFX_PITCH_MAX ? SFX_PITCH_MAX : q;
@@ -795,13 +796,13 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
             if (vs_horn_ticks >= HORN_IN_TICKS && n < MAX_CAND) {
                 cand_t *c = &cand[n++];
                 c->src = -1; c->att = 0; c->serial = HORN_SERIAL; c->entry = vs_horn_loop; c->eff = gh; c->tier = HORN_TIER;
-                memcpy(c->pos, vs_horn_pos, sizeof(c->pos));
+                dce_memcpy(c->pos, vs_horn_pos, sizeof(c->pos));
                 c->pan = ph; c->pitch256 = SFX_PITCH_ONE;
             }
         }
     }
     for (int i = 0; i < MAX_STATES; i++)                // a vehicle that is gone (destroyed, erased, a BSP switch) takes its state with it
-        if (vs_states[i].inuse && !vs_states[i].used) memset(&vs_states[i], 0, sizeof(vs_states[i]));
+        if (vs_states[i].inuse && !vs_states[i].used) dce_memset(&vs_states[i], 0, sizeof(vs_states[i]));
 
     /* the best VEHSND_VOICES: the higher tier (sound class priority, sound_manager.c sound_preempts_sound), then by gain; a pair that already sounds counts 30% more so two near-equal ones do not swap */
     int pick[VEHSND_VOICES], picked = 0;

@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "map.h"
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #ifndef SERIAL_VERBOSE
@@ -132,8 +133,8 @@ int map_select_folder(unsigned map, const char *folder) {
     snprintf(want, sizeof(want), "/cd/%s", folder && folder[0] ? folder : MAP_ROW(map)->id);
     if (map == current && !strcmp(want, root)) return 0;
     current = map;
-    memcpy(root, want, sizeof(root));
-    memset(&data, 0, sizeof(data));
+    dce_memcpy(root, want, sizeof(root));
+    dce_memset(&data, 0, sizeof(data));
     return 1;
 }
 
@@ -142,25 +143,25 @@ const map_data_t *map_data(void) { return &data; }
 int map_data_parse(map_data_t *out, const void *blob, size_t size) {
     const uint8_t *b = blob;
     uint16_t version, flags;
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     if (!b || size < 8 || memcmp(b, "DCMI", 4)) return -1;
-    memcpy(&version, b + 4, 2); memcpy(&flags, b + 6, 2);
+    dce_memcpy(&version, b + 4, 2); dce_memcpy(&flags, b + 6, 2);
     if (!((version == 2 && size == MAP_DATA_SIZE_V2) || (version == 3 && size == MAP_DATA_SIZE))) return -1;
     const size_t stride = version == 2 ? 20 : 52;
-    memcpy(&out->primary, b + 8, 4); memcpy(&out->primary_loaded, b + 12, 2); memcpy(&out->primary_reserved, b + 14, 2);
-    memcpy(&out->secondary, b + 16, 4); memcpy(&out->secondary_loaded, b + 20, 2); memcpy(&out->secondary_reserved, b + 22, 2);
+    dce_memcpy(&out->primary, b + 8, 4); dce_memcpy(&out->primary_loaded, b + 12, 2); dce_memcpy(&out->primary_reserved, b + 14, 2);
+    dce_memcpy(&out->secondary, b + 16, 4); dce_memcpy(&out->secondary_loaded, b + 20, 2); dce_memcpy(&out->secondary_reserved, b + 22, 2);
     out->frag = b[24]; out->plasma = b[25];
-    memcpy(&out->char_lod16, b + 26, 2);   /* #321: the pad of every older bake is 0 = the default */
-    memcpy(&out->health, b + 28, 4); memcpy(&out->shield, b + 32, 4);
-    memcpy(&out->hud_messages, b + 36, 4); memcpy(out->hud_sounds, b + 40, 20); memcpy(&out->far_clip, b + 60, 4);
+    dce_memcpy(&out->char_lod16, b + 26, 2);   /* #321: the pad of every older bake is 0 = the default */
+    dce_memcpy(&out->health, b + 28, 4); dce_memcpy(&out->shield, b + 32, 4);
+    dce_memcpy(&out->hud_messages, b + 36, 4); dce_memcpy(out->hud_sounds, b + 40, 20); dce_memcpy(&out->far_clip, b + 60, 4);
     if (!(out->health > 0.0f && out->health < 16.0f) || !(out->shield > 0.0f && out->shield < 16.0f) ||
         !(out->far_clip >= 0.0f && out->far_clip < 100000.0f)) return -1;
     uint32_t skies;
-    memcpy(&skies, b + 64, 4);
+    dce_memcpy(&skies, b + 64, 4);
     if (skies > MAP_MAX_SKIES) return -1;
     out->sky_count = skies;
     for (unsigned i = 0; i < MAP_MAX_SKIES; i++) {
-        memcpy(&out->skies[i], b + 68 + i * stride, stride);
+        dce_memcpy(&out->skies[i], b + 68 + i * stride, stride);
         for (int c = 0; c < 3; c++) {
             if (!(out->skies[i].fog[c] >= 0.0f && out->skies[i].fog[c] <= 1.0f)) out->skies[i].fog[c] = 0.0f;
             if (!(out->skies[i].indoor_fog[c] >= 0.0f && out->skies[i].indoor_fog[c] <= 1.0f)) out->skies[i].indoor_fog[c] = 0.0f;

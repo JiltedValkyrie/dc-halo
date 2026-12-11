@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "net_proto.h"
+#include "dce_mem.h"
 
 #define NET_MANIFEST_HEADER 16u
 #define NET_MANIFEST_RECORD 136u
@@ -42,7 +43,7 @@ static inline uint32_t net_manifest_crc(uint32_t crc, const void *data, unsigned
 }
 
 static inline int net_manifest_begin(net_manifest_t *m, const uint8_t *b, unsigned n) {
-    memset(m, 0, sizeof *m);
+    dce_memset(m, 0, sizeof *m);
     if (n != NET_MANIFEST_HEADER || memcmp(b, "DPM1", 4) || net_get16(b + 4) != 1) return 0;
     m->count = net_get16(b + 6); m->expected_crc = net_get32(b + 8); m->expected_bytes = net_get32(b + 12);
     return m->count && m->count <= NET_MANIFEST_MAX;
@@ -96,7 +97,7 @@ static inline int net_manifest_record(net_manifest_t *m, const uint8_t *b, const
     } else if (!net_manifest_root_payload(path)) return 0;
     const uint32_t size = net_get32(b + 128);
     if (size > UINT32_MAX - m->bytes) return 0;
-    memcpy(m->previous, path, NET_MANIFEST_PATH);
+    dce_memcpy(m->previous, path, NET_MANIFEST_PATH);
     m->bytes += size; m->read++;
     m->crc = net_manifest_crc(m->crc, b, NET_MANIFEST_RECORD);
     return 1;

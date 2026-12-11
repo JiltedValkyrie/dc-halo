@@ -5,6 +5,7 @@
 #define PERF_COUNTERS_H
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 typedef struct {
     uint32_t trace_sight;    /* gameplay.c sense() and attack(): target visibility rays cast (after the PVS gate, PERF_PLAN phase 6) */
@@ -23,7 +24,7 @@ perf_counters_t perf_counters __attribute__((weak));
 
 static inline void perf_counters_read_reset(perf_counters_t *out) {
     if (out) *out = perf_counters;
-    memset(&perf_counters, 0, sizeof(perf_counters));
+    dce_memset(&perf_counters, 0, sizeof(perf_counters));
 }
 
 #endif

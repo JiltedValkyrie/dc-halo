@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "dynlight.h"
+#include "dce_mem.h"
 
 #define ACTOR_FLASHLIGHTS_MAX 4
 #define ACTOR_FLASHLIGHT_RADIUS 3.0f
@@ -29,7 +30,7 @@ static inline int actor_flashlight_slot(float dist[ACTOR_FLASHLIGHTS_MAX], int *
 
 static inline void actor_flashlight_make(dynlight_frame_light_t *l, const float pos[3], float height, float yaw) {
     const shz_sincos_t s = shz_sincosf(yaw);
-    memset(l, 0, sizeof(*l));
+    dce_memset(l, 0, sizeof(*l));
     l->pos[0] = pos[0]; l->pos[1] = pos[1]; l->pos[2] = pos[2] + height * 0.7f;
     l->fwd[0] = s.cos; l->fwd[1] = s.sin;
     l->colour[0] = l->colour[1] = l->colour[2] = 1.0f;

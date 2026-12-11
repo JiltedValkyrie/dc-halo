@@ -3,6 +3,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "sfx.h"
+#include "dce_mem.h"
 
 /* OpenCE units/unit_dialogue.c global_speech_override_priorities :178 (indexed by unit_speech_priority) */
 static const uint8_t override_priority[AIVOX_PRIORITIES] = {
@@ -76,7 +77,7 @@ void aivox_vocals_row(const aivox_t *a) {
 
 void aivox_reset(aivox_t *a) {
     uint32_t rng = a->rng ? a->rng : 0x6a09e667u;
-    memset(a, 0, sizeof(*a));
+    dce_memset(a, 0, sizeof(*a));
     a->rng = rng;
     for (unsigned i = 0; i < GP_MAX_ACTORS; i++) { a->units[i].id = UINT32_MAX; a->units[i].voice = AIVOX_NO_VOICE; a->units[i].live = -1; }
     for (unsigned i = 0; i < AIVOX_MAX_LIVE; i++) a->live[i].chan = -1;
@@ -89,30 +90,30 @@ int aivox_parse(aivox_t *a, const uint8_t *data, size_t size) {
     aivox_reset(a);
     if (!data || size < 20 || memcmp(data, "DCAV", 4)) return -1;
     uint32_t version, nv, ns, nr;
-    memcpy(&version, data + 4, 4); memcpy(&nv, data + 8, 4); memcpy(&ns, data + 12, 4); memcpy(&nr, data + 16, 4);
+    dce_memcpy(&version, data + 4, 4); dce_memcpy(&nv, data + 8, 4); dce_memcpy(&ns, data + 12, 4); dce_memcpy(&nr, data + 16, 4);
     if (version != 1 || nv > AIVOX_MAX_VOICES || ns > AIVOX_MAX_SLOTS || nr > AIVOX_MAX_VARIANTS) return -1;
     if (size != 20u + nv * 24u + ns * 8u + nr * 12u) return -1;
     const uint8_t *p = data + 20;
     for (uint32_t i = 0; i < nv; i++, p += 24) {
         aivox_voice_t *v = &a->voices[i];
-        memcpy(v->block, p, 16);
+        dce_memcpy(v->block, p, 16);
         v->block[16] = 0;
-        memcpy(&v->first, p + 16, 2); memcpy(&v->count, p + 18, 2);
+        dce_memcpy(&v->first, p + 16, 2); dce_memcpy(&v->count, p + 18, 2);
         v->pool = p[20];
         v->ally = (uint8_t)(p[21] & AIVOX_VOICE_ALLY);
         if ((uint32_t)v->first + v->count > ns) { aivox_reset(a); return -1; }
     }
     for (uint32_t i = 0; i < ns; i++, p += 8) {
         aivox_slot_t *s = &a->slots[i];
-        memcpy(&s->tag, p, 4); memcpy(&s->ticks, p + 4, 2);
+        dce_memcpy(&s->tag, p, 4); dce_memcpy(&s->ticks, p + 4, 2);
         s->voc = p[6];
         s->exact = p[7] & 1u;
     }
     for (uint32_t i = 0; i < nr; i++, p += 12) {
         aivox_variant_t *r = &a->variants[i];
-        memcpy(&r->actv, p, 4);
+        dce_memcpy(&r->actv, p, 4);
         r->voice = p[4]; r->pool = p[5];
-        memcpy(r->idle, p + 6, 4);
+        dce_memcpy(r->idle, p + 6, 4);
         if (r->voice != AIVOX_NO_VOICE && r->voice >= nv) { aivox_reset(a); return -1; }
     }
     a->voice_count = nv; a->slot_count = ns; a->variant_count = nr;
@@ -415,18 +416,18 @@ static aivox_unit_t *bind(aivox_t *a, unsigned index, const gameplay_actor_t *ac
     if (u->id == act->id) return u;
     static const uint8_t none[4] = { 0, 0, 0, 0 };
     const uint8_t *idle = none;
-    memset(u, 0, sizeof(*u));
+    dce_memset(u, 0, sizeof(*u));
     u->id = act->id;
     u->live = -1;
     u->last_finished = AIVOX_NONE_TIME;
     u->voice = (uint8_t)variant_voice(a, act->variant_tag, act->id, &idle);
-    memcpy(u->idle, idle, 4);
+    dce_memcpy(u->idle, idle, 4);
     return u;
 }
 
 static void release(aivox_t *a, unsigned index) {
     aivox_unit_t *u = &a->units[index];
-    memset(u, 0, sizeof(*u));
+    dce_memset(u, 0, sizeof(*u));
     u->id = UINT32_MAX; u->voice = AIVOX_NO_VOICE; u->live = -1;
 }
 
@@ -564,7 +565,7 @@ __attribute__((noinline)) static void run_friend_died(aivox_t *a, const gameplay
     float subject[3], cause[3] = { 0, 0, 0 };
     head_of(dead, subject);
     int have_cause = 0, killer_player = p->flags & 1;
-    if (killer_player) { memcpy(cause, l->eye, sizeof cause); have_cause = 1; }
+    if (killer_player) { dce_memcpy(cause, l->eye, sizeof cause); have_cause = 1; }
     else if (p->unseen && p->unseen - 1 < GP_MAX_ACTORS && g->actors[p->unseen - 1].occupied) { head_of(&g->actors[p->unseen - 1], cause); have_cause = 1; }
     const float range2 = FRIEND_RANGE * FRIEND_RANGE;
     int best = -1;
@@ -617,7 +618,8 @@ static void queue(aivox_t *a, unsigned type, const aivox_who_t *who, int kind, f
     if (!a->loaded || who->slot < 0 || who->slot >= GP_MAX_ACTORS) return;
     if (a->pending_count >= AIVOX_MAX_PENDING) {
         if (type != PEND_DIE) return;   /* a death outranks the rest: it takes the oldest entry's place */
-        memmove(&a->pending[0], &a->pending[1], (AIVOX_MAX_PENDING - 1) * sizeof(a->pending[0]));
+        dce_memmove(&a->pending[0], &a->pending[1],
+            (AIVOX_MAX_PENDING - 1) * sizeof(a->pending[0]));
         a->pending_count--;
     }
     aivox_pending_t *p = &a->pending[a->pending_count++];

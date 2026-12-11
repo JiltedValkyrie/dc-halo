@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "outpost_files.h"
+#include "dce_mem.h"
 #include "discio_route.h"   /* a disc loader: its reads take the same route as every other loader (tests/test_discio.py) */
 
 /* the host folders of tools/assets/build_map.py (FIREFIGHT_FLOOD_FOLDER, FIREFIGHT_HOST_FOLDER, then the maps that host a side); tests/test_outpost_story.py pins the list */

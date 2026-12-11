@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "finite_f32.h"
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* ---- the file ---------------------------------------------------------------------------------------------------------------------------
@@ -40,17 +41,17 @@ void dynlight_free(dynlight_set_t *s) {
     free(s->cluster);
     free(s->si);
     free(s->flares);
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
 }
 
 int dynlight_parse(dynlight_set_t *s, const uint8_t *d, size_t size) {
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     if (!d || size < DYNLIGHT_HEADER_BYTES || memcmp(d, "DCDL", 4)) return -1;
     uint32_t version;
     uint16_t c[7], nfl16 = 0;
-    memcpy(&version, d + 4, 4);
-    memcpy(c, d + 8, sizeof(c));
-    memcpy(&nfl16, d + 22, 2);   /* the flare count sits in the header's first spare bytes (0 in a file baked before flares) */
+    dce_memcpy(&version, d + 4, 4);
+    dce_memcpy(c, d + 8, sizeof(c));
+    dce_memcpy(&nfl16, d + 22, 2);   /* the flare count sits in the header's first spare bytes (0 in a file baked before flares) */
     if (version != DYNLIGHT_VERSION) return -2;
     const uint32_t no = c[0], nl = c[1], nf = c[2], ng = c[3], ns = c[4], nc = c[5], nsi = c[6];
     const uint32_t nfl = nfl16;
@@ -79,14 +80,14 @@ int dynlight_parse(dynlight_set_t *s, const uint8_t *d, size_t size) {
     const uint8_t *p = d + DYNLIGHT_HEADER_BYTES;
     for (uint32_t i = 0; i < no; i++, p += DYNLIGHT_OBJECT_BYTES) {
         dynlight_object_def_t *o = &s->objects[i];
-        memcpy(&o->model_tag, p, 4);
-        memcpy(o->pos, p + 4, 12);
+        dce_memcpy(&o->model_tag, p, 4);
+        dce_memcpy(o->pos, p + 4, 12);
         o->kind = p[16];
         o->fn_count = p[17];
-        memcpy(&o->fn_first, p + 18, 2);
-        memcpy(o->in_mode, p + 20, 4);
-        memcpy(o->in_const, p + 24, 16);
-        memcpy(&o->cc_first, p + 40, 2);
+        dce_memcpy(&o->fn_first, p + 18, 2);
+        dce_memcpy(o->in_mode, p + 20, 4);
+        dce_memcpy(o->in_const, p + 24, 16);
+        dce_memcpy(&o->cc_first, p + 40, 2);
         o->cc_count = p[42];
         if (o->fn_count > OBJFUNC_MAX || (uint32_t)o->fn_first + o->fn_count > nf || (uint32_t)o->cc_first + o->cc_count > nc ||
             !finite_all(o->pos, 3) || !finite_all(o->in_const, 4)) {
@@ -100,32 +101,32 @@ int dynlight_parse(dynlight_set_t *s, const uint8_t *d, size_t size) {
     for (uint32_t i = 0; i < nf; i++, p += OBJFUNC_RECORD_BYTES) objfunc_def_read(p, &s->fns[i]);
     for (uint32_t i = 0; i < nc; i++, p += DYNLIGHT_CC_BYTES) {
         dynlight_cc_def_t *cc = &s->ccs[i];
-        memcpy(cc->lower, p, 12);
-        memcpy(cc->upper, p + 12, 12);
+        dce_memcpy(cc->lower, p, 12);
+        dce_memcpy(cc->upper, p + 12, 12);
         cc->scaled_by = (int8_t)p[24];
         cc->darken_by = (int8_t)p[25];
         cc->flags = p[26];
     }
     for (uint32_t i = 0; i < nl; i++, p += DYNLIGHT_LIGHT_BYTES) {
         dynlight_light_def_t *L = &s->lights[i];
-        memcpy(&L->object, p, 2);
+        dce_memcpy(&L->object, p, 2);
         L->function = (int8_t)p[2];
         L->change_color = (int8_t)p[3];
-        memcpy(&L->flags, p + 4, 4);
-        memcpy(&L->interp, p + 8, 4);
-        memcpy(&L->radius, p + 12, 4);
-        memcpy(&L->rmod_lo, p + 16, 4);
-        memcpy(&L->rmod_hi, p + 20, 4);
-        memcpy(&L->cos_falloff, p + 24, 4);
-        memcpy(&L->cos_cutoff, p + 28, 4);
-        memcpy(L->col_lo, p + 32, 16);
-        memcpy(L->col_hi, p + 48, 16);
-        memcpy(&L->gel, p + 64, 2);
+        dce_memcpy(&L->flags, p + 4, 4);
+        dce_memcpy(&L->interp, p + 8, 4);
+        dce_memcpy(&L->radius, p + 12, 4);
+        dce_memcpy(&L->rmod_lo, p + 16, 4);
+        dce_memcpy(&L->rmod_hi, p + 20, 4);
+        dce_memcpy(&L->cos_falloff, p + 24, 4);
+        dce_memcpy(&L->cos_cutoff, p + 28, 4);
+        dce_memcpy(L->col_lo, p + 32, 16);
+        dce_memcpy(L->col_hi, p + 48, 16);
+        dce_memcpy(&L->gel, p + 64, 2);
         L->gel_fn[0] = (int8_t)p[66];
         L->gel_fn[1] = (int8_t)p[67];
         L->gel_fn[2] = (int8_t)p[68];
-        memcpy(L->gel_period, p + 72, 12);
-        memcpy(L->marker, p + 84, 32);
+        dce_memcpy(L->gel_period, p + 72, 12);
+        dce_memcpy(L->marker, p + 84, 32);
         L->marker[31] = 0;
         if (L->object >= no || L->gel >= (int)ng || L->gel < -1 || !finite_all(&L->radius, 5) || !finite_all(L->col_lo, 4) ||
             !finite_all(L->col_hi, 4) || !finite_all(L->gel_period, 3) || L->radius < 0.0f) {
@@ -140,15 +141,15 @@ int dynlight_parse(dynlight_set_t *s, const uint8_t *d, size_t size) {
     p += (size_t)ns * 4;
     for (uint32_t i = 0; i < nsi; i++, p += DYNLIGHT_SI_BYTES) {
         dynlight_si_t *r = &s->si[i];
-        memcpy(&r->shader, p, 4);
-        memcpy(&r->bitmap, p + 4, 4);
-        memcpy(&r->scale, p + 8, 4);
-        memcpy(&r->flags, p + 12, 4);
-        memcpy(r->on, p + 16, 12);
-        memcpy(r->off, p + 28, 12);
+        dce_memcpy(&r->shader, p, 4);
+        dce_memcpy(&r->bitmap, p + 4, 4);
+        dce_memcpy(&r->scale, p + 8, 4);
+        dce_memcpy(&r->flags, p + 12, 4);
+        dce_memcpy(r->on, p + 16, 12);
+        dce_memcpy(r->off, p + 28, 12);
         r->function = (int8_t)p[40];
-        memcpy(&r->period, p + 44, 4);
-        memcpy(&r->phase, p + 48, 4);
+        dce_memcpy(&r->period, p + 44, 4);
+        dce_memcpy(&r->phase, p + 48, 4);
         if (!finite_all(&r->scale, 1) || !finite_all(r->on, 3) || !finite_all(r->off, 3) || !finite_all(&r->period, 2)) {
             dynlight_free(s);
             return -8;
@@ -156,12 +157,12 @@ int dynlight_parse(dynlight_set_t *s, const uint8_t *d, size_t size) {
     }
     for (uint32_t i = 0; i < nfl; i++, p += DYNLIGHT_FLARE_BYTES) {
         dynlight_flare_def_t *f = &s->flares[i];
-        memcpy(&f->light, p, 2);
+        dce_memcpy(&f->light, p, 2);
         f->scale_fn = p[2];
         f->rot_fn = p[3];
         f->refl_flags = p[4];
-        memcpy(&f->near_fade, p + 6, 40);   /* near, far, radius lo / hi, bright lo / hi, rot scale / offset, cos falloff / cutoff */
-        memcpy(f->tint, p + 46, 12);
+        dce_memcpy(&f->near_fade, p + 6, 40);   /* near, far, radius lo / hi, bright lo / hi, rot scale / offset, cos falloff / cutoff */
+        dce_memcpy(f->tint, p + 46, 12);
         f->beam = p[58];
         if (f->light >= nl || f->scale_fn > 3 || f->beam > 1 || !finite_all(&f->near_fade, 10) || !finite_all(f->tint, 3)) {
             dynlight_free(s);
@@ -180,7 +181,7 @@ int dynlight_parse(dynlight_set_t *s, const uint8_t *d, size_t size) {
 }
 
 int dynlight_load(dynlight_set_t *s, const char *path) {
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     FILE *f = path ? fopen(path, "rb") : NULL;
     if (!f) return -1;
     uint8_t *buf = NULL;
@@ -201,7 +202,7 @@ int dynlight_load(dynlight_set_t *s, const char *path) {
 int dynlight_shader_lit(const dynlight_set_t *s, uint32_t tag) {
     for (uint32_t i = 0; i < s->lit_shader_count; i++) {
         uint32_t v;
-        memcpy(&v, &s->lit_shaders[i], 4);
+        dce_memcpy(&v, &s->lit_shaders[i], 4);
         if (v == tag) return 1;
     }
     return 0;
@@ -285,10 +286,10 @@ static int light_eval(const dynlight_set_t *s, uint32_t i, float intensity, floa
     change_colour(s, L->object, L->change_color, cc);
     if (!dynlight_colour(L, intensity, cc, colour, &radius)) return 0;   /* cc: white for NONE (global_real_rgb_white) */
     const float *pose = s->pose[i];
-    memcpy(o->pos, pose, 12);
-    memcpy(o->fwd, pose + 3, 12);
-    memcpy(o->up, pose + 6, 12);
-    memcpy(o->colour, colour, 12);
+    dce_memcpy(o->pos, pose, 12);
+    dce_memcpy(o->fwd, pose + 3, 12);
+    dce_memcpy(o->up, pose + 6, 12);
+    dce_memcpy(o->colour, colour, 12);
     o->radius = radius;
     o->inv_r2 = 1.0f / (radius * radius);
     o->brightness = colour[0] * 0.299f + colour[1] * 0.587f + colour[2] * 0.114f;
@@ -313,8 +314,8 @@ static int light_eval(const dynlight_set_t *s, uint32_t i, float intensity, floa
         rotate_angles(a[0], a[1], a[2], pose + 3, fw);
         rotate_angles(a[0], a[1], a[2], pose + 6, up);
         const shz_vec3_t l = shz_vec3_normalize(shz_vec3_cross(shz_vec3_init(fw[0], fw[1], fw[2]), shz_vec3_init(up[0], up[1], up[2])));
-        memcpy(o->fwd, fw, 12);   /* the gel's axes; the cone (none for a gel light in the census) uses the same forward */
-        memcpy(o->up, up, 12);
+        dce_memcpy(o->fwd, fw, 12);   /* the gel's axes; the cone (none for a gel light in the census) uses the same forward */
+        dce_memcpy(o->up, up, 12);
         o->left[0] = l.x; o->left[1] = l.y; o->left[2] = l.z;
     }
     return 1;
@@ -377,10 +378,10 @@ int dynlight_flare_eval(const dynlight_set_t *s, uint32_t i, dynlight_flare_fram
     const float alpha = shz_lerpf(L->col_lo[0], L->col_hi[0], intensity);   /* compressed_light_color alpha (:954-955, :998) */
     if (alpha <= 0.0f) return 0;
     const float *pose = s->pose[f->light];
-    memcpy(out->pos, pose, 12);
-    memcpy(out->fwd, pose + 3, 12);
-    if (f->tint[0] != 0.0f || f->tint[1] != 0.0f || f->tint[2] != 0.0f) memcpy(out->rgb, f->tint, 12);
-    else memcpy(out->rgb, colour, 12);
+    dce_memcpy(out->pos, pose, 12);
+    dce_memcpy(out->fwd, pose + 3, 12);
+    if (f->tint[0] != 0.0f || f->tint[1] != 0.0f || f->tint[2] != 0.0f) dce_memcpy(out->rgb, f->tint, 12);
+    else dce_memcpy(out->rgb, colour, 12);
     out->alpha = shz_clampf(alpha, 0.0f, 1.0f);
     out->scale = shz_clampf(intensity, 0.0f, 1.0f);
     return 1;
@@ -468,17 +469,17 @@ int dynlight_reach_for(const dynlight_frame_light_t *lights, int light_count, co
 }
 
 void dynlight_draw_world(const dynlight_set_t *s, const dynlight_frame_light_t *fl, float gain, dynlight_draw_light_t *o) {
-    memcpy(o->pos, fl->pos, 12);
-    memcpy(o->fwd, fl->fwd, 12);
+    dce_memcpy(o->pos, fl->pos, 12);
+    dce_memcpy(o->fwd, fl->fwd, 12);
     for (int k = 0; k < 3; k++) o->colour[k] = fl->colour[k] * gain;
     o->r2 = fl->radius * fl->radius;
     o->inv_r2 = fl->inv_r2;
     o->fscale = fl->fscale;
     o->foffset = fl->foffset;
     o->gel = fl->gel >= 0 && (uint32_t)fl->gel < s->gel_count ? s->gels + (size_t)fl->gel * DYNLIGHT_GEL_BYTES : NULL;
-    memcpy(o->gaxis[0], fl->fwd, 12);
-    memcpy(o->gaxis[1], fl->left, 12);
-    memcpy(o->gaxis[2], fl->up, 12);
+    dce_memcpy(o->gaxis[0], fl->fwd, 12);
+    dce_memcpy(o->gaxis[1], fl->left, 12);
+    dce_memcpy(o->gaxis[2], fl->up, 12);
     o->gel_mix = 1.0f;
 }
 

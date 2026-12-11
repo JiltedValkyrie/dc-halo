@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #if MW_DOSSIER_SAIRA
 #define DOSSIER_RESERVE (448u * 1024u)   /* VRAM LEDGER's gate: a match (held while the game runs) never eats it */
@@ -50,7 +51,7 @@ static int dossier_upload(dossier_atlas_t *a, font_id_t id) {
     dossier_vram += bytes;
     uint8_t *buf = memalign(32, bytes);
     if (!buf) return -1;
-    memset(buf, 0, bytes);
+    dce_memset(buf, 0, bytes);
     const int stride = (w + 1) / 2;
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
         const uint8_t b = src[y * stride + x / 2];

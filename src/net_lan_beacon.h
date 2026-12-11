@@ -22,6 +22,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "net_proto.h"
+#include "dce_mem.h"
 
 #define LAN_BEACON_PORT 5152u         /* beside HOST 5150 / JOIN 5151 */
 #define LAN_BEACON_VERSION 1u
@@ -46,7 +47,7 @@ typedef struct {
 typedef struct { lan_row_t row[LAN_BEACON_ROWS]; uint32_t revision; } lan_list_t;
 
 static inline unsigned lan_beacon_encode(uint8_t *out, const lan_beacon_t *b) {
-    memcpy(out, "HLB1", 4);
+    dce_memcpy(out, "HLB1", 4);
     out[4] = LAN_BEACON_VERSION; out[5] = b->map; out[6] = b->mode; out[7] = b->score; out[8] = b->players; out[9] = b->capacity; out[10] = b->flags;
     net_put16(out + 11, b->port); net_put32(out + 13, b->build); net_put32(out + 17, b->map_crc);
     net_put_name(out + 21, b->name);
@@ -55,7 +56,7 @@ static inline unsigned lan_beacon_encode(uint8_t *out, const lan_beacon_t *b) {
 /* 1 when n bytes are a beacon of this version and say something sane (a port, capacity 1..NET_MAX_HUMANS, players inside it); anything else is some other program's datagram: 0, no state touched */
 static inline int lan_beacon_decode(lan_beacon_t *b, const uint8_t *in, unsigned n) {
     if (n != LAN_BEACON_BYTES || memcmp(in, "HLB1", 4) || in[4] != LAN_BEACON_VERSION) return 0;
-    memset(b, 0, sizeof *b);
+    dce_memset(b, 0, sizeof *b);
     b->map = in[5]; b->mode = in[6]; b->score = in[7]; b->players = in[8]; b->capacity = in[9]; b->flags = in[10];
     b->port = net_get16(in + 11); b->build = net_get32(in + 13); b->map_crc = net_get32(in + 17);
     net_get_name(b->name, in + 21);

@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "mbedtls/platform_util.h"
+#include "../dce_mem.h"
 typedef struct {
     directory_endpoint_t endpoint;
     directory_request_t request;
@@ -53,7 +54,7 @@ static void *worker(void *context) {
         if(error&&error!=DB_ERR_NOT_FOUND)j->refused=1;
         if(!error) {
             directory_headers_t h={{reply.signature,strlen(reply.signature)},{reply.key,strlen(reply.key)}};
-            directory_trust_t trust={0};memcpy(trust.key,j->endpoint.master_key,32);
+            directory_trust_t trust={0};dce_memcpy(trust.key,j->endpoint.master_key,32);
             trust.now=reply.utc;trust.time_trusted=1;trust.network_version=NET_DIRECTORY_VERSION;
             directory_crypto_t crypto;directory_crypto_native(&crypto);
             j->ok=directory_dce_join_read(&j->join,j->id,j->request.response,j->request.length,&h,&trust,&crypto,reply.signature_time);
@@ -65,7 +66,7 @@ static void *worker(void *context) {
 int directory_relay_begin(const char id[17]) {
     if(job)return -1;
     job=calloc(1,sizeof *job);if(!job)return -1;
-    memcpy(job->id,id,17);
+    dce_memcpy(job->id,id,17);
     /* Same priority as the menu, like the search worker: menu submit is CPU, so one step lower gets a 10 ms slice
        about every 138 ms and TLS crypto outlasts the 30 s fetch budget. Lives only during a join. */
     const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT,.label="directory-join"};

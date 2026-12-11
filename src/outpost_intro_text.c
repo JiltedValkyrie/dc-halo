@@ -2,6 +2,7 @@
  * (the HUD font), every text line at most 34 characters after the placeholders are filled ({TAG} 4 characters, {SIR} sir / ma'am). Public text: it names no armour model, no
  * person but the sergeant and the two names the story links to, and no named claim about anyone held. */
 #include "outpost_intro.h"
+#include "dce_mem.h"
 
 #define H(s) { OI_HEADER, s }
 #define N(s) { OI_TEXT, s }

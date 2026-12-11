@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define HEADER_BYTES 16u
@@ -17,7 +18,8 @@ static unsigned vehicles, effects;
 
 static uint32_t u32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint16_t u16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
-static float f32(const uint8_t *p) { uint32_t v = u32(p); float f; memcpy(&f, &v, 4); return f; }
+static float f32(const uint8_t *p) { uint32_t v = u32(p); float f; dce_memcpy(&f, &v,
+    4); return f; }
 
 void vehfx_free(void) {
     free(buf);
@@ -38,7 +40,7 @@ int vehfx_load_memory(const uint8_t *data, uint32_t n) {
     }
     buf = malloc(n ? n : 1);
     if (!buf) return -1;
-    memcpy(buf, data, n);
+    dce_memcpy(buf, data, n);
     size = n;
     vehicles = nv;
     effects = ne;
@@ -79,7 +81,7 @@ const vehfx_vehicle_t *vehfx_vehicle(uint32_t vehi_tag) {
 int vehfx_effect(unsigned index, vehfx_effect_t *out) {
     if (!buf || index >= effects) return 0;
     const uint8_t *r = buf + HEADER_BYTES + vehicles * VEHICLE_BYTES + index * EFFECT_BYTES;
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     out->tag = u32(r);
     out->blast.falloff = f32(r + 4);
     out->blast.cutoff = f32(r + 8);

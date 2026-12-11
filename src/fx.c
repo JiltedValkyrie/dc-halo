@@ -6,6 +6,7 @@
 
 #include <sh4zam/shz_sh4zam.h>
 #include "dce_exp.h"
+#include "dce_mem.h"
 
 static void particle_kill(fx_t *fx, fx_particle_t *p);
 static int emitter_particle_step(fx_t *fx, fx_particle_t *p, float dt);
@@ -41,7 +42,7 @@ static float frand(fx_t *fx) {   /* 0..1 */
 static float frange(fx_t *fx, float lo, float hi) { return shz_lerpf(lo, hi, frand(fx)); }
 
 void fx_init(fx_t *fx) {
-    memset(fx, 0, sizeof(*fx));
+    dce_memset(fx, 0, sizeof(*fx));
     fx->rng = 0x9e3779b9u;
     fx->cap = FX_MAX;
     fx_set_decal_quality(fx, 1);   /* Balanced */
@@ -116,8 +117,8 @@ static fx_particle_t *spawn(fx_t *fx, unsigned sheet, unsigned flags, const floa
         return NULL;
     fx_particle_t *p = &fx->p[slot];
     fx->next = (slot + 1) % cap;
-    memset(p, 0, sizeof(*p));
-    memcpy(p->pos, pos, sizeof(p->pos));
+    dce_memset(p, 0, sizeof(*p));
+    dce_memcpy(p->pos, pos, sizeof(p->pos));
     p->life = life;
     p->size0 = size0;
     p->size1 = size1;
@@ -138,7 +139,7 @@ fx_particle_t *fx_spawn_sprite(fx_t *fx, uint32_t tag, unsigned bitmap, const fl
         return NULL;
     p->tag = tag;
     p->bitmap = (uint8_t)bitmap;
-    memcpy(p->uv, uv, sizeof(p->uv));
+    dce_memcpy(p->uv, uv, sizeof(p->uv));
     return p;
 }
 
@@ -217,8 +218,8 @@ void fx_decal_rot(fx_t *fx, const float pos[3], const float normal[3], float rad
         cap = FX_DECAL_MAX;
     fx_decal_t *d = &fx->d[fx->decal_next % cap];
     fx->decal_next = (fx->decal_next + 1) % cap;
-    memset(d, 0, sizeof(*d));
-    memcpy(d->pos, pos, sizeof(d->pos));
+    dce_memset(d, 0, sizeof(*d));
+    dce_memcpy(d->pos, pos, sizeof(d->pos));
     float nx = normal[0], ny = normal[1], nz = normal[2];
     float len2 = shz_vec3_magnitude_sqr(shz_vec3_init(nx, ny, nz));
     if (len2 < 1.0e-8f) {
@@ -483,7 +484,7 @@ void fx_sprite_uv(unsigned sheet, unsigned variant, float uv[4]) {
     }
     if (sheet >= FX_SHEETS) sheet = 0;
     if (variant >= FX_VARIANTS) variant = 0;
-    memcpy(uv, sprite_uv[sheet][variant], sizeof(float) * 4);
+    dce_memcpy(uv, sprite_uv[sheet][variant], sizeof(float) * 4);
 }
 
 float fx_fade(const fx_particle_t *p) {
@@ -547,7 +548,7 @@ int fx_emitters_parse(fx_emitters_t *e, const uint8_t *data, uint32_t size) {
     uint32_t keep_count = e->emitter_count;
     void (*keep_fn)(void *, const fx_emitter_t *, const fx_part_t *, const float *, const float *) = e->part_fn;
     void *keep_user = e->part_user;
-    memset(e, 0, sizeof(*e));
+    dce_memset(e, 0, sizeof(*e));
     e->emitter = keep;
     e->emitter_count = keep_count;
     e->part_fn = keep_fn;
@@ -555,7 +556,7 @@ int fx_emitters_parse(fx_emitters_t *e, const uint8_t *data, uint32_t size) {
     fx_att_header_t h;
     if (!data || size < sizeof(h))
         return -1;
-    memcpy(&h, data, sizeof(h));
+    dce_memcpy(&h, data, sizeof(h));
     if (h.magic != FX_ATT_MAGIC)
         return -2;
     if (h.version != FX_ATT_VERSION)
@@ -606,7 +607,7 @@ int fx_emitters_parse(fx_emitters_t *e, const uint8_t *data, uint32_t size) {
               (uint32_t)d->func_first + d->func_count > n[FX_ATT_FUNCS] || d->func_count > 4;
     }
     if (bad) {
-        memset(e->count, 0, sizeof(e->count));
+        dce_memset(e->count, 0, sizeof(e->count));
         return -5;
     }
     return 0;
@@ -1136,13 +1137,13 @@ static FX_NOINLINE void effect_update(fx_t *fx, fx_emitter_t *em, const fx_effec
 void fx_emitter_start(fx_t *fx, fx_emitter_t *em, unsigned def) {
     const fx_emitters_t *e = fx->emitters;
     float pos[3], r[9], light[3], rate = em->rate_scale > 0.0f ? em->rate_scale : 1.0f;
-    memcpy(pos, em->pos, sizeof(pos));
-    memcpy(r, em->r, sizeof(r));
-    memcpy(light, em->light, sizeof(light));
-    memset(em, 0, sizeof(*em));
-    memcpy(em->pos, pos, sizeof(pos));
-    memcpy(em->r, r, sizeof(r));
-    memcpy(em->light, light, sizeof(light));
+    dce_memcpy(pos, em->pos, sizeof(pos));
+    dce_memcpy(r, em->r, sizeof(r));
+    dce_memcpy(light, em->light, sizeof(light));
+    dce_memset(em, 0, sizeof(*em));
+    dce_memcpy(em->pos, pos, sizeof(pos));
+    dce_memcpy(em->r, r, sizeof(r));
+    dce_memcpy(em->light, light, sizeof(light));
     em->rate_scale = rate;
     em->def = (uint16_t)def;
     em->event = -1;
@@ -1201,7 +1202,7 @@ void fx_frame_from_forward(const float fwd[3], float r[9]) {
     const float m2 = shz_mag_sqr3f(fwd[0], fwd[1], fwd[2]);
     if (!(m2 > 1e-12f)) {   /* zero (or not a number): the identity */
         const float id[9] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f };
-        memcpy(r, id, sizeof(id));
+        dce_memcpy(r, id, sizeof(id));
         return;
     }
     const float inv = 1.0f / shz_sqrtf(m2);

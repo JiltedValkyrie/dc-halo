@@ -1,5 +1,6 @@
 /* Size-built (-Os) half of mp_net_vehicles.h: src/net/, so the campaign never builds it (mk/mp.mk). */
 #include "../mp_net_vehicles.h"
+#include "../dce_mem.h"
 
 static uint32_t mp_nv_axis_pack(const float v[3]) {
     uint32_t out = 0;
@@ -23,7 +24,7 @@ static int mp_nv_axis_valid(const float v[3]) { return shz_vec3_magnitude_sqr(sh
 static void mp_nv_ease_axis(float v[3], const float to[3], float k) {
     for (unsigned i = 0; i < 3; i++) v[i] += (to[i] - v[i]) * k;
     const float m = shz_vec3_magnitude_sqr(shz_vec3_init(v[0], v[1], v[2]));
-    if (m < 0.01f) { memcpy(v, to, 12); return; }
+    if (m < 0.01f) { dce_memcpy(v, to, 12); return; }
     const float s = shz_inv_sqrtf(m);
     for (unsigned i = 0; i < 3; i++) v[i] *= s;
 }
@@ -37,7 +38,7 @@ unsigned mp_nv_put(uint8_t *out, uint64_t live, uint16_t echo, const mp_nv_entry
         if (e->placement >= MP_NV_PLACEMENTS) return 0;
         for (unsigned s = 0; s < MP_NV_SEATS; s++) if (e->rider[s] > NET_MAX_PLAYERS) return 0;
         b[0] = e->placement; b[1] = e->flags; b[2] = (uint8_t)(e->rider[0] | e->rider[1] << 4); b[3] = (uint8_t)(e->rider[2] | e->rider[3] << 4); b += 1; b[3] = e->body;
-        b[4] = (uint8_t)e->turn; b[5] = e->wheel; b[6] = (uint8_t)e->speed; memcpy(b + 7, e->susp, 4);
+        b[4] = (uint8_t)e->turn; b[5] = e->wheel; b[6] = (uint8_t)e->speed; dce_memcpy(b + 7, e->susp, 4);
         for (unsigned k = 0; k < 3; k++) {
             const float p = net_f32_or_zero(&e->com[k]);
             if (shz_fabsf(p) > MP_NV_POS_BOUND) return 0;
@@ -53,7 +54,7 @@ unsigned mp_nv_put(uint8_t *out, uint64_t live, uint16_t echo, const mp_nv_entry
 int mp_nv_take(mp_nv_packet_t *out, const uint8_t *data, unsigned len) {
     mp_nv_packet_t p;
     if (len < MP_NV_HEAD_BYTES || data[0] > MP_NV_MAX_ENTRIES || len != MP_NV_HEAD_BYTES + data[0] * MP_NV_ENTRY_BYTES) return 0;
-    memset(&p, 0, sizeof p);
+    dce_memset(&p, 0, sizeof p);
     p.count = data[0]; p.echo = net_get16(data + 1);
     p.live = (uint64_t)net_get32(data + 3) | (uint64_t)net_get32(data + 7) << 32;
     uint64_t seen = 0;
@@ -68,7 +69,8 @@ int mp_nv_take(mp_nv_packet_t *out, const uint8_t *data, unsigned len) {
             used |= 1u << e->rider[s];
         }
         seen |= UINT64_C(1) << e->placement;
-        e->turn = (int8_t)b[4]; e->wheel = b[5]; e->speed = (int8_t)b[6]; memcpy(e->susp, b + 7, 4);
+        e->turn = (int8_t)b[4]; e->wheel = b[5]; e->speed = (int8_t)b[6]; dce_memcpy(e->susp, b + 7,
+            4);
         for (unsigned k = 0; k < 3; k++) {
             uint32_t q = (uint32_t)b[11 + 3*k] | (uint32_t)b[12 + 3*k] << 8 | (uint32_t)b[13 + 3*k] << 16;
             if (q & 0x800000u) q |= 0xFF000000u;
@@ -130,14 +132,14 @@ int mp_nv_smooth(mp_nv_track_t *t, float com[3], float forward[3], float up[3], 
     int jumped = 0;
     for (unsigned n = 0; n < ticks; n++) {
         if (t->age < MP_NV_COAST_TICKS) { t->age++; for (unsigned k = 0; k < 3; k++) t->com[k] += t->vel[k]; }
-        else memset(t->vel, 0, 12);
+        else dce_memset(t->vel, 0, 12);
         float d2 = 0.0f;
         for (unsigned k = 0; k < 3; k++) { const float d = t->com[k] - com[k]; d2 += d*d; }
-        if (d2 > MP_NV_SNAP_WU * MP_NV_SNAP_WU) { memcpy(com, t->com, 12); memcpy(forward, t->forward, 12); memcpy(up, t->up, 12); jumped = 1; continue; }
+        if (d2 > MP_NV_SNAP_WU * MP_NV_SNAP_WU) { dce_memcpy(com, t->com, 12); dce_memcpy(forward, t->forward, 12); dce_memcpy(up, t->up, 12); jumped = 1; continue; }
         for (unsigned k = 0; k < 3; k++) com[k] += (t->com[k] - com[k]) * MP_NV_BLEND;
         mp_nv_ease_axis(forward, t->forward, MP_NV_BLEND); mp_nv_ease_axis(up, t->up, MP_NV_BLEND);
     }
-    memcpy(vel, t->vel, 12);
+    dce_memcpy(vel, t->vel, 12);
     return jumped;
 }
 
@@ -148,7 +150,7 @@ void mp_nv_seat_tick(uint8_t *phase, uint8_t *left, unsigned ticks) {
 }
 
 void mp_nv_control(const net_action_t *a, int scout, vehicle_control_t *c) {
-    memset(c, 0, sizeof *c);
+    dce_memset(c, 0, sizeof *c);
     c->throttle_i = net_input_pin(net_f32_or_zero(&a->throttle_i), -1.0f, 1.0f);
     c->throttle_j = net_input_pin(net_f32_or_zero(&a->throttle_j), -1.0f, 1.0f);
     if (scout) {
@@ -161,7 +163,7 @@ void mp_nv_control(const net_action_t *a, int scout, vehicle_control_t *c) {
 }
 
 void mp_nv_own_note(mp_nv_own_t *o, uint32_t tick, const float com[3]) {
-    memcpy(o->com[tick & (MP_NV_RING - 1u)], com, 12); o->tick[tick & (MP_NV_RING - 1u)] = tick;
+    dce_memcpy(o->com[tick & (MP_NV_RING - 1u)], com, 12); o->tick[tick & (MP_NV_RING - 1u)] = tick;
 }
 
 int mp_nv_own_correct(mp_nv_own_t *o, const mp_nv_entry_t *e, uint16_t echo, uint32_t now, float com[3], float forward[3], float up[3], float vel[3]) {
@@ -170,8 +172,8 @@ int mp_nv_own_correct(mp_nv_own_t *o, const mp_nv_entry_t *e, uint16_t echo, uin
     float d2 = 0.0f;
     for (unsigned k = 0; k < 3; k++) { o->err[k] = e->com[k] - ref[k]; d2 += o->err[k] * o->err[k]; }
     if (d2 > MP_NV_SNAP_WU * MP_NV_SNAP_WU) {
-        memcpy(com, e->com, 12); memcpy(forward, e->forward, 12); memcpy(up, e->up, 12); memcpy(vel, e->vel, 12);
-        memset(o->err, 0, sizeof o->err); memset(o->tick, 0, sizeof o->tick);
+        dce_memcpy(com, e->com, 12); dce_memcpy(forward, e->forward, 12); dce_memcpy(up, e->up, 12); dce_memcpy(vel, e->vel, 12);
+        dce_memset(o->err, 0, sizeof o->err); dce_memset(o->tick, 0, sizeof o->tick);
         return 1;
     }
     mp_nv_ease_axis(forward, e->forward, 0.1f); mp_nv_ease_axis(up, e->up, 0.1f);

@@ -8,6 +8,7 @@
 #ifndef DCE_MP_PREDICTION_H
 #define DCE_MP_PREDICTION_H
 #include "net_snap.h"
+#include "dce_mem.h"
 
 #define MP_PREDICTION_TICKS 64u
 #define MP_PREDICTION_TOLERANCE 3.0f
@@ -26,20 +27,20 @@ typedef struct {
 _Static_assert(sizeof(mp_prediction_t) == 1552, "guest position history budget");
 
 static inline void mp_prediction_reset(mp_prediction_t *p, uint32_t life) {
-    memset(p, 0, sizeof *p); p->life = life;
+    dce_memset(p, 0, sizeof *p); p->life = life;
 }
 
 /* Check storage before floating point operations, also under fast-math. */
 static inline int mp_prediction_point(const float v[3]) {
     for (unsigned k = 0; k < 3; k++) {
-        uint32_t bits; memcpy(&bits, &v[k], sizeof bits);
+        uint32_t bits; dce_memcpy(&bits, &v[k], sizeof bits);
         if (!net_finite_bits(bits) || shz_fabsf(v[k]) > NET_SNAP_WORLD_BOUND) return 0;
     }
     return 1;
 }
 
 static inline shz_vec3_t mp_prediction_vector(const float pos[3]) {
-    shz_vec3_t v; memcpy(v.e, pos, sizeof v.e); return v;
+    shz_vec3_t v; dce_memcpy(v.e, pos, sizeof v.e); return v;
 }
 
 /* One sample per completed tick; a zero-tick render must not replace the
@@ -51,7 +52,7 @@ static inline int mp_prediction_note(mp_prediction_t *p, uint32_t tick,
     if (p->valid && (tick - p->latest == 0 || tick - p->latest >= 0x80000000u)) return 0;
     mp_prediction_position_t *own = &p->own[tick & (MP_PREDICTION_TICKS - 1u)];
     own->tick = tick; own->life = life; own->elevator = elevator;
-    memcpy(own->pos, pos, sizeof own->pos);
+    dce_memcpy(own->pos, pos, sizeof own->pos);
     p->latest = tick; p->valid = 1;
     return 1;
 }
@@ -94,13 +95,13 @@ static inline int mp_prediction_correct(mp_prediction_t *p, uint32_t now,
             MP_PREDICTION_TOLERANCE*MP_PREDICTION_TOLERANCE) return 0;
     shz_vec3_t moved = {.e={0,0,0}};
     if (matched) moved = shz_vec3_sub(target, mp_prediction_vector(pos));
-    memcpy(pos, target.e, sizeof target.e);
+    dce_memcpy(pos, target.e, sizeof target.e);
     if (matched) {
         /* Actual applied delta moves all samples of this life, preventing
          * a later echo from applying the same displacement again. */
         for (unsigned i = 0; i < MP_PREDICTION_TICKS; i++) if (p->own[i].life == life) {
             const shz_vec3_t shifted = shz_vec3_add(mp_prediction_vector(p->own[i].pos), moved);
-            memcpy(p->own[i].pos, shifted.e, sizeof shifted.e);
+            dce_memcpy(p->own[i].pos, shifted.e, sizeof shifted.e);
         }
     }
     return 1;

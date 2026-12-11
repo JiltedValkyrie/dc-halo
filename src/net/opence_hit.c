@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_hit.h"
 #include <string.h>
+#include "../dce_mem.h"
 
 #if DCE_MULTIPLAYER
 /* IEEE bit checks stay effective under -ffast-math. */
 static int finite32(float f) {
-    uint32_t u; memcpy(&u,&f,4);
+    uint32_t u; dce_memcpy(&u,&f,4);
     return (u & 0x7f800000u)!=0x7f800000u;
 }
 static int vector(const float *v, float bound) {
@@ -22,7 +23,7 @@ static int object_id(int32_t id) {
 }
 static int tag_id(int32_t id) { return id!=-1 && ((uint32_t)id>>16)!=0; }
 
-void opence_hit_close(opence_hit_t *s) { if (s) memset(s,0,sizeof *s); }
+void opence_hit_close(opence_hit_t *s) { if (s) dce_memset(s,0,sizeof *s); }
 void opence_hit_cancel(opence_hit_t *s) {
     if (!s) return;
     if (s->epoch==UINT32_MAX) s->loaded=0;
@@ -121,7 +122,7 @@ int opence_hit_observe(opence_hit_t *s, const opence_player_state_t *p,
         v->direction[2]*v->direction[2];
     if (d2<0.99f || d2>1.01f) return GP_HIT_NATIVE_DROPPED;
     opence_hit_binding_t binding;
-    memset(&binding,0,sizeof binding);
+    dce_memset(&binding,0,sizeof binding);
     if (resolve(user,v,&binding)!=1 || binding.owner_id!=b->native_id ||
         binding.owner_generation!=b->local_generation ||
         binding.owner_definition_id!=b->definition_id || !binding.target_generation ||
@@ -129,7 +130,7 @@ int opence_hit_observe(opence_hit_t *s, const opence_player_state_t *p,
         binding.owner_team<-1 || binding.owner_team>=128 ||
         !vector(binding.target_position,32768)) return GP_HIT_NATIVE_DROPPED;
     opence_hit_report_t report;
-    memset(&report,0,sizeof report);
+    dce_memset(&report,0,sizeof report);
     report.target_id=binding.target_id;
     report.damage.definition_id=(int32_t)s->mapping[v->projectile_index].impact_damage_id;
     /* source/items/projectiles.c:1560-1575, source/objects/damage.c:505-520.
@@ -137,10 +138,11 @@ int opence_hit_observe(opence_hit_t *s, const opence_player_state_t *p,
      * first operation is network_damage_deals (:1463), not guessed modifiers. */
     report.damage.flags=8; report.damage.owner_player=p->roster[p->local_slot];
     report.damage.owner_team=binding.owner_team; report.damage.owner_object_id=binding.owner_id;
-    memcpy(report.damage.origin,v->point,12); memcpy(report.damage.epicenter,v->point,12);
-    memcpy(report.damage.direction,v->direction,12); report.damage.scale=v->scale;
+    dce_memcpy(report.damage.origin,v->point,12); dce_memcpy(report.damage.epicenter,v->point,12);
+    dce_memcpy(report.damage.direction,v->direction,12); report.damage.scale=v->scale;
     report.damage.multiplier=1; report.damage.material_type=-1;
-    memcpy(report.target_position,binding.target_position,12); memcpy(report.normal,v->normal,12);
+    dce_memcpy(report.target_position,binding.target_position,12);
+    dce_memcpy(report.normal,v->normal,12);
     report.node=report.region=report.material=-1; report.has_normal=1;
     report.observed_host_tick=c->host_tick;
     opence_hit_entry_t *e=&s->queue[(s->head+s->count)%OPENCE_HIT_QUEUE];
@@ -176,7 +178,7 @@ size_t opence_hit_take(opence_hit_t *s, const opence_player_state_t *p,
     if (n>s->count) n=s->count;
     uint8_t *out=frame;
     for (unsigned i=0;i<n;i++)
-        memcpy(out+8+i*OPENCE_DIST_HIT_BYTES,s->queue[(s->head+i)%OPENCE_HIT_QUEUE].entry,OPENCE_DIST_HIT_BYTES);
+        dce_memcpy(out+8+i*OPENCE_DIST_HIT_BYTES,s->queue[(s->head+i)%OPENCE_HIT_QUEUE].entry,OPENCE_DIST_HIT_BYTES);
     /* Native distributed handler :5124-5125 passes entries/count, NOT wrapper
      * time, to network_damage_handle_reports. Age/history use each report's
      * host_time (network_damage.c:2247-2253), retained unchanged in entry. */
@@ -184,7 +186,7 @@ size_t opence_hit_take(opence_hit_t *s, const opence_player_state_t *p,
         out+8,n*OPENCE_DIST_HIT_BYTES,OPENCE_DIST_TCP,OPENCE_DIST_FROM_CLIENT);
     if (bytes) {
         ++s->epoch; s->peek_count=(uint8_t)n; s->peek_tick=c->client_tick; s->host_tick=c->host_tick;
-        memset(receipt,0,sizeof *receipt);
+        dce_memset(receipt,0,sizeof *receipt);
         receipt->connection_generation=s->connection_generation;
         receipt->content_generation=s->content_generation;
         receipt->local_generation=s->local_generation; receipt->local_id=s->local_id;

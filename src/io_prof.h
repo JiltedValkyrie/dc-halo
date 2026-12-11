@@ -9,6 +9,7 @@
 #define IO_PROF_H
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define IO_WINDOW 120u
 enum io_src {
@@ -58,14 +59,14 @@ static inline void io_acc_add(io_acc_t *d, const io_acc_t *s) {
 /* A level load or a cutscene start: what the load read is not a frame's IO (io_prof_frame_end runs only in the frame loops), so the open frame and the window start empty.
  * The published window (out) and the source context stay. */
 static inline void io_prof_reset(io_prof_t *p) {
-    memset(p->cur, 0, sizeof(p->cur));
-    memset(&p->win, 0, sizeof(p->win));
+    dce_memset(p->cur, 0, sizeof(p->cur));
+    dce_memset(&p->win, 0, sizeof(p->win));
 }
 /* The frame just ended: len_us is its length. Folds cur into the window, publishes every IO_WINDOW frames, clears cur. */
 static inline void io_prof_frame_end(io_prof_t *p, uint64_t len_us) {
     io_win_t *w = &p->win;
     const uint32_t total = io_acc_total_us(p->cur);
-    memcpy(p->last, p->cur, sizeof(p->last));
+    dce_memcpy(p->last, p->cur, sizeof(p->last));
     p->last_us = total;
     for (unsigned i = 0; i < IOS_N; i++) io_acc_add(&w->sum[i], &p->cur[i]);
     for (unsigned i = 0; i < IOS_SAVE; i++) if (p->cur[i].read_worst_us > p->read_worst_us) p->read_worst_us = p->cur[i].read_worst_us;
@@ -75,13 +76,13 @@ static inline void io_prof_frame_end(io_prof_t *p, uint64_t len_us) {
     if (total > w->worst_frame_us) {
         w->worst_frame_us = total;
         w->worst_frame_len_us = (uint32_t)(len_us > 0xffffffffu ? 0xffffffffu : len_us);
-        memcpy(w->worst_frame, p->cur, sizeof(w->worst_frame));
+        dce_memcpy(w->worst_frame, p->cur, sizeof(w->worst_frame));
     }
-    memset(p->cur, 0, sizeof(p->cur));
+    dce_memset(p->cur, 0, sizeof(p->cur));
     if (w->frames >= IO_WINDOW) {
         p->out = *w;
         p->valid = 1;
-        memset(w, 0, sizeof(*w));
+        dce_memset(w, 0, sizeof(*w));
     }
 }
 

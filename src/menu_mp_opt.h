@@ -14,6 +14,7 @@
 #include "mp_types.h"
 #include "mp_vehicles.h"
 #include "menu.h"
+#include "dce_mem.h"
 
 extern uint8_t menu_mp_opt_store[MP_SET_COUNT];
 
@@ -158,6 +159,6 @@ static inline int mpo_custom_any(void) {
     return 0;
 }
 
-static inline void mpo_restore_all(void) { memset(menu_mp_opt_store, 0, MP_SET_COUNT); }
+static inline void mpo_restore_all(void) { dce_memset(menu_mp_opt_store, 0, MP_SET_COUNT); }
 
 #endif

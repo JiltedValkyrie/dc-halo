@@ -18,6 +18,7 @@
 #include "firefight_chat_data.h"
 #include "firefight_slots.h"   /* OUTPOST: who sits in the bot slots */
 #include "menu_widgets.h"
+#include "dce_mem.h"
 
 #define FFC_TEXT_MAX 40          /* the longest typed line (a bot's line is at most FFB_LINE_MAX) */
 #define FFC_SHOWN 5              /* lines on the panel */
@@ -70,9 +71,9 @@ static inline uint32_t ffc_rand(ffc_t *c) {
 }
 
 static inline void ffc_init(ffc_t *c, uint32_t seed, unsigned bots) {
-    memset(c, 0, sizeof(*c));
+    dce_memset(c, 0, sizeof(*c));
     c->rng = seed ? seed : 0x2545f491u;
-    memset(c->last_variant, 0xff, sizeof(c->last_variant));
+    dce_memset(c->last_variant, 0xff, sizeof(c->last_variant));
     c->bots_present = (uint8_t)(bots > FFB_BOTS ? FFB_BOTS : bots);
     for (int b = 0; b < FFB_BOTS; b++) { c->orders[b].follow = FFB_FOLLOW_NORMAL; c->orders[b].stance = FFB_STANCE_NORMAL; c->orders[b].vehicle = FFB_DRIVE_NONE; }
     c->wheel_sel = -1;
@@ -126,7 +127,7 @@ static inline int ffc_legend(const char *en) {
         while (ffc_letter(en[j])) { if (j - i < sizeof(word) - 1) word[j - i] = (char)(en[j] >= 'A' && en[j] <= 'Z' ? en[j] + 32 : en[j]); j++; }
         if (j - i >= sizeof(word)) word[0] = 0;
         if (!strcmp(word, "chief") && (!strcmp(prev, "the") || !strcmp(prev, "master"))) return 1;
-        memcpy(prev, word, sizeof(prev));
+        dce_memcpy(prev, word, sizeof(prev));
         i = j;
     }
     return 0;
@@ -139,7 +140,7 @@ static inline void ffc_set_player(ffc_t *c, const char *tag, int female) {
         if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
         if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || (ch == '-' && (n == 1 || n == 2))) c->tag[n++] = ch;
     }
-    memset(c->tag + n, 0, 5u - (unsigned)n);
+    dce_memset(c->tag + n, 0, 5u - (unsigned)n);
     c->female = female ? 1u : 0u;
 }
 /* The bots' lines say "Chief" to the player and "sir": in OUTPOST the player is a new Spartan, so "Chief" (and "Chief's") becomes the TAG and "sir" follows the player's gender
@@ -173,7 +174,7 @@ static inline void ffc_subst_tr(const ffc_t *c, const char *en, const char *in, 
         else if (c->female && sir && !strcmp(word, sir)) { snprintf(buf, sizeof(buf), "%s", maam); if (in[i] >= 'A' && in[i] <= 'Z') buf[0] = (char)(buf[0] - 32); swap = buf; }
         if (swap) { for (size_t k = 0; swap[k] && n + 1 < cap; k++) out[n++] = swap[k]; }
         else for (size_t k = i; k < j && n + 1 < cap; k++) out[n++] = in[k];
-        memcpy(prev, word, sizeof(prev));
+        dce_memcpy(prev, word, sizeof(prev));
         i = j;
     }
     out[n] = 0;
@@ -351,9 +352,9 @@ static inline void ffc_lower_copy(char *out, size_t cap, const char *in, size_t 
 }
 static inline void ffc_names_make(int bot, ffc_names_t *n) {
     const int pe = ffc_persona(bot);
-    memset(n, 0, sizeof(*n));   /* every branch starts clean: the companion path read stale tag/ctr bytes in ffc_resolve_shared_tag */
+    dce_memset(n, 0, sizeof(*n));   /* every branch starts clean: the companion path read stale tag/ctr bytes in ffc_resolve_shared_tag */
     if (pe >= FFB_BOTS && ffa_id_is_import(pe)) {   /* a friend's imported bot, "XK7Q-B0": dash free forms (the typed line loses its dashes: "xk7q-b0" is "xk7q" "b0"), see ffc_names_t */
-        memset(n, 0, sizeof(*n));
+        dce_memset(n, 0, sizeof(*n));
         const char *s = ffa_slot_callsign[bot];
         const char *dash = strrchr(s, '-');
         const size_t tl = dash ? (size_t)(dash - s) : strlen(s);
@@ -363,13 +364,13 @@ static inline void ffc_names_make(int bot, ffc_names_t *n) {
         for (size_t i = 0; dash && dash[1 + i] && i + 1 < sizeof(n->ctr); i++) { const char c = dash[1 + i]; n->ctr[i] = (char)(c >= 'A' && c <= 'Z' ? c + 32 : c); n->ctr[i + 1] = 0; }
         { const char c = n->ctr[0] && n->ctr[1] ? n->ctr[1] : 0; n->rank = (uint8_t)(c >= '0' && c <= '9' ? 1 + (c - '0') : c >= 'a' && c <= 'z' ? 11 + (c - 'a') : 0); }
         { size_t m = 0; for (size_t i = 0; s[i] && m + 1 < sizeof(n->call); i++) if (s[i] != '-') { const char c = s[i]; n->call[m++] = (char)(c >= 'A' && c <= 'Z' ? c + 32 : c); } n->call[m] = 0; }   /* "xk7qb0" */
-        if (k >= 3) memcpy(n->first, n->tag, k + 1);   /* a TAG of 3 or 4 characters names the bot like a first name (with prefixes) */
-        else { memcpy(n->nick, n->tag, k + 1); n->nicks = n->nick; return; }   /* 1 or 2 characters: only with a comma or colon after it, as any short nickname ("a" and "k7" are ordinary words) */
+        if (k >= 3) dce_memcpy(n->first, n->tag, k + 1);   /* a TAG of 3 or 4 characters names the bot like a first name (with prefixes) */
+        else { dce_memcpy(n->nick, n->tag, k + 1); n->nicks = n->nick; return; }   /* 1 or 2 characters: only with a comma or colon after it, as any short nickname ("a" and "k7" are ordinary words) */
         n->nicks = "";
         return;
     }
     if (pe >= FFB_BOTS) {   /* a roster bot: its callsign, and its full name's first and last word when the team gave one */
-        memset(n, 0, sizeof(*n));
+        dce_memset(n, 0, sizeof(*n));
         ffc_lower_copy(n->call, sizeof(n->call), ffa_slot_callsign[bot], 15);
         const char *full = ffa_slot_full[bot];
         if (full) {
@@ -575,7 +576,7 @@ enum { FFC_TYPE_IDLE, FFC_TYPE_OPEN, FFC_TYPE_TYPING, FFC_TYPE_SENT, FFC_TYPE_CA
 static inline int ffc_type_update(ffc_t *c, const uint8_t keys[32], int allow, float dt) {
     uint8_t edges[32];
     for (int i = 0; i < 32; i++) edges[i] = (uint8_t)(keys[i] & ~c->keys_prev[i]);
-    memcpy(c->keys_prev, keys, 32);
+    dce_memcpy(c->keys_prev, keys, 32);
     if (!c->typing) {
         if (allow && (ffc_key(edges, KEY_ENTER) || ffc_key(edges, FFC_HID_T))) {
             c->typing = 1; c->len = 0; c->text[0] = 0; c->repeat_s = 0.0f;
@@ -587,7 +588,7 @@ static inline int ffc_type_update(ffc_t *c, const uint8_t keys[32], int allow, f
     if (ffc_key(edges, KEY_ENTER)) {
         c->typing = 0;
         char line[FFC_TEXT_MAX + 1];
-        memcpy(line, c->text, sizeof(line));
+        dce_memcpy(line, c->text, sizeof(line));
         c->len = 0; c->text[0] = 0;
         if (line[0]) { ffc_player_text(c, line); return FFC_TYPE_SENT; }
         return FFC_TYPE_CANCELLED;   /* Enter on an empty line closes it */

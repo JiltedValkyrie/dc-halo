@@ -6,6 +6,7 @@
  * (tests/test_perf_window.py pins that), so taking PRFC0 and giving it back cleared changes no gameplay or audio clock. */
 #include <dc/perfctr.h>
 #include "kos_perf_core.h"
+#include "dce_mem.h"
 
 _Static_assert(PMCR_INSTRUCTION_ISSUED_MODE == 0x13 && PMCR_FPU_INSTRUCTION_ISSUED_MODE == 0x15, "kp_pairs event numbers");
 _Static_assert(PMCR_INSTRUCTION_CACHE_MISS_MODE == 0x08 && PMCR_OPERAND_CACHE_MISS_MODE == 0x0f, "kp_pairs event numbers");

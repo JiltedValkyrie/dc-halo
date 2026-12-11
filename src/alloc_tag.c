@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #if SHADERS_TEST || SERIAL_VERBOSE
 void *__real_malloc(size_t n);
@@ -66,7 +67,7 @@ static void owner_add(void *p, size_t n, void *caller) {
         owner_pending_set = 0;
         owner_label = (owner_label + 1) % ALLOC_OWNER_LABELS;
         owner_text_gen[owner_label] = ++owner_gen;
-        memcpy(owner_text[owner_label], owner_pending, ALLOC_OWNER_TEXT);
+        dce_memcpy(owner_text[owner_label], owner_pending, ALLOC_OWNER_TEXT);
     }
     owner_chunk[owner_n++] = (owner_chunk_t){ (uintptr_t)p, (uintptr_t)caller, (uint32_t)n, (uint16_t)owner_label, owner_label < ALLOC_OWNER_LABELS ? owner_text_gen[owner_label] : 0 };
     if ((uintptr_t)p < owner_lo) owner_lo = (uintptr_t)p;
@@ -87,7 +88,8 @@ void alloc_owner_rows(const char *where) {
     static uint32_t sum[ALLOC_OWNER_LABELS + 1], big[ALLOC_OWNER_LABELS + 1];
     static uintptr_t big_caller[ALLOC_OWNER_LABELS + 1];
     static uint16_t count[ALLOC_OWNER_LABELS + 1];
-    memset(sum, 0, sizeof sum); memset(big, 0, sizeof big); memset(count, 0, sizeof count);
+    dce_memset(sum, 0, sizeof sum); dce_memset(big, 0, sizeof big); dce_memset(count, 0,
+        sizeof count);
     uint32_t total = 0;
     for (unsigned i = 0; i < owner_n; i++) {
         const owner_chunk_t *c = &owner_chunk[i];

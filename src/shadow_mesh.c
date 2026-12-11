@@ -6,6 +6,7 @@
 #include <sh4zam/shz_sh4zam.h>
 
 #include "shadow.h"
+#include "dce_mem.h"
 
 static shz_vec3_t v3(const float p[3]) { return shz_vec3_init(p[0], p[1], p[2]); }
 static void put(float out[3], shz_vec3_t v) { out[0] = v.x; out[1] = v.y; out[2] = v.z; }
@@ -18,8 +19,8 @@ void sm_begin_cell(sm_t *s, float cell) {
     s->nv = s->nt = s->nlit = s->ne = 0;
     s->nvol = s->full = 0;
     s->cell = cell > 0.0f ? cell : 0.0f;
-    memset(s->weld, 0xFF, sizeof(s->weld));   /* -1: empty */
-    if (s->cell > 0.0f) memset(s->tslot, 0xFF, sizeof(s->tslot));
+    dce_memset(s->weld, 0xFF, sizeof(s->weld));   /* -1: empty */
+    if (s->cell > 0.0f) dce_memset(s->tslot, 0xFF, sizeof(s->tslot));
 }
 
 float sm_cell_size(unsigned level, float unit) {
@@ -28,7 +29,7 @@ float sm_cell_size(unsigned level, float unit) {
 }
 
 void sm_cell_key(float cell, unsigned node, const float p[3], float key[3]) {
-    if (!(cell > 0.0f)) { memcpy(key, p, 12); return; }
+    if (!(cell > 0.0f)) { dce_memcpy(key, p, 12); return; }
     const float inv = shz_invf(cell);
     for (int a = 0; a < 3; a++) {
         const float x = p[a] * inv;
@@ -39,7 +40,7 @@ void sm_cell_key(float cell, unsigned node, const float p[3], float key[3]) {
 
 static unsigned weld_hash(const float key[3]) {
     uint32_t b[3];
-    memcpy(b, key, sizeof(b));
+    dce_memcpy(b, key, sizeof(b));
     return (b[0] * 73856093u ^ b[1] * 19349663u ^ b[2] * 83492791u) & (SM_WELD_SLOTS - 1);
 }
 
@@ -49,8 +50,8 @@ int sm_vertex(sm_t *s, const float key[3], const float view[3]) {
         const int id = s->weld[h];
         if (id < 0) {
             if (s->nv >= SM_MAX_VERTS) { s->full = 1; return -1; }
-            memcpy(s->key[s->nv], key, 12);
-            memcpy(s->v[s->nv], view, 12);
+            dce_memcpy(s->key[s->nv], key, 12);
+            dce_memcpy(s->v[s->nv], view, 12);
             s->cnt[s->nv] = 1;
             s->weld[h] = (int16_t)s->nv;
             return s->nv++;
@@ -120,11 +121,11 @@ unsigned sm_light(sm_t *s, const float dir[3]) {
     if (groups > SM_MAX_VOLUMES) { s->full = 1; return 0; }
     for (unsigned i = 0; i < nlit; i++) {   /* stable by group */
         const unsigned t = order[i];
-        memcpy(s->lit[start[s->group[t]]++], s->tri[t], 6);
+        dce_memcpy(s->lit[start[s->group[t]]++], s->tri[t], 6);
     }
     s->nlit = (uint16_t)nlit;
     /* the walls: an edge of the lit triangles of one group that only one of them uses (its neighbour is unlit, in another group, or missing) */
-    memset(edge_slot, 0, sizeof(edge_slot));
+    dce_memset(edge_slot, 0, sizeof(edge_slot));
     unsigned first = 0, v = 0;
     for (unsigned g = 0; g < 256; g++) {   /* lit[] is grouped: walk it by group */
         if (!count[g]) continue;
@@ -161,8 +162,8 @@ unsigned sm_light(sm_t *s, const float dir[3]) {
 
 void sm_lit_copy(sm_lit_t *d, const sm_t *s) {
     d->nv = s->nv; d->nlit = s->nlit; d->nvol = s->nvol;
-    memcpy(d->v, s->v, sizeof(d->v[0]) * s->nv);
-    memcpy(d->lit, s->lit, sizeof(d->lit[0]) * s->nlit);
+    dce_memcpy(d->v, s->v, sizeof(d->v[0]) * s->nv);
+    dce_memcpy(d->lit, s->lit, sizeof(d->lit[0]) * s->nlit);
     for (unsigned i = 0; i < s->nvol; i++) { d->vol[i].lit0 = s->vol[i].lit0; d->vol[i].lit_n = s->vol[i].lit_n; }
 }
 
@@ -174,7 +175,7 @@ unsigned sm_prisms(const sm_lit_t *s, unsigned vol, const float dir[3], const fl
     const float inv = shz_invf(facing);
     float top[SM_MAX_VERTS][3], drop[SM_MAX_VERTS][3];
     uint8_t made[SM_MAX_VERTS];
-    memset(made, 0, s->nv);
+    dce_memset(made, 0, s->nv);
     #define MAKE(id) do { if (!made[id]) { \
         const shz_vec3_t vv = v3(s->v[id]); \
         float t = shz_vec3_dot(shz_vec3_sub(p, vv), n) * -inv;   /* the vertex to the plane along dir */ \
@@ -182,7 +183,7 @@ unsigned sm_prisms(const sm_lit_t *s, unsigned vol, const float dir[3], const fl
         put(top[id], shz_vec3_add(vv, shz_vec3_scale(d, SM_BIAS))); \
         put(drop[id], shz_vec3_add(vv, shz_vec3_scale(d, t + SM_MARGIN * inv))); \
         made[id] = 1; } } while (0)
-    #define TRI(o, x, y, z) do { memcpy(out[o][0], x, 12); memcpy(out[o][1], y, 12); memcpy(out[o][2], z, 12); } while (0)
+    #define TRI(o, x, y, z) do { dce_memcpy(out[o][0], x, 12); dce_memcpy(out[o][1], y, 12); dce_memcpy(out[o][2], z, 12); } while (0)
     unsigned n_out = 0;
     const unsigned l0 = s->vol[vol].lit0, ln = s->vol[vol].lit_n;
     for (unsigned i = l0; i < l0 + ln; i++) {

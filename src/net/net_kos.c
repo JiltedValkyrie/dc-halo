@@ -67,6 +67,7 @@
 #include "../net_proto.h"
 #include "net_modem_tx.h"
 #include <dc/g2bus.h>
+#include "../dce_mem.h"
 
 /* Threads: lower priority number = runs first, so +1 is one below the game thread. */
 #define NET_WORK_STACK (16 * 1024)      /* the bring-up / close thread: net_init, DHCP, dial, hang-up run on it; joined when the game thread sees it done */
@@ -117,7 +118,7 @@ static size_t net_free_ram(void) {   /* = sys_free_ram (level.c) */
 static uint32_t net_pack_ip(const uint8_t *a) { return (uint32_t)a[0] << 24 | (uint32_t)a[1] << 16 | (uint32_t)a[2] << 8 | a[3]; }
 
 static void net_sockaddr(struct sockaddr_in *a, uint32_t ip, uint16_t port) {
-    memset(a, 0, sizeof *a);
+    dce_memset(a, 0, sizeof *a);
     a->sin_family = AF_INET; a->sin_port = htons(port); a->sin_addr.s_addr = htonl(ip);
 }
 
@@ -322,12 +323,12 @@ __attribute__((noinline)) static void net_isp_field(char *out, size_t cap, const
     size_t n = strnlen(field, field_len);
     if (!n) { strncpy(out, fallback, cap - 1); out[cap - 1] = 0; return; }
     if (n > cap - 1) n = cap - 1;
-    memcpy(out, field, n); out[n] = 0;
+    dce_memcpy(out, field, n); out[n] = 0;
 }
 
 static void net_isp_read(net_isp_t *isp) {
     flashrom_ispcfg_t cfg;
-    memset(&cfg, 0, sizeof cfg);
+    dce_memset(&cfg, 0, sizeof cfg);
     flashrom_get_ispcfg(&cfg);   /* no saved settings: the fields stay empty, the DreamPi defaults are used */
     net_isp_field(isp->number, sizeof isp->number, cfg.phone1, sizeof cfg.phone1, NET_DIAL_DEFAULT);
     net_isp_field(isp->login, sizeof isp->login, cfg.ppp_login, sizeof cfg.ppp_login, NET_LOGIN_DEFAULT);
@@ -337,9 +338,9 @@ static void net_isp_read(net_isp_t *isp) {
 /* Modem step 1: register the "ppp" interface and dial; leaves our bounded device in place of KOS's. net.ppp_on from here: the close must undo it. */
 static int net_modem_dial(const char *number) {
     int rate = 0;   /* the connect rate, not used */
-    memset(&net_modem_frame, 0, sizeof net_modem_frame);
+    dce_memset(&net_modem_frame, 0, sizeof net_modem_frame);
 #if NET_MODEM_DIAG
-    net_diag_stalls = 0; memset(net_diag_stall_regs, 0, sizeof net_diag_stall_regs);
+    net_diag_stalls = 0; dce_memset(net_diag_stall_regs, 0, sizeof net_diag_stall_regs);
 #endif
     if (ppp_init() < 0) return NET_E_PPP;
     net.ppp_on = net.modem_on = 1;   /* modem_on before ppp_modem_init: a dial that fails half-way still gets modem_shutdown */
@@ -544,7 +545,7 @@ int net_link_open(uint16_t local_port, const net_static_t *static_ip) {
     net_game_thread = thd_get_current();
     if (net.state == NET_L_STARTING) { net.close_pending = 0; return 0; }   /* asked again during the bring-up: it goes on (a close asked meanwhile is off) */
     if (net.state != NET_L_DOWN || net.parked) return -1;   /* parked: the old stack is not freed yet (net_park) */
-    memset(&net.static_ip, 0, sizeof net.static_ip);
+    dce_memset(&net.static_ip, 0, sizeof net.static_ip);
     if (static_ip) net.static_ip = *static_ip;
     net.port = local_port ? local_port : (uint16_t)NET_PORT_CLIENT;
     net.error = NET_E_NONE; net.type = net.trying = NET_LINK_NONE; net.reported = NET_L_DOWN; net.tx_dropped = 0;

@@ -1,6 +1,7 @@
 #include "weapon_audio.h"
 #include "sfx.h"
 #include <stdint.h>
+#include "dce_mem.h"
 
 static int loop_channel = -1, start_channel = -1;
 static uint32_t loop_entry = UINT32_MAX;

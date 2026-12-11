@@ -1,10 +1,11 @@
 #include "directory_request.h"
 #include <string.h>
+#include "../dce_mem.h"
 _Static_assert(sizeof(directory_request_t) < 20u * 1024u,
                "menu directory staging must stay below 20 KiB");
 static void clear(directory_request_t *r, directory_status_t status) {
-    memset(r->response, 0, sizeof r->response);
-    memset(&r->result, 0, sizeof r->result);
+    dce_memset(r->response, 0, sizeof r->response);
+    dce_memset(&r->result, 0, sizeof r->result);
     r->length = 0; r->status = status;
 }
 static int current(const directory_request_t *r, uint32_t g) {
@@ -26,7 +27,7 @@ int directory_request_append(directory_request_t *r, uint32_t g,
     if ((!bytes && n) || n > sizeof r->response - r->length) {
         clear(r, DIRECTORY_FAILED); return 0;
     }
-    if (n) memcpy(r->response + r->length, bytes, n);
+    if (n) dce_memcpy(r->response + r->length, bytes, n);
     r->length += n; return 1;
 }
 int directory_request_finish(directory_request_t *r, uint32_t g,
@@ -35,7 +36,7 @@ int directory_request_finish(directory_request_t *r, uint32_t g,
     if (!directory_response_read(&r->result, r->response, r->length, headers, trust, crypto)) {
         clear(r, DIRECTORY_FAILED); return 0;
     }
-    memset(r->response, 0, sizeof r->response);
+    dce_memset(r->response, 0, sizeof r->response);
     r->length = 0; r->status = DIRECTORY_READY; return 1;
 }
 void directory_request_cancel(directory_request_t *r) {

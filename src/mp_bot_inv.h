@@ -20,6 +20,7 @@
 #include <string.h>
 #include "mp_bot_gun.h"
 #include "mp_bot_style.h"   /* #230: MP_BAND_* */
+#include "dce_mem.h"
 
 #define MP_INV_SWAP_TICKS 15
 #define MP_BOT_SNIPER_FAR_WU 20.0f   /* #169 S4: Scholar's far band (> 20 wu); the hand gives it back under 18.5 wu (level.c sets mp_bot_inv_t.far) */
@@ -49,7 +50,7 @@ static inline int mp_inv_usable(uint8_t kind, const mp_bot_gun_t *guns, unsigned
 
 /* A new bot's guns: `hand` and `holster` kinds with their loaded / reserve rounds. */
 static inline void mp_inv_arm(mp_bot_inv_t *v, mp_bot_trigger_t *hand, uint8_t k0, int loaded0, int reserve0, uint8_t k1, int loaded1, int reserve1) {
-    memset(v, 0, sizeof(*v));
+    dce_memset(v, 0, sizeof(*v));
     v->kind[0] = k0; v->kind[1] = k1;
     mp_bot_trigger_arm(hand, loaded0, reserve0);
     mp_bot_trigger_arm(&v->other, loaded1, reserve1);

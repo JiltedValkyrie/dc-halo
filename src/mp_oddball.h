@@ -14,6 +14,7 @@
 #include <string.h>
 #include "mp_netgame.h"
 #include "mp_presets.h"
+#include "dce_mem.h"
 
 #define MP_ODDBALL_MAX_BALLS 16          /* MAXIMUM_ODDBALLS: tokens of the magic / terminator types (Accumulation has 16) */
 #define MP_ODDBALL_OBJECTS 4             /* ball OBJECTS a normal Oddball keeps (DEPARTURE: OpenCE allows 16; RAM, the menu offers 1; mp_oddball_load clamps) */
@@ -129,15 +130,15 @@ static inline int16_t mp_oddball_find_spawn(const mp_netgame_t *ng, int ball, fl
 
 static inline void mp_oddball_spawn_pos(const mp_oddball_t *o, const mp_netgame_t *ng, int ball, float out[3]) {
     out[0] = out[1] = out[2] = 0.0f;
-    if (o->spawn[ball] >= 0) memcpy(out, ng->flag[o->spawn[ball]].pos, sizeof(float) * 3);
-    else if (ng->h->starts) memcpy(out, ng->start[0].pos, sizeof(float) * 3);
+    if (o->spawn[ball] >= 0) dce_memcpy(out, ng->flag[o->spawn[ball]].pos, sizeof(float) * 3);
+    else if (ng->h->starts) dce_memcpy(out, ng->start[0].pos, sizeof(float) * 3);
 }
 
 /* A new match. `balls` 1..16 (the menu's ball count; mp_oddball_default_balls). Returns the bit mask of the ball spawn indexes 0 / 1 the map lacks (OpenCE warns;
  * the level logs "ball spawn 0/1 missing" once); 0 = both there. The game `g` was begun with mp_variant_oddball(kind). */
 static inline unsigned mp_oddball_load_rules(mp_oddball_t *o, const mp_netgame_t *ng, int type, int balls, int speed, int trait_with, int trait_without,
                                              float (*rnd)(void *), void *user) {
-    memset(o, 0, sizeof(*o));
+    dce_memset(o, 0, sizeof(*o));
     o->type = (uint8_t)type;
     if (balls < 1) balls = 1;
     if (balls > MP_ODDBALL_MAX_BALLS) balls = MP_ODDBALL_MAX_BALLS;
@@ -221,7 +222,7 @@ static inline void mp_oddball_player_killed(mp_oddball_t *o, mp_game_t *g, int k
     if (dead < 0 || dead >= g->count) return;
     if (o->type == MP_BALL_NORMAL) {
         for (int i = 0; i < o->ball_count; i++)
-            if (o->owner[i] == dead) { o->owner[i] = MP_NONE; memcpy(o->pos[i], pos, sizeof(o->pos[i])); }   /* last_owned stops refreshing */
+            if (o->owner[i] == dead) { o->owner[i] = MP_NONE; dce_memcpy(o->pos[i], pos, sizeof(o->pos[i])); }   /* last_owned stops refreshing */
         return;
     }
     if (killer < 0 || killer >= g->count) killer = MP_NONE;
@@ -266,7 +267,7 @@ static inline void mp_oddball_tick(mp_oddball_t *o, mp_game_t *g, const mp_netga
     if (o->type == MP_BALL_NORMAL) {   /* A: oddball_engine_weapon_update */
         for (int i = 0; i < o->ball_count; i++) {
             if (!(o->created >> i & 1)) continue;
-            if (o->owner[i] != MP_NONE) { o->last_owned[i] = g->tick; memcpy(o->pos[i], pos[o->owner[i]], sizeof(o->pos[i])); continue; }
+            if (o->owner[i] != MP_NONE) { o->last_owned[i] = g->tick; dce_memcpy(o->pos[i], pos[o->owner[i]], sizeof(o->pos[i])); continue; }
             if (g->tick - o->last_owned[i] > MP_ODDBALL_RESET_TICKS) {
                 /* oddball_show_reset's "ball was reset" message (touched balls only) has no text in OpenCE's fallback table: o->reset says which balls it was, the level may skip it */
                 if (o->ball_count <= MP_ODDBALL_RESET_SOUND_BALLS) mp_oddball_sound(o, MP_ODDBALL_SND_HILL_MOVE);
@@ -320,11 +321,11 @@ static inline int mp_oddball_nav(const mp_oddball_t *o, int viewer, int ball, co
     if (ball >= o->ball_count || o->owner[ball] == viewer) return 0;
     if (o->type == MP_BALL_NORMAL) {
         if (!(o->created >> ball & 1)) return 0;
-        memcpy(out, o->pos[ball], sizeof(float) * 3);
+        dce_memcpy(out, o->pos[ball], sizeof(float) * 3);
         return 1;
     }
     if (o->owner[ball] == MP_NONE) return 0;
-    memcpy(out, pos[o->owner[ball]], sizeof(float) * 3);
+    dce_memcpy(out, pos[o->owner[ball]], sizeof(float) * 3);
     return 1;
 }
 

@@ -8,10 +8,11 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 static inline uint32_t portal_adj_build(const void *portals, size_t stride, uint32_t portal_count, uint32_t cluster_count,
                                         uint32_t *start, uint16_t *items) {
-    memset(start, 0, (cluster_count + 1) * sizeof(uint32_t));
+    dce_memset(start, 0, (cluster_count + 1) * sizeof(uint32_t));
     for (int pass = 0; pass < 2; pass++) {
         if (pass == 1) {   /* counts -> starts */
             uint32_t total = 0;

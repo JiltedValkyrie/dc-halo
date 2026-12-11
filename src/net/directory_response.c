@@ -1,6 +1,7 @@
 #include "directory_response.h"
 #include "directory_json.h"
 #include <string.h>
+#include "../dce_mem.h"
 
 /* Bounded recursive validation, no token array/heap. Unknown JSON fields are
  * validated then ignored. Protocol-defined strings must fit printable ASCII. */
@@ -208,7 +209,7 @@ static int entry(directory_entry_t *out, span_t s, const directory_trust_t *trus
                  const directory_crypto_t *crypto) {
     iter_t it; span_t field; char key[32], listing[361];
     unsigned seen = 0; uint32_t players = 0, capacity = 0; int more;
-    memset(out, 0, sizeof *out);
+    dce_memset(out, 0, sizeof *out);
     if (!iter_start(&it, s, '{')) return 0;
     while ((more = next(&it, key, &field)) > 0) {
         unsigned bit = !strcmp(key, "id") ? 1u : !strcmp(key, "updated") ? 2u :
@@ -271,7 +272,7 @@ int directory_response_authenticate(const uint8_t *body,size_t n,const directory
 int directory_response_read(directory_response_t *out, const uint8_t *body, size_t n,
     const directory_headers_t *headers, const directory_trust_t *trust, const directory_crypto_t *crypto) {
     if (!out) return 0;
-    memset(out, 0, sizeof *out);
+    dce_memset(out, 0, sizeof *out);
     char key_id[17];
     if(!trust||trust->time_trusted!=1||!trust->network_version||
        !directory_response_authenticate(body,n,headers,trust->key,crypto,key_id))return 0;
@@ -294,7 +295,7 @@ int directory_response_read(directory_response_t *out, const uint8_t *body, size
     if (more < 0 || seen != 7) goto fail;
     return 1;
 fail:
-    memset(out, 0, sizeof *out); return 0;
+    dce_memset(out, 0, sizeof *out); return 0;
 }
 
 int directory_json_valid(const uint8_t *body,size_t n) {

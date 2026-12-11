@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "../dce_mem.h"
 
 #ifndef BBA_ROOTS
 #error "BBA_ROOTS: the folders on the PC, ';'-separated, each without its drive letter (mk/bba.mk)"
@@ -73,7 +74,7 @@ __attribute__((constructor)) static void bba_fs_init(void) {
     while (*s && bba_root_n < BBA_ROOT_MAX) {
         const char *e = strchr(s, ';');
         const size_t n = e ? (size_t)(e - s) : strlen(s);
-        if (n && n < sizeof(bba_roots[0])) { memcpy(bba_roots[bba_root_n], s, n); bba_roots[bba_root_n][n] = 0; bba_root_n++; }
+        if (n && n < sizeof(bba_roots[0])) { dce_memcpy(bba_roots[bba_root_n], s, n); bba_roots[bba_root_n][n] = 0; bba_root_n++; }
         s += n + (e != NULL);
     }
     nmmgr_handler_t *cd = nmmgr_lookup("/cd");   /* the CD handler is only unhooked, not shut down: iso_reset (src/disc_prompt.c) still uses its caches */

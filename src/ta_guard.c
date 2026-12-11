@@ -1,4 +1,5 @@
 /* TA submit guard: the pvr_prim wrapper (ta_guard.h). Dreamcast only; the host build has no pvr_prim. */
+#include "dce_mem.h"
 #ifdef _arch_dreamcast
 #include <kos.h>
 #include <stdio.h>
@@ -12,7 +13,7 @@ static uint8_t ta_guard_logged;
 
 int __wrap_pvr_prim(const void *data, size_t size) {
     uint32_t word;
-    memcpy(&word, data, sizeof(word));   /* an unaligned source reads without a fault (a header or vertex is 4 byte aligned at least) */
+    dce_memcpy(&word, data, sizeof(word));   /* an unaligned source reads without a fault (a header or vertex is 4 byte aligned at least) */
     if (!ta_cmd_ok(word)) {
         if (ta_guard_logged < 4u) {
             ta_guard_logged++;

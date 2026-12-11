@@ -26,6 +26,7 @@
 #include "outpost_affinity.h"       /* OAF_WALKIN_MAX: the cap of a walk-in and of an import (standalone, stdint only) */
 #include "outpost_callsigns.h"      /* oc_allowed: a banned or reserved callsign is never kept as an import (standalone) */
 #include "vmu_char.h"               /* vchr_store_t: the FIELD OPS training store (standalone, stdint only; Halo: DCE DEPARTURE) */
+#include "dce_mem.h"
 
 #define OPS_FILE_NAME "HALOPOST"
 #define OPS_MAGIC "HPST"
@@ -142,12 +143,12 @@ static inline uint32_t ops_get32(const uint8_t *p) { return ops_get16(p) | (uint
 
 /* A new file: nothing played, REEF recruited and in slot 1 (the safest first partner), ROMANCE FLAVOUR on, the tag "SPC", a random-looking but fixed colour. */
 static inline void ops_default(ops_t *o) {
-    memset(o, 0, sizeof(*o));
-    memcpy(o->tag, "SPC", 4);
+    dce_memset(o, 0, sizeof(*o));
+    dce_memcpy(o->tag, "SPC", 4);
     o->colour = 160;
     o->flags = OPS_F_ROMANCE;
     o->mission_difficulty = FF_DIFF_NORMAL;
-    memset(o->slot, OPS_SLOT_NONE, sizeof(o->slot));
+    dce_memset(o->slot, OPS_SLOT_NONE, sizeof(o->slot));
     o->bot[0].state = OPS_BOT_RECRUITED;
     o->slot[0] = 0;
 }
@@ -200,7 +201,7 @@ static inline int ops_import_tag_ok(const char tag[4]) {
     char t[5];
     if (!ops_tag_char_ok(tag[0])) return 0;
     for (unsigned i = 1; i < 4; i++) if (tag[i] && (!tag[i - 1] || !ops_tag_cell_ok(i, tag[i]))) return 0;
-    memcpy(t, tag, 4);
+    dce_memcpy(t, tag, 4);
     t[4] = 0;
     return oc_allowed(t);
 }
@@ -219,9 +220,9 @@ static inline int ops_import_add(ops_t *o, const char tag[4], unsigned gender, u
         if (o->import[i].flags & 1u) continue;
         ops_import_t *m = &o->import[i];
         const unsigned counter = ops_import_next_counter(o, tag);
-        memset(m, 0, sizeof(*m));
+        dce_memset(m, 0, sizeof(*m));
         m->flags = 1;
-        memcpy(m->tag, tag, 4);
+        dce_memcpy(m->tag, tag, 4);
         m->counter = (uint8_t)counter;
         m->gender = (uint8_t)gender;
         m->swatch = (uint8_t)swatch;
@@ -236,7 +237,7 @@ static inline int ops_import_add(ops_t *o, const char tag[4], unsigned gender, u
 static inline void ops_import_remove(ops_t *o, unsigned slot) {
     if (slot >= OPS_IMPORTS) return;
     for (int s = 0; s < OPS_SLOTS; s++) if (o->slot[s] == OPS_ID_IMPORT0 + slot) o->slot[s] = OPS_SLOT_NONE;
-    memset(&o->import[slot], 0, sizeof(o->import[slot]));
+    dce_memset(&o->import[slot], 0, sizeof(o->import[slot]));
 }
 /* a roster bot's state is RECRUITED, or an import slot is in use: what a seat may hold. Never index bot[] with an import id: use these. */
 static inline int ops_id_recruited(const ops_t *o, unsigned id) {
@@ -292,7 +293,7 @@ static inline void ops_sanitize(ops_t *o) {
             for (int c = 1; c < 4; c++) if (!m->tag[c - 1] || !ops_tag_cell_ok((unsigned)c, m->tag[c])) m->tag[c] = 0;
             keep = ops_import_tag_ok(m->tag);
         }
-        if (!keep) { memset(m, 0, sizeof(*m)); continue; }
+        if (!keep) { dce_memset(m, 0, sizeof(*m)); continue; }
         m->flags = 1;
         if (m->gender > OPS_GENDER_FEMALE) m->gender = OPS_GENDER_MALE;
         if (m->swatch > 7u) m->swatch = 0;
@@ -317,22 +318,22 @@ static inline void ops_sanitize(ops_t *o) {
 static inline unsigned ops_pack(const ops_t *src, uint8_t *out) {
     ops_t o = *src;
     ops_sanitize(&o);
-    memset(out, 0, OPS_FILE_BYTES);
+    dce_memset(out, 0, OPS_FILE_BYTES);
     uint8_t *b = out + OPS_HEADER_BYTES;
-    memcpy(b, o.tag, 3);
+    dce_memcpy(b, o.tag, 3);
     b[3] = o.gender; b[4] = o.colour; ops_put16(b + 5, o.interests); b[7] = o.flags;
-    memcpy(b + 8, o.backstory, OPS_BACKSTORY);
+    dce_memcpy(b + 8, o.backstory, OPS_BACKSTORY);
     b[13] = o.armoury_pick;
     b[14] = (uint8_t)(o.mission_difficulty + 1u);
     b[15] = (uint8_t)o.tag[3];
     uint8_t *p = b + 16;
     ops_put32(p, o.contracts);
-    memcpy(p + 4, o.best_wave, OPS_ARENAS);
+    dce_memcpy(p + 4, o.best_wave, OPS_ARENAS);
     ops_put32(p + 12, o.supply); ops_put32(p + 16, o.earned); ops_put16(p + 20, o.medals);
     p[22] = o.tier; p[23] = o.seed; ops_put16(p + 24, o.runs); ops_put16(p + 26, o.wins);
     p[28] = o.last_arena; p[29] = o.last_side; p[30] = o.last_result;
-    memcpy(b + 48, o.base, OPS_FACILITIES);
-    memcpy(b + 56, o.slot, OPS_SLOTS);
+    dce_memcpy(b + 48, o.base, OPS_FACILITIES);
+    dce_memcpy(b + 56, o.slot, OPS_SLOTS);
     ops_put16(b + 59, o.char_id);
     for (int i = 0; i < OPS_ROSTER; i++) {
         uint8_t *r = b + 64 + 8 * i;
@@ -346,7 +347,7 @@ static inline unsigned ops_pack(const ops_t *src, uint8_t *out) {
     ops_put32(b + 264, o.global_lo); ops_put32(b + 268, o.global_hi);
     for (int i = 0; i < OPS_IMPORTS; i++) {
         uint8_t *m = b + OPS_IMPORT_OFF + OPS_IMPORT_BYTES * i;
-        m[0] = o.import[i].flags; memcpy(m + 1, o.import[i].tag, 4); m[5] = o.import[i].counter; m[6] = o.import[i].gender; m[7] = o.import[i].swatch; m[8] = o.import[i].tier;
+        m[0] = o.import[i].flags; dce_memcpy(m + 1, o.import[i].tag, 4); m[5] = o.import[i].counter; m[6] = o.import[i].gender; m[7] = o.import[i].swatch; m[8] = o.import[i].tier;
         ops_put16(m + 9, o.import[i].interests); m[11] = o.import[i].affinity; ops_put16(m + 12, o.import[i].runs); ops_put16(m + 14, o.import[i].topics);
     }
     ops_put32(b + OPS_CHAIN_OFF, o.chain);
@@ -358,7 +359,7 @@ static inline unsigned ops_pack(const ops_t *src, uint8_t *out) {
         b[OPS_TRAIN_OFF + 6] = o.train.counter; b[OPS_TRAIN_OFF + 7] = o.train.merged ? 1 : 0;
     }
     ops_put32(b + OPS_LEGEND_OFF, o.legend);
-    memcpy(out, OPS_MAGIC, 4);
+    dce_memcpy(out, OPS_MAGIC, 4);
     out[4] = OPS_VERSION;
     ops_put16(out + 6, OPS_USED_BYTES);
     ops_put32(out + 8, ops_crc(b, OPS_USED_BYTES));
@@ -373,19 +374,19 @@ static inline int ops_unpack(ops_t *o, const uint8_t *d, unsigned size) {
     if (used < OPS_BODY_BYTES || OPS_HEADER_BYTES + used > size) return -1;   /* a later version may append; this one reads the part it knows */
     if (ops_get32(d + 8) != ops_crc(d + OPS_HEADER_BYTES, used)) return -1;
     const uint8_t *b = d + OPS_HEADER_BYTES;
-    memcpy(o->tag, b, 3); o->tag[3] = (char)b[15]; o->tag[OPS_TAG_LEN] = 0;   /* a 3 character file: byte 15 is 0, the callsign ends after the third */
+    dce_memcpy(o->tag, b, 3); o->tag[3] = (char)b[15]; o->tag[OPS_TAG_LEN] = 0;   /* a 3 character file: byte 15 is 0, the callsign ends after the third */
     o->gender = b[3]; o->colour = b[4]; o->interests = ops_get16(b + 5); o->flags = b[7];
-    memcpy(o->backstory, b + 8, OPS_BACKSTORY);
+    dce_memcpy(o->backstory, b + 8, OPS_BACKSTORY);
     o->armoury_pick = b[13];
     o->mission_difficulty = b[14] >= 1u && b[14] <= FF_DIFFS ? (uint8_t)(b[14] - 1u) : (uint8_t)FF_DIFF_NORMAL;
     const uint8_t *p = b + 16;
     o->contracts = ops_get32(p);
-    memcpy(o->best_wave, p + 4, OPS_ARENAS);
+    dce_memcpy(o->best_wave, p + 4, OPS_ARENAS);
     o->supply = ops_get32(p + 12); o->earned = ops_get32(p + 16); o->medals = ops_get16(p + 20);
     o->tier = p[22]; o->seed = p[23]; o->runs = ops_get16(p + 24); o->wins = ops_get16(p + 26);
     o->last_arena = p[28]; o->last_side = p[29]; o->last_result = p[30];
-    memcpy(o->base, b + 48, OPS_FACILITIES);
-    memcpy(o->slot, b + 56, OPS_SLOTS);
+    dce_memcpy(o->base, b + 48, OPS_FACILITIES);
+    dce_memcpy(o->slot, b + 56, OPS_SLOTS);
     o->char_id = ops_get16(b + 59);
     for (int i = 0; i < OPS_ROSTER; i++) {
         const uint8_t *r = b + 64 + 8 * i;
@@ -400,7 +401,7 @@ static inline int ops_unpack(ops_t *o, const uint8_t *d, unsigned size) {
     if (used >= OPS_CHAIN_OFF) {   /* the import slots; a 272 byte file (an older build) has none */
         for (int i = 0; i < OPS_IMPORTS; i++) {
             const uint8_t *m = b + OPS_IMPORT_OFF + OPS_IMPORT_BYTES * i;
-            o->import[i].flags = m[0]; memcpy(o->import[i].tag, m + 1, 4); o->import[i].counter = m[5]; o->import[i].gender = m[6]; o->import[i].swatch = m[7]; o->import[i].tier = m[8];
+            o->import[i].flags = m[0]; dce_memcpy(o->import[i].tag, m + 1, 4); o->import[i].counter = m[5]; o->import[i].gender = m[6]; o->import[i].swatch = m[7]; o->import[i].tier = m[8];
             o->import[i].interests = ops_get16(m + 9); o->import[i].affinity = m[11]; o->import[i].runs = ops_get16(m + 12); o->import[i].topics = ops_get16(m + 14);
         }
     }

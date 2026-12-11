@@ -8,6 +8,7 @@
 #include <string.h>
 #include "mp_loadout.h"
 #include "net_input.h"
+#include "dce_mem.h"
 
 typedef struct {
     weapon_t weapon;
@@ -49,8 +50,8 @@ static inline int8_t mp_weapon_selected_slot(const uint8_t slots[NET_INPUT_WEAPO
 /* The host owns this mapping. Pickups must replace the vacated inventory slot,
  * never reinterpret the guest's slot number as a weapon kind. */
 static inline unsigned mp_weapon_spawn(mp_weapon_t *m, unsigned primary, unsigned secondary, uint32_t seed) {
-    memset(m, 0, sizeof *m);
-    memset(m->slot_kind, WPN_TYPES, sizeof m->slot_kind);
+    dce_memset(m, 0, sizeof *m);
+    dce_memset(m->slot_kind, WPN_TYPES, sizeof m->slot_kind);
     m->zoom = NET_INPUT_NONE;
     const unsigned give[2] = {primary, secondary};
     for (unsigned i = 0; i < 2; i++) {

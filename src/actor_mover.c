@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "dce_mem.h"
 #if defined(__SH4__) || defined(_arch_dreamcast)
 #include <malloc.h>
 #define AM_ALLOC32(n) memalign(32, (n))
@@ -166,9 +167,9 @@ static inline void hens_grid_stamp(const float p[3], uint8_t flag) {
 }
 
 static void hens_reset_all(void) {
-    memset(hens_bodies, 0, sizeof hens_bodies);
+    dce_memset(hens_bodies, 0, sizeof hens_bodies);
     hens_gen++;
-    if (hens_gen == 0u) { memset(hens_grid, 0, sizeof hens_grid); hens_gen = 1u; }
+    if (hens_gen == 0u) { dce_memset(hens_grid, 0, sizeof hens_grid); hens_gen = 1u; }
 }
 
 void amove_set_enabled(int on) { M.enabled = on != 0; }
@@ -177,7 +178,7 @@ int amove_enabled(void) { return M.enabled; }
 int amove_on(void) { return M.on; }
 const char *amove_mode(void) { return M.on ? "bip" : "old"; }
 void amove_add_us(uint32_t us) { frame.us += us; }
-void amove_frame_read_reset(amove_frame_t *out) { if (out) *out = frame; memset(&frame, 0, sizeof frame); }
+void amove_frame_read_reset(amove_frame_t *out) { if (out) *out = frame; dce_memset(&frame, 0, sizeof frame); }
 
 static amove_sweep_probe_fn sweep_probe;     /* I2: junior's sweep (NULL: none) */
 static int probe_mode = AMOVE_PROBE_OLD;
@@ -233,7 +234,7 @@ void amove_push(unsigned body, const float dv[3]) {   /* #77 a gravity lift: the
 /* A flying biped is always airborne (bipeds.c:889 biped_flying_through_air excludes it unless dead): only a walker that left the ground is falling. */
 int amove_falling(unsigned body) { return amove_airborne(body) && !bodies[body].flying; }
 
-static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static uint32_t rd32(const uint8_t *p) { uint32_t v; dce_memcpy(&v, p, 4); return v; }
 
 static void probe_jobs_clear(void);
 void amove_unload(void) {
@@ -269,7 +270,7 @@ static int read_rows(void) {
 
 int amove_load(const char *dcm_path) {
     amove_unload();
-    memset(&probe_total, 0, sizeof probe_total);   /* I2: the divergence report is per load */
+    dce_memset(&probe_total, 0, sizeof probe_total);   /* I2: the divergence report is per load */
     if (!M.enabled) return -1;
     const uint32_t *nodes; const float *planes; uint32_t node_count, plane_count;
     const char *why = "no collision bsp";
@@ -604,7 +605,7 @@ int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3
     }
     const int hens_ok = hens_ai_on && !who->dead && !b->flying && !(k->biped_flags & BIPMOVE_KIND_CLIMBS_ANYTHING) && !b->st.airborne && !b->st.slipping;
     if (hens_ok && hens_try_fast_step(&hens_bodies[body], b, k, pos, delta)) {
-        memcpy(b->last, pos, sizeof b->last);
+        dce_memcpy(b->last, pos, sizeof b->last);
         b->stamp = now;
         frame.moves++; amove_total_moves++;
         return 0;
@@ -616,8 +617,8 @@ int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3
     if (fast_ai_on) bipmove_set_ai_fast(M.bsp, 1, &ai_entry[body], 0, NULL, 0.0f);
     bipmove_actor_step(M.bsp, &b->st, k, &in, origin, &step);
     if (fast_ai_on) bipmove_set_ai_fast(NULL, 0, NULL, 0, NULL, 0.0f);
-    memcpy(pos, origin, sizeof origin);
-    memcpy(b->last, origin, sizeof origin);
+    dce_memcpy(pos, origin, sizeof origin);
+    dce_memcpy(b->last, origin, sizeof origin);
     b->stamp = now;
     if (!who->dead && !(k->biped_flags & (BIPMOVE_KIND_FLYING | BIPED_IMMUNE_TO_FALLING_DAMAGE)) && b->st.velocity[2] < -AMOVE_FALL_LIMIT) b->fell = 1;   /* bipeds.c:838-851 */
     frame.moves++; amove_total_moves++;
@@ -669,7 +670,7 @@ typedef struct {
 /* 1: the job needs probe_run (and probe_finish); 0: answered at once (j->blocked, j->reach; the position unchanged) */
 static int probe_start(probe_job_t *j, const amove_body_t *who, const float pos[3], const float delta[3]) {
     j->reach = 1.0f; j->blocked = 0; j->phase = PJ_DONE; j->finish = 0;
-    memcpy(j->p, pos, sizeof j->p);
+    dce_memcpy(j->p, pos, sizeof j->p);
     if (!M.on) return 0;
     float length = shz_vec2_magnitude(shz_vec2_init(delta[0], delta[1]));   /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
     if (!(length < 1.0e30f)) { j->reach = 0.0f; j->blocked = 1; return 0; }   /* NaN or infinite: nothing to walk (and (int)(length / step) would be undefined) */
@@ -677,7 +678,7 @@ static int probe_start(probe_job_t *j, const amove_body_t *who, const float pos[
     j->who = *who;
     j->k = kind_of(who->variant_tag, who->kind);
     j->climber = (j->k->biped_flags & BIPMOVE_KIND_CLIMBS_ANYTHING) != 0;
-    memset(&j->tmp, 0, sizeof j->tmp);
+    dce_memset(&j->tmp, 0, sizeof j->tmp);
     j->start[0] = pos[0]; j->start[1] = pos[1];
     j->delta[0] = delta[0]; j->delta[1] = delta[1];
     start_state(&j->tmp, j->k, j->p);   /* biped_new's state: only a climbs_anything row finds its floor first (bipeds.c:4173); a normal biped finds it in its first steps */
@@ -712,7 +713,7 @@ static int probe_run(probe_job_t *j, int budget) {
         if (j->phase == PJ_STEP) {
             if (j->i >= j->steps) { j->phase = PJ_DONE; break; }
             if (j->work >= AMOVE_PROBE_WORK_CAP) { j->blocked = 1; frame.probe_capped++; j->phase = PJ_DONE; break; }   /* #122: out of work, blocked where it got */
-            memcpy(j->before, p, sizeof j->before);
+            dce_memcpy(j->before, p, sizeof j->before);
             float expected = j->climber ? j->chunk_length : free_xy(&j->tmp.st.ground_plane, j->heading, k, j->chunk_length);
             bipmove_input_t in;
             build_input(&in, &j->tmp.st, &j->who, j->chunk);
@@ -757,7 +758,7 @@ static int probe_run(probe_job_t *j, int budget) {
                     }
                 }
                 if (!landed) {   /* a drop, not a step down: the body stays where it was */
-                    memcpy(p, j->before, sizeof j->before);
+                    dce_memcpy(p, j->before, sizeof j->before);
                     j->blocked = 1; j->phase = PJ_DONE;
                     break;
                 }
@@ -778,7 +779,7 @@ static int probe_run(probe_job_t *j, int budget) {
                 continue;
             }
             if (!(!j->tmp.st.airborne && p[2] >= j->ground_z - AMOVE_PROBE_DROP)) {   /* not landed: a drop, not a step down: the body stays where it was */
-                memcpy(p, j->before, sizeof j->before);
+                dce_memcpy(p, j->before, sizeof j->before);
                 j->blocked = 1; j->phase = PJ_DONE;
                 break;
             }
@@ -793,9 +794,9 @@ static int probe_run(probe_job_t *j, int budget) {
 
 /* The answer of a finished job: the position it got to, *reach, 1 when blocked. */
 static int probe_finish(probe_job_t *j, float pos[3], float *reach) {
-    if (!j->finish) { memcpy(pos, j->p, sizeof j->p); if (reach) *reach = j->reach; return j->blocked; }
+    if (!j->finish) { dce_memcpy(pos, j->p, sizeof j->p); if (reach) *reach = j->reach; return j->blocked; }
     const float *p = j->p;
-    memcpy(pos, p, sizeof j->p);
+    dce_memcpy(pos, p, sizeof j->p);
     if (reach) {   /* the share of the walk the chunks covered; the slope model is exact to a few percent on a curved floor (the plane changes inside a chunk), so a walk no chunk stopped that got 97% of it got all of it */
         float r = shz_divf(j->covered, j->length);
         /* a walk that ended off its line was pushed aside by something (a jamb, a prop): it did not get where it was sent */
@@ -828,7 +829,7 @@ int amove_probe_job_start(const amove_body_t *who, const float pos[3], const flo
             int ans = hens_hybrid_probe_try(k, pos, delta, swept, &sr);
             if (ans >= 0) {
                 probe_job_t *j = &probe_jobs[n];
-                memcpy(j->p, swept, sizeof j->p);
+                dce_memcpy(j->p, swept, sizeof j->p);
                 j->reach = sr;
                 j->blocked = ans;
                 j->phase = PJ_DONE;
@@ -861,8 +862,8 @@ static void probe_jobs_clear(void) { for (int n = 0; n < AMOVE_PROBE_JOBS; n++) 
  * Returns 0 (clear), 1 (blocked), or -1 (ambiguous -> caller falls back to exact probe_mover / probe_start). */
 static int hens_hybrid_probe_try(const bipmove_kind_t *kind, const float pos[3], const float delta[3], float out_pos[3], float *reach) {
     float len = shz_vec2_magnitude(shz_vec2_init(delta[0], delta[1]));
-    if (!(len < 1.0e30f)) { memcpy(out_pos, pos, 12); *reach = 0.0f; return 1; }
-    if (len < 1.0e-6f) { memcpy(out_pos, pos, 12); *reach = 1.0f; return 0; }
+    if (!(len < 1.0e30f)) { dce_memcpy(out_pos, pos, 12); *reach = 0.0f; return 1; }
+    if (len < 1.0e-6f) { dce_memcpy(out_pos, pos, 12); *reach = 1.0f; return 0; }
     if (kind->biped_flags & BIPMOVE_KIND_CLIMBS_ANYTHING) return -1;
     float inv_len = shz_invf(len);
     float fx = delta[0] * inv_len, fy = delta[1] * inv_len;
@@ -980,7 +981,7 @@ static int hens_hybrid_probe_try(const bipmove_kind_t *kind, const float pos[3],
 int amove_hybrid_sweep_probe(const bipmove_kind_t *kind, const float pos[3], const float delta[3], float out_pos[3], float *reach) {
     int ans = hens_hybrid_probe_try(kind, pos, delta, out_pos, reach);
     if (ans >= 0) return ans;
-    memcpy(out_pos, pos, 12);
+    dce_memcpy(out_pos, pos, 12);
     amove_body_t fallback_who = { .id = 0, .variant_tag = GP_INVALID_ID, .kind = (uint8_t)kind->gp_kind, .dead = 0, .yaw = shz_atan2f(delta[1], delta[0]) };
     const amove_body_t *w = g_sweep_who ? g_sweep_who : &fallback_who;
     return probe_mover(w, out_pos, delta, reach);
@@ -995,7 +996,7 @@ int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3
         float swept[3] = { pos[0], pos[1], pos[2] }, sweep_reach = 1.0f;
         frame.probes++;
         int blocked = amove_hybrid_sweep_probe(k, pos, delta, swept, &sweep_reach);
-        memcpy(pos, swept, sizeof swept);
+        dce_memcpy(pos, swept, sizeof swept);
         if (reach) *reach = sweep_reach;
         return blocked;
     }
@@ -1005,7 +1006,7 @@ int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3
     if (mode == AMOVE_PROBE_SWEEP) {
         frame.probes++;
         int blocked = sweep_probe(k, pos, delta, swept, &sweep_reach);
-        memcpy(pos, swept, sizeof swept);
+        dce_memcpy(pos, swept, sizeof swept);
         if (reach) *reach = sweep_reach;
         return blocked;
     }
@@ -1062,7 +1063,7 @@ void amove_player_slide(float feet[3], const float rest[3], float crouch) {
     float clipped[3], velocity[3];
     bipmove_hit_t hits[BIPMOVE_MAX_HITS];
     bipmove_move_pill(M.bsp, feet, rest, amove_player_height(crouch), M.player.collision_radius, BIPMOVE_MAX_HITS, clipped, velocity, hits);
-    memcpy(feet, clipped, sizeof clipped);
+    dce_memcpy(feet, clipped, sizeof clipped);
 }
 #if DCE_MULTIPLAYER
 static void player_on_floor_body(body_t *b, const float normal[3]) {
@@ -1085,17 +1086,17 @@ static void clip_walk(const float start[3], const float end_in[3], float height,
     for (int bump = 0; bump < 4 && shz_vec3_magnitude_sqr(shz_vec3_init(vel[0], vel[1], vel[2])) > 1.0e-8f; bump++) {
         float to[3] = { cur[0] + vel[0], cur[1] + vel[1], cur[2] + vel[2] }, hn[3] = { 0, 0, 0 };
         float g = sweep(user, cur, to, height, hn);
-        if (g >= 1.0f) { memcpy(cur, to, sizeof cur); break; }
+        if (g >= 1.0f) { dce_memcpy(cur, to, sizeof cur); break; }
         for (int k = 0; k < 3; k++) { cur[k] = shz_fmaf(vel[k], g, cur[k]); vel[k] *= 1.0f - g; }
-        if (hn[2] >= 0.7f) { if (!res->on_floor) memcpy(res->floor_normal, hn, sizeof hn); res->on_floor = 1; }
+        if (hn[2] >= 0.7f) { if (!res->on_floor) dce_memcpy(res->floor_normal, hn, sizeof hn); res->on_floor = 1; }
         else if (hn[2] < -0.7f) res->ceiling = 1;
-        if (np < 4) memcpy(planes[np++], hn, sizeof hn);
+        if (np < 4) dce_memcpy(planes[np++], hn, sizeof hn);
         coll_clip_to_planes(vel, planes, np);
         float after[3] = { cur[0], cur[1], cur[2] };
         amove_player_slide(after, vel, crouch);
         for (int k = 0; k < 3; k++) vel[k] = after[k] - cur[k];
     }
-    memcpy(end, cur, sizeof cur);
+    dce_memcpy(end, cur, sizeof cur);
 }
 
 #if DCE_MULTIPLAYER
@@ -1103,7 +1104,7 @@ static void player_clip_body(body_t *b, const float start[3], float feet[3], flo
 #else
 void amove_player_clip(const float start[3], float feet[3], float crouch, amove_sweep_fn sweep, void *user, amove_clip_t *res) {
 #endif
-    memset(res, 0, sizeof *res);
+    dce_memset(res, 0, sizeof *res);
     if (!M.on) return;
     float height = amove_player_height(crouch), n[3] = { 0, 0, 0 }, mover_end[3] = { feet[0], feet[1], feet[2] };
     if (sweep(user, start, feet, height, n) >= 1.0f) return;
@@ -1131,7 +1132,7 @@ void amove_human_on_floor(unsigned body, uint32_t id, const float normal[3]) {
 }
 void amove_human_clip(unsigned body, uint32_t id, const float start[3], float feet[3], float crouch, amove_sweep_fn sweep, void *user, amove_clip_t *res) {
     body_t *b = human_body(body, id);
-    memset(res, 0, sizeof *res);
+    dce_memset(res, 0, sizeof *res);
     if (b) player_clip_body(b, start, feet, crouch, sweep, user, res);
 }
 #endif
@@ -1170,7 +1171,7 @@ static void pill_repair(const bipmove_kind_t *k, float crouch, float origin[3]) 
             origin[0] = fixed[0]; origin[1] = fixed[1]; origin[2] = fixed[2] - r;
             return;
         }
-        if (!have_first) { memcpy(first, fixed, sizeof first); have_first = 1; }
+        if (!have_first) { dce_memcpy(first, fixed, sizeof first); have_first = 1; }
     }
     amove_total_repair_failed++;
     if (have_first) { origin[0] = first[0]; origin[1] = first[1]; origin[2] = first[2] - r; }   /* the port's earlier answer: the first fix_pill result, valid or not */
@@ -1189,7 +1190,7 @@ static int player_step_body(body_t *b, uint32_t id, uint8_t kind, const amove_pl
 #else
 int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out) {
 #endif
-    memset(out, 0, sizeof *out);
+    dce_memset(out, 0, sizeof *out);
     const float lift_in = player_crouch_lift;   /* one call only */
     player_crouch_lift = 0.0f;
     out->fall_speed = in->fall_speed;
@@ -1288,11 +1289,11 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
         }
         if (!pushed) break;
         b->st = st0;
-        memcpy(origin, origin0, sizeof origin);
+        dce_memcpy(origin, origin0, sizeof origin);
         frame.wall_redos++;
     }
     feet[0] = origin[0]; feet[1] = origin[1]; feet[2] = origin[2] + k->collision_radius;
-    memcpy(b->last, origin, sizeof origin);
+    dce_memcpy(b->last, origin, sizeof origin);
     b->stamp = 0;
     out->grounded = !b->st.airborne;
     out->landed = was_airborne && out->grounded;
@@ -1311,14 +1312,14 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
 }
 int amove_human_step(unsigned body, uint32_t id, const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out) {
     if (!M.on || body >= GP_MAX_ACTORS || id == GP_INVALID_ID) {
-        memset(out, 0, sizeof *out);
+        dce_memset(out, 0, sizeof *out);
         out->fall_speed = in->fall_speed;
         return -1;
     }
     body_t *b = &bodies[body];
     /* A new occupant/respawn starts like a fresh player body, including the
      * airborne wall budget and flying-NPC flag left by a previous occupant. */
-    if (!b->valid || b->id != id || b->kind_gp != AMOVE_HUMAN_KIND) memset(b, 0, sizeof *b);
+    if (!b->valid || b->id != id || b->kind_gp != AMOVE_HUMAN_KIND) dce_memset(b, 0, sizeof *b);
     return player_step_body(b, id, AMOVE_HUMAN_KIND, in, aiming, feet, out);
 }
 #endif
@@ -1346,7 +1347,7 @@ float amove_origin_lift(const amove_body_t *who) {
 }
 
 void amove_moved(unsigned body, const float pos[3]) {
-    if (body < AMOVE_BODIES && bodies[body].valid) memcpy(bodies[body].last, pos, 12);
+    if (body < AMOVE_BODIES && bodies[body].valid) dce_memcpy(bodies[body].last, pos, 12);
 }
 
 int amove_settle(uint32_t now, int (*slot_of)(void *user, unsigned body, amove_slot_t *out), void *user) {

@@ -14,6 +14,7 @@
 #ifndef DCE_NET_PREGAME_H
 #define DCE_NET_PREGAME_H
 #include "net_proto.h"
+#include "dce_mem.h"
 
 #define NET_PREGAME_BYTES 16u
 #define NET_PREGAME_RETRY_MS 250u
@@ -28,7 +29,7 @@ typedef struct {
 _Static_assert(sizeof(net_pregame_t) == 24, "pregame state budget");
 _Static_assert(NET_PREGAME_BYTES <= NET_MAX_PAYLOAD, "pregame payload budget");
 
-static inline void net_pregame_reset(net_pregame_t *g) { memset(g, 0, sizeof *g); }
+static inline void net_pregame_reset(net_pregame_t *g) { dce_memset(g, 0, sizeof *g); }
 static inline int net_pregame_bind(net_pregame_t *g, const net_session_t *s) {
     if (s->state != NET_S_JOINED || s->proto != NET_PROTO) {
         net_pregame_reset(g); return 0;

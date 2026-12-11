@@ -12,6 +12,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 #include "anim.h"
+#include "dce_mem.h"
 
 #define HELD_MUZZLE_MAX_AGE 4u         /* gameplay ticks a captured muzzle stays valid (the body was drawn within the last 4 ticks) */
 #define HELD_MUZZLE_MAX_FROM_EYE 1.5f  /* wu: a muzzle farther than this from the old fire point is a bad pose (a clip root, a stale hand): not used */
@@ -20,7 +21,7 @@
 static inline void held_muzzle_world(const anim_mat_t *weapon_world, const anim_mat_t *trigger_local, float pos[3]) {
     anim_mat_t m;
     anim_mat_mul(weapon_world, trigger_local, &m);
-    memcpy(pos, m.elem + 9, 3 * sizeof(float));
+    dce_memcpy(pos, m.elem + 9, 3 * sizeof(float));
 }
 
 /* Halo: DCE DEPARTURE / Dreamcast port fallback (2026-10-27: "don't fall back to the hip ... just past the hands in aim/ready posture"). OpenCE always has the

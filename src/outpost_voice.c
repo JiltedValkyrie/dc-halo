@@ -2,6 +2,7 @@
 #include <string.h>
 #include "outpost_voice.h"
 #include "sfx.h"
+#include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* sfx/outpost_voice.bin ('DCOV', tools/assets/h2snd.py): 'DCOV' | version 1 | voices | rate | pad, then voices x
@@ -21,22 +22,22 @@ static speaker_t speakers[OV_CAST];
 static const uint8_t priority[OV_EVENTS] = { 6, 9, 5, 5, 4, 3, 2, 3, 3, 3, 4 };
 static const uint16_t cooldown[OV_EVENTS] = { 45, 0, 90, 150, 90, 120, 300, 60, 60, 60, 120 };
 
-static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static uint32_t rd32(const uint8_t *p) { uint32_t v; dce_memcpy(&v, p, 4); return v; }
 
 static void copy_name(char *out, const uint8_t *src) {
-    memcpy(out, src, 16);
+    dce_memcpy(out, src, 16);
     out[16] = 0;
 }
 
 static void clear_table(void) {   /* the table, the resident flags and what the characters said; the cast is the run's, set before the load */
-    memset(voices, 0, sizeof(voices));
+    dce_memset(voices, 0, sizeof(voices));
     voice_count = 0;
-    memset(speakers, 0, sizeof(speakers));
+    dce_memset(speakers, 0, sizeof(speakers));
 }
 
 void ov_reset(void) {
     clear_table();
-    memset(cast, OV_NONE, sizeof(cast));
+    dce_memset(cast, OV_NONE, sizeof(cast));
 }
 
 int ov_parse(const uint8_t *data, unsigned size) {

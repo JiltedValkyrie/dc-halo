@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "firefight_difficulty.h"   /* FF_STEPS, FF_STEP_TODAY, FF_DIFFS */
+#include "dce_mem.h"
 
 #define FFR_MAX 16
 #define FFR_WEAPONS 8            /* weapon.h WPN_CE_TYPES (level.c asserts it) */
@@ -100,8 +101,8 @@ static inline uint32_t ffr_get32(const uint8_t *p) { return ffr_get16(p) | (uint
 
 /* Writes the table into out (FFR_FILE_MAX bytes); returns the size. */
 static inline unsigned ffr_pack(const ffr_table_t *t, uint8_t *out) {
-    memset(out, 0, FFR_FILE_MAX);
-    memcpy(out, FFR_MAGIC, 4);
+    dce_memset(out, 0, FFR_FILE_MAX);
+    dce_memcpy(out, FFR_MAGIC, 4);
     const unsigned n = t->count > FFR_MAX ? FFR_MAX : t->count;
     out[4] = (uint8_t)n;
     out[5] = t->flags;
@@ -122,13 +123,13 @@ static inline unsigned ffr_pack(const ffr_table_t *t, uint8_t *out) {
 
 /* Reads a file. 0 ok (the table filled), -1 when the magic, size or checksum is wrong (the table is left empty). Entries are re-sorted by score, so a hand edited file cannot break the order. */
 static inline int ffr_unpack(ffr_table_t *t, const uint8_t *d, unsigned size) {
-    memset(t, 0, sizeof(*t));
+    dce_memset(t, 0, sizeof(*t));
     if (size < 12 || memcmp(d, FFR_MAGIC, 4) || d[4] > FFR_MAX || size != 12 + (unsigned)d[4] * FFR_ENTRY_BYTES) return -1;
     if (ffr_get32(d + 8) != ffr_crc(d + 12, d[4] * FFR_ENTRY_BYTES)) return -1;
     for (unsigned i = 0; i < d[4]; i++) {
         const uint8_t *p = d + 12 + i * FFR_ENTRY_BYTES;
         ffr_entry_t e;
-        memset(&e, 0, sizeof(e));
+        dce_memset(&e, 0, sizeof(e));
         e.score = ffr_get32(p); e.wave = p[4]; e.side = p[5];
         e.won = p[6] & 1u; e.contract = (uint8_t)(p[6] >> 1);
         e.endless = p[7] & 1u; e.step1 = (uint8_t)(p[7] >> 1 & 7u); e.level1 = (uint8_t)(p[7] >> 4 & 7u);   /* masks: an old row (0 / 1) reads as before */

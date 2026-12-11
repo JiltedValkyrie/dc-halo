@@ -5,6 +5,7 @@
 #include "weapon.h"
 #include "map.h"
 #include <stdio.h>
+#include "dce_mem.h"
 
 static aim_weapon_t weapons[WPN_TYPES];
 static unsigned weapons_loaded;   /* bit per WPN_* kind */
@@ -56,7 +57,7 @@ int aim_tags_load(void) {
          * magnification, mp_h2_weapons.py). No aim assist: the Halo 2 numbers are not ported (DEPARTURE, #572). */
         else if (k >= WPN_CE_TYPES && weapon_def(k)->zoom_levels) {
             const wpn_def_t *d = weapon_def(k);
-            memset(&weapons[k], 0, sizeof(weapons[k]));
+            dce_memset(&weapons[k], 0, sizeof(weapons[k]));
             weapons[k].zoom_levels = d->zoom_levels;
             weapons[k].zoom_min = d->zoom_mag_lo;
             weapons[k].zoom_max = d->zoom_mag_hi;
@@ -66,7 +67,7 @@ int aim_tags_load(void) {
         /* #583: a Halo 2 kind that lunges (the energy sword) has its own aim assist from its weapons.bin lunge row: the lunge test and the lock reticle read it */
         else if (k >= WPN_CE_TYPES && weapon_h2_lunge(k)) {
             const wpn_h2_lunge_t *l = weapon_h2_lunge(k);
-            memset(&weapons[k], 0, sizeof(weapons[k]));
+            dce_memset(&weapons[k], 0, sizeof(weapons[k]));
             weapons[k].autoaim_angle = l->autoaim_angle;
             weapons[k].autoaim_distance = l->autoaim_range;
             weapons[k].magnetism_angle = l->magnetism_angle;

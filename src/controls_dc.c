@@ -8,6 +8,7 @@
 #include "controls_dc.h"
 #include "menu.h"
 #include "serial_out.h"
+#include "dce_mem.h"
 
 static void set_key(controls_input_t *in, unsigned usage) { in->keys[usage >> 3] |= (uint8_t)(1u << (usage & 7)); }
 
@@ -89,7 +90,7 @@ static void rod_readout(const controls_input_t *in, const maple_device_t *pad, f
     int moved = 0;
     for (int i = 0; i < 6; i++) if (abs(now[i] - last[i]) > 4) moved = 1;
     if (!moved) return;
-    memcpy(last, now, sizeof(last));
+    dce_memcpy(last, now, sizeof(last));
     wait = 1.0f;
     printf("ROD: type %08lx name '%.30s' z %d x %d y %d reel %d stick %d,%d\n", (unsigned long)pad->info.function_data[0], pad->info.product_name,
            now[2], now[0], now[1], now[3], now[4], now[5]);
@@ -100,7 +101,7 @@ static void rod_readout(const controls_input_t *in, const maple_device_t *pad, f
 static void ctl_probe_fill(void) {
     for (int p = 0; p < 4; p++) {
         menu_ctl_port_t *c = &menu_ctl_port[p];
-        memset(c, 0, sizeof(*c));
+        dce_memset(c, 0, sizeof(*c));
         maple_device_t *d = maple_enum_dev(p, 0);
         if (!d) continue;
         c->present = 1;
@@ -198,13 +199,13 @@ static void mouse_diag_row(void) {
 #endif
         printf("MOUSE: takes of 1 / 2 / 3 / 4+ VBLs %u / %u / %u / %u, largest dx %d, raw sums dx %ld dy %ld\n", mouse_diag.win[0], mouse_diag.win[1], mouse_diag.win[2], mouse_diag.win[3],
                mouse_diag.max_dx, mouse_diag.sum_dx, mouse_diag.sum_dy);
-    memset(&mouse_diag.win, 0, sizeof(mouse_diag.win));
+    dce_memset(&mouse_diag.win, 0, sizeof(mouse_diag.win));
     mouse_diag.max_dx = 0; mouse_diag.sum_dx = mouse_diag.sum_dy = 0;
 }
 #endif
 
 void controls_dc_poll(controls_input_t *in, float dt) {
-    memset(in, 0, sizeof(*in));
+    dce_memset(in, 0, sizeof(*in));
     if (menu_dev_image) ctl_probe_fill();   /* #442 */
     maple_device_t *pad = controls_dc_player_pad();
     cont_state_t *s = pad ? maple_dev_status(pad) : NULL;
@@ -316,7 +317,7 @@ unsigned controls_dc_menu_input(int *have_input) {
         const cont_state_t *as = aux_state;   /* the poll above found it */
         if (as) {
             controls_input_t pin;
-            memset(&pin, 0, sizeof(pin));
+            dce_memset(&pin, 0, sizeof(pin));
             pin.have_pad = 1; pin.pad = pad_bits(as);
             pin.lx = (int8_t)as->joyx; pin.ly = (int8_t)as->joyy;
             input |= menu_pad_input(&pin);

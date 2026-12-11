@@ -10,6 +10,7 @@
  * so there is no libm and no sqrt here. */
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define PW_PHASES 20      /* phases a window holds (the overlay uses 19) */
 #define PW_SHORT 120      /* frames in the short window */
@@ -28,7 +29,7 @@ typedef struct {
     uint32_t frames;                    /* pushed since the last reset */
 } perf_window_t;
 
-static inline void pw_reset(perf_window_t *w) { memset(w, 0, sizeof(*w)); }
+static inline void pw_reset(perf_window_t *w) { dce_memset(w, 0, sizeof(*w)); }
 
 static inline uint16_t pw_units(uint64_t us) {
     uint64_t u = (us + PW_UNIT_US / 2) / PW_UNIT_US;
@@ -41,7 +42,7 @@ static inline void pw_push(perf_window_t *w, const uint64_t *us, unsigned n, uin
     if (n > PW_PHASES) n = PW_PHASES;
     if (w->blk_n[w->blk_cur] >= PW_SHORT) {   /* the block is full: the next one starts empty, dropping the oldest 120 frames */
         w->blk_cur = (uint16_t)((w->blk_cur + 1) % PW_BLOCKS);
-        memset(w->blk[w->blk_cur], 0, sizeof(w->blk[0]));
+        dce_memset(w->blk[w->blk_cur], 0, sizeof(w->blk[0]));
         w->blk_n[w->blk_cur] = 0;
     }
     const unsigned h = w->head_short;

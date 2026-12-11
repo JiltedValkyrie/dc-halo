@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 #define PD_MAX_ROWS 512u        /* a10 100, d40 124, c10 120 (phase 1); the tool bakes what the scenario placed */
 #define PD_MAX_TEX 10u          /* tools/assets/decals.py MAX_TEX */
@@ -39,7 +40,7 @@ _Static_assert(sizeof(pd_row_t) == 20 && sizeof(pd_tex_t) == 32, "the DCDL rows 
 static inline int pd_parse_head(const uint8_t *d, size_t size, pd_head_t *out) {
     if (!d || size < 64 || memcmp(d, "DCDL", 4)) return -1;
     uint16_t ver, ntex; uint32_t count, rows_off, vram;
-    memcpy(&ver, d + 4, 2); memcpy(&ntex, d + 6, 2); memcpy(&count, d + 8, 4); memcpy(&rows_off, d + 12, 4); memcpy(&vram, d + 16, 4);
+    dce_memcpy(&ver, d + 4, 2); dce_memcpy(&ntex, d + 6, 2); dce_memcpy(&count, d + 8, 4); dce_memcpy(&rows_off, d + 12, 4); dce_memcpy(&vram, d + 16, 4);
     if (ver != 1 || ntex > PD_MAX_TEX || count > PD_MAX_ROWS || rows_off != 64u + 32u * ntex) return -1;
     if ((size_t)rows_off + (size_t)count * sizeof(pd_row_t) > size) return -1;
     out->ntex = ntex; out->count = count; out->rows_off = rows_off; out->vram = vram;

@@ -3,6 +3,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "cam_observer.h"
 #include "atan2_refined.h"
+#include "dce_mem.h"
 
 static const int value_count[CAM_OBS_PARAMETERS] = { 3, 3, 1, 1, 3 };   /* observer_parameter_derivative_real_counts :313 */
 static const int value_first[CAM_OBS_PARAMETERS] = { 0, 3, 6, 7, 8 };
@@ -41,12 +42,12 @@ void cam_observer_relative(const float point[3], const float forward[3], float o
     offset[2] = o[2];
 }
 
-void cam_observer_reset(cam_observer_t *o) { memset(o, 0, sizeof(*o)); }
+void cam_observer_reset(cam_observer_t *o) { dce_memset(o, 0, sizeof(*o)); }
 
 void cam_observer_command(cam_observer_t *o, const cam_obs_params_t *target, float seconds, int follow_focus) {
     if (!(seconds > 0.0f)) seconds = 0.0f;
     if (!o->valid) {   /* observer_set_camera :500-513: the first command jumps */
-        memset(o, 0, sizeof(*o));
+        dce_memset(o, 0, sizeof(*o));
         o->cur = o->target = *target;
         o->valid = 1;
         return;
@@ -58,7 +59,7 @@ void cam_observer_command(cam_observer_t *o, const cam_obs_params_t *target, flo
         o->timer[CAM_OBS_FOCUS] = 0.0f < last_focus ? (last_focus < 2.0f ? last_focus : 2.0f) : 0.0f;
 }
 
-void cam_observer_retarget_focus(cam_observer_t *o, const float focus[3]) { memcpy(o->target.focus, focus, sizeof(o->target.focus)); }
+void cam_observer_retarget_focus(cam_observer_t *o, const float focus[3]) { dce_memcpy(o->target.focus, focus, sizeof(o->target.focus)); }
 
 /* observer_rotational_displacement :986-1004: the rotation (axis x angle) that turns frame 0 into frame 1 (columns forward, left = up x forward, up) */
 static shz_vec3_t rotation_between(const float f0[3], const float u0[3], const float f1[3], const float u1[3]) {
@@ -167,11 +168,11 @@ void cam_observer_update(cam_observer_t *o, float dt) {
             else if (p == CAM_OBS_FOV) o->cur.fov += delta[0];
             else rotate_frame(o->cur.forward, o->cur.up, shz_vec3_init(delta[0], delta[1], delta[2]));
         } else {   /* snapped to the target */
-            if (p == CAM_OBS_FOCUS) memcpy(o->cur.focus, o->target.focus, sizeof(o->cur.focus));
-            else if (p == CAM_OBS_OFFSET) memcpy(o->cur.offset, o->target.offset, sizeof(o->cur.offset));
+            if (p == CAM_OBS_FOCUS) dce_memcpy(o->cur.focus, o->target.focus, sizeof(o->cur.focus));
+            else if (p == CAM_OBS_OFFSET) dce_memcpy(o->cur.offset, o->target.offset, sizeof(o->cur.offset));
             else if (p == CAM_OBS_DISTANCE) o->cur.distance = o->target.distance;
             else if (p == CAM_OBS_FOV) o->cur.fov = o->target.fov;
-            else { memcpy(o->cur.forward, o->target.forward, sizeof(o->cur.forward)); memcpy(o->cur.up, o->target.up, sizeof(o->cur.up)); }
+            else { dce_memcpy(o->cur.forward, o->target.forward, sizeof(o->cur.forward)); dce_memcpy(o->cur.up, o->target.up, sizeof(o->cur.up)); }
         }
         o->timer[p] = r > 0.0f ? r : 0.0f;
     }
@@ -187,7 +188,7 @@ void cam_observer_result(const cam_observer_t *o, float eye[3], float forward[3]
     float focus[3] = { o->cur.focus[0] + shz_vec2_dot(o2, h), o->cur.focus[1] + shz_vec2_dot(o2, shz_vec2_init(h.y, -h.x)), o->cur.focus[2] + off[2] };
     float d = o->cur.distance > 0.0f ? o->cur.distance : 0.0f;
     for (int k = 0; k < 3; k++) eye[k] = focus[k] - o->cur.forward[k] * d;
-    memcpy(forward, o->cur.forward, 3 * sizeof(float));
-    memcpy(up, o->cur.up, 3 * sizeof(float));
+    dce_memcpy(forward, o->cur.forward, 3 * sizeof(float));
+    dce_memcpy(up, o->cur.up, 3 * sizeof(float));
     *fov = o->cur.fov;
 }

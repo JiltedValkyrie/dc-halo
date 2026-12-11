@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "dce_mem.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include <malloc.h>   /* memalign: stream_buffers */
 #endif
@@ -337,7 +338,7 @@ static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
             if (c->entry->channels == 2) {   /* the left nibbles of a stereo clip */
                 for (size_t i = 0; i < take; i += 2) out[got++] = (uint8_t)((src[i] >> 4) | (src[i + 1] & 0xf0));
             } else {
-                memcpy(out + got, src, take);
+                dce_memcpy(out + got, src, take);
                 got += take;
             }
             taken += take;
@@ -353,7 +354,7 @@ static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
         /* ADPCM zero bytes are NOT silence: a stalled poll would ramp the
          * predictor toward full scale. Alternating minimum +/- codes settle
          * the step and hold the last sample level until the timed stop. */
-        memset(out + got, 0x08, (size_t)bytes - got);
+        dce_memset(out + got, 0x08, (size_t)bytes - got);
     }
     *received = bytes;
     {   /* diagnostics: a refill after the key-on is measured with the ring as it was when KOS asked, then the bytes count as fed */
@@ -563,7 +564,7 @@ void dialogue_shutdown(void) {
         }
         snd_stream_shutdown();
     }
-    memset(channels, 0, sizeof(channels));
+    dce_memset(channels, 0, sizeof(channels));
     for (unsigned i = 0; i < STREAMS; ++i) channels[i].handle = SND_STREAM_INVALID;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     free(stream_buffers);

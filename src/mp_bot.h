@@ -30,6 +30,7 @@
 #include "mp_nav.h"
 #include "weapon.h"   /* WPN_* (the personas' weapon_pref) */
 #include "mp_bot_style.h"   /* #169 S2: the personas' pickup / dwell / range rows */
+#include "dce_mem.h"
 
 #define MP_BOT_ROUTE 48              /* route nodes a bot keeps (a longer route is planned again from where it stops) */
 #define MP_BOT_EYE_WU 0.62f          /* eye above the feet (standing camera height, HYPOTHESIS from the cyborg tag) */
@@ -298,7 +299,7 @@ static inline float mp_bot_rand(mp_bot_t *b) {   /* xorshift32, [0, 1) */
 }
 
 static inline void mp_bot_init(mp_bot_t *b, int self, int skill, uint32_t seed) {
-    memset(b, 0, sizeof(*b));
+    dce_memset(b, 0, sizeof(*b));
     b->self = (int8_t)self;
     b->skill = (uint8_t)(skill >= 0 && skill < MP_SKILL_COUNT ? skill : MP_SKILL_NORMAL);
     b->target = MP_NONE;
@@ -383,7 +384,7 @@ static inline void mp_bot_killed(mp_bot_t *b, const float me[3], const float vic
     if (n > p->teabag) n = p->teabag;
     b->tb_n = (uint8_t)n;
     b->tb_tick = -1;
-    memcpy(b->tb_pos, victim, sizeof(b->tb_pos));
+    dce_memcpy(b->tb_pos, victim, sizeof(b->tb_pos));
     b->tb_end = tick + MP_BOT_TEABAG_GIVEUP_TICKS;
     b->tb_cool = tick + MP_BOT_TEABAG_COOL_TICKS;
 }
@@ -458,7 +459,7 @@ static inline void mp_bot_steal(mp_bot_t *b, const mp_bot_world_t *w) {
     if (pick == MP_NONE) return;
     b->steal = (int8_t)pick; b->steal_until = w->tick + MP_BOT_STEAL_TICKS;
     if (b->target != pick) { b->target = (int8_t)pick; b->target_eyes = 0; b->react_tick = INT32_MAX; b->notice_tick = w->tick + mp_bot_react(b); b->eyes_tick = w->tick - MP_BOT_MEMORY_TICKS - 1; }
-    memcpy(b->known, w->body[pick].pos, sizeof(b->known));
+    dce_memcpy(b->known, w->body[pick].pos, sizeof(b->known));
     b->known_tick = w->tick;
 }
 
@@ -500,7 +501,7 @@ static inline void mp_bot_sense(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         if (p && mp_bot_rand(b) * 100.0f >= (float)p->grenade_rate && b->grenade_tick < w->tick + MP_BOT_GRENADE_TICKS) b->grenade_tick = w->tick + MP_BOT_GRENADE_TICKS;
     }
     b->target = (int8_t)pick;
-    memcpy(b->known, w->body[pick].pos, sizeof(b->known));
+    dce_memcpy(b->known, w->body[pick].pos, sizeof(b->known));
     b->known_tick = w->tick;
     b->target_eyes = (uint8_t)eyes;
     if (eyes) b->eyes_tick = w->tick;
@@ -518,10 +519,10 @@ static inline int mp_bot_climb_link(const mp_nav_t *nav, unsigned from, unsigned
 /* The route to a goal: asks for a plan when the goal node changes (mp_bot_plan, the caller's A* budget); until then it steers straight. */
 static inline void mp_bot_go(mp_bot_t *b, const mp_bot_world_t *w, const float goal[3], mp_bot_out_t *o) {
     o->move = 1;
-    memcpy(o->move_to, goal, sizeof(o->move_to));
+    dce_memcpy(o->move_to, goal, sizeof(o->move_to));
     if (!w->nav || !w->nav->node_count) return;
     if (goal[0] != b->goal_pos[0] || goal[1] != b->goal_pos[1] || goal[2] != b->goal_pos[2]) {   /* goal moved: find its node (cached otherwise) */
-        memcpy(b->goal_pos, goal, sizeof(b->goal_pos));
+        dce_memcpy(b->goal_pos, goal, sizeof(b->goal_pos));
         const int gn = mp_nav_nearest(w->nav, goal);
         if (gn != b->goal_node) { b->goal_node = (int16_t)gn; b->need_route = 1; }   /* the old route is kept until the new one lands */
     }
@@ -534,7 +535,7 @@ static inline void mp_bot_go(mp_bot_t *b, const mp_bot_world_t *w, const float g
         if (climb && shz_fabsf(p[2] - me[2]) > MP_BOT_CLIMB_Z) break;   /* #227 CLIMB: a ladder's ends lie above each other */
         b->route_i++;
     }
-    if (b->route_i < b->route_n) memcpy(o->move_to, w->nav->nodes[b->route[b->route_i]].pos, sizeof(o->move_to));
+    if (b->route_i < b->route_n) dce_memcpy(o->move_to, w->nav->nodes[b->route[b->route_i]].pos, sizeof(o->move_to));
     else if (b->route_more) { b->route_more = 0; b->need_route = 1; }   /* the route stopped short: plan the rest */
 }
 
@@ -580,7 +581,7 @@ static inline int mp_bot_plan(mp_bot_t *b, const mp_bot_world_t *w, mp_nav_work_
     b->route_i = 0;
     b->route_n = (uint8_t)(n < MP_BOT_ROUTE ? n : MP_BOT_ROUTE);
     b->route_more = (uint8_t)(work->partial || n > MP_BOT_ROUTE);
-    memcpy(b->route, full, (size_t)b->route_n * sizeof(b->route[0]));
+    dce_memcpy(b->route, full, (size_t)b->route_n * sizeof(b->route[0]));
     return n;
 }
 
@@ -1144,12 +1145,12 @@ static inline void mp_bot_climb(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
 }
 
 static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, int *rays, mp_bot_out_t *o) {
-    memset(o, 0, sizeof(*o));
+    dce_memset(o, 0, sizeof(*o));
     if (b->self < 0 || b->self >= w->count) return;
     if (!w->body[b->self].alive) {
         b->state = MP_BOT_DEAD; b->target = MP_NONE; b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0; b->unreach_until = 0;
         b->goal_node = MP_NAV_NONE; b->goal_item = b->skip_item = -1;
-        memset(b->items_unreach, 0, sizeof(b->items_unreach));   /* a new spawn: another place, other routes */
+        dce_memset(b->items_unreach, 0, sizeof(b->items_unreach));   /* a new spawn: another place, other routes */
         b->tb_n = 0; b->hold_until = 0; b->wall_until = 0; b->climb_tick = 0;   /* a death ends a teabag, a cover hold, a wall hold and a climb */
         b->stuck_why = MP_STUCK_NONE; b->stuck_n = 0; b->unstick_until = 0; b->dwell_until = 0;
         b->steal = MP_NONE;   /* #169 S6: a death ends the hunt for the taker */

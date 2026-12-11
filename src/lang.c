@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "dce_mem.h"
 #ifdef _arch_dreamcast
 #include <kos.h>
 #include <kos/mm.h>
@@ -231,7 +232,7 @@ static void slot_close(int blob) {
     if (t->owned != lang_held)
 #endif
     free(t->owned);
-    memset(t, 0, sizeof *t);
+    dce_memset(t, 0, sizeof *t);
     lang_hooks();
 }
 

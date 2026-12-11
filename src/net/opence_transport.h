@@ -8,6 +8,7 @@
 #ifndef DCE_OPENCE_TRANSPORT_H
 #define DCE_OPENCE_TRANSPORT_H
 #include "opence_session.h"
+#include "../dce_mem.h"
 
 #define OPENCE_TRANSPORT_TX_BYTES 760u /* the client build message: 756 B */
 #define OPENCE_TRANSPORT_UDP_BYTES 1201u /* native 1200 B cap + truncation sentinel */
@@ -124,8 +125,8 @@ const opence_transport_io_t *opence_transport_socket_io(void);
     if ((l)->session.phase != OPENCE_LOADED) (l)->modem_told = 0; \
     else if ((l)->transport.slow_line && (l)->probe_ready && !(l)->modem_told) { \
         uint8_t told_[8 + 748] = {0}; \
-        memcpy(told_ + 8, "15", 2); memcpy(told_ + 8 + 12, "dce", 3); \
-        memcpy(told_ + 8 + 12 + 16 + 144 + 64, "dce-modem", 9); \
+        dce_memcpy(told_ + 8, "15", 2); dce_memcpy(told_ + 8 + 12, "dce", 3); \
+        dce_memcpy(told_ + 8 + 12 + 16 + 144 + 64, "dce-modem", 9); \
         size_t n_ = opence_dist_frame(told_, sizeof told_, OPENCE_DIST_CLIENT_BUILD, 1, (l)->probe_tick, told_ + 8, 748, \
             OPENCE_DIST_TCP, OPENCE_DIST_FROM_CLIENT); \
         if (n_ && opence_transport_reliable(&(l)->transport, told_, n_) > 0) (l)->modem_told = 1; \

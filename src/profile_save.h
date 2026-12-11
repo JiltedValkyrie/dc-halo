@@ -24,6 +24,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define PRF_FILE_A "HALOPROF"
 #define PRF_FILE_B "HALOPRF2"
@@ -128,7 +129,7 @@ static inline uint32_t prf_get32(const uint8_t *p) { return (uint32_t)p[0] | (ui
 static inline int prf_gen_newer(uint32_t a, uint32_t b) { return (int32_t)(a - b) > 0; }
 
 static inline void prf_default(prf_state_t *s) {
-    memset(s, 0, sizeof(*s));
+    dce_memset(s, 0, sizeof(*s));
     s->newest_slot = PRF_NO_FILE;
 }
 
@@ -148,16 +149,16 @@ static inline void prf_derive(prf_t *p) {
 }
 
 static inline unsigned prf_pack(const prf_t *p, uint32_t generation, uint8_t out[PRF_FILE_BYTES]) {
-    memset(out, 0, PRF_FILE_BYTES);
+    dce_memset(out, 0, PRF_FILE_BYTES);
     uint8_t *b = out + PRF_HEADER_BYTES;
     prf_put32(b, p->ach & PRF_ACH_MASK);
     prf_put32(b + 4, p->skulls_found & PRF_SKULL_MASK);
     prf_put32(b + 8, 0u);   /* #119: the selection is session only, never written (the field stays so the file layout is unchanged) */
-    memcpy(b + 12, p->wins, PRF_DIFFS);
+    dce_memcpy(b + 12, p->wins, PRF_DIFFS);
     prf_put32(b + 16, p->ach2 & PRF_ACH2_MASK);
     b[20] = (uint8_t)(p->mp_modes & PRF_MP_MODES_ALL);
     prf_put32(b + 22, p->mp_maps);
-    memcpy(out, PRF_MAGIC, 4);
+    dce_memcpy(out, PRF_MAGIC, 4);
     out[4] = PRF_VERSION;
     out[6] = (uint8_t)PRF_BODY_BYTES; out[7] = 0;
     prf_put32(out + 12, generation);
@@ -173,11 +174,11 @@ static inline int prf_unpack(prf_t *p, uint32_t *generation, const uint8_t *d, u
     if (prf_get32(d + 8) != prf_file_crc(d, used)) return -1;
     const uint8_t *b = d + PRF_HEADER_BYTES;
     prf_t q;
-    memset(&q, 0, sizeof(q));
+    dce_memset(&q, 0, sizeof(q));
     q.ach = prf_get32(b) & PRF_ACH_MASK;
     q.skulls_found = prf_get32(b + 4) & PRF_SKULL_MASK;
     q.skulls_selected = 0u;   /* #119: an old profile's selected bits (offset 8) are ignored: every boot starts with no skull on */
-    memcpy(q.wins, b + 12, PRF_DIFFS);
+    dce_memcpy(q.wins, b + 12, PRF_DIFFS);
     if (used >= 20) q.ach2 = prf_get32(b + 16) & PRF_ACH2_MASK;   /* a b1 / b2 file (used 16) has no ach2 and no mp masks */
     if (used >= 24) { q.mp_modes = (uint8_t)(b[20] & PRF_MP_MODES_ALL); q.mp_maps = (uint32_t)b[22] | (uint32_t)b[23] << 8; }   /* a b3 file (used 24) holds 16 map bits */
     if (used >= 26) q.mp_maps |= (uint32_t)b[24] << 16 | (uint32_t)b[25] << 24;
@@ -246,7 +247,7 @@ static inline void prf_toast(prf_state_t *s, uint8_t code) { if (s->toast_n < PR
 static inline int prf_toast_pop(prf_state_t *s) {
     if (!s->toast_n) return 0;
     const int code = s->toast[0];
-    memmove(s->toast, s->toast + 1, (size_t)--s->toast_n);
+    dce_memmove(s->toast, s->toast + 1, (size_t)--s->toast_n);
     return code;
 }
 

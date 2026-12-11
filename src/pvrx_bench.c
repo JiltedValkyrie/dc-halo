@@ -3,6 +3,7 @@
  * twice (read back by the DMA, and read by the CPU through the pointer a texture upload uses).
  * One row per case, once. A release image compiles this file empty. */
 #include "pvrx_bench.h"
+#include "dce_mem.h"
 
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
 #include <kos.h>

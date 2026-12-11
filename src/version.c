@@ -1,5 +1,6 @@
 /* The build's version strings (src/version.h). */
 #include "version.h"
+#include "dce_mem.h"
 
 #ifndef HALO_BUILD_NUMBER
 #define HALO_BUILD_NUMBER HALO_BUILD   /* no stamp (a build without the Makefile): the committed number (#411) */

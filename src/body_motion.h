@@ -11,6 +11,7 @@
 #define BODY_MOTION_H
 #include <string.h>
 #include "secondary_motion.h"
+#include "dce_mem.h"
 #define PART_BODY_MOTION 0x2000u
 #define BODY_HIP_NODE 0
 #define BODY_HEAD_NODE 12
@@ -56,7 +57,7 @@ static inline body_tuning_t body_tuning(const jig_params_t *chest) {
 /* Bit classification stays valid under the game's -ffast-math. SH4ZAM has no
  * finite predicate; do not let a floating comparison optimize this check away. */
 static inline int body_finite(float value) {
-    uint32_t bits; memcpy(&bits,&value,sizeof(bits));
+    uint32_t bits; dce_memcpy(&bits,&value,sizeof(bits));
     return (bits & UINT32_C(0x7f800000)) != UINT32_C(0x7f800000);
 }
 #define BODY_PLACEMENTS 4
@@ -97,12 +98,12 @@ typedef struct { const uint16_t *index; const uint8_t *weight; unsigned count; }
 static inline body_weights_t body_weights(const uint8_t *data, uint32_t size, const uint8_t *part, uint32_t nv) {
     body_weights_t out = {0};
     uint16_t flags; uint32_t offset;
-    memcpy(&flags, part + 2, 2);
+    dce_memcpy(&flags, part + 2, 2);
     if (!(flags & PART_BODY_MOTION)) return out;
-    memcpy(&offset, part + 36, 4);
+    dce_memcpy(&offset, part + 36, 4);
     if ((offset & 1u) || offset > size || size - offset < 2) return out;
     uint16_t count;
-    memcpy(&count, data + offset, 2);
+    dce_memcpy(&count, data + offset, 2);
     if (count > nv || (uint32_t)count * 3u + 2u > size - offset) return out;
     const uint16_t *index = (const uint16_t *)(data + offset + 2);
     for (unsigned k = 0; k < count; k++)
@@ -206,7 +207,7 @@ typedef struct {
     uint32_t ms;
     uint8_t seeded, have_motion;
 } body_hair_t;
-static inline void body_hair_reset(body_hair_t *s) { memset(s, 0, sizeof(*s)); }
+static inline void body_hair_reset(body_hair_t *s) { dce_memset(s, 0, sizeof(*s)); }
 static inline void body_hair_step(body_hair_t *s, const float p[3], const float r[9], float scale, uint32_t ms, float gain, float cap) {
     int valid = body_finite(scale) && scale > 1e-6f && body_finite(cap) && cap >= 0.0f;
     for (int k = 0; k < 3; k++) valid &= body_finite(p[k]);
@@ -224,7 +225,7 @@ static inline void body_hair_step(body_hair_t *s, const float p[3], const float 
     }
     if (!s->seeded) {
         body_hair_reset(s); s->seeded = 1; s->ms = ms;
-        memcpy(s->p,p,sizeof(s->p)); memcpy(s->r,r,sizeof(s->r)); return;
+        dce_memcpy(s->p,p,sizeof(s->p)); dce_memcpy(s->r,r,sizeof(s->r)); return;
     }
     const float dt = (ms - s->ms) * 0.001f, invdt = shz_invf(dt);
     shz_vec3_t u = shz_vec3_scale(shz_vec3_sub(shz_vec3_init(p[0],p[1],p[2]), shz_vec3_init(s->p[0],s->p[1],s->p[2])), invdt * shz_invf(scale));
@@ -246,7 +247,7 @@ static inline void body_hair_step(body_hair_t *s, const float p[3], const float 
     if (!body_finite(s->x) || !body_finite(s->v)) { body_hair_reset(s); return; }
     if (s->x > cap) { s->x = cap; if (s->v > 0) s->v = 0; }
     if (s->x < 0) { s->x = 0; if (s->v < 0) s->v = 0; }
-    memcpy(s->p,p,sizeof(s->p)); memcpy(s->r,r,sizeof(s->r));
+    dce_memcpy(s->p,p,sizeof(s->p)); dce_memcpy(s->r,r,sizeof(s->r));
     s->u[0]=u.x; s->u[1]=u.y; s->u[2]=u.z; s->omega=omega;
     s->ms=ms; s->have_motion=1;
 }
@@ -272,7 +273,7 @@ typedef struct {
     uint32_t ms;
     uint8_t seeded, have_motion;
 } body_soft_t;
-static inline void body_soft_reset(body_soft_t *s) { memset(s, 0, sizeof(*s)); }
+static inline void body_soft_reset(body_soft_t *s) { dce_memset(s, 0, sizeof(*s)); }
 /* anchor: groups x world position; scale: the placement scale; size: the model's bind height (model units). */
 static inline void body_soft_step(body_soft_t *s, const float anchor[][3], unsigned groups, float scale, float size, uint32_t ms) {
     int ok = groups <= BODY_SOFT_GROUPS && body_finite(scale) && scale > 1e-6f && body_finite(size) && size > 1e-6f;
@@ -288,7 +289,7 @@ static inline void body_soft_step(body_soft_t *s, const float anchor[][3], unsig
     }
     if (!s->seeded) {
         body_soft_reset(s); s->seeded = 1; s->ms = ms;
-        for (unsigned g = 0; g < groups; g++) memcpy(s->p[g], anchor[g], sizeof(s->p[g]));
+        for (unsigned g = 0; g < groups; g++) dce_memcpy(s->p[g], anchor[g], sizeof(s->p[g]));
         return;
     }
     const float dt = (ms - s->ms) * 0.001f, invdt = shz_invf(dt), inv_h = shz_invf(scale * size);
@@ -307,7 +308,7 @@ static inline void body_soft_step(body_soft_t *s, const float anchor[][3], unsig
         if (x < -JIG_BOUND * BODY_SOFT_CAP) { x = -JIG_BOUND * BODY_SOFT_CAP; if (v < 0.0f) v = 0.0f; }
         if (!body_finite(x) || !body_finite(v)) { body_soft_reset(s); return; }
         s->x[g] = x; s->v[g] = v; s->u[g] = u;
-        memcpy(s->p[g], anchor[g], sizeof(s->p[g]));
+        dce_memcpy(s->p[g], anchor[g], sizeof(s->p[g]));
     }
     s->ms = ms; s->have_motion = 1;
 }

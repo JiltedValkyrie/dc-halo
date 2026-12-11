@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "dce_mem.h"
 #define AI_FIRE_IMPLEMENTATION   /* src/ai_fire.h: the burst state machine is compiled into this file */
 #include <sh4zam/shz_sh4zam.h>
 #include "held_muzzle.h"
@@ -79,7 +80,7 @@ void gameplay_set_rate_pin(int slot) { (void)slot; }
 
 static int finite_float(float value) {
     uint32_t bits;
-    memcpy(&bits, &value, sizeof(bits));
+    dce_memcpy(&bits, &value, sizeof(bits));
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
 
@@ -204,9 +205,9 @@ void gameplay_allegiance_record(gameplay_t *g, unsigned a, unsigned b, int creat
     const int i = g ? allegiance_index(a, b) : -1;
     if (i < 0) return;
     gameplay_allegiance_t *r = &g->allegiance[i];
-    if (!create) { memset(r, 0, sizeof(*r)); return; }
+    if (!create) { dce_memset(r, 0, sizeof(*r)); return; }
     static const int16_t decay[4] = { 300, 450, 1200, 2700 };
-    memset(r, 0, sizeof(*r));
+    dce_memset(r, 0, sizeof(*r));
     r->active = 1;
     r->decay_time = decay[g->difficulty & 3u];
 }
@@ -361,7 +362,7 @@ float gameplay_actor_body_vitality(const gameplay_actor_t *actor) {
 
 static void remember(gameplay_t *g, gameplay_actor_t *a) {
     gameplay_persistent_t *p = &g->persistent[a->persist];
-    memcpy(p->pos, a->pos, sizeof(p->pos));
+    dce_memcpy(p->pos, a->pos, sizeof(p->pos));
     p->yaw = a->yaw; p->health = a->health; p->shield = a->shield;
     p->dead = a->state == GP_DEAD;
     p->waypoint = a->waypoint;
@@ -369,7 +370,7 @@ static void remember(gameplay_t *g, gameplay_actor_t *a) {
 
 int gameplay_reserve(gameplay_t *g, unsigned records) {
     if (records > GP_MAX_PERSISTENT) return -1;
-    if (g->persistent && g->persistent_cap == records) { memset(g->persistent, 0, (size_t)records * sizeof(*g->persistent)); g->persistent_count = 0; return 0; }   /* the same pool again (a retry, a reset) */
+    if (g->persistent && g->persistent_cap == records) { dce_memset(g->persistent, 0, (size_t)records * sizeof(*g->persistent)); g->persistent_count = 0; return 0; }   /* the same pool again (a retry, a reset) */
     gameplay_persistent_t *pool = records ? calloc(records, sizeof(*pool)) : NULL;
     if (records && !pool) return -1;
     free(g->persistent);
@@ -386,9 +387,9 @@ int gameplay_copy(gameplay_t *dst, const gameplay_t *src) {
         if (src->persistent_cap && !pool) return -1;
         if (!aliased) free(dst->persistent);
     }
-    memcpy(dst, src, sizeof(*dst));   /* the fields; the pool pointer is set back to dst's own below */
+    dce_memcpy(dst, src, sizeof(*dst));   /* the fields; the pool pointer is set back to dst's own below */
     dst->persistent = pool;
-    if (src->persistent_cap) memcpy(pool, src->persistent, (size_t)src->persistent_cap * sizeof(*pool));
+    if (src->persistent_cap) dce_memcpy(pool, src->persistent, (size_t)src->persistent_cap * sizeof(*pool));
     return 0;
 }
 
@@ -417,7 +418,7 @@ void gameplay_note_shot(gameplay_t *g, int owner, unsigned volume) {
     shot_noise[owner + 1] = (g->tick << 3) | volume;
     shot_noise_last = g->tick + 1u;
 }
-static void shot_noise_reset(void) { memset(shot_noise, 0, sizeof(shot_noise)); shot_noise_last = 0; }
+static void shot_noise_reset(void) { dce_memset(shot_noise, 0, sizeof(shot_noise)); shot_noise_last = 0; }
 static void shot_noise_forget(int slot) { shot_noise[slot + 1] = 0; }
 #else
 #define shot_noise_reset() ((void)0)
@@ -442,8 +443,8 @@ void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
     gameplay_persistent_t *pool = g->persistent;
     uint16_t cap = g->persistent_cap;
     if (!pool) { pool = calloc(GP_DEFAULT_PERSISTENT, sizeof(*pool)); cap = pool ? GP_DEFAULT_PERSISTENT : 0; }   /* no pool: an Alpha map or a host test */
-    else memset(pool, 0, (size_t)cap * sizeof(*pool));
-    memset(g, 0, sizeof(*g));
+    else dce_memset(pool, 0, (size_t)cap * sizeof(*pool));
+    dce_memset(g, 0, sizeof(*g));
     g->persistent = pool; g->persistent_cap = cap;
     for (unsigned f = 0; f < GP_FACTIONS; f++) g->friend_mask[f] = (uint8_t)(1u << f);   /* game_allegiance_initialize_for_new_map: only the diagonal is friendly */
     gameplay_set_allegiance(g, GP_PLAYER, GP_HUMAN, 1);   /* DC departure: the player and the marines start as friends (every mission script's first call is ai_allegiance player human; FIREFIGHT / OUTPOST have no script) */
@@ -455,16 +456,16 @@ void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
 
 /* cutscene/cinematics.c:196 cinematic_start -> projectiles_delete_all: nothing in flight survives into the scene */
 void gameplay_projectiles_delete_all(gameplay_t *g) {
-    memset(g->projectiles, 0, sizeof(g->projectiles));
+    dce_memset(g->projectiles, 0, sizeof(g->projectiles));
     skull_nades = 0;
 }
 
 void gameplay_clear_actors(gameplay_t *g) {
     for (int i = 0; i < GP_MAX_ACTORS; i++)
         if (g->actors[i].occupied) remember(g, &g->actors[i]);
-    memset(g->actors, 0, sizeof(g->actors));
-    memset(g->pickups, 0, sizeof(g->pickups));
-    memset(g->projectiles, 0, sizeof(g->projectiles));
+    dce_memset(g->actors, 0, sizeof(g->actors));
+    dce_memset(g->pickups, 0, sizeof(g->pickups));
+    dce_memset(g->projectiles, 0, sizeof(g->projectiles));
     skull_nades = 0;
     g->accumulator = 0.0f;
 }
@@ -506,16 +507,16 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     if (slot < 0 || (record < 0 && free_record < 0 && g->persistent_count >= g->persistent_cap)) return GP_SPAWN_FULL;
     gameplay_actor_t *a = &g->actors[slot];
     bombard_miss[slot] = 0;   /* a reused slot: no stale 0x80 */
-    memset(a, 0, sizeof(*a));
+    dce_memset(a, 0, sizeof(*a));
 #if !DCE_MULTIPLAYER
-    memset(&gp_rate[slot], 0, sizeof(gp_rate[slot]));   /* F-AI-RATE-TIER: a reused slot starts NEAR with no keys */
+    dce_memset(&gp_rate[slot], 0, sizeof(gp_rate[slot]));   /* F-AI-RATE-TIER: a reused slot starts NEAR with no keys */
 #endif
     perception_forget(slot);
     unstick_forget(slot);   /* #348 */
     actor_speed_scale[slot] = actor_clip_speed[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
-    memset(&g->gren[slot], 0, sizeof(g->gren[slot]));
+    dce_memset(&g->gren[slot], 0, sizeof(g->gren[slot]));
     g->dive[slot].kind = g->dive[slot].age = 0;
-    memset(g->knock_actor[slot], 0, sizeof(g->knock_actor[slot]));
+    dce_memset(g->knock_actor[slot], 0, sizeof(g->knock_actor[slot]));
     actor_aim_scale[slot][0] = actor_aim_scale[slot][1] = 0.0f;   /* ... and aims with its own error */
 #if GP_ACTOR_CAMO
     g->actor_camo[slot] = 0.0f; g->actor_camo_on[slot] = 0;   /* #140: no camouflage until gameplay_set_actor_variant reads the variant's flag */
@@ -548,10 +549,10 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
      * every a10 actor gets 0. Only the cinematic wounded marines (0x100200, special) differ and they are not hostile. A biped tag that does
      * set them would set aim_flags here. The Flood, sentinel and monitor kinds read theirs from the tags (kind_defs): the infection form is inconsequential. */
     a->aim_flags = kd ? kd->aim_flags : 0;
-    memcpy(a->pos, pos, sizeof(a->pos));
+    dce_memcpy(a->pos, pos, sizeof(a->pos));
     if (record >= 0) {
         gameplay_persistent_t *p = &g->persistent[record];
-        memcpy(a->pos, p->pos, sizeof(a->pos));
+        dce_memcpy(a->pos, p->pos, sizeof(a->pos));
         a->yaw = p->yaw; a->health = p->health; a->shield = p->shield;
         a->waypoint = p->waypoint;
         a->from_record = 1;
@@ -570,7 +571,7 @@ int gameplay_set_waypoints(gameplay_t *g, int slot, const float (*points)[3], un
         count > GP_MAX_WAYPOINTS || (count && !points)) return 0;
     for (unsigned i = 0; i < count; i++) if (!valid_pos(points[i])) return 0;
     gameplay_actor_t *a = &g->actors[slot];
-    if (count) memcpy(a->waypoints, points, count * sizeof(*points));
+    if (count) dce_memcpy(a->waypoints, points, count * sizeof(*points));
     if (a->waypoint_count) a->waypoint = 0; /* New orders restart an existing route. */
     if (a->waypoint > count) a->waypoint = (uint8_t)count;
     a->waypoint_count = (uint8_t)count;
@@ -969,7 +970,7 @@ static void classify_ping(gameplay_t *g, gameplay_actor_t *a, const gameplay_hit
         if (a->melee_state == GP_MELEE_SWING) melee_end(a);   /* :6797-6808 the hard_ping state replaces melee_attack; the key frame event (:10325) is a switch on that state: no blow */
         g->dive[a - g->actors].kind = 0; g->dive[a - g->actors].age = 0;   /* the hard ping state replaces a dive animation too (HYPOTHESIS: units.c:6833 sets it whatever the unit was playing) */
     }
-    memcpy(a->ping_dir, dir, sizeof(dir));
+    dce_memcpy(a->ping_dir, dir, sizeof(dir));
     a->ping_kind = hard ? GP_PING_HARD : GP_PING_SOFT;
     a->ping_part = (uint8_t)part;
     a->ping_side = (uint8_t)side;
@@ -1088,7 +1089,7 @@ static void detach_destroyed_needles(gameplay_t *g, int unit) {
         if (!p->active || !(p->flags & GP_PF_ATTACHED) || p->attached != unit) continue;
         p->flags = (uint8_t)((p->flags & ~GP_PF_ATTACHED) | GP_PF_COUNTING);   /* COUNTING: update_projectile's timer keeps running */
         p->attached = GP_TARGET_NONE;
-        memset(p->into, 0, sizeof(p->into));   /* attach_off shares it: no struck surface (the blast scorch probes down) */
+        dce_memset(p->into, 0, sizeof(p->into));   /* attach_off shares it: no struck surface (the blast scorch probes down) */
         p->arming = 1.0f;
         p->timer = 1.0f;
     }
@@ -1302,7 +1303,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
 
     if (!a) {
         pl->damage_flash = 0.5f;
-        memcpy(pl->hit_source, source ? source : g->player_pos, sizeof(pl->hit_source));
+        dce_memcpy(pl->hit_source, source ? source : g->player_pos, sizeof(pl->hit_source));
         pl->hit_ownerless = source == NULL;
         pl->hit_serial++;
 #if WPN_H2_KINDS
@@ -1388,7 +1389,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
                 const float *pending = g->knock_actor[body];
                 const shz_vec3_t total = shz_vec3_add(shz_vec3_init(pending[0], pending[1], pending[2]),
                     shz_vec3_init(impulse[0], impulse[1], impulse[2]));
-                memcpy(g->knock_actor[body], total.e, sizeof impulse);
+                dce_memcpy(g->knock_actor[body], total.e, sizeof impulse);
                 emit(g, world, GP_EVENT_HUMAN_IMPULSE, a->id, a->pos, impulse);
             }
         } else {
@@ -1454,7 +1455,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         const gameplay_hit_t *death = hit;
         if (killed_instantly) {
             if (hit) record = *hit;
-            else { memset(&record, 0, sizeof(record)); record.kind = GP_HIT_SCRIPTED; record.source = GP_TARGET_NONE; }
+            else { dce_memset(&record, 0, sizeof(record)); record.kind = GP_HIT_SCRIPTED; record.source = GP_TARGET_NONE; }
             record.flags |= GP_HITF_KILLED_INSTANTLY;
             death = &record;
         }
@@ -1653,9 +1654,9 @@ static uint8_t body_part(float z, const float feet[3], float height) {
 
 /* A hit context; dir need not be unit. */
 static void fill_hit(gameplay_hit_t *h, unsigned kind, const float dir[3], const float point[3], unsigned part, int source) {
-    memset(h, 0, sizeof(*h));
+    dce_memset(h, 0, sizeof(*h));
     unit_dir(dir, h->dir);
-    if (point) memcpy(h->point, point, sizeof(h->point));
+    if (point) dce_memcpy(h->point, point, sizeof(h->point));
     h->part = (uint8_t)part; h->kind = (uint8_t)kind; h->source = (int16_t)source;
 }
 
@@ -1751,7 +1752,7 @@ int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float dire
             cause_damage(g, hit, &shot, &ctx, g->player_pos, GP_INVALID_ID, world);
             if (a->state != GP_DEAD && hostile(g, GP_PLAYER_FACTION, a->faction)) {
                 a->target = -1; a->last_seen = 2.0f;
-                memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
+                dce_memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
             }
         }
     }
@@ -1761,14 +1762,14 @@ int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float dire
 static int target_position(const gameplay_t *g, const gameplay_actor_t *a, float pos[3]) {
     if (a->target == -1) {
         if (g->player.dead) return 0;
-        memcpy(pos, g->player_pos, 3 * sizeof(float));
+        dce_memcpy(pos, g->player_pos, 3 * sizeof(float));
         pos[2] += player_eye_height(g) * 0.8f; /* Aim at chest in either stance. */
         return 1;
     }
     if (a->target >= 0 && a->target < GP_MAX_ACTORS) {
         const gameplay_actor_t *target = &g->actors[a->target];
         if (target->occupied && target->state != GP_DEAD && hostile(g, a->faction, target->faction)) {
-            memcpy(pos, target->pos, 3 * sizeof(float));
+            dce_memcpy(pos, target->pos, 3 * sizeof(float));
             pos[2] += target->height * 0.6f;
             return 1;
         }
@@ -1803,11 +1804,11 @@ typedef struct { const wpn_percep_t *row; int knowledge, slot; const float *eye;
 /* The point a sight ray aims at on candidate `id` (-1 the player, else an actor slot): the chest, the same point target_position (above) aims at (0.8 eye height / 0.6 height; test_perception_hearing pins the two). */
 static void candidate_chest(const gameplay_t *g, int id, float pos[3]) {
     if (id == -1) {
-        memcpy(pos, g->player_pos, 3 * sizeof(float));
+        dce_memcpy(pos, g->player_pos, 3 * sizeof(float));
         pos[2] += player_eye_height(g) * 0.8f;
         return;
     }
-    memcpy(pos, g->actors[id].pos, 3 * sizeof(float));
+    dce_memcpy(pos, g->actors[id].pos, 3 * sizeof(float));
     pos[2] += g->actors[id].height * 0.6f;
 }
 /* Stage 3: the candidate (id -1 the player, else an actor slot) fired within PERCEPTION_NOISE_TICKS and the actor hears it: UNMISTAKABLE (actor_handle_unit_effect, actors.c:3466-3507), else NONE.
@@ -1912,7 +1913,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     if (target_position(g, a, to) && sight_clear(world, (int)(a - g->actors), target, from, to)) {   /* PVS gate, then the sheet-free sight ray */
         a->last_seen = 2.0f;
         if (a->encounter < GP_ENCOUNTER_SEEN) g->enemy_seen[a->encounter] = g->tick + 1u;   /* encounter->enemy_visible_timer = 0 (encounters.c:3261) */
-        memcpy(a->last_target, to, sizeof(to));
+        dce_memcpy(a->last_target, to, sizeof(to));
         /* WP7: sense() no longer writes the facing. It snapped the body to the target here, and move_actor snapped it back to the goal on the
          * actor's next move slot: the yaw flip-flop. The facing has one owner now, move_actor (turn rate limited, below). */
     } else a->target = previous;
@@ -2005,7 +2006,7 @@ static float crouched_height(const gameplay_actor_t *a) {
 static float actor_height_now(const gameplay_actor_t *a) { return (a->dcrouch & GP_DCROUCH_DOWN) ? crouched_height(a) : a->height; }
 void gameplay_set_actor_muzzle(gameplay_t *g, int slot, const float pos[3], unsigned weapon) {
     if (slot < 0 || slot >= GP_MAX_ACTORS) return;
-    memcpy(g->actor_muzzle[slot], pos, sizeof(g->actor_muzzle[slot]));
+    dce_memcpy(g->actor_muzzle[slot], pos, sizeof(g->actor_muzzle[slot]));
     g->actor_muzzle_tick[slot] = g->tick;
     g->actor_muzzle_weapon[slot] = (uint8_t)weapon;
 }
@@ -2328,12 +2329,12 @@ static void monitor_fly(gameplay_actor_t *a) {
  * GP_UNSTICK_PER_TICK: a crowd stuck at once spreads over ticks). One live simulation runs gameplay_update; a checkpoint copy never does. */
 static struct { float ref[2], goal[2]; uint16_t push, seen, last; uint8_t until, tries; } unstick[GP_MAX_ACTORS];
 static uint16_t unstick_count, unstick_budget;
-static void unstick_clear(void) { memset(unstick, 0, sizeof unstick); unstick_count = unstick_budget = 0; }
-static void unstick_forget(int slot) { memset(&unstick[slot], 0, sizeof unstick[slot]); }   /* #348: a reused slot walks no escape of the unit before it */
+static void unstick_clear(void) { dce_memset(unstick, 0, sizeof unstick); unstick_count = unstick_budget = 0; }
+static void unstick_forget(int slot) { dce_memset(&unstick[slot], 0, sizeof unstick[slot]); }   /* #348: a reused slot walks no escape of the unit before it */
 void gameplay_unstick_reset(void) {
     unstick_clear();
 #if !DCE_MULTIPLAYER
-    memset(gp_rate, 0, sizeof(gp_rate));   /* F-AI-RATE-TIER: a restored timeline starts every enemy NEAR with no keys */
+    dce_memset(gp_rate, 0, sizeof(gp_rate));   /* F-AI-RATE-TIER: a restored timeline starts every enemy NEAR with no keys */
 #endif
 }
 unsigned gameplay_unstick_count(void) { return unstick_count; }
@@ -2665,9 +2666,9 @@ static unsigned aitracer_seq[GP_MAX_ACTORS];
 static int aifire_worst_slot = -1;
 static uint32_t aifire_row_tick;
 void gameplay_aifire_reset(void) {
-    memset(aifire_shots, 0, sizeof(aifire_shots));
+    dce_memset(aifire_shots, 0, sizeof(aifire_shots));
 #if !DCE_MULTIPLAYER
-    memset(aitracer_seq, 0, sizeof(aitracer_seq));
+    dce_memset(aitracer_seq, 0, sizeof(aitracer_seq));
 #endif
     aifire_worst_shots = 0; aifire_worst_slot = -1; aifire_row_tick = 0;
 }
@@ -2799,7 +2800,7 @@ static uint32_t bombard_tag;
 static float bombard_range;
 void gameplay_set_bombard(uint32_t firing_tag, float range) {
     bombard_tag = firing_tag; bombard_range = range;
-    memset(bombard_miss, 0, sizeof(bombard_miss));
+    dce_memset(bombard_miss, 0, sizeof(bombard_miss));
     if (!(range > 0.0f)) return;
     unsigned matched = 0;
     for (unsigned i = 0; i < 255u; i++) { const wpn_ai_fire_t *f = wpn_ai_fire_at(i); if (f && f->firing_tag == firing_tag) matched++; }
@@ -2847,7 +2848,7 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? pdef(t->projectile_def) : NULL;
     int enemy = enemy_of_player(g, a->faction);
     ai_fire_in_t in;
-    memset(&in, 0, sizeof(in));
+    dce_memset(&in, 0, sizeof(in));
     in.p = p; in.fire = fire;
     in.rows.rate_of_fire = team_row(g, WPN_DIFF_RATE_OF_FIRE, enemy);
     in.rows.projectile_error = team_row(g, WPN_DIFF_PROJECTILE_ERROR, enemy);
@@ -2858,11 +2859,12 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     in.playfight = (a->ai_flags & GP_AI_PLAYFIGHT) != 0;
     in.berserk = is_berserk(a);   /* H2: actor_combat_get_firing_parameters :474-476 the berserk pattern */
     in.target_ticks = a->target_ticks;
-    memcpy(in.head, muzzle, sizeof(in.head));
-    memcpy(in.target, to, sizeof(in.target));
+    dce_memcpy(in.head, muzzle, sizeof(in.head));
+    dce_memcpy(in.target, to, sizeof(in.target));
     if (shell > 0.0f) { /* the spot does not move */ }
-    else if (a->target == -1) memcpy(in.target_velocity, g->player_vel, sizeof(in.target_velocity));
-    else if (a->target >= 0 && a->target < GP_MAX_ACTORS) memcpy(in.target_velocity, g->actors[a->target].vel, sizeof(in.target_velocity));
+    else if (a->target == -1) dce_memcpy(in.target_velocity, g->player_vel,
+        sizeof(in.target_velocity));
+    else if (a->target >= 0 && a->target < GP_MAX_ACTORS) dce_memcpy(in.target_velocity, g->actors[a->target].vel, sizeof(in.target_velocity));
     if (pd && pd->v0 > 0.0f) in.lead_ticks = shz_sqrtf(distance2(muzzle, to)) / pd->v0;
     if (t) {
         ai_fire_trigger(&in, t);   /* the weapon's own cadence (ai_fire.h aif_weapon) */
@@ -2872,7 +2874,7 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     float aim[3];
     int pull = ai_fire_step(&a->fire, &in, &g->rng, fire_line_clear, &line, aim);
     if (pull) { a->flash = 0.12f; a->state = GP_ATTACK; }
-    if (!pull) memcpy(aim, to, sizeof(aim));   /* between pulls the gun tracks the target (actor_looking.c :1366 a gunner can always look) */
+    if (!pull) dce_memcpy(aim, to, sizeof(aim));   /* between pulls the gun tracks the target (actor_looking.c :1366 a gunner can always look) */
     gunner_ops->fire(world->user, slot, pull, aim, a->fire.error > 0.0f ? a->fire.error : -1.0f);
     return 1;
 }
@@ -2925,7 +2927,8 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     else if (a->target_ticks < 0xFFFFu) a->target_ticks++;                                  /* :1659 */
     const wpn_ai_fire_t *p = fire_profile(a);
     float from[3] = { a->pos[0], a->pos[1], a->pos[2] + actor_height_now(a) * 0.7f };
-    if (seated) memcpy(from, seat.muzzle, sizeof(from));   /* 9c P2: the hand of the seat pose */
+    if (seated) dce_memcpy(from, seat.muzzle,
+        sizeof(from));   /* 9c P2: the hand of the seat pose */
     int fire = 1;
     if (a->fire.state != AIF_BURSTING) {   /* a burst under way keeps going (:1976); otherwise a target in range and in sight */
         if (((g->tick + (unsigned)slot) & 3u) == 0) {
@@ -2938,7 +2941,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? pdef(t->projectile_def) : NULL;
     int enemy = enemy_of_player(g, a->faction);
     ai_fire_in_t in;
-    memset(&in, 0, sizeof(in));
+    dce_memset(&in, 0, sizeof(in));
     in.p = p; in.fire = fire;
     in.rows.rate_of_fire = team_row(g, WPN_DIFF_RATE_OF_FIRE, enemy);
     in.rows.projectile_error = team_row(g, WPN_DIFF_PROJECTILE_ERROR, enemy);
@@ -2950,10 +2953,10 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     in.playfight = (a->ai_flags & GP_AI_PLAYFIGHT) != 0;
     in.berserk = is_berserk(a);   /* H2: actor_combat_get_firing_parameters :474-476 the berserk pattern */
     in.target_ticks = a->target_ticks;
-    memcpy(in.head, from, sizeof(in.head));
-    memcpy(in.target, to, sizeof(in.target));
-    if (a->target == -1) memcpy(in.target_velocity, g->player_vel, sizeof(in.target_velocity));
-    else if (a->target >= 0 && a->target < GP_MAX_ACTORS) memcpy(in.target_velocity, g->actors[a->target].vel, sizeof(in.target_velocity));
+    dce_memcpy(in.head, from, sizeof(in.head));
+    dce_memcpy(in.target, to, sizeof(in.target));
+    if (a->target == -1) dce_memcpy(in.target_velocity, g->player_vel, sizeof(in.target_velocity));
+    else if (a->target >= 0 && a->target < GP_MAX_ACTORS) dce_memcpy(in.target_velocity, g->actors[a->target].vel, sizeof(in.target_velocity));
     if (pd && pd->v0 > 0.0f) in.lead_ticks = shz_sqrtf(distance2(from, to)) / pd->v0;   /* projectile_estimate_time_to_target: range / initial velocity */
     if (t) {
         ai_fire_trigger(&in, t);   /* the weapon's own cadence (ai_fire.h aif_weapon): a pull it cannot take is lost */
@@ -2969,10 +2972,10 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
             gameplay_muzzle_refresh(slot);   /* #518: a stale drawn muzzle: the level poses the body from this animator (integrated weapons only) */
         const int at_muzzle = !seated && slot >= 0 && slot < GP_MAX_ACTORS &&
             held_muzzle_usable(g->tick, g->actor_muzzle_tick[slot], g->actor_muzzle_weapon[slot], a->weapon, g->actor_muzzle[slot], from);
-        if (at_muzzle) memcpy(muzzle, g->actor_muzzle[slot], sizeof(muzzle));
+        if (at_muzzle) dce_memcpy(muzzle, g->actor_muzzle[slot], sizeof(muzzle));
         else if (!seated && !enemy && a->kind != GP_SENTINEL_K)   /* an ally (marine, bot, recruit) with no marker this tick: just past the hands of the aim pose (held_muzzle.h), never the hip */
             held_ready_point(a->pos, actor_height_now(a), aim, a->yaw, muzzle);
-        else memcpy(muzzle, from, sizeof(muzzle));   /* the seat's hand; an enemy (2026-10-27: theirs are right) as before */
+        else dce_memcpy(muzzle, from, sizeof(muzzle));   /* the seat's hand; an enemy (2026-10-27: theirs are right) as before */
         actor_shoot(g, a, slot, muzzle, aim, t, world);
     }
 }
@@ -3177,7 +3180,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
             cause_damage(g, out.actor, &blow, &ctx, source, GP_INVALID_ID, world);
             if (a && a->state != GP_DEAD && hostile(g, faction, a->faction)) {
                 a->target = owner; a->last_seen = 2.0f;
-                memcpy(a->last_target, source, sizeof(a->last_target));
+                dce_memcpy(a->last_target, source, sizeof(a->last_target));
             }
         }
     }
@@ -3208,7 +3211,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
             cause_damage(g, out.actor, &blow, &ctx, g->player_pos, GP_INVALID_ID, world);
             if (a->state != GP_DEAD && hostile(g, GP_PLAYER_FACTION, a->faction)) {
                 a->target = -1; a->last_seen = 2.0f;
-                memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
+                dce_memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
             }
         }
     }
@@ -3352,14 +3355,14 @@ typedef struct { float pos[3], vel[3], radius, height; } melee_target_t;
 static int melee_target(const gameplay_t *g, const gameplay_actor_t *a, melee_target_t *t) {
     if (a->target == -1) {
         if (g->player.dead) return 0;
-        memcpy(t->pos, g->player_pos, sizeof(t->pos)); memcpy(t->vel, g->player_vel, sizeof(t->vel));
+        dce_memcpy(t->pos, g->player_pos, sizeof(t->pos)); dce_memcpy(t->vel, g->player_vel, sizeof(t->vel));
         t->radius = GP_PLAYER_RADIUS; t->height = player_eye_height(g) + GP_PLAYER_RADIUS;
         return 1;
     }
     if (a->target >= 0 && a->target < GP_MAX_ACTORS) {
         const gameplay_actor_t *o = &g->actors[a->target];
         if (!o->occupied || o->state == GP_DEAD || !hostile(g, a->faction, o->faction)) return 0;
-        memcpy(t->pos, o->pos, sizeof(t->pos)); memcpy(t->vel, o->vel, sizeof(t->vel));
+        dce_memcpy(t->pos, o->pos, sizeof(t->pos)); dce_memcpy(t->vel, o->vel, sizeof(t->vel));
         t->radius = o->radius; t->height = o->height;
         return 1;
     }
@@ -3378,11 +3381,11 @@ static void melee_blow(gameplay_t *g, gameplay_actor_t *a, int slot, const melee
         int has_volume = 0;
         if (i == -1) {
             if (!player_ok) continue;
-            memcpy(pos, g->player_pos, sizeof(pos)); radius = GP_PLAYER_RADIUS; height = player_eye_height(g) + GP_PLAYER_RADIUS;
+            dce_memcpy(pos, g->player_pos, sizeof(pos)); radius = GP_PLAYER_RADIUS; height = player_eye_height(g) + GP_PLAYER_RADIUS;
         } else {
             const gameplay_actor_t *o = &g->actors[i];
             if (i == slot || !o->occupied || o->state == GP_DEAD || !(hostile(g, a->faction, o->faction) || friendly_damage_on(g))) continue;
-            memcpy(pos, o->pos, sizeof(pos)); radius = o->radius; height = gameplay_actor_pill_height(o);
+            dce_memcpy(pos, o->pos, sizeof(pos)); radius = o->radius; height = gameplay_actor_pill_height(o);
             volume = body_volume(o); has_volume = 1;
         }
         float middle[3] = { pos[0], pos[1], pos[2] + height * 0.5f };
@@ -3505,7 +3508,7 @@ static void melee_swing(gameplay_t *g, gameplay_actor_t *a, int slot, const mele
     }
     if (world && world->move) world_move(g, a, world, delta);
     else for (int k = 0; k < 3; k++) a->pos[k] += delta[k];
-    memcpy(a->vel, delta, sizeof(a->vel));
+    dce_memcpy(a->vel, delta, sizeof(a->vel));
     a->state = GP_ATTACK; a->moving = 0;
     remember(g, a);
     if (frame == def->key_tick && !def->suicide) melee_blow(g, a, slot, def, world);   /* a suicide strike has no blow: see suicide_end */
@@ -3633,7 +3636,7 @@ static int grenade_consider(gameplay_t *g, gameplay_actor_t *a, int slot, const 
     if (a->current_body_damage > 0.0f || a->melee_state == GP_MELEE_SWING) { g->gren[slot].trying = 1; return 0; }
     g->gren[slot].trying = 0;
     *last = now;
-    memcpy(g->gren[slot].aim, aim, sizeof(g->gren[slot].aim));
+    dce_memcpy(g->gren[slot].aim, aim, sizeof(g->gren[slot].aim));
     g->gren[slot].wind = (uint8_t)(a->kind == GP_GRUNT ? GP_GRENADE_WIND_GRUNT : GP_GRENADE_WIND_DEFAULT); g->gren[slot].hand_set = 0;
     ai_fire_reset(&a->fire); a->vis = 0;
     return 1;
@@ -3668,12 +3671,12 @@ int gameplay_actor_grenade_in_hand(const gameplay_t *g, int slot, int *type) {
 /* #385 v2: the left hand point of this frame pose (the level sets it at the draw). OpenCE units.c:11884-11900: the grenade object held at the hand is detached and its origin aims the throw. */
 void gameplay_set_actor_grenade_hand(gameplay_t *g, int slot, const float p[3]) {
     if (slot < 0 || slot >= GP_MAX_ACTORS) return;
-    memcpy(g->gren[slot].hand, p, sizeof(g->gren[slot].hand));
+    dce_memcpy(g->gren[slot].hand, p, sizeof(g->gren[slot].hand));
     g->gren[slot].hand_set = 1;
 }
 /* The release origin: the hand point when set this throw, else the old point at 0.75 of the height (a body that was not drawn). */
 static void grenade_origin(const gameplay_t *g, const gameplay_actor_t *a, int slot, float out[3]) {
-    if (g->gren[slot].hand_set) { memcpy(out, g->gren[slot].hand, sizeof(g->gren[slot].hand)); return; }
+    if (g->gren[slot].hand_set) { dce_memcpy(out, g->gren[slot].hand, sizeof(g->gren[slot].hand)); return; }
     out[0] = a->pos[0]; out[1] = a->pos[1]; out[2] = a->pos[2] + actor_height_now(a) * 0.75f;
 }
 
@@ -3691,7 +3694,7 @@ static int grenade_update(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
         float origin[3], to[3], aim[3]; grenade_origin(g, a, slot, origin);   /* #385 v2: from the hand (OpenCE :11884-11900) */
         const wpn_ai_fire_t *p = fire_profile(a);
         float v[3] = { g->gren[slot].aim[0], g->gren[slot].aim[1], g->gren[slot].aim[2] };
-        if (target_position(g, a, to) && grenade_arc(origin, to, p->grenade_velocity, pd->grav_per_tick2 * gravity_scale, aim)) memcpy(v, aim, sizeof(v));
+        if (target_position(g, a, to) && grenade_arc(origin, to, p->grenade_velocity, pd->grav_per_tick2 * gravity_scale, aim)) dce_memcpy(v, aim, sizeof(v));
         const float vl = shz_vec3_magnitude(shz_vec3_init(v[0], v[1], v[2]));
         if (vl < 1e-6f) return 0;
         const float dir[3] = { shz_divf(v[0], vl), shz_divf(v[1], vl), shz_divf(v[2], vl) };
@@ -3805,7 +3808,7 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
                      const gameplay_world_t *world, int world_trace, int media, hit_t *hit) {
     float seg[3] = { to[0] - from[0], to[1] - from[1], to[2] - from[2] };
     float len2 = length2(seg);
-    memset(hit, 0, sizeof(*hit));
+    dce_memset(hit, 0, sizeof(*hit));
     if (len2 < 1.0e-12f) return;
     float inv = shz_inv_sqrtf(len2), len = len2 * inv;
     float dir[3] = { seg[0] * inv, seg[1] * inv, seg[2] * inv };
@@ -3866,7 +3869,7 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
             gameplay_vehicle_info_t vi;
             hit->dist = d; hit->kind = HIT_VEHICLE; hit->body = vid;
             hit->material = vehicle_ops->info && vehicle_ops->info(world->user, vid, &vi) && vi.material < WPN_MATERIALS ? vi.material : GP_MAT_STONE;
-            memcpy(hit->normal, n, sizeof(hit->normal));
+            dce_memcpy(hit->normal, n, sizeof(hit->normal));
         }
     }
     for (int k = 0; k < 3; k++) hit->point[k] = from[k] + dir[k] * hit->dist;
@@ -3882,7 +3885,7 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
 }
 
 void gameplay_player_aim_point(gameplay_t *g, const float start[3], const float end[3], const gameplay_world_t *world, float out[3]) {
-    memcpy(out, end, 3 * sizeof(float));
+    dce_memcpy(out, end, 3 * sizeof(float));
     if (!valid_pos(start) || !valid_pos(end)) return;
     gameplay_world_t w;
     if (world) { w = *world; w.trace_m = NULL; }   /* the struck surface's material is an impact's, not the aim's: no second trace */
@@ -3892,7 +3895,7 @@ void gameplay_player_aim_point(gameplay_t *g, const float start[3], const float 
     CP_SET(CW_SHOT, CP_ENT_PLAYER);
     find_hit(g, -1, GP_TARGET_NONE, shooter_vehicle(world ? &w : NULL, -1), start, end, 0.0f, world ? &w : NULL, 1, 1, &hit);
     cp_ctx = cp_before;
-    if (hit.dist > 0.0f || hit.kind != HIT_NONE) memcpy(out, hit.point, sizeof(hit.point));
+    if (hit.dist > 0.0f || hit.kind != HIT_NONE) dce_memcpy(out, hit.point, sizeof(hit.point));
 }
 
 static int body_faction(const gameplay_t *g, int body) { return body < 0 ? GP_PLAYER_FACTION : g->actors[body].faction; }
@@ -3967,7 +3970,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
     const wpn_projectile_def_t *d = pdef(def);
     gameplay_shot_t local;
     if (!shot) shot = &local;
-    memset(shot, 0, sizeof(*shot));
+    dce_memset(shot, 0, sizeof(*shot));
     shot->material = 255u;
     if (!d || !valid_pos(origin) || !valid_pos(direction)) return -1;
     float d2 = length2(direction);
@@ -3992,7 +3995,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         if (hit.kind == HIT_NONE) break;
         float at = travelled + hit.dist;
         if (hit.kind == HIT_WORLD) {
-            memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
+            dce_memcpy(shot->point, hit.point, sizeof(shot->point)); dce_memcpy(shot->normal, hit.normal, sizeof(shot->normal));
             shot->hit_world = 1;
             shot->material = hit_surface(&hit);   /* F-DECAL-SIZES: the bullet hole takes this material's response decal */
             hitscan_sound(g, world, d, &hit);
@@ -4020,7 +4023,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
                 }
 #endif
             }
-            memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
+            dce_memcpy(shot->point, hit.point, sizeof(shot->point)); dce_memcpy(shot->normal, hit.normal, sizeof(shot->normal));
             shot->hit_world = 1;   /* the impact effect at the hull */
             hitscan_sound(g, world, d, &hit);
             break;
@@ -4046,7 +4049,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
             if (hit.body >= 0 && g->actors[hit.body].state != GP_DEAD && owner < 0 && hostile(g, GP_PLAYER_FACTION, g->actors[hit.body].faction)) {
                 gameplay_actor_t *a = &g->actors[hit.body];
                 a->target = -1; a->last_seen = 2.0f;
-                memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
+                dce_memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
             }
 #if DCE_MULTIPLAYER
             }
@@ -4056,7 +4059,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         shot->bodies++;
         hitscan_sound(g, world, d, &hit);
         emit_body_impact(g, world, def, &hit, dir, 0);
-        memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
+        dce_memcpy(shot->point, hit.point, sizeof(shot->point)); dce_memcpy(shot->normal, hit.normal, sizeof(shot->normal));
         const wpn_response_t *r = response_for(d, hit.material);
         if (friendly || r->default_action != WPN_RESP_OVERPENETRATE) break;   /* allies block shots; only flesh that lets it through passes */
         travelled = at; ignore = hit.body;
@@ -4092,7 +4095,7 @@ int gameplay_fire_projectile(gameplay_t *g, unsigned def, const float origin[3],
     int slot = free_projectile_slot(g);
     if (slot < 0) return -1;
     gameplay_projectile_t *p = &g->projectiles[slot];
-    memset(p, 0, sizeof(*p));
+    dce_memset(p, 0, sizeof(*p));
     skull_nades &= ~(1ull << (unsigned)slot);   /* #473: a new projectile is a plain one until the throw says otherwise */
     float inv = shz_inv_sqrtf(d2);
     for (int k = 0; k < 3; k++) { p->pos[k] = p->prev[k] = origin[k]; p->vel[k] = direction[k] * inv * d->v0; }
@@ -4136,14 +4139,14 @@ static void remove_projectile(gameplay_t *g, gameplay_projectile_t *p) { (void)g
 static int homing_point(const gameplay_t *g, int target, float out[3]) {
     if (target == -1) {
         if (g->player.dead) return 0;
-        memcpy(out, g->player_pos, 3 * sizeof(float));
+        dce_memcpy(out, g->player_pos, 3 * sizeof(float));
         out[2] += player_eye_height(g) * 0.8f;
         return 1;
     }
     if (target >= 0 && target < GP_MAX_ACTORS) {
         const gameplay_actor_t *a = &g->actors[target];
         if (!a->occupied || a->state == GP_DEAD) return 0;
-        memcpy(out, a->pos, 3 * sizeof(float));
+        dce_memcpy(out, a->pos, 3 * sizeof(float));
         out[2] += a->height * 0.6f;
         return 1;
     }
@@ -4192,7 +4195,7 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
         float centre[3], height;
         if (body < 0) {
             if (g->player.dead) continue;
-            memcpy(centre, g->player_pos, sizeof(centre));
+            dce_memcpy(centre, g->player_pos, sizeof(centre));
             height = player_eye_height(g);
         } else {
             const gameplay_actor_t *a = &g->actors[body];
@@ -4204,7 +4207,7 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
                 gameplay_vehicle_info_t vi;
                 if (vid >= 0 && vehicle_ops->info(world->user, vid, &vi) && !(vi.resist_flags & GP_RES_CHILDREN_TAKE_AREA)) continue;
             }
-            memcpy(centre, a->pos, sizeof(centre));
+            dce_memcpy(centre, a->pos, sizeof(centre));
             height = a->height;
         }
         centre[2] += height * 0.5f;
@@ -4244,7 +4247,7 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
         if (body >= 0 && owner == -1 && faction == GP_PLAYER_FACTION && g->actors[body].state != GP_DEAD && hostile(g, GP_PLAYER_FACTION, g->actors[body].faction)) {   /* #390: a hurt enemy acknowledges the player whose blast hurt it (OpenCE actor_handle_damage -> actor_stimulus_damage, ai/actor_stimulus.c:616), as the bullet, projectile and melee hits above do */
             gameplay_actor_t *a = &g->actors[body];
             a->target = -1; a->last_seen = 2.0f;
-            memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
+            dce_memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
         }
     }
     /* CE fidelity F: the hittable vehicles in the sphere (objects_in_sphere finds the vehicle itself), measured to the nearest hull sphere. DIFFERENCE: no line of sight test for a
@@ -4492,7 +4495,7 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
             if (hit->body >= 0 && g->actors[hit->body].state != GP_DEAD && p->owner == -1 && hostile(g, GP_PLAYER_FACTION, g->actors[hit->body].faction)) {
                 gameplay_actor_t *a = &g->actors[hit->body];
                 a->target = -1; a->last_seen = 2.0f;
-                memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
+                dce_memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
             }
         }
     }
@@ -4581,7 +4584,7 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
         }
         *velocity = shz_vec3_init(0, 0, 0);
         p->flags |= GP_PF_ATTACHED | GP_PF_AT_REST;
-        memcpy(p->pos, hit->point, sizeof(p->pos));
+        dce_memcpy(p->pos, hit->point, sizeof(p->pos));
         p->attached = hit_unit ? (int16_t)hit->body : (int16_t)GP_TARGET_NONE;
         if (hit_unit) {
             const float *feet = hit->body < 0 ? g->player_pos : g->actors[hit->body].pos;
@@ -4777,21 +4780,21 @@ static void grenade_trail_push(const gameplay_t *g, const gameplay_projectile_t 
     const int slot = (int)(p - g->projectiles);
     if (slot < 0 || slot >= GP_MAX_PROJECTILES) return;
     gameplay_grenade_sample_t *t = grenade_trail[slot];
-    if (grenade_trail_count[slot] == GP_GRENADE_TRAIL) memmove(t, t + 1, (GP_GRENADE_TRAIL - 1) * sizeof(*t));
+    if (grenade_trail_count[slot] == GP_GRENADE_TRAIL) dce_memmove(t, t + 1, (GP_GRENADE_TRAIL - 1) * sizeof(*t));
     else grenade_trail_count[slot]++;
     gameplay_grenade_sample_t *s = &t[grenade_trail_count[slot] - 1];
-    memcpy(s->pos, p->pos, sizeof(s->pos)); memcpy(s->vel, p->vel, sizeof(s->vel));
+    dce_memcpy(s->pos, p->pos, sizeof(s->pos)); dce_memcpy(s->vel, p->vel, sizeof(s->vel));
     s->hit_kind = (uint8_t)hit_kind; s->hit_material = (uint8_t)material; s->substeps = (uint8_t)substeps; s->deferred = p->deferred;
 }
 
 static void return_grenade(gameplay_t *g, gameplay_projectile_t *p, const gameplay_world_t *world) {
     unsigned type = p->def == grenade_defs[1] ? 1u : 0u;
     const int slot = (int)(p - g->projectiles);
-    memset(&grenade_loss, 0, sizeof(grenade_loss));
+    dce_memset(&grenade_loss, 0, sizeof(grenade_loss));
     grenade_loss.tick = g->tick; grenade_loss.serial = p->serial; grenade_loss.flags = p->flags; grenade_loss.type = (uint8_t)type; grenade_loss.odometer = p->odometer;
     if (slot >= 0 && slot < GP_MAX_PROJECTILES) {
         grenade_loss.count = grenade_trail_count[slot];
-        memcpy(grenade_loss.s, grenade_trail[slot], grenade_trail_count[slot] * sizeof(grenade_loss.s[0]));
+        dce_memcpy(grenade_loss.s, grenade_trail[slot], grenade_trail_count[slot] * sizeof(grenade_loss.s[0]));
     }
     uint8_t *count = type ? &g->player.plasma_grenades : &g->player.grenades;
     if (*count < GP_GRENADE_MAX) (*count)++;
@@ -4804,7 +4807,7 @@ static void return_grenade(gameplay_t *g, gameplay_projectile_t *p, const gamepl
 __attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_projectile_t *p, const gameplay_world_t *world, unsigned *budget, unsigned *detonations) {
     const wpn_projectile_def_t *d = pdef(p->def);
     if (!d) { p->active = 0; return; }
-    memcpy(p->prev, p->pos, sizeof(p->prev));
+    dce_memcpy(p->prev, p->pos, sizeof(p->prev));
     p->arming += d->arming_delta;
     p->decel_timer += d->decel_timer_delta;
     /* :685-707 the detonation timer starts at once, after the first bounce or when at rest. "After the first bounce" is a fall through
@@ -4847,8 +4850,8 @@ __attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_
         float seg = shz_sqrtf(distance2(p->pos, step.to));
         if (!collided) {
             p->odometer += seg;
-            memcpy(p->pos, step.to, sizeof(p->pos));
-            memcpy(p->vel, step.new_v, sizeof(p->vel));
+            dce_memcpy(p->pos, step.to, sizeof(p->pos));
+            dce_memcpy(p->vel, step.new_v, sizeof(p->vel));
             break;
         }
         float used = (seg > 1.0e-9f ? hit.dist / seg : 0.0f) * t, left = t - used;
@@ -4863,7 +4866,7 @@ __attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_
         if (hit.normal[2] > 0.3f) p->flags |= GP_PF_COLLIDED_ONCE;
         p->ignore = GP_TARGET_NONE;
         p->odometer += shz_sqrtf(distance2(p->pos, hit.point));
-        memcpy(p->pos, hit.point, sizeof(p->pos));
+        dce_memcpy(p->pos, hit.point, sizeof(p->pos));
         shz_vec3_t carried = shz_vec3_init(step.new_v[0], step.new_v[1], step.new_v[2]);
         collide(g, p, d, &hit, &carried, world);
         p->vel[0] = carried.x; p->vel[1] = carried.y; p->vel[2] = carried.z;
@@ -5012,7 +5015,7 @@ int gameplay_mp_dangers(const gameplay_t *g, gameplay_danger_t *out, int max) {
         const wpn_projectile_def_t *d = pdef(p->def);
         if (!d || !(d->area_cutoff > 0.0f)) continue;
         gameplay_danger_t *o = &out[n++];
-        memcpy(o->pos, p->pos, sizeof(o->pos)); memcpy(o->vel, p->vel, sizeof(o->vel));
+        dce_memcpy(o->pos, p->pos, sizeof(o->pos)); dce_memcpy(o->vel, p->vel, sizeof(o->vel));
         o->radius = d->area_cutoff;
         o->attached = (p->flags & GP_PF_ATTACHED) ? p->attached : GP_TARGET_NONE;
     }
@@ -5214,7 +5217,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
     if (!valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
     float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
     CP_PUSH(CW_OTHER, CP_ENT_NONE);
-    memcpy(g->player_pos, feet, sizeof(g->player_pos));
+    dce_memcpy(g->player_pos, feet, sizeof(g->player_pos));
     const unsigned cap = gameplay_step_cap < 1u ? 1u : gameplay_step_cap > GP_MAX_STEPS ? GP_MAX_STEPS : gameplay_step_cap;
     if (dt > GP_STEP * cap) { g->dropped_ticks++; dt = GP_STEP * cap; }
     if (g->tick) track_player_velocity(g, previous, dt);
@@ -5332,7 +5335,7 @@ int gameplay_native_replay(gameplay_t *g,const gameplay_native_replay_t *r,const
     if (r->kind==GP_NATIVE_REPLAY_EFFECT) {
         if (a) return 0;
         g->player.damage_flash=0.5f;
-        memcpy(g->player.hit_source,r->origin,12);
+        dce_memcpy(g->player.hit_source,r->origin,12);
         g->player.hit_ownerless=r->owner==GP_TARGET_NONE;
         g->player.hit_serial++;
         emit_player_hurt(g,world,GP_INVALID_ID,r->scale);
@@ -5406,7 +5409,7 @@ int gameplay_update_native_tick(gameplay_t *g, uint32_t pre_tick, const gameplay
 void gameplay_guest_own_body(gameplay_t *g, float dt, const float feet[3]) {
     if (g->player.dead || !valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
     const float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
-    memcpy(g->player_pos, feet, sizeof(g->player_pos));
+    dce_memcpy(g->player_pos, feet, sizeof(g->player_pos));
     if (dt > GP_STEP * GP_MAX_STEPS) dt = GP_STEP * GP_MAX_STEPS;
     if (g->tick) track_player_velocity(g, previous, dt);
 }
@@ -5466,7 +5469,7 @@ static int spawn_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag, unsigned
         g->pickup_save[record].kind = (uint8_t)kind;
         g->pickup_save[record].loaded = (uint16_t)loaded;
         g->pickup_save[record].age_q = (uint8_t)age_q;
-        memcpy(g->pickup_save[record].pos, pos, sizeof(g->pickup_save[record].pos));
+        dce_memcpy(g->pickup_save[record].pos, pos, sizeof(g->pickup_save[record].pos));
     }
     if (slot < 0) return GP_SPAWN_FULL; /* Keep drop history until a resident slot is available. */
     gameplay_pickup_t *p = &g->pickups[slot];
@@ -5474,7 +5477,7 @@ static int spawn_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag, unsigned
     p->amount = g->pickup_save[record].remaining;
     p->loaded = g->pickup_save[record].loaded;
     p->age_q = g->pickup_save[record].age_q;
-    memcpy(p->pos, pos, sizeof(p->pos));
+    dce_memcpy(p->pos, pos, sizeof(p->pos));
     return slot;
 }
 
@@ -5552,7 +5555,7 @@ static int pickup_point_valid(const float pos[3]) {
     if (!pos) return 0;
     /* Inspect storage before float arguments/arithmetic under fast-math. */
     for (unsigned k = 0; k < 3; ++k) {
-        uint32_t bits; memcpy(&bits, &pos[k], sizeof bits);
+        uint32_t bits; dce_memcpy(&bits, &pos[k], sizeof bits);
         if ((bits & UINT32_C(0x7f800000)) == UINT32_C(0x7f800000)) return 0;
     }
     return 1;
@@ -5650,7 +5653,7 @@ unsigned gameplay_actor_take_pickup(gameplay_t *g, int actor, int pickup) {
 int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
                       gameplay_collected_t *out, const gameplay_world_t *world) {
     gameplay_inventory_room_t room;
-    memset(&room, 0, sizeof(room));
+    dce_memset(&room, 0, sizeof(room));
     for (int k = 0; k < GP_WEAPON_KINDS; k++) room.ammo[k] = room.weapon[k] = ammo_room;
     return gameplay_collect_inventory(g, pos, &room, out, world);
 }
@@ -5689,7 +5692,7 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             if (distance2(pos, p->pos) > 0.55f * 0.55f) continue;
             float from[3] = { pos[0], pos[1], pos[2] + player_eye_height(g) };
 #if DCE_MULTIPLAYER
-            if (peer) memcpy(from, peer->eye, sizeof from);
+            if (peer) dce_memcpy(from, peer->eye, sizeof from);
 #endif
             float to[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.12f };
             if (trace(world, from, to, 0.0f) < 0.999f) continue;

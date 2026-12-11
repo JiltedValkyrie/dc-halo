@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "framefar.h"
+#include "dce_mem.h"
 
 #define DF_STEP 0.05f          /* k per step */
 #define DF_LEVELS 10u          /* the floor: k = 1 - 10 x 0.05 = DF_K_MIN */
@@ -39,7 +40,7 @@ typedef struct {
     int back;                  /* #496: 0 no step back yet, 1 the last step was one back, 2 a step back was followed by a step down (a cycle: the lamps' return slowed the frame again) */
 } dynfade_t;
 
-static inline void dynfade_reset(dynfade_t *d) { memset(d, 0, sizeof(*d)); }
+static inline void dynfade_reset(dynfade_t *d) { dce_memset(d, 0, sizeof(*d)); }
 
 static inline float dynfade_k(const dynfade_t *d) { return 1.0f - d->cut; }
 

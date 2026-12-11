@@ -8,6 +8,7 @@
 #define DCE_MP_DAMAGE_H
 #include "net_proto.h"
 #include "net_snap.h"
+#include "dce_mem.h"
 
 #define MP_DAMAGE_QUEUE 32u
 #define MP_DAMAGE_BATCH 3u
@@ -44,7 +45,7 @@ _Static_assert(sizeof(mp_damage_channel_t) == 1564, "bounded damage channel budg
 
 /* Inspect float bits before arithmetic: also correct under -ffast-math. */
 static inline int mp_damage_float_bound(float x, uint32_t bound, int signed_value) {
-    uint32_t bits; memcpy(&bits, &x, 4);
+    uint32_t bits; dce_memcpy(&bits, &x, 4);
     return net_finite_bits(bits) && (signed_value || !(bits & UINT32_C(0x80000000))) &&
         (bits & UINT32_C(0x7fffffff)) <= bound;
 }
@@ -53,7 +54,7 @@ static inline int mp_damage_event_valid(const mp_damage_event_t *e) {
         !mp_damage_float_bound(e->stun, UINT32_C(0x3f800000), 0) || /* 1 */
         !mp_damage_float_bound(e->scale, UINT32_C(0x47800000), 0)) return 0; /* 65536 */
     for (unsigned k = 0; k < 3; k++) {
-        uint32_t world; const float limit = NET_SNAP_WORLD_BOUND; memcpy(&world, &limit, 4);
+        uint32_t world; const float limit = NET_SNAP_WORLD_BOUND; dce_memcpy(&world, &limit, 4);
         if (!mp_damage_float_bound(e->source[k], world, 1) ||
             !mp_damage_float_bound(e->impulse[k], UINT32_C(0x44800000), 1)) return 0; /* 1024 wu/s */
     }
@@ -72,10 +73,10 @@ static inline int mp_damage_event_get(mp_damage_event_t *e, const uint8_t *p) {
     for (unsigned k = 0; k < 3; k++) {
         /* memcpy avoids a floating conversion/canonicalisation of bad wire bits. */
         uint32_t source = net_get32(p + 12 + 4*k), impulse = net_get32(p + 24 + 4*k);
-        memcpy(&e->source[k], &source, 4); memcpy(&e->impulse[k], &impulse, 4);
+        dce_memcpy(&e->source[k], &source, 4); dce_memcpy(&e->impulse[k], &impulse, 4);
     }
     uint32_t stun = net_get32(p + 36), scale = net_get32(p + 40);
-    memcpy(&e->stun, &stun, 4); memcpy(&e->scale, &scale, 4);
+    dce_memcpy(&e->stun, &stun, 4); dce_memcpy(&e->scale, &scale, 4);
     e->stun_ticks = net_get16(p + 44); e->flags = net_get16(p + 46);
     return mp_damage_event_valid(e);
 }

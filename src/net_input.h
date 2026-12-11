@@ -30,6 +30,7 @@
 #include <string.h>
 #include "sh4zam/shz_sh4zam.h"
 #include "net_proto.h"
+#include "dce_mem.h"
 
 #define NET_INPUT_HISTORY 4u           /* DISTRIBUTED_INPUT_HISTORY (player_queues_new.h:69) */
 #define NET_INPUT_BYTES 28u
@@ -94,9 +95,9 @@ typedef struct {
  * exponent test. No float argument, operation or conversion precedes this check. */
 static inline int net_finite_bits(uint32_t u) { return (u & 0x7F800000u) != 0x7F800000u; }
 static inline float net_f32_or_zero(const float *p) {
-    uint32_t u; memcpy(&u, p, 4);
+    uint32_t u; dce_memcpy(&u, p, 4);
     if (!net_finite_bits(u)) u = 0;
-    float f; memcpy(&f, &u, 4); return f;
+    float f; dce_memcpy(&f, &u, 4); return f;
 }
 
 /* Finite input only: the action/snapshot entry points sanitize from storage. */
@@ -127,16 +128,16 @@ static inline float net_trigger_unpack(uint8_t v) { return (float)v / NET_INPUT_
 
 /* ---- guest -------------------------------------------------------------------------------------------------------------------------------------------------- */
 
-static inline void net_input_guest_reset(net_input_guest_t *g) { memset(g, 0, sizeof *g); }
+static inline void net_input_guest_reset(net_input_guest_t *g) { dce_memset(g, 0, sizeof *g); }
 
 /* Every guest tick (sent or not): this tick's buttons go first in the history, then the message for this tick (relayed_action's form, NDc:2497-2528).
  * host_time: the newest host tick the guest has had a SNAP of, NET_INPUT_NO_TIME for none. */
 static inline void net_input_guest_tick(net_input_guest_t *g, uint8_t player, uint32_t tick, uint32_t host_time, const net_action_t *a, net_input_t *out) {
-    memmove(g->flags + 1, g->flags, (NET_INPUT_HISTORY - 1) * sizeof g->flags[0]);
+    dce_memmove(g->flags + 1, g->flags, (NET_INPUT_HISTORY - 1) * sizeof g->flags[0]);
     g->flags[0] = a->flags;
     out->player = player; out->tick = tick; out->host_time = host_time;
     out->weapon = a->weapon; out->grenade = a->grenade; out->zoom = a->zoom;
-    memcpy(out->flags, g->flags, sizeof out->flags);
+    dce_memcpy(out->flags, g->flags, sizeof out->flags);
     out->yaw = net_angle_pack(net_f32_or_zero(&a->yaw)); out->pitch = net_angle_pack(net_f32_or_zero(&a->pitch));
     out->throttle_i = net_throttle_pack(net_f32_or_zero(&a->throttle_i)); out->throttle_j = net_throttle_pack(net_f32_or_zero(&a->throttle_j));
     out->trigger = net_trigger_pack(net_f32_or_zero(&a->trigger));
@@ -167,7 +168,7 @@ static inline int net_input_get(net_input_t *in, const uint8_t *b, unsigned n) {
 /* ---- host --------------------------------------------------------------------------------------------------------------------------------------------------- */
 
 static inline void net_input_host_reset(net_input_host_t *h) {
-    memset(h, 0, sizeof *h);
+    dce_memset(h, 0, sizeof *h);
     h->current.weapon = h->current.grenade = h->current.zoom = NET_INPUT_NONE;
 }
 

@@ -21,6 +21,7 @@
 #include "atan2_refined.h"
 #include "menu.h"   /* GALLERY_MODE, the kill switch */
 #include "model_tier.h"   /* MODEL_TIER_*: MORE > DETAIL picks a tier of the Halo 2 Chief's DCMD */
+#include "dce_mem.h"
 
 enum { GALLERY_TAB_HEROES, GALLERY_TAB_HUMANS, GALLERY_TAB_ENEMY, GALLERY_TAB_VEHICLES, GALLERY_TAB_WEAPONS, GALLERY_TAB_PROPS, GALLERY_TABS };
 enum { GALLERY_SUB_COVENANT, GALLERY_SUB_FLOOD, GALLERY_SUB_FORERUNNER, GALLERY_SUBS };   /* the ENEMY tab's sub-tabs (2026-10-22) */
@@ -305,7 +306,7 @@ static inline void gallery_look_from(gallery_cam_t *c, shz_vec3_t e) {
 /* The opening view: the pivot at the centre, from the model's front left, a little above, the whole model in the frame. lo / hi: its box
  * about its centre. */
 static inline void gallery_cam_reset(gallery_cam_t *c, const float lo[3], const float hi[3]) {
-    memset(c, 0, sizeof(*c));
+    dce_memset(c, 0, sizeof(*c));
     float r2 = 0.0f;
     for (int k = 0; k < 3; k++) { c->lo[k] = lo[k]; c->hi[k] = hi[k]; r2 += 0.25f * (hi[k] - lo[k]) * (hi[k] - lo[k]); }
     c->radius = shz_sqrtf(r2) > 0.01f ? shz_sqrtf(r2) : 0.01f;
@@ -589,7 +590,7 @@ static inline int gallery_vmu_role(int index) { return index == 0 ? GALLERY_VMU_
  * no lamps, no floor for a shadow), level_gallery says so in its serial row. */
 static inline void gallery_video_profile(video_t *out, const video_t *player) {
     video_t v;
-    memset(&v, 0, sizeof(v));
+    dce_memset(&v, 0, sizeof(v));
     v.widescreen = player ? player->widescreen : 0;                          /* DISPLAY: the player's TV */
     v.hud_margin = player ? player->hud_margin : HUD_MARGIN_DEFAULT;          /* DISPLAY: the player's TV */
     v.hud_size = player ? player->hud_size : 0;                               /* HUD SIZE: the player's eyes */

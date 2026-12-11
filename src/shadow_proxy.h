@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "dce_mem.h"
 
 #define SHADOW_PROXY_MAX_VERTS 160
 #define SHADOW_PROXY_MAX_TRIS 320
@@ -25,11 +26,11 @@ typedef struct {
 /* The row at `row` (size bytes) of a model with `nodes` skeleton nodes: 1 and *out filled when it is whole (counts inside the limits, every node and triangle index in range, the row
  * long enough), else 0 and *out zeroed. */
 static inline int shadow_proxy_parse(const uint8_t *row, uint32_t size, uint32_t nodes, shadow_proxy_t *out) {
-    memset(out, 0, sizeof(*out));
+    dce_memset(out, 0, sizeof(*out));
     if (!row || size < SHADOW_PROXY_ROW_HEADER) return 0;
     uint16_t nv, nt;
-    memcpy(&nv, row, 2);
-    memcpy(&nt, row + 2, 2);
+    dce_memcpy(&nv, row, 2);
+    dce_memcpy(&nt, row + 2, 2);
     if (!nv || !nt || nv > SHADOW_PROXY_MAX_VERTS || nt > SHADOW_PROXY_MAX_TRIS) return 0;
     const uint32_t need = SHADOW_PROXY_ROW_HEADER + (uint32_t)nv * SHADOW_PROXY_VERTEX_BYTES + (uint32_t)nt * SHADOW_PROXY_TRIANGLE_BYTES;
     if (size < need) return 0;
@@ -37,13 +38,13 @@ static inline int shadow_proxy_parse(const uint8_t *row, uint32_t size, uint32_t
     for (unsigned i = 0; i < nv; i++) {
         if (verts[i * SHADOW_PROXY_VERTEX_BYTES + 12] >= nodes) return 0;
         float p[3];
-        memcpy(p, verts + i * SHADOW_PROXY_VERTEX_BYTES, 12);
+        dce_memcpy(p, verts + i * SHADOW_PROXY_VERTEX_BYTES, 12);
         for (int k = 0; k < 3; k++)
             if (!(p[k] > -1000.0f && p[k] < 1000.0f)) return 0;   /* also NaN */
     }
     for (unsigned t = 0; t < nt; t++) {
         uint16_t idx[3];
-        memcpy(idx, tris + t * SHADOW_PROXY_TRIANGLE_BYTES, 6);
+        dce_memcpy(idx, tris + t * SHADOW_PROXY_TRIANGLE_BYTES, 6);
         if (idx[0] >= nv || idx[1] >= nv || idx[2] >= nv) return 0;
     }
     out->nv = nv; out->nt = nt; out->verts = verts; out->tris = tris;
@@ -51,13 +52,13 @@ static inline int shadow_proxy_parse(const uint8_t *row, uint32_t size, uint32_t
 }
 
 static inline void shadow_proxy_vertex(const shadow_proxy_t *p, unsigned i, float pos[3], unsigned *node) {
-    memcpy(pos, p->verts + i * SHADOW_PROXY_VERTEX_BYTES, 12);
+    dce_memcpy(pos, p->verts + i * SHADOW_PROXY_VERTEX_BYTES, 12);
     *node = p->verts[i * SHADOW_PROXY_VERTEX_BYTES + 12];
 }
 
 static inline void shadow_proxy_triangle(const shadow_proxy_t *p, unsigned t, unsigned idx[3]) {
     uint16_t v[3];
-    memcpy(v, p->tris + t * SHADOW_PROXY_TRIANGLE_BYTES, 6);
+    dce_memcpy(v, p->tris + t * SHADOW_PROXY_TRIANGLE_BYTES, 6);
     idx[0] = v[0]; idx[1] = v[1]; idx[2] = v[2];
 }
 
@@ -65,12 +66,12 @@ static inline void shadow_proxy_triangle(const shadow_proxy_t *p, unsigned t, un
 static inline int shadow_proxy_pak_find(const uint8_t *pak, uint32_t size, uint32_t tag, const uint8_t **row, uint32_t *row_size) {
     if (!pak || size < 12 || memcmp(pak, "DCSP", 4)) return 0;
     uint32_t version, count;
-    memcpy(&version, pak + 4, 4);
-    memcpy(&count, pak + 8, 4);
+    dce_memcpy(&version, pak + 4, 4);
+    dce_memcpy(&count, pak + 8, 4);
     if (version != 1 || count > 4096 || 12 + (uint64_t)count * 12 > size) return 0;
     for (uint32_t i = 0; i < count; i++) {
         uint32_t r[3];
-        memcpy(r, pak + 12 + i * 12, 12);
+        dce_memcpy(r, pak + 12 + i * 12, 12);
         if (r[0] != tag) continue;
         if (r[1] > size || r[2] > size - r[1]) return 0;
         *row = pak + r[1];

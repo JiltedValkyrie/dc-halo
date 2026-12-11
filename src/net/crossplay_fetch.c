@@ -15,6 +15,7 @@
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+#include "../dce_mem.h"
 #if defined(_arch_dreamcast)
 #include <kos/thread.h>
 #endif
@@ -56,7 +57,7 @@ static int entropy_source(void *context, unsigned char *out, size_t n, size_t *w
     session_t *s = context;
     *written = 0;
     if (!s->seed_available || n < sizeof s->seed) return MBEDTLS_ERR_ENTROPY_SOURCE_FAILED;
-    memcpy(out, s->seed, sizeof s->seed);
+    dce_memcpy(out, s->seed, sizeof s->seed);
     *written = sizeof s->seed;
     s->seed_available = 0;
     mbedtls_platform_zeroize(s->seed, sizeof s->seed);
@@ -99,7 +100,7 @@ static int counted_sink(void *user, const void *data, size_t size) {
 
 int crossplay_https_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *stats) {
     if (!f || !stats || !f->cancelled || !f->milliseconds || !f->seed || !f->sink || !f->host || !f->path) return DB_ERR_CONFIG;
-    memset(stats, 0, sizeof *stats);
+    dce_memset(stats, 0, sizeof *stats);
     if (!f->ca || !f->ca_size) return DB_ERR_CA;
     tls_live = tls_peak = 0;
     mbedtls_platform_set_calloc_free(counted_calloc, counted_free);

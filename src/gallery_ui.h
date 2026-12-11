@@ -22,6 +22,7 @@
 
 #include "menu.h"   /* INPUT_* */
 #include "jet_glow.h"   /* JET_GLOW_KNOBS: the JET GLOW rows below (GH_JG_ON .. GH_JG_SIZE) are read in this order */
+#include "dce_mem.h"
 
 enum {
     GUI_ROW_ANIM, GUI_ROW_PLAY, GUI_ROW_RESET,
@@ -568,7 +569,7 @@ typedef struct {
 typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_BUMP, GUI_DETAIL, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS, GUI_GLOW, GUI_HALO } gallery_ui_act_t;
 typedef struct { gallery_ui_act_t act; int value; int which; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust; which: GUI_HALO's slider */
 
-static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; u->dev = 1; }
+static inline void gallery_ui_reset(gallery_ui_t *u) { dce_memset(u, 0, sizeof(*u)); u->visible = 1; u->dev = 1; }
 
 /* The room a row's value has: the row's width less the label's left margin and width, a gap of 16 and the right margin of 8 (level.c gallery_row_draw: the value
  * shrinks to 70% and then is cut with ".." to fit it, so it never lies over the label or leaves the panel). */

@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "crash_screen.h"
+#include "dce_mem.h"
 
 #define CS_ROWS 8u                 /* console rows kept: a power of 2 */
 #define CS_COLS 46u                /* characters of a row the page shows (the overscan-safe width at x 3) */

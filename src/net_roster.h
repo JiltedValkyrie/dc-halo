@@ -5,6 +5,7 @@
 #ifndef DCE_NET_ROSTER_H
 #define DCE_NET_ROSTER_H
 #include "net_proto.h"
+#include "dce_mem.h"
 
 #define NET_ROSTER_HEAD_BYTES 14u
 #define NET_ROSTER_ENTRY_BYTES 14u
@@ -76,9 +77,9 @@ static inline void net_roster_resolve_names(net_roster_t *t, const uint8_t *orde
         unsigned n = 0;
         for (; n + 1u < sizeof base && t->p[s].name[n]; n++) base[n] = t->p[s].name[n];
         base[n] = 0;
-        memcpy(try_name, base, n); try_name[n] = '-'; try_name[n + 2u] = 0;
+        dce_memcpy(try_name, base, n); try_name[n] = '-'; try_name[n + 2u] = 0;
         for (char d = '2'; d <= '9'; d++) { try_name[n + 1u] = d; if (!net_roster_name_held(t, try_name, s)) break; }
-        memcpy(t->p[s].name, try_name, n + 3u);
+        dce_memcpy(t->p[s].name, try_name, n + 3u);
     }
 }
 
@@ -93,7 +94,7 @@ static inline unsigned net_roster_put(uint8_t *out, const net_roster_t *r, uint8
 }
 /* One console takes a seat in a running match: resolved against those sitting (live, or masked in `sitting`), no one else's name or colour moves. name, colour: its own, as HELLO said. */
 static inline void net_roster_seat(net_roster_t *r, unsigned slot, unsigned sitting, const char *name, uint8_t colour, uint8_t link, int teams) {
-    net_roster_t t; memset(&t, 0, sizeof t);
+    net_roster_t t; dce_memset(&t, 0, sizeof t);
     uint8_t order[NET_MAX_HUMANS];
     unsigned n = 0;
     for (unsigned s = 0; s < r->humans && s < NET_MAX_HUMANS; s++) if (s != slot && (sitting >> s & 1u)) { t.p[n] = r->p[s]; order[n] = (uint8_t)n; n++; }
@@ -112,7 +113,7 @@ static inline int net_roster_take(net_roster_t *r, uint32_t nonce, uint32_t seed
     if (!humans || humans > NET_MAX_HUMANS || humans + bots > NET_MAX_PLAYERS || !you || you >= humans ||
         n != NET_ROSTER_HEAD_BYTES + humans * NET_ROSTER_ENTRY_BYTES) return 0;
     if (r->valid && (int8_t)(uint8_t)(b[8] - r->version) < 0) return 0;   /* a late copy of an older list */
-    net_roster_t t; memset(&t, 0, sizeof t);
+    net_roster_t t; dce_memset(&t, 0, sizeof t);
     t.valid = 1; t.version = b[8]; t.you = (uint8_t)you; t.humans = (uint8_t)humans; t.bots = (uint8_t)bots; t.capacity = b[12]; t.flags = b[13];
     for (unsigned i = 0; i < humans; i++) {
         const uint8_t *e = b + NET_ROSTER_HEAD_BYTES + i * NET_ROSTER_ENTRY_BYTES;

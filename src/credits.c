@@ -1,6 +1,7 @@
 /* The credits roll's timeline and layout (src/credits.h); the drawing and the music are in credits_play.c (Dreamcast only). */
 #include "credits.h"
 #include <sh4zam/shz_sh4zam.h>
+#include "dce_mem.h"
 
 float credits_speed(void) {
     const float travel = (float)(credits_line_count ? credits_line_count - 1u : 0u) * CREDITS_PITCH + (CREDITS_BOTTOM - (CREDITS_TOP - CREDITS_PITCH));
