@@ -83,6 +83,30 @@ static inline unsigned mp_match_load_starts_forced(mp_match_t *m, const mp_netga
 }
 static inline unsigned mp_match_load_starts(mp_match_t *m, const mp_netgame_t *ng, int type) { return mp_match_load_starts_forced(m, ng, type, 0); }
 
+/* A Halo 2 arena. Halo 2's start search (retail 0x0014EF00, decomp notes h2_mp_start_choice.md)
+ * reads no game type, so every start is kept and marked for every game type (MP_GT_ALL). No
+ * force pass: with no types there are no team CTF starts to put first. The spawn-time rating
+ * runs as on any map. Past MP_LEVEL_MAX_STARTS the rest are dropped, as on any map (the bake
+ * already keeps the starts furthest apart where a map needs it). Returns the count kept. */
+static inline unsigned mp_match_load_starts_any_type(mp_match_t *m, const mp_netgame_t *ng) {
+    m->starts = 0;
+    m->dropped_starts = 0;
+    for (unsigned i = 0; i < ng->h->starts; i++) {
+        if (m->starts == MP_LEVEL_MAX_STARTS) {
+            if (m->dropped_starts < UINT8_MAX)
+                m->dropped_starts++;
+            continue;
+        }
+        mp_start_t s = mp_netgame_start(ng, (int)i);
+        s.types[0] = MP_GT_ALL;
+        s.types[1] = MP_GT_NONE;
+        s.types[2] = MP_GT_NONE;
+        s.types[3] = MP_GT_NONE;
+        m->start[m->starts++] = s;
+    }
+    return m->starts;
+}
+
 /* A new match of any game type: `variant` is the type's builder output (v.mode, v.teams; mp_king.h ...); mp_match_begin below is this with Slayer / Team Slayer.
  * Slayer (teams 0) or Team Slayer (1) with the OpenCE builder's variant, `bots` bots (0..7) after the human, the human on team `own` (team game).
  * score_to_win > 0 replaces the variant's (the menu's SCORE row: 10 / 15 / 25 / 50). The starts are not touched (mp_match_load_starts). */

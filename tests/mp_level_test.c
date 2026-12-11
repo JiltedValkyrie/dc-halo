@@ -23,6 +23,32 @@ static void *netgame(const int16_t *type0, unsigned n, uint32_t *len) {
     return b;
 }
 
+/* A Halo 2 arena whose starts have no game type (Containment, Warlock): the OpenCE load keeps
+ * none; the Halo 2 load keeps the first 64, each usable by every game type. */
+static void halo2_untyped_starts(void) {
+    enum {
+        ROWS = 70,   /* past the cap: the first 64 kept, as on any map */
+    };
+    int16_t none[ROWS];
+    for (int i = 0; i < ROWS; i++)
+        none[i] = MP_GT_NONE;
+    uint32_t len;
+    void *b = netgame(none, ROWS, &len);
+    mp_netgame_t ng;
+    CHECK(mp_netgame_parse(b, len, &ng) == 0);
+    static mp_match_t m;
+    CHECK(mp_match_load_starts(&m, &ng, MP_GT_SLAYER) == 0);
+    CHECK(mp_match_load_starts_any_type(&m, &ng) == MP_LEVEL_MAX_STARTS);
+    CHECK(m.dropped_starts == ROWS - MP_LEVEL_MAX_STARTS);
+    CHECK(m.start[0].pos[0] == 0.0f);
+    CHECK(m.start[MP_LEVEL_MAX_STARTS - 1].pos[0] == (float)(MP_LEVEL_MAX_STARTS - 1));
+    for (unsigned k = 0; k < m.starts; k++) {
+        CHECK(mp_match_game_type(MP_GT_SLAYER, 4, m.start[k].types));
+        CHECK(mp_match_game_type(MP_GT_CTF, 4, m.start[k].types));
+    }
+    free(b);
+}
+
 static void starts(void) {
     /* Blood Gulch's mix (ISO 2026-11-03): 38 ctf (1), 17 race (5), 16 "all except race and ctf" (14) -> 16 Slayer starts */
     int16_t t[71];
@@ -76,6 +102,7 @@ static void starts(void) {
     CHECK(mp_netgame_parse(b, len, &ng) == 0 && mp_match_load_starts_forced(&m, &ng, MP_GT_SLAYER, 1) == MP_LEVEL_MAX_STARTS && m.dropped_starts == 3);
     { unsigned ctf = 0; for (unsigned k = 0; k < m.starts; k++) ctf += mp_match_game_type(MP_GT_CTF, 4, m.start[k].types) != 0; CHECK(ctf == 39); }
     free(b);
+    halo2_untyped_starts();
 }
 
 static int kills_feed;

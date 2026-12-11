@@ -58531,6 +58531,21 @@ static void mp_match_rows_rearm(void) {
     mpm_t0_ms = (uint32_t)timer_ms_gettime64(); mpm_tick0 = gameplay.tick;
     mpm_frames = mpm_zero = 0; mpm_step = 0; mpm_zero_said = 0;
 }
+/* The match's starts: on a Halo 2 arena every start for every game type (Halo 2's start search
+ * reads none), with one row; on a Halo CE map the game type's starts (OpenCE match_game_type). */
+static unsigned mp_level_load_starts(mp_run_t *r, const map_mp_t *mm, int type) {
+    if (!strcmp(mm->folder, mm->info.id)) {
+        const int start_type = mp_type_start_type(type);
+        const int forced = mp_type_force_spawns(type);
+        return mp_match_load_starts_forced(&r->match, &r->ng, start_type, forced);
+    }
+    const unsigned kept = mp_match_load_starts_any_type(&r->match, &r->ng);
+    const unsigned starts = r->ng.h->starts;
+    printf("MULTIPLAYER: %s, Halo 2 starts for every game type: %u of %u kept\n",
+           mm->info.id, kept, starts);
+    return kept;
+}
+
 static int level_multiplayer_run(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, int human_armour, const mp_net_ticket_t *online, void *native_probe) {
     campaign_error[0] = 0;
     release_menu_buffers();
@@ -58612,7 +58627,11 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     uint32_t ng_len = 0, nav_len = 0;
     if (tag_index_needs_open() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no tag index on %s", mm->info.id);
     else if (!(r->ng_buf = mp_level_read(mm->netgame, &ng_len)) || mp_netgame_parse(r->ng_buf, ng_len, &r->ng) < 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s", mm->info.id, mm->netgame);
-    else if (!mp_match_load_starts_forced(&r->match, &r->ng, mp_type_start_type(type), mp_type_force_spawns(type))) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s start", mm->info.id, mp_type_names[mp_type_valid(type) ? type : 0]);
+    else if (!mp_level_load_starts(r, mm, type)) {
+        const char *type_name = mp_type_names[mp_type_valid(type) ? type : 0];
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s start",
+                 mm->info.id, type_name);
+    }
     else {
         if (r->match.dropped_starts) printf("MULTIPLAYER: %u starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
         mp_level_kill_boxes_load(r);
