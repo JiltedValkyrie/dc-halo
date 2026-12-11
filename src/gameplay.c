@@ -1388,9 +1388,12 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         if (body_loss > 0.0f && max_body > 0.0f) pl->health -= body_loss * 100.0f / max_body;
 #if WPN_H2_KINDS
         if (body_loss > 0.0f) body_stun_start(GP_MAX_ACTORS);
-        if (!emit_player_hurt_h2(g, world, rumble_source, d))   /* else the Halo CE hit event */
+        const int h2_hurt = emit_player_hurt_h2(g, world, rumble_source, d);
+#else
+        const int h2_hurt = 0;
 #endif
-        emit_player_hurt(g, world, rumble_source, d->scale > 0.0f ? d->scale : 1.0f);
+        if (!h2_hurt)   /* the Halo CE hit event */
+            emit_player_hurt(g, world, rumble_source, d->scale > 0.0f ? d->scale : 1.0f);
         if (pl->health <= 0.0f) {
             pl->health = 0.0f; pl->dead = 1;
             emit(g, world, GP_EVENT_PLAYER_DEAD, GP_INVALID_ID, g->player_pos, g->player_pos);

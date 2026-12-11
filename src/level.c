@@ -39812,7 +39812,9 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
     }
     if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2698 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
 #if WPN_H2_KINDS
-    const int h2_hurt = kind == GP_EVENT_PLAYER_HURT && h2_hurt_rumble(target);
+    int h2_hurt = 0;
+    if (kind == GP_EVENT_PLAYER_HURT)
+        h2_hurt = h2_hurt_rumble(target);   /* plays the Halo 2 hit rumble, if any */
     if (kind == GP_EVENT_PLAYER_HURT && !h2_hurt) rumble_player_damage(id, target[0]);
 #else
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);

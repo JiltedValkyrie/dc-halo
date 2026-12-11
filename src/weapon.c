@@ -485,9 +485,14 @@ static void lunge_load(const uint8_t *s, uint32_t bytes) {
 /* The rumble section (weapon.h wpn_h2_rumble_t), checked whole: the tables inside, every
  * row a model and curves rumble.c knows and a finite reach, every index a row or none. */
 #define RMB_HEAD 16u
+#define RMB_ROWS_AT 8u
+#define RMB_FIRST_AT 10u
+#define RMB_COUNT_AT 12u
+#define RMB_FIRE_KIND_BYTES 4u      /* two triggers x two firing effects */
+#define RMB_FIRE_TRIGGER_BYTES 2u
 #define RMB_ROWS_MAX 0xFFu
 #define RMB_CURVE_MAX 5u
-#define RMB_FIRE_BYTES (4u * WPN_H2_KINDS)
+#define RMB_FIRE_BYTES (RMB_FIRE_KIND_BYTES * WPN_H2_KINDS)
 static uint16_t rumble_u16(const uint32_t *section, uint32_t at) {
     uint16_t v;
     shz_memcpy2(&v, (const uint8_t *)section + at, 2);   /* at is even: 2 B aligned */
@@ -500,9 +505,9 @@ static int rumble_row_ok(const wpn_h2_rumble_t *r) {
     return r->reach >= 0.0f;
 }
 static int rumble_check(const uint32_t *s, uint32_t bytes, unsigned projectiles) {
-    const unsigned rows = rumble_u16(s, 8);
-    const unsigned first = rumble_u16(s, 10);
-    const unsigned count = rumble_u16(s, 12);
+    const unsigned rows = rumble_u16(s, RMB_ROWS_AT);
+    const unsigned first = rumble_u16(s, RMB_FIRST_AT);
+    const unsigned count = rumble_u16(s, RMB_COUNT_AT);
     const uint32_t fire = RMB_HEAD + (uint32_t)sizeof(wpn_h2_rumble_t) * rows;
     const uint32_t end = fire + RMB_FIRE_BYTES + (uint32_t)WPN_DAMAGE_SLOTS * count;
     if (bytes < RMB_HEAD || bytes % 4u || ((end + 3u) & ~3u) != bytes) return 0;
@@ -532,7 +537,7 @@ static void rumble_load(const uint8_t *s, uint32_t bytes, unsigned projectiles) 
         return;
     }
     table.h2_rmb_bytes = bytes;
-    printf("H2 RUMBLE: %u effects, %u B\n", rumble_u16(table.h2_rmb, 8), (unsigned)bytes);
+    printf("H2 RUMBLE: %u effects, %u B\n", rumble_u16(table.h2_rmb, RMB_ROWS_AT), (unsigned)bytes);
 }
 #endif
 int weapon_defs_load(const void *data, uint32_t size) {
@@ -945,13 +950,14 @@ const wpn_h2_cam_t *weapon_h2_cam_row(unsigned row) {
 /* The rumble section's rows and tables (rumble_check: every index in range). */
 int weapon_h2_rumble_loaded(void) { return table.loaded && table.h2_rmb_bytes != 0; }
 static uint32_t rumble_fire_at(void) {
-    return RMB_HEAD + (uint32_t)sizeof(wpn_h2_rumble_t) * rumble_u16(table.h2_rmb, 8);
+    return RMB_HEAD + (uint32_t)sizeof(wpn_h2_rumble_t) * rumble_u16(table.h2_rmb, RMB_ROWS_AT);
 }
 unsigned weapon_h2_rumble_fire(unsigned kind, unsigned trigger, unsigned effect) {
     if (!weapon_h2_rumble_loaded()) return WPN_H2_RUMBLE_NONE;
     if (kind < WPN_CE_TYPES || kind >= WPN_TYPES || trigger > 1 || effect > 1)
         return WPN_H2_RUMBLE_NONE;
-    const uint32_t at = rumble_fire_at() + 4u * (kind - WPN_CE_TYPES) + 2u * trigger + effect;
+    const uint32_t at = rumble_fire_at() + RMB_FIRE_KIND_BYTES * (kind - WPN_CE_TYPES)
+                        + RMB_FIRE_TRIGGER_BYTES * trigger + effect;
     return ((const uint8_t *)table.h2_rmb)[at];
 }
 unsigned weapon_h2_rumble_hit(const wpn_projectile_def_t *projectile, unsigned slot) {
@@ -959,14 +965,14 @@ unsigned weapon_h2_rumble_hit(const wpn_projectile_def_t *projectile, unsigned s
         return WPN_H2_RUMBLE_NONE;
     if (projectile < table.projectiles) return WPN_H2_RUMBLE_NONE;
     const unsigned index = (unsigned)(projectile - table.projectiles);
-    const unsigned first = rumble_u16(table.h2_rmb, 10);
-    const unsigned count = rumble_u16(table.h2_rmb, 12);
+    const unsigned first = rumble_u16(table.h2_rmb, RMB_FIRST_AT);
+    const unsigned count = rumble_u16(table.h2_rmb, RMB_COUNT_AT);
     if (index < first || index - first >= count) return WPN_H2_RUMBLE_NONE;
     const uint32_t at = rumble_fire_at() + RMB_FIRE_BYTES + WPN_DAMAGE_SLOTS * (index - first);
     return ((const uint8_t *)table.h2_rmb)[at + slot];
 }
 const wpn_h2_rumble_t *weapon_h2_rumble_row(unsigned row) {
-    if (!weapon_h2_rumble_loaded() || row >= rumble_u16(table.h2_rmb, 8)) return NULL;
+    if (!weapon_h2_rumble_loaded() || row >= rumble_u16(table.h2_rmb, RMB_ROWS_AT)) return NULL;
     const uint8_t *rows = (const uint8_t *)table.h2_rmb + RMB_HEAD;
     return (const wpn_h2_rumble_t *)(rows + sizeof(wpn_h2_rumble_t) * row);   /* 4 B aligned */
 }

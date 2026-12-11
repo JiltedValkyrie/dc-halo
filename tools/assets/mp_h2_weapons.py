@@ -305,7 +305,9 @@ def _gun_parts(base, g, gun, h2, tags):
     return dict(weapon=bytes(wp.buf), melee=struct.pack(ew.MELEE, *mel), trigger=trigger, projectile=bytes(pj.buf), damage=bytes(dm), projdmg=bytes(pd), spatter_link=base.pistol_links,
                 sound_trigger=struct.pack("<I", NONE), sound_projectile=struct.pack("<I", NONE),
                 row=struct.pack(H2_ROW, FIRE_MODES[mode], burst if mode == "burst" else 0, recovery, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item,
-                cam=dict(fire=[_fire_cam(gun, 0)], proj=[(base.projectiles - 1, _cam_slots(bar, False))]),   # base.projectiles moved past this record
+                # base.projectiles has moved past this record
+                cam=dict(fire=[_fire_cam(gun, 0)],
+                         proj=[(base.projectiles - 1, _cam_slots(bar, False))]),
                 rumble=dict(fire=[_fire_rumble(gun, 0)],
                             proj=[(base.projectiles - 1, _rumble_slots(bar, False))]))
 

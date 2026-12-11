@@ -65,7 +65,8 @@ NO_DAMAGE, NO_SPATTER, NO_BODY = 0xFF, 0xFF, 0xFFFF
 #   effects: True when the gun's hits and blasts get camera (CAM1) and rumble (RMB1) rows from the
 #   donor's Halo CE damage effects (append_effects); without it the trailer is copied unchanged.
 VEHICLES = {
-    "banshee": {"donor": "b30", "name": "Banshee", "type": "vehicles\\banshee\\banshee", "gun": "vehicles\\banshee\\banshee gun", "seat_entry": None,
+    "banshee": {"donor": "b30", "name": "Banshee", "type": "vehicles\\banshee\\banshee",
+                "gun": "vehicles\\banshee\\banshee gun", "seat_entry": None,
                 "effects": True},
     "wraith": {"donor": "b40", "name": "Wraith", "type": "vehicles\\wraith\\wraith", "gun": "vehicles\\wraith\\wraith mortar",
                "seat_entry": ("characters\\elite\\elite", "wraith-driver")},

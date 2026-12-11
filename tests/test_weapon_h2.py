@@ -89,8 +89,15 @@ class HostTests(unittest.TestCase):
             self.assertEqual((h1[field] - h0[field], h2[field] - h0[field]), (1, 2), field)
         items = [struct.unpack_from(ew.ITEM, two, h2["item_off"] + k * struct.calcsize(ew.ITEM)) for k in range(h2["item_count"])]
         self.assertEqual([it[3] for it in items[-2:]], [w.CE_KINDS, w.CE_KINDS + 1])   # each gun's pickup names its own kind
-        self.assertEqual(len(two) - h2["h2_off"], 2 * struct.calcsize(w.H2_ROW) + 24 + 60 + 12 + 4 * 2 + struct.calcsize(w.CAM_HEAD) + 4 * 2 + 4 * 2 + 8 + 32 * 2
-                         + struct.calcsize(w.RMB_HEAD) + 4 * 2 + 4 * 2)   # one Halo 2 row a kind, the 24 B vitals row, the 60 B blast row, the empty scope section, the camera section without rows: 4 firing bytes a kind, 4 hit bytes a new projectile, the lunge section: 32 B a kind, the rumble section without rows: 4 firing bytes a kind, 4 hit bytes a new projectile
+        # one Halo 2 row a kind, the 24 B vitals row, the 60 B blast row, the empty scope
+        # section; the camera section without rows (4 firing bytes a kind, 4 hit bytes a new
+        # projectile); the lunge section (32 B a kind); the rumble section without rows
+        # (4 firing bytes a kind, 4 hit bytes a new projectile)
+        rows = 2 * struct.calcsize(w.H2_ROW) + 24 + 60 + 12 + 4 * 2
+        cam = struct.calcsize(w.CAM_HEAD) + 4 * 2 + 4 * 2
+        lunge = 8 + 32 * 2
+        rumble = struct.calcsize(w.RMB_HEAD) + 4 * 2 + 4 * 2
+        self.assertEqual(len(two) - h2["h2_off"], rows + cam + lunge + rumble)
 
     def test_a_gun_with_a_halo_ce_template_keeps_the_template_and_takes_the_halo_2_numbers(self):
         source = ASSETS / "a30/weapons.bin"
@@ -189,8 +196,13 @@ class HostTests(unittest.TestCase):
         data = source.read_bytes()
         out = mp_h2_weapons.build(data, None)
         self.assertEqual(data, source.read_bytes())
-        self.assertEqual(len(out) - len(data), 260 * len(guns.GUNS) + 24 + 60 + 12 + 4 * len(guns.GUNS) + 16 + 4 * len(guns.GUNS) + 8 + 32 * len(guns.GUNS)
-                         + 16 + 4 * len(guns.GUNS))   # the empty scope section, the camera section's head and firing bytes, the lunge section, the rumble section's head and firing bytes, the vitals and blast rows, a weapon record, a melee record and the Halo 2 row for each gun (the block header sizes shift nothing else)
+        # a weapon record, a melee record and the Halo 2 row for each gun; the vitals and blast
+        # rows; the empty scope section; the camera section's head and firing bytes; the lunge
+        # section; the rumble section's head and firing bytes (block headers shift nothing)
+        n = len(guns.GUNS)
+        records = 260 * n + 24 + 60 + 12
+        sections = 4 * n + 16 + 4 * n + 8 + 32 * n + 16 + 4 * n
+        self.assertEqual(len(out) - len(data), records + sections)
         with self.assertRaises(ValueError):
             mp_h2_weapons.build(out, None)   # a file with the kinds already in it is refused
 
