@@ -3028,56 +3028,118 @@ static void draw_scope(int shape, float full_x0, float full_x1, int night_vision
 }
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_H2_ON
-/* #581 A zoomed Halo 2 gun's own scope (weapon.h wpn_scope_layer_t, the weapons.bin section tools/assets/h2_scopes.py bakes from the gun's Halo 2 HUD): flat
- * shapes in one colour a layer, no texture. A mask layer is the top left quarter, drawn four times mirrored across the centre lines and stretched over the
- * screen (full_x0..full_x1, as draw_scope); a piece is rectangles at its Halo 2 size about the screen's centre. Returns 0 when the gun has none. */
-static int draw_h2_scope(int kind, int zoom_level, float full_x0, float full_x1) {
-    const unsigned layers = weapon_h2_scope_layers((unsigned)kind);
-    if (!layers || zoom_level < 0 || zoom_level > 1) return layers != 0;
-    static const float mirror[4][4] = { { 0, 1, 0, 1 }, { 1, -1, 0, 1 }, { 0, 1, 1, -1 }, { 1, -1, 1, -1 } };   /* x = sx + fx u, y = sy + fy v (h2_scopes.MIRRORS) */
-    const float unit = 1.0f / WPN_SCOPE_MASK_UNIT, w = full_x1 - full_x0;
-    for (unsigned l = 0; l < layers; l++) {
-        const wpn_scope_layer_t *L = weapon_h2_scope_layer((unsigned)kind, l);
-        if (!(L->zoom & (1u << zoom_level))) continue;
-        pvr_prim((void *)blend_header(), sizeof(pvr_poly_hdr_t));   /* one header a layer; its strips end with EOL (the TA keeps the header) */
-        const float z = next_z;
-        next_z += 0.01f;
-        const uint8_t *q = (const uint8_t *)(L + 1);
-        if (L->kind == WPN_SCOPE_MASK) {
-            const uint16_t strips = *(const uint16_t *)q;
-            const uint16_t *lens = (const uint16_t *)(q + 4);
-            const int16_t (*xy)[2] = (const int16_t (*)[2])(q + 4 + ((2u * strips + 3u) & ~3u));
-            for (int m = 0; m < 4; m++) {
-                unsigned at = 0;
-                for (unsigned s = 0; s < strips; s++)
-                    for (unsigned i = 0; i < lens[s]; i++, at++) {
-                        const float u = mirror[m][0] + mirror[m][1] * (float)xy[at][0] * unit, v = mirror[m][2] + mirror[m][3] * (float)xy[at][1] * unit;
-                        pvr_vertex_t *d = pvr_dr_target();
-                        d->flags = i + 1 == lens[s] ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-                        d->x = shz_lerpf(320.0f, full_x0 + u * w, squeeze) * hud_scale_x + hud_off;
-                        d->y = v * HUD_HEIGHT * hud_scale;
-                        d->z = z; d->u = 0.0f; d->v = 0.0f; d->argb = L->argb; d->oargb = 0;
-                        pvr_dr_commit(d);
-                    }
-            }
-        } else {
-            const int16_t (*r)[4] = (const int16_t (*)[4])q;
-            const float k = 1.0f / WPN_SCOPE_PIECE_UNIT;
-            for (unsigned j = 0; j < L->count; j++) {
-                const float x0 = 320.0f + r[j][0] * k, y0 = 240.0f + r[j][1] * k, x1 = 320.0f + r[j][2] * k, y1 = 240.0f + r[j][3] * k;
-                const float px[4] = { x0, x0, x1, x1 }, py[4] = { y0, y1, y0, y1 };   /* one strip of two triangles */
-                for (int c = 0; c < 4; c++) {
-                    pvr_vertex_t *d = pvr_dr_target();
-                    d->flags = c == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-                    d->x = shz_lerpf(320.0f, px[c], squeeze) * hud_scale_x + hud_off;
-                    d->y = py[c] * hud_scale;
-                    d->z = z; d->u = 0.0f; d->v = 0.0f; d->argb = L->argb; d->oargb = 0;
-                    pvr_dr_commit(d);
-                }
+#define H2_SCOPE_CENTRE_X 320.0f   /* the 640 x 480 HUD's centre */
+#define H2_SCOPE_CENTRE_Y 240.0f
+#define H2_SCOPE_MIRRORS 4          /* a mask is the top left quarter, drawn four times */
+#define H2_SCOPE_ZOOM_LEVELS 2
+#define H2_SCOPE_LAYER_Z 0.01f      /* each layer a little nearer than the last */
+#define H2_SCOPE_STRIPS_HEAD 4u     /* u16 strips, u16 pad */
+
+/* x = sx + fx u, y = sy + fy v (h2_scopes.MIRRORS) */
+static const float h2_scope_mirror[H2_SCOPE_MIRRORS][4] = {
+    { 0, 1, 0, 1 },
+    { 1, -1, 0, 1 },
+    { 0, 1, 1, -1 },
+    { 1, -1, 1, -1 },
+};
+
+/* one flat vertex at HUD position x, y, squeezed about the centre like draw_scope */
+static inline void h2_scope_vertex(float x, float y, float z, uint32_t argb, int last) {
+    pvr_vertex_t *d = pvr_dr_target();
+    d->flags = last ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+    d->x = shz_lerpf(H2_SCOPE_CENTRE_X, x, squeeze) * hud_scale_x + hud_off;
+    d->y = y * hud_scale;
+    d->z = z;
+    d->u = 0.0f;
+    d->v = 0.0f;
+    d->argb = argb;
+    d->oargb = 0;
+    pvr_dr_commit(d);
+}
+
+/* a mask layer: its quarter strips, four times mirrored, stretched over full_x0 .. + width */
+static void h2_scope_mask(const wpn_scope_layer_t *L, float z, float full_x0, float width) {
+    const uint8_t *q = (const uint8_t *)(L + 1);
+    const unsigned strips = *(const uint16_t *)q;
+    const uint16_t *lens = (const uint16_t *)(q + H2_SCOPE_STRIPS_HEAD);
+    const unsigned lens_bytes = (2u * strips + 3u) & ~3u;   /* padded to 4 B */
+    const int16_t (*xy)[2] = (const int16_t (*)[2])(q + H2_SCOPE_STRIPS_HEAD + lens_bytes);
+    const float unit = 1.0f / WPN_SCOPE_MASK_UNIT;
+    for (int m = 0; m < H2_SCOPE_MIRRORS; m++) {
+        const float *mr = h2_scope_mirror[m];
+        unsigned at = 0;
+        for (unsigned s = 0; s < strips; s++) {
+            for (unsigned i = 0; i < lens[s]; i++) {
+                const float u = mr[0] + mr[1] * (float)xy[at][0] * unit;
+                const float v = mr[2] + mr[3] * (float)xy[at][1] * unit;
+                const int last = i + 1 == lens[s];
+                h2_scope_vertex(full_x0 + u * width, v * HUD_HEIGHT, z, L->argb, last);
+                at++;
             }
         }
     }
+}
+
+/* a piece layer: rectangles at their Halo 2 size about the screen's centre, one strip each */
+static void h2_scope_piece(const wpn_scope_layer_t *L, float z) {
+    const int16_t (*r)[4] = (const int16_t (*)[4])(L + 1);
+    const float k = 1.0f / WPN_SCOPE_PIECE_UNIT;
+    for (unsigned j = 0; j < L->count; j++) {
+        const float x0 = H2_SCOPE_CENTRE_X + r[j][0] * k;
+        const float y0 = H2_SCOPE_CENTRE_Y + r[j][1] * k;
+        const float x1 = H2_SCOPE_CENTRE_X + r[j][2] * k;
+        const float y1 = H2_SCOPE_CENTRE_Y + r[j][3] * k;
+        h2_scope_vertex(x0, y0, z, L->argb, 0);
+        h2_scope_vertex(x0, y1, z, L->argb, 0);
+        h2_scope_vertex(x1, y0, z, L->argb, 0);
+        h2_scope_vertex(x1, y1, z, L->argb, 1);
+    }
+}
+
+/* A zoomed Halo 2 gun's own scope (weapon.h wpn_scope_layer_t): flat shapes in one colour a
+ * layer, no texture, one header a layer (the TA keeps it; strips end with EOL). Returns 0 when
+ * the gun has none. */
+static int draw_h2_scope(int kind, int zoom_level, float full_x0, float full_x1) {
+    const unsigned layers = weapon_h2_scope_layers((unsigned)kind);
+    if (!layers)
+        return 0;
+    if (zoom_level < 0 || zoom_level >= H2_SCOPE_ZOOM_LEVELS)
+        return 1;
+    const float width = full_x1 - full_x0;
+    for (unsigned l = 0; l < layers; l++) {
+        const wpn_scope_layer_t *L = weapon_h2_scope_layer((unsigned)kind, l);
+        if (!(L->zoom & (1u << zoom_level)))
+            continue;
+        pvr_prim((void *)blend_header(), sizeof(pvr_poly_hdr_t));
+        const float z = next_z;
+        next_z += H2_SCOPE_LAYER_Z;
+        if (L->kind == WPN_SCOPE_MASK)
+            h2_scope_mask(L, z, full_x0, width);
+        else
+            h2_scope_piece(L, z);
+    }
     return 1;
+}
+
+/* A zoomed Halo 2 gun's scope: its own; without one (a weapons.bin baked before them) a Halo CE
+ * scope, the sniper's for the sniper and beam rifles, the pistol's for the battle rifle and
+ * carbine, no night vision. The rocket launcher has none, as the Halo CE one. */
+static void h2_scope_zoomed(const hud_frame_t *f) {
+    const int kind = f->weapon_kind;
+    if (f->veh_weapon > 0 || f->zoom_level < 0 || kind < WPN_CE_TYPES || kind >= WPN_TYPES)
+        return;
+    const float half = H2_SCOPE_CENTRE_X + shz_divf(hud_off, hud_scale_x);
+    const float reach = shz_divf(half, squeeze);
+    const float x0 = H2_SCOPE_CENTRE_X - reach;
+    const float x1 = H2_SCOPE_CENTRE_X + reach;
+    if (draw_h2_scope(kind, f->zoom_level, x0, x1))
+        return;
+    const int sniper = kind == WPN_H2_SNIPER_RIFLE || kind == WPN_H2_BEAM_RIFLE;
+    const int pistol = kind == WPN_H2_BATTLE_RIFLE || kind == WPN_H2_CARBINE;
+    if (sniper)
+        draw_scope(HUD_SCOPE_SNIPER, x0, x1, 0);
+    else if (pistol)
+        draw_scope(HUD_SCOPE_PISTOL, x0, x1, 0);
 }
 #endif
 
@@ -3240,18 +3302,8 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
         draw_scope(f->weapon_kind == WPN_SNIPER ? HUD_SCOPE_SNIPER : HUD_SCOPE_PISTOL, 320.0f - half / squeeze, 320.0f + half / squeeze, f->weapon_kind == WPN_SNIPER);
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_H2_ON
-    /* #581: a zoomed Halo 2 gun draws its own Halo 2 scope (draw_h2_scope) */
-    else if (f->veh_weapon <= 0 && f->zoom_level >= 0 && f->weapon_kind >= WPN_CE_TYPES && f->weapon_kind < WPN_TYPES &&
-             draw_h2_scope(f->weapon_kind, f->zoom_level, 320.0f - (320.0f + hud_off / hud_scale_x) / squeeze, 320.0f + (320.0f + hud_off / hud_scale_x) / squeeze)) {
-    }
-    /* #572: without one (a weapons.bin baked before #581), a Halo CE scope: the sniper's for the sniper and beam rifles, the pistol's for the battle rifle and
-     * carbine; no night vision. The rocket launcher has none, as the Halo CE one. */
-    else if (f->veh_weapon <= 0 && f->zoom_level >= 0 && (f->weapon_kind == WPN_H2_SNIPER_RIFLE || f->weapon_kind == WPN_H2_BEAM_RIFLE
-             || f->weapon_kind == WPN_H2_BATTLE_RIFLE || f->weapon_kind == WPN_H2_CARBINE)) {
-        const float half = 320.0f + hud_off / hud_scale_x;
-        const int sniper = f->weapon_kind == WPN_H2_SNIPER_RIFLE || f->weapon_kind == WPN_H2_BEAM_RIFLE;
-        draw_scope(sniper ? HUD_SCOPE_SNIPER : HUD_SCOPE_PISTOL, 320.0f - half / squeeze, 320.0f + half / squeeze, 0);
-    }
+    else
+        h2_scope_zoomed(f);   /* a Halo 2 gun's scope */
 #endif
     if (wphi != HUD_NONE) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER

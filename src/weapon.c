@@ -1,3 +1,4 @@
+#include <malloc.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -163,7 +164,7 @@ static struct {
     wpn_h2_t h2[WPN_H2_KINDS];                       /* the Halo 2 kinds' rows (the trailer) */
     wpn_h2_vitals_t h2_vitals;                       /* the arena's player values (the trailer's row after the kinds) */
     wpn_h2_blasts_t h2_blasts;                       /* the arena's grenade blasts (the trailer's row after the vitals) */
-    uint32_t h2_scope[WPN_H2_SCOPE_BYTES / 4];       /* #581 the zoom pictures' section as the file has it (h2_scope_bytes 0: none) */
+    uint32_t *h2_scope;                              /* the zoom pictures, heap (NULL: none) */
     uint32_t h2_scope_bytes;
     uint32_t h2_cam[WPN_H2_CAM_BYTES / 4];           /* #582 the camera section as the file has it (h2_cam_bytes 0: none) */
     uint32_t h2_cam_bytes;
@@ -274,70 +275,158 @@ static int finite_bits(const void *p, unsigned count) {
 #if WPN_H2_KINDS
 static void blast_forget(void);
 
-/* #581: the zoom pictures' section (weapon.h, tools/assets/h2_scopes.py), checked whole: every offset 4 B aligned and inside, every count and coordinate in range.
- * A mask vertex lies in the top left quarter (a little past the screen's edge is allowed: the bake's outlines close just outside it). */
+/* The zoom pictures' section (weapon.h, tools/assets/h2_scopes.py) */
+#define SCOPE_HEAD 12u                              /* magic, size, u16 kinds, u16 pad */
+#define SCOPE_KINDS_AT 8u
+#define SCOPE_LIST_HEAD 4u                          /* u16 layers, u16 pad */
+#define SCOPE_STRIPS_HEAD 4u                        /* u16 strips, u16 pad */
+#define SCOPE_OFFSET_BYTES 4u
+#define SCOPE_VERTEX_BYTES 4u                       /* i16 x, y */
+#define SCOPE_RECT_BYTES 8u                         /* i16 x0, y0, x1, y1 */
+#define SCOPE_ZOOM_BITS 3u                          /* bit 0 the first zoom level, bit 1 second */
+#define SCOPE_STRIP_MIN 3u                          /* a triangle strip's fewest vertices */
+#define SCOPE_MASK_MIN (-WPN_SCOPE_MASK_UNIT / 8)   /* a little past the screen's edge */
+#define SCOPE_MASK_MAX (WPN_SCOPE_MASK_UNIT / 2)    /* the top left quarter */
+#define SCOPE_PIECE_X (320 * WPN_SCOPE_PIECE_UNIT)  /* half the 640 x 480 screen */
+#define SCOPE_PIECE_Y (240 * WPN_SCOPE_PIECE_UNIT)
+#define SCOPE_ALIGN 32u
+
+static uint32_t scope_u32(const uint8_t *s, uint32_t at) {
+    uint32_t v;
+    dce_memcpy(&v, s + at, sizeof(v));
+    return v;
+}
+
+static unsigned scope_u16(const uint8_t *s, uint32_t at) {
+    uint16_t v;
+    dce_memcpy(&v, s + at, sizeof(v));
+    return v;
+}
+
+/* a mask layer's strips: lengths of 3 or more adding up to count, each vertex in the top left
+ * quarter (a little past the screen's edge is allowed: the bake's outlines close just outside) */
+static int scope_mask_ok(const uint8_t *s, uint32_t bytes, uint32_t q, unsigned count) {
+    if (q > bytes - SCOPE_STRIPS_HEAD)
+        return 0;
+    const unsigned strips = scope_u16(s, q);
+    const uint32_t lens = q + SCOPE_STRIPS_HEAD;
+    const uint32_t verts = lens + ((2u * strips + 3u) & ~3u);   /* the lengths, padded to 4 B */
+    if (!strips || verts > bytes || SCOPE_VERTEX_BYTES * count > bytes - verts)
+        return 0;
+    uint32_t sum = 0;
+    for (unsigned j = 0; j < strips; j++) {
+        const unsigned len = scope_u16(s, lens + 2u * j);
+        if (len < SCOPE_STRIP_MIN)
+            return 0;
+        sum += len;
+    }
+    if (sum != count)
+        return 0;
+    for (unsigned j = 0; j < count; j++) {
+        int16_t xy[2];
+        dce_memcpy(xy, s + verts + SCOPE_VERTEX_BYTES * j, sizeof(xy));
+        if (xy[0] < SCOPE_MASK_MIN || xy[1] < SCOPE_MASK_MIN)
+            return 0;
+        if (xy[0] > SCOPE_MASK_MAX || xy[1] > SCOPE_MASK_MAX)
+            return 0;
+    }
+    return 1;
+}
+
+/* a piece layer's rectangles: not empty, inside the screen */
+static int scope_piece_ok(const uint8_t *s, uint32_t bytes, uint32_t q, unsigned count) {
+    if (SCOPE_RECT_BYTES * count > bytes - q)
+        return 0;
+    for (unsigned j = 0; j < count; j++) {
+        int16_t r[4];
+        dce_memcpy(r, s + q + SCOPE_RECT_BYTES * j, sizeof(r));
+        if (r[0] >= r[2] || r[1] >= r[3])
+            return 0;
+        if (r[0] < -SCOPE_PIECE_X || r[2] > SCOPE_PIECE_X)
+            return 0;
+        if (r[1] < -SCOPE_PIECE_Y || r[3] > SCOPE_PIECE_Y)
+            return 0;
+    }
+    return 1;
+}
+
+static int scope_layer_ok(const uint8_t *s, uint32_t bytes, uint32_t at) {
+    if (at % 4 || at < SCOPE_HEAD || at > bytes - sizeof(wpn_scope_layer_t))
+        return 0;
+    wpn_scope_layer_t L;
+    dce_memcpy(&L, s + at, sizeof(L));
+    const uint32_t q = at + (uint32_t)sizeof(L);
+    if (L.zoom == 0 || L.zoom > SCOPE_ZOOM_BITS || !L.count)
+        return 0;
+    if (L.kind == WPN_SCOPE_MASK)
+        return scope_mask_ok(s, bytes, q, L.count);
+    if (L.kind == WPN_SCOPE_PIECE)
+        return scope_piece_ok(s, bytes, q, L.count);
+    return 0;
+}
+
+/* the whole section: every offset 4 B aligned and inside, every count and coordinate in range */
 static int scope_check(const uint8_t *s, uint32_t bytes) {
-    uint16_t kinds;
-    dce_memcpy(&kinds, s + 8, 2);
-    if (kinds != WPN_H2_KINDS || 12u + 4u * kinds > bytes) return 0;
+    const unsigned kinds = scope_u16(s, SCOPE_KINDS_AT);
+    if (kinds != WPN_H2_KINDS || SCOPE_HEAD + SCOPE_OFFSET_BYTES * kinds > bytes)
+        return 0;
     for (unsigned k = 0; k < kinds; k++) {
-        uint32_t lo;
-        dce_memcpy(&lo, s + 12 + 4 * k, 4);
-        if (!lo) continue;
-        if (lo % 4 || lo > bytes - 4) return 0;
-        uint16_t n;
-        dce_memcpy(&n, s + lo, 2);
-        if (4u * n > bytes - lo - 4) return 0;
+        const uint32_t lo = scope_u32(s, SCOPE_HEAD + SCOPE_OFFSET_BYTES * k);
+        if (!lo)
+            continue;
+        if (lo % 4 || lo > bytes - SCOPE_LIST_HEAD)
+            return 0;
+        const unsigned n = scope_u16(s, lo);
+        if (SCOPE_OFFSET_BYTES * n > bytes - lo - SCOPE_LIST_HEAD)
+            return 0;
         for (unsigned i = 0; i < n; i++) {
-            uint32_t at;
-            dce_memcpy(&at, s + lo + 4 + 4 * i, 4);
-            if (at % 4 || at < 12 || at > bytes - sizeof(wpn_scope_layer_t)) return 0;
-            wpn_scope_layer_t L;
-            dce_memcpy(&L, s + at, sizeof(L));
-            const uint32_t q = at + (uint32_t)sizeof(L);
-            if (L.zoom == 0 || L.zoom > 3 || !L.count) return 0;
-            if (L.kind == WPN_SCOPE_MASK) {
-                uint16_t strips;
-                if (q > bytes - 4) return 0;
-                dce_memcpy(&strips, s + q, 2);
-                const uint32_t lens = q + 4, verts = lens + ((2u * strips + 3u) & ~3u);
-                if (!strips || verts > bytes || 4u * L.count > bytes - verts) return 0;
-                uint32_t sum = 0;
-                for (unsigned j = 0; j < strips; j++) {
-                    uint16_t len;
-                    dce_memcpy(&len, s + lens + 2 * j, 2);
-                    if (len < 3) return 0;
-                    sum += len;
-                }
-                if (sum != L.count) return 0;
-                for (unsigned j = 0; j < L.count; j++) {
-                    int16_t xy[2];
-                    dce_memcpy(xy, s + verts + 4 * j, 4);
-                    if (xy[0] < -WPN_SCOPE_MASK_UNIT / 8 || xy[1] < -WPN_SCOPE_MASK_UNIT / 8 || xy[0] > WPN_SCOPE_MASK_UNIT / 2 || xy[1] > WPN_SCOPE_MASK_UNIT / 2) return 0;
-                }
-            } else if (L.kind == WPN_SCOPE_PIECE) {
-                if (8u * L.count > bytes - q) return 0;
-                for (unsigned j = 0; j < L.count; j++) {
-                    int16_t r[4];
-                    dce_memcpy(r, s + q + 8 * j, 8);
-                    if (r[0] >= r[2] || r[1] >= r[3] || r[0] < -320 * WPN_SCOPE_PIECE_UNIT || r[2] > 320 * WPN_SCOPE_PIECE_UNIT ||
-                        r[1] < -240 * WPN_SCOPE_PIECE_UNIT || r[3] > 240 * WPN_SCOPE_PIECE_UNIT) return 0;
-                }
-            } else return 0;
+            const uint32_t at = scope_u32(s, lo + SCOPE_LIST_HEAD + SCOPE_OFFSET_BYTES * i);
+            if (!scope_layer_ok(s, bytes, at))
+                return 0;
         }
     }
     return 1;
 }
-static void scope_load(const uint8_t *s, uint32_t bytes) {
+
+static void scope_forget(void) {
+    free(table.h2_scope);
+    table.h2_scope = NULL;
     table.h2_scope_bytes = 0;
-    if (!bytes) { printf("SCOPES: weapons.bin has no zoom pictures (baked before them): Halo CE scopes\n"); return; }
-    if (bytes > sizeof(table.h2_scope)) { printf("SCOPES: section of %u B over the %u B room: no Halo 2 scope\n", (unsigned)bytes, (unsigned)sizeof(table.h2_scope)); return; }
-    dce_memcpy(table.h2_scope, s, bytes);   /* checked in place: the file buffer may not be 4 B aligned */
-    if (!scope_check((const uint8_t *)table.h2_scope, bytes)) { printf("SCOPES: section does not check out: no Halo 2 scope\n"); return; }
-    table.h2_scope_bytes = bytes;
+}
+
+static unsigned scope_guns(void) {
     unsigned guns = 0;
-    for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++) guns += weapon_h2_scope_layers(k) != 0;
-    printf("SCOPES: %u Halo 2 zoom pictures, %u B\n", guns, (unsigned)bytes);
+    for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++)
+        guns += weapon_h2_scope_layers(k) != 0;
+    return guns;
+}
+
+/* The section on the heap at its own size, 32 B aligned, until the next load or the reset.
+ * One that does not check out is freed: no Halo 2 scope, the Halo CE ones. */
+static void scope_load(const uint8_t *s, uint32_t bytes) {
+    scope_forget();
+    if (!bytes) {
+        printf("SCOPES: weapons.bin has no zoom pictures (baked before them): Halo CE scopes\n");
+        return;
+    }
+    if (bytes > WPN_H2_SCOPE_BYTES) {
+        printf("SCOPES: section of %u B over the %u B room: no Halo 2 scope\n",
+               (unsigned)bytes, (unsigned)WPN_H2_SCOPE_BYTES);
+        return;
+    }
+    table.h2_scope = memalign(SCOPE_ALIGN, bytes);
+    if (!table.h2_scope) {
+        printf("SCOPES: no RAM for the %u B section: no Halo 2 scope\n", (unsigned)bytes);
+        return;
+    }
+    dce_memcpy(table.h2_scope, s, bytes);   /* the file buffer may not be 4 B aligned */
+    if (!scope_check((const uint8_t *)table.h2_scope, bytes)) {
+        printf("SCOPES: section does not check out: no Halo 2 scope\n");
+        scope_forget();
+        return;
+    }
+    table.h2_scope_bytes = bytes;
+    printf("SCOPES: %u Halo 2 zoom pictures, %u B\n", scope_guns(), (unsigned)bytes);
 }
 
 /* #582: the camera section (weapon.h wpn_h2_cam_t), checked whole: the tables inside, every row finite, not negative, a curve rf_curve knows (0 to 5), every
@@ -440,7 +529,9 @@ int weapon_defs_load(const void *data, uint32_t size) {
 #if WPN_H2_KINDS
     if (!percep || h.h2_off != expected) return -1;   /* the multiplayer ELF's file carries the Halo 2 rows last */
     expected += (uint32_t)(sizeof(wpn_h2_t) * WPN_H2_KINDS + sizeof(wpn_h2_vitals_t) + sizeof(wpn_h2_blasts_t));
-    uint32_t scope_at = expected, scope_bytes = 0;   /* #581: the zoom pictures' section ends the file, its size in its own header (a file baked before it: none) */
+    /* the zoom pictures' section, its size in its own header (a file baked before it: none) */
+    uint32_t scope_at = expected;
+    uint32_t scope_bytes = 0;
     if (size != expected) {
         if (size < expected + 12 || memcmp((const uint8_t *)data + expected, "SCP1", 4)) return -1;
         dce_memcpy(&scope_bytes, (const uint8_t *)data + expected + 4, 4);
@@ -692,7 +783,10 @@ int weapon_defs_load_file(const char *path) {
                        sizeof(table.defenses) + sizeof(table.appear) + sizeof(table.tints) +
                        sizeof(table.picks) + sizeof(table.palette) + sizeof(table.spatter) + sizeof(table.spatter_link)
 #if WPN_H2_KINDS
-                       + sizeof(table.h2) + sizeof(table.h2_vitals) + sizeof(table.h2_blasts) + sizeof(table.h2_scope) + sizeof(table.h2_cam) + LUNGE_HEAD + sizeof(wpn_h2_lunge_t) * WPN_H2_KINDS   /* #582, #583: the trailer's sections */
+                       /* the trailer's sections */
+                       + sizeof(table.h2) + sizeof(table.h2_vitals) + sizeof(table.h2_blasts)
+                       + WPN_H2_SCOPE_BYTES + sizeof(table.h2_cam)
+                       + LUNGE_HEAD + sizeof(wpn_h2_lunge_t) * WPN_H2_KINDS
 #endif
                        ;
     uint8_t *buffer = malloc(cap);
@@ -711,7 +805,12 @@ int weapon_defs_load_file(const char *path) {
 
 int weapon_defs_loaded(void) { return table.loaded; }
 int weapon_tracers_known(void) { return table.loaded && table.tracers; }
-void weapon_defs_reset(void) { table.loaded = 0; }
+void weapon_defs_reset(void) {
+    table.loaded = 0;
+#if WPN_H2_KINDS
+    scope_forget();
+#endif
+}
 
 const wpn_def_t *weapon_def(unsigned kind) {
     builtin_init();
@@ -726,24 +825,28 @@ const wpn_h2_t *weapon_h2(unsigned kind) {
 }
 const wpn_h2_vitals_t *weapon_h2_vitals(void) { return table.loaded ? &table.h2_vitals : NULL; }
 
+/* a kind's layer list in the section (checked at load, 4 B aligned), NULL: none */
+static const uint8_t *scope_list(unsigned kind) {
+    if (!table.h2_scope_bytes || kind < WPN_CE_TYPES || kind >= WPN_TYPES)
+        return NULL;
+    const uint32_t lo = table.h2_scope[SCOPE_HEAD / 4 + (kind - WPN_CE_TYPES)];
+    if (!lo)
+        return NULL;
+    return (const uint8_t *)table.h2_scope + lo;
+}
+
 unsigned weapon_h2_scope_layers(unsigned kind) {
-    if (!table.h2_scope_bytes || kind < WPN_CE_TYPES || kind >= WPN_TYPES) return 0;
-    const uint8_t *s = (const uint8_t *)table.h2_scope;
-    uint32_t lo;
-    dce_memcpy(&lo, s + 12 + 4 * (kind - WPN_CE_TYPES), 4);
-    if (!lo) return 0;
-    uint16_t n;
-    dce_memcpy(&n, s + lo, 2);
-    return n;
+    const uint8_t *list = scope_list(kind);
+    if (!list)
+        return 0;
+    return *(const uint16_t *)list;
 }
 
 const wpn_scope_layer_t *weapon_h2_scope_layer(unsigned kind, unsigned i) {
-    if (i >= weapon_h2_scope_layers(kind)) return NULL;
-    const uint8_t *s = (const uint8_t *)table.h2_scope;
-    uint32_t lo, at;
-    dce_memcpy(&lo, s + 12 + 4 * (kind - WPN_CE_TYPES), 4);
-    dce_memcpy(&at, s + lo + 4 + 4 * i, 4);
-    return (const wpn_scope_layer_t *)(s + at);   /* at is 4 B aligned (scope_check), the section a uint32_t array */
+    if (i >= weapon_h2_scope_layers(kind))
+        return NULL;
+    const uint32_t *offsets = (const uint32_t *)(scope_list(kind) + SCOPE_LIST_HEAD);
+    return (const wpn_scope_layer_t *)((const uint8_t *)table.h2_scope + offsets[i]);
 }
 
 /* #582 the camera section's rows (cam_check: the tables in range); a row is at 16 + 40 i, 4 B aligned in the uint32_t array */

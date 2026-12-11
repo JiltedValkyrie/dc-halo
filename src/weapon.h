@@ -501,19 +501,29 @@ typedef struct { float damage_min, damage_lo, damage_hi, shield_mult, body_mult;
 typedef struct { wpn_h2_blast_t frag, plasma, plasma_stuck; } wpn_h2_blasts_t;
 _Static_assert(sizeof(wpn_h2_blasts_t) == 60, "weapons.bin Halo 2 blast row");
 void weapon_h2_arena_damage(int on);
-/* #581 The Halo 2 guns' zoom pictures (the weapons.bin trailer's last part, tools/assets/h2_scopes.py writes it): per kind a list of layers, each one colour,
- * drawn in order. A layer is wpn_scope_layer_t, then for WPN_SCOPE_MASK u16 strips, u16 pad, the strips' lengths (u16, padded to 4 B) and count vertices i16 x, y
- * (the top left quarter of the screen in 1 / WPN_SCOPE_MASK_UNIT of its width and height, drawn four times mirrored across the centre lines); for
- * WPN_SCOPE_PIECE count rectangles i16 x0, y0, x1, y1 (quarter pixels from the screen's centre at 640 x 480). zoom: bit 0 shown at the first zoom level,
- * bit 1 at the second. Checked whole at load; a section that does not check out is dropped (no scope, the file still loads). */
+/* The Halo 2 guns' zoom pictures (a weapons.bin trailer section, tools/assets/h2_scopes.py):
+ * per kind a list of layers, each one colour, drawn in order. A layer is wpn_scope_layer_t, then
+ * for WPN_SCOPE_MASK u16 strips, u16 pad, the strips' lengths (u16, padded to 4 B) and count
+ * vertices i16 x, y: the top left quarter of the screen in 1 / WPN_SCOPE_MASK_UNIT of its width
+ * and height, drawn four times mirrored across the centre lines. For WPN_SCOPE_PIECE count
+ * rectangles i16 x0, y0, x1, y1 in quarter pixels from the centre of the 640 x 480 screen.
+ * zoom: bit 0 shown at the first zoom level, bit 1 at the second. Checked whole at load; a
+ * section that does not check out is dropped (no Halo 2 scope, the file still loads). */
 enum { WPN_SCOPE_MASK, WPN_SCOPE_PIECE };
 #define WPN_SCOPE_MASK_UNIT 8192
 #define WPN_SCOPE_PIECE_UNIT 4
-#define WPN_H2_SCOPE_BYTES 5056   /* the section's largest size (the bake writes 5056 B and refuses more than this) */
-typedef struct { uint8_t kind, zoom; uint16_t count; uint32_t argb; } wpn_scope_layer_t;
+#define WPN_H2_SCOPE_BYTES 5056   /* the section's largest size (the bake refuses more) */
+typedef struct {
+    uint8_t kind;
+    uint8_t zoom;
+    uint16_t count;
+    uint32_t argb;
+} wpn_scope_layer_t;
 _Static_assert(sizeof(wpn_scope_layer_t) == 8, "weapons.bin scope layer");
-unsigned weapon_h2_scope_layers(unsigned kind);   /* the layers of a kind (0: none, or a campaign kind) */
-const wpn_scope_layer_t *weapon_h2_scope_layer(unsigned kind, unsigned i);   /* 4 B aligned; NULL past the last */
+/* the layers of a kind (0: none, or a campaign kind) */
+unsigned weapon_h2_scope_layers(unsigned kind);
+/* 4 B aligned; NULL past the last */
+const wpn_scope_layer_t *weapon_h2_scope_layer(unsigned kind, unsigned i);
 /* #582 The Halo 2 guns' camera impulse and shake (the section after the zoom pictures, tools/assets/mp_h2_weapons.py cam_section): u32 'CAM1', u32 bytes, u16 rows,
  * u16 first projectile, u16 projectiles, u16 pad, then `rows` wpn_h2_cam_t, then per kind (WPN_H2_KINDS), trigger (2) and firing effect (2) the row its firing damage
  * effect plays on the shooter (a barrel with two firing effects takes them in turn, weapons.cpp:3117-3143; one: the second 0xFF), then per projectile record from the first one and damage slot (WPN_DAMAGE_SLOTS) the row a hit or blast of it plays on the player (0xFF: none). One row
