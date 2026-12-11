@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import decimate as dm  # noqa: E402
 
 GROUND_NZ = 0.5      # a triangle whose normal is within 60 degrees of straight up is ground: never cut
-VERSION = 2          # the record convert_h2bsp.py writes (<short>.h2b.json level_cut); h2_maps.py converts an arena again when its record has another version
+VERSION = 3          # the record convert_h2bsp.py writes (<short>.h2b.json level_cut); h2_maps.py converts an arena again when its record has another version
 SHARE = 0.75         # of the level's vertices
 AIM_RUNS = 4
 AIM_TOLERANCE = 0.02
@@ -69,8 +69,12 @@ def _ground(pos, tris, back, front):
     return up[front]
 
 
-def _decimate(pos, uv, tris, nodes, target):
+def _decimate(pos, uv, tris, nodes, target, pinned=()):
+    """pinned: positions that must not move. Each gets a vertex no triangle uses, in a node of its own: decimate.py locks a position held by more than
+    one node."""
     verts = [(int(n), (float(p[0]), float(p[1]), float(p[2])), (float(u[0]), float(u[1]))) for p, u, n in zip(pos, uv, nodes)]
+    pin_node = int(np.min(nodes)) - 1 if len(nodes) else -1
+    verts += [(pin_node, (float(p[0]), float(p[1]), float(p[2])), (0.0, 0.0)) for p in pinned]
     out = dm.decimate(verts, [tuple(int(x) for x in t) for t in tris], target, lock_open=True)
     return np.array(out, np.int64).reshape(-1, 3)
 
@@ -83,11 +87,18 @@ def cut(pos, uv, tris, materials, share=SHARE):
     back, twin, front_of = _back_faces(pos, tris)
     ground = _ground(pos, tris, back, front_of)   # kept whole: the floors stay where the collision is
     front = tris[~back & ~ground]
+    # a sheet's vertices (those with a back vertex) in a node apart from the rest: a sheet vertex only collapses onto another sheet vertex, so every
+    # kept sheet triangle gets its back face again, and the border between a sheet and a one sided surface is locked
+    sheet = np.zeros(len(pos), np.int64)
+    sheet[list(twin)] = 1
+    nodes = np.asarray(materials, np.int64) * 2 + sheet
+    # where a cut surface meets the kept ground, in the source: those positions stay, so no crack opens along the ground's border
+    pinned = np.asarray(pos, np.float64)[np.unique(tris[ground])] if ground.any() else ()
     nv0 = len(np.unique(tris))
     nv_rest = len(np.unique(tris[~ground])) if (~ground).any() else 0
     target, runs = int(len(front) * SHARE), 0
     while True:
-        kept = _decimate(pos, uv, front, materials, target) if len(front) else np.zeros((0, 3), np.int64)
+        kept = _decimate(pos, uv, front, nodes, target, pinned) if len(front) else np.zeros((0, 3), np.int64)
         runs += 1
         whole = np.array([all(int(v) in twin for v in t) for t in kept], bool) if len(kept) else np.zeros(0, bool)
         backs = np.array([[twin[int(t[0])], twin[int(t[2])], twin[int(t[1])]] for t in kept[whole]], np.int64).reshape(-1, 3)
@@ -105,7 +116,7 @@ def cut(pos, uv, tris, materials, share=SHARE):
 # The placed props of an arena's objects variant (convert_h2bsp.py object_sources): each distinct prop model is cut once, before it is placed, by the same
 # method (node = material, open edges locked, back faces rebuilt), aimed at PROP_SHARE of its vertices. Decided 2026-12-10 (Dreamcast RAM and vertex cost;
 # no look test). The level cut then runs over the whole variant as before (Midship: SKIP, the props cut only).
-PROP_VERSION = 4   # the record convert_h2bsp.py writes (<short>.h2b.json with_objects.prop_cut); h2_maps.py converts an objects arena again when it differs
+PROP_VERSION = 5   # the record convert_h2bsp.py writes (<short>.h2b.json with_objects.prop_cut); h2_maps.py converts an objects arena again when it differs
 PROP_SHARE = 0.6
 PROP_MIN_TRIANGLES = 24   # a smaller prop is kept whole: the locks leave nothing to take
 
