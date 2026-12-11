@@ -45,7 +45,7 @@ KIND_OPAQUE, KIND_ALPHA, KIND_ADDITIVE = 0, 1, 2
 FLAG_NUMERIC = 2   # convert_models.py shader flags bit 1
 
 WEAPONS = {   # number: the weapon's place in the synthetic tags
-    "battle_rifle": dict(number=0, model=BS.join(("objects", "weapons", "rifle", "battle_rifle", "battle_rifle")),
+    "battle_rifle": dict(number=0, model=BS.join(("objects", "weapons", "rifle", "battle_rifle", "battle_rifle")), whole=True,   # the disc's levels whole (decision 2026-12-11, #565: the cut looked bad)
                          counter=dict(plate=BS.join(("objects", "weapons", "rifle", "battle_rifle", "bitmaps", "numbers_plate")), digits={"tens": 1, "ones": 0})),
     "magnum": dict(number=1, model=BS.join(("objects", "weapons", "pistol", "magnum", "magnum"))),   # no ammo counter: its model has no digit shaders
     "smg": dict(number=2, model=BS.join(("objects", "weapons", "rifle", "smg", "smg"))),             # no ammo counter either
@@ -254,7 +254,7 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
     import convert_bitmaps as cbm
     spec = WEAPONS[key]
     rm = mp.render_model(spec["model"])
-    if not (cut or low) and not (DATA / f"{key}_cut.json").exists():   # no authored files (tools/assets/data/h2_weapons): the disc's own levels, whole
+    if not (cut or low) and (spec.get("whole") or not (DATA / f"{key}_cut.json").exists()):   # whole, or no authored files (tools/assets/data/h2_weapons): the disc's own levels
         cut, low = default_cuts(rm)
     cut = cut or load_cut(DATA / f"{key}_cut.json")
     low = low or load_cut(DATA / f"{key}_low.json")
