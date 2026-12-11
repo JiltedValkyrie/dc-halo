@@ -43,12 +43,22 @@ INPUT_COUNT = 4
 WIDGET_YES = 0x08           # 4 x u16 state masks: unit, extra, weapon, engine
 WIDGET_NO = 0x10
 WIDGET_ANCHOR = 0x1C        # i16 anchor, u16 flags
+# Widget flags as Halo 2's widget draw (0x22AFF1) reads them: 1 / 2 flip the picture left to
+# right / top to bottom; 4 / 8 also draw a mirrored copy right of / below it; 0x10 stretches
+H2_FLIP_X = 0x1
+H2_FLIP_Y = 0x2
+H2_MIRROR_X = 0x4
+H2_MIRROR_Y = 0x8
+H2_MIRRORS = H2_MIRROR_X | H2_MIRROR_Y
+H2_FLAGS_BAKED = H2_FLIP_X | H2_FLIP_Y | H2_MIRRORS
 BITMAP_REF = 0x24
 BITMAP_SHADER = 0x2C
 BITMAP_SEQUENCE = 0x30
 BITMAP_OFFSET = 0x34        # i16 x, y
 BITMAP_REGISTRATION = 0x40  # f32 x, y, fractions of the picture
 BITMAP_EFFECTS = 0x58       # effects block
+BITMAP_SPECIAL = 0x60       # u16 special draw: 5 shield meter, 7 territories (no mirror copies)
+SPECIALS_UNMIRRORED = (5, 7)
 TEXT_SHADER = 0x24
 TEXT_OFFSET = 0x40          # i16 x, y
 STATE_UNIT = 0
@@ -67,6 +77,7 @@ THRESHOLD_FULL = 255        # H2GUNS_FULL: a meter threshold's scale
 WIDTHS = (64, 128, 256, 512)
 MAX_H = 512
 TEXTURE_MIN = 8             # PVR's smallest texture side
+TEXELS_PER_BYTE = 2         # 4 bit palette pages
 PAGE_SHARED = 0
 PAGE_BLOCK = 1
 NO_BLOCK = 0xFF
@@ -91,7 +102,6 @@ INPUT_CLIP = 0x30
 INPUT_BATTERY = 0x32
 INPUT_TOTAL = 0x33
 NUMBER_INPUTS = (INPUT_CLIP, INPUT_BATTERY, INPUT_TOTAL)
-UNIT_UNZOOMED = 0x40
 WEAPON_BACKPACK = 0x4
 ANCHORS = (0, 1, 4)  # top right, top left, crosshair
 TEXT_ANCHORS = (0, 1)
@@ -156,6 +166,7 @@ assert struct.calcsize(WIDGET) == 64
 assert struct.calcsize(DIGIT) == 24
 
 Bullet = namedtuple("Bullet", "top left right bottom threshold")
+Quad = namedtuple("Quad", "flip_x flip_y x y")   # one quad a widget draws, x, y in its picture
 
 
 def u16x4(mp, at):
@@ -171,10 +182,11 @@ def masks(mp, e):
     return u16x4(mp, e + WIDGET_YES), u16x4(mp, e + WIDGET_NO)
 
 
-def shows(yes, no):
-    """can the frame meet it: a YES bit of unit, weapon or engine state, and not zoom only"""
+def shows(yes):
+    """can the frame meet it: a YES bit of unit, weapon or engine state (the unit state holds
+    the zoom level, so the meters drawn only inside a scope count)"""
     met = yes[STATE_UNIT] or yes[STATE_WEAPON] or yes[STATE_ENGINE]
-    return bool(met) and not no[STATE_UNIT] & UNIT_UNZOOMED
+    return bool(met)
 
 
 def inputs(mp, e):
@@ -189,6 +201,14 @@ def ref_at(mp, at):
     return mp.ref_name(struct.unpack_from("<I", mp.m, at)[0])
 
 
+def mirror_drawn(mp, e, registration):
+    """are this widget's mirror copies baked as Halo 2 draws them: Halo 2 skips them after a
+    special draw, and rounds each quad edge on its own (whole pixels only when the
+    registration point is the picture's corner)"""
+    special, = struct.unpack_from("<H", mp.m, e + BITMAP_SPECIAL)
+    return special not in SPECIALS_UNMIRRORED and registration == (0.0, 0.0)
+
+
 def bitmap_widgets(mp, hud):
     o = mp.tag_offset("nhdt", hud)
     n, bo = mp.block(o, HUD_BITMAP_WIDGETS)
@@ -201,11 +221,14 @@ def bitmap_widgets(mp, hud):
         shader = ref_at(mp, e + BITMAP_SHADER).split(BS)[-1]
         sequence = mp.m[e + BITMAP_SEQUENCE]
         scope = BS.join(["new_hud", "scope_masks"]) in bitmap
-        if anchor not in ANCHORS or scope or not shows(yes, no):
+        if anchor not in ANCHORS or scope or not shows(yes):
             continue
         where = f"{hud} bitmap widget {k} ({bitmap} [{sequence}])"
-        if flags or mp.block(e, BITMAP_EFFECTS)[0]:
+        if flags & ~H2_FLAGS_BAKED or mp.block(e, BITMAP_EFFECTS)[0]:
             raise ValueError(f"{where}: flags 0x{flags:x} or effects: not drawn by this file")
+        registration = struct.unpack_from("<ff", mp.m, e + BITMAP_REGISTRATION)
+        if flags & H2_MIRRORS and not mirror_drawn(mp, e, registration):
+            raise ValueError(f"{where}: a mirror with a special draw or registration point")
         if shader not in SHADERS:
             raise ValueError(f"{where}: shader {shader} has no colours here")
         out.append(dict(
@@ -215,9 +238,10 @@ def bitmap_widgets(mp, hud):
             bitmap=bitmap,
             sequence=sequence,
             shader=shader,
+            h2_flags=flags,
             input=first_input(inputs(mp, e)),
             offset=struct.unpack_from("<hh", mp.m, e + BITMAP_OFFSET),
-            registration=struct.unpack_from("<ff", mp.m, e + BITMAP_REGISTRATION),
+            registration=registration,
         ))
     return out
 
@@ -231,7 +255,7 @@ def text_widgets(mp, hud):
         yes, no = masks(mp, e)
         anchor, = struct.unpack_from("<h", mp.m, e + WIDGET_ANCHOR)
         number = [i for i in inputs(mp, e) if i in NUMBER_INPUTS]
-        if anchor not in TEXT_ANCHORS or not number or not shows(yes, no):
+        if anchor not in TEXT_ANCHORS or not number or not shows(yes):
             continue
         shader = ref_at(mp, e + TEXT_SHADER).split(BS)[-1]
         if shader not in TEXT_ARGB:
@@ -282,16 +306,17 @@ def pad4(blob):
 
 
 def bullets(px, x0, y0, w, h):
-    """an ammo meter's table: one bullet per drawn icon, its threshold the icon's median blue"""
+    """an ammo meter's table: one bullet per drawn icon, its threshold the icon's median blue;
+    each bullet cut to its layer (edge pixels fainter than the first level are not drawn)"""
     lab, n = label((px[..., 3] > 0) | (px[..., 1] > 0))
     out = []
     for r in range(1, n + 1):
         ys, xs = np.nonzero(lab == r)
         out.append(Bullet(
-            top=int(ys.min()) - y0,
-            left=int(xs.min()) - x0,
-            right=int(xs.max()) + 1 - x0,
-            bottom=int(ys.max()) + 1 - y0,
+            top=max(int(ys.min()) - y0, 0),
+            left=max(int(xs.min()) - x0, 0),
+            right=min(int(xs.max()) + 1 - x0, w),
+            bottom=min(int(ys.max()) + 1 - y0, h),
             threshold=int(np.median(px[..., 2][lab == r])),
         ))
     out.sort(key=lambda b: (b.top, b.left))
@@ -351,6 +376,12 @@ def digits():
     return out
 
 
+def longest_side_first(item):
+    """sort key of a page's (key, layer): longest side, then the other side, both descending"""
+    h, w = item[1].shape
+    return -max(h, w), -min(h, w)
+
+
 class Page:
     """shelf packing of cropped layers, tallest first; a repeated layer is placed once"""
 
@@ -389,6 +420,22 @@ class Page:
             shelf = max(shelf, h)
         return y + shelf
 
+    def pack_skyline(self, width):
+        """places the layers at this width, longest side first, each at the lowest then
+        leftmost spot on top of those placed -> rows used (over MAX_H: does not fit)"""
+        self.width = width
+        sky = np.zeros(width, np.int64)
+        for k, layer in sorted(self.layers.items(), key=longest_side_first):
+            h, w = layer.shape
+            if w > width:
+                return MAX_H + 1
+            tops = np.lib.stride_tricks.sliding_window_view(sky, w).max(axis=1)
+            x = int(np.argmin(tops))
+            y = int(tops[x])
+            self.seen[k] = (x, y)
+            sky[x:x + w] = y + h
+        return int(sky.max())
+
     def draw(self):
         self.picture = np.zeros((self.height, self.width), np.uint8)
         for k, layer in self.layers.items():
@@ -407,17 +454,33 @@ def power2(n):
     return max(TEXTURE_MIN, 1 << (max(n, 1) - 1).bit_length())
 
 
-def fit(page):
-    """packs the page into the smallest power of two size, width >= height"""
+def smallest_size(pack):
+    """the smallest power of two (width, height), width >= height, that pack fills; None"""
     best = None
     for width in WIDTHS:
-        height = power2(page.pack(width))
+        height = power2(pack(width))
         fits = height <= width and height <= MAX_H
         if fits and (best is None or width * height < best[0] * best[1]):
             best = (width, height)
+    return best
+
+
+def page_bytes(size):
+    return size[0] * size[1] // TEXELS_PER_BYTE
+
+
+def fit(page, skyline=False):
+    """packs the page into the smallest power of two size, width >= height: in shelves, or,
+    with skyline, each layer at the lowest spot it fits when that page is smaller"""
+    pack = page.pack
+    best = smallest_size(pack)
+    sky = smallest_size(page.pack_skyline) if skyline else None
+    if sky is not None and (best is None or page_bytes(sky) < page_bytes(best)):
+        pack = page.pack_skyline
+        best = sky
     if best is None:
         raise ValueError("the layers do not fit a page")
-    page.pack(best[0])
+    pack(best[0])
     page.height = best[1]
 
 
@@ -518,13 +581,54 @@ def meter_table(kind, px, cx, cy, w, h, tables):
     return table
 
 
+def widget_quads(h2_flags, full_w, full_h):
+    """the quads Halo 2 draws for one widget: its picture flipped by the flags, then the
+    mirrored copies right of, below and across from it"""
+    flip_x = bool(h2_flags & H2_FLIP_X)
+    flip_y = bool(h2_flags & H2_FLIP_Y)
+    mirror_x = bool(h2_flags & H2_MIRROR_X)
+    mirror_y = bool(h2_flags & H2_MIRROR_Y)
+    quads = [Quad(flip_x, flip_y, 0, 0)]
+    if mirror_x:
+        quads.append(Quad(not flip_x, flip_y, full_w, 0))
+    if mirror_y:
+        quads.append(Quad(flip_x, not flip_y, 0, full_h))
+    if mirror_x and mirror_y:
+        quads.append(Quad(not flip_x, not flip_y, full_w, full_h))
+    return quads
+
+
+def oriented(px, flip_x, flip_y):
+    if flip_x:
+        px = px[:, ::-1]
+    if flip_y:
+        px = px[::-1]
+    return np.ascontiguousarray(px)
+
+
 def bitmap_pieces(mp, gi, w, tables):
     """the layers of one bitmap widget -> [(raw layer, backpack only, widget fields)]"""
     px = h2_hud.picture(mp, w["bitmap"], w["sequence"])
     full_h, full_w = px.shape[:2]
     reg_x = int(round(w["registration"][0] * full_w))
     reg_y = int(round(w["registration"][1] * full_h))
+    out = []
+    for q in widget_quads(w["h2_flags"], full_w, full_h):
+        x0 = w["offset"][0] + q.x - reg_x
+        y0 = w["offset"][1] + q.y - reg_y
+        out += quad_pieces(px, gi, w, q, x0, y0, tables)
+    return out
+
+
+def quad_pieces(px, gi, w, q, x0, y0, tables):
+    """the layers of one quad of a widget, its top left at x0, y0 -> as bitmap_pieces. A plain
+    piece keeps its layer as it is and flips by its texture coordinates, so every orientation
+    shares one layer; a meter's bullets index its layer, so a flipped meter bakes it flipped."""
     layers, kind = SHADERS[w["shader"]]
+    uv_flip = kind == KIND_PIECE
+    if not uv_flip:
+        px = oriented(px, q.flip_x, q.flip_y)
+    full_h, full_w = px.shape[:2]
     out = []
     for channel, flags, lit, other, empty in layers:
         got = layer_of(px, channel)
@@ -532,6 +636,13 @@ def bitmap_pieces(mp, gi, w, tables):
             continue
         raw, cx, cy = got
         h, wd = (raw[0] if channel == FUSED else raw).shape
+        table = meter_table(kind, px, cx, cy, wd, h, tables)
+        flip_x = uv_flip and q.flip_x
+        flip_y = uv_flip and q.flip_y
+        if flip_x:
+            cx = full_w - cx - wd
+        if flip_y:
+            cy = full_h - cy - h
         fields = dict(
             gun=gi,
             kind=kind,
@@ -540,9 +651,11 @@ def bitmap_pieces(mp, gi, w, tables):
             yes=w["yes"],
             no=w["no"],
             anchor=w["anchor"],
-            table=meter_table(kind, px, cx, cy, wd, h, tables),
-            x=w["offset"][0] + cx - reg_x,
-            y=w["offset"][1] + cy - reg_y,
+            table=table,
+            x=x0 + cx,
+            y=y0 + cy,
+            flip_x=flip_x,
+            flip_y=flip_y,
             argb=(lit, other, empty),
         )
         out.append((raw, backpack_only(w["yes"]), fields))
@@ -561,6 +674,8 @@ def text_piece(gi, t):
         table=NO_TABLE,
         x=t["offset"][0],
         y=t["offset"][1],
+        flip_x=False,
+        flip_y=False,
         argb=(t["argb"], 0, 0),
     )
     return None, True, fields
@@ -608,7 +723,7 @@ def place_layers(pieces, entries, digit_layers):
     fit(shared)
     order = [gi for gi in sorted(blocks) if blocks[gi].layers]
     for gi in order:
-        fit(blocks[gi])
+        fit(blocks[gi], skyline=True)
     return shared, blocks, order, placed
 
 
@@ -627,6 +742,16 @@ def gun_table(placed, order, gun_keys):
     return rows
 
 
+def flipped_uv(uv, flip_x, flip_y):
+    """a layer's (u0, v0, u1, v1) with the ends swapped on each flipped axis"""
+    u0, v0, u1, v1 = uv
+    if flip_x:
+        u0, u1 = u1, u0
+    if flip_y:
+        v0, v1 = v1, v0
+    return u0, v0, u1, v1
+
+
 def widget_row(layer, page, f):
     if layer is None:
         uv = (0.0, 0.0, 0.0, 0.0)
@@ -634,7 +759,7 @@ def widget_row(layer, page, f):
         w = 0
         where = PAGE_SHARED
     else:
-        uv = page.uv(layer)
+        uv = flipped_uv(page.uv(layer), f["flip_x"], f["flip_y"])
         h, w = layer.shape
         where = page.kind
     return struct.pack(WIDGET, f["kind"], f["input"], f["flags"], f["anchor"], where,
