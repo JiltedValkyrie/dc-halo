@@ -48,6 +48,8 @@ const void *hud_block_at(const uint8_t *blob, const hud_block_t *b, unsigned ele
 }
 
 static int inset_x, inset_y;
+#define HUD_SAFE_X 48   /* OpenCE's HUD window: the Xbox title-safe frame (rasterizer_xbox.c:586-589) */
+#define HUD_SAFE_Y 36
 float hud_size = 1.0f;   /* HUD SIZE (hud_layout.h) */
 void hud_layout_set_inset(int x, int y) { inset_x = x < 0 ? 0 : x; inset_y = y < 0 ? 0 : y; }
 
@@ -321,9 +323,10 @@ static void draw_digit(const hud_sink_t *sink, const hud_digits_t *digits, int f
     sink->draw(sink->user, &d);
 }
 
-/* hud_draw_numbers (hud_draw.c:2003). decimal_value < 0: none. */
+/* hud_draw_numbers (hud_draw.c:2003). decimal_value < 0: none. safe: a top-left number at OpenCE's own corner, the title-safe frame (48, 36) at scale 1
+ * (hud_draw.c:1050-1053, main.c:1428-1439), not moved by HUD MARGIN or HUD SIZE. */
 static void draw_numbers(const hud_sink_t *sink, uint32_t digits_tag, int corner, const hud_number_t *n, int value, int decimal_value,
-                         int flags, int32_t reference, int32_t now, float scale) {
+                         int flags, int32_t reference, int32_t now, float scale, int safe) {
     uint32_t size;
     const uint8_t *blob = digits_tag == HUD_NONE ? NULL : sink->tag(sink->user, digits_tag, &size);
     if (!blob) return;
@@ -335,9 +338,12 @@ static void draw_numbers(const hud_sink_t *sink, uint32_t digits_tag, int corner
     float decimal_width = (float)(n->fractional_digits ? digits->decimal_point_width : 0);
     /* scale: hud_draw.c:2083, the caller's override or hud_globals_get_scale (1 in single player); hud_weapon.c:653 / :1849 pass 0 */
     float sw = (float)digits->screen_width;
-    if (corner < HUD_ANCHOR_CENTER) scale *= hud_size;   /* HUD SIZE: the digits and their advance */
     int ox, oy, cx;
-    hud_calculate_point(corner, n->placement.x, n->placement.y, &ox, &oy);
+    if (safe) { ox = n->placement.x + HUD_SAFE_X; oy = n->placement.y + HUD_SAFE_Y; }
+    else {
+        if (corner < HUD_ANCHOR_CENTER) scale *= hud_size;   /* HUD SIZE: the digits and their advance */
+        hud_calculate_point(corner, n->placement.x, n->placement.y, &ox, &oy);
+    }
     switch (corner) {
     case HUD_ANCHOR_TOP_LEFT:
     case HUD_ANCHOR_BOTTOM_LEFT: cx = (int)(((digit_count - 2.0f) * sw + decimal_width) * scale + (float)ox); break;
@@ -394,7 +400,7 @@ void hud_timer_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag
     const int values[3] = { seconds / 60, seconds % 60, 100 * (clamped % 30) / 30 };   /* :913-944 */
     for (int i = 0; i < 3; i++) {
         if (i) n.placement.x = (int16_t)(long)((double)n.placement.x + (double)advance * 2.5);
-        draw_numbers(sink, digits_tag, corner, &n, values[i], -1, flash ? HUD_DRAW_FLASHING : 0, reference, now, 2.0f);
+        draw_numbers(sink, digits_tag, corner, &n, values[i], -1, flash ? HUD_DRAW_FLASHING : 0, reference, now, 2.0f, 0);
     }
 }
 
@@ -560,67 +566,38 @@ typedef struct {
     int valid;
 } weapon_flags_t;
 
+/* the overlay flags of one weapon state: flashing, reload, empty, else default; always */
+static int overlay_flags(int flashing, int reload, int empty) {
+    const int fl = (flashing ? OVL_FLASHING : 0) | (reload ? OVL_RELOAD : 0) | (empty ? OVL_EMPTY : 0);
+    return (fl ? fl : OVL_DEFAULT) | OVL_ALWAYS;
+}
+
 static void weapon_flags(const hud_wphi_t *def, const hud_weapon_state_t *ws, weapon_flags_t *f) {   /* render_weapon_hud :1406 */
     const hud_flash_cutoffs_t *cut = &def->flash;
-    const hud_magazine_t *m0 = &ws->mag[0], *m1 = &ws->mag[1];
     memset(f, 0, sizeof(*f));
     int *st = f->state_flags, *ov = f->overlay_flags;
-    if (m0->rounds_remaining <= cut->total_ammo) st[0] |= HUD_DRAW_FLASHING;
-    if (m0->rounds_remaining == 0) st[0] |= HUD_DRAW_DISABLED;
-    if (m0->rounds_loaded <= cut->loaded_ammo && !m0->reloading) st[1] |= HUD_DRAW_FLASHING;
-    if (ws->heat * 100.0f >= (float)cut->heat) st[2] |= HUD_DRAW_FLASHING;
-    if ((1.0f - ws->age) * 100.0f <= (float)cut->age) st[3] |= HUD_DRAW_FLASHING;
+    for (int k = 0; k < 2; k++) {   /* states 0, 1: the primary magazine; 4, 5: the secondary */
+        const hud_magazine_t *m = &ws->mag[k];
+        int *s = st + 4 * k, *o = ov + 4 * k, *num = f->numbers + 4 * k;
+        if (m->rounds_remaining <= cut->total_ammo) s[0] |= HUD_DRAW_FLASHING;
+        if (m->rounds_remaining == 0) s[0] |= HUD_DRAW_DISABLED;
+        if (m->rounds_loaded <= cut->loaded_ammo && !m->reloading) s[1] |= HUD_DRAW_FLASHING;
+        o[0] = overlay_flags(m->rounds_remaining <= cut->total_ammo && !m->reloading, m->reloading, m->rounds_remaining == 0);
+        o[1] = overlay_flags(m->rounds_loaded <= cut->loaded_ammo, m->reloading, m->rounds_loaded == 0);
+        num[0] = m->rounds_remaining;
+        num[1] = m->rounds_loaded;
+    }
+    const int heat_flash = ws->heat * 100.0f >= (float)cut->heat, age_flash = (1.0f - ws->age) * 100.0f <= (float)cut->age;
     int age_pct = (int)(ws->age * 100.0f); age_pct = age_pct < 0 ? 0 : age_pct > 100 ? 100 : age_pct;
+    if (heat_flash) st[2] |= HUD_DRAW_FLASHING;
+    if (age_flash) st[3] |= HUD_DRAW_FLASHING;
     if (100 - age_pct == 0) st[3] |= HUD_DRAW_DISABLED;
-    if (m1->rounds_remaining <= cut->total_ammo) st[4] |= HUD_DRAW_FLASHING;
-    if (m1->rounds_remaining == 0) st[4] |= HUD_DRAW_DISABLED;
-    if (m1->rounds_loaded <= cut->loaded_ammo && !m1->reloading) st[5] |= HUD_DRAW_FLASHING;
-
-    int fl;
-    fl = 0;
-    if (m0->rounds_remaining <= cut->total_ammo && !m0->reloading) fl |= OVL_FLASHING;
-    if (m0->reloading) fl |= OVL_RELOAD;
-    if (m0->rounds_remaining == 0) fl |= OVL_EMPTY;
-    if (!fl) fl |= OVL_DEFAULT;
-    ov[0] = fl | OVL_ALWAYS;
-    fl = 0;
-    if (m0->rounds_loaded <= cut->loaded_ammo) fl |= OVL_FLASHING;
-    if (m0->reloading) fl |= OVL_RELOAD;
-    if (m0->rounds_loaded == 0) fl |= OVL_EMPTY;
-    if (!fl) fl |= OVL_DEFAULT;
-    ov[1] = fl | OVL_ALWAYS;
-    fl = 0;
-    if (ws->heat * 100.0f >= (float)cut->heat) fl |= OVL_FLASHING;
-    if (ws->overheated) fl |= OVL_RELOAD;
-    if (100 - age_pct == 0) fl |= OVL_EMPTY;
-    if (!fl) fl |= OVL_DEFAULT;
-    ov[2] = fl | OVL_ALWAYS;
-    fl = 0;
-    if ((1.0f - ws->age) * 100.0f <= (float)cut->age) fl |= OVL_FLASHING;
-    if (ws->overheated) fl |= OVL_RELOAD;
-    if (100 - age_pct == 0) fl |= OVL_EMPTY;
-    if (!fl) fl |= OVL_DEFAULT;
-    ov[3] = fl | OVL_ALWAYS;
-    fl = 0;
-    if (m1->rounds_remaining <= cut->total_ammo && !m1->reloading) fl |= OVL_FLASHING;
-    if (m1->reloading) fl |= OVL_RELOAD;
-    if (m1->rounds_remaining == 0) fl |= OVL_EMPTY;
-    if (!fl) fl |= OVL_DEFAULT;
-    ov[4] = fl | OVL_ALWAYS;
-    fl = 0;
-    if (m1->rounds_loaded <= cut->loaded_ammo) fl |= OVL_FLASHING;
-    if (m1->reloading) fl |= OVL_RELOAD;
-    if (m1->rounds_loaded == 0) fl |= OVL_EMPTY;
-    if (!fl) fl |= OVL_DEFAULT;
-    ov[5] = fl | OVL_ALWAYS;
+    ov[2] = overlay_flags(heat_flash, ws->overheated, 100 - age_pct == 0);
+    ov[3] = overlay_flags(age_flash, ws->overheated, 100 - age_pct == 0);
     if (ws->magazine_count < 2) ov[4] = ov[5] = 0;   /* port: a weapon without a second magazine draws none of its overlays */
 
-    f->numbers[0] = m0->rounds_remaining;
-    f->numbers[1] = m0->rounds_loaded;
     f->numbers[2] = (int)(ws->heat * 255.0f);
     f->numbers[3] = (int)((1.0f - ws->age) * 100.0f);
-    f->numbers[4] = m1->rounds_remaining;
-    f->numbers[5] = m1->rounds_loaded;
     if (ws->autoaim_level == 1.0f) {
         f->numbers_real[6] = ws->target_distance;
         f->numbers_real[7] = ws->target_height;
@@ -676,7 +653,9 @@ static void weapon_render_one(hud_state_t *s, const hud_sink_t *sink, uint32_t i
         } else {
             value = f.numbers[st] / magazine;
         }
-        draw_numbers(sink, digits_tag, corner, &e->e, value, decimal, f.state_flags[st], s->weapon_flash[st], now, 1.0f);
+        /* The sniper's target distance and elevation read beside the scope caption, a centre-anchored crosshair that HUD MARGIN and HUD SIZE never move:
+         * zoomed numbers keep OpenCE's own placement (draw_numbers `safe`), so each stays on its label's row. */
+        draw_numbers(sink, digits_tag, corner, &e->e, value, decimal, f.state_flags[st], s->weapon_flash[st], now, 1.0f, (e->e.flags & NUM_SHOW_ONLY_WHEN_ZOOMED) && corner == HUD_ANCHOR_TOP_LEFT);
     }
     for (int i = 0; i < def->overlays.count; i++) {
         const hud_woverlays_t *e = hud_block_at(blob, &def->overlays, sizeof(hud_woverlays_t), i);
@@ -704,7 +683,7 @@ void hud_grenade_render(hud_state_t *s, const hud_sink_t *sink, uint32_t grhi, i
     draw_static(sink, corner, &def->background, flags, s->grenade_flash, now);
     draw_static(sink, corner, &def->panel.background, flags, s->grenade_flash, now);
     if (def->panel.numbers.digits)
-        draw_numbers(sink, digits_tag, corner, &def->panel.numbers, grenades, -1, flags, s->grenade_flash, now, 1.0f);
+        draw_numbers(sink, digits_tag, corner, &def->panel.numbers, grenades, -1, flags, s->grenade_flash, now, 1.0f, 0);
     if (def->overlays.bitmap.index != HUD_NONE) {
         int ov = grenades <= def->panel.flash_cutoff ? OVL_FLASHING : 0;   /* grenade_overlay_on_flags: flashing 1, empty 2, default 4, always 8 */
         if (grenades == 0) ov |= OVL_EMPTY;
@@ -952,7 +931,7 @@ void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, 
         n.placement.y = (int16_t)(int)(sh * 0.5f * at.scale * 0.66000003f + (float)py) - (int16_t)inset_y;
         float metres = at.distance * 3.0480001f;
         float frac = shz_fmodf(shz_fabsf(10000.0f * metres), 10000.0f);
-        draw_numbers(sink, digits_tag, HUD_ANCHOR_TOP_LEFT, &n, (int)metres, (int)frac, 0, 0, 0, 1.0f);
+        draw_numbers(sink, digits_tag, HUD_ANCHOR_TOP_LEFT, &n, (int)metres, (int)frac, 0, 0, 0, 1.0f, 0);
     }
 }
 

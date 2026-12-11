@@ -405,8 +405,12 @@ static void sniper_caption_draw(const hud_draw_t *d) {
     if (((c >> 24) & 0xffu) < 8u) return;   /* the tag's off colour is alpha 1: nothing to see until the lock */
     float x[4], y[4];
     hud_quad(d, 128.0f, 32.0f, x, y);   /* sequence 0: the top 128 x 32 of the 128 x 128 bitmap */
-    hud_small_text(x[0], y[0] + 1.0f, "TARGET DISTANCE:", c);   /* the tag's lock colour with its alpha (0x78): never brighter than OpenCE */
-    hud_small_text(x[0], y[0] + 13.0f, "TARGET ELEVATION:", c);
+    /* The bitmap's capitals sit on rows 0-9 and 15-24, the rows of the two zoomed numbers; the small font's capitals start 4 rows into its cell.
+     * Its text ends at column 118: the labels end there too (our font is wider), so the gap to the numbers stays as in Halo CE in every language. */
+    const char *distance = "TARGET DISTANCE:", *elevation = "TARGET ELEVATION:";
+    const float right = x[0] + 118.0f;
+    hud_small_text(right - hud_small_text_width(distance), y[0] - 4.0f, distance, c);   /* the tag's lock colour with its alpha (0x78): never brighter than OpenCE */
+    hud_small_text(right - hud_small_text_width(elevation), y[0] + 11.0f, elevation, c);
 }
 
 /* hud_draw_bitmap_internal :1548 on the PVR. Colour alpha 0 in a tag means "unused" (docs/archive/feature/HUD.md). */
