@@ -2632,6 +2632,7 @@ static int torch_c_bake(const pak_texture *e, const torch_c_list_t *lst, int idx
 }
 #endif
 #include "tex_async.h"   /* #596: in-play texture reads on the reader thread */
+#include "pvrx_bench.h"
 /* upload_src's file as a reader-thread source (tex_async_source): 0 bitmaps.pak, 1 the arena's .h2bm, 2 Zanzibar's sky; 255 the gallery's (read in the frame) */
 static unsigned upload_src_id(const pak_texture *e) {
     if (e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file) return 255u;
@@ -30612,6 +30613,9 @@ static void level_pvr_start(const video_t *video) {
         }
 #endif
         pvr_init(&p);
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE && !DCE_MULTIPLAYER
+        pvrx_bench_once();   /* a campaign test image's PVR-DMA copy check, once a boot */
+#endif
         ta_watch_start();   /* the TA out-of-memory interrupts counted for the serial line (ta_watch.c) */
         pvr_set_zclip(sky_zclip(sky_depth_legacy));   /* the background plane's depth, below the sky's 1/w band (sky_depth.h); pvr_init resets it to 0.0001 */
 #if DCE_MULTIPLAYER
