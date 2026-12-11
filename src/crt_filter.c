@@ -3,9 +3,12 @@
  * VRAM keeps CRT_BAND_RESERVE). A failed allocation leaves that part out.
  * TA a frame: FLATSCREEN 5 quads (20 vertices); DAD'S TV 9 + the head-switch 3, the dropout 1 (two frames now and then), the band 4 (4 s, about one roll in 30 s) = up to 17 quads, 68 vertices.
  * Fill: one full-screen multiply layer (both, as the old line quad), the band 2 x 36 rows, the head-switch 2 x 8 rows.
- * GRAMPA'S TV (#199): all of DAD'S TV + the bleed map 8,192 B (4,096 B small; only while VRAM keeps CRT_BLEED_RESERVE) + 2 full-screen layers (bleed, grain: the band tile, no
- * VRAM more), 2 quads. CPU: 30 map rows a frame (1,920 front-buffer reads, 3,840 under AA 2X; 1,920 map read-backs), the row maths, the smear's spots, a 128 B upload a
- * row. RAM: ~40 B static, the stack (~2.6 KB in bleed_read). b6 at 320x240: + the trail, 1 full-screen additive layer textured from the front buffer (VRAM 0). */
+ * GRAMPA'S TV: all of DAD'S TV + the bleed map 8,192 B (4,096 B small; only while VRAM keeps
+ * CRT_BLEED_RESERVE) + 2 full-screen layers (bleed, grain: the band tile, no VRAM more), 2 quads.
+ * CPU: 30 map rows a frame (1,920 front-buffer reads, 3,840 under AA 2X), the row maths, the
+ * smear's spots, one background copy of the rows made. RAM: ~46 B static, the map's RAM copy
+ * (the map's size, heap, while the map exists), the stack (~2.4 KB in bleed_read).
+ * At 320x240: + the trail, 1 full-screen additive layer textured from the front buffer (VRAM 0). */
 #include <kos.h>
 #include <malloc.h>
 #include <string.h>
@@ -15,6 +18,15 @@
 
 #define CRT_COPY_ALIGN 32u          /* the PVR DMA's source alignment */
 #define CRT_BLEED_NEUTRAL 0x8410u   /* the bleed map's x1.0 texel */
+
+_Static_assert(CRT_BLEED_ROWS == 2u * CRT_BLEED_STEP, "a frame makes one half of the map");
+_Static_assert(CRT_BLEED_TEX_ROWS > CRT_BLEED_ROWS, "the texture has the edge row");
+
+/* The bleed map's halves, as a frame makes them and a copy carries them. */
+enum {
+    BLEED_HALF_TOP = 1,      /* rows 0 to CRT_BLEED_STEP - 1 */
+    BLEED_HALF_BOTTOM = 2    /* rows CRT_BLEED_STEP to CRT_BLEED_ROWS - 1, and the edge row */
+};
 
 enum {
     BLEED_BUSY = -1,   /* the copy channel was busy: try again next frame */
@@ -61,6 +73,23 @@ static vram_job_t corner_job;
 static vram_job_t band_job;
 static vram_job_t bleed_job;
 static uint8_t bleed_copy_cols;   /* the bleed map's width while its copy runs (0: none) */
+static uint16_t *bleed_ram;   /* the bleed map's RAM copy, 32-byte aligned: rows are made here */
+static uint8_t bleed_dirty;   /* map halves made but not yet copied to VRAM (BLEED_HALF_*) */
+static uint8_t bleed_sending;   /* map halves the running row copy carries */
+static uint16_t bleed_waits;    /* frames the rows waited for the copy channel, this map */
+#define BLEED_WAITS_MAX 0xFFFFu
+
+/* Drops the bleed map's RAM copy: its copy is stopped first. */
+static void bleed_ram_free(void) {
+    if (bleed_waits)
+        printf("CRT: bleed rows waited %u frames for the copy channel\n", bleed_waits);
+    bleed_waits = 0;
+    vram_job_cancel(&bleed_job);
+    free(bleed_ram);
+    bleed_ram = NULL;
+    bleed_dirty = 0;
+    bleed_sending = 0;
+}
 
 /* Stops every part's copy: the PVR restart takes the blocks. */
 static void crt_jobs_cancel(void) {
@@ -74,6 +103,7 @@ static void crt_jobs_cancel(void) {
 
 void crt_filter_forget(void) {
     crt_jobs_cancel();
+    bleed_ram_free();
     line_mem = t1_mem = corner_mem = band_mem = bleed_mem = NULL;
     line_ready = t1_ready = corner_ready = band_ready = 0;
     bleed_cols = bleed_tried = bleed_next = 0;
@@ -388,8 +418,10 @@ static void dads_moments(float x0, float x1, float h, float s, uint32_t ms) {
 }
 
 /* A bleed map copy that did not start (VRAM_COPY_BUSY or VRAM_COPY_FAILED): a busy channel
-   frees the block and says BLEED_BUSY; a failed copy frees it and says BLEED_NONE. */
+   frees the block and says BLEED_BUSY; a failed copy frees it and says BLEED_NONE. The RAM
+   copy goes with it. */
 static int bleed_unstarted(int got) {
+    bleed_ram_free();
     if (got == VRAM_COPY_FAILED) {
         texture_drop(&bleed_mem, "REC ROOM map", "copy failed");
         return BLEED_NONE;
@@ -399,30 +431,28 @@ static int bleed_unstarted(int got) {
     return BLEED_BUSY;
 }
 
-/* The map's copy started in the background (px is the job's): BLEED_COPYING while it runs. */
-static int bleed_start(uint16_t *px, size_t bytes) {
-    const int got = vram_job_start(&bleed_job, bleed_mem, px, (uint32_t)bytes, px);
+/* The map's copy from its RAM copy started in the background: BLEED_COPYING while it runs. */
+static int bleed_start(size_t bytes) {
+    const int got = vram_job_start(&bleed_job, bleed_mem, bleed_ram, (uint32_t)bytes, NULL);
     if (got == VRAM_COPY_RUNNING)
         return BLEED_COPYING;
-    free(px);
     return bleed_unstarted(got);
 }
 
-/* The whole neutral map made in one aligned RAM buffer and copied once: in the background in
-   play (BLEED_COPYING), waited for at a load. */
+/* The whole neutral map made in its RAM copy (kept while the map exists) and copied once: in
+   the background in play (BLEED_COPYING), waited for at a load. */
 static int bleed_fill(size_t bytes, int in_play) {
-    uint16_t *px = memalign(CRT_COPY_ALIGN, bytes);
-    if (!px) {
+    bleed_ram = memalign(CRT_COPY_ALIGN, bytes);
+    if (!bleed_ram) {
         texture_drop(&bleed_mem, "REC ROOM map", "no RAM to make it");
         return BLEED_NONE;
     }
-    const size_t texels = bytes / sizeof(*px);
-    for (size_t i = 0; i < texels; i++)
-        px[i] = CRT_BLEED_NEUTRAL;
+    const size_t texels = bytes / sizeof(*bleed_ram);
+    for (size_t i = 0; i < texels; i++)   /* a load-time pattern fill, not a memset */
+        bleed_ram[i] = CRT_BLEED_NEUTRAL;
     if (in_play)
-        return bleed_start(px, bytes);
-    const int got = vram_copy(bleed_mem, px, (uint32_t)bytes);
-    free(px);
+        return bleed_start(bytes);
+    const int got = vram_copy(bleed_mem, bleed_ram, (uint32_t)bytes);
     if (got == VRAM_COPY_DONE)
         return BLEED_MADE;
     return bleed_unstarted(got);
@@ -444,6 +474,8 @@ static void bleed_setup(unsigned cols) {
     pvr_poly_compile(&bleed_hdr, &c);
     bleed_cols = (uint8_t)cols;
     bleed_next = 0;
+    bleed_dirty = 0;
+    bleed_sending = 0;
     /* the CPU reads the map back as written (else the older, damped strength) */
     const uint16_t back = *(const volatile uint16_t *)bleed_mem;
     untex_ok = back == CRT_BLEED_NEUTRAL;
@@ -506,6 +538,7 @@ static void bleed_settle(void) {
         bleed_setup(cols);
         return;
     }
+    bleed_ram_free();
     texture_drop(&bleed_mem, "REC ROOM map", "copy failed");
     int got = BLEED_NONE;
     if (cols == CRT_BLEED_COLS)
@@ -555,11 +588,59 @@ static __attribute__((noinline)) void fb_where(unsigned fb_w, unsigned fb_h, uin
 /* Out of line: inlined into bleed_read they ran the SH-4 compiler out of registers (an internal error in reload). */
 static __attribute__((noinline)) unsigned smear_spots(float t, float amp, float wob, crt_spot_t *s) { return crt_smear_spots(t, amp, wob, s); }
 static __attribute__((noinline)) void smear_row(unsigned r, unsigned n, const crt_spot_t *s, unsigned ns, float t, float amp, float (*fx)[3]) { crt_smear_row(r, n, s, ns, t, amp, fx); }
+
+/* Before a frame's rows are made: the last row copy, if still running or stopped, gives its
+   halves back to the next copy, so no copy reads a row while it is rewritten. */
+static void bleed_claim(void) {
+    const int state = vram_job_poll(&bleed_job);
+    if (state == VRAM_JOB_RUNNING)
+        vram_job_cancel(&bleed_job);
+    if (state == VRAM_JOB_RUNNING || state == VRAM_JOB_FAILED)
+        bleed_dirty |= bleed_sending;
+    bleed_sending = 0;
+}
+
+/* The map half that starts at row first. */
+static uint8_t bleed_half(unsigned first) {
+    if (first < CRT_BLEED_STEP)
+        return BLEED_HALF_TOP;
+    return BLEED_HALF_BOTTOM;
+}
+
+/* The bilinear edge below the last row: row CRT_BLEED_ROWS, a copy of the row above it. */
+static void bleed_edge_row(uint16_t *last, unsigned cols) {
+    shz_memcpy32(last + cols, last, cols * sizeof(*last));   /* 64 or 128 B, 32-aligned rows */
+}
+
+/* One background copy of every half made and not yet in VRAM (rows contiguous: the top half
+   starts at row 0, the bottom half ends with the edge row). A busy channel keeps them dirty
+   for the next frame. */
+static void bleed_send(unsigned first, unsigned cols) {
+    bleed_dirty |= bleed_half(first);
+    unsigned top = CRT_BLEED_STEP;
+    unsigned end = CRT_BLEED_STEP;
+    if (bleed_dirty & BLEED_HALF_TOP)
+        top = 0;
+    if (bleed_dirty & BLEED_HALF_BOTTOM)
+        end = CRT_BLEED_ROWS + 1u;
+    const uint32_t row_bytes = cols * sizeof(*bleed_ram);
+    uint8_t *vram = (uint8_t *)bleed_mem + top * row_bytes;
+    const int got = vram_job_start(&bleed_job, vram, bleed_ram + top * cols,
+                                   (end - top) * row_bytes, NULL);
+    if (got == VRAM_COPY_BUSY && bleed_waits < BLEED_WAITS_MAX)
+        bleed_waits++;
+    if (got != VRAM_COPY_RUNNING)
+        return;
+    bleed_sending = bleed_dirty;
+    bleed_dirty = 0;
+}
+
 static void bleed_read(unsigned fb_w, unsigned fb_h, int aa) {
     const unsigned cols = bleed_cols, step_x = fb_w / cols;
     const uintptr_t frame = PVR_GET(PVR_FB_ADDR) & (PVR_RAM_SIZE - 1u);   /* the frame on screen (b8, #199), never the half-drawn render target */
     const volatile uint16_t *fb = (const volatile uint16_t *)((uintptr_t)PVR_RAM_BASE + frame);
-    const volatile uint16_t *map = (const volatile uint16_t *)bleed_mem;
+    const unsigned first = bleed_next;
+    bleed_claim();
     const float shift = CRT_BLEED_SHIFT_PX * (1.0f / 640.0f) * (float)cols;
     const uint32_t ms = (uint32_t)timer_ms_gettime64();
     if (degauss_pending || (int32_t)(ms - bump_at) >= 0) {   /* the switch-on, else the rare bump */
@@ -576,12 +657,13 @@ static void bleed_read(unsigned fb_w, unsigned fb_h, int aa) {
     const float inv_comp[3] = { trail_prev ? 247.0f / 173.0f : 1.0f, trail_prev ? 251.0f / 191.0f : 1.0f, trail_prev ? 247.0f / 206.0f : 1.0f };   /* the trail frame's map was dimmer */
     const float strength = untex_ok ? CRT_BLEED_STRENGTH : CRT_BLEED_STRENGTH_OLD;
     float c[CRT_BLEED_COLS][3], fx[CRT_BLEED_COLS][3];
-    uint16_t out[CRT_BLEED_COLS] __attribute__((aligned(32))), was[CRT_BLEED_COLS];
+    uint16_t was[CRT_BLEED_COLS];
     unsigned lit = 0;
     float dev = 0.0f;
     for (unsigned k = 0; k < CRT_BLEED_STEP; k++) {
         const unsigned r = bleed_next;
         bleed_next = (uint8_t)(r + 1u < CRT_BLEED_ROWS ? r + 1u : 0u);
+        uint16_t *out = bleed_ram + r * cols;   /* the row in the map's RAM copy */
         const volatile uint16_t *row = fb + (fb_h * r / CRT_BLEED_ROWS + fb_h / (2u * CRT_BLEED_ROWS)) * fb_w;
         for (unsigned x = 0; x < cols; x++) {
             const unsigned px = step_x * x + step_x / 2u;
@@ -599,16 +681,21 @@ static void bleed_read(unsigned fb_w, unsigned fb_h, int aa) {
             }
             if (untex_ok) {
                 float m[3];
-                crt_bleed_untexel(was[x] = map[r * cols + x], m);
+                was[x] = out[x];
+                crt_bleed_untexel(was[x], m);
                 for (unsigned ch = 0; ch < 3; ch++) c[x][ch] *= shz_invf(m[ch] > 0.05f ? m[ch] : 0.05f) * inv_comp[ch];
             }
         }
         smear_row(r, cols, spots, ns, t, amp, fx);
         dev += crt_bleed_row(c, cols, shift, strength, (const float (*)[3])fx, out);
-        if (untex_ok) for (unsigned x = 0; x < cols; x++) out[x] = crt_bleed_ease(out[x], was[x]);
-        pvr_txr_load(out, (uint8_t *)bleed_mem + r * cols * 2u, cols * 2u);
-        if (r + 1u == CRT_BLEED_ROWS) pvr_txr_load(out, (uint8_t *)bleed_mem + (r + 1u) * cols * 2u, cols * 2u);   /* the bilinear edge below the last row */
+        if (untex_ok) {
+            for (unsigned x = 0; x < cols; x++)
+                out[x] = crt_bleed_ease(out[x], was[x]);
+        }
+        if (r + 1u == CRT_BLEED_ROWS)
+            bleed_edge_row(out, cols);
     }
+    bleed_send(first, cols);
     if (lit) fb_live = 1;
     if (bleed_frames > CRT_TRAIL_GUARD) return;
     const uint16_t f = bleed_frames++;

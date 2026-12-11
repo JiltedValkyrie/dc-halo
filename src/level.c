@@ -1609,7 +1609,7 @@ static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi s
 static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_t *rule);   /* who may enter: units.c:2993 */
 static uint8_t mp_level_carrier_seats(int p);   /* #577: the seats a Halo 2 flag or ball carrier may not take (vehicle_entrant_t.refused) */
 static int mp_level_in_seat(int p, int *stowed);   /* #577: player p is seated; *stowed: a driver or gunner seat (flag or ball put away) */
-#define MP_NV_SMALL __attribute__((noinline, cold))   /* cold glue: resident offset budget */
+#define MP_NV_SMALL __attribute__((noinline))   /* cold glue: resident offset budget */
 static int mp_nv_splat_by, mp_nv_runover;   /* the driver a run-over's damage belongs to, while vehicle_runover_frame runs */
 static int mp_level_remote_gun(int ai, float aim[3], unsigned *held);   /* the guest human at a gun (F-NET-VEH-COMBAT) */
 static int mp_nv_wire_exit;   /* a guest's exit starts only on the host's word */
@@ -8057,12 +8057,12 @@ static void __attribute__((noinline)) torch_l_fill(const bsp_chunk *c, const bsp
     }
 }
 /* draw_detail's gate for one chunk's normal map layer: opaque (kind 0), not water / flow (detail_spread_on), vertex lit (no lightmap layer), the beam on. Out of line: once a chunk. */
-static void __attribute__((noinline, cold)) torch_l_gate(const bsp_chunk *c) {
+static void __attribute__((noinline)) torch_l_gate(const bsp_chunk *c) {
     torch_l_ok = torch_c_cur && detail_spread_on && use_lighting && materials[c->material].kind == 0 && flash.power > 0.0f && !(lm_any && hero_tier >= MODEL_TIER_FIDELITY && lm_texture[c->material] >= 0);   /* lm_layer_on(), use_lighting above */
     torch_l_bk = brightness * (1.0f / 255.0f); torch_l_floor = (uint8_t)ambient_floor_active();
 }
 /* The light layer's header (torch_c_bake, with the slots): untextured, frame x (1 + c), the passes' depth rules. */
-static void __attribute__((noinline, cold)) torch_l_hdr_make(void) {
+static void __attribute__((noinline)) torch_l_hdr_make(void) {
     pvr_poly_cxt_t c;
     col_cxt(&c, PVR_LIST_TR_POLY, 3u);
     c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
@@ -9739,9 +9739,21 @@ static uint8_t placed_settle;   /* frames left before the ordered try pass (plac
 
 static uint32_t card_vram;   /* bytes of impostor atlases resident */
 static uint32_t motion_card_ram;
+static vram_job_t motion_job;       /* a lazy clip card's copy into its model's slot */
+static model_t *motion_job_model;   /* the model whose slot motion_job fills; NULL: none */
+
+/* The clip card copy into this model's slot stops before the slot or its source is freed. */
+static void motion_job_drop(const model_t *m) {
+    if (motion_job_model != m)
+        return;
+    vram_job_cancel(&motion_job);
+    motion_job_model = NULL;
+}
+
 /* Release a model's static atlas and scripted clip atlases (free_model, and a degraded card request returning its VRAM
  * for the mesh textures). */
 static void free_cards(model_t *m) {
+    motion_job_drop(m);
     while (m->motion_cards) {
         motion_card_t *card = m->motion_cards;
         m->motion_cards = card->next;
@@ -23976,6 +23988,8 @@ static void draw_cards(void) {
         impostor_sample_t sample;
         float basis[9];
         const motion_card_t *motion = placement_motion(m, pl, &sample, centre, basis);
+        if (motion && motion_job_model == m)
+            continue;   /* its copy into the slot still runs */
         if (!motion && (!im || pl->cinema_anim)) continue;
         /* r is row-major; read as a SH4ZAM (column-major) matrix it is the transpose, so _transpose is r * v. */
         const shz_mat3x3_t *rot = (const shz_mat3x3_t *)r;
@@ -24054,8 +24068,73 @@ static int campaign_gun_model(const model_t *m) {
 #define CARD_VRAM_RESERVE_HELD (192u * 1024u)
 #define CARD_VRAM_MAX ((cinema_mode ? 4096u : 2048u) * 1024u)
 static void load_motion_cards(void);
-/* Before the scene begins: a lazy clip card (Cortana's) whose clip a placement plays is copied from RAM into the model's one VRAM slot. The
- * render in flight may still read the slot, so it is waited for first (once per clip change, not per frame). */
+#define MOTION_COPY_FAILS_MAX 3u   /* stopped copies a load before clip cards stop trying */
+#define MOTION_WAITS_MAX 0xFFFFu    /* the frame count the serial row stops at */
+static uint8_t motion_copy_fails;
+static uint16_t motion_waits;   /* frames a clip card was skipped while its copy waited or ran */
+
+/* One more frame without the clip card; the row at the next load prints the count. */
+static void motion_wait(void) {
+    if (motion_waits < MOTION_WAITS_MAX)
+        motion_waits++;
+}
+/* The slot holds no usable card: its owner draws nothing until a copy lands again. */
+static void motion_slot_drop(model_t *m) {
+    if (motion_copy_fails < MOTION_COPY_FAILS_MAX)
+        motion_copy_fails++;
+    if (m->motion_slot_owner)
+        m->motion_slot_owner->mem = NULL;
+    m->motion_slot_owner = NULL;
+}
+
+/* The clip card copy's state, without waiting. A copy still running keeps its model in
+   motion_job_model: draw_cards skips that card. A stopped copy leaves the slot unowned: a later
+   frame copies again. */
+static __attribute__((noinline)) int motion_job_settle(void) {
+    if (!motion_job_model)
+        return VRAM_JOB_IDLE;
+    const int state = vram_job_poll(&motion_job);
+    if (state == VRAM_JOB_RUNNING)
+        return state;
+    model_t *m = motion_job_model;
+    motion_job_model = NULL;
+    if (state == VRAM_JOB_DONE)
+        return state;
+    motion_slot_drop(m);
+    vram_copy_note("clip card", m->tag, 0);
+    return state;
+}
+
+/* Before the translucent list: the render starts only once every list is closed (KOS pvr_irq.c
+   pvr_render_lists), so a copy that ended by now is in place for this frame's cards. */
+static __attribute__((noinline)) void motion_cards_settle(void) {
+    if (motion_job_settle() == VRAM_JOB_RUNNING)
+        motion_wait();
+}
+
+/* The card's atlas into the model's slot, in the background. 1: the card may own the slot this
+   frame. 0: nothing usable was copied; the owner stays and the next frame tries again. */
+static __attribute__((noinline)) int motion_card_copy(model_t *m, const motion_card_t *card) {
+    if (motion_copy_fails >= MOTION_COPY_FAILS_MAX)
+        return 0;   /* a stuck DMA: clip cards stop trying for this load */
+    if (motion_job_settle() == VRAM_JOB_RUNNING)
+        return 0;   /* one clip card copy at a time: this one starts on a later frame */
+    pvr_wait_render_done();   /* the render in flight may still read the slot */
+    const int got = vram_job_start(&motion_job, m->motion_slot, card->tex_ram,
+                                   m->motion_slot_bytes, NULL);
+    if (got == VRAM_COPY_RUNNING) {
+        motion_job_model = m;
+        return 1;
+    }
+    if (got == VRAM_COPY_FAILED)
+        vram_copy_note("clip card", m->tag, 0);
+    else
+        motion_wait();   /* the channel is taken: a later frame tries again */
+    return 0;
+}
+
+/* Before the scene begins: a lazy clip card (Cortana's) whose clip a placement plays is copied
+   from RAM into the model's one VRAM slot (once per clip change, not per frame). */
 static void motion_cards_prepare(void) {
     if (!cinema_mode) return;
     for (uint32_t i = 0; i < placement_count; i++) {
@@ -24065,8 +24144,8 @@ static void motion_cards_prepare(void) {
         motion_card_t *card = m->motion_cards;
         while (card && card->clip != (unsigned)pl->anim.anim) card = card->next;
         if (!card || !card->lazy || m->motion_slot_owner == card) continue;
-        pvr_wait_render_done();
-        pvr_txr_load(card->tex_ram, m->motion_slot, m->motion_slot_bytes);
+        if (!motion_card_copy(m, card))
+            continue;
         pak_texture entry;
         dce_memset(&entry, 0, sizeof(entry));
         entry.side = card->motion.atlas.side; entry.fmt = card->motion.atlas.fmt;
@@ -24226,6 +24305,10 @@ done:
  * over budget degrades to the mesh (resolve_card_requests). */
 #define MOTION_CARD_RAM_MAX ram32_motion_card_ram_max((uint32_t)HW_MEMSIZE)   /* 256 KB stock, 1 MB on a 32 MB mod (ram32.h) */
 static void load_motion_cards(void) {
+    if (motion_waits)
+        printf("CINE: clip cards waited %u frames for their copy\n", (unsigned)motion_waits);
+    motion_waits = 0;
+    motion_copy_fails = 0;
     if (IMPOSTORS_DEPRECATED && !cinema_mode) return;   /* DEPRECATED 2026-10-29 outside a baked scene; a scene's clip cards load as in b10 (2026-10-30) */
     if (dbg_all_cards) return;   /* DEBUG DISABLE ALL CARDS */
     if (!cinema_mode) return;
@@ -35706,6 +35789,7 @@ static void render_world(void) {
     PROFILE_JOB(FP_BSP, draw_world_pt());   /* #92: the alpha-tested world, IVORY TOWER match only */
 #endif
     PROFILE_JOB(FP_SHADOW, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
+    motion_cards_settle();   /* a clip card whose copy still runs is skipped this frame */
     pvr_list_begin(PVR_LIST_TR_POLY);
     fb_probe_frame();   /* #199 probe: PARITYTEST only */
     screen_fx_video_draw(cinema_mode ? cinematic_frame() : NULL);   /* F-X1-VIDEO: the footage look first in the list (a full bin drops the late polygons); NULL outside a cutscene counts the idle frames that give the VRAM back */

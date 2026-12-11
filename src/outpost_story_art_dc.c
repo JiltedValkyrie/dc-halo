@@ -11,17 +11,13 @@
 #include "hud.h"
 #include "outpost_story_art.h"
 #include "dce_mem.h"
+#include "art_stream.h"
 
 #define OSA_CHUNK (16u * 1024u)
 
-typedef struct {
-    pvr_ptr_t memory;
-    uint32_t bytes;      /* allocated */
-    int resident;        /* the row held, -1 none */
-    int loading;         /* the row being read into it, -1 none */
-    uint32_t done;       /* bytes of it read */
-    pvr_poly_hdr_t header;
-} slot_t;
+_Static_assert(OSA_CHUNK % ART_STREAM_ALIGN == 0, "chunk is whole DMA units");
+
+typedef art_slot_t slot_t;   /* resident and loading are pack rows */
 
 static osa_pack_t pack;
 static FILE *file;
@@ -45,14 +41,16 @@ static int pack_open(void) {
 static void pack_close(void) {
     if (file) fclose(file);
     file = NULL;
+    art_chunk_cancel(chunk);   /* the DMA stops before its source is freed */
     free(chunk);
     chunk = NULL;
 }
 
 static void slot_free(slot_t *s) {
-    if (s->memory) pvr_mem_free(s->memory);
-    dce_memset(s, 0, sizeof(*s));
-    s->resident = s->loading = -1;
+    art_slot_cancel(s);   /* the DMA stops before its block is freed */
+    if (s->memory)
+        pvr_mem_free(s->memory);
+    art_slot_clear(s);
 }
 static int slot_alloc(slot_t *s, uint32_t bytes, uint32_t spare) {
     if (s->memory && s->bytes >= bytes) return 1;
@@ -63,33 +61,57 @@ static int slot_alloc(slot_t *s, uint32_t bytes, uint32_t spare) {
     s->bytes = bytes;
     return 1;
 }
-static void slot_begin(slot_t *s, int row) { s->resident = -1; s->loading = row; s->done = 0; }
-/* one chunk of the slot's picture; 1 when it is complete (the header is made) */
-static int slot_pump(slot_t *s) {
-    if (s->loading < 0 || !file) return 0;
-    const credits_art_row_t *row = &pack.row[s->loading];
-    if (!chunk && !(chunk = memalign(32, OSA_CHUNK))) { s->loading = -1; return 0; }
-    uint32_t n = row->length - s->done;
-    if (n > OSA_CHUNK) n = OSA_CHUNK;
-    if (fseek(file, (long)(row->offset + s->done), SEEK_SET) || fread(chunk, 1, n, file) != n) {
+static void slot_begin(slot_t *s, int row) {
+    art_slot_begin(s, row);
+}
+
+/* The pack and the staging chunk, taken on the first read; 0 when there is no RAM for it. */
+static int slot_source(art_source_t *src) {
+    if (!chunk)
+        chunk = memalign(ART_STREAM_ALIGN, OSA_CHUNK);
+    src->file = file;
+    src->chunk = chunk;
+    src->bytes = OSA_CHUNK;
+    return chunk != NULL;
+}
+
+/* What one step of the slot's picture gave (art_stream.h); 1 when it is complete. */
+static int slot_result(slot_t *s, const credits_art_row_t *row, int got) {
+    if (got == ART_FAIL) {
         printf("STORY ART: read failed in %s at %u\n", row->name, (unsigned)s->done);
-        s->loading = -1; s->done = 0;
+        art_slot_drop(s);
         return 0;
     }
-    pvr_txr_load(chunk, (char *)s->memory + s->done, n);
-    s->done += n;
-    if (s->done < row->length) return 0;
-    pvr_poly_cxt_t cxt;
-    const uint32_t format = PVR_TXRFMT_RGB565 | PVR_TXRFMT_TWIDDLED | (row->format == CREDITS_ART_VQ ? PVR_TXRFMT_VQ_ENABLE : 0);
-    pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY, format, row->width, row->height, s->memory, PVR_FILTER_BILINEAR);
-    cxt.gen.culling = PVR_CULLING_NONE;
-    cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
-    cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
-    pvr_poly_compile(&s->header, &cxt);
-    s->resident = s->loading;
-    s->loading = -1;
+    if (got != ART_DONE)
+        return 0;
     printf("STORY ART: %s in video memory (%u KB)\n", row->name, (unsigned)(row->length / 1024));
     return 1;
+}
+
+/* One step of the slot's picture, in a frame; 1 when it is complete (the header is made). */
+static int slot_pump(slot_t *s) {
+    if (s->loading < 0 || !file)
+        return 0;
+    art_source_t src;
+    if (!slot_source(&src)) {
+        s->loading = -1;
+        return 0;
+    }
+    const credits_art_row_t *row = &pack.row[s->loading];
+    return slot_result(s, row, art_slot_step(s, row, &src));
+}
+
+/* The slot's whole picture now, waiting for each copy: only where no frame is drawn. */
+static void slot_load_now(slot_t *s) {
+    art_source_t src;
+    if (!slot_source(&src)) {
+        s->loading = -1;
+        return;
+    }
+    while (s->loading >= 0 && file) {
+        const credits_art_row_t *row = &pack.row[s->loading];
+        slot_result(s, row, art_slot_chunk_now(s, row, &src));
+    }
 }
 
 /* a picture over the whole 640 x 480 layout: x0 .. x1 in screen pixels, the window as its texture coordinates, argb its colour (alpha = opacity) */
@@ -165,7 +187,7 @@ int osa_page_open(unsigned doc, const oi_doc_t *d, float scroll) {
     {   /* the picture the page opens on is read now, before its first frame (one 67.6 KB read): it fades in with the page, never pops in */
         const int want = osa_pick(page.anchor, page.count, page.avail, scroll);
         slot_begin(&page.slot[0], page.row[want]);
-        while (page.slot[0].loading >= 0) slot_pump(&page.slot[0]);
+        slot_load_now(&page.slot[0]);
         if (slot_of(want)) { page.cur = want; page.fade = 1.0f; }
     }
     printf("STORY ART: document %u, %d of %u pictures in the pack, %d slot(s) of %u KB\n", doc, __builtin_popcount(page.avail), n, slots, (unsigned)(biggest / 1024));

@@ -171,8 +171,9 @@ class MenuBuffersTest(unittest.TestCase):
         play = strip_comments(read("src/credits_play.c"))
         self.assertRegex(play, r"int16_t \*pcm = pcm_slot\.p;\s*if \(!pcm\) \{ \*received = 0; return NULL; \}")
         art = strip_comments(read("src/credits_art_load.c"))
-        self.assertIn("uint8_t *chunk = chunk_slot.p;", art)
-        self.assertIn("if (!chunk || fseek(", art)
+        self.assertIn(".chunk = chunk_slot.p,", art)
+        stream = strip_comments(read("src/art_stream.c"))
+        self.assertIn("if (!src->file || !src->chunk)", stream)
         scene = strip_comments(read("src/scene.c"))
         self.assertIn("if (upload && !(ui_hold && ui_uploaded)) {", scene)
         # allocation failure on entry: nothing crashes, the effect is skipped

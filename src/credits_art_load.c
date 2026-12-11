@@ -5,19 +5,23 @@
 #include <malloc.h>
 #include "menu_buffers.h"
 #include "dce_mem.h"
+#include "art_stream.h"
 
+typedef art_slot_t slot_t;   /* resident and loading are picture indices */
+
+/* Chunk timing of the picture being read into a slot. */
 typedef struct {
-    pvr_ptr_t memory;
-    int resident;              /* the picture held, or -1 */
-    int loading;               /* the picture being read into it, or -1 */
-    uint32_t done;             /* bytes of it read so far */
-    uint32_t chunks, total_ms, worst_ms;   /* of the picture being read */
-    pvr_poly_hdr_t header;
-} slot_t;
+    uint32_t chunks;
+    uint32_t total_ms;
+    uint32_t worst_ms;
+} picture_stats_t;
+
+_Static_assert(CREDITS_ART_CHUNK % ART_STREAM_ALIGN == 0, "chunk is whole DMA units");
 
 static credits_art_t art;
 static FILE *file;
 static slot_t slot[2];
+static picture_stats_t stats[2];   /* by slot */
 /* The 64 KB staging chunk a picture is read through on its way to video memory (a PVR store-queue copy needs main RAM as the source): taken in credits_art_open, freed in
  * credits_art_close, NULL outside the roll. It was a static array in .bss (docs/archive/campaign/RAM_DEGRADE_LADDER.md F3). */
 static mb_slot_t chunk_slot;
@@ -68,47 +72,81 @@ unsigned credits_art_open(const char *path, credits_motion_t motion[CREDITS_ART_
     return art.count;
 }
 
-static void finish(slot_t *s, unsigned index) {
-    const credits_art_row_t *row = &art.row[index];
-    pvr_poly_cxt_t cxt;
-    const uint32_t format = PVR_TXRFMT_RGB565 | PVR_TXRFMT_TWIDDLED | (row->format == CREDITS_ART_VQ ? PVR_TXRFMT_VQ_ENABLE : 0);
-    pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY, format, row->width, row->height, s->memory, PVR_FILTER_BILINEAR);
-    cxt.gen.culling = PVR_CULLING_NONE;
-    cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
-    cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
-    pvr_poly_compile(&s->header, &cxt);
-    s->resident = (int)index;
-    s->loading = -1;
-    pictures_loaded++;
-    printf("CREDITS ART: picture %u %s (%s) %u chunks, %u ms, worst chunk %u ms\n", index, row->name, format_name(row->format), (unsigned)s->chunks, (unsigned)s->total_ms, (unsigned)s->worst_ms);
+static art_source_t chunk_source(void) {
+    const art_source_t src = {
+        .file = file,
+        .chunk = chunk_slot.p,
+        .bytes = CREDITS_ART_CHUNK
+    };
+    return src;
 }
 
-/* one chunk of the picture being read into `s`; 1 when it is complete */
-static int read_chunk(slot_t *s) {
-    const credits_art_row_t *row = &art.row[s->loading];
-    uint32_t n = row->length - s->done;
-    if (n > CREDITS_ART_CHUNK) n = CREDITS_ART_CHUNK;
-    uint8_t *chunk = chunk_slot.p;
-    const uint64_t t0 = timer_ms_gettime64();
-    if (!chunk || fseek(file, (long)(row->offset + s->done), SEEK_SET) || fread(chunk, 1, n, file) != n) {
-        printf("CREDITS ART: read failed in picture %d at %u\n", s->loading, (unsigned)s->done);
-        s->loading = -1; s->done = 0;
-        return 0;
+/* The picture is resident: counted and logged. */
+static void finish(unsigned index) {
+    const credits_art_row_t *row = &art.row[index];
+    const picture_stats_t *p = &stats[index & 1];
+    pictures_loaded++;
+    printf("CREDITS ART: picture %u %s (%s) %u chunks, %u ms, worst chunk %u ms\n", index,
+           row->name, format_name(row->format), (unsigned)p->chunks, (unsigned)p->total_ms,
+           (unsigned)p->worst_ms);
+}
+
+static void read_failed(slot_t *s) {
+    printf("CREDITS ART: read failed in picture %d at %u\n", s->loading, (unsigned)s->done);
+    art_slot_drop(s);
+}
+
+/* A chunk read that began at t0 ms: the picture's and the roll's timing. */
+static void count_chunk(picture_stats_t *p, uint64_t t0) {
+    const uint64_t t1 = timer_ms_gettime64();
+    const uint32_t ms = (uint32_t)(t1 - t0);
+    last_chunk_ms = t1;
+    p->chunks++;
+    p->total_ms += ms;
+    if (ms > p->worst_ms)
+        p->worst_ms = ms;
+    all_chunks++;
+    all_ms += ms;
+    if (ms > worst_chunk_ms)
+        worst_chunk_ms = ms;
+}
+
+/* What one step of picture `index` gave (art_stream.h), begun at t0 ms. */
+static void step_result(slot_t *s, unsigned index, int got, uint64_t t0) {
+    switch (got) {
+    case ART_READ:
+        count_chunk(&stats[index & 1], t0);
+        break;
+    case ART_DONE:
+        finish(index);
+        break;
+    case ART_FAIL:
+        read_failed(s);
+        break;
+    default:
+        break;
     }
-    pvr_txr_load(chunk, (char *)s->memory + s->done, n);
-    const uint32_t ms = (uint32_t)(timer_ms_gettime64() - t0);
-    last_chunk_ms = t0 + ms;
-    s->done += n; s->chunks++; s->total_ms += ms;
-    if (ms > s->worst_ms) s->worst_ms = ms;
-    all_chunks++; all_ms += ms;
-    if (ms > worst_chunk_ms) worst_chunk_ms = ms;
-    return s->done >= row->length;
 }
 
 static void begin(unsigned index) {
-    slot_t *s = &slot[index & 1];
-    s->resident = -1;   /* the slot's old picture is gone from the first byte */
-    s->loading = (int)index; s->done = 0; s->chunks = s->total_ms = s->worst_ms = 0;
+    picture_stats_t *p = &stats[index & 1];
+    art_slot_begin(&slot[index & 1], (int)index);   /* the old picture is gone at once */
+    p->chunks = 0;
+    p->total_ms = 0;
+    p->worst_ms = 0;
+}
+
+/* One step of picture `index` in the roll's frame. `next`: the picture after the one on the
+   screen, whose next chunk is read only CREDITS_ART_CHUNK_GAP ms after the last one. */
+static void pump_picture(slot_t *s, unsigned index, int next) {
+    const credits_art_row_t *row = &art.row[index];
+    const uint64_t now = timer_ms_gettime64();
+    if (next && now - last_chunk_ms < CREDITS_ART_CHUNK_GAP) {
+        step_result(s, index, art_slot_settle(s, row), now);
+        return;
+    }
+    const art_source_t src = chunk_source();
+    step_result(s, index, art_slot_step(s, row, &src), now);
 }
 
 int credits_art_load_now(unsigned index) {
@@ -116,8 +154,12 @@ int credits_art_load_now(unsigned index) {
     slot_t *s = &slot[index & 1];
     if (s->resident == (int)index) return 0;
     begin(index);
-    while (s->loading == (int)index)
-        if (read_chunk(s)) finish(s, index);
+    const credits_art_row_t *row = &art.row[index];
+    const art_source_t src = chunk_source();
+    while (s->loading == (int)index) {
+        const uint64_t t0 = timer_ms_gettime64();
+        step_result(s, index, art_slot_chunk_now(s, row, &src), t0);
+    }
     return s->resident == (int)index ? 0 : -1;
 }
 
@@ -131,9 +173,7 @@ void credits_art_pump(unsigned current) {
             if (want == current + 1 && s->resident == (int)current) continue;   /* cannot happen (the slots alternate); never evict the picture on the screen */
             begin(want);
         }
-        const uint64_t now = timer_ms_gettime64();
-        if (want == current + 1 && now - last_chunk_ms < CREDITS_ART_CHUNK_GAP) return;   /* the next picture: not before the gap since the last chunk */
-        if (read_chunk(s)) finish(s, want);
+        pump_picture(s, want, want == current + 1);
         return;   /* one chunk a frame, the picture on the screen first */
     }
 }
@@ -150,9 +190,10 @@ void credits_art_close(void) {
         file = NULL;
     }
     for (int s = 0; s < 2; s++) {
-        if (slot[s].memory) pvr_mem_free(slot[s].memory);
-        slot[s].memory = NULL;
-        slot[s].resident = slot[s].loading = -1;
+        art_slot_cancel(&slot[s]);   /* the DMA stops before its block and buffer are freed */
+        if (slot[s].memory)
+            pvr_mem_free(slot[s].memory);
+        art_slot_clear(&slot[s]);
     }
     mb_slot_release(&chunk_slot);
 }

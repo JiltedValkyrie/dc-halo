@@ -13,6 +13,8 @@
 #include "font.h"
 #include "hud.h"
 #include "lang.h"
+#include "twiddle4.h"
+#include "vram_copy.h"
 #include "discio_route.h"   /* last: fopen / fread read the disc through discio, as font.c */
 #endif
 
@@ -250,6 +252,8 @@ uint32_t subs_page_turn(uint32_t left_ms, size_t page_bytes, size_t rest_bytes) 
 #define SUBS_SPEAKER 0xff8fb8d8u   /* menu_widgets.h MW_TICK: CE HUD blue (Gouache) */
 #define SUBS_PAL_BANK 29           /* hud.c HUD_PAL_BANK: entry n white at alpha n * 17, the row's linear coverage (convert_fonts.py packed 2) */
 #define ROW_FIRST 0x80u
+#define ROW_ATLAS_W 256u      /* the row atlas's width in texels: the pak's rows, the texture */
+#define ROW_COPY_ALIGN 32u    /* the PVR DMA's source alignment */
 
 typedef struct { uint16_t x, y; uint8_t w, h; int8_t ox, oy; uint8_t advance, pad; } row_glyph_t;   /* font.h font_glyph_t, the pak's 10 B row */
 
@@ -291,8 +295,34 @@ static uint8_t *read_file(const char *path, size_t size) {
 static unsigned row_advance(unsigned char c) { return row && row_has[c - ROW_FIRST] ? row[c - ROW_FIRST].advance : hud_large_advance(' '); }
 static unsigned advance(unsigned char c) { return c == SUBS_NBSP ? hud_large_advance(' ') : c >= ROW_FIRST ? row_advance(c) : hud_large_advance(c); }   /* 0xA0: a space's width in every language (the Latin row's own 0xA0 is 3 px, the RU row has none) */
 
-/* The row: DCFT, one font (convert_fonts.py subtitle_row): the bytes >= 0x80 only, packed 2 (4 bit linear, low nibble first). Its atlas goes to VRAM as is
- * (pvr_txr_load_ex 4 bpp twiddles it), only the 128 glyph rows stay in RAM. */
+/* The twiddled row atlas copied by PVR DMA into a new VRAM block, and its header made.
+   NULL when done, else why not (the block is freed and row_tex is NULL). */
+static const char *row_upload(const uint8_t *pixels, uint32_t bytes, unsigned th) {
+    row_tex = pvr_mem_malloc(bytes);
+    if (!row_tex)
+        return "VRAM";
+    if (vram_copy(row_tex, pixels, bytes) != VRAM_COPY_DONE) {
+        pvr_mem_free(row_tex);
+        row_tex = NULL;
+        return "VRAM copy";
+    }
+    pvr_poly_cxt_t ctx;
+    const uint32_t format = PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(SUBS_PAL_BANK)
+                            | PVR_TXRFMT_TWIDDLED;
+    pvr_poly_cxt_txr(&ctx, PVR_LIST_TR_POLY, format, ROW_ATLAS_W, th, row_tex,
+                     PVR_FILTER_BILINEAR);
+    ctx.gen.culling = PVR_CULLING_NONE;
+    ctx.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+    ctx.depth.write = PVR_DEPTHWRITE_DISABLE;
+    pvr_poly_compile(&row_header, &ctx);
+    row_vram = bytes;
+    row_tex_h = th;
+    return NULL;
+}
+
+/* The row: DCFT, one font (convert_fonts.py subtitle_row): the bytes >= 0x80 only, packed 2
+   (4 bit linear, low nibble first). Its atlas is twiddled from the pak into a RAM buffer and
+   copied to VRAM; only the 128 glyph rows stay in RAM. */
 static const char *row_load(const uint8_t *pak, size_t size, uint32_t vram_reserve) {
     if (size < 20 || memcmp(pak, "DCFT", 4) || rd32(pak + 4) != 1 || rd32(pak + 8) != 0) return "not a one-row DCFT pak";
     const uint32_t off = rd32(pak + 12), len = rd32(pak + 16);
@@ -306,7 +336,7 @@ static const char *row_load(const uint8_t *pak, size_t size, uint32_t vram_reser
     const uint32_t bytes = 128u * th;
     if (pvr_mem_available() < bytes + vram_reserve) return "VRAM under the reserve";
     row = calloc(128, sizeof(row_glyph_t));
-    uint8_t *pixels = memalign(32, bytes);
+    uint8_t *pixels = memalign(ROW_COPY_ALIGN, bytes);   /* twiddled texels (twiddle4.h) */
     if (!row || !pixels) { free(pixels); return "RAM"; }
     for (unsigned c = ROW_FIRST; c < 256; c++) {
         const unsigned g = rd16(f + 16 + 2 * c);
@@ -316,22 +346,10 @@ static const char *row_load(const uint8_t *pak, size_t size, uint32_t vram_reser
         row[c - ROW_FIRST] = (row_glyph_t){ (uint16_t)rd16(p), (uint16_t)rd16(p + 2), p[4], p[5], (int8_t)p[6], (int8_t)p[7], p[8], 0 };
         row_has[c - ROW_FIRST] = 1;
     }
-    dce_memcpy(pixels, f + glyph_end, atlas);
-    dce_memset(pixels + atlas, 0, bytes - atlas);
-    row_tex = pvr_mem_malloc(bytes);
-    if (row_tex) {
-        pvr_txr_load_ex(pixels, row_tex, 256, th, PVR_TXRLOAD_4BPP);   /* KOS twiddles the 4 bit texels (a palette texture must be twiddled), as hud.c make_atlas */
-        pvr_poly_cxt_t ctx;
-        pvr_poly_cxt_txr(&ctx, PVR_LIST_TR_POLY, PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(SUBS_PAL_BANK) | PVR_TXRFMT_TWIDDLED, 256, th, row_tex, PVR_FILTER_BILINEAR);
-        ctx.gen.culling = PVR_CULLING_NONE;
-        ctx.depth.comparison = PVR_DEPTHCMP_ALWAYS;
-        ctx.depth.write = PVR_DEPTHWRITE_DISABLE;
-        pvr_poly_compile(&row_header, &ctx);
-        row_vram = bytes;
-        row_tex_h = th;
-    }
+    twiddle4_pack(pixels, bytes, f + glyph_end, ROW_ATLAS_W, h, th);
+    const char *why = row_upload(pixels, bytes, th);
     free(pixels);
-    return row_tex ? NULL : "VRAM";
+    return why;
 }
 
 static void line_hook(uint32_t tag, unsigned perm, uint32_t ms) {

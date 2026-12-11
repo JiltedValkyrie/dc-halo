@@ -52,6 +52,7 @@ typedef struct {
     struct { int tex; } *detail;   /* level.c model_detail_t: DCMD v2 object detail layers, none here */
     struct { int tex; unsigned char min_level; } *env;   /* level.c model_env_t: the Chief's reflection sphere maps, none here */
 } model_t;
+static void motion_job_drop(const model_t *m) { (void)m; }   /* level.c: no clip card copy here */
 static void hero512_plan(void) {}   /* level.c: the scene's characters' cutscene-only 512 px maps (priority order, each if the pool holds it), none here */
 static void att_effect_prefetch(uint32_t tag) { (void)tag; }   /* level.c: sprite sheets of the scene's effects before the first particle; no effects here */
 static int cine_held_card_test(uint32_t child, uint32_t parent) { (void)child; (void)parent; return 0; }   /* level.c: a weapon in a non-hero's hand is a card, no weapon here */
@@ -451,6 +452,8 @@ typedef struct { uint8_t side, fmt, flags, mips; } pak_texture;
 typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t tr, add_full; } gpu_texture;
 static model_t *models; static uint32_t model_count, placement_count, card_vram, motion_card_ram;
 static placement_t *placements;
+static uint8_t motion_copy_fails __attribute__((unused));   /* level.c: clip card copy stops */
+static uint16_t motion_waits;   /* level.c: frames a clip card waited for its copy */
 static int cinema_mode; static unsigned stats_scene;
 static int firefight_mode;   /* FIREFIGHT: its held weapons are sprites (level.c ff_held_weapon_model); the campaign cards here are not */
 static int ff_held_weapon_model(uint32_t i) { (void)i; return 0; }

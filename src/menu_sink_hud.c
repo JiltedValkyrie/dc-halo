@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "dce_mem.h"
+#include "twiddle4.h"
 #include "vram_copy.h"
 
 #if MW_DOSSIER_SAIRA
@@ -35,13 +36,6 @@ static size_t dossier_free_ram(void) {   /* = sys_free_ram (level.c), the LOADRA
 }
 
 static int pow2_at_least(int v) { int p = 8; while (p < v) p <<= 1; return p; }
-/* PowerVR twiddle, as credits_art.c: x on the odd bits, y on the even bits; a rectangle is a row of twiddled squares of its shorter side (w >= h here) */
-static uint32_t spread(uint32_t v) {
-    v = (v | v << 8) & 0x00ff00ffu;
-    v = (v | v << 4) & 0x0f0f0f0fu;
-    v = (v | v << 2) & 0x33333333u;
-    return (v | v << 1) & 0x55555555u;
-}
 #define DOSSIER_COPY_ALIGN 32u   /* the PVR DMA's source alignment */
 static const font_id_t dossier_font[DOSSIER_ATLASES] = {
     FONT_DOSSIER_TITLE,
@@ -51,29 +45,6 @@ static const font_id_t dossier_font[DOSSIER_ATLASES] = {
 static vram_job_t dossier_job;   /* the one atlas copy that runs: the atlases go one by one */
 static uint8_t dossier_copied;   /* atlases whose copy is done: atlas i is drawn once i < this */
 static uint8_t dossier_failed;   /* a copy failed: the HUD fonts until the close */
-
-/* The atlas's 4-bit texels twiddled into buf (bytes long), low nibble first. */
-static void dossier_twiddle(uint8_t *buf, size_t bytes, const uint8_t *src, int w, int h,
-                            int th) {
-    dce_memset(buf, 0, bytes);
-    const int stride = (w + 1) / 2;
-    for (int y = 0; y < h; y++) {
-        for (int x = 0; x < w; x++) {
-            const uint8_t b = src[y * stride + x / 2];
-            unsigned n = b & 15u;
-            if (x & 1)
-                n = b >> 4;
-            if (!n)
-                continue;
-            const uint32_t square = (uint32_t)(x / th) * th * th;
-            const uint32_t i = spread((uint32_t)x % th) << 1 | spread((uint32_t)y) | square;
-            uint8_t nibble = (uint8_t)n;
-            if (i & 1)
-                nibble = (uint8_t)(n << 4);
-            buf[i / 2] |= nibble;
-        }
-    }
-}
 
 /* The atlas's VRAM block and header; its texels follow in the background
    (dossier_copy_step). */
@@ -118,7 +89,7 @@ static int dossier_copy_start(int i) {
     uint8_t *buf = memalign(DOSSIER_COPY_ALIGN, bytes);
     if (!buf)
         return VRAM_COPY_FAILED;
-    dossier_twiddle(buf, bytes, src, w, h, th);
+    twiddle4_pack(buf, bytes, src, (uint32_t)w, (uint32_t)h, (uint32_t)th);
     const int got = vram_job_start(&dossier_job, dossier_atlas[i].mem, buf, (uint32_t)bytes,
                                    buf);
     if (got != VRAM_COPY_RUNNING)

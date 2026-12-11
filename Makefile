@@ -301,8 +301,8 @@ COLD_OBJS = build/savegame.o build/menu.o build/outpost_talk.o build/settings.o 
 # Tier 1 of the 0.5.5 offset (Lead 2026-11-03, about 8.3 KB): title scene, menu widgets, credits, VMU saves of OUTPOST / FIREFIGHT, OUTPOST documents, disc swap, menu pips; never a gameplay frame
 # (controls, vmu, autosave, save_world run in play: left at -O2)
 COLD_OBJS += build/scene.o build/menu_banner.o build/menu_widgets.o build/menu_cache.o build/credits.o build/credits_art.o build/credits_art_load.o build/credits_clock.o build/credits_draw.o build/credits_play.o
-COLD_OBJS += build/outpost_vmu.o build/firefight_vmu.o build/outpost_story_art.o build/outpost_story_art_dc.o build/outpost_files.o build/disc_prompt.o build/disc_swap.o build/exec_hop.o build/version.o
-COLD_OBJS += build/loading.o build/main.o build/menu_sink_frame.o build/menu_sink_hud.o build/outpost_voice.o   # Tier 2 (load screen, main glue, pause sink): the text offset of the monitor flight
+COLD_OBJS += build/outpost_vmu.o build/firefight_vmu.o build/outpost_story_art.o build/outpost_story_art_dc.o build/art_stream.o build/outpost_files.o build/disc_prompt.o build/disc_swap.o build/exec_hop.o build/version.o
+COLD_OBJS += build/loading.o build/main.o build/menu_sink_frame.o build/menu_sink_hud.o build/twiddle4.o build/outpost_voice.o   # Tier 2 (load screen, main glue, pause sink): the text offset of the monitor flight
 # Tier 3 (F-SIZE-COLD-OS, Lead 11-03, -13.6 KB text on menu_draw.o): the menu pages; the offset for F-MENU-BANNERS
 COLD_OBJS += build/menu_draw.o
 $(COLD_OBJS): EXTRA_CFLAGS += -Os

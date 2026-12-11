@@ -8,6 +8,8 @@
 #include "font.h"
 #include "ja_glyphs.h"   /* F-LANG-JA: the level's ja glyph pool */
 #include "dce_mem.h"
+#include "twiddle4.h"
+#include "vram_copy.h"
 /* Glyph atlases rendered from Halo's own large and small UI fonts: 16x20 cells, 16 per row, ASCII 32..126. */
 #define CELL_W 16
 #define CELL_H 20
@@ -17,6 +19,8 @@
 #define ATLAS_W 256
 #define ATLAS_H 128
 #define SIZE_BOOST 1.5f  /* callers' scale 1 was a 24px BIOS cell; Halo's glyphs are ~13px tall */
+#define ARGB4444_ALPHA_SHIFT 12   /* a font tile texel's alpha nibble: the palette index */
+#define ATLAS_COPY_ALIGN 32u   /* the PVR DMA's source alignment */
 #define ATLAS_BYTES (ATLAS_W*ATLAS_H/2)   /* H1 (Lead 2026-11-13): 4 bit palette texels, 16 KB an atlas (was ARGB4444, 64 KB): VRAM -96 KB for the two */
 /* O3 (Lead 2026-11-13: VRAM +32 KB for the two, PT-BR and RU only; Gouache the look): the language atlas. 256 x 256, 16 x 21 cells (192), the baseline at
  * 17 (Halo's LARGE Latin-1 capitals reach 17 px above it, descenders 4): ASCII, then PT-BR Halo's Latin-1 0xA0-0xFF, RU Exo 2's Cyrillic (hud_fonts_ru.pak).
@@ -74,12 +78,50 @@ static void hud_layout(void) {
         n+=span;
     }
 }
+/* One glyph tile into the cleared, twiddled atlas (twiddle4.h): the alpha nibble of each
+   ARGB4444 texel is its palette index (white, or 0x0000 empty). */
+static void atlas_put_tile(uint8_t *pixels, const uint16_t *tile, unsigned tw, unsigned cell_h,
+                           unsigned x0, unsigned y0, unsigned atlas_h) {
+    for (unsigned row = 0; row < cell_h; row++) {
+        for (unsigned col = 0; col < tw; col++) {
+            const unsigned n = tile[row * tw + col] >> ARGB4444_ALPHA_SHIFT;
+            if (n)
+                twiddle4_put(pixels, x0 + col, y0 + row, atlas_h, n);
+        }
+    }
+}
+/* The atlas's texels copied by PVR DMA into a new VRAM block, and its header made.
+   -1: no block, or the copy did not finish (the block is freed, out->atlas is NULL). */
+static int atlas_upload(text_atlas_t *out, const uint8_t *pixels, unsigned bytes) {
+    pvr_ptr_t atlas = pvr_mem_malloc(bytes);
+    out->atlas = atlas;
+    if (!atlas)
+        return -1;
+    const int copied = vram_copy(atlas, pixels, bytes);
+    if (copied != VRAM_COPY_DONE) {
+        printf("HUD: font atlas copy to VRAM failed (%d)\n", copied);
+        pvr_mem_free(atlas);
+        out->atlas = NULL;
+        return -1;
+    }
+    pvr_poly_cxt_t ctx;
+    const uint32_t format = PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(HUD_PAL_BANK)
+                            | PVR_TXRFMT_TWIDDLED;
+    pvr_poly_cxt_txr(&ctx, PVR_LIST_TR_POLY, format, ATLAS_W, out->atlas_h, atlas,
+                     PVR_FILTER_BILINEAR);
+    ctx.gen.culling = PVR_CULLING_NONE;
+    ctx.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+    ctx.depth.write = PVR_DEPTHWRITE_DISABLE;
+    pvr_poly_compile(&out->header, &ctx);
+    return 0;
+}
 static int make_atlas(text_atlas_t *out,int small) {
     if(!font_ready()) return -1;
     const unsigned atlas_h=hud_lang?LANG_ATLAS_H:ATLAS_H,cell_h=hud_lang?LANG_CELL_H:CELL_H,base=hud_lang?LANG_CELL_BASE:CELL_BASE,bytes=ATLAS_W*atlas_h/2;
-    uint8_t *pixels=memalign(32,bytes);   /* linear, two texels a byte, the even x in the low nibble (pvr_txr_load_ex PVR_TXRLOAD_4BPP) */
-    if(!pixels) return -1;
-    dce_memset(pixels,0,bytes);
+    uint8_t *pixels = memalign(ATLAS_COPY_ALIGN, bytes);   /* twiddled texels (twiddle4.h) */
+    if (!pixels)
+        return -1;
+    twiddle4_clear(pixels, bytes);
     out->atlas_h=(uint16_t)atlas_h;out->cell_h=(uint8_t)cell_h;out->base=(uint8_t)base;
     for(unsigned c=0;c<256;c++) {
         const unsigned cell=cell_of[c];
@@ -92,23 +134,11 @@ static int make_atlas(text_atlas_t *out,int small) {
         const font_glyph_t *g=font_glyph(font,(unsigned char)c,NULL,NULL);
         out->advance[cell]=g?g->advance:0;
         const unsigned x0=(cell%16)*CELL_W,y0=(cell/16)*cell_h;
-        for(unsigned row=0;row<cell_h;row++) for(unsigned col=0;col<tw;col++) {
-            const unsigned i=(y0+row)*ATLAS_W+x0+col,n=tile[row*tw+col]>>12;   /* the alpha nibble is the index (white, or 0x0000 empty) */
-            pixels[i>>1]|=(uint8_t)(i&1?n<<4:n);
-        }
+        atlas_put_tile(pixels, tile, tw, cell_h, x0, y0, atlas_h);
     }
-    pvr_ptr_t atlas=out->atlas=pvr_mem_malloc(bytes);
-    if(atlas) {
-        pvr_txr_load_ex(pixels,atlas,ATLAS_W,atlas_h,PVR_TXRLOAD_4BPP);   /* KOS twiddles the 4 bit texels (a palette texture must be twiddled) */
-        pvr_poly_cxt_t ctx;
-        pvr_poly_cxt_txr(&ctx,PVR_LIST_TR_POLY,PVR_TXRFMT_PAL4BPP|PVR_TXRFMT_4BPP_PAL(HUD_PAL_BANK)|PVR_TXRFMT_TWIDDLED,ATLAS_W,atlas_h,atlas,PVR_FILTER_BILINEAR);
-        ctx.gen.culling=PVR_CULLING_NONE;
-        ctx.depth.comparison=PVR_DEPTHCMP_ALWAYS;
-        ctx.depth.write=PVR_DEPTHWRITE_DISABLE;
-        pvr_poly_compile(&out->header,&ctx);
-    }
+    const int made = atlas_upload(out, pixels, bytes);
     free(pixels);
-    return atlas?0:-1;
+    return made;
 }
 /* O3: the language atlas pair; 1 made, 0 refused (one line; the caller makes the English pair: never half a font). Lead's conditions: the VRAM check before,
  * the 2,048 KB heap floor for the build buffer, the VRAM LEDGER row. */
