@@ -166,9 +166,12 @@ def taken(ver=None, build=None, commit=None, text=None, mp=None):
     return found
 
 
-def stamped():
-    """(build number, hash) the image was stamped with (build/version_stamp.h, written by the Makefile), or (None, None)."""
-    st = ROOT / "build" / "version_stamp.h"
+def stamped(cdi=None):
+    """(build number, hash) the image was stamped with, or (None, None): build/version_stamp.h (written by the Makefile), or for a MULTIPLAYER-only image (a name
+    with -mp, no -full-mp) the MP ELF's own, build/mp/version_stamp.h."""
+    name = Path(cdi).name if cdi else ""
+    mp_only = MP_LABEL.search(name) is not None and "-full-mp" not in name
+    st = ROOT / "build" / ("mp" if mp_only else "") / "version_stamp.h"
     if not st.exists():
         return None, None
     t = st.read_text(encoding="utf-8")
@@ -187,7 +190,7 @@ def record(cdi, commit=None, ver=None, today=None, number=None, strict=False):
     with cdi.open("rb") as f:
         for chunk in iter(lambda: f.read(1 << 22), b""):
             digest.update(chunk)
-    sn, sh = stamped()
+    sn, sh = stamped(cdi)
     if commit is None:
         commit = sh or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip() or "nogit"
     n = number if number is not None else (sn if sn is not None else committed_build())

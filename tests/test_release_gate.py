@@ -201,6 +201,17 @@ class BuildNumberRows(unittest.TestCase):
     """Items 3 and 4: no row for a dirty tree; a number already recorded for other code is an error at the command line, never a silent skip."""
 
     ROW = "| 0.55 | 3 | abc1234 | halo-dce-v0.55-b3.cdi | h | 2026-12-01 |\n"
+    real_stamped = staticmethod(bn.stamped)   # setUp mocks it
+
+    def test_an_mp_only_image_reads_the_mp_stamp(self):
+        root = Path(self.tmp.name)
+        for sub, n, h in (("", 48, "aaaaaaa"), ("mp", 1, "bbbbbbb")):
+            (root / "build" / sub).mkdir(parents=True, exist_ok=True)
+            (root / "build" / sub / "version_stamp.h").write_text('#define HALO_BUILD_NUMBER %d\n#define HALO_BUILD_HASH "%s"\n' % (n, h), encoding="utf-8")
+        with mock.patch.object(bn, "ROOT", root):
+            self.assertEqual(self.real_stamped("halo-dce-v1.00-b1-mp0.80.cdi"), (1, "bbbbbbb"))
+            self.assertEqual(self.real_stamped("halo-dce-v1.00-b1-full-mp0.80.cdi"), (48, "aaaaaaa"))
+            self.assertEqual(self.real_stamped("halo-dce-v1.00-b48.cdi"), (48, "aaaaaaa"))
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
