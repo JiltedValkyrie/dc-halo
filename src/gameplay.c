@@ -1243,6 +1243,13 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
             int emp = def && def->side_effect == WPN_SIDE_EFFECT_EMP;
             if (actual > shield_abs || emp) {                                           /* :930 */
                 float excess = actual - shield_abs;
+#if WPN_H2_KINDS
+                if (arena_vitals.recharge > 0.0f && excess > 0.0f) {   /* #588 a Halo 2 arena: the overflow goes back through the shield's armor multiplier before the body takes it
+                                                                       * (Halo 2 damage.cpp function_d9110 :1525-1528); OpenCE damage.c:943 adds it as it is */
+                    const float armor = shield_mult * wpn_damage_material_modifier(def, bt ? bt->shield_material_type : 0xFFFFu);
+                    if (armor > 0.0001f) excess /= armor;
+                }
+#endif
                 if (excess > 0.0f) total += excess;
                 shield_new = 0.0f; shield_depleted = 1;
             } else { shield_new = shield_abs - actual; shield_hit = 1; }

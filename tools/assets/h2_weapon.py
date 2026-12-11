@@ -38,18 +38,22 @@ BARREL_SHOTS = 0x1C      # LIKELY: s16 shots per fire, min then max (3 on the ba
 BARREL_RECOVERY = 0x20   # LIKELY: seconds between shots or bursts
 BARREL_MAGAZINE, BARREL_ROUNDS_MIN = 0x28, 0x2A   # CONFIRMED
 BARREL_PROJECTILE = 0x90   # CONFIRMED: the datum of the projectile tag (the group is the dword before)
+BARREL_PROJECTILES_PER_SHOT = 0x6A   # LIKELY (#588, tag data): s16, 10 on the shotgun, 1 on every other arena gun
 
 # ---- projectile (proj) layout ----
 PROJ_FLAGS = 0xBC        # CONFIRMED
 PROJ_RANGE = 0xE0        # CONFIRMED: maximum range, world units
 PROJ_GRAVITY = 0x164     # CONFIRMED: gravity scale
-PROJ_SPEED_INITIAL, PROJ_SPEED_FINAL = 0x16C, 0x178   # LIKELY: the speed value fields; effect on flight unconfirmed
+PROJ_SPEED_INITIAL, PROJ_SPEED_FINAL = 0x16C, 0x178   # LIKELY: the speed value fields; effect on flight unconfirmed (#588: 0x16C reads as the air damage range's far end)
+PROJ_AIR_DAMAGE_RANGE = 0x168   # LIKELY (#588, tag data): f32 lower, upper (wu) over which the damage falls to the damage effect's lower bound; shotgun 5 .. 8, battle rifle 0 .. 40
 PROJ_SPEED_START, PROJ_SPEED_END = 0x17C, 0x180       # LIKELY: launch velocity and the speed it ramps to, world units per second
 PROJ_REF_FIRST, PROJ_REF_LAST = 0xE8, 0x1A0           # the tag references of a projectile are scanned in this range
 
 # ---- damage effect (jpt!) layout ----
 JPT_SIDE_EFFECT, JPT_CATEGORY, JPT_FLAGS = 0x10, 0x12, 0x14   # CONFIRMED (src/damage.cpp s_damage_effect_definition)
 JPT_RADIUS = 0x04                                             # CONFIRMED: damage.cpp s_damage_definition radius04, the area damage's outer radius (wu)
+JPT_RADIUS_LOWER = 0x00                                       # CONFIRMED: damage.cpp minimum_radius, the full-damage radius the area scale falls from (:1007-1018)
+JPT_CORE_RADIUS = 0x18                                        # LIKELY (#588, tag data): the AOE core radius (rocket explosion 1.0, grenades 0.75)
 JPT_DAMAGE_MIN = 0x1C                                         # LIKELY: the third damage bound (the Halo CE jpt keeps the same three: min, lower, upper; weapon.h wpn_melee_t damage_min / lo / hi); no named reader in the decomp
 JPT_DAMAGE_LOWER, JPT_DAMAGE_UPPER = 0x20, 0x24               # LIKELY: damage bounds; the BR bullet is 6.0 at both. The word at +0x1C is 6.0 on the BR and 0 on the SMG: unknown
 JPT_GROUP_A, JPT_GROUP_B = 0x50, 0x54                         # CONFIRMED: the damage groups looked up in the armor table
@@ -175,6 +179,7 @@ def read_projectile(m: h2map.H2Map, name: str) -> dict:
     return dict(name=name, flags=_u32(mm, o + PROJ_FLAGS), range=_f32(mm, o + PROJ_RANGE), gravity=_f32(mm, o + PROJ_GRAVITY),
                 speed_initial=_f32(mm, o + PROJ_SPEED_INITIAL), speed_final=_f32(mm, o + PROJ_SPEED_FINAL),
                 speed_start=_f32(mm, o + PROJ_SPEED_START), speed_end=_f32(mm, o + PROJ_SPEED_END),
+                damage_range=(_f32(mm, o + PROJ_AIR_DAMAGE_RANGE), _f32(mm, o + PROJ_AIR_DAMAGE_RANGE + 4)),
                 damage_effects=refs.get("damage_effects", []))
 
 
@@ -187,7 +192,7 @@ def read_damage_effect(m: h2map.H2Map, name: str, table: dict) -> dict:
     return dict(name=name, side_effect=side, category=category, flags=flags, headshot=bool(flags & JPT_FLAG_HEADSHOT),
                 skips_shield=bool(flags & JPT_FLAG_NO_SHIELD), skips_body=bool(flags & JPT_FLAG_NO_BODY),
                 damage_min=_f32(mm, o + JPT_DAMAGE_MIN), damage_lower=_f32(mm, o + JPT_DAMAGE_LOWER), damage_upper=_f32(mm, o + JPT_DAMAGE_UPPER),
-                radius=_f32(mm, o + JPT_RADIUS),
+                radius=_f32(mm, o + JPT_RADIUS), radius_lower=_f32(mm, o + JPT_RADIUS_LOWER), core_radius=_f32(mm, o + JPT_CORE_RADIUS),
                 group_a=group_a, group_b=group_b,
                 group_a_index=table["groups"].index(group_a) if group_a in table["groups"] else -1,
                 group_b_index=table["groups"].index(group_b) if group_b in table["groups"] else -1)
@@ -234,7 +239,8 @@ def read_weapon(m: h2map.H2Map, path: str, table: dict, sp: dict) -> dict:
         proj_datum = _u32(mm, b + BARREL_PROJECTILE)
         barrel = dict(flags=_u32(mm, b + BARREL_FLAGS), rps_min=_f32(mm, b + BARREL_RPS_MIN), rps_max=_f32(mm, b + BARREL_RPS_MAX),
                       shots_min=smin, shots_max=smax, recovery=_f32(mm, b + BARREL_RECOVERY), magazine=_s16(mm, b + BARREL_MAGAZINE),
-                      rounds_min=_s16(mm, b + BARREL_ROUNDS_MIN), projectile=m.ref_name(proj_datum))
+                      rounds_min=_s16(mm, b + BARREL_ROUNDS_MIN), projectile=m.ref_name(proj_datum),
+                      projectiles_per_shot=_s16(mm, b + BARREL_PROJECTILES_PER_SHOT))
         if barrel["projectile"]:
             proj = read_projectile(m, barrel["projectile"])
             barrel["projectile_data"] = proj

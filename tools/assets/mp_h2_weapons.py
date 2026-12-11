@@ -109,6 +109,10 @@ P_AREA_MIN, P_SUPER_MIN = 24, 31   # area_min / lo / hi and super_min / lo / hi:
 SLOT_AREA, SLOT_SUPER = 2, 3       # weapon.h WPN_DAMAGE_AREA, WPN_DAMAGE_SUPER: the projectile's damage record slots
 P_AREA_MIN, P_SUPER_MIN = 24, 31   # area_min / lo / hi and super_min / lo / hi: three consecutive floats each (weapon.h wpn_projectile_def_t)
 SLOT_AREA, SLOT_SUPER = 2, 3       # weapon.h WPN_DAMAGE_AREA, WPN_DAMAGE_SUPER: the projectile's damage record slots
+P_DMG_DIST, P_ATTACHED_MIN = 15, 21   # dmg_dist_lo (hi at +1); attached_min / lo / hi
+RADII = {SLOT_AREA: 3, SLOT_SUPER: 3}   # the falloff after a slot's three damages, then the cutoff, then (area only) the core
+SLOT_IMPACT, SLOT_ATTACHED = 0, 1  # weapon.h WPN_DAMAGE_IMPACT, WPN_DAMAGE_ATTACHED
+D_HEADSHOT, D_MP_HEADSHOT = 1 << 1, 1 << 11   # weapon.h WPN_DAMAGE_CAN_CAUSE_HEADSHOTS, WPN_DAMAGE_CAN_CAUSE_MULTIPLAYER_HEADSHOTS
 D_MODIFIERS = 4            # byte offset of the damage record's flags; the 33 material modifiers follow at +4 (DAMAGE "<2B2xI33ff5f")
 D_FLAGS_OFF, D_MOD_OFF = 4, 8
 TICK = 1.0 / 30.0
@@ -296,24 +300,42 @@ def _gun_parts(base, g, gun, h2, tags):
 
 
 def _explosions(bar, pr, slots, b, base, dmg, h2):
-    """a gun with explosion="halo2" (the needler's super detonation, the rocket's explosion): the Halo 2 damage effect's three damages replace the Halo CE area / super damages of the
-    projectile record, and its damage record is a copy with the Halo 2 armor multipliers against the Spartan's shield and body (damage.cpp function_d5bc0). The radius, the falloff and the
-    cutoff stay the Halo CE ones (DEPARTURE, OPEN in FEATURE_GAPS)."""
+    """a gun with explosion="halo2" (the needler, the rocket launcher): the Halo 2 damage effects' three damages replace the Halo CE ones of the projectile record: the explosion (area),
+    the super detonation, and (#588) the impact (the rocket's 150; the needle's 1) and a stuck needle's detonation (attached, 2). Each slot's damage record carries the Halo 2 armor
+    multipliers against the Spartan's shield and body (damage.cpp function_d5bc0); the slots of one gun whose Halo 2 damage groups are the same share one record (bloodgulch's damage
+    block is at its 48 records). #588: the area and super radii are the Halo 2 effect's too: falloff its lower radius, cutoff its upper, the area core its AOE core radius (damage.cpp
+    :1007-1018 ramps as gameplay.c area_damage). The needles' attached super detonation (400) has no slot on our side (OPEN)."""
     if not bar:
         return
     sp, table = h2["spartan"], h2["damage_table"]
-    for slot, first, pick in ((SLOT_AREA, P_AREA_MIN, lambda n: n.endswith("_explosion")), (SLOT_SUPER, P_SUPER_MIN, lambda n: "super_detonation" in n and "attached" not in n)):
+    ce = bytes(slots)   # the Halo CE records, copied from before any slot points at a new one
+    made = {}           # (group a, group b) -> the record made for this gun
+    picks = ((SLOT_AREA, P_AREA_MIN, lambda n: n.endswith("_explosion")), (SLOT_SUPER, P_SUPER_MIN, lambda n: "super_detonation" in n and "attached" not in n),
+             (SLOT_IMPACT, P_IMPACT_MIN, lambda n: n.endswith("_impact")), (SLOT_ATTACHED, P_ATTACHED_MIN, lambda n: n.endswith("_detonation") and "super" not in n))
+    for slot, first, pick in picks:
         eff = next((x for x in bar["effects"] if pick(x["name"].rsplit(chr(92), 1)[-1])), None)
-        if eff is None or slots[slot] == 0xFF:
+        if eff is None or (ce[slot] == 0xFF and slot != SLOT_IMPACT) or eff["damage_upper"] <= 0.0:
             continue
         for k, v in enumerate((eff["damage_min"], eff["damage_lower"], eff["damage_upper"])):
             pr.set(first + k, float(v))
-        dm = bytearray(b["damage"][slots[slot] * base.ds:(slots[slot] + 1) * base.ds])
-        struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG_SHIELD, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["shield_armor"]))
-        struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["body_armor"] or SPARTAN_BODY_ARMOR_FALLBACK))
-        slots[slot] = base.damages + len(dmg)
-        assert slots[slot] < 0xFF, "the damage block outgrew a byte index"
-        dmg.append(bytes(dm))
+        if slot in RADII:
+            pr.set(first + RADII[slot], float(eff["radius_lower"])); pr.set(first + RADII[slot] + 1, float(eff["radius"]))
+            if slot == SLOT_AREA:
+                pr.set(first + RADII[slot] + 2, float(eff["core_radius"]))
+        key = (eff["group_a_index"], eff["group_b_index"])
+        if key not in made:
+            src = ce[slot] if ce[slot] != 0xFF else next(s for s in ce if s != 0xFF)   # a slot the CE projectile lacks (the rocket's impact) copies another of its records
+            dm = bytearray(b["damage"][src * base.ds:(src + 1) * base.ds])
+            struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG_SHIELD, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["shield_armor"]))
+            struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["body_armor"] or SPARTAN_BODY_ARMOR_FALLBACK))
+            made[key] = base.damages + len(dmg)
+            assert made[key] < 0xFF, "the damage block outgrew a byte index"
+            dmg.append(bytes(dm))
+        slots[slot] = made[key]
+        if slot == SLOT_IMPACT:   # impact_flags: the impact record's flags (weapon.h, after impact_hi)
+            rec = dmg[made[key] - base.damages]
+            pr.set(P_IMPACT_HI + 1, struct.unpack_from("<I", rec, D_FLAGS_OFF)[0])
+
 
 def _zoom(wp, gun, pistol):
     """#572: the Halo 2 tag's zoom levels and magnification range (h2_weapon.read_weapon). The zoom sounds stay the record's (the Halo CE template's), or the pistol's when the
@@ -362,8 +384,10 @@ def _template_parts(base, g, gun, h2, tags):
             slots = bytearray(b["projdmg"][4 * p:4 * p + 4])
             if halo2_damage and eff and slots[0] != 0xFF:
                 dm = bytearray(b["damage"][slots[0] * base.ds:(slots[0] + 1) * base.ds])
-                if eff["headshot"]:
-                    struct.pack_into("<I", dm, D_FLAGS_OFF, struct.unpack_from("<I", dm, D_FLAGS_OFF)[0] | (1 << 1))
+                # #588: the headshot bit is the Halo 2 tag's, and Halo 2 never doubles a multiplayer head hit (damage.cpp has no such rule; the CE plasma rifle's bit 11 did)
+                flags = struct.unpack_from("<I", dm, D_FLAGS_OFF)[0] & ~(D_HEADSHOT | D_MP_HEADSHOT) | (D_HEADSHOT if eff["headshot"] else 0)
+                struct.pack_into("<I", dm, D_FLAGS_OFF, flags)
+                pr.set(P_IMPACT_HI + 1, flags)
                 table = h2["damage_table"]
                 struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG_SHIELD, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["shield_armor"]))
                 struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["body_armor"] or SPARTAN_BODY_ARMOR_FALLBACK))
@@ -373,6 +397,12 @@ def _template_parts(base, g, gun, h2, tags):
                 for k in (P_IMPACT_MIN, P_IMPACT_LO):
                     pr.set(k, float(eff["damage_lower"]))
                 pr.set(P_IMPACT_HI, float(eff["damage_upper"]))
+                reach = bar.get("projectile_data") or {}
+                near, far = reach.get("damage_range", (0.0, 0.0))
+                if tr.get(T_HITSCAN) and far > near:   # #588 a hitscan gun's Halo 2 reach: its pellets per shot, its range, and its fall to the damage's lower bound across the air damage range
+                    pr.set(P_IMPACT_MIN, float(eff["damage_min"])); pr.set(P_RANGE, float(reach["range"]))   # (the shotgun: 10 pellets, 8 wu, 16.5 to 5.0 over 5 .. 8 wu)
+                    pr.set(P_DMG_DIST, float(near)); pr.set(P_DMG_DIST + 1, float(far))
+                    tr.set(T_RANGE, float(reach["range"])); tr.set(T_PROJECTILES, max(1, int(bar.get("projectiles_per_shot", 1))))
             if g.get("explosion") == "halo2":
                 _explosions(bar, pr, slots, b, base, dmg, h2)
             proj.append(bytes(pr.buf))
