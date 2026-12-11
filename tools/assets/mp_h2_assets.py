@@ -9,6 +9,7 @@ empty Halo 2 records, mp_h2_weapons.py, and no model).
   python tools/assets/mp_h2_assets.py --map hangemhigh [--plan]     writes nothing with --plan, prints what each pak would gain
 
 The guns are the rows of mp_h2_guns.GUNS. Sounds: mp_h2_sounds.py (its own step)."""
+import re
 import sys
 from pathlib import Path
 
@@ -156,13 +157,22 @@ def pickup_messages(host: str) -> dict:
     pak, index = lang_tags.read_pak((folder / "tags.pak").read_bytes()), lang_tags.read_index((folder / "tagindex.bin").read_bytes())
     i = next(k for k, (_cls, name) in enumerate(index) if name == "ui\\hud\\hud_item_messages")
     lines = [lang_tags.to_ascii(u) for u in lang_tags.ustr_strings(pak[i])]
+    own = own_pickup_lines()
     out = {}
     for g in guns.GUNS:
         want = "Picked up " + guns.PICKUP[g["key"]]
-        out[g["key"]] = lines.index(want) if want in lines else guns.PICKUP_NONE
+        out[g["key"]] = lines.index(want) if want in lines else own.get(want, guns.PICKUP_NONE)
         if out[g["key"]] == guns.PICKUP_NONE:
-            print(f"mp_h2_assets {host}: {g['key']}: no {want!r} in the hud item messages: no pickup line")
+            print(f"mp_h2_assets {host}: {g['key']}: no {want!r} in the hud item messages nor src/hud_item_own.h: no pickup line")
     return out
+
+
+def own_pickup_lines() -> dict:
+    """#551: {pickup line: items string} of src/hud_item_own.h, the lines the host maps' list lacks: row k is HUD_ITEM_OWN + 2 k (its ammo line + 1)."""
+    text = (ROOT / "src" / "hud_item_own.h").read_text(encoding="utf-8")
+    base = int(re.search(r"#define HUD_ITEM_OWN (0x[0-9a-fA-F]+|\d+)", text).group(1), 0)
+    rows = re.findall(r'\{"(Picked up [^"]+)", "[^"]*", "[^"]*"\}', text)
+    return {line: base + 2 * k for k, line in enumerate(rows)}
 
 
 def weapon_tags(host: str) -> dict:

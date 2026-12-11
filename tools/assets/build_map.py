@@ -1417,12 +1417,13 @@ def stage_lang_map(name, dst):
     return n
 
 
-def stage_lang_tables(disc, ships, blobs=("M", "H", "F", "O"), with_story=True):
+def stage_lang_tables(disc, ships, blobs=("M", "H", "F", "O", "P"), with_story=True):
     """H3 (F-LANG-TABLE): each translation src/lang_<code>.json baked to /cd/lang_<code>.bin in its code page (tools/lang_strings.py), from the committed
     text at every stage (nothing stale to check). Only with the Saira paks: the menu font carries the letters (src/lang.c lang_probe needs both files).
-    D2: the level's tables beside it (src/lang.c lang_level_open): H lang_<code>_hud.bin, F lang_<code>_ff.bin, O lang_<code>_op.bin; none while the
-    translation has no row of that table. #344: the OUTPOST story translated, lang_<code>_story.bin (outpost_story.story_bytes_lang, src/lang.c lang_story_load),
-    none while no story text has a row. blobs / with_story: the MULTIPLAYER stages (stage_discs.py stage_mp) take the menu and HUD tables only (M, H), no OUTPOST story."""
+    D2: the level's tables beside it (src/lang.c lang_level_open): H lang_<code>_hud.bin, F lang_<code>_ff.bin, O lang_<code>_op.bin, P lang_<code>_mp.bin (a match
+    only, the MULTIPLAYER ELF; here too because the single image's match reads the campaign's root files); none while the translation has no row of that table.
+    #344: the OUTPOST story translated, lang_<code>_story.bin (outpost_story.story_bytes_lang, src/lang.c lang_story_load), none while no story text has a row.
+    blobs / with_story: the MULTIPLAYER stages (stage_discs.py stage_mp) take the menu, HUD and match tables only (M, H, P), no OUTPOST story."""
     sys.path.insert(0, str(ROOT / "tools"))
     import lang_strings
     for src in sorted((ROOT / "src").glob("lang_*.json")) if ships else ():
@@ -1431,7 +1432,7 @@ def stage_lang_tables(disc, ships, blobs=("M", "H", "F", "O"), with_story=True):
             continue
         english, tr, lang = lang_strings.load_all(), json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code)
         disc.mkdir(parents=True, exist_ok=True)
-        for blob, name in (("M", f"lang_{code}.bin"), ("H", f"lang_{code}_hud.bin"), ("F", f"lang_{code}_ff.bin"), ("O", f"lang_{code}_op.bin")):
+        for blob, name in (("M", f"lang_{code}.bin"), ("H", f"lang_{code}_hud.bin"), ("F", f"lang_{code}_ff.bin"), ("O", f"lang_{code}_op.bin"), ("P", f"lang_{code}_mp.bin")):
             if blob not in blobs:
                 continue
             data = lang_strings.bake(english, tr, lang, blob)

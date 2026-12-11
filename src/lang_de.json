@@ -6259,6 +6259,66 @@
 "tr": "Shotgun aufgenommen"
 },
 {
+"text": "Picked up a battle rifle",
+"tr": "Battle Rifle aufgenommen"
+},
+{
+"text": "Picked up %d rounds for battle rifle",
+"tr": "%d Schuss für Battle Rifle aufgenommen"
+},
+{
+"text": "a battle rifle",
+"tr": "Battle Rifle"
+},
+{
+"text": "Picked up a magnum",
+"tr": "Magnum aufgenommen"
+},
+{
+"text": "Picked up %d rounds for magnum",
+"tr": "%d Schuss für Magnum aufgenommen"
+},
+{
+"text": "a magnum",
+"tr": "Magnum"
+},
+{
+"text": "Picked up a submachine gun",
+"tr": "Submachine Gun aufgenommen"
+},
+{
+"text": "Picked up %d rounds for submachine gun",
+"tr": "%d Schuss für Submachine Gun aufgenommen"
+},
+{
+"text": "a submachine gun",
+"tr": "Submachine Gun"
+},
+{
+"text": "Picked up a carbine",
+"tr": "Carbine aufgenommen"
+},
+{
+"text": "Picked up %d rounds for carbine",
+"tr": "%d Schuss für Carbine aufgenommen"
+},
+{
+"text": "a carbine",
+"tr": "Carbine"
+},
+{
+"text": "Picked up a beam rifle",
+"tr": "Beam Rifle aufgenommen"
+},
+{
+"text": "Picked up %d rounds for beam rifle",
+"tr": "%d Schuss für Beam Rifle aufgenommen"
+},
+{
+"text": "a beam rifle",
+"tr": "Beam Rifle"
+},
+{
 "text": "Picked up a sniper rifle",
 "tr": "Sniper Rifle aufgenommen"
 },

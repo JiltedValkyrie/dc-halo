@@ -11788,6 +11788,66 @@
    "tr": "Pegou uma escopeta"
   },
   {
+   "text": "Picked up a battle rifle",
+   "tr": "Pegou um fuzil de batalha"
+  },
+  {
+   "text": "Picked up %d rounds for battle rifle",
+   "tr": "Pegou %d balas para fuzil de batalha"
+  },
+  {
+   "text": "a battle rifle",
+   "tr": "um fuzil de batalha"
+  },
+  {
+   "text": "Picked up a magnum",
+   "tr": "Pegou uma magnum"
+  },
+  {
+   "text": "Picked up %d rounds for magnum",
+   "tr": "Pegou %d balas para magnum"
+  },
+  {
+   "text": "a magnum",
+   "tr": "uma magnum"
+  },
+  {
+   "text": "Picked up a submachine gun",
+   "tr": "Pegou uma submetralhadora"
+  },
+  {
+   "text": "Picked up %d rounds for submachine gun",
+   "tr": "Pegou %d balas para submetralhadora"
+  },
+  {
+   "text": "a submachine gun",
+   "tr": "uma submetralhadora"
+  },
+  {
+   "text": "Picked up a carbine",
+   "tr": "Pegou uma carabina"
+  },
+  {
+   "text": "Picked up %d rounds for carbine",
+   "tr": "Pegou %d balas para carabina"
+  },
+  {
+   "text": "a carbine",
+   "tr": "uma carabina"
+  },
+  {
+   "text": "Picked up a beam rifle",
+   "tr": "Pegou um fuzil de feixe"
+  },
+  {
+   "text": "Picked up %d rounds for beam rifle",
+   "tr": "Pegou %d balas para fuzil de feixe"
+  },
+  {
+   "text": "a beam rifle",
+   "tr": "um fuzil de feixe"
+  },
+  {
    "text": "Picked up a sniper rifle",
    "tr": "Pegou um fuzil de precisão"
   },

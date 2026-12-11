@@ -78,7 +78,7 @@ const char *lang_dossier_pak(void);      /* the menu / pause Saira pak of the la
 enum { LANG_PAUSE_PAK_NONE, LANG_PAUSE_PAK_PAUSE, LANG_PAUSE_PAK_SETTINGS, LANG_PAUSE_PAK_CONTROLS, LANG_PAUSE_PAK_VIDEO, LANG_PAUSE_PAK_WIDE, LANG_PAUSE_PAKS };   /* the pause's page groups (level.c pause_pak_group) */
 const char *lang_pause_pak(int group);   /* the pak the pause page group draws with: Japanese has a small one per group (ja_pause.pak, ja_settings.pak, ja_controls.pak, ja_video.pak, ja_wide.pak: tools/assets/ja_pause_paks.py) and none for a page outside them (English); the other languages: lang_dossier_pak */
 int lang_dossier_changed(const char **loaded);   /* #431: 1 when the pak in use is not *loaded (a LANGUAGE switch to or from any language with its own pak); *loaded takes it */
-enum { LANG_MODE_CAMPAIGN, LANG_MODE_FIREFIGHT, LANG_MODE_OUTPOST };   /* lang_level_open's mode: which B file (lang_<code>_ff.bin, lang_<code>_op.bin) */
+enum { LANG_MODE_CAMPAIGN, LANG_MODE_FIREFIGHT, LANG_MODE_OUTPOST, LANG_MODE_MULTIPLAYER };   /* lang_level_open's mode: which B file (lang_<code>_ff.bin, lang_<code>_op.bin; a match lang_<code>_mp.bin, MULTIPLAYER ELF only) */
 /* D2: the level's tables, read after the level's load (before the HEAP row): H, T (map_dir/lang_<code>.bin), B for a FIREFIGHT or OUTPOST mode. Each keeps
  * 2,048 KB free after it or is not read (English text, one serial line a level). Only for a language whose letters the HUD font draws (LANG_LEVEL_GLYPHS:
  * none yet, step 2 brings the accent atlas); English: nothing. Returns the tables read. */

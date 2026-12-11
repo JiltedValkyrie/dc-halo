@@ -20218,6 +20218,66 @@
    "tr": "Raccolto: Shotgun"
   },
   {
+   "text": "Picked up a battle rifle",
+   "tr": "Raccolto: Battle Rifle"
+  },
+  {
+   "text": "Picked up %d rounds for battle rifle",
+   "tr": "Raccolto: %d munizioni per Battle Rifle"
+  },
+  {
+   "text": "a battle rifle",
+   "tr": "Battle Rifle"
+  },
+  {
+   "text": "Picked up a magnum",
+   "tr": "Raccolto: Magnum"
+  },
+  {
+   "text": "Picked up %d rounds for magnum",
+   "tr": "Raccolto: %d munizioni per Magnum"
+  },
+  {
+   "text": "a magnum",
+   "tr": "Magnum"
+  },
+  {
+   "text": "Picked up a submachine gun",
+   "tr": "Raccolto: Submachine Gun"
+  },
+  {
+   "text": "Picked up %d rounds for submachine gun",
+   "tr": "Raccolto: %d munizioni per Submachine Gun"
+  },
+  {
+   "text": "a submachine gun",
+   "tr": "Submachine Gun"
+  },
+  {
+   "text": "Picked up a carbine",
+   "tr": "Raccolto: Carbine"
+  },
+  {
+   "text": "Picked up %d rounds for carbine",
+   "tr": "Raccolto: %d munizioni per Carbine"
+  },
+  {
+   "text": "a carbine",
+   "tr": "Carbine"
+  },
+  {
+   "text": "Picked up a beam rifle",
+   "tr": "Raccolto: Beam Rifle"
+  },
+  {
+   "text": "Picked up %d rounds for beam rifle",
+   "tr": "Raccolto: %d munizioni per Beam Rifle"
+  },
+  {
+   "text": "a beam rifle",
+   "tr": "Beam Rifle"
+  },
+  {
    "text": "Picked up a sniper rifle",
    "tr": "Raccolto: Sniper Rifle"
   },

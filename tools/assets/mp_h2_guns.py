@@ -231,7 +231,7 @@ GUNS = (
          unplayed=("energy_melee_2", "energy_sword_pose", "energy_sword_depletion")),   # the second strike alternates later; the pose and the battery's end have no slot
 )
 # #551: the pickup line of each gun, the words after "Picked up " in the host's hud item messages (ui\hud\hud_item_messages). The bake takes the string that reads exactly so
-# (mp_h2_assets.pickup_message); a gun whose name the host's list does not have gets no line (PICKUP_NONE), never another gun's.
+# (mp_h2_assets.pickup_message); a gun whose name the host's list does not have takes the same line from src/hud_item_own.h, else no line (PICKUP_NONE), never another gun's.
 PICKUP = {"battle_rifle": "a battle rifle", "magnum": "a magnum", "smg": "a submachine gun", "shotgun": "a shotgun", "sniper_rifle": "a sniper rifle",
           "plasma_rifle": "a plasma rifle", "needler": "a needler", "plasma_pistol": "a plasma pistol", "covenant_carbine": "a carbine",
           "rocket_launcher": "a rocket launcher", "beam_rifle": "a beam rifle", "energy_sword": "an energy sword"}

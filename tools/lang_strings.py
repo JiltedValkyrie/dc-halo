@@ -4,7 +4,7 @@ src/lang_en.json is the English list a translator works from: {"strings": [{"tex
 key), "files" where it is a literal, "ctx" a context key for one English text with two meanings (the site reads lang_trc(ctx, text)), "fmt" a composed text's
 format (the site reads LT(...)), "level" drawn in a level too (the part a level keeps), "blob" the tables it goes in (D2, Lead 2026-11-13; absent: "M"):
 M the menu and pause pages (lang_<code>.bin, only while a page is up), H the level's HUD, prompts, controls and map names (lang_<code>_hud.bin, with the
-level), F FIREFIGHT (lang_<code>_ff.bin) and O OUTPOST (lang_<code>_op.bin), only in that mode; S the OUTPOST story (tools/assets/outpost_story/*.txt: the
+level), F FIREFIGHT (lang_<code>_ff.bin), O OUTPOST (lang_<code>_op.bin) and P MULTIPLAYER (lang_<code>_mp.bin, the match's own words), only in that mode; S the OUTPOST story (tools/assets/outpost_story/*.txt: the
 reports, the ending, the briefings and debriefs; #344): never a table, the translated story image lang_<code>_story.bin (outpost_story.py story_bytes_lang)
 the STORY pages and the reader open in place of outpost_story.bin. A translator does M and H first, F, O and S last. The
 map's tag text is in src/tag_text_en.json (tools/lang_tags.py, from the built maps): its ui\\ rows go in H, a map's in T (<map>/lang_<code>.bin, one
@@ -34,10 +34,10 @@ LEVEL_FILES = ()   # files drawn only in a level (the HUD, level.c's overlays): 
 # D2: whole files whose text the level draws (hud.c's text sink and the menu sinks look each one up), and the blobs it goes in. controls.c and map.c are the
 # menu's too (the CONTROLS page, the level list). Not here: outpost_names.h, outpost_callsigns.h (names, never translated), level.c (SITE_FILES).
 BLOB_FILES = {
-    "src/hud_game.c": "H", "src/controls.c": "MH", "src/controls_ui.h": "H", "src/map.c": "MH", "src/musicstream.c": "H", "src/credits_play.c": "H",
+    "src/hud_game.c": "H", "src/hud_item_own.h": "P", "src/controls.c": "MH", "src/controls_ui.h": "H", "src/map.c": "MH", "src/musicstream.c": "H", "src/credits_play.c": "H",
     "src/credits_text.c": "H",
     "src/outpost_intro_play.c": "O", "src/outpost_intro_text.c": "O", "src/outpost_talk.c": "O",
-    "src/mp_hud.h": "H", "src/mp_carnage.h": "H",   # MULTIPLAYER: the kill feed, state and score lines (mp_hud_text / mp_hud_format) and the CARNAGE REPORT's words (H: the match keeps H)
+    "src/mp_hud.h": "P", "src/mp_carnage.h": "P",   # MULTIPLAYER: the kill feed, state and score lines (mp_hud_text / mp_hud_format) and the CARNAGE REPORT's words (P: a match's own table, beside H)
 }
 FORMAT_FILES = ("src/mp_hud.h",)   # the table's own templates: each is a format (mp_hud_format walks its %s / %d / %.2f), a translation keeps the conversions
 BLOB_GLOBS = (("src/firefight*.h", "F"), ("src/ff_*.h", "F"), ("src/outpost_*.h", "O"))
@@ -46,7 +46,7 @@ SITE_FILES = ("src/level.c",)   # mixed files (debug rows next to prompts): only
 LINE_MARK = re.compile(r"/\*\s*LANG ([HB])\s*\*/")
 SITE_CALL = {"LH": "H", "LB": "FO"}
 MARK_BLOB = {"H": "H", "B": "FO"}
-BLOB_ORDER = "MHTFOS"
+BLOB_ORDER = "MHTFOSP"
 STORY_FILES = "tools/assets/outpost_story"   # #344: the S rows' source (outpost_story.story_texts)
 ONLY_CALLS = {"src/credits_text.c": ("H",)}   # the credits: the headers (H("Music")) are text, the names (N(...)) are not
 DEV_BEGIN, DEV_END = "LANG DEV BEGIN", "LANG DEV END"   # a comment pair around dev-image rows (DEBUG, COMPARE, TOOLS, test-image rows): never in a table

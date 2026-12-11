@@ -20215,6 +20215,66 @@
    "tr": "Πήρες shotgun"
   },
   {
+   "text": "Picked up a battle rifle",
+   "tr": "Πήρες battle rifle"
+  },
+  {
+   "text": "Picked up %d rounds for battle rifle",
+   "tr": "Πήρες %d φυσίγγια για battle rifle"
+  },
+  {
+   "text": "a battle rifle",
+   "tr": "battle rifle"
+  },
+  {
+   "text": "Picked up a magnum",
+   "tr": "Πήρες magnum"
+  },
+  {
+   "text": "Picked up %d rounds for magnum",
+   "tr": "Πήρες %d φυσίγγια για magnum"
+  },
+  {
+   "text": "a magnum",
+   "tr": "magnum"
+  },
+  {
+   "text": "Picked up a submachine gun",
+   "tr": "Πήρες submachine gun"
+  },
+  {
+   "text": "Picked up %d rounds for submachine gun",
+   "tr": "Πήρες %d φυσίγγια για submachine gun"
+  },
+  {
+   "text": "a submachine gun",
+   "tr": "submachine gun"
+  },
+  {
+   "text": "Picked up a carbine",
+   "tr": "Πήρες carbine"
+  },
+  {
+   "text": "Picked up %d rounds for carbine",
+   "tr": "Πήρες %d φυσίγγια για carbine"
+  },
+  {
+   "text": "a carbine",
+   "tr": "carbine"
+  },
+  {
+   "text": "Picked up a beam rifle",
+   "tr": "Πήρες beam rifle"
+  },
+  {
+   "text": "Picked up %d rounds for beam rifle",
+   "tr": "Πήρες %d φυσίγγια για beam rifle"
+  },
+  {
+   "text": "a beam rifle",
+   "tr": "beam rifle"
+  },
+  {
    "text": "Picked up a sniper rifle",
    "tr": "Πήρες sniper rifle"
   },

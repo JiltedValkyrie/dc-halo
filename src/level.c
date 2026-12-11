@@ -45018,7 +45018,7 @@ resident_fallback:
     ja_level_glyphs_open();   /* F-LANG-JA: the glyph file and pool first: the HUD text and the subtitles share them */
     subtitles_level_open();   /* F-SUBTITLES: before the HEAP row, which then counts them */
     lang_mission(1);   /* 2026-11-16: no language change from here to unload_assets, every mode (lang.c lang_set refuses) */
-    lang_level_open(mp_mode ? NULL : map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN);   /* D2: H, T, F; each keeps the RAM floor (ram_floor.h) free or is not read. MP: H only (map_dir NULL: no T; the match's HUD and pause words, mp_hud.h) */
+    lang_level_open(mp_mode ? NULL : map_root(), mp_mode ? LANG_MODE_MULTIPLAYER : firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN);   /* D2: H, T, F; each keeps the RAM floor (ram_floor.h) free or is not read. MP: H and P (map_dir NULL: no T; P the match's HUD, pause and pickup words, lang_<code>_mp.bin) */
     if (mp_mode) sxfar_load_meshes();   /* #534: the match's far figure, after every other load, right before the HEAP row, only while the match floor stays free past it (MP_XFAR_RAM_FREE) */
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();

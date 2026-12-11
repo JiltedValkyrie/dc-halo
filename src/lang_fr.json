@@ -10978,6 +10978,66 @@
    "tr": "Ramassé un shotgun"
   },
   {
+   "text": "Picked up a battle rifle",
+   "tr": "Ramassé un battle rifle"
+  },
+  {
+   "text": "Picked up %d rounds for battle rifle",
+   "tr": "Ramassé %d munitions pour battle rifle"
+  },
+  {
+   "text": "a battle rifle",
+   "tr": "un battle rifle"
+  },
+  {
+   "text": "Picked up a magnum",
+   "tr": "Ramassé un magnum"
+  },
+  {
+   "text": "Picked up %d rounds for magnum",
+   "tr": "Ramassé %d munitions pour magnum"
+  },
+  {
+   "text": "a magnum",
+   "tr": "un magnum"
+  },
+  {
+   "text": "Picked up a submachine gun",
+   "tr": "Ramassé un submachine gun"
+  },
+  {
+   "text": "Picked up %d rounds for submachine gun",
+   "tr": "Ramassé %d munitions pour submachine gun"
+  },
+  {
+   "text": "a submachine gun",
+   "tr": "un submachine gun"
+  },
+  {
+   "text": "Picked up a carbine",
+   "tr": "Ramassé un carbine"
+  },
+  {
+   "text": "Picked up %d rounds for carbine",
+   "tr": "Ramassé %d munitions pour carbine"
+  },
+  {
+   "text": "a carbine",
+   "tr": "un carbine"
+  },
+  {
+   "text": "Picked up a beam rifle",
+   "tr": "Ramassé un beam rifle"
+  },
+  {
+   "text": "Picked up %d rounds for beam rifle",
+   "tr": "Ramassé %d munitions pour beam rifle"
+  },
+  {
+   "text": "a beam rifle",
+   "tr": "un beam rifle"
+  },
+  {
    "text": "Picked up a sniper rifle",
    "tr": "Ramassé un sniper rifle"
   },

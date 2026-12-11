@@ -10802,6 +10802,66 @@
    "tr": "Подобрано: дробовик"
   },
   {
+   "text": "Picked up a battle rifle",
+   "tr": "Подобрано: боевая винтовка"
+  },
+  {
+   "text": "Picked up %d rounds for battle rifle",
+   "tr": "Подобраны патроны к боевой винтовке: %d"
+  },
+  {
+   "text": "a battle rifle",
+   "tr": "боевую винтовку"
+  },
+  {
+   "text": "Picked up a magnum",
+   "tr": "Подобрано: магнум"
+  },
+  {
+   "text": "Picked up %d rounds for magnum",
+   "tr": "Подобраны патроны к магнуму: %d"
+  },
+  {
+   "text": "a magnum",
+   "tr": "магнум"
+  },
+  {
+   "text": "Picked up a submachine gun",
+   "tr": "Подобрано: пистолет-пулемёт"
+  },
+  {
+   "text": "Picked up %d rounds for submachine gun",
+   "tr": "Подобраны патроны к пистолету-пулемёту: %d"
+  },
+  {
+   "text": "a submachine gun",
+   "tr": "пистолет-пулемёт"
+  },
+  {
+   "text": "Picked up a carbine",
+   "tr": "Подобрано: карабин"
+  },
+  {
+   "text": "Picked up %d rounds for carbine",
+   "tr": "Подобраны патроны к карабину: %d"
+  },
+  {
+   "text": "a carbine",
+   "tr": "карабин"
+  },
+  {
+   "text": "Picked up a beam rifle",
+   "tr": "Подобрано: лучевая винтовка"
+  },
+  {
+   "text": "Picked up %d rounds for beam rifle",
+   "tr": "Подобраны патроны к лучевой винтовке: %d"
+  },
+  {
+   "text": "a beam rifle",
+   "tr": "лучевую винтовку"
+  },
+  {
    "text": "Picked up a sniper rifle",
    "tr": "Подобрано: снайперская винтовка"
   },

@@ -83,6 +83,20 @@ static struct { char text[192]; int start, valid, announced; } log_lines[MAX_LOG
 static struct { int on, start, done; } saving;   /* F-SAVING-LINE (#9): the SAVING line, hud_game_saving; done -1 while the VMU write runs */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 static char mp_state_text[96];   /* MULTIPLAYER: the game engine's state text (hud_set_state_text), hud_game_mp_state; MP ELF only */
+#include "hud_item_own.h"
+/* #551: an items string, the tag's or past it one of hud_item_own.h, as the units hud_string_get gives (one at a time: the caller reads it before the next). */
+static int item_string(const uint8_t *b, uint32_t size, int index, const uint16_t **text, int *length) {
+    static uint16_t units[48];
+    const int own = index - HUD_ITEM_OWN;
+    if (own < 0 || own >= 2 * (int)(sizeof(hud_item_own) / sizeof(hud_item_own[0]))) return hud_string_get(b, size, index, text, length);
+    const char *s = hud_item_own[own >> 1][own & 1];
+    int n = 0;
+    while (s[n] && n < (int)(sizeof(units) / sizeof(units[0]))) { units[n] = (uint16_t)(unsigned char)s[n]; n++; }
+    *text = units; *length = n;
+    return 1;
+}
+#else
+#define item_string hud_string_get
 #endif
 /* MSGDIAG: what the message layer did, kept for the VERBOSE row and printed to the serial line on a change (never per frame), so a real-hardware boot says whether a
  * message was queued, drawn or dropped and why. */
@@ -1031,7 +1045,7 @@ static void draw_messages(int now) {
                     int length;
                     runs[count].icon = -1;
                     runs[count].text[0] = 0;
-                    if (items && hud_string_get(items, size, swap_item, &text, &length)) {
+                    if (items && item_string(items, size, swap_item, &text, &length)) {
                         const int skip = hud_item_name_skip(text, length);   /* the pickup line names the weapon after "Picked up " */
                         to_ascii(text + skip, length - skip, runs[count].text, sizeof(runs[count].text));
                     }
@@ -1233,7 +1247,7 @@ void hud_game_item(int string_index, int quantity, int ticks) {
     const uint8_t *items = tag_blob(NULL, items_tag, &size);
     const uint16_t *text;
     int length;
-    if (!items || !hud_string_get(items, size, string_index, &text, &length)) {
+    if (!items || !item_string(items, size, string_index, &text, &length)) {
         diag.dropped++;
         printf("MSG item #%d DROPPED: %s\n", string_index, items ? "no such string in the item messages" : "the item messages tag is not loaded");
         return;

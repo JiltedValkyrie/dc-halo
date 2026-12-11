@@ -20215,6 +20215,66 @@
    "tr": "ショットガンを拾った"
   },
   {
+   "text": "Picked up a battle rifle",
+   "tr": "バトルライフルを拾った"
+  },
+  {
+   "text": "Picked up %d rounds for battle rifle",
+   "tr": "バトルライフル用 %d発を拾った"
+  },
+  {
+   "text": "a battle rifle",
+   "tr": "バトルライフル"
+  },
+  {
+   "text": "Picked up a magnum",
+   "tr": "マグナムを拾った"
+  },
+  {
+   "text": "Picked up %d rounds for magnum",
+   "tr": "マグナム用 %d発を拾った"
+  },
+  {
+   "text": "a magnum",
+   "tr": "マグナム"
+  },
+  {
+   "text": "Picked up a submachine gun",
+   "tr": "サブマシンガンを拾った"
+  },
+  {
+   "text": "Picked up %d rounds for submachine gun",
+   "tr": "サブマシンガン用 %d発を拾った"
+  },
+  {
+   "text": "a submachine gun",
+   "tr": "サブマシンガン"
+  },
+  {
+   "text": "Picked up a carbine",
+   "tr": "カービンを拾った"
+  },
+  {
+   "text": "Picked up %d rounds for carbine",
+   "tr": "カービン用 %d発を拾った"
+  },
+  {
+   "text": "a carbine",
+   "tr": "カービン"
+  },
+  {
+   "text": "Picked up a beam rifle",
+   "tr": "ビームライフルを拾った"
+  },
+  {
+   "text": "Picked up %d rounds for beam rifle",
+   "tr": "ビームライフル用 %d発を拾った"
+  },
+  {
+   "text": "a beam rifle",
+   "tr": "ビームライフル"
+  },
+  {
    "text": "Picked up a sniper rifle",
    "tr": "スナイパーライフルを拾った"
   },

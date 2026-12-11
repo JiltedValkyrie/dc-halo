@@ -258,6 +258,10 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
         cut, low = default_cuts(rm)
     cut = cut or load_cut(DATA / f"{key}_cut.json")
     low = low or load_cut(DATA / f"{key}_low.json")
+    import h2_pickup_prims   # #562: a pickup built from simple shapes where the disc's low level is a card stand-in that draws badly
+    prim = h2_pickup_prims.pickup(rm, key)
+    if prim:
+        rm, low = prim
     names = [nd["name"] for nd in rm["nodes"]]
     for c in (cut, low):
         if c["nodes"] != names:

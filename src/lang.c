@@ -322,10 +322,18 @@ int lang_level_open(const char *map_dir, int mode) {
     char path[3][64];
     snprintf(path[0], sizeof path[0], "/cd/lang_%s_hud.bin", lang_codes[lang_now]);
     snprintf(path[1], sizeof path[1], "%s/lang_%s.bin", map_dir ? map_dir : "/cd", lang_codes[lang_now]);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    snprintf(path[2], sizeof path[2], "/cd/lang_%s_%s.bin", lang_codes[lang_now], mode == LANG_MODE_OUTPOST ? "op" : mode == LANG_MODE_MULTIPLAYER ? "mp" : "ff");   /* a match: its own words in B */
+#else
     snprintf(path[2], sizeof path[2], "/cd/lang_%s_%s.bin", lang_codes[lang_now], mode == LANG_MODE_OUTPOST ? "op" : "ff");
+#endif
     const int blob[3] = { LANG_BLOB_H, LANG_BLOB_T, LANG_BLOB_B };
     int read = 0;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    for (int i = 0; i < (mode == LANG_MODE_FIREFIGHT || mode == LANG_MODE_OUTPOST || mode == LANG_MODE_MULTIPLAYER ? 3 : 2); i++) {
+#else
     for (int i = 0; i < (mode == LANG_MODE_FIREFIGHT || mode == LANG_MODE_OUTPOST ? 3 : 2); i++) {
+#endif
         if (i == 1 && !map_dir) continue;   /* O2: no map (the OUTPOST opening, a reader): no T */
         const char *why;
         const int r = slot_read(blob[i], path[i], &why);
