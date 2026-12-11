@@ -57,6 +57,7 @@ typedef struct {
     int8_t owner[MP_ODDBALL_MAX_BALLS];        /* current_ball_owner: player, MP_NONE */
     uint8_t touched[MP_ODDBALL_OBJECTS];       /* away from its spawn: taken since the last reset */
     uint16_t created;                          /* bit i: ball i's object exists (type 0) */
+    uint16_t stowed;                           /* bit p: the level says player p's ball is put away (a driver or gunner seat, units.c:7684-7692): not the current weapon, so no time, no speed, no depower (:655-678) */
     int32_t last_owned[MP_ODDBALL_OBJECTS];
     float pos[MP_ODDBALL_OBJECTS][3];          /* where it lies / is drawn: the holder's position while held */
     /* play: the players */
@@ -89,6 +90,7 @@ static inline void mp_oddball_flush(mp_oddball_t *o) { o->nsound = o->nmsg = 0; 
 static inline float mp_oddball_speed(const mp_oddball_t *o, int player) {
     int held = 0;
     for (int i = 0; i < o->ball_count; i++) held |= o->owner[i] == player;
+    if (player >= 0 && player < MP_MAX_PLAYERS && (o->stowed >> player & 1u)) held = 0;
     return !held ? 1.0f : o->speed_with_ball == 1 ? 1.0f : o->speed_with_ball == 2 ? 1.25f : 0.75f;
 }
 static inline int mp_oddball_timer(const mp_oddball_t *o, int ball) { return ball < MP_ODDBALL_OBJECTS ? o->timer[ball] : 0; }
@@ -193,8 +195,11 @@ static inline int mp_oddball_held(const mp_oddball_t *o, int player) {
     for (int i = 0; i < o->ball_count; i++) n += o->owner[i] == player;
     return n;
 }
-/* the trait of a player now (oddball_test_trait :1151-1166): with the ball, or without */
-static inline int mp_oddball_trait(const mp_oddball_t *o, int player) { return mp_oddball_held(o, player) ? o->trait_with_ball : o->trait_without_ball; }
+/* the trait of a player now (oddball_test_trait :1151-1166): with the ball, or without; a ball put away (stowed) is no owner (:655-678) */
+static inline int mp_oddball_trait(const mp_oddball_t *o, int player) {
+    const int stowed = player >= 0 && player < MP_MAX_PLAYERS && (o->stowed >> player & 1u);
+    return !stowed && mp_oddball_held(o, player) ? o->trait_with_ball : o->trait_without_ball;
+}
 
 /* ---- events from the level ---- */
 
@@ -274,7 +279,7 @@ static inline void mp_oddball_tick(mp_oddball_t *o, mp_game_t *g, const mp_netga
     }
     for (int p = 0; p < g->count; p++) {   /* B: oddball_engine_player_update */
         o->state[p].str = 0;
-        const int held = mp_oddball_held(o, p);
+        const int held = (o->stowed >> p & 1u) ? 0 : mp_oddball_held(o, p);   /* oddball.c:655-678: the owner counts only while the ball is the current weapon */
         if (held > 0) {
             if (o->trait_with_ball != MP_TRAIT_INVISIBLE) o->depower |= (uint8_t)(1u << p);
         }

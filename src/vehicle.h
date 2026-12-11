@@ -507,8 +507,9 @@ enum { VEHICLE_SEAT_NONE = 0, VEHICLE_SEAT_OCCUPIED = 1, VEHICLE_SEAT_AVAILABLE 
 /* 9c P1: what the level knows about the units aboard, for the player who looks at a seat (the port's vehicle table has no teams).
  * evictable: bit s = seat s holds an AI actor that ai/ai.c:876 ai_try_vehicle_eviction(occupant, player, FALSE) accepts (the entrant is a player and NOT an enemy of the actor's team).
  * enemy_aboard: a unit of a team hostile to the player rides this vehicle: units.c:2993 unit_can_enter_seat is FALSE for a player at every seat (the occupant of a seat is still
- * reported, so a friendly rider's seat can still be evicted). NULL = nobody evictable, no enemy aboard. */
-typedef struct { uint32_t evictable; uint8_t enemy_aboard; } vehicle_entrant_t;
+ * reported, so a friendly rider's seat can still be evicted). NULL = nobody evictable, no enemy aboard.
+ * refused (multiplayer only, #577): seat flags (DCVH_SEAT_DRIVER / DCVH_SEAT_GUNNER) of the seats this entrant may not take; a Halo 2 flag or ball carrier (Halo 2 function_c92c0). */
+typedef struct { uint32_t evictable; uint8_t enemy_aboard, refused; } vehicle_entrant_t;
 /* units.c:2993 unit_can_enter_seat for the player plus the eviction test of unit_find_nearby_seat (units.c:5232-5252), for one seat of the type, without the reach test:
  * VEHICLE_SEAT_AVAILABLE (the seat may be entered now), VEHICLE_SEAT_OCCUPIED (taken by an evictable AI rider), VEHICLE_SEAT_NONE. */
 int vehicle_seat_state(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_entrant_t *entrant);

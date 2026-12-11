@@ -1838,7 +1838,25 @@ def mp_bot_rows(mp_body, bodies):
     return (variant, aifire, appear, pick, percep), info
 
 
+# #577: level.c lets a CTF flag or Oddball ball carrier melee with its own blow (flag_melee, ball_melee) because these tags leave prevents melee clear
+# (weapon flags bit 9, items/weapon_definitions.h; read in units/bipeds.c:4360-4362). A map whose flag or ball sets it stops the bake.
+CARRIER_TAGS = ("weapons\\flag\\flag", "weapons\\ball\\ball")
+PREVENTS_MELEE = 1 << 9
+
+
+def carrier_melee_check(m):
+    for path in CARRIER_TAGS:
+        try:
+            tag = m.tag("weap", path)
+        except KeyError:
+            continue   # a map without the flag or ball (every campaign map)
+        flags = int(tag.node["weapon flags"])
+        if flags & PREVENTS_MELEE:
+            raise ValueError(f"{path}: weapon flags 0x{flags:08X} set prevents melee (bit 9); level.c flag_melee / ball_melee no longer match the map")
+
+
 def build(m):
+    carrier_melee_check(m)
     ammo_rounds = {}
     reg = Projectiles()
     weapons, triggers, winfo, melees = weapon_records(m, ammo_rounds, reg)

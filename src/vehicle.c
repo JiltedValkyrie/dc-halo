@@ -1411,6 +1411,9 @@ int vehicle_seat_state(const vehicle_defs_t *defs, const vehicle_t *v, int seat,
     const dcvh_seat_t *row = seat_row(defs, v, seat);
     if (!row || seat < 0 || seat >= VEHICLE_MAX_SEATS) return VEHICLE_SEAT_NONE;
     const int filled = v->rider[seat] || ((row->flags & DCVH_SEAT_DRIVER) && v->driver >= 0) || ((row->flags & DCVH_SEAT_GUNNER) && v->gunner >= 0);
+#if DCE_MULTIPLAYER
+    if (entrant && (row->flags & entrant->refused & (DCVH_SEAT_DRIVER | DCVH_SEAT_GUNNER))) return VEHICLE_SEAT_NONE;   /* #577: a Halo 2 carrier takes no driver or gunner seat, not even by eviction */
+#endif
     if (!filled && !(entrant && entrant->enemy_aboard)) return VEHICLE_SEAT_AVAILABLE;
     if (v->rider[seat] == 2 && v->rider_actor[seat] && entrant && (entrant->evictable >> seat & 1u)) return VEHICLE_SEAT_OCCUPIED;   /* occupant->unit.actor_index != NONE */
     return VEHICLE_SEAT_NONE;

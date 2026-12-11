@@ -601,10 +601,32 @@ def enabled():
     return bool(m and int(m.group(1)))
 
 
+# #577: the seat rule level.c follows for a flag or ball carrier on a Halo 2 arena (MP_H2_CARRIER_SEATS) comes from these tags' weapon flags (weap +0x12C, Halo 2 decomp
+# weapons.cpp:100-136): bit 3 must be readied, bit 20 refused from a driver seat, bit 21 refused from a gunner seat (function_c92c0, function_101380 / function_1013e0).
+# Every arena carries 0x00340058 (flag) and 0x003400D8 (ball); a map whose tags drop one of the three bits stops the bake, so the game never follows a rule its map does not have.
+CARRIER_TAGS = ("objects\\weapons\\multiplayer\\flag\\flag", "objects\\weapons\\multiplayer\\ball\\ball")
+CARRIER_FLAGS_AT = 0x12C
+CARRIER_BITS = (1 << 3) | (1 << 20) | (1 << 21)
+CARRIER_NO_MELEE = 1 << 9      # prevents melee: clear on every arena (Halo 2 unit_action_melee_attack), so both carriers melee
+
+
+def carrier_check(m, h2_name):
+    for name in CARRIER_TAGS:
+        hit = [t for t in m.tags if t[0] == "weap" and t[4] == name]
+        if not hit:
+            raise ValueError(f"{h2_name}: no {name} weapon tag, the carrier's seat rule has no source")
+        word = struct.unpack_from("<I", m.m, m.off(hit[0][2]) + CARRIER_FLAGS_AT)[0]
+        if word & CARRIER_BITS != CARRIER_BITS:
+            raise ValueError(f"{h2_name}: {name} weapon flags 0x{word:08X} lack bits 3 / 20 / 21; level.c MP_H2_CARRIER_SEATS no longer matches the map")
+        if word & CARRIER_NO_MELEE:
+            raise ValueError(f"{h2_name}: {name} weapon flags 0x{word:08X} set prevents melee (bit 9); level.c flag_melee / ball_melee no longer match the map")
+
+
 def h2_data(h2_name):
     """The map's h2_weapon dict for the Halo 2 guns of mp_h2_guns.GUNS (the shape h2_weapon.py writes as JSON)."""
     import h2map
     with h2map.H2Map(h2map.find_map(h2_name + ".map")) as m:
+        carrier_check(m, h2_name)
         table = h2_weapon.damage_table(m)
         sp = h2_weapon.spartan(m)
         return dict(map=h2_name, spartan=sp, weapons=[h2_weapon.read_weapon(m, g["weapon"], table, sp) for g in guns.GUNS], damage_table=table,

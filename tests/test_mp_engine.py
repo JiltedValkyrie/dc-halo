@@ -643,7 +643,7 @@ class MpBotGrenade(unittest.TestCase):
         act = lv[lv.index("static void mp_level_bot_act(mp_run_t *r, int p) {"):]
         act = act[:act.index("\n}\n")]
         self.assertIn("r->gthrow[b].state = GTHROW_IDLE; return; }", act)   # a death in the wind-up cancels
-        self.assertIn("if (o->grenade && r->gren[b] && !gthrow_busy(gt)) gthrow_begin(gt, now);", act)
+        self.assertIn("if (o->grenade && !held && r->gren[b] && !gthrow_busy(gt)) gthrow_begin(gt, now);", act)   # #573 #577: a carrier never throws
         self.assertIn("gameplay_mp_bot_throw(&gameplay, s, eye, to)", act)
         self.assertIn("o->fire && !throwing", act)   # the weapon is busy during the throw
         bodies = lv[lv.index("static void mp_level_bodies(mp_run_t *r) {"):]

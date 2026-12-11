@@ -736,7 +736,9 @@ static int campaign_resident_take(void) {
     memset(&devices, 0, sizeof(devices));
     return 0;
 }
+static void cine_foot_give(void);   /* below, with the scene footsteps: their state is heap on the MP ELF too */
 static void campaign_resident_give(void) {
+    cine_foot_give();
     if (!campaign_resident) return;
     gameplay_release(&checkpoint.combat); ai_state_release(&checkpoint.ai);
     free(campaign_resident);
@@ -1517,6 +1519,7 @@ static int mp_level_carrying(void);   /* the human holds the flag or the ball: i
 #define MP_CARRYING() (mp_mode && mp_level_carrying())
 static int mp_level_carrying_ball(void);   /* the human holds the ODDBALL ball (not the flag): the ball's weapon fires nothing and throws no grenade, but melees (weapons ball tag: prevents melee not set) */
 #define MP_BALL_HELD() (mp_mode && mp_level_carrying_ball())
+static int mp_level_carry_trigger(int p, int trig);   /* #573 #577: a trigger with the flag or ball readied drops it and fires nothing (below mp_level_holds) */
 static int mp_level_ball_hand(void);   /* #214: the ball model in the human carrier's first-person hand (models[] index), -1 none */
 static int mp_level_actor_ball(int slot);   /* #214: the ball model in this actor's hand (a bot or remote carrier), -1 none */
 static uint8_t mp_ball_hand_seen;   /* #214: a carrier's hand drew the ball last frame (capture_held); mp_art_sync then draws no carried ball */
@@ -1597,6 +1600,8 @@ static uint8_t mp_lift_in, mp_lift_cue;                                   /* the
 #define MP_DRAW_OPTION VIDEO_DRAW_MP   /* F15.d (b3 item 2), 100 % since F-MP-DRAW-100 (2026-11-06; menu.h VIDEO_DRAW_MP); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
 static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_t *rule);   /* who may enter: units.c:2993 */
+static uint8_t mp_level_carrier_seats(int p);   /* #577: the seats a Halo 2 flag or ball carrier may not take (vehicle_entrant_t.refused) */
+static int mp_level_in_seat(int p, int *stowed);   /* #577: player p is seated; *stowed: a driver or gunner seat (flag or ball put away) */
 #define MP_NV_SMALL __attribute__((noinline, cold))   /* cold glue: resident offset budget */
 static int mp_nv_splat_by, mp_nv_runover;   /* the driver a run-over's damage belongs to, while vehicle_runover_frame runs */
 static int mp_level_remote_gun(int ai, float aim[3], unsigned *held);   /* the guest human at a gun (F-NET-VEH-COMBAT) */
@@ -10850,6 +10855,18 @@ static void skull_art_sync(void) {
 }
 /* The ball is in the player's hand: a held skull (single player) or the Oddball ball (MULTIPLAYER). Its melee is ball_melee (weapon_melee_begin_with, player_melee_blow). */
 #define BALL_IN_HAND() ((skull_held && skull_world_ok() && skull_art_model >= 0) || MP_BALL_HELD())
+#if DCE_MULTIPLAYER
+/* #577: the CTF flag's own melee. OpenCE weapons\flag\flag leaves prevents melee (weapon flags bit 9) clear on every Halo CE map read, so the carrier melees (units/bipeds.c:4360-4362)
+ * with the flag's blow (units.c:9194-9207): jpt weapons\flag\melee 80 damage (lower = upper), its first person melee animation 40 frames, blow at key frame 6. The swing sound
+ * (sound\sfx\weapons\weapon_anims\flag_melee) is not on the disc: no swing sound, as the ball. The Halo 2 flag tag leaves bit 9 clear too (Halo 2 unit_action_melee_attack). The bake stops on a map that sets bit 9 on the flag or
+ * ball (export_weapons.carrier_melee_check, mp_h2_weapons.carrier_check). */
+static const wpn_melee_t flag_melee = { .damage_sound = WPN_NONE, .anim_sound = WPN_NONE, .damage_min = 80.0f, .damage_lo = 80.0f, .damage_hi = 80.0f,
+                                        .damage = WPN_NO_DAMAGE, .response = WPN_NO_DAMAGE, .fp_ticks = 40, .key_frame = 6, .sound_frame = 0 };
+#define FLAG_IN_HAND() (MP_CARRYING() && !MP_BALL_HELD())
+#define CARRY_OWN_SWING() (BALL_IN_HAND() || FLAG_IN_HAND())   /* the swing is the carried object's: no gun swing sound */
+#else
+#define CARRY_OWN_SWING() BALL_IN_HAND()
+#endif
 /* HELD SKULL IN THE RIGHT HAND (design rule via Lead 2026-11-06: no first-person ball bake; DEPARTURE: the world skull model stands in for weapons ball fp, no fp memory): while a skull is held and its model is
  * bound the gun and hands are not drawn (draw_viewmodel), the skull is drawn at the right hand, steady (no bob, no spin: Gouache), and the melee swings it as an arc timed on the swing (28 frames, blow at key
  * frame 6, a quarter cut: the blow at tick 6 of 21, the return over the rest). The HUD shows no ammo and no crosshair (the ball's hud interface is null; grenades keep their count). A map without the model
@@ -39410,6 +39427,9 @@ static void player_melee_blow(void) {
     set_camera();
     skull_held_apply();   /* the skull's reach for this blow */
     const wpn_melee_t *m=SKULL_IN_HAND() ? &skull_melee : BALL_IN_HAND() ? &ball_melee : weapon_melee(weapon.kind);   /* the campaign skull: its own blow, 100 (her design); the Oddball ball: 80 (OpenCE weapons ball melee) */
+#if DCE_MULTIPLAYER
+    if (FLAG_IN_HAND()) m = &flag_melee;   /* #577 */
+#endif
     float scale=throttle_forward*(gameplay.player.crouched ? .55f : 1.0f);
     scale=scale<0.0f ? 0.0f : scale>1.0f ? 1.0f : scale;
     if(air_time>15.0f/30.0f) scale=1.5f;
@@ -41520,6 +41540,7 @@ static int update_weapon_swap_weapons(const float feet[3]) {
         if(reload_hold>=SWAP_HOLD_TICKS*GP_STEP && !swap_latched) { swap_latched=1; mp_gate_use(0); }
         return 1;
     }
+    if(MP_CARRYING()) return 0;   /* #573 #577: the flag or ball (doesnt count toward maximum) offers no swap_for_weapon (players.c:4401-4415, :4440); a swap would drop it (units.c:7779-7794) */
 #endif
     if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0 || (firefight_mode && ff_term.offer)) { reload_hold=0;return 1; }   /* (the BUY TERMINAL's offer too) player_set_action_result: enter_vehicle (8), touch_device (10) and flip_vehicle (11, G / V2) outrank swap_for_weapon (6) */
     if(!campaign_armed || gameplay.player.dead || weapon_count(&weapon)<1) return 0;   /* one weapon is enough for the battery swap (weapon_can_swap) */
@@ -41718,6 +41739,9 @@ static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) {
         if (gameplay_factions_hostile(&gameplay, a->faction, GP_PLAYER_FACTION)) rule->enemy_aboard = 1;
         else rule->evictable |= 1u << s;
     }
+#if DCE_MULTIPLAYER
+    if (mp_mode) rule->refused = mp_level_carrier_seats(0);
+#endif
 }
 
 /* player_examine_nearby_objects for the vehicles, once a frame on foot: the ENTER_VEHICLE or EVICT_VEHICLE proposal and its prompt. It outranks every weapon action
@@ -45722,6 +45746,7 @@ resident_fallback:
             if(campaign_mode && player_vehicle<0) {
                 /* shared crouch/swap button (controls.c): tap crouches (toggle), hold swaps. Dedicated crouch also toggles. */
 #if DCE_MULTIPLAYER
+                if (!MP_CARRYING())   /* #573 #577: the flag or ball stays readied (player_control.c:709-729, players.c:5027) */
                 if (!mp_level_guest())
 #endif
                 if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && !SKULL_NO_FIRE() &&
@@ -45759,7 +45784,11 @@ resident_fallback:
                  * with L for a grenade, and L alone for the OpenCE zoom control (_button_scope_zoom). */
                 /* bipeds.c:4348: the swing starts when none is under way, the weapon allows it and the unit is not zoomed; the first
                  * person weapon plays its melee animation and the blow lands at the animation's key frame (player_melee_blow) */
-                if(((co.pressed>>ACT_MELEE)&1) && (!MP_CARRYING() || MP_BALL_HELD()) && (BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,SKULL_IN_HAND() ? &skull_melee : &ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* the flag refuses a melee, the ball does not (its tag: prevents melee not set); the ball swings its own 28 frames */
+#if DCE_MULTIPLAYER
+                if(((co.pressed>>ACT_MELEE)&1) && (FLAG_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,&flag_melee) : BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,SKULL_IN_HAND() ? &skull_melee : &ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* #577: flag and ball both melee (prevents melee clear on both tags), each with its own swing: flag 40 frames, ball 28 */
+#else
+                if(((co.pressed>>ACT_MELEE)&1) && (!MP_CARRYING() || MP_BALL_HELD()) && (BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,SKULL_IN_HAND() ? &skull_melee : &ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* campaign: a held skull swings the ball's 28 frames */
+#endif
 #if DCE_MULTIPLAYER
                     mp_fx_note(-1, NET_SNAP_EV_MELEE);
 #endif
@@ -45796,13 +45825,16 @@ resident_fallback:
                     gameplay_throw_grenade(&gameplay,cam,dir);
                 }
                 if(((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)) gameplay_switch_grenade(&gameplay);   /* units.c grenade type switch: the next type the player has; not during a throw (5753-5754) */
+#if DCE_MULTIPLAYER
+                if (MP_CARRYING()) zoom_level = -1;   /* #573 #577: player_control.c:728, every tick the flag or ball is readied */
+#endif
                 if(((co.pressed>>ACT_ZOOM)&1)
 #if WPN_H2_KINDS
                    && !weapon_dual_active(&weapon)   /* #530: ZOOM is the left gun's trigger */
 #endif
                   ) {
 #if DCE_MULTIPLAYER
-                    if (mp_mode != 2 || !gthrow_busy(&player_throw))
+                    if ((mp_mode != 2 || !gthrow_busy(&player_throw)) && !MP_CARRYING())   /* #573 #577: no zoom with the flag or ball readied (player_control.c:722-729) */
                     {
 #endif
                     const aim_weapon_t *aw=aim_tags_load()==0?aim_tags_weapon(weapon.kind):NULL;
@@ -46143,6 +46175,10 @@ after_input:
             const int seated_fire = player_vehicle >= 0;   /* the player fires from his seat (player_seat_fire): no first person weapon, the seat's muzzle and aiming screen */
             int mag_before = weapon.mag;
             const seat_fire_ammo_t ammo_before = { weapon.mag, weapon.reserve, weapon.age };
+#if DCE_MULTIPLAYER
+            if (mp_mode && mp_level_carry_trigger(0, (co.held & ((1u << ACT_FIRE) | (1u << ACT_GRENADE))) != 0))   /* #573 #577: this press dropped the flag or ball: */
+                co.held &= ~((1u << ACT_FIRE) | (1u << ACT_GRENADE) | (1u << ACT_ZOOM));                       /* no trigger (nor the left gun's) until let go */
+#endif
             int fire_held = ((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw) && !MP_CARRYING() && !SKULL_NO_FIRE();   /* the weapon is busy while a grenade is thrown (units.c:6043-6046); MULTIPLAYER: the flag or ball in his hands is the weapon and fires nothing */
             hud_trigger = fire_held;
             /* player_aim_projectile (aim_assist.c:550): the shot bends toward the autoaim target, within the deviation cone */
@@ -46210,7 +46246,7 @@ after_input:
                 mp_level_guest() ? 0 :
 #endif
                 weapon_melee_update(&weapon, dt);
-            if ((melee_ev & WPN_MELEE_SOUND) && !BALL_IN_HAND()) { uint32_t swing = weapon_melee(weapon.kind)->anim_sound; if (swing != WPN_NONE) sfx_play(swing, 200, 128); }
+            if ((melee_ev & WPN_MELEE_SOUND) && !CARRY_OWN_SWING()) { uint32_t swing = weapon_melee(weapon.kind)->anim_sound; if (swing != WPN_NONE) sfx_play(swing, 200, 128); }
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
@@ -47315,9 +47351,19 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
  * scene tick, so the ticks since the last frame are replayed from it (at most FOOT_MAX_TICKS), the step at the actor's drawn, floor snapped position. The listener
  * is the camera. A path clip with foot frames counts as moving (the recording's throttle is not baked: HYPOTHESIS, docs/archive/audio/AUDIO.md "Cutscene audio"). */
 typedef struct { int32_t start, tick; const char *clip; int left, right; uint8_t live; } cine_foot_t;
+#if DCE_MULTIPLAYER
+/* F-MP-OFFSET (#573): a match and a FIREFIGHT run play no scene, so the footstep state of the scene actors (3,072 B) is heap on the MP ELF, taken at a scene's start and given
+ * back with the campaign block (campaign_resident_give, before a match or a run). No block (no RAM): the scene plays without its footsteps. */
+static cine_foot_t *cine_foot;
+static void cine_foot_give(void) { free(cine_foot); cine_foot = NULL; }
+#else
 static cine_foot_t cine_foot[CINEMATIC_MAX_ACTORS];
+#endif
 static void cinematic_footsteps(const cinematic_frame_t *frame,float dt) {
     if(!footstep_loaded() || !models) return;
+#if DCE_MULTIPLAYER
+    if(!cine_foot) return;
+#endif
     shz_sincos_t y=shz_sincosf(yaw),p=shz_sincosf(pitch);
     const shz_vec3_t fwdv = shz_vec3_from_sincos(y, p); const float fwd[3]={fwdv.x,fwdv.y,fwdv.z},right[3]={y.sin,-y.cos,0.0f};
     footstep_frame(dt,cam,fwd,right);
@@ -47484,7 +47530,13 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     open_scene_animations(scene);
     float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
     stats_scene=scene;stats_previous_end=0;stats_valid=0;
+#if DCE_MULTIPLAYER
+    if(!cine_foot) cine_foot=memalign(32,CINEMATIC_MAX_ACTORS*sizeof(*cine_foot));   /* F-MP-OFFSET (#573): the scene footsteps' state, freed with the campaign block */
+    if(cine_foot) memset(cine_foot,0,CINEMATIC_MAX_ACTORS*sizeof(*cine_foot));
+    memset(&frame_profile,0,sizeof(frame_profile));io_prof_reset(&io_prof);   /* a scene start: its load is not frame IO */
+#else
     memset(&frame_profile,0,sizeof(frame_profile));memset(cine_foot,0,sizeof(cine_foot));io_prof_reset(&io_prof);   /* a scene start: its load is not frame IO */
+#endif
     memset(&wing_mem, 0, sizeof(wing_mem));   /* the ribbon block is the scene's now (the gameplay Banshees' trails are idle in a scene) */
     cinema_mode=1;wide_forced_off=1;   /* cutscenes run at 640x480: the heroes' textures need the whole pool, and no fallback reload mid-scene */
 #if SERIAL_VERBOSE
@@ -52199,6 +52251,46 @@ static void mp_horn_sound(int vi) {
 /* A match type that runs on the host and reaches guests through mp_net_modes.h: all but Slayer (mp_lobby_rules_valid says which types a lobby takes). */
 static inline int mp_level_mode_online(const mp_run_t *r) { return mp_mode == 2 && r->match.game.v.mode != MP_MODE_SLAYER; }
 static int mp_level_holds(const mp_run_t *r, int p);   /* this player has the flag or the ball (below, with the type's other helpers) */
+/* #573 #577: game/players.c:5016-5027: the primary or secondary (grenade) trigger with a must-be-readied weapon (the flag, the ball: items/weapons.c:738-753
+ * bit 3) drops it (unit_drop_current_weapon) and fires nothing; players.c:4393-4421: a player with either trigger held picks none up; units.c:12137: the dropper
+ * is ignored by it (ADAPT: until he leaves the touch sphere, the port has no flight for it to land from); ADAPT: the port keeps the gun up where OpenCE readies
+ * the next weapon, so nothing fires until both triggers are let go. p: the player (0 the human of this console); trig: either trigger held this frame or tick.
+ * A guest only holds its fire: the host drops it (mp_level_remote_weapon). 1 while this press has dropped one. */
+static uint32_t mp_carry_seen[MP_MAX_PLAYERS];   /* the tick + 1 a trigger was last seen held, 0 none */
+static uint32_t mp_carry_latch;                  /* bit p: this press dropped what p carried */
+static uint8_t mp_carry_ignore[4];               /* per flag (team) / ball: its dropper + 1, 0 none */
+static int mp_level_carry_trigger(int p, int trig) {
+    mp_run_t *r = mp_run;
+    if (!r || p < 0 || p >= MP_MAX_PLAYERS) return 0;
+    if (!trig) { mp_carry_seen[p] = 0; mp_carry_latch &= ~(1u << p); return 0; }
+    mp_carry_seen[p] = gameplay.tick + 1u;
+    if (mp_carry_latch >> p & 1u) return 1;
+    if (!mp_level_holds(r, p) || !r->match.game.p[p].alive) return 0;
+    mp_carry_latch |= 1u << p;
+    if (mp_level_guest()) return 1;
+    if (r->match.game.v.mode == MP_MODE_CTF) {
+        mp_ctf_t *c = &r->mode_st.ctf;
+        const int f = c->carrying[p];
+        mp_ctf_unit_died(c, p, r->body[p].pos);   /* the same drop as a death */
+        if (f >= 0 && f < 2) mp_carry_ignore[f] = (uint8_t)(p + 1);
+    } else {
+        mp_oddball_t *o = &r->mode_st.oddball;
+        for (int i = 0; i < o->ball_count && i < 4; i++)
+            if (o->owner[i] == p) mp_carry_ignore[i] = (uint8_t)(p + 1);
+        mp_oddball_player_killed(o, &r->match.game, MP_NONE, p, r->body[p].pos);   /* normal ball: the same drop as a death, no score */
+    }
+    printf("MULTIPLAYER: player %d dropped the %s (trigger)\n", p, r->match.game.v.mode == MP_MODE_CTF ? "flag" : "ball");   /* once per drop */
+    return 1;
+}
+/* The touch scan's rule for player p and object k (flag team / ball): no pickup with a trigger held, nor by its dropper until he has left it. */
+static int mp_level_carry_may_touch(int p, int k) {
+    return !(mp_carry_seen[p] && gameplay.tick + 1u - mp_carry_seen[p] <= 2u) && mp_carry_ignore[k] != p + 1;
+}
+/* #577: the blow of what player p carries (flag_melee / ball_melee), NULL when p carries nothing. */
+static const wpn_melee_t *mp_level_carried_melee(const mp_run_t *r, int p) {
+    if (!r || !mp_level_holds(r, p)) return NULL;
+    return r->match.game.v.mode == MP_MODE_ODDBALL ? &ball_melee : &flag_melee;
+}
 static void mp_fx_note(int slot, unsigned which) {
     mp_run_t *r = mp_run;
     if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST) return;
@@ -52585,7 +52677,8 @@ static void mp_art_sync(void) {
         if (r->art_model[0] < 0) break;
         for (int t = 0; t < 2; t++) {
             const int who = c->carrier[t];
-            if (who == 0) continue;
+            int stowed;
+            if (who == 0 || (who != MP_NONE && mp_level_in_seat(who, &stowed) && stowed)) continue;   /* #577: put away in a driver or gunner seat is not drawn (units.c:7689) */
             mp_cloth_add(mp_art_put(r->art_model[0], mp_art_carried_at(who, c->pos[t]), who == MP_NONE ? 0.0f : 0.8f, spin), t);
         }
         break;
@@ -52596,7 +52689,9 @@ static void mp_art_sync(void) {
         mp_ball_hand_seen = 0;
         if (r->art_model[1] < 0 || o->type != MP_BALL_NORMAL) break;
         for (int i = 0; i < o->ball_count && i < MP_ODDBALL_OBJECTS; i++) {
+            int stowed;
             if (!((o->created >> i) & 1u) || o->owner[i] == 0 || (in_hand && o->owner[i] != MP_NONE)) continue;
+            if (o->owner[i] != MP_NONE && mp_level_in_seat(o->owner[i], &stowed) && stowed) continue;   /* #577: put away in a driver or gunner seat is not drawn (units.c:7689) */
             mp_art_put(r->art_model[1], mp_art_carried_at(o->owner[i], o->pos[i]), o->owner[i] == MP_NONE ? 0.0f : 0.8f, spin);
         }
         break;
@@ -52917,7 +53012,9 @@ MP_NV_SMALL static void mp_level_bot_board(mp_run_t *r, int b, int vi, int item,
     const unsigned pref = mp_bot_seat_pref(&r->bot[b]);
     if (seat >= 0 && !mp_bot_seat_fits(pref, mp_level_seat_kind(v, seat))) {   /* #229: in press range, its persona's free seat on this vehicle (HYPOTHESIS: a human walks round to it) */
         int fit = -1;
-        for (int k = 0; k < vehicle_defs.types[v->type].seat_count && k < (int)MP_NV_SEATS && fit < 0; k++) if (!v->rider[k] && mp_bot_seat_fits(pref, mp_level_seat_kind(v, k))) fit = k;
+        for (int k = 0; k < vehicle_defs.types[v->type].seat_count && k < (int)MP_NV_SEATS && fit < 0; k++)
+            if (!v->rider[k] && mp_bot_seat_fits(pref, mp_level_seat_kind(v, k)) &&
+                    !(rule.refused && vehicle_seat_state(&vehicle_defs, v, k, &rule) == VEHICLE_SEAT_NONE)) fit = k;   /* #577: a Halo 2 carrier takes no driver or gunner seat, as a player's press */
         seat = fit;
     }
     if (seat >= 0 && seat < (int)MP_NV_SEATS && vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, slot)) {
@@ -53594,7 +53691,8 @@ static void mp_bot_take(mp_run_t *r, int b, int s) {
                    mp_inv_take_ammo(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, wi->weapon_kind, wi->amount ? wi->amount : r->guns[wi->weapon_kind].magazine) > 0;
             break;
         case WPN_ITEM_WEAPON:
-            if (wi->weapon_kind < WPN_TYPES) {
+            if (wi->weapon_kind < WPN_TYPES &&
+                    !(mp_level_holds(r, b + 1) && r->inv[b].kind[0] < WPN_TYPES && r->inv[b].kind[1] < WPN_TYPES)) {   /* #573 #577: a carrier with both slots full swaps for none (players.c:4401-4415, :4440); a free slot still takes it (:3807-3837) */
                 unsigned loaded, reserve;
                 mp_loadout_rounds(wi->weapon_kind, &loaded, &reserve);   /* a new weapon's rounds (weapons.c:870-871) */
                 const mp_bot_persona_t *pr = mp_bot_persona_row(r->bot[b].persona);
@@ -54061,8 +54159,12 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
         }
     }
     net_action_t action;
+    controls_out_t carried;   /* #573 #577: the flag or ball stays readied: no switch or zoom press reaches the selector, the zoom is cleared every tick (player_control.c:722-729) */
+    if (MP_CARRYING()) { carried = *co; carried.pressed &= ~((1u << ACT_SWITCH_WEAPON) | (1u << ACT_ZOOM)); co = &carried; r->online.outgoing.zoom = NET_INPUT_NONE; }
     mp_input_sample(&r->online.outgoing, co, pose, a, zooms, no_grenades, yaw, pitch, crouch_latched,
         blocked || !r->online.guest_valid || gameplay.player.dead || r->match.game.over, &action);
+    if ((mp_carry_latch & 1u) && !(blocked || !r->online.guest_valid || gameplay.player.dead || r->match.game.over))
+        action.flags |= NET_INPUT_FIRE;   /* #573: the press that dropped it is still held (its fire is held back here): the host keeps refusing a pickup (players.c:4417-4421) and fires nothing */
     {   /* #569: from the tick the keypad is on offer, a reload press sends no reload while held, however it began (the host opens the gate on its swap
          * flag); its release before the hold time sends one reload, as reload_command does for the host's own player */
         static uint32_t press;    /* the reload press's first tick + 1, 0 when none */
@@ -54707,7 +54809,8 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
      * aimed at where the target is known then (units.c:11924); the weapon is busy meanwhile, no shot (units.c:6043-6046). DEPARTURE: no throw clip is drawn (as the actors') */
     gthrow_t *gt = &r->gthrow[b];
     const uint32_t now = (uint32_t)r->match.game.tick;
-    if (o->grenade && r->gren[b] && !gthrow_busy(gt)) gthrow_begin(gt, now);
+    const int held = mp_level_holds(r, p);   /* #573 #577: the flag or ball readied: no throw, no shot, no swap (players.c:5016-5027; the brain gets no trigger, so it never drops it) */
+    if (o->grenade && !held && r->gren[b] && !gthrow_busy(gt)) gthrow_begin(gt, now);
     const int throwing = gthrow_busy(gt);
     if (throwing && gthrow_step(gt, now) == GTHROW_EV_RELEASE) {
         const float *k = r->bot[b].known;
@@ -54722,9 +54825,9 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         r->inv[b].far = (uint8_t)(fight && d2 > lim * lim);
         r->inv[b].band = fight ? mp_inv_band(r->inv[b].band, d2) : 0;   /* #230: the gun by range (the persona's S3 style row) */
         const mp_bot_style_t *st = mp_bot_style(&r->bot[b]);
-        if (st && !throwing) mp_inv_range(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, st->band, st->switch_t);
+        if (st && !throwing && !held) mp_inv_range(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, st->band, st->switch_t);
     }
-    const int shots = mp_inv_step(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, o->fire && !throwing, r->match.game.tick);   /* F-MP-BOT-AMMO: a dry gun goes away for the other */
+    const int shots = held ? (r->trig[b].held = 0, 0) : mp_inv_step(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, o->fire && !throwing, r->match.game.tick);   /* F-MP-BOT-AMMO: a dry gun goes away for the other */
     const unsigned gk = r->inv[b].kind[0];
     const uint8_t in_hand = mp_body_weapon(gk, WPN_TYPES, weapon_def(gk) && weapon_def(gk)->tag != WPN_NONE);
     if (a->weapon != in_hand) a->weapon = in_hand;   /* its swap or take shows in the hand (mp_body.h) */
@@ -54975,7 +55078,12 @@ static void mp_level_remote_pickup(mp_run_t *r, mp_remote_t *o, int p, const net
 
 static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *input) {
     net_action_t refused = *input;
-    if (mp_level_holds(r, p)) refused.flags &= (uint16_t)~(NET_INPUT_FIRE | NET_INPUT_GRENADE | NET_INPUT_MELEE);   /* MP_CARRYING for a guest: the flag or ball in its hands is the weapon */
+    const int spent = mp_level_carry_trigger(p, (input->flags & (NET_INPUT_FIRE | NET_INPUT_SECONDARY)) != 0);   /* #573 #577: players.c:5016-5027 */
+    const wpn_melee_t *carried = mp_level_carried_melee(r, p);   /* #577: a carrier melees with the flag's or ball's own blow (below), never the gun's */
+    if (carried) {   /* MP_CARRYING for a guest: the flag or ball in its hands is the weapon, readied (players.c:5027: no switch, no zoom) */
+        refused.flags &= (uint16_t)~(NET_INPUT_FIRE | NET_INPUT_GRENADE | NET_INPUT_MELEE | NET_INPUT_LEFT);
+        refused.weapon = NET_INPUT_NONE; refused.zoom = NET_INPUT_NONE;
+    } else if (spent) refused.flags &= (uint16_t)~(NET_INPUT_FIRE | NET_INPUT_SECONDARY | NET_INPUT_GRENADE | NET_INPUT_LEFT);   /* this press dropped it */
     const net_action_t *action = &refused;
     const uint16_t pressed = (uint16_t)(action->flags & ~o->buttons);
     o->buttons = action->flags;
@@ -55013,7 +55121,8 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
     if (mp_leave) return;
     if (gthrow_step_online(throwing, gameplay.tick, action->flags & NET_INPUT_GRENADE) == GTHROW_EV_RELEASE)
         (void)gameplay_mp_human_throw(&gameplay, slot, eye, dir, 1.0f, &r->gren[p - 1], &inventory->plasma, &inventory->grenade_type);
-    const int ev = mp_weapon_step(&o->arms, action, gthrow_busy(&r->gthrow[p - 1]), eye, dir);
+    int ev = mp_weapon_step(&o->arms, action, gthrow_busy(&r->gthrow[p - 1]), eye, dir);
+    if (carried && (input->flags & NET_INPUT_MELEE) && !weapon_melee_busy(w) && weapon_melee_begin_with(w, 0, carried)) ev |= MP_WEAPON_MELEE_BEGIN;   /* bipeds.c:4360-4362: prevents melee is clear on both tags; a start never advances on its own tick (mp_weapon_step) */
     if (ev & MP_WEAPON_MELEE_BEGIN) mp_fx_note(slot, NET_SNAP_EV_MELEE);
     if ((ev & MP_WEAPON_MELEE_BEGIN) && gthrow_busy(throwing)) {
         const float power = gthrow_interrupt(throwing, gameplay.tick);
@@ -55037,8 +55146,8 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
         }
     }
 #endif
-    const wpn_melee_t *melee = weapon_melee(w->kind);
-    if ((ev & MP_WEAPON_MELEE_SOUND) && melee->anim_sound != WPN_NONE) world_sound(a->pos, melee->anim_sound, 200);
+    const wpn_melee_t *melee = carried ? carried : weapon_melee(w->kind);
+    if ((ev & MP_WEAPON_MELEE_SOUND) && !carried && melee->anim_sound != WPN_NONE) world_sound(a->pos, melee->anim_sound, 200);
     if (ev & MP_WEAPON_MELEE_HIT) {
         /* units.c unit_cause_player_melee_damage: actual forward velocity over
          * run speed; collision/stun/crouch already affected that velocity.
@@ -55095,6 +55204,7 @@ MP_NV_SMALL static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_
         const int q = mp_level_rider_player(r, v, s);
         if (q != entrant && (q < 0 || mp_enemies(&r->match.game, entrant, q))) rule->enemy_aboard = 1;
     }
+    rule->refused = mp_level_carrier_seats(entrant);
 }
 
 /* A guest in a seat that guns nothing fires its own weapon from the seat's hand, by its INPUT (seat_fire.h, as the host's own player); mp_fire_human_weapon notes it for the events byte. Only the triggers: the action exits, no melee or throw from a seat. */
@@ -55102,6 +55212,7 @@ MP_NV_SMALL static void mp_level_remote_passenger_fire(mp_run_t *r, mp_remote_t 
     gameplay_seat_fire_t seat;
     const int vi = actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1;
     if (vi < 0 || vehicle_ai_gunner(&vehicles.v[vi]) == slot || !r->match.game.p[p].alive || !vg_passenger(NULL, slot, &seat)) return;
+    if (mp_level_carry_trigger(p, (action->flags & (NET_INPUT_FIRE | NET_INPUT_SECONDARY)) != 0) || mp_level_holds(r, p)) return;   /* #577: players.c:5015-5027 has no seat test: the readied flag or ball drops, nothing fires */
     const shz_sincos_t y = shz_sincosf(action->yaw), q = shz_sincosf(action->pitch);
     const shz_vec3_t aimd = shz_vec3_scale(shz_vec3_from_sincos(y, q), 30.0f); float aim[3] = { seat.muzzle[0] + aimd.x, seat.muzzle[1] + aimd.y, seat.muzzle[2] + aimd.z };
     gameplay_seat_clip_aim(&seat, seat.muzzle, aim);
@@ -55276,9 +55387,27 @@ static int mp_level_near(const float a[3], const float b[3]) {
     return shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) <= MP_LEVEL_TOUCH_WU * MP_LEVEL_TOUCH_WU && dz < 1.5f && dz > -1.5f;
 }
 
+/* #577: player p (local order) sits in a vehicle seat. *stowed: a driver or gunner seat, where a carried flag or ball is put away (OpenCE units.c:7684-7692: the player's
+ * animation graph lists no flag or ball for those seats; the passenger and tank-rider seats list both, so the object stays readied there). */
+static int mp_level_in_seat(int p, int *stowed) {
+    *stowed = 0;
+    if (p == 0) {
+        if (player_vehicle < 0) return 0;
+        const vehicle_t *v = &vehicles.v[player_vehicle];
+        *stowed = v->driver == 0 || v->gunner == 0;
+        return 1;
+    }
+    const int s = mp_level_bot_slot(p);
+    if (s < 0 || !actor_vehicle[s] || !(gameplay.actors[s].ai_flags & GP_AI_SEATED)) return 0;
+    const vehicle_t *v = &vehicles.v[actor_vehicle[s] - 1];
+    *stowed = vehicle_driver_actor(v) == s || vehicle_ai_gunner(v) == s;
+    return 1;
+}
+
 static void mp_level_mode_begin(mp_run_t *r) {
     mp_game_t *g = &r->match.game;
     memset(&r->mode_st, 0, sizeof(r->mode_st));
+    memset(mp_carry_seen, 0, sizeof(mp_carry_seen)); mp_carry_latch = 0; memset(mp_carry_ignore, 0, sizeof(mp_carry_ignore));   /* #573 #577 */
     r->art_bound = 0;   /* the art models bind on the first frame, after load_models (mp_art_sync) */
     switch (g->v.mode) {
     case MP_MODE_KING:
@@ -55316,7 +55445,7 @@ static void mp_level_mode_died(mp_run_t *r, int p, int killer) {
 }
 
 /* CTF / Oddball (type 0): the flag or the ball is the carrier's weapon (OpenCE: a flag-weapon, weapon_is_flag); the port has no first person weapon model for it
- * (MP_MODE_ASSETS.md S2 ADAPT), so the rifle stays in hand and does not fire, nor does a grenade fly. Melee is refused for the flag (OpenCE: the flag tag's prevents-melee not read); the ball melees (its tag: prevents melee not set, mp_level_carrying_ball). */
+ * (MP_MODE_ASSETS.md S2 ADAPT), so the rifle stays in hand and does not fire, nor does a grenade fly. Both melee with their own blow (#577: prevents melee clear on both tags; flag_melee, ball_melee). */
 static int mp_level_carrying(void) {
     const mp_run_t *r = mp_run;
     if (!r) return 0;
@@ -55343,7 +55472,8 @@ static int mp_level_actor_ball(int slot) {
     const mp_run_t *r = mp_run;
     if (!r || !r->art_bound || r->art_model[1] < 0 || slot < 0 || slot >= GP_MAX_ACTORS || r->match.game.v.mode != MP_MODE_ODDBALL || r->mode_st.oddball.type != MP_BALL_NORMAL) return -1;
     const int p = (int)gameplay.actors[slot].id + 1;   /* bot / body p is actor id p - 1 (mp_level_bot_slot) */
-    return p > 0 && p < MP_MAX_PLAYERS && mp_level_bot_slot(p) == slot && mp_oddball_held(&r->mode_st.oddball, p) > 0 ? r->art_model[1] : -1;
+    int stowed;
+    return p > 0 && p < MP_MAX_PLAYERS && mp_level_bot_slot(p) == slot && mp_oddball_held(&r->mode_st.oddball, p) > 0 && !(mp_level_in_seat(p, &stowed) && stowed) ? r->art_model[1] : -1;
 }
 
 /* F-MP-BOT-QUIRKS: player p holds the flag, the ball or the hill (a teabag never starts or goes on; mp_bot_self_t.carry). */
@@ -55451,11 +55581,17 @@ static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t
     case MP_MODE_CTF: {
         mp_ctf_t *c = &r->mode_st.ctf;
         if (g->tick == 1) { mp_level_sound(r, mp_ctf_start_sound()); mp_level_mode_note(r, (unsigned)mp_ctf_start_sound(), 0, 0xFFu, 0, 0); }
-        for (int p = 0; p < g->count; p++) {   /* the nearby-item scan: a flag lying free is picked up (own flag away: returned) */
-            if (!alive[p]) continue;
-            for (int t = 0; t < 2; t++) if (c->carrier[t] == MP_NONE && mp_level_near(pos[p], c->pos[t])) mp_ctf_touch(c, g, p, t);
+        for (int t = 0; t < 2; t++) {   /* #577: the dropper's ignore ends once he is away from it, dead or it is carried */
+            const int d = mp_carry_ignore[t] - 1;
+            if (d >= 0 && (c->carrier[t] != MP_NONE || d >= g->count || !alive[d] || !mp_level_near(pos[d], c->pos[t]))) mp_carry_ignore[t] = 0;
         }
-        mp_ctf_tick(c, g, pos, alive);
+        uint8_t afoot[MP_MAX_PLAYERS];   /* #577: alive and not in a seat */
+        for (int p = 0; p < g->count && p < MP_MAX_PLAYERS; p++) { int stowed; afoot[p] = alive[p] && !mp_level_in_seat(p, &stowed); }
+        for (int p = 0; p < g->count; p++) {   /* the nearby-item scan: a flag lying free is picked up (own flag away: returned); none from a seat (players.c:4609) */
+            if (!afoot[p]) continue;
+            for (int t = 0; t < 2; t++) if (c->carrier[t] == MP_NONE && mp_level_near(pos[p], c->pos[t]) && mp_level_carry_may_touch(p, t)) mp_ctf_touch(c, g, p, t);
+        }
+        mp_ctf_tick(c, g, pos, afoot);   /* no capture from a seat: game_engine_ctf.c:646-661 wants the flag readied and measures the seat-local position (objects.c:2222-2230), so a seated carrier never scores; the Halo 2 rule refuses it outright (function_2403b0) */
         mp_level_mode_sounds(r, c->sound, c->nsound);
         if (c->fail_to) mp_level_mode_note(r, MP_CTF_SND_FLAG_FAILURE, 0, c->fail_to, 0, 0);
         for (unsigned k = 0; k < c->nmsg; k++) mp_level_mode_msg(r, c->msg[k].str, c->msg[k].to, c->msg[k].a, c->msg[k].b);
@@ -55464,12 +55600,21 @@ static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t
     }
     case MP_MODE_ODDBALL: {
         mp_oddball_t *o = &r->mode_st.oddball;
-        if (o->type == MP_BALL_NORMAL)
-            for (int p = 0; p < g->count; p++) {
-                if (!alive[p]) continue;
-                for (int i = 0; i < o->ball_count; i++)
-                    if ((o->created >> i & 1u) && o->owner[i] == MP_NONE && mp_level_near(pos[p], o->pos[i]) && mp_oddball_touch(o, g, p, i) == MP_ODDBALL_TAKE) break;
+        o->stowed = 0;
+        if (o->type == MP_BALL_NORMAL) {
+            for (int i = 0; i < o->ball_count && i < 4; i++) {   /* #573: the dropper's ignore ends once he is away from it, dead or it is carried */
+                const int d = mp_carry_ignore[i] - 1;
+                if (d >= 0 && (o->owner[i] != MP_NONE || d >= g->count || !alive[d] || !mp_level_near(pos[d], o->pos[i]))) mp_carry_ignore[i] = 0;
             }
+            for (int p = 0; p < g->count; p++) {
+                int stowed;
+                if (!alive[p]) continue;
+                if (mp_level_in_seat(p, &stowed)) { if (stowed) o->stowed |= (uint16_t)(1u << p); continue; }   /* #577: no pickup from a seat (players.c:4609); a driver or gunner seat puts the ball away */
+                for (int i = 0; i < o->ball_count; i++)
+                    if ((o->created >> i & 1u) && o->owner[i] == MP_NONE && mp_level_near(pos[p], o->pos[i]) && (i >= 4 || mp_level_carry_may_touch(p, i)) &&
+                            mp_oddball_touch(o, g, p, i) == MP_ODDBALL_TAKE) break;
+            }
+        }
         mp_oddball_tick(o, g, &r->ng, pos, alive, mp_level_rand, r);
         mp_level_mode_sounds(r, o->sound, o->nsound);
         for (unsigned k = 0; k < o->nmsg; k++) mp_level_mode_msg(r, o->msg[k].str, o->msg[k].to, o->msg[k].a, o->msg[k].b);
@@ -55649,6 +55794,15 @@ static int mp_level_holds(const mp_run_t *r, int p) {
     case MP_MODE_ODDBALL: return r->mode_st.oddball.type == MP_BALL_NORMAL && mp_oddball_held(&r->mode_st.oddball, p) > 0;
     default: return 0;
     }
+}
+/* #577 vehicle entry with the flag or the ball. Halo CE map: every seat stays open (OpenCE units.c:2993-3043 unit_can_enter_seat and units.c:5223-5227 have no weapon test).
+ * Halo 2 arena: the carrier's weapon flags (weap +0x12C) bit 20 refuse a driver seat and bit 21 a gunner seat (Halo 2 function_c92c0; function_101380 / function_1013e0 lift
+ * them only for a game variant option this port has no menu for); passenger seats stay open. Every arena's flag and ball carry both bits: the bake stops when one does
+ * not (mp_h2_weapons.carrier_check), so the rule is kept here as a constant. */
+#define MP_H2_CARRIER_SEATS ((uint8_t)(DCVH_SEAT_DRIVER | DCVH_SEAT_GUNNER))
+static uint8_t mp_level_carrier_seats(int p) {
+    const mp_run_t *r = mp_run;
+    return r && fall_h2_arena && p >= 0 && p < MP_MAX_PLAYERS && mp_level_holds(r, p) ? MP_H2_CARRIER_SEATS : 0;
 }
 /* Host: flags and ball for one guest's RULES. Carried objects travel as NET_SNAP_CARRIER. */
 static unsigned mp_level_mode_put(const mp_run_t *r, uint8_t *out, unsigned g, uint32_t now) {
