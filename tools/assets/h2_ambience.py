@@ -29,7 +29,9 @@ Output (assets_build/<host>/):
                                 ambl block, so they preload as beds); rewritten whole, idempotent
   sfx/play_blocks_h2amb.json    the play blocks (area = the arena), read by sfx_areas.py
   h2_ambience/loops.bin         the clips (PC only), report.json the numbers (PC only)
-Tags: H2AMB_TAG_BASE + n (synthetic sfx tags, far above any real snd! tag; h2snd 0x4F560000, vehicle_audio 0x4F570000, mp_deathvox 0x4D440000).
+Tags: H2AMB_TAG_BASE + n (synthetic sfx tags, far above any real snd! tag; h2snd 0x4F560000,
+vehicle_audio 0x4F570000, mp_deathvox 0x4D440000): loops from +0, bed lsnds +0x1000, bed details
++0x2000, emitter lsnds +0x3000, emitter details +0x4000.
 No Halo 2 map: nothing is baked for that arena, the file's own rows are removed, the arena stays silent (the h2map.require_maps rule)."""
 from __future__ import annotations
 
@@ -54,13 +56,14 @@ import h2snd  # noqa: E402
 import mp_maps  # noqa: E402
 
 B = ROOT / "assets_build"
-H2AMB_TAG_BASE = 0x4F580000   # loops from +0, lsnds from +0x1000, details from +0x2000
+H2AMB_TAG_BASE = 0x4F580000   # the tag ranges: the module docstring
 LSND_TAG, DETAIL_TAG = 0x1000, 0x2000
 SIDE_FILE = "play_blocks_h2amb.json"
 OUT_DIR = "h2_ambience"
 LOOP_BLOCK = "amblh2"   # loops: "ambl" first, so ambient.c preloads them as beds (the bed tier)
 DETAIL_BLOCK = "h2d"
-OWN_BLOCK = re.compile(r"^(amblh2|h2a|h2d)\d+$")   # h2a<k>: the loop block's old name
+EMITTER_BLOCK = "ambsh2"   # sound scenery: "ambs", so ambient.c loads it last, 64 KB kept free
+OWN_BLOCK = re.compile(r"^(amblh2|h2a|h2d|ambsh2)\d+(_\d+)?$")   # h2a<k>: the loop block's old name
 BED_RATE = 11025
 BS = chr(92)
 # The arenas this step bakes; block ids follow this order (amblh2<k> / h2d<k>). Their beds are the
@@ -80,6 +83,54 @@ NO_BED = -1
 LSND_PER_BED = 0x100    # lsnd tag of bed i of arena k: LSND_TAG + k + i x LSND_PER_BED
 DETAILS_PER_ARENA = 16  # detail tag: DETAIL_TAG + k x 16 + j
 BEDS_PER_ARENA = (DETAIL_TAG - LSND_TAG) // LSND_PER_BED   # more would reach the detail tags
+
+# Sound scenery (ssce) placements: scnr +0xD8 rows, palette at scnr +0xE0 (CONFIRMED, decomp
+# sound_emitter.cpp object type table); the ssce tag's lsnd is its first attachment.
+SCNR_SSCE_ROWS = 0xD8
+SSCE_ROW = 0x50
+SSCE_ROW_POS = 0x08          # f32 x 3, world units (CONFIRMED)
+SSCE_ROW_DIST = 0x3C         # f32 min, max distance override; 0/0 = the tag's own (LIKELY)
+SCNR_SSCE_PALETTE = 0xE0
+SSCE_PALETTE_ROW = 0x28
+SSCE_PALETTE_TAG = 0x04      # datum of the palette entry's ssce tag
+SSCE_ATTACHMENTS = 0x94      # block of attachments, the first names the lsnd (LIKELY)
+ATTACHMENT_ROW = 0x18
+SSCE_DEFAULT_DIST = 0xBC     # f32 min, max distance of the ssce tag (LIKELY)
+LSND_GROUP = struct.unpack("<I", b"dnsl")[0]
+SSCE_LSND_TAG = 0x3000       # lsnd tag of emitter row i of arena k: + k x 0x100 + i
+SSCE_DETAIL_TAG = 0x4000     # detail tag of emitter sound j of arena k: + k x 0x100 + j
+SSCE_TAGS_PER_ARENA = 0x100
+LOOP_TAGS = LSND_TAG         # loop tags count up from H2AMB_TAG_BASE and stay below the lsnd tags
+MAX_BANK_BLOCKS = 64         # ambient.c MAX_BLOCKS: a bank with more is refused whole
+BSP_HEAR_ALL = 0x0001        # ambient.c AMB_BSP_HEAR_ALL: no audibility table, every cluster hears
+DCBS_CHUNKS_COUNT = 16       # DCBS header: counts[2]
+DCBS_CHUNKS_OFFSET = 72      # DCBS header: the chunk section's offset
+CHUNK_BYTES = 48             # chunk: cluster u16 at +0, aabb min / max f32 x 6 at +20
+CHUNK_AABB = 20
+CHUNK_AABB_MAX = CHUNK_AABB + 12   # after the box minimum's three f32
+BOX_PAD = 0.01               # level.c cluster_at: the volume of a flat box is not 0
+
+# The sound scenery each arena keeps, most noticeable first: the order the emitter blocks load in,
+# so a mode short of sound memory drops the tail. Only what fits 64 KB free in the arena's worst
+# mode (single flag CTF); the tracker row has the numbers and what is left out.
+SSCE_PICK = {   # under sound/, "/" for the tag path's backslash (ssce_tag_path)
+    "midship": ("ambience/sound_scenery/grav_energy/grav_energy",
+                "ambience/sound_scenery/blue_plasma/blue_plasma"),
+    "lockout": ("ambience/sound_scenery/lockout_offinthecanyon/lockout_offinthecanyon",
+                "ambience/sound_scenery/green_hum/green_hum",
+                "ambience/sound_scenery/broken_flashy/broken_flashy"),
+    "cyclotron": ("ambience/sound_scenery/small_waterfall/small_waterfall",),
+    "zanzibar": ("ambience/sound_scenery/zanzibar_distant_battle/zanzibar_distant_battle",
+                 "ambience/sound_scenery/waves/waves",
+                 "ambience/sound_scenery/zanzibar_horn/zanzibar_horn",
+                 "ambience/sound_scenery/zanzibar_big_fan_center/zanzibar_big_fan_center"),
+    "foundation": ("ambience/sound_scenery/humming_light/humming_light",
+                   "ambience/sound_scenery/stereo_lakeshore/stereo_lakeshore",
+                   "ambience/lockout/green_hum/green_hum_mp",
+                   "ambience/sound_scenery/slow_turning_fan/slow_turning_fan"),
+    "colossus": ("ambience/alphagasgiant/alpha_storm/alpha_storm_mp_low",),
+    "ascension": ("ambience/sound_scenery/humming_light_ascension/humming_light_ascension",),
+}
 # arena -> a Halo CE loop imported INSTEAD of the arena's own bed (Zanzibar, 2026-11-19 ask: real wave sound, no H2 bake): the b30 map's `sound\sfxmbience\exteriors\loopsƇ0medsurf`
 # (the medium surf, 7.67 s, 8,547 Hz mono, 32,336 B) read from assets_build/<map>/ambient/loops.bin at <offset>, then (keys keep_rate / keep_seconds) decoded, resampled to keep_rate and cut to keep_seconds
 # with the port's seam cross fade (ambient_bank.make_loop): 6,000 Hz x 5.6 s = 16.8 KB instead of 31.6 KB (her #450 order: the fanfare and the bed both fit the tight Zanzibar load, Senior 2026-11-19; the surf has 4 % of its
@@ -228,7 +279,8 @@ def arena_clusters(arena: str) -> int:
 
 def plan_arena(arena: str, tmp: Path, plan_only: bool = False):
     """The arena's baked beds: dict(arena, beds [dict(lsnd, max_dist, loops, details, dropped)],
-    cluster_beds: per cluster its bed, None = every cluster bed 0), None without its Halo 2 map."""
+    cluster_beds: per cluster its bed, None = every cluster bed 0, emitters: plan_emitters), None
+    without its Halo 2 map."""
     path = h2map.find_map(arena + ".map")
     if path is None:
         print(f"h2_ambience: {arena}: no Halo 2 map ({h2map.extract_command(arena + '.map')}): the arena stays silent")
@@ -240,11 +292,12 @@ def plan_arena(arena: str, tmp: Path, plan_only: bool = False):
             print(f"h2_ambience: {arena}: no cluster names a background sound: "
                   "the arena stays silent")
             return None
+        emitters = plan_emitters(mp, arena, tmp)
         ce = ce_bed(mp, arena, names[0], tmp)
         if ce is not None:   # the imported CE loop is the whole arena's bed
-            return dict(arena=arena, beds=[ce], cluster_beds=None)
+            return dict(arena=arena, beds=[ce], cluster_beds=None, emitters=emitters)
         beds = [plan_bed(mp, name, tmp, bed_key(arena, i)) for i, name in enumerate(names)]
-        return dict(arena=arena, beds=beds, cluster_beds=cluster_beds)
+        return dict(arena=arena, beds=beds, cluster_beds=cluster_beds, emitters=emitters)
     finally:
         mp.close()
 
@@ -325,6 +378,123 @@ def plan_bed(mp, lsnd: str, tmp: Path, key: str) -> dict:
     return dict(lsnd=lsnd, max_dist=bed["max_dist"], loops=loops, details=details, dropped=dropped)
 
 
+# ----------------------------------------------------------------------------------- sound scenery
+def ssce_tag_path(path: str) -> str:
+    """SSCE_PICK's short path -> the ssce tag's name"""
+    return "sound" + BS + path.replace("/", BS)
+
+
+def read_ssce_rows(mp) -> list:
+    """The scenario's sound scenery placements: [dict(tag, pos, dist)], dist the placement's
+    (min, max) override, (0, 0) for the tag's own"""
+    m = mp.m
+    scnr = next(t for t in mp.tags if t[0] == "scnr")
+    so = mp.off(scnr[2])
+    n, at = mp.block(so, SCNR_SSCE_PALETTE)
+    palette = []
+    for i in range(n):
+        datum, = struct.unpack_from("<I", m, at + SSCE_PALETTE_ROW * i + SSCE_PALETTE_TAG)
+        palette.append(mp.ref_name(datum) if datum != NO_DATUM else "")
+    n, at = mp.block(so, SCNR_SSCE_ROWS)
+    rows = []
+    for i in range(n):
+        row = at + SSCE_ROW * i
+        kind, = struct.unpack_from("<h", m, row)
+        if not 0 <= kind < len(palette) or not palette[kind]:
+            continue
+        pos = struct.unpack_from("<3f", m, row + SSCE_ROW_POS)
+        dist = struct.unpack_from("<2f", m, row + SSCE_ROW_DIST)
+        rows.append(dict(tag=palette[kind], pos=[float(v) for v in pos],
+                         dist=(float(dist[0]), float(dist[1]))))
+    return rows
+
+
+def read_ssce_tag(mp, tag: str) -> dict:
+    """The ssce tag: dict(lsnd, dist), its first attachment's lsnd and its own (min, max)"""
+    m = mp.m
+    base = mp.tag_offset("ssce", tag)
+    n, at = mp.block(base, SSCE_ATTACHMENTS)
+    lsnd = ""
+    for i in range(n):
+        group, datum = struct.unpack_from("<II", m, at + ATTACHMENT_ROW * i)
+        if group == LSND_GROUP and datum != NO_DATUM:
+            lsnd = mp.ref_name(datum)
+            break
+    if not lsnd:
+        raise h2map.H2Error(f"{tag}: no lsnd attachment")
+    dist = struct.unpack_from("<2f", m, base + SSCE_DEFAULT_DIST)
+    return dict(lsnd=lsnd, dist=(float(dist[0]), float(dist[1])))
+
+
+def placement_dist(row: dict, tag: dict) -> tuple:
+    """(min, max) of one placement: its override, else the tag's"""
+    return row["dist"] if any(row["dist"]) else tag["dist"]
+
+
+def plan_emitters(mp, arena: str, tmp: Path) -> list:
+    """SSCE_PICK's sound scenery of the arena, baked: [dict(tag, sound, places [dict(pos,
+    dist)])] in priority order"""
+    rows = read_ssce_rows(mp)
+    out = []
+    for n, short in enumerate(SSCE_PICK.get(arena, ())):
+        tag = ssce_tag_path(short)
+        places = [r for r in rows if r["tag"] == tag]
+        if not places:
+            raise h2map.H2Error(f"{arena}: {tag} is not placed")
+        info = read_ssce_tag(mp, tag)
+        sound = plan_bed(mp, info["lsnd"], tmp, f"{arena}_e{n}")
+        out.append(dict(tag=tag, sound=sound,
+                        places=[dict(pos=r["pos"], dist=placement_dist(r, info))
+                                for r in places]))
+    return out
+
+
+def read_cluster_boxes(arena: str) -> list:
+    """The arena's .dcb cluster boxes [(lo, hi) or None], grown from its chunks as level.c
+    builds cluster_lo / cluster_hi. The staged objects variant (<arena>.objects.dcb) keeps the
+    same clusters."""
+    dcb = (B / "h2" / arena / f"{arena}.dcb").read_bytes()
+    clusters, = struct.unpack_from("<I", dcb, DCBS_CLUSTERS_COUNT)
+    chunks, = struct.unpack_from("<I", dcb, DCBS_CHUNKS_COUNT)
+    at, = struct.unpack_from("<I", dcb, DCBS_CHUNKS_OFFSET)
+    boxes = [None] * clusters
+    for i in range(chunks):
+        row = at + CHUNK_BYTES * i
+        c, = struct.unpack_from("<H", dcb, row)
+        if c >= clusters:
+            continue
+        lo = struct.unpack_from("<3f", dcb, row + CHUNK_AABB)
+        hi = struct.unpack_from("<3f", dcb, row + CHUNK_AABB_MAX)
+        if boxes[c] is None:
+            boxes[c] = (list(lo), list(hi))
+            continue
+        for k in range(3):
+            boxes[c][0][k] = min(boxes[c][0][k], lo[k])
+            boxes[c][1][k] = max(boxes[c][1][k], hi[k])
+    return boxes
+
+
+def box_gap(box, p) -> float:
+    """distance from p to the box, 0 inside"""
+    lo, hi = box
+    return math.sqrt(sum(max(lo[k] - p[k], 0.0, p[k] - hi[k]) ** 2 for k in range(3)))
+
+
+def box_volume(box) -> float:
+    """the box's volume, each side padded as level.c cluster_at does"""
+    lo, hi = box
+    return math.prod(hi[k] - lo[k] + BOX_PAD for k in range(3))
+
+
+def emitter_cluster(boxes: list, p) -> tuple:
+    """(cluster, inside): the smallest box around p (level.c cluster_at), else the nearest box"""
+    found = [(box_volume(b), c) for c, b in enumerate(boxes) if b and box_gap(b, p) == 0.0]
+    if found:
+        return min(found)[1], True
+    near = min((box_gap(b, p), c) for c, b in enumerate(boxes) if b)
+    return near[1], False
+
+
 # ---------------------------------------------------------------------------------------------------- the bank
 def strip_own(bank: dict) -> dict:
     """The bank without any row this step wrote (they are the tail of every table): a re-run replaces, never doubles."""
@@ -361,10 +531,28 @@ def add_loop(bank: dict, baked: dict, block: str, entries: list, ids: dict,
     return ids[digest]
 
 
-def bed_track(t: dict, loop: int) -> dict:
+def bed_track(t: dict, loop: int, dist=(0.0, 0.0)) -> dict:
+    """A track row; a bed plays at any distance (0, 0), an emitter within dist (min, max)"""
     return dict(loop=loop, flags=t["flags"] & 3, fade_in_ms=min(65535, int(t["fade_in"] * 1000)),
                 fade_out_ms=min(65535, int(t["fade_out"] * 1000)), gain=db_to_gain(t["gain_db"]),
-                min_dist=0.0, max_dist=0.0)
+                min_dist=dist[0], max_dist=dist[1])
+
+
+def add_detail_clips(tag: int, rows: list, entries: list, clips: bytearray):
+    """the permutations of one detail sound into the play block's entries and loops.bin"""
+    for r in rows:
+        pad32(clips)
+        entries.append(dict(tag=tag, file=f"{OUT_DIR}/loops.bin", offset=len(clips),
+                            size=r["size"], rate=r["rate"], channels=1, samples=r["samples"]))
+        clips += r["data"]
+
+
+def detail_row(d: dict, rows: list, tag: int, dist=(0.0, 0.0)) -> dict:
+    """the lsnd detail row; a bed's plays at any distance (0, 0), an emitter's within dist"""
+    longest = max(1000.0 * r["samples"] / r["rate"] for r in rows)
+    return dict(tag=tag, gain=db_to_gain(d["gain_db"]), period_lo=d["period_lo"],
+                period_hi=d["period_hi"], longest_ms=int(longest), min_dist=dist[0],
+                max_dist=dist[1], flags=0)
 
 
 def add_detail(d: dict, rows: list, k: int, entries: list, tags: dict, clips: bytearray) -> dict:
@@ -373,15 +561,71 @@ def add_detail(d: dict, rows: list, k: int, entries: list, tags: dict, clips: by
         if len(tags) >= DETAILS_PER_ARENA:
             raise ValueError(f"more than {DETAILS_PER_ARENA} detail sounds in one arena")
         tags[d["snd"]] = H2AMB_TAG_BASE + DETAIL_TAG + k * DETAILS_PER_ARENA + len(tags)
-        for r in rows:
-            pad32(clips)
-            entries.append(dict(tag=tags[d["snd"]], file=f"{OUT_DIR}/loops.bin", offset=len(clips),
-                                size=r["size"], rate=r["rate"], channels=1, samples=r["samples"]))
-            clips += r["data"]
-    longest = max(1000.0 * r["samples"] / r["rate"] for r in rows)
-    return dict(tag=tags[d["snd"]], gain=db_to_gain(d["gain_db"]), period_lo=d["period_lo"],
-                period_hi=d["period_hi"], longest_ms=int(longest), min_dist=0.0, max_dist=0.0,
-                flags=0)
+        add_detail_clips(tags[d["snd"]], rows, entries, clips)
+    return detail_row(d, rows, tags[d["snd"]])
+
+
+def emitter_detail(d: dict, rows: list, k: int, entries: list, tags: dict, bed_tags: dict,
+                   clips: bytearray, dist) -> dict:
+    """An emitter's detail row: a sound the beds already hold keeps their tag (no new clip)"""
+    snd = d["snd"]
+    if snd in bed_tags:
+        return detail_row(d, rows, bed_tags[snd], dist)
+    if snd not in tags:
+        if len(tags) >= SSCE_TAGS_PER_ARENA:
+            raise ValueError(f"more than {SSCE_TAGS_PER_ARENA} emitter detail sounds in one arena")
+        tags[snd] = H2AMB_TAG_BASE + SSCE_DETAIL_TAG + k * SSCE_TAGS_PER_ARENA + len(tags)
+        add_detail_clips(tags[snd], rows, entries, clips)
+    return detail_row(d, rows, tags[snd], dist)
+
+
+def emitter_lsnd(bank: dict, k: int, n: int, tracks: list, details: list, dist) -> int:
+    """One lsnd row per (emitter kind, distance): its index in the bank"""
+    if n >= SSCE_TAGS_PER_ARENA:
+        raise ValueError(f"more than {SSCE_TAGS_PER_ARENA} emitter rows in one arena")
+    bank["lsnds"].append(dict(tag=H2AMB_TAG_BASE + SSCE_LSND_TAG + k * SSCE_TAGS_PER_ARENA + n,
+                              flags=0, period_scale=1.0, max_dist=dist[1], tracks=tracks,
+                              details=details))
+    return len(bank["lsnds"]) - 1
+
+
+def add_emitters(bank: dict, plan: dict, k: int, loop_ids: dict, bed_tags: dict,
+                 blocks_json: list, clips: bytearray) -> tuple:
+    """Append the arena's sound scenery: one play block per kind, in SSCE_PICK order. Returns
+    (ssce rows, block ids, report rows)."""
+    arena = plan["arena"]
+    boxes = read_cluster_boxes(arena)
+    tags = {}
+    lsnd_of = {}
+    rows = []
+    block_ids = []
+    report = []
+    for n, em in enumerate(plan["emitters"]):
+        block = f"{EMITTER_BLOCK}{k}_{n}"
+        entries = []
+        sound = em["sound"]
+        loops = [(t, add_loop(bank, b, block, entries, loop_ids, clips)) for t, b in sound["loops"]]
+        first_detail = len(entries)
+        for place in em["places"]:
+            dist = place["dist"]
+            key = (n, dist)
+            if key not in lsnd_of:
+                tracks = [bed_track(t, loop, dist) for t, loop in loops]
+                details = [emitter_detail(d, r, k, entries, tags, bed_tags, clips, dist)
+                           for d, r in sound["details"]]
+                lsnd_of[key] = emitter_lsnd(bank, k, len(lsnd_of), tracks, details, dist)
+            cluster, inside = emitter_cluster(boxes, place["pos"])
+            rows.append(dict(pos=place["pos"], lsnd=lsnd_of[key], cluster_plus1=cluster + 1))
+            report.append(dict(tag=em["tag"].split(BS)[-1], pos=[round(v, 2) for v in place["pos"]],
+                               dist=list(dist), cluster=cluster, inside=inside, block=block))
+        if entries:
+            if block not in bank["blocks"]:
+                bank["blocks"].append(block)
+            blocks_json.append(dict(name=block, bsps=[arena], entries=entries))
+            block_ids.append(bank["blocks"].index(block))
+        report.append(dict(block=block, loop_bytes=sum(e["size"] for e in entries[:first_detail]),
+                           detail_bytes=sum(e["size"] for e in entries[first_detail:])))
+    return rows, block_ids, report
 
 
 def bed_report(bed: dict) -> dict:
@@ -424,12 +668,27 @@ def add_arena(bank: dict, plan: dict, blocks_json: list, clips: bytearray, clust
         bank["blocks"].append(detail_block)
         blocks_json.append(dict(name=detail_block, bsps=[arena], entries=detail_entries))
         bsp_blocks.append(len(bank["blocks"]) - 1)
-    bank["bsps"].append(dict(name=arena, clusters=clusters, palette=palette, ssce=[],
-                             blocks=bsp_blocks, pas=b""))
+    ssce, emitter_blocks, emitters = add_emitters(bank, plan, k, loop_ids, detail_tags,
+                                                  blocks_json, clips)
+    flags = BSP_HEAR_ALL if ssce else 0
+    bank["bsps"].append(dict(name=arena, clusters=clusters, palette=palette, ssce=ssce,
+                             blocks=bsp_blocks + emitter_blocks, pas=b"", flags=flags))
+    blocks = [e for e in emitters if "loop_bytes" in e]
     return dict(beds=[bed_report(bed) for bed in plan["beds"]],
                 loop_bytes=sum(e["size"] for e in loop_entries),
                 detail_bytes=sum(e["size"] for e in detail_entries), clusters=clusters,
-                cluster_beds=plan["cluster_beds"])
+                cluster_beds=plan["cluster_beds"],
+                emitter_bytes=sum(e["loop_bytes"] + e["detail_bytes"] for e in blocks),
+                emitters=emitters)
+
+
+def check_bank(bank: dict):
+    """The limits ambient.c and the tag ranges set"""
+    if len(bank["blocks"]) > MAX_BANK_BLOCKS:
+        raise ValueError(f"{len(bank['blocks'])} play blocks, ambient.c takes {MAX_BANK_BLOCKS}")
+    own = [loop["tag"] for loop in bank["loops"] if loop["tag"] >= H2AMB_TAG_BASE]
+    if own and max(own) >= H2AMB_TAG_BASE + LOOP_TAGS:
+        raise ValueError("loop tags reach the lsnd tags")
 
 
 def build(host: str, only: str | None = None, plan_only: bool = False) -> dict:
@@ -449,6 +708,7 @@ def build(host: str, only: str | None = None, plan_only: bool = False) -> dict:
             if plan is None:
                 continue
             report[arena] = add_arena(bank, plan, blocks_json, clips, arena_clusters(arena))
+    check_bank(bank)
     if plan_only:
         print(json.dumps(report, indent=1))
         return report
@@ -462,7 +722,7 @@ def build(host: str, only: str | None = None, plan_only: bool = False) -> dict:
         aica = (r["loop_bytes"] + r["detail_bytes"]) / 1024
         print(f"{host}: {arena} ambience: {len(r['beds'])} beds, {r['loop_bytes'] / 1024:.1f} KB "
               f"loops + {r['detail_bytes'] / 1024:.1f} KB details, {r['clusters']} clusters, "
-              f"AICA {aica:.1f} KB")
+              f"AICA {aica:.1f} KB; emitters {r['emitter_bytes'] / 1024:.1f} KB")
     return report
 
 

@@ -45,8 +45,11 @@ class AmbientTiers(unittest.TestCase):
 
     def test_beds_before_details_in_ambient_init(self):
         body = AMBIENT[AMBIENT.index("int ambient_init("):]
-        self.assertLess(body.index("preload_blocks(1);"), body.index("if (!amb_defer_details) preload_blocks(0);"))
-        self.assertIn('(strncmp(name, "ambl", 4) == 0) != (beds != 0)', AMBIENT)
+        self.assertLess(body.index("preload_blocks(AMB_BLOCKS_BEDS);"),
+                        body.index("preload_blocks(AMB_BLOCKS_DETAILS);"))
+        self.assertIn("if (block_kind(name) != kind", AMBIENT)
+        # emitters: their own pass
+        self.assertIn('if (strncmp(name, "ambs", AMB_BLOCK_PREFIX_BYTES) == 0)', AMBIENT)
 
 
 if __name__ == "__main__":

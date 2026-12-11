@@ -46447,7 +46447,8 @@ resident_fallback:
             printf("MULTIPLAYER vehicle one-shots: %lu B resident last (AICA %lu of %lu B)\n", (unsigned long)shot_bytes, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
         }
 #if DCE_MULTIPLAYER
-        if (mp_mode) { mp_level_sounds_late(); mp_level_sounds_end(); }   /* #206: last of all */
+        if (mp_mode)
+            mp_level_sounds_late();   /* the announcer lines that may give */
 #endif
         if (campaign_mode)
             printf("AICA TIERS: T1 %lu KB, T2 voices %lu KB, T3 beds %lu KB, variety %lu KB, details %lu KB, T4a allies %lu KB, T4 chatter %lu KB = %lu of %lu KB\n", (unsigned long)(aica_t1 / 1024),
@@ -46470,6 +46471,12 @@ resident_fallback:
             flood_sounds_preload(name, variety_cap_bytes() ? chatter_headroom_bytes() : AICA_LAZY_HEADROOM);
             sfx_set_preload_headroom(0);
         }
+#if DCE_MULTIPLAYER
+        if (mp_mode) {
+            ambient_preload_emitters();   /* sound scenery after every match sound, 64 KB kept */
+            mp_level_sounds_end();
+        }
+#endif
         /* Halo: DCE DEPARTURE (OUTPOST, docs/archive/outpost/OUTPOST.md 2.3): the characters' voices come LAST, after the weapons, the vehicle loops and the footsteps: a voice loads only when its
          * block plus 16 KB still fits the AICA budget left, so a voice that does not fit is dropped and never the engine loop or the tyre sounds. No table (no Halo 2 import) or no cast
          * (the OUTPOST layer sets one with ov_set_cast before the load) = nothing loads and nothing speaks; FIREFIGHT outside OUTPOST is unchanged. */

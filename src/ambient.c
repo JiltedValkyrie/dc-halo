@@ -52,10 +52,34 @@ typedef struct {
 typedef struct { uint16_t loop; uint8_t flags, pad; uint16_t fade_in_ms, fade_out_ms; float gain, min_dist, max_dist; uint32_t pad2; } amb_track_t;
 typedef struct { uint32_t tag; float gain, period_lo, period_hi; uint32_t longest_ms; float min_dist, max_dist; uint16_t flags, pad; } amb_detail_t;
 typedef struct {
-    char name[16]; uint16_t palette_first, palette_count, cluster_count, ssce_first, ssce_count, block_first, block_count, pad;
-    uint32_t pas_off, pas_len;
+    char name[16];
+    uint16_t palette_first;
+    uint16_t palette_count;
+    uint16_t cluster_count;
+    uint16_t ssce_first;
+    uint16_t ssce_count;
+    uint16_t block_first;
+    uint16_t block_count;
+    uint16_t flags;             /* AMB_BSP_HEAR_ALL */
+    uint32_t pas_off;
+    uint32_t pas_len;
 } amb_bsp_t;
-typedef struct { float pos[3]; uint16_t lsnd, pad; } amb_ssce_t;
+typedef struct {
+    float pos[3];
+    uint16_t lsnd;
+    uint16_t cluster_plus1;     /* baked cluster + 1; 0 = find it from pos at load */
+} amb_ssce_t;
+
+#define AMB_BLOCK_NAME_BYTES 16          /* play block name in the bank, not terminated */
+#define AMB_BLOCK_PREFIX_BYTES 4         /* "ambl" / "ambs": the name bytes that give the kind */
+#define AMB_BSP_HEAR_ALL 0x0001u          /* no audibility table: every cluster hears every other */
+#define AMB_EMITTER_FLOOR (64u * 1024u)   /* sound memory left free after the emitter blocks */
+
+enum amb_block_kind {
+    AMB_BLOCKS_BEDS,
+    AMB_BLOCKS_DETAILS,
+    AMB_BLOCKS_EMITTERS,
+};
 
 _Static_assert(sizeof(amb_loop_t) == 16 && sizeof(amb_lsnd_t) == 32 && sizeof(amb_track_t) == 24 && sizeof(amb_detail_t) == 32 &&
                sizeof(amb_bsp_t) == 40 && sizeof(amb_ssce_t) == 16, "DCAB row sizes");
@@ -125,10 +149,25 @@ static int pas_distance(int a, int b) {
 /* game_sound.c compute_combined_pas :1054-1086: (enc & 0x7F) x 256/127 < 256, i.e. the 7 bit value below 127 (bit 7 = unreachable). */
 static int pas_audible(int enc) { return (enc & 0x7F) < 127; }
 
+static int cluster_audible(int cam, int c) {
+    if (cam < 0)
+        return 0;
+    if (amb_bspr->flags & AMB_BSP_HEAR_ALL)
+        return 1;
+    return pas_audible(pas_distance(cam, c));
+}
+
 static void pas_refresh(int cluster) {
     amb_cam_cluster = cluster;
     for (uint32_t c = 0; c < amb_bspr->cluster_count; c++)
-        amb_cluster_audible[c] = cluster >= 0 && pas_audible(pas_distance(cluster, (int)c));
+        amb_cluster_audible[c] = cluster_audible(cluster, (int)c);
+}
+
+/* An emitter's cluster: the baked one, else the cluster around its position (-1 outside all). */
+static int ssce_cluster(const amb_ssce_t *s, ambient_cluster_fn cluster_of) {
+    if (s->cluster_plus1)
+        return (int)s->cluster_plus1 - 1;
+    return cluster_of ? cluster_of(s->pos) : -1;
 }
 
 /* ---- loops ---- */
@@ -437,30 +476,88 @@ static void release_tables(void) {
     amb_loop_rows = amb_block_rows = 0;
 }
 
-/* The BSP's play blocks of one kind: beds (ambl, beds != 0) or the rest (ambd details). One sequential read each, pinned until the next
- * sfx_enter_area. Beds first (2026-10-31, docs/archive/audio/AUDIO_TIERS.md: every map keeps its bed; b17 a30_a lost ambl0 to the
- * details and the headroom). Returns the blocks loaded. */
-static unsigned preload_blocks(int beds) {
+/* A play block's kind by its first 4 name bytes: ambl beds, ambs sound scenery emitters, the rest
+ * details. */
+static enum amb_block_kind block_kind(const char *name) {
+    if (strncmp(name, "ambl", AMB_BLOCK_PREFIX_BYTES) == 0)
+        return AMB_BLOCKS_BEDS;
+    if (strncmp(name, "ambs", AMB_BLOCK_PREFIX_BYTES) == 0)
+        return AMB_BLOCKS_EMITTERS;
+    return AMB_BLOCKS_DETAILS;
+}
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* An emitter block loads only while AMB_EMITTER_FLOOR stays free after it, so it never pushes out
+ * a sound loaded before it. */
+static int emitter_block_fits(const sfx_block_t *blk) {
+    const uint32_t need = sfx_block_need_bytes(blk->first, blk->count);
+    const uint32_t used = sfx_resident_bytes();
+    return (uint64_t)used + need + AMB_EMITTER_FLOOR <= sfx_budget_bytes();
+}
+#endif
+
+/* The BSP's play blocks of one kind, in the bank's order. One sequential read each, pinned until
+ * the next sfx_enter_area. Beds first (docs/archive/audio/AUDIO_TIERS.md: every map keeps its bed).
+ * Emitter blocks stop at the first that does not fit, so the bank's priority order holds.
+ * Returns the blocks loaded. */
+static unsigned preload_blocks(enum amb_block_kind kind) {
     unsigned loaded = 0;
     if (!amb_bspr || !amb_block_names) return 0;
     for (uint32_t k = 0; k < amb_bspr->block_count; k++) {
         uint16_t id = amb_bsp_blocks[k];
-        char name[17];
-        dce_memcpy(name, amb_block_names + 16 * (size_t)id, 16);
-        name[16] = 0;
-        if ((strncmp(name, "ambl", 4) == 0) != (beds != 0) || amb_block_first[id] != ~0u) continue;
+        char name[AMB_BLOCK_NAME_BYTES + 1];
+        dce_memcpy(name, amb_block_names + AMB_BLOCK_NAME_BYTES * (size_t)id, AMB_BLOCK_NAME_BYTES);
+        name[AMB_BLOCK_NAME_BYTES] = 0;
+        if (block_kind(name) != kind)
+            continue;
+        if (amb_block_first[id] != ~0u)
+            continue;
         sfx_block_t blk;
         int bi = sfx_block_find(name, &blk);
-        if (bi >= 0 && sfx_block_in_area((uint32_t)bi) && sfx_preload_block(blk.first, blk.count) > 0) {
+        if (bi < 0 || !sfx_block_in_area((uint32_t)bi))
+            continue;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (kind == AMB_BLOCKS_EMITTERS && !emitter_block_fits(&blk))
+            break;
+#endif
+        if (sfx_preload_block(blk.first, blk.count) > 0) {
             amb_block_first[id] = blk.first;
             loaded++;
+        } else if (kind == AMB_BLOCKS_EMITTERS) {
+            break;   /* later emitter blocks share clips with this one: keep the order strict */
         }
     }
     return loaded;
 }
 
 void ambient_defer_details(int on) { amb_defer_details = on; }
-unsigned ambient_preload_details(void) { return amb_ready ? preload_blocks(0) : 0; }
+unsigned ambient_preload_details(void) {
+    return amb_ready ? preload_blocks(AMB_BLOCKS_DETAILS) : 0;
+}
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static unsigned emitter_block_count(void) {
+    unsigned n = 0;
+    for (uint32_t k = 0; k < amb_bspr->block_count; k++) {
+        const char *name = amb_block_names + AMB_BLOCK_NAME_BYTES * (size_t)amb_bsp_blocks[k];
+        n += block_kind(name) == AMB_BLOCKS_EMITTERS;
+    }
+    return n;
+}
+
+unsigned ambient_preload_emitters(void) {
+    if (!amb_ready)
+        return 0;
+    const unsigned total = emitter_block_count();
+    if (!total)
+        return 0;
+    const unsigned loaded = preload_blocks(AMB_BLOCKS_EMITTERS);
+    const uint32_t used = sfx_resident_bytes();
+    printf("AMBIENT emitters: %u of %u blocks, %lu B resident, %ld B free\n", loaded, total,
+           (unsigned long)used, (long)sfx_budget_bytes() - (long)used);
+    return loaded;
+}
+#endif
 
 void ambient_shutdown(void) {
     for (int i = 0; i < AMBIENT_BED_VOICES; i++) {
@@ -547,8 +644,9 @@ int ambient_init(const char *bsp_name, const char *bank_path, ambient_cluster_fn
     for (uint32_t i = 0; i < cnt[7]; i++) amb_block_first[i] = ~0u;
     for (uint32_t k = 0; k < b->block_count; k++)
         if (amb_bsp_blocks[k] >= cnt[7]) goto fail;
-    preload_blocks(1);
-    if (!amb_defer_details) preload_blocks(0);
+    preload_blocks(AMB_BLOCKS_BEDS);
+    if (!amb_defer_details)
+        preload_blocks(AMB_BLOCKS_DETAILS);
 
     amb_row_cluster = malloc((b->ssce_count + 1) * sizeof(int));
     amb_cluster_audible = calloc((size_t)b->cluster_count + 1, 1);
@@ -562,7 +660,7 @@ int ambient_init(const char *bsp_name, const char *bank_path, ambient_cluster_fn
     amb_row_detail_next = calloc(details_total + 1, sizeof(float));
     if (!amb_row_cluster || !amb_cluster_audible || !amb_row_detail_first || !amb_row_armed || !amb_row_detail_next) goto fail;
     for (uint32_t j = 0; j < b->ssce_count; j++) {
-        int c = cluster_of ? cluster_of(amb_ssce[j].pos) : -1;
+        int c = ssce_cluster(&amb_ssce[j], cluster_of);
         amb_row_cluster[j] = c >= 0 && (uint32_t)c < b->cluster_count ? c : -1;   /* outside every cluster: never serviced */
     }
     amb_ready = 1;

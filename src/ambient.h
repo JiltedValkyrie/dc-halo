@@ -34,6 +34,13 @@ int ambient_init(const char *bsp_name, const char *bank_path, ambient_cluster_fn
  * then preloads the details (ambd) after the variety tier. Returns the detail blocks loaded. */
 void ambient_defer_details(int on);
 unsigned ambient_preload_details(void);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* Multiplayer, last of the match sounds: the sound scenery emitter blocks (ambs), in the bank's
+ * priority order, each only while 64 KB of sound memory stays free after it (the check ignores
+ * the preload headroom). Prints one row when the BSP has emitter blocks. Returns the blocks
+ * loaded. */
+unsigned ambient_preload_emitters(void);
+#endif
 /* Once per frame. Runs the 30 Hz logic for the time that has passed (at most 4 ticks) and sends the loop updates. */
 void ambient_update(float dt, const ambient_view_t *view);
 /* Pause: every loop to silence at once (they keep their phase), back with a short ramp on resume. */

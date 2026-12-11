@@ -74,6 +74,7 @@ CAMPAIGN_MAPS = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", 
 ALL_AREAS = 0xFFFFFFFF
 BLOCK_NAME = re.compile(r"^[a-z0-9_]{1,15}$")
 BLOCK_DETAIL_PREFIX = "ambd"     # tools/assets/ambient_bank.py BLOCK_DETAIL
+BLOCK_EMITTER_PREFIX = "ambs"    # h2_ambience.py EMITTER_BLOCK: loaded last, 64 KB kept free
 CHATTER_SUFFIX = "_c"            # tools/assets/aivox.py CHATTER_SUFFIX
 FOOTSTEP_BLOCK = "footsteps"     # tools/assets/footsteps.py: the one footstep play block
 GAMEPLAY_FOOT_PERMS = 1          # src/level.c GAMEPLAY_FOOT_PERMS: a campaign gameplay load pins one permutation of every footstep sound
@@ -585,9 +586,12 @@ def cut_permutations(name, by_tag):
 
 def yield_block(block):
     """A play block of a yielding tier (docs/archive/audio/AUDIO_TIERS.md, src/level.c load order): the ambient details (ambd<n>, after the variety), the
+    sound scenery emitters (ambs<...>, last of a match load), the
     human allies' voices (T4a, ally: the lead's ruling 2026-10-31, a marine dying silently is the first thing to give) and the units' chatter (<voice>_c,
     last). The runtime loads them only into what the floor leaves; they never fail a build."""
     name = block["name"]
+    if name.startswith(BLOCK_EMITTER_PREFIX):
+        return True
     return name.startswith(BLOCK_DETAIL_PREFIX) or name.endswith(CHATTER_SUFFIX) or bool(block.get("ally"))
 
 

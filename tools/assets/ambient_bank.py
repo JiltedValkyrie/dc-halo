@@ -34,9 +34,11 @@ Sections are 4 byte aligned.
   detail  32 B  tag u32, gain f32 (detail gain x snd gain), period_lo f32 s, period_hi f32 s, longest_ms u32, min_dist f32, max_dist f32,
                 flags u16, pad u16
   bsp     40 B  name char[16], palette_first u16, palette_count u16, cluster_count u16, ssce_first u16, ssce_count u16, block_first u16,
-                block_count u16, pad u16, pas_off u32 (into the pas section), pas_len u32 (n(n-1)/2 or 0)
+                block_count u16, flags u16 (bit0 hear all: no pas table, every cluster hears
+                every other), pas_off u32 (into the pas section), pas_len u32 (n(n-1)/2 or 0)
   palette  u16 lsnd index per background sound palette entry of the BSP (0xFFFF none)
-  ssce    16 B  x y z f32 (Halo world units), lsnd u16, pad u16
+  ssce    16 B  x y z f32 (Halo world units), lsnd u16, cluster_plus1 u16 (baked cluster + 1;
+                0 = cluster_of(pos) at load)
   blocks  char[16] per distinct play block name; bsp_blocks u16 block ids (a BSP's range is block_first/block_count)
   pas     raw OpenCE sound_cluster_data of every BSP back to back (strict upper triangle, structure_bsp_definitions.c :210-268)
 """
@@ -212,11 +214,12 @@ def pack_bank(bank):
         if pas and len(pas) != pas_size(n):
             raise ValueError(f"{b['name']}: pas data is {len(pas)} bytes, {n} clusters need {pas_size(n)}")
         sections["bsps"] += struct.pack("<16sHHHHHHHHII", b["name"].encode()[:15], pf, len(b["palette"]), n, sf, len(b["ssce"]), bf,
-                                        len(b["blocks"]), 0, po, len(pas))
+                                        len(b["blocks"]), b.get("flags", 0), po, len(pas))
         for p in b["palette"]:
             sections["palettes"] += struct.pack("<H", NONE16 if p < 0 else p)
         for s in b["ssce"]:
-            sections["ssce"] += struct.pack("<fffHH", *s["pos"], s["lsnd"], 0)
+            sections["ssce"] += struct.pack("<fffHH", *s["pos"], s["lsnd"],
+                                            s.get("cluster_plus1", 0))
         for blk in b["blocks"]:
             sections["bsp_blocks"] += struct.pack("<H", blk)
         sections["pas"] += pas
@@ -265,9 +268,12 @@ def read_bank(data):
     bb = [struct.unpack_from("<H", data, offs[8] + 2 * i)[0] for i in range(n_bb)]
     bsps = []
     for i in range(n_bsps):
-        name, pf, pc, cl, sf, sc, bf, bc, _, po, pl = struct.unpack_from("<16sHHHHHHHHII", data, offs[4] + 40 * i)
+        row = struct.unpack_from("<16sHHHHHHHHII", data, offs[4] + 40 * i)
+        name, pf, pc, cl, sf, sc, bf, bc, fl, po, pl = row
         bsps.append(dict(name=name.rstrip(b"\0").decode(), clusters=cl, palette=[-1 if p == NONE16 else p for p in palette[pf:pf + pc]],
-                         ssce=[dict(pos=s[:3], lsnd=s[3]) for s in ssce[sf:sf + sc]], blocks=bb[bf:bf + bc],
+                         ssce=[dict(pos=s[:3], lsnd=s[3], cluster_plus1=s[4])
+                               for s in ssce[sf:sf + sc]],
+                         blocks=bb[bf:bf + bc], flags=fl,
                          pas=data[pas_off + po:pas_off + po + pl]))
     return dict(blocks=blocks, loops=loops, lsnds=lsnds, bsps=bsps)
 
