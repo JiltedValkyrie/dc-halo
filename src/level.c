@@ -1586,12 +1586,10 @@ static void skull_art_sync(void);   /* sync_actor_models: the skulls as placemen
 #include "mp_h2_lifts.h"  /* #77 the gravity lifts of the hosted Halo 2 maps (DEPARTURE: Halo 2 phantoms, mp_lift.h) */
 static const mp_lift_t *mp_lift_rows;   /* the running match's lifts (level_multiplayer_run), mp_lift_n of them; none off the three arenas */
 static unsigned mp_lift_n;
-/* #499 (2026-12-03: "we cannot have invisible / unsounded lifts") and F15.tele's cue for everyone: the lifts' glow and hum, the pads' flash. DEPARTURE (CE: the lifts are Halo 2 phantoms with no look or sound,
- * and the teleporter is heard and seen by the jumper only: game_engine.c:4502-4712): . Resident assets only: vlight_halo discs (no bitmap), the plasma rifle's charge hum loop (block wpncharge, pitched down),
- * teleporter_activate. State below; draw in mp_lift_fx_draw, the hum next to mp_level_teleport. */
-#define MP_TELE_FX 4
-static struct { float pos[3]; uint32_t tick; } mp_tele_fx[MP_TELE_FX];   /* the last jumps' two ends (a ring), a flash 12 game ticks long */
-static uint8_t mp_tele_fx_n;                                              /* flashes made this match */
+/* #499 (2026-12-03: "we cannot have invisible / unsounded lifts") and F15.tele's cue for everyone: the lifts' hum (their look is the arena's own lift surfaces), the pads' cue heard by everyone. DEPARTURE (CE: the lifts are Halo 2 phantoms with no look or sound,
+ * and the teleporter is heard and seen by the jumper only: game_engine.c:4502-4712, its screen flash values the statics at :4506-4513). Resident assets only: the plasma rifle's charge hum loop (block wpncharge, pitched down),
+ * teleporter_activate. State below; the hum next to mp_level_teleport. No drawn lift glow or pad flash (2026-12-11: effect looks come from tag data only; CE's teleporter has no
+ * effect tag, only the jumper's screen flash, mp_tele_flash_draw). */
 static int mp_lift_chan = -1;                                             /* the hum's AICA channel, -1 none */
 static uint32_t mp_lift_entry = UINT32_MAX;                               /* its loop entry (the wpncharge block), UINT32_MAX = not looked up / none */
 static uint8_t mp_lift_said;                                              /* 1 the match's row said, 2 the hum's failure said */
@@ -24498,26 +24496,8 @@ static int lift_model_find(void) {   /* the model index of the lift scenery, -1 
     return cached;
 }
 #if DCE_MULTIPLAYER
-/* #499 the hosted Halo 2 arenas' gravity lifts (mp_h2_lifts.h: Midship 0-4, Lockout 5-6, Cyclotron 7-12, then each later map's rows; mp_h2_lift_first), table driven: a pale blue-white pad glow on the column's foot and MP_LIFT_HALOS soft discs rising along its push
- * direction on a MP_LIFT_CYCLE_S cycle (vlight_halo discs, 54 vertices each, no bitmap). Only a lift within MP_LIFT_REACH wu of the camera draws; the frame's discs share
- * MP_LIFT_FILL_SCREENS of screen area and no disc is wider than MP_LIFT_DISC_MAX_PX on screen. The pads' flash (F15.tele, mp_tele_fx) rides the same budget. Campaign: not compiled. */
-#define MP_LIFT_REACH 40.0f
-#define MP_LIFT_HALOS 3
-#define MP_LIFT_CYCLE_S 2.0f
-#define MP_LIFT_FILL_SCREENS 0.75f
-#define MP_LIFT_DISC_MAX_PX 120.0f
-#define MP_TELE_FX_TICKS 12u
-static void mp_lift_disc(const float w[3], float radius, float level, const float rgb[3], float *fill_left) {
-    float c[3];
-    to_camera(w, c);
-    if (c[2] <= near_z || c[2] >= FAR_Z) return;
-    const float cap = MP_LIFT_DISC_MAX_PX * rscale, px = radius * focal * shz_invf_fsrra(c[2]) * rscale;
-    if (px > cap) radius *= cap / px;
-    const float r_px = shz_fminf(px, cap), area = 3.14159265f * r_px * r_px;
-    if (area > *fill_left) return;
-    *fill_left -= area;
-    vlight_halo(c, radius, rgb, level);
-}
+/* #499 the hosted Halo 2 arenas' gravity lifts draw nothing of their own (2026-12-11: effect looks come from tag data only): their look is the arena's own lift surfaces, baked with the
+ * level (Halo 2 shaders grav_lift / grav_pad / colossus_lift_pad, convert_h2bsp.py). Campaign: not compiled. */
 /* The column of lift row `l`: its foot, the vector along the push direction to its head, and its radius (a pill: a to b; a box: its centre +- half the third axis along the push). */
 static float mp_lift_column(const mp_lift_t *l, float foot[3], float up[3]) {
     if (l->kind == MP_LIFT_PILL) { for (int k = 0; k < 3; k++) { foot[k] = l->a[k]; up[k] = l->b[k] - l->a[k]; } return l->half[0]; }
@@ -24529,32 +24509,6 @@ static float mp_lift_column(const mp_lift_t *l, float foot[3], float up[3]) {
     }
     for (int k = 0; k < 3; k++) { foot[k] = l->a[k] - l->dir[k] * l->half[2]; up[k] = l->dir[k] * 2.0f * l->half[2]; }
     return shz_fmaxf(l->half[0], l->half[1]);
-}
-static void mp_lift_fx_draw(void) {
-    if (!mp_mode || (!mp_lift_n && !mp_tele_fx_n) || CPERF_OFF(CP_LIGHTS) || cinema_mode || verts_left <= 24 + 54 * 8) return;
-    static const float blue[3] = { 0.55f, 0.78f, 1.0f }, green[3] = { 0.6f, 1.0f, 0.6f };
-    const float t = (float)(timer_ms_gettime64() % 1000000u) * 0.001f;
-    float fill_left = MP_LIFT_FILL_SCREENS * 640.0f * rscale * 480.0f * rscale;
-    for (unsigned i = 0; i < mp_lift_n; i++) {
-        float foot[3], up[3];
-        const float r = mp_lift_column(&mp_lift_rows[i], foot, up);
-        const float mx = foot[0] + up[0] * 0.5f - cam[0], my = foot[1] + up[1] * 0.5f - cam[1], mz = foot[2] + up[2] * 0.5f - cam[2];
-        if (shz_mag_sqr3f(mx, my, mz) > MP_LIFT_REACH * MP_LIFT_REACH) continue;
-        const float pad[3] = { foot[0], foot[1], foot[2] + 0.1f };
-        mp_lift_disc(pad, r * 1.6f, 0.30f + 0.08f * shz_sinf(t * 3.0f), blue, &fill_left);
-        for (int h = 0; h < MP_LIFT_HALOS; h++) {
-            const float phase = shz_fractf(t * (1.0f / MP_LIFT_CYCLE_S) + (float)h * (1.0f / MP_LIFT_HALOS)), fade = 4.0f * phase * (1.0f - phase);   /* 0 at the foot and the head, 1 mid column */
-            const float w[3] = { foot[0] + up[0] * phase, foot[1] + up[1] * phase, foot[2] + up[2] * phase };
-            mp_lift_disc(w, r * (1.1f + 0.5f * phase), 0.40f * fade, blue, &fill_left);
-        }
-    }
-    for (unsigned k = 0; k < MP_TELE_FX && k < mp_tele_fx_n; k++) {   /* F15.tele: a jump's two ends flash and fade over MP_TELE_FX_TICKS */
-        const uint32_t age = gameplay.tick - mp_tele_fx[k].tick;
-        if (age >= MP_TELE_FX_TICKS) continue;
-        const float f = 1.0f - (float)age * (1.0f / MP_TELE_FX_TICKS);
-        const float w[3] = { mp_tele_fx[k].pos[0], mp_tele_fx[k].pos[1], mp_tele_fx[k].pos[2] + 0.9f };
-        mp_lift_disc(w, 1.0f + 1.0f * (1.0f - f), 0.7f * f, green, &fill_left);
-    }
 }
 #endif
 
@@ -27787,9 +27741,6 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_projectiles()));
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_loot_beacons()));   /* FIREFIGHT: the loot's light shafts */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_vehicle_lights()));   /* the vehicles' headlights and taillights */
-#if DCE_MULTIPLAYER
-        PROFILE_JOB(FP_FX, FX_TIMED(2, mp_lift_fx_draw()));   /* #499: the hosted arenas' lifts (glow + rising halos) and the teleporters' flash */
-#endif
 #if !DCE_MULTIPLAYER
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_baton_halos()));   /* #259 the glow sticks' faint halos: in play and in a baked scene */
 #endif
@@ -53479,7 +53430,7 @@ static void mp_level_sounds_load(void) {
     mp_rumble_said = 0;   /* one RUMBLE row a match */
 #endif
     for (int k = 0; k < MP_SOUND_COUNT; k++) r->sound_tag[k] = UINT32_MAX;
-    mp_tele_fx_n = 0; mp_lift_chan = -1; mp_lift_entry = UINT32_MAX; mp_lift_said = 0; mp_lift_in = mp_lift_cue = 0;   /* #499: the lifts' hum and the pads' flash start clean */
+    mp_lift_chan = -1; mp_lift_entry = UINT32_MAX; mp_lift_said = 0; mp_lift_in = mp_lift_cue = 0;   /* #499: the lifts' hum starts clean */
     const uint32_t matg = named_tag("gtam", "globals\\globals");
     asset_pak pak;
     unsigned found = 0;
@@ -54469,11 +54420,9 @@ static void mp_pos_cue(mp_run_t *r, const float at[3]) {   /* teleporter_activat
     memcpy(ears.eye, cam, 12); memcpy(ears.right, aim_right, 12); memcpy(ears.forward, aim_fwd, 12);
     mp_pos_play(r->sound_tag[MP_SOUND_TELEPORTER_ACTIVATE], at, &ears, shz_vec3_distance(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_init(at[0], at[1], at[2])));
 }
-/* A jump's two ends: the sound at each (a jump of anyone but the human, whose own cue plays at once), the flash at each (everyone's). */
+/* A jump's two ends: the sound at each (a jump of anyone but the human, whose own cue plays at once). */
 static void mp_tele_cue(mp_run_t *r, int p, const float from[3], const float to[3]) {
     if (p != 0) { mp_pos_cue(r, from); mp_pos_cue(r, to); }
-    memcpy(mp_tele_fx[mp_tele_fx_n % MP_TELE_FX].pos, from, 12); mp_tele_fx[mp_tele_fx_n++ % MP_TELE_FX].tick = gameplay.tick;
-    memcpy(mp_tele_fx[mp_tele_fx_n % MP_TELE_FX].pos, to, 12); mp_tele_fx[mp_tele_fx_n++ % MP_TELE_FX].tick = gameplay.tick;
 }
 /* The lifts' hum, once a game tick: the plasma rifle's charge loop (the resident wpncharge block, pitched down x0.65 so it is no gun), one AICA loop, its volume by the distance to the nearest lift column and
  * its pan from the nearest point. Out of earshot the loop stops. The match's row says the pad count once and the hum's failure once (not resident / no channel). */
@@ -54631,7 +54580,8 @@ static void mp_level_tele_steer(mp_run_t *r, int base, int bots) {
     }
 }
 
-/* The human's green flash (player_effect_screen_flash, intensity falling over 1 s; alpha 0.5 at the start). */
+/* The human's green flash (player_effect_screen_flash, intensity falling over 1 s; alpha 0.5 at the start): colour, alpha and duration are game_engine_update_teleporter's statics,
+ * OpenCE game_engine.c:4506-4513. */
 static void mp_tele_flash_draw(void) {
     if (!mp_run || !mp_run->tele_flash_tick || gameplay.player.dead) return;
     const uint32_t t = gameplay.tick - mp_run->tele_flash_tick;
