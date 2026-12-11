@@ -42,7 +42,7 @@
 #define MP_BOT_RETREAT_SEEK_WU 12.0f /* a retreat goes to a node this near, the one farthest from the threat */
 #define MP_BOT_TOO_CLOSE_WU 4.0f     /* FFA_TOO_CLOSE_WU */
 #define MP_BOT_STRAFE_WU 2.5f        /* FFA_STRAFE_WU */
-#define MP_BOT_NODE_WU 1.0f          /* an item under the bot's feet, or the end of its route, counts as reached this near (2D) */
+#define MP_BOT_NODE_WU 1.0f          /* an item under the bot's feet, and the bot at its goal node (the dwell test), count this near (2D) */
 #define MP_BOT_STEP_WU 0.15f         /* a route node counts as reached this near on foot (2D): OpenCE actor_moving.c 2145-2150 (0.25 when thwarted, not kept) */
 #define MP_BOT_DRIVE_NODE_WU 3.0f    /* #209: ... by a bot at the wheel (a Warthog at speed passes a node 1 wu off; HYPOTHESIS) */
 #define MP_BOT_RIDE_FAR_WU 30.0f     /* #209: a vehicle farther than this is no roam goal (HYPOTHESIS) */
