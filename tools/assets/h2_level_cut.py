@@ -34,6 +34,7 @@ import decimate as dm  # noqa: E402
 
 # A triangle whose normal is within 60 degrees of straight up is ground: never cut.
 GROUND_NZ = 0.5
+NODES_PER_MATERIAL = 2   # a one-sided node and a sheet node for each material
 # Version of the level_cut record convert_h2bsp.py writes (<short>.h2b.json);
 # h2_maps.py converts an arena again when its record has another version.
 VERSION = 3
@@ -189,7 +190,7 @@ def cut(pos, uv, tris, materials, share=SHARE):
     # back face again, and a sheet's border with a one-sided surface is locked.
     sheet = np.zeros(len(pos), np.int64)
     sheet[list(twin)] = 1
-    nodes = np.asarray(materials, np.int64) * 2 + sheet
+    nodes = np.asarray(materials, np.int64) * NODES_PER_MATERIAL + sheet
     # Source positions where a cut surface meets kept ground stay put: no crack opens.
     if ground.any():
         pinned = np.asarray(pos, np.float64)[np.unique(tris[ground])]
