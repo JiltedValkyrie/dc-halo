@@ -10,7 +10,9 @@ into the level mesh: each model is held once, and each placement is culled on it
   - a placement whose scale is not 1 takes its own scaled copy of the model (a .pl row has no scale);
   - every row is kind 0 (scenery) at rest pose; a machine that turns on the spot (spin(): Zanzibar's blades, wheel and flywheels, Foundation's fans)
     gets a row in the spin table, and the engine turns its placements at the Halo 2 rate; Zanzibar's gate is split into its moving parts (h2_gate.py,
-    the 'DCGT' table); the other machines that move otherwise (elevators) stand still;
+    the 'DCGT' table); a prop listed in h2_prop_motion.MOTIONS (Ascension's teleporters and
+    antennas, Midship's holo signs) is split into its moving parts, each a spin or swing row;
+    the other machines that move otherwise (elevators) stand still;
   - weapons laid out as scenery are skipped (the port's guns are Halo CE's), as before;
   - the props' solids stay in the level's collision (convert_h2bsp.object_collision), unchanged.
 Tags: MODEL_TAG_BASE + 256 x the arena's place in h2_maps.ARENAS + the model's number: one block per arena, so the arenas a host folder carries never share a tag.
@@ -34,6 +36,8 @@ assert PL_ROW.size == 48
 SPIN_HEAD = b"DCSP"                    # the machines that turn on the spot (spin(); src/level.c prop_spin_load): 'DCSP' | count u32 | count x 8 B rows
 SPIN_ROW = struct.Struct("<IBbH")      # model tag, axis (0 x, 1 y, 2 z), direction (+1 / -1), ticks per turn (30 a second)
 assert SPIN_ROW.size == 8
+SWING_AXIS0 = 3                        # a swing row's axis byte: 3 + the axis (old engines skip it)
+SWING_KEYS = struct.Struct("<HH")      # after the rows, per swing row: key count, 0, the keys (f32)
 
 
 def arena_number(short: str) -> int:
@@ -58,6 +62,7 @@ def collect(b, mp, shaders):
     import h2_objects as h2o
     import h2_level_cut as h2lc
     import h2_gate
+    import h2_prop_motion
     short = b.name.split(BS)[-1]
     index = {s: i for i, s in reversed(list(enumerate(shaders)))}
     meshes, protos, places, gates = {}, {}, [], []
@@ -69,6 +74,10 @@ def collect(b, mp, shaders):
                 protos[(p["key"], 1.0)] = dict(mesh=m, mt=_shader_rows(m, shaders, index), label=p["key"].split(BS)[-1], spin=None)
                 places.append(((p["key"], 1.0), np.asarray(p["rest"], np.float64), tuple(float(a) for a in pl["angles"])))
             gates.append(gate)
+            continue
+        move = h2_prop_motion.motion(mp, pl, short)
+        if move is not None and move["parts"]:
+            _add_parts(move, pl, protos, places, shaders, index)
             continue
         name = h2o.model_name(mp, pl["tag"])
         if not name or name.startswith("objects" + BS + "weapons" + BS):
@@ -87,8 +96,48 @@ def collect(b, mp, shaders):
         key = (name, round(float(pl["scale"]), 4))
         if key not in protos:
             protos[key] = dict(mesh=m, mt=_shader_rows(m, shaders, index), label=name.split(BS)[-1], spin=spin(mp, pl["tag"]) if pl["kind"] == "machine" else None)
+            if move is not None and move["whole"]:
+                _set_motion(protos[key], move["whole"])
         places.append((key, np.asarray(pl["position"], np.float64), tuple(float(a) for a in pl["angles"])))
     return protos, places, gates
+
+
+def _set_motion(proto, kind):
+    """proto["spin"] = (axis, direction, ticks a turn) or proto["swing"] = (axis, ticks, angles)"""
+    if kind[0] == "spin":
+        proto["spin"] = kind[1:]
+    else:
+        proto["swing"] = kind[1:]
+
+
+def _add_parts(move, pl, protos, places, shaders, index):
+    """a moving prop (h2_prop_motion.motion): one model and one row per part, each cut alone"""
+    import h2_level_cut as h2lc
+    angles = tuple(float(a) for a in pl["angles"])
+    for p in move["parts"]:
+        key = (p["key"], 1.0)
+        if key not in protos:
+            m, _rep = h2lc.cut_prop(p["mesh"])
+            protos[key] = dict(mesh=m, mt=_shader_rows(m, shaders, index),
+                               label=p["key"].split(BS)[-1], spin=None, gaps=move["gaps"])
+            if p["kind"] is not None:
+                _set_motion(protos[key], p["kind"])
+        rest = np.asarray(pl["position"], np.float64) + pl["R"].T @ p["pivot"]
+        places.append((key, rest, angles))
+
+
+def spin_table(tags, protos):
+    """the 'DCSP' table: the spin rows, then the swing rows, then each swing row's keys"""
+    turning = sorted((tags[k], p) for k, p in protos.items() if k in tags and p["spin"])
+    swinging = sorted((tags[k], p) for k, p in protos.items() if k in tags and p.get("swing"))
+    out = SPIN_HEAD + struct.pack("<I", len(turning) + len(swinging))
+    out += b"".join(SPIN_ROW.pack(t, *p["spin"]) for t, p in turning)
+    out += b"".join(SPIN_ROW.pack(t, SWING_AXIS0 + p["swing"][0], 1, p["swing"][1])
+                    for t, p in swinging)
+    for _t, p in swinging:
+        keys = np.asarray(p["swing"][2], np.float32)
+        out += SWING_KEYS.pack(len(keys), 0) + keys.astype("<f4").tobytes()
+    return out, turning, swinging
 
 
 def spin(mp, tag):
@@ -214,11 +263,15 @@ def build(short, protos, places, mtable, none, gates=(), uvx=None):
         models[f"{proto['label']} x{key[1]:g}" if key[1] != 1.0 else proto["label"]] = dict(rep, tag=hex(tags[key]))
     rows = [PL_ROW.pack(tags[key], *[float(c) for c in pos], *ang, PL_KIND_SCENERY, 0, 0) for key, pos, ang in places if key in tags]
     pl = b"DCPL" + struct.pack("<I", len(rows)) + b"".join(rows)
-    turning = sorted((tags[key], proto) for key, proto in protos.items() if key in tags and proto["spin"])
-    spins = SPIN_HEAD + struct.pack("<I", len(turning)) + b"".join(SPIN_ROW.pack(t, p["spin"][0], p["spin"][1], p["spin"][2]) for t, p in turning)
+    spins, turning, swinging = spin_table(tags, protos)
     report = dict(models=len(models), placements=len(rows), model_bytes=sum(r["bytes"] for r in models.values()),
                   vertices=sum(r["vertices"] for r in models.values()), per_model=models,
                   spin={p["label"]: dict(axis="xyz"[p["spin"][0]], direction=p["spin"][1], ticks_per_turn=p["spin"][2]) for _t, p in turning})
+    if swinging:
+        report["swing"] = {p["label"]: _swing_report(p["swing"]) for _t, p in swinging}
+    gaps = {k.split(BS)[-1]: round(v, 2) for _t, p in turning for k, v in p.get("gaps", {}).items()}
+    if gaps:
+        report["spin_gap_degrees"] = gaps
     if len(gates) > 1:
         raise ValueError(f"{short}: {len(gates)} gates, the engine moves one")
     gate = b""
@@ -227,6 +280,13 @@ def build(short, protos, places, mtable, none, gates=(), uvx=None):
         gate = h2_gate.table(g, [tags[(p["key"], 1.0)] for p in g["parts"]])
         report["gate"] = h2_gate.report(g)
     return archive, pl, spins, report, gate
+
+
+def _swing_report(swing):
+    axis, ticks, keys = swing
+    deg = np.degrees(np.asarray(keys, np.float64))
+    return dict(axis="xyz"[axis], ticks_per_cycle=ticks, frames=len(keys),
+                min_deg=round(float(deg.min()), 2), max_deg=round(float(deg.max()), 2))
 
 
 def merge(models_pak: bytes, archive: bytes) -> bytes:

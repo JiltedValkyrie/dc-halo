@@ -13546,56 +13546,193 @@ static void vehicles_frame(float dt, float focus[3]) {
 }
 
 #if DCE_MULTIPLAYER
-/* A Halo 2 arena's machines that turn on the spot (Zanzibar's blades, wheel and flywheels, Foundation's fans): spin_<arena>.bin, 'DCSP' | count u32 | count x
- * { model tag u32, axis u8 (0 x, 1 y, 2 z), direction s8, ticks per turn u16 } (tools/assets/h2_props.py spin: axis, direction and rate are the Halo 2 machine's).
- * Every placement of such a model turns about that model axis with gameplay.tick, its rest rotation kept. Drawing only: the solids stay in the level collision.
- * Halo: DCE DEPARTURE (Halo 2 data, no OpenCE counterpart; OpenCE turns a machine through its device position, devices.c, and these have no device here). */
+/* A Halo 2 arena's props that move on the spot: Zanzibar's blades, wheel and flywheels,
+ * Foundation's fans, Ascension's teleporter tops and antennas, Midship's holo signs.
+ * spin_<arena>.bin (tools/assets/h2_props.py spin_table): 'DCSP' | count u32 | count x
+ * { model tag u32, axis u8, direction s8, ticks u16 } | for each swing row, in row order:
+ * { key count u16, 0 u16, keys f32 (radians) }.
+ * Axis 0-2: a spin about model x, y, z, one turn in `ticks`. Axis 3-5: a swing about x, y, z, its
+ * keys spread evenly over `ticks` and blended linearly (an older engine skips these rows).
+ * Every placement of such a model turns about that axis with gameplay.tick, its rest rotation
+ * kept. Drawing only: the solids stay in the level collision.
+ * Halo: DCE DEPARTURE (Halo 2 data, no OpenCE counterpart; OpenCE turns a machine through its
+ * device position, devices.c, and these have no device here). */
 #define PROP_SPIN_MAX 16
-typedef struct { float base[9]; uint16_t placement, period; uint8_t axis; int8_t dir; uint8_t pad[2]; } prop_spin_t;   /* 48 B */
+#define PROP_SPIN_ROWS_MAX 64       /* rows a spin file may list */
+#define PROP_SPIN_HEAD_BYTES 8
+#define PROP_SPIN_ROW_BYTES 8
+#define PROP_SPIN_AXES 3            /* row axis 0-2: a spin about model x, y, z */
+#define PROP_SWING_AXIS0 3          /* row axis 3-5: a swing about model x, y, z, keyed */
+#define PROP_SWING_KEY_MAX 32       /* every swing's keys, one arena (Ascension: 21) */
+#define PROP_SWING_KEYS_MIN 2
+#define PROP_TURN_RADIANS 6.28318531f
+
+typedef struct {
+    float base[9];       /* the placement's rest rotation */
+    float rate;          /* radians a tick (spin) or keys a tick (swing) */
+    uint16_t placement;
+    uint16_t period;     /* ticks a turn (spin) or a cycle (swing) */
+    uint8_t axis;
+    int8_t dir;
+    uint8_t key_count;   /* 0: a spin */
+    uint8_t key_first;   /* the swing's first key in prop_swing_key */
+} prop_spin_t;   /* 48 B */
+
 static prop_spin_t prop_spin[PROP_SPIN_MAX];
+static float prop_swing_key[PROP_SWING_KEY_MAX];   /* radians, from the rest pose */
 static unsigned prop_spin_count;
+static unsigned prop_swing_key_count;
+static unsigned prop_swing_rows;
+static unsigned prop_spin_capped;
+
+/* Little-endian fields of a spin file row (the row is a byte buffer, read byte by byte). */
+static uint32_t prop_spin_u32(const uint8_t *b) {
+    return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+}
+
+static uint16_t prop_spin_u16(const uint8_t *b) {
+    return (uint16_t)(b[0] | (unsigned)b[1] << 8);
+}
+
+/* One swing row's keys at *key_off (count u16, 0 u16, count x f32), kept after the keys already
+ * read; *key_off moves past them. Returns the key count, 0 when the row cannot be kept. */
+static unsigned prop_swing_keys(FILE *f, uint32_t *key_off) {
+    uint16_t head[2];
+    if (!read_at(f, *key_off, head, sizeof(head)))
+        return 0;
+    const unsigned n = head[0];
+    const uint32_t keys_at = *key_off + sizeof(head);
+    *key_off = keys_at + sizeof(float) * n;
+    if (n < PROP_SWING_KEYS_MIN || n > UINT8_MAX)
+        return 0;
+    if (prop_swing_key_count + n > PROP_SWING_KEY_MAX)
+        return 0;
+    float *keys = prop_swing_key + prop_swing_key_count;
+    if (!read_at(f, keys_at, keys, sizeof(float) * n))
+        return 0;
+    for (unsigned k = 0; k < n; k++) {
+        if (!finite_f32(keys[k]))
+            return 0;
+    }
+    return n;
+}
+
+/* Every placement of model `tag` turns as `row` says. Returns the placements added. */
+static unsigned prop_spin_add(uint32_t tag, const prop_spin_t *row) {
+    unsigned added = 0;
+    for (uint32_t i = 0; i < placement_count; i++) {
+        if (models[placements[i].model].tag != tag)
+            continue;
+        if (prop_spin_count >= PROP_SPIN_MAX) {
+            prop_spin_capped++;
+            continue;
+        }
+        prop_spin_t *s = &prop_spin[prop_spin_count++];
+        shz_memcpy4(s->base, placements[i].r, sizeof(s->base));   /* both float arrays */
+        s->rate = row->rate;
+        s->placement = (uint16_t)i;
+        s->period = row->period;
+        s->axis = row->axis;
+        s->dir = row->dir;
+        s->key_count = row->key_count;
+        s->key_first = row->key_first;
+        added++;
+    }
+    return added;
+}
+
+/* Row k of the spin file. A swing row's keys are read in row order, kept only when it is used. */
+static void prop_spin_row(FILE *f, uint32_t k, uint32_t *key_off) {
+    uint8_t raw[PROP_SPIN_ROW_BYTES];
+    if (!read_at(f, PROP_SPIN_HEAD_BYTES + PROP_SPIN_ROW_BYTES * k, raw, sizeof(raw)))
+        return;
+    const uint32_t tag = prop_spin_u32(raw);
+    const uint16_t period = prop_spin_u16(raw + 6);
+    prop_spin_t row;
+    row.period = period;
+    row.axis = raw[4];
+    row.dir = (int8_t)raw[5];
+    row.key_count = 0;
+    row.key_first = 0;
+    if (row.axis >= PROP_SWING_AXIS0 && row.axis < PROP_SWING_AXIS0 + PROP_SPIN_AXES) {
+        const unsigned n = prop_swing_keys(f, key_off);
+        if (!n || !period)
+            return;
+        row.axis -= PROP_SWING_AXIS0;
+        row.key_count = (uint8_t)n;
+        row.key_first = (uint8_t)prop_swing_key_count;
+        row.rate = shz_divf((float)(n - 1), (float)period);
+        if (prop_spin_add(tag, &row)) {
+            prop_swing_key_count += n;
+            prop_swing_rows++;
+        }
+        return;
+    }
+    if (row.axis >= PROP_SPIN_AXES || !period)
+        return;
+    row.rate = shz_divf(PROP_TURN_RADIANS, (float)period);
+    prop_spin_add(tag, &row);
+}
 
 static void prop_spin_load(const char *name) {
     prop_spin_count = 0;
-    if (!mp_mode || !h2_pak_file) return;
+    prop_swing_key_count = 0;
+    prop_swing_rows = 0;
+    prop_spin_capped = 0;
+    if (!mp_mode || !h2_pak_file)
+        return;
     char path[128];
     snprintf(path, sizeof(path), "%s/spin_%s.bin", map_root(), name);
     FILE *f = fopen(path, "rb");
-    if (!f) return;
+    if (!f)
+        return;
     uint32_t head[2];
-    uint8_t row[8];
-    if (read_at(f, 0, head, 8) && !memcmp(head, "DCSP", 4) && head[1] <= 64)
-        for (uint32_t k = 0; k < head[1] && read_at(f, 8 + 8 * k, row, 8); k++) {
-            uint32_t tag;
-            uint16_t period;
-            dce_memcpy(&tag, row, 4);
-            dce_memcpy(&period, row + 6, 2);
-            if (row[4] > 2 || !period) continue;
-            for (uint32_t i = 0; i < placement_count && prop_spin_count < PROP_SPIN_MAX; i++)
-                if (models[placements[i].model].tag == tag) {
-                    prop_spin_t *s = &prop_spin[prop_spin_count++];
-                    dce_memcpy(s->base, placements[i].r, sizeof(s->base));
-                    s->placement = (uint16_t)i; s->period = period; s->axis = row[4]; s->dir = (int8_t)row[5];
-                }
-        }
+    const int ok = read_at(f, 0, head, sizeof(head)) && !memcmp(head, "DCSP", 4);
+    if (ok && head[1] <= PROP_SPIN_ROWS_MAX) {
+        uint32_t key_off = PROP_SPIN_HEAD_BYTES + PROP_SPIN_ROW_BYTES * head[1];
+        for (uint32_t k = 0; k < head[1]; k++)
+            prop_spin_row(f, k, &key_off);
+    }
     fclose(f);
-    printf("PROP SPIN %s: %u placements turn\n", name, prop_spin_count);   /* once per load */
+    printf("PROP SPIN %s: %u placements turn, %u swing rows, %u capped\n", name,
+           prop_spin_count, prop_swing_rows, prop_spin_capped);   /* once per load */
 }
 
-/* r[3 * row + column], the columns the model's axes (euler_ce.h): a turn by t about axis a moves column b to cos t b + sin t c and c to cos t c - sin t b. */
+/* The turn now: a spin at its constant rate, a swing blended between its two keys. */
+static float prop_spin_angle(const prop_spin_t *s) {
+    const float phase = (float)(gameplay.tick % s->period);
+    if (!s->key_count)
+        return (float)s->dir * phase * s->rate;
+    const float u = phase * s->rate;
+    unsigned f0 = (unsigned)u;
+    const unsigned last = s->key_count - 2u;
+    if (f0 > last)
+        f0 = last;
+    const float *k = prop_swing_key + s->key_first + f0;
+    return shz_lerpf(k[0], k[1], u - (float)f0);
+}
+
+/* r[3 * row + column], the columns the model's axes (euler_ce.h): a turn by t about axis a moves
+ * column b to cos t b + sin t c and c to cos t c - sin t b. */
+static void prop_spin_pose(placement_t *p, const prop_spin_t *s, float angle) {
+    const shz_sincos_t sc = shz_sincosf(angle);
+    const int a = s->axis;
+    const int b = (a + 1) % PROP_SPIN_AXES;
+    const int c = (a + 2) % PROP_SPIN_AXES;
+    for (int row = 0; row < 3; row++) {
+        const float *m = s->base + 3 * row;
+        p->r[3 * row + a] = m[a];
+        p->r[3 * row + b] = sc.cos * m[b] + sc.sin * m[c];
+        p->r[3 * row + c] = sc.cos * m[c] - sc.sin * m[b];
+    }
+}
+
 static void prop_spin_frame(void) {
     for (unsigned k = 0; k < prop_spin_count; k++) {
         const prop_spin_t *s = &prop_spin[k];
-        if (s->placement >= placement_count) continue;
-        placement_t *p = &placements[s->placement];
-        const shz_sincos_t sc = shz_sincosf((float)s->dir * (float)(gameplay.tick % s->period) * (6.28318531f / (float)s->period));
-        const int b = (s->axis + 1) % 3, c = (s->axis + 2) % 3;
-        for (int row = 0; row < 3; row++) {
-            const float *m = s->base + 3 * row;
-            p->r[3 * row + s->axis] = m[s->axis];
-            p->r[3 * row + b] = sc.cos * m[b] + sc.sin * m[c];
-            p->r[3 * row + c] = sc.cos * m[c] - sc.sin * m[b];
-        }
+        if (s->placement >= placement_count)
+            continue;
+        prop_spin_pose(&placements[s->placement], s, prop_spin_angle(s));
     }
 }
 

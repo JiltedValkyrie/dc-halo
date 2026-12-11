@@ -292,7 +292,7 @@
  {
   "file": "src/level.c",
   "rule": "divide by cast",
-  "count": 32
+  "count": 31
  },
  {
   "file": "src/level.c",

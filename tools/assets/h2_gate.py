@@ -126,6 +126,20 @@ def _pose(nodes, clip, frame):
     return W
 
 
+def node_mesh(mesh, tris, sel, positions, normals):
+    """The triangles `sel` of `mesh` as a mesh of their own, vertices renumbered.
+    positions, normals: the full per-vertex arrays to take them from (offset or posed already)."""
+    used = np.unique(tris[sel])
+    remap = -np.ones(len(mesh["positions"]), np.int64)
+    remap[used] = np.arange(len(used))
+    uv = np.asarray(mesh["uv"], np.float64)[used] if mesh["uv"] is not None else None
+    return dict(positions=positions[used], uv=uv,
+                normals=normals[used] if normals is not None else None,
+                tris=remap[tris[sel]],
+                shaders=[s for s, k in zip(mesh["shaders"], sel) if k],
+                nodes=1)
+
+
 def split(mp, pl, short):
     """The gate placement `pl` (h2_objects.placements) of arena `short` as parts, or None when it is not that arena's gate:
     dict(angles, position, R, rate, centre, radius, keypad dict(centre, forward, radius, flags) or None, parts [dict(node, name, key, mesh, rest, lo, hi, solid, q (F, 4), t (F, 3))])"""
@@ -156,13 +170,10 @@ def split(mp, pl, short):
         sel = tri_node == node
         if not sel.any():
             continue
-        used = np.unique(tris[sel])
-        remap = -np.ones(len(mesh["positions"]), np.int64)
-        remap[used] = np.arange(len(used))
-        pos = np.asarray(mesh["positions"], np.float64)[used] - bind[node]
-        part_mesh = dict(positions=pos, uv=np.asarray(mesh["uv"], np.float64)[used] if mesh["uv"] is not None else None,
-                         normals=np.asarray(mesh["normals"], np.float64)[used] if mesh["normals"] is not None else None,
-                         tris=remap[tris[sel]], shaders=[s for s, k in zip(mesh["shaders"], sel) if k], nodes=1)
+        normals = np.asarray(mesh["normals"], np.float64) if mesh["normals"] is not None else None
+        offset = np.asarray(mesh["positions"], np.float64) - bind[node]
+        part_mesh = node_mesh(mesh, tris, sel, offset, normals)
+        pos = part_mesh["positions"]
         R = np.array([poses[f][node][:3, :3] for f in range(frames)])
         q = mat_to_quat(R)
         for f in range(1, frames):   # one hemisphere, so the runtime's normalised lerp takes the short way between frames
