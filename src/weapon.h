@@ -509,7 +509,7 @@ void weapon_h2_arena_damage(int on);
 enum { WPN_SCOPE_MASK, WPN_SCOPE_PIECE };
 #define WPN_SCOPE_MASK_UNIT 8192
 #define WPN_SCOPE_PIECE_UNIT 4
-#define WPN_H2_SCOPE_BYTES 5120   /* the section's largest size (the bake writes 5056 B and refuses more than this) */
+#define WPN_H2_SCOPE_BYTES 5056   /* the section's largest size (the bake writes 5056 B and refuses more than this) */
 typedef struct { uint8_t kind, zoom; uint16_t count; uint32_t argb; } wpn_scope_layer_t;
 _Static_assert(sizeof(wpn_scope_layer_t) == 8, "weapons.bin scope layer");
 unsigned weapon_h2_scope_layers(unsigned kind);   /* the layers of a kind (0: none, or a campaign kind) */
@@ -530,6 +530,12 @@ unsigned weapon_h2_cam_fire(unsigned kind, unsigned trigger, unsigned effect);  
 unsigned weapon_h2_cam_hit(const wpn_projectile_def_t *projectile, unsigned slot);     /* the row of a projectile record (weapon_projectile_tables) and WPN_DAMAGE_* slot */
 const wpn_h2_cam_t *weapon_h2_cam_row(unsigned row);                                   /* NULL: WPN_H2_CAM_NONE or past the rows */
 int weapon_h2_cam_loaded(void);   /* 1: the section is there (a Halo 2 kind's firing kick is its own, not the stand-in Halo CE gun's) */
+/* #583 The Halo 2 energy sword lunge (the section after the camera, tools/assets/mp_h2_weapons.py lunge_section): u32 'LNG1', u32 bytes, then per kind (WPN_H2_KINDS)
+ * the weapon tag's autoaim angle (+0x208) and range (+0x20C), magnetism angle and range (+0x210, +0x214), the melee ray length (+0x1B8) and the lunge strike's damage
+ * (dash_melee: min, lower, upper). Halo 2 lunges when the aim-assist score on an enemy is 1.0 (docs/dce_notes h2_sword_lunge.md). Radians, wu. */
+typedef struct { float autoaim_angle, autoaim_range, magnetism_angle, magnetism_range, length, dash_min, dash_lo, dash_hi; } wpn_h2_lunge_t;
+_Static_assert(sizeof(wpn_h2_lunge_t) == 32, "weapons.bin lunge row");
+const wpn_h2_lunge_t *weapon_h2_lunge(unsigned kind);   /* NULL: a Halo CE kind, no section, or a kind that does not lunge (one kind lunges at most, the first in the file) */
 #endif
 
 #if WPN_H2_KINDS

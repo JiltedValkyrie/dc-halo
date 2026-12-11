@@ -217,7 +217,7 @@ GUNS = (
              dict(name="beam_rifle_melee_var1", slots=("melee",), keep=None),
          ),
          unplayed=("beam_rifle_first_person_fire", "beam_rifle_misfire", "beam_rifle_zoom_in", "beam_rifle_zoom_out", "beam_rifle_melee_var2", "beam_rifle_posing_var1", "beam_rifle_posing_var2")),   # the scope keeps the CE sniper's zoom sounds; the overheat loop and flyby have no slot yet
-    dict(key="energy_sword", label=b"SWRD", block="h2_sw", template=5, damage="keep", melee_only=70,   # no trigger: the strike is the fire button; the blow is the sword's slice (70); lunge and dash are OPEN
+    dict(key="energy_sword", label=b"SWRD", block="h2_sw", template=5, damage="keep", melee_only=70,   # no trigger: the strike is the fire button; the blow is the sword's slice (70); the lunge and its dash strike (150) come from the LNG1 section (#583)
          weapon=BS.join(("objects", "weapons", "melee", "energy_blade", "energy_blade")),
          graph_kind="melee", graph_name="energy_blade",
          clips={2: None, 7: None, 8: None},

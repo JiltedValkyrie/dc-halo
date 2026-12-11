@@ -63,6 +63,16 @@ int aim_tags_load(void) {
             weapons[k].only_zoomed = 1;
             weapons_loaded |= 1u << k;
         }
+        /* #583: a Halo 2 kind that lunges (the energy sword) has its own aim assist from its weapons.bin lunge row: the lunge test and the lock reticle read it */
+        else if (k >= WPN_CE_TYPES && weapon_h2_lunge(k)) {
+            const wpn_h2_lunge_t *l = weapon_h2_lunge(k);
+            memset(&weapons[k], 0, sizeof(weapons[k]));
+            weapons[k].autoaim_angle = l->autoaim_angle;
+            weapons[k].autoaim_distance = l->autoaim_range;
+            weapons[k].magnetism_angle = l->magnetism_angle;
+            weapons[k].magnetism_distance = l->magnetism_range;
+            weapons_loaded |= 1u << k;
+        }
 #endif
     }
     vehicle_loaded = 0;   /* the vehicle guns (a map without vehicles has none: the getter returns NULL, the shot is not bent, as a weapon without aim assist) */

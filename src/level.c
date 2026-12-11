@@ -39418,6 +39418,54 @@ static void ff_tp_action_start(int action) {
     ff_tp_action_tick = gameplay.tick;
 }
 
+#if WPN_H2_KINDS
+/* #583 The energy sword lunge (Halo 2 unknown_14b560.cpp 2195-2232, unknown_0a76b0.cpp 2098-2129; docs/dce_notes h2_sword_lunge.md). The lunge target is Halo 2's aim-assist pick
+ * (unit +0x1c8, score +0x1e4 at least 1.0), the same search as aim_find: a swing of a kind with a lunge row (weapon_h2_lunge) lunges when the aim assist holds an enemy at score 1.0
+ * (the lock reticle, hud_layout.c XH_AIM: inside half the sword's autoaim range and angle, 3 wu and 3 degrees) farther than 0.9 wu, and the 1.1 s cooldown is over. The player is
+ * carried toward the target until the blow, and the blow is the lunge strike's (dash_melee). DEPARTURE (OPEN, FEATURE_GAPS F-H2-LUNGE): Halo 2's approach speed is its physics step
+ * (physics mode 6, not in the decomp); the port closes the gap in LUNGE_CLOSE_TICKS, the time from the lock to the blow measured from Halo 2 footage (13 frames at 59 fps). A friendly in the zone does not block it (aim_find skips friends; Halo 2 lets one take the pick).
+ * The host's or a solo player only: a guest swings without the lunge (the host bounds a guest's speed at the run, mp_prediction_host.h). */
+#define LUNGE_CLOSE_TICKS 7           /* 0.22 s, measured from footage; the sword's blow lands on frame 8 of its swing (mp_h2_guns.py melee_key_frame), one tick after the carry ends */
+#define LUNGE_MIN_DISTANCE 0.9f       /* unknown_14b560.cpp 2210-2213: the squared distance over 0.81 */
+#define LUNGE_COOLDOWN_TICKS 33u      /* 1.1 x 30 ticks (unknown_14b560.cpp 2215) */
+#define LUNGE_STOP 0.6f               /* wu between the two bodies' axes where the carry stops: well inside the sword's 0.9 wu rays */
+static float lunge_left, lunge_top;   /* seconds of carry left (0: none), the carry's top speed (wu/s) */
+static int lunge_actor = -1, lunge_blow, lunge_swinging;
+static uint32_t lunge_ready_tick;     /* the tick the cooldown ends */
+static unsigned lunge_said;           /* LUNGE rows this match (cap 8) */
+static void lunge_reset(void) { lunge_left = lunge_top = 0.0f; lunge_actor = -1; lunge_blow = lunge_swinging = 0; lunge_ready_tick = gameplay.tick; lunge_said = 0; }
+/* Every frame with weapon_melee_busy: a swing that starts now may lunge. */
+static void lunge_swing_seen(int busy) {
+    const int start = busy && !lunge_swinging;
+    lunge_swinging = busy;
+    if (!busy) { lunge_left = 0.0f; lunge_actor = -1; lunge_blow = 0; return; }
+    if (!start) return;
+    const wpn_h2_lunge_t *l = weapon_h2_lunge(weapon.kind);
+    if (!l || mp_level_guest() || player_vehicle >= 0 || gameplay.player.dead || (int32_t)(lunge_ready_tick - gameplay.tick) > 0) return;
+    if (!aim_has || aim_cur.autoaim < 1.0f || aim_cur.actor < 0 || aim_cur.actor >= GP_MAX_ACTORS || gameplay.actors[aim_cur.actor].state == GP_DEAD) return;
+    if (aim_cur.distance <= LUNGE_MIN_DISTANCE) return;   /* too close: Halo 2's plain melee (mode 1), the slice */
+    lunge_actor = aim_cur.actor;
+    lunge_left = (float)LUNGE_CLOSE_TICKS * (1.0f / 30.0f);
+    lunge_top = l->autoaim_range * 0.5f * shz_invf(lunge_left);   /* the farthest lunge (half the autoaim range) in the carry's time */
+    lunge_blow = 1;
+    lunge_ready_tick = gameplay.tick + LUNGE_COOLDOWN_TICKS;
+    if (lunge_said < 8u) { lunge_said++; printf("LUNGE: actor %d at %.2f wu, %.1f deg, carry %u ticks\n", lunge_actor, (double)aim_cur.distance, (double)(aim_cur.angle * 57.29578f), (unsigned)LUNGE_CLOSE_TICKS); }
+}
+/* The carry this frame: the flat velocity (wu/s) that reaches LUNGE_STOP from the target when the carry's time runs out. 0: no carry. */
+static int lunge_carry(float vel[2], float dt) {
+    if (lunge_left <= 0.0f || lunge_actor < 0) return 0;
+    const gameplay_actor_t *a = &gameplay.actors[lunge_actor];
+    if (!a->occupied || a->state == GP_DEAD) { lunge_left = 0.0f; return 0; }
+    const float d[2] = { a->pos[0] - gameplay.player_pos[0], a->pos[1] - gameplay.player_pos[1] };
+    const float len2 = d[0] * d[0] + d[1] * d[1], left = lunge_left;
+    lunge_left -= dt;
+    if (len2 <= LUNGE_STOP * LUNGE_STOP) { lunge_left = 0.0f; vel[0] = vel[1] = 0.0f; return 1; }   /* there: stop dead */
+    const float inv = shz_inv_sqrtf(len2), speed = shz_fminf((len2 * inv - LUNGE_STOP) * shz_invf(shz_fmaxf(left, dt)), lunge_top);
+    vel[0] = d[0] * inv * speed; vel[1] = d[1] * inv * speed;
+    return 1;
+}
+#endif
+
 /* The blow of the player's melee, on the tick the swing's key frame lands (bipeds.c:4403 -> units.c:9037 unit_cause_player_melee_damage).
  * The damage scale is units.c:9284-9304: the forward speed over the run speed, 0 to 1 (the port's player moves by its throttle, 1 is the
  * run: a Dreamcast adaptation, there is no translational velocity object), and 1.5 once airborne more than 15 ticks. A door struck
@@ -39433,9 +39481,22 @@ static void player_melee_blow(void) {
     float scale=throttle_forward*(gameplay.player.crouched ? .55f : 1.0f);
     scale=scale<0.0f ? 0.0f : scale>1.0f ? 1.0f : scale;
     if(air_time>15.0f/30.0f) scale=1.5f;
+#if WPN_H2_KINDS
+    wpn_melee_t dash;   /* #583: the lunge strike (dash_melee) at full scale; the Halo 2 hit scale byte (0.5 / 1.0) is not ported */
+    const wpn_h2_lunge_t *lunge = !BALL_IN_HAND() && !MP_CARRYING() ? weapon_h2_lunge(weapon.kind) : NULL;
+    if (lunge) gameplay_set_player_held_item(1.0f, lunge->length, 0);   /* the sword's rays are 0.9 wu (weapon tag +0x1B8) */
+    if (lunge && lunge_blow) {
+        dash = *m; dash.damage_min = lunge->dash_min; dash.damage_lo = lunge->dash_lo; dash.damage_hi = lunge->dash_hi;
+        m = &dash; scale = 1.0f;
+    }
+    lunge_blow = 0; lunge_left = 0.0f;
+#endif
     float dir[3];
     if(!ff_tp_aim(dir,NULL)) memcpy(dir,aim_fwd,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle */
     gameplay_melee_t r=gameplay_melee(&gameplay,cam,dir,m,scale,&combat_world);
+#if WPN_H2_KINDS
+    if (lunge) skull_held_apply();   /* back to OpenCE's reach */
+#endif
     if(m==&skull_melee && r.actor>=0 && gameplay.actors[r.actor].state==GP_DEAD && !gameplay.player.dead &&
        gameplay_factions_hostile(&gameplay,GP_PLAYER_FACTION,gameplay.actors[r.actor].faction)) {   /* a skull melee kill of an enemy (gameplay_melee skips the dead: this blow killed it) */
         gameplay.player.shield=shz_fmaxf(gameplay.player.shield,100.0f); gameplay.player.shield_stun=0;
@@ -46036,7 +46097,10 @@ resident_fallback:
                 if (SKULL_NO_FIRE()) { des_f *= SKULL_MOVE_SCALE; des_s *= SKULL_MOVE_SCALE; }   /* the held campaign skull: +20 % (her design; the acceleration limits stay OpenCE's) */
                 const shz_sincos_t hyc = shz_sincosf(yaw); const float hx = hyc.cos, hy = hyc.sin, rx = hyc.sin, ry = -hyc.cos;   /* the facing and its right (set_camera's axes) */
                 if (land_freeze > 0.0f) des_f = des_s = 0.0f;   /* bipeds.c :3583-3589 a hard landing */
-                const float desired[2] = { hx * des_f + rx * des_s, hy * des_f + ry * des_s };
+                float desired[2] = { hx * des_f + rx * des_s, hy * des_f + ry * des_s };
+#if WPN_H2_KINDS
+                if (lunge_carry(desired, dt)) { walk_vel[0] = desired[0]; walk_vel[1] = desired[1]; }   /* #583 the lunge carries him, past the acceleration limits */
+#endif
                 /* #50 (the Chief exactly like the Xbox): the desired velocity is the mover's movement_desired (bipeds.c:3842-3846) and the mover moves the body's own velocity toward it,
                  * clamped (:3840, :3848-3849); walk_vel is that velocity, read back clipped (:3033). The port's own acceleration of walk_vel, never clipped by a wall, is gone. */
                 fwd = (desired[0] * hx + desired[1] * hy) * dt;
@@ -46241,6 +46305,9 @@ after_input:
                 weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt), seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
 #endif
             if (seat_fire_unlimited(firefight_mode, seated_fire)) seat_fire_keep_ammo(&ammo_before, &weapon.mag, &weapon.reserve, &weapon.age);   /* Halo: DCE DEPARTURE (FIREFIGHT, her playtest 2 item 5): a passenger's ammo is unlimited */
+#if WPN_H2_KINDS
+            lunge_swing_seen(weapon_melee_busy(&weapon));   /* #583 */
+#endif
             int melee_ev =
 #if DCE_MULTIPLAYER
                 mp_level_guest() ? 0 :
@@ -56384,6 +56451,7 @@ static void mp_level_tick(void) {
 #if WPN_H2_KINDS
         rumble_fire_rows_reset();   /* #572: the RUMBLE FIRE row once a kind a match */
         h2_cam_fire_said = h2_cam_hit_said = h2_cam_turn = 0; h2c_reset(&h2_cam);   /* #582: the H2 CAMERA rows once a match; no kick from the last one */
+        lunge_reset();   /* #583 */
 #endif
         memset(&mlook, 0, sizeof(mlook)); memset(&controls_mouse_tally, 0, sizeof(controls_mouse_tally));   /* #571: the MOUSELOOK row counts this match */
         mp_deathvox_report();

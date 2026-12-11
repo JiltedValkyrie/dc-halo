@@ -5,7 +5,7 @@
  * function_155240 the shake, function_1546f0 draws them (function_1544e0 the shake's random turn and move). Values: the jpt! fields (+0x74 impulse,
  * +0x8C shake; tools/assets/h2_weapon.py read_camera), one row each in weapons.bin's CAM1 section (weapon.h wpn_h2_cam_t).
  * Halo 2 times both in ticks, the start priority is 1.0 on every call this port makes (damage.cpp:1066, unit_object_type.cpp:3389), and nothing scales
- * by the hit's strength or the distance to a blast. Pure math, host tested (tests/h2_camera_test.c). Portable C: the includer defines RF_SQRTF and
+ * by the hit's strength or the distance to a blast. Pure math. Portable C: the includer defines RF_SQRTF and
  * RF_COSF (rumble_fire.h) and H2C_SINCOS(angle, s, c). */
 #include <stdint.h>
 #include "rumble_fire.h"   /* rf_curve: Halo 2's function_17ca10 curves 0 to 5 */

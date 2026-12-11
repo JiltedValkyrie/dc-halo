@@ -465,7 +465,7 @@ def _template_parts(base, g, gun, h2, tags):
 
 CAM_HEAD, CAM_ROW, CAM_NONE, CAM_CURVES = "<4sI4H", "<9f2B2x", 0xFF, 6   # #582 weapon.h wpn_h2_cam_t; rumble_fire.h RF_CURVE_* 0..5
 CAM_MAX = 640   # weapon.h WPN_H2_CAM_BYTES: the game's room for the section
-SCOPE_MAX = 5120   # weapon.h WPN_H2_SCOPE_BYTES: the game's room for the zoom pictures
+SCOPE_MAX = 5056   # weapon.h WPN_H2_SCOPE_BYTES: the game's room for the zoom pictures
 
 
 def _cam_slots(bar, explosion):
@@ -531,6 +531,23 @@ def cam_section(parts, first, count):
     return struct.pack(CAM_HEAD, b"CAM1", size, len(rows), first, count, 0) + body
 
 
+LUNGE_HEAD, LUNGE_ROW = "<4sI", "<8f"   # #583 weapon.h wpn_h2_lunge_t
+
+
+def lunge_section(h2):
+    """#583 the lunge section (weapon.h wpn_h2_lunge_t): per kind, in mp_h2_guns.GUNS order, the autoaim angle and range, the magnetism angle and range, the melee ray length
+    and the lunge strike's damage (min, lower, upper); all zero for a kind the map lacks or a tag without a lunge strike"""
+    rows = []
+    for g in guns.GUNS:
+        gun = weapon_of(h2, g)
+        lg = (gun or {}).get("lunge") or {}
+        aim, eff = list(lg.get("aim") or [0.0] * 4), lg.get("effect")
+        dmg = [eff["damage_min"], eff["damage_lower"], eff["damage_upper"]] if eff else [0.0] * 3
+        rows.append(struct.pack(LUNGE_ROW, *aim, float(lg.get("length", 0.0)), *dmg))
+    body = b"".join(rows)
+    return struct.pack(LUNGE_HEAD, b"LNG1", struct.calcsize(LUNGE_HEAD) + len(body)) + body
+
+
 def build(data, h2=None, tags=None, scopes=None):
     """The weapons.bin `data` with the Halo 2 kinds added, one per gun of mp_h2_guns.GUNS in table order. h2: the map's h2_weapon JSON (dict) or None; tags: the baked tag ids and
     clip lengths of each gun ({gun key: dict}, or one flat dict for the first gun); scopes: the zoom pictures' section (h2_scopes.build), None: the empty section."""
@@ -588,7 +605,8 @@ def build(data, h2=None, tags=None, scopes=None):
     if scopes is not None and len(scopes) > SCOPE_MAX:
         raise ValueError(f"the zoom pictures' section is {len(scopes)} B, over the game's {SCOPE_MAX} B (weapon.h WPN_H2_SCOPE_BYTES)")
     return (struct.pack(HEADER, *[h2h[name] for name in HEADER_NAMES]) + b"".join(nb[name] for name in BLOCKS) + cat("row") + vitals_row(h2) + blasts_row(h2)
-            + (scopes if scopes is not None else h2_scopes.empty_section(n)) + cam_section(parts, h["projectile_count"], base.projectiles - h["projectile_count"]))
+            + (scopes if scopes is not None else h2_scopes.empty_section(n)) + cam_section(parts, h["projectile_count"], base.projectiles - h["projectile_count"])
+            + lunge_section(h2))
 
 
 WEAPON_H = Path(__file__).resolve().parents[2] / "src" / "weapon.h"

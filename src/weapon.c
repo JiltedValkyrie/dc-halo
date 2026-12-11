@@ -161,6 +161,8 @@ static struct {
     uint32_t h2_scope_bytes;
     uint32_t h2_cam[WPN_H2_CAM_BYTES / 4];           /* #582 the camera section as the file has it (h2_cam_bytes 0: none) */
     uint32_t h2_cam_bytes;
+    wpn_h2_lunge_t h2_lunge;                         /* #583 the lunge row of the one kind that lunges (the energy sword) */
+    uint8_t h2_lunge_kind;                           /* its index past WPN_CE_TYPES; 0xFF: none (no section, or no kind lunges) */
 #endif
     int loaded;
     int tracers;   /* #172: 1 when the file carries the tracer cadence byte (v17); a stale v16 file reads 0 there = a tracer every round, so the tracers stay off */
@@ -362,6 +364,26 @@ static void cam_load(const uint8_t *s, uint32_t bytes, unsigned projectiles) {
     memcpy(&rows, (const uint8_t *)table.h2_cam + 8, 2);
     printf("H2 CAMERA: %u effects, %u B\n", (unsigned)rows, (unsigned)bytes);
 }
+/* #583: the lunge section (weapon.h wpn_h2_lunge_t), checked whole: one row per kind, every value finite and not negative, the angles under pi. */
+#define LUNGE_HEAD 8u
+static void lunge_load(const uint8_t *s, uint32_t bytes) {
+    table.h2_lunge_kind = 0xFFu;
+    if (!bytes) { printf("H2 LUNGE: weapons.bin has no lunge section (baked before it): the sword swings, no lunge\n"); return; }
+    if (bytes != LUNGE_HEAD + sizeof(wpn_h2_lunge_t) * WPN_H2_KINDS) { printf("H2 LUNGE: section of %u B, not %u: no lunge\n", (unsigned)bytes, (unsigned)(LUNGE_HEAD + sizeof(wpn_h2_lunge_t) * WPN_H2_KINDS)); return; }
+    unsigned n = 0, kind = 0xFFu;
+    for (unsigned k = 0; k < WPN_H2_KINDS; k++) {
+        wpn_h2_lunge_t r;
+        memcpy(&r, s + LUNGE_HEAD + sizeof(r) * k, sizeof(r));   /* the file buffer may not be 4 B aligned */
+        if (!finite_bits(&r, 8) || r.autoaim_angle < 0.0f || r.autoaim_range < 0.0f || r.magnetism_angle < 0.0f || r.magnetism_range < 0.0f || r.length < 0.0f ||
+            r.dash_min < 0.0f || r.dash_lo < 0.0f || r.dash_hi < 0.0f || r.autoaim_angle >= 3.14159265f || r.magnetism_angle >= 3.14159265f) {
+            printf("H2 LUNGE: section does not check out: no lunge\n"); return;
+        }
+        if (r.dash_hi > 0.0f && r.autoaim_range > 0.0f && r.autoaim_angle > 0.0f && n++ == 0) { table.h2_lunge = r; kind = k; }
+    }
+    if (n > 1) printf("H2 LUNGE: %u kinds lunge, the first only (kind %u)\n", n, kind);
+    table.h2_lunge_kind = (uint8_t)kind;
+    printf("H2 LUNGE: kind %d lunges, %u B\n", kind == 0xFFu ? -1 : (int)kind, (unsigned)bytes);
+}
 #endif
 int weapon_defs_load(const void *data, uint32_t size) {
     header_t h;
@@ -424,6 +446,13 @@ int weapon_defs_load(const void *data, uint32_t size) {
         memcpy(&cam_bytes, (const uint8_t *)data + expected + 4, 4);
         if (cam_bytes < CAM_HEAD || cam_bytes % 4 || cam_bytes > size - expected) return -1;
         expected += cam_bytes;
+    }
+    uint32_t lunge_at = expected, lunge_bytes = 0;   /* #583: the lunge section after the camera, its size in its own header (a file baked before it: none) */
+    if (size != expected) {
+        if (size < expected + LUNGE_HEAD || memcmp((const uint8_t *)data + expected, "LNG1", 4)) return -1;
+        memcpy(&lunge_bytes, (const uint8_t *)data + expected + 4, 4);
+        if (lunge_bytes < LUNGE_HEAD || lunge_bytes % 4 || lunge_bytes > size - expected) return -1;
+        expected += lunge_bytes;
     }
 #endif
     if (expected != size) return -1;
@@ -578,6 +607,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     if (!finite_bits(&table.h2_vitals, 6) || table.h2_vitals.body_recharge_per_tick < 0.0f || table.h2_vitals.body_stun_seconds < 0.0f || table.h2_vitals.max_body < 0.0f || table.h2_vitals.max_shield < 0.0f || table.h2_vitals.shield_recharge_per_tick < 0.0f || table.h2_vitals.shield_stun_seconds < 0.0f) return -1;
     scope_load(p + scope_at, scope_bytes);
     cam_load(p + cam_at, cam_bytes, h.projectile_count);
+    lunge_load(p + lunge_at, lunge_bytes);
 #endif
     memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * h.weapon_count);
     memcpy(table.triggers, p + h.trigger_off, sizeof(wpn_trigger_def_t) * h.trigger_count);
@@ -653,7 +683,7 @@ int weapon_defs_load_file(const char *path) {
                        sizeof(table.defenses) + sizeof(table.appear) + sizeof(table.tints) +
                        sizeof(table.picks) + sizeof(table.palette) + sizeof(table.spatter) + sizeof(table.spatter_link)
 #if WPN_H2_KINDS
-                       + sizeof(table.h2) + sizeof(table.h2_vitals) + sizeof(table.h2_blasts) + sizeof(table.h2_scope) + sizeof(table.h2_cam)   /* #582: the trailer's sections */
+                       + sizeof(table.h2) + sizeof(table.h2_vitals) + sizeof(table.h2_blasts) + sizeof(table.h2_scope) + sizeof(table.h2_cam) + LUNGE_HEAD + sizeof(wpn_h2_lunge_t) * WPN_H2_KINDS   /* #582, #583: the trailer's sections */
 #endif
                        ;
     uint8_t *buffer = malloc(cap);
@@ -725,6 +755,9 @@ unsigned weapon_h2_cam_hit(const wpn_projectile_def_t *projectile, unsigned slot
     memcpy(head, (const uint8_t *)table.h2_cam + 10, 4);   /* first projectile, projectiles */
     if (index < head[0] || index - head[0] >= head[1]) return WPN_H2_CAM_NONE;
     return ((const uint8_t *)table.h2_cam)[CAM_HEAD + (uint32_t)sizeof(wpn_h2_cam_t) * cam_rows() + 4u * WPN_H2_KINDS + (uint32_t)WPN_DAMAGE_SLOTS * (index - head[0]) + slot];
+}
+const wpn_h2_lunge_t *weapon_h2_lunge(unsigned kind) {   /* #583 */
+    return table.loaded && table.h2_lunge_kind != 0xFFu && kind == (unsigned)WPN_CE_TYPES + table.h2_lunge_kind ? &table.h2_lunge : NULL;
 }
 const wpn_h2_cam_t *weapon_h2_cam_row(unsigned row) {
     if (!weapon_h2_cam_loaded() || row >= cam_rows()) return NULL;

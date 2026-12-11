@@ -280,7 +280,7 @@ def read_weapon(m: h2map.H2Map, path: str, table: dict, sp: dict) -> dict:
                                             body=e["damage_lower"] * multiplier(table, e["group_a_index"], e["group_b_index"], sp["body_armor"]))
         barrels.append(barrel)
     return dict(tag=path, magazines=mags, triggers=trigs, barrels=barrels, mode=fire_mode(trigs, barrels[0] if barrels else None),
-                melee_effect=melee_effect(m, o, table),
+                melee_effect=melee_effect(m, o, table), lunge=lunge(m, o, table),
                 zoom=dict(levels=max(0, _s16(mm, o + WEAP_ZOOM_LEVELS)), lo=_f32(mm, o + WEAP_ZOOM_MAG), hi=_f32(mm, o + WEAP_ZOOM_MAG + 4)))
 
 
@@ -293,6 +293,23 @@ def melee_effect(m: h2map.H2Map, o: int, table: dict):
     if mm[o + WEAP_MELEE_EFFECT - 4:o + WEAP_MELEE_EFFECT] != b"!tpj" or _u32(mm, o + WEAP_MELEE_EFFECT) == 0xFFFFFFFF:
         return None
     return read_damage_effect(m, m.ref_name(_u32(mm, o + WEAP_MELEE_EFFECT)), table)
+
+
+# #583 the lunge values (Halo 2 decomp, docs/dce_notes h2_sword_lunge.md): the aim assist the lunge test reads (unit_object_type.cpp +0x1c8 / +0x1e4 is the
+# player's aim-assist pick, unknown_1a58b0.cpp 1729: the primary score pairs +0x208 with the angle, +0x20C with the distance; +0x210 / +0x214 the magnetism), the
+# strike's ray length (unit_object_type.cpp 7144-7176) and the lunge strikes' damage effect (the fourth melee block, unit_object_type.cpp 7221-7256). CONFIRMED.
+WEAP_AUTOAIM = 0x208
+WEAP_MELEE_LENGTH = 0x1B8
+WEAP_LUNGE_EFFECT = 0x1F0
+
+
+def lunge(m: h2map.H2Map, o: int, table: dict):
+    """the gun's aim assist (autoaim angle, range, magnetism angle, range: radians, wu), melee ray length (wu) and lunge strike damage effect (None: the tag has none)"""
+    mm = m.m
+    eff = None
+    if mm[o + WEAP_LUNGE_EFFECT - 4:o + WEAP_LUNGE_EFFECT] == b"!tpj" and _u32(mm, o + WEAP_LUNGE_EFFECT) != 0xFFFFFFFF:
+        eff = read_damage_effect(m, m.ref_name(_u32(mm, o + WEAP_LUNGE_EFFECT)), table)
+    return dict(aim=[_f32(mm, o + WEAP_AUTOAIM + 4 * i) for i in range(4)], length=_f32(mm, o + WEAP_MELEE_LENGTH), effect=eff)
 
 
 GRENADE_EFFECTS = dict(frag=r"objects\weapons\grenade\frag_grenade\damage_effects\frag_grenade_explosion",

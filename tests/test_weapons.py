@@ -164,6 +164,10 @@ class Bin:
                 magic, size = d[self.end:self.end + 4], struct.unpack_from("<I", d, self.end + 4)[0]
                 assert magic == b"CAM1" and size % 4 == 0
                 self.end += size
+            if len(d) > self.end:   # #583: the Halo 2 lunge section (mp_h2_weapons.lunge_section); a file baked before it ends here
+                magic, size = d[self.end:self.end + 4], struct.unpack_from("<I", d, self.end + 4)[0]
+                assert magic == b"LNG1" and size == 8 + 32 * nh2
+                self.end += size
         self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
     def trigger(self, weapon, index=0):
