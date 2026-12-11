@@ -50,7 +50,7 @@ TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron":
              "dune": 58000, "warlock": 58500, "deltatap": 59000, "gemini": 59500, "elongation": 60000, "containment": 60500, "triplicate": 61000, "turf": 61500, "backwash": 62000,
              "coagulation": 62500, "headlong": 63000, "waterworks": 63500, "h2_beavercreek": 64000}   # #594: 500 ids each, up to 64499
 SHORT_NAMES = {"turf_bsp0": "turf", "beavercreek": "h2_beavercreek"}   # a BSP whose name is not its map's: its files are named after the map, as every build step names the arena
-CONVERT_VERSION = 2   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
+CONVERT_VERSION = 3   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM
@@ -120,6 +120,8 @@ def home_cluster(b, pos, nrm):
 EPS_DIV = 1e-12     # keeps a division or normalisation finite
 EPS_AREA = 1e-9     # least triangle area and light length
 EPS_TEXEL = 1e-6    # least length of a filtered normal or mean shade
+SRC_HOME = 0        # sources() row slot: home cluster
+SRC_POS = 2         # sources() row slot: positions
 SRC_LIGHT = 8       # sources() row slot: light rgb 0..1 per vertex
 SRC_POINT = 9       # sources() row slot: the lightmap texel under each vertex
 
@@ -220,7 +222,8 @@ def sources(b, objects=()):
     flat = np.mean(list(means.values()), 0) if means else np.full(3, 0.5)
     for src in out:   # no page: the home cluster's mean light
         if src[SRC_LIGHT] is None:
-            src[SRC_LIGHT] = np.tile(means.get(src[0], flat), (len(src[2]), 1))
+            home_light = means.get(src[SRC_HOME], flat)
+            src[SRC_LIGHT] = np.tile(home_light, (len(src[SRC_POS]), 1))
         if src[SRC_POINT] is None:
             src[SRC_POINT] = src[SRC_LIGHT]
     return out
@@ -545,11 +548,62 @@ def cbm_opaque():
     return 0
 
 
+DOUBLED_SHARE = 0.5   # a two-sided material with this share of back-to-back faces draws one-sided
+TWIN_DIGITS = 4       # corner positions rounded to this many places to find a face's twin
+DOUBLED = set()       # materials drawn one-sided because their faces are stored twice
+
+
+def back_to_back(pos, tris):
+    """Per triangle: True when another triangle on the same three corners faces the other way."""
+    corners = np.round(pos[tris], TWIN_DIGITS)
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    groups = {}
+    for k, c in enumerate(corners):
+        groups.setdefault(tuple(sorted(map(tuple, c))), []).append(k)
+    twin = np.zeros(len(tris), bool)
+    for members in groups.values():
+        for a in members:
+            twin[a] = any(normals[a] @ normals[o] < 0 for o in members if o != a)
+    return twin
+
+
+def solid_two_sided(mp, shaders):
+    """Two-sided materials that are opaque or alpha-tested; blended ones stay as they are."""
+    out = set()
+    for i, sh in enumerate(shaders):
+        r = roles.role(mp, sh) if sh else None
+        if r and r["two_sided"] and r["kind"] in (cbm_opaque(), roles.TEST):
+            out.add(i)
+    return out
+
+
+def doubled_materials(b, candidates):
+    """The candidate materials whose triangles are mostly stored twice, back to back. The mesh
+    already holds both faces, so they draw one-sided: drawn two-sided, each face and its twin
+    meet at one depth and the dark side flickers through."""
+    count = {}
+    twins = {}
+    for g in list(b.clusters) + list(b.defs):
+        if g["positions"] is None or not len(g["tris"]):
+            continue
+        mats = np.array([p["material"] for p in g["parts"]], np.int64)[g["tri_part"]]
+        keep = np.isin(mats, list(candidates))
+        if not keep.any():
+            continue
+        twin = back_to_back(g["positions"], g["tris"][keep])
+        for m in np.unique(mats[keep]):
+            sel = mats[keep] == m
+            count[int(m)] = count.get(int(m), 0) + int(sel.sum())
+            twins[int(m)] = twins.get(int(m), 0) + int(twin[sel].sum())
+    return {m for m, n in count.items() if twins[m] >= DOUBLED_SHARE * n}
+
+
 def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None, relief=None):
     """#101: details (when given) gets base tag id -> (detail tag id, scale) of H2_DETAIL. #602: uvx (when given) gets h2 material -> its base map's uv
     transform (scale u, scale v, offset u, offset v; h2_shader_roles.uv_transforms)
     where it is not the identity.
-    relief (when given): reliefs(), base bitmap -> its relief for texture_entry."""
+    relief (when given): reliefs(), base bitmap -> its relief for texture_entry.
+    A two-sided material whose faces are stored back to back (doubled_materials) draws one-sided."""
     details = {} if details is None else details
     uvx = {} if uvx is None else uvx
     """h2 material index -> (base tag id or NONE, kind, two_sided role), the texture entries and the per-material report. A bitmap shared by shaders is encoded once."""
@@ -580,7 +634,8 @@ def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None,
                         entries.append((tags[n],) + e)
                 if n and tags[n] is not None:
                     details[tag] = (tags[n], want[1])
-        table[i] = (tag, r["kind"], r["two_sided"])
+        two_sided = r["two_sided"] and i not in DOUBLED
+        table[i] = (tag, r["kind"], two_sided)
         if tag != NONE and tuple(r.get("base_uv", roles.IDENTITY_UV)) != roles.IDENTITY_UV:
             uvx[i] = tuple(r["base_uv"])
         rows[i] = dict(h2_material=i, shader=sh, template=r["template"], base=r["base"], tag=None if tag == NONE else tag, kind=r["kind"], guessed=r["guessed"],
@@ -650,6 +705,9 @@ def cut_level(acc, mat_index, short=None, gain=LM_GAIN, match=None):
 
 def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=TAG_BASE, gain=LM_GAIN, objects=False, level_cut=False):
     FALLBACK.clear()
+    RELIEF_BAKED.clear()
+    RELIEF_SHARED.clear()
+    DOUBLED.clear()
     LIT_STATS.update(page=0, bucket=0, fallback=0)
     REPORT_OBJECTS.update(placed={}, triangles=0, no_model=[], unreadable=[], skipped_weapons=0, prop_cut={})
     shaders = list(b.shaders)
@@ -662,8 +720,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
     uvx = {}   # #602: h2 material -> its base map's uv transform (material_table)
     if textures:
         details = {}
-        RELIEF_BAKED.clear()
-        RELIEF_SHARED.clear()
+        DOUBLED.update(doubled_materials(b, solid_two_sided(mp, shaders)))
         relief = reliefs(mp, shaders, light_dirs(b))
         mtable, tex_entries, mrows = material_table(b, mp, limit, tag_base, shaders, details,
                                                     uvx, relief)
@@ -789,6 +846,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
                 instance_homes={s[1]: s[0] for s in srcs if s[1].startswith("instance")},
                 uv_transforms=dict(materials=len(uvx), split_vertices=int(uv_split)),
                 relief=dict(baked=sorted(RELIEF_BAKED), shared_plain=sorted(RELIEF_SHARED)),
+                one_sided_doubled=sorted({shaders[m].split(BS)[-1] for m in DOUBLED}),
                 convert_version=CONVERT_VERSION)
     if cut_report is not None:
         meta["level_cut"] = cut_report   # h2_maps.py converts again when this record is missing or of another h2_level_cut.VERSION
