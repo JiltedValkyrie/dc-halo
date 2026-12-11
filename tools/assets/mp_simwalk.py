@@ -11,8 +11,12 @@ Output, under assets_build/simwalk/<map or arena>/:
   links.tsv                        all personas merged: a b kind walks walkers persona_mask, sorted by walks; a row is a candidate, never a link
   blocked.tsv                      a body pushed a second with no progress from node a toward node b: a b link(kind or NOLINK) pushes bodies persona_mask, the
                                    two node positions; a WALK row the bodies cannot walk is a link the mover refuses (the probe's `line` mode walks it alone)
+  refused.tsv                      the route links bodies blocked on (BLOCKED: 2 s, no progress):
+                                   a b kind refusals bodies passes persona_mask, the two node
+                                   positions; passes = walks to the link's end (mp_nav_train.py)
   summary.txt                      per persona: lives, samples, pairs, candidates by kind, gap cells, blocked / fall / hop / teleport counts
-Run: python tools/assets/mp_simwalk.py --map <name> [--arena <h2>] [--quick] [--ticks n] [--seed s]"""
+Run: python tools/assets/mp_simwalk.py --map <name> [--arena <h2>] [--quick] [--ticks n] [--seed s]
+     [--build <assets_build>]"""
 import os
 import re
 import shutil
@@ -39,6 +43,7 @@ SIM_RE = re.compile(r"^PLAYTRACE SIM v1\b")
 ST_RE = re.compile(r"^ST ([0-9a-f]{2}) ([0-9a-f]+) ([0-9a-f]{4}) ([0-9a-f]{4}) ([0-9a-f]{4}) ([01])$")
 SE_RE = re.compile(r"^SE ([0-9a-f]{2}) ([0-9a-f]+) ([SDFJLBT])$")
 SW_RE = re.compile(r"^SW ([0-9a-f]{2}) [0-9a-f]+ at (\S+) (\S+) (\S+) .* to (\S+) (\S+) (\S+) \(")
+ROUTE_RE = re.compile(r"^S([RP]) ([0-9a-f]{2}) [0-9a-f]+ link (\d+) (\d+)$")
 END_RE = re.compile(r"^SIM END stuck (\d+) falls (\d+) hops (\d+) teleports (\d+)")
 
 # The bot item row of a netgame item's first permutation (src/mp_bot_items.h mp_bot_item_row): (kind, wpn, value). kind: mp_bot.h MP_ITEM_*.
@@ -178,6 +183,24 @@ def pushes(nodes, lines):
     return {k: (n, len(bodies[k])) for k, n in rows.items()}
 
 
+def route_links(lines):
+    """({(a, b): (refusals, {body})}, {(a, b): passes}): the route links the bodies blocked
+    on (SR rows) and the ones they walked to the end (SP rows)."""
+    refused, passed = {}, {}
+    for line in lines:
+        m = ROUTE_RE.match(line)
+        if not m:
+            continue
+        key = (int(m.group(3)), int(m.group(4)))
+        if m.group(1) == "P":
+            passed[key] = passed.get(key, 0) + 1
+            continue
+        n, bodies = refused.get(key, (0, set()))
+        bodies.add(m.group(2))
+        refused[key] = (n + 1, bodies)
+    return refused, passed
+
+
 def analyse_job(nodes, links, coll, lines):
     lives, end = parse_sim(lines)
     cands, walkers, gaps, pairs, samples, n = {}, {}, set(), 0, 0, 0
@@ -208,14 +231,15 @@ def main(argv):
     if quick:
         args.remove("--quick")
     ticks, seed = int(opt("--ticks", QUICK_TICKS if quick else TICKS)), int(opt("--seed", 586))
+    build = Path(opt("--build", ROOT / "assets_build"))   # the built maps; output to its simwalk/
     if not name or args:
         print(__doc__.split("Run: ")[1])
         return 2
-    out = ROOT / "assets_build" / "simwalk" / (arena or name)
+    out = build / "simwalk" / (arena or name)
     if out.resolve().drive.upper() == "C:":
         raise SystemExit("mp_simwalk: no output on C:")
     out.mkdir(parents=True, exist_ok=True)
-    dcc, mpgame, nav = nb.map_paths(name, arena=arena)
+    dcc, mpgame, nav = nb.map_paths(name, root=build, arena=arena)
     dcm = dcc.with_suffix(".dcm")
     for p in (dcc, dcm, mpgame, nav):
         if not p.exists():
@@ -223,7 +247,7 @@ def main(argv):
     if arena:   # the arena's .dcm has no biped rows: staging splices in the host's (stage_h2_arena.stage), so the walk does the same
         import stage_h2_arena as sa
         spliced = out / f"{arena}.mover.dcm"
-        spliced.write_bytes(sa.splice_phys(dcm.read_bytes(), sa.host_phys(ROOT / "assets_build" / name)))
+        spliced.write_bytes(sa.splice_phys(dcm.read_bytes(), sa.host_phys(build / name)))
         dcm = spliced
     import arena_bake
     nodes, links = nb.unpack(nav.read_bytes())
@@ -232,12 +256,18 @@ def main(argv):
     for p in jobs:
         (out / f"world_{p}.txt").write_text(world(mpgame, p, ticks, seed + p, arena is not None, arena), encoding="utf-8")
     run_jobs(build_probe(out), dcc, dcm, nav, out, jobs)
-    merged, summary, blocked = {}, [], {}
+    merged, summary, blocked, refused, passed = {}, [], {}, {}, {}
     for p in jobs:
         lines = (out / f"walk_{p}.log").read_text(encoding="utf-8").splitlines()
         for key, (n, b) in pushes(nodes, lines).items():
             m = blocked.setdefault(key, [0, 0, 0])
             m[0] += n; m[1] += b; m[2] |= 1 << (p if p < PERSONAS else PERSONAS)
+        job_refused, job_passed = route_links(lines)
+        for key, (n, bodies) in job_refused.items():
+            m = refused.setdefault(key, [0, 0, 0])
+            m[0] += n; m[1] += len(bodies); m[2] |= 1 << (p if p < PERSONAS else PERSONAS)
+        for key, n in job_passed.items():
+            passed[key] = passed.get(key, 0) + n
         r = analyse_job(nodes, links, coll, lines)
         rows = sorted(r["cands"].items(), key=lambda kv: (-kv[1], kv[0]))
         (out / f"cand_{p}.tsv").write_text("".join(f"{a}\t{b}\t{k}\t{c}\t{r['walkers'][(a, b, k)]}\n" for (a, b, k), c in rows), encoding="utf-8")
@@ -257,6 +287,17 @@ def main(argv):
     (out / "blocked.tsv").write_text("".join(f"{a}\t{b}\t{names[kinds[(a, b)]] if (a, b) in kinds else 'NOLINK'}\t{n}\t{w}\t{m:#06x}\t"
                                              f"{nodes[a][0]:.2f} {nodes[a][1]:.2f} {nodes[a][2]:.2f}\t{nodes[b][0]:.2f} {nodes[b][1]:.2f} {nodes[b][2]:.2f}\n"
                                              for (a, b), (n, w, m) in rows), encoding="utf-8")
+    rows = sorted(refused.items(), key=lambda kv: (-kv[1][1], kv[0]))
+    text = []
+    for (a, b), (n, w, m) in rows:
+        kind = names[kinds[(a, b)]] if (a, b) in kinds else "NOLINK"
+        at = " ".join(f"{v:.2f}" for v in nodes[a])
+        to = " ".join(f"{v:.2f}" for v in nodes[b])
+        fields = (a, b, kind, n, w, passed.get((a, b), 0), f"{m:#06x}", at, to)
+        text.append("\t".join(str(f) for f in fields) + "\n")
+    (out / "refused.tsv").write_text("".join(text), encoding="utf-8")
+    blocks = sum(v[0] for v in refused.values())
+    summary.append(f"route links blocked on: {blocks} BLOCKED, {len(refused)} links (refused.tsv)")
     summary.append(f"pushes with no progress: {sum(v[0] for v in blocked.values())} rows on {len(blocked)} node pairs (blocked.tsv: a b link pushes bodies persona_mask)")
     (out / "summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
     print(f"{arena or name}: {len(nodes)} nodes, {len(rows)} candidate links from {len(jobs)} jobs; {out}")

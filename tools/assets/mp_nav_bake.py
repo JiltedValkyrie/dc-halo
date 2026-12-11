@@ -801,6 +801,129 @@ def add_ladders(coll, nodes, out, plan):
     return nodes, out, added, segments
 
 
+TRAIN_DIR = Path(__file__).resolve().parent / "data" / "nav_train"   # mp_nav_train.py writes it
+TRAIN_MATCH = 0.01   # wu: a training row's position names the node this close to it
+TRAIN_KINDS = (LINK_WALK, LINK_WALK_CROUCH, LINK_DROP)   # the links a drop row may remove
+
+
+def train_path(nav_path):
+    """tools/assets/data/nav_train/<map or arena>.tsv for <map>/mpnav.bin or
+    <host>/mpnav_<arena>.bin."""
+    p = Path(nav_path)
+    name = p.stem[len("mpnav_"):] if p.stem.startswith("mpnav_") else p.parent.name
+    return TRAIN_DIR / f"{name}.tsv"
+
+
+def read_training(path):
+    """[(op, a, b)] of a training file (mp_nav_train.py); a and b are (x, y, z)."""
+    rows = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        op, a, b, _count = line.split("\t")
+        rows.append((op, tuple(map(float, a.split())), tuple(map(float, b.split()))))
+    return rows
+
+
+def find_node(nodes, p):
+    best = nearest(nodes, p)
+    return best if math.dist(nodes[best], p) <= TRAIN_MATCH else None
+
+
+def reaches(out, a, b, skip):
+    """b can be reached from a without the link a -> skip."""
+    seen, todo = {a}, [a]
+    while todo:
+        u = todo.pop()
+        for to, _kind, _cost in out[u]:
+            if (u == a and to == skip) or to in seen:
+                continue
+            if to == b:
+                return True
+            seen.add(to)
+            todo.append(to)
+    return False
+
+
+def trained_cost(coll, a, b, kind):
+    """The cost flood() gives a link of this kind from a to b."""
+    cost = math.dist(a, b)
+    if kind == LINK_WALK_CROUCH:
+        cost *= CROUCH_COST
+    waist = NAV_WAIST_CROUCH if kind == LINK_WALK_CROUCH else NAV_WAIST
+    if kind in (LINK_WALK, LINK_WALK_CROUCH) and not body_clear(coll, a, b, waist):
+        cost *= NAV_TIGHT_COST
+    return cost
+
+
+def stance(coll, p):
+    """'stand' or 'crouch' as flood() places a node at floor point p (crouched only when no
+    standing body fits), None for a point no body stands on (a ladder shaft node)."""
+    if standable(coll, *p):
+        return "stand"
+    if standable_crouched(coll, *p):
+        return "crouch"
+    return None
+
+
+def crouch_clear(coll, a, b):
+    """The crouched body's chest and head rays from a to b are clear (flood's crouch link)."""
+    for h in (CHEST_CROUCH, HEAD_CROUCH):
+        if not coll.ray_clear((a[0], a[1], a[2] + h), (b[0], b[1], b[2] + h)):
+            return False
+    return True
+
+
+def trained_kind(coll, a, b):
+    """The link flood() would make from floor point a to b, or None: link_kind's, taken
+    crouched when an end is a crouched node."""
+    ends = (stance(coll, a), stance(coll, b))
+    if None in ends:
+        return None
+    kind = link_kind(coll, a, b)
+    if kind != LINK_WALK or "crouch" not in ends:
+        return kind
+    return LINK_WALK_CROUCH if crouch_clear(coll, a, b) else None
+
+
+def train_add(coll, nodes, out, a, b):
+    """'added', 'present' or 'refused' (no link flood() would make)."""
+    if any(to == b for to, _kind, _cost in out[a]):
+        return "present"
+    kind = trained_kind(coll, nodes[a], nodes[b])
+    if kind is None:
+        return "refused"
+    out[a].append((b, kind, trained_cost(coll, nodes[a], nodes[b], kind)))
+    return "added"
+
+
+def train_drop(out, a, b):
+    """'dropped', 'absent' or 'kept' (b is reached from a by that link only)."""
+    at = [i for i, (to, kind, _cost) in enumerate(out[a]) if to == b and kind in TRAIN_KINDS]
+    if not at:
+        return "absent"
+    if not reaches(out, a, b, b):
+        return "kept"
+    out[a].pop(at[0])
+    return "dropped"
+
+
+def apply_training(coll, nodes, out, rows):
+    """(out, counts): the training rows applied in file order. A row whose node is no longer
+    in the graph counts as 'stale'."""
+    out = [list(r) for r in out]
+    counts = dict.fromkeys(("added", "present", "refused", "dropped", "absent", "kept", "stale"), 0)
+    for op, pa, pb in rows:
+        a, b = find_node(nodes, pa), find_node(nodes, pb)
+        if a is None or b is None or a == b:
+            counts["stale"] += 1
+        elif op == "add":
+            counts[train_add(coll, nodes, out, a, b)] += 1
+        elif op == "drop":
+            counts[train_drop(out, a, b)] += 1
+    return out, counts
+
+
 def pack(nodes, out):
     if len(nodes) > MP_NAV_MAX:
         raise ValueError(f"{len(nodes)} nodes: over {MP_NAV_MAX}")
@@ -906,12 +1029,17 @@ def main(argv):
         nodes, out, ladder_nodes, ladder_segments = add_ladders(coll, nodes, out, plan)
     if not NO_POCKETS:
         nodes, out, pockets, lost = pocket_routes(coll, nodes, out, [tuple(f[0]) for f in flags] + [tuple(st[0]) for st in starts] + [tuple(i[0]) for i in items], len(flags))
+    trained = None
+    if train_path(argv[2]).is_file():
+        out, trained = apply_training(coll, nodes, out, read_training(train_path(argv[2])))
     data = pack(nodes, out)
     Path(argv[2]).write_bytes(data)
     kinds = [k for row in out for _, k, _ in row]
     print(f"mp_nav_bake: {len(nodes)} nodes at {step} wu, {len(kinds)} links (walk {kinds.count(LINK_WALK)}, drop {kinds.count(LINK_DROP)}, "
           f"teleport {kinds.count(LINK_TELEPORT)}, crouch {kinds.count(LINK_WALK_CROUCH)}, climb {kinds.count(LINK_CLIMB)}) from {len(seeds)} seeds -> {argv[2]} {len(data)} B, {time.time() - t0:.0f} s"
           f"{f', {len(scenery)} placed solids' if scenery else ''}{f', {pruned} dead-end nodes pruned' if pruned else ''}{f', {cut} drop links into item pits cut' if cut else ''}{f', {ladder_segments} ladder segments ({ladder_nodes} nodes)' if ladder_segments else ''}{f', {pockets} pocket waypoints' if pockets else ''}{f', {len(lost)} POCKETS DROPPED over the 7% cap (' + ', '.join(f'{p[0]:.0f},{p[1]:.0f} needs {n or "?"}' for p, n in lost[:6]) + ')' if lost else ''}")
+    if trained is not None:
+        print("mp_nav_bake: training " + ", ".join(f"{k} {v}" for k, v in trained.items()))
     return 0
 
 

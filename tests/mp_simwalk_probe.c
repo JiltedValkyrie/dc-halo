@@ -21,6 +21,8 @@
  *   SE bb tttt k                       an edge of a traced body: S spawn, D death (the life ended), F a fall death, J a hop, L a landing, B blocked (mp_bot_stuck), T teleport
  *   SW bb tttt at x y z ... to x y z (d wu) moved m   any body, a second into a push with no progress (halfway to mp_bot_stuck's BLOCKED): where it stands, what it walks at
  *   SB ...                             SIMWALK_VERBOSE only: the brain's state when the BLOCKED fires
+ *   SR bb tttt link a b                any body: the route link a -> b walked when BLOCKED fired
+ *   SP bb tttt link a b                any body: it reached the end of the route link a -> b
  *   line <dcc> <dcm> ax ay az bx by    one body walks a -> b for 3 s on the mover, LINE rows every 0.5 s (is a jam a wall or the brain)
  *   SIM END stuck n falls f hops h teleports t   the counts over all bodies */
 #include <stdio.h>
@@ -38,6 +40,7 @@
 #define MP_SIM_STARTS 64
 #define MP_SIM_SAMPLE 8          /* ticks between samples: 3.75 Hz, the booted trace's about 4 Hz */
 #define MP_SIM_TEL_WU 0.8f
+#define MP_SIM_NO_LINK 0xFFFFu   /* walk_a / walk_b: no route link */
 #define MP_SIM_EXPLORER 254
 #define MP_LEVEL_TURN (5.894f / 30.0f)   /* level.c */
 #define MP_LEVEL_CLIMB_PITCH 0.7f        /* level.c */
@@ -55,6 +58,8 @@ static float start[MP_SIM_STARTS][4];
 static float yaw[MP_SIM_BODIES];
 static int hop[MP_SIM_BODIES], born[MP_SIM_BODIES], trace[MP_SIM_BODIES], persona[MP_SIM_BODIES], was_air[MP_SIM_BODIES], said_stuck[MP_SIM_BODIES];
 static int16_t explore[MP_SIM_BODIES];
+static uint16_t walk_a[MP_SIM_BODIES];   /* the route link each body walks: from node */
+static uint16_t walk_b[MP_SIM_BODIES];   /* ... to node; MP_SIM_NO_LINK when it walks no link */
 static uint32_t rng = 1;
 
 static uint32_t next(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
@@ -103,11 +108,35 @@ static void row_sample(int i, int32_t tick) {
 }
 static void row_event(int i, int32_t tick, char k) { if (trace[i]) printf("SE %02x %04x %c\n", i, (unsigned)tick, k); }
 
+/* The route link a body walks: an SR row when it blocks on it, an SP row when it reaches the
+ * link's end (mp_simwalk.py refused.tsv). The brain clears the route on the tick it blocks, so
+ * the link is the one of the tick before. */
+static void route_rows(int i, int32_t tick, const mp_bot_t *bt, int blocked) {
+    const uint16_t a = walk_a[i];
+    const uint16_t b = walk_b[i];
+    if (blocked && a != MP_SIM_NO_LINK) {
+        printf("SR %02x %04x link %u %u\n", i, (unsigned)tick, (unsigned)a, (unsigned)b);
+    }
+    uint16_t next_a = MP_SIM_NO_LINK;
+    uint16_t next_b = MP_SIM_NO_LINK;
+    if (bt->route_i > 0 && bt->route_i < bt->route_n) {
+        next_a = bt->route[bt->route_i - 1];
+        next_b = bt->route[bt->route_i];
+    }
+    if (a != MP_SIM_NO_LINK && next_a == b) {
+        printf("SP %02x %04x link %u %u\n", i, (unsigned)tick, (unsigned)a, (unsigned)b);
+    }
+    walk_a[i] = next_a;
+    walk_b[i] = next_b;
+}
+
 static void spawn(int i, int n_starts, int32_t tick) {
     const float *s = start[next() % (uint32_t)n_starts];
     memcpy(body[i].pos, s, 12);
     yaw[i] = s[3];
     body[i].alive = 1; hop[i] = 0; born[i] = tick; was_air[i] = 0; explore[i] = MP_NAV_NONE;
+    walk_a[i] = MP_SIM_NO_LINK;
+    walk_b[i] = MP_SIM_NO_LINK;
     amove_reset((unsigned)i);
     row_event(i, tick, 'S');
 }
@@ -255,6 +284,7 @@ int main(int argc, char **argv) {
                                     (double)o->move_to[0], (double)o->move_to[1], (double)o->move_to[2],
                                     (double)shz_vec2_distance(shz_vec2_init(o->move_to[0], o->move_to[1]), shz_vec2_init(p[0], p[1])), (unsigned)bt->route_i, (unsigned)bt->route_n, (unsigned)bt->unstick_kind);
             }
+            route_rows(i, tick, bt, bt->stuck_why == MP_STUCK_BLOCKED && !said_stuck[i]);
             said_stuck[i] = bt->stuck_why == MP_STUCK_BLOCKED;
             if (trace[i] && !(tick % MP_SIM_SAMPLE)) row_sample(i, tick);
         }

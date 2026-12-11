@@ -304,7 +304,7 @@ class BodyWidth(unittest.TestCase):
         import export_netgame
         try:
             dcc, game, nav = nb.map_paths("putput")
-        except (FileNotFoundError, StopIteration, OSError):
+        except (FileNotFoundError, StopIteration, OSError, SystemExit):   # SystemExit: not built
             self.skipTest("built putput assets missing")
         if not (Path(dcc).exists() and Path(game).exists()):
             self.skipTest("built putput assets missing")
@@ -324,6 +324,31 @@ class BodyWidth(unittest.TestCase):
         src = (ROOT / "tools/assets/mp_nav_bake.py").read_text(encoding="utf-8")
         self.assertIn("offsets=NAV_OFFSETS, ramps=True, body=True, crouch=", src)   # + crouch links (nav audit)
         self.assertGreater(nb.NAV_TIGHT_COST, 1.0)
+
+
+@unittest.skipIf(nb is None, "tools/assets/arena_bake.py needs numpy")
+class Training(unittest.TestCase):
+    """#563: training rows (mp_nav_train.py) in the yard. A drop only when the far node is still
+    reached; an add only where the bake's own link test passes (not through the wall)."""
+    NODES = [(2.0, 2.0, 0.0), (4.0, 2.0, 0.0), (4.0, 4.0, 0.0), (18.0, 5.0, 0.0), (22.0, 5.0, 0.0)]
+
+    def test_rows(self):
+        walk = nb.LINK_WALK
+        out = [[(1, walk, 2.0), (2, walk, 2.8)], [], [(1, walk, 2.0)], [], []]
+        n = self.NODES
+        rows = [
+            ("drop", n[0], n[1]),
+            ("drop", n[2], n[1]),
+            ("add", n[3], n[4]),
+            ("add", n[1], n[0]),
+        ]
+        out, counts = nb.apply_training(World(), n, out, rows)
+        self.assertEqual([to for to, _k, _c in out[0]], [2])   # a -> b dropped: a -> c -> b stays
+        self.assertEqual([to for to, _k, _c in out[2]], [1])   # c -> b kept: the only way left
+        self.assertEqual(out[3], [])                           # through the wall: refused
+        self.assertEqual([(to, k) for to, k, _c in out[1]], [(0, nb.LINK_WALK)])
+        self.assertEqual((counts["dropped"], counts["kept"], counts["refused"], counts["added"]),
+                         (1, 1, 1, 1))
 
 
 if __name__ == "__main__":

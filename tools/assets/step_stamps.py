@@ -119,7 +119,13 @@ STEPS: dict = {
         "outputs": ("models.pak", "models.json", "models_*.pak", "shadow_proxy.pak", "spartan_f.bin", "spartan_f.json", "mp_xfar.json", "reflection_catalog.json"),
         "cache": True,
     },
-    "mp-nav": {**NAV, "inputs": ("bsp/*.dcc", "bsp/*.dcm", "mpgame.bin", "campaign/objcoll.pak", "placements.json"), "outputs": ("mpnav.bin",)},
+    "mp-nav": {
+        **NAV,
+        "data": ("tools/assets/data/nav_train/{map}.tsv",),   # mp_nav_train.py rows
+        "inputs": ("bsp/*.dcc", "bsp/*.dcm", "mpgame.bin", "campaign/objcoll.pak",
+                   "placements.json"),
+        "outputs": ("mpnav.bin",),
+    },
 }
 
 
@@ -127,8 +133,13 @@ def _arena_steps():
     import mp_maps
     def collision(h2, suffix):   # the collision the nav is baked over: the objects variant's for the arenas that stage it (mp_nav_bake.map_paths, #499)
         return "^h2/{arena}/{arena}" + (".objects" if h2 in mp_maps.MP_H2_OBJECTS else "") + suffix
-    return {f"mp-nav-{h2}": {**NAV, "arena": h2, "inputs": (collision(h2, ".dcc"), collision(h2, ".dcm"), "mpgame_{arena}.bin"),
-                             "outputs": ("mpnav_{arena}.bin",)} for h2 in mp_maps.MP_H2_ALL}
+    return {f"mp-nav-{h2}": {
+        **NAV,
+        "arena": h2,
+        "data": ("tools/assets/data/nav_train/{arena}.tsv",),   # mp_nav_train.py rows
+        "inputs": (collision(h2, ".dcc"), collision(h2, ".dcm"), "mpgame_{arena}.bin"),
+        "outputs": ("mpnav_{arena}.bin",),
+    } for h2 in mp_maps.MP_H2_ALL}
 
 
 STEPS.update(_arena_steps())   # mp-nav-<h2>: every Halo 2 arena that can be hosted (mp_maps.MP_H2_ALL, Map Pack maps too: the table does not depend on what is extracted), each its own inputs and output
