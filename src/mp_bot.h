@@ -42,7 +42,8 @@
 #define MP_BOT_RETREAT_SEEK_WU 12.0f /* a retreat goes to a node this near, the one farthest from the threat */
 #define MP_BOT_TOO_CLOSE_WU 4.0f     /* FFA_TOO_CLOSE_WU */
 #define MP_BOT_STRAFE_WU 2.5f        /* FFA_STRAFE_WU */
-#define MP_BOT_NODE_WU 1.0f          /* a route node counts as reached this near (2D) */
+#define MP_BOT_NODE_WU 1.0f          /* an item under the bot's feet, or the end of its route, counts as reached this near (2D) */
+#define MP_BOT_STEP_WU 0.15f         /* a route node counts as reached this near on foot (2D): OpenCE actor_moving.c 2145-2150 (0.25 when thwarted, not kept) */
 #define MP_BOT_DRIVE_NODE_WU 3.0f    /* #209: ... by a bot at the wheel (a Warthog at speed passes a node 1 wu off; HYPOTHESIS) */
 #define MP_BOT_RIDE_FAR_WU 30.0f     /* #209: a vehicle farther than this is no roam goal (HYPOTHESIS) */
 #define MP_BOT_CLIMB_Z 0.25f         /* #227 CLIMB: a node at the end of a ladder link is reached only this near in height too (HYPOTHESIS) */
@@ -525,11 +526,12 @@ static inline void mp_bot_go(mp_bot_t *b, const mp_bot_world_t *w, const float g
         if (gn != b->goal_node) { b->goal_node = (int16_t)gn; b->need_route = 1; }   /* the old route is kept until the new one lands */
     }
     const float *me = w->body[b->self].pos;
-    const float reach = b->seat == MP_SEAT_DRIVE ? MP_BOT_DRIVE_NODE_WU : MP_BOT_NODE_WU;
     while (b->route_i < b->route_n) {
         const float *p = w->nav->nodes[b->route[b->route_i]].pos;
+        const int climb = b->route_i > 0 && mp_bot_climb_link(w->nav, b->route[b->route_i - 1], b->route[b->route_i]);
+        const float reach = b->seat == MP_SEAT_DRIVE ? MP_BOT_DRIVE_NODE_WU : climb ? MP_BOT_NODE_WU : MP_BOT_STEP_WU;   /* on a ladder the body is held at its face, off the shaft's xy */
         if (shz_vec2_distance_sqr(shz_vec2_init(p[0], p[1]), shz_vec2_init(me[0], me[1])) > reach * reach) break;
-        if (b->route_i > 0 && shz_fabsf(p[2] - me[2]) > MP_BOT_CLIMB_Z && mp_bot_climb_link(w->nav, b->route[b->route_i - 1], b->route[b->route_i])) break;   /* #227 CLIMB: a ladder's ends lie above each other */
+        if (climb && shz_fabsf(p[2] - me[2]) > MP_BOT_CLIMB_Z) break;   /* #227 CLIMB: a ladder's ends lie above each other */
         b->route_i++;
     }
     if (b->route_i < b->route_n) memcpy(o->move_to, w->nav->nodes[b->route[b->route_i]].pos, sizeof(o->move_to));

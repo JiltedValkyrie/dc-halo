@@ -251,7 +251,7 @@ def main(argv):
     rows = sorted(merged.items(), key=lambda kv: (-kv[1][0], kv[0]))
     (out / "links.tsv").write_text("".join(f"{a}\t{b}\t{k}\t{w}\t{n}\t{m:#06x}\n" for (a, b, k), (w, n, m) in rows), encoding="utf-8")
     kinds = {(a, b): k for a in range(len(nodes)) for b, k, _ in links[a]}
-    names = ("WALK", "DROP", "JUMP", "TELEPORT")
+    names = ("WALK", "DROP", "JUMP", "TELEPORT", "CROUCH", "CLIMB")   # mp_nav_bake.LINK_* (4 and 5 are WALK links in the file)
     rows = sorted(blocked.items(), key=lambda kv: (-kv[1][0], kv[0]))
     (out / "blocked.tsv").write_text("".join(f"{a}\t{b}\t{names[kinds[(a, b)]] if (a, b) in kinds else 'NOLINK'}\t{n}\t{w}\t{m:#06x}\t"
                                              f"{nodes[a][0]:.2f} {nodes[a][1]:.2f} {nodes[a][2]:.2f}\t{nodes[b][0]:.2f} {nodes[b][1]:.2f} {nodes[b][2]:.2f}\n"
