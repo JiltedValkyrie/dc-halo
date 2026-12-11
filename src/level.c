@@ -2026,6 +2026,10 @@ static void weapon_shake_fire(unsigned kind, int secondary) {   /* #173: a shot 
 #if DCE_MULTIPLAYER
     if (mp_level_guest()) return;   /* a match guest: no shake (docs/CONTROLS.md WEAPON SHAKE), as its melee path */
 #endif
+#if WPN_H2_KINDS
+    kind = weapon_h2_standin(kind);   /* #572: a Halo 2 kind shakes as its stand-in Halo CE gun (its kind is no row of ws_def); the sword has none */
+    if (kind >= WPN_CE_TYPES) return;
+#endif
     ws_fire(&ws_shake, (kind == WPN_PLASMA_PISTOL && secondary) ? WS_CHARGED_ROW : kind, (int32_t)gameplay.tick);
 }
 static void rumble_apply_strength(void) {   /* SETTINGS > RUMBLE STRENGTH, read from the menu: every game frame (rumble_tick) and every frame of a pause menu, so a change there holds on resume */
@@ -40867,6 +40871,7 @@ static void off_hand_step(float dt, int fire_held, int reload_pressed, const flo
     const int ev = weapon_update(&weapon, dt, fire_held, reload_pressed, cam, fire_dir);
     if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
         if (weapon_fire_sound(&weapon) != WPN_NONE) sfx_play(weapon_fire_sound(&weapon), 220, 128);
+        rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* #572: the left gun's round kicks as the right's does */
         float muzzle[3];
         player_hand_muzzle(muzzle);
         fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
@@ -55745,6 +55750,9 @@ static void mp_level_tick(void) {
     if (!r->ready) {   /* the first frame: the map's tags are in */
         r->ready = 1;
         mp_bot_shot_said = 0;   /* #560: the BOT SHOT row once a match */
+#if WPN_H2_KINDS
+        rumble_fire_rows_reset();   /* #572: the RUMBLE FIRE row once a kind a match */
+#endif
         memset(&mlook, 0, sizeof(mlook)); memset(&controls_mouse_tally, 0, sizeof(controls_mouse_tally));   /* #571: the MOUSELOOK row counts this match */
         mp_deathvox_report();
         float range = 0.0f, vs = 0.0f;

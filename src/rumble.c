@@ -100,6 +100,15 @@ static float heartbeat_level(float dt) {
 
 void rumble_set_strength(int percent) { strength_percent = percent < 0 ? 0 : percent > 150 ? 150 : percent; }
 
+#if WPN_H2_KINDS
+/* #572 RUMBLE FIRE row: the first shot of each weapon kind in a match, printed from the pack update that follows it (24 rows a boot): the kick class (-1: none), the power step sent,
+ * the strength, whether a pack was found and whether the level went out (1 sent, 2 already running at it, 0 refused, -1 no pack). */
+static uint32_t fire_row_said;
+static int8_t fire_row_kind = -1, fire_row_class, fire_row_sent;
+static unsigned fire_row_power, fire_rows;
+void rumble_fire_rows_reset(void) { fire_row_said = 0; fire_row_kind = -1; }
+#endif
+
 static void send_level(float level) {
     if (!pack || !pack->valid) return;
     purupuru_effect_t effect = { .motor = 1 };
@@ -113,8 +122,13 @@ static void send_level(float level) {
         effect.inc = 1;
     }
     uint32_t raw = effect.raw;
+#if WPN_H2_KINDS
+    fire_row_power = power; fire_row_sent = raw == last_effect ? 2 : 0;   /* #572 RUMBLE FIRE row: 2 = the pack already runs at this level */
+    if (raw != last_effect && purupuru_rumble(pack, &effect) == MAPLE_EOK) { last_effect = raw; fire_row_sent = 1; }
+#else
     if (raw != last_effect && purupuru_rumble(pack, &effect) == MAPLE_EOK)
         last_effect = raw;
+#endif
 }
 
 static const uint8_t *load_tag(uint32_t index, void **allocation, uint32_t *size) {
@@ -272,8 +286,15 @@ static void fire_kick(int cls) {
 void rumble_fire_weapon(unsigned wpn_kind, int secondary) {
     static const int8_t cls[WPN_CE_TYPES] = { [WPN_PISTOL] = RF_PISTOL, [WPN_RIFLE] = RF_RIFLE, [WPN_PLASMA_PISTOL] = RF_PLASMA_PISTOL, [WPN_PLASMA_RIFLE] = RF_PLASMA_RIFLE,
                                            [WPN_SNIPER] = RF_SNIPER, [WPN_SHOTGUN] = RF_SHOTGUN, [WPN_ROCKET] = RF_ROCKET, [WPN_NEEDLER] = RF_NEEDLER };
+#if WPN_H2_KINDS
+    const unsigned k = weapon_h2_standin(wpn_kind);   /* #572: a Halo 2 kind kicks as its stand-in Halo CE gun (weapon.h); the sword has none */
+    if (wpn_kind < WPN_TYPES && !(fire_row_said >> wpn_kind & 1u)) { fire_row_said |= 1u << wpn_kind; fire_row_kind = (int8_t)wpn_kind; fire_row_class = k < WPN_CE_TYPES ? cls[k] : -1; }
+    if (k >= WPN_CE_TYPES) return;
+    fire_kick(k == WPN_PLASMA_PISTOL && secondary ? RF_PLASMA_PISTOL_CHARGED : cls[k]);
+#else
     if (wpn_kind >= WPN_TYPES) return;
     fire_kick(wpn_kind == WPN_PLASMA_PISTOL && secondary ? RF_PLASMA_PISTOL_CHARGED : wpn_kind < WPN_CE_TYPES ? cls[wpn_kind] : RF_RIFLE);   /* a Halo 2 kind kicks as the rifle */
+#endif
 }
 
 /* A vehicle gun the player works fired (units/vehicles.h vehicle_type; trigger 1: the banshee's fuel rod). */
@@ -388,7 +409,19 @@ void rumble_update(float dt) {
         }
         impulse->time += dt;
     }
+#if WPN_H2_KINDS
+    fire_row_power = 0; fire_row_sent = -1;
+#endif
     send_level(clamp01(clamp01(levels[0]) + clamp01(levels[1])));
+#if WPN_H2_KINDS
+    if (fire_row_kind >= 0) {
+        if (fire_rows < 24) {
+            fire_rows++;
+            printf("RUMBLE FIRE: kind %d class %d power %u strength %d pack %d sent %d\n", fire_row_kind, fire_row_class, fire_row_power, strength_percent, pack && pack->valid ? 1 : 0, fire_row_sent);
+        }
+        fire_row_kind = -1;
+    }
+#endif
 }
 
 /* The game pauses (the pause menu, the help screen): the pack goes silent now and stays so until the resume. Gun kicks in flight end; a running scripted shake / rumble (campaign

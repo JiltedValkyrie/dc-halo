@@ -16,6 +16,7 @@ extern uint8_t rumble_mp_hit_sent;   /* ... and 1 when its impulse went to the p
 #endif
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 void rumble_mp_weapons(void);   /* #211 B: a match load, after rumble_init and weapons.bin: each weapon kind's projectile -> damage tag */
+void rumble_fire_rows_reset(void);   /* #572: a match start, the RUMBLE FIRE row again once a kind */
 #endif
 /* Gunfire kicks (rumble_fire.h): the player's weapon (a WPN_ kind) fired, secondary = the charged plasma pistol shot; a vehicle gun the player works fired (vehicle_type, trigger).
  * Halo 2's short envelopes, campaign and FIREFIGHT (Halo: DCE DEPARTURE, user-approved 2026-10-25); OpenCE's own trigger effects stay tabled in rumble_fire.h. */

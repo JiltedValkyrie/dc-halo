@@ -37,6 +37,15 @@ enum { WPN_H2_BATTLE_RIFLE = WPN_CE_TYPES, WPN_H2_MAGNUM, WPN_H2_SMG, WPN_H2_SHO
 #define WPN_H2_KINDS 0
 #endif
 #define WPN_TYPES (WPN_CE_TYPES + WPN_H2_KINDS)
+#if WPN_H2_KINDS
+/* #572: the Halo CE gun whose firing kick (rumble.c) and camera shake (level.c weapon_shake_fire) a Halo 2 kind borrows: no Halo 2 trigger effect is read (DEPARTURE).
+ * WPN_TYPES: none, the energy sword swings and never fires a round. A Halo CE kind is its own. */
+static inline unsigned weapon_h2_standin(unsigned kind) {
+    static const uint8_t standin[WPN_H2_KINDS] = { WPN_PISTOL, WPN_PISTOL, WPN_RIFLE, WPN_SHOTGUN, WPN_SNIPER, WPN_PLASMA_RIFLE, WPN_NEEDLER, WPN_PLASMA_PISTOL, WPN_PISTOL,
+                                                   WPN_ROCKET, WPN_SNIPER, WPN_TYPES };   /* BR, Magnum, SMG, shotgun, sniper, plasma rifle, needler, plasma pistol, carbine, rocket, beam rifle, sword */
+    return kind >= WPN_CE_TYPES && kind < WPN_TYPES ? standin[kind - WPN_CE_TYPES] : kind;
+}
+#endif
 /* First person animation slots kept per weapon (items/weapons.h: 7, 8, 9, 10, 11, 12, 21, 22, 23, 24, 25, 26). */
 enum { WFP_RELOAD_EMPTY, WFP_RELOAD_FULL, WFP_OVERHEATED, WFP_READY, WFP_PUT_AWAY, WFP_OVERCHARGED,
        WFP_OVERHEATING, WFP_OVERHEATING_AGAIN, WFP_SHOTGUN_ENTER, WFP_SHOTGUN_EXIT_EMPTY, WFP_SHOTGUN_EXIT_FULL,
