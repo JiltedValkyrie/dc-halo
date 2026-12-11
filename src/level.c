@@ -5704,6 +5704,16 @@ static int mstrip_open;
 static const pvr_poly_hdr_t *rain_hdr;   /* set by draw_regions around one draw_part: the tile's header (add_full), NULL no rain */
 static float rain_phase;                  /* v offset of this frame, 0..1 */
 static uint16_t rain_seq[RAIN_SEQ_MAX];
+#if DCE_MULTIPLAYER
+/* #584 The Halo 2 energy sword's blade: its shader (plasma_mask_offset) slides a noise map over the glow; the port draws that noise as a second additive pass
+ * through the same replay, its uv slid (not tiled) by the motion the bake read from the shader tag (h2_weapon_model.py plasma_scroll): u jitters over one
+ * tile, v slides. One motion for every model: the Halo 2 swords share the blade shader. */
+static uint8_t rain_blade;                /* the replay slides the part's own uv by rain_pu / rain_phase (the blade), not tiles it (Cortana) */
+static float rain_pu;                     /* the blade's u offset this frame */
+static float blade_rate[2];               /* u, v: tiles a second (slide) or cycles a second (jitter) */
+static uint8_t blade_fn[2];               /* u, v: the Halo 2 periodic function, 6 slide, 9 jitter */
+static int blade_scroll_load(const uint8_t *d, uint32_t size, uint16_t version, unsigned shaders, unsigned i);
+#endif
 
 static inline void mstrip_send(uint32_t i, uint32_t flags) {
     const float *s = &xf_scr[i * 4], *o = &xf[i * XF_STRIDE];
@@ -7760,6 +7770,7 @@ typedef struct motion_card {
 #define MODEL_SHADER_FLAT (1u << 24) /* convert_models.py SHADER_FLAT (#178): a map-less soso drawn flat in its colour, 0xBBGGRR in the base field */
 #define MODEL_SHADER_SH4DER 64u     /* convert_models.py SHADER_SH4DER: a SH4DER-DC material group (the sword's blades), its colour in the detail entry */
 #define MODEL_SHADER_HAIR (1u << 19) /* custom_models.py SHADER_HAIR: a part-less record naming the HAIR section (Cortana's hair loop), permutation = its offset / 32 */
+#define MODEL_SHADER_SCROLL (1u << 25) /* h2_weapon_model.py FLAG_SCROLL (#584): a part-less additive row whose bitmap is the Halo 2 sword blade's moving noise, its detail entry the motion */
 #define MODEL_CC_MAP 0x10u          /* model_t.cc: a step 2 shader (low nibble 1 + the change colour index) */
 #define MODEL_DETAIL_ENTRY 20          /* "<I3fBBH": tag, su, sv, far_sq, func, mask, flags */
 #define MODEL_DETAIL_ELIGIBLE 1        /* flags bit 0 */
@@ -7838,6 +7849,9 @@ typedef struct {
     uint8_t soft_random;        /* F2 combat forms: each actor rolls on / off and a strength (body_soft_pick, soft_pick_of) */
     float soft_size;            /* the bind height (hi z - lo z), model units: the soft springs' scale */
     int rain_tex;               /* Cortana's code rain tile: the pak entry of the model's shader flagged MODEL_SHADER_RAIN (no parts), -1 none */
+#if DCE_MULTIPLAYER
+    uint8_t blade_scroll;       /* #584: rain_tex is the Halo 2 sword's noise (MODEL_SHADER_SCROLL), slid over the additive parts by blade_rate / blade_fn */
+#endif
     const uint8_t *hair;        /* Cortana's hair loop: the blob's HAIR section (load_model_hair, cortana_hair_apply), NULL none */
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
     uint8_t holo_planet;        /* #108: the Library holo planet (holo_planet_glow_draw), b40 / c40 */
@@ -9541,6 +9555,9 @@ static int load_model(model_t *m, const model_row_t *row) {
     if (!m->tex || !m->kind || !m->cull || !m->num_limit || !m->num_digit || !m->num_base || !m->num_frames || !m->num_first || !m->flat)
         return -1;
     int rain_shader = -1;
+#if DCE_MULTIPLAYER
+    int blade = 0;   /* #584 a MODEL_SHADER_SCROLL row with its motion */
+#endif
     uint32_t hair_off = 0;
     for (unsigned i = 0; i < m->shaders; i++) {
         const uint8_t *sh = d + m->off[4] + i * 16;
@@ -9571,6 +9588,9 @@ static int load_model(model_t *m, const model_row_t *row) {
         if (flags & MODEL_SHADER_CC) { m->cc[i] = (uint8_t)(1u + ((flags >> 16) & 3u)); m->has_cc = 1; }
         else if (flags & MODEL_SHADER_CC_MAP) { m->cc[i] = (uint8_t)(MODEL_CC_MAP | (1u + ((flags >> 16) & 3u))); m->has_cc = 1; }
         if ((flags & MODEL_SHADER_RAIN) && base != 0xFFFFFFFFu) rain_shader = find_entry(base, 0);
+#if DCE_MULTIPLAYER
+        if ((flags & MODEL_SHADER_SCROLL) && kind == 2 && base != 0xFFFFFFFFu && blade_scroll_load(d, size, h[7], m->shaders, i)) { rain_shader = find_entry(base, 0); blade = 1; }
+#endif
         if ((flags & MODEL_SHADER_HAIR) && base == 0xFFFFFFFFu) hair_off = (uint32_t)permutation * 32u;
         if ((flags & MODEL_SHADER_METER) && i < 32) m->meter_mask |= 1u << i;
         if ((flags & MODEL_SHADER_SH4DER) && kind == 2 && i < 32) m->sh4der_mask |= 1u << i;
@@ -9580,6 +9600,9 @@ static int load_model(model_t *m, const model_row_t *row) {
         m->tex[i] = base == 0xFFFFFFFFu || (flags & MODEL_SHADER_FLAT) ? -1 : find_entry(base, 0);
     }
     m->rain_tex = rain_shader;
+#if DCE_MULTIPLAYER
+    m->blade_scroll = (uint8_t)(blade && rain_shader >= 0);
+#endif
     m->hair = load_model_hair(d, size, hair_off, m->nodes);
     m->detail = load_model_detail(d, size, h[7], m->shaders, m->kind);
     load_model_sh4der(m, d, size, h[7]);
@@ -14710,6 +14733,9 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
     const float phase = rain_phase;
     for (uint32_t i = 0; i < vertex_count; i++) {
         float *o = &xf[i * XF_STRIDE];
+#if DCE_MULTIPLAYER
+        if (rain_blade) { o[3] += rain_pu; o[4] += phase; continue; }   /* #584 the blade: one tile over its uv, slid; no depth step (add over add commutes) */
+#endif
         o[3] *= RAIN_TILE;
         o[4] = o[4] * RAIN_TILE + phase;
 #if CORTANA2   /* CORTANA2: alpha then add does not commute (add over add did): a step nearer (1/z x ENV_Z_BIAS, the overlay passes' proven value), so the
@@ -14725,6 +14751,35 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
     }
     mstrip_close();
 }
+
+#if DCE_MULTIPLAYER
+/* #584 One axis of the blade's noise offset at time t (s). A slide (6) moves rate tiles a second and wraps, as Halo 2's slide table does. A jitter (9) is
+ * OpenCE math/periodic_functions.c:467-476 (Halo 2 reads the same table, 1024 entries over 28 cycles, src/unknown_17ca10.cpp:425-459), scaled to 0..1 by
+ * that table's own minimum and maximum (-1.8535528, 1.7787509: the table builder's normalisation, :494-503) and laid over one tile. Once a frame, not per vertex. */
+static float blade_scroll_offset(float t, float rate, unsigned fn) {
+    if (fn != 9) return shz_fmodf(t * rate, 1.0f);
+    const float x = shz_fmodf(t * rate, 28.0f);
+    const float r = (shz_cosf(x * 0.89759791f) * shz_cosf(x * 25.132742f) + shz_cosf(x * 43.9823f) * shz_sinf(x * 1.5707964f)) * 0.5f +
+                    shz_sinf(x * 3.1415927f) * shz_cosf(x * 6.2831855f);
+    return shz_saturatef((r + 1.8535528f) * (1.0f / 3.6323037f));
+}
+
+/* #584 The motion of a MODEL_SHADER_SCROLL row: its detail entry (h2_weapon_model.py: su / sv the u / v rate, func / mask the u / v function). 0 when the
+ * blob has no detail table or the entry names another function: the blade then draws without its noise. */
+static int blade_scroll_load(const uint8_t *d, uint32_t size, uint16_t version, unsigned shaders, unsigned i) {
+    uint32_t off = 0, count = 0;
+    if (version >= 2 && size >= 80) { memcpy(&off, d + 72, 4); memcpy(&count, d + 76, 4); }
+    if (count != shaders || i >= count || off < 80 || off > size || (size - off) / MODEL_DETAIL_ENTRY < count) return 0;
+    const uint8_t *e = d + off + i * MODEL_DETAIL_ENTRY;
+    float rate[2];
+    memcpy(rate, e + 4, 8);
+    for (int k = 0; k < 2; k++)
+        if ((e[16 + k] != 6 && e[16 + k] != 9) || !(rate[k] > -64.0f && rate[k] < 64.0f)) return 0;
+    blade_rate[0] = rate[0]; blade_rate[1] = rate[1];
+    blade_fn[0] = e[16]; blade_fn[1] = e[17];
+    return 1;
+}
+#endif
 
 /* SOFT SELF-SHADOW (2026-10-21; NOT OpenCE: OpenCE objects never receive object shadows, render_objects.c:847-920 render_object_shadow_end
  * hands the shadow box to structure_render_shadow, the BSP only). For a cutscene character (shadow_soft_hero), every vertex below a limb along the
@@ -18538,6 +18593,17 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                     rain_phase = shz_fmodf(fx_time, RAIN_PERIOD) * (1.0f / RAIN_PERIOD);
                 }
             }
+#if DCE_MULTIPLAYER
+            if (m->blade_scroll && kind == 2 && translucent) {   /* #584 the Halo 2 sword's moving noise over its blade: first person, held and lying, every detail level */
+                gpu_texture *rt = texture_for(m->rain_tex);
+                if (rt) {
+                    rain_hdr = GPU_TEXTURE_HDR(rt, add_full);
+                    rain_blade = 1;
+                    rain_pu = blade_scroll_offset(fx_time, blade_rate[0], blade_fn[0]);
+                    rain_phase = blade_scroll_offset(fx_time, blade_rate[1], blade_fn[1]);
+                }
+            }
+#endif
             /* the viewer's holo display (holo_entry): gallery.pak renumbers its tag ids into the entry's own space, so the shader's class and path (shader_unlit_screen,
              * shader_is_holo) are not found there; the entry is known to be one (its HOLO tab shows), so its translucent parts take the holo path (her gallery-13 report:
              * no HOLO slider did anything) */
@@ -18614,6 +18680,9 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_beam = 0;
             draw_cc = NULL;
             rain_hdr = NULL;
+#if DCE_MULTIPLAYER
+            rain_blade = 0;
+#endif
             if (screen) glass_rgb_reset();
             if (glass)
                 draw_glass_part(m, part, glass, m->cull[shader]);   /* the reflection over the diffuse / frost base */

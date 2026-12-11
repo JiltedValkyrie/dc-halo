@@ -126,6 +126,69 @@ def plasma_picture(mp, shader: str, max_side: int) -> dict:
     return dict(image=img, kind=KIND_ADDITIVE, base=base, bump=None)
 
 
+FLAG_SCROLL = 1 << 25   # shader flags bit 25 (src/level.c MODEL_SHADER_SCROLL, #584): a part-less row whose bitmap is the blade's moving noise; its detail entry holds the motion
+PERIODIC_SLIDE, PERIODIC_JITTER = 6, 9   # Halo 2 periodic function types (OpenCE math/periodic_functions.c order; the Halo 2 decomp confirms 6 is the wrapping slide)
+
+
+def plasma_noise(mp, shader: str) -> dict:
+    """the plasma shader's first noise map (animated parameter 0's bitmap, energy_blade_noise1 on the sword) in the shader's tint, alpha 1: the second additive pass"""
+    base = mp.shader_bitmaps(shader)[0]
+    n = np.asarray(mp.bitmap(base).convert("RGBA")).astype(np.float64) / 255.0
+    tint = plasma_tint(mp, shader)
+    rgb = n[..., :3] * np.array(tint)
+    img = Image.fromarray(np.rint(np.dstack([rgb, np.ones(rgb.shape[:2])]) * 255).astype(np.uint8), "RGBA")
+    return dict(image=img, base=base, tint=tint)
+
+
+def plasma_scroll(mp, shader: str) -> tuple:
+    """the motion of the plasma shader's first noise map, read from the shader tag -> (u rate, v rate, u function, v function): a slide moves rate tiles a second
+    (the sign is the direction), a jitter wobbles over one tile at rate cycles a second (src/level.c blade_scroll_offset). Postprocess (shad +0x20, 0x7C) blocks:
+    +0x3C overlays, 20 B: input name, range name, f32 period s, function data (u32 size, u32 address); +0x44 overlay refs, u16 overlay, u16 transform slot;
+    +0x4C animated parameters, u8 first ref, u8 count x 2. Parameter 0 is bitmap 0's uv transform: slot 4 moves u, slot 5 v (HYPOTHESIS, the slot names are
+    Assembly's shad enum; the stem's remapping bytes tie parameter 0 to bitmap 0). Function blob (Halo 2 decomp src/unknown_13b390.cpp:35-45, 182-193):
+    u8 type (1 constant, 3 periodic), u8 flags, u8 function[2], f32 lo, hi, 8 B unused, then f32 frequency, phase, min, max; the value is
+    lo + (hi - lo) x (min + (max - min) x f(frequency x t / period + phase)), with t / period the input (HYPOTHESIS: the overlay caller is not in the decomp).
+    Anything else is refused: no motion is guessed."""
+    m = mp.m
+    n, po = mp.block(mp.tag_offset("shad", shader), 0x20)
+    if not n:
+        raise WeaponModelError(f"{shader}: no postprocess block")
+    on, oo = mp.block(po, 0x3C)
+    rn, ro = mp.block(po, 0x44)
+    an, ao = mp.block(po, 0x4C)
+    if not an:
+        raise WeaponModelError(f"{shader}: no animated parameter")
+    first, count = m[ao], m[ao + 1] >> 1
+    motion = {}
+    for r in range(first, min(first + count, rn)):
+        ov, slot = struct.unpack_from("<HH", m, ro + 4 * r)
+        if slot not in (4, 5) or ov >= on:
+            continue
+        period, size, addr = struct.unpack_from("<fII", m, oo + 0x14 * ov + 8)
+        f = m[mp.off(addr):mp.off(addr) + size]
+        if len(f) < 28:
+            raise WeaponModelError(f"{shader}: overlay {ov} function of {len(f)} B")
+        kind, flags, fn = f[0], f[1], f[2]
+        lo, hi = struct.unpack_from("<2f", f, 4)
+        if kind == 1 and lo == 0.0 and hi == 0.0:   # a constant 0: no motion on this axis
+            motion[slot] = (0.0, PERIODIC_SLIDE)
+            continue
+        if kind != 3 or flags or len(f) < 36 or period <= 0.0:
+            raise WeaponModelError(f"{shader}: overlay {ov} (slot {slot}) is function type {kind} flags {flags}: only a periodic slide or jitter is read")
+        freq, phase, fmin, fmax = struct.unpack_from("<4f", f, 20)
+        if lo != 0.0 or abs(hi) != 1.0 or phase != 0.0 or fmin != 0.0 or fmax != 1.0:
+            raise WeaponModelError(f"{shader}: overlay {ov} bounds {lo}..{hi}, phase {phase}, range {fmin}..{fmax}: only 0..+-1 over one whole cycle is read")
+        if fn == PERIODIC_SLIDE:
+            motion[slot] = (hi * freq / period, fn)
+        elif fn == PERIODIC_JITTER and hi == 1.0:
+            motion[slot] = (freq / period, fn)
+        else:
+            raise WeaponModelError(f"{shader}: overlay {ov} periodic function {fn}: only slide (6) and jitter (9, rising) are read")
+    if set(motion) != {4, 5}:
+        raise WeaponModelError(f"{shader}: animated parameter 0 moves slots {sorted(motion)}, not u and v (4, 5)")
+    return motion[4][0], motion[5][0], motion[4][1], motion[5][1]
+
+
 def shader_picture(mp, shader: str, max_side: int) -> dict:
     """-> dict(image RGBA, kind, base name, bump name): one shader's baked base map and the model shader kind of it"""
     if roles.template_name(mp, shader) == PLASMA:
@@ -273,6 +336,7 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
     tags = tags_of(key)
     next_bitmap = BITMAP_TAG_BASE + number * 64
     textures, shader_rows, shader_of, picture_of = {}, [], {}, {}
+    scroll_of, scroll_row, scroll_detail = {}, {}, {}   # #584: plasma shader -> its noise; shader row -> its scroll row; scroll row -> its detail entry
     plate_tag = None
     if counter:
         plate_tag = next_bitmap
@@ -309,6 +373,26 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
         if row not in shader_rows:
             shader_rows.append(row)
         shader_of[mi] = shader_rows.index(row)
+        if roles.template_name(mp, shader) == PLASMA:   # #584: the blade's moving noise as its own part-less row, drawn over the parts of this row (rows and tags after every shader's)
+            if shader not in scroll_of:
+                scroll_of[shader] = dict(plasma_noise(mp, shader), motion=plasma_scroll(mp, shader))
+            scroll_row[shader_of[mi]] = shader
+    for noise in scroll_of.values():
+        twin = next((s for s in scroll_of.values() if "tag" in s and (s["base"], s["tint"], s["motion"]) == (noise["base"], noise["tint"], noise["motion"])), None)
+        if twin is not None:
+            noise["tag"] = twin["tag"]
+        else:
+            noise["tag"], next_bitmap = next_bitmap, next_bitmap + 1
+            if encode:
+                textures[noise["tag"]] = [(0,) + hc.encode_vq_small(cbm, noise["image"])]
+    for row_index, shader in list(scroll_row.items()):
+        noise = scroll_of[shader]
+        srow = (noise["tag"], KIND_ADDITIVE, 0, FLAG_SCROLL)
+        if srow not in shader_rows:
+            shader_rows.append(srow)
+        su, sv, fu, fv = noise["motion"]
+        scroll_detail[shader_rows.index(srow)] = (noise["tag"], su, sv, 0.0, fu, fv, 0)   # convert_models DETAIL_ENTRY; flags 0: never a detail layer
+        scroll_row[row_index] = shader_rows.index(srow)
     nodes_bytes = hc.node_rows(rm["nodes"])
     levels = [level_parts(rm, cut, shader_of), level_parts(rm, low, shader_of)]
     all_uv = np.concatenate([p[1]["uvs"] for lv in levels for p in lv])
@@ -316,11 +400,12 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
     vs = max(1.0, float(np.ceil(np.abs(all_uv[:, 1]).max())))
     rows, vcount, tcount = [], [], []
     for lv in levels:   # a row each: the first person model holds the cut, the pickup model the low level; each carries only the shaders its parts use
-        shaders = sorted({p[0] for p in lv})
+        drawn = {p[0] for p in lv}
+        shaders = sorted(drawn | {scroll_row[sh] for sh in drawn if sh in scroll_row})   # #584: a model with a blade carries its scroll row
         local = {sh: i for i, sh in enumerate(shaders)}
         model = hc.Model(cm, None, nodes_bytes, len(names), us, vs)
         model.shaders = [(shader_rows[sh][0], shader_rows[sh][0], shader_rows[sh][1]) for sh in shaders]
-        model.details = [cm.DETAIL_EMPTY for _ in shaders]
+        model.details = [scroll_detail.get(sh, cm.DETAIL_EMPTY) for sh in shaders]
         model.envs = [None for _ in shaders]
         total = 0
         for sh, v, tris in lv:
@@ -343,6 +428,7 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
                   textures={hex(t): dict(bytes=b, entries=len(textures[t])) for t, b in bitmap_bytes.items()},
                   texture_bytes=sum(bitmap_bytes.values()), uv_scale=[us, vs],
                   counter=dict(plate=hex(plate_tag), limit=limit, digits=digits) if counter else None,
+                  scroll={shader: dict(base=s["base"], tag=hex(s["tag"]), motion=list(s["motion"])) for shader, s in scroll_of.items()},
                   sources={shader: dict(base=p["base"], bump=p["bump"], size=list(p["image"].size) if "image" in p else [METER_W, METER_H], kind=p["kind"]) for shader, p in picture_of.items()})
     return dict(fp=rows[0], world=rows[1], tags=tags, textures=textures, report=report)
 
