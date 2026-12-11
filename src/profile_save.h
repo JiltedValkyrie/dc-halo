@@ -52,6 +52,7 @@
 #define PRF_A2_MP_H2 21         /* MP11 How Did We Get Here?: the game over of a match on a Halo 2 map (the map table's origin flag) */
 #define PRF_MP_MODES 5          /* MP_MODE_SLAYER 0, KING 1, CTF 2, ODDBALL 3, RACE 4 (mp_engine.h) */
 #define PRF_MP_MODES_ALL ((1u << PRF_MP_MODES) - 1u)
+#define PRF_MP_MAP_BITS 32u   /* mp_maps holds one bit a match map row; later rows have none */
 #ifndef PRF_MP_MAPS_ALL         /* the match maps of the disc (bit = map - MAP_MP_FIRST); the game defines it from MAP_MP_COUNT before the include */
 #define PRF_MP_MAPS_ALL 0xFFFFFFFFu
 #endif
@@ -285,7 +286,8 @@ static inline int prf_mp_win(prf_state_t *s, int allowed, unsigned mode, unsigne
     changed |= prf_unlock2(s, allowed, mode_row[mode]);
     const uint8_t m0 = s->p.mp_modes; const uint32_t p0 = s->p.mp_maps;
     s->p.mp_modes |= (uint8_t)(1u << mode);
-    if (map < 32u) s->p.mp_maps |= 1u << map;   /* rows 32 and up have no bit (#594): the win still counts for the rest */
+    if (map < PRF_MP_MAP_BITS)   /* a row without a bit: the win still counts for the rest */
+        s->p.mp_maps |= 1u << map;
     s->p.mp_maps &= PRF_MP_MAPS_ALL;
     if (s->p.mp_modes != m0 || s->p.mp_maps != p0) { s->dirty = 1; s->write_pending = 1; s->saving_drawn = 0; changed = 1; }
     if (s->p.mp_modes == PRF_MP_MODES_ALL) changed |= prf_unlock2(s, allowed, PRF_A2_MP_FULLHOUSE);

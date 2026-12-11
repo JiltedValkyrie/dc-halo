@@ -38,7 +38,8 @@ static const mp_kit_t mp_kit_table[] = {
     { "triplicate", WPN_H2_SMG, MP_START_NONE },
     { "turf", WPN_H2_SMG, MP_START_NONE },
     { "backwash", WPN_H2_SMG, MP_START_NONE },
-    /* #594: each map's own starting-weapon rule (read from the maps 2026-12-11): Waterworks the plasma rifle, the others the SMG */
+    /* Each map's own starting-weapon rule, read from the maps: Waterworks the plasma rifle,
+     * the others the SMG. */
     { "coagulation", WPN_H2_SMG, MP_START_NONE },
     { "headlong", WPN_H2_SMG, MP_START_NONE },
     { "waterworks", WPN_H2_PLASMA_RIFLE, MP_START_NONE },
