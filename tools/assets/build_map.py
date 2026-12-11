@@ -613,6 +613,56 @@ def subtitle_files():
     return subtitle_blob.disc_file_names(lang_strings.disabled_codes())
 
 
+STAGED_FILES = [   # a map's top-level files staged before the subtitle files, in this order
+    "tagindex.bin",
+    "bitmaps.pak",
+    "hud_sprites.pak",
+    "models.pak",
+    "models_b.pak",
+    "models_f.pak",
+    "shadow_proxy.pak",
+    "models_a.pak",
+    "models_x.pak",
+    "cross_quads.pak",
+    "decals.pak",
+    "cutscene_cards.pak",
+    "anims.pak",
+    "anims_ff.pak",
+]
+STAGED_FILES_AFTER_SUBTITLES = [   # the rest, staged after the subtitle files
+    "weapons.bin",
+    "bodymesh.bin",
+    "map.bin",
+    "shield.bin",
+    "vehicles.bin",
+    "vehpaths.bin",
+    "vehcoll.pak",
+    "vehfeat.pak",
+    "ffbody.bin",   # FIREFIGHT's extra clips of the Chief, never read by the campaign
+    "mpgame.bin",
+    "mpnav.bin",
+    "mpcamo.bin",
+    "spartan_f.bin",
+    "spartan_h2.bin",
+    "h2hud.pak",
+]
+
+
+def h2guns_files():
+    """Each hosted Halo 2 arena's gun HUD pak, or none while the Halo 2 guns are off."""
+    if not mp_h2_weapons.enabled():
+        return []
+    return [f"h2guns_{h2}.pak" for h2 in mp_maps.MP_H2_HOSTED]
+
+
+def staged_files():
+    """Every top-level file stage_map copies when the map has it, in staging order."""
+    match_files = [f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav")]
+    vehicle_files = [f"vehicles_{h2}.bin" for h2 in mp_maps.MP_H2_VEHICLES]
+    return [*STAGED_FILES, *subtitle_files(), *STAGED_FILES_AFTER_SUBTITLES,
+            *h2guns_files(), *match_files, *vehicle_files]
+
+
 def stage_map(name, disc):
     """Copy one built map's runtime files into disc/<name>; returns the staged byte count."""
     src, dst = B / name, disc / name
@@ -625,7 +675,7 @@ def stage_map(name, disc):
     if (src / "bodymesh.bin").exists() and (src / "campaign" / "runtime_audit.json").exists():
         import body_mesh   # the lead's rule: a map over the floor tripwire drops its largest non-hero body mesh, never raises the tripwire
         body_mesh.fit(name)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "decals.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", *subtitle_files(), "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin", "mpcamo.bin", "spartan_f.bin", "spartan_h2.bin", "h2hud.pak", *(f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav")), *(f"vehicles_{h2}.bin" for h2 in mp_maps.MP_H2_VEHICLES)):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
+    for f in staged_files():
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():

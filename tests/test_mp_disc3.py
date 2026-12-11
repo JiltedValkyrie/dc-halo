@@ -48,10 +48,10 @@ class MpSteps(unittest.TestCase):
             self.assertFalse(set(mp_maps.MP_STEPS) & set(build_map.steps(name)), name)
 
     def test_stage_map_copies_the_mp_files(self):
-        src = inspect.getsource(build_map.stage_map)
-        for f in ("mpgame.bin", "mpnav.bin"):
-            self.assertIn(f'"{f}"', src)
-        self.assertIn('f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED', src)   # a hosted Halo 2 map's rows (mpgame_midship.bin, mpnav_midship.bin)
+        self.assertIn("for f in staged_files():", inspect.getsource(build_map.stage_map))
+        names = build_map.staged_files()
+        for f in ("mpgame.bin", "mpnav.bin", "mpgame_midship.bin", "mpnav_midship.bin"):
+            self.assertIn(f, names)
 
     def test_hosted_h2_steps(self):   # S4b: MIDSHIP, LOCKOUT and IVORY TOWER in hangemhigh
         self.assertEqual(mp_maps.MP_H2_RETAIL, {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
@@ -357,6 +357,8 @@ class MpHostedArenaStage(unittest.TestCase):
             disc = Path(tmp)
             tree(disc, ["hangemhigh/mpgame.bin"] + [f"hangemhigh/bsp/{h2}{s}" for h2 in v.MP_H2_HOSTED for s in v.MP_HOSTED_BSP_FILES if s != ".pl"])
             tree(disc, [f"hangemhigh/mp{k}_{h2}.bin" for h2 in v.MP_H2_HOSTED if v.MP_H2_HOSTED[h2] == "hangemhigh" for k in ("game", "nav")])
+            tree(disc, [f"hangemhigh/h2guns_{h2}.pak"
+                        for h2, host in v.MP_H2_HOSTED.items() if host == "hangemhigh"])
             for h2 in [h for h, host in v.MP_H2_HOSTED.items() if host == "hangemhigh" and h != "midship"]:   # staged whole: only MIDSHIP's .pl is missing
                 (disc / "hangemhigh" / "bsp" / f"{h2}.pl").write_bytes(b"DCPL\0\0\0\0")
             bad, _ = v.check(disc, disc / "assets_build", ROOT)
@@ -371,6 +373,14 @@ class MpHostedArenaStage(unittest.TestCase):
             (disc / "hangemhigh" / "mpnav_lockout.bin").unlink()   # a hosted map without its bot graph does not ship (Zanzibar, #52)
             bad, _ = v.check(disc, disc / "assets_build", ROOT)
             self.assertTrue(any("mpnav_lockout.bin" in b and b.startswith("multiplayer:") for b in bad), bad)
+            (disc / "hangemhigh" / "h2guns_cyclotron.pak").unlink()   # guns on: no pak, no ship
+            from unittest import mock
+            with mock.patch.object(v, "h2_guns_on", return_value=True):
+                bad, _ = v.check(disc, disc / "assets_build", ROOT)
+            self.assertTrue(any("h2guns_cyclotron.pak" in b for b in bad), bad)
+            with mock.patch.object(v, "h2_guns_on", return_value=False):   # guns off: no pak wanted
+                bad, _ = v.check(disc, disc / "assets_build", ROOT)
+            self.assertFalse([b for b in bad if "h2guns_" in b], bad)
 
     def test_level_loads_the_h2_textures_in_a_match(self):
         src = (ROOT / "src" / "level.c").read_text(encoding="utf-8")

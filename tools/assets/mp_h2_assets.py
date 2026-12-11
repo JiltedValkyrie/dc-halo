@@ -71,6 +71,8 @@ def add_bitmaps(host: str, plan: bool = False):
     reports["h2_body"] = mp_h2_body.add_bitmaps(host, plan)
     import h2_hud   # F-H2-HUD-LATER: the Halo 2 shield meter and motion tracker (the tracker into bitmaps.pak, the rest to h2hud.pak); last, so its 8 bit bank check sees every row
     reports["h2_hud"] = h2_hud.add_bitmaps(host, plan)
+    import h2_hud_guns   # each Halo 2 gun's own HUD: one h2guns_<arena>.pak per arena
+    reports["h2_hud_guns"] = h2_hud_guns.add_arenas(host, plan)
     return reports
 
 

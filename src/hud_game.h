@@ -29,8 +29,17 @@ typedef struct {
     float heat, age;
     int overheated;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    int off_active, off_kind, off_mag, off_mag_capacity, off_reserve, off_overheated;   /* #530 dual wield: the gun in the left hand, its counter (off_active 0: none) */
-    float off_heat, off_age;
+    /* dual wield: the gun in the left hand and its counter (off_active 0: none) */
+    int off_active;
+    int off_kind;
+    int off_mag;
+    int off_mag_capacity;
+    int off_reserve;
+    int off_overheated;
+    float off_heat;
+    float off_age;
+    int back_kind;               /* the carried gun in neither hand (backpack icon), -1 none */
+    int team_game;               /* a team match: the Halo 2 HUD's game engine bits */
 #endif
     int trigger_held, throw_held, throw_pending;
     /* unit */

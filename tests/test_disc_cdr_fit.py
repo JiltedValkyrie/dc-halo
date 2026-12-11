@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import build_map  # noqa: E402
 import disc_drop  # noqa: E402
+import disc_sort  # noqa: E402
 import stage_discs  # noqa: E402
 
 STAGED = ROOT / "assets_build" / "disc"
@@ -95,6 +96,35 @@ class Placement(unittest.TestCase):
                 self.assertIn("/ffmusic/music.bin", want[disc])
                 self.assertIn("/ffmusic/dialogue_index.bin", want[disc])
             self.assertEqual(len(want[0]), len(names))   # the single image keeps everything
+
+    def test_h2_arena_files_go_with_their_host(self):
+        """A hosted Halo 2 arena's files (match table, gun HUD pak) go with the host: disc 3."""
+        mp_maps = stage_discs.mp_maps
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+            per_arena = [f"{host}/{f}" for h2, host in mp_maps.MP_H2_HOSTED.items()
+                         for f in (f"mpgame_{h2}.bin", f"h2guns_{h2}.pak")]
+            for name in ["a10/map.bin", "hangemhigh/map.bin", "bloodgulch/map.bin"] + per_arena:
+                (src / name).parent.mkdir(parents=True, exist_ok=True)
+                (src / name).write_bytes(b"x")
+            want = stage_discs.plan(src)
+            for name in per_arena:
+                self.assertIn("/" + name, want[mp_maps.DISC_MP])
+                self.assertIn("/" + name, want[0])
+                self.assertFalse(any("/" + name in want[d] for d in (1, 2)), name)
+
+    def test_h2_hud_paks_sort_with_the_host_paks(self):
+        """The Halo 2 HUD paks lie right after the host's other paks, before its sound folders."""
+        names = ["map.bin", "models.pak", "h2guns_lockout.pak", "h2hud.pak", "objfeat.pak",
+                 "sfx/a.pcm", "zz.bin"]
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in names:
+                (Path(tmp) / "hangemhigh" / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(tmp) / "hangemhigh" / name).write_bytes(b"x")
+            got = disc_sort.order(tmp, [("hangemhigh", [])])
+        want = ["map.bin", "models.pak", "objfeat.pak", "h2hud.pak", "h2guns_lockout.pak",
+                "sfx/a.pcm", "zz.bin"]
+        self.assertEqual(got, ["/hangemhigh/" + n for n in want])
 
 
 class GdromDrop(unittest.TestCase):

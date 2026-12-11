@@ -2,6 +2,7 @@
  * <map>/hud_sprites.pak (tools/assets/export_hud_sprites.py), textures from bitmaps.pak through level_hud_texture. docs/archive/feature/HUD.md */
 #include <kos.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "sh4der_pvrx.h"   /* PVR-DMA: RAM to video memory */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +28,7 @@
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include <malloc.h>
 #include "map_mp.h"
+#include "pvrx_owner.h"   /* one owner for the PVR-DMA channel */
 #endif
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
@@ -595,158 +597,1488 @@ static int block_box(hud_state_t *st, const hud_sink_t *sk, uint32_t wphi, const
     return sink_max_x > sink_min_x;
 }
 
-/* F-H2-HUD-LATER (Halo: DCE DEPARTURE, Halo 2 data, decided 2026-12-11): a Halo 2 arena draws the Halo 2 shield meter and motion tracker (ui\hud\masterchief, tools/assets/h2_hud.py)
- * in the place of the Halo CE unit HUD. <folder>/h2hud.pak holds the widget table and a 4 bit atlas (one 16 level alpha layer per mask, the HUD's linear coverage palette,
- * tinted by the vertex colour); the tracker is bitmaps.pak tag H2HUD_TRACKER_TAG (8 bit paletted, premultiplied). Placement as retail 0x22AFF1: the anchor's screen point
- * (0x1396C7; only bottom left is baked) plus the widget's offset, the bitmap's top left there, one texel a pixel (times HUD SIZE). The corner inset is the HUD margin setting
- * (DEPARTURE: Halo 2's own view inset is not traced; about 24 px in Halo 2 footage). No table, no Halo 2 arena: the Halo CE unit HUD as before. */
+/* Halo 2 shield meter and motion tracker on a Halo 2 arena, in place of the Halo CE unit HUD.
+ * <folder>/h2hud.pak holds a few widgets and a 4 bit coverage atlas tinted by the vertex colour;
+ * the tracker picture comes from the arena's bitmaps (H2HUD_TRACKER_TAG). Each widget sits at
+ * the bottom left corner plus its offset, one texel a pixel times HUD SIZE. */
 #define H2HUD_TRACKER_TAG 0x00F9FC00u   /* tools/assets/h2_hud.py TRACKER_TAG */
-#define H2HUD_PAL_BANK 29               /* = hud.c HUD_PAL_BANK, the linear coverage ramp */
+#define H2HUD_PAL_BANK 29               /* hud.c HUD_PAL_BANK: the linear coverage ramp */
+#define H2HUD_VERSION 1
 #define H2HUD_MAX_WIDGETS 8
 #define H2HUD_MAX_COLUMNS 128
 #define H2HUD_PAK_MAX (16u * 1024u)
 #define H2HUD_ANCHOR_BOTTOM_LEFT 2
-enum { H2HUD_SHIELD = 1, H2HUD_DEPLETED = 2, H2HUD_TRACKER = 3 };
-enum { H2HUD_FROM_ATLAS = 0, H2HUD_FROM_TEXTURE = 1 };
-/* nhdt unit state bits (the widget's YES / NO masks): default, single and dual wielding, unzoomed, zoom level 1 and 2, motion sensor enabled, shield enabled */
-enum { H2U_DEFAULT = 0x1, H2U_SINGLE = 0x10, H2U_DUAL = 0x20, H2U_UNZOOMED = 0x40, H2U_ZOOM1 = 0x80, H2U_ZOOM2 = 0x100, H2U_SENSOR = 0x800, H2U_SHIELD = 0x1000 };
+#define H2HUD_SHIELD_LEVELS 5           /* shield plus four overshield levels */
+#define H2HUD_FULL 255                  /* a column's threshold scale */
+#define H2_TEXTURE_MIN 8                /* PVR texture side, texels */
+#define H2_TEXTURE_MAX 1024
+#define H2_SECTION_ALIGN 32u            /* PVR-DMA source alignment */
+#define H2_PATH_MAX 96
+#define H2_ALPHA_SHIFT 24               /* ARGB8888 channels */
+#define H2_OPAQUE 0xFF000000u
+#define H2_CHANNEL_BITS 8
+#define H2_CHANNEL_MAX 255u
+#define H2_ARGB_BITS 32
+#define H2_BYTES_PER_KB 1024
+#define H2_STATE_ALIGN 32              /* KOS writes the poly headers by movca.l */
+
+enum {
+    H2HUD_SHIELD = 1,
+    H2HUD_DEPLETED = 2,
+    H2HUD_TRACKER = 3,
+};
+
+enum {
+    H2HUD_FROM_ATLAS = 0,
+    H2HUD_FROM_TEXTURE = 1,
+};
+
+/* unit state bits of a widget's YES / NO masks */
+enum {
+    H2U_DEFAULT = 0x1,
+    H2U_SINGLE = 0x10,
+    H2U_DUAL = 0x20,
+    H2U_UNZOOMED = 0x40,
+    H2U_ZOOM1 = 0x80,
+    H2U_ZOOM2 = 0x100,
+    H2U_SENSOR = 0x800,
+    H2U_SHIELD = 0x1000,
+};
+
+/* tools/assets/h2_hud.py HEADER, read in place (the buffer is 32 byte aligned) */
 typedef struct {
-    uint8_t kind, source; uint16_t data, yes, no; int16_t x, y; uint8_t anchor, pad0; uint16_t pad1, w, h, ax, ay; uint32_t argb, dim, columns;
+    char magic[4];
+    uint16_t version;
+    uint16_t count;
+    uint16_t atlas_w;
+    uint16_t atlas_h;
+    uint32_t atlas_at;
+    uint32_t atlas_bytes;
+} h2hud_header_t;
+_Static_assert(sizeof(h2hud_header_t) == 20, "tools/assets/h2_hud.py HEADER");
+
+/* tools/assets/h2_hud.py WIDGET */
+typedef struct {
+    uint8_t kind;
+    uint8_t source;      /* H2HUD_FROM_* */
+    uint16_t data;       /* the tracker's sequence */
+    uint16_t yes;
+    uint16_t no;
+    int16_t x;
+    int16_t y;
+    uint8_t anchor;
+    uint8_t pad0;
+    uint16_t pad1;
+    uint16_t w;
+    uint16_t h;
+    uint16_t ax;         /* place in the atlas */
+    uint16_t ay;
+    uint32_t argb;
+    uint32_t dim;
+    uint32_t columns;    /* file offset of the shield's per column thresholds, 0 none */
 } h2hud_widget_t;
 _Static_assert(sizeof(h2hud_widget_t) == 36, "tools/assets/h2_hud.py WIDGET");
-static struct {
-    int on, tracker_drawn, cx, cy;   /* the tracker drawn this frame and its centre: the blips' place */
-    unsigned count, aw, ah, skipped;
+
+typedef struct {
+    float u0;
+    float v0;
+    float u1;
+    float v1;
+} h2hud_uv_t;
+
+static struct h2hud_state {
+    int on;
+    int tracker_drawn;   /* the tracker drawn this frame, and its centre: the blips' place */
+    int cx;
+    int cy;
+    unsigned count;
+    unsigned skipped;
     h2hud_widget_t w[H2HUD_MAX_WIDGETS];
+    h2hud_uv_t uv[H2HUD_MAX_WIDGETS];
     uint8_t columns[H2HUD_MAX_WIDGETS][H2HUD_MAX_COLUMNS];
+    float du;            /* one atlas texel in u */
+    unsigned tracker_tw; /* the tracker texture's size its UVs were made for */
+    unsigned tracker_th;
+    h2hud_uv_t tracker_uv;
     pvr_ptr_t mem;
     pvr_poly_hdr_t hdr;
-} h2hud;
-/* retail 0x22AFF1, special type 5: the overshield passes' colours, one per shield level above the first (HYPOTHESIS: level k takes entry k) */
-static const uint32_t h2hud_over[5] = { 0x000000u, 0xFF0000u, 0x00FF00u, 0xFFFF00u, 0x7F00FFu };
+} h2hud __attribute__((aligned(H2_STATE_ALIGN)));
+_Static_assert(sizeof(h2hud) % H2_STATE_ALIGN == 0, "shz_memset8 clears it");
+
+/* overshield colours, one per shield level above the first */
+static const uint32_t h2hud_over[H2HUD_SHIELD_LEVELS] = {
+    0x000000u,
+    0xFF0000u,
+    0x00FF00u,
+    0xFFFF00u,
+    0x7F00FFu,
+};
 
 static void h2hud_release(void) {
-    if (h2hud.mem) pvr_mem_free(h2hud.mem);
-    memset(&h2hud, 0, sizeof(h2hud));
+    if (h2hud.mem)
+        pvr_mem_free(h2hud.mem);
+    shz_memset8(&h2hud, 0, sizeof(h2hud));
+}
+
+/* a texture side PVR takes: a power of two from H2_TEXTURE_MIN to max */
+static int h2_pow2(unsigned v, unsigned max) {
+    return v >= H2_TEXTURE_MIN && v <= max && !(v & (v - 1));
+}
+
+static uint32_t h2_4bpp_bytes(unsigned w, unsigned h) {
+    return (uint32_t)w * h / 2u;
+}
+
+/* bytes [at, at + len) lie inside a file of size bytes; no sum that can wrap */
+static int h2_span_ok(uint32_t at, uint32_t len, uint32_t size) {
+    return at <= size && len <= size - at;
+}
+
+/* a pak file read whole into a 32 byte aligned buffer, the PVR-DMA source */
+typedef struct {
+    uint8_t *buf;            /* NULL when not read */
+    uint32_t size;
+    const char *why;         /* why not read */
+} h2_pak_t;
+
+/* the file's size, -1 when a seek fails */
+static long h2_file_size(FILE *f) {
+    if (fseek(f, 0, SEEK_END))
+        return -1;
+    const long n = ftell(f);
+    if (fseek(f, 0, SEEK_SET))
+        return -1;
+    return n;
+}
+
+static void h2_read_open(h2_pak_t *pak, FILE *f, uint32_t min, uint32_t max) {
+    const long n = h2_file_size(f);
+    if (n < 0) {
+        pak->why = "seek";
+        return;
+    }
+    if (n < (long)min || (unsigned long)n > max) {
+        pak->why = "size";
+        return;
+    }
+    uint8_t *buf = memalign(SH4DER_PVRX_DMA_UNIT, (size_t)n);
+    if (!buf) {
+        pak->why = "RAM";
+        return;
+    }
+    if (fread(buf, 1, (size_t)n, f) != (size_t)n) {
+        free(buf);
+        pak->why = "read";
+        return;
+    }
+    pak->buf = buf;
+    pak->size = (uint32_t)n;
+}
+
+/* <folder>/<stem><id>.pak, its size in [min, max] */
+static h2_pak_t h2_read_pak(const char *stem, const char *id, uint32_t min, uint32_t max) {
+    h2_pak_t pak = { .buf = NULL, .size = 0, .why = "missing" };
+    char path[H2_PATH_MAX];
+    const int len = snprintf(path, sizeof(path), "%s/%s%s.pak", map_root(), stem, id);
+    if (len < 0 || len >= (int)sizeof(path)) {
+        pak.why = "path";
+        return pak;
+    }
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return pak;
+    h2_read_open(&pak, f, min, max);
+    fclose(f);
+    return pak;
+}
+
+static const char *h2hud_check_header(const h2hud_header_t *hd, uint32_t size) {
+    const uint32_t widget_bytes = sizeof(h2hud_widget_t) * hd->count;
+    if (strncmp(hd->magic, "H2HD", sizeof(hd->magic)) || hd->version != H2HUD_VERSION)
+        return "magic";
+    if (!hd->count || hd->count > H2HUD_MAX_WIDGETS)
+        return "widgets";
+    if (!h2_span_ok(sizeof(*hd), widget_bytes, size))
+        return "widgets";
+    if (!h2_pow2(hd->atlas_w, H2_TEXTURE_MAX) || !h2_pow2(hd->atlas_h, hd->atlas_w))
+        return "atlas";
+    if (hd->atlas_bytes != h2_4bpp_bytes(hd->atlas_w, hd->atlas_h))
+        return "atlas";
+    if (hd->atlas_at % H2_SECTION_ALIGN || !h2_span_ok(hd->atlas_at, hd->atlas_bytes, size))
+        return "atlas";
+    return NULL;
+}
+
+/* copies the widgets and their thresholds out of the file, and makes their atlas UVs */
+static const char *h2hud_take_widgets(const uint8_t *buf, const h2hud_header_t *hd, uint32_t size) {
+    const float du = shz_invf((float)hd->atlas_w);   /* once at load */
+    const float dv = shz_invf((float)hd->atlas_h);
+    shz_memcpy4(h2hud.w, buf + sizeof(*hd), sizeof(h2hud_widget_t) * hd->count);
+    for (unsigned i = 0; i < hd->count; i++) {
+        const h2hud_widget_t *w = &h2hud.w[i];
+        if (w->kind == H2HUD_SHIELD && !w->columns)
+            return "columns";
+        if (w->columns) {
+            if (w->w > H2HUD_MAX_COLUMNS || !h2_span_ok(w->columns, w->w, size))
+                return "columns";
+            shz_memcpy1(h2hud.columns[i], buf + w->columns, w->w);   /* bytes, no alignment */
+        }
+        if (w->source != H2HUD_FROM_ATLAS)
+            continue;
+        if (w->ax + w->w > hd->atlas_w || w->ay + w->h > hd->atlas_h)
+            return "atlas place";
+        h2hud.uv[i].u0 = (float)w->ax * du;
+        h2hud.uv[i].v0 = (float)w->ay * dv;
+        h2hud.uv[i].u1 = (float)(w->ax + w->w) * du;
+        h2hud.uv[i].v1 = (float)(w->ay + w->h) * dv;
+    }
+    h2hud.du = du;
+    return NULL;
+}
+
+/* RAM to video memory by PVR-DMA, waited for: the loads (src 32 byte aligned, bytes a multiple
+ * of 32) */
+static int h2_upload_now(pvr_ptr_t vram, const void *src, uint32_t bytes) {
+    if (!pvrx_owner_take(PVRX_OWNER_GUNS))
+        return -1;
+    const int done = sh4der_pvrx_vram_upload(vram, src, bytes, SH4DER_PVRX_AREA_64,
+                                             SH4DER_PVRX_DMA_US);
+    pvrx_owner_give(PVRX_OWNER_GUNS);
+    return done;
+}
+
+static void h2hud_compile(unsigned w, unsigned h) {
+    pvr_poly_cxt_t c;
+    const int format = PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(H2HUD_PAL_BANK)
+                     | PVR_TXRFMT_TWIDDLED;
+    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, format, w, h, h2hud.mem, PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    pvr_poly_compile(&h2hud.hdr, &c);
+}
+
+static const char *h2hud_take_vram(const uint8_t *buf, const h2hud_header_t *hd) {
+    h2hud.mem = pvr_mem_malloc(hd->atlas_bytes);
+    if (!h2hud.mem)
+        return "VRAM";
+    if (h2_upload_now(h2hud.mem, buf + hd->atlas_at, hd->atlas_bytes) < 0)
+        return "upload";
+    return NULL;
 }
 
 static void h2hud_load(void) {
     h2hud_release();
     const map_mp_t *mm = map_mp(map_current());
-    if (!mm || !strcmp(mm->folder, mm->info.id)) return;   /* a Halo CE map (level.c mp_level_vitals' test): its own HUD */
-    char path[64];
-    snprintf(path, sizeof(path), "%s/h2hud.pak", map_root());
-    FILE *f = fopen(path, "rb");
-    if (!f) { printf("H2HUD: no h2hud.pak, the Halo CE HUD\n"); return; }
-    fseek(f, 0, SEEK_END);
-    const long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    uint8_t *buf = n >= 20 && (unsigned long)n <= H2HUD_PAK_MAX ? memalign(32, (size_t)n) : NULL;   /* 32 B: the atlas goes to VRAM by store queue */
-    const int read_ok = buf && fread(buf, 1, (size_t)n, f) == (size_t)n;
-    fclose(f);
-    uint16_t version = 0, count = 0, aw = 0, ah = 0;
-    uint32_t at = 0, bytes = 0;
-    const char *why = !buf ? "size" : !read_ok ? "read" : NULL;
-    if (!why) {   /* the header (tools/assets/h2_hud.py HEADER), copied out: no wide read of the file buffer */
-        memcpy(&version, buf + 4, 2); memcpy(&count, buf + 6, 2); memcpy(&aw, buf + 8, 2); memcpy(&ah, buf + 10, 2); memcpy(&at, buf + 12, 4); memcpy(&bytes, buf + 16, 4);
-        if (memcmp(buf, "H2HD", 4) || version != 1) why = "magic";
-        else if (!count || count > H2HUD_MAX_WIDGETS || 20u + 36u * count > (uint32_t)n) why = "widgets";
-        else if (aw < 8 || ah < 8 || (aw & (aw - 1)) || (ah & (ah - 1)) || ah > aw || bytes != (uint32_t)aw * ah / 2u || (at & 31u) || at + bytes > (uint32_t)n) why = "atlas";
+    if (!mm || !strcmp(mm->folder, mm->info.id))
+        return;   /* a Halo CE map: its own HUD */
+    const h2_pak_t pak = h2_read_pak("h2hud", "", sizeof(h2hud_header_t), H2HUD_PAK_MAX);
+    if (!pak.buf) {
+        printf("H2HUD: h2hud.pak not read (%s), the Halo CE HUD\n", pak.why);
+        return;
     }
-    for (unsigned i = 0; !why && i < count; i++) {
-        h2hud_widget_t *w = &h2hud.w[i];
-        memcpy(w, buf + 20 + 36 * i, sizeof(*w));
-        if (w->columns && (w->w > H2HUD_MAX_COLUMNS || w->columns + w->w > (uint32_t)n)) why = "columns";
-        else if (w->columns) memcpy(h2hud.columns[i], buf + w->columns, w->w);
-        if (w->source == H2HUD_FROM_ATLAS && (w->ax + w->w > aw || w->ay + w->h > ah)) why = "atlas place";
-    }
-    if (!why && !(h2hud.mem = pvr_mem_malloc(bytes))) why = "VRAM";
+    uint8_t *buf = pak.buf;
+    const h2hud_header_t *hd = (const h2hud_header_t *)buf;
+    const char *why = h2hud_check_header(hd, pak.size);
+    if (!why)
+        why = h2hud_take_widgets(buf, hd, pak.size);
+    if (!why)
+        why = h2hud_take_vram(buf, hd);
     if (why) {
         printf("H2HUD: h2hud.pak not used (%s), the Halo CE HUD\n", why);
         free(buf);
         h2hud_release();
         return;
     }
-    pvr_txr_load(buf + at, h2hud.mem, bytes);
+    h2hud_compile(hd->atlas_w, hd->atlas_h);
+    h2hud.count = hd->count;
+    h2hud.on = 1;
+    printf("H2HUD: %u widgets, atlas %u x %u %lu B VRAM, VRAM %lu KB free\n",
+           (unsigned)hd->count, (unsigned)hd->atlas_w, (unsigned)hd->atlas_h,
+           (unsigned long)hd->atlas_bytes, (unsigned long)(pvr_mem_available() / H2_BYTES_PER_KB));
     free(buf);
-    pvr_poly_cxt_t c;
-    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(H2HUD_PAL_BANK) | PVR_TXRFMT_TWIDDLED, aw, ah, h2hud.mem, PVR_FILTER_BILINEAR);
-    c.gen.culling = PVR_CULLING_NONE;
-    c.depth.write = PVR_DEPTHWRITE_DISABLE;
-    pvr_poly_compile(&h2hud.hdr, &c);
-    h2hud.count = count; h2hud.aw = aw; h2hud.ah = ah; h2hud.on = 1;
-    printf("H2HUD: %u widgets, atlas %u x %u %lu B VRAM, VRAM %lu KB free\n", (unsigned)count, (unsigned)aw, (unsigned)ah, (unsigned long)bytes, (unsigned long)(pvr_mem_available() / 1024));
 }
 
-/* A sprite of the Halo CE unit HUD's own panels (background, shield, health, motion sensor): not kept on a Halo 2 arena, whose unit HUD is the Halo 2 one. */
+/* A Halo CE unit HUD panel (background, shield, health, motion sensor): not kept on a Halo 2
+ * arena, whose unit HUD is the Halo 2 one. */
 static int h2hud_ce_unit_sprite(uint32_t tag, uint32_t sequence) {
     uint32_t size;
-    const hud_unhi_t *u = h2hud.on ? (const hud_unhi_t *)tag_blob(NULL, unhi_tag, &size) : NULL;
-    if (!u || size < sizeof(*u)) return 0;
-    const hud_static_t *panels[5] = { &u->background, &u->shield.background, &u->health.background, &u->motion.background, &u->motion.foreground };
-    for (int i = 0; i < 5; i++)
-        if (panels[i]->bitmap.index == tag && panels[i]->sequence >= 0 && (uint32_t)panels[i]->sequence == sequence) return 1;
+    if (!h2hud.on)
+        return 0;
+    const hud_unhi_t *u = (const hud_unhi_t *)tag_blob(NULL, unhi_tag, &size);
+    if (!u || size < sizeof(*u))
+        return 0;
+    const hud_static_t *panels[] = {
+        &u->background,
+        &u->shield.background,
+        &u->health.background,
+        &u->motion.background,
+        &u->motion.foreground,
+    };
+    for (unsigned i = 0; i < sizeof(panels) / sizeof(panels[0]); i++) {
+        const hud_static_t *p = panels[i];
+        if (p->bitmap.index == tag && p->sequence >= 0 && (uint32_t)p->sequence == sequence)
+            return 1;
+    }
     return 0;
+}
+
+static unsigned h2hud_zoom_bits(int zoom_level) {
+    if (zoom_level < 0)
+        return H2U_UNZOOMED;
+    if (zoom_level == 0)
+        return H2U_ZOOM1;
+    return H2U_ZOOM2;
 }
 
 static unsigned h2hud_unit_bits(const hud_frame_t *f) {
     unsigned b = H2U_DEFAULT | H2U_SHIELD;   /* every match player has a shield */
-    b |= f->zoom_level < 0 ? H2U_UNZOOMED : f->zoom_level == 0 ? H2U_ZOOM1 : H2U_ZOOM2;
-    if (f->motion_sensor) b |= H2U_SENSOR;
+    b |= h2hud_zoom_bits(f->zoom_level);
     b |= f->off_active ? H2U_DUAL : H2U_SINGLE;
+    if (f->motion_sensor)
+        b |= H2U_SENSOR;
     return b;
 }
 
-/* columns [c0, c1) of an atlas widget whose top left is at (x, y), in one colour */
-static void h2hud_columns(const h2hud_widget_t *w, float x, float y, int c0, int c1, uint32_t argb) {
-    const float k = hud_size, iw = 1.0f / (float)h2hud.aw, ih = 1.0f / (float)h2hud.ah;
-    const float sx[4] = { x + (float)c0 * k, x + (float)c1 * k, x + (float)c0 * k, x + (float)c1 * k }, sy[4] = { y, y, y + (float)w->h * k, y + (float)w->h * k };
-    quad(&h2hud.hdr, sx, sy, (float)(w->ax + c0) * iw, (float)w->ay * ih, (float)(w->ax + c1) * iw, (float)(w->ay + w->h) * ih, argb, argb);
+/* columns [c0, c1) of an atlas widget at (x, y), under the atlas header already sent */
+static void h2hud_columns(int i, float x, float y, int c0, int c1, uint32_t argb) {
+    const h2hud_widget_t *w = &h2hud.w[i];
+    const h2hud_uv_t *uv = &h2hud.uv[i];
+    const float k = hud_size;
+    const float l = shz_fmaf((float)c0, k, x);
+    const float r = shz_fmaf((float)c1, k, x);
+    const float b = shz_fmaf((float)w->h, k, y);
+    const float sx[4] = { l, r, l, r };
+    const float sy[4] = { y, y, b, b };
+    const float u0 = shz_fmaf((float)c0, h2hud.du, uv->u0);
+    const float u1 = shz_fmaf((float)c1, h2hud.du, uv->u0);
+    quad_verts(sx, sy, u0, uv->v0, u1, uv->v1, argb, argb);
 }
 
-/* special type 5: a column is lit while its grey (the fill threshold) is at or under the shield; runs of lit and unlit columns, one quad each */
-static void h2hud_shield(int i, float x, float y, float fraction, uint32_t lit, uint32_t unlit) {
+/* The run of columns from start whose thresholds lie on the same side of cut: its end in *end,
+ * and 1 when it is lit (threshold at or under cut). A shield or heat meter draws one quad a run. */
+static int h2_column_run(const uint8_t *col, int count, int start, int cut, int *end) {
+    const int lit = col[start] <= cut;
+    int c = start + 1;
+    while (c < count && (col[c] <= cut) == lit)
+        c++;
+    *end = c;
+    return lit;
+}
+
+static void h2hud_shield(int i, float x, float y, float fill, uint32_t lit, uint32_t unlit) {
     const h2hud_widget_t *w = &h2hud.w[i];
-    const int cut = (int)(fraction * 255.0f + 0.5f);
-    int start = 0, was = -1;
-    for (int c = 0; c <= w->w; c++) {
-        const int on = c < w->w ? h2hud.columns[i][c] <= cut : -1;
-        if (on == was) continue;
-        if (was >= 0 && (was ? lit : unlit) >> 24) h2hud_columns(w, x, y, start, c, was ? lit : unlit);
-        start = c; was = on;
+    const uint8_t *col = h2hud.columns[i];
+    const int cut = (int)shz_fmaf(shz_saturatef(fill), (float)H2HUD_FULL, 0.5f);
+    for (int start = 0; start < w->w;) {
+        int end;
+        const uint32_t argb = h2_column_run(col, w->w, start, cut, &end) ? lit : unlit;
+        if (argb >> H2_ALPHA_SHIFT)
+            h2hud_columns(i, x, y, start, end, argb);
+        start = end;
     }
+}
+
+static void h2hud_draw_shield(int i, float x, float y, float shield) {
+    const h2hud_widget_t *w = &h2hud.w[i];
+    pvr_prim((void *)&h2hud.hdr, sizeof(h2hud.hdr));
+    h2hud_shield(i, x, y, shield, w->argb, w->dim);
+    for (int level = 1; level < H2HUD_SHIELD_LEVELS && shield > (float)level; level++)
+        h2hud_shield(i, x, y, shield - (float)level, H2_OPAQUE | h2hud_over[level], 0);
+}
+
+static void h2hud_draw_depleted(int i, float x, float y) {
+    pvr_prim((void *)&h2hud.hdr, sizeof(h2hud.hdr));
+    h2hud_columns(i, x, y, 0, h2hud.w[i].w, h2hud.w[i].argb);
+}
+
+/* the tracker's UVs, made once for the texture size the cache reports */
+static const h2hud_uv_t *h2hud_tracker_uv(const h2hud_widget_t *w, unsigned tw, unsigned th) {
+    if (tw != h2hud.tracker_tw || th != h2hud.tracker_th) {
+        h2hud.tracker_tw = tw;
+        h2hud.tracker_th = th;
+        h2hud.tracker_uv.u1 = shz_divf((float)w->w, (float)tw);
+        h2hud.tracker_uv.v1 = shz_divf((float)w->h, (float)th);
+    }
+    return &h2hud.tracker_uv;
+}
+
+static void h2hud_draw_tracker(const h2hud_widget_t *w, float x, float y) {
+    unsigned tw;
+    unsigned th;
+    const pvr_poly_hdr_t *t = level_hud_texture(H2HUD_TRACKER_TAG, w->data, &tw, &th);
+    if (!t || !tw || !th)
+        return;
+    const h2hud_uv_t *uv = h2hud_tracker_uv(w, tw, th);
+    pvr_poly_hdr_t h = *t;   /* premultiplied: src ONE, dst 1 - src alpha */
+    h.mode2 &= ~(uint32_t)(PVR_TA_PM2_SRCBLEND_MASK | PVR_TA_PM2_DSTBLEND_MASK);
+    h.mode2 |= (uint32_t)PVR_BLEND_ONE << PVR_TA_PM2_SRCBLEND_SHIFT;
+    h.mode2 |= (uint32_t)PVR_BLEND_INVSRCALPHA << PVR_TA_PM2_DSTBLEND_SHIFT;
+    const float k = hud_size;
+    const float r = shz_fmaf((float)w->w, k, x);
+    const float b = shz_fmaf((float)w->h, k, y);
+    const float sx[4] = { x, r, x, r };
+    const float sy[4] = { y, y, b, b };
+    quad(&h, sx, sy, 0.0f, 0.0f, uv->u1, uv->v1, w->argb, w->argb);
+    h2hud.tracker_drawn = 1;
+    h2hud.cx = (int)shz_lerpf(x, r, 0.5f);
+    h2hud.cy = (int)shz_lerpf(y, b, 0.5f);
+}
+
+static int h2hud_hidden(const hud_frame_t *f, const h2hud_widget_t *w) {
+    if (w->kind == H2HUD_TRACKER)
+        return (f->hide & HUD_PIECE_MOTION) != 0;
+    return (f->hide & HUD_PIECE_SHIELD) != 0;
 }
 
 static void h2hud_draw(const hud_frame_t *f) {
     h2hud.tracker_drawn = 0;
-    hud_large_header();   /* the coverage palette in the entry format in use (an 8 bit paletted upload switches it); one register read */
+    hud_large_header();   /* the coverage palette in the entry format in use */
     const unsigned bits = h2hud_unit_bits(f);
     for (unsigned i = 0; i < h2hud.count; i++) {
         const h2hud_widget_t *w = &h2hud.w[i];
-        if (!(w->yes & bits) || (w->no & bits) || w->anchor != H2HUD_ANCHOR_BOTTOM_LEFT) continue;
-        if (w->kind == H2HUD_TRACKER ? (f->hide & HUD_PIECE_MOTION) != 0 : (f->hide & HUD_PIECE_SHIELD) != 0) continue;
-        int px, py;
-        hud_calculate_point(HUD_ANCHOR_BOTTOM_LEFT, w->x, -w->y, &px, &py);   /* the Halo 2 offset's y grows down, the corner's up */
-        const float x = (float)px, y = (float)py, k = hud_size;
-        if (w->kind == H2HUD_SHIELD) {
-            h2hud_shield((int)i, x, y, shz_saturatef(f->shield), w->argb, w->dim);
-            for (int level = 1; level < 5 && f->shield > (float)level; level++)
-                h2hud_shield((int)i, x, y, shz_saturatef(f->shield - (float)level), 0xFF000000u | h2hud_over[level], 0);
-        } else if (w->kind == H2HUD_DEPLETED) {
-            if (f->shield <= 0.0f) h2hud_columns(w, x, y, 0, w->w, w->argb);
-        } else if (w->kind == H2HUD_TRACKER && w->source == H2HUD_FROM_TEXTURE) {
-            unsigned tw, th;
-            const pvr_poly_hdr_t *t = level_hud_texture(H2HUD_TRACKER_TAG, w->data, &tw, &th);
-            if (!t || !tw || !th) continue;
-            pvr_poly_hdr_t h = *t;   /* premultiplied: src ONE, dst 1 - src alpha */
-            h.mode2 = (h.mode2 & ~(0x3Fu << 26)) | ((uint32_t)PVR_BLEND_ONE << 29) | ((uint32_t)PVR_BLEND_INVSRCALPHA << 26);
-            const float sx[4] = { x, x + (float)w->w * k, x, x + (float)w->w * k }, sy[4] = { y, y, y + (float)w->h * k, y + (float)w->h * k };
-            quad(&h, sx, sy, 0.0f, 0.0f, (float)w->w / (float)tw, (float)w->h / (float)th, w->argb, w->argb);
-            h2hud.tracker_drawn = 1;
-            h2hud.cx = (int)(x + (float)w->w * 0.5f * k);
-            h2hud.cy = (int)(y + (float)w->h * 0.5f * k);
-        }
+        if (!(w->yes & bits) || (w->no & bits))
+            continue;
+        if (w->anchor != H2HUD_ANCHOR_BOTTOM_LEFT || h2hud_hidden(f, w))
+            continue;
+        int px;
+        int py;
+        /* the Halo 2 offset's y grows down, the corner's up */
+        hud_calculate_point(HUD_ANCHOR_BOTTOM_LEFT, w->x, -w->y, &px, &py);
+        const float x = (float)px;
+        const float y = (float)py;
+        if (w->kind == H2HUD_SHIELD)
+            h2hud_draw_shield((int)i, x, y, f->shield);
+        else if (w->kind == H2HUD_DEPLETED && f->shield <= 0.0f)
+            h2hud_draw_depleted((int)i, x, y);
+        else if (w->kind == H2HUD_TRACKER && w->source == H2HUD_FROM_TEXTURE)
+            h2hud_draw_tracker(w, x, y);
     }
+}
+
+/* Each Halo 2 gun's own HUD on a Halo 2 arena: crosshair, ammo backdrop and icon, bullet or heat
+ * meter, ammo number, and the carried second gun's backpack icon. <folder>/h2guns_<arena>.pak
+ * (tools/assets/h2_hud_guns.py) stays in RAM and is read in place. Video memory holds a shared
+ * page (digits, backpack icons) and H2GUNS_SLOTS slots; a gun's block of pictures is copied
+ * into a free slot when a hand takes the gun up. No file: the Halo CE crosshair and ammo block. */
+#define H2GUNS_VERSION 3
+#define H2GUNS_PAK_MAX (160u * 1024u)
+#define H2GUNS_GUNS 12              /* tools/assets/mp_h2_guns.py GUNS */
+#define H2GUNS_SLOTS 3              /* right hand, left hand, one spare */
+#define H2GUNS_SLOT_MAX (16u * 1024u)   /* tools/assets/h2_hud_guns.py SLOT_MAX: 256 x 128 */
+#define H2GUNS_IN_FLIGHT 2          /* frames the PVR may still read: double-buffered vertices */
+#define H2GUNS_UPLOAD_FRAMES 4      /* a hand waits this long for its block, then the CE HUD */
+#define H2GUNS_RETRY_FRAMES 30      /* no new upload this long after one failed */
+#define H2GUNS_DIGIT_GLYPHS 10
+#define H2GUNS_PAL_FORMAT_MASK 3u   /* PVR_PALETTE_CFG: the entry format */
+#define H2GUNS_NO_TABLE 0xFFFFu
+#define H2GUNS_NO_BLOCK 0xFFu
+#define H2GUNS_PAL_BANK 28          /* a free 4 bit bank in a level, beside hud.c's bank 29 */
+#define H2GUNS_PAL_ENTRIES 16
+#define H2GUNS_BASELINE 16          /* px from the number widget's point down to the baseline */
+#define H2GUNS_NUMBER_MAX 9999
+#define H2GUNS_NUMBER_DIGITS 4
+#define H2GUNS_FULL 255             /* a meter's threshold scale */
+#define H2GUNS_PERCENT 100
+#define H2GUNS_RADIX 10u
+#define H2GUNS_HALVES 2             /* a meter fill counts in half steps to round */
+#define H2GUNS_CENTRE_X (HUD_WIDTH / 2)
+#define H2GUNS_CENTRE_Y (HUD_HEIGHT / 2)
+
+enum {
+    H2G_PIECE = 1,
+    H2G_METER = 2,
+    H2G_HEAT = 3,
+    H2G_NUMBER = 4,
+};
+
+enum {
+    H2G_ADD = 1,
+    H2G_FLASH_AIM = 2,
+    H2G_FUSED = 8,
+};
+
+/* a page's three polygon headers */
+enum {
+    H2G_MODE_BLEND = 0,     /* coverage ramp, blended */
+    H2G_MODE_ADD = 1,       /* coverage ramp, added */
+    H2G_MODE_BACKDROP = 2,  /* backdrop palette, premultiplied */
+    H2G_MODES = 3,
+};
+
+enum {
+    H2G_SHARED = 0,
+    H2G_BLOCK = 1,
+};
+
+enum {
+    H2G_ANCHOR_TOP_RIGHT = 0,
+    H2G_ANCHOR_TOP_LEFT = 1,
+    H2G_ANCHOR_CENTRE = 4,
+};
+
+enum {
+    H2G_IN_CLIP = 0x30,
+    H2G_IN_BATTERY = 0x32,
+    H2G_IN_BATTERY_FRACTION = 0x38,
+};
+
+/* weapon state bits */
+enum {
+    H2W_PRIMARY = 0x1,
+    H2W_SECONDARY = 0x2,
+    H2W_BACKPACK = 0x4,
+    H2W_OVERHEATED = 0x40,
+    H2W_EMPTY = 0x80,
+};
+
+/* game engine state bits */
+enum {
+    H2E_FFA = 0x4,
+    H2E_TEAM = 0x8,
+};
+
+/* the hands, as h2guns_draw reports them drawn */
+enum {
+    H2GUNS_RIGHT = 0,
+    H2GUNS_LEFT = 1,
+    H2GUNS_HANDS = 2,
+};
+
+enum {
+    H2GUNS_DREW_RIGHT = 1 << H2GUNS_RIGHT,
+    H2GUNS_DREW_LEFT = 1 << H2GUNS_LEFT,
+};
+
+/* the four state masks of a widget */
+enum {
+    H2G_STATE_UNIT = 0,
+    H2G_STATE_EXTRA = 1,
+    H2G_STATE_WEAPON = 2,
+    H2G_STATE_ENGINE = 3,
+    H2G_STATES = 4,
+};
+
+/* The file's rows (tools/assets/h2_hud_guns.py), read in place: the buffer is 32 byte aligned and
+ * every section starts on a 32 byte boundary, checked at load. */
+typedef struct {
+    char magic[4];
+    uint16_t version;
+    uint16_t widget_count;
+    uint16_t shared_w;
+    uint16_t shared_h;
+    uint16_t block_count;
+    uint16_t pad;
+    uint32_t slot_bytes;     /* the largest block */
+    uint32_t guns_at;
+    uint32_t blocks_at;
+    uint32_t widgets_at;
+    uint32_t digits_at;
+    uint32_t tables_at;
+    uint32_t shared_at;
+    uint32_t palette[H2GUNS_PAL_ENTRIES];   /* backdrop palette, ARGB8888 premultiplied */
+} h2guns_header_t;
+_Static_assert(sizeof(h2guns_header_t) == 108, "tools/assets/h2_hud_guns.py HEADER");
+
+typedef struct {
+    uint16_t first;          /* the gun's widgets: one run */
+    uint16_t count;
+    uint8_t block;           /* H2GUNS_NO_BLOCK: none */
+    uint8_t pad[3];
+} h2guns_gun_t;
+_Static_assert(sizeof(h2guns_gun_t) == 8, "tools/assets/h2_hud_guns.py GUN");
+
+typedef struct {
+    uint16_t w;
+    uint16_t h;
+    uint32_t at;
+} h2guns_block_t;
+_Static_assert(sizeof(h2guns_block_t) == 8, "tools/assets/h2_hud_guns.py BLOCK");
+
+typedef struct {
+    uint8_t kind;            /* H2G_PIECE .. H2G_NUMBER */
+    uint8_t input;
+    uint8_t flags;           /* H2G_ADD, H2G_FLASH_AIM, H2G_FUSED */
+    uint8_t anchor;
+    uint8_t page;            /* H2G_SHARED or H2G_BLOCK */
+    uint8_t pad0;
+    uint16_t table;          /* offset in the tables, H2GUNS_NO_TABLE none */
+    uint16_t yes[H2G_STATES];
+    uint16_t no[H2G_STATES];
+    int16_t x;               /* screen offset from the anchor to the top left (number: centre) */
+    int16_t y;
+    uint16_t w;              /* texels */
+    uint16_t h;
+    float u0;
+    float v0;
+    float u1;
+    float v1;
+    uint32_t argb;           /* lit */
+    uint32_t other;          /* unlit, or the aim assist colour */
+    uint32_t empty;          /* heat meter, unfilled */
+    uint32_t pad1;
+} h2guns_widget_t;
+_Static_assert(sizeof(h2guns_widget_t) == 64, "tools/assets/h2_hud_guns.py WIDGET");
+
+typedef struct {
+    float u0;
+    float v0;
+    float u1;
+    float v1;
+    uint8_t w;
+    uint8_t h;
+    int8_t left;             /* from the pen */
+    int8_t top;              /* from the baseline */
+    uint8_t advance;
+    uint8_t pad[3];
+} h2guns_digit_t;
+_Static_assert(sizeof(h2guns_digit_t) == 24, "tools/assets/h2_hud_guns.py DIGIT");
+
+/* an ammo meter's table: the count, then H2GUNS_BULLET_BYTES a bullet */
+typedef struct {
+    uint16_t count;
+    uint16_t pad;
+} h2guns_meter_t;
+
+/* a bullet's bytes: its texel box and its threshold */
+enum {
+    H2GUNS_BULLET_X0 = 0,
+    H2GUNS_BULLET_Y0 = 1,
+    H2GUNS_BULLET_X1 = 2,
+    H2GUNS_BULLET_Y1 = 3,
+    H2GUNS_BULLET_THRESHOLD = 4,
+    H2GUNS_BULLET_BYTES = 5,
+};
+
+typedef struct {
+    pvr_poly_hdr_t hdr[H2G_MODES];
+    float du;                /* one texel in u */
+    float dv;                /* one texel in v */
+} h2guns_page_t;
+
+typedef struct {
+    pvr_ptr_t mem;
+    int block;               /* block held, -1 none */
+    int filling;             /* its upload still runs */
+    unsigned started;        /* frame its upload started */
+    unsigned used;           /* last frame drawn from */
+    h2guns_page_t page;
+} h2guns_slot_t;
+
+/* one hand's gun, as the widgets read it */
+typedef struct {
+    unsigned gun;            /* place in the gun table */
+    int mag;
+    int capacity;
+    int reserve;
+    float heat;
+    float battery;           /* 0 empty .. 1 full */
+    unsigned state[H2G_STATES];
+} h2guns_hand_t;
+
+typedef struct __attribute__((aligned(H2_STATE_ALIGN))) {
+    int on;
+    unsigned skipped;
+    uint8_t *file;
+    uint32_t tables_bytes;
+    const h2guns_header_t *head;
+    const h2guns_gun_t *guns;
+    const h2guns_block_t *blocks;
+    const h2guns_widget_t *widgets;
+    const h2guns_digit_t *digits;
+    const uint8_t *tables;
+    pvr_ptr_t shared_mem;
+    h2guns_page_t shared;
+    h2guns_slot_t slot[H2GUNS_SLOTS];
+    uint32_t pal_format;
+    unsigned frame;
+    unsigned retry_at;       /* no upload starts before this frame */
+    int held[H2GUNS_HANDS];  /* the slot each hand last drew from, -1 none */
+    int waiting[H2GUNS_HANDS];
+    unsigned wait_from[H2GUNS_HANDS];   /* frame the hand's block was first missing */
+    unsigned uploads;
+    unsigned waits;          /* hand draws whose block was not in video memory yet */
+    unsigned stuck;          /* uploads stopped after H2GUNS_UPLOAD_FRAMES */
+    unsigned refused;        /* starts refused while the channel was idle */
+    unsigned fallbacks;      /* hand draws on the Halo CE crosshair and ammo block */
+    unsigned busy_elsewhere; /* frames the channel was busy with none of our uploads */
+    unsigned busy_run;       /* such frames in a row */
+    unsigned wait_block[H2GUNS_HANDS];  /* the block each waiting hand waits for */
+} h2guns_state_t;
+_Static_assert(sizeof(h2guns_state_t) % H2_STATE_ALIGN == 0, "shz_memset8 clears it");
+
+static h2guns_state_t *h2g;   /* on the heap from match load to release; NULL on a CE map */
+
+static int h2guns_on(void) {
+    return h2g && h2g->on;
+}
+
+uint8_t pvrx_owner_now;
+
+/* Ends our upload and frees the channel; never ends another owner's copy */
+static void h2guns_end_upload(void) {
+    if (!pvrx_owner_is(PVRX_OWNER_GUNS))
+        return;
+    sh4der_pvrx_vram_upload_end();
+    pvrx_owner_give(PVRX_OWNER_GUNS);
+}
+
+static void h2guns_release(void) {
+    h2guns_end_upload();
+    if (!h2g)
+        return;
+    if (h2g->on) {
+        printf("H2GUNS: %u block uploads, %u hand draws waited; PVR-DMA failed: %u stuck, "
+               "%u refused, %u frames busy elsewhere; %u hand draws on the Halo CE HUD\n",
+               h2g->uploads, h2g->waits, h2g->stuck, h2g->refused,
+               h2g->busy_elsewhere, h2g->fallbacks);
+    }
+    if (h2g->shared_mem)
+        pvr_mem_free(h2g->shared_mem);
+    for (unsigned s = 0; s < H2GUNS_SLOTS; s++) {
+        if (h2g->slot[s].mem)
+            pvr_mem_free(h2g->slot[s].mem);
+    }
+    free(h2g->file);
+    free(h2g);
+    h2g = NULL;
+}
+
+static int h2guns_section_ok(uint32_t at, uint32_t bytes, uint32_t size) {
+    return !(at % H2_SECTION_ALIGN) && h2_span_ok(at, bytes, size);
+}
+
+/* an arena without gun blocks has no slots: slot_bytes 0 */
+static int h2guns_slots_ok(const h2guns_header_t *hd) {
+    if (hd->slot_bytes % H2_SECTION_ALIGN || hd->slot_bytes > H2GUNS_SLOT_MAX)
+        return 0;
+    const int has_slots = hd->slot_bytes != 0;
+    const int has_blocks = hd->block_count != 0;
+    return has_slots == has_blocks;
+}
+
+static const char *h2guns_check_header(const h2guns_header_t *hd, uint32_t size) {
+    const uint32_t shared_bytes = h2_4bpp_bytes(hd->shared_w, hd->shared_h);
+    const uint32_t widget_bytes = sizeof(h2guns_widget_t) * hd->widget_count;
+    const uint32_t digit_bytes = sizeof(h2guns_digit_t) * H2GUNS_DIGIT_GLYPHS;
+    if (strncmp(hd->magic, "H2GN", sizeof(hd->magic)) || hd->version != H2GUNS_VERSION)
+        return "magic";
+    if (!hd->widget_count || hd->block_count > H2GUNS_GUNS)
+        return "counts";
+    if (!h2guns_section_ok(hd->guns_at, sizeof(h2guns_gun_t) * H2GUNS_GUNS, size))
+        return "gun table";
+    if (!h2guns_section_ok(hd->blocks_at, sizeof(h2guns_block_t) * hd->block_count, size))
+        return "block table";
+    if (!h2guns_section_ok(hd->widgets_at, widget_bytes, size))
+        return "widgets";
+    if (!h2guns_section_ok(hd->digits_at, digit_bytes, size))
+        return "digits";
+    if (!h2guns_section_ok(hd->tables_at, 0, size) || hd->tables_at > hd->blocks_at)
+        return "tables";
+    if (!h2_pow2(hd->shared_w, H2_TEXTURE_MAX) || !h2_pow2(hd->shared_h, hd->shared_w))
+        return "shared page";
+    if (!h2guns_section_ok(hd->shared_at, shared_bytes, size))
+        return "shared page";
+    if (!h2guns_slots_ok(hd))
+        return "slots";
+    return NULL;
+}
+
+static const char *h2guns_check_blocks(const h2guns_header_t *hd, uint32_t size) {
+    for (unsigned b = 0; b < hd->block_count; b++) {
+        const h2guns_block_t *k = &h2g->blocks[b];
+        const uint32_t bytes = h2_4bpp_bytes(k->w, k->h);
+        if (!h2_pow2(k->w, H2_TEXTURE_MAX) || !h2_pow2(k->h, k->w) || bytes > hd->slot_bytes)
+            return "blocks";
+        if (!h2guns_section_ok(k->at, bytes, size))
+            return "blocks";
+    }
+    for (unsigned g = 0; g < H2GUNS_GUNS; g++) {
+        const h2guns_gun_t *gun = &h2g->guns[g];
+        if (gun->block != H2GUNS_NO_BLOCK && gun->block >= hd->block_count)
+            return "gun table";
+        if ((unsigned)gun->first + gun->count > hd->widget_count)
+            return "gun table";
+    }
+    return NULL;
+}
+
+static int h2guns_table_ok(const h2guns_widget_t *w) {
+    const uint32_t bytes = h2g->tables_bytes;
+    if (w->kind == H2G_HEAT)
+        return w->table != H2GUNS_NO_TABLE && w->w && h2_span_ok(w->table, w->w, bytes);
+    if (w->kind != H2G_METER)
+        return 1;
+    const uint32_t head = sizeof(h2guns_meter_t);
+    if (w->table == H2GUNS_NO_TABLE || w->table % sizeof(uint32_t))
+        return 0;
+    if (!h2_span_ok(w->table, head, bytes))
+        return 0;
+    const h2guns_meter_t *m = (const h2guns_meter_t *)(h2g->tables + w->table);
+    return h2_span_ok(w->table + head, H2GUNS_BULLET_BYTES * m->count, bytes);
+}
+
+static const char *h2guns_check_widgets(const h2guns_header_t *hd) {
+    for (unsigned i = 0; i < hd->widget_count; i++) {
+        const h2guns_widget_t *w = &h2g->widgets[i];
+        if (w->kind < H2G_PIECE || w->kind > H2G_NUMBER || w->page > H2G_BLOCK)
+            return "widget";
+        if (!h2guns_table_ok(w))
+            return "table";
+    }
+    return NULL;
+}
+
+/* the file's sections, pointed at in place */
+static void h2guns_point_sections(uint8_t *buf) {
+    const h2guns_header_t *hd = (const h2guns_header_t *)buf;
+    h2g->file = buf;
+    h2g->head = hd;
+    h2g->guns = (const h2guns_gun_t *)(buf + hd->guns_at);
+    h2g->blocks = (const h2guns_block_t *)(buf + hd->blocks_at);
+    h2g->widgets = (const h2guns_widget_t *)(buf + hd->widgets_at);
+    h2g->digits = (const h2guns_digit_t *)(buf + hd->digits_at);
+    h2g->tables = buf + hd->tables_at;
+    h2g->tables_bytes = hd->blocks_at - hd->tables_at;
+}
+
+static void h2guns_page_init(h2guns_page_t *pg, pvr_ptr_t mem, unsigned w, unsigned h) {
+    for (int mode = 0; mode < H2G_MODES; mode++) {
+        const int bank = mode == H2G_MODE_BACKDROP ? H2GUNS_PAL_BANK : H2HUD_PAL_BANK;
+        const int format = PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(bank) | PVR_TXRFMT_TWIDDLED;
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, format, w, h, mem, PVR_FILTER_BILINEAR);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        if (mode == H2G_MODE_ADD)
+            c.blend.dst = PVR_BLEND_ONE;
+        if (mode == H2G_MODE_BACKDROP) {
+            c.blend.src = PVR_BLEND_ONE;
+            c.blend.dst = PVR_BLEND_INVSRCALPHA;
+        }
+        pvr_poly_compile(&pg->hdr[mode], &c);
+    }
+    pg->du = shz_invf((float)w);   /* once per page, at load or on a copy */
+    pg->dv = shz_invf((float)h);
+}
+
+static const char *h2guns_take_slots(const h2guns_header_t *hd) {
+    for (unsigned s = 0; s < H2GUNS_SLOTS; s++)
+        h2g->slot[s].block = -1;
+    if (!hd->slot_bytes)
+        return NULL;   /* no gun blocks on this arena */
+    for (unsigned s = 0; s < H2GUNS_SLOTS; s++) {
+        h2g->slot[s].mem = pvr_mem_malloc(hd->slot_bytes);
+        if (!h2g->slot[s].mem)
+            return "VRAM";
+    }
+    return NULL;
+}
+
+static const char *h2guns_take_vram(const h2guns_header_t *hd) {
+    const uint32_t shared_bytes = h2_4bpp_bytes(hd->shared_w, hd->shared_h);
+    h2g->shared_mem = pvr_mem_malloc(shared_bytes);
+    if (!h2g->shared_mem)
+        return "VRAM";
+    const char *why = h2guns_take_slots(hd);
+    if (why)
+        return why;
+    if (h2_upload_now(h2g->shared_mem, h2g->file + hd->shared_at, shared_bytes) < 0)
+        return "upload";
+    h2guns_page_init(&h2g->shared, h2g->shared_mem, hd->shared_w, hd->shared_h);
+    return NULL;
+}
+
+/* no Halo 2 HUD this frame, or a new match: neither hand waits or holds a slot */
+static void h2guns_stop_waiting(void) {
+    h2g->waiting[H2GUNS_RIGHT] = 0;
+    h2g->waiting[H2GUNS_LEFT] = 0;
+    h2g->held[H2GUNS_RIGHT] = -1;
+    h2g->held[H2GUNS_LEFT] = -1;
+}
+
+static void h2guns_load(void) {
+    h2guns_release();
+    const map_mp_t *mm = map_mp(map_current());
+    if (!mm || !strcmp(mm->folder, mm->info.id))
+        return;   /* a Halo CE map: its own HUD */
+    const h2_pak_t pak = h2_read_pak("h2guns_", mm->info.id, sizeof(h2guns_header_t),
+                                     H2GUNS_PAK_MAX);
+    if (!pak.buf) {
+        printf("H2GUNS: h2guns_%s.pak not read (%s), the Halo CE crosshair and ammo block\n",
+               mm->info.id, pak.why);
+        return;
+    }
+    h2g = memalign(H2_STATE_ALIGN, sizeof(*h2g));
+    if (!h2g) {
+        printf("H2GUNS: no RAM for its %u B state, the Halo CE crosshair and ammo block\n",
+               (unsigned)sizeof(*h2g));
+        free(pak.buf);
+        return;
+    }
+    shz_memset8(h2g, 0, sizeof(*h2g));
+    uint8_t *buf = pak.buf;
+    const uint32_t size = pak.size;
+    const h2guns_header_t *hd = (const h2guns_header_t *)buf;
+    const char *why = h2guns_check_header(hd, size);
+    if (!why) {
+        h2guns_point_sections(buf);
+        buf = NULL;   /* owned by the gun HUD state now */
+        why = h2guns_check_blocks(hd, size);
+    }
+    if (!why)
+        why = h2guns_check_widgets(hd);
+    if (!why)
+        why = h2guns_take_vram(hd);
+    if (why) {
+        printf("H2GUNS: h2guns_%s.pak not used (%s)\n", mm->info.id, why);
+        free(buf);
+        h2guns_release();
+        return;
+    }
+    const uint32_t vram = h2_4bpp_bytes(hd->shared_w, hd->shared_h)
+                        + H2GUNS_SLOTS * hd->slot_bytes;
+    h2g->frame = H2GUNS_IN_FLIGHT;
+    h2g->retry_at = h2g->frame;
+    h2guns_stop_waiting();
+    h2g->pal_format = ~0u;
+    h2g->on = 1;
+    printf("H2GUNS: %u widgets, %u blocks, VRAM %lu B, RAM %lu B, VRAM %lu KB free\n",
+           (unsigned)hd->widget_count, (unsigned)hd->block_count, (unsigned long)vram,
+           (unsigned long)size, (unsigned long)(pvr_mem_available() / H2_BYTES_PER_KB));
+}
+
+/* ARGB8888 to ARGB4444: the top four bits of each channel */
+enum {
+    H2_NIBBLE = 0xF,
+    H2_8888_A_TOP = 28,      /* shift that brings a channel's top four bits down */
+    H2_8888_R_TOP = 20,
+    H2_8888_G_TOP = 12,
+    H2_8888_B_TOP = 4,
+    H2_4444_A = 12,          /* each channel's place in ARGB4444 */
+    H2_4444_R = 8,
+    H2_4444_G = 4,
+};
+
+static uint16_t h2guns_argb4444(uint32_t c) {
+    const uint32_t a = c >> H2_8888_A_TOP;
+    const uint32_t r = (c >> H2_8888_R_TOP) & H2_NIBBLE;
+    const uint32_t g = (c >> H2_8888_G_TOP) & H2_NIBBLE;
+    const uint32_t b = (c >> H2_8888_B_TOP) & H2_NIBBLE;
+    return (uint16_t)(a << H2_4444_A | r << H2_4444_R | g << H2_4444_G | b);
+}
+
+/* the backdrop palette in the entry format in use (one register, shared with the sun ramp and
+ * the scenes): rewritten only when the format changes */
+static void h2guns_pal_sync(void) {
+    const uint32_t format = PVR_GET(PVR_PALETTE_CFG) & H2GUNS_PAL_FORMAT_MASK;
+    if (format == h2g->pal_format)
+        return;
+    h2g->pal_format = format;
+    for (unsigned i = 0; i < H2GUNS_PAL_ENTRIES; i++) {
+        const uint32_t c = h2g->head->palette[i];
+        const uint32_t entry = format == PVR_PAL_ARGB8888 ? c : h2guns_argb4444(c);
+        pvr_set_pal_entry(H2GUNS_PAL_BANK * H2GUNS_PAL_ENTRIES + i, entry);
+    }
+}
+
+/* A Halo CE picture only the Halo CE guns' HUDs use: not kept while the Halo 2 guns draw their
+ * own HUD (every Halo 2 arena places Halo 2 guns only). */
+static int h2guns_ce_gun_picture(uint32_t tag) {
+    const char *name = h2guns_on() ? asset_tag_name(tag) : NULL;
+    return name && !strcmp(name, "ui\\hud\\bitmaps\\combined\\hud_ammo_alphas");
+}
+
+static int h2guns_is_h2_gun(int kind) {
+    return kind >= WPN_CE_TYPES && kind < WPN_TYPES && kind - WPN_CE_TYPES < H2GUNS_GUNS;
+}
+
+/* a Halo 2 gun with widgets of its own on this arena */
+static int h2guns_has_hud(int kind) {
+    return h2guns_is_h2_gun(kind) && h2g->guns[kind - WPN_CE_TYPES].count;
+}
+
+/* after a failed upload, none starts for H2GUNS_RETRY_FRAMES frames */
+static void h2guns_back_off(void) {
+    h2g->retry_at = h2g->frame + H2GUNS_RETRY_FRAMES;
+}
+
+static int h2guns_backing_off(void) {
+    return (int)(h2g->retry_at - h2g->frame) > 0;
+}
+
+static int h2guns_upload_stuck(const h2guns_slot_t *slot) {
+    return h2g->frame - slot->started > H2GUNS_UPLOAD_FRAMES;
+}
+
+/* The channel owned or busy, but not by us */
+static int h2guns_channel_elsewhere(int busy) {
+    if (pvrx_owner_is(PVRX_OWNER_GUNS))
+        return 0;
+    return busy || !pvrx_owner_is(PVRX_OWNER_NONE);
+}
+
+/* The channel busy with none of our uploads: another user, waited for. Busy that long in a row
+ * (a busy bit that never drops) counts as a failure and holds uploads back. */
+static void h2guns_busy_elsewhere(void) {
+    h2g->busy_elsewhere++;
+    h2g->busy_run++;
+    if (h2g->busy_run > H2GUNS_UPLOAD_FRAMES) {
+        h2g->busy_run = 0;
+        h2guns_back_off();
+    }
+}
+
+/* Once a frame: a finished upload makes its slot drawable. One still running after
+ * H2GUNS_UPLOAD_FRAMES is stopped and its slot freed. */
+static void h2guns_settle(void) {
+    const int busy = sh4der_pvrx_vram_upload_busy();
+    if (h2guns_channel_elsewhere(busy)) {
+        h2guns_busy_elsewhere();
+        return;
+    }
+    h2g->busy_run = 0;
+    int ended = 0;
+    for (int s = 0; s < H2GUNS_SLOTS; s++) {
+        h2guns_slot_t *slot = &h2g->slot[s];
+        if (!slot->filling)
+            continue;
+        if (busy && !h2guns_upload_stuck(slot))
+            continue;
+        if (busy) {
+            slot->block = -1;
+            h2g->stuck++;
+            h2guns_back_off();
+        }
+        slot->filling = 0;
+        ended = 1;
+    }
+    if (ended)
+        h2guns_end_upload();
+}
+
+/* a new upload starts only after the last one finished: no other slot is filling then */
+static void h2guns_only_filling(int s) {
+    for (int other = 0; other < H2GUNS_SLOTS; other++)
+        h2g->slot[other].filling = 0;
+    h2g->slot[s].filling = 1;
+}
+
+/* Starts block b's upload into slot s by PVR-DMA. While the channel is busy it waits for a
+ * later frame; a start refused on an idle channel counts as a failure. */
+static void h2guns_upload(int s, unsigned b) {
+    const h2guns_block_t *k = &h2g->blocks[b];
+    h2guns_slot_t *slot = &h2g->slot[s];
+    const uint32_t bytes = h2_4bpp_bytes(k->w, k->h);
+    if (h2guns_backing_off() || sh4der_pvrx_vram_upload_busy())
+        return;
+    if (!pvrx_owner_take(PVRX_OWNER_GUNS))
+        return;
+    if (sh4der_pvrx_vram_upload_start(slot->mem, h2g->file + k->at, bytes,
+                                      SH4DER_PVRX_AREA_64) < 0) {
+        pvrx_owner_give(PVRX_OWNER_GUNS);
+        h2g->refused++;
+        h2guns_back_off();
+        return;
+    }
+    h2guns_only_filling(s);
+    h2guns_page_init(&slot->page, slot->mem, k->w, k->h);
+    slot->block = (int)b;
+    slot->started = h2g->frame;
+    h2g->uploads++;
+}
+
+static int h2guns_find(unsigned b) {
+    for (int s = 0; s < H2GUNS_SLOTS; s++) {
+        if (h2g->slot[s].block == (int)b)
+            return s;
+    }
+    return -1;
+}
+
+/* A slot is free when neither hand draws from it, no upload fills it, and no frame in flight
+ * drew from it, so an upload never changes a picture the PVR may still read. -1: none. */
+static int h2guns_free_slot(int keep_a, int keep_b) {
+    for (int s = 0; s < H2GUNS_SLOTS; s++) {
+        const h2guns_slot_t *slot = &h2g->slot[s];
+        if (s == keep_a || s == keep_b || slot->filling)
+            continue;
+        if (h2g->frame - slot->used >= H2GUNS_IN_FLIGHT)
+            return s;
+    }
+    return -1;
+}
+
+/* the slot holding block b, ready to draw; -1 while it is not in video memory yet (its upload
+ * starts when a slot is free) */
+static int h2guns_ready_slot(unsigned b, int other) {
+    int s = h2guns_find(b);
+    if (s < 0) {
+        s = h2guns_free_slot(other, -1);
+        if (s >= 0)
+            h2guns_upload(s, b);
+        return -1;
+    }
+    return h2g->slot[s].filling ? -1 : s;
+}
+
+/* the carried gun's block goes up ahead of a swap, into the slot neither hand holds */
+static void h2guns_prefetch(int kind) {
+    if (!h2guns_is_h2_gun(kind))
+        return;
+    const unsigned b = h2g->guns[kind - WPN_CE_TYPES].block;
+    if (b == H2GUNS_NO_BLOCK || h2guns_find(b) >= 0)
+        return;
+    const int s = h2guns_free_slot(h2g->held[H2GUNS_RIGHT], h2g->held[H2GUNS_LEFT]);
+    if (s >= 0)
+        h2guns_upload(s, b);
+}
+
+static int h2guns_shows(const h2guns_widget_t *w, const unsigned state[H2G_STATES]) {
+    unsigned yes = 0;
+    unsigned no = 0;
+    for (int m = 0; m < H2G_STATES; m++) {
+        yes |= w->yes[m] & state[m];
+        no |= w->no[m] & state[m];
+    }
+    return yes && !no;
+}
+
+static void h2guns_point(const h2guns_widget_t *w, float k, float *x, float *y) {
+    if (w->anchor == H2G_ANCHOR_CENTRE) {
+        *x = shz_fmaf((float)w->x, k, (float)H2GUNS_CENTRE_X);
+        *y = shz_fmaf((float)w->y, k, (float)H2GUNS_CENTRE_Y);
+        return;
+    }
+    int px;
+    int py;
+    if (w->anchor == H2G_ANCHOR_TOP_RIGHT)   /* a right corner counts its offset leftward */
+        hud_calculate_point(HUD_ANCHOR_TOP_RIGHT, -w->x, w->y, &px, &py);
+    else
+        hud_calculate_point(HUD_ANCHOR_TOP_LEFT, w->x, w->y, &px, &py);
+    *x = (float)px;
+    *y = (float)py;
+}
+
+/* texel columns [x0, x1) and rows [y0, y1) of a widget at (x, y), under the header already sent */
+static void h2guns_part(const h2guns_page_t *pg, const h2guns_widget_t *w, float x, float y,
+                        int x0, int y0, int x1, int y1, uint32_t argb) {
+    const float k = hud_size;
+    const float l = shz_fmaf((float)x0, k, x);
+    const float r = shz_fmaf((float)x1, k, x);
+    const float t = shz_fmaf((float)y0, k, y);
+    const float b = shz_fmaf((float)y1, k, y);
+    const float sx[4] = { l, r, l, r };
+    const float sy[4] = { t, t, b, b };
+    const float u0 = shz_fmaf((float)x0, pg->du, w->u0);
+    const float u1 = shz_fmaf((float)x1, pg->du, w->u0);
+    const float v0 = shz_fmaf((float)y0, pg->dv, w->v0);
+    const float v1 = shz_fmaf((float)y1, pg->dv, w->v0);
+    quad_verts(sx, sy, u0, v0, u1, v1, argb, argb);
+}
+
+static int h2guns_mode(const h2guns_widget_t *w) {
+    if (w->flags & H2G_FUSED)
+        return H2G_MODE_BACKDROP;
+    if (w->flags & H2G_ADD)
+        return H2G_MODE_ADD;
+    return H2G_MODE_BLEND;
+}
+
+static void h2guns_piece(const h2guns_page_t *pg, const h2guns_widget_t *w, float x, float y,
+                         uint32_t argb) {
+    const float k = hud_size;
+    const float r = shz_fmaf((float)w->w, k, x);
+    const float b = shz_fmaf((float)w->h, k, y);
+    const float sx[4] = { x, r, x, r };
+    const float sy[4] = { y, y, b, b };
+    quad(&pg->hdr[h2guns_mode(w)], sx, sy, w->u0, w->v0, w->u1, w->v1, argb, argb);
+}
+
+/* A meter fill as a fraction num / den: a threshold t is lit while t <= num / den x 255,
+ * rounded; tested as 2 t den <= 510 num + den, in integers. */
+typedef struct {
+    int scale;
+    int limit;
+} h2guns_fill_t;
+
+static h2guns_fill_t h2guns_fill(int num, int den) {
+    h2guns_fill_t f = { .scale = 1, .limit = -1 };   /* nothing lit */
+    if (den > 0) {
+        f.scale = H2GUNS_HALVES * den;
+        f.limit = H2GUNS_HALVES * H2GUNS_FULL * num + den;
+    }
+    return f;
+}
+
+static int h2guns_lit(h2guns_fill_t f, int threshold) {
+    return threshold * f.scale <= f.limit;
+}
+
+/* a bullet joins the run of first: the same row, lit the same way */
+static int h2guns_same_run(h2guns_fill_t fill, const uint8_t *first, const uint8_t *next,
+                           int lit) {
+    if (next[H2GUNS_BULLET_Y0] != first[H2GUNS_BULLET_Y0])
+        return 0;
+    if (next[H2GUNS_BULLET_Y1] != first[H2GUNS_BULLET_Y1])
+        return 0;
+    return h2guns_lit(fill, next[H2GUNS_BULLET_THRESHOLD]) == lit;
+}
+
+/* an ammo meter: one quad per run of bullets in one row with one state */
+static void h2guns_meter(const h2guns_page_t *pg, const h2guns_widget_t *w, float x, float y,
+                         h2guns_fill_t fill) {
+    const h2guns_meter_t *m = (const h2guns_meter_t *)(h2g->tables + w->table);
+    const uint8_t *b = (const uint8_t *)(m + 1);
+    pvr_prim((void *)&pg->hdr[H2G_MODE_BLEND], sizeof(pg->hdr[0]));
+    for (unsigned i = 0; i < m->count;) {
+        const uint8_t *first = b + H2GUNS_BULLET_BYTES * i;
+        const int lit = h2guns_lit(fill, first[H2GUNS_BULLET_THRESHOLD]);
+        unsigned j = i + 1;
+        while (j < m->count && h2guns_same_run(fill, first, b + H2GUNS_BULLET_BYTES * j, lit))
+            j++;
+        const uint8_t *last = b + H2GUNS_BULLET_BYTES * (j - 1);
+        const uint32_t argb = lit ? w->argb : w->other;
+        h2guns_part(pg, w, x, y, first[H2GUNS_BULLET_X0], first[H2GUNS_BULLET_Y0],
+                    last[H2GUNS_BULLET_X1], first[H2GUNS_BULLET_Y1], argb);
+        i = j;
+    }
+}
+
+/* per channel lerp of two ARGB colours, alpha too (SH4ZAM has no packed colour lerp) */
+static uint32_t h2guns_lerp_argb(uint32_t a, uint32_t b, float t) {
+    uint32_t out = 0;
+    for (int shift = 0; shift < H2_ARGB_BITS; shift += H2_CHANNEL_BITS) {
+        const float ca = (float)((a >> shift) & H2_CHANNEL_MAX);
+        const float cb = (float)((b >> shift) & H2_CHANNEL_MAX);
+        out |= (uint32_t)(shz_lerpf(ca, cb, t) + 0.5f) << shift;
+    }
+    return out;
+}
+
+/* a heat meter: a column is lit while its threshold is at or under the heat; one quad a run */
+static void h2guns_heat(const h2guns_page_t *pg, const h2guns_widget_t *w, float x, float y,
+                        float heat) {
+    const uint8_t *col = h2g->tables + w->table;
+    const float t = shz_saturatef(heat);
+    const int cut = (int)shz_fmaf(t, (float)H2GUNS_FULL, 0.5f);
+    const uint32_t lit = h2guns_lerp_argb(w->argb, w->other, t);
+    pvr_prim((void *)&pg->hdr[H2G_MODE_ADD], sizeof(pg->hdr[0]));
+    for (int start = 0; start < w->w;) {
+        int end;
+        const uint32_t argb = h2_column_run(col, w->w, start, cut, &end) ? lit : w->empty;
+        h2guns_part(pg, w, x, y, start, 0, end, w->h, argb);
+        start = end;
+    }
+}
+
+/* the decimal digits of value (clamped to 0 .. H2GUNS_NUMBER_MAX), most significant first */
+static int h2guns_decimal(int value, uint8_t out[H2GUNS_NUMBER_DIGITS]) {
+    unsigned v = value < 0 ? 0u : (unsigned)value;
+    if (v > H2GUNS_NUMBER_MAX)
+        v = H2GUNS_NUMBER_MAX;
+    uint8_t rev[H2GUNS_NUMBER_DIGITS];
+    int n = 0;
+    do {
+        rev[n++] = (uint8_t)(v % H2GUNS_RADIX);   /* by a constant: a multiply, no divide */
+        v /= H2GUNS_RADIX;
+    } while (v);
+    for (int i = 0; i < n; i++)
+        out[i] = rev[n - 1 - i];
+    return n;
+}
+
+/* a number centred on (x, y), its baseline H2GUNS_BASELINE px below */
+static void h2guns_number(float x, float y, int value, uint32_t argb) {
+    const float k = hud_size;
+    uint8_t d[H2GUNS_NUMBER_DIGITS];
+    const int n = h2guns_decimal(value, d);
+    int width = 0;
+    for (int i = 0; i < n; i++)
+        width += h2g->digits[d[i]].advance;
+    float pen = shz_fmaf((float)width, -0.5f * k, x);
+    const float base = shz_fmaf((float)H2GUNS_BASELINE, k, y);
+    pvr_prim((void *)&h2g->shared.hdr[H2G_MODE_BLEND], sizeof(h2g->shared.hdr[0]));
+    for (int i = 0; i < n; i++) {
+        const h2guns_digit_t *g = &h2g->digits[d[i]];
+        const float l = shz_fmaf((float)g->left, k, pen);
+        const float t = shz_fmaf((float)g->top, k, base);
+        const float r = shz_fmaf((float)g->w, k, l);
+        const float b = shz_fmaf((float)g->h, k, t);
+        const float sx[4] = { l, r, l, r };
+        const float sy[4] = { t, t, b, b };
+        quad_verts(sx, sy, g->u0, g->v0, g->u1, g->v1, argb, argb);
+        pen = shz_fmaf((float)g->advance, k, pen);
+    }
+}
+
+static int h2guns_number_value(const h2guns_widget_t *w, const h2guns_hand_t *g) {
+    if (w->input == H2G_IN_BATTERY)
+        return (int)shz_fmaf(g->battery, (float)H2GUNS_PERCENT, 0.5f);
+    if (w->input == H2G_IN_CLIP)
+        return g->mag;
+    return g->reserve;
+}
+
+static h2guns_fill_t h2guns_meter_fill(const h2guns_widget_t *w, const h2guns_hand_t *g) {
+    if (w->input == H2G_IN_BATTERY_FRACTION)
+        return h2guns_fill((int)shz_fmaf(g->battery, (float)H2GUNS_FULL, 0.5f), H2GUNS_FULL);
+    return h2guns_fill(g->mag, g->capacity);
+}
+
+static uint32_t h2guns_piece_argb(const hud_frame_t *f, const h2guns_widget_t *w) {
+    if ((w->flags & H2G_FLASH_AIM) && f->autoaim_level > 0.0f)
+        return w->other;   /* the aim assist holds a target */
+    return w->argb;
+}
+
+static int h2guns_crosshair_hidden(const hud_frame_t *f, const h2guns_widget_t *w) {
+    if (w->anchor != H2G_ANCHOR_CENTRE)
+        return 0;
+    return (f->hide & HUD_PIECE_CROSSHAIR) || f->seat_no_crosshair;
+}
+
+/* one gun's widgets; block: its slot's page, NULL for shared page widgets only */
+static void h2guns_draw_gun(const hud_frame_t *f, const h2guns_hand_t *g,
+                            const h2guns_page_t *block) {
+    const h2guns_gun_t *gun = &h2g->guns[g->gun];
+    const h2guns_widget_t *w = &h2g->widgets[gun->first];
+    const h2guns_widget_t *end = w + gun->count;
+    const float k = hud_size;
+    for (; w < end; w++) {
+        if (w->page == H2G_BLOCK && !block)
+            continue;
+        if (!h2guns_shows(w, g->state) || h2guns_crosshair_hidden(f, w))
+            continue;
+        const h2guns_page_t *pg = w->page == H2G_SHARED ? &h2g->shared : block;
+        float x;
+        float y;
+        h2guns_point(w, k, &x, &y);
+        if (w->kind == H2G_METER)
+            h2guns_meter(pg, w, x, y, h2guns_meter_fill(w, g));
+        else if (w->kind == H2G_HEAT)
+            h2guns_heat(pg, w, x, y, g->heat);
+        else if (w->kind == H2G_NUMBER)
+            h2guns_number(x, y, h2guns_number_value(w, g), w->argb);
+        else
+            h2guns_piece(pg, w, x, y, h2guns_piece_argb(f, w));
+    }
+}
+
+static void h2guns_hand_init(h2guns_hand_t *g, int kind, unsigned hand_bit, unsigned unit,
+                             unsigned engine) {
+    g->gun = (unsigned)(kind - WPN_CE_TYPES);
+    g->mag = 0;
+    g->capacity = 0;
+    g->reserve = 0;
+    g->heat = 0.0f;
+    g->battery = 0.0f;
+    g->state[H2G_STATE_UNIT] = unit;
+    g->state[H2G_STATE_EXTRA] = 0;
+    g->state[H2G_STATE_WEAPON] = hand_bit;
+    g->state[H2G_STATE_ENGINE] = engine;
+}
+
+/* a gun with a magazine is empty with no rounds left; a battery gun with no charge */
+static int h2guns_hand_empty(const h2guns_hand_t *g) {
+    if (g->capacity > 0)
+        return g->mag <= 0 && g->reserve <= 0;
+    return g->battery <= 0.0f;
+}
+
+static void h2guns_hand_ammo(h2guns_hand_t *g, int mag, int capacity, int reserve,
+                             int overheated, float heat, float age) {
+    g->mag = mag;
+    g->capacity = capacity;
+    g->reserve = reserve;
+    g->heat = heat;
+    g->battery = 1.0f - shz_saturatef(age);
+    if (h2guns_hand_empty(g))
+        g->state[H2G_STATE_WEAPON] |= H2W_EMPTY;
+    if (overheated)
+        g->state[H2G_STATE_WEAPON] |= H2W_OVERHEATED;
+}
+
+/* 1 once the hand has waited more than H2GUNS_UPLOAD_FRAMES frames for block b */
+static int h2guns_waited_out(int hand, unsigned b) {
+    if (!h2g->waiting[hand] || h2g->wait_block[hand] != b) {
+        h2g->waiting[hand] = 1;
+        h2g->wait_block[hand] = b;
+        h2g->wait_from[hand] = h2g->frame;
+    }
+    return h2g->frame - h2g->wait_from[hand] > H2GUNS_UPLOAD_FRAMES;
+}
+
+/* A hand's gun, its block in a slot; 1 when its Halo 2 HUD was drawn. A block not up yet (a gun
+ * just picked up) draws the shared page pieces for up to H2GUNS_UPLOAD_FRAMES frames; after
+ * that the hand returns 0 and gets the Halo CE crosshair and ammo block until the block is up. */
+static int h2guns_draw_hand(const hud_frame_t *f, const h2guns_hand_t *g, int hand) {
+    const unsigned b = h2g->guns[g->gun].block;
+    if (b == H2GUNS_NO_BLOCK) {
+        h2g->held[hand] = -1;
+        h2g->waiting[hand] = 0;
+        h2guns_draw_gun(f, g, NULL);
+        return 1;
+    }
+    /* the right hand draws first: the left hand's slot of the frame before stays protected */
+    const int other = h2g->held[hand == H2GUNS_RIGHT ? H2GUNS_LEFT : H2GUNS_RIGHT];
+    const int s = h2guns_ready_slot(b, other);
+    h2g->held[hand] = h2guns_find(b);
+    if (s >= 0) {
+        h2g->waiting[hand] = 0;
+        h2g->slot[s].used = h2g->frame;
+        h2guns_draw_gun(f, g, &h2g->slot[s].page);
+        return 1;
+    }
+    h2g->waits++;
+    if (h2guns_waited_out(hand, b) || h2guns_backing_off()) {
+        h2g->fallbacks++;
+        return 0;
+    }
+    h2guns_draw_gun(f, g, NULL);
+    return 1;
+}
+
+static void h2guns_frame_start(void) {
+    h2g->frame++;
+    h2guns_settle();
+    hud_large_header();   /* the coverage palette in the entry format in use */
+    h2guns_pal_sync();
+}
+
+/* The hands whose Halo 2 gun drew its own HUD here (H2GUNS_DREW_*); 0 when the right hand
+ * holds no Halo 2 gun with one: the Halo CE crosshair and ammo block. */
+static unsigned h2guns_draw(const hud_frame_t *f) {
+    if (!h2guns_on())
+        return 0;
+    if (f->veh_weapon > 0 || !h2guns_has_hud(f->weapon_kind)) {
+        h2guns_stop_waiting();
+        return 0;
+    }
+    h2guns_frame_start();
+    const unsigned unit = h2hud_unit_bits(f);
+    const unsigned engine = f->team_game ? H2E_TEAM : H2E_FFA;
+    unsigned drew = 0;
+    h2guns_hand_t g;
+    h2guns_hand_init(&g, f->weapon_kind, H2W_PRIMARY, unit, engine);
+    h2guns_hand_ammo(&g, f->mag, f->mag_capacity, f->reserve, f->overheated, f->heat, f->age);
+    if (h2guns_draw_hand(f, &g, H2GUNS_RIGHT))
+        drew |= H2GUNS_DREW_RIGHT;
+    if (f->off_active && h2guns_has_hud(f->off_kind)) {
+        h2guns_hand_init(&g, f->off_kind, H2W_SECONDARY, unit, engine);
+        h2guns_hand_ammo(&g, f->off_mag, f->off_mag_capacity, f->off_reserve,
+                         f->off_overheated, f->off_heat, f->off_age);
+        if (h2guns_draw_hand(f, &g, H2GUNS_LEFT))
+            drew |= H2GUNS_DREW_LEFT;
+    } else {
+        h2g->held[H2GUNS_LEFT] = -1;
+        h2g->waiting[H2GUNS_LEFT] = 0;
+    }
+    if (h2guns_is_h2_gun(f->back_kind)) {
+        h2guns_hand_init(&g, f->back_kind, H2W_BACKPACK, unit, engine);
+        h2guns_draw_gun(f, &g, NULL);   /* its icon is in the shared page */
+    }
+    h2guns_prefetch(f->back_kind);
+    return drew;
 }
 #endif
 
@@ -768,18 +2100,36 @@ void hud_game_each_texture(void (*fn)(uint32_t tag, unsigned data_index, void *u
                 uint32_t sp = seq->first + k;
                 if (sp >= spr.sprite_count || meter_for((int)sp)) continue;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-                if (h2hud_ce_unit_sprite(sh->tag, q)) { h2hud.skipped++; continue; }
+                if (h2hud_ce_unit_sprite(sh->tag, q)) {
+                    h2hud.skipped++;
+                    continue;
+                }
+                if (h2guns_ce_gun_picture(sh->tag)) {
+                    h2g->skipped++;
+                    continue;
+                }
 #endif
                 fn(sh->tag, spr.sprites[sp].bitmap, user);
             }
         }
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    fn(H2_GUN_ICONS_TAG, 0, user);   /* F-H2-GUN-ICONS: not a hud_sprites.pak sheet; only the Halo 2 hosts carry it (elsewhere find_entry misses and nothing is kept) */
-    for (unsigned i = 0; i < h2hud.count; i++)   /* F-H2-HUD-LATER: the Halo 2 tracker */
-        if (h2hud.w[i].source == H2HUD_FROM_TEXTURE) fn(H2HUD_TRACKER_TAG, h2hud.w[i].data, user);
-    if (h2hud.on) printf("H2HUD: %u Halo CE unit HUD sprites not kept\n", h2hud.skipped);
+    /* the Halo 2 ammo block's icons (only Halo 2 hosts carry them); a gun with its own HUD has
+     * its own */
+    if (!h2guns_on())
+        fn(H2_GUN_ICONS_TAG, 0, user);
+    for (unsigned i = 0; i < h2hud.count; i++) {   /* the Halo 2 tracker */
+        if (h2hud.w[i].source == H2HUD_FROM_TEXTURE)
+            fn(H2HUD_TRACKER_TAG, h2hud.w[i].data, user);
+    }
+    if (h2hud.on)
+        printf("H2HUD: %u Halo CE unit HUD sprites not kept\n", h2hud.skipped);
     h2hud.skipped = 0;
+    if (h2guns_on()) {
+        printf("H2GUNS: %u Halo CE gun HUD pictures and ammo block icons not kept\n",
+               h2g->skipped);
+        h2g->skipped = 0;
+    }
 #endif
 }
 
@@ -872,7 +2222,8 @@ int hud_game_ready(void) {
     if (!tag_blob(NULL, unhi_tag, NULL)) { hud_game_release(); tried = 1; fail_reason = "unit hud tag not found"; return -1; }
     if (load_sprites() < 0) { hud_game_release(); tried = 1; fail_reason = "hud_sprites.pak"; return -1; }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    h2hud_load();   /* F-H2-HUD-LATER: a Halo 2 arena's shield and tracker */
+    h2hud_load();   /* a Halo 2 arena's shield and tracker */
+    h2guns_load();  /* its Halo 2 guns' HUD */
 #endif
     hud_state_init(&state);
     hud_sensor_reset(&sensor);
@@ -889,6 +2240,7 @@ void hud_game_release(void) {
     memset(&spr, 0, sizeof(spr));
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     h2hud_release();
+    h2guns_release();
 #endif
     for (int s = 0; s < PIP_CACHE_SLOTS; s++) { pip_cache[s].valid = 0; free(pip_cache[s].out); pip_cache[s].out = NULL; pip_cache[s].cap = 0; }   /* the cached bands point into the sprite tables just freed; their buffers (27 KB a full band, grown mid-level) would splinter the next load's holes (F-HEAP-GATE) */
     ready = tried = 0;
@@ -1752,6 +3104,44 @@ void hud_game_frame(const hud_frame_t *f) {
     prof_lap(HUD_PROF_SCREEN);
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* The Halo CE crosshair and weapon block, or for a Halo 2 gun without its own HUD the Halo 2
+ * ammo block where the Halo CE block's box ends (a dry pass finds it). Dual wield: the left
+ * gun's block at the top left, mirrored across HUD_LEFT_BLOCK_AXIS; one shared crosshair.
+ * drew: the hands whose Halo 2 gun already drew its own HUD (H2GUNS_DREW_*), skipped here. */
+static void hud_weapon_mp(const hud_frame_t *f, uint32_t wphi, int now, unsigned drew) {
+    const int right_own = (drew & H2GUNS_DREW_RIGHT) != 0;
+    const int left_own = (drew & H2GUNS_DREW_LEFT) != 0;
+    if (!right_own && !(f->hide & HUD_PIECE_CROSSHAIR) && !f->seat_no_crosshair)
+        hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);
+    const int right_h2 = !right_own && f->veh_weapon <= 0 && f->weapon_kind >= WPN_CE_TYPES
+                      && f->weapon_kind < WPN_TYPES;
+    const int left_h2 = !left_own && f->off_active && f->off_kind >= WPN_CE_TYPES
+                     && f->off_kind < WPN_TYPES;
+    if (right_own && !left_h2)
+        return;
+    int saved[HUD_FLASH_REFERENCES];
+    shz_memcpy4(saved, state.weapon_flash, sizeof(saved));   /* the dry pass keeps the clocks */
+    int have_box = 0;
+    if (right_h2 || left_h2)
+        have_box = block_box(&state, &sink, wphi, &weapon_state, now, digits_tag);
+    shz_memcpy4(state.weapon_flash, saved, sizeof(saved));
+    const float box_right = sink_max_x;
+    const float box_top = sink_max_y - H2B_H * hud_size;
+    if (!right_own && !right_h2) {
+        hud_weapon_render(&state, &sink, wphi, &weapon_state, now, digits_tag);
+    } else if (right_h2 && have_box) {
+        h2_block(&sink, box_right, box_top, f->weapon_kind, f->mag, f->mag_capacity,
+                 f->reserve, f->heat, f->age, f->overheated);
+    }
+    if (have_box && left_h2) {
+        const float left = 2.0f * HUD_LEFT_BLOCK_AXIS - box_right + H2B_W * hud_size;
+        h2_block(&sink, left, box_top, f->off_kind, f->off_mag, f->off_mag_capacity,
+                 f->off_reserve, f->off_heat, f->off_age, f->off_overheated);
+    }
+}
+#endif
+
 static void hud_game_frame_inner(const hud_frame_t *f) {
     controls_map = f->controls;
     keyboard_mouse = f->keyboard_mouse;
@@ -1863,30 +3253,20 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     }
 #endif
     if (wphi != HUD_NONE) {
-        if (!(f->hide & HUD_PIECE_CROSSHAIR) && !f->seat_no_crosshair) hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        {   /* F-H2-GUN-ICONS: a Halo 2 gun draws its own block where the Halo CE block's box ends (a dry pass of the Halo CE block finds it). #530 dual wield: the left gun's block at the top left,
-             * mirrored across HUD_LEFT_BLOCK_AXIS with its contents in the same order; one shared crosshair, no grenade counter. */
-            const int right_h2 = f->veh_weapon <= 0 && f->weapon_kind >= WPN_CE_TYPES && f->weapon_kind < WPN_TYPES;
-            const int left_h2 = f->off_active && f->off_kind >= WPN_CE_TYPES && f->off_kind < WPN_TYPES;
-            int saved[HUD_FLASH_REFERENCES];
-            memcpy(saved, state.weapon_flash, sizeof(saved));   /* the dry pass must not move the flash clocks */
-            const int have_box = (right_h2 || left_h2) && block_box(&state, &sink, wphi, &weapon_state, now, digits_tag);
-            memcpy(state.weapon_flash, saved, sizeof(saved));
-            const float box_right = sink_max_x, box_top = sink_max_y - H2B_H * hud_size;
-            if (!right_h2) hud_weapon_render(&state, &sink, wphi, &weapon_state, now, digits_tag);
-            else if (have_box) h2_block(&sink, box_right, box_top, f->weapon_kind, f->mag, f->mag_capacity, f->reserve, f->heat, f->age, f->overheated);
-            if (have_box && left_h2)
-                h2_block(&sink, 2.0f * HUD_LEFT_BLOCK_AXIS - box_right + H2B_W * hud_size, box_top, f->off_kind, f->off_mag, f->off_mag_capacity, f->off_reserve, f->off_heat, f->off_age, f->off_overheated);
-        }
+        /* a Halo 2 gun with its own HUD on this arena draws it; the rest is the Halo CE one */
+        hud_weapon_mp(f, wphi, now, h2guns_draw(f));
 #else
+        if (!(f->hide & HUD_PIECE_CROSSHAIR) && !f->seat_no_crosshair)
+            hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);
         hud_weapon_render(&state, &sink, wphi, &weapon_state, now, digits_tag);
 #endif
         if (!f->grenade_hidden) hud_grenade_render(&state, &sink, f->grenade_type == 1 && grhi_plasma_tag != HUD_NONE ? grhi_plasma_tag : grhi_tag, f->grenades, now, digits_tag);
     }
     prof_lap(HUD_PROF_WEAPON);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (h2hud.on) h2hud_draw(f);   /* F-H2-HUD-LATER: the Halo 2 shield and tracker in the place of the Halo CE unit HUD */
+    if (h2hud.on)
+        h2hud_draw(f);   /* the Halo 2 shield and tracker in place of the Halo CE unit HUD */
     else
 #endif
     hud_unit_render(&state, &sink, unhi_tag, &unit_state, now, f->motion_sensor);

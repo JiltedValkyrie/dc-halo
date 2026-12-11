@@ -14,6 +14,7 @@ Order (earlier = lower block address; weights count down from WEIGHT_TOP, below 
      a. the campaign start: map.bin, weapons.bin, bodymesh.bin, tagindex.bin, shield.bin, vehicles.bin, vehpaths.bin, campaign/*;
      b. each BSP in scenario order: .dcb .dcv .dco .dcn .dlu .dcc .dcl .vis .dyl .dcf .dcw .att .pl .dcm (level.c level_view's loads);
      c. the pak files: tags, models (+ the two tier paks), bitmaps, anims, hud_sprites, impostors, vehcoll, vehfeat, objcoll, objfeat;
+        then the Halo 2 HUD paks: h2hud.pak and each hosted arena's h2guns_<arena>.pak;
      d. sfx/, aivox/, ambient/;
      e. anything else (name order), so no staged file is ever left out;
      f. the streams last: audio/ and video/.
@@ -36,6 +37,8 @@ START_FILES = ("map.bin", "weapons.bin", "bodymesh.bin", "tagindex.bin", "shield
 BSP_EXTENSIONS = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".vis", ".dyl", ".dcf", ".dcw", ".att", ".pl", ".dcm")
 PAK_FILES = ("tags.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "decals.pak", "bitmaps.pak", "anims.pak", "anims_ff.pak", "hud_sprites.pak", "impostors.pak",
              "vehcoll.pak", "vehfeat.pak", "objcoll.pak", "objfeat.pak") + subtitle_blob.disc_file_names()   # subtitles_<code>.bin: F-SUBTITLES-DCSB, read once per level load; right after the paks (seek ESTIMATE, not measured)
+H2_HUD_PAK = "h2hud.pak"   # the Halo 2 HUD, on a host of Halo 2 arenas
+H2_GUN_PAK = re.compile(r"h2guns_[a-z0-9_]+\.pak")   # one hosted arena's gun HUDs
 SMALL_DIRS = ("sfx", "aivox", "ambient")
 FIREFIGHT_FOLDERS = ("ffmaw", "ffc40")   # build_map.FIREFIGHT_HOST_FOLDER / FIREFIGHT_FLOOD_FOLDER: a disc 1 folder laid out like a map, ordered after the maps
 FIREFIGHT_BSPS = {"ffc40": ["c40_a"]}      # build_map.FIREFIGHT_FLOOD_BSPS: ffc40's arena BSP, loaded as a map's
@@ -90,6 +93,9 @@ def order(folder, table=None):
                 take(f"{prefix}bsp/{bsp}{ext}")
         for name in PAK_FILES:
             take(prefix + name)
+        take(prefix + H2_HUD_PAK)
+        for path in [p for p in mine if H2_GUN_PAK.fullmatch(p[len(prefix):])]:
+            take(path)
         for d in SMALL_DIRS:
             for path in [p for p in mine if p.startswith(f"{prefix}{d}/")]:
                 take(path)

@@ -30062,6 +30062,18 @@ static void vmu_loadout_fill(vmu_loadout_t *l) {
 }
 
 #if DCE_MULTIPLAYER
+#if WPN_H2_KINDS
+/* the carried gun in neither hand (its Halo 2 backpack icon), -1 none */
+static int level_back_kind(void) {
+    for (unsigned k = 0; k < WPN_TYPES; k++) {
+        const int in_left = weapon.off.active && k == weapon.off.kind;
+        if (k != weapon.kind && weapon.slots[k].owned && !in_left)
+            return (int)k;
+    }
+    return -1;
+}
+#endif
+
 static void mp_goals_nav(hud_frame_t *f);   /* F15.mode9 goal waypoints (with the match's markers, below) */
 #endif
 static void draw_weapon_effects(void) {
@@ -30093,8 +30105,16 @@ static void draw_weapon_effects(void) {
     f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD; a skull in hand: no ammo (the ball's hud interface is null); 9c_hog_passenger_fire: a seat that can use the weapon shows it and its reticle */
     f.mag = weapon.mag;
 #if WPN_H2_KINDS
-    f.off_active = weapon.off.active; f.off_kind = weapon.off.kind; f.off_mag = weapon.off.mag; f.off_reserve = weapon.off.reserve; f.off_overheated = weapon.off.overheated; f.off_heat = weapon.off.heat; f.off_age = weapon.off.age;   /* #530 */
+    f.off_active = weapon.off.active;
+    f.off_kind = weapon.off.kind;
+    f.off_mag = weapon.off.mag;
+    f.off_reserve = weapon.off.reserve;
+    f.off_overheated = weapon.off.overheated;
+    f.off_heat = weapon.off.heat;
+    f.off_age = weapon.off.age;
     f.off_mag_capacity = weapon.off.active ? weapon_def(weapon.off.kind)->rounds_loaded_maximum : 0;
+    f.back_kind = level_back_kind();
+    f.team_game = mp_live && mp_live->game.v.teams;
 #endif
     f.mag_capacity = weapon_mag_capacity(&weapon);
     f.reserve = weapon.reserve;

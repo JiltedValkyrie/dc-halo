@@ -201,6 +201,13 @@ def find_h2_map(root: Path, name: str):
     return next((d / name for d in dirs if (d / name).is_file()), None)
 
 
+def h2_guns_on(root: Path = ROOT) -> bool:
+    """src/weapon.h WPN_H2_ON 1: the Halo 2 guns ship (mirror of mp_h2_weapons.enabled)."""
+    text = (Path(root) / "src" / "weapon.h").read_text(encoding="utf-8")
+    m = re.search(r"^#define\s+WPN_H2_ON\s+(\d+)", text, re.M)
+    return bool(m and int(m.group(1)))
+
+
 def gallery_input_hashes(root: Path, built: Path) -> dict:
     out = sources_digest(root, GALLERY_SOURCES)
     out.update({"assets_build/" + rel: file_hash(Path(built) / rel) for rel in gallery_assets()})
@@ -722,6 +729,14 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             if gone:
                 bad.append(f"multiplayer: {host} hosts {h2}, but {disc / host / 'bsp'} lacks {', '.join(gone)} (the match would not load). "
                            f"Fix: python tools/assets/build_map.py --map {host} --stage-only, then python tools/stage_discs.py")
+            pak = f"h2guns_{h2}.pak"   # the arena's gun HUDs (hud_game.c h2guns_*)
+            if h2_guns_on(root) and not (disc / host / pak).is_file():
+                bake = f"python tools/assets/h2_hud_guns.py --map {host}, then "
+                bake = "" if (built / host / pak).is_file() else bake
+                bad.append(f"multiplayer: {host} hosts {h2}, but {disc / host} lacks {pak} "
+                           f"(the Halo 2 guns are on: no gun HUD). Fix: {bake}"
+                           f"python tools/assets/build_map.py --map {host} --stage-only, "
+                           "then python tools/stage_discs.py")
 
     # 0b2. the converted Halo 2 arena a hosted match (and FIREFIGHT) stages is older than the converter that makes it: nothing else notices (assets_build/h2 has no bake record), and the
     # stage copies the old bytes (#163, 2026-11-14: zanzibar and cyclotron were still the 2026-10-27 conversion, before the palm cut-out of 2026-11-08, so the palms kept their dark squares)
