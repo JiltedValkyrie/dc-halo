@@ -17,6 +17,10 @@ static void set_key(controls_input_t *in, unsigned usage) { in->keys[usage >> 3]
 static struct { int dx, dy, dz; uint8_t buttons; uint32_t seq; } mouse_acc;   /* written by the handler (IRQ), read with interrupts off */
 static struct { float dx, dy; int wheel; uint8_t buttons; uint32_t seen; controls_wheel_t step; } mouse_taken;
 static int mouse_hooked;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+controls_mouse_tally_t controls_mouse_tally;
+static int menu_poll;   /* 1 while controls_dc_menu_input polls */
+#endif
 
 #if SERIAL_VERBOSE
 /* #536 MOUSE diagnostic (a PARITYTEST image only; SERIAL LOG FULL sends it): how many VBLs each take of the mouse sums. A frame of 2 VBLs now and 3 the next moves the view 1 : 1.5 at one hand speed. A take
@@ -54,6 +58,13 @@ static void mouse_take(controls_input_t *in, float dt) {
         mouse_acc.dx = mouse_acc.dy = mouse_acc.dz = 0;
         mouse_acc.buttons = 0;
         irq_restore(old);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        {   controls_mouse_tally_t *t = &controls_mouse_tally;
+            t->takes++; t->abs_dx += abs(dx); t->abs_dy += abs(dy);
+            if (abs(dx) > t->max_dx) t->max_dx = abs(dx);
+            if (menu_poll) { t->menu_takes++; t->menu_abs_dx += abs(dx); }
+        }
+#endif
         mouse_taken.dx = (float)dx; mouse_taken.dy = (float)dy;
         mouse_taken.wheel = controls_wheel_step(&mouse_taken.step, -dz, dt);   /* the Maple mouse reports a scroll toward the user as positive */
         mouse_taken.buttons = 0;
@@ -179,7 +190,12 @@ static void mouse_diag_row(void) {
     if (now < mouse_diag.next_ms) return;
     mouse_diag.next_ms = now + 1000;
     const int moved = mouse_diag.sum_dx || mouse_diag.sum_dy || mouse_diag.max_dx;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    static unsigned rows;   /* #571: a test image's default log level (ERRORS) sends it too, 30 rows a boot */
+    if (moved && serial_out_tier() >= SERIAL_ERRORS && rows < 30 && ++rows)
+#else
     if (moved && serial_out_tier() >= SERIAL_FULL)
+#endif
         printf("MOUSE: takes of 1 / 2 / 3 / 4+ VBLs %u / %u / %u / %u, largest dx %d, raw sums dx %ld dy %ld\n", mouse_diag.win[0], mouse_diag.win[1], mouse_diag.win[2], mouse_diag.win[3],
                mouse_diag.max_dx, mouse_diag.sum_dx, mouse_diag.sum_dy);
     memset(&mouse_diag.win, 0, sizeof(mouse_diag.win));
@@ -259,6 +275,18 @@ void controls_dc_poll(controls_input_t *in, float dt) {
         in->have_mouse = 1;
         mouse_take(in, dt);
     }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    {   /* #571: which keyboard and mouse were found, once each time one comes or goes (8 rows a boot) */
+        static const maple_device_t *said_k, *said_m;
+        static unsigned rows;
+        const maple_device_t *k = ks ? kd : NULL, *m = ms ? md : NULL;
+        if ((k != said_k || m != said_m) && rows < 8) {
+            rows++;
+            printf("CONTROLS: keyboard %c%d, mouse %c%d\n", k ? 'A' + k->port : '-', k ? k->unit : 0, m ? 'A' + m->port : '-', m ? m->unit : 0);
+        }
+        said_k = k; said_m = m;
+    }
+#endif
     keys_track(in, s);
 #if SERIAL_VERBOSE
     mouse_diag_row();
@@ -267,7 +295,13 @@ void controls_dc_poll(controls_input_t *in, float dt) {
 
 unsigned controls_dc_menu_input(int *have_input) {
     controls_input_t in;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    menu_poll = 1;
     controls_dc_poll(&in, 1.0f / 60.0f);
+    menu_poll = 0;
+#else
+    controls_dc_poll(&in, 1.0f / 60.0f);
+#endif
     unsigned input = 0;
     if (have_input) *have_input = in.have_pad || in.have_keyboard;
     if (in.have_pad) {

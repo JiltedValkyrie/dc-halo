@@ -26,4 +26,10 @@ unsigned controls_dc_capture(void);
  * blanks *input while it does. */
 void controls_dc_service_capture(menu_t *menu, unsigned *input);
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* #571: the mouse's raw counts since the match start cleared it (level.c MOUSELOOK row): every take, and the takes made by a menu poll (controls_dc_menu_input), whose movement the look never sees. */
+typedef struct { long abs_dx, abs_dy, menu_abs_dx; unsigned takes, menu_takes; int max_dx; } controls_mouse_tally_t;
+extern controls_mouse_tally_t controls_mouse_tally;
+#endif
+
 #endif

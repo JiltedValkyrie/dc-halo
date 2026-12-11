@@ -40941,6 +40941,30 @@ static int mp_fire_human_weapon(weapon_t *w, int zoomed, const float origin[3], 
  * vehicle guns' vehicle_gun_shots: world_sound, 200, the distance fades it): b6 had none, so a bot's gun was silent and only its impacts were heard. Once a shot, not a pellet.
  * Returns the pellets fired. */
 static uint8_t mp_bot_shot_said;   /* #560: the BOT SHOT row printed this match */
+/* #571 MOUSELOOK row (one a match, at the leave): what the mouse turned on foot. outside: frames whose yaw at the look block was not the yaw the last look block left
+ * (a spawn, a seat, or any other write); a high count with the mouse moving is a write-back. Degrees per 1000 raw counts of those same frames: OpenCE's 0.0022 rad a count is
+ * 126 at look sensitivity 5 (zoom and stun lower it). The takes and menu takes are every poll's: a menu poll's movement is movement the look never got. Longest one way: a turn
+ * in one direction, mouse stops included. */
+static struct { float deg, run, best, yaw_after, raw; unsigned frames, outside; uint8_t have, scheme, sens; } mlook;
+static void mlook_note(float mouse_yaw, float raw_dx, int scheme, int sens) {
+    if (mlook.have && yaw != mlook.yaw_after) mlook.outside++;
+    mlook.have = 1; mlook.scheme = (uint8_t)scheme; mlook.sens = (uint8_t)sens;
+    if (mouse_yaw == 0.0f) return;
+    mlook.frames++;
+    mlook.raw += shz_fabsf(raw_dx);
+    mlook.deg += shz_fabsf(mouse_yaw) * 57.29578f;
+    mlook.run = (mouse_yaw > 0.0f) == (mlook.run > 0.0f) ? mlook.run + mouse_yaw * 57.29578f : mouse_yaw * 57.29578f;
+    if (shz_fabsf(mlook.run) > mlook.best) mlook.best = shz_fabsf(mlook.run);
+}
+static void mlook_row(void) {
+    if (!mlook.have) return;   /* no match frame on foot since the last row */
+    const controls_mouse_tally_t *t = &controls_mouse_tally;
+    const long look_dx = (long)mlook.raw;
+    printf("MOUSELOOK: scheme %u sens %u, takes %u (menu %u), raw dx %ld (menu %ld) dy %ld, largest dx %d, turned %ld deg in %u frames, longest one way %ld deg, %ld deg per 1000, yaw set outside the look %u\n",
+           mlook.scheme, mlook.sens, t->takes, t->menu_takes, t->abs_dx, t->menu_abs_dx, t->abs_dy, t->max_dx, (long)mlook.deg, mlook.frames, (long)mlook.best,
+           look_dx > 0 ? (long)(mlook.deg * 1000.0f / mlook.raw) : 0L, mlook.outside);
+    memset(&mlook, 0, sizeof(mlook));
+}
 static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[3], const float dir[3], int slot, uint32_t seed, int automatic) {
     const wpn_trigger_def_t *t = weapon_trigger(kind, trigger);
     if (!t || t->projectile_def == WPN_NO_PROJECTILE || slot < 0 || slot >= GP_MAX_ACTORS) return 0;   /* no weapons.bin row: no bot shot (the built-in table is the player's) */
@@ -45504,7 +45528,13 @@ resident_fallback:
                         look[0] *= k; look[1] *= k; mouse[0] *= k; mouse[1] *= k;
                     }
                 }
+#if DCE_MULTIPLAYER
+                if (mp_mode) mlook_note(mouse[0], co.mouse_look[0], scheme_eff, ctl->look_sens);   /* #571 */
+#endif
                 yaw += look[0] * dt * 30.0f + mouse[0];
+#if DCE_MULTIPLAYER
+                mlook.yaw_after = yaw;
+#endif
                 pitch += look[1] * dt * 30.0f + mouse[1];
                 pitch = aim_autolevel(ac, &aim_autolevel_held, pitch, move_f, pin != 0 || mouse[1] != 0, aim_has && !aim_mouse_last ? aim_cur.magnetism : 0.0f,   /* player_control.c:1305: mouse aim zeroes magnetism_level */
                                       walk_speed_ticks > 0.0f ? walk_speed_ticks : 1.6f / 30.0f * shz_fabsf(move_f), dt);   /* player_control.c :2086: the unit's translational speed a tick */
@@ -51908,11 +51938,13 @@ static void mp_carnage_frame_draw(int in_pause) {
  * no timeout). 1: leave. */
 static int mp_end_frame(void) {
     static unsigned prev = ~0u;
+    /* #571: no poll before the prompt. A poll here took the mouse movement of the blanks since the frame's own poll, and the look never saw it. prev ~0u: a button
+     * already held when the prompt opens is no press, as before. */
+    if (!mp_live || !mp_live->game.over || !mp_run || mp_run->end_ticks < MP_LEVEL_PROMPT_TICKS) { prev = ~0u; return 0; }
     int have = 0;
     const unsigned input = controls_dc_menu_input(&have);
     const unsigned edge = input & ~prev;
     prev = input;
-    if (!mp_live || !mp_live->game.over || !mp_run || mp_run->end_ticks < MP_LEVEL_PROMPT_TICKS) return 0;
     if (edge & INPUT_BACK) mp_quit = 1;
     return (edge & (INPUT_ACCEPT | INPUT_BACK)) != 0;
 }
@@ -55713,6 +55745,7 @@ static void mp_level_tick(void) {
     if (!r->ready) {   /* the first frame: the map's tags are in */
         r->ready = 1;
         mp_bot_shot_said = 0;   /* #560: the BOT SHOT row once a match */
+        memset(&mlook, 0, sizeof(mlook)); memset(&controls_mouse_tally, 0, sizeof(controls_mouse_tally));   /* #571: the MOUSELOOK row counts this match */
         mp_deathvox_report();
         float range = 0.0f, vs = 0.0f;
         if (hud_game_motion_sensor(&range, &vs)) { r->radar_range = range; r->radar_speed2 = vs * 30.0f * 30.0f; }   /* hud_game.c compares squared wu a tick; the bodies move in wu a second */
@@ -57340,6 +57373,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     free(r->ng_buf); free(r->nav_buf); free(r);
+    mlook_row();   /* #571 */
     printf("MULTIPLAYER leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     return result;
 }
