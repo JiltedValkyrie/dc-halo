@@ -15,7 +15,10 @@ consistent; HYPOTHESIS = guess. Read only: this never writes a map.
   geometry head (cluster and definition): u16 vertices, triangles, parts; +0x28 block info; +0x38 resource block (0x10)  CONFIRMED
   part flag 0x8: the indices are a triangle LIST (3 per triangle), not a strip                                         CONFIRMED
   vertex buffers 0x01 float3 position, 0x18 float2 texcoord, 0x1B tangent space (11:11:10 normal)                      CONFIRMED
-                 0x1F lightmap texcoord u16x2 / 32767 (LIKELY), 0x02 / 0x19 int16 compressed position / texcoord (LIKELY, bounds order), 0x30 unknown
+                 0x1F lightmap texcoord u16x2 / 32767 (LIKELY),
+                 0x02 / 0x19 int16 compressed position / texcoord (LIKELY, bounds order),
+                 0x30 incident light direction, 11:11:10 like 0x1B, zero where unlit (LIKELY:
+                 on Ivory Tower 401 of 11,158 lit vertices lie within 10 degrees of the sky sun)
   collision 3d node child: bytes 2-4 = BACK, bytes 5-7 = FRONT, 24 bit signed, bit 23 leaf, 0xFFFFFF = NONE (solid). distance = n . p - d;
        distance >= 0 takes the SECOND (bytes 5-7) child: REVERSE of Halo CE (decomp 0x14a280 matched)                CONFIRMED
 """
@@ -81,9 +84,17 @@ class Region:
         return (n, self.off(a)) if n > 0 else (0, 0)
 
 
+def incident_dirs(buf):
+    """Unit light directions of a 0x30 buffer; zero where the vertex is unlit."""
+    raw = buf[:, :4].copy().view("<u4").reshape(-1)
+    dirs = h2map.unpack_normal(raw)
+    return np.where((raw == 0)[:, None], 0.0, dirs)
+
+
 def section(rg: Region, sb: int, label: str) -> dict:
     """A geometry section (a cluster at sbsp+0x9C or an instance definition at +0x138) -> vertex arrays, triangles and parts.
     Keys: positions (n,3) float64, uv (n,2) or None, lmuv (n,2) in 0..1 or None, normals (n,3) or None, tris (m,3) int64, tri_part (m,) part index,
+    incident (n,3) light direction when the section has a 0x30 buffer,
     parts [{type, flags, material, start, length}], counts as the section declares them. An empty section has positions None."""
     m, mp = rg.m, rg.mp
     nverts, ntris, nparts = struct.unpack_from("<3H", m, sb)
@@ -139,6 +150,8 @@ def section(rg: Region, sb: int, label: str) -> dict:
         out["normals"] = h2map.unpack_normal(vb[0x1B][:, :4].copy().view("<u4").reshape(-1))
     if 0x1F in vb:
         out["lmuv"] = vb[0x1F][:, :4].copy().view("<u2").reshape(-1, 2).astype(np.float64) / 32767.0
+    if 0x30 in vb:
+        out["incident"] = incident_dirs(vb[0x30])
     pe, pdata = blocks[0]
     idx = np.frombuffer(blocks[0x20][1], "<u2")
     tris, tri_part = [], []

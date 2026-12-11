@@ -50,7 +50,7 @@ TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron":
              "dune": 58000, "warlock": 58500, "deltatap": 59000, "gemini": 59500, "elongation": 60000, "containment": 60500, "triplicate": 61000, "turf": 61500, "backwash": 62000,
              "coagulation": 62500, "headlong": 63000, "waterworks": 63500, "h2_beavercreek": 64000}   # #594: 500 ids each, up to 64499
 SHORT_NAMES = {"turf_bsp0": "turf", "beavercreek": "h2_beavercreek"}   # a BSP whose name is not its map's: its files are named after the map, as every build step names the arena
-CONVERT_VERSION = 1   # written to <short>.h2b.json; h2_maps.convert converts an arena again when its record differs. 1: each base map's own uv scale (#602)
+CONVERT_VERSION = 2   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM
@@ -117,9 +117,61 @@ def home_cluster(b, pos, nrm):
     return (max(votes, key=votes.get), True) if votes else (nearest_cluster(b, pos[sel]), False)
 
 
+EPS_DIV = 1e-12     # keeps a division or normalisation finite
+EPS_AREA = 1e-9     # least triangle area and light length
+EPS_TEXEL = 1e-6    # least length of a filtered normal or mean shade
+SRC_LIGHT = 8       # sources() row slot: light rgb 0..1 per vertex
+SRC_POINT = 9       # sources() row slot: the lightmap texel under each vertex
+
+# Barycentric points of the part of a triangle nearest its first corner.
+CORNER_SAMPLES = np.array([
+    [1.0, 0.0, 0.0],
+    [0.8, 0.1, 0.1],
+    [0.6, 0.3, 0.1],
+    [0.6, 0.1, 0.3],
+    [0.45, 0.275, 0.275],
+])
+
+
+def unit_rows(v):
+    """Each row scaled to length 1 (a zero row stays zero)."""
+    return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), EPS_DIV)
+
+
+def triangle_areas(pos, tris):
+    """Area of each triangle."""
+    e1 = pos[tris[:, 1]] - pos[tris[:, 0]]
+    e2 = pos[tris[:, 2]] - pos[tris[:, 0]]
+    return 0.5 * np.linalg.norm(np.cross(e1, e2), axis=1)
+
+
+def lightmap_light(lm, page, palette, lmuv, tris, pos):
+    """(area light, point light) per vertex. Area light: the lightmap averaged over the corner
+    of each of the vertex's triangles, weighted by triangle area, so a vertex on a seam or a
+    shadow edge no longer takes one texel's light. Point light: the texel under the vertex."""
+    point = lm.sample(page, palette, lmuv)
+    if not len(tris):
+        return point, point
+    area = triangle_areas(pos, tris) + EPS_AREA
+    total = np.zeros((len(lmuv), 3))
+    weight = np.zeros(len(lmuv))
+    for k in range(3):
+        corner = [(k + j) % 3 for j in range(3)]
+        uvs = np.einsum("sj,tjc->tsc", CORNER_SAMPLES, lmuv[tris[:, corner]])
+        rgb = lm.sample(page, palette, uvs.reshape(-1, 2))
+        rgb = rgb.reshape(len(tris), len(CORNER_SAMPLES), 3).mean(1)
+        np.add.at(total, tris[:, k], rgb * area[:, None])
+        np.add.at(weight, tris[:, k], area)
+    lit = total / np.maximum(weight, EPS_DIV)[:, None]
+    return np.where(weight[:, None] > 0, lit, point), point
+
+
 def sources(b, objects=()):
-    """[(home cluster, label, pos, uv, normals, tris, material per tri, part type per tri, light rgb 0..1 per vertex)] for every cluster and placed instance.
-    Light: the lightmap page sampled at the vertex's 0x1F uv (clusters and per-pixel instances); a per-vertex lit instance (policy 1, page -1) takes its
+    """[(home cluster, label, pos, uv, normals, tris, material per tri, part type per tri,
+    light rgb 0..1 per vertex, point light)] for every cluster and placed instance.
+    Point light: the texel under each vertex (the weld's test); the light where there is no page.
+    Light: the lightmap page around the vertex's 0x1F uv (clusters and per-pixel instances,
+    lightmap_light); a per-vertex lit instance (policy 1, page -1) takes its
     geometry bucket's 3 byte vertex colours (h2bsp.Lightmap.instance_rgb: sizes CONFIRMED, order and meaning LIKELY); with no bucket the mean light of its
     home cluster; no lightmap at all: mid grey. `objects` (object_sources): placed scenery, machines and crates, lit as their home cluster is."""
     out = []
@@ -130,11 +182,13 @@ def sources(b, objects=()):
             continue
         pt = np.array([p["type"] for p in c["parts"]], np.int64)[c["tri_part"]]
         mt = np.array([p["material"] for p in c["parts"]], np.int64)[c["tri_part"]]
-        lit = None
+        lit = point = None
         if lm is not None and ci < len(lm.cluster) and lm.cluster[ci][0] >= 0 and c["lmuv"] is not None:
-            lit = lm.sample(int(lm.cluster[ci][0]), int(lm.cluster[ci][1]), c["lmuv"])
+            page, palette = int(lm.cluster[ci][0]), int(lm.cluster[ci][1])
+            lit, point = lightmap_light(lm, page, palette, c["lmuv"], c["tris"], c["positions"])
             means[ci] = lit.mean(0)
-        out.append([ci, c["label"], c["positions"], c["uv"], vertex_normals(c["positions"], c["tris"], c["normals"]), c["tris"], mt, pt, lit])
+        nrm = vertex_normals(c["positions"], c["tris"], c["normals"])
+        out.append([ci, c["label"], c["positions"], c["uv"], nrm, c["tris"], mt, pt, lit, point])
     for k, inst in enumerate(b.instances):
         d = b.defs[inst["definition"]]
         if d["positions"] is None or not len(d["tris"]):
@@ -146,23 +200,29 @@ def sources(b, objects=()):
         pt = np.array([p["type"] for p in d["parts"]], np.int64)[d["tri_part"]]
         mt = np.array([p["material"] for p in d["parts"]], np.int64)[d["tri_part"]]
         home, voted = home_cluster(b, wp, wn)
-        lit = None
+        lit = point = None
         if lm is not None and k < len(lm.instance) and lm.instance[k][0] >= 0 and d["lmuv"] is not None:
-            lit = lm.sample(int(lm.instance[k][0]), int(lm.instance[k][1]), d["lmuv"])
+            page, palette = int(lm.instance[k][0]), int(lm.instance[k][1])
+            lit, point = lightmap_light(lm, page, palette, d["lmuv"], d["tris"], d["positions"])
             LIT_STATS["page"] += 1
         elif lm is not None and (lit := lm.instance_rgb(k)) is not None:   # per-vertex lit: the geometry bucket's RGB buffer
             LIT_STATS["bucket"] += 1
         else:
             LIT_STATS["fallback"] += 1
-        out.append([home, f"instance {k} of {d['label']}", wp, d["uv"], wn, d["tris"], mt, pt, lit])
+        label = f"instance {k} of {d['label']}"
+        out.append([home, label, wp, d["uv"], wn, d["tris"], mt, pt, lit, point])
         if not voted:
             FALLBACK.append(k)
     for ob in objects:
-        out.append([ob["home"], ob["label"], ob["pos"], ob["uv"], ob["nrm"], ob["tris"], ob["mt"], ob["pt"], None])
+        mesh = [ob["pos"], ob["uv"], ob["nrm"], ob["tris"], ob["mt"], ob["pt"]]
+        lights = [None, None]   # SRC_LIGHT, SRC_POINT: filled below
+        out.append([ob["home"], ob["label"]] + mesh + lights)
     flat = np.mean(list(means.values()), 0) if means else np.full(3, 0.5)
     for src in out:   # no page: the home cluster's mean light
-        if src[8] is None:
-            src[8] = np.tile(means.get(src[0], flat), (len(src[2]), 1))
+        if src[SRC_LIGHT] is None:
+            src[SRC_LIGHT] = np.tile(means.get(src[0], flat), (len(src[2]), 1))
+        if src[SRC_POINT] is None:
+            src[SRC_POINT] = src[SRC_LIGHT]
     return out
 
 
@@ -260,10 +320,179 @@ def bump_cutout(mp, name, size):
     return m if m.size == size else m.resize(size, Image.NEAREST)
 
 
-def texture_entry(mp, name, kind, limit, alpha=None, premultiply=False):
+LIT_MIN = 0.3              # shorter mean corner light direction: the triangle is unlit
+RELIEF_MIN_HEIGHT = 0.35   # the relief light stays at least this high above the surface
+RELIEF_MAX = 2.0           # relief shade is clipped to 0..RELIEF_MAX, then scaled to mean 1
+RELIEF_MIN_TILE = 16       # texels per bump repeat at the encoded side; finer bumps stay out
+REPEAT_TOL = 1e-3          # a repeat or shift this close to a whole number is whole
+RELIEF_BAKED = set()       # bases that took their relief, for the report
+RELIEF_SHARED = set()      # bases left plain because their shaders draw different bumps
+
+
+def texture_frames(pos, uv, tris):
+    """Per triangle: unit texture u and v directions, unit normal, area."""
+    e1 = pos[tris[:, 1]] - pos[tris[:, 0]]
+    e2 = pos[tris[:, 2]] - pos[tris[:, 0]]
+    d1 = uv[tris[:, 1]] - uv[tris[:, 0]]
+    d2 = uv[tris[:, 2]] - uv[tris[:, 0]]
+    det = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]
+    det = np.where(np.abs(det) < EPS_DIV, EPS_DIV, det)[:, None]
+    tu = unit_rows((e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) / det)
+    tv = unit_rows((e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) / det)
+    n = np.cross(e1, e2)
+    area = 0.5 * np.linalg.norm(n, axis=1)
+    return tu, tv, unit_rows(n), area
+
+
+def add_light_dirs(out, g):
+    """Adds one section's lit triangles to light_dirs' sums."""
+    tris = g["tris"]
+    tu, tv, n, area = texture_frames(g["positions"], g["uv"], tris)
+    light = g["incident"][tris].mean(1)
+    lit = (np.linalg.norm(light, axis=1) > LIT_MIN) & (area > 0)
+    local = np.stack([(light * axis).sum(1) for axis in (tu, tv, n)], -1)
+    local *= area[:, None]
+    mats = np.array([p["material"] for p in g["parts"]], np.int64)[g["tri_part"]]
+    for m in np.unique(mats[lit]):
+        sel = lit & (mats == m)
+        v, a = out.get(int(m), (np.zeros(3), 0.0))
+        out[int(m)] = (v + local[sel].sum(0), a + float(area[sel].sum()))
+
+
+def light_dirs(b):
+    """h2 material -> (area-weighted sum of its Halo 2 light direction in texture space
+    (u, v, normal), lit area), from the 0x30 buffers of the clusters and instance definitions."""
+    out = {}
+    for g in list(b.clusters) + list(b.defs):
+        if g["positions"] is None or g["uv"] is None or g.get("incident") is None:
+            continue
+        if len(g["tris"]):
+            add_light_dirs(out, g)
+    return out
+
+
+def whole_repeat(x):
+    """True when x is a whole number of repeats, 1 or more."""
+    return x >= 1.0 - REPEAT_TOL and abs(x - round(x)) <= REPEAT_TOL
+
+
+def relief_key(mp, shader):
+    """(base, (bump, repeats)) of a shader; (base, None) when it draws its base without a
+    usable bump; None when it has no base."""
+    r = roles.role(mp, shader)
+    if not r["base"]:
+        return None
+    bm = None
+    if r["kind"] in (cbm_opaque(), roles.TEST):
+        bm = roles.bump_map(mp, shader)
+    if bm is None or bm[0] >= len(r["bitmaps"]):
+        return r["base"], None
+    if 0.0 in r["base_uv"][:2]:
+        return r["base"], None
+    reps = [bm[1][k] / r["base_uv"][k] for k in (0, 1)]
+    if not all(whole_repeat(x) for x in reps):
+        return r["base"], None
+    shift = [bm[1][2 + k] - reps[k] * r["base_uv"][2 + k] for k in (0, 1)]
+    if not all(abs(x - round(x)) <= REPEAT_TOL for x in shift):   # bump off the base's grid
+        return r["base"], None
+    return r["base"], (r["bitmaps"][bm[0]], tuple(int(round(x)) for x in reps))
+
+
+def reliefs(mp, shaders, light):
+    """base bitmap -> (bump, light direction, repeats) for texture_entry. The relief goes into
+    the base texture every shader of that base draws, so a base takes it only when all its
+    shaders draw the same bump at the same repeats. A shader with no lit triangle adds the
+    arena's mean light direction."""
+    total = sum((v for v, _a in light.values()), np.zeros(3))
+    if not np.linalg.norm(total):
+        return {}
+    mean = total / np.linalg.norm(total)
+    keys, sums = {}, {}
+    for i, sh in enumerate(shaders):
+        found = relief_key(mp, sh) if sh else None
+        if found is None:
+            continue
+        base, key = found
+        keys.setdefault(base, set()).add(key)
+        v = light[i][0] if i in light else mean
+        sums[base] = sums.get(base, np.zeros(3)) + v
+    out = {}
+    for base, ks in keys.items():
+        if len(ks) > 1:
+            RELIEF_SHARED.add(base.split(BS)[-1])
+            continue
+        key = next(iter(ks))
+        if key is not None and np.linalg.norm(sums[base]) > 0:
+            out[base] = (key[0], sums[base], key[1])
+    return out
+
+
+def box_resize(plane, size):
+    """A float plane box-filtered to size."""
+    from PIL import Image
+    img = Image.fromarray(plane.astype(np.float32), "F")
+    return np.asarray(img.resize(size, Image.BOX))
+
+
+def bump_normals(mp, bump, tiles, size):
+    """(unit normals, visible share) of the bump map repeated tiles (u, v) times and
+    box-filtered to size, or None. A cut-out texel counts as flat and not visible."""
+    try:
+        idx = mp.p8_bump_indices(bump, 0)
+    except h2o.h2map.H2Error:
+        return None
+    cut = idx == h2o.h2map.P8_CUT
+    nb = h2o.h2map.p8_bump_normals(idx).astype(np.float32)
+    nb[cut] = (0.0, 0.0, 1.0)
+    one = (max(1, size[0] // tiles[0]), max(1, size[1] // tiles[1]))   # one repeat, filtered first
+    planes = [box_resize(nb[..., k], one) for k in range(3)] + [box_resize(~cut, one)]
+    planes = [np.tile(pl, (tiles[1], tiles[0])) for pl in planes]
+    planes = [box_resize(pl, size) if pl.shape[::-1] != tuple(size) else pl for pl in planes]
+    normals = np.stack(planes[:3], -1)
+    normals /= np.maximum(np.linalg.norm(normals, axis=-1, keepdims=True), EPS_TEXEL)
+    return normals, planes[3]
+
+
+def relief_light(light):
+    """The unit light direction, raised to at least RELIEF_MIN_HEIGHT above the surface."""
+    d = np.asarray(light, np.float64)
+    d = d / max(float(np.linalg.norm(d)), EPS_AREA)
+    if d[2] < RELIEF_MIN_HEIGHT:
+        d = np.array([d[0], d[1], RELIEF_MIN_HEIGHT])
+        d /= np.linalg.norm(d)
+    return d
+
+
+def relief_shade(normals, seen, light):
+    """Per-texel shade of the bump under the light: a flat texel is 1, the mean over the
+    visible texels (seen: visible share) is 1."""
+    d = relief_light(light)
+    shade = np.clip((normals @ d) / d[2], 0.0, RELIEF_MAX)
+    mean = float((shade * seen).sum()) / max(float(seen.sum()), EPS_TEXEL)
+    return shade / max(mean, EPS_TEXEL)
+
+
+def apply_relief(img, mp, relief, side):
+    """img with its colour times the relief shade; img itself when the bump is too fine for
+    side or does not decode."""
+    bump, light, tiles = relief
+    if side // max(tiles) < RELIEF_MIN_TILE:
+        return img
+    bumped = bump_normals(mp, bump, tiles, img.size)
+    if bumped is None:
+        return img
+    from PIL import Image
+    px = np.asarray(img).astype(np.float32)
+    shade = relief_shade(bumped[0], bumped[1], light)
+    px[..., :3] = np.clip(px[..., :3] * shade[..., None] + 0.5, 0, 255)
+    return Image.fromarray(px.astype(np.uint8), "RGBA")
+
+
+def texture_entry(mp, name, kind, limit, alpha=None, premultiply=False, relief=None):
     """One Halo 2 bitmap as a bitmaps.pak entry (convert_bitmaps.py's own encoder: square side <= limit, mips, VQ from 32 x 32 up, colour format by alpha).
     alpha: an alpha-test base's cut-out bump (h2_shader_roles alpha), used only when the base's own alpha is solid (#163).
     premultiply: an additive base whose picture is its alpha (h2_shader_roles premultiply: plasma_alpha masks): colour x alpha before the alpha is dropped (#528).
+    relief: (bump, light direction, repeats) from reliefs(): colour x bump shade, before the mips.
     -> (orig w, orig h, side, fmt, flags, mips, blob), or None when the bitmap cannot be decoded."""
     try:
         img = mp.bitmap(name).convert("RGBA")
@@ -289,6 +518,11 @@ def texture_entry(mp, name, kind, limit, alpha=None, premultiply=False):
     else:
         fmt = cbm.FMT_4444
     side = cbm.side_for(img.width, img.height, limit)
+    if relief is not None:
+        relieved = apply_relief(img, mp, relief, side)
+        if relieved is not img:
+            RELIEF_BAKED.add(name.split(BS)[-1])
+        img = relieved
     levels = cbm.mip_chain(img, side)
     px = [cbm.pack_pixels(np.asarray(l), fmt) for l in levels]
     flags = cbm.F_TWIDDLE | cbm.F_MIPS
@@ -311,9 +545,11 @@ def cbm_opaque():
     return 0
 
 
-def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None):
+def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None, relief=None):
     """#101: details (when given) gets base tag id -> (detail tag id, scale) of H2_DETAIL. #602: uvx (when given) gets h2 material -> its base map's uv
-    transform (scale u, scale v, offset u, offset v; h2_shader_roles.uv_transforms) where it is not the identity."""
+    transform (scale u, scale v, offset u, offset v; h2_shader_roles.uv_transforms)
+    where it is not the identity.
+    relief (when given): reliefs(), base bitmap -> its relief for texture_entry."""
     details = {} if details is None else details
     uvx = {} if uvx is None else uvx
     """h2 material index -> (base tag id or NONE, kind, two_sided role), the texture entries and the per-material report. A bitmap shared by shaders is encoded once."""
@@ -326,7 +562,10 @@ def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None)
         if r["base"]:
             leaf = r["base"].split(BS)[-1]
             if r["base"] not in tags:
-                e = texture_entry(mp, r["base"], r["kind"], HIRES_LIMIT if leaf in hires else limit, r.get("alpha"), r.get("premultiply", False))
+                side_limit = HIRES_LIMIT if leaf in hires else limit
+                base_relief = (relief or {}).get(r["base"])
+                e = texture_entry(mp, r["base"], r["kind"], side_limit, r.get("alpha"),
+                                  r.get("premultiply", False), base_relief)
                 tags[r["base"]] = None if e is None else tag_base + len(entries)
                 if e:
                     entries.append((tags[r["base"]],) + e)
@@ -368,17 +607,20 @@ def _key(mtable, m, part_type):
     return (tag if tag != NONE else -1, kind, int(ts))
 
 
-def cut_level(acc, mat_index, short=None, gain=LM_GAIN):
+def cut_level(acc, mat_index, short=None, gain=LM_GAIN, match=None):
     """h2_level_cut.py on the whole level: every part of acc ((cluster, base tag, kind, two sided) -> [(pos, uv, nrm, tris, lit)]) in one mesh, node = the
     part's material, and the kept triangles handed back to their parts (a collapse keeps each corner in its own part). A rebuilt back face whose corners lie
     in two parts (a sheet cut by a cluster border) is dropped and counted. A part left with no triangle goes. An arena in h2_level_cut.WELD has each part
-    welded first (#589). -> the cut's report."""
+    welded first. match: acc's shape, the light the weld tests (default each part's).
+    -> the cut's report."""
     weld = h2lc.weld_record(short)
     if weld:
         welded = [0, 0]
         for k in acc:
             for j, (p, u, nrm, t, lit) in enumerate(acc[k]):
-                rep, lit2, nrm2 = h2lc.weld_part(p, u, nrm, lit, weld["angle"], weld["light"], gain)
+                test = match[k][j] if match else None
+                angle, tol = weld["angle"], weld["light"]
+                rep, lit2, nrm2 = h2lc.weld_part(p, u, nrm, lit, angle, tol, gain, test)
                 welded[0] += len(np.unique(t))
                 welded[1] += len(np.unique(rep[t]))
                 acc[k][j] = (p, u, nrm2, rep[t], lit2)
@@ -420,7 +662,11 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
     uvx = {}   # #602: h2 material -> its base map's uv transform (material_table)
     if textures:
         details = {}
-        mtable, tex_entries, mrows = material_table(b, mp, limit, tag_base, shaders, details, uvx)
+        RELIEF_BAKED.clear()
+        RELIEF_SHARED.clear()
+        relief = reliefs(mp, shaders, light_dirs(b))
+        mtable, tex_entries, mrows = material_table(b, mp, limit, tag_base, shaders, details,
+                                                    uvx, relief)
     else:
         mtable, tex_entries, mrows = {i: (NONE, 0, False) for i in range(len(shaders))}, [], {}
         details = {}
@@ -429,8 +675,9 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
          PROPS_BUILT["gate"]) = h2_props.build(SHORT_NAMES.get(b.name.split(BS)[-1], b.name.split(BS)[-1]), protos, places, mtable, NONE, gates, uvx)   # the arena's name (Turf's level is turf_bsp0)
     # (cluster, base tag, kind, two sided) -> accumulated arrays
     acc = {}
+    acc_point = {}   # the same parts' point light: the weld's test
     uv_split = 0   # #602: vertices copied because two materials of one key scale their base map differently
-    for ci, _label, pos, uv, nrm, tris, mt, pt, lit in srcs:
+    for ci, _label, pos, uv, nrm, tris, mt, pt, lit, point in srcs:
         keys = np.array([_key(mtable, int(m_), int(p_)) for m_, p_ in zip(mt, pt)], np.int64).reshape(-1, 3)
         xf = np.array([uvx.get(int(m_), roles.IDENTITY_UV) for m_ in mt], np.float64).reshape(-1, 4)
         for key in sorted({tuple(int(x) for x in k_) for k_ in keys}):
@@ -446,10 +693,13 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
                 if g != roles.IDENTITY_UV:   # the base map's own scale and offset (h2_shader_roles.uv_transforms), dropped before #602
                     u = u * np.array(g[:2]) + np.array(g[2:])
                 acc.setdefault((ci,) + key, []).append((pos[used], u, nrm[used], inv.reshape(-1, 3), lit[used]))
+                acc_point.setdefault((ci,) + key, []).append(point[used])
     mat_keys = sorted({k[1:] for k in acc})
     mat_index = {k: i for i, k in enumerate(mat_keys)}
     short = b.name.split(BS)[-1]
-    cut_report = cut_level(acc, mat_index, SHORT_NAMES.get(short, short), gain) if level_cut else None   # h2_level_cut.py: the arena's level made lighter (Midship: h2_level_cut.SKIP)
+    cut_report = None
+    if level_cut:   # h2_level_cut.py: the arena's level made lighter (Midship: h2_level_cut.SKIP)
+        cut_report = cut_level(acc, mat_index, SHORT_NAMES.get(short, short), gain, acc_point)
     wind = {k: [0, 0, 0] for k in mat_keys}
     out_verts, out_idx, chunks, cones, owners = [], [], [], [], []
     cluster_first, group_next, vbase, ibase, tri_count, strip_count = [], 0, 0, 0, 0, 0
@@ -537,7 +787,9 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
                 centre=[float(np.mean([p[0] for p in player_starts(mp)])), float(np.mean([p[1] for p in player_starts(mp)]))] if player_starts(mp) else [0.0, 0.0],
                 objects=dict(REPORT_OBJECTS) if objects else None, instance_nearest_box_fallback=len(FALLBACK), instances_lit=dict(LIT_STATS),
                 instance_homes={s[1]: s[0] for s in srcs if s[1].startswith("instance")},
-                uv_transforms=dict(materials=len(uvx), split_vertices=int(uv_split)), convert_version=CONVERT_VERSION)
+                uv_transforms=dict(materials=len(uvx), split_vertices=int(uv_split)),
+                relief=dict(baked=sorted(RELIEF_BAKED), shared_plain=sorted(RELIEF_SHARED)),
+                convert_version=CONVERT_VERSION)
     if cut_report is not None:
         meta["level_cut"] = cut_report   # h2_maps.py converts again when this record is missing or of another h2_level_cut.VERSION
     obj = None

@@ -53,10 +53,14 @@ def weld_record(short: str):
     return dict(angle=w[0], light=w[1]) if w else None
 
 
-def weld_part(pos, uv, nrm, lit, angle, light, gain):
-    """One part's vertices -> (index of each vertex's kept vertex, light, normals). Copies at the same position and texture coordinate whose normals lie
-    within `angle` degrees and whose light (times `gain`, of 255) differs by at most `light` become the first of them, with the mean light and normal."""
-    rgb = np.clip(np.asarray(lit, np.float64) * gain, 0, 1) * 255
+def weld_part(pos, uv, nrm, lit, angle, light, gain, match=None):
+    """One part's vertices -> (index of each vertex's kept vertex, light, normals).
+    Copies at the same position and texture coordinate whose normals lie within `angle`
+    degrees and whose light (times `gain`, of 255) differs by at most `light` become the
+    first of them, with the mean light and normal.
+    match: the light the test reads instead of `lit` (default `lit`)."""
+    test = lit if match is None else match
+    rgb = np.clip(np.asarray(test, np.float64) * gain, 0, 1) * 255
     n = np.asarray(nrm, np.float64)
     nn = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
     _, group = np.unique(np.column_stack([np.round(pos, 4), np.round(uv, 4)]), axis=0, return_inverse=True)

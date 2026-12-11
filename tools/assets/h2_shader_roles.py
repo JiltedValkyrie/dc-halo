@@ -62,10 +62,12 @@ def guess_base(names):
 
 
 IDENTITY_UV = (1.0, 1.0, 0.0, 0.0)
+MAP_BASE, MAP_DETAIL, MAP_BUMP = 0, 1, 2   # map type: low nibble of a bitmap transform remap
 
 
-def uv_transforms(mp, shader: str) -> dict:
-    """#602: shad -> {bitmap index: (scale u, scale v, offset u, offset v)}, each bitmap's texture-coordinate transform as the game sets it. A cache-built shader
+def map_transforms(mp, shader: str) -> dict:
+    """shad -> {bitmap index: (map type, (scale u, scale v, offset u, offset v))}: each
+    bitmap's texture-coordinate transform as the game sets it. A cache-built shader
     keeps no parameter names, but its first postprocess definition keeps the vertex constants (+0x14, 16 B rows) and its template (stem) keeps how the
     passes use them (stem +0x58 postprocess, 0x28 B: implementations +0x18 (6 B: bitmap, pixel and vertex ranges into the remappings) and remappings +0x20
     (4 B); a range is start in bits 0..8, count in bits 9..15: a stem can hold more than 255 remappings). A bitmap remap is (stage, -, -, shad bitmap); a vertex remap of type 0xB0..0xBF is a bitmap transform:
@@ -100,8 +102,21 @@ def uv_transforms(mp, shader: str) -> dict:
             typ, reg, _z, src = remap[vs + j]
             if typ & 0xF0 == 0xB0 and reg >= 1 and (reg - 1) % 4 == 0 and src < len(rows) and (reg - 1) // 4 in stage:
                 su, sv, ou, ov = (float(x) for x in rows[src])
-                out.setdefault(stage[(reg - 1) // 4], (su, sv, ou % 1.0, ov % 1.0))   # a whole-tile offset draws the same as none (the maps repeat)
+                transform = (su, sv, ou % 1.0, ov % 1.0)   # a whole-tile offset draws as none
+                out.setdefault(stage[(reg - 1) // 4], (typ & 0xF, transform))
     return out
+
+
+def uv_transforms(mp, shader: str) -> dict:
+    """shad -> {bitmap index: (scale u, scale v, offset u, offset v)}."""
+    return {i: row for i, (_kind, row) in map_transforms(mp, shader).items()}
+
+
+def bump_map(mp, shader: str):
+    """(bitmap index, uv transform) of the shader's bump map, or None."""
+    items = map_transforms(mp, shader).items()
+    bumps = [(i, row) for i, (kind, row) in items if kind == MAP_BUMP]
+    return min(bumps) if bumps else None
 
 
 def role(mp, shader: str) -> dict:

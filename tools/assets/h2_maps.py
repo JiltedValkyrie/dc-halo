@@ -171,6 +171,12 @@ def old_convert(report, version):
         return True
 
 
+def objects_current(product, name, cut):
+    """True when the arena's objects variant exists and carries the current prop cut."""
+    dcb = product.parent / f"{name}.objects.dcb"
+    return dcb.is_file() and not props_uncut(product, cut)
+
+
 def props_uncut(report, cut):
     """True when an objects arena's <name>.h2b.json has no with_objects.prop_cut record of h2_level_cut.PROP_VERSION: converted again."""
     try:
@@ -198,7 +204,9 @@ def convert(assets=ASSETS, maps=MAPS, run=subprocess.run):
     made = []
     for name, product, argv in jobs:
         arena = product.name.endswith(".h2b.json")
-        if product.is_file() and ("--objects" not in argv or ((product.parent / f"{name}.objects.dcb").is_file() and not props_uncut(product, h2_level_cut))) and not uncut(name, product, h2_level_cut)                 and not (arena and old_convert(product, convert_h2bsp.CONVERT_VERSION)):   # a plain conversion of an objects arena is made again (#499); a converter change too (#602)
+        objects_ok = "--objects" not in argv or objects_current(product, name, h2_level_cut)
+        current = product.is_file() and objects_ok and not uncut(name, product, h2_level_cut)
+        if current and not (arena and old_convert(product, convert_h2bsp.CONVERT_VERSION)):
             continue
         print(f"Halo 2 conversion: {name} ...", flush=True)
         result = run(argv, env=env)
