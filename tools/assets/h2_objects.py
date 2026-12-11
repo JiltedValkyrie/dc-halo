@@ -110,6 +110,9 @@ def collision_bsps(mp, tag: str) -> list:
             bn, bo = mp.block(po, 4)
             for k in range(bn):
                 t = h2c.read_tables(_Tag(mp), bo + 0x44 * k + 4)
+                t, dropped = h2c.drop_broken_surfaces(t)
+                if dropped:
+                    print(f"h2_objects: {cname}: {dropped} surfaces with an open edge ring dropped")
                 if t["n3"] and t["surf"]:
                     out.append((struct.unpack_from("<H", mp.m, bo + 0x44 * k)[0], t))
         return out

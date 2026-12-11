@@ -229,6 +229,30 @@ class CollisionBox(unittest.TestCase):   # #75: a render-bounds box for cover th
         self.assertEqual(hc.COLLISION_BOXES, {"scenarios\\multi\\cyclotron\\cyclotron": (16, 41)})
 
 
+class OpenRing(unittest.TestCase):   # an object surface whose edge ring does not close
+    SHEET = dict(   # a two-sided sheet whose back surface's forward links point to themselves
+        n3=[(0, hc.NONE32, hc.LEAF)],
+        pl=[(1.0, 0.0, 0.0, 0.0)],
+        leaf=[(0, 1, 0)],
+        ref=[(0, hc.LEAF)],
+        n2=[],
+        surf=[(0, 0, 0, 0, -1), (0, 0, 0, 0, -1)],
+        edge=[(2, 1, 0, 1, 1, 0), (3, 2, 1, 2, 1, 0), (0, 3, 2, 3, 1, 0), (1, 0, 3, 0, 1, 0)],
+        vert=[(0.0, -1.0, 0.0, 3), (0.0, 1.0, 0.0, 0), (0.0, 1.0, 1.0, 1), (0.0, -1.0, 1.0, 2)],
+    )
+
+    def test_unlisted_open_ring_is_dropped(self):
+        t, dropped = hc.drop_broken_surfaces(self.SHEET)
+        self.assertEqual(dropped, 1)
+        self.assertEqual(len(t["surf"]), 1)
+        cf.build_model(cf.Bsp(hc.pack(t), 0), objects=True)
+
+    def test_listed_open_ring_stops_the_bake(self):
+        t = dict(self.SHEET, ref=[(0, hc.LEAF | 1)])
+        with self.assertRaises(ValueError):
+            hc.drop_broken_surfaces(t)
+
+
 @unittest.skipUnless(h2bsp.h2map.find_map("cyclotron.map"), "no cyclotron.map")
 class CyclotronSlabs(unittest.TestCase):   # #75 her report: the broken concrete cover on Ivory Tower is solid
     def test_slabs_are_solid_and_cost_is_measured(self):

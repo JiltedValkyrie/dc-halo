@@ -126,6 +126,90 @@ def solid(t: dict, p) -> bool:
     raise ValueError("tree walk did not end")
 
 
+MIN_RING = 3   # edges a surface ring needs to enclose an area
+SURFACE_INDEX = 0x7FFFFFFF   # the surface index bits of a LEAF reference
+
+
+def ring_step(edge, s: int):
+    """(start vertex, end vertex, next edge) of `edge` on surface s's ring, None when it does not
+    border s."""
+    a, b, fwd, bwd, left, right = edge
+    if left == s:
+        return a, b, fwd
+    if right == s:
+        return b, a, bwd
+    return None
+
+
+def ring_closes(t: dict, s: int) -> bool:
+    """Whether surface s's edge ring walks back to its first edge as a closed loop of at least
+    MIN_RING edges (what collision_features.rings_of needs)."""
+    edges = t["edge"]
+    first = t["surf"][s][1]
+    e = first
+    ring = []
+    while 0 <= e < len(edges) and len(ring) < len(edges):
+        step = ring_step(edges[e], s)
+        if step is None:
+            return False
+        ring.append(step)
+        e = step[2]
+        if e == first:
+            break
+    if e != first or len(ring) < MIN_RING:
+        return False
+    return all(ring[i][1] == ring[(i + 1) % len(ring)][0] for i in range(len(ring)))
+
+
+def listed_surfaces(t: dict) -> set:
+    """The surfaces a leaf reaches: one-surface references and bsp2d tree leaves."""
+    roots = [root for _des, root in t["ref"]]
+    roots += [child for row in t["n2"] for child in row[3:5]]
+    return {r & SURFACE_INDEX for r in roots if r != NONE32 and r & LEAF}
+
+
+def renumber_root(root: int, new: dict) -> int:
+    """A reference root with its surface renumbered; a bsp2d node or NONE stays."""
+    if root == NONE32 or not root & LEAF:
+        return root
+    return LEAF | new[root & SURFACE_INDEX]
+
+
+def rewire_edge(e: int, edge, dropped: set, new: dict):
+    """Edge e with its surfaces renumbered. A side on a dropped surface takes the other side's
+    surface, so the edge is no longer a collision edge (collision_features.edge_validity: same
+    plane). An edge whose left side goes is reversed, so the kept ring still walks it. An edge
+    with both sides dropped stops the bake."""
+    a, b, fwd, bwd, left, right = edge
+    if left in dropped and right in dropped:
+        raise ValueError(f"edge {e}: both surfaces have an open edge ring")
+    if left in dropped:
+        return (b, a, bwd, fwd, new[right], new[right])
+    if right in dropped:
+        return (a, b, fwd, bwd, new[left], new[left])
+    return (a, b, fwd, bwd, new[left], new[right])
+
+
+def drop_broken_surfaces(t: dict):
+    """(tables, count): t without the surfaces whose edge ring does not close (no area). No leaf
+    may list such a surface: one that does stops the bake."""
+    dropped = {s for s in range(len(t["surf"])) if not ring_closes(t, s)}
+    if not dropped:
+        return t, 0
+    listed = dropped & listed_surfaces(t)
+    if listed:
+        raise ValueError(f"surfaces {sorted(listed)} have an open edge ring and a leaf lists them")
+    kept = [s for s in range(len(t["surf"])) if s not in dropped]
+    new = {s: k for k, s in enumerate(kept)}
+    out = dict(t)
+    out["surf"] = [t["surf"][s] for s in kept]
+    out["edge"] = [rewire_edge(e, edge, dropped, new) for e, edge in enumerate(t["edge"])]
+    out["ref"] = [(des, renumber_root(root, new)) for des, root in t["ref"]]
+    out["n2"] = [(*row[:3], renumber_root(row[3], new), renumber_root(row[4], new))
+                 for row in t["n2"]]
+    return out, len(dropped)
+
+
 def leaf_surface_lists(t: dict):
     """Per leaf the surfaces its references reach (collision_features.leaf_lists on this table set)."""
     import collision_features as cf

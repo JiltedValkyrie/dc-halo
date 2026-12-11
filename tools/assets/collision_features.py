@@ -353,7 +353,7 @@ def build_model(bsp, objects=False):
     for sid, s in enumerate(order):
         for k, (e, rev, start, end) in enumerate(rings[s]):
             t = edges[e][4 + (0 if rev else 1)]
-            t = t if 0 <= t < ns else -1
+            t = t if 0 <= t < ns and t != s else -1   # s on both sides: an open edge
             cands = [x for x in directed.get((end, start), []) if x != s]
             ok = not cands if t < 0 else (len(cands) == 1 and cands[0] == t)
             todo.append((sid, k, t, rev, ok))
