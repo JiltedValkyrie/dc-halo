@@ -63,13 +63,24 @@ H2_TO_CE = {   # Scholar 2026-11-02 (MP_DISC3_MAP_PICKS.md), Lead ratified; Halo
     # Zanzibar (#52), host bloodgulch: camo, same pattern as over_shield (the CE eqip is powerups\active camouflage); the vehicle itmc rows wait for Scholar
     "objects\\powerups\\active_camouflage\\active_camouflage": "powerups\\active camouflage",
 }
+# The Map Pack maps (#589), stand-ins decided 2026-12-11 (tracker F-MMP-SWAP-*): the Brute plasma rifle is the CE plasma rifle, the Sentinel beam the CE sniper
+# rifle (as the beam rifle); an ammo pickup is its gun's swap's CE ammo pickup (both hosts carry each one). Kept apart so the retail hosts' tables stay as they were.
+H2_PACK_TO_CE = {
+    "objects\\weapons\\rifle\\brute_plasma_rifle\\brute_plasma_rifle": "weapons\\plasma rifle\\plasma rifle",
+    "objects\\characters\\sentinel_aggressor\\weapons\\beam\\sentinel_aggressor_beam": "weapons\\sniper rifle\\sniper rifle",
+    "objects\\powerups\\sniper_rifle_ammo\\sniper_rifle_ammo": "powerups\\sniper rifle ammo\\sniper rifle ammo",
+    "objects\\powerups\\battle_rifle_ammo\\br_ammo": "powerups\\pistol ammo\\pistol ammo",
+    "objects\\powerups\\pistol_ammo\\pistol_ammo": "powerups\\pistol ammo\\pistol ammo",
+    "objects\\powerups\\shotgun_ammo\\shotgun_ammo": "powerups\\shotgun ammo\\shotgun ammo",
+    "objects\\powerups\\smg_ammo\\smg_ammo": "powerups\\assault rifle ammo\\assault rifle ammo",
+}
 
 
 def ce_target(h2):
     """the tag path a Halo 2 item is placed as: the Halo 2 gun itself when the engine has it as a kind (a row of mp_h2_guns.GUNS, with WPN_H2_ON), else its Halo CE swap"""
     import mp_h2_guns
     import mp_h2_weapons
-    return h2 if mp_h2_weapons.enabled() and any(g["weapon"] == h2 for g in mp_h2_guns.GUNS) else H2_TO_CE[h2]
+    return h2 if mp_h2_weapons.enabled() and any(g["weapon"] == h2 for g in mp_h2_guns.GUNS) else H2_TO_CE[h2] if h2 in H2_TO_CE else H2_PACK_TO_CE[h2]
 
 
 H2_ZANZIBAR_ONLY = ("objects\\powerups\\active_camouflage\\active_camouflage",)   # Zanzibar's host (bloodgulch) has the camo eqip, hangemhigh does not
@@ -82,6 +93,22 @@ H2_MAP_TARGETS = {   # the CE paths a hosted map's mpgame rows name = what the h
                       "weapons\\rocket launcher\\rocket launcher", "weapons\\assault rifle\\assault rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\frag grenade\\frag grenade",
                       "weapons\\plasma grenade\\plasma grenade"),   # #541: its 10 targets, host bloodgulch
 }
+_P, _SG, _ND, _PR, _PP, _RL, _AR, _SR = ("weapons\\pistol\\pistol", "weapons\\shotgun\\shotgun", "weapons\\needler\\needler", "weapons\\plasma rifle\\plasma rifle",
+                                         "weapons\\plasma pistol\\plasma pistol", "weapons\\rocket launcher\\rocket launcher", "weapons\\assault rifle\\assault rifle", "weapons\\sniper rifle\\sniper rifle")
+_FG, _PG, _RLA, _CAMO, _OS = ("weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade", "powerups\\rocket launcher ammo\\rocket launcher ammo",
+                              "powerups\\active camouflage", "powerups\\over shield")
+H2_MAP_TARGETS.update({   # the Map Pack maps (#589): the swaps of the items each map's collections name (listed from the maps 2026-12-11)
+    "dune": (_P, _SG, _ND, _PR, _PP, _RL, _AR, _SR, _FG, _PG),
+    "warlock": (_P, _SG, _ND, _PR, _FG, _PG, _CAMO),
+    "deltatap": (_P, _SG, _ND, _PR, _PP, _SR, _FG, _PG),
+    "gemini": (_SG, _ND, _PR, _PP, _RL, _SR, _PG, _OS),
+    "elongation": (_P, _SG, _PR, _PP, _RL, _AR, _FG, _PG),
+    "containment": (_P, _SG, _ND, _PR, _PP, _RL, _AR, _SR, _FG, _PG, _RLA, _CAMO, _OS),
+    "triplicate": (_P, _SG, _PR, _PP, _RL, _AR, _SR, _FG, _PG, _RLA, "powerups\\sniper rifle ammo\\sniper rifle ammo", _OS),
+    "turf": (_P, _SG, _PR, _PP, _RL, _AR, _SR, _FG, _PG, "powerups\\pistol ammo\\pistol ammo", "powerups\\shotgun ammo\\shotgun ammo",
+             "powerups\\assault rifle ammo\\assault rifle ammo", "powerups\\sniper rifle ammo\\sniper rifle ammo"),
+    "backwash": (_P, _SG, _PR, _PP, _RL, _AR, _SR, _FG, _PG, _CAMO),
+})
 
 
 def i16(mm, off):
@@ -113,7 +140,7 @@ def hill_points(rows):
     return hull
 
 
-SPREAD_MAPS = ("foundation", "colossus", "burial_mounds", "ascension")   # #541 maps: the cut by spread; Lockout (66 rows) and Zanzibar (112) keep the match's own first 64
+SPREAD_MAPS = ("foundation", "colossus", "burial_mounds", "ascension", "dune", "warlock", "deltatap", "gemini", "elongation", "containment", "triplicate", "turf", "backwash")   # #541 and Map Pack (#589) maps: the cut by spread; Lockout (66 rows) and Zanzibar (112) keep the match's own first 64
 MAX_STARTS = 64   # src/mp_level.h MP_LEVEL_MAX_STARTS: the match keeps the first 64 starts of its game type and drops the rest
 
 
@@ -229,7 +256,7 @@ def from_h2(m, spread=False):
             for p in range(pn):
                 weight, = struct.unpack_from("<f", mm, po + 16 * p)
                 h2 = m.ref_name(struct.unpack_from("<I", mm, po + 16 * p + 8)[0])
-                if h2 not in H2_TO_CE:
+                if h2 not in H2_TO_CE and h2 not in H2_PACK_TO_CE:
                     raise ValueError(f"{itmc}: Halo 2 item {h2!r} has no CE swap (H2_TO_CE)")
                 perms.append((weight, path_id(ce_target(h2))))
             coll_index[itmc] = len(collections)
@@ -239,7 +266,7 @@ def from_h2(m, spread=False):
         items.append((pos, yaw, tuple(i16(mm, e + 4 + 2 * j) for j in range(4)), -1, i16(mm, e + EQUIP_SPAWN),
                       struct.unpack_from("<I", mm, e)[0] & 0xFFFF, coll_index[itmc]))
     for h2 in start_weapons(m, o):   # a map's starting gun that is a Halo 2 gun is a path of the match with no row: the engine keeps the kind of every path (level.c mp_h2_kinds_skipped). A gun that swaps to a CE one needs no path, the CE kinds always load
-        if h2 not in H2_TO_CE:
+        if h2 not in H2_TO_CE and h2 not in H2_PACK_TO_CE:
             raise ValueError(f"starting weapon {h2!r} has no CE swap (H2_TO_CE)")
         if ce_target(h2) == h2:
             path_id(h2)

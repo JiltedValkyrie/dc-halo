@@ -45,7 +45,10 @@ NONE = 0xFFFFFFFF
 BS = chr(92)
 TAG_BASE = 50000     # synthetic bitmaps.pak tag ids of the Halo 2 textures (find_entry matches the u32; detail layers keep 16 bits, so under 65536); P5 checks the host's tag count
 # One block of 1000 ids per arena: all of them live in the same host's tag space (level.c find_entry; stage_h2_arena.check_pak_clash), the objects variant uses at most 56
-TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron": 53000, "ascension": 54000, "burial_mounds": 55000, "colossus": 56000, "foundation": 57000}
+TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron": 53000, "ascension": 54000, "burial_mounds": 55000, "colossus": 56000, "foundation": 57000,
+             # the Map Pack maps (#589): 500 ids each (the largest, Turf's objects variant, uses under 100), up to 62499
+             "dune": 58000, "warlock": 58500, "deltatap": 59000, "gemini": 59500, "elongation": 60000, "containment": 60500, "triplicate": 61000, "turf": 61500, "backwash": 62000}
+SHORT_NAMES = {"turf_bsp0": "turf"}   # a BSP whose name is not its map's: its files are named after the map, as every build step names the arena
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM
@@ -358,10 +361,20 @@ def _key(mtable, m, part_type):
     return (tag if tag != NONE else -1, kind, int(ts))
 
 
-def cut_level(acc, mat_index):
+def cut_level(acc, mat_index, short=None, gain=LM_GAIN):
     """h2_level_cut.py on the whole level: every part of acc ((cluster, base tag, kind, two sided) -> [(pos, uv, nrm, tris, lit)]) in one mesh, node = the
     part's material, and the kept triangles handed back to their parts (a collapse keeps each corner in its own part). A rebuilt back face whose corners lie
-    in two parts (a sheet cut by a cluster border) is dropped and counted. A part left with no triangle goes. -> the cut's report."""
+    in two parts (a sheet cut by a cluster border) is dropped and counted. A part left with no triangle goes. An arena in h2_level_cut.WELD has each part
+    welded first (#589). -> the cut's report."""
+    weld = h2lc.weld_record(short)
+    if weld:
+        welded = [0, 0]
+        for k in acc:
+            for j, (p, u, nrm, t, lit) in enumerate(acc[k]):
+                rep, lit2, nrm2 = h2lc.weld_part(p, u, nrm, lit, weld["angle"], weld["light"], gain)
+                welded[0] += len(np.unique(t))
+                welded[1] += len(np.unique(rep[t]))
+                acc[k][j] = (p, u, nrm2, rep[t], lit2)
     order = [(k, j) for k in sorted(acc) for j in range(len(acc[k]))]
     base, P, U, T, N, n = [], [], [], [], [], 0
     for k, j in order:
@@ -381,6 +394,8 @@ def cut_level(acc, mat_index):
         acc[k] = [x for x in acc[k] if len(x[3])]
         if not acc[k]:
             del acc[k]
+    if weld:
+        rep["weld"] = dict(weld, vertices=welded)
     return rep
 
 
@@ -415,7 +430,8 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
             acc.setdefault((ci,) + key, []).append((pos[used], uv[used] if uv is not None else np.zeros((len(used), 2)), nrm[used], inv.reshape(-1, 3), lit[used]))
     mat_keys = sorted({k[1:] for k in acc})
     mat_index = {k: i for i, k in enumerate(mat_keys)}
-    cut_report = cut_level(acc, mat_index) if level_cut else None   # h2_level_cut.py: the arena's level made lighter (Midship: h2_level_cut.SKIP)
+    short = b.name.split(BS)[-1]
+    cut_report = cut_level(acc, mat_index, SHORT_NAMES.get(short, short), gain) if level_cut else None   # h2_level_cut.py: the arena's level made lighter (Midship: h2_level_cut.SKIP)
     wind = {k: [0, 0, 0] for k in mat_keys}
     out_verts, out_idx, chunks, cones, owners = [], [], [], [], []
     cluster_first, group_next, vbase, ibase, tri_count, strip_count = [], 0, 0, 0, 0, 0
@@ -615,6 +631,7 @@ def main(argv=None):
     mp = h2bsp.open_map(a.map)
     b = h2bsp.Bsp(mp, a.bsp)
     short = b.name.split("\\")[-1]
+    short = SHORT_NAMES.get(short, short)
     if a.tag_base is None:
         a.tag_base = TAG_BASES.get(short, TAG_BASE)
     blob, owners, cones, meta, obj, tex = convert(b, mp, a.obj, not a.no_textures, a.limit, a.tag_base, a.lm_gain, False, h2lc.applies(short))

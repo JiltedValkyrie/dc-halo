@@ -20,10 +20,24 @@ Disc 3 staging: tools/stage_discs.py (DISC_MP, these folders + the root files ev
 DISC_MP = 3
 MP_MAPS = {"beavercreek": DISC_MP, "sidewinder": DISC_MP, "damnation": DISC_MP, "ratrace": DISC_MP, "prisoner": DISC_MP, "hangemhigh": DISC_MP, "chillout": DISC_MP, "carousel": DISC_MP, "boardingaction": DISC_MP, "bloodgulch": DISC_MP, "wizard": DISC_MP, "putput": DISC_MP, "longest": DISC_MP}   # map name (her ISO maps/<name>.map) -> disc; the folder is the name
 BODY_PATHS = ("characters\\cyborg_mp\\cyborg_mp", "characters\\cyborg\\cyborg")   # the MP player unit (matg multiplayer information, CONFIRMED) first, the campaign Chief's second
-MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
+MP_H2_RETAIL = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
                 "foundation": "hangemhigh", "colossus": "hangemhigh", "burial_mounds": "bloodgulch", "ascension": "hangemhigh"}   # Halo 2 map -> its CE host folder (decision 2026-11-02, plan section 1; #541: a map with Warthogs or Ghosts goes to bloodgulch, the folder with those vehicle types, the rest to hangemhigh)
-MP_H2_OBJECTS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension")   # the hosted Halo 2 maps staged as the convert_h2bsp.py --objects variant (placed scenery, machines and crates + their solids, the props cut by h2_level_cut.cut_prop): Midship since #499, every arena since 2026-12-10 (F-H2-PROPS-CUT)
-MP_H2_VEHICLES = ("zanzibar", "burial_mounds")   # the hosted Halo 2 maps that place vehicles: <host>/vehicles_<h2>.bin (export_vehicles_h2.py, map_mp_t vehicles; #52)
+MP_H2_PACK = {"dune": "bloodgulch", "warlock": "hangemhigh", "deltatap": "hangemhigh", "gemini": "hangemhigh", "elongation": "hangemhigh",
+              "containment": "bloodgulch", "triplicate": "bloodgulch", "turf": "bloodgulch", "backwash": "hangemhigh"}   # the Map Pack maps (#589): only from the builder's own Map Pack disc (HALO2_MMP_XISO, h2_maps.ensure_pack); same host rule (Relic, Containment, Terminal and Turf place vehicles)
+MP_H2_ALL = {**MP_H2_RETAIL, **MP_H2_PACK}
+
+
+def _pack_installed(name):
+    """True when <name>.map is in a DCE_H2_MAPS folder or export/h2/maps (the h2map.find_map folders; standard library only here)."""
+    from pathlib import Path
+    import os
+    folders = [Path(p) for p in os.environ.get("DCE_H2_MAPS", "").split(os.pathsep) if p] + [Path(__file__).resolve().parents[2] / "export" / "h2" / "maps"]
+    return any((d / f"{name}.map").is_file() for d in folders)
+
+
+MP_H2_HOSTED = {**MP_H2_RETAIL, **{h2: host for h2, host in MP_H2_PACK.items() if _pack_installed(h2)}}   # what this build hosts: the retail maps, then each Map Pack map whose .map was extracted (none: the retail set, byte for byte)
+MP_H2_OBJECTS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension") + tuple(MP_H2_PACK)   # the hosted Halo 2 maps staged as the convert_h2bsp.py --objects variant (placed scenery, machines and crates + their solids, the props cut by h2_level_cut.cut_prop): Midship since #499, every arena since 2026-12-10 (F-H2-PROPS-CUT)
+MP_H2_VEHICLES = ("zanzibar", "burial_mounds", "dune", "containment", "triplicate", "turf")   # the hosted Halo 2 maps that place vehicles: <host>/vehicles_<h2>.bin (export_vehicles_h2.py, map_mp_t vehicles; #52)
 MP_STEPS = ("netgame", "mp-nav")
 
 

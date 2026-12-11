@@ -24,6 +24,11 @@ H2_VEHICLE_SWAP = {
     BS.join(("multiplayer", "single_vehicles", "warthog")): (BS.join(("vehicles", "warthog", "warthog")),),
     BS.join(("multiplayer", "single_vehicles", "ghost")): (BS.join(("vehicles", "ghost", "ghost_mp")),),
     BS.join(("multiplayer", "single_vehicles", "h_turret_ap")): None,
+    # the Map Pack maps (#589, tracker F-MMP-SWAP-*): Containment's Scorpions are the host's. Its Banshees and Terminal's Wraith are dropped until a CE Banshee and Wraith
+    # are in a match host (neither CE host, bloodgulch or hangemhigh, has one): OPEN
+    BS.join(("multiplayer", "single_vehicles", "scorpion")): (BS.join(("vehicles", "scorpion", "scorpion_mp")),),
+    BS.join(("multiplayer", "single_vehicles", "banshee")): None,
+    BS.join(("multiplayer", "single_vehicles", "wraith")): None,
 }
 
 

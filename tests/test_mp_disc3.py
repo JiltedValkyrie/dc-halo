@@ -54,11 +54,13 @@ class MpSteps(unittest.TestCase):
         self.assertIn('f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED', src)   # a hosted Halo 2 map's rows (mpgame_midship.bin, mpnav_midship.bin)
 
     def test_hosted_h2_steps(self):   # S4b: MIDSHIP, LOCKOUT and IVORY TOWER in hangemhigh
-        self.assertEqual(mp_maps.MP_H2_HOSTED, {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
+        self.assertEqual(mp_maps.MP_H2_RETAIL, {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
                                                  "foundation": "hangemhigh", "colossus": "hangemhigh", "burial_mounds": "bloodgulch", "ascension": "hangemhigh"})
+        self.assertEqual(list(mp_maps.MP_H2_HOSTED)[:len(mp_maps.MP_H2_RETAIL)], list(mp_maps.MP_H2_RETAIL))   # then the extracted Map Pack maps (#589)
+        self.assertTrue(set(mp_maps.MP_H2_HOSTED) <= set(mp_maps.MP_H2_ALL))
         t = build_map.steps("hangemhigh")
-        order = list(t)
-        self.assertEqual(order[-6:], [f"{k}-{h2}" for h2 in ("foundation", "colossus", "ascension") for k in ("netgame", "mp-nav")])   # after the host's own
+        order = [s for s in t if not any(s.endswith("-" + p) for p in mp_maps.MP_H2_PACK)]   # the retail steps (a Map Pack map's come after them)
+        self.assertEqual(order[-6:],[f"{k}-{h2}" for h2 in ("foundation", "colossus", "ascension") for k in ("netgame", "mp-nav")])   # after the host's own
         for h2, host in mp_maps.MP_H2_HOSTED.items():
             ts = build_map.steps(host)
             self.assertEqual(ts[f"netgame-{h2}"], ["tools/assets/export_netgame_h2.py", h2, f"assets_build/{host}/mpgame_{h2}.bin"])

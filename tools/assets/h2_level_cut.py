@@ -35,8 +35,52 @@ AIM_TOLERANCE = 0.02
 SKIP = ("midship",)  # converted as before
 
 
+# The weld (#589, Map Pack maps only): in these maps nearly every vertex is copied at each lightmap and normal seam (Warlock: 84 % of its vertices belong to
+# one triangle), so decimate.py finds no vertex to collapse onto and the cut stops at once. Before the cut, the copies at one position and texture coordinate
+# whose normals lie within the angle (degrees) and whose baked light lies within the tolerance (of 255) become one vertex, with their mean light and normal.
+# Keyed by the arena name; an arena not listed is converted as before, byte for byte. Halo: DCE DEPARTURE (vertex cost): light is averaged across the
+# merged seams, creases under dynamic light are softer.
+WELD = {"warlock": (45, 64), "turf": (30, 32)}
+
+
 def applies(short: str) -> bool:
     return short not in SKIP
+
+
+def weld_record(short: str):
+    """What convert_h2bsp.py writes as level_cut.weld for this arena, without the counts (h2_maps.uncut compares it): None for an arena with no weld."""
+    w = WELD.get(short)
+    return dict(angle=w[0], light=w[1]) if w else None
+
+
+def weld_part(pos, uv, nrm, lit, angle, light, gain):
+    """One part's vertices -> (index of each vertex's kept vertex, light, normals). Copies at the same position and texture coordinate whose normals lie
+    within `angle` degrees and whose light (times `gain`, of 255) differs by at most `light` become the first of them, with the mean light and normal."""
+    rgb = np.clip(np.asarray(lit, np.float64) * gain, 0, 1) * 255
+    n = np.asarray(nrm, np.float64)
+    nn = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    _, group = np.unique(np.column_stack([np.round(pos, 4), np.round(uv, 4)]), axis=0, return_inverse=True)
+    group = group.reshape(-1)
+    cos_a = np.cos(np.radians(angle))
+    rep = np.arange(len(pos))
+    firsts = {}
+    for v in np.argsort(group, kind="stable"):
+        kept = firsts.setdefault(int(group[v]), [])
+        for r in kept:
+            if nn[v] @ nn[r] >= cos_a and np.abs(rgb[v] - rgb[r]).max() <= light:
+                rep[v] = r
+                break
+        else:
+            kept.append(int(v))
+    lit2, nrm2 = np.array(lit, np.float64), n.copy()
+    total, count, ntotal = np.zeros_like(lit2), np.zeros(len(pos)), np.zeros_like(nrm2)
+    np.add.at(total, rep, lit2)
+    np.add.at(count, rep, 1)
+    np.add.at(ntotal, rep, nn)
+    keep = np.unique(rep)
+    lit2[keep] = total[keep] / count[keep, None]
+    nrm2[keep] = ntotal[keep] / np.maximum(np.linalg.norm(ntotal[keep], axis=1, keepdims=True), 1e-9)
+    return rep, lit2.astype(np.asarray(lit).dtype), nrm2.astype(np.asarray(nrm).dtype)
 
 
 def _back_faces(pos, tris):

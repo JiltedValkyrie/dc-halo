@@ -128,10 +128,10 @@ def _arena_steps():
     def collision(h2, suffix):   # the collision the nav is baked over: the objects variant's for the arenas that stage it (mp_nav_bake.map_paths, #499)
         return "^h2/{arena}/{arena}" + (".objects" if h2 in mp_maps.MP_H2_OBJECTS else "") + suffix
     return {f"mp-nav-{h2}": {**NAV, "arena": h2, "inputs": (collision(h2, ".dcc"), collision(h2, ".dcm"), "mpgame_{arena}.bin"),
-                             "outputs": ("mpnav_{arena}.bin",)} for h2 in mp_maps.MP_H2_HOSTED}
+                             "outputs": ("mpnav_{arena}.bin",)} for h2 in mp_maps.MP_H2_ALL}
 
 
-STEPS.update(_arena_steps())   # mp-nav-<h2>: the hosted Halo 2 arenas (mp_maps.MP_H2_HOSTED), each its own inputs and output
+STEPS.update(_arena_steps())   # mp-nav-<h2>: every Halo 2 arena that can be hosted (mp_maps.MP_H2_ALL, Map Pack maps too: the table does not depend on what is extracted), each its own inputs and output
 
 
 def config_value(key):

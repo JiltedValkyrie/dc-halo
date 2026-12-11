@@ -28,6 +28,7 @@ ASSETS = ROOT / "assets_build"
 H2_MAPS = ("01b_spacestation.map", "mainmenu.map", "shared.map", "single_player_shared.map", "03a_oldmombasa.map", "05b_deltatowers.map",
            "07b_forerunnership.map", "08b_deltacontrol.map", "cyclotron.map", "lockout.map", "midship.map", "zanzibar.map",
            "ascension.map", "burial_mounds.map", "colossus.map", "foundation.map")
+PACK_MAPS = ("dune.map", "warlock.map", "deltatap.map", "gemini.map", "elongation.map", "containment.map", "triplicate.map", "turf.map", "backwash.map")   # the Map Pack maps a match can host (mp_maps.MP_H2_PACK, #589): optional, only from HALO2_MMP_XISO, where the disc keeps them under demos/dlc/<pack>/
 ARENAS = ("lockout", "zanzibar", "midship", "cyclotron", "ascension", "burial_mounds", "colossus", "foundation")   # the first four are arena_bake.H2_ARENAS (FIREFIGHT), the last four match maps only (#541): plain levels; the arenas in mp_maps.MP_H2_OBJECTS (Midship, #499) are converted with --objects too (the FIREFIGHT H2_OBJECTS=1 variant stays opt-in)
 SKY_NAME = "gallery_h2sky.bin"
 THEME_NAME = "gallery_h2theme.dcm"   # tools/extract-h2-music.py: the Halo 2 main menu theme out of mainmenu.map (decoded with ffmpeg)
@@ -68,46 +69,98 @@ def ensure(source=None, dest=MAPS, names=H2_MAPS):
         import xiso
         iso = xiso.XIso(disc)
     for name in todo:
-        out = dest / name
-        part = dest / (name + ".part")
         if iso is None:
             src = _from_folder(disc, name)
             if src is None:
                 missing.append(name)
                 continue
-            shutil.copyfile(src, part)
+            _copy(name, dest, src=src)
         else:
             try:
-                start, length = iso.find(f"maps/{name}")
+                _copy(name, dest, iso=iso, where=iso.find(f"maps/{name}"))
             except FileNotFoundError:
                 missing.append(name)
                 continue
-            with open(part, "wb") as f:
-                left, at = length, 0
-                while left:
-                    n = min(CHUNK, left)
-                    chunk = iso._read(start, n, at)   # one find per map, then plain sector reads
-                    if len(chunk) != n:
-                        f.close()
-                        part.unlink()
-                        raise SystemExit(f"{name}: the disc image ends early (read {at + len(chunk)} of {length} bytes). Use an intact Halo 2 disc image.")
-                    f.write(chunk)
-                    at += n
-                    left -= n
-        part.replace(out)   # only a whole file is ever named <map>: a stopped run leaves a .part, never a short map
         done.append(name)
     return there, done, missing
 
 
+def _copy(name, dest, src=None, iso=None, where=None):
+    """dest/<name> from the file `src`, or from the disc image `iso` at `where` = (start, length)."""
+    out = dest / name
+    part = dest / (name + ".part")
+    if iso is None:
+        shutil.copyfile(src, part)
+    else:
+        start, length = where
+        with open(part, "wb") as f:
+            left, at = length, 0
+            while left:
+                n = min(CHUNK, left)
+                chunk = iso._read(start, n, at)   # one find per map, then plain sector reads
+                if len(chunk) != n:
+                    f.close()
+                    part.unlink()
+                    raise SystemExit(f"{name}: the disc image ends early (read {at + len(chunk)} of {length} bytes). Use an intact Halo 2 disc image.")
+                f.write(chunk)
+                at += n
+                left -= n
+    part.replace(out)   # only a whole file is ever named <map>: a stopped run leaves a .part, never a short map
+
+
+def _config_value(key):
+    """`key` from config/config.local, or "" (the environment is read first by the caller)."""
+    p = ROOT / "config" / "config.local"
+    if p.is_file():
+        for line in p.read_text().splitlines():
+            if line.startswith(key + "="):
+                return line.split("=", 1)[1].strip()
+    return ""
+
+
+def ensure_pack(source=None, dest=MAPS, names=PACK_MAPS):
+    """The Map Pack maps (#589): extract every map of `names` that is not there yet from HALO2_MMP_XISO, the builder's own Map Pack disc image
+    (.iso/.xiso, maps under demos/dlc/<pack>/) or an extracted folder (any depth). Optional: no key installs nothing and stops nothing.
+    Returns (already_there, extracted, missing_on_disc)."""
+    dest = Path(dest)
+    todo = [n for n in names if not present(n, dest)]
+    there = [n for n in names if n not in todo]
+    raw = source if source is not None else os.environ.get("HALO2_MMP_XISO", "") or _config_value("HALO2_MMP_XISO")
+    if not todo or not raw:
+        return there, [], []
+    disc = Path(raw).expanduser()
+    if not disc.exists():
+        raise SystemExit("HALO2_MMP_XISO does not name a readable Halo 2 Map Pack disc image or extracted folder.")
+    dest.mkdir(parents=True, exist_ok=True)
+    if disc.is_dir():
+        found = {p.name: p for p in disc.rglob("*.map") if p.name in todo}
+    else:
+        sys.path.insert(0, str(ROOT / "tools" / "audio"))
+        import xiso
+        iso = xiso.XIso(disc)
+        found = {Path(path).name: path for path, _size, _sector, is_dir in iso.walk() if not is_dir and Path(path).name in todo}
+    done = []
+    for name in todo:
+        if name not in found:
+            continue
+        if disc.is_dir():
+            _copy(name, dest, src=found[name])
+        else:
+            _copy(name, dest, iso=iso, where=iso.find(found[name]))
+        done.append(name)
+    return there, done, [n for n in todo if n not in done]
+
+
 def uncut(name, report, cut):
     """True when arena `name` takes the level cut (h2_level_cut.applies) and its <name>.h2b.json has no level_cut record of the cut's VERSION: converted again."""
-    if name not in ARENAS or not cut.applies(name):
+    if (name not in ARENAS and name + ".map" not in PACK_MAPS) or not cut.applies(name):
         return False
     try:
         rec = json.loads(Path(report).read_text()).get("level_cut")
     except (OSError, ValueError):
         return True
-    return not rec or rec.get("version") != cut.VERSION
+    weld = {k: v for k, v in (rec or {}).get("weld", {}).items() if k != "vertices"} or None   # the setting, not its counts
+    return not rec or rec.get("version") != cut.VERSION or weld != cut.weld_record(name)
 
 
 def props_uncut(report, cut):
@@ -129,7 +182,7 @@ def convert(assets=ASSETS, maps=MAPS, run=subprocess.run):
     import mp_maps
     jobs = [(name, assets / "h2" / name / f"{name}.h2b.json",   # convert_h2bsp.py writes the report last: a run that died after the .dcb is converted again
              [sys.executable, str(tools / "convert_h2bsp.py"), f"{name}.map", "--out", str(assets / "h2" / name)] + (["--objects"] if name in mp_maps.MP_H2_OBJECTS else []))
-            for name in ARENAS]
+            for name in ARENAS + tuple(n[:-4] for n in PACK_MAPS if present(n, maps))]   # a Map Pack map only when it was extracted (#589)
     jobs.append(("gallery sky", assets / "menu" / SKY_NAME, [sys.executable, str(tools / "export_h2_sky.py"), "--output", str(assets / "menu")]))
     jobs.append(("gallery theme", assets / "menu" / THEME_NAME, [sys.executable, str(ROOT / "tools" / "extract-h2-music.py"), "--output", str(assets / "menu")]))
     import h2_level_cut
@@ -159,6 +212,10 @@ def main(argv=None):
     if missing:
         print("Your Halo 2 disc does not hold: " + ", ".join(missing) + ". Use the other Halo 2 disc image or an extracted disc that has maps/<name>.", file=sys.stderr)
         return 1
+    there, done, missing = ensure_pack()
+    if there or done or missing:
+        print(f"Halo 2 Map Pack maps: {len(there)} already there, {len(done)} extracted" + (": " + ", ".join(done) if done else "")
+              + ("; your Map Pack disc does not hold: " + ", ".join(missing) + " (those maps are left out)" if missing else ""))
     if not ns.no_convert:
         made = convert()
         print("Halo 2 conversions: " + (", ".join(made) + " made" if made else "all already there"))
