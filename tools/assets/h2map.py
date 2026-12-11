@@ -32,6 +32,7 @@ import os
 import struct
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -50,6 +51,20 @@ VB_TEXCOORD = 0x19           # int16 x2 texcoord (compression bounds)
 VB_TANGENT_SPACE = 0x1B      # 3 x packed 11:11:10 normal, binormal, tangent
 BITMAP_FORMATS = {0: "a8", 1: "y8", 2: "ay8", 3: "a8y8", 6: "r5g6b5", 8: "a1r5g5b5", 9: "a4r4g4b4", 10: "x8r8g8b8",
                   11: "a8r8g8b8", 14: "dxt1", 15: "dxt3", 16: "dxt5", 17: "p8_bump"}
+# The bitmap block (HALO2_DECOMP dce-notes docs/dce_notes/h2_bitmap_block.md)
+BITMAP_BLOCK = 0x44       # bitm: the bitmaps block
+BITMAP_ENTRY = 0x74       # bytes of one bitmap in it
+BITMAP_SIZE_AT = 0x4      # i16 width, height
+BITMAP_TYPE_AT = 0xA      # u16 type: 0 a 2D texture, 1 3D, 2 cube map
+BITMAP_FORMAT_AT = 0xC    # u16 format, u16 flags
+BITMAP_MIP_COUNT = 0x14   # u16 mip levels after the largest
+BITMAP_LOCATOR_AT = 0x1C  # u32 data locator
+BITMAP_BYTES_AT = 0x34    # u32 data size
+BITMAP_TYPE_2D = 0
+DXT_SIDE = 4              # a DXT block's side in pixels
+DXT_BLOCK_BYTES = {"dxt1": 8, "dxt3": 16, "dxt5": 16}
+BITMAP_BITS = {"a8": 8, "y8": 8, "ay8": 8, "a8y8": 16, "r5g6b5": 16, "a1r5g5b5": 16,
+               "a4r4g4b4": 16, "x8r8g8b8": 32, "a8r8g8b8": 32}
 GOLDEN_ANGLE = 137.5077640500378   # degrees
 P8_FLAT, P8_LAST = 10, 255
 P8_CUT = 255   # #163: in an alpha-test shader's bump, index 255 is outside the cut-out (the leaf mask of palm_frond_a / treefol, CONFIRMED by eye on both)
@@ -57,6 +72,23 @@ P8_CUT = 255   # #163: in an alpha-test shader's bump, index 255 is outside the 
 
 class H2Error(ValueError):
     pass
+
+
+def convert_bitmaps():
+    """tools/assets/convert_bitmaps.py, its folder put on sys.path once."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import convert_bitmaps as cbm
+    return cbm
+
+
+def bitmap_level_bytes(fmt: str, w: int, h: int) -> int:
+    """Bytes of one stored mip level of w x h pixels in format fmt."""
+    if fmt in DXT_BLOCK_BYTES:
+        blocks = ((w + DXT_SIDE - 1) // DXT_SIDE) * ((h + DXT_SIDE - 1) // DXT_SIDE)
+        return blocks * DXT_BLOCK_BYTES[fmt]
+    return w * h * BITMAP_BITS[fmt] // 8
 
 
 FILE_ALIAS = {"h2_beavercreek.map": "beavercreek.map"}   # #594: an arena named apart from its Halo 2 map file (the Halo CE map holds beavercreek)
@@ -400,8 +432,7 @@ class H2Map:
 
     def bitmap(self, name: str, index: int = 0):
         """bitm -> PIL RGBA image of the base mip of bitmap `index`."""
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        import convert_bitmaps as cbm
+        cbm = convert_bitmaps()
         m, o = self.m, self.tag_offset("bitm", name)
         n, bo = self.block(o, 0x44)
         if index >= n:
@@ -420,6 +451,43 @@ class H2Map:
             data = self.raw(locator, size)
         return cbm.decode(Raw, {"width": w, "height": h, "format": BITMAP_FORMATS[fmt], "flags": flags,
                                 "pixel data offset": 0, "pixel data size": size})
+
+    def bitmap_levels(self, name: str, index: int = 0) -> list:
+        """bitm -> PIL RGBA images of the mip levels Halo 2 stores for bitmap `index`, largest
+        first. A compressed bitmap stops at its last level of 4 px or more (a smaller one is
+        padded into a whole block). Empty for a 3D or cube bitmap, a P8 bump or a size that does
+        not add up."""
+        cbm = convert_bitmaps()
+        m, o = self.m, self.tag_offset("bitm", name)
+        n, bo = self.block(o, BITMAP_BLOCK)
+        if index >= n:
+            raise H2Error(f"{name}: bitmap {index} of {n}")
+        b = bo + BITMAP_ENTRY * index
+        w, h = struct.unpack_from("<hh", m, b + BITMAP_SIZE_AT)
+        kind, = struct.unpack_from("<H", m, b + BITMAP_TYPE_AT)
+        fmt_id, flags = struct.unpack_from("<HH", m, b + BITMAP_FORMAT_AT)
+        extra, = struct.unpack_from("<H", m, b + BITMAP_MIP_COUNT)
+        locator, = struct.unpack_from("<I", m, b + BITMAP_LOCATOR_AT)
+        size, = struct.unpack_from("<I", m, b + BITMAP_BYTES_AT)
+        fmt = BITMAP_FORMATS.get(fmt_id)
+        if kind != BITMAP_TYPE_2D or fmt is None or fmt == "p8_bump":
+            return []
+        data = self.raw(locator, size)
+        levels = []
+        offset = 0
+        for k in range(extra + 1):
+            lw, lh = max(1, w >> k), max(1, h >> k)
+            if fmt in DXT_BLOCK_BYTES and min(lw, lh) < DXT_SIDE:
+                break
+            nbytes = bitmap_level_bytes(fmt, lw, lh)
+            if offset + nbytes > size:
+                return []
+            raw = SimpleNamespace(data=data[offset:offset + nbytes])
+            levels.append(cbm.decode(raw, {"width": lw, "height": lh, "format": fmt,
+                                           "flags": flags, "pixel data offset": 0,
+                                           "pixel data size": nbytes}).convert("RGBA"))
+            offset += nbytes
+        return levels
 
 
 def skin_columns(ptype: int, pv: np.ndarray):

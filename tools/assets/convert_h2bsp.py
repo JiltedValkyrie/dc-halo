@@ -50,7 +50,7 @@ TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron":
              "dune": 58000, "warlock": 58500, "deltatap": 59000, "gemini": 59500, "elongation": 60000, "containment": 60500, "triplicate": 61000, "turf": 61500, "backwash": 62000,
              "coagulation": 62500, "headlong": 63000, "waterworks": 63500, "h2_beavercreek": 64000}   # #594: 500 ids each, up to 64499
 SHORT_NAMES = {"turf_bsp0": "turf", "beavercreek": "h2_beavercreek"}   # a BSP whose name is not its map's: its files are named after the map, as every build step names the arena
-CONVERT_VERSION = 4   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
+CONVERT_VERSION = 5   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM
@@ -716,11 +716,30 @@ def shade_entry(mp, spec, cap, base_relief=None, base_side=0):
     return shade_texture(box_mips(shade)), kind
 
 
-def texture_entry(mp, name, kind, limit, alpha=None, premultiply=False, relief=None):
+def stored_chain(mp, name, side):
+    """Halo 2's own mip levels of bitmap name from side px down, alpha solid; below the
+    smallest stored level, 2:1 box levels of it. None when no stored level is side px square.
+    Halo 2's detail maps fade toward grey in their smaller levels, so a far repeat washes out
+    as in Halo 2 instead of keeping the top level's blotches."""
+    from PIL import Image
+    levels = [lv for lv in mp.bitmap_levels(name) if lv.width <= side]
+    if not levels or levels[0].size != (side, side):
+        return None
+    for lv in levels:
+        lv.putalpha(255)
+    while levels[-1].width > 1:
+        half = levels[-1].width // 2
+        levels.append(levels[-1].resize((half, half), Image.BOX))
+    return levels
+
+
+def texture_entry(mp, name, kind, limit, alpha=None, premultiply=False, relief=None,
+                  stored=False):
     """One Halo 2 bitmap as a bitmaps.pak entry (convert_bitmaps.py's own encoder: square side <= limit, mips, VQ from 32 x 32 up, colour format by alpha).
     alpha: an alpha-test base's cut-out bump (h2_shader_roles alpha), used only when the base's own alpha is solid (#163).
     premultiply: an additive base whose picture is its alpha (h2_shader_roles premultiply: plasma_alpha masks): colour x alpha before the alpha is dropped (#528).
     relief: (bump, light direction, repeats) from reliefs(): colour x bump shade, before the mips.
+    stored: the mips are Halo 2's own levels where it stores them (stored_chain).
     -> (orig w, orig h, side, fmt, flags, mips, blob), or None when the bitmap cannot be decoded."""
     try:
         img = mp.bitmap(name).convert("RGBA")
@@ -751,7 +770,9 @@ def texture_entry(mp, name, kind, limit, alpha=None, premultiply=False, relief=N
         if relieved is not img:
             RELIEF_BAKED.add(name.split(BS)[-1])
         img = relieved
-    levels = cbm.mip_chain(img, side)
+    levels = stored_chain(mp, name, side) if stored else None
+    if levels is None:
+        levels = cbm.mip_chain(img, side)
     px = [cbm.pack_pixels(np.asarray(l), fmt) for l in levels]
     flags = cbm.F_TWIDDLE | cbm.F_MIPS
     if side * side >= 32 * 32:
@@ -925,7 +946,7 @@ def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None,
             if found:
                 n = found[0]
                 if n not in tags:
-                    e = texture_entry(mp, n, 0, cbm.LIMIT["detail"])
+                    e = texture_entry(mp, n, 0, cbm.LIMIT["detail"], stored=True)
                     tags[n] = None if e is None else tag_base + len(entries)
                     if e:
                         entries.append((tags[n],) + e)
