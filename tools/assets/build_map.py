@@ -656,12 +656,23 @@ def h2guns_files():
     return [f"h2guns_{h2}.pak" for h2 in mp_maps.MP_H2_HOSTED]
 
 
+# The files an arena with its own vehicle types loads instead of its host's (src/level.c
+# mp_arena_file): its weapons, its vehicles' hulls and their feature rows.
+ARENA_FILE_KINDS = (("weapons", ".bin"), ("vehcoll", ".pak"), ("vehfeat", ".pak"))
+
+
+def arena_files():
+    """The per-arena files the vehicle-imports step writes (mp_banshee.py)."""
+    return [f"{stem}_{h2}{ext}" for h2 in mp_maps.MP_VEHICLE_ARENAS
+            for stem, ext in ARENA_FILE_KINDS]
+
+
 def staged_files():
     """Every top-level file stage_map copies when the map has it, in staging order."""
     match_files = [f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav")]
     vehicle_files = [f"vehicles_{h2}.bin" for h2 in mp_maps.MP_H2_VEHICLES]
     return [*STAGED_FILES, *subtitle_files(), *STAGED_FILES_AFTER_SUBTITLES,
-            *h2guns_files(), *match_files, *vehicle_files]
+            *h2guns_files(), *match_files, *vehicle_files, *arena_files()]
 
 
 def stage_map(name, disc):

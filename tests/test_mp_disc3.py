@@ -52,6 +52,9 @@ class MpSteps(unittest.TestCase):
         names = build_map.staged_files()
         for f in ("mpgame.bin", "mpnav.bin", "mpgame_midship.bin", "mpnav_midship.bin"):
             self.assertIn(f, names)
+        for h2 in mp_maps.MP_VEHICLE_ARENAS:   # the arena's own weapons and hulls (map_mp_t arena)
+            for f in (f"weapons_{h2}.bin", f"vehcoll_{h2}.pak", f"vehfeat_{h2}.pak"):
+                self.assertIn(f, names)
 
     def test_hosted_h2_steps(self):   # S4b: MIDSHIP, LOCKOUT and IVORY TOWER in hangemhigh
         self.assertEqual(mp_maps.MP_H2_RETAIL, {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch",
