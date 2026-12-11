@@ -63,7 +63,7 @@ static const map_mp_t mp_maps[MAP_MP_COUNT] = {
     { { "gemini", "GEMINI", 3, 0, 1, { "gemini" } }, "hangemhigh", "mpgame_gemini.bin", "mpnav_gemini.bin", NULL, NULL },
     { { "elongation", "ELONGATION", 3, 0, 1, { "elongation" } }, "hangemhigh", "mpgame_elongation.bin", "mpnav_elongation.bin", NULL, NULL },
     { { "containment", "CONTAINMENT", 3, 0, 1, { "containment" } }, "bloodgulch", "mpgame_containment.bin", "mpnav_containment.bin", "vehicles_containment.bin", "containment" },   /* the Banshee: its own weapons and hulls (export_vehicles_h2.py) */
-    { { "triplicate", "TERMINAL", 3, 0, 1, { "triplicate" } }, "bloodgulch", "mpgame_triplicate.bin", "mpnav_triplicate.bin", "vehicles_triplicate.bin", NULL },
+    { { "triplicate", "TERMINAL", 3, 0, 1, { "triplicate" } }, "bloodgulch", "mpgame_triplicate.bin", "mpnav_triplicate.bin", "vehicles_triplicate.bin", "triplicate" },
     { { "turf", "TURF", 3, 0, 1, { "turf" } }, "bloodgulch", "mpgame_turf.bin", "mpnav_turf.bin", "vehicles_turf.bin", NULL },
     { { "backwash", "BACKWASH", 3, 0, 1, { "backwash" } }, "hangemhigh", "mpgame_backwash.bin", "mpnav_backwash.bin", NULL, NULL },
 };

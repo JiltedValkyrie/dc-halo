@@ -144,6 +144,7 @@ typedef struct { float friction_scale, normal_k1_scale, normal_k0_scale, depth_s
 #define DCVH_SEAT_GUNNER (1u << 3)
 #define DCVH_SEAT_REQUIRES_DRIVER (1u << 9)
 #define DCVH_SEAT_NOT_ENTERABLE (1u << 31)
+#define DCVH_SEAT_INVISIBLE (1u << 0)   /* OpenCE unit_definitions.h _unit_seat_invisible_bit: the rider is not drawn (units.c:10479); read for multiplayer riders only (level.c sync_actor_models) */
 #define DCVH_TYPE_PHYS_OLD 1u
 #define DCVH_PLACEMENT_NOT_PLACED 1u
 

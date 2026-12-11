@@ -1,34 +1,37 @@
 #!/usr/bin/env python3
-"""MULTIPLAYER: the Banshee in the Halo 2 arena Containment, hosted in bloodgulch (mp_maps.MP_H2_HOSTED, tracker F-MMP-BANSHEE, #589).
+"""MULTIPLAYER: Halo CE campaign vehicles in the hosted Halo 2 arenas (mp_maps.MP_H2_HOSTED, tracker F-MMP-BANSHEE, F-MMP-WRAITH, #589):
+the Banshee (from b30) and the Wraith (from b40), in the arenas ARENAS lists.
 
-  python tools/assets/mp_banshee.py --map bloodgulch --arena containment [--assets assets_build]
+  python tools/assets/mp_banshee.py --map bloodgulch [--assets assets_build]
 
-The step is the build's `banshee-containment` step (mp_maps.mp_step_commands). It runs last in the bloodgulch build: after vehicles-containment
-(export_vehicles_h2.py writes vehicles_containment.bin with the Containment spawns; the Banshee type is not in it yet) and after every step that
-rewrites models.pak, bitmaps.pak, anims.pak, tagindex.bin, vehicles.bin, vehcoll.pak, vehfeat.pak and weapons.bin.
+The step is the build's `vehicle-imports` step of a host (mp_maps.mp_step_commands). It runs last in the host's build: after every
+vehicles-<arena> step (export_vehicles_h2.py writes vehicles_<arena>.bin with the arena's spawns; the imported types are not in it yet) and after
+every step that rewrites models.pak, bitmaps.pak, anims.pak, tagindex.bin, vehicles.bin, vehcoll.pak, vehfeat.pak and weapons.bin.
 
-The Banshee is copied from the campaign map b30 (assets_build/b30, its built files only: no cache map is read). Its rows, by file:
-  models.pak, bitmaps.pak, anims.pak, tagindex.bin, models.json, bitmaps.json
-      rows APPENDED under new tag numbers: the Banshee's model (vehicles\\banshee\\banshee, mode tag), the bitmaps its shaders and detail
-      layers name, its animation rows (the graph, the vehicle row and the rig row of the model), the tag rows of its vehicle, graph, model,
-      physics, collision and gun, and the fuel rod projectile's model (weapons\\fuel rod gun\\projectile\\projectile) with its bitmap. Every
-      other row of these files is written back byte for byte, so the other arenas read the same data.
-  vehicles_containment.bin
-      rewritten: the host's types and physics rows byte for byte, the Banshee type appended last (its tables rebased onto the host's), the
-      Containment placements from export_vehicles_h2.py kept. The Banshee placement names the type by its palette index (the host's type count).
-  vehcoll_containment.pak, vehfeat_containment.pak
-      new files: the host's collision rows plus the Banshee's row from b30 (rows are per vehicle type in palette order).
-  weapons_containment.bin
-      new file: the host's weapons.bin with the Banshee's gun (vehicle weapon), its two triggers, two projectiles, the damage, response, spatter and
-      sound rows they name, and one mount and one vfire row, all appended at the end of each table. Every existing index keeps its value.
-  sidecar banshee_containment.json (host folder)
+Each vehicle is copied ONCE from its campaign map (its built files only; the Wraith's seat entry also reads the donor cache map, see seat_entry),
+however many arenas place it. Its rows, by file:
+  models.pak, bitmaps.pak, anims.pak, tagindex.bin, models.json, bitmaps.json (shared by every arena of the host)
+      rows APPENDED under new tag numbers: the vehicle's model (mode tag), the bitmaps its shaders and detail layers name, its animation rows
+      (the graph, the vehicle row and the rig row of the model), the tag rows of its vehicle, graph, model, physics, collision and gun, and its
+      projectiles' models with their bitmaps. A bitmap the host already has under the same name and with the same row is reused. Every other row
+      of these files is written back byte for byte, so the other arenas read the same data.
+  per arena in ARENAS, its own files (only that arena loads them, map_mp_t arena in src/map.c):
+  vehicles_<arena>.bin
+      rewritten: the host's types and physics rows byte for byte, the arena's imported types appended in ARENAS order (their tables rebased onto
+      the host's), the placements from export_vehicles_h2.py kept (they name each type by the index it gets here: EXTRA_TYPES).
+  vehcoll_<arena>.pak, vehfeat_<arena>.pak
+      new files: the host's collision rows plus each imported type's row (rows are per vehicle type in palette order).
+  weapons_<arena>.bin
+      new file: the host's weapons.bin with each imported vehicle's gun, its triggers, projectiles, the damage, response, spatter and sound rows
+      they name, and one mount and one vfire row per gun, all appended at the end of each table. Every existing index keeps its value.
+  sidecar vehicle_imports.json (host folder)
       the tag rows, model and animation keys this run wrote, so the next run removes exactly those rows before it writes them again. A rerun
       gives identical files.
 
-Effects (DEPARTURE, see the report): the Banshee's effect tags (effe, cont, jpt!) get tag rows only. Their data is not copied: the runtime keeps
-their tag numbers in wpn_effect_t (weapon.h) and reads only sound words, a contrail flag and the damage numbers of those records. The vehicle's
-own attachments (wingtip contrail, cockpit and wing lights, engine and contrail loops, the partial damage effect) live in the shared
-bsp/<bsp>.att and vehsfx.bin. Those files are read by every arena, so they are not written here.
+Effects (DEPARTURE, see the report): an imported vehicle's effect tags (effe, cont, jpt!) get tag rows only. Their data is not copied: the runtime
+keeps their tag numbers in wpn_effect_t (weapon.h) and reads only sound words, a contrail flag and the damage numbers of those records. The
+vehicle's own attachments (contrails, lights, engine loops, the partial damage effect) live in the shared bsp/<bsp>.att and vehsfx.bin. Those
+files are read by every arena, so they are not written here.
 
 Sound words that the host's tagindex lacks are appended as tag rows (snd!, names listed in the sidecar); the sound data is a later step.
 The HUD tag of the gun (wphi) is dropped (weapon record W_HUD set to none) because the runtime reads wphi data from tags.pak, which is not copied.
@@ -51,13 +54,25 @@ import mp_h2_weapons as mh  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
 NO_DAMAGE, NO_SPATTER, NO_BODY = 0xFF, 0xFF, 0xFFFF
+# The imported vehicles, in import order (their tag rows are appended in this order; an arena lists them in the same order, so its mounts stay sorted
+# by vehicle tag, src/weapon.c).
+#   seat_entry: (biped, seat label) whose enter clip gives the seat's entry point when the player biped has none (F-MMP-WRAITH, DEPARTURE: the CE Wraith's
+#   only seat has an Elite enter clip only; the seat is cleared of DCVH_SEAT_NOT_ENTERABLE so players and bots get in and out with no clip).
+VEHICLES = {
+    "banshee": {"donor": "b30", "name": "Banshee", "type": "vehicles\\banshee\\banshee", "gun": "vehicles\\banshee\\banshee gun", "seat_entry": None},
+    "wraith": {"donor": "b40", "name": "Wraith", "type": "vehicles\\wraith\\wraith", "gun": "vehicles\\wraith\\wraith mortar",
+               "seat_entry": ("characters\\elite\\elite", "wraith-driver")},
+}
+import mp_maps  # noqa: E402
+ARENAS = mp_maps.MP_VEHICLE_ARENAS   # hosted Halo 2 arena -> the imported vehicles its spawns get (export_vehicles_h2.EXTRA_TYPES is made from it)
 HOST, ARENA, DONOR = "bloodgulch", "containment", "b30"
-TYPE_PATH = "vehicles\\banshee\\banshee"
-GUN_PATH = "vehicles\\banshee\\banshee gun"
+TYPE_PATH = VEHICLES["banshee"]["type"]
+GUN_PATH = VEHICLES["banshee"]["gun"]
+SIDECAR = "vehicle_imports.json"
+LEGACY_SIDECARS = ("wraith_triplicate.json", "banshee_containment.json")   # the one-vehicle steps' sidecars, latest first: a rerun removes their rows too
 CE_KINDS = 8                  # the campaign's player kinds (weapon.h WPN_CE_TYPES): a vehicle weapon's vfire row is its index - 8 in the donor (no Halo 2 kinds)
 WPN_TYPES = CE_KINDS + len(guns.GUNS)   # the host's kinds: the campaign's eight, then the Halo 2 kinds of mp_h2_guns (weapon.h WPN_TYPES)
 DAMAGE_SIZE = struct.calcsize(ew.DAMAGE)
-SIDECAR = "banshee_containment.json"
 LIMITS = {"vehicle_weapons": 8, "mounts": 12, "triggers": 48, "projectiles": 32, "responses": 116, "damages": 52, "spatter": 128}   # src/weapon.c, multiplayer ELF
 WEAPON_VERSION = ew.VERSION
 TRIGGER_HEAD = struct.calcsize(ew.TRIGGER)
@@ -269,13 +284,13 @@ def import_anims(donor, pieces, antr_donor, antr_new, model_donor, model_new):
 
 # ---------------------------------------------------------------------------------------------------------------- vehicles
 
-def append_vehicle(host, donor, tags, model_new, antr_new):
-    """host: ev.unpack of the host's types (the containment file's base), donor: ev.unpack of b30's vehicles.bin. The Banshee type is appended
+def append_vehicle(host, donor, tags, model_new, antr_new, type_path=TYPE_PATH):
+    """host: ev.unpack of the host's types (the arena file's base), donor: ev.unpack of the donor's vehicles.bin. The imported type is appended
     after the host types; its tables are copied from the donor's slices and rebased (first_point ... first_sphere, camera tracks, the seat's
     weapon tag). Returns the new model dict (ev.pack input)."""
-    k = next((i for i, t in enumerate(donor["types"]) if t["path"] == TYPE_PATH), None)
+    k = next((i for i, t in enumerate(donor["types"]) if t["path"] == type_path), None)
     if k is None:
-        raise ValueError(f"{DONOR}: no vehicle type {TYPE_PATH}")
+        raise ValueError(f"donor vehicles.bin: no vehicle type {type_path}")
     t = dict(donor["types"][k])
     p0, w0, s0, e0, sp0, tr0 = len(host["points"]), len(host["powered"]), len(host["suspension"]), len(host["seats"]), len(host["spheres"]), len(host["camera_tracks"])
     pts = donor["points"][t["first_point"]:t["first_point"] + t["point_count"]]
@@ -288,7 +303,7 @@ def append_vehicle(host, donor, tags, model_new, antr_new):
     for s in seats:
         s["camera_track"] = track_at.get(s["camera_track"], -1)
         s["weapon_tag"] = tags.ident(s["weapon_tag"])
-    t.update(path=TYPE_PATH, vehi_tag=tags.new(t["vehi_tag"]), model_tag=model_new, antr_tag=antr_new, phys_tag=tags.new(t["phys_tag"]),
+    t.update(path=type_path, vehi_tag=tags.new(t["vehi_tag"]), model_tag=model_new, antr_tag=antr_new, phys_tag=tags.new(t["phys_tag"]),
              coll_tag=tags.new(t["coll_tag"]) if t["coll_tag"] != NONE else NONE,
              first_point=p0, first_powered=w0, first_susp=s0, first_seat=e0, first_sphere=sp0)
     out = dict(host)
@@ -303,13 +318,46 @@ def append_vehicle(host, donor, tags, model_new, antr_new):
     return out, len(host["types"])
 
 
+def seat_entry_offset(donor_map, biped, label, donor_dir):
+    """The entry point of seat `label` for `biped` (its enter clip's root at frame 0, OpenCE units.c unit_get_seat_entrance_point), read from the donor
+    cache map and its built anims, as export_vehicles.collect does for the player biped. None when the biped has no enter clip for the seat."""
+    import anim_lib as al
+    import convert_anims as ca
+    import halotags as htg
+    from convert_collision import read_pak
+    m = htg.load_map(donor_map)
+    pak = read_pak(Path(donor_dir))
+    b = next((t for t in m.tags if t.cls == "bipd" and t.path == biped), None)
+    if b is None or not b.node["animation graph"]:
+        raise ValueError(f"{donor_map}: no biped {biped} with an animation graph")
+    antr = b.node["animation graph"].tag
+    anims = al.load_antr(pak[antr.index][1])[1]
+    seat = next((s for s in antr.node["units"] if (s["label"] or "").lower() == label.lower()), None)
+    if seat is None:
+        return None
+    _clips, enter = ca.seat_clips(seat, ca.usable_index(anims))
+    return ca.seat_enter_root(anims, enter)
+
+
+def open_seats(model, index, label, offset):
+    """The seats of type `index` named `label`: DCVH_SEAT_NOT_ENTERABLE cleared and the entry point set (seat_entry). Returns how many."""
+    t = model["types"][index]
+    n = 0
+    for s in model["seats"][t["first_seat"]:t["first_seat"] + t["seat_count"]]:
+        if (s["label"] or "").lower() == label.lower():
+            s["flags"] &= ~ev.SEAT_NOT_ENTERABLE
+            s["enter_offset"] = tuple(float(x) for x in offset)
+            n += 1
+    return n
+
+
 def base_model(cont, host):
-    """The containment file with only the host's rows (a rerun finds the Banshee type from its last run; it is cut off here)."""
+    """The arena file with only the host's rows (a rerun finds the imported type from its last run; it is cut off here)."""
     out = dict(cont)
     for key in ("types", "physics", "points", "powered", "suspension", "seats", "spheres", "camera_tracks"):
         out[key] = list(cont[key][:len(host[key])])
     if [t["path"] for t in out["types"]] != [t["path"] for t in host["types"]]:
-        raise ValueError("vehicles_containment.bin does not start with the host's types (rebuild it with export_vehicles_h2.py)")
+        raise ValueError("the arena's vehicles file does not start with the host's types (rebuild it with export_vehicles_h2.py)")
     out["materials"] = host["materials"]
     return out
 
@@ -615,12 +663,23 @@ def check_weapons(data):
 
 # ---------------------------------------------------------------------------------------------------------------------- the run
 
-def undo_previous(host_dir):
+def undo_all(host_dir):
+    """Removes the rows of the previous run, and of the older one-vehicle steps (LEGACY_SIDECARS, latest first: their rows sit at the end of the
+    tagindex in that order). An old sidecar is marked undone, not removed."""
+    undo_previous(host_dir, SIDECAR)
+    for name in LEGACY_SIDECARS:
+        if undo_previous(host_dir, name) is not None:
+            (host_dir / name).write_text(json.dumps({"undone": True}), encoding="utf-8")
+
+
+def undo_previous(host_dir, sidecar=SIDECAR):
     """Removes the rows of the previous run (the sidecar's list): tag rows at the end of the tagindex, the models, bitmaps and anims they wrote."""
-    side = host_dir / SIDECAR
+    side = host_dir / sidecar
     if not side.is_file():
         return None
     prev = json.loads(side.read_text(encoding="utf-8"))
+    if prev.get("undone"):
+        return None
     ti_path = host_dir / "tagindex.bin"
     ti = cust.read_tagindex(ti_path.read_bytes())
     added = [(int(t), fourcc(c), n) for t, c, n in prev["tags_added"]]
@@ -644,87 +703,137 @@ def undo_previous(host_dir):
     return prev
 
 
-def run(host_dir, donor_dir):
-    host_dir, donor_dir = Path(host_dir), Path(donor_dir)
-    undo_previous(host_dir)
-    donor = load_donor(donor_dir)
-    tags = Tags(cust.read_tagindex((host_dir / "tagindex.bin").read_bytes()), donor["tagindex"])
-    tags.host_bitmaps = bitmap_rows_by_tag(cust.read_bitmaps((host_dir / "bitmaps.pak").read_bytes()))
+def host_arenas(host):
+    """The ARENAS rows of the hosted Halo 2 arenas of `host` (mp_maps.MP_H2_ALL), in ARENAS order."""
+    return {a: v for a, v in ARENAS.items() if mp_maps.MP_H2_ALL.get(a) == host}
+
+
+def import_vehicle(key, donor, rows, host_bitmaps, host_weapons, host_vehicles, donor_dir):
+    """Every shared row of vehicle `key` (VEHICLES), once: its model, graph, type, gun and projectiles get their tag numbers here, appended after
+    `rows`. The arenas' own files reuse them (append_vehicle / append_weapons find them in the memo). Returns the vehicle's state."""
+    cfg = VEHICLES[key]
+    tags = Tags(rows, donor["tagindex"])
+    tags.host_bitmaps = host_bitmaps
     pieces = Pieces()
+    vtype = next((t for t in donor["vehicles"]["types"] if t["path"] == cfg["type"]), None)
+    if vtype is None:
+        raise ValueError(f"{cfg['donor']}: no vehicle type {cfg['type']}")
+    gun = donor_tag(donor, "weap", cfg["gun"])
+    model_new = import_model(donor, tags, pieces, vtype["model_tag"])
+    antr_new = tags.new(vtype["antr_tag"])
+    anim_keys = import_anims(donor, pieces, vtype["antr_tag"], antr_new, vtype["model_tag"], model_new)
+    append_vehicle(host_vehicles, donor["vehicles"], tags, model_new, antr_new, cfg["type"])   # the type's tag rows (vehicle, physics, collision, seat gun)
+    _w, wreport = append_weapons(host_weapons, donor, gun, tags, pieces)                       # the gun's, its projectiles' and its mount's
+    entry = None
+    if cfg["seat_entry"]:
+        biped, label = cfg["seat_entry"]
+        offset = seat_entry_offset(cfg["donor"], biped, label, donor_dir)
+        if offset is None:
+            raise ValueError(f"{cfg['donor']}: {biped} has no enter clip for seat {label!r}")
+        entry = (label, offset, biped)
+    return {"key": key, "cfg": cfg, "donor": donor, "tags": tags, "pieces": pieces, "model": model_new, "antr": antr_new, "anims": anim_keys,
+            "gun": gun, "donor_type": donor["vehicles"]["types"].index(vtype), "entry": entry, "weapons": wreport,
+            "model_donor": vtype["model_tag"]}
+
+
+def run(host_dir, assets):
+    """Every imported vehicle the host's arenas name, once into the shared files, then each arena's own files. An arena whose vehicles_<arena>.bin
+    is not built (a Map Pack map the builder has not got) is skipped. Returns the sidecar dict."""
+    host_dir, assets = Path(host_dir), Path(assets)
+    undo_all(host_dir)
+    arenas = {a: v for a, v in host_arenas(host_dir.name).items() if (host_dir / f"vehicles_{a}.bin").is_file()}
+    for a, vs in arenas.items():
+        if list(vs) != [k for k in VEHICLES if k in vs]:
+            raise ValueError(f"ARENAS {a}: list the vehicles in VEHICLES order (the mounts stay sorted by vehicle tag)")
+    needed = [k for k in VEHICLES if any(k in vs for vs in arenas.values())]
     host_vehicles = ev.unpack((host_dir / "vehicles.bin").read_bytes())
-    cont_path = host_dir / "vehicles_containment.bin"
-    if not cont_path.is_file():
-        raise SystemExit(f"{cont_path.name} is missing: vehicles-containment (export_vehicles_h2.py) runs before this step")
-    cont = ev.unpack(cont_path.read_bytes())
-
-    gun_donor = donor_tag(donor, "weap", GUN_PATH)
-    type_donor = donor_tag(donor, "vehi", TYPE_PATH)
-    vtype = next(t for t in donor["vehicles"]["types"] if t["path"] == TYPE_PATH)
-    model_donor, antr_donor = vtype["model_tag"], vtype["antr_tag"]
-
-    model_new = import_model(donor, tags, pieces, model_donor)
-    antr_new = tags.new(antr_donor)
-    anim_keys = import_anims(donor, pieces, antr_donor, antr_new, model_donor, model_new)
-    base = base_model(cont, host_vehicles)
-    model, new_index = append_vehicle(base, donor["vehicles"], tags, model_new, antr_new)
-    if new_index != len(host_vehicles["types"]):
-        raise ValueError("the Banshee type does not follow the host types")
-    veh_blob = ev.pack(model)
-    if ev.pack(ev.unpack(veh_blob)) != veh_blob:
-        raise ValueError("vehicles_containment.bin does not read back to the same bytes")
-    placements = [p for p in model["placements"] if p["type"] == new_index]
-
-    coll_pak, coll_feat = (host_dir / "vehcoll.pak").read_bytes(), (host_dir / "vehfeat.pak").read_bytes()
-    (coll_pak_out, coll_feat_out), coll_count = append_coll(coll_pak, coll_feat, donor, next(i for i, t in enumerate(donor["vehicles"]["types"]) if t["path"] == TYPE_PATH))
-
     host_weapons = (host_dir / "weapons.bin").read_bytes()
-    weapons_out, wreport = append_weapons(host_weapons, donor, gun_donor, tags, pieces)
-    check_weapons(weapons_out)
+    host_pak, host_feat = (host_dir / "vehcoll.pak").read_bytes(), (host_dir / "vehfeat.pak").read_bytes()
+    rows = cust.read_tagindex((host_dir / "tagindex.bin").read_bytes())
+    bitmap_rows = cust.read_bitmaps((host_dir / "bitmaps.pak").read_bytes())
+    donors, state = {}, {}
+    for k in needed:
+        d = VEHICLES[k]["donor"]
+        if d not in donors:
+            donors[d] = load_donor(assets / d)
+        s = import_vehicle(k, donors[d], rows, bitmap_rows_by_tag(bitmap_rows + [p for v in state.values() for p in v["pieces"].bitmaps]),
+                           host_weapons, host_vehicles, assets / d)
+        rows = list(s["tags"].rows)
+        state[k] = s
 
-    # the shared files: the host's rows, then this run's rows
-    mkeys = {r[0] for r in pieces.models}
-    bkeys = {r[0] for r in pieces.bitmaps}
-    keys = {k for k, _b in pieces.anims}
-    models = [r for r in cust.read_models((host_dir / "models.pak").read_bytes()) if r[0] not in mkeys] + pieces.models
-    bitmaps = [r for r in cust.read_bitmaps((host_dir / "bitmaps.pak").read_bytes()) if r[0] not in bkeys] + pieces.bitmaps
-    anims = [r for r in cust.read_anims((host_dir / "anims.pak").read_bytes()) if r[0] not in keys] + pieces.anims
-    tagindex = list(tags.rows)
+    report = {}
+    for a, vs in arenas.items():
+        model = base_model(ev.unpack((host_dir / f"vehicles_{a}.bin").read_bytes()), host_vehicles)
+        pak, feat, weapons = host_pak, host_feat, host_weapons
+        types, seats = [], []
+        for j, k in enumerate(vs):
+            s = state[k]
+            before = len(s["tags"].added)
+            model, index = append_vehicle(model, s["donor"]["vehicles"], s["tags"], s["model"], s["antr"], s["cfg"]["type"])
+            if index != len(host_vehicles["types"]) + j:
+                raise ValueError(f"{a}: the {s['cfg']['name']} type is {index}, export_vehicles_h2 placed it at {len(host_vehicles['types']) + j}")
+            if s["entry"]:
+                label, offset, biped = s["entry"]
+                if open_seats(model, index, label, offset) != 1:
+                    raise ValueError(f"the {s['cfg']['name']} has no seat {label!r}")
+                seats.append({"type": index, "seat": label, "entry_from": biped, "enter_offset": list(offset)})
+            (pak, feat), _parts = append_coll(pak, feat, s["donor"], s["donor_type"])
+            weapons, _wr = append_weapons(weapons, s["donor"], s["gun"], s["tags"], s["pieces"])
+            if len(s["tags"].added) != before:
+                raise ValueError(f"{a}: the {s['cfg']['name']} took new tag rows after its import")
+            types.append({"vehicle": k, "type": index, "placements": sum(1 for p in model["placements"] if p["type"] == index)})
+        h = check_weapons(weapons)
+        blob = ev.pack(model)
+        if ev.pack(ev.unpack(blob)) != blob:
+            raise ValueError(f"vehicles_{a}.bin does not read back to the same bytes")
+        (host_dir / f"vehicles_{a}.bin").write_bytes(blob)
+        (host_dir / f"vehcoll_{a}.pak").write_bytes(pak)
+        (host_dir / f"vehfeat_{a}.pak").write_bytes(feat)
+        (host_dir / f"weapons_{a}.bin").write_bytes(weapons)
+        report[a] = {"types": types, "seats_opened": seats, "vehicles_bytes": len(blob), "vehcoll_bytes": len(pak), "vehfeat_bytes": len(feat),
+                     "weapons_bytes": len(weapons), "weapons_added_bytes": len(weapons) - len(host_weapons),
+                     "counts": {n: h[n] for n in ("weapon_count", "trigger_count", "projectile_count", "response_count", "damage_count", "spatter_count",
+                                                  "mount_count", "vehicle_weapon_count")}}
+
+    # the shared files: the host's rows, then every imported vehicle's rows, in import order
+    pieces = [state[k]["pieces"] for k in needed]
+    mkeys = {r[0] for p in pieces for r in p.models}
+    bkeys = {r[0] for p in pieces for r in p.bitmaps}
+    keys = {k for p in pieces for k, _b in p.anims}
+    models = [r for r in cust.read_models((host_dir / "models.pak").read_bytes()) if r[0] not in mkeys] + [r for p in pieces for r in p.models]
+    bitmaps = [r for r in bitmap_rows if r[0] not in bkeys] + [r for p in pieces for r in p.bitmaps]
+    anims = [r for r in cust.read_anims((host_dir / "anims.pak").read_bytes()) if r[0] not in keys] + [r for p in pieces for r in p.anims]
     (host_dir / "models.pak").write_bytes(cust.write_models(models))
     (host_dir / "bitmaps.pak").write_bytes(cust.write_bitmaps(bitmaps))
     (host_dir / "anims.pak").write_bytes(cust.write_anims(anims))
-    (host_dir / "tagindex.bin").write_bytes(cust.write_tagindex(tagindex))
+    (host_dir / "tagindex.bin").write_bytes(cust.write_tagindex(rows))
     mj = [r for r in json.loads((host_dir / "models.json").read_text(encoding="utf-8")) if r.get("tag") not in mkeys]
     bj = [r for r in json.loads((host_dir / "bitmaps.json").read_text(encoding="utf-8")) if r.get("tag") not in bkeys]
-    (host_dir / "models.json").write_text(json.dumps(mj + pieces.model_json, indent=1), encoding="utf-8")
-    (host_dir / "bitmaps.json").write_text(json.dumps(bj + pieces.bitmap_json, indent=1), encoding="utf-8")
-    (host_dir / "vehicles_containment.bin").write_bytes(veh_blob)
-    (host_dir / "vehcoll_containment.pak").write_bytes(coll_pak_out)
-    (host_dir / "vehfeat_containment.pak").write_bytes(coll_feat_out)
-    (host_dir / "weapons_containment.bin").write_bytes(weapons_out)
+    (host_dir / "models.json").write_text(json.dumps(mj + [r for p in pieces for r in p.model_json], indent=1), encoding="utf-8")
+    (host_dir / "bitmaps.json").write_text(json.dumps(bj + [r for p in pieces for r in p.bitmap_json], indent=1), encoding="utf-8")
 
-    model_bytes = len(dict(pieces.models)[model_new])
-    bitmap_bytes = {}
-    for r in pieces.bitmaps:
-        bitmap_bytes[r[0]] = bitmap_bytes.get(r[0], 0) + len(r[8])
-    reused_bytes = {}
-    for _cls, name in tags.reused:
-        if _cls == "bitm":
-            host = tags.where[(fourcc("bitm"), name)]
-            reused_bytes[name] = sum(len(r[8]) for r in tags.host_bitmaps.get(host, []))
+    vehicles = {}
+    for k in needed:
+        s = state[k]
+        bitmap_bytes = {}
+        for r in s["pieces"].bitmaps:
+            bitmap_bytes[r[0]] = bitmap_bytes.get(r[0], 0) + len(r[8])
+        reused_bytes = {}
+        for cls, name in s["tags"].reused:
+            if cls == "bitm":
+                tag = s["tags"].where[(fourcc("bitm"), name)]
+                reused_bytes[name] = sum(len(r[8]) for r in s["tags"].host_bitmaps.get(tag, []))
+        mjson = s["donor"]["models_json"].get(s["model_donor"]) or {}
+        vehicles[k] = {"donor": s["cfg"]["donor"], "model": {"tag": s["model"], "dcmd_bytes": len(dict(s["pieces"].models)[s["model"]]),
+                                                             "vertices": mjson.get("vertices"), "triangles": mjson.get("triangles"),
+                                                             "bitmap_bytes": bitmap_bytes, "bitmap_reused_bytes": reused_bytes},
+                       "weapons": s["weapons"], "snd_appended": [n for _t, c, n in s["tags"].added if c == fourcc("snd!")],
+                       "tags_reused_effect_or_sound": sorted({f"{c} {n}" for c, n in s["tags"].reused})}
     side = {
-        "donor": DONOR, "arena": ARENA, "host": HOST,
-        "tags_added": [[t, cls_name(c), n] for t, c, n in tags.added],
-        "models": [r[0] for r in pieces.models], "bitmaps": sorted({r[0] for r in pieces.bitmaps}), "anims": anim_keys,
-        "snd_appended": [n for t, c, n in tags.added if c == fourcc("snd!")],
-        "snd_reused": sorted({n for c, n in tags.reused if c == "snd!"}),
-        "vehicle_type": new_index, "placements": len(placements), "vehicles_bytes": len(veh_blob),
-        "vehcoll_bytes": len(coll_pak_out), "vehfeat_bytes": len(coll_feat_out), "vehcoll_parts": coll_count,
-        "weapons_bytes": len(weapons_out), "weapons": wreport,
-        "model": {"tag": model_new, "dcmd_bytes": model_bytes, "vertices": (donor["models_json"].get(model_donor) or {}).get("vertices"),
-                  "triangles": (donor["models_json"].get(model_donor) or {}).get("triangles"),
-                  "bitmap_bytes": bitmap_bytes, "bitmap_reused_bytes": reused_bytes},
-        "tags_reused_effect_or_sound": sorted({f"{c} {n}" for c, n in tags.reused}),
-        "rows": {"tagindex": len(tagindex), "models": len(models), "bitmaps": len(bitmaps), "anims": len(anims)},
+        "host": host_dir.name, "arenas": report, "vehicles": vehicles,
+        "tags_added": [[t, cls_name(c), n] for k in needed for t, c, n in state[k]["tags"].added],
+        "models": [r[0] for p in pieces for r in p.models], "bitmaps": sorted(bkeys), "anims": [a for k in needed for a in state[k]["anims"]],
+        "rows": {"tagindex": len(rows), "models": len(models), "bitmaps": len(bitmaps), "anims": len(anims)},
     }
     (host_dir / SIDECAR).write_text(json.dumps(side, indent=1), encoding="utf-8")
     return side
@@ -733,20 +842,18 @@ def run(host_dir, donor_dir):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--map", default=HOST)
-    ap.add_argument("--arena", default=ARENA)
     ap.add_argument("--assets", default=None, help="folder holding the map folders (default: this project's assets_build)")
-    ap.add_argument("--donor", default=DONOR, help="campaign map folder the Banshee is copied from (default b30)")
     a = ap.parse_args(argv)
-    if a.arena != ARENA or a.map != HOST:
-        raise SystemExit("mp_banshee: only the Containment arena in bloodgulch")
     base = Path(a.assets) if a.assets else ROOT / "assets_build"
     if not base.is_absolute():
         base = ROOT / base
-    side = run(base / a.map, base / a.donor)
-    print(f"mp_banshee: {a.arena} in {a.map}: Banshee type {side['vehicle_type']}, {side['placements']} placements, model tag {side['model']['tag']} "
-          f"({side['model']['dcmd_bytes']} B), weapons_containment.bin {side['weapons_bytes']} B, vehicles_containment.bin {side['vehicles_bytes']} B")
+    side = run(base / a.map, base)
+    for arena, r in side["arenas"].items():
+        print(f"mp_banshee: {arena} in {a.map}: " + ", ".join(f"{t['vehicle']} type {t['type']} x{t['placements']}" for t in r["types"])
+              + f"; weapons_{arena}.bin {r['weapons_bytes']} B, damage effects {r['counts']['damage_count']} of {LIMITS['damages']}")
+    if not side["arenas"]:
+        print(f"mp_banshee: {a.map}: no arena with imported vehicles is built")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

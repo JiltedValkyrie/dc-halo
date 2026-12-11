@@ -40918,6 +40918,13 @@ static void sync_actor_models(void) {
             int svi=-1,sseat=-1;
             anim_mat_t sw;
             if(actor_seat_row(a,&svi,&sseat) && vehicle_seat_world(svi,sseat,&sw)) { memcpy(p->pos,sw.elem+9,12);shz_mat3x3_transpose((const shz_mat3x3_t *)sw.elem,(shz_mat3x3_t *)p->r); }
+#if DCE_MULTIPLAYER
+            if(mp_mode && actor_vehicle[i]) {   /* an invisible seat hides its rider (OpenCE units.c:10479); Terminal's Wraith (F-MMP-WRAITH): the rider's graph has no row for the seat */
+                const vehicle_t *iv=&vehicles.v[actor_vehicle[i]-1];
+                const int iseat=vehicle_actor_seat(iv,i);
+                if(iseat>=0 && iseat<(int)vehicle_defs.types[iv->type].seat_count && (vehicle_defs.seats[vehicle_defs.types[iv->type].first_seat+iseat].flags&DCVH_SEAT_INVISIBLE)) p->nodraw=1;
+            }
+#endif
         }
         if(firefight_mode && a->id<FF_SPAWN_ROWS && ff.row_scale[a->id]>0.0f) p->scale=ff.row_scale[a->id];   /* FIREFIGHT MAYHEM: a giant, a big or a small unit */
         const model_t *mm=&models[model];

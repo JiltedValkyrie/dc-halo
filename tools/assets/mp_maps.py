@@ -25,6 +25,9 @@ MP_H2_RETAIL = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "
 MP_H2_PACK = {"dune": "bloodgulch", "warlock": "hangemhigh", "deltatap": "hangemhigh", "gemini": "hangemhigh", "elongation": "hangemhigh",
               "containment": "bloodgulch", "triplicate": "bloodgulch", "turf": "bloodgulch", "backwash": "hangemhigh"}   # the Map Pack maps (#589): only from the builder's own Map Pack disc (HALO2_MMP_XISO, h2_maps.ensure_pack); same host rule (Relic, Containment, Terminal and Turf place vehicles)
 MP_H2_ALL = {**MP_H2_RETAIL, **MP_H2_PACK}
+# hosted Halo 2 arena -> the Halo CE campaign vehicles its spawns get (mp_banshee.py VEHICLES keys, in VEHICLES order; F-MMP-BANSHEE, F-MMP-WRAITH): the host's
+# vehicle-imports step copies each once and writes the arena's own vehicle, collision and weapon files
+MP_VEHICLE_ARENAS = {"containment": ("banshee",), "triplicate": ("wraith",)}
 
 
 def _pack_installed(name):
@@ -53,6 +56,6 @@ def mp_step_commands(name, tools="tools/assets/"):
             steps[f"mp-nav-{h2}"] = [tools + "mp_nav_bake.py", "--map", name, "--arena", h2]
             if h2 in MP_H2_VEHICLES:   # after the host's own vehicles step (it reads the host's vehicles.bin)
                 steps[f"vehicles-{h2}"] = [tools + "export_vehicles_h2.py", h2, f"assets_build/{name}/vehicles.bin", f"assets_build/{name}/vehicles_{h2}.bin"]
-                if h2 == "containment":   # F-MMP-BANSHEE: the Banshee type, its rows and its gun, after vehicles-containment (it rewrites the file that step wrote) and every shared-pak step
-                    steps["banshee-containment"] = [tools + "mp_banshee.py", "--map", name, "--arena", h2]
+    if any(MP_H2_ALL.get(h2) == name for h2 in MP_VEHICLE_ARENAS):   # after every vehicles-<h2> step (it rewrites the files they wrote) and every shared-pak step
+        steps["vehicle-imports"] = [tools + "mp_banshee.py", "--map", name]
     return steps

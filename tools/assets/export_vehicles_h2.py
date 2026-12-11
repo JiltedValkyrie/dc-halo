@@ -25,16 +25,18 @@ H2_VEHICLE_SWAP = {
     BS.join(("multiplayer", "single_vehicles", "ghost")): (BS.join(("vehicles", "ghost", "ghost_mp")),),
     BS.join(("multiplayer", "single_vehicles", "h_turret_ap")): None,
     # the Map Pack maps (#589, tracker F-MMP-SWAP-*): Containment's Scorpions are the host's. Its Banshees are the campaign Banshee (vehicles\banshee\banshee),
-    # which mp_banshee.py appends to the host's types after this file is written (EXTRA_TYPES); Terminal's Wraith is dropped until a CE Wraith is in a match host
+    # which mp_banshee.py appends to the host's types after this file is written (EXTRA_TYPES); Terminal's Wraith is the campaign Wraith (vehicles\wraith\wraith,
+    # F-MMP-WRAITH), appended the same way
     BS.join(("multiplayer", "single_vehicles", "scorpion")): (BS.join(("vehicles", "scorpion", "scorpion_mp")),),
     BS.join(("multiplayer", "single_vehicles", "banshee")): (BS.join(("vehicles", "banshee", "banshee")),),
-    BS.join(("multiplayer", "single_vehicles", "wraith")): None,
+    BS.join(("multiplayer", "single_vehicles", "wraith")): (BS.join(("vehicles", "wraith", "wraith")),),
 }
 
 
 # Types a map's spawns name that the host's vehicles.bin does not have: appended after the host's types by mp_banshee.py (the step that also writes
 # their model, animation and weapon rows). The placements here take the index the type will have (the host's type count + its position).
-EXTRA_TYPES = {"containment": (BS.join(("vehicles", "banshee", "banshee")),)}
+import mp_banshee  # noqa: E402
+EXTRA_TYPES = {a: tuple(mp_banshee.VEHICLES[k]["type"] for k in ks) for a, ks in mp_banshee.ARENAS.items()}
 ALL_EXTRA_TYPES = {p for paths in EXTRA_TYPES.values() for p in paths}
 
 
