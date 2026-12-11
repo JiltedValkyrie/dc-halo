@@ -806,7 +806,7 @@ typedef struct {
     tex_share_t sh;       /* upload once (tex_dedup.h): an owner's byte hash and borrower count, or the owner this row borrows. In the row's tail padding: RAM 0 */
     uint8_t world;        /* a BSP material's base map (a floor, wall or ceiling): the pre-bake shrink (fit_props_only) never takes it. Tail padding: RAM 0 */
 #if DCE_MULTIPLAYER
-    uint8_t said;         /* #494 fix 4, rows once per tag: 1 its VRAM lazy row this load (the rows are calloc'd a load), 2 its read UPFAIL until it uploads. Tail padding: RAM 0.
+    uint8_t said;         /* #494 fix 4, rows once per tag: 1 its VRAM lazy row this load (the rows are calloc'd a load), 2 its read UPFAIL until it uploads, 4 its VRAM late row (#574). Tail padding: RAM 0.
                            * MULTIPLAYER only: the campaign keeps the 64-row cap (its text stays +0 B) */
 #endif
 } gpu_texture;
@@ -3252,6 +3252,10 @@ static uint32_t env_lazy_bytes(void);   /* #186: the model reflection maps that 
 static uint32_t lazy_reserve = FIT_SLACK;   /* set per load by lazy_reserve_decide */
 #define LAZY_EXTRA (lazy_reserve - FIT_SLACK)
 static uint8_t lazy_vram_rows;   /* F-VRAM-LAZY-LOG: rows printed this load (reset in lazy_reserve_decide) */
+#if DCE_MULTIPLAYER
+static uint32_t lazy_pool;        /* #574: this load's first-use pictures (effects\ and weapons\ not resident, the model spheres), before the cap */
+static uint8_t late_fail_rows;    /* #574: VRAM late rows this load (32 at most, one per texture) */
+#endif
 /* #336: the lazy uploads' bytes still to come (pvr_fx.c's effect gate): lazy_reserve_decide's sum now (effects\ / weapons\ bitmaps not resident and not refused, the model spheres),
  * capped as there; 0 in a cutscene. The holo flipbooks are taken after the fit (holo_flip_preload). A walk over the entries, asked at most once a second per idle effect. */
 uint32_t level_lazy_left(void) {
@@ -3267,6 +3271,9 @@ uint32_t level_lazy_left(void) {
 static uint32_t lazy_reserve_decide(void) {
     uint32_t sum = 0;
     lazy_vram_rows = 0;
+#if DCE_MULTIPLAYER
+    late_fail_rows = 0;
+#endif
     if (!cinema_mode)
         for (uint32_t i = 0; i < entry_count; i++) {
             if (textures[i].mem || textures[i].tried || !entries[i].size) continue;
@@ -3278,6 +3285,9 @@ static uint32_t lazy_reserve_decide(void) {
         }
     const uint32_t env_sum = cinema_mode ? 0 : env_lazy_bytes();   /* #186: the chrome's sphere maps and the ring's mask come out of the same pool */
     sum += env_sum;
+#if DCE_MULTIPLAYER
+    lazy_pool = sum;
+#endif
     lazy_reserve = sum < FIT_SLACK ? FIT_SLACK : sum > LAZY_RESERVE_MAX ? LAZY_RESERVE_MAX : sum; /* no SH4ZAM equivalent: integer clamp */
     /* #279 / #280 (b5 a30: the cave's holo panels showed stripes until the bridge scene; 'Texture upload failed: tag 1950, 23 KB, 31 KB free'): the flipbook was chosen at
      * first sight, after the lazy effects had eaten the pool. Its 4-frame form is kept free here, beside the capped reserve, and holo_flip_preload takes it after the fit. */
@@ -3465,6 +3475,13 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
             pvr_free_valid = 0;
             t->fail_free = (uint32_t)vram_free_now();
 #if DCE_MULTIPLAYER
+            if (mp_mode && !loading_textures && upload_result == UPLOAD_NO_VRAM && !(t->said & 4u) && late_fail_rows < 32u) {   /* #574: once per texture, any serial tier */
+                const char *lname = asset_tag_name(entries[entry].tag);
+                t->said |= 4u;
+                late_fail_rows++;
+                printf("VRAM late: %s (tag %lu) %lu KB refused, %lu KB free\n", lname ? lname : "?", (unsigned long)entries[entry].tag, (unsigned long)((entries[entry].size + 31u) / 1024u),
+                       (unsigned long)(t->fail_free / 1024u));
+            }
             if (upload_result != UPLOAD_NO_VRAM) {
                 if (!(t->said & 2u))   /* #494 fix 4: once per tag until it uploads, not at every TEX_READ_RETRY_MS retry */
                     upfail_note("texture", upload_result == UPLOAD_NO_READ ? "disc read failed" : "no RAM for the read", entries[entry].tag, entry, (entries[entry].size + 31u) & ~31u);
@@ -4981,6 +4998,15 @@ static int load_assets(const char *name) {
     if (!cinema_mode) keep512_row();
     if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB, free %lu B, reserve %lu B\n", (unsigned long)(pvr_mem_available() / 1024),
                              (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024), (unsigned long)pvr_mem_available(), (unsigned long)lazy_reserve);
+#if DCE_MULTIPLAYER
+    /* #574 (decision 2026-12-11): a match keeps for its first-use pictures what the load left free, up to their total, and shrinks no world map for more
+     * (tools/assets/mp_vram_demand.py prints each map's worst case against the last logged free); a picture refused later says so once (VRAM late) */
+    if (mp_mode && !cinema_mode) {
+        const uint32_t free_b = (uint32_t)pvr_mem_available();
+        printf("VRAM reserve %lu KB, world shrink %s (first-use pictures %lu KB, %lu KB free)\n", (unsigned long)((lazy_pool < free_b ? lazy_pool : free_b) / 1024), fit_levels ? "yes" : "no",
+               (unsigned long)(lazy_pool / 1024), (unsigned long)(free_b / 1024));
+    }
+#endif
     if (map_current() == MAP_A10 && !firefight_mode) {   /* #438 / #436 (Lead 2026-11-18): a10's first enemy (the x10 grunts, the first Elite) no longer makes its VRAM pictures and reads shield.bin in the middle of a frame: both at the load, before the first draw. They took the lazy reserve before too */
         const unsigned long v0 = (unsigned long)(pvr_mem_available() / 1024);
         const int mc = matcap_tex_ready(), sh = shield_ready();

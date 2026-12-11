@@ -371,6 +371,12 @@ def size_report(src, boot_bytes=BOOT_BYTES, exec_bytes=None):
     return rows
 
 
+def vram_table():
+    """#574: each MP map's worst-case first-use VRAM against the last logged end-of-load free (tools/assets/mp_vram_demand.py): printed, never refused"""
+    import mp_vram_demand
+    mp_vram_demand.report()
+
+
 def main(argv):
     if argv and argv[0] == "--marker":   # --marker FOLDER --content campaign|multiplayer|both: a single image's marker, after the content check
         if len(argv) not in (4, 6) or argv[2] != "--content" or argv[3] not in CONTENTS or (len(argv) == 6 and argv[4] != "--cdi"):
@@ -405,6 +411,7 @@ def main(argv):
         except ValueError as e:
             sys.exit(f"stage_discs: {e}")
         print(f"stage_discs: {argv[1]}: + MULTIPLAYER maps {', '.join(got['maps'])}, {got['bytes'] / 1048576:.1f} MiB")
+        vram_table()
         return 0
     if argv and argv[0] == "--mp-stage":   # --mp-stage [DEST] [--release]: the MULTIPLAYER-only single image (default assets_build/disc_mp) or release disc 3
         release = "--release" in argv
@@ -418,6 +425,7 @@ def main(argv):
         files = {"/" + p.relative_to(dest).as_posix(): p.stat().st_size for p in dest.rglob("*") if p.is_file()}
         print(f"stage_discs: {dest}: {got['files']} files, maps {', '.join(got['maps'])}, {sum(files.values()) / 1048576:.1f} MiB data, "
               f"{'release disc 3' if release else 'MULTIPLAYER-only single image'}")
+        vram_table()
         return 0
     if argv and argv[0] == "--sizes":
         src = Path(argv[1]) if len(argv) > 1 else ROOT / "assets_build" / "disc"
