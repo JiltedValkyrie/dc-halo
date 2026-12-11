@@ -56875,19 +56875,16 @@ static void mp_level_kill_boxes_load(const mp_run_t *r) {
 }
 
 /* Body p found in a kill box: the Halo 2 distance damage, as a fall past the maximum speed.
- * A seated body is not hit: Halo 2 tests the biped on foot. A dead bot has no slot.
+ * A rider is hit as on foot and its vehicle is not, as Halo 2 likely does (the tracker row
+ * says what is open). A dead bot has no slot.
  * Returns 1 when damage went. */
 static int mp_level_kill_box_hit(int p) {
     if (p == 0) {
-        if (player_vehicle >= 0)
-            return 0;
         gameplay_damage_player(&gameplay, FALL_H2_DAMAGE, &combat_world);
         return 1;
     }
     const int s = mp_level_bot_slot(p);
     if (s < 0)
-        return 0;
-    if (gameplay.actors[s].ai_flags & GP_AI_SEATED)
         return 0;
     gameplay_damage_actor(&gameplay, s, FALL_H2_DAMAGE, &combat_world);
     return 1;
