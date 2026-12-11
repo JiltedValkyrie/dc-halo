@@ -46,8 +46,9 @@ def function(source, signature):
 #   level.c, gameplay.c, gameplay.h 5e6bcae7: Halo 2 arms and Chief on campaign maps, gallery rows, body-recharge macro (campaign gameplay.o and weapon.o byte-identical); before it bd2a4e9b / 071014d3.
 #   level.c 99b09431: #551 lang_level_open takes LANG_MODE_MULTIPLAYER behind mp_mode (token only, mp_mode is 0 in the campaign); before it 0fe2c085: #553 Y while dual wielding drops the left gun (dual state tokens; the campaign never holds two guns, behaviour unchanged); before it 5e6bcae7.
 #   level.c a2007430: #578 the controls gallery shows Dual stick's own map (gallery_map, gallery_dual; campaign tokens, menu gallery only); before it 99b09431.
+#   level.c e8114c71 (#591, #593): projectile tag effects and the particle pool rule, campaign tokens on purpose; before it 659e7dc5.
 #   level.c 659e7dc5 (#596): the in-play texture reader, the RAM copy of the first-use pictures (tex_async.h) and the VMU save buffer from the heap, campaign tokens on purpose; with it ca2cb8e0 #583 desired[2] lost its const (token only, campaign level.o code the same); before it a2007430. HASH TO SET after the commit.
-BASELINES = {"src/level.c": "659e7dc5", "src/gameplay.c": "5e6bcae7", "src/gameplay.h": "5e6bcae7"}
+BASELINES = {"src/level.c": "e8114c71", "src/gameplay.c": "5e6bcae7", "src/gameplay.h": "5e6bcae7"}
 
 
 def campaign_tokens(cc, text, file):
