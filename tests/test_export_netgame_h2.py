@@ -96,7 +96,7 @@ class H2Rows(unittest.TestCase):
         s, f, i, c, p = h2.from_h2(m)
         self.assertEqual([(x[0], x[1], x[2], x[4]) for x in s], [((1.0, 2.0, 3.0), 0.5, 8, (12, 0, 0, 0)), ((4.0, 5.0, 6.0), -1.0, 8, (1, 0, 0, 0))])
         self.assertEqual(f, [])
-        self.assertEqual(p, [h2.ce_target(BR), "weapons\\shotgun\\shotgun", "weapons\\plasma grenade\\plasma grenade"])   # Scholar's swap; the Battle Rifle stays itself when the engine has it as a kind (WPN_H2_ON)
+        self.assertEqual(p, [h2.ce_target(BR), h2.ce_target(SWORD), "weapons\\plasma grenade\\plasma grenade"])   # Scholar's swap; the Battle Rifle and the sword stay themselves when the engine has them as kinds (WPN_H2_ON)
         self.assertEqual([(x[0], x[1], x[4], x[6]) for x in i], [((7.0, 8.0, 9.0), 2.0, 90, 0), ((0.0, 1.0, 2.0), 0.0, 15, 1), ((3.0, 3.0, 3.0), 0.5, 30, 2),
                                                                   ((-7.0, 8.0, 9.0), 1.0, 90, 0)])
         self.assertEqual(len(c), 3)   # one collection per itmc, shared by the rows naming it
@@ -168,7 +168,8 @@ class H2Rows(unittest.TestCase):
         self.assertEqual(h2.start_weapons(m, 0), [BR])
         _, _, items, _, paths = h2.from_h2(m)
         self.assertEqual((items, paths), ([], [h2.ce_target(BR)]))
-        m = FakeH2([], [], [], [[(100.0, BR)], [(100.0, SWORD)]], rules=[[1]])   # a gun that swaps to a CE one needs no path
+        swapped = next(k for k in h2.H2_TO_CE if k.startswith("objects\\weapons\\") and h2.ce_target(k) != k)
+        m = FakeH2([], [], [], [[(100.0, BR)], [(100.0, swapped)]], rules=[[1]])   # a gun that swaps to a CE one needs no path
         self.assertEqual(h2.from_h2(m)[4], [])
 
     def test_swap_targets_are_ce_paths(self):
@@ -206,9 +207,10 @@ class HerMidship(unittest.TestCase):
         self.assertEqual(sorted({x[3] for x in f if x[2] == 8}), [0, 1, 2, 3])   # four hills, 38 ring rows
         self.assertEqual({x[2] for x in s}, {0, 1})   # each start on the side of the nearer flag (CTF)
         self.assertEqual(len(i), 21)
-        self.assertEqual(sorted(set(p)), sorted({h2.ce_target(BR), "weapons\\plasma rifle\\plasma rifle", "weapons\\shotgun\\shotgun",
-                                                 "weapons\\needler\\needler", "weapons\\plasma pistol\\plasma pistol", "weapons\\frag grenade\\frag grenade",
-                                                 "weapons\\plasma grenade\\plasma grenade"}))
+        midship = ("grenade\\frag_grenade\\frag_grenade", "grenade\\plasma_grenade\\plasma_grenade", "melee\\energy_blade\\energy_blade", "pistol\\needler\\needler",
+                   "pistol\\plasma_pistol\\plasma_pistol", "rifle\\battle_rifle\\battle_rifle", "rifle\\covenant_carbine\\covenant_carbine", "rifle\\plasma_rifle\\plasma_rifle",
+                   "rifle\\shotgun\\shotgun")   # the Halo 2 items its collections name; each placed as itself when the engine has it as a kind, else its CE swap
+        self.assertEqual(sorted(set(p)), sorted({h2.ce_target("objects\\weapons\\" + w) for w in midship}))
 
 
 class BodyAlias(unittest.TestCase):
