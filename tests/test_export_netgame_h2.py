@@ -139,17 +139,15 @@ class H2Rows(unittest.TestCase):
         self.assertEqual(h2.hill_points(ring[:12]), ring[:12])
         self.assertEqual(len(h2.hill_points(ring + ring[:4])), 12)   # doubled corners
 
-    def test_unmapped_item_and_teleporter_refused(self):
+    def test_unmapped_item_refused(self):
         m = FakeH2([], [], [((0.0, 0.0, 0.0), 0.0, (12, 0, 0, 0), 30, 0)], [[(100.0, "objects\\weapons\\unknown\\gun")]])
         with self.assertRaises(ValueError):
             h2.from_h2(m)
-        m = FakeH2([], [((0.0, 0.0, 0.0), h2.H2_TELEPORT_TYPES[0])], [], [])
-        with self.assertRaises(ValueError):
-            h2.from_h2(m)
 
-    def test_teleporters_one_way_by_identifier(self):   # #594: Beaver Creek's rows (team 1 / 8 sources, team 0 / 1 destinations), extra rows of an identifier dropped
+    def test_teleporters_one_way_by_identifier(self):   # #594: Beaver Creek's rows (team 1 / 8 sources, team 0 / 1 destinations), extra rows of an identifier dropped, unlinked ones skipped
         S, D = h2.H2_TELEPORT_TYPES
-        rows = [((1.0, 0.0, 0.0), S, 1, 0), ((2.0, 0.0, 0.0), S, 8, 1), ((3.0, 0.0, 0.0), D, 0, 0), ((4.0, 0.0, 0.0), D, 1, 1), ((5.0, 0.0, 0.0), D, 0, 1)]
+        rows = [((1.0, 0.0, 0.0), S, 1, 0), ((2.0, 0.0, 0.0), S, 8, 1), ((3.0, 0.0, 0.0), D, 0, 0), ((4.0, 0.0, 0.0), D, 1, 1), ((5.0, 0.0, 0.0), D, 0, 1),
+                ((6.0, 0.0, 0.0), S, 0, 2), ((7.0, 0.0, 0.0), S, 0, 16), ((8.0, 0.0, 0.0), D, 0, 16)]   # identifier 2: no destination; 16: above 15, both skipped
         import contextlib
         import io
         with contextlib.redirect_stdout(io.StringIO()):

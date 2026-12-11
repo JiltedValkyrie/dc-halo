@@ -17,10 +17,9 @@ Kept as CE rows: flag spawn of team 0 / 1 -> ctf flag, usage team; oddball spawn
 King hill k, identifier 0 -> hill flag, usage k. A hill is a ring of floor points, the shape CE hills have (no trigger volume), so find_hill reads it as is.
 CE reads at most 12 points of a hill: a ring over that is cut to its convex hull, then the corners that lose least area go (hill_points). Identifier 1 of a hill type
 is one lone point inside the ring (midship, cyclotron), not ring: dropped, purpose not decoded. Dropped: bomb, flag return, territories. No map here has a race checkpoint,
-so Race stays without a track: F-MP-RACE-NOFLAGS. Teleporters (#541, Ascension): a type 7 and a type 8 row with the same team and identifier are one pair of pads, both carrying the two-way teleporter model
-(2way_teleporter), so each pad sends to the other: two CE pairs, usage 2g (from the type 7 pad, to the type 8 pad) and 2g + 1 (the other way), g = the pair's order. The
-source / destination reading of the two types is from the Assembly plugin; the two-way reading is from the model name and the two pads. A teleporter row without its partner
-is refused.
+so Race stays without a track: F-MP-RACE-NOFLAGS. Teleporters (#594): Halo 2 pairs a type 7 (source) and a type 8 (destination) row by identifier alone, team ignored: the
+first source and the first destination of an identifier, in flag block order, make one one-way CE pair (usage g, g = the pair's order). Identifiers above 15 are ignored, as
+Halo 2 ignores them; an identifier with only sources or only destinations is skipped with a warning (Halo 2 builds no link for it).
 Weapons: Scholar's swap (MP_DISC3_MAP_PICKS.md "MIDSHIP weapon swap") maps each Halo 2 item path onto the HOST map's CE tag path (H2_TO_CE); an unmapped path fails.
 Run: python tools/assets/export_netgame_h2.py <midship> <out mpgame.bin>   (the map from DCE_H2_MAPS / export/h2/maps, h2map.find_map)"""
 import itertools
@@ -37,6 +36,7 @@ EQUIP_BLOCK, EQUIP_SIZE = 0x120, 0x90
 EQUIP_SPAWN, EQUIP_POS, EQUIP_ITMC = 0x0E, 0x40, 0x58
 NONE = 0xFFFFFFFF   # an empty tag reference
 H2_TELEPORT_TYPES = (7, 8)   # source, destination
+H2_TELEPORT_ID_MAX = 15   # Halo 2 ignores a teleporter identifier above this
 H2_FLAG_SPAWN, H2_BALL_SPAWN, H2_HILL_FIRST, H2_HILL_LAST = 0, 4, 11, 18
 CE_FLAG_CTF, CE_FLAG_BALL, CE_FLAG_RACE, CE_FLAG_HILL = 0, 2, 3, 8   # export_netgame.FLAG_TYPES
 CE_FLAG_TELE_FROM, CE_FLAG_TELE_TO = 6, 7   # export_netgame.FLAG_TELEPORT_FROM / _TO
@@ -219,14 +219,17 @@ def from_h2(m, spread=False):
             hills.setdefault(typ - H2_HILL_FIRST, []).append(pos)
     for hill in sorted(hills):
         flags += [(p, 0.0, CE_FLAG_HILL, hill) for p in hill_points(hills[hill])]
-    for g, key in enumerate(sorted(pads)):   # #594: one way, source to destination, as Halo 2 pairs them: the first source and the first destination of an identifier
+    g = 0
+    for key in sorted(pads):   # #594: one way, source to destination, as Halo 2 pairs them: the first source and the first destination of an identifier
         src, dst = pads[key].get(H2_TELEPORT_TYPES[0], []), pads[key].get(H2_TELEPORT_TYPES[1], [])
-        if not src or not dst:
-            raise ValueError(f"netgame teleporters of identifier {key}: {len(src)} source and {len(dst)} destination rows, a pair needs one of each")
+        if not 0 <= key <= H2_TELEPORT_ID_MAX or not src or not dst:   # Halo 2 links neither
+            print(f"export_netgame_h2: teleporter identifier {key}: {len(src)} sources, {len(dst)} destinations, skipped")
+            continue
         if len(src) > 1 or len(dst) > 1:
             print(f"export_netgame_h2: teleporter identifier {key}: {len(src)} sources, {len(dst)} destinations, the first of each kept")
         (pa, fa), (pb, fb) = src[0], dst[0]
         flags += [(pa, fa, CE_FLAG_TELE_FROM, g), (pb, fb, CE_FLAG_TELE_TO, g)]
+        g += 1
     homes = {f[3]: f[0] for f in reversed(flags) if f[2] == CE_FLAG_CTF}
     if len(homes) == 2:   # DEPARTURE: Halo 2 starts carry no usable team (midship all neutral, lockout / cyclotron all red) and CE CTF spawns a team only at its own starts
         starts = [(p, fa, min(homes, key=lambda t: sum((p[j] - homes[t][j]) ** 2 for j in range(3))), b, ty) for p, fa, _, b, ty in starts]   # team_bound reads it, only CTF: nearer own flag
