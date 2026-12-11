@@ -15,6 +15,7 @@ Fire modes are derived from the trigger and barrel data and are data in the reco
 projectile).
 """
 import json
+import math
 import struct
 import sys
 from pathlib import Path
@@ -200,14 +201,86 @@ def read_camera(mm, o: int) -> dict:
 
 def firing_camera(m: h2map.H2Map, barrel: int):
     """#582 the camera of each of a barrel's firing effects in tag order (None for one without a firing damage effect); Halo 2 takes them in turn (weapons.cpp:3117-3143)"""
+    return [read_camera(m.m, o) if o is not None else None for o in _firing_damage(m, barrel)]
+
+
+def firing_rumble(m: h2map.H2Map, barrel: int):
+    """The rumble of each of a barrel's firing effects in tag order, as firing_camera
+    (None: no firing damage effect, or one without a rumble for a living player)."""
+    return [read_rumble(m, o) if o is not None else None for o in _firing_damage(m, barrel)]
+
+
+def _firing_damage(m: h2map.H2Map, barrel: int):
+    """The file offset of each firing effect's damage effect (jpt!) in tag order, None for none."""
     n, eo = m.block(barrel, BARREL_FIRING_EFFECTS)
     out = []
     for e in range(n):
         datum = _u32(m.m, eo + FIRING_EFFECT_BYTES * e + FIRING_DAMAGE)
         name = m.ref_name(datum) if datum != 0xFFFFFFFF else None
         tag = m.tag("jpt!", name) if name else None
-        out.append(read_camera(m.m, m.off(tag[2])) if tag else None)
+        out.append(m.off(tag[2]) if tag else None)
     return out
+
+
+# The rumble of a damage effect (decomp unknown_2229d0.cpp:35-53, unknown_153950.cpp:527-614,
+# unknown_13b390.cpp:35-57 and 141-152). CONFIRMED.
+JPT_RESPONSES = 0x6C          # tag block: s32 count, u32 address; element RESPONSE_BYTES
+RESPONSE_BYTES = 0x4C
+RESPONSE_TYPE = 0x00          # s16: 0 alive only, 1 dead only, 2 both
+RESPONSE_DEAD_ONLY = 1
+RESPONSE_MOTORS = (0x24, 0x30)   # motor 0 low, 1 high: f32 seconds, s32 blob size, u32 blob
+BLOB_TYPE, BLOB_FLAGS, BLOB_CURVE = 0x00, 0x01, 0x02   # u8 each
+BLOB_START, BLOB_END = 0x14, 0x18                      # f32 each
+BLOB_TRANSITION = 2           # the only function type a motor can play here
+BLOB_RANGED = 0x01            # flags bit 0: a second range is blended in
+RUMBLE_CURVES = 6             # rumble_fire.h RF_CURVE_* 0..5
+SILENT_MOTOR = (0.0, 0.0, 0.0, 0)
+
+
+def read_rumble(m: h2map.H2Map, o: int):
+    """The rumble a damage effect (the jpt! at file offset o) plays on a living player:
+    dict(motors=((start, end, seconds, curve) for motor 0 and 1), reach=wu), or None when
+    no response element fits a living player. reach is the blast's reach, as read_camera's
+    radius. A motor that cannot be played as one start-to-end ramp raises ValueError."""
+    mm = m.m
+    n, eo = m.block(o, JPT_RESPONSES)
+    element = next((eo + RESPONSE_BYTES * e for e in range(n)
+                    if _s16(mm, eo + RESPONSE_BYTES * e + RESPONSE_TYPE) != RESPONSE_DEAD_ONLY),
+                   None)
+    if element is None:
+        return None
+    motors = tuple(_read_motor(m, element + at, o) for at in RESPONSE_MOTORS)
+    reach = max(_f32(mm, o + JPT_RADIUS), _f32(mm, o + JPT_PLAYER_RADIUS),
+                _f32(mm, o + JPT_RADIUS68))
+    if not math.isfinite(reach) or reach < 0.0:
+        raise ValueError(f"damage effect at {o:#x}: rumble reach {reach} is not a distance")
+    return dict(motors=motors, reach=reach)
+
+
+def _read_motor(m: h2map.H2Map, at: int, jpt: int):
+    """One motor {f32 seconds, s32 blob size, u32 blob} of the jpt! at jpt
+    -> (start, end, seconds, curve)."""
+    mm = m.m
+    seconds = _f32(mm, at)
+    size = struct.unpack_from("<i", mm, at + 4)[0]
+    if size <= 0:
+        if seconds != 0.0:
+            raise ValueError(f"{_tag_name_at(m, jpt)}: a {seconds} s rumble motor has no function")
+        return SILENT_MOTOR
+    b = m.off(_u32(mm, at + 8))
+    kind, flags, curve = mm[b + BLOB_TYPE], mm[b + BLOB_FLAGS], mm[b + BLOB_CURVE]
+    if kind != BLOB_TRANSITION:
+        raise ValueError(f"{_tag_name_at(m, jpt)}: rumble function type {kind}, not a transition")
+    if flags & BLOB_RANGED:
+        raise ValueError(f"{_tag_name_at(m, jpt)}: ranged rumble function (flags 0x{flags:02X})")
+    if curve >= RUMBLE_CURVES:
+        raise ValueError(f"{_tag_name_at(m, jpt)}: rumble curve {curve} has no rf_curve")
+    return (_f32(mm, b + BLOB_START), _f32(mm, b + BLOB_END), seconds, curve)
+
+
+def _tag_name_at(m: h2map.H2Map, o: int) -> str:
+    """The name of the tag whose data starts at file offset o (for error messages)."""
+    return next((t[4] for t in m.tags if t[0] == "jpt!" and m.off(t[2]) == o), f"jpt! at {o:#x}")
 
 
 def read_damage_effect(m: h2map.H2Map, name: str, table: dict) -> dict:
@@ -221,6 +294,7 @@ def read_damage_effect(m: h2map.H2Map, name: str, table: dict) -> dict:
                 damage_min=_f32(mm, o + JPT_DAMAGE_MIN), damage_lower=_f32(mm, o + JPT_DAMAGE_LOWER), damage_upper=_f32(mm, o + JPT_DAMAGE_UPPER),
                 radius=_f32(mm, o + JPT_RADIUS), radius_lower=_f32(mm, o + JPT_RADIUS_LOWER), core_radius=_f32(mm, o + JPT_CORE_RADIUS),
                 group_a=group_a, group_b=group_b, camera=read_camera(mm, o),
+                rumble=read_rumble(m, o),
                 group_a_index=table["groups"].index(group_a) if group_a in table["groups"] else -1,
                 group_b_index=table["groups"].index(group_b) if group_b in table["groups"] else -1)
 
@@ -267,7 +341,9 @@ def read_weapon(m: h2map.H2Map, path: str, table: dict, sp: dict) -> dict:
         barrel = dict(flags=_u32(mm, b + BARREL_FLAGS), rps_min=_f32(mm, b + BARREL_RPS_MIN), rps_max=_f32(mm, b + BARREL_RPS_MAX),
                       shots_min=smin, shots_max=smax, recovery=_f32(mm, b + BARREL_RECOVERY), magazine=_s16(mm, b + BARREL_MAGAZINE),
                       rounds_min=_s16(mm, b + BARREL_ROUNDS_MIN), projectile=m.ref_name(proj_datum),
-                      projectiles_per_shot=_s16(mm, b + BARREL_PROJECTILES_PER_SHOT), firing_camera=firing_camera(m, b))
+                      projectiles_per_shot=_s16(mm, b + BARREL_PROJECTILES_PER_SHOT),
+                      firing_camera=firing_camera(m, b),
+                      firing_rumble=firing_rumble(m, b))
         if barrel["projectile"]:
             proj = read_projectile(m, barrel["projectile"])
             barrel["projectile_data"] = proj

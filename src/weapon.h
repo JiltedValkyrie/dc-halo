@@ -529,7 +529,7 @@ const wpn_scope_layer_t *weapon_h2_scope_layer(unsigned kind, unsigned i);
  * effect plays on the shooter (a barrel with two firing effects takes them in turn, weapons.cpp:3117-3143; one: the second 0xFF), then per projectile record from the first one and damage slot (WPN_DAMAGE_SLOTS) the row a hit or blast of it plays on the player (0xFF: none). One row
  * per distinct damage effect: impulse (seconds, rotation in radians, push back and jitter in wu) and shake (seconds, translation in wu, rotation in radians), the
  * reach of a blast's shake (wu) and the curves (rumble_fire.h RF_CURVE_*). Checked whole at load; a section that does not check out is dropped (no camera). */
-#define WPN_H2_CAM_BYTES 640    /* the section's largest size (the bake writes 632 B and refuses more than this) */
+#define WPN_H2_CAM_BYTES 704    /* largest section: 632 B a host, 680 B with the Banshee */
 typedef struct {
     float impulse_seconds, impulse_rotation, pushback, jitter_lo, jitter_hi, shake_seconds, shake_translation, shake_rotation, radius;
     uint8_t fade, falloff, pad[2];
@@ -546,6 +546,42 @@ int weapon_h2_cam_loaded(void);   /* 1: the section is there (a Halo 2 kind's fi
 typedef struct { float autoaim_angle, autoaim_range, magnetism_angle, magnetism_range, length, dash_min, dash_lo, dash_hi; } wpn_h2_lunge_t;
 _Static_assert(sizeof(wpn_h2_lunge_t) == 32, "weapons.bin lunge row");
 const wpn_h2_lunge_t *weapon_h2_lunge(unsigned kind);   /* NULL: a Halo CE kind, no section, or a kind that does not lunge (one kind lunges at most, the first in the file) */
+/* The rumble of each Halo 2 damage effect (the section after the lunge,
+ * tools/assets/mp_h2_weapons.py rumble_section): u32 'RMB1', u32 bytes, u16 rows,
+ * u16 first projectile, u16 projectiles, u16 pad, then `rows` wpn_h2_rumble_t, then the
+ * fire table and the hit table laid out as the camera section's. Checked whole at load;
+ * a section that does not check out is dropped (the Halo CE rumble paths play). */
+#define WPN_H2_RUMBLE_BYTES 544   /* largest section: 432 B a host, 472 B with Banshee */
+#define WPN_H2_RUMBLE_NONE 0xFFu
+enum {
+    WPN_RUMBLE_H2,       /* motor = lerp(start, end, curve(t / duration)) */
+    WPN_RUMBLE_OPENCE,   /* motor = start * factor * curve(1 - t / duration) */
+    WPN_RUMBLE_MODELS
+};
+/* Two motors (0 low, 1 high): start and end are 0..255 for 0..1, durations in ms,
+ * curves rumble_fire.h RF_CURVE_*. scale_floor: the OpenCE scale floor x 255 (0 for
+ * Halo 2). reach: a blast's reach in wu (0 for a gun's firing effect or a direct hit). */
+typedef struct {
+    uint8_t start0;
+    uint8_t end0;
+    uint8_t start1;
+    uint8_t end1;
+    uint16_t ms0;
+    uint16_t ms1;
+    uint8_t curve0;
+    uint8_t curve1;
+    uint8_t model;
+    uint8_t scale_floor;
+    float reach;
+} wpn_h2_rumble_t;
+_Static_assert(sizeof(wpn_h2_rumble_t) == 16, "weapons.bin rumble row");
+/* The row of a kind's trigger and firing effect (0, 1); WPN_H2_RUMBLE_NONE: none. */
+unsigned weapon_h2_rumble_fire(unsigned kind, unsigned trigger, unsigned effect);
+/* The row of a projectile record (weapon_projectile_tables) and WPN_DAMAGE_* slot. */
+unsigned weapon_h2_rumble_hit(const wpn_projectile_def_t *projectile, unsigned slot);
+/* NULL: WPN_H2_RUMBLE_NONE or past the rows. 4 B aligned. */
+const wpn_h2_rumble_t *weapon_h2_rumble_row(unsigned row);
+int weapon_h2_rumble_loaded(void);   /* 1: the section is there */
 #endif
 
 #if WPN_H2_KINDS

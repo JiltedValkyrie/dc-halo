@@ -18,6 +18,10 @@ extern uint8_t rumble_mp_hit_sent;   /* ... and 1 when its impulse went to the p
 void rumble_mp_weapons(void);   /* #211 B: a match load, after rumble_init and weapons.bin: each weapon kind's projectile -> damage tag */
 void rumble_fire_rows_reset(void);   /* #572: a match start, the RUMBLE FIRE row again once a kind */
 #endif
+/* A Halo 2 damage effect's rumble (weapon_h2_rumble_row), multiplayer only: a shot that hit
+ * the player, or a blast in reach. effect_scale (0..1) scales an OpenCE row only. */
+void rumble_h2_hit(unsigned row, float effect_scale);
+void rumble_h2_blast(unsigned row, float effect_scale);
 /* Gunfire kicks (rumble_fire.h): the player's weapon (a WPN_ kind) fired, secondary = the charged plasma pistol shot; a vehicle gun the player works fired (vehicle_type, trigger).
  * Halo 2's short envelopes, campaign and FIREFIGHT (Halo: DCE DEPARTURE, user-approved 2026-10-25); OpenCE's own trigger effects stay tabled in rumble_fire.h. */
 void rumble_fire_weapon(unsigned wpn_kind, int secondary);

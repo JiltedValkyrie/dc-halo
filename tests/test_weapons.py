@@ -168,6 +168,13 @@ class Bin:
                 magic, size = d[self.end:self.end + 4], struct.unpack_from("<I", d, self.end + 4)[0]
                 assert magic == b"LNG1" and size == 8 + 32 * nh2
                 self.end += size
+            # the Halo 2 rumble (mp_h2_weapons.rumble_section): head, 16 B rows,
+            # 4 B a kind, 4 B a projectile
+            if len(d) > self.end:
+                magic, size, rows, _first, count = struct.unpack_from("<4sI3H", d, self.end)
+                body = 16 + 16 * rows + 4 * nh2 + 4 * count
+                assert magic == b"RMB1" and size == body + (-body % 4)
+                self.end += size
         self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
     def trigger(self, weapon, index=0):

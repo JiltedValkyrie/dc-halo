@@ -430,7 +430,10 @@ typedef struct {
     float (*trace)(void *user, const float from[3], const float to[3], float radius);
     int (*move)(void *user, float pos[3], const float delta[3]);
     /* For GP_EVENT_PLAYER_HURT only: id is the source actor-variant tag (or the
-     * GP_DAMAGE_SOURCE_* sentinel), and target[0] carries OpenCE damage scale. */
+     * GP_DAMAGE_SOURCE_* sentinel), and target[0] carries OpenCE damage scale.
+     * Multiplayer program with the Halo 2 kinds only: target[1] is the Halo 2 rumble row
+     * of the hit + 1 (weapon_h2_rumble_row; 0 none), target[2] is 1 when the hit is a
+     * blast whose rumble row plays from the explosion (no hit rumble). Else both 0. */
     void (*event)(void *user, unsigned kind, uint32_t actor_id,
                   const float pos[3], const float target[3]);
     void *user;

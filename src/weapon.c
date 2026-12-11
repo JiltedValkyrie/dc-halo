@@ -170,6 +170,8 @@ static struct {
     uint32_t h2_cam_bytes;
     wpn_h2_lunge_t h2_lunge;                         /* #583 the lunge row of the one kind that lunges (the energy sword) */
     uint8_t h2_lunge_kind;                           /* its index past WPN_CE_TYPES; 0xFF: none (no section, or no kind lunges) */
+    uint32_t h2_rmb[WPN_H2_RUMBLE_BYTES / 4];   /* the rumble section as the file has it */
+    uint32_t h2_rmb_bytes;                      /* 0: none */
 #endif
     int loaded;
     int tracers;   /* #172: 1 when the file carries the tracer cadence byte (v17); a stale v16 file reads 0 there = a tracer every round, so the tracers stay off */
@@ -480,6 +482,58 @@ static void lunge_load(const uint8_t *s, uint32_t bytes) {
     table.h2_lunge_kind = (uint8_t)kind;
     printf("H2 LUNGE: kind %d lunges, %u B\n", kind == 0xFFu ? -1 : (int)kind, (unsigned)bytes);
 }
+/* The rumble section (weapon.h wpn_h2_rumble_t), checked whole: the tables inside, every
+ * row a model and curves rumble.c knows and a finite reach, every index a row or none. */
+#define RMB_HEAD 16u
+#define RMB_ROWS_MAX 0xFFu
+#define RMB_CURVE_MAX 5u
+#define RMB_FIRE_BYTES (4u * WPN_H2_KINDS)
+static uint16_t rumble_u16(const uint32_t *section, uint32_t at) {
+    uint16_t v;
+    shz_memcpy2(&v, (const uint8_t *)section + at, 2);   /* at is even: 2 B aligned */
+    return v;
+}
+static int rumble_row_ok(const wpn_h2_rumble_t *r) {
+    if (r->model >= WPN_RUMBLE_MODELS) return 0;
+    if (r->curve0 > RMB_CURVE_MAX || r->curve1 > RMB_CURVE_MAX) return 0;
+    if (!finite_bits(&r->reach, 1)) return 0;
+    return r->reach >= 0.0f;
+}
+static int rumble_check(const uint32_t *s, uint32_t bytes, unsigned projectiles) {
+    const unsigned rows = rumble_u16(s, 8);
+    const unsigned first = rumble_u16(s, 10);
+    const unsigned count = rumble_u16(s, 12);
+    const uint32_t fire = RMB_HEAD + (uint32_t)sizeof(wpn_h2_rumble_t) * rows;
+    const uint32_t end = fire + RMB_FIRE_BYTES + (uint32_t)WPN_DAMAGE_SLOTS * count;
+    if (bytes < RMB_HEAD || bytes % 4u || ((end + 3u) & ~3u) != bytes) return 0;
+    if (rows >= RMB_ROWS_MAX || first + count > projectiles) return 0;
+    const wpn_h2_rumble_t *row = (const wpn_h2_rumble_t *)((const uint8_t *)s + RMB_HEAD);
+    for (unsigned i = 0; i < rows; i++)
+        if (!rumble_row_ok(&row[i])) return 0;
+    const uint8_t *index = (const uint8_t *)s;
+    for (uint32_t at = fire; at < end; at++)
+        if (index[at] != WPN_H2_RUMBLE_NONE && index[at] >= rows) return 0;
+    return 1;
+}
+static void rumble_load(const uint8_t *s, uint32_t bytes, unsigned projectiles) {
+    table.h2_rmb_bytes = 0;
+    if (!bytes) {
+        printf("H2 RUMBLE: weapons.bin has no rumble section: Halo CE rumble\n");
+        return;
+    }
+    if (bytes > sizeof(table.h2_rmb)) {
+        printf("H2 RUMBLE: section of %u B over the %u B room: Halo CE rumble\n",
+               (unsigned)bytes, (unsigned)sizeof(table.h2_rmb));
+        return;
+    }
+    shz_memcpy(table.h2_rmb, s, bytes);   /* the file buffer may not be 4 B aligned */
+    if (!rumble_check(table.h2_rmb, bytes, projectiles)) {
+        printf("H2 RUMBLE: section does not check out: Halo CE rumble\n");
+        return;
+    }
+    table.h2_rmb_bytes = bytes;
+    printf("H2 RUMBLE: %u effects, %u B\n", rumble_u16(table.h2_rmb, 8), (unsigned)bytes);
+}
 #endif
 int weapon_defs_load(const void *data, uint32_t size) {
     header_t h;
@@ -551,6 +605,16 @@ int weapon_defs_load(const void *data, uint32_t size) {
         dce_memcpy(&lunge_bytes, (const uint8_t *)data + expected + 4, 4);
         if (lunge_bytes < LUNGE_HEAD || lunge_bytes % 4 || lunge_bytes > size - expected) return -1;
         expected += lunge_bytes;
+    }
+    const uint32_t rumble_at = expected;   /* the rumble section after the lunge (optional) */
+    uint32_t rumble_bytes = 0;
+    if (size != expected) {
+        const uint8_t *head = (const uint8_t *)data + expected;
+        if (size < expected + RMB_HEAD || memcmp(head, "RMB1", 4)) return -1;
+        shz_memcpy1(&rumble_bytes, head + 4, 4);
+        if (rumble_bytes < RMB_HEAD || rumble_bytes % 4) return -1;
+        if (rumble_bytes > size - expected) return -1;
+        expected += rumble_bytes;
     }
 #endif
     if (expected != size) return -1;
@@ -706,6 +770,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     scope_load(p + scope_at, scope_bytes);
     cam_load(p + cam_at, cam_bytes, h.projectile_count);
     lunge_load(p + lunge_at, lunge_bytes);
+    rumble_load(p + rumble_at, rumble_bytes, h.projectile_count);
 #endif
     dce_memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * h.weapon_count);
     dce_memcpy(table.triggers, p + h.trigger_off, sizeof(wpn_trigger_def_t) * h.trigger_count);
@@ -787,6 +852,7 @@ int weapon_defs_load_file(const char *path) {
                        + sizeof(table.h2) + sizeof(table.h2_vitals) + sizeof(table.h2_blasts)
                        + WPN_H2_SCOPE_BYTES + sizeof(table.h2_cam)
                        + LUNGE_HEAD + sizeof(wpn_h2_lunge_t) * WPN_H2_KINDS
+                       + sizeof(table.h2_rmb)
 #endif
                        ;
     uint8_t *buffer = malloc(cap);
@@ -874,6 +940,35 @@ const wpn_h2_lunge_t *weapon_h2_lunge(unsigned kind) {   /* #583 */
 const wpn_h2_cam_t *weapon_h2_cam_row(unsigned row) {
     if (!weapon_h2_cam_loaded() || row >= cam_rows()) return NULL;
     return (const wpn_h2_cam_t *)((const uint8_t *)table.h2_cam + CAM_HEAD + sizeof(wpn_h2_cam_t) * row);   /* 16 + 40 row: 4 B aligned in the uint32_t array */
+}
+
+/* The rumble section's rows and tables (rumble_check: every index in range). */
+int weapon_h2_rumble_loaded(void) { return table.loaded && table.h2_rmb_bytes != 0; }
+static uint32_t rumble_fire_at(void) {
+    return RMB_HEAD + (uint32_t)sizeof(wpn_h2_rumble_t) * rumble_u16(table.h2_rmb, 8);
+}
+unsigned weapon_h2_rumble_fire(unsigned kind, unsigned trigger, unsigned effect) {
+    if (!weapon_h2_rumble_loaded()) return WPN_H2_RUMBLE_NONE;
+    if (kind < WPN_CE_TYPES || kind >= WPN_TYPES || trigger > 1 || effect > 1)
+        return WPN_H2_RUMBLE_NONE;
+    const uint32_t at = rumble_fire_at() + 4u * (kind - WPN_CE_TYPES) + 2u * trigger + effect;
+    return ((const uint8_t *)table.h2_rmb)[at];
+}
+unsigned weapon_h2_rumble_hit(const wpn_projectile_def_t *projectile, unsigned slot) {
+    if (!weapon_h2_rumble_loaded() || slot >= WPN_DAMAGE_SLOTS || !projectile)
+        return WPN_H2_RUMBLE_NONE;
+    if (projectile < table.projectiles) return WPN_H2_RUMBLE_NONE;
+    const unsigned index = (unsigned)(projectile - table.projectiles);
+    const unsigned first = rumble_u16(table.h2_rmb, 10);
+    const unsigned count = rumble_u16(table.h2_rmb, 12);
+    if (index < first || index - first >= count) return WPN_H2_RUMBLE_NONE;
+    const uint32_t at = rumble_fire_at() + RMB_FIRE_BYTES + WPN_DAMAGE_SLOTS * (index - first);
+    return ((const uint8_t *)table.h2_rmb)[at + slot];
+}
+const wpn_h2_rumble_t *weapon_h2_rumble_row(unsigned row) {
+    if (!weapon_h2_rumble_loaded() || row >= rumble_u16(table.h2_rmb, 8)) return NULL;
+    const uint8_t *rows = (const uint8_t *)table.h2_rmb + RMB_HEAD;
+    return (const wpn_h2_rumble_t *)(rows + sizeof(wpn_h2_rumble_t) * row);   /* 4 B aligned */
 }
 
 /* The Halo CE records a Halo 2 arena's grenade blasts replace, kept to put them back: per grenade type the projectile's area (and for the plasma grenade attached) damages, and the damage

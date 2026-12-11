@@ -2076,21 +2076,48 @@ static void h2_camera_fire(unsigned kind, int secondary) {   /* the trigger's fi
  * point of the player's capsule (Halo 2: to the bounding sphere, :856-866; ADAPTATION, the port's body is the capsule). Structure between blast and both
  * the body centre and the eye stops it (Halo 2's obstruction rays must all be blocked; the port's area damage traces the centre) */
 static float world_trace(void *user,const float a[3],const float b[3],float radius);
+/* OpenCE's area damage scale at the body centre: 1 inside the falloff radius, down to 0 at
+ * the cutoff (gameplay.c area_damage). An OpenCE rumble row's effect scale. */
+static float h2_blast_falloff_scale(const wpn_projectile_def_t *p, unsigned slot, float cutoff,
+                                    const float centre[3], const float pos[3]) {
+    const float falloff = slot == WPN_DAMAGE_SUPER ? p->super_falloff : p->area_falloff;
+    const float delta = cutoff - falloff;
+    if (!(delta > 0.0f)) return 1.0f;
+    const shz_vec3_t a = shz_vec3_init(centre[0], centre[1], centre[2]);
+    const shz_vec3_t b = shz_vec3_init(pos[0], pos[1], pos[2]);
+    const float d = shz_sqrtf(shz_vec3_distance_sqr(a, b));
+    return shz_saturatef(1.0f - shz_divf(d - falloff, delta));
+}
 __attribute__((noinline)) static void h2_camera_blast(unsigned def, const float pos[3], float cutoff) {
     const wpn_projectile_def_t *p = weapon_projectile(def);
     if (!p || cutoff <= 0.0f || gameplay.player.dead) return;
-    const unsigned slot = p->super_cutoff > 0.0f && (p->area_cutoff <= 0.0f || cutoff != p->area_cutoff) ? WPN_DAMAGE_SUPER : WPN_DAMAGE_AREA;
+    const int area_off = p->area_cutoff <= 0.0f || cutoff != p->area_cutoff;
+    const int super = p->super_cutoff > 0.0f && area_off;
+    const unsigned slot = super ? WPN_DAMAGE_SUPER : WPN_DAMAGE_AREA;
     const unsigned row = weapon_h2_cam_hit(p, slot);
     const wpn_h2_cam_t *c = weapon_h2_cam_row(row);
-    if (!c) return;
-    const float *f = gameplay.player_pos, r = GP_PLAYER_RADIUS, h = gameplay.player.crouched ? GP_PLAYER_CROUCH_HEIGHT : GP_PLAYER_HEIGHT;
-    const float lo = f[2] + r, hi = f[2] + h - r, z = pos[2] < lo ? lo : (pos[2] > hi ? hi : pos[2]), reach = c->radius + r;
+    const unsigned rumble_row = weapon_h2_rumble_hit(p, slot);
+    const wpn_h2_rumble_t *shake = weapon_h2_rumble_row(rumble_row);
+    if (!c && !shake) return;
+    const float *f = gameplay.player_pos;
+    const float r = GP_PLAYER_RADIUS;
+    const float h = gameplay.player.crouched ? GP_PLAYER_CROUCH_HEIGHT : GP_PLAYER_HEIGHT;
+    const float lo = f[2] + r;
+    const float hi = f[2] + h - r;
+    const float z = shz_clampf(pos[2], lo, hi);
     const float near[3] = { f[0] - pos[0], f[1] - pos[1], z - pos[2] };
-    if (near[0] * near[0] + near[1] * near[1] + near[2] * near[2] > reach * reach) return;
-    const float centre[3] = { f[0], f[1], f[2] + h * 0.5f }, eye[3] = { f[0], f[1], f[2] + h * 0.7f };
-    if (world_trace(NULL, pos, centre, 0.0f) < 0.999f && world_trace(NULL, pos, eye, 0.0f) < 0.999f) return;
+    const float d2 = near[0] * near[0] + near[1] * near[1] + near[2] * near[2];
+    const int camera_in = c && d2 <= (c->radius + r) * (c->radius + r);
+    const int rumble_in = shake && d2 <= (shake->reach + r) * (shake->reach + r);
+    if (!camera_in && !rumble_in) return;
+    const float centre[3] = { f[0], f[1], f[2] + h * 0.5f };
+    const float eye[3] = { f[0], f[1], f[2] + h * 0.7f };
+    const int centre_hidden = world_trace(NULL, pos, centre, 0.0f) < 0.999f;
+    if (centre_hidden && world_trace(NULL, pos, eye, 0.0f) < 0.999f) return;
     const float away[3] = { centre[0] - pos[0], centre[1] - pos[1], centre[2] - pos[2] };
-    h2_camera_play(row, away, 0, def);
+    if (camera_in) h2_camera_play(row, away, 0, def);
+    if (!rumble_in || mp_level_guest()) return;   /* a guest: the host's damage event */
+    rumble_h2_blast(rumble_row, h2_blast_falloff_scale(p, slot, cutoff, centre, pos));
 }
 #endif
 static void weapon_shake_fire(unsigned kind, int secondary) {   /* #173: a shot of the local player's first person weapon (OpenCE weapons.c:2874 -> damage.c:1672 -> player_effects.c:1235) */
@@ -39592,6 +39619,18 @@ static void ai_muzzle_flash(const float pos[3], int plasma) {
     if (ai_near_camera(pos, AI_FLASH_RANGE)) fx_ai_flash(&fx_pool, pos, plasma);   /* FIREFIGHT bots too; its enemies keep fx_enemy_flash (the caller's if, no double) */
 }
 #endif
+#if WPN_H2_KINDS
+/* The Halo 2 rumble of a hit on the player (gameplay.h GP_EVENT_PLAYER_HURT): target[1] a
+ * shot's row + 1, target[2] a blast whose row plays from the explosion. 0: no Halo 2 row,
+ * the Halo CE rumble plays. */
+static int h2_hurt_rumble(const float target[3]) {
+    if (target[1] > 0.0f) {
+        rumble_h2_hit((unsigned)target[1] - 1u, target[0]);
+        return 1;
+    }
+    return target[2] > 0.0f;
+}
+#endif
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
 #if DCE_MULTIPLAYER
@@ -39772,8 +39811,15 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
 #endif
     }
     if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2698 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
+#if WPN_H2_KINDS
+    const int h2_hurt = kind == GP_EVENT_PLAYER_HURT && h2_hurt_rumble(target);
+    if (kind == GP_EVENT_PLAYER_HURT && !h2_hurt) rumble_player_damage(id, target[0]);
+#else
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
-#if SERIAL_VERBOSE && DCE_MULTIPLAYER
+#endif
+#if SERIAL_VERBOSE && DCE_MULTIPLAYER && WPN_H2_KINDS
+    if (kind == GP_EVENT_PLAYER_HURT && mp_mode && !h2_hurt) mp_rumble_row(id, "bot hit");
+#elif SERIAL_VERBOSE && DCE_MULTIPLAYER
     if(kind==GP_EVENT_PLAYER_HURT && mp_mode) mp_rumble_row(id, "bot hit");
 #endif
     if(kind==GP_EVENT_PLAYER_DEAD) player_died(pos);   /* M4: detach the first person view, wipe the flash and rumble, the body and the dead camera, the 92 tick clock */

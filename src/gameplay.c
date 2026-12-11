@@ -1095,6 +1095,24 @@ static void detach_destroyed_needles(gameplay_t *g, int unit) {
     }
 }
 
+#if WPN_H2_KINDS
+/* GP_EVENT_PLAYER_HURT with the Halo 2 rumble of the hit (gameplay.h): effect[1] the hit
+ * row + 1 for a shot or a stuck projectile, effect[2] 1 when a blast's rumble row plays
+ * from the explosion instead, so the hit adds none. 0: no Halo 2 row, nothing emitted. */
+static int emit_player_hurt_h2(gameplay_t *g, const gameplay_world_t *w,
+                               uint32_t source, const dmg_t *d) {
+    const unsigned row = weapon_h2_rumble_hit(d->proj, d->slot);
+    if (row == WPN_H2_RUMBLE_NONE) return 0;
+    const int direct = d->slot == WPN_DAMAGE_IMPACT || d->slot == WPN_DAMAGE_ATTACHED;
+    float effect[3] = { d->scale > 0.0f ? d->scale : 1.0f, 0.0f, 0.0f };
+    if (direct) effect[1] = (float)(row + 1u);
+    else effect[2] = 1.0f;
+    g->events |= GP_EVENT_PLAYER_HURT;
+    if (w && w->event) w->event(w->user, GP_EVENT_PLAYER_HURT, source, g->player_pos, effect);
+    return 1;
+}
+#endif
+
 static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay_hit_t *hit, const float source[3],
                          uint32_t rumble_source, const gameplay_world_t *world) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -1370,6 +1388,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         if (body_loss > 0.0f && max_body > 0.0f) pl->health -= body_loss * 100.0f / max_body;
 #if WPN_H2_KINDS
         if (body_loss > 0.0f) body_stun_start(GP_MAX_ACTORS);
+        if (!emit_player_hurt_h2(g, world, rumble_source, d))   /* else the Halo CE hit event */
 #endif
         emit_player_hurt(g, world, rumble_source, d->scale > 0.0f ? d->scale : 1.0f);
         if (pl->health <= 0.0f) {

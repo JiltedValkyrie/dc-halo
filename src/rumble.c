@@ -107,7 +107,18 @@ void rumble_set_strength(int percent) { strength_percent = percent < 0 ? 0 : per
 static uint32_t fire_row_said;
 static int8_t fire_row_kind = -1, fire_row_class, fire_row_sent;
 static unsigned fire_row_power, fire_rows;
-void rumble_fire_rows_reset(void) { fire_row_said = 0; fire_row_kind = -1; }
+static int16_t fire_row_row = -1;   /* Halo 2 rumble row of the shot (-1 stand-in, 255 none) */
+#define H2_ROW_WORDS 8u             /* one bit for each of up to 255 rumble rows */
+#define H2_ROW_LINES 24u            /* H2 RUMBLE hit and blast rows a boot */
+static uint32_t h2_fire_turn;       /* per Halo 2 kind: the next shot takes the first effect */
+static uint32_t h2_row_said[H2_ROW_WORDS];   /* the hit and blast rows said this match */
+static unsigned h2_row_lines;
+void rumble_fire_rows_reset(void) {
+    fire_row_said = 0;
+    fire_row_kind = -1;
+    h2_fire_turn = 0;
+    for (unsigned i = 0; i < H2_ROW_WORDS; i++) h2_row_said[i] = 0;
+}
 #endif
 
 static void send_level(float level) {
@@ -283,13 +294,95 @@ static void fire_kick(int cls) {
         impulses[slot].motor[m] = (motor_t){ RF_SCALE, rf_duration(src[m]->duration), src[m]->curve, src[m]->start, src[m]->end, 1 };
 }
 
+#if WPN_H2_KINDS
+#define H2_BYTE_UNIT (1.0f / 255.0f)   /* a row's 0..255 motor values to 0..1 */
+#define H2_MS_UNIT 0.001f              /* a row's milliseconds to seconds */
+/* The impulse slot a new effect takes: the one that has run longest (fire_kick's rule). */
+static impulse_t *h2_oldest_impulse(void) {
+    unsigned slot = 0;
+    for (unsigned i = 1; i < RUMBLE_IMPULSES; ++i)
+        if (impulses[i].time > impulses[slot].time) slot = i;
+    impulses[slot].time = 0.0f;
+    return &impulses[slot];
+}
+/* One motor of a rumble row. Halo 2: scale x lerp(start, end, curve(t / d)), evaluated by
+ * rf_motor_value. OpenCE: start x scale x factor x curve(1 - t / d) (player_effects.c). */
+static motor_t h2_motor(const wpn_h2_rumble_t *r, unsigned m, float scale, float factor,
+                        int gunfire) {
+    const float start = (float)(m ? r->start1 : r->start0) * H2_BYTE_UNIT;
+    const float end = (float)(m ? r->end1 : r->end0) * H2_BYTE_UNIT;
+    const short curve = m ? r->curve1 : r->curve0;
+    float seconds = (float)(m ? r->ms1 : r->ms0) * H2_MS_UNIT;
+    if (gunfire) seconds = rf_duration(seconds);
+    if (r->model == WPN_RUMBLE_OPENCE)
+        return (motor_t){ start * scale * factor, seconds, curve, 0.0f, 0.0f, 0 };
+    return (motor_t){ scale, seconds, curve, start, end, 1 };
+}
+/* Both motors of a row into the oldest impulse slot. Every Halo 2 model motor gets the
+ * pack's RF_MIN_SECONDS floor (rf_motor_value); gunfire floors an OpenCE row too. */
+static void rumble_h2_play(const wpn_h2_rumble_t *r, float scale, float effect_scale,
+                           int gunfire) {
+    const float floor_scale = (float)r->scale_floor * H2_BYTE_UNIT;
+    const float factor = (1.0f - floor_scale) * effect_scale + floor_scale;
+    impulse_t *impulse = h2_oldest_impulse();
+    for (unsigned m = 0; m < 2; ++m)
+        impulse->motor[m] = h2_motor(r, m, scale, factor, gunfire);
+}
+/* The H2 RUMBLE serial row: the first time a hit or blast row plays this match. */
+static void h2_row_say(const char *what, unsigned row, const wpn_h2_rumble_t *r) {
+    const uint32_t bit = 1u << (row & 31u);
+    uint32_t *word = &h2_row_said[(row >> 5) & (H2_ROW_WORDS - 1u)];
+    if ((*word & bit) || h2_row_lines >= H2_ROW_LINES) return;
+    *word |= bit;
+    h2_row_lines++;
+    printf("H2 RUMBLE: %s row %u model %u motors %u-%u %u ms, %u-%u %u ms\n", what, row,
+           (unsigned)r->model, (unsigned)r->start0, (unsigned)r->end0, (unsigned)r->ms0,
+           (unsigned)r->start1, (unsigned)r->end1, (unsigned)r->ms1);
+}
+void rumble_h2_hit(unsigned row, float effect_scale) {
+    const wpn_h2_rumble_t *r = weapon_h2_rumble_row(row);
+    if (!r) return;
+    rumble_h2_play(r, 1.0f, shz_saturatef(effect_scale), 0);
+    h2_row_say("hit", row, r);
+}
+void rumble_h2_blast(unsigned row, float effect_scale) {
+    const wpn_h2_rumble_t *r = weapon_h2_rumble_row(row);
+    if (!r) return;
+    rumble_h2_play(r, 1.0f, shz_saturatef(effect_scale), 0);
+    h2_row_say("blast", row, r);
+}
+/* The rumble row of a Halo 2 kind's shot. A trigger with two different firing-effect rows
+ * takes them in turn, the second first (weapons.cpp:3117-3143, as the camera's turn). */
+static unsigned h2_fire_row(unsigned kind, int secondary) {
+    const unsigned trigger = secondary ? 1u : 0u;
+    const unsigned first = weapon_h2_rumble_fire(kind, trigger, 0);
+    const unsigned second = weapon_h2_rumble_fire(kind, trigger, 1);
+    if (second == WPN_H2_RUMBLE_NONE || second == first) return first;
+    const uint32_t bit = 1u << ((kind - WPN_CE_TYPES) & 31u);
+    const unsigned row = (h2_fire_turn & bit) ? first : second;
+    h2_fire_turn ^= bit;
+    return row;
+}
+#endif
+
 /* The player's weapon (a WPN_ kind, level.c weapon.kind) fired; secondary: the plasma pistol's charged shot. */
 void rumble_fire_weapon(unsigned wpn_kind, int secondary) {
     static const int8_t cls[WPN_CE_TYPES] = { [WPN_PISTOL] = RF_PISTOL, [WPN_RIFLE] = RF_RIFLE, [WPN_PLASMA_PISTOL] = RF_PLASMA_PISTOL, [WPN_PLASMA_RIFLE] = RF_PLASMA_RIFLE,
                                            [WPN_SNIPER] = RF_SNIPER, [WPN_SHOTGUN] = RF_SHOTGUN, [WPN_ROCKET] = RF_ROCKET, [WPN_NEEDLER] = RF_NEEDLER };
 #if WPN_H2_KINDS
     const unsigned k = weapon_h2_standin(wpn_kind);   /* #572: a Halo 2 kind kicks as its stand-in Halo CE gun (weapon.h); the sword has none */
+    const int h2 = wpn_kind >= WPN_CE_TYPES && wpn_kind < WPN_TYPES && weapon_h2_rumble_loaded();
+    const unsigned row = h2 ? h2_fire_row(wpn_kind, secondary) : WPN_H2_RUMBLE_NONE;
     if (wpn_kind < WPN_TYPES && !(fire_row_said >> wpn_kind & 1u)) { fire_row_said |= 1u << wpn_kind; fire_row_kind = (int8_t)wpn_kind; fire_row_class = k < WPN_CE_TYPES ? cls[k] : -1; }
+    if (fire_row_kind == (int8_t)wpn_kind && h2)
+        fire_row_row = (int16_t)row;   /* WPN_H2_RUMBLE_NONE (255): a silent trigger */
+    else if (fire_row_kind == (int8_t)wpn_kind)
+        fire_row_row = -1;
+    if (h2) {   /* the gun's own Halo 2 firing effect; a trigger without one is silent */
+        const wpn_h2_rumble_t *r = weapon_h2_rumble_row(row);
+        if (r) rumble_h2_play(r, RF_SCALE, 1.0f, 1);
+        return;
+    }
     if (k >= WPN_CE_TYPES) return;
     fire_kick(k == WPN_PLASMA_PISTOL && secondary ? RF_PLASMA_PISTOL_CHARGED : cls[k]);
 #else
@@ -418,7 +511,9 @@ void rumble_update(float dt) {
     if (fire_row_kind >= 0) {
         if (fire_rows < 24) {
             fire_rows++;
-            printf("RUMBLE FIRE: kind %d class %d power %u strength %d pack %d sent %d\n", fire_row_kind, fire_row_class, fire_row_power, strength_percent, pack && pack->valid ? 1 : 0, fire_row_sent);
+            printf("RUMBLE FIRE: kind %d class %d row %d power %u strength %d pack %d sent %d\n",
+                   fire_row_kind, fire_row_class, (int)fire_row_row, fire_row_power,
+                   strength_percent, pack && pack->valid ? 1 : 0, fire_row_sent);
         }
         fire_row_kind = -1;
     }

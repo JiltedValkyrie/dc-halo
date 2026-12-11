@@ -10,6 +10,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# a scratch tree reads the shared staging
+ASSETS = Path(os.environ.get("DCE_ASSETS_BUILD", ROOT / "assets_build"))
 sys.path.insert(0, str(ROOT / "tools/assets"))
 
 SHIELD, BODY = 0.5, 2.0   # the synthetic armor table's multipliers: not 1.0, so a table that is ignored shows
@@ -38,7 +40,7 @@ SYNTHETIC = {
 
 class HostTests(unittest.TestCase):
     def test_weapons_bin_with_a_halo_2_kind(self):
-        source = ROOT / "assets_build/a30/weapons.bin"
+        source = ASSETS / "a30/weapons.bin"
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not source.exists() or not cc:
             self.skipTest("no baked a30 weapons.bin or no host gcc")
@@ -61,7 +63,7 @@ class HostTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("ok"), out)
 
     def test_each_gun_of_the_table_gets_its_own_records(self):
-        source = ROOT / "assets_build/a30/weapons.bin"
+        source = ASSETS / "a30/weapons.bin"
         if not source.exists():
             self.skipTest("no baked a30 weapons.bin")
         import struct
@@ -87,10 +89,11 @@ class HostTests(unittest.TestCase):
             self.assertEqual((h1[field] - h0[field], h2[field] - h0[field]), (1, 2), field)
         items = [struct.unpack_from(ew.ITEM, two, h2["item_off"] + k * struct.calcsize(ew.ITEM)) for k in range(h2["item_count"])]
         self.assertEqual([it[3] for it in items[-2:]], [w.CE_KINDS, w.CE_KINDS + 1])   # each gun's pickup names its own kind
-        self.assertEqual(len(two) - h2["h2_off"], 2 * struct.calcsize(w.H2_ROW) + 24 + 60 + 12 + 4 * 2 + struct.calcsize(w.CAM_HEAD) + 4 * 2 + 4 * 2 + 8 + 32 * 2)   # one Halo 2 row a kind, the 24 B vitals row, the 60 B blast row, the empty scope section (#581), the camera section without rows: 4 firing bytes a kind, 4 hit bytes a new projectile (#582), the lunge section: 32 B a kind (#583)
+        self.assertEqual(len(two) - h2["h2_off"], 2 * struct.calcsize(w.H2_ROW) + 24 + 60 + 12 + 4 * 2 + struct.calcsize(w.CAM_HEAD) + 4 * 2 + 4 * 2 + 8 + 32 * 2
+                         + struct.calcsize(w.RMB_HEAD) + 4 * 2 + 4 * 2)   # one Halo 2 row a kind, the 24 B vitals row, the 60 B blast row, the empty scope section, the camera section without rows: 4 firing bytes a kind, 4 hit bytes a new projectile, the lunge section: 32 B a kind, the rumble section without rows: 4 firing bytes a kind, 4 hit bytes a new projectile
 
     def test_a_gun_with_a_halo_ce_template_keeps_the_template_and_takes_the_halo_2_numbers(self):
-        source = ROOT / "assets_build/a30/weapons.bin"
+        source = ASSETS / "a30/weapons.bin"
         if not source.exists():
             self.skipTest("no baked a30 weapons.bin")
         import struct
@@ -120,7 +123,7 @@ class HostTests(unittest.TestCase):
         self.assertEqual(trig.get(w.T_PROJ_DEF), base.projectiles - 1)      # its own projectile record (the counts moved on)
 
     def test_the_zoom_is_the_halo_2_tags(self):   # #572: levels and magnification from the Halo 2 tag, the pistol's zoom sounds when the record has none; none without zoom
-        source = ROOT / "assets_build/a30/weapons.bin"
+        source = ASSETS / "a30/weapons.bin"
         if not source.exists():
             self.skipTest("no baked a30 weapons.bin")
         import struct
@@ -137,8 +140,48 @@ class HostTests(unittest.TestCase):
         w._zoom(rec, {}, base.pistol)
         self.assertEqual((rec.get(w.W_ZOOM_LEVELS), rec.get(w.W_ZOOM_MAG), rec.get(w.W_ZOOM_IN_SOUND)), (0, 0.0, w.NONE))
 
+    def test_rumble_section_rows_tables_and_reach(self):
+        """RMB1: rows de-duplicated, a silent rumble is 0xFF, reach only on the blast slots"""
+        import struct
+        import mp_h2_guns as guns
+        import mp_h2_weapons as w
+        kick = dict(motors=((0.8, 0.3, 0.034, 2), (0.9, 0.05, 0.034, 2)), reach=4.0)
+        blast = dict(motors=((0.9, 0.05, 1.0, 2), (1.0, 0.8, 0.14, 1)), reach=12.0)
+        silent = dict(motors=((0.0, 0.0, 0.0, 0), (0.5, 0.5, 0.0, 1)), reach=0.0)
+        parts = [dict(rumble=dict(fire=[[kick, silent]], proj=[(20, {0: blast, 2: blast})]))]
+        parts += [{}] * (len(guns.GUNS) - 1)
+        sec = w.rumble_section(parts, 20, 1)
+        rows, fire, hit, first = w.unpack_rumble(sec)
+        self.assertEqual((len(rows), first, len(sec) % 4), (3, 20, 0))
+        self.assertEqual(list(fire[:4]), [0, w.RMB_NONE, w.RMB_NONE, w.RMB_NONE])
+        # impact and area differ by their reach
+        self.assertEqual(list(hit), [1, w.RMB_NONE, 2, w.RMB_NONE])
+        row = struct.unpack(w.RMB_ROW, rows[0])
+        self.assertEqual(row[:10], (204, 77, 230, 13, 34, 34, 2, 2, w.RMB_MODEL_H2, 0))
+        self.assertEqual(row[10], 0.0)   # a gun's firing row carries no reach
+        self.assertEqual(struct.unpack(w.RMB_ROW, rows[2])[10], 12.0)
+        with self.assertRaises(ValueError):
+            w.rumble_row(((0.5, 0.2, 0.1, 6), (0.0, 0.0, 0.0, 0)))   # a curve rf_curve lacks
+
+    def test_rumble_is_read_from_the_halo_2_tags(self):
+        """The battle rifle's firing rumble and bullet hit, from zanzibar.map
+        (skipped without it)"""
+        import h2map
+        import h2_weapon
+        if h2map.find_map("zanzibar.map") is None:
+            self.skipTest("zanzibar.map is not extracted (DCE_H2_MAPS)")
+        br = "objects\\weapons\\rifle\\battle_rifle\\battle_rifle"
+        with h2map.H2Map(h2map.find_map("zanzibar.map")) as m:
+            table = h2_weapon.damage_table(m)
+            gun = h2_weapon.read_weapon(m, br, table, h2_weapon.spartan(m))
+        fire = gun["barrels"][0]["firing_rumble"][0]["motors"]
+        hit = gun["barrels"][0]["damage_effect"]["rumble"]["motors"]
+        rounded = lambda ms: [tuple(round(v, 3) for v in mo) for mo in ms]   # noqa: E731
+        self.assertEqual(rounded(fire), [(0.8, 0.3, 0.034, 2), (0.9, 0.05, 0.034, 2)])
+        self.assertEqual(rounded(hit), [(0.6, 0.4, 0.1, 1), (0.6, 0.2, 0.1, 1)])
+
     def test_the_campaign_file_is_not_touched(self):
-        source = ROOT / "assets_build/a30/weapons.bin"
+        source = ASSETS / "a30/weapons.bin"
         if not source.exists():
             self.skipTest("no baked a30 weapons.bin")
         import mp_h2_guns as guns
@@ -146,9 +189,23 @@ class HostTests(unittest.TestCase):
         data = source.read_bytes()
         out = mp_h2_weapons.build(data, None)
         self.assertEqual(data, source.read_bytes())
-        self.assertEqual(len(out) - len(data), 260 * len(guns.GUNS) + 24 + 60 + 12 + 4 * len(guns.GUNS) + 16 + 4 * len(guns.GUNS) + 8 + 32 * len(guns.GUNS))   # the empty scope section (#581), the camera section's head and firing bytes (#582), the lunge section (#583), the vitals and blast rows, a weapon record, a melee record and the Halo 2 row for each gun (the block header sizes shift nothing else)
+        self.assertEqual(len(out) - len(data), 260 * len(guns.GUNS) + 24 + 60 + 12 + 4 * len(guns.GUNS) + 16 + 4 * len(guns.GUNS) + 8 + 32 * len(guns.GUNS)
+                         + 16 + 4 * len(guns.GUNS))   # the empty scope section, the camera section's head and firing bytes, the lunge section, the rumble section's head and firing bytes, the vitals and blast rows, a weapon record, a melee record and the Halo 2 row for each gun (the block header sizes shift nothing else)
         with self.assertRaises(ValueError):
             mp_h2_weapons.build(out, None)   # a file with the kinds already in it is refused
+
+
+class SectionCapsTest(unittest.TestCase):
+    """The bake's section caps match the game's buffers in src/weapon.h."""
+
+    def test_caps_match_weapon_h(self):
+        import re
+        import mp_h2_weapons as mw
+        text = (ROOT / "src/weapon.h").read_text(encoding="utf-8")
+        for name, cap in (("WPN_H2_CAM_BYTES", mw.CAM_MAX), ("WPN_H2_RUMBLE_BYTES", mw.RMB_MAX)):
+            m = re.search(rf"#define {name} (\d+)", text)
+            self.assertIsNotNone(m, name)
+            self.assertEqual(int(m.group(1)), cap, name)
 
 
 if __name__ == "__main__":

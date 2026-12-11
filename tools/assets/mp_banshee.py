@@ -32,6 +32,10 @@ Effects (DEPARTURE, see the report): an imported vehicle's effect tags (effe, co
 keeps their tag numbers in wpn_effect_t (weapon.h) and reads only sound words, a contrail flag and the damage numbers of those records. The
 vehicle's own attachments (contrails, lights, engine loops, the partial damage effect) live in the shared bsp/<bsp>.att and vehsfx.bin. Those
 files are read by every arena, so they are not written here.
+For a vehicle with "effects" (the Banshee), the camera (CAM1) and rumble (RMB1) sections of
+weapons_<arena>.bin are extended over its projectiles, with rows read from the donor's jpt! data
+in tags.pak (OpenCE damage_effect_definition: camera impulse, camera shake, vibrate). The shock
+wave's camera wobble is dropped: the port's camera has no wobble term (append_effects).
 
 Sound words that the host's tagindex lacks are appended as tag rows (snd!, names listed in the sidecar); the sound data is a later step.
 The HUD tag of the gun (wphi) is dropped (weapon record W_HUD set to none) because the runtime reads wphi data from tags.pak, which is not copied.
@@ -58,8 +62,11 @@ NO_DAMAGE, NO_SPATTER, NO_BODY = 0xFF, 0xFF, 0xFFFF
 # by vehicle tag, src/weapon.c).
 #   seat_entry: (biped, seat label) whose enter clip gives the seat's entry point when the player biped has none (F-MMP-WRAITH, DEPARTURE: the CE Wraith's
 #   only seat has an Elite enter clip only; the seat is cleared of DCVH_SEAT_NOT_ENTERABLE so players and bots get in and out with no clip).
+#   effects: True when the gun's hits and blasts get camera (CAM1) and rumble (RMB1) rows from the
+#   donor's Halo CE damage effects (append_effects); without it the trailer is copied unchanged.
 VEHICLES = {
-    "banshee": {"donor": "b30", "name": "Banshee", "type": "vehicles\\banshee\\banshee", "gun": "vehicles\\banshee\\banshee gun", "seat_entry": None},
+    "banshee": {"donor": "b30", "name": "Banshee", "type": "vehicles\\banshee\\banshee", "gun": "vehicles\\banshee\\banshee gun", "seat_entry": None,
+                "effects": True},
     "wraith": {"donor": "b40", "name": "Wraith", "type": "vehicles\\wraith\\wraith", "gun": "vehicles\\wraith\\wraith mortar",
                "seat_entry": ("characters\\elite\\elite", "wraith-driver")},
 }
@@ -434,8 +441,9 @@ def rows(block, size):
     return [block[i:i + size] for i in range(0, len(block), size)]
 
 
-def append_weapons(host_bytes, donor, donor_gun_tag, tags, pieces):
+def append_weapons(host_bytes, donor, donor_gun_tag, tags, pieces, effects=False):
     """The host's weapons.bin with the Banshee's gun appended. donor: load_donor()'s dict (its weapons.bin, models, bitmaps).
+    effects: also extend the trailer's CAM1 and RMB1 over the gun's projectiles (append_effects).
     Returns (bytes, report dict)."""
     h, hb, tail = split_weapons(host_bytes)
     dh, db, _dtail = split_weapons(donor["weapons"])
@@ -615,10 +623,266 @@ def append_weapons(host_bytes, donor, donor_gun_tag, tags, pieces):
         h2[name + "_off"] = at
         at += len(nb[name])
     h2["h2_off"] = at
+    if effects and h["h2_off"]:
+        made = effect_rows(donor, [r["donor_tag"] for r in report["projectiles"]])
+        tail, report["sections"] = append_effects(tail, len(guns.GUNS), hp0, made)
     out = struct.pack(mh.HEADER, *[h2[n] for n in mh.HEADER_NAMES]) + b"".join(nb[n] for n in mh.BLOCKS) + tail
     report.update(counts=counts, weapon_index=hw0, mount_weapon=hw0, new_responses=len(new_response), new_damages=len(new_damage), new_spatter=len(new_spatter),
                   bytes=len(out), added_bytes=len(out) - len(host_bytes))
     return out, report
+
+
+# ------------------------------------------------- Halo CE damage effects: camera and rumble rows
+# The donor's tag data (tags.pak, export_tags.py: blocks are {count, offset from the blob start},
+# a dependency is {class, 0, 0, tag index}) read at the OpenCE offsets:
+# items/projectile_definitions.h, effects/effect_definitions.h and
+# objects/damage_effect_definitions.h (struct damage_effect_definition). The vibrate offsets are
+# the ones src/rumble.c damage_definition reads.
+PAK_MAGIC, PAK_HEAD, PAK_ROW = b"DCTG", 8, "<I4sII"
+DEP_INDEX = 12                  # a dependency's tag index, after class, name and name length
+PROJ_SUPER_DETONATION = 396     # effe: the super detonation (the SUPER slot)
+PROJ_EFFECT = 428               # effe: the detonation effect (the AREA slot)
+PROJ_ATTACHED_DAMAGE = 532      # jpt!: the attached detonation damage (the ATTACHED slot)
+PROJ_IMPACT_DAMAGE = 548        # jpt!: the impact damage (the IMPACT slot)
+EFFE_EVENTS = 0x34              # block of effect_event_definition, 0x44 B each
+EVENT_BYTES, EVENT_PARTS = 0x44, 0x2C
+PART_BYTES, PART_REFERENCE = 0x68, 0x18
+JPT_CUTOFF = 4                  # cutoff radius: the reach of the effect's area (wu)
+VIBRATE_MOTORS = (92, 112)      # frequency f32, duration f32, fade function s16
+VIBRATE_FLOOR = 132             # zero scale factor
+IMPULSE = 152                   # duration, transition s16 (+4), rotation (+8), translation (+12),
+IMPULSE_PERMANENT = 184         # jitter low, high (+16, +20); permanent angle at 184
+SHAKE = 204                     # duration, falloff s16 (+4), translation (+8), rotation (+12),
+SHAKE_WOBBLE_WEIGHT = 240       # periodic function s16 at 232, period 236, weight 240
+JPT_MIN_BYTES = 276
+SLOT_IMPACT, SLOT_ATTACHED, SLOT_AREA, SLOT_SUPER = range(4)   # weapon.h WPN_DAMAGE_*
+H2_VITALS_BYTES, H2_BLASTS_BYTES = 24, 60   # weapon.h wpn_h2_vitals_t, wpn_h2_blasts_t
+# The shock wave's wobble: the port's camera draws the shake at full weight. Only the effects named
+# here may drop it; any other effect with a wobble stops the step.
+WOBBLE_DROPPED = {"weapons\\frag grenade\\shock wave"}
+
+
+def tag_pack(donor):
+    """{tag index: blob} of the donor's tags.pak, read once"""
+    if "tag_pack" not in donor:
+        data = (Path(donor["dir"]) / "tags.pak").read_bytes()
+        if data[:4] != PAK_MAGIC:
+            raise ValueError(f"{DONOR}: tags.pak is not a DCTG pack")
+        count, = struct.unpack_from("<I", data, 4)
+        width = struct.calcsize(PAK_ROW)
+        pack = {}
+        for i in range(count):
+            index, _cls, at, size = struct.unpack_from(PAK_ROW, data, PAK_HEAD + width * i)
+            pack[index] = data[at:at + size]
+        donor["tag_pack"] = pack
+    return donor["tag_pack"]
+
+
+def _dep(blob, at):
+    index, = struct.unpack_from("<I", blob, at + DEP_INDEX)
+    return None if index == NONE else index
+
+
+def _blob(donor, index, cls):
+    """The tag data of donor tag `index`, which must be of class `cls`"""
+    if donor["tagindex"][index][0] != fourcc(cls):
+        raise ValueError(f"{DONOR}: tag {index} is not a {cls}")
+    blob = tag_pack(donor).get(index)
+    if blob is None:
+        raise ValueError(f"{DONOR}: tags.pak has no data for {cls} {index}")
+    return blob
+
+
+def effect_damages(donor, effe):
+    """The jpt! tags of an effect's parts, in event and part order (OpenCE effects.c plays each)"""
+    blob = _blob(donor, effe, "effe")
+    out = []
+    events, at = struct.unpack_from("<iI", blob, EFFE_EVENTS)
+    for e in range(events):
+        event = at + EVENT_BYTES * e
+        parts, part_at = struct.unpack_from("<iI", blob, event + EVENT_PARTS)
+        for k in range(parts):
+            ref = part_at + PART_BYTES * k + PART_REFERENCE
+            index = _dep(blob, ref)
+            if index is not None and blob[ref:ref + 4] == fourcc("jpt!"):
+                out.append(index)
+    return out
+
+
+def read_ce_damage(donor, jpt):
+    """The OpenCE damage_effect_definition fields this step ports, of donor jpt! `jpt`"""
+    blob = _blob(donor, jpt, "jpt!")
+    if len(blob) < JPT_MIN_BYTES:
+        raise ValueError(f"{DONOR}: jpt! {jpt} is {len(blob)} B")
+
+    def f(at):
+        return struct.unpack_from("<f", blob, at)[0]
+
+    def h(at):
+        return struct.unpack_from("<h", blob, at)[0]
+
+    motors = tuple((f(at), 0.0, f(at + 4), h(at + 8)) for at in VIBRATE_MOTORS)
+    camera = dict(impulse_seconds=f(IMPULSE), fade=h(IMPULSE + 4), impulse_rotation=f(IMPULSE + 8),
+                  pushback=f(IMPULSE + 12), jitter_lo=f(IMPULSE + 16), jitter_hi=f(IMPULSE + 20),
+                  permanent_angle=f(IMPULSE_PERMANENT), shake_seconds=f(SHAKE),
+                  falloff=h(SHAKE + 4), shake_translation=f(SHAKE + 8),
+                  shake_rotation=f(SHAKE + 12), wobble_weight=f(SHAKE_WOBBLE_WEIGHT),
+                  radius=f(JPT_CUTOFF))
+    return dict(name=donor["tagindex"][jpt][1], motors=motors, floor=f(VIBRATE_FLOOR),
+                reach=f(JPT_CUTOFF), camera=camera)
+
+
+def _vibrates(d):
+    return any(freq > 0.0 and seconds > 0.0 for freq, _end, seconds, _c in d["motors"])
+
+
+def _moves(c):
+    impulse = c["impulse_rotation"] or c["pushback"] or c["jitter_hi"]
+    shake = c["shake_translation"] or c["shake_rotation"]
+    return (c["impulse_seconds"] > 0.0 and impulse) or (c["shake_seconds"] > 0.0 and shake)
+
+
+def _only(damages, test, what, slot):
+    hit = [d for d in damages if test(d)]
+    if len(hit) > 1:
+        names = ", ".join(d["name"] for d in hit)
+        raise ValueError(f"slot {slot}: {len(hit)} damage effects carry a {what} ({names})")
+    return hit[0] if hit else None
+
+
+def ce_cam_row(d):
+    """The packed CAM1 row of a CE damage effect's camera (mp_h2_weapons.CAM_ROW)"""
+    c = d["camera"]
+    if c["permanent_angle"] != 0.0:
+        raise ValueError(f"{d['name']}: a permanent camera angle has no term in the port")
+    if c["fade"] >= mh.CAM_CURVES or c["falloff"] >= mh.CAM_CURVES:
+        raise ValueError(f"{d['name']}: camera curve {c['fade']} / {c['falloff']} has no rf_curve")
+    if c["wobble_weight"] != 0.0:
+        if d["name"] not in WOBBLE_DROPPED:
+            raise ValueError(f"{d['name']}: a shake wobble of {c['wobble_weight']} has no term")
+        print(f"mp_banshee: {d['name']}: shake wobble {c['wobble_weight']} dropped (full weight)")
+    return struct.pack(mh.CAM_ROW, c["impulse_seconds"], c["impulse_rotation"], c["pushback"],
+                       c["jitter_lo"], c["jitter_hi"], c["shake_seconds"],
+                       c["shake_translation"], c["shake_rotation"], c["radius"], c["fade"],
+                       c["falloff"])
+
+
+def ce_rumble_row(d, slot):
+    """The packed RMB1 row (OpenCE model) of a CE damage effect's vibrate; reach for a blast"""
+    reach = d["reach"] if slot in mh.RMB_REACH_SLOTS else 0.0
+    return mh.rumble_row(d["motors"], mh.RMB_MODEL_CE, d["floor"], reach)
+
+
+def projectile_effects(donor, proj):
+    """{slot: [CE damage effect dicts]} of donor projectile `proj`: the impact and attached
+    damages, and the jpt! parts of its detonation and super detonation effects"""
+    blob = _blob(donor, proj, "proj")
+    out = {}
+    for slot, at in ((SLOT_IMPACT, PROJ_IMPACT_DAMAGE), (SLOT_ATTACHED, PROJ_ATTACHED_DAMAGE)):
+        jpt = _dep(blob, at)
+        if jpt is not None:
+            out[slot] = [read_ce_damage(donor, jpt)]
+    for slot, at in ((SLOT_AREA, PROJ_EFFECT), (SLOT_SUPER, PROJ_SUPER_DETONATION)):
+        effe = _dep(blob, at)
+        if effe is not None:
+            out[slot] = [read_ce_damage(donor, j) for j in effect_damages(donor, effe)]
+    return out
+
+
+def effect_rows(donor, projectiles):
+    """[(cam rows by slot, rumble rows by slot)] of each donor projectile: one camera row from the
+    damage effect that moves the camera, one rumble row from the one that vibrates"""
+    out = []
+    for proj in projectiles:
+        cam, rumble = {}, {}
+        for slot, damages in projectile_effects(donor, proj).items():
+            mover = _only(damages, lambda d: _moves(d["camera"]), "camera", slot)
+            shaker = _only(damages, _vibrates, "vibrate", slot)
+            if mover:
+                cam[slot] = ce_cam_row(mover)
+            if shaker:
+                rumble[slot] = ce_rumble_row(shaker, slot)
+        out.append((cam, rumble))
+    return out
+
+
+def split_tail(tail, kinds):
+    """The Halo 2 trailer -> (its rows: kinds, vitals, blasts; [(magic, section bytes)])"""
+    rows_end = struct.calcsize(mh.H2_ROW) * kinds + H2_VITALS_BYTES + H2_BLASTS_BYTES
+    if len(tail) < rows_end:
+        raise ValueError("the weapons.bin trailer is shorter than its rows")
+    sections, at = [], rows_end
+    while at < len(tail):
+        magic, size = struct.unpack_from("<4sI", tail, at)
+        if size < 8 or size % 4 or at + size > len(tail):
+            raise ValueError(f"trailer section {magic!r} of {size} B does not fit")
+        sections.append((magic, tail[at:at + size]))
+        at += size
+    return tail[:rows_end], sections
+
+
+def _extend_cam(section, first_new, rows_by_proj):
+    """CAM1 with the hit table extended over the appended projectiles (first_new on)"""
+    head = struct.calcsize(mh.CAM_HEAD)
+    width = struct.calcsize(mh.CAM_ROW)
+    _magic, _size, nrows, first, count, _pad = struct.unpack_from(mh.CAM_HEAD, section, 0)
+    if first + count != first_new:
+        raise ValueError(f"CAM1 covers projectiles {first}..{first + count}, "
+                         f"not up to {first_new}")
+    rows = [section[head + width * i:head + width * (i + 1)] for i in range(nrows)]
+    at = head + width * nrows
+    fire_bytes = 4 * len(guns.GUNS)
+    fire = section[at:at + fire_bytes]
+    hit = bytearray(section[at + fire_bytes:at + fire_bytes + 4 * count])
+    for slots in rows_by_proj:
+        cell = bytearray([mh.CAM_NONE] * 4)
+        for slot, packed in slots.items():
+            if packed not in rows:
+                rows.append(packed)
+            cell[slot] = rows.index(packed)
+        hit += cell
+    if len(rows) >= mh.CAM_NONE:
+        raise ValueError("the camera section outgrew a byte index")
+    body = b"".join(rows) + bytes(fire) + bytes(hit)
+    body += bytes(-len(body) % 4)
+    size = head + len(body)
+    if size > mh.CAM_MAX:
+        raise ValueError(f"CAM1 is {size} B with the imported rows, over {mh.CAM_MAX} B "
+                         "(weapon.h WPN_H2_CAM_BYTES)")
+    return struct.pack(mh.CAM_HEAD, b"CAM1", size, len(rows), first, len(hit) // 4, 0) + body
+
+
+def _extend_rumble(section, first_new, rows_by_proj):
+    """RMB1 with the hit table extended over the appended projectiles (first_new on)"""
+    rows, fire, hit, first = mh.unpack_rumble(section)
+    if first + len(hit) // 4 != first_new:
+        raise ValueError(f"RMB1 covers projectiles {first}..{first + len(hit) // 4}, "
+                         f"not up to {first_new}")
+    table = mh.RowTable(rows)
+    for slots in rows_by_proj:
+        cell = bytearray([mh.RMB_NONE] * 4)
+        for slot, packed in slots.items():
+            cell[slot] = table.index(packed)
+        hit += cell
+    return mh.pack_rumble(table.rows, fire, hit, first)
+
+
+def append_effects(tail, kinds, first_new, rows):
+    """The trailer with CAM1 and RMB1 extended over the appended projectiles (rows: effect_rows).
+    A section the host file lacks (baked before it) stays absent. -> (tail, {magic: bytes})"""
+    head, sections = split_tail(tail, kinds)
+    out, sizes = [head], {}
+    for magic, section in sections:
+        if magic == b"CAM1":
+            section = _extend_cam(section, first_new, [cam for cam, _r in rows])
+        elif magic == b"RMB1":
+            section = _extend_rumble(section, first_new, [rumble for _c, rumble in rows])
+        sizes[magic.decode("latin-1")] = len(section)
+        out.append(section)
+    for magic in ("CAM1", "RMB1"):
+        if magic not in sizes:
+            print(f"mp_banshee: the host weapons.bin has no {magic} (baked before it): none added")
+    return b"".join(out), sizes
 
 
 # ---------------------------------------------------------------------------------------------------------------------- checks
@@ -723,7 +987,9 @@ def import_vehicle(key, donor, rows, host_bitmaps, host_weapons, host_vehicles, 
     antr_new = tags.new(vtype["antr_tag"])
     anim_keys = import_anims(donor, pieces, vtype["antr_tag"], antr_new, vtype["model_tag"], model_new)
     append_vehicle(host_vehicles, donor["vehicles"], tags, model_new, antr_new, cfg["type"])   # the type's tag rows (vehicle, physics, collision, seat gun)
-    _w, wreport = append_weapons(host_weapons, donor, gun, tags, pieces)                       # the gun's, its projectiles' and its mount's
+    # the gun's, its projectiles' and its mount's
+    _w, wreport = append_weapons(host_weapons, donor, gun, tags, pieces,
+                                 effects=cfg.get("effects", False))
     entry = None
     if cfg["seat_entry"]:
         biped, label = cfg["seat_entry"]
@@ -778,7 +1044,8 @@ def run(host_dir, assets):
                     raise ValueError(f"the {s['cfg']['name']} has no seat {label!r}")
                 seats.append({"type": index, "seat": label, "entry_from": biped, "enter_offset": list(offset)})
             (pak, feat), _parts = append_coll(pak, feat, s["donor"], s["donor_type"])
-            weapons, _wr = append_weapons(weapons, s["donor"], s["gun"], s["tags"], s["pieces"])
+            weapons, _wr = append_weapons(weapons, s["donor"], s["gun"], s["tags"], s["pieces"],
+                                          effects=s["cfg"].get("effects", False))
             if len(s["tags"].added) != before:
                 raise ValueError(f"{a}: the {s['cfg']['name']} took new tag rows after its import")
             types.append({"vehicle": k, "type": index, "placements": sum(1 for p in model["placements"] if p["type"] == index)})

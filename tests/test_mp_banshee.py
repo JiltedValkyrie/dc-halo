@@ -1,13 +1,15 @@
 """MULTIPLAYER: the Banshee of the Containment arena (tools/assets/mp_banshee.py, F-MMP-BANSHEE). Pure functions only: nothing is written.
 
 The tests read the built files of the campaign map b30 and of bloodgulch (assets_build). Without them (a fresh checkout) every test skips."""
+import os
 import struct
 import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "assets_build"
+# a scratch tree reads the shared staging
+ASSETS = Path(os.environ.get("DCE_ASSETS_BUILD", ROOT / "assets_build"))
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 
 HAVE = all((ASSETS / m / f).is_file() for m, f in (("b30", "tagindex.bin"), ("b30", "weapons.bin"), ("bloodgulch", "tagindex.bin"),
@@ -99,6 +101,42 @@ class BansheeTests(unittest.TestCase):
         self.assertEqual(h["projectile_count"], host_h["projectile_count"] + 2)
         again, _ = self.mb.append_weapons(self.host_weapons, self.donor, self.gun, *self.fresh())
         self.assertEqual(again, out)
+
+    def test_halo_ce_effects_extend_the_camera_and_rumble_sections(self):
+        """The bolt's hit and the fuel rod blast get rows from the b30 damage effects; the host's
+        rows and tables stay, the hit tables grow by the two projectiles"""
+        import mp_h2_guns as guns
+        import mp_h2_weapons as mh
+        import h2_scopes
+        mb = self.mb
+        kinds, first, count = len(guns.GUNS), 15, 12
+        parts = [{}] * kinds
+        tail = (bytes(struct.calcsize(mh.H2_ROW) * kinds + mb.H2_VITALS_BYTES + mb.H2_BLASTS_BYTES)
+                + h2_scopes.empty_section(kinds) + mh.cam_section(parts, first, count)
+                + mh.lunge_section(None) + mh.rumble_section(parts, first, count))
+        bolt = mb.donor_tag(self.donor, "proj", "vehicles\\banshee\\banshee bolt")
+        rod = mb.donor_tag(self.donor, "proj", "vehicles\\banshee\\banshee fuel rod")
+        rows = mb.effect_rows(self.donor, [bolt, rod])
+        self.assertEqual(sorted(rows[0][0]), [])                    # the bolt moves no camera
+        self.assertEqual(sorted(rows[1][0]), [mb.SLOT_AREA])        # the shock wave's shake
+        self.assertEqual(sorted(rows[0][1]), [mb.SLOT_IMPACT])
+        self.assertEqual(sorted(rows[1][1]), [mb.SLOT_AREA])
+        out, sizes = mb.append_effects(tail, kinds, first + count, rows)
+        _head, sections = mb.split_tail(out, kinds)
+        sec = dict(sections)
+        rrows, _fire, hit, rfirst = mh.unpack_rumble(sec[b"RMB1"])
+        self.assertEqual((len(rrows), rfirst, len(hit)), (2, first, 4 * (count + 2)))
+        self.assertEqual(list(hit[-8:]), [0, 255, 255, 255, 255, 255, 1, 255])
+        bolt_row = struct.unpack(mh.RMB_ROW, rrows[0])
+        self.assertEqual(bolt_row[6:10], (1, 1, mh.RMB_MODEL_CE, 0))   # early curves, OpenCE model
+        self.assertEqual(struct.unpack(mh.RMB_ROW, rrows[1])[10], 2.0)   # the explosion's cutoff
+        cam = struct.unpack(mh.CAM_HEAD, sec[b"CAM1"][:16])
+        self.assertEqual((cam[2], cam[3], cam[4]), (1, first, count + 2))
+        shake = struct.unpack(mh.CAM_ROW, sec[b"CAM1"][16:16 + struct.calcsize(mh.CAM_ROW)])
+        self.assertEqual((shake[5], round(shake[6], 3), shake[8], shake[10]), (1.5, 0.1, 8.0, 3))
+        self.assertEqual(sizes["LNG1"], len(mh.lunge_section(None)))
+        with self.assertRaises(ValueError):
+            mb.append_effects(tail, kinds, first + count + 1, rows)   # a gap before the Banshee
 
     def test_collision_row_is_appended_for_the_banshee_type(self):
         index = next(i for i, t in enumerate(self.donor["vehicles"]["types"]) if t["path"] == self.mb.TYPE_PATH)
