@@ -49,7 +49,8 @@ def function(source, signature):
 #   level.c e8114c71 (#591, #593): projectile tag effects and the particle pool rule, campaign tokens on purpose; before it 659e7dc5.
 #   level.c 659e7dc5 (#596): the in-play texture reader, the RAM copy of the first-use pictures (tex_async.h) and the VMU save buffer from the heap, campaign tokens on purpose; with it ca2cb8e0 #583 desired[2] lost its const (token only, campaign level.o code the same); before it a2007430. HASH TO SET after the commit.
 #   level.c, gameplay.c c8d64760: every memcpy, memmove and memset renamed to dce_memcpy, dce_memmove and dce_memset (campaign tokens on purpose, same behaviour); before it 917e06f3 / 5e6bcae7.
-BASELINES = {"src/level.c": "c8d64760", "src/gameplay.c": "c8d64760", "src/gameplay.h": "5e6bcae7"}
+#   gameplay.c, gameplay.h 673feebe (#605): the infinite-grenade check is a campaign token that folds to 0 (campaign gameplay.o and level.o byte-identical); before them c8d64760 and 5e6bcae7.
+BASELINES = {"src/level.c": "c8d64760", "src/gameplay.c": "673feebe", "src/gameplay.h": "673feebe"}
 
 
 def campaign_tokens(cc, text, file):
