@@ -5,7 +5,8 @@
   python tools/assets/build_map.py --all [--skip-audio]                            convert every Alpha map
   python tools/assets/build_map.py --mp-all [--effort N]                           convert every MULTIPLAYER map (F15.content; with --all: both halves)
   python tools/assets/build_map.py --stage [DIR] [--disc N]                        stage built maps into DIR (default assets_build/disc)
-  python tools/assets/build_map.py --map a10 [--only step,group] [--stage-only] [--bake-missing-cards] [--skip-audio] [--skip-video] [--force-audio]
+  python tools/assets/build_map.py --map a10 [--only step,group] [--stage-only]
+      [--bake-missing-cards] [--skip-audio] [--force-audio]
 
 a10, the full campaign (A10_STEPS below; until 2026-10-27 its own script build_a10.py, now a shim that forwards here for one release), builds
 into assets_build/a10 and then ALWAYS stages the disc folder: menu files, gallery, a10/, disc_report/a10_index.json, then stage_alpha_maps() so
@@ -928,7 +929,8 @@ def stage_alpha_maps(disc, maps=None):
 # ------------------------------------------------------------------------------------------------ a10, the full campaign
 # (until 2026-10-27 tools/assets/build_a10.py, moved here unchanged; build_a10.py forwards to `build_map.py --map a10` for one release)
 #
-# Runs, in order: bitmaps, bsp, models, placements, tags (everything else), collision (bsp/*.dcc from tags.pak), anims (anims.pak), impostors, video, audio
+# Runs, in order: bitmaps, bsp, models, placements, tags (everything else),
+# collision (bsp/*.dcc from tags.pak), anims (anims.pak), impostors, audio
 # (tools/audio/convert_audio.py, only if assets_build/audio is missing or --force-audio), ambient (needs audio + bsp), footsteps (needs collision + audio),
 # sfx (residency groups, needs audio + bsp + ambient + footsteps). Then stages assets_build/disc/ (= menu files + a10/) and writes disc_report/a10_index.json
 # (PC only, never on the disc) with sizes and a budget report. `make disc` uses assets_build/disc automatically afterwards.
@@ -943,7 +945,6 @@ def stage_alpha_maps(disc, maps=None):
 #   a10/audio/{music,dialog,cutscene}.bin + dialogue_index.bin    AICA ADPCM (streamed), bounded voice/music index
 #   a10/campaign/a10.dccp            campaign predicates, tracks, actors, doors; doorcoll/doorfeat/objcoll/objfeat.pak; cinematics.bin
 #   a10/sfx/sfx_{common,script,<bsp>}.bin + sfx_index.bin, sfx_play.bin + aivox.bin    AICA ADPCM effects by residency group, the play group, unit vocals
-#   a10/video/intro.{vqv,pcm}
 #   (json reports, previews and the PC map editor's files never go on the disc: disc_file)
 A10_STEPS = {
     # "loading" (convert_loading.py: the loading art, loading.rgb565) is gone: the loading screen is a coloured gradient, no art file (2026-10-24)
@@ -972,7 +973,6 @@ A10_STEPS = {
     "custom-models": ["tools/assets/custom_models.py"],   # imported actors appended to models/bitmaps/anims/tagindex (no retail map)
     "preferred-models": ["tools/assets/apply_preferred_models.py"],  # opt-in import/prefer/<retail tag path>.dcactor geometry swaps
     "skull-model": ["tools/assets/skull_model.py", "--map", "a10"],   # GitHub #33: the found-skull pickup's model + 32 x 32 map appended to models / bitmaps / tagindex; after custom-models and preferred-models
-    "video": ["tools/assets/convert_video.py"],
     "audio": ["tools/assets/fanfare_audio.py"],   # F-GRUNT-BIRTHDAY: convert_audio + the skull fanfare (sfx pak entry + tagindex row)
     "stitch-music": ["tools/audio/stitch_music.py"],
     "dialogue": ["tools/assets/build_dialogue.py"],
@@ -1427,7 +1427,8 @@ DISC = B / "disc"            # the disc folder the a10 build stages (Makefile DI
 A10_DISC = DISC / FULL_CAMPAIGN
 
 
-def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=False, skip_video=False, force_audio=False, bake_impostors=False):
+def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=False,
+                  force_audio=False, bake_impostors=False):
     """a10's build (the former build_a10.py main, unchanged): the steps of `only` (names or groups, every A10_STEPS step when None), the
     profile pin around them, then the disc staging (stage_a10_disc), which always runs."""
     only = [] if stage_only else expand_steps(only) if only else list(A10_STEPS)
@@ -1436,8 +1437,6 @@ def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=Fa
         raise SystemExit(f"unknown steps: {', '.join(sorted(unknown))}")
     if skip_audio:
         only = [s for s in only if s != "audio"]
-    if skip_video:
-        only = [s for s in only if s != "video"]
     if only:
         check_cs_patch(FULL_CAMPAIGN)
     profile_path = freeze_pin() if any(s in only for s in A10_PROFILE_STEPS) else None
@@ -1577,9 +1576,6 @@ def stage_a10_disc():
     for f in (a / "bsp").glob("*"):
         if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".vis", ".att", ".dcf", ".dcw"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
             copy(f, A10 / "bsp" / f.name)
-    for f in (a / "video").glob("*"):
-        if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two
-            copy(f, A10 / "video" / f.name)
     for name in ("a10.dccp", "objects.bin", "ai.bin", "cameras.bin", "devfx.bin", "blips.bin", "profiles.bin", "cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak", "scripted_impostors.pak", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak"):
         if (a / "campaign" / name).is_file():
             copy(a / "campaign" / name, A10 / "campaign" / name)
@@ -1853,17 +1849,19 @@ def main(argv=None):
     a10 = parser.add_argument_group("a10 only (the full campaign; it always restages assets_build/disc)")
     a10.add_argument("--stage-only", action="store_true", help="stage existing converted assets without conversion")
     a10.add_argument("--bake-missing-cards", action="store_true", help="with the profile steps: bake static atlases the pinned version needs but lacks")
-    a10.add_argument("--skip-video", action="store_true")
     a10.add_argument("--force-audio", action="store_true")
     args = parser.parse_args(argv)
     if args.refresh_stale:
         refresh_stale()
         return
-    if args.map != FULL_CAMPAIGN and (args.stage_only or args.bake_missing_cards or args.skip_video or args.force_audio):
-        parser.error("--stage-only, --bake-missing-cards, --skip-video and --force-audio are a10's (--map a10)")
+    a10_only = args.stage_only or args.bake_missing_cards or args.force_audio
+    if args.map != FULL_CAMPAIGN and a10_only:
+        parser.error("--stage-only, --bake-missing-cards and --force-audio are a10's"
+                     " (--map a10)")
     if args.map == FULL_CAMPAIGN and not args.all:
-        build_a10_map(args.only.split(",") if args.only else None, args.stage_only, args.bake_missing_cards, args.skip_audio, args.skip_video, args.force_audio,
-                      args.bake_impostors)
+        steps = args.only.split(",") if args.only else None
+        build_a10_map(steps, args.stage_only, args.bake_missing_cards, args.skip_audio,
+                      args.force_audio, args.bake_impostors)
     only = set(args.only.split(",")) if args.only else None
     listed = [m for m in (args.maps or "").split(",") if m]
     unknown_maps = [m for m in listed if m not in BUILDABLE and m not in mp_maps.MP_MAPS]

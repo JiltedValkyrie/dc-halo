@@ -42,7 +42,7 @@ H2_GUN_PAK = re.compile(r"h2guns_[a-z0-9_]+\.pak")   # one hosted arena's gun HU
 SMALL_DIRS = ("sfx", "aivox", "ambient")
 FIREFIGHT_FOLDERS = ("ffmaw", "ffc40")   # build_map.FIREFIGHT_HOST_FOLDER / FIREFIGHT_FLOOD_FOLDER: a disc 1 folder laid out like a map, ordered after the maps
 FIREFIGHT_BSPS = {"ffc40": ["c40_a"]}      # build_map.FIREFIGHT_FLOOD_BSPS: ffc40's arena BSP, loaded as a map's
-STREAM_DIRS = ("audio", "video")
+STREAM_DIRS = ("audio",)
 
 
 def map_table(map_c=ROOT / "src" / "map.c"):

@@ -495,19 +495,6 @@ def raw(ctx):
                 "no typed access in our code: align 1 (KOS snd_sfx_load_ex loads the file, not checked)")]
 
 
-# ---------------------------------------------------------------- video <map>/video/*.vqv (DCVV) : src/video.c open_movie 43-62
-def vqv(ctx):
-    d = ctx.data
-    if len(d) < 32 or d[:4] != b"DCVV":
-        return [row("NOT DCVV", 0, 1, "src/video.c:52", 0, "magic mismatch")]
-    frames, fps, side, fb = u32(d, 4), u32(d, 8), u32(d, 12), u32(d, 16)
-    return [
-        row("header u32[8] (fread to RAM head[])", 0, 1, "src/video.c:52 fread head", 8, "fread into RAM: align 1"),
-        row("frames (fread to memalign(32) buffer)", 32, 1, "src/video.c:138 fread(buffer)", frames,
-            "fseek 32 + f*frame_bytes; fread into memalign(32) buffer: align 1 on file side"),
-    ]
-
-
 # ---------------------------------------------------------------- outpost_lines.bin (OLN1) : src/outpost_chat.h oct_img_open 105-119 (byte helpers only)
 def outpost_lines(ctx):
     d = ctx.data
@@ -576,5 +563,4 @@ CHECKS = [
     (r"(^|/)devmode\.bin$", devmode),
     (r"(^|/)image\.bin$", image_marker),
     (r"(^|/)(back|cursor|forward)\.pcm$", raw),
-    (r"(^|/)video/[^/]+\.vqv$", vqv),
 ]

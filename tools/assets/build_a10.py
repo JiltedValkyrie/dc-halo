@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """DEPRECATED shim, kept for one release (2026-10-27): a10 is built by tools/assets/build_map.py --map a10 (A10_STEPS, build_a10_map,
 stage_a10_disc there). `build_a10.py ARGS` runs `build_map.py --map a10 ARGS` unchanged (--only, --stage-only, --bake-missing-cards,
---skip-audio, --skip-video, --force-audio). The names other scripts imported from here are build_map's. Remove after the next release."""
+--skip-audio, --force-audio). The names other scripts imported from here are build_map's.
+Remove after the next release."""
 import sys
 from pathlib import Path
 
