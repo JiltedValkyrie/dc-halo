@@ -63,6 +63,17 @@ typedef struct { uint16_t model; uint8_t representation, hidden, card_far; } pla
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; unsigned char shrink_ok, shrink_last; } gpu_texture;
 static int vehicle_hull_map(uint32_t tag) { (void)tag; return 0; }   /* level.c (F-VEHICLE-HULL-FIT): no vehicle hull here */
+/* level.c tex_async.h (the reader thread and the RAM copy) and #h2-arms: none in this harness */
+#define HARNESS_UNUSED __attribute__((unused))
+static HARNESS_UNUSED void tex_async_stop(void) {}
+static HARNESS_UNUSED void tex_async_source(unsigned src, const char *path) {
+    (void)src;
+    (void)path;
+}
+static HARNESS_UNUSED void tex_ram_end(void) {}
+static HARNESS_UNUSED void tex_ram_drop(void) {}
+static HARNESS_UNUSED const pak_texture *alt_arms_owner;
+static HARNESS_UNUSED uint32_t alt_arms_tag, alt_arms_off, alt_arms_size, alt_arms_tex;
 static model_t *models; static uint32_t model_count;
 static placement_t *placements; static uint32_t static_placement_count;
 static pak_texture *entries; static gpu_texture *textures;
@@ -261,6 +272,17 @@ typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_b
 static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)level; return -1; }   /* level.c env_texture / env_resident_level (src/env_levels.h): no reflection here */
 static unsigned env_resident_level(void) { return 3; }
 static int chief_mask_entry(const model_t *m, unsigned shader) { (void)m; (void)shader; return -1; }   /* level.c #372: the Chief's armour mask entry (the fourth preload slot kind); no Chief here */
+/* level.c tex_async.h (the reader thread and the RAM copy) and #h2-arms: none in this harness */
+#define HARNESS_UNUSED __attribute__((unused))
+static HARNESS_UNUSED void tex_async_stop(void) {}
+static HARNESS_UNUSED void tex_async_source(unsigned src, const char *path) {
+    (void)src;
+    (void)path;
+}
+static HARNESS_UNUSED void tex_ram_end(void) {}
+static HARNESS_UNUSED void tex_ram_drop(void) {}
+static HARNESS_UNUSED const pak_texture *alt_arms_owner;
+static HARNESS_UNUSED uint32_t alt_arms_tag, alt_arms_off, alt_arms_size, alt_arms_tex;
 #define MAP_A10 0
 static unsigned map_current(void) { return MAP_A10; }   /* map.h: the a10 space backdrop textures are kept */
 static unsigned sun_flare_tag(unsigned map) { (void)map; return 0; }   /* sun_glow.h: no flare bitmap in these paks */
