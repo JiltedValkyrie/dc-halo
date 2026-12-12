@@ -91,12 +91,15 @@ static inline uint8_t mp_inv_band(uint8_t was, float d2) {
 
 /* #230: how well a class suits a band, 0..3 (HYPOTHESIS, Scholar's S3 bands: the shotgun and AR close, the rocket mid (its splash close), the pistol the far gun of the kit). */
 static inline int mp_inv_fit(unsigned cls, unsigned band) {
-    static const uint8_t fit[3][7] = {   /* REFUSED SHOTGUN ROCKET PISTOL RIFLE SNIPER PLASMA */
-        { 0, 3, 0, 1, 3, 0, 3 },   /* close */
-        { 0, 1, 3, 2, 2, 1, 2 },   /* mid */
-        { 0, 0, 2, 3, 0, 3, 0 },   /* far */
+    /* REFUSED SHOTGUN ROCKET PISTOL RIFLE SNIPER PLASMA MELEE */
+    static const uint8_t fit[3][MP_GUN_CLASSES] = {
+        { 0, 3, 0, 1, 3, 0, 3, 3 },   /* close */
+        { 0, 1, 3, 2, 2, 1, 2, 0 },   /* mid */
+        { 0, 0, 2, 3, 0, 3, 0, 0 },   /* far */
     };
-    return band < 3 && cls < 7 ? fit[band][cls] : 0;
+    if (band >= 3 || cls >= MP_GUN_CLASSES)
+        return 0;
+    return fit[band][cls];
 }
 
 /* #230: the gun by range, once a tick before mp_inv_step; want = the persona's S3 style guns (close, mid, far), switch_t its ticks between two range switches.
@@ -141,8 +144,9 @@ static inline int mp_inv_take_ammo(mp_bot_inv_t *v, mp_bot_trigger_t *hand, cons
 /* How much a bot likes a gun: its class (#230 her 'if they find a big gun, try it': the rocket 3; the AR, shotgun, sniper and plasma 2; the pistol 1, so any big gun
  * replaces it) and its place in the persona's pref (4, 3, 2, 1; pref may be NULL). */
 static inline int mp_inv_score(const uint8_t *pref, unsigned kind, const mp_bot_gun_t *g) {
-    static const uint8_t base[7] = { 0, 2, 3, 1, 2, 2, 2 };   /* REFUSED SHOTGUN ROCKET PISTOL RIFLE SNIPER PLASMA */
-    int score = g->cls < 7 ? base[g->cls] : 1;
+    /* REFUSED SHOTGUN ROCKET PISTOL RIFLE SNIPER PLASMA MELEE (a big gun, as the rocket) */
+    static const uint8_t base[MP_GUN_CLASSES] = { 0, 2, 3, 1, 2, 2, 2, 3 };
+    int score = g->cls < MP_GUN_CLASSES ? base[g->cls] : 1;
     for (int k = 0; pref && k < 4; k++) if (pref[k] == kind) { score += 4 - k; break; }
     return score;
 }

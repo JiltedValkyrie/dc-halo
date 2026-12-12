@@ -904,6 +904,11 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
  * actor == -1 can mean a struck local player; hit/material distinguish a miss. */
 gameplay_melee_t gameplay_mp_human_melee(gameplay_t *g, int owner, const float origin[3], const float aim[3],
                                         const wpn_melee_t *melee, float scale, float player_yaw, const gameplay_world_t *world);
+/* A match bot's sword blow: the same fan at full scale, its centre ray `reach` wu long (the
+ * sword's), the bot the attacker. */
+gameplay_melee_t gameplay_mp_bot_melee(gameplay_t *g, int owner, const float origin[3],
+                                      const float aim[3], const wpn_melee_t *melee, float reach,
+                                      float player_yaw, const gameplay_world_t *world);
 #endif
 /* The same shot with its hit kind (GP_HIT_BULLET, or GP_HIT_MELEE for the player's melee ray); the shooter is the player. */
 int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float dir[3],

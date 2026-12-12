@@ -3106,6 +3106,9 @@ static unsigned melee_body_material(const gameplay_actor_t *a, const float dir[3
 
 /* units.c:9081-9169: the 5 x 5 fan. perpendicular3d (real_math.c:145) picks the axis with the smallest component, cross = facing x perpendicular. */
 #if DCE_MULTIPLAYER
+/* The fan's centre ray of a swing owned by an actor: OpenCE's; gameplay_mp_bot_melee sets
+ * the sword's only around its one call and puts it back. */
+static float owner_melee_reach = GP_PLAYER_MELEE_REACH;
 static gameplay_melee_t melee_owner(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
                                     const gameplay_world_t *world, int owner, float player_yaw) {
 #else
@@ -3130,7 +3133,9 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
     float best_t = 2.0f, best_point[3] = { 0.0f, 0.0f, 0.0f }, best_dir[3] = { 0.0f, 0.0f, 0.0f };
     int object = 0;   /* best_object_index != NONE: an actor or a door has been struck */
 #if DCE_MULTIPLAYER
-    const float reach = owner < 0 ? player_melee_reach : GP_PLAYER_MELEE_REACH;   /* the held skull's longer reach is the human's only; a bot keeps OpenCE's */
+    /* the held skull's longer reach is the human's only; a bot keeps OpenCE's, or its
+     * sword's */
+    const float reach = owner < 0 ? player_melee_reach : owner_melee_reach;
 #else
     const float reach = player_melee_reach;
 #endif
@@ -3283,6 +3288,22 @@ gameplay_melee_t gameplay_mp_human_melee(gameplay_t *g, int owner, const float o
     const gameplay_actor_t *a = &g->actors[owner];
     if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_REMOTE_HUMAN)) return miss;
     return melee_owner(g, origin, aim, melee, scale, world, owner, player_yaw);
+}
+
+gameplay_melee_t gameplay_mp_bot_melee(gameplay_t *g, int owner, const float origin[3],
+                                      const float aim[3], const wpn_melee_t *melee, float reach,
+                                      float player_yaw, const gameplay_world_t *world) {
+    const gameplay_melee_t miss = {-1, -1, 0, 0xFFFFu};
+    if (!g || !mp_match || owner < 0 || owner >= GP_MAX_ACTORS || !finite_float(reach))
+        return miss;
+    const gameplay_actor_t *a = &g->actors[owner];
+    if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_REMOTE_HUMAN))
+        return miss;
+    owner_melee_reach = reach;
+    const gameplay_melee_t hit = melee_owner(g, origin, aim, melee, 1.0f, world, owner,
+                                             player_yaw);
+    owner_melee_reach = GP_PLAYER_MELEE_REACH;
+    return hit;
 }
 #endif
 

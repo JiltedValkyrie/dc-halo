@@ -30,13 +30,37 @@ static inline unsigned mp_bot_kind_class(unsigned kind) {
     case WPN_SHOTGUN: return MP_GUN_SHOTGUN;
     case WPN_SNIPER: return MP_GUN_SNIPER;   /* #169 S4: a far gun (mp_bot_inv.h) */
     case WPN_PLASMA_RIFLE: case WPN_PLASMA_PISTOL: case WPN_H2_PLASMA_RIFLE: return MP_GUN_PLASMA;   /* #230: the heat guns */
+    case WPN_H2_ENERGY_SWORD:
+        return MP_GUN_MELEE;
     default: return MP_GUN_REFUSED;
     }
+}
+
+/* The sword's row: a full battery that never drains; its swing comes from the melee row
+ * (mp_bot_gun_swing). */
+static inline int mp_bot_gun_melee(mp_bot_gun_t *g, const wpn_def_t *d) {
+    if (!d)
+        return -1;
+    g->cls = MP_GUN_MELEE;
+    g->battery = 1;
+    g->automatic = 1;
+    g->magazine = MP_BOT_BATTERY;
+    g->total_max = MP_BOT_BATTERY;
+    g->rounds_per_shot = 1;
+    return 0;
+}
+
+/* The sword's swing length, ticks: the melee clip less the quarter the player's swing cuts. */
+static inline void mp_bot_gun_swing(mp_bot_gun_t *g, unsigned clip_ticks) {
+    if (g->cls == MP_GUN_MELEE)
+        g->reload_ticks = (int16_t)(clip_ticks - (clip_ticks >> 2));
 }
 
 /* One gun row from a weapon record and its first trigger (the one a bot pulls). 0 ok; -1 no record or trigger (the row is refused). */
 static inline int mp_bot_gun_fill(mp_bot_gun_t *g, unsigned kind, const wpn_def_t *d, const wpn_trigger_def_t *t) {
     dce_memset(g, 0, sizeof(*g));
+    if (mp_bot_kind_class(kind) == MP_GUN_MELEE)
+        return mp_bot_gun_melee(g, d);
     if (!d || !t) return -1;
     g->rate_of_fire = t->rof_final > 0.0f ? t->rof_final : t->rof_initial;
     g->heat_per_round = t->heat_per_round;

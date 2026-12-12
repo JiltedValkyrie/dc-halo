@@ -54185,6 +54185,7 @@ static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death soun
 
 #define MP_LEVEL_BOTS (MP_MAX_PLAYERS - 1)
 #define MP_LEVEL_STUCK_ROWS 24     /* #40: BOT stuck rows a match */
+#define MP_LEVEL_SWORD_ROWS 8      /* BOT SWORD rows a match */
 #define MP_LEVEL_GOAL_ROWS 32      /* #228 / #233: BOT goal rows a match (PARITYTEST images only, SERIAL_VERBOSE); their own cap, the stuck rows keep theirs */
 #define MP_LEVEL_CLIMB_PITCH 0.7f /* #227 CLIMB: rad, a bot's look up / down on a ladder (40 degrees; any pitch climbs, the z of the move is x5; HYPOTHESIS) */
 #define MP_LEVEL_RAYS 4           /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
@@ -54328,6 +54329,15 @@ _Static_assert(GP_MP_FACTION0+MP_MAX_PLAYERS-1<=GP_MP_FACTION_SLOTS,"every game 
 #endif /* POC-ONLY END */
 #endif
 
+/* A bot's sword swing, 4 B: ticks to the blow (0 none), ticks of lunge carry left, 1 when the
+ * blow is the lunge strike, ticks until the next lunge. */
+typedef struct {
+    uint8_t blow;
+    uint8_t carry;
+    uint8_t lunge;
+    uint8_t cool;
+} mp_bot_swing_t;
+
 typedef struct {
     mp_match_t match;                      /* first: mp_live points at it */
     mp_bot_t bot[MP_LEVEL_BOTS];           /* bot b is match player b + 1 */
@@ -54339,6 +54349,7 @@ typedef struct {
     uint8_t gren[MP_LEVEL_BOTS];           /* each bot's frags: the human's spawn count (mp_spawn_grenade_max) at each spawn */
     uint8_t plasma[MP_LEVEL_BOTS];         /* each bot's plasma grenades */
     mp_kit_t kit;                          /* the arena's spawn kit, read once at the start */
+    mp_bot_swing_t swing[MP_LEVEL_BOTS];   /* a bot's sword swing under way */
     gthrow_t gthrow[MP_LEVEL_BOTS];        /* a bot's throw under way (grenade_throw.h: the cyborg's wind-up, released at the key frame) */
     mp_body_t body[MP_MAX_PLAYERS];
     int16_t blow[MP_MAX_PLAYERS];          /* gameplay's attacker of the last hit on each player's unit (-1 the human, a slot, GP_TARGET_NONE) */
@@ -54396,6 +54407,7 @@ typedef struct {
     uint8_t art_bound;
     uint8_t stuck_said[MP_LEVEL_BOTS];     /* #40: the MP_STUCK_* each bot's last BOT stuck row named (a row when it changes to another one) */
     uint8_t stuck_rows;                    /* ... MP_LEVEL_STUCK_ROWS a match */
+    uint8_t sword_rows;                    /* BOT SWORD rows, MP_LEVEL_SWORD_ROWS a match */
     uint8_t dry_said[MP_LEVEL_BOTS], dry_rows;   /* #560: a BOT dry row once a bot runs out (again after a refill), MP_LEVEL_STUCK_ROWS a match */
 #if SERIAL_VERBOSE
     int16_t goal_said[MP_LEVEL_BOTS][3];   /* #228 / #233: the state, goal item and wander node each bot's last BOT goal row named */
@@ -55772,6 +55784,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     const int count = mp_spawn_grenade_max(r->match.game.count, 2);
     mp_kit_grenades(&start, count, &r->gren[p - 1], &r->plasma[p - 1]);   /* as the human's */
     dce_memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
+    dce_memset(&r->swing[p - 1], 0, sizeof(r->swing[p - 1]));
     gameplay.actor_camo_damage[slot] = 0.0f;
     r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0; r->bot_camo_cause[p - 1] = 0;   /* a new unit: no camouflage (units.c unit_new) */ gameplay.over_charging[slot] = 0;   /* #68: the new body's own slot (bot_slot(p) is the old body before mp_match_bind, Parity) */
     mp_match_bind(&r->match, p, slot);
@@ -57220,6 +57233,133 @@ MP_NV_SMALL static void mp_level_bot_seated(mp_run_t *r, int p, int s, gameplay_
     r->trig[b].held = 0;
 }
 
+#if WPN_H2_KINDS
+#define MP_SWORD_REACH 0.8f    /* a sword with no lunge row: OpenCE's melee fan */
+#define MP_SWORD_BODY_Z 0.6f   /* the blow aims at the target's chest, wu over its feet */
+#define MP_LUNGE_TICK_SHARE (1.0f / (float)LUNGE_CLOSE_TICKS)
+/* A bot's sword swing starts: a lunge when its target is past LUNGE_MIN_DISTANCE and the
+ * cooldown is over (the player's rule), else a slice; the blow lands on the clip's key frame. */
+static void mp_level_bot_swing_begin(mp_run_t *r, int b, int s) {
+    mp_bot_swing_t *w = &r->swing[b];
+    const wpn_melee_t *m = weapon_melee(WPN_H2_ENERGY_SWORD);
+    const wpn_h2_lunge_t *l = weapon_h2_lunge(WPN_H2_ENERGY_SWORD);
+    const float *me = gameplay.actors[s].pos;
+    const float *to = r->bot[b].known;
+    const float d = shz_vec2_magnitude(shz_vec2_init(to[0] - me[0], to[1] - me[1]));
+    const int lunge = l && !w->cool && d > LUNGE_MIN_DISTANCE;
+    unsigned key = m->key_frame;
+    if (key < 1u)
+        key = 1u;
+    if (key > UINT8_MAX)
+        key = UINT8_MAX;
+    w->blow = (uint8_t)key;
+    w->lunge = (uint8_t)lunge;
+    w->carry = 0;
+    if (lunge) {
+        w->carry = LUNGE_CLOSE_TICKS;
+        w->cool = LUNGE_COOLDOWN_TICKS;
+    }
+    mp_fx_note(s, NET_SNAP_EV_MELEE);
+    if (r->sword_rows < MP_LEVEL_SWORD_ROWS) {
+        r->sword_rows++;
+        printf("BOT SWORD: bot %d %s at %.2f wu\n", b + 1, lunge ? "lunges" : "slices",
+               (double)d);
+    }
+}
+
+/* The lunge's carry this tick: the flat step that ends LUNGE_STOP from the target as the
+ * carry runs out, never faster than the farthest lunge (half the autoaim range) allows.
+ * Two reciprocals a lunging bot a tick, 7 ticks a lunge: the gap and the ticks left change
+ * every tick, so nothing can be worked out at load. */
+static void mp_level_bot_carry(mp_run_t *r, int b, const gameplay_actor_t *a, float delta[3]) {
+    mp_bot_swing_t *w = &r->swing[b];
+    const wpn_h2_lunge_t *l = weapon_h2_lunge(WPN_H2_ENERGY_SWORD);
+    if (!w->carry || !l)
+        return;
+    const float *to = r->bot[b].known;
+    const shz_vec2_t gap = shz_vec2_init(to[0] - a->pos[0], to[1] - a->pos[1]);
+    const float len = shz_vec2_magnitude(gap);
+    const float left = (float)w->carry;
+    w->carry--;
+    delta[0] = 0.0f;
+    delta[1] = 0.0f;
+    if (len <= LUNGE_STOP) {
+        w->carry = 0;
+        return;
+    }
+    const float top = l->autoaim_range * 0.5f * MP_LUNGE_TICK_SHARE;
+    const float step = shz_fminf((len - LUNGE_STOP) * shz_invf(left), top);
+    const float k = step * shz_invf(len);
+    delta[0] = gap.x * k;
+    delta[1] = gap.y * k;
+}
+
+/* The sword's strike: the lunge's (dash_melee) or the slice's, along the bot's aim. */
+static void mp_level_bot_strike(const mp_bot_swing_t *w, wpn_melee_t *strike) {
+    const wpn_h2_lunge_t *l = weapon_h2_lunge(WPN_H2_ENERGY_SWORD);
+    shz_memcpy4(strike, weapon_melee(WPN_H2_ENERGY_SWORD), sizeof(*strike));
+    if (!w->lunge || !l)
+        return;
+    strike->damage_min = l->dash_min;
+    strike->damage_lo = l->dash_lo;
+    strike->damage_hi = l->dash_hi;
+}
+
+/* Every tick of a live bot: the lunge cooldown, and the blow on the swing's key frame. */
+static void mp_level_bot_blow(mp_run_t *r, int b, int s) {
+    mp_bot_swing_t *w = &r->swing[b];
+    if (w->cool)
+        w->cool--;
+    if (!w->blow)
+        return;
+    w->blow--;
+    if (w->blow)
+        return;
+    const gameplay_actor_t *a = &gameplay.actors[s];
+    const wpn_h2_lunge_t *l = weapon_h2_lunge(WPN_H2_ENERGY_SWORD);
+    const float *to = r->bot[b].known;
+    const float eye[3] = { a->pos[0], a->pos[1], a->pos[2] + MP_BOT_EYE_WU };
+    const shz_vec3_t aim = shz_vec3_init(to[0] - eye[0], to[1] - eye[1],
+                                         to[2] + MP_SWORD_BODY_Z - eye[2]);
+    const shz_vec3_t dirv = shz_vec3_normalize_safe(aim);
+    const float dir[3] = { dirv.x, dirv.y, dirv.z };
+    wpn_melee_t strike;
+    mp_level_bot_strike(w, &strike);
+    w->lunge = 0;
+    w->carry = 0;
+    const float reach = l ? l->length : MP_SWORD_REACH;
+    const gameplay_melee_t hit = gameplay_mp_bot_melee(&gameplay, s, eye, dir, &strike, reach, yaw,
+                                                       &combat_world);
+    if (!hit.hit || hit.material == 0xFFFFu)
+        return;
+    const uint32_t surface = weapon_melee_hit_sound(hit.material);
+    if (surface != WPN_NONE)
+        world_sound(a->pos, surface, 200);
+    if (strike.damage_sound != WPN_NONE)
+        world_sound(a->pos, strike.damage_sound, 200);
+}
+#endif
+
+/* The firing range the brain reads for the gun in hand: its projectile's reach (60 wu:
+ * fire_player_shot's tracer default), the sword's lunge zone, zero for a refused kind. */
+static float mp_level_bot_range(const mp_run_t *r, unsigned gk) {
+    if (gk >= WPN_TYPES || mp_bot_gun_class(&r->guns[gk]) == MP_GUN_REFUSED)
+        return 0.0f;
+#if WPN_H2_KINDS
+    if (r->guns[gk].cls == MP_GUN_MELEE) {
+        const wpn_h2_lunge_t *l = weapon_h2_lunge(gk);
+        return l ? l->autoaim_range * 0.5f : MP_SWORD_REACH;
+    }
+#endif
+    const wpn_trigger_def_t *t = weapon_trigger(gk, 0);
+    const wpn_projectile_def_t *pd = NULL;
+    if (t && t->projectile_def != WPN_NO_PROJECTILE)
+        pd = weapon_projectile(t->projectile_def);
+    if (pd && pd->max_range > 0.0f)
+        return pd->max_range;
+    return 60.0f;
+}
+
 static void mp_level_bot_act(mp_run_t *r, int p) {
     const int s = mp_level_bot_slot(p), b = p - 1;
     if (s < 0) { r->hop[b] = 0; r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE; return; }   /* a death in the wind-up cancels the throw (units.c:2856-2857) */
@@ -57242,6 +57382,9 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         const float step = r->speed * r->match.game.p[p].speed * mp_level_mode_speed(r, p) * (float)mp_bot_speed_pct(&r->bot[b]) * 0.01f * GP_STEP;   /* a walker strolls with no target */
         if (len > 0.05f) { const float k = shz_fminf(len, step) / len; delta[0] = dx * k; delta[1] = dy * k; }
     }
+#if WPN_H2_KINDS
+    mp_level_bot_carry(r, b, a, delta);   /* a lunge carries it past its walk */
+#endif
     if (o->crouch) a->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);   /* a teabag: the defensive crouch pose and capsule (firefight_allies_drive.h does the same for a reviver) */
     else a->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
     if (delta[0] != 0.0f || delta[1] != 0.0f) {
@@ -57297,7 +57440,15 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     const unsigned gk = r->inv[b].kind[0];
     const uint8_t in_hand = mp_body_weapon(gk, WPN_TYPES, weapon_def(gk) && weapon_def(gk)->tag != WPN_NONE);
     if (a->weapon != in_hand) a->weapon = in_hand;   /* its swap or take shows in the hand (mp_body.h) */
-    if (shots > 0) {
+#if WPN_H2_KINDS
+    const int swing = shots > 0 && gk < WPN_TYPES && r->guns[gk].cls == MP_GUN_MELEE;
+    if (swing)
+        mp_level_bot_swing_begin(r, b, s);
+    mp_level_bot_blow(r, b, s);
+#else
+    const int swing = 0;
+#endif
+    if (shots > 0 && !swing) {
         const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
         const shz_vec3_t dirv = shz_vec3_from_sincos(y, pt); const float dir[3] = { dirv.x, dirv.y, dirv.z };   /* where it looks: the skill's aim error is in aim_at */
         const wpn_def_t *gdef = gk < WPN_TYPES ? weapon_def(gk) : NULL;
@@ -58651,9 +58802,7 @@ static void mp_level_step(mp_run_t *r) {
         sf->shield = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;
         {   /* the gun in hand: its projectile's reach (60 wu: fire_player_shot's tracer default), zero for a refused kind */
             const unsigned gk = r->inv[b].kind[0];
-            const wpn_trigger_def_t *t = gk < WPN_TYPES ? weapon_trigger(gk, 0) : NULL;
-            const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
-            const float range = gk >= WPN_TYPES || mp_bot_gun_class(&r->guns[gk]) == MP_GUN_REFUSED ? 0.0f : pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;
+            const float range = mp_level_bot_range(r, gk);
             sf->range = range;
             sf->gun[0] = r->inv[b].kind[0]; sf->gun[1] = r->inv[b].kind[1];
             sf->low = (uint8_t)mp_inv_low(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES);
@@ -60528,6 +60677,10 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         campaign_valid = 1;
         dce_memset(&mp_drops, 0, sizeof mp_drops);
         for (unsigned k = 0; k < WPN_TYPES; k++) mp_bot_gun_fill(&r->guns[k], k, weapon_def(k), weapon_trigger(k, 0));   /* the refused kinds fill too: class REFUSED */
+#if WPN_H2_KINDS
+        mp_bot_gun_swing(&r->guns[WPN_H2_ENERGY_SWORD],
+                         weapon_melee(WPN_H2_ENERGY_SWORD)->fp_ticks);
+#endif
         const mp_kit_t loadout = mp_kit();
         const wpn_def_t *gd = weapon_def(loadout.primary);
         r->gun_reserve = (int16_t)(gd && gd->rounds_total_maximum > r->guns[loadout.primary].magazine ? gd->rounds_total_maximum - r->guns[loadout.primary].magazine : 0);   /* the human's give: the magazine from the total */

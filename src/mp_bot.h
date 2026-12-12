@@ -132,6 +132,7 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
 #define MP_BOT_BLIND_REARM_TICKS 150
 #define MP_BOT_HOP_COOL_TICKS 45     /* a hop at most every 1.5 s */
 #define MP_BOT_MELEE_WU 1.5f         /* MP_Q_CHARGE closes to this and stays */
+#define MP_BOT_SWORD_WU 0.8f         /* a bot with the sword closes to this: in its blade's reach */
 #define MP_PREF_NONE 0xFF
 #define MP_BOT_POWER_EARLY_TICKS 300   /* 10 s (Scholar: leaders go back to the pad 10 s before it returns) */
 #define MP_BOT_FOLLOW_WU 4.0f          /* a follower closer than this to its mate holds */
@@ -923,9 +924,15 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
     const float d = mp_bot_aim_fire(b, w, s, o);
     const int fresh = w->tick - b->eyes_tick <= MP_BOT_FIRE_FRESH_TICKS;
     mp_bot_hop_roll(b, w->tick, o);
-    if (mp_bot_q(b, MP_Q_CHARGE) && !(b->gun[0] == WPN_ROCKET && d < MP_BOT_ROCKET_MIN_WU)) {   /* a zerger: straight at where it was sensed, to melee reach, no standoff, no back-off, no strafe
-                                                                                                 * (#169 S5: inside its rocket's splash it backs off and strafes as the rest, no freeze) */
-        if (d > MP_BOT_MELEE_WU && w->tick >= b->wall_until) mp_bot_go(b, w, b->known, o);
+    /* a zerger: straight at where it was sensed, to melee reach, no standoff, no back-off, no
+     * strafe (inside its rocket's splash it backs off and strafes as the rest, no freeze).
+     * A bot with the sword in hand closes in the same way. */
+    const int sword = b->gun[0] == WPN_H2_ENERGY_SWORD;
+    const int in_splash = b->gun[0] == WPN_ROCKET && d < MP_BOT_ROCKET_MIN_WU;
+    if ((sword || mp_bot_q(b, MP_Q_CHARGE)) && !in_splash) {
+        const float stop = sword ? MP_BOT_SWORD_WU : MP_BOT_MELEE_WU;
+        if (d > stop && w->tick >= b->wall_until)
+            mp_bot_go(b, w, b->known, o);
         return;
     }
     if (!fresh || d > s->range || d > s->fight * 1.5f) {

@@ -141,6 +141,18 @@ int main(void) {
         CHECK(mp_bot_gun_fill(&f, WPN_SNIPER, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_SNIPER, "#169 S4: the sniper (two zoom levels) is its own class, a far gun");
         CHECK(mp_bot_gun_fill(&f, WPN_RIFLE, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "another gun with two zoom levels: still refused");
         CHECK(mp_bot_gun_rank(MP_GUN_SNIPER) < mp_bot_gun_rank(MP_GUN_SHOTGUN) && mp_bot_gun_rank(MP_GUN_RIFLE) == MP_GUN_RIFLE, "#169 S4: the sniper ranks last when idle");
+        {   /* the sword: a swing a press, the next once the swing has run, never dry */
+            CHECK(mp_bot_gun_fill(&f, WPN_H2_ENERGY_SWORD, &d, NULL) == 0,
+                  "sword: no trigger needed");
+            CHECK(mp_bot_gun_class(&f) == MP_GUN_REFUSED, "sword: no swing length yet");
+            mp_bot_gun_swing(&f, 32);
+            CHECK(mp_bot_gun_class(&f) == MP_GUN_MELEE && f.reload_ticks == 24,
+                  "sword: 32 tick clip, 24 tick swing");
+            mp_bot_trigger_t sw;
+            mp_bot_trigger_arm(&sw, MP_BOT_BATTERY, 0);
+            CHECK(hold(&sw, &f, 0, 240) == 10, "sword: 10 swings in 240 ticks");
+            CHECK(sw.rounds == MP_BOT_BATTERY, "sword: the battery stays full");
+        }
         CHECK(mp_bot_gun_fill(&f, WPN_RIFLE, NULL, &tr) == -1 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "no record: refused");
     }
 
