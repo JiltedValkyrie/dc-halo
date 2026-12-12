@@ -459,5 +459,8 @@ $(MP_FF_STAMP): FORCE
 	@mkdir -p build/mp
 	@echo "$(MP_FF_NOW)" > $@.tmp
 	@cmp -s $@.tmp $@ || cp -f $@.tmp $@
-build/mp/menu.o build/mp/level.o build/mp/weapon.o: $(MP_FF_STAMP)
-build/mp/menu.o build/mp/level.o build/mp/weapon.o: EXTRA_CFLAGS += $(if $(filter 1,$(MP_FF_NOW)),-DDCE_MP_FF=1,)
+# The objects built differently in the FIREFIGHT test build (DCE_MP_FF)
+MP_FF_OBJS := build/mp/main.o build/mp/menu.o build/mp/menu_draw.o build/mp/level.o \
+              build/mp/weapon.o
+$(MP_FF_OBJS): $(MP_FF_STAMP)
+$(MP_FF_OBJS): EXTRA_CFLAGS += $(if $(filter 1,$(MP_FF_NOW)),-DDCE_MP_FF=1,)

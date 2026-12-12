@@ -1657,8 +1657,33 @@ static const char *ff_side_away(const menu_t *m, int side, char *buf, size_t cap
     return buf;
 }
 
+/* The multiplayer program hands OUTPOST, FIREFIGHT and the campaign to the campaign program,
+ * so it never draws their pages; the FIREFIGHT test build (DCE_MP_FF) keeps OUTPOST and
+ * FIREFIGHT. A page it never draws is marked unused there. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#define MENU_DRAW_CAMPAIGN 0
+#if defined(DCE_MP_FF) && DCE_MP_FF
+#define MENU_DRAW_MODES 1
+#else
+#define MENU_DRAW_MODES 0
+#endif
+#else
+#define MENU_DRAW_CAMPAIGN 1
+#define MENU_DRAW_MODES 1
+#endif
+#if MENU_DRAW_MODES
+#define MODE_PAGE
+#else
+#define MODE_PAGE __attribute__((unused))
+#endif
+#if MENU_DRAW_CAMPAIGN
+#define CAMPAIGN_PAGE
+#else
+#define CAMPAIGN_PAGE __attribute__((unused))
+#endif
+
 /* FIREFIGHT's start page (a Halo: DCE extra, not in the original game): FIGHT picks what the waves are made of, START begins. */
-static void page_firefight(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_firefight(page_t *p, const menu_t *m) {
     static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "QUARANTINE" };
     static const char *const side_notes[MENU_FF_SIDES] = {
         "Infection, combat and carrier forms. Their guns drop for you.",
@@ -3178,7 +3203,7 @@ static void page_mp_custom(page_t *p, const menu_t *m) {
 #endif
 
 /* The OUTPOST hub (docs/archive/outpost/OUTPOST.md O1, a Halo: DCE DEPARTURE): one row per screen. The values read the save (HALOPOST, outpost_save.h). */
-static void page_outpost(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_outpost(page_t *p, const menu_t *m) {
     static const char *const names[OP_ROWS] = { "STORY", "ROSTER", "BASE", "FIREFIGHT", "CODEX", "PROFILE", "FIELD OPS (VMU)" };
     static const char *const notes[OP_ROWS] = {
         "The story, contract by contract.",
@@ -3243,7 +3268,7 @@ static const char *contract_refusal(const menu_t *m, unsigned n, char *buf, size
     }
     return NULL;
 }
-static void page_op_story(page_t *p, const menu_t *m, int contracts) {
+MODE_PAGE static void page_op_story(page_t *p, const menu_t *m, int contracts) {
     const unsigned next = opc_next(m->op.chain);
     char refusal[64], best[48], brief[240], ledger[128], count[16], nextv[24];   /* nextv: "ALL CLEARED" in PT-BR is 14 */
     lang_snprintf(count, sizeof(count), "%u OF %u", opc_cleared_count(m->op.chain), (unsigned)OPC_CONTRACTS);
@@ -3306,7 +3331,7 @@ static void page_op_story(page_t *p, const menu_t *m, int contracts) {
 }
 
 /* the briefing: DIFFICULTY (the only choice) and START */
-static void page_op_briefing(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_briefing(page_t *p, const menu_t *m) {
     const unsigned n = (unsigned)(m->brief_n >= 1 && m->brief_n <= OPC_CONTRACTS ? m->brief_n : 1);
     const opc_contract_t *k = opc_get(n);
     const unsigned level = ops_mission_difficulty(&m->op), step = ff_step_of(k->stars, level);
@@ -3340,7 +3365,7 @@ static void page_op_briefing(page_t *p, const menu_t *m) {
 }
 
 /* PROFILE (OUTPOST O4, a Halo: DCE DEPARTURE): the tag, colour, gender, interests and five background picks that the squad's talk uses; the tag shows instead of CHIEF in the chat and the report. */
-static void page_op_profile(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_profile(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
     const int row = m->profile_row >= 0 && m->profile_row < PROFILE_ROWS && menu_profile_row_shown(m, m->profile_row) ? m->profile_row : PROFILE_TAG;   /* FRIEND ID does not exist until the profile is made */
     const int made = (o->flags & OPS_F_CREATED) != 0, ok = opp_callsign_ok(o);
@@ -3432,7 +3457,7 @@ static unsigned import_bio_note(const char *name, unsigned tier, uint16_t intere
 
 /* ROSTER (OUTPOST O2, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.1): the 21 people. A locked one is a silhouette with the clear that brings it; an unlocked one is recruited with A (free, BARRACKS caps how
  * many are kept); a recruited one walks through team seats 1, 2, 3 and out with A. The card: rank and role, skill, weapon, driving, how close you are. The seats are what flies with you (outpost_team.h). */
-static void page_op_roster(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_roster(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
     const int rows = (int)menu_op_roster_rows(m), row = m->rost_row >= 0 && m->rost_row < rows ? m->rost_row : 0;
     const int imp = menu_op_roster_import(m, row), import_row = row == rows - 1;   /* an imported friend / the IMPORT row (Halo: DCE DEPARTURE, outpost_share.h) */
@@ -3515,7 +3540,7 @@ static const char *import_error_text(const menu_t *m, char *buf, size_t cap) {
     }
 }
 
-static void page_op_import(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_import(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
     char code[OPSH_TEXT_LEN], name[24], newname[8], value[40], note[400], err[48];
     begin(p, "IMPORT", 0, 0);
@@ -3676,7 +3701,7 @@ static void page_op_codex_story(page_t *p, const menu_t *m) {
     footer(p, hints, 4, NULL, 0);
 }
 
-static void page_op_codex(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_codex(page_t *p, const menu_t *m) {
     if (m->cdx_tab) { page_op_codex_story(p, m); return; }
     const mw_sink_t *s = p->s;
     const ops_t *o = &m->op;
@@ -3742,7 +3767,7 @@ static void page_op_codex(page_t *p, const menu_t *m) {
 
 /* TALK (OUTPOST O8, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.5): the list is what the person can answer now (the topic wheel, new topics first), or the choices of a topic about someone, something or somewhere; the card is the log
  * of the talk, newest at the bottom. Words are 83's lines (outpost_chat.h), picked by outpost_talk.c. */
-static void page_op_talk(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_talk(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
     const int id = m->talk_id >= 0 && m->talk_id < OPS_ROSTER ? m->talk_id : 0;
     const int rows = m->talk_stage ? m->talk_choice_n : m->talk_topic_n;
@@ -3787,7 +3812,7 @@ static void page_op_talk(page_t *p, const menu_t *m) {
 }
 
 /* REWARD (OUTPOST O11): TERMINUS cleared for the first time brings the training core online: 83's public text, ten short lines. A goes on. */
-static void page_op_reward(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_reward(page_t *p, const menu_t *m) {
     (void)m;
     begin(p, "SIMULATOR ONLINE", 0, 0);
     list_row(p, 0, "NEW ENTRY", OCX_SIM_NAME, 1);
@@ -3800,7 +3825,7 @@ static void page_op_reward(page_t *p, const menu_t *m) {
 
 /* ROSTER OPEN (#399,: after Contract 1 first ends, say the roster can add team members now; Gouache's wording): shown once, after the first clear of Contract 1, before the pages that follow it.
  * Two rows like the seat ask: OPEN ROSTER, CONTINUE (B is CONTINUE). */
-static void page_op_roster_note(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_roster_note(page_t *p, const menu_t *m) {
     static const char *const labels[SQUAD_ROWS] = { "OPEN ROSTER", "CONTINUE" };
     const int row = m->squad_row >= 0 && m->squad_row < SQUAD_ROWS ? m->squad_row : 0;
     begin(p, "ROSTER OPEN", 0, 0);
@@ -3813,7 +3838,7 @@ static void page_op_roster_note(page_t *p, const menu_t *m) {
 }
 
 /* TEAM SEATS OPEN (#399,: a contract's start with an open seat says so and asks ADD SQUAD or CONTINUE): between the briefing's START and the run. */
-static void page_op_squad_ask(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_squad_ask(page_t *p, const menu_t *m) {
     static const char *const labels[SQUAD_ROWS] = { "ADD SQUAD", "CONTINUE" };
     const int row = m->squad_row >= 0 && m->squad_row < SQUAD_ROWS ? m->squad_row : 0;
     char note[96];
@@ -3829,7 +3854,7 @@ static void page_op_squad_ask(page_t *p, const menu_t *m) {
 
 /* FIELD OPS (VMU, docs/archive/feature/VMU_MINIGAME.md; Halo: DCE DEPARTURE, not OpenCE): the report of the start-up check of the VMU cards (outpost_train.h ot_check): what it found, the SUPPLY it paid and the skill levels the character keeps.
  * The levels are shown; their effect on the game is not wired yet (outpost_caps.h). */
-static void page_op_fieldops(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_fieldops(page_t *p, const menu_t *m) {
     const ot_report_t *r = &m->train_report;
     const ops_t *o = &m->op;
     char value[32], status[64], note[320];
@@ -3867,7 +3892,7 @@ static void page_op_fieldops(page_t *p, const menu_t *m) {
 
 /* BASE (OUTPOST O9, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST_BASE.md): six facilities at levels 0 to 3 bought with SUPPLY, and PRACTICE (the SHOOTING RANGE run). The card: the level, the price of the next one, what the level does and what
  * the next adds (outpost_base.h obase_rows), the ARMOURY's second weapon as chips from level 2, and the last answer. Closed until contract 5, THE RUBBLE, is cleared. */
-static void page_op_base(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_base(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
     const int row = m->base_row >= 0 && m->base_row < BASE_ROWS ? m->base_row : 0, open = ops_base_open(o);
     list_item_t items[BASE_ROWS];
@@ -3924,7 +3949,7 @@ static void page_op_base(page_t *p, const menu_t *m) {
 
 /* ARMOUR UP (OUTPOST O12, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.7): shown after the debrief when a contract clear raised the tier (C05 MARK V, C15 MARK VI). Flat quads and text: the old and the new name, the SERVICE bar, the colour chip and
  * the bonuses of the new tier (outpost_caps.h, which replace the last tier's, they do not add). A continues. The new body is seen in the next mission's third person view; the first person arms stay the same. */
-static void page_op_armour_up(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_armour_up(page_t *p, const menu_t *m) {
     static const char *const stats[3] = { "SHIELD RECHARGE DELAY", "MOVEMENT SPEED", "MELEE DAMAGE" };   /* oc_stat_t OC_SHIELD_DELAY, OC_MOVE_SPEED, OC_MELEE_DAMAGE */
     const unsigned now = (unsigned)(m->au_new < 0 ? 0 : m->au_new >= OA_TIERS ? OA_TIERS - 1 : m->au_new), was = (unsigned)(m->au_old < 0 ? 0 : m->au_old >= OA_TIERS ? OA_TIERS - 1 : m->au_old);
     char name[40], value[40], note[240];
@@ -3952,7 +3977,7 @@ static void page_op_armour_up(page_t *p, const menu_t *m) {
 }
 
 /* The 16 interests: a list, A toggles the highlighted one, three at most. */
-static void page_op_interests(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_op_interests(page_t *p, const menu_t *m) {
     list_item_t items[OPS_INTEREST_BITS];
     for (int i = 0; i < OPS_INTEREST_BITS; i++) items[i] = (list_item_t){ opp_interest_names[i], ops_interest_has(&m->op, (unsigned)i) ? "YES" : NULL, 0, 0 };
     const int row = m->int_row >= 0 && m->int_row < OPS_INTEREST_BITS ? m->int_row : 0;
@@ -3969,7 +3994,7 @@ static void page_op_interests(page_t *p, const menu_t *m) {
 /* FIREFIGHT HIGH SCORES (a Halo: DCE extra): the sixteen best runs by score; the card shows the highlighted one: wave, side, difficulty, time survived, kills and the weapon fired most.
  * DIFFICULTY (docs/archive/outpost/OUTPOST_MISSIONS.md 3.1): a row ends with the first letter of its word (E, N, H, L: the full words do not fit the row beside the players and the wave) and C and the contract's number for
  * a contract run; the card spells the word out. A row from before reads NORMAL, free play. */
-static void page_ff_scores(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_ff_scores(page_t *p, const menu_t *m) {
     static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "QUARANTINE" };
     const ffr_table_t *t = &m->ff_table;
     begin(p, "HIGH SCORES", 0, 0);
@@ -4230,7 +4255,7 @@ static void campaign_save_resume(const menu_t *m, char *label, size_t label_n, c
 /* 2026-10-29 ruling, after watching new players get confused by the flat idle list: RESUME <level> or LEVEL SELECT
  * first, only shown when a save exists (menu.c MAIN_CAMPAIGN routing skips straight to PAGE_CAMPAIGN with no save: one
  * less click, nothing to continue). Plain labels, a one-line note under each row. */
-static void page_campaign_start(page_t *p, const menu_t *m) {
+CAMPAIGN_PAGE static void page_campaign_start(page_t *p, const menu_t *m) {
     char resume[64];
     const char *value;
     campaign_save_resume(m, resume, sizeof(resume), &value);
@@ -4270,7 +4295,7 @@ static int page_banner(const page_t *p, int level) {
 /* LEVEL SELECT (2026-11-03 order: the START POINT row is gone for players, it did not work right; menu.c keeps start_section at 0). Idle rows: START, LEVEL, DIFFICULTY;
  * a game in progress (the pause): RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL, DIFFICULTY, ABANDON TO TITLE. A dev image (F-DEBUG-START-POINTS) has START POINT under
  * DIFFICULTY: a10's section names, a compiled or Alpha map's BSP names (engineering text, dev rows only). */
-static void page_campaign(page_t *p, const menu_t *m) {
+CAMPAIGN_PAGE static void page_campaign(page_t *p, const menu_t *m) {
     const map_info_t *level = map_info((unsigned)m->level);
     if (!level) level = map_info(MAP_A10);
     char disc[40], note[96], section[40];
@@ -4936,7 +4961,7 @@ static void page_discog(page_t *p, const menu_t *m) {
  * the card shows the highlighted bot: name, full name, age, then the fields and the backstory, wrapped, scrolled by LEFT / RIGHT (L / R a page) with a scrollbar. Flat quads and the menu font only.
  * The wrap is measured here (the font's widths), so the limit of the scroll is set for menu.c (menu_codex_max_scroll) each frame. */
 
-static void page_ff_codex(page_t *p, const menu_t *m) {
+MODE_PAGE static void page_ff_codex(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
     const int bot = m->ff_codex_row >= 0 && m->ff_codex_row < FFB_BOTS ? m->ff_codex_row : 0;
     const ffb_person_t *who = &ffb_people[bot];
@@ -5100,6 +5125,8 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_TITLE: page_title(&p); return 1;
         case PAGE_MAIN: page_main(&p, m); return 1;
         case PAGE_PAUSE: page_pause(&p, m); return 1;
+        /* OUTPOST and FIREFIGHT run in the campaign program (menu.c MAIN_FIREFIGHT) */
+#if MENU_DRAW_MODES
         case PAGE_OUTPOST: page_outpost(&p, m); return 1;
         case PAGE_OP_STORY: page_op_story(&p, m, 0); return 1;
         case PAGE_OP_CONTRACTS: page_op_story(&p, m, 1); return 1;
@@ -5119,6 +5146,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
         case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;
         case PAGE_FF_CODEX: page_ff_codex(&p, m); return 1;
+#endif
         case PAGE_DISCOG: page_discog(&p, m); return 1;
         case PAGE_RECORDINGS: page_recordings(&p, m); return 1;
         case PAGE_SETTINGS: page_settings(&p, m); return 1;
@@ -5126,8 +5154,11 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_CONSOLE: page_console(&p, m); return 1;
         case PAGE_VMU: page_vmu(&p, m); return 1;
         case PAGE_CONTROLS: page_controls(&p, m); return 1;
+        /* CAMPAIGN runs in the campaign program */
+#if MENU_DRAW_CAMPAIGN
         case PAGE_CAMPAIGN_START: page_campaign_start(&p, m); return 1;
         case PAGE_CAMPAIGN: page_campaign(&p, m); return 1;
+#endif
         case PAGE_VIDEO_CONFIRM: page_confirm(&p, m); return 1;
         case PAGE_DEFAULTS_CONFIRM: page_defaults_confirm(&p, m); return 1;
         case PAGE_HELP: page_help(&p, m); return 1;

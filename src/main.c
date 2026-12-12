@@ -70,6 +70,17 @@ _Static_assert(MENU_MP_BOTS_MAX == MP_LOCAL_PLAYERS - 1 && MENU_MP_SKILLS == MP_
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
+/* The release multiplayer program hands FIREFIGHT, OUTPOST and the campaign to the
+   campaign program (menu.c, launch 19), so their launches are not built into it.
+   The FIREFIGHT test build (DCE_MP_FF) keeps them. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && !(defined(DCE_MP_FF) && DCE_MP_FF)
+#define MAIN_MP_ONLY 1
+#define MODE_ONLY __attribute__((unused))   /* used only by the launches left out */
+#else
+#define MAIN_MP_ONLY 0
+#define MODE_ONLY
+#endif
+
 #define W 640
 #define H 480
 static uint16_t *backdrop, *frame;
@@ -551,7 +562,7 @@ static int om_of_page(const menu_t *m) {
     }
 }
 /* The player and the team for the next OUTPOST run (03: the body, the swatch; 53: the voices; 69: the base). Every run sets them: the cast is kept across loads. */
-static void outpost_run_setup(const ops_t *o) {
+MODE_ONLY static void outpost_run_setup(const ops_t *o) {
     const int female = o->gender == OPS_GENDER_FEMALE, vi = level_outpost_mark_vi_available();
     level_set_outpost_player(1, oa_shown_tier(oa_tier_for(o->chain, o->tier), vi), female, o->tag, (int)ob_player_swatch_nearest(opp_colour_argb(o->colour)));
     uint8_t cast[OV_CAST];
@@ -603,7 +614,7 @@ static uint32_t contracts_present(void) {
     return mask;
 }
 /* START on a contract whose map is not on this disc: the INSERT DISC prompt (disc_prompt.c, as the campaign path), then the mask is read again. 0: B, nothing starts. */
-static int contract_disc_ready(menu_t *m) {
+MODE_ONLY static int contract_disc_ready(menu_t *m) {
     const unsigned n = (unsigned)m->launch_contract;
     const opc_contract_t *c = opc_get(n);
     if (!c || (m->con_present >> (n - 1u) & 1u)) return 1;
@@ -619,7 +630,7 @@ static int contract_disc_ready(menu_t *m) {
 }
 /* F-FF-DISC-PROMPT: START on a FIGHT this disc cannot host (the card's "On disc n: START asks for it."): the INSERT DISC prompt for the side's host map, as a contract,
  * then the sides and arenas are read again. 0: B, or the disc in the drive still cannot host it; nothing starts. OpenCE has no discs: ADAPT. */
-static int ff_disc_ready(menu_t *m) {
+MODE_ONLY static int ff_disc_ready(menu_t *m) {
     if (menu_ff_side_ok(m, m->ff_side)) return 1;
     const int map = level_firefight_side_map(m->ff_side);
     const int ok = map >= 0 && disc_prompt_ensure((unsigned)map);
@@ -752,10 +763,13 @@ int main(int argc, char **argv) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (!(menu.mp_armour & MENU_MP_ARMOUR_BITS)) { menu.mp_armour = (uint8_t)((menu.mp_armour & ~MENU_MP_ARMOUR_BITS) | (1u + (unsigned)((timer_us_gettime64() ^ (uint64_t)rtc_unix_secs()) % 3u))); menu.dirty = 1; }   /* UI-09: first run, CE's "good random" first three shades (WHITE, BLACK, RED: player_profile.c:131; BLACK is one of them); the clock joins the boot timer, which alone is nearly the same every start; kept on the VMU */
 #endif
-    uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
+    /* the FRAME RATE choice the card holds: a changed choice is written with the table */
+    MODE_ONLY uint8_t ff_flags_card = menu.ff_table.flags;
+#if !MAIN_MP_ONLY   /* FIREFIGHT and OUTPOST menu refreshes */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
     ff_arenas_refresh(&menu);   /* ... and its ARENA row: the flat two and the host's real-level arenas, the missions that are open */
     menu.con_present = contracts_present();
+#endif
     menu.single_image = (uint8_t)disc_single_image();   /* SINGLE-IMAGE RULE (disc_prompt.c): all maps here -> no prompt, no disc numbers; prints the "Disc swap:" row once */
     saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
@@ -878,6 +892,7 @@ int main(int argc, char **argv) {
                 level_gallery(&menu.controls,&menu.video,&menu.unlocks);
                 if(menu.unlocks!=unlocks_before) menu.dirty=1;   /* found the Halo 2 Chief: saved to HALOCFG on the main menu, as any setting */
                 menu.page=PAGE_EXTRAS;
+#if !MAIN_MP_ONLY
             } else if(action==9 && !ff_disc_ready(&menu)) {   /* F-FF-DISC-PROMPT: B on INSERT DISC: back to the FIREFIGHT page */
                 menu.page=PAGE_FIREFIGHT;
             } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes (FRAME RATE 60's video set is in memory only, level_firefight) */
@@ -980,6 +995,7 @@ int main(int argc, char **argv) {
                 if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the range is a level_firefight run: the same pop-up when it could not start */
                 ot_clear();
                 menu.page=PAGE_OP_BASE;
+#endif
             } else if(action==15) {   /* DEBUG > TOOLS > PLAY SCENE (F-THEATRE): one baked scene, no game left in memory, no save; back to the row */
                 const theatre_scene_t *scene=&theatre_scenes[menu_theatre_pick];
                 level_set_alt_chief(menu.unlocks);
@@ -1026,6 +1042,7 @@ int main(int argc, char **argv) {
                 if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG0",menu.debug_info==2); om_last=-1; }   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
                 menu.page=PAGE_MAIN;
+#if !MAIN_MP_ONLY
             } else {
             level_set_alt_chief(menu.unlocks);   /* SETTINGS > MASTER CHIEF */
             if(action==1 && !disc_prompt_ensure((unsigned)menu.level)) {   /* a map on the other disc: INSERT DISC N first, before a running game is dropped; B: the menu as it was */
@@ -1042,9 +1059,16 @@ int main(int argc, char **argv) {
             menu.page=level_paused?PAGE_PAUSE:PAGE_TITLE;menu.pause_row=0;
             }
             }
+#else
+            } else {   /* no campaign in this program: back to the main menu */
+                menu.page=PAGE_MAIN;
+            }
+#endif
+#if !MAIN_MP_ONLY   /* FIREFIGHT and OUTPOST menu refreshes */
             menu.ff_sides = level_firefight_sides();   /* the disc may have been swapped by the level just left */
             menu.con_present = contracts_present();
             ff_arenas_refresh(&menu);
+#endif
             menu.previous=~0u;menu.direction=0; /* Release START/B before a new menu action. */
             /* The title overlay needs its VRAM texture before scene_render(). */
             if (title_buffers_init() < 0 || scene_init() < 0) {
