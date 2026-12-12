@@ -9238,6 +9238,42 @@ static struct { uint16_t tag; int16_t model; } held_extra[HELD_EXTRA_MAX];
 static unsigned held_extra_count;
 /* A thrown grenade is a card of its equipment model (weapon_grenade()->model, docs/archive/graphics/IMPOSTORS.md grenades), -1 none: the old dark ball / blue glow stays. */
 static int16_t grenade_models[2] = { -1, -1 };
+#if DCE_MULTIPLAYER
+#define GRENADE_DIAG_TICK 300u   /* match ticks before the row: ten seconds of drawing */
+static uint8_t grenade_diag_done;
+
+/* The model's textures, and how many of them are in video memory. */
+static unsigned grenade_diag_textures(const model_t *m, unsigned *resident) {
+    unsigned count = 0;
+    for (unsigned s = 0; s < m->shaders && m->tex; s++) {
+        if (m->tex[s] < 0)
+            continue;
+        count++;
+        if (textures[m->tex[s]].mem)
+            (*resident)++;
+    }
+    return count;
+}
+
+/* One serial row per grenade type, once per match, ten seconds in. */
+static void grenade_diag_row(void) {
+    if (grenade_diag_done || !mp_mode || gameplay.tick < GRENADE_DIAG_TICK)
+        return;
+    grenade_diag_done = 1;
+    for (unsigned g = 0; g < 2; g++) {
+        if (grenade_models[g] < 0) {
+            printf("GRENADE %u: model not resident\n", g);
+            continue;
+        }
+        const model_t *m = &models[grenade_models[g]];
+        unsigned resident = 0;
+        const unsigned count = grenade_diag_textures(m, &resident);
+        printf("GRENADE %u: model resident, %s, %u textures, %u in video memory, %u KB free\n",
+               g, m->card_mem ? "card" : "mesh", count, resident,
+               (unsigned)(pvr_mem_available() / 1024));
+    }
+}
+#endif
 typedef struct { uint16_t model; int16_t actor; float pos[3], r[9], scale; uint8_t lod; } held_card_t;   /* actor: the holder's gameplay actor, -1 none (a drop, the player's seat, a cutscene hand); scale: the weapon object's own (a cutscene's object_set_scale, 1 else);
                                                                                                     * lod: the map editor's per-placement LOD of the carrier (PLACEMENT_LOD_*, draw_weapon_mesh) */
 static held_card_t held_cards[GP_MAX_ACTORS + GP_MAX_PICKUPS];   /* the actors' weapons, then the dropped ones (draw_held_cards) */
@@ -14634,6 +14670,9 @@ static int load_models(const char *name) {
     for (unsigned k = 0; k < WPN_TYPES; k++) held_models[k] = -1;
     held_extra_count = 0;
     grenade_models[0] = grenade_models[1] = -1;
+#if DCE_MULTIPLAYER
+    grenade_diag_done = 0;
+#endif
     placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1 + 2 * VEHICLE_MAX + (firefight_mode ? FF_PROPS_ALL : 0) + (mp_mode ? MP_ART_PLACE : 0) + (skull_art_tag != UINT32_MAX ? SKULL_ART_PLACE : 0);   /* the gameplay vehicles and their seated riders (sync_vehicle_placements); FIREFIGHT: every prop of the arena (b2: all live) */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     /* A native match draws every object the host made (weapons dropped by the dead, grenades, items): one placement each, up to the world's
@@ -23900,6 +23939,9 @@ static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lo
 static uint32_t held_mesh_upto;   /* FIREFIGHT / OUTPOST (draw_cards): held_cards[0 .. this) are hands' weapons, always their real mesh (hardware boot 2026-10-27: no card, no sprite in a hand) */
 #define FF_HELD_MESH_REACH 60.0f   /* wu: a hand's weapon farther than this is not drawn (the old far sprite's reach, FFS_REACH) */
 static void draw_held_cards(uint32_t argb) {
+#if DCE_MULTIPLAYER
+    grenade_diag_row();
+#endif
     uint32_t actor_cards = held_count;
     /* weapons lying on the ground that no placement shows (drops of the player and of dead actors, model_tag 0): the weapon's card
      * flat on the ground at the pickup */
