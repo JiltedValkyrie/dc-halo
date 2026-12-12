@@ -50,7 +50,7 @@ TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron":
              "dune": 58000, "warlock": 58500, "deltatap": 59000, "gemini": 59500, "elongation": 60000, "containment": 60500, "triplicate": 61000, "turf": 61500, "backwash": 62000,
              "coagulation": 62500, "headlong": 63000, "waterworks": 63500, "h2_beavercreek": 64000}   # #594: 500 ids each, up to 64499
 SHORT_NAMES = {"turf_bsp0": "turf", "beavercreek": "h2_beavercreek"}   # a BSP whose name is not its map's: its files are named after the map, as every build step names the arena
-CONVERT_VERSION = 5   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
+CONVERT_VERSION = 6   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM
@@ -855,6 +855,76 @@ def back_to_back(pos, tris):
     return twin
 
 
+def weld_ids(pos):
+    """-> per vertex: one id for every vertex at the same position (TWIN_DIGITS places)."""
+    _, ids = np.unique(np.round(pos, TWIN_DIGITS), axis=0, return_inverse=True)
+    return ids.reshape(-1)
+
+
+def cut_out_pairs(mp, shaders) -> set:
+    """The materials whose back-to-back copies are dropped: alpha-test shaders drawn two-sided."""
+    out = set()
+    for i, sh in enumerate(shaders):
+        r = roles.role(mp, sh) if sh else None
+        if r and r["kind"] == roles.TEST and r["two_sided"]:
+            out.add(i)
+    return out
+
+
+def find_back_copies(weld, pos, tris, mt, mats):
+    """-> partner per triangle: the first copy's index for a second, back-to-back copy (same
+    material, same corners, facing the other way), else -1."""
+    partner = np.full(len(tris), -1)
+    if not mats:
+        return partner
+    corners = np.sort(weld[tris], 1)
+    p = np.asarray(pos, np.float64)
+    facing = np.cross(p[tris[:, 1]] - p[tris[:, 0]], p[tris[:, 2]] - p[tris[:, 0]])
+    first = {}
+    for t in np.nonzero(np.isin(mt, list(mats)))[0]:
+        key = (int(mt[t]),) + tuple(int(c) for c in corners[t])
+        f = first.setdefault(key, t)
+        if f != t and np.dot(facing[f], facing[t]) < 0:
+            partner[t] = f
+    return partner
+
+
+def shared_light(light, weld, tris, partner):
+    """Each kept copy's vertex takes the average of its own light and the dropped copy's light at
+    the same corner, so both sides of the surface show the same brightness. -> new light array."""
+    if light is None:
+        return None
+    second = np.nonzero(partner >= 0)[0]
+    kept_v = tris[partner[second]]
+    gone_v = tris[second]
+    same = weld[kept_v][:, :, None] == weld[gone_v][:, None, :]
+    match = np.take_along_axis(gone_v, same.argmax(2), 1)
+    links = np.unique(np.stack([kept_v.reshape(-1), match.reshape(-1)], 1), axis=0)
+    total = np.zeros_like(light, dtype=np.float64)
+    count = np.zeros(len(light))
+    np.add.at(total, links[:, 0], light[links[:, 1]])
+    np.add.at(count, links[:, 0], 1)
+    out = np.array(light, np.float64)
+    has = count > 0
+    out[has] = (out[has] + total[has] / count[has, None]) * 0.5
+    return out
+
+
+def drop_back_copies(pos, tris, mt, pt, lit, point, mats):
+    """Halo 2 stores a two-sided surface as two copies of each triangle, back to back. On a cut-out
+    (alpha-test) material the port draws the kept copy from both sides, so the second copy only
+    costs vertices and drawing. The kept copy takes the average light of both.
+    -> (tris, mt, pt, lit, point, dropped)"""
+    if not mats or not np.isin(mt, list(mats)).any():
+        return tris, mt, pt, lit, point, 0
+    weld = weld_ids(pos)
+    partner = find_back_copies(weld, pos, tris, mt, mats)
+    lit = shared_light(lit, weld, tris, partner)
+    point = shared_light(point, weld, tris, partner)
+    keep = partner < 0
+    return tris[keep], mt[keep], pt[keep], lit, point, int((~keep).sum())
+
+
 def solid_two_sided(mp, shaders):
     """Two-sided materials that are opaque or alpha-tested; blended ones stay as they are."""
     out = set()
@@ -1041,9 +1111,13 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
     srcs = sources(b, object_sources(b, mp, shaders) if objects and not PROPS_SEPARATE else ())
     cl_count = len(b.clusters)
     uvx = {}   # #602: h2 material -> its base map's uv transform (material_table)
+    pairs = set()
+    copies_dropped = 0
     if textures:
         details = {}
+        pairs = cut_out_pairs(mp, shaders)
         DOUBLED.update(doubled_materials(b, solid_two_sided(mp, shaders)))
+        DOUBLED.difference_update(pairs)   # one copy left: drawn from both sides
         light = light_dirs(b)
         relief = reliefs(mp, shaders, light)
         short = b.name.split(BS)[-1]
@@ -1062,6 +1136,9 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
     acc_point = {}   # the same parts' point light: the weld's test
     uv_split = 0   # #602: vertices copied because two materials of one key scale their base map differently
     for ci, _label, pos, uv, nrm, tris, mt, pt, lit, point in srcs:
+        tris, mt, pt, lit, point, dropped = drop_back_copies(
+            pos, np.asarray(tris), np.asarray(mt), np.asarray(pt), lit, point, pairs)
+        copies_dropped += dropped
         keys = np.array([_key(mtable, int(m_), int(p_)) for m_, p_ in zip(mt, pt)], np.int64).reshape(-1, 3)
         xf = np.array([uvx.get(int(m_), roles.IDENTITY_UV) for m_ in mt], np.float64).reshape(-1, 4)
         for key in sorted({tuple(int(x) for x in k_) for k_ in keys}):
@@ -1172,6 +1249,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
                 objects=dict(REPORT_OBJECTS) if objects else None, instance_nearest_box_fallback=len(FALLBACK), instances_lit=dict(LIT_STATS),
                 instance_homes={s[1]: s[0] for s in srcs if s[1].startswith("instance")},
                 uv_transforms=dict(materials=len(uvx), split_vertices=int(uv_split)),
+                cut_out_copies_dropped=copies_dropped,
                 relief=dict(baked=sorted(RELIEF_BAKED), shared_plain=sorted(RELIEF_SHARED)),
                 shade={k: list(v) for k, v in sorted(SHADE_BUILT.items())},
                 one_sided_doubled=sorted({shaders[m].split(BS)[-1] for m in DOUBLED}),
@@ -1320,6 +1398,7 @@ def main(argv=None):
                                     texture_bytes=meta2["texture_bytes"], objects=meta2["objects"], props=props,
                                     prop_cut=dict(version=h2lc.PROP_VERSION, share_aimed=h2lc.PROP_SHARE,
                                                   models=props["per_model"] if props else meta2["objects"].get("prop_cut", {})) if PROP_CUT else None)
+        meta["with_objects"]["cut_out_copies_dropped"] = meta2["cut_out_copies_dropped"]
         if not a.no_collision:   # the variant's collision: the same level plus the solids of its scenery and crates
             dcc2, dcm2, rep2 = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", object_collision(mp), foot_map=short)
             (out / f"{short}.objects.dcc").write_bytes(dcc2)
