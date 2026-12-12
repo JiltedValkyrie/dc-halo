@@ -27,6 +27,62 @@ static int menu_poll;   /* 1 while controls_dc_menu_input polls */
 /* #536 MOUSE diagnostic (a PARITYTEST image only; SERIAL LOG FULL sends it): how many VBLs each take of the mouse sums. A frame of 2 VBLs now and 3 the next moves the view 1 : 1.5 at one hand speed. A take
  * is one controls_dc_poll that found a new VBL; win[] counts takes of 1, 2, 3 and 4 or more VBLs. Main thread only (mouse_take), no IRQ access. */
 static struct { unsigned win[4]; int max_dx; long sum_dx, sum_dy; uint64_t next_ms; } mouse_diag;
+
+/* Raw mouse burst: once the mouse has been still for MOUSE_BURST_STILL_VBLS, the next
+ * MOUSE_BURST_VBLS replies are kept, raw reply words and cooked movement, and printed once
+ * a boot. Shows which reply word carries the up / down movement. */
+#define MOUSE_BURST_VBLS 64
+#define MOUSE_BURST_STILL_VBLS 60
+#define MOUSE_BURST_WORDS 6
+
+enum {
+    MOUSE_BURST_WAIT,
+    MOUSE_BURST_TAKING,
+    MOUSE_BURST_FULL,
+    MOUSE_BURST_PRINTED
+};
+
+typedef struct {
+    uint32_t word[MOUSE_BURST_WORDS];
+    int16_t dx;
+    int16_t dy;
+} mouse_burst_row_t;
+
+static mouse_burst_row_t mouse_burst[MOUSE_BURST_VBLS] __attribute__((aligned(32)));
+static unsigned mouse_burst_count;
+static unsigned mouse_burst_still;
+static volatile int mouse_burst_state;   /* written by the VBL handler, read by the poll */
+
+/* Waits for a still second, then starts on the first movement. VBL handler only. */
+static int mouse_burst_armed(const mouse_state_t *ms) {
+    if (mouse_burst_state != MOUSE_BURST_WAIT)
+        return mouse_burst_state == MOUSE_BURST_TAKING;
+    const int moved = ms->dx != 0 || ms->dy != 0;
+    if (!moved) {
+        mouse_burst_still++;
+        return 0;
+    }
+    if (mouse_burst_still < MOUSE_BURST_STILL_VBLS) {
+        mouse_burst_still = 0;
+        return 0;
+    }
+    mouse_burst_state = MOUSE_BURST_TAKING;
+    return 1;
+}
+
+/* Keeps one row a VBL: the reply's first words (header, function, buttons, axes) and the
+ * movement KOS cooked from them. VBL handler only. */
+static void mouse_burst_vbl(const maple_device_t *md, const mouse_state_t *ms) {
+    if (!mouse_burst_armed(ms))
+        return;
+    mouse_burst_row_t *row = &mouse_burst[mouse_burst_count];
+    shz_memcpy4(row->word, md->frame.recv_buf, sizeof(row->word));
+    row->dx = (int16_t)ms->dx;
+    row->dy = (int16_t)ms->dy;
+    mouse_burst_count++;
+    if (mouse_burst_count == MOUSE_BURST_VBLS)
+        mouse_burst_state = MOUSE_BURST_FULL;
+}
 #endif
 
 static void mouse_vbl(uint32_t code, void *data) {
@@ -36,6 +92,9 @@ static void mouse_vbl(uint32_t code, void *data) {
     if (ms) {
         mouse_acc.dx += ms->dx; mouse_acc.dy += ms->dy; mouse_acc.dz += ms->dz;
         mouse_acc.buttons |= (uint8_t)ms->buttons;
+#if SERIAL_VERBOSE
+        mouse_burst_vbl(md, ms);
+#endif
     } else
         mouse_acc.dx = mouse_acc.dy = mouse_acc.dz = mouse_acc.buttons = 0;   /* unplugged: no stale movement when it comes back */
     mouse_acc.seq++;
@@ -202,6 +261,30 @@ static void mouse_diag_row(void) {
     dce_memset(&mouse_diag.win, 0, sizeof(mouse_diag.win));
     mouse_diag.max_dx = 0; mouse_diag.sum_dx = mouse_diag.sum_dy = 0;
 }
+
+/* Prints the raw mouse burst once, when it is full: one row per VBL. */
+static void mouse_burst_print(void) {
+    if (mouse_burst_state != MOUSE_BURST_FULL)
+        return;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const int tier = SERIAL_ERRORS;
+#else
+    const int tier = SERIAL_FULL;
+#endif
+    if (serial_out_tier() < tier)
+        return;
+    mouse_burst_state = MOUSE_BURST_PRINTED;
+    printf("MOUSE RAW: %u VBLs after a still second: reply words 0-5, cooked dx dy"
+           " (printed once; about 0.5 s serial stall, expected)\n",
+           (unsigned)MOUSE_BURST_VBLS);
+    for (unsigned i = 0; i < MOUSE_BURST_VBLS; i++) {
+        const mouse_burst_row_t *r = &mouse_burst[i];
+        printf("MOUSE RAW %2u: %08lx %08lx %08lx %08lx %08lx %08lx dx %d dy %d\n", i,
+               (unsigned long)r->word[0], (unsigned long)r->word[1],
+               (unsigned long)r->word[2], (unsigned long)r->word[3],
+               (unsigned long)r->word[4], (unsigned long)r->word[5], r->dx, r->dy);
+    }
+}
 #endif
 
 void controls_dc_poll(controls_input_t *in, float dt) {
@@ -291,6 +374,7 @@ void controls_dc_poll(controls_input_t *in, float dt) {
     keys_track(in, s);
 #if SERIAL_VERBOSE
     mouse_diag_row();
+    mouse_burst_print();
 #endif
 }
 
