@@ -26890,6 +26890,14 @@ static void att_free(void) {
     dce_memset(proj_slot, 0, sizeof(proj_slot));
 }
 
+/* bsp/<name>_<arena>.att, or bsp/<name>.att when arena is NULL, opened for reading. */
+static FILE *att_try(char *path, size_t size, const char *name, const char *arena) {
+    const char *join = arena ? "_" : "";
+    const char *tail = arena ? arena : "";
+    snprintf(path, size, "%s/bsp/%s%s%s.att", map_root(), name, join, tail);
+    return fopen(path, "rb");
+}
+
 /* The BSP's effect file: an arena with imported vehicles may have its own copy with their guns'
  * projectile effects (bsp/<bsp>_<arena>.att, tools/assets/mp_banshee.py write_arena_att), read
  * only there; else the folder's. */
@@ -26897,16 +26905,14 @@ static FILE *att_open(const char *name, char *path, size_t size) {
 #if DCE_MULTIPLAYER
     const map_mp_t *mm = mp_mode ? map_mp(map_current()) : NULL;
     if (mm && mm->arena) {
-        snprintf(path, size, "%s/bsp/%s_%s.att", map_root(), name, mm->arena);
-        FILE *own = fopen(path, "rb");
+        FILE *own = att_try(path, size, name, mm->arena);
         if (own) {
             printf("ATT: %s, the arena's own effect file\n", path);
             return own;
         }
     }
 #endif
-    snprintf(path, size, "%s/bsp/%s.att", map_root(), name);
-    return fopen(path, "rb");
+    return att_try(path, size, name, NULL);
 }
 
 static void att_load(const char *name) {
@@ -57624,7 +57630,7 @@ MP_NV_SMALL static void mp_level_bot_seated(mp_run_t *r, int p, int s, gameplay_
 #if WPN_H2_KINDS
 #define MP_SWORD_REACH 0.8f    /* a sword with no lunge row: OpenCE's melee fan */
 #define MP_SWORD_BODY_Z 0.6f   /* the blow aims at the target's chest, wu over its feet */
-#define MP_LUNGE_TICK_SHARE (1.0f / (float)LUNGE_CLOSE_TICKS)
+#define MP_LUNGE_TICK_SHARE (1.0f / LUNGE_CLOSE_TICKS)
 /* A bot's sword swing starts: a lunge when its target is past LUNGE_MIN_DISTANCE and the
  * cooldown is over (the player's rule), else a slice; the blow lands on the clip's key frame. */
 static void mp_level_bot_swing_begin(mp_run_t *r, int b, int s) {
