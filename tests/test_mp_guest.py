@@ -51,7 +51,8 @@ def function(source, signature):
 #   level.c, gameplay.c c8d64760: every memcpy, memmove and memset renamed to dce_memcpy, dce_memmove and dce_memset (campaign tokens on purpose, same behaviour); before it 917e06f3 / 5e6bcae7.
 #   gameplay.c, gameplay.h 673feebe (#605): the infinite-grenade check is a campaign token that folds to 0 (campaign gameplay.o and level.o byte-identical); before them c8d64760 and 5e6bcae7.
 #   level.c fcbf4638: texture copies by PVR DMA change the campaign's copy calls on purpose; before it c8d64760.
-BASELINES = {"src/level.c": "fcbf4638", "src/gameplay.c": "673feebe", "src/gameplay.h": "673feebe"}
+#   level.c, gameplay.c, gameplay.h be7354ab (#590): the Halo CE hit camera, campaign tokens on purpose; level.c then 93535741: the bot sword divide and the Wraith mortar format move out of the frame (campaign tokens); before them 4b7e538c / 673feebe.
+BASELINES = {"src/level.c": "93535741", "src/gameplay.c": "be7354ab", "src/gameplay.h": "be7354ab"}
 
 
 def campaign_tokens(cc, text, file):
