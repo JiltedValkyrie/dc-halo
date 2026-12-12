@@ -161,8 +161,8 @@ int main(void) {
 
     reset(); match.map=MP_DATA_NET_MAPS; CHECK(open_peer(0)==0);
     CHECK(lobbies[0].data_error == NET_R_GAMETYPE && !data_jobs[0] && !mock_opens[0]);
-    reset(); match.map=MP_DATA_PACK_FIRST+MP_DATA_PACK_COUNT; CHECK(open_peer(0)==0);   /* #589: past the Map Pack rows */
-    CHECK(lobbies[0].data_error == NET_R_GAMETYPE && !data_jobs[0] && !mock_opens[0]);
+    /* every match map, Halo 2 arenas past the Map Pack too, is a network row */
+    CHECK(mp_data_net_row(16) && mp_data_net_row(MP_DATA_PACK_FIRST + MP_DATA_PACK_COUNT));
     reset(); match.gametype=7; CHECK(open_peer(0)==0);
     CHECK(lobbies[0].data_error == NET_R_GAMETYPE && !data_jobs[0]);
     reset(); match.slot=0; CHECK(open_peer(0)==0); CHECK(lobbies[0].data_error == NET_R_GAMETYPE);

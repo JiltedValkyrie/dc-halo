@@ -2823,6 +2823,24 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     footer(p,setup==1?hints_select+1:setup==2?ONLINE_HINTS:hints_select,setup==1?1:2,NULL,0);
 }
 
+#define MP_NOTE_SCORES "Online needs one of the listed scores."
+
+/* The note of the match setup page's START (or DONE) row. */
+static const char *mp_start_note(const menu_t *m, int net_ok, int find_off, int map_off,
+                                 int off) {
+    if (m->mp_round_edit)
+        return net_ok ? "The room plays this next." : MP_NOTE_SCORES;
+    if (find_off)
+        return MP_NOTE_SCORES;
+    if (map_off)
+        return "Not available during crossplay.";
+    if (off)
+        return "Start the match.";
+    if (!net_ok)
+        return "Plays with bots on this console only.";
+    return "Open the match and wait.";
+}
+
 /* SET UP MATCH (F15, UI-13; MP ELF only): the match a LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST opens; START opens the lobby, where START alone is the match with bots
  * (menu.c PAGE_MP / PAGE_MP_HOST, main.c launch 17 level_multiplayer). A hairline over START. */
 static void page_mp(page_t *p, const menu_t *m) {
@@ -2954,7 +2972,12 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.note = "Off lets a dial-up match hold 4 players, on holds 2.";
         break;
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
-    default: c.name = m->mp_round_edit ? "DONE" : "START"; c.adjustable = 0; c.note = m->mp_round_edit ? (net_ok ? "The room plays this next." : "Online needs a listed score and a Halo CE map.") : find_off ? "Online needs a listed score and a Halo CE map." : map_off ? "Not available during crossplay." : off ? "Start the match." : !net_ok ? "Plays with bots on this console only." : "Open the match and wait."; faint = no_start; break;
+    default:
+        c.name = m->mp_round_edit ? "DONE" : "START";
+        c.adjustable = 0;
+        c.note = mp_start_note(m, net_ok, find_off, map_off, off);
+        faint = no_start;
+        break;
     }
     char online_slot[16], online_note[96];
     const int setup = m->mp_kind == MP_KIND_FIND && m->mp_row == MP_ROW_START && !m->mp_round_edit ? online_setup_card(&c, online_slot, online_note) : 0;

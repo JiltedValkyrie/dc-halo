@@ -1189,11 +1189,13 @@ static inline int menu_mp_score_count(int type) { return mp_type_score_count(typ
 static inline int32_t menu_mp_score(int type, int index) { return mp_type_score_to_win(type, index); }   /* the engine's score_to_win (ticks for the time types) */
 static inline int menu_mp_score_default(int type) { return mp_type_score_default(type); }
 /* The setup our network match can carry (mp_lobby.h mp_lobby_rules_valid). Another setup plays offline with bots (LOCAL, HEAD-TO-HEAD) or cannot be listed (FIND MATCH). */
-#define MENU_MP_NET_MAPS 16   /* mp_data.h MP_DATA_NET_MAPS; src/net/menu_net.c asserts it */
-#define MENU_MP_PACK_FIRST 21   /* mp_data.h MP_DATA_PACK_FIRST / _COUNT (#589: the Map Pack rows, online too; the menu offers one only when this disc has it) */
-#define MENU_MP_PACK_COUNT 9
+/* Every match map (mp_data.h MP_DATA_NET_MAPS; src/net/menu_net.c asserts it); the menu offers
+ * a Map Pack map only when this disc has it. */
+#define MENU_MP_NET_MAPS 34
 static inline int menu_mp_net_rules(const menu_t *m) {
-    return m->mp_type >= 0 && m->mp_map >= 0 && (m->mp_map < MENU_MP_NET_MAPS || (m->mp_map >= MENU_MP_PACK_FIRST && m->mp_map < MENU_MP_PACK_FIRST + MENU_MP_PACK_COUNT)) && net_game_valid((unsigned)m->mp_type, (unsigned)mp_type_score_value(m->mp_type, m->mp_score));
+    const int score = mp_type_score_value(m->mp_type, m->mp_score);
+    const int map_ok = m->mp_map >= 0 && m->mp_map < MENU_MP_NET_MAPS;
+    return m->mp_type >= 0 && map_ok && net_game_valid((unsigned)m->mp_type, (unsigned)score);
 }
 /* Decision 2026-12-10 (#532): bots on a network match leave a place for a player: 6 at most (OFFLINE (BOTS) 1..7), and JOIN IN PROGRESS is on and locked while they play.
  * The saved mp_bots / mp_late are kept; these are what the match gets. */

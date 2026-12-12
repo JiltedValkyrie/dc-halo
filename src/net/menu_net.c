@@ -34,7 +34,8 @@ static const menu_t *xplist_menu; /* menu_net_tick is first to use it */
 #endif /* POC-ONLY END */
 #include "pubaddr.h"
 #include "net_wait.h"
-_Static_assert(MENU_MP_NET_MAPS == MP_DATA_NET_MAPS && MENU_MP_PACK_FIRST == MP_DATA_PACK_FIRST && MENU_MP_PACK_COUNT == MP_DATA_PACK_COUNT, "the setup page's network map test (menu.h menu_mp_net_rules)");
+_Static_assert(MENU_MP_NET_MAPS == MP_DATA_NET_MAPS && MP_DATA_NET_MAPS == MAP_MP_COUNT,
+               "the setup page's network map test (menu.h menu_mp_net_rules)");
 #include <stdlib.h>   /* free / calloc: the LOCAL (LAN) list (F-DC-HOST-BBA-LIST) */
 #include <string.h>
 #include "menu_room.h"   /* the lobby's room name */
