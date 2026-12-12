@@ -828,14 +828,49 @@ class MpItemObjects(unittest.TestCase):
             self.skipTest("needs the invader tag definitions (third_party/invader)")
         self.ht, self.ew = halotags, export_weapons
 
+    def hosted_targets(self, host, maps=None):
+        """The Halo CE paths that a host's Halo 2 maps swap their items onto, in table order."""
+        import export_netgame_h2
+        import mp_maps
+        targets = export_netgame_h2.H2_MAP_TARGETS
+        common = export_netgame_h2.H2_COMMON_TARGETS
+        hosted = [h2 for h2, h in mp_maps.MP_H2_HOSTED.items() if h == host]
+        if maps is not None:
+            hosted = [h2 for h2 in hosted if h2 in maps]
+        return list(dict.fromkeys(t for h2 in hosted for t in targets.get(h2, common)))
+
     def test_blood_gulch_and_solo(self):
+        import mp_maps
         w, e = self.ew.mp_item_objects(self.ht.load_map("bloodgulch"))
-        self.assertEqual(sorted(d.path for d in w), sorted(["weapons\\shotgun\\shotgun", "weapons\\assault rifle\\assault rifle", "weapons\\plasma rifle\\plasma rifle",
-                                                           "weapons\\pistol\\pistol", "weapons\\rocket launcher\\rocket launcher", "weapons\\sniper rifle\\sniper rifle", "weapons\\needler\\needler",
-                                                           "weapons\\plasma pistol\\plasma pistol"]))   # + Zanzibar's needler and Burial Mounds' plasma pistol (#52, hosted: H2_MAP_TARGETS)
-        self.assertEqual(sorted(d.path for d in e), sorted(["powerups\\active camouflage", "powerups\\over shield", "powerups\\health pack",
-                                                           "weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade", "powerups\\rocket launcher ammo\\rocket launcher ammo",
-                                                           "powerups\\sniper rifle ammo\\sniper rifle ammo"]))   # + the hosted maps' sniper ammo
+        # Empty without the Map Pack.
+        pack = set(self.hosted_targets("bloodgulch", mp_maps.MP_H2_PACK))
+        # With Zanzibar's needler and Burial Mounds' plasma pistol (#52, H2_MAP_TARGETS).
+        retail_w = sorted([
+            "weapons\\shotgun\\shotgun",
+            "weapons\\assault rifle\\assault rifle",
+            "weapons\\plasma rifle\\plasma rifle",
+            "weapons\\pistol\\pistol",
+            "weapons\\rocket launcher\\rocket launcher",
+            "weapons\\sniper rifle\\sniper rifle",
+            "weapons\\needler\\needler",
+            "weapons\\plasma pistol\\plasma pistol",
+        ])
+        # With the hosted maps' sniper ammo.
+        retail_e = sorted([
+            "powerups\\active camouflage",
+            "powerups\\over shield",
+            "powerups\\health pack",
+            "weapons\\frag grenade\\frag grenade",
+            "weapons\\plasma grenade\\plasma grenade",
+            "powerups\\rocket launcher ammo\\rocket launcher ammo",
+            "powerups\\sniper rifle ammo\\sniper rifle ammo",
+        ])
+        got_w = {d.path for d in w}
+        got_e = {d.path for d in e}
+        self.assertLessEqual(set(retail_w), got_w)
+        self.assertLessEqual(set(retail_e), got_e)
+        want = set(retail_w) | set(retail_e) | pack
+        self.assertEqual(sorted(got_w | got_e), sorted(want))
         self.assertEqual(self.ew.mp_item_objects(self.ht.load_map("a30")), ([], []))   # solo: weapons.bin byte for byte
 
     def test_host_gets_its_hosted_maps_swapped_items(self):   # MIDSHIP in hangemhigh: its plasma pistol row (MP bake 2026-11-03, 20 of 21 spots before)
@@ -851,7 +886,9 @@ class MpItemObjects(unittest.TestCase):
         heh = self.ht.load_map("hangemhigh")
         hosted = [t.path for t in self.ew.mp_hosted_item_tags(heh)]
         self.assertIn("weapons\\plasma pistol\\plasma pistol", hosted)
-        self.assertEqual(sorted(hosted), sorted(export_netgame_h2.H2_COMMON_TARGETS))   # every swap target is a real weap / eqip path of the host (mp_hosted_item_tags raises on a miss)
+        # Every swap target is a real weap / eqip path of the host
+        # (mp_hosted_item_tags raises on a miss).
+        self.assertEqual(hosted, self.hosted_targets("hangemhigh"))
         w, e = self.ew.mp_item_objects(heh)
         self.assertIn("weapons\\plasma pistol\\plasma pistol", [d.path for d in w])
         self.assertEqual(len({d.tag.index for d in w + e}), len(w) + len(e))   # each object once
