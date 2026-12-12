@@ -211,6 +211,7 @@ class MpEngineHost(unittest.TestCase):
 
     def test_bot_trigger(self):   # B7 src/mp_bot_gun.h (Lead ruling 2026-11-03, Senior's shape)
         self.run_c([], "mp_bot_gun_test.c", "mp_bot_gun")
+        self.run_c(["-DDCE_MULTIPLAYER=1"], "mp_bot_gun_test.c", "mp_bot_gun")   # the Halo 2 kinds
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_gun_test.c", "mp_bot_gun")
 
     def test_bot_inventory(self):   # F-MP-BOT-AMMO / F-MP-BOT-TAKE src/mp_bot_inv.h: two guns, dry swap, ammo and weapon take
@@ -586,8 +587,8 @@ class MpSeparate(MpEngineHost):
         self.assertIn("const float stop = sword ? MP_BOT_SWORD_WU : MP_BOT_MELEE_WU;", engage)
         self.assertIn("if (d > stop && w->tick >= b->wall_until)", engage)
         # a charger inside its rocket's splash backs off
-        self.assertIn("const int in_splash = b->gun[0] == WPN_ROCKET && d < MP_BOT_ROCKET_MIN_WU;",
-                      engage)
+        self.assertIn("const int rocket = mp_bot_kind_ce(b->gun[0]) == WPN_ROCKET;", engage)
+        self.assertIn("const int in_splash = rocket && d < MP_BOT_ROCKET_MIN_WU;", engage)
         self.assertIn("if ((sword || mp_bot_q(b, MP_Q_CHARGE)) && !in_splash) {", engage)
 
 

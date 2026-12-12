@@ -57350,6 +57350,16 @@ static void mp_level_bot_blow(mp_run_t *r, int b, int s) {
 }
 #endif
 
+#if WPN_H2_KINDS
+/* Serial: once a match load, how many Halo 2 kinds a bot can fire (12 but the plasma pistol). */
+static void mp_level_bot_h2_row(const mp_run_t *r) {
+    unsigned usable = 0;
+    for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++)
+        usable += mp_bot_gun_class(&r->guns[k]) != MP_GUN_REFUSED;
+    printf("BOT H2 GUNS: %u of %u Halo 2 kinds a bot fires\n", usable, (unsigned)WPN_H2_KINDS);
+}
+#endif
+
 /* The firing range the brain reads for the gun in hand: its projectile's reach (60 wu:
  * fire_player_shot's tracer default), the sword's lunge zone, zero for a refused kind. */
 static float mp_level_bot_range(const mp_run_t *r, unsigned gk) {
@@ -60690,8 +60700,11 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         dce_memset(&mp_drops, 0, sizeof mp_drops);
         for (unsigned k = 0; k < WPN_TYPES; k++) mp_bot_gun_fill(&r->guns[k], k, weapon_def(k), weapon_trigger(k, 0));   /* the refused kinds fill too: class REFUSED */
 #if WPN_H2_KINDS
+        for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++)
+            mp_bot_gun_h2(&r->guns[k], weapon_h2(k));
         mp_bot_gun_swing(&r->guns[WPN_H2_ENERGY_SWORD],
                          weapon_melee(WPN_H2_ENERGY_SWORD)->fp_ticks);
+        mp_level_bot_h2_row(r);
 #endif
         const mp_kit_t loadout = mp_kit();
         const wpn_def_t *gd = weapon_def(loadout.primary);

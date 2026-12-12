@@ -331,12 +331,24 @@ static inline int32_t mp_bot_memory(const mp_bot_t *b) {
     return p ? MP_BOT_MEMORY_TICKS + MP_BOT_MEMORY_TICKS * 3 * (int32_t)p->aggression / 100 : MP_BOT_MEMORY_TICKS;
 }
 
+/* The Halo CE kind a gun plays like in the bots' kind rules (rocket splash, power items,
+ * persona preferences): a Halo 2 gun its stand-in, a Halo CE gun itself. */
+static inline unsigned mp_bot_kind_ce(unsigned kind) {
+#if WPN_H2_KINDS
+    return weapon_h2_standin(kind);
+#else
+    return kind;
+#endif
+}
+
 /* The persona's weight on an item of weapon kind wpn: x3, x2, x1.5, x1.25 by its place in pref, 1 otherwise (and with no persona). */
 static inline float mp_bot_pref_mul(const mp_bot_persona_t *p, unsigned wpn) {
     static const float mul[4] = { 3.0f, 2.0f, 1.5f, 1.25f };
     if (!p || wpn == MP_PREF_NONE) return 1.0f;
+    const unsigned ce = mp_bot_kind_ce(wpn);
     for (int k = 0; k < 4; k++)
-        if (p->pref[k] == wpn) return mul[k];
+        if (p->pref[k] == ce)
+            return mul[k];
     return 1.0f;
 }
 
@@ -829,7 +841,9 @@ static inline void mp_bot_teabag(mp_bot_t *b, const mp_bot_world_t *w, const mp_
 /* A jumper's hop: at most one roll every MP_BOT_HOP_COOL_TICKS, hop % of them ask the body for a hop (the level checks the room above and ahead). */
 static inline void mp_bot_hop_roll(mp_bot_t *b, int32_t tick, mp_bot_out_t *o) {
     const mp_bot_persona_t *p = mp_bot_persona(b);
-    if (p && (p->flags & MP_Q_ROCKETHOP) && b->gun[0] == WPN_ROCKET && tick >= b->hop_tick) {   /* #169 S5: every 0.7 .. 1.1 s */
+    const int rocket = mp_bot_kind_ce(b->gun[0]) == WPN_ROCKET;
+    /* every 0.7 .. 1.1 s */
+    if (p && (p->flags & MP_Q_ROCKETHOP) && rocket && tick >= b->hop_tick) {
         b->hop_tick = tick + MP_BOT_ROCKET_HOP_MIN + (int32_t)(mp_bot_rand(b) * (float)(MP_BOT_ROCKET_HOP_MAX - MP_BOT_ROCKET_HOP_MIN));
         o->hop = 1;
         return;
@@ -856,7 +870,9 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
     for (int k = 0; k < 3; k++) o->aim_at[k] = b->known[k] + b->aim_err[k];
     o->aim_at[2] += MP_BOT_EYE_WU * 0.6f;   /* the chest, every skill (no head bias) */
     const int fresh = w->tick - b->eyes_tick <= MP_BOT_FIRE_FRESH_TICKS;
-    if (fresh && d <= s->range && w->tick >= b->react_tick && !(b->gun[0] == WPN_ROCKET && d < MP_BOT_ROCKET_MIN_WU)) {   /* #169 S5: not inside its own splash */
+    const int splash = mp_bot_kind_ce(b->gun[0]) == WPN_ROCKET && d < MP_BOT_ROCKET_MIN_WU;
+    /* not inside its own splash */
+    if (fresh && d <= s->range && w->tick >= b->react_tick && !splash) {
         const shz_vec3_t to = shz_vec3_sub(mp_bot_v(o->aim_at), mp_bot_eye(me));
         const float len = shz_vec3_magnitude(to);
         o->fire = len < 0.01f || shz_vec3_dot(to, mp_bot_v(s->facing)) >= MP_BOT_FIRE_COS * len;
@@ -928,7 +944,8 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
      * strafe (inside its rocket's splash it backs off and strafes as the rest, no freeze).
      * A bot with the sword in hand closes in the same way. */
     const int sword = b->gun[0] == WPN_H2_ENERGY_SWORD;
-    const int in_splash = b->gun[0] == WPN_ROCKET && d < MP_BOT_ROCKET_MIN_WU;
+    const int rocket = mp_bot_kind_ce(b->gun[0]) == WPN_ROCKET;
+    const int in_splash = rocket && d < MP_BOT_ROCKET_MIN_WU;
     if ((sword || mp_bot_q(b, MP_Q_CHARGE)) && !in_splash) {
         const float stop = sword ? MP_BOT_SWORD_WU : MP_BOT_MELEE_WU;
         if (d > stop && w->tick >= b->wall_until)
@@ -954,7 +971,9 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
     }
     const shz_vec3_t to = shz_vec3_normalize_safe(shz_vec3_sub(mp_bot_v(b->known), mp_bot_v(me)));
     const int avoiding = w->tick < b->avoid_tick;   /* mp_bot_avoid steers this tick: its own watch */
-    if (d < (b->gun[0] == WPN_ROCKET ? MP_BOT_ROCKET_MIN_WU : MP_BOT_TOO_CLOSE_WU) && w->tick >= b->side_until) {   /* back off (#169 S5: out of the rocket's splash) */
+    /* back off (out of the rocket's splash) */
+    const float too_close = rocket ? MP_BOT_ROCKET_MIN_WU : MP_BOT_TOO_CLOSE_WU;
+    if (d < too_close && w->tick >= b->side_until) {
         if (!avoiding && mp_bot_local_blocked(b, w, MP_LOCAL_BACK)) b->side_until = w->tick + 3 * MP_BOT_LOCAL_TICKS;   /* #40: backed into a wall: sidestep for 1 s */
         else {
             o->move = 1;

@@ -21,10 +21,27 @@
 #define MP_BOT_FILL_SHOTGUN_TYPE 1   /* weapon_definitions.h weapon type shotgun (weapon.c WPN_TYPE_SHOTGUN) */
 
 /* The class of a kind (WPN_* of weapon.h): rifle class the assault rifle and the needler (automatic, magazine), then pistol, rocket, shotgun, and (#169 S4) the
- * sniper; the plasma guns are refused by their own numbers anyway (heat). */
+ * sniper; the plasma guns are refused by their own numbers anyway (heat). Each Halo 2 gun
+ * takes the class of the Halo CE gun it plays like; the plasma pistol (a charge gun) stays
+ * refused. */
 static inline unsigned mp_bot_kind_class(unsigned kind) {
     switch (kind) {
-    case WPN_RIFLE: case WPN_NEEDLER: case WPN_H2_SMG: return MP_GUN_RIFLE;   /* #530: the Halo 2 start guns (mp_loadout.h mp_start_table): a bot spawns with one; the other Halo 2 kinds stay refused */
+    case WPN_RIFLE:
+    case WPN_NEEDLER:
+    case WPN_H2_SMG:
+    case WPN_H2_BATTLE_RIFLE:
+    case WPN_H2_CARBINE:
+    case WPN_H2_NEEDLER:
+        return MP_GUN_RIFLE;
+    case WPN_H2_MAGNUM:
+        return MP_GUN_PISTOL;
+    case WPN_H2_SHOTGUN:
+        return MP_GUN_SHOTGUN;
+    case WPN_H2_SNIPER_RIFLE:
+    case WPN_H2_BEAM_RIFLE:
+        return MP_GUN_SNIPER;
+    case WPN_H2_ROCKET_LAUNCHER:
+        return MP_GUN_ROCKET;
     case WPN_PISTOL: return MP_GUN_PISTOL;
     case WPN_ROCKET: return MP_GUN_ROCKET;
     case WPN_SHOTGUN: return MP_GUN_SHOTGUN;
@@ -49,6 +66,25 @@ static inline int mp_bot_gun_melee(mp_bot_gun_t *g, const wpn_def_t *d) {
     g->rounds_per_shot = 1;
     return 0;
 }
+
+#if WPN_H2_KINDS
+#define MP_BOT_FILL_TICKS_PER_SECOND 30.0f
+
+/* A Halo 2 gun's rate of fire as a bot fires it, from its Halo 2 row: a burst gun's rounds
+ * spread over the burst and the recovery after it; a gun whose trigger has no rate (the
+ * Magnum) one round each recovery. Called once a match, at load. */
+static inline void mp_bot_gun_h2(mp_bot_gun_t *g, const wpn_h2_t *h) {
+    if (!h || !h->recovery_ticks)
+        return;
+    const float recovery = (float)h->recovery_ticks / MP_BOT_FILL_TICKS_PER_SECOND;
+    if (h->fire_mode == WPN_H2_BURST && h->burst_shots > 1 && g->rate_of_fire > 0.0f) {
+        const float shots = (float)h->burst_shots;
+        g->rate_of_fire = shots / (shots / g->rate_of_fire + recovery);
+    } else if (g->rate_of_fire <= 0.0f) {
+        g->rate_of_fire = 1.0f / recovery;
+    }
+}
+#endif
 
 /* The sword's swing length, ticks: the melee clip less the quarter the player's swing cuts. */
 static inline void mp_bot_gun_swing(mp_bot_gun_t *g, unsigned clip_ticks) {

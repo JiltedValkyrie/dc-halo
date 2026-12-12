@@ -39,7 +39,11 @@ static inline void mp_bot_item_row(mp_item_t *out, const wpn_item_t *wi, const f
         case WPN_ITEM_SHIELD: case WPN_ITEM_POWERUP: out->kind = MP_ITEM_POWER; out->value = MP_BOT_ITEM_POWER_VALUE; break;
         case WPN_ITEM_WEAPON:
             out->wpn = wi->weapon_kind < WPN_TYPES ? wi->weapon_kind : MP_PREF_NONE;
-            out->kind = wi->weapon_kind == WPN_ROCKET || wi->weapon_kind == WPN_SNIPER ? MP_ITEM_POWER : MP_ITEM_WEAPON;
+            {
+                const unsigned ce = mp_bot_kind_ce(wi->weapon_kind);
+                const int power = ce == WPN_ROCKET || ce == WPN_SNIPER;
+                out->kind = power ? MP_ITEM_POWER : MP_ITEM_WEAPON;
+            }
             out->value = out->kind == MP_ITEM_POWER ? MP_BOT_ITEM_POWER_VALUE : MP_BOT_ITEM_WEAPON_VALUE;
             if (out->wpn == MP_PREF_NONE || mp_bot_kind_class(out->wpn) == MP_GUN_REFUSED) out->value = 0;   /* F-MP-BOT-TAKE: a gun the bot refuses (plasma) is no goal and never taken;
                                                                                                                 * #169 S4: the sniper is a power item, wanted only by a persona that prefers it (mp_bot.h mp_bot_gun_ok) */

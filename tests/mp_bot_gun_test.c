@@ -153,6 +153,28 @@ int main(void) {
             CHECK(hold(&sw, &f, 0, 240) == 10, "sword: 10 swings in 240 ticks");
             CHECK(sw.rounds == MP_BOT_BATTERY, "sword: the battery stays full");
         }
+        CHECK(mp_bot_kind_class(WPN_H2_BATTLE_RIFLE) == MP_GUN_RIFLE
+              && mp_bot_kind_class(WPN_H2_MAGNUM) == MP_GUN_PISTOL
+              && mp_bot_kind_class(WPN_H2_BEAM_RIFLE) == MP_GUN_SNIPER
+              && mp_bot_kind_class(WPN_H2_ROCKET_LAUNCHER) == MP_GUN_ROCKET
+              && mp_bot_kind_class(WPN_H2_PLASMA_PISTOL) == MP_GUN_REFUSED,
+              "Halo 2 guns: the class of the gun each plays like, the plasma pistol refused");
+#if WPN_H2_KINDS
+        {   /* a Halo 2 gun's rate from its Halo 2 row */
+            const wpn_h2_t burst = { WPN_H2_BURST, 3, 8, 0, 0, 0 };
+            const wpn_h2_t semi = { WPN_H2_SEMI, 1, 3, 0, 0, 0 };
+            mp_bot_gun_t h;
+            dce_memset(&h, 0, sizeof h);
+            h.rate_of_fire = 15.0f;
+            mp_bot_gun_h2(&h, &burst);
+            CHECK(h.rate_of_fire > 6.4f && h.rate_of_fire < 6.5f,
+                  "burst: 3 rounds over their 0.2 s and the 8 tick recovery");
+            h.rate_of_fire = 0.0f;
+            mp_bot_gun_h2(&h, &semi);
+            CHECK(h.rate_of_fire > 9.99f && h.rate_of_fire < 10.01f,
+                  "no trigger rate: one round each 3 tick recovery");
+        }
+#endif
         CHECK(mp_bot_gun_fill(&f, WPN_RIFLE, NULL, &tr) == -1 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "no record: refused");
     }
 
