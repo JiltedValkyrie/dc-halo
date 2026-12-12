@@ -771,13 +771,15 @@ class MpFemale(unittest.TestCase):
         self.assertIn("x->nodes != body->nodes", load)   # posed with the body's own skin: the same node count or no mesh
         self.assertIn("XFAR_RAM_MARGIN", load)
         self.assertIn(".tier = MODEL_TIER_PAK_ARENA", load)   # never the F85 slice: the blob is already lod0 + lod1
-        pick = lv[lv.index("static const model_t *mp_body_pick("):]
-        pick = pick[:pick.index("\n}\n")]
+        pick = lv[lv.index("static int mp_body_player("):]
+        end = pick.index("static const model_t *mp_body_pick(")
+        pick = pick[:pick.index("\n}\n", end)]
         self.assertIn("pl->actor < 0", pick)   # actors only
+        self.assertIn("return (int)c->actor_id + 1;", pick)   # a corpse keeps its player
         self.assertIn("female && mp_female_mesh && m->tag == mp_female_tag", pick)   # the player body's placements
         self.assertIn("!female && mp_h2_body_mesh && m->tag == mp_h2_body_tag && mp_h2body_map_ok()", pick)   # #558: a male player on a Halo 2 arena
         self.assertIn("+ lazy_reserve) return 0;", lv[lv.index("static int mp_h2body_map_ok(void) {"):lv.index("static const model_t *mp_body_pick(")])   # its map keeps the lazy reserve
-        self.assertIn("mp_player_female((int)a->id + 1)", pick)   # actor row b is match player b + 1
+        self.assertIn("return (int)a->id + 1;", pick)   # actor row b is match player b + 1
         self.assertIn("#else\n#define mp_dm m   /* the campaign ELF", lv)   # a macro: no new declaration in draw_models (SH-4: lamp_bake_apply moved with one)
         self.assertIn("build_ctx(sx_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);", lv)
         self.assertIn("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl_variant_key(pl));", lv)

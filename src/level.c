@@ -41827,7 +41827,34 @@ static float lunge_left, lunge_top;   /* seconds of carry left (0: none), the ca
 static int lunge_actor = -1, lunge_blow, lunge_swinging;
 static uint32_t lunge_ready_tick;     /* the tick the cooldown ends */
 static unsigned lunge_said;           /* LUNGE rows this match (cap 8) */
-static void lunge_reset(void) { lunge_left = lunge_top = 0.0f; lunge_actor = -1; lunge_blow = lunge_swinging = 0; lunge_ready_tick = gameplay.tick; lunge_said = 0; }
+#define LUNGE_MISS_ROWS 4u            /* LUNGE MISS rows a match */
+static unsigned lunge_miss_said;
+static uint8_t sword_trigger_said;    /* SWORD TRIGGER row, once a match */
+static void lunge_reset(void) {
+    lunge_left = 0.0f;
+    lunge_top = 0.0f;
+    lunge_actor = -1;
+    lunge_blow = 0;
+    lunge_swinging = 0;
+    lunge_ready_tick = gameplay.tick;
+    lunge_said = 0;
+    lunge_miss_said = 0;
+    sword_trigger_said = 0;
+}
+/* Why a lunging weapon's swing was a plain swing, the first few a match, with what the aim
+ * assist held. */
+static void lunge_miss_row(const char *why) {
+    if (lunge_miss_said >= LUNGE_MISS_ROWS)
+        return;
+    lunge_miss_said++;
+    if (!aim_has) {
+        printf("LUNGE MISS: %s, no target in the aim assist\n", why);
+        return;
+    }
+    const double deg = (double)(aim_cur.angle * 57.29578f);
+    printf("LUNGE MISS: %s, target %.2f wu, %.1f deg, score %.2f\n", why,
+           (double)aim_cur.distance, deg, (double)aim_cur.autoaim);
+}
 /* Every frame with weapon_melee_busy: a swing that starts now may lunge. */
 static void lunge_swing_seen(int busy) {
     const int start = busy && !lunge_swinging;
@@ -41835,9 +41862,23 @@ static void lunge_swing_seen(int busy) {
     if (!busy) { lunge_left = 0.0f; lunge_actor = -1; lunge_blow = 0; return; }
     if (!start) return;
     const wpn_h2_lunge_t *l = weapon_h2_lunge(weapon.kind);
-    if (!l || mp_level_guest() || player_vehicle >= 0 || gameplay.player.dead || (int32_t)(lunge_ready_tick - gameplay.tick) > 0) return;
-    if (!aim_has || aim_cur.autoaim < 1.0f || aim_cur.actor < 0 || aim_cur.actor >= GP_MAX_ACTORS || gameplay.actors[aim_cur.actor].state == GP_DEAD) return;
-    if (aim_cur.distance <= LUNGE_MIN_DISTANCE) return;   /* too close: Halo 2's plain melee (mode 1), the slice */
+    if (!l || mp_level_guest() || player_vehicle >= 0 || gameplay.player.dead)
+        return;
+    if ((int32_t)(lunge_ready_tick - gameplay.tick) > 0) {
+        lunge_miss_row("cooldown");
+        return;
+    }
+    const int lock = aim_has && aim_cur.autoaim >= 1.0f;
+    const int alive = aim_cur.actor >= 0 && aim_cur.actor < GP_MAX_ACTORS &&
+                      gameplay.actors[aim_cur.actor].state != GP_DEAD;
+    if (!lock || !alive) {
+        lunge_miss_row("no lock");
+        return;
+    }
+    if (aim_cur.distance <= LUNGE_MIN_DISTANCE) {   /* Halo 2's plain melee (mode 1), the slice */
+        lunge_miss_row("too close");
+        return;
+    }
     lunge_actor = aim_cur.actor;
     lunge_left = (float)LUNGE_CLOSE_TICKS * (1.0f / 30.0f);
     lunge_top = l->autoaim_range * 0.5f * shz_invf(lunge_left);   /* the farthest lunge (half the autoaim range) in the carry's time */
@@ -41857,6 +41898,40 @@ static int lunge_carry(float vel[2], float dt) {
     const float inv = shz_inv_sqrtf(len2), speed = shz_fminf((len2 * inv - LUNGE_STOP) * shz_invf(shz_fmaxf(left, dt)), lunge_top);
     vel[0] = d[0] * inv * speed; vel[1] = d[1] * inv * speed;
     return 1;
+}
+/* The right trigger of a melee-only Halo 2 weapon (the energy sword) is its swing: held, it
+ * starts the same swing as the melee button each time the last one ends. */
+static int sword_trigger_swing(uint32_t held) {
+    if (!((held >> ACT_FIRE) & 1u) || gthrow_busy(&player_throw) || MP_CARRYING())
+        return 0;
+    if (SKULL_NO_FIRE() || weapon_melee_busy(&weapon))
+        return 0;
+    if (weapon.kind < WPN_CE_TYPES || weapon.kind >= WPN_TYPES)
+        return 0;
+    const wpn_h2_t *h2 = weapon_h2(weapon.kind);
+    return h2 && h2->fire_mode == WPN_H2_MELEE;
+}
+static void sword_trigger_row(void) {
+    if (sword_trigger_said)
+        return;
+    sword_trigger_said = 1;
+    printf("SWORD TRIGGER: weapon kind %u swings on the trigger, as the melee button\n",
+           (unsigned)weapon.kind);
+}
+#endif
+
+/* The player's swing: the flag's, the ball's or the skull's own swing when one is in hand,
+ * else the weapon's. */
+#if DCE_MULTIPLAYER
+static int player_melee_begin(void) {
+    const int zoomed = zoom_level >= 0;
+    if (FLAG_IN_HAND())
+        return weapon_melee_begin_with(&weapon, zoomed, &flag_melee);
+    if (BALL_IN_HAND()) {
+        const wpn_melee_t *m = SKULL_IN_HAND() ? &skull_melee : &ball_melee;
+        return weapon_melee_begin_with(&weapon, zoomed, m);
+    }
+    return weapon_melee_begin(&weapon, zoomed);
 }
 #endif
 
@@ -48278,7 +48353,14 @@ resident_fallback:
                 /* bipeds.c:4348: the swing starts when none is under way, the weapon allows it and the unit is not zoomed; the first
                  * person weapon plays its melee animation and the blow lands at the animation's key frame (player_melee_blow) */
 #if DCE_MULTIPLAYER
-                if(((co.pressed>>ACT_MELEE)&1) && (FLAG_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,&flag_melee) : BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,SKULL_IN_HAND() ? &skull_melee : &ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* #577: flag and ball both melee (prevents melee clear on both tags), each with its own swing: flag 40 frames, ball 28 */
+                int melee_press = (co.pressed >> ACT_MELEE) & 1;
+#if WPN_H2_KINDS
+                if (!melee_press && sword_trigger_swing(co.held)) {
+                    melee_press = 1;
+                    sword_trigger_row();
+                }
+#endif
+                if (melee_press && player_melee_begin()) {
 #else
                 if(((co.pressed>>ACT_MELEE)&1) && (!MP_CARRYING() || MP_BALL_HELD()) && (BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,SKULL_IN_HAND() ? &skull_melee : &ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* campaign: a held skull swings the ball's 28 frames */
 #endif
