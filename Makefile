@@ -151,6 +151,9 @@ build/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
 
 # SERIAL_VERBOSE (src/serial_tier.h, docs/BUILD.md): 1 the image sends every serial row, 0 the QUIET rows only. A PARITYTEST image (its CDI_OUT name) is 1, make argument or environment overrides. The stamp rebuilds these objects whenever the value changes (collision.o and objcoll.o carry only the verbose collision observer, F-FRAMETIME-CATCHUP phase 2; their release code is unchanged; devices.o only the ELEV rows, #36; campaign.o and map.o only the a10 HATCH start point, #121; hud.o and menu_sink_hud.o only the VRAM CHECK owners, #263).
 SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
+# NET LOG (src/bbalog.c): DEBUG > INFO NET LOG sends the console log over the Broadband Adapter. A PARITYTEST image only, from its name (tools/release_gate.py holds it);
+# a release or tester image compiles bbalog.c to an empty object and links no adapter code. The campaign link then wraps net_input and net_reg_device, so no network stack is linked.
+NET_LOG ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 # SERIAL_BOOT (F-SERIAL-OFF, 2026-12-05, Lead ruling; src/serial_out.h): the boot tier of the serial log, from the name. A numbered TESTER / release name 1 ERRORS (errors and one-line
 # summaries: the review gate's UPFAIL / Texture upload failed / SFX NOT loaded rows stay); a PARITYTEST or unnumbered name 0 OFF (no cable detect, 87 us a byte on hardware). 2 FULL, 3 FLOOD
 # (PARITYTEST only): a Flycast / Parity run, `make disc SERIAL_BOOT=2`. A dev image's DEBUG > SERIAL LOG changes it for the session.
@@ -173,12 +176,14 @@ OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o   # CA
 endif
 $(SERIAL_STAMP): FORCE
 	@mkdir -p build
-	@echo "$(SERIAL_VERBOSE) $(PVR_FX) $(DEV_OVERLAYS) $(SERIAL_BOOT)" > $@.tmp
+	@echo "$(SERIAL_VERBOSE) $(PVR_FX) $(DEV_OVERLAYS) $(SERIAL_BOOT) $(NET_LOG)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/bipmove.o: $(SERIAL_STAMP)   # DEV_OVERLAYS (bipmove_decode_bench): here, not with the flag above, because a prerequisite is expanded where the rule is read and SERIAL_STAMP is empty before its definition
 build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: $(SERIAL_STAMP)
 build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o build/pvrx_bench.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
 build/main.o build/serial_out.o build/level.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_BOOT=$(SERIAL_BOOT)
+build/bbalog.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DNET_LOG=$(NET_LOG)
+build/bbalog.o: $(SERIAL_STAMP)
 build/serial_out.o: $(SERIAL_STAMP)
 # #340 VRAM MAP: a SERIAL_VERBOSE=1 link also wraps pvr_mem_malloc / pvr_mem_free (alloc_tag.c, PARITYTEST only; a release link and its objects are unchanged).
 # alloc_tag.o (HEAP GATE) also has its own stamp holding the link's wrap condition, so the wrappers and the --wrap flags always agree (b12: an empty alloc_tag.o from the
@@ -370,13 +375,13 @@ build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c $(MATH_STAMP)
 
 $(TARGET): $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 	@mkdir -p $(DC_OUT)
-	kos-cc -Wl$(comma)--wrap=pvr_prim $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc$(comma)--wrap=pvr_mem_free) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
+	kos-cc -Wl$(comma)--wrap=pvr_prim $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc$(comma)--wrap=pvr_mem_free) $(if $(filter 1,$(NET_LOG)),-Wl$(comma)--wrap=net_input$(comma)--wrap=net_reg_device) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 
 # TC-1 (Parity 4.1a audit): a numbered image's name decides SERIAL_VERBOSE, the dev screens and the PVR tier, and a TESTER name (no PARITYTEST) keeps every test and A/B switch at its default.
 # Every switch above is `?=`, so an environment variable or a make argument of the same name beats the name; this prerequisite (first, before the compile) refuses a numbered CDI_OUT whose switches
 # disagree (tools/release_gate.py switches: one line, which switch, what the name says). An unnumbered CDI_OUT (out/x.cdi) is the A/B and test image: any switch.
 # The MP half's own MP_SERIAL_VERBOSE / MP_DEV_OVERLAYS / OCEAN_SCENE and the network test switches (XP_AUTOJOIN, NET_CEILING_*, ...) are mk/mp.mk's (disc-mp-switch-gate, only when the staged folder carries MP maps: this Makefile alone is the campaign). tests/test_release_gate.py pins each default against its line.
-RELEASE_SWITCHES = SERIAL_VERBOSE SERIAL_BOOT PVR_FX DEV_OVERLAYS SHADERS_TEST SHADOW_BENCH X10PERF CINE_SHAKE_OFF GREN_STAGGER TITLE_PITCH PERF_MARKS PERCEPTION_ON CAMPAIGN_OCEAN FIREFIGHT_BSP_ARENA COLLISION_O3 MODEL_SUPPORT_O3 LEVEL_MODELS_O3 LEVEL_COLD_SIZE GALLERY_ONLY OPTFLAGS DISC_SORT
+RELEASE_SWITCHES = SERIAL_VERBOSE NET_LOG SERIAL_BOOT PVR_FX DEV_OVERLAYS SHADERS_TEST SHADOW_BENCH X10PERF CINE_SHAKE_OFF GREN_STAGGER TITLE_PITCH PERF_MARKS PERCEPTION_ON CAMPAIGN_OCEAN FIREFIGHT_BSP_ARENA COLLISION_O3 MODEL_SUPPORT_O3 LEVEL_MODELS_O3 LEVEL_COLD_SIZE GALLERY_ONLY OPTFLAGS DISC_SORT
 .PHONY: release-switch-gate
 release-switch-gate:
 	"$(PYTHON)" tools/release_gate.py switches --cdi "$(CDI_OUT)" $(foreach v,$(RELEASE_SWITCHES),--set "$(v)=$($(v))")

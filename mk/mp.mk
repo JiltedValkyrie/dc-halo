@@ -164,12 +164,15 @@ MP_CDI_OUT   ?= $(DC_OUT)/$(shell "$(PYTHON)" tools/build_number.py name --conte
 MP_PADDING   ?= 1
 MP_CDI_TMP    = $(basename $(MP_CDI_OUT)).tmp.cdi
 MP_SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
+# NET LOG from the MP image's name (the Makefile has the note)
+MP_NET_LOG ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
 # F15.exec: a campaign disc folder holding the MULTIPLAYER maps (the single image of both halves, build-game.ps1 -Content both) carries MP.BIN, so `make disc`
 # builds the MP ELF first; its serial rows follow the image's name. A campaign-only folder (no */mpgame.bin) changes nothing here.
 ifneq ($(wildcard $(DISC_ASSETS)/*/mpgame.bin),)
 disc: disc-mp-switch-gate
 disc: $(MP_TARGET)
 MP_SERIAL_VERBOSE = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
+MP_NET_LOG = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 endif
 
 # The campaign's per-object flags, mirrored one for one onto build/mp/ (keep in step with the Makefile: the test compares each object's command line)
@@ -218,11 +221,13 @@ build/mp/bipmove.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(MP_DEV_OVERLAYS)
 build/mp/bipmove.o: $(MP_SERIAL_STAMP)
 $(MP_SERIAL_STAMP): FORCE
 	@mkdir -p build/mp
-	@echo "$(MP_SERIAL_VERBOSE) $(MP_DEV_OVERLAYS) $(SERIAL_BOOT)" > $@.tmp
+	@echo "$(MP_SERIAL_VERBOSE) $(MP_DEV_OVERLAYS) $(SERIAL_BOOT) $(MP_NET_LOG)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 # F-SERIAL-OFF: the match ELF boots with the same SERIAL_BOOT (Makefile: tester name 1 ERRORS, PARITYTEST / unnumbered 0 OFF)
 build/mp/main.o build/mp/serial_out.o build/mp/level.o build/mp/menu.o build/mp/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_BOOT=$(SERIAL_BOOT)
 build/mp/main.o build/mp/serial_out.o: $(MP_SERIAL_STAMP)
+build/mp/bbalog.o build/mp/menu.o build/mp/menu_draw.o: EXTRA_CFLAGS += -DNET_LOG=$(MP_NET_LOG)
+build/mp/bbalog.o build/mp/net_kos.o: $(MP_SERIAL_STAMP)
 # campaign.o / map.o: the a10 HATCH start point rows (#121), as the Makefile's list
 build/mp/controls_dc.o build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: $(MP_SERIAL_STAMP)
 build/mp/controls_dc.o build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
@@ -316,7 +321,7 @@ build/mp/%.o: src/%.c $(SHADERS_STAMP)
 # The network link lives in src/net/, outside the Makefile's src/*.c wildcard, so the campaign never builds it. Same flags as the rule above except the shader math flags (MATHFLAGS_SHADERS) and EXTRA_CFLAGS: it has no shader code
 build/mp/net_kos.o: src/net/net_kos.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -DNET_LOG=$(MP_NET_LOG) -MMD -MP -c $< -o $@
 
 # The connect values (no disc read), and the PC admission worker of an MP_OPENCE image; only in the MP executable.
 build/mp/mp_data_kos.o: src/net/mp_data_kos.c $(SHADERS_STAMP)
@@ -412,7 +417,7 @@ mp-elf: $(MP_TARGET)
 # knows the campaign maps only) and no cutscene profile bake (campaign). Same disc serial as discs 1-2 (HALODCE001, docs/BUILD.md): one VMU card for the game.
 # TC-1: the MP image's name decides its serial tier, the dev screens and the ocean scene; an environment variable or make argument that disagrees is refused before the compile (tools/release_gate.py switches).
 # disc-mp-switch-gate is the same for the single image that carries the MP half (build-game.ps1 -Content both): the image is CDI_OUT, and the MP ELF takes its switches from that name (above).
-MP_RELEASE_SWITCHES = MP_SERIAL_VERBOSE MP_DEV_OVERLAYS OCEAN_SCENE XP_AUTOJOIN XP_QA_AUTOPILOT NET_CEILING_TEST NET_CEILING_AB NET_MODEM_DIAG MP_UPLOAD_LOG XP_VEHICLES MP_XP_MODEM_PROFILE OCEAN_GALLERY MP_OPENCE MP_OPENCE_WORLD_PROBE
+MP_RELEASE_SWITCHES = MP_SERIAL_VERBOSE MP_NET_LOG MP_DEV_OVERLAYS OCEAN_SCENE XP_AUTOJOIN XP_QA_AUTOPILOT NET_CEILING_TEST NET_CEILING_AB NET_MODEM_DIAG MP_UPLOAD_LOG XP_VEHICLES MP_XP_MODEM_PROFILE OCEAN_GALLERY MP_OPENCE MP_OPENCE_WORLD_PROBE
 .PHONY: mp-release-switch-gate disc-mp-switch-gate
 mp-release-switch-gate:
 	"$(PYTHON)" tools/release_gate.py switches --cdi "$(MP_CDI_OUT)" --set "MP_CHUPATHINGY=$(MP_CHUPATHINGY)" $(foreach v,$(MP_RELEASE_SWITCHES),--set "$(v)=$($(v))")

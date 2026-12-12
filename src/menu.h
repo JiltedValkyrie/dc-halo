@@ -406,6 +406,9 @@ typedef enum {
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     , VROW_DEBUG_XF_MOVCA   /* RENDER FAST CACHE WRITES (#438 / #436, a PARITYTEST image only): last, after every id that existed; a release ELF has no such id */
 #endif
+#if defined(NET_LOG) && NET_LOG
+    , VROW_DEBUG_NET_LOG   /* INFO NET LOG, a PARITYTEST image only: last */
+#endif
 } video_row_id_t;
 #if SHADERS_TEST
 #define VIDEO_TAB_MAX_ROWS 11   /* the test image's campaign EFFECTS: 9 shader rows + WEAPON SHAKE (#197) + EYE ADAPT (#218) */

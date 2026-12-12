@@ -68,6 +68,7 @@
 #include "net_modem_tx.h"
 #include <dc/g2bus.h>
 #include "../dce_mem.h"
+#include "../bbalog.h"
 
 /* Threads: lower priority number = runs first, so +1 is one below the game thread. */
 #define NET_WORK_STACK (16 * 1024)      /* the bring-up / close thread: net_init, DHCP, dial, hang-up run on it; joined when the game thread sees it done */
@@ -275,7 +276,103 @@ static int net_bba_tx(netif_t *self, const uint8_t *data, int len, int blocking)
 }
 static netif_t *net_bba_tx_dev;
 
+#if defined(NET_LOG) && NET_LOG
+/* bba_init appends a static interface that net_shutdown never removes: registered once,
+ * by the bring-up or by the log row while the link is down (net_up_bba has the note). */
+static int net_bba_register(void) {
+    static uint8_t registered;
+    if (!registered) {
+        if (bba_init() < 0) return -1;
+        registered = 1;
+    }
+    return 0;
+}
+
+/* The network log (src/bbalog.c) shares the adapter with the link. While the link is down
+ * the log starts the adapter alone and its received packets are dropped; the bring-up gives
+ * them back to the network stack, and the close starts the adapter again for the log. */
+static net_input_func bba_log_input;    /* KOS's packet target, kept while the log drops */
+static netif_t *bba_log_dev;            /* the registered adapter */
+static uint8_t bba_log_alone;           /* 1: the log started the adapter, the stack is down */
+static uint8_t bba_log_wanted;          /* 1: the log row is ON */
+
+static int bba_log_drop(netif_t *dev, const uint8_t *data, int len) {
+    (void)dev;
+    (void)data;
+    (void)len;
+    return 0;
+}
+
+static netif_t *bba_log_find_bba(void) {
+    netif_t *dev;
+    LIST_FOREACH(dev, &net_if_list, if_list) {
+        if (!strcmp(dev->name, "bba"))
+            return dev;
+    }
+    return NULL;
+}
+
+static int bba_log_start_alone(void) {
+    if (net_bba_register() < 0) return BBALOG_NO_ADAPTER;
+    bba_log_dev = bba_log_find_bba();
+    if (!bba_log_dev) return BBALOG_NO_ADAPTER;
+    bba_log_input = net_input_set_target(bba_log_drop);
+    if (bba_log_dev->if_init(bba_log_dev) < 0) {
+        net_input_set_target(bba_log_input);
+        return BBALOG_NO_ADAPTER;
+    }
+    if (bba_log_dev->if_start(bba_log_dev) < 0) {
+        bba_log_dev->if_shutdown(bba_log_dev);
+        net_input_set_target(bba_log_input);
+        return BBALOG_NO_ADAPTER;
+    }
+    bba_log_alone = 1;
+    return BBALOG_ON;
+}
+
+int bba_log_adapter_start(void) {
+    if (net.net_on && net.type != NET_LINK_BBA) return BBALOG_BUSY;
+    if (!net.net_on && (net.state == NET_L_STARTING || net.state == NET_L_CLOSING))
+        return BBALOG_BUSY;
+    int state = BBALOG_ON;
+    if (net.net_on)
+        bba_log_dev = net_default_dev;
+    else
+        state = bba_log_start_alone();
+    bba_log_wanted = state == BBALOG_ON;
+    return state;
+}
+
+/* A bring-up already running takes the adapter over itself. */
+void bba_log_adapter_stop(void) {
+    bba_log_wanted = 0;
+    if (!bba_log_alone || net.state == NET_L_STARTING) return;
+    if (bba_log_dev->flags & NETIF_RUNNING) bba_log_dev->if_stop(bba_log_dev);
+    if (bba_log_dev->flags & NETIF_INITIALIZED) bba_log_dev->if_shutdown(bba_log_dev);
+    net_input_set_target(bba_log_input);
+    bba_log_alone = 0;
+}
+
+netif_t *bba_log_adapter(void) { return bba_log_dev; }
+
+/* Bring-up: the network stack takes the adapter's packets from here on. */
+static void bba_log_hand_over(void) {
+    if (!bba_log_alone) return;
+    net_input_set_target(bba_log_input);
+    bba_log_alone = 0;
+}
+
+/* Close: the log keeps sending once the stack is gone. */
+static void bba_log_take_back(void) {
+    if (bba_log_wanted && !bba_log_alone) bba_log_start_alone();
+}
+#endif
+
 static int net_up_bba(void) {
+#if defined(NET_LOG) && NET_LOG
+    if (net_bba_register() < 0) return NET_E_NO_ADAPTER;
+    bba_log_hand_over();
+#else
     /* INIT_DEFAULT omits eth_init. Register lazily before net_init scans devices.
      * KOS broadband_adapter.c:bba_init appends a static interface; net_shutdown
      * stops it but never unregisters it. Keep success across close/reopen, or a
@@ -286,6 +383,7 @@ static int net_up_bba(void) {
         if (bba_init() < 0) return NET_E_NO_ADAPTER;
         registered = 1;
     }
+#endif
     if (net_init(net.static_ip.ip) < 0) {
         /* net_init can fail AFTER device activation but BEFORE net_initted
          * (net_core.c:164-166). net_shutdown then does nothing. Keep the static
@@ -475,6 +573,9 @@ static void net_down_free(void) {
     if (net.ppp_thd) { thd_join(net.ppp_thd, NULL); net.ppp_thd = NULL; }
     if (net_bba_tx_dev) { net_bba_tx_dev->if_tx = net_bba_tx_real; net_bba_tx_dev = NULL; }   /* static interface: never wrap twice */
     if (net.net_on) { net_shutdown(); net.net_on = 0; }   /* BBA ring, work queue, sockets */
+#if defined(NET_LOG) && NET_LOG
+    bba_log_take_back();
+#endif
     if (net.ppp_on) {
         /* net_shutdown never reaches the ppp interface: libppp never sets NETIF_INITIALIZED on it (net_core.c:264), so its state stays up and a later
          * open would find a stale "ppp" device. ppp_shutdown unregisters it (ppp.c:686-715). */

@@ -22,6 +22,7 @@ prf_state_t profile;   /* the one profile of the session (profile.h); profile_vm
 #include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12) */
 #endif
 #include "serial_out.h"   /* F-SERIAL-OFF: DEBUG SERIAL LOG steps */
+#include "bbalog.h"   /* DEBUG NET LOG (a PARITYTEST image only) */
 
 static void audio_defaults(menu_t *m) {
     m->music_enabled = 1;
@@ -332,12 +333,21 @@ int (*menu_debug_cluster_valid)(int cluster);
 #define PVR_FX_EFFECTS_ROWS
 #define PVR_FX_EFFECTS_N 0
 #endif
-#if SERIAL_VERBOSE
-#define XF_INFO_ROWS , VROW_DEBUG_XF_MOVCA   /* DEBUG > INFO: FAST CACHE WRITES, a PARITYTEST image only (#438 / #436; RENDER is full at 11) */
-#define XF_INFO_N 1
+#if defined(NET_LOG) && NET_LOG
+#define NET_INFO_ROWS , VROW_DEBUG_NET_LOG   /* DEBUG > INFO: NET LOG, a PARITYTEST image only */
+#define NET_INFO_N 1
 #else
-#define XF_INFO_ROWS
-#define XF_INFO_N 0
+#define NET_INFO_ROWS
+#define NET_INFO_N 0
+#endif
+/* XF_INFO_ROWS / XF_INFO_N: the PARITYTEST-only rows at the end of DEBUG > INFO */
+#if SERIAL_VERBOSE
+/* DEBUG > INFO: FAST CACHE WRITES, a PARITYTEST image only (RENDER is full at 11) */
+#define XF_INFO_ROWS , VROW_DEBUG_XF_MOVCA NET_INFO_ROWS
+#define XF_INFO_N (1 + NET_INFO_N)
+#else
+#define XF_INFO_ROWS NET_INFO_ROWS
+#define XF_INFO_N NET_INFO_N
 #endif
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 /* The MULTIPLAYER ELF (F15.d, b3 item 1, Cortana's list 2026-11-03): no row that changes nothing in a match. Not listed: DRAW DISTANCE (fixed 100 %)
@@ -3035,6 +3045,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_DEBUG_ALL_CARDS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_all_cards ^= 1; break;
 #if SERIAL_VERBOSE
             case VROW_DEBUG_XF_MOVCA: if (!menu_dev_image) return MENU_SILENT; xf_movca ^= 1; break;   /* #438 / #436: this session only, the next frame; level.c prints the row */
+#endif
+#if defined(NET_LOG) && NET_LOG
+            case VROW_DEBUG_NET_LOG:   /* this session only, at once; bbalog.c prints the row */
+                if (!menu_dev_image) return MENU_SILENT;
+                bbalog_set(bbalog_state() != BBALOG_ON);
+                break;
 #endif
             case VROW_DEBUG_UPFAILS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_upfails ^= 1; break;
             case VROW_DEBUG_SERIAL: if (!menu_dev_image) return MENU_SILENT; m->video.debug_serial = serial_menu_next(m->video.debug_serial); break;   /* OFF, ERRORS, FULL (, FLOOD) */

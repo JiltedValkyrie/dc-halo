@@ -42,6 +42,7 @@ const char *profile_skull_name(unsigned skull) { return skull < PRF_SKULLS ? prf
 #include "theatre.h"
 #include "serial_tier.h"   /* SERIAL LOG: the image's default */
 #include "serial_out.h"   /* F-SERIAL-OFF: OFF / ERRORS / FULL / FLOOD */
+#include "bbalog.h"   /* DEBUG NET LOG (a PARITYTEST image only) */
 #include "pvr_fx.h"   /* #303: the SH4DER rows' level names, PVR_FX_LIVE (plain header) */
 #if PVR_FX_LIVE   /* LANG DEV BEGIN */
 #define PVR_FX_TAB_NAMES "SH4DER", "LENS", "NORMAL",
@@ -1273,6 +1274,9 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 #if SERIAL_VERBOSE
         case VROW_DEBUG_XF_MOVCA:   /* #438 / #436, a PARITYTEST image only */
 #endif
+#if defined(NET_LOG) && NET_LOG
+        case VROW_DEBUG_NET_LOG:
+#endif
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_TEXTURE_FILTER: {   /* 2026-11-27; the row name and the note are Gouache's (final): the values stay English, the note is translated */
             static const char *const filters[VIDEO_TF_COUNT] = { "< OFF >", "< FAKE AF >", "< BILINEAR >" };
@@ -1301,6 +1305,17 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "FAST CACHE WRITES";
             *note = "OFF is slower; a lock that stays with OFF is not this.";
             lang_snprintf(value, cap, "%s", xf_movca ? "ON" : "OFF"); break;
+#endif
+#if defined(NET_LOG) && NET_LOG
+        case VROW_DEBUG_NET_LOG: {
+            static const char *const states[BBALOG_STATES] = {
+                "OFF", "ON", "NO ADAPTER", "DCLOAD", "BUSY"
+            };
+            *label = "NET LOG";
+            *note = "Sends the log over the network. Uses 115 KB. Needs SERIAL LOG on.";
+            lang_snprintf(value, cap, "%s", states[bbalog_state()]);
+            break;
+        }
 #endif
         case VROW_DEBUG_SHIP_CARDS:   /* level.c debug_ship_cards (dev images only) */
             *label = "DISABLE VEHICLE CARDS";
