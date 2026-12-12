@@ -27680,33 +27680,12 @@ static void pd_reload_fail(void) {
     printf("DECALS: signs off (PVR restart, the textures did not fit)\n");
 }
 
-/* The next sign texture read (a file open each) and its copy started in the background.
-   Busy: nothing kept, the next frame tries again. */
+/* A running level reads nothing from the disc on the main thread (the in-play reader owns
+   the drive): after a PVR restart the signs stay off until the next load. */
 static void pd_reload_start(void) {
-    FILE *f = fopen(map_file("decals.pak"), "rb");
-    uint8_t *blob = NULL;
-    pvr_ptr_t mem = NULL;
-    uint32_t bytes = 0;
-    int have = 0;
-    if (f) {
-        have = pd_blob_read(f, pd_reload_up, &blob, &mem, &bytes);
-        fclose(f);
-    }
-    if (!have) {
-        pd_reload_fail();
-        return;
-    }
-    const int got = vram_job_start(&pd_job, mem, blob, bytes, blob);
-    if (got == VRAM_COPY_RUNNING) {
-        pd_job_mem = mem;
-        return;
-    }
-    free(blob);
-    pvr_mem_free(mem);
-    if (got == VRAM_COPY_BUSY)
-        return;
-    vram_copy_note("decal sign", 0u, 0);
-    pd_reload_fail();
+    pd_tex_free();
+    pd.signs_off = 1;
+    printf("DECALS: signs off until the next load (PVR restart)\n");
 }
 
 /* The running copy: its texture in place once done; a stopped copy writes one row and the
@@ -27834,6 +27813,21 @@ static void placed_decals_load(void) {
            (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(kept * (sizeof(pd_row_t) + sizeof(pd_live_t))));
 }
 LEVEL_HOT
+#define PD_SCREEN_LIMIT 4096.0f   /* a corner further off screen than this is not sent */
+
+/* The quad's four corners on screen; 0 when one is not finite or is far off screen. */
+static int pd_screen_quad(const float vx[4], const float vy[4], const float vz[4],
+                          float sx[4], float sy[4]) {
+    for (int k = 0; k < 4; k++) {
+        const float inv = shz_invf_fsrra(vz[k]);
+        sx[k] = scr_mid + vx[k] * inv * focal * xsq * rscale_x;
+        sy[k] = 240.0f * rscale - vy[k] * inv * focal * rscale;
+        if (!(shz_fabsf(sx[k]) < PD_SCREEN_LIMIT) || !(shz_fabsf(sy[k]) < PD_SCREEN_LIMIT))
+            return 0;   /* the negated test also refuses a NaN */
+    }
+    return 1;
+}
+
 static void placed_decals_draw(void) {
     if (!pd.count || !walk_mode || cinema_mode || !campaign_mode || firefight_mode || decal_quality < 1 || CPERF_OFF(CP_FX)) return;
     uint16_t idx[PD_DRAW_CAP];
@@ -27858,15 +27852,25 @@ static void placed_decals_draw(void) {
         const float s = (float)r->radius_milli * 0.001f, lift = 0.012f + 0.0004f * (float)(idx[q] & 7u);
         float vx[4], vy[4], vz[4];
         int visible = 0;
+        int behind = 0;
         for (int k = 0; k < 4; k++) {
             const float sx = (k & 1) ? s : -s, sy = (k & 2) ? -s : s;
             float wp[3], camv[3];
             for (int c = 0; c < 3; c++) wp[c] = l->c[c] + l->n[c] * lift + l->t[c] * sx + l->u[c] * sy;
             to_camera(wp, camv);
             vx[k] = camv[0]; vy[k] = camv[1]; vz[k] = camv[2];
-            if (vz[k] > near_z && vz[k] < FAR_Z) visible = 1;
+            if (vz[k] > near_z && vz[k] < FAR_Z)
+                visible = 1;
+            if (!(vz[k] > near_z))
+                behind = 1;   /* also a NaN depth */
         }
-        if (!visible) continue;
+        /* A corner behind the near plane would project far off screen and stall the render:
+         * the quad is left out this frame (a big floor sign can pass under the camera). */
+        if (!visible || behind)
+            continue;
+        float sxs[4], sys[4];
+        if (!pd_screen_quad(vx, vy, vz, sxs, sys))
+            continue;
         const int want = sign ? (int)r->tex : -1;
         if (hdr_sent != want) {
             pvr_prim(sign ? (const void *)&pd.hdr[r->tex] : (const void *)&fx_hdr[FX_SHEET_DECAL][0], sizeof(fx_hdr[0][0]));
@@ -27881,14 +27885,13 @@ static void placed_decals_draw(void) {
         }
         const float *uv = sign ? full_uv : suv;
         for (int k = 0; k < 4; k++) {
-            if (vz[k] < near_z) vz[k] = near_z;
-            const float inv = shz_invf_fsrra(vz[k]);
             pvr_vertex_t v;
             v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-            v.oargb = oargb; v.argb = argb;
-            v.x = scr_mid + vx[k] * inv * focal * xsq * rscale_x;
-            v.y = 240.0f * rscale - vy[k] * inv * focal * rscale;
-            v.z = inv;
+            v.oargb = oargb;
+            v.argb = argb;
+            v.x = sxs[k];
+            v.y = sys[k];
+            v.z = shz_invf_fsrra(vz[k]);
             v.u = (k & 1) ? uv[2] : uv[0];
             v.v = (k & 2) ? uv[3] : uv[1];
             pvr_prim(&v, sizeof(v));
