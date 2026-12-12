@@ -16,7 +16,21 @@
 
 MP_NAME      = halo-dce-mp
 MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
-MP_OBJS      = $(filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/pvr_fx.o build/mp/ocean_water.o,$(patsubst build/%,build/mp/%,$(OBJS)))   # #303: the SH4DER-PVR rows are the campaign ELF's (a match has no DEBUG rows); ocean_water.o: the campaign OCEAN flag (Makefile CAMPAIGN_OCEAN) never reaches the match ELF, mp.mk OCEAN_GALLERY adds its own
+# The release multiplayer program hands OUTPOST to the campaign program (src/main.c
+# MAIN_MP_ONLY), so OUTPOST's story pictures, its reader and opening scene and its TALK page
+# are not linked into it; the FIREFIGHT test build (MP_FF with MP_SERIAL_VERBOSE, as
+# MP_FF_NOW below) keeps them. Expanded where the link rule reads it.
+MP_OUTPOST_OBJS = build/mp/outpost_story_art.o build/mp/outpost_story_art_dc.o \
+                  build/mp/outpost_intro_play.o build/mp/outpost_intro_text.o \
+                  build/mp/outpost_talk.o
+MP_OUTPOST_FF = $(if $(filter 1,$(MP_SERIAL_VERBOSE)),$(filter 1,$(MP_FF)),)
+MP_OUTPOST_CUT = $(if $(MP_OUTPOST_FF),,$(MP_OUTPOST_OBJS))
+# The SH4DER-PVR rows are the campaign ELF's (a match has no DEBUG rows); ocean_water.o: the
+# campaign OCEAN flag (Makefile CAMPAIGN_OCEAN) never reaches the match ELF, mp.mk
+# OCEAN_GALLERY adds its own.
+MP_CUT_OBJS = build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o \
+              build/mp/pvr_fx.o build/mp/ocean_water.o $(MP_OUTPOST_CUT)
+MP_OBJS      = $(filter-out $(MP_CUT_OBJS),$(patsubst build/%,build/mp/%,$(OBJS)))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1   # TORCH_BUMP is 0 here by src/pvr_fx.h (F-MP-TORCHBUMP-BUILD: the muzzle normal-map code is campaign only; a match draws no torch normal map)
 # Experimental, direct native client. Requires both compile-time and menu opt-in.

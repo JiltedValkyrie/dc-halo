@@ -45,7 +45,8 @@ int main(int argc, char **argv) {
     if (argc < 3) { fprintf(stderr, "usage: ja_pause_dump dossier_fonts_ja.pak lang_ja.bin\n"); return 2; }
     if (font_dossier_load(argv[1]) != 0) { fprintf(stderr, "no ja pak\n"); return 2; }
     mw_dossier_loaded = 1;
-    lang_offered |= 1u << LANG_JA;   /* the build takes -DLANG_DISABLED_MASK=0u: Japanese is in; lang_get() reads JA (the wraps cut between whole characters) */
+    /* Japanese is in every build; lang_get() reads JA (the wraps cut between whole characters) */
+    lang_offered |= 1u << LANG_JA;
     lang_set(LANG_JA);
     FILE *f = fopen(argv[2], "rb");
     if (!f) { fprintf(stderr, "no table\n"); return 2; }

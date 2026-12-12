@@ -385,7 +385,9 @@ void scene_shutdown(void) {
     /* Frees every PVR texture so a level can use the VRAM; scene_init() brings the menu back. */
     unload_scene();
     banner_free();   /* F-MENU-BANNERS: the level banners (video memory) and their request go before a level loads */
-    osa_menu_release();   /* OUTPOST's briefing picture (outpost_story_art.h) goes with the menu's video memory */
+    /* OUTPOST's briefing picture (outpost_story_art.h) goes with the menu's video memory */
+    if (osa_menu_release)
+        osa_menu_release();
     if (logo.data) pvr_mem_free(logo.data);
     logo.data=NULL;
     if (logo_title.data) pvr_mem_free(logo_title.data);
@@ -734,7 +736,10 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     if (loaded && glint_data && !compact_logo) draw_glint();
     /* the 4:3 overlay keeps its proportions in widescreen: squeezed about the centre so the TV stretch restores it */
     #define SX(x) (x_off+320+((x)-320)*x_squeeze)
-    osa_menu_draw(x_off,x_squeeze);   /* OUTPOST BRIEFING: the contract's picture over the ring scene, under the logo, the glow and the frame (none on any other page) */
+    /* OUTPOST BRIEFING: the contract's picture over the ring scene, under the logo,
+       the glow and the frame (none on any other page) */
+    if (osa_menu_draw)
+        osa_menu_draw(x_off,x_squeeze);
     if (wash_mode!=MW_WASH_OFF) draw_wash(SX(mw_wash_theme->wash_hold_x),SX(mw_wash_theme->wash_end_x),SX(340));
     if (logo.data && compact_logo != 2) {   /* MAIN and the panel pages outside a game (menu_draw_logo_shown): bottom right, 288 wide; the title page: its own art, else this one, 576 wide and centred (F-TITLE-LOCKUP) */
         logo_t *l=!compact_logo && logo_title.data ? &logo_title : &logo;

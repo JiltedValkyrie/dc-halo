@@ -825,7 +825,15 @@ int main(int argc, char **argv) {
         audio_update(&menu, event);
         MTP_OUTER(MTP_AUDIO);
         story_sync(&menu);
-        osa_menu_want(OUTPOST_RELEASE && menu.page == PAGE_OP_BRIEFING ? (unsigned)menu.brief_n : 0u);   /* the contract's picture under the BRIEFING page (Cnn of story_art.pak), freed on any other page */
+        /* the contract's picture under the BRIEFING page (Cnn of story_art.pak), freed on any
+           other page; none in the release multiplayer program */
+        if (osa_menu_want) {
+            const int briefing = OUTPOST_RELEASE && menu.page == PAGE_OP_BRIEFING;
+            unsigned contract = 0u;
+            if (briefing)
+                contract = (unsigned)menu.brief_n;
+            osa_menu_want(contract);
+        }
         { const int om = om_of_page(&menu); if (om != om_last) { om_last = om; audio_music_select(outpost_music_track(om)); } }   /* OUTPOST: the page's song (53) */
         discog_host(&menu);
         /* Writing the VMU stalls for a moment: wait until the player leaves the editing pages (or starts the level). */
@@ -879,7 +887,11 @@ int main(int argc, char **argv) {
                 if(level_save_for_quit()) action=4;
                 else { menu_save_failed(&menu,level_save_message());menu.previous=~0u;menu.direction=0;continue; }
             }
-            const int keep_audio = action==6 || action==11 || action==12 || (action==7 && menu.debug_info && (menu.video.debug_bits & MENU_DBG_GOD));   /* the viewer, and the OUTPOST opening preview (below), play on the title music's stream */
+            /* the viewer, and the OUTPOST opening preview (below, campaign program only),
+               play on the title music's stream */
+            const int god = menu.video.debug_bits & MENU_DBG_GOD;
+            const int outpost_preview = !MAIN_MP_ONLY && action==7 && menu.debug_info && god;
+            const int keep_audio = action==6 || action==11 || action==12 || outpost_preview;
             story_release(&menu);   /* the briefing's file is not kept through a run */
             scene_shutdown();
             if(!keep_audio) audio_shutdown();   /* DREAMCAST MAGIC keeps the title music looping through its loads (level_gallery feeds it) */
@@ -1039,8 +1051,12 @@ int main(int argc, char **argv) {
                 if(hop_err) { menu_show_load_error(&menu,hop_err); menu.load_error_back=1; }   /* not on this disc, no RAM, a read error: the pop-up, B BACK */
                 menu.page=PAGE_MAIN;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
+#if !MAIN_MP_ONLY   /* the DEBUG OUTPOST opening: a scene of the campaign program only */
                 if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG0",menu.debug_info==2); om_last=-1; }   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
+#else
+                level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
+#endif
                 menu.page=PAGE_MAIN;
 #if !MAIN_MP_ONLY
             } else {

@@ -72,8 +72,10 @@ void osa_page_close(void);
  * when the pool keeps OSA_MENU_SPARE free after it) and frees it when the page changes; osa_menu_draw draws it under the menu frame in scene_render;
  * osa_menu_release before the menu's video memory goes (scene_shutdown). */
 #define OSA_MENU_SPARE (256u * 1024u)
-void osa_menu_want(unsigned contract);
-void osa_menu_draw(float x_off, float x_squeeze);
-void osa_menu_release(void);
+/* Weak: the release multiplayer program links no story pictures (mk/mp.mk MP_OUTPOST_OBJS), so
+   a caller tests the function before calling it. */
+void osa_menu_want(unsigned contract) __attribute__((weak));
+void osa_menu_draw(float x_off, float x_squeeze) __attribute__((weak));
+void osa_menu_release(void) __attribute__((weak));
 
 #endif

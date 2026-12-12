@@ -1456,10 +1456,12 @@ static int gallery_baked_entry;
 /* The release multiplayer program hands FIREFIGHT and OUTPOST to the campaign program
  * (menu.c launch_level 19), so here firefight_mode is a macro for 0, not a variable. */
 #define LEVEL_FF_RUNS 0
+#define LEVEL_OUTPOST_SCENES 0   /* mk/mp.mk MP_OUTPOST_OBJS: no reader or opening */
 #define firefight_mode 0
 #define FF_MODE_SET(on) ((void)(on))
 #else
 #define LEVEL_FF_RUNS FIREFIGHT_MODE
+#define LEVEL_OUTPOST_SCENES 1
 static int firefight_mode;
 #define FF_MODE_SET(on) (firefight_mode = (on))
 #endif
@@ -50250,6 +50252,7 @@ int level_outpost_range(const controls_t *controls, const video_t *video, int mu
     return status;
 }
 
+#if LEVEL_OUTPOST_SCENES
 int level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female) {
     release_menu_buffers();   /* the title music's stream is alive here: its fill buffer stays (audio_release_buffers), everything else goes */
     loading_title(NULL);   /* G7 */
@@ -50295,6 +50298,7 @@ int level_outpost_reader(const video_t *video, unsigned doc, const char tag[5], 
     menu_pvr_start();
     return finished;
 }
+#endif
 
 int level_campaign_active(void) { return campaign_valid; }
 void level_set_alt_chief(int unlocks) {
