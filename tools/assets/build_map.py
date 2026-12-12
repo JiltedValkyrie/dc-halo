@@ -1025,6 +1025,7 @@ A10_STEPS = {
     "cinematics": ["tools/assets/build_cinematics.py"],
     "scripted-impostors": ["tools/assets/bake_scripted_impostors.py"],  # needs cinematic graphs + models
     "cutscene-cards": ["tools/assets/cutscene_cards.py"],   # cutscene_cards.pak: impostors.pak's atlases of the card rows of the scenes (cinematics.bin, .pl) only; after cinematics and placements
+    "decals": ["tools/assets/decals.py", "--map", "a10"],   # decals.pak: floor paint, signs
     # unit vocals: play blocks + aivox.bin for "sfx". After campaign-runtime and cinematics: it gates on campaign/runtime_audit.json (the map
     # spawns actors) and proves from cinematics.bin that no cutscene plays a class 19 sound before it trims a legacy dialog.bin; before
     # them a clean build found neither file and exported no vocals. A legacy split rebuilds dialogue_index.bin itself.
@@ -1610,6 +1611,7 @@ def stage_a10_disc():
         body_mesh.fit("a10")
     for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cutscene_cards.pak", "anims.pak", 
                  *subtitle_files(), "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin",
+                 "decals.pak",
                  "ffbody.bin"):   # F-A10-BODY-LOCO: the Chief's FIREFIGHT clips (stand moves, turns, crouch, landings, aim, melee) for an a10 OUTPOST contract body; level.c ff_body_merge, firefight_mode only: the campaign never opens it
         if (a / name).exists():
             copy(a / name, A10 / name)
