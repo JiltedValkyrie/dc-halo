@@ -63,7 +63,8 @@ OUT_DIR = "h2_ambience"
 LOOP_BLOCK = "amblh2"   # loops: "ambl" first, so ambient.c preloads them as beds (the bed tier)
 DETAIL_BLOCK = "h2d"
 EMITTER_BLOCK = "ambsh2"   # sound scenery: "ambs", so ambient.c loads it last, 64 KB kept free
-OWN_BLOCK = re.compile(r"^(amblh2|h2a|h2d|ambsh2)\d+(_\d+)?$")   # h2a<k>: the loop block's old name
+EMITTER_DETAIL = "d"       # suffix of an emitter's one-shot block: a block is all loops or none
+OWN_BLOCK = re.compile(r"^(amblh2|h2a|h2d|ambsh2)\d+(_\d+d?)?$")   # h2a<k>: the old loop block
 BED_RATE = 11025
 BS = chr(92)
 # The arenas this step bakes; block ids follow this order (amblh2<k> / h2d<k>). Their beds are the
@@ -602,29 +603,32 @@ def add_emitters(bank: dict, plan: dict, k: int, loop_ids: dict, bed_tags: dict,
     report = []
     for n, em in enumerate(plan["emitters"]):
         block = f"{EMITTER_BLOCK}{k}_{n}"
+        detail_block = block + EMITTER_DETAIL
         entries = []
+        detail_entries = []
         sound = em["sound"]
         loops = [(t, add_loop(bank, b, block, entries, loop_ids, clips)) for t, b in sound["loops"]]
-        first_detail = len(entries)
         for place in em["places"]:
             dist = place["dist"]
             key = (n, dist)
             if key not in lsnd_of:
                 tracks = [bed_track(t, loop, dist) for t, loop in loops]
-                details = [emitter_detail(d, r, k, entries, tags, bed_tags, clips, dist)
+                details = [emitter_detail(d, r, k, detail_entries, tags, bed_tags, clips, dist)
                            for d, r in sound["details"]]
                 lsnd_of[key] = emitter_lsnd(bank, k, len(lsnd_of), tracks, details, dist)
             cluster, inside = emitter_cluster(boxes, place["pos"])
             rows.append(dict(pos=place["pos"], lsnd=lsnd_of[key], cluster_plus1=cluster + 1))
             report.append(dict(tag=em["tag"].split(BS)[-1], pos=[round(v, 2) for v in place["pos"]],
                                dist=list(dist), cluster=cluster, inside=inside, block=block))
-        if entries:
-            if block not in bank["blocks"]:
-                bank["blocks"].append(block)
-            blocks_json.append(dict(name=block, bsps=[arena], entries=entries))
-            block_ids.append(bank["blocks"].index(block))
-        report.append(dict(block=block, loop_bytes=sum(e["size"] for e in entries[:first_detail]),
-                           detail_bytes=sum(e["size"] for e in entries[first_detail:])))
+        for name, block_entries in ((block, entries), (detail_block, detail_entries)):
+            if not block_entries:
+                continue
+            if name not in bank["blocks"]:
+                bank["blocks"].append(name)
+            blocks_json.append(dict(name=name, bsps=[arena], entries=block_entries))
+            block_ids.append(bank["blocks"].index(name))
+        report.append(dict(block=block, loop_bytes=sum(e["size"] for e in entries),
+                           detail_bytes=sum(e["size"] for e in detail_entries)))
     return rows, block_ids, report
 
 
