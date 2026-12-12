@@ -9810,11 +9810,13 @@ static uint32_t mp_female_tag;   /* the player body's tag: the placements it sta
  * same 19 nodes, skin and clips; the colour from its vertex mask like the cyborg's (MODEL_SHADER_CC). Freed with the female mesh. No file or no RAM: the cyborg, as before. */
 static model_t *mp_h2_body_mesh;
 static uint32_t mp_h2_body_tag;
+static uint8_t mp_corpse_body_said;   /* the MP CORPSE BODY row printed this match */
 static void mp_female_free(void) {
     if (mp_female_mesh) { free_model(mp_female_mesh); free(mp_female_mesh); mp_female_mesh = NULL; }
     mp_female_tag = 0;
     if (mp_h2_body_mesh) { free_model(mp_h2_body_mesh); free(mp_h2_body_mesh); mp_h2_body_mesh = NULL; }
     mp_h2_body_tag = 0;
+    mp_corpse_body_said = 0;
 }
 #endif
 static void mc_cache_free(void);   /* #378: below, with draw_part */
@@ -11205,15 +11207,56 @@ static int mp_h2body_map_ok(void) {
     }
     return 1;
 }
-/* draw_models: the mesh a match player draws with: a female player's actor wears the female mesh, a male one on a Halo 2 arena the Halo 2 body (#558). */
-static const model_t *mp_body_pick(const model_t *m, const placement_t *pl) {
-    if (!mp_mode || (!mp_female_mesh && !mp_h2_body_mesh) || pl->actor < 0 || pl->actor >= GP_MAX_ACTORS) return m;
+/* The match player a body placement shows, -1 none: a live actor's, or the one a dead body
+ * keeps from its actor (the local human's own body is player 0). */
+static int mp_body_player(const placement_t *pl) {
+    if (pl->corpse) {
+        const corpse_t *c = &corpse_pool.c[pl->corpse - 1];
+        if (c->is_player)
+            return 0;
+        if (c->actor_id >= MP_MAX_PLAYERS - 1u)
+            return -1;
+        return (int)c->actor_id + 1;
+    }
+    if (pl->actor < 0 || pl->actor >= GP_MAX_ACTORS)
+        return -1;
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
-    if (!a->occupied || a->id >= MP_MAX_PLAYERS - 1u) return m;
-    const int female = mp_player_female((int)a->id + 1);
-    if (female && mp_female_mesh && m->tag == mp_female_tag) return mp_female_mesh;
-    if (!female && mp_h2_body_mesh && m->tag == mp_h2_body_tag && mp_h2body_map_ok()) return mp_h2_body_mesh;
-    return m;
+    if (!a->occupied || a->id >= MP_MAX_PLAYERS - 1u)
+        return -1;
+    return (int)a->id + 1;
+}
+
+/* Serial: once a match, the mesh the first dead match player's body drew with. */
+static void mp_corpse_body_row(const placement_t *pl, int player, const model_t *drawn,
+                               const model_t *m) {
+    if (!pl->corpse || mp_corpse_body_said)
+        return;
+    mp_corpse_body_said = 1;
+    const char *mesh = "the Halo CE body";
+    if (drawn == mp_h2_body_mesh)
+        mesh = "the Halo 2 body";
+    else if (drawn == mp_female_mesh)
+        mesh = "the female body";
+    printf("MP CORPSE BODY: player %d draws %s (model tag %lu)\n", player, mesh,
+           (unsigned long)m->tag);
+}
+
+/* draw_models: the mesh a match player draws with, alive or dead: a female player wears the
+ * female mesh, a male one on a Halo 2 arena the Halo 2 body (#558). */
+static const model_t *mp_body_pick(const model_t *m, const placement_t *pl) {
+    if (!mp_mode || (!mp_female_mesh && !mp_h2_body_mesh))
+        return m;
+    const int player = mp_body_player(pl);
+    if (player < 0)
+        return m;
+    const int female = mp_player_female(player);
+    const model_t *drawn = m;
+    if (female && mp_female_mesh && m->tag == mp_female_tag)
+        drawn = mp_female_mesh;
+    else if (!female && mp_h2_body_mesh && m->tag == mp_h2_body_tag && mp_h2body_map_ok())
+        drawn = mp_h2_body_mesh;
+    mp_corpse_body_row(pl, player, drawn, m);
+    return drawn;
 }
 #endif
 static void xfar_load_cross_quads(void) {
