@@ -10,12 +10,15 @@ What the map holds (zanzibar.map, read 2026-12-11):
     one clip, device:position, 16 frames. The clip's channels are OFFSETS from the bind pose: frame 0 is the bind pose, the gate closed (read as absolute values the
     halves would sit 0.48 below the floor); the last frame has the halves 2 m apart each way, the bars and locks pulled into the walls and the ramps folded flat over
     the threshold.
-  The device floats (Halo 2 decomp src/devices.cpp, labels 53-55, update 1225-1343):
-    position speed +0xC0 (0 here) and acceleration +0xC4 (900): the position path, 1332-1333;
-    powered speed +0xC8 (0.2) and acceleration +0xCC (900), depowered +0xD0 (0) / +0xD4 (900):
-    the power path, blended by position, 1258-1307.
-    The engine reads +0xC8 / +0xCC. How Halo 2 opens this gate, and so its open time, is not
-    confirmed (HYPOTHESIS: a timed device motion from the scenario script, 860-972).
+  The device floats (Halo 2 decomp src/devices.cpp, update 1225-1343), checked against OpenCE:
+    +0xC0 / +0xC4 (0 / 900): power speed and acceleration, the path the decomp labels position
+    (1324-1343); the gate has no power group, so its power stays 1.0 and this path never runs.
+    +0xC8 / +0xCC (0.2 / 900) powered and +0xD0 / +0xD4 (0 / 900) depowered position speed and
+    acceleration, blended by power: the path the decomp labels power (1258-1307). It matches
+    OpenCE's position update (devices/devices.c 468-510: powered and depowered blend, delay
+    ticks and delay effect, positive and negative stop effects), so the decomp's power and
+    position names are swapped there. The gate opens at 0.2 a second, full speed in one tick:
+    5 s (LIKELY until a boot shows it).
   control house_gate_control (scnr +0xB8, h2_objects.KINDS): the keypad on the gate house wall. ctrl +0x118 type 0 (toggle), +0x11A triggers when 0 (touch),
     +0x124 the action string zanzibar_gate_action, whose English text is "Hold <action> to open the gate" (the map's English strings).
     Its model (keypad) has one marker group, "screenglow", and no "front" marker (mode +0x58, rows of 12 B: name string id, markers block): usable from both sides.
@@ -65,8 +68,8 @@ PART_SOLID = 1
 SOUND_TAG = 0x4F590000   # apart from the other synthetic sfx tags (h2snd 0x4F560000, vehicle_audio 0x4F570000, h2_ambience 0x4F580000, mp_h2_sounds 0x4D570000)
 SOUND_RATE = 10500
 SOUND_BLOCK = "h2gate"
-MACH_RATE = 0xC8          # mach: powered speed, position a second (h2_props.spin)
-MACH_ACCEL = 0xCC         # mach: powered acceleration, a second squared
+MACH_RATE = 0xC8          # mach: powered position speed, position a second (h2_props.spin)
+MACH_ACCEL = 0xCC         # mach: powered position acceleration, a second squared
 KEY_BOTH_SIDES, KEY_NOT_USABLE = 1, 2   # src/mp_gate.h MP_GATE_KEY_*
 MODE_MARKER_GROUPS = 0x58
 DEVICE_PART = 0x34        # scnr machine / control row: power group s16, position group s16, flags u32

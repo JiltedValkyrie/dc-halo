@@ -13811,7 +13811,11 @@ static void mp_gate_load(const char *name) {
     char path[128];
     snprintf(path, sizeof(path), "%s/gate_%s.bin", map_root(), name);
     FILE *f = fopen(path, "rb");
-    if (!f) return;
+    if (!f) {
+        if (strcmp(name, MP_GATE_ARENA) == 0)
+            printf("GATE %s: no %s: the gate stands closed and passable\n", name, path);
+        return;
+    }
     uint8_t head[MP_GATE_HEAD_BYTES];
     uint32_t word[6];
     float v[16];

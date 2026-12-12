@@ -48,6 +48,9 @@ def _pack_installed(name):
 
 
 MP_H2_HOSTED = {**MP_H2_RETAIL, **{h2: host for h2, host in MP_H2_PACK.items() if _pack_installed(h2)}, **MP_H2_RETAIL2}   # what this build hosts: the retail maps, then each Map Pack map whose .map was extracted (none: the retail set, byte for byte)
+# The arenas whose house gate moves: their objects conversion writes <arena>.objects.gate
+# (h2_gate.py) and the match reads gate_<arena>.bin (src/level.c mp_gate_load).
+MP_H2_GATES = ("zanzibar",)
 MP_H2_OBJECTS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension") + tuple(MP_H2_PACK) + tuple(MP_H2_RETAIL2)   # the hosted Halo 2 maps staged as the convert_h2bsp.py --objects variant (placed scenery, machines and crates + their solids, the props cut by h2_level_cut.cut_prop): Midship since #499, every arena since 2026-12-10 (F-H2-PROPS-CUT)
 # the hosted Halo 2 maps that place vehicles: <host>/vehicles_<h2>.bin (export_vehicles_h2.py,
 # map_mp_t vehicles)

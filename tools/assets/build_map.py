@@ -852,6 +852,11 @@ def stage_mp_hosted(host, dst):
             if spins.exists():
                 (Path(dst) / f"spin_{name}.bin").write_bytes(spins.read_bytes())
             gate, staged_gate = B / "h2" / name / f"{name}.objects.gate", Path(dst) / f"gate_{name}.bin"   # #569: the gate's moving parts (h2_gate.py; level.c mp_gate_load reads gate_<name>.bin)
+            if name in mp_maps.MP_H2_GATES and not gate.exists():
+                raise SystemExit(f"MULTIPLAYER: {name}'s gate has no {gate.name}: the match would "
+                                 f"draw it closed and let players through (python tools/assets/"
+                                 f"convert_h2bsp.py <the Halo 2 {name}.map> --out "
+                                 f"assets_build/h2/{name} --objects)")
             if gate.exists():
                 staged_gate.write_bytes(gate.read_bytes())
             else:

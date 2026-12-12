@@ -28,6 +28,7 @@
 #define MP_GATE_PARTS_MAX 16u
 #define MP_GATE_FRAMES_MAX 64u
 #define MP_GATE_PART_SOLID 1u
+#define MP_GATE_ARENA "zanzibar"   /* the arena whose gate moves (mp_maps.MP_H2_GATES) */
 #define MP_GATE_KEY_BOTH_SIDES 1u   /* the keypad's model has no "front" marker */
 #define MP_GATE_KEY_NOT_USABLE 2u   /* scenario not usable, or its power group below 1.0 */
 
