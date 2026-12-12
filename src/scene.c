@@ -45,10 +45,28 @@ static uint64_t step_started;
 static unsigned step_index;
 static int loaded, timing_started;
 static pvr_ptr_t ui_texture;
-/* The CPU staging copy of the menu texture (1024 x 512 ARGB4444, 1,048,576 B; docs/archive/campaign/RAM_DEGRADE_LADDER.md F1): memalign'd in scene_init, freed in scene_shutdown, so no level carries it
- * (it was a static in the image .bss). Zeroed once: the margin the 640 x 480 frame never covers must reach the texture as transparent black. NULL when the heap said no. */
-#define UPLOAD_BYTES (1024*512*2)
+/* The RAM copy of the menu texture (1024 x 512 ARGB4444, the 481 rows drawn: 985,088 B;
+ * docs/archive/campaign/RAM_DEGRADE_LADDER.md F1): memalign'd in scene_init, freed in
+ * scene_shutdown, so no level carries it. It holds what video memory holds: a new frame's
+ * changed rows are found against it and only they go to video memory. Zeroed once: the margin
+ * the 640 x 480 frame never covers must reach the texture as transparent black. NULL when the
+ * heap said no. */
+#define UI_W 640u
+#define UI_H 480u
+#define UI_PITCH 1024u                          /* texels in a texture row */
+#define UI_ROW_BYTES (UI_W * 2u)                /* one frame row: 40 blocks of 32 B */
+#define UI_PITCH_BYTES (UI_PITCH * 2u)
+#define UI_ROWS (UI_H + 1u)                     /* the frame's rows and the clear row under them */
+#define UI_BYTES (UI_ROWS * UI_PITCH_BYTES)
+#define UI_BLOCK_WORDS 8u                       /* 32 B compared at a time */
+#define UI_PAGE_ROWS (UI_H / 2u)                /* a change this tall is a new page: a serial row */
+#define UI_NOTES_MAX 32u                        /* page rows a menu visit prints at most */
 static uint16_t *upload;
+static unsigned ui_first;      /* the rows in the RAM copy not yet in video memory: first .. last */
+static unsigned ui_last;
+static uint32_t ui_small;      /* uploads under a page tall since the last page row */
+static uint32_t ui_small_us;   /* the longest of them */
+static uint32_t ui_notes;      /* page rows printed this menu visit */
 static pvr_poly_hdr_t ui_header,glow_header;
 static int glow_on,glow_x,glow_y,glow_w,glow_h;   /* scene_set_glow */
 static int wash_mode;   /* scene_set_wash */
@@ -260,19 +278,22 @@ static const menu_frame_banners_t banner_owner = { banner_load, banner_free, ban
 
 int scene_init(void) {
     menu_frame_set_banners(&banner_owner);
-    ui_texture=pvr_mem_malloc(UPLOAD_BYTES);
+    ui_texture=pvr_mem_malloc(UI_BYTES);
     if (!ui_texture) return -1;
-    upload=memalign(32,UPLOAD_BYTES);
+    upload=memalign(32,UI_BYTES);
     if (!upload) {
-        printf("SCENE: no main RAM for the %u KB menu upload buffer\n",(unsigned)(UPLOAD_BYTES/1024));
+        printf("SCENE: no main RAM for the %u KB menu upload buffer\n",(unsigned)(UI_BYTES/1024));
         pvr_mem_free(ui_texture);
         ui_texture=NULL;
         return -1;
     }
-    dce_memset(upload,0,UPLOAD_BYTES);
+    shz_memset8(upload,0,UI_BYTES);
     texture_t ui={ui_texture,1024,512};
     make_header(&ui_header,&ui,3);
     ui_uploaded=0;
+    ui_first=0;   /* video memory holds nothing yet: the first upload sends every row */
+    ui_last=UI_H;
+    ui_notes=0;
     {   /* the selected row's glow: a flat translucent quad under the frame (scene_set_glow) */
         pvr_poly_cxt_t c;
         pvr_poly_cxt_col(&c,PVR_LIST_TR_POLY);
@@ -371,9 +392,11 @@ void scene_shutdown(void) {
     logo_title.data=NULL;
     if (ui_texture) pvr_mem_free(ui_texture);
     ui_texture=NULL;
-    free(upload);   /* F1: the 1 MB staging copy goes with the menu */
+    free(upload);   /* F1: the 962 KB RAM copy goes with the menu */
     upload=NULL;
     ui_uploaded=0;
+    ui_small=0;
+    ui_small_us=0;
     timing_started=0; step_index=0;
 }
 
@@ -581,18 +604,98 @@ static void draw_wash(float x_hold,float x_end,float band_x) {
 }
 void scene_hold_ui(void) { ui_hold=1; }
 
+/* 1 when a frame row and its RAM copy hold the same texels: both 32-byte aligned, compared
+   32 B at a time. No SH4ZAM or KOSMOS Maths routine compares memory. */
+static int ui_row_same(const uint16_t *a, const uint16_t *b) {
+    const uint32_t *x = (const uint32_t *)a;
+    const uint32_t *y = (const uint32_t *)b;
+    for (unsigned i = 0; i < UI_ROW_BYTES / 4u; i += UI_BLOCK_WORDS) {
+        uint32_t diff = 0;
+        for (unsigned k = 0; k < UI_BLOCK_WORDS; k++)
+            diff |= x[i + k] ^ y[i + k];
+        if (diff)
+            return 0;
+    }
+    return 1;
+}
+
+static void ui_row_changed(unsigned row) {
+    if (row < ui_first)
+        ui_first = row;
+    if (row > ui_last)
+        ui_last = row;
+}
+
+/* The new frame's changed rows into the RAM copy (the frame is a memalign(32) buffer). */
+static void ui_stage(const uint16_t *ui) {
+    const int aligned = ((uintptr_t)ui % 32u) == 0;
+    for (unsigned y = 0; y < UI_H; y++) {
+        uint16_t *to = upload + y * UI_PITCH;
+        const uint16_t *from = ui + y * UI_W;
+        if (!aligned) {
+            shz_memcpy(to, from, UI_ROW_BYTES);
+            ui_row_changed(y);
+            continue;
+        }
+        if (ui_row_same(to, from))
+            continue;
+        shz_memcpy32(to, from, UI_ROW_BYTES);
+        ui_row_changed(y);
+    }
+}
+
+/* One serial row a page change (capped): its rows and time, and the small uploads before it
+   (the title's pulse, a cursor move): how many and the longest. */
+static void ui_note(unsigned rows, uint32_t us) {
+    if (rows < UI_PAGE_ROWS) {
+        ui_small++;
+        if (us > ui_small_us)
+            ui_small_us = us;
+        return;
+    }
+    if (ui_notes >= UI_NOTES_MAX)
+        return;
+    ui_notes++;
+    printf("SCENE: menu page, %u of %u rows to VRAM in %lu us; before it %lu small uploads, "
+           "longest %lu us\n", rows, UI_ROWS, (unsigned long)us, (unsigned long)ui_small,
+           (unsigned long)ui_small_us);
+    ui_small = 0;
+    ui_small_us = 0;
+}
+
+/* The changed rows go to video memory by PVR DMA, and the menu waits for the end: a menu
+   frame, never a frame of play. A taken channel keeps them for the next frame. */
+static void ui_send(uint64_t started) {
+    if (ui_first > ui_last)
+        return;
+    const unsigned rows = ui_last - ui_first + 1u;
+    const uint32_t offset = ui_first * UI_PITCH_BYTES;
+    const pvr_ptr_t to = (pvr_ptr_t)((uintptr_t)ui_texture + offset);
+    const int done = vram_copy(to, (const uint8_t *)upload + offset, rows * UI_PITCH_BYTES);
+    if (done == VRAM_COPY_BUSY)
+        return;
+    if (done == VRAM_COPY_FAILED) {
+        printf("SCENE: the menu picture did not copy to VRAM\n");
+        return;   /* the rows stay: tried again next frame */
+    }
+    ui_first = UI_ROWS;
+    ui_last = 0;
+    ui_note(rows, (uint32_t)(timer_us_gettime64() - started));
+}
+
 void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     MTP_SCENE_BEGIN();
     x_squeeze=xsq;
     pvr_wait_ready();
     MTP_SCENE_END(MTP_WAIT);
-    if (upload && !(ui_hold && ui_uploaded)) {   /* an unchanged frame (main.c's page cache) is not copied and uploaded again: about 1 MB a frame */
-        /* SH4ZAM shz_memcpy32: a row is 1280 bytes (40 x 32), the upload buffer is aligned(32) and its pitch 2048, the frame a memalign(32) buffer (8 is enough for the source) */
-        if (!((uintptr_t)ui & 7)) for (int y=0;y<480;++y) shz_memcpy32(upload+y*1024,ui+y*640,640*2);
-        else for (int y=0;y<480;++y) dce_memcpy(upload+y*1024,ui+y*640,640*2);
-        pvr_txr_load(upload,ui_texture,UPLOAD_BYTES);
+    const uint64_t ui_started = timer_us_gettime64();
+    /* an unchanged frame (main.c's page cache) is not compared or uploaded again */
+    if (upload && !(ui_hold && ui_uploaded)) {
+        ui_stage(ui);
         ui_uploaded=1;
     }
+    if (upload)
+        ui_send(ui_started);
     ui_hold=0;
     MTP_SCENE_END(MTP_UPLOAD);
     if (loaded) {

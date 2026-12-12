@@ -184,12 +184,13 @@ class MenuBuffersTest(unittest.TestCase):
     def test_the_scene_upload_buffer_lives_with_the_menu(self):
         scene = strip_comments(read("src/scene.c"))
         self.assertIn("static uint16_t *upload;", scene)
-        self.assertIn("upload=memalign(32,UPLOAD_BYTES);", scene)
+        self.assertIn("upload=memalign(32,UI_BYTES);", scene)
         self.assertRegex(scene, r"(?s)void scene_shutdown\(void\) \{.*?free\(upload\);\s*upload=NULL;")
         self.assertEqual(1024 * 512 * 2, 1048576)
         init = functions(read("src/scene.c"))["scene_init"]
         self.assertRegex(init, r"(?s)if \(!upload\) \{.*?pvr_mem_free\(ui_texture\);.*?return -1;")   # a failed alloc gives the texture back
-        self.assertIn("memset(upload,0,UPLOAD_BYTES);", init)   # the margin of the texture stays transparent black
+        # the margin of the texture stays transparent black
+        self.assertIn("shz_memset8(upload,0,UI_BYTES);", init)
 
     def test_dead_buffers_are_not_reachable_from_a_level(self):
         """Only the menu loop (main.c), the credits roll and the audio stream use them. level.c reaches the credits only through credits_roll (level_credits, campaign_credits: the

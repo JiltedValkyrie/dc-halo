@@ -2,7 +2,7 @@
  * at build time: nothing here allocates, nothing grows. A line asks for each of its glyphs (glyph_pool_get): a slot already holding it is reused, else a free slot
  * or the least recently used slot of an EARLIER line is taken (the caller uploads that glyph's 128 B into the slot: fresh = 1). A line with more than GLYPH_POOL_SLOTS
  * distinct glyphs drops the rest (-1: the caller draws nothing for it): the hard cap, never over 12 KB. Plain C: the host tests run it (tests/glyph_pool_test.c).
- * The upload itself (pvr_txr_load of the slot's block, src/subtitles.c) is the caller's. */
+ * The copy to VRAM is the caller's (src/ja_glyphs.c: by PVR DMA). */
 #ifndef DCE_GLYPH_POOL_H
 #define DCE_GLYPH_POOL_H
 

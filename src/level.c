@@ -53334,6 +53334,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
 #endif
     vram_job_pump();
     pvr_scene_begin();
+    ja_glyphs_frame();   /* the glyph pool's line; its changed slots start their copy */
     pvr_list_begin(PVR_LIST_OP_POLY);
     verts_left = LIST_VERTEX_BUDGET;
     update_glow_time();
