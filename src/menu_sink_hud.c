@@ -56,6 +56,8 @@ static int dossier_alloc(dossier_atlas_t *a, font_id_t id) {
     const int th = pow2_at_least(h);
     if (w < th)
         return -1;
+    if (w & (w - 1))
+        return -1;   /* the texture's width: a power of two, so whole bytes a row */
     const size_t bytes = (size_t)w * th / 2;
     if (bytes > DOSSIER_VRAM_MAX - dossier_vram)
         return -1;
