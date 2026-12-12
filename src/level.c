@@ -1604,6 +1604,9 @@ static void skull_art_sync(void);   /* sync_actor_models: the skulls as placemen
 static const mp_kill_box_t *mp_kill_rows;   /* the running match's kill boxes, in ng_buf */
 static unsigned mp_kill_n;
 static unsigned mp_kill_said;   /* KILL BOX rows this match */
+static float mp_world_floor;    /* a Halo 2 arena's out-of-world height */
+static uint8_t mp_world_floor_ok;
+static unsigned mp_out_said;    /* OUT OF WORLD rows this match */
 static const mp_lift_t *mp_lift_rows;   /* the running match's lifts (level_multiplayer_run), mp_lift_n of them; none off the three arenas */
 static unsigned mp_lift_n;
 /* #499 (2026-12-03: "we cannot have invisible / unsounded lifts") and F15.tele's cue for everyone: the lifts' hum (their look is the arena's own lift surfaces), the pads' cue heard by everyone. DEPARTURE (CE: the lifts are Halo 2 phantoms with no look or sound,
@@ -58413,6 +58416,8 @@ static void mp_level_kill_boxes_load(const mp_run_t *r) {
     mp_kill_rows = (const mp_kill_box_t *)r->ng.kill;
     mp_kill_n = r->ng.kills;
     mp_kill_said = 0;
+    mp_world_floor_ok = 0;
+    mp_out_said = 0;
     if (mp_kill_n)
         printf("MULTIPLAYER kill boxes: %u\n", mp_kill_n);
 }
@@ -58433,13 +58438,49 @@ static int mp_level_kill_box_hit(int p) {
     return 1;
 }
 
-/* Each living body against one kill box a tick, at its centre (mp_kill.h). Not inlined: the
- * match step stays the size it was. */
+/* The lowest bound of the level's chunks less the kill floor margin (outpost_killz.h): no
+ * ground lies under it, so a body there has left the world. Worked out at the first tick,
+ * after the level's chunks are in; one row. No chunk: a floor that never kills. */
+static float mp_level_world_floor(void) {
+    if (mp_world_floor_ok)
+        return mp_world_floor;
+    float lowest = OKZ_NONE;
+    for (uint32_t i = 0; chunks && i < counts[2]; i++) {
+        if (chunks[i].lo[2] < lowest)
+            lowest = chunks[i].lo[2];
+    }
+    mp_world_floor = okz_floor(lowest);
+    mp_world_floor_ok = 1;
+    printf("MULTIPLAYER out of world below z %.1f\n", (double)mp_world_floor);
+    return mp_world_floor;
+}
+
+/* Body p under the world's floor on a Halo 2 arena: the kill box's damage, so a body that
+ * leaks out of an arena without a kill box dies instead of falling for ever. */
+static void mp_level_out_of_world(int p, const float pos[3]) {
+    if (!mp_level_kill_box_hit(p))
+        return;
+    if (mp_out_said++ < MP_KILL_ROWS)
+        printf("OUT OF WORLD: player %d at (%.1f, %.1f, %.1f)\n", p, (double)pos[0],
+               (double)pos[1], (double)pos[2]);
+}
+
+/* Each living body against the world's floor (Halo 2 arenas) and one kill box a tick, at its
+ * centre (mp_kill.h). Not inlined: the match step stays the size it was. */
 static __attribute__((noinline)) void mp_level_kill_boxes(const mp_run_t *r) {
     const int n = r->match.game.count < MP_MAX_PLAYERS ? r->match.game.count : MP_MAX_PLAYERS;
-    for (int p = 0; p < n && mp_kill_n; p++) {
+    float floor_z = -OKZ_NONE;
+    if (fall_h2_arena)
+        floor_z = mp_level_world_floor();
+    for (int p = 0; p < n; p++) {
         const mp_body_t *b = &r->body[p];
         if (!b->alive)
+            continue;
+        if (okz_below(b->pos[2], floor_z)) {
+            mp_level_out_of_world(p, b->pos);
+            continue;
+        }
+        if (!mp_kill_n)
             continue;
         const unsigned k = mp_kill_box_due((uint32_t)gameplay.tick, (unsigned)p, mp_kill_n);
         const float centre[3] = { b->pos[0], b->pos[1], b->pos[2] + MP_KILL_CENTRE_Z };
