@@ -2802,7 +2802,6 @@ static int torch_c_bake(const pak_texture *e, const torch_c_list_t *lst, int idx
 #include "tex_async.h"   /* #596: in-play texture reads on the reader thread */
 #if DCE_MULTIPLAYER
 #include "sh4der_pvrx.h"   /* level pictures to RAM and back (tex_spill) */
-#include "pvrx_owner.h"
 #endif
 #include "pvrx_bench.h"
 /* upload_src's file as a reader-thread source (tex_async_source): 0 bitmaps.pak, 1 the arena's .h2bm, 2 Zanzibar's sky; 255 the gallery's (read in the frame) */
@@ -3605,15 +3604,15 @@ static void tex_note_return(gpu_texture *t) {
 #if DCE_MULTIPLAYER
 /* In a match a BSP floor or wall map not drawn for a while may leave VRAM when it runs low: its
  * texels go to RAM by the PVR's DMA channel in the background and come back the same way when it
- * is drawn again. Until it is back it is not drawn. One copy at a time, started, finished or
- * stopped at the start of a frame (tex_spill_tick), never waited for. The copy table and the
+ * is drawn again. Until it is back it is not drawn. One copy at a time, queued and read at the
+ * start of a frame (tex_spill_tick), never waited for or stopped. The copy table and the
  * candidates are one heap block from the end of the match load to tex_ram_end. */
 #define TEX_SPILL_ROWS 64u
 #define TEX_SPILL_MAX_BYTES (128u * 1024u)
 #define TEX_SPILL_FLOOR (1024u * 1024u + TEX_RAM_MARGIN)
 #define TEX_SPILL_LOW (448u * 1024u + TEX_SPILL_MAX_BYTES)   /* VRAM free under this: one goes */
 #define TEX_SPILL_EVERY 16u          /* frames between two looks for a picture to send or bring */
-#define TEX_SPILL_STUCK_FRAMES 8u    /* a copy still running after this many frames is stopped */
+#define TEX_SPILL_STUCK_FRAMES 8u    /* a copy still running after this many frames counts late */
 #define TEX_SPILL_RETRY_FRAMES 60u   /* no copy back for this long after one found no header room */
 
 enum {
@@ -3627,14 +3626,15 @@ typedef struct {
     void *ram;
 } tex_spill_row_t;
 
-static struct {
+static struct __attribute__((aligned(8))) {
     tex_spill_row_t *row;     /* TEX_SPILL_ROWS rows, the candidates after them */
     uint16_t *cand;
     uint32_t cand_n;
     int32_t want;             /* a picture in RAM drawn since the last frame, -1 none */
     int32_t job_entry;
     pvr_ptr_t job_vram;
-    uint32_t job_frame;       /* light_frame the copy started */
+    vram_job_t copy;          /* the queued copy (vram_copy.h) */
+    uint32_t job_frame;       /* light_frame the copy started, or was last counted late */
     uint8_t job;              /* TEX_SPILL_IDLE, TEX_SPILL_OUT or TEX_SPILL_IN */
     uint8_t job_row;
     uint16_t retry_wait;      /* frames left before a picture in RAM may start back */
@@ -3644,7 +3644,7 @@ static struct {
     uint32_t refused;
     uint32_t stuck;
     uint32_t drawn_without;   /* draws skipped while the picture was in RAM */
-} tex_spill __attribute__((aligned(8))) = { .want = -1 };
+} tex_spill = { .want = -1 };
 _Static_assert(sizeof(tex_spill) % 8u == 0, "shz_memset8 clears it");
 
 static int tex_spill_row_of(int entry) {
@@ -3682,13 +3682,20 @@ static int tex_spill_oldest(void) {
     return best;
 }
 
-/* The channel is ours from here to tex_spill_settle or tex_spill_abort. */
+/* The copy is queued; tex_spill_settle reads its end. */
 static void tex_spill_job(uint8_t job, int entry, int k, pvr_ptr_t vram) {
     tex_spill.job = job;
     tex_spill.job_entry = entry;
     tex_spill.job_row = (uint8_t)k;
     tex_spill.job_vram = vram;
     tex_spill.job_frame = light_frame;
+}
+
+/* The queue took the copy, or why not: a full queue tries again later, a refusal counts. */
+static int tex_spill_queued(int got) {
+    if (got == VRAM_COPY_FAILED)
+        tex_spill.refused++;
+    return got == VRAM_COPY_RUNNING;
 }
 
 /* The oldest candidate starts its copy to RAM; it stays drawable until the copy is done. */
@@ -3703,15 +3710,10 @@ static void tex_spill_start_out(void) {
     void *ram = memalign(32, bytes);
     if (!ram)
         return;
-    if (!pvrx_owner_take(PVRX_OWNER_LEVEL)) {
-        free(ram);
-        return;
-    }
     pvr_ptr_t vram = textures[e].mem;
-    if (sh4der_pvrx_vram_download_start(ram, vram, bytes, SH4DER_PVRX_AREA_64) < 0) {
-        pvrx_owner_give(PVRX_OWNER_LEVEL);
+    const int got = vram_job_start_dir(&tex_spill.copy, VRAM_TO_RAM, vram, ram, bytes, NULL);
+    if (!tex_spill_queued(got)) {
         free(ram);
-        tex_spill.refused++;
         return;
     }
     tex_spill.row[k].entry = e;
@@ -3730,15 +3732,10 @@ static void tex_spill_start_in(int entry) {
     pvr_free_valid = 0;
     if (!vram)
         return;
-    if (!pvrx_owner_take(PVRX_OWNER_LEVEL)) {
+    void *ram = tex_spill.row[k].ram;
+    const int got = vram_job_start_dir(&tex_spill.copy, VRAM_TO_VIDEO, vram, ram, bytes, NULL);
+    if (!tex_spill_queued(got)) {
         pvr_mem_free(vram);
-        return;
-    }
-    if (sh4der_pvrx_vram_upload_start(vram, tex_spill.row[k].ram, bytes,
-                                      SH4DER_PVRX_AREA_64) < 0) {
-        pvrx_owner_give(PVRX_OWNER_LEVEL);
-        pvr_mem_free(vram);
-        tex_spill.refused++;
         return;
     }
     tex_spill_job(TEX_SPILL_IN, entry, k, vram);
@@ -3790,47 +3787,49 @@ static void tex_spill_finish_in(void) {
     tex_spill.back++;
 }
 
-static int tex_spill_busy(void) {
-    if (tex_spill.job == TEX_SPILL_IN)
-        return sh4der_pvrx_vram_upload_busy();
-    return sh4der_pvrx_vram_download_busy();
-}
-
-/* Ends (or stops, when still running) our copy and frees the channel. */
-static void tex_spill_end(void) {
-    if (tex_spill.job == TEX_SPILL_IN)
-        sh4der_pvrx_vram_upload_end();
-    else
-        sh4der_pvrx_vram_download_end();
-    pvrx_owner_give(PVRX_OWNER_LEVEL);
-}
-
-/* The running copy is stopped: a copy out keeps the VRAM, a copy in keeps the RAM copy. */
-static void tex_spill_abort(void) {
-    tex_spill_end();
+/* The copy failed (its end is past): a copy out keeps the VRAM, a copy in keeps the RAM copy. */
+static void tex_spill_failed(void) {
+    tex_spill.refused++;
     if (tex_spill.job == TEX_SPILL_OUT) {
         tex_spill_row_clear(tex_spill.job_row);
     } else {
         pvr_mem_free(tex_spill.job_vram);
         pvr_free_valid = 0;
     }
-    tex_spill.job = TEX_SPILL_IDLE;
 }
 
-/* The running copy: done, still going, or stuck. */
+/* The queued copy: done, failed, or still going (never stopped: a late one is counted). */
 static void tex_spill_settle(void) {
-    if (tex_spill_busy()) {
+    const int state = vram_job_poll(&tex_spill.copy);
+    if (state == VRAM_JOB_RUNNING) {
         if (light_frame - tex_spill.job_frame > TEX_SPILL_STUCK_FRAMES) {
             tex_spill.stuck++;
-            tex_spill_abort();
+            tex_spill.job_frame = light_frame;
         }
         return;
     }
-    tex_spill_end();
-    if (tex_spill.job == TEX_SPILL_OUT)
+    if (state != VRAM_JOB_DONE)
+        tex_spill_failed();
+    else if (tex_spill.job == TEX_SPILL_OUT)
         tex_spill_finish_out();
     else
         tex_spill_finish_in();
+    tex_spill.job = TEX_SPILL_IDLE;
+}
+
+/* A load or the unload, between scenes: the queued copy ends before its RAM and VRAM go. A
+ * copy that still has not ended keeps its RAM for good (128 KB at most), so it never lands
+ * in a freed block. */
+static void tex_spill_wait(void) {
+    vram_job_stop();
+    if (vram_job_poll(&tex_spill.copy) != VRAM_JOB_RUNNING) {
+        tex_spill_settle();
+        return;
+    }
+    printf("TEX spill: a copy had not ended at the unload; its RAM is kept\n");
+    vram_job_cancel(&tex_spill.copy);
+    tex_spill.row[tex_spill.job_row].entry = -1;
+    tex_spill.row[tex_spill.job_row].ram = NULL;
     tex_spill.job = TEX_SPILL_IDLE;
 }
 
@@ -3929,7 +3928,7 @@ static void tex_spill_drop(void) {
     if (!tex_spill.row)
         return;
     if (tex_spill.job != TEX_SPILL_IDLE)
-        tex_spill_abort();
+        tex_spill_wait();
     for (uint32_t k = 0; k < TEX_SPILL_ROWS; k++) {
         const int32_t e = tex_spill.row[k].entry;
         if (e < 0)
@@ -4302,7 +4301,7 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
             tex_make_room(entry);
         uint64_t t0 = timer_us_gettime64();
         upload_self = gallery_on ? -1 : entry;
-        tex_lazy.background = (uint8_t)in_play;
+        tex_lazy.background = (uint8_t)!loading_textures;   /* play and the gallery: a job */
         PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
         for (unsigned i = 0; !t->mem && loading_textures && upload_result == UPLOAD_DMA_BUSY
                              && i < UPLOAD_BUSY_TRIES; i++) {
@@ -32754,7 +32753,7 @@ static void video_setup_target(const video_t *video) {
 
 /* Level PVR set-up and tear-down: the video mode first (pvr_shutdown before vid_set_mode), then the PVR. */
 static void level_pvr_start(const video_t *video) {
-    vram_job_stop();
+    vram_dma_off();
     tex_lazy_forget();
     pvr_shutdown();
     loading_forget_text_sheet();   /* F121: the pool is gone with the PVR */
@@ -32793,6 +32792,7 @@ static void level_pvr_start(const video_t *video) {
         pvrx_bench_once();   /* a campaign test image's PVR-DMA copy check, once a boot */
 #endif
         ta_watch_start();   /* the TA out-of-memory interrupts counted for the serial line (ta_watch.c) */
+        vram_dma_on();   /* after the bench: the queue takes the copy channel */
         pvr_set_zclip(sky_zclip(sky_depth_legacy));   /* the background plane's depth, below the sky's 1/w band (sky_depth.h); pvr_init resets it to 0.0001 */
 #if DCE_MULTIPLAYER
         if (world_pt_bin) {   /* #92: OpenCE's ALPHAREF 0x7F (rasterizer_xbox_environment.c:1077): a texel passes at alpha 128 and up */
@@ -32837,7 +32837,7 @@ static void level_pvr_start(const video_t *video) {
 }
 
 static void menu_pvr_start(void) {
-    vram_job_stop();
+    vram_dma_off();
     tex_lazy_forget();
     pvr_shutdown();
     loading_forget_text_sheet();
@@ -32846,6 +32846,7 @@ static void menu_pvr_start(void) {
     scr_off = hud_off = 0.0f; scr_mid = view_half_w = 320.0f;
     vid_set_mode(DM_640x480, PM_RGB565);
     pvr_init_defaults();
+    vram_dma_on();
     shadow_mod_on = 0;   /* KOS defaults: no modifier list */
     shadow_mod_cmd = prim_mod_cmd = mod_vertex_charge = 0;
     shadow_tex_forget();

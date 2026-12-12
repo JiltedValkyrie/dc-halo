@@ -163,13 +163,14 @@ void alloc_owner_rows(const char *where) {
 #endif
 
 #if SERIAL_VERBOSE && defined(_arch_dreamcast)   /* the host test (tests/test_alloc_owner.py) builds this file without KOS */
-/* #340 VRAM MAP (PARITYTEST only: the link wraps pvr_mem_malloc / pvr_mem_free when SERIAL_VERBOSE=1, Makefile). KOS pvr_mem is dlmalloc with its chunk headers in VRAM, so the
+/* #340 VRAM MAP (PARITYTEST only: the link wraps pvr_mem_malloc when SERIAL_VERBOSE=1,
+ * Makefile; every link wraps pvr_mem_free in vram_copy.c, which calls alloc_vram_free_row).
+ * KOS pvr_mem is dlmalloc with its chunk headers in VRAM, so the
  * order of the allocations decides which texture sits next to which. One VRAMMAP row an allocation or free with its address, bytes and caller (sh-elf-addr2line with the image's ELF);
  * allocations that follow each other in VRAM merge into one run row (a load fills the pool in order: a few rows, not one a texture). At most VRAM_MAP_ROWS rows a PVR start
  * (alloc_vram_new_pvr, level.c level_pvr_start / menu_pvr_start), the cap said once; a run still open is printed at the end of a load (alloc_vram_flush) or by the next row. */
 #include <kos.h>
 pvr_ptr_t __real_pvr_mem_malloc(size_t n);
-void __real_pvr_mem_free(pvr_ptr_t p);
 #define VRAM_MAP_ROWS 400u
 #define VRAM_MAP_GAP 64u   /* a dlmalloc chunk header and the 32 B rounding: the next allocation of a run starts within this of the last one's end */
 static unsigned vram_rows, vram_capped;
@@ -207,12 +208,17 @@ pvr_ptr_t __wrap_pvr_mem_malloc(size_t n) {
     run_first = a; run_end = a + n; run_bytes = (uint32_t)n; run_n = 1; run_caller = caller;
     return p;
 }
-void __wrap_pvr_mem_free(pvr_ptr_t p) {
-    if (p) {
-        alloc_vram_flush();
-        if (!tag_busy && vram_row()) { tag_busy = 1; printf("VRAMMAP - %08lx from %08lx\n",(unsigned long)(uintptr_t)p, (unsigned long)(uintptr_t)__builtin_return_address(0)); tag_busy = 0; }
-    }
-    __real_pvr_mem_free(p);
+/* The row of a freed block: vram_copy.c's pvr_mem_free wrap calls it before the free. */
+void alloc_vram_free_row(void *p, void *caller) {
+    if (!p)
+        return;
+    alloc_vram_flush();
+    if (tag_busy || !vram_row())
+        return;
+    tag_busy = 1;
+    printf("VRAMMAP - %08lx from %08lx\n", (unsigned long)(uintptr_t)p,
+           (unsigned long)(uintptr_t)caller);
+    tag_busy = 0;
 }
 #endif
 
@@ -261,5 +267,13 @@ void *__wrap_memalign(size_t align, size_t n) {
 void __wrap_free(void *p) {
     owner_drop(p);
     __real_free(p);
+}
+#endif
+
+#if !SERIAL_VERBOSE && defined(_arch_dreamcast)
+/* Without the VRAM MAP rows a freed block prints nothing (vram_copy.c's wrap calls it). */
+void alloc_vram_free_row(void *p, void *caller) {
+    (void)p;
+    (void)caller;
 }
 #endif

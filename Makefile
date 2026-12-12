@@ -78,6 +78,13 @@ OBJS    += build/sh4dow_dc.o
 OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o build/sh4der_torch.o
 # The PVR-DMA copies between RAM and video memory (sh4der_pvrx.c); the link keeps only the calls used.
 OBJS    += build/sh4der_pvrx.o
+# The PVR DMA queue (sh4der_dmaq.c) owns the DMA channel; it opens its gate at every scene
+# finish and shuts it at every begin, which the two link-time wraps report. vram_copy.c wraps
+# pvr_mem_free: a block a copy still writes into is freed only once that copy has ended.
+OBJS    += build/sh4der_dmaq.o build/sh4der_pvrx_wrap.o build/sh4der_pvrx_wrap_begin.o
+DMAQ_WRAPS = -Wl$(comma)--wrap=pvr_scene_begin$(comma)--wrap=pvr_scene_begin_txr
+DMAQ_WRAPS += -Wl$(comma)--wrap=pvr_scene_begin_rtt$(comma)--wrap=pvr_scene_finish
+DMAQ_WRAPS += -Wl$(comma)--wrap=pvr_mem_free
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_map.py --map a10 stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
@@ -185,7 +192,8 @@ build/main.o build/serial_out.o build/level.o build/menu.o build/menu_draw.o: EX
 build/bbalog.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DNET_LOG=$(NET_LOG)
 build/bbalog.o: $(SERIAL_STAMP)
 build/serial_out.o: $(SERIAL_STAMP)
-# #340 VRAM MAP: a SERIAL_VERBOSE=1 link also wraps pvr_mem_malloc / pvr_mem_free (alloc_tag.c, PARITYTEST only; a release link and its objects are unchanged).
+# #340 VRAM MAP: a SERIAL_VERBOSE=1 link also wraps pvr_mem_malloc (alloc_tag.c, PARITYTEST
+# only; a release link and its objects are unchanged).
 # alloc_tag.o (HEAP GATE) also has its own stamp holding the link's wrap condition, so the wrappers and the --wrap flags always agree (b12: an empty alloc_tag.o from the
 # older rule was newer than an unchanged serial stamp, so it was not rebuilt)
 ALLOC_WRAP_STAMP = build/alloc_wrap_stamp.txt
@@ -369,13 +377,16 @@ build/sh4dow_dc.o: $(SH4DER_CORE)/src/sh4dow_dc.c $(MATH_STAMP)
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 
+# The begin wrap also wraps pvr_scene_begin_rtt (the ocean gallery renders to a texture).
+build/sh4der_pvrx_wrap_begin.o: MATHFLAGS += -DSH4DER_PVRX_HAVE_RTT
+
 build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c $(MATH_STAMP)
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 
 $(TARGET): $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 	@mkdir -p $(DC_OUT)
-	kos-cc -Wl$(comma)--wrap=pvr_prim $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc$(comma)--wrap=pvr_mem_free) $(if $(filter 1,$(NET_LOG)),-Wl$(comma)--wrap=net_input$(comma)--wrap=net_reg_device) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
+	kos-cc -Wl$(comma)--wrap=pvr_prim $(DMAQ_WRAPS) $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc) $(if $(filter 1,$(NET_LOG)),-Wl$(comma)--wrap=net_input$(comma)--wrap=net_reg_device) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 
 # TC-1 (Parity 4.1a audit): a numbered image's name decides SERIAL_VERBOSE, the dev screens and the PVR tier, and a TESTER name (no PARITYTEST) keeps every test and A/B switch at its default.
 # Every switch above is `?=`, so an environment variable or a make argument of the same name beats the name; this prerequisite (first, before the compile) refuses a numbered CDI_OUT whose switches

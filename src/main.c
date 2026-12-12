@@ -374,10 +374,11 @@ static void draw_resident_menu(const menu_t *m,int controller,uint64_t now) {
 static int wide_live_test(menu_t *m) {
     scene_shutdown();
     title_buffers_shutdown();
-    vram_job_stop();
+    vram_dma_off();
     pvr_shutdown();
     vid_set_mode(DM_768x480, PM_RGB565);
     pvr_init_defaults();
+    vram_dma_on();
     crt_filter_forget();   /* #155: the PVR's textures went */
 #if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303 */
@@ -409,10 +410,11 @@ static int wide_live_test(menu_t *m) {
     scene_set_frame_offset(0.0f);
     scene_shutdown();
     title_buffers_shutdown();
-    vram_job_stop();
+    vram_dma_off();
     pvr_shutdown();
     vid_set_mode(DM_640x480, PM_RGB565);
     pvr_init_defaults();
+    vram_dma_on();
     crt_filter_forget();   /* #155 */
 #if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303 */
@@ -779,6 +781,7 @@ int main(int argc, char **argv) {
     stack_peak_start();   /* PARITYTEST image only; the row is printed with HEAP after load (level.c) */
 #endif
     pvr_init_defaults();
+    vram_dma_on();   /* the PVR DMA queue owns the copy channel from here */
     sfx_aica_reclaim();   /* R2: +60 KB AICA (KOS reserve 0x21004-0x2FFFF): before ANY sound loads, so the pool is whole; prints "AICA pool N KB" */
     menu_t menu;
     {   /* a dev image (6f's build writes /cd/devmode.bin 'DEVM'; promote_image.py patches the release copy to 'RELS'): the DEBUG tab and '-dev' in the version */

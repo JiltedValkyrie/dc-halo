@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # which builds need it.
 # tools/setup-repos.ps1 holds the same names, folders, urls and refs (tests/test_fresh_deps.py keeps them equal).
 REPOS = {
-    "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "605210851dd6e76dbf01b9a2a655863904cd9834", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
+    "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "67815c61317b104a8f2aa0e537bd07be1de27c6f", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
     "Invader definitions": ("third_party/invader", "https://github.com/SnowyMouse/invader.git", None, "src/tag/hek/definition", ("campaign", "multiplayer", "both")),
     "OpenCE": ("third_party/OpenCE", "https://github.com/OpenCommunityEdition/OpenCE.git", None, ".git", ("multiplayer", "both")),
 }
@@ -47,7 +47,7 @@ SUBMODULES = {
 # sha256 (tree_digest) of the parts of each pinned tree the game compiles or its tests read: a copy without .git is checked by its content.
 TREES = {
     "": (("include", "src", "test", "bench", "example", "Makefile", "README.md", "LICENSE", "AGENTS.md"),
-         "09beb3b454110df69332f90a3f338f5092e97972f0e73dbdd37696c8368d94f0"),
+         "0a1fe97f5b8b9414bdb50beaed919b58bacc52cd5873ddba5e72641a8d11078f"),
     "third_party/kosmaths": (("include", "tests", "LICENSE"), "5a1e47fd19dd1b77d0c8204f36da767fb4cbd69df5426734d525b8a0a3028bcf"),
     "third_party/sh4zam": (("include", "source"), "a8b288cf3336396512e01106d002230e5442a50831eda88b9967831adc5f2204"),
 }

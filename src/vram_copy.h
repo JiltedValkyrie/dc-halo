@@ -1,24 +1,26 @@
-/* Whole textures copied from RAM to video memory by PVR DMA, under PVRX_OWNER_COPY.
+/* Textures copied between RAM and video memory through the SH4DER-PVR DMA queue
+   (sh4der_dmaq.h), the one owner of the PVR's DMA channel.
+   The queue starts a copy only between a scene's finish and the next scene's begin, so no
+   copy runs while vertices are sent. A copy asked for while a frame is drawn lands after
+   that frame is handed off: the caller draws its stand-in until the job reads DONE.
+   A running copy is never stopped. A job cancelled before its end keeps its RAM until the
+   queue reports it finished (vram_job_pump frees it then), and a pvr_mem_free of a block a
+   copy still uses waits for that copy's end (the link wraps pvr_mem_free).
    The source is 32-byte aligned RAM and the length a whole number of 32-byte units
    (sh4der_pvrx_dma_ok); the destination a VRAM block of that length.
-   vram_copy waits for the end: only at a load, where no frame is drawn.
-   A job runs in the background while the game draws: one at a time on the channel. The
-   block is not drawn and the source not changed until the job reads DONE. vram_job_pump
-   ends a finished job; it runs at every frame start and in every vram_job_poll. A site
-   cancels its own job before it frees the block (the DMA is stopped first); vram_job_stop
-   lets any job finish before VRAM is freed wholesale (a PVR restart, a level release). */
+   vram_copy waits for the end: only between scenes (a load, before a frame begins).
+   vram_dma_off before every pvr_shutdown, vram_dma_on after every pvr_init. */
 #ifndef VRAM_COPY_H
 #define VRAM_COPY_H
 #include <stdint.h>
 #include <dc/pvr.h>
 #include "sh4der_pvrx.h"
-#include "pvrx_owner.h"
 
 enum {
     VRAM_COPY_DONE = 0,
-    VRAM_COPY_BUSY = -1,      /* another copy holds the channel: try again later */
-    VRAM_COPY_FAILED = -2,    /* a source or length the DMA cannot take, or a timeout */
-    VRAM_COPY_RUNNING = -3    /* a job's copy is still going */
+    VRAM_COPY_BUSY = -1,      /* the queue is full: try again later */
+    VRAM_COPY_FAILED = -2,    /* a source or length the DMA cannot take, or the queue is off */
+    VRAM_COPY_RUNNING = -3    /* a job's copy is queued or under way */
 };
 
 enum {
@@ -28,21 +30,30 @@ enum {
     VRAM_JOB_FAILED = 3
 };
 
-/* One background copy. own is freed when the copy ends or stops (NULL: the caller keeps
-   the source, which must then live until the job leaves RUNNING). */
+enum {
+    VRAM_TO_VIDEO = 0,        /* RAM to video memory */
+    VRAM_TO_RAM = 1           /* video memory to RAM */
+};
+
+/* One background copy. own is freed when the copy has ended (NULL: the caller keeps the
+   source, which must then live until the job leaves RUNNING). */
 typedef struct {
     pvr_ptr_t vram;
     void *own;
-    uint64_t started_us;
     uint8_t state;
+    uint8_t rec;              /* its record in vram_copy.c while RUNNING */
 } vram_job_t;
 
 int vram_copy(pvr_ptr_t vram, const void *src, uint32_t bytes);
 int vram_job_start(vram_job_t *job, pvr_ptr_t vram, const void *src, uint32_t bytes,
                    void *own);
+int vram_job_start_dir(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint32_t bytes,
+                       void *own);
 int vram_job_poll(vram_job_t *job);
 void vram_job_cancel(vram_job_t *job);
 void vram_job_pump(void);
 void vram_job_stop(void);
 int vram_channel_free(void);
+void vram_dma_on(void);
+void vram_dma_off(void);
 #endif

@@ -29,7 +29,6 @@
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include <malloc.h>
 #include "map_mp.h"
-#include "pvrx_owner.h"   /* one owner for the PVR-DMA channel */
 #include "vram_copy.h"    /* background copies to VRAM */
 #endif
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
@@ -838,15 +837,12 @@ static const char *h2hud_take_widgets(const uint8_t *buf, const h2hud_header_t *
     return NULL;
 }
 
-/* RAM to video memory by PVR-DMA, waited for: the loads (src 32 byte aligned, bytes a multiple
- * of 32) */
+/* RAM to video memory through the DMA queue, waited for: the loads (src 32 byte aligned,
+ * bytes a multiple of 32). 0 copied, -1 not. */
 static int h2_upload_now(pvr_ptr_t vram, const void *src, uint32_t bytes) {
-    if (!pvrx_owner_take(PVRX_OWNER_GUNS))
+    if (vram_copy(vram, src, bytes) != VRAM_COPY_DONE)
         return -1;
-    const int done = sh4der_pvrx_vram_upload(vram, src, bytes, SH4DER_PVRX_AREA_64,
-                                             SH4DER_PVRX_DMA_US);
-    pvrx_owner_give(PVRX_OWNER_GUNS);
-    return done;
+    return 0;
 }
 
 static void h2hud_compile(unsigned w, unsigned h) {
@@ -1260,8 +1256,9 @@ typedef struct {
 typedef struct {
     pvr_ptr_t mem;
     int block;               /* block held, -1 none */
-    int filling;             /* its upload still runs */
-    unsigned started;        /* frame its upload started */
+    int filling;             /* its upload is queued or runs */
+    unsigned started;        /* frame its upload started, or was last counted late */
+    vram_job_t copy;         /* the queued upload (vram_copy.h) */
     unsigned used;           /* last frame drawn from */
     h2guns_page_t page;
 } h2guns_slot_t;
@@ -1299,11 +1296,9 @@ typedef struct __attribute__((aligned(H2_STATE_ALIGN))) {
     unsigned wait_from[H2GUNS_HANDS];   /* frame the hand's block was first missing */
     unsigned uploads;
     unsigned waits;          /* hand draws whose block was not in video memory yet */
-    unsigned stuck;          /* uploads stopped after H2GUNS_UPLOAD_FRAMES */
-    unsigned refused;        /* starts refused while the channel was idle */
+    unsigned stuck;          /* uploads still running H2GUNS_UPLOAD_FRAMES after the start */
+    unsigned refused;        /* uploads the queue refused or failed */
     unsigned fallbacks;      /* hand draws on the Halo CE crosshair and ammo block */
-    unsigned busy_elsewhere; /* frames the channel was busy with none of our uploads */
-    unsigned busy_run;       /* such frames in a row */
     unsigned wait_block[H2GUNS_HANDS];  /* the block each waiting hand waits for */
 } h2guns_state_t;
 _Static_assert(sizeof(h2guns_state_t) % H2_STATE_ALIGN == 0, "shz_memset8 clears it");
@@ -1314,31 +1309,41 @@ static int h2guns_on(void) {
     return h2g && h2g->on;
 }
 
-/* Ends our upload and frees the channel; never ends another owner's copy */
-static void h2guns_end_upload(void) {
-    if (!pvrx_owner_is(PVRX_OWNER_GUNS))
-        return;
-    sh4der_pvrx_vram_upload_end();
-    pvrx_owner_give(PVRX_OWNER_GUNS);
+/* Between scenes: every queued upload ends. 1 when none still runs; an upload that has not
+ * ended keeps its source and its slot, so it never lands in a freed block. */
+static int h2guns_uploads_ended(void) {
+    vram_job_stop();
+    int ended = 1;
+    for (unsigned s = 0; s < H2GUNS_SLOTS; s++) {
+        h2guns_slot_t *slot = &h2g->slot[s];
+        if (vram_job_poll(&slot->copy) != VRAM_JOB_RUNNING)
+            continue;
+        vram_job_cancel(&slot->copy);
+        slot->mem = NULL;
+        ended = 0;
+    }
+    if (!ended)
+        printf("H2GUNS: an upload had not ended at the unload; its RAM and VRAM are kept\n");
+    return ended;
 }
 
 static void h2guns_release(void) {
-    h2guns_end_upload();
     if (!h2g)
         return;
     if (h2g->on) {
-        printf("H2GUNS: %u block uploads, %u hand draws waited; PVR-DMA failed: %u stuck, "
-               "%u refused, %u frames busy elsewhere; %u hand draws on the Halo CE HUD\n",
-               h2g->uploads, h2g->waits, h2g->stuck, h2g->refused,
-               h2g->busy_elsewhere, h2g->fallbacks);
+        printf("H2GUNS: %u block uploads, %u hand draws waited; PVR-DMA: %u late, "
+               "%u refused; %u hand draws on the Halo CE HUD\n",
+               h2g->uploads, h2g->waits, h2g->stuck, h2g->refused, h2g->fallbacks);
     }
+    const int ended = h2guns_uploads_ended();
     if (h2g->shared_mem)
         pvr_mem_free(h2g->shared_mem);
     for (unsigned s = 0; s < H2GUNS_SLOTS; s++) {
         if (h2g->slot[s].mem)
             pvr_mem_free(h2g->slot[s].mem);
     }
-    free(h2g->file);
+    if (ended)
+        free(h2g->file);
     free(h2g);
     h2g = NULL;
 }
@@ -1610,78 +1615,63 @@ static int h2guns_upload_stuck(const h2guns_slot_t *slot) {
     return h2g->frame - slot->started > H2GUNS_UPLOAD_FRAMES;
 }
 
-/* The channel owned or busy, but not by us */
-static int h2guns_channel_elsewhere(int busy) {
-    if (pvrx_owner_is(PVRX_OWNER_GUNS))
-        return 0;
-    return busy || !pvrx_owner_is(PVRX_OWNER_NONE);
-}
-
-/* The channel busy with none of our uploads: another user, waited for. Busy that long in a row
- * (a busy bit that never drops) counts as a failure and holds uploads back. */
-static void h2guns_busy_elsewhere(void) {
-    h2g->busy_elsewhere++;
-    h2g->busy_run++;
-    if (h2g->busy_run > H2GUNS_UPLOAD_FRAMES) {
-        h2g->busy_run = 0;
-        h2guns_back_off();
-    }
-}
-
-/* Once a frame: a finished upload makes its slot drawable. One still running after
- * H2GUNS_UPLOAD_FRAMES is stopped and its slot freed. */
-static void h2guns_settle(void) {
-    vram_job_pump();   /* a finished background copy gives the channel back first */
-    const int busy = sh4der_pvrx_vram_upload_busy();
-    if (h2guns_channel_elsewhere(busy)) {
-        h2guns_busy_elsewhere();
+/* An upload still running H2GUNS_UPLOAD_FRAMES after its start is counted late and holds
+ * new uploads back; it is never stopped. */
+static void h2guns_late(h2guns_slot_t *slot) {
+    if (!h2guns_upload_stuck(slot))
         return;
-    }
-    h2g->busy_run = 0;
-    int ended = 0;
+    slot->started = h2g->frame;
+    h2g->stuck++;
+    h2guns_back_off();
+}
+
+/* Once a frame: a finished upload makes its slot drawable, a failed one frees its slot. */
+static void h2guns_settle(void) {
+    vram_job_pump();
     for (int s = 0; s < H2GUNS_SLOTS; s++) {
         h2guns_slot_t *slot = &h2g->slot[s];
         if (!slot->filling)
             continue;
-        if (busy && !h2guns_upload_stuck(slot))
+        const int state = vram_job_poll(&slot->copy);
+        if (state == VRAM_JOB_RUNNING) {
+            h2guns_late(slot);
             continue;
-        if (busy) {
+        }
+        if (state != VRAM_JOB_DONE) {
             slot->block = -1;
-            h2g->stuck++;
+            h2g->refused++;
             h2guns_back_off();
         }
         slot->filling = 0;
-        ended = 1;
     }
-    if (ended)
-        h2guns_end_upload();
 }
 
-/* a new upload starts only after the last one finished: no other slot is filling then */
-static void h2guns_only_filling(int s) {
-    for (int other = 0; other < H2GUNS_SLOTS; other++)
-        h2g->slot[other].filling = 0;
-    h2g->slot[s].filling = 1;
+/* One upload at a time: 1 while a slot is still filling. */
+static int h2guns_any_filling(void) {
+    for (int s = 0; s < H2GUNS_SLOTS; s++) {
+        if (h2g->slot[s].filling)
+            return 1;
+    }
+    return 0;
 }
 
-/* Starts block b's upload into slot s by PVR-DMA. While the channel is busy it waits for a
- * later frame; a start refused on an idle channel counts as a failure. */
+/* Queues block b's upload into slot s. A full queue tries again a later frame; a refusal
+ * holds uploads back. */
 static void h2guns_upload(int s, unsigned b) {
     const h2guns_block_t *k = &h2g->blocks[b];
     h2guns_slot_t *slot = &h2g->slot[s];
     const uint32_t bytes = h2_4bpp_bytes(k->w, k->h);
-    if (h2guns_backing_off() || sh4der_pvrx_vram_upload_busy())
+    if (h2guns_backing_off() || h2guns_any_filling())
         return;
-    if (!pvrx_owner_take(PVRX_OWNER_GUNS))
+    const int got = vram_job_start(&slot->copy, slot->mem, h2g->file + k->at, bytes, NULL);
+    if (got == VRAM_COPY_BUSY)
         return;
-    if (sh4der_pvrx_vram_upload_start(slot->mem, h2g->file + k->at, bytes,
-                                      SH4DER_PVRX_AREA_64) < 0) {
-        pvrx_owner_give(PVRX_OWNER_GUNS);
+    if (got != VRAM_COPY_RUNNING) {
         h2g->refused++;
         h2guns_back_off();
         return;
     }
-    h2guns_only_filling(s);
+    slot->filling = 1;
     h2guns_page_init(&slot->page, slot->mem, k->w, k->h);
     slot->block = (int)b;
     slot->started = h2g->frame;
