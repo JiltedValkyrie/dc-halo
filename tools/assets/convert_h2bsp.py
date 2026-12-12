@@ -50,7 +50,7 @@ TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron":
              "dune": 58000, "warlock": 58500, "deltatap": 59000, "gemini": 59500, "elongation": 60000, "containment": 60500, "triplicate": 61000, "turf": 61500, "backwash": 62000,
              "coagulation": 62500, "headlong": 63000, "waterworks": 63500, "h2_beavercreek": 64000}   # #594: 500 ids each, up to 64499
 SHORT_NAMES = {"turf_bsp0": "turf", "beavercreek": "h2_beavercreek"}   # a BSP whose name is not its map's: its files are named after the map, as every build step names the arena
-CONVERT_VERSION = 6   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
+CONVERT_VERSION = 7   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM
@@ -733,8 +733,17 @@ def stored_chain(mp, name, side):
     return levels
 
 
+def glow_image(img, tint):
+    """A sunlight shaft's added colour: the base times itself (its detail is the same map at
+    the same scale) times the shader's tint."""
+    from PIL import Image
+    rgb = np.asarray(img.convert("RGB")).astype(np.float64) / 255.0
+    out = rgb * rgb * np.asarray(tint, np.float64)
+    return Image.fromarray(np.rint(out * 255.0).astype(np.uint8), "RGB").convert("RGBA")
+
+
 def texture_entry(mp, name, kind, limit, alpha=None, premultiply=False, relief=None,
-                  stored=False):
+                  stored=False, glow=None):
     """One Halo 2 bitmap as a bitmaps.pak entry (convert_bitmaps.py's own encoder: square side <= limit, mips, VQ from 32 x 32 up, colour format by alpha).
     alpha: an alpha-test base's cut-out bump (h2_shader_roles alpha), used only when the base's own alpha is solid (#163).
     premultiply: an additive base whose picture is its alpha (h2_shader_roles premultiply: plasma_alpha masks): colour x alpha before the alpha is dropped (#528).
@@ -756,6 +765,8 @@ def texture_entry(mp, name, kind, limit, alpha=None, premultiply=False, relief=N
             from PIL import Image
             px = np.asarray(img).astype(np.uint16)
             img = Image.fromarray(np.dstack([(px[..., :3] * px[..., 3:] + 127) // 255, px[..., 3]]).astype(np.uint8), "RGBA")
+        if glow is not None and kind == roles.ADD:
+            img = glow_image(img, glow)
         img.putalpha(255)   # an opaque or additive material ignores the alpha (H2 keeps a specular / mask there)
         fmt = cbm.FMT_565
     elif a.min() >= 250:
@@ -1004,8 +1015,10 @@ def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None,
             if r["base"] not in tags:
                 side_limit = HIRES_LIMIT if leaf in hires else limit
                 base_relief = (relief or {}).get(r["base"])
+                # One entry per base bitmap: the first shader met decides its glow for all.
                 e = texture_entry(mp, r["base"], r["kind"], side_limit, r.get("alpha"),
-                                  r.get("premultiply", False), base_relief)
+                                  r.get("premultiply", False), base_relief,
+                                  glow=r.get("glow"))
                 tags[r["base"]] = None if e is None else tag_base + len(entries)
                 if e:
                     entries.append((tags[r["base"]],) + e)

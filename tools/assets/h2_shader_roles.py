@@ -50,6 +50,9 @@ ROLES = {
     "sky_one_add_two_plus_two": dict(base=1, kind=ALPHA, two_sided=True),
     "two_alpha_clouds": dict(base=0, kind=ALPHA, two_sided=True),
     "overlay": dict(base=0, kind=ADD, two_sided=True),
+    # A sunlight shaft: base times its detail (the same map, same scale) times the tint in
+    # pixel constant 0, added to the frame.
+    "one_add_illum_detail": dict(base=0, kind=ADD, two_sided=True, glow=True),
     # No texture yet: water needs the CE swat path.
     "water_pool": dict(base=None, kind=ALPHA, two_sided=True),
     "water_edge_blend": dict(base=None, kind=ALPHA, two_sided=True),
@@ -90,6 +93,8 @@ def guess_base(names):
 
 
 IDENTITY_UV = (1.0, 1.0, 0.0, 0.0)
+CHANNEL_MAX = 255
+RGB_SHIFTS = (16, 8, 0)   # red, green, blue of an ARGB pixel constant
 # Map type: low nibble of a bitmap transform remap.
 MAP_BASE = 0
 MAP_DETAIL = 1
@@ -184,7 +189,8 @@ def role(mp, shader: str) -> dict:
     """The shader's role as a dict.
 
     Keys: template, bitmaps, base (bitmap tag name or None), base_uv (its uv_transforms row),
-    kind, two_sided, guessed, alpha (cut-out bump tag name or None), premultiply.
+    kind, two_sided, guessed, alpha (cut-out bump tag name or None), premultiply,
+    glow (the tint (r, g, b) 0..1 of a shaft that squares its base, or None).
     """
     tpl = template_name(mp, shader)
     names = mp.shader_bitmaps(shader)
@@ -213,4 +219,24 @@ def role(mp, shader: str) -> dict:
         guessed=guessed,
         alpha=alpha,
         premultiply=bool(row.get("premultiply", False)),
+        glow=glow_tint(mp, shader) if row.get("glow") else None,
     )
+
+
+def pixel_constants(mp, shader: str) -> tuple:
+    """shad -> its first postprocess definition's pixel constants (u32 ARGB each)."""
+    o = mp.tag_offset("shad", shader)
+    n, e = mp.block(o, 0x20)
+    if not n:
+        return ()
+    pn, po = mp.block(e, 0x0C)
+    return struct.unpack_from(f"<{pn}I", mp.m, po) if pn else ()
+
+
+def glow_tint(mp, shader: str):
+    """(r, g, b) 0..1 of pixel constant 0, or white when the shader has none."""
+    consts = pixel_constants(mp, shader)
+    if not consts:
+        return (1.0, 1.0, 1.0)
+    c = consts[0]
+    return tuple(((c >> shift) & CHANNEL_MAX) / CHANNEL_MAX for shift in RGB_SHIFTS)
