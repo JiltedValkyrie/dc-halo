@@ -50,6 +50,16 @@ int menu_draw_logo_shown(void);
 typedef int (*menu_draw_icon_fn)(const mw_sink_t *s, unsigned icon, int x, int y);
 void menu_draw_set_icon_hook(menu_draw_icon_fn hook);
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* The map marks before a match map's name on SET UP MATCH and in the lobby (menu_marks.h).
+ * The hook draws mark `mark` (MAP_MARK_*) with its top left at (x, y) in the colour `argb` on
+ * `s` and returns 1, or returns 0 when it cannot (another sink, no marks loaded): the name is
+ * then drawn as before. main.c sets menu_frame_mark; NULL (the default, host tests): no marks. */
+typedef int (*menu_draw_mark_fn)(const mw_sink_t *s, unsigned mark, int x, int y,
+                                 uint32_t argb);
+void menu_draw_set_mark_hook(menu_draw_mark_fn hook);
+#endif
+
 /* The note the VIDEO card shows for a row (tests compare it with what is drawn: every word of it must show). */
 const char *menu_draw_video_note(const menu_t *m, int tab, int row);
 

@@ -31,6 +31,7 @@ WEIGHT_TOP = 1_000_000_000   # libisofs: higher = lower block; the padding file 
 BOOT_FILE = "/1ST_READ.BIN"   # not in the folder: mkdcdisc adds the -e executable under this name, before it applies the sort file
 
 ROOT_FILES = ("logo.argb", "logo_title.argb", "fonts.pak", "dossier_fonts.pak", "dossier_fonts_ru.pak", "dossier_fonts_ja.pak", "ja_pause.pak", "ja_settings.pak", "ja_controls.pak", "ja_video.pak", "ja_wide.pak", "dossier_fonts_el.pak", "lang_ru.bin", "lang_pt.bin", "lang_fr.bin", "lang_it.bin", "lang_de.bin", "lang_ja.bin", "lang_el.bin", "subtitle_font_latin.pak", "subtitle_font_ru.pak", "hud_fonts_ru.pak", "hud_fonts_el.pak", "subtitle_font_el.pak", "difficulty.argb", "scene.bin", "back.pcm", "cursor.pcm", "forward.pcm")   # difficulty.argb: the menu's difficulty icons, read at boot (main.c)
+ROOT_FILES += ("map_marks.argb",)   # the MULTIPLAYER menus' map marks (main.c)
 ROOT_STREAMS = ("music.dat", "gallery_night.dcm", "gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm", "gallery_h2theme.dcm", "gallery_h2sky.bin", "gallery.pak", "credits.dcm", "credits_art.pak",
                 "dce_no_god_amongst_men.dcm", "dce_outpost_opening.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_outpost_endtheme.dcm")   # gallery.pak: DREAMCAST MAGIC slice 2, 25-30 MB on each disc
 START_FILES = ("map.bin", "weapons.bin", "bodymesh.bin", "tagindex.bin", "shield.bin", "vehicles.bin", "vehpaths.bin")

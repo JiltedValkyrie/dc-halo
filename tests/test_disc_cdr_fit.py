@@ -199,6 +199,7 @@ class Readers(unittest.TestCase):
         """Every src/ literal "/cd/<file>" of a one-disc root file sits in a reader that copes with its absence (stage_discs.ROOT_ONE_DISC comment).
         A new reader fails here until it is checked and added."""
         readers = {"audio.c", "discography.h", "outpost_intro.h", "outpost_reader_music.h", "level.c"}   # outpost_reader_music.h: outpost_intro_play.c falls back to the theme, then the page's song
+        readers.add("main.c")   # map_marks_load: no file, names without marks
         found = set()
         for f in sorted((ROOT / "src").glob("*.[ch]")):
             for name in re.findall(r'"/cd/([A-Za-z0-9_.]+)"', f.read_text(encoding="utf-8", errors="replace")):

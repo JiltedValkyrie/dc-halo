@@ -420,6 +420,18 @@ def write_logos(output):
         (output/name).write_bytes(bake_logo(source,canvas,fmt))
 
 
+def write_map_marks(output, scene):
+    """The MULTIPLAYER menus' map marks (src/menu_marks.h): the ring O from this ui.map, the "2"
+    from Halo 2's mainmenu.map. 2 KB, no VRAM."""
+    import map_marks
+    if not map_marks.available():
+        print("No Halo 2 mainmenu.map (tools/assets/h2_maps.py): no map marks, "
+              "the MULTIPLAYER menus show the names alone")
+        return
+    logo = scene.bitmap(scene.g.tags[(b"bitm", map_marks.CE_LOGO)]).convert("RGBA")
+    (output/map_marks.FILE).write_bytes(map_marks.build(logo)[0])
+
+
 def main():
     if "--logos-only" in sys.argv:   # no game files needed
         output=ROOT/"assets_build"/"menu"
@@ -435,6 +447,7 @@ def main():
     output.mkdir(parents=True,exist_ok=True)
     write_logos(output)
     (output/"difficulty.argb").write_bytes(difficulty_icons(scene))   # 9 KB, the title menu's CPU frame blits it: no VRAM
+    write_map_marks(output, scene)
     flags=f"relief={ring_flag('RING_RELIEF')} glint={ring_flag('RING_GLINT')} sky={ring_flag('RING_SKY')} sun={ring_flag('RING_SUN')} sheen={ring_flag('RING_SHEEN')}"
     relief_files=[ROOT/"tools"/"assets"/"ring_relief.py",ROOT/"tools"/"assets"/"data"/"ring_hull_shade.png"]
     fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()+flags.encode()+b"".join(f.read_bytes() for f in relief_files)).hexdigest()

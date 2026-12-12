@@ -264,6 +264,45 @@ static void difficulty_icons_load(void) {
 }
 #endif
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* The map marks before a match map's name (menu_marks.h): 2,060 B of main RAM for the session,
+ * blitted into the title menu's CPU frame (no VRAM). A missing or wrong file: names, no marks. */
+static uint16_t map_marks_blob[MAP_MARKS_BYTES / 2u];   /* 2 byte aligned for the texels */
+
+static size_t map_marks_read(void) {
+    FILE *f = disc_fopen("/cd/map_marks.argb", "rb");
+    if (!f) {
+        printf("MENU: map_marks.argb missing, no map marks\n");
+        return 0;
+    }
+    long size = -1;
+    if (!fseek(f, 0, SEEK_END))
+        size = ftell(f);
+    size_t got = 0;
+    if (size == (long)sizeof(map_marks_blob) && !fseek(f, 0, SEEK_SET))
+        got = disc_fread(map_marks_blob, 1, sizeof(map_marks_blob), f);
+    fclose(f);
+    if (!got)
+        printf("MENU: map_marks.argb is %ld B, not %u B, no map marks\n", size,
+               (unsigned)sizeof(map_marks_blob));
+    return got;
+}
+
+static void map_marks_load(void) {
+    const size_t got = map_marks_read();
+    if (!got)
+        return;
+    const uint16_t *sheet;
+    if (map_marks_parse(map_marks_blob, got, &sheet)) {
+        printf("MENU: map_marks.argb is not a %ux%u sheet, no map marks\n",
+               MAP_MARKS_W, MAP_MARKS_H);
+        return;
+    }
+    menu_frame_set_marks(sheet);
+    menu_draw_set_mark_hook(menu_frame_mark);
+}
+#endif
+
 /* The title menu's frame is a 640 x 480 CPU picture the scene uploads and draws over the 3D scene. It is redrawn only when what it shows changed (menu_cache.h: the
  * loop used to redraw it, about 280,000 translucent pixels and a few hundred glyphs, every iteration: 15 frames a second on the SH4), and an unchanged frame is not
  * uploaded again (scene_hold_ui). The selected row's glow is the scene's own quad under the frame (scene_set_glow), so it pulses without a redraw. The resident (pause)
@@ -775,6 +814,9 @@ int main(int argc, char **argv) {
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
     font_load("/cd/fonts.pak");   /* optional: without it the BIOS font is used */
     difficulty_icons_load();      /* optional: without it the difficulty badge is squares */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    map_marks_load();             /* optional: without it the match maps' names have no mark */
+#endif
 #if HALO_GALLERY_ONLY   /* the gallery test image (make gallery, docs/BUILD.md): no title, no menu; DREAMCAST MAGIC from boot, entered again whenever it is left (B on the model list) */
     audio_init();   /* the title music, as the menu's DREAMCAST MAGIC row keeps it playing */
     menu.controls.scheme = SCHEME_DUAL_STICK;   /* her gallery image's default control scheme (she is its only user; it has no menu to change it): the game's default (menu.c) is unchanged */

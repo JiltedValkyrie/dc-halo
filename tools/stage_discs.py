@@ -53,6 +53,7 @@ ROOT_ONE_DISC = {
     "gallery_opening.dcm": 2, "gallery_long.dcm": 2, "gallery_ending.dcm": 2, "gallery_h2theme.dcm": 2,
     "dce_outpost_opening.dcm": 0, "dce_outpost_endtheme.dcm": 0,   # A ROOM WITH A DOOR, THE LONG WATCH: both discs (8,529 + 9,821 sectors each)
     "dce_*.dcm": 2,          # the DISCOGRAPHY songs (tools/import-discography.py, outpost_music.py), whatever their number
+    "map_marks.argb": 3,   # the MULTIPLAYER menus' map marks: MP ELF only
     "credits.dcm": 0,   # every disc (2026-11-27: the roll plays the same song on the campaign discs and on the MULTIPLAYER disc; +15,083 sectors on disc 1 and 3)
 }
 # Root FOLDERS that go to both discs whole (any other root folder is a map's and goes with its map): FIREFIGHT's fight music (tools/assets/outpost_music.py, level.c FF_MUSIC_DIR).

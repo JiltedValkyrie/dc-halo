@@ -144,6 +144,50 @@ int menu_frame_icon(const mw_sink_t *s, unsigned icon, int x, int y) {
     return 1;
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static const uint16_t *marks;   /* the map marks' sheet; NULL until main.c loads it */
+
+void menu_frame_set_marks(const uint16_t *sheet) {
+    marks = sheet;
+}
+
+/* One glyph of the sheet (r) with its top left at (x, y): each texel in `argb`, blended over
+ * the frame and clipped to it. */
+static void mark_glyph(menu_frame_t *f, map_mark_rect_t r, int x, int y, uint32_t argb) {
+    for (int row = 0; row < r.h; row++) {
+        const int fy = y + row;
+        if (fy < 0 || fy >= f->h)
+            continue;
+        uint16_t *d = f->pixels + fy * f->w;
+        const uint16_t *src = marks + (r.y + row) * MAP_MARKS_W + r.x;
+        for (int col = 0; col < r.w; col++) {
+            const int fx = x + col;
+            if (fx < 0 || fx >= f->w || !(src[col] >> 12))
+                continue;
+            d[fx] = menu_icon_blend(d[fx], map_mark_texel(src[col], argb));
+        }
+    }
+}
+
+/* At most 25 x 12 texels, only when the page is redrawn. */
+int menu_frame_mark(const mw_sink_t *s, unsigned mark, int x, int y, uint32_t argb) {
+    static const map_mark_rect_t two = MAP_MARK_RECT_TWO;
+    static const map_mark_rect_t plus = MAP_MARK_RECT_PLUS;
+    static const map_mark_rect_t ring = MAP_MARK_RECT_RING;
+    if (!s || s->rect != frame_rect || !marks || !map_mark_w(mark))
+        return 0;
+    menu_frame_t *f = s->user;
+    if (mark == MAP_MARK_CE) {
+        mark_glyph(f, ring, x, y, argb);
+        return 1;
+    }
+    mark_glyph(f, two, x, y, argb);
+    if (mark == MAP_MARK_H2_PACK)
+        mark_glyph(f, plus, x + two.w + MAP_MARK_PLUS_GAP, y, argb);
+    return 1;
+}
+#endif
+
 /* Level banners: the page's request (set, id, rectangle) for the scene to draw, and whether it is on. Set by frame_image during a frame draw (the page draws only
  * when what it shows changed, menu_cache.c), so the request holds between draws exactly as the frame does. */
 static struct { int on, set, id, x, y, w, h; } banner_req;

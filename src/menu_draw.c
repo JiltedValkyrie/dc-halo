@@ -77,6 +77,7 @@ extern int menu_debug_control_first, menu_debug_control_count;   /* level.c (STA
 #include "net_roster.h"   /* a plate's colour byte */
 _Static_assert(NET_COLOUR_ROWS == MP_PROFILE_COLOURS, "the wire row is the armour row");
 #include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12) */
+#include "menu_marks.h"   /* the map marks before a match map's name */
 #endif
 #include "font.h"                   /* font_tabular_digits */
 #include "version.h"                /* F-MP-VERSION: the short line's numbers (HALO_VERSION_SHOWN) */
@@ -355,6 +356,73 @@ typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   
 #define LIST_GATED 2048       /* F-MP-CONSOLE-LIST gate: with LIST_DIM, the row stays faint under the cursor (the one row; every other dim row stays readable there) */
 #define BROWSER_BUSY_MS 450u
 #define BROWSER_BUSY_STEPS 3
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* A panel row whose "< NAME >" value carries md_row_mark's map mark after the "<". */
+#define LIST_MARK 4096
+/* The mark of the next LIST_MARK row (MAP_MARK_*), set just before list_row_ex. */
+static unsigned md_row_mark;
+static menu_draw_mark_fn mark_hook;
+
+void menu_draw_set_mark_hook(menu_draw_mark_fn hook) {
+    mark_hook = hook;
+}
+
+#define MARK_TOP 11   /* a mark's top above the baseline: 12 rows centred on 10 px capitals */
+/* The Map Pack rows of mp_maps follow the retail rows (map.c asserts the layout). */
+static int map_is_pack(int map) {
+    return map >= MAP_MP_RETAIL_COUNT && map < MAP_MP_RETAIL_COUNT + MAP_MP_PACK_COUNT;
+}
+
+/* A match map's mark: a map in its own folder is Halo CE's; a Halo 2 arena (it sits on a CE
+ * map's folder, map.c) is Halo 2's, with the plus when it is a Map Pack row. */
+static unsigned map_mark_of(int map) {
+    const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
+    if (!mm)
+        return MAP_MARK_NONE;
+    if (!strcmp(mm->folder, mm->info.id))
+        return MAP_MARK_CE;
+    if (map_is_pack(map))
+        return MAP_MARK_H2_PACK;
+    return MAP_MARK_H2;
+}
+
+/* Width of the mark before a panel row's "< NAME >" value; 0 when the row has none. */
+static int panel_mark_w(const list_item_t *it, const char *value, int inline_value) {
+    if (!inline_value || !(it->dim & LIST_MARK) || !mark_hook)
+        return 0;
+    if (value[0] != '<' || value[1] != ' ')
+        return 0;
+    return map_mark_w(md_row_mark);
+}
+
+/* "< [mark] NAME >": the name and its ">" at the value's edge, the mark and the "<" before
+ * them. 0 when it does not fit or the mark cannot be drawn: the caller draws the plain value. */
+static int panel_marked_value(const mw_sink_t *s, int base, const char *value, int mark_w,
+                              uint32_t colour, int room, int pct) {
+    const char *name = value + 2;
+    const int name_w = tw(s, MW_FONT_ITEM, name, pct);
+    const int need = name_w + mark_w + tw(s, MW_FONT_ITEM, "<", pct) + 2 * MAP_MARK_GAP;
+    if (need > room)
+        return 0;
+    const int name_x = PANEL_VALUE_R - name_w;
+    const int mark_x = name_x - MAP_MARK_GAP - mark_w;
+    if (!mark_hook(s, md_row_mark, mark_x, base - MARK_TOP, colour))
+        return 0;
+    mw_text_right(s, MW_FONT_ITEM, PANEL_VALUE_R, base, name, colour, pct);
+    mw_text_right(s, MW_FONT_ITEM, mark_x - MAP_MARK_GAP, base, "<", colour, pct);
+    return 1;
+}
+
+/* The lobby's map mark, left of the map's name (`name`, right-aligned on the line at y). */
+static void lobby_map_mark(const mw_sink_t *s, int map, const char *name, int y) {
+    const unsigned mark = map_mark_of(map);
+    const int w = map_mark_w(mark);
+    if (!mark_hook || !w)
+        return;
+    const int x = PANEL_VALUE_R - tw(s, MW_FONT_SMALL, name, 100) - MAP_MARK_GAP - w;
+    mark_hook(s, mark, x, y - MARK_TOP, MW_WHITE);
+}
+#endif
 
 /* DOSSIER: the rule under a row, where the slab would end; selected: a paper rule and a 2 px slate tick left of the row (v2: no amber) */
 static void row_rule(const page_t *p, int base, int selected, int two_line) {
@@ -411,6 +479,11 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
     const int two = has_value && it->two_line;   /* Gouache 2026-11-14 (OUTPOST profile backstory): the label alone on line 1 at the full width, the value on line 2 right-aligned, as list_row_at does */
     int room = PANEL_VALUE_R - PANEL_TEXT_X, value_room = PANEL_VALUE_R - PANEL_TEXT_X - 40;
     if (has_value && !two) room -= tw(s, MW_FONT_ITEM, value, pct) + 14;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const int mark_w = panel_mark_w(it, value, has_value && !two);
+    if (mark_w)
+        room -= mark_w + MAP_MARK_GAP;
+#endif
     const int row_end = base - PANEL_ROW_OFF + PANEL_PITCH + (two ? VALUE_LINE : 0);
     if (row_end > md_rows_end) md_rows_end = row_end;
     const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0;   /* an imported friend: its icon before the name (as the other rows) */
@@ -433,6 +506,11 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
 #endif
     if (two) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base + VALUE_LINE, value, value_colour, PANEL_VALUE_R - PANEL_TEXT_X - 12, pct, 60, 1);   /* also on the selected row: the panel's card is only the note, nothing else shows the current choice (list_row_at hides it because ITS card does) */
     else if (has_value && (it->dim & LIST_VALUE_COST)) cost_value(s, PANEL_VALUE_R, base, value, pct, (it->dim & LIST_COST_LOCKED) != 0, selected, on);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    else if (mark_w && panel_marked_value(s, base, value, mark_w, value_colour, value_room, pct)) {
+        /* drawn with its mark; otherwise the plain value below */
+    }
+#endif
     else if (has_value) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base, value, value_colour, value_room, pct, PANEL_VALUE_FLOOR, 1);
 }
 
@@ -2190,6 +2268,7 @@ static void lobby_info(const page_t *p, const menu_net_view_t *v, int time_limit
         s->text(s->user, MW_FONT_SMALL, PANEL_TEXT_X, gy + i * LOBBY_FACT_PITCH, lab[i], MW_MUTE, 100);
         mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, gy + i * LOBBY_FACT_PITCH, val[i], MW_WHITE, 100);
     }
+    lobby_map_mark(s, v->match.map, val[0], gy);
 }
 /* one player of the room's column: name, the slot stripe (0: none = team or armour hue), team 0 red / 1 blue / -1 none, ready 1 / 0 / -1 (this wire has no ready), bars lit 0..3 (0: no data) */
 #define LOBBY_NAME_DIM 0xffc6cdd4u   /* MW_MUTE lifted 60 % toward white: a dim name on a banner (Gouache 11-30) */
@@ -2913,7 +2992,9 @@ static void page_mp(page_t *p, const menu_t *m) {
     mp_title(p, off ? "OFFLINE (BOTS)" : m->mp_kind == MP_KIND_H2H ? "HEAD-TO-HEAD (IP)" : m->mp_kind == MP_KIND_FIND ? find_title(m) : "LOCAL (LAN)", "SET UP MATCH", off ? NULL : "CONNECTION LOST");
     int k = 0;
     list_row_ex(p, k++, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE, modem_host ? LIST_VALUE_DIM : 0);
-    list_row_ex(p, k++, "MAP", map_value, m->mp_row == MP_ROW_MAP, map_off ? LIST_VALUE_DIM : 0);
+    md_row_mark = map_mark_of(map);
+    const int map_flags = (map_off ? LIST_VALUE_DIM : 0) | LIST_MARK;
+    list_row_ex(p, k++, "MAP", map_value, m->mp_row == MP_ROW_MAP, map_flags);
     if (lan && !m->mp_round_edit) list_row_ex(p, k++, "CROSSPLAY", lan_xplay_names[lx], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
     list_row_ex(p, k++, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS, locked ? LIST_DIM : 0);
     list_row_ex(p, k++, "TEAM", tg ? team_value : NULL, m->mp_row == MP_ROW_TEAM, tg ? 0 : LIST_DIM);   /* a type without teams: faint (the cursor skips it) */
