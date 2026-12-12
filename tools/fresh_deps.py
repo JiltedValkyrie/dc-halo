@@ -30,7 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # name -> folder, url, ref (a tag cloned with --branch, a 40-digit commit fetched by itself; None = the default branch), the file that proves it is there,
 # which builds need it.
-# tools/setup-repos.ps1 holds the same names, folders, urls and refs (tests/test_fresh_deps.py keeps them equal).
+# tools/setup-repos.ps1 holds the same names, folders, urls and refs; keep the two equal by hand.
 REPOS = {
     "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "fbea5b8bfd577b359eddad7a1534e9bfbb9a1e91", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
     "Invader definitions": ("third_party/invader", "https://github.com/SnowyMouse/invader.git", None, "src/tag/hek/definition", ("campaign", "multiplayer", "both")),

@@ -27577,24 +27577,16 @@ static struct {
     pd_live_t *live;
     uint32_t count;
     uint16_t ntex, ntex_up;   /* in the pak, loaded (the first ntex_up: the most used) */
-    uint8_t signs_off;        /* a reload after a PVR restart failed: signs are not drawn (scorches still are) */
+    uint8_t signs_off;        /* the PVR restarted in play: signs off until the next load */
     pvr_ptr_t mem[PD_MAX_TEX];
     pvr_poly_hdr_t hdr[PD_MAX_TEX];
     pd_tex_t tex[PD_MAX_TEX];
     uint32_t vram;
 } pd;
 #define PD_DMA_UNIT 32u        /* a sign copy's source alignment and length unit */
-static vram_job_t pd_job;      /* the in-play reload's copy of one sign texture */
-static pvr_ptr_t pd_job_mem;   /* that copy's block, in pd.mem once the copy is done */
-static uint16_t pd_reload_up;  /* sign textures in VRAM, counted from the first */
 
-/* Every sign texture's block freed, the reload's copy stopped first. */
+/* Every sign texture's block freed. */
 static void pd_tex_free(void) {
-    vram_job_cancel(&pd_job);
-    if (pd_job_mem)
-        pvr_mem_free(pd_job_mem);
-    pd_job_mem = NULL;
-    pd_reload_up = 0;
     for (unsigned i = 0; i < PD_MAX_TEX; i++) {
         if (pd.mem[i])
             pvr_mem_free(pd.mem[i]);
@@ -27609,14 +27601,16 @@ static void placed_decals_free(void) {
     dce_memset(&pd, 0, sizeof(pd));
 }
 
-/* The PVR restarted (level_pvr_start): its texture memory went with it, the reload's block
-   too; the next draw copies the textures again. */
+/* The PVR restarted (level_pvr_start): its texture memory went with it. A running level
+   reads nothing from the disc on the main thread (the in-play reader owns the drive), so
+   loaded signs stay off until the next load; the scorches still draw. */
 static void placed_decals_forget(void) {
-    vram_job_cancel(&pd_job);
-    pd_job_mem = NULL;
-    pd_reload_up = 0;
     for (unsigned i = 0; i < PD_MAX_TEX; i++)
         pd.mem[i] = NULL;
+    if (!pd.ntex_up || pd.signs_off)
+        return;
+    pd.signs_off = 1;
+    printf("DECALS: signs off until the next load (PVR restart)\n");
 }
 
 /* Sign texture i read from the pak into a new aligned buffer, padded with zeros to whole
@@ -27680,51 +27674,6 @@ static int placed_decal_upload(FILE *f, unsigned i) {
     return 1;
 }
 
-/* The reload gave up: every sign texture freed, signs off (the scorches still draw). */
-static void pd_reload_fail(void) {
-    pd_tex_free();
-    pd.signs_off = 1;
-    printf("DECALS: signs off (PVR restart, the textures did not fit)\n");
-}
-
-/* A running level reads nothing from the disc on the main thread (the in-play reader owns
-   the drive): after a PVR restart the signs stay off until the next load. */
-static void pd_reload_start(void) {
-    pd_tex_free();
-    pd.signs_off = 1;
-    printf("DECALS: signs off until the next load (PVR restart)\n");
-}
-
-/* The running copy: its texture in place once done; a stopped copy writes one row and the
-   signs go off. 1 while it still runs. */
-static int pd_reload_poll(void) {
-    const int state = vram_job_poll(&pd_job);
-    if (state == VRAM_JOB_RUNNING)
-        return 1;
-    const pvr_ptr_t mem = pd_job_mem;
-    pd_job_mem = NULL;
-    if (state == VRAM_JOB_FAILED) {
-        pvr_mem_free(mem);
-        vram_copy_note("decal sign", 0u, 0);
-        pd_reload_fail();
-        return 0;
-    }
-    pd_tex_use(pd_reload_up, mem);
-    pd_reload_up++;
-    return 0;
-}
-
-/* After a PVR restart, the sign textures again, one background copy at a time, each drawn
-   once its copy is done. Not while another copy holds the PVR-DMA channel. */
-static void pd_reload_step(void) {
-    if (pd_job_mem && pd_reload_poll())
-        return;
-    while (pd_reload_up < pd.ntex_up && pd.mem[pd_reload_up])
-        pd_reload_up++;
-    if (pd_reload_up >= pd.ntex_up || pd.signs_off || !vram_channel_free())
-        return;
-    pd_reload_start();
-}
 static void placed_decals_frame_of(const pd_row_t *r, const float n[3], const float dir[3], unsigned index, pd_live_t *out) {
     dce_memcpy(out->n, n, sizeof(out->n));
     if ((r->flags & PD_FLAG_NO_RANDOM_ROTATION) && r->kind == PD_KIND_SIGN) {
@@ -27841,7 +27790,6 @@ static void placed_decals_draw(void) {
     float d2[PD_DRAW_CAP];
     const unsigned n = pd_pick(pd.rows, pd.count, cam, fwd_axis, PD_DRAW_CAP, idx, d2);
     if (!n) return;
-    pd_reload_step();   /* the PVR restarted since the load: the sign textures again */
     const int scorch_ok = fx_sheet_ready(FX_SHEET_DECAL);
     float suv[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
     if (scorch_ok) { fx_sprite_uv(FX_SHEET_DECAL, 0, suv); scorch_uv_inset(suv, fx_sheet_wh[FX_SHEET_DECAL][0], fx_sheet_wh[FX_SHEET_DECAL][1]); }

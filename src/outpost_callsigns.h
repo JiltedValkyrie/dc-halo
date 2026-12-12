@@ -12,6 +12,17 @@ enum { OC_CLEAN, OC_IMPRESSIVE, OC_REALLY, OC_QUESTIONABLE, OC_BANNED, OC_RESERV
 #define OC_RESPONSES 4   /* the opening's pick lines: 0 neutral (and really), 1 impressive, 2 inappropriate, 3 banned or reserved */
 #define OC_LABEL "LOSR"
 
+/* The game keeps one copy of the tables and of oc_class (src/outpost_callsigns.c, which
+   defines OC_DEFINE); a host test, one file, gets its own. */
+#if defined(_arch_dreamcast) && !defined(OC_DEFINE)
+int oc_class(const char *tag);
+#else
+#ifdef OC_DEFINE
+#define OC_CLASS_LINK
+#else
+#define OC_CLASS_LINK static inline
+#endif
+
 static const char *const oc_banned[] = { "ANAL", "NCST", "FAG", "FAGT", "FAGG", "NIGR", "NIGG", "SPIC", "PEDO", "P3DO", "PDF", "PDFL", "P3D0", "PED0", "RAPE", "R4PE", "R4P3", "RAP3" };
 static const unsigned oc_banned_n = 18;
 static const char *const oc_reserved[] = { "REEF", "KILN", "QUILL", "FLINT", "SALVE", "TORQUE", "SLOE", "HASP", "LANTERN", "BRIGAND", "TALLOW", "GANTRY", "BISCUIT", "HOLLER", "SPUD", "MOTHBALL", "NAILS", "PAPER", "JUNEBUG", "CINDER", "CHIEF", "ASHLAR", "BOLLARD", "CLEAT", "DRAYMAN", "FLUME", "GIMBAL", "HALYARD", "KEDGE", "LATHE", "MALLET", "PINION", "RIVET", "STAVE", "TRESTLE", "WEDGE", "BOWLINE", "COTTER", "DOWEL", "FERRULE", "GROMMET", "INGOT", "JOIST", "BRACKEN", "DAPPLE", "GLEAN", "HEATH", "LARKSPUR", "NETTLE", "THISTLE", "BEANS", "CABOOSE", "DOZER", "EGGS", "FUDGE", "GRITS", "HAMMOCK", "INKY", "JUMBO", "KIPPER", "LEDGER", "MUFFIN", "NOODLE", "OATS", "PRETZEL", "QUARTER", "RADISH", "SPROUT", "TOAST", "WAFFLES", "ZIPPER", "APPLES", "BAGEL", "CRUMPET", "DONUT", "FIGGY", "GUMBO", "HASH", "BUTTONS", "CLOVER", "DUSTY", "FIDDLE", "GINGER", "JUBILEE", "MARBLE", "POPPY", "LOSR" };
@@ -36,7 +47,7 @@ static inline void oc_norm(const char *tag, char *out, size_t cap) {
 }
 
 /* the class of a callsign, most serious first: banned (a word inside it), reserved (the whole callsign), inappropriate (a word inside it), impressive, really, else clean */
-static inline int oc_class(const char *tag) {
+OC_CLASS_LINK int oc_class(const char *tag) {
     char n[8];
     oc_norm(tag, n, sizeof(n));
     for (unsigned i = 0; i < oc_banned_n; i++) if (strstr(n, oc_banned[i])) return OC_BANNED;
@@ -46,6 +57,7 @@ static inline int oc_class(const char *tag) {
     for (unsigned i = 0; i < oc_really_n; i++) if (!strcmp(n, oc_really[i])) return OC_REALLY;
     return OC_CLEAN;
 }
+#endif
 
 /* a callsign the profile keeps: not banned, not reserved */
 static inline int oc_allowed(const char *tag) { return oc_class(tag) <= OC_QUESTIONABLE; }
