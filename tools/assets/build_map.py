@@ -607,7 +607,8 @@ def strip_sbsp(data):
 
 
 def subtitle_files():
-    """The subtitle files this disc takes: every language's blob (and the ja glyph file) but those switched off (src/lang.h LANG_DISABLED_MASK, DCE_LANG_ALL=1 turns none off). Baked by the
+    """The subtitle files this disc takes: every language's blob (and the ja glyph file) but
+    those src/lang.h LANG_DISABLED_MASK leaves out (none while it is 0). Baked by the
     separate 'subtitles' localisation step; absent without it, so nothing is staged (the copy loops skip a missing file)."""
     sys.path.insert(0, str(ROOT / "tools"))
     import lang_strings
@@ -1474,7 +1475,8 @@ def stage_lang_map(name, dst):
     english, n = None, 0
     for src in sorted((ROOT / "src").glob("lang_*.json")):
         code = src.stem[len("lang_"):]
-        if code == "en" or code in lang_strings.disabled_codes():   # switched off in src/lang.h LANG_DISABLED_MASK: not staged
+        # left out by src/lang.h LANG_DISABLED_MASK: not staged
+        if code == "en" or code in lang_strings.disabled_codes():
             continue
         english = english or lang_strings.load_all()
         data = lang_strings.bake(english, json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code), "T", name)
@@ -1496,7 +1498,8 @@ def stage_lang_tables(disc, ships, blobs=("M", "H", "F", "O", "P"), with_story=T
     import lang_strings
     for src in sorted((ROOT / "src").glob("lang_*.json")) if ships else ():
         code = src.stem[len("lang_"):]
-        if code == "en" or code in lang_strings.disabled_codes():   # switched off in src/lang.h LANG_DISABLED_MASK (2026-11-17): table and fonts stay in the tree, not on the disc
+        # left out by src/lang.h LANG_DISABLED_MASK: not on the disc
+        if code == "en" or code in lang_strings.disabled_codes():
             continue
         english, tr, lang = lang_strings.load_all(), json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code)
         disc.mkdir(parents=True, exist_ok=True)

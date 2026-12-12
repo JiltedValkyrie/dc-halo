@@ -67,7 +67,8 @@ NOT_INPUTS = ("tools/release_gate.py", "tools/release_build.py", "tools/verify_b
               "tools/extract-menu-audio.py", "tools/extract-menu-graphics.py",
               "tools/assets/bake_reuse.py", "tools/assets/step_stamps.py")   # the last two decide whether a bake is current; they write no map byte
 # Scripts that are an input through a few names only: the file is hashed as the source of those top-level functions / constants, and its imports are not followed.
-# tools/lang_strings.py stages the language tables and the fonts (disabled_codes, bake, DCE_LANG_ALL, ...: not map bytes); a map's ja subtitle blob and glyph file read
+# tools/lang_strings.py stages the language tables and the fonts (disabled_codes, bake, ...:
+# not map bytes); a map's ja subtitle blob and glyph file read
 # only these names (subtitle_blob._ja_charset / encode, convert_subtitles.ja_glyph_file, bake_reuse.text_part).
 PARTIAL_INPUTS = {"tools/lang_strings.py": ("JA_NAME_CHARS", "ja_subtitle_text", "ja_level_text", "blob_of", "ja_charset", "encode_ja", "JA_FALLBACK", "_JA_FORMS", "_ja_forms", "ja_fold")}
 

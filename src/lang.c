@@ -207,7 +207,9 @@ static int lang_on_disc(const char *path) {
 void lang_probe(void) {
     lang_offered = 1u << LANG_EN;
     for (int l = LANG_EN + 1; l < LANG_COUNT; l++) {
-        if (!lang_included(l)) continue;   /* switched off (LANG_DISABLED_MASK): never offered, whatever is on the disc */
+        /* left out of the image (LANG_DISABLED_MASK): never offered */
+        if (!lang_included(l))
+            continue;
         const int now = lang_now;
         lang_now = l;   /* lang_dossier_pak of that language */
         if (lang_on_disc(lang_files[l]) && lang_on_disc(lang_dossier_pak())) lang_offered |= 1u << l;

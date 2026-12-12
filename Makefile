@@ -368,23 +368,6 @@ build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c $(MATH_STAMP)
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 
-# LANG_ALL (#431; design call via Lead 2026-12-04: the Greek / Japanese test rides the next numbered emulator image): ONE opt-in flag, `DCE_LANG_ALL=1` in the environment (the
-# launcher's build inherits it). Every object then compiles with -DLANG_DISABLED_MASK=0u (src/lang.h keeps JA | EL as its default) and tools/lang_strings.py disabled_codes()
-# stages the el / ja tables and paks from the same flag. emulator / GDemu / build images, any name; a gdrom build never takes it: DISC_GATE 1, or PLAY_MODE gdrom (the
-# environment, as the launcher passes its settings, else config/config.local: the value tools/assets/disc_profile.py play_mode gives the stage). A release candidate passes
-# LANG_ALL=0 (tools/release_build.py make_args; the command line beats :=) and the launcher's release steps drop DCE_LANG_ALL. Unset = HEAD's objects. Own stamp.
-LANG_ALL := $(if $(filter 1,$(DCE_LANG_ALL)),1,0)
-LANG_PLAY_MODE := $(strip $(or $(PLAY_MODE),$(patsubst PLAY_MODE=%,%,$(filter PLAY_MODE=%,$(shell cat config/config.local 2>/dev/null)))))
-LANG_ALL_NOW = $(if $(filter 1,$(DISC_GATE)),0,$(if $(filter gdrom GDROM Gdrom,$(LANG_PLAY_MODE)),0,$(LANG_ALL)))
-$(if $(filter 1,$(LANG_ALL)),$(if $(filter 1,$(LANG_ALL_NOW)),,$(warning DCE_LANG_ALL=1 ignored: a gdrom build (DISC_GATE 1 or PLAY_MODE gdrom) keeps Greek and Japanese off)))
-LANG_ALL_STAMP = build/lang_all_stamp.txt
-$(LANG_ALL_STAMP): FORCE
-	@mkdir -p build
-	@echo "$(LANG_ALL_NOW)" > $@.tmp
-	@cmp -s $@.tmp $@ || cp -f $@.tmp $@
-$(filter build/%.o,$(OBJS)): $(LANG_ALL_STAMP)
-$(filter build/%.o,$(OBJS)): EXTRA_CFLAGS += $(if $(filter 1,$(LANG_ALL_NOW)),-DLANG_DISABLED_MASK=0u,)
-
 $(TARGET): $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 	@mkdir -p $(DC_OUT)
 	kos-cc -Wl$(comma)--wrap=pvr_prim $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc$(comma)--wrap=pvr_mem_free) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)

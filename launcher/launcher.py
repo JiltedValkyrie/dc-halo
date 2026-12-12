@@ -1461,9 +1461,10 @@ def build_steps(cfg):
             budget = bake_limits().budget(reserve=cfg.get("BAKE_RESERVE_THREADS") or None)
         except ValueError:
             budget = 1
-        no_lang_all = "Remove-Item Env:DCE_LANG_ALL -ErrorAction SilentlyContinue; "   # #431: the release path never stages or compiles the Greek / Japanese test flag
-        image = f"{no_lang_all}& {quote(str(script))} {' '.join(rb.RELEASE_IMAGE_ARGS)} -MakeArgs @({','.join(quote(a) for a in rb.make_args(budget))}); exit $LASTEXITCODE"
-        bake = f"{no_lang_all}& {quote(str(script))} {' '.join(rb.RELEASE_BAKE_ARGS)}; exit $LASTEXITCODE"
+        make_args = ','.join(quote(a) for a in rb.make_args(budget))
+        image_args = ' '.join(rb.RELEASE_IMAGE_ARGS)
+        image = f"& {quote(str(script))} {image_args} -MakeArgs @({make_args}); exit $LASTEXITCODE"
+        bake = f"& {quote(str(script))} {' '.join(rb.RELEASE_BAKE_ARGS)}; exit $LASTEXITCODE"
         steps += [("Check the tree and note what the bake must not change", [py, str(RELEASE), "preflight"]),
                   ("Bake both halves", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", bake]),
                   ("Check the bake", [py, str(RELEASE), "gates"]),

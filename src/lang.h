@@ -12,10 +12,10 @@
 #include <stdint.h>
 
 typedef enum { LANG_EN, LANG_PT_BR, LANG_RU, LANG_FR, LANG_IT, LANG_DE, LANG_JA, LANG_EL, LANG_COUNT } lang_t;   /* HALOCFG byte 364 (SETTINGS_SIZE_LANG) holds this code: stable across builds, a new language takes the next one */
-/* THE SWITCH (2026-11-17, boot: Greek and Japanese garbled on hardware): a bit per lang_t that is off for now. Every table, font, test and tool stays in the tree;
- * set to 0 and rebuild to bring them back (tools/lang_strings.py disabled_codes reads this line: the stage and verify_build_inputs follow it). */
+/* A bit per lang_t this image leaves out; 0: every language (tools/lang_strings.py
+ * disabled_codes reads this line, so the stage and verify_build_inputs follow it). */
 #ifndef LANG_DISABLED_MASK
-#define LANG_DISABLED_MASK ((1u << LANG_JA) | (1u << LANG_EL))
+#define LANG_DISABLED_MASK 0u
 #endif
 static inline int lang_included(int lang) { return lang >= 0 && lang < LANG_COUNT && !(LANG_DISABLED_MASK >> lang & 1u); }   /* a code this image has a table for; any other saved code reads English */
 

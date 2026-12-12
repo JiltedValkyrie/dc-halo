@@ -683,7 +683,9 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     # H3 (F-LANG-TABLE): Russian ships as a pair: /cd/lang_ru.bin (the stage bakes src/lang_ru.json) and dossier_fonts_ru.pak (its letters); one alone is not offered
     # F-LANG-EL (#420): Greek ships as a pair too: lang_el.bin and dossier_fonts_el.pak (menu) and hud_fonts_el.pak (HUD atlas)
     import lang_strings
-    if known and ships and (root / "src" / "lang_el.json").is_file() and "el" not in lang_strings.disabled_codes():   # LANG_DISABLED_MASK: switched off, not demanded
+    # LANG_DISABLED_MASK: a language left out is not demanded
+    el_json = (root / "src" / "lang_el.json").is_file()
+    if known and ships and el_json and "el" not in lang_strings.disabled_codes():
         for name, fix in (("lang_el.bin", stage_cmd()), ("dossier_fonts_el.pak", f"python tools/assets/convert_fonts.py, then {stage_cmd()}"), ("subtitle_font_el.pak", f"python tools/assets/convert_fonts.py, then {stage_cmd()}"), ("hud_fonts_el.pak", f"python tools/assets/convert_fonts.py, then {stage_cmd()}")):
             if not (disc / name).is_file():
                 bad.append(f"menu: src/lang_el.json is committed but {name} is not in {disc} (LANGUAGE would not offer Greek). Fix: {fix}")

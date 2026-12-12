@@ -106,7 +106,7 @@ MAP_ORDER = ("a10", "c40", "c10", "b40", "d40", "d20", "a50", "b30", "c20", "a30
 
 def make_args(budget):
     """make's arguments for the image: the disc, -j at the thread budget (build-game.ps1 lowers a larger -j to the budget anyway; mkdcdisc: Makefile default)."""
-    return ["disc", f"-j{max(1, int(budget))}", "LANG_ALL=0"]   # #431: a release candidate never takes the Greek / Japanese test flag (Makefile LANG_ALL; the command line beats :=)
+    return ["disc", f"-j{max(1, int(budget))}"]
 
 
 def thread_budget():
@@ -595,7 +595,6 @@ def images(expect, only_pt=False, run=subprocess.run, say=print):
 
 
 def main(argv=None):
-    os.environ.pop("DCE_LANG_ALL", None)   # #431: a release candidate never takes the Greek / Japanese test flag (Makefile LANG_ALL, tools/lang_strings.py); every child inherits this
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     pf = sub.add_parser("preflight")
