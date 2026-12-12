@@ -49,6 +49,8 @@ MAP_NODE_CAP = {   # a map's own node cap under MP_NAV_MAX: the nav file sits on
 }
 STEP_UP = 0.6        # wu a walk link may rise or fall between neighbour cells (HYPOTHESIS: biped step + slope at 2 wu cells)
 DROP_MAX = 3.0       # wu a one-way drop may fall
+DROP_LAND_BACK = 2.5  # wu before a drop's end node whose floor must not lie below the node's
+DROP_LAND_STEP = 0.5  # wu between the floor samples of that stretch
 CHEST = 0.5          # wu above the floor the link ray runs
 TELEPORT_COST = 1.0
 STEPS = (1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0)   # 1.0 / 1.5 / 3.5: Senior 2026-11-03 (Chiron 7 nodes at 2.0, Sidewinder 4.0 by the cap)
@@ -323,7 +325,9 @@ def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=Fals
                     elif rise >= -STEP_UP:
                         if clear:
                             got = (nx, ny, nz, walk, pc)
-                    elif coll.ray_clear(a, (nx, ny, z + ch)):   # a drop: the way over the edge is clear; the fall is open air
+                    elif (coll.ray_clear(a, (nx, ny, z + ch))
+                            and drop_lands(coll, (x, y, z), (nx, ny, nz))):
+                        # a drop: clear over the edge, open air, lands on the node's floor
                         got = (nx, ny, nz, LINK_DROP, pc)
                     if got:
                         break
@@ -519,6 +523,23 @@ POCKET_MAX = 0.07     # the pockets of a map add at most this share of its nodes
 POCKET_MIN = 8        # ... but always room for 8 (a toy graph in a test)
 
 
+def drop_lands(coll, a, b):
+    """A drop to b lands on b's own floor: along the last DROP_LAND_BACK wu before b no floor lies
+    more than STEP_UP under b's, so the body that lands walks on to b. A lower floor in front of
+    the node (the node sits on a ledge or pad) is no landing."""
+    run = math.hypot(b[0] - a[0], b[1] - a[1])
+    back = DROP_LAND_BACK
+    while back > 0.0 and run > back:
+        t = (run - back) / run
+        x = a[0] + (b[0] - a[0]) * t
+        y = a[1] + (b[1] - a[1]) * t
+        floor = coll.floor(x, y, a[2], below=DROP_MAX + 0.5, above=0.5)
+        if floor is not None and floor < b[2] - STEP_UP:
+            return False
+        back -= DROP_LAND_STEP
+    return True
+
+
 def link_kind(coll, a, b):
     """The link a body takes from floor point a to floor point b, as flood(): LINK_WALK, LINK_WALK_CROUCH (the chest ray only clear crouched), LINK_DROP, or None."""
     rise = b[2] - a[2]
@@ -530,7 +551,8 @@ def link_kind(coll, a, b):
             if kind == LINK_WALK_CROUCH and not coll.ray_clear((a[0], a[1], a[2] + HEAD_CROUCH), (b[0], b[1], b[2] + HEAD_CROUCH)):
                 continue   # the crouched head does not pass
             return kind
-        if rise < -STEP_UP and rise >= -DROP_MAX and coll.ray_clear(a_c, (b[0], b[1], a[2] + ch)):
+        if (rise < -STEP_UP and rise >= -DROP_MAX and coll.ray_clear(a_c, (b[0], b[1], a[2] + ch))
+                and drop_lands(coll, a, b)):
             return LINK_DROP
     return None
 

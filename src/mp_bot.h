@@ -48,6 +48,8 @@
 #define MP_BOT_DRIVE_NODE_WU 3.0f    /* #209: ... by a bot at the wheel (a Warthog at speed passes a node 1 wu off; HYPOTHESIS) */
 #define MP_BOT_RIDE_FAR_WU 30.0f     /* #209: a vehicle farther than this is no roam goal (HYPOTHESIS) */
 #define MP_BOT_CLIMB_Z 0.25f         /* #227 CLIMB: a node at the end of a ladder link is reached only this near in height too (HYPOTHESIS) */
+#define MP_BOT_PAD_LADDER 2u         /* a walk link whose pad has this bit is a ladder */
+#define MP_BOT_REACH_Z 1.0f          /* a route node is reached only this near in height (wu) */
 #define MP_BOT_CLIMB_TICKS 180       /* #227 CLIMB (b8, Lead): 6 s on one ladder link with no arrival: the route is dropped and planned again (HYPOTHESIS) */
 #define MP_BOT_ITEM_BITS 96          /* items_done covers w->item[0..95], three words: MP_ITEMS_MAX (mp_items.h, 72) must fit (level.c _Static_assert) */
 #define MP_BOT_GRENADE_MIN_WU 6.0f   /* grenade throws between these (HYPOTHESIS) */
@@ -520,13 +522,35 @@ static inline void mp_bot_sense(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     if (eyes) b->eyes_tick = w->tick;
 }
 
-/* #227 CLIMB: 1 when the route link from -> to is a ladder link (tools/assets/mp_nav_bake.py: kind WALK, PAD bit 1); the node's own links (a few) */
-static inline int mp_bot_climb_link(const mp_nav_t *nav, unsigned from, unsigned to) {
-    if (from >= nav->node_count || to >= nav->node_count) return 0;
+/* The link from node `from` to node `to`, or NULL; the node's own links (a few) */
+static inline const mp_nav_link_t *mp_bot_link_between(const mp_nav_t *nav, unsigned from,
+                                                       unsigned to) {
+    if (from >= nav->node_count || to >= nav->node_count) return NULL;
     const mp_nav_node_t *n = &nav->nodes[from];
-    for (unsigned k = n->first; k < (unsigned)n->first + n->count && k < nav->link_count; k++)
-        if (nav->links[k].to == to) return nav->links[k].kind == MP_LINK_WALK && (nav->links[k].pad & 2u);
-    return 0;
+    for (unsigned k = n->first; k < (unsigned)n->first + n->count && k < nav->link_count; k++) {
+        if (nav->links[k].to == to) return &nav->links[k];
+    }
+    return NULL;
+}
+
+/* #227 CLIMB: 1 when the route link from -> to is a ladder link (walk link, pad bit 1) */
+static inline int mp_bot_climb_link(const mp_nav_t *nav, unsigned from, unsigned to) {
+    const mp_nav_link_t *l = mp_bot_link_between(nav, from, to);
+    if (!l) return 0;
+    return l->kind == MP_LINK_WALK && (l->pad & MP_BOT_PAD_LADDER);
+}
+
+/* A plain walk link's node, 2D near the body but over MP_BOT_REACH_Z above or below its feet:
+ * the body stands on another level and cannot walk up or down to it. Drops, jumps and ladders
+ * keep their own arrival rule. */
+static inline int mp_bot_other_level(const mp_nav_t *nav, const mp_bot_t *b, const float node[3],
+                                     const float me[3]) {
+    if (shz_fabsf(node[2] - me[2]) <= MP_BOT_REACH_Z) return 0;
+    if (b->route_i == 0) return 1;
+    const unsigned from = b->route[b->route_i - 1];
+    const mp_nav_link_t *l = mp_bot_link_between(nav, from, b->route[b->route_i]);
+    if (!l) return 0;
+    return l->kind == MP_LINK_WALK && !(l->pad & MP_BOT_PAD_LADDER);
 }
 
 /* The route to a goal: asks for a plan when the goal node changes (mp_bot_plan, the caller's A* budget); until then it steers straight. */
@@ -545,6 +569,10 @@ static inline void mp_bot_go(mp_bot_t *b, const mp_bot_world_t *w, const float g
         const int climb = b->route_i > 0 && mp_bot_climb_link(w->nav, b->route[b->route_i - 1], b->route[b->route_i]);
         const float reach = b->seat == MP_SEAT_DRIVE ? MP_BOT_DRIVE_NODE_WU : climb ? MP_BOT_NODE_WU : MP_BOT_STEP_WU;   /* on a ladder the body is held at its face, off the shaft's xy */
         if (shz_vec2_distance_sqr(shz_vec2_init(p[0], p[1]), shz_vec2_init(me[0], me[1])) > reach * reach) break;
+        if (mp_bot_other_level(w->nav, b, p, me)) {
+            b->need_route = 1;   /* under or over the node: plan again from where it stands */
+            break;
+        }
         if (climb && shz_fabsf(p[2] - me[2]) > MP_BOT_CLIMB_Z) break;   /* #227 CLIMB: a ladder's ends lie above each other */
         b->route_i++;
     }
