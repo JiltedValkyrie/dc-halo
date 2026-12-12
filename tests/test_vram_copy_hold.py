@@ -14,6 +14,10 @@ STUBS = {
     "kos/thread.h": """#pragma once
 void thd_sleep(int ms);
 """,
+    "arch/timer.h": """#pragma once
+#include <stdint.h>
+uint64_t timer_us_gettime64(void);
+""",
     "dc/pvr.h": """#pragma once
 typedef void *pvr_ptr_t;
 """,
@@ -58,17 +62,23 @@ static int busy, halted, sleeps, frees;
 static pvr_ptr_t freed;
 static sh4der_pvrx_guard_t guard;
 
-/* a halted copy's channel goes idle after 120 reads */
+/* a halted copy's channel goes idle after 4,000 reads of 1 ms: past the 3 s hang row */
 void thd_sleep(int ms) {
     (void)ms;
     sleeps++;
-    if (sleeps == 120)
+    if (sleeps == 4000)
         busy = 0;
 }
+uint64_t timer_us_gettime64(void) { return (uint64_t)sleeps * 1000u; }
 int sh4der_pvrx_dma_ok(const void *src, uint32_t bytes) { (void)src; return bytes != 0; }
 int sh4der_pvrx_vram_download_busy(void) { return busy; }
 sh4der_pvrx_guard_t *sh4der_pvrx_guard(void) { return &guard; }
-int sh4der_dmaq_push(const sh4der_dmaq_job_t *job) { last_done = job->done; return 0; }
+static int pushes;
+int sh4der_dmaq_push(const sh4der_dmaq_job_t *job) {
+    last_done = job->done;
+    pushes++;
+    return 0;
+}
 unsigned sh4der_dmaq_pending(void) { return 1; }
 int sh4der_dmaq_init(void) { return 1; }
 void sh4der_dmaq_shutdown(void) {}
@@ -104,7 +114,7 @@ int main(void) {
        goes back at once */
     halted = 1;
     if (vram_copy(block_b, src, 32) != VRAM_COPY_FAILED) return 3;
-    if (sleeps != 120 || busy) return 4;
+    if (sleeps != 4000 || busy) return 4;
     __wrap_pvr_mem_free(block_b);
     if (frees != 2 || freed != block_b) return 5;
 
@@ -124,6 +134,17 @@ int main(void) {
     *last_done = 1;   /* the copy ends after the scene's finish */
     vram_job_pump();
     if (frees != 3 || freed != block_c) return 11;
+
+    /* a full table: the next job gets BUSY, nothing is pushed, it stays idle; the count is
+       said at the next PVR start */
+    static vram_job_t many[20];
+    for (int i = 0; i < 20; i++)
+        if (vram_job_start(&many[i], block_c, src, 32, NULL) != VRAM_COPY_RUNNING) return 12;
+    const int pushed = pushes;
+    vram_job_t extra = { 0 };
+    if (vram_job_start(&extra, block_c, src, 32, NULL) != VRAM_COPY_BUSY) return 13;
+    if (pushes != pushed || extra.state != VRAM_JOB_IDLE) return 14;
+    vram_dma_on();
     puts("ok");
     return 0;
 }
@@ -150,8 +171,11 @@ class VramCopyHold(unittest.TestCase):
             self.assertEqual(run.returncode, 0, "failed check %d" % run.returncode)
             rows = run.stdout.strip().splitlines()
             self.assertEqual(rows[-1], "ok")
-            self.assertEqual(len(rows), 2, "one inside-a-frame row a load")
-            self.assertTrue(rows[0].startswith("VRAM COPY: a waiting copy was asked for inside"))
+            self.assertEqual(len(rows), 4, "hang, inside-a-frame and full-table rows, once each")
+            self.assertEqual(rows[2], "VRAM COPY: 1 copies waited a frame for a free record "
+                                      "since the last load")
+            self.assertTrue(rows[0].startswith("VRAM COPY: waiting 3 s on 32 B to "))
+            self.assertTrue(rows[1].startswith("VRAM COPY: a waiting copy was asked for inside"))
 
 
 if __name__ == "__main__":

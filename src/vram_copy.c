@@ -6,14 +6,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <kos/thread.h>
+#include <arch/timer.h>
 #include "vram_copy.h"
 #include "sh4der_dmaq.h"
 #include "dce_mem.h"
 
-#define VRAM_RECS 32u                 /* copies queued or ended and not yet read */
+#define VRAM_RECS 20u                 /* copies queued or ended and not yet read: the queue's
+                                         16, and the ended ones a frame reads late */
 #define VRAM_NO_REC 0xFFu
 #define VRAM_WAIT_US 500000u          /* one wait for the queue to empty */
 #define VRAM_IDLE_POLL_MS 1           /* a halted queue: the channel read again after this */
+#define VRAM_HANG_ROW_US 3000000u     /* a waiting copy this late prints which one it is */
 
 typedef struct {
     vram_job_t *job;                  /* NULL: a waiting copy, or a job cancelled early */
@@ -27,6 +30,8 @@ typedef struct {
 static vram_rec_t recs[VRAM_RECS];
 static uint8_t late_said;             /* one late-copy row a load */
 static uint8_t inside_said;           /* one row a load for a waiting copy inside a frame */
+static uint32_t table_full;           /* copies refused BUSY since the last PVR start: no
+                                         free record */
 
 void __real_pvr_mem_free(pvr_ptr_t p);
 void alloc_vram_free_row(void *p, void *caller);
@@ -43,6 +48,7 @@ static vram_rec_t *rec_take(void) {
         recs[i].done = 0;
         return &recs[i];
     }
+    table_full++;
     return NULL;
 }
 
@@ -143,13 +149,25 @@ static int queue_drain(void) {
     return got == 0;
 }
 
+/* One row a wait that runs past VRAM_HANG_ROW_US: which copy the load hangs on. */
+static void hang_row(const vram_rec_t *r, uint32_t bytes, void *caller) {
+    printf("VRAM COPY: waiting %u s on %lu B to %p (from %p)\n",
+           VRAM_HANG_ROW_US / 1000000u, (unsigned long)bytes, r->vram, caller);
+}
+
 /* Between scenes: waits, with no limit, until the record's copy has ended. A halted queue
    fails the copy at once; the channel is then read until it goes idle. A DMA that never
    ends hangs here, where it shows, rather than letting the caller free what it reads. */
-static void rec_wait(const vram_rec_t *r) {
+static void rec_wait(const vram_rec_t *r, uint32_t bytes, void *caller) {
+    const uint64_t start = timer_us_gettime64();
+    int said = 0;
     while (!rec_ended(r)) {
         if (sh4der_dmaq_wait(VRAM_WAIT_US) != 0)
             thd_sleep(VRAM_IDLE_POLL_MS);
+        if (!said && timer_us_gettime64() - start >= VRAM_HANG_ROW_US) {
+            said = 1;
+            hang_row(r, bytes, caller);
+        }
     }
 }
 
@@ -177,7 +195,7 @@ int vram_copy(pvr_ptr_t vram, const void *src, uint32_t bytes) {
     const int got = rec_push(r, VRAM_TO_VIDEO, vram, (void *)src, bytes);
     if (got != VRAM_COPY_RUNNING)
         return got;
-    rec_wait(r);
+    rec_wait(r, bytes, __builtin_return_address(0));
     const int copied = r->done > 0;
     rec_free(r);
     return copied ? VRAM_COPY_DONE : VRAM_COPY_FAILED;
@@ -249,6 +267,10 @@ int vram_channel_free(void) {
 void vram_dma_on(void) {
     late_said = 0;
     inside_said = 0;
+    if (table_full)
+        printf("VRAM COPY: %lu copies waited a frame for a free record since the last "
+               "load\n", (unsigned long)table_full);
+    table_full = 0;
     if (!sh4der_dmaq_init())
         printf("VRAM COPY: the DMA queue did not start (a copy was running)\n");
 }
