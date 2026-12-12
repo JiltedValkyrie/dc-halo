@@ -115,7 +115,9 @@ def plasma_tint(mp, shader: str) -> tuple:
 
 
 def plasma_picture(mp, shader: str, max_side: int) -> dict:
-    """a plasma shader as one additive map: its mask (the glow's shape, alpha its strength) times the shader's tint. The scrolling noise and offset maps are not drawn."""
+    """a plasma shader as one additive map: its mask (the glow's shape, alpha its strength)
+    times the shader's tint: the still look, drawn when the
+    game cannot make the moving one from the plasma record (plasma_record)."""
     base = next(n for n in mp.shader_bitmaps(shader) if leaf(n).lower().endswith("_mask"))
     m = np.asarray(mp.bitmap(base).convert("RGBA")).astype(np.float64) / 255.0
     rgb = m[..., :3] * m[..., 3:4] * np.array(plasma_tint(mp, shader))
@@ -126,43 +128,51 @@ def plasma_picture(mp, shader: str, max_side: int) -> dict:
     return dict(image=img, kind=KIND_ADDITIVE, base=base, bump=None)
 
 
-# Shader flags bit 25 (src/level.c MODEL_SHADER_SCROLL): a part-less row whose bitmap is the
-# blade's moving noise; its detail entry holds the motion.
-FLAG_SCROLL = 1 << 25
+# Shader flags bit 25 (src/level.c MODEL_SHADER_PLASMA): a Halo 2 plasma blade. On a row with a
+# base map, a blade part: the game draws it with the texture it makes each frame from the
+# plasma record (the base map is the look when it cannot). On a part-less row (base
+# 0xFFFFFFFF), the plasma record itself, at permutation x 32 bytes into the model row.
+FLAG_PLASMA = 1 << 25
+NO_BITMAP = 0xFFFFFFFF
 # Halo 2 periodic function types, in OpenCE math/periodic_functions.c order
+PERIODIC_COSINE = 2
 PERIODIC_SLIDE = 6    # the wrapping slide
 PERIODIC_JITTER = 9
+# The texture the game makes: u along the blade, the mask's own aspect, both powers of two
+PLASMA_W, PLASMA_H = 128, 32
+PLASMA_MAGIC = b"BLDP"
+PLASMA_VERSION = 2
+PLASMA_HEAD = 64                  # header bytes; the tables and planes follow, 32 B aligned
+PLASMA_LEVEL_AT = 44              # the header's u8 first noise level
+PLASMA_RIDGE = 256                # line strength by |A - B| x 255, 0..PLASMA_STEPS
+PLASMA_STEPS = 32                 # a 5 bit multiply of the 565 colour (src/blade_plasma_kernel.h)
+PLASMA_VIOLET_STEPS = 32          # the edge colour by (255 - mask alpha) / 8
+PLASMA_COLOURS = 4                # colour constants read: jackal weight, noise weight, glow, edge
 
 
-def plasma_noise(mp, shader: str) -> dict:
-    """the plasma shader's first noise map (animated parameter 0's bitmap, energy_blade_noise1
-    on the sword) in the shader's tint, alpha 1: the second additive pass"""
-    base = mp.shader_bitmaps(shader)[0]
-    n = np.asarray(mp.bitmap(base).convert("RGBA")).astype(np.float64) / 255.0
-    tint = plasma_tint(mp, shader)
-    rgb = n[..., :3] * np.array(tint)
-    rgba = np.dstack([rgb, np.ones(rgb.shape[:2])])
-    img = Image.fromarray(np.rint(rgba * 255).astype(np.uint8), "RGBA")
-    return dict(image=img, base=base, tint=tint)
+def plasma_colours(mp, shader: str) -> list:
+    """the plasma shader's first four colour constants (postprocess block +0x0C, B G R A in
+    memory) as (r, g, b, a) in 0..255. Template remaps (stem +172, HYPOTHESIS): colour 0 blue
+    weighs the jackal noise against 0.5, colour 1 alpha the first noise against the offset map
+    (animated by parameter 2), colour 2 is the glow, colour 3 the edge outside the mask."""
+    n, po = mp.block(mp.tag_offset("shad", shader), 0x20)
+    cn, co = mp.block(po, 0x0C) if n else (0, 0)
+    if cn < PLASMA_COLOURS:
+        raise WeaponModelError(f"{shader}: {cn} colour constants, the plasma reads "
+                               f"{PLASMA_COLOURS}")
+    out = []
+    for i in range(PLASMA_COLOURS):
+        b, g, r, a = mp.m[co + 4 * i:co + 4 * i + 4]
+        out.append((r, g, b, a))
+    return out
 
 
-def plasma_scroll(mp, shader: str) -> tuple:
-    """the motion of the plasma shader's first noise map, read from the shader tag -> (u rate,
-    v rate, u function, v function): a slide moves rate tiles a second (the sign is the
-    direction), a jitter wobbles over one tile at rate cycles a second (src/level.c
-    blade_scroll_offset).
+def plasma_overlay(mp, shader: str, param: int) -> list:
+    """[(slot, period s, function blob, overlay)] of animated parameter `param`.
 
     Postprocess (shad +0x20, 0x7C) blocks: +0x3C overlays, 20 B: input name, range name, f32
     period s, function data (u32 size, u32 address); +0x44 overlay refs, u16 overlay, u16
-    transform slot; +0x4C animated parameters, u8 first ref, u8 count x 2. Parameter 0 is
-    bitmap 0's uv transform: slot 4 moves u, slot 5 v (HYPOTHESIS, the slot names are
-    Assembly's shad enum; the stem's remapping bytes tie parameter 0 to bitmap 0).
-
-    Function blob (Halo 2 decomp src/unknown_13b390.cpp:35-45, 182-193): u8 type (1 constant,
-    3 periodic), u8 flags, u8 function[2], f32 lo, hi, 8 B unused, then f32 frequency, phase,
-    min, max; the value is lo + (hi - lo) x (min + (max - min) x f(frequency x t / period +
-    phase)), with t / period the input (HYPOTHESIS: the overlay caller is not in the decomp).
-    Anything else is refused: no motion is guessed."""
+    transform slot; +0x4C animated parameters, u8 first ref, u8 count x 2."""
     m = mp.m
     n, po = mp.block(mp.tag_offset("shad", shader), 0x20)
     if not n:
@@ -170,16 +180,37 @@ def plasma_scroll(mp, shader: str) -> tuple:
     on, oo = mp.block(po, 0x3C)
     rn, ro = mp.block(po, 0x44)
     an, ao = mp.block(po, 0x4C)
-    if not an:
-        raise WeaponModelError(f"{shader}: no animated parameter")
-    first, count = m[ao], m[ao + 1] >> 1
-    motion = {}
+    if param >= an:
+        raise WeaponModelError(f"{shader}: no animated parameter {param}")
+    first, count = m[ao + 2 * param], m[ao + 2 * param + 1] >> 1
+    out = []
     for r in range(first, min(first + count, rn)):
         ov, slot = struct.unpack_from("<HH", m, ro + 4 * r)
-        if slot not in (4, 5) or ov >= on:
+        if ov >= on:
             continue
         period, size, addr = struct.unpack_from("<fII", m, oo + 0x14 * ov + 8)
-        f = m[mp.off(addr):mp.off(addr) + size]
+        out.append((slot, period, m[mp.off(addr):mp.off(addr) + size], ov))
+    return out
+
+
+def plasma_scroll(mp, shader: str, param: int = 0) -> tuple:
+    """the motion of the plasma shader's noise map `param` (0 energy_blade_noise1, 1
+    jackal_shield_noise on the sword), read from the shader tag -> (u rate, v rate, u function,
+    v function): a slide moves rate tiles a second (the sign is the direction), a jitter
+    wobbles over one tile at rate cycles a second (src/blade_plasma.c plasma_offset).
+
+    Slot 4 moves u, slot 5 v (HYPOTHESIS, the slot names are Assembly's shad enum; the stem's
+    remapping bytes tie parameter p to bitmap p).
+
+    Function blob (Halo 2 decomp src/unknown_13b390.cpp:35-45, 182-193): u8 type (1 constant,
+    3 periodic), u8 flags, u8 function[2], f32 lo, hi, 8 B unused, then f32 frequency, phase,
+    min, max; the value is lo + (hi - lo) x (min + (max - min) x f(frequency x t / period +
+    phase)), with t / period the input (HYPOTHESIS: the overlay caller is not in the decomp).
+    Anything else is refused: no motion is guessed."""
+    motion = {}
+    for slot, period, f, ov in plasma_overlay(mp, shader, param):
+        if slot not in (4, 5):
+            continue
         if len(f) < 28:
             raise WeaponModelError(f"{shader}: overlay {ov} function of {len(f)} B")
         kind, flags, fn = f[0], f[1], f[2]
@@ -203,9 +234,156 @@ def plasma_scroll(mp, shader: str) -> tuple:
             raise WeaponModelError(f"{shader}: overlay {ov} periodic function {fn}: only slide (6) "
                                    "and jitter (9, rising) are read")
     if set(motion) != {4, 5}:
-        raise WeaponModelError(f"{shader}: animated parameter 0 moves slots {sorted(motion)}, "
-                               "not u and v (4, 5)")
+        raise WeaponModelError(f"{shader}: animated parameter {param} moves slots "
+                               f"{sorted(motion)}, not u and v (4, 5)")
     return motion[4][0], motion[5][0], motion[4][1], motion[5][1]
+
+
+def plasma_cosine(mp, shader: str) -> tuple:
+    """animated parameter 2, the first noise's weight against the offset map: a cosine from lo
+    to hi -> (lo, hi, cycles a second). OpenCE math/periodic_functions.c:438-440, 494-503: the
+    cosine table is cos(2 pi x) scaled to 0..1, so the weight is lo + (hi - lo) x
+    (1 + cos(2 pi x rate x t)) / 2. Anything but a whole-range cosine is refused."""
+    rows = plasma_overlay(mp, shader, 2)
+    if len(rows) != 1:
+        raise WeaponModelError(f"{shader}: parameter 2 has {len(rows)} overlays, "
+                               "the plasma reads one")
+    _slot, period, f, ov = rows[0]
+    if len(f) < 36 or f[0] != 3 or f[1] or f[2] != PERIODIC_COSINE or period <= 0.0:
+        raise WeaponModelError(f"{shader}: overlay {ov} is not a periodic cosine")
+    lo, hi = struct.unpack_from("<2f", f, 4)
+    freq, phase, fmin, fmax = struct.unpack_from("<4f", f, 20)
+    if phase != 0.0 or fmin != 0.0 or fmax != 1.0 or not 0.0 <= lo <= 1.0 or not 0.0 <= hi <= 1.0:
+        raise WeaponModelError(f"{shader}: overlay {ov} cosine {lo}..{hi}, phase {phase}, "
+                               f"range {fmin}..{fmax}: only 0..1 bounds over a whole cycle "
+                               "are read")
+    return lo, hi, freq / period
+
+
+def plasma_plane(img, channel: int) -> np.ndarray:
+    """one channel of a map resampled to the made texture's grid, 0..255"""
+    grid = img.convert("RGBA").resize((PLASMA_W, PLASMA_H), Image.BOX)
+    return np.asarray(grid)[..., channel].astype(np.uint8)
+
+
+def rgb565(r, g, b) -> np.ndarray:
+    r, g, b = (np.asarray(c, np.uint16) for c in (r, g, b))
+    return (r << 11) | (g << 5) | b
+
+
+def plasma_ridge() -> np.ndarray:
+    """the line strength by |d| x 255 (d = A - B, already times 1 - mask alpha), 0..PLASMA_STEPS.
+    Pixel program stages 3-5 (decoded from transparent\\plasma_mask_offset, LIKELY; Halo 1's
+    plasma, OpenCE rasterizer/xbox/rasterizer_xbox_plasma_energy.c:340-346, has the same
+    ridge): r = (1 - 2|d|)^2, r = (2r - 1)^2 where r >= 0.5 else 0, g = r (2 - r)."""
+    d = np.arange(PLASMA_RIDGE) / 255.0
+    r = np.clip(1.0 - 2.0 * d, 0.0, 1.0) ** 2
+    r = np.where(r >= 0.5, (2.0 * r - 1.0) ** 2, 0.0)
+    return np.rint(r * (2.0 - r) * PLASMA_STEPS).astype(np.uint8)
+
+
+def plasma_edge(edge) -> tuple:
+    """the edge colour (565) by (255 - mask alpha) / 8, and its largest value per channel"""
+    keep = (np.arange(PLASMA_VIOLET_STEPS) * 8 + 4) / 255.0
+    chans = [np.rint(keep * edge[k] / 255.0 * top).astype(np.int64)
+             for k, top in enumerate((31, 63, 31))]
+    return rgb565(*chans), tuple(int(c.max()) for c in chans)
+
+
+def plasma_glow(mask: np.ndarray, glow, room) -> np.ndarray:
+    """the mask's colour x the glow colour (565), each channel kept under 565 white less the
+    edge colour's largest, so glow + edge never carries into the next channel"""
+    chans = [np.minimum(np.rint(mask[..., k] / 255.0 * glow[k] / 255.0 * top), top - room[k])
+             for k, top in enumerate((31, 63, 31))]
+    return rgb565(*(c.astype(np.int64) for c in chans))
+
+
+def plasma_record(mp, shader: str) -> dict:
+    """everything the game needs to make the blade texture each frame (src/blade_plasma.h):
+
+      header   'BLDP', u16 version, width, height, jackal weight (0..256), f32 rates (noise 1
+               u, v, noise 2 u, v), u8 functions (same order), f32 cosine lo, hi, cycles a
+               second, u8 the first noise's alpha (one level: the program reads only its
+               alpha, and a DXT1 map has none, so it is 255)
+      ridge    256 B, the line strength (plasma_ridge)
+      edge     32 x u16, the edge colour (plasma_edge)
+      planes   width x height each: the alpha of noise 2 and of the offset map, 255 - the
+               mask's alpha (u8), then the glow (u16, plasma_glow)
+
+    The four maps are the shader's bitmaps 0..3 (template remaps 0..3 at stem +156, CONFIRMED),
+    each resampled to the width x height grid over one tile."""
+    names = mp.shader_bitmaps(shader)
+    if len(names) < 4 or not all(names[:4]):
+        raise WeaponModelError(f"{shader}: the plasma reads four bitmaps, the shader has {names}")
+    noise1, noise2, offset, mask = (mp.bitmap(n) for n in names[:4])
+    jackal, weight, glow, edge = plasma_colours(mp, shader)
+    lo, hi, cycles = plasma_cosine(mp, shader)
+    rates, fns = [], []
+    for param in (0, 1):
+        su, sv, fu, fv = plasma_scroll(mp, shader, param)
+        rates += [su, sv]
+        fns += [fu, fv]
+    m = np.asarray(mask.convert("RGBA").resize((PLASMA_W, PLASMA_H), Image.BOX)).astype(np.float64)
+    keep = (255 - m[..., 3]).astype(np.uint8)
+    edges, room = plasma_edge(edge)
+    head = bytearray(PLASMA_HEAD)
+    level = plasma_plane(noise1, 3)
+    if level.min() != level.max():
+        raise WeaponModelError(f"{shader}: the first noise's alpha is not one level")
+    struct.pack_into("<4s4H4f4B3fB", head, 0, PLASMA_MAGIC, PLASMA_VERSION, PLASMA_W, PLASMA_H,
+                     round(jackal[2] / 255.0 * 256), *rates, *fns, lo, hi, cycles,
+                     int(level[0, 0]))
+    planes = [plasma_plane(noise2, 3), plasma_plane(offset, 3), keep]
+    blob = (bytes(head) + plasma_ridge().tobytes() + edges.astype("<u2").tobytes()
+            + b"".join(p.tobytes() for p in planes)
+            + plasma_glow(m, glow, room).astype("<u2").tobytes())
+    return dict(blob=blob, weight=weight[3], cosine=(lo, hi, cycles), rates=rates, functions=fns)
+
+
+def plasma_offset(t: float, rate: float, fn: int) -> float:
+    """one axis of a noise's offset at time t (s), in tiles: a slide wraps, a jitter (OpenCE
+    math/periodic_functions.c:467-476, scaled to 0..1 by the table's range) lies over one tile"""
+    x = t * rate
+    if fn != PERIODIC_JITTER:
+        return x % 1.0
+    x %= 28.0
+    a = np.cos(x * 0.89759791) * np.cos(x * 25.132742)
+    b = np.cos(x * 43.9823) * np.sin(x * 1.5707964)
+    r = (a + b) * 0.5 + np.sin(x * 3.1415927) * np.cos(x * 6.2831855)
+    return float(np.clip((r + 1.8535528) / 3.6323037, 0.0, 1.0))
+
+
+def plasma_frame(blob: bytes, t: float) -> tuple:
+    """the frame inputs at time t (s): the noise weight (0..256) and the second noise's texel
+    shifts (u, v)"""
+    _magic, _ver, w, h, _wb = struct.unpack_from("<4s4H", blob, 0)
+    rates = struct.unpack_from("<4f", blob, 12)
+    lo, hi, cycles = struct.unpack_from("<3f", blob, 32)
+    weight = lo + (hi - lo) * 0.5 * (1.0 + np.cos(2.0 * np.pi * cycles * t))
+    shifts = [int(plasma_offset(t, rates[i], blob[28 + i]) * (w, h)[i % 2]) for i in (2, 3)]
+    return int(weight * 256.0 + 0.5), shifts
+
+
+def plasma_make(blob: bytes, k: int, shifts) -> np.ndarray:
+    """the texture the game makes from a plasma record for one frame's inputs (plasma_frame),
+    565 -> (h, w) uint16: the reference src/blade_plasma_kernel.h matches
+    (tests/test_blade_plasma.py)"""
+    _magic, _ver, w, h, wb = struct.unpack_from("<4s4H", blob, 0)
+    n1 = blob[PLASMA_LEVEL_AT]
+    at = PLASMA_HEAD
+    ridge = np.frombuffer(blob, np.uint8, PLASMA_RIDGE, at)
+    edges = np.frombuffer(blob, "<u2", PLASMA_VIOLET_STEPS, at + PLASMA_RIDGE)
+    at += PLASMA_RIDGE + 2 * PLASMA_VIOLET_STEPS
+    n2, off, keep = (np.frombuffer(blob, np.uint8, w * h, at + k * w * h)
+                     .reshape(h, w).astype(np.int64) for k in range(3))
+    glow = np.frombuffer(blob, "<u2", w * h, at + 3 * w * h).reshape(h, w).astype(np.int64)
+    n2 = np.roll(n2, (-shifts[1], -shifts[0]), (0, 1))   # texel (x, y) reads (x + su, y + sv)
+    a = (k * n1 + (256 - k) * off) >> 8
+    b = (wb * n2 + (256 - wb) * 128) >> 8
+    d = (np.abs(a - b) * keep) >> 8
+    g = ridge[d].astype(np.int64)
+    out = (((glow & 0xF81F) * g >> 5) & 0xF81F) | (((glow & 0x07E0) * g >> 5) & 0x07E0)
+    return (out + edges[keep >> 3]).astype(np.uint16)
 
 
 def shader_picture(mp, shader: str, max_side: int) -> dict:
@@ -328,6 +506,25 @@ def tags_of(key: str) -> dict:
     return dict(weapon=WEAPON_TAG_BASE + n, fp_model=MODEL_TAG_BASE + 2 * n, world_model=MODEL_TAG_BASE + 2 * n + 1, anims=ANIM_TAG_BASE + n)
 
 
+def plasma_of(mp, shader: str, have) -> dict:
+    """the plasma record of a blade shader; refused when another blade shader of the weapon made a
+    different one (the game keeps one record a map)"""
+    record = plasma_record(mp, shader)
+    if have and have["blob"] != record["blob"]:
+        raise WeaponModelError(f"{shader}: its plasma record differs from the weapon's other blade")
+    return record
+
+
+def add_plasma_record(blob: bytearray, row_at: int, record: bytes) -> bytearray:
+    """the plasma record appended to a model row, 32 B aligned, its offset / 32 in the record
+    row's permutation field"""
+    blob += b"\0" * (-len(blob) % 32)
+    if len(blob) // 32 > 0xFFFF:
+        raise WeaponModelError("the model row is too long for the plasma record's offset")
+    struct.pack_into("<H", blob, row_at + 4, len(blob) // 32)
+    return blob + record
+
+
 def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = None, cut=None, low=None, encode: bool = True) -> dict:
     """-> dict(fp, world, tags, textures {bitmap tag: [pak rows]}, report). fp / world: the model rows (the cut for first person and held, the disc's low level for
     pickups). cut / low: the corner cut dicts (default: tools/assets/data/h2_weapons/<key>_cut.json / _low.json, or the disc's most and least detailed levels whole when the weapon has no such file). encode False skips the texture coding (the tags and rows
@@ -355,9 +552,7 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
     tags = tags_of(key)
     next_bitmap = BITMAP_TAG_BASE + number * 64
     textures, shader_rows, shader_of, picture_of = {}, [], {}, {}
-    scroll_of = {}       # plasma shader -> its noise
-    scroll_row = {}      # shader row -> its scroll row
-    scroll_detail = {}   # scroll row -> its detail entry
+    plasma = None        # the blade's plasma record (plasma_record), one a weapon
     plate_tag = None
     if counter:
         plate_tag = next_bitmap
@@ -390,35 +585,17 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
                 pic["tag"], next_bitmap = next_bitmap, next_bitmap + 1
                 if encode:
                     textures[pic["tag"]] = [(0,) + hc.encode_vq_small(cbm, pic["image"])]
-            row = (pic["tag"], pic["kind"], 0, 0)
+            blade = roles.template_name(mp, shader) == PLASMA
+            row = (pic["tag"], pic["kind"], 0, FLAG_PLASMA if blade else 0)
+            if blade:
+                plasma = plasma_of(mp, shader, plasma)
         if row not in shader_rows:
             shader_rows.append(row)
         shader_of[mi] = shader_rows.index(row)
-        # the blade's moving noise as its own part-less row, drawn over the parts of this row
-        # (rows and tags after every shader's)
-        if roles.template_name(mp, shader) == PLASMA:
-            if shader not in scroll_of:
-                scroll_of[shader] = dict(plasma_noise(mp, shader), motion=plasma_scroll(mp, shader))
-            scroll_row[shader_of[mi]] = shader
-    for noise in scroll_of.values():
-        same = (noise["base"], noise["tint"], noise["motion"])
-        twin = next((s for s in scroll_of.values()
-                     if "tag" in s and (s["base"], s["tint"], s["motion"]) == same), None)
-        if twin is not None:
-            noise["tag"] = twin["tag"]
-        else:
-            noise["tag"], next_bitmap = next_bitmap, next_bitmap + 1
-            if encode:
-                textures[noise["tag"]] = [(0,) + hc.encode_vq_small(cbm, noise["image"])]
-    for row_index, shader in list(scroll_row.items()):
-        noise = scroll_of[shader]
-        srow = (noise["tag"], KIND_ADDITIVE, 0, FLAG_SCROLL)
-        if srow not in shader_rows:
-            shader_rows.append(srow)
-        su, sv, fu, fv = noise["motion"]
-        # convert_models DETAIL_ENTRY; flags 0: never a detail layer
-        scroll_detail[shader_rows.index(srow)] = (noise["tag"], su, sv, 0.0, fu, fv, 0)
-        scroll_row[row_index] = shader_rows.index(srow)
+    # the plasma record's part-less row (first person model only: one record a map)
+    record_row = len(shader_rows)
+    if plasma:
+        shader_rows.append((NO_BITMAP, KIND_ADDITIVE, 0, FLAG_PLASMA))
     nodes_bytes = hc.node_rows(rm["nodes"])
     levels = [level_parts(rm, cut, shader_of), level_parts(rm, low, shader_of)]
     all_uv = np.concatenate([p[1]["uvs"] for lv in levels for p in lv])
@@ -427,12 +604,13 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
     rows, vcount, tcount = [], [], []
     for lv in levels:   # a row each: the first person model holds the cut, the pickup model the low level; each carries only the shaders its parts use
         drawn = {p[0] for p in lv}
-        # a model with a blade carries its scroll row
-        shaders = sorted(drawn | {scroll_row[sh] for sh in drawn if sh in scroll_row})
+        first_person = not rows
+        record = plasma and first_person
+        shaders = sorted(drawn | ({record_row} if record else set()))
         local = {sh: i for i, sh in enumerate(shaders)}
         model = hc.Model(cm, None, nodes_bytes, len(names), us, vs)
         model.shaders = [(shader_rows[sh][0], shader_rows[sh][0], shader_rows[sh][1]) for sh in shaders]
-        model.details = [scroll_detail.get(sh, cm.DETAIL_EMPTY) for sh in shaders]
+        model.details = [cm.DETAIL_EMPTY for _ in shaders]
         model.envs = [None for _ in shaders]
         total = 0
         for sh, v, tris in lv:
@@ -445,6 +623,8 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
         for i, sh in enumerate(shaders):
             struct.pack_into("<H", blob, shaders_off + 16 * i + 4, shader_rows[sh][2])
             struct.pack_into("<I", blob, shaders_off + 16 * i + 12, shader_rows[sh][3])
+        if record:
+            blob = add_plasma_record(blob, shaders_off + 16 * local[record_row], plasma["blob"])
         rows.append(bytes(blob))
         vcount.append(total)
         tcount.append(sum(len(p[2]) for p in lv))
@@ -455,9 +635,9 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
                   textures={hex(t): dict(bytes=b, entries=len(textures[t])) for t, b in bitmap_bytes.items()},
                   texture_bytes=sum(bitmap_bytes.values()), uv_scale=[us, vs],
                   counter=dict(plate=hex(plate_tag), limit=limit, digits=digits) if counter else None,
-                  scroll={shader: dict(base=s["base"], tag=hex(s["tag"]),
-                                       motion=list(s["motion"]))
-                          for shader, s in scroll_of.items()},
+                  plasma=dict(bytes=len(plasma["blob"]), cosine=list(plasma["cosine"]),
+                              rates=plasma["rates"],
+                              functions=plasma["functions"]) if plasma else None,
                   sources={shader: dict(base=p["base"], bump=p["bump"], size=list(p["image"].size) if "image" in p else [METER_W, METER_H], kind=p["kind"]) for shader, p in picture_of.items()})
     return dict(fp=rows[0], world=rows[1], tags=tags, textures=textures, report=report)
 
