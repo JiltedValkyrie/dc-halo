@@ -28,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import h2map  # noqa: E402
 import h2_chief as hc  # noqa: E402
+import h2_blade_glow  # noqa: E402
 import h2_shader_roles as roles  # noqa: E402
 
 BS = chr(92)
@@ -57,7 +58,10 @@ WEAPONS = {   # number: the weapon's place in the synthetic tags
     "covenant_carbine": dict(number=8, model=BS.join(("objects", "weapons", "rifle", "covenant_carbine", "covenant_carbine"))),
     "rocket_launcher": dict(number=9, model=BS.join(("objects", "weapons", "support_high", "rocket_launcher", "rocket_launcher"))),
     "beam_rifle": dict(number=10, model=BS.join(("objects", "weapons", "rifle", "beam_rifle", "beam_rifle"))),
-    "energy_sword": dict(number=11, model=BS.join(("objects", "weapons", "melee", "energy_blade", "energy_blade"))),
+    "energy_sword": dict(number=11,
+                         model=BS.join(("objects", "weapons", "melee", "energy_blade",
+                                        "energy_blade")),
+                         glow=True),   # the blade_on glow (h2_blade_glow.py)
 }
 
 
@@ -133,6 +137,7 @@ def plasma_picture(mp, shader: str, max_side: int) -> dict:
 # plasma record (the base map is the look when it cannot). On a part-less row (base
 # 0xFFFFFFFF), the plasma record itself, at permutation x 32 bytes into the model row.
 FLAG_PLASMA = 1 << 25
+FLAG_GLOW = 1 << 26   # a part-less row: the glow record (h2_blade_glow.py), permutation x 32
 NO_BITMAP = 0xFFFFFFFF
 # Halo 2 periodic function types, in OpenCE math/periodic_functions.c order
 PERIODIC_COSINE = 2
@@ -516,11 +521,11 @@ def plasma_of(mp, shader: str, have) -> dict:
 
 
 def add_plasma_record(blob: bytearray, row_at: int, record: bytes) -> bytearray:
-    """the plasma record appended to a model row, 32 B aligned, its offset / 32 in the record
-    row's permutation field"""
+    """a record (plasma or glow) appended to a model row, 32 B aligned, its offset / 32 in the
+    record row's permutation field"""
     blob += b"\0" * (-len(blob) % 32)
     if len(blob) // 32 > 0xFFFF:
-        raise WeaponModelError("the model row is too long for the plasma record's offset")
+        raise WeaponModelError("the model row is too long for the record's offset")
     struct.pack_into("<H", blob, row_at + 4, len(blob) // 32)
     return blob + record
 
@@ -596,6 +601,10 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
     record_row = len(shader_rows)
     if plasma:
         shader_rows.append((NO_BITMAP, KIND_ADDITIVE, 0, FLAG_PLASMA))
+    glow = h2_blade_glow.glow_record(mp, spec["model"]) if spec.get("glow") else None
+    glow_row = len(shader_rows)
+    if glow:
+        shader_rows.append((NO_BITMAP, KIND_ADDITIVE, 0, FLAG_GLOW))
     nodes_bytes = hc.node_rows(rm["nodes"])
     levels = [level_parts(rm, cut, shader_of), level_parts(rm, low, shader_of)]
     all_uv = np.concatenate([p[1]["uvs"] for lv in levels for p in lv])
@@ -606,7 +615,9 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
         drawn = {p[0] for p in lv}
         first_person = not rows
         record = plasma and first_person
-        shaders = sorted(drawn | ({record_row} if record else set()))
+        glow_here = glow and first_person
+        shaders = sorted(drawn | ({record_row} if record else set())
+                         | ({glow_row} if glow_here else set()))
         local = {sh: i for i, sh in enumerate(shaders)}
         model = hc.Model(cm, None, nodes_bytes, len(names), us, vs)
         model.shaders = [(shader_rows[sh][0], shader_rows[sh][0], shader_rows[sh][1]) for sh in shaders]
@@ -625,6 +636,8 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
             struct.pack_into("<I", blob, shaders_off + 16 * i + 12, shader_rows[sh][3])
         if record:
             blob = add_plasma_record(blob, shaders_off + 16 * local[record_row], plasma["blob"])
+        if glow_here:
+            blob = add_plasma_record(blob, shaders_off + 16 * local[glow_row], glow["blob"])
         rows.append(bytes(blob))
         vcount.append(total)
         tcount.append(sum(len(p[2]) for p in lv))
@@ -638,6 +651,7 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
                   plasma=dict(bytes=len(plasma["blob"]), cosine=list(plasma["cosine"]),
                               rates=plasma["rates"],
                               functions=plasma["functions"]) if plasma else None,
+                  glow=glow["report"] if glow else None,
                   sources={shader: dict(base=p["base"], bump=p["bump"], size=list(p["image"].size) if "image" in p else [METER_W, METER_H], kind=p["kind"]) for shader, p in picture_of.items()})
     return dict(fp=rows[0], world=rows[1], tags=tags, textures=textures, report=report)
 

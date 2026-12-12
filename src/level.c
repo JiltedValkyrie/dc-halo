@@ -42,6 +42,7 @@
 #include "hero512.h"
 #include "vram_copy.h"   /* whole textures from RAM to VRAM by PVR DMA, waiting for the end */
 #include "blade_plasma.h"   /* the Halo 2 sword blade's moving texture (multiplayer) */
+#include "blade_glow.h"     /* the Halo 2 sword's glow particles (multiplayer) */
 #include "crt_filter.h"   /* #155 VIDEO FILTER */
 #include "pvr_fx.h"   /* #303 SH4DER-PVR effects (DEBUG > SH4DER): PVR_FX_LIVE is 1 only in a PARITYTEST / dev campaign image (plain header) */
 #include "tex_dedup.h"   /* upload once: byte-identical pictures share one VRAM copy (2026-12-02) */
@@ -8873,6 +8874,9 @@ typedef struct motion_card {
  * base map, the plasma record at permutation x MODEL_PLASMA_RECORD_ALIGN in the blob */
 #define MODEL_SHADER_PLASMA (1u << 25)
 #define MODEL_PLASMA_RECORD_ALIGN 32u
+/* h2_weapon_model.py FLAG_GLOW: the Halo 2 sword's glow record (blade_glow.h), part-less
+ * with no base map, at permutation x MODEL_PLASMA_RECORD_ALIGN in the blob */
+#define MODEL_SHADER_GLOW (1u << 26)
 #define MODEL_CC_MAP 0x10u          /* model_t.cc: a step 2 shader (low nibble 1 + the change colour index) */
 #define MODEL_DETAIL_ENTRY 20          /* "<I3fBBH": tag, su, sv, far_sq, func, mask, flags */
 #define MODEL_DETAIL_ELIGIBLE 1        /* flags bit 0 */
@@ -9786,6 +9790,7 @@ static void free_model(model_t *m) {
     free_cards(m);
 #if DCE_MULTIPLAYER
     blade_plasma_drop(m->data);
+    blade_glow_drop(m->data);
 #endif
     free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->cc); free(m->flat); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->env); free(m->rig); free(m->node_c); free(m->node_r); free(m->part_nodes);
     free(m->ta); free(m->ta_of); free(m->ta_fn); free(m->ta_layer);   /* texanim.h (load_model_texanim) */
@@ -10725,6 +10730,8 @@ static int load_model(model_t *m, const model_row_t *row) {
 #if DCE_MULTIPLAYER
         if (flags & MODEL_SHADER_PLASMA)
             model_plasma_row(m, d, size, i, base, permutation);
+        if ((flags & MODEL_SHADER_GLOW) && base == 0xFFFFFFFFu)
+            blade_glow_load(d, size, (uint32_t)permutation * MODEL_PLASMA_RECORD_ALIGN);
 #endif
         if ((flags & MODEL_SHADER_HAIR) && base == 0xFFFFFFFFu) hair_off = (uint32_t)permutation * 32u;
         if ((flags & MODEL_SHADER_METER) && i < 32) m->meter_mask |= 1u << i;
@@ -19972,9 +19979,38 @@ static void ta_mul_layers(const model_t *m, const uint8_t *part, int use_nrm, in
     }
     draw_kind = kind0; draw_unlit = unlit0; draw_tint = tint0;
 }
+#if DCE_MULTIPLAYER
+#define GLOW_LIST_SPARE 8u   /* vertices the glow leaves in the list */
+/* The sword's glow (blade_glow.h) once its blade is drawn: the blade's node in view space. */
+static void draw_blade_glow(const model_t *m, int lod) {
+    unsigned node = 0;
+    if (draw_ctx.skinned && blade_glow_node() < m->nodes)
+        node = blade_glow_node();
+    blade_glow_view_t v;
+    v.node = &draw_ctx.node[node];
+    v.cx = scr_cx;
+    v.cy = scr_cy;
+    v.sx = scr_sx;
+    v.sy = scr_sy;
+    v.near_z = near_z;
+    v.t = fx_time;
+    v.room = verts_left > GLOW_LIST_SPARE ? verts_left - GLOW_LIST_SPARE : 0u;
+    v.first_person = m == viewmodel;
+    v.lod = lod != 0;
+    const uint32_t sent = blade_glow_draw(&v);
+    verts_left -= sent;
+    frame_vertices += sent;
+    frame_triangles += sent / 2u;
+    ta_mod2 = 0;   /* a header ends a two-volume run, as level_prim does */
+}
+#endif
+
 LEVEL_HOT
 static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
     int sh4der_bloomed = 0;   /* the sword's bloom is drawn once this draw (sh4der_bloom_draw) */
+#if DCE_MULTIPLAYER
+    int glow_due = 0;   /* a sword blade was drawn: its glow follows the region loop */
+#endif
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first_perm, perm_count;
         dce_memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
@@ -20167,6 +20203,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             const int plasma_blade = m->plasma_row == (unsigned)shader + 1u && translucent && t;
             if (plasma_blade && m == viewmodel && viewmodel_readying())
                 continue;   /* Halo 2's turned_on: 0 until the drawn sword is ready */
+            glow_due |= plasma_blade;
 #endif
             draw_kind = kind;
             draw_alpha = kind == 4 && !screen ? 72 : 255;
@@ -20281,6 +20318,10 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_kind = 0;
         }
     }
+#if DCE_MULTIPLAYER
+    if (glow_due)
+        draw_blade_glow(m, lod);
+#endif
 }
 
 /* The shadow proxy (shadow_proxy.h) of model m into ws_cur: each vertex (bind pose, one node) through that node's matrix (draw_ctx.node, the view x place x skin the far mesh's vertices
@@ -32556,6 +32597,7 @@ static void level_pvr_start(const video_t *video) {
     crt_filter_forget();   /* #155 */
 #if DCE_MULTIPLAYER
     blade_plasma_forget();
+    blade_glow_forget();
 #endif
 #if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303: the bloom map went with the PVR's textures */
@@ -32597,6 +32639,7 @@ static void menu_pvr_start(void) {
     crt_filter_forget();   /* #155 */
 #if DCE_MULTIPLAYER
     blade_plasma_forget();
+    blade_glow_forget();
 #endif
 #if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303: the bloom map went with the PVR's textures */

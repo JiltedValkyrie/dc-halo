@@ -1,6 +1,7 @@
 /* The Halo 2 energy sword's moving blade (blade_plasma.h): the plasma record read at load, the
  * blade texture made on the SH-4 and sent by PVR DMA, two video memory copies. */
 #include "blade_plasma.h"
+#include "dce_mem.h"
 
 #if DCE_MULTIPLAYER
 #include <malloc.h>

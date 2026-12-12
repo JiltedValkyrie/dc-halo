@@ -1198,3 +1198,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: back on memory (152 KB, no offset); the Default-set change is a departure that needs a ruling. Cortana: the model loads only with Containment and is freed with it; the Default-set rule changes nothing on a map that places no Banshee.
 - Call: (1) map content that loads and unloads with one arena is judged by that arena's free memory after load (multiplayer gate: at least 1 MB), not by the offset rule, which covers memory every match holds (program code, static tables). Containment's gate stays open until a release image measures it. (2) The Default set places the Banshee where a Halo 2 arena places one (departure row on the Banshee tracker row); Halo CE maps place none, so they are unchanged.
 - Why: the Banshee on Containment was approved as Halo 2 content; matches load with several MB free, and only Containment pays the cost.
+
+## 2026-12-11: sword glow resident growth, offset by #580
+- Question: the Halo 2 sword glow (F-H2-SWORD-GLOW) grows the release multiplayer program by +5,958 B code and +448 B bss, held in every match, with no trim of its own. Options: count it against the multiplayer program #580 freed, build the glow file for size (-837 B, slower per frame), or name another offset.
+- Sides: Cortana: no trim found at -O2; -Os saves 837 B but slows the per-frame particle code. The per-arena costs (VRAM +4,096 B, RAM +7,712 B in the first person sword model) load and unload with sword arenas and are judged by the 1 MB match gate.
+- Call: offset named. #580 freed 229,460 B (F-MP-FF-CONST) and 88,868 B (F-MP-MODES-OUT) of the multiplayer program; the glow's 6,406 B comes out of that. The file stays at -O2.
+- Why: the freed room is far larger than the growth, and the glow runs every frame a sword is on screen, so speed beats 837 B.
