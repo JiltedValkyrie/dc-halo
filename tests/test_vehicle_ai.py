@@ -74,13 +74,16 @@ class SourceRules(unittest.TestCase):
         self.assertIn("vehicle_ai_frame(", level)
         self.assertIn("vehicle_ai_reset()", level)
         # HOGDRV (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only): the campaign installs no departure kind. The only non-NULL install is FIREFIGHT's, in
-        # level_firefight right after firefight_mode = 1, and the run's end puts NULL back right after firefight_mode = 0.
+        # level_firefight right after FF_MODE_SET(1), and the run's end puts NULL back
+        # right after FF_MODE_SET(0).
         import re
         calls = re.findall(r"vehicle_ai_set_kind_hook\(([^;]*)\);", level)
         self.assertEqual(sorted(calls), sorted(["vehicle_ai_dce_kind_hook, &vehicle_defs", "NULL, NULL"]), calls)
         ff = level[level.index("int level_firefight("):]
-        self.assertRegex(ff, r"firefight_mode = 1;\s*vehicle_ai_set_kind_hook\(vehicle_ai_dce_kind_hook, &vehicle_defs\);")
-        self.assertRegex(ff, r"firefight_mode = 0;\s*vehicle_ai_set_kind_hook\(NULL, NULL\);")
+        self.assertRegex(ff, r"FF_MODE_SET\(1\);\s*"
+                             r"vehicle_ai_set_kind_hook\(vehicle_ai_dce_kind_hook, "
+                             r"&vehicle_defs\);")
+        self.assertRegex(ff, r"FF_MODE_SET\(0\);\s*vehicle_ai_set_kind_hook\(NULL, NULL\);")
         self.assertLess(level.index("int level_firefight("), level.index("vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook"))
         for cite in ("0x0029A190", "0x00298D90", "0x00298C30", "0x001F9E70", "0x001F38C0", "0x001E3B60"):
             self.assertIn(cite, (ROOT / "src/vehicle_ai.c").read_text(encoding="utf-8"), cite)

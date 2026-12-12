@@ -1451,7 +1451,17 @@ static int gallery_baked_entry;
 /* FIREFIGHT (firefight.h, DEPARTURE not OpenCE; level_firefight): set only while the mode runs. The level it hosts has no BSP: load_assets builds one empty
  * cluster that carries the host map's sky (load_assets_firefight), load_models takes its placements (the weapon ring) from firefight_ring_rows, and the world
  * the player and the actors touch is ff_world through collision.c's extra hook (firefight_extra_trace). */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && !(defined(DCE_MP_FF) && DCE_MP_FF)
+/* The release multiplayer program hands FIREFIGHT and OUTPOST to the campaign program
+ * (menu.c launch_level 19), so here firefight_mode is a macro for 0, not a variable. */
+#define LEVEL_FF_RUNS 0
+#define firefight_mode 0
+#define FF_MODE_SET(on) ((void)(on))
+#else
+#define LEVEL_FF_RUNS FIREFIGHT_MODE
 static int firefight_mode;
+#define FF_MODE_SET(on) (firefight_mode = (on))
+#endif
 /* MULTIPLAYER (docs/archive/multiplayer/MP_PORT_PLAN.md S5; tracker F15; DEPARTURE: the bots): set only while a match runs, in the MP ELF (B1 option A: built with
  * DCE_MULTIPLAYER=1, its own 1ST_READ on disc 3; the default 0 lives in gameplay.h). The campaign ELF has no match: mp_mode is the constant 0 there, so every `mp_mode` test folds away (campaign
  * text and bss unchanged). mp_live: the match (mp_level.h, heap), NULL outside one; its hook goes back into gameplay.c after EVERY gameplay_init of the match. */
@@ -53963,7 +53973,7 @@ int level_firefight_contract(const controls_t *controls, const video_t *video, i
 }
 int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side, int arena, ffr_table_t *record) {
     campaign_error[0] = 0;   /* first: no older campaign failure may survive an early exit below for main.c's pop-up */
-    if (!FIREFIGHT_MODE) return 0;
+    if (!LEVEL_FF_RUNS) return 0;
     release_menu_buffers();   /* F1-F4 */
     const unsigned contract_n = ff_contract_req, contract_diff = ff_contract_diff;   /* M3: set by level_firefight_contract for this call only */
     ff_contract_req = 0;
@@ -54013,7 +54023,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     loading_error = 0;
     campaign_mode = 1;
     menu_match_fx_off = 1;   /* #354: the VIDEO rows a FIREFIGHT run ignores show dim (menu_fx_row_forced) */
-    firefight_mode = 1;
+    FF_MODE_SET(1);
     vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook, &vehicle_defs);   /* HOGDRV, Halo: DCE DEPARTURE: a bot at a Warthog's wheel drives it (FIREFIGHT / OUTPOST only; removed below) */
     vehicle_ai_set_goal_clamp(ffv_clamp_goal, NULL);   /* ... and its goals stay inside the arena's barrier */
     int result = -1;
@@ -54146,7 +54156,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     dialogue_shutdown();
     campaign_mode = 0;
     menu_match_fx_off = 0;
-    firefight_mode = 0;
+    FF_MODE_SET(0);
     vehicle_ai_set_kind_hook(NULL, NULL);   /* the campaign: OpenCE's driver kinds only (the Warthog's AI driver is a passenger, actors.c :1588-1636) */
     vehicle_ai_set_goal_clamp(NULL, NULL);
     ff_invuln_left = 0.0f;   /* a revive's 2 s still running when the run ended: level_view reads it every frame of the next campaign */
