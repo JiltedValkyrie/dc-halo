@@ -290,10 +290,26 @@ static void rec_abandon(vram_rec_t *r) {
     r->used = 0;
 }
 
+/* Waits, with no limit, until the queue gives the channel back: the first call waits for
+   the running piece, a later one only reads the channel. The PVR and the copies' memory
+   stay until it returns 1. */
+static void dmaq_release(void) {
+    const uint64_t start = timer_us_gettime64();
+    int said = 0;
+    while (!sh4der_dmaq_shutdown()) {
+        thd_sleep(VRAM_IDLE_POLL_MS);
+        if (!said && timer_us_gettime64() - start >= VRAM_HANG_ROW_US) {
+            said = 1;
+            printf("VRAM DMA: the channel is still busy %u s into the PVR stop\n",
+                   VRAM_HANG_ROW_US / 1000000u);
+        }
+    }
+}
+
 /* Before pvr_shutdown: the running piece ends, every queued copy fails, the channel goes
    back. A failed copy's record frees its RAM and its held block. */
 void vram_dma_off(void) {
-    sh4der_dmaq_shutdown();
+    dmaq_release();
     for (unsigned i = 0; i < VRAM_RECS; i++) {
         vram_rec_t *r = &recs[i];
         if (!r->used)

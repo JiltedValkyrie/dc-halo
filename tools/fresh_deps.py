@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # which builds need it.
 # tools/setup-repos.ps1 holds the same names, folders, urls and refs (tests/test_fresh_deps.py keeps them equal).
 REPOS = {
-    "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "67815c61317b104a8f2aa0e537bd07be1de27c6f", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
+    "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "fbea5b8bfd577b359eddad7a1534e9bfbb9a1e91", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
     "Invader definitions": ("third_party/invader", "https://github.com/SnowyMouse/invader.git", None, "src/tag/hek/definition", ("campaign", "multiplayer", "both")),
     "OpenCE": ("third_party/OpenCE", "https://github.com/OpenCommunityEdition/OpenCE.git", None, ".git", ("multiplayer", "both")),
 }
@@ -41,14 +41,14 @@ REPOS = {
 # The submodules of the pinned SH4DER-PVR commit that the game builds from (its dc-forerunner folder is plain content, nothing to initialise):
 # folder inside SH4DER-PVR -> (the commit SH4DER-PVR records for it, the file that proves it is there). Moving SH4DER-PVR's pin moves these.
 SUBMODULES = {
-    "third_party/kosmaths": ("334e8789bc0111777f21f01bfde3b335b558b000", "include/ksma.h"),
+    "third_party/kosmaths": ("e3a68b3185f465c4f259c177204fe8031e775f3e", "include/ksma.h"),
     "third_party/sh4zam": ("60eda9edcba941c4f9e0be57aeae9a1c5e24d8ee", "include/sh4zam/shz_sh4zam.h"),
 }
 # sha256 (tree_digest) of the parts of each pinned tree the game compiles or its tests read: a copy without .git is checked by its content.
 TREES = {
     "": (("include", "src", "test", "bench", "example", "Makefile", "README.md", "LICENSE", "AGENTS.md"),
-         "0a1fe97f5b8b9414bdb50beaed919b58bacc52cd5873ddba5e72641a8d11078f"),
-    "third_party/kosmaths": (("include", "tests", "LICENSE"), "5a1e47fd19dd1b77d0c8204f36da767fb4cbd69df5426734d525b8a0a3028bcf"),
+         "5d4013c04dccd182ff2af4127aa4d4d74adede80b38aafe519b6f6c2651020ba"),
+    "third_party/kosmaths": (("include", "tests", "LICENSE"), "a1016f8b4460e5f5eecd6e4f4b45630c404561d437004bc854ac82dda2935b34"),
     "third_party/sh4zam": (("include", "source"), "a8b288cf3336396512e01106d002230e5442a50831eda88b9967831adc5f2204"),
 }
 COMMIT = re.compile(r"^[0-9a-f]{40}$")

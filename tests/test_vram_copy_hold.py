@@ -47,7 +47,7 @@ int sh4der_dmaq_push(const sh4der_dmaq_job_t *job);
 int sh4der_dmaq_wait(uint32_t timeout_us);
 unsigned sh4der_dmaq_pending(void);
 int sh4der_dmaq_init(void);
-void sh4der_dmaq_shutdown(void);
+int sh4der_dmaq_shutdown(void);
 """,
 }
 
@@ -97,7 +97,7 @@ int sh4der_dmaq_push(const sh4der_dmaq_job_t *job) {
 }
 unsigned sh4der_dmaq_pending(void) { return 1; }
 int sh4der_dmaq_init(void) { return 1; }
-void sh4der_dmaq_shutdown(void) {}
+int sh4der_dmaq_shutdown(void) { return 1; }
 /* a healthy queue copies at once; a halted one fails the job while the DMA still runs */
 int sh4der_dmaq_wait(uint32_t timeout_us) {
     (void)timeout_us;
