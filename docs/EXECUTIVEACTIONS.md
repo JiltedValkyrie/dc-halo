@@ -1204,3 +1204,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Cortana: no trim found at -O2; -Os saves 837 B but slows the per-frame particle code. The per-arena costs (VRAM +4,096 B, RAM +7,712 B in the first person sword model) load and unload with sword arenas and are judged by the 1 MB match gate.
 - Call: offset named. #580 freed 229,460 B (F-MP-FF-CONST) and 88,868 B (F-MP-MODES-OUT) of the multiplayer program; the glow's 6,406 B comes out of that. The file stays at -O2.
 - Why: the freed room is far larger than the growth, and the glow runs every frame a sword is on screen, so speed beats 837 B.
+
+## 2026-12-12: PVR DMA queue grows the campaign program past its allowance
+- Question: wiring the game to SH4DER-PVR's PVR DMA queue (#644, the fix for the a10 first-frame hang) grows the release campaign program by +4,992 B against 1,984 B left in its allowance, 3,008 B over. The multiplayer program (+4,456 B) fits its room.
+- Sides: Senior: no smaller wiring; the queue replaces the game's own copy pump and stop calls, which a real console cannot stop safely. The alternative is holding the hang fix until an offset is found.
+- Call: accept. The campaign allowance rises by 3,008 B in the same change, on condition the tightest campaign map keeps at least 2 MB free after load. Offset owed in the next change: the dead decal reload path and the removed copy pump.
+- Why: the change fixes a hang on real hardware; 5 KB of code is far below the 2 MB load gate, and the offset is already identified.
