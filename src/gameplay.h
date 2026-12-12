@@ -605,6 +605,9 @@ typedef struct {
      * pair of the player and the human or sentinel team an incident threshold (5) and a decay time by difficulty; every other pair never breaks. Part of the snapshot and of the save. */
     gameplay_allegiance_t allegiance[GP_ALLEGIANCE_RECORDS];
     uint32_t enemy_seen[GP_ENCOUNTER_SEEN];   /* per encounter: the tick + 1 an actor of it last saw an enemy (encounter->enemy_visible_timer, 0 = never; the betrayal test of an incident) */
+    /* the player's last hit's travel direction, world, not unit (0 0 0: none): the damage
+       direction of the camera impulse. Last, so the fields before it keep their offsets. */
+    float player_hurt_dir[3];
 } gameplay_t;
 
 /* A weapon: amount = reserve rounds, loaded = magazine (GP_LOADED_FULL), age_q = battery age * 255. */

@@ -257,8 +257,8 @@ static int vehicle_moving_near_player(void) { return 0; }   /* P-B5: game_safe_t
 static int vehicle_campaign_query(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]) { (void)user; (void)kind; (void)name; (void)code; (void)point; return 0; }
 static void vehicle_script_event(const campaign_event_t *e) { (void)e; }
 static void script_spawn_actor(uint32_t ref) { (void)ref; }   /* ai_spawn_actor (c40 / d20): a10 compiles none */
-#include "weapon_shake.h"
-static ws_shake_t ws_shake;   /* #173 / #192: level.c clears the weapon shake at a restore and a death */
+#include "ce_camera.h"
+static cec_state_t ce_cam;   /* the camera impulse and shake */
 static void shield_gens_reset(void) {}   /* #142: no shield scenery here (level.c's own empty pair without shields) */
 static void shield_rows_load(const char *path) { (void)path; }
 #include "aivox.h"

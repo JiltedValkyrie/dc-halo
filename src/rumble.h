@@ -10,6 +10,39 @@ void rumble_impulse(float low_scale, float low_duration, short low_transition,
                     float high_scale, float high_duration, short high_transition);
 /* Source is an actor-variant tag index, or GP_DAMAGE_SOURCE_FRAG_GRENADE. */
 void rumble_player_damage(uint32_t source, float effect_scale);
+
+/* A damage effect's camera shake (OpenCE damage_effect_definitions.h camera_shake_definition):
+   seconds, world units, radians; the functions are OpenCE transition and periodic numbers. */
+typedef struct {
+    float seconds;
+    float translation;
+    float rotation;
+    float period;            /* the wobble's period, seconds */
+    float weight;            /* the wobble's share of the shake, 0 none */
+    float zero_scale;
+    uint8_t falloff;
+    uint8_t periodic;
+} rumble_shake_t;
+
+/* A damage effect's camera fields, read from its jpt! tag with its rumble
+   (camera_impulse_definition and the shake). Seconds, radians, world units. */
+typedef struct {
+    float impulse_seconds;
+    float impulse_rotation;
+    float impulse_translation;
+    float jitter_lower;
+    float jitter_upper;
+    float impulse_zero_scale;
+    float permanent_angle;
+    float permanent_zero_scale;
+    rumble_shake_t shake;
+    uint8_t impulse_transition;
+    uint8_t said;            /* the game's own flag: this tag's camera row was printed this load */
+} rumble_camera_t;
+
+/* The camera fields of the damage effect a hit from `source` plays (the tag
+   rumble_player_damage finds); NULL when it has none. */
+rumble_camera_t *rumble_damage_camera(uint32_t source);
 #if DCE_MULTIPLAYER
 extern uint32_t rumble_mp_hit_tag;   /* #211 B probe: the last rumble_player_damage's damage tag (GP_INVALID_ID: none found) */
 extern uint8_t rumble_mp_hit_sent;   /* ... and 1 when its impulse went to the pack */

@@ -191,8 +191,11 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include <ksma_skin.h>    /* ksma_skin_blend2: a skinned part's positions, 32 vertices at a time (skin_chunk) */
 #include "vmu.h"
 #include "rumble.h"
-#include "weapon_shake.h"   /* #173 F-WEAPON-SHAKE: the view kick of each shot (OpenCE player_effects.c camera shake) */
+#include "weapon_shake.h"   /* each weapon's firing shake (OpenCE player_effects.c camera shake) */
+#include "ce_camera.h"      /* the player's Halo CE camera impulse and shake */
 #if WPN_H2_KINDS
+#define RF_SQRTF(x) shz_sqrtf(x)
+#define RF_COSF(a) (shz_sincosf((a) + 1.5707964f).sin)   /* cos a = sin(a + pi / 2) */
 #define H2C_SINCOS(a, s, c) do { const shz_sincos_t h2c_sc_ = shz_sincosf(a); (s) = h2c_sc_.sin; (c) = h2c_sc_.cos; } while (0)
 #include "h2_camera.h"      /* #582: a Halo 2 arena's camera impulse and shake (Halo 2 unknown_153950.cpp) */
 #endif
@@ -2063,8 +2066,9 @@ static int flash_models = 1;         /* lights actors and scenery; the first-per
  * option (OpenCE lights every object in the cone); 1, the default, is the behaviour before it. */
 static int flash_objects = 1;
 static menu_t *pause_menu;
-static ws_shake_t ws_shake;   /* #173: the running weapon shake of the local player (valid 0 = none) */
+#define WS_SELF_SCALE 1.0f   /* a shot's firing effect on its shooter: full strength */
 static int ws_option_on = 1;   /* SETTINGS > CONTROLS > WEAPON SHAKE, read with the rumble strength (every frame, so a pause change holds on resume) */
+static cec_state_t ce_cam;   /* the local player's Halo CE camera impulse and shake: hits, shots */
 #if WPN_H2_KINDS
 static h2c_state_t h2_cam;   /* #582: the local player's Halo 2 camera impulse and shake (WEAPON SHAKE gates the firing kick, as the Halo CE one) */
 static uint32_t h2_cam_fire_said, h2_cam_hit_said;   /* the kinds whose first firing kick, the rows whose first hit, the H2 CAMERA row said this match */
@@ -2177,7 +2181,10 @@ static void weapon_shake_fire(unsigned kind, int secondary) {   /* #173: a shot 
     kind = weapon_h2_standin(kind);   /* #572: a Halo 2 kind shakes as its stand-in Halo CE gun (its kind is no row of ws_def); the sword has none */
     if (kind >= WPN_CE_TYPES) return;
 #endif
-    ws_fire(&ws_shake, (kind == WPN_PLASMA_PISTOL && secondary) ? WS_CHARGED_ROW : kind, (int32_t)gameplay.tick);
+    const unsigned row = (kind == WPN_PLASMA_PISTOL && secondary) ? WS_CHARGED_ROW : kind;
+    if (row >= WS_TYPES || !(ws_def[row].seconds > 0.0f))
+        return;   /* no firing shake on this trigger */
+    cec_start_shake(&ce_cam, &ws_def[row], WS_SELF_SCALE, (int32_t)gameplay.tick);
 }
 static void rumble_apply_strength(void) {   /* SETTINGS > RUMBLE STRENGTH, read from the menu: every game frame (rumble_tick) and every frame of a pause menu, so a change there holds on resume */
     rumble_set_strength(menu_rumble_percent(pause_menu ? pause_menu->rumble_strength : RUMBLE_STRENGTH_DEFAULT));
@@ -2210,6 +2217,65 @@ static int walk_mode = 1, show_stats = 0;   /* walk is the normal game; fly is a
 /* The flashlight and its ambient floor exist in campaign walk mode only: cinematics, the debug fly viewer and the space exterior
  * render the baked colours unchanged. */
 static inline int flash_active(void) { return campaign_mode && walk_mode && !cinema_mode && !space_exterior; }
+
+#define AIM_PITCH_LIMIT 1.4922565f   /* player_control.c :1047, :1962: +-85.5 degrees */
+#define FLY_PITCH_LIMIT 1.4f         /* the debug fly viewer's */
+static float aim_pitch_limit(void) {
+    return walk_mode ? AIM_PITCH_LIMIT : FLY_PITCH_LIMIT;
+}
+
+/* The permanent impulse: the hit turns the player's aim for good (player_effects.c :1213-1228,
+   player_control_permanent_impulse). `dir` is the damage's unit direction. */
+static void ce_camera_aim_turn(const rumble_camera_t *c, float scale, const float dir[3]) {
+    float turn_yaw;
+    float turn_pitch;
+    cec_permanent(c, scale, dir, aim_fwd, &turn_yaw, &turn_pitch);
+    yaw += turn_yaw;
+    pitch = shz_clampf(pitch + turn_pitch, -aim_pitch_limit(), aim_pitch_limit());
+}
+
+#if SERIAL_VERBOSE
+/* One CE CAMERA row a damage effect a load: its camera fields and the hit that played them. */
+static void ce_camera_row(rumble_camera_t *c, uint32_t source, float scale) {
+    if (c->said)
+        return;
+    c->said = 1;
+    printf("CE CAMERA: source %lu scale %.2f impulse %.2f s %.3f rad %.3f wu, aim turn %.3f rad, "
+           "shake %.2f s %.3f wu %.3f rad wobble %.2f\n",
+           (unsigned long)source, (double)scale, (double)c->impulse_seconds,
+           (double)c->impulse_rotation, (double)c->impulse_translation,
+           (double)c->permanent_angle, (double)c->shake.seconds, (double)c->shake.translation,
+           (double)c->shake.rotation, (double)c->shake.weight);
+}
+#endif
+
+/* player_effect_start's camera for a Halo CE hit on the player (player_effects.c :1232-1262):
+   the damage effect's impulse along the hit's direction, its permanent aim turn and its shake,
+   at the hit's effect scale. A match guest takes none, as the weapon shake. */
+__attribute__((noinline)) static void ce_camera_hit(uint32_t source, float scale) {
+    if (gameplay.player.dead || cinema_mode)
+        return;
+#if DCE_MULTIPLAYER
+    if (mp_level_guest())
+        return;
+#endif
+    rumble_camera_t *c = rumble_damage_camera(source);
+    if (!c)
+        return;
+    const int32_t now = (int32_t)gameplay.tick;
+    const float *hurt = gameplay.player_hurt_dir;
+    const float l2 = hurt[0] * hurt[0] + hurt[1] * hurt[1] + hurt[2] * hurt[2];
+    if (l2 > CEC_FLAT_MIN) {
+        const float r = shz_inv_sqrtf(l2);
+        const float dir[3] = { hurt[0] * r, hurt[1] * r, hurt[2] * r };
+        cec_start_impulse(&ce_cam, c, scale, dir, aim_fwd, now);
+        ce_camera_aim_turn(c, scale, dir);
+    }
+    cec_start_shake(&ce_cam, &c->shake, scale, now);
+#if SERIAL_VERBOSE
+    ce_camera_row(c, source, scale);
+#endif
+}
 /* F-AMBIENT-FLOOR (#109, her CE-vs-DCE c20 shots 2026-11-07; Lead ruling, Gouache): OpenCE has no ambient floor, the world is its lightmap (CE's Library is near black outside
  * the lit strips and the flashlight cone). flashlight.h FLASHLIGHT_FLOOR (a port choice) lifted every dark world vertex in campaign play, the flashlight on or off. 0: OpenCE
  * (default); a compare image builds with -DAMBIENT_FLOOR_ON=1 for the old floor. Cutscenes never had it. */
@@ -8622,35 +8688,72 @@ static float cutscene_focal(float fov) {
 
 static float shake_eye;   /* how far the camera shake moved the eye from cam (set_camera) */
 static uint32_t cine_shake_tick;   /* cinematic_models: the scene tick (elapsed * 30), the shake's seed in a cutscene */
-#if WPN_H2_KINDS
-/* #582: turn the camera's axes by `angle` about the world axis `a` (unit; Rodrigues, exact: the turn is small but the axes stay orthonormal) */
-static void h2_camera_turn(shz_vec3_t *vf, shz_vec3_t *vu, shz_vec3_t *vr, shz_vec3_t a, float angle) {
+/* Turn the camera's axes by `angle` about the world axis `a` (unit; Rodrigues, exact: the turn
+   is small but the axes stay orthonormal). */
+static void camera_turn(shz_vec3_t *vf, shz_vec3_t *vu, shz_vec3_t *vr, shz_vec3_t a, float angle) {
     const shz_sincos_t sc = shz_sincosf(angle);
     shz_vec3_t *v[3] = { vf, vu, vr };
-    for (int i = 0; i < 3; i++)
-        *v[i] = shz_vec3_add(shz_vec3_add(shz_vec3_scale(*v[i], sc.cos), shz_vec3_scale(shz_vec3_cross(a, *v[i]), sc.sin)),
-                             shz_vec3_scale(a, shz_vec3_dot(a, *v[i]) * (1.0f - sc.cos)));
+    for (int i = 0; i < 3; i++) {
+        const shz_vec3_t spun = shz_vec3_scale(shz_vec3_cross(a, *v[i]), sc.sin);
+        const shz_vec3_t along = shz_vec3_scale(a, shz_vec3_dot(a, *v[i]) * (1.0f - sc.cos));
+        *v[i] = shz_vec3_add(shz_vec3_add(shz_vec3_scale(*v[i], sc.cos), spun), along);
+    }
 }
+
+/* A camera effect: the eye moves by `off` and the axes turn by `angle` about the unit axis `ax`,
+   both camera local (x forward, y left, z up). */
+static void camera_effect_apply(shz_vec3_t *eye, shz_vec3_t *vf, shz_vec3_t *vu, shz_vec3_t *vr,
+                                const float ax[3], float angle, const float off[3]) {
+    const shz_vec3_t vl = shz_vec3_neg(*vr);
+    const shz_vec3_t side = shz_vec3_add(shz_vec3_scale(vl, off[1]), shz_vec3_scale(*vu, off[2]));
+    const shz_vec3_t move = shz_vec3_add(shz_vec3_scale(*vf, off[0]), side);
+    *eye = shz_vec3_add(*eye, move);
+    shake_eye += shz_vec3_magnitude(move);
+    if (angle == 0.0f)
+        return;
+    const shz_vec3_t level = shz_vec3_add(shz_vec3_scale(*vf, ax[0]), shz_vec3_scale(vl, ax[1]));
+    const shz_vec3_t axis = shz_vec3_add(level, shz_vec3_scale(*vu, ax[2]));
+    camera_turn(vf, vu, vr, axis, angle);
+}
+
+/* The camera's axes after the shakes, for the draw passes. */
+static void camera_axes_keep(const shz_vec3_t *vf, const shz_vec3_t *vu, const shz_vec3_t *vr) {
+    right_axis[0] = vr->x;
+    right_axis[1] = vr->y;
+    right_axis[2] = vr->z;
+    up_axis[0] = vu->x;
+    up_axis[1] = vu->y;
+    up_axis[2] = vu->z;
+    fwd_axis[0] = vf->x;
+    fwd_axis[1] = vf->y;
+    fwd_axis[2] = vf->z;
+}
+
+/* A Halo CE damage effect's impulse, then its shake (ce_camera.h). */
+__attribute__((noinline)) static void ce_camera_view(shz_vec3_t *eye, shz_vec3_t *vf,
+                                                     shz_vec3_t *vu, shz_vec3_t *vr) {
+    const int32_t now = (int32_t)gameplay.tick;
+    for (int k = 0; k < 2; k++) {
+        float ax[3];
+        float angle;
+        float off[3];
+        if (cec_effect(&ce_cam, k, now, ax, &angle, off))
+            camera_effect_apply(eye, vf, vu, vr, ax, angle, off);
+    }
+}
+#if WPN_H2_KINDS
 /* #582: a Halo 2 gun's impulse, then its shake (function_1546f0), camera local x forward, y left, z up; moves the eye and turns the axes. Out of line: set_camera
  * stays as it is for the Halo CE maps */
 __attribute__((noinline)) static void h2_camera_view(shz_vec3_t *eye, shz_vec3_t *vf, shz_vec3_t *vu, shz_vec3_t *vr) {
     const int32_t now = (int32_t)gameplay.tick;
-    const shz_vec3_t vl = shz_vec3_neg(*vr);
     float ax[3], angle, off[3], dist;
-    if(h2c_impulse(&h2_cam, now, ax, &angle, off)) {
-        const shz_vec3_t move = shz_vec3_add(shz_vec3_scale(*vf, off[0]), shz_vec3_add(shz_vec3_scale(vl, off[1]), shz_vec3_scale(*vu, off[2])));
-        *eye = shz_vec3_add(*eye, move);
-        shake_eye += shz_vec3_magnitude(move);
-        h2_camera_turn(vf, vu, vr, shz_vec3_add(shz_vec3_scale(*vf, ax[0]), shz_vec3_scale(vl, ax[1])), angle);   /* up x forward: a unit axis in the level plane */
-    }
+    if(h2c_impulse(&h2_cam, now, ax, &angle, off))
+        camera_effect_apply(eye, vf, vu, vr, ax, angle, off);
     if(h2c_shake(&h2_cam, now, ax, &angle, off, &dist)) {
-        *eye = shz_vec3_add(*eye, shz_vec3_scale(shz_vec3_init(off[0], off[1], off[2]), dist));   /* a random direction: camera or world axes alike */
-        shake_eye += dist;
-        if(angle > 0.0f) h2_camera_turn(vf, vu, vr, shz_vec3_init(ax[0], ax[1], ax[2]), angle);
+        for (int i = 0; i < 3; i++)
+            off[i] *= dist;
+        camera_effect_apply(eye, vf, vu, vr, ax, angle, off);
     }
-    right_axis[0] = vr->x; right_axis[1] = vr->y; right_axis[2] = vr->z;
-    up_axis[0] = vu->x; up_axis[1] = vu->y; up_axis[2] = vu->z;
-    fwd_axis[0] = vf->x; fwd_axis[1] = vf->y; fwd_axis[2] = vf->z;
 }
 #endif
 static void set_camera(void) {
@@ -8699,35 +8802,17 @@ static void set_camera(void) {
         eye = shz_vec3_add(eye, eye_shift);
         shake_eye = shz_vec3_magnitude(eye_shift); /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
         vf = f; vu = u; vr = shz_vec3_neg(l);
-        right_axis[0] = vr.x; right_axis[1] = vr.y; right_axis[2] = vr.z;   /* the draw passes read the shaken axes (sky, sun, cards, effects, decals, the viewmodel), the same ones view_mat holds */
-        up_axis[0] = vu.x; up_axis[1] = vu.y; up_axis[2] = vu.z;
-        fwd_axis[0] = vf.x; fwd_axis[1] = vf.y; fwd_axis[2] = vf.z;
     }
-    if(ws_option_on && ws_shake.valid && !pause_active && !cinema_mode) {   /* #173: the weapon's kick, after the scripted shake: a random direction (translation) and axis (rotation) per game tick, as OpenCE's seeded get_shake_matrix */
-        float wt, wr;
-        if(ws_sample(&ws_shake, (int32_t)gameplay.tick, &wt, &wr)) {
-            uint32_t seed = gameplay.tick * 0x9E3779B1u ^ 0x2F6B1A3Du;
-            seed ^= seed >> 16; seed *= 0x7FEB352Du; seed ^= seed >> 15;
-            shz_vec3_t dir = shz_vec3_init(shake_random(&seed), shake_random(&seed), shake_random(&seed));
-            shz_vec3_t axis = shz_vec3_init(shake_random(&seed), shake_random(&seed), shake_random(&seed));
-            if(shz_vec3_magnitude(dir) > 1e-3f && shz_vec3_magnitude(axis) > 1e-3f) {
-                dir = shz_vec3_normalize(dir); axis = shz_vec3_normalize(axis);
-                eye = shz_vec3_add(eye, shz_vec3_add(shz_vec3_scale(vr, dir.x * wt), shz_vec3_add(shz_vec3_scale(vu, dir.y * wt), shz_vec3_scale(vf, dir.z * wt))));
-                shake_eye += wt;
-                /* first order rotation about the axis by wr: v + wr (axis x v), renormalised */
-                shz_vec3_t nf = shz_vec3_normalize(shz_vec3_add(vf, shz_vec3_scale(shz_vec3_cross(axis, vf), wr)));
-                shz_vec3_t nu = shz_vec3_normalize(shz_vec3_add(vu, shz_vec3_scale(shz_vec3_cross(axis, vu), wr)));
-                shz_vec3_t nr = shz_vec3_normalize(shz_vec3_add(vr, shz_vec3_scale(shz_vec3_cross(axis, vr), wr)));
-                vf = nf; vu = nu; vr = nr;
-                right_axis[0] = vr.x; right_axis[1] = vr.y; right_axis[2] = vr.z;
-                up_axis[0] = vu.x; up_axis[1] = vu.y; up_axis[2] = vu.z;
-                fwd_axis[0] = vf.x; fwd_axis[1] = vf.y; fwd_axis[2] = vf.z;
-            }
-        }
-    }
+    /* the player's damage effects, a hit's or a shot's, after the scripted shake */
+    const int camera_still = pause_active || cinema_mode;
+    if ((ce_cam.impulse.on || ce_cam.shake.on) && !camera_still)
+        ce_camera_view(&eye, &vf, &vu, &vr);
 #if WPN_H2_KINDS
     if((h2_cam.impulse.on || h2_cam.shake.on) && !pause_active && !cinema_mode) h2_camera_view(&eye, &vf, &vu, &vr);   /* #582 */
 #endif
+    /* the draw passes read the shaken axes (sky, sun, cards, effects, decals, the viewmodel), the
+       same ones view_mat holds */
+    camera_axes_keep(&vf, &vu, &vr);
     view_eye[0] = eye.x; view_eye[1] = eye.y; view_eye[2] = eye.z;   /* cam unshaken, or cam plus the translation shake */
     {   /* chunk_flash_d is measured from cam, the vertices from the shaken eye: widen the reach by the offset */
         float beam = flashlight_look.radius + shake_eye + 0.01f, near = FLASHLIGHT_NEAR + shake_eye + 0.01f;   /* the look's reach (FLASHLIGHT_RADIUS unless a dev image's DEBUG rows moved it, F-FLASH-TUNE) */
@@ -9934,7 +10019,7 @@ static void unload_models_resident(void) {
 #if SERIAL_VERBOSE
     fp_probe_kinds = 0;   /* #195 probe: once per weapon kind a level */
 #endif
-    ws_shake.valid = 0;   /* #173: no weapon shake from the last level */
+    cec_reset(&ce_cam);   /* no camera impulse or shake from the last level */
 #if WPN_H2_KINDS
     h2c_reset(&h2_cam);   /* #582 a Halo 2 kick from the last level */
 #endif
@@ -37135,7 +37220,7 @@ static int restore_checkpoint(void) {
      * point AFTER the game_save call (campaign_ack advances the pc first), so a stale request would fire a second "Checkpoint..." at the revert's first safe moment with nobody asking for it. */
     autosave_init(&autosave);campaign.saving=0;
     energy_history_reset();   /* the projectile serials roll back with the copy */
-    ws_shake.valid = 0;   /* #192: the tick rolls back with the copy; a shot from the lost timeline does not shake the restored one */
+    cec_reset(&ce_cam);   /* the tick rolls back: no effect from the lost timeline */
 #if WPN_H2_KINDS
     h2c_reset(&h2_cam);   /* #582 the same */
 #endif
@@ -39052,7 +39137,7 @@ static void player_died(const float pos[3]) {
     autosave_cancel(&autosave);campaign.saving=0;   /* players.c:5281 main_lost_map -> main.c:937 sets saving_map FALSE: a checkpoint request in progress dies with the player (game_saving is false from here) */
     p->damage_flash = 0.0f;   /* player_effect_update: the flash is wiped (the red rect drawn from it is gone) */
     rumble_clear();
-    ws_shake.valid = 0;   /* #192: the camera shake ends with the death (OpenCE effects/player_effects.c:626-645) */
+    cec_reset(&ce_cam);   /* the camera effects end with the death (player_effects.c:626-645) */
 #if WPN_H2_KINDS
     h2c_reset(&h2_cam);   /* #582 the Halo 2 kick ends with it */
 #endif
@@ -41544,10 +41629,14 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
     int h2_hurt = 0;
     if (kind == GP_EVENT_PLAYER_HURT)
         h2_hurt = h2_hurt_rumble(target);   /* plays the Halo 2 hit rumble, if any */
-    if (kind == GP_EVENT_PLAYER_HURT && !h2_hurt) rumble_player_damage(id, target[0]);
+    const int ce_hurt = kind == GP_EVENT_PLAYER_HURT && !h2_hurt;
 #else
-    if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
+    const int ce_hurt = kind == GP_EVENT_PLAYER_HURT;
 #endif
+    if (ce_hurt) {
+        rumble_player_damage(id, target[0]);
+        ce_camera_hit(id, target[0]);
+    }
 #if SERIAL_VERBOSE && DCE_MULTIPLAYER && WPN_H2_KINDS
     if (kind == GP_EVENT_PLAYER_HURT && mp_mode && !h2_hurt) mp_rumble_row(id, "bot hit");
 #elif SERIAL_VERBOSE && DCE_MULTIPLAYER
@@ -48648,8 +48737,8 @@ resident_fallback:
                     if (st->buttons & CONT_DPAD_DOWN) pitch -= 1.2f * look_scale * pitch_sign * dt;
                 }
             }
-            {   /* player_control.c :1047, :1962: the pitch limit is +-85.5 degrees */
-                const float pitch_limit = walk_mode ? 1.4922565f : 1.4f;
+            {
+                const float pitch_limit = aim_pitch_limit();
                 pitch = shz_clampf(pitch, -pitch_limit, pitch_limit);
             }
             bipmove_player_info_t pm_info;
@@ -50788,7 +50877,11 @@ static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);diag_diffctl_row("start");
     opening_headless=0;
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:964); a new map starts with no request */
-    ws_shake.valid = 0; dce_memset(shake_translation, 0, sizeof(shake_translation)); dce_memset(shake_rotation, 0, sizeof(shake_rotation));   /* #192: player_effect_initialize_for_new_map (OpenCE effects/player_effects.c:343, game.c:699) clears every shake; the tick starts at 0 again */
+    cec_reset(&ce_cam);   /* player_effect_initialize_for_new_map: every camera effect ends */
+    /* player_effect_initialize_for_new_map (player_effects.c:343, game.c:699) clears every
+       shake; the tick starts at 0 again */
+    dce_memset(shake_translation, 0, sizeof(shake_translation));
+    dce_memset(shake_rotation, 0, sizeof(shake_rotation));
 #if WPN_H2_KINDS
     h2c_reset(&h2_cam);   /* #582 and the Halo 2 ones */
 #endif

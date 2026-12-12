@@ -1135,6 +1135,21 @@ static int emit_player_hurt_h2(gameplay_t *g, const gameplay_world_t *w,
 }
 #endif
 
+/* The player's last hit direction (damage.c's damage direction): the hit's travel, else the
+   damage's, else (a needle stuck in the player) from where it sat to the body centre, as
+   detonate's actor line (HYPOTHESIS). */
+static void hurt_direction(gameplay_t *g, const dmg_t *d, const gameplay_hit_t *hit) {
+    float *out = g->player_hurt_dir;
+    const float *travel = hit ? hit->dir : d->dir;
+    for (int i = 0; i < 3; i++)
+        out[i] = travel ? travel[i] : 0.0f;
+    if (!hit || length2(out) > 0.0f)
+        return;
+    for (int i = 0; i < 3; i++)
+        out[i] = g->player_pos[i] - hit->point[i];
+    out[2] += GP_PLAYER_HEIGHT * 0.5f;
+}
+
 static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay_hit_t *hit, const float source[3],
                          uint32_t rumble_source, const gameplay_world_t *world) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -1346,6 +1361,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         dce_memcpy(pl->hit_source, source ? source : g->player_pos, sizeof(pl->hit_source));
         pl->hit_ownerless = source == NULL;
         pl->hit_serial++;
+        hurt_direction(g, d, hit);
 #if WPN_H2_KINDS
         {   /* #582: a shot's, stuck blast's or melee blow's Halo 2 camera kick
              * (unit_object_type.cpp:6724 function_153d10 with the damage report's direction),
@@ -1354,10 +1370,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
             const unsigned row = hit_cam_row(d);
             const wpn_h2_cam_t *c = weapon_h2_cam_row(row), *was = pl->hit_cam ? weapon_h2_cam_row(pl->hit_cam - 1u) : NULL;
             if (c && (!was || c->impulse_seconds >= was->impulse_seconds)) {
-                const float *travel = hit ? hit->dir : d->dir;
-                for (int i = 0; i < 3; i++) pl->hit_dir[i] = travel ? travel[i] : 0.0f;
-                if (hit && pl->hit_dir[0] == 0.0f && pl->hit_dir[1] == 0.0f && pl->hit_dir[2] == 0.0f)   /* a needle stuck in the player: from where it sat to the body centre, as detonate's actor line (HYPOTHESIS) */
-                    for (int i = 0; i < 3; i++) pl->hit_dir[i] = g->player_pos[i] + (i == 2 ? GP_PLAYER_HEIGHT * 0.5f : 0.0f) - hit->point[i];
+                dce_memcpy(pl->hit_dir, g->player_hurt_dir, sizeof(pl->hit_dir));
                 pl->hit_cam = (uint8_t)(row + 1u);
             }
         }

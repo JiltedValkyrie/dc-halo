@@ -3,6 +3,7 @@
 #include <kos.h>
 #include <dc/maple/purupuru.h>
 #include <sh4zam/shz_sh4zam.h>
+#include <stddef.h>
 #include <string.h>
 #include <stdlib.h>
 #include "assets.h"
@@ -28,16 +29,51 @@ enum { ACTOR_VARIANT_WEAPON = 100, ACTOR_VARIANT_UNIT = 20,
        DAMAGE_HIGH_SCALE = 112, DAMAGE_HIGH_DURATION = 116, DAMAGE_HIGH_TRANSITION = 120,
        DAMAGE_SCALE_FLOOR = 132 };
 
+/* The camera_impulse (152) and camera_shake (204) blocks of a jpt! tag
+   (OpenCE objects/damage_effect_definitions.h). */
+enum {
+    IMPULSE_SECONDS = 152,
+    IMPULSE_TRANSITION = 156,
+    IMPULSE_ROTATION = 160,
+    IMPULSE_TRANSLATION = 164,
+    IMPULSE_JITTER_LOWER = 168,
+    IMPULSE_JITTER_UPPER = 172,
+    IMPULSE_ZERO_SCALE = 176,
+    PERMANENT_ANGLE = 184,
+    PERMANENT_ZERO_SCALE = 188,
+    SHAKE_SECONDS = 204,
+    SHAKE_FALLOFF = 208,
+    SHAKE_TRANSLATION = 212,
+    SHAKE_ROTATION = 216,
+    SHAKE_PERIODIC = 232,
+    SHAKE_PERIOD = 236,
+    SHAKE_WEIGHT = 240,
+    SHAKE_ZERO_SCALE = 244,
+    CAMERA_END = 248
+};
+#define DAMAGE_CACHE 24   /* damage effects a load keeps; a further one plays no rumble or camera */
+
 /* h2 0: OpenCE's impulse (scale * transition(1 - t / duration)); 1: a Halo 2 gunfire kick (rumble_fire.h: scale * rf_motor_value of {start, end, duration, curve = transition}) */
 typedef struct { float scale, duration; short transition; float start, end; uint8_t h2; } motor_t;
 typedef struct { motor_t motor[2]; float time; } impulse_t;
-typedef struct { uint32_t tag; motor_t motor[2]; float scale_floor; int valid; } damage_cache_t;
+typedef struct {   /* one motor of a damage effect's rumble */
+    float scale;
+    float duration;
+} damage_motor_t;
+typedef struct {
+    uint32_t tag;
+    damage_motor_t motor[2];
+    float scale_floor;
+    rumble_camera_t camera;
+    uint8_t transition[2];   /* each motor's fade, kept here to pack the entry */
+} damage_cache_t;
 typedef struct { uint32_t variant, damage; int valid; } variant_cache_t;
 
 static impulse_t impulses[RUMBLE_IMPULSES];
-static damage_cache_t damage_cache[RUMBLE_CACHE];
+static damage_cache_t damage_cache[DAMAGE_CACHE];
 static variant_cache_t variant_cache[RUMBLE_CACHE];
-static unsigned damage_cursor, variant_cursor;
+static unsigned damage_used, variant_cursor;
+static uint8_t damage_full_said;   /* the table-full row was printed this load */
 static maple_device_t *pack;
 static uint32_t last_effect;
 static int pack_was_valid;
@@ -220,26 +256,96 @@ static uint32_t damage_tag_for_variant(uint32_t variant) {
     return result;
 }
 
-static const damage_cache_t *damage_definition(uint32_t index) {
-    for (unsigned i = 0; i < RUMBLE_CACHE; ++i)
-        if (damage_cache[i].valid && damage_cache[i].tag == index) return &damage_cache[i];
+/* The part of a jpt! tag the rumble and the camera read (bytes DAMAGE_LOW_SCALE to CAMERA_END),
+   copied once into whole words: every field there starts on a multiple of 4. */
+#define DAMAGE_BLOCK_WORDS ((CAMERA_END - DAMAGE_LOW_SCALE) / 4)
+typedef struct { uint32_t w[DAMAGE_BLOCK_WORDS]; } damage_block_t;
+
+static float block_f32(const damage_block_t *b, uint32_t offset) {
+    union { uint32_t u; float f; } v = { .u = b->w[(offset - DAMAGE_LOW_SCALE) / 4] };
+    return v.f;
+}
+
+static int16_t block_s16(const damage_block_t *b, uint32_t offset) {
+    return (int16_t)(b->w[(offset - DAMAGE_LOW_SCALE) / 4] & 0xffffu);   /* little endian */
+}
+
+static void damage_motor_read(damage_motor_t *m, const damage_block_t *b, uint32_t scale,
+                              uint32_t duration) {
+    m->scale = block_f32(b, scale);
+    m->duration = block_f32(b, duration);
+}
+
+/* Where each of the camera's float fields lies in the tag. */
+typedef struct {
+    uint16_t tag_offset;
+    uint16_t field;   /* offsetof in rumble_camera_t */
+} camera_field_t;
+
+static const camera_field_t camera_fields[] = {
+    { IMPULSE_SECONDS, offsetof(rumble_camera_t, impulse_seconds) },
+    { IMPULSE_ROTATION, offsetof(rumble_camera_t, impulse_rotation) },
+    { IMPULSE_TRANSLATION, offsetof(rumble_camera_t, impulse_translation) },
+    { IMPULSE_JITTER_LOWER, offsetof(rumble_camera_t, jitter_lower) },
+    { IMPULSE_JITTER_UPPER, offsetof(rumble_camera_t, jitter_upper) },
+    { IMPULSE_ZERO_SCALE, offsetof(rumble_camera_t, impulse_zero_scale) },
+    { PERMANENT_ANGLE, offsetof(rumble_camera_t, permanent_angle) },
+    { PERMANENT_ZERO_SCALE, offsetof(rumble_camera_t, permanent_zero_scale) },
+    { SHAKE_SECONDS, offsetof(rumble_camera_t, shake.seconds) },
+    { SHAKE_TRANSLATION, offsetof(rumble_camera_t, shake.translation) },
+    { SHAKE_ROTATION, offsetof(rumble_camera_t, shake.rotation) },
+    { SHAKE_PERIOD, offsetof(rumble_camera_t, shake.period) },
+    { SHAKE_WEIGHT, offsetof(rumble_camera_t, shake.weight) },
+    { SHAKE_ZERO_SCALE, offsetof(rumble_camera_t, shake.zero_scale) },
+};
+#define CAMERA_FIELDS (sizeof(camera_fields) / sizeof(camera_fields[0]))
+
+/* The camera impulse and shake fields. */
+static void damage_camera_read(rumble_camera_t *c, const damage_block_t *b) {
+    for (unsigned k = 0; k < CAMERA_FIELDS; k++) {
+        float *field = (float *)((uint8_t *)c + camera_fields[k].field);   /* a float field */
+        *field = block_f32(b, camera_fields[k].tag_offset);
+    }
+    c->impulse_transition = (uint8_t)block_s16(b, IMPULSE_TRANSITION);
+    c->shake.falloff = (uint8_t)block_s16(b, SHAKE_FALLOFF);
+    c->shake.periodic = (uint8_t)block_s16(b, SHAKE_PERIODIC);
+}
+
+/* The table is full: this tag plays nothing until the next load; one row a load says so. */
+static void damage_cache_full(uint32_t index) {
+    if (damage_full_said)
+        return;
+    damage_full_said = 1;
+    printf("RUMBLE: damage effect table full (%u), tag %lu plays no rumble or camera until the "
+           "next load\n", (unsigned)DAMAGE_CACHE, (unsigned long)index);
+}
+
+static damage_cache_t *damage_definition(uint32_t index) {
+    for (unsigned i = 0; i < damage_used; ++i)
+        if (damage_cache[i].tag == index) return &damage_cache[i];
+    if (index == GP_INVALID_ID)
+        return NULL;
+    if (damage_used >= DAMAGE_CACHE) {
+        damage_cache_full(index);
+        return NULL;
+    }
 
     void *memory = NULL;
     uint32_t size = 0;
     const uint8_t *blob = load_tag(index, &memory, &size);
-    if (!blob || size < DAMAGE_SCALE_FLOOR + 4) { free(memory); return NULL; }
-    damage_cache_t *out = &damage_cache[damage_cursor++ % RUMBLE_CACHE];
-    dce_memset(out, 0, sizeof(*out));
-    out->tag = index;
-    dce_memcpy(&out->motor[0].scale, blob + DAMAGE_LOW_SCALE, 4);
-    dce_memcpy(&out->motor[0].duration, blob + DAMAGE_LOW_DURATION, 4);
-    dce_memcpy(&out->motor[0].transition, blob + DAMAGE_LOW_TRANSITION, 2);
-    dce_memcpy(&out->motor[1].scale, blob + DAMAGE_HIGH_SCALE, 4);
-    dce_memcpy(&out->motor[1].duration, blob + DAMAGE_HIGH_DURATION, 4);
-    dce_memcpy(&out->motor[1].transition, blob + DAMAGE_HIGH_TRANSITION, 2);
-    dce_memcpy(&out->scale_floor, blob + DAMAGE_SCALE_FLOOR, 4);
-    out->valid = 1;
+    if (!blob || size < CAMERA_END) { free(memory); return NULL; }
+    damage_block_t block;
+    shz_memcpy4(&block, blob + DAMAGE_LOW_SCALE, sizeof(block));   /* blob is 32 B aligned */
     free(memory);
+    damage_cache_t *out = &damage_cache[damage_used++];
+    out->tag = index;
+    damage_motor_read(&out->motor[0], &block, DAMAGE_LOW_SCALE, DAMAGE_LOW_DURATION);
+    damage_motor_read(&out->motor[1], &block, DAMAGE_HIGH_SCALE, DAMAGE_HIGH_DURATION);
+    out->transition[0] = (uint8_t)block_s16(&block, DAMAGE_LOW_TRANSITION);
+    out->transition[1] = (uint8_t)block_s16(&block, DAMAGE_HIGH_TRANSITION);
+    out->scale_floor = block_f32(&block, DAMAGE_SCALE_FLOOR);
+    damage_camera_read(&out->camera, &block);
+    out->camera.said = 0;
     return out;
 }
 
@@ -252,7 +358,8 @@ void rumble_init(void) {
     paused = 0;
     dce_memset(damage_cache, 0, sizeof(damage_cache));
     dce_memset(variant_cache, 0, sizeof(variant_cache));
-    damage_cursor = variant_cursor = 0;
+    damage_used = variant_cursor = 0;
+    damage_full_said = 0;
 #if DCE_MULTIPLAYER
     dce_memset(mp_proj, 0xFF, sizeof(mp_proj));   /* GP_INVALID_ID: an empty table until rumble_mp_weapons (never 0: tag 0 is the scenario) */
     dce_memset(mp_damage, 0xFF, sizeof(mp_damage));
@@ -420,15 +527,31 @@ uint32_t rumble_mp_hit_tag = GP_INVALID_ID;   /* #211 B probe: the last hit's da
 uint8_t rumble_mp_hit_sent;
 #endif
 
-void rumble_player_damage(uint32_t source, float effect_scale) {
+/* The damage tag a hit from `source` plays: the frag grenade's explosion, a match weapon's
+   projectile damage, else the actor variant's walk. */
+static uint32_t damage_tag_of(uint32_t source) {
 #if DCE_MULTIPLAYER
     uint32_t damage_tag = source == GP_DAMAGE_SOURCE_FRAG_GRENADE ? frag_explosion_tag : GP_INVALID_ID;
     for (unsigned k = 0; k < WPN_TYPES && damage_tag == GP_INVALID_ID; ++k)
         if (source == mp_proj[k]) damage_tag = mp_damage[k];   /* a match shot: its projectile's damage (rumble_mp_weapons) */
     if (damage_tag == GP_INVALID_ID) damage_tag = damage_tag_for_variant(source);
-    rumble_mp_hit_tag = damage_tag; rumble_mp_hit_sent = 0;
+    return damage_tag;
 #else
-    uint32_t damage_tag = source == GP_DAMAGE_SOURCE_FRAG_GRENADE ? frag_explosion_tag : damage_tag_for_variant(source);
+    if (source == GP_DAMAGE_SOURCE_FRAG_GRENADE)
+        return frag_explosion_tag;
+    return damage_tag_for_variant(source);
+#endif
+}
+
+rumble_camera_t *rumble_damage_camera(uint32_t source) {
+    damage_cache_t *d = damage_definition(damage_tag_of(source));
+    return d ? &d->camera : NULL;
+}
+
+void rumble_player_damage(uint32_t source, float effect_scale) {
+    const uint32_t damage_tag = damage_tag_of(source);
+#if DCE_MULTIPLAYER
+    rumble_mp_hit_tag = damage_tag; rumble_mp_hit_sent = 0;
 #endif
     const damage_cache_t *d = damage_definition(damage_tag);
     if (!d) return;
@@ -436,8 +559,8 @@ void rumble_player_damage(uint32_t source, float effect_scale) {
 #if DCE_MULTIPLAYER
     rumble_mp_hit_sent = 1;
 #endif
-    rumble_impulse(d->motor[0].scale * factor, d->motor[0].duration, d->motor[0].transition,
-                   d->motor[1].scale * factor, d->motor[1].duration, d->motor[1].transition);
+    rumble_impulse(d->motor[0].scale * factor, d->motor[0].duration, d->transition[0],
+                   d->motor[1].scale * factor, d->motor[1].duration, d->transition[1]);
 }
 
 void rumble_scripted_values(float low_motor, float high_motor) {

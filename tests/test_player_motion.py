@@ -37,7 +37,8 @@ class PlayerMotion(unittest.TestCase):
         self.assertIn("fall_speed = pm_tags ? -pm_jump_speed(&pm_kind) * (1.0f - pm_info.stun_turning_penalty * gameplay.player.body_stun) : -1.4f;", LEVEL)
         self.assertIn("pm_can_jump(grounded_ticks, land_freeze > 0.0f)", LEVEL)
         self.assertEqual(2, LEVEL.count("land_freeze=pm_landing_seconds(&pm_kind,impact)"))
-        self.assertIn("const float pitch_limit = walk_mode ? 1.4922565f : 1.4f;", LEVEL)
+        self.assertIn("#define AIM_PITCH_LIMIT 1.4922565f", LEVEL)
+        self.assertIn("return walk_mode ? AIM_PITCH_LIMIT : FLY_PITCH_LIMIT;", LEVEL)
 
 
 if __name__ == "__main__":
