@@ -1965,6 +1965,28 @@ static void h2guns_draw_gun(const hud_frame_t *f, const h2guns_hand_t *g,
     }
 }
 
+#define H2GUNS_DIAG_FRAME 300u   /* the frame, counted from the match load, the row is printed on */
+
+/* One row per number widget of the right hand's gun, once per match: what it shows and where. */
+static void h2guns_number_diag(const hud_frame_t *f, const h2guns_hand_t *g) {
+    if (h2g->frame != H2GUNS_IN_FLIGHT + H2GUNS_DIAG_FRAME)
+        return;
+    const h2guns_gun_t *gun = &h2g->guns[g->gun];
+    const h2guns_widget_t *w = &h2g->widgets[gun->first];
+    for (unsigned i = 0; i < gun->count; i++, w++) {
+        if (w->kind != H2G_NUMBER)
+            continue;
+        float x;
+        float y;
+        h2guns_point(w, hud_size, &x, &y);
+        printf("H2GUNS NUMBER: gun %u input 0x%02X shown %d value %d at %d,%d\n",
+               g->gun, (unsigned)w->input, h2guns_shows(w, g->state) ? 1 : 0,
+               h2guns_number_value(w, g), (int)x, (int)y);
+    }
+    printf("H2GUNS NUMBER: gun %u mag %d of %d reserve %d\n", g->gun, f->mag, f->mag_capacity,
+           f->reserve);
+}
+
 static void h2guns_hand_init(h2guns_hand_t *g, int kind, unsigned hand_bit, unsigned unit,
                              unsigned engine) {
     g->gun = (unsigned)(kind - WPN_CE_TYPES);
@@ -2062,6 +2084,7 @@ static unsigned h2guns_draw(const hud_frame_t *f) {
     h2guns_hand_t g;
     h2guns_hand_init(&g, f->weapon_kind, H2W_PRIMARY, unit, engine);
     h2guns_hand_ammo(&g, f->mag, f->mag_capacity, f->reserve, f->overheated, f->heat, f->age);
+    h2guns_number_diag(f, &g);
     if (h2guns_draw_hand(f, &g, H2GUNS_RIGHT))
         drew |= H2GUNS_DREW_RIGHT;
     if (f->off_active && h2guns_has_hud(f->off_kind)) {
