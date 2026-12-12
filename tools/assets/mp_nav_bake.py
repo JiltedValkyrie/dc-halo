@@ -37,6 +37,8 @@ import struct
 import sys
 from pathlib import Path
 
+import export_netgame
+
 MP_NAV_MAX = 1024   # src/mp_nav.h MP_NAV_MAX (tests/test_mp_nav_bake.py holds them equal)
 LINK_WALK, LINK_DROP, LINK_JUMP, LINK_TELEPORT = 0, 1, 2, 3
 LINK_CLIMB = 5          # in memory only: a ladder link; the file writes kind WALK (0) with the link's pad byte = 2 (mp_nav.h mp_nav_link_t.pad: the reader ignores it)
@@ -79,6 +81,9 @@ assert HEADER.size == 12 and NODE.size == 16 and LINK.size == 8
 SCENERY_GRID = 8.0   # wu: the broad phase of the placed solids (instance spheres by 8 wu cell)
 PRUNE_PIECE = 0.05   # a sink piece bigger than this share of the nodes is a real area, never pruned
 PRUNE_MAX = 0.10     # the prune is skipped whole when it would remove more than this share of the nodes
+FLAG_CTF = export_netgame.FLAG_TYPES.index("ctf flag")   # mp_nav_verify gates it like a start
+FLAG_HILL = export_netgame.FLAG_TYPES.index("hill flag")
+HILL_FLAGS_MAX = 12  # src/mp_king.h MP_KING_MAX_POINTS: the hill flags one hill reads
 NEAR_MAX = 3.0       # wu a start / flag / item point may be from its nearest node (mp_nav_verify FAR; the prune guard)
 
 
@@ -545,7 +550,7 @@ def _dijkstra(adj, start):
     return dist, prev
 
 
-def pocket_routes(coll, nodes, out, seeds, flags=0):
+def pocket_routes(coll, nodes, out, seeds, flags=0, budget=None):
     """(nodes, out, added, dropped): a start / flag / item point the graph does not serve (its nearest node further than NEAR_MAX, or a node the biggest piece cannot reach both ways) gets a
     FINE flood (POCKET_STEP, inside POCKET_RADIUS, crouched cells included) from its own floor point; the fine cells are joined to the coarse nodes around them; the cheapest route from the
     point to the coarse nodes that DO belong to the biggest piece is thinned to waypoints (string pulling: a waypoint where the straight link link_kind finds both ways fails, else every
@@ -555,7 +560,9 @@ def pocket_routes(coll, nodes, out, seeds, flags=0):
     if not nodes:
         return nodes, out, 0, []
     nodes, out = list(nodes), [list(r) for r in out]
-    budget = min(max(POCKET_MIN, int(POCKET_MAX * len(nodes))), MP_NAV_MAX - len(nodes))   # MP_NAV_MAX: pack() refuses more
+    if budget is None:   # budget: the nodes this call may add; None: the POCKET_MAX share
+        budget = max(POCKET_MIN, int(POCKET_MAX * len(nodes)))
+    budget = min(budget, MP_NAV_MAX - len(nodes))   # MP_NAV_MAX: pack() refuses more
     comp, ncomp = components(out)
     sizes = [0] * ncomp
     for c in comp:
@@ -663,6 +670,82 @@ def pocket_routes(coll, nodes, out, seeds, flags=0):
             row.sort()
         added += len(local)
     return nodes, out, added, dropped
+
+
+def far_gates(nodes, starts, flags):
+    """The CTF flags and starts (the points mp_nav_verify gates) further than NEAR_MAX
+    from their nearest node."""
+    if not nodes:
+        return []
+    gates = [tuple(f[0]) for f in flags if f[2] == FLAG_CTF]
+    gates += [tuple(st[0]) for st in starts]
+    far = []
+    for p in gates:
+        if math.dist(nodes[nearest(nodes, p)], p) > NEAR_MAX:
+            far.append(p)
+    return far
+
+
+def hill_centres(flags):
+    """The point a bot walks to on each hill: the middle of the box around the hill's
+    first HILL_FLAGS_MAX flags (src/mp_king.h mp_king_find_hill, by usage id)."""
+    hills = {}
+    for f in flags:
+        if f[2] == FLAG_HILL:
+            pts = hills.setdefault(f[3], [])
+            if len(pts) < HILL_FLAGS_MAX:
+                pts.append(f[0])
+    centres = []
+    for pts in hills.values():
+        lo = [min(p[a] for p in pts) for a in range(3)]
+        hi = [max(p[a] for p in pts) for a in range(3)]
+        centres.append(tuple((lo[a] + hi[a]) * 0.5 for a in range(3)))
+    return centres
+
+
+def gate_pass(coll, nodes, out, starts, flags, lost):
+    """(nodes, out, added, lost): a pocket for each start / CTF flag still FAR, allowed
+    the room left under MP_NAV_MAX. A far point the pass skips is still reported."""
+    far = far_gates(nodes, starts, flags)
+    if not far:
+        return nodes, out, 0, lost
+    nodes, out, added, still = pocket_routes(coll, nodes, out, far, budget=MP_NAV_MAX)
+    lost = [d for d in lost if d[0] not in far] + still
+    for p in far_gates(nodes, starts, flags):
+        if all(d[0] != p for d in lost):
+            lost.append((p, 0))
+    return nodes, out, added, lost
+
+
+def serve_pockets(coll, nodes, out, starts, flags, items):
+    """(nodes, out, added, gate_added, lost): the pockets in the usual order (flags,
+    starts, items), then gate_pass. A map with no far start / CTF flag after the usual
+    order is unchanged.
+
+    A large map's many hill flags can spend the POCKET_MAX share before any start. If a
+    start / CTF flag is still far, the pockets are built again from the same graph in a
+    second order: the hill centres, the other flags, the starts, the hill flags, the
+    items. That graph is kept when it leaves fewer far starts / CTF flags."""
+    usual = [tuple(f[0]) for f in flags]
+    others = [tuple(f[0]) for f in flags if f[2] != FLAG_HILL]
+    hills = [tuple(f[0]) for f in flags if f[2] == FLAG_HILL]
+    first = hill_centres(flags) + others
+    pts_starts = [tuple(st[0]) for st in starts]
+    pts_items = [tuple(i[0]) for i in items]
+    orders = (
+        (usual + pts_starts + pts_items, len(flags)),
+        (first + pts_starts + hills + pts_items, len(first)),
+    )
+    best = None
+    for seeds, nflags in orders:
+        n1, o1, added, lost = pocket_routes(coll, nodes, out, seeds, nflags)
+        n1, o1, gate_added, lost = gate_pass(coll, n1, o1, starts, flags, lost)
+        far = len(far_gates(n1, starts, flags))
+        if best is None or far < best[0]:
+            best = (far, (n1, o1, added, gate_added, lost))
+        if not far:
+            break
+    return best[1]
 
 
 LADDER_MERGE_XY = 1.0    # wu: climbable surfaces whose centres are this close (horizontal) are one ladder (its stacked segments share an xy)
@@ -1020,7 +1103,7 @@ def main(argv):
     plan = [] if (NO_LADDERS or not dcm.is_file()) else ladder_plan(coll, dcm)
     reserve = ladder_node_count(plan)   # the ladder nodes come first: the grid gives them room under the cap (MP_NAV_MAX is the hard array)
     nodes, out, step = build(coll, seeds, standable, teleports, max_nodes=node_cap(argv[2]) - reserve, offsets=NAV_OFFSETS, ramps=True, body=True, crouch=None if NO_CROUCH else standable_crouched)
-    pruned = cut = pockets = ladder_nodes = ladder_segments = 0
+    pruned = cut = pockets = gate_added = ladder_nodes = ladder_segments = 0
     lost = []
     if not NO_PRUNE:
         nodes, out, pruned = prune_dead_ends(nodes, out, seeds)
@@ -1028,7 +1111,8 @@ def main(argv):
     if plan:
         nodes, out, ladder_nodes, ladder_segments = add_ladders(coll, nodes, out, plan)
     if not NO_POCKETS:
-        nodes, out, pockets, lost = pocket_routes(coll, nodes, out, [tuple(f[0]) for f in flags] + [tuple(st[0]) for st in starts] + [tuple(i[0]) for i in items], len(flags))
+        served = serve_pockets(coll, nodes, out, starts, flags, items)
+        nodes, out, pockets, gate_added, lost = served
     trained = None
     if train_path(argv[2]).is_file():
         out, trained = apply_training(coll, nodes, out, read_training(train_path(argv[2])))
@@ -1038,6 +1122,8 @@ def main(argv):
     print(f"mp_nav_bake: {len(nodes)} nodes at {step} wu, {len(kinds)} links (walk {kinds.count(LINK_WALK)}, drop {kinds.count(LINK_DROP)}, "
           f"teleport {kinds.count(LINK_TELEPORT)}, crouch {kinds.count(LINK_WALK_CROUCH)}, climb {kinds.count(LINK_CLIMB)}) from {len(seeds)} seeds -> {argv[2]} {len(data)} B, {time.time() - t0:.0f} s"
           f"{f', {len(scenery)} placed solids' if scenery else ''}{f', {pruned} dead-end nodes pruned' if pruned else ''}{f', {cut} drop links into item pits cut' if cut else ''}{f', {ladder_segments} ladder segments ({ladder_nodes} nodes)' if ladder_segments else ''}{f', {pockets} pocket waypoints' if pockets else ''}{f', {len(lost)} POCKETS DROPPED over the 7% cap (' + ', '.join(f'{p[0]:.0f},{p[1]:.0f} needs {n or "?"}' for p, n in lost[:6]) + ')' if lost else ''}")
+    if gate_added:
+        print(f"mp_nav_bake: {gate_added} more pocket waypoints for far starts / CTF flags")
     if trained is not None:
         print("mp_nav_bake: training " + ", ".join(f"{k} {v}" for k, v in trained.items()))
     return 0
