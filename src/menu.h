@@ -1182,8 +1182,13 @@ enum { MP_FAIL_ADDRESS, MP_FAIL_PORT, MP_FAIL_CLOSING_JOIN, MP_FAIL_CLOSING_HOST
        MP_FAIL_PORT_BUSY_HOST, MP_FAIL_PORT_BUSY_JOIN, MP_FAIL_NOMEM, MP_FAIL_NET_START, MP_FAIL_LINK_LOST, MP_FAIL_NO_ANSWER, MP_FAIL_REFUSED, MP_FAIL_VERSION,
        MP_FAIL_HOST_LOST, MP_FAIL_DATA, MP_FAIL_PLAYER_DATA, MP_FAIL_ROOM_VEHICLES, MP_FAIL_STILL_CONNECTING, MP_FAIL_COUNT };
 menu_sound_t menu_mp_fail(menu_t *m, int why);
+#if defined(MP_BENCH_BOTS) && MP_BENCH_BOTS
+#define MENU_MP_BOTS_MAX 15    /* MP_LOCAL_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
+#else
 #define MENU_MP_BOTS_MAX 7     /* MP_LOCAL_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
-#define MENU_MP_NET_BOTS_MAX (MENU_MP_BOTS_MAX - 1)   /* a network match: one of the 8 places stays open for a player who joins (decision 2026-12-10, #532) */
+#endif
+/* a network match: one of the 8 places stays open for a player who joins */
+#define MENU_MP_NET_BOTS_MAX 6
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */
 #include "mp_types.h"   /* the GAME TYPE row and each type's SCORE row (F15.mode) */
 #define MENU_MP_TYPES MP_TYPE_COUNT   /* SLAYER, TEAM SLAYER, CTF, KING, CRAZY KING, ODDBALL, RACE */

@@ -660,7 +660,8 @@ int gameplay_factions_hostile(const gameplay_t *g, unsigned faction_a, unsigned 
 /* team[] covers GP_PLAYER and one faction a further match player: GP_MP_FACTION0..+6 for a match this console runs (8 players). A crossplay image seats a native roster of 16
  * (mp_engine.h MP_MAX_PLAYERS), so its last player's faction is GP_MP_FACTION0 + 14 = 22: 16 rows would be written past the end by a Team Slayer match's ninth player
  * (level.c mp_native_set_team). level.c asserts the table holds every slot's faction. */
-#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+#if (defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC) || \
+    (defined(MP_BENCH_BOTS) && MP_BENCH_BOTS)
 #define GP_MP_FACTION_SLOTS 24
 #else
 #define GP_MP_FACTION_SLOTS 16   /* team[] covers factions 0..15: GP_PLAYER and GP_MP_FACTION0..+7 */

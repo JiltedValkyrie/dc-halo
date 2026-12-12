@@ -166,6 +166,10 @@ MP_CDI_TMP    = $(basename $(MP_CDI_OUT)).tmp.cdi
 MP_SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
 # NET LOG from the MP image's name (the Makefile has the note)
 MP_NET_LOG ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
+# BENCH BOTS (src/mp_engine.h): a PARITYTEST image seats up to 15 bots offline.
+# A release or tester image keeps 7.
+MP_BENCH_BOTS ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
+MP_FLAGS += -DMP_BENCH_BOTS=$(MP_BENCH_BOTS)
 # F15.exec: a campaign disc folder holding the MULTIPLAYER maps (the single image of both halves, build-game.ps1 -Content both) carries MP.BIN, so `make disc`
 # builds the MP ELF first; its serial rows follow the image's name. A campaign-only folder (no */mpgame.bin) changes nothing here.
 ifneq ($(wildcard $(DISC_ASSETS)/*/mpgame.bin),)
@@ -173,6 +177,7 @@ disc: disc-mp-switch-gate
 disc: $(MP_TARGET)
 MP_SERIAL_VERBOSE = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 MP_NET_LOG = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
+MP_BENCH_BOTS = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 endif
 
 # The campaign's per-object flags, mirrored one for one onto build/mp/ (keep in step with the Makefile: the test compares each object's command line)
@@ -417,7 +422,7 @@ mp-elf: $(MP_TARGET)
 # knows the campaign maps only) and no cutscene profile bake (campaign). Same disc serial as discs 1-2 (HALODCE001, docs/BUILD.md): one VMU card for the game.
 # TC-1: the MP image's name decides its serial tier, the dev screens and the ocean scene; an environment variable or make argument that disagrees is refused before the compile (tools/release_gate.py switches).
 # disc-mp-switch-gate is the same for the single image that carries the MP half (build-game.ps1 -Content both): the image is CDI_OUT, and the MP ELF takes its switches from that name (above).
-MP_RELEASE_SWITCHES = MP_SERIAL_VERBOSE MP_NET_LOG MP_DEV_OVERLAYS OCEAN_SCENE XP_AUTOJOIN XP_QA_AUTOPILOT NET_CEILING_TEST NET_CEILING_AB NET_MODEM_DIAG MP_UPLOAD_LOG XP_VEHICLES MP_XP_MODEM_PROFILE OCEAN_GALLERY MP_OPENCE MP_OPENCE_WORLD_PROBE
+MP_RELEASE_SWITCHES = MP_SERIAL_VERBOSE MP_NET_LOG MP_BENCH_BOTS MP_DEV_OVERLAYS OCEAN_SCENE XP_AUTOJOIN XP_QA_AUTOPILOT NET_CEILING_TEST NET_CEILING_AB NET_MODEM_DIAG MP_UPLOAD_LOG XP_VEHICLES MP_XP_MODEM_PROFILE OCEAN_GALLERY MP_OPENCE MP_OPENCE_WORLD_PROBE
 .PHONY: mp-release-switch-gate disc-mp-switch-gate
 mp-release-switch-gate:
 	"$(PYTHON)" tools/release_gate.py switches --cdi "$(MP_CDI_OUT)" --set "MP_CHUPATHINGY=$(MP_CHUPATHINGY)" $(foreach v,$(MP_RELEASE_SWITCHES),--set "$(v)=$($(v))")

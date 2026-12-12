@@ -670,7 +670,8 @@ class SwitchGate(unittest.TestCase):
             self.assertNotEqual(self.make(tmp, "single", tester, "MP_SERIAL_VERBOSE=1").returncode, 0)
             self.assertNotEqual(self.make(tmp, "single", tester, env={"MP_DEV_OVERLAYS": "1"}).returncode, 0)
             self.assertNotEqual(self.make(tmp, "single", tester, "OCEAN_SCENE=1").returncode, 0)
-            switches = ("MP_SERIAL_VERBOSE=1", "MP_DEV_OVERLAYS=1", "MP_NET_LOG=1")
+            switches = ("MP_SERIAL_VERBOSE=1", "MP_DEV_OVERLAYS=1", "MP_NET_LOG=1",
+                        "MP_BENCH_BOTS=1")
             self.assertEqual(self.make(tmp, "single", parity, *switches).returncode, 0)
             self.assertNotEqual(self.make(tmp, "single", parity, "MP_SERIAL_VERBOSE=0").returncode, 0)
 

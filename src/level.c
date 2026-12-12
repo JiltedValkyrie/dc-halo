@@ -31097,6 +31097,18 @@ static void tex_swap_row(void) {
  * play (every 5 s, the head says "play"): fps, the CPU ms a frame per frame_profile phase, the PVR
  * render ms and the vertices a frame of each draw_list pass. The row costs about 60 ms of serial
  * at 115200: the window after it reads its fps about 1 % low. */
+#if defined(MP_BENCH_BOTS) && MP_BENCH_BOTS
+/* Bench image only: the bots in the match, the frame time of the window and the memory left. */
+static void bench_bots_row(double frame_ms) {
+    const unsigned players = mp_live ? (unsigned)mp_live->game.count : 0u;
+    const unsigned bots = players > 0u ? players - 1u : 0u;
+    printf("BOTS %u: frame %.1f ms, free RAM %lu KB, free VRAM %lu KB\n", bots, frame_ms,
+           (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+}
+#else
+#define bench_bots_row(frame_ms) ((void)0)
+#endif
+
 static void cperf_second(uint64_t now_us, uint64_t gpu_ns) {
     static uint64_t start, us[FP_JOBS], gpu, total;
     static uint32_t frames, v[CV_COUNT], gpu_n;
@@ -31124,6 +31136,7 @@ static void cperf_second(uint64_t now_us, uint64_t gpu_ns) {
            (unsigned long)(v[CV_VIEW] / frames), (unsigned long)(v[CV_MODELS_OP] / frames), (unsigned long)(v[CV_BSP_OP] / frames), (unsigned long)(v[CV_LM] / frames),
            (unsigned long)(v[CV_BSP_TR] / frames), (unsigned long)(v[CV_MODELS_TR] / frames), (unsigned long)(v[CV_FX] / frames), (unsigned long)(v[CV_PASSES] / frames), cperf_off);
     if (match) tex_swap_row();
+    if (match) bench_bots_row((double)total / ms);
     start = now_us; dce_memset(us, 0, sizeof(us)); dce_memset(v, 0, sizeof(v)); frames = gpu_n = 0; gpu = total = 0;
 }
 
@@ -54610,10 +54623,11 @@ typedef struct {
     uint16_t placement_first, placement_end;
     unsigned previous;
 } mp_native_t;
+_Static_assert(GP_MP_FACTION0 + MP_MAX_PLAYERS - 1 <= GP_MP_FACTION_SLOTS,
+               "every game slot's faction has a team row (gameplay.h)");
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 _Static_assert(sizeof(mp_native_t)<=96u*1024u,"native POC match-state ceiling");
 _Static_assert(OPENCE_XP_PLAYERS<=MP_MAX_PLAYERS,"a native player is a game slot");
-_Static_assert(GP_MP_FACTION0+MP_MAX_PLAYERS-1<=GP_MP_FACTION_SLOTS,"every game slot's faction has a team row (gameplay.h)");
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 #endif
