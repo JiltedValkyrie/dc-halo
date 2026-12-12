@@ -3334,7 +3334,7 @@ static uint32_t static_placement_count;
 static int cine_suppress_bsp_objects;   /* the running baked scene suppressed its BSPs' placed objects (CINEMATIC_SCENE_NO_BSP_OBJECTS): draw only its own cast, the rows past static_placement_count */
 static inline int cperf_is_child(uint32_t k) { return X10PERF && k >= static_placement_count && k < 4096u && (cperf_child[k >> 3] >> (k & 7) & 1u); }   /* scene actors only: they follow the .pl rows */
 static inline void cperf_vmark(int cat) {   /* adds the vertices submitted since the last mark to `cat` */
-    if (!X10PERF) return;
+    if (!X10PERF && !SERIAL_VERBOSE) return;
     if (cat >= 0) cperf_v[cat] += frame_vertices - cperf_v_mark;
     cperf_v_mark = frame_vertices;
 }
@@ -31033,29 +31033,94 @@ static void cperf_draw(void) {
         hud_text(30, 28, line, .6f, 60, 0xffffff60);
     }
 }
-/* One serial row a second in a baked scene: fps, the CPU ms a frame per frame_profile phase, the PVR render ms and the vertices a frame of each draw_list pass. */
+#define CPERF_MATCH_WINDOW_US 5000000u
+
+/* The texture swap counters the TEXSWAP row reads: a picture leaving video memory (evict, spill)
+ * and coming back (return, back), and the draws that went without a picture in RAM. */
+typedef struct {
+    uint32_t evict;
+    uint32_t evict_kb;
+    uint32_t returns;
+    uint32_t spill_out;
+    uint32_t spill_kb;
+    uint32_t spill_back;
+    uint32_t skipped_draws;
+    uint32_t dma_refused;
+    uint32_t dma_stuck;
+} tex_swap_counts_t;
+
+static tex_swap_counts_t tex_swap_counts_now(void) {
+    tex_swap_counts_t c = {
+        .evict = tex_evictions,
+        .evict_kb = tex_evicted_kb,
+        .returns = tex_returns,
+    };
+#if DCE_MULTIPLAYER
+    c.spill_out = tex_spill.out;
+    c.spill_kb = tex_spill.out_kb;
+    c.spill_back = tex_spill.back;
+    c.skipped_draws = tex_spill.drawn_without;
+    c.dma_refused = tex_spill.refused;
+    c.dma_stuck = tex_spill.stuck;
+#endif
+    return c;
+}
+
+/* A counter a load reset to zero reads as new (the window then starts from zero). */
+static unsigned long tex_swap_delta(uint32_t now, uint32_t last) {
+    return (unsigned long)(now >= last ? now - last : now);
+}
+
+/* One row per CPERF match window: the pictures that swapped between video memory and RAM. The
+ * copies run on the PVR-DMA channel in the background, so no time is spent waiting on it; a
+ * refused copy (channel busy) and a stuck one are counted instead. */
+static void tex_swap_row(void) {
+    static tex_swap_counts_t last;
+    const tex_swap_counts_t now = tex_swap_counts_now();
+    printf("TEXSWAP 5 s: evict %lu (%lu KB) return %lu | spill out %lu (%lu KB) back %lu | "
+           "draws without picture %lu, DMA refused %lu stuck %lu\n",
+           tex_swap_delta(now.evict, last.evict),
+           tex_swap_delta(now.evict_kb, last.evict_kb),
+           tex_swap_delta(now.returns, last.returns),
+           tex_swap_delta(now.spill_out, last.spill_out),
+           tex_swap_delta(now.spill_kb, last.spill_kb),
+           tex_swap_delta(now.spill_back, last.spill_back),
+           tex_swap_delta(now.skipped_draws, last.skipped_draws),
+           tex_swap_delta(now.dma_refused, last.dma_refused),
+           tex_swap_delta(now.dma_stuck, last.dma_stuck));
+    last = now;
+}
+/* One serial row in a baked scene (every second) or, on a PARITYTEST image at SERIAL LOG FULL, in
+ * play (every 5 s, the head says "play"): fps, the CPU ms a frame per frame_profile phase, the PVR
+ * render ms and the vertices a frame of each draw_list pass. The row costs about 60 ms of serial
+ * at 115200: the window after it reads its fps about 1 % low. */
 static void cperf_second(uint64_t now_us, uint64_t gpu_ns) {
     static uint64_t start, us[FP_JOBS], gpu, total;
     static uint32_t frames, v[CV_COUNT], gpu_n;
-    if (!X10PERF || !cinema_mode) { start = 0; return; }
+    const int cinema = X10PERF && cinema_mode;
+    const int match = SERIAL_VERBOSE && serial_verbose && !cinema_mode;
+    if (!cinema && !match) { start = 0; return; }
     if (!start) { start = now_us; dce_memset(us, 0, sizeof(us)); dce_memset(v, 0, sizeof(v)); frames = gpu_n = 0; gpu = total = 0; dce_memset(cperf_v, 0, sizeof(cperf_v)); return; }
     for (unsigned i = 0; i < FP_JOBS; i++) us[i] += frame_profile.last_us[i];
     total += frame_profile.last_total;
     for (unsigned i = 0; i < CV_COUNT; i++) { v[i] += cperf_v[i]; cperf_v[i] = 0; }
     if (gpu_ns) { gpu += gpu_ns; gpu_n++; }
     frames++;
-    if (now_us - start < 1000000u) return;
+    if (now_us - start < (cinema ? 1000000u : CPERF_MATCH_WINDOW_US)) return;
     const double f = frames ? (double)frames : 1.0, ms = 1000.0 * f;
-    const cinematic_frame_t *fr = cinematic_frame();
+    const cinematic_frame_t *fr = cinema ? cinematic_frame() : NULL;
+    const char *bsp_name = fr ? map_scene_bsp_name(fr->bsp) : NULL;
+    const char *head = fr ? (bsp_name ? bsp_name : "?") : "play";
     printf("CPERF %.1f s %s: %.1f fps frame %.1f ms | cpu bsp %.1f models %.1f anim %.1f actors %.1f fx %.1f detail %.1f shadow %.1f hud %.1f audio %.1f script %.1f vis %.1f upload %.1f other %.1f wait %.1f vblank %.1f present %.1f | gpu %.1f ms"
            " | verts view %lu mod_op %lu bsp_op %lu lm %lu bsp_tr %lu mod_tr %lu fx %lu passes %lu | off 0x%04x\n",
-           fr ? (double)fr->elapsed : 0.0, fr ? map_scene_bsp_name(fr->bsp) ? map_scene_bsp_name(fr->bsp) : "?" : "?",
+           fr ? (double)fr->elapsed : 0.0, head,
            f * 1.0e6 / (double)(now_us - start), (double)total / ms,
            us[FP_BSP] / ms, us[FP_MODELS] / ms, us[FP_ANIMATION] / ms, us[FP_ACTORS] / ms, us[FP_FX] / ms, us[FP_DETAIL] / ms, us[FP_SHADOW] / ms, us[FP_HUD] / ms,
            us[FP_AUDIO] / ms, us[FP_SCRIPT] / ms, us[FP_VISIBILITY] / ms, us[FP_UPLOAD] / ms, (us[FP_OTHER] + us[FP_UPDATE]) / ms, us[FP_WAIT] / ms, us[FP_VBLANK] / ms,
            us[FP_PRESENT] / ms, gpu_n ? (double)gpu / (1.0e6 * gpu_n) : 0.0,
            (unsigned long)(v[CV_VIEW] / frames), (unsigned long)(v[CV_MODELS_OP] / frames), (unsigned long)(v[CV_BSP_OP] / frames), (unsigned long)(v[CV_LM] / frames),
            (unsigned long)(v[CV_BSP_TR] / frames), (unsigned long)(v[CV_MODELS_TR] / frames), (unsigned long)(v[CV_FX] / frames), (unsigned long)(v[CV_PASSES] / frames), cperf_off);
+    if (match) tex_swap_row();
     start = now_us; dce_memset(us, 0, sizeof(us)); dce_memset(v, 0, sizeof(v)); frames = gpu_n = 0; gpu = total = 0;
 }
 
@@ -36053,7 +36118,7 @@ static void render_world(void) {
     logspam_frame();
     io_prof_frame_end(&io_prof,frame_profile.last_total);   /* before the hitch log below reads io_prof.last */
     io_prof_log();
-    cperf_second(end,gpu_valid?gpu_ns:0);   /* CINEMA PERF serial row (X10PERF images only) */
+    cperf_second(end,gpu_valid?gpu_ns:0);   /* CPERF row: X10PERF scenes, PARITYTEST play */
     if (DEV_OVERLAYS) perf_feed();   /* the VERBOSE perf windows take the frame just closed (zero cost with the overlay off) */
     bsd_feed(camdiag_frame(frame_profile.last_total));   /* the VERBOSE BSP view takes the frame just closed (nothing with its tab closed) */
     UPD_MARK("render+swap");
