@@ -29,13 +29,57 @@ MAX_TAGS, MAX_DAMAGES, MAX_PROJECTILES = 65535, 48, 32
 PORT_APPENDED_TAGS = frozenset({("snd!", "sound\\sfx\\ui\\grunt_birthday_party")})   # tools/assets/fanfare_audio.py NAME
 
 
-def port_appended_tags():
-    """Every row the port may append past the retail rows: the fanfare and the `weap` row of each Halo 2 gun (tools/assets/mp_h2_assets.ensure_weapon_tag, on a host
-    of a Halo 2 arena). The sidecar's own records still name retail tags only (export checks each against the source map), so nothing of Halo 2 reaches a crossplay peer."""
+VEHICLE_IMPORTS = "vehicle_imports.json"   # the host's mp_banshee.py sidecar (bake folder)
+
+
+def vehicle_import_rows(map_name):
+    """The tag rows a host's vehicle-imports step appended for its Halo 2 arenas (mp_banshee.py)."""
+    if not map_name:
+        return frozenset()
+    path = ROOT / "assets_build" / map_name / VEHICLE_IMPORTS
+    if not path.is_file():
+        return frozenset()
+    added = json.loads(path.read_text(encoding="utf-8"))["tags_added"]
+    return frozenset((cls, name) for _tag, cls, name in added)
+
+
+TURRET_KEY = "h_turret_ap"   # tools/assets/mp_h2_weapons.py TURRET_KEY
+TURRET_HULL_COLUMN = 5       # mp_h2_weapons.MAT_TURRET_HULL: metal hollow, used by the turret alone
+DAMAGE_MODIFIERS = 8         # byte offset of a damage record's 33 material modifiers (f32 each)
+
+
+def turret_hull_bytes(map_name):
+    """The bytes of a damage record the port rewrites on a host that carries the Halo 2 turret
+    (mp_h2_weapons.ce_hull_column): its hull column. Empty on any other map."""
+    if not map_name:
+        return range(0)
+    path = ROOT / "assets_build" / map_name / VEHICLE_IMPORTS
+    if not path.is_file():
+        return range(0)
+    if TURRET_KEY not in json.loads(path.read_text(encoding="utf-8")).get("vehicles", []):
+        return range(0)
+    start = DAMAGE_MODIFIERS + 4 * TURRET_HULL_COLUMN
+    return range(start, start + 4)
+
+
+def without(record, columns):
+    """`record` with the bytes at `columns` zeroed, for a compare that skips them"""
+    out = bytearray(record)
+    for k in columns:
+        out[k] = 0
+    return bytes(out)
+
+
+def port_appended_tags(map_name=None):
+    """Every row the port may append past the retail rows: the fanfare, the `weap` row of each
+    Halo 2 gun (mp_h2_assets.ensure_weapon_tag, on a host of a Halo 2 arena) and the host's
+    imported vehicle rows. The sidecar's own records still name retail tags only (export checks
+    each against the source map), so nothing of Halo 2 reaches a crossplay peer."""
     sys.path.insert(0, str(ROOT / "tools/assets"))
     import mp_h2_assets
     import mp_h2_guns
-    return PORT_APPENDED_TAGS | {("weap", mp_h2_assets.weapon_path(g)) for g in mp_h2_guns.GUNS}
+    guns = {("weap", mp_h2_assets.weapon_path(g)) for g in mp_h2_guns.GUNS}
+    return PORT_APPENDED_TAGS | guns | vehicle_import_rows(map_name)
 
 
 def tagindex_rows(data):
@@ -120,7 +164,7 @@ def decode(data):
                 hashes=[h.hex() for h in hashes], bytes=total, crc=crc)
 
 
-def export(source, tagindex, weapons, info, definitions=None):
+def export(source, tagindex, weapons, info, definitions=None, map_name=None):
     # Import converter schemas lazily: format/unit tests need no private data.
     sys.path.insert(0, str(ROOT / "tools/assets"))
     import halotags as ht
@@ -133,7 +177,7 @@ def export(source, tagindex, weapons, info, definitions=None):
     rows = tagindex_rows(tagindex)
     # Rows the port appends past the retail count (the skull fanfare sound, the Halo 2 guns' `weap` rows: port_appended_tags) have no source tag; the retail prefix must
     # still match row for row, so every native id / index in the sidecar keeps its DCTI position. The runtime checks the DCTI bytes by hash, not by count.
-    appended = port_appended_tags() if len(rows) > len(expected) else PORT_APPENDED_TAGS
+    appended = port_appended_tags(map_name) if len(rows) > len(expected) else PORT_APPENDED_TAGS
     if rows[:len(expected)] != expected or any(r not in appended for r in rows[len(expected):]):
         raise ValueError("complete source/DCTI class/path mapping differs")
     if len(weapons) < 164 or weapons[:4] != b"DCWP" or not 14 <= struct.unpack_from("<H", weapons, 4)[0] <= 17:   # v15..v17 (#424) change the percep record, a response record's pad bytes and a trigger byte; the blocks read below (header offsets 36..68, projectile 200 B, damage 164 B, link 4 B) are as in v14
@@ -164,6 +208,7 @@ def export(source, tagindex, weapons, info, definitions=None):
             raise ValueError("JSON/source class/path mismatch")
         return t
 
+    hull = turret_hull_bytes(map_name)
     damage_ids = []
     for i, row in enumerate(info["damage"]):
         t = tag(row, "jpt!")
@@ -171,7 +216,8 @@ def export(source, tagindex, weapons, info, definitions=None):
         # no map bake, collision mesh or aggregate converter run is performed.
         d = ew.Damages()
         d.add(ht.Dep(t.cls, t.path, t.id, t))
-        if d.records[0] != weapons[dmgoff + i * 164:dmgoff + (i + 1) * 164]:
+        got = weapons[dmgoff + i * 164:dmgoff + (i + 1) * 164]
+        if without(d.records[0], hull) != without(got, hull):
             raise ValueError("source/converted damage definition mismatch")
         damage_ids.append(t.id)
     if len(set(damage_ids)) != len(damage_ids):

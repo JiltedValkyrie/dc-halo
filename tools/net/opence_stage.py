@@ -63,7 +63,7 @@ def build(stage: Path, map_name: str, source_map: Path, weapons_json: Path,
     inputs = [_read_input(p) for p in paths]
     source, tags, weapons, info = [v[0] for v in inputs]
     identity = source_identity(source)
-    sidecar = content.export(source, tags, weapons, json.loads(info), definitions)
+    sidecar = content.export(source, tags, weapons, json.loads(info), definitions, map_name)
     parsed = content.decode(sidecar)
     expected = [hashlib.sha256(b).hexdigest() for b in (source, tags, weapons)]
     if parsed["hashes"] != expected:
