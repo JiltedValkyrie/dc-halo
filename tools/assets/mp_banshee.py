@@ -660,7 +660,10 @@ SLOT_IMPACT, SLOT_ATTACHED, SLOT_AREA, SLOT_SUPER = range(4)   # weapon.h WPN_DA
 H2_VITALS_BYTES, H2_BLASTS_BYTES = 24, 60   # weapon.h wpn_h2_vitals_t, wpn_h2_blasts_t
 # The shock wave's wobble: the port's camera draws the shake at full weight. Only the effects named
 # here may drop it; any other effect with a wobble stops the step.
-WOBBLE_DROPPED = {"weapons\\frag grenade\\shock wave"}
+WOBBLE_DROPPED = {
+    "weapons\\frag grenade\\shock wave",
+    "vehicles\\wraith\\shock wave",
+}
 
 
 def tag_pack(donor):
