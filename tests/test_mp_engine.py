@@ -824,14 +824,20 @@ class MpItemObjects(unittest.TestCase):
                                                            "weapons\\pistol\\pistol", "weapons\\rocket launcher\\rocket launcher", "weapons\\sniper rifle\\sniper rifle", "weapons\\needler\\needler",
                                                            "weapons\\plasma pistol\\plasma pistol"]))   # + Zanzibar's needler and Burial Mounds' plasma pistol (#52, hosted: H2_MAP_TARGETS)
         self.assertEqual(sorted(d.path for d in e), sorted(["powerups\\active camouflage", "powerups\\over shield", "powerups\\health pack",
-                                                           "weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade", "powerups\\rocket launcher ammo\\rocket launcher ammo"]))
+                                                           "weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade", "powerups\\rocket launcher ammo\\rocket launcher ammo",
+                                                           "powerups\\sniper rifle ammo\\sniper rifle ammo"]))   # + the hosted maps' sniper ammo
         self.assertEqual(self.ew.mp_item_objects(self.ht.load_map("a30")), ([], []))   # solo: weapons.bin byte for byte
 
     def test_host_gets_its_hosted_maps_swapped_items(self):   # MIDSHIP in hangemhigh: its plasma pistol row (MP bake 2026-11-03, 20 of 21 spots before)
         import export_netgame_h2
-        bg = [x.path for x in self.ew.mp_hosted_item_tags(self.ht.load_map("bloodgulch"))]   # hosts Zanzibar (#52) and Burial Mounds (#541): their paths only, camo included, none of hangemhigh's others
-        zan, bur = export_netgame_h2.H2_MAP_TARGETS["zanzibar"], export_netgame_h2.H2_MAP_TARGETS["burial_mounds"]
-        self.assertEqual(bg, list(zan) + [t for t in bur if t not in zan])
+        import mp_maps
+        bg = [x.path for x in self.ew.mp_hosted_item_tags(self.ht.load_map("bloodgulch"))]   # its hosted maps' paths only, camo included, none of hangemhigh's others
+        hosted = [h2 for h2, host in mp_maps.MP_H2_HOSTED.items() if host == "bloodgulch"]
+        retail = ["zanzibar", "burial_mounds", "coagulation", "headlong", "waterworks"]
+        self.assertEqual([h2 for h2 in hosted if h2 in retail], retail)   # Map Pack maps join when installed
+        targets = export_netgame_h2.H2_MAP_TARGETS
+        want = [t for h2 in hosted for t in targets.get(h2, export_netgame_h2.H2_COMMON_TARGETS)]
+        self.assertEqual(bg, list(dict.fromkeys(want)))
         heh = self.ht.load_map("hangemhigh")
         hosted = [t.path for t in self.ew.mp_hosted_item_tags(heh)]
         self.assertIn("weapons\\plasma pistol\\plasma pistol", hosted)
