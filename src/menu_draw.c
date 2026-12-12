@@ -4813,7 +4813,8 @@ static void page_remap(page_t *p, const menu_t *m) {
     const int visible = md_panel ? 6 : REMAP_VISIBLE, pitch = md_panel ? PANEL_PITCH : REMAP_PITCH;   /* the panel: six actions, the slots under them */
     if (md_panel) md_net_shown = 1;   /* the scheme name takes the header end: no version here */
     mw_text_fit(s, MW_FONT_SMALL, LIST_X + p->header_w + 12, md_panel ? 134 : HEADER_BASE, controls_scheme_name(m->controls.scheme), MW_MUTE, LIST_X + LIST_W + 14 - 8 - (LIST_X + p->header_w + 12), 100, 70, 0);   /* beside the header, inside the panel */
-    const int by_button = menu_remap_by_button(m->controls.scheme);   /* #516: CLASSIC and SOUTHPAW: a row per button, a TAP and a HOLD slot */
+    /* the pad schemes: a row per button, a TAP and a HOLD slot */
+    const int by_button = menu_remap_by_button(m->controls.scheme);
     const int first = mw_window_first(m->remap_row, visible, REMAP_ROWS);
     for (int k = 0; k < visible && first + k < REMAP_ROWS; k++) {
         const int row = first + k;

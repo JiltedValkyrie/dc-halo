@@ -101,8 +101,11 @@ typedef struct {
 enum { CROW_SCHEME, CROW_SECOND_STICK, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_HEARTBEAT, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CROW_ROD, CONTROLS_ROWS };   /* SETTINGS > CONTROLS; WEAPON SHAKE (#173) moved to VIDEO > EFFECTS (#197) */
 #define REMAP_ROWS (ACT_COUNT + 1)   /* the action rows (KEYBOARD + MOUSE, DUAL STICK) or the button rows (CLASSIC, SOUTHPAW, #516: menu_remap_buttons), then "restore this scheme" */
 #define REMAP_BUTTONS 18             /* #516: the pad inputs a button row can be: the ten buttons, then the two sticks' directions */
-/* #516: CLASSIC and SOUTHPAW's REMAP page is one row per pad input with a TAP and a HOLD slot; the others keep one row per action. */
-static inline int menu_remap_by_button(int scheme) { return scheme == SCHEME_CLASSIC || scheme == SCHEME_FACE_MOVE; }
+/* The pad schemes' REMAP page (CLASSIC, SOUTHPAW, DUAL STICK) is one row per pad input with a
+   TAP and a HOLD slot; the keyboard and mouse schemes keep one row per action. */
+static inline int menu_remap_by_button(int scheme) {
+    return scheme == SCHEME_CLASSIC || scheme == SCHEME_FACE_MOVE || scheme == SCHEME_DUAL_STICK;
+}
 /* The pad input (IN_PAD + ...) of button row r (0 .. REMAP_BUTTONS - 1): the D-pad, the triggers, the face buttons, the stick. */
 unsigned menu_remap_button_input(int row);
 /* The actions a slot can take, in the order LEFT / RIGHT steps through them: 0 is none, then each action the slot allows (a HOLD has no fire, zoom, move or look). Returns the count; out holds -1 / ACT_*. */

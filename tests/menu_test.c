@@ -1146,6 +1146,8 @@ int main(void) {
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_REMAP && m.controls_row == CROW_REMAP);
+    /* the capture page: the pad schemes are a row per button */
+    m.controls.scheme = SCHEME_KEY_MOUSE;
     /* remap: pick a row and slot, accept starts a capture, the device reader gives the input back */
     assert(m.remap_row == 0 && m.remap_slot == 0 && !m.remap_capture);
     tap(&m, INPUT_DOWN);
@@ -1155,13 +1157,14 @@ int main(void) {
     assert(m.remap_capture);
     m.dirty = 0;
     menu_remap_apply(&m, IN_KEY + KEY_SPACE);
-    assert(!m.remap_capture && m.dirty && m.controls.maps[SCHEME_DUAL_STICK].slot[ACT_BACK][1].input == IN_KEY + KEY_SPACE);
+    assert(!m.remap_capture && m.dirty);
+    assert(m.controls.maps[SCHEME_KEY_MOUSE].slot[ACT_BACK][1].input == IN_KEY + KEY_SPACE);
     tap(&m, INPUT_ACCEPT);
     menu_remap_apply(&m, 0);   /* cancelled: nothing changes */
-    assert(m.controls.maps[SCHEME_DUAL_STICK].slot[ACT_BACK][1].input == IN_KEY + KEY_SPACE);
+    assert(m.controls.maps[SCHEME_KEY_MOUSE].slot[ACT_BACK][1].input == IN_KEY + KEY_SPACE);
     tap(&m, INPUT_ACCEPT);
     menu_remap_apply(&m, CONTROLS_CAPTURE_CLEAR);   /* START clears the slot */
-    assert(m.controls.maps[SCHEME_DUAL_STICK].slot[ACT_BACK][1].input == 0);
+    assert(m.controls.maps[SCHEME_KEY_MOUSE].slot[ACT_BACK][1].input == 0);
     /* b12: START (INPUT_ACCEPT) is still held after the clear. The device reader's frame order (controls_dc_service_capture): settle, then update.
      * The held press must not open the capture again, nor BACK (ESC clears too) leave the page; once let go, the next press opens it as before. */
     menu_update(&m, 0, now += 20);   /* the clear frame itself: the capture hands the menu 0 */
@@ -1179,9 +1182,9 @@ int main(void) {
     assert(m.remap_row == 0);   /* wraps back to the top */
     tap(&m, INPUT_UP);
     assert(m.remap_row == ACT_COUNT);
-    controls_bind(&m.controls.maps[SCHEME_DUAL_STICK], ACT_JUMP, 0, IN_PAD + PAD_DDOWN);
+    controls_bind(&m.controls.maps[SCHEME_KEY_MOUSE], ACT_JUMP, 0, IN_PAD + PAD_DDOWN);
     tap(&m, INPUT_ACCEPT);   /* the last row restores this scheme */
-    assert(m.controls.maps[SCHEME_DUAL_STICK].slot[ACT_JUMP][0].input == IN_PAD + PAD_A);
+    assert(m.controls.maps[SCHEME_KEY_MOUSE].slot[ACT_JUMP][0].input == IN_KEY + KEY_SPACE);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_CONTROLS && m.controls_row == CROW_REMAP);
     {   /* #516: SOUTHPAW's REMAP is a row per pad button with a TAP and a HOLD slot: A opens a slot's list, LEFT / RIGHT steps it, A keeps, B cancels, Y puts that slot back */
@@ -1213,6 +1216,28 @@ int main(void) {
         tap(&m, INPUT_BACK);
         assert(m.page == PAGE_CONTROLS);
         m.controls.scheme = SCHEME_DUAL_STICK;
+    }
+    {   /* DUAL STICK's REMAP is the same per-button page: a HOLD change keeps the TAP */
+        controls_map_t *ds = &m.controls.maps[SCHEME_DUAL_STICK];
+        controls_scheme_defaults(ds, SCHEME_DUAL_STICK);
+        const int tap_before = controls_button_action(ds, IN_PAD + PAD_DUP, 0);
+        const int hold_before = controls_button_action(ds, IN_PAD + PAD_DUP, 1);
+        tap(&m, INPUT_ACCEPT);
+        assert(m.page == PAGE_REMAP && m.remap_row == 0 && m.remap_slot == 0);
+        assert(menu_remap_button_input(0) == IN_PAD + PAD_DUP);
+        tap(&m, INPUT_RIGHT);
+        assert(m.remap_slot == 1);
+        tap(&m, INPUT_ACCEPT);
+        assert(m.remap_pick);
+        tap(&m, INPUT_RIGHT);
+        tap(&m, INPUT_ACCEPT);
+        assert(!m.remap_pick);
+        assert(controls_button_action(ds, IN_PAD + PAD_DUP, 1) != hold_before);
+        assert(controls_button_action(ds, IN_PAD + PAD_DUP, 0) == tap_before);
+        tap(&m, INPUT_DEFAULT);
+        assert(controls_button_action(ds, IN_PAD + PAD_DUP, 1) == hold_before);
+        tap(&m, INPUT_BACK);
+        assert(m.page == PAGE_CONTROLS);
     }
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
