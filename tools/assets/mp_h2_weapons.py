@@ -42,6 +42,17 @@ FIRE_MODES = {"auto": 0, "semi": 1, "burst": 2, "charge": 3, "melee": 4}   # wea
 LATCHED = 1 << 3                # weapon.h WPN_TRIGGER_LATCHED
 MAT_CYBORG, MAT_CYBORG_SHIELD = 21, 22   # weapon.h WPN_MAT_CYBORG, WPN_MAT_CYBORG_ENERGY_SHIELD
 SPARTAN_BODY_ARMOR_FALLBACK = "hard_metal_thin"
+# The Halo 2 gun turret's hull material (h2_vehicle type row): metal hollow. No hull or body of the
+# two multiplayer hosts uses it (hulls metal thick and rubber, players cyborg, bots human skin), so
+# this column of a damage row reaches the turret alone: a Halo 2 row holds Halo 2's multiplier
+# against the turret's armor, a Halo CE row 1.0.
+MAT_TURRET_HULL = 5
+TURRET_KEY = "h_turret_ap"      # mp_banshee.VEHICLES key of the turret
+GRENADE_PROJECTILE = 18         # export_weapons GRENADE field: wpn_grenade_def_t projectile_def
+# Per grenade type (weapon.c weapon_h2_arena_damage order): the Halo 2 blast its explosion record
+# and its stuck blast record play on a Halo 2 arena (None: the Halo CE record stays)
+GRENADE_BLASTS = (("frag", None), ("plasma", "plasma_attached"))
+NO_RECORD = 0xFF                # a projectile damage slot with no record
 BLOCKS = ["weapon", "trigger", "grenade", "variant", "item", "projectile", "response", "difficulty", "aifire", "damage", "projdmg", "body", "melee", "vfire", "mount",
           "sound", "defense", "appear", "tint", "pick", "palette", "spatter_link", "spatter", "percep"]
 HEADER_NAMES = ["magic", "version", "weapon_count", "trigger_count", "grenade_count", "variant_count", "item_count",
@@ -173,6 +184,76 @@ def multiplier(table, weapon_barrel, armor):
     return h2_weapon.multiplier(table, weapon_barrel["damage_effect"]["group_a_index"], weapon_barrel["damage_effect"]["group_b_index"], armor)
 
 
+def hull_multiplier(table, effect, armor):
+    """Halo 2's multiplier of a damage effect's groups against the turret's armor type"""
+    return h2_weapon.multiplier(table, effect["group_a_index"], effect["group_b_index"], armor)
+
+
+def put_hull(record, table, effect, armor):
+    """Write the turret's column of one Halo 2 damage record; nothing when no arena has a turret"""
+    if armor is None:
+        return
+    value = hull_multiplier(table, effect, armor)
+    struct.pack_into("<f", record, D_MOD_OFF + 4 * MAT_TURRET_HULL, value)
+
+
+def ce_hull_column(damage, size, armor):
+    """The Halo CE damage records with 1.0 in the turret's column, so a Halo CE gun hurts the
+    turret as it did with no hull material; a record that hurts nothing stays 0"""
+    if armor is None:
+        return damage
+    out = bytearray(damage)
+    for at in range(0, len(out), size):
+        mods = struct.unpack_from(f"<{WPN_MATERIALS}f", out, at + D_MOD_OFF)
+        if any(mods):
+            struct.pack_into("<f", out, at + D_MOD_OFF + 4 * MAT_TURRET_HULL, 1.0)
+    return bytes(out)
+
+
+def grenade_hull_column(damage, size, blocks, h2, armor):
+    """The Halo CE grenade records a Halo 2 arena plays with Halo 2 numbers (src/weapon.c
+    weapon_h2_arena_damage) get Halo 2's turret multiplier of that blast. -> (bytes, records)"""
+    out = bytearray(damage)
+    done = []
+    if armor is None or not h2.get("grenades"):
+        return bytes(out), done
+    grenade_size = struct.calcsize(ew.GRENADE)
+    for t, keys in enumerate(GRENADE_BLASTS):
+        row = blocks["grenade"][grenade_size * t:grenade_size * (t + 1)]
+        if len(row) < grenade_size:
+            break
+        p = struct.unpack(ew.GRENADE, row)[GRENADE_PROJECTILE]
+        slots = blocks["projdmg"][4 * p:4 * p + 4]
+        if len(slots) < 4:
+            continue
+        for slot, key in zip((SLOT_AREA, SLOT_ATTACHED), keys):
+            effect = h2["grenades"].get(key) if key else None
+            if effect is None or slots[slot] == NO_RECORD:
+                continue
+            value = hull_multiplier(h2["damage_table"], effect, armor)
+            at = slots[slot] * size + D_MOD_OFF + 4 * MAT_TURRET_HULL
+            struct.pack_into("<f", out, at, value)
+            done.append((key, slots[slot], value))
+    return bytes(out), done
+
+
+def turret_armor(hosted):
+    """The armor type of the turret's body, read from each hosted arena that places it (they must
+    agree); None when none of them does"""
+    import h2map
+    import h2_vehicle
+    import mp_maps
+    placing = [a for a in hosted if TURRET_KEY in mp_maps.MP_VEHICLE_ARENAS.get(a, ())]
+    seen = set()
+    for arena in placing:
+        path = h2map.require_maps(arena + ".map")[arena + ".map"]
+        with h2map.H2Map(path) as m:
+            seen.add(h2_vehicle.hull_armor(m, h2_vehicle.TURRET)[1])
+    if len(seen) > 1 or None in seen:
+        raise ValueError(f"the turret's armor reads {sorted(map(str, seen))} over {placing}")
+    return next(iter(seen), None)
+
+
 def weapon_of(h2, g):
     """the h2_weapon record of gun `g` in the map's JSON (the shape h2_weapon.py writes), None when the map has none"""
     if not h2:
@@ -244,6 +325,7 @@ def _gun_parts(base, g, gun, h2, tags):
     table = h2["damage_table"]
     struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG_SHIELD, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["shield_armor"]))
     struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["body_armor"] or SPARTAN_BODY_ARMOR_FALLBACK))
+    put_hull(dm, table, eff, h2.get("hull_armor"))
     # projectile: the pistol's hitscan bullet at the Halo 2 damage and range
     # The tag stays the pistol bullet's. A hit rumbles from the gun's Halo 2 damage effect
     # (the RMB1 section); a match guest, who gets only the tag, from the bullet's (DEPARTURE).
@@ -342,6 +424,7 @@ def _explosions(bar, pr, slots, b, base, dmg, h2):
             dm = bytearray(b["damage"][src * base.ds:(src + 1) * base.ds])
             struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG_SHIELD, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["shield_armor"]))
             struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["body_armor"] or SPARTAN_BODY_ARMOR_FALLBACK))
+            put_hull(dm, table, eff, h2.get("hull_armor"))
             made[key] = base.damages + len(dmg)
             assert made[key] < 0xFF, "the damage block outgrew a byte index"
             dmg.append(bytes(dm))
@@ -411,6 +494,7 @@ def _template_parts(base, g, gun, h2, tags):
                 table = h2["damage_table"]
                 struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG_SHIELD, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["shield_armor"]))
                 struct.pack_into("<f", dm, D_MOD_OFF + 4 * MAT_CYBORG, h2_weapon.multiplier(table, eff["group_a_index"], eff["group_b_index"], sp["body_armor"] or SPARTAN_BODY_ARMOR_FALLBACK))
+                put_hull(dm, table, eff, h2.get("hull_armor"))
                 slots[0] = base.damages + len(dmg)
                 assert slots[0] < 0xFF, "the damage block outgrew a byte index"
                 dmg.append(bytes(dm))
@@ -797,7 +881,10 @@ def build(data, h2=None, tags=None, scopes=None):
     nb["weapon"] = b["weapon"][:ws * CE_KINDS] + cat("weapon") + b["weapon"][ws * CE_KINDS:]
     nb["trigger"] = b["trigger"] + cat("trigger")
     nb["projectile"] = b["projectile"] + cat("projectile")
-    nb["damage"] = b["damage"] + cat("damage")
+    armor = h2.get("hull_armor") if h2 else None
+    ce_damage = ce_hull_column(b["damage"], base.ds, armor)
+    ce_damage, _blasts = grenade_hull_column(ce_damage, base.ds, b, h2, armor)
+    nb["damage"] = ce_damage + cat("damage")
     nb["projdmg"] = b["projdmg"] + cat("projdmg")
     nb["spatter_link"] = b["spatter_link"] + cat("spatter_link")
     nb["melee"] = b["melee"][:ms * CE_KINDS] + cat("melee") + b["melee"][ms * CE_KINDS:]
@@ -899,7 +986,8 @@ def apply(host, weapons_bin, hosted):
         import h2_scopes
         with h2map.H2Map(h2map.find_map(found[0]["map"] + ".map")) as m:
             scopes = h2_scopes.build(m, [g["key"] for g in guns.GUNS])[0]
-    out = build(data, found[0] if found else None, tags_for(host), scopes)
+    h2 = dict(found[0], hull_armor=turret_armor([f["map"] for f in found])) if found else None
+    out = build(data, h2, tags_for(host), scopes)
     path.write_bytes(out)
     return len(out)
 

@@ -503,12 +503,17 @@ class MpVehicles(MpEngineHost):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("#define MP_VEH_OK(pi) 1\n#endif", lv)   # the campaign ELF: no filter
         self.assertIn("(pl->bsp_mask >> loading_bsp & 1) && MP_VEH_OK(p);", lv)   # only the set's types' models load
-        self.assertIn("vehicle_fixed_wanted(&vehicles, &vehicle_defs, pl, live >= 0) && MP_VEH_OK(pi);", lv)
+        self.assertIn("int want = exists && MP_VEH_OK(pi)", lv)
+        any_distance = ("&& (mp_mode || vehicle_fixed_wanted(&vehicles, &vehicle_defs, pl,"
+                        " live >= 0));")
+        self.assertIn(any_distance, lv)   # a match: any distance
         self.assertIn("if (mp_mode) mp_vehicles_filter();", lv)
         filt = lv[lv.index("static void mp_vehicles_filter(void) {"):]
         filt = filt[:filt.index("\n}\n")]
         self.assertIn("if (!name) { unnamed++; continue; }", filt)   # closed: a missing name never places the Default set
         self.assertIn("mp_vehicle_set_slayer(", filt)
+        # the turret on a Halo 2 arena only
+        self.assertIn("mp_vehicle_arena_allowed(online_set, type, h2_arena)", filt)
 
     def test_bake_steps(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))

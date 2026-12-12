@@ -64,7 +64,10 @@ class MpSteps(unittest.TestCase):
         t = build_map.steps("hangemhigh")
         later = {**mp_maps.MP_H2_PACK, **mp_maps.MP_H2_RETAIL2}   # the Map Pack (#589) and #594 maps' steps come after the first retail ones
         order = [s for s in t if not any(s.endswith("-" + p) for p in later)]
-        self.assertEqual(order[-6:],[f"{k}-{h2}" for h2 in ("foundation", "colossus", "ascension") for k in ("netgame", "mp-nav")])   # after the host's own
+        # after the host's own; the turret import last
+        self.assertEqual(order[-8:], ["netgame-foundation", "mp-nav-foundation",
+                                      "vehicles-foundation", "netgame-colossus", "mp-nav-colossus",
+                                      "netgame-ascension", "mp-nav-ascension", "vehicle-imports"])
         for h2, host in mp_maps.MP_H2_HOSTED.items():
             ts = build_map.steps(host)
             self.assertEqual(ts[f"netgame-{h2}"], ["tools/assets/export_netgame_h2.py", h2, f"assets_build/{host}/mpgame_{h2}.bin"])
@@ -360,6 +363,8 @@ class MpHostedArenaStage(unittest.TestCase):
             disc = Path(tmp)
             tree(disc, ["hangemhigh/mpgame.bin"] + [f"hangemhigh/bsp/{h2}{s}" for h2 in v.MP_H2_HOSTED for s in v.MP_HOSTED_BSP_FILES if s != ".pl"])
             tree(disc, [f"hangemhigh/mp{k}_{h2}.bin" for h2 in v.MP_H2_HOSTED if v.MP_H2_HOSTED[h2] == "hangemhigh" for k in ("game", "nav")])
+            tree(disc, [f"hangemhigh/vehicles_{h2}.bin" for h2 in v.MP_H2_VEHICLES
+                        if v.MP_H2_HOSTED.get(h2) == "hangemhigh"])
             tree(disc, [f"hangemhigh/h2guns_{h2}.pak"
                         for h2, host in v.MP_H2_HOSTED.items() if host == "hangemhigh"])
             for h2 in [h for h, host in v.MP_H2_HOSTED.items() if host == "hangemhigh" and h != "midship"]:   # staged whole: only MIDSHIP's .pl is missing

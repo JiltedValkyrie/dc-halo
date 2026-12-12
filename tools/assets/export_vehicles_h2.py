@@ -23,7 +23,10 @@ H2_VEHICLE_SWAP = {
     BS.join(("multiplayer", "single_vehicles", "warthog_gauss")): (BS.join(("vehicles", "rwarthog", "rwarthog")), BS.join(("vehicles", "warthog", "warthog"))),   # the rocket Warthog if the host has it, else the chain gun
     BS.join(("multiplayer", "single_vehicles", "warthog")): (BS.join(("vehicles", "warthog", "warthog")),),
     BS.join(("multiplayer", "single_vehicles", "ghost")): (BS.join(("vehicles", "ghost", "ghost_mp")),),
-    BS.join(("multiplayer", "single_vehicles", "h_turret_ap")): None,
+    # the Halo 2 gun turret itself (mp_banshee.py appends it, EXTRA_TYPES); an arena whose
+    # MP_VEHICLE_ARENAS row lacks it drops its spawns (Zanzibar's row does: mp_maps.py).
+    BS.join(("multiplayer", "single_vehicles", "h_turret_ap")):
+        (BS.join(("objects", "vehicles", "h_turret_ap", "h_turret_ap")),),
     # the Map Pack maps (#589, tracker F-MMP-SWAP-*): Containment's Scorpions are the host's. Its Banshees are the campaign Banshee (vehicles\banshee\banshee),
     # which mp_banshee.py appends to the host's types after this file is written (EXTRA_TYPES); Terminal's Wraith is the campaign Wraith (vehicles\wraith\wraith,
     # F-MMP-WRAITH), appended the same way
@@ -43,7 +46,7 @@ ALL_EXTRA_TYPES = {p for paths in EXTRA_TYPES.values() for p in paths}
 def from_h2(m, host_blob, extra_types=()):
     """(vehicles.bin bytes, [(h2 vehicle, host type path, pos, yaw)]) of an h2map.H2Map and the host's vehicles.bin bytes. extra_types: the paths of
     the types appended after the host's (EXTRA_TYPES); a spawn of one of them takes the index it will have."""
-    model = ev.unpack(host_blob)
+    model = ev.unpack(host_blob) if host_blob is not None else mp_banshee.empty_vehicle_table()
     by_path = {t["path"]: i for i, t in enumerate(model["types"])}
     by_path.update({p: len(model["types"]) + k for k, p in enumerate(extra_types)})
     scn = next(t for t in m.tags if t[0] == "scnr")
@@ -84,7 +87,8 @@ def main(argv):
         return 2
     import h2map
     path = h2map.require_maps(argv[0] + ".map")[argv[0] + ".map"]
-    host = Path(argv[1]).read_bytes()
+    host_path = Path(argv[1])
+    host = host_path.read_bytes() if host_path.is_file() else None   # hangemhigh: no vehicles
     with h2map.H2Map(path) as m:
         blob, report = from_h2(m, host, EXTRA_TYPES.get(argv[0], ()))
     Path(argv[2]).write_bytes(blob)

@@ -321,6 +321,8 @@ def external_paths(name: str, table: dict) -> dict:
     if "vehicle-imports" in table:   # mp_banshee.py: the Halo CE vehicles' rows read out of built campaign maps (F-MMP-BANSHEE, F-MMP-WRAITH)
         import mp_banshee
         for v in mp_banshee.VEHICLES.values():
+            if "donor" not in v:   # a Halo 2 vehicle: read from the Halo 2 map (h2_maps_identity)
+                continue
             for f in ("models.pak", "models.json", "bitmaps.pak", "bitmaps.json", "anims.pak", "tagindex.bin", "vehicles.bin", "vehcoll.pak", "vehfeat.pak", "weapons.bin") \
                     + (("tags.pak",) if v["seat_entry"] else ()):   # tags.pak: the enter clip of a seat_entry biped (mp_banshee.seat_entry_offset)
                 out[f"{v['donor']}/{f}"] = v["donor"]

@@ -38,6 +38,70 @@ MAX_PERMS = 2                    # #530: a Halo 2 gun sound keeps 2 variations, 
 SLOT_KEYS = {"fire": "fire_sound", "empty": "empty_sound", "pickup": "pickup_sound", "melee": "melee_sound", "drop": "drop_sound", "drop_soft": "drop_soft_sound", "fire_charged": "fire_charged_sound"}
 
 
+VEHICLE_GUN_BASE = 0xF0          # vehicle guns' sound rows, past every hand gun's (guns.GUNS)
+# A Halo 2 vehicle gun's sounds (mp_banshee.VEHICLES key -> its row): played by the arenas whose
+# fire_sound rule is "h2" there (mp_banshee.VEHICLES fire_sound). The fire sound's path is read
+# from the gun's tag (mp_banshee.VEHICLES gun; h2_vehicle.gun_fire_sound, its firing effect).
+VEHICLE_GUN_SOUNDS = {
+    "h_turret_ap": dict(key="h_turret_ap", block="h2_tur", sound_dir="", unplayed=(),
+                        sounds=[dict(name="fire", path=None, keep="fire", slots=["fire"])]),
+}
+
+
+def vehicle_sound_tag(key: str, name: str = "fire") -> int:
+    """the synthetic sfx tag of one sound of a Halo 2 vehicle gun"""
+    row = list(VEHICLE_GUN_SOUNDS).index(key)
+    names = [s["name"] for s in VEHICLE_GUN_SOUNDS[key]["sounds"]]
+    return TAG_BASE + guns.SOUND_TAG_STRIDE * (VEHICLE_GUN_BASE + row) + names.index(name)
+
+
+def vehicle_gun_arenas(key: str, host: str) -> list:
+    """the arenas of `host` that play the vehicle gun's own Halo 2 sounds"""
+    import mp_banshee
+    rule = mp_banshee.VEHICLES[key]["fire_sound"]
+    placing = [a for a, vs in mp_banshee.ARENAS.items() if key in vs]
+    return [a for a in guns.arenas_of(host) if a in placing and rule.get(a) == "h2"]
+
+
+def gun_sounds(mp, key: str) -> list:
+    """the vehicle gun's sounds with the fire sound's path read from its tag"""
+    import h2_vehicle
+    import mp_banshee
+    fire = h2_vehicle.gun_fire_sound(mp, mp_banshee.VEHICLES[key]["gun"])
+    return [dict(s, path=fire) if s["name"] == "fire" else s
+            for s in VEHICLE_GUN_SOUNDS[key]["sounds"]]
+
+
+def vehicle_blocks(name: str, tmp: Path, map_dir: Path, plan_only: bool) -> tuple:
+    """(play blocks, {file key: clips bytes}, report) of the Halo 2 vehicle guns `name` carries"""
+    import h2map
+    blocks, files, report = [], {}, {}
+    for key, g in VEHICLE_GUN_SOUNDS.items():
+        areas = vehicle_gun_arenas(key, name)
+        if not areas:
+            if not plan_only:   # a stale file of an earlier bake, as the hand guns' loop does
+                (map_dir / "h2wpn" / (key + ".dat")).unlink(missing_ok=True)
+            continue
+        mp = h2map.H2Map(h2map.find_map(areas[0] + ".map"))
+        sounds = gun_sounds(mp, key)
+        clips = {s["name"]: bake_sound(mp, g, s, tmp) for s in sounds}
+        entries, data = [], bytearray()
+        for sound, perms in clips.items():
+            for p in perms:
+                entries.append(dict(tag=vehicle_sound_tag(key, sound), file=f"h2wpn/{key}.dat",
+                                    offset=len(data), size=p["size"], rate=p["rate"],
+                                    channels=1, samples=p["samples"]))
+                data += p["data"]
+        blocks.append(dict(name=g["block"], bsps=sorted(areas), entries=entries))
+        files[key] = bytes(data)
+        report[key] = dict(block=g["block"], bytes=len(data), areas=sorted(areas),
+                           aica_bytes_per_area=aica_bytes(clips),
+                           paths={s["name"]: s["path"] for s in sounds})
+        print(f"mp_h2_sounds {name}: {key}: {len(data) / 1024:.1f} KB of AICA in each of "
+              f"{', '.join(sorted(areas))}")
+    return blocks, files, report
+
+
 def tag_of(g: dict, name: str) -> int:
     return TAG_BASE + guns.SOUND_TAG_STRIDE * guns.index(g) + [s["name"] for s in g["sounds"]].index(name)
 
@@ -140,7 +204,10 @@ def export(name: str, plan_only: bool = False):
     import h2map
     guns.check()
     map_dir = ht.ROOT / "assets_build" / name
-    stale = [map_dir / "sfx" / "play_blocks_h2wpn.json", map_dir / "h2wpn" / "h2wpn.json", map_dir / "h2wpn" / "clips.dat", *(map_dir / "h2wpn" / (g["key"] + ".dat") for g in guns.GUNS)]
+    stale = [map_dir / "sfx" / "play_blocks_h2wpn.json", map_dir / "h2wpn" / "h2wpn.json",
+             map_dir / "h2wpn" / "clips.dat",
+             *(map_dir / "h2wpn" / (g["key"] + ".dat") for g in guns.GUNS),
+             *(map_dir / "h2wpn" / (k + ".dat") for k in VEHICLE_GUN_SOUNDS)]
     arenas = guns.arenas_of(name)
     if not arenas:
         for f in stale:
@@ -168,6 +235,11 @@ def export(name: str, plan_only: bool = False):
         for n, r in sounds.items():
             print(f"mp_h2_sounds {name}: {g['key']}: {n:28} {r['perms']} perms {r['bytes']:6} B  {r['seconds']} s")
         print(f"mp_h2_sounds {name}: {g['key']}: {len(data) / 1024:.1f} KB of AICA in each of {', '.join(sorted(areas))} ({'planned only' if plan_only else 'written'})")
+    with tempfile.TemporaryDirectory() as t:
+        vblocks, vfiles, vreport = vehicle_blocks(name, Path(t), map_dir, plan_only)
+    blocks += vblocks
+    files.update(vfiles)
+    report["vehicle_guns"] = vreport
     if not plan_only:
         (map_dir / "h2wpn").mkdir(parents=True, exist_ok=True)
         (map_dir / "sfx").mkdir(parents=True, exist_ok=True)

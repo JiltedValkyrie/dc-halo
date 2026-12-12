@@ -29,6 +29,14 @@ MP_H2_ALL = {**MP_H2_RETAIL, **MP_H2_PACK, **MP_H2_RETAIL2}   # map.c row order
 # hosted Halo 2 arena -> the Halo CE campaign vehicles its spawns get (mp_banshee.py VEHICLES keys, in VEHICLES order; F-MMP-BANSHEE, F-MMP-WRAITH): the host's
 # vehicle-imports step copies each once and writes the arena's own vehicle, collision and weapon files
 MP_VEHICLE_ARENAS = {"containment": ("banshee",), "triplicate": ("wraith",), "coagulation": ("banshee",), "headlong": ("banshee",), "waterworks": ("banshee", "wraith")}
+# The Halo 2 gun turret, read from the arena's own Halo 2 map. Zanzibar places no turret where
+# Halo 2 places 2, a departure: 551 KB free at the end of its load, above the 448 KB reserve, but
+# 377 KB once play starts, under it; the turret needs 55,298 B more (newest serial log).
+MP_VEHICLE_ARENAS.update({"foundation": ("h_turret_ap",), "burial_mounds": ("h_turret_ap",)})
+# An arena's Halo 2 vehicle textures (vehicle-imports, mp_banshee.py): a DCBM pak beside the
+# host's files, appended to the arena's staged bsp/<arena>.h2bm (build_map.stage_mp_hosted), so
+# only that arena's load reads them (src/level.c h2_arena_textures_prepare)
+MP_ARENA_TEXTURES = "h2tex_{}.pak"
 
 
 def _pack_installed(name):
@@ -41,7 +49,10 @@ def _pack_installed(name):
 
 MP_H2_HOSTED = {**MP_H2_RETAIL, **{h2: host for h2, host in MP_H2_PACK.items() if _pack_installed(h2)}, **MP_H2_RETAIL2}   # what this build hosts: the retail maps, then each Map Pack map whose .map was extracted (none: the retail set, byte for byte)
 MP_H2_OBJECTS = ("midship", "lockout", "cyclotron", "zanzibar", "foundation", "colossus", "burial_mounds", "ascension") + tuple(MP_H2_PACK) + tuple(MP_H2_RETAIL2)   # the hosted Halo 2 maps staged as the convert_h2bsp.py --objects variant (placed scenery, machines and crates + their solids, the props cut by h2_level_cut.cut_prop): Midship since #499, every arena since 2026-12-10 (F-H2-PROPS-CUT)
-MP_H2_VEHICLES = ("zanzibar", "burial_mounds", "dune", "containment", "triplicate", "turf", "coagulation", "headlong", "waterworks")   # the hosted Halo 2 maps that place vehicles: <host>/vehicles_<h2>.bin (export_vehicles_h2.py, map_mp_t vehicles; #52)
+# the hosted Halo 2 maps that place vehicles: <host>/vehicles_<h2>.bin (export_vehicles_h2.py,
+# map_mp_t vehicles)
+MP_H2_VEHICLES = ("zanzibar", "foundation", "burial_mounds", "dune", "containment", "triplicate",
+                  "turf", "coagulation", "headlong", "waterworks")
 MP_STEPS = ("netgame", "mp-nav")
 
 

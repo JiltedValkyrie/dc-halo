@@ -67,6 +67,19 @@ int main(void) {
       for (unsigned i = 0; i < 5; i++) { ctf += (unsigned)mp_vehicle_game_type_ok(zz[i], MP_GT_CTF); slayer += (unsigned)mp_vehicle_game_type_ok(zz[i], MP_GT_SLAYER); }
       CHECK(ctf == 3 && slayer == 4); }
 
+    /* the gun turret: Default set on a Halo 2 arena only; a Halo CE map keeps OpenCE's set */
+    {
+        static const char turret[] = "objects\\vehicles\\h_turret_ap\\h_turret_ap";
+        const int t = mp_vehicle_type_of_name(turret);
+        CHECK(t == MP_VEH_GUN_TURRET);
+        CHECK(mp_vehicle_arena_allowed(MP_VEH_SET_DEFAULT, t, 1));
+        CHECK(!mp_vehicle_arena_allowed(MP_VEH_SET_DEFAULT, t, 0));
+        CHECK(!mp_vehicle_arena_allowed(MP_VEH_SET_WARTHOG, t, 1));
+        CHECK(!mp_vehicle_arena_allowed(MP_VEH_SET_NONE, t, 1));
+        CHECK(mp_vehicle_arena_allowed(MP_VEH_SET_DEFAULT, MP_VEH_GHOST, 0));
+        CHECK(mp_vehicle_arena_allowed(MP_VEH_SET_GHOST, MP_VEH_GHOST, 1));
+    }
+
     printf("mp_vehicles: %d failures\n", failures);
     return failures != 0;
 }

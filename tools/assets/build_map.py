@@ -785,6 +785,32 @@ def stage_h2_arenas(host, dst):
     return done
 
 
+def has_halo2_vehicle(name):
+    """True when the arena's vehicle entry (mp_maps.MP_VEHICLE_ARENAS) holds a vehicle that is
+    read from its Halo 2 map; that arena's textures come from its h2tex pak."""
+    import mp_banshee
+    return any(mp_banshee.is_h2(key) for key in mp_maps.MP_VEHICLE_ARENAS.get(name, ()))
+
+
+def stage_arena_textures(host, dst, name):
+    """The arena's Halo 2 vehicle textures (vehicle-imports, mp_maps.MP_ARENA_TEXTURES) appended
+    to its staged bsp/<name>.h2bm; nothing when the arena has none. The built .h2bm stays.
+    Raises SystemExit when a Halo 2 vehicle needs the pak and the pak is missing or unreadable."""
+    import stage_h2_arena
+    extra = B / host / mp_maps.MP_ARENA_TEXTURES.format(name)
+    staged = Path(dst) / "bsp" / f"{name}.h2bm"
+    if not staged.is_file():
+        return 0
+    data = extra.read_bytes() if extra.is_file() else b""
+    if not data or not stage_h2_arena.read_pak(data):
+        if has_halo2_vehicle(name):
+            raise SystemExit(f"MULTIPLAYER: {name} places a Halo 2 vehicle, but {extra} is "
+                             f"missing or unreadable: run the {host} build's vehicle-imports step")
+        return 0
+    staged.write_bytes(stage_h2_arena.merge_textures(staged.read_bytes(), data))
+    return len(data)
+
+
 def stage_mp_hosted(host, dst):
     """MULTIPLAYER (F15; mp_maps.MP_H2_HOSTED): the Halo 2 match maps `host` carries (MIDSHIP in hangemhigh) into the staged folder dst, as stage_h2_arenas stages a FIREFIGHT
     arena: bsp/<name>.dcb .dco .dcn .dcc, the .dcm with the host's biped physics, an empty .pl and the .h2bm texture pak (stage_map's bsp copy leaves .h2bm out; level.c
@@ -804,6 +830,7 @@ def stage_mp_hosted(host, dst):
                              f"(python tools/assets/convert_h2bsp.py <the Halo 2 {name}.map> --out assets_build/h2/{name} --objects)")
         try:
             stage_h2_arena.stage(B / "h2" / name, Path(dst), name, force=True, objects=objects)
+            stage_arena_textures(host, Path(dst), name)
         except (ValueError, FileNotFoundError) as exc:
             raise SystemExit(f"MULTIPLAYER: {name} did not stage into {dst}: {exc}") from None
         import h2_ambience

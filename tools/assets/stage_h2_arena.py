@@ -96,6 +96,24 @@ def stage(src: Path, host: Path, name: str, force: bool = False, objects: bool =
     return out
 
 
+MAX_ARENA_TEXTURES = 256   # src/level.c h2_arena_textures_prepare refuses a pak with more
+
+
+def merge_textures(h2bm: bytes, extra: bytes) -> bytes:
+    """The arena's texture pak with the rows of `extra` (a DCBM pak, mp_maps.MP_ARENA_TEXTURES)
+    appended; the arena's own rows and their order stay. Refuses a tag id both hold and a pak
+    over MAX_ARENA_TEXTURES rows."""
+    import custom_models as cust
+    rows, more = cust.read_bitmaps(h2bm), cust.read_bitmaps(extra)
+    clash = sorted({r[0] for r in rows} & {r[0] for r in more})
+    if clash:
+        raise ValueError(f"tag ids {clash[:5]} are in the arena's texture pak already")
+    if len(rows) + len(more) > MAX_ARENA_TEXTURES:
+        total = len(rows) + len(more)
+        raise ValueError(f"{total} textures: the arena holds {MAX_ARENA_TEXTURES}")
+    return cust.write_bitmaps(rows + more)
+
+
 def check_tag_ids(host: Path, h2bm: Path):
     """The Halo 2 tag ids must lie above the host's own tags (its tagindex.bin count) and under 65536 (a detail layer keeps 16 bits of the id)."""
     if not h2bm.exists() or not (host / "tagindex.bin").exists():

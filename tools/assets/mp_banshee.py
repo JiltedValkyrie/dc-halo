@@ -15,7 +15,10 @@ however many arenas place it. Its rows, by file:
       (the graph, the vehicle row and the rig row of the model), the tag rows of its vehicle, graph, model, physics, collision and gun, and its
       projectiles' models with their bitmaps. A bitmap the host already has under the same name and with the same row is reused. Every other row
       of these files is written back byte for byte, so the other arenas read the same data.
+      A Halo 2 vehicle's bitmaps are the exception: they go in the arena's h2tex_<arena>.pak below.
   per arena in ARENAS, its own files (only that arena loads them, map_mp_t arena in src/map.c):
+  h2tex_<arena>.pak
+      the bitmaps of the arena's Halo 2 vehicles (DCBM), merged into its staged bsp/<arena>.h2bm.
   vehicles_<arena>.bin
       rewritten: the host's types and physics rows byte for byte, the arena's imported types appended in ARENAS order (their tables rebased onto
       the host's), the placements from export_vehicles_h2.py kept (they name each type by the index it gets here: EXTRA_TYPES).
@@ -42,6 +45,7 @@ The HUD tag of the gun (wphi) is dropped (weapon record W_HUD set to none) becau
 """
 import argparse
 import json
+import math
 import struct
 import sys
 from pathlib import Path
@@ -70,7 +74,19 @@ VEHICLES = {
                 "effects": True},
     "wraith": {"donor": "b40", "name": "Wraith", "type": "vehicles\\wraith\\wraith", "gun": "vehicles\\wraith\\wraith mortar",
                "seat_entry": ("characters\\elite\\elite", "wraith-driver")},
+    # The Halo 2 gun turret, read from the arena's own Halo 2 map (h2_vehicle.virtual_donor).
+    # fire_sound per arena: "h2" its own Halo 2 sound (mp_h2_sounds.VEHICLE_GUN_SOUNDS), "host"
+    # the host's resident Warthog chaingun fire sound (0 KB of sound memory).
+    "h_turret_ap": {"source": "h2", "name": "gun turret",
+                    "type": "objects\\vehicles\\h_turret_ap\\h_turret_ap",
+                    "gun": "objects\\vehicles\\h_turret_ap\\weapon\\h_turret_ap",
+                    "seat_entry": None, "icon_text": ("gunner", "gun turret"),
+                    "fire_sound": {"foundation": "h2", "burial_mounds": "host"}},
 }
+H2_SOURCE = "h2"
+HOST_FIRE_VEHICLE = "vehicles\\warthog\\warthog"   # whose gun's fire sound a "host" arena uses
+# The host's assault rifle (export_weapons.ORDER) is the template for the Halo 2 guns.
+TEMPLATE_KIND = 1
 import mp_maps  # noqa: E402
 ARENAS = mp_maps.MP_VEHICLE_ARENAS   # hosted Halo 2 arena -> the imported vehicles its spawns get (export_vehicles_h2.EXTRA_TYPES is made from it)
 HOST, ARENA, DONOR = "bloodgulch", "containment", "b30"
@@ -311,7 +327,9 @@ def append_vehicle(host, donor, tags, model_new, antr_new, type_path=TYPE_PATH):
     for s in seats:
         s["camera_track"] = track_at.get(s["camera_track"], -1)
         s["weapon_tag"] = tags.ident(s["weapon_tag"])
-    t.update(path=type_path, vehi_tag=tags.new(t["vehi_tag"]), model_tag=model_new, antr_tag=antr_new, phys_tag=tags.new(t["phys_tag"]),
+    vehi = tags.new(t["vehi_tag"])
+    phys = tags.new(t["phys_tag"]) if t["phys_tag"] != NONE else NONE   # a Halo 2 turret has none
+    t.update(path=type_path, vehi_tag=vehi, model_tag=model_new, antr_tag=antr_new, phys_tag=phys,
              coll_tag=tags.new(t["coll_tag"]) if t["coll_tag"] != NONE else NONE,
              first_point=p0, first_powered=w0, first_susp=s0, first_seat=e0, first_sphere=sp0)
     out = dict(host)
@@ -616,20 +634,282 @@ def append_weapons(host_bytes, donor, donor_gun_tag, tags, pieces, effects=False
     nb["sound"] = sound_out
     nb["mount"] = hb["mount"] + bytes(mr.buf)
     nb["vfire"] = hb["vfire"] + bytes(vr.buf)
-    h2 = dict(h)
-    h2.update(weapon_count=counts["weapon"], trigger_count=counts["trigger"], projectile_count=counts["projectile"], response_count=counts["response"],
-              damage_count=counts["damage"], spatter_count=counts["spatter"], mount_count=counts["mount"], vehicle_weapon_count=counts["vehicle_weapon"])
-    at = mh.HEADER_SIZE
-    for name in mh.BLOCKS:
-        h2[name + "_off"] = at
-        at += len(nb[name])
-    h2["h2_off"] = at
     if effects and h["h2_off"]:
         made = effect_rows(donor, [r["donor_tag"] for r in report["projectiles"]])
         tail, report["sections"] = append_effects(tail, len(guns.GUNS), hp0, made)
-    out = struct.pack(mh.HEADER, *[h2[n] for n in mh.HEADER_NAMES]) + b"".join(nb[n] for n in mh.BLOCKS) + tail
+    out = pack_weapon_blocks(h, nb, tail, counts)
     report.update(counts=counts, weapon_index=hw0, mount_weapon=hw0, new_responses=len(new_response), new_damages=len(new_damage), new_spatter=len(new_spatter),
                   bytes=len(out), added_bytes=len(out) - len(host_bytes))
+    return out, report
+
+
+COUNT_FIELDS = ("weapon", "trigger", "projectile", "response", "damage", "spatter", "mount",
+                "vehicle_weapon")
+
+
+def pack_weapon_blocks(h, blocks, tail, counts):
+    """weapons.bin bytes: header h with the new counts and block offsets, the blocks in order,
+    then the trailer (the Halo 2 rows and their sections)"""
+    out = dict(h)
+    out.update({name + "_count": counts[name] for name in COUNT_FIELDS})
+    at = mh.HEADER_SIZE
+    for name in mh.BLOCKS:
+        out[name + "_off"] = at
+        at += len(blocks[name])
+    out["h2_off"] = at
+    head = struct.pack(mh.HEADER, *[out[n] for n in mh.HEADER_NAMES])
+    return head + b"".join(blocks[n] for n in mh.BLOCKS) + tail
+
+
+# ---------------------------------------------------------------------------- Halo 2 vehicle guns
+
+def host_fire_sound(host_weapons, host_rows, vehi_path):
+    """The fire sound word of the gun mounted on vehi_path in the host's weapons.bin (effect 0,
+    the fire sound slot), resident wherever the host's vehicles are; raises when there is none"""
+    h, b, _tail = split_weapons(host_weapons)
+    where = {(c, n): i for i, (c, n, _f) in enumerate(host_rows)}
+    vehi = where.get((fourcc("vehi"), vehi_path))
+    mount = next((mh.Rec(ew.MOUNT, r) for r in rows(b["mount"], MOUNT_SIZE)
+                  if mh.Rec(ew.MOUNT, r).get(0) == vehi), None)
+    if vehi is None or mount is None:
+        raise ValueError(f"the host has no mounted gun on {vehi_path}: no resident fire sound")
+    gun = mh.Rec(ew.WEAPON, rows(b["weapon"], WEAPON_SIZE)[mount.get(1)])
+    trigger = rows(b["trigger"], TRIGGER_SIZE)[gun.get(mh.W_FIRST)]
+    effect = mh.Rec(ew.EFFECT, trigger[TRIGGER_HEAD:TRIGGER_HEAD + struct.calcsize(ew.EFFECT)])
+    sound = effect.get(EFFECT_FIRE_SOUND)
+    if sound == NONE:
+        raise ValueError(f"the {vehi_path} gun has no fire sound")
+    return sound
+
+
+EFFECT_FIRE_SOUND = 3           # export_weapons EFFECT: effects x3, then the fire sound
+HEADSHOT_FLAG = 1 << 1          # weapon.h WPN_DAMAGE_CAN_CAUSE_HEADSHOTS
+NO_MAGAZINE = -1                # a trigger that draws from no magazine (src/vehweapon.c:280)
+
+
+def template_records(h, b):
+    """The host's TEMPLATE_KIND records: weapon, its first trigger, projectile, damage row,
+    projdmg row, spatter links, the projectile's sound word"""
+    weapon = rows(b["weapon"], WEAPON_SIZE)[TEMPLATE_KIND]
+    wr = mh.Rec(ew.WEAPON, weapon)
+    trigger = rows(b["trigger"], TRIGGER_SIZE)[wr.get(mh.W_FIRST)]
+    p = mh.Rec(ew.TRIGGER, trigger[:TRIGGER_HEAD]).get(mh.T_PROJ_DEF)
+    damage_size = (h["projdmg_off"] - h["damage_off"]) // h["damage_count"]
+    projdmg = b["projdmg"][4 * p:4 * p + 4]
+    if projdmg[0] == NO_DAMAGE:
+        raise ValueError("the host's assault rifle bullet has no impact damage row")
+    link_size = SPATTER_LINK_PER_PROJECTILE
+    links = b["spatter_link"][link_size * p:link_size * (p + 1)]
+    sound_at = 4 * (h["trigger_count"] + p)
+    return dict(weapon=weapon, trigger=trigger,
+                projectile=rows(b["projectile"], PROJECTILE_SIZE)[p],
+                damage=rows(b["damage"], damage_size)[projdmg[0]], links=links,
+                projectile_sound=b["sound"][sound_at:sound_at + 4])
+
+
+def h2_damage_row(template, gun):
+    """The template's damage row with the Halo 2 headshot bit and the armor table's multipliers
+    against the Spartan's shield and body and the turret's hull (every other material 1.0)"""
+    dm = bytearray(template)
+    struct.pack_into("<I", dm, mh.D_FLAGS_OFF, HEADSHOT_FLAG if gun["headshot"] else 0)
+    for m in range(mh.WPN_MATERIALS):
+        struct.pack_into("<f", dm, mh.D_MOD_OFF + 4 * m, 1.0)
+    struct.pack_into("<f", dm, mh.D_MOD_OFF + 4 * mh.MAT_CYBORG_SHIELD, gun["shield"])
+    struct.pack_into("<f", dm, mh.D_MOD_OFF + 4 * mh.MAT_CYBORG, gun["body"])
+    struct.pack_into("<f", dm, mh.D_MOD_OFF + 4 * mh.MAT_TURRET_HULL, gun["hull"])
+    return bytes(dm)
+
+
+def h2_projectile(template, gun, damage_flags, tag):
+    """The template bullet with the Halo 2 impact damage, speed and range (the distance the game
+    flies it, h2_vehicle.flight_range; 0: no limit); its material responses stay the template's"""
+    pr = mh.Rec(ew.PROJECTILE, template)
+    pr.set(0, tag)
+    low, lower, upper = gun["damage"]
+    pr.set(mh.P_IMPACT_MIN, float(low))
+    pr.set(mh.P_IMPACT_LO, float(lower))
+    pr.set(mh.P_IMPACT_HI, float(upper))
+    pr.set(mh.P_IMPACT_HI + 1, damage_flags)
+    pr.set(mh.P_RANGE, float(gun["range"]))
+    start, end = gun["speed"]
+    pr.set(mh.P_V0, start / TICKS_PER_SECOND)
+    pr.set(mh.P_VF, end / TICKS_PER_SECOND)
+    return bytes(pr.buf)
+
+
+TICKS_PER_SECOND = 30.0         # the game tick (src/vehweapon.c ramps the rate once a tick)
+INSTANT_RAMP = 1.0              # a ramp time of 0: the whole climb in one tick
+# export_weapons TRIGGER fields error_accel, error_decel, error_inner, error_lo, error_hi
+# (src/vehweapon.c reads them for a vehicle gun)
+T_ERROR_ACCEL, T_ERROR_DECEL, T_ERROR_INNER, T_ERROR_LO, T_ERROR_HI = range(11, 16)
+
+
+def h2_trigger_flight(tr, gun):
+    """The trigger's copy of the bullet's speed and range, and its hitscan flag from the speed"""
+    start, end = gun["speed"]
+    tr.set(mh.T_V0, start / TICKS_PER_SECOND)
+    tr.set(mh.T_VF, end / TICKS_PER_SECOND)
+    tr.set(mh.T_RANGE, float(gun["range"]))
+    tr.set(mh.T_HITSCAN, int(start / TICKS_PER_SECOND >= ew.HITSCAN_VELOCITY))
+
+
+def h2_trigger_error(tr, gun):
+    """The barrel's error: its growth and fall times as per-tick ramps, minimum and bounds"""
+    grow_seconds, fall_seconds = gun["error_seconds"]
+    lowest, highest = gun["error_angles"]
+    tr.set(T_ERROR_ACCEL, ramp_per_tick(grow_seconds))
+    tr.set(T_ERROR_DECEL, ramp_per_tick(fall_seconds))
+    tr.set(T_ERROR_INNER, float(gun["min_error"]))
+    tr.set(T_ERROR_LO, float(lowest))
+    tr.set(T_ERROR_HI, float(highest))
+
+
+LONGEST_GAP_TICKS = 30          # one shot a second: the slowest rate the search considers
+
+
+def tick_rate(rate):
+    """The rate of fire the port's fire test can hold that is nearest `rate`: src/vehweapon.c
+    :279-282 fires when the idle ticks + 1 reach 30 / rate, so a gun fires every N whole ticks,
+    30 / N rounds a second"""
+    if rate <= 0.0:
+        return rate
+    gaps = range(1, LONGEST_GAP_TICKS + 1)
+    best = min(gaps, key=lambda n: abs(TICKS_PER_SECOND / n - rate))
+    return TICKS_PER_SECOND / best
+
+
+def ramp_per_tick(seconds):
+    """The fraction of the rate's climb one tick adds (src/vehweapon.c ramp): 1 / ticks"""
+    if seconds <= 0.0:
+        return INSTANT_RAMP
+    return 1.0 / (seconds * TICKS_PER_SECOND)
+
+
+def h2_trigger(template, gun, projectile, fire_sound):
+    """The template trigger at the Halo 2 rate of fire (each end at the nearest rate the fire test
+    holds, tick_rate), ramped from the minimum to the maximum in the barrel's acceleration time
+    and back in its deceleration time (h2_weapon BARREL_ACCEL_TIME), the Halo 2 error, speed and
+    range, no magazine, one round a shot; the fire sound in effect 0, the template's muzzle
+    effects kept"""
+    tr = mh.Rec(ew.TRIGGER, template[:TRIGGER_HEAD])
+    accel_seconds, decel_seconds = gun["rps_seconds"]
+    tr.set(mh.T_FLAGS, 0)
+    tr.set(mh.T_ROF0, tick_rate(float(gun["rps"][0])))
+    tr.set(mh.T_ROF1, tick_rate(float(gun["rps"][1])))
+    tr.set(mh.T_ROF_ACCEL, ramp_per_tick(accel_seconds))
+    tr.set(mh.T_ROF_DECEL, ramp_per_tick(decel_seconds))
+    tr.set(mh.T_MAGAZINE, NO_MAGAZINE)
+    tr.set(mh.T_ROUNDS, 1)
+    tr.set(mh.T_MIN_ROUNDS, 1)
+    tr.set(mh.T_PROJECTILES, 1)
+    tr.set(mh.T_PROJ_DEF, projectile)
+    tr.set(mh.T_DAMAGE, NONE)
+    low, lower, upper = gun["damage"]
+    tr.set(mh.T_DMG_MIN, float(low))
+    tr.set(mh.T_DMG_LO, float(lower))
+    tr.set(mh.T_DMG_HI, float(upper))
+    h2_trigger_flight(tr, gun)
+    h2_trigger_error(tr, gun)
+    effects = bytearray(template[TRIGGER_HEAD:])
+    struct.pack_into("<I", effects, 4 * EFFECT_FIRE_SOUND, fire_sound)
+    return bytes(tr.buf) + bytes(effects)
+
+
+def h2_weapon_record(template, weap_tag, first_trigger):
+    """The template weapon record as a vehicle gun: no magazine, no first person, HUD, pickup,
+    melee or zoom"""
+    wr = mh.Rec(ew.WEAPON, template)
+    wr.set(mh.W_TAG, weap_tag)
+    wr.set(mh.W_TRIGGERS, 1)
+    wr.set(mh.W_FIRST, first_trigger)
+    for field in (mh.W_RECHARGED, mh.W_INITIAL, mh.W_TOTAL_MAX, mh.W_LOADED_MAX, mh.W_RELOADED,
+                  mh.W_MAG_COUNT, mh.W_ZOOM_LEVELS, mh.W_AMMO_ROUNDS):
+        wr.set(field, 0)
+    for field in (mh.W_FP_MODEL, mh.W_FP_ANIMS, mh.W_HUD, mh.W_PICKUP_SOUND, mh.W_READY,
+                  mh.W_OVERHEATED, mh.W_AMMO_EQ, mh.W_MELEE_DAMAGE, mh.W_MODEL,
+                  mh.W_ZOOM_IN_SOUND, mh.W_ZOOM_OUT_SOUND):
+        wr.set(field, NONE)
+    for i in range(ew.FP_COUNT):
+        wr.set(mh.W_SOUNDS + i, NONE)
+    return bytes(wr.buf)
+
+
+def h2_mount_record(vehi_tag, weapon_index, mount):
+    """One wpn_mount_t: aim screen bounds that limit nothing (no Halo 2 aim limit is confirmed),
+    the aim snaps (no aiming speed is read), the primary trigger marker"""
+    primary = mount["primary"]
+    flat = []
+    for k in range(ew.MOUNT_MARKERS):
+        pos, forward = primary[k] if k < len(primary) else ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        flat += [*pos, *forward]
+    flat += [0.0, 0.0, 0.0, 1.0, 0.0, 0.0] * ew.MOUNT_MARKERS
+    return struct.pack(ew.MOUNT, vehi_tag, weapon_index, len(primary), 0, MOUNT_AIM_SCREEN,
+                       *MOUNT_FULL_YAW, *MOUNT_FULL_PITCH, 0.0, 0.0, *flat)
+
+
+MOUNT_AIM_SCREEN = 1            # weapon.h WPN_MOUNT_AIM_SCREEN: the yaw / pitch bounds apply
+# The widest bounds src/vehweapon.c takes: a full turn of yaw wraps (yaw_wraps, no clamp) and the
+# whole pitch range angles_of returns. The aim screen stays on so an empty gun swings back to the
+# hull's forward (src/level.c, the gun with nobody at it), as the host's Warthog gun does.
+MOUNT_FULL_YAW = (-math.pi, math.pi)
+MOUNT_FULL_PITCH = (-math.pi / 2.0, math.pi / 2.0)
+NO_FIRE_ROW = (NONE, NO_BODY, 0, 0, 0, 0, 0)   # wpn_ai_fire_t head: no firing variant, no body
+
+
+def h2_fire_row():
+    """A vehicle gun with no actor firing parameters. A match bot at the gun fires from its own
+    aim and trigger (src/level.c mp_level_remote_gun), which never reads this row; a campaign AI
+    gunner would take its own variant (src/gameplay.c gunner_attack)."""
+    return struct.pack(ew.AIFIRE, *NO_FIRE_ROW, *([0.0] * 52), 0xFF, 0, 0, 0)
+
+
+def append_h2_gun(host_bytes, donor, tags, fire_sound):
+    """The host's weapons.bin with a Halo 2 vehicle gun appended (donor: h2_vehicle's): every
+    record built from the host's assault rifle with the tag's numbers on top. -> (bytes, report)"""
+    h, hb, tail = split_weapons(host_bytes)
+    gun = donor["gun"]
+    if gun["mode"] != "auto" or gun["magazines"]:
+        raise ValueError(f"{gun['mode']} gun with {gun['magazines']} magazines: an automatic "
+                         "gun with no magazine is read")
+    if h["vehicle_weapon_count"] + 1 > LIMITS["vehicle_weapons"] \
+            or h["mount_count"] + 1 > LIMITS["mounts"] \
+            or h["trigger_count"] + 1 > LIMITS["triggers"] \
+            or h["projectile_count"] + 1 > LIMITS["projectiles"] \
+            or h["damage_count"] + 1 > LIMITS["damages"]:
+        raise ValueError("the Halo 2 gun does not fit the multiplayer weapon tables")
+    base = template_records(h, hb)
+    weapon_index = h["weapon_count"]
+    damage = h2_damage_row(base["damage"], gun)
+    flags = struct.unpack_from("<I", damage, mh.D_FLAGS_OFF)[0]
+    own = donor["gun_tags"]
+    projectile = h2_projectile(base["projectile"], gun, flags, tags.ident(own["proj"]))
+    trigger = h2_trigger(base["trigger"], gun, h["projectile_count"], fire_sound)
+    weapon = h2_weapon_record(base["weapon"], tags.ident(own["weap"]), h["trigger_count"])
+    vehi_tag = tags.new(own["vehi"])
+    if h["mount_count"] and mh.Rec(ew.MOUNT, rows(hb["mount"], MOUNT_SIZE)[-1]).get(0) >= vehi_tag:
+        raise ValueError("the host's mounts are not sorted by vehicle tag (src/weapon.c)")
+    projdmg = bytes([h["damage_count"], NO_DAMAGE, NO_DAMAGE, NO_DAMAGE])
+    nb = dict(hb)
+    trigger_sounds = hb["sound"][:4 * h["trigger_count"]] + struct.pack("<I", NONE)
+    nb["sound"] = trigger_sounds + hb["sound"][4 * h["trigger_count"]:] + base["projectile_sound"]
+    nb["weapon"] = hb["weapon"] + weapon
+    nb["trigger"] = hb["trigger"] + trigger
+    nb["projectile"] = hb["projectile"] + projectile
+    nb["damage"] = hb["damage"] + damage
+    nb["projdmg"] = hb["projdmg"] + projdmg
+    nb["spatter_link"] = hb["spatter_link"] + base["links"]
+    nb["mount"] = hb["mount"] + h2_mount_record(vehi_tag, weapon_index, donor["mount"])
+    nb["vfire"] = hb["vfire"] + h2_fire_row()
+    counts = dict(weapon=weapon_index + 1, trigger=h["trigger_count"] + 1,
+                  projectile=h["projectile_count"] + 1, response=h["response_count"],
+                  damage=h["damage_count"] + 1, spatter=h["spatter_count"],
+                  mount=h["mount_count"] + 1, vehicle_weapon=h["vehicle_weapon_count"] + 1)
+    out = pack_weapon_blocks(h, nb, tail, counts)
+    report = dict(weapon_index=weapon_index, trigger=h["trigger_count"],
+                  projectile=h["projectile_count"], damage_row=h["damage_count"],
+                  damage=list(gun["damage"]), damage_effect=gun["effect"], rps=list(gun["rps"]),
+                  fire_sound=fire_sound, counts=counts, bytes=len(out),
+                  added_bytes=len(out) - len(host_bytes))
     return out, report
 
 
@@ -956,6 +1236,113 @@ def undo_previous(host_dir, sidecar=SIDECAR):
     return prev
 
 
+def empty_vehicle_table():
+    """ev.unpack's dict of a host with no vehicles.bin (hangemhigh): no types, no materials"""
+    keys = ("types", "physics", "points", "powered", "suspension", "seats", "placements",
+            "camera_tracks", "materials", "spheres")
+    return {k: [] for k in keys}
+
+
+def host_vehicle_table(host_dir):
+    path = host_dir / "vehicles.bin"
+    return ev.unpack(path.read_bytes()) if path.is_file() else empty_vehicle_table()
+
+
+def host_collision(host_dir):
+    """The host's vehcoll.pak / vehfeat.pak, or an empty pair when it has no vehicles"""
+    pak, feat = host_dir / "vehcoll.pak", host_dir / "vehfeat.pak"
+    if pak.is_file() and feat.is_file():
+        return pak.read_bytes(), feat.read_bytes()
+    return write_coll([], [], [])
+
+
+# The words of the enter prompt: the host's hud icon text list (the globals' alternate icon
+# text), a unicode string list in tags.pak. Its blob: the strings block {count, offset} at 0,
+# an element is ICON_STRING_BYTES with the string's byte count at +0 and its offset at +12.
+ICON_MESSAGES = "ui\\hud\\hud_icon_messages"
+ICON_STRING_BYTES = 20
+ICON_STRING_OFFSET = 12
+TAGS_PAK_HEAD = 8               # tags.pak: magic, count, then 16 B rows (tag, class, offset, size)
+TAGS_PAK_ROW = 16
+
+
+def host_icon_texts(host_dir, rows):
+    """The host's hud icon text strings in list order (a seat's or type's icon_text indexes it)"""
+    tag = next(t for t, (_c, n, _f) in enumerate(rows) if n == ICON_MESSAGES)
+    pak = (host_dir / "tags.pak").read_bytes()
+    _magic, count = struct.unpack_from("<4sI", pak, 0)
+    for i in range(count):
+        t, _cls, offset, size = struct.unpack_from("<I4sII", pak, TAGS_PAK_HEAD + TAGS_PAK_ROW * i)
+        if t == tag:
+            blob = pak[offset:offset + size]
+            break
+    else:
+        raise ValueError(f"{host_dir.name}: no {ICON_MESSAGES} in tags.pak")
+    n, first = struct.unpack_from("<2I", blob, 0)
+    out = []
+    for k in range(n):
+        at = first + ICON_STRING_BYTES * k
+        length = struct.unpack_from("<I", blob, at)[0]
+        start = struct.unpack_from("<I", blob, at + ICON_STRING_OFFSET)[0]
+        out.append(blob[start:start + length].decode("utf-16-le").rstrip("\x00"))
+    return out
+
+
+def icon_text(texts, word):
+    """The index of `word` in the host's icon text list; raises when the host lacks it"""
+    if word not in texts:
+        raise ValueError(f"the host's {ICON_MESSAGES} has no {word!r}")
+    return texts.index(word)
+
+
+def load_source(key, arenas, assets, host_dir, rows):
+    """A vehicle's donor: its built Halo CE map folder, or for a Halo 2 vehicle the virtual donor
+    read from the map of the first arena that places it (h2_vehicle.virtual_donor), with the
+    enter prompt's seat and vehicle words found in the host's icon text list."""
+    cfg = VEHICLES[key]
+    if cfg.get("source") != H2_SOURCE:
+        return load_donor(assets / cfg["donor"])
+    import h2map
+    import h2_vehicle
+    texts = host_icon_texts(host_dir, rows)
+    seat_word, type_word = cfg["icon_text"]
+    arena = next(a for a, vs in arenas.items() if key in vs)
+    path = h2map.require_maps(arena + ".map")[arena + ".map"]
+    with h2map.H2Map(path) as mp:
+        return h2_vehicle.virtual_donor(mp, icon_text(texts, seat_word),
+                                        icon_text(texts, type_word))
+
+
+def arena_fire_sound(cfg, key, arena, host_weapons, host_rows):
+    """The fire sound word of a Halo 2 vehicle gun in one arena (cfg fire_sound)"""
+    kind = cfg["fire_sound"].get(arena)
+    if kind == "host":
+        return host_fire_sound(host_weapons, host_rows, HOST_FIRE_VEHICLE)
+    if kind == H2_SOURCE:
+        import mp_h2_sounds
+        return mp_h2_sounds.vehicle_sound_tag(key)
+    raise ValueError(f"{arena}: no fire sound rule for the {cfg['name']}")
+
+
+def is_h2(key):
+    """True for a vehicle read from its Halo 2 map (VEHICLES source "h2")"""
+    return VEHICLES[key].get("source") == H2_SOURCE
+
+
+ARENA_TEXTURES = mp_maps.MP_ARENA_TEXTURES
+
+
+def write_arena_textures(host_dir, arena, rows):
+    """Write the arena's texture pak; an arena with none rewrites a file of an earlier bake empty.
+    -> its bytes"""
+    path = host_dir / ARENA_TEXTURES.format(arena)
+    if not rows and not path.is_file():
+        return 0
+    data = cust.write_bitmaps(rows)
+    path.write_bytes(data)
+    return len(data)
+
+
 def host_arenas(host):
     """The ARENAS rows of the hosted Halo 2 arenas of `host` (mp_maps.MP_H2_ALL), in ARENAS order."""
     return {a: v for a, v in ARENAS.items() if mp_maps.MP_H2_ALL.get(a) == host}
@@ -970,15 +1357,22 @@ def import_vehicle(key, donor, rows, host_bitmaps, host_weapons, host_vehicles, 
     pieces = Pieces()
     vtype = next((t for t in donor["vehicles"]["types"] if t["path"] == cfg["type"]), None)
     if vtype is None:
-        raise ValueError(f"{cfg['donor']}: no vehicle type {cfg['type']}")
-    gun = donor_tag(donor, "weap", cfg["gun"])
+        raise ValueError(f"{cfg.get('donor', key)}: no vehicle type {cfg['type']}")
+    h2 = cfg.get("source") == H2_SOURCE
+    gun = None if h2 else donor_tag(donor, "weap", cfg["gun"])
     model_new = import_model(donor, tags, pieces, vtype["model_tag"])
-    antr_new = tags.new(vtype["antr_tag"])
-    anim_keys = import_anims(donor, pieces, vtype["antr_tag"], antr_new, vtype["model_tag"], model_new)
+    antr_new = tags.new(vtype["antr_tag"]) if vtype["antr_tag"] != NONE else NONE
+    anim_keys = []
+    if not h2:
+        anim_keys = import_anims(donor, pieces, vtype["antr_tag"], antr_new,
+                                 vtype["model_tag"], model_new)
     append_vehicle(host_vehicles, donor["vehicles"], tags, model_new, antr_new, cfg["type"])   # the type's tag rows (vehicle, physics, collision, seat gun)
     # the gun's, its projectiles' and its mount's
-    _w, wreport = append_weapons(host_weapons, donor, gun, tags, pieces,
-                                 effects=cfg.get("effects", False))
+    if h2:
+        _w, wreport = append_h2_gun(host_weapons, donor, tags, NONE)
+    else:
+        _w, wreport = append_weapons(host_weapons, donor, gun, tags, pieces,
+                                     effects=cfg.get("effects", False))
     entry = None
     if cfg["seat_entry"]:
         biped, label = cfg["seat_entry"]
@@ -1001,22 +1395,22 @@ def run(host_dir, assets):
         if list(vs) != [k for k in VEHICLES if k in vs]:
             raise ValueError(f"ARENAS {a}: list the vehicles in VEHICLES order (the mounts stay sorted by vehicle tag)")
     needed = [k for k in VEHICLES if any(k in vs for vs in arenas.values())]
-    host_vehicles = ev.unpack((host_dir / "vehicles.bin").read_bytes())
+    host_vehicles = host_vehicle_table(host_dir)
     host_weapons = (host_dir / "weapons.bin").read_bytes()
-    host_pak, host_feat = (host_dir / "vehcoll.pak").read_bytes(), (host_dir / "vehfeat.pak").read_bytes()
+    host_pak, host_feat = host_collision(host_dir)
     rows = cust.read_tagindex((host_dir / "tagindex.bin").read_bytes())
     bitmap_rows = cust.read_bitmaps((host_dir / "bitmaps.pak").read_bytes())
     donors, state = {}, {}
     for k in needed:
-        d = VEHICLES[k]["donor"]
+        d = VEHICLES[k].get("donor") or k
         if d not in donors:
-            donors[d] = load_donor(assets / d)
+            donors[d] = load_source(k, arenas, assets, host_dir, rows)
         s = import_vehicle(k, donors[d], rows, bitmap_rows_by_tag(bitmap_rows + [p for v in state.values() for p in v["pieces"].bitmaps]),
                            host_weapons, host_vehicles, assets / d)
         rows = list(s["tags"].rows)
         state[k] = s
 
-    report = {}
+    report, guns_report = {}, {}
     for a, vs in arenas.items():
         model = base_model(ev.unpack((host_dir / f"vehicles_{a}.bin").read_bytes()), host_vehicles)
         pak, feat, weapons = host_pak, host_feat, host_weapons
@@ -1033,8 +1427,14 @@ def run(host_dir, assets):
                     raise ValueError(f"the {s['cfg']['name']} has no seat {label!r}")
                 seats.append({"type": index, "seat": label, "entry_from": biped, "enter_offset": list(offset)})
             (pak, feat), _parts = append_coll(pak, feat, s["donor"], s["donor_type"])
-            weapons, _wr = append_weapons(weapons, s["donor"], s["gun"], s["tags"], s["pieces"],
-                                          effects=s["cfg"].get("effects", False))
+            if s["cfg"].get("source") == H2_SOURCE:
+                sound = arena_fire_sound(s["cfg"], k, a, host_weapons, rows)
+                weapons, _wr = append_h2_gun(weapons, s["donor"], s["tags"], sound)
+                guns_report[a] = _wr
+            else:
+                weapons, _wr = append_weapons(
+                    weapons, s["donor"], s["gun"], s["tags"], s["pieces"],
+                    effects=s["cfg"].get("effects", False))
             if len(s["tags"].added) != before:
                 raise ValueError(f"{a}: the {s['cfg']['name']} took new tag rows after its import")
             types.append({"vehicle": k, "type": index, "placements": sum(1 for p in model["placements"] if p["type"] == index)})
@@ -1050,14 +1450,20 @@ def run(host_dir, assets):
                      "weapons_bytes": len(weapons), "weapons_added_bytes": len(weapons) - len(host_weapons),
                      "counts": {n: h[n] for n in ("weapon_count", "trigger_count", "projectile_count", "response_count", "damage_count", "spatter_count",
                                                   "mount_count", "vehicle_weapon_count")}}
+        if a in guns_report:
+            report[a]["h2_gun"] = guns_report[a]
+        own = [r for k in vs if is_h2(k) for r in state[k]["pieces"].bitmaps]
+        report[a]["arena_texture_bytes"] = write_arena_textures(host_dir, a, own)
 
     # the shared files: the host's rows, then every imported vehicle's rows, in import order
     pieces = [state[k]["pieces"] for k in needed]
+    shared = [state[k]["pieces"] for k in needed if not is_h2(k)]
     mkeys = {r[0] for p in pieces for r in p.models}
-    bkeys = {r[0] for p in pieces for r in p.bitmaps}
+    bkeys = {r[0] for p in shared for r in p.bitmaps}
     keys = {k for p in pieces for k, _b in p.anims}
     models = [r for r in cust.read_models((host_dir / "models.pak").read_bytes()) if r[0] not in mkeys] + [r for p in pieces for r in p.models]
-    bitmaps = [r for r in bitmap_rows if r[0] not in bkeys] + [r for p in pieces for r in p.bitmaps]
+    kept_rows = [r for r in bitmap_rows if r[0] not in bkeys]
+    bitmaps = kept_rows + [r for p in shared for r in p.bitmaps]
     anims = [r for r in cust.read_anims((host_dir / "anims.pak").read_bytes()) if r[0] not in keys] + [r for p in pieces for r in p.anims]
     (host_dir / "models.pak").write_bytes(cust.write_models(models))
     (host_dir / "bitmaps.pak").write_bytes(cust.write_bitmaps(bitmaps))
@@ -1066,7 +1472,8 @@ def run(host_dir, assets):
     mj = [r for r in json.loads((host_dir / "models.json").read_text(encoding="utf-8")) if r.get("tag") not in mkeys]
     bj = [r for r in json.loads((host_dir / "bitmaps.json").read_text(encoding="utf-8")) if r.get("tag") not in bkeys]
     (host_dir / "models.json").write_text(json.dumps(mj + [r for p in pieces for r in p.model_json], indent=1), encoding="utf-8")
-    (host_dir / "bitmaps.json").write_text(json.dumps(bj + [r for p in pieces for r in p.bitmap_json], indent=1), encoding="utf-8")
+    shared_json = bj + [r for p in shared for r in p.bitmap_json]
+    (host_dir / "bitmaps.json").write_text(json.dumps(shared_json, indent=1), encoding="utf-8")
 
     vehicles = {}
     for k in needed:
@@ -1080,11 +1487,17 @@ def run(host_dir, assets):
                 tag = s["tags"].where[(fourcc("bitm"), name)]
                 reused_bytes[name] = sum(len(r[8]) for r in s["tags"].host_bitmaps.get(tag, []))
         mjson = s["donor"]["models_json"].get(s["model_donor"]) or {}
-        vehicles[k] = {"donor": s["cfg"]["donor"], "model": {"tag": s["model"], "dcmd_bytes": len(dict(s["pieces"].models)[s["model"]]),
-                                                             "vertices": mjson.get("vertices"), "triangles": mjson.get("triangles"),
-                                                             "bitmap_bytes": bitmap_bytes, "bitmap_reused_bytes": reused_bytes},
+        vehicles[k] = {"donor": s["cfg"].get("donor", H2_SOURCE),
+                       "model": {"tag": s["model"],
+                                 "dcmd_bytes": len(dict(s["pieces"].models)[s["model"]]),
+                                 "vertices": mjson.get("vertices"),
+                                 "triangles": mjson.get("triangles"),
+                                 "bitmap_bytes": bitmap_bytes,
+                                 "bitmap_reused_bytes": reused_bytes},
                        "weapons": s["weapons"], "snd_appended": [n for _t, c, n in s["tags"].added if c == fourcc("snd!")],
                        "tags_reused_effect_or_sound": sorted({f"{c} {n}" for c, n in s["tags"].reused})}
+        if "report" in s["donor"]:
+            vehicles[k]["h2"] = s["donor"]["report"]
     side = {
         "host": host_dir.name, "arenas": report, "vehicles": vehicles,
         "tags_added": [[t, cls_name(c), n] for k in needed for t, c, n in state[k]["tags"].added],

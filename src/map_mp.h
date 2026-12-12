@@ -38,6 +38,7 @@ static inline int map_mp_has_vehicles(const map_mp_t *m) {
     return !strcmp(id, "bloodgulch")
         || !strcmp(id, "sidewinder")
         || !strcmp(id, "burial_mounds")
+        || !strcmp(id, "foundation")
         || !strcmp(id, "dune")
         || !strcmp(id, "containment")
         || !strcmp(id, "triplicate")

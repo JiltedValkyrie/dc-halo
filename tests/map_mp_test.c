@@ -12,12 +12,19 @@ int main(void) {
                                                    "dune", "warlock", "deltatap", "gemini", "elongation", "containment", "triplicate", "turf", "backwash",   /* #589: the Map Pack rows */
                                                    "coagulation", "headlong", "waterworks", "h2_beavercreek" };   /* #594 */
     enum { CE_ROWS = 13 };   /* tools/assets/mp_maps.py MP_MAPS; then MP_H2_RETAIL and MP_H2_PACK, in their hosts' folders */
-    static const char *const own_vehicles[] = { "zanzibar", "burial_mounds", "dune", "containment", "triplicate", "turf", "coagulation", "headlong", "waterworks" };   /* mp_maps.py MP_H2_VEHICLES: in bloodgulch, each its own vehicles table */
+    /* mp_maps.py MP_H2_VEHICLES: each its own vehicles table */
+    static const char *const own_vehicles[] = {
+        "zanzibar", "burial_mounds", "dune", "containment", "triplicate", "turf", "coagulation",
+        "headlong", "waterworks", "foundation"
+    };
     char roots[MAP_MP_COUNT][24], games[MAP_MP_COUNT][32], navs[MAP_MP_COUNT][32];
     int veh[MAP_MP_COUNT] = { 0 };
     for (unsigned i = 0; i < MAP_MP_COUNT; i++) {
         for (unsigned k = 0; k < sizeof own_vehicles / sizeof *own_vehicles; k++) veh[i] |= !strcmp(ids[i], own_vehicles[k]);
-        snprintf(roots[i], sizeof(roots[i]), "/cd/%s", i < CE_ROWS ? ids[i] : veh[i] ? "bloodgulch" : "hangemhigh");   /* the maps with vehicles ride in bloodgulch (#52, #541, #589) */
+        /* Foundation stays in hangemhigh */
+        const int in_blood_gulch = veh[i] && strcmp(ids[i], "foundation") != 0;
+        const char *host = in_blood_gulch ? "bloodgulch" : "hangemhigh";
+        snprintf(roots[i], sizeof(roots[i]), "/cd/%s", i < CE_ROWS ? ids[i] : host);
         if (i < CE_ROWS) { snprintf(games[i], sizeof(games[i]), "mpgame.bin"); snprintf(navs[i], sizeof(navs[i]), "mpnav.bin"); }
         else { snprintf(games[i], sizeof(games[i]), "mpgame_%s.bin", ids[i]); snprintf(navs[i], sizeof(navs[i]), "mpnav_%s.bin", ids[i]); }
     }

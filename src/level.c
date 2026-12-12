@@ -13512,7 +13512,9 @@ static void vehicles_reconcile(void) {
         int live = vehicle_find_placement(&vehicles, (int)pi);
         int carried = live >= 0 && vehicle_carried[live];   /* a BSP switch carried this row here (vehicle_switch_rows): it is alive, its placement is not in this BSP */
         int exists = (carried && vehicle_placement_alive(pi)) || (in_bsp && (vehicle_placement_alive(pi) || (vehicle_preview && (live >= 0 || vehicle_placement_grounded(pi)))));
-        int want = exists && vehicle_fixed_wanted(&vehicles, &vehicle_defs, pl, live >= 0) && MP_VEH_OK(pi);   /* F15.v: a match places its variant set only */
+        /* a match keeps a fixed vehicle at any distance; the campaign only near the player */
+        int want = exists && MP_VEH_OK(pi)   /* a match: its variant set only */
+                   && (mp_mode || vehicle_fixed_wanted(&vehicles, &vehicle_defs, pl, live >= 0));
         if (!want && live >= 0) {
             vehicle_carried[live] = 0;
             printf("VEH DEL n%d vi%d %s (in_bsp %d alive %d tick %lu)\n", (int)pl->name_index, live, in_bsp && !exists ? "delete" : !in_bsp ? "destroy other bsp" : "destroy unwanted",
@@ -55242,6 +55244,30 @@ static const char *mp_arena_file(const char *base, const char *ext) {
     else snprintf(rel, sizeof(rel), "%s%s", base, ext);
     return map_file(rel);   /* copies rel into its own ring */
 }
+#define MP_TURRET_NO_GUN 0xFFFFFFFFu
+static int mp_hosted_arena(void) {   /* a Halo 2 map played in a Halo CE host's folder */
+    const map_mp_t *mm = map_mp(map_current());
+    return mm && strcmp(mm->folder, mm->info.id) != 0;
+}
+/* once per match load: the turret type's seat, gun, yaw limit, body and mass points */
+static void mp_turret_report(unsigned placed) {
+    for (unsigned t = 0; t < vehicle_defs.type_count; t++) {
+        const dcvh_type_t *type = &vehicle_defs.types[t];
+        if (mp_vehicle_type_of_name(asset_tag_name(type->vehi_tag)) != MP_VEH_GUN_TURRET)
+            continue;
+        uint32_t gun = MP_TURRET_NO_GUN;
+        int yaw = 0;
+        if (type->seat_count) {
+            const dcvh_seat_t *seat = &vehicle_defs.seats[type->first_seat];
+            gun = seat->weapon_tag;
+            yaw = (int)SHZ_RAD_TO_DEG(seat->yaw_max);
+        }
+        printf("VEH TURRET n%u ty%u seat%u gun%08lx yaw%d body%d pts%u\n", placed, t,
+               (unsigned)type->seat_count, (unsigned long)gun, yaw, (int)type->body_vitality,
+               (unsigned)type->point_count);
+        return;
+    }
+}
 static void mp_vehicles_filter(void) {
 #if OCEAN_GALLERY
     const int set = og_scene_on() ? MP_VEH_SET_NONE : MP_LEVEL_VEHICLE_SET >= 0 ? MP_LEVEL_VEHICLE_SET : mp_live ? (int)mp_live->game.v.vehicle_set : mp_vehicle_set_slayer(0);   /* F-OCEAN-GALLERY: the scene has none */
@@ -55257,6 +55283,7 @@ static void mp_vehicles_filter(void) {
 #else
     const int online_set = mp_mode != 2 || !mp_run ? set : !(tf & NET_LIMIT_VEHICLES) ? MP_VEH_SET_NONE : MP_LEVEL_VEHICLE_SET >= 0 ? set : (int)net_limit_vehicle_set(tf);
 #endif
+    const int h2_arena = mp_hosted_arena();
     unsigned kept = 0, unnamed = 0, per[MP_VEH_TYPES + 1] = { 0 };
     mp_veh_allowed = 0;
     for (unsigned pi = 0; pi < vehicle_defs.placement_count && pi < 64u; pi++) {
@@ -55264,7 +55291,7 @@ static void mp_vehicles_filter(void) {
         const char *name = t < vehicle_defs.type_count ? asset_tag_name(vehicle_defs.types[t].vehi_tag) : NULL;
         if (!name) { unnamed++; continue; }   /* no tag name in tagindex.bin: not placed (closed, so a missing name never puts the whole Default set down) */
         const int type = mp_vehicle_type_of_name(name);
-        if (!mp_vehicle_placement_allowed(online_set, type)) continue;
+        if (!mp_vehicle_arena_allowed(online_set, type, h2_arena)) continue;
         if (!mp_vehicle_game_type_ok(vehicle_defs.placements[pi].flags, mp_live ? mp_mode_start_type(mp_live->game.v.mode) : MP_GT_SLAYER)) continue;   /* #185 */
         mp_veh_allowed |= 1ull << pi;
         kept++;
@@ -55273,6 +55300,8 @@ static void mp_vehicles_filter(void) {
     mp_vehicle_soft_on = per[MP_VEH_GHOST] && per[MP_VEH_SCORPION];
     printf("MP vehicles: set %d, %u of %u placements (warthog %u, ghost %u, scorpion %u, other %u, no name %u)\n", online_set, kept, (unsigned)vehicle_defs.placement_count,
            per[MP_VEH_WARTHOG], per[MP_VEH_GHOST], per[MP_VEH_SCORPION], kept - per[MP_VEH_WARTHOG] - per[MP_VEH_GHOST] - per[MP_VEH_SCORPION], unnamed);
+    if (per[MP_VEH_GUN_TURRET])
+        mp_turret_report(per[MP_VEH_GUN_TURRET]);
 }
 
 /* F15.r: the bots' item list, one row a spot (index = spot: a bot's goal_item stays the same spot), present while its placement shows. Lead ruling B 2026-11-03:

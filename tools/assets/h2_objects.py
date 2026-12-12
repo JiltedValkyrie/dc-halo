@@ -86,13 +86,13 @@ def collision_tables(mp, tag: str) -> list:
     return [t for _node, t in collision_bsps(mp, tag)]
 
 
-def collision_bsps(mp, tag: str) -> list:
+def collision_bsps(mp, tag: str, groups=OBJECT_GROUPS) -> list:
     """[(node index, tables)] of collision_tables: a bsp element's first u16 is the model node whose local space the bsp is in (CONFIRMED on midship_platform_crate, 2 nodes: its bsp says
     node 1 'center_platform', translation (0.09, 1.03, -1.08); the bsp's bounds shifted by that translation equal the render mesh's bounds on all six faces, and the same model's top face then
     lies at the crate's walk surface).
     coll +0x1C regions (12 B: sid, permutations block at +4), permutation (20 B: sid, bsps block at +4), bsp element 0x44 with the eight tables from +4. CONFIRMED on Zanzibar
     (concrete chunk, palm, big wheel, house gate, crane: every bsp passes collision_features.Bsp.check; a chunk's centre is solid, a point 50 wu off is not)."""
-    for g in OBJECT_GROUPS:
+    for g in groups:   # groups: the tag groups searched (a vehicle passes ("vehi",))
         try:
             o = mp.tag_offset(g, tag)
         except h2map.H2Error:

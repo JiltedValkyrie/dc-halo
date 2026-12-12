@@ -40,6 +40,17 @@ BARREL_RECOVERY = 0x20   # LIKELY: seconds between shots or bursts
 BARREL_MAGAZINE, BARREL_ROUNDS_MIN = 0x28, 0x2A   # CONFIRMED
 BARREL_PROJECTILE = 0x90   # CONFIRMED: the datum of the projectile tag (the group is the dword before)
 BARREL_PROJECTILES_PER_SHOT = 0x6A   # LIKELY (#588, tag data): s16, 10 on the shotgun, 1 on every other arena gun
+# LIKELY (tag data; the decomp's barrel struct leaves +0x04..+0x1F unnamed): f32 seconds the rate
+# of fire takes to climb from its minimum to its maximum while the trigger is held, then to fall
+# back after it is let go (the turret gun: 0.35 s and 2.0 s)
+BARREL_ACCEL_TIME, BARREL_DECEL_TIME = 0x0C, 0x10
+# LIKELY (tag data, no reader in the decomp): the barrel's error. f32 seconds the error takes to
+# grow while the trigger is held and to fall back after (+0x38 / +0x3C), the minimum error angle
+# (+0x70) and the error angle's lower and upper bound (+0x74 / +0x78), radians. The turret gun
+# reads 0.35 s, 2.0 s, 0.2, 0.5 and 1.0 degrees
+BARREL_ERROR_TIMES = 0x38
+BARREL_MIN_ERROR = 0x70
+BARREL_ERROR_ANGLES = 0x74
 
 # ---- projectile (proj) layout ----
 PROJ_FLAGS = 0xBC        # CONFIRMED
@@ -55,8 +66,11 @@ JPT_SIDE_EFFECT, JPT_CATEGORY, JPT_FLAGS = 0x10, 0x12, 0x14   # CONFIRMED (src/d
 JPT_RADIUS = 0x04                                             # CONFIRMED: damage.cpp s_damage_definition radius04, the area damage's outer radius (wu)
 JPT_RADIUS_LOWER = 0x00                                       # CONFIRMED: damage.cpp minimum_radius, the full-damage radius the area scale falls from (:1007-1018)
 JPT_CORE_RADIUS = 0x18                                        # LIKELY (#588, tag data): the AOE core radius (rocket explosion 1.0, grenades 0.75)
-JPT_DAMAGE_MIN = 0x1C                                         # LIKELY: the third damage bound (the Halo CE jpt keeps the same three: min, lower, upper; weapon.h wpn_melee_t damage_min / lo / hi); no named reader in the decomp
-JPT_DAMAGE_LOWER, JPT_DAMAGE_UPPER = 0x20, 0x24               # LIKELY: damage bounds; the BR bullet is 6.0 at both. The word at +0x1C is 6.0 on the BR and 0 on the SMG: unknown
+# CONFIRMED: the damage amount. damage.cpp:2797-2802 passes the jpt! data + 0x10 as the
+# definition; function_d9b60 (:2307-2316) reads definition + 0xC (minimum), + 0x10 (lower) and
+# + 0x14 (upper), which is jpt! + 0x1C / + 0x20 / + 0x24
+JPT_DAMAGE_MIN = 0x1C
+JPT_DAMAGE_LOWER, JPT_DAMAGE_UPPER = 0x20, 0x24
 JPT_GROUP_A, JPT_GROUP_B = 0x50, 0x54                         # CONFIRMED: the damage groups looked up in the armor table
 JPT_FLAG_HEADSHOT = 0x2                                       # CONFIRMED: a head hit that reaches the body kills (damage.cpp function_d8cb0)
 JPT_FLAG_NO_SHIELD, JPT_FLAG_NO_BODY = 0x200, 0x40            # CONFIRMED
@@ -66,6 +80,9 @@ JPT_IMPULSE = 0x74   # CONFIRMED: f32 seconds, s16 fade curve (+0x78), f32 rotat
 JPT_SHAKE = 0x8C     # CONFIRMED: f32 seconds, s16 falloff curve (+0x90), f32 translation wu (+0x94), rotation radians (+0x98), s16 wobble curve (+0x9C), f32 period (+0xA0), weight (+0xA4)
 BARREL_FIRING_EFFECTS = 0xE4   # LIKELY (#582, tag data): block, element 0x34: two s16 shot counts, then six tag references (group, datum); the firing damage's datum at +0x20
 FIRING_EFFECT_BYTES, FIRING_DAMAGE = 0x34, 0x20
+# LIKELY (tag data): the datum of the firing effect, the element's first reference
+FIRING_EFFECT = 0x08
+SOUND_GROUP = b"!dns"    # 'snd!' as the map stores a group word
 
 # ---- globals (matg) and the model damage info (hlmt) ----
 MATG_DAMAGE_TABLE = 0xD0     # CONFIRMED: block of one element holding the damage groups (12 B each: name, armor modifiers 8 B each)
@@ -222,6 +239,16 @@ def _firing_damage(m: h2map.H2Map, barrel: int):
     return out
 
 
+def firing_effects(m: h2map.H2Map, barrel: int) -> list:
+    """The firing effect tag of each of a barrel's firing effects, in tag order (None: none)."""
+    n, eo = m.block(barrel, BARREL_FIRING_EFFECTS)
+    out = []
+    for e in range(n):
+        datum = _u32(m.m, eo + FIRING_EFFECT_BYTES * e + FIRING_EFFECT)
+        out.append(m.ref_name(datum) if datum != 0xFFFFFFFF else None)
+    return out
+
+
 # The rumble of a damage effect (decomp unknown_2229d0.cpp:35-53, unknown_153950.cpp:527-614,
 # unknown_13b390.cpp:35-57 and 141-152). CONFIRMED.
 JPT_RESPONSES = 0x6C          # tag block: s32 count, u32 address; element RESPONSE_BYTES
@@ -342,6 +369,12 @@ def read_weapon(m: h2map.H2Map, path: str, table: dict, sp: dict) -> dict:
                       shots_min=smin, shots_max=smax, recovery=_f32(mm, b + BARREL_RECOVERY), magazine=_s16(mm, b + BARREL_MAGAZINE),
                       rounds_min=_s16(mm, b + BARREL_ROUNDS_MIN), projectile=m.ref_name(proj_datum),
                       projectiles_per_shot=_s16(mm, b + BARREL_PROJECTILES_PER_SHOT),
+                      accel_time=_f32(mm, b + BARREL_ACCEL_TIME),
+                      decel_time=_f32(mm, b + BARREL_DECEL_TIME),
+                      error_times=struct.unpack_from("<2f", mm, b + BARREL_ERROR_TIMES),
+                      min_error=_f32(mm, b + BARREL_MIN_ERROR),
+                      error_angles=struct.unpack_from("<2f", mm, b + BARREL_ERROR_ANGLES),
+                      firing_effects=firing_effects(m, b),
                       firing_camera=firing_camera(m, b),
                       firing_rumble=firing_rumble(m, b))
         if barrel["projectile"]:
@@ -394,6 +427,21 @@ def effect_cameras(m: h2map.H2Map, datum: int) -> list:
             part = _u32(mm, at + 4)
             if mm[at:at + 4] == b"!tpj" and part != 0xFFFFFFFF:
                 out.append(read_camera(mm, m.off(m.tag("jpt!", m.ref_name(part))[2])))
+    return out
+
+
+def effect_sounds(m: h2map.H2Map, name: str) -> list:
+    """The snd! tag names the parts of the effect (effe) `name` play, in event and part order"""
+    mm = m.m
+    out = []
+    en, eo = m.block(m.off(m.tag("effe", name)[2]), EFFE_EVENTS)
+    for e in range(en):
+        pn, po = m.block(eo + EVENT_BYTES * e, EVENT_PARTS)
+        for k in range(pn):
+            at = po + PART_BYTES * k + PART_TYPE
+            part = _u32(mm, at + 4)
+            if mm[at:at + 4] == SOUND_GROUP and part != 0xFFFFFFFF:
+                out.append(m.ref_name(part))
     return out
 
 

@@ -53,9 +53,14 @@ static const map_mp_t mp_maps[MAP_MP_COUNT] = {
     { { "lockout", "LOCKOUT", 3, 0, 1, { "lockout" } }, "hangemhigh", "mpgame_lockout.bin", "mpnav_lockout.bin", NULL, NULL },
     { { "cyclotron", "IVORY TOWER", 3, 0, 1, { "cyclotron" } }, "hangemhigh", "mpgame_cyclotron.bin", "mpnav_cyclotron.bin", NULL, NULL },
     { { "zanzibar", "ZANZIBAR", 3, 0, 1, { "zanzibar" } }, "bloodgulch", "mpgame_zanzibar.bin", "mpnav_zanzibar.bin", "vehicles_zanzibar.bin", NULL },   /* Halo 2 arena hosted in bloodgulch (vehicles.bin, vehicle audio) */
-    { { "foundation", "FOUNDATION", 3, 0, 1, { "foundation" } }, "hangemhigh", "mpgame_foundation.bin", "mpnav_foundation.bin", NULL, NULL },   /* #541: Halo 2 arena in the host's bsp/ */
+    /* Halo 2 arena in the host's bsp/, with its own vehicle and weapon files */
+    { { "foundation", "FOUNDATION", 3, 0, 1, { "foundation" } }, "hangemhigh",
+      "mpgame_foundation.bin", "mpnav_foundation.bin", "vehicles_foundation.bin", "foundation" },
     { { "colossus", "COLOSSUS", 3, 0, 1, { "colossus" } }, "hangemhigh", "mpgame_colossus.bin", "mpnav_colossus.bin", NULL, NULL },
-    { { "burial_mounds", "BURIAL MOUNDS", 3, 0, 1, { "burial_mounds" } }, "bloodgulch", "mpgame_burial_mounds.bin", "mpnav_burial_mounds.bin", "vehicles_burial_mounds.bin", NULL },   /* #541: hosted in bloodgulch (vehicles.bin, vehicle audio) */
+    /* hosted in bloodgulch (vehicles.bin, vehicle audio), with its own vehicle and weapon files */
+    { { "burial_mounds", "BURIAL MOUNDS", 3, 0, 1, { "burial_mounds" } }, "bloodgulch",
+      "mpgame_burial_mounds.bin", "mpnav_burial_mounds.bin", "vehicles_burial_mounds.bin",
+      "burial_mounds" },
     { { "ascension", "ASCENSION", 3, 0, 1, { "ascension" } }, "hangemhigh", "mpgame_ascension.bin", "mpnav_ascension.bin", NULL, NULL },   /* #541: Halo 2 arena in the host's bsp/ */
     /* #589: the Map Pack maps (mp_maps.py MP_H2_PACK order), fixed rows whether or not this disc carries them (a row number names the same map on every console) */
     { { "dune", "RELIC", 3, 0, 1, { "dune" } }, "bloodgulch", "mpgame_dune.bin", "mpnav_dune.bin", "vehicles_dune.bin", NULL },

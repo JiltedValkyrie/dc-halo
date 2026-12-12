@@ -43,6 +43,16 @@ static inline int mp_vehicle_placement_allowed(int set, int type) {
     return set != MP_VEH_SET_NONE && set - MP_VEH_SET_WARTHOG == type;
 }
 
+/* The set rule for one match. DEPARTURE: on a hosted Halo 2 arena the Default set also places
+ * the gun turret, as Halo 2's own Default set does. A Halo CE map keeps OpenCE's Default set
+ * (game_engine.c:7837-7838), which has no turret. */
+static inline int mp_vehicle_arena_allowed(int set, int type, int h2_arena) {
+    const int arena_turret = h2_arena && set == MP_VEH_SET_DEFAULT;
+    if (arena_turret && type == MP_VEH_GUN_TURRET)
+        return 1;
+    return mp_vehicle_placement_allowed(set, type);
+}
+
 /* #185: a Halo 2 hosted spawn's game type (placement flags bits 8..11, export_vehicles_h2.py; 0 on every CE map: no test) against the match's, by OpenCE's
  * match_game_type (game_engine.c:3670, mp_engine.h mp_match_game_type): Zanzibar's CTF-only Ghost stands in CTF only, its Warthog and a Ghost in every game but CTF. */
 static inline int mp_vehicle_game_type_ok(unsigned flags, int type) {
