@@ -125,6 +125,7 @@ void vehsound_defer_shots(int on) { vs_defer_shots = on != 0; }
 #else
 #define VS_DEFER 0
 #endif
+#define VS_LATE_BLOCK "vehl2"   /* an arena's own loops: loaded last, only when they fit */
 #define MASKED (vs_type_mask || vs_actor_loops)   /* FIREFIGHT: the loops are chosen by type, not by the area ("ff" is in no BSP) */
 uint32_t vehsound_loaded_bytes(void) { return vs_loaded_bytes; }
 static float vs_marker_pos[VEHSND_MAX_TYPES][VEHSND_MAX_ATT][3];
@@ -517,6 +518,35 @@ static uint32_t vs_preload_shots(void) {
     return sfx_resident_bytes() - before;
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* The block of the arena's own loops, after every other sound: loaded whole, only when the
+ * AICA budget keeps `headroom` bytes free afterwards. */
+int vehsound_preload_late(uint32_t headroom, uint32_t *bytes) {
+    *bytes = 0;
+    if (!vs_ready || !vs_names)
+        return VEHSND_LATE_NONE;
+    for (uint32_t i = 0; i < vs_block_rows; i++) {
+        if (strncmp(vs_names + 16 * (size_t)i, VS_LATE_BLOCK, 16))
+            continue;
+        sfx_block_t blk;
+        const int index = sfx_block_find(VS_LATE_BLOCK, &blk);
+        if (index < 0 || !sfx_block_in_area((uint32_t)index))
+            return VEHSND_LATE_NONE;
+        const uint32_t before = sfx_resident_bytes();
+        sfx_set_preload_headroom(headroom);
+        const int loaded = sfx_preload_block(blk.first, blk.count) > 0;
+        sfx_set_preload_headroom(0);
+        if (!loaded)
+            return VEHSND_LATE_REFUSED;
+        vs_block_first[i] = blk.first;
+        *bytes = sfx_resident_bytes() - before;
+        vs_loaded_bytes += *bytes;
+        return VEHSND_LATE_LOADED;
+    }
+    return VEHSND_LATE_NONE;
+}
+#endif
+
 uint32_t vehsound_preload_shots(void) {
     if (!vs_ready || !(MASKED || VS_DEFER)) return 0;   /* the area rule (mask 0) preloaded them in vehsound_load */
     const uint32_t bytes = vs_preload_shots();
@@ -640,6 +670,8 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
         dce_memcpy(name, names + 16 * (size_t)i, 16);
         name[16] = 0;
         sfx_block_t blk;
+        if (VS_DEFER && !strcmp(name, VS_LATE_BLOCK))
+            continue;
         int bi = sfx_block_find(name, &blk);
         if (bi >= 0 && sfx_block_in_area((uint32_t)bi) && sfx_preload_block(blk.first, blk.count) > 0) {
             vs_block_first[i] = blk.first;

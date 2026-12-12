@@ -57,6 +57,7 @@ import subtitle_blob     # F-SUBTITLES-DCSB: the ONE list of the subtitle files 
 import static_bakes     # #310 locked chunk visibility: the approved .vis of every locked BSP, no ray for an unchanged map
 import mp_h2_weapons   # #530: the switch of the Halo 2 weapon kinds (weapon.h WPN_H2_ON), read by the h2-weapon-audio step
 import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
+import mp_banshee_audio   # the Banshee loops of the arenas that place one (banshee-audio step)
 # the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
 OUTPOST_REPO_FILES = {outpost_roster.BIN_NAME: outpost_roster.roster_bytes, outpost_lines.BIN_NAME: outpost_lines.lines_bytes, outpost_story.BIN_NAME: outpost_story.story_bytes}
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,7 +90,13 @@ DIALOGUE_CATEGORIES = {}
 AIVOX_RATE_MAPS = {"a30": 8000, "b30": 8000, "b40": 8000, "c10": 8000, "c40": 8000, "d20": 8000}
 # build(): the steps run again when sfx_areas.py asks for an sfx quality re-encode (exit 2): the conversion at the planned class rates and what packs its clips.
 SFX_REENCODE_PASSES = 3   # F-BUILD-SFX-PASSES: the first sfx run + up to two re-encodes (c40 needed two, 11-07)
-SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience", "h2-weapon-audio", "h2-gate-audio", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
+# maps that stream campaign dialogue and music (F4): all audio categories, stitched music,
+# dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
+SFX_REENCODE_STEPS = (
+    "audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience",
+    "h2-weapon-audio", "h2-gate-audio", "weapon-audio", "vehicle-audio", "banshee-audio",
+    "outpost-voices", "sfx",
+)
 
 
 # sfx/*.bin that stay on the PC (docs/plans/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop (and scripted loop) is copied into sfx_play.bin by sfx_areas.py
@@ -299,6 +306,9 @@ def steps(name):
                 table["h2-weapon-audio"] = [T + "mp_h2_sounds.py", "--map", name]
             order.insert(order.index("sfx"), "h2-gate-audio")   # #569: Zanzibar's gate open sound (h2_gate.py): a play block read by "sfx"; nothing on a host without a gate arena
             table["h2-gate-audio"] = [T + "h2_gate.py", "--map", name]
+            if mp_banshee_audio.banshee_arenas(name):   # vehsfx_<arena>.bin + its play block
+                order.insert(order.index("sfx"), "banshee-audio")
+                table["banshee-audio"] = [T + "mp_banshee_audio.py", "--map", name]
         table = {k: table[k] for k in order}
     return table
 
@@ -322,7 +332,9 @@ PHASE = {
     "object-lights": "P1", "dynamic-lights": "P1", "planar-fog": "P1",
     "audio": "P2a", "stitch-music": "P2a", "dialogue": "P2a", "subtitles": "P2a", "discography-arena": "P2a", "weapon-audio": "P2a", "ambient": "P2a", "footsteps": "P2a", "matfx": "P2a", "vehfx": "P2a", "vehicle-audio": "P2a",
     "campaign": "P2b", "vehicle-paths": "P2b", "campaign-runtime": "P2b", "cinematics": "P2b",
-    "aivox": "P2c", "outpost-voices": "P2c", "h2-ambience": "P2c", "h2-weapon-audio": "P2c", "h2-gate-audio": "P2c", "sfx": "P2c", "sfx-use": "P2c", "credits-audio": "P2c", "credits-art": "P2c",
+    "aivox": "P2c", "outpost-voices": "P2c", "h2-ambience": "P2c", "h2-weapon-audio": "P2c",
+    "h2-gate-audio": "P2c", "banshee-audio": "P2c", "sfx": "P2c", "sfx-use": "P2c",
+    "credits-audio": "P2c", "credits-art": "P2c",
     "impostors": "P3", "cutscene-cards": "P3", "ff-terminal": "P3", "skull-model": "P3",
     "chunk-vis": "P4",
 }
@@ -659,7 +671,8 @@ def h2guns_files():
 
 # The files an arena with its own vehicle types loads instead of its host's (src/level.c
 # mp_arena_file): its weapons, its vehicles' hulls and their feature rows.
-ARENA_FILE_KINDS = (("weapons", ".bin"), ("vehcoll", ".pak"), ("vehfeat", ".pak"))
+ARENA_FILE_KINDS = (("weapons", ".bin"), ("vehcoll", ".pak"), ("vehfeat", ".pak"),
+                    ("vehsfx", ".bin"))
 
 
 def arena_files():

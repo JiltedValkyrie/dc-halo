@@ -1637,6 +1637,13 @@ static const char *mp_vehicles_file(void);   /* the match's vehicles table: the 
 #define VEHICLES_FILE() (mp_mode ? mp_vehicles_file() : map_file("vehicles.bin"))
 static const char *mp_arena_file(const char *base, const char *ext);   /* <base><ext> in the folder, or <base>_<arena><ext> for a hosted map with its own (map_mp_t arena) */
 #define WEAPONS_FILE() (mp_mode ? mp_arena_file("weapons", ".bin") : map_file("weapons.bin"))
+#if DCE_MULTIPLAYER
+/* the match's vehicle sound table: the arena's own (vehsfx_<arena>.bin), else the host's */
+static const char *mp_vehsfx_file(void);
+/* after every other sound: the arena's own vehicle loops, when they fit */
+static void mp_level_arena_loops(void);
+#define VEHSFX_FILE() (mp_mode ? mp_vehsfx_file() : map_file("sfx/vehsfx.bin"))
+#endif
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
 static void mp_native_vehicles_frame(float dt, float focus[3]);   /* XP_VEHICLES: a native crossplay match's vehicles, the host's, eased (below mp_native_change) */
 #endif
@@ -1668,6 +1675,7 @@ static inline void mp_hook_attach(void) {}
 #if !DCE_MULTIPLAYER
 #define VEHICLES_FILE() map_file("vehicles.bin")   /* the campaign ELF: the folder's table (#52) */
 #define WEAPONS_FILE() map_file("weapons.bin")
+#define VEHSFX_FILE() map_file("sfx/vehsfx.bin")
 #define MP_CARRYING() 0
 #define MP_BALL_HELD() 0
 #define MP_ART_PLACE 0
@@ -47901,7 +47909,7 @@ resident_fallback:
             loading_show("Loading vehicle sound","vehsfx.bin");
             camp_vs_early = 1;
             vehsound_defer_shots(mp_mode);   /* MULTIPLAYER (F15.aica, Lead ruling 11-04; DEPARTURE, AICA RAM): the suspension / crash one-shots (112 KB on Sidewinder and Blood Gulch) load after everything else, best effort; the loops stay first */
-            vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
+            vehsound_load(VEHSFX_FILE(), vehicle_sound_marker, NULL);
             printf("CAMPAIGN vehicle sound first: %lu B resident (AICA %lu of %lu B)\n", (unsigned long)vehsound_loaded_bytes(), (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
         }
         load_sound_row("vehicle loops");
@@ -48097,6 +48105,9 @@ resident_fallback:
         if (mp_mode && camp_vs_early) {   /* F15.aica: the vehicles' one-shots, last of the sounds: what does not fit is silent (a crash is heard late or not), never a bed, a voice or a weapon */
             const uint32_t shot_bytes = vehsound_preload_shots();
             printf("MULTIPLAYER vehicle one-shots: %lu B resident last (AICA %lu of %lu B)\n", (unsigned long)shot_bytes, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
+#if DCE_MULTIPLAYER
+            mp_level_arena_loops();
+#endif
         }
 #if DCE_MULTIPLAYER
         if (mp_mode)
@@ -55599,6 +55610,36 @@ static const char *mp_vehicles_file(void) {
     const map_mp_t *mm = map_mp(map_current());
     return map_file(mm && mm->vehicles ? mm->vehicles : "vehicles.bin");   /* NULL: every CE map as before */
 }
+#if DCE_MULTIPLAYER
+static const char *mp_vehsfx_file(void) {
+    const map_mp_t *mm = map_mp(map_current());
+    if (mm && mm->arena) {
+        const char *own = mp_arena_file("vehsfx", ".bin");
+        FILE *f = fopen(own, "rb");
+        if (f) {
+            fclose(f);
+            return own;
+        }
+    }
+    return map_file("sfx/vehsfx.bin");
+}
+
+/* Once per match load: the arena's own vehicle loops (its Banshee), after every other sound and
+ * only when MP_ARENA_LOOP_HEADROOM bytes of the audio chip stay free. One row says which. */
+#define MP_ARENA_LOOP_HEADROOM AICA_LAZY_HEADROOM
+static void mp_level_arena_loops(void) {
+    uint32_t bytes;
+    const int state = vehsound_preload_late(MP_ARENA_LOOP_HEADROOM, &bytes);
+    if (state == VEHSND_LATE_NONE)
+        return;
+    const uint32_t budget = sfx_budget_bytes();
+    const uint32_t used = sfx_resident_bytes();
+    const uint32_t free_bytes = budget > used ? budget - used : 0;
+    printf("MP ARENA LOOPS: %s, %lu B, AICA %lu KB free\n",
+           state == VEHSND_LATE_LOADED ? "loaded" : "refused", (unsigned long)bytes,
+           (unsigned long)(free_bytes / 1024));
+}
+#endif
 static const char *mp_arena_file(const char *base, const char *ext) {
     const map_mp_t *mm = map_mp(map_current());
     char rel[48];

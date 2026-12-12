@@ -105,6 +105,16 @@ void vehsound_defer_shots(int on);      /* MULTIPLAYER: vehsound_load leaves the
 #else
 #define vehsound_defer_shots(on) ((void)0)
 #endif
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+enum {
+    VEHSND_LATE_NONE,
+    VEHSND_LATE_LOADED,
+    VEHSND_LATE_REFUSED
+};
+/* An arena's own loop block (vehl2): loaded after every other sound, whole, when `headroom` AICA
+ * bytes stay free; *bytes is what it made resident. */
+int vehsound_preload_late(uint32_t headroom, uint32_t *bytes);
+#endif
 uint32_t vehsound_preload_shots(void);  /* with a mask: the masked types' impulse one-shots; the bytes it made resident (0 without a mask or a loaded table) */
 uint32_t vehsound_loaded_bytes(void);   /* the sfx bytes the last vehsound_load (+ vehsound_preload_shots) made resident (its serial line); 0 after a refused load */
 /* The machine and control tags that have a sound (version 3): how many, the type row of a tag (the tag index campaign/devfx.bin rows carry; -1 none), and whether a

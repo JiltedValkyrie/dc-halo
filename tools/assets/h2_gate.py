@@ -65,7 +65,9 @@ PART_ROW = struct.Struct("<II3f3f")
 FRAME_ROW = struct.Struct("<4f3f")
 assert HEAD_ROW.size == 96 and PART_ROW.size == 32 and FRAME_ROW.size == 28
 PART_SOLID = 1
-SOUND_TAG = 0x4F590000   # apart from the other synthetic sfx tags (h2snd 0x4F560000, vehicle_audio 0x4F570000, h2_ambience 0x4F580000, mp_h2_sounds 0x4D570000)
+# apart from the other synthetic sfx tags (h2snd 0x4F560000, vehicle_audio 0x4F570000,
+# h2_ambience 0x4F580000, mp_banshee_audio 0x4F5A0000, mp_h2_sounds 0x4D570000)
+SOUND_TAG = 0x4F590000
 SOUND_RATE = 10500
 SOUND_BLOCK = "h2gate"
 MACH_RATE = 0xC8          # mach: powered position speed, position a second (h2_props.spin)

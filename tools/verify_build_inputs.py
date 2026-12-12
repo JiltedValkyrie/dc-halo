@@ -978,7 +978,11 @@ def chunkvis_problems(disc: Path, root: Path) -> list:
 
 OUTPOST_SONGS = ("dce_outpost_opening.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_outpost_endtheme.dcm")   # tools/assets/outpost_music.py SONGS
 OUTPOST_SONG_FULL_RATE = 44100   # outpost_music.py FULL_DCM_RATE
-AUDIO_REBAKE = "stitch-music,dialogue,aivox,footsteps,ambient,h2-ambience,h2-weapon-audio,h2-gate-audio,weapon-audio,vehicle-audio,outpost-voices,sfx"   # build_map.SFX_REENCODE_STEPS after "audio"
+# build_map.SFX_REENCODE_STEPS after "audio"
+AUDIO_REBAKE = (
+    "stitch-music,dialogue,aivox,footsteps,ambient,h2-ambience,h2-weapon-audio,h2-gate-audio,"
+    "weapon-audio,vehicle-audio,banshee-audio,outpost-voices,sfx"
+)
 
 
 def profile_problems(disc: Path, built: Path, root: Path) -> list:

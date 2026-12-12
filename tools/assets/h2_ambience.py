@@ -30,7 +30,8 @@ Output (assets_build/<host>/):
   sfx/play_blocks_h2amb.json    the play blocks (area = the arena), read by sfx_areas.py
   h2_ambience/loops.bin         the clips (PC only), report.json the numbers (PC only)
 Tags: H2AMB_TAG_BASE + n (synthetic sfx tags, far above any real snd! tag; h2snd 0x4F560000,
-vehicle_audio 0x4F570000, mp_deathvox 0x4D440000): loops from +0, bed lsnds +0x1000, bed details
+vehicle_audio 0x4F570000, mp_banshee_audio 0x4F5A0000, mp_deathvox 0x4D440000): loops from +0,
+bed lsnds +0x1000, bed details
 +0x2000, emitter lsnds +0x3000, emitter details +0x4000.
 No Halo 2 map: nothing is baked for that arena, the file's own rows are removed, the arena stays silent (the h2map.require_maps rule)."""
 from __future__ import annotations
