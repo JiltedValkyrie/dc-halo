@@ -38,6 +38,7 @@ SPIN_ROW = struct.Struct("<IBbH")      # model tag, axis (0 x, 1 y, 2 z), direct
 assert SPIN_ROW.size == 8
 SWING_AXIS0 = 3                        # a swing row's axis byte: 3 + the axis (old engines skip it)
 SWING_KEYS = struct.Struct("<HH")      # after the rows, per swing row: key count, 0, the keys (f32)
+UNREADABLE = []                        # collect(): "model: reason", each unreadable model
 
 
 def arena_number(short: str) -> int:
@@ -66,6 +67,7 @@ def collect(b, mp, shaders):
     short = b.name.split(BS)[-1]
     index = {s: i for i, s in reversed(list(enumerate(shaders)))}
     meshes, protos, places, gates = {}, {}, [], []
+    UNREADABLE.clear()
     for pl in h2o.placements(mp):
         gate = h2_gate.split(mp, pl, short)
         if gate is not None:
@@ -85,7 +87,8 @@ def collect(b, mp, shaders):
         if name not in meshes:
             try:
                 m = h2o.model_mesh(mp, name)
-            except h2o.h2map.H2Error:
+            except h2o.h2map.H2Error as exc:
+                UNREADABLE.append(f"{name.split(BS)[-1]}: {exc}")
                 m = None
             if m is not None and len(m["tris"]):
                 m, _rep = h2lc.cut_prop(m)

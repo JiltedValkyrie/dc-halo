@@ -1095,8 +1095,20 @@ def cut_level(acc, mat_index, short=None, gain=LM_GAIN, match=None):
     return rep
 
 
+def require_shared_maps(mp):
+    """Stops the conversion when a shared map is not extracted: a tag whose data lives there (a
+    prop model, a texture) would otherwise be left out without a word."""
+    for name in h2o.h2map.SHARED.values():
+        here = Path(mp.path).parent / name
+        if not here.is_file() and h2o.h2map.find_map(name) is None:
+            raise SystemExit(f"Halo 2 {name} is missing (next to {Path(mp.path).name}, "
+                             f"export/h2/maps or DCE_H2_MAPS): "
+                             f"{h2o.h2map.extract_command(name)}")
+
+
 def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=TAG_BASE, gain=LM_GAIN, objects=False, level_cut=False):
     FALLBACK.clear()
+    require_shared_maps(mp)
     RELIEF_BAKED.clear()
     RELIEF_SHARED.clear()
     SHADE_BUILT.clear()
@@ -1108,6 +1120,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
     protos = places = gates = None
     if objects and PROPS_SEPARATE:   # h2_props.py: the props as placed objects (models + .pl rows), not in the level mesh
         protos, places, gates = h2_props.collect(b, mp, shaders)
+        REPORT_OBJECTS["unreadable"].extend(h2_props.UNREADABLE)
     srcs = sources(b, object_sources(b, mp, shaders) if objects and not PROPS_SEPARATE else ())
     cl_count = len(b.clusters)
     uvx = {}   # #602: h2 material -> its base map's uv transform (material_table)
