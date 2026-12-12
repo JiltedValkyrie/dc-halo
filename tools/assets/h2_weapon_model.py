@@ -14,7 +14,9 @@ What it makes, for one weapon (WEAPONS below names the weapons; every other numb
                   position in the permutation field), their base bitmap tag is the plate of ten digit bitmaps (data index = digit, 16 bit twiddled, 2 KB each) that the
                   game already swaps per draw (src/level.c numeric_entry). The digit of the tens is position 1, the ones position 0, the limit is the magazine size.
 
-Not made here: markers (the muzzle and the hand points; the world model lists none), the first person parts a world model lacks, normal maps. Tags are synthetic
+Markers: the first person row carries the barrel point (the disc's primary_trigger, named
+"primary trigger" for the game); the hand points are not made.
+Not made here: the first person parts a world model lacks, normal maps. Tags are synthetic
 (MODEL_TAG_BASE + 2 x weapon number, BITMAP_TAG_BASE + 64 x weapon number, ANIM_TAG_BASE + weapon number), far above any Halo CE tag index of a map. Nothing writes into a map's folder unless --into names it."""
 import json
 import struct
@@ -71,6 +73,24 @@ class WeaponModelError(ValueError):
 
 def leaf(name: str) -> str:
     return name.split(BS)[-1]
+
+
+MUZZLE_MARKER = "primary_trigger"        # the disc's name of the barrel point
+MUZZLE_RUNTIME = "primary trigger"       # the name the game looks the muzzle up by
+MARKER_ROW = struct.Struct("<32shBB4f3f4x")   # convert_models.py marker row, 68 B
+MARKER_ALWAYS = 0xFF                     # marker region and permutation: always present
+
+
+def muzzle_marker(mp, model_path: str) -> tuple:
+    """-> (marker section bytes, count): the world model's barrel point under the name the game
+    looks the muzzle up by, or nothing when the model has none."""
+    found = h2_blade_glow.markers(mp, model_path, MUZZLE_MARKER)
+    if not found:
+        return b"", 0
+    node, position, rotation = found[0]
+    row = MARKER_ROW.pack(MUZZLE_RUNTIME.encode("latin-1"), node, MARKER_ALWAYS, MARKER_ALWAYS,
+                          *hc.stored(rotation), *[float(x) for x in position])
+    return row, 1
 
 
 # ---------------------------------------------------------------------------------------------------- textures
@@ -629,7 +649,8 @@ def build(mp: h2map.H2Map, key: str, max_side: int = 256, limit: int | None = No
             vtx = hc.vout(cm, v["positions"], v["normals"], v["uvs"], n0, n1, w16, us, vs)
             model.part(local[sh], vtx, tris)
             total += len(vtx)
-        blob = bytearray(model.blob(len(model.parts)))
+        muzzle = muzzle_marker(mp, spec["model"]) if first_person else (b"", 0)
+        blob = bytearray(model.blob(len(model.parts), markers=muzzle))
         shaders_off = struct.unpack_from("<I", blob, 52)[0]   # header: 9 section offsets from @36, the shader table is the fifth
         for i, sh in enumerate(shaders):
             struct.pack_into("<H", blob, shaders_off + 16 * i + 4, shader_rows[sh][2])

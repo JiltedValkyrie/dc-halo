@@ -24523,8 +24523,11 @@ static void dual_slots_load(unsigned kind, uint32_t antr_tag) {
 }
 /* #550: the pair is drawn only while the left gun is still in the hand: a swap or a drop clears weapon.off between this frame's viewmodel_update and its draw, and kind 0 (the Halo CE pistol)
  * has no first person model on a Halo 2 arena. */
+static int fp_left_gun(unsigned kind) {
+    return fp_dual_ready && kind < FP_KINDS && gun_models[kind] && gun_models[kind]->rig;
+}
 static int fp_pair(void) {
-    return fp_dual_ready && weapon.off.active && weapon.off.kind < FP_KINDS && gun_models[weapon.off.kind] && gun_models[weapon.off.kind]->rig;
+    return weapon.off.active && fp_left_gun(weapon.off.kind);
 }
 static const anim_set_t *dual_set_for(unsigned kind, int hand) {
     const model_t *g = kind < FP_KINDS ? gun_models[kind] : NULL;
@@ -24668,7 +24671,11 @@ static int weapon_effect_position(const char *name, float out[3]) {
 #if WPN_H2_KINDS
     const model_t *vm = viewmodel;
     const anim_mat_t *fw = fp_world;
-    if (fp_hand_left && fp_pair() && weapon.kind < FP_KINDS && gun_models[weapon.kind]) { vm = gun_models[weapon.kind]; fw = fp_world_left; }   /* #530: the left gun, built mirrored on the left hand */
+    /* The left gun is built mirrored on the left hand. */
+    if (fp_hand_left && fp_left_gun(weapon.kind)) {
+        vm = gun_models[weapon.kind];
+        fw = fp_world_left;
+    }
     if (vm && fp_ready && vm->rig &&
         model_marker(vm, name, 0, &node, &marker) &&
         vm->rig->map[node] < ANIM_MAX_NODES) {

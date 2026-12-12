@@ -42,5 +42,38 @@ class ModelPak(unittest.TestCase):
             w.check(b"DCMD" + bytes(200))   # version 0, not a model row we write
 
 
+class MuzzleMarker(unittest.TestCase):
+    def test_marker_row_is_the_barrel_point_under_the_game_name(self):
+        import numpy as np
+        import h2_weapon_model as w
+        seen = []
+
+        def fake(mp, model, name):
+            seen.append(name)
+            return [(2, np.array([0.19, 0.0, 0.05]), (0.0, 0.0, 0.0, 1.0))]
+        real = w.h2_blade_glow.markers
+        w.h2_blade_glow.markers = fake
+        try:
+            rows, count = w.muzzle_marker(None, "any")
+        finally:
+            w.h2_blade_glow.markers = real
+        self.assertEqual(seen, ["primary_trigger"])
+        self.assertEqual(count, 1)
+        self.assertEqual(len(rows), w.MARKER_ROW.size)
+        name, node, region, perm, *rest = w.MARKER_ROW.unpack(rows)
+        self.assertEqual(name.rstrip(b"\x00"), b"primary trigger")
+        self.assertEqual((node, region, perm), (2, 255, 255))
+        self.assertAlmostEqual(rest[4], 0.19, places=5)
+
+    def test_a_model_without_the_marker_gets_none(self):
+        import h2_weapon_model as w
+        real = w.h2_blade_glow.markers
+        w.h2_blade_glow.markers = lambda mp, model, name: []
+        try:
+            self.assertEqual(w.muzzle_marker(None, "any"), (b"", 0))
+        finally:
+            w.h2_blade_glow.markers = real
+
+
 if __name__ == "__main__":
     unittest.main()
