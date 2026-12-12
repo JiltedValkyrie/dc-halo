@@ -1492,11 +1492,12 @@ int weapon_can_swap(const weapon_t *w, unsigned kind, float age) {
 int weapon_dual_kind(unsigned kind) { return kind == WPN_H2_MAGNUM || kind == WPN_H2_SMG || kind == WPN_H2_NEEDLER || kind == WPN_H2_PLASMA_PISTOL || kind == WPN_H2_PLASMA_RIFLE; }   /* the guns whose graph has the dual clips (Halo 2 weapon flag bit 22) */
 int weapon_dual_active(const weapon_t *w) { return w->off.active != 0; }
 /* #553: unit_object_type.cpp function_cd7b0 (retail 0xcd7b0): a unit has two hands and two more slots; the second hand takes a dual gun whenever the first hand holds one, so a holstered weapon
- * stays. The walk-over (weapon_dual_can_take) keeps the one-gun rule; the swap button takes the left hand with a weapon holstered (which button Halo 2 uses is not in the decomp: UNVERIFIED). */
+ * stays. Only the swap button takes the left hand, with or without a weapon holstered; a
+ * walk-over never does, as in Halo 2 (which button Halo 2 uses is not in the decomp:
+ * UNVERIFIED). */
 int weapon_dual_can_swap(const weapon_t *w, unsigned kind) {
     return kind_exists(kind) && weapon_dual_kind(kind) && !w->off.active && w->slots[w->kind].owned && weapon_dual_kind(w->kind);
 }
-int weapon_dual_can_take(const weapon_t *w, unsigned kind) { return weapon_dual_can_swap(w, kind) && weapon_count(w) == 1; }
 
 static weapon_t off_work;   /* the left gun lent as a weapon_t (weapon_off_begin) */
 static void off_give(weapon_t *w, unsigned kind, int loaded, int reserve, float age) {
@@ -1559,25 +1560,20 @@ static int off_drop(weapon_t *w, unsigned *kind, int *loaded, int *reserve, floa
 #endif
 
 #if WPN_H2_KINDS
-/* What a walk-over pickup of `kind` brings and whether the kind counts as carried (level.c, remote humans): the old autopick and carried tests, and a dual wieldable second gun for the free left hand. */
+/* What a walk-over pickup of `kind` brings and whether the kind counts as carried (level.c,
+ * remote humans): the autopick and carried tests. A walk-over never fills the left hand, so a
+ * second gun of a kind in hand gives its rounds only. */
 unsigned weapon_room_weapon(const weapon_t *w, unsigned kind) {
-    if (kind < WPN_TYPES && weapon_dual_can_take(w, kind)) {
-        const wpn_def_t *d = weapon_def(kind);
-        return has_magazine(kind) ? (unsigned)(d->rounds_loaded_maximum + d->rounds_total_maximum) : 1u;
-    }
     return weapon_can_autopick(w, kind) ? weapon_pickup_room(w, kind) : 0;
 }
 int weapon_room_carried(const weapon_t *w, unsigned kind) {
-    if (kind < WPN_TYPES && weapon_dual_can_take(w, kind)) return 0;
     if (kind < WPN_TYPES && w->off.active && w->off.kind == kind) return 1;
     return weapon_has(w, kind);
 }
 #endif
 
-int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age) {
-#if WPN_H2_KINDS
-    if (weapon_dual_can_swap(w, kind)) { off_give(w, kind, loaded, reserve, age); return 1; }   /* #553: callers gate the walk-over by weapon_room_weapon (one gun carried); the swap button and a buy take it with a weapon holstered */
-#endif
+/* A pickup into a free slot, in hand when it is the only weapon. */
+static int take_slot(weapon_t *w, unsigned kind, int loaded, int reserve, float age) {
     if (!weapon_can_autopick(w, kind)) return 0;
     const wpn_def_t *d = weapon_def(kind);
     weapon_slot_t *s = &w->slots[kind];
@@ -1596,6 +1592,22 @@ int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age) 
     weapon_select(w, kind);   /* units.c:8505 mode "starting": the new weapon is the one in hand */
     return 1;
 }
+
+int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age) {
+#if WPN_H2_KINDS
+    /* the swap button and a buy: a dual gun goes to the free left hand */
+    if (weapon_dual_can_swap(w, kind)) {
+        off_give(w, kind, loaded, reserve, age);
+        return 1;
+    }
+#endif
+    return take_slot(w, kind, loaded, reserve, age);
+}
+#if WPN_H2_KINDS
+int weapon_take_walk(weapon_t *w, unsigned kind, int loaded, int reserve, float age) {
+    return take_slot(w, kind, loaded, reserve, age);
+}
+#endif
 
 int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age) {
 #if WPN_H2_KINDS

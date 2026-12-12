@@ -43786,14 +43786,24 @@ static int reload_command(int held,float dt) {
     return offer || reload_light_shared || swap_latched ? tap : held;   /* a latched press (the hold that dropped a skull or swapped a weapon) never reloads, even once nothing is on offer while it is still held */   /* #276: a button that also holds the flashlight reloads on a short press's release, as with a swap on offer */   /* #33: with a skull on offer or in hand the reload is the short press's release, like a swap on offer: the press that takes it, and the hold that puts it down, never reload */
 }
 
-/* Takes a collected or swapped-for weapon pickup into the inventory. */
-static void take_weapon_pickup(const gameplay_collected_t *c) {
+/* Takes a collected (walk 1: never into the left hand) or swapped-for weapon pickup into the
+ * inventory. */
+static void take_weapon_pickup(const gameplay_collected_t *c, int walk) {
     unsigned kind=c->kind-GP_PICKUP_WEAPON;
     if(kind>=WPN_TYPES) return;
     if(firefight_mode) { ff.looted[kind]=c->id>=0x10000u && c->id<0x10000u+CAMPAIGN_MAX_SPAWNS; ffc_event(&ff.chat,FFC_S_PICKUP,FFC_NO_BOT); }   /* FIREFIGHT: a weapon an enemy dropped earns +1 style on its kills */
     const wpn_def_t *d=weapon_def(kind);
     unsigned loaded=c->loaded==GP_LOADED_FULL ? (unsigned)(d->rounds_loaded_maximum>0 ? d->rounds_loaded_maximum : 0) : c->loaded;
-    if(weapon_take(&weapon,kind,(int)loaded,(int)c->amount,(float)c->age_q/255.0f)) { viewmodel_init();zoom_level=-1; }
+    const float battery = (float)c->age_q / 255.0f;
+    int taken;
+    if (walk)
+        taken = weapon_take_walk(&weapon, kind, (int)loaded, (int)c->amount, battery);
+    else
+        taken = weapon_take(&weapon, kind, (int)loaded, (int)c->amount, battery);
+    if (taken) {
+        viewmodel_init();
+        zoom_level = -1;
+    }
 #if WPN_H2_KINDS
     if(kind>=WPN_CE_TYPES && d->pickup_sound!=WPN_NONE) sfx_play(d->pickup_sound,255,128);   /* a Halo 2 gun's own pick-up sound (its ammo pick-up), unspatialized like an equipment's (equipment.c:64) */
 #endif
@@ -43943,7 +43953,7 @@ static int update_weapon_swap_weapons(const float feet[3]) {
         int r=weapon_count(&weapon)<2 ? weapon_drop_last(&weapon,&dk,&dl,&dr,&da) : weapon_drop_current(&weapon,&dk,&dl,&dr,&da);
         if(r==1) drop_weapon(dk,dl,dr,da,feet);
     }
-    take_weapon_pickup(&c);
+    take_weapon_pickup(&c, 0);
     hud_game_item(weapon_def(kind)->pickup_message,0,(int)(timer_ms_gettime64()*30/1000));
     return 1;
 }
@@ -48851,7 +48861,7 @@ after_input:
                 }
                 if(pickup.kind==GP_PICKUP_SUPPLY || pickup.kind==GP_PICKUP_CAMO) { }
                 else if(pickup.kind>=GP_PICKUP_AMMO) weapon_add_ammo(&weapon,pickup.kind-GP_PICKUP_AMMO,pickup.amount);
-                else if(pickup.kind>=GP_PICKUP_WEAPON) take_weapon_pickup(&pickup);
+                else if(pickup.kind>=GP_PICKUP_WEAPON) take_weapon_pickup(&pickup, 1);
             }
             vehicle_offer_update(dt,feet);   /* players.c player_examine_nearby_objects: the seat on offer first, it outranks the weapon actions */
             control_offer_update();          /* ... and a control (touch_device) outranks the seat */
@@ -57684,7 +57694,9 @@ static void mp_level_remote_pickup(mp_run_t *r, mp_remote_t *o, int p, const net
         const unsigned kind = c.kind - GP_PICKUP_WEAPON;
         const wpn_def_t *d = weapon_def(kind);
         const unsigned loaded = c.loaded == GP_LOADED_FULL ? (unsigned)(d->rounds_loaded_maximum > 0 ? d->rounds_loaded_maximum : 0) : c.loaded;
-        if (weapon_take(w, kind, (int)loaded, (int)c.amount, (float)c.age_q / 255.0f)) o->arms.zoom = NET_INPUT_NONE;
+        const float battery = (float)c.age_q / 255.0f;
+        if (weapon_take_walk(w, kind, (int)loaded, (int)c.amount, battery))
+            o->arms.zoom = NET_INPUT_NONE;
 #if WPN_H2_KINDS
         if (kind >= WPN_CE_TYPES && d->pickup_sound != WPN_NONE) world_sound(eye, d->pickup_sound, 200);   /* the gun's pick-up sound, heard from where the taker stands */
 #endif

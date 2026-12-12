@@ -83,12 +83,20 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 12; i++) { n += hold(&w, 1, 1, at, 16, &clock); hold(&w, 1, 0, at, 16, &clock); }   /* a press every two ticks for 24 ticks */
     CHECK(n >= 3 && n <= 9, "presses every two ticks fire about one in two, got %d", n);
 
-    /* #530 dual wield: a second Magnum goes to the left hand, which fires, reloads and drops on its own */
+    /* #530 dual wield: a second Magnum goes to the left hand on the swap button (a walk-over
+     * never puts it there), and fires, reloads and drops on its own */
     weapon_init(&w);
     w.slots[WPN_PISTOL].owned = 0;
     CHECK(weapon_dual_kind(WPN_H2_MAGNUM) && weapon_dual_kind(WPN_H2_SMG) && weapon_dual_kind(WPN_H2_NEEDLER) && weapon_dual_kind(WPN_H2_PLASMA_PISTOL) && weapon_dual_kind(WPN_H2_PLASMA_RIFLE) && !weapon_dual_kind(WPN_H2_BATTLE_RIFLE) && !weapon_dual_kind(WPN_RIFLE), "which kinds are dual wieldable");
     CHECK(weapon_take(&w, WPN_H2_MAGNUM, 12, 36, 0.0f) && w.kind == WPN_H2_MAGNUM && !weapon_dual_active(&w), "the first Magnum is the right hand");
-    CHECK(weapon_room_weapon(&w, WPN_H2_MAGNUM) > 0 && !weapon_room_carried(&w, WPN_H2_MAGNUM) && weapon_room_weapon(&w, WPN_H2_BATTLE_RIFLE) > 0, "a second Magnum is a pickup, not rounds only");
+    CHECK(weapon_room_weapon(&w, WPN_H2_MAGNUM) == 0 && weapon_room_carried(&w, WPN_H2_MAGNUM),
+          "a walk-over second Magnum gives rounds only");
+    CHECK(weapon_room_weapon(&w, WPN_H2_BATTLE_RIFLE) > 0, "a walk-over rifle fills the free slot");
+    {
+        weapon_t walk = w;
+        CHECK(!weapon_take_walk(&walk, WPN_H2_MAGNUM, 10, 20, 0.0f) && !weapon_dual_active(&walk),
+              "a walk-over never puts the second Magnum in the left hand");
+    }
     CHECK(weapon_take(&w, WPN_H2_MAGNUM, 10, 20, 0.0f) && weapon_dual_active(&w) && weapon_count(&w) == 1 && w.off.kind == WPN_H2_MAGNUM && w.off.mag == 10 && w.off.reserve == 20, "the second goes to the left hand");
     CHECK(weapon_room_weapon(&w, WPN_H2_MAGNUM) == 0 && weapon_room_carried(&w, WPN_H2_MAGNUM) && !weapon_switch(&w) && !weapon_select(&w, WPN_H2_SMG), "both hands full: no pickup, no switch");
     CHECK(!weapon_can_autopick(&w, WPN_H2_PLASMA_RIFLE) && !weapon_can_autopick(&w, WPN_H2_BATTLE_RIFLE), "#550: both hands full: a walk-over takes no third gun");
