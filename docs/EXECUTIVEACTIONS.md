@@ -1206,7 +1206,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Why: the freed room is far larger than the growth, and the glow runs every frame a sword is on screen, so speed beats 837 B.
 
 ## 2026-12-12: PVR DMA queue grows the campaign program past its allowance
-- Question: wiring the game to SH4DER-PVR's PVR DMA queue (#644, the fix for the a10 first-frame hang) grows the release campaign program by +4,992 B against 1,984 B left in its allowance, 3,008 B over. The multiplayer program (+4,456 B) fits its room.
+- Question: wiring the game to SH4DER-PVR's PVR DMA queue (#644, the fix for the a10 first-frame hang) grows the release campaign program by +5,824 B against 1,984 B left in its allowance, 3,840 B over (the bounded wait and deferred free added 832 B to the first +4,992 B). The multiplayer program (+4,456 B) fits its room.
 - Sides: Senior: no smaller wiring; the queue replaces the game's own copy pump and stop calls, which a real console cannot stop safely. The alternative is holding the hang fix until an offset is found.
-- Call: accept. The campaign allowance rises by 3,008 B in the same change, on condition the tightest campaign map keeps at least 2 MB free after load. Offset owed in the next change: the dead decal reload path and the removed copy pump.
+- Call: accept. The campaign allowance rises by 3,840 B in the same change. The 2 MB load gate is already missed before this change on b40_a (1,638 to 1,705 KB free after load in the newest log, #599); this change takes about 6 KB more there, and #599 owns bringing b40_a back over 2 MB. Offset owed in the next change: the dead decal reload path and the removed copy pump.
 - Why: the change fixes a hang on real hardware; 5 KB of code is far below the 2 MB load gate, and the offset is already identified.
