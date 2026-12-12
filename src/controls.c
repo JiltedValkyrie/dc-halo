@@ -84,13 +84,17 @@ static void pad_actions(controls_map_t *m, unsigned melee_button) {
     chord(m, ACT_SWITCH_GRENADE, PAD(PAD_R), melee_button);
 }
 
-/* #516 the action diamond of CLASSIC and SOUTHPAW, on the D-pad in both (#578; the face buttons for the D-pad look map below): fire R, zoom the TAP of L, throw grenade the HOLD of L (F-LT-GRENADE; OpenCE's grenade is the left
- * trigger, input_abstraction.c:906; zoom keeps L, so it fires on the release), and on each of the four buttons a TAP and a HOLD: top jump / flashlight, left reload / nothing, right melee /
- * switch grenade, bottom crouch / swap weapon. OpenCE throws a grenade on the press (units.c); the hold is a DEPARTURE (a button that also does something else cannot tell a press from a
- * hold before it is let go or held long enough). */
+/* The action diamond of CLASSIC and SOUTHPAW, on the D-pad in both (the face buttons for the
+   D-pad look map below): fire R, zoom the TAP of L, throw grenade the HOLD of L (OpenCE's
+   grenade is the left trigger, input_abstraction.c:906; zoom keeps L, so it fires on the
+   release), and on each of the four buttons a TAP and a HOLD: top jump / flashlight, left
+   reload / nothing, right melee / switch grenade, bottom crouch / swap weapon. OpenCE throws a
+   grenade on the press (units.c); the hold is a DEPARTURE (a button that also does something
+   else cannot tell a press from a hold before it is let go or held long enough). */
 static void diamond(controls_map_t *m, unsigned top, unsigned left, unsigned right, unsigned bottom) {
     set(m, ACT_FIRE, PAD(PAD_R), 0);
-    set(m, ACT_ZOOM, PAD(PAD_L), 0);        set(m, ACT_GRENADE, PAD(PAD_L) | BIND_HOLD, 0);
+    set(m, ACT_ZOOM, PAD(PAD_L), 0);
+    set(m, ACT_GRENADE, PAD(PAD_L) | BIND_HOLD, 0);
     set(m, ACT_JUMP, PAD(top), 0);          set(m, ACT_FLASHLIGHT, PAD(top) | BIND_HOLD, 0);
     set(m, ACT_RELOAD, PAD(left), 0);       /* its HOLD is empty: reload is a plain press, the pick-up hold (level.c reload_command) times the button itself */
     set(m, ACT_MELEE, PAD(right), 0);       set(m, ACT_SWITCH_GRENADE, PAD(right) | BIND_HOLD, 0);
@@ -126,10 +130,11 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_CROUCH, PAD(PAD_DDOWN), 0);   /* toggle in level.c: D-pad down is not shared with swap */
         set(m, ACT_MELEE, PAD(PAD_B), 0);
         set(m, ACT_FIRE, PAD(PAD_R), 0);
-        set(m, ACT_ZOOM, PAD(PAD_L), 0);        set(m, ACT_GRENADE, PAD(PAD_L) | BIND_HOLD, 0);   /* #578: LT tap zoom, hold throw, as CLASSIC and SOUTHPAW */
+        set(m, ACT_ZOOM, PAD(PAD_L), 0);   /* LT: a tap zooms, a hold throws, as CLASSIC */
+        set(m, ACT_GRENADE, PAD(PAD_L) | BIND_HOLD, 0);
         set(m, ACT_SWITCH_GRENADE, PAD(PAD_DRIGHT), 0);
         set(m, ACT_FLASHLIGHT, PAD(PAD_DUP), 0);     /* #292: D-pad up, a plain press (OpenCE toggles on the press), in a match too */
-        break;   /* #578: D-pad left has no action (push-to-talk later, F-MP-VOICE) */
+        break;   /* D-pad left has no action: kept for push-to-talk */
     case SCHEME_KEY_MOUSE:   /* OpenCE port/linux/README.md "Controls" */
         set(m, ACT_FORWARD, KEY(0x1a), 0);        /* W */
         set(m, ACT_BACK, KEY(0x16), 0);           /* S */
@@ -174,8 +179,9 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_ZOOM, MOUSE(MOUSE_BTN_MIDDLE), 0);          /* the wheel's click */
         set(m, ACT_SWITCH_WEAPON, MOUSE(MOUSE_WHEEL_ANY), 0);  /* a scroll either way: one switch (controls_wheel_step) */
         break;
-    default:   /* SCHEME_CLASSIC (STICK MOVES; #578, 2026-12-11): SOUTHPAW with the stick and the face buttons swapped, nothing else: the stick walks, the face buttons look,
-                * the D-pad is SOUTHPAW's action diamond */
+    default:   /* SCHEME_CLASSIC (STICK MOVES): SOUTHPAW with the stick and the face buttons
+                  swapped, nothing else: the stick walks, the face buttons look, the D-pad is
+                  SOUTHPAW's action diamond */
         set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
         set(m, ACT_BACK, PAD(PAD_LS_DOWN), 0);
         set(m, ACT_STRAFE_LEFT, PAD(PAD_LS_LEFT), 0);
@@ -189,9 +195,10 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
     }
 }
 
-/* #578: the map a pad plays when its D-pad must look: DUAL STICK on a pad with no second stick (a PantherDC sends its right stick as the D-pad) and a fishing rod on CLASSIC (the rod
- * filter drops the D-pad). The stick walks, the D-pad looks, the face buttons are the action diamond (Y top, X left, B right, A bottom): CLASSIC as it was before #578. Fixed: a remap of
- * CLASSIC does not reach it. */
+/* The map a pad plays when its D-pad must look: DUAL STICK on a pad with no second stick (a
+   PantherDC sends its right stick as the D-pad) and a fishing rod on CLASSIC (the rod filter
+   drops the D-pad). The stick walks, the D-pad looks, the face buttons are the action diamond
+   (Y top, X left, B right, A bottom). Fixed: a remap of CLASSIC does not reach it. */
 static const controls_map_t *dpad_look_map(void) {
     static controls_map_t map;
     static int ready;
@@ -604,7 +611,8 @@ int controls_scheme_effective(int scheme, const controls_input_t *in) {
 
 const controls_map_t *controls_effective_map(const controls_map_t *maps, int scheme, const controls_input_t *in) {
     const int eff = controls_scheme_effective(scheme, in);
-    if (controls_dual_fallback(scheme, in) || (eff == SCHEME_CLASSIC && in->have_rod)) return dpad_look_map();   /* #578 */
+    if (controls_dual_fallback(scheme, in) || (eff == SCHEME_CLASSIC && in->have_rod))
+        return dpad_look_map();
     return &maps[eff];
 }
 

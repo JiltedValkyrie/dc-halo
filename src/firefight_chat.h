@@ -657,8 +657,9 @@ static inline int ffc_wheel_update(ffc_t *c, int hold, float x, float y, int lef
     return FFC_WHEEL_SENT;
 }
 
-/* The pad input that opens the wheel, from the live map (a remap follows): the first D-pad direction no action is bound to (DUAL STICK: left is free, #578), else -1 = hold START
- * (a tap of START is the pause menu; the hold opens the wheel). Returns a PAD_D* number or -1. */
+/* The pad input that opens the wheel, from the live map (a remap follows): the first D-pad
+   direction no action is bound to (DUAL STICK: left is free), else -1 = hold START (a tap of
+   START is the pause menu; the hold opens the wheel). Returns a PAD_D* number or -1. */
 static inline int ffc_wheel_pad(const controls_map_t *map) {
     static const int candidates[4] = { PAD_DUP, PAD_DDOWN, PAD_DLEFT, PAD_DRIGHT };
     for (int k = 0; k < 4; k++) {
@@ -670,8 +671,10 @@ static inline int ffc_wheel_pad(const controls_map_t *map) {
     }
     return -1;
 }
-/* HOLD B (her second playtest: "holding up and using the left stick is hard... hold B instead"): when the pad's B button is only the MELEE button of the live map (DUAL STICK; CLASSIC
- * looks with B and SOUTHPAW walks with it, #578, so there it is not offered), a HOLD of B opens the wheel and a TAP of B is still the melee (ffc_bhold_update below). Returns 1 when B can be the wheel button. */
+/* HOLD B: when the pad's B button is only the MELEE button of the live map (DUAL STICK; CLASSIC
+   looks with B and SOUTHPAW walks with it, so there it is not offered), a HOLD of B opens the
+   wheel and a TAP of B is still the melee (ffc_bhold_update below). Returns 1 when B can be
+   the wheel button. */
 static inline int ffc_wheel_b(const controls_map_t *map) {
     int melee = 0;
     for (int a = 0; a < ACT_COUNT; a++)

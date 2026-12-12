@@ -6,7 +6,10 @@
 #include "video_grade.h"   /* VIDEO BRIGHTNESS / CONTRAST: the step range (plain header) */
 #include "dce_mem.h"
 
-#define VERSION 46   /* v46 (#578, 2026-12-11): CLASSIC is SOUTHPAW with the stick and the face buttons swapped, DUAL STICK throws on the LT hold. CLASSIC and DUAL STICK take the new default maps (no migration: a save before v46 loses its remaps of those two; SOUTHPAW, KEYBOARD + MOUSE and CLASSIC + MOUSE keep theirs). No byte grows.
+#define VERSION 46   /* v46: CLASSIC is SOUTHPAW with the stick and the face buttons swapped,
+                      * DUAL STICK throws on the LT hold. CLASSIC and DUAL STICK take the new
+                      * default maps (a save before v46 loses its remaps of those two; the
+                      * other schemes keep theirs). No byte grows.
                       * v45 (#516, 2026-12-07): TAP / HOLD. A binding's 16 bit id may carry BIND_HOLD (bit 15, controls.h): the HOLD of that pad button. No byte grows. CLASSIC and SOUTHPAW take the new default maps (a save before v45 loses its remaps of those two; the other schemes keep theirs). An older build refuses a v45 save.
                       * v44 (2026-11-20): FIDELITY is a preset again (active: Performance, Balanced, Fidelity); EFFECTS NORMAL MAPS and DIFFRACTION in byte 363 bits 4-5; SH4DER EYE, SH4FTS and BOX at OFF (hidden defaults). Every save before it is dropped: SETTINGS_GENERATION 3 (settings.h), so the defaults load and only the unlocks, RECORDINGS and the MULTIPLAYER name carry over. An older build refuses a v44 save.
                       * v43 (2026-11-02, F-PRESETS-V43): new presets (menu.c video_presets; the v42 rows are v42_presets), DRAW DISTANCE value DYNAMIC (byte 304 = 102; 101 is now
@@ -556,7 +559,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         controls_scheme_defaults(&m->controls.maps[SCHEME_CLASSIC], SCHEME_CLASSIC);
         controls_scheme_defaults(&m->controls.maps[SCHEME_FACE_MOVE], SCHEME_FACE_MOVE);
     }
-    if (version < 46) {   /* #578: the new CLASSIC and DUAL STICK layouts; an older save of either takes the new default */
+    if (version < 46) {   /* the new CLASSIC and DUAL STICK layouts take their new defaults */
         controls_scheme_defaults(&m->controls.maps[SCHEME_CLASSIC], SCHEME_CLASSIC);
         controls_scheme_defaults(&m->controls.maps[SCHEME_DUAL_STICK], SCHEME_DUAL_STICK);
     }

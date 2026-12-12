@@ -53722,11 +53722,13 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     mw_set_keyboard_keys(ctl->scheme == SCHEME_KEY_MOUSE);   /* the viewer's chips and hints name the keyboard's keys (menu_widgets.h) */
     /* The model viewer has ONE layout for every single stick scheme (2026-10-23: "any Dreamcast single stick gets the old classic including southpaw; southpaw is for in game only"):
      * the old CLASSIC, the stick moves the pivot, the face buttons orbit, the D-pad turns the model and carries the viewer's actions, whatever the gameplay CLASSIC or SOUTHPAW are. DUAL STICK keeps its own. */
-    static controls_map_t gallery_map;   /* the old classic, or (#578) DUAL STICK's own; one buffer, refilled each frame */
+    static controls_map_t gallery_map;   /* the old classic, or DUAL STICK's own: filled on entry */
     const int gallery_single_stick = ctl->scheme == SCHEME_CLASSIC || ctl->scheme == SCHEME_FACE_MOVE || ctl->scheme == SCHEME_CLASSIC_MOUSE;   /* CLASSIC + MOUSE: the viewer's pad is the old classic, the mouse looks through the extra map */
     if (gallery_single_stick) controls_classic_defaults_v38(&gallery_map);
     const int gallery_dual = !gallery_single_stick && ctl->scheme == SCHEME_DUAL_STICK;
-    if (gallery_dual) {   /* #578: DUAL STICK throws on the LT hold, and the viewer zooms out on LT: here GRENADE (the backdrop back) stays on D-pad left */
+    if (gallery_dual) {
+        /* DUAL STICK throws on the LT hold, but the viewer zooms out on LT: here GRENADE (the
+           backdrop back) stays on D-pad left */
         gallery_map = ctl->maps[SCHEME_DUAL_STICK];
         gallery_map.slot[ACT_GRENADE][0] = (controls_binding_t){ IN_PAD + PAD_DLEFT, 0 };
         gallery_map.slot[ACT_GRENADE][1] = (controls_binding_t){ 0, 0 };
