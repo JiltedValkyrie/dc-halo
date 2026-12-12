@@ -30,8 +30,8 @@ typedef struct {
 static vram_rec_t recs[VRAM_RECS];
 static uint8_t late_said;             /* one late-copy row a load */
 static uint8_t inside_said;           /* one row a load for a waiting copy inside a frame */
-static uint32_t table_full;           /* copies refused BUSY since the last PVR start: no
-                                         free record */
+static uint32_t table_full;           /* refusals since the last PVR start for want of a free
+                                         record: a copy tried each frame counts each time */
 
 void __real_pvr_mem_free(pvr_ptr_t p);
 void alloc_vram_free_row(void *p, void *caller);
@@ -268,8 +268,8 @@ void vram_dma_on(void) {
     late_said = 0;
     inside_said = 0;
     if (table_full)
-        printf("VRAM COPY: %lu copies waited a frame for a free record since the last "
-               "load\n", (unsigned long)table_full);
+        printf("VRAM COPY: %lu copy refusals (no free record) since the last PVR start\n",
+               (unsigned long)table_full);
     table_full = 0;
     if (!sh4der_dmaq_init())
         printf("VRAM COPY: the DMA queue did not start (a copy was running)\n");

@@ -73,10 +73,26 @@ uint64_t timer_us_gettime64(void) { return (uint64_t)sleeps * 1000u; }
 int sh4der_pvrx_dma_ok(const void *src, uint32_t bytes) { (void)src; return bytes != 0; }
 int sh4der_pvrx_vram_download_busy(void) { return busy; }
 sh4der_pvrx_guard_t *sh4der_pvrx_guard(void) { return &guard; }
+/* the real queue's ring: 16 copies at once, a copy leaves it when its done flag is set */
+#define QUEUE_SLOTS 16
+static volatile int32_t *pushed_done[64];
 static int pushes;
+/* records are reused, so a flag pushed twice counts once */
+static int queued(void) {
+    int n = 0;
+    for (int i = 0; i < pushes; i++) {
+        int seen = 0;
+        for (int k = i + 1; k < pushes; k++)
+            seen |= pushed_done[k] == pushed_done[i];
+        n += !seen && *pushed_done[i] == 0;
+    }
+    return n;
+}
 int sh4der_dmaq_push(const sh4der_dmaq_job_t *job) {
+    if (queued() >= QUEUE_SLOTS)
+        return SH4DER_DMAQ_FULL;
     last_done = job->done;
-    pushes++;
+    pushed_done[pushes++] = job->done;
     return 0;
 }
 unsigned sh4der_dmaq_pending(void) { return 1; }
@@ -135,15 +151,24 @@ int main(void) {
     vram_job_pump();
     if (frees != 3 || freed != block_c) return 11;
 
-    /* a full table: the next job gets BUSY, nothing is pushed, it stays idle; the count is
-       said at the next PVR start */
+    /* a full queue: 16 copies queued, the 17th gets BUSY from the queue (no refusal counted)
+       and its record goes back */
     static vram_job_t many[20];
-    for (int i = 0; i < 20; i++)
+    for (int i = 0; i < 16; i++)
         if (vram_job_start(&many[i], block_c, src, 32, NULL) != VRAM_COPY_RUNNING) return 12;
+    if (vram_job_start(&many[16], block_c, src, 32, NULL) != VRAM_COPY_BUSY) return 13;
+    if (many[16].state != VRAM_JOB_IDLE) return 14;
+
+    /* a full table: the 16 end but are not polled yet, so their records stay; 4 more fill the
+       20; the next gets BUSY with nothing pushed, and the refusal is said at the PVR start */
+    for (int i = pushes - 16; i < pushes; i++)
+        *pushed_done[i] = 1;
+    for (int i = 16; i < 20; i++)
+        if (vram_job_start(&many[i], block_c, src, 32, NULL) != VRAM_COPY_RUNNING) return 15;
     const int pushed = pushes;
     vram_job_t extra = { 0 };
-    if (vram_job_start(&extra, block_c, src, 32, NULL) != VRAM_COPY_BUSY) return 13;
-    if (pushes != pushed || extra.state != VRAM_JOB_IDLE) return 14;
+    if (vram_job_start(&extra, block_c, src, 32, NULL) != VRAM_COPY_BUSY) return 16;
+    if (pushes != pushed || extra.state != VRAM_JOB_IDLE) return 17;
     vram_dma_on();
     puts("ok");
     return 0;
@@ -172,8 +197,8 @@ class VramCopyHold(unittest.TestCase):
             rows = run.stdout.strip().splitlines()
             self.assertEqual(rows[-1], "ok")
             self.assertEqual(len(rows), 4, "hang, inside-a-frame and full-table rows, once each")
-            self.assertEqual(rows[2], "VRAM COPY: 1 copies waited a frame for a free record "
-                                      "since the last load")
+            self.assertEqual(rows[2], "VRAM COPY: 1 copy refusals (no free record) since the "
+                                      "last PVR start")
             self.assertTrue(rows[0].startswith("VRAM COPY: waiting 3 s on 32 B to "))
             self.assertTrue(rows[1].startswith("VRAM COPY: a waiting copy was asked for inside"))
 
