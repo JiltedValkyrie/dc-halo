@@ -217,7 +217,7 @@ int main(void) {
 
     def test_campaign_refuses_a_missing_or_old_weapons_bin(self):
         source = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        start = source.index('weapon_defs_load_file(map_file("weapons.bin"))')
+        start = source.index('weapon_defs_load_file(WEAPONS_FILE())')
         window = source[start:start + 900]
         self.assertIn("if (campaign_mode)", window)
         self.assertIn("campaign_error", window)
