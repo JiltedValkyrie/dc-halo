@@ -68,12 +68,16 @@ NO_DAMAGE, NO_SPATTER, NO_BODY = 0xFF, 0xFF, 0xFFFF
 #   only seat has an Elite enter clip only; the seat is cleared of DCVH_SEAT_NOT_ENTERABLE so players and bots get in and out with no clip).
 #   effects: True when the gun's hits and blasts get camera (CAM1) and rumble (RMB1) rows from the
 #   donor's Halo CE damage effects (append_effects); without it the trailer is copied unchanged.
+#   emitters: the gun's projectiles whose look is their tag's particle effect (export_attachments
+#   PROJECTILE_EMITTERS). The host's effect file has none of them, so each arena with this vehicle
+#   gets its own bsp/<bsp>_<arena>.att: the host's tables plus these projectiles (write_arena_att).
 VEHICLES = {
     "banshee": {"donor": "b30", "name": "Banshee", "type": "vehicles\\banshee\\banshee",
                 "gun": "vehicles\\banshee\\banshee gun", "seat_entry": None,
                 "effects": True},
     "wraith": {"donor": "b40", "name": "Wraith", "type": "vehicles\\wraith\\wraith", "gun": "vehicles\\wraith\\wraith mortar",
-               "seat_entry": ("characters\\elite\\elite", "wraith-driver")},
+               "seat_entry": ("characters\\elite\\elite", "wraith-driver"),
+               "emitters": ("vehicles\\wraith\\wraith mortar",)},
     # The Halo 2 gun turret, read from the arena's own Halo 2 map (h2_vehicle.virtual_donor).
     # fire_sound per arena: "h2" its own Halo 2 sound (mp_h2_sounds.VEHICLE_GUN_SOUNDS), "host"
     # the host's resident Warthog chaingun fire sound (0 KB of sound memory).
@@ -153,6 +157,13 @@ class Tags:
             raise ValueError(f"the host tagindex already has {cls_name(cls)} {name!r}: the Banshee's rows must be new (rebuild {HOST})")
         tag = self._append(cls, name)
         self.memo[donor_tag] = tag
+        return tag
+
+    def named(self, cls, name):
+        """The host's row of class `cls` (a fourcc string) and `name`, appended when missing."""
+        tag = self.where.get((fourcc(cls), name))
+        if tag is None:
+            tag = self._append(fourcc(cls), name)
         return tag
 
     def ident(self, donor_tag):
@@ -238,6 +249,59 @@ def import_bitmap(donor, tags, pieces, bitmap):
         pieces.bitmap_json.append(dict(donor["bitmaps_json"][bitmap], tag=new))
     pieces.bitmap_memo[bitmap] = new
     return new
+
+
+# The tag classes whose own references an effect table names.
+EMITTER_CONTAINERS = ("effe", "pctl", "part")
+
+
+def emitter_tags(donor_map, proj_path):
+    """(class, name) of every tag the particle effects attached to projectile `proj_path` reach in
+    the donor's retail map (halotags): the effects, their particles and the bitmaps they draw."""
+    proj = donor_map.tag("proj", proj_path)
+    todo = [a["type"].tag for a in proj.node["attachments"] if a["type"]]
+    seen = {}
+    while todo:
+        t = todo.pop()
+        if (t.cls, t.path) in seen:
+            continue
+        seen[(t.cls, t.path)] = t
+        if t.cls in EMITTER_CONTAINERS:
+            todo.extend(d.tag for d in donor_map.deps(t.node) if d)
+    return sorted(seen)
+
+
+def import_emitter_tags(donor_map, donor, tags, pieces, proj_path):
+    """The host rows an arena's effect file names for one emitter projectile (write_arena_att): a
+    bitmap the host lacks comes with its pixels (import_bitmap); a bitmap the host has keeps the
+    host's row; any other tag gets a row only. Returns the (class, name) pairs."""
+    names = emitter_tags(donor_map, proj_path)
+    for cls, name in names:
+        if (fourcc(cls), name) in tags.where:
+            continue
+        if cls == "bitm":
+            import_bitmap(donor, tags, pieces, donor_tag(donor, "bitm", name))
+        else:
+            tags.named(cls, name)
+    return names
+
+
+def import_emitters(cfg, donor, tags, pieces):
+    """import_emitter_tags for each of the vehicle's emitter projectiles; [] when it has none."""
+    if not cfg.get("emitters"):
+        return []
+    import halotags as ht
+    donor_map = ht.load_map(cfg["donor"])
+    return [list(import_emitter_tags(donor_map, donor, tags, pieces, p)) for p in cfg["emitters"]]
+
+
+def write_arena_att(host_dir, arena, projectiles):
+    """bsp/<bsp>_<arena>.att for each host BSP: the host's emitter tables plus `projectiles`
+    ((campaign map, projectile tag)); the game reads it in place of the host's on that arena only.
+    Returns {bsp: bytes}."""
+    import export_attachments as ea
+    rep = ea.build(host_dir.name, root=host_dir, donor_projectiles=projectiles, arena=arena)
+    return {short: b["bytes"] for short, b in rep["bsps"].items()}
 
 
 def import_model(donor, tags, pieces, model):
@@ -1380,7 +1444,9 @@ def import_vehicle(key, donor, rows, host_bitmaps, host_weapons, host_vehicles, 
         if offset is None:
             raise ValueError(f"{cfg['donor']}: {biped} has no enter clip for seat {label!r}")
         entry = (label, offset, biped)
+    emitter_rows = import_emitters(cfg, donor, tags, pieces)
     return {"key": key, "cfg": cfg, "donor": donor, "tags": tags, "pieces": pieces, "model": model_new, "antr": antr_new, "anims": anim_keys,
+            "emitter_tags": emitter_rows,
             "gun": gun, "donor_type": donor["vehicles"]["types"].index(vtype), "entry": entry, "weapons": wreport,
             "model_donor": vtype["model_tag"]}
 
@@ -1474,6 +1540,13 @@ def run(host_dir, assets):
     (host_dir / "models.json").write_text(json.dumps(mj + [r for p in pieces for r in p.model_json], indent=1), encoding="utf-8")
     shared_json = bj + [r for p in shared for r in p.bitmap_json]
     (host_dir / "bitmaps.json").write_text(json.dumps(shared_json, indent=1), encoding="utf-8")
+
+    # After the shared tagindex and bitmaps: the effect file names their rows.
+    for a, vs in arenas.items():
+        cfgs = [state[k]["cfg"] for k in vs]
+        projectiles = [(c["donor"], p) for c in cfgs for p in c.get("emitters", ())]
+        if projectiles:
+            report[a]["att_bytes"] = write_arena_att(host_dir, a, projectiles)
 
     vehicles = {}
     for k in needed:

@@ -490,7 +490,50 @@ def attachment_rows(obj_node):
     return out
 
 
-def build(name, root=None, strict=False):
+# An arena that imports a vehicle (tools/assets/mp_banshee.py) gets its own effect file per BSP,
+# bsp/<bsp>_<arena>.att: the host's tables plus the imported gun's emitter projectiles, read from
+# the vehicle's campaign map with every tag renumbered to the host's tagindex rows.
+MISSING_TAG = 0x7F000000   # a donor tag the host has no row for: refused if a table names it
+TAG_FIELDS = (("sprites", 0), ("gens", 0), ("effects", 0), ("parts", 4), ("insts", 12))
+
+
+def arena_att_name(short, arena):
+    return f"{short}_{arena}.att"
+
+
+def is_arena_att(stem):
+    """A bsp/<bsp>_<arena>.att the vehicle import step wrote: a host rebuild keeps it."""
+    import mp_maps
+    return any(stem.endswith("_" + a) for a in mp_maps.MP_VEHICLE_ARENAS)
+
+
+def renumber_to_host(donor_map, root):
+    """Give every tag of the donor's map the number of the host's tagindex row of the same class
+    and name, so the packed rows name the host's tags."""
+    import custom_models as cust
+    rows = cust.read_tagindex((root / "tagindex.bin").read_bytes())
+    where = {}
+    for i, (cls, tag_name, _flags) in enumerate(rows):
+        where.setdefault((cls, tag_name), i)
+    for t in donor_map.tags:
+        key = (t.cls.encode("latin-1")[::-1], t.path)
+        t.index = where.get(key, MISSING_TAG + t.index)
+
+
+def check_host_tags(tables, short):
+    """Refuse a table row that names a donor tag the host has no row for."""
+    for section, at in TAG_FIELDS:
+        for row in tables[section]:
+            tag, = struct.unpack_from("<I", row, at)
+            if MISSING_TAG <= tag < MISSING_TAG + 0x00FFFFFF:
+                raise BuildError(f"{short}: a {section} row names donor tag {tag - MISSING_TAG}, "
+                                 "which the host's tagindex lacks (run the vehicle-imports step)")
+
+
+def build(name, root=None, strict=False, donor_projectiles=(), arena=None):
+    """bsp/<bsp>.att and attachments.json of map `name`. With `arena`: the imported projectiles
+    `donor_projectiles` ((campaign map, projectile tag), mp_banshee.py) join the host's rows, and
+    the files are bsp/<bsp>_<arena>.att and attachments_<arena>.json."""
     import halotags as ht
     root = Path(root or ROOT / "assets_build" / name)
     m = ht.load_map(name)
@@ -746,16 +789,15 @@ def build(name, root=None, strict=False):
             return [struct.pack("<12f", *row0), struct.pack("<12f", *row1)], dict(light=ref.path, count=int(lv["count"]), notes=notes)
         return None, None
 
-    for tag in m.find("proj"):
+    def add_projectile(tag, on):
         info = object_info(tag)
         emitting = [a for a in info["atts"] if a["cls"] in ("pctl", "effe")]
         if not emitting:
-            continue
-        on = tag.path in PROJECTILE_EMITTERS
+            return
         entry = dict(tag=tag.path, index=tag.index, enabled=on, attachments=[dict(cls=a["cls"], tag=a["tag"], marker=a["marker"]) for a in emitting])
         proj_report.append(entry)
         if not on:
-            continue
+            return
         before = table_counts()
         rows = projectile_rows(tag, info)
         after = table_counts()
@@ -769,6 +811,19 @@ def build(name, root=None, strict=False):
             projectiles.append(dict(owner_kind=OWNER_PROJECTILE, pos=(0.0, 0.0, 0.0), model=tag.index, pl_row=0xFFFF, effect=fx_index, att=a, locs=locs,
                                     info=info, id=f"projectile:{tag.path}", incoming=([0, 0, 0, 0], [0.0, 0.0, 0.0, 0.0]),
                                     light=lights if n == 0 else None))
+
+    for tag in m.find("proj"):
+        add_projectile(tag, tag.path in PROJECTILE_EMITTERS)
+    donor_maps = {}
+    for donor_name, proj_path in donor_projectiles:
+        if donor_name not in donor_maps:
+            donor_maps[donor_name] = ht.load_map(donor_name)
+            renumber_to_host(donor_maps[donor_name], root)
+        tag = donor_maps[donor_name].tag("proj", proj_path)
+        if tag.index >= MISSING_TAG:
+            raise BuildError(f"{name}: {proj_path} has no host tag row "
+                             "(run the vehicle-imports step)")
+        add_projectile(tag, True)
     report["projectiles"] = proj_report
 
     # the particle systems effect parts make (every effect is packed by now: statics, templates, scripted, cutscene templates)
@@ -805,14 +860,22 @@ def build(name, root=None, strict=False):
                       events=packer.events, effects=packer.effects, insts=inst_rows, locs=locs, points=points, funcs=funcs, parts=packer.parts)
         if len(packer.gens) > 255:
             raise BuildError(f"{name}: {len(packer.gens)} particle generators, the runtime addresses 255")
+        if donor_projectiles:
+            check_host_tags(tables, short)
         written[short] = pack_dcat(tables)
         report["bsps"][short] = dict(instances=len(insts), vehicle_templates=len(templates), bytes=len(written[short]),
                                      rows=[dict(id=it["id"], attachment=it["att"]["index"], tag=it["att"]["tag"], marker=it["att"]["marker"],
                                                 function=it["att"]["primary"], points=sum(len(p) for p in it["locs"])) for it in allrows])
+    if arena:
+        for short, blob in written.items():
+            (root / "bsp" / arena_att_name(short, arena)).write_bytes(blob)
+        side = json.dumps(report, indent=1, default=str) + "\n"
+        (root / f"attachments_{arena}.json").write_text(side, encoding="utf-8")
+        return report
     for short, blob in written.items():
         (root / "bsp" / f"{short}.att").write_bytes(blob)
     for stale in (root / "bsp").glob("*.att"):
-        if stale.stem not in written:
+        if stale.stem not in written and not is_arena_att(stale.stem):
             stale.unlink()
     report["missing_markers"] = missing
     for mm in {(x["tag"], x["marker"], x["model"]) for x in missing}:

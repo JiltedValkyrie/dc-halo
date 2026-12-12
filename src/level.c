@@ -26798,11 +26798,29 @@ static void att_free(void) {
     dce_memset(proj_slot, 0, sizeof(proj_slot));
 }
 
+/* The BSP's effect file: an arena with imported vehicles may have its own copy with their guns'
+ * projectile effects (bsp/<bsp>_<arena>.att, tools/assets/mp_banshee.py write_arena_att), read
+ * only there; else the folder's. */
+static FILE *att_open(const char *name, char *path, size_t size) {
+#if DCE_MULTIPLAYER
+    const map_mp_t *mm = mp_mode ? map_mp(map_current()) : NULL;
+    if (mm && mm->arena) {
+        snprintf(path, size, "%s/bsp/%s_%s.att", map_root(), name, mm->arena);
+        FILE *own = fopen(path, "rb");
+        if (own) {
+            printf("ATT: %s, the arena's own effect file\n", path);
+            return own;
+        }
+    }
+#endif
+    snprintf(path, size, "%s/bsp/%s.att", map_root(), name);
+    return fopen(path, "rb");
+}
+
 static void att_load(const char *name) {
     att_free();
     char path[160];
-    snprintf(path, sizeof(path), "%s/bsp/%s.att", map_root(), name);
-    FILE *f = fopen(path, "rb");
+    FILE *f = att_open(name, path, sizeof(path));
     if (!f) return;
     fseek(f, 0, SEEK_END);
     long size = ftell(f);
@@ -27081,6 +27099,24 @@ static int proj_tagged(uint32_t tag) {
     for (uint32_t k = 0; k < att_proj_n; k++) if (att_proj_tag[k] == tag) return 1;
     return 0;
 }
+#if DCE_MULTIPLAYER
+#define PROJ_BLAST_ROWS 6u   /* PROJ BLAST rows a boot */
+/* The blast of a projectile drawn only by its tag effect (no model, no contrail: the Wraith
+ * mortar): where, and whether this BSP's effect file has its flight effect. */
+static void proj_blast_row(uint32_t def, const float pos[3]) {
+    static unsigned rows;
+    const wpn_projectile_def_t *p = weapon_projectile(def);
+    if (!p || p->render_class != WPN_RENDER_TRACER || p->contrail_tag != WPN_NONE)
+        return;
+    if (rows >= PROJ_BLAST_ROWS)
+        return;
+    rows++;
+    const char *flight = proj_tagged(p->tag) ? "loaded" : "missing";
+    printf("PROJ BLAST: projectile %lu (tag %lu) at %.1f %.1f %.1f, flight effect %s\n",
+           (unsigned long)def, (unsigned long)p->tag, (double)pos[0], (double)pos[1],
+           (double)pos[2], flight);
+}
+#endif
 
 /* The flight direction a projectile's effects and light use: the slot's last one while it flies, else its velocity, else the X axis. */
 static void proj_flight_dir(uint32_t i, const gameplay_projectile_t *pr, float out[3]) {
@@ -41459,6 +41495,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         if(id & GP_EXPLOSION_SKULL) boom_skull_note(pos);   /* #473: the boom-skull sound 0.2 s after (boom_skull_update) */   /* #470: a grenade's blast light (none for any other projectile); #473: bit 16 is a skull grenade (the id is the definition index without it) */
 #if DCE_MULTIPLAYER
         if (mp_mode == 2) mp_fx_blast(pos,target[0]>0 ? target[0] : 2.5f);
+        proj_blast_row(id & ~GP_EXPLOSION_SKULL, pos);
 #endif
 #if WPN_H2_KINDS
         h2_camera_blast(id & 0xFFFFu,pos,target[0]);   /* #582: a Halo 2 blast's camera on the player in its reach */
