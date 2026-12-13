@@ -25335,8 +25335,10 @@ static const pvr_poly_hdr_t *fx_tag_header(uint32_t tag, unsigned bitmap, int ad
  * use. */
 static void fx_headers_forget(int entry) {
     for (unsigned s = 0; s < FX_SHEETS; s++) {
-        if (fx_hdr_state[s] == 1 && fx_hdr_entry[s] == entry)
+        if (fx_hdr_state[s] == 1 && fx_hdr_entry[s] == entry) {
             fx_hdr_state[s] = 0;
+            fx_hdr_tries[s] = 0;
+        }
     }
     for (unsigned i = 0; i < fx_tag_hdr_count; i++) {
         if (fx_tag_hdr[i].state == 1 && fx_tag_hdr[i].entry == entry)
@@ -25344,12 +25346,27 @@ static void fx_headers_forget(int entry) {
     }
 }
 
+/* A sheet whose texture did not come: 1 while it is tried again next call. Only a real
+ * failure counts; a copy still running or a busy channel is a wait. The FX_HDR_TRIES-th
+ * failure shuts the sheet for the map, with one serial row. */
+static int fx_sheet_retry(unsigned sheet) {
+    if (!tex_lazy_channel_free())
+        return 1;
+    fx_hdr_tries[sheet]++;
+    if (fx_hdr_tries[sheet] < FX_HDR_TRIES)
+        return 1;
+    level_printf("FX SHEET: sheet %u shut for this map after %u failed uploads, %lu KB VRAM free\n",
+                 sheet, (unsigned)fx_hdr_tries[sheet], (unsigned long)(pvr_mem_available() / 1024));
+    return 0;
+}
+
 static int fx_sheet_ready(unsigned sheet) {
     if (fx_hdr_state[sheet] == 0) {
         fx_hdr_state[sheet] = 2;
         int entry = find_entry(fx_sheet_tag(sheet), 0);
         gpu_texture *t = texture_for(entry);
-        if (!t && entry >= 0 && ++fx_hdr_tries[sheet] < FX_HDR_TRIES) fx_hdr_state[sheet] = 0;   /* FEATURE_GAPS "Sentinel" B: a failed lazy upload (no VRAM that frame) does not silence the sheet for the whole map: tried again next call */
+        if (!t && entry >= 0 && fx_sheet_retry(sheet))
+            fx_hdr_state[sheet] = 0;
         if (t) {
             fx_hdr_entry[sheet] = (int16_t)entry;
             const pak_texture *e = &entries[entry];
