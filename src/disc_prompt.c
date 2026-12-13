@@ -37,12 +37,37 @@
 typedef struct { const char *path, *title; unsigned disc; } file_ask_t;
 
 #define ASK_PATH_BYTES 48
+#define DECIMAL_DIGITS_MAX 10u
+
+/* Appends `text` at `at`, cut to fit `cap` with its end byte; returns the new end. */
+static unsigned text_put(char *dst, unsigned at, unsigned cap, const char *text) {
+    while (*text && at + 1u < cap) {
+        dst[at] = *text;
+        at++;
+        text++;
+    }
+    dst[at] = '\0';
+    return at;
+}
+
+/* Appends `value` in decimal, as text_put. */
+static unsigned text_put_unsigned(char *dst, unsigned at, unsigned cap, unsigned value) {
+    char digits[DECIMAL_DIGITS_MAX + 1u];
+    unsigned n = DECIMAL_DIGITS_MAX;
+    digits[n] = '\0';
+    do {
+        n--;
+        digits[n] = (char)('0' + value % 10u);
+        value /= 10u;
+    } while (value);
+    return text_put(dst, at, cap, digits + n);
+}
 
 /* The file that says a request is on the inserted disc: a map's map.bin (every staged map has
  * one; map_data_load reads it first), or the requested file. 0: an unknown map. */
 static int ask_path(const file_ask_t *ask, unsigned map, char *path) {
     if (ask) {
-        snprintf(path, ASK_PATH_BYTES, "%s", ask->path);
+        text_put(path, 0, ASK_PATH_BYTES, ask->path);
         return 1;
     }
     const map_info_t *mi = map_info(map);
@@ -51,11 +76,16 @@ static int ask_path(const file_ask_t *ask, unsigned map, char *path) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     const map_mp_t *mm = map_mp(map);   /* MIDSHIP lives in hangemhigh's folder: its own file */
     if (mm) {
-        snprintf(path, ASK_PATH_BYTES, "/cd/%s/%s", mm->folder, mm->netgame);
+        unsigned at = text_put(path, 0, ASK_PATH_BYTES, "/cd/");
+        at = text_put(path, at, ASK_PATH_BYTES, mm->folder);
+        at = text_put(path, at, ASK_PATH_BYTES, "/");
+        text_put(path, at, ASK_PATH_BYTES, mm->netgame);
         return 1;
     }
 #endif
-    snprintf(path, ASK_PATH_BYTES, "/cd/%s/map.bin", mi->id);
+    unsigned at = text_put(path, 0, ASK_PATH_BYTES, "/cd/");
+    at = text_put(path, at, ASK_PATH_BYTES, mi->id);
+    text_put(path, at, ASK_PATH_BYTES, "/map.bin");
     return 1;
 }
 
@@ -121,7 +151,7 @@ static int look_start(void *user) {
     const look_ask_t *a = user;
     if (look_running)
         return 0;
-    snprintf(look_file, sizeof(look_file), "%s", a->path);
+    text_put(look_file, 0, sizeof(look_file), a->path);
     look_reset = look_reset_next;
     look_reset_next = 0;
     look_running = 1;
@@ -210,7 +240,8 @@ static int cancel(void *user) {
 static char prompt_stage[24];   /* the prompt on screen ("" none): each frame draws it again */
 static void prompt_draw(const char *title, unsigned disc, int wrong) {   /* the map's prompt and F15.exec's file prompt */
     (void)wrong;   /* 2026-12-04: the prompt never tells the player the disc in the drive is wrong; it asks again, same words */
-    snprintf(prompt_stage, sizeof(prompt_stage), "INSERT DISC %u", disc);
+    const unsigned at = text_put(prompt_stage, 0, sizeof(prompt_stage), "INSERT DISC ");
+    text_put_unsigned(prompt_stage, at, sizeof(prompt_stage), disc);
     loading_set_banner("B: BACK TO MENU");
     loading_title(title);   /* G7 (Gouache 11-03): the screen's title is the level asked for, its name not repeated under it */
     loading_show_now(prompt_stage, "");   /* drawn at once */

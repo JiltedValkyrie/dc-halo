@@ -108,11 +108,11 @@ class Wiring(unittest.TestCase):
 
     def test_prompt_is_presence_based_and_switchable(self):
         prompt = self.text("src/disc_prompt.c")
-        self.assertIn('"/cd/%s/map.bin"', prompt)
+        self.assertIn('text_put(path, at, ASK_PATH_BYTES, "/map.bin");', prompt)
         self.assertNotIn("disc ==", prompt.replace("mi->disc", ""))   # no disc id comparison: the dev image holds every map
         self.assertIn("#define DISC_SWAP_PROMPT 1", prompt)
         self.assertIn("if (!DISC_SWAP_PROMPT) return 1;", prompt)
-        self.assertIn("INSERT DISC %u", prompt)
+        self.assertIn('"INSERT DISC "', prompt)
 
     def test_single_image_rule(self):
         """Her ruling (2026-10-26): the GDemu / emulator image never asks for a disc. disc_single_image = every map's map.bin present (the map table's

@@ -130,11 +130,6 @@
   "count": 5
  },
  {
-  "file": "src/disc_prompt.c",
-  "rule": "sprintf",
-  "count": 3
- },
- {
   "file": "src/discog_player.h",
   "rule": "sprintf",
   "count": 1
