@@ -148,18 +148,22 @@ static void session_guards(void) {
         CHECK(!memcmp(&guest,&before,sizeof guest));
     }
 }
-/* #569 ITEMS v10: Zanzibar's 65 spots (the camouflage is spot 64) and the gate's bit 72 cross the wire; a v9 20 B frame is refused. */
+/* #569 ITEMS: Zanzibar's 65 spots (the camouflage is spot 64), the gate's bit 72 and (v11) a coil's
+ * bit cross the wire; a v10 24 B frame is refused. */
 static void items_zanzibar(void) {
     uint32_t sent[MP_ITEM_SYNC_WORDS]={0},got[MP_ITEM_SYNC_WORDS]={0},newest=0;
     for(unsigned s=0;s<65;s+=2) sent[s>>5]|=UINT32_C(1)<<(s&31u);
     sent[MP_ITEM_SYNC_GATE_BIT>>5]|=UINT32_C(1)<<(MP_ITEM_SYNC_GATE_BIT&31u);
+    const unsigned coil=MP_ITEM_SYNC_COIL_BIT+38u;   /* Waterworks' last coil */
+    sent[coil>>5]|=UINT32_C(1)<<(coil&31u);
     uint8_t data[MP_ITEM_SYNC_BYTES];
-    CHECK(MP_ITEM_SYNC_BYTES==24);
+    CHECK(MP_ITEM_SYNC_BYTES==32);
     mp_item_sync_put(data,7,9,100,sent);
-    CHECK(!mp_item_sync_take(got,&newest,7,9,data,20));   /* the v9 length */
+    CHECK(!mp_item_sync_take(got,&newest,7,9,data,24));   /* the v10 length */
     CHECK(mp_item_sync_take(got,&newest,7,9,data,sizeof data) && newest==100);
     for(unsigned s=0;s<65;s++) CHECK(mp_item_sync_bit(got,s)==!(s&1u));
     CHECK(mp_item_sync_bit(got,64) && mp_item_sync_bit(got,MP_ITEM_SYNC_GATE_BIT) && !mp_item_sync_bit(got,71) && !mp_item_sync_bit(got,96));
+    CHECK(mp_item_sync_bit(got,coil) && !mp_item_sync_bit(got,coil-1u) && !mp_item_sync_bit(got,MP_ITEM_SYNC_COIL_BIT+63u));
     CHECK(!mp_item_sync_take(got,&newest,7,8,data,sizeof data));   /* another session */
 }
 int main(void) {

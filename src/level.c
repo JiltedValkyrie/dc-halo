@@ -6464,10 +6464,12 @@ static void subtitles_level_open(void) {
 
 #if DCE_MULTIPLAYER
 static void mp_gate_unload(void);
+static void mp_coil_unload(void);
 #endif
 static void unload_assets(void) {
 #if DCE_MULTIPLAYER
     mp_gate_unload();   /* #569: its frames leave the heap with the map */
+    mp_coil_unload();
 #endif
     subtitles_close();   /* the callers drained the PVR: the font row's VRAM goes with the textures */
     ja_glyphs_close();   /* F-LANG-JA: the pool's VRAM and the glyph file */
@@ -14220,6 +14222,180 @@ static int mp_gate_reaches(const float body[3], const float camera[3], const flo
     if (!devices_aim_meets_sphere(camera, aim, mp_gate.key_centre, mp_gate.key_radius)) return 0;
     return (mp_gate.key_flags & MP_GATE_KEY_BOTH_SIDES) || !(shz_dot6f(aim[0], aim[1], aim[2], mp_gate.key_fwd[0], mp_gate.key_fwd[1], mp_gate.key_fwd[2]) > 0.0f);
 }
+
+/* The Halo 2 props that blow up (src/mp_coil.h: the table, the OpenCE rules, the departures). Each
+ * coil is a prop row of the arena's .pl with a plain box in the devices table (device
+ * MP_COIL_ID(c), below the gate's); the combat world damages it (vc_* below, ids from MP_COIL_VID).
+ * The host owns the coils; a guest hears them in ITEMS (mp_coil_heard). */
+#include "mp_coil.h"
+#define MP_COIL_ID(c) (MP_GATE_ID - 1u - (unsigned)(c))
+#define MP_COIL_VID (VEHICLE_MAX + DMGT_MAX)   /* the combat world's first coil id (vc_* below) */
+#define MP_COIL_VOLUME 220
+static struct {
+    mp_coil_type_t type[MP_COIL_TYPES];
+    mp_coil_t coil[MP_COIL_MAX];
+    uint32_t sound;
+    uint8_t count;
+    uint8_t types;
+    uint8_t boxes;
+    uint8_t heard;
+} mp_coil;
+static int world_sound(const float pos[3], uint32_t sound, int volume);
+
+static void mp_coil_unload(void) {
+    if (mp_coil.count && !DEVICES_RESIDENT)
+        devices.count = 0;   /* the next load starts with no box, as the gate's */
+    for (unsigned c = 0; c < mp_coil.count; c++)
+        devices.dev[MP_COIL_ID(c)].absent = 0;
+    dce_memset(&mp_coil, 0, sizeof(mp_coil));
+}
+
+/* The .pl row of a coil: its model tag, within MP_COIL_MATCH_WU of the table's position, not taken
+ * by an earlier coil. */
+static int mp_coil_placement(uint32_t tag, const float pos[3]) {
+    const shz_vec3_t at = shz_vec3_init(pos[0], pos[1], pos[2]);
+    for (uint32_t i = 0; i < placement_count; i++) {
+        const placement_t *p = &placements[i];
+        if (models[p->model].tag != tag)
+            continue;
+        const shz_vec3_t here = shz_vec3_init(p->pos[0], p->pos[1], p->pos[2]);
+        if (shz_vec3_distance_sqr(here, at) > MP_COIL_MATCH_WU * MP_COIL_MATCH_WU)
+            continue;
+        int taken = 0;
+        for (unsigned c = 0; c < mp_coil.count && !taken; c++)
+            taken = mp_coil.coil[c].placement == (int16_t)i;
+        if (!taken)
+            return (int)i;
+    }
+    return -1;
+}
+
+/* One table row: its placement and its solid box. */
+static void mp_coil_add(const uint8_t row[MP_COIL_ROW_BYTES]) {
+    uint32_t tag;
+    uint32_t type;
+    float v[9];
+    dce_memcpy(&tag, row, 4);
+    dce_memcpy(&type, row + 4, 4);
+    dce_memcpy(v, row + 8, sizeof(v));   /* position, box lo, box hi */
+    mp_coil_t *c = &mp_coil.coil[mp_coil.count];
+    c->health = 1.0f;
+    c->box = -1;
+    c->type = (uint8_t)(type < mp_coil.types ? type : 0u);
+    c->placement = (int16_t)mp_coil_placement(tag, v);
+    const unsigned id = MP_COIL_ID(mp_coil.count);
+    mp_coil.count++;
+    if (c->placement < 0)
+        return;
+    const placement_t *p = &placements[c->placement];
+    if (devices_add(&devices, id, p->pos, p->r, v + 3, v + 6))
+        return;
+    c->box = (int16_t)(devices.count - 1u);
+    devices.dev[id].position = 0.0f;   /* a plain box blocks below position .9 (trace_boxes) */
+    devices.dev[id].absent = 0;
+    mp_coil.boxes++;
+}
+
+/* The table: NULL when read, else why not. */
+static const char *mp_coil_read(FILE *f) {
+    uint8_t head[MP_COIL_HEAD_BYTES];
+    uint32_t word[5];
+    if (!read_at(f, 0, head, sizeof(head)))
+        return "short file";
+    dce_memcpy(word, head, sizeof(word));   /* magic, version, types, coils, sound */
+    if (memcmp(head, "DCCO", 4) || word[1] != 1u)
+        return "not a version 1 coil table";
+    if (!word[2] || word[2] > MP_COIL_TYPES || !word[3] || word[3] > MP_COIL_MAX)
+        return "type or coil count out of range";
+    mp_coil.types = (uint8_t)word[2];
+    mp_coil.sound = word[4];
+    for (unsigned t = 0; t < mp_coil.types; t++) {
+        uint8_t row[MP_COIL_TYPE_BYTES];
+        if (!read_at(f, MP_COIL_HEAD_BYTES + MP_COIL_TYPE_BYTES * t, row, sizeof(row)))
+            return "type rows not read";
+        dce_memcpy(&mp_coil.type[t], row, sizeof(mp_coil_type_t));
+    }
+    const long first = MP_COIL_HEAD_BYTES + MP_COIL_TYPE_BYTES * (long)mp_coil.types;
+    for (unsigned k = 0; k < word[3]; k++) {
+        uint8_t row[MP_COIL_ROW_BYTES];
+        if (!read_at(f, first + MP_COIL_ROW_BYTES * (long)k, row, sizeof(row)))
+            return "coil rows not read";
+        mp_coil_add(row);
+    }
+    return NULL;
+}
+
+/* After the gate (the boxes go in after its parts): an arena with no coil table has none. */
+static void mp_coil_load(const char *name) {
+    dce_memset(&mp_coil, 0, sizeof(mp_coil));   /* unload_assets took the last map's boxes */
+    if (!mp_mode || !h2_pak_file || DEVICES_RESIDENT)
+        return;
+    char path[128];
+    snprintf(path, sizeof(path), "%s/coil_%s.bin", map_root(), name);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return;
+    const unsigned before = devices.count;   /* the gate's boxes stay */
+    const char *why = mp_coil_read(f);
+    fclose(f);
+    if (why) {
+        printf("COIL %s: refused (%s): no coil blows up or blocks\n", name, why);   /* once */
+        devices.count = before;
+        dce_memset(&mp_coil, 0, sizeof(mp_coil));
+        return;
+    }
+    printf("COIL %s: %u coils, %u solid boxes, %u types, %u B\n", name, mp_coil.count,   /* once */
+           mp_coil.boxes, mp_coil.types, (unsigned)sizeof(mp_coil));
+}
+
+/* The centre of a coil's box in the world, -1 when it has none. */
+static int mp_coil_centre(unsigned c, float out[3]) {
+    if (c >= mp_coil.count || mp_coil.coil[c].box < 0)
+        return -1;
+    const device_box_t *b = &devices.boxes[mp_coil.coil[c].box];
+    for (int k = 0; k < 3; k++)
+        out[k] = 0.5f * (b->world_lo[k] + b->world_hi[k]);
+    return 0;
+}
+
+/* A coil blows up on this machine: hidden, no box, its blast's fireball, scorch and sound. quiet:
+ * hidden only. */
+static void mp_coil_blow(unsigned c, int quiet) {
+    if (c >= mp_coil.count || mp_coil.coil[c].gone)
+        return;
+    mp_coil_t *k = &mp_coil.coil[c];
+    k->gone = 1;
+    k->health = 0.0f;
+    float at[3];
+    const int placed = !mp_coil_centre(c, at);
+    devices.dev[MP_COIL_ID(c)].absent = 1;
+    if (k->placement >= 0)
+        placements[k->placement].hidden = 1;
+    if (quiet || !placed)
+        return;
+    fx_blast(at, NULL, mp_coil.type[k->type].cutoff);
+    if (mp_coil.sound != MP_COIL_NO_SOUND)
+        world_sound(at, mp_coil.sound, MP_COIL_VOLUME);
+}
+
+/* Guest: the coil bits of the host's ITEMS. Bits in this guest's first ITEMS blew up before it
+ * heard: hidden, silent. */
+static void mp_coil_heard(const uint32_t mask[MP_ITEM_SYNC_WORDS]) {
+    const int first = !mp_coil.heard;
+    mp_coil.heard = 1;
+    for (unsigned c = 0; c < mp_coil.count; c++)
+        if (mp_item_sync_bit(mask, MP_ITEM_SYNC_COIL_BIT + c))
+            mp_coil_blow(c, first);
+}
+
+/* Host: the blown-up coils into ITEMS. */
+static void mp_coil_mask(uint32_t mask[MP_ITEM_SYNC_WORDS]) {
+    for (unsigned c = 0; c < mp_coil.count; c++) {
+        const unsigned bit = MP_ITEM_SYNC_COIL_BIT + c;
+        if (mp_coil.coil[c].gone)
+            mask[bit >> 5] |= UINT32_C(1) << (bit & 31u);
+    }
+}
 #endif
 
 /* The vehicles' and their seated riders' placements, rebuilt every frame from the vehicle state (the actors' and bodies' way, sync_actor_models):
@@ -15006,6 +15182,7 @@ static int load_models(const char *name) {
 #if DCE_MULTIPLAYER
     prop_spin_load(name);   /* the static rows only: nothing else is in yet */
     mp_gate_load(name);     /* #569: Zanzibar's gate parts (their rows are static rows too) */
+    mp_coil_load(name);     /* the props that blow up: their boxes after the gate's */
 #endif
     placed_resident_count=0;   /* rebuilt below, after the spawns' models (the pool was emptied by unload_models) */
     /* F122 (b14: a30 cutscene_bridge never showed the span): a baked scene's load binds no device, so the bridge row kept device -1 and drew its rest pose (arms retracted, frame 0
@@ -41657,6 +41834,12 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) { sbm_add(&sentinel_beams,i,pos,target,gameplay.tick);break; }
         return;
     }
+#if DCE_MULTIPLAYER
+    if (kind == GP_EVENT_VEHICLE_DEATH && id >= MP_COIL_VID) {
+        mp_coil_blow(id - MP_COIL_VID, 0);
+        return;
+    }
+#endif
     if(kind==GP_EVENT_VEHICLE_DEATH) { vehicle_death_fx((int)id,pos);return; }
     if(kind==GP_EVENT_PROJECTILE_IMPACT) { projectile_impact_fx(id,pos,target);return; }
     if(kind==GP_EVENT_BODY_IMPACT) { body_impact_fx(id,pos,target);return; }
@@ -45715,6 +45898,72 @@ static void vehicle_pilot_die(int vi) {
 
 /* CE fidelity F (docs/archive/feature/VEHICLES.md "Banshee combat and damage"): the vehicle table in the combat world (gameplay.h gameplay_vehicle_ops_t; vehicle ids = table slots) and the
  * AI pilot's view of the level (vehicle.h vehicle_fighter_ops_t: ai.bin command lists and firing positions, the actors' targets, the sight ray). */
+#if DCE_MULTIPLAYER
+/* The combat world's ids from MP_COIL_VID are the coils (src/mp_coil.h), after the damage targets:
+ * a match has no shield generator. A coil is neutral scenery with no driver: its blast is nobody's
+ * (no kill credit). */
+_Static_assert(SHIELD_GEN_MAX == 0, "coils follow the damage targets: no shield generator");
+#define MP_COIL_SLOTS MP_COIL_MAX
+/* The nearest coil a ray meets before max_dist, -1 none; *dist and normal as vc_ray. */
+static int mp_coil_hit(const float from[3], const float dir[3], float max_dist, float radius,
+                       float *dist, float normal[3]) {
+    int best = -1;
+    for (unsigned c = 0; c < mp_coil.count; c++) {
+        const mp_coil_t *k = &mp_coil.coil[c];
+        if (k->gone || k->box < 0)
+            continue;
+        const device_box_t *b = &devices.boxes[k->box];
+        float d;
+        float n[3];
+        const float grow = radius + MP_COIL_SKIN_WU;
+        if (!mp_coil_ray(b->pos, b->rotation, b->lo, b->hi, from, dir, max_dist, grow, &d, n))
+            continue;
+        max_dist = d;
+        best = (int)c;
+        *dist = d;
+        dce_memcpy(normal, n, sizeof(n));
+    }
+    return best;
+}
+static int mp_coil_info(unsigned c, gameplay_vehicle_info_t *out) {
+    if (c >= mp_coil.count || mp_coil.coil[c].gone || mp_coil.coil[c].box < 0)
+        return 0;
+    dce_memset(out, 0, sizeof(*out));
+    out->max_body = mp_coil.type[mp_coil.coil[c].type].body;
+    out->body_mult = 1.0f;
+    out->material = 0xFFFF;
+    out->faction = GP_NEUTRAL;
+    out->driver = -1;
+    return 1;
+}
+/* The host owns the coils: a guest's own shots never use one up. */
+static int mp_coil_hurt(unsigned c, float fraction) {
+    if (c >= mp_coil.count || mp_level_guest())
+        return 0;
+    return mp_coil_damage(&mp_coil.coil[c], fraction);
+}
+static float mp_coil_reach(unsigned c, const float point[3]) {
+    if (c >= mp_coil.count || mp_coil.coil[c].gone || mp_coil.coil[c].box < 0)
+        return -1.0f;
+    const device_box_t *b = &devices.boxes[mp_coil.coil[c].box];
+    return mp_coil_distance(b->pos, b->rotation, b->lo, b->hi, point);
+}
+/* The blast of a coil whose body was just used up (its type's damage effect, from the tags). */
+static int mp_coil_death(unsigned c, gameplay_vehicle_blast_t *out) {
+    if (c >= mp_coil.count || mp_coil_centre(c, out->pos))
+        return 0;
+    const mp_coil_type_t *t = &mp_coil.type[mp_coil.coil[c].type];
+    out->falloff = t->falloff;
+    out->cutoff = t->cutoff;
+    out->lower = t->lower;
+    out->lo = t->lo;
+    out->hi = t->hi;
+    out->flags = t->flags;
+    return 1;
+}
+#else
+#define MP_COIL_SLOTS 0
+#endif
 /* The combat world's vehicle ids VEHICLE_MAX .. are the damage targets (src/dmgtarget.h: d40's invisible damage detectors), after the vehicle table. */
 static int vc_ray(void *user, const float from[3], const float dir[3], float max_dist, float radius, int skip, float *dist, float normal[3]) {
     (void)user;
@@ -45725,10 +45974,20 @@ static int vc_ray(void *user, const float from[3], const float dir[3], float max
     const int gi = shield_gen_count ? shield_gen_ray(from, dir, ti >= 0 || id >= 0 ? *dist : max_dist, radius, &td, tn) : -1;   /* #142 */
     if (gi >= 0) { *dist = td; dce_memcpy(normal, tn,
         sizeof(tn)); return VEHICLE_MAX + DMGT_MAX + gi; }
+#if DCE_MULTIPLAYER
+    const float coil_max = ti >= 0 || id >= 0 ? *dist : max_dist;
+    const int ci = mp_coil_hit(from, dir, coil_max, radius, dist, normal);
+    if (ci >= 0)
+        return MP_COIL_VID + ci;
+#endif
     return ti >= 0 ? VEHICLE_MAX + ti : id;
 }
 static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
     (void)user;
+#if DCE_MULTIPLAYER
+    if (vi >= MP_COIL_VID)
+        return mp_coil_info((unsigned)(vi - MP_COIL_VID), out);
+#endif
     if (vi >= VEHICLE_MAX + DMGT_MAX) return shield_gen_info(vi - VEHICLE_MAX - DMGT_MAX, out);   /* #142 a shield wall */
     if (vi >= VEHICLE_MAX) {   /* a damage target: a covenant biped's collision model, 125 body vitality, no shield */
         const int ti = vi - VEHICLE_MAX;
@@ -45884,6 +46143,10 @@ static void fx_blast(const float pos[3], const float into[3], float radius) {
 }
 static int vc_damage(void *user, int vi, float fraction) {
     (void)user;
+#if DCE_MULTIPLAYER
+    if (vi >= MP_COIL_VID)
+        return mp_coil_hurt((unsigned)(vi - MP_COIL_VID), fraction);
+#endif
     if (vi >= VEHICLE_MAX + DMGT_MAX) return shield_gen_damage(vi - VEHICLE_MAX - DMGT_MAX, fraction);   /* #142 */
     if (vi >= VEHICLE_MAX) return dmgt_damage(vi - VEHICLE_MAX, fraction);
     if (vi >= 0 && vi < 64 && (gameplay.vehicle_no_damage >> vi & 1u)) return 0;   /* damage.c:1238: the body takes none */
@@ -45893,6 +46156,10 @@ static int vc_damage(void *user, int vi, float fraction) {
  * the effect's damage part; sfx/vehfx.bin, src/vehfx.h): the Ghost, Wraith and Banshee only (the Warthog and the Scorpion have a maximum body vitality of 0 and no effect). */
 static int vc_death(void *user, int vi, gameplay_vehicle_blast_t *out) {
     (void)user;
+#if DCE_MULTIPLAYER
+    if (vi >= MP_COIL_VID)
+        return mp_coil_death((unsigned)(vi - MP_COIL_VID), out);
+#endif
     if (!vehicle_ready || vi < 0 || vi >= VEHICLE_MAX || !vehicles.v[vi].created || vehicles.v[vi].type >= vehicle_defs.type_count) return 0;
     const vehfx_vehicle_t *row = vehfx_vehicle(vehicle_defs.types[vehicles.v[vi].type].vehi_tag);
     vehfx_effect_t e;
@@ -45910,6 +46177,10 @@ static int vc_seat_of(void *user, int slot) {   /* slot -1: the player (his shot
 }
 static float vc_distance(void *user, int vi, const float point[3]) {
     (void)user;
+#if DCE_MULTIPLAYER
+    if (vi >= MP_COIL_VID)
+        return mp_coil_reach((unsigned)(vi - MP_COIL_VID), point);
+#endif
     if (vi >= VEHICLE_MAX + DMGT_MAX) return shield_gen_distance(vi - VEHICLE_MAX - DMGT_MAX, point);   /* #142 */
     if (vi >= VEHICLE_MAX) return dmgt_distance(vi - VEHICLE_MAX, point);
     return vehicle_ready ? vehicle_hull_distance(&vehicles, &vehicle_defs, vi, point) : -1.0f;
@@ -45918,7 +46189,16 @@ static int vc_accelerate(void *user, int vi, const float accel[3]) {
     (void)user;
     return vehicle_ready && vi >= 0 && vi < VEHICLE_MAX ? vehicle_accelerate(&vehicles, &vehicle_defs, vi, accel) : 0;   /* a damage target past VEHICLE_MAX has no scale */
 }
-static const gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, VEHICLE_MAX + DMGT_MAX + SHIELD_GEN_MAX, vc_death, vc_accelerate };
+static const gameplay_vehicle_ops_t vehicle_combat_ops = {
+    vc_ray,
+    vc_info,
+    vc_damage,
+    vc_seat_of,
+    vc_distance,
+    VEHICLE_MAX + DMGT_MAX + SHIELD_GEN_MAX + MP_COIL_SLOTS,
+    vc_death,
+    vc_accelerate,
+};
 
 static int vf_atom(void *user, int list, int index, vehicle_fly_atom_t *out) {
     (void)user;
@@ -59579,6 +59859,8 @@ static void mp_level_step(mp_run_t *r) {
 /* Host authority over the floor; guest only mirrors it. A rerolled model on a multi-item
  * collection and death drops are not carried (F-NET-GUEST-ITEMS). */
 _Static_assert(MP_ITEMS_MAX <= MP_ITEM_SYNC_GATE_BIT && MP_ITEM_SYNC_GATE_BIT < 32u * MP_ITEM_SYNC_WORDS, "ITEMS: every spot, then the gate's bit, in the frame's words");
+_Static_assert(MP_ITEM_SYNC_GATE_BIT < MP_ITEM_SYNC_COIL_BIT, "ITEMS: the coils' bits after the gate's");
+_Static_assert(MP_ITEM_SYNC_COIL_BIT + MP_COIL_MAX <= 32u * MP_ITEM_SYNC_WORDS, "ITEMS: every coil's bit fits");
 static void mp_level_items_sync(mp_run_t *r) {
     if (r->online.ticket.proto != NET_PROTO || !r->items_bound && r->online.ticket.role == NET_ROLE_HOST) return;
     if (r->online.ticket.role == NET_ROLE_GUEST) {
@@ -59589,14 +59871,16 @@ static void mp_level_items_sync(mp_run_t *r) {
             if (at >= 0) placements[at].hidden = !mp_item_sync_bit(r->online.item_mask, s);
         }
         mp_gate_heard(mp_item_sync_bit(r->online.item_mask, MP_ITEM_SYNC_GATE_BIT));   /* #569: the host's gate */
+        mp_coil_heard(r->online.item_mask);   /* the host's blown-up coils */
         return;
     }
-    uint32_t mask[MP_ITEM_SYNC_WORDS] = {0, 0, 0};
+    uint32_t mask[MP_ITEM_SYNC_WORDS] = {0};
     for (unsigned s = 0; s < r->items.count && s < MP_ITEMS_MAX; s++) {
         const int at = r->items.spot[s].placement;
         if (at >= 0 && !placements[at].hidden) mask[s >> 5] |= UINT32_C(1) << (s & 31u);
     }
     if (mp_gate.open) mask[MP_ITEM_SYNC_GATE_BIT >> 5] |= UINT32_C(1) << (MP_ITEM_SYNC_GATE_BIT & 31u);
+    mp_coil_mask(mask);
     const uint32_t now = (uint32_t)timer_ms_gettime64();
     for (unsigned g = 1; g < r->online.ticket.humans; g++) {
         mp_remote_t *o = &r->online.remote[g - 1];

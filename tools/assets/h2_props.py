@@ -14,12 +14,13 @@ into the level mesh: each model is held once, and each placement is culled on it
     antennas, Midship's holo signs) is split into its moving parts, each a spin or swing row;
     the other machines that move otherwise (elevators) stand still;
   - weapons laid out as scenery are skipped (the port's guns are Halo CE's), as before;
-  - the props' solids stay in the level's collision (convert_h2bsp.object_collision), unchanged.
+  - the props' solids stay in the level's collision (convert_h2bsp.object_collision), unchanged, but for a prop that
+    blows up (h2_coil.py: the fusion coils): its solid is a box the engine adds and removes, listed in the 'DCCO' table.
 Tags: MODEL_TAG_BASE + 256 x the arena's place in h2_maps.ARENAS + the model's number: one block per arena, so the arenas a host folder carries never share a tag.
 
   collect(b, mp, shaders) -> (protos, places, gates)      shaders: the material list, the props' shaders appended (as object_sources does)
-  build(short, protos, places, mtable, none, gates, uvx) -> (archive, pl, spins, report, gate)   archive: a 'DCMP' of the models; pl: the 'DCPL' rows; spins: the 'DCSP' table;
-                                                                                            gate: the 'DCGT' table or b\"\""""
+  build(short, protos, places, mtable, none, gates, uvx) -> (archive, pl, spins, report, gate, coil)   archive: a 'DCMP' of the models; pl: the 'DCPL' rows;
+                                                                         spins: the 'DCSP' table; gate: the 'DCGT' table or b\"\"; coil: the 'DCCO' table or b\"\""""
 import struct
 import sys
 from pathlib import Path
@@ -62,6 +63,7 @@ def collect(b, mp, shaders):
     ("<model>#<node>", 1.0), each placed where the closed gate puts it."""
     import h2_objects as h2o
     import h2_level_cut as h2lc
+    import h2_coil
     import h2_gate
     import h2_prop_motion
     short = b.name.split(BS)[-1]
@@ -98,7 +100,8 @@ def collect(b, mp, shaders):
             continue
         key = (name, round(float(pl["scale"]), 4))
         if key not in protos:
-            protos[key] = dict(mesh=m, mt=_shader_rows(m, shaders, index), label=name.split(BS)[-1], spin=spin(mp, pl["tag"]) if pl["kind"] == "machine" else None)
+            protos[key] = dict(mesh=m, mt=_shader_rows(m, shaders, index), label=name.split(BS)[-1], spin=spin(mp, pl["tag"]) if pl["kind"] == "machine" else None,
+                               coil=h2_coil.blast(mp, pl["tag"]))
             if move is not None and move["whole"]:
                 _set_motion(protos[key], move["whole"])
         places.append((key, np.asarray(pl["position"], np.float64), tuple(float(a) for a in pl["angles"])))
@@ -249,6 +252,7 @@ def model_blob(proto, scale, mtable, none, uvx=None):
 
 def build(short, protos, places, mtable, none, gates=(), uvx=None):
     """-> (archive: 'DCMP' of the prop models, pl: 'DCPL' rows, spins: 'DCSP' table, report, gate: the 'DCGT' table of the arena's gate or b"" (h2_gate.table))"""
+    import h2_coil
     import h2_gate
     import h2_weapon_model as wm
     first = MODEL_TAG_BASE + 256 * arena_number(short)
@@ -282,7 +286,18 @@ def build(short, protos, places, mtable, none, gates=(), uvx=None):
         g = dict(g, parts=[p for p in g["parts"] if (p["key"], 1.0) in tags])   # a part cut to nothing has no model and no row
         gate = h2_gate.table(g, [tags[(p["key"], 1.0)] for p in g["parts"]])
         report["gate"] = h2_gate.report(g)
-    return archive, pl, spins, report, gate
+    coils = [(tags[key], protos[key]["coil"], pos, *_bounds(protos[key], key[1]))
+             for key, pos, _ang in places if key in tags and protos[key].get("coil")]
+    if coils:
+        report["coil"] = h2_coil.report(coils)
+    return archive, pl, spins, report, gate, h2_coil.table(coils)
+
+
+def _bounds(proto, scale):
+    """(lo, hi) of the model's drawn vertices at `scale`, in its own space: a coil's solid box."""
+    m = proto["mesh"]
+    pos = np.asarray(m["positions"], np.float64)[np.unique(np.asarray(m["tris"], np.int64))] * scale
+    return pos.min(axis=0), pos.max(axis=0)
 
 
 def _swing_report(swing):
