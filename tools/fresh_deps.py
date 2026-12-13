@@ -47,7 +47,7 @@ SUBMODULES = {
 # sha256 (tree_digest) of the parts of each pinned tree the game compiles or its tests read: a copy without .git is checked by its content.
 TREES = {
     "": (("include", "src", "test", "bench", "example", "Makefile", "README.md", "LICENSE", "AGENTS.md"),
-         "8f86de380669b0c447dd058ed9977cd85f7b686fbebdfc6960cad45ea123facb"),
+         "b96477c9efd813ca92609846f0eab79cf5015f21338c0bdac9c48ac9b56713e7"),
     "third_party/kosmaths": (("include", "tests", "LICENSE"), "11ac121fb80f6305c7f7221a91e5ce021a854662f7cf6e7944cdd6872c66f7df"),
     "third_party/sh4zam": (("include", "source"), "a8b288cf3336396512e01106d002230e5442a50831eda88b9967831adc5f2204"),
 }
