@@ -54915,6 +54915,7 @@ typedef struct {
     mp_bot_self_t self[MP_LEVEL_BOTS];
     mp_bot_out_t out[MP_LEVEL_BOTS];
     uint8_t hop[MP_LEVEL_BOTS];            /* F-MP-BOT-QUIRKS: lift ticks still to apply to bot b's hop (0 = on its feet) */
+    uint8_t jump[MP_LEVEL_BOTS];           /* ticks left of bot b's forward jump (0 = none) */
     mp_bot_trigger_t trig[MP_LEVEL_BOTS];
     float pitch[MP_LEVEL_BOTS];
     uint8_t gren[MP_LEVEL_BOTS];           /* each bot's frags: the human's spawn count (mp_spawn_grenade_max) at each spawn */
@@ -56077,7 +56078,11 @@ MP_NV_SMALL static void mp_level_bot_board(mp_run_t *r, int b, int vi, int item,
     if (seat >= 0 && seat < (int)MP_NV_SEATS && vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, slot)) {
         a->ai_flags |= GP_AI_SEATED;
         dce_memset(a->vel, 0, sizeof a->vel); a->moving = 0;
-        r->ride_ticks[b] = 0; r->hop[b] = 0; r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE;
+        r->ride_ticks[b] = 0;
+        r->hop[b] = 0;
+        r->jump[b] = 0;
+        r->trig[b].held = 0;
+        r->gthrow[b].state = GTHROW_IDLE;
         return;
     }
     float hull[3];
@@ -57807,6 +57812,48 @@ static int mp_level_hop_room(const gameplay_actor_t *a, const mp_bot_out_t *o) {
     return 1;
 }
 
+/* A bot's forward jump: the body leaves its floor at the jump speed up and its walk speed ahead,
+ * and the mover flies it (an airborne AI body keeps its velocity). Only the head room is checked
+ * here; the brain checked the way and the floor ahead (mp_bot_jump_open). While the jump lasts
+ * the walk speed along the jump's way is set again each tick, as the player's instant air control
+ * does: the lip's face stops the body on the way up, and without it the body falls back where it
+ * left. The way stays the one jumped (the brain's unstick way), not the next plan's. */
+#define MP_LEVEL_JUMP_UP 2.1f        /* wu/s, the biped's jump (pm_jump_speed) */
+#define MP_LEVEL_JUMP_HEAD_WU 0.7f   /* over the head: about the jump's top */
+#define MP_LEVEL_JUMP_TICKS 30       /* 1 s: the air control ends here even in a long fall */
+static int mp_level_bot_jump(const gameplay_actor_t *a, int s, const float delta[3]) {
+    if (!amove_on() || amove_falling((unsigned)s))
+        return 0;
+    if (delta[0] == 0.0f && delta[1] == 0.0f)
+        return 0;
+    const float top[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height };
+    const float hi[3] = { top[0], top[1], top[2] + MP_LEVEL_JUMP_HEAD_WU };
+    float v[3];
+    if (!ff_bot_los(NULL, top, hi) || !amove_velocity((unsigned)s, v))
+        return 0;
+    const float dv[3] = {
+        shz_fmaf(delta[0], PM_TICKS, -v[0]),
+        shz_fmaf(delta[1], PM_TICKS, -v[1]),
+        MP_LEVEL_JUMP_UP - v[2],
+    };
+    amove_push((unsigned)s, dv);
+    return 1;
+}
+
+/* The jump's air control: the horizontal velocity becomes `step` wu a tick along `way` (unit). */
+static void mp_level_bot_air_steer(int s, const float way[2], float step) {
+    float v[3];
+    if (!amove_velocity((unsigned)s, v))
+        return;
+    const float speed = step * PM_TICKS;
+    const float dv[3] = {
+        shz_fmaf(way[0], speed, -v[0]),
+        shz_fmaf(way[1], speed, -v[1]),
+        0.0f,
+    };
+    amove_push((unsigned)s, dv);
+}
+
 /* One tick of bot p's body: turn, walk, fire (mp_bot_out_t of this tick). */
 static float mp_level_mode_speed(const mp_run_t *r, int p);   /* the game type's walking speed (below, with the type's other helpers) */
 /* #209: a seated bot. It looks where its brain aims (the gunner's aim is that, mp_level_remote_gun); the driver's pad is mp_level_vehicle_ctl's. A bot in a passenger seat that guns
@@ -57824,7 +57871,10 @@ MP_NV_SMALL static void mp_level_bot_seated(mp_run_t *r, int p, int s, gameplay_
         r->pitch[b] = mp_level_turn(r->pitch[b], shz_atan2f(dz, shz_vec2_magnitude(shz_vec2_init(dx, dy))), MP_LEVEL_TURN);
     } else r->pitch[b] = mp_level_turn(r->pitch[b], 0.0f, MP_LEVEL_TURN);
     dce_memset(gameplay.knock_actor[s], 0, sizeof gameplay.knock_actor[s]);
-    dce_memset(a->vel, 0, sizeof a->vel); a->moving = 0; r->hop[b] = 0;
+    dce_memset(a->vel, 0, sizeof a->vel);
+    a->moving = 0;
+    r->hop[b] = 0;
+    r->jump[b] = 0;
     a->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
     const int driver = vehicle_driver_actor(v) == s, turret = vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_TURRET;
     if (driver) { if (r->self[b].hold && r->ride_ticks[b] < 255 && !(r->match.game.tick & 3)) r->ride_ticks[b]++; }   /* #229: the wait it has spent (once a boarding) */
@@ -57973,7 +58023,13 @@ static float mp_level_bot_range(const mp_run_t *r, unsigned gk) {
 
 static void mp_level_bot_act(mp_run_t *r, int p) {
     const int s = mp_level_bot_slot(p), b = p - 1;
-    if (s < 0) { r->hop[b] = 0; r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE; return; }   /* a death in the wind-up cancels the throw (units.c:2856-2857) */
+    if (s < 0) {   /* a death in the wind-up cancels the throw (units.c:2856-2857) */
+        r->hop[b] = 0;
+        r->jump[b] = 0;
+        r->trig[b].held = 0;
+        r->gthrow[b].state = GTHROW_IDLE;
+        return;
+    }
     gameplay_actor_t *a = &gameplay.actors[s];
     const mp_bot_out_t *o = &r->out[b];
     a->target = -2; a->last_seen = 0.0f;   /* no campaign target, ever (firefight_range_spawn) */
@@ -57988,9 +58044,11 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         r->pitch[b] = mp_level_turn(r->pitch[b], 0.0f, MP_LEVEL_TURN);
     }
     float delta[3] = { 0.0f, 0.0f, 0.0f };
+    const float pace = (float)mp_bot_speed_pct(&r->bot[b]) * 0.01f;   /* a stroll with no target */
+    const float run = r->speed * r->match.game.p[p].speed * mp_level_mode_speed(r, p);
+    const float step = run * pace * GP_STEP;
     if (o->move) {
         const float dx = o->move_to[0] - a->pos[0], dy = o->move_to[1] - a->pos[1], len = shz_vec2_magnitude(shz_vec2_init(dx, dy));
-        const float step = r->speed * r->match.game.p[p].speed * mp_level_mode_speed(r, p) * (float)mp_bot_speed_pct(&r->bot[b]) * 0.01f * GP_STEP;   /* a walker strolls with no target */
         if (len > 0.05f) { const float k = shz_fminf(len, step) / len; delta[0] = dx * k; delta[1] = dy * k; }
     }
 #if WPN_H2_KINDS
@@ -58009,6 +58067,14 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         a->moving = 1;   /* control.moving for one tick (GP_MOVING_TICKS, gameplay.c: 1 with GP_MOVE_GROUPS 1) */
     } else a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
     if (o->hop && !r->hop[b] && !o->crouch && !amove_falling((unsigned)s) && mp_level_hop_room(a, o)) r->hop[b] = MP_HOP_LIFT_TICKS;   /* the jumper's hop (above) */
+    if (r->jump[b] && amove_falling((unsigned)s)) {
+        mp_level_bot_air_steer(s, r->bot[b].unstick_dir, step);
+        r->jump[b]--;
+    } else {
+        r->jump[b] = 0;
+    }
+    if (o->jump && !r->hop[b] && !r->jump[b] && mp_level_bot_jump(a, s, delta))
+        r->jump[b] = MP_LEVEL_JUMP_TICKS;
     if (r->hop[b]) {
         static const float lift[MP_HOP_LIFT_TICKS] = { 0.24f, 0.14f, 0.08f, 0.04f };
         a->pos[2] += lift[MP_HOP_LIFT_TICKS - r->hop[b]];

@@ -13,9 +13,13 @@ static float wall_x;
 static int floor_on = 1;
 static float floor_ymin = -1.0e9f;
 static int rays_cast;
+static float pipe_z = 1.0e9f;   /* a pipe across the world: a ray wholly above it is shut */
+
 static int los(void *user, const float a[3], const float b[3]) {
     (void)user;
     rays_cast++;
+    if (a[2] > pipe_z && b[2] > pipe_z)
+        return 0;
     if (floor_on && (a[2] < 0.0f) != (b[2] < 0.0f) && a[1] >= floor_ymin) return 0;
     return !(wall_on && ((a[0] < wall_x) != (b[0] < wall_x)));
 }
@@ -706,6 +710,7 @@ int main(void) {
         reset(1);
         grid();
         world.nav = &nav; world.stuck_watch = 1;
+        pipe_z = 0.6f;   /* over the hop's way, under the jump's: the hop / crouch / around turns */
         mp_bot_init(&b, 0, MP_SKILL_NORMAL, 3);
         body[0].pos[0] = 1.0f; body[0].pos[1] = 1.0f;
         int blocked_at = -1, unstick = 0;
@@ -741,6 +746,29 @@ int main(void) {
         body[0].pos[0] = 3.0f;   /* it got out: progress clears the stand-still */
         world.tick++; think(&b, 8, &o);
         CHECK(b.stuck_why == MP_STUCK_NONE, "progress: no stand-still");
+        pipe_z = 1.0e9f;
+        world.nav = NULL;
+    }
+    /* A lip under the jump's top (the way open at 0.75 wu, a floor ahead): the recovery jumps */
+    {
+        reset(1);
+        grid();
+        world.nav = &nav;
+        world.stuck_watch = 1;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 3);
+        body[0].pos[0] = 1.0f;
+        body[0].pos[1] = 1.0f;
+        int blocked = 0;
+        for (world.tick = 0; world.tick < 200 && !blocked; world.tick++) {
+            think(&b, 8, &o);
+            if (world.tick % 30 == 0)
+                mp_bot_plan(&b, &world, &work, 0);
+            blocked = b.stuck_why == MP_STUCK_BLOCKED;
+        }
+        CHECK(blocked && o.jump && !o.hop && !o.crouch, "a clear way over a lip: one jump");
+        world.tick++;
+        think(&b, 8, &o);
+        CHECK(o.move && !o.jump, "the jump is asked once");
         world.nav = NULL;
     }
     /* #256 (her rule 2026-11-10: a bot pushing against something goes a random way after about 1 s, never off a cliff): a wall 0.5 wu ahead (the hop's way is shut at the

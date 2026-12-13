@@ -293,6 +293,7 @@ typedef struct {
     float move_to[3], aim_at[3];
     uint8_t move, aim, fire, grenade;
     uint8_t crouch, hop;   /* quirks: hold the crouch this tick (a teabag); ask the body for one hop (the level checks the room) */
+    uint8_t jump;          /* one forward jump over a lip (the level checks the head room) */
     int8_t climb;          /* #227 CLIMB: +1 / -1 on a ladder link going up / down (the level gives the mover the look up / down), 0 not */
 } mp_bot_out_t;
 
@@ -1109,16 +1110,31 @@ static inline void mp_bot_avoid(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
  * without a world): 1. Up to 3 rays, once a recovery. */
 #define MP_BOT_OPEN_HIGH_WU 0.45f   /* chest: a wall, a crate, a vehicle shut it; a lip under it does not (the hop) */
 #define MP_BOT_OPEN_LOW_WU 0.2f     /* knees: a pipe or a beam above it does not shut it (the crouch) */
-static inline int mp_bot_way_open(const mp_bot_world_t *w, const float me[3], shz_vec2_t dir, float h) {
+static inline int mp_bot_way_open_to(const mp_bot_world_t *w, const float me[3], shz_vec2_t dir,
+                                     float h, float floor_top) {
     if (!w->los) return 1;
     const float a[3] = { me[0], me[1], me[2] + h }, e[3] = { me[0] + dir.x * 2.0f, me[1] + dir.y * 2.0f, me[2] + h };
     if (!w->los(w->user, a, e)) return 0;
     for (int k = 1; k <= 2; k++) {
         const float x = me[0] + dir.x * (float)k, y = me[1] + dir.y * (float)k;
-        const float from[3] = { x, y, me[2] + 0.5f }, to[3] = { x, y, me[2] - 0.25f };
+        const float from[3] = { x, y, me[2] + floor_top }, to[3] = { x, y, me[2] - 0.25f };
         if (w->los(w->user, from, to)) return 0;   /* nothing under it: a ledge */
     }
     return 1;
+}
+static inline int mp_bot_way_open(const mp_bot_world_t *w, const float me[3], shz_vec2_t dir,
+                                  float h) {
+    return mp_bot_way_open_to(w, me, dir, h, 0.5f);
+}
+
+/* The jump's top lifts the feet about 0.69 wu (2.1 wu/s up against 3.21 wu/s^2): a lip under
+ * MP_BOT_JUMP_CLEAR_WU with the way open above it and a floor on top is jumped, not hopped. */
+#define MP_BOT_JUMP_CLEAR_WU 0.75f
+#define MP_BOT_JUMP_FLOOR_WU 1.0f   /* the floor ahead is looked for from this high down */
+static inline int mp_bot_jump_open(const mp_bot_world_t *w, const float me[3], shz_vec2_t dir) {
+    if (!w->los)
+        return 0;   /* no rays: no lip to see, the old hop */
+    return mp_bot_way_open_to(w, me, dir, MP_BOT_JUMP_CLEAR_WU, MP_BOT_JUMP_FLOOR_WU);
 }
 /* The route is walked to its end: no node left, none to plan. */
 static inline int mp_bot_route_done(const mp_bot_t *b) {
@@ -1170,9 +1186,14 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
     const float len = shz_vec2_magnitude(way);
     shz_vec2_t dir = shz_vec2_init(0.0f, 0.0f);
     int open = 0;
+    int jump = 0;
     if (kind != MP_UNSTICK_AROUND && len > 0.05f) {   /* over / under: the way it was going, when that way is open above a lip (hop) or under a pipe (crouch) */
         dir = shz_vec2_scale(way, 1.0f / len);
-        open = mp_bot_way_open(w, me, dir, kind == MP_UNSTICK_HOP ? MP_BOT_OPEN_HIGH_WU : MP_BOT_OPEN_LOW_WU);
+        jump = mp_bot_jump_open(w, me, dir);   /* a lip under the jump's top: on either turn */
+        if (jump)
+            kind = MP_UNSTICK_HOP;
+        const float h = kind == MP_UNSTICK_HOP ? MP_BOT_OPEN_HIGH_WU : MP_BOT_OPEN_LOW_WU;
+        open = jump || mp_bot_way_open(w, me, dir, h);
     }
     if (!open) {   /* #256: one random way that is open and has floor (never off a ledge) */
         kind = MP_UNSTICK_AROUND;
@@ -1189,7 +1210,9 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
     b->unstick_dir[0] = dir.x; b->unstick_dir[1] = dir.y;
     b->unstick_until = w->tick + MP_BOT_UNSTICK_TICKS;
     o->move = 1;
-    o->hop = kind == MP_UNSTICK_HOP;   /* one hop as it sets off (the level lifts it only with room over the head and a floor ahead) */
+    /* one hop as it sets off (the level lifts it only with room over the head and a floor ahead) */
+    o->hop = kind == MP_UNSTICK_HOP && !jump;
+    o->jump = (uint8_t)jump;   /* or one forward jump over the lip */
     o->crouch = kind == MP_UNSTICK_CROUCH;
     o->move_to[0] = me[0] + dir.x * 2.0f; o->move_to[1] = me[1] + dir.y * 2.0f; o->move_to[2] = me[2];
 }
@@ -1237,7 +1260,7 @@ static inline void mp_bot_climb(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
     const float *f = mp_bot_shaft(w->nav, to) ? p : w->nav->nodes[from].pos;
     o->move_to[0] = f[0]; o->move_to[1] = f[1];
     o->climb = p[2] > me[2] ? 1 : -1;
-    o->fire = o->grenade = o->hop = 0;
+    o->fire = o->grenade = o->hop = o->jump = 0;
 }
 
 static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, int *rays, mp_bot_out_t *o) {
@@ -1283,7 +1306,18 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     default: break;   /* SPAWN: stand and look */
     }
     if (b->seat) o->grenade = 0;   /* #209: no throw from a seat (as a guest's: mp_level_remote_passenger_fire) */
-    if (b->seat == MP_SEAT_RIDE || (b->seat == MP_SEAT_DRIVE && s->hold)) { o->move = o->crouch = o->hop = o->climb = 0; b->stuck_ref[0] = w->body[b->self].pos[0]; b->stuck_ref[1] = w->body[b->self].pos[1]; b->stuck_tick = w->tick; return; }   /* a gun or passenger seat: it aims and fires, the driver moves it */
+    /* a gun or passenger seat: it aims and fires, the driver moves it */
+    if (b->seat == MP_SEAT_RIDE || (b->seat == MP_SEAT_DRIVE && s->hold)) {
+        o->move = 0;
+        o->crouch = 0;
+        o->hop = 0;
+        o->jump = 0;
+        o->climb = 0;
+        b->stuck_ref[0] = w->body[b->self].pos[0];
+        b->stuck_ref[1] = w->body[b->self].pos[1];
+        b->stuck_tick = w->tick;
+        return;
+    }
     mp_bot_teabag(b, w, s, o);
     mp_bot_climb(b, w, o);
     mp_bot_stuck(b, w, o);

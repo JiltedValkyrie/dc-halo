@@ -56,6 +56,7 @@ static mp_bot_out_t out[MP_SIM_BODIES];
 static mp_item_t item[MP_SIM_ITEMS];
 static float start[MP_SIM_STARTS][4];
 static float yaw[MP_SIM_BODIES];
+static int jumpt[MP_SIM_BODIES];   /* ticks left of each body's jump air control */
 static int hop[MP_SIM_BODIES], born[MP_SIM_BODIES], trace[MP_SIM_BODIES], persona[MP_SIM_BODIES], was_air[MP_SIM_BODIES], said_stuck[MP_SIM_BODIES];
 static int16_t explore[MP_SIM_BODIES];
 static uint16_t walk_a[MP_SIM_BODIES];   /* the route link each body walks: from node */
@@ -100,6 +101,28 @@ static int hop_room(int i, const mp_bot_out_t *o) {   /* level.c mp_level_hop_ro
     return 1;
 }
 
+static int jump(int i, const float delta[3]) {   /* level.c mp_level_bot_jump */
+    const float *p = body[i].pos;
+    if (amove_falling((unsigned)i) || (delta[0] == 0.0f && delta[1] == 0.0f))
+        return 0;
+    const float top[3] = { p[0], p[1], p[2] + 0.7f }, hi[3] = { p[0], p[1], p[2] + 1.4f };
+    float v[3];
+    if (!los(NULL, top, hi) || !amove_velocity((unsigned)i, v))
+        return 0;
+    const float dv[3] = { delta[0] * PM_TICKS - v[0], delta[1] * PM_TICKS - v[1], 2.1f - v[2] };
+    amove_push((unsigned)i, dv);
+    return 1;
+}
+
+/* level.c mp_level_bot_air_steer */
+static void air_steer(int i, const float way[2], float step) {
+    float v[3];
+    if (!amove_velocity((unsigned)i, v))
+        return;
+    const float dv[3] = { way[0] * step * PM_TICKS - v[0], way[1] * step * PM_TICKS - v[1], 0.0f };
+    amove_push((unsigned)i, dv);
+}
+
 static void row_sample(int i, int32_t tick) {
     const float *p = body[i].pos;
     int q[3];
@@ -134,7 +157,12 @@ static void spawn(int i, int n_starts, int32_t tick) {
     const float *s = start[next() % (uint32_t)n_starts];
     memcpy(body[i].pos, s, 12);
     yaw[i] = s[3];
-    body[i].alive = 1; hop[i] = 0; born[i] = tick; was_air[i] = 0; explore[i] = MP_NAV_NONE;
+    body[i].alive = 1;
+    hop[i] = 0;
+    jumpt[i] = 0;
+    born[i] = tick;
+    was_air[i] = 0;
+    explore[i] = MP_NAV_NONE;
     walk_a[i] = MP_SIM_NO_LINK;
     walk_b[i] = MP_SIM_NO_LINK;
     amove_reset((unsigned)i);
@@ -216,7 +244,7 @@ int main(int argc, char **argv) {
         body[i].team = (int8_t)i; body[i].camo = 1;   /* no fights: nobody is seen (mp_bot_sees), the radar is off below */
         spawn(i, ns, 0);
     }
-    unsigned stuck = 0, falls = 0, hops = 0, tels = 0;
+    unsigned stuck = 0, falls = 0, hops = 0, jumps = 0, tels = 0;
     const int verbose = getenv("SIMWALK_VERBOSE") != NULL;   /* SB rows: why each block happened (mp_simwalk.py reads none of them) */
     for (int32_t tick = 1; tick <= ticks; tick++) {
         mp_bot_world_t w;
@@ -243,9 +271,9 @@ int main(int argc, char **argv) {
             float *p = body[i].pos;
             if (o->move) yaw[i] = turn(yaw[i], shz_atan2f(o->move_to[1] - p[1], o->move_to[0] - p[0]), MP_LEVEL_TURN);
             float delta[3] = { 0.0f, 0.0f, 0.0f };
+            const float step = speed * (float)mp_bot_speed_pct(&bot[i]) * 0.01f * GP_STEP;
             if (o->move) {
                 const float dx = o->move_to[0] - p[0], dy = o->move_to[1] - p[1], len = shz_vec2_magnitude(shz_vec2_init(dx, dy));
-                const float step = speed * (float)mp_bot_speed_pct(&bot[i]) * 0.01f * GP_STEP;
                 if (len > 0.05f) { const float k = shz_fminf(len, step) / len; delta[0] = dx * k; delta[1] = dy * k; }
             }
             const float was[3] = { p[0], p[1], p[2] };
@@ -254,6 +282,17 @@ int main(int argc, char **argv) {
             amove_step((unsigned)i, &wh, (uint32_t)tick, p, delta);   /* a still body too: level.c's settle pass gives it the same tick of gravity */
             for (int k = 0; k < 3; k++) body[i].vel[k] = (p[k] - was[k]) * 30.0f;
             if (o->hop && !hop[i] && !o->crouch && !amove_falling((unsigned)i) && hop_room(i, o)) { hop[i] = MP_HOP_LIFT_TICKS; hops++; row_event(i, tick, 'J'); }
+            if (jumpt[i] && amove_falling((unsigned)i)) {
+                air_steer(i, bot[i].unstick_dir, step);
+                jumpt[i]--;
+            } else {
+                jumpt[i] = 0;
+            }
+            if (o->jump && !hop[i] && !jumpt[i] && jump(i, delta)) {
+                jumpt[i] = 30;
+                jumps++;
+                row_event(i, tick, 'J');
+            }
             if (hop[i]) {
                 static const float lift[MP_HOP_LIFT_TICKS] = { 0.24f, 0.14f, 0.08f, 0.04f };
                 p[2] += lift[MP_HOP_LIFT_TICKS - hop[i]];
@@ -289,6 +328,7 @@ int main(int argc, char **argv) {
             if (trace[i] && !(tick % MP_SIM_SAMPLE)) row_sample(i, tick);
         }
     }
-    printf("SIM END stuck %u falls %u hops %u teleports %u\n", stuck, falls, hops, tels);
+    printf("SIM END stuck %u falls %u hops %u teleports %u jumps %u\n",
+           stuck, falls, hops, tels, jumps);
     return 0;
 }
