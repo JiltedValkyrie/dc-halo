@@ -21,6 +21,9 @@ static inline int serial_menu_tier(int v) { return v > 0 && v <= SERIAL_TIERS ? 
 static inline int serial_menu_next(int v) { return (serial_menu_tier(v) + 1) % SERIAL_TIERS + 1; }
 
 void serial_out_set(int tier);  /* OFF turns dbgio off, any other tier on */
+/* The lowest tier in force whatever serial_out_set asks (the network log: OFF would stop
+ * every dbgio device, not only the cable). SERIAL_OFF: no floor. */
+void serial_out_floor(int tier);
 int serial_out_tier(void);
 void serial_out_pause(void);     /* a probe whose failed try prints (heap_probe_largest): no row, whatever the tier */
 void serial_out_resume(void);    /* back to the tier: still off when it is OFF */

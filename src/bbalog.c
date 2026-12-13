@@ -19,6 +19,7 @@
 #include <kos/irq.h>
 #include <kos/mutex.h>
 #include "dce_mem.h"
+#include "serial_out.h"
 
 #define BBALOG_RING_BYTES 4096u
 #define BBALOG_RING_MASK (BBALOG_RING_BYTES - 1u)
@@ -294,6 +295,7 @@ static void bbalog_start(void)
     bbalog_previous_device = dbgio_dev_get();
     dbgio_add_handler(&bbalog_handler);
     dbgio_dev_select(BBALOG_DEVICE);
+    serial_out_floor(SERIAL_FULL);   /* a serial-OFF image turns dbgio off for every device */
     printf("BBALOG on: UDP broadcast port %u, adapter uses about %d KB of heap\n",
            BBALOG_PORT, BBALOG_HEAP_KB);
 }
@@ -302,6 +304,7 @@ static void bbalog_stop(void)
 {
     printf("BBALOG off: %lu bytes lost to a full ring\n", (unsigned long)bbalog_lost_bytes);
     mutex_lock(&bbalog_lock);
+    serial_out_floor(SERIAL_OFF);
     if (bbalog_previous_device)
         dbgio_dev_select(bbalog_previous_device);
     dbgio_remove_handler(&bbalog_handler);

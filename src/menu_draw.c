@@ -1312,7 +1312,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
                 "OFF", "ON", "NO ADAPTER", "DCLOAD", "BUSY"
             };
             *label = "NET LOG";
-            *note = "Sends the log over the network. Uses 115 KB. Needs SERIAL LOG on.";
+            *note = "Sends the log over the network. Uses 115 KB.";
             lang_snprintf(value, cap, "%s", states[bbalog_state()]);
             break;
         }

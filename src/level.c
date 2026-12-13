@@ -32792,8 +32792,9 @@ static void video_apply_options(const video_t *video) {
     {   /* F-SERIAL-OFF: DEBUG SERIAL LOG (a dev image; 0 = the image's SERIAL_BOOT), else SERIAL_BOOT. OFF sends nothing, ERRORS the QUIET rows, FULL every row (a release image: and the flood, as before), FLOOD (PARITYTEST) the flood too */
         const int tier = menu_dev_image && video && video->debug_serial ? video->debug_serial - 1 : SERIAL_BOOT;
         serial_out_set(tier);
-        serial_verbose = tier >= SERIAL_FULL;
-        serial_flood = tier == SERIAL_FLOOD || (tier == SERIAL_FULL && !SERIAL_VERBOSE);
+        const int live = serial_out_tier();   /* the network log keeps it at FULL or above */
+        serial_verbose = live >= SERIAL_FULL;
+        serial_flood = live == SERIAL_FLOOD || (live == SERIAL_FULL && !SERIAL_VERBOSE);
     }
     sfx_log_verbose = serial_verbose;
     env_caps_apply();   /* again: COMPARE > SPHERE CAP OFF reads dbg_bits */
