@@ -754,6 +754,18 @@ static inline int mp_bot_wander_node(mp_bot_t *b, const mp_bot_world_t *w) {
 static inline void mp_bot_no_route(mp_bot_t *b, int32_t tick) { b->plan_failed = 0; b->unreach_until = tick + MP_BOT_UNREACH_TICKS; }
 static inline int mp_bot_unreachable(const mp_bot_t *b, int32_t tick) { return tick < b->unreach_until; }
 
+/* The last plan, made for the item it walks to, gives no way there: none found, or the capped
+ * search stopped where the bot stands (an item on a ledge only a jump reaches). */
+static inline int mp_bot_item_no_route(const mp_bot_t *b, const mp_bot_world_t *w) {
+    if (b->need_route || b->goal_item < 0)
+        return 0;
+    const int no_step = b->route_n == 0 && b->route_more;
+    if (!b->plan_failed && !no_step)
+        return 0;
+    const float *p = w->item[b->goal_item].pos;
+    return p[0] == b->goal_pos[0] && p[1] == b->goal_pos[1] && p[2] == b->goal_pos[2];
+}
+
 /* Roam goal: a Team Slayer follower keeps to its mate; else the item it wants most for the walk (value x the persona's pref over distance), else a
  * wander node; kept until reached or gone. */
 static inline void mp_bot_roam(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
@@ -770,9 +782,14 @@ static inline void mp_bot_roam(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_
     const mp_bot_persona_t *p = mp_bot_persona(b);
     const mp_bot_style_t *st = mp_bot_style(b);
     if (b->goal_item >= 0 && (b->goal_item >= w->item_count || !mp_bot_item_wanted(b, w, b->goal_item))) b->goal_item = -1;
-    const int give_up = b->plan_failed && w->tick >= b->plan_tick;   /* no route a second ago: another goal */
+    const int item_lost = mp_bot_item_no_route(b, w);   /* no way to the item: another at once */
+    const int give_up = item_lost || (b->plan_failed && w->tick >= b->plan_tick);
     if (give_up) {
         mp_bot_no_route(b, w->tick);
+        if (item_lost) {
+            b->route_more = 0;
+            b->plan_tick = w->tick;   /* the next goal plans now, not a second later */
+        }
         if (b->goal_item >= 0) {
             if (b->goal_item < MP_BOT_ITEM_BITS) b->items_unreach[(unsigned)b->goal_item >> 5] |= 1u << ((unsigned)b->goal_item & 31u);
             b->skip_item = b->goal_item; b->goal_item = -1;
