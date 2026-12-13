@@ -72,4 +72,8 @@ const char *level_save_message(void);
  * was written (no VMU, VMU full, write failed, nothing to save); level_save_message() says which. Used by XTREME in a running game (menu.h launch_level 8). */
 int level_save_for_quit(void);
 
+/* A disc prompt resets the filesystem: the in-play readers stop first (1: the texture reader
+ * ran), and on B the texture reader starts again. */
+int level_disc_readers_stop(void);
+void level_disc_readers_resume(void);
 #endif

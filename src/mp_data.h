@@ -19,6 +19,9 @@ typedef struct { uint32_t build, map_crc; int error; } mp_data_result_t;
 int mp_data_begin(int map);             /* 0 started, -1 busy/unavailable */
 int mp_data_poll(mp_data_result_t *r);  /* 1 success, -1 no request */
 void mp_data_cancel(void);              /* ends the request (native: asynchronous, poll until terminal) */
+/* Before a disc prompt resets the filesystem: a content read under way ends and its thread
+ * is joined. The lobby's next poll then fails with a data error. */
+void mp_data_stop(void);
 uint32_t mp_data_build(void);           /* this image's version value, equal or refuse (net_proto.h HELLO) */
 uint32_t mp_data_map_crc(int map);      /* the wire and listing map_crc: from the version value and the map, not the disc */
 #ifndef DCE_OPENCE

@@ -2927,6 +2927,26 @@ static int torch_c_bake(const pak_texture *e, const torch_c_list_t *lst, int idx
 #endif
 #include "tex_async.h"   /* #596: in-play texture reads on the reader thread */
 #if DCE_MULTIPLAYER
+#include "mp_data.h"
+#endif
+
+/* Before a disc prompt resets the filesystem: the in-play readers stop, so none reads
+   through a handle the reset closes. 1 when the texture reader was running. */
+int level_disc_readers_stop(void) {
+    const int ran = tex_async_running();
+    tex_async_stop();
+#if DCE_MULTIPLAYER
+    mp_data_stop();
+#endif
+    return ran;
+}
+
+/* The prompt was left with B and the level is still resident: the texture reader opens its
+   files again on the disc now in the drive. */
+void level_disc_readers_resume(void) {
+    tex_async_start();
+}
+#if DCE_MULTIPLAYER
 #include "sh4der_pvrx.h"   /* level pictures to RAM and back (tex_spill) */
 #endif
 #include "pvrx_bench.h"

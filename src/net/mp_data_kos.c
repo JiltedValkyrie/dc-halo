@@ -59,6 +59,18 @@ int mp_data_poll(mp_data_result_t *result) {
     result->build = mp_data_build(); result->map_crc = request_map < 0 ? 0u : mp_data_map_crc(request_map); result->error = 0;
     return 1;
 }
+void mp_data_stop(void) {
+#if DCE_OPENCE
+    if (data_native_busy()) {
+        data_job.cancel = 1;
+        thd_join(data_job.thread, NULL);
+        data_job.thread = NULL;
+        printf("MPDATA: content read stopped for a disc prompt\n");
+    }
+#endif
+    request_active = 0;
+}
+
 void mp_data_cancel(void) {
 #if DCE_OPENCE
     if (data_native_busy()) data_job.cancel = 1;

@@ -17,6 +17,7 @@
 #include <sys/stat.h>
 #include "disc_swap.h"
 #include "disc_prompt.h"
+#include "level.h"
 #include "loading.h"
 #include "map.h"
 #include "menu.h"
@@ -78,11 +79,33 @@ static volatile int look_found;
 static int look_reset_next;   /* reset_fs asked: the next look runs iso_reset first */
 static int look_reset;
 
+/* The readers stop once a prompt, on the look thread before its first reset (level.c): a
+ * join stuck on the drive then makes the look late, never the frames. */
+static volatile int readers_stopped;   /* written on the look thread, read after the drain */
+static volatile int readers_had_tex;
+static void readers_quiet(void) {
+    if (readers_stopped)
+        return;
+    readers_stopped = 1;
+    readers_had_tex = level_disc_readers_stop();
+}
+
+/* After a prompt, once no look runs: on B the texture reader starts again; on a found disc
+ * the load that follows starts it. */
+static void readers_back(disc_swap_result_t r) {
+    if (readers_stopped && readers_had_tex && r != DISC_SWAP_OK)
+        level_disc_readers_resume();
+    readers_stopped = 0;
+    readers_had_tex = 0;
+}
+
 static void *look_main(void *arg) {
     struct stat st;
     (void)arg;
-    if (look_reset)
+    if (look_reset) {
+        readers_quiet();
         iso_reset();
+    }
     look_found = stat(look_file, &st) == 0;
     look_running = 0;
     return NULL;
@@ -257,6 +280,7 @@ static int prompt_run(file_ask_t *ask, unsigned map) {
     b_pressed = 0;
     const disc_swap_result_t r = disc_swap_ensure(&io, map, ask ? 0 : disc_single_image(), &shown);   /* single image: OK at once, a missing file is the load's error */
     look_drain(wait_frame, NULL);   /* B during a look: the prompt stays until the drive is free */
+    readers_back(r);
     prompt_stage[0] = 0;
     if (shown) {
         loading_set_banner(NULL);
@@ -356,6 +380,7 @@ int disc_gate_run(const char *path, unsigned disc, unsigned map, const disc_gate
     unsigned shown = 0;
     const disc_swap_result_t r = path ? disc_swap_run(&io, 0, &shown) : disc_swap_ensure(&io, map, disc_single_image(), &shown);
     look_drain(gate_look_frame, &g);   /* B during a look: the menu draws until the drive is free */
+    readers_back(r);
     if (shown) printf("DISC GATE: %s (disc %u) %s after %u prompt(s)\n", path ? path : "map", path ? disc : (unsigned)(map_info(map) ? map_info(map)->disc : 0),
                       r == DISC_SWAP_OK ? "found" : "cancelled", shown);
     return r == DISC_SWAP_OK;
