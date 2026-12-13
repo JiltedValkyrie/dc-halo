@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # which builds need it.
 # tools/setup-repos.ps1 holds the same names, folders, urls and refs; keep the two equal by hand.
 REPOS = {
-    "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "2e128b0afd57dba995c7ce975281f5ca3fbd19d3", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
+    "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "a45b54b49e02d287b52505c1f8ff8e508cada959", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
     "Invader definitions": ("third_party/invader", "https://github.com/SnowyMouse/invader.git", None, "src/tag/hek/definition", ("campaign", "multiplayer", "both")),
     "OpenCE": ("third_party/OpenCE", "https://github.com/OpenCommunityEdition/OpenCE.git", None, ".git", ("multiplayer", "both")),
 }

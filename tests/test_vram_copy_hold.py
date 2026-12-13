@@ -35,6 +35,7 @@ sh4der_pvrx_guard_t *sh4der_pvrx_guard(void);
 #define SH4DER_DMAQ_DOWN 1
 #define SH4DER_DMAQ_FULL (-1)
 #define SH4DER_DMAQ_OFF (-3)
+#define SH4DER_DMAQ_MISUSE (-4)
 typedef struct {
     int dir;
     uint32_t vram;

@@ -8,8 +8,12 @@
 #include <kos/thread.h>
 #include <arch/timer.h>
 #include "vram_copy.h"
+#include "gd_read.h"
 #include "sh4der_dmaq.h"
 #include "dce_mem.h"
+#ifdef _arch_dreamcast
+#include <dc/cdrom.h>
+#endif
 
 #define VRAM_RECS 20u                 /* copies queued or ended and not yet read: the queue's
                                          16, and the ended ones a frame reads late */
@@ -17,6 +21,9 @@
 #define VRAM_WAIT_US 500000u          /* one wait for the queue to empty */
 #define VRAM_IDLE_POLL_MS 1           /* a halted queue: the channel read again after this */
 #define VRAM_HANG_ROW_US 3000000u     /* a waiting copy this late prints which one it is */
+#define GD_WAITED_US 1000u            /* a GD-ROM read that waited this long for a copy counts */
+#define GD_GIVE_UP_US 2000000u        /* a copy that keeps the channel this long fails the read */
+#define GD_GIVE_UP_ROWS 4u            /* rows a load for a failed read; the count goes on */
 
 typedef struct {
     vram_job_t *job;                  /* NULL: a waiting copy, or a job cancelled early */
@@ -30,6 +37,12 @@ typedef struct {
 static vram_rec_t recs[VRAM_RECS];
 static uint8_t late_said;             /* one late-copy row a load */
 static uint8_t inside_said;           /* one row a load for a waiting copy inside a frame */
+/* GD-ROM reads and PVR DMA copies both run on the SH-4's DMA channel 0 (Holly's DDT
+   requests); one beside the other can leave the GD-ROM read waiting for good. A GD-ROM read
+   shuts the queue's gate (sh4der_dmaq_pause) and runs once the channel is idle. */
+static uint32_t gd_waits;             /* reads that waited for a running copy, this load */
+static uint32_t gd_wait_us;           /* their wait, this load */
+static uint32_t gd_give_ups;          /* reads failed: a copy kept the channel, this load */
 static uint32_t table_full;           /* refusals since the last PVR start for want of a free
                                          record: a copy tried each frame counts each time */
 
@@ -142,9 +155,14 @@ static int scene_closed(void) {
     return !sh4der_pvrx_guard()->open;
 }
 
-/* Between scenes: every queued copy ends. 1 when the queue is empty. */
+/* Between scenes: every queued copy ends. 1 when the queue is empty. A GD-ROM read on
+   another thread holds the gate shut: the wait starts once it has returned. */
 static int queue_drain(void) {
-    const int got = sh4der_dmaq_wait(VRAM_WAIT_US);
+    int got = sh4der_dmaq_wait(VRAM_WAIT_US);
+    while (got == SH4DER_DMAQ_MISUSE && scene_closed()) {
+        thd_sleep(VRAM_IDLE_POLL_MS);
+        got = sh4der_dmaq_wait(VRAM_WAIT_US);
+    }
     vram_job_pump();
     return got == 0;
 }
@@ -263,10 +281,24 @@ int vram_channel_free(void) {
     return sh4der_dmaq_pending() == 0u;
 }
 
+/* Once a load: how often a GD-ROM read (music, sound and file reads, also those during
+   play) waited for a running PVR copy, and how many a copy failed. */
+static void gd_row(void) {
+    if (!gd_waits && !gd_give_ups)
+        return;
+    printf("DISC DMA: %lu reads waited for PVR copies, %lu ms; %lu reads failed\n",
+           (unsigned long)gd_waits, (unsigned long)(gd_wait_us / 1000u),
+           (unsigned long)gd_give_ups);
+    gd_waits = 0;
+    gd_wait_us = 0;
+    gd_give_ups = 0;
+}
+
 /* After pvr_init: the queue takes the channel and its end interrupt. */
 void vram_dma_on(void) {
     late_said = 0;
     inside_said = 0;
+    gd_row();
     if (table_full)
         printf("VRAM COPY: %lu copy refusals (no free record) since the last PVR start\n",
                (unsigned long)table_full);
@@ -322,3 +354,48 @@ void vram_dma_off(void) {
             rec_free(r);
     }
 }
+
+#ifdef _arch_dreamcast
+/* A read a copy kept from the channel: a row for the first few a load, all in the count. */
+static void gd_give_up_row(void) {
+    gd_give_ups++;
+    if (gd_give_ups > GD_GIVE_UP_ROWS)
+        return;
+    printf("DISC DMA: a PVR copy kept the channel %u s, the disc read fails\n",
+           GD_GIVE_UP_US / 1000000u);
+}
+
+/* The queue's gate shuts and the running copy ends; a copy pushed meanwhile waits until
+   vram_gd_read_end. 0: read now. -1: a copy kept the channel GD_GIVE_UP_US; do not read and
+   do not call vram_gd_read_end. */
+int vram_gd_read_begin(void) {
+    const uint64_t t0 = timer_us_gettime64();
+    while (!sh4der_dmaq_pause()) {
+        if (timer_us_gettime64() - t0 >= GD_GIVE_UP_US) {
+            gd_give_up_row();
+            return -1;
+        }
+        thd_sleep(VRAM_IDLE_POLL_MS);
+    }
+    const uint32_t waited = (uint32_t)(timer_us_gettime64() - t0);
+    if (waited >= GD_WAITED_US) {
+        gd_waits++;
+        gd_wait_us += waited;
+    }
+    return 0;
+}
+
+void vram_gd_read_end(void) {
+    (void)sh4der_dmaq_resume();
+}
+
+int __real_cdrom_read_sectors_ex(void *buffer, uint32_t sector, size_t cnt, bool dma);
+int __wrap_cdrom_read_sectors_ex(void *buffer, uint32_t sector, size_t cnt, bool dma);
+int __wrap_cdrom_read_sectors_ex(void *buffer, uint32_t sector, size_t cnt, bool dma) {
+    if (vram_gd_read_begin())
+        return ERR_TIMEOUT;   /* nothing was read */
+    const int rv = __real_cdrom_read_sectors_ex(buffer, sector, cnt, dma);
+    vram_gd_read_end();
+    return rv;
+}
+#endif

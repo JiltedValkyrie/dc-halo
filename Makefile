@@ -85,6 +85,10 @@ OBJS    += build/sh4der_dmaq.o build/sh4der_pvrx_wrap.o build/sh4der_pvrx_wrap_b
 DMAQ_WRAPS = -Wl$(comma)--wrap=pvr_scene_begin$(comma)--wrap=pvr_scene_begin_txr
 DMAQ_WRAPS += -Wl$(comma)--wrap=pvr_scene_begin_rtt$(comma)--wrap=pvr_scene_finish
 DMAQ_WRAPS += -Wl$(comma)--wrap=pvr_mem_free
+# vram_copy.c wraps the GD-ROM reads too: the queue is empty before each one starts.
+DMAQ_WRAPS += -Wl$(comma)--wrap=cdrom_read_sectors_ex
+# discio.c's stream-request retry and read bracket; mk/mp.mk links its own.
+CAMP_DISC_WRAPS = -Wl$(comma)--wrap=cdrom_stream_request
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_map.py --map a10 stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
@@ -386,7 +390,7 @@ build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c $(MATH_STAMP)
 
 $(TARGET): $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 	@mkdir -p $(DC_OUT)
-	kos-cc -Wl$(comma)--wrap=pvr_prim $(DMAQ_WRAPS) $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc) $(if $(filter 1,$(NET_LOG)),-Wl$(comma)--wrap=net_input$(comma)--wrap=net_reg_device) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
+	kos-cc -Wl$(comma)--wrap=pvr_prim $(DMAQ_WRAPS) $(CAMP_DISC_WRAPS) $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc) $(if $(filter 1,$(NET_LOG)),-Wl$(comma)--wrap=net_input$(comma)--wrap=net_reg_device) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 
 # TC-1 (Parity 4.1a audit): a numbered image's name decides SERIAL_VERBOSE, the dev screens and the PVR tier, and a TESTER name (no PARITYTEST) keeps every test and A/B switch at its default.
 # Every switch above is `?=`, so an environment variable or a make argument of the same name beats the name; this prerequisite (first, before the compile) refuses a numbered CDI_OUT whose switches

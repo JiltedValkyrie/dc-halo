@@ -102,6 +102,10 @@ static int model_fstat(int fd, struct stat *st) { (void)fd; memset(st, 0, sizeof
 #define fstat(fd, st) model_fstat(fd, st)
 #include "discio.c"
 #undef fread
+/* The GD-ROM read bracket the stream wrap calls: each begin is ended. */
+static int gd_open;
+int vram_gd_read_begin(void) { gd_open++; return 0; }
+void vram_gd_read_end(void) { gd_open--; }
 
 static uint8_t buffer[16384 + 64] __attribute__((aligned(32)));
 static size_t expect_at;
@@ -161,9 +165,19 @@ int main(int argc, char **argv) {
         if (step(f, pattern[i], routed) != pattern[i]) { short_reads++; break; }
     }
     printf("%s short=%u wrong=%u failed_requests=%u sleeps=%u at=%lu\n", mode, short_reads, wrong, failed_requests, sleeps, (unsigned long)expect_at);
+    if (gd_open) {
+        printf("FAIL: %d GD-ROM read brackets left open\n", gd_open);
+        return 1;
+    }
     return short_reads || wrong;
 }
 
 /* The fixture's KOS calls discio.c reaches */
 void thd_sleep(unsigned ms) { (void)ms; sleeps++; in_progress = 0; }   /* the G1 interrupt ran */
+void thd_pass(void) { in_progress = 0; }
+int cdrom_stream_progress(size_t *size) {
+    if (size)
+        *size = 0;
+    return in_progress;
+}
 uint64_t timer_us_gettime64(void) { return 0; }

@@ -10,5 +10,6 @@ typedef struct { bool create_detached; size_t stack_size; int prio; const char *
 kthread_t *thd_create_ex(const kthread_attr_t *attr, void *(*fn)(void *), void *arg);
 int thd_join(kthread_t *thread, void **value);
 void thd_sleep(unsigned ms);
+void thd_pass(void);
 const char *mp_data_test_root(void);
 #endif

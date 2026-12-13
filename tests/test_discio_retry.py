@@ -47,12 +47,12 @@ class StreamRequestRefused(unittest.TestCase):
         self.assertIn("DISC RETRY read at", out)
 
     def test_wrap_covers_a_raw_fread(self):
-        """sfx.c reads sfx_index.bin with a plain fread: only the wrap reaches it."""
+        """sfx.c reads sfx_index.bin with a plain fread: only the wrap reaches it. The wrap
+        waits for a short request's transfer, so the next request is never refused."""
         code, r, out = self.run_mode("wrapped-raw")
         self.assertEqual(code, 0, out)
         self.assertEqual((r["short"], r["wrong"]), (0, 0), out)
-        self.assertGreater(r["failed_requests"], 0, out)
-        self.assertIn("DISC RETRY stream request", out)
+        self.assertEqual(r["failed_requests"], 0, out)
 
     def test_true_error_still_fails_after_the_tries(self):
         code, r, out = self.run_mode("dead")
@@ -85,11 +85,14 @@ class StreamRequestRefused(unittest.TestCase):
         self.assertIn("% DISC_SECTOR > DISC_SECTOR - 32u", body)
         self.assertIn("fread(bounce + 1, 1, want, f)", body)
 
-    def test_wired_in_the_mp_elf_only(self):
-        self.assertIn("-Wl,--wrap=cdrom_stream_request", (ROOT / "mk/mp.mk").read_text(encoding="utf-8"))
-        self.assertNotIn("--wrap=cdrom_stream_request", (ROOT / "Makefile").read_text(encoding="utf-8"))
+    def test_stream_wrap_in_both_elfs(self):
+        mp_mk = (ROOT / "mk/mp.mk").read_text(encoding="utf-8")
+        self.assertIn("-Wl,--wrap=cdrom_stream_request", mp_mk)
+        self.assertIn("CAMP_DISC_WRAPS = -Wl$(comma)--wrap=cdrom_stream_request",
+                      (ROOT / "Makefile").read_text(encoding="utf-8"))
         body = (SRC / "discio.c").read_text(encoding="utf-8")
-        self.assertLess(body.index("defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)\n/* F-MP-DISC-RETRY"), body.index("__wrap_cdrom_stream_request"))
+        self.assertLess(body.index("#if defined(_arch_dreamcast)\n/* F-MP-DISC-RETRY"),
+                        body.index("__wrap_cdrom_stream_request"))
 
 
 if __name__ == "__main__":

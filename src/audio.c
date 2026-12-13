@@ -23,12 +23,10 @@ static FILE *music_fopen(const char *path, const char *mode) {
      * aligned 64 KiB buffers: let newlib fread pass those buffers to iso_read
      * directly, before music_probe performs any seek/read. DCM1 and the
      * MUSIC_READAHEAD=0 path still use the same reader and exact file bytes. */
-#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
     if (f && setvbuf(f, NULL, _IONBF, 0)) {
         fclose(f);
         f = NULL;
     }
-#endif
     io_open_done(IOS_MUSIC, io_t);
     return f;
 }

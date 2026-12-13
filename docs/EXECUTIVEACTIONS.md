@@ -1211,3 +1211,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Call: accept. The campaign allowance rises by 3,840 B in the same change. The 2 MB load gate is already missed before this change on b40_a (1,638 to 1,705 KB free after load in the newest log, #599); this change takes about 6 KB more there, and #599 owns bringing b40_a back over 2 MB. Offset owed in the next change: the dead decal reload path and the removed copy pump.
 - Why: the change fixes a hang on real hardware; 5 KB of code is far below the 2 MB load gate, and the offset is already identified.
 - Follow-up (2026-12-12, #645): waiting for the running copy before PVR shutdown and the SH4DER-PVR pin move add +320 B to the campaign program (multiplayer +288 B, 357,264 B left). Accepted; the offset owed in the next change is now 4,224 B in total.
+
+## 2026-12-13: disc read freeze fix grows the campaign program past its allowance
+- Question: the fix for campaign disc reads that never return (#644: a10 opening, a50 interior mid-level) grows the release campaign program by +1,856 B against about 180 B left; multiplayer +1,536 B fits its room.
+- Sides: Senior: the campaign gets the disc read path multiplayer already uses (unbuffered music, the stream-request retry) plus a pause of the PVR DMA queue around every disc read; no smaller change covers all three. Parity: code passes; the allowance is a Lead call.
+- Call: accept. The campaign allowance rises by the overrun in the same change; offset owed in a later change: about 1,700 B.
+- Why: the change fixes a freeze on real hardware in two campaign maps; 2 KB of code is far below the 2 MB load gate.

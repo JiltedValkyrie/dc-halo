@@ -5,10 +5,12 @@
 #include "dce_mem.h"
 #if defined(_arch_dreamcast) || defined(DISCIO_REAL)
 #include <string.h>
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
+#if defined(_arch_dreamcast)
 #include <stdbool.h>
 #include <dc/cdrom.h>
 #include <kos/thread.h>
+#include <arch/timer.h>
+#include "gd_read.h"
 #endif
 
 #define DISC_SECTOR 2048u
@@ -137,32 +139,65 @@ out:
 #endif
 }
 
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
+#if defined(_arch_dreamcast)
 /* F-MP-DISC-RETRY: KOS iso_read fails a read with EIO when it finds its own last stream request still marked in progress (cdrom_stream_request, "Previous DMA
  * request"): a read under 32 B on the stream fd (fs_iso9660.c) asks without blocking and polls the transfer count, the flag clears later, in the G1 interrupt, so the
  * next request on that stream can come first. Which reads meet it follows the heap's alignment (only a 32 B aligned destination starts a stream).
- * Two layers. The link wraps cdrom_stream_request (mk/mp.mk): every reader, also the raw freads of the files that stream (sfx.c, audio.c, aivox.c), waits for the interrupt
+ * Two layers. The link wraps cdrom_stream_request (both ELFs): every reader, also the raw freads of the files that stream (sfx.c, audio.c, aivox.c), waits for the interrupt
  * and asks again, no EIO. disc_fread_retry below is for any other failed read of a routed file: it has moved the file position, so go back, wait, ask again. A true
- * read error still fails after the tries. MP ELF only: the campaign ELF has the same KOS path and neither layer. */
+ * read error still fails after the tries. The wrap is in both ELFs; disc_fread_retry is MP only. */
 #define DISC_RETRIES 8u
 #define DISC_STREAM_TRIES 500u   /* 2 ms each: up to 1 s for the G1 interrupt (Carousel guest, load under other work: 8 tries, 16 ms, was too short and the load failed) */
+#define DISC_RETRY_ROWS 6u
+#define DISC_STREAM_LATE_US 2000000u   /* a transfer still running this late prints a row */
 static unsigned disc_retry_rows;
+
+/* A request that does not block returns with its transfer still running (iso_read then
+   polls it): the GD-ROM read bracket stays shut until the transfer has ended. */
+static void stream_transfer_wait(size_t size) {
+    const uint64_t t0 = timer_us_gettime64();
+    int said = 0;
+    while (cdrom_stream_progress(NULL) == 1) {
+        if (!said && timer_us_gettime64() - t0 >= DISC_STREAM_LATE_US) {
+            said = 1;
+            printf("DISC DMA: a %lu B stream transfer still runs after %u s\n",
+                   (unsigned long)size, DISC_STREAM_LATE_US / 1000000u);
+        }
+        thd_pass();
+    }
+}
+
 int __real_cdrom_stream_request(void *buffer, size_t size, bool block);
 int __wrap_cdrom_stream_request(void *buffer, size_t size, bool block);
 int __wrap_cdrom_stream_request(void *buffer, size_t size, bool block) {
+    if (vram_gd_read_begin())
+        return ERR_TIMEOUT;   /* a PVR copy kept the channel: no transfer was started */
     int rv = __real_cdrom_stream_request(buffer, size, block);
     for (unsigned i = 0; rv == ERR_SYS && i < DISC_STREAM_TRIES; i++) {
-        if (disc_retry_rows < SLOW_ROWS) { disc_retry_rows++; printf("DISC RETRY stream request %lu B, try %u\n", (unsigned long)size, i + 1); }
+        if (disc_retry_rows < DISC_RETRY_ROWS) {
+            disc_retry_rows++;
+            printf("DISC RETRY stream request %lu B, try %u\n", (unsigned long)size, i + 1);
+        }
         thd_sleep(2);
         rv = __real_cdrom_stream_request(buffer, size, block);
     }
+    if (rv == ERR_OK && !block)
+        stream_transfer_wait(size);
+    vram_gd_read_end();
     return rv;
 }
+#endif
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
 static size_t disc_fread_retry(void *dst, size_t size, size_t count, FILE *f) {
     const long pos = ftell(f);
     size_t got = disc_fread_impl(dst, size, count, f);
     for (unsigned i = 0; got != count && ferror(f) && pos >= 0 && i < DISC_RETRIES; i++) {
-        if (disc_retry_rows < SLOW_ROWS) { disc_retry_rows++; printf("DISC RETRY read at %ld, %lu B, try %u\n", pos, (unsigned long)(size * count), i + 1); }
+        if (disc_retry_rows < DISC_RETRY_ROWS) {
+            disc_retry_rows++;
+            printf("DISC RETRY read at %ld, %lu B, try %u\n", pos,
+                   (unsigned long)(size * count), i + 1);
+        }
         clearerr(f);
         thd_sleep(2);
         if (fseek(f, pos, SEEK_SET)) break;
