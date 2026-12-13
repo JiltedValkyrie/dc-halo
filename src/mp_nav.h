@@ -18,6 +18,7 @@
 #define MP_NAV_MAX 1024   /* was 512 (Lead 2026-11-03): the reader's cap; a map's own cap is the bake's (mp_nav_bake.py MAP_NODE_CAP: Blood Gulch 512); work arrays 17 KB, heap, one per match */
 #define MP_NAV_NONE (-1)
 #define MP_NAV_TEL_MAX 16   /* #40: teleporter links the heuristic knows (CE maps: at most a few pairs); more: plain Dijkstra */
+#define MP_NAV_SHUT 2u      /* links one search can be told to skip (a bot's blocked links) */
 #define MP_NAV_Z_WEIGHT 3.0f   /* mp_nav_nearest: height counts 3x (a node on the floor above or below is not "near") */
 
 enum { MP_LINK_WALK = 0, MP_LINK_DROP = 1, MP_LINK_JUMP = 2, MP_LINK_TELEPORT = 3 };
@@ -44,7 +45,21 @@ typedef struct {   /* the search's work arrays: MP_NAV_MAX x 17 B = 17 KB, the c
     uint16_t tel_nodes, tel_count;
     int tel_n;                        /* -1: more than MP_NAV_TEL_MAX (the search then runs as plain Dijkstra) */
     float tel_src[MP_NAV_TEL_MAX][3], tel_dst[MP_NAV_TEL_MAX][3], tel_cost[MP_NAV_TEL_MAX], tel_lb[MP_NAV_TEL_MAX];
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    uint16_t shut[MP_NAV_SHUT];       /* links the next search skips, as index + 1 (0: none) */
+#endif
 } mp_nav_work_t;
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* 1 when link k is one the search was told to skip (mp_bot_plan: the planning bot's
+ * blocked links). */
+static inline int mp_nav_link_shut(const mp_nav_work_t *w, unsigned k) {
+    for (unsigned i = 0; i < MP_NAV_SHUT; i++)
+        if (w->shut[i] == k + 1u)
+            return 1;
+    return 0;
+}
+#endif
 
 static inline float mp_nav_dist(const float a[3], const float b[3]) { return shz_vec3_distance(shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2])); }
 
@@ -165,6 +180,8 @@ static inline int mp_nav_route_capped(const mp_nav_t *nav, mp_nav_work_t *w, int
             if (nx >= n || w->state[nx] == 2) continue;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
             if (nav->blocked && (nav->blocked[k >> 3] >> (k & 7u) & 1u)) continue;
+            if (mp_nav_link_shut(w, k))
+                continue;
 #endif
             const float g = w->g[cur] + l->cost;
             if (w->state[nx] == 1 && g >= w->g[nx]) continue;

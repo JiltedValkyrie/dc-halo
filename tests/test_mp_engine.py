@@ -131,6 +131,9 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_bot_test.c", "mp_bot")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_test.c", "mp_bot")
 
+    def test_bot_shut_links(self):   # src/mp_bot.h: a BLOCKED route link is skipped until death
+        self.run_c([], "mp_bot_shut_test.c", "mp_bot_shut")
+
     def test_bot_style(self):   # #169 S2 src/mp_bot_style.h + src/mp_bot.h: the style rows, pickup styles, VULTURE anchor, dwell
         self.run_c([], "mp_bot_style_test.c", "mp_bot_style")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_style_test.c", "mp_bot_style")

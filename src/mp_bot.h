@@ -286,6 +286,8 @@ typedef struct {
     uint8_t watch_present;          /* its present of the last tick */
     int8_t steal;                   /* the enemy that took it (mp_bot_steal), MP_NONE; hunted first until steal_until */
     int32_t steal_until;
+    int16_t route_from;             /* the node its route starts from (the first link's near end) */
+    uint16_t shut[MP_NAV_SHUT];     /* route links it was BLOCKED on this life, link index + 1 */
     uint16_t route[MP_BOT_ROUTE];
 } mp_bot_t;
 
@@ -317,6 +319,7 @@ static inline void mp_bot_init(mp_bot_t *b, int self, int skill, uint32_t seed) 
     b->skip_item = -1;
     b->watch_item = -1;
     b->steal = MP_NONE;
+    b->route_from = MP_NAV_NONE;
     b->goal_pos[0] = 3.4e38f;
     b->state = MP_BOT_DEAD;
     b->strafe = 1.0f;
@@ -629,10 +632,17 @@ static inline int mp_bot_plan(mp_bot_t *b, const mp_bot_world_t *w, mp_nav_work_
     const int from = mp_bot_node_seen(w, w->body[b->self].pos, 1);
     const int to = b->goal_pos[0] < 3.0e38f ? mp_bot_nearest_seen(w, b->goal_pos) : b->goal_node;   /* goal_node stays mp_nav_nearest's: mp_bot_go's change test */
     uint16_t *const full = work->route;   /* the work's buffer, not 2 KB of stack (Parity 11-03) */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    dce_memcpy(work->shut, b->shut, sizeof(work->shut));
+#endif
     const int n = mp_nav_route_capped(w->nav, work, from, to, teleports, full, MP_NAV_MAX, MP_BOT_PLAN_EXPAND);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    dce_memset(work->shut, 0, sizeof(work->shut));
+#endif
     if (n < 0) { b->plan_failed = 1; return -1; }
     b->plan_failed = 0;
     b->skip_item = -1;
+    b->route_from = (int16_t)from;
     b->route_i = 0;
     b->route_n = (uint8_t)(n < MP_BOT_ROUTE ? n : MP_BOT_ROUTE);
     b->route_more = (uint8_t)(work->partial || n > MP_BOT_ROUTE);
@@ -1149,6 +1159,26 @@ static inline int mp_bot_route_done(const mp_bot_t *b) {
     return b->route_i >= b->route_n && !b->route_more && !b->need_route;
 }
 
+/* The route link it walks now is shut for its plans this life (a body could not walk it):
+ * the newest of MP_NAV_SHUT, an older one opens again. */
+static inline void mp_bot_shut_link(mp_bot_t *b, const mp_bot_world_t *w) {
+    if (!w->nav || b->route_i >= b->route_n)
+        return;
+    const int from = b->route_i ? b->route[b->route_i - 1] : b->route_from;
+    if (from < 0)
+        return;
+    const mp_nav_link_t *l = mp_bot_link_between(w->nav, (unsigned)from, b->route[b->route_i]);
+    if (!l)
+        return;
+    const uint16_t k = (uint16_t)(l - w->nav->links + 1);
+    for (unsigned i = 0; i < MP_NAV_SHUT; i++)
+        if (b->shut[i] == k)
+            return;
+    for (unsigned i = MP_NAV_SHUT - 1u; i > 0; i--)
+        b->shut[i] = b->shut[i - 1];
+    b->shut[0] = k;
+}
+
 /* Item i is not wanted again this life (cleared at the next spawn). */
 static inline void mp_bot_item_unreach(mp_bot_t *b, int i) {
     b->items_unreach[(unsigned)i >> 5] |= 1u << ((unsigned)i & 31u);
@@ -1176,6 +1206,7 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
     b->stuck_walk = 0;
     b->stuck_why = MP_STUCK_BLOCKED;
     if (b->stuck_n < 255) b->stuck_n++;
+    mp_bot_shut_link(b, w);
     if (b->state == MP_BOT_ENGAGE) b->wall_until = w->tick + MP_BOT_WALL_HOLD_TICKS;   /* #40 (her three recorded matches: 50 of 72 BOT stuck rows were a chase, route 0/0): the walk at the target found no route, each recovery cleared the failed plan and the bot walked at the wall again, 22 recoveries a match; it now holds and fires 5 s */
     if (b->goal_item >= 0 && b->goal_item < w->item_count && b->goal_item < MP_BOT_ITEM_BITS) {
         const float *ip = w->item[b->goal_item].pos;
@@ -1278,6 +1309,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         b->state = MP_BOT_DEAD; b->target = MP_NONE; b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0; b->unreach_until = 0;
         b->goal_node = MP_NAV_NONE; b->goal_item = b->skip_item = -1;
         dce_memset(b->items_unreach, 0, sizeof(b->items_unreach));   /* a new spawn: another place, other routes */
+        dce_memset(b->shut, 0, sizeof(b->shut));
         b->tb_n = 0; b->hold_until = 0; b->wall_until = 0; b->climb_tick = 0;   /* a death ends a teabag, a cover hold, a wall hold and a climb */
         b->stuck_why = MP_STUCK_NONE; b->stuck_n = 0; b->unstick_until = 0; b->dwell_until = 0;
         b->steal = MP_NONE;   /* #169 S6: a death ends the hunt for the taker */

@@ -5473,6 +5473,10 @@ static void ff_nav_load(const ffaf_piece_t *piece) {
     if (!piece->nav_len) return;
     ff_nav_buf = (uint8_t *)malloc(piece->nav_len);
     ff_nav_work = (mp_nav_work_t *)malloc(sizeof(*ff_nav_work));
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (ff_nav_work)
+        dce_memset(ff_nav_work->shut, 0, sizeof(ff_nav_work->shut));   /* no bot's links shut */
+#endif
     ff_walk_route = (ff_walk_route_t *)calloc(GP_MAX_ACTORS, sizeof(*ff_walk_route));
     if (ff_nav_buf && ff_nav_work && ff_walk_route && ffaf_read_nav(map_file("arenas.bin"), piece, ff_nav_buf) == FFAF_OK && mp_nav_parse(ff_nav_buf, piece->nav_len, &ff_walk) == 0) {
         printf("FIREFIGHT contract nav: %u nodes, %u links (%lu B + %lu B work + %lu B routes, freed at the run's exit)\n", (unsigned)ff_walk.node_count, (unsigned)ff_walk.link_count,
