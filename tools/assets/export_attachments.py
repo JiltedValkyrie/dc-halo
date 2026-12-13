@@ -812,7 +812,12 @@ def build(name, root=None, strict=False, donor_projectiles=(), arena=None):
                                     info=info, id=f"projectile:{tag.path}", incoming=([0, 0, 0, 0], [0.0, 0.0, 0.0, 0.0]),
                                     light=lights if n == 0 else None))
 
-    for tag in m.find("proj"):
+    # projectile rows only for the multiplayer program (its maps and arena files);
+    # a campaign BSP file carries none
+    import mp_maps
+    multiplayer = bool(arena) or name in mp_maps.MP_MAPS
+    host_projectiles = m.find("proj") if multiplayer else []
+    for tag in host_projectiles:
         add_projectile(tag, tag.path in PROJECTILE_EMITTERS)
     donor_maps = {}
     for donor_name, proj_path in donor_projectiles:

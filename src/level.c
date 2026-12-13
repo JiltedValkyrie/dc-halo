@@ -25585,14 +25585,47 @@ static int bolt_is_handheld_plasma(unsigned def) {
         }
     return 0;
 }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#else
+/* The Hunter's and the spec-ops grunt's fuel rod ball (2026-11-04: drawn 2.5 x larger, with a trail). The Banshee's fuel rod (vehicles\banshee\banshee fuel rod, a bolt of the same
+ * render class) is NOT: it is told apart by who fires it. A projectile def is a ground fuel rod when an actor variant's AI trigger fires it as a charge cycle (ai_fire.h
+ * ai_fire_charge_ticks: one trigger, charging 37 ticks, rate 10; the plasma pistol's first trigger has rate 0 and is not one). Called a few times a frame: at most 40 variants. */
+#endif
 /* ai_fire.h ai_fire_charge_ticks, the same test (that header's body is compiled into gameplay.c only; tests/test_fuel_fx.py pins the two to one text): the variant's rate 0 (the trigger held down)
  * on a trigger that has a rate and a charging time. */
 static inline unsigned fuel_charge_ticks(const wpn_ai_fire_t *p, const wpn_trigger_def_t *t) {
     if (!t || p->rate_of_fire != 0.0f || !(t->rof_initial > 0.0f || t->rof_final > 0.0f)) return 0;
     return t->charging_ticks > 255u ? 255u : (unsigned)t->charging_ticks;
 }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#else
+static int fuel_rod_ground_scan(unsigned def) {
+    for (unsigned i = 0, n = wpn_variant_count(); i < n; i++) {
+        const wpn_variant_t *va = wpn_variant_at(i);
+        const wpn_ai_fire_t *f = wpn_ai_fire_at(i);
+        const wpn_trigger_def_t *t = va && f ? weapon_trigger_at(va->ai_trigger) : NULL;
+        if (t && t->projectile_def == def && fuel_charge_ticks(f, t)) return 1;
+    }
+    return 0;
+}
+/* The answer per projectile def, scanned once: two 64 bit masks (asked, yes), 16 B; a def past 63 is scanned each time (no map has more than 20). The weapons.bin table is another one after a
+ * map change: its first variant's address and the count are the key. */
+static int fuel_rod_ground_def(unsigned def) {
+    static uint64_t asked, yes;
+    static const void *key;
+    static unsigned key_count;
+    if (def >= 64u) return fuel_rod_ground_scan(def);
+    if (key != (const void *)wpn_variant_at(0) || key_count != wpn_variant_count()) { asked = yes = 0; key = wpn_variant_at(0); key_count = wpn_variant_count(); }
+    if (!(asked >> def & 1u)) { asked |= 1ull << def; if (fuel_rod_ground_scan(def)) yes |= 1ull << def; }
+    return (int)(yes >> def & 1u);
+}
+#endif
 static float energy_shot_k = 1.0f, energy_shot_spin = -1.0f;   /* colour scale (opacity) and the roll angle in radians; < 0: no roll */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 static float energy_shot_core_min = ENERGY_CORE_MIN_PX, energy_shot_halo_min = ENERGY_HALO_MIN_PX;   /* the screen floors (half width, px) */
+#else
+static float energy_shot_core_min = ENERGY_CORE_MIN_PX, energy_shot_halo_min = ENERGY_HALO_MIN_PX;   /* the screen floors (half width, px); the fuel rod ball sets its own around its call */
+#endif
 #define SHOT_HALO(px) energy_halo_px_min((px), energy_shot_halo_min)
 static void draw_energy_shot(const float head[3], const float tail[3], float core_wu, uint32_t base_rgb) {
     if (!energy_core_wanted(verts_left) || !fx_sheet_ready(FX_SHEET_FLASH)) { energy_drop_core++; return; }
@@ -27003,8 +27036,10 @@ static void energy_history_reset(void) {
     dce_memset(needle_last_dir, 0, sizeof(needle_last_dir));
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 static int proj_tagged(uint32_t tag);
 static void draw_proj_light(uint32_t i, uint32_t tag, const gameplay_projectile_t *pr, const float head[3]);
+#endif
 static void draw_projectiles(void) {
     streak_min_px = firefight_mode ? FFB_MIN_PX : 0.6f;   /* reset at the end of this function (the tracers below use it too) */
     energy_shots_drawn = energy_verts_used = energy_drop_core = energy_drop_halo = energy_drop_tip = energy_drop_trail = 0;   /* the VERBOSE ENERGY row: this frame */
@@ -27029,11 +27064,13 @@ static void draw_projectiles(void) {
         if ((skull_nade_art >> (unsigned)i) & 1ull) continue;   /* #473: a skull grenade is the skull model (skull_art_sync), not the frag's card */
         float head[3], tail[3];
         for (int k = 0; k < 3; k++) head[k] = shz_lerpf(p->prev[k], p->pos[k], frac);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (proj_tagged(d->tag)) {   /* #593: a tag with its own attachment effect draws its look from the tag (proj_att_update and the light volume): no streak, glow, pulse or energy shot */
             if (d->render_class == WPN_RENDER_GRENADE) draw_grenade_card(p, i, head);   /* the grenade's card (its equipment model) stays */
             draw_proj_light(i, d->tag, p, head);
             continue;
         }
+#endif
         float speed = shz_sqrtf(shz_mag_sqr3f(p->vel[0], p->vel[1], p->vel[2]));
         float campaign_tail = ffb_campaign_tail(speed);   /* up to a bit under one world unit of streak (FIREFIGHT: twice that) */
         if (!firefight_mode) {   /* contrail_tail.h: the Scorpion shell's contrail ribbon is tens of wu in OpenCE (plasma bolts: no tail since 2026-10-30, below) */
@@ -27058,17 +27095,47 @@ static void draw_projectiles(void) {
         } else if (d->render_class == WPN_RENDER_BOLT) {   /* plasma bolts: the exported light colour, the charged bolt larger; the shared energy shot (src/energy_glow.h) */
             size = d->guided_rad_per_tick > 0.0f ? 0.07f : (d->vf < d->v0 ? 0.035f : 0.028f) * PLASMA_BOLT_SIZE_K;   /* a charged pistol bolt (guided) keeps the CE size */
             const uint32_t before = verts_left;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#else
+            const int fuel = fuel_rod_ground_def(p->def);   /* 2026-11-04: the ground fuel rod ball 2.5 x, floors 2.5 x, with a trail (not the Banshee's) */
+            if (fuel) { size *= ENERGY_FUEL_BALL_K; energy_shot_core_min = ENERGY_FUEL_CORE_MIN_PX; energy_shot_halo_min = ENERGY_FUEL_HALO_MIN_PX; }
+#endif
             energy_shot_k = PLASMA_BOLT_OPACITY;
             energy_shot_spin = shz_fmodf(((float)gameplay.tick + frac + (float)i * 0.37f) * (1.0f / 30.0f) * (6.2831853f / PLASMA_BOLT_SPIN_S), 6.2831853f);   /* wrapped: -mfsca's ftrc overflows past ~3.8 h */
             draw_energy_shot(head, tail, size, energy_shot_rgb(0, bolt_is_handheld_plasma(p->def) ? PLASMA_BOLT_RGB565 : d->light_rgb565, 1.0f));
             energy_shot_k = 1.0f; energy_shot_spin = -1.0f;
             energy_shot_core_min = ENERGY_CORE_MIN_PX; energy_shot_halo_min = ENERGY_HALO_MIN_PX;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#else
+            if (fuel) draw_energy_trail_spec(&ENERGY_SPEC_FUEL, i, p, head, energy_shot_rgb(0, d->light_rgb565, 1.0f));
+#endif
             energy_verts_used += before - verts_left;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#else
+        } else if (d->render_class == WPN_RENDER_GRENADE) {
+            if (draw_grenade_card(p, i, head) && !(d->flags & 4u)) continue;   /* the frag grenade is its card alone */
+            if (d->flags & 4u) {   /* the plasma grenade: a near-white core in a blue bloom, over its card, in flight and stuck (her shot 2026-11-06, confirmed on Xbox; Halo: DCE DEPARTURE: CE's glow is tag attachments + self-illumination, not ported). The shared energy shot end-on: core + halo quads, 8 verts, VRAM 0 */
+                const float pulse = 0.925f + 0.075f * shz_sinf(shz_fmodf((float)(gameplay.tick + i * 3) * 0.5f, 6.2831853f));   /* 0.85 .. 1.0; wrapped: -mfsca's ftrc overflows past ~3.8 h of ticks */
+                const uint32_t before = verts_left;
+                energy_shot_k = pulse;
+                draw_energy_shot(head, head, 0.045f, skull_on(SKULL_PINATA) ? pinata_rgb(gameplay.tick, (uint32_t)i) : energy_shot_rgb(0, d->light_rgb565 ? d->light_rgb565 : 0x3d9f, 1.0f));   /* PINATA (#33): eight hues, Cortana's look */
+                energy_shot_k = 1.0f;
+                energy_verts_used += before - verts_left;
+            } else
+                draw_streak(FX_SHEET_SMOKE, 0, head, head, 0.022f, 0xff606058u);   /* a frag grenade: a dark ball */
+#endif
         } else if (d->render_class == WPN_RENDER_TRACER) {
             /* 53 VF2, DEPARTURE: OpenCE draws no model for these either, it draws their attachments: the Scorpion's tank shell vehicles\scorpion\shell is a contrail (cont), the Wraith's mortar
-             * an effect (vehicles\wraith\effects\wraith mortar), a looping sound and a light volume (mgs2). The contrail is a glowing streak here (the shell: a hot white-yellow streak, 30 wu at most at its
-             * 100 wu/s since F6 (contrail_tail.h; was 0.9 wu)). A tracer with no contrail draws nothing here: its tag's effect is its projectile slot (proj_att_update, the mortar's energy ball and trail). */
+             * an effect (vehicles\wraith\effects\wraith mortar), a looping sound and a light
+             * volume (mgs2). The contrail is a glowing streak (the shell: hot white-yellow,
+             * 30 wu at most at its 100 wu/s, contrail_tail.h). Campaign: a tracer with no
+             * contrail (the mortar) is a large orange glow with a short tail and a smoke puff
+             * trail. Multiplayer: nothing here; its tag's effect runs in its projectile slot
+             * (proj_att_update). */
             if (d->contrail_tag != WPN_NONE) draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.07f, 0xffffe8b0u);
+#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
+            else draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.14f, 0xffff9a48u);
+#endif
         } else if (d->area_cutoff <= 0.0f) {
             /* A needle, the CE shape (src/needle_shape.h, src/energy_glow.h). OpenCE draws its model (weapons\needler\projectile: 0.18 wu long, 0.0136 x 0.0194 wu,
              * oriented along its velocity, items/projectiles.c:1021-1034; shader `needler luminous`, the `needler needles` map) and its `needler contrail`, both additive
@@ -27088,6 +27155,17 @@ static void draw_projectiles(void) {
             draw_energy_shot(head, tail, NEEDLE_HALF_WU, ENERGY_NEEDLER_RGB);
             if (!attached) draw_energy_trail(i, p, head, ENERGY_NEEDLER_RGB);
             energy_verts_used += before - verts_left;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#else
+        } else if (p->flags & GP_PF_ATTACHED) {   /* a stuck projectile that is not a needle (a rocket, a grenade): a pulse */
+            float pulse = 0.55f + 0.45f * shz_sinf((float)(gameplay.tick * 2 + i) * 0.7f);
+            argb = 0xff000000u | ((uint32_t)(220.0f * pulse) << 16) | ((uint32_t)(60.0f * pulse) << 8) | (uint32_t)(255.0f * pulse);
+            draw_streak(FX_SHEET_FLASH, 1, head, head, 0.016f, argb);
+        } else if (d->area_cutoff > 0.0f) {   /* the rocket: a bright head (its smoke trail is particles, spawned each tick) */
+            draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.03f, 0xffffc880u);
+        } else {   /* a needle in flight: a short magenta streak */
+            draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.012f, 0xffe040ffu);
+#endif
         }
     }
     for (int i = 0; i < MAX_TRACERS; i++) {
@@ -27178,6 +27256,7 @@ static const float att_rate_by_tier[4] = { 0.5f, 0.75f, 1.0f, 1.0f };   /* creat
 static const float att_reach_by_tier[4] = { 15.0f, 25.0f, 19.7f, 0.0f };   /* wu; 0: the far clip. Index 2 (Balanced): 19.7 wu = 60 m (40 wu = 122 m before the settings diet) */
 #define ATT_PICK_MAX 32
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 /* Projectile attachments (owner_kind 5: tools/assets/export_attachments.py PROJECTILE_EMITTERS; proj_att_update). One slot per live projectile that has a
  * template, after the cinematic slots. PROJ_EMIT_SLOTS 2: a Wraith mortar makes about 110 particles at full rate (its generators' counts times their lifetimes,
  * the tag values), so two in flight fill about 220 of the pool's FX_MAX 256; a projectile that finds no free slot draws no effect. */
@@ -27190,14 +27269,17 @@ static uint16_t att_proj_light[PROJ_TEMPLATES];   /* per template: the light vol
 static struct { uint32_t serial, stamp; int16_t owner; uint8_t live, tmpl; float dir[3]; } proj_slot[PROJ_EMIT_SLOTS];   /* owner: the gameplay projectile slot; tmpl: the template; stamp: the last frame it ran; dir: the flight direction */
 static uint32_t proj_stamp;
 
+#endif
 static void att_free(void) {
     if (fx_pool.emitters == &att_set) fx_emitters_bind(&fx_pool, NULL);   /* their particles die with the tables */
     free(att_blob); free(att_em); free(att_owner); free(att_cluster); free(att_template); free(att_running); free(att_fn);
     att_blob = NULL; att_em = NULL; att_owner = NULL; att_cluster = NULL; att_template = NULL; att_running = NULL; att_fn = NULL;
     dce_memset(&att_set, 0, sizeof(att_set));
     att_insts = att_templates = att_count = 0;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     att_proj_n = 0;
     dce_memset(proj_slot, 0, sizeof(proj_slot));
+#endif
 }
 
 /* bsp/<name>_<arena>.att, or bsp/<name>.att when arena is NULL, opened for reading. */
@@ -27273,6 +27355,7 @@ static void att_bind(void) {
     if (!n) return;
     att_templates = 0;
     for (uint32_t i = 0; i < n; i++) att_templates += att_set.insts[i].owner_kind == 1;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     att_proj_n = 0;
     for (uint32_t i = 0; i < n; i++)
         if (att_set.insts[i].owner_kind == ATT_OWNER_PROJECTILE && att_proj_n < PROJ_TEMPLATES) {
@@ -27280,11 +27363,16 @@ static void att_bind(void) {
             att_proj_light[att_proj_n] = att_set.insts[i].pl_row;
             att_proj_def[att_proj_n++] = i;
         }
+#endif
     att_insts = n;
     att_script0 = n + att_templates * VEHICLE_MAX;
     att_cine0 = att_script0 + ATT_SCRIPTED;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     att_proj0 = att_cine0 + ATT_CINE;
     att_count = att_proj0 + (att_proj_n ? PROJ_EMIT_SLOTS : 0);
+#else
+    att_count = att_cine0 + ATT_CINE;
+#endif
     att_em = calloc(att_count, sizeof(*att_em));
     att_owner = malloc(att_count * sizeof(*att_owner));
     att_cluster = malloc(att_count * sizeof(*att_cluster));
@@ -27304,7 +27392,9 @@ static void att_bind(void) {
             t++;
             continue;
         }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (d->owner_kind == ATT_OWNER_PROJECTILE) continue;   /* proj_att_update: owner_model is a projectile tag, not a model */
+#endif
         for (uint32_t j = 0; j < placement_count; j++) {
             const placement_t *pl = &placements[j];
             float dx = pl->pos[0] - d->owner_pos[0], dy = pl->pos[1] - d->owner_pos[1], dz = pl->pos[2] - d->owner_pos[2];
@@ -27337,7 +27427,9 @@ static void att_bind(void) {
 static void att_restart(void) {
     fx_emitters_bind(&fx_pool, &att_set);
     dce_memset(att_running, 0, att_count);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     dce_memset(proj_slot, 0, sizeof(proj_slot));
+#endif
 }
 
 /* One update of emitter i: started afresh when its owner (re)appeared, its function evaluated, then fx.c. */
@@ -27498,6 +27590,7 @@ static void att_cinematic(float dt, float rate, uint32_t ticks) {
         if (!seen[k]) att_running[att_cine0 + k] = 0;
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 /* ---- Projectile attachments (owner_kind 5; PROJECTILE_EMITTERS in tools/assets/export_attachments.py) ----
  * OpenCE objects.c attachments_new gives a projectile its tag's attachments when it is made, and attachments_delete takes them away when it is deleted.
  * Each attachment template of an enabled tag (the rocket has two, the others one) runs one slot at the projectile's position, its x axis along its flight,
@@ -27646,6 +27739,7 @@ static void draw_proj_light(uint32_t i, uint32_t tag, const gameplay_projectile_
     }
 }
 
+#endif
 static uint32_t att_cull_cluster, att_cull_dist, att_ran;   /* VERBOSE ENERGY row: emitters skipped (cluster not visible / past the tier's reach) and run this frame */
 static void att_update(float dt) {
     att_cull_cluster = att_cull_dist = att_ran = 0;
@@ -27657,7 +27751,9 @@ static void att_update(float dt) {
         att_cinematic(dt, att_rate_by_tier[t], (uint32_t)(timer_ms_gettime64() * 30 / 1000));
     }
     const int tier = att_tier < 0 ? 0 : att_tier > 3 ? 3 : att_tier; /* no SH4ZAM equivalent: integer clamp */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     proj_att_update(dt, tier);
+#endif
     const unsigned cap = att_cap_by_tier[tier];
     const float reach = att_reach_by_tier[tier] > 0.0f ? att_reach_by_tier[tier] : FAR_Z;
     const uint32_t ticks = campaign_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
@@ -42128,7 +42224,9 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         if(id & GP_EXPLOSION_SKULL) boom_skull_note(pos);   /* #473: the boom-skull sound 0.2 s after (boom_skull_update) */   /* #470: a grenade's blast light (none for any other projectile); #473: bit 16 is a skull grenade (the id is the definition index without it) */
 #if DCE_MULTIPLAYER
         if (mp_mode == 2) mp_fx_blast(pos,target[0]>0 ? target[0] : 2.5f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         proj_blast_row(id & ~GP_EXPLOSION_SKULL, pos);
+#endif
 #endif
 #if WPN_H2_KINDS
         h2_camera_blast(id & 0xFFFFu,pos,target[0]);   /* #582: a Halo 2 blast's camera on the player in its reach */
@@ -49675,6 +49773,15 @@ after_input:
             player_stranded_kill();      /* #290: outside every cluster and in the air for 2 s: the port's kill (OpenCE only rescues a stranded co-op player) */
             actor_veil_frame(dt);   /* ENEMY HIDE AND SLEEP: who is drawn and targetable, who sleeps */
             conv_gate_frame();      /* F26: the conversations' runs to the player and their holds, once per update */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#else
+            static uint32_t frag_smoke_tick[GP_MAX_PROJECTILES];
+            for(int i=0;i<GP_MAX_PROJECTILES;i++) {   /* a rocket leaves a smoke trail: one puff every other tick (the exhaust contrail, W7) */
+                const gameplay_projectile_t *pr=&gameplay.projectiles[i];const wpn_projectile_def_t *pd=pr->active ? weapon_projectile(pr->def) : NULL;
+                if(pd && (pd->render_class==WPN_RENDER_MODEL || (pd->render_class==WPN_RENDER_TRACER && pd->contrail_tag==WPN_NONE)) && pd->area_cutoff>0 && !(pr->flags&GP_PF_ATTACHED) && (gameplay.tick+i)%2==0) fx_trail(&fx_pool,pr->pos);   /* the mortar leaves a smoke trail like a rocket (53 VF2) */
+                else if(pd && pd->render_class==WPN_RENDER_GRENADE && !firefight_mode && !(pd->flags&4u) && !(pr->flags&GP_PF_ATTACHED) && (gameplay.tick+i)%5==0 && frag_smoke_tick[i]!=gameplay.tick) { frag_smoke_tick[i]=gameplay.tick; fx_trail(&fx_pool,pr->pos); }   /* FEATURE_GAPS F6 E: a frag grenade smokes as it flies, once per game tick (this loop runs every frame), six puffs a second (OpenCE: a looping smoke effect on its `smoke` marker; HYPOTHESIS for the look; the plasma grenade, projectile flag 4 as draw_projectiles tests it for its glow, has none; FIREFIGHT unchanged) */
+            }
+#endif
             /* OpenCE ai_scripting_strength reads encounter body vitality, not
              * just living count. Keep the script ledger current before its
              * next predicate evaluation; suspended actors retain last value. */

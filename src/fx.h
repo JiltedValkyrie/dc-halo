@@ -7,7 +7,7 @@
 
 #include <stdint.h>
 
-#define FX_MAX 256   /* PARTICLES Xtreme (index 3): attachment emitters at their OpenCE counts; lower tiers use fewer slots (fx_set_cap). The pool size is the DEPARTURE: a full pool drops the new particle (OpenCE particles.c particle_new :882-885) */
+#define FX_MAX 256   /* PARTICLES Xtreme (index 3): attachment emitters at their OpenCE counts; lower tiers use fewer slots (fx_set_cap). The pool size is the DEPARTURE: a full pool drops the new particle in multiplayer (OpenCE particles.c particle_new :882-885) and recycles the oldest in the campaign */
 
 /* One bitmaps.pak sheet each (tag, data index 0). Smoke is blended, the rest add light. Decal is the plasma-burn scorch. */
 /* NEEDLE: weapons\needler\bitmaps\needler contrail (the needle's contrail map, additive; one 32 px picture, no sprites). */
@@ -65,7 +65,7 @@ typedef struct {
 
 typedef struct {
     fx_particle_t p[FX_MAX];
-    unsigned next;           /* the slot the next search for a free particle starts at; a full pool drops the new particle (fx.c spawn) */
+    unsigned next;           /* the slot the next search for a free particle starts at; fx.c spawn: a full pool drops (multiplayer) or recycles (campaign) */
     unsigned cap;            /* particles in use, 1..FX_MAX: no particle is made past here (VIDEO MORE particles, a Dreamcast option) */
     fx_decal_t d[FX_DECAL_MAX];
     unsigned decal_next, decal_cap;

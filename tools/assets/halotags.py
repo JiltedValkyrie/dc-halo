@@ -39,7 +39,7 @@ CLASS_STRUCT = {
     "effe": "Effect", "part": "Particle", "pctl": "ParticleSystem", "cont": "Contrail", "ligh": "Light", "lsnd": "SoundLooping",
     "snd!": "Sound", "deca": "Decal", "font": "Font", "str#": "StringList", "ustr": "UnicodeStringList",
     "hud#": "HUDNumber", "DeLa": "UIWidgetDefinition", "matg": "Globals", "hmt ": "HUDMessageText", "foot": "MaterialEffects",
-    "jpt!": "DamageEffect", "lens": "LensFlare", "elec": "Lightning", "glw!": "Glow", "mgs2": "LightVolume", "fog ": "Fog",
+    "jpt!": "DamageEffect", "lens": "LensFlare", "elec": "Lightning", "glw!": "Glow", "mgs2": "Glow", "fog ": "Fog",
     "wind": "Wind", "devc": "InputDeviceDefaults", "item": "Item", "itmc": "ItemCollection", "phys": "Physics",
     "pphy": "PointPhysics", "tagc": "TagCollection", "trak": "CameraTrack", "flag": "Flag", "antr ": "ModelAnimations",
     "wphi": "WeaponHUDInterface", "grhi": "GrenadeHUDInterface", "unhi": "UnitHUDInterface", "hudg": "HUDGlobals",

@@ -27,7 +27,7 @@ class ProjectileFrameTests(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "proj_fx_test.exe"
-            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-I", str(ROOT / "src"),
                             "-I", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam/include"),
                             str(ROOT / "tests/proj_fx_test.c"), str(ROOT / "src/fx.c"), "-lm", "-o", str(exe)], check=True, creationflags=HIDDEN,
                            env=compiler_env(cc))

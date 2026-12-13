@@ -1,5 +1,5 @@
 /* Host test for fx_frame_from_forward (src/fx.c): the marker frame a projectile's effect is placed in (level.c proj_att_update). tests/test_proj_fx.py builds and runs it.
- * gcc -std=gnu11 -Wall -Wextra -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/proj_fx_test.c src/fx.c -lm */
+ * gcc -std=gnu11 -Wall -Wextra -DDCE_MULTIPLAYER=1 -Isrc -Ithird_party/SH4DER-PVR/third_party/sh4zam/include tests/proj_fx_test.c src/fx.c -lm */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

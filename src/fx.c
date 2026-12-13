@@ -102,10 +102,13 @@ float fx_decal_fade(const fx_decal_t *d) {
     return 1.0f;
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 /* A new particle takes the first free slot from the ring cursor on, below cap. When every slot below cap is live, the new particle is dropped and NULL
  * comes back: OpenCE effects/particles.c particle_new :882-885 (datum_new returns NONE, the particle is not made, the old ones live out their lifetimes).
  * DEPARTURE: the pool is FX_MAX particles (the Dreamcast's memory); OpenCE's pool is larger. Every caller makes nothing through a NULL. */
+#endif
 static fx_particle_t *spawn(fx_t *fx, unsigned sheet, unsigned flags, const float pos[3], float life, float size0, float size1) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     const unsigned cap = fx->cap ? fx->cap : 1u;   /* cap 0: a pool zeroed without fx_init, slot 0 only */
     unsigned slot = cap;
     for (unsigned k = 0; k < cap && slot == cap; k++) {
@@ -117,6 +120,12 @@ static fx_particle_t *spawn(fx_t *fx, unsigned sheet, unsigned flags, const floa
         return NULL;
     fx_particle_t *p = &fx->p[slot];
     fx->next = (slot + 1) % cap;
+#else
+    fx_particle_t *p = &fx->p[fx->next];
+    fx->next = fx->cap ? (fx->next + 1) % fx->cap : 0;   /* cap 0: a pool zeroed without fx_init, slot 0 only */
+    if (p->live)
+        particle_kill(fx, p);   /* the oldest is recycled: an emitter's live count drops */
+#endif
     dce_memset(p, 0, sizeof(*p));
     dce_memcpy(p->pos, pos, sizeof(p->pos));
     p->life = life;
@@ -135,8 +144,10 @@ static fx_particle_t *spawn(fx_t *fx, unsigned sheet, unsigned flags, const floa
 fx_particle_t *fx_spawn_sprite(fx_t *fx, uint32_t tag, unsigned bitmap, const float uv[4], unsigned flags, const float pos[3], float life,
                                float size0, float size1) {
     fx_particle_t *p = spawn(fx, 0, flags, pos, life, size0, size1);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (!p)
         return NULL;
+#endif
     p->tag = tag;
     p->bitmap = (uint8_t)bitmap;
     dce_memcpy(p->uv, uv, sizeof(p->uv));
@@ -156,6 +167,7 @@ void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
      * #182 (scan R10): the 'fire bullet' effect's flashes run r 0.07-0.185 with a centre flash r 0.05-0.08 (effe events 0-3): the petal is now r 0.06-0.11
      * (was 0.045-0.075) and a white core r 0.022 -> 0.014 sits on it (Gouache b9), both additive on the resident flash sheet; plasma keeps its core a little longer. */
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, 0.07f, FX_MUZZLE_PETAL0, FX_MUZZLE_PETAL1);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (f) {
         f->spin = frange(fx, -4.0f, 4.0f);
         if (plasma)
@@ -163,35 +175,63 @@ void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
         else
             tint(f, 1.0f, 0.85f, 0.55f);
     }
+#else
+    f->spin = frange(fx, -4.0f, 4.0f);
+    if (plasma)
+        tint(f, 0.45f, 0.7f, 1.0f);
+    else
+        tint(f, 1.0f, 0.85f, 0.55f);
+#endif
     fx_particle_t *core = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, plasma ? 0.15f : 0.07f, FX_MUZZLE_CORE, FX_MUZZLE_CORE1);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (core && plasma)
+#else
+    if (plasma)
+#endif
         tint(core, 0.85f, 0.95f, 1.0f);
     fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, 0.45f, 0.012f, 0.04f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (s) {
         s->vel[2] = 0.08f;
         s->drag = 2.0f;
         tint(s, 0.55f, 0.55f, 0.55f);
     }
+#else
+    s->vel[2] = 0.08f;
+    s->drag = 2.0f;
+    tint(s, 0.55f, 0.55f, 0.55f);
+#endif
 }
 
 /* R1 (F-AI-TRACERS): the campaign AI shot's muzzle flash: one additive flash quad, 0.07 s, 0.047-0.067 wu (the player's fx_muzzle flash without its smoke).
  * Warm for a hitscan gun, blue for a plasma bolt (the fx_enemy_flash colours). FIREFIGHT keeps fx_enemy_flash. */
 void fx_ai_flash(fx_t *fx, const float pos[3], int plasma) {
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.07f, 0.047f, 0.067f);   /* Gouache 2026-11-08: the first-person petal sheet, round, 2/3 of the 0.07-0.10 wu first cut */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (!f)
         return;
+#endif
     f->spin = frange(fx, -4.0f, 4.0f);
     if (plasma) tint(f, 0.4f, 0.65f, 1.0f); else tint(f, 1.0f, 0.85f, 0.55f);
 }
 
 void fx_enemy_flash(fx_t *fx, const float pos[3], int plasma) {
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, 0.34f, 0.14f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (f) {
         f->spin = frange(fx, -4.0f, 4.0f);
         if (plasma) tint(f, 0.4f, 0.65f, 1.0f); else tint(f, 1.0f, 0.7f, 0.3f);
     }
+#else
+    f->spin = frange(fx, -4.0f, 4.0f);
+    if (plasma) tint(f, 0.4f, 0.65f, 1.0f); else tint(f, 1.0f, 0.7f, 0.3f);
+#endif
     fx_particle_t *core = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.08f, 0.15f, 0.05f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (core) tint(core, 1.0f, 1.0f, 1.0f);
+#else
+    tint(core, 1.0f, 1.0f, 1.0f);
+#endif
 }
 
 void (*fx_decal_hook)(const float pos[3], const float normal[3], int blood);
@@ -259,8 +299,10 @@ void fx_impact_r(fx_t *fx, const float pos[3], const float normal[3], float deca
     if (decal_radius > 0.0f) fx_decal(fx, pos, normal, decal_radius);
     for (int i = 0; i < 4; i++) {
         fx_particle_t *p = spawn(fx, FX_SHEET_SPARK, FX_ADDITIVE, pos, frange(fx, 0.18f, 0.32f), 0.010f * spark_scale, 0.004f * spark_scale);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (!p)
             continue;
+#endif
         cone(fx, normal, 0.7f, frange(fx, 0.25f, 0.7f), p->vel);
         p->grav = 3.2f;
         p->drag = 1.0f;
@@ -268,12 +310,19 @@ void fx_impact_r(fx_t *fx, const float pos[3], const float normal[3], float deca
         else tint(p, 1.0f, 0.78f, 0.38f);
     }
     fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, 0.5f, 0.015f, 0.05f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (s) {
         cone(fx, normal, 0.2f, 0.06f, s->vel);
         s->drag = 2.5f;
         s->spin = frange(fx, -1.0f, 1.0f);
         tint(s, 0.5f, 0.46f, 0.4f);
     }
+#else
+    cone(fx, normal, 0.2f, 0.06f, s->vel);
+    s->drag = 2.5f;
+    s->spin = frange(fx, -1.0f, 1.0f);
+    tint(s, 0.5f, 0.46f, 0.4f);
+#endif
 }
 
 void fx_blood_spatter(fx_t *fx, const float pos[3], const float dir[3], const float rgb[3], unsigned bursts, float burst_radius,
@@ -283,8 +332,10 @@ void fx_blood_spatter(fx_t *fx, const float pos[3], const float dir[3], const fl
         trails = most;
     for (unsigned i = 0; i < bursts; i++) {   /* the mists: OpenCE lifespans 0.16-0.34 s, no gravity */
         fx_particle_t *p = spawn(fx, FX_SHEET_SMOKE, 0, pos, frange(fx, 0.16f, 0.34f), burst_radius * 0.6f, burst_radius);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (!p)
             continue;
+#endif
         cone(fx, dir, 0.4f, frange(fx, 0.05f, 0.2f), p->vel);
         p->drag = 3.0f;
         p->spin = frange(fx, -2.0f, 2.0f);
@@ -292,8 +343,10 @@ void fx_blood_spatter(fx_t *fx, const float pos[3], const float dir[3], const fl
     }
     for (unsigned i = 0; i < trails; i++) {   /* the drops: thrown out along the round, falling (point_physics gravity) */
         fx_particle_t *p = spawn(fx, FX_SHEET_SMOKE, 0, pos, trail_life * frange(fx, 0.8f, 1.0f), trail_radius, trail_radius * 0.5f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (!p)
             continue;
+#endif
         cone(fx, dir, 0.5f, trail_speed * frange(fx, 0.5f, 1.0f), p->vel);
         p->grav = 3.2f;
         p->drag = 0.5f;
@@ -304,8 +357,10 @@ void fx_blood_spatter(fx_t *fx, const float pos[3], const float dir[3], const fl
 void fx_trail(fx_t *fx, const float pos[3]) {
     const float life = fx_trail_life(fx->cap);   /* the PARTICLES tier: fx->cap is the pool size set by level.c fx_set_cap(particle_cap) */
     fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, life, 0.012f, 0.04f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (!s)
         return;
+#endif
     s->alpha = fx_trail_alpha(life);
     s->drag = 2.0f;
     s->spin = frange(fx, -1.0f, 1.0f);
@@ -314,8 +369,10 @@ void fx_trail(fx_t *fx, const float pos[3]) {
 
 void fx_weapon_vent(fx_t *fx, const float pos[3]) {
     fx_particle_t *p = spawn(fx, FX_SHEET_VENT, FX_ADDITIVE | FX_FADE_TIMES, pos, 0.433333f, 0.02f, 0.0625f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (!p)
         return;
+#endif
     p->fade_out = 0.866667f;
     p->variant = 0;
     p->vel[2] = 0.12f;
@@ -328,12 +385,18 @@ void fx_explosion(fx_t *fx, const float pos[3], float radius) {
 
 void fx_plasma_impact(fx_t *fx, const float pos[3], const float normal[3], float r, float g, float b) {
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.10f, 0.05f, 0.22f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (f)
         tint(f, r, g, b);
+#else
+    tint(f, r, g, b);
+#endif
     for (int i = 0; i < 5; i++) {
         fx_particle_t *p = spawn(fx, FX_SHEET_SPARK, FX_ADDITIVE, pos, frange(fx, 0.18f, 0.32f), 0.02f, 0.012f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (!p)
             continue;
+#endif
         cone(fx, normal, 0.9f, frange(fx, 0.8f, 1.8f), p->vel);
         p->grav = 3.2f;
         p->drag = 1.0f;
@@ -344,8 +407,10 @@ void fx_plasma_impact(fx_t *fx, const float pos[3], const float normal[3], float
 void fx_smoke_plume(fx_t *fx, const float pos[3], float radius) {
     static const float up[3] = { 0, 0, 1 };
     fx_particle_t *p = spawn(fx, FX_SHEET_SMOKE, 0, pos, frange(fx, 0.9f, 1.4f), radius * 0.25f, radius);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (!p)
         return;
+#endif
     cone(fx, up, 0.35f, 0.6f, p->vel);
     p->drag = 1.0f;
     p->spin = frange(fx, -1.0f, 1.0f);
@@ -361,15 +426,21 @@ void fx_explosion_at(fx_t *fx, const float pos[3], float radius, const float dec
     static const float up[3] = { 0, 0, 1 };
     if (decal_at) fx_decal(fx, decal_at, decal_n, fx_blast_decal_radius(radius));
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, radius * 0.3f, radius * 0.7f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (f)
         tint(f, 1.0f, 0.9f, 0.7f);
+#else
+    tint(f, 1.0f, 0.9f, 0.7f);
+#endif
     for (int i = 0; i < 6; i++) {   /* fireball puffs */
         float off[3];
         for (int k = 0; k < 3; k++)
             off[k] = pos[k] + frange(fx, -0.2f, 0.2f) * radius;
         fx_particle_t *p = spawn(fx, FX_SHEET_FIRE, FX_ADDITIVE, off, frange(fx, 0.3f, 0.55f), radius * 0.18f, radius * 0.5f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (!p)
             continue;
+#endif
         cone(fx, up, 0.9f, radius * 0.5f, p->vel);
         p->drag = 3.0f;
         p->spin = frange(fx, -2.0f, 2.0f);
@@ -380,8 +451,10 @@ void fx_explosion_at(fx_t *fx, const float pos[3], float radius, const float dec
         for (int k = 0; k < 3; k++)
             off[k] = pos[k] + frange(fx, -0.25f, 0.25f) * radius;
         fx_particle_t *p = spawn(fx, FX_SHEET_SMOKE, 0, off, frange(fx, 0.9f, 1.6f), radius * 0.2f, radius * 0.6f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (!p)
             continue;
+#endif
         cone(fx, up, 0.6f, radius * 0.3f, p->vel);
         p->drag = 1.5f;
         p->spin = frange(fx, -1.0f, 1.0f);
@@ -400,17 +473,24 @@ void fx_needle_detonate_r(fx_t *fx, const float pos[3], const float normal[3], f
     const int lowest = fx->cap <= 32;
     if (decal_radius > 0.0f) fx_decal(fx, pos, normal, decal_radius);   /* the surface it stuck to (level.c: -the direction it struck); the debris still throws up */
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, 0.05f, 0.10f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (f) {
         f->spin = frange(fx, -4.0f, 4.0f);
         tint(f, 1.0f, 0.90f, 0.17f);   /* the tag's flash: lower (1, 0.863, 0.310), upper (1, 0.929, 0.035) */
     }
+#else
+    f->spin = frange(fx, -4.0f, 4.0f);
+    tint(f, 1.0f, 0.90f, 0.17f);   /* the tag's flash: lower (1, 0.863, 0.310), upper (1, 0.929, 0.035) */
+#endif
     unsigned spikes = lowest ? 6u : 5u + (unsigned)(frand(fx) * 4.0f);
     if (spikes > 8u) spikes = 8u;
     for (unsigned i = 0; i < spikes; i++) {   /* `needler spike debris`: velocity 1 to 2, cone 90 degrees, radius 0.015 to 0.075 wu */
         const float r = frange(fx, 0.015f, 0.035f);
         fx_particle_t *p = spawn(fx, FX_SHEET_SPARK, 0, pos, frange(fx, 0.3f, 0.5f), r, r * 0.5f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (!p)
             continue;
+#endif
         cone(fx, up, 1.0f, frange(fx, 1.0f, 2.0f), p->vel);
         p->grav = 3.2f;
         p->drag = 1.0f;
@@ -420,8 +500,10 @@ void fx_needle_detonate_r(fx_t *fx, const float pos[3], const float normal[3], f
     const unsigned puffs = lowest ? 1u : 2u;   /* `smoke impact` 8 to 12 in the tag: a few puffs, drifting up */
     for (unsigned i = 0; i < puffs; i++) {
         fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, frange(fx, 0.9f, 1.3f), 0.02f, 0.09f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (!s)
             continue;
+#endif
         cone(fx, up, 0.3f, 0.15f, s->vel);
         s->drag = 1.5f;
         s->spin = frange(fx, -1.0f, 1.0f);
@@ -829,8 +911,10 @@ static FX_NOINLINE void pctl_spawn(fx_t *fx, fx_emitter_t *em, unsigned index, u
     if (life <= 0.0f)
         life = 1.0f / TICKS;   /* states of no duration: the particle is made, updated once, then removed */
     fx_particle_t *p = spawn(fx, 0, FX_FADE_TIMES | (k0->blend ? FX_ADDITIVE : 0), pos, life, 0.0f, 0.0f);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (!p)
         return;
+#endif
     p->vel[0] = vel.x; p->vel[1] = vel.y; p->vel[2] = vel.z;
     p->emitter_type = (uint8_t)(e->effects[d->effect].gen_first + type + 1);
     p->owner = (uint16_t)(index + 1);
@@ -1002,8 +1086,10 @@ static FX_NOINLINE void part_spawn(fx_t *fx, fx_emitter_t *em, const fx_gen_t *g
     float pos[3] = { at.x, at.y, at.z };
     fx_particle_t *p = spawn(fx, 0, FX_FADE_TIMES | (g->blend ? FX_ADDITIVE : 0), pos, life > 0.0f ? life : 1.0f / TICKS,
                              r * g->ranim_lo * g->size_k, r * g->ranim_hi * g->size_k);   /* particle_get_radius :366-375 */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (!p)
         return;
+#endif
     p->vel[0] = dir.x * speed; p->vel[1] = dir.y * speed; p->vel[2] = dir.z * speed;
     p->drag_k = g->drag_k;
     p->grav = g->grav;
@@ -1198,6 +1284,7 @@ void fx_emitter_update(fx_t *fx, fx_emitter_t *em, unsigned index, float dt, int
     em->flags |= FXE_STARTED;
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 void fx_frame_from_forward(const float fwd[3], float r[9]) {
     const float m2 = shz_mag_sqr3f(fwd[0], fwd[1], fwd[2]);
     if (!(m2 > 1e-12f)) {   /* zero (or not a number): the identity */
@@ -1217,3 +1304,5 @@ void fx_frame_from_forward(const float fwd[3], float r[9]) {
     r[1] = left.x; r[4] = left.y; r[7] = left.z;
     r[2] = up.x; r[5] = up.y; r[8] = up.z;
 }
+
+#endif
