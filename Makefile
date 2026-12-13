@@ -137,6 +137,19 @@ build/bipmove.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(DEV_OVERLAYS)
 build/level.o: $(BENCH_STAMP)
 build/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
 
+# FLASH_SHAFT=1 (make argument or environment): the flashlight shaft test image (level.c
+# shaft_send: the beam as a modifier volume, the world it reaches in two-volume intensity
+# mode); never a numbered image. 0, the default, compiles it out.
+#   make disc FLASH_SHAFT=1 CDI_OUT=out/flashshaft-1.cdi
+FLASH_SHAFT ?= 0
+FLASH_SHAFT_STAMP = build/flash_shaft_stamp.txt
+$(FLASH_SHAFT_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(FLASH_SHAFT)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o: $(FLASH_SHAFT_STAMP)
+build/level.o: EXTRA_CFLAGS += -DFLASH_SHAFT=$(FLASH_SHAFT)
+
 # X10PERF=1 (make argument or environment): the CINEMA PERF test image (level.c CP_*: toggles in a baked scene, hold L + R, D-pad, A; a CPERF serial row a second),
 # never a numbered image; 0, the default, compiles it out. The stamp rebuilds level.o whenever the value changes.
 #   make disc X10PERF=1 CDI_OUT=out/x10perf-1.cdi

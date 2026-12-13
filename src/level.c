@@ -1410,19 +1410,49 @@ static inline __attribute__((always_inline)) void pcm_colours(pvr_vertex_t *d, u
     d->argb = d->oargb = 0;
     frame_mod2_vertices++;
 }
+#ifndef FLASH_SHAFT
+#define FLASH_SHAFT 0
+#endif
+#define SHAFT_ON (FLASH_SHAFT && !DCE_MULTIPLAYER)
+#if SHAFT_ON
+/* The flashlight shaft (shaft_send): 1 while the last header sent is a shaft receiver.
+ * Its vertex colours are intensity floats, one per volume; the colours themselves are the
+ * header's two face colours. */
+static uint8_t shaft_run;
+#else
+#define shaft_run 0
+#endif
+/* The inside colour of a two-volume vertex: the shadow's darker copy, or, in a shaft
+ * receiver, the same intensity (a clipped triangle carries no split between beam and room
+ * light). */
+static inline __attribute__((always_inline)) uint32_t inside_colour(uint32_t argb) {
+    if (shaft_run)
+        return argb;
+    return ws_inside(argb);
+}
 /* The second 32 B of a textured two-volume vertex, right after its first half was committed: the inside set. */
-static inline __attribute__((always_inline)) void ta_vertex_inside(float u, float v, uint32_t argb, uint32_t oargb) {
+static inline __attribute__((always_inline))
+void ta_vertex_inside_set(float u, float v, uint32_t inside, uint32_t oargb) {
     pvr_vertex_t *t = pvr_dr_target();
     uint32_t *d = (uint32_t *)t;   /* u1 v1 argb1 oargb1, four pad words (pvr_vertex_tpcm_t's second 32 B) */
     union { float f; uint32_t u; } fu = { u }, fv = { v };
-    d[0] = fu.u; d[1] = fv.u; d[2] = ws_inside(argb); d[3] = oargb;
+    d[0] = fu.u; d[1] = fv.u; d[2] = inside; d[3] = oargb;
     d[4] = d[5] = d[6] = d[7] = 0;
     pvr_dr_commit(t);
     frame_mod2_vertices++;
 }
+static inline __attribute__((always_inline))
+void ta_vertex_inside(float u, float v, uint32_t argb, uint32_t oargb) {
+    ta_vertex_inside_set(u, v, inside_colour(argb), oargb);
+}
 /* Every header the level sends that is not prim_world's receiver header ends the two-volume run (pvr_prim of a vertex, cmd 111b, does not). */
 static inline void level_prim(const void *data, size_t size) {
-    if ((*(const uint32_t *)data >> 29) != 7u) ta_mod2 = 0;
+    if ((*(const uint32_t *)data >> 29) != 7u) {
+        ta_mod2 = 0;
+#if SHAFT_ON
+        shaft_run = 0;
+#endif
+    }
     pvr_prim(data, size);
 }
 #define pvr_prim(data, size) level_prim((data), (size))
@@ -2065,6 +2095,126 @@ static int flash_models = 1;         /* lights actors and scenery; the first-per
 /* VIDEO MORE flashlight on objects (video_apply_options): 0 keeps flash_models off, so the beam lights the world only. Dreamcast
  * option (OpenCE lights every object in the cone); 1, the default, is the behaviour before it. */
 static int flash_objects = 1;
+#if SHAFT_ON
+/* ---- the flashlight shaft (FLASH_SHAFT builds; shaft_send draws the prism) ----
+ * A closed prism along the beam goes in the opaque modifier list. The world chunks the beam
+ * reaches are drawn in two-volume intensity mode: outside the prism without the beam's light,
+ * inside with it, so the PVR cuts the beam's edge per pixel. Each vertex sends one intensity
+ * float per volume; the colour is the header's face colour, one per volume, the chunk's mean
+ * colour scaled so its largest channel is 1. */
+typedef union {
+    float f;
+    uint32_t u;
+} shaft_word_t;
+typedef struct {
+    pvr_poly_hdr_t hdr;
+    float face[8];   /* ARGB outside the prism, then ARGB inside */
+} __attribute__((aligned(32))) shaft_hdr_t;
+#define SHAFT_LUM_R 0.299f
+#define SHAFT_LUM_G 0.587f
+#define SHAFT_LUM_B 0.114f
+#define SHAFT_DARK 1.0e-6f   /* a chunk sum below this has no colour: its face colour is white */
+static shaft_word_t *shaft_v;              /* per vertex: beam term, then inside intensity */
+static const pvr_poly_hdr_t *shaft_src;    /* the opaque world header being drawn, else NULL */
+static uint8_t shaft_frame;                /* the prism is drawn this frame */
+static uint8_t shaft_take;                 /* the chunk being transformed keeps its beam terms */
+static uint32_t shaft_saved_mod;           /* shadow_mod_cmd, put back after the modifier list */
+static float shaft_k1;                     /* intensity per unit of luminance inside the prism */
+
+static inline float shaft_lum(float r, float g, float b) {
+    return shz_dot6f(r, g, b, SHAFT_LUM_R, SHAFT_LUM_G, SHAFT_LUM_B);
+}
+
+static inline uint32_t shaft_bits(float lum, float k) {
+    const shaft_word_t w = { shz_saturatef(lum * k) };
+    return w.u;
+}
+
+/* A colour sum as a face colour: its largest channel scaled to 1. */
+static void shaft_face(const float sum[3], float face[3]) {
+    const float m = shz_fmaxf(sum[0], shz_fmaxf(sum[1], sum[2]));
+    if (m < SHAFT_DARK) {
+        face[0] = face[1] = face[2] = 1.0f;
+        return;
+    }
+    const float k = shz_invf(m);
+    face[0] = sum[0] * k;
+    face[1] = sum[1] * k;
+    face[2] = sum[2] * k;
+}
+
+/* The chunk's receiver header: its own header in two-volume intensity mode, the same
+ * texture inside and out. */
+static void shaft_header(const float face0[3], const float face1[3]) {
+    static shaft_hdr_t h;
+    pvr_poly_hdr_t fogged;
+    uint8_t mod2;
+    h.hdr = *world_header(shaft_src, &fogged, &mod2);
+    h.hdr.cmd &= ~(uint32_t)(PVR_TA_CMD_CLRFMT | PVR_TA_CMD_SPECULAR);
+    h.hdr.cmd |= PVR_TA_CMD_MODIFIER | PVR_TA_CMD_MODIFIERMODE;
+    h.hdr.cmd |= (uint32_t)PVR_CLRFMT_INTENSITY << 4;
+    h.hdr.mode2_1 = h.hdr.mode2;
+    h.hdr.mode3_1 = h.hdr.mode3;
+    h.face[0] = 1.0f;
+    h.face[1] = face0[0];
+    h.face[2] = face0[1];
+    h.face[3] = face0[2];
+    h.face[4] = 1.0f;
+    h.face[5] = face1[0];
+    h.face[6] = face1[1];
+    h.face[7] = face1[2];
+    pvr_prim(&h, sizeof h);
+    ta_mod2 = 1;
+    shaft_run = 1;
+}
+
+/* The chunk's colours as intensities: outside the prism its light without the beam, inside
+ * with it. */
+static void shaft_chunk(uint32_t n) {
+    const float tg = flashlight_look.tint_g;
+    const float tb = flashlight_look.tint_b;
+    const float beam_lum = shaft_lum(1.0f, tg, tb);
+    float in[3] = { 0.0f, 0.0f, 0.0f };
+    float out[3] = { 0.0f, 0.0f, 0.0f };
+    for (uint32_t i = 0; i < n; i++) {
+        const float *o = &xf[i * XF_STRIDE];
+        const float f = shz_fmaxf(shaft_v[i].f, 0.0f);
+        in[0] += o[5];
+        in[1] += o[6];
+        in[2] += o[7];
+        out[0] += o[5] - f;
+        out[1] += o[6] - f * tg;
+        out[2] += o[7] - f * tb;
+    }
+    float face0[3], face1[3];
+    shaft_face(out, face0);
+    shaft_face(in, face1);
+    const float k0 = shz_invf(shaft_lum(face0[0], face0[1], face0[2]));
+    shaft_k1 = shz_invf(shaft_lum(face1[0], face1[1], face1[2]));
+    for (uint32_t i = 0; i < n; i++) {
+        const float *o = &xf[i * XF_STRIDE];
+        const float lit = shaft_lum(o[5], o[6], o[7]);
+        const float beam = shz_fmaxf(shaft_v[i].f, 0.0f) * beam_lum;
+        xf_argb[i] = shaft_bits(lit - beam, k0);
+        shaft_v[i].u = shaft_bits(lit, shaft_k1);
+    }
+    shaft_header(face0, face1);
+}
+
+/* 1 when the chunk being drawn can be a receiver: an opaque, textured header with 32-bit uv. */
+static int shaft_takes(void) {
+    if (!shaft_frame || !shaft_src)
+        return 0;
+    if (!(shaft_src->cmd & PVR_TA_CMD_TXRENABLE))
+        return 0;
+    return !(shaft_src->cmd & PVR_TA_CMD_UVFMT);
+}
+#define SHAFT_FRAME shaft_frame
+#define SHAFT_KEEP(at, term) do { if (shaft_take) shaft_v[at].f = (term); } while (0)
+#else
+#define SHAFT_FRAME 0
+#define SHAFT_KEEP(at, term) ((void)0)
+#endif
 static menu_t *pause_menu;
 #define WS_SELF_SCALE 1.0f   /* a shot's firing effect on its shooter: full strength */
 static int ws_option_on = 1;   /* SETTINGS > CONTROLS > WEAPON SHAKE, read with the rumble strength (every frame, so a pause change holds on resume) */
@@ -5426,6 +5576,10 @@ static void firefight_bsp_arena_after_models(void) {
 static void free_render_buffers(void) {
     free(xf); free(xf_out); free(xf_argb); free(xf_scr); free(chunk_order);
     xf = NULL; xf_out = NULL; xf_argb = NULL; xf_scr = NULL; chunk_order = NULL;
+#if SHAFT_ON
+    free(shaft_v);
+    shaft_v = NULL;
+#endif
     render_buffer_verts = render_buffer_chunks = 0;
 }
 /* The five render buffers for v vertices and this BSP's chunks. RAM (a30 / b30 reports 2026-10-27; docs/archive/campaign/RAM_DEGRADE_LADDER.md "a30_a: Out of RAM: render buffers"): load_assets
@@ -5440,6 +5594,10 @@ static int render_buffers_alloc(uint32_t v) {
     xf_scr = memalign(32, XF_PAD32((size_t)v * 4 * sizeof(float)));
     chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));
     if (!(xf && xf_out && xf_argb && xf_scr && chunk_order)) return 0;
+#if SHAFT_ON
+    shaft_v = memalign(32, XF_PAD32((size_t)v * sizeof(shaft_word_t)));
+    if (!shaft_v) return 0;
+#endif
     render_buffer_verts = v; render_buffer_chunks = counts[2];
     return 1;
 }
@@ -6911,6 +7069,12 @@ static void emit(const float *a, const float *b, const float *c) {
         if (detail_imax > 0.0f) out->z += detail_zextra(inv);   /* #460 */
         out->u = v[i][3];
         out->v = v[i][4];
+#if SHAFT_ON
+        if (shaft_run) {   /* a shaft receiver clipped: the lit intensity, both volumes */
+            out->argb = shaft_bits(shaft_lum(v[i][5], v[i][6], v[i][7]), shaft_k1);
+            out->oargb = 0;
+        }
+#endif
         const uint32_t argb = out->argb, oargb = out->oargb;
         if (ta_mod2 == 2) pcm_colours(out, argb);   /* WORLD SERIES (HIGH), an untextured receiver (the viewer's floor): the 32 B two-volume vertex */
         pvr_dr_commit(out);
@@ -7657,6 +7821,7 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
                 }
                 if (mode == XF_BEAM) {
                     float f = flashlight_term(&flash, p.x, p.y, p.z);
+                    SHAFT_KEEP(i, f);
                     if (f > 0.0f) { flashlight_add(f, &r, &g, &b); exact = 0; }
                 }
             }
@@ -8021,6 +8186,19 @@ typedef struct {
  * model reflections always have. */
 static float strip_z_scale = 1.0f;
 
+/* A strip vertex's inside colour: a shaft receiver's base pass has its own per vertex. */
+static inline __attribute__((always_inline))
+uint32_t strip_inside(uint32_t argb, uint32_t i, const int mode) {
+#if SHAFT_ON
+    if (shaft_run && mode == SM_BASE)
+        return shaft_v[i].u;
+#else
+    (void)i;
+    (void)mode;
+#endif
+    return inside_colour(argb);
+}
+
 static inline __attribute__((always_inline)) void strip_send(strip_ctx *s, uint32_t i, uint32_t flags, const int mode, const int m2) {
     const float *v = &s->xfp[i * XF_STRIDE];
     const float vx = v[0], vy = v[1], vz = v[2], vu = v[3], vv = v[4];
@@ -8049,7 +8227,7 @@ static inline __attribute__((always_inline)) void strip_send(strip_ctx *s, uint3
         out->u = vu;
         out->v = vv;
         pvr_dr_commit(out);
-        ta_vertex_inside(vu, vv, argb, oargb);
+        ta_vertex_inside_set(vu, vv, strip_inside(argb, i, mode), oargb);
     } else {    /* the same 32 bytes in the same order, the store queue address in a register (KOSMOS Maths ksma_sqsend_vtx_oargb) */
         float z = inv * s->zs;
         if (mode == SM_GENERIC && s->imax > 0.0f) z += detail_zextra(inv);   /* #460: the base mode compiles without it */
@@ -8502,6 +8680,9 @@ static void draw_chunk(const bsp_chunk *c) {
             CHEST_PREPARE(c);   /* Cortana's chest light (F-CORTANA-CHEST-LIGHT): before the transform, it decides whether the colour floats are written */
             const int near_sample = chunk_flash_d <= flash_sample_sq;
             if (flash.power > 0.0f && chunk_flash_d <= flash_beam_sq) {
+#if SHAFT_ON
+                shaft_take = (uint8_t)shaft_takes();
+#endif
                 if (near_sample) xform_chunk(c, src, XF_BEAM, floor_on, 1);
                 else xform_chunk(c, src, XF_BEAM, floor_on, 0);
             } else if (near_sample) xform_chunk(c, src, XF_LIT, floor_on, 1);
@@ -8523,6 +8704,12 @@ static void draw_chunk(const bsp_chunk *c) {
             const texanim_xf_t *t = &bsp_texanim_xf[bsp_texanim_of[c->material]];
             for (uint32_t i = 0; i < c->vertex_count; i++) texanim_apply(t, &xf[i * XF_STRIDE + 3], &xf[i * XF_STRIDE + 4]);
         }
+#if SHAFT_ON
+        if (shaft_take) {
+            shaft_chunk(c->vertex_count);
+            shaft_take = 0;
+        }
+#endif
     }
     if (bsd_list) bsd_mid = timer_us_gettime64();   /* the VERBOSE BSP view: the transform ends, the submit starts */
     const uint16_t *idx = &indices[c->first_index];
@@ -25994,8 +26181,13 @@ static void torch_draw(void) {
     float rx, ry;
     sh4der_torch_radii(scr_sx, scr_sy, sh4der_torch_tan_of_cos2(flashlight_look.cos2_outer), &rx, &ry);
     const float w = 640.0f * rscale_x + 2.0f * scr_off, h = 480.0f * rscale;   /* #306: scr_cx, scr_sx and rscale_x already carry fsaa_x (video_setup_target): the vertex x space of AA 2X, 1280 wide; a second multiply by fsaa_x put the torch at the right edge, twice as wide as tall */
-    const unsigned n = sh4der_torch_carve_mesh_to(torch_v, scr_cx, scr_cy, rx, ry, k * dark, sh4der_torch_umax(scr_cx, scr_cy, rx, ry, w, h));   /* out past the corners at any EDGE, field of view or screen width */
-    sh4der_torch_draw(&torch_hdr[0], torch_v, n, TORCH_Z);
+    unsigned n = 0;
+    if (!SHAFT_FRAME) {   /* the shaft cuts the beam's edge itself */
+        /* out past the corners at any EDGE, field of view or screen width */
+        const float umax = sh4der_torch_umax(scr_cx, scr_cy, rx, ry, w, h);
+        n = sh4der_torch_carve_mesh_to(torch_v, scr_cx, scr_cy, rx, ry, k * dark, umax);
+        sh4der_torch_draw(&torch_hdr[0], torch_v, n, TORCH_Z);
+    }
     /* Her tuning (2026-11-11: "adjust the inner-outer radii, length of beam, and strength / colour"): every DEBUG > RENDER flashlight row reaches the torch. EDGE: the
      * circle (rx, ry above). CORE: the hot centre, its tangent over the edge's, so 14 / 30 degrees give the library's SH4DER_TORCH_HOT_U (the release rows, 14 / 22: 0.29). POWER: the
      * boost with the near add. AMBER: the tint. REACH: the near add's reach (flashlight.h). */
@@ -26006,7 +26198,9 @@ static void torch_draw(void) {
     sh4der_torch_draw(&torch_hdr[1], torch_v, nb, TORCH_Z + 0.25f);
     verts_left -= n + nb;
     frame_vertices += n + nb;
-    frame_triangles += n + nb - 2u * (SH4DER_TORCH_RINGS + SH4DER_TORCH_BANDS);
+    const unsigned strip_ends = 2u * (SH4DER_TORCH_RINGS + SH4DER_TORCH_BANDS);
+    if (n + nb > strip_ends)
+        frame_triangles += n + nb - strip_ends;
 }
 #endif
 
@@ -28794,16 +28988,109 @@ static int ws_send(const ws_hero_t *w, const float point[3], const float normal[
     return sent;
 }
 
+/* The two volume headers: "other polygon", then "inclusion, last polygon", compiled once. */
+static void sv_headers_ready(void) {
+    if (sv_hdr_ready)
+        return;
+    pvr_mod_compile(&sv_hdr_other, PVR_LIST_OP_MOD, PVR_MODIFIER_OTHER_POLY, PVR_CULLING_NONE);
+    pvr_mod_compile(&sv_hdr_last, PVR_LIST_OP_MOD, PVR_MODIFIER_INCLUDE_LAST_POLY,
+                    PVR_CULLING_NONE);
+    sv_hdr_ready = 1;
+}
+
+#if SHAFT_ON
+#include "sh4der_modbox.h"
+#define SHAFT_SIDES 8u
+#define SHAFT_RIM 1.0823922f    /* 1 / cos 22.5 degrees: the octagon holds the beam's circle */
+#define SHAFT_NEAR_PAD 0.05f    /* world units past the near plane: the prism lies beyond it */
+#define SHAFT_FAR_PAD 0.5f      /* world units past the beam's reach, where its light is 0 */
+/* The octagon's corners round the beam's axis: cos and sin of 22.5 + 45 k degrees. */
+static const float shaft_ring[SHAFT_SIDES][2] = {
+    { 0.9238795f, 0.3826834f },
+    { 0.3826834f, 0.9238795f },
+    { -0.3826834f, 0.9238795f },
+    { -0.9238795f, 0.3826834f },
+    { -0.9238795f, -0.3826834f },
+    { -0.3826834f, -0.9238795f },
+    { 0.3826834f, -0.9238795f },
+    { 0.9238795f, -0.3826834f },
+};
+
+/* One octagon of the prism in view space, at depth z, for a beam edge of slope t. */
+static void shaft_cap(float cap[SHAFT_SIDES][3], float t, float z) {
+    for (unsigned i = 0; i < SHAFT_SIDES; i++) {
+        cap[i][0] = shaft_ring[i][0] * t * z;
+        cap[i][1] = shaft_ring[i][1] * t * z;
+        cap[i][2] = z;
+    }
+}
+
+/* The beam as one inclusion volume, in place of the shadow volumes: the frame's receivers
+ * are the shaft's. */
+static void shaft_send(void) {
+    static uint8_t said;
+    float top[SHAFT_SIDES][3], bottom[SHAFT_SIDES][3];
+    const float t = sh4der_torch_tan_of_cos2(flashlight_look.cos2_outer) * SHAFT_RIM;
+    shaft_cap(top, t, near_z + SHAFT_NEAR_PAD);
+    shaft_cap(bottom, t, flashlight_look.radius + SHAFT_FAR_PAD);
+    sh4der_modbox_t m;
+    if (!sh4der_modbox_prism(&m, (const float (*)[3])top, (const float (*)[3])bottom, SHAFT_SIDES))
+        return;
+    float (*tris)[3][3] = sv_scratch_tris;
+    const unsigned nt = sh4der_modbox_ntri(&m);
+    for (unsigned k = 0; k < nt; k++) {
+        unsigned idx[3];
+        sh4der_modbox_tri(&m, k, idx);
+        for (unsigned j = 0; j < 3u; j++) {
+            tris[k][j][0] = m.p[idx[j]][0];
+            tris[k][j][1] = m.p[idx[j]][1];
+            tris[k][j][2] = m.p[idx[j]][2];
+        }
+    }
+    int list_open = 0;
+    uint32_t tris_left = SV_FRAME_TRIS;
+    sv_emit(tris, (int)nt, &list_open, &tris_left);
+    pvr_set_shadow_scale(0, 1.0f);   /* two-volume mode: the receivers carry both looks */
+    if (list_open)
+        pvr_list_finish();
+    mod_vertex_charge = sv_vertex_units(sv_frame_tris, sv_frame_volumes);
+    if (!said) {
+        said = 1;
+        printf("FLASH SHAFT: on, %u volume triangles; shadow volumes off while lit\n", nt);
+    }
+}
+
+/* The frame's choice: the beam is on, so the modifier list holds the shaft and the shadow
+ * volumes wait. */
+static void shaft_frame_begin(void) {
+    shaft_frame = (uint8_t)(flash_active() && flash.power > 0.0f && !cinema_mode);
+    if (!shaft_frame)
+        return;
+    shaft_saved_mod = shadow_mod_cmd;
+    shadow_mod_cmd = 0;
+}
+
+static void shaft_frame_end(void) {
+    if (shaft_frame)
+        shadow_mod_cmd = shaft_saved_mod;
+}
+#endif
+
 static void draw_shadow_volumes(void) {
     mod_vertex_charge = 0;
     sv_frame_volumes = sv_frame_tris = sv_frame_heroes = sv_frame_mesh = 0;
+#if SHAFT_ON
+    if (shaft_frame) {
+        for (uint32_t i = 0; i < shadow_count; i++)
+            shadow_queue[i].volume = 0;   /* the round shadows stand in */
+        sv_headers_ready();
+        shaft_send();
+        return;
+    }
+#endif
     if (CPERF_OFF(CP_SHADOWS)) return;   /* CINEMA PERF */
     if (!shadow_mod_cmd) return;   /* no modifier list, or OBJECT SHADOWS below 16 CAST: KOS closes the list with a blank header (pvr_scene_finish) */
-    if (!sv_hdr_ready) {
-        pvr_mod_compile(&sv_hdr_other, PVR_LIST_OP_MOD, PVR_MODIFIER_OTHER_POLY, PVR_CULLING_NONE);
-        pvr_mod_compile(&sv_hdr_last, PVR_LIST_OP_MOD, PVR_MODIFIER_INCLUDE_LAST_POLY, PVR_CULLING_NONE);
-        sv_hdr_ready = 1;
-    }
+    sv_headers_ready();
     uint32_t tris_left = SV_FRAME_TRIS;
     int list_open = 0, have_target = 0;
     float target = sv_scale;
@@ -30075,6 +30362,9 @@ static void draw_list(int translucent) {
                 ? &space_engine_header : !translucent ? GPU_TEXTURE_HDR(t, op) : flowing ? &flow_hdr : kind == 2 ? GPU_TEXTURE_HDR(t, add) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);   /* water: alpha blended (XF_WATER) */
         if (tf_fakeaf) gallery_bias = tf_chunk_code(chunk_order[k].i);   /* TEXTURE FILTER FAKE AF: the chunk's bias by its slope to the eye */
         prim_world(header);   /* structure_render_fog: the BSP takes the atmospheric fog */
+#if SHAFT_ON
+        shaft_src = translucent ? NULL : header;
+#endif
         chunk_flash_d = chunk_order[k].d;
         if (srow) { surf_slide(srow, 0); surf_xf_chunk = NULL; }
         draw_chunk_ranked(c);
@@ -30087,6 +30377,9 @@ static void draw_list(int translucent) {
         surf_xf_chunk = NULL;
         surf_u = surf_v = 0.0f;
         chunk_flash_d = 0.0f;
+#if SHAFT_ON
+        shaft_src = NULL;
+#endif
         draw_alpha = 255;
         if (grow)
             draw_glass_chunk(c, grow);   /* the reflection over the diffuse / frost base */
@@ -32936,7 +33229,8 @@ static void level_pvr_start(const video_t *video) {
     {
         const int sv = video ? video_shadow_volume[video_option(video->object_shadows, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT)] : 0;
         pvr_init_params_t p = level_pvr;
-        if (sv) p.opb_sizes[PVR_LIST_OP_MOD] = PVR_BINSIZE_8;
+        if (sv || SHAFT_ON)   /* the flashlight shaft too */
+            p.opb_sizes[PVR_LIST_OP_MOD] = PVR_BINSIZE_8;
 #if DCE_MULTIPLAYER
         if (mp_mode) p.vertex_buf_size = MP_VERTEX_BUF;
         level_vtx_bytes = p.vertex_buf_size;
@@ -32961,8 +33255,11 @@ static void level_pvr_start(const video_t *video) {
 #endif
         shadow_mod_on = (uint8_t)(sv != 0);
         const uint32_t tw = (screen_low ? 320u : screen_wide ? 768u : 640u) / 32u * (screen_fsaa ? 2u : 1u), th = screen_low ? 8u : 15u;   /* 240 rounds up to 256 */
-        shadow_mod_kb = sv ? tw * th * 32u * (1u + (uint32_t)p.opb_overflow_count) * 2u / 1024u : 0;
-        if (sv) printf("PVR: OP_MOD list on (shadow volumes), 8 word bins: %lu KB of texture RAM\n", (unsigned long)shadow_mod_kb);
+        const uint32_t bins = 1u + (uint32_t)p.opb_overflow_count;
+        shadow_mod_kb = sv || SHAFT_ON ? tw * th * 32u * bins * 2u / 1024u : 0;
+        if (sv || SHAFT_ON)
+            printf("PVR: OP_MOD list on (shadow volumes), 8 word bins: %lu KB of texture RAM\n",
+                   (unsigned long)shadow_mod_kb);
     }
     placed_decals_forget();   /* #379: the sign textures went with the PVR; the next draw uploads them again */
     shadow_tex_forget();
@@ -36195,6 +36492,9 @@ static void render_world(void) {
     draw_space_backdrop();
     firefight_draw(0);   /* FIREFIGHT: the floor and the props, after the sky */
     confetti_draw();   /* GRUNT BIRTHDAY PARTY: the confetti, flat opaque quads (nothing with the option off) */
+#if SHAFT_ON
+    shaft_frame_begin();   /* before the opaque world and models pick their receiver headers */
+#endif
     draw_list(0);
 #if DCE_MULTIPLAYER
     mp_cloth_draw();   /* F15.flag: the flags' cloth after the opaque models */
@@ -36205,6 +36505,9 @@ static void render_world(void) {
     PROFILE_JOB(FP_BSP, draw_world_pt());   /* #92: the alpha-tested world, IVORY TOWER match only */
 #endif
     PROFILE_JOB(FP_SHADOW, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
+#if SHAFT_ON
+    shaft_frame_end();
+#endif
     motion_cards_settle();   /* a clip card whose copy still runs is skipped this frame */
     pvr_list_begin(PVR_LIST_TR_POLY);
     fb_probe_frame();   /* #199 probe: PARITYTEST only */
