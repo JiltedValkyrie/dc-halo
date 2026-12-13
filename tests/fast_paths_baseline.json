@@ -86,11 +86,6 @@
  },
  {
   "file": "src/confetti.h",
-  "rule": "divide by cast",
-  "count": 1
- },
- {
-  "file": "src/confetti.h",
   "rule": "libm float",
   "count": 5
  },
@@ -226,11 +221,6 @@
  },
  {
   "file": "src/hud_game.c",
-  "rule": "divide by cast",
-  "count": 3
- },
- {
-  "file": "src/hud_game.c",
   "rule": "libm float",
   "count": 2
  },
@@ -282,7 +272,7 @@
  {
   "file": "src/level.c",
   "rule": "divide by cast",
-  "count": 31
+  "count": 27
  },
  {
   "file": "src/level.c",

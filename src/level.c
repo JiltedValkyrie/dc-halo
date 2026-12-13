@@ -8992,6 +8992,7 @@ static void actor_low_distance_set(void) {
 #define ACTOR_LOW_HOLD 30
 #define CINE_TITLE_HOLD_MS 3000u   /* #430: the cutscene's scene title (the bottom left) shows 3 s from its first frame ... */
 #define CINE_TITLE_FADE_MS 325u    /* ... then fades out over 0.325 s (gone at 3.325 s) */
+#define CINE_TITLE_FADE_PER_MS (1.0f / CINE_TITLE_FADE_MS)
 static int actor_tris_low, actor_tris_calm;
 static uint32_t last_frame_tris;
 /* Hero assets keep their near version under pressure (the first-person gun and hands are drawn apart and never switch). */
@@ -18621,7 +18622,7 @@ static const struct { float rgb[3], radius; uint16_t ticks; uint8_t late; float 
 static float blast_level(const blast_light_t *b) {
     const uint32_t age = gameplay.tick - b->tick, ticks = blast_def[b->kind].ticks;
     if (age >= ticks) return 0.0f;
-    const float x = (float)age / (float)ticks;
+    const float x = shz_divf_fsrra((float)age, (float)ticks);
     return blast_def[b->kind].late ? 1.0f - x * x : 1.0f - x;
 }
 /* GP_EVENT_EXPLOSION of projectile definition `def` at `pos`: a grenade's blast starts its light (any other projectile: none). */
@@ -25444,6 +25445,7 @@ static struct { uint32_t serial, tick; int have; float pt[ENERGY_TRAIL_SAMPLES][
 /* The quads of one trail polyline (pts head first, age in ticks): the form's width taper, the colour times the form's dim and `k`; fade_age: the colour also fades to nothing at the far end
  * (the wingtip smoke). The needle's call (k 1, no fade) is what it always was. */
 static void draw_trail_quads(const energy_trail_spec_t *sp, const float (*pts)[3], const float *age, uint32_t base_rgb, float k, int fade_age) {
+    const float fade_per_age = fade_age ? 0.5f * shz_invf_fsrra((float)sp->span) : 0.0f;
     for (int n = 0; n < sp->segs; n++) {
         if (!energy_halo_wanted(verts_left) || !fx_sheet_ready(FX_SHEET_FLASH)) { energy_drop_trail++; continue; }
         screen_pt_t a, b;
@@ -25451,7 +25453,7 @@ static void draw_trail_quads(const energy_trail_spec_t *sp, const float (*pts)[3
         const float floor_px = shz_fmaxf(streak_min_px, sp->min_px);   /* the needle's form has no floor of its own: the frame's streak floor, as it always was */
         const float wa = energy_clamp_px(energy_px(energy_trail_spec_width_wu(sp, age[n]) * 0.5f, focal * rscale, a.inv), floor_px);
         const float wb = energy_clamp_px(energy_px(energy_trail_spec_width_wu(sp, age[n + 1]) * 0.5f, focal * rscale, b.inv), floor_px);
-        const float fade = fade_age ? 1.0f - (age[n] + age[n + 1]) * 0.5f / (float)sp->span : 1.0f;
+        const float fade = 1.0f - (age[n] + age[n + 1]) * fade_per_age;
         emit_streak_quad(FX_SHEET_FLASH, 1, &a, &b, wa, wb, 0xff000000u | energy_scale_rgb(base_rgb, sp->dim * k * fade));
     }
 }
@@ -27428,8 +27430,9 @@ static void draw_proj_light(uint32_t i, uint32_t tag, const gameplay_projectile_
     bright *= proj_clamp01((1.0f - par) * L[11] + par * L[12]);
     if (bright <= 0.0f) return;
     const float ah = L[13], ay = L[17];   /* alpha hither / yon */
+    const float t_step = count > 1 ? shz_invf_fsrra((float)(count - 1)) : 0.0f;
     for (int s = 0; s < count; s++) {
-        const float t = count > 1 ? (float)s / (float)(count - 1) : 0.0f;
+        const float t = (float)s * t_step;
         const float of = proj_pow1(t, L[6]);   /* offset exponent */
         const float rf = proj_pow1(of, L[5]);  /* radius exponent */
         const float radius = (1.0f - rf) * L[3] + L[4] * rf;
@@ -36194,7 +36197,11 @@ static void render_world(void) {
                 if(tt!=cine_title_for || ms<cine_title_ms) { cine_title_for=tt; cine_title_ms=ms; }
                 const uint32_t age=ms-cine_title_ms;
                 if(age<CINE_TITLE_HOLD_MS+CINE_TITLE_FADE_MS) {
-                    const uint32_t a=age<CINE_TITLE_HOLD_MS ? 255u : (uint32_t)(255.0f*(1.0f-(float)(age-CINE_TITLE_HOLD_MS)/(float)CINE_TITLE_FADE_MS));
+                    uint32_t a=255u;
+                    if(age>=CINE_TITLE_HOLD_MS) {
+                        const float faded=(float)(age-CINE_TITLE_HOLD_MS)*CINE_TITLE_FADE_PER_MS;
+                        a=(uint32_t)(255.0f*(1.0f-faded));
+                    }
                     hud_text(30,450,tt,.7f,55,(a<<24)|0x00c0d8f0u);
                 }
             } else cine_title_for=NULL;

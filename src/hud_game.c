@@ -2613,9 +2613,17 @@ static void draw_messages(int now) {
                     int length, arg = raw[i].icon == 32 ? veh_arg0 : veh_arg1;
                     runs[count].icon = -1;
                     if (veh_prompt == 2 && raw[i].icon == 32) arg = veh_arg0;
-                    if (arg >= 0 && alt && hud_string_get(alt, size, arg, &text, &length)) to_ascii(text, length, runs[count].text, sizeof(runs[count].text));
-                    else text_put(runs[count].text, 0, RUN_TEXT, PROMPT_FALLBACK);   /* hud_messaging.c: string_index NONE (OpenCE shows "<unknown>") */
-                    if (runs[count].text[0] == '<') text_put(runs[count].text, 0, RUN_TEXT, PROMPT_FALLBACK);   /* hud_icon_messages string 0 is the tag author's "<need a string entry" placeholder (the holo controls use index 0) */
+                    /* No string (hud_messaging.c: string_index NONE, OpenCE shows "<unknown>"),
+                     * or string 0, the tag author's "<need a string entry" placeholder
+                     * (the holo controls use index 0): the fallback. */
+                    const int found = arg >= 0 && alt
+                                      && hud_string_get(alt, size, arg, &text, &length);
+                    if (found)
+                        to_ascii(text, length, runs[count].text, RUN_TEXT);
+                    else
+                        text_put(runs[count].text, 0, RUN_TEXT, PROMPT_FALLBACK);
+                    if (runs[count].text[0] == '<')
+                        text_put(runs[count].text, 0, RUN_TEXT, PROMPT_FALLBACK);
                     count++;
                 }
                 else if (raw[i].icon == 32 && swap_item >= 0) {   /* argument 0: the weapon's name */
@@ -3025,7 +3033,7 @@ static void draw_screen_effects(int now) {
     }
     draw_title(now);
     if (flash.active) {
-        float left = 1.0f - (float)(now - flash.start) / (float)flash.ticks;
+        float left = 1.0f - shz_divf_fsrra((float)(now - flash.start), (float)flash.ticks);
         if (left <= 0.0f) flash.active = 0;
         else {
             float quad_x[4] = { full_x0, full_x1, full_x0, full_x1 }, quad_y[4] = { 0, 0, HUD_HEIGHT, HUD_HEIGHT };
@@ -3035,8 +3043,8 @@ static void draw_screen_effects(int now) {
     }
     if (fade.active) {
         float alpha = 0.0f, t = (float)(now - fade.start);
-        if (fade.out) alpha = fade.ticks > 0 ? t / (float)fade.ticks : 1.0f;
-        else alpha = fade.ticks > 0 ? 1.0f - t / (float)fade.ticks : 0.0f;
+        const float done = fade.ticks > 0 ? shz_divf_fsrra(t, (float)fade.ticks) : 1.0f;
+        alpha = fade.out ? done : 1.0f - done;
         alpha = shz_saturatef(alpha);
         if (!fade.out && alpha <= 0.0f) fade.active = 0;
         else screen_rect(full_x0, 0, full_x1, HUD_HEIGHT, ((uint32_t)(alpha * 255.0f + 0.5f) << 24) | fade.rgb);

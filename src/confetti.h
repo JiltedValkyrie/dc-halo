@@ -192,7 +192,7 @@ static inline void confetti_step(confetti_t *c, float dt) {
         confetti_fountain_t *fo = &c->f[i];
         if (!fo->live) continue;
         const float age = ((float)(uint16_t)((uint16_t)c->clock - fo->start) + (c->frac - fo->start_frac)) * (1.0f / CONFETTI_FPS);
-        const float gap = CONFETTI_STREAM_S / (float)fo->total;
+        const float gap = shz_divf_fsrra(CONFETTI_STREAM_S, (float)fo->total);
         while (fo->emitted < fo->total && (float)fo->emitted * gap <= age) {
             confetti_emit_piece(c, fo, fo->head);
             fo->emitted++;
