@@ -35241,23 +35241,93 @@ static void firefight_unseen_tick(float dt) {
 
 /* The WAVE plate (firefight_wavehud.h): always on, whatever the director is doing; and, with 3 enemies or fewer left and none to spawn, a marker on each (through walls: that is the point). */
 static uint32_t firefight_terminal_balance(void);   /* #400: below, with the terminal */
+
+/* Everything the plate's text shows: it is formatted again only when one of these changes. */
+typedef struct {
+    int state;
+    int wave;
+    int endless;
+    int mayhem;
+    int seconds;
+    int score;
+    int lang;
+    unsigned left;
+    unsigned kills;
+    unsigned long supply;
+} ff_plate_key_t;
+
+static struct {
+    int valid;
+    int supply_under;   /* the SUPPLY count did not fit the bottom line: drawn under the plate */
+    ff_plate_key_t key;
+    char top[40];
+    char bottom[80];
+} ff_plate;
+
+/* The SUPPLY the terminal can spend, shown on the plate of an OUTPOST release; else 0. */
+static unsigned long ff_plate_supply(void) {
+#if OUTPOST_RELEASE
+    return (unsigned long)firefight_terminal_balance();
+#else
+    return 0ul;
+#endif
+}
+
+/* The whole seconds the plate counts down: before wave 1 and between waves; else 0. */
+static int ff_plate_seconds(const ff_dir_t *d) {
+    if (d->state == FF_DIR_PRE)
+        return (int)(d->pre_left + 0.99f);
+    if (d->state == FF_DIR_BREAK)
+        return (int)(d->break_left + 0.99f);
+    return 0;
+}
+
+static ff_plate_key_t ff_plate_key_now(const ff_dir_t *d, unsigned left, int score,
+                                       unsigned long supply) {
+    ff_plate_key_t k;
+    k.state = (int)d->state;
+    k.wave = d->wave;
+    k.endless = d->endless;
+    k.mayhem = ff_dir_is_mayhem(d);
+    k.seconds = ff_plate_seconds(d);
+    k.score = score;
+    k.lang = lang_get();
+    k.left = left;
+    k.kills = ff.kills;
+    k.supply = supply;
+    return k;
+}
+
+/* The plate's two lines for `key`, and where the SUPPLY count goes. */
+static void ff_plate_build(const mw_sink_t *s, const ff_dir_t *d, const ff_plate_key_t *key) {
+    char *top = ff_plate.top;
+    char *bottom = ff_plate.bottom;
+    fwh_lines(d, key->left, key->score, key->kills, top, sizeof(ff_plate.top),
+              bottom, sizeof(ff_plate.bottom));
+    ff_plate.supply_under = 0;
+#if OUTPOST_RELEASE
+    ff_plate.supply_under = !fwh_append_supply(s, bottom, sizeof(ff_plate.bottom), key->supply);
+#else
+    (void)s;
+#endif
+    ff_plate.key = *key;
+    ff_plate.valid = 1;
+}
 static void firefight_wave_plate_draw(void) {
     const ff_dir_t *d = &ff.dir;
     const unsigned left = ff.live + d->to_spawn;
     const float health = (gameplay.player.health + (gameplay.player.shield > 100.0f ? 100.0f : gameplay.player.shield)) * 0.5f;
     const int now_score = ff.score + (!ff.over ? ff_open_wave_score(d->wave, health) : 0);
-    char top[40], bottom[80];
-    fwh_lines(d, left, now_score, ff.kills, top, sizeof(top), bottom, sizeof(bottom));
     const mw_sink_t *s = gallery_mw();
-    const int few = (d->state == FF_DIR_WAVE || d->state == FF_DIR_FINISH) && left >= 1 && left <= FWH_LAST_MAX;
-    int supply_under = 0;
-#if OUTPOST_RELEASE
-    supply_under = !fwh_append_supply(s, bottom, sizeof(bottom), (unsigned long)firefight_terminal_balance());   /* #400: the SUPPLY the terminal can spend, always on: a stat on the plate's bottom line, else centred under it */
-#endif
-    fwh_draw_plate(s, top, bottom, few);
-#if OUTPOST_RELEASE
-    if (supply_under) fwh_draw_supply_line(s, (unsigned long)firefight_terminal_balance());
-#endif
+    const int few = (d->state == FF_DIR_WAVE || d->state == FF_DIR_FINISH)
+                    && left >= 1 && left <= FWH_LAST_MAX;
+    const unsigned long supply = ff_plate_supply();
+    const ff_plate_key_t key = ff_plate_key_now(d, left, now_score, supply);
+    if (!ff_plate.valid || memcmp(&key, &ff_plate.key, sizeof(key)))
+        ff_plate_build(s, d, &key);
+    fwh_draw_plate(s, ff_plate.top, ff_plate.bottom, few);
+    if (ff_plate.supply_under)
+        fwh_draw_supply_line(s, supply);
     const int last = few && d->to_spawn == 0;
     if (gameplay.player.dead || (d->state != FF_DIR_WAVE && d->state != FF_DIR_FINISH)) return;
     fwh_enemy_t e[FWH_LAST_MAX + 2];
