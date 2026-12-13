@@ -1,5 +1,7 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdint.h>
+#include <sys/stat.h>
 #include "map.h"
 #include "dce_mem.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
@@ -30,8 +32,6 @@ static const map_info_t maps[MAP_COUNT] = {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D; the campaign never includes map_mp.h (its default lives in gameplay.h) */
 #define MAP_MP 1
 #include "map_mp.h"
-#include <stdint.h>
-#include <sys/stat.h>
 /* The match maps (map_mp.h MAP_MP_FIRST): disc 3, one BSP each, in tools/assets/mp_maps.py order (MP_MAPS, then MP_H2_HOSTED). Row i of the CE maps is the
  * Xbox map list index i and its title that list's name (OpenCE port/assets/menus/ce/strings.xml main_menu/mp_map_list :247-259; the scenario name -> index
  * map: interface/ui_widget_game_data_input_functions.c:2431-2493). Rows 13-15: the Halo 2 maps (DEPARTURE, F15.n). */
