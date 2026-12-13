@@ -12,10 +12,13 @@ into rows keyed by node POSITION in tools/assets/data/nav_train/<arena>.tsv:
                       has no link (JUMP moves are left out: the bot has no jump)
   drop  a b bodies    a baked WALK, crouch or DROP link at least MIN_BODIES separate bodies blocked
                       on, and blocked on at least as often as it was walked to its end
+  move  a b 0         by hand: the node at a moves to the floor point b and is linked again
+  node  p p 0         by hand: a new node at the floor point p, linked to the nodes near it
+                      (the trainer never writes these two; a rerun keeps them)
 a and b are "x y z" node positions; a pair of nodes at one position is left out (a row could not
-tell them apart). mp_nav_bake.py applies the rows after its own passes (apply_training): an add
-only when the link is one its flood would make, a drop only when b can still be reached from a
-without that link. No file: the bake is unchanged.
+tell them apart). mp_nav_bake.py applies the rows after its own passes (apply_training), the
+move and node rows first: an add only when the link is one its flood would make, a drop only when
+b can still be reached from a without that link. No file: the bake is unchanged.
 ROUNDS: a later simulated walk runs over the trained graph, so its rows are merged into the file,
 never written over it. An earlier row stays, a new row is added, and a new row that says the
 opposite of an earlier one for the same pair (an added link the bodies now block on, a dropped

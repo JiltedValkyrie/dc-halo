@@ -909,6 +909,8 @@ def add_ladders(coll, nodes, out, plan):
 TRAIN_DIR = Path(__file__).resolve().parent / "data" / "nav_train"   # mp_nav_train.py writes it
 TRAIN_MATCH = 0.01   # wu: a training row's position names the node this close to it
 TRAIN_KINDS = (LINK_WALK, LINK_WALK_CROUCH, LINK_DROP)   # the links a drop row may remove
+HAND_RADIUS = 12.0   # wu: a moved or new node links to nodes this near
+HAND_LINKS = 6   # most links such a node gets each way
 
 
 def train_path(nav_path):
@@ -1013,12 +1015,69 @@ def train_drop(out, a, b):
     return "dropped"
 
 
-def apply_training(coll, nodes, out, rows):
-    """(out, counts): the training rows applied in file order. A row whose node is no longer
-    in the graph counts as 'stale'."""
-    out = [list(r) for r in out]
-    counts = dict.fromkeys(("added", "present", "refused", "dropped", "absent", "kept", "stale"), 0)
+def relink(coll, nodes, out, i):
+    """Give node i the links flood() would make to its nearest nodes, both ways, in place of
+    its walk, crouch and drop links. Its climb, jump and teleport links stay as they were, so
+    a ladder, jump or teleport node is not one to move."""
+    for row in out:
+        row[:] = [link for link in row if link[0] != i or link[1] not in TRAIN_KINDS]
+    out[i] = [link for link in out[i] if link[1] not in TRAIN_KINDS]
+    near = sorted((math.dist(nodes[i], q), j) for j, q in enumerate(nodes) if j != i)
+    made_out = made_in = 0
+    for dist, j in near:
+        if dist > HAND_RADIUS or min(made_out, made_in) >= HAND_LINKS:
+            break
+        if made_out < HAND_LINKS and train_add(coll, nodes, out, i, j) == "added":
+            made_out += 1
+        if made_in < HAND_LINKS and train_add(coll, nodes, out, j, i) == "added":
+            made_in += 1
+
+
+def train_move(coll, nodes, out, a, p):
+    """'moved' (node a goes to floor point p and is linked again) or 'refused' (no body
+    stands at p)."""
+    if stance(coll, p) is None:
+        return "refused"
+    nodes[a] = p
+    relink(coll, nodes, out, a)
+    return "moved"
+
+
+def train_node(coll, nodes, out, p):
+    """'placed' (a new node at floor point p, linked) or 'refused' (no body stands at p, or
+    the graph is at MP_NAV_MAX nodes). For a Halo 2 arena only: a map has its own lower node
+    cap (MAP_NODE_CAP), which this does not check."""
+    if stance(coll, p) is None or len(nodes) >= MP_NAV_MAX:
+        return "refused"
+    nodes.append(p)
+    out.append([])
+    relink(coll, nodes, out, len(nodes) - 1)
+    return "placed"
+
+
+def apply_hand_rows(coll, nodes, out, rows, counts):
+    """The 'move' and 'node' rows, before any link row: their positions name nodes of the
+    baked graph, and later rows name the new positions."""
     for op, pa, pb in rows:
+        if op == "move" and find_node(nodes, pa) is not None:
+            counts[train_move(coll, nodes, out, find_node(nodes, pa), pb)] += 1
+        elif op == "move":
+            counts["stale"] += 1
+        elif op == "node":
+            counts[train_node(coll, nodes, out, pa)] += 1
+
+
+def apply_training(coll, nodes, out, rows):
+    """(out, counts): the training rows applied, 'move' and 'node' rows first, then the rest in
+    file order. A row whose node is no longer in the graph counts as 'stale'. nodes grows and
+    changes in place."""
+    out = [list(r) for r in out]
+    counts = dict.fromkeys(("moved", "placed", "added", "present", "refused", "dropped", "absent",
+                            "kept", "stale"), 0)
+    apply_hand_rows(coll, nodes, out, rows, counts)
+    for op, pa, pb in rows:
+        if op in ("move", "node"):
+            continue
         a, b = find_node(nodes, pa), find_node(nodes, pb)
         if a is None or b is None or a == b:
             counts["stale"] += 1
