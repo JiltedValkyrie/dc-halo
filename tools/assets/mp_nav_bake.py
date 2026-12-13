@@ -42,6 +42,8 @@ import struct
 import sys
 from pathlib import Path
 
+import numpy as np
+
 import export_netgame
 
 MP_NAV_MAX = 1024   # src/mp_nav.h MP_NAV_MAX (tests/test_mp_nav_bake.py holds them equal)
@@ -1023,11 +1025,79 @@ def train_drop(out, a, b):
     return "dropped"
 
 
-def thin_wall_links(coll, nodes, out):
+WALL_MAX_NZ = 0.5          # a surface whose normal leans less than this from level is a wall
+WALL_SKIP_FLAGS = 4 | 8    # climbable and breakable surfaces do not shut a link
+WALL_PAD = 0.02            # wu: the bounding box of a wall surface is grown by this
+WALL_SKIP_MAPS = ("longest",)   # maps the wall pass makes worse in the simulated walk
+
+
+class Walls:
+    """The near-vertical surfaces of a .dcm. A wall with no thickness has no volume in the
+    solid-leaf tree (Coll), so only the mover's surfaces show it."""
+
+    def __init__(self, polys):
+        self.polys = polys
+        self.normal = np.array([q[0] for q in polys]).reshape(-1, 3)
+        self.dist = np.array([q[1] for q in polys])
+        self.lo = np.array([q[2].min(axis=0) for q in polys]).reshape(-1, 3) - WALL_PAD
+        self.hi = np.array([q[2].max(axis=0) for q in polys]).reshape(-1, 3) + WALL_PAD
+
+    def hits(self, p, q):
+        """True when the segment p-q crosses a wall surface."""
+        if not self.polys:
+            return False
+        p, q = np.array(p, float), np.array(q, float)
+        sp = self.normal @ p - self.dist
+        sq = self.normal @ q - self.dist
+        near = (sp * sq <= 0.0) & (sp != sq)
+        near &= (np.minimum(p, q) <= self.hi).all(axis=1)
+        near &= (np.maximum(p, q) >= self.lo).all(axis=1)
+        for i in np.nonzero(near)[0]:
+            point = p + (q - p) * (sp[i] / (sp[i] - sq[i]))
+            if inside_polygon(self.polys[i][2], self.normal[i], point):
+                return True
+        return False
+
+
+def inside_polygon(ring, normal, point):
+    """True when point, on the plane of ring (n x 3), lies inside the ring."""
+    axis = int(np.argmax(np.abs(normal)))
+    keep = [k for k in range(3) if k != axis]
+    px, py = point[keep[0]], point[keep[1]]
+    xs, ys = ring[:, keep[0]], ring[:, keep[1]]
+    inside = False
+    for k in range(len(ring)):
+        x0, y0, x1, y1 = xs[k - 1], ys[k - 1], xs[k], ys[k]
+        if (y0 > py) != (y1 > py) and px < x0 + (x1 - x0) * (py - y0) / (y1 - y0):
+            inside = not inside
+    return inside
+
+
+def wall_surfaces(dcm_path):
+    """Walls of the .dcm at dcm_path: its near-vertical, solid surfaces."""
+    import collision_features
+    dcm = collision_features.Dcm(Path(dcm_path).read_bytes())
+    polys = []
+    for sid in range(dcm.ns):
+        _plane, flags, _n, _mat, verts, _owners = dcm.surface(sid)
+        if flags & WALL_SKIP_FLAGS:
+            continue
+        ring = np.array([dcm.vertex(v) for v in verts], float)
+        normal = np.cross(ring[1] - ring[0], ring[2] - ring[0])
+        length = float(np.linalg.norm(normal))
+        if length < 1e-9 or abs(normal[2]) / length >= WALL_MAX_NZ:
+            continue
+        normal /= length
+        polys.append((normal, float(normal @ ring[0]), ring))
+    return Walls(polys)
+
+
+def thin_wall_links(coll, nodes, out, walls=None):
     """(cut, kept): the walk, crouch and drop links a thin wall or rail shuts (the flood's ray
     steps past a wall under 0.25 wu) are dropped, each unless its far node could then not be
     reached from its near node any other way. A drop's ray runs level over the edge, as the
-    flood's does. out changes in place."""
+    flood's does. With walls, a link that crosses a wall surface of the .dcm is shut too (a wall
+    with no volume is not in coll). out changes in place."""
     cut = kept = 0
     for a, row in enumerate(out):
         for to, kind, _cost in list(row):
@@ -1036,7 +1106,9 @@ def thin_wall_links(coll, nodes, out):
             chest = CHEST_CROUCH if kind == LINK_WALK_CROUCH else CHEST
             p, q = nodes[a], nodes[to]
             end_z = p[2] if kind == LINK_DROP else q[2]
-            if coll.ray_clear((p[0], p[1], p[2] + chest), (q[0], q[1], end_z + chest), THIN_STEP):
+            start = (p[0], p[1], p[2] + chest)
+            end = (q[0], q[1], end_z + chest)
+            if coll.ray_clear(start, end, THIN_STEP) and not (walls and walls.hits(start, end)):
                 continue
             if train_drop(out, a, to) == "dropped":
                 cut += 1
@@ -1224,7 +1296,9 @@ def main(argv):
     if not NO_POCKETS:
         served = serve_pockets(coll, nodes, out, starts, flags, items)
         nodes, out, pockets, gate_added, lost = served
-    thin_cut, thin_kept = thin_wall_links(coll, nodes, out)
+    use_walls = dcm.is_file() and dcm.stem not in WALL_SKIP_MAPS
+    walls = wall_surfaces(dcm) if use_walls else None
+    thin_cut, thin_kept = thin_wall_links(coll, nodes, out, walls)
     trained = None
     if train_path(argv[2]).is_file():
         out, trained = apply_training(coll, nodes, out, read_training(train_path(argv[2])))
