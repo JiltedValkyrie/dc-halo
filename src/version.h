@@ -1,4 +1,4 @@
-/* The build's version. v0.M.P is the campaign progress in percent (2026-10-26): v0.3.8 = 38 % of the way to a finished campaign, MINOR the tens, PATCH the ones, so
+﻿/* The build's version. v0.M.P is the campaign progress in percent (2026-10-26): v0.3.8 = 38 % of the way to a finished campaign, MINOR the tens, PATCH the ones, so
  * v1.0.0 is the whole campaign. They are set by hand here, by dc-halo-lead (2026-10-28), from the progress of the ported OpenCE campaign only (deviations do not count), as assessed (docs/VERSIONING.md). The build number
  * (HALO_BUILD below, #411) is committed here too, so any clone of this code shows the same build; the 7 hex short hash (+ "-dirty" with uncommitted tracked changes) comes from git;
  * both go from the Makefile into src/version.c only (build/version_stamp.h). Without git: hash "nogit". Shown on the title screen and the pause menu (main.c draw_menu). */
@@ -11,7 +11,7 @@
 /* #411 (2026-11-15: a clone built elsewhere showed "b0"): the build number the next numbered image of this code carries, committed. dc-halo-lead sets it before
  * each image (the next number after docs/BUILDS.md's highest row for this version; 1 after a version change) and commits it with the code; a local image never moves it
  * (tools/build_number.py next / name read it, record only adds the row). The Makefile reads it with sed, no Python. */
-#define HALO_BUILD 4
+#define HALO_BUILD 5
 /* F-MP-VERSION (2026-11-03): the MULTIPLAYER half's own version, the same rule, set by hand by dc-halo-lead like the campaign's (never lowered). A label only: one
  * build counter for every image (docs/BUILDS.md). halo_version_string / halo_version_long do not carry it. */
 #define HALO_MP_VERSION_MAJOR 0
