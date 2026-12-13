@@ -54,7 +54,10 @@ def function(source, signature):
 #   level.c, gameplay.c, gameplay.h be7354ab (#590): the Halo CE hit camera, campaign tokens on purpose; level.c then 93535741: the bot sword divide and the Wraith mortar format move out of the frame (campaign tokens); before them 4b7e538c / 673feebe.
 #   level.c 6ce54fff (#590): the shock-wave camera and rumble, campaign tokens on purpose;
 #   before it 93535741.
-BASELINES = {"src/level.c": "6ce54fff", "src/gameplay.c": "be7354ab", "src/gameplay.h": "be7354ab"}
+#   level.c 0df26d27: the level.c commits after 6ce54fff (8f503d95 to 0df26d27: disc prompt
+#   reader stop, release rows, vehicle gun shake, NET LOG floor, frame divides, FIREFIGHT
+#   wave plate) change campaign tokens on purpose; before them 6ce54fff.
+BASELINES = {"src/level.c": "0df26d27", "src/gameplay.c": "be7354ab", "src/gameplay.h": "be7354ab"}
 
 
 def campaign_tokens(cc, text, file):
