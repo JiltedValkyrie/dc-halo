@@ -36,7 +36,18 @@
  * 8 bit 2, 3); the pause DOSSIER keeps bank 30 (its entry 0 is white, ours black: the old atlas's empty texel). Banks 16..31 are
  * 8 bit bank 1: no 8 bit palette may take bank 1 (sun_glow.h, menu_sink_hud.c keep the same rule) */
 #define HUD_PAL_BANK 29
-typedef struct { pvr_ptr_t atlas; pvr_poly_hdr_t header; uint8_t advance[CELLS]; uint16_t atlas_h; uint8_t cell_h, base; } text_atlas_t;
+typedef struct {
+    pvr_ptr_t atlas;
+    pvr_poly_hdr_t header;
+    uint8_t advance[CELLS];
+    uint16_t atlas_h;
+    uint8_t cell_h;
+    uint8_t base;
+    float v_per_row;   /* 1 / atlas_h: a power of two, so v comes out exact */
+} text_atlas_t;
+_Static_assert(!(ATLAS_H & (ATLAS_H - 1)) && !(LANG_ATLAS_H & (LANG_ATLAS_H - 1)),
+               "v_per_row is exact only for a power-of-two atlas height");
+_Static_assert(!(ATLAS_W & (ATLAS_W - 1)), "u is exact only for a power-of-two atlas width");
 static text_atlas_t fonts[2];
 static uint8_t cell_of[256];   /* a byte's cell; HUD_NO_CELL draws as '?' */
 static uint8_t wide_of[32];    /* a byte whose glyph takes two cells side by side (RU: a Cyrillic letter wider than a cell), one bit a byte */
@@ -123,6 +134,7 @@ static int make_atlas(text_atlas_t *out,int small) {
         return -1;
     twiddle4_clear(pixels, bytes);
     out->atlas_h=(uint16_t)atlas_h;out->cell_h=(uint8_t)cell_h;out->base=(uint8_t)base;
+    out->v_per_row = 1.0f / atlas_h;
     for(unsigned c=0;c<256;c++) {
         const unsigned cell=cell_of[c];
         if(cell==HUD_NO_CELL) continue;
@@ -241,8 +253,10 @@ static void text_draw(int small,float x,float y,const char *text,float scale,uns
         if(ru_gap(prev,c)) x+=k;
         prev=c;
         /* Sample inside glyph cell; bilinear filtering must not bleed neighbours. */
-        float u=((cell%16)*CELL_W+.5f)/ATLAS_W,vv=((cell/16)*font->cell_h+.5f)/font->atlas_h;
-        float du=(cw-1)/(float)ATLAS_W,dv=(font->cell_h-1)/(float)font->atlas_h;
+        float u=((cell%16)*CELL_W+.5f)/ATLAS_W;
+        float vv=((cell/16)*font->cell_h+.5f)*font->v_per_row;
+        float du=(cw-1)*(1.0f/ATLAS_W);
+        float dv=(font->cell_h-1)*font->v_per_row;
         /* PVR sorts translucent geometry by reciprocal depth. Overlay rects use
          * z=1000, so labels must sort nearer or opaque letterbox bars hide them. */
         float draw_x=320+(x-CELL_PAD*k-320)*aspect;
@@ -272,8 +286,10 @@ int hud_large_glyph(unsigned c,hud_glyph_t *g) {
     const text_atlas_t *f=&fonts[0];
     if(!f->atlas || c<33 || c>126) return 0;
     const unsigned cell=cell_of[c];
-    g->u0=((cell%16)*CELL_W+.5f)/ATLAS_W;g->v0=((cell/16)*f->cell_h+.5f)/f->atlas_h;
-    g->u1=g->u0+(CELL_W-1)/(float)ATLAS_W;g->v1=g->v0+(f->cell_h-1)/(float)f->atlas_h;
+    g->u0=((cell%16)*CELL_W+.5f)/ATLAS_W;
+    g->v0=((cell/16)*f->cell_h+.5f)*f->v_per_row;
+    g->u1=g->u0+(CELL_W-1)*(1.0f/ATLAS_W);
+    g->v1=g->v0+(f->cell_h-1)*f->v_per_row;
     g->dx=-(float)CELL_PAD;g->dy=-(float)f->base;g->w=CELL_W;g->h=f->cell_h;
     return 1;
 }

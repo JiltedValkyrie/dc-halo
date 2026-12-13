@@ -215,11 +215,6 @@
   "count": 1
  },
  {
-  "file": "src/hud.c",
-  "rule": "divide by cast",
-  "count": 4
- },
- {
   "file": "src/hud_game.c",
   "rule": "libm float",
   "count": 2
