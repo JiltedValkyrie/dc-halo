@@ -1217,4 +1217,4 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Senior: the campaign gets the disc read path multiplayer already uses (unbuffered music, the stream-request retry) plus a pause of the PVR DMA queue around every disc read; no smaller change covers all three. Parity: code passes; the allowance is a Lead call.
 - Call: accept. The campaign allowance rises by the overrun in the same change; offset owed in a later change: about 1,700 B.
 - Why: the change fixes a freeze on real hardware in two campaign maps; 2 KB of code is far below the 2 MB load gate.
-- Follow-up (2026-12-13, #648): the INSERT DISC prompt keeps drawing and its drive check gives up after a time limit; +928 B in each program. Accepted on the same grounds; offset owed for both changes: about 2,600 B.
+- Follow-up (2026-12-13, #648): the INSERT DISC prompt keeps drawing and its drive check gives up after a time limit; +928 B in each program. Accepted on the same grounds. Campaign: #644 +1,856 B and #648 +928 B (+2,784 B) against 184 B left, so 2,600 B owed. Multiplayer: +2,464 B, inside its room (about 350 KB left), nothing owed.
