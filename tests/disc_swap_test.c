@@ -56,6 +56,41 @@ static disc_swap_io_t set_io(set_t *s) {
 
 static int set_all_present(void *u) { const disc_swap_io_t i = set_io(u); return disc_swap_all_present(&i, 10); }
 
+/* A drive look on another thread, scripted: it answers `answer_after` frames after its start
+ * (0: never), `found` as its result. Time is the frame count x 33 ms. */
+typedef struct {
+    unsigned frames;
+    unsigned starts;
+    unsigned answer_at;
+    unsigned answer_after;
+    int running;
+    int found;
+} look_t;
+static int look_start(void *u) {
+    look_t *l = u;
+    if (l->running)
+        return 0;
+    l->running = 1;
+    l->starts++;
+    l->answer_at = l->answer_after ? l->frames + l->answer_after : 0u;
+    return 1;
+}
+static int look_answered(void *u, int *found) {
+    look_t *l = u;
+    if (l->running && l->answer_at && l->frames >= l->answer_at)
+        l->running = 0;
+    if (l->running)
+        return 0;
+    *found = l->found;
+    return 1;
+}
+static void look_frame(void *u) { ((look_t *)u)->frames++; }
+static uint32_t look_now(void *u) { return ((look_t *)u)->frames * 33u; }
+static disc_look_io_t look_io(look_t *l) {
+    disc_look_io_t i = { l, look_start, look_answered, look_frame, look_now };
+    return i;
+}
+
 int main(void) {
     unsigned prompts;
     {   /* the dev image / the right disc: nothing is shown, nothing reset */
@@ -174,6 +209,30 @@ int main(void) {
         CHECK(disc_hop_route(1, DISC_IMAGE_MP, DISC_IMAGE_MP) == DISC_HOP_GO, "its own half: no prompt");
         CHECK(disc_hop_route(0, DISC_IMAGE_ALL, DISC_IMAGE_MP) == DISC_HOP_PROMPT, "release disc: INSERT DISC 3");
         CHECK(disc_hop_route(0, DISC_IMAGE_ALL, DISC_IMAGE_CAMPAIGN) == DISC_HOP_PROMPT, "release disc 3: INSERT DISC 1");
+    }
+    {   /* a drive look with a time limit */
+        look_t l = { .answer_after = 3, .found = 1 };
+        const disc_look_io_t i = look_io(&l);
+        CHECK(disc_look_run(&i, DISC_LOOK_LIMIT_MS) == DISC_LOOK_FOUND && l.frames == 3,
+              "a quick look: found, frames drawn while it ran (%u)", l.frames);
+        l = (look_t){ .answer_after = 2, .found = 0 };
+        CHECK(disc_look_run(&i, DISC_LOOK_LIMIT_MS) == DISC_LOOK_MISSING, "a quick look: missing");
+        l = (look_t){ .answer_after = 0 };
+        const unsigned limit_frames = (DISC_LOOK_LIMIT_MS + 32u) / 33u;
+        CHECK(disc_look_run(&i, DISC_LOOK_LIMIT_MS) == DISC_LOOK_LATE && l.frames == limit_frames,
+              "a stuck look: late after the limit, a frame drawn each wait (%u)", l.frames);
+        CHECK(disc_look_run(&i, DISC_LOOK_LIMIT_MS) == DISC_LOOK_LATE && l.starts == 1,
+              "the stuck look still runs: no second look, late at once");
+        l.answer_at = l.frames + 5u;
+        l.found = 1;
+        disc_look_drain(&i);
+        CHECK(!l.running && l.frames == limit_frames + 5u, "drain: frames until the look returns");
+        l.answer_after = 1;
+        CHECK(disc_look_run(&i, DISC_LOOK_LIMIT_MS) == DISC_LOOK_FOUND && l.starts == 2,
+              "after it returned, a new look starts");
+        const unsigned before = l.frames;
+        disc_look_drain(&i);
+        CHECK(l.frames == before, "drain with no look running draws nothing");
     }
     printf(failures ? "FAILED %d\n" : "disc_swap ok\n", failures);
     return failures != 0;

@@ -64,4 +64,26 @@ unsigned disc_image_content(const disc_image_t *marker);
 typedef enum { DISC_HOP_GO, DISC_HOP_PROMPT, DISC_HOP_NOT_HERE } disc_hop_t;
 disc_hop_t disc_hop_route(int single_image, unsigned content, unsigned want);
 
+
+/* One look at the drive with a time limit. KOS's disc reads can wait on the drive with no
+ * limit, so the look runs on another thread while the caller keeps drawing frames; a look
+ * that has not answered in time counts as "not this disc". */
+#define DISC_LOOK_LIMIT_MS 4000u
+typedef enum {
+    DISC_LOOK_FOUND,
+    DISC_LOOK_MISSING,
+    DISC_LOOK_LATE
+} disc_look_result_t;
+typedef struct {
+    void *user;
+    int (*start)(void *user);                  /* begin a look; 0 while the last one still runs */
+    int (*answered)(void *user, int *found);   /* 1 once the look is done, its result in *found */
+    void (*frame)(void *user);                 /* one drawn frame */
+    uint32_t (*now_ms)(void *user);
+} disc_look_io_t;
+/* Starts a look and draws frames until it answers or limit_ms passes (LATE). LATE at once
+ * when the last look still runs. */
+disc_look_result_t disc_look_run(const disc_look_io_t *io, uint32_t limit_ms);
+/* Draws frames until no look runs (before anything else reads the disc). */
+void disc_look_drain(const disc_look_io_t *io);
 #endif

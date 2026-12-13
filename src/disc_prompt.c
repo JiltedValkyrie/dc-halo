@@ -35,26 +35,133 @@
 /* F15.exec: the same prompt for one root file of a release disc (MP.BIN on disc 3, HALO.BIN on disc 1) instead of a map folder: user = the request (NULL a map). */
 typedef struct { const char *path, *title; unsigned disc; } file_ask_t;
 
-/* The map folder is there when its map.bin can be stat'ed (every staged map has one; map_data_load reads it first); a file request: the file. */
-static int present(void *user, unsigned map) {
-    struct stat st;
-    if (user) return stat(((const file_ask_t *)user)->path, &st) == 0;
+#define ASK_PATH_BYTES 48
+
+/* The file that says a request is on the inserted disc: a map's map.bin (every staged map has
+ * one; map_data_load reads it first), or the requested file. 0: an unknown map. */
+static int ask_path(const file_ask_t *ask, unsigned map, char *path) {
+    if (ask) {
+        snprintf(path, ASK_PATH_BYTES, "%s", ask->path);
+        return 1;
+    }
     const map_info_t *mi = map_info(map);
-    if (!mi) return 0;
-    char path[48];
+    if (!mi)
+        return 0;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    const map_mp_t *mm = map_mp(map);   /* MIDSHIP lives in hangemhigh's folder (map.c): its own file, not the host's map.bin */
-    if (mm) snprintf(path, sizeof(path), "/cd/%s/%s", mm->folder, mm->netgame);
-    else
+    const map_mp_t *mm = map_mp(map);   /* MIDSHIP lives in hangemhigh's folder: its own file */
+    if (mm) {
+        snprintf(path, ASK_PATH_BYTES, "/cd/%s/%s", mm->folder, mm->netgame);
+        return 1;
+    }
 #endif
-    snprintf(path, sizeof(path), "/cd/%s/map.bin", mi->id);
+    snprintf(path, ASK_PATH_BYTES, "/cd/%s/map.bin", mi->id);
+    return 1;
+}
+
+/* The request is on the disc: a stat on this thread (the boot's single-image probe). */
+static int present(void *user, unsigned map) {
+    char path[ASK_PATH_BYTES];
+    struct stat st;
+    if (!ask_path(user, map, path))
+        return 0;
     return stat(path, &st) == 0;
 }
 
+/* The drive look of a prompt: iso_reset (when asked) and the stat run on their own thread, so a
+ * drive that never answers cannot stop the frames (disc_swap.h disc_look_run). A look still
+ * running holds the drive: lid() then answers BUSY without asking it. */
+#define LOOK_STACK_BYTES (8u * 1024u)
+#define LOOK_LATE_ROWS 8u
+static char look_file[ASK_PATH_BYTES];
+static volatile int look_running;
+static volatile int look_found;
+static int look_reset_next;   /* reset_fs asked: the next look runs iso_reset first */
+static int look_reset;
+
+static void *look_main(void *arg) {
+    struct stat st;
+    (void)arg;
+    if (look_reset)
+        iso_reset();
+    look_found = stat(look_file, &st) == 0;
+    look_running = 0;
+    return NULL;
+}
+
+typedef struct {
+    const char *path;
+    void (*frame)(void *user);
+    void *frame_user;
+} look_ask_t;
+
+static int look_start(void *user) {
+    const look_ask_t *a = user;
+    if (look_running)
+        return 0;
+    snprintf(look_file, sizeof(look_file), "%s", a->path);
+    look_reset = look_reset_next;
+    look_reset_next = 0;
+    look_running = 1;
+    const kthread_attr_t attr = {
+        .create_detached = true,
+        .stack_size = LOOK_STACK_BYTES,
+        .prio = PRIO_DEFAULT,
+        .label = "disc-look",
+    };
+    if (!thd_create_ex(&attr, look_main, NULL))
+        look_main(NULL);   /* no thread: look here, as before */
+    return 1;
+}
+static int look_answered(void *user, int *found) {
+    (void)user;
+    if (look_running)
+        return 0;
+    *found = look_found;
+    return 1;
+}
+static void look_frame(void *user) {
+    const look_ask_t *a = user;
+    a->frame(a->frame_user);
+}
+static uint32_t now_ms(void *user) { (void)user; return (uint32_t)timer_ms_gettime64(); }
+
+static disc_look_io_t look_io(look_ask_t *a) {
+    const disc_look_io_t io = { a, look_start, look_answered, look_frame, now_ms };
+    return io;
+}
+
+static void look_late_row(const char *path) {
+    static unsigned rows;
+    if (rows >= LOOK_LATE_ROWS)
+        return;
+    rows++;
+    printf("DISC SWAP: %s did not answer in %u ms, not this disc\n", path, DISC_LOOK_LIMIT_MS);
+}
+
+/* The request is on the disc, asked by a look with a time limit; frames go on meanwhile. */
+static int look_present(const char *path, void (*frame)(void *), void *frame_user) {
+    look_ask_t a = { path, frame, frame_user };
+    const disc_look_io_t io = look_io(&a);
+    const disc_look_result_t r = disc_look_run(&io, DISC_LOOK_LIMIT_MS);
+    if (r == DISC_LOOK_LATE)
+        look_late_row(path);
+    return r == DISC_LOOK_FOUND;
+}
+
+/* Frames until no look holds the drive: whatever runs next may read the disc. */
+static void look_drain(void (*frame)(void *), void *frame_user) {
+    look_ask_t a = { NULL, frame, frame_user };
+    const disc_look_io_t io = look_io(&a);
+    disc_look_drain(&io);
+}
+
 static void reset_fs(void *user) { (void)user; iso_reset(); }
+static void look_reset_fs(void *user) { (void)user; look_reset_next = 1; }
 
 static disc_lid_t lid(void *user) {
     (void)user;
+    if (look_running)
+        return DISC_LID_BUSY;   /* a look holds the drive */
     int status = 0, type = 0;
     if (cdrom_get_status(&status, &type) < 0) return DISC_LID_BUSY;   /* a command is running */
     if (status == CD_STATUS_OPEN || status == CD_STATUS_NO_DISC) return DISC_LID_OPEN;
@@ -63,22 +170,27 @@ static disc_lid_t lid(void *user) {
 }
 
 static int b_was_down;   /* B counts on its press, not while it is still held from the menu / the death screen that led here */
-static int cancel(void *user) {
-    (void)user;
+static int b_pressed;   /* a press seen in any prompt frame, kept until the prompt ends */
+static void b_read(void) {
     int have = 0;
     const int down = (controls_dc_menu_input(&have) & INPUT_BACK) != 0;
-    const int pressed = down && !b_was_down;
+    if (down && !b_was_down)
+        b_pressed = 1;
     b_was_down = down;
-    return pressed;
+}
+static int cancel(void *user) {
+    (void)user;
+    b_read();
+    return b_pressed;
 }
 
+static char prompt_stage[24];   /* the prompt on screen ("" none): each frame draws it again */
 static void prompt_draw(const char *title, unsigned disc, int wrong) {   /* the map's prompt and F15.exec's file prompt */
-    char stage[24];
     (void)wrong;   /* 2026-12-04: the prompt never tells the player the disc in the drive is wrong; it asks again, same words */
-    snprintf(stage, sizeof(stage), "INSERT DISC %u", disc);
+    snprintf(prompt_stage, sizeof(prompt_stage), "INSERT DISC %u", disc);
     loading_set_banner("B: BACK TO MENU");
     loading_title(title);   /* G7 (Gouache 11-03): the screen's title is the level asked for, its name not repeated under it */
-    loading_show_now(stage, "");   /* drawn at once: the prompt waits for the player, no load call redraws it */
+    loading_show_now(prompt_stage, "");   /* drawn at once */
 }
 static void show(void *user, unsigned map, int wrong) {
     const file_ask_t *a = user;
@@ -87,8 +199,21 @@ static void show(void *user, unsigned map, int wrong) {
     prompt_draw(mi ? mi->title : NULL, mi ? (unsigned)mi->disc : 1u, wrong);
 }
 
-static void wait_frame(void *user) { (void)user; thd_sleep(33); }
-static uint32_t now_ms(void *user) { (void)user; return (uint32_t)timer_ms_gettime64(); }
+/* One frame of the prompt: drawn again, so page flips go on (the hang watchdog stays quiet). */
+static void wait_frame(void *user) {
+    (void)user;
+    if (prompt_stage[0]) {
+        loading_show_now(prompt_stage, "");
+        b_read();   /* during a drive look too */
+    }
+    thd_sleep(33);
+}
+static int prompt_present(void *user, unsigned map) {
+    char path[ASK_PATH_BYTES];
+    if (!ask_path(user, map, path))
+        return 0;
+    return look_present(path, wait_frame, NULL);
+}
 
 /* The SINGLE-IMAGE RULE: decided once, at the first call (main.c at boot, before any level), and kept: a single image is never swapped for a release disc
  * mid-session. The image marker /cd/image.bin (src/disc_swap.h, F15.content S1) says it when the stager wrote one: a single image of one half (the
@@ -123,11 +248,16 @@ unsigned disc_image_halves(void) {
 
 /* The prompt of a map (ask NULL) or of one file (ask: always asks, the caller decided a release disc). */
 static int prompt_run(file_ask_t *ask, unsigned map) {
-    const disc_swap_io_t io = { ask, present, reset_fs, lid, cancel, show, wait_frame, now_ms };
+    const disc_swap_io_t io = {
+        ask, prompt_present, look_reset_fs, lid, cancel, show, wait_frame, now_ms
+    };
     vmu_logo_all();   /* F-VMU-LOADOUT: a load follows; written only on an LCD not showing it yet */
     unsigned shown = 0;
     b_was_down = 1;   /* until B has been seen up once */
+    b_pressed = 0;
     const disc_swap_result_t r = disc_swap_ensure(&io, map, ask ? 0 : disc_single_image(), &shown);   /* single image: OK at once, a missing file is the load's error */
+    look_drain(wait_frame, NULL);   /* B during a look: the prompt stays until the drive is free */
+    prompt_stage[0] = 0;
     if (shown) {
         loading_set_banner(NULL);
         if (!ask)   /* the file prompt's row is exec_hop's EXEC HOP (found) or none (B): gate 3 bytes */
@@ -178,6 +308,8 @@ int disc_fs_heal(const char *why) {
     return 0;
 }
 
+int disc_look_busy(void) { return look_running; }
+
 int disc_prompt_ensure(unsigned map) {
     if (!DISC_SWAP_PROMPT) return 1;   /* the caller's own check fails the load as before */
     return prompt_run(NULL, map);
@@ -186,21 +318,44 @@ int disc_prompt_ensure(unsigned map) {
 #if defined(DCE_DISC_GATE) && DCE_DISC_GATE
 /* DISC GATE (GD-ROM images only, PLAY_MODE gdrom: Makefile DISC_GATE): the same swap state machine with the caller's pop-up instead of the loading screen, run while the
  * menu still draws (main.c disc_gate_menu). The pop-up's words are one generic sentence (menu_disc_popup); a second disc that is not the one is shown the same words. */
-typedef struct { file_ask_t ask; const disc_gate_ui_t *ui; int cancelled; } gate_t;
-static int gate_present(void *u, unsigned map) { gate_t *g = u; return present(g->ask.path ? &g->ask : NULL, map); }
+typedef struct {
+    file_ask_t ask;
+    const disc_gate_ui_t *ui;
+    int cancelled;
+    int shown;   /* the pop-up is up: a look's frames draw the menu, else they only wait */
+} gate_t;
+static void gate_wait(void *u);
+static void gate_look_frame(void *u) {
+    const gate_t *g = u;
+    if (g->shown)
+        gate_wait(u);
+    else
+        thd_sleep(33);
+}
+static int gate_present(void *u, unsigned map) {
+    gate_t *g = u;
+    char path[ASK_PATH_BYTES];
+    if (!ask_path(g->ask.path ? &g->ask : NULL, map, path))
+        return 0;
+    return look_present(path, gate_look_frame, g);
+}
 static void gate_show(void *u, unsigned map, int wrong) {
     gate_t *g = u;
     const map_info_t *mi = g->ask.path ? NULL : map_info(map);
     (void)wrong;
+    g->shown = 1;
     g->ui->show(g->ui->user, g->ask.path ? g->ask.disc : mi ? (unsigned)mi->disc : 1u);
 }
 static void gate_wait(void *u) { gate_t *g = u; if (g->ui->frame(g->ui->user)) g->cancelled = 1; }
 static int gate_cancel(void *u) { return ((gate_t *)u)->cancelled; }
 int disc_gate_run(const char *path, unsigned disc, unsigned map, const disc_gate_ui_t *ui) {
-    gate_t g = { { path, NULL, disc }, ui, 0 };
-    const disc_swap_io_t io = { &g, gate_present, reset_fs, lid, gate_cancel, gate_show, gate_wait, now_ms };
+    gate_t g = { { path, NULL, disc }, ui, 0, 0 };
+    const disc_swap_io_t io = {
+        &g, gate_present, look_reset_fs, lid, gate_cancel, gate_show, gate_wait, now_ms
+    };
     unsigned shown = 0;
     const disc_swap_result_t r = path ? disc_swap_run(&io, 0, &shown) : disc_swap_ensure(&io, map, disc_single_image(), &shown);
+    look_drain(gate_look_frame, &g);   /* B during a look: the menu draws until the drive is free */
     if (shown) printf("DISC GATE: %s (disc %u) %s after %u prompt(s)\n", path ? path : "map", path ? disc : (unsigned)(map_info(map) ? map_info(map)->disc : 0),
                       r == DISC_SWAP_OK ? "found" : "cancelled", shown);
     return r == DISC_SWAP_OK;

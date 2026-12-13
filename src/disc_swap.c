@@ -71,3 +71,23 @@ disc_swap_result_t disc_swap_ensure(const disc_swap_io_t *io, unsigned map, int 
     }
     return disc_swap_run(io, map, prompts);
 }
+
+disc_look_result_t disc_look_run(const disc_look_io_t *io, uint32_t limit_ms) {
+    if (!io->start(io->user))
+        return DISC_LOOK_LATE;
+    const uint32_t started = io->now_ms(io->user);
+    for (;;) {
+        int found = 0;
+        if (io->answered(io->user, &found))
+            return found ? DISC_LOOK_FOUND : DISC_LOOK_MISSING;
+        if (io->now_ms(io->user) - started >= limit_ms)
+            return DISC_LOOK_LATE;
+        io->frame(io->user);
+    }
+}
+
+void disc_look_drain(const disc_look_io_t *io) {
+    int found = 0;
+    while (!io->answered(io->user, &found))
+        io->frame(io->user);
+}

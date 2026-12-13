@@ -689,13 +689,17 @@ static void gate_show(void *u, unsigned disc) { gate_shown = 1; menu_disc_popup(
 __attribute__((cold)) static int gate_frame(void *u) {   /* cold: a rare wait, built for size (draw_menu is called, not copied in) */
     menu_t *m = u;
     int have = 0;
-    const unsigned input = controls_dc_menu_input(&have) & INPUT_BACK;   /* B only: A does not close it */
+    /* B only: A does not close it. Once closed the menu waits, with no page change. */
+    const unsigned pad = controls_dc_menu_input(&have) & INPUT_BACK;
+    const unsigned input = m->load_error[0] ? pad : 0u;
     const uint64_t now = timer_ms_gettime64();
-    audio_update(m, menu_update(m, input, now));
-    if (!m->load_error[0]) return 1;   /* B closed the pop-up */
+    const menu_sound_t sound = menu_update(m, input, now);
+    if (!disc_look_busy())   /* a running look holds the drive: the music read would wait */
+        audio_update(m, sound);
+    const int closed = !m->load_error[0];   /* B closed the pop-up */
     draw_menu(m, have, now);
     scene_render(frame, m->page == PAGE_TITLE ? 0 : m->page == PAGE_MAIN || menu_draw_logo_shown() ? 1 : 2, now, video_xsq(VIDEO_RES_DEFAULT, m->video.widescreen));
-    return 0;
+    return closed;
 }
 __attribute__((cold)) static int disc_gate_menu(menu_t *m, const char *path, unsigned disc, unsigned map) {
     const disc_gate_ui_t ui = { m, gate_show, gate_frame };

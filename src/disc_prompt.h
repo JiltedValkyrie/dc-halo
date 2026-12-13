@@ -5,6 +5,8 @@
 int disc_prompt_ensure(unsigned map);
 /* #461: 1 when /cd reads (4 B of /cd/devmode.bin); else rows (errno, drive status), iso_reset and again, up to 12 times 500 ms apart. why: the row's caller. */
 int disc_fs_heal(const char *why);
+/* 1 while a prompt's drive look runs: it holds the drive, so nothing else may read /cd. */
+int disc_look_busy(void);
 /* 1: every map's /cd/<id>/map.bin is on the inserted disc (the emulator / GDemu single image): disc_prompt_ensure never prompts and the menus drop their
  * disc numbers (menu.single_image). Probed once (the first call; main.c at boot prints the "Disc swap:" row), then cached. 0 on a release CD-R. */
 int disc_single_image(void);
