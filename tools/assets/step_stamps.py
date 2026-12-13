@@ -138,8 +138,7 @@ def _arena_steps():
         **NAV,
         "arena": h2,
         "data": ("tools/assets/data/nav_train/{arena}.tsv",),   # mp_nav_train.py rows
-        "inputs": (collision(h2, ".dcc"), collision(h2, ".dcm"), collision(h2, ".nav.dcc"),   # .nav.dcc: an arena with coils (h2_coil.py)
-                   "mpgame_{arena}.bin"),
+        "inputs": (collision(h2, ".dcc"), collision(h2, ".dcm"), "mpgame_{arena}.bin"),
         "outputs": ("mpnav_{arena}.bin",),
     } for h2 in mp_maps.MP_H2_ALL}
 

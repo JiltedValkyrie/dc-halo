@@ -94,7 +94,7 @@ SFX_REENCODE_PASSES = 3   # F-BUILD-SFX-PASSES: the first sfx run + up to two re
 # dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
 SFX_REENCODE_STEPS = (
     "audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience",
-    "h2-weapon-audio", "h2-gate-audio", "h2-coil-audio", "weapon-audio", "vehicle-audio", "banshee-audio",
+    "h2-weapon-audio", "h2-gate-audio", "weapon-audio", "vehicle-audio", "banshee-audio",
     "outpost-voices", "sfx",
 )
 
@@ -306,8 +306,6 @@ def steps(name):
                 table["h2-weapon-audio"] = [T + "mp_h2_sounds.py", "--map", name]
             order.insert(order.index("sfx"), "h2-gate-audio")   # #569: Zanzibar's gate open sound (h2_gate.py): a play block read by "sfx"; nothing on a host without a gate arena
             table["h2-gate-audio"] = [T + "h2_gate.py", "--map", name]
-            order.insert(order.index("sfx"), "h2-coil-audio")   # the coils' explosion sound (h2_coil.py): a play block read by "sfx"; nothing on a host without coils
-            table["h2-coil-audio"] = [T + "h2_coil.py", "--map", name]
             if mp_banshee_audio.banshee_arenas(name):   # vehsfx_<arena>.bin + its play block
                 order.insert(order.index("sfx"), "banshee-audio")
                 table["banshee-audio"] = [T + "mp_banshee_audio.py", "--map", name]
@@ -335,7 +333,7 @@ PHASE = {
     "audio": "P2a", "stitch-music": "P2a", "dialogue": "P2a", "subtitles": "P2a", "discography-arena": "P2a", "weapon-audio": "P2a", "ambient": "P2a", "footsteps": "P2a", "matfx": "P2a", "vehfx": "P2a", "vehicle-audio": "P2a",
     "campaign": "P2b", "vehicle-paths": "P2b", "campaign-runtime": "P2b", "cinematics": "P2b",
     "aivox": "P2c", "outpost-voices": "P2c", "h2-ambience": "P2c", "h2-weapon-audio": "P2c",
-    "h2-gate-audio": "P2c", "h2-coil-audio": "P2c", "banshee-audio": "P2c", "sfx": "P2c", "sfx-use": "P2c",
+    "h2-gate-audio": "P2c", "banshee-audio": "P2c", "sfx": "P2c", "sfx-use": "P2c",
     "credits-audio": "P2c", "credits-art": "P2c",
     "impostors": "P3", "cutscene-cards": "P3", "ff-terminal": "P3", "skull-model": "P3",
     "chunk-vis": "P4",
@@ -876,11 +874,6 @@ def stage_mp_hosted(host, dst):
                 staged_gate.write_bytes(gate.read_bytes())
             else:
                 staged_gate.unlink(missing_ok=True)
-            coil, staged_coil = B / "h2" / name / f"{name}.objects.coil", Path(dst) / f"coil_{name}.bin"   # the props that blow up (h2_coil.py; level.c mp_coil_load)
-            if coil.exists():
-                staged_coil.write_bytes(coil.read_bytes())
-            else:
-                staged_coil.unlink(missing_ok=True)
         else:
             pl.write_bytes(b"DCPL" + struct.pack("<I", 0))
         done.append(name)

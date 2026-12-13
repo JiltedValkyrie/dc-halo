@@ -980,7 +980,7 @@ OUTPOST_SONGS = ("dce_outpost_opening.dcm", "dce_outpost_covenant.dcm", "dce_out
 OUTPOST_SONG_FULL_RATE = 44100   # outpost_music.py FULL_DCM_RATE
 # build_map.SFX_REENCODE_STEPS after "audio"
 AUDIO_REBAKE = (
-    "stitch-music,dialogue,aivox,footsteps,ambient,h2-ambience,h2-weapon-audio,h2-gate-audio,h2-coil-audio,"
+    "stitch-music,dialogue,aivox,footsteps,ambient,h2-ambience,h2-weapon-audio,h2-gate-audio,"
     "weapon-audio,vehicle-audio,banshee-audio,outpost-voices,sfx"
 )
 

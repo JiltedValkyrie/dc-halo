@@ -481,25 +481,9 @@ def check_gate(ctx):
                   count=parts * frames, stride=28, note="block offset: the read lands at the block's start")]
 
 
-
-def check_coil(ctx):
-    """coil_<arena>.bin 'DCCO' (src/mp_coil.h) | 32 B head | types x 32 B | coils x 48 B (level.c mp_coil_read: every row read_at into a byte
-    array and memcpy into typed fields)."""
-    d = ctx.data
-    if d[:4] != b"DCCO" or len(d) < 32:
-        return [Table(f"{ctx.rel}: not DCCO", 0, 1, "src/level.c mp_coil_read")]
-    types, coils = u32(d, 8), u32(d, 12)
-    return [Table(f"{ctx.rel}: head 32 B", 0, 1, "src/level.c mp_coil_read read_at(head), memcpy", note="memcpy"),
-            Table(f"{ctx.rel}: type rows x{types} (32 B)", 32, 1, "src/level.c mp_coil_read read_at(row), memcpy", count=types, stride=32,
-                  note="memcpy"),
-            Table(f"{ctx.rel}: coil rows x{coils} (48 B)", 32 + 32 * types, 1, "src/level.c mp_coil_add memcpy tag / type / floats",
-                  count=coils, stride=48, note="memcpy")]
-
-
 CHECKS = [
     (r"(^|/)spin_[a-z0-9_]+\.bin$", check_spin),
     (r"(^|/)gate_[a-z0-9_]+\.bin$", check_gate),
-    (r"(^|/)coil_[a-z0-9_]+\.bin$", check_coil),
     (r"(^|/)models(_[abfx])?\.pak$", check_models_pak),
     (r"(^|/)tagindex\.bin$", check_tagindex),
     (r"(^|/)hud_sprites\.pak$", check_hud_sprites),

@@ -169,12 +169,10 @@ static inline unsigned mp_damage_ack_send(mp_damage_rx_t *r, uint32_t nonce, uin
 /* ITEMS (v4, host to guest): which netgame spots show. Whole state, repeated, so
  * loss heals at the next send; no ACK. OpenCE: item objects replicate from the host.
  * v10 (#569): three mask words. Bit s is spot s (up to MP_ITEMS_MAX, 72: Zanzibar has 65),
- * bit MP_ITEM_SYNC_GATE_BIT is Zanzibar's gate, opened (mp_gate.h).
- * v11: five mask words. Bit MP_ITEM_SYNC_COIL_BIT + c is coil c, blown up (mp_coil.h). */
-#define MP_ITEM_SYNC_WORDS 5u
+ * bit MP_ITEM_SYNC_GATE_BIT is Zanzibar's gate, opened (mp_gate.h). */
+#define MP_ITEM_SYNC_WORDS 3u
 #define MP_ITEM_SYNC_BYTES (12u + 4u * MP_ITEM_SYNC_WORDS)
 #define MP_ITEM_SYNC_GATE_BIT 72u
-#define MP_ITEM_SYNC_COIL_BIT 96u
 #define MP_ITEM_SYNC_REPEAT_MS 1000u
 #define MP_ITEM_SYNC_MIN_MS 250u
 static inline int mp_item_sync_due(int valid, int changed, uint32_t last, uint32_t now) {

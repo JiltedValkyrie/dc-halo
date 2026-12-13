@@ -30,14 +30,6 @@ class DamageWire(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                 self.assertIn("PASS damage wire:", run.stdout)
                 print(f"fast={int(fast)}: {run.stdout.strip()}")
-                coil = Path(temp) / f"coil-{int(fast)}.exe"   # the coils' body, ray and reach (src/mp_coil.h)
-                build = subprocess.run([cc, "-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                    "-Isrc", f"-I{sh4zam}", "tests/mp_coil_test.c", "-lm", "-o", str(coil)],
-                    cwd=ROOT, capture_output=True, text=True)
-                self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
-                run = subprocess.run([str(coil)], capture_output=True, text=True)
-                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-                self.assertIn("PASS coil:", run.stdout)
 
 
 if __name__ == "__main__":

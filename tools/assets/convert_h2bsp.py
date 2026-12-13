@@ -1156,7 +1156,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
         details = {}
     if protos is not None:
         (PROPS_BUILT["archive"], PROPS_BUILT["pl"], PROPS_BUILT["spin"], PROPS_BUILT["report"],
-         PROPS_BUILT["gate"], PROPS_BUILT["coil"]) = h2_props.build(SHORT_NAMES.get(b.name.split(BS)[-1], b.name.split(BS)[-1]), protos, places, mtable, NONE, gates, uvx)   # the arena's name (Turf's level is turf_bsp0)
+         PROPS_BUILT["gate"]) = h2_props.build(SHORT_NAMES.get(b.name.split(BS)[-1], b.name.split(BS)[-1]), protos, places, mtable, NONE, gates, uvx)   # the arena's name (Turf's level is turf_bsp0)
     # (cluster, base tag, kind, two sided) -> accumulated arrays
     acc = {}
     acc_point = {}   # the same parts' point light: the weld's test
@@ -1303,21 +1303,17 @@ def host_phys(path):
     return d.data[d.h["off_phys"]:d.h["off_phys"] + d.h["phys_bytes"]]
 
 
-def object_collision(mp, kinds=("scenery", "crate"), coils=True):
+def object_collision(mp, kinds=("scenery", "crate")):
     """[(tables, scale, R, position)] of the placed scenery and crates that have a collision model, for collision_files(extra=). A single-node model's bsps go in as they are. A
     multi-node model (nodes > 1: Midship's platform crate, root + center_platform) is posed in the bind pose for drawing, and each of its collision bsps is in its own node's local
     space (h2_objects.collision_bsps), so the bsp is moved by that node's bind translation (h2_objects.node_offsets: world = position + scale * R * (v + node translation), folded into
-    the placement's position); a bsp whose node chain turns or scales stays out (None), as a machine's moving parts do (machines are not in `kinds`).
-    coils False: a prop that blows up (h2_coil.blast) stays out too: the engine adds its box and removes it when it blows up."""
-    import h2_coil
+    the placement's position); a bsp whose node chain turns or scales stays out (None), as a machine's moving parts do (machines are not in `kinds`)."""
     out, names, tabs = [], {}, {}
     for pl in h2o.placements(mp):
         if pl["kind"] not in kinds:
             continue
         name = names.setdefault(pl["tag"], h2o.model_name(mp, pl["tag"]))
         if not name or name.startswith("objects" + chr(92) + "weapons" + chr(92)):
-            continue
-        if not coils and h2_coil.blast(mp, pl["tag"]):
             continue
         if name not in tabs:
             try:
@@ -1424,28 +1420,17 @@ def main(argv=None):
                 gate_file.write_bytes(PROPS_BUILT["gate"])
             else:
                 gate_file.unlink(missing_ok=True)
-            coil_file = out / f"{short}.objects.coil"   # h2_coil.py: the 'DCCO' table of the props that blow up, only for an arena with any
-            if PROPS_BUILT["coil"]:
-                coil_file.write_bytes(PROPS_BUILT["coil"])
-            else:
-                coil_file.unlink(missing_ok=True)
         meta["with_objects"] = dict(triangles=meta2["triangles"], vertices=meta2["vertices"], chunks=meta2["chunks"], bytes=len(blob2), textures=meta2["textures"],
                                     texture_bytes=meta2["texture_bytes"], objects=meta2["objects"], props=props,
                                     prop_cut=dict(version=h2lc.PROP_VERSION, share_aimed=h2lc.PROP_SHARE,
                                                   models=props["per_model"] if props else meta2["objects"].get("prop_cut", {})) if PROP_CUT else None)
         meta["with_objects"]["cut_out_copies_dropped"] = meta2["cut_out_copies_dropped"]
         if not a.no_collision:   # the variant's collision: the same level plus the solids of its scenery and crates
-            dcc2, dcm2, rep2 = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", object_collision(mp, coils=False), foot_map=short)
+            dcc2, dcm2, rep2 = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", object_collision(mp), foot_map=short)
             (out / f"{short}.objects.dcc").write_bytes(dcc2)
             (out / f"{short}.objects.dcm").write_bytes(dcm2)
             meta["with_objects"]["collision"] = rep2
             print(f"  objects collision: .dcc {len(dcc2) / 1024:.0f} KB, .dcm {len(dcm2) / 1024:.0f} KB, {rep2['objects_merged']} object solids merged")
-            nav_file = out / f"{short}.objects.nav.dcc"   # the bot nav's collision: the coils stay solid there (mp_nav_bake.map_paths)
-            if PROPS_BUILT.get("coil"):
-                dcc3, _dcm3, _rep3 = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", object_collision(mp), foot_map=short)
-                nav_file.write_bytes(dcc3)
-            else:
-                nav_file.unlink(missing_ok=True)
         print(f"  objects variant: {meta2['triangles']} tris, {len(blob2) / 1048576:.2f} MB dcb, {meta2['textures']} textures {meta2['texture_bytes'] / 1048576:.2f} MB, "
               + (f"props as objects: {props['models']} models {props['model_bytes'] / 1024:.0f} KB, {props['placements']} placements" if props else f"placed {meta2['objects']['placed']}"))
     if not a.no_collision:
