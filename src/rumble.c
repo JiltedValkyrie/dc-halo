@@ -543,9 +543,21 @@ static uint32_t damage_tag_of(uint32_t source) {
 #endif
 }
 
+rumble_camera_t *rumble_tag_camera(uint32_t tag) {
+    damage_cache_t *d = damage_definition(tag);
+    return d ? &d->camera : NULL;
+}
+
 rumble_camera_t *rumble_damage_camera(uint32_t source) {
     damage_cache_t *d = damage_definition(damage_tag_of(source));
     return d ? &d->camera : NULL;
+}
+
+/* The two motors of a damage effect at this effect scale (player_effects.c :1270-1288). */
+static void damage_rumble(const damage_cache_t *d, float effect_scale) {
+    const float factor = (1.0f - d->scale_floor) * effect_scale + d->scale_floor;
+    rumble_impulse(d->motor[0].scale * factor, d->motor[0].duration, d->transition[0],
+                   d->motor[1].scale * factor, d->motor[1].duration, d->transition[1]);
 }
 
 void rumble_player_damage(uint32_t source, float effect_scale) {
@@ -555,12 +567,16 @@ void rumble_player_damage(uint32_t source, float effect_scale) {
 #endif
     const damage_cache_t *d = damage_definition(damage_tag);
     if (!d) return;
-    float factor = (1.0f - d->scale_floor) * effect_scale + d->scale_floor;
 #if DCE_MULTIPLAYER
     rumble_mp_hit_sent = 1;
 #endif
-    rumble_impulse(d->motor[0].scale * factor, d->motor[0].duration, d->transition[0],
-                   d->motor[1].scale * factor, d->motor[1].duration, d->transition[1]);
+    damage_rumble(d, effect_scale);
+}
+
+void rumble_tag_damage(uint32_t tag, float effect_scale) {
+    const damage_cache_t *d = damage_definition(tag);
+    if (d)
+        damage_rumble(d, effect_scale);
 }
 
 void rumble_scripted_values(float low_motor, float high_motor) {

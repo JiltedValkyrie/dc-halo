@@ -43,6 +43,10 @@ typedef struct {
 /* The camera fields of the damage effect a hit from `source` plays (the tag
    rumble_player_damage finds); NULL when it has none. */
 rumble_camera_t *rumble_damage_camera(uint32_t source);
+/* The same for a damage effect named by its jpt! tag (a shock wave); NULL when it has none. */
+rumble_camera_t *rumble_tag_camera(uint32_t tag);
+/* The rumble of a damage effect named by its jpt! tag, at this effect scale (a shock wave). */
+void rumble_tag_damage(uint32_t tag, float effect_scale);
 #if DCE_MULTIPLAYER
 extern uint32_t rumble_mp_hit_tag;   /* #211 B probe: the last rumble_player_damage's damage tag (GP_INVALID_ID: none found) */
 extern uint8_t rumble_mp_hit_sent;   /* ... and 1 when its impulse went to the pack */

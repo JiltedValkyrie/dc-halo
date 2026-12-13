@@ -720,6 +720,15 @@ unsigned wpn_mount_count(void);
 const wpn_mount_t *wpn_mount_at(unsigned index);
 /* A trigger's `charging effect` sound by its index in the trigger table (weapon_def(k)->first_trigger + t), WPN_NONE. */
 uint32_t wpn_trigger_charging_sound(unsigned trigger_index);
+/* A projectile detonation's shock wave (weapons.bin v18): the damage effect that does no damage
+   and shakes the player within its radii (effects.c:1739-1759, damage.c:2385-2600). */
+typedef struct {
+    uint32_t tag;      /* its jpt! tag */
+    float falloff;     /* full strength inside this radius, world units */
+    float cutoff;      /* none past this radius */
+} wpn_shock_t;
+/* NULL when the projectile has none or the file is older than v18. */
+const wpn_shock_t *wpn_projectile_shock(const wpn_projectile_def_t *p);
 /* A projectile's `super detonation` sound (projectiles.c:1413), WPN_NONE. */
 uint32_t wpn_projectile_super_sound(const wpn_projectile_def_t *p);
 /* matg falling damage `vehicle collision damage` (physics.c:1150 the run-over): its damage effect and (damage lower bound, lo, hi); NULL none. */

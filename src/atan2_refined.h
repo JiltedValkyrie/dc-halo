@@ -10,8 +10,8 @@
 
 /* noinline: inlined twice into one caller (gallery_cam_step via gallery_look_from) sh-elf gcc 15 runs out of registers around the SH4ZAM inline
  * asm (internal compiler error in gen_reg_rtx, vehicle.c path_eval's reason); every caller runs once a frame or at load, so the call costs
- * nothing. unused: not every includer calls it. */
-static __attribute__((noinline, unused)) float atan2_refined(float y, float x) {
+ * nothing. weak: every file that includes this shares one copy. */
+__attribute__((noinline, weak)) float atan2_refined(float y, float x) {
     const float a = shz_atan2f(y, x);
     const shz_sincos_t sc = shz_sincosf(a);
     const float along = x * sc.cos + y * sc.sin;

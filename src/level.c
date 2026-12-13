@@ -2226,7 +2226,8 @@ static float aim_pitch_limit(void) {
 
 /* The permanent impulse: the hit turns the player's aim for good (player_effects.c :1213-1228,
    player_control_permanent_impulse). `dir` is the damage's unit direction. */
-static void ce_camera_aim_turn(const rumble_camera_t *c, float scale, const float dir[3]) {
+__attribute__((noinline)) static void ce_camera_aim_turn(const rumble_camera_t *c, float scale,
+                                                         const float dir[3]) {
     float turn_yaw;
     float turn_pitch;
     cec_permanent(c, scale, dir, aim_fwd, &turn_yaw, &turn_pitch);
@@ -2249,6 +2250,8 @@ static void ce_camera_row(rumble_camera_t *c, uint32_t source, float scale) {
 }
 #endif
 
+static void ce_camera_play(rumble_camera_t *c, float scale, const float hurt[3], uint32_t from);
+
 /* player_effect_start's camera for a Halo CE hit on the player (player_effects.c :1232-1262):
    the damage effect's impulse along the hit's direction, its permanent aim turn and its shake,
    at the hit's effect scale. A match guest takes none, as the weapon shake. */
@@ -2260,20 +2263,77 @@ __attribute__((noinline)) static void ce_camera_hit(uint32_t source, float scale
         return;
 #endif
     rumble_camera_t *c = rumble_damage_camera(source);
-    if (!c)
+    if (c)
+        ce_camera_play(c, scale, gameplay.player_hurt_dir, source);
+}
+
+#define SHOCK_CLEAR 0.999f   /* a trace that reaches this far is unblocked, as the area damage's */
+static float world_trace(void *user, const float a[3], const float b[3], float radius);
+
+/* OpenCE's area scale (damage.c :2572-2591): 1 inside the falloff radius, down to 0 at the
+   cutoff. Every projectile shock wave tag on the disc scales by distance (flag 0 clear). */
+static float shock_scale(const wpn_shock_t *s, float distance) {
+    const float span = s->cutoff - s->falloff;
+    if (!(span > 0.0f))
+        return 1.0f;
+    return shz_saturatef(1.0f - (distance - s->falloff) * shz_invf(span));
+}
+
+/* A projectile's shock wave on the player (effects.c :1739-1759 area_of_effect_cause_damage,
+   damage.c :2385-2600, then player_effect_start :1656-1688): inside its cutoff radius with a
+   clear line from the blast to the body's centre, its rumble and camera at the distance scale,
+   pushed away from the blast. A match guest takes none, as a hit. */
+__attribute__((noinline)) static void ce_camera_shock(unsigned def, const float pos[3]) {
+    if (gameplay.player.dead || cinema_mode)
         return;
-    const int32_t now = (int32_t)gameplay.tick;
-    const float *hurt = gameplay.player_hurt_dir;
+#if DCE_MULTIPLAYER
+    if (mp_level_guest())
+        return;
+#endif
+    const wpn_shock_t *s = wpn_projectile_shock(weapon_projectile(def));
+    if (!s)
+        return;
+    const float *f = gameplay.player_pos;
+    const int low = gameplay.player.crouched;
+    const float height = low ? GP_PLAYER_CROUCH_HEIGHT : GP_PLAYER_HEIGHT;
+    const float centre[3] = { f[0], f[1], f[2] + height * 0.5f };
+    const float away[3] = { centre[0] - pos[0], centre[1] - pos[1], centre[2] - pos[2] };
+    const float d2 = away[0] * away[0] + away[1] * away[1] + away[2] * away[2];
+    if (d2 > s->cutoff * s->cutoff)
+        return;
+    if (world_trace(NULL, pos, centre, 0.0f) < SHOCK_CLEAR)
+        return;
+    const float scale = shock_scale(s, shz_sqrtf(d2));
+    rumble_tag_damage(s->tag, scale);
+    rumble_camera_t *c = rumble_tag_camera(s->tag);
+    if (c)
+        ce_camera_play(c, scale, away, s->tag);
+}
+
+/* The impulse along `hurt` (world, not unit; 0 0 0 none) and the permanent aim turn.
+   noinline, as the aim turn: inlined together, sh-elf gcc 15 runs out of registers around the
+   SH4ZAM inline asm (internal compiler error in gen_reg_rtx). */
+__attribute__((noinline)) static void ce_camera_kick(rumble_camera_t *c, float scale,
+                                                     const float hurt[3], int32_t now) {
     const float l2 = hurt[0] * hurt[0] + hurt[1] * hurt[1] + hurt[2] * hurt[2];
-    if (l2 > CEC_FLAT_MIN) {
-        const float r = shz_inv_sqrtf(l2);
-        const float dir[3] = { hurt[0] * r, hurt[1] * r, hurt[2] * r };
-        cec_start_impulse(&ce_cam, c, scale, dir, aim_fwd, now);
-        ce_camera_aim_turn(c, scale, dir);
-    }
+    if (!(l2 > CEC_FLAT_MIN))
+        return;
+    const float r = shz_inv_sqrtf(l2);
+    const float dir[3] = { hurt[0] * r, hurt[1] * r, hurt[2] * r };
+    cec_start_impulse(&ce_cam, c, scale, dir, aim_fwd, now);
+    ce_camera_aim_turn(c, scale, dir);
+}
+
+/* player_effect_start's camera (player_effects.c :1129-1229, :595-624): the impulse along
+   `hurt` (world, not unit; 0 0 0 none) and the permanent aim turn, then the shake. */
+static void ce_camera_play(rumble_camera_t *c, float scale, const float hurt[3], uint32_t from) {
+    const int32_t now = (int32_t)gameplay.tick;
+    ce_camera_kick(c, scale, hurt, now);
     cec_start_shake(&ce_cam, &c->shake, scale, now);
 #if SERIAL_VERBOSE
-    ce_camera_row(c, source, scale);
+    ce_camera_row(c, from, scale);
+#else
+    (void)from;   /* only the verbose row names it */
 #endif
 }
 /* F-AMBIENT-FLOOR (#109, her CE-vs-DCE c20 shots 2026-11-07; Lead ruling, Gouache): OpenCE has no ambient floor, the world is its lightmap (CE's Library is near black outside
@@ -41648,6 +41708,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
 #if WPN_H2_KINDS
         h2_camera_blast(id & 0xFFFFu,pos,target[0]);   /* #582: a Halo 2 blast's camera on the player in its reach */
 #endif
+        ce_camera_shock(id & 0xFFFFu, pos);   /* the blast's shock wave on the player */
     }
     if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2698 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
 #if WPN_H2_KINDS

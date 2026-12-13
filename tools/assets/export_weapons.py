@@ -155,8 +155,10 @@ Version 6 (CE fidelity G / V1, the vehicle weapons; docs/WEAPON_AUDIT.md "Vehicl
       / 900, rad per tick^2), then 2 triggers x 4 markers x {pos[3], forward[3]} f32: the vehicle model's `primary trigger` / `secondary
       trigger` markers (permutation 0, duplicates dropped) at the bind pose in the model frame (weapons.c:2452 trigger_create_projectiles:
       an invisible vehicle weapon's effect object is the vehicle, weapon_get_effect_object_index :1885).
-  sounds, at sound_off: trigger_count x u32 (the trigger's `charging effect` snd!, NONE) then projectile_count x u32 (the projectile's
-      `super detonation` effect snd!, projectiles.c:1413; NONE).
+  sounds, at sound_off: trigger_count x u32 (the trigger's `charging effect` snd!, NONE)
+      then projectile_count x u32 (the projectile's `super detonation` effect snd!,
+      projectiles.c:1413; NONE); v18: then projectile_count x SHOCK (the detonation effect's
+      shock wave: the jpt! part that does no damage, effects.c:1739-1759; NONE and 0 0 none).
 
 Version 8 (docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): header 132B = the v7 120 bytes + appear_off, tint_off u32, tint_count u16, pad u16;
   after the defense block:
@@ -210,7 +212,14 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 17   # 17: the trigger's rounds_between_tracers byte (#172, was pad); 16: the decal size bounds (F-DECAL-SIZES): the response record's 2 pad bytes = the default effect's first decal radius lo / hi, the projectile record's = its detonation effect's (1/1000 wu, 0 none); 15: the perception row + the actr's `dive from grenade chance` + the unit's `distance of dive anim` (52 -> 60 B); 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+VERSION = 18   # 18: the sounds block ends with one shock wave row per projectile (SHOCK);
+              # 17: the trigger's rounds_between_tracers byte (#172, was pad);
+              # 16: the decal size bounds (F-DECAL-SIZES): the response record's 2 pad bytes =
+              # the default effect's first decal radius lo / hi, the projectile record's = its
+              # detonation effect's (1/1000 wu, 0 none);
+              # 15: the perception row + the actr's `dive from grenade chance` + the unit's
+              # `distance of dive anim` (52 -> 60 B); 2: six dialogue variants;
+              # 3: eight weapons, projectile + response tables, 12 first person slots;
               # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
               # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring);
               # 7: the actors' defense block (Defenses: the actr defensive block of the kinds the runtime models; header + defense_off, count);
@@ -246,6 +255,8 @@ VARIANT = "<6I2H3f2H2f2H6IHHf24s32s"
 ITEM = "<2I4B2H"
 PROJECTILE = "<2I8f2f3f2f3fI3f6fI5f4I" + "HBB" + "33B3x"
 RESPONSE = "<5B3x10f3I"
+# v18, per projectile: its detonation's shock wave jpt! (NONE none), falloff and cutoff radius
+SHOCK = "<I2f"
 PROJECTILE_DECAL_AT = 197   # v16: the first 2 pad bytes = the detonation effect's decal radius lo / hi (decal_bounds; src/weapon.h decal_lo / decal_hi)
 RESPONSE_DECAL_AT = 5      # v16: the first 2 pad bytes = the default effect's decal radius lo / hi
 MELEE_SLOT = 13                 # items/weapons.h first person animation slot: melee
@@ -414,6 +425,23 @@ def effect_damage(dep):
             if part["type"] and part["type"].cls == "jpt!" and max(pair(part["type"].tag.node["damage upper bound"])) > 0:
                 return part["type"]
     return None
+
+
+def effect_shock(dep):
+    """The SHOCK row of an effe: its first jpt! part that does no damage and has a cutoff radius
+    (a frag explosion's shock wave: the camera shake and the rumble, effects.c:1739-1759)."""
+    if dep and dep.cls == "effe":
+        for event in dep.tag.node["events"]:
+            for part in event["parts"]:
+                ref = part["type"]
+                if not ref or ref.cls != "jpt!":
+                    continue
+                if max(pair(ref.tag.node["damage upper bound"])) > 0:
+                    continue
+                falloff, cutoff = (float(x) for x in ref.tag.node["radius"])
+                if cutoff > 0.0:
+                    return struct.pack(SHOCK, ref.tag.index, falloff, cutoff)
+    return struct.pack(SHOCK, NONE, 0.0, 0.0)
 
 
 def damage_values(dep):
@@ -681,6 +709,7 @@ class Projectiles:
         self.damage = Damages()
         self.damage_rows = []   # projdmg block: per projectile record, the damage indices of its impact / attached / area / super jpt!
         self.super_sounds = []  # v6 sounds block: per projectile record, the snd! of its `super detonation` effect (projectiles.c:1413)
+        self.shocks = []        # v18 sounds block: per projectile, its detonation's shock wave
         self.trigger_sounds = []   # v6 sounds block: per trigger record (in trigger block order), its `charging effect` snd!
 
     def spatter_index(self, dep):
@@ -781,6 +810,7 @@ class Projectiles:
                  self.damage.add(effect_damage(p["effect"])), self.damage.add(effect_damage(p["super detonation"])))
         self.damage_rows.append(struct.pack(PROJDMG, *slots))
         self.super_sounds.append(effect_sound(p["super detonation"]))
+        self.shocks.append(effect_shock(p["effect"]))
         self.infos.append(dict(tag=dep.tag.index, path=dep.tag.path, damage_effects=slots, v0=v0, vf=vf, vmin=float(p["minimum velocity"]),
                                max_range=float(p["maximum range"]), decel=decel, damage_range=(float(lo), float(hi)),
                                impact=damage_values(impact), attached=damage_values(attached), area=area[:7], super=sup[:5],
@@ -1905,7 +1935,9 @@ def build(m):
     blocks = (weapons, triggers, grenades, variants, items, reg.records, reg.responses,
               [difficulty], aifire, reg.damage.records, reg.damage_rows, bodies.records, [*melees, melee_materials(m)],
               vfire, mounts, [struct.pack("<%dI" % len(reg.trigger_sounds), *reg.trigger_sounds),
-                              struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds)], defenses.records, appear, tints.records, picks, palette.records,
+                              struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds),
+                              *reg.shocks],
+              defenses.records, appear, tints.records, picks, palette.records,
               link_rows, reg.spatter, percep)
     off = struct.calcsize(HEADER)
     offs = []
@@ -1913,7 +1945,8 @@ def build(m):
         offs.append(off)
         off += sum(len(b) for b in block)
     assert len(aifire) == len(variants) == len(appear) == len(picks) == len(percep) and len(reg.damage_rows) == len(reg.records)
-    assert len(reg.trigger_sounds) == len(triggers) and len(reg.super_sounds) == len(reg.records) and len(melees) == len(ORDER)
+    assert len(reg.trigger_sounds) == len(triggers) and len(melees) == len(ORDER)
+    assert len(reg.super_sounds) == len(reg.shocks) == len(reg.records)
     assert len(link_rows) == len(reg.records) * SPATTER_COLUMNS and len(reg.spatter) <= MAX_SPATTER
     out = struct.pack(HEADER, b"DCWP", VERSION, len(weapons), len(triggers), len(grenades), len(variants), len(items),
                       *offs[:5], len(reg.records), len(reg.responses), offs[5], offs[6],

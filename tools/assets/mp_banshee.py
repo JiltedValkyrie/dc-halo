@@ -106,6 +106,7 @@ WEAPON_VERSION = ew.VERSION
 TRIGGER_HEAD = struct.calcsize(ew.TRIGGER)
 TRIGGER_SIZE = TRIGGER_HEAD + 2 * struct.calcsize(ew.EFFECT)
 PROJECTILE_SIZE = struct.calcsize(ew.PROJECTILE)
+SHOCK_WORDS = struct.calcsize(ew.SHOCK) // 4   # v18: a projectile's shock row, in 4 B words
 RESPONSE_SIZE = struct.calcsize(ew.RESPONSE)
 SPATTER_SIZE = struct.calcsize(ew.SPATTER)
 SPATTER_LINK_PER_PROJECTILE = 26   # weapon.h WPN_SPATTER_COLUMNS x 2 bytes (default, potential) per column
@@ -679,7 +680,12 @@ def append_weapons(host_bytes, donor, donor_gun_tag, tags, pieces, effects=False
     vr.set(0, tags.ident(vr.get(0)))
 
     # the sound block: the trigger words after the host's, the super detonation words at the end
-    sound_out = hb["sound"][:4 * ht0] + b"".join(trig_sound_out) + hb["sound"][4 * ht0:] + b"".join(proj_sound_out)
+    # v18: then the host's shock rows and one empty row per new projectile
+    # (a donor shock tag is not in the host's tags)
+    supers_end = 4 * ht0 + 4 * hp0
+    no_shock = struct.pack(ew.SHOCK, NONE, 0.0, 0.0) * len(proj_out)
+    sound_out = (hb["sound"][:4 * ht0] + b"".join(trig_sound_out) + hb["sound"][4 * ht0:supers_end]
+                 + b"".join(proj_sound_out) + hb["sound"][supers_end:] + no_shock)
 
     counts = dict(weapon=h["weapon_count"] + 1, trigger=ht0 + len(trig_out), projectile=hp0 + len(proj_out),
                   response=h["response_count"] + len(new_response), damage=h["damage_count"] + len(new_damage),
@@ -955,7 +961,10 @@ def append_h2_gun(host_bytes, donor, tags, fire_sound):
     projdmg = bytes([h["damage_count"], NO_DAMAGE, NO_DAMAGE, NO_DAMAGE])
     nb = dict(hb)
     trigger_sounds = hb["sound"][:4 * h["trigger_count"]] + struct.pack("<I", NONE)
-    nb["sound"] = trigger_sounds + hb["sound"][4 * h["trigger_count"]:] + base["projectile_sound"]
+    supers_end = 4 * h["trigger_count"] + 4 * h["projectile_count"]   # v18: the shock rows follow
+    nb["sound"] = (trigger_sounds + hb["sound"][4 * h["trigger_count"]:supers_end]
+                   + base["projectile_sound"]
+                   + hb["sound"][supers_end:] + struct.pack(ew.SHOCK, NONE, 0.0, 0.0))
     nb["weapon"] = hb["weapon"] + weapon
     nb["trigger"] = hb["trigger"] + trigger
     nb["projectile"] = hb["projectile"] + projectile
@@ -1233,7 +1242,9 @@ def check_weapons(data):
         raise ValueError("weapon_count is not the player kinds plus the vehicle weapons")
     sizes = {"weapon": (WEAPON_SIZE, h["weapon_count"]), "trigger": (TRIGGER_SIZE, h["trigger_count"]), "projectile": (PROJECTILE_SIZE, h["projectile_count"]),
              "response": (RESPONSE_SIZE, h["response_count"]), "spatter": (SPATTER_SIZE, h["spatter_count"]), "mount": (MOUNT_SIZE, h["mount_count"]),
-             "vfire": (AIFIRE_SIZE, h["vehicle_weapon_count"]), "sound": (4, h["trigger_count"] + h["projectile_count"]), "projdmg": (4, h["projectile_count"]),
+             "vfire": (AIFIRE_SIZE, h["vehicle_weapon_count"]),
+             "sound": (4, h["trigger_count"] + h["projectile_count"] * (1 + SHOCK_WORDS)),
+             "projdmg": (4, h["projectile_count"]),
              "spatter_link": (SPATTER_LINK_PER_PROJECTILE, h["projectile_count"]), "percep": (60, h["variant_count"])}
     for name, (size, count) in sizes.items():
         if len(b[name]) != size * count:

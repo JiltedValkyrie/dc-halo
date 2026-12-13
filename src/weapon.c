@@ -14,6 +14,7 @@
 _Static_assert(sizeof(wpn_def_t) == 208, "weapons.bin weapon record");
 _Static_assert(sizeof(wpn_trigger_def_t) == 192, "weapons.bin trigger record");
 _Static_assert(sizeof(wpn_effect_t) == 32, "weapons.bin firing effect");
+_Static_assert(sizeof(wpn_shock_t) == 12, "weapons.bin shock wave row (SHOCK)");
 _Static_assert(sizeof(wpn_grenade_def_t) == 76, "weapons.bin grenade record");
 _Static_assert(sizeof(wpn_variant_t) == 144, "weapons.bin variant record");
 _Static_assert(sizeof(wpn_item_t) == 16, "weapons.bin item record");
@@ -75,10 +76,10 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define WPN_PERCEP_V14 52
 #define WEAPONS_BIN_V15 15       /* still read: no decal sizes (the bytes were pad, zero) */
 #define WEAPONS_BIN_V16 16       /* still read, LOUDLY: no tracer cadence byte (#172): bullet tracers OFF and one WEAPONS line at load (rebake weapons) */
-#define WEAPONS_BIN_VERSION 17   /* 17: the trigger's rounds_between_tracers byte (#172, F-BULLET-TRACERS); 16: the decal size bounds of the responses and projectiles (F-DECAL-SIZES); 15: the perception row + grenade_dive + dive_distance (60 B); 14: the perception rows (parallel to the variants); 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
-                                * charge / super detonation sounds, the damage passthrough penalty; 7: the actors' defense block; 8: the actors' change colours and
-                                * shader tints; 9: the change colour palettes; 10: the weapons' zoom in / out sounds; 11: the spatter blocks (blood on characters).
-                                * 10 is still read (no spatter); an older file is refused. */
+#define WEAPONS_BIN_V17 17       /* still read: no shock wave rows (wpn_projectile_shock: NULL) */
+#define WEAPONS_BIN_VERSION 18   /* the sounds block ends with one shock wave row a projectile;
+                                    10 and up still load, an older file is refused; each version's
+                                    change: export_weapons.py VERSION */
 #define MAX_SPATTER WPN_MAX_SPATTER   /* distinct spatter rows per map (weapon.h; tools/assets/export_weapons.py MAX_SPATTER) */
 #define MAX_DEFENSES WPN_MAX_DEFENSES
 #define MAX_TINTS WPN_MAX_TINTS
@@ -141,6 +142,8 @@ static struct {
     wpn_ai_fire_t vfire[WPN_MAX_VEHICLE_WEAPONS];    /* v6, parallel to weapons[WPN_TYPES..] */
     wpn_mount_t mounts[WPN_MAX_MOUNTS];              /* v6, sorted by vehi tag */
     uint32_t trigger_sounds[MAX_TRIGGERS], super_sounds[MAX_PROJECTILES];   /* v6 sounds block */
+    wpn_shock_t shocks[MAX_PROJECTILES];             /* v18, the end of the sounds block */
+    uint8_t shocks_loaded;                           /* the file has the shock rows */
     wpn_defense_t defenses[MAX_DEFENSES];            /* v7 */
     unsigned defense_count;
     wpn_appear_t appear[MAX_VARIANTS];               /* v8, parallel to variants */
@@ -562,9 +565,14 @@ int weapon_defs_load(const void *data, uint32_t size) {
     dce_memset(&h, 0, sizeof(h));
     if (!data || size < v10_size) return -1;
     dce_memcpy(&h, data, v10_size);
-    if (memcmp(h.magic, "DCWP", 4) || (h.version != WEAPONS_BIN_V10 && h.version != WEAPONS_BIN_V11 && h.version != WEAPONS_BIN_V12 && h.version != WEAPONS_BIN_V13 && h.version != WEAPONS_BIN_V14 && h.version != WEAPONS_BIN_V15 && h.version != WEAPONS_BIN_V16 && h.version != WEAPONS_BIN_VERSION)) return -1;
+    const int known = h.version >= WEAPONS_BIN_V10 && h.version <= WEAPONS_BIN_VERSION;
+    if (memcmp(h.magic, "DCWP", 4) || !known)
+        return -1;
     const int spatter = h.version >= WEAPONS_BIN_V11;
     const int percep = h.version >= WEAPONS_BIN_V14;
+    const int shocks = h.version >= WEAPONS_BIN_VERSION;
+    const uint32_t shock_words = shocks ? (uint32_t)(sizeof(wpn_shock_t) / 4u) : 0u;
+    const uint32_t sound_words = h.trigger_count + h.projectile_count * (1u + shock_words);
     const uint32_t percep_stride = h.version >= WEAPONS_BIN_V15 ? (uint32_t)sizeof(wpn_percep_t) : WPN_PERCEP_V14;
     const uint32_t damage_stride = h.version >= WEAPONS_BIN_V12 ? (uint32_t)sizeof(wpn_damage_def_t) : WPN_DAMAGE_RECORD_V11;
     const uint32_t ai_stride = h.version >= WEAPONS_BIN_V13 ? (uint32_t)sizeof(wpn_ai_fire_t) : WPN_AI_RECORD_V12;
@@ -587,7 +595,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
         { h.body_off, h.body_count, sizeof(wpn_body_t) },
         { h.melee_off, 1, sizeof(wpn_melee_t) * WPN_TYPES + sizeof(table.melee_sounds) },
         { h.vfire_off, h.vehicle_weapon_count, ai_stride }, { h.mount_off, h.mount_count, sizeof(wpn_mount_t) },
-        { h.sound_off, (uint32_t)h.trigger_count + h.projectile_count, 4 }, { h.defense_off, h.defense_count, sizeof(wpn_defense_t) },
+        { h.sound_off, sound_words, 4 }, { h.defense_off, h.defense_count, sizeof(wpn_defense_t) },
         { h.appear_off, h.variant_count, sizeof(wpn_appear_t) }, { h.tint_off, h.tint_count, sizeof(wpn_tint_t) },
         { h.pick_off, h.variant_count, sizeof(wpn_ccpick_t) }, { h.palette_off, h.palette_count, sizeof(wpn_palette_t) } };
     if (spatter) {
@@ -819,6 +827,11 @@ int weapon_defs_load(const void *data, uint32_t size) {
     dce_memcpy(table.mounts, p + h.mount_off, sizeof(wpn_mount_t) * h.mount_count);
     dce_memcpy(table.trigger_sounds, p + h.sound_off, 4u * h.trigger_count);
     dce_memcpy(table.super_sounds, p + h.sound_off + 4u * h.trigger_count, 4u * h.projectile_count);
+    table.shocks_loaded = shocks;
+    if (shocks) {
+        const uint32_t shock_off = h.sound_off + 4u * (h.trigger_count + h.projectile_count);
+        dce_memcpy(table.shocks, p + shock_off, sizeof(wpn_shock_t) * h.projectile_count);
+    }
     dce_memcpy(table.defenses, p + h.defense_off, sizeof(wpn_defense_t) * h.defense_count);
     table.defense_count = h.defense_count;
     dce_memcpy(table.appear, p + h.appear_off, sizeof(wpn_appear_t) * h.variant_count);
@@ -849,7 +862,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     table.variant_count = h.variant_count; table.item_count = h.item_count;
     table.projectile_count = h.projectile_count; table.response_count = h.response_count;
     table.damage_count = h.damage_count; table.body_count = h.body_count; table.player_body = h.player_body;
-    table.tracers = h.version >= WEAPONS_BIN_VERSION;
+    table.tracers = h.version >= WEAPONS_BIN_V17;
     if (!table.tracers)   /* once per load, never per frame: a stale bin must not pass silently (Lead 2026-11-08) */
         printf("WEAPONS: weapons.bin v%u has no tracer cadence (#172): bullet tracers OFF, rebake weapons\n", (unsigned)h.version);
     table.loaded = 1;
@@ -1115,6 +1128,17 @@ const wpn_mount_t *wpn_mount_for_vehi(uint32_t tag) {
 
 uint32_t wpn_trigger_charging_sound(unsigned trigger_index) {
     return table.loaded && trigger_index < table.trigger_count ? table.trigger_sounds[trigger_index] : WPN_NONE;
+}
+
+const wpn_shock_t *wpn_projectile_shock(const wpn_projectile_def_t *p) {
+    if (!table.loaded || !table.shocks_loaded || !p || p < table.projectiles)
+        return NULL;
+    if (p >= table.projectiles + table.projectile_count)
+        return NULL;
+    const wpn_shock_t *s = &table.shocks[p - table.projectiles];
+    if (s->tag == WPN_NONE || !(s->cutoff > 0.0f))
+        return NULL;
+    return s;
 }
 
 uint32_t wpn_projectile_super_sound(const wpn_projectile_def_t *p) {
