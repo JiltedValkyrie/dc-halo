@@ -23,6 +23,11 @@ bots would take the drop and never leave; prune_dead_ends removes it (and what t
 the nodes or push any start / flag / item point more than NEAR_MAX wu from its nearest node. A big sink (the lowest deck of a map of drops) is never touched. `--no-prune` keeps the nodes.
 POCKETS: a start / flag / item point the graph does not serve gets a fine (0.5 wu) flood around it and the cheapest route to the biggest piece joins the graph as thinned waypoints
 (pocket_routes, at most POCKET_MAX = 7% of the nodes and never past MP_NAV_MAX; `--no-pockets` skips it): the bloodgulch flag rooms are reached by two 0.72 wu side passages the 5 wu cells step over.
+THIN WALLS: the flood's ray steps 0.25 wu, so it passes a wall or rail thinner than that and links
+the two sides; the bot then pushes into the wall. thin_wall_links walks every walk, crouch and
+drop link again with a 0.05 wu ray (THIN_STEP, also used in link_kind) and cuts a shut one, unless
+its far node could then not be reached from its near node any other way (train_drop's guard). The
+bake prints how many links it cut and kept.
 LADDERS (#227, her Boarding Action b7 play: "that map requires people to use them"): a collision surface with the CLIMBABLE flag (BIPMOVE_SURFACE_CLIMBABLE, the .dcm surface bits: the real
 mover treats a contact with it as walkable, bipmove.c) is a ladder; the .dcc the baker flood reads is solid-only, so a ladder was a wall: no node in the shaft, no way up. Per ladder the
 landings (a standable floor point in front of it at each level its surfaces span), a SHAFT node on the ladder between two landings, and links landing <-> shaft <-> landing both ways, kind
@@ -547,11 +552,13 @@ def link_kind(coll, a, b):
         return None
     for ch, kind in ((CHEST, LINK_WALK), (CHEST_CROUCH, LINK_WALK_CROUCH)):
         a_c, b_c = (a[0], a[1], a[2] + ch), (b[0], b[1], b[2] + ch)
-        if coll.ray_clear(a_c, b_c) and (walkable(coll, a, b) or -STEP_UP <= rise <= STEP_UP):
+        clear = coll.ray_clear(a_c, b_c, THIN_STEP)
+        if clear and (walkable(coll, a, b) or -STEP_UP <= rise <= STEP_UP):
             if kind == LINK_WALK_CROUCH and not coll.ray_clear((a[0], a[1], a[2] + HEAD_CROUCH), (b[0], b[1], b[2] + HEAD_CROUCH)):
                 continue   # the crouched head does not pass
             return kind
-        if (rise < -STEP_UP and rise >= -DROP_MAX and coll.ray_clear(a_c, (b[0], b[1], a[2] + ch))
+        if (rise < -STEP_UP and rise >= -DROP_MAX
+                and coll.ray_clear(a_c, (b[0], b[1], a[2] + ch), THIN_STEP)
                 and drop_lands(coll, a, b)):
             return LINK_DROP
     return None
@@ -909,6 +916,7 @@ def add_ladders(coll, nodes, out, plan):
 TRAIN_DIR = Path(__file__).resolve().parent / "data" / "nav_train"   # mp_nav_train.py writes it
 TRAIN_MATCH = 0.01   # wu: a training row's position names the node this close to it
 TRAIN_KINDS = (LINK_WALK, LINK_WALK_CROUCH, LINK_DROP)   # the links a drop row may remove
+THIN_STEP = 0.05   # wu: the step of the ray that finds a wall as thin as 0.2 wu between two nodes
 HAND_RADIUS = 12.0   # wu: a moved or new node links to nodes this near
 HAND_LINKS = 6   # most links such a node gets each way
 
@@ -1013,6 +1021,28 @@ def train_drop(out, a, b):
         return "kept"
     out[a].pop(at[0])
     return "dropped"
+
+
+def thin_wall_links(coll, nodes, out):
+    """(cut, kept): the walk, crouch and drop links a thin wall or rail shuts (the flood's ray
+    steps past a wall under 0.25 wu) are dropped, each unless its far node could then not be
+    reached from its near node any other way. A drop's ray runs level over the edge, as the
+    flood's does. out changes in place."""
+    cut = kept = 0
+    for a, row in enumerate(out):
+        for to, kind, _cost in list(row):
+            if kind not in TRAIN_KINDS:
+                continue
+            chest = CHEST_CROUCH if kind == LINK_WALK_CROUCH else CHEST
+            p, q = nodes[a], nodes[to]
+            end_z = p[2] if kind == LINK_DROP else q[2]
+            if coll.ray_clear((p[0], p[1], p[2] + chest), (q[0], q[1], end_z + chest), THIN_STEP):
+                continue
+            if train_drop(out, a, to) == "dropped":
+                cut += 1
+            else:
+                kept += 1
+    return cut, kept
 
 
 def relink(coll, nodes, out, i):
@@ -1194,6 +1224,7 @@ def main(argv):
     if not NO_POCKETS:
         served = serve_pockets(coll, nodes, out, starts, flags, items)
         nodes, out, pockets, gate_added, lost = served
+    thin_cut, thin_kept = thin_wall_links(coll, nodes, out)
     trained = None
     if train_path(argv[2]).is_file():
         out, trained = apply_training(coll, nodes, out, read_training(train_path(argv[2])))
@@ -1205,6 +1236,7 @@ def main(argv):
           f"{f', {len(scenery)} placed solids' if scenery else ''}{f', {pruned} dead-end nodes pruned' if pruned else ''}{f', {cut} drop links into item pits cut' if cut else ''}{f', {ladder_segments} ladder segments ({ladder_nodes} nodes)' if ladder_segments else ''}{f', {pockets} pocket waypoints' if pockets else ''}{f', {len(lost)} POCKETS DROPPED over the 7% cap (' + ', '.join(f'{p[0]:.0f},{p[1]:.0f} needs {n or "?"}' for p, n in lost[:6]) + ')' if lost else ''}")
     if gate_added:
         print(f"mp_nav_bake: {gate_added} more pocket waypoints for far starts / CTF flags")
+    print(f"mp_nav_bake: thin walls: {thin_cut} links cut, {thin_kept} kept (only way in)")
     if trained is not None:
         print("mp_nav_bake: training " + ", ".join(f"{k} {v}" for k, v in trained.items()))
     return 0
