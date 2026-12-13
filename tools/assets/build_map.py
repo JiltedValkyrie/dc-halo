@@ -974,7 +974,7 @@ def stage_alpha_maps(disc, maps=None):
     stage_credits(disc)
     stage_story_art(disc)
     sizes = {}
-    for name in maps or BUILDABLE:
+    for name in BUILDABLE if maps is None else maps:
         if built(name):
             sizes[name] = stage_map(name, disc)
             print(f"staged {name}: {sizes[name] / 1048576:.1f} MB")
@@ -1486,7 +1486,7 @@ A10_DISC = DISC / FULL_CAMPAIGN
 
 
 def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=False,
-                  force_audio=False, bake_impostors=False):
+                  force_audio=False, bake_impostors=False, disc_maps=None):
     """a10's build (the former build_a10.py main, unchanged): the steps of `only` (names or groups, every A10_STEPS step when None), the
     profile pin around them, then the disc staging (stage_a10_disc), which always runs."""
     only = [] if stage_only else expand_steps(only) if only else list(A10_STEPS)
@@ -1507,7 +1507,7 @@ def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=Fa
         run_a10_step(s, profile_path, bake_impostors)
     if profile_path and "scripted-impostors" in only:
         card_report(profile_path)
-    stage_a10_disc()
+    stage_a10_disc(disc_maps)
 
 
 def stage_lang_map(name, dst):
@@ -1581,8 +1581,9 @@ def ensure_fonts():
     print(last if last.startswith("fonts: current") else f"fonts: rebuilt ({log})", flush=True)
 
 
-def stage_a10_disc():
-    """Stage assets_build/disc: the menu files, the gallery, a10/ (with the dependency report), then every other built map (stage_alpha_maps)."""
+def stage_a10_disc(disc_maps=None):
+    """Stage assets_build/disc: the menu files, the gallery, a10/ (with the dependency report), then every other built map (stage_alpha_maps), or
+    only `disc_maps` (a test image: the other maps are not staged, the menu keeps its INSERT DISC prompts)."""
     ensure_fonts()
     import mover_files   # every BSP needs its .dcm: the OpenCE mover is not optional on a disc (K2-C3)
     mover_files.require(B / "a10" / "bsp", B / "a10" / "campaign")   # a missing / stale .dcm or objfeat.pak is a build failure: the fallback mover cannot leave the a30 start pod
@@ -1689,7 +1690,7 @@ def stage_a10_disc():
     print(json.dumps(budget, indent=1))
     print(f"staged {DISC}  ({len(files)} a10 files)")
     # the dev image holds every map: the Alpha maps built so far (tools/assets/py, docs/MAPS.md)
-    stage_alpha_maps(DISC)
+    stage_alpha_maps(DISC, disc_maps)
 
 
 
@@ -1923,18 +1924,25 @@ def main(argv=None):
     a10.add_argument("--stage-only", action="store_true", help="stage existing converted assets without conversion")
     a10.add_argument("--bake-missing-cards", action="store_true", help="with the profile steps: bake static atlases the pinned version needs but lacks")
     a10.add_argument("--force-audio", action="store_true")
+    a10.add_argument("--disc-maps", help="stage only these other maps (comma-separated, may be empty): a fast test image")
     args = parser.parse_args(argv)
     if args.refresh_stale:
         refresh_stale()
         return
     a10_only = args.stage_only or args.bake_missing_cards or args.force_audio
+    disc_maps = None if args.disc_maps is None else [m for m in args.disc_maps.split(",") if m]
+    unstageable = [m for m in disc_maps or () if m not in BUILDABLE]
+    if unstageable:
+        parser.error(f"--disc-maps: unknown map(s) {', '.join(unstageable)}")
+    if disc_maps is not None and args.map != FULL_CAMPAIGN:
+        parser.error("--disc-maps is a10's (--map a10)")
     if args.map != FULL_CAMPAIGN and a10_only:
         parser.error("--stage-only, --bake-missing-cards and --force-audio are a10's"
                      " (--map a10)")
     if args.map == FULL_CAMPAIGN and not args.all:
         steps = args.only.split(",") if args.only else None
         build_a10_map(steps, args.stage_only, args.bake_missing_cards, args.skip_audio,
-                      args.force_audio, args.bake_impostors)
+                      args.force_audio, args.bake_impostors, disc_maps)
     only = set(args.only.split(",")) if args.only else None
     listed = [m for m in (args.maps or "").split(",") if m]
     unknown_maps = [m for m in listed if m not in BUILDABLE and m not in mp_maps.MP_MAPS]

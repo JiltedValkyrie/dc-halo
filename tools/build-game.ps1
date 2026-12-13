@@ -4,6 +4,8 @@
 #   -RebakeAll        bake every map again, also the ones whose bake is current (build_map.py --rebake-all; default: a current map is kept, tools/assets/bake_reuse.py)
 #   -DryRun           show the Python and the commands, run nothing
 #   -BakeOnly         bake the pinned version (placements, cinematics, scripted cards) and stop; no make
+#   -Maps a10,a30     a fast test image: bake and stage only the listed campaign maps (a10 is always on the disc). The other maps are not baked or staged,
+#                     the menu still works and asks for the disc when one is chosen. The image is test-<maps>-<date time>.cdi, never a numbered name.
 #   -Content multiplayer   the MULTIPLAYER half (F15.content, docs/archive/multiplayer/MP_PORT_PLAN.md sec 14): no campaign bake; build_map.py --mp-all, the
 #                     MP stage (stage_discs.py --mp-stage: assets_build\disc_mp, or with -MpRelease release disc 3 in assets_build\discs\disc3), make mp-disc.
 #                     The default (campaign) is the build as before, plus the image marker (stage_discs.py --marker) in assets_build\disc.
@@ -16,7 +18,12 @@
 # Self-checks (docs/BUILD.md "Build self-checks"): the tracked Cortana package must be what h2_cortana.py makes (else stop), gallery.pak is
 # rebuilt when stale and staged after the restage, and make disc runs tools/verify_build_inputs.py (a numbered CDI_OUT = release rules).
 param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly,
-      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign", [switch]$MpRelease, [switch]$Tester, [switch]$RebakeAll)
+      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign", [switch]$MpRelease, [switch]$Tester, [switch]$RebakeAll,
+      [string]$Maps = "")
+$listedMaps = @($Maps -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($listedMaps.Count -gt 0 -and $Content -ne "campaign") { throw "-Maps is for the campaign image only (-Content campaign)" }
+$otherMaps = @($listedMaps | Where-Object { $_ -ne "a10" })
+$discMapsArgs = @(if ($listedMaps.Count -gt 0) { "--disc-maps", ($otherMaps -join ",") })   # -Maps: the stage takes only these maps
 # The MULTIPLAYER half's image is make mp-disc (mk/mp.mk), never make disc: the campaign blocks below (gated on "disc") do not run for it.
 if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq "disc") { $MakeArgs = @("mp-disc") }
 # design rule (2026-11-10, #249): every image with the MULTIPLAYER half (both, multiplayer) carries crossplay and the console online setup, with no flag typed: PC crossplay
@@ -182,7 +189,7 @@ else {
         # after models / bitmaps / custom-models / preferred models (a read-only stale check, and nothing to do, when everything is current).
         & $py (Join-Path $root "tools\assets\build_map.py") --refresh-stale
         if ($LASTEXITCODE -ne 0) { throw "Stale bake refresh after the preferred models failed (exit $LASTEXITCODE)" }
-        & $py (Join-Path $root "tools\assets\build_map.py") --map a10 --stage-only
+        & $py (Join-Path $root "tools\assets\build_map.py") --map a10 --stage-only @discMapsArgs
         if ($LASTEXITCODE -ne 0) { throw "Disc staging after preferred models failed (exit $LASTEXITCODE)" }
     }
 }
@@ -190,15 +197,16 @@ else {
 $pin = Join-Path $root "assets_editable\dce-map-editor\project.json"
 if (-not $SkipProfileBake -and ($BakeOnly -or ($MakeArgs -contains "disc"))) {
     $mapBuilder = Join-Path $root "tools\assets\build_map.py"
-    if ($DryRun) { Write-Host "[dry run] <Windows Python> $mapBuilder --all --effort $BakeEffort, then --map a10 (full when assets_build\a10 is missing, else --stage-only)" }
+    if ($DryRun) { Write-Host "[dry run] <Windows Python> $mapBuilder $(if ($listedMaps.Count -eq 0) { '--all' } elseif ($otherMaps.Count -gt 0) { "--maps $($otherMaps -join ',')" } else { '(no other map)' }) --effort $BakeEffort, then --map a10 (full when assets_build\a10 is missing, else --stage-only)" }
     else {
-        & $py $mapBuilder --all @(if ($Content -eq "both") { "--mp-all" }) --effort $BakeEffort @(if ($RebakeAll) { "--rebake-all" })   # both: the MP maps in the same batch (F15.exec)
+        if ($listedMaps.Count -eq 0) { $bakeWhich = @("--all") } elseif ($otherMaps.Count -gt 0) { $bakeWhich = @("--maps", ($otherMaps -join ",")) } else { $bakeWhich = $null }
+        if ($bakeWhich) { & $py $mapBuilder @bakeWhich @(if ($Content -eq "both") { "--mp-all" }) --effort $BakeEffort @(if ($RebakeAll) { "--rebake-all" }) }   # both: the MP maps in the same batch (F15.exec)
         if ($LASTEXITCODE -ne 0) { throw "Campaign map bake failed (exit $LASTEXITCODE)" }
         # a10 is the full campaign and is never part of --all (docs/BUILD.md step 7). A fresh checkout has no assets_build\a10 yet: bake it now,
         # last and alone (it also stages the whole disc). With a10 already built it only restages, as before; --refresh-stale keeps it current.
         if (Test-Path (Join-Path $root "assets_build\a10\campaign\a10.dccp")) { $a10Args = @("--map", "a10", "--stage-only"); $a10Why = "Disc staging after map bake" }
         else { $a10Args = @("--map", "a10"); $a10Why = "a10 full campaign bake (first build in this checkout)"; Write-Host "a10 has not been built here yet: baking the full campaign (long)" }
-        & $py $mapBuilder @a10Args
+        & $py $mapBuilder @a10Args @discMapsArgs
         if ($LASTEXITCODE -ne 0) { throw "$a10Why failed (exit $LASTEXITCODE)" }
     }
 }
@@ -234,6 +242,10 @@ if (($MakeArgs -contains "mp-disc") -and -not $DryRun -and -not $env:MP_CDI_OUT 
     if ($LASTEXITCODE -ne 0 -or -not $imageName) { throw "tools/build_number.py name --content multiplayer failed (exit $LASTEXITCODE): no image name" }
     $env:MP_CDI_OUT = Join-Path $(if ($env:DC_OUT) { $env:DC_OUT } else { "out" }) $imageName
     $mpCdiSetByUs = $true
+}
+if ($listedMaps.Count -gt 0 -and ($MakeArgs -contains "disc") -and -not $env:CDI_OUT -and -not ($MakeArgs -match '^CDI_OUT=')) {
+    $env:CDI_OUT = Join-Path $(if ($env:DC_OUT) { $env:DC_OUT } else { "out" }) ("test-" + ($listedMaps -join "-") + "-" + (Get-Date -Format "yyyyMMdd-HHmm") + ".cdi")
+    $cdiSetByUs = $true
 }
 if (($MakeArgs -contains "disc") -and -not $DryRun -and -not $env:CDI_OUT -and -not ($MakeArgs -match '^CDI_OUT=')) {
     $imageName = (& $py "$PSScriptRoot/build_number.py" name @(if ($Content -eq "both") { "--content", "both" }) @(if ($Tester) { "--tester" })).Trim()   # both: -full-mp<0.NN>[-PARITYTEST] (F15.exec); -Tester: no -PARITYTEST, so SERIAL_VERBOSE 0 follows from the name (Lead, on her word)
@@ -373,7 +385,8 @@ if ($buildExit -eq 0) {
         foreach ($a in $MakeArgs) { if ($a -match '^MP_CDI_OUT=(.+)$') { $cdi = $Matches[1] } }
         if (-not $cdi) { $cdi = $env:MP_CDI_OUT }
     }
-    if (-not $cdi) { Write-Host "No CDI_OUT named: no row in docs/BUILDS.md" }
+    if ($listedMaps.Count -gt 0) { Write-Host "Test image ${cdi}: no row in docs/BUILDS.md" }
+    elseif (-not $cdi) { Write-Host "No CDI_OUT named: no row in docs/BUILDS.md" }
     else {
         if (-not [System.IO.Path]::IsPathRooted($cdi)) { $cdi = Join-Path (Split-Path $PSScriptRoot -Parent) $cdi }
         if ((Test-Path $cdi) -and ((Get-Item $cdi).LastWriteTime -ge $buildStart)) {

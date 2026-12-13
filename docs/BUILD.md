@@ -410,6 +410,9 @@ Python) and `--bake-impostors` are unchanged; every file of the folder is the on
 `verify_build_inputs.stale_bake_steps` reports nothing. The bake prints `reused` or `baked (<first reason>)` per map.
 
 - `--rebake-all` (build-game.ps1 `-RebakeAll`) bakes every map. `--only` and `--skip-audio` never reuse. A map named with `--map` / `--maps` is
+- `-Maps a10,a30` (build-game.ps1) makes a fast test image: only the listed campaign maps are baked and staged (`build_map.py --maps` for the
+  others, `--map a10 --disc-maps a30` for the stage; a10 is always on the disc). The menu still works and asks for the disc when a map that was not
+  staged is chosen. The image is `test-<maps>-<date time>.cdi`, never a numbered name. Campaign content only.
   always baked; with `--mp-all` the MULTIPLAYER maps it adds may be reused. Any build of a map marks its record incomplete (once, before its
   first job) until a batch bakes it whole again.
 - A map is recorded when its own whole bake succeeded (Lead 2026-11-29): the maps are independent, so an MP failure keeps the campaign maps'
