@@ -1120,6 +1120,16 @@ static inline int mp_bot_way_open(const mp_bot_world_t *w, const float me[3], sh
     }
     return 1;
 }
+/* The route is walked to its end: no node left, none to plan. */
+static inline int mp_bot_route_done(const mp_bot_t *b) {
+    return b->route_i >= b->route_n && !b->route_more && !b->need_route;
+}
+
+/* Item i is not wanted again this life (cleared at the next spawn). */
+static inline void mp_bot_item_unreach(mp_bot_t *b, int i) {
+    b->items_unreach[(unsigned)i >> 5] |= 1u << ((unsigned)i & 31u);
+}
+
 static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
     const float *me = w->body[b->self].pos;
     if (!w->stuck_watch) return;
@@ -1148,6 +1158,8 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
         if (shz_vec2_distance_sqr(shz_vec2_init(ip[0], ip[1]), shz_vec2_init(me[0], me[1])) <= 4.0f * MP_BOT_NODE_WU * MP_BOT_NODE_WU)   /* it stands at the spot but cannot touch it (a height
             * the touch refuses): done for it until it refills, as a touch, or every bot of the match comes back to it */
             b->items_done[(unsigned)b->goal_item >> 5] |= 1u << ((unsigned)b->goal_item & 31u);
+        else if (mp_bot_route_done(b))
+            mp_bot_item_unreach(b, b->goal_item);   /* at its node, not at it */
         b->skip_item = b->goal_item;
     }
     b->goal_item = -1; b->goal_node = MP_NAV_NONE; b->goal_pos[0] = 3.4e38f;
