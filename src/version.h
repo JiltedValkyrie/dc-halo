@@ -1,4 +1,4 @@
-﻿/* The build's version. v0.M.P is the campaign progress in percent (2026-10-26): v0.3.8 = 38 % of the way to a finished campaign, MINOR the tens, PATCH the ones, so
+/* The build's version. v0.M.P is the campaign progress in percent (2026-10-26): v0.3.8 = 38 % of the way to a finished campaign, MINOR the tens, PATCH the ones, so
  * v1.0.0 is the whole campaign. They are set by hand here, by dc-halo-lead (2026-10-28), from the progress of the ported OpenCE campaign only (deviations do not count), as assessed (docs/VERSIONING.md). The build number
  * (HALO_BUILD below, #411) is committed here too, so any clone of this code shows the same build; the 7 hex short hash (+ "-dirty" with uncommitted tracked changes) comes from git;
  * both go from the Makefile into src/version.c only (build/version_stamp.h). Without git: hash "nogit". Shown on the title screen and the pause menu (main.c draw_menu). */
