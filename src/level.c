@@ -8035,8 +8035,20 @@ static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *
     frame_vertices += (t.acc & 0xfffffu) + 2 * (t.acc >> 20);
 }
 
+#if DCE_MULTIPLAYER
+#include "bsp_ksma_strips.h"   /* a Halo 2 arena's base pass: KOSMOS Maths strips and fans */
+#endif
 LEVEL_HOT
-static void __attribute__((noinline)) chunk_strips_base(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_BASE, 0); }
+static void __attribute__((noinline)) chunk_strips_base(const bsp_chunk *c, const uint16_t *idx,
+                                                        int cull, uint8_t reject) {
+#if DCE_MULTIPLAYER
+    if (ks_live()) {
+        chunk_strips_ks(c, idx, cull, reject);
+        return;
+    }
+#endif
+    chunk_strips(c, idx, cull, reject, SM_BASE, 0);
+}
 LEVEL_HOT
 static void __attribute__((noinline)) chunk_strips_generic(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_GENERIC, 0); }
 /* F-BSP-VPACK: the float vertices of chunk c: the file's own (a float BSP), or the packed ones unpacked into vunpack (kept while the same chunk is asked again). */
@@ -31183,6 +31195,10 @@ static void cperf_second(uint64_t now_us, uint64_t gpu_ns) {
            (unsigned long)(v[CV_BSP_TR] / frames), (unsigned long)(v[CV_MODELS_TR] / frames), (unsigned long)(v[CV_FX] / frames), (unsigned long)(v[CV_PASSES] / frames), cperf_off);
     if (match) tex_swap_row();
     if (match) bench_bots_row((double)total / ms);
+#if DCE_MULTIPLAYER && SERIAL_VERBOSE
+    if (match)
+        ks_ab_window();
+#endif
     start = now_us; dce_memset(us, 0, sizeof(us)); dce_memset(v, 0, sizeof(v)); frames = gpu_n = 0; gpu = total = 0;
 }
 
@@ -35917,6 +35933,9 @@ static void render_world(void) {
     reflection_reach = reflection_far * reflection_zoom();
     flashlight_aim_update();
     screen_consts();
+#if DCE_MULTIPLAYER
+    ks_frame();
+#endif
     gsky_xf_frame = 0;
     sky_last = sky_stat;   /* the last whole frame's sky counters (the old SKY row went with the KOS panel) */
     sky_stat = (sky_stat_t){ .zmin = 1e30f };
