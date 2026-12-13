@@ -2186,6 +2186,20 @@ static void weapon_shake_fire(unsigned kind, int secondary) {   /* #173: a shot 
         return;   /* no firing shake on this trigger */
     cec_start_shake(&ce_cam, &ws_def[row], WS_SELF_SCALE, (int32_t)gameplay.tick);
 }
+/* A shot of a vehicle gun the local player works: its trigger's firing damage effect shakes the
+   view, as a hand-held gun's does (weapon_shake.h ws_vehicle). WEAPON SHAKE covers it. */
+static void vehicle_shake_fire(int vehicle_type, int trigger) {
+    if (!ws_option_on)
+        return;
+#if DCE_MULTIPLAYER
+    if (mp_level_guest())
+        return;   /* a match guest: no shake, as weapon_shake_fire */
+#endif
+    const int row = ws_vehicle_row(vehicle_type, trigger);
+    if (row < 0)
+        return;
+    cec_start_shake(&ce_cam, &ws_vehicle[row], WS_SELF_SCALE, (int32_t)gameplay.tick);
+}
 static void rumble_apply_strength(void) {   /* SETTINGS > RUMBLE STRENGTH, read from the menu: every game frame (rumble_tick) and every frame of a pause menu, so a change there holds on resume */
     rumble_set_strength(menu_rumble_percent(pause_menu ? pause_menu->rumble_strength : RUMBLE_STRENGTH_DEFAULT));
     ws_option_on = pause_menu ? pause_menu->weapon_shake : 1;   /* #173: WEAPON SHAKE, the same read */
@@ -46286,6 +46300,11 @@ static void vehicle_guns_frame(float dt) {
             vehicle_gun_shots(shots, n, owner, GP_TARGET_NONE);
             if (player)   /* the gunner feels each round (rumble_fire.h; OpenCE weapons.c :2790-2805 is the original, Halo 2's envelopes play in the campaign and FIREFIGHT: Halo: DCE DEPARTURE, user-approved 2026-10-25) */
                 for (int s = 0; s < n; s++) if (shots[s].projectile_def != WPN_NO_PROJECTILE) rumble_fire_vehicle(vehicle_defs.types[v->type].vehicle_type, shots[s].trigger);
+            for (int s = 0; player && s < n; s++) {   /* and the view shakes */
+                if (shots[s].projectile_def == WPN_NO_PROJECTILE)
+                    continue;
+                vehicle_shake_fire(vehicle_defs.types[v->type].vehicle_type, shots[s].trigger);
+            }
         }
     }
     vehicle_gun_player_held = 0;

@@ -67,7 +67,9 @@ static const rf_kick_t rf_ce[RF_CLASSES] = {
     /* rocket          */ { M(0.30f, 0, 1.00f, RF_CURVE_COSINE),    M(0.30f, 0, 1.00f, RF_CURVE_VERY_EARLY) },
     /* needler         */ { M(0.40f, 0, 0.10f, RF_CURVE_LINEAR),    M(0.80f, 0, 0.10f, RF_CURVE_EARLY) },
     /* hog gun         */ { M(0.50f, 0, 0.10f, RF_CURVE_EARLY),     M(0.25f, 0, 0.10f, RF_CURVE_VERY_EARLY) },
-    /* tank gun        */ { M(0.00f, 0, 0.00f, RF_CURVE_LINEAR),    M(0.00f, 0, 0.00f, RF_CURVE_LINEAR) },   /* the Scorpion's cannon has no trigger damage effect in OpenCE (only its chaingun's: high 0.75 / 0.1 s linear) */
+    /* tank gun: the cannon's trigger 0, vehicles\scorpion\shell shock wave (its chaingun,
+       trigger 1, vehicles\scorpion\secondary trigger, is high 0.75 / 0.1 s linear) */
+    { M(1.00f, 0, 1.20f, RF_CURVE_LATE), M(1.00f, 0, 1.00f, RF_CURVE_LATE) },
     /* ghost           */ { M(0.40f, 0, 0.10f, RF_CURVE_EARLY),     M(1.00f, 0, 0.08f, RF_CURVE_EARLY) },
     /* banshee bolt    */ { M(0.40f, 0, 0.10f, RF_CURVE_EARLY),     M(1.00f, 0, 0.08f, RF_CURVE_EARLY) },
     /* banshee fuel rod */ { M(0.50f, 0, 0.40f, RF_CURVE_LINEAR),   M(0.40f, 0, 0.40f, RF_CURVE_VERY_LATE) },
