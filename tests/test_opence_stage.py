@@ -31,7 +31,7 @@ def files(root):
     return folder
 
 
-def fixture(source, tags, weapons, info=None, definitions=None):
+def fixture(source, tags, weapons, info=None, definitions=None, map_name=None):
     return content.encode([(0x12340000, 0, b"bipd"), (0x12340001, 1, b"jpt!"), (0x12340002, 2, b"proj")],
                           [0x12340001], [(0x12340002, [0x12340001, content.NONE, content.NONE, content.NONE])],
                           [hashlib.sha256(x).digest() for x in (source, tags, weapons)])

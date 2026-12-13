@@ -105,7 +105,7 @@ int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t
 }
 #define VEHICLE_TYPES_MAX 8
 static vehicle_defs_t vehicle_defs;
-static int vehicle_ready = 1, vehicle_preview, vehicle_preview_placed, vehicle_bsp;
+static int vehicle_ready = 1, vehicle_preview, vehicle_preview_placed, vehicle_bsp, mp_mode;
 #include "seat_view.h"
 static struct { int on, have; } scam;
 #include "vehsound.h"   /* vehicle_horn_gate (Halo: DCE DEPARTURE horn), the one rule vehicle_seated_input copies */
