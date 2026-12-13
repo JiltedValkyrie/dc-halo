@@ -23,7 +23,7 @@ param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun
 $listedMaps = @($Maps -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($listedMaps.Count -gt 0 -and $Content -ne "campaign") { throw "-Maps is for the campaign image only (-Content campaign)" }
 $otherMaps = @($listedMaps | Where-Object { $_ -ne "a10" })
-$discMapsArgs = @(if ($listedMaps.Count -gt 0) { "--disc-maps", ($otherMaps -join ",") })   # -Maps: the stage takes only these maps
+$discMapsArgs = @(if ($listedMaps.Count -gt 0) { "--disc-maps=" + ($otherMaps -join ",") })   # -Maps: the stage takes only these maps
 $refreshArgs = @(if ($listedMaps.Count -gt 0) { "--maps", ($listedMaps -join ",") })   # -Maps: refresh only these (and a10)
 # The MULTIPLAYER half's image is make mp-disc (mk/mp.mk), never make disc: the campaign blocks below (gated on "disc") do not run for it.
 if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq "disc") { $MakeArgs = @("mp-disc") }
