@@ -64,7 +64,7 @@ class Perception(unittest.TestCase):
         self.assertIn("#define WEAPONS_BIN_V13 13", WEAPON_C)
         self.assertIn("#define WEAPONS_BIN_V14 14", WEAPON_C)
         self.assertIn("#define WEAPONS_BIN_V15 15", WEAPON_C)   # still read (F-DECAL-SIZES v16: the decal size bytes)
-        self.assertIn("#define WEAPONS_BIN_VERSION 18", WEAPON_C)   # v18: the shock wave rows
+        self.assertIn("#define WEAPONS_BIN_VERSION 19", WEAPON_C)   # v19: the card rows
         self.assertIn("h.version >= WEAPONS_BIN_V10 && h.version <= WEAPONS_BIN_VERSION", WEAPON_C)
         self.assertIn('_Static_assert(sizeof(header_t) == 164, "weapons.bin header");', WEAPON_C)
         self.assertIn('_Static_assert(offsetof(header_t, percep_off) == 156, "weapons.bin v11 to v13 header is the first 156 bytes");', WEAPON_C)

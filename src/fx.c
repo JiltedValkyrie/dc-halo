@@ -162,12 +162,20 @@ static void cone(fx_t *fx, const float n[3], float spread, float speed, float ou
         out[k] = (n[k] + frange(fx, -spread, spread)) * speed;
 }
 
-void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
-    /* Halo's flash h generic muzzle / flash c generic muzzle: one bright flash for ~3 frames at 30 Hz, a puff behind it.
-     * #182 (scan R10): the 'fire bullet' effect's flashes run r 0.07-0.185 with a centre flash r 0.05-0.08 (effe events 0-3): the petal is now r 0.06-0.11
-     * (was 0.045-0.075) and a white core r 0.022 -> 0.014 sits on it (Gouache b9), both additive on the resident flash sheet; plasma keeps its core a little longer. */
-    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, 0.07f, FX_MUZZLE_PETAL0, FX_MUZZLE_PETAL1);
+/* The muzzle flash (the firing effect's flash h / flash c generic muzzle): one bright flash for
+ * about 3 frames at 30 Hz and a puff behind it. The 'fire bullet' effect's flashes run r 0.07 to
+ * 0.185 with a centre flash r 0.05 to 0.08 (effe events 0-3): the petal is r 0.06 to 0.11 and a
+ * white core r 0.022 to 0.014 sits on it, both additive; plasma keeps its core a little longer.
+ * The campaign draws the petal and the core with the weapon's own flash sprite when it has one,
+ * else with the resident flash sheet. */
+#define FX_MUZZLE_LIFE 0.07f          /* s, the petal and a bullet's core */
+#define FX_MUZZLE_PLASMA_CORE 0.15f   /* s, a plasma bolt's core */
+#define FX_AI_FLASH_R0 0.047f         /* wu, an AI shot's flash: 2/3 of the first person petal */
+#define FX_AI_FLASH_R1 0.067f
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
+    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, FX_MUZZLE_LIFE,
+                             FX_MUZZLE_PETAL0, FX_MUZZLE_PETAL1);
     if (f) {
         f->spin = frange(fx, -4.0f, 4.0f);
         if (plasma)
@@ -175,45 +183,82 @@ void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
         else
             tint(f, 1.0f, 0.85f, 0.55f);
     }
-#else
-    f->spin = frange(fx, -4.0f, 4.0f);
-    if (plasma)
-        tint(f, 0.45f, 0.7f, 1.0f);
-    else
-        tint(f, 1.0f, 0.85f, 0.55f);
-#endif
-    fx_particle_t *core = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, plasma ? 0.15f : 0.07f, FX_MUZZLE_CORE, FX_MUZZLE_CORE1);
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const float core_life = plasma ? FX_MUZZLE_PLASMA_CORE : FX_MUZZLE_LIFE;
+    fx_particle_t *core = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, core_life,
+                                FX_MUZZLE_CORE, FX_MUZZLE_CORE1);
     if (core && plasma)
-#else
-    if (plasma)
-#endif
         tint(core, 0.85f, 0.95f, 1.0f);
     fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, 0.45f, 0.012f, 0.04f);
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (s) {
         s->vel[2] = 0.08f;
         s->drag = 2.0f;
         tint(s, 0.55f, 0.55f, 0.55f);
     }
+}
+
+/* The campaign AI shot's muzzle flash: one additive flash quad, the player's flash without its
+ * smoke. Warm for a hitscan gun, blue for a plasma bolt. FIREFIGHT keeps fx_enemy_flash. */
+void fx_ai_flash(fx_t *fx, const float pos[3], int plasma) {
+    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, FX_MUZZLE_LIFE,
+                             FX_AI_FLASH_R0, FX_AI_FLASH_R1);
+    if (!f)
+        return;
+    f->spin = frange(fx, -4.0f, 4.0f);
+    if (plasma)
+        tint(f, 0.4f, 0.65f, 1.0f);
+    else
+        tint(f, 1.0f, 0.85f, 0.55f);
+}
 #else
+/* A tag's sprite takes the place of the particle's sheet; NULL keeps the sheet. */
+static void sprite_on(fx_particle_t *p, const fx_sprite_t *sprite) {
+    if (!sprite)
+        return;
+    p->tag = sprite->tag;
+    p->bitmap = sprite->bitmap;
+    dce_memcpy(p->uv, sprite->uv, sizeof(p->uv));
+}
+
+void fx_muzzle_sprite(fx_t *fx, const float pos[3], int plasma, const fx_sprite_t *sprite) {
+    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, FX_MUZZLE_LIFE,
+                             FX_MUZZLE_PETAL0, FX_MUZZLE_PETAL1);
+    sprite_on(f, sprite);
+    f->spin = frange(fx, -4.0f, 4.0f);
+    if (plasma)
+        tint(f, 0.45f, 0.7f, 1.0f);
+    else
+        tint(f, 1.0f, 0.85f, 0.55f);
+    const float core_life = plasma ? FX_MUZZLE_PLASMA_CORE : FX_MUZZLE_LIFE;
+    fx_particle_t *core = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, core_life,
+                                FX_MUZZLE_CORE, FX_MUZZLE_CORE1);
+    sprite_on(core, sprite);
+    if (plasma)
+        tint(core, 0.85f, 0.95f, 1.0f);
+    fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, 0.45f, 0.012f, 0.04f);
     s->vel[2] = 0.08f;
     s->drag = 2.0f;
     tint(s, 0.55f, 0.55f, 0.55f);
-#endif
 }
 
-/* R1 (F-AI-TRACERS): the campaign AI shot's muzzle flash: one additive flash quad, 0.07 s, 0.047-0.067 wu (the player's fx_muzzle flash without its smoke).
- * Warm for a hitscan gun, blue for a plasma bolt (the fx_enemy_flash colours). FIREFIGHT keeps fx_enemy_flash. */
-void fx_ai_flash(fx_t *fx, const float pos[3], int plasma) {
-    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.07f, 0.047f, 0.067f);   /* Gouache 2026-11-08: the first-person petal sheet, round, 2/3 of the 0.07-0.10 wu first cut */
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (!f)
-        return;
-#endif
-    f->spin = frange(fx, -4.0f, 4.0f);
-    if (plasma) tint(f, 0.4f, 0.65f, 1.0f); else tint(f, 1.0f, 0.85f, 0.55f);
+void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
+    fx_muzzle_sprite(fx, pos, plasma, NULL);
 }
+
+void fx_ai_flash_sprite(fx_t *fx, const float pos[3], int plasma, const fx_sprite_t *sprite) {
+    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, FX_MUZZLE_LIFE,
+                             FX_AI_FLASH_R0, FX_AI_FLASH_R1);
+    sprite_on(f, sprite);
+    f->spin = frange(fx, -4.0f, 4.0f);
+    if (plasma)
+        tint(f, 0.4f, 0.65f, 1.0f);
+    else
+        tint(f, 1.0f, 0.85f, 0.55f);
+}
+
+void fx_ai_flash(fx_t *fx, const float pos[3], int plasma) {
+    fx_ai_flash_sprite(fx, pos, plasma, NULL);
+}
+#endif
 
 void fx_enemy_flash(fx_t *fx, const float pos[3], int plasma) {
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, 0.34f, 0.14f);
@@ -366,6 +411,22 @@ void fx_trail(fx_t *fx, const float pos[3]) {
     s->spin = frange(fx, -1.0f, 1.0f);
     tint(s, 0.62f, 0.6f, 0.58f);
 }
+
+#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
+void fx_trail_sprite(fx_t *fx, const float pos[3], const fx_sprite_t *sprite, int additive) {
+    fx_trail(fx, pos);
+    if (!sprite)
+        return;
+    const unsigned last = fx->cap ? (fx->next + fx->cap - 1u) % fx->cap : 0u;
+    fx_particle_t *s = &fx->p[last];
+    sprite_on(s, sprite);
+    if (!additive)
+        return;
+    s->flags |= FX_ADDITIVE;
+    for (int k = 0; k < 3; k++)
+        s->rgb[k] *= s->alpha;   /* additive ignores alpha: the puff's opacity scales its colour */
+}
+#endif
 
 void fx_weapon_vent(fx_t *fx, const float pos[3]) {
     fx_particle_t *p = spawn(fx, FX_SHEET_VENT, FX_ADDITIVE | FX_FADE_TIMES, pos, 0.433333f, 0.02f, 0.0625f);

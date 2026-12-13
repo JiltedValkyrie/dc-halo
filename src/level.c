@@ -25360,6 +25360,93 @@ static int fx_sheet_retry(unsigned sheet) {
     return 0;
 }
 
+#if !DCE_MULTIPLAYER
+/* weapons.bin cards as particle sprites: a weapon's own muzzle flash, a projectile's own glow
+ * and smoke. A card's texture uploads at its first draw and leaves VRAM again through the
+ * eviction queue once it is no longer drawn (tex_evict_one), so an unequipped weapon's flash
+ * costs nothing after it goes. */
+static int card_sprite(const wpn_card_t *card, fx_sprite_t *out) {
+    if (!card || find_entry(card->tag, card->bitmap) < 0)
+        return 0;
+    out->tag = card->tag;
+    out->bitmap = card->bitmap;
+    for (int k = 0; k < 4; k++)
+        out->uv[k] = (float)card->uv[k] * (1.0f / WPN_CARD_UV_ONE);
+    return 1;
+}
+
+/* The FLASH row: VRAM free after the first flash of each trigger, once per trigger a map. */
+#define FLASH_ROW_TRIGGERS 64u
+static uint64_t flash_logged;
+static int16_t flash_pending = -1;
+static uint32_t flash_epoch;
+
+static void flash_note(const wpn_trigger_def_t *t) {
+    if (flash_epoch != entry_epoch) {
+        flash_epoch = entry_epoch;
+        flash_logged = 0;
+        flash_pending = -1;
+    }
+    const wpn_trigger_def_t *first = weapon_trigger_at(0);
+    if (!first || t < first || flash_pending >= 0)
+        return;
+    const unsigned index = (unsigned)(t - first);
+    if (index >= FLASH_ROW_TRIGGERS || (flash_logged >> index) & 1u)
+        return;
+    flash_pending = (int16_t)index;
+}
+
+/* After the frame's particles are drawn: the pending first flash has uploaded its texture. */
+static void flash_report(void) {
+    if (flash_pending < 0)
+        return;
+    flash_logged |= (uint64_t)1u << (unsigned)flash_pending;
+    printf("FLASH first: trigger %d, VRAM free %lu KB\n", (int)flash_pending,
+           (unsigned long)(vram_free_now() / 1024u));
+    flash_pending = -1;
+}
+
+static void muzzle_flash(const float pos[3], int plasma, const wpn_trigger_def_t *t) {
+    fx_sprite_t sprite;
+    if (!card_sprite(wpn_trigger_flash(t), &sprite)) {
+        fx_muzzle(&fx_pool, pos, plasma);
+        return;
+    }
+    fx_muzzle_sprite(&fx_pool, pos, plasma, &sprite);
+    flash_note(t);
+}
+
+/* A rocket's or the mortar's smoke puff; the mortar's is its own smoke sprite. */
+static void proj_trail(const wpn_projectile_def_t *pd, const float pos[3]) {
+    const int tracer = pd->render_class == WPN_RENDER_TRACER;
+    const wpn_card_t *card = tracer ? wpn_projectile_card(pd, WPN_CARD_SMOKE) : NULL;
+    fx_sprite_t smoke;
+    if (!card_sprite(card, &smoke)) {
+        fx_trail(&fx_pool, pos);
+        return;
+    }
+    fx_trail_sprite(&fx_pool, pos, &smoke, (card->flags & WPN_CARD_ADDITIVE) != 0);
+}
+
+/* The sprite that replaces the sheet of the next streak quads (the mortar's glow); NULL none. */
+static const fx_sprite_t *streak_sprite;
+
+static const pvr_poly_hdr_t *streak_header(unsigned sheet, int add, float uv[4]) {
+    const pvr_poly_hdr_t *hdr = NULL;
+    if (streak_sprite)
+        hdr = fx_tag_header(streak_sprite->tag, streak_sprite->bitmap, add);
+    if (!hdr)
+        return &fx_hdr[sheet][add];
+    dce_memcpy(uv, streak_sprite->uv, sizeof(streak_sprite->uv));
+    return hdr;
+}
+#define MUZZLE_FLASH(pos, plasma, trigger) muzzle_flash((pos), (plasma), (trigger))
+#define PROJ_TRAIL(pd, pos) proj_trail((pd), (pos))
+#else
+#define MUZZLE_FLASH(pos, plasma, trigger) fx_muzzle(&fx_pool, (pos), (plasma))
+#define PROJ_TRAIL(pd, pos) fx_trail(&fx_pool, (pos))
+#endif
+
 static int fx_sheet_ready(unsigned sheet) {
     if (fx_hdr_state[sheet] == 0) {
         fx_hdr_state[sheet] = 2;
@@ -25532,7 +25619,11 @@ static int streak_screen(const float head[3], const float tail[3], screen_pt_t *
 static void emit_quad4(unsigned sheet, int add, const float px[4], const float py[4], const float vi[4], uint32_t argb01, uint32_t argb23, float uin) {
     float uv[4];
     fx_sprite_uv(sheet, 0, uv);
+#if DCE_MULTIPLAYER
     pvr_prim(&fx_hdr[sheet][add], sizeof(fx_hdr[0][0]));
+#else
+    pvr_prim(streak_header(sheet, add, uv), sizeof(fx_hdr[0][0]));
+#endif
     for (int k = 0; k < 4; k++) {
         pvr_vertex_t v;
         v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
@@ -27151,7 +27242,13 @@ static void draw_projectiles(void) {
              * (proj_att_update). */
             if (d->contrail_tag != WPN_NONE) draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.07f, 0xffffe8b0u);
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
-            else draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.14f, 0xffff9a48u);
+            else {
+                fx_sprite_t glow;
+                const wpn_card_t *card = wpn_projectile_card(d, WPN_CARD_GLOW);
+                streak_sprite = card_sprite(card, &glow) ? &glow : NULL;
+                draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.14f, 0xffff9a48u);
+                streak_sprite = NULL;
+            }
 #endif
         } else if (d->area_cutoff <= 0.0f) {
             /* A needle, the CE shape (src/needle_shape.h, src/energy_glow.h). OpenCE draws its model (weapons\needler\projectile: 0.18 wu long, 0.0136 x 0.0194 wu,
@@ -27901,6 +27998,9 @@ static void draw_fx(void) {
         frame_vertices += 4;
         frame_triangles += 2;
     }
+#if !DCE_MULTIPLAYER
+    flash_report();
+#endif
 }
 
 #if !DCE_MULTIPLAYER   /* #153: no flood pops in MP (the MP image carries none) */
@@ -42051,8 +42151,14 @@ static int ai_near_camera(const float pos[3], float range) {
 static void ai_tracer_event(const float from[3], const float to[3]) {
     if (!firefight_mode && ai_near_camera(from, AI_TRACER_RANGE)) add_bullet_tracer(from, to);
 }
-static void ai_muzzle_flash(const float pos[3], int plasma) {
-    if (ai_near_camera(pos, AI_FLASH_RANGE)) fx_ai_flash(&fx_pool, pos, plasma);   /* FIREFIGHT bots too; its enemies keep fx_enemy_flash (the caller's if, no double) */
+static void ai_muzzle_flash(const float pos[3], const wpn_trigger_def_t *t) {
+    if (!ai_near_camera(pos, AI_FLASH_RANGE))
+        return;
+    fx_sprite_t sprite;
+    const int plasma = t && !t->hitscan;
+    const fx_sprite_t *own = card_sprite(wpn_trigger_flash(t), &sprite) ? &sprite : NULL;
+    /* FIREFIGHT bots too; its enemies keep fx_enemy_flash (the caller's if, no double) */
+    fx_ai_flash_sprite(&fx_pool, pos, plasma, own);
 }
 #endif
 #if WPN_H2_KINDS
@@ -42220,7 +42326,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
                 if(shz_vec2_magnitude_sqr(shz_vec2_init(fdx,fdy))<45.0f*45.0f) fx_enemy_flash(&fx_pool,pos,t && !t->hitscan);
             }
 #if !DCE_MULTIPLAYER
-            else ai_muzzle_flash(pos,t && !t->hitscan);   /* R1 (F-AI-TRACERS): the campaign AI muzzle flash on every shot (OpenCE weapons.c:2717 firing effect) */
+            else ai_muzzle_flash(pos,t);   /* every AI shot: OpenCE weapons.c:2717 firing effect */
 #endif
             break;
         }
@@ -44592,7 +44698,8 @@ static void off_hand_step(float dt, int fire_held, int reload_pressed, const flo
         if (weapon_h2_cam_loaded()) weapon_shake_fire(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* #582: and its firing damage effect kicks the camera (weapons.cpp:3217, per gun) */
         float muzzle[3];
         player_hand_muzzle(muzzle);
-        fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
+        MUZZLE_FLASH(muzzle, !weapon_hitscan(&weapon),
+                     weapon_trigger(weapon.kind, weapon.last_trigger));
         muzzle_light_note(-1, muzzle, weapon.kind);
         if (campaign_mode) fire_player_shot(fire_dir, NULL, NULL);
         else if (ev & WPN_EV_HIT) {
@@ -46600,6 +46707,9 @@ static void vehicle_gun_register(void) { gameplay_set_gunner_ops(&vehicle_gunner
 /* The shots of a vehicle gun. The visuals follow fire_player_shot: the trigger's firing effect (weapons.c :2373 at the effect object = the vehicle, :1885) is the
  * fx muzzle flash beside its sound; a hitscan round leaves the impact particles and decal and, when its projectile has a contrail (the Warthog bullet, W7), a
  * tracer streak from the muzzle marker to the hit. The port has no shell casings for any weapon. */
+#if !DCE_MULTIPLAYER
+static unsigned vehicle_shot_kind;   /* the weapon of the shots vehicle_gun_shots is given */
+#endif
 static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int target) {
 #if DCE_MULTIPLAYER
     if (n > 0 && mp_mode == 2) mp_fx_note(owner >= 0 ? owner : -1, NET_SNAP_EV_SHOT);
@@ -46607,7 +46717,8 @@ static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int t
     for (int i = 0; i < n; i++) {
         if (s[i].fire_sound != WPN_NONE) {
             world_sound(s[i].origin, s[i].fire_sound, 200);   /* the trigger's firing effect sound, at the muzzle */
-            fx_muzzle(&fx_pool, s[i].origin, !s[i].hitscan);
+            MUZZLE_FLASH(s[i].origin, !s[i].hitscan,
+                         weapon_trigger_any(vehicle_shot_kind, s[i].trigger));
             if (s[i].hitscan) muzzle_light_note(owner, s[i].origin, WPN_RIFLE);   /* #154: the Warthog gun uses the AR's muzzle light (Scholar, tags) */
         }
         if (s[i].projectile_def == WPN_NO_PROJECTILE) continue;
@@ -46797,6 +46908,9 @@ static void vehicle_guns_frame(float dt) {
             if (held) vehicle_gun_posed(vi, &f);   /* 9c AIM: the shots leave the turned barrel; AIM_barrel: posed every tick a trigger is held, so they go along it */
             vehweapon_shot_t shots[VEHWEAPON_MAX_SHOTS];
             int n = vehweapon_tick(w, m, &f, held, error, shots, VEHWEAPON_MAX_SHOTS);
+#if !DCE_MULTIPLAYER
+            vehicle_shot_kind = w->kind;
+#endif
             vehicle_gun_shots(shots, n, owner, GP_TARGET_NONE);
             if (player)   /* the gunner feels each round (rumble_fire.h; OpenCE weapons.c :2790-2805 is the original, Halo 2's envelopes play in the campaign and FIREFIGHT: Halo: DCE DEPARTURE, user-approved 2026-10-25) */
                 for (int s = 0; s < n; s++) if (shots[s].projectile_def != WPN_NO_PROJECTILE) rumble_fire_vehicle(vehicle_defs.types[v->type].vehicle_type, shots[s].trigger);
@@ -49645,7 +49759,8 @@ after_input:
                 float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest; seated: the seat pose's hand, weapons.c:2497-2502) */
                 if (seated_fire) dce_memcpy(muzzle, player_seat_aim.muzzle, sizeof(muzzle));
                 else { player_hand_muzzle(muzzle); fp_marker_probe(); }   /* #195 probe: PARITYTEST only */
-                fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
+                MUZZLE_FLASH(muzzle, !weapon_hitscan(&weapon),
+                             weapon_trigger(weapon.kind, weapon.last_trigger));
                 muzzle_light_note(-1, muzzle, weapon.kind);   /* #154 */
                 if(campaign_mode) fire_player_shot(fire_dir, seated_fire ? seat_origin : NULL, seated_fire ? player_seat_aim.muzzle : NULL);
                 else if (ev & WPN_EV_HIT) {
@@ -49795,7 +49910,7 @@ after_input:
             static uint32_t frag_smoke_tick[GP_MAX_PROJECTILES];
             for(int i=0;i<GP_MAX_PROJECTILES;i++) {   /* a rocket leaves a smoke trail: one puff every other tick (the exhaust contrail, W7) */
                 const gameplay_projectile_t *pr=&gameplay.projectiles[i];const wpn_projectile_def_t *pd=pr->active ? weapon_projectile(pr->def) : NULL;
-                if(pd && (pd->render_class==WPN_RENDER_MODEL || (pd->render_class==WPN_RENDER_TRACER && pd->contrail_tag==WPN_NONE)) && pd->area_cutoff>0 && !(pr->flags&GP_PF_ATTACHED) && (gameplay.tick+i)%2==0) fx_trail(&fx_pool,pr->pos);   /* the mortar leaves a smoke trail like a rocket (53 VF2) */
+                if(pd && (pd->render_class==WPN_RENDER_MODEL || (pd->render_class==WPN_RENDER_TRACER && pd->contrail_tag==WPN_NONE)) && pd->area_cutoff>0 && !(pr->flags&GP_PF_ATTACHED) && (gameplay.tick+i)%2==0) PROJ_TRAIL(pd,pr->pos);   /* the mortar leaves a smoke trail like a rocket (53 VF2) */
                 else if(pd && pd->render_class==WPN_RENDER_GRENADE && !firefight_mode && !(pd->flags&4u) && !(pr->flags&GP_PF_ATTACHED) && (gameplay.tick+i)%5==0 && frag_smoke_tick[i]!=gameplay.tick) { frag_smoke_tick[i]=gameplay.tick; fx_trail(&fx_pool,pr->pos); }   /* FEATURE_GAPS F6 E: a frag grenade smokes as it flies, once per game tick (this loop runs every frame), six puffs a second (OpenCE: a looping smoke effect on its `smoke` marker; HYPOTHESIS for the look; the plasma grenade, projectile flag 4 as draw_projectiles tests it for its glow, has none; FIREFIGHT unchanged) */
             }
 #endif

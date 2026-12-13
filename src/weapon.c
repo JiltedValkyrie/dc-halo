@@ -15,6 +15,7 @@ _Static_assert(sizeof(wpn_def_t) == 208, "weapons.bin weapon record");
 _Static_assert(sizeof(wpn_trigger_def_t) == 192, "weapons.bin trigger record");
 _Static_assert(sizeof(wpn_effect_t) == 32, "weapons.bin firing effect");
 _Static_assert(sizeof(wpn_shock_t) == 12, "weapons.bin shock wave row (SHOCK)");
+_Static_assert(sizeof(wpn_card_t) == 12, "weapons.bin card row (CARD)");
 _Static_assert(sizeof(wpn_grenade_def_t) == 76, "weapons.bin grenade record");
 _Static_assert(sizeof(wpn_variant_t) == 144, "weapons.bin variant record");
 _Static_assert(sizeof(wpn_item_t) == 16, "weapons.bin item record");
@@ -77,7 +78,8 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define WEAPONS_BIN_V15 15       /* still read: no decal sizes (the bytes were pad, zero) */
 #define WEAPONS_BIN_V16 16       /* still read, LOUDLY: no tracer cadence byte (#172): bullet tracers OFF and one WEAPONS line at load (rebake weapons) */
 #define WEAPONS_BIN_V17 17       /* still read: no shock wave rows (wpn_projectile_shock: NULL) */
-#define WEAPONS_BIN_VERSION 18   /* the sounds block ends with one shock wave row a projectile;
+#define WEAPONS_BIN_V18 18       /* still read: no card rows (wpn_trigger_flash: NULL) */
+#define WEAPONS_BIN_VERSION 19   /* the sounds block ends with the card rows;
                                     10 and up still load, an older file is refused; each version's
                                     change: export_weapons.py VERSION */
 #define MAX_SPATTER WPN_MAX_SPATTER   /* distinct spatter rows per map (weapon.h; tools/assets/export_weapons.py MAX_SPATTER) */
@@ -144,6 +146,9 @@ static struct {
     uint32_t trigger_sounds[MAX_TRIGGERS], super_sounds[MAX_PROJECTILES];   /* v6 sounds block */
     wpn_shock_t shocks[MAX_PROJECTILES];             /* v18, the end of the sounds block */
     uint8_t shocks_loaded;                           /* the file has the shock rows */
+    uint8_t cards_loaded;                            /* v19: the file has the card rows */
+    wpn_card_t trigger_cards[MAX_TRIGGERS];          /* v19, after the shock rows */
+    wpn_card_t projectile_cards[MAX_PROJECTILES][WPN_CARD_KINDS];
     wpn_defense_t defenses[MAX_DEFENSES];            /* v7 */
     unsigned defense_count;
     wpn_appear_t appear[MAX_VARIANTS];               /* v8, parallel to variants */
@@ -570,9 +575,15 @@ int weapon_defs_load(const void *data, uint32_t size) {
         return -1;
     const int spatter = h.version >= WEAPONS_BIN_V11;
     const int percep = h.version >= WEAPONS_BIN_V14;
-    const int shocks = h.version >= WEAPONS_BIN_VERSION;
+    const int shocks = h.version >= WEAPONS_BIN_V18;
+    const int cards = h.version >= WEAPONS_BIN_VERSION;
     const uint32_t shock_words = shocks ? (uint32_t)(sizeof(wpn_shock_t) / 4u) : 0u;
-    const uint32_t sound_words = h.trigger_count + h.projectile_count * (1u + shock_words);
+    const uint32_t row_count =
+        (uint32_t)h.trigger_count + (uint32_t)h.projectile_count * (uint32_t)WPN_CARD_KINDS;
+    const uint32_t card_rows = cards ? row_count : 0u;
+    const uint32_t card_words = card_rows * (uint32_t)(sizeof(wpn_card_t) / 4u);
+    const uint32_t sound_words =
+        h.trigger_count + h.projectile_count * (1u + shock_words) + card_words;
     const uint32_t percep_stride = h.version >= WEAPONS_BIN_V15 ? (uint32_t)sizeof(wpn_percep_t) : WPN_PERCEP_V14;
     const uint32_t damage_stride = h.version >= WEAPONS_BIN_V12 ? (uint32_t)sizeof(wpn_damage_def_t) : WPN_DAMAGE_RECORD_V11;
     const uint32_t ai_stride = h.version >= WEAPONS_BIN_V13 ? (uint32_t)sizeof(wpn_ai_fire_t) : WPN_AI_RECORD_V12;
@@ -831,6 +842,15 @@ int weapon_defs_load(const void *data, uint32_t size) {
     if (shocks) {
         const uint32_t shock_off = h.sound_off + 4u * (h.trigger_count + h.projectile_count);
         dce_memcpy(table.shocks, p + shock_off, sizeof(wpn_shock_t) * h.projectile_count);
+    }
+    table.cards_loaded = cards;
+    if (cards) {
+        const uint32_t card_off = h.sound_off + 4u * (h.trigger_count + h.projectile_count) +
+                                  (uint32_t)sizeof(wpn_shock_t) * h.projectile_count;
+        const uint32_t trigger_bytes = (uint32_t)sizeof(wpn_card_t) * h.trigger_count;
+        dce_memcpy(table.trigger_cards, p + card_off, trigger_bytes);
+        dce_memcpy(table.projectile_cards, p + card_off + trigger_bytes,
+                   sizeof(table.projectile_cards[0]) * h.projectile_count);
     }
     dce_memcpy(table.defenses, p + h.defense_off, sizeof(wpn_defense_t) * h.defense_count);
     table.defense_count = h.defense_count;
@@ -1128,6 +1148,26 @@ const wpn_mount_t *wpn_mount_for_vehi(uint32_t tag) {
 
 uint32_t wpn_trigger_charging_sound(unsigned trigger_index) {
     return table.loaded && trigger_index < table.trigger_count ? table.trigger_sounds[trigger_index] : WPN_NONE;
+}
+
+static const wpn_card_t *card_or_null(const wpn_card_t *c) {
+    return c->tag == WPN_CARD_NONE ? NULL : c;
+}
+
+const wpn_card_t *wpn_trigger_flash(const wpn_trigger_def_t *t) {
+    if (!table.loaded || !table.cards_loaded || !t || t < table.triggers)
+        return NULL;
+    if (t >= table.triggers + table.trigger_count)
+        return NULL;
+    return card_or_null(&table.trigger_cards[t - table.triggers]);
+}
+
+const wpn_card_t *wpn_projectile_card(const wpn_projectile_def_t *p, unsigned kind) {
+    if (!table.loaded || !table.cards_loaded || !p || p < table.projectiles)
+        return NULL;
+    if (p >= table.projectiles + table.projectile_count || kind >= WPN_CARD_KINDS)
+        return NULL;
+    return card_or_null(&table.projectile_cards[p - table.projectiles][kind]);
 }
 
 const wpn_shock_t *wpn_projectile_shock(const wpn_projectile_def_t *p) {

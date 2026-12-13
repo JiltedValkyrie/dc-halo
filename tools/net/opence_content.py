@@ -180,12 +180,13 @@ def export(source, tagindex, weapons, info, definitions=None, map_name=None):
     appended = port_appended_tags(map_name) if len(rows) > len(expected) else PORT_APPENDED_TAGS
     if rows[:len(expected)] != expected or any(r not in appended for r in rows[len(expected):]):
         raise ValueError("complete source/DCTI class/path mapping differs")
-    # v18 adds shock rows to the sounds block, not read here; v15..v17 (#424) change the percep
+    # v18 and v19 add shock and card rows to the sounds block, not read here;
+    # v15..v17 (#424) change the percep
     # record, a response record's pad bytes and a trigger byte; the blocks read below (header
     # offsets 36..68, projectile 200 B, damage 164 B, link 4 B) are as in v14
     version = struct.unpack_from("<H", weapons, 4)[0] if len(weapons) >= 6 else 0
-    if len(weapons) < 164 or weapons[:4] != b"DCWP" or not 14 <= version <= 18:
-        raise ValueError("requires verified weapons.bin v14..v18")
+    if len(weapons) < 164 or weapons[:4] != b"DCWP" or not 14 <= version <= 19:
+        raise ValueError("requires verified weapons.bin v14..v19")
     count, = struct.unpack_from("<H", weapons, 36)
     projoff, = struct.unpack_from("<I", weapons, 40)
     dmgoff, linkoff = struct.unpack_from("<II", weapons, 56)

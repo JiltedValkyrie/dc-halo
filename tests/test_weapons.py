@@ -97,7 +97,7 @@ class Bin:
         self.header = h
         (magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, mo,
          nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3, appear_off, tint_off, ntint, _pad4, pick_off, palette_off, npal, _pad5) = h[:47]
-        assert version in (10, 11, 12, 13, 14, 15, 16, 17, 18)
+        assert version in (10, 11, 12, 13, 14, 15, 16, 17, 18, 19)
         self.vehicle_collision, self.vehicle_collision_damage = vc, (vc0, vc1, vc2)
         self.player_body = player
         d = self.data
@@ -133,7 +133,12 @@ class Bin:
         shocks_at = so + 4 * (nt + npj)
         self.shocks = [struct.unpack_from(ex.SHOCK, d, shocks_at + shock_size * i)
                        for i in range(npj)] if shock_size else []
-        assert dfn_off == shocks_at + shock_size * npj   # v7: the defense block follows the sounds
+        # v19: a card row per trigger, then a glow and a smoke card per projectile
+        card_size = struct.calcsize(ex.CARD) if version >= 19 else 0
+        cards_at = shocks_at + shock_size * npj
+        self.cards = [struct.unpack_from(ex.CARD, d, cards_at + card_size * i)
+                      for i in range(nt + 2 * npj)] if card_size else []
+        assert dfn_off == cards_at + card_size * (nt + 2 * npj)   # v7: the defense block follows
         self.defenses = [struct.unpack_from(ex.DEFENSE, d, dfn_off + 76 * i) for i in range(ndef)]
         assert appear_off == dfn_off + 76 * ndef and tint_off == appear_off + 16 * nv   # v8: appear (per variant), then the tints
         self.appear = [struct.unpack_from(ex.APPEAR, d, appear_off + 16 * i) for i in range(nv)]
@@ -271,7 +276,7 @@ class WeaponsBinTests(unittest.TestCase):
     def test_layout(self):
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
         # v11 (the spatter blocks) once assets_build is rebuilt; v10 until then
-        self.assertIn(version, (10, 11, 12, 13, 14, 15, 16, 17, 18))
+        self.assertIn(version, (10, 11, 12, 13, 14, 15, 16, 17, 18, 19))
         self.assertEqual((magic, nw, ng), (b"DCWP", 10, 2))                       # v10: zoom sounds; v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints; v9: palettes
         self.assertEqual(len(self.data), self.bin.end)                           # the blocks follow each other exactly
         self.assertEqual(wo, struct.calcsize(ex.HEADER if version >= 14 else ex.HEADER_V13 if version >= 11 else ex.HEADER_V10))
@@ -446,9 +451,9 @@ class WeaponsBinV4Tests(unittest.TestCase):
         self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 224, 164, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
         self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
-        # 18: the shock rows; 17: the trigger's rounds_between_tracers byte (#172);
+        # 19: the card rows; 18: the shock rows; 17: the trigger's rounds_between_tracers byte;
         # 16: the decal size bytes (F-DECAL-SIZES)
-        self.assertEqual((ex.VERSION, struct.calcsize(ex.PERCEP_V14)), (18, 52))
+        self.assertEqual((ex.VERSION, struct.calcsize(ex.PERCEP_V14)), (19, 52))
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
 
     def test_difficulty_rows(self):
@@ -734,7 +739,7 @@ class FreshWeaponsBinTests(unittest.TestCase):
 
     def test_v11_layout(self):
         b = self.bin
-        self.assertIn(b.version, (14, 15, 16, 17, 18))   # v16 once assets_build is re-exported
+        self.assertIn(b.version, (14, 15, 16, 17, 18, 19))   # v16 once assets_build is re-exported
         self.assertEqual(struct.calcsize(ex.HEADER), 164)
         self.assertEqual(b.header[0:2], (b"DCWP", b.version))
         self.assertEqual(len(b.data), b.end)
@@ -1195,7 +1200,7 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertIn(b.header[1], (10, 11, 12, 13, 14, 15, 16, 17, 18), name)
+            self.assertIn(b.header[1], (10, 11, 12, 13, 14, 15, 16, 17, 18, 19), name)
             self.assertLessEqual(len(b.spatter), ex.MAX_SPATTER, name)
             for link in b.spatter_links:   # v11: a link names a record or none (v10: no links are read, the lists are empty)
                 self.assertTrue(all(x == ex.NO_SPATTER or x < len(b.spatter) for x in link), name)

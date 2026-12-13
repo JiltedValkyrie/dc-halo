@@ -41,10 +41,10 @@ class StageNativeContent(unittest.TestCase):
 
     def test_exporter_takes_the_current_weapons_bin(self):
         src = (ROOT / "tools/net/opence_content.py").read_text(encoding="utf-8")
-        self.assertIn("not 14 <= version <= 18", src)
+        self.assertIn("not 14 <= version <= 19", src)
         weapons = (ROOT / "tools/assets/export_weapons.py").read_text(encoding="utf-8")
-        # a bump past 18 must be re-read against the exporter's blocks, then this pin moves
-        self.assertIn("VERSION = 18", weapons)
+        # a bump past 19 must be re-read against the exporter's blocks, then this pin moves
+        self.assertIn("VERSION = 19", weapons)
 
 
     def test_a_disc_without_the_three_files_fails(self):

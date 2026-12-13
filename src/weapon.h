@@ -729,6 +729,27 @@ typedef struct {
 } wpn_shock_t;
 /* NULL when the projectile has none or the file is older than v18. */
 const wpn_shock_t *wpn_projectile_shock(const wpn_projectile_def_t *p);
+/* One sprite of a tag's particle drawn on the flat card path (weapons.bin v19): a trigger's
+   muzzle flash, a projectile's glow or smoke. */
+#define WPN_CARD_NONE 0xFFFFu
+#define WPN_CARD_ADDITIVE 1u     /* flags: the particle's own blend is additive */
+#define WPN_CARD_UV_ONE 4096.0f  /* uv units in one texture side */
+typedef struct {
+    uint16_t tag;      /* its bitmaps.pak tag, WPN_CARD_NONE none */
+    uint8_t bitmap;    /* the bitmap data index of the sprite */
+    uint8_t flags;
+    uint16_t uv[4];    /* left, top, right, bottom in 1 / WPN_CARD_UV_ONE */
+} wpn_card_t;
+enum {
+    WPN_CARD_GLOW,
+    WPN_CARD_SMOKE,
+    WPN_CARD_KINDS
+};
+/* NULL when the trigger's firing effect has no additive particle or the file is older. */
+const wpn_card_t *wpn_trigger_flash(const wpn_trigger_def_t *t);
+/* A projectile's WPN_CARD_GLOW or WPN_CARD_SMOKE card from its first effect attachment; NULL
+   none. */
+const wpn_card_t *wpn_projectile_card(const wpn_projectile_def_t *p, unsigned kind);
 /* A projectile's `super detonation` sound (projectiles.c:1413), WPN_NONE. */
 uint32_t wpn_projectile_super_sound(const wpn_projectile_def_t *p);
 /* matg falling damage `vehicle collision damage` (physics.c:1150 the run-over): its damage effect and (damage lower bound, lo, hi); NULL none. */

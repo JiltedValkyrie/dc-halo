@@ -166,6 +166,14 @@ enum { FX_EMIT_TYPES = 4,        /* pctl types per system the runtime keeps (a10
 typedef struct { uint32_t magic, version; struct { uint32_t offset, count; } section[FX_ATT_SECTIONS]; } fx_att_header_t;   /* 104 B */
 typedef struct { uint32_t tag; uint8_t bitmap, pad[3]; float uv[4]; } fx_sprite_t;   /* 24 B: bitmaps.pak tag, bitmap data index, u0 v0 u1 v1 */
 typedef struct { uint16_t first, count; } fx_seq_t;                                   /* a bitmap sequence: fx_sprite_t range */
+#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
+/* fx_muzzle and fx_ai_flash with a weapon's own flash sprite; NULL: the flash sheet. */
+void fx_muzzle_sprite(fx_t *fx, const float pos[3], int plasma, const fx_sprite_t *sprite);
+void fx_ai_flash_sprite(fx_t *fx, const float pos[3], int plasma, const fx_sprite_t *sprite);
+/* fx_trail with a projectile's own smoke sprite (NULL: the smoke sheet); additive when the
+   sprite's particle is. */
+void fx_trail_sprite(fx_t *fx, const float pos[3], const fx_sprite_t *sprite, int additive);
+#endif
 /* A pctl particle state as a key of the particle's track (particle_systems.c :1250-1395): the state holds from t0 to t1, then its
  * transition blends linearly into the next key until that key's t0; the last key's t1 is the particle's death. lo/hi: the tag's random
  * bounds (durations summed at the lower and the upper bounds); one random fraction per particle picks inside every pair. */

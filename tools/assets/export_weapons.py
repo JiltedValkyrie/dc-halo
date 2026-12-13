@@ -158,7 +158,11 @@ Version 6 (CE fidelity G / V1, the vehicle weapons; docs/WEAPON_AUDIT.md "Vehicl
   sounds, at sound_off: trigger_count x u32 (the trigger's `charging effect` snd!, NONE)
       then projectile_count x u32 (the projectile's `super detonation` effect snd!,
       projectiles.c:1413; NONE); v18: then projectile_count x SHOCK (the detonation effect's
-      shock wave: the jpt! part that does no damage, effects.c:1739-1759; NONE and 0 0 none).
+      shock wave: the jpt! part that does no damage, effects.c:1739-1759; NONE and 0 0 none);
+      v19: then trigger_count x CARD (the firing effect's first additive particle: the muzzle
+      flash) and projectile_count x 2 CARD (the first effe attachment's first particle that is
+      not smoke, then its first smoke particle). CARD 12B: bitmap tag u16 (0xFFFF none),
+      bitmap data index u8, flags u8 (bit 0 additive), left, top, right, bottom u16 (1/4096).
 
 Version 8 (docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): header 132B = the v7 120 bytes + appear_off, tint_off u32, tint_count u16, pad u16;
   after the defense block:
@@ -212,7 +216,9 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 18   # 18: the sounds block ends with one shock wave row per projectile (SHOCK);
+VERSION = 19   # 19: then one muzzle flash card per trigger and a glow and smoke card per
+              # projectile (CARD);
+              # 18: the sounds block ends with one shock wave row per projectile (SHOCK);
               # 17: the trigger's rounds_between_tracers byte (#172, was pad);
               # 16: the decal size bounds (F-DECAL-SIZES): the response record's 2 pad bytes =
               # the default effect's first decal radius lo / hi, the projectile record's = its
@@ -257,6 +263,7 @@ PROJECTILE = "<2I8f2f3f2f3fI3f6fI5f4I" + "HBB" + "33B3x"
 RESPONSE = "<5B3x10f3I"
 # v18, per projectile: its detonation's shock wave jpt! (NONE none), falloff and cutoff radius
 SHOCK = "<I2f"
+CARD = "<HBB4H"   # v19: bitmap tag u16 (0xFFFF none), bitmap u8, flags u8, uv u16[4] in 1/4096
 PROJECTILE_DECAL_AT = 197   # v16: the first 2 pad bytes = the detonation effect's decal radius lo / hi (decal_bounds; src/weapon.h decal_lo / decal_hi)
 RESPONSE_DECAL_AT = 5      # v16: the first 2 pad bytes = the default effect's decal radius lo / hi
 MELEE_SLOT = 13                 # items/weapons.h first person animation slot: melee
@@ -335,7 +342,7 @@ AIM_STILL = 25                  # units/units.h _unit_weapon_class_animation_aim
 VEHICLE_AI_WEAPON_CANNOT_ROTATE = 1 << 8   # vehi `vehicle flags` (ai/actor_combat.c:178)
 UNIT_FIRES_FROM_CAMERA = 1 << 3            # unit flags (units/unit_definitions.h)
 UNIT_HAS_NO_AIMING = 1 << 10
-SIZES = {HEADER_V10: 144, HEADER_V13: 156, HEADER: 164, SPATTER: 12, SPATTER_LINK: 2, WEAPON: 208, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
+SIZES = {HEADER_V10: 144, HEADER_V13: 156, HEADER: 164, SPATTER: 12, CARD: 12, SPATTER_LINK: 2, WEAPON: 208, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
          DIFFICULTY: 320, AIFIRE: 224, DAMAGE: 164, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132, MOUNT: 228, DEFENSE: 76,
          APPEAR: 16, TINT: 72, CCPICK: 8, PALETTE: 8}
 for fmt, size in SIZES.items():
@@ -425,6 +432,66 @@ def effect_damage(dep):
             if part["type"] and part["type"].cls == "jpt!" and max(pair(part["type"].tag.node["damage upper bound"])) > 0:
                 return part["type"]
     return None
+
+
+CARD_NONE = 0xFFFF
+CARD_UV_ONE = 4096          # a sprite edge in 1/4096 of the texture (exact for any baked size)
+CARD_ADDITIVE = 1           # card flags bit 0: the particle's own blend is `add`
+
+
+def particle_card(particle):
+    """The CARD row of a prt3 tag: its bitmap, the first sprite of its first sequence (a plain
+    sequence uses its first bitmap whole) and whether it is drawn additive."""
+    n = particle.tag.node
+    bitmap = n["bitmap"]
+    if not bitmap:
+        return struct.pack(CARD, CARD_NONE, 0, 0, 0, 0, 0, 0)
+    if bitmap.tag.index >= CARD_NONE:
+        raise ValueError(f"{bitmap.tag.path}: tag index {bitmap.tag.index} does not fit a card row")
+    seqs = bitmap.tag.node["bitmap group sequence"]
+    index, uv = 0, (0.0, 0.0, 1.0, 1.0)
+    if len(seqs):
+        seq = seqs[max(0, min(int(n["first sequence index"]), len(seqs) - 1))]
+        if len(seq["sprites"]):
+            sprite = seq["sprites"][0]
+            index = int(sprite["bitmap index"])
+            uv = tuple(float(sprite[k]) for k in ("left", "top", "right", "bottom"))
+        else:
+            index = int(seq["first bitmap index"])
+    fixed = [round(v * CARD_UV_ONE) for v in uv]
+    if any(abs(f / CARD_UV_ONE - v) > 1e-6 or not 0 <= f <= CARD_UV_ONE for f, v in zip(fixed, uv)):
+        raise ValueError(f"{bitmap.tag.path}: sprite {uv} is not on the 1/{CARD_UV_ONE} grid")
+    flags = CARD_ADDITIVE if n["framebuffer blend function"] == "add" else 0
+    return struct.pack(CARD, bitmap.tag.index, index, flags, *fixed)
+
+
+def effect_particles(dep):
+    """Every particle tag of an effe's events, in tag order."""
+    if not dep or dep.cls != "effe":
+        return []
+    return [p["particle type"] for ev in dep.tag.node["events"] for p in ev["particles"]
+            if p["particle type"]]
+
+
+def flash_card(dep):
+    """A firing effect's muzzle flash card: its first additive particle."""
+    for particle in effect_particles(dep):
+        if particle.tag.node["framebuffer blend function"] == "add":
+            return particle_card(particle)
+    return struct.pack(CARD, CARD_NONE, 0, 0, 0, 0, 0, 0)
+
+
+def projectile_cards(p):
+    """A projectile's glow and smoke cards from its first effe attachment: the glow is its first
+    particle that is not smoke, the smoke its first particle named smoke."""
+    none = struct.pack(CARD, CARD_NONE, 0, 0, 0, 0, 0, 0)
+    effects = [a["type"] for a in p["attachments"] if a["type"] and a["type"].cls == "effe"]
+    if not effects:
+        return none, none
+    particles = effect_particles(effects[0])
+    glow = next((q for q in particles if "smoke" not in q.path), None)
+    smoke = next((q for q in particles if "smoke" in q.path), None)
+    return (particle_card(glow) if glow else none), (particle_card(smoke) if smoke else none)
 
 
 def effect_shock(dep):
@@ -711,6 +778,8 @@ class Projectiles:
         self.super_sounds = []  # v6 sounds block: per projectile record, the snd! of its `super detonation` effect (projectiles.c:1413)
         self.shocks = []        # v18 sounds block: per projectile, its detonation's shock wave
         self.trigger_sounds = []   # v6 sounds block: per trigger record (in trigger block order), its `charging effect` snd!
+        self.trigger_cards = []    # v19 sounds block: per trigger record, its muzzle flash card
+        self.projectile_cards = [] # v19 sounds block: per projectile, its glow and smoke cards
 
     def spatter_index(self, dep):
         """Index of the effect's wpn_spatter_t record (v11), NO_SPATTER when it has none."""
@@ -811,6 +880,7 @@ class Projectiles:
         self.damage_rows.append(struct.pack(PROJDMG, *slots))
         self.super_sounds.append(effect_sound(p["super detonation"]))
         self.shocks.append(effect_shock(p["effect"]))
+        self.projectile_cards.extend(projectile_cards(p))
         self.infos.append(dict(tag=dep.tag.index, path=dep.tag.path, damage_effects=slots, v0=v0, vf=vf, vmin=float(p["minimum velocity"]),
                                max_range=float(p["maximum range"]), decel=decel, damage_range=(float(lo), float(hi)),
                                impact=damage_values(impact), attached=damage_values(attached), area=area[:7], super=sup[:5],
@@ -857,6 +927,8 @@ def trigger_record(t, reg):
                 charging_ticks=int(float(t["charging time"]) * TICKS), effects=[dict(fire=e[3], misfire=e[4], empty=e[5]) for e in effects],
                 charging_sound=effect_sound(t["charging effect"]))
     reg.trigger_sounds.append(info["charging_sound"])   # v6 sounds block, one per trigger record in the order the callers append them
+    first = list(t["firing effects"])[:1]
+    reg.trigger_cards.append(flash_card(first[0]["firing effect"] if first else None))
     return out, info
 
 
@@ -1936,7 +2008,7 @@ def build(m):
               [difficulty], aifire, reg.damage.records, reg.damage_rows, bodies.records, [*melees, melee_materials(m)],
               vfire, mounts, [struct.pack("<%dI" % len(reg.trigger_sounds), *reg.trigger_sounds),
                               struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds),
-                              *reg.shocks],
+                              *reg.shocks, *reg.trigger_cards, *reg.projectile_cards],
               defenses.records, appear, tints.records, picks, palette.records,
               link_rows, reg.spatter, percep)
     off = struct.calcsize(HEADER)
@@ -1947,6 +2019,8 @@ def build(m):
     assert len(aifire) == len(variants) == len(appear) == len(picks) == len(percep) and len(reg.damage_rows) == len(reg.records)
     assert len(reg.trigger_sounds) == len(triggers) and len(melees) == len(ORDER)
     assert len(reg.super_sounds) == len(reg.shocks) == len(reg.records)
+    assert len(reg.trigger_cards) == len(triggers)
+    assert len(reg.projectile_cards) == 2 * len(reg.records)
     assert len(link_rows) == len(reg.records) * SPATTER_COLUMNS and len(reg.spatter) <= MAX_SPATTER
     out = struct.pack(HEADER, b"DCWP", VERSION, len(weapons), len(triggers), len(grenades), len(variants), len(items),
                       *offs[:5], len(reg.records), len(reg.responses), offs[5], offs[6],
