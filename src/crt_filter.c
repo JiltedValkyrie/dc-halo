@@ -627,9 +627,8 @@ static void bleed_send(unsigned first, unsigned cols) {
     if (bleed_dirty & BLEED_HALF_BOTTOM)
         end = CRT_BLEED_ROWS + 1u;
     const uint32_t row_bytes = cols * sizeof(*bleed_ram);
-    uint8_t *vram = (uint8_t *)bleed_mem + top * row_bytes;
-    const int got = vram_job_start(&bleed_job, vram, bleed_ram + top * cols,
-                                   (end - top) * row_bytes, NULL);
+    const int got = vram_job_start_part(&bleed_job, bleed_mem, top * row_bytes,
+                                        bleed_ram + top * cols, (end - top) * row_bytes, NULL);
     if (got == VRAM_COPY_BUSY && bleed_waits < BLEED_WAITS_MAX)
         bleed_waits++;
     if (got != VRAM_COPY_RUNNING)

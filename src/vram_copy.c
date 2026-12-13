@@ -28,7 +28,8 @@
 typedef struct {
     vram_job_t *job;                  /* NULL: a waiting copy, or a job cancelled early */
     void *own;                        /* freed once the copy has ended */
-    pvr_ptr_t vram;                   /* the block the copy writes into or reads from */
+    pvr_ptr_t vram;                   /* where in video memory the copy writes or reads */
+    pvr_ptr_t block;                  /* the allocated block that address lies in */
     volatile int32_t done;            /* the queue's flag: 0 queued, 1 copied, -1 failed */
     uint8_t used;
     uint8_t held;                     /* its block was freed early: freed at the copy's end */
@@ -58,6 +59,7 @@ static vram_rec_t *rec_take(void) {
         recs[i].job = NULL;
         recs[i].own = NULL;
         recs[i].vram = NULL;
+        recs[i].block = NULL;
         recs[i].done = 0;
         return &recs[i];
     }
@@ -68,7 +70,7 @@ static vram_rec_t *rec_take(void) {
 static void rec_free(vram_rec_t *r) {
     free(r->own);
     if (r->held)
-        __real_pvr_mem_free(r->vram);
+        __real_pvr_mem_free(r->block);
     r->own = NULL;
     r->job = NULL;
     r->held = 0;
@@ -92,11 +94,11 @@ static void late_row(void) {
            sh4der_dmaq_pending());
 }
 
-/* The live record whose copy uses this block, or NULL. */
+/* The live record whose copy uses this block, anywhere inside it, or NULL. */
 static vram_rec_t *rec_using(pvr_ptr_t p) {
     for (unsigned i = 0; i < VRAM_RECS; i++) {
         vram_rec_t *r = &recs[i];
-        if (r->used && !r->held && r->vram == p && !rec_ended(r))
+        if (r->used && !r->held && r->block == p && !rec_ended(r))
             return r;
     }
     return NULL;
@@ -113,9 +115,10 @@ void __wrap_pvr_mem_free(pvr_ptr_t p) {
     __real_pvr_mem_free(p);
 }
 
-/* The copy into the queue. VRAM_COPY_RUNNING, or BUSY / FAILED with the record freed (its
-   own not taken). */
-static int rec_push(vram_rec_t *r, int dir, pvr_ptr_t vram, void *ram, uint32_t bytes) {
+/* The copy into the queue, at vram inside block. VRAM_COPY_RUNNING, or BUSY / FAILED with
+   the record freed (its own not taken). */
+static int rec_push(vram_rec_t *r, int dir, pvr_ptr_t block, pvr_ptr_t vram, void *ram,
+                    uint32_t bytes) {
     sh4der_dmaq_job_t j = { 0 };
     j.dir = dir == VRAM_TO_RAM ? SH4DER_DMAQ_DOWN : SH4DER_DMAQ_UP;
     j.vram = (uint32_t)(uintptr_t)vram;
@@ -124,6 +127,7 @@ static int rec_push(vram_rec_t *r, int dir, pvr_ptr_t vram, void *ram, uint32_t 
     j.area = SH4DER_PVRX_AREA_64;
     j.done = &r->done;
     r->vram = vram;
+    r->block = block;
     const int t = sh4der_dmaq_push(&j);
     if (t >= 0)
         return VRAM_COPY_RUNNING;
@@ -210,7 +214,7 @@ int vram_copy(pvr_ptr_t vram, const void *src, uint32_t bytes) {
     vram_rec_t *r = rec_take();
     if (!r)
         return VRAM_COPY_BUSY;
-    const int got = rec_push(r, VRAM_TO_VIDEO, vram, (void *)src, bytes);
+    const int got = rec_push(r, VRAM_TO_VIDEO, vram, vram, (void *)src, bytes);
     if (got != VRAM_COPY_RUNNING)
         return got;
     rec_wait(r, bytes, __builtin_return_address(0));
@@ -219,18 +223,21 @@ int vram_copy(pvr_ptr_t vram, const void *src, uint32_t bytes) {
     return copied ? VRAM_COPY_DONE : VRAM_COPY_FAILED;
 }
 
-int vram_job_start_dir(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint32_t bytes,
-                       void *own) {
+/* A job's copy at offset bytes into block: the record holds the block, so a free of it
+   waits for the copy's end wherever in the block the copy lands. */
+static int job_start(vram_job_t *job, int dir, pvr_ptr_t block, uint32_t offset, void *ram,
+                     uint32_t bytes, void *own) {
     if (vram_job_poll(job) == VRAM_JOB_RUNNING)
         return VRAM_COPY_BUSY;   /* still queued: its state stays */
     job->state = VRAM_JOB_IDLE;
-    if (!vram || !sh4der_pvrx_dma_ok(ram, bytes))
+    if (!block || !sh4der_pvrx_dma_ok(ram, bytes))
         return VRAM_COPY_FAILED;
     vram_job_pump();
     vram_rec_t *r = rec_take();
     if (!r)
         return VRAM_COPY_BUSY;
-    const int got = rec_push(r, dir, vram, ram, bytes);
+    const pvr_ptr_t vram = (pvr_ptr_t)((uint8_t *)block + offset);
+    const int got = rec_push(r, dir, block, vram, ram, bytes);
     if (got != VRAM_COPY_RUNNING)
         return got;
     r->job = job;
@@ -242,11 +249,21 @@ int vram_job_start_dir(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint
     return VRAM_COPY_RUNNING;
 }
 
+int vram_job_start_dir(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint32_t bytes,
+                       void *own) {
+    return job_start(job, dir, vram, 0u, ram, bytes, own);
+}
+
 /* VRAM_COPY_RUNNING: queued, and own now belongs to the job. VRAM_COPY_BUSY or
    VRAM_COPY_FAILED: nothing queued, own stays the caller's. */
 int vram_job_start(vram_job_t *job, pvr_ptr_t vram, const void *src, uint32_t bytes,
                    void *own) {
-    return vram_job_start_dir(job, VRAM_TO_VIDEO, vram, (void *)src, bytes, own);
+    return job_start(job, VRAM_TO_VIDEO, vram, 0u, (void *)src, bytes, own);
+}
+
+int vram_job_start_part(vram_job_t *job, pvr_ptr_t block, uint32_t offset, const void *src,
+                        uint32_t bytes, void *own) {
+    return job_start(job, VRAM_TO_VIDEO, block, offset, (void *)src, bytes, own);
 }
 
 /* The job's state: RUNNING, DONE or FAILED (IDLE: never started). */

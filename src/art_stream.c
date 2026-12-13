@@ -1,4 +1,5 @@
 /* Pictures streamed from disc to video memory one chunk at a time (art_stream.h). */
+#include <kos/thread.h>
 #include "art_stream.h"
 #include "dce_mem.h"
 #include "vram_copy.h"
@@ -9,14 +10,35 @@ static struct {
     art_slot_t *owner;      /* NULL: no chunk in flight */
     const uint8_t *chunk;
     uint32_t bytes;
+    uint8_t orphan;         /* a cancelled copy still reads the buffer: it is not read into */
 } flight;
 
-/* The buffer is free again; a running copy is stopped first. */
-static void flight_clear(void) {
+static void flight_reset(void) {
     vram_job_cancel(&flight.job);
     flight.owner = NULL;
     flight.chunk = NULL;
     flight.bytes = 0;
+    flight.orphan = 0;
+}
+
+/* The slot lets go of its chunk. A copy that still runs keeps the buffer until it ends. */
+static void flight_clear(void) {
+    if (vram_job_poll(&flight.job) == VRAM_JOB_RUNNING) {
+        flight.owner = NULL;
+        flight.orphan = 1;
+        return;
+    }
+    flight_reset();
+}
+
+/* 1 when no cancelled copy still reads the buffer. */
+static int orphan_ended(void) {
+    if (!flight.orphan)
+        return 1;
+    if (vram_job_poll(&flight.job) == VRAM_JOB_RUNNING)
+        return 0;
+    flight_reset();
+    return 1;
 }
 
 /* Another slot's chunk leaves the buffer: landed bytes count into that slot, a chunk that
@@ -34,7 +56,9 @@ static int flight_yield(void) {
 /* At a load: the chunk in flight, if any, ends (a stuck copy is stopped by the pump). */
 static void flight_wait(void) {
     while (flight.owner && !flight_yield())
-        ;
+        thd_pass();
+    while (!orphan_ended())
+        thd_pass();   /* the disc reader holding the queue's gate gets to run */
 }
 
 static pvr_ptr_t slot_target(const art_slot_t *s) {
@@ -44,8 +68,9 @@ static pvr_ptr_t slot_target(const art_slot_t *s) {
 /* Starts the copy of the chunk in flight: ART_WAIT when it runs or the channel is taken
    (the chunk is kept), ART_FAIL when the DMA refuses it (the buffer is freed). */
 static int flight_start(void) {
-    const int got = vram_job_start(&flight.job, slot_target(flight.owner), flight.chunk,
-                                   flight.bytes, NULL);
+    const art_slot_t *s = flight.owner;
+    const int got = vram_job_start_part(&flight.job, s->memory, s->done, flight.chunk,
+                                        flight.bytes, NULL);
     if (got != VRAM_COPY_FAILED)
         return ART_WAIT;
     flight_clear();
@@ -143,6 +168,8 @@ int art_slot_step(art_slot_t *s, const credits_art_row_t *row, const art_source_
         return flight_start();   /* running: BUSY, nothing changes; kept: a retry */
     if (flight.owner && !flight_yield())
         return ART_WAIT;
+    if (!orphan_ended())
+        return ART_WAIT;
     const uint32_t n = chunk_length(s, row, src);
     if (chunk_read(s, row, src, n))
         return ART_FAIL;
@@ -174,7 +201,21 @@ void art_slot_cancel(art_slot_t *s) {
         flight_clear();
 }
 
+/* One serial row: a buffer freed inside a frame while a copy may still read it. */
+static void freed_in_flight_row(void) {
+    static uint8_t said;
+    if (said)
+        return;
+    said = 1;
+    printf("ART STREAM: a chunk buffer was freed while its copy was still queued\n");
+}
+
+/* Between scenes vram_job_cancel lets the copy end first; inside a frame it cannot. */
 void art_chunk_cancel(const uint8_t *chunk) {
-    if (chunk && flight.chunk == chunk)
-        flight_clear();
+    if (!chunk || flight.chunk != chunk)
+        return;
+    const int running = vram_job_poll(&flight.job) == VRAM_JOB_RUNNING;
+    flight_reset();
+    if (running && !vram_channel_free())
+        freed_in_flight_row();
 }

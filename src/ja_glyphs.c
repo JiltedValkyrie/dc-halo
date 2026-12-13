@@ -168,8 +168,8 @@ static void slots_copy(void) {
         return;
     const uint32_t offset = dirty_first * JG_BYTES;
     const uint32_t bytes = (dirty_last - dirty_first + 1u) * JG_BYTES;
-    const pvr_ptr_t to = (pvr_ptr_t)((uintptr_t)tex + offset);
-    if (vram_job_start(&copy_job, to, st->texels + offset, bytes, NULL) != VRAM_COPY_RUNNING)
+    const void *from = st->texels + offset;
+    if (vram_job_start_part(&copy_job, tex, offset, from, bytes, NULL) != VRAM_COPY_RUNNING)
         return;   /* the channel is taken: the next frame tries again */
     for (unsigned i = dirty_first; i <= dirty_last; i++) {
         if (st->state[i] == SLOT_DIRTY)
