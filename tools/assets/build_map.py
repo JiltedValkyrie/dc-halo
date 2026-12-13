@@ -1801,6 +1801,16 @@ def reuse_flags(rebake_impostors=False):
     return {"bake_impostors": bool(rebake_impostors)}
 
 
+def retake_fingerprint(records, name):
+    """The record of a map baked in this run, its other-map files read again as they are now.
+
+    A map reads other maps' outputs (b30's anims.pak and weapons.bin). The plan's fingerprint
+    named them as they were before this run rebaked those maps. Its sources, data and settings
+    stay as the plan took them, so an edit made during a long build is not recorded as baked."""
+    fingerprint, hasher = records[name]
+    records[name] = (bake_reuse.retake_externals(fingerprint, name, steps(name), hasher), hasher)
+
+
 def skull_readers(names):
     """The maps of names whose skull-model step reads skull_model.SOURCE_MAP's tags.pak (a campaign map's P3 step: it runs before the MULTIPLAYER
     jobs rebake bloodgulch, so build_batches runs it once more after them)."""
@@ -1878,6 +1888,9 @@ def build_batches(names, only=None, skip_audio=False, effort=0, rebake_impostors
     errors = []
     if mp:
         failed, errors = pool(mp)
+        for n in mp:   # they read the campaign maps' files of this run: the record names those
+            if n not in failed and n in records:
+                retake_fingerprint(records, n)
         record([n for n in mp if n not in failed])
         if skull_model.SOURCE_MAP in failed:
             rerun = []   # bloodgulch did not finish: those maps keep what they read and stay unrecorded (baked again next run)
@@ -1885,8 +1898,7 @@ def build_batches(names, only=None, skip_audio=False, effort=0, rebake_impostors
         print(f"== {n} skull-model: again after {skull_model.SOURCE_MAP}'s rebake", flush=True)
         build(n, {"skull-model"})
         if n in records:   # made from this run's bloodgulch now: the fingerprint is taken again (the one from before the run named the old tags.pak)
-            hasher = records[n][1]
-            records[n] = (bake_reuse.fingerprint(n, steps(n), reuse_flags(rebake_impostors), hasher), hasher)
+            retake_fingerprint(records, n)
         record([n])
     if errors:
         raise errors[0]

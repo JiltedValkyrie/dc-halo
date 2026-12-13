@@ -409,7 +409,20 @@ def fingerprint(name: str, table: dict, flags: dict, hasher: Hasher, root=None, 
         "flags": dict(sorted(flags.items())),
         "externals": externals_part(name, table, hasher, built),
     }
-    return {"stamp": hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16], "parts": parts}
+    return {"stamp": stamp_of(parts), "parts": parts}
+
+
+def stamp_of(parts: dict) -> str:
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def retake_externals(fp: dict, name: str, table: dict, hasher: Hasher, built=None) -> dict:
+    """fp with only its other-map files read again.
+
+    The sources, data and settings stay as the plan took them."""
+    parts = dict(fp["parts"])
+    parts["externals"] = externals_part(name, table, hasher, built)
+    return {"stamp": stamp_of(parts), "parts": parts}
 
 
 def read(map_dir: Path) -> dict:
