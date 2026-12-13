@@ -817,7 +817,8 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     # 2. the stage: every built map of the staged disc(s), byte for byte
     for map_name in MAPS:
         if (built / map_name / "models.pak").is_file() and DISC_OF[map_name] in discs and map_name not in staged_maps:
-            bad.append(f"{map_name}: the map is built but not staged in {disc}. Fix: {stage_cmd()}")
+            # a test image (not numbered) may carry fewer maps: the menu asks for the missing disc
+            (bad if release else warn).append(f"{map_name}: the map is built but not staged in {disc}. Fix: {stage_cmd()}")
     for map_name in staged_maps:
         for rel in staged_same():
             src, dst = built / map_name / rel, disc / map_name / rel
