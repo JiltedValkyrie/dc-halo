@@ -217,7 +217,7 @@ if ($wantBake) {
     if (-not $py) { $py = Find-WindowsPython }
     $env:PYTHON = $py   # build-game.sh converts it for make's fallback bake
     Write-Host "Profile bake: pinned dce-map-editor version, Python $py"
-    $cmd = @((Join-Path $root "tools\assets\build_map.py"), "--map", "a10", "--only", "profile-bake")
+    $cmd = @((Join-Path $root "tools\assets\build_map.py"), "--map", "a10", "--only", "profile-bake") + $discMapsArgs   # -Maps: its restage keeps to the listed maps too
     & $py (Join-Path $root "tools\assets\cutscene_baking.py") prereq
     if ($LASTEXITCODE -ne 0) { throw "Profile bake prerequisites missing (see above). Fix them, or pass -SkipProfileBake to build with the assets already in assets_build." }
     if ($DryRun) { Write-Host "[dry run] $py $($cmd -join ' ')" }
