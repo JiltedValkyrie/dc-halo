@@ -233,6 +233,8 @@ build/mp/main.o build/mp/serial_out.o build/mp/level.o build/mp/menu.o build/mp/
 build/mp/main.o build/mp/serial_out.o: $(MP_SERIAL_STAMP)
 build/mp/bbalog.o build/mp/menu.o build/mp/menu_draw.o: EXTRA_CFLAGS += -DNET_LOG=$(MP_NET_LOG)
 build/mp/bbalog.o build/mp/net_kos.o: $(MP_SERIAL_STAMP)
+build/mp/bbalog.o: $(NET_LOG_TARGET_STAMP)   # the log's PC, as the Makefile's
+build/mp/bbalog.o: EXTRA_CFLAGS += $(NET_LOG_TARGET_FLAGS)
 # campaign.o / map.o: the a10 HATCH start point rows (#121), as the Makefile's list
 build/mp/controls_dc.o build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: $(MP_SERIAL_STAMP)
 build/mp/controls_dc.o build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)

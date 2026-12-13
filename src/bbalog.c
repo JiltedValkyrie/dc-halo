@@ -1,8 +1,11 @@
 /* Network log (bbalog.h). While the DEBUG row is ON, every line the console prints goes out
- * as a UDP broadcast to port BBALOG_PORT from the Broadband Adapter; any UDP listener on the
- * same network reads it. The adapter and its buffers (about 115 KB of heap) are taken only
- * while the row is ON. Text printed while the adapter cannot send waits in a 4 KB ring, and
- * the oldest text goes first when the ring is full.
+ * as UDP to port BBALOG_PORT from the Broadband Adapter: a broadcast that any UDP listener on
+ * the same network reads, or, when the build names one PC (NET_LOG_TARGET in config.local),
+ * to that PC's address. Unicast reaches a PC on Wi-Fi when the router does not pass
+ * broadcasts from its wired ports; with NET_LOG_TARGET_MAC also set, the Ethernet frame goes
+ * to that PC's adapter instead of to everyone. The adapter and its buffers (about 115 KB of
+ * heap) are taken only while the row is ON. Text printed while the adapter cannot send
+ * waits in a 4 KB ring, and the oldest text goes first when the ring is full.
  *
  * The campaign program has no network stack: its link sends the driver's received packets
  * to __wrap_net_input (dropped) and its registration to __wrap_net_reg_device (kept here).
@@ -57,6 +60,17 @@
 #define AT_UDP_DEST_PORT (AT_UDP_START + 2u)
 #define AT_UDP_LENGTH (AT_UDP_START + 4u)
 #define AT_UDP_CHECKSUM (AT_UDP_START + 6u)
+
+/* The PC the log goes to; broadcast when the build names none. */
+#ifdef BBALOG_TARGET_IP
+#define BBALOG_UNICAST 1
+static const uint8_t bbalog_target_ip[IP_ADDRESS_BYTES] = { BBALOG_TARGET_IP };
+#else
+#define BBALOG_UNICAST 0
+#endif
+#ifdef BBALOG_TARGET_MAC
+static const uint8_t bbalog_target_mac[MAC_BYTES] = { BBALOG_TARGET_MAC };
+#endif
 
 static uint8_t bbalog_ring[BBALOG_RING_BYTES] __attribute__((aligned(32)));
 static uint8_t bbalog_frame[BBALOG_FRAME_BYTES] __attribute__((aligned(32)));
@@ -155,12 +169,27 @@ static uint32_t bbalog_ip_checksum(const uint8_t *header)
     return ~sum & 0xffffu;
 }
 
-/* Ethernet, IPv4 and UDP headers for a broadcast of `payload` bytes; no UDP checksum. */
+/* The Ethernet and IP destinations: the named PC, or everyone. */
+static void bbalog_fill_destination(uint8_t *f)
+{
+#ifdef BBALOG_TARGET_MAC
+    dce_memcpy(f + AT_ETH_DEST, bbalog_target_mac, MAC_BYTES);
+#else
+    dce_memset(f + AT_ETH_DEST, BROADCAST_BYTE, MAC_BYTES);
+#endif
+#if BBALOG_UNICAST
+    dce_memcpy(f + AT_IP_DEST, bbalog_target_ip, IP_ADDRESS_BYTES);
+#else
+    dce_memset(f + AT_IP_DEST, BROADCAST_BYTE, IP_ADDRESS_BYTES);
+#endif
+}
+
+/* Ethernet, IPv4 and UDP headers for `payload` bytes; no UDP checksum. */
 static void bbalog_fill_header(const netif_t *dev, uint32_t payload)
 {
     uint8_t *f = bbalog_frame;
     dce_memset(f, 0, BBALOG_HEADER_BYTES);
-    dce_memset(f + AT_ETH_DEST, BROADCAST_BYTE, MAC_BYTES);
+    bbalog_fill_destination(f);
     dce_memcpy(f + AT_ETH_SOURCE, dev->mac_addr, MAC_BYTES);
     bbalog_put16(f + AT_ETH_TYPE, ETH_TYPE_IPV4);
     f[AT_IP_START] = IP_VERSION_AND_LENGTH;
@@ -168,7 +197,6 @@ static void bbalog_fill_header(const netif_t *dev, uint32_t payload)
     f[AT_IP_TTL] = IP_TIME_TO_LIVE;
     f[AT_IP_PROTOCOL] = IP_PROTOCOL_UDP;
     dce_memcpy(f + AT_IP_SOURCE, dev->ip_addr, IP_ADDRESS_BYTES);
-    dce_memset(f + AT_IP_DEST, BROADCAST_BYTE, IP_ADDRESS_BYTES);
     bbalog_put16(f + AT_IP_CHECKSUM, bbalog_ip_checksum(f + AT_IP_START));
     bbalog_put16(f + AT_UDP_SOURCE_PORT, BBALOG_PORT);
     bbalog_put16(f + AT_UDP_DEST_PORT, BBALOG_PORT);
@@ -296,8 +324,10 @@ static void bbalog_start(void)
     dbgio_add_handler(&bbalog_handler);
     dbgio_dev_select(BBALOG_DEVICE);
     serial_out_floor(SERIAL_FULL);   /* a serial-OFF image turns dbgio off for every device */
-    printf("BBALOG on: UDP broadcast port %u, adapter uses about %d KB of heap\n",
-           BBALOG_PORT, BBALOG_HEAP_KB);
+    const uint8_t *ip = bbalog_adapter()->ip_addr;
+    const char *mode = BBALOG_UNICAST ? "unicast" : "broadcast";
+    printf("BBALOG on: UDP %s port %u from %u.%u.%u.%u, adapter uses about %d KB of heap\n",
+           mode, BBALOG_PORT, ip[0], ip[1], ip[2], ip[3], BBALOG_HEAP_KB);
 }
 
 static void bbalog_stop(void)

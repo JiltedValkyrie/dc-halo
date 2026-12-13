@@ -31,7 +31,7 @@ $cfgValues = @{}
 if (Test-Path $cfg) {
     foreach ($l in Get-Content $cfg) {
         if ($l -match '^([A-Z0-9_]+)=(.+)$') { $cfgValues[$Matches[1]] = $Matches[2] }
-        if ($l -match '^(KOS_BASE|KOS_CC_BASE|DC_OUT|CDI_OUT|MSYS2_ROOT|OPENCE_SOURCE)=(.+)$' -and -not (Test-Path "env:$($Matches[1])")) { Set-Item "env:$($Matches[1])" $Matches[2] }
+        if ($l -match '^(KOS_BASE|KOS_CC_BASE|DC_OUT|CDI_OUT|MSYS2_ROOT|OPENCE_SOURCE|NET_LOG_TARGET|NET_LOG_TARGET_MAC)=(.+)$' -and -not (Test-Path "env:$($Matches[1])")) { Set-Item "env:$($Matches[1])" $Matches[2] }
     }
 }
 # 2026-12-03 ("No temp is allowed in C"; Parity 4.1a): every child of this build (Python tempfile, gcc, make, mkdcdisc, ffmpeg) gets TEMP / TMP / TMPDIR under BUILD_TMP

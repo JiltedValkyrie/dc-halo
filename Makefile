@@ -195,6 +195,24 @@ build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o 
 build/main.o build/serial_out.o build/level.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_BOOT=$(SERIAL_BOOT)
 build/bbalog.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DNET_LOG=$(NET_LOG)
 build/bbalog.o: $(SERIAL_STAMP)
+# NET_LOG_TARGET (config.local, optional): the PC that reads the network log, "a.b.c.d" with no
+# leading zeros; the log goes to that address instead of a broadcast. NET_LOG_TARGET_MAC
+# (optional): that PC's adapter, "aa:bb:cc:dd:ee:ff" or "aa-bb-cc-dd-ee-ff" (ipconfig /all), so
+# the Ethernet frame is addressed to it too. Both empty: broadcast, as before.
+NET_LOG_TARGET ?=
+NET_LOG_TARGET_MAC ?=
+NET_LOG_IP_BYTES = $(subst .,$(comma),$(strip $(NET_LOG_TARGET)))
+NET_LOG_MAC_BYTES = 0x$(subst :,$(comma)0x,$(subst -,:,$(strip $(NET_LOG_TARGET_MAC))))
+NET_LOG_TARGET_FLAGS = $(if $(strip $(NET_LOG_TARGET)),-DBBALOG_TARGET_IP=$(NET_LOG_IP_BYTES))
+NET_LOG_MAC_FLAG = -DBBALOG_TARGET_MAC=$(NET_LOG_MAC_BYTES)
+NET_LOG_TARGET_FLAGS += $(if $(strip $(NET_LOG_TARGET_MAC)),$(NET_LOG_MAC_FLAG))
+NET_LOG_TARGET_STAMP = build/net_log_target_stamp.txt
+$(NET_LOG_TARGET_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(NET_LOG_TARGET) $(NET_LOG_TARGET_MAC)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/bbalog.o: $(NET_LOG_TARGET_STAMP)
+build/bbalog.o: EXTRA_CFLAGS += $(NET_LOG_TARGET_FLAGS)
 build/serial_out.o: $(SERIAL_STAMP)
 # #340 VRAM MAP: a SERIAL_VERBOSE=1 link also wraps pvr_mem_malloc (alloc_tag.c, PARITYTEST
 # only; a release link and its objects are unchanged).
