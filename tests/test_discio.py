@@ -87,7 +87,10 @@ class DiscReadTests(unittest.TestCase):
             for r, _ in rows[at + 1:]:
                 name = re.match(r'#include "([^"]+)"', r)
                 self.assertTrue(name, f"{path.name}: {r} after discio_route.h is not a project header")
-                self.assertIsNone(re.search(r"\b(fopen|fread)\s*\(", (SRC / name.group(1)).read_text(encoding="utf-8")), f"{path.name}: {r} reads files")
+                header = SRC / name.group(1)
+                if not header.is_file():
+                    header = ROOT / "third_party/SH4DER-PVR/include" / name.group(1)
+                self.assertIsNone(re.search(r"\b(fopen|fread)\s*\(", header.read_text(encoding="utf-8")), f"{path.name}: {r} reads files")
         self.assertEqual(missing, [], "a file opens disc files without discio_route.h (or add it to STREAMS with the reason)")
 
     def test_loadtime_rows_count_reads(self):

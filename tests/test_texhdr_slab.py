@@ -20,6 +20,8 @@ PROGRAM = r"""
 #include <string.h>
 typedef struct { uint32_t w[8]; } __attribute__((aligned(32))) pvr_poly_hdr_t;
 typedef uint32_t pvr_ptr_t;   /* the SH4's 4 B pointer: level.c's _Static_assert pins gpu_texture at 64 B and the field offsets for it */
+typedef struct { uint32_t w[8]; } pvr_poly_cxt_t;   /* only named by a prototype in the block */
+typedef int pvr_list_t;
 typedef struct { uint32_t tag; } pak_texture;
 #define DCE_MULTIPLAYER 0
 #include "tex_dedup.h"   /* gpu_texture carries a tex_share_t since upload once (5db13719) */

@@ -45,7 +45,7 @@ class HeapFragRows(unittest.TestCase):
     def test_rows(self):
         c = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn('"largest %lu KB, arena %lu KB, ordblks %lu, keepcost %lu KB"', c)
-        self.assertIn("dbgio_disable();\n    const size_t largest=heap_probe_largest(4096,free_ram,heap_probe_fits,NULL);\n    dbgio_enable();", c)
+        self.assertIn("serial_out_pause();\n    const size_t largest=heap_probe_largest(4096,free_ram,heap_probe_fits,NULL);\n    serial_out_resume();", c)
         self.assertIn('printf("LOADRAM %lu KB free, arena free %lu KB, %s: %s | %s\\n"', c)
         self.assertIn('printf("HEAP after load: free %lu KB, arena free %lu KB, %s\\n"', c)
         self.assertEqual(c.count('heap_frag_row("load failed");'), 3)

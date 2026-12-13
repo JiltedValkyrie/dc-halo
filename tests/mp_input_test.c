@@ -20,6 +20,9 @@ static uint8_t crouch_latched;
 static int player_grounded,player_vehicle=-1,vehicle_horn_want;
 static elevator_rider_t player_lift={-1,0};
 static int mp_mode,mp_leave,run_state=1,accepts,send_fail;
+static uint32_t mp_carry_latch;   /* level.c: nothing carried in this test */
+#define MP_CARRYING() 0
+static struct { int offer; } mp_gate;   /* level.c: no keypad on offer in this test */
 static unsigned sends,packet_len;
 static uint8_t packet[NET_MAX_PAYLOAD];
 static wpn_def_t defs[WPN_TYPES];

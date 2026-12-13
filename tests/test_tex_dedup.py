@@ -27,7 +27,7 @@ class TexDedup(unittest.TestCase):
         self.assertIn("        if (textures[i].sh.owner || textures[i].sh.refs) continue;   /* upload once: a shared copy is never halved", LEVEL)
         # byte-identical only: the owner's bytes are read again and compared
         self.assertIn("!memcmp(cmp, bytes, f->size);   /* byte-identical only */", LEVEL)
-        self.assertIn("if (read_ok && upload_self >= 0 && e->fmt != TEX_FMT_PAL8) {", LEVEL)
+        self.assertIn("if (read_ok && upload_self >= 0 && e->fmt != TEX_FMT_PAL8 && (loading_textures || !tex_async_running())) {", LEVEL)
         self.assertIn("upload_self = gallery_on ? -1 : entry;", LEVEL)
         self.assertEqual(LEVEL.count('printf("TEX DEDUP: %u shared, %lu KB\\n", n, (unsigned long)(kb / 1024u));'), 2)   # both load paths, VERBOSE
         # RAM 0: the share and the world byte take the row's tail padding; no older field moves

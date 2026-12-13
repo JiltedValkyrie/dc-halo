@@ -338,9 +338,13 @@ class MpHostedArenaStage(unittest.TestCase):
                     staged[name] = objects
                     return {}
                 stage_h2_arena.stage = fake_stage
-                self.assertEqual(build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst"), ["midship", "lockout", "cyclotron", "foundation", "colossus", "ascension", "h2_beavercreek"])
-                self.assertEqual(staged, {"midship": True, "lockout": True, "cyclotron": True, "foundation": True, "colossus": True, "ascension": True, "h2_beavercreek": True})   # every arena stages its placed objects (2026-12-10)
-                for h2 in ("midship", "lockout", "cyclotron", "foundation", "colossus", "ascension", "h2_beavercreek"):   # hangemhigh's; Zanzibar and Burial Mounds are bloodgulch's
+                pack = [h2 for h2, host in mp_maps.MP_H2_PACK.items()
+                        if host == "hangemhigh" and h2 in mp_maps.MP_H2_HOSTED]   # installed pack maps only
+                hosted = ["midship", "lockout", "cyclotron", "foundation", "colossus", "ascension"]
+                hosted += pack + ["h2_beavercreek"]
+                self.assertEqual(build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst"), hosted)
+                self.assertEqual(staged, {h2: True for h2 in hosted})   # every arena stages its placed objects (2026-12-10)
+                for h2 in hosted:   # hangemhigh's; Zanzibar and Burial Mounds are bloodgulch's
                     pl = (Path(tmp) / "dst" / "bsp" / f"{h2}.pl").read_bytes()
                     self.assertEqual(pl, b"DCPL\0\0\0\0", h2)   # level.c load_models: 'DCPL', 0 rows, size 8 + 0 x PL_ROW_BYTES
         finally:

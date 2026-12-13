@@ -33,6 +33,7 @@ static uint32_t env_lazy;   /* #186: the model spheres' bytes (level.c env_lazy_
 static uint32_t env_lazy_bytes(void) { return env_lazy; }
 static uint32_t holo_flip;   /* #279: the holo displays' 4-frame flipbooks (level.c holo_flip_reserve_bytes) */
 static uint32_t holo_flip_reserve_bytes(void) { return holo_flip; }
+static uint8_t vram_copy_rows;   /* level.c: the VRAM COPY rows, reset with the ladder */
 %s
 static void set(uint32_t i, const char *name, uint32_t kb) { names[i] = name; entries[i].tag = i; entries[i].size = kb * 1024u; textures[i].mem = NULL; textures[i].tried = 0; entry_count = i + 1; }
 int main(void) {
@@ -83,9 +84,10 @@ CARDS_CALL = chr(10) + "    load_cards();"
 
 def extract():
     level = read("src/level.c")
-    m = re.search(r"#define LAZY_RESERVE_MAX.*?\nstatic uint32_t lazy_reserve_decide\(void\) \{.*?\n    return lazy_reserve;\n\}\n", level, re.S)
-    assert m, "lazy_reserve_decide not found in level.c"
-    return m.group(0)
+    head = re.search(r"#define LAZY_RESERVE_MAX.*?\nstatic uint8_t lazy_vram_rows;[^\n]*\n", level, re.S)
+    body = re.search(r"\nstatic uint32_t lazy_reserve_decide\(void\) \{.*?\n    return lazy_reserve;\n\}\n", level, re.S)
+    assert head and body, "lazy_reserve_decide not found in level.c"
+    return head.group(0) + body.group(0)
 
 
 class LazyReserveTest(unittest.TestCase):

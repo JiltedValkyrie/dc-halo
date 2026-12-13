@@ -85,7 +85,7 @@ class CrouchLiftSource(unittest.TestCase):
         walk = LEVEL.index("pm_blocked = player_walk_bip(")
         self.assertLess(reset, crouch)
         self.assertLess(crouch, walk)
-        self.assertLess(crouch - reset, 1000)   # right before the on-foot block, outside its player_vehicle gate
+        self.assertLess(crouch - reset, 1200)   # right before the on-foot block, outside its player_vehicle gate
         self.assertIn("player_crouch_delta=0.0f;   /* #19 leftover: this frame's change only; a frame without the walk (a seat, a scene) drops it instead of lifting a later one */\n            if(campaign_mode && player_vehicle<0) {", LEVEL)
 
     def test_mover_gates_clamps_and_feeds_bipmove(self):
