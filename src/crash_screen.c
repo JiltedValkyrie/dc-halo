@@ -63,6 +63,30 @@ void crash_log_row(const char *row) {
 #define CS_LINE   20
 #define CS_BG     0x3000u           /* RGB565 dark red */
 #define CS_FG     0xffffu
+#define CS_LOG_ROWS 5u              /* console rows the page shows: the newest */
+#define CS_LOG_LINE 15              /* the page line of the oldest of them */
+#define CS_DMAC_LINE 20             /* the two DMA controller lines */
+#define CS_WAIT_CHARS 10u           /* characters of the main thread's wait message */
+#define CS_MAIN_TID 1               /* KallistiOS's kernel thread: the game's main() */
+
+/* SH-4 DMA controller (SH7750 manual, P4 area): one controller for the GD-ROM's DMA
+   (channel 0) and the PVR's (channel 2). An address error on any channel stops them all. */
+#define CS_DMAC(off) (*(volatile uint32_t *)(0xffa00000u + (off)))
+#define CS_CHCR0 0x0cu
+#define CS_SAR2  0x20u
+#define CS_DAR2  0x24u
+#define CS_CHCR2 0x2cu
+#define CS_DMAOR 0x40u
+#define CS_ISTERR (*(volatile uint32_t *)0xa05f6908u)   /* Holly's DMA and bus error bits */
+
+typedef struct {
+    uint32_t dmaor;
+    uint32_t chcr0;
+    uint32_t chcr2;
+    uint32_t sar2;
+    uint32_t dar2;
+    uint32_t isterr;
+} cs_dmac_t;
 
 /* 3 x 5 glyphs, one octal digit a row (bit 2 = the left column), top row first. Same order as cs_chars. */
 static const char cs_chars[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.,-_/=()%+?";
@@ -113,6 +137,16 @@ static int cs_dec(int x, int y, uint32_t v) {
 
 static int cs_y(int line) { return CS_Y0 + line * CS_LINE; }
 
+/* The DMA state when the page opens: the page redraws, the registers may move on. */
+static void cs_dmac_read(cs_dmac_t *d) {
+    d->dmaor = CS_DMAC(CS_DMAOR);
+    d->chcr0 = CS_DMAC(CS_CHCR0);
+    d->chcr2 = CS_DMAC(CS_CHCR2);
+    d->sar2 = CS_DMAC(CS_SAR2);
+    d->dar2 = CS_DMAC(CS_DAR2);
+    d->isterr = CS_ISTERR;
+}
+
 /* label, a gap, 8 hex digits; returns the next column after a gap */
 static int cs_pair(int x, int line, const char *label, uint32_t v) {
     return cs_hex(cs_text(x, cs_y(line), label, 8u) + CS_ADV, cs_y(line), v) + CS_ADV;
@@ -138,9 +172,12 @@ static const char *cs_class(uint32_t evt) {
 #endif
 /* One page: hang 0 = exception (evt = the EXPEVT KOS dispatched), 1 = hang (evt = the vertical blanks with no page flip). ctx is the stopped thread's registers. Interrupts are off
  * from here on and it never returns. */
-static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t tea) {
+static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t tea,
+                    const kthread_t *waiter) {
     uint32_t st[8];
     int n = 0;
+    cs_dmac_t dmac;
+    cs_dmac_read(&dmac);
     const uint32_t sp = ctx->r[15], pr = ctx->pr;
     /* stack words inside .text = return-address candidates. sp is read only when 4-aligned and in main RAM (arch_valid_address): a bad r15 must not fault again in here
      * (a fault inside the handler resets the console) */
@@ -168,7 +205,13 @@ static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t t
             cs_hex(x, cs_y(0), evt);
         }
         x = cs_pair(CS_X0, 1, "PC", ctx->pc);
-        cs_pair(x, 1, "PR", pr);
+        x = cs_pair(x, 1, "PR", pr);
+        if (waiter) {
+            const char *msg = waiter->wait_msg ? waiter->wait_msg : "-";
+            x = cs_text(x, cs_y(1), "WAIT", 4u) + CS_ADV;
+            x = cs_text(x, cs_y(1), msg, CS_WAIT_CHARS) + CS_ADV;
+            cs_hex(x, cs_y(1), (uint32_t)(uintptr_t)waiter->wait_obj);
+        }
         x = cs_pair(CS_X0, 2, "TEA", tea);
         x = cs_pair(x, 2, "SP", sp);
         cs_pair(x, 2, "SR", ctx->sr);
@@ -197,8 +240,17 @@ static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t t
         x = cs_text(CS_X0, cs_y(13), "ASSET", 5u) + CS_ADV;
         cs_text(x, cs_y(13), asset, CS_COLS - 6u);
         cs_text(CS_X0, cs_y(14), cs_audio, CS_COLS);   /* #492: stream volumes, dry runs, steals, duck, music master, AICA free */
-        for (uint32_t k = 1; k < CS_ROWS; k++)   /* the newest 7 console rows, oldest first (line 14 is the audio row) */
-            cs_text(CS_X0, cs_y(14 + (int)k), cs_rows[(cs_row_next + k) & (CS_ROWS - 1u)], CS_COLS);
+        for (uint32_t i = 0; i < CS_LOG_ROWS; i++) {   /* the newest console rows, oldest first */
+            const uint32_t k = CS_ROWS - CS_LOG_ROWS + i;
+            const char *row = cs_rows[(cs_row_next + k) & (CS_ROWS - 1u)];
+            cs_text(CS_X0, cs_y(CS_LOG_LINE + (int)i), row, CS_COLS);
+        }
+        x = cs_pair(CS_X0, CS_DMAC_LINE, "DMAOR", dmac.dmaor);
+        x = cs_pair(x, CS_DMAC_LINE, "CHCR0", dmac.chcr0);
+        cs_pair(x, CS_DMAC_LINE, "CHCR2", dmac.chcr2);
+        x = cs_pair(CS_X0, CS_DMAC_LINE + 1, "SAR2", dmac.sar2);
+        x = cs_pair(x, CS_DMAC_LINE + 1, "DAR2", dmac.dar2);
+        cs_pair(x, CS_DMAC_LINE + 1, "ISTERR", dmac.isterr);
         vid_waitvbl();
     }
 }
@@ -213,7 +265,18 @@ static void cs_exc(irq_t code, irq_context_t *ctx, void *data) {
 #else
     const uint32_t evt = (uint32_t)code;
 #endif
-    cs_page(0, evt, ctx, *(volatile uint32_t *)0xff00000cu);   /* TEA: the faulting address */
+    cs_page(0, evt, ctx, *(volatile uint32_t *)0xff00000cu, NULL);   /* TEA: the faulting address */
+}
+
+/* A hang: the vblank interrupt stops whatever runs, often the idle thread while main()
+   waits. A main thread that is not running shows its own saved registers, stack and wait. */
+static void cs_hang_page(uint32_t vbls) {
+    const kthread_t *main_thd = thd_by_tid(CS_MAIN_TID);
+    if (!main_thd || main_thd == thd_current) {
+        cs_page(1, vbls, irq_get_context(), 0, NULL);
+        return;
+    }
+    cs_page(1, vbls, &main_thd->context, 0, main_thd);
 }
 
 /* The watchdog: runs in the vblank interrupt, so a main thread stuck waiting (the TA never finishing, a spin) cannot stop it. Armed by the first page flip: the boot before the
@@ -233,7 +296,7 @@ static void cs_vbl(uint32_t code, void *data) {
     if (s.frame_count != last_flips) { last_flips = s.frame_count; quiet = 0; armed = 1; return; }
     if (!armed || ++quiet < CRASH_HANG_VBLS || cs_once) return;
     cs_once = 1;
-    cs_page(1, quiet, irq_get_context(), 0);
+    cs_hang_page(quiet);
 }
 
 /* #500 (b33 host, DCNet, in the lobby: CRASH expevt=640): DMAC channel 0 (KOS dmac.h: "reserved for hardware") raised its transfer-end interrupt and KOS has no
