@@ -1583,7 +1583,7 @@ def ensure_fonts():
 
 def stage_a10_disc(disc_maps=None):
     """Stage assets_build/disc: the menu files, the gallery, a10/ (with the dependency report), then every other built map (stage_alpha_maps), or
-    only `disc_maps` (a test image: the other maps are not staged, the menu keeps its INSERT DISC prompts)."""
+    only `disc_maps` (a test image: the menu keeps its INSERT DISC prompts)."""
     ensure_fonts()
     import mover_files   # every BSP needs its .dcm: the OpenCE mover is not optional on a disc (K2-C3)
     mover_files.require(B / "a10" / "bsp", B / "a10" / "campaign")   # a missing / stale .dcm or objfeat.pak is a build failure: the fallback mover cannot leave the a30 start pod
@@ -1694,17 +1694,19 @@ def stage_a10_disc(disc_maps=None):
 
 
 
-def refresh_stale():
+def refresh_stale(only=None):
     """Rebake every map's pack that was made by other generator files than this tree's (tools/verify_build_inputs.py stale_bake_steps), and what must
     follow it (rebake_steps), so `make disc` can never refuse a stale bake after the long compile. The nine Alpha maps are rebaked whole by
     `--all`; a10 is not, so this is what keeps its models.pak / bitmaps.pak / matfx.bin current. a10 restages itself; the others are staged by the
-    caller (build-game.ps1 stages every built map next)."""
+    caller (build-game.ps1 stages every built map next). `only`: a test image's maps; a10 always."""
     tools = str(Path(__file__).resolve().parents[1])
     if tools not in sys.path:
         sys.path.append(tools)
     import verify_build_inputs as vbi
     refreshed = []
     for name in [FULL_CAMPAIGN, *BUILDABLE]:
+        if only is not None and name != FULL_CAMPAIGN and name not in only:
+            continue
         if not (B / name / "models.pak").is_file():
             continue   # never built here: nothing to refresh
         steps = vbi.stale_bake_steps(B, name, ROOT)
@@ -1924,10 +1926,10 @@ def main(argv=None):
     a10.add_argument("--stage-only", action="store_true", help="stage existing converted assets without conversion")
     a10.add_argument("--bake-missing-cards", action="store_true", help="with the profile steps: bake static atlases the pinned version needs but lacks")
     a10.add_argument("--force-audio", action="store_true")
-    a10.add_argument("--disc-maps", help="stage only these other maps (comma-separated, may be empty): a fast test image")
+    a10.add_argument("--disc-maps", help="stage only these other maps (comma-separated, may be empty)")
     args = parser.parse_args(argv)
     if args.refresh_stale:
-        refresh_stale()
+        refresh_stale([m for m in (args.maps or "").split(",") if m] if args.maps else None)
         return
     a10_only = args.stage_only or args.bake_missing_cards or args.force_audio
     disc_maps = None if args.disc_maps is None else [m for m in args.disc_maps.split(",") if m]

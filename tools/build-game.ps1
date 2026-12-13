@@ -24,6 +24,7 @@ $listedMaps = @($Maps -split "," | ForEach-Object { $_.Trim() } | Where-Object {
 if ($listedMaps.Count -gt 0 -and $Content -ne "campaign") { throw "-Maps is for the campaign image only (-Content campaign)" }
 $otherMaps = @($listedMaps | Where-Object { $_ -ne "a10" })
 $discMapsArgs = @(if ($listedMaps.Count -gt 0) { "--disc-maps", ($otherMaps -join ",") })   # -Maps: the stage takes only these maps
+$refreshArgs = @(if ($listedMaps.Count -gt 0) { "--maps", ($listedMaps -join ",") })   # -Maps: refresh only these (and a10)
 # The MULTIPLAYER half's image is make mp-disc (mk/mp.mk), never make disc: the campaign blocks below (gated on "disc") do not run for it.
 if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq "disc") { $MakeArgs = @("mp-disc") }
 # design rule (2026-11-10, #249): every image with the MULTIPLAYER half (both, multiplayer) carries crossplay and the console online setup, with no flag typed: PC crossplay
@@ -168,7 +169,7 @@ else {
 
     # Self-repair (docs/BUILD.md "Build self-checks"): a pack baked by other generator files than this tree's (a10's models.pak / bitmaps.pak after a converter
     # change: --all never rebakes a10) is rebaked here, first, so make disc's stale-bake refusal cannot come after the long compile.
-    & $py (Join-Path $root "tools\assets\build_map.py") --refresh-stale
+    & $py (Join-Path $root "tools\assets\build_map.py") --refresh-stale @refreshArgs
     if ($LASTEXITCODE -ne 0) { throw "Stale bake refresh failed (exit $LASTEXITCODE)" }
 
     # H2 Cortana is an opt-in replacement written into each already-converted
@@ -187,7 +188,7 @@ else {
     if ($preferredAny) {
         # #329: apply_preferred_models rewrites models.pak / tagindex.bin, which can drop a10's fanfare row: refresh again AFTER it so the audio chain runs
         # after models / bitmaps / custom-models / preferred models (a read-only stale check, and nothing to do, when everything is current).
-        & $py (Join-Path $root "tools\assets\build_map.py") --refresh-stale
+        & $py (Join-Path $root "tools\assets\build_map.py") --refresh-stale @refreshArgs
         if ($LASTEXITCODE -ne 0) { throw "Stale bake refresh after the preferred models failed (exit $LASTEXITCODE)" }
         & $py (Join-Path $root "tools\assets\build_map.py") --map a10 --stage-only @discMapsArgs
         if ($LASTEXITCODE -ne 0) { throw "Disc staging after preferred models failed (exit $LASTEXITCODE)" }
