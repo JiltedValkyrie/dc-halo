@@ -57812,12 +57812,13 @@ static int mp_level_hop_room(const gameplay_actor_t *a, const mp_bot_out_t *o) {
     return 1;
 }
 
-/* A bot's forward jump: the body leaves its floor at the jump speed up and its walk speed ahead,
- * and the mover flies it (an airborne AI body keeps its velocity). Only the head room is checked
- * here; the brain checked the way and the floor ahead (mp_bot_jump_open). While the jump lasts
- * the walk speed along the jump's way is set again each tick, as the player's instant air control
- * does: the lip's face stops the body on the way up, and without it the body falls back where it
- * left. The way stays the one jumped (the brain's unstick way), not the next plan's. */
+/* A bot's forward jump: the body leaves its floor straight up at the jump speed, and the mover
+ * flies it (an airborne AI body keeps its velocity). Only the head room is checked here; the
+ * brain checked the way and the floor ahead (mp_bot_jump_open). From the top of the jump on, the
+ * walk speed along the jump's way is set again each tick, as the player's instant air control
+ * does: pushed forward on the way up, a lip that leans over stops the rise, and with no air
+ * control the body falls back where it left. The way stays the one jumped (the brain's unstick
+ * way), not the next plan's. */
 #define MP_LEVEL_JUMP_UP 2.1f        /* wu/s, the biped's jump (pm_jump_speed) */
 #define MP_LEVEL_JUMP_HEAD_WU 0.7f   /* over the head: about the jump's top */
 #define MP_LEVEL_JUMP_TICKS 30       /* 1 s: the air control ends here even in a long fall */
@@ -57831,19 +57832,16 @@ static int mp_level_bot_jump(const gameplay_actor_t *a, int s, const float delta
     float v[3];
     if (!ff_bot_los(NULL, top, hi) || !amove_velocity((unsigned)s, v))
         return 0;
-    const float dv[3] = {
-        shz_fmaf(delta[0], PM_TICKS, -v[0]),
-        shz_fmaf(delta[1], PM_TICKS, -v[1]),
-        MP_LEVEL_JUMP_UP - v[2],
-    };
+    const float dv[3] = { -v[0], -v[1], MP_LEVEL_JUMP_UP - v[2] };
     amove_push((unsigned)s, dv);
     return 1;
 }
 
-/* The jump's air control: the horizontal velocity becomes `step` wu a tick along `way` (unit). */
+/* The jump's air control: from the top of the jump on, the horizontal velocity becomes `step` wu
+ * a tick along `way` (unit). */
 static void mp_level_bot_air_steer(int s, const float way[2], float step) {
     float v[3];
-    if (!amove_velocity((unsigned)s, v))
+    if (!amove_velocity((unsigned)s, v) || v[2] > 0.0f)
         return;
     const float speed = step * PM_TICKS;
     const float dv[3] = {

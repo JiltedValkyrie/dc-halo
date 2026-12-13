@@ -109,7 +109,7 @@ static int jump(int i, const float delta[3]) {   /* level.c mp_level_bot_jump */
     float v[3];
     if (!los(NULL, top, hi) || !amove_velocity((unsigned)i, v))
         return 0;
-    const float dv[3] = { delta[0] * PM_TICKS - v[0], delta[1] * PM_TICKS - v[1], 2.1f - v[2] };
+    const float dv[3] = { -v[0], -v[1], 2.1f - v[2] };
     amove_push((unsigned)i, dv);
     return 1;
 }
@@ -117,7 +117,7 @@ static int jump(int i, const float delta[3]) {   /* level.c mp_level_bot_jump */
 /* level.c mp_level_bot_air_steer */
 static void air_steer(int i, const float way[2], float step) {
     float v[3];
-    if (!amove_velocity((unsigned)i, v))
+    if (!amove_velocity((unsigned)i, v) || v[2] > 0.0f)
         return;
     const float dv[3] = { way[0] * step * PM_TICKS - v[0], way[1] * step * PM_TICKS - v[1], 0.0f };
     amove_push((unsigned)i, dv);

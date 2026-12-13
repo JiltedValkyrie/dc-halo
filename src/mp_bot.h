@@ -1111,30 +1111,38 @@ static inline void mp_bot_avoid(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
 #define MP_BOT_OPEN_HIGH_WU 0.45f   /* chest: a wall, a crate, a vehicle shut it; a lip under it does not (the hop) */
 #define MP_BOT_OPEN_LOW_WU 0.2f     /* knees: a pipe or a beam above it does not shut it (the crouch) */
 static inline int mp_bot_way_open_to(const mp_bot_world_t *w, const float me[3], shz_vec2_t dir,
-                                     float h, float floor_top) {
+                                     float h, float floor_top, float floor_low) {
     if (!w->los) return 1;
     const float a[3] = { me[0], me[1], me[2] + h }, e[3] = { me[0] + dir.x * 2.0f, me[1] + dir.y * 2.0f, me[2] + h };
     if (!w->los(w->user, a, e)) return 0;
     for (int k = 1; k <= 2; k++) {
         const float x = me[0] + dir.x * (float)k, y = me[1] + dir.y * (float)k;
-        const float from[3] = { x, y, me[2] + floor_top }, to[3] = { x, y, me[2] - 0.25f };
+        const float from[3] = { x, y, me[2] + floor_top }, to[3] = { x, y, me[2] - floor_low };
         if (w->los(w->user, from, to)) return 0;   /* nothing under it: a ledge */
     }
     return 1;
 }
 static inline int mp_bot_way_open(const mp_bot_world_t *w, const float me[3], shz_vec2_t dir,
                                   float h) {
-    return mp_bot_way_open_to(w, me, dir, h, 0.5f);
+    return mp_bot_way_open_to(w, me, dir, h, 0.5f, 0.25f);
 }
 
 /* The jump's top lifts the feet about 0.69 wu (2.1 wu/s up against 3.21 wu/s^2): a lip under
- * MP_BOT_JUMP_CLEAR_WU with the way open above it and a floor on top is jumped, not hopped. */
+ * MP_BOT_JUMP_CLEAR_WU with the way open above it and a floor on top is jumped, not hopped.
+ * The floor may also be lower (a parapet at a step down): MP_BOT_JUMP_DOWN_WU below the feet,
+ * or as low as the point the bot walks to, at most a drop link's fall (mp_nav_bake DROP_MAX). */
 #define MP_BOT_JUMP_CLEAR_WU 0.75f
 #define MP_BOT_JUMP_FLOOR_WU 1.0f   /* the floor ahead is looked for from this high down */
-static inline int mp_bot_jump_open(const mp_bot_world_t *w, const float me[3], shz_vec2_t dir) {
+#define MP_BOT_JUMP_DOWN_WU 1.0f    /* ... to this far below the feet */
+#define MP_BOT_JUMP_DROP_WU 3.25f   /* ... or to the target's floor, never deeper than this */
+#define MP_BOT_JUMP_LAND_WU 0.25f   /* under the target point */
+static inline int mp_bot_jump_open(const mp_bot_world_t *w, const float me[3], shz_vec2_t dir,
+                                   float to_z) {
     if (!w->los)
         return 0;   /* no rays: no lip to see, the old hop */
-    return mp_bot_way_open_to(w, me, dir, MP_BOT_JUMP_CLEAR_WU, MP_BOT_JUMP_FLOOR_WU);
+    const float to_floor = me[2] - to_z + MP_BOT_JUMP_LAND_WU;
+    const float low = shz_fminf(shz_fmaxf(to_floor, MP_BOT_JUMP_DOWN_WU), MP_BOT_JUMP_DROP_WU);
+    return mp_bot_way_open_to(w, me, dir, MP_BOT_JUMP_CLEAR_WU, MP_BOT_JUMP_FLOOR_WU, low);
 }
 /* The route is walked to its end: no node left, none to plan. */
 static inline int mp_bot_route_done(const mp_bot_t *b) {
@@ -1189,7 +1197,7 @@ static inline void mp_bot_stuck(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out
     int jump = 0;
     if (kind != MP_UNSTICK_AROUND && len > 0.05f) {   /* over / under: the way it was going, when that way is open above a lip (hop) or under a pipe (crouch) */
         dir = shz_vec2_scale(way, 1.0f / len);
-        jump = mp_bot_jump_open(w, me, dir);   /* a lip under the jump's top: on either turn */
+        jump = mp_bot_jump_open(w, me, dir, o->move_to[2]);   /* a lip under the jump's top: on either turn */
         if (jump)
             kind = MP_UNSTICK_HOP;
         const float h = kind == MP_UNSTICK_HOP ? MP_BOT_OPEN_HIGH_WU : MP_BOT_OPEN_LOW_WU;

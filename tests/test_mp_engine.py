@@ -656,7 +656,7 @@ class MpBotGrenade(unittest.TestCase):
         self.assertNotIn("sf->grenades = 0;", lv)
         act = lv[lv.index("static void mp_level_bot_act(mp_run_t *r, int p) {"):]
         act = act[:act.index("\n}\n")]
-        self.assertIn("r->gthrow[b].state = GTHROW_IDLE; return; }", act)   # a death in the wind-up cancels
+        self.assertIn("r->gthrow[b].state = GTHROW_IDLE;\n        return;\n    }", act)   # a death in the wind-up cancels
         # #573 #577: a carrier never throws
         self.assertIn("if (o->grenade && !held && stock && !gthrow_busy(gt)) {", act)
         self.assertIn("gameplay_mp_bot_throw(&gameplay, s, eye, to, type)", act)
