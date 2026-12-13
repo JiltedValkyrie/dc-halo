@@ -19288,6 +19288,8 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
  * lighting when the down ray found no floor, or the fixed sun), the gain, the OBJECT LIGHTING mode, and every dynamic point light that reached him (view space position, the colour after the gain, radius, cone). In
  * mode 1 (the default ROOM LIGHT) the placed lights are not run as point lights, only folded into the ambient (lamp_glow_object): the row says so. */
 static void chief_light_log(const model_t *m, const placement_t *pl, const objlight_lighting_t *L) {
+    if (!SERIAL_VERBOSE)   /* a PARITYTEST row: compiled out of release images */
+        return;
     static uint64_t last_ms;
     const uint64_t now = timer_ms_gettime64();
     if (now - last_ms < 2000) return;
@@ -23236,6 +23238,8 @@ static void jet_glow_draw_placement(const model_t *m, const placement_t *pl) {
     ta_model = NULL;   /* jet_level_for evaluated this placement's functions: the next part re-reads its own */
 }
 static void cine_watch_row(const model_t *m, uint32_t k, int which, const char *state) {
+    if (!SERIAL_VERBOSE)   /* a PARITYTEST row: compiled out of release images */
+        return;
     if (!cinema_mode || k >= 512 || cine_watch_seen[which][k] || !cine_watched(m)) return;
     cine_watch_seen[which][k] = 1;
     unsigned resident = 0, mapped = 0;
@@ -29675,10 +29679,12 @@ static int og_vram(int kind) {
     printf("OCEAN GALLERY: %s, water %u triangles (DEBUG panel 200..%u), env %ux%u RGB565 %u KB, sea level %d.%02d wu%s\n", kind == 2 ? (campaign.state.bsp == 1 ? "a30_b" : "a30_a") : kind == 3 ? "Damnation" : kind == 4 ? "b30" : "Zanzibar", (unsigned)OCEAN_TRIS, (unsigned)OCEAN_TRIS_MAX, og_env, og_env,
            (unsigned)(og_env * og_env * 2 / 1024), (int)og_sky.sea_z, (int)(shz_fabsf(og_sky.sea_z) * 100.0f) % 100, og_band_k > 0.0f ? ", in the sky depth band" : "");
     printf("VRAM LEDGER: ocean env %u KB, %lu KB free\n", (unsigned)(og_env * og_env * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
+#if SERIAL_VERBOSE   /* a PARITYTEST row: compiled out of release images */
     printf("OCEAN GALLERY: allocations (the RAM / VRAM the ocean takes): RAM bss grid %lu B + screen cache %lu B (max grid %ux%u, %u triangles) + shore field %lu B (heap) = %lu B; temporary %lu B (the env bake, freed after the upload); VRAM env %lu B%s\n",
            (unsigned long)(kind == 2 ? OG_A30_GRID_BYTES : OG_GRID_BYTES), (unsigned long)(sizeof(og_scr_t) * og_buf_verts), (unsigned)OCEAN_MAX_COLS, (unsigned)OCEAN_MAX_ROWS, (unsigned)(kind == 2 ? OG_A30_TRIS : OCEAN_TRIS_MAX), (unsigned long)(og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u),
            (unsigned long)((kind == 2 ? OG_A30_BUF_BYTES : OG_BUF_BYTES) + (og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u)), (unsigned long)(og_env * og_env * 2u), (unsigned long)(og_env * og_env * 2u),
            kind == 1 ? " + the 512 px sky clouds 524,288 B (+16 KB each for the ring and the threshold at 256 VQ)" : "");
+#endif
     if (kind >= 2) {   /* a30, Damnation, b30: the env is paid with the sky water part's texture and the sky upload tier (no departure row if the sum covers it) */
         const uint32_t paid = og_paid_water + og_paid_tier + og_paid_fit;
         printf("VRAM LEDGER: ocean sky-water map kind %d: env %lu B = paid %lu B (sky water not uploaded %lu B + sky upload tier %lu B + fit ladder %lu B), %s %lu B, free %lu KB, reserve %lu KB\n", kind, (unsigned long)env_b, (unsigned long)paid,
@@ -43976,6 +43982,8 @@ static void fp_marker_probe(void) {
  * (shot.bodies), the first body (-1 none), where the ray stopped in the world, the hostile live enemies and how many of them are veiled (ENEMY HIDE: a veiled
  * enemy is passed by the ray), and the reason in words when nothing was struck. "world" means the BSP or a prop: the hitscan does not tell them apart. */
 static void sniper_trace_row(const float from[3], const float dir[3], int first, const gameplay_shot_t *shot) {
+    if (!SERIAL_VERBOSE)   /* a PARITYTEST row: compiled out of release images */
+        return;
     int hostile_live = 0, veiled = 0;
     for (int k = 0; k < GP_MAX_ACTORS; k++) {
         const gameplay_actor_t *a = &gameplay.actors[k];
@@ -46896,6 +46904,8 @@ static void diag_difficulty_row(void) {
     static const char *const names[4]={"easy","normal","hard","impossible"};
     const unsigned d=gameplay.difficulty<4u ? gameplay.difficulty : 3u;
     spawnact_rows=0;diffctl_rows=0;
+    if (!SERIAL_VERBOSE)   /* a PARITYTEST row: compiled out of release images */
+        return;
     if(!weapon_defs_loaded()) { printf("DIFF: %s %u enemy column: no weapons.bin table (rows read 1.0)\n",names[d],d);return; }
     printf("DIFF: %s %u enemy column: damage %.3f vitality %.3f shield %.3f recharge %.3f rate_of_fire %.3f projectile_error %.3f burst_error %.3f new_target_delay %.3f burst_separation %.3f grenade_chance %.3f grenade_timer %.3f major_upgrade %.3f\n",
            names[d],d,(double)wpn_difficulty_team(WPN_DIFF_ENEMY_DAMAGE,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_ENEMY_VITALITY,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_ENEMY_SHIELD,(int)d,1),
