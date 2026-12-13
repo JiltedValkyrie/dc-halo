@@ -26,6 +26,7 @@
 #include "objfunc.h"
 #include "serial_out.h"
 #include "dce_mem.h"
+#include "text_put.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include <malloc.h>
 #include "map_mp.h"
@@ -2309,7 +2310,10 @@ static const char *button_label(int icon) {
     }
     return NULL;
 }
-static void put_text(dc_run_t *r, const char *text) { r->icon = -1; snprintf(r->text, sizeof(r->text), "%s", text); }
+static void put_text(dc_run_t *r, const char *text) {
+    r->icon = -1;
+    text_put(r->text, 0, sizeof(r->text), text);
+}
 static int hp_kind;         /* #516: the last expand_action named a [Tap ..] (1) or [Hold ..] (2) input, 0 none: the "Press " before it goes */
 static int hp_force_hold;   /* #516: the put-down prompt names the HOLD of the action button */
 
@@ -2317,14 +2321,15 @@ static int expand_icon(int data, const char *message, dc_run_t *out);
 /* #33: "Press [action] to pick up the X skull." / "Hold [action] to put down the X skull." (Gouache's words): the action button is the swap message's own (icon 18, OpenCE's X button, also reload). */
 static int skull_prompt_runs(dc_run_t *runs) {
     char text[RUN_TEXT];
-    snprintf(text, sizeof(text), "%s", skull_drop_prompt ? "Hold " : "Press ");
-    put_text(&runs[0], text);
+    put_text(&runs[0], skull_drop_prompt ? "Hold " : "Press ");
     hp_kind = 0;
     hp_force_hold = skull_drop_prompt;   /* #516: the action button has a HOLD of its own: the pick-up is its tap, the put-down its long press */
     int count = 1 + expand_icon(18, "swap_weapon", &runs[1]);
     hp_force_hold = 0;
     if (hp_kind) trim_press_word(&runs[0]);   /* #516: the bracket ("[Tap X]" / "[Hold X]") carries the verb */
-    snprintf(text, sizeof(text), LH(" to %s the %s skull"), LH(skull_drop_prompt ? "put down" : "pick up"), LH(skull_name));
+    const char *verb = LH(skull_drop_prompt ? "put down" : "pick up");
+    const char *args[] = { verb, LH(skull_name) };
+    text_fill(text, sizeof(text), LH(" to %s the %s skull"), args, 2u);
     put_text(&runs[count], text);
     return count + 1;
 }
@@ -2345,9 +2350,31 @@ static int is_stick(unsigned id, int second) {
     return id >= first && id < first + 4;
 }
 
+/* The one word for a set of actions all on one stick or the mouse, else NULL. */
+static const char *describe_whole(int all_stick, int all_second, int all_mouse) {
+    if (all_stick)
+        return "STICK";
+    if (all_second)
+        return "2ND STICK";
+    if (all_mouse)
+        return "MOUSE";
+    return NULL;
+}
+
+/* The input names one after another with `gap` between them. */
+static void describe_list(char name[][24], int n, const char *gap, char *out, unsigned cap) {
+    unsigned at = 0;
+    for (int i = 0; i < n; i++) {
+        if (i)
+            at = text_put(out, at, cap, gap);
+        at = text_put(out, at, cap, name[i]);
+    }
+}
+
 /* "UP/DOWN" style text for several actions: what the player presses for them, short. The pairs that share a device read as one control
  * (a stick, the mouse, "D-PAD UP/DOWN"); letters of a keyboard read as "W A S D". */
 static void describe(const int *actions, int n, char *out, size_t size) {
+    const unsigned cap = (unsigned)size;
     unsigned id[4];
     int all_stick = 1, all_second = 1, all_mouse = 1, all_letters = 1;
     char name[4][24];
@@ -2355,29 +2382,38 @@ static void describe(const int *actions, int n, char *out, size_t size) {
     for (int i = 0; i < n; i++) {
         const controls_binding_t *b = primary(actions[i]);
         id[i] = b ? b->input : 0;
-        if (!id[i]) { snprintf(out, size, "NOT SET"); return; }
+        if (!id[i]) {
+            text_put(out, 0, cap, "NOT SET");
+            return;
+        }
         all_stick &= is_stick(id[i], 0);
         all_second &= is_stick(id[i], 1);
         all_mouse &= id[i] >= IN_MOUSE + MOUSE_MOVE_LEFT && id[i] <= IN_MOUSE + MOUSE_MOVE_DOWN;
         all_letters &= id[i] >= IN_KEY + 0x04 && id[i] <= IN_KEY + 0x27;
         controls_input_name(id[i], name[i], sizeof(name[i]));
     }
-    if (all_stick) { snprintf(out, size, "STICK"); return; }
-    if (all_second) { snprintf(out, size, "2ND STICK"); return; }
-    if (all_mouse) { snprintf(out, size, "MOUSE"); return; }
+    const char *whole = describe_whole(all_stick, all_second, all_mouse);
+    if (whole) {
+        text_put(out, 0, cap, whole);
+        return;
+    }
     if (all_letters) {
-        size_t used = 0;
-        for (int i = 0; i < n; i++) used += (size_t)snprintf(out + used, size - used, "%s%s", i ? " " : "", name[i]);
+        describe_list(name, n, " ", out, cap);
         return;
     }
     if (n == 2) {   /* "D-PAD UP" + "D-PAD DOWN" -> "D-PAD UP/DOWN" */
         const char *x = name[0], *y = name[1];
         size_t common = 0;
         for (size_t i = 0; x[i] && x[i] == y[i]; i++) if (x[i] == ' ') common = i + 1;
-        if (common && strlen(x + common) <= 6 && strlen(y + common) <= 6) { snprintf(out, size, "%.*s%s/%s", (int)common, x, x + common, y + common); return; }
+        if (common && strlen(x + common) <= 6 && strlen(y + common) <= 6) {
+            unsigned at = text_put_n(out, 0, cap, x, (unsigned)common);
+            at = text_put(out, at, cap, x + common);
+            at = text_put(out, at, cap, "/");
+            text_put(out, at, cap, y + common);
+            return;
+        }
     }
-    size_t used = 0;
-    for (int i = 0; i < n; i++) used += (size_t)snprintf(out + used, size - used, "%s%s", i ? " / " : "", name[i]);
+    describe_list(name, n, " / ", out, cap);
 }
 
 /* "D-PAD LEFT" as "D-Pad Left": the words of an ASCII name past two letters take a small tail (LT, RT, X and the translations stay as they are). */
@@ -2400,7 +2436,9 @@ static int hold_prompt(int action, dc_run_t *out) {
     char name[24], text[RUN_TEXT];
     controls_input_name_lang(hold ? hold : tap, name, sizeof(name));
     title_case(name);
-    snprintf(text, sizeof(text), as_hold ? LH("[Hold %s]") : LH("[Tap %s]"), name);
+    const char *format = as_hold ? LH("[Hold %s]") : LH("[Tap %s]");
+    const char *args[] = { name };
+    text_fill(text, sizeof(text), format, args, 1u);
     hp_kind = as_hold ? 2 : 1;
     put_text(&out[0], text);
     return 1;
@@ -2566,7 +2604,7 @@ static void draw_messages(int now) {
                     int length;
                     runs[count].icon = -1;
                     if (veh_arg0 >= 0 && names && hud_string_get(names, size, veh_arg0, &text, &length)) to_ascii(text, length, runs[count].text, sizeof(runs[count].text));
-                    else snprintf(runs[count].text, sizeof(runs[count].text), "%s", PROMPT_FALLBACK);
+                    else text_put(runs[count].text, 0, RUN_TEXT, PROMPT_FALLBACK);
                     count++;
                 }
                 else if ((raw[i].icon == 32 || raw[i].icon == 33) && veh_prompt) {   /* arguments 0 / 1 of a vehicle or touch_device message */
@@ -2576,8 +2614,8 @@ static void draw_messages(int now) {
                     runs[count].icon = -1;
                     if (veh_prompt == 2 && raw[i].icon == 32) arg = veh_arg0;
                     if (arg >= 0 && alt && hud_string_get(alt, size, arg, &text, &length)) to_ascii(text, length, runs[count].text, sizeof(runs[count].text));
-                    else snprintf(runs[count].text, sizeof(runs[count].text), "%s", PROMPT_FALLBACK);   /* hud_messaging.c: string_index NONE (OpenCE shows "<unknown>") */
-                    if (runs[count].text[0] == '<') snprintf(runs[count].text, sizeof(runs[count].text), "%s", PROMPT_FALLBACK);   /* hud_icon_messages string 0 is the tag author's "<need a string entry" placeholder (the holo controls use index 0) */
+                    else text_put(runs[count].text, 0, RUN_TEXT, PROMPT_FALLBACK);   /* hud_messaging.c: string_index NONE (OpenCE shows "<unknown>") */
+                    if (runs[count].text[0] == '<') text_put(runs[count].text, 0, RUN_TEXT, PROMPT_FALLBACK);   /* hud_icon_messages string 0 is the tag author's "<need a string entry" placeholder (the holo controls use index 0) */
                     count++;
                 }
                 else if (raw[i].icon == 32 && swap_item >= 0) {   /* argument 0: the weapon's name */
@@ -2676,7 +2714,7 @@ void hud_game_swap_prompt(int string_index) { swap_item = string_index; swap_rem
 void hud_game_skull_prompt(const char *name, int drop) {
     skull_drop_prompt = drop;
     if (!name) { skull_name[0] = 0; return; }
-    snprintf(skull_name, sizeof(skull_name), "%s", name);
+    text_put(skull_name, 0, sizeof(skull_name), name);
     for (char *c = skull_name; *c; c++) if ((unsigned char)*c == 0xF1u) *c = 'n';   /* Pinata: the HUD font has no n with a tilde */
 }
 void hud_game_remind_prompt(int string_index) { swap_item = string_index; swap_remind = string_index >= 0; }
@@ -3439,6 +3477,7 @@ void hud_game_print(const char *text) {
 /* S6 HUD: hud_enable_custom_state_message + hud_set_state_text (interface/hud.c:597): the state line, NULL or "" none. */
 void hud_game_mp_state(const char *text) {
     if (!text) text = "";
-    if (strncmp(mp_state_text, text, sizeof(mp_state_text) - 1)) snprintf(mp_state_text, sizeof(mp_state_text), "%s", text);   /* once a frame: a copy only on a change */
+    if (strncmp(mp_state_text, text, sizeof(mp_state_text) - 1))   /* a copy only on a change */
+        text_put(mp_state_text, 0, sizeof(mp_state_text), text);
 }
 #endif

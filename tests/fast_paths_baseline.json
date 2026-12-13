@@ -242,7 +242,7 @@
  {
   "file": "src/hud_game.c",
   "rule": "sprintf",
-  "count": 24
+  "count": 14
  },
  {
   "file": "src/hud_help.c",

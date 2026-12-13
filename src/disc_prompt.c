@@ -24,6 +24,7 @@
 #include "controls_dc.h"
 #include "vmu.h"   /* F-VMU-LOADOUT: the Halo logo on every VMU at INSERT DISC */
 #include "dce_mem.h"
+#include "text_put.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: a match map is its netgame file in its folder (MP ELF only) */
 #endif
@@ -37,31 +38,6 @@
 typedef struct { const char *path, *title; unsigned disc; } file_ask_t;
 
 #define ASK_PATH_BYTES 48
-#define DECIMAL_DIGITS_MAX 10u
-
-/* Appends `text` at `at`, cut to fit `cap` with its end byte; returns the new end. */
-static unsigned text_put(char *dst, unsigned at, unsigned cap, const char *text) {
-    while (*text && at + 1u < cap) {
-        dst[at] = *text;
-        at++;
-        text++;
-    }
-    dst[at] = '\0';
-    return at;
-}
-
-/* Appends `value` in decimal, as text_put. */
-static unsigned text_put_unsigned(char *dst, unsigned at, unsigned cap, unsigned value) {
-    char digits[DECIMAL_DIGITS_MAX + 1u];
-    unsigned n = DECIMAL_DIGITS_MAX;
-    digits[n] = '\0';
-    do {
-        n--;
-        digits[n] = (char)('0' + value % 10u);
-        value /= 10u;
-    } while (value);
-    return text_put(dst, at, cap, digits + n);
-}
 
 /* The file that says a request is on the inserted disc: a map's map.bin (every staged map has
  * one; map_data_load reads it first), or the requested file. 0: an unknown map. */
