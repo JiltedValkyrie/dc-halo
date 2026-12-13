@@ -11,14 +11,14 @@ What the map holds (zanzibar.map, read 2026-12-11):
     halves would sit 0.48 below the floor); the last frame has the halves 2 m apart each way, the bars and locks pulled into the walls and the ramps folded flat over
     the threshold.
   The device floats (Halo 2 decomp src/devices.cpp, update 1225-1343), checked against OpenCE:
-    +0xC0 / +0xC4 (0 / 900): power speed and acceleration, the path the decomp labels position
-    (1324-1343); the gate has no power group, so its power stays 1.0 and this path never runs.
+    +0xC0 / +0xC4 (0 / 900): the speed and acceleration the decomp's position path reads
+    (1324-1343). The gate has no power group; with a speed of 0 this path would not move it.
     +0xC8 / +0xCC (0.2 / 900) powered and +0xD0 / +0xD4 (0 / 900) depowered position speed and
-    acceleration, blended by power: the path the decomp labels power (1258-1307). It matches
-    OpenCE's position update (devices/devices.c 468-510: powered and depowered blend, delay
-    ticks and delay effect, positive and negative stop effects), so the decomp's power and
-    position names are swapped there. The gate opens at 0.2 a second, full speed in one tick:
-    5 s (LIKELY until a boot shows it).
+    acceleration, blended by power: what OpenCE's position update reads (devices/devices.c
+    468-510: powered and depowered blend, delay ticks and delay effect, positive and negative
+    stop effects) and what the port runs. The decomp calls this path power (1258-1307). The
+    gate opens at 0.2 a second, full speed in one tick: 5 s. No scenario script moves the gate,
+    so how Halo 2 itself opens it is not confirmed; the 5 s is OpenCE's rule on Halo 2 data.
   control house_gate_control (scnr +0xB8, h2_objects.KINDS): the keypad on the gate house wall. ctrl +0x118 type 0 (toggle), +0x11A triggers when 0 (touch),
     +0x124 the action string zanzibar_gate_action, whose English text is "Hold <action> to open the gate" (the map's English strings).
     Its model (keypad) has one marker group, "screenglow", and no "front" marker (mode +0x58, rows of 12 B: name string id, markers block): usable from both sides.
