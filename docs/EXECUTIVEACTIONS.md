@@ -1219,3 +1219,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Why: the change fixes a freeze on real hardware in two campaign maps; 2 KB of code is far below the 2 MB load gate.
 - Follow-up (2026-12-13, #648): the INSERT DISC prompt keeps drawing and its drive check gives up after a time limit; +928 B in each program. Accepted on the same grounds. Campaign: #644 +1,856 B and #648 +928 B (+2,784 B) against 184 B left, so 2,600 B owed; with the reader stop before a prompt resets the disc (+128 B), 2,728 B owed. Multiplayer: +2,464 B, inside its room (about 350 KB left), nothing owed.
 - Follow-up (2026-12-13, #582): the Halo 2 camera kicks (firing and hits, then melee, grenade and overheat) add about +7.2 KB of multiplayer code (+6.2 KB, then +960 B). Accepted on the same grounds: inside the multiplayer room, nothing owed.
+
+## 2026-12-13: campaign code from undoing the projectile effects change (#652)
+
+- Question: undoing e8114c71 (projectiles drawing their tag effects) brings muzzle flashes, grenades and every effect back, but adds about +2.87 KB of campaign code (fx.o +2,540 B, level.o +332 B) and +4 B bss with no offset.
+- Sides: Parity: the memory gate needs an offset. Senior: the old code is simply restored.
+- Call: accept with no offset.
+- Why: effects not drawing at all is a gameplay break; the cost is far below the 2 MB campaign load gate. Memory was ruled no concern for this fix.
