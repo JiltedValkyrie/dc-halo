@@ -18,6 +18,9 @@
 
 #define CRT_COPY_ALIGN 32u          /* the PVR DMA's source alignment */
 #define CRT_BLEED_NEUTRAL 0x8410u   /* the bleed map's x1.0 texel */
+#define CRT_BAND_INV (1.0f / CRT_BAND_TILE)   /* one band tile texel in u and v */
+#define CRT_LINE_INV (1.0f / CRT_LINE_SIDE)   /* one line texture texel in u and v */
+#define CRT_BLEED_V ((float)CRT_BLEED_ROWS / CRT_BLEED_TEX_ROWS)   /* bleed map rows in use, in v */
 
 _Static_assert(CRT_BLEED_ROWS == 2u * CRT_BLEED_STEP, "a frame makes one half of the map");
 _Static_assert(CRT_BLEED_TEX_ROWS > CRT_BLEED_ROWS, "the texture has the edge row");
@@ -382,7 +385,7 @@ static uint32_t grey(unsigned a, unsigned g) { return (uint32_t)a << 24 | g << 1
 static void band_strip(float x0, float x1, float y0, float y1, float s, float v0, unsigned a0, unsigned a1, int sparks) {
     const float rows = (y1 - y0) / s, u1 = (x1 - x0) / s;
     const uint32_t col[4] = { grey(255u, a0), grey(255u, a0), grey(255u, a1), grey(255u, a1) }, off[4] = { grey(0u, 255u - a0), grey(0u, 255u - a0), grey(0u, 255u - a1), grey(0u, 255u - a1) };
-    const float k = 1.0f / (float)CRT_BAND_TILE;
+    const float k = CRT_BAND_INV;
     quad_o(&band_mul_hdr, x0, y0, x1, y1, 0.0f, v0 * k, u1 * k, (v0 + rows) * k, rows * CRT_BAND_SLANT * k, col, off);
     if (!sparks) return;
     const uint32_t add[4] = { grey(a0, 255u), grey(a0, 255u), grey(a1, 255u), grey(a1, 255u) };
@@ -753,12 +756,15 @@ void crt_filter_early(float x0, float w, float h, unsigned fb_w, unsigned fb_h, 
         if (trail_on) { trail_fb = (pvr_ptr_t)((PVR_GET(PVR_FB_ADDR) & (PVR_RAM_SIZE - 1u)) * 2u + PVR_RAM_BASE); trail_w = (uint16_t)fb_w; trail_h = (uint16_t)fb_h; }
         static const uint32_t neutral[4] = { 0xfff7fbf7u, 0xfff7fbf7u, 0xfff7fbf7u, 0xfff7fbf7u };   /* 0x8410's 16/31, 32/63 x these = 0.5 exactly */
         static const uint32_t dimmed[4] = { CRT_TRAIL_MAP_ARGB, CRT_TRAIL_MAP_ARGB, CRT_TRAIL_MAP_ARGB, CRT_TRAIL_MAP_ARGB };   /* the trail's frame: flats come out as they were */
-        quad(&bleed_hdr, x0, 0.0f, x1, h, 0.0f, 0.0f, 1.0f, (float)CRT_BLEED_ROWS / (float)CRT_BLEED_TEX_ROWS, trail_on ? dimmed : neutral);
+        const uint32_t *bleed_col = trail_on ? dimmed : neutral;
+        quad(&bleed_hdr, x0, 0.0f, x1, h, 0.0f, 0.0f, 1.0f, CRT_BLEED_V, bleed_col);
     }
     if (band_make()) {   /* the grain: the band tile one texel a pixel, faint, a new place each frame */
         const uint32_t rnd = crt_hash((uint32_t)timer_ms_gettime64() >> 4, 0x9a1du), a = CRT_GRAIN_ALPHA;
         const uint32_t col[4] = { grey(255u, a), grey(255u, a), grey(255u, a), grey(255u, a) }, off[4] = { grey(0u, 255u - a), grey(0u, 255u - a), grey(0u, 255u - a), grey(0u, 255u - a) };
-        const float k = 1.0f / (float)CRT_BAND_TILE, u0 = (float)(rnd & 63u) * k, v0 = (float)((rnd >> 6) & 63u) * k;
+        const float k = CRT_BAND_INV;
+        const float u0 = (float)(rnd & 63u) * k;
+        const float v0 = (float)((rnd >> 6) & 63u) * k;
         quad_o(&band_mul_hdr, x0, 0.0f, x1, h, u0, v0, u0 + w * k, v0 + h * k, 0.0f, col, off);
     }
     quad_z = CRT_Z;
@@ -785,11 +791,15 @@ void crt_filter_draw(float x0, float w, float h) {
     if (dads) {   /* T1: 4/3 texel a pixel, the crawl moves it 4 texels (3 pixels) a frame */
         crawl ^= 1u;
         const float u0 = CRT_T1_U0 + (crawl ? CRT_T1_CRAWL : 0.0f);
-        quad(&t1_hdr, x0, 0.0f, x1, h, u0 / (float)CRT_LINE_SIDE, 0.0f, (u0 + (low ? 320.0f : w) * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);
+        const float u1 = (u0 + (low ? 320.0f : w) * CRT_T1_U_PX) * CRT_LINE_INV;
+        const float v1 = h * CRT_LINE_INV;
+        quad(&t1_hdr, x0, 0.0f, x1, h, u0 * CRT_LINE_INV, 0.0f, u1, v1, flick);
         dads_moments(x0, x1, h, s, ms);
     } else {   /* FLATSCREEN (Gouache 2026-11-11): the dots at T1's 4/3 texel a pixel, crawling CRT_T1_CRAWL texels on the 33 ms tick (the checker flips, the mask stays), AERIALS' flicker */
         const float u0 = CRT_T1_U0 + ((t & 1u) ? CRT_T1_CRAWL : 0.0f);
-        quad(&line_hdr, x0, 0.0f, x1, h, u0 / (float)CRT_LINE_SIDE, 0.0f, (u0 + w * CRT_T1_U_PX) / (float)CRT_LINE_SIDE, h / (float)CRT_LINE_SIDE, flick);
+        const float u1 = (u0 + w * CRT_T1_U_PX) * CRT_LINE_INV;
+        const float v1 = h * CRT_LINE_INV;
+        quad(&line_hdr, x0, 0.0f, x1, h, u0 * CRT_LINE_INV, 0.0f, u1, v1, flick);
     }
     const float e = CRT_HAZE_PX * s;
     const uint32_t on = CRT_HAZE_ALPHA << 24 | CRT_HAZE_RGB, off = CRT_HAZE_RGB;

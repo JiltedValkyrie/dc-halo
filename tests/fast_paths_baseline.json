@@ -115,11 +115,6 @@
   "count": 3
  },
  {
-  "file": "src/crt_filter.c",
-  "rule": "divide by cast",
-  "count": 9
- },
- {
   "file": "src/devices.c",
   "rule": "libm float",
   "count": 2
