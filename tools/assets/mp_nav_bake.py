@@ -83,6 +83,9 @@ NAV_RISE = 0.245    # wu the floor may rise or fall from one sample to the next:
 NAV_STEP_FACE = 0.12   # wu the floor must jump within a fifth of a sample: a step face, not a slope
 NAV_FACE_PARTS = 5
 NAV_JUMP_STEP = 0.65   # wu a floor step may rise and still be jumped (bot jump top is 0.69)
+NAV_RIM_REACH = 1.0    # wu a bot's jump carries it on past the step's top node
+NAV_RIM_DROP = 1.0     # wu the floor may fall below the top node before it counts as a rim
+NAV_RIM_STEP = 0.5     # wu between the floor samples past the top node
 NEIGHBOURS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 HEADER = struct.Struct("<4s4H")
 NODE = struct.Struct("<3fHH")
@@ -1130,10 +1133,31 @@ def step_links(coll, nodes, out):
         for i, (to, kind, cost) in enumerate(row):
             if kind != LINK_WALK or walkable(coll, nodes[a], nodes[to]):
                 continue
-            if jump_step(coll, nodes[a], nodes[to]):
+            if jump_step(coll, nodes[a], nodes[to]) and not rim_ahead(coll, nodes[a], nodes[to]):
                 row[i] = (to, LINK_JUMP, cost)
                 marked += 1
     return marked
+
+
+def rim_ahead(coll, a, b):
+    """True when the floor falls away within NAV_RIM_REACH past b on the way a to b: a body
+    that jumps the step is carried on that way and would go over the rim, so the link stays a
+    walk link. A wall past b stops the body: no rim."""
+    length = math.dist(a[:2], b[:2])
+    if length <= 0.0:
+        return False
+    ux = (b[0] - a[0]) / length
+    uy = (b[1] - a[1]) / length
+    d = NAV_RIM_STEP
+    while d <= NAV_RIM_REACH:
+        x = b[0] + ux * d
+        y = b[1] + uy * d
+        if coll.solid((x, y, b[2] + NAV_RISE)):
+            return False
+        if coll.floor(x, y, b[2], below=NAV_RIM_DROP, above=NAV_RISE) is None:
+            return True
+        d += NAV_RIM_STEP
+    return False
 
 
 def has_step_face(coll, a, b, t0, t1, z0):

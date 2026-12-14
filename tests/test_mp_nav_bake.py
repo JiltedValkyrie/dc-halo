@@ -207,6 +207,25 @@ class NavRules(unittest.TestCase):
         self.assertEqual(nb.step_links(Steep(), [low, top], out), 0)
         self.assertEqual(out[0][0][1], nb.LINK_WALK)
 
+    def test_step_onto_a_rim_is_not_jumped(self):
+        """A jump carries the body past the step: a rim there keeps the walk link, a wall not."""
+        class Edge(arena_bake.Coll):
+            def __init__(self, end, wall):
+                self.end = end
+                self.wall = wall
+            def solid(self, p):
+                x, y, z = p
+                if not (0.0 <= y <= 4.0) or x < 0.0 or x > 10.0:
+                    return True
+                if self.wall and x >= self.end:
+                    return True
+                top = 0.4 if 5.0 <= x < self.end else (-5.0 if x >= self.end else 0.0)
+                return z < top
+        low, top = (4.0, 2.0, 0.0), (6.0, 2.0, 0.4)
+        for end, wall, jumped in ((6.6, False, 0), (9.0, False, 1), (6.6, True, 1)):
+            out = [[(1, nb.LINK_WALK, 2.0)], []]
+            self.assertEqual(nb.step_links(Edge(end, wall), [low, top], out), jumped, (end, wall))
+
     def test_bridge_off_the_grid(self):
         far = lambda nodes: [n for n in nodes if n[0] > 20.0]
         nodes, _, _ = nb.build(Ramp(), [(14.0, 5.0, 2.0)], nb.standable, steps=(1.0,), ramps=True, offsets=nb.NAV_OFFSETS)
