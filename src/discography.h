@@ -48,13 +48,22 @@ _Static_assert(DISCOG_TRACKS <= DISCOG_MAX_TRACKS, "DISCOG_MAX_TRACKS");
 /* The unlock bit of the Halo 2 theme: menu.h MENU_UNLOCK_H2_CHIEF (main.c asserts they are the same). */
 #define DISCOG_UNLOCK_H2_CHIEF 1u
 
+/* The CREDITS row plays the roll's own song: the multiplayer program's roll has its own file, with no
+ * verified credit for it, so its artist line is blank. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#define DISCOG_CREDITS_FILE "/cd/credits_mp.dcm"
+#define DISCOG_CREDITS_ARTIST ""
+#else
+#define DISCOG_CREDITS_FILE "/cd/credits.dcm"
+#define DISCOG_CREDITS_ARTIST "Marty O'Donnell"
+#endif
 static const discog_track_t discog_halo_tracks[] = {
     { "TITLE THEME", "", "Marty O'Donnell", "/cd/music.dat", 0, 0 },
     { "PILLAR OF AUTUMN OPENING", "", "Marty O'Donnell", "/cd/gallery_opening.dcm", 0, 0 },
     { "UNDER COVER OF NIGHT", "", "Marty O'Donnell", "/cd/gallery_night.dcm", 0, 0 },
     { "THE MAW: LONG ENCOUNTER", "", "Marty O'Donnell", "/cd/gallery_long.dcm", 0, 0 },
     { "ENDING", "", "Marty O'Donnell", "/cd/gallery_ending.dcm", 0, 0 },
-    { "CREDITS", "", "Marty O'Donnell", "/cd/credits.dcm", 0, 0 },
+    { "CREDITS", "", DISCOG_CREDITS_ARTIST, DISCOG_CREDITS_FILE, 0, 0 },
     { "HALO 2 THEME", "", "", "/cd/gallery_h2theme.dcm", 0, DISCOG_UNLOCK_H2_CHIEF },   /* the viewer's file (tools/extract-h2-music.py): one copy on the disc */
 };
 /* DC EVOLVED (one album, 2026-10-28: the two non-Halo albums are merged): original four songs in their order, then the Grimfel song last. Each track carries its artist name

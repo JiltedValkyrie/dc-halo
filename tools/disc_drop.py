@@ -26,7 +26,7 @@ GDROM_DROP = ("dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_no_god_a
 def applied():
     """stage_discs.root_on_disc answers False for GDROM_DROP while inside (stage(), plan(), size_report() and --sizes all ask it), the old answer after."""
     original = stage_discs.root_on_disc
-    stage_discs.root_on_disc = lambda name, disc: name not in GDROM_DROP and original(name, disc)
+    stage_discs.root_on_disc = lambda name, disc, src=None: name not in GDROM_DROP and original(name, disc, src)
     try:
         yield
     finally:

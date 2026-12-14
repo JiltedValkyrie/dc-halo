@@ -51355,7 +51355,13 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 /* The roll's music: <disc root>/credits.dcm (staged on every disc, tools/stage_discs.py ROOT_ONE_DISC 0: 2026-11-27, the roll is the same everywhere), else the d40 folder's copy of an older stage; silent when neither
  * is on the disc (credits_roll skips a missing file). */
 static const char *credits_music_path(void) {
-    static const char *const paths[] = { "/cd/credits.dcm", "/cd/d40/audio/credits.dcm" };
+    static const char *const paths[] = {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        "/cd/credits_mp.dcm",   /* the multiplayer roll's own song, on the image of both halves */
+#endif
+        "/cd/credits.dcm",
+        "/cd/d40/audio/credits.dcm"
+    };
     for (unsigned i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
         FILE *f = fopen(paths[i], "rb");
         if (f) { fclose(f); return paths[i]; }

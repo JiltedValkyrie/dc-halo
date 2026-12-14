@@ -37,6 +37,39 @@ const credits_line_t credits_lines[] = {
     H("Tools"), N("Blender"), B,   /* the tools behind a shipped asset only (Scholar's list, 2026-11-13) */
     H("Additional Staff"), N("The Claude Squad"), N("Lead, Senior, Junior, Parity,"), N("Scholar, Gouache, Cortana"), B,   /* the names she knows, comma rows wrapped to the 266 px column (2026-11-13) */
     H("Special Thank You"), N("Coffee"), B, B, B,   /* the names above are credited once, where they worked (2026-11-13) */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    /* The multiplayer program's roll: the multiplayer of Halo 2 and of Halo: Combat Evolved, the
+     * programming of both games, and the map designers. Each role is quoted from the games' own
+     * credits or from a map's own description. */
+    H("Halo 2 Multiplayer"), B,
+    H("Multiplayer & User-Interface Lead"), N("Max Hoberman"), B,
+    H("Lead Multiplayer Environment Artist"), N("Chris Carney"), B,
+    H("Multiplayer Environment Artist"), N("Steve Cotton"), B,
+    H("Halo: Combat Evolved Multiplayer"), B,
+    H("Multiplayer Project Lead"), N("Michael Evans"), B,
+    H("Multiplayer Programmers"), N("Adrian Perez"), N("Stefan Sinclair"), B,
+    H("Multiplayer Lead Designer"), N("Hardy LeBel"), B,
+    H("Multiplayer Artists"), N("Chris Carney"), N("Peter Marks"), N("Derrick Moore"),
+    N("Stephen Okasaki"), B,
+    H("Halo 2 Programming"), B,
+    H("Project Lead"), N("Jason Jones"), B,
+    H("Engineering Leads"), N("Charlie Gough"), N("Chris Butcher"), N("Michael Evans"),
+    N("Ben Wallace"), B,
+    H("Engineering"), N("Hao Chen"), N("Bernie Freidin"), N("Bart House"), N("Damian Isla"),
+    N("Jason Major"), N("Eamon McKenzie"), N("Mat Noguchi"), N("Adrian Perez"),
+    N("Stefan Sinclair"), N("Greg Snook"), N("Luke Timmins"), B,
+    H("Additional Engineering"), N("Damien Neff"), N("Dan Weisman"), B,
+    H("Test Tools Engineering"), N("Aaron Lieberman"), N("Luis Villegas"), N("Roger Wolfson"), B,
+    H("Halo: Combat Evolved Programming"), B,
+    H("Project Lead"), N("Jason Jones"), B,
+    H("Programmers"), N("Chris Butcher"), N("Bernie Freidin"), N("Charlie Gough"),
+    N("Mat Noguchi"), N("Matt Segur"), B,
+    H("Additional Programming"), N("Eamon McKenzie"), N("Ben Wallace"), B,
+    H("User Interface Programmer"), N("Stefan Sinclair"), B,
+    H("Map Designers"), N("Tyson Green"), N("Rob Stokes"), N("Max Hoberman"), N("Steve Cotton"),
+    N("Chris Carney"), N("Jaime Griesemer"), N("Hardy LeBel"), N("Stephen Okasaki"),
+    N("Paul Bertone"), B, B,
+#else
     /* Halo: Combat Evolved (credits.bik): the second category, the original team (2026-11-02) */
     H("Halo: Combat Evolved"), N("The Original Halo Team"), B,
     H("Project Lead"), N("Jason Jones"), B,
@@ -95,6 +128,7 @@ const credits_line_t credits_lines[] = {
     N("Lorraine - 4 lettin me join in"), N("John - ConDev"), N("Alex - Laura"), N("Matt - the army"), N("Rick - Sandy,Nathan&Celina"), N("Zach - 1st one, Mom & Dad"),
     N("Eric A. - Joy's love & support"), N("John F. - Kate, M&D, the girls"), N("Chris B. - Jody, Brooklyn"), N("Jaime - Meg, Bugs and the BB's"),
     N("Ryan - MPlayers, Fans, Guz"), N("R. McLees - Family (new and old)"), N("P. Bertone - Family, Marta & Max"), N("B. Wallace - Milo, Castle Argh"), B, B,
+#endif
     /* the port's closing notices: one Licences block at the very end (Gouache + Scholar, 2026-11-07, #74), each component two to four lines: name, holder, licence. Licence names only where the
      * LICENSE file states them; John Brooks is permission, not a licence. The Xbox movie ends on its middleware line (Bink, left out above), so ours go last too. MP-only libraries are gated
      * so the campaign ELF has no Mbed TLS line; the lines that point at a file on the disc wait for DCE_LICENSES_TXT (the generator that writes LICENSES.TXT lands in the same image). */

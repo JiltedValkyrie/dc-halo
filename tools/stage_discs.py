@@ -41,7 +41,7 @@ import release_gate  # noqa: E402  (standard library only: NUMBERED, the name th
 # "CD-R fit"): with every root file on both, disc 1 is 450,000 sectors and disc 2 364,000. Only songs are split, and every reader of them probes the file:
 #   audio.c tracks[] (track_present: MORE > MUSIC and the viewer list fewer songs), main.c dg_present (DISCOGRAPHY lists fewer tracks, an album with none is hidden),
 #   outpost_music.h (a page whose song is missing plays the title theme), outpost_intro.h (the OUTPOST opening plays on without the Halo 2 theme),
-# level.c credits_music_path (credits.dcm is on EVERY disc since 2026-11-27, "credits consistent, not separate": 15,083 sectors on disc 1 and disc 3, disc 2 had it).
+# level.c credits_music_path (credits.dcm is on EVERY disc since 2026-11-27, "credits consistent, not separate": 15,083 sectors on disc 1 and disc 2; disc 3 carries the multiplayer roll's credits_mp.dcm instead, root_on_disc).
 # UNDER COVER OF NIGHT stays on disc 1: it is the song of most OUTPOST pages (outpost_music.h), and OUTPOST's first contracts are disc 1 maps.
 # Never split: gallery.pak + gallery_shadow_proxy.pak (level.c reads gallery.pak outside the viewer: SETTINGS > MASTER CHIEF = HALO 2 in the campaign, the
 # OUTPOST / FIREFIGHT bodies), gallery_h2sky.bin (1.5 MB), credits_art.pak, story_art.pak, and the menu's boot files (fonts, sounds, music.dat, scene, logo).
@@ -54,6 +54,7 @@ ROOT_ONE_DISC = {
     "dce_outpost_opening.dcm": 0, "dce_outpost_endtheme.dcm": 0,   # A ROOM WITH A DOOR, THE LONG WATCH: both discs (8,529 + 9,821 sectors each)
     "dce_*.dcm": 2,          # the DISCOGRAPHY songs (tools/import-discography.py, outpost_music.py), whatever their number
     "map_marks.argb": 3,   # the MULTIPLAYER menus' map marks: MP ELF only
+    "credits_mp.dcm": 3,   # the multiplayer roll's song: disc 3 and the image of both halves; disc 3 has no credits.dcm
     "credits.dcm": 0,   # every disc (2026-11-27: the roll plays the same song on the campaign discs and on the MULTIPLAYER disc; +15,083 sectors on disc 1 and 3)
 }
 # Root FOLDERS that go to both discs whole (any other root folder is a map's and goes with its map): FIREFIGHT's fight music (tools/assets/outpost_music.py, level.c FF_MUSIC_DIR).
@@ -106,8 +107,11 @@ def elf_boot_bytes(elf):
     return hi - lo if lo is not None else BOOT_BYTES
 
 
-def root_on_disc(name, disc):
-    """Does root file `name` go to release disc `disc`?"""
+def root_on_disc(name, disc, src=None):
+    """Does root file `name` go to release disc `disc`? With the staged folder `src` given, release disc 3
+    takes the multiplayer roll's song (credits_mp.dcm) instead of the campaign's credits.dcm."""
+    if name == "credits.dcm" and disc == mp_maps.DISC_MP and src and (Path(src) / MP_SONG).is_file():
+        return False
     for pat, only in ROOT_ONE_DISC.items():
         if fnmatch.fnmatch(name, pat):
             return only == 0 or disc == only
@@ -182,7 +186,7 @@ def plan(src, exec_bytes=None):
         out[0]["/" + rel] = size
         top = rel.split("/")[0]
         for disc in discs:
-            if ("/" not in rel and root_on_disc(rel, disc)) or ("/" in rel and (map_disc(top) == disc or (top in ROOT_DIRS and disc != mp_maps.DISC_MP))):
+            if ("/" not in rel and root_on_disc(rel, disc, src)) or ("/" in rel and (map_disc(top) == disc or (top in ROOT_DIRS and disc != mp_maps.DISC_MP))):
                 out[disc]["/" + rel] = size
     folder, files = firefight_plan(src)
     for rel, size in files.items():
@@ -258,6 +262,19 @@ def whole_problem(folder, content, cdi=""):
             "(python tools/assets/build_map.py --all, then --map a10 --stage-only; --mp-all for MULTIPLAYER), then build again")
 
 
+MP_SONG = "credits_mp.dcm"   # export_credits_audio.py --multiplayer
+
+
+def mp_credits_song(build):
+    """The song file the MULTIPLAYER disc carries: credits_mp.dcm (export_credits_audio.py
+    --multiplayer), else the campaign roll's credits.dcm; None when neither is built."""
+    audio = Path(build) / build_map.CREDITS_MAP / "audio"
+    for name in (MP_SONG, "credits.dcm"):
+        if (audio / name).is_file():
+            return audio / name
+    return None
+
+
 def mp_root_files(single, build=None):
     """{name: source path} of the root files a MULTIPLAYER stage takes: the menu's boot files and songs (assets_build/menu, as stage_a10_disc), the gallery
     pak and its proxies, OUTPOST's story pictures, the credits pictures and the credits song when built. Single image: less MP_SINGLE_DROP; release disc 3: root_on_disc(name, 3)."""
@@ -271,11 +288,15 @@ def mp_root_files(single, build=None):
     for name in ("gallery.pak", "gallery_shadow_proxy.pak"):
         if (gallery / name).is_file():
             got[name] = gallery / name
-    for f in (build / "story_art.pak", build / build_map.CREDITS_MAP / "credits_art.pak", build / build_map.CREDITS_MAP / "audio" / "credits.dcm"):   # the roll is the same on every disc (2026-11-27)
+    for f in (build / "story_art.pak", build / build_map.CREDITS_MAP / "credits_art.pak"):
         if f.is_file():
             got[f.name] = f
     keep = (lambda n: n not in MP_SINGLE_DROP) if single else (lambda n: root_on_disc(n, mp_maps.DISC_MP))
-    return {n: p for n, p in got.items() if keep(n)}
+    got = {n: p for n, p in got.items() if keep(n)}
+    song = mp_credits_song(build)
+    if song:
+        got[song.name] = song   # credits_mp.dcm, or the campaign's credits.dcm when it is not built
+    return got
 
 
 def stage_mp(dest, single, build=None):
@@ -314,6 +335,10 @@ def add_mp(folder, build=None):
     total = 0
     for m in mp_maps.MP_MAPS:
         total += build_map.stage_map(m, folder)
+    song = Path(build if build else build_map.B) / build_map.CREDITS_MAP / "audio" / MP_SONG
+    if song.is_file():   # the multiplayer roll's own song beside the campaign's credits.dcm
+        build_map.copy(song, folder / MP_SONG)
+        total += song.stat().st_size
     return {"maps": list(mp_maps.MP_MAPS), "bytes": total}
 
 
@@ -349,7 +374,7 @@ def stage(src, dest):
         files = 0
         for f in sorted(src.iterdir()):
             if f.is_file():
-                if root_on_disc(f.name, disc):
+                if root_on_disc(f.name, disc, src):
                     shutil.copy2(f, target / f.name)
                     files += 1
             elif map_disc(f.name) == disc or (f.name in ROOT_DIRS and disc != mp_maps.DISC_MP):
