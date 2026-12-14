@@ -381,7 +381,7 @@ class LevelWiring(unittest.TestCase):
         animate = self.function("actor_animate")
         self.assertIn("mg->pending ? mg->perm : gameplay_actor_melee_perm(a)", animate)   # the event's draw, else the restored actor's
         self.assertIn("actor_melee_start(slot, a, m, perm)", animate)
-        self.assertIn("uint8_t pending, active, perm, dive;", self.source)
+        self.assertIn("uint8_t pending, active, perm, dive, throwing, throw_total;", self.source)
         self.assertNotIn("permutation is NOT drawn", self.source)
 
 

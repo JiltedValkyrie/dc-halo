@@ -76,6 +76,10 @@ int anim_find_in_seat(const anim_set_t *set, int idle, const char *seat);
 int anim_stance_find(const void *blob, size_t size, const char *label, size_t label_len, int16_t *idle, int16_t *move);
 /* The same row with the class's airborne clip (units.c:10646 _unit_state_airborne -> weapon class slot 16): -1 when the blob is a v0 one (a10) or the class has none. */
 int anim_stance_find_air(const void *blob, size_t size, const char *label, size_t label_len, int16_t *idle, int16_t *move, int16_t *airborne);
+/* The same row's throw-grenade clip (units.c:3496 weapon class slot throw-grenade): -1 when the
+ * blob is older than version 2 or the class has none. 0 found, -1 absent or malformed. */
+int anim_stance_find_throw(const void *blob, size_t size, const char *label, size_t label_len,
+                           int16_t *throw_clip);
 /* 'DCMA': the stand seat's OpenCE mouth-aperture overlay, as a DCN2 index. */
 #define ANIM_MOUTH_KEY 0x60000000u
 int anim_mouth_find(const void *blob, size_t size, int16_t *mouth);

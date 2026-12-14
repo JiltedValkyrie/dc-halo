@@ -1107,6 +1107,11 @@ int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float dir[3]
 int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float dir[3], float power);
 /* #385: 1 while the wind-up of slot's throw runs (its grenade is in the hand, OpenCE unit_throw_grenade_move_to_hand); *type gets the grenade type. */
 int gameplay_actor_grenade_in_hand(const gameplay_t *g, int slot, int *type);
+/* The throw's clip sets the wind-up (OpenCE units.c:10367-10371: the grenade leaves when the throw
+ * clip ends): ticks from now to the release. No throw running: nothing. */
+void gameplay_set_actor_throw_ticks(gameplay_t *g, int slot, unsigned ticks);
+/* The ticks left before a throw's release, 0 when none runs. */
+unsigned gameplay_actor_throw_left(const gameplay_t *g, int slot);
 /* #385 v2: the level sets the left hand point of a throwing actor each drawn frame; the release starts the flying grenade there (hand_set 0: the old 0.75 height point). */
 void gameplay_set_actor_grenade_hand(gameplay_t *g, int slot, const float p[3]);
 #if DCE_MULTIPLAYER

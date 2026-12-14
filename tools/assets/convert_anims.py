@@ -344,6 +344,22 @@ def bake_aim(antr, index):
     return AIM_HEAD.pack(b"DCAI", 1, len(rows)) + blob, rows
 
 
+DCWC_THROW = 2   # DCWC pad word: 24 B rows (idle, move, airborne, throw-grenade)
+THROW_SUFFIX = " throw-grenade"
+
+
+def throw_of(antr, slots, index):
+    """The weapon class's throw-grenade clip (OpenCE units.c:3496, the class slot whose clip the
+    unit plays in _unit_state_throw_grenade), found by its name among the class's slots; -1 none."""
+    for s in slots:
+        if s is None or s < 0:
+            continue
+        name = antr["animations"][s]["name"] or ""
+        if name.lower().endswith(THROW_SUFFIX):
+            return index.get(s, -1)
+    return -1
+
+
 def bake_stances(antr, index, airborne=False):
     """antr node (units -> stand seat -> weapon classes) + usable_index -> 'DCWC' blob, rows {label: (idle, move)}; airborne=True: rows {label: (idle, move, airborne)}
     and the header's pad word is 1 (22 B rows)."""
@@ -358,8 +374,9 @@ def bake_stances(antr, index, airborne=False):
                 label = (wt["label"] or "").lower()
                 if len(label) >= 16:
                     raise ValueError(f"weapon type label too long: {label!r}")
-                rows[label] = (pick(STANCE_IDLE), pick(STANCE_MOVE)) + ((pick(STANCE_AIRBORNE),) if airborne else ())
-    blob = b"DCWC" + struct.pack("<HH", len(rows), 1 if airborne else 0)
+                extra = (pick(STANCE_AIRBORNE), throw_of(antr, slots, index)) if airborne else ()
+                rows[label] = (pick(STANCE_IDLE), pick(STANCE_MOVE)) + extra
+    blob = b"DCWC" + struct.pack("<HH", len(rows), DCWC_THROW if airborne else 0)
     for label, clips in rows.items():
         blob += label.encode("latin-1").ljust(16, b"\0") + struct.pack("<%dh" % len(clips), *clips)
     return blob, rows

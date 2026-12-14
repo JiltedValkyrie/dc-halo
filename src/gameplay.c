@@ -3752,6 +3752,19 @@ int gameplay_actor_grenade_in_hand(const gameplay_t *g, int slot, int *type) {
     return 1;
 }
 
+#define GP_THROW_TICKS_MAX 255u   /* the wind-up counter is one byte */
+void gameplay_set_actor_throw_ticks(gameplay_t *g, int slot, unsigned ticks) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS || !g->gren[slot].wind || !ticks)
+        return;
+    g->gren[slot].wind = (uint8_t)(ticks < GP_THROW_TICKS_MAX ? ticks : GP_THROW_TICKS_MAX);
+}
+
+unsigned gameplay_actor_throw_left(const gameplay_t *g, int slot) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS)
+        return 0u;
+    return g->gren[slot].wind;
+}
+
 /* #385 v2: the left hand point of this frame pose (the level sets it at the draw). OpenCE units.c:11884-11900: the grenade object held at the hand is detached and its origin aims the throw. */
 void gameplay_set_actor_grenade_hand(gameplay_t *g, int slot, const float p[3]) {
     if (slot < 0 || slot >= GP_MAX_ACTORS) return;

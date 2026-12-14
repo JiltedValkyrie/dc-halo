@@ -9414,6 +9414,8 @@ typedef struct {
     anim_mat_t trig_local;
     int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1];   /* per weapon kind, [WPN_TYPES] unarmed; -1: idle/move */
     int16_t stance_crouch[WPN_TYPES + 1];   /* J2a: the crouch seat's idle of that weapon class (anim_find_in_seat "crouch"), -1 none: the defensive crouch pose */
+    /* the class throw-grenade clip (units.c:3496), -1 none */
+    int16_t stance_throw[WPN_TYPES + 1];
     int16_t stance_air[WPN_TYPES + 1];   /* the weapon class airborne clip (units.c:10646), -1: none (a10's DCWC has no column: the actor keeps its walk pose in the air) */
     /* WP7b: the move-back / move-left / move-right clips in the same seat and weapon class (anim_find_related on the stance idle, units.c
      * unit_animation_set_state), [0] back, [1] left, [2] right; -1: the actor keeps move-front. stance_dir per weapon kind like stance_move. */
@@ -10574,12 +10576,36 @@ static graph_t *load_graph_read(uint32_t antr_tag) {
 /* Attach the model's graph and skeleton map ('DCAR', see convert_anims.py) when anims.pak has them. graph_tag != UINT32_MAX names the
  * graph explicitly: the Chief's body (player_body_load) takes the rig map of its model's row but the player graph by name, because the a10
  * row of model 1386 names the empty cinematic graph 1911 (tools/assets/player_body.py). */
+
+/* The weapon class throw-grenade clip of weapon type k, read from the same DCWC row as its stance
+ * (a Halo 2 gun takes its stand-in class, as above). A blob before version 2 has none. */
+static void stance_throw_load(model_t *m, const graph_t *g, const void *stance, size_t size,
+                              unsigned k) {
+    const wpn_def_t *d = k < WPN_TYPES ? weapon_def(k) : NULL;
+    const char *label = d ? d->label : "";
+    size_t len = d ? sizeof(d->label) : 0;
+#if WPN_H2_KINDS
+    static const char h2_class[WPN_H2_KINDS][3] = { "ar", "hp", "ar", "sg", "sr", "pr", "ne", "pp",
+                                                    "ar", "rl", "sr", "" };
+    if (k >= WPN_CE_TYPES && k < WPN_TYPES) {
+        label = h2_class[k - WPN_CE_TYPES];
+        len = 2;
+    }
+#endif
+    int16_t clip;
+    if (anim_stance_find_throw(stance, size, label, len, &clip) < 0)
+        return;
+    if (clip >= 0 && clip < g->set.anim_count && anim_frame_count(&g->set, clip) > 1)
+        m->stance_throw[k] = clip;
+}
+
 static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
     uint32_t size, offset;
     uint8_t map[ANIM_MAX_NODES + 12];
     m->idle = m->move = -1;
     m->device_position_anim = m->device_power_anim = m->mouth_anim = m->emotion_anim = -1;
-    for (int k = 0; k <= WPN_TYPES; k++) { m->stance_idle[k] = m->stance_move[k] = m->stance_air[k] = m->stance_crouch[k] = -1; for (int d = 0; d < 3; d++) m->stance_dir[k][d] = -1; }
+    for (int k = 0; k <= WPN_TYPES; k++) { m->stance_idle[k] = m->stance_move[k] = m->stance_air[k] = m->stance_crouch[k] = -1;
+        m->stance_throw[k] = -1; for (int d = 0; d < 3; d++) m->stance_dir[k][d] = -1; }
     for (int d = 0; d < 3; d++) m->move_dir_clip[d] = -1;
     if (!anim_entry(key, &size, &offset) || size > sizeof(map) || !read_at(anim_pak, offset, map, size) || memcmp(map, "DCAR", 4))
         return;
@@ -10637,6 +10663,7 @@ static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
         if (anim_stance_find_air(stance, size, d ? d->label : "", d ? sizeof(d->label) : 0, &idle, &move, &air) < 0) continue;
 #endif
         if (air >= 0 && air < g->set.anim_count) m->stance_air[k] = air;
+        stance_throw_load(m, g, stance, size, k);
         if (idle >= 0 && idle < g->set.anim_count) m->stance_idle[k] = idle;
         if (move >= 0 && move < g->set.anim_count) m->stance_move[k] = move;
         if (idle >= 0 && idle < g->set.anim_count) {
@@ -22765,6 +22792,8 @@ static void actor_muzzle_refresh(int slot) {
 #endif
 }
 
+/* #655: the throw clip's frame (the AI grenade throw block) */
+static int actor_grenade_shown(int slot);
 /* #385 (Lead GO 2026-11-15; OpenCE units.c unit_throw_grenade_move_to_hand :7928 creates the grenade at the "left hand" marker when the wind-up ends, and holds it there to the release):
  * an actor in the wind-up of a throw holds its grenade card (grenade_models, resident for the thrown grenades) at the left hand marker of this frame's pose, looked up each time (no RAM kept).
  * No left hand marker on the model: the weapon hand's (hand_local, when resolved). DEPARTURE kept: the throw clip is not played (gameplay.c grenade_update), so the hand holds the card still.
@@ -22775,6 +22804,7 @@ static void actor_muzzle_refresh(int slot) {
 static void capture_held_grenade(const model_t *m, const placement_t *pl, const anim_mat_t *skin, int slot) {
     int type = 0;
     if (!gameplay_actor_grenade_in_hand(&gameplay, slot, &type)) return;
+    if (!actor_grenade_shown(slot)) return;   /* #655: in the hand from the throw clip's frame 2 */
     const int w = grenade_models[type];
     if (w < 0 || held_count >= GP_MAX_ACTORS + GP_MAX_PICKUPS) return;
     unsigned node = 0;
@@ -38971,7 +39001,13 @@ static actor_ping_t actor_ping[GP_MAX_ACTORS];
  * Level-side per actor slot, runtime only like actor_ping (actor_death_reset and a new spawn clear it). pending / tick: GP_EVENT_ACTOR_MELEE is in,
  * sync_actor_models starts the clip at that tick; active: the animator's base clip is the swing (clip), the hard ping end and the locomotion follow
  * of actor_advance stand aside. */
-typedef struct { uint32_t id, tick; int16_t clip; uint8_t pending, active, perm, dive; } actor_melee_t;   /* dive: the active base clip is an AI dive / evade (F-PARITY-EVADE), posed from gameplay.c's dive age, not the swing's */
+/* An actor's swing, dive or throw clip. dive: the base clip is an AI dive / evade, posed from
+ * gameplay.c's dive age; throwing: it is the grenade throw, posed from the wind-up age. */
+typedef struct {
+    uint32_t id, tick;
+    int16_t clip;
+    uint8_t pending, active, perm, dive, throwing, throw_total;
+} actor_melee_t;
 static actor_melee_t actor_melee[GP_MAX_ACTORS];
 /* A weapon that falls weapon_drop_delay ticks after the death (units.c:6853). */
 typedef struct { uint32_t id, due; float pos[3]; unsigned kind, reserve, loaded, age_q; } weapon_drop_t;
@@ -39284,6 +39320,7 @@ static void actor_melee_start(int slot, gameplay_actor_t *a, const model_t *m, u
     actor_melee[slot].clip = (int16_t)clip;
     actor_melee[slot].active = 1;
     actor_melee[slot].dive = 0;
+    actor_melee[slot].throwing = 0;
 }
 
 /* The swing is over (melee_end, or a hard ping that interrupted it): the unit applies its desired state again, with the 6 tick blend, unless
@@ -39356,6 +39393,64 @@ static void actor_dive_start(int slot, gameplay_actor_t *a, const model_t *m) {
     actor_melee[slot].clip = (int16_t)clip;
     actor_melee[slot].active = 1;
     actor_melee[slot].dive = 1;
+    actor_melee[slot].throwing = 0;
+}
+
+/* ---- AI grenade throw (#655): OpenCE units.c:4520 unit_throw_grenade_begin sets the throw state,
+ * whose clip is the weapon class throw-grenade (units.c:3496); the grenade comes to the hand at
+ * frame_index >= 2 (units.c:5986, a fixed value) and leaves when the clip ends (10367-10371) or the
+ * state changes first (10593, gameplay.c grenade_premature). The clip's length is the wind-up. */
+#define ACTOR_THROW_HAND_FRAME 2u   /* units.c:5986 */
+static int actor_throw_clip(const gameplay_actor_t *a, const model_t *m) {
+    int stance = -1;
+    if (a->weapon < WPN_TYPES)
+        stance = (int)a->weapon;
+    else if (a->weapon == GP_NO_WEAPON)
+        stance = WPN_TYPES;
+    return stance >= 0 ? m->stance_throw[stance] : -1;
+}
+
+static int actor_throwing(int slot, const gameplay_actor_t *a, const model_t *m) {
+    if (a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED))
+        return 0;
+    return gameplay_actor_grenade_in_hand(&gameplay, slot, NULL) && actor_throw_clip(a, m) >= 0;
+}
+
+static void actor_throw_start(int slot, gameplay_actor_t *a, const model_t *m) {
+    const int clip = actor_throw_clip(a, m);
+    if (clip < 0)
+        return;
+    unsigned frames = (unsigned)anim_frame_count(&m->graph->set, clip);
+    if (frames > UINT8_MAX)
+        frames = UINT8_MAX;
+    animator_start(&a->anim, clip, 0, STATE_BLEND_TICKS);
+    gameplay_set_actor_throw_ticks(&gameplay, slot, frames);
+    actor_melee[slot].clip = (int16_t)clip;
+    actor_melee[slot].active = 1;
+    actor_melee[slot].dive = 0;
+    actor_melee[slot].throwing = 1;
+    actor_melee[slot].throw_total = (uint8_t)frames;
+}
+
+/* The throw clip's frame: ticks since the wind-up began, held on the last frame. */
+static unsigned actor_throw_frame(int slot) {
+    const unsigned left = gameplay_actor_throw_left(&gameplay, slot);
+    const unsigned total = actor_melee[slot].throw_total;
+    return left < total ? total - left : 0u;
+}
+
+static float actor_throw_time(int slot, const gameplay_actor_t *a, const model_t *m) {
+    const unsigned last = (unsigned)anim_frame_count(&m->graph->set, a->anim.base.anim) - 1u;
+    const unsigned frame = actor_throw_frame(slot);
+    return (float)(frame < last ? frame : last);
+}
+
+/* The grenade shows in the hand from the throw clip's frame 2 on; with no throw clip (an older
+ * pak) it shows for the whole wind-up, as before. */
+static int actor_grenade_shown(int slot) {
+    if (!actor_melee[slot].active || !actor_melee[slot].throwing)
+        return 1;
+    return actor_throw_frame(slot) >= ACTOR_THROW_HAND_FRAME;
 }
 static float actor_dive_time(const gameplay_actor_t *a, const model_t *m) {
     return (float)anim_dive_pose_frame(gameplay_actor_dive_age(&gameplay, a), anim_frame_count(&m->graph->set, a->anim.base.anim));
@@ -39555,7 +39650,8 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     int ping = pg->pending && pg->id == a->id && a->state != GP_DEAD && m->graph->has_damage &&
                (a->ping_kind == GP_PING_SOFT || a->ping_kind == GP_PING_HARD);
     const int dive = gameplay_actor_diving(&gameplay, a) >= 0;   /* an AI dive owns the base clip like a swing (see the block above actor_dive_clip) */
-    int swing = actor_swinging(a) || dive;
+    const int throwing = actor_throwing(slot, a, m);   /* #655: the throw clip owns it too */
+    int swing = actor_swinging(a) || dive || throwing;
     int begin = swing && !mg->active, end = !swing && mg->active;
     if (ping || (begin && mg->pending)) {
         uint32_t at = ping ? pg->tick : mg->tick;
@@ -39568,7 +39664,14 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     mg->pending = 0;
     actor_advance(slot, a, m, begin ? -1 : locomotion, before);   /* a unit that strikes while walking leaves the walk pose for the swing, not an idle in between (units.c:10548 blends from the pose it is in) */
     if (ping) actor_ping_start(slot, a, m);
-    if (begin) { if (dive) actor_dive_start(slot, a, m); else actor_melee_start(slot, a, m, perm); }
+    if (begin) {
+        if (dive)
+            actor_dive_start(slot, a, m);
+        else if (throwing)
+            actor_throw_start(slot, a, m);
+        else
+            actor_melee_start(slot, a, m, perm);
+    }
     /* A hard ping that interrupts the swing ends it AT the ping's tick (units.c:6719-6756 unit_ping_animation sets the hard_ping state at once; the
      * state then counts every later tick, 10425-10500 unit_update_animation). The swing flag must go before the ticks after the ping are advanced:
      * actor_advance skips the base clip and the blend of a swinging actor, so with the flag still set the ping clip lost those (delta - before)
@@ -39581,7 +39684,10 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     }
     actor_advance(slot, a, m, locomotion, delta - before);
     if (end) actor_melee_end(slot, a, locomotion);   /* the swing ended on its own (melee_end), or under a soft ping: after the ticks, as before */
-    if (mg->active) a->anim.base.t = mg->dive ? actor_dive_time(a, m) : actor_melee_time(a, m);
+    if (mg->active && mg->throwing)
+        a->anim.base.t = actor_throw_time(slot, a, m);
+    else if (mg->active)
+        a->anim.base.t = mg->dive ? actor_dive_time(a, m) : actor_melee_time(a, m);
     actor_fire_advance(slot, a, m, animator_tick + delta);   /* the weapon overlay counts the ticks since its shot, after the base clip's state is known */
 }
 

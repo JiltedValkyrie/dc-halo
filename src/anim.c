@@ -123,7 +123,11 @@ int anim_find_idle(const anim_set_t *s) {
     return -1;
 }
 
-int anim_stance_find_air(const void *blob, size_t size, const char *label, size_t label_len, int16_t *idle, int16_t *move, int16_t *airborne) {
+#define DCWC_ROW_V0 20u          /* label 16 B, idle, move */
+#define DCWC_VERSION_THROW 2u    /* rows carry airborne and throw-grenade */
+
+static int stance_row(const void *blob, size_t size, const char *label, size_t label_len,
+                      int16_t *idle, int16_t *move, int16_t *airborne, int16_t *throw_clip) {
     const uint8_t *b = blob;
     char want[16];
     size_t n = 0;
@@ -132,9 +136,11 @@ int anim_stance_find_air(const void *blob, size_t size, const char *label, size_
     for (size_t i = 0; i < n; i++) want[i] = (char)(label[i] >= 'A' && label[i] <= 'Z' ? label[i] + 32 : label[i]);
     uint16_t count, version;
     dce_memcpy(&count, b + 4, 2);
-    dce_memcpy(&version, b + 6, 2);   /* the pad word of a v0 blob: 20 B rows; 1: 22 B rows with the airborne clip */
-    if (version > 1) return -1;
-    size_t stride = version ? 22 : 20;
+    /* the pad word: 0 20 B rows; 1 22 B rows with the airborne clip; 2 24 B rows with the
+     * throw-grenade clip too */
+    dce_memcpy(&version, b + 6, 2);
+    if (version > DCWC_VERSION_THROW) return -1;
+    size_t stride = DCWC_ROW_V0 + 2u * version;
     if (8 + (size_t)count * stride > size) return -1;
     for (unsigned i = 0; i < count; i++) {
         const uint8_t *row = b + 8 + i * stride;
@@ -147,9 +153,25 @@ int anim_stance_find_air(const void *blob, size_t size, const char *label, size_
             *airborne = -1;
             if (version) dce_memcpy(airborne, row + 20, 2);
         }
+        if (throw_clip) {
+            *throw_clip = -1;
+            if (version >= DCWC_VERSION_THROW) dce_memcpy(throw_clip, row + 22, 2);
+        }
         return 0;
     }
     return -1;
+}
+
+int anim_stance_find_air(const void *blob, size_t size, const char *label, size_t label_len,
+                         int16_t *idle, int16_t *move, int16_t *airborne) {
+    return stance_row(blob, size, label, label_len, idle, move, airborne, NULL);
+}
+
+int anim_stance_find_throw(const void *blob, size_t size, const char *label, size_t label_len,
+                           int16_t *throw_clip) {
+    int16_t idle;
+    int16_t move;
+    return stance_row(blob, size, label, label_len, &idle, &move, NULL, throw_clip);
 }
 
 int anim_stance_find(const void *blob, size_t size, const char *label, size_t label_len, int16_t *idle, int16_t *move) {
