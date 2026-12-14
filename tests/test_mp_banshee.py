@@ -1,6 +1,9 @@
 """MULTIPLAYER: the Banshee of the Containment arena (tools/assets/mp_banshee.py, F-MMP-BANSHEE). Pure functions only: nothing is written.
 
-The tests read the built files of the campaign map b30 and of bloodgulch (assets_build). Without them (a fresh checkout) every test skips."""
+The tests read the built files of the campaign map b30 and of bloodgulch (assets_build). Without them (a fresh checkout) every test skips.
+The built bloodgulch tag index and bitmap file already hold the rows the step imported, so the tests drop those rows first, as the step does
+before each run."""
+import json
 import os
 import struct
 import sys
@@ -17,6 +20,21 @@ HAVE = all((ASSETS / m / f).is_file() for m, f in (("b30", "tagindex.bin"), ("b3
 NONE = 0xFFFFFFFF
 
 
+def host_without_imports(cust, host_dir):
+    """-> (tag index rows, bitmap rows) of the host as it was before the step imported any vehicle: the rows the step's own list names are cut."""
+    rows = cust.read_tagindex((host_dir / "tagindex.bin").read_bytes())
+    bitmaps = cust.read_bitmaps((host_dir / "bitmaps.pak").read_bytes())
+    side = host_dir / "vehicle_imports.json"
+    if not side.is_file():
+        return rows, bitmaps
+    prev = json.loads(side.read_text(encoding="utf-8"))
+    if prev.get("undone") or not prev.get("tags_added"):
+        return rows, bitmaps
+    first = min(int(t) for t, _c, _n in prev["tags_added"])
+    drop = set(prev.get("bitmaps", []))
+    return rows[:first], [r for r in bitmaps if r[0] not in drop]
+
+
 @unittest.skipUnless(HAVE, "assets_build/b30 or assets_build/bloodgulch is not built")
 class BansheeTests(unittest.TestCase):
     @classmethod
@@ -26,10 +44,10 @@ class BansheeTests(unittest.TestCase):
         import export_vehicles as ev
         cls.mb, cls.cust, cls.ev = mb, cust, ev
         cls.donor = mb.load_donor(ASSETS / "b30")
-        cls.host_ti = cust.read_tagindex((ASSETS / "bloodgulch" / "tagindex.bin").read_bytes())
+        cls.host_ti, host_bitmap_rows = host_without_imports(cust, ASSETS / "bloodgulch")
         cls.host_vehicles = ev.unpack((ASSETS / "bloodgulch" / "vehicles.bin").read_bytes())
         cls.host_weapons = (ASSETS / "bloodgulch" / "weapons.bin").read_bytes()
-        cls.host_bitmaps = mb.bitmap_rows_by_tag(cust.read_bitmaps((ASSETS / "bloodgulch" / "bitmaps.pak").read_bytes()))
+        cls.host_bitmaps = mb.bitmap_rows_by_tag(host_bitmap_rows)
         cls.gun = mb.donor_tag(cls.donor, "weap", mb.GUN_PATH)
         cls.type_donor = mb.donor_tag(cls.donor, "mode", mb.TYPE_PATH)
 
@@ -93,6 +111,9 @@ class BansheeTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<I", dict(pieces.anims)[model_new], 4)[0], antr_new)
 
     def test_weapons_append_passes_the_block_chain_and_is_repeatable(self):
+        version = struct.unpack_from("<H", self.host_weapons, 4)[0]
+        if version != self.mb.WEAPON_VERSION:
+            self.skipTest(f"bloodgulch weapons.bin is version {version}, the exporter writes {self.mb.WEAPON_VERSION}: rebuild bloodgulch")
         tags, pieces = self.fresh()
         out, report = self.mb.append_weapons(self.host_weapons, self.donor, self.gun, tags, pieces)
         h = self.mb.check_weapons(out)
