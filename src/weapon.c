@@ -49,20 +49,20 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define TICK (1.0f / 30.0f)
 #define MAX_TRIGGERS 48      /* the 9 player triggers plus the triggers of every other weapon an actor carries, plus the vehicle weapons' (v6) */
 #define MAX_GRENADES 4
-#if WPN_H2_KINDS && !(defined(DCE_MP_FF) && DCE_MP_FF)
+#if WPN_H2_FULL && !(defined(DCE_MP_FF) && DCE_MP_FF)
 #define MAX_VARIANTS 8       /* a match: every arena's weapons.bin has 1 actor variant (13 hosts baked); 452 B a row across the five variant arrays */
 #else
 #define MAX_VARIANTS 64      /* the campaign (c40: 40); the match ELF's FIREFIGHT test loads the c40 copy */
 #endif
 #define MAX_ITEMS 64
 #define MAX_CARRIED 2        /* units.c MAXIMUM_WEAPONS_PER_UNIT */
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
 #define MAX_PROJECTILES 32   /* the multiplayer ELF: the Halo 2 guns that copy a Halo CE gun's projectile add records (#530: bloodgulch 26) */
 #else
 #define MAX_PROJECTILES 24   /* distinct projectile tags per map (the largest, c40: 19 with the vehicle weapons; F-DECAL-SIZES 2026-11-07: 32 -> 24 pays for the response rows) */
 #endif
 #define MAX_RESPONSES 116    /* distinct material responses per map (the largest, c40: 110 with the decal responses, F-DECAL-SIZES 2026-11-07) */
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
 #define MAX_DAMAGES 52       /* the multiplayer ELF: Containment's own table is the Blood Gulch host's 47 + the Banshee's bolt and fuel rod explosion (F-MMP-BANSHEE) */
 #define MAX_BODIES 12        /* the multiplayer ELF: every MP host has 2 (all 13 checked 2026-12-11), the host test's a30 file 10; 4 x 512 B less pays the 4 damage rows (F-MMP-BANSHEE) */
 #else
@@ -170,16 +170,20 @@ static struct {
     unsigned player_body;
 #if WPN_H2_KINDS
     wpn_h2_t h2[WPN_H2_KINDS];                       /* the Halo 2 kinds' rows (the trailer) */
+#if WPN_H2_FULL
     wpn_h2_vitals_t h2_vitals;                       /* the arena's player values (the trailer's row after the kinds) */
     wpn_h2_blasts_t h2_blasts;                       /* the arena's grenade blasts (the trailer's row after the vitals) */
     uint32_t *h2_scope;                              /* the zoom pictures, heap (NULL: none) */
     uint32_t h2_scope_bytes;
     uint32_t h2_cam[WPN_H2_CAM_BYTES / 4];           /* #582 the camera section as the file has it (h2_cam_bytes 0: none) */
     uint32_t h2_cam_bytes;
+#endif
     wpn_h2_lunge_t h2_lunge;                         /* #583 the lunge row of the one kind that lunges (the energy sword) */
     uint8_t h2_lunge_kind;                           /* its index past WPN_CE_TYPES; 0xFF: none (no section, or no kind lunges) */
+#if WPN_H2_FULL
     uint32_t h2_rmb[WPN_H2_RUMBLE_BYTES / 4];   /* the rumble section as the file has it */
     uint32_t h2_rmb_bytes;                      /* 0: none */
+#endif
 #endif
     int loaded;
     int tracers;   /* #172: 1 when the file carries the tracer cadence byte (v17); a stale v16 file reads 0 there = a tracer every round, so the tracers stay off */
@@ -283,6 +287,10 @@ static int finite_bits(const void *p, unsigned count) {
 /* Every block, index and float is checked; a version 3 to 9 file is refused (the way campaign_load refuses an old DCAM): the previous table
  * stays. Version 10 is read without the spatter blocks (version 11 reads them): the v10 header is the first 144 bytes of the v11 one. */
 #if WPN_H2_KINDS
+#define CAM_HEAD 16u   /* the trailer sections' own headers: the loader steps over them */
+#define RMB_HEAD 16u
+#endif
+#if WPN_H2_FULL
 static void blast_forget(void);
 
 /* The zoom pictures' section (weapon.h, tools/assets/h2_scopes.py) */
@@ -441,7 +449,6 @@ static void scope_load(const uint8_t *s, uint32_t bytes) {
 
 /* #582: the camera section (weapon.h wpn_h2_cam_t), checked whole: the tables inside, every row finite, not negative, a curve rf_curve knows (0 to 5), every
  * index a row or none; its projectiles inside the file's. */
-#define CAM_HEAD 16u
 #define CAM_FLAGS_AT 14u
 #define CAM_HOLDER_BYTES 2u      /* per kind: melee row, overheat row */
 #define CAM_GRENADE_BYTES 4u     /* frag, frag stuck, plasma, plasma stuck */
@@ -486,6 +493,7 @@ static void cam_load(const uint8_t *s, uint32_t bytes, unsigned projectiles) {
     dce_memcpy(&rows, (const uint8_t *)table.h2_cam + 8, 2);
     printf("H2 CAMERA: %u effects, %u B\n", (unsigned)rows, (unsigned)bytes);
 }
+#endif
 /* #583: the lunge section (weapon.h wpn_h2_lunge_t), checked whole: one row per kind, every value finite and not negative, the angles under pi. */
 #define LUNGE_HEAD 8u
 static void lunge_load(const uint8_t *s, uint32_t bytes) {
@@ -506,9 +514,9 @@ static void lunge_load(const uint8_t *s, uint32_t bytes) {
     table.h2_lunge_kind = (uint8_t)kind;
     printf("H2 LUNGE: kind %d lunges, %u B\n", kind == 0xFFu ? -1 : (int)kind, (unsigned)bytes);
 }
+#if WPN_H2_FULL
 /* The rumble section (weapon.h wpn_h2_rumble_t), checked whole: the tables inside, every
  * row a model and curves rumble.c knows and a finite reach, every index a row or none. */
-#define RMB_HEAD 16u
 #define RMB_ROWS_AT 8u
 #define RMB_FIRST_AT 10u
 #define RMB_COUNT_AT 12u
@@ -802,6 +810,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
         if (r.fire_mode > WPN_H2_MELEE || (r.fire_mode == WPN_H2_BURST && !r.burst_shots)) return -1;
         table.h2[k] = r;
     }
+#if WPN_H2_FULL
     dce_memcpy(&table.h2_vitals, p + h.h2_off + sizeof(wpn_h2_t) * WPN_H2_KINDS, sizeof(table.h2_vitals));
     blast_forget();   /* a fresh file: its records are the Halo CE ones again */
     dce_memcpy(&table.h2_blasts, p + h.h2_off + sizeof(wpn_h2_t) * WPN_H2_KINDS + sizeof(wpn_h2_vitals_t), sizeof(table.h2_blasts));
@@ -809,8 +818,15 @@ int weapon_defs_load(const void *data, uint32_t size) {
     if (!finite_bits(&table.h2_vitals, 6) || table.h2_vitals.body_recharge_per_tick < 0.0f || table.h2_vitals.body_stun_seconds < 0.0f || table.h2_vitals.max_body < 0.0f || table.h2_vitals.max_shield < 0.0f || table.h2_vitals.shield_recharge_per_tick < 0.0f || table.h2_vitals.shield_stun_seconds < 0.0f) return -1;
     scope_load(p + scope_at, scope_bytes);
     cam_load(p + cam_at, cam_bytes, h.projectile_count);
+#endif
     lunge_load(p + lunge_at, lunge_bytes);
+#if WPN_H2_FULL
     rumble_load(p + rumble_at, rumble_bytes, h.projectile_count);
+#else
+    (void)scope_at;   /* the campaign steps over these sections */
+    (void)cam_at;
+    (void)rumble_at;
+#endif
 #endif
     dce_memcpy(table.weapons, p + h.weapon_off, sizeof(wpn_def_t) * h.weapon_count);
     dce_memcpy(table.triggers, p + h.trigger_off, sizeof(wpn_trigger_def_t) * h.trigger_count);
@@ -903,10 +919,12 @@ int weapon_defs_load_file(const char *path) {
                        sizeof(table.picks) + sizeof(table.palette) + sizeof(table.spatter) + sizeof(table.spatter_link)
 #if WPN_H2_KINDS
                        /* the trailer's sections */
-                       + sizeof(table.h2) + sizeof(table.h2_vitals) + sizeof(table.h2_blasts)
-                       + WPN_H2_SCOPE_BYTES + sizeof(table.h2_cam)
+                       + sizeof(table.h2) + sizeof(wpn_h2_vitals_t) + sizeof(wpn_h2_blasts_t)
                        + LUNGE_HEAD + sizeof(wpn_h2_lunge_t) * WPN_H2_KINDS
+#if WPN_H2_FULL
+                       + WPN_H2_SCOPE_BYTES + sizeof(table.h2_cam)
                        + sizeof(table.h2_rmb)
+#endif
 #endif
                        ;
     uint8_t *buffer = malloc(cap);
@@ -927,7 +945,7 @@ int weapon_defs_loaded(void) { return table.loaded; }
 int weapon_tracers_known(void) { return table.loaded && table.tracers; }
 void weapon_defs_reset(void) {
     table.loaded = 0;
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     scope_forget();
 #endif
 }
@@ -943,6 +961,7 @@ const wpn_def_t *weapon_def(unsigned kind) {
 const wpn_h2_t *weapon_h2(unsigned kind) {
     return table.loaded && kind >= WPN_CE_TYPES && kind < WPN_TYPES ? &table.h2[kind - WPN_CE_TYPES] : NULL;
 }
+#if WPN_H2_FULL
 const wpn_h2_vitals_t *weapon_h2_vitals(void) { return table.loaded ? &table.h2_vitals : NULL; }
 
 /* a kind's layer list in the section (checked at load, 4 B aligned), NULL: none */
@@ -1021,9 +1040,11 @@ unsigned weapon_h2_cam_hit(const wpn_projectile_def_t *projectile, unsigned slot
     const uint32_t at = hit + (uint32_t)WPN_DAMAGE_SLOTS * (index - head[0]) + slot;
     return ((const uint8_t *)table.h2_cam)[at];
 }
+#endif
 const wpn_h2_lunge_t *weapon_h2_lunge(unsigned kind) {   /* #583 */
     return table.loaded && table.h2_lunge_kind != 0xFFu && kind == (unsigned)WPN_CE_TYPES + table.h2_lunge_kind ? &table.h2_lunge : NULL;
 }
+#if WPN_H2_FULL
 const wpn_h2_cam_t *weapon_h2_cam_row(unsigned row) {
     if (!weapon_h2_cam_loaded() || row >= cam_rows()) return NULL;
     return (const wpn_h2_cam_t *)((const uint8_t *)table.h2_cam + CAM_HEAD + sizeof(wpn_h2_cam_t) * row);   /* 16 + 40 row: 4 B aligned in the uint32_t array */
@@ -1104,6 +1125,7 @@ void weapon_h2_arena_damage(int on) {
     }
     blast_ce.on = on;
 }
+#endif
 #endif
 
 const wpn_melee_t *weapon_melee(unsigned kind) {
@@ -1515,7 +1537,7 @@ void weapon_machine_ready(weapon_t *w) {
 #endif /* POC-ONLY END */
 int weapon_select(weapon_t *w, unsigned kind) {
     if (kind >= WPN_TYPES || kind == w->kind || !w->slots[kind].owned) return 0;
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (w->off.active) return 0;   /* #530: both hands hold a gun, there is nothing to switch to */
 #endif
     stop_reload(w);
@@ -1548,7 +1570,7 @@ static int kind_exists(unsigned kind) { return kind < WPN_TYPES && weapon_def(ki
 
 /* players.c:4419 unit_should_autopick_weapon: a free slot and a weapon of another definition. */
 int weapon_can_autopick(const weapon_t *w, unsigned kind) {
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (w->off.active) return 0;   /* #550: both hands full: a walk-over takes no third gun (the swap drops the left gun first, then takes) */
 #endif
     return kind_exists(kind) && !weapon_has(w, kind) && weapon_count(w) < MAX_CARRIED;
@@ -1558,14 +1580,14 @@ int weapon_can_autopick(const weapon_t *w, unsigned kind) {
  * battery is used (age > 0) and the pickup's is fresher. */
 int weapon_can_swap(const weapon_t *w, unsigned kind, float age) {
     if (!kind_exists(kind) || !weapon_count(w)) return 0;
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (weapon_dual_can_swap(w, kind)) return 1;   /* #553: to the free left hand, a carried kind too */
 #endif
     if (!weapon_has(w, kind)) return 1;
     return kind == w->kind && w->age > 0.0f && age < w->age;
 }
 
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
 /* ---- #530 dual wield ---- */
 int weapon_dual_kind(unsigned kind) { return kind == WPN_H2_MAGNUM || kind == WPN_H2_SMG || kind == WPN_H2_NEEDLER || kind == WPN_H2_PLASMA_PISTOL || kind == WPN_H2_PLASMA_RIFLE; }   /* the guns whose graph has the dual clips (Halo 2 weapon flag bit 22) */
 int weapon_dual_active(const weapon_t *w) { return w->off.active != 0; }
@@ -1645,7 +1667,9 @@ unsigned weapon_room_weapon(const weapon_t *w, unsigned kind) {
     return weapon_can_autopick(w, kind) ? weapon_pickup_room(w, kind) : 0;
 }
 int weapon_room_carried(const weapon_t *w, unsigned kind) {
+#if WPN_H2_FULL
     if (kind < WPN_TYPES && w->off.active && w->off.kind == kind) return 1;
+#endif
     return weapon_has(w, kind);
 }
 #endif
@@ -1672,7 +1696,7 @@ static int take_slot(weapon_t *w, unsigned kind, int loaded, int reserve, float 
 }
 
 int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age) {
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     /* the swap button and a buy: a dual gun goes to the free left hand */
     if (weapon_dual_can_swap(w, kind)) {
         off_give(w, kind, loaded, reserve, age);
@@ -1688,7 +1712,7 @@ int weapon_take_walk(weapon_t *w, unsigned kind, int loaded, int reserve, float 
 #endif
 
 int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age) {
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (w->off.active) return off_drop(w, kind, loaded, reserve, age);
 #endif
     if (weapon_count(w) < 2) return -1;   /* the only weapon stays (players.c:3884 swaps one for another) */
@@ -1708,7 +1732,7 @@ int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, 
 /* players.c :4321-4362 + units.c:1943: a unit with ONE weapon may swap it for the same kind with a fresher battery; the held weapon is dropped whole (the swap then takes the
  * pickup, weapon_take puts it in hand). Returns what weapon_drop_current returns (1 drop it, 0 a spent battery is deleted), -1 unless exactly one weapon is carried. */
 int weapon_drop_last(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age) {
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (w->off.active) return off_drop(w, kind, loaded, reserve, age);
 #endif
     if (weapon_count(w) != 1) return -1;
@@ -1735,7 +1759,7 @@ void weapon_refill(weapon_t *w) {
     const wpn_def_t *d = weapon_def(w->kind);
     if (has_magazine(w->kind)) { w->mag = d->rounds_loaded_maximum; w->reserve = d->rounds_total_maximum; }
     w->heat = w->age = 0.0f; w->overheated = 0;
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (w->off.active) {
         const wpn_def_t *od = weapon_def(w->off.kind);
         if (has_magazine(w->off.kind)) { w->off.mag = od->rounds_loaded_maximum; w->off.reserve = od->rounds_total_maximum; }
@@ -1745,7 +1769,7 @@ void weapon_refill(weapon_t *w) {
 }
 
 int weapon_switch(weapon_t *w) {
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (w->off.active) return 0;   /* #530: both hands are full */
 #endif
     for (unsigned step = 1; step < WPN_TYPES; step++)   /* the next owned weapon */
@@ -1772,7 +1796,7 @@ void weapon_bandanna_refill(weapon_t *w) {
 }
 
 unsigned weapon_ammo_room(const weapon_t *w, unsigned kind) {
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (kind < WPN_TYPES && w->off.active && w->off.kind == kind && kind != w->kind && has_magazine(kind)) {   /* #530: the rounds of the gun in the left hand (the same kind as the right hand's: the right hand's) */
         const int cap = weapon_def(kind)->rounds_total_maximum;
         return w->off.reserve < cap ? (unsigned)(cap - w->off.reserve) : 0;
@@ -1796,7 +1820,7 @@ unsigned weapon_add_ammo(weapon_t *w, unsigned kind, unsigned rounds) {
     unsigned room = weapon_ammo_room(w, kind);
     if (rounds > room) rounds = room;
     if (!rounds) return 0;
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (w->off.active && w->off.kind == kind && kind != w->kind) { w->off.reserve += (int)rounds; return rounds; }
 #endif
     if (kind == w->kind) w->reserve += (int)rounds;

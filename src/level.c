@@ -2278,7 +2278,7 @@ static menu_t *pause_menu;
 #define WS_SELF_SCALE 1.0f   /* a shot's firing effect on its shooter: full strength */
 static int ws_option_on = 1;   /* SETTINGS > CONTROLS > WEAPON SHAKE, read with the rumble strength (every frame, so a pause change holds on resume) */
 static cec_state_t ce_cam;   /* the local player's Halo CE camera impulse and shake: hits, shots */
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
 static h2c_state_t h2_cam;   /* #582: the local player's Halo 2 camera impulse and shake (WEAPON SHAKE gates the firing kick, as the Halo CE one) */
 static uint32_t h2_cam_fire_said, h2_cam_hit_said;   /* the kinds whose first firing kick, the rows whose first hit, the H2 CAMERA row said this match */
 /* the kinds whose first overheat shake was said this match */
@@ -2407,7 +2407,7 @@ static void weapon_shake_fire(unsigned kind, int secondary) {   /* #173: a shot 
 #if DCE_MULTIPLAYER
     if (mp_level_guest()) return;   /* a match guest: no shake (docs/CONTROLS.md WEAPON SHAKE), as its melee path */
 #endif
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (kind >= WPN_CE_TYPES && weapon_h2_cam_loaded()) { h2_camera_fire(kind, secondary); return; }   /* #582: a Halo 2 gun's own kick */
     kind = weapon_h2_standin(kind);   /* #572: a Halo 2 kind shakes as its stand-in Halo CE gun (its kind is no row of ws_def); the sword has none */
     if (kind >= WPN_CE_TYPES) return;
@@ -9279,7 +9279,7 @@ __attribute__((noinline)) static void ce_camera_view(shz_vec3_t *eye, shz_vec3_t
             camera_effect_apply(eye, vf, vu, vr, ax, angle, off);
     }
 }
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
 /* #582: a Halo 2 gun's impulse, then its shake (function_1546f0), camera local x forward, y left, z up; moves the eye and turns the axes. Out of line: set_camera
  * stays as it is for the Halo CE maps */
 __attribute__((noinline)) static void h2_camera_view(shz_vec3_t *eye, shz_vec3_t *vf, shz_vec3_t *vu, shz_vec3_t *vr) {
@@ -9345,7 +9345,7 @@ static void set_camera(void) {
     const int camera_still = pause_active || cinema_mode;
     if ((ce_cam.impulse.on || ce_cam.shake.on) && !camera_still)
         ce_camera_view(&eye, &vf, &vu, &vr);
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if((h2_cam.impulse.on || h2_cam.shake.on) && !pause_active && !cinema_mode) h2_camera_view(&eye, &vf, &vu, &vr);   /* #582 */
 #endif
 #if DCE_MULTIPLAYER
@@ -10556,6 +10556,9 @@ static void unload_models(void) {
 /* unload_models for a resident retry: the models, their graphs, the animation pak and the model index stay (the next load_models reuses them by tag,
  * as it always could), and so do the first person guns and hands and the player's body. What goes is what the BSP's placements built on them:
  * the placements, their order, card and light tables, and the per-frame counters that name them. Every field here is one unload_models resets. */
+#if WPN_H2_KINDS && !DCE_MULTIPLAYER
+static void lunge_reset(void);   /* the sword lunge's state, below with the player melee */
+#endif
 static void unload_models_resident(void) {
     cryo_choreo_reset();
     placed_resident_count = 0;   /* rebuilt by load_models, after the spawns' models */
@@ -10577,8 +10580,11 @@ static void unload_models_resident(void) {
     fp_probe_kinds = 0;   /* #195 probe: once per weapon kind a level */
 #endif
     cec_reset(&ce_cam);   /* no camera impulse or shake from the last level */
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     h2c_reset(&h2_cam);   /* #582 a Halo 2 kick from the last level */
+#endif
+#if WPN_H2_KINDS && !DCE_MULTIPLAYER
+    lunge_reset();   /* no lunge or its cooldown from the last level */
 #endif
     model_detail_count = model_detail_skin_used = 0;
     lod_pressure = lod_calm_frames = 0;
@@ -12291,6 +12297,21 @@ static mp_kit_t mp_kit(void) {
 #if WPN_H2_KINDS
 static uint32_t mp_h2_kinds_skipped(void);   /* defined with the netgame items: bit k = weapon kind k is a Halo 2 gun this match cannot give (#530) */
 static uint32_t mp_sound_kinds_skipped(void);   /* #530: bit k = no player can have kind k on this Halo 2 arena: its sounds stay out */
+#if !DCE_MULTIPLAYER
+/* The campaign: every Halo 2 kind stays out but the sword, on a map whose weapons.bin has it. */
+static uint32_t mp_h2_kinds_skipped(void) {
+    uint32_t skip = 0;
+    for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++)
+        skip |= 1u << k;
+    if (weapon_def(WPN_H2_ENERGY_SWORD)->tag != WPN_NONE)
+        skip &= ~(1u << WPN_H2_ENERGY_SWORD);
+    return skip;
+}
+
+static uint32_t mp_sound_kinds_skipped(void) {
+    return mp_h2_kinds_skipped();
+}
+#endif
 #endif
 /* #h2-arms: which first-person arms a load draws (tools/assets/h2_arms.py; Halo: DCE DEPARTURE, decided 2026-12-10). Halo 2's arms are cut to about the Halo CE hands'
  * vertex count and share their 37-node rig, so every gun's hands animation drives them unchanged. The three rules, decided here and nowhere else:
@@ -12329,7 +12350,9 @@ static void h2_arms_colour(void) {
 }
 #endif
 #if WPN_H2_KINDS
+#if WPN_H2_FULL
 static void dual_slots_load(unsigned kind, uint32_t antr_tag);   /* #530: below, with the dual wield state */
+#endif
 #endif
 static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
     uint32_t hands=find_tag(table,mcount,"characters\\cyborg\\fp\\fp");
@@ -12359,7 +12382,9 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
         }
         gun_models[w]=load_slot(pakf,table,gun,table[gun*3]);
 #if WPN_H2_KINDS
+#if WPN_H2_FULL
         if(gun_models[w] && gun_models[w]->graph && w>=WPN_CE_TYPES) dual_slots_load(w,gun_models[w]->graph->tag);   /* #530 */
+#endif
         if(!gun_models[w] && w>=WPN_CE_TYPES) printf("HALO 2 GUN: kind %u first person model not loaded (the row did not load)\n",w);
         else if(w>=WPN_CE_TYPES) { h2_loaded++;snprintf(h2_list+strlen(h2_list),sizeof(h2_list)-strlen(h2_list)," %u",w); }
 #endif
@@ -25527,7 +25552,7 @@ static float throttle_forward, throttle_left;
 static int airborne;
 
 static float fp_prev_reload;
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
 /* #530 dual wield: a gun in each hand. Each Halo 2 gun's graph carries the dual wield clips as extra clips and the DCDS row names them per slot (anims.pak, tools/assets/h2_fp_anims.py): the same graph blob
  * read through a second slot table, so the two guns play the dual set. fp is the right hand's state, fp_left the left's; fp_build_dual poses the left gun mirrored on the left hand and the arms from both. */
 #define DUAL_KEY 0xF0000000u
@@ -25596,7 +25621,7 @@ static void viewmodel_init(void) {
     viewmodel = pair_gun ? pair_gun : gun_models[weapon.kind];
     armsmodel = pair_gun ? pair_hands : hand_models[weapon.kind];
     fp_ready = viewmodel && viewmodel->graph && viewmodel->rig;
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     fp_dual_ready = 0;
     fp_dual_was = weapon_dual_active(&weapon);
     fp_left_prev_reload = 0.0f;
@@ -25623,7 +25648,7 @@ static void viewmodel_init(void) {
 /* fp_prev_reload (above): weapon.reload_t of the last frame; a chained shotgun reload is told from a new one by it */
 static uint8_t fp_shotgun_empty;   /* the shotgun's reload began on an empty magazine: it ends with the pump (exit empty) */
 static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (weapon_dual_active(&weapon) != fp_dual_was) viewmodel_init();   /* #530: a second gun taken or dropped: the pair or the single gun, with its ready clip */
 #endif
     model_t *pair_hands;
@@ -25655,7 +25680,7 @@ static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
     if (weapon.trigger_state != WPN_TRIGGER_CHARGED) fp_release_charge(&fp);   /* a charged shot that ended without a fire (a misfire, a dry release) */
     if (ev & WPN_EV_FIRE2) fp_message(&fp, FP_MSG_FIRE2);
     if (ev & WPN_EV_OVERHEAT) fp_message(&fp, FP_MSG_OVERHEATING);
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if (ev & WPN_EV_OVERHEAT) h2_camera_overheat(weapon.kind);
 #endif
     if (ev & WPN_EV_RELOAD) {
@@ -25667,7 +25692,7 @@ static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
         fp_message(&fp, fp_shotgun_empty ? FP_MSG_SHOTGUN_EXIT_EMPTY : FP_MSG_SHOTGUN_EXIT_FULL);
     fp_prev_reload = weapon.reload_t;
     fp_update(&fp, dt, throttle_forward, throttle_left, airborne, yaw, pitch);
-#if WPN_H2_KINDS
+#if WPN_H2_KINDS && DCE_MULTIPLAYER
     if (fp_dual_ready) {   /* #530: the left hand's own state: its fire, reload and ready, the same messages as the right's */
         const int left_reloading = weapon.off.reload_t > 0.0f;
         if (fp_left_drew) fp_message(&fp_left, FP_MSG_READY);
@@ -25722,7 +25747,7 @@ static int weapon_effect_position(const char *name, float out[3]) {
     unsigned node;
     anim_mat_t marker, posed;
     int found = 0;
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     const model_t *vm = viewmodel;
     const anim_mat_t *fw = fp_world;
     /* The left gun is built mirrored on the left hand. */
@@ -25914,7 +25939,7 @@ static void draw_viewmodel(int translucent) {
         const int arms = armsmodel && armsmodel->rig;
         if (!fp_skin_ready) {
             flag_hand_skin();
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
             if (fp_pair()) rig_skin(gun_models[weapon.off.kind]->rig, fp_world_left, fp_skin_left);   /* #530 */
             if (arms) rig_skin(armsmodel->rig, fp_pair() ? fp_world_arms : fp_world, fp_skin_arms);
 #else
@@ -25926,7 +25951,7 @@ static void draw_viewmodel(int translucent) {
             viewmodel_env(viewmodel, &pl, light);
             build_ctx(viewmodel, &pl, fp_skin_gun, light);
             draw_regions(viewmodel, 0, translucent, 0);
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
             if (fp_pair()) {   /* #530: the left gun at the arms' low level (895 / 767 vertices a gun, the gun's own cheaper cut) */
                 model_t *lm = gun_models[weapon.off.kind];
                 viewmodel_env(lm, &pl, light);
@@ -33616,7 +33641,7 @@ static void draw_weapon_effects(void) {
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
     f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD; a skull in hand: no ammo (the ball's hud interface is null); 9c_hog_passenger_fire: a seat that can use the weapon shows it and its reticle */
     f.mag = weapon.mag;
-#if WPN_H2_KINDS
+#if WPN_H2_KINDS && DCE_MULTIPLAYER
     f.off_active = weapon.off.active;
     f.off_kind = weapon.off.kind;
     f.off_mag = weapon.off.mag;
@@ -33661,7 +33686,7 @@ static void draw_weapon_effects(void) {
     f.grenades_total = campaign_mode ? gameplay.player.grenades + gameplay.player.plasma_grenades : 0;
     f.grenade_hidden = f.weapon_kind < 0 || (player_vehicle >= 0 && !player_seat_fire) || f.reloading ||
                        (weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES)
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
                        || weapon.off.active   /* #530: no throw with both hands full, its counter gives its place to the left gun's */
 #endif
                        ;   /* hud_weapon.c:584 + weapons.c:810: no weapon, the sword, a reload, a driver / gunner seat */
@@ -33716,7 +33741,7 @@ static void draw_weapon_effects(void) {
         if (gameplay.player.hit_serial != last_hit_serial) {   /* player_effects.c:1282: the damage arrows */
             last_hit_serial = gameplay.player.hit_serial;
             if (!firefight_mode && !gameplay.player.hit_ownerless) hud_game_hit(f.ticks, gameplay.player.hit_source, view_eye, right_axis, fwd_axis, up_axis);   /* OUTPOST FIREFIGHT draws its own (firefight_hits_draw): never two sets */
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
             if (gameplay.player.hit_cam) {   /* #582: a Halo 2 shot's pending kick on the player (row + 1); none on the death camera, which player_died reset */
                 const unsigned row = gameplay.player.hit_cam - 1u;
                 if (!gameplay.player.dead) h2_camera_play(row, gameplay.player.hit_dir, 0, row);
@@ -38638,7 +38663,7 @@ static int restore_checkpoint(void) {
     autosave_init(&autosave);campaign.saving=0;
     energy_history_reset();   /* the projectile serials roll back with the copy */
     cec_reset(&ce_cam);   /* the tick rolls back: no effect from the lost timeline */
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     h2c_reset(&h2_cam);   /* #582 the same */
 #endif
     if(gameplay_copy(&gameplay,&checkpoint.combat)<0 || ai_state_copy(&ai_state,&checkpoint.ai)<0) return -1;   /* same sizes as the live tables: no allocation */
@@ -40631,7 +40656,7 @@ static void player_died(const float pos[3]) {
     p->damage_flash = 0.0f;   /* player_effect_update: the flash is wiped (the red rect drawn from it is gone) */
     rumble_clear();
     cec_reset(&ce_cam);   /* the camera effects end with the death (player_effects.c:626-645) */
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     h2c_reset(&h2_cam);   /* #582 the Halo 2 kick ends with it */
 #endif
     death_timer_start(&death_clock, gameplay.tick);
@@ -42943,6 +42968,16 @@ static int h2_hurt_rumble(const float target[3]) {
     return target[2] > 0.0f;
 }
 #endif
+#if WPN_H2_KINDS && !DCE_MULTIPLAYER
+/* A sword Elite's sword on a map whose weapons.bin carries the sword kind: it falls as that
+ * kind, which the player can take. */
+static int sword_drop(const wpn_variant_t *v) {
+    const wpn_def_t *d = weapon_def(WPN_H2_ENERGY_SWORD);
+    if (!v || d->tag == WPN_NONE || v->held_model == WPN_HELD_NONE)
+        return 0;
+    return v->held_model == (uint16_t)d->model_tag;
+}
+#endif
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
 #if DCE_MULTIPLAYER
@@ -43007,6 +43042,10 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         else if(mp_mode) { if(dead) mp_level_death_drops(dead,drop_delay,pos); }   /* F15.b: units.c:6817, :2698, :2853 */
 #endif
         else if(loot!=FFLT_WEAPON) { if(loot!=FFLT_NOTHING) firefight_drop_loot(id,loot,armed ? dead->weapon : WPN_TYPES,v,pos); }
+#if WPN_H2_KINDS && !DCE_MULTIPLAYER
+        else if(!firefight_mode && sword_drop(v))
+            actor_drop_weapon(id,drop_delay,WPN_H2_ENERGY_SWORD,0,0,0,pos);   /* a full battery */
+#endif
         else if(!v) gameplay_spawn_pickup(&gameplay,0x10000u+id,0,GP_PICKUP_AMMO,24,pos);
         else if(dead->weapon<WPN_TYPES && weapon_def(dead->weapon)->tag!=WPN_NONE) {
             unsigned kind=dead->weapon;
@@ -43121,7 +43160,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         proj_blast_row(id & ~GP_EXPLOSION_SKULL, pos);
 #endif
 #endif
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
         h2_camera_blast(id & 0xFFFFu,pos,target[0]);   /* #582: a Halo 2 blast's camera on the player in its reach */
 #endif
         ce_camera_shock(id & 0xFFFFu, pos);   /* the blast's shock wave on the player */
@@ -43497,6 +43536,9 @@ static void ff_tp_action_start(int action) {
 #define LUNGE_COOLDOWN_TICKS 33u      /* 1.1 x 30 ticks (unknown_14b560.cpp 2215) */
 #define LUNGE_STOP 0.6f               /* wu between the two bodies' axes where the carry stops: well inside the sword's 0.9 wu rays */
 static float lunge_left, lunge_top;   /* seconds of carry left (0: none), the carry's top speed (wu/s) */
+#if !DCE_MULTIPLAYER
+static inline int mp_level_guest(void) { return 0; }   /* the campaign has no network guest */
+#endif
 static int lunge_actor = -1, lunge_blow, lunge_swinging;
 static uint32_t lunge_ready_tick;     /* the tick the cooldown ends */
 static unsigned lunge_said;           /* LUNGE rows this match (cap 8) */
@@ -45471,7 +45513,7 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
         }
     }
 }
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
 /* #530 dual wield: the left hand's step of the frame. The left gun is lent to the ordinary code as a weapon_t (weapon_off_begin), put in the player's place for this step, and handed back: weapon_update, the shot, the
  * fire sound, the muzzle and the reload sound all run as they do for the right hand, on the left gun's own state. Both hands play the single wield sounds. Zoom is off while two guns are held. */
 static weapon_t off_main_save;
@@ -45803,7 +45845,7 @@ static int update_weapon_swap_weapons(const float feet[3]) {
     swap_latched=1;
     gameplay_remove_pickup(&gameplay,slot);   /* first: the dropped weapon needs a pickup slot */
     unsigned dk;int dl,dr;float da;
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     if(weapon.off.active && weapon_count(&weapon)>=2 && !weapon_dual_kind(kind) && weapon_drop_current(&weapon,&dk,&dl,&dr,&da)==1) drop_weapon(dk,dl,dr,da,feet);   /* #553: a two-handed gun with a weapon holstered takes the pair's place: the left gun drops here, the right one below; the holstered weapon stays (UNVERIFIED) */
     if(!weapon_dual_can_swap(&weapon,kind))   /* #553: a dual gun goes to the free left hand: nothing is dropped, a holstered weapon stays */
 #endif
@@ -45816,7 +45858,7 @@ static int update_weapon_swap_weapons(const float feet[3]) {
     return 1;
 }
 
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
 /* #553: the switch button while dual wielding drops the left gun, then brings the holstered weapon to hand (the right gun goes to the holster); with nothing holstered the right gun
  * stays in hand. Halo 2 behaviour as played; its button code is not in the decomp's named files (UNVERIFIED). 1: the press was taken. */
 static int dual_switch(void) {
@@ -49899,7 +49941,7 @@ resident_fallback:
         ff_scheme_now=ctl->scheme;
         int ff_start_tap=0;
         const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame; HOLD B takes B out of cin.pad first */
-#if WPN_H2_KINDS
+#if WPN_H2_KINDS && DCE_MULTIPLAYER
         {   /* #530: a gun in each hand: ZOOM (the left trigger, the right mouse button, Z) is the left gun's fire, the grenade that shared its input moves (controls_dual_map) */
             static controls_map_t dual_scheme_store, dual_overlay_store;
             const controls_map_t *overlay_map=controls_overlay_map(ctl->scheme,&cin);
@@ -50045,7 +50087,7 @@ resident_fallback:
                 if (!mp_level_guest())
 #endif
                 if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && !SKULL_NO_FIRE() &&
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
                    (dual_switch() || weapon_switch(&weapon))
 #else
                    weapon_switch(&weapon)
@@ -50089,7 +50131,14 @@ resident_fallback:
 #endif
                 if (melee_press && player_melee_begin()) {
 #else
-                if(((co.pressed>>ACT_MELEE)&1) && (!MP_CARRYING() || MP_BALL_HELD()) && (BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,SKULL_IN_HAND() ? &skull_melee : &ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* campaign: a held skull swings the ball's 28 frames */
+#if WPN_H2_KINDS
+                const int sword_fire = sword_trigger_swing(co.held);   /* the trigger swings */
+                if (sword_fire)
+                    sword_trigger_row();
+#else
+                const int sword_fire = 0;
+#endif
+                if((((co.pressed>>ACT_MELEE)&1) || sword_fire) && (!MP_CARRYING() || MP_BALL_HELD()) && (BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,SKULL_IN_HAND() ? &skull_melee : &ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* campaign: a held skull swings the ball's 28 frames */
 #endif
 #if DCE_MULTIPLAYER
                     mp_fx_note(-1, NET_SNAP_EV_MELEE);
@@ -50104,7 +50153,7 @@ resident_fallback:
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4366) */
                 }
                 if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() &&
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
                    !weapon_dual_active(&weapon) &&   /* #530: Halo 2 has no throw with both hands full */
 #endif
                     !(reload_light_shared && ((co.held>>ACT_RELOAD)&1) && (swap_slot>=0 || skull_offer || skull_held || swap_latched || control_latch)) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw; #516: a REMAP can put the grenade on the HOLD of the action button: then the hold that swaps for a weapon on the ground (or works a switch) is not a throw; #331: the ball (weapon flags 216, bit 6) too: a held skull throws nothing, OpenCE weapon_prevents_grenade_throwing */
@@ -50131,7 +50180,7 @@ resident_fallback:
                 if (MP_CARRYING()) zoom_level = -1;   /* #573 #577: player_control.c:728, every tick the flag or ball is readied */
 #endif
                 if(((co.pressed>>ACT_ZOOM)&1)
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
                    && !weapon_dual_active(&weapon)   /* #530: ZOOM is the left gun's trigger */
 #endif
                   ) {
@@ -50530,7 +50579,7 @@ after_input:
                 }
             }
             /* players.c:4984-4992: the action press reloads only a unit on foot (parent_object_index NONE); seated it is the exit, the magazine reloads itself when empty */
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
             const int rc_all = !mp_level_guest() ? reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt) : 0;
             const int rc_left = weapon_dual_active(&weapon) && weapon_dual_reload_hand(&weapon);   /* #530: the one reload button asks the emptier hand */
 #endif
@@ -50538,7 +50587,7 @@ after_input:
 #if DCE_MULTIPLAYER
                 mp_level_guest() ? 0 :
 #endif
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
                 weapon_update(&weapon, dt, fire_held, rc_all && !rc_left, seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
             if (!mp_level_guest() && weapon_dual_active(&weapon) && !seated_fire)
                 off_hand_step(dt, ((co.held >> ACT_ZOOM) & 1u) && !gthrow_busy(&player_throw) && !MP_CARRYING() && !SKULL_NO_FIRE(), rc_all && rc_left, fire_dir);
@@ -52451,7 +52500,7 @@ static int campaign_begin_state(unsigned difficulty) {
        shake; the tick starts at 0 again */
     dce_memset(shake_translation, 0, sizeof(shake_translation));
     dce_memset(shake_rotation, 0, sizeof(shake_rotation));
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     h2c_reset(&h2_cam);   /* #582 and the Halo 2 ones */
 #endif
     amove_reset_all();

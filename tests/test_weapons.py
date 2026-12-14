@@ -20,6 +20,23 @@ import export_weapons as ex  # noqa: E402
 
 NONE = 0xFFFFFFFF
 
+CAMPAIGN_KINDS = 9   # src/weapon.h WPN_TYPES in the campaign: eight Halo CE kinds and the sword
+
+
+def weapon_kinds(path):
+    """The player weapon kinds in a weapons.bin: its weapons less its vehicle weapons."""
+    import mp_h2_weapons as mw
+    h = dict(zip(mw.HEADER_NAMES, struct.unpack_from(mw.HEADER, path.read_bytes(), 0)))
+    return h["weapon_count"] - h["vehicle_weapon_count"]
+
+
+def skip_before_sword(test, *paths):
+    """Skip `test` on a weapons.bin baked before the campaign sword kind: the game refuses it
+    until the map's weapons step is rebaked."""
+    for path in paths:
+        if weapon_kinds(path) != CAMPAIGN_KINDS:
+            test.skipTest(f"{path.parent.name} weapons.bin predates the sword kind: rebake it")
+
 
 def run_c(test, sources, args=(), defines=()):
     cc = shutil.which(os.environ.get("CC", "gcc"))
@@ -70,6 +87,7 @@ class HostTests(unittest.TestCase):
         if not COLLISION.exists():
             self.skipTest("a10a.dcc not built")
         c40 = ROOT / "assets_build/c40/weapons.bin"
+        skip_before_sword(self, *[p for p in (WEAPONS, c40) if p.exists()])
         args = [COLLISION] + ([WEAPONS] if WEAPONS.exists() else []) + ([c40] if WEAPONS.exists() and c40.exists() else [])
         with tempfile.TemporaryDirectory() as tmp:
             if len(args) == 3:   # argv[4]: a fresh v11 export (the spatter corruption tests), when the map can be exported
@@ -274,10 +292,11 @@ class WeaponsBinTests(unittest.TestCase):
         return self.bin.trigger(weapon, index)
 
     def test_layout(self):
+        skip_before_sword(self, WEAPONS)
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
         # v11 (the spatter blocks) once assets_build is rebuilt; v10 until then
         self.assertIn(version, (10, 11, 12, 13, 14, 15, 16, 17, 18, 19))
-        self.assertEqual((magic, nw, ng), (b"DCWP", 10, 2))                       # v10: zoom sounds; v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints; v9: palettes
+        self.assertEqual((magic, nw, ng), (b"DCWP", 11, 2))   # + campaign sword kind
         self.assertEqual(len(self.data), self.bin.end)                           # the blocks follow each other exactly
         self.assertEqual(wo, struct.calcsize(ex.HEADER if version >= 14 else ex.HEADER_V13 if version >= 11 else ex.HEADER_V10))
         self.assertEqual([w[0] for w in self.weapons], [2136, 1164, 2747, 2512, NONE, NONE, NONE, NONE])   # record index = WPN_* kind
@@ -1385,6 +1404,7 @@ class VehicleWeaponTests(unittest.TestCase):
             self.assertEqual(b.vehicle_collision_damage, (1000.0, 1000.0, 1000.0), path.parent.name)
 
     def test_runtime(self):
+        skip_before_sword(self, B40)
         out = run_c("vehweapon_test.c", ["vehweapon.c", "weapon.c", "collision.c"], [B40], ["-Dmemalign(a,n)=malloc(n)"])
         self.assertNotIn("FAIL", out, out)
         self.assertTrue(out.rstrip().endswith("ok"), out)

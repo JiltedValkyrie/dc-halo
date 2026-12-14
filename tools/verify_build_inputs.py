@@ -98,6 +98,9 @@ STEP_SOURCES = {
                 *(f"tools/assets/holo_flip_side/{m}.json" for m in ("b40",))),   # opaque_runtime: the RGB565 stragglers table (F-RGB565-STRAGGLERS); convert_bsp.base_map: both steps read the map through it; holo_merge: the holo flipbook entries; lily_quads: the lily quads' quad (models) and baked bitmap (bitmaps)
     "vehicle-collision": ("tools/assets/convert_vehicle_collision.py",),
     "matfx": ("tools/assets/export_matfx.py",),
+    "weapons": ("tools/assets/export_weapons.py", "tools/assets/campaign_sword_weapons.py",
+                "tools/assets/mp_weapons.py", "tools/assets/mp_h2_weapons.py",
+                "tools/assets/mp_h2_guns.py"),
     "audio": ("tools/audio/convert_audio.py", "tools/assets/fanfare_audio.py", "tools/audio/data/grunt_birthday_party.json"),   # F-GRUNT-BIRTHDAY: the skull fanfare in the sfx pak + its tagindex row (a bake before the fanfare must not ship)
     "anims": ("tools/assets/convert_anims.py", "tools/assets/anim_lib.py"),   # #334: anims.pak + ffbody.bin + anims.json (a10 only for the refresh: stale_bake_steps; the Alpha maps are rebaked whole by --all)
     "vehicle-audio": ("tools/assets/vehicle_audio.py", "tools/assets/ambient_bank.py"),   # sfx/vehsfx.bin + the vehl loop blocks (F-CINE-BANSHEE-AUDIO: a d40 vehsfx baked before the Banshee rule must not ship)
@@ -114,7 +117,7 @@ def step_sources(step: str, map_name: str) -> tuple:
     """STEP_SOURCES[step], plus the map's own Recommended Settings profile for the steps that apply it (another map's profile never makes this map stale)."""
     return STEP_SOURCES[step] + ((f"{PROFILE_DIR}/{map_name}.json",) if step in PROFILE_STEPS else ())
 STEP_OUTPUTS = (("models.pak", "models"), ("bitmaps.pak", "bitmaps"), ("vehcoll.pak", "vehicle-collision"), ("vehfeat.pak", "vehicle-collision"),
-                ("sfx/matfx.bin", "matfx"), ("sfx/vehsfx.bin", "vehicle-audio"), ("tagindex.bin", "audio"), ("anims.pak", "anims"),
+                ("sfx/matfx.bin", "matfx"), ("weapons.bin", "weapons"), ("sfx/vehsfx.bin", "vehicle-audio"), ("tagindex.bin", "audio"), ("anims.pak", "anims"),
                 ("placements.json", "placements"), ("campaign/runtime_audit.json", "campaign-runtime"))   # the last two are never staged (.json audit files, PC only): the make-disc gate skips them, --refresh-stale reads them   # the fanfare wrapper rewrites tagindex.bin on every audio run (a10 keeps its audio in assets_build/audio, so the manifest cannot be the output)
 STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "decals.pak", "cutscene_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte; the subtitle blobs (staged_same()) exist only after the 'subtitles' step (F-SUBTITLES-DCSB)
 

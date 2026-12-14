@@ -25,24 +25,46 @@ enum { WPN_EV_FIRE = 1, WPN_EV_DRY = 2, WPN_EV_RELOAD = 4, WPN_EV_HIT = 8,
        WPN_EV_CHARGING = 256 };   /* v6: a charge began (weapons.c:2972 the charging effect; the plasma pistol's sound is its charge attachment: weapon_charge_sound) */
 /* Record order of weapons.bin: every map writes all eight; a weapon the map lacks has tag NONE and no triggers. */
 enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER, WPN_CE_TYPES };
-/* The Halo 2 weapons (#530) are kinds after the eight campaign ones and exist only in the multiplayer ELF (DCE_MULTIPLAYER 1, the one default is in gameplay.h):
- * the campaign ELF keeps WPN_TYPES == WPN_CE_TYPES, so its tables, saves and code are the same as before. Records in weapons.bin follow the same order. */
+/* The Halo 2 weapons (#530) are kinds after the eight Halo CE ones, in weapons.bin order: the
+ * multiplayer ELF has twelve; the campaign has one, the sword an Elite drops
+ * (DCE_CAMPAIGN_SWORD). */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 enum { WPN_H2_BATTLE_RIFLE = WPN_CE_TYPES, WPN_H2_MAGNUM, WPN_H2_SMG, WPN_H2_SHOTGUN, WPN_H2_SNIPER_RIFLE, WPN_H2_PLASMA_RIFLE, WPN_H2_NEEDLER, WPN_H2_PLASMA_PISTOL, WPN_H2_CARBINE, WPN_H2_ROCKET_LAUNCHER, WPN_H2_BEAM_RIFLE, WPN_H2_ENERGY_SWORD };   /* the Halo 2 kinds, in the order of tools/assets/mp_h2_guns.py GUNS; more follow */   /* #530 */
+#else
+/* The campaign's one Halo 2 kind: the sword an Elite drops, kind 8. */
+enum { WPN_H2_ENERGY_SWORD = WPN_CE_TYPES };
+#endif
 #ifndef WPN_H2_ON
 #define WPN_H2_ON 1   /* 1 once the multiplayer bake writes the Halo 2 kinds (tools/assets/mp_h2_weapons.py): the ELF and every MP weapons.bin switch together */
 #endif
+#ifndef DCE_CAMPAIGN_SWORD
+#define DCE_CAMPAIGN_SWORD 1   /* 1: the campaign has the sword kind the player can pick up */
+#endif
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && WPN_H2_ON
 #define WPN_H2_KINDS 12
+#elif DCE_CAMPAIGN_SWORD
+#define WPN_H2_KINDS 1
 #else
 #define WPN_H2_KINDS 0
 #endif
 #define WPN_TYPES (WPN_CE_TYPES + WPN_H2_KINDS)
+/* The Halo 2 gun features the campaign sword never uses (dual wield, camera kicks, rumble rows,
+ * bursts): multiplayer only. */
+#if WPN_H2_KINDS && defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#define WPN_H2_FULL 1
+#else
+#define WPN_H2_FULL 0
+#endif
 #if WPN_H2_KINDS
 /* #572: the Halo CE gun whose firing kick (rumble.c) and camera shake (level.c weapon_shake_fire) a Halo 2 kind borrows: no Halo 2 trigger effect is read (DEPARTURE).
  * WPN_TYPES: none, the energy sword swings and never fires a round. A Halo CE kind is its own. */
 static inline unsigned weapon_h2_standin(unsigned kind) {
+#if WPN_H2_FULL
     static const uint8_t standin[WPN_H2_KINDS] = { WPN_PISTOL, WPN_PISTOL, WPN_RIFLE, WPN_SHOTGUN, WPN_SNIPER, WPN_PLASMA_RIFLE, WPN_NEEDLER, WPN_PLASMA_PISTOL, WPN_PISTOL,
                                                    WPN_ROCKET, WPN_SNIPER, WPN_TYPES };   /* BR, Magnum, SMG, shotgun, sniper, plasma rifle, needler, plasma pistol, carbine, rocket, beam rifle, sword */
+#else
+    static const uint8_t standin[WPN_H2_KINDS] = { WPN_TYPES };   /* the sword */
+#endif
     return kind >= WPN_CE_TYPES && kind < WPN_TYPES ? standin[kind - WPN_CE_TYPES] : kind;
 }
 #endif
@@ -493,14 +515,26 @@ const wpn_h2_t *weapon_h2(unsigned kind);
  * Applied by level.c only on a Halo 2 arena; a Halo CE map keeps its own body record. NULL: no file loaded. */
 typedef struct { float max_body, max_shield, shield_recharge_per_tick, shield_stun_seconds, body_recharge_per_tick, body_stun_seconds; } wpn_h2_vitals_t;   /* body: function_d5de0, damage info +0xD4 / +0x30 */
 _Static_assert(sizeof(wpn_h2_vitals_t) == 24, "weapons.bin Halo 2 vitals row");
+#if WPN_H2_FULL
 const wpn_h2_vitals_t *weapon_h2_vitals(void);
+#else
+static inline const wpn_h2_vitals_t *weapon_h2_vitals(void) {
+    return NULL;
+}
+#endif
 /* The Halo 2 grenade blasts of a Halo 2 arena (the trailer's row after the vitals): the frag grenade's explosion, the plasma grenade's explosion and its stuck blast, each as the three
  * damages (min, lower, upper) and the armor multipliers against the Spartan's shield and body. Halo 2 damage.cpp function_d6c80 / function_d74e0 (the area), function_d5bc0 (the multiplier).
  * weapon_h2_arena_damage(1) lays them over the Halo CE grenade records, (0) puts the file's own back; level.c calls it with the map's kind. All zero in a file without a Halo 2 arena. */
 typedef struct { float damage_min, damage_lo, damage_hi, shield_mult, body_mult; } wpn_h2_blast_t;
 typedef struct { wpn_h2_blast_t frag, plasma, plasma_stuck; } wpn_h2_blasts_t;
 _Static_assert(sizeof(wpn_h2_blasts_t) == 60, "weapons.bin Halo 2 blast row");
+#if WPN_H2_FULL
 void weapon_h2_arena_damage(int on);
+#else
+static inline void weapon_h2_arena_damage(int on) {
+    (void)on;
+}
+#endif
 /* The Halo 2 guns' zoom pictures (a weapons.bin trailer section, tools/assets/h2_scopes.py):
  * per kind a list of layers, each one colour, drawn in order. A layer is wpn_scope_layer_t, then
  * for WPN_SCOPE_MASK u16 strips, u16 pad, the strips' lengths (u16, padded to 4 B) and count
@@ -521,9 +555,24 @@ typedef struct {
 } wpn_scope_layer_t;
 _Static_assert(sizeof(wpn_scope_layer_t) == 8, "weapons.bin scope layer");
 /* the layers of a kind (0: none, or a campaign kind) */
+#if WPN_H2_FULL
 unsigned weapon_h2_scope_layers(unsigned kind);
+#else
+static inline unsigned weapon_h2_scope_layers(unsigned kind) {
+    (void)kind;
+    return 0;
+}
+#endif
 /* 4 B aligned; NULL past the last */
+#if WPN_H2_FULL
 const wpn_scope_layer_t *weapon_h2_scope_layer(unsigned kind, unsigned i);
+#else
+static inline const wpn_scope_layer_t *weapon_h2_scope_layer(unsigned kind, unsigned i) {
+    (void)kind;
+    (void)i;
+    return NULL;
+}
+#endif
 /* #582 The Halo 2 guns' camera impulse and shake (the section after the zoom pictures, tools/assets/mp_h2_weapons.py cam_section): u32 'CAM1', u32 bytes, u16 rows,
  * u16 first projectile, u16 projectiles, u16 flags (WPN_H2_CAM_EXTRA), then `rows` wpn_h2_cam_t,
  * then per kind (WPN_H2_KINDS), trigger (2) and firing effect (2) the row its firing damage
@@ -542,14 +591,58 @@ typedef struct {
 } wpn_h2_cam_t;
 _Static_assert(sizeof(wpn_h2_cam_t) == 40, "weapons.bin camera row");
 #define WPN_H2_CAM_NONE 0xFFu
+#if WPN_H2_FULL
 unsigned weapon_h2_cam_fire(unsigned kind, unsigned trigger, unsigned effect);        /* the row of a kind's trigger and firing effect (0, 1); WPN_H2_CAM_NONE: none (a Halo CE kind, no section, no effect) */
+#else
+static inline unsigned weapon_h2_cam_fire(unsigned kind, unsigned trigger, unsigned effect) {
+    (void)kind;
+    (void)trigger;
+    (void)effect;
+    return WPN_H2_CAM_NONE;
+}
+#endif
+#if WPN_H2_FULL
 unsigned weapon_h2_cam_hit(const wpn_projectile_def_t *projectile, unsigned slot);     /* the row of a projectile record (weapon_projectile_tables) and WPN_DAMAGE_* slot */
+#else
+static inline unsigned weapon_h2_cam_hit(const wpn_projectile_def_t *projectile, unsigned slot) {
+    (void)projectile;
+    (void)slot;
+    return WPN_H2_CAM_NONE;
+}
+#endif
+#if WPN_H2_FULL
 const wpn_h2_cam_t *weapon_h2_cam_row(unsigned row);                                   /* NULL: WPN_H2_CAM_NONE or past the rows */
+#else
+static inline const wpn_h2_cam_t *weapon_h2_cam_row(unsigned row) {
+    (void)row;
+    return NULL;
+}
+#endif
 /* the row a Halo 2 kind's melee blow plays on the player it hits */
+#if WPN_H2_FULL
 unsigned weapon_h2_cam_melee(const wpn_melee_t *melee);
+#else
+static inline unsigned weapon_h2_cam_melee(const wpn_melee_t *melee) {
+    (void)melee;
+    return WPN_H2_CAM_NONE;
+}
+#endif
 /* the row a kind's overheated effect plays on its holder */
+#if WPN_H2_FULL
 unsigned weapon_h2_cam_overheat(unsigned kind);
+#else
+static inline unsigned weapon_h2_cam_overheat(unsigned kind) {
+    (void)kind;
+    return WPN_H2_CAM_NONE;
+}
+#endif
+#if WPN_H2_FULL
 int weapon_h2_cam_loaded(void);   /* 1: the section is there (a Halo 2 kind's firing kick is its own, not the stand-in Halo CE gun's) */
+#else
+static inline int weapon_h2_cam_loaded(void) {
+    return 0;
+}
+#endif
 /* #583 The Halo 2 energy sword lunge (the section after the camera, tools/assets/mp_h2_weapons.py lunge_section): u32 'LNG1', u32 bytes, then per kind (WPN_H2_KINDS)
  * the weapon tag's autoaim angle (+0x208) and range (+0x20C), magnetism angle and range (+0x210, +0x214), the melee ray length (+0x1B8) and the lunge strike's damage
  * (dash_melee: min, lower, upper). Halo 2 lunges when the aim-assist score on an enemy is 1.0 (docs/dce_notes h2_sword_lunge.md). Radians, wu. */
@@ -586,12 +679,42 @@ typedef struct {
 } wpn_h2_rumble_t;
 _Static_assert(sizeof(wpn_h2_rumble_t) == 16, "weapons.bin rumble row");
 /* The row of a kind's trigger and firing effect (0, 1); WPN_H2_RUMBLE_NONE: none. */
+#if WPN_H2_FULL
 unsigned weapon_h2_rumble_fire(unsigned kind, unsigned trigger, unsigned effect);
+#else
+static inline unsigned weapon_h2_rumble_fire(unsigned kind, unsigned trigger, unsigned effect) {
+    (void)kind;
+    (void)trigger;
+    (void)effect;
+    return WPN_H2_RUMBLE_NONE;
+}
+#endif
 /* The row of a projectile record (weapon_projectile_tables) and WPN_DAMAGE_* slot. */
+#if WPN_H2_FULL
 unsigned weapon_h2_rumble_hit(const wpn_projectile_def_t *projectile, unsigned slot);
+#else
+static inline unsigned weapon_h2_rumble_hit(const wpn_projectile_def_t *projectile, unsigned slot) {
+    (void)projectile;
+    (void)slot;
+    return WPN_H2_RUMBLE_NONE;
+}
+#endif
 /* NULL: WPN_H2_RUMBLE_NONE or past the rows. 4 B aligned. */
+#if WPN_H2_FULL
 const wpn_h2_rumble_t *weapon_h2_rumble_row(unsigned row);
+#else
+static inline const wpn_h2_rumble_t *weapon_h2_rumble_row(unsigned row) {
+    (void)row;
+    return NULL;
+}
+#endif
+#if WPN_H2_FULL
 int weapon_h2_rumble_loaded(void);   /* 1: the section is there */
+#else
+static inline int weapon_h2_rumble_loaded(void) {
+    return 0;
+}
+#endif
 #endif
 
 #if WPN_H2_KINDS
@@ -620,7 +743,7 @@ typedef struct {
     uint8_t last_trigger, burst_left, pad[2];   /* burst_left: rounds of a Halo 2 burst still to come (weapon_update), 0 for every campaign weapon */
     int16_t melee_ticks, melee_attack_tick, melee_elapsed;   /* bipeds.c player_melee_ticks / player_melee_attack_tick; ticks since the swing began */
     float melee_accum;                                       /* seconds toward the next 30 Hz melee tick */
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     weapon_off_t off;                                        /* #530: the left hand's gun while dual wielding (off.active), at the end so no earlier field moves */
 #endif
 } weapon_t;
@@ -787,7 +910,7 @@ int weapon_can_swap(const weapon_t *w, unsigned kind, float age);   /* units.c:1
 unsigned weapon_room_weapon(const weapon_t *w, unsigned kind);
 int weapon_room_carried(const weapon_t *w, unsigned kind);
 #endif
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
 /* #530 dual wield (Halo 2 unit_object_type.cpp function_cd7b0: a dual wieldable gun takes the second hand when the first hand holds one too). Departure: Halo CE has no dual wield; the Magnum and the SMG only (first cut). */
 int weapon_dual_kind(unsigned kind);                          /* a Halo 2 gun that can be held in the left hand */
 int weapon_dual_active(const weapon_t *w);                    /* a gun in the left hand */

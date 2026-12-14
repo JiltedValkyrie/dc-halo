@@ -38,6 +38,24 @@ SYNTHETIC = {
 }
 
 
+def campaign_base(source):
+    """The Halo CE weapons.bin the multiplayer kinds start from: the baked a30 file while it is
+    the current version with no Halo 2 rows, else a fresh export of a30 (the campaign bake adds
+    the sword kind; the match bake exports its own file first, tools/assets/mp_weapons.py)."""
+    import mp_h2_weapons as mw
+    import struct
+    import export_weapons
+    data = source.read_bytes()
+    h = dict(zip(mw.HEADER_NAMES, struct.unpack_from(mw.HEADER, data, 0)))
+    if h["version"] == export_weapons.VERSION and not h["h2_off"]:
+        return data
+    import halotags as ht
+    iso = ht.config().get("HALO_XISO")
+    if not iso or not os.path.exists(iso):
+        raise unittest.SkipTest("a30 weapons.bin is old or has the sword kind: rebake a30")
+    return export_weapons.build(ht.load_map("a30"))[0]
+
+
 class HostTests(unittest.TestCase):
     def test_weapons_bin_with_a_halo_2_kind(self):
         source = ASSETS / "a30/weapons.bin"
@@ -45,7 +63,7 @@ class HostTests(unittest.TestCase):
         if not source.exists() or not cc:
             self.skipTest("no baked a30 weapons.bin or no host gcc")
         import mp_h2_weapons
-        data = source.read_bytes()
+        data = campaign_base(source)
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             with_gun, without = tmp / "h2.bin", tmp / "plain.bin"
@@ -70,7 +88,7 @@ class HostTests(unittest.TestCase):
         import mp_h2_guns as guns
         import mp_h2_weapons as w
         import export_weapons as ew
-        data = source.read_bytes()
+        data = campaign_base(source)
         first = guns.GUNS[0]
         second = dict(first, key="second", label=b"SG  ", weapon="objects\\weapons\\rifle\\second\\second")
         both = dict(SYNTHETIC, weapons=[SYNTHETIC["weapons"][0], dict(SYNTHETIC["weapons"][0], tag=second["weapon"])])
@@ -107,7 +125,7 @@ class HostTests(unittest.TestCase):
         import mp_h2_guns as guns
         import mp_h2_weapons as w
         import export_weapons as ew
-        data = source.read_bytes()
+        data = campaign_base(source)
         h0 = dict(zip(w.HEADER_NAMES, struct.unpack_from(w.HEADER, data, 0)))
         base = w._Base(data, h0, w.split(data, h0))
         ce = w.Rec(ew.WEAPON, base.b["weapon"][3 * base.ws:4 * base.ws])   # the Halo CE plasma rifle
@@ -136,7 +154,7 @@ class HostTests(unittest.TestCase):
         import struct
         import mp_h2_weapons as w
         import export_weapons as ew
-        data = source.read_bytes()
+        data = campaign_base(source)
         h0 = dict(zip(w.HEADER_NAMES, struct.unpack_from(w.HEADER, data, 0)))
         base = w._Base(data, h0, w.split(data, h0))
         rec = w.Rec(ew.WEAPON, base.b["weapon"][0:base.ws])
@@ -193,9 +211,10 @@ class HostTests(unittest.TestCase):
             self.skipTest("no baked a30 weapons.bin")
         import mp_h2_guns as guns
         import mp_h2_weapons
-        data = source.read_bytes()
+        on_disc = source.read_bytes()
+        data = campaign_base(source)
         out = mp_h2_weapons.build(data, None)
-        self.assertEqual(data, source.read_bytes())
+        self.assertEqual(on_disc, source.read_bytes())
         # a weapon record, a melee record and the Halo 2 row for each gun; the vitals and blast
         # rows; the empty scope section; the camera section's head, firing, holder and grenade
         # bytes; the lunge section; the rumble section's head and firing bytes (block headers

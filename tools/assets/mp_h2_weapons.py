@@ -166,17 +166,21 @@ def blasts_row(h2):
     return out
 
 
-MP_MAX_BODIES, MP_MAX_DAMAGES = 12, 52   # src/weapon.c MAX_BODIES / MAX_DAMAGES under WPN_H2_KINDS (F-MMP-BANSHEE)
+MP_LIMITS = (12, 52)   # src/weapon.c MAX_BODIES / MAX_DAMAGES in the multiplayer ELF
+CAMPAIGN_LIMITS = (16, 48)   # src/weapon.c MAX_BODIES / MAX_DAMAGES in the campaign ELF
+MP_MAX_BODIES, MP_MAX_DAMAGES = MP_LIMITS   # src/weapon.c MAX_BODIES / MAX_DAMAGES under WPN_H2_KINDS (F-MMP-BANSHEE)
 
 
-def read_header(data):
+def read_header(data, limits=MP_LIMITS):
+    """The header of weapons.bin `data`; `limits`: the reading ELF's (bodies, damage effects)."""
+    max_bodies, max_damages = limits
     h = dict(zip(HEADER_NAMES, struct.unpack_from(HEADER, data, 0)))
     if h["magic"] != b"DCWP" or h["version"] != ew.VERSION:
         raise ValueError(f"not a weapons.bin of version {ew.VERSION}: {h['magic']!r} v{h['version']}")
     if h["h2_off"]:
         raise ValueError("this weapons.bin already has Halo 2 kinds")
-    if h["body_count"] > MP_MAX_BODIES or h["damage_count"] > MP_MAX_DAMAGES:   # the multiplayer ELF's tables (src/weapon.c, WPN_H2_KINDS): the loader would refuse the file
-        raise ValueError(f"{h['body_count']} bodies / {h['damage_count']} damage effects: the multiplayer game holds {MP_MAX_BODIES} / {MP_MAX_DAMAGES} (src/weapon.c MAX_BODIES / MAX_DAMAGES)")
+    if h["body_count"] > max_bodies or h["damage_count"] > max_damages:   # the loader would refuse the file
+        raise ValueError(f"{h['body_count']} bodies / {h['damage_count']} damage effects: the game holds {max_bodies} / {max_damages} (src/weapon.c MAX_BODIES / MAX_DAMAGES)")
     return h
 
 
@@ -894,10 +898,10 @@ def lunge_section(h2):
     return struct.pack(LUNGE_HEAD, b"LNG1", struct.calcsize(LUNGE_HEAD) + len(body)) + body
 
 
-def build(data, h2=None, tags=None, scopes=None):
+def build(data, h2=None, tags=None, scopes=None, limits=MP_LIMITS):
     """The weapons.bin `data` with the Halo 2 kinds added, one per gun of mp_h2_guns.GUNS in table order. h2: the map's h2_weapon JSON (dict) or None; tags: the baked tag ids and
     clip lengths of each gun ({gun key: dict}, or one flat dict for the first gun); scopes: the zoom pictures' section (h2_scopes.build), None: the empty section."""
-    h = read_header(data)
+    h = read_header(data, limits)
     b = split(data, h)
     base = _Base(data, h, b)
     by_gun = _tags_by_gun(tags)

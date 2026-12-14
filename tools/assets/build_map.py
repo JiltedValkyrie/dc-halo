@@ -177,7 +177,8 @@ def steps(name):
         # bsp/<name>.att + attachments.json: the pctl / effe emitters of the placed objects (CE fidelity B1); after placements and bitmaps
         # (and vehicles, which moves it below)
         "attachments": [T + "export_attachments.py", *m],
-        "weapons": [T + "export_weapons.py", *m],
+        # export_weapons + the campaign's sword kind (kind 8); a match map swaps in mp_weapons.py
+        "weapons": [T + "campaign_sword_weapons.py", *m],
         "map-info": [T + "export_map_info.py", *m],
         "collision": [T + "convert_collision.py", *m],
         "door-collision": [T + "convert_door_collision.py", *m],
@@ -1026,7 +1027,7 @@ A10_STEPS = {
     "chunk-vis": ["tools/assets/export_chunk_vis.py"],   # bsp/<name>.vis: baked chunk visibility of the outdoor BSPs (src/chunkvis.h); needs bsp
     "attachments": ["tools/assets/export_attachments.py"],   # bsp/<name>.att + attachments.json: the pctl / effe emitters (CE fidelity B1); after placements and bitmaps
     "tags": ["tools/assets/export_tags.py"],
-    "weapons": ["tools/assets/export_weapons.py"],   # weapons.bin: weapon / grenade / actor variant / pickup tables, needs only the map
+    "weapons": ["tools/assets/campaign_sword_weapons.py"],   # needs only the map
     "map-info": ["tools/assets/export_map_info.py"],   # map.bin: starting profile, the hud tags (docs/MAPS.md)
     "campaign": ["tools/assets/inspect_campaign.py"],   # host evidence; needs tags
     "collision": ["tools/assets/convert_collision.py"],   # needs tags
