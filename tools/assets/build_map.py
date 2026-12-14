@@ -1033,7 +1033,7 @@ A10_STEPS = {
     "chunk-vis": ["tools/assets/export_chunk_vis.py"],   # bsp/<name>.vis: baked chunk visibility of the outdoor BSPs (src/chunkvis.h); needs bsp
     "attachments": ["tools/assets/export_attachments.py"],   # bsp/<name>.att + attachments.json: the pctl / effe emitters (CE fidelity B1); after placements and bitmaps
     "tags": ["tools/assets/export_tags.py"],
-    "weapons": ["tools/assets/campaign_sword_weapons.py"],   # needs only the map
+    "weapons": ["tools/assets/campaign_sword_weapons.py", "--map", "a10"],   # the empty sword kind
     "map-info": ["tools/assets/export_map_info.py"],   # map.bin: starting profile, the hud tags (docs/MAPS.md)
     "campaign": ["tools/assets/inspect_campaign.py"],   # host evidence; needs tags
     "collision": ["tools/assets/convert_collision.py"],   # needs tags
