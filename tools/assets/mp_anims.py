@@ -158,6 +158,8 @@ def main(argv):
     print(f"mp_anims: {name}: player unit pair {extra or 'none'}")
     import mp_h2_assets   # the Halo 2 gun's graph and node maps (#530), on the maps that host a Halo 2 arena
     mp_h2_assets.add_anims(name)
+    import mp_carrier_fp   # the carried flag's and ball's first-person arm clips
+    mp_carrier_fp.add_anims(name)
 
 
 if __name__ == "__main__":
