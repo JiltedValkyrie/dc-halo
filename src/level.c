@@ -61412,7 +61412,11 @@ static void mp_level_step(mp_run_t *r) {
         mp_bot_out_t *o = &r->out[b];
         if (o->fire || !m->game.p[b + 1].alive || mp_bot_unreachable(&r->bot[b], w.tick) || !mp_level_mode_goal(r, b + 1, goal, &hold)) continue;   /* #227: no route to it: its own roam */
         if (hold) o->move = 0;
-        else { mp_bot_go(&r->bot[b], &w, goal, o); mp_bot_climb(&r->bot[b], &w, o); }   /* #227 CLIMB: the type's route takes ladders too */
+        else {   /* #227 CLIMB: the type's route takes ladders and floor steps too */
+            mp_bot_go(&r->bot[b], &w, goal, o);
+            mp_bot_climb(&r->bot[b], &w, o);
+            mp_bot_step_jump(&r->bot[b], &w, o);
+        }
     }
     mp_level_tele_steer(r, base, bots);
     if (w.nav) mp_bots_plan_one(r->bot + base, bots, &w, r->work, 1);

@@ -175,6 +175,38 @@ class NavRules(unittest.TestCase):
         self.assertLessEqual(nb.NAV_RISE / nb.NAV_SAMPLE, 1.05)
         self.assertTrue(nb.walkable(Ramp(), (5.0, 5.0, 0.0), (11.0, 5.0, 2.0)))
 
+    def test_floor_steps_are_jump_links(self):
+        """A 0.4 wu floor step is no walk (over NAV_RISE) but is jumped; 0.8 wu is neither."""
+        class Step(arena_bake.Coll):
+            def __init__(self, high):
+                self.high = high
+            def solid(self, p):
+                x, y, z = p
+                top = self.high if x >= 5.0 else 0.0
+                return not (0.0 <= x <= 10.0 and 0.0 <= y <= 4.0) or z < top
+        low, top = (4.0, 2.0, 0.0), (6.0, 2.0, 0.4)
+        out = [[(1, nb.LINK_WALK, 2.0)], [(0, nb.LINK_WALK, 2.0)]]
+        self.assertFalse(nb.walkable(Step(0.4), low, top))
+        self.assertEqual(nb.step_links(Step(0.4), [low, top], out), 1)
+        self.assertEqual(out[0][0][1], nb.LINK_JUMP)
+        self.assertEqual(out[1][0][1], nb.LINK_WALK, "the way down is walked")
+        out = [[(1, nb.LINK_WALK, 2.0)], []]
+        self.assertEqual(nb.step_links(Step(0.8), [low, (6.0, 2.0, 0.8)], out), 0)
+        self.assertEqual(out[0][0][1], nb.LINK_WALK)
+
+    def test_steep_slope_is_not_a_jump_step(self):
+        """A 50 degree slope is too steep to walk but has no step face: it stays a walk link."""
+        class Steep(arena_bake.Coll):
+            def __init__(self):
+                pass
+            def solid(self, p):
+                x, y, z = p
+                return not (0.0 <= x <= 10.0 and 0.0 <= y <= 4.0) or z < max(0.0, (x - 5.0) * 1.19)
+        low, top = (4.0, 2.0, 0.0), (6.0, 2.0, 1.19)
+        out = [[(1, nb.LINK_WALK, 2.0)], []]
+        self.assertEqual(nb.step_links(Steep(), [low, top], out), 0)
+        self.assertEqual(out[0][0][1], nb.LINK_WALK)
+
     def test_bridge_off_the_grid(self):
         far = lambda nodes: [n for n in nodes if n[0] > 20.0]
         nodes, _, _ = nb.build(Ramp(), [(14.0, 5.0, 2.0)], nb.standable, steps=(1.0,), ramps=True, offsets=nb.NAV_OFFSETS)

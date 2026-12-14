@@ -1322,6 +1322,62 @@ static inline int mp_bot_low_link(const mp_bot_t *b, const mp_bot_world_t *w, co
     return 0;
 }
 
+/* A route link the bake marks JUMP is a floor step the body cannot walk up. At the step's near
+ * node, or once the walk has pressed on the step for MP_BOT_STEP_PRESS_TICKS, with the step's
+ * top still above the feet, the bot jumps toward the next node, at most every
+ * MP_BOT_STEP_COOL_TICKS. The bake checked the link's floor and chest ray, so there is no
+ * way-open test here (a ramp beyond the step would shut mp_bot_jump_open's 2 wu ray). The level
+ * jumps (mp_level_bot_jump) and steers in the air along unstick_dir. Only a step of its route,
+ * never a fight step. */
+#define MP_BOT_STEP_JUMP_WU 1.5f     /* jump only this near the node (2D) */
+#define MP_BOT_STEP_PRESS_TICKS 6    /* ticks of walk with no 0.5 wu of progress */
+#define MP_BOT_STEP_AT_WU 0.35f      /* at the step's near node: this near (2D) */
+#define MP_BOT_STEP_COOL_TICKS 20    /* a step jump again after this long, if it did not get up */
+#define MP_BOT_STEP_RISE_MIN_WU 0.15f   /* the node must be this far above the feet */
+#define MP_BOT_STEP_MIN_WU 0.05f     /* nearer than this (2D) there is no way to jump along */
+/* The node the route link walked now starts at, or MP_NAV_NONE. */
+static inline int mp_bot_link_from(const mp_bot_t *b) {
+    return b->route_i ? (int)b->route[b->route_i - 1] : (int)b->route_from;
+}
+
+static inline int mp_bot_step_link(const mp_bot_t *b, const mp_bot_world_t *w) {
+    if (!w->nav || b->route_i >= b->route_n)
+        return 0;
+    const int from = mp_bot_link_from(b);
+    if (from < 0 || (unsigned)from >= w->nav->node_count)
+        return 0;
+    const mp_nav_link_t *l = mp_bot_link_between(w->nav, (unsigned)from, b->route[b->route_i]);
+    return l && l->kind == MP_LINK_JUMP;
+}
+
+/* 1 when the body stands at the step's near node (2D), so the step face is right ahead. */
+static inline int mp_bot_at_step(const mp_bot_t *b, const mp_bot_world_t *w) {
+    const float *at = w->nav->nodes[mp_bot_link_from(b)].pos;
+    const float *me = w->body[b->self].pos;
+    const shz_vec2_t off = shz_vec2_init(at[0] - me[0], at[1] - me[1]);
+    return shz_vec2_magnitude_sqr(off) <= MP_BOT_STEP_AT_WU * MP_BOT_STEP_AT_WU;
+}
+
+static inline void mp_bot_step_jump(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
+    if (!o->move || o->climb || w->tick < b->hop_tick || !mp_bot_step_link(b, w))
+        return;
+    if (b->stuck_walk < MP_BOT_STEP_PRESS_TICKS && !mp_bot_at_step(b, w))
+        return;
+    const float *p = w->nav->nodes[b->route[b->route_i]].pos;
+    const float *me = w->body[b->self].pos;
+    if (o->move_to[0] != p[0] || o->move_to[1] != p[1] || p[2] - me[2] < MP_BOT_STEP_RISE_MIN_WU)
+        return;
+    const shz_vec2_t way = shz_vec2_init(p[0] - me[0], p[1] - me[1]);
+    const float len = shz_vec2_magnitude(way);
+    if (len > MP_BOT_STEP_JUMP_WU || len < MP_BOT_STEP_MIN_WU)
+        return;
+    const shz_vec2_t dir = shz_vec2_scale(way, shz_invf(len));
+    b->hop_tick = w->tick + MP_BOT_STEP_COOL_TICKS;
+    b->unstick_dir[0] = dir.x;
+    b->unstick_dir[1] = dir.y;
+    o->jump = 1;
+}
+
 /* #227 CLIMB runtime (b8, Lead; Junior's ladder bake 6571984d): on a ladder link of its route with height still to go, the bot pushes into the ladder face (the shaft node's xy:
  * the climbable surfaces' centre; its links are all ladder links) and the level gives the mover a look up or down: OpenCE's mover takes a climbable surface the biped faces as
  * its ground (bipeds.c:2841 support rule) and moves along that wall by the aim projected on it, the z x5 (bipeds.c:2503-2531, bipmove.c wall branch); with a level aim the
@@ -1410,6 +1466,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     }
     mp_bot_teabag(b, w, s, o);
     mp_bot_climb(b, w, o);
+    mp_bot_step_jump(b, w, o);
     mp_bot_stuck(b, w, o);
     mp_bot_avoid(b, w, o);
     if (o->move && !(w->tick < b->unstick_until && b->unstick_kind == MP_UNSTICK_CROUCH)) o->crouch = 0;   /* a bot that walks (a grenade to run from) stands; #169 S1: the crouched recovery walk stays down */

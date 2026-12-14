@@ -780,6 +780,61 @@ int main(void) {
         CHECK(o.move && !o.jump, "the jump is asked once");
         world.nav = NULL;
     }
+    /* A route link marked JUMP (a floor step): pressed on it for a few ticks, the bot jumps once */
+    {
+        reset(1);
+        grid();
+        world.nav = &nav;
+        world.stuck_watch = 1;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 3);
+        nodes[1].pos[0] = 1.0f;
+        nodes[1].pos[2] = 0.5f;
+        links[0].kind = MP_LINK_JUMP;   /* node 0 to node 1 */
+        b.route[0] = 1;
+        b.route_n = 1;
+        b.route_i = 0;
+        b.route_from = 0;
+        body[0].pos[0] = 0.6f;
+        body[0].pos[1] = 0.0f;
+        world.tick = 100;
+        memset(&o, 0, sizeof(o));
+        o.move = 1;
+        dce_memcpy(o.move_to, nodes[1].pos, sizeof(o.move_to));
+        b.stuck_walk = MP_BOT_STEP_PRESS_TICKS - 1;
+        mp_bot_step_jump(&b, &world, &o);
+        CHECK(!o.jump, "a step link: no jump before the walk has pressed on it");
+        body[0].pos[0] = 0.2f;   /* at the step's near node: the step face is right ahead */
+        b.stuck_walk = 0;
+        mp_bot_step_jump(&b, &world, &o);
+        CHECK(o.jump, "a step link: at its near node, one jump at once");
+        o.jump = 0;
+        b.hop_tick = 0;
+        body[0].pos[0] = 0.6f;
+        b.stuck_walk = MP_BOT_STEP_PRESS_TICKS;
+        mp_bot_step_jump(&b, &world, &o);
+        CHECK(o.jump && b.unstick_dir[0] > 0.99f,
+              "a step link: pressed on it, one jump toward the node");
+        memset(&o, 0, sizeof(o));
+        o.move = 1;
+        dce_memcpy(o.move_to, nodes[1].pos, sizeof(o.move_to));
+        mp_bot_step_jump(&b, &world, &o);
+        CHECK(!o.jump, "a step link: no second jump in the cooldown");
+        world.tick += MP_BOT_STEP_COOL_TICKS;
+        mp_bot_step_jump(&b, &world, &o);
+        CHECK(o.jump, "a step link: it jumps again when the cooldown is over");
+        memset(&o, 0, sizeof(o));
+        o.move = 1;
+        dce_memcpy(o.move_to, nodes[1].pos, sizeof(o.move_to));
+        world.tick += MP_BOT_STEP_COOL_TICKS;
+        body[0].pos[2] = 0.45f;
+        mp_bot_step_jump(&b, &world, &o);
+        CHECK(!o.jump, "a step link: on top of the step it does not jump");
+        body[0].pos[2] = 0.0f;
+        links[0].kind = MP_LINK_WALK;
+        mp_bot_step_jump(&b, &world, &o);
+        CHECK(!o.jump, "a plain walk link is never jumped");
+        world.nav = NULL;
+    }
     /* #256 (her rule 2026-11-10: a bot pushing against something goes a random way after about 1 s, never off a cliff): a wall 0.5 wu ahead (the hop's way is shut at the
      * chest), a ledge 0.5 wu to its -y side. Every recovery walks an open way with floor: not into the wall, not over the ledge. Boxed in with no floor anywhere: it stands. */
     {

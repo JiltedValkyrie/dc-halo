@@ -263,6 +263,7 @@ int main(int argc, char **argv) {
                     shz_vec2_init(nav.nodes[explore[i]].pos[0], nav.nodes[explore[i]].pos[1])) < 0.6f) explore[i] = (int16_t)(next() % nav.node_count);
             mp_bot_go(&bot[i], &w, nav.nodes[explore[i]].pos, &out[i]);
             mp_bot_climb(&bot[i], &w, &out[i]);
+            mp_bot_step_jump(&bot[i], &w, &out[i]);
         }
         mp_bots_plan_one(bot, n, &w, &work, 1);
         for (int i = 0; i < n; i++) {

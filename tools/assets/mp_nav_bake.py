@@ -80,6 +80,9 @@ RING = ((NAV_FOOT, 0.0), (-NAV_FOOT, 0.0), (0.0, NAV_FOOT), (0.0, -NAV_FOOT), (0
         (0.7071 * NAV_FOOT, -0.7071 * NAV_FOOT), (-0.7071 * NAV_FOOT, 0.7071 * NAV_FOOT))
 NAV_SAMPLE = 0.25    # wu between the floor samples of a ramp walk (walkable)
 NAV_RISE = 0.245    # wu the floor may rise or fall from one sample to the next: just under 45 degrees. The mover walks a floor with normal k >= 0.7071 (cyborg_mp maximum_slope_angle 0.7854; OpenCE units/bipeds.c:2821-2862, 2026-11-03), and a slope of exactly 45 degrees (0.25 per 0.25 wu) sits on that limit, where float rounding can stop it; 0.245 keeps a margin
+NAV_STEP_FACE = 0.12   # wu the floor must jump within a fifth of a sample: a step face, not a slope
+NAV_FACE_PARTS = 5
+NAV_JUMP_STEP = 0.65   # wu a floor step may rise and still be jumped (bot jump top is 0.69)
 NEIGHBOURS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 HEADER = struct.Struct("<4s4H")
 NODE = struct.Struct("<3fHH")
@@ -1117,6 +1120,59 @@ def thin_wall_links(coll, nodes, out, walls=None):
     return cut, kept
 
 
+def step_links(coll, nodes, out):
+    """How many walk links are marked JUMP: a link whose floor steps up more than NAV_RISE between
+    two samples (walkable fails) but never more than NAV_JUMP_STEP, and has floor all the way. A
+    body cannot walk up such a step; it jumps it. Only links that rise are marked, a step down is
+    still walked off. out changes in place."""
+    marked = 0
+    for a, row in enumerate(out):
+        for i, (to, kind, cost) in enumerate(row):
+            if kind != LINK_WALK or walkable(coll, nodes[a], nodes[to]):
+                continue
+            if jump_step(coll, nodes[a], nodes[to]):
+                row[i] = (to, LINK_JUMP, cost)
+                marked += 1
+    return marked
+
+
+def has_step_face(coll, a, b, t0, t1, z0):
+    """True when the floor from fraction t0 to t1 of the way a to b (starting at height z0)
+    jumps by NAV_STEP_FACE or more within one of NAV_FACE_PARTS parts: a step face, not a
+    slope too steep to walk."""
+    prev = z0
+    for k in range(1, NAV_FACE_PARTS + 1):
+        t = t0 + (t1 - t0) * k / NAV_FACE_PARTS
+        x = a[0] + (b[0] - a[0]) * t
+        y = a[1] + (b[1] - a[1]) * t
+        f = coll.floor(x, y, prev, below=NAV_RISE + 0.05, above=NAV_JUMP_STEP + 0.05)
+        if f is None:
+            return False
+        if f - prev >= NAV_STEP_FACE:
+            return True
+        prev = f
+    return False
+
+
+def jump_step(coll, a, b):
+    """True when the floor from a to b has floor at every sample, rises at most NAV_JUMP_STEP
+    between two samples, and at least one rise over NAV_RISE is a step face."""
+    n = max(int(math.ceil(math.dist(a[:2], b[:2]) / NAV_SAMPLE)), 1)
+    prev = a[2]
+    stepped = False
+    for s in range(1, n + 1):
+        t = s / n
+        x = a[0] + (b[0] - a[0]) * t
+        y = a[1] + (b[1] - a[1]) * t
+        f = coll.floor(x, y, prev, below=NAV_RISE + 0.05, above=NAV_JUMP_STEP + 0.05)
+        if f is None or f - prev > NAV_JUMP_STEP:
+            return False
+        if f - prev > NAV_RISE and has_step_face(coll, a, b, (s - 1) / n, t, prev):
+            stepped = True
+        prev = f
+    return stepped and abs(prev - b[2]) <= NAV_RISE
+
+
 def relink(coll, nodes, out, i):
     """Give node i the links flood() would make to its nearest nodes, both ways, in place of
     its walk, crouch and drop links. Its climb, jump and teleport links stay as they were, so
@@ -1302,6 +1358,7 @@ def main(argv):
     trained = None
     if train_path(argv[2]).is_file():
         out, trained = apply_training(coll, nodes, out, read_training(train_path(argv[2])))
+    jumps = step_links(coll, nodes, out)
     data = pack(nodes, out)
     Path(argv[2]).write_bytes(data)
     kinds = [k for row in out for _, k, _ in row]
@@ -1311,6 +1368,7 @@ def main(argv):
     if gate_added:
         print(f"mp_nav_bake: {gate_added} more pocket waypoints for far starts / CTF flags")
     print(f"mp_nav_bake: thin walls: {thin_cut} links cut, {thin_kept} kept (only way in)")
+    print(f"mp_nav_bake: {jumps} step links marked jump")
     if trained is not None:
         print("mp_nav_bake: training " + ", ".join(f"{k} {v}" for k, v in trained.items()))
     return 0
