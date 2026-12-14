@@ -1,9 +1,10 @@
 /* #569 MULTIPLAYER: Zanzibar's house gate. MP ELF only (level.c mp_gate_*).
  * The gate's moving parts (two halves, two locks, four bars, two folding ramps of two pieces) are prop rows of the arena's .pl, each its own model; the keypad on
  * the gate house wall opens the gate. gate_<arena>.bin in the host folder (tools/assets/h2_gate.py) says how they move:
- *   head 96 B   'DCGT', version u32 (1), parts u32, frames u32, rate f32 (position a second), sound tag u32 (0xFFFFFFFF none), gate position f32 x3,
+ *   head 100 B  'DCGT', version u32 (2), parts u32, frames u32, rate f32 (position a second), sound tag u32 (0xFFFFFFFF none), gate position f32 x3,
  *               gate yaw pitch roll f32 x3, gate centre f32 x3 (world: the sound), keypad centre f32 x3, keypad forward f32 x3 (world, unit), keypad radius f32,
- *               keypad flags u32 (MP_GATE_KEY_*), acceleration f32 (position a second squared; 0: full speed in one tick)
+ *               keypad flags u32 (MP_GATE_KEY_*), acceleration f32 (position a second squared; 0: full speed in one tick),
+ *               opened sound tag u32 (0xFFFFFFFF none)
  *   parts       x 32 B { model tag u32, flags u32 (bit 0 solid until open), box lo f32 x3, box hi f32 x3 (the part's own space) }
  *   frames      parts x frames x 28 B { rotation quaternion x y z w f32 x4, position f32 x3 }: the part's space -> the gate's model space; frame 0 closed
  * Rules (OpenCE, the semantics a control and a machine have there):
@@ -18,11 +19,15 @@
  * DEPARTURES: the action is the reload button HELD (SWAP_HOLD_TICKS, as a weapon take). Two reasons: Dreamcast correctness (action and reload share one button
  * here, so a tap must still reload) and Halo 2's gate (its prompt is "Hold ... to open the gate"). A round puts the gate back: every round is a fresh load
  * (OpenCE has no rounds and places a device once per map load, game.c:709). The host owns the gate: ITEMS bit MP_ITEM_SYNC_GATE_BIT (mp_damage.h).
- * The open sound plays at the gate on every machine when its gate starts to open. */
+ * The open sound plays at the gate on every machine when its gate starts to open (Halo 2: the
+ * machine's positive start effect). The opened sound plays when the position reaches 1.0 (its
+ * positive stop effect; OpenCE devices/devices.c 510-522, Halo 2 devices.cpp 1295-1298). A guest
+ * that joins to a gate already open hears neither. */
 #ifndef DCE_MP_GATE_H
 #define DCE_MP_GATE_H
 
-#define MP_GATE_HEAD_BYTES 96u
+#define MP_GATE_HEAD_BYTES 100u
+#define MP_GATE_VERSION 2u
 #define MP_GATE_PART_BYTES 32u
 #define MP_GATE_FRAME_BYTES 28u
 #define MP_GATE_PARTS_MAX 16u

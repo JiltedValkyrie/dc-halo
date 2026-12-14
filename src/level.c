@@ -14830,7 +14830,7 @@ typedef struct { float q[4], t[3]; } mp_gate_frame_t;   /* the file's 28 B row *
 static struct {
     mp_gate_frame_t *frame;   /* parts x frames, part major: this load's (malloc) */
     float pos[3], g[9], centre[3], key_centre[3], key_fwd[3], key_radius, rate, accel, position, velocity, posed;   /* velocity: position a tick */
-    uint32_t sound, tick;
+    uint32_t sound, sound_done, tick;
     int16_t placement[MP_GATE_PARTS_MAX], box[MP_GATE_PARTS_MAX];
     uint8_t on, parts, frames, open, heard, offer, key_flags, pad;
 } mp_gate;
@@ -14865,7 +14865,8 @@ static void mp_gate_load(const char *name) {
     if (!read_at(f, 0, head, sizeof(head))) why = "short file";
     else {
         dce_memcpy(word, head, sizeof(word)); dce_memcpy(v, head + 24, sizeof(v));   /* magic, version, parts, frames, rate, sound; then the 16 floats from +24 */
-        if (memcmp(head, "DCGT", 4) || word[1] != 1u) why = "not a version 1 gate table";
+        if (memcmp(head, "DCGT", 4) || word[1] != MP_GATE_VERSION)
+            why = "not a version 2 gate table";
         else if (!word[2] || word[2] > MP_GATE_PARTS_MAX || word[3] < 2u || word[3] > MP_GATE_FRAMES_MAX) why = "part or frame count out of range";
         else if (devices.dev[MP_GATE_ID].valid) why = "its device id is taken";
         else for (unsigned b = 0; b < devices.count; b++) if (devices.boxes[b].id == MP_GATE_ID) { why = "its device id is taken"; break; }
@@ -14877,6 +14878,7 @@ static void mp_gate_load(const char *name) {
         mp_gate.key_radius = v[15];
         dce_memcpy(word, head + 88, 4); mp_gate.key_flags = (uint8_t)(word[0] & (MP_GATE_KEY_BOTH_SIDES | MP_GATE_KEY_NOT_USABLE));
         dce_memcpy(&mp_gate.accel, head + 92, 4);
+        dce_memcpy(&mp_gate.sound_done, head + 96, 4);
         if (!(mp_gate.accel > 0.0f)) mp_gate.accel = mp_gate.rate / GP_STEP;   /* none in the table: full speed in one tick */
         euler_ce_rotation(v[3], v[4], v[5], 0.0f, mp_gate.g);
         const size_t bytes = (size_t)mp_gate.parts * mp_gate.frames * sizeof(mp_gate_frame_t);
@@ -14930,8 +14932,15 @@ static void mp_gate_frame(void) {
     if (!mp_gate.on) return;
     const uint32_t ticks = gameplay.tick - mp_gate.tick;
     mp_gate.tick = gameplay.tick;
-    for (uint32_t t = 0; mp_gate.open && mp_gate.position < 1.0f && t < ticks && t < 30u; t++)   /* devices.c:470-507: once a tick, toward 1.0 */
-        (void)mp_gate_accelerate(&mp_gate.position, &mp_gate.velocity, 1.0f, mp_gate.accel * GP_STEP * GP_STEP, mp_gate.rate * GP_STEP);
+    const float acc = mp_gate.accel * GP_STEP * GP_STEP;
+    const float maxv = mp_gate.rate * GP_STEP;
+    for (uint32_t t = 0; mp_gate.open && mp_gate.position < 1.0f && t < ticks && t < 30u; t++) {   /* devices.c:470-507: once a tick, toward 1.0 */
+        (void)mp_gate_accelerate(&mp_gate.position, &mp_gate.velocity, 1.0f, acc, maxv);
+        if (mp_gate.position < 1.0f)
+            continue;   /* the loop ends at 1.0, so this is the one tick that reaches it */
+        /* the positive stop effect: the gate is all the way open */
+        device_sound(mp_gate.centre, mp_gate.sound_done, 200, MP_GATE_SOUND_MIN, MP_GATE_SOUND_MAX);
+    }
     if (mp_gate.position == mp_gate.posed) return;
     mp_gate.posed = mp_gate.position;
     const float at = mp_gate.position * (float)(mp_gate.frames - 1u);

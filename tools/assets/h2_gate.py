@@ -27,20 +27,27 @@ What the map holds (zanzibar.map, read 2026-12-11):
     gate and keypad have power group -1 (a new group at 1.0, devices.c:1035-1039) and position group 0; the not usable bit (4) is clear.
   obje +0x04 bounding radius (keypad 0.2, gate 2.56), +0x08 bounding offset (gate 1.07 up): LIKELY (the values fit the meshes).
   the scenario's device group 0 "gate": initial value 0, flags 1 (changes only once); gate and keypad both name it.
-  the open sound sound\ambience\device_machines\zanzibar_house_gate\house_gate_open: one permutation, 6.08 s, 44.1 kHz stereo.
+  the open sound sound\ambience\device_machines\zanzibar_house_gate\house_gate_open: one permutation,
+    6.08 s, 44.1 kHz stereo. It is the machine's positive start effect (+0xE0, a snd! tag; decomp
+    devices.cpp 1297, OpenCE devices.c 521-522): it plays when the gate starts to move.
+  the opened sound ...\house_gate_opened: one permutation, 8.64 s, 44.1 kHz stereo. It is the positive
+    stop effect (+0xF0; decomp devices.cpp 1295, OpenCE devices.c 510-511): it plays when the gate
+    reaches its end while opening. The negative effects (+0xE8, +0xF8) are empty: closing is silent.
 
 Each part becomes a prop model whose vertices are in the part's own node space (model space less the node's bind position; every bind rotation is identity), placed at
 rest where the bind pose puts it; the table gives, for each part and frame, the part's rotation and position in the gate's model space.
 
 Table 'DCGT' (gate_<arena>.bin in the host folder, little endian, every field 4 byte aligned):
-  head 96 B   'DCGT', version u32 (1), parts u32, frames u32, rate f32 (position a second), sound tag u32 (0xFFFFFFFF none),
+  head 100 B  'DCGT', version u32 (2), parts u32, frames u32, rate f32 (position a second), sound tag u32 (0xFFFFFFFF none),
               gate position f32 x3, gate yaw pitch roll f32 x3 (radians, as the .pl rows), gate centre f32 x3 (world, the sound's place),
               keypad centre f32 x3 (world), keypad forward f32 x3 (world, unit), keypad radius f32, keypad flags u32 (bit 0 usable from both sides, bit 1 not usable),
-              acceleration f32 (position a second squared)
+              acceleration f32 (position a second squared), opened sound tag u32 (0xFFFFFFFF none)
   parts       x 32 B { model tag u32, flags u32 (bit 0 solid while closed or moving), box lo f32 x3, box hi f32 x3 (the part's own space) }
   frames      parts x frames x 28 B { rotation quaternion f32 x4 (x y z w, standard), position f32 x3 }: the part's space -> the gate's model space
 
-The sound: one block `h2gate` (area zanzibar), tag SOUND_TAG, mono at SOUND_RATE (6.08 s fits the 65,534 sample cap below 10,778 Hz).
+The sounds: one block `h2gate` (area zanzibar) with two entries, mono. SOUND_TAG (open) is baked
+at SOUND_RATE (6.08 s fits the 65,534 sample cap below 10,778 Hz); SOUND_DONE_TAG (opened, 8.64 s)
+at SOUND_DONE_RATE (the cap allows 7,584 Hz at most).
 Output of the sound step (assets_build/<host>/): h2gate/open.dat, sfx/play_blocks_h2gate.json (read by sfx_areas.py), h2gate/h2gate.json (the report)."""
 import json
 import struct
@@ -54,22 +61,26 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 BS = chr(92)
+SOUND_DIR = ("sound", "ambience", "device_machines", "zanzibar_house_gate")
 GATES = {
     "zanzibar": dict(machine=BS.join(("scenarios", "objects", "multi", "zanzibar", "house_gate", "house_gate")),
                      control=BS.join(("scenarios", "objects", "multi", "zanzibar", "gate_control", "house_gate_control")),
-                     sound=BS.join(("sound", "ambience", "device_machines", "zanzibar_house_gate", "house_gate_open"))),
+                     sound=BS.join(SOUND_DIR + ("house_gate_open",)),
+                     opened=BS.join(SOUND_DIR + ("house_gate_opened",))),
 }
 HEAD = b"DCGT"
-VERSION = 1
-HEAD_ROW = struct.Struct("<4sIIIfI3f3f3f3f3ffIf")
+VERSION = 2
+HEAD_ROW = struct.Struct("<4sIIIfI3f3f3f3f3ffIfI")
 PART_ROW = struct.Struct("<II3f3f")
 FRAME_ROW = struct.Struct("<4f3f")
-assert HEAD_ROW.size == 96 and PART_ROW.size == 32 and FRAME_ROW.size == 28
+assert HEAD_ROW.size == 100 and PART_ROW.size == 32 and FRAME_ROW.size == 28
 PART_SOLID = 1
 # apart from the other synthetic sfx tags (h2snd 0x4F560000, vehicle_audio 0x4F570000,
 # h2_ambience 0x4F580000, mp_banshee_audio 0x4F5A0000, mp_h2_sounds 0x4D570000)
 SOUND_TAG = 0x4F590000
+SOUND_DONE_TAG = 0x4F590001   # the opened sound: the same block, a second entry
 SOUND_RATE = 10500
+SOUND_DONE_RATE = 7500      # 8.64 s x 7,500 = 64,808 samples, under the AICA's 65,534
 SOUND_BLOCK = "h2gate"
 MACH_RATE = 0xC8          # mach: powered position speed, position a second (h2_props.spin)
 MACH_ACCEL = 0xCC         # mach: powered position acceleration, a second squared
@@ -210,7 +221,9 @@ def table(gate, tags) -> bytes:
     """the 'DCGT' table of a split() gate; tags: the model tag of each part, in gate["parts"] order"""
     k = gate["keypad"] or dict(centre=np.zeros(3), forward=np.array([1.0, 0.0, 0.0]), radius=0.0, flags=0)
     out = bytearray(HEAD_ROW.pack(HEAD, VERSION, len(gate["parts"]), gate["frames"], gate["rate"], SOUND_TAG,
-                                  *gate["position"], *gate["angles"], *gate["centre"], *k["centre"], *k["forward"], k["radius"], k["flags"], gate["accel"]))
+                                  *gate["position"], *gate["angles"], *gate["centre"],
+                                  *k["centre"], *k["forward"], k["radius"], k["flags"],
+                                  gate["accel"], SOUND_DONE_TAG))
     for p, tag in zip(gate["parts"], tags):
         out += PART_ROW.pack(tag, PART_SOLID if p["solid"] else 0, *p["lo"], *p["hi"])
     for p in gate["parts"]:
@@ -233,19 +246,21 @@ def arenas_of(host: str) -> list:
     return [a for a in GATES if mp_maps.MP_H2_HOSTED.get(a) == host and a in mp_maps.MP_H2_OBJECTS and h2map.find_map(a + ".map") is not None]
 
 
-def bake_sound(mp, name: str, tmp: Path) -> dict:
-    """the first permutation of `name`, mono at SOUND_RATE, AICA ADPCM: dict(data, size, rate, samples, seconds)"""
+def bake_sound(mp, name: str, tmp: Path, out_rate: int = SOUND_RATE) -> dict:
+    """the first permutation of `name`, mono at out_rate, AICA ADPCM:
+    dict(data, size, rate, samples, seconds)"""
     import ambient_bank as ab
     import h2snd
     rate, enc, comp, perms = h2snd.read_leaf(mp, name)
     if rate is None or comp != h2snd.XBOX_ADPCM or enc not in (0, 1) or not perms:
         raise ValueError(f"{name}: encoding {enc} compression {comp} rate {rate} (expected mono or stereo Xbox ADPCM)")
     ch = 2 if enc == 1 else 1
-    pcm = ab.decode_chain([perms[0][1]], 1, rate, ch, h2snd.ffmpeg_path(), SOUND_RATE, tmp, "h2gate")
+    pcm = ab.decode_chain([perms[0][1]], 1, rate, ch, h2snd.ffmpeg_path(), out_rate, tmp, "h2gate")
     if len(pcm) > 65534:
-        raise ValueError(f"{name}: {len(pcm)} samples at {SOUND_RATE} Hz, past the AICA's 65,534")
-    data = ab.adpcm(pcm, SOUND_RATE, h2snd.kos_wav2adpcm(), tmp, "h2gate")
-    return dict(data=data, size=len(data), rate=SOUND_RATE, samples=len(pcm), seconds=round(len(pcm) / SOUND_RATE, 3))
+        raise ValueError(f"{name}: {len(pcm)} samples at {out_rate} Hz, past the AICA's 65,534")
+    data = ab.adpcm(pcm, out_rate, h2snd.kos_wav2adpcm(), tmp, "h2gate")
+    seconds = round(len(pcm) / out_rate, 3)
+    return dict(data=data, size=len(data), rate=out_rate, samples=len(pcm), seconds=seconds)
 
 
 def export(host: str, plan_only: bool = False):
@@ -266,15 +281,30 @@ def export(host: str, plan_only: bool = False):
         try:
             with tempfile.TemporaryDirectory() as t:
                 s = bake_sound(mp, GATES[arena]["sound"], Path(t))
+                done = bake_sound(mp, GATES[arena]["opened"], Path(t), SOUND_DONE_RATE)
         finally:
             mp.close()
         while len(data) % 32:
             data.append(0)
-        blocks.append(dict(name=SOUND_BLOCK, bsps=[arena], entries=[dict(tag=SOUND_TAG, file="h2gate/open.dat", offset=len(data), size=s["size"], rate=s["rate"],
-                                                                         channels=1, samples=s["samples"])]))
-        data += s["data"]
-        rep["arenas"][arena] = dict(bytes=s["size"], aica_bytes=(s["size"] + 31) // 32 * 32, seconds=s["seconds"], rate=s["rate"])
-        print(f"h2_gate {host}: {arena} open sound {s['seconds']} s at {s['rate']} Hz, {s['size'] / 1024:.1f} KB of AICA ({'planned only' if plan_only else 'written'})")
+        entries = []
+        for tag, sound in ((SOUND_TAG, s), (SOUND_DONE_TAG, done)):
+            while len(data) % 32:
+                data.append(0)
+            entries.append(dict(tag=tag, file="h2gate/open.dat", offset=len(data),
+                                size=sound["size"], rate=sound["rate"],
+                                channels=1, samples=sound["samples"]))
+            data += sound["data"]
+        blocks.append(dict(name=SOUND_BLOCK, bsps=[arena], entries=entries))
+        aica = sum((x["size"] + 31) // 32 * 32 for x in (s, done))
+        rep["arenas"][arena] = dict(
+            bytes=s["size"] + done["size"], aica_bytes=aica,
+            open=dict(bytes=s["size"], seconds=s["seconds"], rate=s["rate"]),
+            opened=dict(bytes=done["size"], seconds=done["seconds"], rate=done["rate"]))
+        for label, sound in (("open", s), ("opened", done)):
+            kb = sound["size"] / 1024
+            how = "planned only" if plan_only else "written"
+            print(f"h2_gate {host}: {arena} {label} sound {sound['seconds']} s at "
+                  f"{sound['rate']} Hz, {kb:.1f} KB of AICA ({how})")
     if len(blocks) > 1:
         raise ValueError(f"h2_gate {host}: one block name, {len(blocks)} arenas")
     if not plan_only:

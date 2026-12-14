@@ -468,14 +468,14 @@ def check_spin(ctx):
 
 
 def check_gate(ctx):
-    """gate_<arena>.bin 'DCGT' (src/mp_gate.h) | 96 B head | parts x 32 B | parts x frames x 28 B (level.c mp_gate_load: head and part rows read_at into
+    """gate_<arena>.bin 'DCGT' (src/mp_gate.h) | 100 B head | parts x 32 B | parts x frames x 28 B (level.c mp_gate_load: head and part rows read_at into
     byte arrays and memcpy; the frames read_at into a malloc block, so their file offset is not the read offset)."""
     d = ctx.data
-    if d[:4] != b"DCGT" or len(d) < 96:
+    if d[:4] != b"DCGT" or len(d) < 100:
         return [Table(f"{ctx.rel}: not DCGT", 0, 1, "src/level.c mp_gate_load")]
     parts, frames = u32(d, 8), u32(d, 12)
-    return [Table(f"{ctx.rel}: head 96 B", 0, 1, "src/level.c mp_gate_load read_at(head), memcpy", note="memcpy"),
-            Table(f"{ctx.rel}: part rows x{parts} (32 B)", 96, 1, "src/level.c mp_gate_load read_at(row), memcpy tag / flags / box", count=parts, stride=32,
+    return [Table(f"{ctx.rel}: head 100 B", 0, 1, "src/level.c mp_gate_load read_at(head), memcpy", note="memcpy"),
+            Table(f"{ctx.rel}: part rows x{parts} (32 B)", 100, 1, "src/level.c mp_gate_load read_at(row), memcpy tag / flags / box", count=parts, stride=32,
                   note="memcpy"),
             Table(f"{ctx.rel}: frames x{parts * frames} (28 B, read into a malloc block)", 0, 4, "src/level.c mp_gate_load mp_gate.frame = malloc, typed float q / t",
                   count=parts * frames, stride=28, note="block offset: the read lands at the block's start")]
