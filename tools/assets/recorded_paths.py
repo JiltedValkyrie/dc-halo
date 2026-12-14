@@ -16,6 +16,7 @@ Stream (version 4, unit control data version 4):
 """
 import json
 import math
+import os
 from pathlib import Path
 import struct
 import sys
@@ -905,6 +906,26 @@ def ground_margin(m, terrain, s, reach=30.0):
 # `clearance` is the distance to the nearest surface; a mass point sphere of radius r touches the level when it is <= r.
 # The render BSP above is NOT a substitute: it holds surfaces a Pelican flies through (its recorded flights cross them).
 # ---------------------------------------------------------------------------------------------------------------------------------
+def probe_sources_hash(sources):
+    """A short hash of the probe DLL's sources: a changed source gets a new DLL name, so a DLL that
+    another map job has loaded is never rebuilt in place (#624)."""
+    import hashlib
+    h = hashlib.sha256()
+    for p in sources:
+        h.update(Path(p).read_bytes())
+    return h.hexdigest()[:12]
+
+
+def probe_publish(own, dll):
+    """Move this process's build into place; when another job won the race, its DLL is the same
+    build, so ours is left and the published one is loaded."""
+    try:
+        os.replace(own, dll)
+    except PermissionError:
+        return dll if dll.exists() else own
+    return dll
+
+
 class PlaneProbe:
     _lib = None
 
@@ -914,16 +935,19 @@ class PlaneProbe:
             root = Path(__file__).resolve().parents[2]
             work = Path(work or (Path(tempfile.gettempdir()) / "dchalo_plane_probe"))   # a loaded DLL cannot be deleted on Windows: keep one
             work.mkdir(parents=True, exist_ok=True)
-            dll = work / "plane_probe.dll"
             sources = [root / "tests/plane_probe.c", root / "src/collision.c", root / "src/collision.h"]
-            if not dll.exists() or dll.stat().st_mtime < max(p.stat().st_mtime for p in sources):
+            dll = work / f"plane_probe-{probe_sources_hash(sources)}.dll"
+            if not dll.exists():
+                # This process's own build: no map job writes a file another job has loaded.
+                own = work / f"{dll.stem}.{os.getpid()}.dll"
                 if not shutil.which("gcc"):
                     raise RuntimeError("the plane probe needs a host gcc (MinGW first on PATH: C:/msys64/mingw64/bin, tests/plane_probe.c is built as a DLL)")
                 cmd = [shutil.which("gcc"), "-std=gnu17", "-O2", "-shared", "-Dmemalign(a,n)=malloc(n)", "-I", str(root / "src"),
                        "-I", str(root / "third_party/SH4DER-PVR/third_party/sh4zam/include"), str(root / "tests/plane_probe.c"), str(root / "src/collision.c"),
-                       "-o", str(dll), "-lm"]
+                       "-o", str(own), "-lm"]
                 r = subprocess.run(cmd, capture_output=True, text=True)
                 if r.returncode: raise RuntimeError(r.stdout + r.stderr)
+                dll = probe_publish(own, dll)
             lib = ctypes.CDLL(str(dll))
             lib.pp_load.argtypes = [ctypes.c_char_p]
             lib.pp_ground.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]

@@ -37,7 +37,7 @@ static const rumble_shake_t ws_def[WS_TYPES] = {
 };
 
 /* The plasma pistol's charged shot also kicks the view: the temporary camera impulse of its
-   trigger's firing damage effect (jpt! "plasma pistol	rigger overcharge": 0.2 s, early,
+   trigger's firing damage effect (jpt! "plasma pistol, trigger overcharge": 0.2 s, early,
    1.5 deg, 0.1 wu, jitter 0.01 wu; read with halotags on b40). It is the only Halo CE trigger
    with one: the other triggers' impulses are 0 (b40, shotgun on c10 and d40). */
 static const rumble_camera_t ws_charged_impulse = {
