@@ -1,5 +1,8 @@
 #include "map.h"
 #include "menu.h"
+#if defined(MP_SPECTATE) && MP_SPECTATE
+int menu_mp_spectate;
+#endif
 #include "lang.h"
 #include "pvr_fx.h"   /* #303: the SH4DER rows' step counts (plain header) */
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
@@ -2519,6 +2522,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             default: return MENU_SILENT;
             }
         }
+#if defined(MP_SPECTATE) && MP_SPECTATE
+        if ((pressed & (INPUT_ACCEPT | INPUT_DEFAULT)) && m->mp_row == MP_ROW_START)
+            menu_mp_spectate = (pressed & INPUT_DEFAULT) && menu_mp_offline(m);
+        if ((pressed & INPUT_DEFAULT) && menu_mp_spectate)
+            pressed |= INPUT_ACCEPT;   /* Y starts the offline match as a spectator */
+#endif
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->mp_row == MP_ROW_XPLAY) { mp_lan_xplay_step(m, 1); m->dirty = 1; return MENU_MOVE; }
         if (m->mp_row == MP_ROW_OPTIONS) { m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 1; return MENU_ACCEPT; }   /* UI-12 */

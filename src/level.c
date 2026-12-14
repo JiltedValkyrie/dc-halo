@@ -604,6 +604,27 @@ static int sdead_active, sdead_on;   /* camera_set_dead's scripted dead camera (
 static deadcam_view_t sdead_view;
 static deadcam_view_t dead_view;
 static int dead_view_on;
+#ifndef MP_SPECTATE
+#define MP_SPECTATE 0   /* 1 only from a dev MP image's -D (mk/mp.mk): the spectator camera */
+#endif
+#if MP_SPECTATE
+#include "spec_cam.h"
+static int spec_on;            /* this match is watched: the human never spawns */
+static int spec_hud_hidden;
+static int spec_follow;        /* the followed match player; 0 none yet */
+static spec_cam_t spec_cam;
+static deadcam_view_t spec_view;
+static int spec_view_on;
+static void spec_input(const cont_state_t *st, unsigned previous, float dt);
+static void spec_frame(void);
+static void spec_listen(void);
+/* Y hid the HUD of a watched match: the match's markers and prompts go with it. */
+static int spec_clean(void) {
+    return spec_on && spec_hud_hidden;
+}
+#else
+#define spec_clean() 0
+#endif
 static void player_death_reset(void);
 static void conv_gate_reset(void);   /* F26 conversation gates (below, with level_board_dest) */
 static void conv_gate_frame(void);
@@ -33642,6 +33663,10 @@ static void draw_weapon_effects(void) {
     hud_frame_t f;
     dce_memset(&f, 0, sizeof(f));
     f.visible = (!campaign_mode || !gameplay.player.dead) && !(campaign_mode && scam.on && scam.have);   /* hud.c:1502-1519 / first_person_weapons.c:675: only a scripted camera (camera_control true) hides the weapon and the HUD pieces; cinematic_start alone hides nothing, the scripts' show_hud false does (hud_hide) */
+#if MP_SPECTATE
+    if (spec_on && spec_hud_hidden)
+        f.visible = 0;
+#endif
     f.hide = (uint8_t)(hud_hide | (firefight_ui_cover() || MP_UI_COVER() ? HUD_PIECE_ALL : 0)); f.blink = hud_blink; f.controls = hud_controls;   /* #81: a FIREFIGHT menu is the top layer */
     f.keyboard_mouse = pause_menu && pause_menu->controls.scheme == SCHEME_KEY_MOUSE;
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
@@ -37482,13 +37507,14 @@ static void render_world(void) {
     firefight_hud();   /* FIREFIGHT: the wave, the score, the callouts */
     firefight_overlay_draw();   /* ... and START's overlay over them: the game runs on behind it */
 #if DCE_MULTIPLAYER
-    if (!mp_pause_open && !mp_report_up()) mp_markers_draw();   /* F15.names: the teammate triangles, the allies' names, the crosshair's name */
-    if (!mp_report_up()) mp_tele_flash_draw();   /* F15.tele: under the pause, not under the report (it went in first, same z keeps the order) */
+    if (!mp_pause_open && !mp_report_up() && !spec_clean()) mp_markers_draw();   /* F15.names: the teammate triangles, the allies' names, the crosshair's name */
+    if (!mp_report_up() && !spec_clean()) mp_tele_flash_draw();   /* F15.tele: under the pause, not under the report (it went in first, same z keeps the order) */
     mp_pause_draw();   /* a match's pause, over the running match */
 #endif
     firefight_terminal_draw();  /* BUY TERMINAL: its prompt, and its menu during a wave */
 #if DCE_MULTIPLAYER
-    mp_gate_draw();             /* #569: Zanzibar's gate keypad prompt */
+    if (!spec_clean())
+        mp_gate_draw();         /* #569: Zanzibar's gate keypad prompt */
 #endif
     if(campaign_mode && !cinema_mode) {
         /* M4: no red flash and no "YOU DIED - RETRYING" while dead (neither is in OpenCE; player_effect_update wipes the flash of the killing blow) */
@@ -37861,6 +37887,11 @@ static void render(void) {
         return;
     }
     const deadcam_view_t *dv=(sdead_on && scam.on && campaign_mode) ? &sdead_view : (dead_view_on && campaign_mode && !(scam.on && scam.have)) ? &dead_view : NULL;   /* the player's dead camera, or camera_set_dead's */
+#if MP_SPECTATE
+    spec_frame();
+    if (spec_view_on)
+        dv = &spec_view;
+#endif
     if(dv) {
         /* The dead camera (src/deadcam.c) replaces the first person view: swapped in for this frame like the scripted camera, gameplay
          * never sees it. Its up vector is observer_up_from_forward eased from the first person pose, so the roll is how far it is turned
@@ -50241,6 +50272,14 @@ resident_fallback:
 #endif
             if(campaign_mode && player_vehicle<0 && !exited_now && !gameplay.player.dead && control_offer<0 && vehicle_offer.result==VEH_ACT_FLIP_VEHICLE && ((co.pressed>>ACT_RELOAD)&1))
                 vehicle_flip(&vehicles,&vehicle_defs,vehicle_offer.object,(const float[3]){cam[0],cam[1],cam[2]-coll_eye_offset(player_head)});   /* CE fidelity G / V2: players.c player_handle_action :1962 flip_vehicle (the player's origin: his feet) */
+#if MP_SPECTATE
+            /* The watched match: the controls drive the camera. */
+            if (spec_on && !mp_pause_open) {
+                spec_input(st, previous, dt);
+                previous = st->buttons;
+                goto after_input;
+            }
+#endif
             if(campaign_mode && player_vehicle>=0) {   /* seated (vehicles spec D8, D10): no walking; the look turns the facing, the sticks drive; a seat that can use the weapon fires it (after_input) */
                 if(player_seat_fire && ((co.pressed>>ACT_SWITCH_WEAPON)&1) && player_seat_switch()) zoom_level=-1;   /* 9c_hog_passenger_fire: the next weapon, a usable one only (units.c:7870) */
                 vehicle_seated_input(&co,dt,look_scale,pitch_sign,entered_now);
@@ -50530,6 +50569,10 @@ after_input:
         zoom_sound_frame();
         static int was_walking;
         set_camera();
+#if MP_SPECTATE
+        if (spec_on)
+            spec_listen();
+#endif
         update_placement_anims(dt);
         if (walk_mode && (player_vehicle<0 || player_seat_fire) && (!campaign_mode || (campaign_armed && !gameplay.player.dead))) {   /* 9c_hog_passenger_fire: and a seat that can use the weapon */
             const int seated_fire = player_vehicle >= 0;   /* the player fires from his seat (player_seat_fire): no first person weapon, the seat's muzzle and aiming screen */
@@ -58261,6 +58304,100 @@ static void mp_level_bodies(mp_run_t *r) {
     }
 }
 
+#if MP_SPECTATE
+#define SPEC_EYE_HEIGHT 0.62f            /* feet to eye of a standing player */
+#define SPEC_TURN_RATE 2.5f              /* radians a second at a full stick */
+#define SPEC_ZOOM_RATE 9.0f              /* wu a second at a full trigger, before the third */
+#define SPEC_STICK_DEAD 16
+#define SPEC_STICK_SCALE (1.0f / 127.0f)
+#define SPEC_TRIGGER_SCALE (1.0f / 255.0f)
+
+/* The next live player after `from` in direction `step` (+1 or -1); 0 when none lives. */
+static int spec_next(int from, int step) {
+    const mp_run_t *r = mp_run;
+    if (!r)
+        return 0;
+    const int count = r->match.game.count;
+    int p = from;
+    for (int k = 0; k < count; k++) {
+        p = (p + step + count) % count;
+        if (p != 0 && r->body[p].alive)
+            return p;
+    }
+    return 0;
+}
+
+static void spec_follow_set(int p) {
+    if (p == spec_follow)
+        return;
+    spec_follow = p;
+    if (p)
+        printf("SPECTATE: follow player %d\n", p);   /* once a change */
+}
+
+static float spec_axis(int value) {
+    if (value > -SPEC_STICK_DEAD && value < SPEC_STICK_DEAD)
+        return 0.0f;
+    return (float)value * SPEC_STICK_SCALE;
+}
+
+/* The controls of a watched match: the stick turns the camera, LT zooms out and RT in, the
+ * D-pad left / right picks the followed player, Y hides the HUD. */
+static void spec_input(const cont_state_t *st, unsigned previous, float dt) {
+    const unsigned edge = st->buttons & ~previous;
+    if (edge & CONT_DPAD_LEFT)
+        spec_follow_set(spec_next(spec_follow, -1));
+    if (edge & CONT_DPAD_RIGHT)
+        spec_follow_set(spec_next(spec_follow, 1));
+    if (edge & CONT_Y)
+        spec_hud_hidden ^= 1;
+    const float turn = SPEC_TURN_RATE * dt;
+    const float trigger = (float)((int)st->rtrig - (int)st->ltrig) * SPEC_TRIGGER_SCALE;
+    spec_cam_turn(&spec_cam, spec_axis(st->joyx) * turn, spec_axis(st->joyy) * turn,
+                  trigger * SPEC_ZOOM_RATE * dt);
+}
+
+/* Each frame: a live player followed and the view around him. With none alive the last view
+ * stays. */
+static void spec_frame(void) {
+    if (!spec_on || !mp_run)
+        return;
+    if (!spec_follow || !mp_run->body[spec_follow].alive)
+        spec_follow_set(spec_next(spec_follow, 1));
+    if (!spec_follow)
+        return;
+    const float *feet = mp_run->body[spec_follow].pos;
+    const float eye[3] = { feet[0], feet[1], feet[2] + SPEC_EYE_HEIGHT };
+    spec_cam_view(&spec_cam, eye, &spec_view);
+    spec_view_on = 1;
+}
+
+/* The game camera and the listener sit at the spectate view, so the match is heard where it is
+ * seen. The human is not in the match, so nothing aims from this pose. */
+static void spec_listen(void) {
+    spec_frame();
+    if (!spec_view_on)
+        return;
+    const float *f = spec_view.forward;
+    dce_memcpy(cam, spec_view.eye, sizeof(cam));
+    yaw = atan2_refined(f[1], f[0]);
+    pitch = shz_asinf(shz_clampf(f[2], -1.0f, 1.0f));
+    camera_roll = 0.0f;
+    set_camera();
+}
+
+/* A match starts: watched when the menu asked for it (an offline match only). */
+static void spec_begin(int watched) {
+    spec_on = watched;
+    spec_follow = 0;
+    spec_hud_hidden = 0;
+    spec_view_on = 0;
+    spec_cam_reset(&spec_cam, 0.0f);
+    if (watched)
+        printf("SPECTATE: on, the human does not spawn\n");   /* once a match */
+}
+#endif
+
 /* Host state, not the guest's requested weapon/position/vitality. Local human
  * vitality is percent; actor vitality is absolute tag units. Velocities in both
  * gameplay bodies already use world units per tick (no extra /30).
@@ -60921,9 +61058,19 @@ static void mp_level_step(mp_run_t *r) {
     uint8_t at[MP_MAX_PLAYERS];
     int sound = MP_SND_NONE;
     const unsigned spawns = mp_match_respawns(m, (const float (*)[3])pos, alive, mp_level_rand, r, who, at, &sound);
+#if MP_SPECTATE
+    if (spec_on) {   /* the watched match: the human stays without a body, no countdown */
+        gameplay.player.dead = 1;
+        sound = MP_SND_NONE;
+    }
+#endif
     if (sound == MP_SND_COUNTDOWN) mp_level_sound(r, MP_SOUND_COUNTDOWN_FOR_RESPAWN);   /* game_engine_should_spawn_player: 3, 2, 1 s, then the respawn (local player only) */
     else if (sound == MP_SND_RESPAWN) mp_level_sound(r, MP_SOUND_PLAYER_RESPAWN);
     for (unsigned k = 0; k < spawns; k++) {
+#if MP_SPECTATE
+        if (who[k] == 0 && spec_on)
+            continue;
+#endif
         if (who[k] == 0) mp_level_human_spawn(&m->start[at[k]]);
         else mp_level_bot_spawn(r, who[k], &m->start[at[k]]);
     }
@@ -62750,6 +62897,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             if (variant.mode == MP_MODE_ODDBALL && variant.ball_type == 2 && score_to_win >= MP_MINUTE_TICKS) score_to_win /= MP_MINUTE_TICKS;   /* JUGGERNAUT counts points: the SCORE row's minutes become the same number of points */
             mp_match_begin_variant(&r->match, &variant, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
         }
+#if MP_SPECTATE
+        spec_begin(!online && menu_mp_spectate);
+#endif
         if (!native_probe || r->match.game.v.mode == MP_MODE_CTF || r->match.game.v.mode == MP_MODE_KING || r->match.game.v.mode == MP_MODE_ODDBALL ||
             r->match.game.v.mode == MP_MODE_RACE)
             mp_level_mode_begin(r);   /* #542: a native CTF game's bases, #544: King's hills, #543: the ball's spawns, #545: the track (the host runs the rest) */

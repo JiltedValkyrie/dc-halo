@@ -121,6 +121,7 @@ DERIVED = {
     "NET_LOG": lambda name: "1" if "PARITYTEST" in name else "0",
     "MP_NET_LOG": lambda name: "1" if "PARITYTEST" in name else "0",
     "MP_BENCH_BOTS": lambda name: "1" if "PARITYTEST" in name else "0",
+    "MP_SPECTATE": lambda name: "1" if "PARITYTEST" in name else "0",
     "DEV_OVERLAYS": lambda name: "1" if "PARITYTEST" in name else "0",
     "MP_DEV_OVERLAYS": lambda name: "1" if "PARITYTEST" in name else "0",
     "PVR_FX": lambda name: "1" if "PARITYTEST" in name else "2",
@@ -133,7 +134,7 @@ NUMBERED_FIXED = {"DISC_SORT": "1", "MP_XP_MODEM_PROFILE": "0", "OCEAN_GALLERY":
 CROSSPLAY_TIED = ("MP_OPENCE", "MP_OPENCE_WORLD_PROBE", "XP_VEHICLES")   # XP_VEHICLES: decision 2026-12-10 (#538), broadband crossplay takes the host's vehicles
 CONTEXT = ("MP_CHUPATHINGY",)   # read, never judged: it decides CROSSPLAY_TIED
 MP_SWITCHES = ("MP_SERIAL_VERBOSE", "MP_NET_LOG",
-               "MP_BENCH_BOTS", "MP_DEV_OVERLAYS", "OCEAN_SCENE", "XP_AUTOJOIN",
+               "MP_BENCH_BOTS", "MP_SPECTATE", "MP_DEV_OVERLAYS", "OCEAN_SCENE", "XP_AUTOJOIN",
                "XP_QA_AUTOPILOT", "NET_CEILING_TEST", "NET_CEILING_AB", "NET_MODEM_DIAG",
                "MP_UPLOAD_LOG",
                "XP_VEHICLES", "MP_XP_MODEM_PROFILE", "OCEAN_GALLERY", *CROSSPLAY_TIED)

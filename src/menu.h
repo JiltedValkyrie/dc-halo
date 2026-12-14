@@ -1184,6 +1184,9 @@ enum { MP_FAIL_ADDRESS, MP_FAIL_PORT, MP_FAIL_CLOSING_JOIN, MP_FAIL_CLOSING_HOST
        MP_FAIL_PORT_BUSY_HOST, MP_FAIL_PORT_BUSY_JOIN, MP_FAIL_NOMEM, MP_FAIL_NET_START, MP_FAIL_LINK_LOST, MP_FAIL_NO_ANSWER, MP_FAIL_REFUSED, MP_FAIL_VERSION,
        MP_FAIL_HOST_LOST, MP_FAIL_DATA, MP_FAIL_PLAYER_DATA, MP_FAIL_ROOM_VEHICLES, MP_FAIL_STILL_CONNECTING, MP_FAIL_COUNT };
 menu_sound_t menu_mp_fail(menu_t *m, int why);
+#if defined(MP_SPECTATE) && MP_SPECTATE
+extern int menu_mp_spectate;   /* a dev image: Y on START watches the offline match (level.c) */
+#endif
 #if defined(MP_BENCH_BOTS) && MP_BENCH_BOTS
 #define MENU_MP_BOTS_MAX 15    /* MP_LOCAL_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
 #else
