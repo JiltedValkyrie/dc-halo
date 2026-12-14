@@ -24924,7 +24924,7 @@ static void resolve_card_requests(void) {
 /* First-person weapon: the engine's own state machine and overlays (fp_weapon.c) over the pistol's graph, drawn as the pistol
  * and the Chief's hands, both models over that one graph. */
 static fp_weapon_t fp;
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
 static int viewmodel_readying(void) {
     return fp.state == FP_STATE_READY;
 }
