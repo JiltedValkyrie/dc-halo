@@ -59,7 +59,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 # mirror of mp_maps.MP_H2_VEHICLES
 MP_H2_VEHICLES = ("zanzibar", "foundation", "burial_mounds", "dune", "containment", "triplicate",
-                  "turf", "coagulation", "headlong", "waterworks")
+                  "turf", "coagulation", "headlong", "waterworks", "deltatap")
 MP_H2_PACK = {"dune": "bloodgulch", "warlock": "hangemhigh", "deltatap": "hangemhigh", "gemini": "hangemhigh", "elongation": "hangemhigh",
               "containment": "bloodgulch", "triplicate": "bloodgulch", "turf": "bloodgulch", "backwash": "hangemhigh"}   # mirror of mp_maps.MP_H2_PACK (#589)
 MP_H2_RETAIL2 = {"coagulation": "bloodgulch", "headlong": "bloodgulch", "waterworks": "bloodgulch", "h2_beavercreek": "hangemhigh"}   # mirror of mp_maps.MP_H2_RETAIL2 (#594)

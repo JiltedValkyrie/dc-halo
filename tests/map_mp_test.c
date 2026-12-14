@@ -15,14 +15,15 @@ int main(void) {
     /* mp_maps.py MP_H2_VEHICLES: each its own vehicles table */
     static const char *const own_vehicles[] = {
         "zanzibar", "burial_mounds", "dune", "containment", "triplicate", "turf", "coagulation",
-        "headlong", "waterworks", "foundation"
+        "headlong", "waterworks", "foundation", "deltatap"
     };
     char roots[MAP_MP_COUNT][24], games[MAP_MP_COUNT][32], navs[MAP_MP_COUNT][32];
     int veh[MAP_MP_COUNT] = { 0 };
     for (unsigned i = 0; i < MAP_MP_COUNT; i++) {
         for (unsigned k = 0; k < sizeof own_vehicles / sizeof *own_vehicles; k++) veh[i] |= !strcmp(ids[i], own_vehicles[k]);
-        /* Foundation stays in hangemhigh */
-        const int in_blood_gulch = veh[i] && strcmp(ids[i], "foundation") != 0;
+        /* Foundation and Delta Tap stay in hangemhigh */
+        const int in_hang_em_high = !strcmp(ids[i], "foundation") || !strcmp(ids[i], "deltatap");
+        const int in_blood_gulch = veh[i] && !in_hang_em_high;
         const char *host = in_blood_gulch ? "bloodgulch" : "hangemhigh";
         snprintf(roots[i], sizeof(roots[i]), "/cd/%s", i < CE_ROWS ? ids[i] : host);
         if (i < CE_ROWS) { snprintf(games[i], sizeof(games[i]), "mpgame.bin"); snprintf(navs[i], sizeof(navs[i]), "mpnav.bin"); }

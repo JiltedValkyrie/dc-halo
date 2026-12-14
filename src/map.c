@@ -63,9 +63,11 @@ static const map_mp_t mp_maps[MAP_MP_COUNT] = {
       "burial_mounds" },
     { { "ascension", "ASCENSION", 3, 0, 1, { "ascension" } }, "hangemhigh", "mpgame_ascension.bin", "mpnav_ascension.bin", NULL, NULL },   /* #541: Halo 2 arena in the host's bsp/ */
     /* #589: the Map Pack maps (mp_maps.py MP_H2_PACK order), fixed rows whether or not this disc carries them (a row number names the same map on every console) */
-    { { "dune", "RELIC", 3, 0, 1, { "dune" } }, "bloodgulch", "mpgame_dune.bin", "mpnav_dune.bin", "vehicles_dune.bin", NULL },
+    { { "dune", "RELIC", 3, 0, 1, { "dune" } }, "bloodgulch",
+      "mpgame_dune.bin", "mpnav_dune.bin", "vehicles_dune.bin", "dune" },
     { { "warlock", "WARLOCK", 3, 0, 1, { "warlock" } }, "hangemhigh", "mpgame_warlock.bin", "mpnav_warlock.bin", NULL, NULL },
-    { { "deltatap", "SANCTUARY", 3, 0, 1, { "deltatap" } }, "hangemhigh", "mpgame_deltatap.bin", "mpnav_deltatap.bin", NULL, NULL },
+    { { "deltatap", "SANCTUARY", 3, 0, 1, { "deltatap" } }, "hangemhigh",
+      "mpgame_deltatap.bin", "mpnav_deltatap.bin", "vehicles_deltatap.bin", "deltatap" },
     { { "gemini", "GEMINI", 3, 0, 1, { "gemini" } }, "hangemhigh", "mpgame_gemini.bin", "mpnav_gemini.bin", NULL, NULL },
     { { "elongation", "ELONGATION", 3, 0, 1, { "elongation" } }, "hangemhigh", "mpgame_elongation.bin", "mpnav_elongation.bin", NULL, NULL },
     { { "containment", "CONTAINMENT", 3, 0, 1, { "containment" } }, "bloodgulch", "mpgame_containment.bin", "mpnav_containment.bin", "vehicles_containment.bin", "containment" },   /* the Banshee: its own weapons and hulls (export_vehicles_h2.py) */

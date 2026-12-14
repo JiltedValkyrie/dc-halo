@@ -85,7 +85,9 @@ VEHICLES = {
                     "type": "objects\\vehicles\\h_turret_ap\\h_turret_ap",
                     "gun": "objects\\vehicles\\h_turret_ap\\weapon\\h_turret_ap",
                     "seat_entry": None, "icon_text": ("gunner", "gun turret"),
-                    "fire_sound": {"foundation": "h2", "burial_mounds": "host"}},
+                    "fire_sound": {"foundation": "h2", "deltatap": "h2", "burial_mounds": "host", "headlong": "host",
+                                   "containment": "host", "dune": "host", "waterworks": "host",
+                                   "triplicate": "host"}},
 }
 H2_SOURCE = "h2"
 HOST_FIRE_VEHICLE = "vehicles\\warthog\\warthog"   # whose gun's fire sound a "host" arena uses

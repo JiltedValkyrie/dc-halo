@@ -1,5 +1,5 @@
-"""The Halo 2 gun turret: two placed on Foundation, two on Burial Mounds and none on Zanzibar.
-Zanzibar places none (its video memory, tracker row F-H2-TURRET).
+"""The Halo 2 gun turret: the count of turret spawns each arena gets from its Halo 2 map
+(Halo 2 places 2 on most, 1 on Dune). Zanzibar places none (its video memory, tracker row F-H2-TURRET).
 Also its resting point and its armor column in the baked damage rows.
 
 Reads the spawns from the Halo 2 maps (DCE_H2_MAPS or export/h2/maps) and the built host files;
@@ -17,8 +17,28 @@ import h2_vehicle as hv  # noqa: E402
 import h2map  # noqa: E402
 
 TURRET_TYPE = 6   # vehicle type: turret (export_vehicles.py)
-WANT = {"foundation": 2, "burial_mounds": 2, "zanzibar": 0}
-HOSTS = {"foundation": None, "burial_mounds": "bloodgulch", "zanzibar": "bloodgulch"}
+WANT = {
+    "foundation": 2,
+    "burial_mounds": 2,
+    "zanzibar": 0,
+    "headlong": 2,
+    "waterworks": 2,
+    "containment": 2,
+    "deltatap": 2,
+    "triplicate": 2,
+    "dune": 1,
+}
+HOSTS = {
+    "foundation": None,
+    "burial_mounds": "bloodgulch",
+    "zanzibar": "bloodgulch",
+    "headlong": "bloodgulch",
+    "waterworks": "bloodgulch",
+    "containment": "bloodgulch",
+    "deltatap": None,
+    "triplicate": "bloodgulch",
+    "dune": "bloodgulch",
+}
 ARMOR_HOSTS = {"foundation": "hangemhigh", "burial_mounds": "bloodgulch"}
 
 
