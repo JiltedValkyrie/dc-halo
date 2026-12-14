@@ -737,6 +737,10 @@ static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, cons
 static void vehicle_death_blast(gameplay_t *g, int vehicle, const gameplay_vehicle_info_t *vi, const gameplay_world_t *world);   /* below, with area_damage */
 static int (*media_fn)(void *user, const float from[3], const float to[3], float *fraction, float normal[3]);   /* gameplay.h gameplay_set_media, NULL none */
 static const gameplay_vehicle_ops_t *vehicle_ops;   /* CE fidelity F (gameplay.h gameplay_set_vehicle_ops): the vehicles in the combat world, NULL none */
+#if DCE_MULTIPLAYER
+/* The shooter whose damage destroyed a prop: its blast's owner. */
+static int prop_attacker = GP_TARGET_NONE;
+#endif
 
 #if DCE_MULTIPLAYER
 /* OpenCE objects/damage.c object_damage_aftermath (899219cc :1050-1065): direction.k += 0.45, normalize3d, instantaneous_acceleration x the object's
@@ -1576,6 +1580,12 @@ static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, cons
         gameplay_actor_t *driver = vi.driver >= 0 && vi.driver < GP_MAX_ACTORS ? &g->actors[vi.driver] : NULL;
         if (driver && driver->occupied) gameplay_actor_wake(driver);   /* the damage wakes the crew this tick (cause_damage's phase 7 stand-in) */
         depleted = vehicle_ops->damage(world->user, vehicle, fraction);
+#if DCE_MULTIPLAYER
+        if (depleted && vi.prop) {   /* a destroyed prop's blast is the shooter's */
+            prop_attacker = d->attacker;
+            vi.faction = d->attacker_faction;
+        }
+#endif
         if (depleted) vehicle_death_blast(g, vehicle, &vi, world);   /* damage.c:1382-1384 object_deplete_body: the body depleted effect (the death explosion) */
     }
     if (vehicle_ops->accelerate && def && def->instantaneous_acceleration > 0.0f && vi.accel_scale > 1.0e-4f) {   /* damage.c :1043-1113: direction + 0.45 up, x the jpt's x the object's scale / 30; a detonating damage doubles it on a vehicle */
@@ -3117,6 +3127,57 @@ static unsigned melee_body_material(const gameplay_actor_t *a, const float dir[3
     return actor_material(a);
 }
 
+#if DCE_MULTIPLAYER
+/* A destructible prop a swing's ray meets (gameplay_vehicle_info_t prop): the nearest one. */
+typedef struct {
+    int id;
+    float dist;
+    float dir[3];
+    float point[3];
+} melee_prop_t;
+
+static void melee_prop_probe(melee_prop_t *best, const float origin[3], const float dir[3],
+                             float reach, const gameplay_world_t *world) {
+    if (!vehicle_ops || !vehicle_ops->ray || !vehicle_ops->info || !world)
+        return;
+    float dist = reach;
+    float normal[3];
+    const int id = vehicle_ops->ray(world->user, origin, dir, reach, 0.0f, -1, &dist, normal);
+    gameplay_vehicle_info_t info;
+    if (id < 0 || !vehicle_ops->info(world->user, id, &info) || !info.prop)
+        return;
+    if (best->id >= 0 && dist >= best->dist)
+        return;
+    best->id = id;
+    best->dist = dist;
+    for (int k = 0; k < 3; k++) {
+        best->dir[k] = dir[k];
+        best->point[k] = origin[k] + dir[k] * dist;
+    }
+}
+
+/* The swing's blow on a prop: the weapon's melee damage, as it lands on an actor. */
+static void melee_prop_blow(gameplay_t *g, const melee_prop_t *prop, int owner, unsigned faction,
+                            const wpn_melee_t *melee, float scale, const gameplay_world_t *world) {
+    gameplay_hit_t ctx;
+    fill_hit(&ctx, GP_HIT_MELEE, prop->dir, prop->point, GP_PART_UNKNOWN, owner);
+    const float amount = damage_amount(g, melee->damage_min, melee->damage_lo,
+                                       melee->damage_hi, scale);
+    dmg_t blow = {
+        .amount = amount,
+        .attacker = owner,
+        .attacker_faction = (uint8_t)faction,
+        .slot = WPN_DAMAGE_IMPACT,
+        .def = tables_on() ? wpn_damage_at(melee->damage) : NULL,
+        .has_z = 1,
+        .point_z = prop->point[2],
+        .dir = prop->dir,
+        .point = prop->point,
+    };
+    vehicle_cause_damage(g, prop->id, &blow, &ctx, world);
+}
+#endif
+
 /* units.c:9081-9169: the 5 x 5 fan. perpendicular3d (real_math.c:145) picks the axis with the smallest component, cross = facing x perpendicular. */
 #if DCE_MULTIPLAYER
 /* The fan's centre ray of a swing owned by an actor: OpenCE's; gameplay_mp_bot_melee sets
@@ -3134,6 +3195,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
     const unsigned faction = owner >= 0 ? g->actors[owner].faction : GP_PLAYER_FACTION;
     const float *source = owner >= 0 ? g->actors[owner].pos : g->player_pos;
     int best_player = 0;
+    melee_prop_t best_prop = { .id = -1 };
 #endif
     float d2 = length2(aim);
     if (d2 < 1.0e-8f || !finite_float(d2)) return out;
@@ -3183,6 +3245,10 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
                 if (t < nearest) { nearest = t; hit = GP_MAX_ACTORS; }
             }
 #endif
+#if DCE_MULTIPLAYER
+            if (hit < 0 && fraction < 1.0f && device < 0)
+                melee_prop_probe(&best_prop, origin, dir, nearest, world);
+#endif
             if (hit >= 0) {   /* a biped beats whatever was struck before it, and a nearer biped beats a farther one (:9099-9110) */
                 float t = nearest / len;
 #if DCE_MULTIPLAYER
@@ -3220,6 +3286,8 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
         }
     }
 #if DCE_MULTIPLAYER
+    if (best_prop.id >= 0 && out.actor < 0 && !best_player)
+        melee_prop_blow(g, &best_prop, owner, faction, melee, scale, world);
     if (out.actor >= 0 || best_player) {
         out.device = -1;
         gameplay_actor_t *a = best_player ? NULL : &g->actors[out.actor];
@@ -4445,7 +4513,11 @@ static void vehicle_death_blast(gameplay_t *g, int vehicle, const gameplay_vehic
     float to[3] = { b.cutoff, b.falloff, 0.0f };
     emit(g, world, GP_EVENT_VEHICLE_DEATH, (uint32_t)vehicle, b.pos, to);
     if (blast_depth >= GP_BLAST_DEPTH || !(b.cutoff > 0.0f)) return;
-    const int owner = vi->driver >= 0 ? vi->driver : GP_TARGET_NONE;
+    int owner = vi->driver >= 0 ? vi->driver : GP_TARGET_NONE;
+#if DCE_MULTIPLAYER
+    if (vi->prop)
+        owner = prop_attacker;
+#endif
     blast_depth++;
     area_damage(g, owner, vi->faction, NULL, b.pos, b.lower, b.lo, b.hi, b.falloff, b.cutoff, 0.0f, (b.flags & 9u) | GP_AD_JPT_ONLY, WPN_DAMAGE_AREA, world);
     blast_depth--;

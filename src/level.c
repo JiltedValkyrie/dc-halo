@@ -124,6 +124,7 @@
 #include "seat_view.h"   /* the seat's camera (first person unless the seat asks for the follow camera), its yaw arc and the exit gate (c10 opening ride) */
 #include "devices.h"
 #include "objcoll.h"
+#include "mp_props.h"
 #include "dmgtarget.h"
 #include "sndclass.h"
 #include "scorch_probe.h"
@@ -13583,6 +13584,7 @@ static void apply_scripted_objects(void) {
  * placement is mirrored here (only pickups and cutscene stand-ins hide at run time, neither of them these kinds). */
 static void apply_scripted_objects(void);
 static void shield_gens_bind(void);   /* #142, with the shield swap below */
+static void mp_props_bind_level(void);   /* #580, with the destructible props below */
 static void add_object_collision(void) {
     objcoll_clear();
     if(!objcoll_loaded()) return;
@@ -13602,6 +13604,7 @@ static void add_object_collision(void) {
     }
     if(objcoll_count() && objcoll_build()==0) coll_set_extra(objcoll_trace);
     shield_gens_bind();   /* #142: the shield walls among them, whole */
+    mp_props_bind_level();   /* #580: the arena's destructible props among them, whole */
 }
 
 /* ---- gameplay vehicles: placement and drawing (vehicles spec P-B3, docs/archive/feature/VEHICLES.md) ----
@@ -22264,6 +22267,109 @@ static float shield_gen_distance(int g, const float p[3]) { (void)g; (void)p; re
 static int shield_gen_info(int g, gameplay_vehicle_info_t *out) { (void)g; (void)out; return 0; }
 static int shield_gen_damage(int g, float fraction) { (void)g; (void)fraction; return 0; }
 #endif
+
+/* ---- destructible props of a hosted arena (mp_props.h; the fusion coils of Waterworks) ----
+ * A prop is a combat world target after the shield walls (vehicle_combat_ops): a shot, a blast
+ * or a swing meets it as it meets a vehicle hull. Its body is the model's maximum body vitality.
+ * When the body is gone the prop is hidden (not solid, not drawn) and its damage effect goes
+ * off at its centre. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#define MP_PROP_CAP MP_PROPS_MAX
+static mp_props_t mp_props;
+static void mp_level_prop_destroyed(int n);   /* the host's ITEMS bit, with the match code */
+
+static void mp_prop_hide(unsigned n) {
+    mp_prop_t *p = &mp_props.props[n];
+    p->gone = 1;
+    p->health = 0.0f;
+    placements[p->placement].hidden = 1;
+    objcoll_set_hidden_by_placement(p->placement, 1);
+}
+static void mp_props_load(const char *path) {
+    mp_prop_header_t head;
+    mp_props_clear(&mp_props);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return;
+    if (fread(&head, sizeof(head), 1, f) == 1 && head.magic == MP_PROP_MAGIC
+        && head.version == MP_PROP_VERSION && head.count <= MP_PROP_ROWS_MAX
+        && fread(mp_props.rows, sizeof(mp_prop_row_t), head.count, f) == head.count)
+        mp_props.row_count = head.count;
+    fclose(f);
+}
+static void mp_props_bind_level(void) {
+    mp_props_bind(&mp_props);
+    if (mp_props.row_count)
+        printf("MP PROPS: %u props (%u models)\n", (unsigned)mp_props.count,
+               (unsigned)mp_props.row_count);
+}
+static int prop_ray(const float from[3], const float dir[3], float max_dist, float radius,
+                    float *dist, float normal[3]) {
+    const int n = mp_props_ray(&mp_props, from, dir, max_dist, radius, dist);
+    if (n < 0)
+        return -1;
+    for (int k = 0; k < 3; k++)
+        normal[k] = -dir[k];
+    return n;
+}
+static int prop_info(unsigned n, gameplay_vehicle_info_t *out) {
+    if (n >= mp_props.count || mp_props.props[n].gone)
+        return 0;
+    const mp_prop_row_t *row = &mp_props.rows[mp_props.props[n].row];
+    dce_memset(out, 0, sizeof(*out));
+    out->max_body = row->max_body;
+    out->body_mult = 1.0f;
+    out->material = (uint16_t)row->material;
+    out->faction = GP_NEUTRAL;
+    out->driver = -1;
+    out->prop = 1;
+    return 1;
+}
+static int prop_damage(unsigned n, float fraction) {
+    if (mp_level_guest())   /* the host owns a prop's health */
+        return 0;
+    if (n >= mp_props.count || mp_props.props[n].gone || !(fraction > 0.0f))
+        return 0;
+    mp_props.props[n].health -= fraction;
+    if (mp_props.props[n].health > 0.0f)
+        return 0;
+    mp_prop_hide(n);
+    mp_level_prop_destroyed((int)n);
+    printf("MP PROP: %u destroyed\n", n);   /* once a prop */
+    return 1;
+}
+static float prop_distance(unsigned n, const float point[3]) {
+    return mp_props_distance(&mp_props, n, point);
+}
+static int prop_death(unsigned n, gameplay_vehicle_blast_t *out) {
+    if (n >= mp_props.count)
+        return 0;
+    const mp_prop_row_t *row = &mp_props.rows[mp_props.props[n].row];
+    mp_prop_centre(&mp_props, n, out->pos);
+    out->falloff = row->falloff;
+    out->cutoff = row->cutoff;
+    out->lower = row->lower;
+    out->lo = row->lo;
+    out->hi = row->hi;
+    out->flags = row->flags;
+    return 1;
+}
+/* The blast's fireball, as big as the damage effect's radius. */
+static void prop_blast_fx(unsigned n, const float pos[3]) {
+    if (n >= mp_props.count)
+        return;
+    fx_explosion_ex(&fx_pool, pos, mp_props.rows[mp_props.props[n].row].cutoff, 0);
+}
+#else
+#define MP_PROP_CAP 0
+static void mp_props_bind_level(void) {}
+static int prop_info(unsigned n, gameplay_vehicle_info_t *out) { (void)n; (void)out; return 0; }
+static int prop_damage(unsigned n, float fraction) { (void)n; (void)fraction; return 0; }
+static float prop_distance(unsigned n, const float point[3]) { (void)n; (void)point; return -1.0f; }
+static int prop_death(unsigned n, gameplay_vehicle_blast_t *out) { (void)n; (void)out; return 0; }
+static void prop_blast_fx(unsigned n, const float pos[3]) { (void)n; (void)pos; }
+#endif
+#define PROP_BASE (VEHICLE_MAX + DMGT_MAX + SHIELD_GEN_MAX)
 
 /* The shield swap of the placement build_ctx draws next (above): a live actor whose shield is depleted (shield 0 of a positive maximum: the
  * port's shield_depleted state, cleared by the recharge's first tick as damage.c:2109-2119 clears the bit), its weapons.bin body's region rows;
@@ -42834,6 +42940,10 @@ static void firefight_tick(float dt, int accept, int back) {
  * its particle events as a matfx recipe (the burst, then the burning events, capped; at most MATFX_DEATH_LIVE at once) and its sound (the frag grenade explosion). No scorch: the
  * epicentre is the vehicle's centre, in the air. Not drawn: the effect's light, decal and particle system, the shock wave's camera shake and push (the port has none of them). */
 static void vehicle_death_fx(int vi,const float pos[3]) {
+    if (MP_PROP_CAP > 0 && vi >= PROP_BASE) {   /* #580 */
+        prop_blast_fx((unsigned)(vi - PROP_BASE), pos);
+        return;
+    }
     if(!vehicle_ready || vi<0 || vi>=VEHICLE_MAX || vehicles.v[vi].type>=vehicle_defs.type_count) return;
     const vehfx_vehicle_t *row=vehfx_vehicle(vehicle_defs.types[vehicles.v[vi].type].vehi_tag);
     vehfx_effect_t e;
@@ -47125,10 +47235,21 @@ static int vc_ray(void *user, const float from[3], const float dir[3], float max
     const int gi = shield_gen_count ? shield_gen_ray(from, dir, ti >= 0 || id >= 0 ? *dist : max_dist, radius, &td, tn) : -1;   /* #142 */
     if (gi >= 0) { *dist = td; dce_memcpy(normal, tn,
         sizeof(tn)); return VEHICLE_MAX + DMGT_MAX + gi; }
+#if DCE_MULTIPLAYER
+    const float reach = ti >= 0 || id >= 0 ? *dist : max_dist;   /* #580: props nearer */
+    const int pi = prop_ray(from, dir, reach, radius, &td, tn);
+    if (pi >= 0) {
+        *dist = td;
+        dce_memcpy(normal, tn, sizeof(tn));
+        return PROP_BASE + pi;
+    }
+#endif
     return ti >= 0 ? VEHICLE_MAX + ti : id;
 }
 static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
     (void)user;
+    if (MP_PROP_CAP > 0 && vi >= PROP_BASE)   /* #580 */
+        return prop_info((unsigned)(vi - PROP_BASE), out);
     if (vi >= VEHICLE_MAX + DMGT_MAX) return shield_gen_info(vi - VEHICLE_MAX - DMGT_MAX, out);   /* #142 a shield wall */
     if (vi >= VEHICLE_MAX) {   /* a damage target: a covenant biped's collision model, 125 body vitality, no shield */
         const int ti = vi - VEHICLE_MAX;
@@ -47284,6 +47405,8 @@ static void fx_blast(const float pos[3], const float into[3], float radius) {
 }
 static int vc_damage(void *user, int vi, float fraction) {
     (void)user;
+    if (MP_PROP_CAP > 0 && vi >= PROP_BASE)   /* #580 */
+        return prop_damage((unsigned)(vi - PROP_BASE), fraction);
     if (vi >= VEHICLE_MAX + DMGT_MAX) return shield_gen_damage(vi - VEHICLE_MAX - DMGT_MAX, fraction);   /* #142 */
     if (vi >= VEHICLE_MAX) return dmgt_damage(vi - VEHICLE_MAX, fraction);
     if (vi >= 0 && vi < 64 && (gameplay.vehicle_no_damage >> vi & 1u)) return 0;   /* damage.c:1238: the body takes none */
@@ -47293,6 +47416,8 @@ static int vc_damage(void *user, int vi, float fraction) {
  * the effect's damage part; sfx/vehfx.bin, src/vehfx.h): the Ghost, Wraith and Banshee only (the Warthog and the Scorpion have a maximum body vitality of 0 and no effect). */
 static int vc_death(void *user, int vi, gameplay_vehicle_blast_t *out) {
     (void)user;
+    if (MP_PROP_CAP > 0 && vi >= PROP_BASE)   /* #580 */
+        return prop_death((unsigned)(vi - PROP_BASE), out);
     if (!vehicle_ready || vi < 0 || vi >= VEHICLE_MAX || !vehicles.v[vi].created || vehicles.v[vi].type >= vehicle_defs.type_count) return 0;
     const vehfx_vehicle_t *row = vehfx_vehicle(vehicle_defs.types[vehicles.v[vi].type].vehi_tag);
     vehfx_effect_t e;
@@ -47310,6 +47435,8 @@ static int vc_seat_of(void *user, int slot) {   /* slot -1: the player (his shot
 }
 static float vc_distance(void *user, int vi, const float point[3]) {
     (void)user;
+    if (MP_PROP_CAP > 0 && vi >= PROP_BASE)   /* #580 */
+        return prop_distance((unsigned)(vi - PROP_BASE), point);
     if (vi >= VEHICLE_MAX + DMGT_MAX) return shield_gen_distance(vi - VEHICLE_MAX - DMGT_MAX, point);   /* #142 */
     if (vi >= VEHICLE_MAX) return dmgt_distance(vi - VEHICLE_MAX, point);
     return vehicle_ready ? vehicle_hull_distance(&vehicles, &vehicle_defs, vi, point) : -1.0f;
@@ -47318,7 +47445,7 @@ static int vc_accelerate(void *user, int vi, const float accel[3]) {
     (void)user;
     return vehicle_ready && vi >= 0 && vi < VEHICLE_MAX ? vehicle_accelerate(&vehicles, &vehicle_defs, vi, accel) : 0;   /* a damage target past VEHICLE_MAX has no scale */
 }
-static const gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, VEHICLE_MAX + DMGT_MAX + SHIELD_GEN_MAX, vc_death, vc_accelerate };
+static const gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, PROP_BASE + MP_PROP_CAP, vc_death, vc_accelerate };
 
 static int vf_atom(void *user, int list, int index, vehicle_fly_atom_t *out) {
     (void)user;
@@ -57376,6 +57503,21 @@ static const char *mp_arena_file(const char *base, const char *ext) {
     else snprintf(rel, sizeof(rel), "%s%s", base, ext);
     return map_file(rel);   /* copies rel into its own ring */
 }
+/* The match's prop collision: a hosted arena's own pair when it ships one (the props that can be
+ * destroyed, with their numbers), else the host folder's pair. */
+static void mp_objcoll_load(void) {
+    const map_mp_t *mm = map_mp(map_current());
+    mp_props_clear(&mp_props);
+    if (mm && mm->arena && objcoll_load(mp_arena_file("objcoll", ".pak")) == 0) {
+        if (objcoll_load_features(mp_arena_file("objfeat", ".pak")) == 0) {
+            mp_props_load(mp_arena_file("props", ".bin"));
+            return;
+        }
+        objcoll_free();
+    }
+    if (objcoll_load(map_file("campaign/objcoll.pak")) == 0)
+        objcoll_load_features(map_file("campaign/objfeat.pak"));
+}
 #define MP_TURRET_NO_GUN 0xFFFFFFFFu
 static int mp_hosted_arena(void) {   /* a Halo 2 map played in a Halo CE host's folder */
     const map_mp_t *mm = map_mp(map_current());
@@ -61202,12 +61344,26 @@ static void mp_level_step(mp_run_t *r) {
  * collection and death drops are not carried (F-NET-GUEST-ITEMS). */
 _Static_assert(MP_ITEMS_MAX <= MP_ITEM_SYNC_GATE_BIT && MP_ITEM_SYNC_GATE_BIT < 32u * MP_ITEM_SYNC_WORDS, "ITEMS: every spot, then the gate's bit, in the frame's words");
 /* A guest has seen explosive prop n destroyed. fresh: it was already gone when this guest first
- * heard the host (no blast then). The explosive props themselves come with the coil patch (#580):
- * it hides the prop and plays the blast here. */
+ * heard the host (no blast then). The prop is hidden (no longer solid or drawn) and its blast
+ * plays. */
 static void mp_level_prop_gone(mp_run_t *r, unsigned n, int fresh) {
     (void)r;
-    (void)n;
-    (void)fresh;
+    if (n >= mp_props.count || mp_props.props[n].gone)
+        return;
+    float centre[3];
+    mp_prop_centre(&mp_props, n, centre);
+    mp_prop_hide(n);
+    printf("MP PROP: %u gone on the host%s\n", n,
+           fresh ? " (before this join)" : "");   /* once a prop */
+    if (!fresh)
+        prop_blast_fx(n, centre);
+}
+
+/* Host: prop n was destroyed here; the next ITEMS carries its bit. An offline match has no bit. */
+static void mp_level_prop_destroyed(int n) {
+    if (!mp_run || mp_mode != 2 || mp_run->online.ticket.role != NET_ROLE_HOST || n < 0)
+        return;
+    mp_item_sync_prop_set(mp_run->online.prop_mask, (unsigned)n);
 }
 
 /* Guest: the prop bits of the newest ITEMS against what it applied before. */
@@ -62990,7 +63146,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         for (uint32_t row = 0; row < rows; row++) campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, NULL, 0.0f, 0);   /* place 0: the model is made resident */
         ai_free(&ai_data);   /* no ai.bin: nothing of the campaign's AI runs */
         if (!native_probe) {   /* the map's vehicles: before the BSP load, whose vehicle_models_load filters them to the variant set (as the campaign, before its begin state) */
-            if (objcoll_load(map_file("campaign/objcoll.pak")) == 0) objcoll_load_features(map_file("campaign/objfeat.pak"));   /* #204: the match's scenery (trees, rocks, bases) solid for the player, the vehicles and the shots, as level_campaign loads them; missing = walk-through as before. Before vehicle_coll_load, whose hulls register level_objects_gather too (the gather below is what the BSP load's add_object_collision then fills) */
+            mp_objcoll_load();   /* #204: the match's scenery (trees, rocks, bases) solid for the player, the vehicles and the shots, as level_campaign loads them; missing = walk-through as before. Before vehicle_coll_load, whose hulls register level_objects_gather too (the gather below is what the BSP load's add_object_collision then fills) */
             bipmove_set_objects(objcoll_features_loaded() ? level_objects_gather : NULL, NULL);   /* #204: after objcoll_load_features (it registers objcoll_gather alone) */
             vehicle_defs_load(mp_vehicles_file(), NULL, NULL);   /* #170: the match's own table: a hosted Halo 2 map (Zanzibar in bloodgulch) has its own placements, not the folder's */
             vehicle_coll_load(mp_arena_file("vehcoll", ".pak"), mp_arena_file("vehfeat", ".pak"));   /* Containment: its own pair (the Banshee row); else the folder's hulls are right for a hosted map: rows by vehicle type, and its table keeps the host's types byte for byte (export_vehicles_h2.py; OpenCE: a vehicle's collision is its own definition's, object_definitions.h:146, objects.c:3299-3305) */

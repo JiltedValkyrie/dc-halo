@@ -1303,7 +1303,7 @@ def host_phys(path):
     return d.data[d.h["off_phys"]:d.h["off_phys"] + d.h["phys_bytes"]]
 
 
-def object_collision(mp, kinds=("scenery", "crate")):
+def object_collision(mp, kinds=("scenery", "crate"), skip=()):
     """[(tables, scale, R, position)] of the placed scenery and crates that have a collision model, for collision_files(extra=). A single-node model's bsps go in as they are. A
     multi-node model (nodes > 1: Midship's platform crate, root + center_platform) is posed in the bind pose for drawing, and each of its collision bsps is in its own node's local
     space (h2_objects.collision_bsps), so the bsp is moved by that node's bind translation (h2_objects.node_offsets: world = position + scale * R * (v + node translation), folded into
@@ -1315,6 +1315,8 @@ def object_collision(mp, kinds=("scenery", "crate")):
         name = names.setdefault(pl["tag"], h2o.model_name(mp, pl["tag"]))
         if not name or name.startswith("objects" + chr(92) + "weapons" + chr(92)):
             continue
+        if pl["tag"].split(BS)[-1] in skip:
+            continue   # a destructible prop: its solid is an object collision entry (destructible_files)
         if name not in tabs:
             try:
                 nodes = h2o.model_mesh(mp, name)["nodes"]
@@ -1355,6 +1357,75 @@ def h2_foot_material(shader):
 
 
 H2_FOOT_MAPS = ("zanzibar",)   # the maps whose .dcc carries the name-mapped footstep material (2026-11-19: Zanzibar's footsteps are the game's own now); every other Halo 2 arena keeps NONE, byte for byte
+
+
+DESTRUCTIBLE_PROPS = {"waterworks": ("fusion_coil",)}   # arena -> the crates a match can destroy: left out of the level collision, an object collision entry each
+
+
+PROP_MAGIC = b"DCPR"
+PROP_VERSION = 1
+PROP_ROW = "<I f I 5f I"   # model tag, maximum body, hull material, blast falloff cutoff lower lo hi, blast flags
+HLMT_DEATH_DAMAGE = 0x3B4   # hlmt: the damage effect (jpt!) a destroyed object plays, read from the fusion coil's tag
+JPT_GROUP = b"!tpj"
+BLOC_MODEL = 0x38
+
+
+def prop_row(mp, tag_path, model_tag):
+    """One DCPR row: the prop's body vitality and hull material (its hlmt damage info) and the damage effect
+    it plays when destroyed. The hull material is the turret column of the damage rows, so the prop's armor
+    type must be the turret's."""
+    import h2_vehicle as h2v
+    import h2_weapon as h2w
+    import mp_h2_weapons as mph
+    hlmt_name = mp.ref_name(mp.u32(mp.tag_offset("bloc", tag_path) + BLOC_MODEL))
+    hlmt = mp.tag_offset("hlmt", hlmt_name)
+    count, info = mp.block(hlmt, h2w.HLMT_DAMAGE_INFO)
+    if count < 1:
+        raise ValueError(f"{hlmt_name}: no damage info")
+    body = struct.unpack_from("<f", mp.m, info + h2w.DAMAGE_BODY)[0]
+    armor = next((a for n, a, _b in h2w.global_materials(mp) if n == mp.sid(mp.u32(info + h2v.DAMAGE_MATERIAL))), None)
+    turret = h2v.hull_armor(mp, h2v.TURRET)[1]
+    if armor != turret:
+        raise ValueError(f"{hlmt_name}: armor {armor} is not the turret's {turret}")
+    if mp.m[hlmt + HLMT_DEATH_DAMAGE - 4:hlmt + HLMT_DEATH_DAMAGE] != JPT_GROUP:
+        raise ValueError(f"{hlmt_name}: no death damage effect at +{HLMT_DEATH_DAMAGE:#x}")
+    blast = h2w.read_damage_effect(mp, mp.ref_name(mp.u32(hlmt + HLMT_DEATH_DAMAGE)), h2w.damage_table(mp))
+    return struct.pack(PROP_ROW, model_tag, body, mph.MAT_TURRET_HULL, blast["radius_lower"], blast["radius"],
+                       blast["damage_min"], blast["damage_lower"], blast["damage_upper"], blast["flags"])
+
+
+def destructible_files(mp, short, report):
+    """(objcoll pak, objfeat pak, DCPR rows, info) for the destructible props of arena `short`, or None: one model row per prop model,
+    its solid as the object collision of the placed scenery (convert_object_collision.py's formats), so a match can hide a destroyed
+    prop's solid. report: h2_props.build's report, whose per_model rows give each model's tag."""
+    names = DESTRUCTIBLE_PROPS.get(short)
+    if not names or not report:
+        return None
+    import convert_object_collision as cobj
+    models, rows, prop_rows = [], {}, []
+    for label, row in report["per_model"].items():
+        base = label.split(BS)[-1].split(" ")[0]
+        if base not in names:
+            continue
+        tag = int(row["tag"], 16)
+        tags = next((p["tag"] for p in h2o.placements(mp) if p["tag"].split(BS)[-1] == base), None)
+        tables = h2o.collision_tables(mp, tags)
+        if len(tables) != 1:
+            raise ValueError(f"{short}: {base} has {len(tables)} collision bsps, the object entry holds one")
+        blob = h2c.pack(tables[0])
+        dcc, nodes, _planes = cc.convert_bsp(blob, 0)
+        points = [v[:3] for v in tables[0]["vert"]]
+        lo = [min(p[k] for p in points) for k in range(3)]
+        hi = [max(p[k] for p in points) for k in range(3)]
+        dcm = cobj.object_features(blob, 0)
+        identity = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]
+        models.append((tag, [(identity, dcc, dcm)], lo, hi))
+        prop_rows.append(prop_row(mp, tags, tag))
+        rows[base] = dict(tag=hex(tag), nodes=nodes, dcc_bytes=len(dcc), dcm_bytes=len(dcm), lo=lo, hi=hi)
+    if not models:
+        return None
+    props = PROP_MAGIC + struct.pack("<II", PROP_VERSION, len(prop_rows)) + b"".join(prop_rows)
+    return cobj.build_pak(models), cobj.build_feature_pak(models), props, rows
 
 
 def collision_files(b, instances=True, phys=b"", extra=(), foot_map=None):
@@ -1426,10 +1497,23 @@ def main(argv=None):
                                                   models=props["per_model"] if props else meta2["objects"].get("prop_cut", {})) if PROP_CUT else None)
         meta["with_objects"]["cut_out_copies_dropped"] = meta2["cut_out_copies_dropped"]
         if not a.no_collision:   # the variant's collision: the same level plus the solids of its scenery and crates
-            dcc2, dcm2, rep2 = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", object_collision(mp), foot_map=short)
+            dcc2, dcm2, rep2 = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"",
+                                              object_collision(mp, skip=DESTRUCTIBLE_PROPS.get(short, ())), foot_map=short)
             (out / f"{short}.objects.dcc").write_bytes(dcc2)
             (out / f"{short}.objects.dcm").write_bytes(dcm2)
             meta["with_objects"]["collision"] = rep2
+            solids = destructible_files(mp, short, PROPS_BUILT.get("report"))
+            for ext, data in (("objcoll", solids[0] if solids else None), ("objfeat", solids[1] if solids else None),
+                              ("props", solids[2] if solids else None)):
+                target = out / f"{short}.objects.{ext}"
+                if data:
+                    target.write_bytes(data)
+                else:
+                    target.unlink(missing_ok=True)
+            if solids:
+                meta["with_objects"]["destructible_solids"] = solids[3]
+                print(f"  destructible solids: {len(solids[0])} B objcoll, {len(solids[1])} B objfeat, {len(solids[2])} B props, "
+                      f"{', '.join(solids[3])}")
             print(f"  objects collision: .dcc {len(dcc2) / 1024:.0f} KB, .dcm {len(dcm2) / 1024:.0f} KB, {rep2['objects_merged']} object solids merged")
         print(f"  objects variant: {meta2['triangles']} tris, {len(blob2) / 1048576:.2f} MB dcb, {meta2['textures']} textures {meta2['texture_bytes'] / 1048576:.2f} MB, "
               + (f"props as objects: {props['models']} models {props['model_bytes'] / 1024:.0f} KB, {props['placements']} placements" if props else f"placed {meta2['objects']['placed']}"))

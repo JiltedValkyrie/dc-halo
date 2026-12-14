@@ -872,6 +872,12 @@ def stage_mp_hosted(host, dst):
             spins = B / "h2" / name / f"{name}.objects.spin"   # the machines that turn on the spot (h2_props.spin; level.c prop_spin_load reads spin_<name>.bin)
             if spins.exists():
                 (Path(dst) / f"spin_{name}.bin").write_bytes(spins.read_bytes())
+            for ext, staged_ext in (("objcoll", "pak"), ("objfeat", "pak"), ("props", "bin")):   # a destructible prop's solid and numbers (convert_h2bsp.destructible_files; level.c mp_arena_file reads <ext>_<arena>.<pak|bin>)
+                solid, staged_solid = B / "h2" / name / f"{name}.objects.{ext}", Path(dst) / f"{ext}_{name}.{staged_ext}"
+                if solid.exists():
+                    staged_solid.write_bytes(solid.read_bytes())
+                else:
+                    staged_solid.unlink(missing_ok=True)
             gate, staged_gate = B / "h2" / name / f"{name}.objects.gate", Path(dst) / f"gate_{name}.bin"   # #569: the gate's moving parts (h2_gate.py; level.c mp_gate_load reads gate_<name>.bin)
             if name in mp_maps.MP_H2_GATES and not gate.exists():
                 raise SystemExit(f"MULTIPLAYER: {name}'s gate has no {gate.name}: the match would "

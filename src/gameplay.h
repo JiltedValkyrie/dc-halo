@@ -525,7 +525,7 @@ typedef struct {
     float accel_scale;              /* the object's `acceleration scale` (damage.c:1049): 0 takes no knock */
     int16_t driver;                 /* actor slot of the AI driver, -1 none */
     uint8_t shield_only;            /* #142 shield scenery (c_field_generator): max_body is its maximum SHIELD vitality, material its shield material type; the hit is a shield step */
-    uint8_t pad;
+    uint8_t prop;                   /* a destructible prop: its blast is the shooter's */
 } gameplay_vehicle_info_t;
 /* The death blast of a vehicle (objects/damage.c object_deplete_body :549 -> the collision model's body depleted effect -> effects.c :1739-1759 the effect's damage part
  * -> area_of_effect_cause_damage): where it blows and the jpt's numbers (tools/assets/export_vehfx.py, src/vehfx.h). flags: the jpt's damage flags (bit 0 does not hurt the owner,
