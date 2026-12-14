@@ -240,6 +240,10 @@ static float wrap_pi(float a) {
     while (a < -SHZ_F_PI) a += 2.0f * SHZ_F_PI;
     return a;
 }
+/* A goal on the heading line behind: the tangent point is the vehicle itself, so the arc is 0
+ * or a whole turn and float rounding picks one. A zero forward arc would drive away from the
+ * goal; it becomes the whole turn forward, and its reverse arc a straight reverse. */
+#define VAI_DIR_BEHIND_ARC 0.002f
 static float wrap_2pi(float a) {
     while (a >= 2.0f * SHZ_F_PI) a -= 2.0f * SHZ_F_PI;
     while (a < 0.0f) a += 2.0f * SHZ_F_PI;
@@ -282,8 +286,10 @@ static int dir_circle(shz_vec2_t p, shz_vec2_t F, shz_vec2_t P, float R, int sid
     const float beta = shz_vec2_angle(rel), a = shz_acosf(shz_clampf(R / d, -1.0f, 1.0f));
     for (int t = 0; t < 2; t++) {
         const float phi = beta + (t ? -a : a);
-        const float th = wrap_2pi(side > 0 ? phi - phi0 : phi0 - phi);
+        float th = wrap_2pi(side > 0 ? phi - phi0 : phi0 - phi);
         const shz_vec2_t q = shz_vec2_add(C, shz_vec2_scale(shz_vec2_from_angle(phi), R));
+        if (th < VAI_DIR_BEHIND_ARC && shz_vec2_dot(F, shz_vec2_sub(P, q)) < 0.0f)
+            th = 2.0f * SHZ_F_PI - VAI_DIR_BEHIND_ARC;   /* see VAI_DIR_BEHIND_ARC */
         const shz_vec2_t h = shz_vec2_rotate(F, (float)side * th);
         const float ahead = shz_vec2_dot(h, shz_vec2_sub(P, q));
         for (int r = 0; r < 2; r++) {
