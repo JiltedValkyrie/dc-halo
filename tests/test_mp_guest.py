@@ -57,7 +57,12 @@ def function(source, signature):
 #   level.c 0df26d27: the level.c commits after 6ce54fff (8f503d95 to 0df26d27: disc prompt
 #   reader stop, release rows, vehicle gun shake, NET LOG floor, frame divides, FIREFIGHT
 #   wave plate) change campaign tokens on purpose; before them 6ce54fff.
-BASELINES = {"src/level.c": "0df26d27", "src/gameplay.c": "be7354ab", "src/gameplay.h": "be7354ab"}
+#   level.c 9db3dc78 (#590): the charged plasma shot's camera kick, campaign tokens on purpose;
+#   before it 0df26d27.
+#   gameplay.c, gameplay.h 0d1ae2a5 (#580): explosive props take damage on the host; the
+#   vehicle info's pad becomes prop and the campaign owner loses its const (the commit says
+#   campaign identical); before it be7354ab.
+BASELINES = {"src/level.c": "eaf450af", "src/gameplay.c": "0d1ae2a5", "src/gameplay.h": "0d1ae2a5"}
 
 
 def campaign_tokens(cc, text, file):
