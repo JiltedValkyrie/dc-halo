@@ -2077,9 +2077,19 @@ static flashlight_t flash;
 /* #276 (Lead 2026-11-10): the Chief's light is switched by hand as OpenCE does (flashlight.h flashlight_unit_tick, units.c:6196-6299): ACT_FLASHLIGHT (a hold of the reload /
  * action button, keyboard Q) toggles it, the battery runs 2 minutes and refills in 30 s. The AUTO FLASHLIGHT row (the old automatic switch for the beam) is gone ( * 2026-11-11). The Warthog lamps are the player's switch from b5 (vlamps_tick: the same press while seated). */
 static flashlight_unit_t chief_light;
-static uint8_t chief_light_carry;   /* #300: set by a BSP switch inside the map (bsp_switch), read once by level_view's reload_scene: the Chief's light keeps on / off, power and battery (a new load, a revert or another map resets it) */
+static uint8_t chief_light_carry;   /* #300: set by a BSP switch (bsp_switch inside level_view, or status 2 in level_campaign), read once by level_view's reload_scene: the Chief's light keeps on / off, power and battery (a new load, a revert or another map resets it) */
 static float chief_light_ticks;      /* game ticks owed to flashlight_unit_tick (frame dt x 30) */
 static uint8_t chief_light_toggle;   /* a press waiting for the next tick */
+
+/* A BSP switch that leaves the level (status 2) keeps the Chief's light as it is: on or off, power
+ * and battery. Any other exit lets the next load start it off. */
+static void chief_light_keep_over(int status) {
+    chief_light_carry = status == 2;
+    if (!chief_light_carry) return;
+    printf("FLASHLIGHT: kept over the BSP switch, on %u, power %.2f, battery %.2f\n",
+           (unsigned)chief_light.on, (double)chief_light.power, (double)chief_light.battery);
+}
+
 static float head_power;             /* the luminance switch's own ramp (flashlight_update, also the #275 torch's lum gate); the Warthog lamps no longer read it (b5: vlamps_tick) */
 static uint32_t flash_snd = WPN_NONE;   /* the cyborg's integrated_light_toggle_effect sound (effect weapons\assault rifle\effects\flashlight, sound weapons\assault rifle\flashlight); pickup_sounds_find */
 static float look_diag_k = AIM_LOOK_DIAG_K;   /* #266 b3: aim_look_square's blend; video_apply_options (the DEBUG > TOOLS LOOK DIAGONAL row on a dev image) */
@@ -52143,6 +52153,7 @@ begin_map:
             campaign_bsp_hold_named(bsp_half(name));   /* this BSP's hole (F-BSP-CHUNKS: the loaded half's file), held before level_view's own small loads (dialogue index, tuners, ...) */
         }
         status=forced_status ? forced_status : level_view(name,controls,video,1);
+        chief_light_keep_over(status);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
         if(travel_lod_skips) { printf("TRAVEL LOD: %lu mover steps skipped this load\n",(unsigned long)travel_lod_skips); travel_lod_skips=0; }   /* #373: once a load */
         if(probe_sync_walks || probe_sync_hits || probe_async_jobs || probe_flyer_rays) {   /* F-PROBE-MEMO: the AI body probes of this load, once a load */
