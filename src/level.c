@@ -56259,6 +56259,8 @@ typedef struct {
     uint32_t guest_tick, guest_life[NET_MAX_PLAYERS]; /* applied tick and local-slot life identities */
     mp_input_t outgoing;                 /* guest controls/history/cadence */
     uint32_t item_mask[MP_ITEM_SYNC_WORDS], item_tick;   /* guest: ITEMS shown spots (and the gate's bit), newest tick */
+    uint32_t prop_mask[MP_ITEM_SYNC_WORDS];   /* destroyed explosive props: host's own, guest's applied */
+    uint8_t props_known;                 /* guest: the first ITEMS has set prop_mask */
     int8_t guest_selected;   /* the hand of the last applied SNAP: mp_guest_own_shot */
     uint32_t damage_velocity_tick, damage_hit_tick; /* guest: host clock of correction / applied hit */
     uint8_t fx_ev[NET_MAX_PLAYERS];        /* host, wire order: NET_SNAP_EV_* counters; guest, wire order: the last shown */
@@ -61199,6 +61201,29 @@ static void mp_level_step(mp_run_t *r) {
 /* Host authority over the floor; guest only mirrors it. A rerolled model on a multi-item
  * collection and death drops are not carried (F-NET-GUEST-ITEMS). */
 _Static_assert(MP_ITEMS_MAX <= MP_ITEM_SYNC_GATE_BIT && MP_ITEM_SYNC_GATE_BIT < 32u * MP_ITEM_SYNC_WORDS, "ITEMS: every spot, then the gate's bit, in the frame's words");
+/* A guest has seen explosive prop n destroyed. fresh: it was already gone when this guest first
+ * heard the host (no blast then). The explosive props themselves come with the coil patch (#580):
+ * it hides the prop and plays the blast here. */
+static void mp_level_prop_gone(mp_run_t *r, unsigned n, int fresh) {
+    (void)r;
+    (void)n;
+    (void)fresh;
+}
+
+/* Guest: the prop bits of the newest ITEMS against what it applied before. */
+static void mp_level_props_apply(mp_run_t *r) {
+    for (unsigned n = 0; n < MP_ITEM_SYNC_PROP_MAX; n++) {
+        if (mp_item_sync_prop_rose(r->online.prop_mask, r->online.item_mask, n))
+            mp_level_prop_gone(r, n, !r->online.props_known);
+    }
+    dce_memset(r->online.prop_mask, 0, sizeof(r->online.prop_mask));
+    for (unsigned n = 0; n < MP_ITEM_SYNC_PROP_MAX; n++) {
+        if (mp_item_sync_prop(r->online.item_mask, n))
+            mp_item_sync_prop_set(r->online.prop_mask, n);
+    }
+    r->online.props_known = 1;
+}
+
 static void mp_level_items_sync(mp_run_t *r) {
     if (r->online.ticket.proto != NET_PROTO || !r->items_bound && r->online.ticket.role == NET_ROLE_HOST) return;
     if (r->online.ticket.role == NET_ROLE_GUEST) {
@@ -61209,20 +61234,24 @@ static void mp_level_items_sync(mp_run_t *r) {
             if (at >= 0) placements[at].hidden = !mp_item_sync_bit(r->online.item_mask, s);
         }
         mp_gate_heard(mp_item_sync_bit(r->online.item_mask, MP_ITEM_SYNC_GATE_BIT));   /* #569: the host's gate */
+        mp_level_props_apply(r);   /* #580: explosive props the host has destroyed */
         return;
     }
-    uint32_t mask[MP_ITEM_SYNC_WORDS] = {0, 0, 0};
+    uint32_t mask[MP_ITEM_SYNC_WORDS] = {0};
     for (unsigned s = 0; s < r->items.count && s < MP_ITEMS_MAX; s++) {
         const int at = r->items.spot[s].placement;
         if (at >= 0 && !placements[at].hidden) mask[s >> 5] |= UINT32_C(1) << (s & 31u);
     }
     if (mp_gate.open) mask[MP_ITEM_SYNC_GATE_BIT >> 5] |= UINT32_C(1) << (MP_ITEM_SYNC_GATE_BIT & 31u);
+    for (unsigned w = 0; w < MP_ITEM_SYNC_WORDS; w++)
+        mask[w] |= r->online.prop_mask[w];   /* #580: the prop bits only, the host's own */
     const uint32_t now = (uint32_t)timer_ms_gettime64();
     for (unsigned g = 1; g < r->online.ticket.humans; g++) {
         mp_remote_t *o = &r->online.remote[g - 1];
         if (!mp_net_slot_live(&r->online.ticket, g)) continue;
         const int changed = memcmp(mask, o->item_mask, sizeof(mask)) != 0;
-        if (!mp_item_sync_due(o->item_valid, changed, o->item_ms, now)) continue;
+        const int props = mp_item_sync_props_differ(mask, o->item_mask);
+        if (!mp_item_sync_due_props(o->item_valid, changed, props, o->item_ms, now)) continue;
         uint8_t data[MP_ITEM_SYNC_BYTES];
         mp_item_sync_put(data, r->online.ticket.nonce[g], r->online.ticket.match.seed, (uint32_t)r->match.game.tick + r->end_ticks, mask);
         dce_memcpy(o->item_mask, mask, sizeof(mask)); o->item_ms = now; o->item_valid = 1;

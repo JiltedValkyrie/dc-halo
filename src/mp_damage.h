@@ -169,15 +169,30 @@ static inline unsigned mp_damage_ack_send(mp_damage_rx_t *r, uint32_t nonce, uin
 /* ITEMS (v4, host to guest): which netgame spots show. Whole state, repeated, so
  * loss heals at the next send; no ACK. OpenCE: item objects replicate from the host.
  * v10 (#569): three mask words. Bit s is spot s (up to MP_ITEMS_MAX, 72: Zanzibar has 65),
- * bit MP_ITEM_SYNC_GATE_BIT is Zanzibar's gate, opened (mp_gate.h). */
-#define MP_ITEM_SYNC_WORDS 3u
+ * bit MP_ITEM_SYNC_GATE_BIT is Zanzibar's gate, opened (mp_gate.h).
+ * v11 (#580): a fourth word. Bit MP_ITEM_SYNC_PROP_BIT + n is explosive prop n of the arena
+ * destroyed. The host owns the prop's health and sets the bit; a guest plays the blast when
+ * the bit goes from 0 to 1 (mp_item_sync_prop_rose) and hides the prop at once when it joins
+ * with the bit already set. */
+#define MP_ITEM_SYNC_WORDS 4u
 #define MP_ITEM_SYNC_BYTES (12u + 4u * MP_ITEM_SYNC_WORDS)
 #define MP_ITEM_SYNC_GATE_BIT 72u
+#define MP_ITEM_SYNC_PROP_BIT 73u
+#define MP_ITEM_SYNC_PROP_MAX (32u * MP_ITEM_SYNC_WORDS - MP_ITEM_SYNC_PROP_BIT)
 #define MP_ITEM_SYNC_REPEAT_MS 1000u
 #define MP_ITEM_SYNC_MIN_MS 250u
+#define MP_ITEM_SYNC_PROP_MIN_MS 100u
 static inline int mp_item_sync_due(int valid, int changed, uint32_t last, uint32_t now) {
     const uint32_t age = now - last;
     return !valid || age >= MP_ITEM_SYNC_REPEAT_MS || (changed && age >= MP_ITEM_SYNC_MIN_MS);
+}
+/* A prop bit that changed goes out after MP_ITEM_SYNC_PROP_MIN_MS, not MP_ITEM_SYNC_MIN_MS. */
+static inline int mp_item_sync_due_props(int valid, int changed, int props_changed, uint32_t last,
+        uint32_t now) {
+    const uint32_t age = now - last;
+    if (props_changed && age >= MP_ITEM_SYNC_PROP_MIN_MS)
+        return 1;
+    return mp_item_sync_due(valid, changed, last, now);
 }
 static inline void mp_item_sync_put(uint8_t out[MP_ITEM_SYNC_BYTES], uint32_t nonce, uint32_t seed, uint32_t tick, const uint32_t mask[MP_ITEM_SYNC_WORDS]) {
     net_put32(out, nonce); net_put32(out + 4, seed); net_put32(out + 8, tick);
@@ -194,6 +209,29 @@ static inline int mp_item_sync_take(uint32_t mask[MP_ITEM_SYNC_WORDS], uint32_t 
 }
 static inline int mp_item_sync_bit(const uint32_t mask[MP_ITEM_SYNC_WORDS], unsigned bit) {
     return bit < 32u * MP_ITEM_SYNC_WORDS && (mask[bit >> 5] >> (bit & 31u) & 1u);
+}
+/* Explosive prop n (0 .. MP_ITEM_SYNC_PROP_MAX - 1) of the mask. */
+static inline int mp_item_sync_prop(const uint32_t mask[MP_ITEM_SYNC_WORDS], unsigned n) {
+    return n < MP_ITEM_SYNC_PROP_MAX && mp_item_sync_bit(mask, MP_ITEM_SYNC_PROP_BIT + n);
+}
+static inline void mp_item_sync_prop_set(uint32_t mask[MP_ITEM_SYNC_WORDS], unsigned n) {
+    if (n >= MP_ITEM_SYNC_PROP_MAX)
+        return;
+    const unsigned bit = MP_ITEM_SYNC_PROP_BIT + n;
+    mask[bit >> 5] |= UINT32_C(1) << (bit & 31u);
+}
+/* 1 when prop n is destroyed in `now` and was not in `before`: play its blast. */
+static inline int mp_item_sync_prop_rose(const uint32_t before[MP_ITEM_SYNC_WORDS],
+        const uint32_t now[MP_ITEM_SYNC_WORDS], unsigned n) {
+    return mp_item_sync_prop(now, n) && !mp_item_sync_prop(before, n);
+}
+/* 1 when any prop bit differs. */
+static inline int mp_item_sync_props_differ(const uint32_t a[MP_ITEM_SYNC_WORDS],
+        const uint32_t b[MP_ITEM_SYNC_WORDS]) {
+    for (unsigned n = 0; n < MP_ITEM_SYNC_PROP_MAX; n++)
+        if (mp_item_sync_prop(a, n) != mp_item_sync_prop(b, n))
+            return 1;
+    return 0;
 }
 static inline int mp_damage_ack_receive(mp_damage_tx_t *t, uint32_t nonce, uint32_t seed,
         const uint8_t *data, unsigned len) {
