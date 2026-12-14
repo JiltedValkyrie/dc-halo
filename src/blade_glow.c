@@ -1,9 +1,10 @@
 /* The Halo 2 energy sword's glow (blade_glow.h): the glow record read at load, its two sprite
  * sheets sent once by PVR DMA, and each frame's particles worked out from the fx time. */
 #include "blade_glow.h"
+#include "blade_plasma.h"
 #include "dce_mem.h"
 
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
 #include <stdio.h>
 #include <arch/timer.h>
 #include <dc/pvr.h>

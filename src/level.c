@@ -7121,7 +7121,7 @@ static int mstrip_open;
 static const pvr_poly_hdr_t *rain_hdr;   /* set by draw_regions around one draw_part: the tile's header (add_full), NULL no rain */
 static float rain_phase;                  /* v offset of this frame, 0..1 */
 static uint16_t rain_seq[RAIN_SEQ_MAX];
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
 static pvr_poly_hdr_t plasma_hdr;     /* draw_regions: a sword blade on its moving texture */
 static int viewmodel_readying(void);   /* draw_regions: the first person weapon is being readied */
 #endif
@@ -9355,7 +9355,7 @@ typedef struct {
     uint8_t soft_random;        /* F2 combat forms: each actor rolls on / off and a strength (body_soft_pick, soft_pick_of) */
     float soft_size;            /* the bind height (hi z - lo z), model units: the soft springs' scale */
     int rain_tex;               /* Cortana's code rain tile: the pak entry of the model's shader flagged MODEL_SHADER_RAIN (no parts), -1 none */
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
     uint8_t plasma_row;         /* the Halo 2 sword's blade shader + 1 (MODEL_SHADER_PLASMA) */
 #endif
     const uint8_t *hair;        /* Cortana's hair loop: the blob's HAIR section (load_model_hair, cortana_hair_apply), NULL none */
@@ -9674,7 +9674,7 @@ static void grenade_diag_row(void) {
     }
 }
 #endif
-typedef struct { uint16_t model; int16_t actor; float pos[3], r[9], scale; uint8_t lod; } held_card_t;   /* actor: the holder's gameplay actor, -1 none (a drop, the player's seat, a cutscene hand); scale: the weapon object's own (a cutscene's object_set_scale, 1 else);
+typedef struct { uint16_t model; int16_t actor; float pos[3], r[9], scale; uint8_t lod, veil; } held_card_t;   /* actor: the holder's gameplay actor, -1 none (a drop, the player's seat, a cutscene hand); scale: the weapon object's own (a cutscene's object_set_scale, 1 else);
                                                                                                     * lod: the map editor's per-placement LOD of the carrier (PLACEMENT_LOD_*, draw_weapon_mesh) */
 static held_card_t held_cards[GP_MAX_ACTORS + GP_MAX_PICKUPS];   /* the actors' weapons, then the dropped ones (draw_held_cards) */
 static uint32_t held_count;
@@ -10224,7 +10224,7 @@ static void free_model(model_t *m) {
     if (m->shared_mesh) { free(m->rig); return; }   /* the mesh, textures and tables belong to the model it copies */
     xfar_free(m);
     free_cards(m);
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
     blade_plasma_drop(m->data);
     blade_glow_drop(m->data);
 #endif
@@ -10944,7 +10944,7 @@ static const float add_glow_white[3] = { 1.0f, 1.0f, 1.0f };
  * generators below); NULL: none, every glow white. Keyed by the model, so the dropship's field never takes it. */
 static const model_t *gen_glow_m;
 static float gen_glow_tint[3];
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
 /* A MODEL_SHADER_PLASMA row: with no base map the plasma record (blade_plasma_load), else
  * the model's blade shader (the first one; the bake makes one). */
 static void model_plasma_row(model_t *m, const uint8_t *d, uint32_t size, unsigned i,
@@ -11132,7 +11132,7 @@ static int load_model(model_t *m, const model_row_t *row) {
     if (!m->tex || !m->kind || !m->cull || !m->num_limit || !m->num_digit || !m->num_base || !m->num_frames || !m->num_first || !m->flat)
         return -1;
     int rain_shader = -1;
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
     m->plasma_row = 0;
 #endif
     uint32_t hair_off = 0;
@@ -11165,7 +11165,7 @@ static int load_model(model_t *m, const model_row_t *row) {
         if (flags & MODEL_SHADER_CC) { m->cc[i] = (uint8_t)(1u + ((flags >> 16) & 3u)); m->has_cc = 1; }
         else if (flags & MODEL_SHADER_CC_MAP) { m->cc[i] = (uint8_t)(MODEL_CC_MAP | (1u + ((flags >> 16) & 3u))); m->has_cc = 1; }
         if ((flags & MODEL_SHADER_RAIN) && base != 0xFFFFFFFFu) rain_shader = find_entry(base, 0);
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
         if (flags & MODEL_SHADER_PLASMA)
             model_plasma_row(m, d, size, i, base, permutation);
         if ((flags & MODEL_SHADER_GLOW) && base == 0xFFFFFFFFu)
@@ -20467,7 +20467,7 @@ static void ta_mul_layers(const model_t *m, const uint8_t *part, int use_nrm, in
     }
     draw_kind = kind0; draw_unlit = unlit0; draw_tint = tint0;
 }
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
 #define GLOW_LIST_SPARE 8u   /* vertices the glow leaves in the list */
 /* The sword's glow (blade_glow.h) once its blade is drawn: the blade's node in view space. */
 static void draw_blade_glow(const model_t *m, int lod) {
@@ -20496,7 +20496,7 @@ static void draw_blade_glow(const model_t *m, int lod) {
 LEVEL_HOT
 static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
     int sh4der_bloomed = 0;   /* the sword's bloom is drawn once this draw (sh4der_bloom_draw) */
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
     int glow_due = 0;   /* a sword blade was drawn: its glow follows the region loop */
 #endif
     for (unsigned r = 0; r < m->regions; r++) {
@@ -20687,7 +20687,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 draw_alpha = 255;
                 continue;
             }
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
             const int plasma_blade = m->plasma_row == (unsigned)shader + 1u && translucent && t;
             if (plasma_blade && m == viewmodel && viewmodel_readying())
                 continue;   /* Halo 2's turned_on: 0 until the drawn sword is ready */
@@ -20702,7 +20702,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
              * one trace in its alpha (mean 3 / 255); its two shaders are framebuffer 'add' (OpenCE: colour added, alpha no weight), so SRCALPHA x ONE drew the one trace. */
             const pvr_poly_hdr_t *header = sh4 ? &sh4der_header : !t ? &glass_header :
                 !translucent ? GPU_TEXTURE_HDR(t, op) : kind == 2 || screen ? (m->cortana || m->add_full || (kind == 2 && shader < 32 && (m->add_glow >> shader & 1u)) ? GPU_TEXTURE_HDR(t, add_full) : GPU_TEXTURE_HDR(t, add)) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
             const int plasma_on = plasma_blade && blade_plasma_header(&plasma_hdr, header, fx_time);
             if (plasma_on)
                 header = &plasma_hdr;
@@ -20733,7 +20733,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
 #if !DCE_MULTIPLAYER
             if (kind == 2 && m->beam_emitter) draw_tint = beam_rgb;   /* #171 the beam's soft end; its scroll layer pass below keeps it */
 #endif
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
             if (plasma_on)
                 draw_tint = add_glow_white;   /* Halo 2 draws the blade unlit */
 #endif
@@ -20806,7 +20806,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_kind = 0;
         }
     }
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
     if (glow_due)
         draw_blade_glow(m, lod);
 #endif
@@ -22223,6 +22223,25 @@ static float placement_veil(const placement_t *pl) {
     return a;
 }
 
+#define HELD_CARD_VEIL_MIN 0.5f   /* a held card shows from this fade on */
+#define HELD_VEIL_NONE 255u   /* held_card_t.veil: the holder is not faded */
+/* The holder's fade (placement_veil: camo, ENEMY HIDE) as a byte, for the weapon it holds. */
+static uint8_t held_veil_byte(const placement_t *pl) {
+    const float a = placement_veil(pl);
+    if (a >= 1.0f)
+        return HELD_VEIL_NONE;
+    if (a <= 0.0f)
+        return 0u;
+    return (uint8_t)(a * (float)HELD_VEIL_NONE);
+}
+
+/* A held card's fade: its holder's, or 1 for a drop. */
+static float held_veil(const held_card_t *h) {
+    if (h->actor < 0)
+        return 1.0f;
+    return (float)h->veil * (1.0f / (float)HELD_VEIL_NONE);
+}
+
 /* How far a placement is considered: a card-capable placement with a resident atlas out to CARD_FAR, the rest MODEL_FAR,
  * unless the .pl row carries its own draw distance (placement_t.cull, tenths of a wu; cinematics ignore it, draw_models
  * never applies reach there). */
@@ -22771,6 +22790,7 @@ static void capture_held_grenade(const model_t *m, const placement_t *pl, const 
     h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
     h->model = (uint16_t)w;
     h->actor = pl->actor;
+    h->veil = held_veil_byte(pl);
     h->lod = (uint8_t)placement_lod(pl);
     dce_memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
@@ -22811,6 +22831,7 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
     h->model = (uint16_t)w;
     h->actor = pl->actor;
+    h->veil = held_veil_byte(pl);
     h->lod = (uint8_t)placement_lod(pl);   /* the map editor's LOD of the carrier (campaign spawn flags / .pl byte 29) */
     dce_memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
@@ -22876,6 +22897,7 @@ static void capture_bot_held(model_t *m, const placement_t *pl, const anim_mat_t
     h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
     h->model = (uint16_t)w;
     h->actor = b->actor;
+    h->veil = HELD_VEIL_NONE;
     dce_memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
     held_muzzle_capture(&models[w], &world, skin != NULL, b->actor, a->weapon);
@@ -24308,6 +24330,11 @@ static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_h
  * placement rotation r (row-major, as held_card_t.r). Its textures upload lazily (texture_for_scope) from the slack fit_room leaves. Far past
  * WEAPON_MESH_NEAR it takes the model's low geometry. A model with no textures resident draws nothing for those parts (draw_regions). */
 #define WEAPON_MESH_NEAR 14.0f
+#define WEAPON_MESH_FADE 0.996f   /* the translucent list draws every part, nearly opaque */
+/* The holder's camo fade on the weapon it holds (OpenCE render_objects.c:504-528: a child takes
+ * its parent's model effect); 1 for a weapon with no holder. Set by draw_held_cards. */
+static float weapon_mesh_veil = 1.0f;
+
 static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lod, float scale) {
     if (w < 0 || w >= (int)model_count || verts_left <= 12) return;
     const model_t *m = &models[w];
@@ -24324,7 +24351,7 @@ static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lo
     build_ctx(m, &tmp, NULL, NULL);
     pose_cull.on = 0;
     draw_part_missing = 0;
-    draw_fade = 0.996f;
+    draw_fade = weapon_mesh_veil < WEAPON_MESH_FADE ? weapon_mesh_veil : WEAPON_MESH_FADE;
     /* b7 boot (2026-10-28, the x10 hangar marines with the 970 polygon rifle): in the campaign, gameplay and baked cutscenes alike, a third person gun is its
      * lowest geometry at every distance (rifle 36 triangles, pistol 40, ...; a model without one, the rocket launcher and the sword, keeps its only mesh: draw_regions);
      * OUTPOST / FIREFIGHT keep WEAPON_MESH_NEAR. The first person weapon and the ONI DATABASE never come here. */
@@ -24391,6 +24418,9 @@ static void draw_held_cards(uint32_t argb) {
         const held_card_t *h = &held_cards[k];
         const model_t *m = &models[h->model];
         const impostor_t *im = m->card;
+        const float veil = held_veil(h);
+        if (veil <= 0.0f)
+            continue;   /* a hidden or fully cloaked holder: its weapon goes with it */
         if (k < held_mesh_upto) {   /* FIREFIGHT / OUTPOST hand: OpenCE's attached weapon object is its model (units.c:7675, objects.c:4126), never a card or a sprite */
             const float dx = h->pos[0] - cam[0], dy = h->pos[1] - cam[1], dz = h->pos[2] - cam[2];
             if (shz_mag_sqr3f(dx, dy, dz) > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;
@@ -24400,10 +24430,15 @@ static void draw_held_cards(uint32_t argb) {
             const float mx = h->pos[0] - cam[0], my = h->pos[1] - cam[1], mz = h->pos[2] - cam[2];
             if (shz_mag_sqr3f(mx, my, mz) > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;   /* NO GUN CARDS: the campaign's gun meshes stop at FIREFIGHT's reach too (the rocket launcher has no low geometry) */
             sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;   /* SH4DER-DC: each holder's sword out of step with the squad's */
+            weapon_mesh_veil = veil;
             draw_weapon_mesh(h->model, h->pos, h->r, h->lod, h->scale);
+            weapon_mesh_veil = 1.0f;
             sh4der_phase = 0;
             continue;
         }
+        /* a card cannot fade: it shows from half way, as its holder's (ENEMY HIDE) */
+        if (veil < HELD_CARD_VEIL_MIN)
+            continue;
         const shz_mat3x3_t *rot = (const shz_mat3x3_t *)h->r;   /* row-major read column-major: _transpose is r * v */
         shz_vec3_t world = shz_vec3_add(shz_vec3_init(h->pos[0], h->pos[1], h->pos[2]),
             shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_scale(shz_vec3_init(im->centre[0], im->centre[1], im->centre[2]), h->scale)));
@@ -33499,7 +33534,7 @@ static void level_pvr_start(const video_t *video) {
     shield_tex_forget();
     vfx_tex_forget();
     crt_filter_forget();   /* #155 */
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
     blade_plasma_forget();
     blade_glow_forget();
 #endif
@@ -33542,7 +33577,7 @@ static void menu_pvr_start(void) {
     shield_tex_forget();
     vfx_tex_forget();
     crt_filter_forget();   /* #155 */
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
     blade_plasma_forget();
     blade_glow_forget();
 #endif

@@ -55,6 +55,7 @@ import step_stamps      # #315: per-step stamps (record after a step; a current 
 import bake_reuse       # whole-map reuse (2026-11-29): --all / --mp-all keep a map whose bake is current (assets_build/<map>/bake_reuse.json)
 import subtitle_blob     # F-SUBTITLES-DCSB: the ONE list of the subtitle files (disc_file_names), shared with disc_sort and verify_build_inputs
 import static_bakes     # #310 locked chunk visibility: the approved .vis of every locked BSP, no ray for an unchanged map
+from campaign_h2_sword import SWORD_MAPS as H2_SWORD_MAPS  # noqa: E402
 import mp_h2_weapons   # #530: the switch of the Halo 2 weapon kinds (weapon.h WPN_H2_ON), read by the h2-weapon-audio step
 import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
 import mp_banshee_audio   # the Banshee loops of the arenas that place one (banshee-audio step)
@@ -237,6 +238,12 @@ def steps(name):
         table = {k: table[k] for k in order}
     if name in MAPS:   # F-GRUNT-BIRTHDAY: the skull fanfare (Halo 2 Grunt Birthday Party, 14553 B) appended to the sfx pak + a tagindex row by name (fanfare_audio.py; convert_audio.py untouched; after custom_models / ff-terminal rows, found by name on a re-run)
         table["audio"] = [T + "fanfare_audio.py"] + table["audio"][1:]
+    # the Halo 2 sword in the Elites' hands: after the models and bitmaps steps
+    if name in H2_SWORD_MAPS:
+        order = list(table)
+        order.insert(order.index("preferred-models") + 1, "h2-sword")
+        table["h2-sword"] = [T + "campaign_h2_sword.py", *m]
+        table = {k: table[k] for k in order}
     if name in ANIMS_FF_MAPS:   # anims_ff.pak: the whole AI graphs (no actor_keep trim) a FIREFIGHT run reads instead of anims.pak (src/level.c open_anims); FIREFIGHT gives any bot any weapon and the FFVEH seats
         order = list(table)
         order.insert(order.index("anims") + 1, "anims-ff")

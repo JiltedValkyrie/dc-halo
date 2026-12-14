@@ -10,6 +10,11 @@
 #include <stdint.h>
 #include <dc/pvr.h>
 
+/* The Halo 2 sword (blade texture and glow): on in both programs. 0 leaves the sword still. */
+#ifndef DCE_H2_SWORD
+#define DCE_H2_SWORD 1
+#endif
+
 /* The record at byte `at` of a model row (blob, bytes long, 32 B aligned): 1 when it is
  * whole and kept, 0 when it is refused (the blade stays still). */
 int blade_plasma_load(const uint8_t *blob, uint32_t bytes, uint32_t at);

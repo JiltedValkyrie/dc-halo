@@ -3,7 +3,7 @@
 #include "blade_plasma.h"
 #include "dce_mem.h"
 
-#if DCE_MULTIPLAYER
+#if DCE_H2_SWORD
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
