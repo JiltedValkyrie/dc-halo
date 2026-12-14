@@ -58,7 +58,7 @@ import static_bakes     # #310 locked chunk visibility: the approved .vis of eve
 from campaign_h2_sword import SWORD_MAPS as H2_SWORD_MAPS  # noqa: E402
 import mp_h2_weapons   # #530: the switch of the Halo 2 weapon kinds (weapon.h WPN_H2_ON), read by the h2-weapon-audio step
 import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
-import mp_banshee_audio   # the Banshee loops of the arenas that place one (banshee-audio step)
+import mp_banshee_audio   # Banshee and Wraith loops of the arenas that place one (banshee-audio)
 # the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
 OUTPOST_REPO_FILES = {outpost_roster.BIN_NAME: outpost_roster.roster_bytes, outpost_lines.BIN_NAME: outpost_lines.lines_bytes, outpost_story.BIN_NAME: outpost_story.story_bytes}
 ROOT = Path(__file__).resolve().parents[2]
@@ -314,7 +314,7 @@ def steps(name):
                 table["h2-weapon-audio"] = [T + "mp_h2_sounds.py", "--map", name]
             order.insert(order.index("sfx"), "h2-gate-audio")   # #569: Zanzibar's gate open sound (h2_gate.py): a play block read by "sfx"; nothing on a host without a gate arena
             table["h2-gate-audio"] = [T + "h2_gate.py", "--map", name]
-            if mp_banshee_audio.banshee_arenas(name):   # vehsfx_<arena>.bin + its play block
+            if mp_banshee_audio.sound_arenas(name):   # vehsfx_<arena>.bin + its play blocks
                 order.insert(order.index("sfx"), "banshee-audio")
                 table["banshee-audio"] = [T + "mp_banshee_audio.py", "--map", name]
         table = {k: table[k] for k in order}

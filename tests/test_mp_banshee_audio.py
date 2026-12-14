@@ -37,14 +37,21 @@ def table(types, atts, fns, loops):
 
 
 class BansheeAudioTests(unittest.TestCase):
+    def donors(self):
+        banshee = table([type_row(5, 0, 2, 0, 2)], [att_row(0), att_row(1)], [fn_row(), fn_row()],
+                        [dict(block=0, entry=0, rate=11025), dict(block=0, entry=1, rate=7350)])
+        wraith = table([type_row(4, 0, 1, 0, 4)], [att_row(0)], [fn_row()] * 4,
+                       [dict(block=0, entry=0, rate=11025)])
+        return banshee, wraith
+
     def test_arena_table_adds_the_banshee_after_the_host_rows(self):
         import mp_banshee_audio as mba
         import vehicle_audio as va
         host = table([type_row(1, 0, 1, 0, 1)], [att_row(0)], [fn_row()],
                      [dict(block=0, entry=0, rate=11025)])
-        donor = table([type_row(5, 0, 2, 0, 2)], [att_row(0), att_row(1)], [fn_row(), fn_row()],
-                      [dict(block=0, entry=0, rate=11025), dict(block=0, entry=1, rate=7350)])
-        model = mba.arena_model(host, donor, donor["types"][0], "waterworks")
+        donor, _ = self.donors()
+        donors = {"banshee": (donor, donor["types"][0], mba.BLOCK)}
+        model = mba.arena_model(host, donors, "headlong")
         self.assertEqual(model["blocks"], ["vehl0", mba.BLOCK])
         self.assertEqual([t["att_count"] for t in model["types"]], [1, 2, 0])
         banshee = model["types"][1]
@@ -55,6 +62,41 @@ class BansheeAudioTests(unittest.TestCase):
         again = va.unpack(va.pack(model))
         self.assertEqual(again["types"][1]["att_first"], banshee["att_first"])
 
+    def test_wraith_row_takes_the_scorpion_type_and_its_own_block(self):
+        import mp_banshee_audio as mba
+        host = table([type_row(1, 0, 1, 0, 1)], [att_row(0)], [fn_row()],
+                     [dict(block=0, entry=0, rate=11025)])
+        banshee, wraith = self.donors()
+        donors = {"banshee": (banshee, banshee["types"][0], mba.BLOCK),
+                  "wraith": (wraith, wraith["types"][0], mba.WRAITH_BLOCK)}
+        model = mba.arena_model(host, donors, "waterworks")
+        self.assertEqual(model["blocks"], ["vehl0", mba.BLOCK, mba.WRAITH_BLOCK])
+        self.assertEqual([t["att_count"] for t in model["types"]], [1, 2, 1, 0])
+        self.assertEqual(model["types"][2]["vehicle_type"], mba.DCVH_TYPE["wraith"])
+        self.assertEqual(model["types"][2]["fn_count"], 4)
+        loop = model["atts"][model["types"][2]["att_first"]]["loop"]
+        self.assertEqual(model["loops"][loop]["block"], 2)
+        self.assertEqual(len(model["shots"]), 2 * len(model["types"]))
+
+    def test_a_wraith_only_arena_has_no_banshee_block(self):
+        import mp_banshee_audio as mba
+        host = table([type_row(1, 0, 1, 0, 1)], [att_row(0)], [fn_row()],
+                     [dict(block=0, entry=0, rate=11025)])
+        _, wraith = self.donors()
+        model = mba.arena_model(host, {"wraith": (wraith, wraith["types"][0], mba.WRAITH_BLOCK)},
+                                "triplicate")
+        self.assertEqual(model["blocks"], ["vehl0", mba.WRAITH_BLOCK])
+        self.assertEqual([t["att_count"] for t in model["types"]], [1, 1, 0])
+
+    def test_sound_arenas_are_the_banshee_and_wraith_ones(self):
+        import mp_banshee_audio as mba
+        # Terminal too when the pack is in
+        self.assertIn("waterworks", mba.wraith_arenas("bloodgulch"))
+        self.assertIn("waterworks", mba.sound_arenas("bloodgulch"))
+        self.assertIn("coagulation", mba.sound_arenas("bloodgulch"))
+        self.assertNotIn("coagulation", mba.wraith_arenas("bloodgulch"))
+        self.assertNotIn("dune", mba.sound_arenas("bloodgulch"))
+
     def test_tags_are_apart_from_the_other_bases(self):
         import h2_ambience
         import h2_crusher
@@ -63,6 +105,7 @@ class BansheeAudioTests(unittest.TestCase):
         others = (h2_ambience.H2AMB_TAG_BASE, h2_gate.SOUND_TAG, h2_crusher.SOUND_TAG_BASE,
                   0x4F560000, 0x4F570000)
         self.assertNotIn(mba.TAG_BASE >> 16, [b >> 16 for b in others])
+        self.assertNotIn(mba.WRAITH_TAG_BASE >> 16, [b >> 16 for b in others + (mba.TAG_BASE,)])
 
     def test_clips_sit_on_aligned_offsets(self):
         import mp_banshee_audio as mba

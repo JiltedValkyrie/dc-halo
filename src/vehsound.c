@@ -126,7 +126,17 @@ void vehsound_defer_shots(int on) { vs_defer_shots = on != 0; }
 #else
 #define VS_DEFER 0
 #endif
-#define VS_LATE_BLOCK "vehl2"   /* an arena's own loops: loaded last, only when they fit */
+/* An arena's own loops, one block for each imported vehicle (the Banshee, the Wraith): loaded
+ * last, each only when it fits. */
+static const char *const vs_late_blocks[] = { "vehl2", "vehl3" };
+#define VS_LATE_COUNT ((uint32_t)(sizeof(vs_late_blocks) / sizeof(vs_late_blocks[0])))
+static int vs_is_late_block(const char *name) {
+    for (uint32_t k = 0; k < VS_LATE_COUNT; k++) {
+        if (!strncmp(name, vs_late_blocks[k], 16))
+            return 1;
+    }
+    return 0;
+}
 #define MASKED (vs_type_mask || vs_actor_loops)   /* FIREFIGHT: the loops are chosen by type, not by the area ("ff" is in no BSP) */
 uint32_t vehsound_loaded_bytes(void) { return vs_loaded_bytes; }
 static float vs_marker_pos[VEHSND_MAX_TYPES][VEHSND_MAX_ATT][3];
@@ -520,31 +530,47 @@ static uint32_t vs_preload_shots(void) {
 }
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-/* The block of the arena's own loops, after every other sound: loaded whole, only when the
- * AICA budget keeps `headroom` bytes free afterwards. */
+/* One late block (row `i` of the table's block names): whole, only when the AICA budget keeps
+ * `headroom` bytes free afterwards. *bytes is what it made resident. */
+static int vs_preload_late_row(uint32_t i, uint32_t headroom, uint32_t *bytes) {
+    char name[17];
+    dce_memcpy(name, vs_names + 16 * (size_t)i, 16);
+    name[16] = 0;
+    sfx_block_t blk;
+    const int index = sfx_block_find(name, &blk);
+    if (index < 0 || !sfx_block_in_area((uint32_t)index))
+        return VEHSND_LATE_NONE;
+    const uint32_t before = sfx_resident_bytes();
+    sfx_set_preload_headroom(headroom);
+    const int loaded = sfx_preload_block(blk.first, blk.count) > 0;
+    sfx_set_preload_headroom(0);
+    if (!loaded)
+        return VEHSND_LATE_REFUSED;
+    vs_block_first[i] = blk.first;
+    *bytes = sfx_resident_bytes() - before;
+    vs_loaded_bytes += *bytes;
+    return VEHSND_LATE_LOADED;
+}
+
+/* The blocks of the arena's own loops, after every other sound. LOADED: at least one made room
+ * and none was refused; REFUSED: one did not fit (the others stay); *bytes is the total. */
 int vehsound_preload_late(uint32_t headroom, uint32_t *bytes) {
     *bytes = 0;
+    int state = VEHSND_LATE_NONE;
     if (!vs_ready || !vs_names)
-        return VEHSND_LATE_NONE;
+        return state;
     for (uint32_t i = 0; i < vs_block_rows; i++) {
-        if (strncmp(vs_names + 16 * (size_t)i, VS_LATE_BLOCK, 16))
+        if (!vs_is_late_block(vs_names + 16 * (size_t)i))
             continue;
-        sfx_block_t blk;
-        const int index = sfx_block_find(VS_LATE_BLOCK, &blk);
-        if (index < 0 || !sfx_block_in_area((uint32_t)index))
-            return VEHSND_LATE_NONE;
-        const uint32_t before = sfx_resident_bytes();
-        sfx_set_preload_headroom(headroom);
-        const int loaded = sfx_preload_block(blk.first, blk.count) > 0;
-        sfx_set_preload_headroom(0);
-        if (!loaded)
-            return VEHSND_LATE_REFUSED;
-        vs_block_first[i] = blk.first;
-        *bytes = sfx_resident_bytes() - before;
-        vs_loaded_bytes += *bytes;
-        return VEHSND_LATE_LOADED;
+        uint32_t got = 0;
+        const int row = vs_preload_late_row(i, headroom, &got);
+        *bytes += got;
+        if (row == VEHSND_LATE_REFUSED)
+            state = VEHSND_LATE_REFUSED;
+        else if (row == VEHSND_LATE_LOADED && state == VEHSND_LATE_NONE)
+            state = VEHSND_LATE_LOADED;
     }
-    return VEHSND_LATE_NONE;
+    return state;
 }
 #endif
 
@@ -671,7 +697,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
         dce_memcpy(name, names + 16 * (size_t)i, 16);
         name[16] = 0;
         sfx_block_t blk;
-        if (VS_DEFER && !strcmp(name, VS_LATE_BLOCK))
+        if (VS_DEFER && vs_is_late_block(name))
             continue;
         int bi = sfx_block_find(name, &blk);
         if (bi >= 0 && sfx_block_in_area((uint32_t)bi) && sfx_preload_block(blk.first, blk.count) > 0) {

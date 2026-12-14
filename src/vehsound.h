@@ -111,8 +111,9 @@ enum {
     VEHSND_LATE_LOADED,
     VEHSND_LATE_REFUSED
 };
-/* An arena's own loop block (vehl2): loaded after every other sound, whole, when `headroom` AICA
- * bytes stay free; *bytes is what it made resident. */
+/* An arena's own loop blocks (vehl2 the Banshee's, vehl3 the Wraith's): each loaded after every
+ * other sound, whole, when `headroom` AICA bytes stay free; *bytes is what they made resident.
+ * REFUSED when any block did not fit. */
 int vehsound_preload_late(uint32_t headroom, uint32_t *bytes);
 #endif
 uint32_t vehsound_preload_shots(void);  /* with a mask: the masked types' impulse one-shots; the bytes it made resident (0 without a mask or a loaded table) */
