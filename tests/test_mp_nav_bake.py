@@ -162,14 +162,14 @@ class NavRules(unittest.TestCase):
         self.assertFalse(nb.walkable(Ramp(), (16.0, 2.0, 0.0), (16.0, 5.0, 2.0)), "a 2 wu wall is no ramp")
 
     def test_slope_is_the_bipeds(self):
-        """45 degrees walks, 50 does not (cyborg_mp maximum_slope_angle 0.7854; OpenCE units/bipeds.c:2821-2862, Parity 11-03): NAV_RISE per NAV_SAMPLE."""
+        """43 degrees walks, 45 (on the mover's limit) and 50 do not (cyborg_mp maximum_slope_angle 0.7854; OpenCE units/bipeds.c:2821-2862, 2026-11-03): NAV_RISE per NAV_SAMPLE."""
         class Slope(arena_bake.Coll):
             def __init__(self, k):
                 self.k = k
             def solid(self, p):
                 x, y, z = p
                 return not (0.0 <= x <= 10.0 and 0.0 <= y <= 4.0) or z < max(0.0, (x - 2.0) * self.k)
-        for k, ok in ((1.0, True), (1.19, False)):   # tan 45, tan 50
+        for k, ok in ((0.93, True), (1.0, False), (1.19, False)):   # tan 43, tan 45, tan 50
             top = 2.0 * k
             self.assertEqual(nb.walkable(Slope(k), (1.0, 2.0, 0.0), (4.0, 2.0, top)), ok, k)
         self.assertLessEqual(nb.NAV_RISE / nb.NAV_SAMPLE, 1.05)
