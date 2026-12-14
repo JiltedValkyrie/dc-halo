@@ -741,6 +741,7 @@
     {"text": "CRASH SITE", "files": ["src/menu.c", "src/outpost_chain.h"], "blob": "MO"},
     {"text": "CRASH SITE / COVENANT", "files": ["tools/assets/outpost_story"], "blob": "S"},
     {"text": "CREDITS", "files": ["src/menu.c", "src/menu_draw.c"]},
+    {"text": "CREDITS (MP)", "files": ["src/menu_draw.c"]},
     {"text": "CROSSPLAY", "files": ["src/menu_draw.c", "src/level.c"], "blob": "MH"},
     {"text": "CROUCH", "files": ["src/controls.c"], "blob": "MH"},
     {"text": "CROUCH BY %s TO REVIVE", "files": ["src/level.c"], "blob": "FO", "fmt": true},

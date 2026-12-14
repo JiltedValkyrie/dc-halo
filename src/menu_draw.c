@@ -1570,9 +1570,25 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 __attribute__((unused)) static const char *const late_names[2] = { "OFF", "ON" };   /* JOIN IN PROGRESS */
 #endif
+/* Disc 3 rolls the multiplayer credits. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#define MAIN_CREDITS_LABEL "CREDITS (MP)"
+#else
+#define MAIN_CREDITS_LABEL "CREDITS"
+#endif
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
-    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS", "EXTRAS" };
+    static const char *const labels[MAIN_IDS] = {
+        "CAMPAIGN",
+        "MULTIPLAYER",
+        "OUTPOST FIREFIGHT",
+        "ONI DATABASE",
+        "DISCOGRAPHY",
+        "SETTINGS",
+        MAIN_CREDITS_LABEL,
+        "RECORDINGS",
+        "EXTRAS"
+    };
     static const char *const notes[MAIN_IDS] = {
         "Choose any level to play.",
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
