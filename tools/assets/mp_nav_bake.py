@@ -932,9 +932,13 @@ HAND_LINKS = 6   # most links such a node gets each way
 def train_path(nav_path):
     """tools/assets/data/nav_train/<map or arena>.tsv for <map>/mpnav.bin or
     <host>/mpnav_<arena>.bin."""
+    return TRAIN_DIR / f"{nav_name(nav_path)}.tsv"
+
+
+def nav_name(nav_path):
+    """The map or arena name of <map>/mpnav.bin or <host>/mpnav_<arena>.bin."""
     p = Path(nav_path)
-    name = p.stem[len("mpnav_"):] if p.stem.startswith("mpnav_") else p.parent.name
-    return TRAIN_DIR / f"{name}.tsv"
+    return p.stem[len("mpnav_"):] if p.stem.startswith("mpnav_") else p.parent.name
 
 
 def read_training(path):
@@ -1035,6 +1039,7 @@ WALL_MAX_NZ = 0.5          # a surface whose normal leans less than this from le
 WALL_SKIP_FLAGS = 4 | 8    # climbable and breakable surfaces do not shut a link
 WALL_PAD = 0.02            # wu: the bounding box of a wall surface is grown by this
 WALL_SKIP_MAPS = ("longest",)   # maps the wall pass makes worse in the simulated walk
+CUT_FALSE_WALK_MAPS = ("turf", "backwash", "longest")   # maps whose simulated walk improves
 
 
 class Walls:
@@ -1158,6 +1163,35 @@ def rim_ahead(coll, a, b):
             return True
         d += NAV_RIM_STEP
     return False
+
+
+def trained_adds(nodes, rows):
+    """The (a, b) node pairs of the training 'add' rows: links a body was seen to walk."""
+    keep = set()
+    for op, pa, pb in rows:
+        if op != "add":
+            continue
+        a, b = find_node(nodes, pa), find_node(nodes, pb)
+        if a is not None and b is not None:
+            keep.add((a, b))
+    return keep
+
+
+def cut_false_walks(coll, nodes, out, keep):
+    """Cut the WALK links a body cannot walk: walkable() fails and step_links did not make them
+    a jump. A link stays when its far node could not be reached from its near node any other
+    way (so no route is lost) or when a training row added it. out changes in place; returns the
+    number cut."""
+    cut = 0
+    for a, row in enumerate(out):
+        for link in list(row):
+            to, kind, _cost = link
+            if kind != LINK_WALK or (a, to) in keep or walkable(coll, nodes[a], nodes[to]):
+                continue
+            if reaches(out, a, to, to):
+                row.remove(link)
+                cut += 1
+    return cut
 
 
 def has_step_face(coll, a, b, t0, t1, z0):
@@ -1383,6 +1417,10 @@ def main(argv):
     if train_path(argv[2]).is_file():
         out, trained = apply_training(coll, nodes, out, read_training(train_path(argv[2])))
     jumps = step_links(coll, nodes, out)
+    false_walks = 0
+    if nav_name(argv[2]) in CUT_FALSE_WALK_MAPS:
+        rows = read_training(train_path(argv[2])) if train_path(argv[2]).is_file() else []
+        false_walks = cut_false_walks(coll, nodes, out, trained_adds(nodes, rows))
     data = pack(nodes, out)
     Path(argv[2]).write_bytes(data)
     kinds = [k for row in out for _, k, _ in row]
@@ -1393,6 +1431,8 @@ def main(argv):
         print(f"mp_nav_bake: {gate_added} more pocket waypoints for far starts / CTF flags")
     print(f"mp_nav_bake: thin walls: {thin_cut} links cut, {thin_kept} kept (only way in)")
     print(f"mp_nav_bake: {jumps} step links marked jump")
+    if false_walks:
+        print(f"mp_nav_bake: {false_walks} walk links cut where the floor is not walkable")
     if trained is not None:
         print("mp_nav_bake: training " + ", ".join(f"{k} {v}" for k, v in trained.items()))
     return 0

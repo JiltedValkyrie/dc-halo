@@ -226,6 +226,28 @@ class NavRules(unittest.TestCase):
             out = [[(1, nb.LINK_WALK, 2.0)], []]
             self.assertEqual(nb.step_links(Edge(end, wall), [low, top], out), jumped, (end, wall))
 
+    def test_false_walk_link_is_cut_only_with_another_way(self):
+        """A walk link over a 1 wu block is not walkable: it goes when the far node is reached
+        another way, stays when it is the only way, and stays when a training row added it."""
+        class Block(arena_bake.Coll):
+            def __init__(self):
+                pass
+            def solid(self, p):
+                x, y, z = p
+                if not (0.0 <= y <= 4.0) or x < 0.0 or x > 10.0:
+                    return True
+                return z < (1.0 if 4.5 <= x <= 5.5 else 0.0)
+        a, b, c = (4.0, 2.0, 0.0), (6.0, 2.0, 0.0), (5.0, 0.5, 0.0)
+        nodes = [a, b, c]
+        walk = nb.LINK_WALK
+        around = [[(1, walk, 2.0), (2, walk, 1.0)], [], [(1, walk, 1.0)]]
+        self.assertEqual(nb.cut_false_walks(Block(), nodes, around, set()), 1)
+        self.assertEqual([to for to, _k, _c in around[0]], [2])
+        only = [[(1, walk, 2.0)], [], []]
+        self.assertEqual(nb.cut_false_walks(Block(), nodes, only, set()), 0)
+        kept = [[(1, walk, 2.0), (2, walk, 1.0)], [], [(1, walk, 1.0)]]
+        self.assertEqual(nb.cut_false_walks(Block(), nodes, kept, {(0, 1)}), 0)
+
     def test_bridge_off_the_grid(self):
         far = lambda nodes: [n for n in nodes if n[0] > 20.0]
         nodes, _, _ = nb.build(Ramp(), [(14.0, 5.0, 2.0)], nb.standable, steps=(1.0,), ramps=True, offsets=nb.NAV_OFFSETS)
