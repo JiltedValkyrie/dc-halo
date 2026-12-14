@@ -76,5 +76,54 @@ class SpinFile(unittest.TestCase):
         self.assertEqual(out, b"DCSP" + struct.pack("<I", 1) + struct.pack("<IBbH", 7, 1, -1, 900))
 
 
+def one_node_poses(offsets, turn=0.0):
+    """poses[frame][node] for one node that slides along z by `offsets` (and turns about z)"""
+    poses = []
+    for z in offsets:
+        m = np.eye(4)
+        m[2, 3] = z
+        m[:3, :3] = turns_about_z(np.array([turn]))[0]
+        poses.append([m])
+    return poses
+
+
+class Slide(unittest.TestCase):
+    OFFSETS = [0.0, -3.0, -6.0, -6.0, -3.0, 0.0]
+
+    def slide(self, poses):
+        loop = list(range(len(poses)))
+        return pm._slide(np.zeros(4, np.int64), poses, np.zeros((1, 3)), loop, 300)
+
+    def test_a_node_that_comes_back_is_a_slide(self):
+        kind = self.slide(one_node_poses(self.OFFSETS))
+        self.assertEqual(kind[:3], ("slide", 2, 300))
+        np.testing.assert_allclose(kind[3], self.OFFSETS)
+
+    def test_a_turning_node_is_not(self):
+        self.assertIsNone(self.slide(one_node_poses(self.OFFSETS, turn=0.5)))
+
+    def test_a_node_that_does_not_come_back_is_not(self):
+        self.assertIsNone(self.slide(one_node_poses([0.0, -3.0, -6.0])))
+
+    def test_layout_slide_rows_come_last_then_the_events(self):
+        sound = dict(tick=18, tag=0x4F5B0001, volume=181.0, low=30.0, high=60.0)
+        events = dict(sounds=[sound], shake=dict(tick=18, camera=bytes(40)))
+        protos = {("a", 1.0): dict(spin=None, slide=(2, 300, np.array(self.OFFSETS)),
+                                   events=events),
+                  ("b", 1.0): dict(spin=(2, 1, 100))}
+        tags = {("a", 1.0): 0x00F60406, ("b", 1.0): 0x00F60404}
+        out, _t, _s = h2_props.spin_table(tags, protos)
+        self.assertEqual(struct.unpack_from("<I", out, 4)[0], 2)
+        self.assertEqual(h2_props.SPIN_ROW.unpack_from(out, 8), (0x00F60404, 2, 1, 100))
+        self.assertEqual(h2_props.SPIN_ROW.unpack_from(out, 16),
+                         (0x00F60406, h2_props.SLIDE_AXIS0 + 2, 1, 300))
+        at = 24 + h2_props.SWING_KEYS.size + 4 * len(self.OFFSETS)
+        self.assertEqual(out[at:at + 4], b"DCEV")
+        self.assertEqual(struct.unpack_from("<III", out, at + 4), (1, 1, 1))
+        self.assertEqual(len(out), at + 16 + 24 + 48)
+        self.assertEqual(struct.unpack_from("<III", out, at + 16),
+                         (0x00F60406, 18, 0x4F5B0001))
+
+
 if __name__ == "__main__":
     unittest.main()

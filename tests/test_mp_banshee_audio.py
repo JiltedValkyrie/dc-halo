@@ -57,9 +57,11 @@ class BansheeAudioTests(unittest.TestCase):
 
     def test_tags_are_apart_from_the_other_bases(self):
         import h2_ambience
+        import h2_crusher
         import h2_gate
         import mp_banshee_audio as mba
-        others = (h2_ambience.H2AMB_TAG_BASE, h2_gate.SOUND_TAG, 0x4F560000, 0x4F570000)
+        others = (h2_ambience.H2AMB_TAG_BASE, h2_gate.SOUND_TAG, h2_crusher.SOUND_TAG_BASE,
+                  0x4F560000, 0x4F570000)
         self.assertNotIn(mba.TAG_BASE >> 16, [b >> 16 for b in others])
 
     def test_clips_sit_on_aligned_offsets(self):

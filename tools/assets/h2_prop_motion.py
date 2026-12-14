@@ -13,7 +13,10 @@ moves when its turn from frame 0 changes; it must turn about one model axis thro
 
   spin   the turn reaches a whole turn, one way, at the end of the loop: a constant rate (the
          Halo 2 keys are within a few degrees of it; the row lists the worst gap);
-  swing  the turn comes back to frame 0 without wrapping: a keyed angle table, blended linearly.
+  swing  the turn comes back to frame 0 without wrapping: a keyed angle table, blended linearly;
+  slide  (a machine whose one node only moves, along one model axis, and comes back): a keyed
+         offset table in world units from frame 0, blended linearly. The clip's sound and shake
+         events (h2_crusher.py) come with it.
 
 Parts: the static nodes merge into one part ("<model>#static"); each moving node is its own part
 ("<model>#<node>"), its vertices at its frame-0 pose about its pivot (the node's position, model
@@ -22,7 +25,8 @@ same). A one-node prop that moves keeps its whole model.
 
   motion(mp, pl, short) -> None, or dict(whole: kind or None, parts: [dict(key, mesh, pivot, kind)])
   kind: ("spin", axis, direction, ticks a turn)
-        or ("swing", axis, ticks a cycle, angles (radians))"""
+        or ("swing", axis, ticks a cycle, angles (radians))
+        or ("slide", axis, ticks a cycle, offsets (wu)); with it the dict has events (or None)"""
 import struct
 import sys
 from pathlib import Path
@@ -36,11 +40,12 @@ TELEPORTER = BS.join(("objects", "multi", "2way_teleporter", "2way_teleporter"))
 TELEPORTER_VARIANT = BS.join(("objects", "multi", "2way_teleporter_variant",
                               "2way_teleporter_variant"))
 # Keyed by the level's own name (h2_props.collect): Beaver Creek's level is "beavercreek".
+CRUSHER = BS.join(("scenarios", "objects", "multi", "waterworks", "main_crusher", "main_crusher"))
 MOTIONS = {
     "ascension": (TELEPORTER,
                   BS.join(("scenarios", "objects", "multi", "ascension", "antenna", "antenna"))),
     "coagulation": (TELEPORTER,),
-    "waterworks": (TELEPORTER,),
+    "waterworks": (TELEPORTER, CRUSHER),
     "beavercreek": (TELEPORTER,),
     "warlock": (TELEPORTER,),
     "containment": (TELEPORTER,),
@@ -57,6 +62,9 @@ FIXED_PIVOT = 1e-3        # the pivot may drift this far (world units) over the 
 WHOLE_TURN = np.radians(1.0)   # a spin ends this close to a whole turn
 CLOSED = 0.01             # a swing ends this close (radians) to where it began
 SWING_KEYS_MAX = 255      # src/level.c: key_count is a u8
+SLIDE_MIN = 0.01          # a slide shorter than this (wu) is no motion
+SLIDE_OFF_AXIS = 0.01     # the other two axes may move this far (wu)
+SLIDE_BIND = 0.01         # frame 0 may sit this far (wu) from the model's own pose
 
 
 def _graph(mp, group, tag):
@@ -131,7 +139,40 @@ def motion(mp, pl, short):
         loop = list(range(frames))
     poses = [h2_gate._pose(nodes, clip, f) for f in range(frames)]
     bind = np.array([p[:3, 3] for p in h2_gate._pose(nodes, dict(pos={}, rot={}), 0)])
+    if pl["kind"] == "machine":
+        slide = _slide(tri_node, poses, bind, loop, ticks)
+        if slide is not None:
+            return dict(whole=slide, parts=[], gaps={}, events=_events(mp, pl, ticks))
     return _parts(model, nodes, mesh, tris, tri_node, poses, bind, loop, ticks)
+
+
+def _slide(tri_node, poses, bind, loop, ticks):
+    """("slide", axis, ticks, offsets) when the one node that has triangles only moves along one
+    model axis and ends where it began (offsets: wu from frame 0), else None"""
+    used = sorted(set(int(n) for n in tri_node))
+    if len(used) != 1 or len(loop) > SWING_KEYS_MAX:
+        return None
+    node = used[0]
+    t = np.array([poses[f][node][:3, 3] for f in loop])
+    R = np.array([poses[f][node][:3, :3] for f in loop])
+    if np.abs(R - np.eye(3)).max() > STILL:
+        return None
+    if np.abs(t[0] - bind[node]).max() > SLIDE_BIND or np.abs(t[-1] - t[0]).max() > FIXED_PIVOT:
+        return None
+    delta = t - t[0]
+    span = delta.max(0) - delta.min(0)
+    axis = int(span.argmax())
+    if span[axis] < SLIDE_MIN or np.delete(span, axis).max() > SLIDE_OFF_AXIS:
+        return None
+    return ("slide", axis, ticks, delta[:, axis])
+
+
+def _events(mp, pl, ticks):
+    """the machine's clip events on its cycle (h2_crusher.events); None for any other machine"""
+    import h2_crusher
+    if pl["tag"] not in h2_crusher.CRUSHERS.values():
+        return None
+    return h2_crusher.events(mp, pl["tag"], ticks)
 
 
 def _parts(model, nodes, mesh, tris, tri_node, poses, bind, loop, ticks):

@@ -37,7 +37,8 @@ SPIN_HEAD = b"DCSP"                    # the machines that turn on the spot (spi
 SPIN_ROW = struct.Struct("<IBbH")      # model tag, axis (0 x, 1 y, 2 z), direction (+1 / -1), ticks per turn (30 a second)
 assert SPIN_ROW.size == 8
 SWING_AXIS0 = 3                        # a swing row's axis byte: 3 + the axis (old engines skip it)
-SWING_KEYS = struct.Struct("<HH")      # after the rows, per swing row: key count, 0, the keys (f32)
+SLIDE_AXIS0 = 6                        # a slide row's axis byte: 6 + the axis (old engines skip it)
+SWING_KEYS = struct.Struct("<HH")      # per swing and slide row, after the rows: count, 0, f32 keys
 UNREADABLE = []                        # collect(): "model: reason", each unreadable model
 
 
@@ -101,16 +102,15 @@ def collect(b, mp, shaders):
             protos[key] = dict(mesh=m, mt=_shader_rows(m, shaders, index), label=name.split(BS)[-1], spin=spin(mp, pl["tag"]) if pl["kind"] == "machine" else None)
             if move is not None and move["whole"]:
                 _set_motion(protos[key], move["whole"])
+                protos[key]["events"] = move.get("events")
         places.append((key, np.asarray(pl["position"], np.float64), tuple(float(a) for a in pl["angles"])))
     return protos, places, gates
 
 
 def _set_motion(proto, kind):
-    """proto["spin"] = (axis, direction, ticks a turn) or proto["swing"] = (axis, ticks, angles)"""
-    if kind[0] == "spin":
-        proto["spin"] = kind[1:]
-    else:
-        proto["swing"] = kind[1:]
+    """proto["spin"] = (axis, direction, ticks a turn), proto["swing"] = (axis, ticks, angles)
+    or proto["slide"] = (axis, ticks, offsets)"""
+    proto[kind[0]] = kind[1:]
 
 
 def _add_parts(move, pl, protos, places, shaders, index):
@@ -130,17 +130,29 @@ def _add_parts(move, pl, protos, places, shaders, index):
 
 
 def spin_table(tags, protos):
-    """the 'DCSP' table: the spin rows, then the swing rows, then each swing row's keys"""
+    """the 'DCSP' table: the spin rows, the swing rows, the slide rows, each swing row's keys, each
+    slide row's keys, then the events table (h2_crusher.table) when a prop has events"""
+    import h2_crusher
     turning = sorted((tags[k], p) for k, p in protos.items() if k in tags and p["spin"])
     swinging = sorted((tags[k], p) for k, p in protos.items() if k in tags and p.get("swing"))
-    out = SPIN_HEAD + struct.pack("<I", len(turning) + len(swinging))
+    sliding = sorted((tags[k], p) for k, p in protos.items() if k in tags and p.get("slide"))
+    out = SPIN_HEAD + struct.pack("<I", len(turning) + len(swinging) + len(sliding))
     out += b"".join(SPIN_ROW.pack(t, *p["spin"]) for t, p in turning)
     out += b"".join(SPIN_ROW.pack(t, SWING_AXIS0 + p["swing"][0], 1, p["swing"][1])
                     for t, p in swinging)
+    out += b"".join(SPIN_ROW.pack(t, SLIDE_AXIS0 + p["slide"][0], 1, p["slide"][1])
+                    for t, p in sliding)
     for _t, p in swinging:
-        keys = np.asarray(p["swing"][2], np.float32)
-        out += SWING_KEYS.pack(len(keys), 0) + keys.astype("<f4").tobytes()
+        out += _keys(p["swing"][2])
+    for _t, p in sliding:
+        out += _keys(p["slide"][2])
+    out += h2_crusher.table([(t, p["events"]) for t, p in sliding if p.get("events")])
     return out, turning, swinging
+
+
+def _keys(values):
+    keys = np.asarray(values, np.float32)
+    return SWING_KEYS.pack(len(keys), 0) + keys.astype("<f4").tobytes()
 
 
 def spin(mp, tag):
@@ -272,6 +284,9 @@ def build(short, protos, places, mtable, none, gates=(), uvx=None):
                   spin={p["label"]: dict(axis="xyz"[p["spin"][0]], direction=p["spin"][1], ticks_per_turn=p["spin"][2]) for _t, p in turning})
     if swinging:
         report["swing"] = {p["label"]: _swing_report(p["swing"]) for _t, p in swinging}
+    sliding = [p for p in protos.values() if p.get("slide")]
+    if sliding:
+        report["slide"] = {p["label"]: _slide_report(p) for p in sliding}
     gaps = {k.split(BS)[-1]: round(v, 2) for _t, p in turning for k, v in p.get("gaps", {}).items()}
     if gaps:
         report["spin_gap_degrees"] = gaps
@@ -283,6 +298,16 @@ def build(short, protos, places, mtable, none, gates=(), uvx=None):
         gate = h2_gate.table(g, [tags[(p["key"], 1.0)] for p in g["parts"]])
         report["gate"] = h2_gate.report(g)
     return archive, pl, spins, report, gate
+
+
+def _slide_report(proto):
+    import h2_crusher
+    axis, ticks, offsets = proto["slide"]
+    report = dict(axis="xyz"[axis], ticks_per_cycle=ticks, frames=len(offsets),
+                  travel=round(float(np.ptp(offsets)), 3))
+    if proto.get("events"):
+        report["events"] = h2_crusher.report(proto["events"])
+    return report
 
 
 def _swing_report(swing):

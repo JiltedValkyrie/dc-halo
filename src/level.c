@@ -2287,15 +2287,22 @@ static unsigned h2_cam_rows;   /* H2 CAMERA rows this boot (cap H2_CAM_ROWS_MAX)
 #define H2_CAM_ROWS_MAX 24u
 #define H2_CAM_NO_ROW 0xFFFFFFFFu   /* h2_camera_play's `what`: the caller prints its own row */
 static uint32_t h2_cam_turn;                          /* per Halo 2 kind: its next shot takes the first of two firing effects */
-/* function_153d10 at priority 1 for row `row` of the camera section; `dir` the push's direction (world; NULL or flat zero: shake only) */
+/* function_153d10 at priority 1 for the camera row `c`; `dir` the push's direction (world; NULL
+ * or flat zero: shake only) */
+static void h2_camera_start(const wpn_h2_cam_t *c, const float dir[3]) {
+    const h2c_def_t d = { c->impulse_seconds, c->impulse_rotation, c->pushback, c->jitter_lo,
+                          c->jitter_hi, c->shake_seconds, c->shake_translation,
+                          c->shake_rotation, c->fade, c->falloff };
+    h2c_start(&h2_cam, &d, dir, aim_fwd, (int32_t)gameplay.tick);
+}
+/* the same for row `row` of the camera section */
 __attribute__((noinline)) static void h2_camera_play(unsigned row, const float dir[3], int fire, unsigned what) {   /* noinline: one copy for its three callers */
     const wpn_h2_cam_t *c = weapon_h2_cam_row(row);
     if (!c || (fire && !ws_option_on)) return;   /* WEAPON SHAKE stops the firing kick only: hits and blasts still move the view (docs/GAME_GUIDE.md) */
 #if DCE_MULTIPLAYER
     if (mp_level_guest()) return;   /* a match guest: no camera kick, as the Halo CE weapon shake */
 #endif
-    const h2c_def_t d = { c->impulse_seconds, c->impulse_rotation, c->pushback, c->jitter_lo, c->jitter_hi, c->shake_seconds, c->shake_translation, c->shake_rotation, c->fade, c->falloff };
-    h2c_start(&h2_cam, &d, dir, aim_fwd, (int32_t)gameplay.tick);
+    h2_camera_start(c, dir);
     uint32_t *said = fire ? &h2_cam_fire_said : &h2_cam_hit_said;
     const uint32_t bit = 1u << ((fire ? what : row) & 31u);
     if (what != H2_CAM_NO_ROW && !(*said & bit) && h2_cam_rows < H2_CAM_ROWS_MAX) {
@@ -2348,6 +2355,25 @@ static float h2_blast_falloff_scale(const wpn_projectile_def_t *p, unsigned slot
     const float d = shz_sqrtf(shz_vec3_distance_sqr(a, b));
     return shz_saturatef(1.0f - shz_divf(d - falloff, delta));
 }
+/* The squared distance from `pos` to the nearest point of the player's capsule (Halo 2 counts to
+ * the bounding sphere, :856-866; ADAPTATION, the port's body is the capsule) */
+static float h2_player_reach_d2(const float pos[3]) {
+    const float *f = gameplay.player_pos;
+    const float r = GP_PLAYER_RADIUS;
+    const float h = gameplay.player.crouched ? GP_PLAYER_CROUCH_HEIGHT : GP_PLAYER_HEIGHT;
+    const float z = shz_clampf(pos[2], f[2] + r, f[2] + h - r);
+    const shz_vec3_t d = shz_vec3_init(f[0] - pos[0], f[1] - pos[1], z - pos[2]);
+    return shz_vec3_dot(d, d);
+}
+/* A shake that stands in the world (a machine's clip event): the player inside its reach takes
+ * it. A match guest takes it too: no damage event carries it. Halo 2's obstruction rays are not
+ * traced (a machine's origin can sit inside the structure); ADAPTATION, the shake is felt
+ * through a wall inside the reach. */
+static void h2_camera_place(const wpn_h2_cam_t *c, const float pos[3]) {
+    const float reach = c->radius + GP_PLAYER_RADIUS;
+    if (gameplay.player.dead || h2_player_reach_d2(pos) > reach * reach) return;
+    h2_camera_start(c, NULL);
+}
 __attribute__((noinline)) static void h2_camera_blast(unsigned def, const float pos[3], float cutoff) {
     const wpn_projectile_def_t *p = weapon_projectile(def);
     if (!p || cutoff <= 0.0f || gameplay.player.dead) return;
@@ -2362,11 +2388,7 @@ __attribute__((noinline)) static void h2_camera_blast(unsigned def, const float 
     const float *f = gameplay.player_pos;
     const float r = GP_PLAYER_RADIUS;
     const float h = gameplay.player.crouched ? GP_PLAYER_CROUCH_HEIGHT : GP_PLAYER_HEIGHT;
-    const float lo = f[2] + r;
-    const float hi = f[2] + h - r;
-    const float z = shz_clampf(pos[2], lo, hi);
-    const float near[3] = { f[0] - pos[0], f[1] - pos[1], z - pos[2] };
-    const float d2 = near[0] * near[0] + near[1] * near[1] + near[2] * near[2];
+    const float d2 = h2_player_reach_d2(pos);
     const int camera_in = c && d2 <= (c->radius + r) * (c->radius + r);
     const int rumble_in = shake && d2 <= (shake->reach + r) * (shake->reach + r);
     if (!camera_in && !rumble_in) return;
@@ -14331,9 +14353,16 @@ static void vehicles_frame(float dt, float focus[3]) {
  * { model tag u32, axis u8, direction s8, ticks u16 } | for each swing row, in row order:
  * { key count u16, 0 u16, keys f32 (radians) }.
  * Axis 0-2: a spin about model x, y, z, one turn in `ticks`. Axis 3-5: a swing about x, y, z, its
- * keys spread evenly over `ticks` and blended linearly (an older engine skips these rows).
- * Every placement of such a model turns about that axis with gameplay.tick, its rest rotation
- * kept. Drawing only: the solids stay in the level collision.
+ * keys spread evenly over `ticks` and blended linearly. Axis 6-8: a slide along model x, y, z,
+ * keyed the same way, in wu from the rest place (an older engine skips these rows; the slide
+ * rows come last, so it still reads the swing keys).
+ * Every placement of such a model turns or slides with gameplay.tick, its rest rotation kept.
+ * Drawing only: the solids stay in the level collision.
+ * After the keys an events table may follow (h2_crusher.py): 'DCEV' | version u32 (1) | sound
+ * rows u32 | shake rows u32 | sound rows { model tag, tick, sound tag u32, volume, near, far f32 }
+ * | shake rows { model tag, tick u32, wpn_h2_cam_t }. An event plays when gameplay.tick modulo
+ * the placement's slide period is its tick: a sound where the prop stands (device_sound,
+ * distances from the sound's own playback row), a shake on the player inside its reach.
  * Halo: DCE DEPARTURE (Halo 2 data, no OpenCE counterpart; OpenCE turns a machine through its
  * device position, devices.c, and these have no device here). */
 #define PROP_SPIN_MAX 16
@@ -14342,17 +14371,20 @@ static void vehicles_frame(float dt, float focus[3]) {
 #define PROP_SPIN_ROW_BYTES 8
 #define PROP_SPIN_AXES 3            /* row axis 0-2: a spin about model x, y, z */
 #define PROP_SWING_AXIS0 3          /* row axis 3-5: a swing about model x, y, z, keyed */
-#define PROP_SWING_KEY_MAX 32       /* every swing's keys, one arena (Ascension: 21) */
+#define PROP_SLIDE_AXIS0 6          /* row axis 6-8: a slide along model x, y, z, keyed in wu */
+#define PROP_SWING_KEY_MAX 48       /* every swing's and slide's keys, one arena (Waterworks: 35) */
+#define PROP_KEYED_SWING 0          /* prop_spin_t dir of a keyed row: its keys are radians */
+#define PROP_KEYED_SLIDE 1          /* ... or wu along the axis */
 #define PROP_SWING_KEYS_MIN 2
 #define PROP_TURN_RADIANS 6.28318531f
 
 typedef struct {
-    float base[9];       /* the placement's rest rotation */
+    float base[9];       /* the placement's rest rotation; a slide: its rest place, 3 floats */
     float rate;          /* radians a tick (spin) or keys a tick (swing) */
     uint16_t placement;
     uint16_t period;     /* ticks a turn (spin) or a cycle (swing) */
     uint8_t axis;
-    int8_t dir;
+    int8_t dir;          /* a spin's direction (+1, -1); a keyed row's PROP_KEYED_* */
     uint8_t key_count;   /* 0: a spin */
     uint8_t key_first;   /* the swing's first key in prop_swing_key */
 } prop_spin_t;   /* 48 B */
@@ -14407,7 +14439,10 @@ static unsigned prop_spin_add(uint32_t tag, const prop_spin_t *row) {
             continue;
         }
         prop_spin_t *s = &prop_spin[prop_spin_count++];
-        shz_memcpy4(s->base, placements[i].r, sizeof(s->base));   /* both float arrays */
+        if (row->key_count && row->dir == PROP_KEYED_SLIDE)
+            shz_memcpy4(s->base, placements[i].pos, sizeof(placements[i].pos));   /* float arrays */
+        else
+            shz_memcpy4(s->base, placements[i].r, sizeof(s->base));
         s->rate = row->rate;
         s->placement = (uint16_t)i;
         s->period = row->period;
@@ -14433,11 +14468,17 @@ static void prop_spin_row(FILE *f, uint32_t k, uint32_t *key_off) {
     row.dir = (int8_t)raw[5];
     row.key_count = 0;
     row.key_first = 0;
-    if (row.axis >= PROP_SWING_AXIS0 && row.axis < PROP_SWING_AXIS0 + PROP_SPIN_AXES) {
+    if (row.axis >= PROP_SWING_AXIS0 && row.axis < PROP_SLIDE_AXIS0 + PROP_SPIN_AXES) {
         const unsigned n = prop_swing_keys(f, key_off);
         if (!n || !period)
             return;
-        row.axis -= PROP_SWING_AXIS0;
+        if (row.axis >= PROP_SLIDE_AXIS0) {
+            row.axis -= PROP_SLIDE_AXIS0;
+            row.dir = PROP_KEYED_SLIDE;
+        } else {
+            row.axis -= PROP_SWING_AXIS0;
+            row.dir = PROP_KEYED_SWING;
+        }
         row.key_count = (uint8_t)n;
         row.key_first = (uint8_t)prop_swing_key_count;
         row.rate = shz_divf((float)(n - 1), (float)period);
@@ -14453,11 +14494,154 @@ static void prop_spin_row(FILE *f, uint32_t k, uint32_t *key_off) {
     prop_spin_add(tag, &row);
 }
 
+#define PROP_EVENT_MAX 8
+#define PROP_SHAKE_MAX 2
+#define PROP_EVENT_SOUND 0
+#define PROP_EVENT_SHAKE 1
+#define PROP_EVENT_UNSET 0xFFFFFFFFu
+#define PROP_EVENT_CATCHUP 8u        /* ticks one frame runs events for: more is a pause/load */
+#define PROP_EVENT_VERSION 1u
+
+typedef struct {
+    uint16_t placement;
+    uint16_t period;     /* ticks a cycle of the placement's slide */
+    uint16_t tick;       /* the tick of the cycle it plays on */
+    uint8_t kind;
+    uint8_t volume;      /* 0-255 */
+    uint32_t sound;      /* a sound: its tag; a shake: its row in prop_shake */
+    float near_dist, far_dist;   /* a sound: full volume up to near, silent from far */
+} prop_event_t;   /* 20 B */
+
+typedef struct {
+    uint32_t tag, tick, sound;
+    float volume, near_dist, far_dist;
+} prop_sound_row_t;   /* the file's sound row */
+_Static_assert(sizeof(prop_sound_row_t) == 24, "events table sound row");
+
+static prop_event_t prop_event[PROP_EVENT_MAX];
+static unsigned prop_event_count;
+static unsigned prop_event_capped;
+static uint32_t prop_event_tick;     /* the last game tick the events ran for */
+static uint32_t prop_event_said;     /* bit k: event k has played once (its serial row) */
+#if WPN_H2_KINDS
+typedef struct {
+    uint32_t tag, tick;
+    wpn_h2_cam_t camera;
+} prop_shake_row_t;   /* the file's shake row */
+_Static_assert(sizeof(prop_shake_row_t) == 48, "events table shake row");
+static wpn_h2_cam_t prop_shake[PROP_SHAKE_MAX];
+static unsigned prop_shake_count;
+#endif
+
+static void device_sound(const float pos[3], uint32_t sound, int volume,
+                         float min_dist, float max_dist);
+
+/* The slide row of placement `placement`, NULL when it has none. */
+static const prop_spin_t *prop_slide_of(unsigned placement) {
+    for (unsigned k = 0; k < prop_spin_count; k++) {
+        const prop_spin_t *s = &prop_spin[k];
+        if (s->placement == placement && s->key_count && s->dir == PROP_KEYED_SLIDE)
+            return s;
+    }
+    return NULL;
+}
+
+/* Every sliding placement of model `tag` gets event `ev` on its slide's cycle. */
+static void prop_event_add(uint32_t tag, const prop_event_t *ev) {
+    for (uint32_t i = 0; i < placement_count; i++) {
+        if (models[placements[i].model].tag != tag)
+            continue;
+        const prop_spin_t *slide = prop_slide_of(i);
+        if (!slide)
+            continue;
+        if (prop_event_count >= PROP_EVENT_MAX) {
+            prop_event_capped++;
+            continue;
+        }
+        prop_event_t *e = &prop_event[prop_event_count++];
+        e->placement = (uint16_t)i;
+        e->period = slide->period;
+        e->tick = ev->tick;
+        e->kind = ev->kind;
+        e->volume = ev->volume;
+        e->sound = ev->sound;
+        e->near_dist = ev->near_dist;
+        e->far_dist = ev->far_dist;
+    }
+}
+
+static void prop_sound_event(FILE *f, uint32_t at) {
+    prop_sound_row_t row;
+    if (!read_at(f, at, &row, sizeof(row)))
+        return;
+    if (row.tick > UINT16_MAX || !(row.volume >= 0.0f && row.volume <= 255.0f))
+        return;
+    if (!(row.near_dist > 0.0f && row.far_dist > row.near_dist))
+        return;
+    prop_event_t ev;
+    ev.tick = (uint16_t)row.tick;
+    ev.kind = PROP_EVENT_SOUND;
+    ev.volume = (uint8_t)(row.volume + 0.5f);
+    ev.sound = row.sound;
+    ev.near_dist = row.near_dist;
+    ev.far_dist = row.far_dist;
+    prop_event_add(row.tag, &ev);
+}
+
+#if WPN_H2_KINDS
+static void prop_shake_event(FILE *f, uint32_t at) {
+    prop_shake_row_t row;
+    if (!read_at(f, at, &row, sizeof(row)) || row.tick > UINT16_MAX)
+        return;
+    if (prop_shake_count >= PROP_SHAKE_MAX)
+        return;
+    prop_event_t ev;
+    ev.tick = (uint16_t)row.tick;
+    ev.kind = PROP_EVENT_SHAKE;
+    ev.volume = 0;
+    ev.sound = prop_shake_count;
+    ev.near_dist = 0.0f;
+    ev.far_dist = 0.0f;
+    const unsigned before = prop_event_count;
+    prop_event_add(row.tag, &ev);
+    if (prop_event_count == before)
+        return;
+    shz_memcpy4(&prop_shake[prop_shake_count], &row.camera, sizeof(row.camera));
+    prop_shake_count++;
+}
+#endif
+
+/* The events table at `at` (after the spin file's keys), when the file has one. */
+static void prop_event_load(FILE *f, uint32_t at) {
+    uint32_t head[4];
+    if (!read_at(f, at, head, sizeof(head)) || memcmp(head, "DCEV", 4))
+        return;
+    if (head[1] != PROP_EVENT_VERSION)
+        return;
+    if (head[2] > PROP_EVENT_MAX || head[3] > PROP_SHAKE_MAX)
+        return;
+    at += sizeof(head);
+    for (uint32_t k = 0; k < head[2]; k++)
+        prop_sound_event(f, at + (uint32_t)sizeof(prop_sound_row_t) * k);
+    at += (uint32_t)sizeof(prop_sound_row_t) * head[2];
+#if WPN_H2_KINDS
+    for (uint32_t k = 0; k < head[3]; k++)
+        prop_shake_event(f, at + (uint32_t)sizeof(prop_shake_row_t) * k);
+#endif
+}
+
 static void prop_spin_load(const char *name) {
     prop_spin_count = 0;
     prop_swing_key_count = 0;
     prop_swing_rows = 0;
     prop_spin_capped = 0;
+    prop_event_count = 0;
+    prop_event_capped = 0;
+    prop_event_tick = PROP_EVENT_UNSET;
+    prop_event_said = 0;
+#if WPN_H2_KINDS
+    prop_shake_count = 0;
+#endif
     if (!mp_mode || !h2_pak_file)
         return;
     char path[128];
@@ -14471,13 +14655,17 @@ static void prop_spin_load(const char *name) {
         uint32_t key_off = PROP_SPIN_HEAD_BYTES + PROP_SPIN_ROW_BYTES * head[1];
         for (uint32_t k = 0; k < head[1]; k++)
             prop_spin_row(f, k, &key_off);
+        prop_event_load(f, key_off);
     }
     fclose(f);
     printf("PROP SPIN %s: %u placements turn, %u swing rows, %u capped\n", name,
            prop_spin_count, prop_swing_rows, prop_spin_capped);   /* once per load */
+    if (prop_event_count || prop_event_capped)
+        printf("PROP EVENTS %s: %u events, %u capped\n", name, prop_event_count,
+               prop_event_capped);   /* once per load */
 }
 
-/* The turn now: a spin at its constant rate, a swing blended between its two keys. */
+/* The turn now: a spin at its constant rate, a swing or slide blended between its two keys. */
 static float prop_spin_angle(const prop_spin_t *s) {
     const float phase = (float)(gameplay.tick % s->period);
     if (!s->key_count)
@@ -14506,13 +14694,61 @@ static void prop_spin_pose(placement_t *p, const prop_spin_t *s, float angle) {
     }
 }
 
+/* A slide: the placement at its rest place plus `offset` along its model axis. */
+static void prop_slide_pose(placement_t *p, const prop_spin_t *s, float offset) {
+    for (int k = 0; k < 3; k++)
+        p->pos[k] = shz_fmaf(p->r[3 * k + s->axis], offset, s->base[k]);
+}
+
+static void prop_event_play(unsigned k) {
+    const prop_event_t *e = &prop_event[k];
+    if (e->placement >= placement_count)
+        return;
+    const placement_t *p = &placements[e->placement];
+    if (!(prop_event_said & (1u << k))) {
+        prop_event_said |= 1u << k;
+        printf("PROP EVENT: %u kind %u tick %u of %u\n", k, (unsigned)e->kind,
+               (unsigned)e->tick, (unsigned)e->period);   /* once per event and load */
+    }
+    if (e->kind == PROP_EVENT_SOUND) {
+        device_sound(p->pos, e->sound, e->volume, e->near_dist, e->far_dist);
+        return;
+    }
+#if WPN_H2_KINDS
+    h2_camera_place(&prop_shake[e->sound], p->pos);
+#endif
+}
+
+/* The events whose tick of the cycle came up since the last call. */
+static void prop_events_frame(void) {
+    const uint32_t now = (uint32_t)gameplay.tick;
+    if (!prop_event_count || now == prop_event_tick)
+        return;
+    uint32_t from = prop_event_tick;
+    prop_event_tick = now;
+    if (from == PROP_EVENT_UNSET || now < from || now - from > PROP_EVENT_CATCHUP)
+        from = now - 1u;
+    for (uint32_t t = from + 1u; t <= now; t++) {
+        for (unsigned k = 0; k < prop_event_count; k++) {
+            if (t % prop_event[k].period == prop_event[k].tick)
+                prop_event_play(k);
+        }
+    }
+}
+
 static void prop_spin_frame(void) {
     for (unsigned k = 0; k < prop_spin_count; k++) {
         const prop_spin_t *s = &prop_spin[k];
         if (s->placement >= placement_count)
             continue;
-        prop_spin_pose(&placements[s->placement], s, prop_spin_angle(s));
+        placement_t *p = &placements[s->placement];
+        const float value = prop_spin_angle(s);
+        if (s->key_count && s->dir == PROP_KEYED_SLIDE)
+            prop_slide_pose(p, s, value);
+        else
+            prop_spin_pose(p, s, value);
     }
+    prop_events_frame();
 }
 
 /* #569: Zanzibar's house gate (src/mp_gate.h: the table, the OpenCE rules, the departures). The parts are the arena's prop rows, posed here from the table;

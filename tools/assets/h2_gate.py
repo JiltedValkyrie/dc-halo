@@ -2,6 +2,7 @@
 r"""Zanzibar's house gate (#569, MULTIPLAYER): its moving parts as separate props, the table the engine moves them by (src/mp_gate.h), and its open sound.
 
   python tools/assets/h2_gate.py --map bloodgulch [--plan]     (the "h2-gate-audio" step: after "h2-ambience", before "sfx")
+  The step also bakes Waterworks' crusher sounds (h2_crusher.py).
 
 Halo: DCE DEPARTURE (Halo 2 data, no OpenCE counterpart). The engine follows OpenCE's device rules (devices/devices.c, device_controls.c; src/mp_gate.h says which).
 
@@ -294,6 +295,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     bake_limits.apply()
     export(a.map, a.plan)
+    import h2_crusher   # Waterworks' crusher sounds ride this step (their own block and report)
+    h2_crusher.export(a.map, a.plan)
 
 
 if __name__ == "__main__":
