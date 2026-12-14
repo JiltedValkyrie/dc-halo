@@ -11,9 +11,8 @@
  * transition: lerp(p0, p1, curve(x))). Of 1,252 rumble motors in her five maps, 1,243 are transitions, 8 exponents and 1 a spline (the carrier flyby): none
  * is periodic. The "chatter" of an automatic weapon is the shot cadence: one 34 ms kick per round, 10 rounds a second.
  *
- * So there is no oscillation to copy. This file holds both games' per class kicks: RF_CE (OpenCE's
- * own trigger effects, what a Halo CE gun or vehicle gun plays) and RF_H2 (Halo 2's short
- * envelopes, for a Halo 2 gun that has no rows of its own).
+ * So there is no oscillation to copy. This file holds both games' per class kicks: RF_H2 (what both modes play, the short envelopes maintainers asked to hear) and
+ * RF_CE (OpenCE's own trigger effects, the original: documented and pinned, no longer played).
  *
  * Dreamcast mapping (one Jump Pack motor, 7 power steps, a frequency preset, no independent low / high motor): the two motors are summed and clamped to 1
  * (what rumble.c did for OpenCE's damage impulses); RF_SCALE keeps a shot subtle; the level is the pack's power step (rumble.c send_level: round(level * 7), at
@@ -33,7 +32,6 @@ typedef struct { float start, end, duration; uint8_t curve; } rf_motor_t;
 typedef struct { rf_motor_t low, high; } rf_kick_t;   /* low = the left / low frequency motor (H2 motors[0]), high = the right (motors[1]) */
 
 #define RF_SCALE 0.30f         /* a shot is subtle: the summed motors times this ("some subtle rumble") */
-#define RF_CE_SCALE 1.0f       /* OpenCE plays its trigger vibrate at full scale */
 #define RF_MIN_SECONDS 0.08f   /* the Jump Pack's floor: a 34 ms kick would be a click */
 #define RF_FREQUENCY 26        /* the pack's frequency preset rumble.c already uses */
 

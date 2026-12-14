@@ -17,10 +17,8 @@
 #include "rumble_fire.h"   /* the gunfire kicks (Halo: DCE DEPARTURE, campaign and FIREFIGHT; docs/archive/feature/RUMBLE.md) */
 
 #define RUMBLE_IMPULSES 8
-/* Gunfire kick profiles (docs/archive/feature/RUMBLE.md): a Halo CE gun or vehicle gun plays
- * OpenCE's own trigger vibrate (rf_ce, items/weapons.c :2790-2805), the same firing damage
- * effect its camera shake reads; a Halo 2 gun without its own rows plays Halo 2's short
- * envelope (rf_h2). */
+/* Gunfire kick profile (docs/archive/feature/RUMBLE.md): Halo 2's short envelopes (rf_h2) in FIREFIGHT and the campaign. Halo: DCE DEPARTURE (user-approved 2026-10-25); OpenCE's own trigger effects
+ * (rf_ce, items/weapons.c :2790-2805) stay tabled in rumble_fire.h as the original. */
 #define RUMBLE_CACHE 32
 
 enum { ACTOR_VARIANT_WEAPON = 100, ACTOR_VARIANT_UNIT = 20,
@@ -390,26 +388,17 @@ void rumble_impulse(float low_scale, float low_duration, short low_transition,
     impulses[slot].motor[1] = (motor_t){ high_scale, high_duration, high_transition, 0.0f, 0.0f, 0 };
 }
 
-/* One motor of a kick. RF_CE: OpenCE's impulse, start x curve(1 - t / d) at RF_CE_SCALE.
- * RF_H2: Halo 2's lerp(start, end, curve(t / d)) at RF_SCALE. Both at least the pack's floor. */
-static motor_t fire_motor(const rf_motor_t *m, int profile) {
-    const float seconds = rf_duration(m->duration);
-    if (profile == RF_CE)
-        return (motor_t){ m->start * RF_CE_SCALE, seconds, m->curve, 0.0f, 0.0f, 0 };
-    return (motor_t){ RF_SCALE, seconds, m->curve, m->start, m->end, 1 };
-}
-
-/* A gunfire kick of a class (rumble_fire.h) from one profile's table, both motors. */
-static void fire_kick(int cls, int profile) {
-    if (cls < 0 || cls >= RF_CLASSES)
-        return;
-    const rf_kick_t *k = profile == RF_CE ? &rf_ce[cls] : &rf_h2[cls];
+/* A gunfire kick of a class (rumble_fire.h): both motors, subtle (RF_SCALE), at least the pack's floor long. Halo 2's table (Halo: DCE DEPARTURE, user-approved 2026-10-25), campaign and FIREFIGHT. */
+static void fire_kick(int cls) {
+    if (cls < 0 || cls >= RF_CLASSES) return;
+    const rf_kick_t *k = &rf_h2[cls];
     unsigned slot = 0;
     for (unsigned i = 1; i < RUMBLE_IMPULSES; ++i)
         if (impulses[i].time > impulses[slot].time) slot = i;
     impulses[slot].time = 0.0f;
-    impulses[slot].motor[0] = fire_motor(&k->low, profile);
-    impulses[slot].motor[1] = fire_motor(&k->high, profile);
+    const rf_motor_t *src[2] = { &k->low, &k->high };
+    for (unsigned m = 0; m < 2; ++m)
+        impulses[slot].motor[m] = (motor_t){ RF_SCALE, rf_duration(src[m]->duration), src[m]->curve, src[m]->start, src[m]->end, 1 };
 }
 
 #if WPN_H2_KINDS
@@ -502,23 +491,15 @@ void rumble_fire_weapon(unsigned wpn_kind, int secondary) {
         return;
     }
     if (k >= WPN_CE_TYPES) return;
-    const int profile = wpn_kind < WPN_CE_TYPES ? RF_CE : RF_H2;   /* a Halo 2 stand-in: Halo 2's */
-    fire_kick(k == WPN_PLASMA_PISTOL && secondary ? RF_PLASMA_PISTOL_CHARGED : cls[k], profile);
+    fire_kick(k == WPN_PLASMA_PISTOL && secondary ? RF_PLASMA_PISTOL_CHARGED : cls[k]);
 #else
     if (wpn_kind >= WPN_TYPES) return;
-    if (wpn_kind >= WPN_CE_TYPES) {   /* a Halo 2 kind kicks as Halo 2's rifle */
-        fire_kick(RF_RIFLE, RF_H2);
-        return;
-    }
-    const int charged = wpn_kind == WPN_PLASMA_PISTOL && secondary;
-    fire_kick(charged ? RF_PLASMA_PISTOL_CHARGED : cls[wpn_kind], RF_CE);
+    fire_kick(wpn_kind == WPN_PLASMA_PISTOL && secondary ? RF_PLASMA_PISTOL_CHARGED : wpn_kind < WPN_CE_TYPES ? cls[wpn_kind] : RF_RIFLE);   /* a Halo 2 kind kicks as the rifle */
 #endif
 }
 
 /* A vehicle gun the player works fired (units/vehicles.h vehicle_type; trigger 1: the banshee's fuel rod). */
-void rumble_fire_vehicle(int vehicle_type, int trigger) {
-    fire_kick(rf_vehicle_class(vehicle_type, trigger), RF_CE);
-}
+void rumble_fire_vehicle(int vehicle_type, int trigger) { fire_kick(rf_vehicle_class(vehicle_type, trigger)); }
 
 #if DCE_MULTIPLAYER
 /* #211 B: OpenCE rumbles the hit player from the damage effect of the damage that hit, whoever fired it (objects/damage.c :1655-1690 -> effects/player_effects.c :1235-1280).
