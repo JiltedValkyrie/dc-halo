@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 SH4ZAM = Path(os.environ.get("SH4ZAM", str(ROOT / "third_party/SH4DER-PVR/third_party/sh4zam"))) / "include"
-FLAGS = ["-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(SH4ZAM)]
+FLAGS = ["-std=c11", "-fasm", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-I", str(ROOT / "src"), "-I", str(SH4ZAM)]
 KEY = "c" * 40
 
 

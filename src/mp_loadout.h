@@ -34,6 +34,7 @@ typedef struct {
     uint8_t secondary;
     uint8_t grenades;
 } mp_kit_t;
+#if WPN_H2_FULL   /* the Halo 2 kinds exist in the multiplayer ELF only */
 static const mp_kit_t mp_kit_table[] = {
     { "midship", WPN_H2_PLASMA_RIFLE, MP_START_NONE, MP_GRENADES_PLASMA },
     { "lockout", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
@@ -60,14 +61,15 @@ static const mp_kit_t mp_kit_table[] = {
     { "waterworks", WPN_H2_PLASMA_RIFLE, MP_START_NONE, MP_GRENADES_FRAG },
     { "h2_beavercreek", WPN_H2_SMG, MP_START_NONE, MP_GRENADES_FRAG },
 };
+#endif
 
 /* The loadout of arena `id` (the map id, NULL or an unknown one: the Halo CE kit). A Halo 2 kind needs the Halo 2 kinds compiled in; without them the Halo CE kit stands. */
 static inline mp_kit_t mp_kit_of(const char *id) {
-#if WPN_H2_KINDS
+#if WPN_H2_FULL
     for (unsigned i = 0; id && i < sizeof mp_kit_table / sizeof *mp_kit_table; i++)
         if (!strcmp(mp_kit_table[i].arena, id)) return mp_kit_table[i];
 #else
-    (void)id; (void)mp_kit_table;
+    (void)id;
 #endif
     const mp_kit_t kit = { NULL, WPN_RIFLE, WPN_PISTOL, MP_GRENADES_FRAG };
     return kit;

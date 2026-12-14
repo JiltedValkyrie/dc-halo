@@ -290,9 +290,10 @@ static int theatre_scene=-1;   /* level.c: the theatre's single scene (F-THEATRE
 static struct { uint32_t played; int dirty; } *pause_menu;   /* level.c: the pause menu (RECORDINGS mark); NULL here, so the mark is skipped */
 static uint32_t recording_mark(uint32_t played, unsigned map, unsigned scene) { (void)map;(void)scene; return played; }
 static void campaign_fail(const char *text) { if(!campaign_error[0]) snprintf(campaign_error,sizeof(campaign_error),"%s",text); }   /* level.c: a failing step names itself (c09c177) */
-static void rumble_scripted_values(float low,float high) { (void)low;(void)high; }
-static void rumble_scripted_start(float maximum,float attack) { (void)maximum;(void)attack; }
-static void rumble_scripted_stop(float duration) { (void)duration; }
+void rumble_scripted_values(float low,float high) { (void)low;(void)high; }   /* rumble.h declares them extern */
+void rumble_scripted_start(float maximum,float attack) { (void)maximum;(void)attack; }
+void rumble_scripted_stop(float duration) { (void)duration; }
+static void chief_light_keep_over(int status) { (void)status; }   /* level.c: the Chief's light over a scripted status; not in these tests */
 float coll_eye_offset(float head) { return head+.12f; }
 float coll_eye_over_body_centre(float head) { (void)head; return .226f; }   /* F109: stands in for collision.c (standing value), campaign_step's body centre */
 int coll_trace(const float a[3],const float b[3],float radius,coll_trace_t *trace) {

@@ -35,6 +35,7 @@ static int observe_close(FILE *f) {assert(f==opened);closes++;return fclose(f);}
 #define fopen observe_open
 #define setvbuf observe_setvbuf
 #define fclose observe_close
+#include "asset_open.h"   /* sh4der_asset_fopen (audio.c music_fopen calls it): its fopen is observe_open too */
 #include "music_fopen.inc"
 #undef fopen
 #undef setvbuf

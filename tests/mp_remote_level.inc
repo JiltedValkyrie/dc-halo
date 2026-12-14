@@ -64,6 +64,12 @@ static int test_player_tags(bipmove_player_info_t *pi, bipmove_kind_t *kind) {
 /* The fixture BSP has no matg tag payload. Only that data-read boundary is
  * substituted; the exported production motion, capsule and collision run. */
 #define amove_player_tags test_player_tags
+/* No sword lunge in this fixture: the host never carries a guest. */
+static int mp_level_guest_carry(const mp_run_t *r, mp_remote_t *o, const float pos[3],
+                                float carry[2]) {
+    (void)r; (void)o; (void)pos; (void)carry;
+    return 0;
+}
 /* LEVEL_FUNCTIONS */
 #undef amove_player_tags
 

@@ -29,7 +29,7 @@ class Prediction(unittest.TestCase):
                     flags += ["-Wno-nan-infinity-disabled"]
                 exe = Path(temp) / f"prediction-{int(fast)}.exe"
                 build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror",
-                    *flags, "-Isrc", f"-I{include}", source, "-lm", "-o", str(exe)],
+                    *flags, "-DDCE_MULTIPLAYER=1", "-Isrc", f"-I{include}", source, "-lm", "-o", str(exe)],
                     cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
                 run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)

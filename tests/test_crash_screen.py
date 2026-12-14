@@ -71,7 +71,8 @@ class AudioRow(unittest.TestCase):
     def test_crash_page_line(self):
         cs = read("src/crash_screen.c")
         self.assertIn("cs_text(CS_X0, cs_y(14), cs_audio, CS_COLS);", cs)
-        self.assertIn("for (uint32_t k = 1; k < CS_ROWS; k++)", cs)   # the newest 7 console rows under it
+        self.assertIn("for (uint32_t i = 0; i < CS_LOG_ROWS; i++) {", cs)   # the newest CS_LOG_ROWS (5) console rows under it
+        self.assertIn("const uint32_t k = CS_ROWS - CS_LOG_ROWS + i;", cs)
         dlg = read("src/dialogue.c")
         self.assertIn("const size_t n = dialogue_volume_line(row, sizeof(row), 0);", dlg)
         self.assertIn('snprintf(row + n, sizeof(row) - n, " F%lu", (unsigned long)(snd_mem_available() / 1024u));', dlg)

@@ -50,6 +50,11 @@ static void mp_level_remote_move(mp_run_t *r,mp_remote_t *o,int p,const net_acti
 static int mp_level_remote_seat(mp_run_t *r,mp_remote_t *o,int p,const net_action_t *a) {(void)r;(void)o;(void)p;(void)a;return 0;}
 static int mp_level_carry_trigger(int p,int trig) {(void)p;(void)trig;return 0;}   /* #573 #577: a Slayer fixture, nobody carries (mp_modes_stubs.h: mp_level_holds) */
 static const wpn_melee_t *mp_level_carried_melee(const mp_run_t *r,int p) {(void)r;(void)p;return NULL;}
+/* No sword in this fixture: a melee never starts a guest lunge. */
+static void mp_level_guest_lunge_begin(mp_run_t *r, mp_remote_t *o, int p, const float eye[3],
+                                       const float dir[3]) {
+    (void)r; (void)o; (void)p; (void)eye; (void)dir;
+}
 """ + helpers + "\n".join(function(level, name) for name in (
             "mp_level_throw_begin", "mp_level_online_assets", "player_throw_begin", "player_throw_step",
             "mp_fire_human_weapon", "mp_level_remote_pickup", "mp_level_remote_weapon", "mp_level_remote_tick"))

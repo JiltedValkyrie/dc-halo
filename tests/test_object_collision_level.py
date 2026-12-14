@@ -57,6 +57,7 @@ int objcoll_build(void) { built=1;return 0; }
 int objcoll_trace(const float a[3],const float b[3],float radius,coll_trace_t *t) { (void)a;(void)b;(void)radius;(void)t;return 0; }
 static int shield_binds;   /* #142 shield_gens_bind: the shield walls are bound from the instances whenever the pak is loaded */
 static void shield_gens_bind(void) { shield_binds++; }
+static void mp_props_bind_level(void) {}   /* the multiplayer props: none here */
 @FUNC@
 int main(void) {
     /* .pl kinds (convert_placements.py): 0 scenery, 3 equipment, 5 machine, 6 control, 7 light fixture */

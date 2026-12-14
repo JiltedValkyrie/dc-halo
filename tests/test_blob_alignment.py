@@ -29,6 +29,8 @@ STUB_BYTES = 64   # a matched file with no rows must be at most this long (an em
 # files no checker models, with the reason (regex on the path relative to the disc / disc_mp root). Empty rows of this table are the honest "not covered" list.
 NOT_COVERED = [
     (r"(^|/)(video/)?[^/]*\.pcm$", "raw PCM handed to KOS / the AICA by the sound driver: no table, no typed read in this code"),
+    (r"(^|/)h2sword\.bin$", "raw AICA sound clips of the Halo 2 sword (campaign_sword_sounds.py): the sound driver reads the bytes, no table"),
+    (r"(^|/)map_marks\.argb$", "one 32 x 32 ARGB4444 sheet read as 16-bit words (main.c map_marks_blob, 2 byte aligned): no table"),
 ]
 
 

@@ -1618,6 +1618,7 @@ static unsigned mp_carnage_prev;
 static void mp_carnage_frame_draw(int in_pause);   /* the report of the running match (below mp_level_step: it reads mp_run) */
 #define TELE_SHAKE_PER_INTENSITY 0.01f   /* wu of shake a unit of telefrag intensity */
 #define MP_TELEFRAG_TICKS 90   /* players.c:5161-5195: a blocker this long on is killed */
+#define MP_TELEFRAG_SCALE (1.0f / 90.0f)   /* 1 / MP_TELEFRAG_TICKS */
 #define TELE_FLASH_ALPHA 255.0f   /* the white lighten flash at full intensity */
 static float tele_flash_level;   /* the telefrag's white flash, 0 none */
 static float tele_shake_wu;      /* the telefrag's camera shake, wu */
@@ -22981,6 +22982,7 @@ static float placement_veil(const placement_t *pl) {
 
 #define HELD_CARD_VEIL_MIN 0.5f   /* a held card shows from this fade on */
 #define HELD_VEIL_NONE 255u   /* held_card_t.veil: the holder is not faded */
+#define HELD_VEIL_SCALE (1.0f / 255.0f)   /* one veil step: 1 / HELD_VEIL_NONE */
 /* The holder's fade (placement_veil: camo, ENEMY HIDE) as a byte, for the weapon it holds. */
 static uint8_t held_veil_byte(const placement_t *pl) {
     const float a = placement_veil(pl);
@@ -22995,7 +22997,7 @@ static uint8_t held_veil_byte(const placement_t *pl) {
 static float held_veil(const held_card_t *h) {
     if (h->actor < 0)
         return 1.0f;
-    return (float)h->veil * (1.0f / (float)HELD_VEIL_NONE);
+    return (float)h->veil * HELD_VEIL_SCALE;
 }
 
 /* How far a placement is considered: a card-capable placement with a resident atlas out to CARD_FAR, the rest MODEL_FAR,
@@ -25902,24 +25904,19 @@ static int weapon_effect_position(const char *name, float out[3]) {
     unsigned node;
     anim_mat_t marker, posed;
     int found = 0;
-#if WPN_H2_FULL
     const model_t *vm = viewmodel;
     const anim_mat_t *fw = fp_world;
+#if WPN_H2_FULL
     /* The left gun is built mirrored on the left hand. */
     if (fp_hand_left && fp_left_gun(weapon.kind)) {
         vm = gun_models[weapon.kind];
         fw = fp_world_left;
     }
+#endif
     if (vm && fp_ready && vm->rig &&
         model_marker(vm, name, 0, &node, &marker) &&
         vm->rig->map[node] < ANIM_MAX_NODES) {
         anim_mat_mul(&fw[vm->rig->map[node]], &marker, &posed);
-#else
-    if (viewmodel && fp_ready && viewmodel->rig &&
-        model_marker(viewmodel, name, 0, &node, &marker) &&
-        viewmodel->rig->map[node] < ANIM_MAX_NODES) {
-        anim_mat_mul(&fp_world[viewmodel->rig->map[node]], &marker, &posed);
-#endif
         local = shz_vec3_init(posed.elem[9], posed.elem[10], posed.elem[11]);
         found = 1;
     }
@@ -59427,7 +59424,7 @@ static void mp_level_teleport(mp_run_t *r) {
             continue;
         }
         if (r->tele_frag[p] < MP_TELEFRAG_TICKS || !r->body[p].alive) {
-            if (p == 0) mp_tele_effect((float)r->tele_frag[p] * (1.0f / (float)MP_TELEFRAG_TICKS));
+            if (p == 0) mp_tele_effect((float)r->tele_frag[p] * MP_TELEFRAG_SCALE);
             continue;
         }
         if (p == 0) mp_tele_effect(0.0f);

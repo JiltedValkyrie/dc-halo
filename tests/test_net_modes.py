@@ -122,7 +122,7 @@ class NetModes(unittest.TestCase):
             src = Path(t) / "t.c"
             src.write_text(C)
             exe = Path(t) / "t"
-            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(sh4), "-DSHZ_BACKEND=SHZ_SW", str(src), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-DDCE_MULTIPLAYER=1", "-I", str(ROOT / "src"), "-I", str(sh4), "-DSHZ_BACKEND=SHZ_SW", str(src), "-lm", "-o", str(exe)], check=True)
             r = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout)
 

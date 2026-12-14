@@ -225,11 +225,16 @@ uint32_t sfx_aica_reclaim(void) {
 #endif
 static uint32_t sfx_budget_free(void) { uint32_t b = sfx_budget_bytes(); return b > resident ? b - resident : 0; }
 
+/* `out` = the map's sfx folder path of `file`; one format for every sfx file name. */
+static void sfx_file_path(char *out, size_t size, const char *file) {
+    snprintf(out, size, "%s/sfx/%s", map_root(), file);
+}
+
 int sfx_init(void) {
     sfx_shutdown();
     dce_memset(&sdiag, 0, sizeof(sdiag));
     char index_path[64];
-    snprintf(index_path, sizeof(index_path), "%s/sfx/sfx_index.bin", map_root());
+    sfx_file_path(index_path, sizeof(index_path), "sfx_index.bin");
     sfx_fail_lines = sfx_fail_quiet = 0;
     const uint64_t io_t = IO_T0();
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
@@ -923,7 +928,7 @@ int sfx_ram_open(const char *name) {
     if (ram_blob || !name)
         return 0;
     char path[64];
-    snprintf(path, sizeof(path), "%s/sfx/%s", map_root(), name);
+    sfx_file_path(path, sizeof(path), name);
     FILE *f = sh4der_asset_fopen(path, "rb");
     if (!f)
         return 0;

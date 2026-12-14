@@ -15,7 +15,7 @@ class DiscFsHeal(unittest.TestCase):
         c = read("src/disc_prompt.c")
         i = c.index("int disc_fs_heal(const char *why) {")
         body = c[i:c.index("\n}\n", i)]
-        self.assertIn('fopen("/cd/devmode.bin", "rb")', body)
+        self.assertIn('(fopen)("/cd/devmode.bin", "rb")', body)   # the parentheses keep the router macro off
         self.assertIn("iso_reset();", body)
         self.assertIn("thd_sleep(500);", body)
         self.assertIn("DISC_HEAL_TRIES 12", c)
