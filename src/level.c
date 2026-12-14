@@ -56497,6 +56497,10 @@ typedef struct {
     uint32_t rules_sig, rules_ms;        /* RULES as last sent to this guest */
     uint32_t blast_ms;                   /* the last BLAST sent to a modem guest */
     uint8_t item_valid, rules_valid, nv_seated;   /* nv_seated: its actor had a seat last tick */
+    uint8_t lunge_carry;                 /* sword lunge: carry ticks left (0: none) */
+    uint8_t lunge_cool;                  /* ticks until its next lunge */
+    uint8_t lunge_strike;                /* 1: the swing's blow is the lunge strike */
+    int8_t lunge_target;                 /* the match player it lunges at */
     net_action_t nv_action;              /* its latest action while seated */
     mp_nv_host_t nv_host;                /* vehicles on its wire (mp_net_vehicles.h) */
 } mp_remote_t;
@@ -60113,10 +60117,113 @@ static void mp_level_damage_send(void) {
     }
 }
 
+#if WPN_H2_KINDS
+/* #583 A guest's sword lunge, decided and carried by the host (the player's rule, level.c
+ * lunge_swing_seen): an enemy body alive in the aim assist's lock (inside half the sword's
+ * autoaim range and angle, from the guest's eye along its aim), farther than
+ * LUNGE_MIN_DISTANCE, with the cooldown over. The host carries the guest's body and drops its
+ * client pose while the carry runs, as host stun does; the guest sees the correction. */
+static const float *mp_level_player_body(const mp_run_t *r, int q) {
+    if (!r->match.game.p[q].in_game || !r->match.game.p[q].alive)
+        return NULL;
+    if (q == 0)
+        return gameplay.player_pos;
+    const int s = mp_level_bot_slot(q);
+    return s >= 0 ? gameplay.actors[s].pos : NULL;
+}
+
+/* The match player the guest p's lunge locks, -1 none: the smallest angle off its aim. */
+static int mp_level_guest_lunge_pick(const mp_run_t *r, int p, const wpn_h2_lunge_t *l,
+                                     const float eye[3], const float dir[3]) {
+    const float *me = mp_level_player_body(r, p);
+    if (!me)
+        return -1;
+    const float reach = l->autoaim_range * 0.5f;
+    const float cone = shz_cosf(l->autoaim_angle * 0.5f);
+    const shz_vec3_t aim = shz_vec3_init(dir[0], dir[1], dir[2]);
+    int best = -1;
+    float best_cos = cone;
+    for (int q = 0; q < (int)r->match.game.count; q++) {
+        const float *at = q == p ? NULL : mp_level_player_body(r, q);
+        if (!at || !mp_enemies(&r->match.game, p, q))
+            continue;
+        const shz_vec2_t flat = shz_vec2_init(at[0] - me[0], at[1] - me[1]);
+        if (shz_vec2_magnitude(flat) <= LUNGE_MIN_DISTANCE)
+            continue;
+        const shz_vec3_t to = shz_vec3_init(at[0] - eye[0], at[1] - eye[1],
+                                            at[2] + MP_SWORD_BODY_Z - eye[2]);
+        const float d = shz_vec3_magnitude(to);
+        if (d > reach || d <= 0.0f)
+            continue;
+        const float c = shz_vec3_dot(to, aim) * shz_invf(d);
+        if (c < best_cos)
+            continue;
+        best_cos = c;
+        best = q;
+    }
+    return best;
+}
+
+/* A guest's swing starts: a lunge when the pick finds a target, else the plain slice. */
+static void mp_level_guest_lunge_begin(mp_run_t *r, mp_remote_t *o, int p, const float eye[3],
+                                       const float dir[3]) {
+    const wpn_h2_lunge_t *l = weapon_h2_lunge(o->arms.weapon.kind);
+    o->lunge_strike = 0;
+    if (!l || o->lunge_cool)
+        return;
+    const int q = mp_level_guest_lunge_pick(r, p, l, eye, dir);
+    if (q < 0)
+        return;
+    o->lunge_target = (int8_t)q;
+    o->lunge_carry = LUNGE_CLOSE_TICKS;
+    o->lunge_strike = 1;
+    o->lunge_cool = LUNGE_COOLDOWN_TICKS;
+    weapon_melee_set_blow(&o->arms.weapon, LUNGE_BLOW_TICKS);
+    if (r->sword_rows < MP_LEVEL_SWORD_ROWS) {
+        r->sword_rows++;
+        printf("GUEST LUNGE: player %d at player %d\n", p + 1, q + 1);
+    }
+}
+
+/* The carry this tick (wu/s, flat): the speed that ends LUNGE_STOP from the target as the
+ * carry runs out, capped by the farthest lunge. 0: no carry. */
+static int mp_level_guest_carry(const mp_run_t *r, mp_remote_t *o, const float pos[3],
+                                float carry[2]) {
+    const wpn_h2_lunge_t *l = weapon_h2_lunge(o->arms.weapon.kind);
+    if (!o->lunge_carry || !l)
+        return 0;
+    const float *at = mp_level_player_body(r, o->lunge_target);
+    const float left = (float)o->lunge_carry;
+    o->lunge_carry--;
+    carry[0] = 0.0f;
+    carry[1] = 0.0f;
+    if (!at) {
+        o->lunge_carry = 0;
+        return 0;
+    }
+    const shz_vec2_t gap = shz_vec2_init(at[0] - pos[0], at[1] - pos[1]);
+    const float len = shz_vec2_magnitude(gap);
+    if (len <= LUNGE_STOP) {   /* there: stop dead */
+        o->lunge_carry = 0;
+        return 1;
+    }
+    const float top = l->autoaim_range * 0.5f * MP_LUNGE_TICK_SHARE * 30.0f;
+    const float speed = shz_fminf((len - LUNGE_STOP) * 30.0f * shz_invf(left), top);
+    const float k = speed * shz_invf(len);
+    carry[0] = gap.x * k;
+    carry[1] = gap.y * k;
+    return 1;
+}
+#endif
+
 static void mp_level_remote_move(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *input) {
     net_action_t action = *input;
     const int slot = mp_level_bot_slot(p);
-    if (slot < 0 || !r->match.game.p[p].alive) return;
+    if (slot < 0 || !r->match.game.p[p].alive) {
+        o->lunge_carry = 0;
+        o->lunge_strike = 0;
+        return;
+    }
     gameplay_actor_t *a = &gameplay.actors[slot];
     if (!o->input.valid) { action.yaw = a->yaw; action.pitch = r->pitch[p - 1]; }   /* preserve spawn facing until the first input */
     bipmove_player_info_t pi;
@@ -60155,8 +60262,24 @@ static void mp_level_remote_move(mp_run_t *r, mp_remote_t *o, int p, const net_a
         o->prediction.echo_valid = 0;
     }
     float impact;
-    const int motion_events = mp_motion_step(&o->motion, (unsigned)slot, a->id, &action, &pi, &kind,
-            r->match.game.p[p].speed * mp_level_mode_speed(r, p), o->motion.stun, a->pos, player_clip, NULL, &impact);
+    const float speed = r->match.game.p[p].speed * mp_level_mode_speed(r, p);
+    float carry[2] = { 0.0f, 0.0f };
+    int carried = 0;
+#if WPN_H2_KINDS
+    carried = mp_level_guest_carry(r, o, a->pos, carry);
+    if (carried) {   /* a client pose cannot undo the host's carry */
+        o->prediction.pending.valid = 0;
+        o->prediction.echo_valid = 0;
+    }
+#endif
+    int motion_events;
+    if (carried) {
+        motion_events = mp_motion_step_carried(&o->motion, (unsigned)slot, a->id, &action, &pi,
+                &kind, speed, o->motion.stun, carry, a->pos, player_clip, NULL, &impact);
+    } else {
+        motion_events = mp_motion_step(&o->motion, (unsigned)slot, a->id, &action, &pi, &kind,
+                speed, o->motion.stun, a->pos, player_clip, NULL, &impact);
+    }
     if (motion_events < 0) {
         snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote player move failed"); mp_leave = 1; return;
     }
@@ -60244,6 +60367,8 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
     const net_action_t *action = &refused;
     const uint16_t pressed = (uint16_t)(action->flags & ~o->buttons);
     o->buttons = action->flags;
+    if (o->lunge_cool)
+        o->lunge_cool--;
     const int slot = mp_level_bot_slot(p);
     if (slot < 0 || !r->match.game.p[p].alive) { r->gthrow[p - 1].state = GTHROW_IDLE; return; }
     gameplay_actor_t *a = &gameplay.actors[slot];
@@ -60281,6 +60406,10 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
     int ev = mp_weapon_step(&o->arms, action, gthrow_busy(&r->gthrow[p - 1]), eye, dir);
     if (carried && (input->flags & NET_INPUT_MELEE) && !weapon_melee_busy(w) && weapon_melee_begin_with(w, 0, carried)) ev |= MP_WEAPON_MELEE_BEGIN;   /* bipeds.c:4360-4362: prevents melee is clear on both tags; a start never advances on its own tick (mp_weapon_step) */
     if (ev & MP_WEAPON_MELEE_BEGIN) mp_fx_note(slot, NET_SNAP_EV_MELEE);
+#if WPN_H2_KINDS
+    if ((ev & MP_WEAPON_MELEE_BEGIN) && !carried)
+        mp_level_guest_lunge_begin(r, o, p, eye, dir);
+#endif
     if ((ev & MP_WEAPON_MELEE_BEGIN) && gthrow_busy(throwing)) {
         const float power = gthrow_interrupt(throwing, gameplay.tick);
         if (power >= 0.0f)
@@ -60313,6 +60442,19 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
                                            shz_vec2_init(yaw_sc.cos, yaw_sc.sin));
         float scale = pi.run_forward_speed > 0.0f ? shz_clampf(shz_divf(forward, pi.run_forward_speed), 0.0f, 1.0f) : 1.0f;
         if (o->motion.air_ticks > 15) scale = 1.5f;
+#if WPN_H2_KINDS
+        wpn_melee_t dash;   /* the lunge strike (dash_melee) at full scale, as the player's */
+        const wpn_h2_lunge_t *lunge = !carried ? weapon_h2_lunge(w->kind) : NULL;
+        if (lunge && o->lunge_strike) {
+            shz_memcpy4(&dash, melee, sizeof(dash));
+            dash.damage_min = lunge->dash_min;
+            dash.damage_lo = lunge->dash_lo;
+            dash.damage_hi = lunge->dash_hi;
+            melee = &dash;
+            scale = 1.0f;
+        }
+        o->lunge_strike = 0;
+#endif
         gameplay_melee_t hit = gameplay_mp_human_melee(&gameplay, slot, eye, dir, melee, scale, yaw, &combat_world);
         if (hit.device >= 0) devices_melee_open(&devices, (unsigned)hit.device);
         if (hit.device >= 0 && hit.material == 0xFFFFu) hit.material = devices_melee_material(&devices, (unsigned)hit.device);

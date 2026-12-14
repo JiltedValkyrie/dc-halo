@@ -61,7 +61,8 @@ static inline float mp_motion_landing_damage(mp_motion_t *m, int events, float i
  * The caller owns damage, animation, sounds and effects for those events. */
 static inline int mp_motion_step_body(mp_motion_t *m, unsigned body, uint32_t id, int local,
         const net_action_t *a, const bipmove_player_info_t *pi, const bipmove_kind_t *kind,
-        float speed, float stun, float pos[3], amove_sweep_fn clip, void *user, float *impact) {
+        float speed, float stun, const float *carry, float pos[3], amove_sweep_fn clip,
+        void *user, float *impact) {
     const float dt = 1.0f / PM_TICKS;
     *impact = 0.0f;
     if (!amove_on() || (!local && (body >= GP_MAX_ACTORS || id == GP_INVALID_ID))) return -1;
@@ -82,6 +83,10 @@ static inline int mp_motion_step_body(mp_motion_t *m, unsigned body, uint32_t id
     const shz_sincos_t pitch = shz_sincosf(shz_clampf(a->pitch, -1.4922565f, 1.4922565f));
     const float desired[2] = {yaw.cos * des_f - yaw.sin * des_l, yaw.sin * des_f + yaw.cos * des_l};
     pm_velocity_step(m->velocity, desired, m->grounded ? accel : pm_accel_air(pi), dt);
+    if (carry) {   /* a sword lunge's carry replaces the walk this tick (wu/s) */
+        m->velocity[0] = carry[0];
+        m->velocity[1] = carry[1];
+    }
     int events = 0;
     if (!cannot_stand && (a->flags & NET_INPUT_JUMP) && m->grounded && pm_can_jump(m->grounded_ticks, m->land_freeze > 0.0f)) {
         m->fall = -pm_jump_speed(kind) * (1.0f - pi->stun_turning_penalty * stun);
@@ -131,7 +136,16 @@ static inline int mp_motion_step_body(mp_motion_t *m, unsigned body, uint32_t id
 static inline int mp_motion_step(mp_motion_t *m, unsigned body, uint32_t id,
         const net_action_t *a, const bipmove_player_info_t *pi, const bipmove_kind_t *kind,
         float speed, float stun, float pos[3], amove_sweep_fn clip, void *user, float *impact) {
-    return mp_motion_step_body(m, body, id, 0, a, pi, kind, speed, stun, pos, clip, user, impact);
+    return mp_motion_step_body(m, body, id, 0, a, pi, kind, speed, stun, NULL, pos, clip, user,
+                               impact);
+}
+/* The host path with a sword lunge's flat carry `carry` (wu/s) in place of the walk. */
+static inline int mp_motion_step_carried(mp_motion_t *m, unsigned body, uint32_t id,
+        const net_action_t *a, const bipmove_player_info_t *pi, const bipmove_kind_t *kind,
+        float speed, float stun, const float carry[2], float pos[3], amove_sweep_fn clip,
+        void *user, float *impact) {
+    return mp_motion_step_body(m, body, id, 0, a, pi, kind, speed, stun, carry, pos, clip, user,
+                               impact);
 }
 #if DCE_OPENCE_WORLD_PROBE
 /* Native local movement bridge: one actual 30Hz collision step, using the
@@ -143,7 +157,8 @@ static inline int mp_motion_step(mp_motion_t *m, unsigned body, uint32_t id,
 static inline int mp_motion_local_step(mp_motion_t *m, const net_action_t *a,
         const bipmove_player_info_t *pi, const bipmove_kind_t *kind,
         float speed, float stun, float pos[3], amove_sweep_fn clip, void *user, float *impact) {
-    return mp_motion_step_body(m, 0, 0, 1, a, pi, kind, speed, stun, pos, clip, user, impact);
+    return mp_motion_step_body(m, 0, 0, 1, a, pi, kind, speed, stun, NULL, pos, clip, user,
+                               impact);
 }
 #endif
 #endif
