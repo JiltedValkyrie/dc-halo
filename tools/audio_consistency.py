@@ -23,6 +23,7 @@ def check(root=ROOT, say=print, built=None):
     import build_dialogue as bd
     import ambient_bank as ab
     import mp_maps
+    import h2_ambience
 
     built = Path(built) if built else root / "assets_build"
     bad = 0
@@ -79,7 +80,7 @@ def check(root=ROOT, say=print, built=None):
                     fails.append(f"SFX tag {tag} outside pak group {group}")
                     break
             notes.append(f"sfx ok ({rows} rows)")
-        hosted = [a for a, host in mp_maps.MP_H2_HOSTED.items() if host == m]
+        hosted = h2_ambience.hosted(m)
         bank = sfx / "ambient.bin"
         if hosted and bank.is_file():
             names = {b["name"] for b in ab.read_bank(bank.read_bytes())["bsps"]}
