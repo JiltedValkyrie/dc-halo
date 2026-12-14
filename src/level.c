@@ -1422,6 +1422,14 @@ static uint8_t shaft_run;
 #else
 #define shaft_run 0
 #endif
+#define TINT_ON (!DCE_MULTIPLAYER)
+#if TINT_ON
+/* 1 from a tinted lit wall's header (tint_chunk) to the end of that chunk's draw (tint_end): its
+ * vertex colours are intensity floats. */
+static uint8_t tint_run;
+#else
+#define tint_run 0
+#endif
 /* The inside colour of a two-volume vertex: the shadow's darker copy, or, in a shaft
  * receiver, the same intensity (a clipped triangle carries no split between beam and room
  * light). */
@@ -2224,6 +2232,31 @@ static int shaft_takes(void) {
 #else
 #define SHAFT_FRAME 0
 #define SHAFT_KEEP(at, term) ((void)0)
+#endif
+#if TINT_ON
+/* ---- the torch on lit walls as one brightness a vertex (tint_chunk) ----
+ * A wall chunk the beam reaches is sent in intensity mode: each vertex carries one float, its
+ * lit brightness, and the header carries the chunk's mean colour as the face colour. This
+ * replaces four packed colour bytes a vertex. The wall keeps its brightness and takes the
+ * chunk's mean hue, so the beam's tint blends with it. */
+#define TINT_LUM_R 0.299f
+#define TINT_LUM_G 0.587f
+#define TINT_LUM_B 0.114f
+#define TINT_DARK 1.0e-6f   /* a chunk sum below this has no colour: its face colour is white */
+typedef union {
+    float f;
+    uint32_t u;
+} tint_word_t;
+static const pvr_poly_hdr_t *tint_src;   /* the opaque world header being drawn, else NULL */
+static uint8_t tint_beam;                /* the chunk being drawn takes the beam term */
+static uint8_t tint_take;                /* the chunk being transformed is sent as intensities */
+static float tint_k;                     /* intensity per unit of luminance for the chunk */
+
+static inline uint32_t tint_vertex(float r, float g, float b) {
+    const float lum = shz_dot6f(r, g, b, TINT_LUM_R, TINT_LUM_G, TINT_LUM_B);
+    const tint_word_t w = { shz_saturatef(lum * tint_k) };
+    return w.u;
+}
 #endif
 static menu_t *pause_menu;
 #define WS_SELF_SCALE 1.0f   /* a shot's firing effect on its shooter: full strength */
@@ -7089,6 +7122,12 @@ static void emit(const float *a, const float *b, const float *c) {
             out->oargb = 0;
         }
 #endif
+#if TINT_ON
+        if (tint_run) {
+            out->argb = tint_vertex(v[i][5], v[i][6], v[i][7]);
+            out->oargb = 0;
+        }
+#endif
         const uint32_t argb = out->argb, oargb = out->oargb;
         if (ta_mod2 == 2) pcm_colours(out, argb);   /* WORLD SERIES (HIGH), an untextured receiver (the viewer's floor): the 32 B two-volume vertex */
         pvr_dr_commit(out);
@@ -8597,6 +8636,135 @@ static void torch_cells_chunk(const bsp_chunk *c, const uint16_t *idx, int cull)
     if (bsd_list) bsd_chunk_end();   /* the VERBOSE BSP view: this chunk's submit ends */
 }
 #endif
+#if TINT_ON
+/* 1 when the chunk about to be lit can be sent as intensities: a plain opaque textured base
+ * pass with 32-bit uv. Shadow volumes, detail, normal-map and fog-by-vertex passes keep
+ * packed colours. */
+static int tint_ok(void) {
+    if (!tint_src || ta_mod2 || prim_mod_cmd)
+        return 0;
+    if (dbg_bits & MENU_DBG_TORCH_INT_OFF)
+        return 0;
+    if (detail_mode || bump_parameters || ship_vfog || torch_bump_vertex)
+        return 0;
+    if (detail_offset_n > 0.0f)
+        return 0;
+    const uint32_t cmd = tint_src->cmd;
+    if (!(cmd & PVR_TA_CMD_TXRENABLE))
+        return 0;
+    return !(cmd & PVR_TA_CMD_UVFMT);
+}
+
+/* A colour sum as a face colour: its largest channel scaled to 1. */
+static void tint_face(const float sum[3], float face[3]) {
+    const float m = shz_fmaxf(sum[0], shz_fmaxf(sum[1], sum[2]));
+    if (m < TINT_DARK) {
+        face[0] = face[1] = face[2] = 1.0f;
+        return;
+    }
+    const float k = shz_invf(m);
+    face[0] = sum[0] * k;
+    face[1] = sum[1] * k;
+    face[2] = sum[2] * k;
+}
+
+/* The chunk's header with its colour mode changed to intensity, the face colour set. */
+static void tint_header(const float face[3]) {
+    static pvr_poly_hdr_t h __attribute__((aligned(32)));
+    pvr_poly_hdr_t fogged;
+    uint8_t mod2;
+    h = *world_header(tint_src, &fogged, &mod2);
+    h.cmd &= ~(uint32_t)(PVR_TA_CMD_CLRFMT | PVR_TA_CMD_SPECULAR);
+    h.cmd |= (uint32_t)PVR_CLRFMT_INTENSITY << 4;
+    h.a = 1.0f;
+    h.r = face[0];
+    h.g = face[1];
+    h.b = face[2];
+    pvr_prim(&h, sizeof h);
+    tint_run = 1;
+}
+
+/* The lit chunk's colours as intensities, then its header. */
+static __attribute__((noinline)) void tint_chunk(uint32_t n) {
+    float sum[3] = { 0.0f, 0.0f, 0.0f };
+    float face[3];
+    for (uint32_t i = 0; i < n; i++) {
+        const float *o = &xf[i * XF_STRIDE];
+        sum[0] += o[5];
+        sum[1] += o[6];
+        sum[2] += o[7];
+    }
+    tint_face(sum, face);
+    tint_k = shz_invf(shz_dot6f(face[0], face[1], face[2], TINT_LUM_R, TINT_LUM_G, TINT_LUM_B));
+    for (uint32_t i = 0; i < n; i++) {
+        const float *o = &xf[i * XF_STRIDE];
+        xf_argb[i] = tint_vertex(o[5], o[6], o[7]);
+    }
+    tint_header(face);
+}
+
+/* ---- the serial row: what the beam's chunks cost, with intensity vertices on and off ----
+ * Dev images only. A row sums TINT_WINDOW frames with the beam lit; switching the DEBUG row
+ * closes the window, so one boot gives both sides. */
+#define TINT_WINDOW 240u
+#define TINT_ROWS_MAX 10u
+typedef struct {
+    uint32_t frames;
+    uint32_t chunks;
+    uint32_t verts;
+    uint32_t us;
+} tint_tally_t;
+static tint_tally_t tint_tally;   /* the open window */
+static tint_tally_t tint_now;     /* the frame being drawn (frames unused) */
+static uint8_t tint_window_off;   /* the open window was drawn with intensity vertices off */
+static uint8_t tint_rows;
+
+static uint64_t tint_begin(void) {
+    if (!menu_dev_image || flash.power <= 0.0f)
+        return 0;
+    return timer_us_gettime64();
+}
+
+/* After a chunk's draw: its time, when the beam took it. */
+static void tint_end(const bsp_chunk *c, uint64_t t0) {
+    tint_run = 0;
+    if (!tint_beam)
+        return;
+    tint_beam = 0;
+    tint_now.chunks++;
+    tint_now.verts += c->vertex_count;
+    tint_now.us += (uint32_t)(timer_us_gettime64() - t0);
+}
+
+static __attribute__((noinline)) void tint_row(void) {
+    const uint32_t f = tint_tally.frames;
+    if (f && tint_rows < TINT_ROWS_MAX) {
+        printf("TORCH INT: %s, %u frames, %u chunks, %u verts, %u us a frame\n",
+               tint_window_off ? "off" : "on", (unsigned)f, (unsigned)(tint_tally.chunks / f),
+               (unsigned)(tint_tally.verts / f), (unsigned)(tint_tally.us / f));
+        tint_rows++;
+    }
+    tint_tally = (tint_tally_t){ 0u, 0u, 0u, 0u };
+}
+
+/* Once a frame, before its counters are cleared: closes the last frame's tally. */
+static void tint_frame(void) {
+    if (!tint_now.chunks)
+        return;
+    const uint8_t off = (dbg_bits & MENU_DBG_TORCH_INT_OFF) != 0u;
+    if (off != tint_window_off) {
+        tint_row();
+        tint_window_off = off;
+    }
+    tint_tally.frames++;
+    tint_tally.chunks += tint_now.chunks;
+    tint_tally.verts += tint_now.verts;
+    tint_tally.us += tint_now.us;
+    tint_now = (tint_tally_t){ 0u, 0u, 0u, 0u };
+    if (tint_tally.frames >= TINT_WINDOW)
+        tint_row();
+}
+#endif
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
 LEVEL_HOT
 static void draw_chunk(const bsp_chunk *c) {
@@ -8697,6 +8865,10 @@ static void draw_chunk(const bsp_chunk *c) {
 #if SHAFT_ON
                 shaft_take = (uint8_t)shaft_takes();
 #endif
+#if TINT_ON
+                tint_take = (uint8_t)tint_ok();
+                tint_beam = 1;
+#endif
                 if (near_sample) xform_chunk(c, src, XF_BEAM, floor_on, 1);
                 else xform_chunk(c, src, XF_BEAM, floor_on, 0);
             } else if (near_sample) xform_chunk(c, src, XF_LIT, floor_on, 1);
@@ -8722,6 +8894,12 @@ static void draw_chunk(const bsp_chunk *c) {
         if (shaft_take) {
             shaft_chunk(c->vertex_count);
             shaft_take = 0;
+        }
+#endif
+#if TINT_ON
+        if (tint_take) {
+            tint_chunk(c->vertex_count);
+            tint_take = 0;
         }
 #endif
     }
@@ -30657,9 +30835,18 @@ static void draw_list(int translucent) {
 #if SHAFT_ON
         shaft_src = translucent ? NULL : header;
 #endif
+#if TINT_ON
+        tint_src = translucent || srow ? NULL : header;   /* surf layer B reuses layer A's colours */
+#endif
         chunk_flash_d = chunk_order[k].d;
         if (srow) { surf_slide(srow, 0); surf_xf_chunk = NULL; }
+#if TINT_ON
+        const uint64_t tint_t0 = tint_begin();
+#endif
         draw_chunk_ranked(c);
+#if TINT_ON
+        tint_end(c, tint_t0);
+#endif
         if (srow && surf_layers > 1 && !(srow->flags & FLOW_ROW) && verts_left > 6) {   /* layer B over A, no second transform; a flowing sheet is one layer (one OpenCE pass) */
             surf_slide(srow, 1);
             surf_xf_chunk = c;
@@ -30671,6 +30858,9 @@ static void draw_list(int translucent) {
         chunk_flash_d = 0.0f;
 #if SHAFT_ON
         shaft_src = NULL;
+#endif
+#if TINT_ON
+        tint_src = NULL;
 #endif
         draw_alpha = 255;
         if (grow)
@@ -33680,6 +33870,9 @@ static void cine_view_frame(void) {
 #endif
 
 static void frame_counters_reset(void) {
+#if TINT_ON
+    tint_frame();
+#endif
     bsd_on = show_stats == 2 && perf_view == PERF_VIEW_BSP && !perf_frozen && !pause_active;   /* the BSP view's timers: its tab only */
 #if SERIAL_VERBOSE
     cine_view_frame();   /* #319: before the counts are cleared */
