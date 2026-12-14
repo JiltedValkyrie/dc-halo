@@ -177,7 +177,9 @@ else {
     # models.pak, silently undoing the requested swap on the image.  Apply it
     # idempotently, then restage, before either build path consumes the disc.
     $preferred = Join-Path $root "tools\assets\apply_preferred_models.py"
-    $preferredMaps = @("a10", "b40", "c40", "d40")
+    # Only a10: every other map's bake already runs preferred-models, and
+    # running it again after h2-sword rewrites models.pak and stales the bake.
+    $preferredMaps = @("a10")
     $preferredAny = $false
     foreach ($map in $preferredMaps) {
         if (-not (Test-Path (Join-Path $root "assets_build\$map\models.pak"))) { continue }
