@@ -57557,7 +57557,8 @@ static void mp_level_fanfare(void) {
     mp_fanfare_bytes = sfx_resident_bytes() - before;
 }
 
-/* One PARITYTEST row per match, last of all (serial_tier.h QUIET leaves it out of a release): the AICA end of load of every MP map, the next boot gives the per-map numbers. */
+/* One row per match, last of all, in every image: the sound memory (AICA) used and free
+ * at the end of the load of every MP map. */
 static void mp_level_sounds_end(void) {
     mp_run_t *r = mp_run;
     if (!r) return;
