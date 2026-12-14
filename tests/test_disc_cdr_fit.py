@@ -208,7 +208,8 @@ class Readers(unittest.TestCase):
                     self.assertIn(f.name, readers, f"{f.name} opens /cd/{name}, which is on one disc only")
         self.assertTrue({"audio.c", "discography.h"} <= found, found)
         level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
-        self.assertIn('"/cd/credits.dcm", "/cd/d40/audio/credits.dcm"', level)   # credits_music_path: a missing file is a silent roll
+        # credits_music_path tries the disc root copy, then the d40 copy: a missing file is a silent roll
+        self.assertRegex(level, r'"/cd/credits\.dcm",\s*(?:/\*[^*]*\*/\s*)?"/cd/d40/audio/credits\.dcm"')
 
 
 class StagedFolder(unittest.TestCase):
