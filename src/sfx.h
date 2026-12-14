@@ -46,6 +46,27 @@ const char *sfx_preload_why_not(uint32_t tag_index);   /* why sfx_preload(tag) g
 /* Halo: DCE DEPARTURE (FIREFIGHT only, src/level.c): the first max_permutations playable permutations of the tag only. sfx_play then picks among the resident ones (pick_permutation),
  * so the sound is the same sound with fewer variations; the campaign keeps sfx_preload (every permutation). */
 int sfx_preload_n(uint32_t tag_index, uint32_t max_permutations);
+/* RAM clips (the Halo 2 sword): kept in main RAM, copied into the AICA only while needed.
+ * Campaign only: the multiplayer program has none of this code. */
+#if !DCE_MULTIPLAYER
+int sfx_ram_open(const char *name);   /* reads <map>/sfx/<name>; the clip count, 0 none */
+int sfx_ram_has(uint32_t tag);        /* 1 when `tag` is one of the clips, in the AICA or not */
+int sfx_ram_load(void);               /* copy them in if the budget has room: 1 loaded, 0 refused */
+void sfx_ram_unload(void);            /* gives the AICA room back; the RAM copies stay */
+int sfx_ram_loaded(void);             /* 1 while the clips are in the AICA */
+#define SFX_NO_TAG 0xFFFFFFFFu   /* no sound: sfx_play_or skips a tag with this value */
+/* Plays `tag_index`; when it is SFX_NO_TAG or not loaded plays `fallback_tag` instead.
+ * 1 the sound played, 2 the fallback played, 0 neither. */
+int sfx_play_or(uint32_t tag_index, uint32_t fallback_tag, int volume, int pan);
+#else
+#define SFX_NO_TAG 0xFFFFFFFFu
+int sfx_play(uint32_t tag_index, int volume, int pan);
+static inline int sfx_ram_has(uint32_t tag) { (void)tag; return 0; }
+static inline int sfx_play_or(uint32_t tag_index, uint32_t fallback_tag, int volume, int pan) {
+    (void)fallback_tag;
+    return sfx_play(tag_index, volume, pan) >= 0;
+}
+#endif
 int sfx_play(uint32_t tag_index, int volume, int pan);    /* resident permutation only; never reads CD. volume and pan 0..255 (clamped),
                                                               pan 128 centre. A tag with several permutations never repeats the previous
                                                               one back to back and plays all of them before any twice. Returns the AICA

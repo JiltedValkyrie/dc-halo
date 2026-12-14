@@ -505,9 +505,33 @@ typedef struct { int mag, reserve, owned, overheated; float heat, age; } weapon_
  * WPN_H2_BURST: one press fires `burst_shots` rounds at the trigger's rate of fire, then the weapon waits `recovery_ticks` before the next press counts (the Battle Rifle's
  * three rounds); the other modes use the trigger as it is (WPN_H2_AUTO: held, WPN_H2_SEMI: latched, WPN_H2_CHARGE: the trigger's charge ticks, WPN_H2_MELEE: melee only). */
 enum { WPN_H2_AUTO, WPN_H2_SEMI, WPN_H2_BURST, WPN_H2_CHARGE, WPN_H2_MELEE };
-typedef struct { uint8_t fire_mode, burst_shots, recovery_ticks, pad; uint32_t drop_sound, drop_soft_sound; } wpn_h2_t;   /* drop_sound / drop_soft_sound: the snd! tag indices a dropped gun plays where it lands (WPN_NONE none) */
+typedef struct {
+    uint8_t fire_mode;
+    uint8_t burst_shots;
+    uint8_t recovery_ticks;
+    uint8_t ce_fallback;   /* Halo CE kind + 1 whose swing and ready sounds stand in, 0 none */
+    uint32_t drop_sound;
+    uint32_t drop_soft_sound;
+} wpn_h2_t;   /* drop_sound / drop_soft_sound: snd! tags a dropped gun plays where it lands */
 _Static_assert(sizeof(wpn_h2_t) == 12, "weapons.bin Halo 2 row");
 /* The Halo 2 row of a kind (WPN_CE_TYPES..WPN_TYPES-1); NULL for a campaign kind, outside the multiplayer ELF and in a file without the trailer. */
+/* The Halo CE sound a Halo 2 kind plays when its own clip is not loaded: the melee swing of
+ * the CE kind its record names, or (FP_STATE_READY only) that kind's ready sound.
+ * WPN_NONE when the record names no kind or the state has none. Campaign only. */
+#if WPN_H2_KINDS && !DCE_MULTIPLAYER
+uint32_t weapon_ce_swing_fallback(unsigned kind);
+uint32_t weapon_ce_ready_fallback(unsigned kind, int fp_state);
+#else
+static inline uint32_t weapon_ce_swing_fallback(unsigned kind) {
+    (void)kind;
+    return WPN_NONE;
+}
+static inline uint32_t weapon_ce_ready_fallback(unsigned kind, int fp_state) {
+    (void)kind;
+    (void)fp_state;
+    return WPN_NONE;
+}
+#endif
 #if WPN_H2_KINDS
 const wpn_h2_t *weapon_h2(unsigned kind);
 /* The player values of a Halo 2 arena (the weapons.bin trailer's last row, after the kind rows; multiplayer ELF only): the Spartan's maximum body and shield, the shield's

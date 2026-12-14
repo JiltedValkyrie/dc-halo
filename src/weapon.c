@@ -961,6 +961,26 @@ const wpn_def_t *weapon_def(unsigned kind) {
 const wpn_h2_t *weapon_h2(unsigned kind) {
     return table.loaded && kind >= WPN_CE_TYPES && kind < WPN_TYPES ? &table.h2[kind - WPN_CE_TYPES] : NULL;
 }
+#if !DCE_MULTIPLAYER
+static const wpn_def_t *ce_fallback_kind(unsigned kind, unsigned *ce) {
+    const wpn_h2_t *h2 = weapon_h2(kind);
+    if (!h2 || !h2->ce_fallback || h2->ce_fallback > WPN_CE_TYPES)
+        return NULL;
+    *ce = (unsigned)h2->ce_fallback - 1u;
+    return weapon_def(*ce);
+}
+
+uint32_t weapon_ce_swing_fallback(unsigned kind) {
+    unsigned ce = 0;
+    return ce_fallback_kind(kind, &ce) ? weapon_melee(ce)->anim_sound : WPN_NONE;
+}
+
+uint32_t weapon_ce_ready_fallback(unsigned kind, int fp_state) {
+    unsigned ce = 0;
+    const wpn_def_t *d = ce_fallback_kind(kind, &ce);
+    return d && weapon_fp_sound_slot(fp_state) == WFP_READY ? d->fp_sound[WFP_READY] : WPN_NONE;
+}
+#endif
 #if WPN_H2_FULL
 const wpn_h2_vitals_t *weapon_h2_vitals(void) { return table.loaded ? &table.h2_vitals : NULL; }
 

@@ -37,8 +37,17 @@ CE_KINDS = 8                    # weapon.h WPN_CE_TYPES
 WPN_MATERIALS = 33              # weapon.h WPN_MATERIALS
 HEADER = "<4s6H5I2H2I5I4HI2H3I2H3fI2H2I2H2I2H" + "2IHH" + "2I"   # v10 header, v11 spatter (u32, u32, u16, u16), v14 percep_off u32, h2_off u32 = 164 B
 HEADER_SIZE = 164
-H2_ROW = "<4B2I"               # weapon.h wpn_h2_t: fire_mode, burst_shots, recovery_ticks, pad, drop sound, soft drop sound (snd! tag indices, NONE none)
+H2_ROW = "<4B2I"   # weapon.h wpn_h2_t: mode, burst, recovery, ce_fallback, two drop sounds
 CARD_SIZE = struct.calcsize(ew.CARD)   # v19: the card rows at the end of the sounds block
+
+
+def h2_row(mode, burst, recovery, tags):
+    """The wpn_h2_t of a gun: fire mode, burst rounds and recovery, the Halo CE kind + 1 that
+    stands in for its sounds (0 none) and its two drop sounds."""
+    return struct.pack(H2_ROW, mode, burst, recovery, tags.get("ce_fallback", 0),
+                       tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE))
+
+
 NO_CARD = struct.pack(ew.CARD, ew.CARD_NONE, 0, 0, 0, 0, 0, 0)
 
 
@@ -404,7 +413,8 @@ def _gun_parts(base, g, gun, h2, tags):
                 sound_trigger=struct.pack("<I", NONE), sound_projectile=struct.pack("<I", NONE),
                 sound_shock=struct.pack(ew.SHOCK, NONE, 0.0, 0.0),
                 card_trigger=NO_CARD, card_projectile=NO_CARD * 2,
-                row=struct.pack(H2_ROW, FIRE_MODES[mode], burst if mode == "burst" else 0, recovery, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item,
+                row=h2_row(FIRE_MODES[mode], burst if mode == "burst" else 0, recovery, tags),
+                item=item,
                 # base.projectiles has moved past this record
                 cam=dict(fire=[_fire_cam(gun, 0)],
                          proj=[(base.projectiles - 1, _cam_slots(bar, False))],
@@ -595,7 +605,7 @@ def _template_parts(base, g, gun, h2, tags):
                 spatter_link=b"".join(links), sound_trigger=b"".join(snd_trig),
                 sound_projectile=b"".join(snd_proj), sound_shock=b"".join(snd_shock),
                 card_trigger=b"".join(card_trig), card_projectile=b"".join(card_proj),
-                row=struct.pack(H2_ROW, FIRE_MODES["melee" if melee_only else "auto"], 0, 0, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item,
+                row=h2_row(FIRE_MODES["melee" if melee_only else "auto"], 0, 0, tags), item=item,
                 cam=dict(fire=cam_fire, proj=cam_proj, **_holder_cams(gun)),
                 rumble=dict(fire=rumble_fire, proj=rumble_proj))
 

@@ -395,7 +395,8 @@ static int make_room(uint32_t bytes, uint32_t headroom) {
     return 1;
 }
 
-/* Load only at an explicit area boundary, never from the gameplay play path. */
+/* Load only at an explicit area boundary, never from the gameplay play path (sfx_ram_load is the
+ * one exception: a short copy in the frame that first needs the clips). */
 static sfxhnd_t ensure_loaded(uint32_t id) {
     const sfx_entry *e = &entries[id];
     if (e->flags & FLAG_UNPLAYABLE)
@@ -850,8 +851,193 @@ static uint32_t pick_permutation(const tag_row *t, uint32_t tag_index) {
     return t->first + pick;
 }
 
+#if !DCE_MULTIPLAYER
+/* ---- RAM clips: sounds kept in main RAM, copied into the AICA only while the game needs them ----
+ * Used by the Halo 2 sword. sfx_ram_open reads <map>/sfx/<name> once. sfx_ram_load copies the
+ * clips into sample RAM when the AICA budget has room (make_room evicts unpinned clips as for any
+ * load); sfx_ram_unload gives the room back. A clip that is not in the AICA does not play:
+ * sfx_play returns -1 and the caller plays its fallback (sfx_play_or).
+ * File: u32 magic SFX_RAM_MAGIC, u32 clip count (SFX_RAM_CLIPS at most), then per clip u32 tag,
+ * rate, size and offset (a multiple of 32 from the file start). Each clip is padded to 32 B. */
+#define SFX_RAM_MAGIC 0x43575344u   /* "DSWC" */
+#define SFX_RAM_CLIPS 4u
+#define SFX_RAM_ROW_BYTES 16u
+#define SFX_RAM_LOG_ROWS 6u
+typedef struct {
+    uint32_t tag;
+    uint32_t rate;
+    uint32_t size;
+    uint32_t offset;
+    sfxhnd_t handle;
+} ram_clip_t;
+static uint8_t *ram_blob;
+static ram_clip_t ram_clips[SFX_RAM_CLIPS];
+static uint32_t ram_count;
+static uint32_t ram_aica_bytes;
+static uint32_t ram_log_rows;
+
+static uint32_t ram_le32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static uint32_t ram_padded(uint32_t size) { return (size + 31u) & ~31u; }
+
+/* Reads the rows of a file image; the number of clips, 0 when the image is not a valid file. */
+static uint32_t ram_parse(const uint8_t *image, size_t bytes) {
+    if (bytes < 8u || ram_le32(image) != SFX_RAM_MAGIC)
+        return 0;
+    const uint32_t count = ram_le32(image + 4);
+    if (!count || count > SFX_RAM_CLIPS || bytes < 8u + count * SFX_RAM_ROW_BYTES)
+        return 0;
+    ram_clip_t rows[SFX_RAM_CLIPS];
+    for (uint32_t i = 0; i < count; i++) {
+        const uint8_t *r = image + 8u + i * SFX_RAM_ROW_BYTES;
+        rows[i].tag = ram_le32(r);
+        rows[i].rate = ram_le32(r + 4);
+        rows[i].size = ram_le32(r + 8);
+        rows[i].offset = ram_le32(r + 12);
+        rows[i].handle = SFXHND_INVALID;
+        const uint64_t end = (uint64_t)rows[i].offset + ram_padded(rows[i].size);
+        if (!rows[i].size || (rows[i].offset & 31u) || end > bytes)
+            return 0;
+    }
+    dce_memcpy(ram_clips, rows, sizeof(rows[0]) * count);
+    return count;
+}
+
+static const ram_clip_t *ram_find(uint32_t tag) {
+    for (uint32_t i = 0; i < ram_count; i++)
+        if (ram_clips[i].tag == tag)
+            return &ram_clips[i];
+    return NULL;
+}
+
+static uint32_t ram_total_bytes(void) {
+    uint32_t sum = 0;
+    for (uint32_t i = 0; i < ram_count; i++)
+        sum += ram_clips[i].size;
+    return sum;
+}
+
+int sfx_ram_open(const char *name) {
+    if (ram_blob || !name)
+        return 0;
+    char path[64];
+    snprintf(path, sizeof(path), "%s/sfx/%s", map_root(), name);
+    FILE *f = sh4der_asset_fopen(path, "rb");
+    if (!f)
+        return 0;
+    fseek(f, 0, SEEK_END);
+    const long bytes = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *image = bytes > 0 ? memalign(32, ((size_t)bytes + 31u) & ~(size_t)31u) : NULL;
+    const int read_ok = image && fread(image, 1, (size_t)bytes, f) == (size_t)bytes;
+    fclose(f);
+    const uint32_t count = read_ok ? ram_parse(image, (size_t)bytes) : 0;
+    if (!count) {
+        free(image);
+        return 0;
+    }
+    ram_blob = image;
+    ram_count = count;
+    return (int)count;
+}
+
+int sfx_ram_has(uint32_t tag) { return ram_find(tag) != NULL; }
+
+int sfx_ram_loaded(void) { return ram_count && ram_clips[0].handle != SFXHND_INVALID; }
+
+static void ram_log(const char *what, uint32_t ms) {
+    if (ram_log_rows >= SFX_RAM_LOG_ROWS)
+        return;
+    ram_log_rows++;
+    SFX_LOG("SFX ram clips %s: %u clips, %u B in the AICA, %u ms (AICA free %u KB)\n", what,
+            (unsigned)ram_count, (unsigned)ram_aica_bytes, (unsigned)ms,
+            (unsigned)(sfx_budget_free() / 1024));
+}
+
+int sfx_ram_load(void) {
+    if (!ram_count || !slots)
+        return 0;
+    if (sfx_ram_loaded())
+        return 1;
+    if (!make_room(ram_total_bytes(), 0)) {
+        ram_log("refused, no room", 0);
+        return 0;
+    }
+    const uint64_t start = hw_now_ms();
+    uint32_t done = 0;
+    for (; done < ram_count; done++) {
+        ram_clip_t *c = &ram_clips[done];
+        c->handle = hw_load(ram_blob + c->offset, ram_padded(c->size), c->rate);
+        if (c->handle == SFXHND_INVALID)
+            break;
+        resident += c->size;
+        ram_aica_bytes += c->size;
+    }
+    if (done < ram_count) {
+        sfx_ram_unload();
+        ram_log("refused, load failed", 0);
+        return 0;
+    }
+    ram_log("loaded", (uint32_t)(hw_now_ms() - start));
+    return 1;
+}
+
+/* A channel still playing a clip is not stopped: the caller keeps the clips loaded a while after
+ * the last use, longer than the longest clip. */
+void sfx_ram_unload(void) {
+    for (uint32_t i = 0; i < ram_count; i++) {
+        if (ram_clips[i].handle == SFXHND_INVALID)
+            continue;
+        hw_unload(ram_clips[i].handle);
+        ram_clips[i].handle = SFXHND_INVALID;
+        resident -= ram_clips[i].size;
+    }
+    if (ram_aica_bytes) {
+        ram_log("unloaded", 0);
+        ram_aica_bytes = 0;
+    }
+}
+
+static void ram_close(void) {
+    sfx_ram_unload();
+    free(ram_blob);
+    ram_blob = NULL;
+    ram_count = ram_log_rows = 0;
+}
+
+static int ram_clamp_byte(int v) {
+    if (v < 0)
+        return 0;
+    if (v > 255)
+        return 255;
+    return v;
+}
+
+static int ram_play(const ram_clip_t *c, int volume, int pan) {
+    if (c->handle == SFXHND_INVALID)
+        return -1;
+    volume = ram_clamp_byte((int)((float)volume * hw_duck() + 0.5f));
+    return hw_play(c->handle, volume, ram_clamp_byte(pan));
+}
+
+int sfx_play_or(uint32_t tag_index, uint32_t fallback_tag, int volume, int pan) {
+    if (tag_index != SFX_NO_TAG && sfx_play(tag_index, volume, pan) >= 0)
+        return 1;
+    if (fallback_tag == SFX_NO_TAG)
+        return 0;
+    return sfx_play(fallback_tag, volume, pan) >= 0 ? 2 : 0;
+}
+#endif
+
 int sfx_play(uint32_t tag_index, int volume, int pan) {
     if (!slots) return -1;
+#if !DCE_MULTIPLAYER
+    const ram_clip_t *ram = ram_count ? ram_find(tag_index) : NULL;
+    if (ram)
+        return ram_play(ram, volume, pan);
+#endif
     const tag_row *t = find_tag(tag_index);
     if (!t || !t->count)
         return -1;
@@ -1128,6 +1314,9 @@ void sfx_shutdown(void) {
             fclose(group_file[g]);
             group_file[g] = NULL;
         }
+#if !DCE_MULTIPLAYER
+    ram_close();
+#endif
     free(blob); free(slots); free(tagstate);
     blob = NULL; slots = NULL; tagstate = NULL;
     group_names = NULL; entries = NULL; tags = NULL; areas = NULL; blocks = NULL;

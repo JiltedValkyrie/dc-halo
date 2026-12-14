@@ -460,6 +460,92 @@ static void test_diag(const char *dir) {
     sfx_shutdown();
 }
 
+/* RAM clips (the Halo 2 sword): in main RAM, copied into the AICA while wanted. */
+#define RAM_MAGIC 0x43575344u
+#define RAM_TAG0 0x4D570001u
+
+static void put32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+/* A file of three clips of 100, 70 and 40 bytes; `magic` and `offset0` let a test spoil it. */
+static size_t ram_file(uint8_t *out, uint32_t magic, uint32_t offset0) {
+    static const uint32_t sizes[3] = {100, 70, 40};
+    static const uint32_t offsets[3] = {64, 192, 288};
+    memset(out, 0, 512);
+    put32(out, magic);
+    put32(out + 4, 3);
+    for (uint32_t i = 0; i < 3; i++) {
+        uint8_t *row = out + 8 + 16 * i;
+        put32(row, RAM_TAG0 + i);
+        put32(row + 4, 11025);
+        put32(row + 8, sizes[i]);
+        put32(row + 12, i ? offsets[i] : offset0);
+        out[offsets[i]] = (uint8_t)(0xA1 + i);
+        out[offsets[i] + sizes[i] - 1] = (uint8_t)(0xB1 + i);
+    }
+    return 512;
+}
+
+static void write_ram_file(const char *dir, const uint8_t *bytes, size_t n) {
+    char path[128];
+    snprintf(path, sizeof(path), "%s/sfx/ramclips.bin", dir);
+    FILE *f = fopen(path, "wb");
+    assert(f && fwrite(bytes, 1, n, f) == n);
+    fclose(f);
+}
+
+static void test_ram_clips(const char *dir) {
+    uint8_t file[512];
+    use(dir);
+    assert(sfx_init() == 0);
+    reserved = 64 * 1024;
+    assert(sfx_ram_open("missing.bin") == 0);
+    write_ram_file(dir, file, ram_file(file, RAM_MAGIC ^ 1u, 64));   /* a wrong magic */
+    assert(sfx_ram_open("ramclips.bin") == 0 && !sfx_ram_has(RAM_TAG0));
+    write_ram_file(dir, file, ram_file(file, RAM_MAGIC, 65));        /* off the 32 byte grid */
+    assert(sfx_ram_open("ramclips.bin") == 0);
+    write_ram_file(dir, file, ram_file(file, RAM_MAGIC, 64));
+    assert(sfx_ram_open("ramclips.bin") == 3);
+    assert(sfx_ram_has(RAM_TAG0) && sfx_ram_has(RAM_TAG0 + 2));
+    assert(!sfx_ram_has(5) && !sfx_ram_loaded());
+
+    const uint32_t clip = RAM_TAG0, ce_sound = 5;
+    assert(sfx_preload(ce_sound) == 3);
+    const uint32_t before = sfx_resident_bytes();
+    nev = 0;
+    assert(sfx_play(clip, 200, 128) == -1 && count_ev(E_PLAY) == 0);   /* not copied yet: silent */
+    assert(sfx_play_or(clip, ce_sound, 200, 128) == 2);                /* the Halo CE sound plays */
+    assert(count_ev(E_PLAY) == 1);
+    assert(sfx_play_or(SFX_NO_TAG, SFX_NO_TAG, 200, 128) == 0 && count_ev(E_PLAY) == 1);
+
+    nev = 0;
+    assert(sfx_ram_load() == 1 && sfx_ram_loaded() && count_ev(E_LOAD) == 3);
+    assert(sfx_resident_bytes() == before + 210);
+    assert(sfx_ram_load() == 1 && count_ev(E_LOAD) == 3);   /* loaded once */
+    nev = 0;
+    assert(sfx_play_or(clip, ce_sound, 200, 128) == 1 && count_ev(E_PLAY) == 1);   /* its own */
+    assert(find_ev(E_PLAY, (int)last_play_handle) >= 0 && hn[last_play_handle].first == 0xA1);
+
+    nev = 0;
+    sfx_ram_unload();
+    assert(!sfx_ram_loaded() && count_ev(E_UNLOAD) == 3 && sfx_resident_bytes() == before);
+    assert(sfx_play_or(clip, ce_sound, 200, 128) == 2);   /* back to the Halo CE sound */
+
+    const uint32_t held = resident;   /* nothing to give way and the budget nearly full */
+    resident = sfx_budget_bytes() - 100;
+    nev = 0;
+    assert(sfx_ram_load() == 0 && !sfx_ram_loaded() && count_ev(E_LOAD) == 0);
+    assert(sfx_play_or(clip, ce_sound, 200, 128) == 2);
+    resident = held;
+    reserved = 0;
+    sfx_shutdown();
+    assert(!sfx_ram_has(clip));
+}
+
 static void test_block_runs(const char *dir) {
     use(dir);
     /* reads bounded by SFX_BLOCK_READ_MAX (c10's 401 KB footsteps block vs the mover's 320 KB transient reserve): clip ends
@@ -521,6 +607,7 @@ int main(int argc, char **argv) {
     test_pitch(argv[1]);
     test_play_pitch(argv[1]);
     test_diag(argv[1]);
+    test_ram_clips(argv[1]);
     test_block_runs(argv[1]);
     test_versions(argv[2], argv[3], argv[4], argv[5], argv[6]);
     puts("sfx_test: ok");

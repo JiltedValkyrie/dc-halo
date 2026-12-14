@@ -2972,6 +2972,8 @@ static uint32_t chatter_headroom_bytes(void) {
 }
 static void preload_sound(uint32_t tag) {
     char fallback[32];
+    if (sfx_ram_has(tag))
+        return;   /* a RAM clip: copied into the AICA when its weapon is in play */
     const char *name = asset_tag_name(tag);
     if (!name) {
         snprintf(fallback, sizeof(fallback), "sound tag %lu", (unsigned long)tag);
@@ -2982,6 +2984,8 @@ static void preload_sound(uint32_t tag) {
 }
 static void preload_sound_n(uint32_t tag, uint32_t permutations) {
     char fallback[32];
+    if (sfx_ram_has(tag))
+        return;
     const char *name = asset_tag_name(tag);
     if (!name) {
         snprintf(fallback, sizeof(fallback), "sound tag %lu", (unsigned long)tag);
@@ -25846,7 +25850,7 @@ static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
 #endif
     if (fp.state != fp_state_before || (drew && fp.state == FP_STATE_READY)) {   /* first_person_weapons.c :1880: the entered state's animation sound (ready, overheating, overheated exit ...), first person only */
         const uint32_t fp_snd = weapon_fp_state_sound(weapon.kind, fp.state);
-        if (fp_snd != WPN_NONE) sfx_play(fp_snd, 200, 128);
+        sfx_play_or(fp_snd, weapon_ce_ready_fallback(weapon.kind, fp.state), 200, 128);
     }
     anim_mat_t root;
     anim_mat_identity(&root);
@@ -43124,6 +43128,71 @@ static int sword_drop(const wpn_variant_t *v) {
         return 0;
     return v->held_model == (uint16_t)d->model_tag;
 }
+
+/* The sword's own sounds sit in main RAM and are copied into the AICA only while a sword is
+ * in play: carried by the player, lying where an Elite dropped it, or in a live Elite's hands.
+ * The copy follows within a second of the first such frame and goes a few seconds after the
+ * last sword is gone. Until it lands the sword plays the Halo CE sounds. */
+#define SWORD_CLIPS_FILE "h2sword.bin"
+#define SWORD_POLL_TICKS 30u
+#define SWORD_HOLD_TICKS 300u
+static uint32_t sword_last_seen_tick;
+static uint32_t sword_last_poll_tick;
+static int sword_load_refused;   /* no room this time: not asked again until the swords are gone */
+
+static int sword_pickup_lying(void) {
+    for (int i = 0; i < GP_MAX_PICKUPS; i++) {
+        const gameplay_pickup_t *p = &gameplay.pickups[i];
+        if (p->occupied && p->amount && p->kind == GP_PICKUP_WEAPON + WPN_H2_ENERGY_SWORD)
+            return 1;
+    }
+    return 0;
+}
+
+static int sword_elite_alive(void) {
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *a = &gameplay.actors[i];
+        if (a->occupied && a->health > 0.0f && sword_drop(weapon_variant(a->variant_tag)))
+            return 1;
+    }
+    return 0;
+}
+
+static int sword_in_play(void) {
+    return weapon_has(&weapon, WPN_H2_ENERGY_SWORD) || sword_pickup_lying() || sword_elite_alive();
+}
+
+/* Once a level load: the clips file and the Halo CE sounds the sword plays before the copy. */
+static void sword_clips_open(void) {
+    sword_last_seen_tick = 0;
+    sword_last_poll_tick = 0;
+    sword_load_refused = 0;
+    if (weapon_def(WPN_H2_ENERGY_SWORD)->tag == WPN_NONE)
+        return;
+    sfx_ram_open(SWORD_CLIPS_FILE);
+    const uint32_t swing = weapon_ce_swing_fallback(WPN_H2_ENERGY_SWORD);
+    const uint32_t ready = weapon_ce_ready_fallback(WPN_H2_ENERGY_SWORD, FP_STATE_READY);
+    if (swing != WPN_NONE)
+        preload_sound_n(swing, 1);
+    if (ready != WPN_NONE)
+        preload_sound_n(ready, 1);
+}
+
+/* Every gameplay update of the campaign: a poll once a second. */
+static void sword_clips_update(void) {
+    if (gameplay.tick - sword_last_poll_tick < SWORD_POLL_TICKS)
+        return;
+    sword_last_poll_tick = gameplay.tick;
+    if (sword_in_play()) {
+        sword_last_seen_tick = gameplay.tick;
+        if (!sword_load_refused)
+            sword_load_refused = !sfx_ram_load();
+        return;
+    }
+    sword_load_refused = 0;
+    if (sfx_ram_loaded() && gameplay.tick - sword_last_seen_tick >= SWORD_HOLD_TICKS)
+        sfx_ram_unload();
+}
 #endif
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
@@ -49757,6 +49826,10 @@ resident_fallback:
                 }
             }
         }
+#if WPN_H2_KINDS && !DCE_MULTIPLAYER
+        if (campaign_mode)
+            sword_clips_open();
+#endif
         {   /* Everything else gameplay emits as GP_EVENT_SOUND, which sfx_play only plays when resident: the actors' own weapons (a hunter's
              * fuel rod, an elite's needler: wpn_variant_t.ai_trigger, weapons.c weapon_trigger_fire), every projectile's detonation and
              * detonation-started sounds and its material responses' bounce / detonation sounds (projectiles.c:1438, :1608, :1747), and the
@@ -50779,7 +50852,9 @@ after_input:
                 mp_level_guest() ? 0 :
 #endif
                 weapon_melee_update(&weapon, dt);
-            if ((melee_ev & WPN_MELEE_SOUND) && !CARRY_OWN_SWING()) { uint32_t swing = weapon_melee(weapon.kind)->anim_sound; if (swing != WPN_NONE) sfx_play(swing, 200, 128); }
+            if ((melee_ev & WPN_MELEE_SOUND) && !CARRY_OWN_SWING())
+                sfx_play_or(weapon_melee(weapon.kind)->anim_sound,
+                            weapon_ce_swing_fallback(weapon.kind), 200, 128);
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
@@ -50927,6 +51002,9 @@ after_input:
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
             ft_after_update();
             pickups_physics_frame();   /* F124: the dropped pickups fall to the floor, one trace a falling pickup a tick */
+#if WPN_H2_KINDS && !DCE_MULTIPLAYER
+            sword_clips_update();
+#endif
             aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (c40 "infinite fire" report) */
             PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */
             PHYS_JOB(PS_SETTLE, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */ UPD_MARK("gameplay+flush+settle");

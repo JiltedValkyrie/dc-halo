@@ -51,7 +51,7 @@ def sword_only(template):
     guns.GUNS = [dict(sword_gun(), template=template)]
 
 
-def sword_tags(name, source):
+def sword_tags(name, source, template):
     """What the sword's weapons.bin record names on campaign map `name`: its tag, the pickup
     model (the Halo CE sword's model tag, which campaign_h2_sword.py fills with the Halo 2
     one), the first-person model and graph, and the clip lengths."""
@@ -73,11 +73,10 @@ def sword_tags(name, source):
                 model_tag=model_tag, fp_anims=tags["anims"], ticks=ticks,
                 melee_ticks=melee_ticks, melee_key_frame=g["melee_key_frame"],
                 melee_sound_frame=g["melee_sound_frame"])
-    try:   # the Halo 2 sounds, when their bake step is there; else the Halo CE melee sound
-        import campaign_sword_sounds
-    except ImportError:
-        return out
-    out.update(campaign_sword_sounds.sound_tags(name))
+    import campaign_sword_sounds
+    campaign_sword_sounds.export(name)
+    out.update(campaign_sword_sounds.sound_tags())
+    out["ce_fallback"] = template + 1   # its swing and ready sounds stand in until the clips load
     return out
 
 
@@ -92,7 +91,7 @@ def add_kind(name):
     if name in PICKUP_MAPS and template is not None:
         source = chs.h2_source()
         h2 = mp_h2_weapons.h2_data(Path(source.path).stem)
-        tags = sword_tags(name, source.path)
+        tags = sword_tags(name, source.path, template)
         if tags is None:
             h2 = None
     sword = {SWORD_KEY: tags} if tags else None
