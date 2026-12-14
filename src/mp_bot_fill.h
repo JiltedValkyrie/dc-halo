@@ -28,6 +28,8 @@ static inline unsigned mp_bot_kind_class(unsigned kind) {
     switch (kind) {
     case WPN_RIFLE:
     case WPN_NEEDLER:
+        return MP_GUN_RIFLE;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     case WPN_H2_SMG:
     case WPN_H2_BATTLE_RIFLE:
     case WPN_H2_CARBINE:
@@ -42,11 +44,14 @@ static inline unsigned mp_bot_kind_class(unsigned kind) {
         return MP_GUN_SNIPER;
     case WPN_H2_ROCKET_LAUNCHER:
         return MP_GUN_ROCKET;
+    case WPN_H2_PLASMA_RIFLE:
+        return MP_GUN_PLASMA;   /* #230: a heat gun */
+#endif
     case WPN_PISTOL: return MP_GUN_PISTOL;
     case WPN_ROCKET: return MP_GUN_ROCKET;
     case WPN_SHOTGUN: return MP_GUN_SHOTGUN;
     case WPN_SNIPER: return MP_GUN_SNIPER;   /* #169 S4: a far gun (mp_bot_inv.h) */
-    case WPN_PLASMA_RIFLE: case WPN_PLASMA_PISTOL: case WPN_H2_PLASMA_RIFLE: return MP_GUN_PLASMA;   /* #230: the heat guns */
+    case WPN_PLASMA_RIFLE: case WPN_PLASMA_PISTOL: return MP_GUN_PLASMA;   /* #230: the heat guns */
     case WPN_H2_ENERGY_SWORD:
         return MP_GUN_MELEE;
     default: return MP_GUN_REFUSED;

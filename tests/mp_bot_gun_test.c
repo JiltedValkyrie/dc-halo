@@ -153,12 +153,14 @@ int main(void) {
             CHECK(hold(&sw, &f, 0, 240) == 10, "sword: 10 swings in 240 ticks");
             CHECK(sw.rounds == MP_BOT_BATTERY, "sword: the battery stays full");
         }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         CHECK(mp_bot_kind_class(WPN_H2_BATTLE_RIFLE) == MP_GUN_RIFLE
               && mp_bot_kind_class(WPN_H2_MAGNUM) == MP_GUN_PISTOL
               && mp_bot_kind_class(WPN_H2_BEAM_RIFLE) == MP_GUN_SNIPER
               && mp_bot_kind_class(WPN_H2_ROCKET_LAUNCHER) == MP_GUN_ROCKET
               && mp_bot_kind_class(WPN_H2_PLASMA_PISTOL) == MP_GUN_REFUSED,
               "Halo 2 guns: the class of the gun each plays like, the plasma pistol refused");
+#endif
 #if WPN_H2_KINDS
         {   /* a Halo 2 gun's rate from its Halo 2 row */
             const wpn_h2_t burst = { WPN_H2_BURST, 3, 8, 0, 0, 0 };

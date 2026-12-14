@@ -357,10 +357,10 @@ class MpBotDrive(MpEngineHost):
     FLAGS = ["-Wno-unused-function", "-Wno-missing-field-initializers"]
 
     def test_pad(self):
-        self.run_c(self.FLAGS, test="mp_bot_drive_test.c", tag="mp_bot_drive", sources=("src/net/mp_net_vehicles.c",))
+        self.run_c(self.FLAGS + ["-DDCE_MULTIPLAYER=1"], test="mp_bot_drive_test.c", tag="mp_bot_drive", sources=("src/net/mp_net_vehicles.c",))
 
     def test_pad_dreamcast_math(self):
-        self.run_c(self.FLAGS + ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], test="mp_bot_drive_test.c", tag="mp_bot_drive", sources=("src/net/mp_net_vehicles.c",))
+        self.run_c(self.FLAGS + ["-DDCE_MULTIPLAYER=1", "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], test="mp_bot_drive_test.c", tag="mp_bot_drive", sources=("src/net/mp_net_vehicles.c",))
 
 
 class MpBotItems(MpEngineHost):
