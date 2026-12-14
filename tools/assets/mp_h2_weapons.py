@@ -38,6 +38,15 @@ WPN_MATERIALS = 33              # weapon.h WPN_MATERIALS
 HEADER = "<4s6H5I2H2I5I4HI2H3I2H3fI2H2I2H2I2H" + "2IHH" + "2I"   # v10 header, v11 spatter (u32, u32, u16, u16), v14 percep_off u32, h2_off u32 = 164 B
 HEADER_SIZE = 164
 H2_ROW = "<4B2I"               # weapon.h wpn_h2_t: fire_mode, burst_shots, recovery_ticks, pad, drop sound, soft drop sound (snd! tag indices, NONE none)
+CARD_SIZE = struct.calcsize(ew.CARD)   # v19: the card rows at the end of the sounds block
+NO_CARD = struct.pack(ew.CARD, ew.CARD_NONE, 0, 0, 0, 0, 0, 0)
+
+
+def cards_at(h):
+    """Where the card rows start in the sounds block: after the trigger and super sounds and
+    the shock rows."""
+    count = h["projectile_count"]
+    return 4 * h["trigger_count"] + 4 * count + struct.calcsize(ew.SHOCK) * count
 FIRE_MODES = {"auto": 0, "semi": 1, "burst": 2, "charge": 3, "melee": 4}   # weapon.h WPN_H2_*
 LATCHED = 1 << 3                # weapon.h WPN_TRIGGER_LATCHED
 MAT_CYBORG, MAT_CYBORG_SHIELD = 21, 22   # weapon.h WPN_MAT_CYBORG, WPN_MAT_CYBORG_ENERGY_SHIELD
@@ -303,6 +312,7 @@ def _gun_parts(base, g, gun, h2, tags):
         parts = dict(weapon=ew.missing_weapon(), melee=ew.missing_melee(), trigger=b"",
                      projectile=b"", damage=b"", projdmg=b"", spatter_link=b"",
                      sound_trigger=b"", sound_projectile=b"", sound_shock=b"",
+                     card_trigger=b"", card_projectile=b"",
                      row=struct.pack(H2_ROW, FIRE_MODES["auto"], 0, 0, 0, NONE, NONE), item=item)
         return parts
     if g.get("template") is not None:   # a gun with a Halo CE template (mp_h2_guns.GUNS) the host map's weapons.bin carries
@@ -389,6 +399,7 @@ def _gun_parts(base, g, gun, h2, tags):
     return dict(weapon=bytes(wp.buf), melee=struct.pack(ew.MELEE, *mel), trigger=trigger, projectile=bytes(pj.buf), damage=bytes(dm), projdmg=bytes(pd), spatter_link=base.pistol_links,
                 sound_trigger=struct.pack("<I", NONE), sound_projectile=struct.pack("<I", NONE),
                 sound_shock=struct.pack(ew.SHOCK, NONE, 0.0, 0.0),
+                card_trigger=NO_CARD, card_projectile=NO_CARD * 2,
                 row=struct.pack(H2_ROW, FIRE_MODES[mode], burst if mode == "burst" else 0, recovery, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item,
                 # base.projectiles has moved past this record
                 cam=dict(fire=[_fire_cam(gun, 0)],
@@ -472,6 +483,9 @@ def _template_parts(base, g, gun, h2, tags):
     new_proj, new_dmg, links, snd_trig, snd_proj, pd_rows = {}, {}, [], [], [], []
     snd_shock = []
     shock_size = struct.calcsize(ew.SHOCK)
+    card_trig, card_proj = [], []   # v19: the template's muzzle flash, glow and smoke cards
+    card_trig_at = cards_at(h)
+    card_proj_at = card_trig_at + CARD_SIZE * h["trigger_count"]
     cam_fire, cam_proj = [], []   # #582 each trigger's firing camera, each new projectile record's hit cameras
     rumble_fire, rumble_proj = [], []   # the same for the rumble
     trig, proj, dmg, projdmg = [], [], [], []
@@ -518,6 +532,8 @@ def _template_parts(base, g, gun, h2, tags):
             projdmg.append(bytes(slots))
             links.append(b["spatter_link"][p * 26:(p + 1) * 26])
             snd_proj.append(b["sound"][4 * tcount + 4 * p:4 * tcount + 4 * p + 4])
+            at = card_proj_at + 2 * CARD_SIZE * p
+            card_proj.append(b["sound"][at:at + 2 * CARD_SIZE])
             if g.get("explosion") == "halo2":   # the Halo 2 blast has its own camera
                 snd_shock.append(struct.pack(ew.SHOCK, NONE, 0.0, 0.0))
             else:
@@ -536,6 +552,8 @@ def _template_parts(base, g, gun, h2, tags):
                 struct.pack_into("<I", tb, struct.calcsize(ew.TRIGGER) + 4 * slot, sound)
         trig.append(bytes(tb))
         snd_trig.append(b["sound"][4 * (first + i):4 * (first + i) + 4])
+        at = card_trig_at + CARD_SIZE * (first + i)
+        card_trig.append(b["sound"][at:at + CARD_SIZE])
     wp = Rec(ew.WEAPON, w.buf)
     wp.set(W_TAG, tags.get("tag", NONE))
     wp.set(W_LABEL, g["label"])
@@ -572,6 +590,7 @@ def _template_parts(base, g, gun, h2, tags):
     return dict(weapon=bytes(wp.buf), melee=struct.pack(ew.MELEE, *mel), trigger=b"".join(trig), projectile=b"".join(proj), damage=b"".join(dmg), projdmg=b"".join(projdmg),
                 spatter_link=b"".join(links), sound_trigger=b"".join(snd_trig),
                 sound_projectile=b"".join(snd_proj), sound_shock=b"".join(snd_shock),
+                card_trigger=b"".join(card_trig), card_projectile=b"".join(card_proj),
                 row=struct.pack(H2_ROW, FIRE_MODES["melee" if melee_only else "auto"], 0, 0, 0, tags.get("drop_sound", NONE), tags.get("drop_soft_sound", NONE)), item=item,
                 cam=dict(fire=cam_fire, proj=cam_proj, **_holder_cams(gun)),
                 rumble=dict(fire=rumble_fire, proj=rumble_proj))
@@ -915,9 +934,13 @@ def build(data, h2=None, tags=None, scopes=None):
     nb["item"] = bytes(ammo_items) + item
     tcount = h["trigger_count"]
     supers_end = 4 * tcount + 4 * h["projectile_count"]   # v18: the shock rows follow
+    card_trig_at = cards_at(h)
+    card_proj_at = card_trig_at + CARD_SIZE * tcount
     nb["sound"] = (b["sound"][:4 * tcount] + cat("sound_trigger")
                    + b["sound"][4 * tcount:supers_end] + cat("sound_projectile")
-                   + b["sound"][supers_end:] + cat("sound_shock"))
+                   + b["sound"][supers_end:card_trig_at] + cat("sound_shock")
+                   + b["sound"][card_trig_at:card_proj_at] + cat("card_trigger")
+                   + b["sound"][card_proj_at:] + cat("card_projectile"))
     mounts = bytearray(b["mount"])
     mound = struct.calcsize(ew.MOUNT)
     for i in range(h["mount_count"]):   # the vehicle guns come after the Halo 2 kinds now
