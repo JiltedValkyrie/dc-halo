@@ -60453,6 +60453,7 @@ static void mp_level_step(mp_run_t *r) {
     for (int i = 0; i < nd; i++) {
         dce_memcpy(danger[i].pos, gd[i].pos, sizeof(danger[i].pos)); dce_memcpy(danger[i].vel, gd[i].vel, sizeof(danger[i].vel));
         danger[i].radius = gd[i].radius;
+        danger[i].id = gd[i].id;
         danger[i].stuck = gd[i].attached == -1 ? 0 : MP_NONE;
         for (int p = 1; p < n && gd[i].attached >= 0; p++) if (mp_level_bot_slot(p) == gd[i].attached) { danger[i].stuck = (int8_t)p; break; }
     }

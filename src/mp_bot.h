@@ -57,6 +57,9 @@
 #define MP_BOT_GRENADE_TICKS 180     /* one throw every 6 s at most (HYPOTHESIS) */
 #define MP_BOT_DANGER_TICKS 45.0f    /* a grenade's danger line: its position to 45 ticks along its velocity (actor_perception.c:4913-4929) */
 #define MP_BOT_ESCAPE_WU 3.5f        /* a bot within the danger radius + 3.5 of that line steers away (actions.c:4530-4532 within_escape_radius) */
+#define MP_BOT_NOTICE_TICKS 30   /* ticks it perceives a grenade first (actor_perception.c:5421) */
+#define MP_BOT_NOTICE_WU 8.0f    /* perceived only this near, in sight (actor_perception.c:5069) */
+#define MP_BOT_DANGERS_MAX 8     /* live grenades a bot looks at (level.c MP_LEVEL_DANGERS) */
 #define MP_BOT_AVOID_TICKS 30        /* ... for 1 s (Lead 2026-11-03; HYPOTHESIS for action_avoid's run), and again while it is still that near */
 #define MP_BOT_GRENADE_COS 0.8660254f /* a throw only with the facing within 30 degrees of it (ACTOR_GRENADE_THROW_MINIMUM_COSINE, actions.c:318) */
 #define MP_BOT_NEAR_TRIES 3          /* #40 cause 6 (mp_bot_nearest_seen): a plan's end nodes are the nearest of this many the bot's ray reaches */
@@ -208,6 +211,7 @@ typedef struct {
 typedef struct {   /* a live grenade (the level: gameplay_mp_dangers) */
     float pos[3], vel[3];   /* wu, wu a tick */
     float radius;           /* its blast radius (the detonation's jpt cutoff; DEPARTURE: OpenCE reads the projectile's danger_radius, not exported) */
+    uint16_t id;            /* 1 and up, one per grenade spawn, never reused soon; 0 none */
     int8_t stuck;           /* the match player it is stuck to, MP_NONE loose (handle_danger_avoidance skips a grenade attached to the actor itself, actions.c:4433-4460) */
 } mp_danger_t;
 
@@ -289,6 +293,8 @@ typedef struct {
     int16_t route_from;             /* the node its route starts from (the first link's near end) */
     uint16_t shut[MP_NAV_SHUT];     /* route links it was BLOCKED on this life, link index + 1 */
     uint16_t route[MP_BOT_ROUTE];
+    uint16_t seen_id;               /* mp_danger_t.id of the grenade it is timing, 0 none */
+    uint16_t seen_tick;             /* the low 16 bits of the tick it first perceived seen_id */
 } mp_bot_t;
 
 typedef struct {
@@ -1077,24 +1083,68 @@ static inline float mp_bot_danger_line2(const float p[3], const mp_danger_t *d, 
     return shz_vec3_distance_sqr(mp_bot_v(p), *near);
 }
 
-/* DEPARTURE (OpenCE has no bots; its actors' rule, actions.c:4433-4788 handle_danger_avoidance -> action_avoid): a grenade the bot can see (the perception's line of
- * sight, actor_perception.c:5069-5100) whose danger line passes within its radius + 3.5 wu sends it straight away from the line's nearest point for MP_BOT_AVOID_TICKS;
- * it keeps aiming and firing. Not modelled: the dive (actor_action_try_to_dive), the escape direction search (find_escape_from_danger), the "grenade!" call. */
+/* The grenade this bot is timing, -1 none. One at a time, as OpenCE's one danger zone
+ * (actor->danger_zone): the clock stays on its grenade while that one is within MP_BOT_NOTICE_WU;
+ * otherwise the first grenade within it that the bot sees (one ray) takes the clock from this tick.
+ * A grenade stuck to the bot itself is not perceived (actions.c:4433-4460). The clock does not
+ * stop when the bot loses sight of its grenade, only when the grenade is out of range. */
+static inline int mp_bot_noticed_near(const mp_bot_t *b, const mp_bot_world_t *w, const float me[3],
+                                      int near[MP_BOT_DANGERS_MAX], int *timed) {
+    int count = 0;
+    *timed = -1;
+    const int cap = w->danger_count < MP_BOT_DANGERS_MAX ? w->danger_count : MP_BOT_DANGERS_MAX;
+    for (int i = 0; i < cap; i++) {
+        const mp_danger_t *d = &w->danger[i];
+        const float reach = MP_BOT_NOTICE_WU * MP_BOT_NOTICE_WU;
+        if (d->stuck == b->self) continue;
+        if (shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(d->pos)) > reach) continue;
+        if (b->seen_id != 0 && d->id == b->seen_id) *timed = i;
+        near[count++] = i;
+    }
+    return count;
+}
+
+static inline int mp_bot_seen_danger(mp_bot_t *b, const mp_bot_world_t *w) {
+    const float *me = w->body[b->self].pos;
+    int near[MP_BOT_DANGERS_MAX], timed;
+    const int count = mp_bot_noticed_near(b, w, me, near, &timed);
+    if (timed >= 0) return timed;
+    const shz_vec3_t eye = mp_bot_eye(me);
+    const float from[3] = { eye.x, eye.y, eye.z };
+    for (int k = 0; k < count; k++) {
+        const mp_danger_t *d = &w->danger[near[k]];
+        if (w->los && !w->los(w->user, from, d->pos)) continue;
+        b->seen_id = d->id;
+        b->seen_tick = (uint16_t)w->tick;
+        return near[k];
+    }
+    b->seen_id = 0;
+    return -1;
+}
+
+/* A grenade the bot has perceived for MP_BOT_NOTICE_TICKS (within MP_BOT_NOTICE_WU, in sight:
+ * actor_perception.c:5069-5100, 5421) whose danger line passes within its radius + 3.5 wu sends it
+ * straight away from the line's nearest point for MP_BOT_AVOID_TICKS, if it still sees it; it
+ * keeps aiming and firing. DEPARTURE: OpenCE has no bots; its actors' rule is actions.c:4433-4788
+ * handle_danger_avoidance -> action_avoid. The notice roll (notice_projectile_chance,
+ * actor_perception.c:6226-6230) is 1.0. Not modelled: the dive (actor_action_try_to_dive), the
+ * escape direction search (find_escape_from_danger), the "grenade!" call. */
 static inline void mp_bot_avoid(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
     const float *me = w->body[b->self].pos;
-    if (w->tick >= b->avoid_tick) {
-        for (int i = 0; i < w->danger_count; i++) {
-            const mp_danger_t *d = &w->danger[i];
-            if (d->stuck == b->self) continue;
-            shz_vec3_t near;
-            const float r = d->radius + MP_BOT_ESCAPE_WU;
-            if (mp_bot_danger_line2(me, d, &near) >= r * r) continue;
-            const shz_vec3_t eye = mp_bot_eye(me);
-            const float from[3] = { eye.x, eye.y, eye.z };
-            if (w->los && !w->los(w->user, from, d->pos)) continue;
+    const int seen = mp_bot_seen_danger(b, w);
+    const int noticed = seen >= 0 && (uint16_t)(w->tick - b->seen_tick) >= MP_BOT_NOTICE_TICKS;
+    if (w->tick >= b->avoid_tick && noticed) {
+        const mp_danger_t *d = &w->danger[seen];
+        shz_vec3_t near;
+        const float r = d->radius + MP_BOT_ESCAPE_WU;
+        const shz_vec3_t eye = mp_bot_eye(me);
+        const float from[3] = { eye.x, eye.y, eye.z };
+        const int in_line = mp_bot_danger_line2(me, d, &near) < r * r;
+        if (in_line && (!w->los || w->los(w->user, from, d->pos))) {
             b->avoid_tick = w->tick + MP_BOT_AVOID_TICKS;
-            b->avoid_from[0] = near.x; b->avoid_from[1] = near.y; b->avoid_from[2] = near.z;
-            break;
+            b->avoid_from[0] = near.x;
+            b->avoid_from[1] = near.y;
+            b->avoid_from[2] = near.z;
         }
     }
     if (w->tick >= b->avoid_tick) return;

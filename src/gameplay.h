@@ -1126,7 +1126,7 @@ int gameplay_mp_bot_throw(gameplay_t *g, int slot, const float origin[3], const 
                           unsigned type);
 /* MP: the live grenades (frag and plasma defs) for the bots' danger test: position, velocity (wu a tick), blast radius (its jpt cutoff), parent (GP_PF_ATTACHED: -1 the
  * player, an actor slot; GP_TARGET_NONE loose). Returns how many were written (at most max). */
-typedef struct { float pos[3], vel[3], radius; int16_t attached; } gameplay_danger_t;
+typedef struct { float pos[3], vel[3], radius; int16_t attached; uint16_t id; } gameplay_danger_t;
 int gameplay_mp_dangers(const gameplay_t *g, gameplay_danger_t *out, int max);
 #endif
 /* Cycles the selected grenade type to the next one the player has (ACT_SWITCH_GRENADE). */

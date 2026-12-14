@@ -5122,6 +5122,7 @@ int gameplay_mp_dangers(const gameplay_t *g, gameplay_danger_t *out, int max) {
         dce_memcpy(o->pos, p->pos, sizeof(o->pos)); dce_memcpy(o->vel, p->vel, sizeof(o->vel));
         o->radius = d->area_cutoff;
         o->attached = (p->flags & GP_PF_ATTACHED) ? p->attached : GP_TARGET_NONE;
+        o->id = (uint16_t)(p->serial % 65535u + 1u);   /* one per spawn, 1..65535 */
     }
     return n;
 }

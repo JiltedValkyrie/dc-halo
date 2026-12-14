@@ -356,36 +356,45 @@ int main(void) {
     {
         reset(2);
         body[1].alive = 0; body[1].pos[0] = -100.0f;
-        mp_danger_t frag = { { 2.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 5.0f, MP_NONE };
+        mp_danger_t frag = { { 2.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 5.0f, 1, MP_NONE };
         world.danger = &frag; world.danger_count = 1;
         mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
         world.tick = 0;
         think(&b, 8, &o);
-        world.tick = MP_BOT_SPAWN_TICKS;
+        world.tick = MP_BOT_NOTICE_TICKS - 1;
+        think(&b, 8, &o);
+        CHECK(b.avoid_tick <= world.tick, "a frag 2 wu east: not run from until it was perceived 30 ticks");
+        world.tick = MP_BOT_NOTICE_TICKS;
         think(&b, 8, &o);
         CHECK(o.move && o.move_to[0] < body[0].pos[0] - 3.0f, "a frag 2 wu east: runs west");
         frag.pos[0] = 9.0f;   /* 9 wu: past 5 + 3.5 */
         mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
         world.tick = 1000; think(&b, 8, &o); world.tick += MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
-        CHECK(b.avoid_tick <= world.tick, "9 wu away: not avoided");
-        frag.pos[0] = 12.0f; frag.vel[0] = -0.25f;   /* flying at the bot: the line reaches 12 - 11.25 = 0.75 wu */
+        world.tick += MP_BOT_NOTICE_TICKS; think(&b, 8, &o);
+        CHECK(b.avoid_tick <= world.tick, "9 wu away: not perceived, not avoided");
+        frag.pos[0] = 7.9f; frag.vel[0] = -0.15f;   /* flying at the bot from just inside 8 wu: the line ends 1.15 wu east of it */
         think(&b, 8, &o);
-        CHECK(b.avoid_tick > world.tick && o.move && o.move_to[0] < body[0].pos[0] - 3.0f, "flying at it: avoided, away from the line's end at 0.75 wu");
+        world.tick += MP_BOT_NOTICE_TICKS; think(&b, 8, &o);
+        CHECK(b.avoid_tick > world.tick && o.move && o.move_to[0] < body[0].pos[0] - 3.0f, "flying at it from 7.9 wu: avoided after 30 ticks, away from the line's end");
         frag.pos[0] = 4.0f; frag.vel[0] = 0.25f;   /* 4 wu, flying away: the segment starts at 4 */
         mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
         world.tick = 2000; think(&b, 8, &o); world.tick += MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        world.tick += MP_BOT_NOTICE_TICKS; think(&b, 8, &o);
         CHECK(b.avoid_tick > world.tick, "4 wu flying away: still inside 8.5 at its start");
         frag.vel[0] = 0.0f; frag.stuck = 0;   /* stuck to the bot itself: not avoided */
         mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
         world.tick = 3000; think(&b, 8, &o); world.tick += MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        world.tick += MP_BOT_NOTICE_TICKS; think(&b, 8, &o);
         CHECK(b.avoid_tick <= world.tick, "stuck to itself: not run from");
         frag.stuck = MP_NONE;
         wall_on = 1; wall_x = 1.0f;   /* a wall between the bot and the frag: not seen */
         mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
         world.tick = 4000; think(&b, 8, &o); world.tick += MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        world.tick += MP_BOT_NOTICE_TICKS; think(&b, 8, &o);
         CHECK(b.avoid_tick <= world.tick, "unseen: not run from");
         wall_on = 0;
         think(&b, 8, &o);
+        world.tick += MP_BOT_NOTICE_TICKS; think(&b, 8, &o);
         const int32_t until = b.avoid_tick;
         CHECK(until == world.tick + MP_BOT_AVOID_TICKS, "seen: 1 s");
         world.danger_count = 0;
@@ -1189,7 +1198,7 @@ int main(void) {
         reset(2);   /* grenade run: a frag at rest 2 wu east, a wall 0.3 wu west */
         world.stuck_watch = 1;
         body[1].alive = 0; body[1].pos[0] = -100.0f;
-        mp_danger_t frag = { { 2.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 5.0f, MP_NONE };
+        mp_danger_t frag = { { 2.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 5.0f, 1, MP_NONE };
         world.danger = &frag; world.danger_count = 1;
         mp_bot_init(&b, 0, MP_SKILL_NORMAL, 3);
         side_at = -1;
@@ -1199,7 +1208,8 @@ int main(void) {
             walk_boxed(&o, -0.3f, 50.0f, -50.0f, 50.0f);
             if (fabsf(body[0].pos[1]) > 0.5f) side_at = (int)world.tick;
         }
-        CHECK(side_at >= 0 && side_at < MP_BOT_SPAWN_TICKS + 3 * MP_BOT_LOCAL_TICKS, "grenade run into a wall: turns 90 degrees (26 ticks; before: never)");
+        CHECK(side_at >= 0 && side_at < MP_BOT_SPAWN_TICKS + MP_BOT_NOTICE_TICKS + 3 * MP_BOT_LOCAL_TICKS,
+              "grenade run into a wall: turns 90 degrees (before: never)");
         mp_bot_init(&b, 0, MP_SKILL_NORMAL, 3);   /* still bodies (stuck_watch 0): no watch, the old straight moves */
         world.stuck_watch = 0;
         CHECK(!mp_bot_local_blocked(&b, &world, MP_LOCAL_STRAFE), "still bodies: never blocked");
