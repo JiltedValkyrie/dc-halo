@@ -9,9 +9,13 @@
 enum { FP_STATE_IDLE, FP_STATE_POSING, FP_STATE_FIRE, FP_STATE_RELOAD_EMPTY, FP_STATE_RELOAD_FULL, FP_STATE_READY,
        FP_STATE_SECONDARY_FIRE, FP_STATE_OVERHEATING, FP_STATE_OVERHEATING_AGAIN, FP_STATE_OVERHEATED, FP_STATE_OVERHEATED_EXIT,
        FP_STATE_SHOTGUN_ENTER, FP_STATE_SHOTGUN_EXIT_EMPTY, FP_STATE_SHOTGUN_EXIT_FULL, FP_STATE_MELEE, FP_STATE_THROW_GRENADE,
-       FP_STATE_CHARGED };   /* first_person_weapons.c _first_person_weapon_state_charged: the overcharged animation (slot 12), held on its last frame while the trigger stays charged */
+       FP_STATE_CHARGED,   /* first_person_weapons.c _first_person_weapon_state_charged: the overcharged animation (slot 12), held on its last frame while the trigger stays charged */
+       FP_STATE_LUNGE_DASH,
+       FP_STATE_LUNGE_STRIKE };
 enum { FP_MSG_READY, FP_MSG_FIRE, FP_MSG_RELOAD_EMPTY, FP_MSG_RELOAD_FULL, FP_MSG_FIRE2, FP_MSG_OVERHEATING, FP_MSG_SHOTGUN_ENTER,
-       FP_MSG_SHOTGUN_EXIT_EMPTY, FP_MSG_SHOTGUN_EXIT_FULL, FP_MSG_MELEE, FP_MSG_THROW_GRENADE, FP_MSG_CHARGED };
+       FP_MSG_SHOTGUN_EXIT_EMPTY, FP_MSG_SHOTGUN_EXIT_FULL, FP_MSG_MELEE, FP_MSG_THROW_GRENADE, FP_MSG_CHARGED,
+       FP_MSG_LUNGE_DASH,
+       FP_MSG_LUNGE_STRIKE };
 
 typedef struct {
     const anim_set_t *set;

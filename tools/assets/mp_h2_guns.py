@@ -275,7 +275,9 @@ GUNS = (
          melee_only=70,
          weapon=BS.join(("objects", "weapons", "melee", "energy_blade", "energy_blade")),
          graph_kind="melee", graph_name="energy_blade",
-         clips={2: None, 7: None, 8: None},
+         # 18 and 19 (src/anim.h): the dash while the lunge carries, then the strike
+         clips={2: None, 7: None, 8: None, 18: "first_person:melee_dash",
+                19: "first_person:melee_lunge"},
          melee_key_frame=8, melee_sound_frame=1,
          sound_dir=SND + "energy_sword" + BS,
          sounds=(

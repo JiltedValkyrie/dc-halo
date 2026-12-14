@@ -64,7 +64,27 @@ static int state_slot(int state) {
         case FP_STATE_MELEE: return ANIM_SLOT_MELEE;
         case FP_STATE_CHARGED: return ANIM_SLOT_OVERCHARGED;   /* first_person_weapons.c:2307 */
         case FP_STATE_THROW_GRENADE: return ANIM_SLOT_THROW_GRENADE;   /* first_person_weapons.c:2333-2336 */
+        case FP_STATE_LUNGE_DASH: return ANIM_SLOT_LUNGE_DASH;
+        case FP_STATE_LUNGE_STRIKE: return ANIM_SLOT_LUNGE_STRIKE;
         default: return ANIM_SLOT_READY;
+    }
+}
+
+/* Ticks a new state cross-fades from the pose before it. */
+static int state_blend_frames(int state) {
+    switch (state) {
+        case FP_STATE_READY:
+        case FP_STATE_OVERHEATED:
+        case FP_STATE_OVERHEATING_AGAIN:
+        case FP_STATE_MELEE:
+        case FP_STATE_LUNGE_DASH:
+            return 0;
+        case FP_STATE_FIRE:
+        case FP_STATE_SECONDARY_FIRE:
+        case FP_STATE_LUNGE_STRIKE:
+            return 3;
+        default:
+            return 6;
     }
 }
 
@@ -83,8 +103,7 @@ static void set_state(fp_weapon_t *fp, int state) {
     if (anim < 0)
         return;
     /* first_person_weapons.c:1051: overheated, melee and ready cross-fade over no frames */
-    int frames = state == FP_STATE_READY || state == FP_STATE_OVERHEATED || state == FP_STATE_OVERHEATING_AGAIN || state == FP_STATE_MELEE ? 0 :
-                 state == FP_STATE_FIRE || state == FP_STATE_SECONDARY_FIRE ? 3 : 6;
+    const int frames = state_blend_frames(state);
     if (frames > 0)
         start_interpolation(fp, frames);
     fp->state = state;
@@ -139,6 +158,12 @@ void fp_message(fp_weapon_t *fp, int message) {
             break;
         case FP_MSG_MELEE:   /* first_person_weapons.c:2271: any state may start the swing; it returns to idle (:1731) */
             set_state(fp, FP_STATE_MELEE);
+            break;
+        case FP_MSG_LUNGE_DASH:   /* a graph without the dash and strike clips keeps the swing */
+            set_state(fp, FP_STATE_LUNGE_DASH);
+            break;
+        case FP_MSG_LUNGE_STRIKE:
+            set_state(fp, FP_STATE_LUNGE_STRIKE);
             break;
         case FP_MSG_CHARGED:   /* first_person_weapons.c:2285, sent by weapons.c:1652 weapon_trigger_fully_charged */
             set_state(fp, FP_STATE_CHARGED);

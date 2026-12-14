@@ -922,6 +922,11 @@ int weapon_melee_begin(weapon_t *w, int zoomed);
 int weapon_melee_begin_with(weapon_t *w, int zoomed, const wpn_melee_t *m);   /* a carried object's melee (the ball: level.c ball_melee): its own frames and key frame, the gun's melee flags and triggers do not gate it */
 int weapon_melee_update(weapon_t *w, float dt);
 int weapon_melee_busy(const weapon_t *w);
+#if WPN_H2_KINDS
+/* Moves the blow of the swing under way to `elapsed` ticks after it began (the lunge strike's
+ * key frame). A tick the swing never reaches leaves the blow where it was. */
+void weapon_melee_set_blow(weapon_t *w, int elapsed);
+#endif
 /* The player carries two weapons (units.c MAXIMUM_WEAPONS_PER_UNIT). weapon_give adds one by rounds (starting profiles, debug; 0 when
  * two are carried), weapon_take adds a dropped or placed one with its exact rounds and battery age and puts it in hand. */
 int weapon_has(const weapon_t *w, unsigned kind);

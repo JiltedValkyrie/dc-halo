@@ -43756,7 +43756,9 @@ static void ff_tp_action_start(int action) {
  * carried toward the target until the blow, and the blow is the lunge strike's (dash_melee). DEPARTURE (OPEN, FEATURE_GAPS F-H2-LUNGE): Halo 2's approach speed is its physics step
  * (physics mode 6, not in the decomp); the port closes the gap in LUNGE_CLOSE_TICKS, the time from the lock to the blow measured from Halo 2 footage (13 frames at 59 fps). A friendly in the zone does not block it (aim_find skips friends; Halo 2 lets one take the pick).
  * The host's or a solo player only: a guest swings without the lunge (the host bounds a guest's speed at the run, mp_prediction_host.h). */
-#define LUNGE_CLOSE_TICKS 7           /* 0.22 s, measured from footage; the sword's blow lands on frame 8 of its swing (mp_h2_guns.py melee_key_frame), one tick after the carry ends */
+#define LUNGE_CLOSE_TICKS 7           /* 0.22 s, from footage: the carry and the dash clip */
+#define LUNGE_STRIKE_KEY_TICKS 3      /* the strike clip's blow frame (melee_lunge) */
+#define LUNGE_BLOW_TICKS (LUNGE_CLOSE_TICKS + LUNGE_STRIKE_KEY_TICKS)   /* from the swing's start */
 #define LUNGE_MIN_DISTANCE 0.9f       /* unknown_14b560.cpp 2210-2213: the squared distance over 0.81 */
 #define LUNGE_COOLDOWN_TICKS 33u      /* 1.1 x 30 ticks (unknown_14b560.cpp 2215) */
 #define LUNGE_STOP 0.6f               /* wu between the two bodies' axes where the carry stops: well inside the sword's 0.9 wu rays */
@@ -43765,6 +43767,7 @@ static float lunge_left, lunge_top;   /* seconds of carry left (0: none), the ca
 static inline int mp_level_guest(void) { return 0; }   /* the campaign has no network guest */
 #endif
 static int lunge_actor = -1, lunge_blow, lunge_swinging;
+static int lunge_dash_playing;        /* the dash clip plays; the strike clip follows the carry */
 static uint32_t lunge_ready_tick;     /* the tick the cooldown ends */
 static unsigned lunge_said;           /* LUNGE rows this match (cap 8) */
 #define LUNGE_MISS_ROWS 4u            /* LUNGE MISS rows a match */
@@ -43776,6 +43779,7 @@ static void lunge_reset(void) {
     lunge_actor = -1;
     lunge_blow = 0;
     lunge_swinging = 0;
+    lunge_dash_playing = 0;
     lunge_ready_tick = gameplay.tick;
     lunge_said = 0;
     lunge_miss_said = 0;
@@ -43795,12 +43799,36 @@ static void lunge_miss_row(const char *why) {
     printf("LUNGE MISS: %s, target %.2f wu, %.1f deg, score %.2f\n", why,
            (double)aim_cur.distance, deg, (double)aim_cur.autoaim);
 }
+/* The first person clips of a lunge: the dash while the carry runs. A graph without the dash
+ * and strike clips keeps the swing clip (fp_message finds no slot). */
+static void lunge_dash_start(void) {
+    if (!fp_ready)
+        return;
+    fp_message(&fp, FP_MSG_LUNGE_DASH);
+    lunge_dash_playing = 1;
+}
+/* The strike clip, the tick the carry ends. */
+static void lunge_strike_if_due(void) {
+    if (!lunge_dash_playing || weapon.melee_elapsed < LUNGE_CLOSE_TICKS)
+        return;
+    lunge_dash_playing = 0;
+    fp_message(&fp, FP_MSG_LUNGE_STRIKE);
+}
 /* Every frame with weapon_melee_busy: a swing that starts now may lunge. */
 static void lunge_swing_seen(int busy) {
     const int start = busy && !lunge_swinging;
     lunge_swinging = busy;
-    if (!busy) { lunge_left = 0.0f; lunge_actor = -1; lunge_blow = 0; return; }
-    if (!start) return;
+    if (!busy) {
+        lunge_left = 0.0f;
+        lunge_actor = -1;
+        lunge_blow = 0;
+        lunge_dash_playing = 0;
+        return;
+    }
+    if (!start) {
+        lunge_strike_if_due();
+        return;
+    }
     const wpn_h2_lunge_t *l = weapon_h2_lunge(weapon.kind);
     if (!l || mp_level_guest() || player_vehicle >= 0 || gameplay.player.dead)
         return;
@@ -43823,6 +43851,8 @@ static void lunge_swing_seen(int busy) {
     lunge_left = (float)LUNGE_CLOSE_TICKS * (1.0f / 30.0f);
     lunge_top = l->autoaim_range * 0.5f * shz_invf(lunge_left);   /* the farthest lunge (half the autoaim range) in the carry's time */
     lunge_blow = 1;
+    weapon_melee_set_blow(&weapon, LUNGE_BLOW_TICKS);
+    lunge_dash_start();
     lunge_ready_tick = gameplay.tick + LUNGE_COOLDOWN_TICKS;
     if (lunge_said < 8u) { lunge_said++; printf("LUNGE: actor %d at %.2f wu, %.1f deg, carry %u ticks\n", lunge_actor, (double)aim_cur.distance, (double)(aim_cur.angle * 57.29578f), (unsigned)LUNGE_CLOSE_TICKS); }
 }

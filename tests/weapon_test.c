@@ -899,6 +899,24 @@ static int fires(int ev) { return ev & (WPN_EV_FIRE | WPN_EV_FIRE2); }
 
 /* bipeds.c:4348-4406 the player's swing: length = the animation's frames less a quarter, the blow `key frame` ticks in (frames - key frame
  * counted from the end, less the same quarter), the weapon busy meanwhile. Same numbers for the built-in pistol and a10's weapons.bin. */
+#if WPN_H2_KINDS
+/* The lunge moves the blow later; a tick past the swing's end is refused. */
+static void melee_blow_moved(void) {
+    weapon_t w;
+    weapon_init(&w);
+    CHECK(weapon_melee_begin(&w, 0) == 1 && w.melee_ticks == 34 && w.melee_attack_tick == 30, "pistol swing");
+    weapon_melee_set_blow(&w, 99);
+    CHECK(w.melee_attack_tick == 30, "a blow past the swing is refused (%d)", w.melee_attack_tick);
+    weapon_melee_set_blow(&w, 10);
+    int hit_call = 0;
+    for (int call = 1; weapon_melee_busy(&w) && call < 100; call++) {
+        if (weapon_melee_update(&w, TICK) & WPN_MELEE_HIT)
+            hit_call = call;
+    }
+    CHECK(hit_call == 11, "the blow moved to elapsed tick 10 lands on the 11th update (%d)", hit_call);
+}
+#endif
+
 static void melee_swing(void) {
     weapon_t w;
     weapon_init(&w);
@@ -1190,6 +1208,9 @@ int main(int argc, char **argv) {
     CHECK(coll_load(argc > 1 ? argv[1] : "assets_build/a10/bsp/a10a.dcc") == 0, "load collision");
     magazine_weapons();
     melee_swing();   /* the built-in pistol */
+#if WPN_H2_KINDS
+    melee_blow_moved();
+#endif
     bandanna(0);   /* the built-in guns (the plasma pistol has no battery before the file is read) */
     if (argc > 2) {
         file_matches_builtin(argv[2]);

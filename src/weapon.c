@@ -2116,6 +2116,14 @@ float weapon_lowered(const weapon_t *w) {
 /* ---- melee (bipeds.c:4348 the player's swing) ---- */
 int weapon_melee_busy(const weapon_t *w) { return w->melee_ticks > 0; }
 
+#if WPN_H2_KINDS
+void weapon_melee_set_blow(weapon_t *w, int elapsed) {
+    const int remaining = w->melee_ticks - (elapsed - w->melee_elapsed);
+    if (w->melee_ticks > 0 && remaining > 0 && remaining <= w->melee_ticks)
+        w->melee_attack_tick = (int16_t)remaining;
+}
+#endif
+
 /* The swing of `m` (a carried object's own melee, weapons ball melee: its fp animation frames and key frame; the gun's flags and triggers do not gate it) or, when m is NULL, the weapon's own. */
 static int melee_begin(weapon_t *w, int zoomed, const wpn_melee_t *own) {
     const wpn_def_t *d = weapon_def(w->kind);
