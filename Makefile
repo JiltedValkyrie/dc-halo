@@ -187,9 +187,9 @@ build/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
 
 # SERIAL_VERBOSE (src/serial_tier.h, docs/BUILD.md): 1 the image sends every serial row, 0 the QUIET rows only. A PARITYTEST image (its CDI_OUT name) is 1, make argument or environment overrides. The stamp rebuilds these objects whenever the value changes (collision.o and objcoll.o carry only the verbose collision observer, F-FRAMETIME-CATCHUP phase 2; their release code is unchanged; devices.o only the ELEV rows, #36; campaign.o and map.o only the a10 HATCH start point, #121; hud.o and menu_sink_hud.o only the VRAM CHECK owners, #263).
 SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
-# NET LOG (src/bbalog.c): DEBUG > INFO NET LOG sends the console log over the Broadband Adapter. A PARITYTEST image only, from its name (tools/release_gate.py holds it);
+# NET LOG (src/bbalog.c): DEBUG > INFO NET LOG sends the console log over the Broadband Adapter. It follows SERIAL_VERBOSE, so a PARITYTEST image only (tools/release_gate.py holds it);
 # a release or tester image compiles bbalog.c to an empty object and links no adapter code. The campaign link then wraps net_input and net_reg_device, so no network stack is linked.
-NET_LOG ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
+NET_LOG ?= $(SERIAL_VERBOSE)
 # SERIAL_BOOT (F-SERIAL-OFF, 2026-12-05, Lead ruling; src/serial_out.h): the boot tier of the serial log, from the name. A numbered TESTER / release name 1 ERRORS (errors and one-line
 # summaries: the review gate's UPFAIL / Texture upload failed / SFX NOT loaded rows stay); a PARITYTEST or unnumbered name 0 OFF (no cable detect, 87 us a byte on hardware). 2 FULL, 3 FLOOD
 # (PARITYTEST only): a Flycast / Parity run, `make disc SERIAL_BOOT=2`. A dev image's DEBUG > SERIAL LOG changes it for the session.

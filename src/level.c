@@ -14534,12 +14534,17 @@ typedef struct {
     uint8_t kind;
     uint8_t volume;      /* 0-255 */
     uint32_t sound;      /* a sound: its tag; a shake: its row in prop_shake */
-    float near_dist, far_dist;   /* a sound: full volume up to near, silent from far */
+    float near_dist;     /* a sound: full volume up to here */
+    float far_dist;      /* ... and silent from here */
 } prop_event_t;   /* 20 B */
 
 typedef struct {
-    uint32_t tag, tick, sound;
-    float volume, near_dist, far_dist;
+    uint32_t tag;
+    uint32_t tick;
+    uint32_t sound;
+    float volume;
+    float near_dist;
+    float far_dist;
 } prop_sound_row_t;   /* the file's sound row */
 _Static_assert(sizeof(prop_sound_row_t) == 24, "events table sound row");
 
@@ -14550,7 +14555,8 @@ static uint32_t prop_event_tick;     /* the last game tick the events ran for */
 static uint32_t prop_event_said;     /* bit k: event k has played once (its serial row) */
 #if WPN_H2_KINDS
 typedef struct {
-    uint32_t tag, tick;
+    uint32_t tag;
+    uint32_t tick;
     wpn_h2_cam_t camera;
 } prop_shake_row_t;   /* the file's shake row */
 _Static_assert(sizeof(prop_shake_row_t) == 48, "events table shake row");

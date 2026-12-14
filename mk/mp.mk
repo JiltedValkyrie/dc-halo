@@ -164,8 +164,8 @@ MP_CDI_OUT   ?= $(DC_OUT)/$(shell "$(PYTHON)" tools/build_number.py name --conte
 MP_PADDING   ?= 1
 MP_CDI_TMP    = $(basename $(MP_CDI_OUT)).tmp.cdi
 MP_SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
-# NET LOG from the MP image's name (the Makefile has the note)
-MP_NET_LOG ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
+# NET LOG follows the MP image's SERIAL_VERBOSE (the Makefile has the note)
+MP_NET_LOG ?= $(MP_SERIAL_VERBOSE)
 # BENCH BOTS (src/mp_engine.h): a PARITYTEST image seats up to 15 bots offline.
 # A release or tester image keeps 7.
 MP_BENCH_BOTS ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
@@ -176,7 +176,7 @@ ifneq ($(wildcard $(DISC_ASSETS)/*/mpgame.bin),)
 disc: disc-mp-switch-gate
 disc: $(MP_TARGET)
 MP_SERIAL_VERBOSE = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
-MP_NET_LOG = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
+MP_NET_LOG = $(MP_SERIAL_VERBOSE)
 MP_BENCH_BOTS = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 endif
 
