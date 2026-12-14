@@ -19,6 +19,7 @@
 #define DCE_FIREFIGHT_ARENA_FILE_H
 
 #include <math.h>
+#include "asset_open.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -143,7 +144,7 @@ bad:
  * record is read into a temporary block that is freed before this returns. */
 static inline int ffaf_load(const char *path, int contract, ffaf_piece_t *out) {
     dce_memset(out, 0, sizeof(*out));
-    FILE *f = fopen(path, "rb");
+    FILE *f = sh4der_asset_fopen(path, "rb");
     if (!f) return FFAF_E_OPEN;
     uint8_t head[8], index[FFAF_MAX_PIECES * 20];
     int rc = FFAF_E_HEADER;
@@ -179,7 +180,7 @@ done:
 /* #410: the piece's walk graph (piece->nav_len bytes) into buf (the caller's block, 4-aligned, at least that long). FFAF_OK, or FFAF_E_OPEN / FFAF_E_RECORD; the bytes are parsed by mp_nav_parse. */
 static inline int ffaf_read_nav(const char *path, const ffaf_piece_t *piece, void *buf) {
     if (!piece->nav_len) return FFAF_E_NOT_FOUND;
-    FILE *f = fopen(path, "rb");
+    FILE *f = sh4der_asset_fopen(path, "rb");
     if (!f) return FFAF_E_OPEN;
     const int rc = fseek(f, (long)piece->nav_off, SEEK_SET) == 0 && fread(buf, 1, piece->nav_len, f) == piece->nav_len ? FFAF_OK : FFAF_E_RECORD;
     fclose(f);

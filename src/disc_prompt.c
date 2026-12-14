@@ -316,7 +316,8 @@ int disc_fs_heal(const char *why) {
     for (int t = 0; t < DISC_HEAL_TRIES; t++) {
         errno = 0;
         const disc_stats_t probe_saved = disc_stats;   /* the probe is not a load read: its opens and reads go back out of the counters */
-        FILE *f = fopen("/cd/devmode.bin", "rb");
+        /* Plain fopen (the parentheses keep the router macro off): the disc's own file. */
+        FILE *f = (fopen)("/cd/devmode.bin", "rb");
         const int open_errno = errno;   /* only meaningful when the open failed */
         size_t n = 0;
         if (f) {

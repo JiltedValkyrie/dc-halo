@@ -1,6 +1,7 @@
 /* The credits roll on the Dreamcast (src/credits.h): untextured PVR polygons for the drawn background, the HUD font for the text, the movie's music streamed
  * from the CD like the title music (src/audio.c). Coordinates are the movie's 640 x 480 picture. */
 #include <kos.h>
+#include "asset_open.h"
 #include <dc/sound/stream.h>
 #include <stdio.h>
 #include <string.h>
@@ -48,7 +49,7 @@ static void *fill(snd_stream_hnd_t handle, int requested, int *received) {
 }
 static snd_stream_hnd_t music_start(const char *path, int volume) {
     dcm_info_t info;
-    music = path ? fopen(path, "rb") : NULL;
+    music = path ? sh4der_asset_fopen(path, "rb") : NULL;
     if (!music) return SND_STREAM_INVALID;
     if (music_probe(music, &info) != DCM_OK || fseek(music, (long)info.data_offset, SEEK_SET)) { fclose(music); music = NULL; return SND_STREAM_INVALID; }
     payload = info.payload_bytes; played = 0; music_refills = music_worst_ms = 0;

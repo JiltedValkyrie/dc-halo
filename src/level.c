@@ -4975,7 +4975,8 @@ int level_hud_size(uint32_t tag, unsigned data_index, unsigned *width, unsigned 
 /* A dev image (6f's build writes /cd/devmode.bin, 2048 B, 'DEVM' at byte 0; promote_image.py patches the release copy to 'RELS'): only the first 4 bytes count. Read
  * through discio like every disc file of this file. */
 int level_dev_image_probe(void) {
-    FILE *f = fopen("/cd/devmode.bin", "rb");
+    /* Plain fopen (the parentheses keep the router macro off): the disc's own file. */
+    FILE *f = (fopen)("/cd/devmode.bin", "rb");
     char magic[4] = { 0 };
     const int dev = f && fread(magic, 1, 4, f) == 4 && !memcmp(magic, "DEVM", 4);
     if (f) fclose(f);

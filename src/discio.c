@@ -1,6 +1,7 @@
 /* Disc reads: see discio.h. */
 #include <sys/stat.h>
 #include "discio.h"
+#include "asset_open.h"
 #include "io_prof.h"   /* the IO tab: time on the game thread inside disc calls (docs/plans/FEATURE_GAPS.md F127) */
 #include "dce_mem.h"
 #if defined(_arch_dreamcast) || defined(DISCIO_REAL)
@@ -41,7 +42,7 @@ static void slow_note(const char *what, const FILE *f, const char *path, uint32_
 
 FILE *disc_fopen(const char *path, const char *mode) {
     const uint64_t io_t = IO_T0();
-    FILE *f = fopen(path, mode);
+    FILE *f = sh4der_asset_fopen(path, mode);
     io_open_done(io_ctx_cur(), io_t);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
     if (f) {

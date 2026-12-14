@@ -4,6 +4,7 @@
  * and the next one, for a crossfade); the BRIEFING page takes one slot, and only while the menu's pool keeps OSA_MENU_SPARE free after it. Everything is freed
  * when the page closes; a missing pack, a document without pictures or a refused allocation leaves the page as it was. */
 #include <kos.h>
+#include "asset_open.h"
 #include <malloc.h>
 #include <stdio.h>
 #include <string.h>
@@ -24,7 +25,7 @@ static FILE *file;
 static uint8_t *chunk;   /* OSA_CHUNK, memalign 32: only while a picture is being read */
 static int pack_open(void) {
     if (file) return 1;
-    file = fopen(OSA_PATH, "rb");
+    file = sh4der_asset_fopen(OSA_PATH, "rb");
     if (!file) return 0;
     static uint8_t head[OSA_HEADER_BYTES] __attribute__((aligned(32)));
     fseek(file, 0, SEEK_END);

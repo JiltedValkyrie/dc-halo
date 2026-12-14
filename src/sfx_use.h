@@ -8,6 +8,7 @@
  * there. No file, a bad file or more tags than the table holds = skip nothing (the campaign as before). FIREFIGHT / OUTPOST do not load the file.
  * Header only: no Makefile entry. */
 #include <stdint.h>
+#include "asset_open.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -22,7 +23,7 @@ static inline void sfx_use_clear(sfx_use_t *u) { u->response_count = u->melee_co
 /* 0: loaded (the lists are set); -1: no file or not usable (nothing is skipped) */
 static inline int sfx_use_load(sfx_use_t *u, const char *path) {
     sfx_use_clear(u);
-    FILE *f = path ? fopen(path, "rb") : NULL;
+    FILE *f = path ? sh4der_asset_fopen(path, "rb") : NULL;
     if (!f) return -1;
     uint32_t head[4];
     uint32_t kinds = 0;

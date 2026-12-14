@@ -71,6 +71,7 @@ SH4DER_CORE = $(SH4DER_PVR)
 # through MATHFLAGS, and COLUMNS_STAMP rebuilds both when the value changes (the struct sizes must match)
 SH4DOW_COLUMNS = 16
 MATHFLAGS += -I$(SH4DER_CORE)/include -DSH4DOW_COLUMN_MAX=$(SH4DOW_COLUMNS)
+MATHFLAGS += -I$(SH4DER_CORE)/tools/netload
 OBJS    += build/sh4dow_dc.o
 # The effect parts of that library, the same client arrangement: the shared parts (sh4der_core.o: breath, glint), the blade effect (the energy sword, docs/archive/graphics/SH4DER_DC.md) and the holo effect (Cortana's
 # chest core, CORTANA2, docs/archive/graphics/SH4DER_CORTANA.md); no size macro shared with level.c
@@ -82,6 +83,17 @@ OBJS    += build/sh4der_pvrx.o
 # finish and shuts it at every begin, which the two link-time wraps report. vram_copy.c wraps
 # pvr_mem_free: a block a copy still writes into is freed only once that copy has ended.
 OBJS    += build/sh4der_dmaq.o build/sh4der_pvrx_wrap.o build/sh4der_pvrx_wrap_begin.o
+# Every file the game reads from /cd goes through SH4DER-PVR's file opener (src/asset_open.h). ASSET_PC_ROOT
+# empty (the default, and every release image): disc only, the PC side is not compiled. ASSET_PC_ROOT set
+# to a PC folder written as /pc/<drive letter>/..., for a development build: a file missing from the disc
+# is read from that folder through dcload, so one build runs from a disc or over dcload-ip.
+ASSET_PC_ROOT ?=
+ASSET_FLAGS = $(if $(ASSET_PC_ROOT),-DSH4DER_ASSET_PC_ROOT='"$(ASSET_PC_ROOT)"',-DSH4DER_ASSET_DISC_ONLY)
+ASSET_STAMP = build/asset_open_stamp.txt
+$(ASSET_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(ASSET_FLAGS)" | cmp -s - $@ || echo "$(ASSET_FLAGS)" > $@
+OBJS    += build/sh4der_assetopen.o
 DMAQ_WRAPS = -Wl$(comma)--wrap=pvr_scene_begin$(comma)--wrap=pvr_scene_begin_txr
 DMAQ_WRAPS += -Wl$(comma)--wrap=pvr_scene_begin_rtt$(comma)--wrap=pvr_scene_finish
 DMAQ_WRAPS += -Wl$(comma)--wrap=pvr_mem_free
@@ -415,6 +427,10 @@ build/sh4dow_dc.o: $(SH4DER_CORE)/src/sh4dow_dc.c $(MATH_STAMP)
 # The begin wrap also wraps pvr_scene_begin_rtt (the ocean gallery renders to a texture).
 build/sh4der_pvrx_wrap_begin.o: MATHFLAGS += -DSH4DER_PVRX_HAVE_RTT
 
+build/sh4der_assetopen.o: $(SH4DER_CORE)/tools/netload/sh4der_assetopen.c $(MATH_STAMP) $(ASSET_STAMP)
+	@mkdir -p build
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(ASSET_FLAGS) -MMD -MP -c $< -o $@
+
 build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c $(MATH_STAMP)
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
@@ -427,7 +443,7 @@ $(TARGET): $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 # Every switch above is `?=`, so an environment variable or a make argument of the same name beats the name; this prerequisite (first, before the compile) refuses a numbered CDI_OUT whose switches
 # disagree (tools/release_gate.py switches: one line, which switch, what the name says). An unnumbered CDI_OUT (out/x.cdi) is the A/B and test image: any switch.
 # The MP half's own MP_SERIAL_VERBOSE / MP_DEV_OVERLAYS / OCEAN_SCENE and the network test switches (XP_AUTOJOIN, NET_CEILING_*, ...) are mk/mp.mk's (disc-mp-switch-gate, only when the staged folder carries MP maps: this Makefile alone is the campaign). tests/test_release_gate.py pins each default against its line.
-RELEASE_SWITCHES = SERIAL_VERBOSE NET_LOG SERIAL_BOOT PVR_FX DEV_OVERLAYS SHADERS_TEST SHADOW_BENCH X10PERF CINE_SHAKE_OFF GREN_STAGGER TITLE_PITCH PERF_MARKS PERCEPTION_ON CAMPAIGN_OCEAN FIREFIGHT_BSP_ARENA COLLISION_O3 MODEL_SUPPORT_O3 LEVEL_MODELS_O3 LEVEL_COLD_SIZE GALLERY_ONLY OPTFLAGS DISC_SORT
+RELEASE_SWITCHES = ASSET_PC_ROOT SERIAL_VERBOSE NET_LOG SERIAL_BOOT PVR_FX DEV_OVERLAYS SHADERS_TEST SHADOW_BENCH X10PERF CINE_SHAKE_OFF GREN_STAGGER TITLE_PITCH PERF_MARKS PERCEPTION_ON CAMPAIGN_OCEAN FIREFIGHT_BSP_ARENA COLLISION_O3 MODEL_SUPPORT_O3 LEVEL_MODELS_O3 LEVEL_COLD_SIZE GALLERY_ONLY OPTFLAGS DISC_SORT
 .PHONY: release-switch-gate
 release-switch-gate:
 	"$(PYTHON)" tools/release_gate.py switches --cdi "$(CDI_OUT)" $(foreach v,$(RELEASE_SWITCHES),--set "$(v)=$($(v))")

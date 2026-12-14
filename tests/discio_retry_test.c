@@ -16,6 +16,11 @@
 #include <arch/timer.h>
 #include <kos/thread.h>
 
+/* Host stand-in for SH4DER-PVR's file opener: this test never opens a file through it. */
+FILE *sh4der_asset_fopen(const char *path, const char *mode) {
+    return fopen(path, mode);
+}
+
 #define SIZE 65536u
 static uint8_t disc[SIZE];
 static size_t pos, fsize = SIZE;   /* the one file: disc[0, fsize) */
