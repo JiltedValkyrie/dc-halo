@@ -3093,6 +3093,9 @@ static void draw_scope(int shape, float full_x0, float full_x1, int night_vision
 #define H2_SCOPE_ZOOM_LEVELS 2
 #define H2_SCOPE_LAYER_Z 0.01f      /* each layer a little nearer than the last */
 #define H2_SCOPE_STRIPS_HEAD 4u     /* u16 strips, u16 pad */
+#define H2_SCOPE_RGB_MASK 0x00FFFFFFu
+#define H2_SCOPE_BLUE_RGB 0x0075BAFFu   /* the HUD blue of the pieces on the aim shader */
+#define H2_SCOPE_AIM_RGB 0x00FF0000u    /* the same shader's colour on a target */
 
 /* x = sx + fx u, y = sy + fy v (h2_scopes.MIRRORS) */
 static const float h2_scope_mirror[H2_SCOPE_MIRRORS][4] = {
@@ -3139,8 +3142,17 @@ static void h2_scope_mask(const wpn_scope_layer_t *L, float z, float full_x0, fl
     }
 }
 
+/* A piece drawn in the HUD blue goes red while the aim assist holds a target, as Halo 2's
+ * aim shader does; the alpha step of the layer stays. */
+static uint32_t h2_scope_piece_argb(const wpn_scope_layer_t *L, int on_target) {
+    if (on_target && (L->argb & H2_SCOPE_RGB_MASK) == H2_SCOPE_BLUE_RGB)
+        return (L->argb & ~H2_SCOPE_RGB_MASK) | H2_SCOPE_AIM_RGB;
+    return L->argb;
+}
+
 /* a piece layer: rectangles at their Halo 2 size about the screen's centre, one strip each */
-static void h2_scope_piece(const wpn_scope_layer_t *L, float z) {
+static void h2_scope_piece(const wpn_scope_layer_t *L, float z, int on_target) {
+    const uint32_t argb = h2_scope_piece_argb(L, on_target);
     const int16_t (*r)[4] = (const int16_t (*)[4])(L + 1);
     const float k = 1.0f / WPN_SCOPE_PIECE_UNIT;
     for (unsigned j = 0; j < L->count; j++) {
@@ -3148,17 +3160,17 @@ static void h2_scope_piece(const wpn_scope_layer_t *L, float z) {
         const float y0 = H2_SCOPE_CENTRE_Y + r[j][1] * k;
         const float x1 = H2_SCOPE_CENTRE_X + r[j][2] * k;
         const float y1 = H2_SCOPE_CENTRE_Y + r[j][3] * k;
-        h2_scope_vertex(x0, y0, z, L->argb, 0);
-        h2_scope_vertex(x0, y1, z, L->argb, 0);
-        h2_scope_vertex(x1, y0, z, L->argb, 0);
-        h2_scope_vertex(x1, y1, z, L->argb, 1);
+        h2_scope_vertex(x0, y0, z, argb, 0);
+        h2_scope_vertex(x0, y1, z, argb, 0);
+        h2_scope_vertex(x1, y0, z, argb, 0);
+        h2_scope_vertex(x1, y1, z, argb, 1);
     }
 }
 
 /* A zoomed Halo 2 gun's own scope (weapon.h wpn_scope_layer_t): flat shapes in one colour a
  * layer, no texture, one header a layer (the TA keeps it; strips end with EOL). Returns 0 when
  * the gun has none. */
-static int draw_h2_scope(int kind, int zoom_level, float full_x0, float full_x1) {
+static int draw_h2_scope(int kind, int zoom_level, float full_x0, float full_x1, int on_target) {
     const unsigned layers = weapon_h2_scope_layers((unsigned)kind);
     if (!layers)
         return 0;
@@ -3175,7 +3187,7 @@ static int draw_h2_scope(int kind, int zoom_level, float full_x0, float full_x1)
         if (L->kind == WPN_SCOPE_MASK)
             h2_scope_mask(L, z, full_x0, width);
         else
-            h2_scope_piece(L, z);
+            h2_scope_piece(L, z, on_target);
     }
     return 1;
 }
@@ -3191,7 +3203,7 @@ static void h2_scope_zoomed(const hud_frame_t *f) {
     const float reach = shz_divf(half, squeeze);
     const float x0 = H2_SCOPE_CENTRE_X - reach;
     const float x1 = H2_SCOPE_CENTRE_X + reach;
-    if (draw_h2_scope(kind, f->zoom_level, x0, x1))
+    if (draw_h2_scope(kind, f->zoom_level, x0, x1, f->autoaim_level > 0.0f))
         return;
     const int sniper = kind == WPN_H2_SNIPER_RIFLE || kind == WPN_H2_BEAM_RIFLE;
     const int pistol = kind == WPN_H2_BATTLE_RIFLE || kind == WPN_H2_CARBINE;
