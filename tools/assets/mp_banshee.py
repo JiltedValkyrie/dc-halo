@@ -100,7 +100,8 @@ TYPE_PATH = VEHICLES["banshee"]["type"]
 GUN_PATH = VEHICLES["banshee"]["gun"]
 SIDECAR = "vehicle_imports.json"
 LEGACY_SIDECARS = ("wraith_triplicate.json", "banshee_containment.json")   # the one-vehicle steps' sidecars, latest first: a rerun removes their rows too
-CE_KINDS = 8                  # the campaign's player kinds (weapon.h WPN_CE_TYPES): a vehicle weapon's vfire row is its index - 8 in the donor (no Halo 2 kinds)
+CE_KINDS = 8                  # the campaign's Halo CE player kinds (weapon.h WPN_CE_TYPES)
+CAMPAIGN_H2_KINDS = 1         # the campaign's one Halo 2 kind, the energy sword (weapon.h WPN_H2_KINDS)
 WPN_TYPES = CE_KINDS + len(guns.GUNS)   # the host's kinds: the campaign's eight, then the Halo 2 kinds of mp_h2_guns (weapon.h WPN_TYPES)
 DAMAGE_SIZE = struct.calcsize(ew.DAMAGE)
 LIMITS = {"vehicle_weapons": 8, "mounts": 12, "triggers": 48, "projectiles": 32, "responses": 116, "damages": 52, "spatter": 128}   # src/weapon.c, multiplayer ELF
@@ -109,6 +110,9 @@ TRIGGER_HEAD = struct.calcsize(ew.TRIGGER)
 TRIGGER_SIZE = TRIGGER_HEAD + 2 * struct.calcsize(ew.EFFECT)
 PROJECTILE_SIZE = struct.calcsize(ew.PROJECTILE)
 SHOCK_WORDS = struct.calcsize(ew.SHOCK) // 4   # v18: a projectile's shock row, in 4 B words
+CARD_SIZE = mh.CARD_SIZE   # v19: a muzzle flash card row, at the end of the sounds block
+NO_CARD = mh.NO_CARD
+CARDS_PER_PROJECTILE = 2   # v19: a glow card and a smoke card
 RESPONSE_SIZE = struct.calcsize(ew.RESPONSE)
 SPATTER_SIZE = struct.calcsize(ew.SPATTER)
 SPATTER_LINK_PER_PROJECTILE = 26   # weapon.h WPN_SPATTER_COLUMNS x 2 bytes (default, potential) per column
@@ -527,17 +531,50 @@ def rows(block, size):
     return [block[i:i + size] for i in range(0, len(block), size)]
 
 
+def sound_block_size(trigger_count, projectile_count):
+    """Bytes of the sounds block: a charge sound per trigger, a super sound and a shock row per
+    projectile, then the v19 card rows (one per trigger, two per projectile)."""
+    words = trigger_count + projectile_count * (1 + SHOCK_WORDS)
+    cards = trigger_count + CARDS_PER_PROJECTILE * projectile_count
+    return 4 * words + CARD_SIZE * cards
+
+
+def append_sounds(sound, h, trigger_words, projectile_words):
+    """The host's sounds block with new rows added: the new triggers' charge sounds after the
+    host's, the new projectiles' super sounds after the host's, an empty shock row per new
+    projectile after the host's, then an empty card per new trigger and two per new projectile
+    after the host's cards (a donor shock tag or card names the donor's tags, not the host's)."""
+    new_triggers = len(trigger_words) // 4
+    new_projectiles = len(projectile_words) // 4
+    triggers, projectiles = h["trigger_count"], h["projectile_count"]
+    supers_end = 4 * triggers + 4 * projectiles
+    cards_trigger_at = mh.cards_at(h)
+    cards_projectile_at = cards_trigger_at + CARD_SIZE * triggers
+    no_shock = struct.pack(ew.SHOCK, NONE, 0.0, 0.0) * new_projectiles
+    return (sound[:4 * triggers] + trigger_words + sound[4 * triggers:supers_end]
+            + projectile_words + sound[supers_end:cards_trigger_at] + no_shock
+            + sound[cards_trigger_at:cards_projectile_at] + NO_CARD * new_triggers
+            + sound[cards_projectile_at:] + NO_CARD * (CARDS_PER_PROJECTILE * new_projectiles))
+
+
+def donor_kinds(dh):
+    """The donor campaign file's player kinds: the Halo CE eight, plus the campaign sword's one.
+    The vehicle weapons follow them, and a vehicle weapon's vfire row is its index minus this."""
+    return dh["weapon_count"] - dh["vehicle_weapon_count"]
+
+
 def append_weapons(host_bytes, donor, donor_gun_tag, tags, pieces, effects=False):
     """The host's weapons.bin with the Banshee's gun appended. donor: load_donor()'s dict (its weapons.bin, models, bitmaps).
     effects: also extend the trailer's CAM1 and RMB1 over the gun's projectiles (append_effects).
     Returns (bytes, report dict)."""
     h, hb, tail = split_weapons(host_bytes)
     dh, db, _dtail = split_weapons(donor["weapons"])
-    if dh["h2_off"] != 0 or dh["weapon_count"] != CE_KINDS + dh["vehicle_weapon_count"]:
-        raise ValueError("b30 weapons.bin is not a campaign file (no Halo 2 kinds) with vehicle weapons after the eight kinds")
+    kinds = donor_kinds(dh)
+    if not CE_KINDS <= kinds <= CE_KINDS + CAMPAIGN_H2_KINDS:
+        raise ValueError(f"b30 weapons.bin has {kinds} player kinds before its vehicle weapons: not a campaign file")
     dws = rows(db["weapon"], WEAPON_SIZE)
     gun = next((i for i, r in enumerate(dws) if mh.Rec(ew.WEAPON, r).get(mh.W_TAG) == donor_gun_tag), None)
-    if gun is None or gun < CE_KINDS:
+    if gun is None or gun < kinds:
         raise ValueError(f"b30 weapons.bin has no vehicle weapon with tag {donor_gun_tag}")
     gr = mh.Rec(ew.WEAPON, dws[gun])
     first, count = gr.get(mh.W_FIRST), gr.get(mh.W_TRIGGERS)
@@ -553,7 +590,7 @@ def append_weapons(host_bytes, donor, donor_gun_tag, tags, pieces, effects=False
     dmount = [r for r in rows(db["mount"], MOUNT_SIZE) if mh.Rec(ew.MOUNT, r).get(1) == gun]
     if len(dmount) != 1:
         raise ValueError("b30 weapons.bin: the Banshee's gun has no mount row")
-    dvfire = rows(db["vfire"], AIFIRE_SIZE)[gun - CE_KINDS]
+    dvfire = rows(db["vfire"], AIFIRE_SIZE)[gun - kinds]
 
     # host counts: the new records take the next index of each table
     hw0 = h["weapon_count"]
@@ -681,13 +718,7 @@ def append_weapons(host_bytes, donor, donor_gun_tag, tags, pieces, effects=False
         raise ValueError("the Banshee's fire row names a body: not copied by this step")
     vr.set(0, tags.ident(vr.get(0)))
 
-    # the sound block: the trigger words after the host's, the super detonation words at the end
-    # v18: then the host's shock rows and one empty row per new projectile
-    # (a donor shock tag is not in the host's tags)
-    supers_end = 4 * ht0 + 4 * hp0
-    no_shock = struct.pack(ew.SHOCK, NONE, 0.0, 0.0) * len(proj_out)
-    sound_out = (hb["sound"][:4 * ht0] + b"".join(trig_sound_out) + hb["sound"][4 * ht0:supers_end]
-                 + b"".join(proj_sound_out) + hb["sound"][supers_end:] + no_shock)
+    sound_out = append_sounds(hb["sound"], h, b"".join(trig_sound_out), b"".join(proj_sound_out))
 
     counts = dict(weapon=h["weapon_count"] + 1, trigger=ht0 + len(trig_out), projectile=hp0 + len(proj_out),
                   response=h["response_count"] + len(new_response), damage=h["damage_count"] + len(new_damage),
@@ -962,11 +993,7 @@ def append_h2_gun(host_bytes, donor, tags, fire_sound):
         raise ValueError("the host's mounts are not sorted by vehicle tag (src/weapon.c)")
     projdmg = bytes([h["damage_count"], NO_DAMAGE, NO_DAMAGE, NO_DAMAGE])
     nb = dict(hb)
-    trigger_sounds = hb["sound"][:4 * h["trigger_count"]] + struct.pack("<I", NONE)
-    supers_end = 4 * h["trigger_count"] + 4 * h["projectile_count"]   # v18: the shock rows follow
-    nb["sound"] = (trigger_sounds + hb["sound"][4 * h["trigger_count"]:supers_end]
-                   + base["projectile_sound"]
-                   + hb["sound"][supers_end:] + struct.pack(ew.SHOCK, NONE, 0.0, 0.0))
+    nb["sound"] = append_sounds(hb["sound"], h, struct.pack("<I", NONE), base["projectile_sound"])
     nb["weapon"] = hb["weapon"] + weapon
     nb["trigger"] = hb["trigger"] + trigger
     nb["projectile"] = hb["projectile"] + projectile
@@ -1245,7 +1272,7 @@ def check_weapons(data):
     sizes = {"weapon": (WEAPON_SIZE, h["weapon_count"]), "trigger": (TRIGGER_SIZE, h["trigger_count"]), "projectile": (PROJECTILE_SIZE, h["projectile_count"]),
              "response": (RESPONSE_SIZE, h["response_count"]), "spatter": (SPATTER_SIZE, h["spatter_count"]), "mount": (MOUNT_SIZE, h["mount_count"]),
              "vfire": (AIFIRE_SIZE, h["vehicle_weapon_count"]),
-             "sound": (4, h["trigger_count"] + h["projectile_count"] * (1 + SHOCK_WORDS)),
+             "sound": (1, sound_block_size(h["trigger_count"], h["projectile_count"])),
              "projdmg": (4, h["projectile_count"]),
              "spatter_link": (SPATTER_LINK_PER_PROJECTILE, h["projectile_count"]), "percep": (60, h["variant_count"])}
     for name, (size, count) in sizes.items():
