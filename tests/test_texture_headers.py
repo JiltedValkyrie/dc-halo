@@ -59,6 +59,9 @@ def define_line(text, name):
 DRIVER = r'''
 #define dcache_alloc_line_with_value(d, v) (((pvr_poly_hdr_t *)(d))->cmd = (v))
 #define assert_msg(c, m) ((void)0)
+#define dce_memcpy memcpy   /* dce_mem.h: SH4ZAM on the console, libc on the host */
+#define dce_memmove memmove
+#define dce_memset memset
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -103,6 +106,38 @@ static const char *asset_tag_name(uint32_t tag) { (void)tag; return "tex"; }
 static void upfail_note(const char *what, const char *why, uint32_t tag, int entry, uint32_t asked) { (void)what; (void)why; (void)tag; (void)entry; (void)asked; }
 static void vram_report(void) {}
 static void render_drain(void) {}
+/* The upload ladder around upload_texture: the load path only, no copy in the background,
+ * no RAM copy, no reader thread. upload_ladder_on, upload_dma_miss and tex_retry_due are
+ * sliced from level.c. */
+enum {
+    UPLOAD_OK,
+    UPLOAD_NO_RAM,
+    UPLOAD_NO_READ,
+    UPLOAD_NO_VRAM,
+    UPLOAD_DMA_BUSY,
+    UPLOAD_DMA_FAILED,
+    UPLOAD_DMA_RUNNING,
+};
+#define UPLOAD_BUSY_TRIES 4u
+#define UPLOAD_BUSY_SLEEP_MS 20u
+static uint8_t upload_result, tex_hdr_logged;
+static struct { uint32_t hash; int32_t entry; uint8_t background; } tex_lazy = { .entry = -1 };
+static void thd_sleep(unsigned ms) { (void)ms; }
+static void tex_lazy_settle(void) {}
+static int tex_lazy_channel_free(void) { return 1; }
+static void tex_seen(gpu_texture *t) { (void)t; }
+static const void *tex_ram_bytes(int entry) { (void)entry; return NULL; }
+static int tex_async_want(int entry, unsigned src, uint32_t off, uint32_t size) {
+    (void)entry; (void)src; (void)off; (void)size;
+    return 0;
+}
+static unsigned upload_src_id(const pak_texture *e) { (void)e; return 0; }
+static void tex_make_room(int entry) { (void)entry; }
+static void tex_retry_from_ram(gpu_texture *t, int entry) { (void)t; (void)entry; }
+static void tex_note_return(gpu_texture *t) { (void)t; }
+static void upload_dma_fail(gpu_texture *t, int entry) { (void)t; (void)entry; }
+static void lazy_vram_note(gpu_texture *t, int entry) { (void)t; (void)entry; }
+static size_t vram_free_now(void);
 static int fit_room(uint32_t bytes) { (void)bytes; return 0; }
 static int find_entry(uint32_t tag, int data_index) {
     for (uint32_t i = 0; i < entry_count; i++) if (entries[i].tag == tag && entries[i].data_index == data_index) return (int)i;
@@ -409,7 +444,10 @@ def build_source():
     slices = "\n".join([
         brace_slice(text, "static inline unsigned tex_pal8_bank(const pak_texture *e) {"),   # #474: the skull map's PAL8 bank
         brace_slice(text, "static size_t vram_free_now(void) {"),
-        brace_slice(text, "static void tex_vram_free(gpu_texture *t) {"),   # upload once: a row's VRAM goes through tex_share_release
+        brace_slice(text, "static void tex_vram_free(gpu_texture *t) {"),
+        brace_slice(text, "static int upload_dma_miss(void) {"),
+        brace_slice(text, "static int upload_ladder_on(const gpu_texture *t, int entry) {"),
+        brace_slice(text, "static int tex_retry_due(const gpu_texture *t, int entry) {"),   # upload once: a row's VRAM goes through tex_share_release
         brace_slice(text, "static uint32_t pvr_format(const pak_texture *e) {"),
         brace_slice(text, "static void make_headers(gpu_texture *t, const pak_texture *e) {"),
         brace_slice(text, "static void make_headers_work(texhdr_work_t *t, const pak_texture *e) {") if "make_headers_work(texhdr_work_t *t, const pak_texture *e) {" in text else "",   # F-BITMAP-HDR-LAZY: the header code, built on the stack
@@ -417,7 +455,8 @@ def build_source():
         brace_slice(text, "static gpu_texture *texture_for(int entry) {"),
         brace_slice(text, "const pvr_poly_hdr_t *level_hud_texture(uint32_t tag, unsigned data_index, unsigned *width, unsigned *height) {"),
         brace_slice(text, "static int fit_shrink_one(void) {"),
-        brace_slice(text, "static inline void prim_world(const pvr_poly_hdr_t *h) {"),
+        brace_slice(text, "static __attribute__((noinline)) const pvr_poly_hdr_t *world_header(const pvr_poly_hdr_t *h, pvr_poly_hdr_t *f, uint8_t *mod2) {"),
+        brace_slice(text, "static __attribute__((noinline)) void prim_world(const pvr_poly_hdr_t *h) {"),
         brace_slice(text, "static inline pvr_poly_hdr_t multiply_header(const pvr_poly_hdr_t *tr) {"),
     ])
     return (DRIVER.replace("@@KOS@@", "\n".join(kos[s:e])).replace("@@DEFINES@@", defines).replace("@@PAKTEX@@", pak).replace("@@GPUTEX@@", gpu)

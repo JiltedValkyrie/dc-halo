@@ -29,6 +29,11 @@
 static float scr_off __attribute__((unused)) = 0.0f, scr_mid __attribute__((unused)) = 320.0f, view_half_w __attribute__((unused)) = 320.0f;
 #define PVR_TA_CMD_TXRENABLE (1u << 3)      /* KOS BIT(3): the header is textured (prim_world picks the 64 B or the 32 B two-volume vertex by it) */
 #define PVR_TA_CMD_MODIFIERMODE (1u << 6)   /* KOS BIT(6): two-volume modifier mode (prim_world, WORLD SERIES (HIGH)) */
+#define PVR_TA_CMD_MODIFIER (1u << 7)       /* KOS BIT(7): the light shaft header */
+#define PVR_TA_CMD_CLRFMT (3u << 4)         /* KOS GENMASK(5, 4): the colour format */
+#define PVR_TA_CMD_SPECULAR (1u << 2)       /* KOS BIT(2) */
+#define PVR_TA_CMD_UVFMT (1u << 0)          /* KOS BIT(0): 16-bit texture coordinates */
+#define PVR_CLRFMT_INTENSITY 2u             /* KOS pvr_clrfmt: ARGB packed, 4 floats, intensity */
 #define PVR_FOG_TABLE 0   /* KOS pvr_fog_type_t values: prim_world ORs PVR_FOG_VERTEX << 22 into mode2 for enemy ships */
 #define PVR_FOG_VERTEX 1
 #define PVR_FOG_DISABLE 2
@@ -39,7 +44,7 @@ static float scr_off __attribute__((unused)) = 0.0f, scr_mid __attribute__((unus
 #define PVR_BLEND_INVSRCALPHA 5
 
 typedef struct { uint32_t flags; float x, y, z, u, v; uint32_t argb, oargb; } pvr_vertex_t;
-typedef struct { uint32_t cmd, mode1, mode2, mode3; union { struct { uint32_t d1, d2, d3, d4; }; struct { uint32_t mode2_1, mode3_1; }; }; } pvr_poly_hdr_t;   /* KOS pvr_header.h: words 4-5 are the modifier inside set (prim_world, WORLD SERIES (HIGH)) */
+typedef struct { uint32_t cmd, mode1, mode2, mode3; union { struct { uint32_t d1, d2, d3, d4; }; struct { uint32_t mode2_1, mode3_1; }; struct { float a, r, g, b; }; }; } pvr_poly_hdr_t;   /* KOS pvr_header.h: words 4-5 are the modifier inside set (prim_world, WORLD SERIES (HIGH)) */
 _Static_assert(sizeof(pvr_vertex_t) == 32 && sizeof(pvr_poly_hdr_t) == 32, "TA words are 32 bytes");
 typedef void *pvr_ptr_t;   /* the torch_c_slot_t struct (level.c, extracted with the file's statics) holds the VRAM pointers of its grey maps; never dereferenced here */
 
@@ -133,6 +138,14 @@ static uint64_t timer_us_gettime64(void) { return 0; }   /* KOS timer: bsd_on is
 #define VIDEO_REFL_FULL 3
 #endif
 
+#ifndef MENU_DBG_TORCH_INT_OFF
+#define MENU_DBG_TORCH_INT_OFF 33554432u   /* menu.h: the torch intensity debug bit; off in this test */
+#endif
+#define firefight_mode 0   /* level.c: FIREFIGHT off; the campaign BSPs draw here */
+/* level.c keeps these in an #if with a macro in the other branch; the extractor takes both,
+ * so the shim owns them (the campaign build's variables). */
+static uint8_t shaft_run __attribute__((unused));
+static uint8_t tint_run __attribute__((unused));
 #ifndef MENU_DBG_LIFT_OFF
 #define MENU_DBG_LIFT_OFF 2048u
 #endif
