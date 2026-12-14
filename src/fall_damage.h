@@ -22,25 +22,20 @@ static inline float fall_damage_amount(float impact) {
     return shz_lerpf(FALL_DAMAGE_MINIMUM, FALL_DAMAGE_MAXIMUM, scale);
 }
 
-/* #530 a Halo 2 arena: the Halo 2 globals' falling block (matg +0x140, read from the arena maps; same in each). Velocities in wu/s (one gravity, 3.209 wu/s^2, fits all three).
- * Faster than the maximum falling velocity: the `globals\distance` damage, 125 (Halo 2 bipeds.cpp function_e3700, CONFIRMED). Between the harmful bounds: `globalsalling`, minimum 0 and
- * the range 125 .. 125, scaled as the Halo CE landing above (LIKELY: the Halo 2 landing function is not in the decomp). The collision damage group is 1.0 on the Spartan's shield and body. */
-#define FALL_H2_MIN_SPEED 6.20515f      /* 6 wu of fall */
-#define FALL_H2_MAX_SPEED 8.01082f      /* 10 wu */
-#define FALL_H2_KILL_SPEED 9.47853f     /* 14 wu */
+/* #530 a Halo 2 arena: no falling damage, as Halo 2 multiplayer. Its fall rule returns at once
+ * in the multiplayer game state (decomp bipeds.cpp 3145-3147; state 2 is multiplayer:
+ * unknown_1388e0.cpp 45-61). Only the kill boxes and the out-of-world kill end a fall; they deal
+ * the globals' 125 (FALL_H2_DAMAGE). No fall death for anyone either (FALL_H2_NO_LIMIT). */
 #define FALL_H2_DAMAGE 125.0f
-static inline float fall_damage_h2_amount(float impact) {
-    if (impact > FALL_H2_KILL_SPEED) return FALL_H2_DAMAGE;
-    if (!(impact > FALL_H2_MIN_SPEED)) return 0.0f;
-    return shz_saturatef((impact - FALL_H2_MIN_SPEED) / (FALL_H2_MAX_SPEED - FALL_H2_MIN_SPEED)) * FALL_H2_DAMAGE;
-}
+#define FALL_H2_NO_LIMIT 1.0e30f   /* wu per tick: no body ever falls fast enough to die */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 static int fall_h2_arena __attribute__((unused));   /* level.c sets it at each map load (mp_level_vitals) */
 #endif
 /* The landing damage of the map being played. */
 static inline float fall_damage_for_map(float impact) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (fall_h2_arena) return fall_damage_h2_amount(impact);
+    if (fall_h2_arena)
+        return 0.0f;
 #endif
     return fall_damage_amount(impact);
 }

@@ -57919,9 +57919,13 @@ static int mp_level_online_assets(void) {
 static void mp_level_fall(int arena) {
     static int was = -1;
     fall_h2_arena = arena;
-    amove_set_fall_limit(arena ? FALL_H2_KILL_SPEED / 30.0f : AMOVE_MAX_FALL_VELOCITY);
-    if (arena != was) printf("FALL RULES: %s, harmful %.2f .. %.2f wu/s, death above %.2f wu/s\n", arena ? "Halo 2" : "Halo CE",
-        (double)(arena ? FALL_H2_MIN_SPEED : FALL_MIN_SPEED), (double)(arena ? FALL_H2_MAX_SPEED : FALL_MAX_SPEED), (double)(arena ? FALL_H2_KILL_SPEED : AMOVE_MAX_FALL_VELOCITY * 30.0f));
+    amove_set_fall_limit(arena ? FALL_H2_NO_LIMIT : AMOVE_MAX_FALL_VELOCITY);
+    if (arena != was && arena)
+        printf("FALL RULES: Halo 2, no falling damage, kill boxes and out of world only\n");
+    if (arena != was && !arena)
+        printf("FALL RULES: Halo CE, harmful %.2f .. %.2f wu/s, death above %.2f wu/s\n",
+               (double)FALL_MIN_SPEED, (double)FALL_MAX_SPEED,
+               (double)(AMOVE_MAX_FALL_VELOCITY * 30.0f));
     was = arena;
 }
 #endif

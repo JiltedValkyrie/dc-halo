@@ -1226,3 +1226,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: the memory gate needs an offset. Senior: the old code is simply restored.
 - Call: accept with no offset.
 - Why: effects not drawing at all is a gameplay break; the cost is far below the 2 MB campaign load gate. Memory was ruled no concern for this fix.
+
+## 2026-12-14: no falling damage on the Halo 2 arenas in multiplayer
+
+- Question: keep the Halo 2 falling damage on the Halo 2 arenas (the 2026-12-11 keep), or remove it as Halo 2 multiplayer does.
+- Sides: Source check: Halo 2's fall rule returns at once in game state 2 (decomp bipeds.cpp 3145-3147), and state 2 is multiplayer (unknown_1388e0.cpp 45-61: state 1 drives campaign progress and difficulty, state 2 starts the multiplayer finish countdown). Keep: a high drop hurts, as on the Halo CE maps. Replace: matches Halo 2; the kill boxes and the out-of-world kill still end a fall.
+- Call: replace. The 2026-12-11 keep is withdrawn. Kill boxes (F-H2-KILL-BOX) and the out-of-world kill (F-H2-OUT-OF-WORLD) stay.
+- Why: Halo 2 multiplayer has no falling damage; the arenas should play as Halo 2.

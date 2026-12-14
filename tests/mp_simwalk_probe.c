@@ -224,7 +224,7 @@ int main(int argc, char **argv) {
     fclose(wf);
     if (!n || !ns || ticks <= 0 || life <= 0) { fprintf(stderr, "world file: bodies %d starts %d ticks %d life %d\n", n, ns, ticks, life); return 2; }
     if (coll_load(argv[2]) || amove_load(argv[3]) || !amove_on()) { fprintf(stderr, "collision / mover did not load\n"); return 3; }
-    amove_set_fall_limit(h2 ? FALL_H2_KILL_SPEED / 30.0f : AMOVE_MAX_FALL_VELOCITY);   /* level.c */
+    amove_set_fall_limit(h2 ? FALL_H2_NO_LIMIT : AMOVE_MAX_FALL_VELOCITY);   /* level.c */
     uint8_t *nb;
     long nl;
     if (load(argv[4], &nb, &nl) || mp_nav_parse(nb, (uint32_t)nl, &nav)) { fprintf(stderr, "nav did not parse\n"); return 3; }

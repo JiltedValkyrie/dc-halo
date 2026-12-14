@@ -450,8 +450,8 @@ class MpCarnage(MpEngineHost):
         self.assertIn("if (mp_carnage_open && hud_text_ready()) { rect(0, 0, 640, 480, 0xb0000810); mp_carnage_frame_draw(1); }", lv)   # ... drawn before the report
         self.assertIn("} else if (mp_live) mp_carnage_frame_draw(0);", lv)
         # the markers and the jump flash (same z as the dim and the rects) are not drawn under a report that went in first
-        self.assertIn("if (!mp_pause_open && !mp_report_up()) mp_markers_draw();", lv)
-        self.assertIn("if (!mp_report_up()) mp_tele_flash_draw();", lv)
+        self.assertIn("if (!mp_pause_open && !mp_report_up() && !spec_clean()) mp_markers_draw();", lv)
+        self.assertIn("if (!mp_report_up() && !spec_clean()) mp_tele_flash_draw();", lv)
         self.assertIn("MULTIPLAYER REPORT up (%s): TA vertex buffer %u of %u KB last frame, TR budget left %u", lv)   # once per open: her next boot proves the cause
         self.assertIn("if (up && frames == 2 && said < 40) {", lv)   # the 2nd frame the report is up: the counter then holds the report's quads
         self.assertNotIn("mp_report_full", lv)   # one condition for the report, the markers and the flash
@@ -732,7 +732,8 @@ class MpTeleporters(unittest.TestCase):
         self.assertIn("const float turn = dst->facing - src->facing;", tp)
         self.assertIn("<= 1.0f) land = r->tele_from[j];", tp)   # :4585 find_netgame_flag(position, 1.0, source)
         self.assertIn("r->tele_blocking |= (mp_player_mask_t)(1u << blocked);", tp)   # a bit per game slot (16 in a crossplay image)   # :4508-4509 is_blocking_teleporter, telefrag_timeout++
-        self.assertIn("if (r->tele_frag[p] < 90 || !r->body[p].alive) continue;", tp)   # players.c:5169 telefrag_ticks >= 90: unit_kill
+        self.assertIn("if (r->tele_frag[p] < MP_TELEFRAG_TICKS || !r->body[p].alive) {", tp)   # players.c:5169 telefrag_ticks >= 90: unit_kill
+        self.assertIn("#define MP_TELEFRAG_TICKS 90", lv)
         self.assertIn("if (r->tele_frag[p]) r->tele_frag[p]--;", tp)   # :5033-5034 not blocking: one down
         self.assertEqual(re.sub(r"#if SERIAL_VERBOSE.*?#endif", "", tp, flags=re.S).count("printf("), 1)   # no per-tick row: the one failure row, once a match (the #227 BOT teleport row is PARITYTEST only)
         self.assertIn('if (!r->tele_failed_said) { r->tele_failed_said = 1; printf("MP teleport: flag %d has no target', tp)
