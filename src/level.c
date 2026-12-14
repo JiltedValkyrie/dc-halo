@@ -1591,6 +1591,18 @@ static int mp_end_frame(void);   /* the postgame report's A / B (below level_mul
 static uint8_t mp_carnage_open;  /* F15.e: the pause's CARNAGE REPORT is up over it (mp_pause_frame); mp_carnage_prev: the pad when it opened (edges only) */
 static unsigned mp_carnage_prev;
 static void mp_carnage_frame_draw(int in_pause);   /* the report of the running match (below mp_level_step: it reads mp_run) */
+#define TELE_SHAKE_PER_INTENSITY 0.01f   /* wu of shake a unit of telefrag intensity */
+#define MP_TELEFRAG_TICKS 90   /* players.c:5161-5195: a blocker this long on is killed */
+#define TELE_FLASH_ALPHA 255.0f   /* the white lighten flash at full intensity */
+static float tele_flash_level;   /* the telefrag's white flash, 0 none */
+static float tele_shake_wu;      /* the telefrag's camera shake, wu */
+/* OpenCE player_telefrag_effect_start (player_effects.c:810-835), each tick the human blocks a
+ * teleporter: both motors, a white flash and a shake at intensity ticks / 90; 0 stops it. */
+static void mp_tele_effect(float intensity) {
+    rumble_continuous(intensity, intensity);
+    tele_flash_level = intensity;
+    tele_shake_wu = intensity * TELE_SHAKE_PER_INTENSITY;
+}
 static void mp_tele_flash_draw(void);   /* F15.tele: the human's green flash after a jump (below mp_level_bodies) */
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
@@ -9004,6 +9016,19 @@ static void draw_lm_layer(void) {
 #endif
 static float shake_translation[3], shake_rotation[3];   /* horizontal, vertical, depth in world units; yaw, pitch, roll in radians */
 
+#if DCE_MULTIPLAYER
+/* The telefrag's camera shake (OpenCE player_effects.c:810-835: a random translation of
+ * 0.01 wu a unit of intensity, rolled once a game tick); mp_tele_effect sets its size. */
+#define TELE_SHAKE_SEED 0x9E3779B1u
+static float shake_random(uint32_t *seed);
+static shz_vec3_t tele_shake_eye(shz_vec3_t eye) {
+    uint32_t seed = gameplay.tick * TELE_SHAKE_SEED;
+    const float x = shake_random(&seed) * tele_shake_wu;
+    const float y = shake_random(&seed) * tele_shake_wu;
+    const float z = shake_random(&seed) * tele_shake_wu;
+    return shz_vec3_add(eye, shz_vec3_init(x, y, z));
+}
+#endif
 static float shake_random(uint32_t *seed) {
     *seed = *seed * 1664525u + 1013904223u;
     return (float)(*seed >> 8) * (2.0f / 16777216.0f) - 1.0f;
@@ -9294,6 +9319,10 @@ static void set_camera(void) {
         ce_camera_view(&eye, &vf, &vu, &vr);
 #if WPN_H2_KINDS
     if((h2_cam.impulse.on || h2_cam.shake.on) && !pause_active && !cinema_mode) h2_camera_view(&eye, &vf, &vu, &vr);   /* #582 */
+#endif
+#if DCE_MULTIPLAYER
+    if (tele_shake_wu > 0.0f && !camera_still)
+        eye = tele_shake_eye(eye);
 #endif
     /* the draw passes read the shaken axes (sky, sun, cards, effects, decals, the viewmodel), the
        same ones view_mat holds */
@@ -58475,9 +58504,17 @@ static void mp_level_teleport(mp_run_t *r) {
         for (unsigned j = 0; j < r->tele_n && land < 0; j++) if (mp_tele_d2(fl[r->tele_from[j]].pos, dst->pos) <= 1.0f) land = r->tele_from[j];
         r->tele_idx[p] = (int16_t)land;
     }
-    for (int p = 0; p < n; p++) {   /* players.c:5161-5195 players_update: a blocker 90 ticks on is killed (unit_kill: no killer, no score); ADAPT: no telefrag screen effect */
-        if (!(r->tele_blocking >> p & 1u)) { if (r->tele_frag[p]) r->tele_frag[p]--; continue; }
-        if (r->tele_frag[p] < 90 || !r->body[p].alive) continue;
+    for (int p = 0; p < n; p++) {   /* players.c:5161-5195 players_update: a blocker 90 ticks on is killed (unit_kill: no killer, no score) */
+        if (!(r->tele_blocking >> p & 1u)) {
+            if (r->tele_frag[p]) r->tele_frag[p]--;
+            if (p == 0) mp_tele_effect(0.0f);   /* player_telefrag_effect_stop */
+            continue;
+        }
+        if (r->tele_frag[p] < MP_TELEFRAG_TICKS || !r->body[p].alive) {
+            if (p == 0) mp_tele_effect((float)r->tele_frag[p] * (1.0f / (float)MP_TELEFRAG_TICKS));
+            continue;
+        }
+        if (p == 0) mp_tele_effect(0.0f);
         r->tele_frag[p] = 0;
         r->blow[p] = GP_TARGET_NONE;
         if (p == 0) { hud_game_print("You were telefragged"); gameplay_damage_player(&gameplay, 10000, &combat_world); }   /* players_show_telefragged: string 183 */   /* LANG H */
@@ -58501,6 +58538,8 @@ static void mp_level_tele_steer(mp_run_t *r, int base, int bots) {
 /* The human's green flash (player_effect_screen_flash, intensity falling over 1 s; alpha 0.5 at the start): colour, alpha and duration are game_engine_update_teleporter's statics,
  * OpenCE game_engine.c:4506-4513. */
 static void mp_tele_flash_draw(void) {
+    if (mp_run && tele_flash_level > 0.0f && !gameplay.player.dead)
+        rect(0, 0, 640, 480, (uint32_t)(tele_flash_level * TELE_FLASH_ALPHA) << 24 | 0xffffffu);
     if (!mp_run || !mp_run->tele_flash_tick || gameplay.player.dead) return;
     const uint32_t t = gameplay.tick - mp_run->tele_flash_tick;
     if (t >= MP_TELE_FLASH_TICKS) return;

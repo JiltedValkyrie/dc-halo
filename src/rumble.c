@@ -598,6 +598,13 @@ void rumble_tag_damage(uint32_t tag, float effect_scale) {
         damage_rumble(d, effect_scale);
 }
 
+static float continuous_motors[2];   /* rumble_continuous: added to every update */
+
+void rumble_continuous(float low_motor, float high_motor) {
+    continuous_motors[0] = clamp01(low_motor);
+    continuous_motors[1] = clamp01(high_motor);
+}
+
 void rumble_scripted_values(float low_motor, float high_motor) {
     scripted_motors[0] = low_motor;
     scripted_motors[1] = high_motor;
@@ -648,6 +655,8 @@ void rumble_update(float dt) {
     }
     levels[0] = scripted_scale * scripted_motors[0] + (pack_was_valid ? heartbeat_level(dt) : 0.0f);
     levels[1] = scripted_scale * scripted_motors[1];
+    levels[0] += continuous_motors[0];
+    levels[1] += continuous_motors[1];
     for (unsigned i = 0; i < RUMBLE_IMPULSES; ++i) {
         impulse_t *impulse = &impulses[i];
         for (unsigned m = 0; m < 2; ++m) {
@@ -689,6 +698,8 @@ void rumble_pause(int on) {
 }
 
 void rumble_clear(void) {
+    continuous_motors[0] = 0.0f;
+    continuous_motors[1] = 0.0f;
     dce_memset(impulses, 0, sizeof(impulses));
     dce_memset(scripted_motors, 0, sizeof(scripted_motors));
     scripted_max = scripted_timer = scripted_total = scripted_scale = 0.0f;
