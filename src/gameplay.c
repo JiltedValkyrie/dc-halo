@@ -3128,7 +3128,7 @@ static gameplay_melee_t melee_owner(gameplay_t *g, const float origin[3], const 
 gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
                                 const gameplay_world_t *world) {
 #endif
-    gameplay_melee_t out = { -1, -1, 0, 0xFFFFu };
+    gameplay_melee_t out = { -1, -1, 0, 0xFFFFu, 0 };
     if (!g || !melee || !valid_pos(origin) || !valid_pos(aim) || !finite_float(scale)) return out;
 #if DCE_MULTIPLAYER
     const unsigned faction = owner >= 0 ? g->actors[owner].faction : GP_PLAYER_FACTION;
@@ -3207,7 +3207,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
 #endif
                     out.material = melee_body_material(&g->actors[hit], dir, best_point[2]);
                 }
-                object = 1; out.hit = 1;
+                object = 1; out.hit = 1; out.body = 1;
             } else if (fraction < 1.0f) {
                 if (device >= 0) {   /* a machine is an object: the first one struck stays best unless an actor replaces it */
                     if (!object) { object = 1; out.device = device; out.material = mat != COLL_MATERIAL_NONE ? mat : 0xFFFFu; }
@@ -3296,7 +3296,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
 
 gameplay_melee_t gameplay_mp_human_melee(gameplay_t *g, int owner, const float origin[3], const float aim[3],
                                         const wpn_melee_t *melee, float scale, float player_yaw, const gameplay_world_t *world) {
-    const gameplay_melee_t miss = {-1, -1, 0, 0xFFFFu};
+    const gameplay_melee_t miss = {-1, -1, 0, 0xFFFFu, 0};
     if (!g || !mp_match || owner < 0 || owner >= GP_MAX_ACTORS || !finite_float(player_yaw)) return miss;
     const gameplay_actor_t *a = &g->actors[owner];
     if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_REMOTE_HUMAN)) return miss;
@@ -3306,7 +3306,7 @@ gameplay_melee_t gameplay_mp_human_melee(gameplay_t *g, int owner, const float o
 gameplay_melee_t gameplay_mp_bot_melee(gameplay_t *g, int owner, const float origin[3],
                                       const float aim[3], const wpn_melee_t *melee, float reach,
                                       float player_yaw, const gameplay_world_t *world) {
-    const gameplay_melee_t miss = {-1, -1, 0, 0xFFFFu};
+    const gameplay_melee_t miss = {-1, -1, 0, 0xFFFFu, 0};
     if (!g || !mp_match || owner < 0 || owner >= GP_MAX_ACTORS || !finite_float(reach))
         return miss;
     const gameplay_actor_t *a = &g->actors[owner];

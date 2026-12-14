@@ -13,8 +13,9 @@
  * shot). DEPARTURE: no age heat-recovery penalty or misfire. Refused (never picked up, never fired): other heat weapons, other charge triggers, any other gun with two or more zoom levels. The level fills mp_bot_gun_t from weapons.bin (weapon.h trigger / magazine rows); mp_bot_gun_t and
  * mp_bot_trigger_t live beside the bot (mp_bot_t keeps its size).
  * The Halo 2 energy sword is MP_GUN_MELEE: a press is a swing (mp_bot_swing), the next once the
- * swing has run; the level lands the blow, a lunge or a slice. DEPARTURE: its battery never
- * runs dry, as the player's sword on this port (Halo 2 drains it a strike). */
+ * swing has run; the level lands the blow, a lunge or a slice. Each landed blow spends
+ * MP_BOT_SWORD_HIT of the battery (the trigger's rounds, thousandths); a spent sword does not
+ * swing and is put away like a dry gun (mp_bot_inv.h). */
 #ifndef MP_BOT_GUN_H
 #define MP_BOT_GUN_H
 
@@ -37,6 +38,7 @@ enum {
 };
 static inline int mp_bot_gun_rank(unsigned cls) { return cls == MP_GUN_SNIPER ? 0 : cls == MP_GUN_PLASMA ? MP_GUN_PISTOL : (int)cls; }   /* the idle swap's order: the sniper never comes out for nothing; #230 plasma as the pistol */
 #define MP_BOT_BATTERY 1000   /* #230: a battery gun's rounds: thousandths of its age left */
+#define MP_BOT_SWORD_HIT 100  /* thousandths of battery one landed sword blow spends */
 
 typedef struct {   /* one weapon as a bot sees it: the level's numbers from weapons.bin */
     float rate_of_fire;          /* trigger shots a second: the SUSTAINED rate (a ramping trigger, the AR: its maximum; the fill code says which it took) */
@@ -78,11 +80,20 @@ static inline void mp_bot_trigger_arm(mp_bot_trigger_t *t, int rounds, int reser
     t->reserve = (int16_t)reserve;
 }
 
-/* A sword press: 1 a swing starts this tick. The blade keeps its battery full. */
+/* A landed sword blow spends one hit of the battery. */
+static inline void mp_bot_sword_hit(mp_bot_trigger_t *t) {
+    t->rounds = (int16_t)(t->rounds > MP_BOT_SWORD_HIT ? t->rounds - MP_BOT_SWORD_HIT : 0);
+}
+
+static inline int mp_bot_sword_spent(const mp_bot_trigger_t *t) {
+    return t->rounds <= 0;
+}
+
+/* A sword press: 1 a swing starts this tick; a spent sword never swings. */
 static inline int mp_bot_swing(mp_bot_trigger_t *t, const mp_bot_gun_t *g, int want,
                                int32_t tick) {
     t->held = (uint8_t)(want != 0);
-    if (!want || t->next > (float)tick)
+    if (!want || t->next > (float)tick || mp_bot_sword_spent(t))
         return 0;
     t->next = (float)(tick + g->reload_ticks);
     return 1;

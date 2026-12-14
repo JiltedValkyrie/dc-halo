@@ -838,5 +838,19 @@ int weapon_fp_sound_slot(int fp_state);
 uint32_t weapon_fp_state_sound(unsigned kind, int fp_state);
 float weapon_heat(const weapon_t *w);
 float weapon_battery(const weapon_t *w);                 /* 1 - age */
+#ifndef DCE_SWORD_DRAIN_MP
+#define DCE_SWORD_DRAIN_MP 1   /* 1: the multiplayer sword drains too (retail multiplayer: no) */
+#endif
+#if !DCE_MULTIPLAYER || DCE_SWORD_DRAIN_MP
+#define WPN_SWORD_DRAINS 1     /* the energy sword spends battery on a hit */
+#else
+#define WPN_SWORD_DRAINS 0
+#endif
+#define WPN_SWORD_BATTERY_PER_HIT 0.1f   /* the sword's heat per body hit (function_101c80) */
+#define WPN_SWORD_EMPTY_AGE 0.999f       /* float sums of the hit cost land a hair under 1 */
+#if WPN_H2_KINDS
+void weapon_sword_hit(weapon_t *w);   /* a blow landed on a body: one hit spent */
+int weapon_sword_empty(const weapon_t *w);   /* 1: the sword in hand is spent */
+#endif
 
 #endif

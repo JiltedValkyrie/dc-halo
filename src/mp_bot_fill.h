@@ -53,8 +53,8 @@ static inline unsigned mp_bot_kind_class(unsigned kind) {
     }
 }
 
-/* The sword's row: a full battery that never drains; its swing comes from the melee row
- * (mp_bot_gun_swing). */
+/* The sword's row: a full battery (a landed blow spends MP_BOT_SWORD_HIT); its swing comes
+ * from the melee row (mp_bot_gun_swing). */
 static inline int mp_bot_gun_melee(mp_bot_gun_t *g, const wpn_def_t *d) {
     if (!d)
         return -1;

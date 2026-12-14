@@ -1451,6 +1451,20 @@ int weapon_shot_directions(weapon_t *w, const float dir[3], int zoomed, float ou
 float weapon_heat(const weapon_t *w) { return w->heat; }
 float weapon_battery(const weapon_t *w) { return 1.0f - w->age; }
 
+#if WPN_H2_KINDS
+void weapon_sword_hit(weapon_t *w) {
+    if (w->kind != WPN_H2_ENERGY_SWORD)
+        return;
+    w->age = shz_fminf(w->age + WPN_SWORD_BATTERY_PER_HIT, 1.0f);
+    if (w->age > WPN_SWORD_EMPTY_AGE)
+        w->age = 1.0f;
+}
+
+int weapon_sword_empty(const weapon_t *w) {
+    return w->kind == WPN_H2_ENERGY_SWORD && w->age >= 1.0f;
+}
+#endif
+
 static void store_slot(weapon_t *w) {
     weapon_slot_t *s = &w->slots[w->kind];
     s->mag = w->mag; s->reserve = w->reserve; s->heat = w->heat; s->age = w->age; s->overheated = w->overheated;
@@ -2063,6 +2077,9 @@ static int melee_begin(weapon_t *w, int zoomed, const wpn_melee_t *own) {
     const wpn_def_t *d = weapon_def(w->kind);
     const wpn_melee_t *m = own ? own : weapon_melee(w->kind);
     if (w->melee_ticks > 0 || zoomed || m->fp_ticks == 0) return 0;
+#if WPN_H2_KINDS
+    if (!own && weapon_sword_empty(w)) return 0;   /* a spent blade cannot strike */
+#endif
     if (!own && ((d->flags & WPN_FLAG_PREVENTS_MELEE) || w->trigger_state == WPN_TRIGGER_CHARGING || w->trigger_state == WPN_TRIGGER_CHARGED)) return 0;   /* :821 */
     stop_reload(w);
     w->trigger_state = WPN_TRIGGER_IDLE; w->charge_t = 0.0f;   /* weapon_reset: the triggers go back to uninitialized */

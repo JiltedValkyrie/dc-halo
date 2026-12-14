@@ -899,7 +899,13 @@ int gameplay_hitscan(gameplay_t *g, const float origin[3], const float dir[3],
  * not) takes the weapon's melee damage (wpn_melee_t, scaled by `scale`: forward speed over run speed, 0..1, or 1.5 airborne), a hostile
  * one or any with friendly_fire. A door struck with no actor in the way is reported for devices_melee_open. material: the struck
  * material type (0xFFFF none) for the hit sound; hit: anything was struck (OpenCE hit_material_type != NONE). */
-typedef struct { int actor, device, hit; unsigned material; } gameplay_melee_t;
+typedef struct {
+    int actor;
+    int device;
+    int hit;
+    unsigned material;
+    int body;   /* 1: a body was struck (an actor, or the player) */
+} gameplay_melee_t;
 gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
                                 const gameplay_world_t *world);
 #if DCE_MULTIPLAYER

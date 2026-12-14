@@ -1581,6 +1581,9 @@ static int mp_level_carrying_ball(void);   /* the human holds the ODDBALL ball (
 #define MP_BALL_HELD() (mp_mode && mp_level_carrying_ball())
 static int mp_level_carry_trigger(int p, int trig);   /* #573 #577: a trigger with the flag or ball readied drops it and fires nothing (below mp_level_holds) */
 static int mp_level_ball_hand(void);   /* #214: the ball model in the human carrier's first-person hand (models[] index), -1 none */
+#if WPN_H2_KINDS && WPN_SWORD_DRAINS
+static int mp_level_sword_spent(int slot);   /* the sword in this actor's hand has no battery */
+#endif
 static int mp_level_actor_ball(int slot);   /* #214: the ball model in this actor's hand (a bot or remote carrier), -1 none */
 static uint8_t mp_ball_hand_seen;   /* #214: a carrier's hand drew the ball last frame (capture_held); mp_art_sync then draws no carried ball */
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, b3 note 7) */
@@ -7176,6 +7179,7 @@ static uint16_t rain_seq[RAIN_SEQ_MAX];
 #if DCE_H2_SWORD
 static pvr_poly_hdr_t plasma_hdr;     /* draw_regions: a sword blade on its moving texture */
 static int viewmodel_readying(void);   /* draw_regions: the first person weapon is being readied */
+static void held_blade_forget(void);   /* a new level: no holder has a weapon last seen */
 #endif
 
 static inline void mstrip_send(uint32_t i, uint32_t flags) {
@@ -10513,6 +10517,9 @@ static void unload_models(void) {
     held_extra_count=0;
     grenade_models[0]=grenade_models[1]=-1;
     held_count=0;
+#if DCE_H2_SWORD
+    held_blade_forget();
+#endif
     static_placement_count=0;
     model_capacity=placement_capacity=0;
 }
@@ -10527,6 +10534,9 @@ static void unload_models_resident(void) {
     placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_kept = NULL; placement_floor_far = NULL; placement_matcap = NULL; placement_light = NULL; placement_halo = NULL;
     card_count = 0;
     held_count = 0;   /* last frame's held weapons belong to the old models (sword_lights_update reads them) */
+#if DCE_H2_SWORD
+    held_blade_forget();
+#endif
     sword_light_count = 0;
     muzzle_lights_forget();   /* #154: last level's shots */
     wdiag_reset();   /* #371 */
@@ -20726,6 +20736,48 @@ static void draw_blade_glow(const model_t *m, int lod) {
     frame_triangles += sent / 2u;
     ta_mod2 = 0;   /* a header ends a two-volume run, as level_prim does */
 }
+
+#define SWORD_READY_SECONDS 0.7f   /* Halo 2 energy blade tag: ready time */
+static uint8_t held_blade_dark;    /* the held sword being drawn is not ready yet */
+static int16_t held_model_last[GP_MAX_ACTORS];   /* model + 1 held when last seen, 0 unknown */
+static float held_ready_at[GP_MAX_ACTORS];       /* fx time the actor's newest weapon is ready */
+
+/* A new level: no actor has a weapon last seen, so the first sight of a weapon counts as ready. */
+static void held_blade_forget(void) {
+    for (unsigned i = 0; i < GP_MAX_ACTORS; i++) {
+        held_model_last[i] = 0;
+        held_ready_at[i] = 0.0f;
+    }
+}
+
+/* An actor's weapon swapped to another model: the new one is not ready for SWORD_READY_SECONDS. */
+static void held_blade_track(int actor, int model) {
+    if (actor < 0 || actor >= GP_MAX_ACTORS)
+        return;
+    const int16_t seen = held_model_last[actor];
+    held_model_last[actor] = (int16_t)(model + 1);
+    if (seen && seen != model + 1)
+        held_ready_at[actor] = fx_time + SWORD_READY_SECONDS;
+}
+
+static int held_blade_waiting(int actor) {
+    if (actor < 0 || actor >= GP_MAX_ACTORS)
+        return 0;
+    const float left = held_ready_at[actor] - fx_time;
+    return left > 0.0f && left <= SWORD_READY_SECONDS;
+}
+
+/* Halo 2's turned_on: no blade until the sword is ready, and none once its battery is spent. */
+static int blade_dark(const model_t *m) {
+    if (m == viewmodel) {
+#if WPN_H2_KINDS
+        if (weapon_sword_empty(&weapon))
+            return 1;
+#endif
+        return viewmodel_readying();
+    }
+    return held_blade_dark;
+}
 #endif
 
 LEVEL_HOT
@@ -20924,8 +20976,8 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             }
 #if DCE_H2_SWORD
             const int plasma_blade = m->plasma_row == (unsigned)shader + 1u && translucent && t;
-            if (plasma_blade && m == viewmodel && viewmodel_readying())
-                continue;   /* Halo 2's turned_on: 0 until the drawn sword is ready */
+            if (plasma_blade && blade_dark(m))
+                continue;   /* turned_on: 0 until the sword is ready, and when spent */
             glow_due |= plasma_blade;
 #endif
             draw_kind = kind;
@@ -23059,6 +23111,9 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     if (ball >= 0) { w = ball; mp_ball_hand_seen = 1; }
 #endif
     if (w < 0) { held_no_model++; return; }   /* no model of it in this BSP; its card, or failing that its mesh, is chosen when drawn (draw_held_cards) */
+#if DCE_H2_SWORD
+    held_blade_track(pl->actor, w);
+#endif
     held_captured++;
     anim_mat_t place, local, world;
     placement_matrix(pl, &place);
@@ -24669,7 +24724,16 @@ static void draw_held_cards(uint32_t argb) {
             if (shz_mag_sqr3f(mx, my, mz) > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;   /* NO GUN CARDS: the campaign's gun meshes stop at FIREFIGHT's reach too (the rocket launcher has no low geometry) */
             sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;   /* SH4DER-DC: each holder's sword out of step with the squad's */
             weapon_mesh_veil = veil;
+#if DCE_H2_SWORD
+            held_blade_dark = (uint8_t)held_blade_waiting(h->actor);
+#if DCE_MULTIPLAYER && WPN_H2_KINDS && WPN_SWORD_DRAINS
+            held_blade_dark |= (uint8_t)mp_level_sword_spent(h->actor);
+#endif
+#endif
             draw_weapon_mesh(h->model, h->pos, h->r, h->lod, h->scale);
+#if DCE_H2_SWORD
+            held_blade_dark = 0;
+#endif
             weapon_mesh_veil = 1.0f;
             sh4der_phase = 0;
             continue;
@@ -43212,6 +43276,20 @@ static int player_melee_begin(void) {
 }
 #endif
 
+#if WPN_H2_KINDS && WPN_SWORD_DRAINS
+#define SWORD_BATTERY_ROWS 12u   /* serial rows a boot */
+/* A sword blow landed on a body: the battery spends one hit; a row for the first few. */
+static void sword_battery_spend(void) {
+    static unsigned rows;
+    weapon_sword_hit(&weapon);
+    if (rows >= SWORD_BATTERY_ROWS)
+        return;
+    rows++;
+    printf("SWORD BATTERY: hit, %d%% left%s\n", (int)(weapon_battery(&weapon) * 100.0f + 0.5f),
+           weapon_sword_empty(&weapon) ? ", spent" : "");
+}
+#endif
+
 /* The blow of the player's melee, on the tick the swing's key frame lands (bipeds.c:4403 -> units.c:9037 unit_cause_player_melee_damage).
  * The damage scale is units.c:9284-9304: the forward speed over the run speed, 0 to 1 (the port's player moves by its throttle, 1 is the
  * run: a Dreamcast adaptation, there is no translational velocity object), and 1.5 once airborne more than 15 ticks. A door struck
@@ -43223,6 +43301,10 @@ static void player_melee_blow(void) {
     const wpn_melee_t *m=SKULL_IN_HAND() ? &skull_melee : BALL_IN_HAND() ? &ball_melee : weapon_melee(weapon.kind);   /* the campaign skull: its own blow, 100 (her design); the Oddball ball: 80 (OpenCE weapons ball melee) */
 #if DCE_MULTIPLAYER
     if (FLAG_IN_HAND()) m = &flag_melee;   /* #577 */
+#endif
+#if WPN_H2_KINDS && WPN_SWORD_DRAINS
+    /* the weapon's own blow, not a carried object's */
+    const int sword_blow = m == weapon_melee(weapon.kind);
 #endif
     float scale=throttle_forward*(gameplay.player.crouched ? .55f : 1.0f);
     scale=scale<0.0f ? 0.0f : scale>1.0f ? 1.0f : scale;
@@ -43242,6 +43324,10 @@ static void player_melee_blow(void) {
     gameplay_melee_t r=gameplay_melee(&gameplay,cam,dir,m,scale,&combat_world);
 #if WPN_H2_KINDS
     if (lunge) skull_held_apply();   /* back to OpenCE's reach */
+#if WPN_SWORD_DRAINS
+    if (sword_blow && r.body)
+        sword_battery_spend();
+#endif
 #endif
     if(m==&skull_melee && r.actor>=0 && gameplay.actors[r.actor].state==GP_DEAD && !gameplay.player.dead &&
        gameplay_factions_hostile(&gameplay,GP_PLAYER_FACTION,gameplay.actors[r.actor].faction)) {   /* a skull melee kill of an enemy (gameplay_melee skips the dead: this blow killed it) */
@@ -58891,6 +58977,17 @@ static void mp_level_bot_strike(const mp_bot_swing_t *w, wpn_melee_t *strike) {
     strike->damage_hi = l->dash_hi;
 }
 
+#if WPN_SWORD_DRAINS
+/* A bot's blow landed on a body: its battery spends one hit; a row when it runs out. */
+static void mp_level_bot_sword_spend(mp_run_t *r, int b) {
+    mp_bot_sword_hit(&r->trig[b]);
+    if (!mp_bot_sword_spent(&r->trig[b]) || r->sword_rows >= MP_LEVEL_SWORD_ROWS)
+        return;
+    r->sword_rows++;
+    printf("BOT SWORD: bot %d spent\n", b + 1);
+}
+#endif
+
 /* Every tick of a live bot: the lunge cooldown, and the blow on the swing's key frame. */
 static void mp_level_bot_blow(mp_run_t *r, int b, int s) {
     mp_bot_swing_t *w = &r->swing[b];
@@ -58916,6 +59013,10 @@ static void mp_level_bot_blow(mp_run_t *r, int b, int s) {
     const float reach = l ? l->length : MP_SWORD_REACH;
     const gameplay_melee_t hit = gameplay_mp_bot_melee(&gameplay, s, eye, dir, &strike, reach, yaw,
                                                        &combat_world);
+#if WPN_SWORD_DRAINS
+    if (hit.body)
+        mp_level_bot_sword_spend(r, b);
+#endif
     if (!hit.hit || hit.material == 0xFFFFu)
         return;
     const uint32_t surface = weapon_melee_hit_sound(hit.material);
@@ -59390,6 +59491,10 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
         gameplay_melee_t hit = gameplay_mp_human_melee(&gameplay, slot, eye, dir, melee, scale, yaw, &combat_world);
         if (hit.device >= 0) devices_melee_open(&devices, (unsigned)hit.device);
         if (hit.device >= 0 && hit.material == 0xFFFFu) hit.material = devices_melee_material(&devices, (unsigned)hit.device);
+#if WPN_H2_KINDS && WPN_SWORD_DRAINS
+        if (!carried && hit.body)
+            weapon_sword_hit(w);
+#endif
         if (hit.hit && hit.material != 0xFFFFu) {
             const uint32_t surface = weapon_melee_hit_sound(hit.material);
             if (surface != WPN_NONE) world_sound(a->pos, surface, 200);
@@ -59699,6 +59804,22 @@ __attribute__((noinline)) static int mp_level_ball_hand(void) {
     const mp_run_t *r = mp_run;
     return mp_mode && r && r->art_bound && r->art_model[1] >= 0 && mp_level_carrying_ball() ? r->art_model[1] : -1;
 }
+#if WPN_H2_KINDS && WPN_SWORD_DRAINS
+/* 1: the sword in this actor's hand is spent (a bot's counter, or a remote human's weapon). */
+static int mp_level_sword_spent(int slot) {
+    mp_run_t *r = mp_run;
+    if (!r || slot < 0 || slot >= GP_MAX_ACTORS)
+        return 0;
+    const int p = (int)gameplay.actors[slot].id + 1;
+    if (p <= 0 || p >= MP_MAX_PLAYERS || mp_level_bot_slot(p) != slot)
+        return 0;
+    const mp_remote_t *o = mp_level_remote(r, p);
+    if (o)
+        return weapon_sword_empty(&o->arms.weapon);
+    return r->inv[p - 1].kind[0] == WPN_H2_ENERGY_SWORD && mp_bot_sword_spent(&r->trig[p - 1]);
+}
+#endif
+
 static int mp_level_actor_ball(int slot) {
     const mp_run_t *r = mp_run;
     if (!r || !r->art_bound || r->art_model[1] < 0 || slot < 0 || slot >= GP_MAX_ACTORS || r->match.game.v.mode != MP_MODE_ODDBALL || r->mode_st.oddball.type != MP_BALL_NORMAL) return -1;
