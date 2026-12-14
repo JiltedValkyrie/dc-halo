@@ -2424,6 +2424,13 @@ __attribute__((noinline)) static void h2_camera_blast(unsigned def, const float 
     rumble_h2_blast(rumble_row, h2_blast_falloff_scale(p, slot, cutoff, centre, pos));
 }
 #endif
+/* The charged plasma pistol shot's impulse. OpenCE items/weapons.c:2875-2884 deals the firing
+   damage effect to the shooter along the reverse of his aim. */
+static void weapon_kick_charged(void) {
+    const float back[3] = { -aim_fwd[0], -aim_fwd[1], -aim_fwd[2] };
+    cec_start_impulse(&ce_cam, &ws_charged_impulse, WS_SELF_SCALE, back, aim_fwd,
+                      (int32_t)gameplay.tick);
+}
 static void weapon_shake_fire(unsigned kind, int secondary) {   /* #173: a shot of the local player's first person weapon (OpenCE weapons.c:2874 -> damage.c:1672 -> player_effects.c:1235) */
     if (!ws_option_on || kind >= WPN_TYPES) return;
 #if DCE_MULTIPLAYER
@@ -2435,6 +2442,8 @@ static void weapon_shake_fire(unsigned kind, int secondary) {   /* #173: a shot 
     if (kind >= WPN_CE_TYPES) return;
 #endif
     const unsigned row = (kind == WPN_PLASMA_PISTOL && secondary) ? WS_CHARGED_ROW : kind;
+    if (row == WS_CHARGED_ROW)
+        weapon_kick_charged();
     if (row >= WS_TYPES || !(ws_def[row].seconds > 0.0f))
         return;   /* no firing shake on this trigger */
     cec_start_shake(&ce_cam, &ws_def[row], WS_SELF_SCALE, (int32_t)gameplay.tick);
