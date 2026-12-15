@@ -4,6 +4,13 @@ Lead final calls when Parity, Senior, Scholar, Junior no agree. One entry per ca
 
 Format: date | question | sides (who say what) | CALL | why | tracker row.
 
+## 2026-12-14 | PVR DMA queue hardening (#658, #659): unlimited wait in dmaq_release, memory offset
+
+- Sides: Parity: dmaq_release (vram_dma_off) waits without limit = hang path, no logged yes; hardening + #659 guard grow resident memory with no offset. Senior + Keplar: pvr_shutdown while the copy channel is busy is worse than a wait; after 3 s it logs, sets a stuck count, and the 8 s hang page shows the queue state.
+- CALL (Lead): (1) dmaq_release keeps its unlimited wait, the only one; every other queue wait has the 4 s limit. (2) Offset for both changes = drop the unused KOS file-system drivers (ramdisk, pty, rnd, null; about 5 KB), proven unused first, same commit batch. VMU driver stays. (3) Hardening parts 1 and 2 land together, so no caller frees a source after VRAM_COPY_STUCK.
+- Why: release in 7 days; a hang with the state on screen beats a PVR shutdown under a live DMA. Real hardware has no serial, the hang page is the only evidence.
+- Tracker: #657 parked, #658, #659.
+
 ## 2026-11-04 | Overnight autonomy (2026-11-04 night): Lead takes executive action, nothing gated on her
 
 -: "Nothing is gated on me. You can take executive action for tonight for me." Orders that night: ODST-style compact menus, all Xbox MP settings in the DC menu (no network code), finish MP maps and bugs, finish cutscene wiring vs OpenCE, remove cross-quad rocks from MP, EXTRAS row (DISCOGRAPHY, THEATRE, ONI DATABASE), CUSTOMISE = NAME / COLOUR / SEX, KOTH + CTF + Oddball + Race, Parity may boot Flycast.
