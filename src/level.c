@@ -7628,6 +7628,12 @@ static env_shade_t env_shade;
 static float draw_env_distance;
 static int draw_env_vehicle;
 static int draw_env_on;   /* the placement being drawn gets its reflection pass (VEHICLE REFLECTIONS / CHARACTER SHINE, draw_models) */
+#if DCE_MULTIPLAYER
+/* the placement being drawn keeps its sheen, visor shine and glint */
+static int draw_spartan_shine = 1;
+/* the quality preset turns the Spartans' shine off (mp_shine_preset_off) */
+static int mp_shine_off;
+#endif
 static int draw_env_base_missing;   /* the opaque pass drew no mesh of the placement (the list was full): no base pass for a GEQUAL reflection or the Chief's glint to land on */
 static float draw_ring_gain = 1.0f;   /* draw_ring_part: the Chief glint's REFLECTION X when draw_env_light[0] does not carry it already (chief_glint_gain) */
 /* Reflection quality (src/env_levels.h): BASIC is the base visor, FULL unlocks selected high-cost passes. draw_env_level is the
@@ -11977,6 +11983,28 @@ static int mp_body_player(const placement_t *pl) {
     if (!a->occupied || a->id >= MP_MAX_PLAYERS - 1u)
         return -1;
     return (int)a->id + 1;
+}
+
+/* 1: the quality preset turns the Spartans' shine off in a match: Performance and Balanced,
+ * or a CUSTOM set whose CHARACTER SHINE is LIGHT. No settings: the defaults, Balanced. */
+static int mp_shine_preset_off(const video_t *video) {
+    if (!video)
+        return 1;
+    const int preset = video_preset_of(video);
+    if (preset == VIDEO_PRESET_CUSTOM)
+        return video->reflection_armour == VIDEO_REFL_BASIC;
+    return preset < VIDEO_PRESET_FIDELITY;
+}
+
+/* A match Spartan's sheen, visor shine and armour glint: off when the preset says so
+ * (mp_shine_off), except on the local player's own dead body. Kept out of line: inlined, it
+ * grew draw_models' hot loop. */
+static __attribute__((noinline)) int mp_spartan_shine(const model_t *m, const placement_t *pl) {
+    if (!mp_mode || !m->chief || !mp_shine_off)
+        return 1;
+    if (!pl->corpse)
+        return 0;
+    return corpse_pool.c[pl->corpse - 1].is_player;
 }
 
 /* Serial: once a match, the mesh the first dead match player's body drew with. */
@@ -21244,7 +21272,12 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 continue;
             }
             if (translucent && m->env && !detail_mode && draw_fade <= 0.0f && shader >= 0 && shader < m->shaders &&
-                m->env[shader].min_level == ENV_LEVEL_RING && m->env[shader].tex >= 0 && m->kind[shader] == 0) {
+                m->env[shader].min_level == ENV_LEVEL_RING && m->env[shader].tex >= 0 &&
+                m->kind[shader] == 0
+#if DCE_MULTIPLAYER
+                && draw_spartan_shine
+#endif
+                ) {
                 draw_ring_part(m, part, (unsigned)shader, 0.0f);
                 continue;
             }
@@ -24834,7 +24867,15 @@ static void draw_models(int translucent) {
         if (confetti_pool && posed && pl->corpse && !translucent) confetti_track_head(m, pl, skin);   /* GRUNT BIRTHDAY PARTY: the head marker of a corpse with a fountain */
         if (CORTANA_HAIR && m->cortana && m->hair && posed && !(translucent && mc_mark && mc_mark <= MATCAP_SKIN_SLOTS))
             cortana_hair_apply(m, skin);   /* CORTANA HAIR: her Halo 2 idle's hair loop on this fresh pose */
-        if (!translucent && placement_matcap && mode == IMPOSTOR_DRAW_NEAR && fade >= 1.0f && m->has_sheen && m->env && armour_refl >= VIDEO_REFL_MEDIUM) {
+#if DCE_MULTIPLAYER
+        draw_spartan_shine = mp_spartan_shine(m, pl);
+#endif
+        if (!translucent && placement_matcap && mode == IMPOSTOR_DRAW_NEAR && fade >= 1.0f &&
+            m->has_sheen && m->env && armour_refl >= VIDEO_REFL_MEDIUM
+#if DCE_MULTIPLAYER
+            && draw_spartan_shine
+#endif
+            ) {
             /* An enemy with a sheen record inside its shader's reflection fraction (the elite's 12 wu cutoff) takes the matcap pass: the translucent pass
              * admits it and copies this pose. */
             const float along = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
@@ -24923,7 +24964,11 @@ static void draw_models(int translucent) {
             draw_env_on = draw_env_vehicle
                 ? !draw_veh_matcap && (vehicle_refl == VIDEO_REFL_FULL || (vehicle_refl != VIDEO_REFL_OFF && (int)pl->vehicle - 1 == player_vehicle) ||
                   (vehicle_refl == VIDEO_REFL_MEDIUM && dist2 <= reflection_reach * reflection_reach))
-                : armour_refl != VIDEO_REFL_OFF;
+                : armour_refl != VIDEO_REFL_OFF
+#if DCE_MULTIPLAYER
+                  && draw_spartan_shine
+#endif
+                  ;
             draw_env_base_missing = translucent && placement_drew && fade >= 1.0f && !drew;
             if (draw_env_base_missing)
                 draw_env_on = 0;   /* the opaque pass drew no mesh of it (the list was full): no base pass for GEQUAL to land on */
@@ -25069,6 +25114,9 @@ static void draw_models(int translucent) {
             const uint32_t i = placement_order[k].i;
             if (placement_halo[i].brightness > 0.0f) placement_halo_draw(&placements[i], &placement_halo[i]);
         }
+#if DCE_MULTIPLAYER
+    draw_spartan_shine = 1;   /* draws after this one (the first person arms) keep their glint */
+#endif
 }
 
 /* F-FX-CARD-SQSEND: a particle's and a far card's quad go to the TA in one store-queue run each (KOSMOS Maths ksma_sqsend_hdr, _vtx / _vtx_oargb): the header and the
@@ -34237,6 +34285,9 @@ static void video_apply_options(const video_t *video) {
     env_caps_apply();   /* again: COMPARE > SPHERE CAP OFF reads dbg_bits */
     dbg_capture_setup();   /* MEMORY LOG / LOG ON SCREEN rings */
     armour_refl = video_option(video ? video->reflection_armour : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
+#if DCE_MULTIPLAYER
+    mp_shine_off = mp_shine_preset_off(saved);
+#endif
     /* CHARACTER SHINE (reflection_armour) is the Chief's visor mesh level (env_levels.h): BASIC = ENV_LEVEL_VISOR (base visor), MEDIUM = ENV_LEVEL_TESS (4x),
      * FULL = ENV_LEVEL_FULL (16x and the armour); the presets keep the old OBJECT DETAIL mapping (Performance base, Balanced 4x, Fidelity full). */
     env_level = armour_refl == VIDEO_REFL_OFF ? ENV_LEVEL_VISOR : (unsigned)armour_refl;

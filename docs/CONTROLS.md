@@ -380,7 +380,7 @@ The rows below are described by what they do, not by tab.
   | Wall + glass shine (no menu row: fixed) | OFF | LOW | LOW |
   | Reflection distance | 6 wu | 7.2 wu (22 m) | 12 wu (37 m) |
   | Vehicle shine (no menu row: fixed) | OFF | CHROME, YOURS | CHROME, YOURS |
-  | Character shine (no menu row: fixed) | LIGHT | FINEST, FOES TOO | FINER, FOES TOO |
+  | Character shine (no menu row: fixed; multiplayer: no Spartan shine at Performance and Balanced) | LIGHT | FINER, FOES TOO | FINER, FOES TOO |
   | Lighting (a row since 2026-11-18, #437) | ROOM LIGHTS | ROOM + WEAPONS | ROOM + WEAPONS |
   | Shadows | FAIRY | ROCKFORT LOW | ROCKFORT HIGH |
   | Armour detail (no menu row, part of the armour texture) | ON | ON | ON |
