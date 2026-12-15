@@ -68,7 +68,11 @@ _Static_assert(MENU_MP_BOTS_MAX == MP_LOCAL_PLAYERS - 1 && MENU_MP_SKILLS == MP_
 #include "lang.h"
 #include "vram_copy.h"     /* background copies stop before the PVR restarts */
 
-KOS_INIT_FLAGS(INIT_DEFAULT);
+/* KOS's default start-up also mounts /ram, /pty, /dev/null and /dev/urandom. Nothing here
+   opens them, so they are left out and the linker drops their drivers. */
+#define GAME_INIT_FLAGS \
+    (INIT_DEFAULT & ~(INIT_FS_RAMDISK | INIT_FS_PTY | INIT_FS_NULL | INIT_FS_RND))
+KOS_INIT_FLAGS(GAME_INIT_FLAGS);
 
 /* The release multiplayer program hands FIREFIGHT, OUTPOST and the campaign to the
    campaign program (menu.c, launch 19), so their launches are not built into it.

@@ -183,5 +183,8 @@ static const void *tex_ram_bytes(int entry) {
     while (lo < hi) { const uint32_t m = (lo + hi) / 2u; if (tex_ram.entry[m] < entry) lo = m + 1u; else hi = m; }
     return lo < tex_ram.n && tex_ram.entry[lo] == entry && tex_ram.off[lo] != UINT32_MAX ? tex_ram.block + tex_ram.off[lo] : NULL;
 }
-static void tex_ram_drop(void) { free(tex_ram.block); dce_memset(&tex_ram, 0, sizeof(tex_ram)); }
+static void tex_ram_drop(void) {
+    vram_free(tex_ram.block);
+    dce_memset(&tex_ram, 0, sizeof(tex_ram));
+}
 #endif

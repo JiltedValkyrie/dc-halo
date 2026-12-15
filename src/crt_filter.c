@@ -88,7 +88,7 @@ static void bleed_ram_free(void) {
         printf("CRT: bleed rows waited %u frames for the copy channel\n", bleed_waits);
     bleed_waits = 0;
     vram_job_cancel(&bleed_job);
-    free(bleed_ram);
+    vram_free(bleed_ram);
     bleed_ram = NULL;
     bleed_dirty = 0;
     bleed_sending = 0;

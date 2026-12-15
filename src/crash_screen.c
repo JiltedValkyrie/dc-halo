@@ -53,6 +53,9 @@ void crash_log_row(const char *row) {
 #include <dc/vblank.h>
 #include <dc/pvr.h>
 #include <dc/net/broadband_adapter.h>   /* #504: RT_ register names */
+#include <pvr_internal.h>   /* KOS pvr_state: the Makefile adds its folder for this object */
+#include "sh4der_dmaq.h"
+#include "vram_copy.h"
 #include "loading.h"   /* loading_last_stage / loading_last_asset: the load step a hang during a load stopped in */
 
 #define CS_W      640
@@ -137,6 +140,135 @@ static int cs_dec(int x, int y, uint32_t v) {
 
 static int cs_y(int line) { return CS_Y0 + line * CS_LINE; }
 
+/* Holly's normal interrupt bits: read only. */
+#define CS_ISTNRM (*(volatile uint32_t *)0xa05f6900u)
+/* Channel 2 (vertex) DMA, PVR DMA and GD-ROM DMA start/busy. */
+#define CS_SB_C2DST (*(volatile uint32_t *)0xa05f6808u)
+#define CS_SB_PDST (*(volatile uint32_t *)0xa05f7c18u)
+#define CS_SB_GDST (*(volatile uint32_t *)0xa05f7418u)
+#define CS_LABEL_CHARS 16u
+/* Vertical blanks each page shows. The crash and hang page alternates on purpose: the
+   registers, then the PVR and DMA state. */
+#define CS_PAGE_VBLS 180u
+
+/* The PVR driver's and the DMA queue's state when the page opens (page two). */
+typedef struct {
+    uint32_t lists_enabled;
+    uint32_t lists_transferred;
+    uint32_t lists_closed;
+    uint32_t list_open;
+    uint32_t ta_busy;
+    uint32_t render_busy;
+    uint32_t render_completed;
+    uint32_t ta_target;
+    uint32_t view_target;
+    uint32_t frame_count;
+    uint32_t vbl_count;
+    uint32_t istnrm;
+    uint32_t isterr;
+    uint32_t pdst;
+    uint32_t gdst;
+    uint32_t c2dst;
+    uint32_t gate;
+    uint32_t scene_open;
+    uint32_t piece;
+    uint32_t piece_age_us;
+    uint32_t overdue;
+    uint32_t ends_late;
+    uint32_t ends_busy;
+    uint32_t refused;
+    uint32_t copied;
+    uint32_t failed;
+    vram_snapshot_t queue;
+} cs_dma_state_t;
+
+static void cs_pvr_read(cs_dma_state_t *s) {
+    s->lists_enabled = pvr_state.lists_enabled;
+    s->lists_transferred = pvr_state.lists_transferred;
+    s->lists_closed = pvr_state.lists_closed;
+    s->list_open = (uint32_t)pvr_state.list_reg_open;
+    s->ta_busy = (uint32_t)pvr_state.ta_busy;
+    s->render_busy = (uint32_t)pvr_state.render_busy;
+    s->render_completed = (uint32_t)pvr_state.render_completed;
+    s->ta_target = (uint32_t)pvr_state.ta_target;
+    s->view_target = (uint32_t)pvr_state.view_target;
+    s->frame_count = (uint32_t)pvr_state.frame_count;
+    s->vbl_count = (uint32_t)pvr_state.vbl_count;
+}
+
+static void cs_queue_read(cs_dma_state_t *s) {
+    const sh4der_dmaq_t *q = sh4der_dmaq_state();
+    s->gate = q->gate;
+    s->scene_open = q->scene_open;
+    s->piece = q->piece;
+    s->piece_age_us = q->piece ? (uint32_t)(timer_us_gettime64() - q->piece_us) : 0u;
+    s->overdue = q->overdue;
+    s->ends_late = q->ends_late;
+    s->ends_busy = q->ends_busy;
+    s->refused = q->refused;
+    s->copied = q->copied;
+    s->failed = q->failed;
+    vram_snapshot(&s->queue);
+}
+
+/* Read once, as cs_dmac_read does: the page redraws, the hardware may move on. */
+static void cs_dma_read(cs_dma_state_t *s) {
+    cs_pvr_read(s);
+    s->istnrm = CS_ISTNRM;
+    s->isterr = CS_ISTERR;
+    s->pdst = CS_SB_PDST;
+    s->gdst = CS_SB_GDST;
+    s->c2dst = CS_SB_C2DST;
+    cs_queue_read(s);
+}
+
+/* One cell of page two: a label and a field of cs_dma_state_t, decimal or hex. A cell
+   whose line equals the last one's continues that line. */
+typedef struct {
+    const char *label;
+    uint16_t offset;
+    uint8_t line;
+    uint8_t hex;
+} cs_cell_t;
+
+#define CS_DEC(label, line, field) { label, (uint16_t)offsetof(cs_dma_state_t, field), line, 0u }
+#define CS_HEX(label, line, field) { label, (uint16_t)offsetof(cs_dma_state_t, field), line, 1u }
+
+static const cs_cell_t cs_cells[] = {
+    CS_DEC("QUEUE", 1, queue.state), CS_DEC("OP", 1, queue.op), CS_DEC("PEND", 1, queue.pending),
+    CS_DEC("PAUSE", 1, queue.pauses), CS_DEC("STUCK", 1, queue.stuck),
+    CS_HEX("LAST VRAM", 2, queue.vram), CS_HEX("RAM", 2, queue.ram), CS_DEC("B", 2, queue.bytes),
+    CS_DEC("GATE", 3, gate), CS_DEC("SCENE", 3, scene_open), CS_DEC("PIECE", 3, piece),
+    CS_DEC("AGE US", 3, piece_age_us),
+    CS_DEC("OVERDUE", 4, overdue), CS_DEC("LATE", 4, ends_late), CS_DEC("BUSY", 4, ends_busy),
+    CS_DEC("REFUSED", 4, refused),
+    CS_DEC("COPIED", 5, copied), CS_DEC("FAILED", 5, failed),
+    CS_HEX("LISTS EN", 7, lists_enabled), CS_HEX("TR", 7, lists_transferred),
+    CS_HEX("CLOSED", 8, lists_closed), CS_DEC("OPEN", 8, list_open),
+    CS_DEC("TA BUSY", 9, ta_busy), CS_DEC("RENDER BUSY", 9, render_busy),
+    CS_DEC("DONE", 9, render_completed),
+    CS_DEC("TA TARGET", 10, ta_target), CS_DEC("VIEW", 10, view_target),
+    CS_DEC("FRAMES", 11, frame_count), CS_DEC("VBL", 11, vbl_count),
+    CS_HEX("ISTNRM", 13, istnrm), CS_HEX("ISTERR", 13, isterr),
+    CS_HEX("PDST", 14, pdst), CS_HEX("GDST", 14, gdst), CS_HEX("C2DST", 14, c2dst),
+};
+
+/* Page two: which of a list end, a render and a copy was still going. Line 0 is the header. */
+static void cs_dma_page(const cs_dma_state_t *state) {
+    int x = CS_X0;
+    uint32_t line = 0;
+    for (unsigned i = 0; i < sizeof(cs_cells) / sizeof(cs_cells[0]); i++) {
+        const cs_cell_t *c = &cs_cells[i];
+        if (c->line != line) {
+            line = c->line;
+            x = CS_X0;
+        }
+        const uint32_t v = *(const uint32_t *)((const uint8_t *)state + c->offset);
+        x = cs_text(x, cs_y((int)line), c->label, CS_LABEL_CHARS) + CS_ADV;
+        x = (c->hex ? cs_hex(x, cs_y((int)line), v) : cs_dec(x, cs_y((int)line), v)) + CS_ADV;
+    }
+}
+
 /* The DMA state when the page opens: the page redraws, the registers may move on. */
 static void cs_dmac_read(cs_dmac_t *d) {
     d->dmaor = CS_DMAC(CS_DMAOR);
@@ -178,6 +310,9 @@ static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t t
     int n = 0;
     cs_dmac_t dmac;
     cs_dmac_read(&dmac);
+    cs_dma_state_t dma;
+    cs_dma_read(&dma);
+    uint32_t tick = 0;
     const uint32_t sp = ctx->r[15], pr = ctx->pr;
     /* stack words inside .text = return-address candidates. sp is read only when 4-aligned and in main RAM (arch_valid_address): a bad r15 must not fault again in here
      * (a fault inside the handler resets the console) */
@@ -203,6 +338,11 @@ static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t t
         } else {
             x = cs_text(CS_X0, cs_y(0), "CRASH  EXPEVT", 40u) + CS_ADV;
             cs_hex(x, cs_y(0), evt);
+        }
+        if ((tick++ / CS_PAGE_VBLS) & 1u) {   /* every other CS_PAGE_VBLS: the PVR and DMA page */
+            cs_dma_page(&dma);
+            vid_waitvbl();
+            continue;
         }
         x = cs_pair(CS_X0, 1, "PC", ctx->pc);
         x = cs_pair(x, 1, "PR", pr);

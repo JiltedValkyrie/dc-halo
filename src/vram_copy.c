@@ -5,6 +5,7 @@
    record frees it once the copy has ended. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <malloc.h>
 #include <kos/thread.h>
 #include <arch/timer.h>
 #include "vram_copy.h"
@@ -20,7 +21,8 @@
 #define VRAM_NO_REC 0xFFu
 #define VRAM_WAIT_US 500000u          /* one wait for the queue to empty */
 #define VRAM_IDLE_POLL_MS 1           /* a halted queue: the channel read again after this */
-#define VRAM_HANG_ROW_US 3000000u     /* a waiting copy this late prints which one it is */
+#define VRAM_LIMIT_US 4000000u        /* every wait ends by here: before the 8 s hang page */
+#define VRAM_RELEASE_ROW_US 3000000u  /* a PVR stop this late prints that the channel is busy */
 #define GD_WAITED_US 1000u            /* a GD-ROM read that waited this long for a copy counts */
 #define GD_GIVE_UP_US 2000000u        /* a copy that keeps the channel this long fails the read */
 #define GD_GIVE_UP_ROWS 4u            /* rows a load for a failed read; the count goes on */
@@ -30,6 +32,8 @@ typedef struct {
     void *own;                        /* freed once the copy has ended */
     pvr_ptr_t vram;                   /* where in video memory the copy writes or reads */
     pvr_ptr_t block;                  /* the allocated block that address lies in */
+    const void *ram;                  /* the RAM side of the copy */
+    uint32_t bytes;                   /* its length */
     volatile int32_t done;            /* the queue's flag: 0 queued, 1 copied, -1 failed */
     uint8_t used;
     uint8_t held;                     /* its block was freed early: freed at the copy's end */
@@ -47,8 +51,74 @@ static uint32_t gd_give_ups;          /* reads failed: a copy kept the channel, 
 static uint32_t table_full;           /* refusals since the last PVR start for want of a free
                                          record: a copy tried each frame counts each time */
 
+/* What the queue last did, for the hang page and the stuck rows (vram_snapshot). */
+typedef struct {
+    uint32_t op;                      /* VRAM_OP_*: the last call into this module */
+    uint32_t vram;                    /* its video memory address, 0 when it has none */
+    uint32_t ram;                     /* its RAM address, 0 when it has none */
+    uint32_t bytes;                   /* its length */
+    uint32_t stuck;                   /* waits that ran out of time since the last PVR start */
+    uint8_t on;                       /* the queue owns the channel */
+    uint8_t draining;                 /* a drain is waiting */
+    uint8_t stuck_said;               /* one stuck row a load */
+    uint8_t kept_said;                /* one kept-buffer row a load */
+} vram_last_t;
+static vram_last_t last;
+
 void __real_pvr_mem_free(pvr_ptr_t p);
 void alloc_vram_free_row(void *p, void *caller);
+
+static void note(uint32_t op, const void *vram, const void *ram, uint32_t bytes) {
+    last.op = op;
+    last.vram = (uint32_t)(uintptr_t)vram;
+    last.ram = (uint32_t)(uintptr_t)ram;
+    last.bytes = bytes;
+}
+
+static uint32_t queue_state(const sh4der_dmaq_t *q) {
+    if (!last.on)
+        return VRAM_Q_OFF;
+    if (q->halted)
+        return VRAM_Q_HALTED;
+    if (last.draining)
+        return VRAM_Q_DRAINING;
+    if (q->pauses)
+        return VRAM_Q_PAUSED;
+    return VRAM_Q_ON;
+}
+
+/* Plain words only: the hang page reads this inside an interrupt. */
+void vram_snapshot(vram_snapshot_t *out) {
+    const sh4der_dmaq_t *q = sh4der_dmaq_state();
+    out->state = queue_state(q);
+    out->op = last.op;
+    out->vram = last.vram;
+    out->ram = last.ram;
+    out->bytes = last.bytes;
+    out->pending = q->pushed - q->finished;
+    out->pauses = q->pauses;
+    out->stuck = last.stuck;
+}
+
+/* A wait gave up after waited_us (0: it could not wait, inside a frame): one row a load
+   names the queue, and the page keeps the same words. */
+static void stuck_row(const char *what, uint64_t waited_us) {
+    last.stuck++;
+    if (last.stuck_said)
+        return;
+    last.stuck_said = 1;
+    vram_snapshot_t v;
+    vram_snapshot(&v);
+    printf("VRAM COPY: %s did not end after %lu ms: state %lu, op %lu, %lu queued, "
+           "%lu pauses, %lu B, vram %08lx, ram %08lx\n", what,
+           (unsigned long)(waited_us / 1000u), (unsigned long)v.state,
+           (unsigned long)v.op, (unsigned long)v.pending, (unsigned long)v.pauses,
+           (unsigned long)v.bytes, (unsigned long)v.vram, (unsigned long)v.ram);
+}
+
+static uint64_t elapsed_us(uint64_t since) {
+    return timer_us_gettime64() - since;
+}
 
 static vram_rec_t *rec_take(void) {
     for (unsigned i = 0; i < VRAM_RECS; i++) {
@@ -60,6 +130,8 @@ static vram_rec_t *rec_take(void) {
         recs[i].own = NULL;
         recs[i].vram = NULL;
         recs[i].block = NULL;
+        recs[i].ram = NULL;
+        recs[i].bytes = 0;
         recs[i].done = 0;
         return &recs[i];
     }
@@ -128,6 +200,8 @@ static int rec_push(vram_rec_t *r, int dir, pvr_ptr_t block, pvr_ptr_t vram, voi
     j.done = &r->done;
     r->vram = vram;
     r->block = block;
+    r->ram = ram;
+    r->bytes = bytes;
     const int t = sh4der_dmaq_push(&j);
     if (t >= 0)
         return VRAM_COPY_RUNNING;
@@ -159,38 +233,57 @@ static int scene_closed(void) {
     return !sh4der_pvrx_guard()->open;
 }
 
-/* Between scenes: every queued copy ends. 1 when the queue is empty. A GD-ROM read on
-   another thread holds the gate shut: the wait starts once it has returned. */
+/* 1 when a drain's last wait left nothing running: the queue empty, or off and its channel
+   idle (a halted queue has failed its jobs). */
+static int drain_ended(int got) {
+    if (got == 0)
+        return 1;
+    return got == SH4DER_DMAQ_OFF && !sh4der_pvrx_vram_download_busy();
+}
+
+/* 1 when a drain should wait on: the queue timed out, or a GD-ROM read on another thread
+   holds the gate shut between scenes. */
+static int drain_retry(int got) {
+    if (got == -1)
+        return 1;
+    return got == SH4DER_DMAQ_MISUSE && scene_closed();
+}
+
+/* Waits until every queued copy has ended: 1 when the queue is empty. 0 after VRAM_LIMIT_US,
+   or at once when called inside a scene: the caller then keeps every buffer a copy may
+   still use. */
 static int queue_drain(void) {
+    const uint64_t start = timer_us_gettime64();
+    note(VRAM_OP_DRAIN, NULL, NULL, 0);
+    last.draining = 1;
     int got = sh4der_dmaq_wait(VRAM_WAIT_US);
-    while (got == SH4DER_DMAQ_MISUSE && scene_closed()) {
-        thd_sleep(VRAM_IDLE_POLL_MS);
+    while (drain_retry(got) && elapsed_us(start) < VRAM_LIMIT_US) {
+        if (got != -1)
+            thd_sleep(VRAM_IDLE_POLL_MS);
         got = sh4der_dmaq_wait(VRAM_WAIT_US);
     }
+    last.draining = 0;
     vram_job_pump();
-    return got == 0;
+    if (drain_ended(got))
+        return 1;
+    stuck_row("the queue", elapsed_us(start));
+    return 0;
 }
 
-/* One row a wait that runs past VRAM_HANG_ROW_US: which copy the load hangs on. */
-static void hang_row(const vram_rec_t *r, uint32_t bytes, void *caller) {
-    printf("VRAM COPY: waiting %u s on %lu B to %p (from %p)\n",
-           VRAM_HANG_ROW_US / 1000000u, (unsigned long)bytes, r->vram, caller);
-}
-
-/* Between scenes: waits, with no limit, until the record's copy has ended. A halted queue
-   fails the copy at once; the channel is then read until it goes idle. A DMA that never
-   ends hangs here, where it shows, rather than letting the caller free what it reads. */
-static void rec_wait(const vram_rec_t *r, uint32_t bytes, void *caller) {
+/* Between scenes: waits until the record's copy has ended, at most VRAM_LIMIT_US. A halted
+   queue fails the copy at once; the channel is then read until it goes idle. 1 ended, 0 not:
+   the copy may still run, so the caller must not free or reuse what it reads or writes. */
+static int rec_wait(const vram_rec_t *r) {
     const uint64_t start = timer_us_gettime64();
-    int said = 0;
     while (!rec_ended(r)) {
+        if (elapsed_us(start) >= VRAM_LIMIT_US) {
+            stuck_row("a copy", elapsed_us(start));
+            return 0;
+        }
         if (sh4der_dmaq_wait(VRAM_WAIT_US) != 0)
             thd_sleep(VRAM_IDLE_POLL_MS);
-        if (!said && timer_us_gettime64() - start >= VRAM_HANG_ROW_US) {
-            said = 1;
-            hang_row(r, bytes, caller);
-        }
     }
+    return 1;
 }
 
 /* One row a load: a waiting copy asked for inside a frame, which it refuses. */
@@ -201,10 +294,14 @@ static void inside_row(void *caller) {
     printf("VRAM COPY: a waiting copy was asked for inside a frame (from %p)\n", caller);
 }
 
-/* VRAM_COPY_DONE, BUSY (inside a frame, or the queue full) or FAILED. It returns only once
-   the copy has ended, so the caller may then free or reuse its source and its block. */
-int vram_copy(pvr_ptr_t vram, const void *src, uint32_t bytes) {
-    if (!vram || !sh4der_pvrx_dma_ok(src, bytes))
+/* VRAM_COPY_DONE, BUSY (inside a frame, or the queue full), FAILED, or STUCK (the copy did
+   not end in time). After DONE or FAILED the copy has ended or never started, so the caller
+   may free or reuse its source and its block. After STUCK it must not: the record keeps the
+   copy and holds the block against a free, and a source freed with vram_free is kept until
+   the copy ends. The block is the pvr_mem_malloc pointer the copy lands in, offset bytes
+   into it: the record holds the whole block, so a free of it waits for the copy. */
+int vram_copy_part(pvr_ptr_t block, uint32_t offset, const void *src, uint32_t bytes) {
+    if (!block || !sh4der_pvrx_dma_ok(src, bytes))
         return VRAM_COPY_FAILED;
     if (!scene_closed()) {
         inside_row(__builtin_return_address(0));
@@ -214,13 +311,61 @@ int vram_copy(pvr_ptr_t vram, const void *src, uint32_t bytes) {
     vram_rec_t *r = rec_take();
     if (!r)
         return VRAM_COPY_BUSY;
-    const int got = rec_push(r, VRAM_TO_VIDEO, vram, vram, (void *)src, bytes);
+    const pvr_ptr_t vram = (pvr_ptr_t)((uint8_t *)block + offset);
+    const int got = rec_push(r, VRAM_TO_VIDEO, block, vram, (void *)src, bytes);
     if (got != VRAM_COPY_RUNNING)
         return got;
-    rec_wait(r, bytes, __builtin_return_address(0));
+    note(VRAM_OP_COPY, vram, src, bytes);
+    if (!rec_wait(r))
+        return VRAM_COPY_STUCK;
     const int copied = r->done > 0;
     rec_free(r);
     return copied ? VRAM_COPY_DONE : VRAM_COPY_FAILED;
+}
+
+int vram_copy(pvr_ptr_t vram, const void *src, uint32_t bytes) {
+    return vram_copy_part(vram, 0u, src, bytes);
+}
+
+/* 1 when the byte ranges [a, a + an) and [b, b + bn) share a byte. */
+static int overlaps(const uint8_t *a, size_t an, const uint8_t *b, size_t bn) {
+    return a < b + bn && b < a + an;
+}
+
+/* The live copy that reads or writes inside this buffer, or NULL. */
+static vram_rec_t *rec_in_buffer(const void *p, size_t extent) {
+    for (unsigned i = 0; i < VRAM_RECS; i++) {
+        vram_rec_t *r = &recs[i];
+        if (r->used && r->ram && !rec_ended(r) &&
+            overlaps(p, extent, r->ram, r->bytes))
+            return r;
+    }
+    return NULL;
+}
+
+/* free(p) for a heap buffer (malloc or memalign, never a static or arena one) that a DMA
+   copy may use. A copy that has not ended (a late or stuck copy, or a job cancelled inside
+   a frame) takes the buffer, and its record frees it when the copy ends. A record that
+   already owns another buffer cannot take this one: it is kept for good, one row a load.
+   Returns 1 when the buffer was freed now, 0 when a copy keeps it. */
+int vram_free(void *p) {
+    if (!p)
+        return 0;
+    vram_rec_t *r = rec_in_buffer(p, malloc_usable_size(p));
+    if (!r) {
+        free(p);
+        return 1;
+    }
+    if (r->own == p)
+        return 0;
+    if (!r->own) {
+        r->own = p;
+        return 0;
+    }
+    if (!last.kept_said)
+        printf("VRAM COPY: a buffer is kept for a copy that has not ended\n");
+    last.kept_said = 1;
+    return 0;
 }
 
 /* A job's copy at offset bytes into block: the record holds the block, so a free of it
@@ -240,6 +385,7 @@ static int job_start(vram_job_t *job, int dir, pvr_ptr_t block, uint32_t offset,
     const int got = rec_push(r, dir, block, vram, ram, bytes);
     if (got != VRAM_COPY_RUNNING)
         return got;
+    note(VRAM_OP_JOB_START, vram, ram, bytes);
     r->job = job;
     r->own = own;
     job->vram = vram;
@@ -277,6 +423,7 @@ int vram_job_poll(vram_job_t *job) {
    when the queue stopped) the copy is left to run: its record frees its RAM, and holds its
    block if the caller frees it, until the copy ends. */
 void vram_job_cancel(vram_job_t *job) {
+    note(VRAM_OP_JOB_CANCEL, job->vram, NULL, 0);
     if (vram_job_poll(job) == VRAM_JOB_RUNNING && scene_closed())
         queue_drain();
     if (vram_job_poll(job) == VRAM_JOB_RUNNING) {
@@ -287,9 +434,10 @@ void vram_job_cancel(vram_job_t *job) {
     job->state = VRAM_JOB_IDLE;
 }
 
-/* Between scenes, before VRAM is reused wholesale: every queued copy ends. */
-void vram_job_stop(void) {
-    queue_drain();
+/* Between scenes, before VRAM is reused wholesale: every queued copy ends. 1 when the queue
+   is empty; 0 when it is not (a copy may still run: keep its RAM and VRAM). */
+int vram_job_stop(void) {
+    return queue_drain();
 }
 
 /* 1 when no copy is queued or under way. */
@@ -315,12 +463,17 @@ static void gd_row(void) {
 void vram_dma_on(void) {
     late_said = 0;
     inside_said = 0;
+    last.stuck = 0;
+    last.stuck_said = 0;
+    last.kept_said = 0;
     gd_row();
     if (table_full)
         printf("VRAM COPY: %lu copy refusals (no free record) since the last PVR start\n",
                (unsigned long)table_full);
     table_full = 0;
-    if (!sh4der_dmaq_init())
+    note(VRAM_OP_INIT, NULL, NULL, 0);
+    last.on = sh4der_dmaq_init() != 0;
+    if (!last.on)
         printf("VRAM COPY: the DMA queue did not start (a copy was running)\n");
 }
 
@@ -339,20 +492,24 @@ static void rec_abandon(vram_rec_t *r) {
     r->used = 0;
 }
 
-/* Waits, with no limit, until the queue gives the channel back: the first call waits for
-   the running piece, a later one only reads the channel. The PVR and the copies' memory
-   stay until it returns 1. */
+/* Waits until the queue gives the channel back: the first call waits for the running piece,
+   a later one only reads the channel. The PVR and the copies' memory must stay until it
+   returns, so a channel that never goes idle is not given up: after VRAM_RELEASE_ROW_US a
+   row names it, and the hang page the watch draws shows the state (vram_snapshot). */
 static void dmaq_release(void) {
     const uint64_t start = timer_us_gettime64();
     int said = 0;
+    note(VRAM_OP_RELEASE, NULL, NULL, 0);
     while (!sh4der_dmaq_shutdown()) {
         thd_sleep(VRAM_IDLE_POLL_MS);
-        if (!said && timer_us_gettime64() - start >= VRAM_HANG_ROW_US) {
+        if (!said && elapsed_us(start) >= VRAM_RELEASE_ROW_US) {
             said = 1;
+            last.stuck++;
             printf("VRAM DMA: the channel is still busy %u s into the PVR stop\n",
-                   VRAM_HANG_ROW_US / 1000000u);
+                   VRAM_RELEASE_ROW_US / 1000000u);
         }
     }
+    last.on = 0;
 }
 
 /* Before pvr_shutdown: the running piece ends, every queued copy fails, the channel goes
@@ -387,6 +544,7 @@ static void gd_give_up_row(void) {
    do not call vram_gd_read_end. */
 int vram_gd_read_begin(void) {
     const uint64_t t0 = timer_us_gettime64();
+    note(VRAM_OP_GD_PAUSE, NULL, NULL, 0);
     while (!sh4der_dmaq_pause()) {
         if (timer_us_gettime64() - t0 >= GD_GIVE_UP_US) {
             gd_give_up_row();
@@ -403,6 +561,7 @@ int vram_gd_read_begin(void) {
 }
 
 void vram_gd_read_end(void) {
+    note(VRAM_OP_GD_RESUME, NULL, NULL, 0);
     (void)sh4der_dmaq_resume();
 }
 

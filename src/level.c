@@ -3177,7 +3177,7 @@ static int torch_c_bake(const pak_texture *e, const torch_c_list_t *lst, int idx
         }
         for (unsigned j = 0; j < 5u; j++) s->m[j] = m[j];
     }
-    free(tw); free(g); free(lut);
+    free(tw); vram_free(g); free(lut);
     if (!ok) {
         for (unsigned j = 0; j < TORCH_C_VMAPS; j++) if (s->mem[j]) { pvr_mem_free(s->mem[j]); s->mem[j] = NULL; }
         return 0;
@@ -3342,7 +3342,7 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
             mem = upload_copy(mem, wide, bytes, wide);
         }
         if (upload_result != UPLOAD_DMA_RUNNING)
-            free(wide);   /* else the copy's job frees it */
+            vram_free(wide);   /* else the copy's job frees it */
     } else
 #endif
     if (read_ok && e->fmt == TEX_FMT_PAL8) {   /* #405: the palette goes to the PVR's palette RAM, the texels alone to VRAM */
@@ -3360,7 +3360,7 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
         tmp_given = 1;
     }
     if (!cached && !(tmp_given && upload_result == UPLOAD_DMA_RUNNING))
-        free(tmp);   /* a running copy's job frees it */
+        vram_free(tmp);   /* a running copy's job frees it */
     if (!mem && !upload_dma_miss())
         upload_result = read_ok ? UPLOAD_NO_VRAM : UPLOAD_NO_READ;
 #if DCE_MULTIPLAYER
@@ -4082,7 +4082,7 @@ static int tex_spill_row_of(int entry) {
 }
 
 static void tex_spill_row_clear(int k) {
-    free(tex_spill.row[k].ram);
+    vram_free(tex_spill.row[k].ram);
     tex_spill.row[k].entry = -1;
     tex_spill.row[k].ram = NULL;
 }
@@ -4360,7 +4360,7 @@ static void tex_spill_drop(void) {
         const int32_t e = tex_spill.row[k].entry;
         if (e < 0)
             continue;
-        free(tex_spill.row[k].ram);
+        vram_free(tex_spill.row[k].ram);
         if (textures && (uint32_t)e < entry_count) {
             textures[e].tried = 0;
             textures[e].seen = 0;
@@ -10482,7 +10482,7 @@ static void free_cards(model_t *m) {
     while (m->motion_cards) {
         motion_card_t *card = m->motion_cards;
         m->motion_cards = card->next;
-        if (card->lazy) free(card->tex_ram);
+        if (card->lazy) vram_free(card->tex_ram);
         else { pvr_mem_free(card->mem); card_vram -= card->bytes; }
         motion_card_ram -= card->metadata_bytes;
         free(card->data); free(card);
@@ -12050,7 +12050,7 @@ static void xfar_load_cross_quads(void) {
                 }
                 dce_memset(blob + size, 0, ((size + 31) & ~31u) - size);
                 const int got = vram_copy(c->mem, blob + tex_offset, bytes);   /* padding too */
-                free(blob);
+                vram_free(blob);
                 if (got != VRAM_COPY_DONE) {
                     vram_copy_note("xfar cross-quad", m->tag, got == VRAM_COPY_BUSY);
                     pvr_mem_free(c->mem);
@@ -20714,7 +20714,7 @@ static int hero512_upload(unsigned s) {
         return 0;   /* the pool is full after all: the base map stays */
     }
     const int got = vram_copy(mem, buf, hero512_slot[s].bytes);
-    free(buf);
+    vram_free(buf);
     if (got != VRAM_COPY_DONE) {   /* the base map stays */
         pvr_mem_free(mem);
         hero512_busy = got == VRAM_COPY_BUSY;
@@ -25516,7 +25516,7 @@ static void load_cards(void) {
             (tex = memalign(32, bytes)) && loading_read(f, offset + im->tex_offset, tex, im->tex_size) &&
             (mem = pvr_mem_malloc(bytes)))
             mem = vram_copy_load(mem, tex, bytes, "card", m->tag);
-        free(tex);
+        vram_free(tex);
         tex = NULL;
         if (!mem) {
             upfail_note("card", card_vram + bytes > CARD_VRAM_MAX ? "CARD_VRAM_MAX reached" : "VRAM below the card reserve (or the read / allocation failed)", m->tag, -1, bytes);
@@ -25622,12 +25622,12 @@ static void load_motion_cards(void) {
                 if (!card->mem) {   /* the clip falls back to the mesh */
                     free(card->data);
                     free(card);
-                    free(blob);
+                    vram_free(blob);
                     continue;
                 }
             }
             dce_memcpy(card->data, blob, metadata);
-            free(blob);
+            vram_free(blob);
             /* Rebind borrowed root/pose pointers to retained metadata. */
             if (impostor_motion_parse(&card->motion, card->data, metadata) < 0) {
                 pvr_mem_free(card->mem); free(card->data); free(card); continue;
@@ -29134,7 +29134,7 @@ static int placed_decal_upload(FILE *f, unsigned i) {
     if (!pd_blob_read(f, i, &blob, &mem, &bytes))
         return 0;
     const int got = vram_copy(mem, blob, bytes);
-    free(blob);
+    vram_free(blob);
     if (got != VRAM_COPY_DONE) {
         if (got != VRAM_COPY_BUSY)
             vram_copy_note("decal sign", 0u, 0);
@@ -31637,7 +31637,7 @@ static uint16_t *vfx_strip_src;   /* the strip tile until its copy starts (the j
 static void vfx_jobs_cancel(void) {
     vram_job_cancel(&vfx_noise_job);
     vram_job_cancel(&vfx_strip_job);
-    free(vfx_strip_src);
+    vram_free(vfx_strip_src);
     vfx_strip_src = NULL;
 }
 
@@ -53892,7 +53892,7 @@ static int gallery_h2sky_load(void) {
         gallery_h2_tex[i] = pvr_mem_malloc(bytes);
         if (gallery_h2_tex[i])
             gallery_h2_tex[i] = vram_copy_load(gallery_h2_tex[i], px, bytes, "gallery sky", 0u);
-        free(px);
+        vram_free(px);
         if (!gallery_h2_tex[i]) { printf("GALLERY h2 sky: no VRAM for a %lux%lu texture\n", (unsigned long)d[0], (unsigned long)d[1]); goto bad; }
         tex_w[i] = d[0]; tex_h[i] = d[1]; tex_fmt[i] = d[2];
     }

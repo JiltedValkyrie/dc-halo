@@ -884,7 +884,7 @@ static void h2hud_load(void) {
         why = h2hud_take_vram(buf, hd);
     if (why) {
         printf("H2HUD: h2hud.pak not used (%s), the Halo CE HUD\n", why);
-        free(buf);
+        vram_free(buf);
         h2hud_release();
         return;
     }
@@ -894,7 +894,7 @@ static void h2hud_load(void) {
     printf("H2HUD: %u widgets, atlas %u x %u %lu B VRAM, VRAM %lu KB free\n",
            (unsigned)hd->count, (unsigned)hd->atlas_w, (unsigned)hd->atlas_h,
            (unsigned long)hd->atlas_bytes, (unsigned long)(pvr_mem_available() / H2_BYTES_PER_KB));
-    free(buf);
+    vram_free(buf);
 }
 
 /* A Halo CE unit HUD panel (background, shield, health, motion sensor): not kept on a Halo 2
@@ -1344,7 +1344,7 @@ static void h2guns_release(void) {
             pvr_mem_free(h2g->slot[s].mem);
     }
     if (ended)
-        free(h2g->file);
+        vram_free(h2g->file);
     free(h2g);
     h2g = NULL;
 }

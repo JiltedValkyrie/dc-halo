@@ -107,7 +107,7 @@ static int read_texture(FILE *f, texture_t *t, unsigned w, unsigned h) {
             t->data=NULL;
         }
     }
-    free(pixels);
+    vram_free(pixels);
     return t->data!=NULL;
 }
 
@@ -221,7 +221,7 @@ static void load_logo(const char *path, logo_t *l, int slot) {
         l->art_w=h[2]; l->art_h=h[3];
         l->u=(float)h[2]/(float)h[0]; l->v=(float)h[3]/(float)h[1];
     }
-    free(pixels);
+    vram_free(pixels);
 }
 
 /* No flare on anything short: the title is whole without it. */
@@ -254,7 +254,7 @@ static int load_sheen(FILE *f) {
     }
     matcap_texture(texels,MATCAP_SIDE);
     const int copied=vram_copy(texture,texels,(uint32_t)texture_bytes);
-    free(texels);
+    vram_free(texels);
     if (copied!=VRAM_COPY_DONE) {
         pvr_mem_free(texture);
         free(sheen);
@@ -394,7 +394,7 @@ void scene_shutdown(void) {
     logo_title.data=NULL;
     if (ui_texture) pvr_mem_free(ui_texture);
     ui_texture=NULL;
-    free(upload);   /* F1: the 962 KB RAM copy goes with the menu */
+    vram_free(upload);   /* F1: the 962 KB RAM copy goes with the menu */
     upload=NULL;
     ui_uploaded=0;
     ui_small=0;
@@ -668,17 +668,17 @@ static void ui_note(unsigned rows, uint32_t us) {
 /* The changed rows go to video memory by PVR DMA, and the menu waits for the end: a menu
    frame, never a frame of play. A taken channel keeps them for the next frame. */
 static void ui_send(uint64_t started) {
-    if (ui_first > ui_last)
-        return;
+    if (ui_first > ui_last || !vram_channel_free())
+        return;   /* nothing to send, or a copy still runs: the rows wait */
     const unsigned rows = ui_last - ui_first + 1u;
     const uint32_t offset = ui_first * UI_PITCH_BYTES;
-    const pvr_ptr_t to = (pvr_ptr_t)((uintptr_t)ui_texture + offset);
-    const int done = vram_copy(to, (const uint8_t *)upload + offset, rows * UI_PITCH_BYTES);
+    const int done = vram_copy_part(ui_texture, offset, (const uint8_t *)upload + offset,
+                                      rows * UI_PITCH_BYTES);
     if (done == VRAM_COPY_BUSY)
         return;
-    if (done == VRAM_COPY_FAILED) {
+    if (done != VRAM_COPY_DONE) {
         printf("SCENE: the menu picture did not copy to VRAM\n");
-        return;   /* the rows stay: tried again next frame */
+        return;   /* FAILED or STUCK: the rows stay, tried again next frame */
     }
     ui_first = UI_ROWS;
     ui_last = 0;

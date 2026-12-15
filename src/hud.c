@@ -149,7 +149,7 @@ static int make_atlas(text_atlas_t *out,int small) {
         atlas_put_tile(pixels, tile, tw, cell_h, x0, y0, atlas_h);
     }
     const int made = atlas_upload(out, pixels, bytes);
-    free(pixels);
+    vram_free(pixels);
     return made;
 }
 /* O3: the language atlas pair; 1 made, 0 refused (one line; the caller makes the English pair: never half a font). Lead's conditions: the VRAM check before,

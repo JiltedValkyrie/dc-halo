@@ -13,6 +13,7 @@
 #include "outpost_story_art.h"
 #include "dce_mem.h"
 #include "art_stream.h"
+#include "vram_copy.h"
 
 #define OSA_CHUNK (16u * 1024u)
 
@@ -43,7 +44,7 @@ static void pack_close(void) {
     if (file) fclose(file);
     file = NULL;
     art_chunk_cancel(chunk);   /* the DMA stops before its source is freed */
-    free(chunk);
+    vram_free(chunk);
     chunk = NULL;
 }
 
