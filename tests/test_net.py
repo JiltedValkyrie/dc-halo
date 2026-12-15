@@ -122,9 +122,7 @@ class NetCampaignPins(unittest.TestCase):
 
     def test_main_init_flags_unchanged(self):
         # INIT_NET would start the net stack in the campaign too (and fail on a modem-only console before the sockets exist, KOS net_core.c net_init)
-        # INIT_DEFAULT minus the unused /ram, /pty and /dev drivers only
-        main_c = (ROOT / "src/main.c").read_text(encoding="utf-8")
-        self.assertIn("(INIT_DEFAULT & ~(", main_c)
+        self.assertIn("KOS_INIT_FLAGS(INIT_DEFAULT);", (ROOT / "src/main.c").read_text(encoding="utf-8"))
         self.assertNotIn("INIT_NET", (ROOT / "src/main.c").read_text(encoding="utf-8"))
 
 

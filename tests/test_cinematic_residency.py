@@ -91,7 +91,6 @@ static int render_buffers_alloc(uint32_t v) { (void)v; (void)xf; (void)xf_out; (
 #define XF_STRIDE 8
 static unsigned frees;
 static void pvr_mem_free(void *p) { free(p); frees++; }
-static int vram_free(void *p) { free(p); frees++; return 1; }
 static uint32_t pvr_mem_available(void) { return 4096u * 1024u; }
 static const char *asset_tag_name(uint32_t tag) { (void)tag; return "characters\\crewman\\crewman"; }
 static void loading_show(const char *a, const char *b) { (void)a; (void)b; }
@@ -492,15 +491,9 @@ static FILE *fake_fopen(const char *path, const char *mode) {
 #define fopen(p, m) fake_fopen(p, m)
 static const char *map_file(const char *rel) { return rel; }   /* level.c: <map>/rel; fake_fopen keys on the name */
 #define memalign(a, n) malloc(n)
-static uint32_t vram_left; static unsigned grants;
-static int vram_free(void *p) { free(p); return 1; }
-static uint32_t pvr_mem_available(void) { return vram_left; }
-static pvr_ptr_t pvr_mem_malloc(uint32_t n) {
-    if (n > vram_left) return NULL;
-    vram_left -= n;
-    grants++;
-    return malloc(n);
-}
+static uint32_t vram_free; static unsigned grants;
+static uint32_t pvr_mem_available(void) { return vram_free; }
+static pvr_ptr_t pvr_mem_malloc(uint32_t n) { if (n > vram_free) return NULL; vram_free -= n; grants++; return malloc(n); }
 static void pvr_txr_load(const void *s, pvr_ptr_t d, uint32_t n) { memcpy(d, s, n); }
 static pvr_ptr_t vram_copy_load(pvr_ptr_t d, const void *s, uint32_t n, const char *what,
                                 uint32_t tag) {   /* level.c: the PVR DMA copy; it always lands here */
@@ -540,7 +533,7 @@ int main(int argc, char **argv) {
     assert(argc == 3);
     /* No impostors.pak: every requested model gets NO_PAK; unrequested (a vehicle on Default too) and distant models are
      * left alone. */
-    path_static = NULL; path_scripted = NULL; vram_left = 8u << 20;
+    path_static = NULL; path_scripted = NULL; vram_free = 8u << 20;
     { uint32_t tags[] = {1, 2, 3, 4}; int req[] = {1, 1, 0, 1};
       build(tags, req, 4); models[3].distant = 1;
       load_cards();
@@ -550,7 +543,7 @@ int main(int argc, char **argv) {
       teardown(); }
     /* Gameplay with a pak: the most used request takes the VRAM first (one pass, no vehicle priority); each failure has its
      * reason. Model 1 has two placements, model 0 none. */
-    path_static = argv[1]; path_scripted = argv[2]; vram_left = 768u * 1024u + 64 + 32;
+    path_static = argv[1]; path_scripted = argv[2]; vram_free = 768u * 1024u + 64 + 32;
     { uint32_t tags[] = {1, 2, 5, 6}; int req[] = {1, 1, 1, 1};
       build(tags, req, 4); placements[0].model = 1;
       load_cards();
@@ -562,7 +555,7 @@ int main(int argc, char **argv) {
       assert(!models[0].motion_tried && !models[1].motion_tried);
       teardown(); }
     /* Gameplay: a weapon an armed actor holds (held_card, M2) gets NO atlas any more (her ruling 2026-10-29: cards only where she placed one for a cutscene): its mesh. */
-    vram_left = 8u << 20;
+    vram_free = 8u << 20;
     { uint32_t tags[] = {1, 2}; int req[] = {0, 0};
       build(tags, req, 2); models[1].held_card = 1;
       load_cards();
@@ -577,7 +570,7 @@ int main(int argc, char **argv) {
       teardown(); }
     cinema_mode = 0;
     /* Cutscene: the scripted pass runs after the static one and spends nothing on a model without its static atlas. */
-    cinema_mode = 1; stats_scene = 0; vram_left = 8u << 20;
+    cinema_mode = 1; stats_scene = 0; vram_free = 8u << 20;
     { uint32_t tags[] = {1, 2, 5, 6, 8}; int req[] = {1, 1, 1, 1, 0};
       build(tags, req, 5);
       load_cards();

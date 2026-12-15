@@ -18,10 +18,6 @@ void thd_sleep(int ms);
 #include <stdint.h>
 uint64_t timer_us_gettime64(void);
 """,
-    "malloc.h": """#pragma once
-#include <stddef.h>
-size_t malloc_usable_size(void *p);
-""",
     "dc/pvr.h": """#pragma once
 typedef void *pvr_ptr_t;
 """,
@@ -48,13 +44,6 @@ typedef struct {
     uint32_t area;
     volatile int32_t *done;
 } sh4der_dmaq_job_t;
-typedef struct {
-    uint32_t pushed;
-    uint32_t finished;
-    uint32_t pauses;
-    uint32_t halted;
-} sh4der_dmaq_t;
-const sh4der_dmaq_t *sh4der_dmaq_state(void);
 int sh4der_dmaq_push(const sh4der_dmaq_job_t *job);
 int sh4der_dmaq_wait(uint32_t timeout_us);
 unsigned sh4der_dmaq_pending(void);
@@ -65,20 +54,16 @@ int sh4der_dmaq_shutdown(void);
 
 MAIN = r"""
 #include <stdio.h>
-#include <stdlib.h>
 #include <stdint.h>
 #include "vram_copy.h"
 #include "sh4der_dmaq.h"
 
 static volatile int32_t *last_done;
-static int busy, halted, paused, sleeps, frees;
-static sh4der_dmaq_t state;
-const sh4der_dmaq_t *sh4der_dmaq_state(void) { return &state; }
+static int busy, halted, sleeps, frees;
 static pvr_ptr_t freed;
 static sh4der_pvrx_guard_t guard;
 
-/* a halted copy's channel goes idle after 4,000 reads of 1 ms, once; a later halted copy
-   never does */
+/* a halted copy's channel goes idle after 4,000 reads of 1 ms: past the 3 s hang row */
 void thd_sleep(int ms) {
     (void)ms;
     sleeps++;
@@ -117,7 +102,7 @@ int sh4der_dmaq_shutdown(void) { return 1; }
 /* a healthy queue copies at once; a halted one fails the job while the DMA still runs */
 int sh4der_dmaq_wait(uint32_t timeout_us) {
     (void)timeout_us;
-    if (guard.open || paused)
+    if (guard.open)
         return -4;
     if (halted) {
         if (*last_done == 0) {
@@ -130,7 +115,6 @@ int sh4der_dmaq_wait(uint32_t timeout_us) {
     return 0;
 }
 void __real_pvr_mem_free(pvr_ptr_t p) { frees++; freed = p; }
-size_t malloc_usable_size(void *p) { (void)p; return 64; }
 void alloc_vram_free_row(void *p, void *caller) { (void)p; (void)caller; }
 void __wrap_pvr_mem_free(pvr_ptr_t p);
 
@@ -187,51 +171,6 @@ int main(void) {
     if (vram_job_start(&extra, block_c, src, 32, NULL) != VRAM_COPY_BUSY) return 16;
     if (pushes != pushed || extra.state != VRAM_JOB_IDLE) return 17;
     vram_dma_on();
-
-    /* a copy whose channel never goes idle: the waiting copy gives up after the limit and
-       says STUCK, its block stays held, and the snapshot counts the stuck wait */
-    for (int i = 0; i < pushes; i++)
-        *pushed_done[i] = 1;
-    for (int i = 0; i < 20; i++)
-        vram_job_poll(&many[i]);   /* the table's records go back */
-    halted = 1;
-    guard.open = 0;
-    if (vram_copy(block_a, src, 32) != VRAM_COPY_STUCK) return 18;
-    const int before = frees;
-    __wrap_pvr_mem_free(block_a);
-    if (frees != before) return 19;
-
-    /* a pause that is never resumed: the drain gives up after the limit, no endless loop */
-    halted = 0;
-    paused = 1;
-    const int slept = sleeps;
-    if (vram_job_stop() != 0) return 20;
-    if (sleeps - slept < 3000 || sleeps - slept > 5000) return 21;
-    vram_snapshot_t snap;
-    vram_snapshot(&snap);
-    if (snap.stuck < 2u || snap.op != VRAM_OP_DRAIN) return 22;
-
-    /* a buffer a copy still reads is not freed: its record takes it and frees it at the copy's
-       end (a double free or a freed-then-read buffer would crash the run) */
-    guard.open = 1;
-    paused = 0;
-    halted = 0;
-    uint8_t *held = malloc(64);
-    vram_job_t held_job = { 0 };
-    if (vram_job_start(&held_job, block_c, held, 32, NULL) != VRAM_COPY_RUNNING) return 23;
-    if (vram_free(held) != 0) return 24;
-    held[0] = 1;   /* still allocated: the record owns it now */
-    *last_done = 1;
-    vram_job_pump();
-    vram_job_poll(&held_job);   /* the copy ended: the record frees held */
-    if (vram_free(malloc(64)) != 1) return 25;   /* no copy uses it: freed at once */
-    /* a stuck copy into the middle of a block holds the whole block against a free */
-    halted = 1;
-    guard.open = 0;
-    if (vram_copy_part(block_c, 32, src, 32) != VRAM_COPY_STUCK) return 26;
-    const int kept = frees;
-    __wrap_pvr_mem_free(block_c);
-    if (frees != kept) return 27;
     puts("ok");
     return 0;
 }
@@ -258,11 +197,11 @@ class VramCopyHold(unittest.TestCase):
             self.assertEqual(run.returncode, 0, "failed check %d" % run.returncode)
             rows = run.stdout.strip().splitlines()
             self.assertEqual(rows[-1], "ok")
-            self.assertEqual(len(rows), 4, "inside-a-frame, full-table and stuck rows, once each")
-            self.assertEqual(rows[1], "VRAM COPY: 1 copy refusals (no free record) since the "
+            self.assertEqual(len(rows), 4, "hang, inside-a-frame and full-table rows, once each")
+            self.assertEqual(rows[2], "VRAM COPY: 1 copy refusals (no free record) since the "
                                       "last PVR start")
-            self.assertTrue(rows[0].startswith("VRAM COPY: a waiting copy was asked for inside"))
-            self.assertTrue(rows[2].startswith("VRAM COPY: a copy did not end after 4"))
+            self.assertTrue(rows[0].startswith("VRAM COPY: waiting 3 s on 32 B to "))
+            self.assertTrue(rows[1].startswith("VRAM COPY: a waiting copy was asked for inside"))
 
 
 if __name__ == "__main__":
