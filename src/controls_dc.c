@@ -412,6 +412,35 @@ unsigned controls_dc_menu_input(int *have_input) {
     return input;
 }
 
+#define TYPED_KEY_MASK 0xffu
+#define TYPED_BACKSPACE 8
+/* One queued key as a menu character: its HID usage in the low byte (xlat off).
+ * 0 for a key the name editor does not take. */
+static char typed_char(unsigned key) {
+    if (key >= KBD_KEY_A && key <= KBD_KEY_Z)
+        return (char)('A' + (key - KBD_KEY_A));
+    if (key >= KBD_KEY_1 && key <= KBD_KEY_9)
+        return (char)('1' + (key - KBD_KEY_1));
+    if (key == KBD_KEY_0)
+        return '0';
+    if (key == KBD_KEY_MINUS)
+        return '-';
+    return key == KBD_KEY_BACKSPACE ? (char)TYPED_BACKSPACE : 0;
+}
+
+int controls_dc_typed(char *out, int max) {
+    maple_device_t *kd = maple_enum_type(0, MAPLE_FUNC_KEYBOARD);
+    int n = 0;
+    if (!kd)
+        return 0;
+    for (int k = kbd_queue_pop(kd, false); k != KBD_QUEUE_END; k = kbd_queue_pop(kd, false)) {
+        const char c = typed_char((unsigned)k & TYPED_KEY_MASK);
+        if (c && n < max)
+            out[n++] = c;
+    }
+    return n;
+}
+
 static int capture_armed;   /* everything was released since the capture began */
 
 void controls_dc_capture_begin(void) { capture_armed = 0; }

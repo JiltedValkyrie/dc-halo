@@ -1223,7 +1223,18 @@ int menu_help_lines(const char *p) {
 }
 
 /* Persistent options use the existing dirty/save boundary. */
+#define MENU_KEY_BACKSPACE 0x2au   /* HID usage */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* The Customise name is being edited: Backspace deletes a letter, it does not go back.
+ * Set in menu_update, so it lags menu_key_input by one frame. */
+static int name_typing;
+#else
+#define name_typing 0
+#endif
 menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    name_typing = m->page == PAGE_MP_CUSTOM && m->profile_edit;
+#endif
     struct { int a, b, c, d, e, f, g, h; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
         m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->unlocks, m->rumble_strength, m->weapon_shake, m->heartbeat, m->controls, m->video,
         { m->vmu_screen[0], m->vmu_screen[1] }
@@ -1505,6 +1516,44 @@ unsigned menu_pad_input(const controls_input_t *in) {
     if (in->pad & (1u << PAD_R)) input |= INPUT_TAB_NEXT;
     return input;
 }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#define MENU_TYPE_BACKSPACE 8
+#define MENU_NAME_HYPHEN_FIRST 1   /* a hyphen may sit in the 2nd or 3rd place only */
+#define MENU_NAME_HYPHEN_LAST 2
+
+/* 1 when c may stand in place pos of the Customise name: A-Z and 0-9 anywhere,
+ * a hyphen in place 2 or 3. */
+static int name_char_ok(char c, int pos) {
+    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
+        return 1;
+    return c == '-' && pos >= MENU_NAME_HYPHEN_FIRST && pos <= MENU_NAME_HYPHEN_LAST;
+}
+
+/* One typed character in the Customise name editor (a keyboard; the pad's UP / DOWN
+ * still works). A letter fills the lit place and moves on. Backspace blanks from the
+ * lit place to the end (the last letter when the lit place is empty). The name stays
+ * a prefix: a place after a blank takes nothing. Any other page or state: ignored. */
+void menu_type(menu_t *m, char c) {
+    if (m->page != PAGE_MP_CUSTOM || !m->profile_edit)
+        return;
+    int pos = clamp(m->profile_pos, 0, MENU_MP_NAME_LEN - 1);
+    if (c == MENU_TYPE_BACKSPACE) {
+        if (!m->mp_name[pos] && pos > 0)
+            pos--;
+        for (int i = pos; i < MENU_MP_NAME_LEN; i++)
+            m->mp_name[i] = 0;
+    } else if (name_char_ok(c, pos) && (pos == 0 || m->mp_name[pos - 1])) {
+        m->mp_name[pos] = c;
+        if (pos < MENU_MP_NAME_LEN - 1)
+            pos++;
+    } else {
+        return;
+    }
+    m->profile_pos = pos;
+    m->dirty = 1;
+}
+#endif
+
 unsigned menu_key_input(const controls_input_t *in) {
     static const struct { unsigned key, bit; } keys[] = {
         { 0x52, INPUT_UP }, { 0x51, INPUT_DOWN }, { 0x50, INPUT_LEFT }, { 0x4f, INPUT_RIGHT },
@@ -1513,8 +1562,11 @@ unsigned menu_key_input(const controls_input_t *in) {
         { 0x07, INPUT_DEFAULT },   /* D */
     };
     unsigned input = 0;
-    for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
+    for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+        if (name_typing && keys[i].key == MENU_KEY_BACKSPACE)
+            continue;
         if ((in->keys[keys[i].key >> 3] >> (keys[i].key & 7)) & 1u) input |= keys[i].bit;
+    }
     return input;
 }
 

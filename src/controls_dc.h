@@ -10,6 +10,10 @@
 void controls_dc_poll(controls_input_t *in, float dt);
 /* Menu navigation (INPUT_* of menu.h) from the pad and the keyboard: arrows or D-pad/stick move, A START ENTER SPACE accept, B ESC BACKSPACE back. */
 unsigned controls_dc_menu_input(int *have_input);
+/* The keys typed since the last call, as menu characters (A-Z, 0-9, '-', 8 for
+ * Backspace), up to max. The keyboard's queue is emptied either way.
+ * Returns 0 for none, or no keyboard. */
+int controls_dc_typed(char *out, int max);
 /* 1 while the keyboard is what plays the menus: it was pressed after the pad last was, or it is the only device. The menus then name its keys (menu_draw_info_t.keys). */
 int controls_dc_keys_in_use(void);
 /* #506 FISHING ROD (EXP) on any port. controls_dc_player_pad: the device that plays (the rod with the setting on, else the first controller). controls_dc_pad: the plain pad's raw

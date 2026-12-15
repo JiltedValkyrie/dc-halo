@@ -112,6 +112,17 @@ int main(void) {
     CHECK(tap(&m, INPUT_UP) == MENU_MOVE && m.mp_name[0] != 'A' && m.dirty);   /* the TAG editor on the name's own 8 cells */
     for (int k = 0; k < 7; k++) tap(&m, INPUT_RIGHT);
     CHECK(m.profile_pos == 7); tap(&m, INPUT_RIGHT); CHECK(m.profile_pos == 0);   /* wraps in 8 */
+    /* #665 a keyboard types the name: letters fill and advance, a hyphen only in place 2 or 3, Backspace blanks and steps back */
+    memset(m.mp_name, 0, sizeof(m.mp_name)); m.profile_pos = 0;
+    menu_type(&m, '-'); CHECK(m.mp_name[0] == 0 && m.profile_pos == 0);   /* no hyphen first */
+    menu_type(&m, 'A'); menu_type(&m, '-'); menu_type(&m, 'B'); menu_type(&m, '!');
+    CHECK(!strcmp(m.mp_name, "A-B") && m.profile_pos == 3);
+    menu_type(&m, 8); CHECK(!strcmp(m.mp_name, "A-") && m.profile_pos == 2);
+    menu_type(&m, 8); CHECK(!strcmp(m.mp_name, "A") && m.profile_pos == 1);
+    menu_type(&m, 8); menu_type(&m, 8); CHECK(!m.mp_name[0] && m.profile_pos == 0);   /* empty reads SPARTAN; one more does nothing */
+    for (int k = 0; k < 12; k++) menu_type(&m, '7');
+    CHECK(!strcmp(m.mp_name, "77777777") && m.profile_pos == 7);   /* full: stays on the last place */
+    memset(m.mp_name, 0, sizeof(m.mp_name)); memcpy(m.mp_name, "ABCDEFGH", 8); m.profile_pos = 0;
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.profile_edit && m.page == PAGE_MP_CUSTOM);
     tap(&m, INPUT_DOWN); CHECK(m.mp_custom_row == MP_CUSTOM_COLOUR);
     m.dirty = 0;

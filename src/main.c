@@ -871,6 +871,14 @@ int main(int argc, char **argv) {
         MTP_OUTER(MTP_CONTROLS);
         uint64_t now = timer_ms_gettime64();
         menu_sound_t event = menu_update(&menu, input, now);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        {   /* the keyboard types into the Customise name; the queue is emptied every frame */
+            char typed[8];
+            const int n_typed = controls_dc_typed(typed, (int)sizeof(typed));
+            for (int i = 0; i < n_typed; i++)
+                menu_type(&menu, typed[i]);
+        }
+#endif
         { static uint64_t vmu_logo_ms; if (now >= vmu_logo_ms) { vmu_logo_ms = now + 500; vmu_logo_all(); } }   /* F-VMU-LOADOUT: the Halo logo on every VMU at the title and menus (a VMU plugged in later gets it too); a write only where it is not up */
         if (menu_dev_image) halo_version_set_dev(1);   /* the title's unlock code (menu.c) turned it on: "Debug Mode" beside the build */
         if (menu_dev_image && !dev_image_at_boot) prf_cheat(&profile);   /* #23: the title code unlocked the DEBUG tab on a release image: nothing is earned or found this session */

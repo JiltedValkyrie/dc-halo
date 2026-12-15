@@ -998,6 +998,11 @@ unsigned menu_pad_input(const controls_input_t *in);
 /* The keyboard's part of the menu input (controls_dc.c adds it when a keyboard is plugged in, as HID usages): the arrows, Enter or Space for A, Escape or Backspace for B,
  * Q / PgUp and E / PgDn for the tabs. Any other key gives 0. */
 unsigned menu_key_input(const controls_input_t *in);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* A character typed on a keyboard (A-Z, 0-9, '-', 8 for Backspace) while the
+ * Customise name is being edited; ignored anywhere else. */
+void menu_type(menu_t *m, char c);
+#endif
 /* A level load failed (main.c, after level_campaign / level_firefight): the whole text is shown as a pop-up until A, ENTER, START or B dismisses it. While it is up the page behind
  * gets no input (menu_update swallows every press but those). NULL or empty text shows nothing. */
 void menu_show_load_error(menu_t *m, const char *text);
