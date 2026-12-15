@@ -807,6 +807,10 @@ const wpn_variant_t *weapon_variant(uint32_t actor_variant_tag);     /* NULL whe
 const wpn_item_t *weapon_item(uint32_t model_tag);                   /* NULL when absent */
 unsigned weapon_item_count(void);                                    /* the palette's items (weapons, ammo, health, grenades), 0 until a weapons.bin loads; FIREFIGHT's ring picks its pickups from them */
 const wpn_item_t *weapon_item_at(unsigned index);                    /* NULL past the count */
+#if WPN_H2_FULL
+/* A Halo CE map, once after its weapons.bin loads: the ammo packs refill the Halo CE guns. */
+void weapon_items_ce_ammo(void);
+#endif
 const wpn_trigger_def_t *weapon_trigger_at(unsigned index);          /* by table index (wpn_variant_t.ai_trigger); NULL when absent */
 const wpn_projectile_def_t *weapon_projectile(unsigned index);       /* NULL when absent (WPN_NO_PROJECTILE, the built-in table) */
 const wpn_response_t *weapon_projectile_response(const wpn_projectile_def_t *p, unsigned material);   /* NULL past WPN_MATERIALS */

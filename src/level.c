@@ -49727,6 +49727,9 @@ static void ceiling_row(const char *tag, unsigned players, unsigned bound, unsig
 }
 static void mp_offline_ceiling_row(void);
 #endif
+#if WPN_H2_FULL
+static void mp_level_ce_ammo(void);   /* below, with the multiplayer helpers */
+#endif
 #if DCE_MULTIPLAYER
 /* No simulation until all assets and both machines are loaded. OpenCE:
  * network_client_manager.c:1702-1781, network_server_manager.c:2449-2565.
@@ -49887,6 +49890,9 @@ resident_fallback:
             paused=-1;goto cleanup;
         }
         if(section_volume) { settle_in_volume(section_volume);section_volume=NULL; }   /* level select: only the first view of the new game */
+#if WPN_H2_FULL
+        mp_level_ce_ammo();   /* a Halo CE map: its ammo packs refill the Halo CE guns */
+#endif
         loading_error=0;
         PROFILE_JOB(FP_ACTORS, populate_actors());PROFILE_JOB(FP_ACTORS, populate_pickups());PROFILE_JOB(FP_ACTORS, sync_actor_models());
         if(loading_error) { if (resident_reload || bsp_switch_keep) { resident_why = bsp_switch_keep ? "an actor model did not load on the kept switch" : "an actor model did not load on the quick retry"; goto resident_fallback; } paused=-1;goto cleanup; }
@@ -57353,6 +57359,16 @@ static uint32_t mp_h2_kinds_skipped(void) {
     for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++) all |= 1u << k;
     return all & ~reach;
 }
+#if WPN_H2_FULL
+/* A Halo CE map (not an arena hosted in another map's folder): its ammo packs refill its
+ * Halo CE guns, before the pickups and the gun sounds read them. */
+static __attribute__((noinline)) void mp_level_ce_ammo(void) {
+    const map_mp_t *mm = map_mp(map_current());
+    if (mp_mode && mm && !strcmp(mm->folder, mm->info.id))
+        weapon_items_ce_ammo();
+}
+#endif
+
 /* #530: the kinds whose sounds a Halo 2 arena (a map in another map's folder) leaves out: every kind, CE or Halo 2, that no netgame path of the arena gives (a gun or its
  * ammo) and the spawn loadout does not carry (mp_loadout.h mp_kit_table). A dead player drops only what it carries, so the drops are covered.
  * A Halo CE map keeps every CE kind of its host data, as before. Grenades, pickups, the projectiles' detonation sounds and the vehicle guns load outside the kind

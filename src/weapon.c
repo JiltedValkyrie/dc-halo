@@ -1304,6 +1304,20 @@ const wpn_item_t *weapon_item(uint32_t model_tag) {
 unsigned weapon_item_count(void) { return table.loaded ? table.item_count : 0; }
 const wpn_item_t *weapon_item_at(unsigned index) { return index < weapon_item_count() ? &table.items[index] : NULL; }
 
+#if WPN_H2_FULL
+/* A Halo CE map: each ammo pack the bake gave to a Halo 2 gun refills the Halo CE gun again
+ * (its stand-in), because the Halo CE gun is the one placed on the map. */
+void weapon_items_ce_ammo(void) {
+    for (unsigned i = 0; i < weapon_item_count(); i++) {
+        wpn_item_t *it = &table.items[i];
+        if (it->kind != WPN_ITEM_AMMO || it->weapon_kind < WPN_CE_TYPES)
+            continue;
+        if (it->weapon_kind < WPN_TYPES)
+            it->weapon_kind = (uint8_t)weapon_h2_standin(it->weapon_kind);
+    }
+}
+#endif
+
 int weapon_kind_for_tag(uint32_t tag) {
     for (unsigned k = 0; k < WPN_TYPES; k++) if (weapon_def(k)->tag == tag && tag != WPN_NONE) return (int)k;
     return -1;
