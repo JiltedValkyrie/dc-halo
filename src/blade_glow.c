@@ -416,8 +416,8 @@ static int sheets_ready(void) {
     }
     if (!vram_channel_free())
         return 0;
-    const int got = vram_job_start(&glow.job, glow.vram, glow.sheets,
-                                   GLOW_SYSTEMS * GLOW_SHEET_BYTES, NULL);
+    const int got = vram_job_start_lazy(&glow.job, glow.vram, glow.sheets,
+                                        GLOW_SYSTEMS * GLOW_SHEET_BYTES, NULL);
     if (got == VRAM_COPY_RUNNING)
         glow.sheets_state = GLOW_SHEETS_SENDING;
     else if (got == VRAM_COPY_FAILED)

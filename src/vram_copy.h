@@ -3,10 +3,15 @@
    between two scenes: vram_copy before it returns, a job at the next gap after a frame is
    handed off, the caller drawing its stand-in until the job reads DONE. It never uses the
    PVR's DMA channel.
-   A hot swap (vram_job_start_hot, vram_job_start_dir) goes through the SH4DER-PVR DMA queue
-   (sh4der_dmaq.h), the one owner of that channel: weapon and HUD pictures taken from RAM,
-   a texture evicted to RAM and brought back, the per-frame plasma and bleed textures. Never
-   use it for a load.
+   Only a lazy load in play (vram_job_start_lazy: a picture copied from RAM into video memory
+   when play first needs it, such as a gun HUD picture, the plasma or the bleed map) goes
+   through the SH4DER-PVR DMA queue (sh4der_dmaq.h), the one owner of that channel.
+   vram_job_start_dir is the same queue, both ways, for a texture
+   evicted to RAM and brought back. No queue copy is started from a loading screen call
+   (vram_load_begin, called before a load's first file opens) until the first frame of play
+   (vram_load_release): the queue's gate stays shut for the whole load. A queue copy and a
+   disc read never overlap: every disc read pauses the queue (gd_read.h). A CPU copy waits
+   for a queued or running queue copy, never for a disc read.
    The queue starts a copy only between a scene's finish and the next scene's begin, so no
    copy runs while vertices are sent. A running copy is never stopped. A job cancelled
    before its end keeps its RAM until its copy has ended (vram_job_pump frees it then), and
@@ -53,13 +58,15 @@ typedef struct {
 int vram_copy(pvr_ptr_t vram, const void *src, uint32_t bytes);
 int vram_job_start(vram_job_t *job, pvr_ptr_t vram, const void *src, uint32_t bytes,
                    void *own);
-int vram_job_start_hot(vram_job_t *job, pvr_ptr_t vram, const void *src, uint32_t bytes,
-                       void *own);
+int vram_job_start_lazy(vram_job_t *job, pvr_ptr_t vram, const void *src, uint32_t bytes,
+                        void *own);
 int vram_job_start_dir(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint32_t bytes,
                        void *own);
 int vram_job_poll(vram_job_t *job);
 void vram_job_cancel(vram_job_t *job);
 void vram_job_pump(void);
+void vram_load_begin(void);     /* a load starts: gate shut, no lazy load until the release */
+void vram_load_release(void);   /* the first frame of play */
 void vram_job_stop(void);
 int vram_channel_free(void);
 void vram_dma_on(void);

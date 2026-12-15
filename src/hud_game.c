@@ -1664,7 +1664,7 @@ static void h2guns_upload(int s, unsigned b) {
     const uint32_t bytes = h2_4bpp_bytes(k->w, k->h);
     if (h2guns_backing_off() || h2guns_any_filling())
         return;
-    const int got = vram_job_start_hot(&slot->copy, slot->mem, h2g->file + k->at, bytes, NULL);
+    const int got = vram_job_start_lazy(&slot->copy, slot->mem, h2g->file + k->at, bytes, NULL);
     if (got == VRAM_COPY_BUSY)
         return;
     if (got != VRAM_COPY_RUNNING) {

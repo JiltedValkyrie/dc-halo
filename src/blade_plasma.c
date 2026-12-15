@@ -306,8 +306,8 @@ static void next_frame(float t) {
     if (plasma.frame - plasma.drawn[back] < PLASMA_SETTLE_FRAMES || !vram_channel_free())
         return;
     make_texture(t);
-    const int got = vram_job_start_hot(&plasma.job, plasma.vram[back], plasma.ram,
-                                   plasma.texture_bytes, NULL);
+    const int got = vram_job_start_lazy(&plasma.job, plasma.vram[back], plasma.ram,
+                                        plasma.texture_bytes, NULL);
     if (got == VRAM_COPY_RUNNING)
         plasma.sending = (int8_t)back;
 }

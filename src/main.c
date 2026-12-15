@@ -940,6 +940,7 @@ int main(int argc, char **argv) {
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();
+            vram_load_begin();   /* a level or scene starts: before its first disc read */
             /* the viewer, and the OUTPOST opening preview (below, campaign program only),
                play on the title music's stream */
             const int god = menu.video.debug_bits & MENU_DBG_GOD;
@@ -1147,6 +1148,7 @@ int main(int argc, char **argv) {
             }
             if(!keep_audio) { audio_init(); om_last = -1; }   /* ... and it was never stopped (OUTPOST: the page asks for its song again) */
             else if(!audio_music_ready()) { audio_shutdown(); audio_init(); om_last = -1; }   /* unless the stream died in the viewer (a read error): start it again */
+            vram_load_release();   /* back in the menu: its copies are over */
         }
     }
 }

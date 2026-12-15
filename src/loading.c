@@ -343,6 +343,7 @@ void loading_set_stage_hook(void (*hook)(const char *stage, const char *asset)) 
 void alloc_owner_stage(const char *stage, const char *asset);   /* alloc_tag.c HEAPOWNER (PARITYTEST only): the big chunks taken from here on belong to this asset */
 #endif
 void loading_show(const char *stage,const char *asset) {
+    vram_load_begin();   /* no PVR DMA copy runs, none is queued, while a load reads the disc */
 #if SERIAL_VERBOSE
     alloc_owner_stage(stage ? stage : "Loading",asset ? asset : "");   /* every asset, not once per stage: a run of one stage's assets is many owners */
 #endif

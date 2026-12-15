@@ -2629,6 +2629,7 @@ static void ce_camera_play(rumble_camera_t *c, float scale, const float hurt[3],
 #endif
 static inline int ambient_floor_active(void) { return AMBIENT_FLOOR_ON && flash_active(); }
 static int loading_textures;
+static int first_use_at_load;   /* 1 in load_first_use: CPU copies, not queued ones */
 static void decal_dist_row(const float pos[3], const float normal[3], int blood);   /* VERBOSE: how far a new decal sits from the nearest surface (F-DECAL-SURFACE) */
 void level_set_debug_info(int level) { show_stats=level<0?0:level>=DEBUG_INFO_TIERS?DEBUG_INFO_TIERS-1:level; fx_decal_hook=DEV_OVERLAYS && show_stats>=2 ? decal_dist_row : NULL; }   /* 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
 #define STATS_ASSETS 3
@@ -2652,10 +2653,22 @@ static int shield_ready(void);       /* #438: the plasma shield tile and its shi
 
 /* At a load, where no frame is drawn: a first-use picture made and its copy waited for. */
 static int load_first_use(int (*ready)(void)) {
-    if (ready())
-        return 1;
-    vram_job_stop();
-    return ready();
+    first_use_at_load = 1;
+    int got = ready();
+    if (!got) {
+        vram_job_stop();
+        got = ready();
+    }
+    first_use_at_load = 0;
+    return got;
+}
+
+/* A first-use picture's copy: written by the CPU at a load, queued in play. */
+static int first_use_copy_start(vram_job_t *job, pvr_ptr_t vram, const void *src,
+                                uint32_t bytes, void *own) {
+    if (first_use_at_load)
+        return vram_job_start(job, vram, src, bytes, own);
+    return vram_job_start_lazy(job, vram, src, bytes, own);
 }
 /* The per-chunk transform buffers load_assets allocates last (xf, xf_out, xf_argb, xf_scr, chunk_order), sized as it sizes them. The body leaves this much heap
  * free: a30_a ended its load at "cyborg" with these allocations refused, and that failure takes the whole level with it. */
@@ -3070,7 +3083,7 @@ static pvr_ptr_t vram_copy_load(pvr_ptr_t mem, const void *src, uint32_t bytes,
    is NULL (VRAM_COPY_BUSY: make the picture again next frame). */
 static int lazy_copy_start(vram_job_t *job, pvr_ptr_t *mem, void *own, uint32_t bytes,
                            const char *what) {
-    const int got = vram_job_start(job, *mem, own, bytes, own);
+    const int got = first_use_copy_start(job, *mem, own, bytes, own);
     if (got == VRAM_COPY_RUNNING)
         return got;
     free(own);
@@ -3296,7 +3309,7 @@ static pvr_ptr_t upload_copy(pvr_ptr_t mem, const void *src, uint32_t bytes, voi
     else if (tex_lazy.entry >= 0)
         got = VRAM_COPY_BUSY;   /* one copy in flight at a time */
     else
-        got = vram_job_start(&tex_lazy.job, mem, src, bytes, own);
+        got = vram_job_start_lazy(&tex_lazy.job, mem, src, bytes, own);
     if (got == VRAM_COPY_DONE)
         return mem;
     if (got == VRAM_COPY_RUNNING) {
@@ -20572,7 +20585,7 @@ static void shield_tex_forget(void) {
    next frame; VRAM_COPY_FAILED: one row). */
 static int static_copy_start(vram_job_t *job, pvr_ptr_t *mem, const void *src, uint32_t bytes,
                              const char *what) {
-    const int got = vram_job_start(job, *mem, src, bytes, NULL);
+    const int got = first_use_copy_start(job, *mem, src, bytes, NULL);
     if (got == VRAM_COPY_RUNNING)
         return got;
     pvr_mem_free(*mem);
@@ -20853,7 +20866,7 @@ static int hero512_start(unsigned s) {
         free(buf);
         return HERO512_START_SKIP;   /* the pool is full after all */
     }
-    const int got = vram_job_start(&hero512_job, mem, buf, bytes, buf);
+    const int got = vram_job_start_lazy(&hero512_job, mem, buf, bytes, buf);
     if (got == VRAM_COPY_RUNNING) {
         hero512_job_mem = mem;
         hero512_job_slot = (int)s;
@@ -25514,8 +25527,8 @@ static __attribute__((noinline)) int motion_card_copy(model_t *m, const motion_c
     if (motion_job_settle() == VRAM_JOB_RUNNING)
         return 0;   /* one clip card copy at a time: this one starts on a later frame */
     pvr_wait_render_done();   /* the render in flight may still read the slot */
-    const int got = vram_job_start(&motion_job, m->motion_slot, card->tex_ram,
-                                   m->motion_slot_bytes, NULL);
+    const int got = vram_job_start_lazy(&motion_job, m->motion_slot, card->tex_ram,
+                                        m->motion_slot_bytes, NULL);
     if (got == VRAM_COPY_RUNNING) {
         motion_job_model = m;
         return 1;
@@ -31928,7 +31941,8 @@ static void vfx_start(void) {
         vfx_blocks_free();
         return;
     }
-    const int got = vram_job_start(&vfx_noise_job, vfx_noise_tex, noise, VFX_NOISE_BYTES, noise);
+    const int got = vram_job_start_lazy(&vfx_noise_job, vfx_noise_tex, noise, VFX_NOISE_BYTES,
+                                        noise);
     if (got == VRAM_COPY_RUNNING) {
         vfx_state = VFX_NOISE_COPYING;
         return;
@@ -31941,8 +31955,8 @@ static void vfx_start(void) {
 static void vfx_strip_start(void) {
     if (!vram_channel_free())
         return;
-    const int got = vram_job_start(&vfx_strip_job, vfx_strip_tex, vfx_strip_src,
-                                   VFX_STRIP_BYTES, vfx_strip_src);
+    const int got = vram_job_start_lazy(&vfx_strip_job, vfx_strip_tex, vfx_strip_src,
+                                        VFX_STRIP_BYTES, vfx_strip_src);
     if (got == VRAM_COPY_RUNNING)
         vfx_strip_src = NULL;
     else if (got == VRAM_COPY_FAILED)
@@ -37697,6 +37711,7 @@ static void render_world(void) {
         if (pfog_on) planarfog_view(&pfog_frame, view_mat.elem);   /* the models' plane, in this frame's view space */
     }
     light_frame++;      /* placement_lighting: one update per placement this frame */
+    vram_load_release();   /* the load is over: lazy loads may use the DMA queue */
 #if DCE_MULTIPLAYER
     tex_spill_tick();   /* one background copy step of a floor or wall map, VRAM to RAM or back */
 #endif
@@ -49825,6 +49840,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     world_pt_forced_off=0;   /* #92 likewise the PT world list */
 #endif
 full_start:
+    vram_load_begin();   /* before the first file of this load opens */
     level_pvr_start(video);
     stats_previous_end=0;stats_valid=0;
     {
@@ -52703,6 +52719,7 @@ void level_credits(const video_t *video, int music_volume) {
     level_pvr_start(video);
     video_setup(video);
     hud_init();
+    vram_load_release();   /* the roll draws its own frames: its lazy pictures use the queue */
     credits_roll(credits_music_path(),music_volume);
     hud_shutdown();
     menu_pvr_start();
@@ -52745,6 +52762,7 @@ int level_outpost_intro(const video_t *video, int music_volume, const char tag[5
     level_pvr_start(video);
     video_setup(video);
     hud_init();
+    vram_load_release();   /* the scene draws its own frames */
     lang_level_open(NULL, LANG_MODE_OUTPOST);   /* O2: the scene's text (H and O; the menu's tables went with the buffers); O3: after hud_init, whose atlas decides */
     const int finished = outpost_intro_play(tag, female, music_volume);
     lang_level_close();
@@ -52761,6 +52779,7 @@ int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, con
     level_pvr_start(video);
     video_setup(video);
     hud_init();
+    vram_load_release();   /* the scene draws its own frames */
     lang_level_open(NULL, LANG_MODE_OUTPOST);   /* O2: the scene's text (H and O; the menu's tables went with the buffers); O3: after hud_init, whose atlas decides */
     if (reader_tr_doc && lang_level_text()) doc = reader_tr_doc;   /* #344: the translated document when the atlas draws its letters, else the English one */
     const int finished = outpost_reader_play_doc(doc, tag, female, music_volume);
@@ -52776,6 +52795,7 @@ int level_outpost_reader(const video_t *video, unsigned doc, const char tag[5], 
     level_pvr_start(video);
     video_setup(video);
     hud_init();
+    vram_load_release();   /* the scene draws its own frames */
     lang_level_open(NULL, LANG_MODE_OUTPOST);   /* O2: the scene's text (H and O; the menu's tables went with the buffers); O3: after hud_init, whose atlas decides */
     const int finished = outpost_reader_play(doc, tag, female, music_volume);
     lang_level_close();
@@ -53287,6 +53307,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
         } else level_set_map(loaded->map);
     }
 begin_map:
+    vram_load_begin();   /* before the first disc read of this map: the disc check below */
     bsp_chunk_cur=bsp_chunk_next=0;bsp_chunk_flip_run=0;   /* F-BSP-CHUNKS: a new map or a new game starts in the outside; a checkpoint or a save names its half below */
     if((action==1 || action==5 || !campaign_valid) && !((void)disc_fs_heal("level start"), disc_prompt_ensure(map_current()))) {   /* #461: /cd reads before the package opens */   /* the map is on the other disc: INSERT DISC N (src/disc_prompt.c); B: nothing loaded, back to the menu. Every start passes here: CONTINUE, the win chain (b40 -> c10 saved first), a level select (main.c asks before it drops a running game) */
         free(loaded);loaded=NULL;
@@ -55704,6 +55725,7 @@ static void gallery_held_pass(void) {
 LEVEL_COLD
 static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, int back,
                           const char *label, const controls_map_t *map) {
+    vram_load_release();   /* a model's load is over: lazy pictures may use the queue */
     const gallery_cam_t *c = &gallery_cam;
     yaw = c->yaw; pitch = c->pitch; camera_roll = 0.0f;
     const shz_vec3_t eye = gallery_eye(c);
@@ -55806,6 +55828,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     if (!GALLERY_MODE) return 0;
     release_menu_buffers();   /* the viewer keeps the title music's stream, so its fill buffer stays; the rest goes */
     loading_title(NULL);   /* G7: LOADING */
+    vram_load_begin();   /* before the first file of the viewer opens */
     printf("GALLERY enter: %lu KB RAM free (the music's 256 KB read-ahead ring is already taken from it), %lu KB VRAM free\n", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     audio_music_stats_reset("GALLERY");
     static controls_t default_controls;
@@ -63461,6 +63484,7 @@ static unsigned mp_level_load_starts(mp_run_t *r, const map_mp_t *mm, int type) 
 static int level_multiplayer_run(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, int human_armour, const mp_net_ticket_t *online, void *native_probe) {
     campaign_error[0] = 0;
     release_menu_buffers();
+    vram_load_begin();   /* before the match's first file; the level body begins again, no harm */
     const unsigned map = MAP_MP_FIRST + mp_index;
     mp_ach_map = mp_index;
     mp_lift_n = 0;

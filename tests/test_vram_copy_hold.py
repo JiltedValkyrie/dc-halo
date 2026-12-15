@@ -1,6 +1,8 @@
-"""src/vram_copy.c on the host, against stand-ins for the SH4DER-PVR DMA queue: no video
-memory block is given back while a copy that uses it has not ended, and the waiting copy
-returns only once its copy has ended."""
+"""src/vram_copy.c on the host, against stand-ins for the SH4DER-PVR DMA queue and the KOS
+copy: a CPU copy runs only between scenes with no lazy load queued or running, and never waits
+for a disc read or for the load's own pause; a cancelled copy that has not run is dropped; a
+lazy load waits while a load is under way or a CPU copy waits; and no video memory block is
+given back while a copy that uses it has not run."""
 import os
 import shutil
 import subprocess
@@ -19,7 +21,9 @@ void thd_sleep(int ms);
 uint64_t timer_us_gettime64(void);
 """,
     "dc/pvr.h": """#pragma once
+#include <stddef.h>
 typedef void *pvr_ptr_t;
+void pvr_txr_load(const void *src, pvr_ptr_t dst, size_t count);
 """,
     "sh4der_pvrx.h": """#pragma once
 #include <stdint.h>
@@ -44,9 +48,15 @@ typedef struct {
     uint32_t area;
     volatile int32_t *done;
 } sh4der_dmaq_job_t;
+typedef struct {
+    uint32_t pauses;
+} sh4der_dmaq_t;
+const sh4der_dmaq_t *sh4der_dmaq_state(void);
 int sh4der_dmaq_push(const sh4der_dmaq_job_t *job);
 int sh4der_dmaq_wait(uint32_t timeout_us);
 unsigned sh4der_dmaq_pending(void);
+int sh4der_dmaq_pause(void);
+int sh4der_dmaq_resume(void);
 int sh4der_dmaq_init(void);
 int sh4der_dmaq_shutdown(void);
 """,
@@ -58,127 +68,241 @@ MAIN = r"""
 #include "vram_copy.h"
 #include "sh4der_dmaq.h"
 
-static volatile int32_t *last_done;
-static int busy, halted, sleeps, frees;
-static pvr_ptr_t freed;
 static sh4der_pvrx_guard_t guard;
+static sh4der_dmaq_t state;
+static unsigned queued;
+static volatile int32_t *ended[8];
+static unsigned ended_n;
+static int refuse_pause;
+static uint64_t clock_us;
+static int loads, frees;
+static pvr_ptr_t freed;
 
-/* a halted copy's channel goes idle after 4,000 reads of 1 ms: past the 3 s hang row */
-void thd_sleep(int ms) {
-    (void)ms;
-    sleeps++;
-    if (sleeps == 4000)
-        busy = 0;
-}
-uint64_t timer_us_gettime64(void) { return (uint64_t)sleeps * 1000u; }
+void thd_sleep(int ms) { (void)ms; }
+uint64_t timer_us_gettime64(void) { return clock_us += 700000u; }
 int sh4der_pvrx_dma_ok(const void *src, uint32_t bytes) { (void)src; return bytes != 0; }
-int sh4der_pvrx_vram_download_busy(void) { return busy; }
+int sh4der_pvrx_vram_download_busy(void) { return 0; }
 sh4der_pvrx_guard_t *sh4der_pvrx_guard(void) { return &guard; }
-/* the real queue's ring: 16 copies at once, a copy leaves it when its done flag is set */
-#define QUEUE_SLOTS 16
-static volatile int32_t *pushed_done[64];
-static int pushes;
-/* records are reused, so a flag pushed twice counts once */
-static int queued(void) {
-    int n = 0;
-    for (int i = 0; i < pushes; i++) {
-        int seen = 0;
-        for (int k = i + 1; k < pushes; k++)
-            seen |= pushed_done[k] == pushed_done[i];
-        n += !seen && *pushed_done[i] == 0;
-    }
-    return n;
-}
+const sh4der_dmaq_t *sh4der_dmaq_state(void) { return &state; }
+unsigned sh4der_dmaq_pending(void) { return queued; }
 int sh4der_dmaq_push(const sh4der_dmaq_job_t *job) {
-    if (queued() >= QUEUE_SLOTS)
-        return SH4DER_DMAQ_FULL;
-    last_done = job->done;
-    pushed_done[pushes++] = job->done;
+    ended[ended_n++ % 8u] = job->done;
+    queued++;
     return 0;
 }
-unsigned sh4der_dmaq_pending(void) { return 1; }
+int sh4der_dmaq_pause(void) {
+    if (refuse_pause)
+        return 0;
+    state.pauses++;
+    return 1;
+}
+int sh4der_dmaq_resume(void) { state.pauses--; return 0; }
 int sh4der_dmaq_init(void) { return 1; }
 int sh4der_dmaq_shutdown(void) { return 1; }
-/* a healthy queue copies at once; a halted one fails the job while the DMA still runs */
+/* a healthy queue empties at once; a queue with copies in it does not move in a scene or
+   while paused */
 int sh4der_dmaq_wait(uint32_t timeout_us) {
     (void)timeout_us;
-    if (guard.open)
-        return -4;
-    if (halted) {
-        if (*last_done == 0) {
-            *last_done = -1;
-            busy = 1;
-        }
-        return SH4DER_DMAQ_OFF;
-    }
-    *last_done = 1;
+    if ((guard.open || state.pauses) && queued)
+        return SH4DER_DMAQ_MISUSE;
+    for (unsigned i = 0; i < ended_n && i < 8u; i++)
+        *ended[i] = 1;
+    ended_n = 0;
+    queued = 0;
     return 0;
+}
+void pvr_txr_load(const void *src, pvr_ptr_t dst, size_t count) {
+    (void)src; (void)dst; (void)count;
+    loads++;
 }
 void __real_pvr_mem_free(pvr_ptr_t p) { frees++; freed = p; }
 void alloc_vram_free_row(void *p, void *caller) { (void)p; (void)caller; }
 void __wrap_pvr_mem_free(pvr_ptr_t p);
 
-static char block_a[32], block_b[32], block_c[32];
+static char block_a[32], block_b[32];
 static char src[64];
 
+/* The check that failed is the exit code. */
+enum {
+    PASSED,
+    FAIL_QUIET_COPY_NOT_WRITTEN,
+    FAIL_QUEUED_LOAD_NOT_EMPTIED,
+    FAIL_COPY_IN_SCENE_WRITTEN,
+    FAIL_JOB_NOT_WAITING,
+    FAIL_JOB_RAN_IN_SCENE,
+    FAIL_JOB_WAITED_FOR_DISC_READ,
+    FAIL_JOB_NOT_WRITTEN,
+    FAIL_JOB_NOT_WAITING_FOR_QUEUE,
+    FAIL_JOB_RAN_WITH_QUEUE,
+    FAIL_LAZY_STARTED_WITH_CPU_COPY_WAITING,
+    FAIL_JOB_NOT_WRITTEN_AFTER_QUEUE,
+    FAIL_CANCEL_JOB_NOT_WAITING,
+    FAIL_CANCEL_FREED_EARLY,
+    FAIL_CANCEL_NOT_DROPPED,
+    FAIL_CANCEL_WROTE,
+    FAIL_HOLD_LEFT_QUEUED,
+    FAIL_HOLD_STARTED_LAZY,
+    FAIL_RELEASE_NO_LAZY,
+    FAIL_HOLD_GATE_OPEN,
+    FAIL_HOLD_BLOCKED_COPY,
+    FAIL_HOLD_BLOCKED_JOB,
+    FAIL_RELEASE_KEPT_PAUSE,
+    FAIL_HOLD_IN_SCENE_EMPTIED,
+    FAIL_HOLD_IN_SCENE_GATE_OPEN,
+    FAIL_HOLD_IN_SCENE_STARTED_LAZY,
+    FAIL_HOLD_IN_SCENE_BLOCKED_COPY,
+    FAIL_HOLD_IN_SCENE_KEPT_PAUSE,
+    FAIL_STOP_RAN_QUEUE_UNDER_HOLD,
+    FAIL_RESTART_KEPT_OLD_PAUSE,
+    FAIL_RESTART_LOST_HOLD,
+    FAIL_RESTART_KEPT_PAUSE_AFTER_RELEASE,
+    FAIL_GIVE_UP_SET_PAUSE,
+    FAIL_GIVE_UP_RELEASE
+};
+
 int main(void) {
-    /* a copy that ends: its block goes back at once */
-    if (vram_copy(block_a, src, 32) != VRAM_COPY_DONE) return 1;
-    __wrap_pvr_mem_free(block_a);
-    if (frees != 1 || freed != block_a) return 2;
+    /* a waiting copy on a quiet bus is written at once */
+    if (vram_copy(block_a, src, 32) != VRAM_COPY_DONE || loads != 1)
+        return FAIL_QUIET_COPY_NOT_WRITTEN;
 
-    /* a halted copy: the waiting copy returns only once the channel is idle, then its block
-       goes back at once */
-    halted = 1;
-    if (vram_copy(block_b, src, 32) != VRAM_COPY_FAILED) return 3;
-    if (sleeps != 4000 || busy) return 4;
-    __wrap_pvr_mem_free(block_b);
-    if (frees != 2 || freed != block_b) return 5;
+    /* a queued lazy load ends first, then the waiting copy is written */
+    queued = 1;
+    if (vram_copy(block_a, src, 32) != VRAM_COPY_DONE || loads != 2 || queued)
+        return FAIL_QUEUED_LOAD_NOT_EMPTIED;
 
-    /* inside a frame a waiting copy is refused and queues nothing */
-    halted = 0;
+    /* inside a frame a waiting copy is refused and writes nothing */
     guard.open = 1;
-    if (vram_copy(block_b, src, 32) != VRAM_COPY_BUSY) return 6;
-    if (vram_copy(block_b, src, 32) != VRAM_COPY_BUSY) return 7;
+    if (vram_copy(block_a, src, 32) != VRAM_COPY_BUSY || loads != 2)
+        return FAIL_COPY_IN_SCENE_WRITTEN;
 
-    /* a job cancelled inside a frame: the queued copy still lands, its block waits for it */
+    /* a CPU job waits for the gap between scenes */
     vram_job_t job = { 0 };
-    if (vram_job_start(&job, block_c, src, 32, NULL) != VRAM_COPY_RUNNING) return 8;
+    if (vram_job_start(&job, block_a, src, 32, NULL) != VRAM_COPY_RUNNING)
+        return FAIL_JOB_NOT_WAITING;
+    if (vram_job_poll(&job) != VRAM_JOB_RUNNING || loads != 2)
+        return FAIL_JOB_RAN_IN_SCENE;
+    guard.open = 0;
+
+    /* ... and does not wait for a disc read, which holds the queue paused */
+    state.pauses = 1;
+    if (vram_job_poll(&job) != VRAM_JOB_DONE || loads != 3)
+        return FAIL_JOB_WAITED_FOR_DISC_READ;
+    state.pauses = 0;
+    if (job.state != VRAM_JOB_DONE)
+        return FAIL_JOB_NOT_WRITTEN;
+
+    /* a CPU job waits while a lazy load is queued: a lazy load then does not start */
+    queued = 1;
+    if (vram_job_start(&job, block_a, src, 32, NULL) != VRAM_COPY_RUNNING)
+        return FAIL_JOB_NOT_WAITING_FOR_QUEUE;
+    if (vram_job_poll(&job) != VRAM_JOB_RUNNING || loads != 3)
+        return FAIL_JOB_RAN_WITH_QUEUE;
+    vram_job_t lazy = { 0 };
+    if (vram_job_start_lazy(&lazy, block_b, src, 32, NULL) != VRAM_COPY_BUSY)
+        return FAIL_LAZY_STARTED_WITH_CPU_COPY_WAITING;
+    queued = 0;
+    if (vram_job_poll(&job) != VRAM_JOB_DONE || loads != 4)
+        return FAIL_JOB_NOT_WRITTEN_AFTER_QUEUE;
+
+    /* a job cancelled inside a frame before it ran is dropped: nothing is written, and its
+       block, freed meanwhile, goes back at the cancel */
+    guard.open = 1;
+    if (vram_job_start(&job, block_b, src, 32, NULL) != VRAM_COPY_RUNNING)
+        return FAIL_CANCEL_JOB_NOT_WAITING;
+    __wrap_pvr_mem_free(block_b);
+    if (frees != 0)
+        return FAIL_CANCEL_FREED_EARLY;
     vram_job_cancel(&job);
-    if (job.state != VRAM_JOB_IDLE) return 9;
-    __wrap_pvr_mem_free(block_c);
-    if (frees != 2) return 10;
-    *last_done = 1;   /* the copy ends after the scene's finish */
+    if (job.state != VRAM_JOB_IDLE || frees != 1 || freed != block_b)
+        return FAIL_CANCEL_NOT_DROPPED;
+    guard.open = 0;
     vram_job_pump();
-    if (frees != 3 || freed != block_c) return 11;
+    if (loads != 4)
+        return FAIL_CANCEL_WROTE;
 
-    /* a full queue: 16 copies queued, the 17th gets BUSY from the queue (no refusal counted)
-       and its record goes back */
-    static vram_job_t many[20];
-    for (int i = 0; i < 16; i++)
-        if (vram_job_start(&many[i], block_c, src, 32, NULL) != VRAM_COPY_RUNNING) return 12;
-    if (vram_job_start(&many[16], block_c, src, 32, NULL) != VRAM_COPY_BUSY) return 13;
-    if (many[16].state != VRAM_JOB_IDLE) return 14;
+    /* a loading screen call: nothing queued or running is left, no lazy load starts until
+       the first frame of play */
+    queued = 2;
+    vram_load_begin();
+    if (queued)
+        return FAIL_HOLD_LEFT_QUEUED;
+    if (state.pauses != 1)
+        return FAIL_HOLD_GATE_OPEN;
+    if (vram_job_start_lazy(&lazy, block_a, src, 32, NULL) != VRAM_COPY_BUSY)
+        return FAIL_HOLD_STARTED_LAZY;
+    /* the hold's own pause does not stop a CPU copy */
+    const int before = loads;
+    if (vram_copy(block_a, src, 32) != VRAM_COPY_DONE || loads != before + 1)
+        return FAIL_HOLD_BLOCKED_COPY;
+    if (vram_job_start(&job, block_a, src, 32, NULL) != VRAM_COPY_RUNNING)
+        return FAIL_HOLD_BLOCKED_JOB;
+    if (vram_job_poll(&job) != VRAM_JOB_DONE || loads != before + 2)
+        return FAIL_HOLD_BLOCKED_JOB;
+    vram_load_release();
+    if (state.pauses != 0)
+        return FAIL_RELEASE_KEPT_PAUSE;
+    if (vram_job_start_lazy(&lazy, block_a, src, 32, NULL) != VRAM_COPY_RUNNING)
+        return FAIL_RELEASE_NO_LAZY;
 
-    /* a full table: the 16 end but are not polled yet, so their records stay; 4 more fill the
-       20; the next gets BUSY with nothing pushed, and the refusal is said at the PVR start */
-    for (int i = pushes - 16; i < pushes; i++)
-        *pushed_done[i] = 1;
-    for (int i = 16; i < 20; i++)
-        if (vram_job_start(&many[i], block_c, src, 32, NULL) != VRAM_COPY_RUNNING) return 15;
-    const int pushed = pushes;
-    vram_job_t extra = { 0 };
-    if (vram_job_start(&extra, block_c, src, 32, NULL) != VRAM_COPY_BUSY) return 16;
-    if (pushes != pushed || extra.state != VRAM_JOB_IDLE) return 17;
+    /* a load that begins inside a scene cannot empty the queue: it says so, once, and shuts
+       the gate, so the copies already queued do not start at the scene's finish */
+    vram_job_cancel(&lazy);
+    guard.open = 1;
+    queued = 1;
+    vram_load_begin();
+    vram_load_begin();
+    if (!queued)
+        return FAIL_HOLD_IN_SCENE_EMPTIED;
+    if (state.pauses != 1)
+        return FAIL_HOLD_IN_SCENE_GATE_OPEN;
+    if (vram_job_start_lazy(&lazy, block_a, src, 32, NULL) != VRAM_COPY_BUSY)
+        return FAIL_HOLD_IN_SCENE_STARTED_LAZY;
+    /* ... and a CPU copy after the scene is not held up by those queued copies */
+    guard.open = 0;
+    if (vram_copy(block_a, src, 32) != VRAM_COPY_DONE)
+        return FAIL_HOLD_IN_SCENE_BLOCKED_COPY;
+    vram_load_release();
+    if (state.pauses != 0)
+        return FAIL_HOLD_IN_SCENE_KEPT_PAUSE;
+    /* a stop or a cancel under a load's hold leaves the queued copies queued */
+    guard.open = 1;
+    queued = 1;
+    vram_load_begin();
+    guard.open = 0;
+    vram_job_stop();
+    if (!queued || state.pauses != 1)
+        return FAIL_STOP_RAN_QUEUE_UNDER_HOLD;
+
+    /* a PVR restart under a load gives its pause back and takes it again: one pause only */
+    queued = 0;
+    ended_n = 0;
+    vram_dma_off();
+    if (state.pauses != 0)
+        return FAIL_RESTART_KEPT_OLD_PAUSE;
     vram_dma_on();
+    if (state.pauses != 1)
+        return FAIL_RESTART_LOST_HOLD;
+    vram_load_release();
+    if (state.pauses != 0)
+        return FAIL_RESTART_KEPT_PAUSE_AFTER_RELEASE;
+
+    /* a gate that will not shut does not hang the load: one row, no pause taken */
+    refuse_pause = 1;
+    vram_load_begin();
+    refuse_pause = 0;
+    if (state.pauses != 0)
+        return FAIL_GIVE_UP_SET_PAUSE;
+    vram_load_release();
+    if (state.pauses != 0)
+        return FAIL_GIVE_UP_RELEASE;
     puts("ok");
-    return 0;
+    return PASSED;
 }
 """
 
 
 class VramCopyHold(unittest.TestCase):
-    def test_block_held_until_copy_ends(self):
+    def test_cpu_copy_waits_for_a_quiet_bus(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
             self.skipTest("host C compiler unavailable")
@@ -190,18 +314,20 @@ class VramCopyHold(unittest.TestCase):
                 path.write_text(text, encoding="utf-8")
             main, exe = Path(tmp) / "main.c", Path(tmp) / "hold.exe"
             main.write_text(MAIN, encoding="utf-8")
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(stub), "-I", str(ROOT / "src"), str(main),
-                            str(ROOT / "src" / "vram_copy.c"), "-o", str(exe)], check=True)
+            built = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror",
+                                    "-I", str(stub), "-I", str(ROOT / "src"), str(main),
+                                    str(ROOT / "src" / "vram_copy.c"), "-o", str(exe)],
+                                   capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, "failed check %d" % run.returncode)
             rows = run.stdout.strip().splitlines()
             self.assertEqual(rows[-1], "ok")
-            self.assertEqual(len(rows), 4, "hang, inside-a-frame and full-table rows, once each")
-            self.assertEqual(rows[2], "VRAM COPY: 1 copy refusals (no free record) since the "
-                                      "last PVR start")
-            self.assertTrue(rows[0].startswith("VRAM COPY: waiting 3 s on 32 B to "))
-            self.assertTrue(rows[1].startswith("VRAM COPY: a waiting copy was asked for inside"))
+            self.assertEqual(len(rows), 4, "the in-frame row, the hold row, the give-up row, ok")
+            self.assertTrue(rows[0].startswith("VRAM COPY: a waiting copy was asked for inside"))
+            self.assertEqual(rows[1], "VRAM COPY: a load began inside a scene "
+                                      "(1 copies queued)")
+            self.assertTrue(rows[2].startswith("VRAM COPY: the load gave up shutting the queue"))
 
 
 if __name__ == "__main__":

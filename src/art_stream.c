@@ -44,8 +44,8 @@ static pvr_ptr_t slot_target(const art_slot_t *s) {
 /* Starts the copy of the chunk in flight: ART_WAIT when it runs or the channel is taken
    (the chunk is kept), ART_FAIL when the DMA refuses it (the buffer is freed). */
 static int flight_start(void) {
-    const int got = vram_job_start(&flight.job, slot_target(flight.owner), flight.chunk,
-                                   flight.bytes, NULL);
+    pvr_ptr_t to = slot_target(flight.owner);
+    const int got = vram_job_start_lazy(&flight.job, to, flight.chunk, flight.bytes, NULL);
     if (got != VRAM_COPY_FAILED)
         return ART_WAIT;
     flight_clear();
