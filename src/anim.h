@@ -46,6 +46,11 @@ typedef struct {
 typedef void (*anim_bad_clip_fn)(int anim, uint32_t offset, uint32_t blob_size);
 void anim_set_bad_clip_hook(anim_bad_clip_fn hook);
 
+/* 1 when the set can be read: on the console the set lies in RAM, its blob in the heap (after
+ * the program's .bss, below the top of RAM) with the clip table inside it, and it has at most
+ * ANIM_MAX_NODES nodes. A stale or overwritten set gives 0. The host checks the table only. */
+int anim_set_ok(const anim_set_t *set);
+
 typedef struct {
     int anim;       /* -1: none */
     float t;        /* frames */

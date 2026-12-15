@@ -79,6 +79,41 @@ static const entry_t *entry(const anim_set_t *s, int i) {
     return (const entry_t *)(s->table + 48 * i);
 }
 
+#define ANIM_ENTRY_BYTES 48u
+
+/* The blob holds its clip table: table and table end inside [blob, blob + blob_size). */
+static int set_table_inside(const anim_set_t *set, uintptr_t blob, uintptr_t table) {
+    if (table < blob || table - blob > set->blob_size)
+        return 0;
+    const uintptr_t left = set->blob_size - (table - blob);
+    return (uintptr_t)set->anim_count * ANIM_ENTRY_BYTES <= left;
+}
+
+#ifdef _arch_dreamcast
+#include <arch/arch.h>
+/* The linker's end of .bss (shlelf.xc _end): the heap starts after it. */
+extern char anim_heap_start[] __asm__("_end");
+
+int anim_set_ok(const anim_set_t *set) {
+    const uintptr_t top = _arch_mem_top;
+    const uintptr_t at = (uintptr_t)set;
+    if (!arch_valid_address(at) || top - at < sizeof(*set))
+        return 0;
+    const uintptr_t blob = (uintptr_t)set->blob;
+    if (blob < (uintptr_t)anim_heap_start || blob >= top || set->blob_size > top - blob)
+        return 0;
+    if (!set_table_inside(set, blob, (uintptr_t)set->table))
+        return 0;
+    return set->node_count <= ANIM_MAX_NODES;
+}
+#else
+int anim_set_ok(const anim_set_t *set) {
+    if (!set || !set->blob || set->node_count > ANIM_MAX_NODES)
+        return 0;
+    return set_table_inside(set, (uintptr_t)set->blob, (uintptr_t)set->table);
+}
+#endif
+
 int anim_find(const anim_set_t *s, const char *name) {
     for (int i = 0; i < s->anim_count; i++)
         if (!strncmp(entry(s, i)->name, name, 31))

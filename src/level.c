@@ -12985,10 +12985,13 @@ static void beam_bounds(const placement_t *pl, const device_t *dev, float centre
 #define BEAM_SOFT(m) 0
 #define BEAM_ANY(m) 0
 #endif
+static int anim_set_usable(const model_t *m, const anim_set_t *set, anim_mat_t skin[]);
 static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]) {
     anim_orient_t o[ANIM_MAX_NODES];
     anim_mat_t world[ANIM_MAX_NODES], root;
     const anim_set_t *set = &m->graph->set;
+    if (!anim_set_usable(m, set, skin))
+        return;
     anim_orient_bind(m->data + m->off[0], m->nodes, o);
     int n = anim_frame_count(set, m->device_position_anim);
     if (n > 0) {
@@ -14212,6 +14215,29 @@ static void __attribute__((constructor)) anim_bad_clip_install(void) {
     anim_set_bad_clip_hook(anim_bad_clip_row);
 }
 
+/* The model's set is fit to read (anim_set_ok), else it draws at its bind pose: one row and one
+ * crash-screen crumb a run name the model, the set and its blob (a stale or overwritten graph). */
+static int anim_set_usable(const model_t *m, const anim_set_t *set, anim_mat_t skin[]) {
+    static uint8_t said;
+    if (anim_set_ok(set))
+        return 1;
+    for (unsigned n = 0; n < m->nodes && n < ANIM_MAX_NODES; n++)
+        anim_mat_identity(&skin[n]);
+    if (said)
+        return 0;
+    said = 1;
+    const void *blob = NULL;
+    if (arch_valid_address((uintptr_t)set))
+        blob = set->blob;
+    char crumb[48];
+    printf("ANIM BAD SET: model tag %08lx set %p blob %p\n", (unsigned long)m->tag,
+           (const void *)set, blob);
+    snprintf(crumb, sizeof(crumb), "BAD SET %08lx %p %p", (unsigned long)m->tag,
+             (const void *)set, blob);
+    crash_crumb(crumb, 0, 0);
+    return 0;
+}
+
 /* A model that can be posed by the vehicle overlays: a graph over exactly its nodes (convert_anims.py --vehicles bakes it that way). */
 static int vehicle_posable(const model_t *m) {
     return m->graph && m->rig && m->graph->set.node_count == m->nodes && m->nodes <= ANIM_MAX_NODES;
@@ -14237,6 +14263,8 @@ static void pose_vehicle(const model_t *m, const vehicle_pose_t *vp, anim_mat_t 
     anim_mat_t world[ANIM_MAX_NODES], root;
     const anim_set_t *set = &m->graph->set;
     anim_pose_tag = m->tag;
+    if (!anim_set_usable(m, set, skin))
+        return;
     anim_orient_bind(m->data + m->off[0], m->nodes, o);
     /* unit_open / unit_close (work item F): the state's base clip replaces the default orientations, blended in from the pose before it */
     if (vp->door_clip >= 0) anim_orient_state(set, vp->door_clip, vp->door_frame, vp->door_prev_clip, vp->door_prev_frame, vp->door_blend, o);
@@ -21611,6 +21639,8 @@ static void pose_placement_b(const model_t *m, const animator_t *a, int cinema_a
     const anim_set_t *set = cinema_anim ? &m->cinema_set : &m->graph->set;
     const rig_t *rig = cinema_anim ? m->cinema_rig : m->rig;
     anim_pose_tag = m->tag;
+    if (!anim_set_usable(m, set, skin))
+        return;
     anim_mat_identity(&root);
     anim_orient_base(set, a->anim, a->t, o);
     if (emotion1 > 0 && m->emotion_anim >= 0 && emotion1 - 1 < anim_frame_count(&m->graph->set, m->emotion_anim)) {   // units.c:11460-11468: only a frame the clip has
@@ -21698,6 +21728,8 @@ static void pose_layers(const model_t *m, const pose_layers_t *l, anim_mat_t ski
     anim_mat_t world[ANIM_MAX_NODES], root;
     const anim_set_t *set = &m->graph->set;
     anim_pose_tag = m->tag;
+    if (!anim_set_usable(m, set, skin))
+        return;
     anim_mat_identity(&root);
     anim_orient_base(set, l->base_anim, l->base_t, o);
     if (l->fire_anim >= 0) anim_orient_overlay(set, l->fire_anim, l->fire_frame, 1.0f, o);
