@@ -49,10 +49,6 @@ int vram_job_start(vram_job_t *job, pvr_ptr_t vram, const void *src, uint32_t by
                    void *own);
 int vram_job_start_dir(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint32_t bytes,
                        void *own);
-/* A copy into part of a block: offset bytes from the block's start. Use it, not a pointer
-   into the block, so a free of the block waits for the copy. */
-int vram_job_start_part(vram_job_t *job, pvr_ptr_t block, uint32_t offset, const void *src,
-                        uint32_t bytes, void *own);
 int vram_job_poll(vram_job_t *job);
 void vram_job_cancel(vram_job_t *job);
 void vram_job_pump(void);
