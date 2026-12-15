@@ -61,6 +61,10 @@ static void flight_wait(void) {
         thd_pass();   /* the disc reader holding the queue's gate gets to run */
 }
 
+static pvr_ptr_t slot_target(const art_slot_t *s) {
+    return (pvr_ptr_t)((uint8_t *)s->memory + s->done);
+}
+
 /* Starts the copy of the chunk in flight: ART_WAIT when it runs or the channel is taken
    (the chunk is kept), ART_FAIL when the DMA refuses it (the buffer is freed). */
 static int flight_start(void) {
@@ -186,7 +190,7 @@ int art_slot_chunk_now(art_slot_t *s, const credits_art_row_t *row, const art_so
     const uint32_t n = chunk_length(s, row, src);
     if (chunk_read(s, row, src, n))
         return ART_FAIL;
-    if (vram_copy_part(s->memory, s->done, src->chunk, n) != VRAM_COPY_DONE)
+    if (vram_copy(slot_target(s), src->chunk, n) != VRAM_COPY_DONE)
         return ART_FAIL;
     s->done += n;
     return ART_READ;

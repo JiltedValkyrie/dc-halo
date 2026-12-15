@@ -267,7 +267,7 @@ static void progress_draw(size_t done,size_t total,int known) {
                 line(pixels,text_rows,LOADING_HEAD_X(th),top,banner,FONT_SMALL,argb4444(th->mute),100);
             }
             const int copied=vram_copy(texture,pixels,512*(unsigned)text_rows*2);
-            vram_free(pixels);
+            free(pixels);
             if(copied!=VRAM_COPY_DONE) {
                 text_copy_failed(copied);
                 if (texture != held_sheet)

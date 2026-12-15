@@ -196,8 +196,6 @@ $(MP_VERSION_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/mp/version.o: $(MP_VERSION_STAMP)
 build/mp/version.o: EXTRA_CFLAGS += -include $(MP_VERSION_STAMP)
-# KOS pvr_state, read by the hang page
-build/mp/crash_screen.o: EXTRA_CFLAGS += -I$(KOS_BASE)/kernel/arch/dreamcast/hardware/pvr
 build/mp/level.o: $(BENCH_STAMP) $(X10PERF_STAMP) $(ARENA_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
 build/mp/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)

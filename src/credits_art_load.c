@@ -7,7 +7,6 @@
 #include "menu_buffers.h"
 #include "dce_mem.h"
 #include "art_stream.h"
-#include "vram_copy.h"
 
 typedef art_slot_t slot_t;   /* resident and loading are picture indices */
 
@@ -27,7 +26,6 @@ static picture_stats_t stats[2];   /* by slot */
 /* The 64 KB staging chunk a picture is read through on its way to video memory (a PVR store-queue copy needs main RAM as the source): taken in credits_art_open, freed in
  * credits_art_close, NULL outside the roll. It was a static array in .bss (docs/archive/campaign/RAM_DEGRADE_LADDER.md F3). */
 static mb_slot_t chunk_slot;
-static size_t chunk_freed;   /* what the last close gave back; 0 while a copy keeps it */
 static void *alloc32(size_t bytes) { return memalign(32, bytes); }
 static uint64_t last_chunk_ms;
 static uint32_t all_chunks, all_ms, worst_chunk_ms, pictures_loaded;   /* the roll's summary */
@@ -198,13 +196,12 @@ void credits_art_close(void) {
             pvr_mem_free(slot[s].memory);
         art_slot_clear(&slot[s]);
     }
-    chunk_freed = chunk_slot.p && vram_free(chunk_slot.p) ? chunk_slot.bytes : 0;
-    chunk_slot.p = NULL;
-    mb_slot_release(&chunk_slot);   /* clears the slot's size */
+    mb_slot_release(&chunk_slot);
 }
 
 /* The chunk's bytes back to the heap (and the file and video slots closed with it): what release_menu_buffers counts. Idempotent. */
 size_t credits_art_release(void) {
+    const size_t held = chunk_slot.p ? chunk_slot.bytes : 0;
     credits_art_close();
-    return chunk_freed;
+    return held;
 }

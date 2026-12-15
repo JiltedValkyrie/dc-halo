@@ -92,7 +92,7 @@ int menu_banner_load(int set) {
         if (copied != VRAM_COPY_DONE) {
             printf("MENU BANNER: %s banner %lu not copied to video memory (%d)\n",
                    pak_name[set], (unsigned long)i, copied);
-            vram_free(stage);
+            free(stage);
             fclose(f);
             free_all();
             return 0;

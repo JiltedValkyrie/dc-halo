@@ -126,8 +126,6 @@ $(VERSION_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/version.o: $(VERSION_STAMP)
 build/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)
-# KOS pvr_state, read by the hang page
-build/crash_screen.o: EXTRA_CFLAGS += -I$(KOS_BASE)/kernel/arch/dreamcast/hardware/pvr
 
 # SHADOW_BENCH=1 (make argument or environment): the DREAMCAST MAGIC shadow bench (level.c sb_draw) for a bench image; 0, the default,
 # compiles it out. The stamp rebuilds level.o whenever the value changes, so a bench object never reaches a normal image.

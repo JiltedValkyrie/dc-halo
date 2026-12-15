@@ -348,7 +348,7 @@ static const char *row_load(const uint8_t *pak, size_t size, uint32_t vram_reser
     }
     twiddle4_pack(pixels, bytes, f + glyph_end, ROW_ATLAS_W, h, th);
     const char *why = row_upload(pixels, bytes, th);
-    vram_free(pixels);
+    free(pixels);
     return why;
 }
 

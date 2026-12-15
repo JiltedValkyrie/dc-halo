@@ -130,7 +130,7 @@ static void copies_free(void) {
             pvr_mem_free(plasma.vram[k]);
         plasma.vram[k] = NULL;
     }
-    vram_free(plasma.ram);
+    free(plasma.ram);
     plasma.ram = NULL;
     plasma.front = PLASMA_NONE;
     plasma.sending = PLASMA_NONE;

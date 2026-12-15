@@ -88,7 +88,7 @@ void ja_glyphs_close(void) {
                (unsigned long)late_draws);
     late_draws = 0;
     if (st && st->pool.dropped) printf("JA GLYPHS: %lu glyph draw(s) found no free slot this level (%u slots, %u KB of VRAM)\n", (unsigned long)st->pool.dropped, GLYPH_POOL_SLOTS, (unsigned)(GLYPH_POOL_BYTES / 1024u));   /* once per level: a frame wanted more distinct glyphs than the pool holds */
-    vram_free(st);   /* the copy reads st->texels */
+    free(st);
     st = NULL;
     if (tex) pvr_mem_free(tex);
     tex = NULL;

@@ -20,45 +20,8 @@ enum {
     VRAM_COPY_DONE = 0,
     VRAM_COPY_BUSY = -1,      /* the queue is full: try again later */
     VRAM_COPY_FAILED = -2,    /* a source or length the DMA cannot take, or the queue is off */
-    VRAM_COPY_RUNNING = -3,   /* a job's copy is queued or under way */
-    VRAM_COPY_STUCK = -4      /* a waiting copy did not end in time: it may still run, so keep
-                                 its source and its block (the block is held against a free) */
+    VRAM_COPY_RUNNING = -3    /* a job's copy is queued or under way */
 };
-
-/* The queue's last call and state, for the hang page and the stuck rows. */
-enum {
-    VRAM_OP_NONE = 0,
-    VRAM_OP_COPY,
-    VRAM_OP_JOB_START,
-    VRAM_OP_JOB_CANCEL,
-    VRAM_OP_DRAIN,
-    VRAM_OP_GD_PAUSE,
-    VRAM_OP_GD_RESUME,
-    VRAM_OP_RELEASE,
-    VRAM_OP_INIT
-};
-
-enum {
-    VRAM_Q_OFF = 0,
-    VRAM_Q_ON,
-    VRAM_Q_PAUSED,
-    VRAM_Q_DRAINING,
-    VRAM_Q_HALTED
-};
-
-typedef struct {
-    uint32_t state;           /* VRAM_Q_* */
-    uint32_t op;              /* VRAM_OP_*: the last call */
-    uint32_t vram;            /* its video memory address */
-    uint32_t ram;             /* its RAM address */
-    uint32_t bytes;           /* its length */
-    uint32_t pending;         /* jobs pushed and not finished */
-    uint32_t pauses;          /* disc-read pauses not yet resumed */
-    uint32_t stuck;           /* waits that ran out of time since the last PVR start */
-} vram_snapshot_t;
-
-/* Plain words, safe to call inside an interrupt (the hang page). */
-void vram_snapshot(vram_snapshot_t *out);
 
 enum {
     VRAM_JOB_IDLE = 0,
@@ -82,13 +45,6 @@ typedef struct {
 } vram_job_t;
 
 int vram_copy(pvr_ptr_t vram, const void *src, uint32_t bytes);
-/* As vram_copy, to `offset` bytes into `block` (a pvr_mem_malloc pointer); a free of the block
-   waits for the copy, wherever in it the copy lands. */
-int vram_copy_part(pvr_ptr_t block, uint32_t offset, const void *src, uint32_t bytes);
-/* free() for a heap buffer a copy may use: a copy that has not ended takes it and frees it
-   at its end. Heap pointers only (malloc, memalign).
-   1: freed now; 0: a copy keeps it. */
-int vram_free(void *p);
 int vram_job_start(vram_job_t *job, pvr_ptr_t vram, const void *src, uint32_t bytes,
                    void *own);
 int vram_job_start_dir(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint32_t bytes,
@@ -100,7 +56,7 @@ int vram_job_start_part(vram_job_t *job, pvr_ptr_t block, uint32_t offset, const
 int vram_job_poll(vram_job_t *job);
 void vram_job_cancel(vram_job_t *job);
 void vram_job_pump(void);
-int vram_job_stop(void);   /* 1: the queue is empty. 0: a copy may still run, keep its memory */
+void vram_job_stop(void);
 int vram_channel_free(void);
 void vram_dma_on(void);
 void vram_dma_off(void);
