@@ -11996,6 +11996,15 @@ static int mp_shine_preset_off(const video_t *video) {
     return preset < VIDEO_PRESET_FIDELITY;
 }
 
+/* The first person arms in a match: no armour glint and no reflection pass when the preset
+ * turns the Spartans' shine off (the gun keeps its own). */
+static void fp_arms_shine_set(void) {
+    const int off = mp_mode && mp_shine_off;
+    draw_spartan_shine = !off;
+    if (off)
+        draw_env_on = 0;
+}
+
 /* A match Spartan's sheen, visor shine and armour glint: off when the preset says so
  * (mp_shine_off), except on the local player's own dead body. Kept out of line: inlined, it
  * grew draw_models' hot loop. */
@@ -25115,7 +25124,7 @@ static void draw_models(int translucent) {
             if (placement_halo[i].brightness > 0.0f) placement_halo_draw(&placements[i], &placement_halo[i]);
         }
 #if DCE_MULTIPLAYER
-    draw_spartan_shine = 1;   /* draws after this one (the first person arms) keep their glint */
+    draw_spartan_shine = 1;   /* the first person gun keeps its glint (the arms set their own) */
 #endif
 }
 
@@ -26221,7 +26230,13 @@ static void draw_viewmodel(int translucent) {
             viewmodel_env(armsmodel, &pl, light);
             build_ctx(armsmodel, &pl, fp_skin_arms, light);
             draw_tier = fp_arms_tier;
+#if DCE_MULTIPLAYER
+            fp_arms_shine_set();
+#endif
             draw_regions(armsmodel, 0, translucent, 0);
+#if DCE_MULTIPLAYER
+            draw_spartan_shine = 1;
+#endif
             if (translucent && gameplay.player.shield_damage > 0.0f) draw_shield_arms(armsmodel);   /* zero cost while the shield was not hit (one compare) */
             draw_tier = hero_tier;
         }
