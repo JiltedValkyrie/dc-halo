@@ -6,7 +6,10 @@ counts the effects\\ and weapons\\ ones). This tool walks the tags a match can r
                  materials (bullet impacts), falling damage and first person interface, followed through every tag reference; the effects\\ and weapons\\ pictures reached.
   Halo 2 arena   the same globals and vehicle palette of the host map, the Halo CE items the arena's rows name (export_netgame_h2 swaps), the Halo 2 guns the arena
                  places or starts with (their pictures in bitmaps.pak, h2_weapon_model BITMAP_TAG_BASE + 64 x gun), one colour of the Halo 2 arms, the gun icons and the body.
-  Ocean          Zanzibar's sky reflection (256 x 256 RGB565, 128 KB) and Damnation's (64 x 64, 8 KB), uploaded on the first water frame (src/level.c og_env).
+                 Its imported Halo CE vehicles (mp_maps.MP_VEHICLE_ARENAS: the Banshee,
+                 the Wraith) are walked in their donor map, from the vehicle and its gun.
+                 The Halo 2 gun turret is not: it has no effects\\ or weapons\\ pictures.
+  Ocean         Zanzibar's sky reflection (256 x 256 RGB565, 128 KB) and Damnation's (64 x 64, 8 KB), uploaded on the first water frame (src/level.c og_env).
 A picture counts whole (every bitmap of its tag), rounded to 32 B as the PVR allocates.
 
 In play a picture that does not fit pushes out the one drawn longest ago, which comes back
@@ -80,9 +83,28 @@ def lazy_pictures(host):
     return {r["name"]: sum(aligned(d.get("bytes", 0)) for d in r.get("data", [])) for r in rows if r["name"].startswith(LAZY_PREFIXES)}
 
 
-def ce_demand(m, lazy, roots):
+def ce_paths(m, lazy, roots):
+    """the host's first-use pictures (lazy) that roots reach in map m, by path"""
     seen = walk(m, roots)
-    return sum(lazy[t.path] for t in m.tags if t.id in seen and t.cls == "bitm" and t.path in lazy)
+    return {t.path for t in m.tags if t.id in seen and t.cls == "bitm" and t.path in lazy}
+
+
+def vehicle_paths(arena, lazy, donors):
+    """the host's first-use pictures the arena's imported Halo CE vehicles reach in their donor
+    maps (mp_banshee.VEHICLES); donors caches each donor map once"""
+    import mp_banshee
+    import mp_maps
+    paths = set()
+    for name in mp_maps.MP_VEHICLE_ARENAS.get(arena, ()):
+        cfg = mp_banshee.VEHICLES[name]
+        if "donor" not in cfg:
+            continue   # the Halo 2 gun turret: no effects\ or weapons\ pictures
+        if cfg["donor"] not in donors:
+            donors[cfg["donor"]] = ht.load_map(cfg["donor"])
+        dm = donors[cfg["donor"]]
+        roots = [dm.tag("vehi", cfg["type"]), dm.tag("weap", cfg["gun"])]
+        paths |= ce_paths(dm, lazy, roots)
+    return paths
 
 
 def h2_demand(pak, gun_numbers):
@@ -100,16 +122,21 @@ def demands(host):
     lazy = lazy_pictures(host)
     common = refs(m, glob, GLOBAL_ROOTS)
     out = []
-    ce = ce_demand(m, lazy, common + refs(m, scen, SCENARIO_ROOTS))
+    ce = sum(lazy[p] for p in ce_paths(m, lazy, common + refs(m, scen, SCENARIO_ROOTS)))
     out.append((host, ce + OCEAN.get(host, 0), dict(halo_ce=ce, ocean=OCEAN.get(host, 0))))
     pak = pak_rows(host)
     by_path = {t.path: t for t in m.tags if t.cls in ("weap", "eqip", "itmc")}
+    donors = {}
     for arena in guns.arenas_of(host):
         placed = guns.placed_paths(arena)
-        ce = ce_demand(m, lazy, common + refs(m, scen, ("vehicle palette",)) + [by_path[p] for p in placed if p in by_path])
+        ce_set = ce_paths(m, lazy, common + refs(m, scen, ("vehicle palette",))
+                          + [by_path[p] for p in placed if p in by_path])
+        own = vehicle_paths(arena, lazy, donors) - ce_set
         numbers = {guns.index(g) for g in guns.GUNS if g["weapon"] in placed}
         gun_b, kit_b = h2_demand(pak, numbers)
-        parts = dict(halo_ce=ce, halo2_guns=gun_b, halo2_arms_icons_body=kit_b, ocean=OCEAN.get(arena, 0))
+        parts = dict(halo_ce=sum(lazy[p] for p in ce_set),
+                     imported_vehicles=sum(lazy[p] for p in own), halo2_guns=gun_b,
+                     halo2_arms_icons_body=kit_b, ocean=OCEAN.get(arena, 0))
         out.append((arena, sum(parts.values()), parts))
     return out
 
