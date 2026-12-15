@@ -66,6 +66,9 @@ NO_DAMAGE, NO_SPATTER, NO_BODY = 0xFF, 0xFF, 0xFFFF
 # by vehicle tag, src/weapon.c).
 #   seat_entry: (biped, seat label) whose enter clip gives the seat's entry point when the player biped has none (F-MMP-WRAITH, DEPARTURE: the CE Wraith's
 #   only seat has an Elite enter clip only; the seat is cleared of DCVH_SEAT_NOT_ENTERABLE so players and bots get in and out with no clip).
+#   no_camera_marker: True clears every seat's camera marker, so the seat camera looks at
+#   the vehicle's centre of mass, as the Halo 2 Scorpion's does (the CE Wraith's "driver
+#   camera" marker sits high on the hull).
 #   effects: True when the gun's hits and blasts get camera (CAM1) and rumble (RMB1) rows from the
 #   donor's Halo CE damage effects (append_effects); without it the trailer is copied unchanged.
 #   emitters: the gun's projectiles whose look is their tag's particle effect (export_attachments
@@ -77,6 +80,7 @@ VEHICLES = {
                 "effects": True},
     "wraith": {"donor": "b40", "name": "Wraith", "type": "vehicles\\wraith\\wraith", "gun": "vehicles\\wraith\\wraith mortar",
                "seat_entry": ("characters\\elite\\elite", "wraith-driver"),
+               "no_camera_marker": True,
                "emitters": ("vehicles\\wraith\\wraith mortar",)},
     # The Halo 2 gun turret, read from the arena's own Halo 2 map (h2_vehicle.virtual_donor).
     # fire_sound per arena: "h2" its own Halo 2 sound (mp_h2_sounds.VEHICLE_GUN_SOUNDS), "host"
@@ -446,6 +450,14 @@ def open_seats(model, index, label, offset):
             s["enter_offset"] = tuple(float(x) for x in offset)
             n += 1
     return n
+
+
+def clear_camera_markers(model, index):
+    """The seats of type `index` with no camera marker: the seat camera looks at the
+    vehicle's centre of mass (no_camera_marker)."""
+    t = model["types"][index]
+    for s in model["seats"][t["first_seat"]:t["first_seat"] + t["seat_count"]]:
+        s["camera_marker"] = ""
 
 
 def base_model(cont, host):
@@ -1527,6 +1539,8 @@ def run(host_dir, assets):
             model, index = append_vehicle(model, s["donor"]["vehicles"], s["tags"], s["model"], s["antr"], s["cfg"]["type"])
             if index != len(host_vehicles["types"]) + j:
                 raise ValueError(f"{a}: the {s['cfg']['name']} type is {index}, export_vehicles_h2 placed it at {len(host_vehicles['types']) + j}")
+            if s["cfg"].get("no_camera_marker"):
+                clear_camera_markers(model, index)
             if s["entry"]:
                 label, offset, biped = s["entry"]
                 if open_seats(model, index, label, offset) != 1:
