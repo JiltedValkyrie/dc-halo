@@ -22950,7 +22950,9 @@ static void actor_veil_frame(float dt) {
 #endif
     gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);   /* a match: no distance cap (plan section 5) */
     gameplay_set_perception(PERCEPTION_NOW());   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
-    ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);   /* #122 DEBUG RENDER: GRENADE FLEE (session only, default off: units ignore grenades) */
+    ai_set_grenade_flee(1);   /* units run from a live grenade */
+    /* DEBUG RENDER GRENADE PROBE (this session only, default off): the mover's walk probe */
+    ai_set_grenade_probe((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);
     const unsigned ai_base = (campaign_mode || firefight_mode) && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u;   /* F-AI-RELEASE-ON: the five ON in the campaign; Lead call 2026-12-05: FIREFIGHT and dev / PARITYTEST images too */
     const unsigned ai_bits = menu_dev_image ? ai_base & ~dbg_bits : ai_base;   /* a dev image's DEBUG > AI bit set = that switch OFF (session only, never saved) */
     const int hens_on = ai_base && !(menu_dev_image && (dbg_bits & MENU_DBG_AI_HENS_EYES));   /* F-AI-HENS-EYES: ON by default in campaign + Firefight (2026-12-07, release too); a dev image's DEBUG bit set = OFF (session only, never saved); player, MP and cinema exact */

@@ -191,9 +191,13 @@ typedef struct {
  * ai_world_t member: every positional initialiser would break); the `user` is the ai_world_t's. NULL (the default): no danger zones. */
 typedef int (*ai_vehicle_danger_fn)(void *user, const float pos[3], float out[7]);
 void ai_set_vehicle_danger(ai_vehicle_danger_fn fn);
-/* #122 Halo: DCE DEPARTURE (2026-11-08, F-GRENADE-FLEE-OFF): 1 = units notice a live grenade and dive or walk out of its zone (F-AI-GRENADE-DANGER, OpenCE
- * actions.c:4432); 0 (the default, every image) = they ignore grenades: no zone, no notice, no flee probes. DEBUG > RENDER GRENADE FLEE sets it, this session only. */
+/* 1 (every image): units notice a live grenade and dive or walk out of its zone
+ * (OpenCE actions.c:4432). 0: they ignore grenades (tests). */
 void ai_set_grenade_flee(int on);
+/* 0 (the default): a unit's grenade walk is checked by two point rays (a wall ray and a
+ * floor ray under its end), as the multiplayer bots do. 1: by the mover's walk probe
+ * (DEBUG RENDER GRENADE PROBE). */
+void ai_set_grenade_probe(int on);
 /* #441 DEBUG > AI > AI DETOUR MEMO (dev images, session only): a stuck unit takes the detour another unit found at the same spot (0.25 wu cell, same waypoint, same kind) for 30 s instead of probing the six
  * headings again; off = the rings, byte for byte. Stats: answers with a detour, answers 'none', stores. A Dreamcast departure (docs/plans/FEATURE_GAPS.md F-AI-PERF-441). */
 void ai_set_detour_memo(int on);

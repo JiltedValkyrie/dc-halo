@@ -165,6 +165,12 @@ static const gameplay_dive_ops_t stub_dive_ops = { stub_dive_ticks, stub_dive_mo
 static int body_probes;   /* #122 F-GRENADE-STAGGER: the body probes of a tick */
 static float count_body_trace(void *user, const float a[3], const float b[3]) { body_probes++; return stub_body_trace(user, a, b); }
 #endif
+/* #656: the cheap grenade walk test. A wall toward +x for a level ray; a floor under every end but those with y > 4 */
+static float wall_east_trace(void *user, const float a[3], const float b[3]) {
+    (void)user;
+    if (b[2] < a[2] - 1.0f) return b[1] > 4.0f ? 1.0f : 0.5f;
+    return b[0] > a[0] + 0.01f ? 0.0f : 1.0f;
+}
 static int away(const gameplay_actor_t *m) { return m->goal_valid && fabsf(m->goal[0] - 3.25f) < 1e-3f; }   /* the grenade test's walk-off goal: 2.25 + 3.5 + 1 west of a grenade at x 10 */
 static const gameplay_world_t stub_world = { .trace = stub_trace, .move = stub_move };
 static const float far_feet[3] = { 0.0f, 100.0f, 0.0f };
@@ -1188,6 +1194,7 @@ int main(int argc, char **argv) {
         ai_update(&state, &d, &campaign, &game, &gw);
         CHECK(!away(m) && !(m->flags & GP_ACTOR_DANGER));   /* #122 F-GRENADE-FLEE-OFF: the default, the grenade is ignored */
         ai_set_grenade_flee(1);   /* DEBUG RENDER GRENADE FLEE on: the OpenCE flee below */
+        ai_set_grenade_probe(1);   /* the mover's walk probe: the numbers below pin it */
         ai_set_grenade_stagger(0);   /* #122 F-GRENADE-STAGGER off: the OpenCE timing these numbers pin (the staggered walk has its own block below) */
         m->goal_valid = 0; m->ai_flags = 0;
         ai_update(&state, &d, &campaign, &game, &gw);
@@ -1303,6 +1310,7 @@ int main(int argc, char **argv) {
         dive_clip_ticks = 12;
         gameplay_set_dive_ops(&stub_dive_ops);
         ai_set_grenade_flee(1);   /* #122: the grenade dives below need the debug switch; the vehicle dive does not */
+        ai_set_grenade_probe(1);
         ai_set_grenade_stagger(0);   /* the OpenCE timing */
         ai_world_t dw = { NULL, NULL, stub_ai_trace, NULL, stub_body_trace, NULL };
         ai_set_vehicle_danger(stub_vehicle_danger);
@@ -1402,6 +1410,7 @@ int main(int argc, char **argv) {
             ai_set_vehicle_danger(NULL);
             gameplay_set_grenade_defs(7, 8);
             ai_set_grenade_flee(1);
+            ai_set_grenade_probe(1);
             ai_set_grenade_stagger(mode);
             ai_world_t cw = { NULL, NULL, stub_ai_trace, NULL, count_body_trace, NULL };
             gameplay_projectile_t *p = &game.projectiles[0];
@@ -1427,6 +1436,25 @@ int main(int argc, char **argv) {
         CHECK(reacted[0] == 1 && reacted[1] >= 1 && reacted[1] <= (int)4);   /* the stagger: every unit walks within its first 4 ticks */
         CHECK(max_tick[1] <= 2 && max_tick[1] < max_tick[0]);   /* at most two units share a look tick of four */
         CHECK(total[1] <= total[0]);
+        /* #656 the cheap walk test (no mover probe): the away side (+x) is a wall, so the unit takes another side with no body probe */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        ai_set_vehicle_danger(NULL);
+        ai_set_grenade_flee(1);
+        ai_set_grenade_probe(0);
+        gameplay_projectile_t *cp = &game.projectiles[0];
+        memset(cp, 0, sizeof(*cp));
+        cp->active = 1; cp->def = 7; cp->action = GP_PA_NONE; cp->owner = -1; cp->faction = GP_PLAYER; cp->pos[0] = 10.0f;
+        ai_world_t cheap = { NULL, NULL, wall_east_trace, NULL, count_body_trace, NULL };
+        gameplay_actor_t *cm = &game.actors[1];
+        cm->pos[0] = 11.5f; cm->pos[1] = 0.0f; cm->pos[2] = 0.0f; cm->goal_valid = 0; cm->ai_flags = 0;
+        body_probes = 0;
+        for (int t = 0; t < 12; t++) ai_update(&state, &d, &campaign, &game, &cheap);
+        CHECK(body_probes == 0);
+        CHECK(cm->goal_valid && cm->goal[0] <= cm->pos[0] + 0.01f && hypotf(cm->goal[0] - 10.0f, cm->goal[1]) > 5.7f);
+        cp->active = 0;
+        ai_update(&state, &d, &campaign, &game, &cheap);
+        ai_set_grenade_probe(1);
         /* a grenade one tick from going off: the unit still walks off (no fuse rule: OpenCE walks or dives, actions.c:4612-4617) */
         setup();
         ai_reset(&state, &campaign, &d);

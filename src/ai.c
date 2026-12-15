@@ -863,8 +863,10 @@ static int steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float
 static void discard_position(ai_unit_t *u, int i);
 static ai_vehicle_danger_fn vehicle_danger_fn;
 void ai_set_vehicle_danger(ai_vehicle_danger_fn fn) { vehicle_danger_fn = fn; }
-static int grenade_flee;   /* #122 F-GRENADE-FLEE-OFF: 0 by default (ai.h ai_set_grenade_flee) */
+static int grenade_flee;   /* 1: units notice a live grenade and flee it (ai_set_grenade_flee) */
 void ai_set_grenade_flee(int on) { grenade_flee = on != 0; }
+static int grenade_probe;   /* 0: a grenade walk is checked by two rays; 1: by the mover's probe */
+void ai_set_grenade_probe(int on) { grenade_probe = on != 0; }
 /* #122 GREN STAGGER (2026-11-08, F-GRENADE-STAGGER; DEPARTURE, timing only): OpenCE asks every unit about the grenade each tick and finds the escape with its probes at once
  * (actions.c:4432 handle_danger_avoidance, :3999 find_escape). With the flee on and this on (the default), for a grenade's zone only (a vehicle's keeps the OpenCE path):
  * a unit not walking off asks on its own tick of GREN_STAGGER ((tick + slot) % 4), its acknowledgement counting the 4 ticks (the notice lands 28-31 ticks after sight, OpenCE 29);
@@ -1132,6 +1134,22 @@ static int gren_place(const gameplay_actor_t *a, const float zone[9], int slot, 
     flee_cache[slot].live = GREN_STAND;
     return 0;
 }
+#define GREN_FLOOR_DROP 3.0f   /* wu under the feet where a grenade walk's end must find floor */
+#define GREN_RAY_CLEAR 0.999f   /* a ray that reaches this fraction of its length is clear */
+/* The cheap test of a grenade walk, as the multiplayer bots do it (no mover probe): a wall
+ * ray to the end at chest height, then a floor ray under the end. A flyer needs the first. */
+static int gren_goal_clear(const ai_world_t *w, const gameplay_actor_t *a, const float goal[3]) {
+    if (!w->trace)
+        return 1;
+    const float from[3] = { a->pos[0], a->pos[1], a->pos[2] + AI_PATH_LIFT };
+    const float to[3] = { goal[0], goal[1], from[2] };
+    if (w->trace(w->user, from, to) < GREN_RAY_CLEAR)
+        return 0;
+    if (gp_kind_flies(a->kind))
+        return 1;
+    const float down[3] = { goal[0], goal[1], a->pos[2] - GREN_FLOOR_DROP };
+    return w->trace(w->user, to, down) < GREN_RAY_CLEAR;
+}
 static int gren_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gameplay_actor_t *a, int slot, const float zone[9], int look) {
     zone_line_t l;
     zone_line(a->pos, zone, 1, &l);
@@ -1152,7 +1170,16 @@ static int gren_escape(const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gamepla
         zone_line(flee_cache[slot].goal, zone, 1, &gl);
         if (gl.dist < escape && !gren_place(a, zone, slot, flee_cache[slot].side)) return 0;   /* the zone moved onto the walk's end: the same side again, heading only */
     }
-    if (look && (flee_cache[slot].confirm || steer_tick - flee_cache[slot].tick >= GREN_RELOOK) && (!w->body_trace || steer_take(slot, 1))) {   /* the confirm / re-look probe, on the unit's look tick */
+    const int relook = steer_tick - flee_cache[slot].tick >= GREN_RELOOK;
+    const int due = look && (flee_cache[slot].confirm || relook);
+    if (due && !grenade_probe) {   /* two point rays, no mover probe, no budget */
+        flee_cache[slot].tick = steer_tick;
+        if (gren_goal_clear(w, a, flee_cache[slot].goal)) {
+            flee_cache[slot].confirm = 0;
+        } else if (!gren_place(a, zone, slot, flee_cache[slot].side + 1)) {
+            return 0;
+        }
+    } else if (due && (!w->body_trace || steer_take(slot, 1))) {   /* the mover probe */
         ai_probe_caller = AI_PROBE_REACH;
         const float r = w->body_trace ? body_reach(w, a, a->pos, flee_cache[slot].goal) : 1.0f;
         ai_probe_caller = AI_PROBE_OTHER;

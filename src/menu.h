@@ -192,10 +192,38 @@ typedef struct {
                            * settings.c neither saves nor loads them, no preset sets them, a release image keeps them 0 (menu_sanitize): the release picture is byte-identical */
 #endif
 } video_t;
-enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_QUADS_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
-       MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_BOULDER_HULLS = 8192u, MENU_DBG_REJECT_OFF = 16384u, MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,
-       MENU_DBG_GRENADE_FLEE = 65536u, MENU_DBG_DETOUR_MEMO = 131072u, MENU_DBG_AI_UNREACHABLE = 262144u, MENU_DBG_AI_SWARM = 524288u, MENU_DBG_AI_DETOUR_BUDGET = 1048576u, MENU_DBG_AI_SKIP_ASYNC = 2097152u, MENU_DBG_BSP_CHUNKS = 4194304u, MENU_DBG_AI_FAST_COLL = 8388608u /* set = AI FAST COLL OFF (default ON, 2026-12-05) */, MENU_DBG_AI_HENS_EYES = 16777216u /* set = AI HENS EYES OFF (default ON, 2026-12-07) */,
-       MENU_DBG_TORCH_INT_OFF = 33554432u /* set = TORCH INTENSITY OFF (default ON, 2026-12-13) */ };   /* #122: above MENU_DBG_ALL, so settings.c never saves or loads it: every boot starts OFF */   /* GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF and KEEP_ON are this session only (settings.c) */
+/* Debug bits. Bits above MENU_DBG_ALL are never saved or loaded by settings.c: every boot
+ * starts with them OFF. GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF
+ * and KEEP_ON are this session only (settings.c). */
+enum {
+    MENU_DBG_MEMLOG = 1u,
+    MENU_DBG_LOGSCREEN = 2u,
+    MENU_DBG_KEEPNAMES = 4u,
+    MENU_DBG_HIDE_OFF = 8u,
+    MENU_DBG_QUADS_OFF = 16u,
+    MENU_DBG_ROCKS_OFF = 32u,
+    MENU_DBG_BALANCED_OFF = 64u,
+    MENU_DBG_SPHERE_OFF = 128u,
+    MENU_DBG_GOD = 256u,
+    MENU_DBG_FREEZE = 512u,
+    MENU_DBG_VIS_OFF = 1024u,
+    MENU_DBG_LIFT_OFF = 2048u,
+    MENU_DBG_PERCEPTION = 4096u,
+    MENU_DBG_BOULDER_HULLS = 8192u,
+    MENU_DBG_REJECT_OFF = 16384u,
+    MENU_DBG_KEEP_ON = 32768u,
+    MENU_DBG_ALL = 65535u,
+    MENU_DBG_GRENADE_FLEE = 65536u,   /* now GRENADE PROBE: the mover's walk test */
+    MENU_DBG_DETOUR_MEMO = 131072u,
+    MENU_DBG_AI_UNREACHABLE = 262144u,
+    MENU_DBG_AI_SWARM = 524288u,
+    MENU_DBG_AI_DETOUR_BUDGET = 1048576u,
+    MENU_DBG_AI_SKIP_ASYNC = 2097152u,
+    MENU_DBG_BSP_CHUNKS = 4194304u,
+    MENU_DBG_AI_FAST_COLL = 8388608u,   /* set = AI FAST COLL OFF (default ON, 2026-12-05) */
+    MENU_DBG_AI_HENS_EYES = 16777216u,   /* set = AI HENS EYES OFF (default ON, 2026-12-07) */
+    MENU_DBG_TORCH_INT_OFF = 33554432u,   /* set = TORCH INTENSITY OFF (default ON, 2026-12-13) */
+};
 /* MULTIPLAYER (2026-11-05: every debug enhancement and cheat is OFF in a match, a match shows debug INFORMATION only). INFO = the bits that only show or log:
  * MEMLOG, LOGSCREEN, KEEPNAMES (with DEBUG INFO, SERIAL LOG and UPFAILS, which are not bits). CHEAT = every other bit: they change what is drawn, simulated or given (HIDE_OFF, QUADS_OFF,
  * ROCKS_OFF, BALANCED_OFF, SPHERE_OFF, GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF, KEEP_ON), and with them the cards, FORCE RAM LADDER, TELEPORT and GIVE.

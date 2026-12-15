@@ -1496,8 +1496,8 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *note = "The torch lights walls as one brightness a vertex. At once.";
             lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_TORCH_INT_OFF ? "OFF" : "ON"); break;   /* ON by default (2026-12-13): the bit set = OFF */
         case VROW_DEBUG_GRENADE_FLEE:
-            *label = "GRENADE FLEE";
-            *note = "Enemies dive or run from a live grenade. Uses more CPU. At once.";
+            *label = "GRENADE PROBE";
+            *note = "Enemies test their run from a grenade with a full walk. At once.";
             lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_GRENADE_FLEE ? "ON" : "OFF"); break;
         case VROW_CMP_KEEP_ON:
             *label = "KEEP ACROSS BSP";
