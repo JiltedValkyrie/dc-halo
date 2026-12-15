@@ -60331,6 +60331,7 @@ static int mp_level_guest_carry(const mp_run_t *r, mp_remote_t *o, const float p
 }
 #endif
 
+#define MP_FALL_ROWS 8   /* remote landing rows printed a boot */
 static void mp_level_remote_move(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *input) {
     net_action_t action = *input;
     const int slot = mp_level_bot_slot(p);
@@ -60400,6 +60401,12 @@ static void mp_level_remote_move(mp_run_t *r, mp_remote_t *o, int p, const net_a
     }
     const float landing_damage = mp_motion_landing_damage(&o->motion, motion_events, impact);
     if (landing_damage > 0.0f) {
+        static uint8_t fall_rows;
+        if (fall_rows < MP_FALL_ROWS) {
+            fall_rows++;
+            printf("FALL: remote player %d landed at %.1f wu/s, damage %.0f\n",
+                   p, (double)impact, (double)landing_damage);
+        }
         gameplay_damage_actor(&gameplay, slot, landing_damage, &combat_world);
         if (a->state == GP_DEAD) return; /* never overwrite the death with MOVE/IDLE below */
     }
@@ -61475,14 +61482,15 @@ static void mp_level_kill_boxes_load(const mp_run_t *r) {
  * says what is open). A dead bot has no slot.
  * Returns 1 when damage went. */
 static int mp_level_kill_box_hit(int p) {
+    const float damage = fall_h2_arena ? FALL_H2_DAMAGE : FALL_DAMAGE_MAXIMUM;
     if (p == 0) {
-        gameplay_damage_player(&gameplay, FALL_H2_DAMAGE, &combat_world);
+        gameplay_damage_player(&gameplay, damage, &combat_world);
         return 1;
     }
     const int s = mp_level_bot_slot(p);
     if (s < 0)
         return 0;
-    gameplay_damage_actor(&gameplay, s, FALL_H2_DAMAGE, &combat_world);
+    gameplay_damage_actor(&gameplay, s, damage, &combat_world);
     return 1;
 }
 
@@ -61503,8 +61511,8 @@ static float mp_level_world_floor(void) {
     return mp_world_floor;
 }
 
-/* Body p under the world's floor on a Halo 2 arena: the kill box's damage, so a body that
- * leaks out of an arena without a kill box dies instead of falling for ever. */
+/* Body p under the world's floor: the kill box's damage (a Halo CE map: the capped falling
+ * damage), so a body that leaves the map dies instead of falling for ever. */
 static void mp_level_out_of_world(int p, const float pos[3]) {
     if (!mp_level_kill_box_hit(p))
         return;
@@ -61513,13 +61521,11 @@ static void mp_level_out_of_world(int p, const float pos[3]) {
                (double)pos[1], (double)pos[2]);
 }
 
-/* Each living body against the world's floor (Halo 2 arenas) and one kill box a tick, at its
- * centre (mp_kill.h). Not inlined: the match step stays the size it was. */
+/* Each living body against the world's floor on every map, and on Halo 2 arenas one kill box
+ * a tick, at its centre (mp_kill.h). Not inlined: the match step stays the size it was. */
 static __attribute__((noinline)) void mp_level_kill_boxes(const mp_run_t *r) {
     const int n = r->match.game.count < MP_MAX_PLAYERS ? r->match.game.count : MP_MAX_PLAYERS;
-    float floor_z = -OKZ_NONE;
-    if (fall_h2_arena)
-        floor_z = mp_level_world_floor();
+    const float floor_z = mp_level_world_floor();
     for (int p = 0; p < n; p++) {
         const mp_body_t *b = &r->body[p];
         if (!b->alive)
