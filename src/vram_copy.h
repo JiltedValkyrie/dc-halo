@@ -27,6 +27,13 @@
 #include <dc/pvr.h>
 #include "sh4der_pvrx.h"
 
+/* 1: lazy loads and texture swaps go through the PVR DMA queue (the way the game ships).
+   0: the queue is never started and every copy, both ways, is made by the CPU between two
+   scenes. Set by the Makefile (make VRAM_COPY_QUEUE=1); only vram_copy.c reads it. */
+#ifndef VRAM_COPY_QUEUE
+#define VRAM_COPY_QUEUE 1
+#endif
+
 enum {
     VRAM_COPY_DONE = 0,
     VRAM_COPY_BUSY = -1,      /* the queue is full: try again later */
@@ -55,7 +62,37 @@ typedef struct {
     uint8_t rec;              /* its record in vram_copy.c while RUNNING */
 } vram_job_t;
 
+/* One CPU write into video memory, for the crash page: where, how long, who asked (the
+   caller's return address). */
+typedef struct {
+    uint32_t vram;
+    uint32_t bytes;
+    uint32_t caller;
+} vram_copy_note_t;
+
+#ifndef SERIAL_VERBOSE
+#define SERIAL_VERBOSE 0
+#endif
+#if SERIAL_VERBOSE
+#define VRAM_COPY_RING 64u      /* CPU writes kept for the crash page and the verify rows */
+#else
+#define VRAM_COPY_RING 4u       /* CPU writes kept for the crash page */
+#endif
+
 int vram_copy(pvr_ptr_t vram, const void *src, uint32_t bytes);
+/* The texture pool a CPU copy may write into: [lo, hi). A write outside it is refused. lo equal
+   to hi: no check. */
+void vram_copy_pool(uintptr_t lo, uintptr_t hi);
+/* The last CPU writes, newest first, at most max; the count. Safe to call from an interrupt. */
+unsigned vram_copy_recent(vram_copy_note_t *out, unsigned max);
+/* A texture write made by the CPU outside vram_copy (the libraries'). */
+void vram_copy_note_write(pvr_ptr_t vram, uint32_t bytes, void *caller);
+/* How many writes were noted since the start. */
+uint32_t vram_copy_note_count(void);
+/* The newest write after the first `since` ones that overlaps [vram, vram + bytes): 1 and
+   out filled, or 0. */
+int vram_copy_last_over(uint32_t vram, uint32_t bytes, uint32_t since,
+                        vram_copy_note_t *out);
 int vram_job_start(vram_job_t *job, pvr_ptr_t vram, const void *src, uint32_t bytes,
                    void *own);
 int vram_job_start_lazy(vram_job_t *job, pvr_ptr_t vram, const void *src, uint32_t bytes,

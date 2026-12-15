@@ -6,6 +6,7 @@
 #include "loading.h"
 #include "dce_mem.h"
 #include "vram_copy.h"
+#include "crash_screen.h"
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 #include "loading_service.h"
 #else
@@ -328,6 +329,7 @@ static void progress_draw(size_t done,size_t total,int known) {
     if(texture && texture!=held_sheet) pvr_mem_free(texture);
     const unsigned ms=(unsigned)(timer_ms_gettime64()-t0);
     session_draws++;
+    crash_loading_draw();
     if(ms>session_worst_ms) session_worst_ms=ms;
 }
 

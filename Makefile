@@ -97,6 +97,9 @@ OBJS    += build/sh4der_assetopen.o
 DMAQ_WRAPS = -Wl$(comma)--wrap=pvr_scene_begin$(comma)--wrap=pvr_scene_begin_txr
 DMAQ_WRAPS += -Wl$(comma)--wrap=pvr_scene_begin_rtt$(comma)--wrap=pvr_scene_finish
 DMAQ_WRAPS += -Wl$(comma)--wrap=pvr_mem_free
+# vram_watch.c (a SERIAL_VERBOSE=1 link only): every VRAM allocation and texture load is
+# checked against the live blocks.
+VRAM_WATCH_WRAPS = $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc$(comma)--wrap=pvr_txr_load$(comma)--wrap=pvr_txr_load_ex)
 # vram_copy.c wraps the GD-ROM reads too: the queue is empty before each one starts.
 DMAQ_WRAPS += -Wl$(comma)--wrap=cdrom_read_sectors_ex
 # discio.c's stream-request retry and read bracket; mk/mp.mk links its own.
@@ -174,6 +177,19 @@ $(X10PERF_STAMP): FORCE
 build/level.o: $(X10PERF_STAMP)
 build/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
 
+# VRAM_COPY_QUEUE: 1 sends lazy loads and texture swaps through the PVR DMA queue; 0, the
+# default here, never starts the queue and makes every copy by the CPU between two scenes
+# (src/vram_copy.c). The stamp rebuilds vram_copy.o whenever the value changes.
+#   make VRAM_COPY_QUEUE=1
+VRAM_COPY_QUEUE ?= 0
+VRAM_COPY_STAMP = build/vram_copy_queue_stamp.txt
+$(VRAM_COPY_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(VRAM_COPY_QUEUE)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/vram_copy.o build/mp/vram_copy.o: $(VRAM_COPY_STAMP)
+build/vram_copy.o build/mp/vram_copy.o: EXTRA_CFLAGS += -DVRAM_COPY_QUEUE=$(VRAM_COPY_QUEUE)
+
 # TITLE_PITCH (2026-11-03, Gouache GOOD; FEATURE_GAPS F-TITLE-PITCH, DEPARTURE): degrees the title / main menu camera looks up from the ring_loop path, every
 # frame (src/scene.c); 7 the shipped framing, 0 the Xbox one (scene.o byte-identical to before). No player setting. The stamp rebuilds scene.o whenever the value changes.
 TITLE_PITCH ?= 7
@@ -215,8 +231,8 @@ $(SERIAL_STAMP): FORCE
 	@echo "$(SERIAL_VERBOSE) $(PVR_FX) $(DEV_OVERLAYS) $(SERIAL_BOOT) $(NET_LOG)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/bipmove.o: $(SERIAL_STAMP)   # DEV_OVERLAYS (bipmove_decode_bench): here, not with the flag above, because a prerequisite is expanded where the rule is read and SERIAL_STAMP is empty before its definition
-build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: $(SERIAL_STAMP)
-build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o build/pvrx_bench.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
+build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o build/vram_copy.o build/vram_watch.o build/crash_screen.o: $(SERIAL_STAMP)
+build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o build/pvrx_bench.o build/vram_copy.o build/vram_watch.o build/crash_screen.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
 build/main.o build/serial_out.o build/level.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_BOOT=$(SERIAL_BOOT)
 build/bbalog.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DNET_LOG=$(NET_LOG)
 build/bbalog.o: $(SERIAL_STAMP)
@@ -427,6 +443,10 @@ build/sh4dow_dc.o: $(SH4DER_CORE)/src/sh4dow_dc.c $(MATH_STAMP)
 # The begin wrap also wraps pvr_scene_begin_rtt (the ocean gallery renders to a texture).
 build/sh4der_pvrx_wrap_begin.o: MATHFLAGS += -DSH4DER_PVRX_HAVE_RTT
 
+# A pause before a disc read sleeps until the running copy's end interrupt wakes it
+# (SH4DER_DMAQ_PAUSE_SLEEP, mode 1) instead of spinning; the library default is the spin (3).
+build/sh4der_dmaq.o: MATHFLAGS += -DSH4DER_DMAQ_PAUSE_MODE=1
+
 build/sh4der_assetopen.o: $(SH4DER_CORE)/tools/netload/sh4der_assetopen.c $(MATH_STAMP) $(ASSET_STAMP)
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(ASSET_FLAGS) -MMD -MP -c $< -o $@
@@ -437,7 +457,7 @@ build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c $(MATH_STAMP)
 
 $(TARGET): $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 	@mkdir -p $(DC_OUT)
-	kos-cc -Wl$(comma)--wrap=pvr_prim $(DMAQ_WRAPS) $(CAMP_DISC_WRAPS) $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc) $(if $(filter 1,$(NET_LOG)),-Wl$(comma)--wrap=net_input$(comma)--wrap=net_reg_device) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
+	kos-cc -Wl$(comma)--wrap=pvr_prim $(DMAQ_WRAPS) $(VRAM_WATCH_WRAPS) $(CAMP_DISC_WRAPS) $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(NET_LOG)),-Wl$(comma)--wrap=net_input$(comma)--wrap=net_reg_device) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 
 # TC-1 (Parity 4.1a audit): a numbered image's name decides SERIAL_VERBOSE, the dev screens and the PVR tier, and a TESTER name (no PARITYTEST) keeps every test and A/B switch at its default.
 # Every switch above is `?=`, so an environment variable or a make argument of the same name beats the name; this prerequisite (first, before the compile) refuses a numbered CDI_OUT whose switches

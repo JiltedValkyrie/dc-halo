@@ -241,8 +241,8 @@ build/mp/bbalog.o build/mp/net_kos.o: $(MP_SERIAL_STAMP)
 build/mp/bbalog.o: $(NET_LOG_TARGET_STAMP)   # the log's PC, as the Makefile's
 build/mp/bbalog.o: EXTRA_CFLAGS += $(NET_LOG_TARGET_FLAGS)
 # campaign.o / map.o: the a10 HATCH start point rows (#121), as the Makefile's list
-build/mp/controls_dc.o build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: $(MP_SERIAL_STAMP)
-build/mp/controls_dc.o build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+build/mp/controls_dc.o build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o build/mp/vram_copy.o build/mp/vram_watch.o build/mp/crash_screen.o: $(MP_SERIAL_STAMP)
+build/mp/controls_dc.o build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o build/mp/vram_copy.o build/mp/vram_watch.o build/mp/crash_screen.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
 # alloc_tag.o's own stamp: the MP link's wrap condition (the Makefile has the note)
 MP_ALLOC_WRAP_STAMP = build/mp/alloc_wrap_stamp.txt
 $(MP_ALLOC_WRAP_STAMP): FORCE
@@ -417,6 +417,9 @@ build/mp/sh4dow_dc.o: $(SH4DER_CORE)/src/sh4dow_dc.c
 
 build/mp/sh4der_pvrx_wrap_begin.o: MATHFLAGS += -DSH4DER_PVRX_HAVE_RTT
 
+# A pause before a disc read sleeps until the running copy's end interrupt wakes it (mode 1).
+build/mp/sh4der_dmaq.o: MATHFLAGS += -DSH4DER_DMAQ_PAUSE_MODE=1
+
 build/mp/sh4der_assetopen.o: $(SH4DER_CORE)/tools/netload/sh4der_assetopen.c $(ASSET_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) $(ASSET_FLAGS) -MMD -MP -c $< -o $@
@@ -427,7 +430,7 @@ build/mp/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
 
 $(MP_TARGET): $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) build/mp/libdirectory-tls.a $(LINK_EXTRA)
 	@mkdir -p $(DC_OUT)
-	kos-cc -Wl$(comma)--wrap=pvr_prim $(DMAQ_WRAPS) $(if $(filter 1,$(SHADERS_TEST) $(MP_SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(MP_SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc) -Wl,--wrap=cdrom_stream_request -o $@ $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) $(MP_LIBS) $(LINK_EXTRA)
+	kos-cc -Wl$(comma)--wrap=pvr_prim $(DMAQ_WRAPS) $(if $(filter 1,$(MP_SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc$(comma)--wrap=pvr_txr_load$(comma)--wrap=pvr_txr_load_ex) $(if $(filter 1,$(SHADERS_TEST) $(MP_SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) -Wl,--wrap=cdrom_stream_request -o $@ $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) $(MP_LIBS) $(LINK_EXTRA)
 
 mp-elf: $(MP_TARGET)
 

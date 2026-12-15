@@ -58,6 +58,7 @@ unsigned sh4der_dmaq_pending(void);
 int sh4der_dmaq_pause(void);
 int sh4der_dmaq_resume(void);
 int sh4der_dmaq_init(void);
+int sh4der_dmaq_pause_mode(void);
 int sh4der_dmaq_shutdown(void);
 """,
 }
@@ -66,6 +67,8 @@ MAIN = r"""
 #include <stdio.h>
 #include <stdint.h>
 #include "vram_copy.h"
+#include "vram_watch.h"
+#include "crash_screen.h"
 #include "sh4der_dmaq.h"
 
 static sh4der_pvrx_guard_t guard;
@@ -98,6 +101,7 @@ int sh4der_dmaq_pause(void) {
 }
 int sh4der_dmaq_resume(void) { state.pauses--; return 0; }
 int sh4der_dmaq_init(void) { return 1; }
+int sh4der_dmaq_pause_mode(void) { return 1; }
 int sh4der_dmaq_shutdown(void) { return 1; }
 /* a healthy queue empties at once; a queue with copies in it does not move in a scene or
    while paused */
@@ -115,11 +119,27 @@ void pvr_txr_load(const void *src, pvr_ptr_t dst, size_t count) {
     (void)src; (void)dst; (void)count;
     loads++;
 }
+void vram_live_reset(void) {}
+void vram_live_add(void *block, size_t bytes) { (void)block; (void)bytes; }
+void vram_live_remove(void *block) { (void)block; }
+void vram_live_check(const void *dst, uint32_t bytes, void *caller) {
+    (void)dst; (void)bytes; (void)caller;
+}
+void vram_picture_watch(void *vram, uint32_t bytes, const char *name, unsigned index) {
+    (void)vram; (void)bytes; (void)name; (void)index;
+}
+void vram_watch_pass(int summary) { (void)summary; }
+void vram_watch_tick(void) {}
+void crash_pvr_start(void) {}
+void crash_pvr_stop(void) {}
+void vram_watch_arm(void) {}
+void vram_watch_disarm(void) {}
 void __real_pvr_mem_free(pvr_ptr_t p) { frees++; freed = p; }
 void alloc_vram_free_row(void *p, void *caller) { (void)p; (void)caller; }
 void __wrap_pvr_mem_free(pvr_ptr_t p);
 
 static char block_a[32], block_b[32];
+static char pool_mem[128];
 static char src[64];
 
 /* The check that failed is the exit code. */
@@ -157,7 +177,13 @@ enum {
     FAIL_RESTART_LOST_HOLD,
     FAIL_RESTART_KEPT_PAUSE_AFTER_RELEASE,
     FAIL_GIVE_UP_SET_PAUSE,
-    FAIL_GIVE_UP_RELEASE
+    FAIL_GIVE_UP_RELEASE,
+    FAIL_POOL_WRITE_REFUSED_INSIDE,
+    FAIL_POOL_WRITE_PAST_END,
+    FAIL_POOL_WRITE_BELOW,
+    FAIL_POOL_REFUSED_JOB_NOT_FAILED,
+    FAIL_RING_COUNT,
+    FAIL_RING_ORDER
 };
 
 int main(void) {
@@ -295,6 +321,128 @@ int main(void) {
     vram_load_release();
     if (state.pauses != 0)
         return FAIL_GIVE_UP_RELEASE;
+    /* a write outside the texture pool is refused, one row, and noted for the crash page */
+    vram_copy_pool((uintptr_t)pool_mem + 32u, (uintptr_t)pool_mem + 96u);
+    loads = 0;
+    if (vram_copy(pool_mem + 32, src, 32) != VRAM_COPY_DONE || loads != 1)
+        return FAIL_POOL_WRITE_REFUSED_INSIDE;
+    if (vram_copy(pool_mem + 64, src, 64) != VRAM_COPY_FAILED || loads != 1)
+        return FAIL_POOL_WRITE_PAST_END;
+    if (vram_copy(pool_mem, src, 32) != VRAM_COPY_FAILED || loads != 1)
+        return FAIL_POOL_WRITE_BELOW;
+    vram_job_t refused = { 0 };
+    if (vram_job_start(&refused, pool_mem + 64, src, 64, NULL) != VRAM_COPY_RUNNING)
+        return FAIL_POOL_REFUSED_JOB_NOT_FAILED;
+    if (vram_job_poll(&refused) != VRAM_JOB_FAILED || loads != 1)
+        return FAIL_POOL_REFUSED_JOB_NOT_FAILED;
+    vram_copy_note_t seen[8];
+    if (vram_copy_recent(seen, 4) != 4u)
+        return FAIL_RING_COUNT;
+    if (seen[0].bytes != 64u || seen[0].vram != (uint32_t)(uintptr_t)(pool_mem + 64)
+        || seen[1].vram != (uint32_t)(uintptr_t)pool_mem)
+        return FAIL_RING_ORDER;
+    vram_copy_pool(0, 0);
+    puts("ok");
+    return PASSED;
+}
+"""
+
+
+MAIN_OFF = r"""
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include "vram_copy.h"
+#include "vram_watch.h"
+#include "crash_screen.h"
+#include "sh4der_dmaq.h"
+
+static sh4der_pvrx_guard_t guard;
+static int queue_calls, loads;
+static pvr_ptr_t freed;
+
+void thd_sleep(int ms) { (void)ms; }
+uint64_t timer_us_gettime64(void) { return 0; }
+int sh4der_pvrx_dma_ok(const void *src, uint32_t bytes) { (void)src; return bytes != 0; }
+int sh4der_pvrx_vram_download_busy(void) { queue_calls++; return 0; }
+sh4der_pvrx_guard_t *sh4der_pvrx_guard(void) { return &guard; }
+const sh4der_dmaq_t *sh4der_dmaq_state(void) { queue_calls++; return NULL; }
+unsigned sh4der_dmaq_pending(void) { queue_calls++; return 0; }
+int sh4der_dmaq_push(const sh4der_dmaq_job_t *job) { (void)job; queue_calls++; return 0; }
+int sh4der_dmaq_pause(void) { queue_calls++; return 1; }
+int sh4der_dmaq_resume(void) { queue_calls++; return 0; }
+int sh4der_dmaq_init(void) { queue_calls++; return 1; }
+int sh4der_dmaq_pause_mode(void) { queue_calls++; return 1; }
+int sh4der_dmaq_shutdown(void) { queue_calls++; return 1; }
+int sh4der_dmaq_wait(uint32_t timeout_us) { (void)timeout_us; queue_calls++; return 0; }
+void pvr_txr_load(const void *src, pvr_ptr_t dst, size_t count) {
+    memcpy(dst, src, count);
+    loads++;
+}
+void vram_live_reset(void) {}
+void vram_live_add(void *block, size_t bytes) { (void)block; (void)bytes; }
+void vram_live_remove(void *block) { (void)block; }
+void vram_live_check(const void *dst, uint32_t bytes, void *caller) {
+    (void)dst; (void)bytes; (void)caller;
+}
+void vram_picture_watch(void *vram, uint32_t bytes, const char *name, unsigned index) {
+    (void)vram; (void)bytes; (void)name; (void)index;
+}
+void vram_watch_pass(int summary) { (void)summary; }
+void vram_watch_tick(void) {}
+void crash_pvr_start(void) {}
+void crash_pvr_stop(void) {}
+void vram_watch_arm(void) {}
+void vram_watch_disarm(void) {}
+void __real_pvr_mem_free(pvr_ptr_t p) { freed = p; }
+void alloc_vram_free_row(void *p, void *caller) { (void)p; (void)caller; }
+
+static char vram_block[64];
+static char ram_in[64];
+static char ram_out[64];
+
+enum {
+    PASSED,
+    FAIL_QUEUE_TOUCHED,
+    FAIL_START_NOT_WAITING,
+    FAIL_RAN_IN_SCENE,
+    FAIL_NOT_WRITTEN,
+    FAIL_DIR_NOT_WAITING,
+    FAIL_READ_BACK,
+    FAIL_COPY_NOT_DONE,
+    FAIL_CHANNEL_NOT_FREE
+};
+
+int main(void) {
+    memset(ram_in, 0x5a, sizeof ram_in);
+    vram_dma_on();
+    vram_load_begin();
+    vram_job_t lazy = { 0 };
+    guard.open = 1;
+    if (vram_job_start_lazy(&lazy, vram_block, ram_in, 64, NULL) != VRAM_COPY_RUNNING)
+        return FAIL_START_NOT_WAITING;
+    vram_job_pump();
+    if (loads != 0)
+        return FAIL_RAN_IN_SCENE;
+    guard.open = 0;
+    if (vram_job_poll(&lazy) != VRAM_JOB_DONE || loads != 1
+        || memcmp(vram_block, ram_in, 64) != 0)
+        return FAIL_NOT_WRITTEN;
+    vram_job_t out = { 0 };
+    if (vram_job_start_dir(&out, VRAM_TO_RAM, vram_block, ram_out, 64, NULL)
+        != VRAM_COPY_RUNNING)
+        return FAIL_DIR_NOT_WAITING;
+    if (vram_job_poll(&out) != VRAM_JOB_DONE)
+        return FAIL_COPY_NOT_DONE;
+    if (memcmp(ram_out, ram_in, 64) != 0)
+        return FAIL_READ_BACK;
+    if (vram_copy(vram_block, ram_in, 64) != VRAM_COPY_DONE || !vram_channel_free())
+        return FAIL_CHANNEL_NOT_FREE;
+    vram_job_stop();
+    vram_load_release();
+    vram_dma_off();
+    if (queue_calls != 0)
+        return FAIL_QUEUE_TOUCHED;
     puts("ok");
     return PASSED;
 }
@@ -315,6 +463,7 @@ class VramCopyHold(unittest.TestCase):
             main, exe = Path(tmp) / "main.c", Path(tmp) / "hold.exe"
             main.write_text(MAIN, encoding="utf-8")
             built = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror",
+                                    "-DSERIAL_VERBOSE=1",
                                     "-I", str(stub), "-I", str(ROOT / "src"), str(main),
                                     str(ROOT / "src" / "vram_copy.c"), "-o", str(exe)],
                                    capture_output=True, text=True)
@@ -322,12 +471,42 @@ class VramCopyHold(unittest.TestCase):
             run = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, "failed check %d" % run.returncode)
             rows = run.stdout.strip().splitlines()
+            mode_rows = [r for r in rows if r.startswith("VRAM COPY: the disc-read pause waits")]
+            self.assertEqual(mode_rows, ["VRAM COPY: the disc-read pause waits in mode 1"])
+            rows = [r for r in rows if r not in mode_rows]
             self.assertEqual(rows[-1], "ok")
+            refused = [r for r in rows if r.startswith("VRAM COPY: a write of")]
+            self.assertEqual(len(refused), 1, "one row for the refused writes")
+            rows = [r for r in rows if r not in refused]
             self.assertEqual(len(rows), 4, "the in-frame row, the hold row, the give-up row, ok")
             self.assertTrue(rows[0].startswith("VRAM COPY: a waiting copy was asked for inside"))
             self.assertEqual(rows[1], "VRAM COPY: a load began inside a scene "
                                       "(1 copies queued)")
             self.assertTrue(rows[2].startswith("VRAM COPY: the load gave up shutting the queue"))
+
+    def test_queue_off_copies_by_cpu_both_ways(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host C compiler unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "stub"
+            for name, text in STUBS.items():
+                path = stub / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            main, exe = Path(tmp) / "off.c", Path(tmp) / "off.exe"
+            main.write_text(MAIN_OFF, encoding="utf-8")
+            built = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror",
+                                    "-DSERIAL_VERBOSE=1",
+                                    "-DVRAM_COPY_QUEUE=0", "-I", str(stub),
+                                    "-I", str(ROOT / "src"), str(main),
+                                    str(ROOT / "src" / "vram_copy.c"), "-o", str(exe)],
+                                   capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, "failed check %d" % run.returncode)
+            self.assertIn("VRAM COPY: the DMA queue is off, every copy is made by the CPU",
+                          run.stdout)
 
 
 if __name__ == "__main__":

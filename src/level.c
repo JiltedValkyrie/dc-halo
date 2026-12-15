@@ -40,6 +40,7 @@
 #include "gallery_bios.h"   /* the VMU bios (vmu_bio_set) */
 #include "frame_pace.h"
 #include "hero512.h"
+#include "vram_watch.h"
 #include "vram_copy.h"   /* whole textures from RAM to VRAM by PVR DMA, waiting for the end */
 #include "blade_plasma.h"   /* the Halo 2 sword blade's moving texture (multiplayer) */
 #include "blade_glow.h"     /* the Halo 2 sword's glow particles (multiplayer) */
@@ -26350,6 +26351,11 @@ static const pvr_poly_hdr_t *fx_tag_header(uint32_t tag, unsigned bitmap, int ad
     tex_seen(&textures[fx_tag_hdr[i].entry]);
     return &fx_tag_hdr[i].hdr[additive ? 1 : 0];
 }
+/* The bytes of a picture's VRAM block (its size in 32-byte units), for vram_picture_watch. */
+static uint32_t watch_bytes(int entry) {
+    return (entries[entry].size + 31u) & ~31u;
+}
+
 /* A picture left VRAM (tex_evict_one): the headers built on it are built again at their next
  * use. */
 static void fx_headers_forget(int entry) {
@@ -26491,6 +26497,7 @@ static int fx_sheet_ready(unsigned sheet) {
             }
             fx_sheet_wh[sheet][0] = (uint16_t)e->side; fx_sheet_wh[sheet][1] = (uint16_t)TEX_H(e);
             fx_hdr_state[sheet] = 1;
+            vram_picture_watch(t->mem, watch_bytes(entry), "FX sheet", sheet);
         }
     }
     if (fx_hdr_state[sheet] == 1)
@@ -35257,6 +35264,7 @@ static void gsky_load(int sky) {
             if (!t) { sky_skipped++; continue; }
             gsky_part_t *gp = &gsky.part[gsky.np];
             gp->entry = entry;
+            vram_picture_watch(t->mem, watch_bytes(entry), "sky part", gsky.np);
             /* bits 24..31: the seconds one repeat of the cloud picture's slide takes (convert_bsp.py sky_composite_period); the composite holds the
              * picture `scale` times (data index SKY_COMPOSITE_BASE + scale) over its uv, so it drifts 1 / (period x scale) of its width per second */
             gp->slide = 0.0f;
