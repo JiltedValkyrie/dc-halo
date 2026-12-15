@@ -131,6 +131,7 @@
 static float bullet_decal_radius(unsigned def, unsigned material, const float pos[3]);   /* F-DECAL-SIZES (below fx_scorch_on_structure) */
 static float needle_decal_radius(unsigned def, const float pos[3]);
 static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /* 1: the scorch may land (BSP, not a hull, door panel or scenery: src/scorch_probe.h; below) */
+static void anim_bad_clip_row(int anim, uint32_t offset, uint32_t blob_size);
 static void fx_blast(const float pos[3], const float into[3], float radius);   /* a blast's fireball and its scorch, fitted to the structure under it (below) */
 static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fall state, cleared at a level start and a revert (below) */
 #include "vehcoll.h"
@@ -14195,6 +14196,22 @@ static void vehicle_seats_setup(void) {
 #endif
 }
 
+/* The model last posed by a pose function below, for the row of a clip outside its blob. */
+static uint32_t anim_pose_tag;
+
+/* One row and one crash-screen crumb when a clip's data is not inside its blob. The crumb's two
+ * numbers are the clip index (in the RAM slot) and its offset (in the VRAM slot). */
+static void anim_bad_clip_row(int anim, uint32_t offset, uint32_t blob_size) {
+    printf("ANIM BAD CLIP: last posed model tag %lu clip %d offset %lu blob %lu B\n",
+           (unsigned long)anim_pose_tag, anim, (unsigned long)offset, (unsigned long)blob_size);
+    crash_crumb("BAD CLIP: RAM=clip VRAM=offset", (uint32_t)anim, offset);
+}
+
+/* Once at program start: anim.c reports a bad clip through the row above. */
+static void __attribute__((constructor)) anim_bad_clip_install(void) {
+    anim_set_bad_clip_hook(anim_bad_clip_row);
+}
+
 /* A model that can be posed by the vehicle overlays: a graph over exactly its nodes (convert_anims.py --vehicles bakes it that way). */
 static int vehicle_posable(const model_t *m) {
     return m->graph && m->rig && m->graph->set.node_count == m->nodes && m->nodes <= ANIM_MAX_NODES;
@@ -14219,6 +14236,7 @@ static void pose_vehicle(const model_t *m, const vehicle_pose_t *vp, anim_mat_t 
     anim_orient_t o[ANIM_MAX_NODES];
     anim_mat_t world[ANIM_MAX_NODES], root;
     const anim_set_t *set = &m->graph->set;
+    anim_pose_tag = m->tag;
     anim_orient_bind(m->data + m->off[0], m->nodes, o);
     /* unit_open / unit_close (work item F): the state's base clip replaces the default orientations, blended in from the pose before it */
     if (vp->door_clip >= 0) anim_orient_state(set, vp->door_clip, vp->door_frame, vp->door_prev_clip, vp->door_prev_frame, vp->door_blend, o);
@@ -21592,6 +21610,7 @@ static void pose_placement_b(const model_t *m, const animator_t *a, int cinema_a
     anim_mat_t world[ANIM_MAX_NODES], root;
     const anim_set_t *set = cinema_anim ? &m->cinema_set : &m->graph->set;
     const rig_t *rig = cinema_anim ? m->cinema_rig : m->rig;
+    anim_pose_tag = m->tag;
     anim_mat_identity(&root);
     anim_orient_base(set, a->anim, a->t, o);
     if (emotion1 > 0 && m->emotion_anim >= 0 && emotion1 - 1 < anim_frame_count(&m->graph->set, m->emotion_anim)) {   // units.c:11460-11468: only a frame the clip has
@@ -21678,6 +21697,7 @@ static void pose_layers(const model_t *m, const pose_layers_t *l, anim_mat_t ski
     anim_orient_t o[ANIM_MAX_NODES], from[ANIM_MAX_NODES];
     anim_mat_t world[ANIM_MAX_NODES], root;
     const anim_set_t *set = &m->graph->set;
+    anim_pose_tag = m->tag;
     anim_mat_identity(&root);
     anim_orient_base(set, l->base_anim, l->base_t, o);
     if (l->fire_anim >= 0) anim_orient_overlay(set, l->fire_anim, l->fire_frame, 1.0f, o);

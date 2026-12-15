@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdio.h>
 #include <sh4zam/shz_sh4zam.h>
 #include <string.h>
 #include "anim.h"
@@ -23,6 +24,7 @@ int anim_set_init(anim_set_t *set, const void *blob, size_t size) {
     if (set->node_count > ANIM_MAX_NODES || table + (size_t)set->anim_count * 48 > size)
         return -1;
     set->blob = b;
+    set->blob_size = (uint32_t)size;
     set->slots = (const int16_t *)(b + 8);
     set->parent = (const int16_t *)(b + 64);
     set->table = b + table;
@@ -377,9 +379,38 @@ static inline void load_f3(const uint8_t *p, int aligned, float v[3]) {
     else dce_memcpy(v, p, 12);
 }
 
-static adata_t adata(const anim_set_t *set, const entry_t *e) {
+static anim_bad_clip_fn bad_clip_hook;
+
+void anim_set_bad_clip_hook(anim_bad_clip_fn hook) {
+    bad_clip_hook = hook;
+}
+
+/* One report a run: a clip whose data is not inside its blob. */
+static void bad_clip_report(int anim, uint32_t offset, uint32_t blob_size) {
+    static uint8_t said;
+    if (said)
+        return;
+    said = 1;
+    if (bad_clip_hook)
+        bad_clip_hook(anim, offset, blob_size);
+}
+
+/* The clip's data header (flags, defaults) lies inside the blob. */
+static int clip_head_fits(const anim_set_t *set, const entry_t *e) {
+    const uint32_t nn = set->node_count;
+    const uint32_t head = ((nn + 3u) & ~3u) + nn * 20u;
+    return e->offset <= set->blob_size && set->blob_size - e->offset >= head;
+}
+
+/* The clip's data, or d.flags NULL (reported once) when it does not lie inside its blob. */
+static __attribute__((noinline)) adata_t adata(const anim_set_t *set, int anim, const entry_t *e) {
     adata_t d;
     int nn = set->node_count;
+    d.flags = NULL;
+    if (!clip_head_fits(set, e)) {
+        bad_clip_report(anim, e->offset, set->blob_size);
+        return d;
+    }
     d.flags = set->blob + e->offset;
     d.defaults = d.flags + ((nn + 3) & ~3);
     d.frames = d.defaults + nn * 20;
@@ -387,6 +418,11 @@ static adata_t adata(const anim_set_t *set, const entry_t *e) {
     d.stride = 0;
     for (int n = 0; n < nn; n++)
         d.stride += ((d.flags[n] & 1) ? 8 : 0) + ((d.flags[n] & 2) ? 12 : 0);
+    const uint32_t used = (uint32_t)(d.frames - set->blob) + (uint32_t)d.stride * e->frames;
+    if (used > set->blob_size) {
+        bad_clip_report(anim, e->offset, set->blob_size);
+        d.flags = NULL;
+    }
     return d;
 }
 
@@ -411,7 +447,20 @@ void anim_orient_base(const anim_set_t *set, int anim, float t, anim_orient_t ou
         return;
     }
     const entry_t *e = entry(set, anim);
-    adata_t d = adata(set, e);
+    if (e->frames == 0) {   /* an empty clip has no frame to read: the bind pose */
+        anim_orient_base(set, -1, 0.0f, out);
+        return;
+    }
+    adata_t d = adata(set, anim, e);
+    if (!d.flags) {   /* the clip is not inside its blob: the bind pose */
+        anim_orient_base(set, -1, 0.0f, out);
+        return;
+    }
+    const float last_frame = (float)(e->frames - 1);
+    if (!(t >= 0.0f))   /* negative or NaN: frame 0 */
+        t = 0.0f;
+    if (t > last_frame)   /* holding the last frame is normal */
+        t = last_frame;
     int f0 = (int)t, f1 = f0 + 1;
     float fr = t - f0;
     if (f0 >= e->frames - 1) { f0 = e->frames - 1; f1 = f0; fr = 0; }
@@ -509,7 +558,9 @@ void anim_orient_overlay(const anim_set_t *set, int anim, int frame, float scale
     const entry_t *e = entry(set, anim);
     if (frame < 0 || frame >= e->frames)
         return;
-    adata_t d = adata(set, e);
+    adata_t d = adata(set, anim, e);
+    if (!d.flags)
+        return;
     overlay_nodes(set, &d, d.frames + (size_t)frame * d.stride, NULL, 0.0f, scale, io);
 }
 
@@ -541,7 +592,9 @@ void anim_orient_overlay_continuous(const anim_set_t *set, int anim, float frame
     float f = frame - (float)i;
     if (i >= count) { i = count - 1; f = 1.0f; }
     int next = i + 1 == count ? 0 : i + 1;   /* wraps to frame 0 after the last, as OpenCE does */
-    adata_t d = adata(set, e);
+    adata_t d = adata(set, anim, e);
+    if (!d.flags)
+        return;
     overlay_nodes(set, &d, d.frames + (size_t)i * d.stride, d.frames + (size_t)next * d.stride, f, scale, io);
 }
 
@@ -561,7 +614,9 @@ void anim_orient_overlay_grid(const anim_set_t *set, int anim, const int16_t fra
     for (int k = 0; k < 4; k++)
         if (frame[k] < 0 || frame[k] >= e->frames) return;   /* :1869-1875 animation_frame_valid */
     if (!(yaw_fraction >= 0.0f && yaw_fraction <= 1.0f && pitch_fraction >= 0.0f && pitch_fraction <= 1.0f)) return;   /* also NaN */
-    adata_t d = adata(set, e);
+    adata_t d = adata(set, anim, e);
+    if (!d.flags)
+        return;
     const uint8_t *p[4];
     for (int k = 0; k < 4; k++) p[k] = d.frames + (size_t)frame[k] * d.stride;
     const float iy = 1.0f - yaw_fraction, ip = 1.0f - pitch_fraction;

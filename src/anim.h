@@ -38,7 +38,13 @@ typedef struct {
     const int16_t *slots;    /* ANIM_SLOTS animation indices, -1 none */
     const int16_t *parent;   /* graph node parents, parent < node, -1 for the root */
     const uint8_t *table;    /* anim_count x 48 bytes */
+    uint32_t blob_size;      /* bytes behind blob: a clip must lie inside it */
 } anim_set_t;
+
+/* Called once a run when a clip's data does not lie inside its blob (anim.c reads the bind pose
+ * instead). NULL: a printf row. */
+typedef void (*anim_bad_clip_fn)(int anim, uint32_t offset, uint32_t blob_size);
+void anim_set_bad_clip_hook(anim_bad_clip_fn hook);
 
 typedef struct {
     int anim;       /* -1: none */

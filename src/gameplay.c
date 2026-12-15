@@ -4551,7 +4551,9 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
     float min = d->area_min, lo = d->area_lo, hi = d->area_hi, falloff = d->area_falloff, cutoff = d->area_cutoff, core = d->area_core;
     uint32_t flags = d->area_flags;
     int parent = (p->flags & GP_PF_ATTACHED) ? p->attached : GP_TARGET_NONE, super_done = 0;
-    if ((d->flags & 8u) && !(p->flags & GP_PF_SUPER_DONE) && parent >= 0) {   /* super combining: needles on an actor (never the player) */
+    /* super combining: needles on an actor (never the player) */
+    if ((d->flags & 8u) && !(p->flags & GP_PF_SUPER_DONE) && parent >= 0 &&
+        parent < GP_MAX_ACTORS) {
         int count = 0;
         for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
             const gameplay_projectile_t *c = &g->projectiles[i];
