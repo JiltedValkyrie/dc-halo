@@ -11,6 +11,13 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Why: release in 7 days; a hang with the state on screen beats a PVR shutdown under a live DMA. Real hardware has no serial, the hang page is the only evidence.
 - Tracker: #657 parked, #658, #659.
 
+## 2026-12-14 | #546 Gemini holo signs: per-map heap growth vs the offset rule
+
+- Sides: Parity: heap growth counts as resident; Gemini match total about 11.3 KB (#546 heap 9.0 KB + bss 384 B, hardening 1.7 KB, #659 228 B) against a 5 KB driver offset, gap about 6 KB; strict reading = raise the offset. Cortana: 9.0 KB is map content (12 placements, 2 model slots, mesh), loaded only on hangemhigh arenas (2,112 B on the others).
+- CALL (Lead): the offset rule covers program text, data and bss (every map, every mode). Map content loaded into the match heap is judged per map by free RAM after load against the 1 MB match gate, as other map additions are. #546 lands with the batch; the next release boot reads Gemini free RAM after load (and one other hangemhigh arena); under 1 MB = the signs come back out.
+- Why: content heap only exists on the maps that load it; a program-wide offset does not measure it, the per-map gate does.
+- Tracker: F-H2-PROP-MOTION-PACK, F-MMP-PACK-MEM, #546.
+
 ## 2026-11-04 | Overnight autonomy (2026-11-04 night): Lead takes executive action, nothing gated on her
 
 -: "Nothing is gated on me. You can take executive action for tonight for me." Orders that night: ODST-style compact menus, all Xbox MP settings in the DC menu (no network code), finish MP maps and bugs, finish cutscene wiring vs OpenCE, remove cross-quad rocks from MP, EXTRAS row (DISCOGRAPHY, THEATRE, ONI DATABASE), CUSTOMISE = NAME / COLOUR / SEX, KOTH + CTF + Oddball + Race, Parity may boot Flycast.
