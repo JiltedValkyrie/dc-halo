@@ -68,9 +68,6 @@ const char *level_campaign_error(void);
 int level_save_peek(unsigned *map, unsigned *difficulty, int *won);
 /* What the last write said ("" when none was made): shown on the title and campaign pages. */
 const char *level_save_message(void);
-/* Saves the game now (the checkpoint, as QUIT TO TITLE does) and says whether it reached the VMU: 1, and the quit that follows does not write again. 0: nothing
- * was written (no VMU, VMU full, write failed, nothing to save); level_save_message() says which. Used by XTREME in a running game (menu.h launch_level 8). */
-int level_save_for_quit(void);
 
 /* A disc prompt resets the filesystem: the in-play readers stop first (1: the texture reader
  * ran), and on B the texture reader starts again. */

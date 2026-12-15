@@ -3683,14 +3683,6 @@
    "tr": "MANTER"
   },
   {
-   "text": "KEEP CURRENT",
-   "tr": "MANTER ATUAL"
-  },
-  {
-   "text": "KEEP CURRENT RESOLUTION",
-   "tr": "MANTER RESOLUÇÃO ATUAL"
-  },
-  {
    "text": "KEEP DUAL STICK",
    "tr": "MANTER 2 ANALÓGICOS"
   },
@@ -5604,16 +5596,8 @@
    "tr": "SALVAR"
   },
   {
-   "text": "SAVE AND GO TO MAIN MENU",
-   "tr": "SALVAR E IR AO MENU PRINCIPAL"
-  },
-  {
    "text": "SAVE AND QUIT",
    "tr": "SALVAR E SAIR"
-  },
-  {
-   "text": "SAVE, MAIN MENU",
-   "tr": "SALVAR, MENU"
   },
   {
    "text": "SAVING",
@@ -6254,10 +6238,6 @@
   {
    "text": "Start the match.",
    "tr": "Inicie a partida."
-  },
-  {
-   "text": "Stays at this resolution. You stay in your game.",
-   "tr": "Fica nesta resolução. Você continua no seu jogo."
   },
   {
    "text": "Steel and white, thin lines.",
@@ -7088,10 +7068,6 @@
    "tr": "O forte é uma porta de pedra"
   },
   {
-   "text": "The game could not be saved.",
-   "tr": "Não foi possível salvar o jogo."
-  },
-  {
    "text": "The game list could not be read. Try REFRESH.",
    "tr": "Não foi possível ler a lista de partidas. Tente ATUALIZAR."
   },
@@ -7628,10 +7604,6 @@
    "tr": "CIMA/BAIXO"
   },
   {
-   "text": "USE 320X240",
-   "tr": "USAR 320X240"
-  },
-  {
    "text": "USED FOR TRAINING SINCE. THE",
    "tr": "USADA PARA TREINO DESDE ENTÃO. O"
   },
@@ -8010,18 +7982,6 @@
   {
    "text": "Write, they said.",
    "tr": "Mandaram escrever."
-  },
-  {
-   "text": "NOT APPLIED",
-   "tr": "NÃO APLICADO"
-  },
-  {
-   "text": "320x240 is recommended. The resolution changes when you reload.",
-   "tr": "Recomenda-se 320x240. A resolução muda ao recarregar."
-  },
-  {
-   "text": "Uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
-   "tr": "Usa 320x240. Salva e vai para o menu principal. CONTINUAR joga em 320x240."
   },
   {
    "text": "YELLOW",
@@ -21020,10 +20980,6 @@
   {
    "text": "Name",
    "tr": "Nome"
-  },
-  {
-   "text": "No save in a match. The new resolution applies from the main menu.",
-   "tr": "Sem salvar em partida. A nova resolução vale no menu principal."
   },
   {
    "text": "PICK GAME",

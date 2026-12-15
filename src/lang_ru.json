@@ -7838,14 +7838,6 @@
    "tr": "ОСТАВИТЬ"
   },
   {
-   "text": "KEEP CURRENT",
-   "tr": "ОСТАВИТЬ ТЕКУЩЕЕ"
-  },
-  {
-   "text": "KEEP CURRENT RESOLUTION",
-   "tr": "ОСТАВИТЬ РАЗРЕШЕНИЕ"
-  },
-  {
    "text": "KEEP DUAL STICK",
    "tr": "ОСТАВИТЬ ДВА СТИКА"
   },
@@ -11987,16 +11979,8 @@
    "tr": "СОХРАНИТЬ"
   },
   {
-   "text": "SAVE AND GO TO MAIN MENU",
-   "tr": "СОХРАНИТЬ И В ГЛАВНОЕ МЕНЮ"
-  },
-  {
    "text": "SAVE AND QUIT",
    "tr": "СОХРАНИТЬ И ВЫЙТИ"
-  },
-  {
-   "text": "SAVE, MAIN MENU",
-   "tr": "СОХРАНИТЬ, МЕНЮ"
   },
   {
    "text": "SAVING",
@@ -13265,10 +13249,6 @@
   {
    "text": "Staying put.",
    "tr": "Остаюсь на месте."
-  },
-  {
-   "text": "Stays at this resolution. You stay in your game.",
-   "tr": "Разрешение остаётся. Вы остаётесь в игре."
   },
   {
    "text": "Stays behind the line with a toolkit, fixes what the squad breaks and gets a surprised look when it is shot at.",
@@ -14663,10 +14643,6 @@
    "tr": "Форт — дверной проём из серого"
   },
   {
-   "text": "The game could not be saved.",
-   "tr": "Не удалось сохранить игру."
-  },
-  {
    "text": "The game list could not be read. Try REFRESH.",
    "tr": "Не удалось прочитать список игр. Попробуйте ОБНОВИТЬ."
   },
@@ -15413,10 +15389,6 @@
   {
    "text": "UP/DOWN",
    "tr": "ВВЕРХ/ВНИЗ"
-  },
-  {
-   "text": "USE 320X240",
-   "tr": "ПЕРЕЙТИ НА 320X240"
   },
   {
    "text": "USED FOR TRAINING SINCE. THE",
@@ -16449,18 +16421,6 @@
   {
    "text": "Writes in a small notebook between patients, labels every wound by number and revives the squad in order.",
    "tr": "Пишет в маленький блокнот между пациентами, нумерует каждую рану и поднимает отряд по порядку."
-  },
-  {
-   "text": "NOT APPLIED",
-   "tr": "НЕ ПРИМЕНЕНО"
-  },
-  {
-   "text": "320x240 is recommended. The resolution changes when you reload.",
-   "tr": "Рекомендуется 320x240. Разрешение сменится при перезагрузке."
-  },
-  {
-   "text": "Uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
-   "tr": "Режим 320x240. Игра сохранится и выйдет в главное меню. ПРОДОЛЖИТЬ — уже в 320x240."
   },
   {
    "text": "YARD SECURED. ROOM FOR A REAL BASE.",
@@ -21009,10 +20969,6 @@
   {
    "text": "Name",
    "tr": "Имя"
-  },
-  {
-   "text": "No save in a match. The new resolution applies from the main menu.",
-   "tr": "В матче не сохраняется. Новое разрешение применится из главного меню."
   },
   {
    "text": "PICK GAME",

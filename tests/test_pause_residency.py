@@ -81,15 +81,13 @@ static int hud_silences;
 static void hud_game_silence(void) { assert(pause_active);hud_silences++; }
 static void render(void) { assert(pause_active);draws++; }
 static void pvr_wait_ready(void) {}
-static int save_result,save_calls;
-static int save_result_after;
+static int save_result;
 static const char *save_why="quit";
 static int pause_save_calls;
 static int save_write_ex(int won,int quiet) {
     assert(!won && quiet && pause_active && !strcmp(save_why,"pause"));
     pause_save_calls++;save_why="quit";return save_result;
 }
-static int level_save_for_quit(void) { save_calls++;return save_calls>1 ? save_result_after : save_result; }
 static const char *level_save_message(void) { return "No VMU: game not saved."; }
 #define TEX_FMT_BUMP 3
 static float bump_far;
@@ -164,19 +162,6 @@ int main(void) {
     assert(menu.video.particles==VIDEO_PARTICLE_BALANCED-1 && menu.page==PAGE_PAUSE);
     assert(!video_changes && option_applies==1 && saves==1 && !menu.dirty);
     assert(draws==length && !pause_active);
-    /* XTREME at 320x240 in a running game: a failed save keeps the game, the options go back and the page says why; a saved one quits (4) */
-    video_presets_active=VIDEO_PRESETS;   /* FIDELITY and XTREME left the menu (her spec 2026-11-12, VIDEO_PRESETS_ACTIVE 2): the 320x240 question stays tested through the four-row table the migration keeps */
-    menu.video.res_index=1;
-    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS */
-    for(int r=0;r<menu_settings_rows(&menu);r++) if(menu_settings_row_id(&menu,r)==SROW_VIDEO) menu.settings_row=r;   /* a row index, not the id (hidden rows) */
-    tap(CONT_A);   /* VIDEO */
-    video_apply_preset(&menu.video,VIDEO_PRESET_FIDELITY);menu.video.res_index=1;
-    save_result=0;save_calls=0;
-    tap(CONT_DPAD_RIGHT);tap(CONT_A);                                /* XTREME: the warning, SAVE, MAIN MENU: the stub's save fails (first call) and the game goes on */
-    tap(CONT_DPAD_RIGHT);tap(CONT_A);                                /* the options went back to FIDELITY: XTREME again, and this time the stub saves */
-    save_result_after=1;
-    assert(resident_pause()==4 && save_calls==2 && menu.video.res_index==0);
-    video_presets_active=VIDEO_PRESETS_ACTIVE;
     menu.video.res_index=1;
     /* Real pause OFF cleanup: fence first, preserve colour textures, reset failed attempts. */
     textures=calloc(3,sizeof(*textures));

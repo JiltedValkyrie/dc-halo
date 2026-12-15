@@ -127,15 +127,15 @@ int main(int argc, char **argv) {
                     }
                 }
             {   /* the cards and sub-pages reached by A */
-                static const menu_page_t cards[] = { PAGE_DEFAULTS_CONFIRM, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST };
-                static const char *const names[] = { "DEFAULTS", "VIDEO_CONFIRM", "VMU", "WIDE_TEST" };
+                static const menu_page_t cards[] = { PAGE_DEFAULTS_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST };
+                static const char *const names[] = { "DEFAULTS", "VMU", "WIDE_TEST" };
                 for (unsigned c = 0; c < sizeof cards / sizeof *cards; c++)
                     for (int choice = 0; choice < 2; choice++)
                         for (int row = 0; row < 5; row++) {
                             menu_t m;
                             fresh(&m, cards[c], theme, wide);
-                            m.defaults_choice = choice; m.video_confirm_choice = choice; m.wide_choice = choice; m.scheme_warn_choice = choice;
-                            m.vmu_row = row; m.video_confirm = row & 1;
+                            m.defaults_choice = choice; m.wide_choice = choice; m.scheme_warn_choice = choice;
+                            m.vmu_row = row;
                             draw(&m, names[c]);
                         }
             }

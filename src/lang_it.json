@@ -574,10 +574,6 @@
    "tr": "30: le tue impostazioni video, come nella campagna."
   },
   {
-   "text": "320x240 is recommended. The resolution changes when you reload.",
-   "tr": "320x240 è consigliato. La risoluzione cambia al ricaricamento."
-  },
-  {
    "text": "320x240 with REC ROOM. Next load.",
    "tr": "320x240 con REC ROOM. Al prossimo caricamento."
   },
@@ -7188,14 +7184,6 @@
    "tr": "MANTIENI"
   },
   {
-   "text": "KEEP CURRENT",
-   "tr": "MANTIENI ATTUALE"
-  },
-  {
-   "text": "KEEP CURRENT RESOLUTION",
-   "tr": "MANTIENI RISOLUZIONE ATTUALE"
-  },
-  {
    "text": "KEEP DUAL STICK",
    "tr": "MANTIENI DOPPIO STICK"
   },
@@ -8526,10 +8514,6 @@
   {
    "text": "NOT ANSWERED.",
    "tr": "SENZA RISPOSTA."
-  },
-  {
-   "text": "NOT APPLIED",
-   "tr": "NON APPLICATO"
   },
   {
    "text": "NOT ENOUGH MEMORY",
@@ -11122,16 +11106,8 @@
    "tr": "SALVA"
   },
   {
-   "text": "SAVE AND GO TO MAIN MENU",
-   "tr": "SALVA E VAI AL MENU PRINCIPALE"
-  },
-  {
    "text": "SAVE AND QUIT",
    "tr": "SALVA ED ESCI"
-  },
-  {
-   "text": "SAVE, MAIN MENU",
-   "tr": "SALVA, MENU PRINCIPALE"
   },
   {
    "text": "SAVING",
@@ -12376,10 +12352,6 @@
   {
    "text": "Staying put.",
    "tr": "Resto qui."
-  },
-  {
-   "text": "Stays at this resolution. You stay in your game.",
-   "tr": "Resta a questa risoluzione. Resti nella tua partita."
   },
   {
    "text": "Stays behind the line with a toolkit, fixes what the squad breaks and gets a surprised look when it is shot at.",
@@ -13774,10 +13746,6 @@
    "tr": "Il forte è una porta di pietra grigia"
   },
   {
-   "text": "The game could not be saved.",
-   "tr": "Impossibile salvare la partita."
-  },
-  {
    "text": "The game list could not be read. Try REFRESH.",
    "tr": "Impossibile leggere l'elenco partite. Prova AGGIORNA."
   },
@@ -14522,10 +14490,6 @@
    "tr": "SU/GIÙ"
   },
   {
-   "text": "USE 320X240",
-   "tr": "USA 320X240"
-  },
-  {
    "text": "USED FOR TRAINING SINCE. THE",
    "tr": "USATA PER L'ADDESTRAMENTO DA ALLORA."
   },
@@ -14660,10 +14624,6 @@
   {
    "text": "User Testing Lead",
    "tr": "Capo test utente"
-  },
-  {
-   "text": "Uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
-   "tr": "Usa 320x240. Salva, poi va al menu principale. RIPRENDI gioca a 320x240."
   },
   {
    "text": "VARGA RING",
@@ -21020,10 +20980,6 @@
   {
    "text": "Name",
    "tr": "Nome"
-  },
-  {
-   "text": "No save in a match. The new resolution applies from the main menu.",
-   "tr": "Nessun salvataggio in partita. La nuova risoluzione vale dal menu principale."
   },
   {
    "text": "PICK GAME",

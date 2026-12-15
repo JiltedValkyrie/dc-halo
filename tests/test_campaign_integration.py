@@ -214,7 +214,6 @@ static void hud_game_saving(int begin, int now) { (void)begin; (void)now; }
 static uint8_t skip_window, skip_saved;   /* level.c: the cinematic skip (work item F; skip_accept_prev is the frame loop's) */
 static uint8_t opening_headless;   /* level.c F61: set by campaign_begin_state; the pump is not under test here (tests/test_opening_load_chain.py mirrors it) */
 static void campaign_headless_opening(void) {}
-static int quit_saved;   /* level.c: level_save_for_quit wrote the save (the harness copy of level_view uses it) */
 static float autosave_acc;
 static ai_data_t ai_data;
 static ai_state_t ai_state;

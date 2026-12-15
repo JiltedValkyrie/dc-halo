@@ -954,7 +954,8 @@ static uint32_t detail_spent_row, detail_avail_row, detail_left_row;   /* DYNPOS
 #endif
 /* F-BUMP-REMOVE (2026-11-05): the world's native PVR bump pass is gone from the menu and from every material (the metal relief is baked by the bitmaps bake, F-BUMP-BAKE-METAL, same image). ONE use stays, because the a10 F82 NAV wall screens are frozen (AGENTS.md; tests/test_a10_displays_locked.py): their `monitors` senv
  * (shader 3274, bitmap 3276) keeps its bump at the distance each preset gave it (video_bump_distance[video.bump_distance]: Performance off, Balanced 3 wu,
- * Fidelity 9, Xtreme 24; QUALITY writes the byte, it is no menu row and no part of a preset match). bump_screens: this BSP holds that screen; bump_far: its distance now,
+ * Fidelity 9; QUALITY writes the byte, it is no menu row and no part of a preset match).
+ * bump_screens: this BSP holds that screen; bump_far: its distance now,
  * else 0. The bump layers of every other material resolve to no texture at the load (load_assets), so nothing downstream draws, uploads or keeps them. */
 #define BUMP_SCREEN_SHADER 3274u             /* a10 `monitors` senv (tests/test_a10_displays_locked.py MONITORS_SHADER) */
 static float bump_far;
@@ -7806,7 +7807,8 @@ static inline const bsp_world_env *water_row(uint32_t material) {
  * OpenCE detail map (18 x, 4 s slide) is not drawn, and two blended layers stand for OpenCE's sum of both. */
 #define SURF_ROW 4u
 static int surf_layers = 2;
-static int rate_video_ok = 1;   /* F-AI-RATE-TIER: 0 at the Fidelity and Xtreme presets (set with surf_layers, the saved video_t) */
+/* F-AI-RATE-TIER: 0 at the Fidelity preset (set with surf_layers, the saved video_t) */
+static int rate_video_ok = 1;
 static pvr_poly_hdr_t flow_hdr;   /* draw_list: a flowing sheet's header (the material's alpha header with the texture alpha ignored) */
 static float surf_u, surf_v;                  /* the slide added to the uv of the layer being drawn */
 static const bsp_chunk *surf_xf_chunk;        /* layer B draws from the xf layer A left for this chunk */
@@ -29619,15 +29621,18 @@ static void blast_floors_draw(void) {
 #endif
 /* #470 (her idea 2026-11-23): a wide additive quad on the floor under the PLAYER while the weapon fires, because a floor of huge triangles takes the vertex light of the muzzle at its corners only. The quad
  * is the muzzle light's own colour x MUZZLE_FLOOR_LEVEL, 2 x its radius wide, on the shot's tick and the next (the light's own lifetime), found by ONE trace a tick. Per quality preset one byte of
- * muzzle_floor_by_preset (level.c video_apply_options): Performance 1, Balanced 1, Fidelity 0, Xtreme 0, a custom mix 1 (flip a byte). VRAM 0 (the sun texture), RAM +60 B. */
+ * muzzle_floor_by_preset (level.c video_apply_options): Performance 1, Balanced 1, Fidelity 0, a
+ * custom mix 1 (flip a byte). VRAM 0 (the sun texture), RAM +60 B. */
 #define MUZZLE_FLOOR_LEVEL 0.35f
-static const uint8_t muzzle_floor_by_preset[VIDEO_PRESETS + 1] = { 1, 1, 0, 0, 1 };   /* VIDEO_PRESET_PERFORMANCE, DEFAULT (Balanced), FIDELITY, XTREME, CUSTOM */
+/* VIDEO_PRESET_PERFORMANCE, DEFAULT (Balanced), FIDELITY, CUSTOM */
+static const uint8_t muzzle_floor_by_preset[VIDEO_PRESETS + 1] = { 1, 1, 0, 1 };
 static int muzzle_floor_on;
 static float fire_floor_quad[4][3];
 static uint32_t fire_floor_colour, fire_floor_tick = UINT32_MAX;
 static int fire_floor_ok;
 static void fire_floor_draw(void) {
-    /* Gouache 2026-11-23: a higher preset never shows less light under the gun than Performance. The preset byte switches the quad off on Fidelity / Xtreme only where the dot3 bump pass carries the
+    /* Gouache 2026-11-23: a higher preset never shows less light under the gun than Performance.
+     * The preset byte switches the quad off on Fidelity only where the dot3 bump pass carries the
      * player's muzzle (a listed map with BUMP on, a per level flag, not the pass's per frame weight: this runs before torch_muzzle_frame, so that weight would flicker the first frame of a shot);
      * every other case (an unlisted map, BUMP off, a match in the campaign build) draws it. Not exact: a listed map's floor with no bump layer is lit by neither. */
 #if TORCH_BUMP
@@ -34338,7 +34343,7 @@ static void video_apply_options(const video_t *video) {
     fx_set_cap(&fx_pool, particle_cap);
     matfx_set_tier(video_option(video ? video->particles : -1, VIDEO_PARTICLE_COUNT, VIDEO_PARTICLE_DEFAULT));   /* who makes splashes / tyre slip (matfx.h) */
     att_tier = video_option(video ? video->particles : -1, VIDEO_PARTICLE_COUNT, VIDEO_PARTICLE_DEFAULT);   /* attachment emitters (att_update) */
-    /* scorches: Xtreme (index 3) keeps Fidelity's 128 (FX_DECAL_QUALITY_COUNT 3) */
+    /* scorches: particles index 3 keeps index 2's 128 (FX_DECAL_QUALITY_COUNT 3) */
     decal_quality = video_option(video ? video->particles : -1, VIDEO_PARTICLE_COUNT, 1);
     if (decal_quality >= FX_DECAL_QUALITY_COUNT) decal_quality = FX_DECAL_QUALITY_COUNT - 1;
     fx_set_decal_quality(&fx_pool, decal_quality);
@@ -34363,7 +34368,8 @@ static void video_apply_options(const video_t *video) {
     vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, src/vehicle_fx_density.h) */
     jig_set_age(video ? video->age : JIG_AGE_DEFAULT);
     surf_layers = video && video_preset_of(saved) == VIDEO_PRESET_PERFORMANCE ? 1 : 2;   /* beach surf: one layer on Performance */
-    rate_video_ok = !video || (video_preset_of(saved) != VIDEO_PRESET_FIDELITY && video_preset_of(saved) != VIDEO_PRESET_XTREME);   /* F-AI-RATE-TIER: Fidelity and Xtreme keep the walk at 30 Hz */
+    /* F-AI-RATE-TIER: Fidelity keeps the walk at 30 Hz */
+    rate_video_ok = !video || video_preset_of(saved) != VIDEO_PRESET_FIDELITY;
     tex_cap_on = video && (video_preset_of(saved) == VIDEO_PRESET_PERFORMANCE || (WIDE_TEXCAP && screen_wide));   /* 128 px actors + landscape: Performance, and 768x480 (its pool is 453 KB smaller) (texcap.h) */
     detail_far = video_detail_distance[video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT,
                                                     VIDEO_DETAIL_DISTANCE_DEFAULT)];
@@ -34562,7 +34568,7 @@ static void menu_pvr_start(void) {
 
 static void video_setup(const video_t *video) {
     {   /* per video_setup, every serial tier: each log names its video settings */
-        static const char *const names[VIDEO_PRESETS] = { "PERFORMANCE", "BALANCED", "FIDELITY", "XTREME" };
+        static const char *const names[VIDEO_PRESETS] = { "PERFORMANCE", "BALANCED", "FIDELITY" };
         const int preset = video_preset_of(video), res = screen_wide ? VIDEO_RES_WIDE : screen_low ? 0 : VIDEO_RES_DEFAULT;   /* the mode level_pvr_start set (#199: REC ROOM 320x240) */
         char draw[12];
         if (video->draw_distance == VIDEO_DRAW_DYNAMIC) snprintf(draw, sizeof(draw), "DYNAMIC");
@@ -36405,7 +36411,6 @@ static int firefight_overlay_frame(void) {
     if (ff_overlay.settings) {   /* the pause menu's pages, over the running game */
         controls_dc_service_capture(pause_menu, &input);
         menu_update(pause_menu, input, timer_ms_gettime64());
-        if (pause_menu->launch_level == 8) { menu_save_failed(pause_menu, "No save in FIREFIGHT. The new resolution applies from the main menu."); pause_menu->previous = ~0u; }
         show_stats = pause_menu->debug_info;
         if (pause_menu->page == PAGE_PAUSE || pause_menu->page == PAGE_CAMPAIGN || pause_menu->launch_level) { firefight_overlay_settings_done(); return 2; }
         return 0;
@@ -36490,7 +36495,6 @@ static int mp_pause_frame(void) {
     controls_dc_service_capture(pause_menu, &input);
     controller_missing = !have_input;
     menu_update(pause_menu, input, timer_ms_gettime64());
-    if (pause_menu->launch_level == 8) { menu_save_failed(pause_menu, "No save in a match. The new resolution applies from the main menu."); pause_menu->previous = ~0u; }   /* LANG H */
     if (pause_menu->page == PAGE_CAMPAIGN || pause_menu->page == PAGE_MAIN) pause_menu->page = PAGE_PAUSE;   /* no main menu in a match */
     show_stats = pause_menu->debug_info;
     const int action = pause_menu->launch_level;
@@ -38750,7 +38754,7 @@ static int pause_pak_group(const menu_t *m) {
     case PAGE_PAUSE: return LANG_PAUSE_PAK_PAUSE;
     case PAGE_SETTINGS: case PAGE_AUDIO: case PAGE_CONSOLE: case PAGE_VMU: case PAGE_DEFAULTS_CONFIRM: return LANG_PAUSE_PAK_SETTINGS;
     case PAGE_CONTROLS: case PAGE_REMAP: case PAGE_GUIDE: return LANG_PAUSE_PAK_CONTROLS;
-    case PAGE_VIDEO: case PAGE_VIDEO_CONFIRM: return LANG_PAUSE_PAK_VIDEO;
+    case PAGE_VIDEO: return LANG_PAUSE_PAK_VIDEO;
     case PAGE_WIDE_TEST: return LANG_PAUSE_PAK_WIDE;
     default: return LANG_PAUSE_PAK_NONE;
     }
@@ -38815,11 +38819,6 @@ static int resident_pause(void) {
                 printf("SKY: depth %s, zclip %g\n",sky_depth_legacy?"legacy":"safe",(double)sky_zclip(sky_depth_legacy));
             }
             sky_chord=chord;
-        }
-        if(pause_menu->launch_level==8) {   /* XTREME at 320x240 in a running game: save first; the quit follows only when the VMU has it, else the game goes on */
-            pvr_wait_ready();
-            if(level_save_for_quit()) pause_menu->launch_level=4;
-            else { menu_save_failed(pause_menu,level_save_message());pause_menu->previous=~0u; }
         }
         /* The resident regular menu's campaign entry returns to the pause page. */
         if(pause_menu->page==PAGE_CAMPAIGN) pause_menu->page=PAGE_PAUSE;
@@ -39151,7 +39150,6 @@ static save_t *save_build(int won) {
 }
 
 /* Writes the save and keeps the words the menu shows. A VMU write stalls the machine for a moment: only called between screens. */
-static int quit_saved;   /* level_save_for_quit wrote the save: the quit that follows (action 4, status 6) does not write it again */
 /* 1: the save reached the VMU. quiet: no "Saving game" loading screen (the pause menu is on the PVR, its own frames are drawn). A save with nothing to save
  * (no checkpoint yet, an Alpha map) is silent unless quiet, as the quit always was. */
 static int save_write_ex(int won,int quiet) {
@@ -39184,11 +39182,6 @@ static int save_write_ex(int won,int quiet) {
     return ok;
 }
 static void save_write(int won) { (void)save_write_ex(won,0); }
-
-int level_save_for_quit(void) {
-    quit_saved=save_write_ex(0,1);
-    return quit_saved;
-}
 
 const char *level_save_message(void) { return save_message; }
 
@@ -53240,7 +53233,12 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     loading_title_level();   /* G7: the loading screen names the level */
     campaign_error[0]=0;
     loading_error=0;
-    if(action==4) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
+    if(action==4) {
+        save_write(0);
+        campaign_free(&campaign);
+        campaign_valid=checkpoint_valid=0;
+        return 0;
+    }
 #if DCE_MULTIPLAYER
     if(campaign_resident_take()<0) { snprintf(campaign_error,sizeof(campaign_error),"Campaign: no RAM for its state (%u B)",(unsigned)sizeof(*campaign_resident));return -1; }   /* F-MP-OFFSET */
 #endif
@@ -53465,7 +53463,13 @@ begin_map:
         if (status == 5) { heap_frag_row("retry full reload");heap_retry_rows=1; }   /* #8 (PARITYTEST): the retry's start; its BSP block prints the second row */
 #endif
         forced_status=0;
-        if(status==6) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
+        if(status==6) {
+            save_write(0);
+            campaign_free(&campaign);
+            campaign_valid=checkpoint_valid=0;
+            result=0;
+            break;
+        }
         if(status==1) { result=1;break; }
         if(status==2 || status==3) continue;
         /* status 5: the checkpoint comes back, after a death, a retry or a cinematic skip; game_reverted is then true for the script that resumes (CAMP_P_REVERTED) */

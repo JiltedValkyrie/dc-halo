@@ -74,7 +74,7 @@ typedef struct menu_xp_roster {
 #endif
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_CAMPAIGN_START, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
-               PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_DEFAULTS_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
+               PAGE_HELP, PAGE_DEFAULTS_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
                PAGE_THEME_ASK, PAGE_EXPERIENCE, PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_RECORDINGS, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS, PAGE_OP_ROSTER_NOTE, PAGE_OP_SQUAD_ASK, PAGE_AUDIO, PAGE_CONSOLE, PAGE_DEBUG } menu_page_t;   /* PAGE_OP_FIELDOPS (docs/archive/feature/VMU_MINIGAME.md): the FIELD OPS (VMU) report of the auto-check; B and A go back to the hub */   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
@@ -151,10 +151,14 @@ typedef struct {
     int age;              /* AGE 0..99 (0 = OFF; 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
                            * CHEST MOTION (secondary_motion.h age_to_chest, level.c jig_prepare). Default 30. Not a QUALITY knob: no preset sets it and changing it never reads CUSTOM */
     int vehicle_particles;   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, 2026-10-25): index into video_vehicle_particle_pct[], the share of OpenCE's particles the vehicles' effects make (tyre dust and spray, damage smoke
-                              * and fire, exhaust, the wreck's flames: src/vehicle_fx_density.h). QUALITY: Performance 50 %, Balanced 70 %, Fidelity 80 %, Xtreme 100 %. Stored in HALOCFG byte 319 bits 3-6 (index + 1, 0 = never
+                              * and fire, exhaust, the wreck's flames: src/vehicle_fx_density.h).
+                              * QUALITY: Performance 50 %, Balanced 70 %, Fidelity 80 %. Stored in
+                              * HALOCFG byte 319 bits 3-6 (index + 1, 0 = never
                               * stored: an older save takes its preset's, else 100 %), no version step. VIDEO_VEH_ANY is the wildcard settings_unpack uses while it migrates an old save (never a value the menu holds) */
     int cutscene_detail;  /* CUTSCENE DETAIL (2026-10-28), 0 low .. 3 super high (MODEL_TIER_*): the hero geometry (Chief, Cortana, Johnson, first person hands excluded) and the character pak of a baked cutscene.
-                           * Performance and Balanced Medium, Fidelity High, Xtreme Super high. Gameplay characters: Low at Performance and Balanced (level.c play_tier). Byte 323 bits 5-7 (value + 1; 0 = never stored:
+                           * Performance and Balanced Medium, Fidelity High. Gameplay characters:
+                           * Low at Performance and Balanced (level.c play_tier). Byte 323 bits 5-7
+                           * (value + 1; 0 = never stored:
                            * settings_unpack takes OBJECT DETAIL's value or the preset). VIDEO_CUT_ANY is the wildcard of the migration (never held by the menu) */
     int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour, level.c draw_hero_detail; the first person hands never draw it in play, F-FP-ARMS-NO-DETAIL); QUALITY: Performance
                            * off, Balanced and up on (2026-10-21); no menu row since 2026-12-07, the preset sets it */
@@ -452,14 +456,18 @@ typedef enum {
 #define VIDEO_FOV_MIN 40
 #define VIDEO_FOV_MAX 90
 #define VIDEO_FOV_ANY (-1)
-static inline int video_preset_fov(int preset) { return preset == 0 || preset == 3 ? 70 : 60; }   /* VIDEO_PRESET_PERFORMANCE (F-LT-GRENADE: OpenCE's default 70, game/player_control.c:500, then the unit tag's camera FOV) and XTREME 70, Balanced and Fidelity 60 (HALOCFG v43: Fidelity was 70) */
+/* Performance (0): OpenCE's default 70 (F-LT-GRENADE, game/player_control.c:500, then the unit
+ * tag's camera FOV); Balanced and Fidelity 60 */
+static inline int video_preset_fov(int preset) { return preset == 0 ? 70 : 60; }
 #define VIDEO_EYE_ANY (-1)   /* #218 EYE ADAPT: settings_unpack's wildcard for a save without it (never a value the menu holds) */
 /* Balanced's own values (2026-11-10, HALOCFG v44 note in menu.c video_presets). The *_DEFAULT macros above stay: they are the
  * fallback for an unset value (level.c video_option) and the v42 table. */
 #define VIDEO_PARTICLE_BALANCED 2     /* 96 (128 before the settings diet, 2026-11-15) */
 #define VIDEO_REFLECTION_BALANCED 1   /* 7.2 wu = 22 m (settings diet 2026-11-15; 9 wu = 27 m before, 12 wu before that) */
 #define VIDEO_VEH_BALANCED 2          /* VEHICLE PARTICLES 50 % (settings diet 2026-11-15; VIDEO_VEH_DEFAULT 70 % before, kept for the older rows) */
-#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_WEAPONS   /* ROOM + WEAPONS (#437, b6 real-hardware ask; FULL before, #282); Fidelity and Xtreme too, Performance ROOM LIGHTS; no preset is FULL */
+/* ROOM + WEAPONS (#437, b6 real-hardware ask; FULL before, #282); Fidelity too, Performance ROOM
+ * LIGHTS; no preset is FULL */
+#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_WEAPONS
 #define VIDEO_LOOK_DIAG_PCT(step) (50 + 25 * (step))   /* #266 b3 LOOK DIAGONAL: the row's percent; aim.h AIM_LOOK_DIAG_K 0.5 + step x AIM_LOOK_DIAG_STEP 0.25 (tests/test_look_square.py pins both) */
 #define VIDEO_FPS_CAP30 0
 #define VIDEO_FPS_UNCAPPED 1
@@ -546,7 +554,9 @@ extern const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT];  
 extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_BUMP_DISTANCE_COUNT 7
 #define VIDEO_BUMP_DISTANCE_DEFAULT 1   /* 3 wu: Balanced (v28; 6 wu before) */
-extern const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24; F-BUMP-REMOVE: read by the a10 monitors screen only (Performance 0, Balanced 3, Fidelity 9, Xtreme 24) */
+/* world units: 0 (off) 3 6 9 12 16 24; F-BUMP-REMOVE: read by the a10 monitors screen only
+ * (Performance 0, Balanced 3, Fidelity 9) */
+extern const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT];
 #define VIDEO_OBJECT_DISTANCE_COUNT 6
 #define VIDEO_OBJECT_DISTANCE_DEFAULT 1   /* 16 wu: Balanced (v37, 2026-10-22; 24 wu in v28-36, 36 wu before) */
 #define VIDEO_OBJECT_DISTANCE_FAR (VIDEO_OBJECT_DISTANCE_COUNT - 1)   /* the last entry is 0 = the far clip */
@@ -565,7 +575,8 @@ extern const uint8_t video_wall_order[VIDEO_WALL_COUNT];
 extern const uint8_t video_wall_glass[VIDEO_WALL_COUNT];
 extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own level (VIDEO_REFL_*): GLASS ONLY = OFF */
 /* OBJECT LIGHTING (#282, 2026-11-11: "There's not much frametime difference. We can get rid of the rest. ROOM becomes SIMPLE and MAX becomes FULL."): the menu is
- * two choices, SIMPLE (stored 1, the old ROOM) and FULL (stored 3, the old MAX); Performance SIMPLE, Balanced, Fidelity and Xtreme FULL. The stored numbers keep their meaning,
+ * two choices, SIMPLE (stored 1, the old ROOM) and FULL (stored 3, the old MAX); Performance
+ * SIMPLE, Balanced and Fidelity FULL. The stored numbers keep their meaning,
  * so no HALOCFG step and an old save loads either way: menu_sanitize maps every retired value to the nearest kept one (video_lighting_kept): FIXED SUN (0) -> SIMPLE (no live
  * lamps, as SIMPLE), ROOM + LAMPS (2) and LAMPS (4) -> FULL (both ran the live lamps; FULL is ROOM + LAMPS without the wall cap). level.c only ever holds 1 or 3, so its
  * ordered tests read: >= LIGHTMAP always true, >= LIGHTS = FULL. (F-LIGHT-MODES 2026-11-10 had four: ROOM, LAMPS, ROOM + LAMPS, MAX.) */
@@ -590,7 +601,7 @@ int video_lighting_pos(const video_t *v);   /* the menu position of the held val
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
 #define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_FOGGY_HILL   /* Balanced and RESTORE DEFAULTS: ROCKFORT LOW again (2026-12-02, F-SHADOW-MAP-REMOVE: SHADOW MAP removed). Was SH4DOW MAP 2026-11-27 to 2026-12-01 (history tables pin VIDEO_SHADOW_MAP); FOGGY HILL (2026-10-23: "Set Foggy Hills as default Balanced shadow"); FAIRY in v37-38; FOGGY HILL = 16 + LIGHT LIMBS in v29-36, 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24 */
 #define VIDEO_SHADOW_VOLUME_8 6     /* "8 VOLUME": the Fidelity preset's */
-#define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME": the Xtreme preset's (index 5 in HALOCFG v23) */
+#define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME" (index 5 in HALOCFG v23) */
 #define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": the Balanced preset's since HALOCFG v28 (appended as a test value, so no saved index moved) */
 #define VIDEO_SHADOW_SOFT_FULL 9    /* "16 + FULL LIMBS" (2026-10-21, appended: no saved index moved): the soft columns from the legs and forearms too; retired 2026-10-23,
                                     * since 2026-10-24 the stored value of FOGGY HILL (HIGH) (VIDEO_SHADOW_FOGGY_HILL_HIGH; an older image reads it as FOGGY HILL) */
@@ -674,18 +685,19 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 /* Quality presets (DISPLAY tab, first row): one choice sets the resolution, anti-aliasing and every performance option. Widescreen and
  * the HUD margin are the player's display, not a quality level, and are left alone. The label reads CUSTOM whenever the options do not
  * match a preset exactly (changing one, or loading such a save); picking a preset, or RESTORE DEFAULTS (Balanced), sets them all. */
-#define VIDEO_PRESETS 4   /* the table's rows (settings.c migrates old saves through all four) */
-#define VIDEO_PRESETS_ACTIVE 3   /* PERFORMANCE, BALANCED and FIDELITY are the presets (2026-11-20: FIDELITY back above BALANCED; XTREME stays out, 2026-11-12); the XTREME row stays in the table for settings_unpack's migration, which reads an old XTREME save as BALANCED */
+#define VIDEO_PRESETS 3   /* PERFORMANCE, BALANCED and FIDELITY */
 #define VIDEO_PRESET_CUSTOM VIDEO_PRESETS
 #define VIDEO_PRESET_PERFORMANCE 0
 #define VIDEO_PRESET_DEFAULT 1   /* Balanced */
 #define VIDEO_PRESET_FIDELITY 2
-#define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
                  reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, texture_filter, eye_adapt;
 #if PVR_FX_SUBSET
-                 int fx_bloom_on, fx_rays_on, fx_lens_off, fx_normal, fx_diffraction;   /* BLOOM / GODRAYS: QUALITY knobs since 2026-11-12 (OFF on Performance and, #333, Balanced; ON on the old Fidelity / Xtreme rows); fx_lens_off: VIGNETTE and GRAIN must be OFF too (Performance, #311: no full-screen layer at all) */
+                 /* BLOOM / GODRAYS: QUALITY knobs since 2026-11-12 (OFF on Performance and,
+                  * #333, Balanced; ON on Fidelity); fx_lens_off: VIGNETTE and GRAIN must be OFF
+                  * too (Performance, #311: no full-screen layer at all) */
+                 int fx_bloom_on, fx_rays_on, fx_lens_off, fx_normal, fx_diffraction;
 #endif
                } video_preset_t;
 #if PVR_FX_SUBSET
@@ -698,17 +710,17 @@ typedef struct { int res_index, draw_distance, object_detail, particles, flash_o
 #define PVR_FX_PRESET_FIDELITY
 #endif
 /* The SHINE rows are gone (2026-11-12): WALL + GLASS SHINE LOW, VEHICLE SHINE CHROME YOURS, CHARACTER SHINE FINER at every preset but Performance, which keeps its own (OFF / OFF / the base visor). video_shine_lock (menu.c)
- * puts a loaded or changed video_t on the rule, menu_sanitize and settings_unpack call it: an old save with Xtreme's MAX reads the locked values, no version step, the saved bytes (VIDEO_MORE_AT + 6..8) keep being written. */
+ * puts a loaded or changed video_t on the rule, menu_sanitize and settings_unpack call it: an old
+ * save with MAX reads the locked values, no version step, the saved bytes (VIDEO_MORE_AT + 6..8)
+ * keep being written. */
 #define VIDEO_SHINE_LOCK_WALL VIDEO_WALL_GLASS   /* LOW: shine on glass only */
 #define VIDEO_SHINE_LOCK_VEHICLE VIDEO_REFL_BASIC   /* CHROME, YOURS */
 #define VIDEO_SHINE_LOCK_ARMOUR VIDEO_REFL_MEDIUM   /* FINER */
 void video_shine_lock(video_t *v);
-extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme (XTREME: out of the menu since 2026-11-12, migration only) */
-extern int video_presets_active;   /* the presets the menu offers: VIDEO_PRESETS_ACTIVE (2); tests/settings_test.c sets VIDEO_PRESETS to run the migrations of old four-preset saves (4 B) */
+extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity */
 /* #333: the rows video_preset_match / video_apply_preset read: video_presets, or (settings_unpack only, an older save) the rows before #333 */
 extern const video_preset_t *video_preset_rows;
 void video_presets_saved(int old);
-int video_preset_legacy(const video_t *video);   /* like video_preset_of over all four table rows (an old save's FIDELITY / XTREME), or VIDEO_PRESET_CUSTOM */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);
 /* FIREFIGHT's FRAME RATE row (Halo: DCE DEPARTURE, not OpenCE: the Xbox game is 30): the video options a run uses. 30 (rate60 0): the saved ones as they are.
@@ -744,19 +756,15 @@ typedef struct {
     int wide_choice;                /* PAGE_WIDE_TEST: 0 ACCEPT CHANGES (left), 1 CANCEL (right; where the focus starts) */
     uint64_t wide_deadline;         /* PAGE_WIDE_TEST: ms when the test reverts by itself */
     int wide_test;                  /* RESOLUTION stepped to 768x480 WIDE: main.c runs the live test (level.c level_wide_test) and calls menu_wide_result; the value is not set until it is accepted */
-    video_t video_pending;          /* PAGE_VIDEO_CONFIRM: setting held until the player chooses its resolution */
-    video_t video_before;           /* the video options as they were when XTREME asked to save and quit (launch_level 8): menu_save_failed puts them back */
     uint8_t pause_save;             /* #79 pause SAVE row: 1 asked (menu.c), 2 the SAVING corner is on screen, the write is the next frame (level.c resident_pause); 0 idle */
     char pause_save_result[64];     /* #79: the last SAVE row result line (level_save_message), cleared when the pause opens */
     uint8_t pause_save_failed;      /* the SAVE row's write failed: the result line in the warning colour (the line is in the player's language) */
-    char video_notice[96];          /* VIDEO page: why XTREME was not applied (the save failed); cleared by the next press */
     uint8_t pause_confirm;          /* #215: the confirm card open for this pause row + 1 (RESTART CHECKPOINT, RESTART LEVEL, SAVE AND QUIT), 0 none */
     uint8_t pause_confirm_yes;      /* #215: YES lit; the card opens on NO */
     uint8_t pause_no_checkpoint;    /* #215: level.c resident_pause: SAVE AND QUIT would save nothing (no checkpoint yet) */
     uint8_t filter_pop;             /* #199 b5 v2 (Gouache's spec): the FILTER note card open for this value (VIDEO_CRT_TV / VIDEO_CRT_GRAMPA), 0 none; A / B, an arrow or MENU_FILTER_POP_MS close it */
     uint64_t filter_pop_at;         /* ... menu_update's now when it opened (ms) */
     int defaults_choice;            /* PAGE_DEFAULTS_CONFIRM: 0 keep (the default), 1 restore */
-    int video_confirm, video_confirm_choice; /* Xtreme recommends 320; 0 = proposed resolution, 1 = current resolution */
     int campaign_active, difficulty; /* session only; no settings save migration */
     char help[640];                  /* PAGE_HELP: the screen's text, lines split by '\n' */
     int help_scroll;                 /* first wrapped help line; session only */
@@ -774,7 +782,8 @@ typedef struct {
     int theme_asked;           /* the first start's THEME question was answered (byte 327 bit 1) */
     int theme_row;             /* PAGE_THEME_ASK: the highlighted theme, drawn live; `theme` holds the one in use until A */
     int experience_asked;      /* the first start's EXPERIENCE question was answered (byte 327 bit 2; a save older than v43 counts as answered) */
-    int experience_row;        /* PAGE_EXPERIENCE: the highlighted row = VIDEO_PRESET_* (0..3), session only */
+    /* PAGE_EXPERIENCE: the highlighted row = VIDEO_PRESET_* (0..2), session only */
+    int experience_row;
     uint8_t filter_asked;      /* #212: the first start's TV FILTER question was answered (byte 344 bit 1; a save without it has not been asked) */
     uint8_t filter_row;        /* PAGE_FILTER_ASK: the highlighted row = VIDEO_CRT_*, session only */
     int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
@@ -820,8 +829,12 @@ typedef struct {
     int ff_score_row, ff_saved;   /* the highlighted run; ff_saved: 1 the file is on the card, 0 no card or unwritten */
     unsigned ff_sides;         /* the sides this disc can host, one bit each; above MENU_FF_DISC_SHIFT 4 bits per side: the disc that hosts a side not here, 0 none (main.c sets it from level_firefight_sides) */
     unsigned ff_arenas[MENU_FF_SIDES];     /* per side (FF_SIDE_*): the ARENA row's picks its host offers, one bit each (main.c, level_firefight_arenas); 0: PURGATORY and TERMINUS */
-    int launch_level;          /* 14 restart the running level (pause menu), 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight), 17 MULTIPLAYER bots (MP ELF, main.c level_multiplayer), 19 the other half's binary (F15.exec, main.c exec_hop; 18 is the MP pause's CARNAGE), 20 MULTIPLAYER online ticket (MP ELF),
-                                 * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
+    /* 14 restart the running level (pause menu), 1 new, 2 resume, 3 checkpoint, 4 abandon, 5
+     * continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c
+     * level_credits), 9 FIREFIGHT (main.c level_firefight), 17 MULTIPLAYER bots (MP ELF, main.c
+     * level_multiplayer), 19 the other half's binary (F15.exec, main.c exec_hop; 18 is the MP
+     * pause's CARNAGE), 20 MULTIPLAYER online ticket (MP ELF) */
+    int launch_level;
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
     unsigned previous, direction;
     uint64_t repeat_at, hold_since;   /* hold_since: when the held direction started */
@@ -942,10 +955,8 @@ void menu_wide_result(menu_t *menu, int accepted);
 #define WIDE_TEST_MS 10000
 void menu_wide_test_begin(menu_t *menu, uint64_t now);
 int menu_wide_test_step(menu_t *menu, unsigned input, uint64_t now);
-/* The save a launch_level 8 asked for failed (no VMU, full, nothing to save): the video options go back as they were, the VIDEO page says why (why = the
- * save's own words) and the game goes on. */
-void menu_save_failed(menu_t *menu, const char *why);
-/* The QUALITY label: video_preset_of with the resolution compared (ignore_res 0) or not (a running game cannot change it, so XTREME at 640x480 still reads XTREME). */
+/* The QUALITY label: video_preset_of with the resolution compared (ignore_res 0) or not (a
+ * running game cannot change it). */
 int video_preset_match(const video_t *v, int ignore_res);
 void menu_sanitize(menu_t *menu);   /* clamp every persistent field to its valid range (used after loading a save) */
 menu_sound_t menu_update(menu_t *menu, unsigned input, uint64_t now);
@@ -972,7 +983,8 @@ int menu_map_unlocked(unsigned map);
 /* SETTINGS > MASTER CHIEF: 0 the first model, 1 the alternate one (level_set_alt_chief). Bit 2 of the same byte 321, no version step; offered and honoured only
  * with MENU_UNLOCK_H2_CHIEF; RESTORE DEFAULTS clears it, never the unlock. */
 #define MENU_FLAG_ALT_CHIEF 4u
-/* The OBJECT SHADOWS presets of 2026-10-24 (Performance FAIRY, Fidelity / Xtreme FOGGY HILL (HIGH)): a save that was exactly one of those presets with the
+/* The OBJECT SHADOWS presets of 2026-10-24 (Performance FAIRY, Fidelity FOGGY HILL (HIGH)): a save
+ * that was exactly one of those presets with the
  * old FOGGY HILL takes the new value once (settings_unpack); this bit of byte 321 records that it ran, no version step. */
 #define MENU_FLAG_SHADOW_PRESETS 8u
 /* Performance's DRAW DISTANCE went from 50% to 30% (2026-10-25: Performance must be lower than Balanced's 40%): a save that was exactly Performance with 50% takes 30% once

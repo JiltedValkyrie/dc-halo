@@ -209,7 +209,7 @@ static const uint8_t crumb_file[PAGE_DEBUG + 1] = {   /* by page; 0: no line */
     [PAGE_OP_BRIEFING] = 3, [PAGE_OP_IMPORT] = 3, [PAGE_OP_FIELDOPS] = 3,
     [PAGE_DISCOG] = 4, [PAGE_RECORDINGS] = 4,   /* EXTRAS' pages (row 4 of the main list since 11-04 night) */
     [PAGE_SETTINGS] = 5, [PAGE_AUDIO] = 5, [PAGE_CONSOLE] = 5, [PAGE_VMU] = 5, [PAGE_CONTROLS] = 5, [PAGE_REMAP] = 5, [PAGE_GUIDE] = 5, [PAGE_VIDEO] = 5, [PAGE_DEBUG] = 5,
-    [PAGE_VIDEO_CONFIRM] = 5, [PAGE_DEFAULTS_CONFIRM] = 5, [PAGE_WIDE_TEST] = 5,
+    [PAGE_DEFAULTS_CONFIRM] = 5, [PAGE_WIDE_TEST] = 5,
     [PAGE_THEME_ASK] = CRUMB_FIRST, [PAGE_EXPERIENCE] = CRUMB_FIRST, [PAGE_SCHEME_ASK] = CRUMB_FIRST, [PAGE_SCHEME_WARN] = CRUMB_FIRST };
 static int crumb_text(const menu_t *m, const char *title, const char *tab, char *out, size_t cap) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
@@ -922,7 +922,10 @@ static const mw_hint_t hints_back[1] = { { MW_BTN_B, "BACK" } };   /* UI-13: a f
 /* Distances are shown in metres: Halo's world unit (wu) is 10 feet = 3.048 m (the cyborg's 0.70 wu standing height is the Chief's 2.13 m). Only the shown number changes. */
 static int metres(float wu) { return (int)(wu * 3.048f + 0.5f); }
 
-static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< BALANCED >", "< CUSTOM >" };   /* row 3 (the XTREME row) is never shown (menu.h VIDEO_PRESETS_ACTIVE 3: an old XTREME save reads BALANCED); 2026-11-20: FIDELITY is a preset again */
+/* by VIDEO_PRESET_*, CUSTOM last */
+static const char *const presets[] = {
+    "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< CUSTOM >"
+};
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
 static const char *const crt_filter_names[VIDEO_CRT_COUNT] = { "OFF", "CRT (FLATSCREEN)", "AERIALS", "REC ROOM" };   /* FILTER (#155; Gouache 2026-11-09: DAD'S TV -> AERIALS, GRAMPA'S TV -> REC ROOM) */
 /* Value names say what the value does (2026-10-21); the notes say what an option does (2026-10-24) and may name its cost in plain words, never a judgement
@@ -4515,24 +4518,6 @@ CAMPAIGN_PAGE static void page_campaign(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
-static void page_confirm(page_t *p, const menu_t *m) {
-    const int low = m->video_confirm_choice == 0;
-    begin(p, "RESOLUTION", 0, 0);
-    list_row(p, 0, m->campaign_active ? "SAVE, MAIN MENU" : "USE 320X240", NULL, low);
-    list_row(p, 1, "KEEP CURRENT", NULL, !low);
-    card_t c = { 0 };
-    if (m->campaign_active) {   /* a running game: the resolution only changes through a save and a load (menu.c video_request) */
-        c.name = low ? "SAVE AND GO TO MAIN MENU" : "KEEP CURRENT RESOLUTION";
-        c.note = low ? "Uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240."
-                     : "Stays at this resolution. You stay in your game.";
-    } else {
-    c.name = low ? "USE 320X240" : "KEEP CURRENT RESOLUTION";
-    c.note = "320x240 is recommended. The resolution changes when you reload.";
-    }
-    card_draw(p, &c);
-    footer(p, hints_choose, 3, NULL, 0);
-}
-
 static void page_defaults_confirm(page_t *p, const menu_t *m) {
     const int restore = m->defaults_choice != 0;
     begin(p, "RESTORE ALL DEFAULTS", 0, 1);
@@ -4605,14 +4590,18 @@ static void page_theme_ask(page_t *p, const menu_t *m) {
 
 /* The first start's third question (menu.c PAGE_EXPERIENCE; Cortana's layout, her texts 2026-11-02): rows = VIDEO_PRESET_*, drawn in the chosen theme. Platform UI, not OpenCE. */
 static void page_experience(page_t *p, const menu_t *m) {
-    static const char *const names[VIDEO_PRESETS_ACTIVE] = { "PERFORMANCE", "BALANCED", "FIDELITY" };
-    static const char *const notes[VIDEO_PRESETS_ACTIVE] = {
+    static const char *const names[VIDEO_PRESETS] = { "PERFORMANCE", "BALANCED", "FIDELITY" };
+    static const char *const notes[VIDEO_PRESETS] = {
         "Fewer effects, shorter view. Uses the least CPU.",
         "The middle road. Detail steps down if frames drop, so the frame rate holds.",
         "Every light effect on. Frame rate can drop." };   /* MENU_WORDING.md G1; 2026-11-20: FIDELITY back (the note is new, neutral: no ranking word) */
-    const int row = m->experience_row < 0 ? 0 : m->experience_row >= VIDEO_PRESETS_ACTIVE ? VIDEO_PRESETS_ACTIVE - 1 : m->experience_row;   /* (menu.c video_presets_active is 3 here; the arrays are 3) */
+    int row = m->experience_row;   /* the arrays are VIDEO_PRESETS long */
+    if (row < 0)
+        row = 0;
+    if (row >= VIDEO_PRESETS)
+        row = VIDEO_PRESETS - 1;
     begin(p, "EXPERIENCE", 0, 0);
-    for (int i = 0; i < VIDEO_PRESETS_ACTIVE; i++) list_row(p, i, names[i], NULL, i == row);
+    for (int i = 0; i < VIDEO_PRESETS; i++) list_row(p, i, names[i], NULL, i == row);
     card_t c = { 0 };
     c.note = notes[row];
     c.extra = "SETTINGS changes it later.";   /* UI-11: the panel */
@@ -4773,7 +4762,9 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
     const char *wall[VIDEO_WALL_COUNT];
     c->count = 0; c->current = -1;
     switch (id) {
-        case VROW_QUALITY: chips_from(c, presets, VIDEO_PRESETS_ACTIVE, quality < VIDEO_PRESETS_ACTIVE ? quality : -1); break;
+        case VROW_QUALITY:
+            chips_from(c, presets, VIDEO_PRESETS, quality < VIDEO_PRESETS ? quality : -1);
+            break;
         case VROW_WIDESCREEN: {   /* 768x480 has no 4:3 chip */
             const int first = v->res_index == VIDEO_RES_WIDE ? VIDEO_SHAPE_1610 : VIDEO_SHAPE_43;
             chips_from(c, video_shape_names + first, VIDEO_SHAPE_COUNT - first, (v->widescreen < first ? first : v->widescreen) - first);
@@ -4909,7 +4900,6 @@ static void page_video(page_t *p, const menu_t *m) {
     if (!p->info->saved_ok) { c.status = "No VMU: settings not saved."; c.status_colour = MW_WARN; }   /* G3: a save that worked is silence */
     if (md_panel && video_tab_rows[tab][m->video_row] == VROW_OBJECT_SHADOWS)   /* her ROCKFORT notes (4 and 5 lines): full size down to one MEMORY step above MEMORY (pinned over the footer), a status line keeps its own */
         c.note_bottom = PANEL_FOOT_RULE - 50 - 22 - (c.status ? 20 : 0);
-    if (m->video_notice[0]) { c.extra_title = "NOT APPLIED"; c.extra = m->video_notice; }
     if (m->filter_pop) {   /* #199 the FILTER note card (Gouache's strings): what changes at the next load; menu.c closes it */
         const uint64_t t = p->info->now - m->filter_pop_at, left = t < MENU_FILTER_POP_MS ? MENU_FILTER_POP_MS - t : 0;
         const uint64_t f = t < left ? t : left;
@@ -5305,7 +5295,6 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_CAMPAIGN_START: page_campaign_start(&p, m); return 1;
         case PAGE_CAMPAIGN: page_campaign(&p, m); return 1;
 #endif
-        case PAGE_VIDEO_CONFIRM: page_confirm(&p, m); return 1;
         case PAGE_DEFAULTS_CONFIRM: page_defaults_confirm(&p, m); return 1;
         case PAGE_HELP: page_help(&p, m); return 1;
         case PAGE_WIDE_TEST: page_wide_test(&p, m); return 1;

@@ -398,10 +398,6 @@
 "tr": "30: deine eigenen Videoeinstellungen wie in der Kampagne."
 },
 {
-"text": "320x240 is recommended. The resolution changes when you reload.",
-"tr": "320x240 wird empfohlen. Die Auflösung ändert sich beim Neuladen."
-},
-{
 "text": "320x240 with REC ROOM. Next load.",
 "tr": "320x240 mit REC ROOM. Beim nächsten Laden."
 },
@@ -2614,14 +2610,6 @@
 "tr": "BEHALTEN"
 },
 {
-"text": "KEEP CURRENT",
-"tr": "AKTUELLE BEHALTEN"
-},
-{
-"text": "KEEP CURRENT RESOLUTION",
-"tr": "AKTUELLE AUFLÖSUNG BEHALTEN"
-},
-{
 "text": "KEEP DUAL STICK",
 "tr": "DOPPELSTICK BEHALTEN"
 },
@@ -3212,10 +3200,6 @@
 {
 "text": "NORMAL|SLOW|FAST",
 "tr": "NORMAL|LANGSAM|SCHNELL"
-},
-{
-"text": "NOT APPLIED",
-"tr": "NICHT ÜBERNOMMEN"
 },
 {
 "text": "NOT ENOUGH MEMORY",
@@ -4135,16 +4119,8 @@
 "tr": "SPEICHERN"
 },
 {
-"text": "SAVE AND GO TO MAIN MENU",
-"tr": "SPEICHERN UND ZUM HAUPTMENÜ"
-},
-{
 "text": "SAVE AND QUIT",
 "tr": "SPEICHERN UND BEENDEN"
-},
-{
-"text": "SAVE, MAIN MENU",
-"tr": "SPEICHERN, HAUPTMENÜ"
 },
 {
 "text": "SAVING",
@@ -4563,10 +4539,6 @@
 "tr": "Das Match starten."
 },
 {
-"text": "Stays at this resolution. You stay in your game.",
-"tr": "Bleibt bei dieser Auflösung. Du bleibst in deinem Spiel."
-},
-{
 "text": "Steel and white, thin lines.",
 "tr": "Stahl und Weiß, dünne Linien."
 },
@@ -4867,10 +4839,6 @@
 "tr": "Die Flagge geht von selbst heim, nicht durch Berühren."
 },
 {
-"text": "The game could not be saved.",
-"tr": "Das Spiel konnte nicht gespeichert werden."
-},
-{
 "text": "The game list could not be read. Try REFRESH.",
 "tr": "Die Spieleliste konnte nicht gelesen werden. Versuche AKTUALISIEREN."
 },
@@ -5139,10 +5107,6 @@
 "tr": "OBEN/UNTEN"
 },
 {
-"text": "USE 320X240",
-"tr": "320X240 NUTZEN"
-},
-{
 "text": "Unlock every other campaign achievement.",
 "tr": "Schalte jeden anderen Kampagnenerfolg frei."
 },
@@ -5153,10 +5117,6 @@
 {
 "text": "Up to eight characters. Other players see it on your plate.",
 "tr": "Bis zu acht Zeichen. Andere Spieler sehen es auf deinem Schild."
-},
-{
-"text": "Uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
-"tr": "Nutzt 320x240. Speichert, dann zum Hauptmenü. FORTSETZEN spielt in 320x240."
 },
 {
 "text": "VARGA RING",
@@ -21005,10 +20965,6 @@
   {
    "text": "Name",
    "tr": "NAME"
-  },
-  {
-   "text": "No save in a match. The new resolution applies from the main menu.",
-   "tr": "Kein Speichern im Match. Neue Auflösung gilt ab dem Hauptmenü."
   },
   {
    "text": "PICK GAME",

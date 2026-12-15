@@ -41,7 +41,9 @@ const credits_line_t credits_lines[] = {
     /* The multiplayer program's roll: the multiplayer of Halo 2 and of Halo: Combat Evolved, the
      * programming of both games, and the map designers. Each role is quoted from the games' own
      * credits or from a map's own description. */
-    H("Halo 2 Multiplayer"), B,
+    H("Halo 2 Multiplayer"),
+    N("Halo 2 Multiplayer Map Pack:"), N("maps by Bungie, published by"),
+    N("Microsoft Game Studios (2005)."), B,
     H("Multiplayer & User-Interface Lead"), N("Max Hoberman"), B,
     H("Lead Multiplayer Environment Artist"), N("Chris Carney"), B,
     H("Multiplayer Environment Artist"), N("Steve Cotton"), B,

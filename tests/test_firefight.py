@@ -308,7 +308,7 @@ class FirefightPins(unittest.TestCase):
             self.assertNotIn(forbidden, body, forbidden)
         self.assertIn("player_control_port_menu_has_controller", level)   # the OpenCE citation
         for needle in ("if (ff.report_on) return;", "pause_menu->page = PAGE_MAIN;", "video_apply_options(&pause_menu->video);",
-                       "menu_save_failed(pause_menu, \"No save in FIREFIGHT. The new resolution applies from the main menu.\"", "static const ffa_t *ff_overlay_allies(void)", "static const ffc_t *ff_overlay_chat(void)", "static int ff_overlay_report(ffrep_t *out)"):
+                       "static const ffa_t *ff_overlay_allies(void)", "static const ffc_t *ff_overlay_chat(void)", "static int ff_overlay_report(ffrep_t *out)"):
             self.assertIn(needle, body, needle)
         self.assertIn("firefight_overlay_draw();", level)
         self.assertIn("dce_memset(&ff_overlay, 0, sizeof(ff_overlay));", level)

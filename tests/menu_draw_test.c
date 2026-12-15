@@ -104,7 +104,7 @@ int main(int argc, char **argv) {
     /* every page, every row of the page */
     static const struct { menu_page_t page; int rows; } pages[] = {
         { PAGE_TITLE, 1 }, { PAGE_MAIN, MAIN_ROWS }, { PAGE_SETTINGS, SETTINGS_ROWS }, { PAGE_CONTROLS, CONTROLS_ROWS }, { PAGE_AUDIO, AUDIO_ROWS }, { PAGE_CONSOLE, CONSOLE_ROWS }, { PAGE_VMU, VMU_ROWS },
-        { PAGE_PAUSE, PAUSE_ROWS }, { PAGE_CAMPAIGN, 6 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_THEME_ASK, 2 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, MENU_FF_ROWS }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_CODEX, FFB_BOTS }, { PAGE_FF_SCORES, 10 }, { PAGE_OUTPOST, OP_ROWS }, { PAGE_OP_STORY, 2 }, { PAGE_OP_CONTRACTS, OPC_CONTRACTS }, { PAGE_OP_BRIEFING, BRIEF_ROWS }, { PAGE_OP_PROFILE, PROFILE_ROWS }, { PAGE_OP_INTERESTS, OPS_INTEREST_BITS }, { PAGE_OP_ROSTER, OPS_ROSTER }, { PAGE_OP_ARMOUR_UP, 3 }, { PAGE_OP_BASE, BASE_ROWS }, { PAGE_OP_CODEX, OD_DOCS }, { PAGE_OP_TALK, 4 }, { PAGE_OP_REWARD, 1 }, { PAGE_OP_FIELDOPS, 1 },
+        { PAGE_PAUSE, PAUSE_ROWS }, { PAGE_CAMPAIGN, 6 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_THEME_ASK, 2 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, MENU_FF_ROWS }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_CODEX, FFB_BOTS }, { PAGE_FF_SCORES, 10 }, { PAGE_OUTPOST, OP_ROWS }, { PAGE_OP_STORY, 2 }, { PAGE_OP_CONTRACTS, OPC_CONTRACTS }, { PAGE_OP_BRIEFING, BRIEF_ROWS }, { PAGE_OP_PROFILE, PROFILE_ROWS }, { PAGE_OP_INTERESTS, OPS_INTEREST_BITS }, { PAGE_OP_ROSTER, OPS_ROSTER }, { PAGE_OP_ARMOUR_UP, 3 }, { PAGE_OP_BASE, BASE_ROWS }, { PAGE_OP_CODEX, OD_DOCS }, { PAGE_OP_TALK, 4 }, { PAGE_OP_REWARD, 1 }, { PAGE_OP_FIELDOPS, 1 },
     };
     for (unsigned p = 0; p < sizeof(pages) / sizeof(pages[0]); p++)
         for (int row = 0; row < pages[p].rows; row++)
@@ -156,7 +156,6 @@ int main(int argc, char **argv) {
                 m.save_present = variant >> 1;
                 m.save_map = 4; m.save_won = variant & 1; m.save_difficulty = 3;
                 m.difficulty = 3;
-                m.video_confirm_choice = row & 1;
                 snprintf(m.objective, sizeof(m.objective), "Return to the bridge, find Captain Keyes, then meet the marines at the hangar now.");
                 snprintf(m.help, sizeof(m.help), "RESTORE THE POWER\nFind the three power cells and carry them to the lift, then ride it to the top of the shaft and wait for the doors.\n\nPress X to use a device.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.\nOne more line.\nAnd one more.");
                 m.help_scroll = row;

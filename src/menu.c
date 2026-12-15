@@ -191,7 +191,9 @@ int menu_dyndist_live_pct;
 int video_draw_percent(int index) { return index >= 0 && index < VIDEO_DRAW_COUNT ? (int)(video_draw_scale[index] * 100.0f + 0.5f) : 90; }
 const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.3f, 0.35f, 0.4f, 0.45f, 0.5f, 0.55f, 0.6f, 0.65f, 0.7f, 0.75f, 0.8f, 0.85f, 0.9f, 0.95f, 1.0f };
 const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT] = { 25, 40, 50, 60, 70, 80, 90, 100 };   /* VEHICLE PARTICLES (src/vehicle_fx_density.h); the presets pick 50 / 70 / 80 / 100 */
-const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 96, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX); index 2 Balanced 96 (128 before the settings diet, 2026-11-15) */
+/* index 3: the whole pool (fx.h FX_MAX); index 2 Balanced 96 (128 before the settings diet,
+ * 2026-11-15) */
+const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 96, 256 };
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 32, 16, 32, 32 };   /* FAIRY and both FOGGY HILL: every visible character up to 32 (2026-10-24) */
 const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
@@ -440,24 +442,33 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * Balanced (2026-10-21, HALOCFG v28: "the gameplay framerate was perfect"): 640x480, 40% draw, 16 wu objects (24 before v37), medium objects,
  * 64 particles, 16 wu detail maps, glass-only chrome to 12 wu, chrome on the ridden vehicle, the finest character shine, room light,
  * the FAIRY foot cone shadows (v37; 16 + LIGHT LIMBS, v29-36).
- * Fidelity: a 640x480 middle tier with high objects / effects, full reflections and 16 wu detail/reflection range. Xtreme recommends 320x240,
- * adding 24 wu detail, 24 wu reflections and the Chief's super high geometry (OBJECT DETAIL XTREME, src/model_tier.h). Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap)
- * and the attachment emitters (steam, fire, smoke: 4 / 8 / 16 nearest, Xtreme every visible one at the tag's rate; HALOCFG v21).
+ * Fidelity: a 640x480 middle tier with high objects / effects, full reflections and 16 wu
+ * detail/reflection range. Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap)
+ * and the attachment emitters (steam, fire, smoke: 4 / 8 / 16 nearest, the top particle step every
+ * visible one at the tag's rate; HALOCFG v21).
  * ARMOUR DETAIL (the Chief's detail map): Performance off, Balanced and up on (2026-10-21); no menu row since 2026-12-07, the preset sets it,
  * and the first person hands never draw it in play (F-FP-ARMS-NO-DETAIL). It is baked into their maps everywhere (F-CHIEF-DETAIL-BAKE): the bit is saved but draws nothing.
- * OBJECT SHADOWS (2026-10-24): Performance FAIRY, Balanced FOGGY HILL (LOW), Fidelity and Xtreme FOGGY HILL (HIGH). Before (HALOCFG v31, 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), Balanced too since 2026-10-23 (FAIRY in v37-38)
+ * OBJECT SHADOWS (2026-10-24): Performance FAIRY, Balanced FOGGY HILL (LOW), Fidelity FOGGY HILL
+ * (HIGH). Before (HALOCFG v31, 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance
+ * had 16 + SOFT LIMBS in v29-30), Balanced too since 2026-10-23 (FAIRY in v37-38)
  * since v37 (2026-10-22; the foot cones, 2 KB VRAM) (WORLD SERIES stays selectable by hand). Only the FOGGY HILL values have the soft self-shadow in cutscenes (video_shadow_soft).
- * OBJECT LIGHTING (#282, 2026-11-11): Performance SIMPLE (the lightmap), Balanced, Fidelity and Xtreme FULL (+ the placed objects' dynamic lights on models and every wall
- * they reach). Before: Performance FIXED SUN, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (HALOCFG v22); ROOM / ROOM + LAMPS (2026-11-10).
- * OBJECT DETAIL (HALOCFG v39, 2026-10-28): Balanced DYNAMIC (the medium tier + level.c FRAME FAR); Performance LOW, Fidelity HIGH, Xtreme SUPER HIGH keep their
+ * OBJECT LIGHTING (#282, 2026-11-11): Performance SIMPLE (the lightmap), Balanced and Fidelity FULL
+ * (+ the placed objects' dynamic lights on models and every wall
+ * they reach). Before: Performance FIXED SUN, Balanced LIGHTMAP, Fidelity LIGHTMAP + LIGHTS
+ * (HALOCFG v22); ROOM / ROOM + LAMPS (2026-11-10).
+ * OBJECT DETAIL (HALOCFG v39, 2026-10-28): Balanced DYNAMIC (the medium tier + level.c FRAME FAR);
+ * Performance LOW, Fidelity HIGH keep their
  * tiers and run without FRAME FAR (DYNAMIC's models are Balanced's, so the dearer presets keep their own detail).
  * HALOCFG v43 (2026-11-02): Performance lights objects with the flashlight; Balanced takes the new DYNAMIC draw distance (50-90 %) and OBJECT DETAIL DYNAMIC (the aim
  * target held at MEDIUM); Fidelity 75 % draw, 24 wu objects, OBJECT DETAIL MEDIUM, 24 wu detail, TINTED CHROME walls and glass, 12 wu reflections, FOV 60,
- * WATER RIPPLES 100 %; Xtreme WATER RIPPLES 100 %. The v42 rows are settings.c v42_presets. Then WATER RIPPLES (a QUALITY knob since v43) and MIP BIAS (0.75 in all four,
+ * WATER RIPPLES 100 %. The v42 rows are settings.c v42_presets. Then WATER RIPPLES (a QUALITY knob
+ * since v43) and MIP BIAS (0.75 in all four,
  * 2026-11-02, release 0.5.5).
  * #333 (b6 orders 2026-11-13): Performance DRAW DISTANCE and OBJECT DETAIL DYNAMIC (STRONG),
  * DETAIL DISTANCE OFF; Balanced BLOOM and GODRAYS OFF. VIGNETTE ON
- * by default (video_defaults, video_restore; Performance still holds it OFF, #311). Fidelity is back (2026-11-20): BLOOM ON as before, GODRAYS, NORMAL MAPS and DIFFRACTION ON; Xtreme is the old row (migration only: an old Xtreme save reads BALANCED). NORMAL MAPS and DIFFRACTION: Balanced OFF, Performance OFF. A save keeps its stored values (one with the
+ * by default (video_defaults, video_restore; Performance still holds it OFF, #311). Fidelity is
+ * back (2026-11-20): BLOOM ON as before, GODRAYS, NORMAL MAPS and DIFFRACTION ON; NORMAL MAPS and
+ * DIFFRACTION: Balanced OFF, Performance OFF. A save keeps its stored values (one with the
  * old Performance or Balanced values now reads CUSTOM).
  * SETTINGS DIET (2026-11-15 via Lead, Parity's audit): Balanced PARTICLES 96 (the index 2 step, 128 before) with its steam / fire / smoke emitters the 6 nearest
  * within 60 m (level.c att_cap_by_tier / att_reach_by_tier), REFLECTION DISTANCE 22 m (the index 1 step, 27 m before), VEHICLE PARTICLES 50 % (70 % before), the enemy
@@ -469,10 +480,11 @@ const video_preset_t video_presets[VIDEO_PRESETS] = {
       VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_BALANCED, VIDEO_AA_2X,
       VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_BALANCED, VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET_QUIET },   /* #333: BLOOM / GODRAYS OFF (b6); settings diet: VEHICLE PARTICLES 50 % */
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, 1, 0 PVR_FX_PRESET_FIDELITY },   /* #437: no preset sets FULL LIGHTING; 2026-11-20: Fidelity is a preset again */
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_DYNAMIC, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 1, 0 PVR_FX_PRESET_FIDELITY },   /* FAR PROPS: ON in every preset (2026-10-29, approved ON everywhere) */
 };
 
-/* #333: the four rows as they were before b6 orders (HALOCFG v43, 2026-11-12): settings_unpack reads an older save against them (video_presets_saved), so a save
+
+/* #333: the rows as they were before b6 orders (HALOCFG v43, 2026-11-12): settings_unpack reads an
+ * older save against them (video_presets_saved), so a save
  * keeps what it stored and its old steps see the preset it was; a stored old Performance / Balanced then reads CUSTOM. */
 /* Balanced's OBJECT SHADOWS is the literal ROCKFORT LOW (VIDEO_SHADOW_FOGGY_HILL), never VIDEO_SHADOW_DEFAULT (2026-12-02, F-SHADOW-MAP-REMOVE): a history row must hold a value menu_sanitize keeps (settings_unpack runs it before the preset steps), or no old save can match it; it is also what that version stored */
 static const video_preset_t video_presets_v43[VIDEO_PRESETS] = {
@@ -481,42 +493,84 @@ static const video_preset_t video_presets_v43[VIDEO_PRESETS] = {
       VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_FOGGY_HILL, VIDEO_REFLECTION_BALANCED, VIDEO_AA_2X,
       VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 1, 1 PVR_FX_PRESET(1) },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_BALANCED, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, 1, 1 PVR_FX_PRESET(1) },
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 1, 1 PVR_FX_PRESET(1) },
 };
 const video_preset_t *video_preset_rows = video_presets;
 void video_presets_saved(int old) { video_preset_rows = old ? video_presets_v43 : video_presets; }
 
 int video_preset_of(const video_t *v) { return video_preset_match(v, 0); }
 
-int video_presets_active = VIDEO_PRESETS_ACTIVE;
-static int video_preset_match_n(const video_t *v, int ignore_res, int count) {
-    for (int i = 0; i < count; i++) {
-        const video_preset_t *p = &video_preset_rows[i];
-        const int wide = v->res_index == VIDEO_RES_WIDE;   /* 768x480 keeps the preset (its resolution and the 2X anti-aliasing it forbids are the only differences) */
-        if ((v->campaign_fov == VIDEO_FOV_ANY || v->campaign_fov == video_preset_fov(i)) && (ignore_res || wide || v->res_index == p->res_index) && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
-            v->particles == p->particles && v->flash_objects == p->flash_objects && v->detail_distance == p->detail_distance &&
-            v->object_distance == p->object_distance && (ignore_res == 2 || v->far_props == p->far_props) &&
-            v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
-            v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && (v->object_shadows == p->object_shadows || (ignore_res == 2 && shadow_volume_on(v->object_shadows) != shadow_volume_on(p->object_shadows))) &&
-            v->reflection_distance == p->reflection_distance && v->armour_detail == p->armour_detail &&
-            (v->vehicle_particles == VIDEO_VEH_ANY || v->vehicle_particles == p->vehicle_particles) &&
-            (v->cutscene_detail == VIDEO_CUT_ANY || v->cutscene_detail == p->cutscene_detail) &&   /* ANY: an old save mid-migration (settings_unpack) */
-            v->texture_filter == p->texture_filter &&
-            1   /* #218 EYE ADAPT: no row any more (2026-11-20), not a quality knob: every preset matches whatever the value */
+static int any_or_equal(int value, int wildcard, int preset_value)
+{
+    return value == wildcard || value == preset_value;
+}
+
+/* BLOOM / GODRAYS, NORMAL MAPS and DIFFRACTION are QUALITY knobs: a change reads CUSTOM. */
+static int video_row_match_fx(const video_t *v, const video_preset_t *p, int ignore_res)
+{
 #if PVR_FX_SUBSET
-            && (v->fx_bloom_on == VIDEO_EYE_ANY || v->fx_bloom_on == p->fx_bloom_on) && (v->fx_rays_on == VIDEO_EYE_ANY || v->fx_rays_on == p->fx_rays_on)   /* BLOOM / GODRAYS: QUALITY knobs (2026-11-12) */
-            && (ignore_res == 2 || v->fx_normal == VIDEO_EYE_ANY || v->fx_normal == p->fx_normal) && (v->fx_diffraction == VIDEO_EYE_ANY || v->fx_diffraction == p->fx_diffraction)   /* NORMAL MAPS, DIFFRACTION (2026-11-20): QUALITY knobs, a change reads CUSTOM */
+    if (!any_or_equal(v->fx_bloom_on, VIDEO_EYE_ANY, p->fx_bloom_on))
+        return 0;
+    if (!any_or_equal(v->fx_rays_on, VIDEO_EYE_ANY, p->fx_rays_on))
+        return 0;
+    if (ignore_res != 2 && !any_or_equal(v->fx_normal, VIDEO_EYE_ANY, p->fx_normal))
+        return 0;
+    return any_or_equal(v->fx_diffraction, VIDEO_EYE_ANY, p->fx_diffraction);
+#else
+    (void)v;
+    (void)p;
+    (void)ignore_res;
+    return 1;
 #endif
-            )
+}
+
+/* The options that name a row's quality level. EYE ADAPT is no quality knob (2026-11-20): every
+ * row matches whatever its value. */
+static int video_row_match(const video_t *v, const video_preset_t *p, int fov, int ignore_res)
+{
+    /* 768x480 keeps the preset (its resolution and the 2X anti-aliasing it forbids are the only
+     * differences) */
+    const int wide = v->res_index == VIDEO_RES_WIDE;
+    const int res_ok = ignore_res || wide || v->res_index == p->res_index;
+    const int shadow_volume_differs =
+        shadow_volume_on(v->object_shadows) != shadow_volume_on(p->object_shadows);
+    const int shadow_ok = v->object_shadows == p->object_shadows ||
+                          (ignore_res == 2 && shadow_volume_differs);
+    const int far_props_ok = ignore_res == 2 || v->far_props == p->far_props;
+    if (!any_or_equal(v->campaign_fov, VIDEO_FOV_ANY, fov) || !res_ok)
+        return 0;
+    if (v->draw_distance != p->draw_distance || v->object_detail != p->object_detail)
+        return 0;
+    if (v->particles != p->particles || v->flash_objects != p->flash_objects)
+        return 0;
+    if (v->detail_distance != p->detail_distance || v->object_distance != p->object_distance)
+        return 0;
+    if (!far_props_ok || !shadow_ok)
+        return 0;
+    if (v->reflection_environment != p->reflection_environment)
+        return 0;
+    if (v->reflection_vehicles != p->reflection_vehicles)
+        return 0;
+    if (v->reflection_armour != p->reflection_armour)
+        return 0;
+    if (v->object_lighting != p->object_lighting)
+        return 0;
+    if (v->reflection_distance != p->reflection_distance || v->armour_detail != p->armour_detail)
+        return 0;
+    /* ANY: an old save mid-migration (settings_unpack) */
+    if (!any_or_equal(v->vehicle_particles, VIDEO_VEH_ANY, p->vehicle_particles))
+        return 0;
+    if (!any_or_equal(v->cutscene_detail, VIDEO_CUT_ANY, p->cutscene_detail))
+        return 0;
+    if (v->texture_filter != p->texture_filter)
+        return 0;
+    return video_row_match_fx(v, p, ignore_res);
+}
+int video_preset_match(const video_t *v, int ignore_res) {
+    for (int i = 0; i < VIDEO_PRESETS; i++) {
+        if (video_row_match(v, &video_preset_rows[i], video_preset_fov(i), ignore_res))
             return i;
     }
     return VIDEO_PRESET_CUSTOM;
-}
-int video_preset_match(const video_t *v, int ignore_res) {
-    return video_preset_match_n(v, ignore_res, video_presets_active);
-}
-int video_preset_legacy(const video_t *v) {
-    return video_preset_match_n(v, 0, VIDEO_PRESETS);
 }
 
 void video_apply_preset(video_t *v, int preset) {
@@ -552,7 +606,6 @@ void video_apply_preset(video_t *v, int preset) {
 
 /* 2026-11-12: the three SHINE rows are gone. Performance (its own OFF / OFF / base visor) keeps them; every other video_t takes the locked LOW / CHROME, YOURS / FINER. */
 void video_shine_lock(video_t *v) {
-    if (video_presets_active >= VIDEO_PRESETS) return;   /* tests of the old four-preset saves (settings_test.c) */
     const video_preset_t *perf = &video_presets[VIDEO_PRESET_PERFORMANCE];
     if (v->reflection_environment == perf->reflection_environment && v->reflection_vehicles == perf->reflection_vehicles && v->reflection_armour == perf->reflection_armour) return;
     v->reflection_environment = VIDEO_SHINE_LOCK_WALL;
@@ -948,7 +1001,9 @@ void menu_sanitize(menu_t *m) {
     m->video.shader_detail_fade = m->video.shader_detail_fade != 0;
 #endif
     m->video.texture_filter = clamp(m->video.texture_filter, 0, VIDEO_TF_COUNT - 1);   /* TEXTURE FILTER; VIDEO_TF_PLAIN is the gallery's and never reaches a menu */
-    if (video_presets_active < VIDEO_PRESETS) m->video.flash_objects = 1;   /* FLASHLIGHT ON OBJECTS: ON for every preset, no row, no setting (2026-11-12: zero frame time measured); the saved bytes keep being written and are ignored */
+    /* FLASHLIGHT ON OBJECTS: ON for every preset, no row, no setting (2026-11-12: zero frame
+     * time measured); the saved bytes keep being written and are ignored */
+    m->video.flash_objects = 1;
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
     if (!menu_dev_image) dce_memset(m->video.flash_tune, 0, sizeof(m->video.flash_tune));   /* F-FLASH-TUNE: a release image draws the release beam */
     if (!menu_dev_image) { menu_carve_start = MENU_CARVE_START_DEFAULT; menu_carve_end = MENU_CARVE_END_DEFAULT; menu_mip_debug = 0; }   /* #293, #333, #512: likewise */
@@ -1039,7 +1094,11 @@ static unsigned ends_at(int pos, int count) { return (pos <= 0 ? MENU_END_FIRST 
 unsigned menu_video_row_ends(const menu_t *m, int id) {
     const video_t *v = &m->video;
     switch (id) {
-        case VROW_QUALITY: { const int q = video_preset_match(v, VIDEO_MATCH_RUNNING(m)); return q == VIDEO_PRESET_CUSTOM ? 0u : ends_at(q, video_presets_active); }   /* CUSTOM: either way gives Balanced */
+        case VROW_QUALITY: {
+            const int q = video_preset_match(v, VIDEO_MATCH_RUNNING(m));
+            /* CUSTOM: either way gives Balanced */
+            return q == VIDEO_PRESET_CUSTOM ? 0u : ends_at(q, VIDEO_PRESETS);
+        }
         case VROW_WIDESCREEN: { const int first = video_shape_first(v); return ends_at((v->widescreen < first ? first : v->widescreen) - first, VIDEO_SHAPE_COUNT - first); }
         case VROW_RESOLUTION: return ends_at(v->res_index, VIDEO_RES_COUNT);
         case VROW_CAMPAIGN_FOV: return ends_at(v->campaign_fov - VIDEO_FOV_MIN, VIDEO_FOV_MAX - VIDEO_FOV_MIN + 1);
@@ -1115,47 +1174,51 @@ unsigned menu_row_ends(const menu_t *m, menu_page_t page, int row) {
     return 0;
 }
 
-/* Resolution changes rebuild the PVR, so they wait for the player to leave the game and load again. Xtreme is the one quality tier
- * that recommends 320x240; the player may instead preserve the current resolution.
- * A running game (campaign_active; the pause menu and its main menu) never changes resolution (2026-10-22): every preset and RESTORE DEFAULTS
- * keeps res_index. The one way in is XTREME's confirmation, whose "accept" saves the game and leaves for the main menu (launch_level 8): the next
- * load of that save starts the PVR at the new resolution (level.c level_pvr_start). Dreamcast-only: OpenCE has no video-mode change (the Xbox ran
- * one mode; its video settings, interface/user_interface_controller.c, apply live). */
-static void video_request(menu_t *m, const video_t *next, int xtreme) {
-    m->video_pending = *next;
-    m->video_confirm_choice = 0;   /* 0 accepts the requested low / high resolution; 1 preserves the current resolution */
-    m->video_notice[0] = 0;
-    if (m->campaign_active) {
-        if (xtreme && next->res_index != m->video.res_index) {
-            m->video_confirm = 1;
-            m->page = PAGE_VIDEO_CONFIRM;
-        } else {
-            m->video_pending.res_index = m->video.res_index;   /* a running game keeps the rows that need a load (menu_pause_locked): a preset or RESTORE DEFAULTS leaves them */
-            m->video_pending.anti_aliasing = m->video.anti_aliasing; m->video_pending.crt_filter = m->video.crt_filter;
-            if (menu_pause_locked(m, VROW_FAR_PROPS)) m->video_pending.far_props = m->video.far_props;
-            if (menu_shadow_blocked(m, m->video_pending.object_shadows)) m->video_pending.object_shadows = m->video.object_shadows;   /* the type follows the preset, the volume bit stays */
-#if PVR_FX_SUBSET
-            if (menu_pause_locked(m, VROW_NORMAL_MAPS)) m->video_pending.fx_normal = m->video.fx_normal;
-#endif
-            m->video = m->video_pending;
-        }
+/* Resolution changes rebuild the PVR, so a running game (campaign_active; the pause menu and its
+ * main menu) never changes
+ * resolution (2026-10-22): every preset and RESTORE DEFAULTS keeps res_index, and so does every row
+ * that needs a load
+ * (menu_pause_locked). Dreamcast-only: OpenCE has no video-mode change (the Xbox ran one mode; its
+ * video settings,
+ * interface/user_interface_controller.c, apply live). */
+static void video_request(menu_t *m, const video_t *next) {
+    video_t pending = *next;
+    if (!m->campaign_active) {
+        m->video = pending;
         return;
     }
-    if (xtreme && m->video.res_index != 0) {
-        m->video_confirm = 1;
-        m->page = PAGE_VIDEO_CONFIRM;
-    } else {
-        m->video = *next;
-    }
+    pending.res_index = m->video.res_index;
+    pending.anti_aliasing = m->video.anti_aliasing;
+    pending.crt_filter = m->video.crt_filter;
+    if (menu_pause_locked(m, VROW_FAR_PROPS))
+        pending.far_props = m->video.far_props;
+    /* the type follows the preset, the volume bit stays */
+    if (menu_shadow_blocked(m, pending.object_shadows))
+        pending.object_shadows = m->video.object_shadows;
+#if PVR_FX_SUBSET
+    if (menu_pause_locked(m, VROW_NORMAL_MAPS))
+        pending.fx_normal = m->video.fx_normal;
+#endif
+    m->video = pending;
 }
 
 /* Every video option, on every tab: VIDEO's RESTORE DEFAULTS and the hub's RESTORE ALL DEFAULTS. */
 static void video_restore(menu_t *m) {
-    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.hud_size = 0; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.crt_filter = VIDEO_CRT_OFF; pending.grade_brightness = pending.grade_contrast = 0;
+    video_t pending = m->video;
+    pending.widescreen = 0;
+    pending.hud_margin = HUD_MARGIN_DEFAULT;
+    pending.hud_size = 0;
+    pending.age = VIDEO_AGE_DEFAULT;
+    pending.frame_rate = VIDEO_FPS_CAP30;
+    pending.crt_filter = VIDEO_CRT_OFF;
+    pending.grade_brightness = 0;
+    pending.grade_contrast = 0;
 #if SHADERS_TEST
-      pending.shader_force_detail = 0; pending.shader_detail_fade = 0;
+    pending.shader_force_detail = 0;
+    pending.shader_detail_fade = 0;
 #endif
-      video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
+    video_apply_preset(&pending, VIDEO_PRESET_DEFAULT);
+    video_request(m, &pending);
     m->weapon_shake = 1;   /* #197: WEAPON SHAKE sits on EFFECTS now; no preset sets it */
 #if PVR_FX_SUBSET
     m->video.fx_vig = m->video.fx_grain = 0;   /* #511: removed */
@@ -1206,13 +1269,6 @@ int menu_wide_test_step(menu_t *m, unsigned input, uint64_t now) {
     if (pressed & (INPUT_DOWN | INPUT_RIGHT)) m->wide_choice = 1;
     if (pressed & INPUT_ACCEPT) return m->wide_choice == 0;
     return -1;
-}
-
-void menu_save_failed(menu_t *m, const char *why) {
-    m->video = m->video_before;
-    m->launch_level = 0;
-    m->page = PAGE_VIDEO;
-    lang_snprintf(m->video_notice, sizeof(m->video_notice), "%s", why && why[0] ? why : "The game could not be saved.");
 }
 
 int menu_help_lines(const char *p) {
@@ -1683,7 +1739,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     m->direction = direction;
     m->held_ms = direction ? (uint32_t)(now - m->hold_since) : 0;
-    if (m->page == PAGE_VIDEO && (pressed || movement)) m->video_notice[0] = 0;
     if (m->filter_pop && (m->page != PAGE_VIDEO || now - m->filter_pop_at >= MENU_FILTER_POP_MS)) m->filter_pop = 0;   /* #199 the FILTER note card: 4 s, this page only */
     if (m->filter_pop && (pressed & (INPUT_ACCEPT | INPUT_BACK))) { m->filter_pop = 0; return MENU_SILENT; }   /* A or B: the card goes, nothing else */
     if (m->filter_pop && movement) m->filter_pop = 0;   /* an arrow: the card goes, the arrow works (a new value opens its own) */
@@ -1699,29 +1754,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (!(pressed & (INPUT_ACCEPT|INPUT_BACK))) return MENU_SILENT;
         m->launch_level = 2;
-        return MENU_ACCEPT;
-    }
-    if (m->page == PAGE_VIDEO_CONFIRM) {   /* the two buttons are stacked: UP / DOWN choose (LEFT / RIGHT too) */
-        if (movement & (INPUT_UP|INPUT_DOWN|INPUT_LEFT|INPUT_RIGHT)) {
-            m->video_confirm_choice ^= 1;
-            return MENU_MOVE;
-        }
-        if (pressed & INPUT_BACK) {
-            m->page = m->video_confirm == 2 ? PAGE_EXPERIENCE : PAGE_VIDEO;
-            return MENU_BACK;
-        }
-        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        if (m->campaign_active && !m->video_confirm_choice) {   /* XTREME at 320x240 in a running game: save, then the main menu; the save's load applies it */
-            m->video_before = m->video;
-            m->video = m->video_pending;
-            m->launch_level = 8;
-            m->page = PAGE_VIDEO;
-            return MENU_ACCEPT;
-        }
-        if (m->video_confirm_choice) m->video_pending.res_index = m->video.res_index;
-        m->video = m->video_pending;
-        if (m->video_confirm == 2) to_main(m);   /* the first start goes on (#212: TV FILTER); asked by its EXPERIENCE page */
-        else m->page = PAGE_VIDEO;
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_DEFAULTS_CONFIRM) {   /* the hub's RESTORE ALL DEFAULTS: two stacked rows, KEEP first */
@@ -1754,9 +1786,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_EXPERIENCE) {   /* the first start, after THEME: which QUALITY preset (rows = VIDEO_PRESET_*; the page draws in the chosen theme; B goes back to THEME) */
-        m->experience_row = clamp(m->experience_row, 0, video_presets_active - 1);
+        m->experience_row = clamp(m->experience_row, 0, VIDEO_PRESETS - 1);
         if (movement & (INPUT_UP | INPUT_DOWN)) {
-            m->experience_row = (m->experience_row + ((movement & INPUT_DOWN) ? 1 : video_presets_active - 1)) % video_presets_active;
+            const int step = (movement & INPUT_DOWN) ? 1 : VIDEO_PRESETS - 1;
+            m->experience_row = (m->experience_row + step) % VIDEO_PRESETS;
             return MENU_MOVE;
         }
         if (pressed & INPUT_BACK) { m->theme_row = m->theme; m->page = PAGE_THEME_ASK; return MENU_BACK; }
@@ -1767,8 +1800,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         video_t pending = m->video;
         video_apply_preset(&pending, m->experience_row);
         if (m->video.res_index == VIDEO_RES_WIDE) { pending.res_index = VIDEO_RES_WIDE; video_wide_fix(&pending); }   /* as QUALITY: 768x480 stays */
-        video_request(m, &pending, m->experience_row == VIDEO_PRESET_XTREME && m->video.res_index != VIDEO_RES_WIDE);   /* XTREME: the 320x240 question (PAGE_VIDEO_CONFIRM) */
-        if (m->page == PAGE_VIDEO_CONFIRM) m->video_confirm = 2;   /* the confirmation goes on to the main menu, B back here */
+        video_request(m, &pending);
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_FILTER_ASK) {   /* #212 (Gouache's card): UP / DOWN the rows, A takes the row, B = OFF; both save the answer, no timeout; START is the menus' accept */
@@ -2815,15 +2847,18 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (current == VIDEO_PRESET_CUSTOM) next = VIDEO_PRESET_DEFAULT;
                 else {
                     next = current + ((movement & INPUT_LEFT) ? -1 : 1);
-                    if (next < 0 || next >= video_presets_active) {
+                    if (next < 0 || next >= VIDEO_PRESETS) {
                         if (!accept || horizontal) return MENU_SILENT;
                         next = 0;
                     }
                 }
                 video_t pending = m->video;
                 video_apply_preset(&pending, next);
-                if (m->video.res_index == VIDEO_RES_WIDE) { pending.res_index = VIDEO_RES_WIDE; video_wide_fix(&pending); }   /* 768x480 stays; XTREME's 320x240 is only a recommendation */
-                video_request(m, &pending, next == VIDEO_PRESET_XTREME && m->video.res_index != VIDEO_RES_WIDE);
+                if (m->video.res_index == VIDEO_RES_WIDE) {   /* 768x480 stays */
+                    pending.res_index = VIDEO_RES_WIDE;
+                    video_wide_fix(&pending);
+                }
+                video_request(m, &pending);
                 break;
             }
             case VROW_WIDESCREEN: {   /* SCREEN SHAPE: 4:3, 16:10, 16:9 (768x480 offers the last two); LEFT/RIGHT stop at the ends, A cycles */
@@ -2842,7 +2877,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (index == VIDEO_RES_WIDE) { m->wide_test = 1; return MENU_ACCEPT; }   /* main.c runs the live test; the value waits for its ACCEPT */
                 video_t pending = m->video;
                 pending.res_index = index;
-                video_request(m, &pending, 0);
+                video_request(m, &pending);
                 break;
             }
             case VROW_CAMPAIGN_FOV: {

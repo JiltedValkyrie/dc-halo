@@ -22,7 +22,11 @@
                       * v40 (2026-10-29): FAR PROPS ON once. Bytes unchanged. A v39 save held FAR PROPS (byte 319 bit 1) when every preset had it OFF, so a save of v39 or older
                       * loads with FAR PROPS ON (the default, all four presets) and every other option kept; set before the "was this save a preset" steps, so a v39 preset save stays
                       * that preset. Only a v40 save's bit is read (settings_unpack). An older build refuses a v40 save (newer version) and keeps its defaults.
-                      * v39 (2026-10-28): DRAW DISTANCE value DYNAMIC (byte 304 = 101; see draw_byte), the Balanced, Fidelity and Xtreme presets use it. Bytes unchanged. A save of v38 or older that is exactly Balanced, Fidelity or Xtreme with 90% takes DYNAMIC (settings_unpack); any other 90% is a choice and stays. An older build reads 101 as past the last step and clamps it to 100%.
+                      * v39 (2026-10-28): DRAW DISTANCE value DYNAMIC (byte 304 = 101; see
+                      * draw_byte), the Balanced and Fidelity presets use it. Bytes unchanged. A
+                      * save of v38 or older that is exactly Balanced or Fidelity with 90% takes
+                      * DYNAMIC (settings_unpack); any other 90% is a choice and stays. An older
+                      * build reads 101 as past the last step and clamps it to 100%.
                       * Also v39 (2026-10-28): OBJECT DETAIL (byte 305) gains DYNAMIC as value 0 (menu.h VIDEO_OBJECT_*: the Balanced tier + level.c FRAME FAR); LOW / MEDIUM / HIGH /
                       * SUPER HIGH move from 0..3 to 1..4. settings_unpack reads a v38-or-older byte N as N + 1 before every older step (those steps and the v9 table compare new values),
                       * saved_preset_match reads an explicit MEDIUM as the Balanced preset's DYNAMIC, and once: a save that is exactly the old Balanced preset takes DYNAMIC; any hand-picked
@@ -44,16 +48,32 @@
                       * v31 (2026-10-22): OBJECT SHADOWS renamed (ITALIAN, FAIRY, HEDGEHOG (LOW) / (MED) / (HIGH), FOGGY HILL, WORLD SERIES); 4 / 8 blobs and
                       * 16 + SOFT / FULL LIMBS deprecated (menu.h video_shadow_kept: ITALIAN / FOGGY HILL); Performance FOGGY HILL (was 16 + SOFT LIMBS: old_preset_values); bytes unchanged.
                       * v30 (2026-10-22): CHEST MOTION, bit 1 of byte 319 (ARMOUR DETAIL's byte: bit 0); a v19-29 save has the bit clear and reads ON (the option is not a QUALITY knob: no preset
-                      * changes). v29 (2026-10-21): OBJECT SHADOWS Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS (were 16 + SOFT LIMBS,
+                      * changes). v29 (2026-10-21): OBJECT SHADOWS Performance 16 + SOFT LIMBS (was
+                      * OFF), Balanced / Fidelity 16 + LIGHT LIMBS (were 16 + SOFT LIMBS,
                       * 8 VOLUME, 16 VOLUME; old_preset_values, shadows28); bytes unchanged.
                       * v28 (2026-10-21): Balanced = draw 40%, detail 16 wu, bump 3 wu, objects 24 wu, 16 + SOFT LIMBS, reflections 24 wu, FULL ARMOUR
                       * (was 60% / 6 / 6 / 36 / 8 blobs / 9 / FINE VISOR: old_preset_values); bytes unchanged.
                       * v27: DRAW DISTANCE 30-100% (byte 304 the percent, as before, now from 30); presets 50 / 60 / 75 / 90% (were 60 / 80 / 100 / 100: old_preset_values).
-                      * v26: OBJECT LIGHTING value 3 = ROOM + ALL LAMPS (LIGHTS_FULL, the Xtreme preset's; a v22-25 Xtreme save stored LIGHTS, bytes unchanged;
-                      * old_preset_values). v25: presets cheapest -> most expensive (Performance AA OFF + detail 3 wu; Balanced GLASS ONLY (WALL value 4, new), 8 blobs, reflection distance 9 wu; Fidelity bump 12 wu, vehicles REAL NEAR); bytes unchanged. v24: OBJECT SHADOWS 4 / 8 / 16 VOLUME (indices 5 / 6 / 7; Balanced 4 VOLUME, Fidelity 8 VOLUME; v23 index 5 = 16 VOLUME becomes 7). v23: OBJECT SHADOWS value 5 = 16 VOLUME (the Xtreme preset's; a v20-22 Xtreme save stored 16 CAST, bytes unchanged; old_preset_values).
-                      * v22: OBJECT LIGHTING value 2 = LIGHTMAP + LIGHTS (the Fidelity / Xtreme presets'; a v21 save stored LIGHTMAP, bytes unchanged).
-                      * v21: PARTICLES value 3 = XTREME (the Xtreme preset's: attachment emitters at OpenCE counts; a v20 Xtreme save stored 2 = 128, bytes unchanged).
-                      * v20: OBJECT SHADOWS value 4 = 16 CAST (the Fidelity / Xtreme presets'; a v19 Fidelity or Xtreme save stored 3, bytes unchanged). v19: byte 319 ARMOUR DETAIL (the Chief's detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF, Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were MEDIUM. v15: OBJECT DETAIL 3 = XTREME, the Xtreme preset's (bytes unchanged). v14: byte 318 the OBJECT DISTANCE index.
+                      * v26: OBJECT LIGHTING value 3 = ROOM + ALL LAMPS (LIGHTS_FULL; a v22-25 save
+                      * stored LIGHTS, bytes unchanged;
+                      * old_preset_values). v25: presets cheapest -> most expensive (Performance AA
+                      * OFF + detail 3 wu; Balanced GLASS ONLY (WALL value 4, new), 8 blobs,
+                      * reflection distance 9 wu; Fidelity bump 12 wu, vehicles REAL NEAR); bytes
+                      * unchanged. v24: OBJECT SHADOWS 4 / 8 / 16 VOLUME (indices 5 / 6 / 7;
+                      * Balanced 4 VOLUME, Fidelity 8 VOLUME; v23 index 5 = 16 VOLUME becomes 7).
+                      * v23: OBJECT SHADOWS value 5 = 16 VOLUME (a v20-22 save stored 16 CAST, bytes
+                      * unchanged; old_preset_values).
+                      * v22: OBJECT LIGHTING value 2 = LIGHTMAP + LIGHTS (the Fidelity preset's; a
+                      * v21 save stored LIGHTMAP, bytes unchanged).
+                      * v21: PARTICLES value 3 = the top step (attachment emitters at OpenCE counts;
+                      * a v20 save stored 2 = 128, bytes unchanged).
+                      * v20: OBJECT SHADOWS value 4 = 16 CAST (the Fidelity preset's; a v19 Fidelity
+                      * save stored 3, bytes unchanged). v19: byte 319 ARMOUR DETAIL (the Chief's
+                      * detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU
+                      * (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF,
+                      * Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were
+                      * MEDIUM. v15: OBJECT DETAIL 3 = XTREME (bytes unchanged). v14: byte 318 the
+                      * OBJECT DISTANCE index.
                       * v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 /* CLASSIC + MOUSE (SCHEME_CLASSIC_MOUSE, b8) has a FIXED layout: it is not in this table. The save is one VMU block (128 B header + 370 of 512), 14 B are free, a scheme needs 76. */
@@ -92,9 +112,8 @@ static const video_preset_t v42_presets[VIDEO_PRESETS] = {
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_FOGGY_HILL, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 1, 1 PVR_FX_PRESET(0) },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_INDEX(90), VIDEO_OBJECT_DYNAMIC_STRONG, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY, 2, 1, 1, 1 PVR_FX_PRESET(0) },
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 1, 1 PVR_FX_PRESET(0) },
 };
-static inline int v42_preset_fov(int preset) { return preset < 2 ? 60 : 70; }
+static inline int v42_preset_fov(int preset) { return preset < VIDEO_PRESET_FIDELITY ? 60 : 70; }
 static int migrate_v42;   /* settings_unpack: the save is older than v43 */
 #define SETTINGS_LIGHTING_CHOSEN 0x80u   /* bit 7 of the lighting byte (VIDEO_MORE_AT + 11): written by this build, the value is the player's */
 static int lighting_marked;   /* #437 (2026-11-18: OBJECT LIGHTING is a row again): the saved lighting byte carries bit 7 when it was written by this build; a save without it holds the preset's value, as the saves of the no row days did (video_lighting_from_preset) */
@@ -121,11 +140,16 @@ static int match_v42(const video_t *v, int ignore_res) {
 
 /* Before CUTSCENE DETAIL existed, preset matching must also recognize the
  * previous draw distances while the other settings migrations run. */
-/* The OBJECT DETAIL each preset stored through v38 (all three upper presets had 90% draw distance): Performance LOW, Balanced MEDIUM, Fidelity HIGH, Xtreme SUPER HIGH. */
-static const uint8_t v38_object[VIDEO_PRESETS] = { VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
+/* The OBJECT DETAIL each preset stored through v38 (both upper presets had 90% draw distance):
+ * Performance LOW, Balanced MEDIUM, Fidelity HIGH. */
+static const uint8_t v38_object[VIDEO_PRESETS] = {
+    VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY
+};
 static int saved_preset_match(const video_t *v, int ignore_res) {
     int p = match_v42(v, ignore_res);
-    if (p == VIDEO_PRESET_CUSTOM) {   /* v39: a v38 Balanced, Fidelity or Xtreme (draw 90%, OBJECT DETAIL MEDIUM / HIGH / SUPER HIGH) is still that preset for the older steps */
+    /* v39: a v38 Balanced or Fidelity (draw 90%, OBJECT DETAIL MEDIUM / HIGH) is still that
+     * preset for the older steps */
+    if (p == VIDEO_PRESET_CUSTOM) {
         for (int i = VIDEO_PRESET_DEFAULT; i < VIDEO_PRESETS; i++) {
             if ((v->draw_distance != VIDEO_DRAW_INDEX(90) && v->draw_distance != video_presets[i].draw_distance) || v->object_detail != v38_object[i]) continue;   /* the draw distance may already be today's */
             video_t w = *v;
@@ -135,7 +159,7 @@ static int saved_preset_match(const video_t *v, int ignore_res) {
         }
     }
     if (p != VIDEO_PRESET_CUSTOM || v->cutscene_detail != VIDEO_CUT_ANY) return p;
-    static const int old_draw[VIDEO_PRESETS] = { 30, 40, 75, 90 };
+    static const int old_draw[VIDEO_PRESETS] = { 30, 40, 75 };
     for (int i = 0; i < VIDEO_PRESETS; i++) {
         video_t w = *v;
         if (w.draw_distance != VIDEO_DRAW_INDEX(old_draw[i])) continue;
@@ -147,7 +171,7 @@ static int saved_preset_match(const video_t *v, int ignore_res) {
 
 static int saved_preset_of(const video_t *v) { return saved_preset_match(v, 0); }
 
-/* Version 9 was the three-tier table before Fidelity became the middle tier and Xtreme inherited the old maximum tier. Exact old
+/* Version 9 was the three-tier table before Fidelity became the middle tier. Exact old
  * presets migrate as presets; any custom mix is left exactly as the player saved it. OBJECT DETAIL in v39 menu values (settings_unpack shifts the old byte first). */
 static int video_preset_of_v9(const video_t *v) {
     static const video_preset_t old[3] = {
@@ -168,16 +192,17 @@ static int video_preset_of_v9(const video_t *v) {
     return -1;
 }
 
-/* OBJECT SHADOWS each preset stored through HALOCFG v28 (Performance OFF, Balanced 16 + SOFT LIMBS, Fidelity 8 VOLUME, Xtreme 16 VOLUME): old_preset_values reads
+/* OBJECT SHADOWS each preset stored through HALOCFG v28 (Performance OFF, Balanced 16 + SOFT LIMBS,
+ * Fidelity 8 VOLUME): old_preset_values reads
  * every older value as these, its last line moves them to the current preset's. */
-static const uint8_t shadows28[VIDEO_PRESETS] = { 0, VIDEO_SHADOW_SOFT, VIDEO_SHADOW_VOLUME_8, VIDEO_SHADOW_VOLUME };
+static const uint8_t shadows28[VIDEO_PRESETS] = { 0, VIDEO_SHADOW_SOFT, VIDEO_SHADOW_VOLUME_8 };
 
 /* For preset p, undo every later change of a value the preset stores that a save of `version` predates, so an old preset save still reads as that
  * preset. Each HALOCFG step that moves a preset's stored value adds ONE line here (order free: each maps its old value to the preset's current one). */
 static void old_preset_values(video_t *w, int p, int version) {
     /* 2026-10-25: Performance's DRAW DISTANCE 50 -> 30% (any older save: the old 50% reads as the preset's, so the later steps still see Performance) */
     if (p == VIDEO_PRESET_PERFORMANCE && w->draw_distance == VIDEO_DRAW_INDEX(50)) w->draw_distance = video_presets[p].draw_distance;
-    /* v20: Fidelity and Xtreme stored OBJECT SHADOWS 3 (16), now 16 CAST (Xtreme 16 VOLUME since v23) */
+    /* v20: Fidelity stored OBJECT SHADOWS 3 (16), now 16 CAST */
     if (version < 20 && w->object_shadows == 3 && shadows28[p] >= VIDEO_SHADOW_CAST) w->object_shadows = shadows28[p];
     /* v25 (2026-10-21: every preset from the cheapest value up): each changed preset value, read as the preset's */
     if (version < 25 && p == VIDEO_PRESET_PERFORMANCE) {
@@ -193,20 +218,14 @@ static void old_preset_values(video_t *w, int p, int version) {
         if (w->bump_distance == 0) w->bump_distance = video_presets[p].bump_distance;
         if (w->reflection_vehicles == VIDEO_REFL_FULL) w->reflection_vehicles = video_presets[p].reflection_vehicles;
     }
-    /* v24: Balanced stored 8 (2), now 4 VOLUME; Fidelity stored 16 CAST, now 8 VOLUME (Xtreme's 16 VOLUME moved from 5 to 7 in the raw remap of
-     * settings_unpack, so it needs no line here) */
+    /* v24: Balanced stored 8 (2), now 4 VOLUME; Fidelity stored 16 CAST, now 8 VOLUME */
     if (version < 24 && w->object_shadows == 2 && shadows28[p] == VIDEO_SHADOW_VOLUME_4) w->object_shadows = VIDEO_SHADOW_VOLUME_4;
     if (version < 24 && w->object_shadows == VIDEO_SHADOW_CAST && shadows28[p] == VIDEO_SHADOW_VOLUME_8) w->object_shadows = VIDEO_SHADOW_VOLUME_8;
-    /* v23: Xtreme stored 16 CAST, now 16 VOLUME */
-    if (version < 23 && w->object_shadows == VIDEO_SHADOW_CAST && shadows28[p] == VIDEO_SHADOW_VOLUME) w->object_shadows = VIDEO_SHADOW_VOLUME;
-    /* v21: Xtreme stored PARTICLES 2 (128), now 3 (XTREME) */
-    if (version < 21 && w->particles == 2 && video_presets[p].particles == VIDEO_PARTICLE_XTREME) w->particles = VIDEO_PARTICLE_XTREME;
-    /* v22: Fidelity and Xtreme stored OBJECT LIGHTING LIGHTMAP, now LIGHTMAP + LIGHTS */
+    /* v22: Fidelity stored OBJECT LIGHTING LIGHTMAP, now LIGHTMAP + LIGHTS */
     if (version < 22 && w->object_lighting == VIDEO_LIGHTING_LIGHTMAP && video_presets[p].object_lighting >= VIDEO_LIGHTING_LIGHTS) w->object_lighting = video_presets[p].object_lighting;
-    /* v26: Xtreme stored OBJECT LIGHTING LIGHTS (ROOM + LAMPS), now LIGHTS_FULL (ROOM + ALL LAMPS) */
-    if (version < 26 && w->object_lighting == VIDEO_LIGHTING_LIGHTS && video_presets[p].object_lighting == VIDEO_LIGHTING_LIGHTS_FULL) w->object_lighting = VIDEO_LIGHTING_LIGHTS_FULL;
-    /* v27 (2026-10-21): DRAW DISTANCE Performance 60 -> 50%, Balanced 80 -> 60%, Fidelity 100 -> 75%, Xtreme 100 -> 90% */
-    static const uint8_t old_draw_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 };
+    /* v27 (2026-10-21): DRAW DISTANCE Performance 60 -> 50%, Balanced 80 -> 60%, Fidelity 100 ->
+     * 75% */
+    static const uint8_t old_draw_pct[VIDEO_PRESETS] = { 60, 80, 100 };
     if (version < 27 && w->draw_distance == VIDEO_DRAW_INDEX(old_draw_pct[p])) w->draw_distance = video_presets[p].draw_distance;
     /* v28 (2026-10-21, their framerate picks): Balanced 60% / 6 wu detail / 6 wu bump / 36 wu objects / 8 blobs / 9 wu reflections / FINE VISOR */
     if (version < 28 && p == VIDEO_PRESET_DEFAULT) {
@@ -219,8 +238,10 @@ static void old_preset_values(video_t *w, int p, int version) {
         if (w->reflection_distance == 1 || (version < 25 && w->reflection_distance == 0)) w->reflection_distance = q->reflection_distance;
         if (w->reflection_armour == VIDEO_REFL_MEDIUM) w->reflection_armour = q->reflection_armour;
     }
-    /* v29 (2026-10-21): every preset takes the soft limb shadows: Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS
-     * (was 16 + SOFT LIMBS, 8 VOLUME, 16 VOLUME). Every line above reads an old preset value as its v28 value (shadows28), this one on to the current. */
+    /* v29 (2026-10-21): every preset takes the soft limb shadows: Performance 16 + SOFT LIMBS (was
+     * OFF), Balanced / Fidelity 16 + LIGHT LIMBS
+     * (was 16 + SOFT LIMBS, 8 VOLUME). Every line above reads an old preset value as its v28 value
+     * (shadows28), this one on to the current. */
     if (version < 29 && w->object_shadows == shadows28[p]) w->object_shadows = video_presets[p].object_shadows;
     /* v31 (2026-10-22): Performance stored 16 + SOFT LIMBS (v29-30, and the line above for older saves), now FOGGY HILL */
     if (version < 31 && p == VIDEO_PRESET_PERFORMANCE && w->object_shadows == VIDEO_SHADOW_SOFT) w->object_shadows = video_presets[p].object_shadows;
@@ -252,25 +273,15 @@ static int preset_of_v18(const video_t *v) {
     return VIDEO_PRESET_CUSTOM;
 }
 
-/* The preset a pre-v15 save matches: OBJECT DETAIL had three levels and the Xtreme preset stored FIDELITY (old 2, v39 value 3); XTREME is new. */
-static int preset_of_v14(const video_t *v) {
-    video_t w = *v;
-    if (w.object_detail == VIDEO_OBJECT_FIDELITY) {
-        w.object_detail = video_presets[VIDEO_PRESET_XTREME].object_detail;
-        if (preset_of_v18(&w) == VIDEO_PRESET_XTREME) return VIDEO_PRESET_XTREME;
-    }
-    return preset_of_v18(v);
-}
-
 /* The preset a pre-v17 save matches: Performance stored WALL and VEHICLE REFLECTIONS BASIC (OFF since the chrome matcap). */
 static int preset_of_v16(const video_t *v) {
     if (v->reflection_environment == VIDEO_REFL_BASIC && v->reflection_vehicles == VIDEO_REFL_BASIC) {
         video_t w = *v;
         w.reflection_environment = video_presets[VIDEO_PRESET_PERFORMANCE].reflection_environment;
         w.reflection_vehicles = video_presets[VIDEO_PRESET_PERFORMANCE].reflection_vehicles;
-        if (preset_of_v14(&w) == VIDEO_PRESET_PERFORMANCE) return VIDEO_PRESET_PERFORMANCE;
+        if (preset_of_v18(&w) == VIDEO_PRESET_PERFORMANCE) return VIDEO_PRESET_PERFORMANCE;
     }
-    return preset_of_v14(v);
+    return preset_of_v18(v);
 }
 
 /* The preset a pre-v14 save matches, whatever its object distance (the byte did not exist; the migrations below compare everything else). */
@@ -371,7 +382,7 @@ static void video_lighting_from_preset(video_t *v) {
     const video_preset_t *const keep = video_preset_rows;
     for (int old = 0; old < 2; old++) {   /* #333: today's presets, then the rows before #333 (a stored old Performance keeps SIMPLE) */
         video_presets_saved(old);
-        for (int p = 0; p < video_presets_active; p++) {
+        for (int p = 0; p < VIDEO_PRESETS; p++) {
             video_t t = *v;
             t.object_lighting = video_presets[p].object_lighting;
             if (video_preset_match(&t, 1) == p) { v->object_lighting = t.object_lighting; video_preset_rows = keep; return; }
@@ -390,7 +401,9 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
     const video_preset_t *const rows_in_force = video_preset_rows;
     int shadow_stored = -1;   /* OBJECT SHADOWS as the save holds it (menu_sanitize below moves a removed value before the preset steps see it) */
-    video_presets_saved(1);   /* #333: the steps below see the presets the save was made with (the rows before #333); put back before OBJECT LIGHTING and the FIDELITY / XTREME step */
+    /* #333: the steps below see the presets the save was made with (the rows before #333); put
+     * back before OBJECT LIGHTING */
+    video_presets_saved(1);
     dce_memset(m->mp_name, 0, sizeof(m->mp_name));
     if (size > 342) { for (int i = 0; i < MENU_MP_NAME_LEN && data[335 + i]; i++) { const char c = (char)data[335 + i]; if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c == '-' && (i == 1 || i == 2)))) break; m->mp_name[i] = c; } }   /* a bad byte ends the name */
     m->mp_armour = size > 334 && (data[334] & 63u) <= 18 ? data[334] : 0;   /* UI-09: 0 not set (a shorter save, or a bad byte); bits 6-7 SEX ride along (11-05) */
@@ -510,7 +523,9 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         }
         if (version < 9) {   /* an older save whose options were a preset takes that preset's newer options (a Performance save stays Performance) */
             static const int old_quality_of[3] = { 1, 2, 2 };
-            static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };
+            static const int current_preset_of_old[3] = {
+                VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_FIDELITY
+            };
             for (int old_preset = 0; old_preset < 3 && old_preset_reflections; old_preset++) {
                 int p = current_preset_of_old[old_preset];
                 if (old_quality >= 0 && old_quality != old_quality_of[old_preset]) continue;
@@ -564,7 +579,9 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         controls_scheme_defaults(&m->controls.maps[SCHEME_DUAL_STICK], SCHEME_DUAL_STICK);
     }
     if (version == 9) {
-        static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };
+        static const int current_preset_of_old[3] = {
+            VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_FIDELITY
+        };
         int old_preset = video_preset_of_v9(&m->video);
         if (old_preset >= 0) video_apply_preset(&m->video, current_preset_of_old[old_preset]);
     }
@@ -595,8 +612,6 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         }
         if (p == VIDEO_PRESETS) m->video.object_distance = VIDEO_OBJECT_DISTANCE_FAR;
     }
-    if (version < 15 && preset_of_v14(&m->video) == VIDEO_PRESET_XTREME)   /* an Xtreme save takes OBJECT DETAIL XTREME; a hand-picked FIDELITY stays */
-        m->video.object_detail = video_presets[VIDEO_PRESET_XTREME].object_detail;
     if (version == 16 && m->video.reflection_environment == VIDEO_REFL_MEDIUM) {   /* a v16 Balanced save stored MEDIUM walls: Balanced again, BASIC */
         video_t v = m->video;
         v.reflection_environment = video_presets[VIDEO_PRESET_DEFAULT].reflection_environment;
@@ -610,19 +625,20 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         int p = preset_of_v18(&m->video);
         m->video.armour_detail = p != VIDEO_PRESET_CUSTOM ? video_presets[p].armour_detail : 1;
     }
-    if (version < 20) {   /* a Fidelity or Xtreme save takes 16 CAST; a hand-picked 16 stays straight down */
+    if (version < 20) {   /* a Fidelity save takes 16 CAST; a hand-picked 16 stays straight down */
         int p = preset_of_v19(&m->video);
         if (p != VIDEO_PRESET_CUSTOM) m->video.object_shadows = video_presets[p].object_shadows;
     }
-    if (version < 21) {   /* an Xtreme save takes PARTICLES XTREME; a hand-picked 128 stays */
+    if (version < 21) {   /* a preset save takes its PARTICLES; a hand-picked 128 stays */
         int p = preset_of_saved(&m->video, version);
         if (p != VIDEO_PRESET_CUSTOM) m->video.particles = video_presets[p].particles;
     }
-    if (version < 22) {   /* a Fidelity or Xtreme save takes LIGHTMAP + LIGHTS; a hand-picked LIGHTMAP stays */
+    /* a Fidelity save takes LIGHTMAP + LIGHTS; a hand-picked LIGHTMAP stays */
+    if (version < 22) {
         int p = preset_of_saved(&m->video, version);
         if (p != VIDEO_PRESET_CUSTOM) m->video.object_lighting = video_presets[p].object_lighting;
     }
-    if (version < 23) {   /* an Xtreme save takes 16 VOLUME; a hand-picked 16 CAST stays */
+    if (version < 23) {   /* a preset save takes its OBJECT SHADOWS; a hand-picked 16 CAST stays */
         int p = preset_of_saved(&m->video, version);
         if (p != VIDEO_PRESET_CUSTOM) m->video.object_shadows = video_presets[p].object_shadows;
     }
@@ -635,11 +651,13 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         if (p != VIDEO_PRESET_CUSTOM) {
             video_t w = m->video;
             video_apply_preset(&w, p);
-            w.res_index = m->video.res_index;   /* the resolution stays the player's (Xtreme's 320x240 is a recommendation) */
+            /* the resolution stays the player's (a preset never changes it) */
+            w.res_index = m->video.res_index;
             m->video = w;
         }
     }
-    if (version < 26) {   /* an Xtreme save takes ROOM + ALL LAMPS; a hand-picked ROOM + LAMPS stays */
+    /* a preset save takes its OBJECT LIGHTING; a hand-picked ROOM + LAMPS stays */
+    if (version < 26) {
         int p = preset_of_saved(&m->video, version);
         if (p != VIDEO_PRESET_CUSTOM) m->video.object_lighting = video_presets[p].object_lighting;
     }
@@ -680,7 +698,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         }
     }
     if (version < 39) {   /* v39, once (2026-10-28): exactly the v38 Balanced takes DYNAMIC draw distance and DYNAMIC object detail, the v38 Fidelity keeps 90% and takes DYNAMIC object
-                           * detail, the v38 Xtreme takes 100%; Performance is unchanged; a hand-picked mix keeps its values */
+                           * detail; Performance is unchanged; a hand-picked mix keeps its values */
         for (int i = VIDEO_PRESET_DEFAULT; i < VIDEO_PRESETS; i++) {
             if ((m->video.draw_distance != VIDEO_DRAW_INDEX(90) && m->video.draw_distance != video_presets[i].draw_distance) || m->video.object_detail != v38_object[i]) continue;
             video_t w = m->video;
@@ -698,9 +716,11 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         }
         m->unlocks |= (int)MENU_FLAG_DRAW30;
     }
-    if (!(m->unlocks & (int)MENU_FLAG_SHADOW_PRESETS)) {   /* 2026-10-24, once (the flag is byte 321's, no version step): a save that was exactly Performance, Fidelity or Xtreme
-                                                            * with the old FOGGY HILL takes that preset's new OBJECT SHADOWS (FAIRY, FOGGY HILL (HIGH)); any other mix stays */
-        static const int moved[] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_FIDELITY, VIDEO_PRESET_XTREME };
+    /* 2026-10-24, once (the flag is byte 321's, no version step): a save that was exactly
+     * Performance or Fidelity with the old FOGGY HILL takes that preset's new OBJECT SHADOWS
+     * (FAIRY, FOGGY HILL (HIGH)); any other mix stays */
+    if (!(m->unlocks & (int)MENU_FLAG_SHADOW_PRESETS)) {
+        static const int moved[] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_FIDELITY };
         for (unsigned i = 0; i < sizeof(moved) / sizeof(moved[0]); i++) {
             video_t w = m->video;
             if (w.object_shadows != VIDEO_SHADOW_FOGGY_HILL) break;
@@ -770,10 +790,6 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     video_preset_rows = rows_in_force;
     if (!lighting_marked) video_lighting_from_preset(&m->video);   /* #437: a save of this build keeps the player's value; an older one takes the preset's */
     video_shine_lock(&m->video);   /* 2026-11-12: the three SHINE rows are gone, an old save's values read as the locked ones (so the preset below can match) */
-    {   /* FIDELITY and XTREME were removed (2026-11-12): a save that holds one reads as BALANCED, the highest remaining preset; no version step */
-        const int legacy = video_preset_legacy(&m->video);
-        if (legacy >= video_presets_active && legacy < VIDEO_PRESETS) video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
-    }
     if (shadow_stored == VIDEO_SHADOW_MAP || shadow_stored == VIDEO_SHADOW_HIGH) {   /* SHADOW MAP removed (2026-12-02, F-SHADOW-MAP-REMOVE): a save that is
                                                                                                           * a preset but for SHADOW MAP takes the preset's ROCKFORT; any other save reads ROCKFORT LOW (video_shadow_kept); no version step */
         video_t w = m->video;

@@ -574,10 +574,6 @@
    "tr": "30: οι δικές σου ρυθμίσεις βίντεο, όπως στην εκστρατεία."
   },
   {
-   "text": "320x240 is recommended. The resolution changes when you reload.",
-   "tr": "Προτείνεται 320x240. Η ανάλυση αλλάζει με την επαναφόρτωση."
-  },
-  {
    "text": "320x240 with REC ROOM. Next load.",
    "tr": "320x240 με REC ROOM. Στην επόμενη φόρτωση."
   },
@@ -7190,14 +7186,6 @@
    "tr": "ΚΡΑΤΗΣΗ"
   },
   {
-   "text": "KEEP CURRENT",
-   "tr": "ΚΡΑΤΗΣΗ ΤΡΕΧΟΝΤΟΣ"
-  },
-  {
-   "text": "KEEP CURRENT RESOLUTION",
-   "tr": "ΚΡΑΤΗΣΗ ΤΡΕΧΟΥΣΑΣ ΑΝΑΛΥΣΗΣ"
-  },
-  {
    "text": "KEEP DUAL STICK",
    "tr": "ΚΡΑΤΗΣΗ ΔΙΠΛΟΥ STICK"
   },
@@ -8528,10 +8516,6 @@
   {
    "text": "NOT ANSWERED.",
    "tr": "ΔΕΝ ΑΠΑΝΤΗΘΗΚΕ."
-  },
-  {
-   "text": "NOT APPLIED",
-   "tr": "ΔΕΝ ΕΦΑΡΜΟΣΤΗΚΕ"
   },
   {
    "text": "NOT ENOUGH MEMORY",
@@ -11123,16 +11107,8 @@
    "tr": "ΑΠΟΘΗΚΕΥΣΗ"
   },
   {
-   "text": "SAVE AND GO TO MAIN MENU",
-   "tr": "ΑΠΟΘΗΚΕΥΣΗ ΚΑΙ ΚΥΡΙΟ ΜΕΝΟΥ"
-  },
-  {
    "text": "SAVE AND QUIT",
    "tr": "ΑΠΟΘΗΚΕΥΣΗ ΚΑΙ ΕΞΟΔΟΣ"
-  },
-  {
-   "text": "SAVE, MAIN MENU",
-   "tr": "ΑΠΟΘΗΚΕΥΣΗ, ΚΥΡΙΟ ΜΕΝΟΥ"
   },
   {
    "text": "SAVING",
@@ -12385,10 +12361,6 @@
   {
    "text": "Staying put.",
    "tr": "Μένω εδώ."
-  },
-  {
-   "text": "Stays at this resolution. You stay in your game.",
-   "tr": "Μένει σε αυτή την ανάλυση. Μένεις στο παιχνίδι σου."
   },
   {
    "text": "Stays behind the line with a toolkit, fixes what the squad breaks and gets a surprised look when it is shot at.",
@@ -13783,10 +13755,6 @@
    "tr": "Το φρούριο είναι είσοδος από γκρίζα"
   },
   {
-   "text": "The game could not be saved.",
-   "tr": "Το παιχνίδι δεν μπόρεσε να αποθηκευτεί."
-  },
-  {
    "text": "The game list could not be read. Try REFRESH.",
    "tr": "Η λίστα παιχνιδιών δεν διαβάστηκε. Δοκίμασε REFRESH."
   },
@@ -14531,10 +14499,6 @@
    "tr": "UP/DOWN"
   },
   {
-   "text": "USE 320X240",
-   "tr": "ΧΡΗΣΗ 320X240"
-  },
-  {
    "text": "USED FOR TRAINING SINCE. THE",
    "tr": "ΧΡΗΣΙΜΟΠΟΙΗΘΗΚΕ ΓΙΑ ΕΚΠΑΙΔΕΥΣΗ ΑΠΟ ΤΟΤΕ. Ο"
   },
@@ -14669,10 +14633,6 @@
   {
    "text": "User Testing Lead",
    "tr": "Επικεφαλής δοκιμών χρηστών"
-  },
-  {
-   "text": "Uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
-   "tr": "Χρησιμοποιεί 320x240. Αποθηκεύει και πάει στο κύριο μενού. Το RESUME παίζει σε 320x240."
   },
   {
    "text": "VARGA RING",

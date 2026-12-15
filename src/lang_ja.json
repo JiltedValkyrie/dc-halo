@@ -370,10 +370,6 @@
    "tr": "30: キャンペーンと同じく、自分の映像設定。"
   },
   {
-   "text": "320x240 is recommended. The resolution changes when you reload.",
-   "tr": "320x240 推奨。解像度は再読み込み時に変わる。"
-  },
-  {
    "text": "320x240 with REC ROOM. Next load.",
    "tr": "320x240 と REC ROOM。次の読み込みで反映。"
   },
@@ -2338,14 +2334,6 @@
    "tr": "残す"
   },
   {
-   "text": "KEEP CURRENT",
-   "tr": "現在のまま"
-  },
-  {
-   "text": "KEEP CURRENT RESOLUTION",
-   "tr": "現在の解像度のまま"
-  },
-  {
    "text": "KEEP DUAL STICK",
    "tr": "DUAL STICKのまま"
   },
@@ -2812,10 +2800,6 @@
   {
    "text": "NORMAL|SLOW|FAST",
    "tr": "通常|遅い|速い"
-  },
-  {
-   "text": "NOT APPLIED",
-   "tr": "適用なし"
   },
   {
    "text": "NOT ENOUGH MEMORY",
@@ -3651,16 +3635,8 @@
    "tr": "セーブ"
   },
   {
-   "text": "SAVE AND GO TO MAIN MENU",
-   "tr": "セーブしてメインメニューへ"
-  },
-  {
    "text": "SAVE AND QUIT",
    "tr": "セーブして終了"
-  },
-  {
-   "text": "SAVE, MAIN MENU",
-   "tr": "セーブ、メインメニュー"
   },
   {
    "text": "SAYING",
@@ -4007,10 +3983,6 @@
    "tr": "対戦を開始する。"
   },
   {
-   "text": "Stays at this resolution. You stay in your game.",
-   "tr": "この解像度のまま。ゲームはそのまま続く。"
-  },
-  {
    "text": "Steel and white, thin lines.",
    "tr": "鋼と白、細い線。"
   },
@@ -4273,10 +4245,6 @@
   {
    "text": "The flag goes home by itself, not by touch.",
    "tr": "旗は触れなくても自動で自陣に戻る。"
-  },
-  {
-   "text": "The game could not be saved.",
-   "tr": "ゲームを保存できなかった。"
   },
   {
    "text": "The game list could not be read. Try REFRESH.",
@@ -4543,10 +4511,6 @@
    "tr": "上/下"
   },
   {
-   "text": "USE 320X240",
-   "tr": "320X240を使う"
-  },
-  {
    "text": "Unlock every other campaign achievement.",
    "tr": "キャンペーンの残りの実績をすべて解除する。"
   },
@@ -4557,10 +4521,6 @@
   {
    "text": "Up to eight characters. Other players see it on your plate.",
    "tr": "8文字まで。ほかのプレイヤーにはネームプレートに表示される。"
-  },
-  {
-   "text": "Uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
-   "tr": "320x240を使う。保存してからメインメニューへ。RESUMEは320x240で再生。"
   },
   {
    "text": "VEHICLE PARTICLES",

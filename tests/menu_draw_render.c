@@ -214,7 +214,6 @@ int main(int argc, char **argv) {
             case 6: m.page = PAGE_CONTROLS; m.controls_row = 0; label = "controls"; break;
             case 7: m.page = PAGE_PAUSE; m.pause_row = 0; strcpy(m.objective, "Get to the bridge. Find Captain Keyes. Cortana is waiting for you."); label = "pause"; break;
             case 8: m.page = PAGE_PAUSE; m.pause_row = 0; m.debug_info = 1; strcpy(m.objective, "Get to the bridge."); label = "pause_debug"; break;
-            case 9: m.page = PAGE_VIDEO_CONFIRM; label = "confirm"; break;
             case 10: m.page = PAGE_HELP; snprintf(m.help, sizeof(m.help), "%s", help); m.help_scroll = 2; label = "help"; break;
             case 11: m.page = PAGE_GUIDE; label = "guide"; break;
             case 12: m.page = PAGE_FIREFIGHT; label = "outpost_firefight"; break;
