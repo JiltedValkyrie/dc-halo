@@ -649,6 +649,9 @@ static void vehicle_combat_register(void);   /* CE fidelity F: the vehicles in t
 static aivox_t aivox;   /* enemy and ally vocals of the loaded BSP (src/aivox.c); empty without sfx/aivox.bin */
 static float ai_acc;   /* display_scenario_help: the screen to open before the next frame */
 static int loading_error;
+#if DCE_MULTIPLAYER
+static char loading_why[96];   /* what first set loading_error, for the error page */
+#endif
 static struct { uint32_t tag; int volume; uint16_t conversation, participant; uint32_t source, distance; } voice_queue[32];   /* participant 0xffff: no speaker (unspatialized) */
 /* #191: source = a script impulse's source object (CAMP_SOUND_AT): a spawn row, VOICE_OBJECT | a scenario object name, 0xffffffff none; distance = its minimum | maximum << 16 in 1/64 wu */
 #define VOICE_OBJECT 0x80000000u
@@ -1613,6 +1616,9 @@ static uint8_t mp_ball_hand_seen;   /* #214: a carrier's hand drew the ball last
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, b3 note 7) */
 static uint8_t mp_score_held;    /* F15.e: START (or Tab) held in a match: the SCOREBOARD over it (OpenCE: BACK held, game_engine.c:4109-4120; mp_start_tap) */
 static uint8_t mp_round_over;    /* F-MP-REMATCH: the network match just left was decided */
+#if DCE_MULTIPLAYER
+static const char *mp_leave_by = "other";   /* what ended the match, for the leave row */
+#endif
 static uint8_t mp_quit;          /* F15.e: the postgame report was left with B (quit: MAIN), not A (pick game: the MULTIPLAYER page); level_mp_quit */
 static int mp_end_frame(void);   /* the postgame report's A / B (below level_multiplayer's run) */
 static uint8_t mp_carnage_open;  /* F15.e: the pause's CARNAGE REPORT is up over it (mp_pause_frame); mp_carnage_prev: the pad when it opened (edges only) */
@@ -45520,10 +45526,28 @@ static void sync_actor_models(void) {
 #endif /* POC-ONLY END */
         const unsigned model=model_index_memo(&memo,a->model_tag);
         if(model==model_count) {
-            if(!loading_error) { const char *missing=asset_tag_name(a->model_tag);printf("Actor model unavailable: %s (tag %lu, actor %d)\n",missing?missing:"?",(unsigned long)a->model_tag,i); }
+            if(!loading_error) {
+                const char *missing=asset_tag_name(a->model_tag);
+                printf("Actor model unavailable: %s (tag %lu, actor %d)\n",
+                       missing?missing:"?",(unsigned long)a->model_tag,i);
+#if DCE_MULTIPLAYER
+                snprintf(loading_why,sizeof(loading_why),"Actor model unavailable: %s",
+                         missing?missing:"?");
+#endif
+            }
             loading_error=1;continue;
         }
-        if(placement_count>=placement_capacity) { if(!loading_error) printf("Actor placements full (%u of %u)\n",(unsigned)placement_count,(unsigned)placement_capacity);loading_error=1;return; }
+        if(placement_count>=placement_capacity) {
+            if(!loading_error) {
+                printf("Actor placements full (%u of %u)\n",
+                       (unsigned)placement_count,(unsigned)placement_capacity);
+#if DCE_MULTIPLAYER
+                snprintf(loading_why,sizeof(loading_why),"Actor placements full (%u of %u)",
+                         (unsigned)placement_count,(unsigned)placement_capacity);
+#endif
+            }
+            loading_error=1;return;
+        }
         placement_t *p=&placements[placement_count++];
         dce_memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=(int16_t)i;p->device=-1;
         p->scale=1;
@@ -50487,7 +50511,7 @@ resident_fallback:
 #if DCE_MULTIPLAYER
             if(mp_pause_open) {   /* the match pause's menu input; the frame goes on below (no continue) */
                 const int mp_pa=mp_pause_frame();
-                if(mp_pa==1) { paused=6;break; }
+                if(mp_pa==1) { mp_leave_by="pause quit";paused=6;break; }
                 if(mp_pa==2) look_scale=0.4f+0.12f*ctl->look_sens;
             }
             if(mp_mode) mp_fonts_open();   /* F-MP-SAIRA: once a match, before its first frame draws */
@@ -57357,7 +57381,12 @@ static int mp_end_frame(void) {
     const unsigned input = controls_dc_menu_input(&have);
     const unsigned edge = input & ~prev;
     prev = input;
-    if (edge & INPUT_BACK) mp_quit = 1;
+    if (edge & INPUT_BACK) {
+        mp_quit = 1;
+        mp_leave_by = "report B";
+    } else if (edge & INPUT_ACCEPT) {
+        mp_leave_by = "report A";
+    }
     return (edge & (INPUT_ACCEPT | INPUT_BACK)) != 0;
 }
 int level_mp_quit(void) { const int q = mp_quit; mp_quit = 0; return q; }   /* read once: a match that did not start reads 0 */
@@ -63444,6 +63473,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     const unsigned entry_map = map_current();
     const int menu_campaign_active = pause_menu ? pause_menu->campaign_active : 0;
     loading_error = 0;
+    loading_why[0] = 0;
     /* One block: the match; the network tail only online; the A* work only where bots run (offline, or a host with bots). */
     const int bots_here = !native_probe && (!online || (online->role == NET_ROLE_HOST && online->bots));
     const size_t run_bytes = online ? sizeof(mp_run_t) : offsetof(mp_run_t, online);
@@ -63473,7 +63503,16 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     if (bots_here) r->work = (mp_nav_work_t *)(void *)((char *)r + work_at);
     campaign_mode = 1;
     ram_floor_match = 1;   /* ram_floor.h: the match floor from here to the match end */
-    mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); aimd_target_reset(&mp_aim_target); mp_sight_reset(); mp_human_fired = INT32_MIN / 2;
+    mp_mode = native_probe ? 3 : online ? 2 : 1;
+    mp_leave = 0;
+    mp_pause_open = 0;
+    mp_score_held = 0;
+    mp_quit = 0;
+    mp_leave_by = "other";
+    mpm_target_reset(&mp_target);
+    aimd_target_reset(&mp_aim_target);
+    mp_sight_reset();
+    mp_human_fired = INT32_MIN / 2;
     r->kit = mp_kit();
     mp_run = r;
 #if OCEAN_GALLERY
@@ -63731,6 +63770,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);
         mp_ram_min_end();
         mp_vram_min_end();
+        if (status < 0 && loading_error && !campaign_error[0])   /* say what failed */
+            snprintf(campaign_error, sizeof(campaign_error), "%s",
+                     loading_why[0] ? loading_why : "Actor model unavailable");
         mp_fonts_close();   /* F-MP-SAIRA: before the next load's PVR set-up */
         lang_table_unhold();
         if (status == 5 && !online && !native_probe) continue;   /* online rematch needs a fresh host ticket */
@@ -63781,7 +63823,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     if (shade_resident)
         printf("DETAIL second layer: peak %lu vertices in one frame\n",
                (unsigned long)shade_verts_peak);
-    printf("MULTIPLAYER leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    printf("MULTIPLAYER leave: result %d by %s, %lu KB RAM free, %lu KB VRAM free\n",
+           result, campaign_error[0] ? "error" : mp_leave_by,
+           (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     return result;
 }
 
