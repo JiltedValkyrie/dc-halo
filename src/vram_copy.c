@@ -1,8 +1,9 @@
-/* Copies between RAM and video memory through the SH4DER-PVR DMA queue: the waiting copy
-   and the background jobs (vram_copy.h). Each queued copy has a record here; the queue
-   writes its end into the record's done flag from the DMA's end interrupt. A block that a
-   copy not yet ended still uses is never given back: the pvr_mem_free wrap holds it, and the
-   record frees it once the copy has ended. */
+/* Copies between RAM and video memory (vram_copy.h). An ordinary copy is written by the
+   CPU between two scenes (KOS pvr_txr_load); a hot swap goes through the SH4DER-PVR DMA
+   queue. Each background copy has a record here; the queue writes its end into the record's
+   done flag from the DMA's end interrupt, and a CPU copy sets it when it has run. A block
+   that a copy not yet ended still uses is never given back: the pvr_mem_free wrap holds it,
+   and the record frees it once the copy has ended. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <kos/thread.h>
@@ -29,8 +30,11 @@ typedef struct {
     vram_job_t *job;                  /* NULL: a waiting copy, or a job cancelled early */
     void *own;                        /* freed once the copy has ended */
     pvr_ptr_t vram;                   /* the block the copy writes into or reads from */
+    const void *src;                  /* a CPU copy's source, until it runs */
+    uint32_t bytes;                   /* a CPU copy's length */
     volatile int32_t done;            /* the queue's flag: 0 queued, 1 copied, -1 failed */
     uint8_t used;
+    uint8_t pending;                  /* a CPU copy waiting for the next gap between scenes */
     uint8_t held;                     /* its block was freed early: freed at the copy's end */
 } vram_rec_t;
 
@@ -58,6 +62,9 @@ static vram_rec_t *rec_take(void) {
         recs[i].job = NULL;
         recs[i].own = NULL;
         recs[i].vram = NULL;
+        recs[i].src = NULL;
+        recs[i].bytes = 0;
+        recs[i].pending = 0;
         recs[i].done = 0;
         return &recs[i];
     }
@@ -72,6 +79,7 @@ static void rec_free(vram_rec_t *r) {
     r->own = NULL;
     r->job = NULL;
     r->held = 0;
+    r->pending = 0;
     r->used = 0;
 }
 
@@ -133,6 +141,42 @@ static int rec_push(vram_rec_t *r, int dir, pvr_ptr_t vram, void *ram, uint32_t 
     return VRAM_COPY_FAILED;
 }
 
+/* An ordinary copy: written by the CPU at the next gap between scenes (pending_run). */
+static int rec_defer(vram_rec_t *r, pvr_ptr_t vram, const void *src, uint32_t bytes) {
+    r->vram = vram;
+    r->src = src;
+    r->bytes = bytes;
+    r->pending = 1;
+    return VRAM_COPY_RUNNING;
+}
+
+/* 1 between a scene's finish and the next begin. */
+static int scene_closed(void) {
+    return !sh4der_pvrx_guard()->open;
+}
+
+/* Between scenes: every waiting CPU copy is written into video memory. */
+static void pending_run(void) {
+    if (!scene_closed())
+        return;
+    for (unsigned i = 0; i < VRAM_RECS; i++) {
+        vram_rec_t *r = &recs[i];
+        if (!r->used || !r->pending)
+            continue;
+        pvr_txr_load(r->src, r->vram, r->bytes);
+        r->pending = 0;
+        r->done = 1;
+    }
+}
+
+static unsigned pending_count(void) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < VRAM_RECS; i++)
+        if (recs[i].used && recs[i].pending)
+            n++;
+    return n;
+}
+
 /* The job's copy has ended: its state, its RAM freed, its record back. */
 static void job_close(vram_job_t *job) {
     vram_rec_t *r = &recs[job->rec];
@@ -145,19 +189,16 @@ static void job_close(vram_job_t *job) {
 /* The records whose copies ended with no job left to read them: their RAM and held blocks
    go back. */
 void vram_job_pump(void) {
+    pending_run();
     for (unsigned i = 0; i < VRAM_RECS; i++)
         if (recs[i].used && !recs[i].job && rec_ended(&recs[i]))
             rec_free(&recs[i]);
 }
 
-/* 1 between a scene's finish and the next begin. */
-static int scene_closed(void) {
-    return !sh4der_pvrx_guard()->open;
-}
-
 /* Between scenes: every queued copy ends. 1 when the queue is empty. A GD-ROM read on
    another thread holds the gate shut: the wait starts once it has returned. */
 static int queue_drain(void) {
+    pending_run();
     int got = sh4der_dmaq_wait(VRAM_WAIT_US);
     while (got == SH4DER_DMAQ_MISUSE && scene_closed()) {
         thd_sleep(VRAM_IDLE_POLL_MS);
@@ -165,28 +206,6 @@ static int queue_drain(void) {
     }
     vram_job_pump();
     return got == 0;
-}
-
-/* One row a wait that runs past VRAM_HANG_ROW_US: which copy the load hangs on. */
-static void hang_row(const vram_rec_t *r, uint32_t bytes, void *caller) {
-    printf("VRAM COPY: waiting %u s on %lu B to %p (from %p)\n",
-           VRAM_HANG_ROW_US / 1000000u, (unsigned long)bytes, r->vram, caller);
-}
-
-/* Between scenes: waits, with no limit, until the record's copy has ended. A halted queue
-   fails the copy at once; the channel is then read until it goes idle. A DMA that never
-   ends hangs here, where it shows, rather than letting the caller free what it reads. */
-static void rec_wait(const vram_rec_t *r, uint32_t bytes, void *caller) {
-    const uint64_t start = timer_us_gettime64();
-    int said = 0;
-    while (!rec_ended(r)) {
-        if (sh4der_dmaq_wait(VRAM_WAIT_US) != 0)
-            thd_sleep(VRAM_IDLE_POLL_MS);
-        if (!said && timer_us_gettime64() - start >= VRAM_HANG_ROW_US) {
-            said = 1;
-            hang_row(r, bytes, caller);
-        }
-    }
 }
 
 /* One row a load: a waiting copy asked for inside a frame, which it refuses. */
@@ -197,30 +216,21 @@ static void inside_row(void *caller) {
     printf("VRAM COPY: a waiting copy was asked for inside a frame (from %p)\n", caller);
 }
 
-/* VRAM_COPY_DONE, BUSY (inside a frame, or the queue full) or FAILED. It returns only once
-   the copy has ended, so the caller may then free or reuse its source and its block. */
+/* VRAM_COPY_DONE, BUSY (inside a frame) or FAILED. The CPU writes the copy before it
+   returns, so the caller may then free or reuse its source and its block. */
 int vram_copy(pvr_ptr_t vram, const void *src, uint32_t bytes) {
     if (!vram || !sh4der_pvrx_dma_ok(src, bytes))
         return VRAM_COPY_FAILED;
     if (!scene_closed()) {
         inside_row(__builtin_return_address(0));
-        return VRAM_COPY_BUSY;   /* inside a frame the copy could not be waited for */
+        return VRAM_COPY_BUSY;   /* a frame is being drawn: the store queue is the TA's */
     }
-    vram_job_pump();
-    vram_rec_t *r = rec_take();
-    if (!r)
-        return VRAM_COPY_BUSY;
-    const int got = rec_push(r, VRAM_TO_VIDEO, vram, (void *)src, bytes);
-    if (got != VRAM_COPY_RUNNING)
-        return got;
-    rec_wait(r, bytes, __builtin_return_address(0));
-    const int copied = r->done > 0;
-    rec_free(r);
-    return copied ? VRAM_COPY_DONE : VRAM_COPY_FAILED;
+    pvr_txr_load(src, vram, bytes);
+    return VRAM_COPY_DONE;
 }
 
-int vram_job_start_dir(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint32_t bytes,
-                       void *own) {
+static int job_start(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint32_t bytes,
+                     void *own, int hot) {
     if (vram_job_poll(job) == VRAM_JOB_RUNNING)
         return VRAM_COPY_BUSY;   /* still queued: its state stays */
     job->state = VRAM_JOB_IDLE;
@@ -230,7 +240,7 @@ int vram_job_start_dir(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint
     vram_rec_t *r = rec_take();
     if (!r)
         return VRAM_COPY_BUSY;
-    const int got = rec_push(r, dir, vram, ram, bytes);
+    const int got = hot ? rec_push(r, dir, vram, ram, bytes) : rec_defer(r, vram, ram, bytes);
     if (got != VRAM_COPY_RUNNING)
         return got;
     r->job = job;
@@ -242,15 +252,28 @@ int vram_job_start_dir(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint
     return VRAM_COPY_RUNNING;
 }
 
-/* VRAM_COPY_RUNNING: queued, and own now belongs to the job. VRAM_COPY_BUSY or
-   VRAM_COPY_FAILED: nothing queued, own stays the caller's. */
+/* A hot swap, either way, through the DMA queue. */
+int vram_job_start_dir(vram_job_t *job, int dir, pvr_ptr_t vram, void *ram, uint32_t bytes,
+                       void *own) {
+    return job_start(job, dir, vram, ram, bytes, own, 1);
+}
+
+/* A hot swap into video memory through the DMA queue. */
+int vram_job_start_hot(vram_job_t *job, pvr_ptr_t vram, const void *src, uint32_t bytes,
+                       void *own) {
+    return job_start(job, VRAM_TO_VIDEO, vram, (void *)src, bytes, own, 1);
+}
+
+/* VRAM_COPY_RUNNING: waiting for the next gap between scenes, and own now belongs to the
+   job. VRAM_COPY_BUSY or VRAM_COPY_FAILED: nothing queued, own stays the caller's. */
 int vram_job_start(vram_job_t *job, pvr_ptr_t vram, const void *src, uint32_t bytes,
                    void *own) {
-    return vram_job_start_dir(job, VRAM_TO_VIDEO, vram, (void *)src, bytes, own);
+    return job_start(job, VRAM_TO_VIDEO, vram, (void *)src, bytes, own, 0);
 }
 
 /* The job's state: RUNNING, DONE or FAILED (IDLE: never started). */
 int vram_job_poll(vram_job_t *job) {
+    pending_run();
     if (job->state == VRAM_JOB_RUNNING && rec_ended(&recs[job->rec]))
         job_close(job);
     return job->state;
@@ -278,7 +301,7 @@ void vram_job_stop(void) {
 /* 1 when no copy is queued or under way. */
 int vram_channel_free(void) {
     vram_job_pump();
-    return sh4der_dmaq_pending() == 0u;
+    return sh4der_dmaq_pending() == 0u && pending_count() == 0u;
 }
 
 /* Once a load: how often a GD-ROM read (music, sound and file reads, also those during
@@ -319,6 +342,7 @@ static void rec_abandon(vram_rec_t *r) {
     r->own = NULL;
     r->job = NULL;
     r->held = 0;
+    r->pending = 0;
     r->used = 0;
 }
 
@@ -346,6 +370,10 @@ void vram_dma_off(void) {
         vram_rec_t *r = &recs[i];
         if (!r->used)
             continue;
+        if (r->pending) {
+            r->pending = 0;
+            r->done = -1;
+        }
         if (!rec_ended(r))
             rec_abandon(r);
         else if (r->job)
