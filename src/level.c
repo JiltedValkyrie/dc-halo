@@ -56843,6 +56843,11 @@ typedef struct {
     uint8_t stuck_rows;                    /* ... MP_LEVEL_STUCK_ROWS a match */
     uint8_t sword_rows;                    /* BOT SWORD rows, MP_LEVEL_SWORD_ROWS a match */
     uint8_t dry_said[MP_LEVEL_BOTS], dry_rows;   /* #560: a BOT dry row once a bot runs out (again after a refill), MP_LEVEL_STUCK_ROWS a match */
+    int32_t nofire_since[MP_LEVEL_BOTS];   /* BOT NOFIRE: tick a target in reach began unshot */
+    int32_t blind_since[MP_LEVEL_BOTS];    /* BOT SIGHT: tick a near target began unseen */
+    uint8_t nofire_said[MP_LEVEL_BOTS];    /* 1: this life's BOT NOFIRE row is out */
+    uint8_t sight_said[MP_LEVEL_BOTS];     /* 1: this life's BOT SIGHT row is out */
+    uint8_t watch_rows;                    /* both rows this match, MP_LEVEL_STUCK_ROWS max */
 #if SERIAL_VERBOSE
     int16_t goal_said[MP_LEVEL_BOTS][3];   /* #228 / #233: the state, goal item and wander node each bot's last BOT goal row named */
     uint8_t goal_rows;                     /* ... MP_LEVEL_GOAL_ROWS a match */
@@ -60044,10 +60049,102 @@ static float mp_level_bot_range(const mp_run_t *r, unsigned gk) {
     return 60.0f;
 }
 
+#define MP_LEVEL_WATCH_TICKS 90   /* 3 s: a target this long in range unshot, or near and unseen */
+#define MP_LEVEL_SIGHT_WU 10.0f   /* BOT SIGHT: a known target this near */
+
+/* The watch rows start again with each life. */
+static void mp_level_watch_reset(mp_run_t *r, int b) {
+    r->nofire_since[b] = 0;
+    r->blind_since[b] = 0;
+    r->nofire_said[b] = 0;
+    r->sight_said[b] = 0;
+}
+
+/* What a target slot is: the humans come first among the players, then the bots. */
+static const char *mp_level_who(const mp_run_t *r, int p) {
+    if (p == MP_NONE)
+        return "none";
+    if (p < (int)mp_level_humans(r))
+        return "human";
+    return "bot";
+}
+
+/* 1 when a watch held for MP_LEVEL_WATCH_TICKS: since is the tick it began (0 none). */
+static int mp_level_watch_due(int32_t *since, int on, int32_t tick) {
+    if (!on) {
+        *since = 0;
+        return 0;
+    }
+    if (!*since)
+        *since = tick;
+    return tick - *since >= MP_LEVEL_WATCH_TICKS;
+}
+
+/* Serial, once a bot a life: a target in range for 3 s with no shot, and every gate the
+ * shot passes (the brain's fresh sight, reaction and aim; the hand's carry, throw, swap,
+ * reload and rounds). */
+static void mp_level_bot_nofire_row(mp_run_t *r, int b, const gameplay_actor_t *a, int shots,
+                                    int held, int throwing) {
+    const mp_bot_t *bt = &r->bot[b];
+    const mp_bot_out_t *o = &r->out[b];
+    const int32_t tick = r->match.game.tick;
+    const float range = r->self[b].range;
+    const int fight = bt->target != MP_NONE;
+    const float d = fight ? shz_vec3_distance(mp_bot_v(a->pos), mp_bot_v(bt->known)) : 0.0f;
+    const int reach = range <= 0.0f || d <= range;   /* a refused gun (range 0) counts too */
+    const int on = fight && reach && shots <= 0;
+    if (!mp_level_watch_due(&r->nofire_since[b], on, tick) || r->nofire_said[b])
+        return;
+    if (r->watch_rows >= MP_LEVEL_STUCK_ROWS)
+        return;
+    r->nofire_said[b] = 1;
+    r->watch_rows++;
+    const unsigned gk = r->inv[b].kind[0];
+    static const mp_bot_gun_t no_gun;
+    const mp_bot_gun_t *g = gk < WPN_TYPES ? &r->guns[gk] : &no_gun;
+    const int cls = gk < WPN_TYPES ? mp_bot_gun_class(g) : -1;
+    const mp_bot_trigger_t *t = &r->trig[b];
+    printf("BOT NOFIRE %d: gun %u cls %d range %.1f d %.1f target %d %s fresh %d react %d"
+           " aim %u fire %u carry %d throw %d swap %u reload %d rounds %d/%d reserve %d"
+           " rof %.1f auto %u next %.1f tick %ld trig %u hot %u heat %d\n",
+           b + 1, gk, cls, (double)range, (double)d, bt->target, mp_level_who(r, bt->target),
+           tick - bt->eyes_tick <= MP_BOT_FIRE_FRESH_TICKS, tick >= bt->react_tick,
+           (unsigned)o->aim, (unsigned)o->fire, held, throwing, (unsigned)r->inv[b].swap_left,
+           t->reload_left, t->rounds, g->magazine, t->reserve, (double)g->rate_of_fire,
+           (unsigned)g->automatic, (double)t->next, (long)tick, (unsigned)t->held,
+           (unsigned)t->hot, t->heat);
+}
+
+/* Serial, once a bot a life: a target known within MP_LEVEL_SIGHT_WU (radar or hearing) and
+ * not seen for 3 s; one sight ray eye to eye says whether the world blocks it. */
+static void mp_level_bot_sight_row(mp_run_t *r, int b, const gameplay_actor_t *a) {
+    const mp_bot_t *bt = &r->bot[b];
+    const int32_t tick = r->match.game.tick;
+    const int fight = bt->target != MP_NONE;
+    const float d = fight ? shz_vec3_distance(mp_bot_v(a->pos), mp_bot_v(bt->known)) : 0.0f;
+    const int on = fight && !bt->target_eyes && d <= MP_LEVEL_SIGHT_WU;
+    if (!mp_level_watch_due(&r->blind_since[b], on, tick) || r->sight_said[b])
+        return;
+    if (r->watch_rows >= MP_LEVEL_STUCK_ROWS)
+        return;
+    r->sight_said[b] = 1;
+    r->watch_rows++;
+    const mp_body_t *tb = &r->body[bt->target];
+    const shz_vec3_t from = mp_bot_eye(a->pos);
+    const shz_vec3_t to = mp_bot_eye(tb->pos);
+    const float pa[3] = { from.x, from.y, from.z };
+    const float pb[3] = { to.x, to.y, to.z };
+    printf("BOT SIGHT %d: target %d %s d %.1f eyes age %ld camo %u ray %s\n", b + 1,
+           bt->target, mp_level_who(r, bt->target),
+           (double)d, (long)(tick - bt->eyes_tick), (unsigned)tb->camo,
+           ff_bot_los(NULL, pa, pb) ? "clear" : "blocked");
+}
+
 static void mp_level_bot_act(mp_run_t *r, int p) {
     const int s = mp_level_bot_slot(p), b = p - 1;
     if (s < 0) {   /* a death in the wind-up cancels the throw (units.c:2856-2857) */
         r->hop[b] = 0;
+        mp_level_watch_reset(r, b);
         r->jump[b] = 0;
         r->trig[b].held = 0;
         r->gthrow[b].state = GTHROW_IDLE;
@@ -60137,6 +60234,8 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         if (st && !throwing && !held) mp_inv_range(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, st->band, st->switch_t);
     }
     const int shots = held ? (r->trig[b].held = 0, 0) : mp_inv_step(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, o->fire && !throwing, r->match.game.tick);   /* F-MP-BOT-AMMO: a dry gun goes away for the other */
+    mp_level_bot_nofire_row(r, b, a, shots, held, throwing);
+    mp_level_bot_sight_row(r, b, a);
     const unsigned gk = r->inv[b].kind[0];
     const uint8_t in_hand = mp_body_weapon(gk, WPN_TYPES, weapon_def(gk) && weapon_def(gk)->tag != WPN_NONE);
     if (a->weapon != in_hand) a->weapon = in_hand;   /* its swap or take shows in the hand (mp_body.h) */

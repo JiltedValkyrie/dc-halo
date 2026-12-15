@@ -34,6 +34,8 @@ static const char *const SERIAL_VERBOSE_PREFIX[] = {
     "AIFIRE",
     "BOTTAKE",
     "BOT stuck",
+    "BOT NOFIRE",
+    "BOT SIGHT",
     "AIGREN",
     "DOORSET",
     "ACTORSVOL",
