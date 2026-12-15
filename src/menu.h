@@ -514,7 +514,7 @@ extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 96 256 (fx
 extern const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT];   /* 25 40 50 60 70 80 90 100 */
 #define VIDEO_DETAIL_DISTANCE_COUNT 7
 #define VIDEO_DETAIL_DISTANCE_DEFAULT 5   /* 16 wu: Balanced (v28; 6 wu before) */
-#define VIDEO_DETAIL_DISTANCE_PERFORMANCE 3   /* 9 wu = 27 m: Performance (#333, b6; 3 wu before) */
+#define VIDEO_DETAIL_DISTANCE_PERFORMANCE 0   /* off: Performance draws no detail layers */
 extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_BUMP_DISTANCE_COUNT 7
 #define VIDEO_BUMP_DISTANCE_DEFAULT 1   /* 3 wu: Balanced (v28; 6 wu before) */

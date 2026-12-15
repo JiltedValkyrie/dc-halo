@@ -455,7 +455,8 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * target held at MEDIUM); Fidelity 75 % draw, 24 wu objects, OBJECT DETAIL MEDIUM, 24 wu detail, TINTED CHROME walls and glass, 12 wu reflections, FOV 60,
  * WATER RIPPLES 100 %; Xtreme WATER RIPPLES 100 %. The v42 rows are settings.c v42_presets. Then WATER RIPPLES (a QUALITY knob since v43) and MIP BIAS (0.75 in all four,
  * 2026-11-02, release 0.5.5).
- * #333 (b6 orders 2026-11-13): Performance DRAW DISTANCE and OBJECT DETAIL DYNAMIC (STRONG), DETAIL DISTANCE 27 m (9 wu); Balanced BLOOM and GODRAYS OFF. VIGNETTE ON
+ * #333 (b6 orders 2026-11-13): Performance DRAW DISTANCE and OBJECT DETAIL DYNAMIC (STRONG),
+ * DETAIL DISTANCE OFF; Balanced BLOOM and GODRAYS OFF. VIGNETTE ON
  * by default (video_defaults, video_restore; Performance still holds it OFF, #311). Fidelity is back (2026-11-20): BLOOM ON as before, GODRAYS, NORMAL MAPS and DIFFRACTION ON; Xtreme is the old row (migration only: an old Xtreme save reads BALANCED). NORMAL MAPS and DIFFRACTION: Balanced OFF, Performance OFF. A save keeps its stored values (one with the
  * old Performance or Balanced values now reads CUSTOM).
  * SETTINGS DIET (2026-11-15 via Lead, Parity's audit): Balanced PARTICLES 96 (the index 2 step, 128 before) with its steam / fire / smoke emitters the 6 nearest

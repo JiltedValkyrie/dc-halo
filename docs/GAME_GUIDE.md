@@ -56,7 +56,7 @@ There are three presets: Performance, Balanced (default), and Fidelity. FIDELITY
 | Scorch and blood marks (count / life / fade) | 24 / 8 s / 2 s | 64 / 22 s / 5 s | 64 / 22 s / 5 s (the PARTICLES index is the same as Balanced's) |
 | Painted floor markings and the level's own scorches (campaign only) | off | the nearest 48 within 60 m | the nearest 48 within 60 m |
 | Flashlight on objects | on (no setting: ON everywhere) | on (no setting) | on (no setting) |
-| Detail maps | 27 m | 49 m | 73 m |
+| Detail maps | Off | 49 m | 73 m |
 | Bridge screen normal map (Pillar of Autumn nav screens, no menu row) | off | 9 m | 27 m |
 | Object distance | 49 m | 49 m | 73 m |
 | Far props | On | On | On |

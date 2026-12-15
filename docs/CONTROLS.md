@@ -373,7 +373,7 @@ The rows below are described by what they do, not by tab.
   | Particles | 32 | 96 | 96 |
   | Vehicle particles | 50% | 50% | 80% |
   | Flashlight on objects | on | on | on |
-  | Detail distance | 9 wu (27 m) | 16 wu | 24 wu (73 m) |
+  | Detail distance | OFF | 16 wu | 24 wu (73 m) |
   | Bridge screen normal map (a10 `monitors` only, no menu row) | off | 3 wu | 9 wu (27 m) |
   | Object distance | 16 wu | 16 wu | 24 wu |
   | Far props | ON | ON | ON |
