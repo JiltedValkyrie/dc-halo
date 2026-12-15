@@ -3919,6 +3919,16 @@ static uint8_t lazy_vram_rows;   /* F-VRAM-LAZY-LOG: rows printed this load (res
 #if DCE_MULTIPLAYER
 static uint32_t lazy_pool;        /* #574: this load's first-use pictures (effects\ and weapons\ not resident, the model spheres), before the cap */
 static uint8_t late_fail_rows;    /* #574: VRAM late rows this load (32 at most, one per texture) */
+#define TEXSW_ROWS_MAX 40   /* TEXSW rows printed a load */
+static uint8_t texsw_rows;  /* TEXSW rows printed this load (reset with the TEX evict summary) */
+
+/* 1 while the load is under its cap of TEXSW rows; counts the row it lets through. */
+static int texsw_row_ok(void) {
+    if (texsw_rows >= TEXSW_ROWS_MAX)
+        return 0;
+    texsw_rows++;
+    return 1;
+}
 #endif
 /* #336: the lazy uploads' bytes still to come (pvr_fx.c's effect gate): lazy_reserve_decide's sum now (effects\ / weapons\ bitmaps not resident and not refused, the model spheres),
  * capped as there; 0 in a cutscene. The holo flipbooks are taken after the fit (holo_flip_preload). A walk over the entries, asked at most once a second per idle effect. */
@@ -4005,6 +4015,14 @@ static int tex_evict_one(int keep) {
  * one fits. */
 static void tex_make_room(int entry) {
     const uint32_t need = (entries[entry].size + 31u) & ~31u;
+#if DCE_MULTIPLAYER
+    static int last_room = -1;
+    if (entry != last_room && vram_free_now() < need) {
+        last_room = entry;
+        if (texsw_row_ok())
+            printf("TEXSW room: entry %d need %lu B\n", entry, (unsigned long)need);
+    }
+#endif
     while (vram_free_now() < need && tex_evict_one(entry))
         ;
 }
@@ -4139,6 +4157,8 @@ static void tex_spill_start_out(void) {
     if (!ram)
         return;
     pvr_ptr_t vram = textures[e].mem;
+    if (texsw_row_ok())
+        printf("TEXSW out: entry %d %lu B\n", e, (unsigned long)bytes);
     const int got = vram_job_start_dir(&tex_spill.copy, VRAM_TO_RAM, vram, ram, bytes, NULL);
     if (!tex_spill_queued(got)) {
         free(ram);
@@ -4161,6 +4181,8 @@ static void tex_spill_start_in(int entry) {
     if (!vram)
         return;
     void *ram = tex_spill.row[k].ram;
+    if (texsw_row_ok())
+        printf("TEXSW in: entry %d %lu B\n", entry, (unsigned long)bytes);
     const int got = vram_job_start_dir(&tex_spill.copy, VRAM_TO_VIDEO, vram, ram, bytes, NULL);
     if (!tex_spill_queued(got)) {
         pvr_mem_free(vram);
@@ -4390,6 +4412,9 @@ static void tex_ram_end(void) {
     tex_evictions = 0;
     tex_evicted_kb = 0;
     tex_returns = 0;
+#if DCE_MULTIPLAYER
+    texsw_rows = 0;
+#endif
     tex_ram_drop();
 }
 static void tex_ram_fill(void) {
