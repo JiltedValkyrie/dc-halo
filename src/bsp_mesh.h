@@ -36,7 +36,7 @@ static uint32_t mesh_arena_used;
 static ksma_mesh_t *mesh_table;          /* one per baked chunk */
 static uint16_t *mesh_of;                /* per chunk: its index in mesh_table, or MESH_NONE */
 static uint32_t mesh_count;
-static ksma_mesh_hdr_t mesh_blank_hdr;   /* the header a mesh points at until a draw sets its own */
+static ksma_mesh_hdr_t mesh_blank_hdr;   /* the header the bake is given; every draw sets its own */
 static uint8_t mesh_ab_off;              /* PARITYTEST: path off this CPERF window */
 static uint32_t mesh_stat_drawn;         /* eligible chunks drawn by mesh this CPERF window */
 static uint32_t mesh_stat_old;           /* chunks that took the old path this CPERF window */
@@ -197,7 +197,7 @@ static void mesh_bake_map(void) {
     uint16_t *order = malloc(chunk_total * sizeof(uint16_t));
     ksma_mesh_vtx_t *tmp = memalign(32, max_chunk_vertices * sizeof(ksma_mesh_vtx_t));
     mesh_arena = memalign(32, cap);
-    mesh_table = malloc(chunk_total * sizeof(ksma_mesh_t));
+    mesh_table = memalign(32, chunk_total * sizeof(ksma_mesh_t));
     mesh_of = malloc(chunk_total * sizeof(uint16_t));
     mesh_scratch.cap = mesh_max_indices();
     mesh_scratch.xf = memalign(32, mesh_scratch.cap * 32u);
@@ -339,13 +339,12 @@ static int mesh_draw_chunk(const bsp_chunk *c, float flash_d, const pvr_poly_hdr
     mesh_view_refresh();
     mesh_view.zs = mesh_depth_scale(c);
     mesh_view.oargb = bump_parameters;
-    mesh->hdr = (const ksma_mesh_hdr_t *)h;
+    ksma_mesh_copy_hdr_((shz_alias_uint32_t *)mesh->hdr.w, (const uint32_t *)h);
     shz_xmtrx_load_3x4(&view_mat);
     uint32_t sq = ksma_sqsend_begin();
     const uint32_t before = verts_left;
     const int path = ksma_mesh_draw(mesh, &mesh_view, &mesh_scratch, &sq, &verts_left);
     ksma_sqsend_end(sq);
-    mesh->hdr = &mesh_blank_hdr;
     if (path == KSMA_MESH_NO_ROOM || path == KSMA_MESH_REFUSED) {
         mesh_refuse(MESH_WHY_ROOM);
         return 0;
