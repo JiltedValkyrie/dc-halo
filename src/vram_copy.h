@@ -91,6 +91,8 @@ void vram_load_begin(void);     /* a load starts: gate shut, no lazy load until 
 void vram_load_release(void);   /* the first frame of play */
 void vram_job_stop(void);
 int vram_channel_free(void);
+/* Copies waiting for the gap between two scenes (serial rows). */
+unsigned vram_pending(void);
 void vram_dma_on(void);
 void vram_dma_off(void);
 #endif

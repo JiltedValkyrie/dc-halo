@@ -377,6 +377,11 @@ void vram_job_stop(void) {
     copies_drain();
 }
 
+/* Copies waiting for the gap between two scenes. */
+unsigned vram_pending(void) {
+    return pending_count();
+}
+
 /* 1 when no copy is waiting. */
 int vram_channel_free(void) {
     vram_job_pump();

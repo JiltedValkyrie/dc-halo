@@ -4712,6 +4712,17 @@ static int tex_retry_due(const gpu_texture *t, int entry) {
     return vram_free_now() > t->fail_free && vram_free_now() >= bytes;
 }
 
+#define TEX_GATE_ROWS 8u
+/* Full serial only: the first pictures held back because a copy is still waiting or in flight. */
+static void tex_gate_row(int entry) {
+    static unsigned rows;
+    if (!serial_verbose || rows >= TEX_GATE_ROWS)
+        return;
+    rows++;
+    printf("TEX gate: entry %d held, %u copies waiting, copy in flight for entry %ld\n", entry,
+           vram_pending(), (long)tex_lazy.entry);
+}
+
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
         return NULL;
@@ -4736,8 +4747,10 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
 #endif
     if (tex_retry_due(t, entry))
         t->tried = 0;
-    if (!t->tried && !loading_textures && !gallery_on && !tex_lazy_channel_free())
+    if (!t->tried && !loading_textures && !gallery_on && !tex_lazy_channel_free()) {
+        tex_gate_row(entry);
         return NULL;   /* in play: another copy holds the channel, so no eviction or read */
+    }
     if (!t->tried) {
         t->tried = 1;
         pak_texture *e = &entries[entry];
