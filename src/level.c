@@ -1239,6 +1239,10 @@ static int sky_available, sky_index = -1, space_exterior;
 static int sky_depth_legacy;   /* 1: the pre-2026-10-23 sky depths and KOS zclip (sky_depth.h; L + R in the VERBOSE pause menu) */
 typedef struct { uint32_t tris, verts, quads, parts; float zmin, zmax; } sky_stat_t;
 static unsigned sky_dcmd_refused;   /* sky DCMD blobs refused this load: a table or a part past the blob (dcmd_fit.h); one SKY row each */
+#define SKY_RETRY_FRAMES 30u   /* frames between loads of a sky still being read */
+static uint8_t sky_waiting;   /* a sky picture is still being read: gsky_load runs again */
+static uint8_t sky_retry_rows;   /* sky retry rows printed, at most 8 */
+static uint8_t sky_retry_in;   /* frames left before that load */
 static unsigned sky_skipped;   /* sky parts left out because their texture did not upload (texture_for NULL), this load: the SKY row */
 static sky_stat_t sky_stat, sky_last;   /* this frame's sky submission, the last whole frame (the SKY row) */
 static int space_stars = -1, space_galaxy = -1, space_nebula = -1;
@@ -4587,9 +4591,11 @@ static uint8_t shade_upload_hold;
 #define UPLOAD_BUSY_TRIES 4u        /* tries at the load while another copy holds the channel */
 #define UPLOAD_BUSY_SLEEP_MS 20u
 
+static uint8_t upload_ladder_hold;   /* the load set uploads: no world map is shrunk for it */
+
 /* 1 while a failed upload at the load wanted VRAM, so shrinking world maps can help. */
 static int upload_ladder_on(const gpu_texture *t, int entry) {
-    if (t->mem || !loading_textures || entries[entry].fmt == TEX_FMT_BUMP)
+    if (t->mem || !loading_textures || upload_ladder_hold || entries[entry].fmt == TEX_FMT_BUMP)
         return 0;
     return !upload_dma_miss();
 }
@@ -4711,6 +4717,17 @@ static int tex_retry_due(const gpu_texture *t, int entry) {
         return 0;
     return vram_free_now() > t->fail_free && vram_free_now() >= bytes;
 }
+
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+/* The pak entry's tag number and name ("?" once the names are freed), for the reader rows. */
+static const char *tex_async_name(int entry, unsigned long *tag) {
+    if (entry < 0 || (uint32_t)entry >= entry_count)
+        return "?";
+    *tag = (unsigned long)entries[entry].tag;
+    const char *name = asset_tag_name(entries[entry].tag);
+    return name ? name : "?";
+}
+#endif
 
 #define TEX_GATE_ROWS 8u
 /* Full serial only: the first pictures held back because a copy is still waiting or in flight. */
@@ -5133,9 +5150,8 @@ static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
 static int load_models(const char *name);
 static void load_sky_mesh(int sky, const char *name);
 static void gsky_free(void);
-#if DCE_MULTIPLAYER
 static void gsky_load(int sky);
-#endif
+static void lazy_pictures_at_load(void);
 static void campaign_body_placeholder_free(void);   /* the Chief's body hole, freed right before player_body_load (defined with level_campaign) */
 static int campaign_body_placeholder_held(void);
 static void campaign_bsp_hold_early(unsigned map);   /* docs/archive/bug/BSP_SWITCH_FRAGMENTATION.md: hold the BSP's hole BEFORE the package, the dialogue index, cinematics.bin and the other small loads can carve it */
@@ -6488,6 +6504,7 @@ static int load_assets(const char *name) {
                (unsigned long)(lazy_pool / 1024), (unsigned long)(free_b / 1024));
     }
 #endif
+    lazy_pictures_at_load();
     if (map_current() == MAP_A10 && !firefight_mode) {   /* #438 / #436 (Lead 2026-11-18): a10's first enemy (the x10 grunts, the first Elite) no longer makes its VRAM pictures and reads shield.bin in the middle of a frame: both at the load, before the first draw. They took the lazy reserve before too */
         const unsigned long v0 = (unsigned long)(pvr_mem_available() / 1024);
         const int mc = load_first_use(matcap_tex_ready), sh = load_first_use(shield_ready);
@@ -35179,9 +35196,89 @@ static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsig
 #define MP_SKY_CLOUD_DRIFT 1   /* 2026-11-19: the match's clouds drift again (the held-still band-aid is off); the sliding cover mask now WRAPS in U and V on the cloud mesh (gsky_load) */
 #endif
 LEVEL_COLD
+/* The pictures a campaign map's play needs at once (effect sheets, sun flare chain, first sky):
+   read and copied into the lazy reserve while the loading screen is up, so play starts with
+   them resident. A picture that does not fit is skipped; its first use loads it as before. */
+typedef struct {
+    unsigned wanted;
+    unsigned loaded;
+    unsigned refused;
+    uint32_t bytes_before;
+} load_set_t;
+
+static void load_set_one(load_set_t *set, int entry) {
+    if (entry < 0 || !entries[entry].size)
+        return;
+    set->wanted++;
+    if (textures[entry].mem) {
+        set->loaded++;
+        return;
+    }
+    const size_t bytes = ((size_t)entries[entry].size + 31u) & ~(size_t)31u;
+    if (textures[entry].tried || pvr_mem_available() < bytes) {
+        set->refused++;
+        return;
+    }
+    if (texture_for(entry) && textures[entry].mem)
+        set->loaded++;
+    else
+        set->refused++;
+}
+
+static void load_set_sheets(load_set_t *set) {
+    for (unsigned sheet = 0; sheet < FX_SHEETS; sheet++) {
+        if (sheet == FX_SHEET_SMOKE)
+            continue;   /* the blood sheet: first use */
+        load_set_one(set, find_entry(fx_sheet_tag(sheet), 0));
+    }
+}
+
+static void load_set_sun(load_set_t *set) {
+#if OCEAN_GALLERY
+    if (og_map_kind() == 1)
+        return;   /* Zanzibar: the ocean state picks flare tag 17 in play */
+#endif
+    const unsigned tag = sun_flare_tag(map_current());
+    if (!tag)
+        return;
+    for (int bitmap = 0; bitmap < SUN_FLARE_BITMAPS; bitmap++)
+        load_set_one(set, find_entry(tag, bitmap));
+}
+
+/* Called at the end of a campaign load, before loading_textures drops to 0. */
+static void lazy_pictures_at_load(void) {
+    if (mp_mode || firefight_mode || cinema_mode || !campaign_mode || map_current() == MAP_A10)
+        return;
+    load_set_t set = { 0 };
+    const uint64_t t0 = timer_ms_gettime64();
+    const size_t free_before = pvr_mem_available();
+    upload_ladder_hold = 1;   /* a refused picture shrinks no world map */
+    load_set_sheets(&set);
+    load_set_sun(&set);
+    const int cluster = cluster_at(start_pos);
+    const int sky = cluster >= 0 ? clusters[cluster].sky : -1;
+    if (sky >= 0 && (unsigned)sky < map_data()->sky_count) {
+        gsky_load(sky);
+        if (gsky.np)
+            set.loaded++;
+        else
+            set.refused++;
+        set.wanted++;
+    }
+    upload_ladder_hold = 0;
+    const size_t free_after = pvr_mem_available();
+    if (!cinema_mode)
+        printf("LOAD SET: wanted %u, loaded %u, refused %u, %lu KB taken, %lu KB free, %lu ms\n",
+               set.wanted, set.loaded, set.refused,
+               (unsigned long)((free_before - free_after) / 1024u),
+               (unsigned long)(free_after / 1024u),
+               (unsigned long)(timer_ms_gettime64() - t0));
+}
+
 static void gsky_load(int sky) {
     gsky_free();
     sky_skipped = 0;
+    sky_waiting = 0;
 #if OCEAN_GALLERY
     og_sky_water_skipped = 0;   /* set again below when this load drops the water part for the ocean */
 #endif
@@ -35278,6 +35375,8 @@ static void gsky_load(int sky) {
 #else
             gpu_texture *t = texture_for(entry);
 #endif
+            if (!t && entry >= 0 && !textures[entry].tried)
+                sky_waiting = 1;
             if (!t) { sky_skipped++; continue; }
             gsky_part_t *gp = &gsky.part[gsky.np];
             gp->entry = entry;
@@ -35366,6 +35465,8 @@ static void gsky_load(int sky) {
     }
     gsky.nv = (uint16_t)nv;
     gsky.ni = (uint16_t)ni;
+    if (sky_waiting)   /* the parts loaded so far draw; the rest is asked for again later */
+        sky_retry_in = SKY_RETRY_FRAMES;
     gsky.fade = gsky.edge_el < 0.06f && gsky.edge_el > -1.50f;   /* #452: every dome with an edge: from 3.4 degrees over to 86 degrees under the horizon (b30 / the MP maps -2.6, a30 -1, a50 -16.7, d20 -1, d40 -84.5 a nadir ring); a full sphere (the space domes, -90) has no cut to hide */
     {   /* the console log of the sky that will draw (the SKY row in VERBOSE has the per frame numbers) */
         unsigned tr = 0;
@@ -35780,6 +35881,10 @@ static int sun_flare_ready(void) {
     for (int i = 0; i < SUN_FLARE_BITMAPS; i++) {
         const int entry = find_entry(SUN_FLARE_TAG_NOW(), i);
         gpu_texture *t = entry >= 0 ? texture_for(entry) : NULL;
+        if (!t && entry >= 0 && !textures[entry].tried) {   /* still being read: ask again */
+            sun_flare_state = 0;
+            return 0;
+        }
         if (!t) { printf("SUN FLARE off: bitmap %d not uploaded, plain corona\n", i); return 0; }
         const pak_texture *e = &entries[entry];
         sun_flare_entry[i] = entry; sun_flare_mem[i] = t->mem; sun_flare_side[i] = e->side;
@@ -37711,7 +37816,15 @@ static void render_world(void) {
 #if OCEAN_GALLERY
         if (og_sky_reload) { og_sky_reload = 0; gsky.sky = -2; }   /* the ocean was refused: the sky again, with its own water part */
 #endif
-        if (sky_index != gsky.sky) gsky_load(sky_index);   /* before the scene: it uploads textures */
+        if (sky_waiting && sky_retry_in)
+            sky_retry_in--;
+        if (sky_waiting && !sky_retry_in && sky_index == gsky.sky && sky_retry_rows < 8u) {
+            sky_retry_rows++;
+            printf("SKY retry %u: sky %d still has a picture being read\n", sky_retry_rows,
+                   sky_index);
+        }
+        if (sky_index != gsky.sky || (sky_waiting && !sky_retry_in))
+            gsky_load(sky_index);   /* before the scene: it uploads textures */
         const map_data_t *md = map_data();
         if (sky_index >= 0 && (unsigned)sky_index < md->sky_count)
             sky_bg_set(md->skies[sky_index].fog[0], md->skies[sky_index].fog[1], md->skies[sky_index].fog[2]);

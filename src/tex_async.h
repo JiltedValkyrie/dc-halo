@@ -34,6 +34,9 @@ typedef struct {
 } tex_async_end_t;
 #endif
 static size_t sys_free_ram(void);   /* level.c */
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+static const char *tex_async_name(int entry, unsigned long *tag);   /* level.c */
+#endif
 
 enum { TA_FREE, TA_QUEUED, TA_READING, TA_READY, TA_FAILED };
 typedef struct {
@@ -58,7 +61,7 @@ static struct {
     int ready;                                   /* the mutex and semaphore exist */
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     tex_async_end_t ended[TEX_ASYNC_ROWS];   /* reader writes, game prints */
-    unsigned ended_n, ended_shown, queued_rows, refused_rows;
+    unsigned ended_n, ended_shown, queued_rows, refused_rows, dropped;
 #endif
 } tex_async;
 
@@ -118,7 +121,7 @@ static void tex_async_start(void) {
     tex_async.reads = tex_async.taken = 0; tex_async.max_ms = 0;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     tex_async.ended_n = tex_async.ended_shown = 0;
-    tex_async.queued_rows = tex_async.refused_rows = 0;
+    tex_async.queued_rows = tex_async.refused_rows = tex_async.dropped = 0;
 #endif
     for (unsigned s = 0; s < TEX_ASYNC_SOURCES; s++) tex_async.fd[s] = -1;
     if (!(tex_async.stack = memalign(32, TEX_ASYNC_STACK))) { printf("TEX async: no thread (no heap for its stack): in-play pictures read in the frame\n"); return; }
@@ -140,6 +143,10 @@ static void tex_async_stop(void) {
     sem_signal(&tex_async.wake);
     thd_join(tex_async.thd, NULL);
     tex_async.thd = NULL;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    if (tex_async.dropped)
+        printf("TEX async: %u finished reads given up for a free slot\n", tex_async.dropped);
+#endif
     if (tex_async.reads) printf("TEX async: %u reads, %u pictures taken, slowest %lu ms; stack %lu of %lu B used%s\n", tex_async.reads, tex_async.taken, (unsigned long)tex_async.max_ms,
                                 (unsigned long)stack_peak_used(tex_async.stack, TEX_ASYNC_STACK), (unsigned long)TEX_ASYNC_STACK,
                                 stack_peak_painted(tex_async.stack) ? "" : " (FULL: it overflowed)");   /* one summary per run with reads, every serial tier; the high-water mark */
@@ -155,7 +162,10 @@ static void tex_async_rows(int entry, uint32_t size, int queued, int refused) {
         return;
     if (queued && tex_async.queued_rows < TEX_ASYNC_ROWS) {
         tex_async.queued_rows++;
-        printf("TEX async: queued entry %d, %lu B\n", (int)entry, (unsigned long)size);
+        unsigned long tag = 0;
+        const char *name = tex_async_name(entry, &tag);
+        printf("TEX async: queued entry %d (tag %lu %s), %lu B\n", (int)entry, tag, name,
+               (unsigned long)size);
     }
     if (refused && tex_async.refused_rows < TEX_ASYNC_ROWS) {
         tex_async.refused_rows++;
@@ -168,13 +178,38 @@ static void tex_async_rows(int entry, uint32_t size, int queued, int refused) {
     while (tex_async.ended_shown < tex_async.ended_n)
         shown[n++] = tex_async.ended[tex_async.ended_shown++];
     mutex_unlock(&tex_async.lock);
-    for (unsigned i = 0; i < n; i++)
-        printf("TEX async: read of entry %d %s after %lu ms\n", (int)shown[i].entry,
-               shown[i].ok ? "ended" : "FAILED", (unsigned long)shown[i].ms);
+    for (unsigned i = 0; i < n; i++) {
+        unsigned long tag = 0;
+        const char *name = tex_async_name(shown[i].entry, &tag);
+        printf("TEX async: read of entry %d (tag %lu %s) %s after %lu ms\n",
+               (int)shown[i].entry, tag, name, shown[i].ok ? "ended" : "FAILED",
+               (unsigned long)shown[i].ms);
+    }
 }
 #else
 #define tex_async_rows(entry, size, queued, refused) ((void)0)
 #endif
+
+/* Called with the lock held, when no slot is free: the oldest finished read nobody took gives
+   its slot up (its picture is read again when asked for). -1 when there is none. */
+static int tex_async_drop_ready(void) {
+    int oldest = -1;
+    for (unsigned i = 0; i < TEX_ASYNC_SLOTS; i++) {
+        if (tex_async.req[i].state != TA_READY)
+            continue;
+        if (oldest < 0 || (int32_t)(tex_async.req[i].t0_ms - tex_async.req[oldest].t0_ms) < 0)
+            oldest = (int)i;
+    }
+    if (oldest < 0)
+        return -1;
+    free(tex_async.req[oldest].buf);
+    tex_async.req[oldest].buf = NULL;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    tex_async.dropped++;
+#endif
+    tex_async.req[oldest].state = TA_FREE;
+    return oldest;
+}
 
 /* The draw's ask for an entry not in VRAM. A source whose file did not open is read in the frame, as before. 1: queued or still reading (draw without it this frame); 0: the thread is not running or the read failed (the caller
  * reads it in the frame, as before: a failed read is retried there, its own rules). A full queue or a short heap is 1: asked again next frame. */
@@ -186,6 +221,8 @@ static int tex_async_want(int entry, unsigned src, uint32_t off, uint32_t size) 
         if (tex_async.req[i].state != TA_FREE && tex_async.req[i].entry == entry) { found = (int)i; break; }
         if (tex_async.req[i].state == TA_FREE && free_slot < 0) free_slot = (int)i;
     }
+    if (found < 0 && free_slot < 0)
+        free_slot = tex_async_drop_ready();
     if (found >= 0) {
         tex_async_req_t *r = &tex_async.req[found];
         if (r->state == TA_FAILED) { r->state = TA_FREE; failed = 1; }
