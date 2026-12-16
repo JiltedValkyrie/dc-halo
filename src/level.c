@@ -21358,6 +21358,12 @@ static int blade_dark(const model_t *m) {
 }
 #endif
 
+/* A far mesh's visor part (the bake's far visor): its shader reflects at the base visor level. */
+static int far_visor_shader(const model_t *m, int shader) {
+    return m->kind[shader] == 0 && env_texture(&m->env[shader], ENV_LEVEL_VISOR) >= 0 &&
+           m->env[shader].min_level == ENV_LEVEL_VISOR;
+}
+
 LEVEL_HOT
 static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
     int sh4der_bloomed = 0;   /* the sword's bloom is drawn once this draw (sh4der_bloom_draw) */
@@ -21424,11 +21430,18 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 draw_ring_gain = 1.0f;
                 continue;
             }
-            if (translucent && m->env && !lod && !detail_mode && draw_fade <= 0.0f && shader >= 0 && shader < m->shaders) {
-                if (draw_env_on &&   /* VEHICLE REFLECTIONS / CHARACTER SHINE (draw_models); the level picks visor or armour below */
-                    env_texture(&m->env[shader], draw_env_level) >= 0 && m->kind[shader] == 0 &&
+            const int env_shader = m->env && shader >= 0 && shader < m->shaders;
+            const int far_visor = lod && env_shader && far_visor_shader(m, shader);
+            const int env_ok = translucent && env_shader && (!lod || far_visor);
+            if (env_ok && !detail_mode && draw_fade <= 0.0f) {
+                /* VEHICLE REFLECTIONS / CHARACTER SHINE (draw_models); the level picks visor or
+                 * armour below. The far mesh draws only its visor part, at the base visor level. */
+                const unsigned env_level = far_visor ? ENV_LEVEL_VISOR : draw_env_level;
+                if (draw_env_on &&
+                    env_texture(&m->env[shader], env_level) >= 0 && m->kind[shader] == 0 &&
                     (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) {
-                    draw_env_part(m, part, (unsigned)shader, draw_env_level);   /* the reflection pass over the opaque pass's part (an opaque shader is not drawn in this one); the far mesh has none */
+                    /* the reflection pass over the opaque pass's part */
+                    draw_env_part(m, part, (unsigned)shader, env_level);
                     continue;
                 }
                 if (draw_matcap && m->kind[shader] == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) &&   /* the enemy's or the ridden vehicle's matcap (draw_models); #378: not the tyres */
