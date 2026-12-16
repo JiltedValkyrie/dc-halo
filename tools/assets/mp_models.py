@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert_models  # noqa: E402
 import mp_cc  # noqa: E402
+import mp_cut  # noqa: E402
 import mp_spartan_f  # noqa: E402
 import mp_xfar  # noqa: E402
 
@@ -20,6 +21,7 @@ import mp_xfar  # noqa: E402
 def main(argv):
     name = argv[argv.index("--map") + 1]
     undo = mp_cc.patch_models(convert_models)   # F15.c team colours (Option B): the cyborg's armour mask in the vertex pad byte (mp_cc.py)
+    mp_cut.patch_models(convert_models, name)   # the scenery of the maps in mp_cut.CUTS, cut
     convert_models.XFAR_MP_TREES = True   # 11-04 order: no cross-quads in a match; a far tree / plant is the XFAR QEM cut in models_x.pak (convert_models.xfar_mp_tree)
     try:
         convert_models.main(argv)

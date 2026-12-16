@@ -299,6 +299,7 @@ def steps(name):
         order.remove("decals"); table.pop("decals")   # #379: placed decals are campaign only
         table["cross-quads"] = table["cross-quads"] + ["--no-rock-cards", "--no-cards"]   # 2026-11-04 order: no rock cross-quads in a match; a rock's far form is its models_x.pak hand cut (import/3d/<map>/scenery/<name>/), else it fades at OBJECT DISTANCE. Trees and plants keep their cards. The campaign maps never take this branch.
         table["anims"] = [T + "mp_anims.py"] + table["anims"][1:]   # convert_anims + the match's player unit's rig map (mp_anims.py; convert_anims.py untouched)
+        table["bsp"] = [T + "mp_bsp.py"] + table["bsp"][1:]   # the maps in mp_cut.CUTS: a lighter shell (convert_bsp.py untouched)
         table["models"] = [T + "mp_models.py"] + table["models"][1:]   # convert_models + the female Spartan (mp_spartan_f.py: spartan_f.bin; convert_models.py untouched)
         table["weapons"] = [T + "mp_weapons.py"] + table["weapons"][1:]   # export_weapons + mpcamo.bin, the weapons' camo ding / regrowth (F15.k; export_weapons.py untouched)
         table["bitmaps"] = [T + "mp_bitmaps.py"] + table["bitmaps"][1:]   # F15.c team colours: the armour base map untinted (mp_cc.py; convert_bitmaps.py untouched)
