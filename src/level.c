@@ -1808,6 +1808,12 @@ static int vehicle_actor_try_exit(int slot);
  * video_firefight_profile (every QUALITY knob PERFORMANCE, UNCAPPED pacing). ff_profile_held: pause_menu->video holds that profile, not the saved set, so the
  * pause resume must not save it to HALOCFG (level_firefight puts the saved set back and decides the dirty flag on the way out). */
 static int ff_fps60, ff_profile_held;
+/* An arena (a Halo 2 map in a Halo CE host folder): its light is baked in the vertex colours,
+ * so objects take the flat sun and the world draws no detail layer. Set at each match load. */
+static uint8_t arena_single_light;
+/* Characters skipped in this match's opaque pass: hidden by sight rays, or given no mesh. */
+static uint32_t match_chars_hidden;
+static uint32_t match_chars_dropped;
 /* The match about to start (level_firefight sets both from the PLAYERS bits of the HALOFIRE flags): human players and Chief bots. A solo match is 1 and 0; the HIGH SCORES entry and the CARNAGE REPORT
  * carry them (ff.humans / ff.bots; the bots are the ones firefight_allies_start really stood up). */
 static int ff_match_humans = 1, ff_match_bots;
@@ -4993,12 +4999,15 @@ static unsigned detail_shade_upload(int entry) {
 
 /* Every bump shade of the match, then one row. With DETAIL DISTANCE off they stay off for the
  * match, so nothing uploads in play. */
+static int mp_hosted_arena(void);
+
 static void detail_shades_load(void) {
     unsigned tiers[SHADE_TIERS] = { 0u, 0u, 0u };
     uint32_t bytes = 0;
     shade_verts_peak = 0;
     shade_resident = 0;
-    if (!mp_mode || !material_detail_texture)
+    arena_single_light = (uint8_t)(mp_mode && mp_hosted_arena());
+    if (!mp_mode || !material_detail_texture || arena_single_light)
         return;
     for (uint32_t i = 0; i < counts[0]; i++) {
         const int entry = material_detail_texture[i][1];
@@ -24839,7 +24848,10 @@ static void draw_models(int translucent) {
             if (veil_a < fade && !placement_may_card(m, pl)) fade = veil_a;
         }
         if (fade < 1.0f && !translucent) continue;   /* a fading body or object: the translucent pass draws all of it */
-        if (character_hidden(pl, translucent)) continue;   /* behind a wall: no sight ray reached it lately */
+        if (character_hidden(pl, translucent)) {
+            match_chars_hidden += !translucent;
+            continue;
+        }   /* behind a wall: no sight ray reached it lately */
         if (zoom_level >= 0 && (int)placement_order[k].i == player_foot_placement && ff_tp_active()) continue;   /* 2026-10-28: zoomed, the held weapon and arms are not drawn (instant; the body is the Outpost player's) */
         impostor_sample_t motion_sample;
         float motion_centre[3], motion_basis[9];
@@ -24885,6 +24897,7 @@ static void draw_models(int translucent) {
          * a living enemy or a Chief bot stays near inside MODEL_TIER_FAR_MIN_WU; only a full list (list_full) still drops it. The player and the other allies are not asked. */
         uint8_t *const kept = placement_kept && placement_order[k].i < static_placement_count ? &placement_kept[placement_order[k].i] : NULL;   /* pop-in hysteresis (placement_kept) */
         const uint32_t admit = kept && (*kept & KEPT_DROPPED) ? BUDGET_ADMIT : 0u;
+        const int own_foot = (int)placement_order[k].i == player_foot_placement;
         const int near_guard = !mp_mode && !char_floor && (placement_enemy(pl) || pl->bot) &&
                                !model_tier_far_allowed(dist2);
         const int floor_near = (char_floor && !lod_far) || near_guard;
@@ -24918,7 +24931,10 @@ static void draw_models(int translucent) {
             .card_distance = cinema_mode ? 0.0f : od->card_distance,
             .actor = pl->actor >= 0,
             .shooter = placement_shooter(pl),
-            .keep_far = placement_enemy(pl) || (cinema_mode && m->character && !m->hero && !translucent && verts_left > CINEMA_WORLD_RESERVE),
+            /* a character is never dropped: a full list or the far reach gives its far mesh */
+            .keep_far = placement_enemy(pl) || (pl->kind == 1 && m->character && !own_foot) ||
+                        (cinema_mode && m->character && !m->hero && !translucent &&
+                         verts_left > CINEMA_WORLD_RESERVE),
             .all_cards = !cinema_mode && od->all_cards,
             .always_far = !cinema_mode && od->always_far,
             .floor_near = floor_near,
@@ -25055,6 +25071,7 @@ static void draw_models(int translucent) {
 #endif
             if (show_stats == 2 && !translucent && firefight_mode && far_scenery(pl) && objcoll_find_model(m->tag) >= 0) ffp_none++;
             if (!translucent && choice.force_card && !choice.has_card) frame_card_missing++;
+            match_chars_dropped += !translucent && pl->kind == 1 && m->character;
             continue;
         }
         const uint8_t drew = placement_drew && m->has_env ? placement_drew[placement_order[k].i] : 0;
@@ -25116,7 +25133,7 @@ static void draw_models(int translucent) {
         const int own_body = (int)placement_order[k].i == player_foot_placement;
         const int far_draw = mode == IMPOSTOR_DRAW_FAR;
         draw_grey = (uint8_t)light_grey_for(m, pl, own_body, far_draw, &grey_characters);
-        const int lit_here = lightmap_lit && !draw_grey;
+        const int lit_here = lightmap_lit && !draw_grey && !arena_single_light;
         const int needs_light = lit_here || m->has_env || m->has_sheen;
         const objlight_lighting_t *light = NULL;
         if (needs_light)
@@ -64200,6 +64217,8 @@ static int level_multiplayer_body(const controls_t *controls, const video_t *vid
     printf("MULTIPLAYER leave: result %d by %s, %lu KB RAM free, %lu KB VRAM free\n",
            result, campaign_error[0] ? "error" : mp_leave_by,
            (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    printf("MP CHARS SKIPPED: %lu no mesh (own body counts), %lu hidden\n",
+           (unsigned long)match_chars_dropped, (unsigned long)match_chars_hidden);
     return result;
 }
 
@@ -64229,6 +64248,8 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         ff_profile_held = 1;
         held = 1;
     }
+    match_chars_hidden = 0;
+    match_chars_dropped = 0;
     const int result = level_multiplayer_body(controls, run_video, mp_index, type, team, bots,
                                               skill, score_to_win, human_female, human_armour,
                                               online, native_probe);
