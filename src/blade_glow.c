@@ -1,5 +1,5 @@
 /* The Halo 2 energy sword's glow (blade_glow.h): the glow record read at load, its two sprite
- * sheets sent once by PVR DMA, and each frame's particles worked out from the fx time. */
+ * sheets copied once to video memory, and each frame's particles worked out from the fx time. */
 #include "blade_glow.h"
 #include "blade_plasma.h"
 #include "dce_mem.h"
@@ -394,7 +394,7 @@ static int sheets_room(void) {
     return 1;
 }
 
-/* The sheets sent by PVR DMA from the record; 1 once they are in video memory. */
+/* The sheets copied from the record to video memory; 1 once they are in video memory. */
 static int sheets_ready(void) {
     if (glow.sheets_state == GLOW_SHEETS_READY)
         return 1;

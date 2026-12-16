@@ -20,7 +20,7 @@
 #define ATLAS_H 128
 #define SIZE_BOOST 1.5f  /* callers' scale 1 was a 24px BIOS cell; Halo's glyphs are ~13px tall */
 #define ARGB4444_ALPHA_SHIFT 12   /* a font tile texel's alpha nibble: the palette index */
-#define ATLAS_COPY_ALIGN 32u   /* the PVR DMA's source alignment */
+#define ATLAS_COPY_ALIGN 32u   /* the copy's source alignment */
 #define ATLAS_BYTES (ATLAS_W*ATLAS_H/2)   /* H1 (Lead 2026-11-13): 4 bit palette texels, 16 KB an atlas (was ARGB4444, 64 KB): VRAM -96 KB for the two */
 /* O3 (Lead 2026-11-13: VRAM +32 KB for the two, PT-BR and RU only; Gouache the look): the language atlas. 256 x 256, 16 x 21 cells (192), the baseline at
  * 17 (Halo's LARGE Latin-1 capitals reach 17 px above it, descenders 4): ASCII, then PT-BR Halo's Latin-1 0xA0-0xFF, RU Exo 2's Cyrillic (hud_fonts_ru.pak).
@@ -101,7 +101,7 @@ static void atlas_put_tile(uint8_t *pixels, const uint16_t *tile, unsigned tw, u
         }
     }
 }
-/* The atlas's texels copied by PVR DMA into a new VRAM block, and its header made.
+/* The atlas's texels copied into a new VRAM block, and its header made.
    -1: no block, or the copy did not finish (the block is freed, out->atlas is NULL). */
 static int atlas_upload(text_atlas_t *out, const uint8_t *pixels, unsigned bytes) {
     pvr_ptr_t atlas = pvr_mem_malloc(bytes);

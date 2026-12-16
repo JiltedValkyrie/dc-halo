@@ -33,7 +33,7 @@ enum {
 
 /* The slot headers, the slots' texels as video memory holds them, and the pool's bookkeeping
    (15.9 KB): made at open, freed at close, so a language without ja gameplay text holds none
-   of it. Headers first and texels next: both 32-byte aligned for the PVR DMA. */
+   of it. Headers first and texels next: both 32-byte aligned for the copy to video memory. */
 static struct {
     pvr_poly_hdr_t hdr[GLYPH_POOL_SLOTS];
     uint8_t texels[GLYPH_POOL_BYTES];

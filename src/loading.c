@@ -194,7 +194,7 @@ static void text_copy_failed(int result) {
         return;
     said=1;
     printf("LOADING: text sheet did not copy to VRAM (%s)\n",
-           result==VRAM_COPY_BUSY ? "PVR DMA busy" : "failed");
+           result==VRAM_COPY_BUSY ? "busy" : "failed");
 }
 
 static void progress_draw(size_t done,size_t total,int known) {
@@ -345,7 +345,7 @@ void loading_set_stage_hook(void (*hook)(const char *stage, const char *asset)) 
 void alloc_owner_stage(const char *stage, const char *asset);   /* alloc_tag.c HEAPOWNER (PARITYTEST only): the big chunks taken from here on belong to this asset */
 #endif
 void loading_show(const char *stage,const char *asset) {
-    vram_load_begin();   /* no PVR DMA copy runs, none is queued, while a load reads the disc */
+    vram_load_begin();   /* the video memory watch stands down while a load runs */
 #if SERIAL_VERBOSE
     alloc_owner_stage(stage ? stage : "Loading",asset ? asset : "");   /* every asset, not once per stage: a run of one stage's assets is many owners */
 #endif

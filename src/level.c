@@ -41,7 +41,7 @@
 #include "frame_pace.h"
 #include "hero512.h"
 #include "vram_watch.h"
-#include "vram_copy.h"   /* whole textures from RAM to VRAM by PVR DMA, waiting for the end */
+#include "vram_copy.h"   /* whole textures from RAM to VRAM, written by the CPU between scenes */
 #include "blade_plasma.h"   /* the Halo 2 sword blade's moving texture (multiplayer) */
 #include "blade_glow.h"     /* the Halo 2 sword's glow particles (multiplayer) */
 #include "crt_filter.h"   /* #155 VIDEO FILTER */
@@ -3252,7 +3252,6 @@ void level_disc_readers_resume(void) {
 #if DCE_MULTIPLAYER
 #include "sh4der_pvrx.h"   /* level pictures to RAM and back (tex_spill) */
 #endif
-#include "pvrx_bench.h"
 /* upload_src's file as a reader-thread source (tex_async_source): 0 bitmaps.pak, 1 the arena's .h2bm, 2 Zanzibar's sky; 255 the gallery's (read in the frame) */
 static unsigned upload_src_id(const pak_texture *e) {
     if (e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file) return 255u;
@@ -34508,11 +34507,8 @@ static void level_pvr_start(const video_t *video) {
         }
 #endif
         pvr_init(&p);
-#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE && !DCE_MULTIPLAYER
-        pvrx_bench_once();   /* a campaign test image's PVR-DMA copy check, once a boot */
-#endif
         ta_watch_start();   /* the TA out-of-memory interrupts counted for the serial line (ta_watch.c) */
-        vram_dma_on();   /* after the bench: the queue takes the copy channel */
+        vram_dma_on();   /* after pvr_init: the copy table and the texture pool bounds */
         pvr_set_zclip(sky_zclip(sky_depth_legacy));   /* the background plane's depth, below the sky's 1/w band (sky_depth.h); pvr_init resets it to 0.0001 */
 #if DCE_MULTIPLAYER
         if (world_pt_bin) {   /* #92: OpenCE's ALPHAREF 0x7F (rasterizer_xbox_environment.c:1077): a texel passes at alpha 128 and up */
@@ -37719,7 +37715,7 @@ static void render_world(void) {
         if (pfog_on) planarfog_view(&pfog_frame, view_mat.elem);   /* the models' plane, in this frame's view space */
     }
     light_frame++;      /* placement_lighting: one update per placement this frame */
-    vram_load_release();   /* the load is over: lazy loads may use the DMA queue */
+    vram_load_release();   /* the load is over: the video memory watch checks again */
 #if DCE_MULTIPLAYER
     tex_spill_tick();   /* one background copy step of a floor or wall map, VRAM to RAM or back */
 #endif
@@ -52727,7 +52723,7 @@ void level_credits(const video_t *video, int music_volume) {
     level_pvr_start(video);
     video_setup(video);
     hud_init();
-    vram_load_release();   /* the roll draws its own frames: its lazy pictures use the queue */
+    vram_load_release();   /* the roll draws its own frames: the video memory watch checks */
     credits_roll(credits_music_path(),music_volume);
     hud_shutdown();
     menu_pvr_start();
@@ -55733,7 +55729,7 @@ static void gallery_held_pass(void) {
 LEVEL_COLD
 static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, int back,
                           const char *label, const controls_map_t *map) {
-    vram_load_release();   /* a model's load is over: lazy pictures may use the queue */
+    vram_load_release();   /* a model's load is over: the video memory watch checks again */
     const gallery_cam_t *c = &gallery_cam;
     yaw = c->yaw; pitch = c->pitch; camera_roll = 0.0f;
     const shz_vec3_t eye = gallery_eye(c);

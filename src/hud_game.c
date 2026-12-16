@@ -838,7 +838,7 @@ static const char *h2hud_take_widgets(const uint8_t *buf, const h2hud_header_t *
     return NULL;
 }
 
-/* RAM to video memory through the DMA queue, waited for: the loads (src 32 byte aligned,
+/* RAM to video memory by vram_copy, between scenes: the loads (src 32 byte aligned,
  * bytes a multiple of 32). 0 copied, -1 not. */
 static int h2_upload_now(pvr_ptr_t vram, const void *src, uint32_t bytes) {
     if (vram_copy(vram, src, bytes) != VRAM_COPY_DONE)

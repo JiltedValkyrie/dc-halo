@@ -16,7 +16,7 @@
 #include "dce_mem.h"
 #include "vram_copy.h"
 
-#define CRT_COPY_ALIGN 32u          /* the PVR DMA's source alignment */
+#define CRT_COPY_ALIGN 32u          /* the copy's source alignment */
 #define CRT_BLEED_NEUTRAL 0x8410u   /* the bleed map's x1.0 texel */
 #define CRT_BAND_INV (1.0f / CRT_BAND_TILE)   /* one band tile texel in u and v */
 #define CRT_LINE_INV (1.0f / CRT_LINE_SIDE)   /* one line texture texel in u and v */

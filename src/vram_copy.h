@@ -1,22 +1,14 @@
 /* Textures copied between RAM and video memory.
-   An ordinary copy (vram_copy, vram_job_start) is written by the CPU (KOS pvr_txr_load)
-   between two scenes: vram_copy before it returns, a job at the next gap after a frame is
-   handed off, the caller drawing its stand-in until the job reads DONE. It never uses the
-   PVR's DMA channel.
-   Only a lazy load in play (vram_job_start_lazy: a picture copied from RAM into video memory
-   when play first needs it, such as a gun HUD picture, the plasma or the bleed map) goes
-   through the SH4DER-PVR DMA queue (sh4der_dmaq.h), the one owner of that channel.
-   vram_job_start_dir is the same queue, both ways, for a texture
-   evicted to RAM and brought back. No queue copy is started from a loading screen call
-   (vram_load_begin, called before a load's first file opens) until the first frame of play
-   (vram_load_release): the queue's gate stays shut for the whole load. A queue copy and a
-   disc read never overlap: every disc read pauses the queue (gd_read.h). A CPU copy waits
-   for a queued or running queue copy, never for a disc read.
-   The queue starts a copy only between a scene's finish and the next scene's begin, so no
-   copy runs while vertices are sent. A running copy is never stopped. A job cancelled
-   before its end keeps its RAM until its copy has ended (vram_job_pump frees it then), and
-   a pvr_mem_free of a block a copy still uses waits for that copy's end (the link wraps
-   pvr_mem_free).
+   Every copy (vram_copy, vram_job_start, vram_job_start_lazy, vram_job_start_dir) is written
+   by the CPU (KOS pvr_txr_load; a copy out of video memory is a plain read) between two
+   scenes: vram_copy before it returns, a job at the next gap after a frame is handed off,
+   the caller drawing its stand-in until the job reads DONE. Nothing uses the PVR's DMA
+   channel. vram_job_start_lazy is a picture copied into video memory when play first needs
+   it (a gun HUD picture, the plasma or the bleed map); vram_job_start_dir moves a texture
+   out to RAM and back.
+   A job cancelled before its end keeps its RAM until its copy has run (vram_job_pump frees
+   it then), and a pvr_mem_free of a block a copy still uses waits for that copy (the link
+   wraps pvr_mem_free).
    The source is 32-byte aligned RAM and the length a whole number of 32-byte units
    (sh4der_pvrx_dma_ok); the destination a VRAM block of that length.
    vram_copy: only between scenes (a load, before a frame begins).
@@ -27,18 +19,11 @@
 #include <dc/pvr.h>
 #include "sh4der_pvrx.h"
 
-/* 1: lazy loads and texture swaps go through the PVR DMA queue (the way the game ships).
-   0: the queue is never started and every copy, both ways, is made by the CPU between two
-   scenes. Set by the Makefile (make VRAM_COPY_QUEUE=1); only vram_copy.c reads it. */
-#ifndef VRAM_COPY_QUEUE
-#define VRAM_COPY_QUEUE 1
-#endif
-
 enum {
     VRAM_COPY_DONE = 0,
-    VRAM_COPY_BUSY = -1,      /* the queue is full: try again later */
-    VRAM_COPY_FAILED = -2,    /* a source or length the DMA cannot take, or the queue is off */
-    VRAM_COPY_RUNNING = -3    /* a job's copy is queued or under way */
+    VRAM_COPY_BUSY = -1,      /* inside a frame or no free record: try again later */
+    VRAM_COPY_FAILED = -2,    /* a source or length the copy cannot take */
+    VRAM_COPY_RUNNING = -3    /* a job's copy is waiting for the gap between scenes */
 };
 
 enum {

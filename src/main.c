@@ -785,7 +785,7 @@ int main(int argc, char **argv) {
     stack_peak_start();   /* PARITYTEST image only; the row is printed with HEAP after load (level.c) */
 #endif
     pvr_init_defaults();
-    vram_dma_on();   /* the PVR DMA queue owns the copy channel from here */
+    vram_dma_on();   /* after pvr_init: the copy table and the texture pool bounds */
     sfx_aica_reclaim();   /* R2: +60 KB AICA (KOS reserve 0x21004-0x2FFFF): before ANY sound loads, so the pool is whole; prints "AICA pool N KB" */
     menu_t menu;
     {   /* a dev image (6f's build writes /cd/devmode.bin 'DEVM'; promote_image.py patches the release copy to 'RELS'): the DEBUG tab and '-dev' in the version */
