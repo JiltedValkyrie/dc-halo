@@ -17040,6 +17040,11 @@ static inline int pose_part_culled(const model_t *m, const uint8_t *part) {
  * vertex, with the frustum constants spilled to the stack). Colour modes: PV_FLAT a constant (glass, Cortana's additive glow, or white
  * without normals), PV_SHADE the sun term sh_base + sh_mul * max(0, n . light), PV_FLASH that plus the flashlight beam. Same values as
  * the general loop below (which the object detail pass still uses), up to the rounding of the folded shade constants. */
+/* Lighting by rank: the placement being drawn takes one flat grey in place of the lit colour
+ * (light_grey_for, draw_models). The change colour still tints it. */
+/* A look level, below the sun term's mean of about 0.725 (0.45 + 0.55 * max(0, n . l)). */
+#define RANK_GREY_LEVEL 0.62f
+static uint8_t draw_grey;
 enum { PV_FLAT, PV_SHADE, PV_FLASH, PV_LIT, PV_LIT_FLASH };   /* PV_LIT: OpenCE's ambient + light 0 + light 1 (draw_ctx.lit), one FIPR pair */
 
 /* A skinned part's view-space positions, SKIN_CHUNK vertices at a time, which part_vertices reads back (KOSMOS Maths' two-bone skin:
@@ -18531,6 +18536,10 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             /* the flashlight lights actors and scenery too, not additive glow */
             const int flashed = flash_models && flash.power > 0.0f && draw_kind != 2 && c->flash_near;
             mode = c->lit ? (flashed ? PV_LIT_FLASH : PV_LIT) : flashed ? PV_FLASH : PV_SHADE;
+            if (draw_grey) {
+                mode = PV_FLAT;
+                fr = fg = fb = RANK_GREY_LEVEL * brightness;
+            }
         }
         const int mc_hit = env_mode == 3 && part == mc_use_part && mc_cache_restore(part, vertex_count);   /* #378: the opaque pass's transform of this part */
         float keep_amb[3], keep_c0[3], keep_c1[3];
@@ -18573,7 +18582,9 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (m == baton_m && (part_flags & PART_PAD_GLOW) && mode != PV_FLAT) baton_part_vertices(src, vertex_count);   /* #259 the glow stick's pulse: BEFORE the change colour (its shader's colour source is change colour A: a cc record must not take the branch) */
         else
 #endif
-        if (draw_cc && mode != PV_FLAT) cc_part_vertices(src, vertex_count, draw_cc);   /* step 1: the change colour over the lit colour */
+        /* step 1: the change colour over the lit or grey colour */
+        if (draw_cc && (mode != PV_FLAT || draw_grey))
+            cc_part_vertices(src, vertex_count, draw_cc);
         else if ((part_flags & PART_PAD_GLOW) && mode != PV_FLAT) glow_part_vertices(src, vertex_count);   /* #102 the Spark's eye and bands */
         if (skull_art_model >= 0 && m == &models[skull_art_model] && mode != PV_FLAT && !c->skinned) skull_part_vertices(src, vertex_count);   /* #33 the skull's floor + rim (option B) */
         if (head_ss.on && mode != PV_FLAT) head_ss_part_vertices(m, src, vertex_count);   /* experimental soft head self-shadow of a volume hero */
@@ -24181,6 +24192,61 @@ static inline int balanced_far(const model_t *m, const placement_t *pl) {
     return balanced_ally(pl) && !bal_ally_near[pl->actor];   /* F-ALLY-NEAR-SET: the 4 nearest allies take the near mesh (#429's nearest ally inside 12 wu is always among them) */
 }
 
+/* MATCH DETAIL FLOOR: in a match only the character nearest the camera draws its near mesh; every
+ * other character draws its far mesh, at any distance. The player's own body is not counted. */
+static int mp_character_far(const model_t *m, const placement_t *pl, uint32_t index,
+                            unsigned *near_given) {
+    if (!mp_mode || !m->character || pl->kind != 1 || pl->vehicle)
+        return 0;
+    if ((int)index == player_foot_placement)
+        return 0;
+    return (*near_given)++ > 0u;
+}
+
+/* A character drawn as its super xfar mesh holds no weapon: it is too small to show one. */
+static int placement_is_sxfar(uint32_t index) {
+    return placement_floor_far && (placement_floor_far[index] & SXFAR_STATE) != 0;
+}
+
+/* LIGHTING BY RANK. Characters nearest the camera keep the regular object lighting; the rest
+ * are one flat grey with no light sample and no per-vertex light. Vehicles are grey unless the
+ * player drives or sits in them. Campaign props drawn as their far geometry are grey.
+ * Cutscenes, the gallery, the a10 displays (any device placement), heroes outside a match and
+ * the player's own body keep the regular lighting. Passengers of the player's vehicle rank as
+ * any other character. */
+#define MP_LIT_CHARACTERS 4u
+#define BALANCED_LIT_CHARACTERS 4u
+#define PERFORMANCE_LIT_CHARACTERS 1u
+static unsigned lit_characters(void) {
+    if (mp_mode)
+        return MP_LIT_CHARACTERS;
+    if (hero_tier == MODEL_TIER_BALANCED)
+        return BALANCED_LIT_CHARACTERS;
+    if (hero_tier == MODEL_TIER_PERFORMANCE)
+        return PERFORMANCE_LIT_CHARACTERS;
+    return UINT32_MAX;
+}
+static int grey_exempt(const model_t *m, const placement_t *pl) {
+    if (cinema_mode || cinematic_on || gallery_on)
+        return 1;
+    if (pl->device >= 0 || m->cortana || m->holo || m->distant)
+        return 1;
+    return !mp_mode && (m->hero || m->chief);
+}
+static int light_grey_for(const model_t *m, const placement_t *pl, int own_body, int far_draw,
+                          unsigned *characters_seen) {
+    if (grey_exempt(m, pl))
+        return 0;
+    if (pl->vehicle)
+        return (int)pl->vehicle - 1 != player_vehicle;
+    if (pl->kind == 1) {
+        if (own_body)
+            return 0;
+        return (*characters_seen)++ >= lit_characters();
+    }
+    return !mp_mode && pl->kind == 0 && far_draw;
+}
+
 /* VERBOSE CHARS row: the non-hero characters the last opaque pass drew as near / far mesh / card, how many of the near ones the floor kept
  * (the port's own rules would have drawn them far or as a card), and the list vertices they submitted. Reset with the opaque pass. */
 static uint32_t char_near, char_far, char_card, char_kept, char_verts;
@@ -24712,6 +24778,8 @@ static void draw_models(int translucent) {
             placement_order[priority++] = key;
         }
     }
+    unsigned grey_characters = 0;
+    unsigned mp_near_given = 0;
     uint32_t start = verts_left, floor = verts_left > OBJECT_VERTEX_BUDGET ? verts_left - OBJECT_VERTEX_BUDGET : 0;
     xfar_share_left = XFAR_VERTEX_SHARE;   /* XFAR's own allowance for this pass (xfar_draw) */
     uint64_t mt_prev = model_prof ? timer_us_gettime64() : 0;   /* the Models page: each iteration is charged to the model it drew, at the top of the next */
@@ -24720,6 +24788,7 @@ static void draw_models(int translucent) {
         if (model_prof && k) { const uint64_t mt_now = timer_us_gettime64(); mt_charge(mt_key, (uint32_t)(mt_now - mt_prev), mt_tris); mt_prev = mt_now; mt_key = MT_CULLED; mt_tris = 0; }
         const placement_t *pl = &placements[placement_order[k].i];
         mesh_kind_tick(pl->kind, pl->bot);
+        draw_grey = 0;
         const model_t *m = &models[pl->model];
         float dist2 = placement_order[k].d;
         if (door_open_hidden(pl)) continue;   /* a fully open door: not drawn until it starts to close (door_open_hidden) */
@@ -24788,7 +24857,8 @@ static void draw_models(int translucent) {
         /* The floor's edge holds its state within CHAR_FLOOR_HOLD wu (model_tier_far_hold); the translucent pass reads what the opaque pass left. */
         /* a FIREFIGHT Chief bot may take the far mesh, never up close (2026-10-25: the camera is close in third person and the far model's arms break up close; model_tier_far_allowed) */
         const float tier_focal = cine_dyn_scale < 1.0f && cine_dyn_extra(m, pl, placement_order[k].i) ? focal * cine_dyn_scale : focal;   /* #337: a baked scene's extra after a slow cut */
-        const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) &&
+        const int bot_far_ok = !pl->bot || mp_mode || model_tier_far_allowed(dist2);
+        const int lod_far = !pl->vehicle && bot_far_ok &&
                             (floor_far_state ? model_tier_far_hold(&m->tier, tier_focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
                                                                      *floor_far_state & 1u, CHAR_FLOOR_HOLD)
                                                : model_tier_far(&m->tier, tier_focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high));
@@ -24802,7 +24872,8 @@ static void draw_models(int translucent) {
          * a living enemy or a Chief bot stays near inside MODEL_TIER_FAR_MIN_WU; only a full list (list_full) still drops it. The player and the other allies are not asked. */
         uint8_t *const kept = placement_kept && placement_order[k].i < static_placement_count ? &placement_kept[placement_order[k].i] : NULL;   /* pop-in hysteresis (placement_kept) */
         const uint32_t admit = kept && (*kept & KEPT_DROPPED) ? BUDGET_ADMIT : 0u;
-        const int near_guard = !char_floor && (placement_enemy(pl) || pl->bot) && !model_tier_far_allowed(dist2);
+        const int near_guard = !mp_mode && !char_floor && (placement_enemy(pl) || pl->bot) &&
+                               !model_tier_far_allowed(dist2);
         const int floor_near = (char_floor && !lod_far) || near_guard;
         const int halo_lod_far = lod_far && !char_floor;   /* the Chief and the vehicles: the far mesh is forced (force_mesh), as before */
         const impostor_detail_t *const od = object_detail_of(m->cortana);   /* #404 */
@@ -24888,6 +24959,9 @@ static void draw_models(int translucent) {
             mode = IMPOSTOR_DRAW_FAR;   /* NO GUN CARDS (b7 boot): a placed or cutscene gun is its lowest geometry at every distance, in gameplay and baked cutscenes */
         if (mode == IMPOSTOR_DRAW_NEAR && ff_lowest_tier(pl))
             mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (2026-10-26): props, pickups and vehicles always draw their lowest tier, the OBJECT DETAIL slider is ignored for them; a prop's lowest tier is the arena tier of models_a.pak (one geometry of at most 100 triangles, or the hand cut) when it has one */
+        const int mp_far = mp_character_far(m, pl, placement_order[k].i, &mp_near_given);
+        if (mode == IMPOSTOR_DRAW_NEAR && mp_far)
+            mode = IMPOSTOR_DRAW_FAR;
         if (mode == IMPOSTOR_DRAW_NEAR && firefight_mode && m->ff_low_far && !cinema_mode)   /* FIREFIGHT only: a resident retry after it never draws a campaign Elite as its far mesh */
             mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (2026-10-27, "All enemies should be lowest tier", "SUPER LOW like they are supposed to be for enemies"; Halo: DCE DEPARTURE, SH4 vertex cost): a roster enemy draws its far geometry, Halo's super low whole (elite_special's from models_a.pak), at every range and OBJECT DETAIL; OpenCE models.c:1059-1063 would pick the slot by projected size. Cards stay where the port's rules pick one. */
         {   /* the editor's per-instance detail for every model (placement_lod.h; Auto keeps the character LOD rule above). Heroes and,
@@ -25026,7 +25100,14 @@ static void draw_models(int translucent) {
         /* VIDEO MORE OBJECT LIGHTING: OpenCE's lightmap lighting at both values (FULL adds the dynamic lights); space shots keep their lifted sun (no lightmap there) */
         const int lightmap_lit = !(cinema_mode && space_exterior);
         cine_lit_mark(placement_order[k].i, m, pl, translucent);   /* #318: before the lighting, which folds the lamps only into an object the live lights skip */
-        const objlight_lighting_t *light = lightmap_lit || m->has_env || m->has_sheen ? placement_lighting(placement_order[k].i, m, pl) : NULL;
+        const int own_body = (int)placement_order[k].i == player_foot_placement;
+        const int far_draw = mode == IMPOSTOR_DRAW_FAR;
+        draw_grey = (uint8_t)light_grey_for(m, pl, own_body, far_draw, &grey_characters);
+        const int lit_here = lightmap_lit && !draw_grey;
+        const int needs_light = lit_here || m->has_env || m->has_sheen;
+        const objlight_lighting_t *light = NULL;
+        if (needs_light)
+            light = placement_lighting(placement_order[k].i, m, pl);
         /* VEHICLE REFLECTIONS BASIC: the ridden vehicle gets the matcap pass (draw_matcap_part, the shared chrome); MEDIUM / FULL keep the real pass.
          * Dreamcast departure (CPU, VRAM): matcap.h. */
         draw_veh_matcap = pl->vehicle && m->has_env && vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle;
@@ -25196,8 +25277,13 @@ static void draw_models(int translucent) {
                 hot_model[slot].tag = m->tag; hot_model[slot].tris = tris; hot_model[slot].dist = shz_sqrtf(dist2); hot_model[slot].cluster = pl->cluster;
             }
         }
-        if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held(m, pl, posed ? skin : NULL);
-        else if (!translucent && pl->bot && !cinema_mode) capture_bot_held(&models[pl->model], pl, posed ? skin : NULL);
+        const int held_shown = !placement_is_sxfar(placement_order[k].i);
+        if (!translucent && pl->actor >= 0 && !cinema_mode) {
+            if (held_shown)
+                capture_held(m, pl, posed ? skin : NULL);
+        } else if (!translucent && pl->bot && !cinema_mode && held_shown) {
+            capture_bot_held(&models[pl->model], pl, posed ? skin : NULL);
+        }
         else if (!translucent && pl->seated && (int)placement_order[k].i == player_seat_placement && !cinema_mode) capture_player_held(&models[pl->model], pl, posed ? skin : NULL, 1);   /* 9c_hog_passenger_fire */
         else if (!translucent && (int)placement_order[k].i == player_foot_placement && !pl->corpse && !cinema_mode) capture_player_held(&models[pl->model], pl, posed ? skin : NULL, 0);   /* the third person player on foot */
 #if DETAIL_PASS
@@ -25236,6 +25322,7 @@ static void draw_models(int translucent) {
 #endif
     }
     mesh_kind_end();
+    draw_grey = 0;
     if (model_prof && n) mt_charge(mt_key, (uint32_t)(timer_us_gettime64() - mt_prev), mt_tris);
     /* Placement halos (dce-map-editor profile `halo`): a separate pass over the frame's already visible set (placement_order,
      * built above by the shared frustum/cluster/reach culling), so a halo draws whether its placement is a mesh, a card, or
