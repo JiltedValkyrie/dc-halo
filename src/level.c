@@ -26240,6 +26240,11 @@ static void draw_viewmodel(int translucent) {
     if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || (scam.on && scam.have) || player_vehicle >= 0 || chasecam_busy(&chase_cam) || (firefight_mode && chase_view_on) || zoom_level >= 0)   /* FIREFIGHT's third person view shows the Chief, not his hands */
         return;   /* seated: the driver has no weapon (a seat of the Warthog allows none in v1) */
     placement_t pl;
+    dce_memset(&pl, 0, sizeof(pl));   /* build_ctx and placement_matrix read the whole row */
+    pl.actor = -1;
+    pl.device = -1;
+    pl.script_name = -1;
+    pl.anim.anim = -1;
     viewmodel_place(&pl);
     near_z = VM_NEAR;
     flash_models = 0;   /* Dreamcast choice: OpenCE lights the gun and arms too (ligh flags 25 lack dont_light_own_object), see docs */
