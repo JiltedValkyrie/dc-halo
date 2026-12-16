@@ -14,4 +14,5 @@ import mp_cut  # noqa: E402
 
 if __name__ == "__main__":
     mp_cut.patch_bsp(convert_bsp)
+    mp_cut.flatten_detail(convert_bsp, sys.argv[sys.argv.index("--map") + 1])
     convert_bsp.main(sys.argv[1:])

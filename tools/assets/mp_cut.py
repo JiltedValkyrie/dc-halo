@@ -16,20 +16,23 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import h2_level_cut as lc  # noqa: E402
 
+# The shell cut is off: it collapsed the vertices that carry the baked light (shadow and
+# light edges smeared). 1.0 keeps every shell vertex; the scenery cut stays.
+SHELL_OFF = 1.0
 CUTS = {
-    "damnation": (0.75, 0.6),
-    "putput": (0.75, 0.6),
-    "sidewinder": (0.75, 0.6),
-    "boardingaction": (0.75, 0.6),
-    "prisoner": (0.75, 0.6),
-    "bloodgulch": (0.75, 0.6),
-    "chillout": (0.75, 0.6),
-    "hangemhigh": (0.75, 0.6),
-    "carousel": (0.75, 0.6),
-    "ratrace": (0.75, 0.6),
-    "wizard": (0.75, 0.6),
-    "beavercreek": (0.75, 0.6),
-    "longest": (0.75, 0.6),
+    "damnation": (SHELL_OFF, 0.6),
+    "putput": (SHELL_OFF, 0.6),
+    "sidewinder": (SHELL_OFF, 0.6),
+    "boardingaction": (SHELL_OFF, 0.6),
+    "prisoner": (SHELL_OFF, 0.6),
+    "bloodgulch": (SHELL_OFF, 0.6),
+    "chillout": (SHELL_OFF, 0.6),
+    "hangemhigh": (SHELL_OFF, 0.6),
+    "carousel": (SHELL_OFF, 0.6),
+    "ratrace": (SHELL_OFF, 0.6),
+    "wizard": (SHELL_OFF, 0.6),
+    "beavercreek": (SHELL_OFF, 0.6),
+    "longest": (SHELL_OFF, 0.6),
 }
 SCENERY_PREFIX = "scenery\\"
 MIN_TRIANGLES = 24   # as convert_bsp.decimate: a chunk this small stays whole
@@ -87,3 +90,24 @@ def patch_models(convert_models, name):
     if name not in CUTS:
         return
     convert_models.MODEL_DECIMATE = SceneryCut(convert_models.MODEL_DECIMATE, CUTS[name][1])
+
+
+# Maps whose world surfaces draw in one pass: every detail layer of a non-water material is
+# dropped, so no second pass lies on the same triangles. The baked light is not changed; the
+# surfaces show what the detail layers fade to with distance (neutral grey).
+FLATTEN_DETAIL = ("damnation",)
+
+
+def flatten_detail(convert_bsp, name):
+    """Drops the detail layers of every non-water material of map `name` (if listed)."""
+    if name not in FLATTEN_DETAIL:
+        return
+    inner = convert_bsp.detail_layers
+
+    def detail_layers(shader, kind, ratio):
+        layers = inner(shader, kind, ratio)
+        if shader is None or getattr(shader, "cls", None) == "swat":
+            return layers
+        return [convert_bsp.DETAIL_NONE, convert_bsp.DETAIL_NONE]
+
+    convert_bsp.detail_layers = detail_layers
