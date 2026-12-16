@@ -22869,6 +22869,8 @@ static void confetti_draw(void) {
 static int corpse_never_fades(const corpse_t *c) {
     if (c->is_player || c->placed)   /* the scenario's placed-dead bodies are _object_cannot_be_garbage (units.c:4824): they stay (budget: docs/archive/campaign/CAMPAIGN_RUNTIME.md) */
         return 1;
+    if (mp_mode)   /* a match body is the Chief model: only the human's own body stays */
+        return 0;
     const char *name = asset_tag_name(c->model_tag);
     for (unsigned h = 0; name && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
         if (!strcmp(name, HERO_MODELS[h])) return 1;
@@ -41035,7 +41037,35 @@ static void corpse_move(int slot,corpse_t *c,const float delta[3]) {
     PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);cp_ctx=cp_before;
     amove_add_us((uint32_t)(t1-t0));
 }
+#define CORPSE_ROW_TICKS 150u   /* one live-bodies row every 5 s */
+/* Verbose: the bodies still on the map, how many are the human's, and the oldest one's age. */
+static void corpse_live_row(uint32_t now) {
+#if SERIAL_VERBOSE
+    if (!mp_mode || now % CORPSE_ROW_TICKS != 0u)
+        return;
+    unsigned actors = 0;
+    unsigned humans = 0;
+    uint32_t oldest = 0;
+    for (int i = 0; i < CORPSE_MAX; i++) {
+        const corpse_t *c = &corpse_pool.c[i];
+        if (!c->used)
+            continue;
+        if (c->is_player)
+            humans++;
+        else
+            actors++;
+        const uint32_t age = now > c->start_tick ? now - c->start_tick : 0u;
+        oldest = age > oldest ? age : oldest;
+    }
+    printf("MP BODIES: %u actor, %u human, oldest %lu ticks\n", actors, humans,
+           (unsigned long)oldest);
+#else
+    (void)now;
+#endif
+}
+
 static void corpse_tick(uint32_t now) {
+    corpse_live_row(now);
     float before[CORPSE_MAX][3];
     for (int i = 0; i < CORPSE_MAX; i++) dce_memcpy(before[i], corpse_pool.c[i].pos, 12);
     corpse_step(&corpse_pool, now, corpse_motion, NULL);
@@ -60284,12 +60314,18 @@ static void mp_level_bot_blow(mp_run_t *r, int b, int s) {
 #endif
 
 #if WPN_H2_KINDS
-/* Serial: once a match load, how many Halo 2 kinds a bot can fire (12 but the plasma pistol). */
+/* Serial: once a match load, how many Halo CE and Halo 2 kinds a bot can fire. */
 static void mp_level_bot_h2_row(const mp_run_t *r) {
-    unsigned usable = 0;
+    if (!SERIAL_VERBOSE)
+        return;
+    unsigned usable_ce = 0;
+    unsigned usable_h2 = 0;
+    for (unsigned k = 0; k < WPN_CE_TYPES; k++)
+        usable_ce += mp_bot_gun_class(&r->guns[k]) != MP_GUN_REFUSED;
     for (unsigned k = WPN_CE_TYPES; k < WPN_TYPES; k++)
-        usable += mp_bot_gun_class(&r->guns[k]) != MP_GUN_REFUSED;
-    printf("BOT H2 GUNS: %u of %u Halo 2 kinds a bot fires\n", usable, (unsigned)WPN_H2_KINDS);
+        usable_h2 += mp_bot_gun_class(&r->guns[k]) != MP_GUN_REFUSED;
+    printf("BOT GUNS: %u of %u Halo CE kinds, %u of %u Halo 2 kinds a bot fires\n",
+           usable_ce, (unsigned)WPN_CE_TYPES, usable_h2, (unsigned)WPN_H2_KINDS);
 }
 #endif
 
@@ -63971,6 +64007,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
 #endif
         }
         mp_live = &r->match;
+        /* The weapon table loads before the start state and the bot gun rows read it. */
+        if (!weapon_defs_loaded() && weapon_defs_load_file(WEAPONS_FILE()) < 0)
+            printf("MULTIPLAYER weapons.bin missing or outdated: load_assets decides\n");
         if (campaign_begin_state(1) < 0) { campaign_fail("MULTIPLAYER start state failed (actor tables)"); break; }   /* normal: the bots' 75 / 75 */
         gameplay.friendly_damage = r->match.game.v.friendly_fire;   /* the variant's friendly fire (Lead ruling 2026-11-03: ON, OpenCE game/game_engine.c:4260-4262, :7654-7691; free for all: everyone is an enemy anyway) */
         campaign_valid = 1;

@@ -42,8 +42,10 @@ static uint32_t mesh_stat_drawn;         /* eligible chunks drawn by mesh this C
 static uint32_t mesh_stat_detail;        /* of those, inside the detail reach (transformed twice) */
 static uint32_t mesh_stat_old;           /* chunks that took the old path this CPERF window */
 static uint32_t mesh_stat_models;        /* opaque-pass models drawn this CPERF window */
+#if SERIAL_VERBOSE
+static void mesh_note_model(void);
+#else
 #define mesh_note_model() (mesh_stat_models++)
-#if !SERIAL_VERBOSE
 #define mesh_kind_tick(kind, bot) ((void)0)
 #define mesh_kind_end() ((void)0)
 #endif
@@ -61,7 +63,9 @@ enum {
     MESH_WHY_PASS,     /* a pass that reads the view-space copy (detail, env, lm, surf) */
     MESH_WHY_HEADER,   /* the header is a two-volume one */
     MESH_WHY_VIEW,     /* the view's pixels are not square */
-    MESH_WHY_ROOM,     /* the vertex budget was too small for the mesh */
+    MESH_WHY_ROOM,     /* the vertex budget was too small for a mesh wholly in view */
+    MESH_WHY_ROOM_CLIP, /* the budget held the mesh but not the worst case of its clipping path */
+    MESH_WHY_REFUSED,  /* the library refused the mesh (counts or scratch) */
     MESH_WHY_COUNT
 };
 static uint32_t mesh_why[MESH_WHY_COUNT];
@@ -380,6 +384,14 @@ static void mesh_sample(const bsp_chunk *c, const ksma_mesh_t *mesh) {
 #define mesh_sample(c, mesh) ((void)0)
 #endif
 
+/* Which kind of "no room" the library gave: a budget below the send count, a budget that held
+   the send count but not the clipping path's worst case, or a refusal. */
+static int mesh_room_why(const ksma_mesh_t *mesh, int path) {
+    if (path == KSMA_MESH_REFUSED)
+        return MESH_WHY_REFUSED;
+    return verts_left < mesh->send_count ? MESH_WHY_ROOM : MESH_WHY_ROOM_CLIP;
+}
+
 /* Draw the chunk by its mesh when it has one and nothing needs its view-space copy. Returns 1
    when the chunk is done (drawn, or wholly out of view), 0 when the caller draws it as before. */
 static int mesh_draw_chunk(const bsp_chunk *c, float flash_d, const pvr_poly_hdr_t *header) {
@@ -409,7 +421,7 @@ static int mesh_draw_chunk(const bsp_chunk *c, float flash_d, const pvr_poly_hdr
     const int path = ksma_mesh_draw(mesh, &mesh_view, &mesh_scratch, &sq, &verts_left);
     ksma_sqsend_end(sq);
     if (path == KSMA_MESH_NO_ROOM || path == KSMA_MESH_REFUSED) {
-        mesh_refuse(MESH_WHY_ROOM);
+        mesh_refuse(mesh_room_why(mesh, path));
         return 0;
     }
     ta_mod2 = 0;
@@ -458,6 +470,11 @@ enum {
 };
 static uint32_t mesh_kind_us[MESH_KIND_COUNT];
 static uint32_t mesh_kind_n[MESH_KIND_COUNT];
+static uint32_t mesh_kind_drawn[MESH_KIND_COUNT];   /* placements that reached the draw */
+static uint32_t mesh_kind_xf[MESH_KIND_COUNT];      /* vertices transformed for them */
+static uint32_t mesh_kind_sent[MESH_KIND_COUNT];    /* vertices sent for them */
+static uint32_t mesh_kind_xf0;
+static uint32_t mesh_kind_sent0;
 static uint64_t mesh_kind_t0;
 static int mesh_kind_cur = -1;
 
@@ -476,30 +493,65 @@ static int mesh_kind_class(unsigned kind, unsigned bot) {
 /* Each placement of the model loop is charged the time to the next one, skips included. */
 static void mesh_kind_tick(unsigned kind, unsigned bot) {
     const uint64_t now = timer_us_gettime64();
-    if (mesh_kind_cur >= 0)
+    if (mesh_kind_cur >= 0) {
         mesh_kind_us[mesh_kind_cur] += (uint32_t)(now - mesh_kind_t0);
+        mesh_kind_xf[mesh_kind_cur] += frame_transforms - mesh_kind_xf0;
+        mesh_kind_sent[mesh_kind_cur] += frame_vertices - mesh_kind_sent0;
+    }
     mesh_kind_cur = mesh_kind_class(kind, bot);
     mesh_kind_n[mesh_kind_cur]++;
     mesh_kind_t0 = now;
+    mesh_kind_xf0 = frame_transforms;
+    mesh_kind_sent0 = frame_vertices;
+}
+
+/* The placement being visited reached its draw. */
+static void mesh_note_model(void) {
+    mesh_stat_models++;
+    if (mesh_kind_cur >= 0)
+        mesh_kind_drawn[mesh_kind_cur]++;
 }
 
 static void mesh_kind_end(void) {
-    if (mesh_kind_cur >= 0)
+    if (mesh_kind_cur >= 0) {
         mesh_kind_us[mesh_kind_cur] += (uint32_t)(timer_us_gettime64() - mesh_kind_t0);
+        mesh_kind_xf[mesh_kind_cur] += frame_transforms - mesh_kind_xf0;
+        mesh_kind_sent[mesh_kind_cur] += frame_vertices - mesh_kind_sent0;
+    }
     mesh_kind_cur = -1;
 }
+/* One kind: placements visited, drawn, vertices transformed and sent, microseconds a drawn one. */
+static void mesh_print_kind(const char *name, int kind) {
+    const uint32_t drawn = mesh_kind_drawn[kind];
+    printf(" %s visited %lu drawn %lu xf %lu sent %lu us/drawn %lu;", name,
+           (unsigned long)mesh_kind_n[kind], (unsigned long)drawn,
+           (unsigned long)mesh_kind_xf[kind], (unsigned long)mesh_kind_sent[kind],
+           (unsigned long)(drawn ? mesh_kind_us[kind] / drawn : 0u));
+}
+
+static void mesh_print_kind_detail(void) {
+    printf("MESH AB kind detail (whole window):");
+    mesh_print_kind("scenery", MESH_KIND_SCENERY);
+    mesh_print_kind("pickups", MESH_KIND_PICKUP);
+    mesh_print_kind("bots", MESH_KIND_BOT);
+    printf("\n");
+}
+
 /* A CPERF window ended: print its counters and swap the mesh path for the next one. */
 static void mesh_ab_window(void) {
     if (!mesh_of)
         return;
     printf("MESH AB: window %s, chunks by mesh %lu (%lu with a detail layer in reach),"
-           " on the old path %lu (light %lu, pass %lu, header %lu, view %lu, room %lu)\n",
+           " on the old path %lu (light %lu, pass %lu, header %lu, view %lu, room %lu,"
+           " room for clipping %lu, refused %lu)\n",
            mesh_ab_off ? "OFF" : "ON", (unsigned long)mesh_stat_drawn,
            (unsigned long)mesh_stat_detail, (unsigned long)mesh_stat_old,
            (unsigned long)mesh_why[MESH_WHY_LIGHT],
            (unsigned long)mesh_why[MESH_WHY_PASS],
            (unsigned long)mesh_why[MESH_WHY_HEADER], (unsigned long)mesh_why[MESH_WHY_VIEW],
-           (unsigned long)mesh_why[MESH_WHY_ROOM]);
+           (unsigned long)mesh_why[MESH_WHY_ROOM],
+           (unsigned long)mesh_why[MESH_WHY_ROOM_CLIP],
+           (unsigned long)mesh_why[MESH_WHY_REFUSED]);
     printf("MESH AB at: camera %.1f %.1f %.1f yaw %.0f deg, models drawn %lu (whole window)\n",
            (double)cam[0], (double)cam[1], (double)cam[2], (double)(yaw * MESH_DEG_PER_RAD),
            (unsigned long)mesh_stat_models);
@@ -509,7 +561,7 @@ static void mesh_ab_window(void) {
            (unsigned long)mesh_stat_sample_back,
            (unsigned long)(mesh_stat_sample_send ? 100ull * mesh_stat_sample_back
                                                    / mesh_stat_sample_send : 0ull));
-    printf("MESH AB models by kind (whole window, both passes, ms / placements):"
+    printf("MESH AB models by kind (whole window, both passes, ms / placements visited):"
            " scenery %lu / %lu, bots %lu / %lu, pickups %lu / %lu, vehicles %lu / %lu,"
            " other %lu / %lu\n",
            (unsigned long)(mesh_kind_us[MESH_KIND_SCENERY] / 1000u),
@@ -522,7 +574,11 @@ static void mesh_ab_window(void) {
            (unsigned long)mesh_kind_n[MESH_KIND_VEHICLE],
            (unsigned long)(mesh_kind_us[MESH_KIND_OTHER] / 1000u),
            (unsigned long)mesh_kind_n[MESH_KIND_OTHER]);
+    mesh_print_kind_detail();
     dce_memset(mesh_kind_us, 0, sizeof(mesh_kind_us));
+    dce_memset(mesh_kind_drawn, 0, sizeof(mesh_kind_drawn));
+    dce_memset(mesh_kind_xf, 0, sizeof(mesh_kind_xf));
+    dce_memset(mesh_kind_sent, 0, sizeof(mesh_kind_sent));
     dce_memset(mesh_kind_n, 0, sizeof(mesh_kind_n));
     mesh_stat_send = mesh_stat_sample_send = mesh_stat_sample_back = 0;
     mesh_stat_drawn = mesh_stat_detail = mesh_stat_old = mesh_stat_models = 0;
