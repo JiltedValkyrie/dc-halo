@@ -28214,6 +28214,29 @@ static void energy_history_reset(void) {
 static int proj_tagged(uint32_t tag);
 static void draw_proj_light(uint32_t i, uint32_t tag, const gameplay_projectile_t *pr, const float head[3]);
 #endif
+/* A grenade's look: its card, plus the plasma grenade's glow, or the frag grenade's
+ * dark ball when the card did not draw. Returns 1 when the card alone is the look. */
+static int draw_grenade_look(const gameplay_projectile_t *p, int i, const wpn_projectile_def_t *d,
+                             const float head[3]) {
+    const int plasma = (d->flags & 4u) != 0;
+    if (draw_grenade_card(p, i, head) && !plasma) return 1;
+    if (!plasma) {
+        draw_streak(FX_SHEET_SMOKE, 0, head, head, 0.022f, 0xff606058u);
+        return 0;
+    }
+    const float phase = shz_fmodf((float)(gameplay.tick + i * 3) * 0.5f, 6.2831853f);
+    const float pulse = 0.925f + 0.075f * shz_sinf(phase);   /* 0.85 to 1.0 */
+    const uint32_t rgb565 = d->light_rgb565 ? d->light_rgb565 : 0x3d9f;
+    const uint32_t before = verts_left;
+    energy_shot_k = pulse;
+    const uint32_t rgb = skull_on(SKULL_PINATA) ? pinata_rgb(gameplay.tick, (uint32_t)i)
+                                                : energy_shot_rgb(0, rgb565, 1.0f);
+    draw_energy_shot(head, head, 0.045f, rgb);
+    energy_shot_k = 1.0f;
+    energy_verts_used += before - verts_left;
+    return 0;
+}
+
 static void draw_projectiles(void) {
     streak_min_px = firefight_mode ? FFB_MIN_PX : 0.6f;   /* reset at the end of this function (the tracers below use it too) */
     energy_shots_drawn = energy_verts_used = energy_drop_core = energy_drop_halo = energy_drop_tip = energy_drop_trail = 0;   /* the VERBOSE ENERGY row: this frame */
@@ -28243,6 +28266,9 @@ static void draw_projectiles(void) {
             if (d->render_class == WPN_RENDER_GRENADE) draw_grenade_card(p, i, head);   /* the grenade's card (its equipment model) stays */
             draw_proj_light(i, d->tag, p, head);
             continue;
+        }
+        if (d->render_class == WPN_RENDER_GRENADE) {   /* untagged: as in the campaign */
+            if (draw_grenade_look(p, i, d, head)) continue;
         }
 #endif
         float speed = shz_sqrtf(shz_mag_sqr3f(p->vel[0], p->vel[1], p->vel[2]));
@@ -28287,16 +28313,7 @@ static void draw_projectiles(void) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #else
         } else if (d->render_class == WPN_RENDER_GRENADE) {
-            if (draw_grenade_card(p, i, head) && !(d->flags & 4u)) continue;   /* the frag grenade is its card alone */
-            if (d->flags & 4u) {   /* the plasma grenade: a near-white core in a blue bloom, over its card, in flight and stuck (her shot 2026-11-06, confirmed on Xbox; Halo: DCE DEPARTURE: CE's glow is tag attachments + self-illumination, not ported). The shared energy shot end-on: core + halo quads, 8 verts, VRAM 0 */
-                const float pulse = 0.925f + 0.075f * shz_sinf(shz_fmodf((float)(gameplay.tick + i * 3) * 0.5f, 6.2831853f));   /* 0.85 .. 1.0; wrapped: -mfsca's ftrc overflows past ~3.8 h of ticks */
-                const uint32_t before = verts_left;
-                energy_shot_k = pulse;
-                draw_energy_shot(head, head, 0.045f, skull_on(SKULL_PINATA) ? pinata_rgb(gameplay.tick, (uint32_t)i) : energy_shot_rgb(0, d->light_rgb565 ? d->light_rgb565 : 0x3d9f, 1.0f));   /* PINATA (#33): eight hues, Cortana's look */
-                energy_shot_k = 1.0f;
-                energy_verts_used += before - verts_left;
-            } else
-                draw_streak(FX_SHEET_SMOKE, 0, head, head, 0.022f, 0xff606058u);   /* a frag grenade: a dark ball */
+            if (draw_grenade_look(p, i, d, head)) continue;   /* the frag: its card alone */
 #endif
         } else if (d->render_class == WPN_RENDER_TRACER) {
             /* 53 VF2, DEPARTURE: OpenCE draws no model for these either, it draws their attachments: the Scorpion's tank shell vehicles\scorpion\shell is a contrail (cont), the Wraith's mortar
