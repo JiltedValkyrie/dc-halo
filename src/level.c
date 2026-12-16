@@ -26310,8 +26310,8 @@ static pvr_poly_hdr_t fx_hdr[FX_SHEETS][2];
 static int16_t fx_hdr_entry[FX_SHEETS];   /* the sheet's picture (its stamp, fx_headers_forget) */
 static uint8_t fx_hdr_state[FX_SHEETS];   /* 0 untried, 1 ready, 2 unavailable */
 static uint16_t fx_sheet_wh[FX_SHEETS][2];   /* the sheet's texture size (F-DECAL-EDGE: draw_decals' half texel inset) */
-static uint8_t fx_hdr_tries[FX_SHEETS];   /* failed texture uploads of a sheet this load: FX_HDR_TRIES of them latch it unavailable (a lazy upload that fails once is tried again) */
-#define FX_HDR_TRIES 8
+/* Failed texture uploads of a sheet this load: the first prints one row. */
+static uint8_t fx_hdr_tries[FX_SHEETS];
 /* Data-driven sprites (fx_particle_t.tag != 0: attachment emitters, material effects): one header pair per bitmaps.pak tag and bitmap data
  * index (a sheet of two sub-bitmaps is two rows), alpha blend and add. */
 #define FX_TAG_HEADERS 48
@@ -26370,18 +26370,19 @@ static void fx_headers_forget(int entry) {
     }
 }
 
-/* A sheet whose texture did not come: 1 while it is tried again next call. Only a real
- * failure counts; a copy still running or a busy channel is a wait. The FX_HDR_TRIES-th
- * failure shuts the sheet for the map, with one serial row. */
-static int fx_sheet_retry(unsigned sheet) {
-    if (!tex_lazy_channel_free())
-        return 1;
+/* A sheet whose texture did not come. Only a call that made an upload attempt which failed
+ * counts (the upload counter moved); a copy still running, a busy channel, a picture the
+ * reader thread is still reading or a spilled picture is a wait. The first failure prints
+ * one row. The sheet is never shut: texture_for asks again once VRAM has been freed. */
+static void fx_sheet_failed(unsigned sheet, uint32_t uploads_before) {
+    if (prof_uploads == uploads_before || fx_hdr_tries[sheet] == UINT8_MAX)
+        return;
     fx_hdr_tries[sheet]++;
-    if (fx_hdr_tries[sheet] < FX_HDR_TRIES)
-        return 1;
-    level_printf("FX SHEET: sheet %u shut for this map after %u failed uploads, %lu KB VRAM free\n",
-                 sheet, (unsigned)fx_hdr_tries[sheet], (unsigned long)(pvr_mem_available() / 1024));
-    return 0;
+    if (fx_hdr_tries[sheet] > 1u)
+        return;
+    level_printf("FX SHEET: sheet %u picture did not upload, %lu KB VRAM free; "
+                 "tried again when VRAM is freed\n",
+                 sheet, (unsigned long)(pvr_mem_available() / 1024));
 }
 
 #if !DCE_MULTIPLAYER
@@ -26475,9 +26476,13 @@ static int fx_sheet_ready(unsigned sheet) {
     if (fx_hdr_state[sheet] == 0) {
         fx_hdr_state[sheet] = 2;
         int entry = find_entry(fx_sheet_tag(sheet), 0);
+        const uint32_t uploads_before = prof_uploads;
         gpu_texture *t = texture_for(entry);
-        if (!t && entry >= 0 && fx_sheet_retry(sheet))
+        /* a size 0 stub can never draw: it stays unavailable */
+        if (!t && entry >= 0 && entries[entry].size) {
+            fx_sheet_failed(sheet, uploads_before);
             fx_hdr_state[sheet] = 0;
+        }
         if (t) {
             fx_hdr_entry[sheet] = (int16_t)entry;
             const pak_texture *e = &entries[entry];
