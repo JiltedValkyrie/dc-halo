@@ -4719,8 +4719,9 @@ static void tex_gate_row(int entry) {
     if (!serial_verbose || rows >= TEX_GATE_ROWS)
         return;
     rows++;
-    printf("TEX gate: entry %d held, %u copies waiting, copy in flight for entry %ld\n", entry,
-           vram_pending(), (long)tex_lazy.entry);
+    printf("TEX gate: entry %d held, %u copies waiting (first from %p), "
+           "copy in flight for entry %ld\n",
+           entry, vram_pending(), vram_pending_caller(), (long)tex_lazy.entry);
 }
 
 static gpu_texture *texture_for_scope(int entry, int scope) {
@@ -29593,6 +29594,8 @@ static void sun_hdr_make(void) {
 /* The glow made in its static buffer and its copy started (state 3), or state 2 when it
    cannot be. */
 static void sun_tex_start(void) {
+    if (vram_job_poll(&sun_job) == VRAM_JOB_RUNNING)
+        return;   /* the buffer is still being copied: not written again */
     sun_tex_state = 2;
     sun_glow_texture(sun_texels, SUN_GLOW_TEX);
     sun_tex = pvr_mem_malloc(SUN_GLOW_BYTES);
@@ -31975,7 +31978,7 @@ static void vfx_start(void) {
     vfx_copy_failed(got);
 }
 
-/* The strip's copy, once the channel is free; busy waits for the next frame. */
+/* The strip's copy, once a copy record is free; a full table waits for the next frame. */
 static void vfx_strip_start(void) {
     if (!vram_channel_free())
         return;

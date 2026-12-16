@@ -382,10 +382,28 @@ unsigned vram_pending(void) {
     return pending_count();
 }
 
-/* 1 when no copy is waiting. */
+/* The caller of the first waiting copy, or NULL (serial rows). */
+void *vram_pending_caller(void) {
+    for (unsigned i = 0; i < VRAM_RECS; i++)
+        if (recs[i].used && recs[i].pending)
+            return recs[i].caller;
+    return NULL;
+}
+
+/* A record is free for one more copy, and fewer than VRAM_MAX_WAITING copies wait. */
+static int rec_available(void) {
+    if (pending_count() >= VRAM_MAX_WAITING)
+        return 0;
+    for (unsigned i = 0; i < VRAM_RECS; i++)
+        if (!recs[i].used)
+            return 1;
+    return 0;
+}
+
+/* 1 when another copy can be started. CPU copies need no channel: waiting ones do not block it. */
 int vram_channel_free(void) {
     vram_job_pump();
-    return pending_count() == 0u;
+    return rec_available();
 }
 
 #ifdef _arch_dreamcast

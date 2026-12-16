@@ -93,6 +93,9 @@ void vram_job_stop(void);
 int vram_channel_free(void);
 /* Copies waiting for the gap between two scenes (serial rows). */
 unsigned vram_pending(void);
+/* Copies that may wait at once for a gap: vram_channel_free is 0 from this many on. */
+#define VRAM_MAX_WAITING 4u
+void *vram_pending_caller(void);
 void vram_dma_on(void);
 void vram_dma_off(void);
 #endif

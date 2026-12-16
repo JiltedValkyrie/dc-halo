@@ -89,7 +89,9 @@ enum {
     FAIL_POOL_WRITE_BELOW,
     FAIL_POOL_REFUSED_JOB_NOT_FAILED,
     FAIL_RING_COUNT,
-    FAIL_RING_ORDER
+    FAIL_RING_ORDER,
+    FAIL_CHANNEL_BLOCKED,
+    FAIL_CHANNEL_NOT_CAPPED
 };
 
 static int copy_checks(void) {
@@ -139,6 +141,26 @@ static int cancel_checks(void) {
     vram_job_pump();
     if (loads != before)
         return FAIL_CANCEL_WROTE;
+    return PASSED;
+}
+
+static int channel_checks(void) {
+    vram_job_t job = { 0 };
+    guard.open = 1;
+    if (vram_job_start(&job, vram_block, ram_in, 64, NULL) != VRAM_COPY_RUNNING)
+        return FAIL_CANCEL_NOT_WAITING;
+    if (!vram_channel_free())   /* a waiting copy does not hold the others back */
+        return FAIL_CHANNEL_BLOCKED;
+    vram_job_t more[VRAM_MAX_WAITING] = { { 0 } };
+    for (unsigned i = 0; i < VRAM_MAX_WAITING - 1u; i++)
+        vram_job_start(&more[i], vram_block, ram_in, 64, NULL);
+    if (vram_channel_free())   /* VRAM_MAX_WAITING copies wait: the next one is held back */
+        return FAIL_CHANNEL_NOT_CAPPED;
+    guard.open = 0;
+    if (vram_job_poll(&job) != VRAM_JOB_DONE)
+        return FAIL_JOB_NOT_WRITTEN;
+    for (unsigned i = 0; i < VRAM_MAX_WAITING - 1u; i++)
+        vram_job_poll(&more[i]);
     return PASSED;
 }
 
@@ -203,6 +225,8 @@ int main(void) {
         failed = job_checks();
     if (!failed)
         failed = cancel_checks();
+    if (!failed)
+        failed = channel_checks();
     if (!failed)
         failed = free_checks();
     if (!failed)
