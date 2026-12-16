@@ -3612,6 +3612,36 @@ static void torch_c_bake_fit(uint32_t count) {
 }
 #endif
 
+/* FRAMEAVG: the frame time of every drawn frame, as one row every FRAME_AVG_FRAMES frames and one
+ * at the match's end, in every build (the quiet release too). The time is the frame the profile
+ * closed (frame_profile.last_total), so it holds the wait for the vertical blank. */
+#define FRAME_AVG_FRAMES 600u
+#define FRAME_AVG_SLOW_US 40000u
+#define FRAME_AVG_TENTHS 10000000u   /* tenths of a frame per second = this / microseconds */
+static struct {
+    uint32_t frames;
+    uint32_t worst_us;
+    uint32_t slow;
+    uint64_t sum_us;
+} frame_avg;
+static void frame_avg_row(const char *when) {
+    if (!frame_avg.frames) return;
+    const uint32_t avg = (uint32_t)(frame_avg.sum_us / frame_avg.frames);
+    const uint32_t tenths = avg ? FRAME_AVG_TENTHS / avg : 0;
+    printf("FRAMEAVG %s: %lu frames, avg %lu us (%lu.%lu fps), worst %lu us, over %lu ms %lu\n",
+           when, (unsigned long)frame_avg.frames, (unsigned long)avg, (unsigned long)(tenths / 10u),
+           (unsigned long)(tenths % 10u), (unsigned long)frame_avg.worst_us,
+           (unsigned long)(FRAME_AVG_SLOW_US / 1000u), (unsigned long)frame_avg.slow);
+    dce_memset(&frame_avg, 0, sizeof(frame_avg));
+}
+static void frame_avg_note(uint32_t frame_us) {
+    if (!frame_us) return;
+    frame_avg.frames++;
+    frame_avg.sum_us += frame_us;
+    if (frame_us > frame_avg.worst_us) frame_avg.worst_us = frame_us;
+    if (frame_us > FRAME_AVG_SLOW_US) frame_avg.slow++;
+    if (frame_avg.frames >= FRAME_AVG_FRAMES) frame_avg_row("window");
+}
 #if DCE_MULTIPLAYER
 /* The lowest free VRAM since the match began, so the lazy-load peak can be read (PARITYTEST image / DEBUG SERIAL LOG only: a QUIET release image never samples). One row every 5 s, 40 at most, one at the match's end. */
 static uint32_t mp_vram_min_kb = 0xffffffffu, mp_vram_t0_ms, mp_ta_peak[2];
@@ -3647,6 +3677,7 @@ static void mp_ram_min_sample(void) {
     if (kb < mp_ram_min_kb) mp_ram_min_kb = kb;
 }
 static void mp_ram_min_end(void) {
+    frame_avg_row("match end");
     if (mp_ram_min_kb == 0xffffffffu) return;
     const uint64_t t0 = timer_us_gettime64();
     const uint32_t kb = (uint32_t)(sys_free_ram() / 1024), us = (uint32_t)(timer_us_gettime64() - t0);   /* one more sample, timed: the walk's cost on this heap */
@@ -37556,6 +37587,7 @@ static void ft_frame_diag(const uint32_t f_us) {   /* the histogram, the 120-fra
 #endif
 static void ft_frame_end(void) {   /* the last thing a frame does, after frame_profile_finish and the hitch log */
     const uint32_t f_us = (uint32_t)frame_profile.last_total;
+    if (!pause_active && !cinema_mode) frame_avg_note(f_us);
 #if DCE_MULTIPLAYER
     if (catchup_frame(&catchup, f_us)) catchup_apply();
 #else
