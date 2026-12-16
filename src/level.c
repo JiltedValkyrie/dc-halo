@@ -20156,6 +20156,9 @@ static void lamp_bake_revert(void) {
     lamp_bake.on = 0;
 }
 
+/* 1 while the lamp bake has rewritten the vertex colours (bsp_mesh.h checks it) */
+static int lamp_bake_is_on(void) { return lamp_bake.on; }
+
 /* unload_bsp: the baked vertices go with the BSP */
 static void lamp_bake_drop(void) {
     free(lamp_bake.index); free(lamp_bake.orig); free(lamp_bake.lights);

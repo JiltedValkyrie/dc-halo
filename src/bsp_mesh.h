@@ -26,7 +26,7 @@ static const struct {
     const char *id;
     uint16_t cap_kb;
 } mesh_cap_table[] = {
-    { "gemini", 2048 },
+    { "gemini", 2300 },
 };
 
 _Static_assert(sizeof(ksma_mesh_vtx_t) % 32u == 0u, "records are whole cache lines");
@@ -39,17 +39,21 @@ static uint32_t mesh_count;
 static ksma_mesh_hdr_t mesh_blank_hdr;   /* the header the bake is given; every draw sets its own */
 static uint8_t mesh_ab_off;              /* PARITYTEST: path off this CPERF window */
 static uint32_t mesh_stat_drawn;         /* eligible chunks drawn by mesh this CPERF window */
+static uint32_t mesh_stat_detail;        /* of those, inside the detail reach (transformed twice) */
 static uint32_t mesh_stat_old;           /* chunks that took the old path this CPERF window */
 static unsigned mesh_map = ~0u;          /* the map mesh_of was built for */
 static ksma_mesh_view_t mesh_view;       /* this frame's projection, rebuilt on a camera move */
 static ksma_mesh_scratch_t mesh_scratch; /* the clipping path's work area, for the largest chunk */
 static float mesh_view_key[7];           /* the camera values mesh_view was built from */
+static int mesh_lamp_on;                 /* the lamp bake was on when the colours were baked */
+
+static int lamp_bake_is_on(void);        /* level.c: the lamp bake rewrote the vertex colours */
 
 /* Why a chunk with a mesh took the old path, counted per CPERF window. */
 enum {
     MESH_WHY_LIGHT,    /* a live light, brightness or the ambient floor changes the colours */
     MESH_WHY_PASS,     /* a pass that reads the view-space copy (detail, env, lm, surf) */
-    MESH_WHY_NEAR,     /* inside the flashlight sample or the detail pool reach */
+    MESH_WHY_NEAR,     /* inside the flashlight's sample reach (campaign only) */
     MESH_WHY_HEADER,   /* the header is a two-volume one */
     MESH_WHY_VIEW,     /* the view's pixels are not square */
     MESH_WHY_ROOM,     /* the vertex budget was too small for the mesh */
@@ -194,6 +198,7 @@ static void mesh_bake_map(void) {
     if (!cap || !bsp_strips || vpack || !chunk_total || chunk_total >= MESH_NONE)
         return;
     const uint64_t t0 = timer_us_gettime64();
+    mesh_lamp_on = lamp_bake_is_on();
     uint16_t *order = malloc(chunk_total * sizeof(uint16_t));
     ksma_mesh_vtx_t *tmp = memalign(32, max_chunk_vertices * sizeof(ksma_mesh_vtx_t));
     mesh_arena = memalign(32, cap);
@@ -271,6 +276,8 @@ static void mesh_view_refresh(void) {
 static int mesh_blocked(float flash_d) {
     if (!use_lighting || brightness != 1.0f || flash.power > 0.0f)
         return MESH_WHY_LIGHT;
+    if (lamp_bake_is_on() != mesh_lamp_on)   /* the baked colours no longer match the file's */
+        return MESH_WHY_LIGHT;
     if (dyn_lights_on || weapon_world_on || head_simple_on || ambient_floor_active())
         return MESH_WHY_LIGHT;
     if (detail_mode || detail_offset_n > 0.0f || world_env_mode)
@@ -281,9 +288,7 @@ static int mesh_blocked(float flash_d) {
 #endif
     if (surf_xf_chunk || glass_tint_on || draw_alpha != 255 || bsd_list || lm_layer_on())
         return MESH_WHY_PASS;
-    if (flash_d <= flash_sample_sq)
-        return MESH_WHY_NEAR;
-    if (material_detail_texture && flash_d <= detail_pool_sq())
+    if (flash_active() && flash_d <= flash_sample_sq)   /* the flashlight's sample, campaign only */
         return MESH_WHY_NEAR;
     if (scr_sx != scr_sy)
         return MESH_WHY_VIEW;
@@ -351,6 +356,8 @@ static int mesh_draw_chunk(const bsp_chunk *c, float flash_d, const pvr_poly_hdr
     }
     ta_mod2 = 0;
     mesh_stat_drawn++;
+    if (material_detail_texture && flash_d <= detail_pool_sq())
+        mesh_stat_detail++;   /* the detail pass transforms this chunk again */
     frame_vertices += before - verts_left;
     if (path != KSMA_MESH_CULLED)
         frame_triangles += mesh->send_count - 2u * mesh->strip_count;
@@ -381,14 +388,15 @@ static void mesh_frame(int arena) {
 static void mesh_ab_window(void) {
     if (!mesh_of)
         return;
-    printf("MESH AB: window %s, chunks by mesh %lu, on the old path %lu"
-           " (light %lu, pass %lu, near %lu, header %lu, view %lu, room %lu)\n",
+    printf("MESH AB: window %s, chunks by mesh %lu (%lu in detail reach),"
+           " on the old path %lu (light %lu, pass %lu, near %lu, header %lu, view %lu, room %lu)\n",
            mesh_ab_off ? "OFF" : "ON", (unsigned long)mesh_stat_drawn,
-           (unsigned long)mesh_stat_old, (unsigned long)mesh_why[MESH_WHY_LIGHT],
+           (unsigned long)mesh_stat_detail, (unsigned long)mesh_stat_old,
+           (unsigned long)mesh_why[MESH_WHY_LIGHT],
            (unsigned long)mesh_why[MESH_WHY_PASS], (unsigned long)mesh_why[MESH_WHY_NEAR],
            (unsigned long)mesh_why[MESH_WHY_HEADER], (unsigned long)mesh_why[MESH_WHY_VIEW],
            (unsigned long)mesh_why[MESH_WHY_ROOM]);
-    mesh_stat_drawn = mesh_stat_old = 0;
+    mesh_stat_drawn = mesh_stat_detail = mesh_stat_old = 0;
     dce_memset(mesh_why, 0, sizeof(mesh_why));
     mesh_ab_off ^= 1u;
 }
