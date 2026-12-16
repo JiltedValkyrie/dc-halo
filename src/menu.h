@@ -727,6 +727,8 @@ void video_apply_preset(video_t *video, int preset);
  * 60: the saved ones with every QUALITY knob set to PERFORMANCE (video_apply_preset) and the frame paced to every vblank (frame_rate UNCAPPED); what no preset sets
  * (screen shape, HUD margin, AGE) stays the player's. In memory only: level_firefight hands it to the run and puts the saved set back (HALOCFG is not written for it). */
 void video_firefight_profile(const video_t *saved, int rate60, video_t *out);
+void video_match_profile(const video_t *saved, video_t *out);
+int menu_match_video_locked(int row);
 
 #define DEBUG_INFO_FOGGY 4   /* the Foggy Hill shadow screen: tubes and times, nothing else */
 #define DEBUG_INFO_KOS 5     /* the KOS panel: Pie, Memory and the SH4 performance counters (level.c perf overlay); after FOGGY so a saved 0..4 keeps its meaning */

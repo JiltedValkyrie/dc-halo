@@ -63812,7 +63812,10 @@ static unsigned mp_level_load_starts(mp_run_t *r, const map_mp_t *mm, int type) 
     return kept;
 }
 
-static int level_multiplayer_run(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, int human_armour, const mp_net_ticket_t *online, void *native_probe) {
+static int level_multiplayer_body(const controls_t *controls, const video_t *video,
+                                  unsigned mp_index, int type, int team, unsigned bots, int skill,
+                                  int32_t score_to_win, int human_female, int human_armour,
+                                  const mp_net_ticket_t *online, void *native_probe) {
     campaign_error[0] = 0;
     release_menu_buffers();
     vram_load_begin();   /* before the match's first file; the level body begins again, no harm */
@@ -64184,6 +64187,47 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     printf("MULTIPLAYER leave: result %d by %s, %lu KB RAM free, %lu KB VRAM free\n",
            result, campaign_error[0] ? "error" : mp_leave_by,
            (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    return result;
+}
+
+/* A match runs on the match video profile (video_match_profile): Performance for everything but
+ * the screen shape, resolution and field of view. The pause menu holds the profile for the match,
+ * ff_profile_held keeps HALOCFG from saving it, and the saved set comes back after. */
+static int level_multiplayer_run(const controls_t *controls, const video_t *video,
+                                 unsigned mp_index, int type, int team, unsigned bots, int skill,
+                                 int32_t score_to_win, int human_female, int human_armour,
+                                 const mp_net_ticket_t *online, void *native_probe) {
+    video_t match_video = { 0 };
+    video_t saved_video = { 0 };
+    uint8_t cfg_before[SETTINGS_SIZE];
+    int dirty_before = 0;
+    int held = 0;
+    const video_t *run_video = video;
+    if (video) {
+        video_match_profile(video, &match_video);
+        run_video = &match_video;
+    }
+    if (video && pause_menu && !ff_profile_held) {
+        settings_pack(pause_menu, cfg_before);
+        dirty_before = pause_menu->dirty;
+        saved_video = pause_menu->video;
+        pause_menu->video = match_video;
+        run_video = &pause_menu->video;
+        ff_profile_held = 1;
+        held = 1;
+    }
+    const int result = level_multiplayer_body(controls, run_video, mp_index, type, team, bots,
+                                              skill, score_to_win, human_female, human_armour,
+                                              online, native_probe);
+    if (held) {
+        pause_menu->video = saved_video;
+        uint8_t cfg_after[SETTINGS_SIZE];
+        settings_pack(pause_menu, cfg_after);
+        const int changed = memcmp(cfg_before, cfg_after, SETTINGS_SIZE) != 0;
+        pause_menu->dirty = changed ? 1 : dirty_before;
+        ff_profile_held = 0;
+        video_apply_options(&pause_menu->video);
+    }
     return result;
 }
 

@@ -613,6 +613,56 @@ void video_shine_lock(video_t *v) {
     v->reflection_armour = VIDEO_SHINE_LOCK_ARMOUR;
 }
 
+/* A match: Performance for every video setting except the player's screen shape, resolution and
+ * field of view: the HUD at its default margin and size, a 30 fps cap, no TV filter. The saved
+ * values are not touched. */
+void video_match_profile(const video_t *saved, video_t *out) {
+    *out = *saved;
+    video_apply_preset(out, VIDEO_PRESET_PERFORMANCE);
+    out->widescreen = saved->widescreen;
+    out->res_index = saved->res_index;
+    out->campaign_fov = saved->campaign_fov;
+    out->hud_margin = HUD_MARGIN_DEFAULT;
+    out->hud_size = 0;
+    out->frame_rate = VIDEO_FPS_CAP30;
+    out->crt_filter = VIDEO_CRT_OFF;
+}
+
+/* The MULTIPLAYER ELF: a VIDEO row the match profile sets (video_match_profile), greyed and inert.
+ * Only SCREEN SHAPE, RESOLUTION and FIELD OF VIEW stay the player's. */
+int menu_match_video_locked(int row) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    switch (row) {
+        case VROW_QUALITY:
+        case VROW_FRAME_RATE:
+        case VROW_TEXTURE_FILTER:
+        case VROW_HUD_MARGIN:
+        case VROW_HUD_SIZE:
+        case VROW_DEFAULTS:
+        case VROW_OBJECT_DISTANCE:
+        case VROW_FAR_PROPS:
+        case VROW_DETAIL_DISTANCE:
+        case VROW_REFLECTION_DISTANCE:
+        case VROW_OBJECT_DETAIL:
+        case VROW_OBJECT_LIGHTING:
+        case VROW_OBJECT_SHADOWS:
+        case VROW_PARTICLES:
+        case VROW_VEHICLE_PARTICLES:
+#if SHADERS_TEST
+        case VROW_SHADER_FORCE_DETAIL:
+        case VROW_SHADER_DETAIL_FADE:
+#endif
+        case VROW_FILTER:
+            return 1;
+        default:
+            return 0;
+    }
+#else
+    (void)row;
+    return 0;
+#endif
+}
+
 void video_firefight_profile(const video_t *saved, int rate60, video_t *out) {
     *out = *saved;
     if (!rate60) return;
@@ -2838,6 +2888,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     int horizontal = (movement & (INPUT_LEFT|INPUT_RIGHT)) != 0;
     if (!accept && !horizontal) return MENU_SILENT;
     if (m->page == PAGE_VIDEO || m->page == PAGE_DEBUG) {
+        if (menu_match_video_locked(video_tab_rows[m->video_tab][*row]))
+            return MENU_SILENT;
         if (menu_dbg_row_locked(video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* a match: debug information only */
         if (menu_fx_row_forced(video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* #354: the rows a match / FIREFIGHT ignores */
         if (menu_pause_locked(m, video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* 2026-11-23: the rows that need a load wait for the main menu */

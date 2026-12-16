@@ -4865,6 +4865,11 @@ static void page_video(page_t *p, const menu_t *m) {
         if (dbg_off) { lang_snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }
         const int fx_off = menu_fx_row_forced(row_id);   /* #354: dim, the saved value stays shown, one note */
         if (fx_off) note = row_id == VROW_OBJECT_SHADOWS ? MENU_FOOT_CONES_NOTE : MENU_FX_OFF_NOTE;
+        const int match_set = menu_match_video_locked(row_id);
+        if (match_set && row_id == VROW_FRAME_RATE)
+            note = "Fixed at 30 fps in a match.";
+        else if (match_set)
+            note = "Set by the match.";
         const int main_only = !fx_off && menu_pause_locked(m, row_id);   /* 2026-11-23: in a running game, the rows that need a load: dim, the saved value stays shown, one note */
         if (main_only) note = MENU_MAIN_ONLY_NOTE;
 #if PVR_FX_SUBSET
@@ -4873,7 +4878,10 @@ static void page_video(page_t *p, const menu_t *m) {
         const int fx_nogodrays = 0;
 #endif
 
-        const int locked = dbg_off || fx_off || fx_nogodrays || main_only ||   /* greyed: nothing changes it in a running game (RESOLUTION, ANTI-ALIASING, FILTER, and in the campaign FAR PROPS, BUMP; OBJECT SHADOWS steps past the volume values, menu_shadow_blocked) */
+        /* greyed: nothing changes it in a running game (RESOLUTION, ANTI-ALIASING, FILTER, and in
+         * the campaign FAR PROPS, BUMP; OBJECT SHADOWS steps past the volume values,
+         * menu_shadow_blocked) */
+        const int locked = dbg_off || fx_off || fx_nogodrays || main_only || match_set ||
                            (video_res_locked(&m->video) && row_id == VROW_RESOLUTION);   /* ... or the resolution with REC ROOM (#199) */
         video_chips(&m->video, row_id, &row_chips, quality);
         if (row_id == VROW_DEBUG_INFO) chips_from(&row_chips, debug_options, DEBUG_INFO_TIERS, m->debug_info);
