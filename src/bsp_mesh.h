@@ -41,6 +41,12 @@ static uint8_t mesh_ab_off;              /* PARITYTEST: path off this CPERF wind
 static uint32_t mesh_stat_drawn;         /* eligible chunks drawn by mesh this CPERF window */
 static uint32_t mesh_stat_detail;        /* of those, inside the detail reach (transformed twice) */
 static uint32_t mesh_stat_old;           /* chunks that took the old path this CPERF window */
+static uint32_t mesh_stat_models;        /* opaque-pass models drawn this CPERF window */
+#define mesh_note_model() (mesh_stat_models++)
+#if !SERIAL_VERBOSE
+#define mesh_kind_tick(kind, bot) ((void)0)
+#define mesh_kind_end() ((void)0)
+#endif
 static unsigned mesh_map = ~0u;          /* the map mesh_of was built for */
 static ksma_mesh_view_t mesh_view;       /* this frame's projection, rebuilt on a camera move */
 static ksma_mesh_scratch_t mesh_scratch; /* the clipping path's work area, for the largest chunk */
@@ -53,7 +59,6 @@ static int lamp_bake_is_on(void);        /* level.c: the lamp bake rewrote the v
 enum {
     MESH_WHY_LIGHT,    /* a live light, brightness or the ambient floor changes the colours */
     MESH_WHY_PASS,     /* a pass that reads the view-space copy (detail, env, lm, surf) */
-    MESH_WHY_NEAR,     /* inside the flashlight's sample reach (campaign only) */
     MESH_WHY_HEADER,   /* the header is a two-volume one */
     MESH_WHY_VIEW,     /* the view's pixels are not square */
     MESH_WHY_ROOM,     /* the vertex budget was too small for the mesh */
@@ -273,7 +278,7 @@ static void mesh_view_refresh(void) {
 
 /* Why this chunk cannot take the mesh path now, or -1. Each rule is one the colour transform
    (xform_chunk) or a later pass of draw_chunk would otherwise apply or read back. */
-static int mesh_blocked(float flash_d) {
+static int mesh_blocked(void) {
     if (!use_lighting || brightness != 1.0f || flash.power > 0.0f)
         return MESH_WHY_LIGHT;
     if (lamp_bake_is_on() != mesh_lamp_on)   /* the baked colours no longer match the file's */
@@ -288,8 +293,6 @@ static int mesh_blocked(float flash_d) {
 #endif
     if (surf_xf_chunk || glass_tint_on || draw_alpha != 255 || bsd_list || lm_layer_on())
         return MESH_WHY_PASS;
-    if (flash_active() && flash_d <= flash_sample_sq)   /* the flashlight's sample, campaign only */
-        return MESH_WHY_NEAR;
     if (scr_sx != scr_sy)
         return MESH_WHY_VIEW;
     if (emit_z_scale != strip_z_scale)   /* a clipped triangle would take the other scale */
@@ -322,13 +325,68 @@ static void mesh_refuse(int why) {
     mesh_stat_old++;
 }
 
+/* 1 when the chunk's material has a detail layer for the detail pass to draw. */
+static int mesh_has_detail(const bsp_chunk *c) {
+    if (!material_detail_texture)
+        return 0;
+    const int *layer = material_detail_texture[c->material];
+    return layer[0] >= 0 || layer[1] >= 0;
+}
+
+#if SERIAL_VERBOSE
+#define MESH_SAMPLE_EVERY 16u
+static uint32_t mesh_sample_tick;
+static uint32_t mesh_stat_send;          /* send vertices the mesh path submitted this window */
+static uint32_t mesh_stat_sample_send;   /* send vertices of the sampled chunks */
+static uint32_t mesh_stat_sample_back;   /* of those, the old path's back-face drops */
+
+/* The share of a chunk's triangles that face away from the eye, by the old path's own test. */
+static void mesh_sample_cull(const bsp_chunk *c, const ksma_mesh_t *mesh) {
+    if (!bsp_wound || materials[c->material].two_sided)
+        return;
+    const bsp_vertex *src = bsp_chunk_src(c);
+    const uint16_t *idx = &indices[c->first_index];
+    uint32_t tris = 0;
+    uint32_t back = 0;
+    for (uint32_t at = 0; at < c->index_count;) {
+        const uint32_t n = idx[at++];
+        for (uint32_t k = 0; k + 2u < n; k++) {
+            const uint32_t flip = k & 1u;
+            const bsp_vertex *v[3] = { &src[idx[at + k]], &src[idx[at + k + 1u + flip]],
+                                       &src[idx[at + k + 2u - flip]] };
+            float p[3][3];
+            for (unsigned i = 0; i < 3u; i++) {
+                p[i][0] = v[i]->x - cam[0];
+                p[i][1] = v[i]->y - cam[1];
+                p[i][2] = v[i]->z - cam[2];
+            }
+            back += (uint32_t)back_facing(p[0], p[1], p[2]);
+            tris++;
+        }
+        at += n;
+    }
+    if (!tris)
+        return;
+    mesh_stat_sample_send += mesh->send_count;
+    mesh_stat_sample_back += (uint32_t)((uint64_t)mesh->send_count * back / tris);
+}
+
+static void mesh_sample(const bsp_chunk *c, const ksma_mesh_t *mesh) {
+    mesh_stat_send += mesh->send_count;
+    if (++mesh_sample_tick % MESH_SAMPLE_EVERY == 0u)
+        mesh_sample_cull(c, mesh);
+}
+#else
+#define mesh_sample(c, mesh) ((void)0)
+#endif
+
 /* Draw the chunk by its mesh when it has one and nothing needs its view-space copy. Returns 1
    when the chunk is done (drawn, or wholly out of view), 0 when the caller draws it as before. */
 static int mesh_draw_chunk(const bsp_chunk *c, float flash_d, const pvr_poly_hdr_t *header) {
     ksma_mesh_t *mesh = (ksma_mesh_t *)mesh_of_chunk(c);
     if (!mesh)
         return 0;
-    const int why = mesh_blocked(flash_d);
+    const int why = mesh_blocked();
     if (why >= 0) {
         mesh_refuse(why);
         return 0;
@@ -356,7 +414,9 @@ static int mesh_draw_chunk(const bsp_chunk *c, float flash_d, const pvr_poly_hdr
     }
     ta_mod2 = 0;
     mesh_stat_drawn++;
-    if (material_detail_texture && flash_d <= detail_pool_sq())
+    if (path != KSMA_MESH_CULLED)
+        mesh_sample(c, mesh);
+    if (mesh_has_detail(c) && flash_d <= detail_pool_sq())
         mesh_stat_detail++;   /* the detail pass transforms this chunk again */
     frame_vertices += before - verts_left;
     if (path != KSMA_MESH_CULLED)
@@ -384,19 +444,88 @@ static void mesh_frame(int arena) {
 }
 
 #if SERIAL_VERBOSE
+#define MESH_DEG_PER_RAD 57.29578f
+
+/* Placement kinds the models column is split by (the .pl kind numbers: 0 scenery, 1 biped,
+   2 vehicle, 3 equipment, 4 weapon). */
+enum {
+    MESH_KIND_SCENERY,
+    MESH_KIND_BOT,
+    MESH_KIND_PICKUP,
+    MESH_KIND_VEHICLE,
+    MESH_KIND_OTHER,
+    MESH_KIND_COUNT
+};
+static uint32_t mesh_kind_us[MESH_KIND_COUNT];
+static uint32_t mesh_kind_n[MESH_KIND_COUNT];
+static uint64_t mesh_kind_t0;
+static int mesh_kind_cur = -1;
+
+static int mesh_kind_class(unsigned kind, unsigned bot) {
+    if (bot || kind == 1u)
+        return MESH_KIND_BOT;
+    if (kind == 0u)
+        return MESH_KIND_SCENERY;
+    if (kind == 2u)
+        return MESH_KIND_VEHICLE;
+    if (kind == 3u || kind == 4u)
+        return MESH_KIND_PICKUP;
+    return MESH_KIND_OTHER;
+}
+
+/* Each placement of the model loop is charged the time to the next one, skips included. */
+static void mesh_kind_tick(unsigned kind, unsigned bot) {
+    const uint64_t now = timer_us_gettime64();
+    if (mesh_kind_cur >= 0)
+        mesh_kind_us[mesh_kind_cur] += (uint32_t)(now - mesh_kind_t0);
+    mesh_kind_cur = mesh_kind_class(kind, bot);
+    mesh_kind_n[mesh_kind_cur]++;
+    mesh_kind_t0 = now;
+}
+
+static void mesh_kind_end(void) {
+    if (mesh_kind_cur >= 0)
+        mesh_kind_us[mesh_kind_cur] += (uint32_t)(timer_us_gettime64() - mesh_kind_t0);
+    mesh_kind_cur = -1;
+}
 /* A CPERF window ended: print its counters and swap the mesh path for the next one. */
 static void mesh_ab_window(void) {
     if (!mesh_of)
         return;
-    printf("MESH AB: window %s, chunks by mesh %lu (%lu in detail reach),"
-           " on the old path %lu (light %lu, pass %lu, near %lu, header %lu, view %lu, room %lu)\n",
+    printf("MESH AB: window %s, chunks by mesh %lu (%lu with a detail layer in reach),"
+           " on the old path %lu (light %lu, pass %lu, header %lu, view %lu, room %lu)\n",
            mesh_ab_off ? "OFF" : "ON", (unsigned long)mesh_stat_drawn,
            (unsigned long)mesh_stat_detail, (unsigned long)mesh_stat_old,
            (unsigned long)mesh_why[MESH_WHY_LIGHT],
-           (unsigned long)mesh_why[MESH_WHY_PASS], (unsigned long)mesh_why[MESH_WHY_NEAR],
+           (unsigned long)mesh_why[MESH_WHY_PASS],
            (unsigned long)mesh_why[MESH_WHY_HEADER], (unsigned long)mesh_why[MESH_WHY_VIEW],
            (unsigned long)mesh_why[MESH_WHY_ROOM]);
-    mesh_stat_drawn = mesh_stat_detail = mesh_stat_old = 0;
+    printf("MESH AB at: camera %.1f %.1f %.1f yaw %.0f deg, models drawn %lu (whole window)\n",
+           (double)cam[0], (double)cam[1], (double)cam[2], (double)(yaw * MESH_DEG_PER_RAD),
+           (unsigned long)mesh_stat_models);
+    printf("MESH AB cull: sent %lu send vertices; sampled %lu, of which %lu face away"
+           " (old path would drop about %lu%% of sent, back faces only, not out of view)\n",
+           (unsigned long)mesh_stat_send, (unsigned long)mesh_stat_sample_send,
+           (unsigned long)mesh_stat_sample_back,
+           (unsigned long)(mesh_stat_sample_send ? 100ull * mesh_stat_sample_back
+                                                   / mesh_stat_sample_send : 0ull));
+    printf("MESH AB models by kind (whole window, both passes, ms / placements):"
+           " scenery %lu / %lu, bots %lu / %lu, pickups %lu / %lu, vehicles %lu / %lu,"
+           " other %lu / %lu\n",
+           (unsigned long)(mesh_kind_us[MESH_KIND_SCENERY] / 1000u),
+           (unsigned long)mesh_kind_n[MESH_KIND_SCENERY],
+           (unsigned long)(mesh_kind_us[MESH_KIND_BOT] / 1000u),
+           (unsigned long)mesh_kind_n[MESH_KIND_BOT],
+           (unsigned long)(mesh_kind_us[MESH_KIND_PICKUP] / 1000u),
+           (unsigned long)mesh_kind_n[MESH_KIND_PICKUP],
+           (unsigned long)(mesh_kind_us[MESH_KIND_VEHICLE] / 1000u),
+           (unsigned long)mesh_kind_n[MESH_KIND_VEHICLE],
+           (unsigned long)(mesh_kind_us[MESH_KIND_OTHER] / 1000u),
+           (unsigned long)mesh_kind_n[MESH_KIND_OTHER]);
+    dce_memset(mesh_kind_us, 0, sizeof(mesh_kind_us));
+    dce_memset(mesh_kind_n, 0, sizeof(mesh_kind_n));
+    mesh_stat_send = mesh_stat_sample_send = mesh_stat_sample_back = 0;
+    mesh_stat_drawn = mesh_stat_detail = mesh_stat_old = mesh_stat_models = 0;
     dce_memset(mesh_why, 0, sizeof(mesh_why));
     mesh_ab_off ^= 1u;
 }
@@ -406,6 +535,9 @@ static void mesh_ab_window(void) {
 
 static void mesh_frame(int arena) { (void)arena; }
 static void mesh_ab_window(void) {}
+#define mesh_note_model() ((void)0)
+#define mesh_kind_tick(kind, bot) ((void)0)
+#define mesh_kind_end() ((void)0)
 #define mesh_draw_chunk(c, flash_d, header) 0
 
 #endif

@@ -8556,6 +8556,9 @@ static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *
 #include "bsp_ksma_strips.h"   /* a Halo 2 arena's base pass: KOSMOS Maths strips and fans */
 #else
 #define mesh_draw_chunk(c, flash_d, header) 0   /* no baked meshes in the campaign */
+#define mesh_note_model() ((void)0)
+#define mesh_kind_tick(kind, bot) ((void)0)
+#define mesh_kind_end() ((void)0)
 #endif
 LEVEL_HOT
 static void __attribute__((noinline)) chunk_strips_base(const bsp_chunk *c, const uint16_t *idx,
@@ -24714,6 +24717,7 @@ static void draw_models(int translucent) {
     for (uint32_t k = 0; k < n; k++) {
         if (model_prof && k) { const uint64_t mt_now = timer_us_gettime64(); mt_charge(mt_key, (uint32_t)(mt_now - mt_prev), mt_tris); mt_prev = mt_now; mt_key = MT_CULLED; mt_tris = 0; }
         const placement_t *pl = &placements[placement_order[k].i];
+        mesh_kind_tick(pl->kind, pl->bot);
         const model_t *m = &models[pl->model];
         float dist2 = placement_order[k].d;
         if (door_open_hidden(pl)) continue;   /* a fully open door: not drawn until it starts to close (door_open_hidden) */
@@ -25141,6 +25145,8 @@ static void draw_models(int translucent) {
         hero512_on = hero512_resident_n && (m->character || m->chief || m->cortana || m->cine_twin) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
         draw_hide_mask = interior_hide_mask(m, dist2);
         cine_watch_row(m, k, 1, translucent ? "drawn (translucent pass)" : "drawn (opaque pass)");
+        if (!translucent)
+            mesh_note_model();
 #if !DCE_MULTIPLAYER
         const float far_keep = frame_far_z;
         if (BEAM_ANY(m)) frame_far_z = shz_fmaxf(frame_far_z, BEAM_FAR_WU);   /* #194c: its triangles never cut at the DRAW DISTANCE far clip */
@@ -25227,6 +25233,7 @@ static void draw_models(int translucent) {
         }
 #endif
     }
+    mesh_kind_end();
     if (model_prof && n) mt_charge(mt_key, (uint32_t)(timer_us_gettime64() - mt_prev), mt_tris);
     /* Placement halos (dce-map-editor profile `halo`): a separate pass over the frame's already visible set (placement_order,
      * built above by the shared frustum/cluster/reach culling), so a halo draws whether its placement is a mesh, a card, or
