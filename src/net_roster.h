@@ -53,11 +53,13 @@ static inline void net_roster_resolve_colours(net_roster_t *t, const uint8_t *or
 }
 
 /* A network match: each human's bit from the roster (wire_female, bit w: wire slot w is female), on this console's player order (slot 0 is me; I swap with the host, mp_snapshot_slot). Bots keep theirs from `mask`. */
-static inline uint8_t net_roster_female_mask(uint8_t mask, unsigned wire_female, unsigned me, unsigned humans, int count) {
-    for (int p = 0; p < count && p < 8; p++) {
+#define NET_ROSTER_MASK_BITS 32
+static inline uint32_t net_roster_female_mask(uint32_t mask, unsigned wire_female, unsigned me,
+                                              unsigned humans, int count) {
+    for (int p = 0; p < count && p < NET_ROSTER_MASK_BITS; p++) {
         const unsigned w = p == 0 ? me : (unsigned)p == me ? 0u : (unsigned)p;
         if (w >= humans) continue;
-        mask = (uint8_t)((mask & ~(1u << p)) | ((wire_female >> w & 1u) << p));
+        mask = (mask & ~(1u << p)) | ((wire_female >> w & 1u) << p);
     }
     return mask;
 }
