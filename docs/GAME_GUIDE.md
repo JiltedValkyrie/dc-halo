@@ -495,7 +495,8 @@ CARNAGE REPORT: every player's place, name, score, kills, assists and deaths so 
 TEAM games: a small triangle in your team's colour floats over every teammate at any distance (FRIEND MARKERS on); it shrinks the farther they are, smallest from about 30 m. With RADAR OTHERS on, each teammate's name sits over it, dimmer from 45 m; enemies show no name. In a free for all there is no triangle and every player's name shows (RADAR OTHERS on). Hold your aim on any player within 60 m and their name (11 letters at most) fades in at the top of the screen.
 
 Video in a match: only screen shape, resolution and field of view are yours. Everything else uses
-the Performance preset, 30 fps, no TV filter, default HUD; your saved settings are not changed
+the Performance preset, frame rate fixed at 30 fps, no TV filter, default HUD; your saved
+settings are not changed
 (see [Video settings](#video-settings)).
 
 Effects in a match and in Firefight (#354): the EFFECTS rows (Particles, Vehicle particles, Bloom, Godrays, Filter) are not used in Multiplayer and Firefight. They show dim with your saved value; the lights and Field of view keep working. Your settings come back in the campaign. OUTPOST runs are Firefight, so they follow the same rule.
