@@ -3,13 +3,15 @@
 
   python tools/assets/mp_xfar.py --map bloodgulch      (mp_models.py runs it after convert_models.py, the MP maps' "models" step)
 
-Input: tools/assets/mp_xfar/cyborg_xfar.obj (one part G0_P2, model space of the cyborg mode tag; 9 rigid segments, 84 triangles, 64 positions),
+Input: tools/assets/mp_xfar/cyborg_xfar.obj (model space of the cyborg mode tag; object G0_P2 the armour, 9 rigid segments, 84 triangles,
+64 positions; object G0_P3 the visor, a 2 triangle quad just in front of the head's face),
 cyborg_xfar.skin.json (import_3d sidecar form {"G0_P2": [[x, y, z, node0, node1, weight of node 0], ...]}: one row per position, weight 1, the cyborg's own
 node indices) and cyborg_xfar.pad.json ({"G0_P2": [[x, y, z, pad], ...]}: the DCMD vertex pad byte, from the nearest masked lod1 vertex of the same bone family).
 
 Output: a whole DCMD of the cyborg (version 2) built from its baked models.pak blob: its nodes, region, markers and shaders byte for byte (so the level poses it
-with the cyborg's own skin matrices and tints it with the armour shader's change colour copies, SHADER_CC_MAP), one geometry of one part (the armour shader, the
-part G0_P2 names) as both lod0 and lod1, the detail table with every layer off (a far figure draws no detail layer), no reflection table, no tier table. The row is
+with the cyborg's own skin matrices and tints it with the armour shader's change colour copies, SHADER_CC_MAP), one geometry of one part per OBJ object (each takes the
+shader and flags of the cyborg part it names: G0_P2 the armour, G0_P3 the visor) as both lod0 and lod1, the detail table with every layer off (a far
+figure draws no detail layer), the reflection table byte for byte (the visor's plain reflection pass; its mask is the pad byte), no tier table. The row is
 added to (or replaces the cyborg's row in) the map's models_x.pak, base crc = the models.pak blob's (convert_models.write_tier_pak). The level reads it in a
 match only (level.c sxfar_load_meshes) and draws it for a match player below MP_XFAR_PIXELS of projected diameter (src/mp_xfar.h); the campaign never reads it
 (xfar_load_meshes skips characters).
@@ -27,7 +29,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 ROOT = Path(__file__).resolve().parent.parent.parent
 DATA = Path(__file__).resolve().parent / "mp_xfar"
 CYBORG = "characters\\cyborg\\cyborg"
-PART_KEY = "G0_P2"
+PART_KEYS = ("G0_P2", "G0_P3")   # the armour, the visor: OBJ objects, in part order
+VERTEX_BYTES = 24   # "<3f3bB2h2BH": position, normal, pad, uv, two nodes, weight
+ENV_BYTES = 56   # convert_models.py env record, one per shader
 TIER_PAK_MAGIC = b"DCMT"      # convert_models.TIER_PAK_MAGIC
 HEAD = struct.Struct("<4s8H2I2f9I2I2I2I")   # convert_models.py header (96 B): magic, 8 counts, vertex / index counts, u / v scale, 9 offsets, detail, env, tier
 POS_TOL = 1e-4
@@ -70,13 +74,16 @@ def models_pak_blob(pak, tag):
 
 
 def parse_obj(text):
-    """-> positions [(x, y, z)], uvs [(u, v)], normals [(x, y, z)], triangles [((vi, ti, ni) x 3)] of the one object."""
-    v, vt, vn, tris = [], [], [], []
+    """-> positions [(x, y, z)], uvs [(u, v)], normals [(x, y, z)], {object name: triangles [((vi, ti, ni) x 3)]}."""
+    v, vt, vn, objects = [], [], [], {}
+    tris = objects.setdefault(PART_KEYS[0], [])
     for line in text.splitlines():
         t = line.split()
         if not t or t[0].startswith("#"):
             continue
-        if t[0] == "v":
+        if t[0] == "o":
+            tris = objects.setdefault(t[1], [])
+        elif t[0] == "v":
             v.append(tuple(float(x) for x in t[1:4]))
         elif t[0] == "vt":
             vt.append(tuple(float(x) for x in t[1:3]))
@@ -91,7 +98,7 @@ def parse_obj(text):
                 c.append((int(f[0]) - 1, int(f[1]) - 1, int(f[2]) - 1))
             for i in range(1, len(c) - 1):
                 tris.append((c[0], c[i], c[i + 1]))
-    return v, vt, vn, tris
+    return v, vt, vn, {k: f for k, f in objects.items() if f}
 
 
 def row_at(rows, p, what):
@@ -104,27 +111,18 @@ def row_at(rows, p, what):
     return hits[0]
 
 
-def build_blob(src, obj_text, skin, pad):
-    """The XFAR DCMD from the cyborg's models.pak blob `src` and the hand cut. -> (blob, report)."""
-    if len(src) < 96 or src[:4] != b"DCMD":
-        raise SystemExit("mp_xfar: the source is not a DCMD")
-    h = HEAD.unpack_from(src, 0)
-    nodes, markers, regions, perms, shaders, geoms, parts, version = h[1:9]
-    us, vs = h[11], h[12]
-    off = dict(zip(("nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices"), h[13:22]))
-    detail_off, detail_count = h[22], h[23]
-    if version != 2:
-        raise SystemExit(f"mp_xfar: source DCMD version {version} (only 2: no texanim section)")
-    if regions != 1 or perms != 1:
-        raise SystemExit(f"mp_xfar: the cyborg has {regions} regions / {perms} permutations (one of each expected)")
-    gi, pi = (int(x) for x in PART_KEY[1:].split("_P"))
+def source_part(src, off, key):
+    """(shader, flags) of the cyborg part `key` ('G<geometry>_P<part>')."""
+    gi, pi = (int(x) for x in key[1:].split("_P"))
     fp, pc = struct.unpack_from("<HH", src, off["geoms"] + 8 * gi)
     if pi >= pc:
-        raise SystemExit(f"mp_xfar: {PART_KEY} is not a part of the cyborg (geometry {gi} has {pc} parts)")
-    shader, flags = struct.unpack_from("<hH", src, off["parts"] + 40 * (fp + pi))
-    v, vt, vn, tris = parse_obj(obj_text)
-    skin_rows, pad_rows = skin[PART_KEY], pad[PART_KEY]
-    # one vertex per (position, uv): the 76 game vertices; a box's flat face normals are averaged into the vertex (a 24 px figure has no hard edge to keep)
+        raise SystemExit(f"mp_xfar: {key} is not a part of the cyborg (geometry {gi} has {pc} parts)")
+    return struct.unpack_from("<hH", src, off["parts"] + 40 * (fp + pi))
+
+
+def part_mesh(v, vt, vn, tris, skin_rows, pad_rows, nodes, us, vs):
+    """One part: (vertex bytes, local indices, vertex count, centre). One vertex per (position, uv);
+    a box's flat face normals are averaged into the vertex (a 24 px figure has no hard edge to keep)."""
     normal = {}
     for tri in tris:
         for vi, ti, ni in tri:
@@ -153,41 +151,74 @@ def build_blob(src, obj_text, skin, pad):
                                      round(w0 * 32767))
                 corners[key] = len(corners)
             index.append(corners[key])
-    nv, ni_ = len(corners), len(index)
+    nv = len(corners)
+    centre = tuple(sum(v[k[0]][a] for k in corners) / nv for a in range(3))
+    return verts, index, nv, centre
+
+
+def build_blob(src, obj_text, skin, pad):
+    """The XFAR DCMD from the cyborg's models.pak blob `src` and the hand cut. -> (blob, report)."""
+    if len(src) < 96 or src[:4] != b"DCMD":
+        raise SystemExit("mp_xfar: the source is not a DCMD")
+    h = HEAD.unpack_from(src, 0)
+    nodes, markers, regions, perms, shaders, geoms, parts, version = h[1:9]
+    us, vs = h[11], h[12]
+    off = dict(zip(("nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices"), h[13:22]))
+    detail_off, detail_count = h[22], h[23]
+    env_off, env_count = h[24], h[25]
+    if version != 2:
+        raise SystemExit(f"mp_xfar: source DCMD version {version} (only 2: no texanim section)")
+    if regions != 1 or perms != 1:
+        raise SystemExit(f"mp_xfar: the cyborg has {regions} regions / {perms} permutations (one of each expected)")
+    v, vt, vn, objects = parse_obj(obj_text)
+    if sorted(objects) != sorted(PART_KEYS):
+        raise SystemExit(f"mp_xfar: the OBJ objects are {sorted(objects)}, {list(PART_KEYS)} expected")
+    verts, index, part_recs = bytearray(), [], []
+    for key in PART_KEYS:
+        shader, flags = source_part(src, off, key)
+        part_verts, part_index, nv, centre = part_mesh(v, vt, vn, objects[key], skin[key], pad[key], nodes, us, vs)
+        first_vertex = len(verts) // VERTEX_BYTES
+        part_recs.append(struct.pack("<hHIIII3f8x", shader, flags & 0x7fff, first_vertex, nv, len(index), len(part_index), *centre))   # bit 15 PART_CINEMATIC_ONLY cleared
+        verts += part_verts
+        index += part_index
+    nv, ni_ = len(verts) // VERTEX_BYTES, len(index)
     if nv > 65535 or not nv:
         raise SystemExit(f"mp_xfar: {nv} vertices")
-    cx = sum(v[k[0]][0] for k in corners) / nv
-    cy = sum(v[k[0]][1] for k in corners) / nv
-    cz = sum(v[k[0]][2] for k in corners) / nv
     perm = bytearray(src[off["perms"]:off["perms"] + 48])
     struct.pack_into("<hh", perm, 32, 0, 0)   # lod0 = lod1 = the one geometry
     detail = bytearray(src[detail_off:detail_off + 20 * detail_count]) if detail_off else bytearray()
     for k in range(detail_count):
         struct.pack_into("<H", detail, 20 * k + 18, struct.unpack_from("<H", detail, 20 * k + 18)[0] & ~1)   # bit 0 eligible: off, no detail layer far away
+    env = src[env_off:env_off + ENV_BYTES * env_count] if env_off else b""
     sec = {
         "nodes": src[off["nodes"]:off["nodes"] + 44 * nodes],
         "regions": src[off["regions"]:off["regions"] + 40],
         "perms": bytes(perm),
         "markers": src[off["markers"]:off["markers"] + 68 * markers],
         "shaders": src[off["shaders"]:off["shaders"] + 16 * shaders],
-        "geoms": struct.pack("<HH4x", 0, 1),
-        "parts": struct.pack("<hHIIII3f8x", shader, flags & 0x7fff, 0, nv, 0, ni_, cx, cy, cz),   # bit 15 PART_CINEMATIC_ONLY cleared
+        "geoms": struct.pack("<HH4x", 0, len(part_recs)),
+        "parts": b"".join(part_recs),
         "vertices": bytes(verts),
         "indices": struct.pack(f"<{ni_}H", *index),
         "detail": bytes(detail),
+        "env": env,
     }
-    order = ("nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices", "detail")
+    order = ("nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices", "detail", "env")
     pos, offs = 96, []
     for k in order:
         pos = (pos + 31) & ~31
         offs.append(pos)
         pos += len(sec[k])
-    out = bytearray(HEAD.pack(b"DCMD", nodes, markers, 1, 1, shaders, 1, 1, 2, nv, ni_, us, vs, *offs[:9], offs[9] if detail_count else 0, detail_count, 0, 0, 0, 0))
+    detail_at = offs[9] if detail_count else 0
+    env_at, env_rows = (offs[10], env_count) if env else (0, 0)
+    out = bytearray(HEAD.pack(b"DCMD", nodes, markers, 1, 1, shaders, 1, len(part_recs), 2, nv, ni_, us, vs, *offs[:9],
+                              detail_at, detail_count, env_at, env_rows, 0, 0))
     for k, o in zip(order, offs):
         out += b"\0" * (o - len(out))
         out += sec[k]
-    report = {"triangles": ni_ // 3, "positions": len(v), "vertices": nv, "bytes": len(out), "shader": shader, "nodes": nodes,
-              "bones": sorted({int(r[3]) for r in skin_rows}), "pad_masked": sum(1 for r in pad_rows if int(r[3]) & 15)}
+    report = {"triangles": ni_ // 3, "positions": len(v), "vertices": nv, "bytes": len(out), "parts": len(part_recs), "nodes": nodes,
+              "bones": sorted({int(r[3]) for k in PART_KEYS for r in skin[k]}),
+              "pad_masked": sum(1 for k in PART_KEYS for r in pad[k] if int(r[3]) & 15)}
     return bytes(out), report
 
 
