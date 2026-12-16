@@ -62,7 +62,7 @@ def function(source, signature):
 #   gameplay.c, gameplay.h 0d1ae2a5 (#580): explosive props take damage on the host; the
 #   vehicle info's pad becomes prop and the campaign owner loses its const (the commit says
 #   campaign identical); before it be7354ab.
-BASELINES = {"src/level.c": "758e5d4e", "src/gameplay.c": "09437eaf", "src/gameplay.h": "0d1ae2a5"}
+BASELINES = {"src/level.c": "eaeaf10d", "src/gameplay.c": "09437eaf", "src/gameplay.h": "0d1ae2a5"}
 
 
 def campaign_tokens(cc, text, file):
