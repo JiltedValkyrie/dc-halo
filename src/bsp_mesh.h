@@ -1,0 +1,406 @@
+/* Baked meshes for a Halo 2 arena's opaque world chunks (KOSMOS Maths ksma_mesh, strip form).
+   A chunk that is baked here is drawn by one ksma_mesh_draw call instead of the view-space
+   transform and the strip walk, whenever its colours are the file's own. Multiplayer only;
+   included by level.c before bsp_ksma_strips.h, whose ks_frame calls mesh_frame. */
+#ifndef DCE_BSP_MESH_H
+#define DCE_BSP_MESH_H
+
+#if DCE_MULTIPLAYER && __has_include(<ksma_mesh.h>)
+#include <ksma_mesh.h>
+#define DCE_MESH_DRAW 1
+#else
+#define DCE_MESH_DRAW 0
+#endif
+
+#if DCE_MESH_DRAW
+
+#include <stdlib.h>
+
+#define MESH_NONE 0xffffu                /* mesh_of: this chunk has no baked mesh */
+#define MESH_RAM_SLACK (64u * 1024u)     /* heap left over after the arena, for the allocator */
+#define MESH_BYTES_KB 1024u
+#define MESH_CULL_SHIFT 27u              /* the polygon header's cull mode: mode1 bits 27 and 28 */
+
+/* The most KB of baked meshes a map may hold. A map not listed bakes nothing. */
+static const struct {
+    const char *id;
+    uint16_t cap_kb;
+} mesh_cap_table[] = {
+    { "gemini", 2048 },
+};
+
+_Static_assert(sizeof(ksma_mesh_vtx_t) % 32u == 0u, "records are whole cache lines");
+
+static uint8_t *mesh_arena;              /* every baked record and strip list of this map */
+static uint32_t mesh_arena_used;
+static ksma_mesh_t *mesh_table;          /* one per baked chunk */
+static uint16_t *mesh_of;                /* per chunk: its index in mesh_table, or MESH_NONE */
+static uint32_t mesh_count;
+static ksma_mesh_hdr_t mesh_blank_hdr;   /* the header a mesh points at until a draw sets its own */
+static uint8_t mesh_ab_off;              /* PARITYTEST: path off this CPERF window */
+static uint32_t mesh_stat_drawn;         /* eligible chunks drawn by mesh this CPERF window */
+static uint32_t mesh_stat_old;           /* chunks that took the old path this CPERF window */
+static unsigned mesh_map = ~0u;          /* the map mesh_of was built for */
+static ksma_mesh_view_t mesh_view;       /* this frame's projection, rebuilt on a camera move */
+static ksma_mesh_scratch_t mesh_scratch; /* the clipping path's work area, for the largest chunk */
+static float mesh_view_key[7];           /* the camera values mesh_view was built from */
+
+/* Why a chunk with a mesh took the old path, counted per CPERF window. */
+enum {
+    MESH_WHY_LIGHT,    /* a live light, brightness or the ambient floor changes the colours */
+    MESH_WHY_PASS,     /* a pass that reads the view-space copy (detail, env, lm, surf) */
+    MESH_WHY_NEAR,     /* inside the flashlight sample or the detail pool reach */
+    MESH_WHY_HEADER,   /* the header is a two-volume one */
+    MESH_WHY_VIEW,     /* the view's pixels are not square */
+    MESH_WHY_ROOM,     /* the vertex budget was too small for the mesh */
+    MESH_WHY_COUNT
+};
+static uint32_t mesh_why[MESH_WHY_COUNT];
+
+static const bsp_vertex *bsp_chunk_src(const bsp_chunk *c);
+static const ksma_mesh_t *mesh_of_chunk(const bsp_chunk *c);
+
+static uint32_t mesh_cap_bytes(void) {
+    const map_info_t *mi = map_info(map_current());
+    const unsigned rows = sizeof(mesh_cap_table) / sizeof(mesh_cap_table[0]);
+    for (unsigned i = 0; mi && mi->id && i < rows; i++) {
+        if (!strcmp(mi->id, mesh_cap_table[i].id))
+            return (uint32_t)mesh_cap_table[i].cap_kb * MESH_BYTES_KB;
+    }
+    return 0;
+}
+
+/* A chunk whose base pass is the file's own colours: opaque, no water, surf or texture
+   animation, and a texture of its own. */
+static int mesh_chunk_static(const bsp_chunk *c) {
+    if (!c->index_count || materials[c->material].kind != 0)
+        return 0;
+    if (materials[c->material].base == 0xFFFFFFFFu || material_texture[c->material] < 0)
+        return 0;
+    if (water_row(c->material) || surf_row(c->material))
+        return 0;
+    if (lm_layer_on() && lm_texture[c->material] >= 0)   /* drawn white, lit per pixel */
+        return 0;
+    if (bsp_texanim_of && bsp_texanim_of[c->material] != TEXANIM_NONE)
+        return 0;
+    return 1;
+}
+
+/* Biggest chunks first: the larger the chunk, the more the transform costs. */
+static int mesh_by_size(const void *a, const void *b) {
+    const uint32_t x = chunks[*(const uint16_t *)a].index_count;
+    const uint32_t y = chunks[*(const uint16_t *)b].index_count;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+
+/* The chunk's vertices in the mesh record layout, with the file's colour and opaque alpha. */
+static void mesh_convert(ksma_mesh_vtx_t *dst, const bsp_vertex *src, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        dst[i].x = src[i].x;
+        dst[i].y = src[i].y;
+        dst[i].z = src[i].z;
+        dst[i].u = src[i].u;
+        dst[i].v = src[i].v;
+        dst[i].argb = 0xff000000u | (src[i].argb & 0x00ffffffu);
+        dst[i].cmd = 0;
+        dst[i].spare = 0;
+    }
+}
+
+/* Bake one chunk into the arena. Returns 1 when it fit. */
+static int mesh_bake_chunk(const bsp_chunk *c, ksma_mesh_vtx_t *tmp, uint32_t cap) {
+    ksma_mesh_src_t src;
+    uint32_t vtx_n;
+    uint32_t strips_n;
+    mesh_convert(tmp, bsp_chunk_src(c), c->vertex_count);
+    src.vtx = tmp;
+    src.vtx_count = c->vertex_count;
+    src.strips = &indices[c->first_index];
+    src.strips_len = c->index_count;
+    if (!ksma_mesh_bake_size(&src, KSMA_MESH_STRIPS, &vtx_n, &strips_n))
+        return 0;
+    const uint32_t vtx_bytes = vtx_n * (uint32_t)sizeof(ksma_mesh_vtx_t);
+    const uint32_t strip_bytes = (strips_n * 2u + 31u) & ~31u;
+    if (mesh_arena_used + vtx_bytes + strip_bytes > cap)
+        return 0;
+    ksma_mesh_vtx_t *vtx = (ksma_mesh_vtx_t *)(mesh_arena + mesh_arena_used);
+    uint16_t *strips = (uint16_t *)(mesh_arena + mesh_arena_used + vtx_bytes);
+    ksma_mesh_t *mesh = &mesh_table[mesh_count];
+    if (!ksma_mesh_bake(mesh, vtx, vtx_n, strips, strips_n, &src, KSMA_MESH_STRIPS,
+                        &mesh_blank_hdr))
+        return 0;
+    mesh_arena_used += vtx_bytes + strip_bytes;
+    mesh_of[c - chunks] = (uint16_t)mesh_count++;
+    return 1;
+}
+
+static void mesh_free(void) {
+    free(mesh_arena);
+    free(mesh_table);
+    free(mesh_of);
+    free(mesh_scratch.xf);
+    free(mesh_scratch.codes);
+    free(mesh_scratch.argb);
+    mesh_scratch.xf = NULL;
+    mesh_scratch.codes = NULL;
+    mesh_scratch.argb = NULL;
+    mesh_scratch.cap = 0;
+    mesh_arena = NULL;
+    mesh_table = NULL;
+    mesh_of = NULL;
+    mesh_arena_used = 0;
+    mesh_count = 0;
+}
+
+/* What the bake holds besides the arena: the mesh table, the chunk index, the sort order and
+   the conversion buffer (the last two only while it runs). */
+static uint32_t mesh_max_indices(void) {
+    uint32_t most = 0;
+    for (uint32_t i = 0; i < counts[2]; i++) {
+        if (chunks[i].index_count > most)
+            most = chunks[i].index_count;
+    }
+    return most;
+}
+
+/* The clipping path's work area holds, for each record a chunk's mesh sends (fewer than the
+   chunk's indices), a view-space copy of 32 bytes, a clip code and a colour word. */
+static uint32_t mesh_scratch_bytes(void) {
+    return mesh_max_indices() * (32u + 1u + 4u);
+}
+
+static uint32_t mesh_table_bytes(uint32_t chunk_total) {
+    const uint32_t per_chunk = (uint32_t)sizeof(ksma_mesh_t) + 2u * (uint32_t)sizeof(uint16_t);
+    return chunk_total * per_chunk + max_chunk_vertices * (uint32_t)sizeof(ksma_mesh_vtx_t)
+           + mesh_scratch_bytes();
+}
+
+/* The arena size for this map: its table cap less the tables, held so the free RAM after the
+   bake stays at the match floor plus the slack. */
+static uint32_t mesh_arena_bytes(uint32_t chunk_total) {
+    const uint32_t tables = mesh_table_bytes(chunk_total);
+    const uint32_t cap = mesh_cap_bytes();
+    const size_t free_ram = sys_free_ram();
+    const size_t keep = (size_t)RAM_FLOOR_MATCH + MESH_RAM_SLACK + tables;
+    const size_t room = free_ram > keep ? free_ram - keep : 0;
+    const uint32_t cap_room = cap > tables ? cap - tables : 0;
+    return cap_room < room ? cap_room : (uint32_t)room;
+}
+
+/* Bake the map's static chunks, biggest first, into one arena. One serial row. */
+static void mesh_bake_map(void) {
+    const uint32_t chunk_total = counts[2];
+    const uint32_t cap = mesh_arena_bytes(chunk_total);
+    if (!cap || !bsp_strips || vpack || !chunk_total || chunk_total >= MESH_NONE)
+        return;
+    const uint64_t t0 = timer_us_gettime64();
+    uint16_t *order = malloc(chunk_total * sizeof(uint16_t));
+    ksma_mesh_vtx_t *tmp = memalign(32, max_chunk_vertices * sizeof(ksma_mesh_vtx_t));
+    mesh_arena = memalign(32, cap);
+    mesh_table = malloc(chunk_total * sizeof(ksma_mesh_t));
+    mesh_of = malloc(chunk_total * sizeof(uint16_t));
+    mesh_scratch.cap = mesh_max_indices();
+    mesh_scratch.xf = memalign(32, mesh_scratch.cap * 32u);
+    mesh_scratch.codes = malloc(mesh_scratch.cap);
+    mesh_scratch.argb = malloc(mesh_scratch.cap * sizeof(uint32_t));
+    if (!order || !tmp || !mesh_arena || !mesh_table || !mesh_of || !mesh_scratch.xf
+        || !mesh_scratch.codes || !mesh_scratch.argb) {
+        free(order);
+        free(tmp);
+        mesh_free();
+        return;
+    }
+    for (uint32_t i = 0; i < chunk_total; i++)
+        mesh_of[i] = MESH_NONE;
+    uint32_t eligible = 0;
+    for (uint32_t i = 0; i < chunk_total; i++) {
+        if (mesh_chunk_static(&chunks[i]))
+            order[eligible++] = (uint16_t)i;
+    }
+    qsort(order, eligible, sizeof(uint16_t), mesh_by_size);
+    uint32_t send = 0;
+    for (uint32_t k = 0; k < eligible; k++) {
+        const bsp_chunk *c = &chunks[order[k]];
+        if (c->vertex_count > max_chunk_vertices)
+            continue;
+        if (mesh_bake_chunk(c, tmp, cap))
+            send += mesh_table[mesh_count - 1].send_count;
+    }
+    free(order);
+    free(tmp);
+    printf("MESH BAKE: %u of %u static chunks, %lu send vertices, %lu KB of %lu KB arena,"
+           " %lu KB tables, %lu ms\n",
+           (unsigned)mesh_count, (unsigned)eligible, (unsigned long)send,
+           (unsigned long)(mesh_arena_used / MESH_BYTES_KB), (unsigned long)(cap / MESH_BYTES_KB),
+           (unsigned long)(mesh_table_bytes(chunk_total) / MESH_BYTES_KB),
+           (unsigned long)((timer_us_gettime64() - t0) / 1000u));
+}
+
+/* 1 when the camera values the view was built from have changed. */
+static int mesh_view_stale(const float now[7]) {
+    for (unsigned i = 0; i < 7u; i++) {
+        if (mesh_view_key[i] != now[i])
+            return 1;
+    }
+    return 0;
+}
+
+/* The projection of this frame, rebuilt only when a camera value moved. */
+static void mesh_view_refresh(void) {
+    const float now[7] = { scr_sx, scr_cx, scr_cy, frustum_x, frustum_y, near_z, frame_far_z };
+    if (!mesh_view_stale(now))
+        return;
+    mesh_view.sx = scr_sx;
+    mesh_view.sy = scr_sy;
+    mesh_view.cx = scr_cx;
+    mesh_view.cy = scr_cy;
+    mesh_view.clip.kx = frustum_x;
+    mesh_view.clip.ky = frustum_y;
+    mesh_view.clip.gkx = GUARD * frustum_x;
+    mesh_view.clip.gky = GUARD * frustum_y;
+    mesh_view.clip.near_z = near_z;
+    mesh_view.clip.far_z = frame_far_z;
+    mesh_view.scale = 1.0f;   /* the view matrix is a turn and a move */
+    ksma_mesh_view_set(&mesh_view);
+    for (unsigned i = 0; i < 7u; i++)
+        mesh_view_key[i] = now[i];
+}
+
+/* Why this chunk cannot take the mesh path now, or -1. Each rule is one the colour transform
+   (xform_chunk) or a later pass of draw_chunk would otherwise apply or read back. */
+static int mesh_blocked(float flash_d) {
+    if (!use_lighting || brightness != 1.0f || flash.power > 0.0f)
+        return MESH_WHY_LIGHT;
+    if (dyn_lights_on || weapon_world_on || head_simple_on || ambient_floor_active())
+        return MESH_WHY_LIGHT;
+    if (detail_mode || detail_offset_n > 0.0f || world_env_mode)
+        return MESH_WHY_PASS;
+#if TORCH_BUMP
+    if (torch_bump_vertex)
+        return MESH_WHY_PASS;
+#endif
+    if (surf_xf_chunk || glass_tint_on || draw_alpha != 255 || bsd_list || lm_layer_on())
+        return MESH_WHY_PASS;
+    if (flash_d <= flash_sample_sq)
+        return MESH_WHY_NEAR;
+    if (material_detail_texture && flash_d <= detail_pool_sq())
+        return MESH_WHY_NEAR;
+    if (scr_sx != scr_sy)
+        return MESH_WHY_VIEW;
+    if (emit_z_scale != strip_z_scale)   /* a clipped triangle would take the other scale */
+        return MESH_WHY_PASS;
+    return -1;
+}
+
+/* The header for the mesh: this frame's world header, with the tile accelerator's cull mode
+   set where the file's strips are wound for culling. */
+static const pvr_poly_hdr_t *mesh_header(const bsp_chunk *c, const pvr_poly_hdr_t *header,
+                                         pvr_poly_hdr_t *fogged, pvr_poly_hdr_t *culled,
+                                         uint8_t *mod2) {
+    const pvr_poly_hdr_t *h = world_header(header, fogged, mod2);
+    if (!bsp_wound || materials[c->material].two_sided)
+        return h;
+    *culled = *h;
+    culled->mode1 = (culled->mode1 & ~(3u << MESH_CULL_SHIFT))
+                    | ((uint32_t)PVR_CULLING_CW << MESH_CULL_SHIFT);
+    return culled;
+}
+
+/* The world depth rung draw_chunk_ranked gives this chunk's material. */
+static float mesh_depth_scale(const bsp_chunk *c) {
+    const int ranked = mat_zs && !cinema_mode && c->material < counts[0];
+    return ranked ? strip_z_scale * mat_zs[c->material] : strip_z_scale;
+}
+
+static void mesh_refuse(int why) {
+    mesh_why[why]++;
+    mesh_stat_old++;
+}
+
+/* Draw the chunk by its mesh when it has one and nothing needs its view-space copy. Returns 1
+   when the chunk is done (drawn, or wholly out of view), 0 when the caller draws it as before. */
+static int mesh_draw_chunk(const bsp_chunk *c, float flash_d, const pvr_poly_hdr_t *header) {
+    ksma_mesh_t *mesh = (ksma_mesh_t *)mesh_of_chunk(c);
+    if (!mesh)
+        return 0;
+    const int why = mesh_blocked(flash_d);
+    if (why >= 0) {
+        mesh_refuse(why);
+        return 0;
+    }
+    pvr_poly_hdr_t fogged;
+    pvr_poly_hdr_t culled;
+    uint8_t mod2;
+    const pvr_poly_hdr_t *h = mesh_header(c, header, &fogged, &culled, &mod2);
+    if (mod2) {
+        mesh_refuse(MESH_WHY_HEADER);
+        return 0;
+    }
+    mesh_view_refresh();
+    mesh_view.zs = mesh_depth_scale(c);
+    mesh_view.oargb = bump_parameters;
+    mesh->hdr = (const ksma_mesh_hdr_t *)h;
+    shz_xmtrx_load_3x4(&view_mat);
+    uint32_t sq = ksma_sqsend_begin();
+    const uint32_t before = verts_left;
+    const int path = ksma_mesh_draw(mesh, &mesh_view, &mesh_scratch, &sq, &verts_left);
+    ksma_sqsend_end(sq);
+    mesh->hdr = &mesh_blank_hdr;
+    if (path == KSMA_MESH_NO_ROOM || path == KSMA_MESH_REFUSED) {
+        mesh_refuse(MESH_WHY_ROOM);
+        return 0;
+    }
+    ta_mod2 = 0;
+    mesh_stat_drawn++;
+    frame_vertices += before - verts_left;
+    if (path != KSMA_MESH_CULLED)
+        frame_triangles += mesh->send_count - 2u * mesh->strip_count;
+    return 1;
+}
+
+/* The baked mesh of a chunk, or NULL: it has none, or the mesh path is off. */
+static const ksma_mesh_t *mesh_of_chunk(const bsp_chunk *c) {
+    if (!mesh_of || mesh_ab_off)
+        return NULL;
+    const uint16_t at = mesh_of[c - chunks];
+    return at == MESH_NONE ? NULL : &mesh_table[at];
+}
+
+/* Once a frame (ks_frame): a new map gets its meshes. */
+static void mesh_frame(int arena) {
+    const unsigned map = map_current();
+    if (map == mesh_map)
+        return;
+    mesh_map = map;
+    mesh_free();
+    if (arena)
+        mesh_bake_map();
+}
+
+#if SERIAL_VERBOSE
+/* A CPERF window ended: print its counters and swap the mesh path for the next one. */
+static void mesh_ab_window(void) {
+    if (!mesh_of)
+        return;
+    printf("MESH AB: window %s, chunks by mesh %lu, on the old path %lu"
+           " (light %lu, pass %lu, near %lu, header %lu, view %lu, room %lu)\n",
+           mesh_ab_off ? "OFF" : "ON", (unsigned long)mesh_stat_drawn,
+           (unsigned long)mesh_stat_old, (unsigned long)mesh_why[MESH_WHY_LIGHT],
+           (unsigned long)mesh_why[MESH_WHY_PASS], (unsigned long)mesh_why[MESH_WHY_NEAR],
+           (unsigned long)mesh_why[MESH_WHY_HEADER], (unsigned long)mesh_why[MESH_WHY_VIEW],
+           (unsigned long)mesh_why[MESH_WHY_ROOM]);
+    mesh_stat_drawn = mesh_stat_old = 0;
+    dce_memset(mesh_why, 0, sizeof(mesh_why));
+    mesh_ab_off ^= 1u;
+}
+#endif
+
+#else
+
+static void mesh_frame(int arena) { (void)arena; }
+static void mesh_ab_window(void) {}
+#define mesh_draw_chunk(c, flash_d, header) 0
+
+#endif
+
+#endif

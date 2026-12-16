@@ -8521,7 +8521,10 @@ static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *
 }
 
 #if DCE_MULTIPLAYER
+#include "bsp_mesh.h"   /* baked meshes of a Halo 2 arena's opaque chunks */
 #include "bsp_ksma_strips.h"   /* a Halo 2 arena's base pass: KOSMOS Maths strips and fans */
+#else
+#define mesh_draw_chunk(c, flash_d, header) 0   /* no baked meshes in the campaign */
 #endif
 LEVEL_HOT
 static void __attribute__((noinline)) chunk_strips_base(const bsp_chunk *c, const uint16_t *idx,
@@ -31666,7 +31669,9 @@ static void draw_list(int translucent) {
             translucent && space_engine_ready && materials[c->material].shader == space_engine_shader
                 ? &space_engine_header : !translucent ? GPU_TEXTURE_HDR(t, op) : flowing ? &flow_hdr : kind == 2 ? GPU_TEXTURE_HDR(t, add) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);   /* water: alpha blended (XF_WATER) */
         if (tf_fakeaf) gallery_bias = tf_chunk_code(chunk_order[k].i);   /* TEXTURE FILTER FAKE AF: the chunk's bias by its slope to the eye */
-        prim_world(header);   /* structure_render_fog: the BSP takes the atmospheric fog */
+        const int by_mesh = !translucent && !srow && mesh_draw_chunk(c, chunk_order[k].d, header);
+        if (!by_mesh)
+            prim_world(header);   /* structure_render_fog: the BSP takes the atmospheric fog */
 #if SHAFT_ON
         shaft_src = translucent ? NULL : header;
 #endif
@@ -31678,7 +31683,8 @@ static void draw_list(int translucent) {
 #if TINT_ON
         const uint64_t tint_t0 = tint_begin();
 #endif
-        draw_chunk_ranked(c);
+        if (!by_mesh)
+            draw_chunk_ranked(c);
 #if TINT_ON
         tint_end(c, tint_t0);
 #endif
