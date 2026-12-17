@@ -17062,6 +17062,9 @@ enum { PV_FLAT, PV_SHADE, PV_FLASH, PV_LIT, PV_LIT_FLASH };   /* PV_LIT: OpenCE'
  * rules as the loop it replaces, and the same bits for a vertex on one node. XMTRX is left on the last vertex's node 0, as before. */
 #define SKIN_CHUNK 32u
 static float skin_pos[SKIN_CHUNK * 3] __attribute__((aligned(32)));
+/* 1: a far character in a match skins a whole part straight into the transform records
+ * (one ksma_skin_blend2 call, no copy through skin_pos). Set for each placement in draw_models. */
+static uint8_t draw_preskin;
 static void __attribute__((noinline)) skin_chunk(const uint8_t *src, unsigned nodes, uint32_t count) {
     ksma_skin_blend2(skin_pos, 12, src, 24, 20, (const ksma_skin_bone_t *)draw_ctx.row, nodes, count);
 }
@@ -17081,6 +17084,11 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
     const uint8_t keep_mask = m->distant || draw_no_far ? (uint8_t)~(1u << 1) : 0xFF;   /* distant or a shooter: retain near/side clipping, no far plane */
     const int all_in = pose_cull.on && pose_cull.inside;   /* posed: every node sphere inside; unposed: the model sphere inside (pose_cull_setup) */
     const unsigned nodes = m->nodes;
+    const int preskinned = skinned && draw_preskin && vertex_count;
+    if (preskinned) {
+        ksma_skin_blend2(xfp, XF_STRIDE * sizeof(float), src, 24, 20,
+                         (const ksma_skin_bone_t *)draw_ctx.row, nodes, vertex_count);
+    }
     const float ar = c->amb[0], ag = c->amb[1], ab = c->amb[2], l0r = c->c0[0], l0g = c->c0[1], l0b = c->c0[2],
                 l1r = c->c1[0], l1g = c->c1[1], l1b = c->c1[2];
     unsigned loaded = 0xFFFF;
@@ -17097,8 +17105,15 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
         unsigned n0 = 0;
         shz_vec3_t p;
         if (skinned) {   /* two node blend, node0 * weight0 + node1 * (1 - weight0), by skin_chunk; node 0 still picks the light */
-            if (!(i & (SKIN_CHUNK - 1))) skin_chunk(vb, nodes, vertex_count - i < SKIN_CHUNK ? vertex_count - i : SKIN_CHUNK);
-            const float *sp = &skin_pos[(i & (SKIN_CHUNK - 1)) * 3];
+            const float *sp;
+            if (preskinned) {
+                sp = &xfp[i * XF_STRIDE];
+            } else {
+                if (!(i & (SKIN_CHUNK - 1)))
+                    skin_chunk(vb, nodes,
+                               vertex_count - i < SKIN_CHUNK ? vertex_count - i : SKIN_CHUNK);
+                sp = &skin_pos[(i & (SKIN_CHUNK - 1)) * 3];
+            }
             p = shz_vec3_init(sp[0], sp[1], sp[2]);
             n0 = vb[20];
             if (n0 >= nodes) n0 = 0;
@@ -17112,7 +17127,8 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
             p = shz_vec3_add(p, shz_vec3_scale(shz_vec3_lerp(jigr, jigl, side * side * (3.0f - 2.0f * side)), (float)vb[15]));
         }
         float *o = &xfp[i * XF_STRIDE];
-        shz_dcache_alloc_line(o);   /* all eight floats of this 32 B record are written below */
+        if (!preskinned)
+            shz_dcache_alloc_line(o);   /* all eight floats of this 32 B record are written below */
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
         const uint8_t oc = all_in ? 0 : (uint8_t)(outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz) & keep_mask);
         xop[i] = oc;
@@ -25145,6 +25161,7 @@ static void draw_models(int translucent) {
         cine_lit_mark(placement_order[k].i, m, pl, translucent);   /* #318: before the lighting, which folds the lamps only into an object the live lights skip */
         const int own_body = (int)placement_order[k].i == player_foot_placement;
         const int far_draw = mode == IMPOSTOR_DRAW_FAR;
+        draw_preskin = (uint8_t)(mp_mode && m->character && far_draw);
         draw_grey = (uint8_t)light_grey_for(m, pl, own_body, far_draw, &grey_characters);
         const int lit_here = lightmap_lit && !draw_grey && !arena_single_light;
         const int needs_light = lit_here || m->has_env || m->has_sheen;

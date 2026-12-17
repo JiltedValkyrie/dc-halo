@@ -36,7 +36,9 @@ static uint32_t mesh_arena_used;
 static ksma_mesh_t *mesh_table;          /* one per baked chunk */
 static uint16_t *mesh_of;                /* per chunk: its index in mesh_table, or MESH_NONE */
 static uint32_t mesh_count;
-static ksma_mesh_hdr_t mesh_blank_hdr;   /* the header the bake is given; every draw sets its own */
+/* The header the bake is given (32-aligned, lives for the program); every draw points the
+ * mesh at its own. */
+static ksma_mesh_hdr_t mesh_blank_hdr;
 static uint8_t mesh_ab_off;              /* PARITYTEST: path off this CPERF window */
 static uint32_t mesh_stat_drawn;         /* eligible chunks drawn by mesh this CPERF window */
 static uint32_t mesh_stat_detail;        /* of those, inside the detail reach (transformed twice) */
@@ -414,12 +416,13 @@ static int mesh_draw_chunk(const bsp_chunk *c, float flash_d, const pvr_poly_hdr
     mesh_view_refresh();
     mesh_view.zs = mesh_depth_scale(c);
     mesh_view.oargb = bump_parameters;
-    ksma_mesh_copy_hdr_((shz_alias_uint32_t *)mesh->hdr.w, (const uint32_t *)h);
+    mesh->hdr = (const uint32_t *)h;   /* h outlives the draw below; 32-aligned pvr_poly_hdr_t */
     shz_xmtrx_load_3x4(&view_mat);
     uint32_t sq = ksma_sqsend_begin();
     const uint32_t before = verts_left;
     const int path = ksma_mesh_draw(mesh, &mesh_view, &mesh_scratch, &sq, &verts_left);
     ksma_sqsend_end(sq);
+    mesh->hdr = (const uint32_t *)&mesh_blank_hdr;   /* no pointer left at a stack header */
     if (path == KSMA_MESH_NO_ROOM || path == KSMA_MESH_REFUSED) {
         mesh_refuse(mesh_room_why(mesh, path));
         return 0;
