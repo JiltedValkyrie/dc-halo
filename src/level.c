@@ -365,6 +365,11 @@ static float draw_scale = 1.0f;
  * draw_scale, far_gameplay, model_far and card_far each frame. dd_applied is the scale they were last set for. */
 static dyndist_t dd_ctl;
 static int dd_on;
+static int dd_cave_live;      /* a fixed DRAW DISTANCE runs the STRONG controller in a cave */
+static int dd_user_strong;    /* the setting's own mode: DYNAMIC (STRONG) or DYNAMIC */
+static float dd_user_scale = 1.0f;   /* the setting's own draw scale */
+static float dd_user_detail;          /* the setting's own DETAIL DISTANCE */
+static int dd_detail_cut;             /* the cave rule has lowered detail_far */
 static float dd_applied = -1.0f;
 static objlight_grid_t light_grid;   /* bsp/<name>.dcl, the object light grid (tools/assets/export_object_lights.py, src/objlight.h); empty without the file */
 /* Dynamic lights (src/dynlight.h, docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Dynamic lights"): bsp/<name>.dyl, the ligh attachments of the placed objects.
@@ -1112,7 +1117,9 @@ static int bump_screens;
 #define DETAIL_FUNC_MUL2 0           /* double biased multiply 2ab: blend DESTCOLOR / SRCCOLOR */
 #define DETAIL_FUNC_MUL 1            /* multiply ab: blend DESTCOLOR / ZERO */
 #define DETAIL_LAYER_BUMP 0x80000000u /* converter native PVR bump fallback; low bits remain the OpenCE detail function */
-#define DETAIL_LAYER_FUNC_MASK 0x7fffffffu
+/* A structure grain layer: skipped below the Fidelity preset. */
+#define DETAIL_LAYER_STRUCTURE 0x20000000u
+#define DETAIL_LAYER_FUNC_MASK 0x5fffffffu
 /* KOS names PVR blend code 2 DESTCOLOR only; as the destination factor the hardware reads it as the source colour. */
 #define DETAIL_BLEND_SRCCOLOR PVR_BLEND_DESTCOLOR
 typedef struct { uint32_t tag; float su, sv, far_sq; uint32_t func; } bsp_detail_layer;
@@ -1194,6 +1201,10 @@ static gpu_texture *textures;          /* per pak entry */
 static int *material_texture;   /* pak entry index, -1 none */
 static bsp_detail_layer *detail_layers;   /* DCBS v5: 2 per material, aliases the file; NULL before v5 */
 static int (*material_detail_texture)[2];   /* pak entry per material and layer, -1 none; NULL without detail_layers */
+/* 1 when this map has any detail, flow or normal-map layer left to draw; 0 skips the world pass. */
+static int detail_world_live;
+/* 1 at the Fidelity preset: structure grain layers load. Set with the video options. */
+static int detail_structure_grain;
 static bsp_world_env *world_env;           /* DCBS v6: one per material, aliases the file; NULL before v6 */
 /* Flowing water (swat) and flowing river / waterfall / coolant shaders (schi, convert_bsp.py river_flow): a world_env row with WATER_ROW or FLOW_ROW set. Its
  * detail layer 0 is the moving picture (a ripple, the waterfall colour), scrolled by the row's cube field (draw_detail) and drawn out to FLOW_REACH
@@ -1559,6 +1570,7 @@ static int firefight_mode;
 #include "mp_damage.h"
 #if DCE_OPENCE_WORLD_PROBE
 #include "net/opence_lobby.h"
+#include "net/menu_native_details.h"   /* menu_native_starts_in: the report's next-match count */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 #include "net/opence_control.h"
 #include "net/opence_prediction.h"
@@ -2768,6 +2780,19 @@ static void sample_resource_peaks(void);
 #define PROFILE_JOB(job, statement) PROFILE_JOB_ALWAYS(job, statement)
 #else
 #define PROFILE_JOB(job, statement) do { statement; } while (0)
+#endif
+/* The DETAIL bucket holds six passes; with the serial log on, each also adds its own time
+ * to detail_split_us (shown on the CPERF row). */
+enum { DS_LM, DS_DETAIL, DS_REFLECT, DS_SELFILLUM, DS_SPACEGLOW, DS_FOG, DS_COUNT };
+#if SERIAL_VERBOSE
+static uint64_t detail_split_us[DS_COUNT];
+#define DETAIL_SPLIT(slot, statement) do { \
+    const uint64_t split_t0 = timer_us_gettime64(); \
+    PROFILE_JOB(FP_DETAIL, statement); \
+    detail_split_us[slot] += timer_us_gettime64() - split_t0; \
+} while (0)
+#else
+#define DETAIL_SPLIT(slot, statement) PROFILE_JOB(FP_DETAIL, statement)
 #endif
 /* UPDSPLIT (F-D40-ENC1-SPIKE): the UPDATE bucket is the frame time no PROFILE_JOB claimed (d40 enc1: 590 + 507 ms with script, ai, actors, models all under 12 ms). The
  * tick's stages in order, each mark = the microseconds since the mark before it. A frame over 200 ms prints one UPDSPLIT row (first 12 of a run) naming the stages
@@ -6126,6 +6151,7 @@ static int load_assets(const char *name) {
         material_detail_texture = malloc(counts[0] * sizeof(*material_detail_texture));
         if (!material_detail_texture) return -1;
         bump_screens = 0;
+        detail_world_live = 0;
 #if TORCH_C
 #if TORCH_C_DEBUG
         const int nm_mode = menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES (0 OFF = the b26 dot3 pass, 1 BEST 2), read once a load; starts at BEST 2 */
@@ -6163,7 +6189,11 @@ static int load_assets(const char *name) {
                 const int screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;   /* F-BUMP-REMOVE: the only bump layer left */
                 bump_screens |= screen;
 #endif
-                material_detail_texture[i][l] = d->tag == DETAIL_NONE || (bump_layer && !screen) || (d->func & DETAIL_LAYER_FUNC_MASK) > DETAIL_FUNC_MUL ? -1 :
+                const int skipped = (d->func & DETAIL_LAYER_STRUCTURE) && !detail_structure_grain;
+                detail_world_live |= d->tag != DETAIL_NONE && !skipped;
+                const int unusable = d->tag == DETAIL_NONE || skipped || (bump_layer && !screen)
+                    || (d->func & DETAIL_LAYER_FUNC_MASK) > DETAIL_FUNC_MUL;
+                material_detail_texture[i][l] = unusable ? -1 :
                                                 find_entry(d->tag & 0xFFFFu, (int)(d->tag >> 16));   /* bits 16..23: a derived entry of the tag (a water ripple, convert_bsp.py RIPPLE_DATA_INDEX) */
             }
         bump_far = bump_screens ? bump_screen_far : 0.0f;   /* bump_screen_far is the last video_apply_options' (video_setup runs before the load) */
@@ -6809,6 +6839,7 @@ static void unload_bsp(void) {
     render_buffer_verts = render_buffer_chunks = 0;   /* render_buffers_alloc: none held */
     menu_debug_clusters = 0; menu_debug_teleport = -1;   /* DEBUG TELEPORT: no jump survives the BSP */
     material_detail_texture = NULL; material_env_texture = NULL; detail_layers = NULL; world_env = NULL; bump_screens = 0; bump_far = 0.0f;
+    detail_world_live = 0;
     chunk_order = NULL; chunk_order_count = 0;
     pvs = NULL; pvs_count = pvs_words = 0; chunk_owner = NULL;
     max_chunk_vertices = 0;
@@ -9127,7 +9158,7 @@ static void draw_chunk(const bsp_chunk *c) {
             if (dyn_lights_on || weapon_world_on) dyn_chunk(c, src);   /* OBJECT LIGHTING FULL: the dynamic lights within reach; ROOM + WEAPONS: the weapons' (#437) */
             CHEST_CHUNK(c, src);   /* Cortana's chest light (F-CORTANA-CHEST-LIGHT) */
         }
-        if (kind == 0 && material_detail_texture && chunk_flash_d <= detail_pool_sq()) {
+        if (kind == 0 && detail_world_live && chunk_flash_d <= detail_pool_sq()) {
             if (bsd_list) { const uint64_t t0 = timer_us_gettime64(); detail_store(c); bsd_dst_chunk += (uint32_t)(timer_us_gettime64() - t0); }
             else detail_store(c);
         }
@@ -30967,10 +30998,25 @@ static int bump_setup(const bsp_chunk *c) {
     return 1;
 }
 
+/* 1 when the material has a layer the detail pass can draw: a texture in a slot, or a
+ * normal-map candidate. */
+static int detail_material_has_layer(uint16_t material) {
+    const int *slot = material_detail_texture[material];
+    if (slot[0] >= 0 || slot[1] >= 0)
+        return 1;
+#if TORCH_C
+    if (material_c_slot) {
+        const int8_t *c_slot = &material_c_slot[material * 2u];
+        if (c_slot[0] >= 0 || c_slot[1] >= 0)
+            return 1;
+    }
+#endif
+    return 0;
+}
 
 static void draw_detail(void) {
     if (CPERF_OFF(CP_DETAIL)) return;   /* CINEMA PERF */
-    if ((!material_detail_texture && !model_detail_count) || verts_left <= DETAIL_RESERVE + 6)
+    if ((!detail_world_live && !model_detail_count) || verts_left <= DETAIL_RESERVE + 6)
         return;
     detail_mode = 1;
     draw_alpha = 255;
@@ -31013,13 +31059,16 @@ static void draw_detail(void) {
     const float flow_far = far_gameplay < FLOW_REACH ? far_gameplay : FLOW_REACH, flow_far_sq = flow_far * flow_far;
     const float far_sq = detail_far_sq > bump_far_sq ? detail_far_sq : bump_far_sq;
     const float loop_far_sq = flow_materials && flow_far_sq > far_sq ? flow_far_sq : far_sq;
-    for (uint32_t k = 0; material_detail_texture && world && k < chunk_order_count && verts_left > 6; k++) {
+    const int world_live = detail_world_live && world;
+    for (uint32_t k = 0; world_live && k < chunk_order_count && verts_left > 6; k++) {
         float d = chunk_order[k].d;
         if (d > loop_far_sq)
             break;   /* sorted nearest first: everything after is farther */
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         if (k >= op_world_end)
             break;   /* the opaque pass drew nothing from here on */
+        if (!detail_material_has_layer(c->material))
+            continue;   /* the bake left this material no layer: nothing to look up or draw */
         const bsp_world_env *wrow = flow_row(c->material);   /* flowing water: a translucent surface, its moving picture is this pass's layer 0, out to FLOW_REACH */
         if (d > (wrow ? flow_far_sq : far_sq))
             continue;
@@ -32026,7 +32075,8 @@ static void draw_list(int translucent) {
     PROFILE_JOB(FP_MODELS, MOD_TIMED(0, draw_viewmodel(translucent)));   /* first: the vertex budget must not starve it */
     cperf_vmark(CV_VIEW);
     if (translucent)
-        PROFILE_JOB(FP_DETAIL, draw_lm_layer());   /* next: every chunk lm_take drew white gets its per-pixel lightmap (src/lmlayer.h) */
+        /* next: every chunk lm_take drew white gets its per-pixel lightmap (src/lmlayer.h) */
+        DETAIL_SPLIT(DS_LM, draw_lm_layer());
     cperf_vmark(CV_LM);
     if (!translucent)
         PROFILE_JOB(FP_MODELS, MOD_TIMED(1, draw_models(0)));            /* objects and characters before the world, capped at OBJECT_VERTEX_BUDGET so the world keeps the rest */
@@ -32175,19 +32225,22 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_plasma_floor()));
         cperf_vmark(CV_FX);
 #if DETAIL_PASS
-        PROFILE_JOB(FP_DETAIL, draw_detail());   /* last: the rest of the list keeps its budget */
+        DETAIL_SPLIT(DS_DETAIL, draw_detail());   /* last: the rest of the list keeps its budget */
         { uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
-          PROFILE_JOB(FP_DETAIL, draw_world_reflections());
+          DETAIL_SPLIT(DS_REFLECT, draw_world_reflections());
           if (show_stats) prof_refl_us += (uint32_t)(timer_us_gettime64() - t0); }
 #if !DCE_MULTIPLAYER
         detail_spread_on = a30_layer_spread();   /* A30 CUT 1: here, not in the F82 body (a10 display lock) */
 #endif
-        PROFILE_JOB(FP_DETAIL, draw_self_illum());   /* B3: the BSP's senv self-illumination (screens, lights) */
+        /* B3: the BSP's senv self-illumination (screens, lights) */
+        DETAIL_SPLIT(DS_SELFILLUM, draw_self_illum());
 #if !DCE_MULTIPLAYER
         detail_spread_on = 0; detail_imax = 0.0f;
 #endif
-        PROFILE_JOB(FP_DETAIL, draw_space_glow());   /* #103: the Autumn exterior's engine and running-light glow (a10_space) */
-        PROFILE_JOB(FP_DETAIL, draw_planar_fog());   /* OpenCE's world fog pass (the a10a smoke), after the surfaces' passes */
+        /* #103: the Autumn exterior's engine and running-light glow (a10_space) */
+        DETAIL_SPLIT(DS_SPACEGLOW, draw_space_glow());
+        /* OpenCE's world fog pass (the a10a smoke), after the surfaces' passes */
+        DETAIL_SPLIT(DS_FOG, draw_planar_fog());
 #endif
         cperf_vmark(CV_PASSES);
     }
@@ -33336,6 +33389,16 @@ static void cperf_second(uint64_t now_us, uint64_t gpu_ns) {
            us[FP_PRESENT] / ms, gpu_n ? (double)gpu / (1.0e6 * gpu_n) : 0.0,
            (unsigned long)(v[CV_VIEW] / frames), (unsigned long)(v[CV_MODELS_OP] / frames), (unsigned long)(v[CV_BSP_OP] / frames), (unsigned long)(v[CV_LM] / frames),
            (unsigned long)(v[CV_BSP_TR] / frames), (unsigned long)(v[CV_MODELS_TR] / frames), (unsigned long)(v[CV_FX] / frames), (unsigned long)(v[CV_PASSES] / frames), cperf_off);
+#if SERIAL_VERBOSE
+    if (match) {
+        printf("CPERF detail split ms: lm %.1f detail %.1f reflect %.1f"
+               " selfillum %.1f spaceglow %.1f fog %.1f\n",
+               (double)detail_split_us[DS_LM] / ms, (double)detail_split_us[DS_DETAIL] / ms,
+               (double)detail_split_us[DS_REFLECT] / ms, (double)detail_split_us[DS_SELFILLUM] / ms,
+               (double)detail_split_us[DS_SPACEGLOW] / ms, (double)detail_split_us[DS_FOG] / ms);
+        shz_memset8(detail_split_us, 0, sizeof(detail_split_us));
+    }
+#endif
     if (match) tex_swap_row();
     if (match) bench_bots_row((double)total / ms);
 #if DCE_MULTIPLAYER && SERIAL_VERBOSE
@@ -34792,6 +34855,9 @@ static void video_apply_options(const video_t *video) {
     dd_applied = -1.0f;
     if (firefight_mode && video_draw_scale[scenery_option] > FF_DRAW_SCALE) scenery_option = 0;   /* FIREFIGHT: the world at 30% whatever the quality (video_draw_scale[0]); the scenery goes low with it */
     draw_scale = video_draw_scale[scenery_option];
+    dd_user_scale = draw_scale;
+    dd_user_strong = dd_strong;
+    dd_cave_live = 0;
     far_gameplay = map_far * draw_scale;
     model_far = MODEL_FAR_BASE * draw_scale;
     pickup_far_static = model_far;   /* pickup_reach: the menu's DRAW DISTANCE, DYNAMIC never lowers it */
@@ -34888,6 +34954,9 @@ static void video_apply_options(const video_t *video) {
     tex_cap_on = video && (video_preset_of(saved) == VIDEO_PRESET_PERFORMANCE || (WIDE_TEXCAP && screen_wide));   /* 128 px actors + landscape: Performance, and 768x480 (its pool is 453 KB smaller) (texcap.h) */
     detail_far = video_detail_distance[video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT,
                                                     VIDEO_DETAIL_DISTANCE_DEFAULT)];
+    dd_user_detail = detail_far;
+    dd_detail_cut = 0;
+    detail_structure_grain = video && video_preset_of(saved) == VIDEO_PRESET_FIDELITY;
     if (dd_on)   /* S3 (dyndist.h, off: DYN_S3_ENABLE): DRAW DISTANCE DYNAMIC would walk the detail distance down from this value to 6 wu (never OFF: the uploads at load test > 0); dd_frame writes detail_far */
         dyndist_detail(&dd_ctl, video_detail_distance, video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT, VIDEO_DETAIL_DISTANCE_DEFAULT));
 #if SHADERS_TEST
@@ -38155,6 +38224,71 @@ static void dd_cine_frame(void) {
         printf("CINE DYN: cut %u, pct %.0f -> %.0f, ms %.1f, %s, %u extras\n", dd_cine.cuts, (double)was, (double)dd_cine.pct, (double)dd_cine.ema_ms, kind == 2 ? "in-level" : "baked", kind == 1 ? dd_cine_extras() : 0u);
 }
 
+/* The cave rule: while the player is under a cave roof (ug_frame) the draw distance runs the
+ * STRONG controller whatever the setting says. Nothing is saved and the menu row never shows
+ * it. A fixed setting starts the controller at its own value and walks back to it after the
+ * cave. */
+static void dd_set_mode_fields(int strong) {
+    dd_ctl.floor_pct = strong ? DYN_FLOOR_PCT : DYN_MILD_FLOOR_PCT;
+    dd_ctl.down_s = strong ? DYN_STRONG_DOWN_S : DYN_DOWN_S;
+    dd_ctl.lerp_s = strong ? DYN_STRONG_LERP_S : DYN_LERP_S;
+}
+
+static void dd_apply_scale(float scale) {
+    draw_scale = scale;
+    far_gameplay = map_far * scale;
+    model_far = MODEL_FAR_BASE * scale;
+    card_far = CARD_FAR_BASE * scale;
+}
+
+static void dd_cave_start(void) {
+    const float user_pct = dd_user_scale * 100.0f;
+    dyndist_reset(&dd_ctl);
+    dyndist_set_ceiling(&dd_ctl, dd_map_ceiling());
+    dd_set_mode_fields(1);
+    dd_ctl.pct = user_pct < dd_ctl.max_pct ? user_pct : dd_ctl.max_pct;
+    dd_ctl.target = dd_ctl.pct;
+    dd_applied = -1.0f;
+    dd_cave_live = 1;
+}
+
+/* Entering the cave, or coming back into it while the walk back out is still running
+ * (the map's ceiling applies again). */
+static void dd_cave_enter(void) {
+    if (!dd_cave_live) {
+        dd_cave_start();
+        return;
+    }
+    const float ceiling = dd_map_ceiling();
+    dd_ctl.max_pct = ceiling < DYN_MAX_PCT ? ceiling : DYN_MAX_PCT;
+}
+
+/* Outside the cave a fixed setting walks the controller back to its own value, then drops
+ * the controller. 1: the cave rule is done. */
+static int dd_cave_leave(void) {
+    const float user_pct = dd_user_scale * 100.0f;
+    dd_ctl.max_pct = DYN_MAX_PCT;
+    dd_ctl.target = user_pct;
+    if (shz_fabsf(dd_ctl.pct - user_pct) >= 0.05f)
+        return 0;
+    dd_cave_live = 0;
+    dd_applied = -1.0f;
+    dd_apply_scale(dd_user_scale);
+    return 1;
+}
+
+/* In the cave the detail pass is off. Outside it the setting's own value returns. */
+static void dd_cave_detail(int in_cave) {
+    if (!in_cave) {
+        if (dd_detail_cut)
+            detail_far = dd_user_detail;
+        dd_detail_cut = 0;
+        return;
+    }
+    detail_far = 0.0f;
+    dd_detail_cut = 1;
+}
+
 static void dd_frame(void) {
     /* S1's shed flag reaches dd_ctl every frame, held or not, DRAW DISTANCE DYNAMIC or not (dyndist_s1_active; no draw reads it since F-FP-ARMS-NO-DETAIL). Without
      * DRAW DISTANCE DYNAMIC only S1's inputs are set (S2 / S3 absent, dd_ctl is not stepped). shed = framefar.h hands_shed: set on S1's first step, cleared after its last,
@@ -38163,16 +38297,23 @@ static void dd_frame(void) {
     dyndist_s1_shed(&dd_ctl, frame_far_hands_shed && frame_far_hands_live());   /* cleared off DYNAMIC, outside campaign play (FIREFIGHT / OUTPOST), held frames */
     if (cinema_mode || cinematic_on) { if (!gallery_on && !pause_active) dd_cine_frame(); return; }   /* #337: a scene steps at its cuts only */
     if (dd_cine_live) dd_cine_end();
-    if (!dd_on || gallery_on || pause_active || !frame_profile.last_total) return;
+    if (gallery_on || pause_active || !frame_profile.last_total) return;
+    const int in_cave = !firefight_mode && ug_frame();
+    dd_cave_detail(in_cave);
+    if (!dd_on && !dd_cave_live && !in_cave) return;
     const uint64_t idle = frame_profile.last_us[FP_VBLANK] + frame_profile.last_us[FP_OVERLAY];
     const uint64_t total = frame_profile.last_total;
     if (total > 100000) return;   /* a load or other hitch is not the scene's cost */
-    dyndist_stages(&dd_ctl, frame_far_on, frame_far_sat, player_vehicle >= 0, ug_frame());
+    if (!dd_on && in_cave)
+        dd_cave_enter();
+    dd_set_mode_fields(in_cave || dd_user_strong);
+    dyndist_stages(&dd_ctl, frame_far_on, frame_far_sat, player_vehicle >= 0, in_cave);
     const float dd_was = dd_ctl.target;
     const int dd_detail_was = dd_ctl.detail_idx;
     dyndist_update(&dd_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f);
     if (dd_ctl.target != dd_was) dyn_step_row("S2 pct", dd_ctl.target, dd_ctl.ema_ms);
     if (dd_ctl.detail_idx != dd_detail_was) dyn_step_row("S3 wu", dd_ctl.detail_table[dd_ctl.detail_idx], dd_ctl.ema_ms);
+    if (!dd_on && !in_cave && dd_cave_leave()) return;
 #if SHADERS_TEST
     if (dd_ctl.detail_on && !detail_force_wu) detail_far = dd_ctl.detail;
 #else
@@ -38185,7 +38326,7 @@ static void dd_frame(void) {
         model_far = MODEL_FAR_BASE * draw_scale;
         card_far = CARD_FAR_BASE * draw_scale;
     }
-    menu_dyndist_live_pct = (int)(dd_ctl.pct + 0.5f);
+    if (dd_on) menu_dyndist_live_pct = (int)(dd_ctl.pct + 0.5f);
     static uint32_t log_ms;
     const uint32_t now = (uint32_t)timer_ms_gettime64();
 #if SHADERS_TEST
@@ -57970,6 +58111,46 @@ static int mp_native_postgame_poll(mp_run_t *r) {
     mp_native_postgame_begin(r);
     return 1;
 }
+/* The title of the multiplayer map the host's settings name (its id), NULL when this build
+ * has no such map. */
+static const char *mp_native_map_title(const char *id) {
+    for (unsigned i = 0; map_mp(MAP_MP_FIRST + i); i++) {
+        const map_mp_t *mm = map_mp(MAP_MP_FIRST + i);
+        if (!strcmp(mm->info.id, id)) return mm->info.title;
+    }
+    return NULL;
+}
+/* The game type name of the host's engine number (OpenCE game_engine.h: 1 CTF, 2 Slayer,
+ * 3 Oddball, 4 King, 5 Race), NULL for any other. */
+static const char *mp_native_mode_name(uint32_t engine) {
+    static const char *const names[] = { NULL, "CTF", "SLAYER", "ODDBALL", "KING", "RACE" };
+    return engine < sizeof names / sizeof names[0] ? names[engine] : NULL;
+}
+#define MP_NEXT_KEY_MAP 32   /* the map id kept to tell whether the line must be formatted again */
+/* The report's next-match line (mp_carnage.h). The seconds are the host's lobby count while
+ * it is heard (Delta packet 7); the map and mode only once the lobby holds a new settings
+ * record. Formatted when the seconds, map or mode change, not every frame. */
+static const char *mp_native_next_line(const mp_run_t *r) {
+    static char line[MP_CARNAGE_NEXT_LEN], shown_map[MP_NEXT_KEY_MAP];
+    static unsigned shown_secs = ~0u;
+    static uint32_t shown_engine = ~0u;
+    const opence_lobby_t *l = r->native->lobby;
+    const opence_session_t *s = &l->session;
+    const unsigned secs = menu_native_starts_in(s->countdown, l->countdown_ms, net_link_ms());
+    const int announced = s->phase == OPENCE_LOBBY && s->settings_valid;
+    const char *id = announced ? opence_settings_map(&s->settings) : "";
+    const uint32_t engine = announced ? opence_settings_engine(&s->settings) : 0u;
+    const int same_map = !strncmp(id, shown_map, MP_NEXT_KEY_MAP - 1);
+    if (secs == shown_secs && engine == shown_engine && same_map)
+        return line;
+    shown_secs = secs;
+    shown_engine = engine;
+    snprintf(shown_map, sizeof shown_map, "%s", id);
+    const char *title = id[0] ? mp_native_map_title(id) : NULL;
+    const char *mode = mp_native_mode_name(engine);
+    mp_carnage_next_text(line, sizeof line, title ? LH(title) : NULL, mode ? LH(mode) : NULL, secs);
+    return line;
+}
 #endif /* POC-ONLY END */
 /* A stall between two polls of the network is what a dedicated server reports as "console not responding". Print each gap over the limit, at most MP_POLL_GAP_ROWS times a boot. */
 #define MP_POLL_GAP_MS 1500u
@@ -58061,14 +58242,25 @@ static void mp_carnage_frame_draw(int in_pause) {
     const char *title = mi ? mi->title : "";
     const int rec_room = crt_filter_mode() == VIDEO_CRT_GRAMPA;   /* #231: the report's rows on the Halo LARGE face, bigger (mp_carnage.h); the scoreboard keeps Saira */
     mw_mp_saira = !rec_room;   /* F-MP-SAIRA: the report and the scoreboard on Saira while the match holds the pak */
+    const char *next_line = NULL;
+#if DCE_OPENCE_WORLD_PROBE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    /* POC-ONLY BEGIN */
+    if (!in_pause && mp_mode == 3 && mp_run)
+        next_line = mp_native_next_line(mp_run);
+#endif /* POC-ONLY END */
     if (in_pause) mp_carnage_draw(gallery_mw(), &mp_live->game, title, MP_CARNAGE_PAUSE, theme, rec_room);
-    else if (mp_live->game.over && mp_run && mp_run->end_ticks >= MP_LEVEL_POSTGAME_DELAY_TICKS)
-        mp_carnage_draw(gallery_mw(), &mp_live->game, title, mp_run->end_ticks >= MP_LEVEL_PROMPT_TICKS ? (mp_mode == 2 ? MP_CARNAGE_PROMPT_ROOM : MP_CARNAGE_PROMPT) : MP_CARNAGE_WAIT, theme, rec_room);
+    else if (mp_live->game.over && mp_run && mp_run->end_ticks >= MP_LEVEL_POSTGAME_DELAY_TICKS) {
+        const int prompt_up = mp_run->end_ticks >= MP_LEVEL_PROMPT_TICKS;
+        const int prompt = mp_mode == 2 ? MP_CARNAGE_PROMPT_ROOM : MP_CARNAGE_PROMPT;
+        const int mode = prompt_up ? prompt : MP_CARNAGE_WAIT;
+        mp_carnage_draw_next(gallery_mw(), &mp_live->game, title, mode, theme, rec_room,
+                             next_line);
+    }
     else if (mp_live->game.over || mp_score_held) { mw_mp_saira = !rec_room; mp_scoreboard_draw(gallery_mw(), &mp_live->game, theme, rec_room); }   /* 11-10: the scoreboard too */
     mw_mp_saira = 0;
 }
-/* Once a frame: the postgame report's prompt is up and A (pick game: the MULTIPLAYER page) or B (quit: MAIN, mp_quit) was pressed (game_engine.c:5349-5369,
- * no timeout). 1: leave. */
+/* Once a frame: the postgame report's prompt is up and B (LEAVE: MAIN, mp_quit) was pressed.
+ * A does nothing on the report (a room's report ends by its clock). 1: leave. */
 static int mp_end_frame(void) {
     static unsigned prev = ~0u;
     /* #571: no poll before the prompt. A poll here took the mouse movement of the blanks since the frame's own poll, and the look never saw it. prev ~0u: a button
@@ -58078,13 +58270,10 @@ static int mp_end_frame(void) {
     const unsigned input = controls_dc_menu_input(&have);
     const unsigned edge = input & ~prev;
     prev = input;
-    if (edge & INPUT_BACK) {
-        mp_quit = 1;
-        mp_leave_by = "report B";
-    } else if (edge & INPUT_ACCEPT) {
-        mp_leave_by = "report A";
-    }
-    return (edge & (INPUT_ACCEPT | INPUT_BACK)) != 0;
+    if (!(edge & INPUT_BACK)) return 0;
+    mp_quit = 1;
+    mp_leave_by = "report B";
+    return 1;
 }
 int level_mp_quit(void) { const int q = mp_quit; mp_quit = 0; return q; }   /* read once: a match that did not start reads 0 */
 #define MP_ITEM_PATHS 32
