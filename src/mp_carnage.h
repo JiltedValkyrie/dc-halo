@@ -132,7 +132,7 @@ static inline int mp_carnage_visible(const mp_carnage_row_t *rows, int n, int16_
 #define MP_CARNAGE_TEAM_COL_WASH 69  /* 25 % of the column */
 
 /* One team column's tab stops from its left edge: place, name, score, kills, assists, deaths. */
-static const int16_t mp_carnage_team_stop[7] = { 6, 36, 146, 196, 222, 248, 272 };
+#define MP_CARNAGE_TEAM_STOPS { 6, 36, 146, 196, 222, 248, 272 }
 
 /* A team game past 16 rows: red on the left, blue on the right, 16 rows each at most. */
 static inline void mp_carnage_team_columns(const mw_sink_t *s, const mp_game_t *g,
@@ -141,13 +141,14 @@ static inline void mp_carnage_team_columns(const mw_sink_t *s, const mp_game_t *
                                            const unsigned best[3]) {
     const char *head[6] = { mp_hud_text(67), mp_hud_text(68), mp_carnage_score_name(g),
                             mp_hud_text(69), mp_hud_text(70), mp_hud_text(71) };
+    const int16_t st[7] = MP_CARNAGE_TEAM_STOPS;
     int at[2] = { 0, 0 };
     char value[16];
     for (int t = 0; t < 2; t++) {
         const int x = t ? MP_CARNAGE_TEAM_COL_X1 : MP_CARNAGE_TEAM_COL_X0;
         for (int c = 0; c < 6; c++) {
-            const int cx = x + mp_carnage_team_stop[c];
-            const int cw = mp_carnage_team_stop[c + 1] - mp_carnage_team_stop[c] - 4;
+            const int cx = x + st[c];
+            const int cw = st[c + 1] - st[c] - 4;
             const char *h = head[c] ? head[c] : "";
             mw_text_fit(s, MW_FONT_SMALL, cx, 122, h, MW_MUTE, cw, 100, 70, 0);
         }
@@ -161,7 +162,6 @@ static inline void mp_carnage_team_columns(const mw_sink_t *s, const mp_game_t *
         const int x = team ? MP_CARNAGE_TEAM_COL_X1 : MP_CARNAGE_TEAM_COL_X0;
         const int y = MP_CARNAGE_ROW_TOP + at[team]++ * MP_CARNAGE_ROW_PITCH;
         const int b = y + 12;
-        const int16_t *st = mp_carnage_team_stop;
         mp_carnage_card(s, x, y, MP_CARNAGE_TEAM_COL_W, MP_CARNAGE_ROW_H, team,
                         MP_CARNAGE_TEAM_COL_WASH, who == 0);
         if (who == 0)
