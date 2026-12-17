@@ -1116,7 +1116,8 @@ enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 enum { MP_CUSTOM_NAME, MP_CUSTOM_COLOUR, MP_CUSTOM_SEX, MP_CUSTOM_DONE, MP_CUSTOM_ROWS };   /* 11-04: NAME, COLOUR, SEX */
 #define MENU_MP_ARMOURS 18   /* OpenCE profile_color_table rows (src/mp_colours.h MP_PROFILE_COLOURS; main.c asserts it) */
 #define MENU_MP_ARMOUR_BITS 63u
-#define MENU_MP_ARMOUR_DEFAULT 0u   /* the fixed first-run ARMOUR row (white); never random */
+#define MENU_MP_ARMOUR_DEFAULT 0u   /* the row a match uses when none is stored (white); a new player gets a random row at boot (main.c) */
+int menu_mp_name_rejected(void);   /* 1 while the last typed name was refused as reserved (the NAME note says so) */
 enum { MENU_MP_SEX_UNSET, MENU_MP_SEX_MALE, MENU_MP_SEX_FEMALE };   /* mp_armour >> 6 (3 reads as MALE) */
 static inline int menu_mp_female(const menu_t *m) { return m->mp_armour >> 6 ? m->mp_armour >> 6 == MENU_MP_SEX_FEMALE : m->op.gender == OPS_GENDER_FEMALE; }
 static inline int menu_mp_armour(const menu_t *m) { return m->mp_armour & MENU_MP_ARMOUR_BITS ? (m->mp_armour & MENU_MP_ARMOUR_BITS) - 1 : 0; }   /* the row; main.c seeds an unset one at boot (0-2 random, the brief) */

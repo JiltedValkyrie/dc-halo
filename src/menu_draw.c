@@ -3338,7 +3338,7 @@ static void page_mp_custom(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     c.foot = plate_y - 16;
     switch (row) {
-    case MP_CUSTOM_NAME: c.name = "NAME"; c.value = tag; c.note = "Up to eight characters. Other players see it on your plate."; break;
+    case MP_CUSTOM_NAME: c.name = "NAME"; c.value = tag; c.note = menu_mp_name_rejected() ? "That name is reserved. Your old name stays." : "Up to eight characters. Other players see it on your plate."; break;
     case MP_CUSTOM_COLOUR: c.name = "COLOUR"; c.value = shades[armour]; c.adjustable = 1; c.note = "Your shade in free-for-all. Team games use the team colour."; break;
     case MP_CUSTOM_SEX:
         c.name = "SEX"; c.value = genders[female]; c.adjustable = 1; c.options = genders; c.option_count = 2; c.option_current = female;

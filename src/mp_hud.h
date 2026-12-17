@@ -32,6 +32,7 @@
 #include <string.h>
 #include "lang.h"   /* LH: the table's words (H, read with the match: level.c lang_level_open) */
 #include "mp_engine.h"
+#include "mp_player_name.h"   /* MP_BOT_NAME_LIST */
 #include "dce_mem.h"
 
 /* ---- the words (text/text_group.c fallback_multiplayer_game_text_strings, indices 36..101) ---- */
@@ -263,8 +264,7 @@ static inline int mp_hud_format(char *out, int cap, const char *format, const mp
  * so each side mixes Covenant and UNSC names. A side with more bots than its rows (7 bots, the human on red: 4 blue bots) takes the first row nobody has. */
 #define MP_BOT_NAME_ROWS 14   /* = MP_PERSONA_COUNT (mp_bot.h): name row = persona row */
 /* LANG DEV BEGIN: the bot names, never translated (no table rows) */
-static const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { "Gad8008", "AceReddick", "Baronmind", "Knuckles", "Amy", "Belladonna", "Valkyrie",
-                                                                "Hazuki", "Sandbagger", "Tails", "Kitten", "Razorwind", "Sonic", "Asmonbald" };   /* her names (2026-11-09, handles and characters), by persona row:
+static const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { MP_BOT_NAME_LIST };   /* her names (2026-11-09, handles and characters), by persona row:
     * Zealot, Ultra, Ranger, Bravo, Echo, Kilo, Tango, Foxtrot, Major, Yankee, Delta, Razorwind, Hog, Grunt. 10 characters at most (the human callsign takes 12, NET_NAME_LEN):
     * the scoreboard name column is 108 px, Belladonna 74 px in the SMALL font, 73 in Saira 14 */
 /* LANG DEV END */

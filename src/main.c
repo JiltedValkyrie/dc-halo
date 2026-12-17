@@ -13,6 +13,8 @@
 #include "version.h"
 #include "audio.h"
 #include "dce_mem.h"
+#include "mp_player_name.h"   /* the first-run name pool */
+#include <time.h>
 #if defined(DCE_DISC_GATE) && DCE_DISC_GATE
 #include "dialogue.h"   /* DISCOGRAPHY: the fight copies (discog_host) */
 #endif
@@ -807,10 +809,14 @@ int main(int argc, char **argv) {
     if (menu.train_report.merged) outpost_store();   /* a merge is written now, at the quiet start (a card with no room keeps the RAM copy) */
     menu.op = outpost;   /* the menu edits its own copy; it is written back below */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    /* UI-09: first run, fixed default row; kept on the VMU */
+    /* First run: one random colour row and, with no saved name, one random name from the pool.
+     * Both are written to the VMU, so they are never rolled again. */
     if (!(menu.mp_armour & MENU_MP_ARMOUR_BITS)) {
+        const uint32_t roll = (uint32_t)time(NULL) ^ (uint32_t)timer_us_gettime64();
         const unsigned keep = menu.mp_armour & ~MENU_MP_ARMOUR_BITS;
-        menu.mp_armour = (uint8_t)(keep | (1u + MENU_MP_ARMOUR_DEFAULT));
+        menu.mp_armour = (uint8_t)(keep | (1u + roll % MENU_MP_ARMOURS));
+        if (!menu.mp_name[0])
+            mp_name_pick(menu.mp_name, roll / MENU_MP_ARMOURS);
         menu.dirty = 1;
     }
 #endif

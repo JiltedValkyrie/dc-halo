@@ -16,6 +16,7 @@ int menu_mp_spectate;
 #include "campaign.h"
 #include "profile.h"   /* #23 ACHIEVEMENTS / #33 SKULLS pages: the profile (profile_save.h) */
 #include "dce_mem.h"
+#include "mp_player_name.h"   /* reserved callsigns */
 prf_state_t profile;   /* the one profile of the session (profile.h); profile_vmu.c loads and writes it, level.c earns into it. Defined here so every build that has the menu has it */
 #include <stdio.h>
 #include <string.h>
@@ -964,7 +965,31 @@ static int menu_mp_lobby_page_turn(menu_t *m, unsigned pressed) {
     else if ((pressed & INPUT_TAB_NEXT) && m->mp_lobby_page + 1u < pages) m->mp_lobby_page++;
     return m->mp_lobby_page != was;
 }
+/* The name as it was when the editor opened, and whether the last edit was refused. */
+static char mp_name_before[MENU_MP_NAME_LEN + 1];
+static uint8_t mp_name_refused;
+
+int menu_mp_name_rejected(void) {
+    return mp_name_refused;
+}
+
+static void mp_name_edit_begin(const menu_t *m) {
+    dce_memcpy(mp_name_before, m->mp_name, sizeof(mp_name_before));
+    mp_name_refused = 0;
+}
+
+/* Leaving the name editor: a reserved name is put back to the one the editor opened with. */
+static void mp_name_edit_end(menu_t *m) {
+    m->profile_edit = 0;
+    if (!mp_name_reserved(m->mp_name))
+        return;
+    dce_memcpy(m->mp_name, mp_name_before, sizeof(m->mp_name));
+    mp_name_refused = 1;
+}
+
 static int mp_custom_leave(menu_t *m) {
+    if (m->profile_edit)
+        mp_name_edit_end(m);
     m->profile_edit = 0;
     m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_CUSTOM;
     return MENU_BACK;
@@ -1976,7 +2001,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->page == PAGE_MP_CUSTOM && m->profile_edit) {   /* UI-09 NAME: the TAG editor widened to 8 (UP / DOWN the letter, LEFT / RIGHT the next, A or B done; FRIENDS_BRIEF) */
         m->profile_pos = clamp(m->profile_pos, 0, MENU_MP_NAME_LEN - 1);
-        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->profile_edit = 0; return MENU_ACCEPT; }
+        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { mp_name_edit_end(m); return MENU_ACCEPT; }
         if (movement & (INPUT_UP | INPUT_DOWN)) { opp_tag_edit(m->mp_name, MENU_MP_NAME_LEN, (unsigned)m->profile_pos, (movement & INPUT_UP) ? 1 : -1); m->dirty = 1; return MENU_MOVE; }
         if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->profile_pos = (m->profile_pos + ((movement & INPUT_RIGHT) ? 1 : MENU_MP_NAME_LEN - 1)) % MENU_MP_NAME_LEN; return MENU_MOVE; }
         return MENU_SILENT;
@@ -2705,7 +2730,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_SILENT;
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        if (m->mp_custom_row == MP_CUSTOM_NAME) { m->profile_edit = 1; m->profile_pos = 0; return MENU_ACCEPT; }
+        if (m->mp_custom_row == MP_CUSTOM_NAME) { mp_name_edit_begin(m); m->profile_edit = 1; m->profile_pos = 0; return MENU_ACCEPT; }
         if (m->mp_custom_row != MP_CUSTOM_DONE) return MENU_SILENT;
         return mp_custom_leave(m);
     }
