@@ -57794,6 +57794,29 @@ static int mp_native_postgame_poll(mp_run_t *r) {
 /* A stall between two polls of the network is what a dedicated server reports as "console not responding". Print each gap over the limit, at most MP_POLL_GAP_ROWS times a boot. */
 #define MP_POLL_GAP_MS 1500u
 #define MP_POLL_GAP_ROWS 8u
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+/* Once a second in a running match: the bytes this console sent and received in that second.
+ * Test images only; the timer is read every 16th call, and counters that went back (a new match) restart the window. */
+#define MP_RATE_ROWS 600u
+#define MP_RATE_CLOCK_EVERY 16u
+static void mp_rate_note(uint32_t sent, uint32_t received) {
+    static uint32_t last_ms, last_sent, last_received;
+    static unsigned said, calls;
+    if (++calls % MP_RATE_CLOCK_EVERY) return;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    if (now - last_ms < 1000u) return;
+    const int reset = sent < last_sent || received < last_received;
+    if (last_ms && !reset && said < MP_RATE_ROWS) {
+        said++;
+        printf("XPRATE: sent %lu B, received %lu B in %lu ms\n",
+               (unsigned long)(sent - last_sent), (unsigned long)(received - last_received),
+               (unsigned long)(now - last_ms));
+    }
+    last_ms = now; last_sent = sent; last_received = received;
+}
+#else
+#define mp_rate_note(sent, received) ((void)0)
+#endif
 static void mp_poll_gap_note(unsigned finished, unsigned phase) {
     static uint32_t last_ms;
     static unsigned said;
@@ -57815,6 +57838,7 @@ static void mp_level_poll(void) {
         opence_lobby_t *l=mp_run->native.lobby;
 #endif /* POC-ONLY END */
         mp_poll_gap_note((unsigned)l->finished, (unsigned)l->phase);
+        mp_rate_note(l->transport.sent_bytes, l->transport.received_bytes);
         opence_lobby_poll(l);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         /* Host-ended match: the report, not CONNECTION LOST. #244 D1: an orderly close leaves no failure (opence_lobby.c postgame_end, F-XP-POSTGAME-EXIT);

@@ -35,6 +35,8 @@ int net_link_error(void) { return NET_E_DHCP; }
 int net_link_trying(void) { return link_state==NET_L_STARTING?NET_LINK_BBA:0; }
 uint32_t net_link_tx_dropped(void) { return 0; }
 int net_link_type(void) { return NET_LINK_BBA; }
+int net_link_w5500(void) { return 0; }
+int net_link_ether(void) { return 0; }
 uint32_t net_link_ip(void) { return 0x0a000002; }
 uint16_t net_link_port(void) { return 5151; }
 int net_link_set_port(uint16_t p) { (void)p;return 0; }

@@ -50,6 +50,8 @@ int net_link_state(void) {
 }
 int net_link_error(void) { return links[mock_cur].error; }
 uint32_t net_link_tx_dropped(void) { return 0; }
+int net_link_w5500(void) { return 0; }
+int net_link_ether(void) { return 0; }
 int net_link_type(void) { return links[mock_cur].state == NET_L_UP ? links[mock_cur].type : NET_LINK_NONE; }
 uint32_t net_link_ip(void) { return links[mock_cur].state == NET_L_UP ? links[mock_cur].ip : 0; }
 uint16_t net_link_port(void) { return links[mock_cur].port; }

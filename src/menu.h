@@ -51,6 +51,8 @@ typedef struct {
     net_match_t match;                      /* JOIN: the host's setup from WELCOME */
     net_play_slot_t slots[NET_MAX_HUMANS];
     uint8_t capacity, vehicles;       /* humans this lobby takes (net_limits.h); this match has vehicles */
+    uint8_t ether;                    /* 0 BBA, 1 LAN adapter, 2 W5500 (net_link_ether): the link word on the connection line */
+    uint8_t w5500;                    /* the Ethernet found is a W5500 (net_link_w5500): the PLAYERS row stops at 8 */
     uint8_t round_room;               /* host: this room came back from a match with its guests (CHANGE GAME row) */
     uint8_t held;                     /* F-NET-CONNECT-FIRST: the MULTIPLAYER menus hold an UP (or dialling) link with no session on it: B on the hub disconnects at once, CROSSPLAY stays free */
 } menu_net_view_t;
@@ -1276,7 +1278,7 @@ static inline int menu_mp_net_bots(const menu_t *m) { return menu_mp_bots_locked
 #define MENU_MP_CAP_SAFE 16
 static inline int menu_mp_cap(const menu_t *m) {
     const int modem = menu_mp_modem_host(m);
-    const int max = modem ? MENU_MP_CAP_MODEM_MAX : MENU_MP_CAP_BBA_MAX;
+    const int max = modem ? MENU_MP_CAP_MODEM_MAX : m->mp_net.w5500 ? 8 : MENU_MP_CAP_BBA_MAX;
     int cap = m->mp_cap > 0 ? m->mp_cap : (modem ? MENU_MP_CAP_MODEM_DEFAULT : MENU_MP_CAP_BBA_DEFAULT);
     if (cap > max) cap = max;
     if (cap < 2) cap = 2;
@@ -1285,7 +1287,7 @@ static inline int menu_mp_cap(const menu_t *m) {
 static inline int menu_mp_cap_step(const menu_t *m, int dir) {
     const int modem = menu_mp_modem_host(m);
     const int step = modem ? 1 : 2;
-    const int max = modem ? MENU_MP_CAP_MODEM_MAX : MENU_MP_CAP_BBA_MAX;
+    const int max = modem ? MENU_MP_CAP_MODEM_MAX : m->mp_net.w5500 ? 8 : MENU_MP_CAP_BBA_MAX;
     const int count = (max - 2) / step + 1;
     const int at = (menu_mp_cap(m) - 2) / step;
     return 2 + ((at + dir + count) % count) * step;

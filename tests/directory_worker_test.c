@@ -157,3 +157,5 @@ int main(void) {
 }
 /* directory_runtime reads it to judge rows for this console (src/net_limits.h); broadband here. */
 int net_link_type(void) { return 1; }
+int net_link_w5500(void) { return 0; }
+int net_link_ether(void) { return 0; }

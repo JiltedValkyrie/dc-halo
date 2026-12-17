@@ -51,4 +51,13 @@ static inline int net_limit_row_open(unsigned players, unsigned capacity, unsign
     const unsigned total = net_limit_total(flags);
     return players < (capacity < total ? capacity : total);
 }
+/* A W5500 (serial port Ethernet) console hosts 8 players at most and joins rooms of 16 at most. A BBA keeps the full limits. */
+#define NET_LIMIT_W5500_HOST_HUMANS 8u
+#define NET_LIMIT_W5500_CLIENT_ROOM 16u
+static inline unsigned net_limit_w5500_host(unsigned cap, int w5500) {
+    return w5500 && cap > NET_LIMIT_W5500_HOST_HUMANS ? NET_LIMIT_W5500_HOST_HUMANS : cap;
+}
+static inline int net_limit_w5500_room_ok(unsigned capacity, int w5500) {
+    return !w5500 || capacity <= NET_LIMIT_W5500_CLIENT_ROOM;
+}
 #endif

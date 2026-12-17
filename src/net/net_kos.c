@@ -58,6 +58,8 @@
 #include <dc/flashrom.h>
 #include <dc/modem/modem.h>
 #include <dc/net/broadband_adapter.h>
+#include <dc/net/lan_adapter.h>
+#include <dc/net/w5500_adapter.h>
 #include <kos/irq.h>
 #include <kos/mm.h>
 #include <kos/net.h>
@@ -275,6 +277,31 @@ static int net_bba_tx(netif_t *self, const uint8_t *data, int len, int blocking)
     return r;
 }
 static netif_t *net_bba_tx_dev;
+enum { NET_ETHER_BBA, NET_ETHER_LAN, NET_ETHER_W5500 };
+static uint8_t net_ether_kind;   /* which Ethernet the bring-up registered; every one reports NET_LINK_BBA */
+
+/* Register the Ethernet once: a BBA wins; with none, the Sega LAN adapter, then a W5500 (MACRAW). KOS registers each as a normal interface. */
+static int net_ether_register(void) {
+    static uint8_t registered, serial_probed;   /* serial_probed: no LAN adapter or W5500 answered once; not asked again this boot */
+    if (registered) return 0;
+    if (bba_init() >= 0) {
+        registered = 1;
+        return 0;
+    }
+    if (serial_probed) return -1;
+    if (la_init() >= 0) {
+        net_ether_kind = NET_ETHER_LAN;
+        registered = 1;
+        return 0;
+    }
+    if (w5500_adapter_init(NULL, true) < 0) {
+        serial_probed = 1;
+        return -1;
+    }
+    net_ether_kind = NET_ETHER_W5500;
+    registered = 1;
+    return 0;
+}
 
 #if defined(NET_LOG) && NET_LOG
 /* bba_init appends a static interface that net_shutdown never removes: registered once,
@@ -282,7 +309,7 @@ static netif_t *net_bba_tx_dev;
 static int net_bba_register(void) {
     static uint8_t registered;
     if (!registered) {
-        if (bba_init() < 0) return -1;
+        if (net_ether_register() < 0) return -1;
         registered = 1;
     }
     return 0;
@@ -378,11 +405,7 @@ static int net_up_bba(void) {
      * stops it but never unregisters it. Keep success across close/reopen, or a
      * second insertion corrupts the interface list. Failed detection may retry
      * on the next explicit open. Only the serialized net-up worker writes this. */
-    static uint8_t registered;
-    if (!registered) {
-        if (bba_init() < 0) return NET_E_NO_ADAPTER;
-        registered = 1;
-    }
+    if (net_ether_register() < 0) return NET_E_NO_ADAPTER;
 #endif
     if (net_init(net.static_ip.ip) < 0) {
         /* net_init can fail AFTER device activation but BEFORE net_initted
@@ -677,6 +700,7 @@ static void net_report(int st) {
     net_work_join();   /* done (it wrote the state last): its 16 KB stack back now, not at close */
     if (st == NET_L_UP) {
         const long used_kb = ((long)net.free_open - (long)net.free_up) / 1024;
+        printf("NET adapter: %s\n", net.type == NET_LINK_BBA ? (net_ether_kind == NET_ETHER_W5500 ? "W5500 (serial port)" : net_ether_kind == NET_ETHER_LAN ? "LAN adapter" : "BBA") : "modem");
         printf("NET link: up %s port %u after %lu ms%s, heap %ld KB used, %lu KB free\n", NET_LINK_NAME[net.type], (unsigned)net.port,
                (unsigned long)(net.t_up - net.t_open), net.type == NET_LINK_MODEM ? (net.ppp_thd ? ", ppp thread found" : ", ppp thread NOT found (32 KB stays)") : "",
                used_kb, (unsigned long)(net.free_up / 1024));
@@ -879,6 +903,8 @@ int net_lan_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
     return (int)n;
 }
 
+int net_link_ether(void) { return net.state == NET_L_UP && net.type == NET_LINK_BBA ? net_ether_kind : 0; }
+int net_link_w5500(void) { return net.state == NET_L_UP && net.type == NET_LINK_BBA && net_ether_kind == NET_ETHER_W5500; }
 uint32_t net_link_ip(void) {
     netif_t *dev = net_default_dev;
     if (net.state != NET_L_UP || !dev) return 0;

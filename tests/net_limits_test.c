@@ -54,6 +54,9 @@ int main(void) {
             CHECK(humans + net_limit_bots(NET_MAX_PLAYERS, humans, after) <= net_limit_total(after));
         }
     }
+    /* a W5500 host: 8 players at most; a W5500 client: rooms of 16 at most; a BBA keeps its limits */
+    CHECK(net_limit_w5500_host(32, 1) == 8 && net_limit_w5500_host(6, 1) == 6 && net_limit_w5500_host(32, 0) == 32);
+    CHECK(net_limit_w5500_room_ok(16, 1) && !net_limit_w5500_room_ok(17, 1) && net_limit_w5500_room_ok(32, 0));
     printf("net_limits: %d failures\n", failures);
     return failures != 0;
 }

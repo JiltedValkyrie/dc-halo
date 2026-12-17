@@ -1993,7 +1993,11 @@ static uint32_t net_q_colour(int quality) {
 #endif
     return quality == NET_Q_GOOD ? NET_DOT_GOOD : quality == NET_Q_OKAY ? MW_ACCENT : NET_DOT_BAD;
 }
-static const char *net_link_word(int link) { return link == NET_LINK_MODEM ? "DIAL-UP" : link == NET_LINK_BBA ? "BBA" : ""; }
+static const char *net_link_word(int link, int ether) {
+    if (link == NET_LINK_MODEM) return "DIAL-UP";
+    if (link != NET_LINK_BBA) return "";
+    return ether == 2 ? "W5500" : ether == 1 ? "LAN ADAPTER" : "BBA";
+}
 
 /* offline: the word when no link is open after a lost one (JOIN says OFFLINE, the others CONNECTION LOST); returns the x where it starts (its dot), 0 when none shows */
 static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *offline) {
@@ -2027,7 +2031,7 @@ static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *
     }
     const int base = md_lobby ? LOBBY_TITLE_Y : NET_IND_BASE;
     char t[48];
-    if (ms >= 0) lang_snprintf(t, sizeof(t), "%s  %s %d ms", word, net_link_word(v->link), ms); else lang_snprintf(t, sizeof(t), "%s", word);
+    if (ms >= 0) lang_snprintf(t, sizeof(t), "%s  %s %d ms", word, net_link_word(v->link, v->ether), ms); else lang_snprintf(t, sizeof(t), "%s", word);
     int r = md_lobby ? PANEL_VALUE_R : CARD_R - 8;
     net_bars(s, r - NET_BARS_W, base, bars, col);
     r -= NET_BARS_W + 8;
