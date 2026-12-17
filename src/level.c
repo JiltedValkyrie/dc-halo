@@ -7039,6 +7039,40 @@ static void portal_walk(int ci, const float r[4], int depth, const uint8_t *pvs_
         walk_open[ci] = 0;
 }
 
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+/* Once a second, test images only: why the portal rectangles narrow the view or not, and what each cull took out. */
+#define PORTAL_DIAG_ROWS 600u
+#define PORTAL_DIAG_CLOCK_EVERY 8u
+static const char *portal_off_reason(int inside_any) {
+    if (!portal_cull) return "portal cull off";
+    if (!pvs) return "no PVS";
+    if (!inside_any) return "camera outside every cluster";
+    if (!counts[5] || !counts[6]) return "no portals";
+    if (!portal_adj_items) return "no adjacency table";
+    return "on";
+}
+static void portal_diag_row(int inside_any, int home) {
+    static uint32_t last_ms;
+    static unsigned said, calls;
+    if (++calls % PORTAL_DIAG_CLOCK_EVERY) return;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    if (now - last_ms < 1000u || said >= PORTAL_DIAG_ROWS) return;
+    last_ms = now;
+    said++;
+    printf("XPPORTAL: rects %d (%s) home %d leaf %d pvs %u clusters of %u, after rects %u, "
+           "walks %lu incomplete %d overruns %lu, chunks drawn %lu, "
+           "culled: cone %lu, pvs-cell %lu, portal %lu, bypassed %lu\n",
+           portal_rects_on, portal_off_reason(inside_any), home, leaf_clusters != NULL,
+           (unsigned)vis_pvs_f, (unsigned)counts[1], (unsigned)vis_portal_f,
+           (unsigned long)portal_walks, portal_incomplete, (unsigned long)cull_ovf_f,
+           (unsigned long)frame_chunks, (unsigned long)cone_skipped_f,
+           (unsigned long)vis_culled_f, (unsigned long)cull_rej_f,
+           (unsigned long)cull_byp_f);
+}
+#else
+#define portal_diag_row(inside_any, home) ((void)0)
+#endif
+
 LEVEL_HOT
 static void compute_visibility(void) {
     dce_memset(visible, 0, sizeof(visible));
@@ -7142,6 +7176,7 @@ static void compute_visibility(void) {
             vis_bits[c >> 5] |= 1u << (c & 31);
             vis_portal_f++;
         }
+    portal_diag_row(inside_any, home);
 }
 
 static int chunk_in_view(const bsp_chunk *c, uint32_t index, int leak) {
