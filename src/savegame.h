@@ -17,7 +17,7 @@ _Static_assert(SAVE_WEAPON_KINDS == WPN_CE_TYPES, "a save holds the campaign wea
 #define SAVE_MIN_VERSION 6                       /* the oldest file save_unpack reads: version 6 has no player team, its allegiance word is expanded on read */
 #define SAVE_BLOCK 512
 #define SAVE_MAX_BLOCKS 30                       /* the plan: 30 VMU blocks or fewer, the file header and icon included */
-#define SAVE_FILE_OVERHEAD 1152                  /* vmu_pkg header (128) + one 32x32 4 bit icon (512 + palette 32), rounded up with the eyecatcher-free package */
+#define SAVE_FILE_OVERHEAD 1152 /* 128-byte header with palette and two 512-byte frames */
 #define SAVE_MAX_BYTES (SAVE_MAX_BLOCKS * SAVE_BLOCK - SAVE_FILE_OVERHEAD)
 #define SAVE_MAX_ACTORS 200                      /* units with a record (alive or not yet met), nearest the player first */
 #define SAVE_MAX_DEVICES 640                     /* == CAMPAIGN_MAX_OBJECTS == devices.h DEVICE_NAMES (level.c asserts it) */

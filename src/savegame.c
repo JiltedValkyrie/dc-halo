@@ -413,41 +413,23 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
 #include <kos.h>
 #include <dc/vmu_pkg.h>
 #include <dc/vmufs.h>
-#include "vmu_icon.h"
+#include "save_icon.h"
 #include "io_prof.h"   /* the IO tab: VMU reads and writes are timed */
-
-/* 32x32, 4 bits per pixel, two colours: the LCD icon (48x32, 1 bit) squeezed to 32 columns. */
-static void file_icon(uint8_t icon[512], uint16_t palette[16]) {
-    dce_memset(icon, 0, 512);
-    dce_memset(palette, 0, 32);
-    palette[0] = 0xf000;   /* ARGB4444: opaque black */
-    palette[1] = 0xfcff;   /* a pale Halo green-white */
-    for (int y = 0; y < 32; ++y)
-        for (int x = 0; x < 32; ++x) {
-            int sx = x * 48 / 32;
-            int dark = (vmu_icon_halo[y * 6 + (sx >> 3)] >> (7 - (sx & 7))) & 1;
-            if (!dark) continue;
-            icon[y * 16 + (x >> 1)] |= (uint8_t)((x & 1) ? 0x01 : 0x10);   /* high nibble is the left pixel */
-        }
-}
 
 static maple_device_t *card(void) { return maple_enum_type(0, MAPLE_FUNC_MEMCARD); }
 
 int save_vmu_write(const uint8_t *data, size_t size) {
     maple_device_t *dev = card();
     if (!dev) return SAVE_VMU_NONE;
-    static uint8_t icon[512];
-    static uint16_t palette[16];
-    file_icon(icon, palette);
     vmu_pkg_t pkg;
     dce_memset(&pkg, 0, sizeof(pkg));
     strcpy(pkg.desc_short, "Halo DCE save");
     strcpy(pkg.desc_long, "Halo campaign checkpoint");
     strcpy(pkg.app_id, "HaloDCE");
-    pkg.icon_cnt = 1;
-    pkg.icon_anim_speed = 0;
-    pkg.icon_data = icon;
-    dce_memcpy(pkg.icon_pal, palette, sizeof(palette));
+    pkg.icon_cnt = SAVE_ICON_FRAMES;
+    pkg.icon_anim_speed = SAVE_ICON_SPEED;
+    pkg.icon_data = save_icon_pixels;
+    dce_memcpy(pkg.icon_pal, save_icon_palette, sizeof(save_icon_palette));
     pkg.eyecatch_type = VMUPKG_EC_NONE;
     pkg.data_len = (int)size;
     pkg.data = data;

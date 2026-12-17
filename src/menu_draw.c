@@ -2167,6 +2167,7 @@ static const char *net_diag_st(const char *st) {
 #else
 #define net_diag_st(st) (st)
 #endif   /* LANG DEV END */
+#define LOBBY_NAME_FLOOR_PCT 35    /* the smallest a name is drawn: 11 letters fit a 131 px card */
 #if DCE_OPENCE
 /* The crossplay roster past two players (menu_xp_lobby.h; SPEC 2026-11-20 sec. 1, lobby16 boards): PLAYERS n / cap and, past the tested count, the experimental line,
  * then one card a player on the right-hand column (x 334, w 270, 22 px pitch from y 74): MW_CARD, the team wash (a gradient, none without one) and its 2 px edge in
@@ -2205,7 +2206,12 @@ static void xp_lobby_draw(const page_t *p, const menu_xp_roster_t *xr) {
         const int host = i == 0, you = i == xr->you, dc = xr->dreamcast >> i & 1u;
         const int dcw = dc ? tw(s, MW_FONT_SMALL, MP_DC_MARK, 100) : 0, youw = you ? tw(s, MW_FONT_SMALL, "YOU", 100) : 0, hostw = host ? tw(s, MW_FONT_SMALL, "HOST", 100) : 0;
         const int room = c->w - 10 - 6 - (host ? hostw + 8 : 0) - (dc ? 5 + dcw + 6 : 0) - (you ? 6 + youw : 0);   /* the name shrinks, never the words */
-        const int nw = mw_text_fit(s, MW_FONT_ITEM, c->x + 10, base, xr->name[i], MW_WHITE, room, 100, 80, 0);
+        const int name_pct =
+            mw_fit_scale(s, MW_FONT_ITEM, xr->name[i], room, 100, LOBBY_NAME_FLOOR_PCT);
+        lang_raw++;
+        s->text(s->user, MW_FONT_ITEM, c->x + 10, base, xr->name[i], MW_WHITE, name_pct);
+        const int nw = tw(s, MW_FONT_ITEM, xr->name[i], name_pct);
+        lang_raw--;
         const int right = c->x + 10 + nw;
         if (dc) s->text(s->user, MW_FONT_SMALL, right + 5, base, MP_DC_MARK, MW_MUTE, 100);
         if (you) s->text(s->user, MW_FONT_SMALL, right + (dc ? dcw + 6 : 0) + 6, base, "YOU", MW_MUTE, 100);
@@ -2327,6 +2333,9 @@ static void lobby_bars(const mw_sink_t *s, int right, int base, int lit) {
  * count, and the pager "L n / m R" when REC ROOM's big type leaves room for 8 rows a page. Card MW_CARD, an open slot quiet, the 2 px slot stripe, a team's wash (a gradient, alpha 100
  * to 0 over 86 px), your own card a 1 px accent line 4 px left of it; the name white when host / ready / no ready on this wire, MW_MUTE when NOT READY; at the right the word
  * HOST (mute) / READY (white) / NOT READY (faint) and, where the host has a measure, the bars left of it. */
+#define LOBBY_NAME_INSET 10        /* the name's left edge inside its card */
+#define LOBBY_NAME_GAP 6           /* air between the name and the words at the right */
+#define LOBBY_BARS_W 16            /* the signal bars and their gap */
 static void lobby_room(const page_t *p, const menu_t *m, const lobby_pl_t *pl, unsigned n, unsigned cap, int teams, int experimental) {
     const mw_sink_t *s = p->s;
     if (!n) return;
@@ -2365,10 +2374,20 @@ static void lobby_room(const page_t *p, const menu_t *m, const lobby_pl_t *pl, u
         }
         if (q->you) s->rect(s->user, c.x - 4, c.y, 1, c.h, MW_ACCENT);
         const int base = c.y + c.h - (c.h - 10) / 2 - 1;
-        mw_text_fit(s, MW_FONT_ITEM, c.x + 10, base, q->name, q->host || q->ready != 0 ? MW_WHITE : LOBBY_NAME_DIM, c.w - 110, rp, 80, 0);
         int right = c.x + c.w - 6;
-        if (q->bars) { lobby_bars(s, right, base, q->bars); right -= 16; }
         const char *word = q->host ? "HOST" : q->ready == 1 ? "READY" : q->ready == 0 ? "NOT READY" : NULL;
+        const int word_w = word ? tw(s, MW_FONT_SMALL, word, 100) + LOBBY_NAME_GAP : 0;
+        const int bars_w = q->bars ? LOBBY_BARS_W : 0;
+        /* the name gets what the right-hand words and bars leave, and shrinks to fit it */
+        const int name_room = c.w - LOBBY_NAME_INSET - LOBBY_NAME_GAP - word_w - bars_w;
+        /* the whole name, never cut: a long one is drawn smaller (a player name is raw text) */
+        const int name_pct =
+            mw_fit_scale(s, MW_FONT_ITEM, q->name, name_room, rp, LOBBY_NAME_FLOOR_PCT);
+        lang_raw++;
+        s->text(s->user, MW_FONT_ITEM, c.x + LOBBY_NAME_INSET, base, q->name,
+                q->host || q->ready != 0 ? MW_WHITE : LOBBY_NAME_DIM, name_pct);
+        lang_raw--;
+        if (q->bars) { lobby_bars(s, right, base, q->bars); right -= LOBBY_BARS_W; }
         if (word) mw_text_right(s, MW_FONT_SMALL, right, base, word, q->host ? MW_MUTE : q->ready == 1 ? MW_WHITE : MW_MUTE, 100);   /* NOT READY: MUTE on a banner (Gouache 11-30) */
     }
 }
@@ -2568,6 +2587,10 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         const char *line = ready_rows && !v->verified ? "Checking the game files. Please wait." : ready_rows && !mp_lobby_my_ready_view(v) ? "Tell the host when you are set." : "Waiting for the host to start.";   /* Gouache 11-30, Cortana's lobby notes */
 #if DCE_OPENCE
         char starts[48];   /* C7: the host's countdown (packet 7 seconds), while it runs */
+        /* a dedicated PC server has no host player to ask: its own countdown starts the match,
+         * so LEAVE is the only row */
+        if (m->mp_native && grows == 1 && menu_mp_crossplay_on(m))
+            line = "The server starts the match. You do not need to ready up.";
         if (m->mp_native && v->starts_in) {
             if (v->starts_in == 1) lang_snprintf(starts, sizeof starts, "Game starts in 1 second.");
             else lang_snprintf(starts, sizeof starts, "Game starts in %u seconds.", (unsigned)v->starts_in);

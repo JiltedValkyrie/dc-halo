@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "opence_content.h"
 #include <string.h>
+#include <stdio.h>
 #include "../dce_mem.h"
 
 static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | (unsigned)p[1] << 8); }
@@ -180,6 +181,25 @@ static int host_owned_option_byte(unsigned i) {
         if (i >= host_owned_option[k].at && i < host_owned_option[k].at + 2u) return 1;
     return i == 2 || i == 3 || i == 8 || i == 38;
 }
+/* The first clause of the rules check that failed, kept for one serial row per lobby:
+ * kind V (a variant byte), O (an option byte), R (a range at a settings offset), H (a host-owned
+ * value out of range). */
+typedef struct {
+    char kind;
+    unsigned at;
+    unsigned have;
+    unsigned want;
+} rules_fail_t;
+static rules_fail_t rules_fail_last;
+
+static int rules_fail(char kind, unsigned at, unsigned have, unsigned want) {
+    rules_fail_last.kind = kind;
+    rules_fail_last.at = at;
+    rules_fail_last.have = have;
+    rules_fail_last.want = want;
+    return 0;
+}
+
 static int host_owned_values_fit(const opence_settings_t *s) {
     for (unsigned k = 0; k < HOST_OWNED_VARIANT_LONGS; ++k)
         if (le32(s->map_rules + 156 + host_owned_variant[k].at) > host_owned_variant[k].most) return 0;
@@ -192,6 +212,9 @@ static int host_owned_values_fit(const opence_settings_t *s) {
     for (unsigned k = 0; k < HOST_OWNED_OPTION_SHORTS; ++k)
         if (le16(s->ending + 8 + host_owned_option[k].at) > host_owned_option[k].most) return 0;
     return 1;
+}
+static int host_owned_values_fit_diag(const opence_settings_t *s) {
+    return host_owned_values_fit(s) || rules_fail('H', 0, 0, 0);
 }
 /* loose: the host-owned bytes (host_owned_variant_byte / host_owned_option_byte) are not compared; their ranges are checked
  * by host_owned_values_fit first. Every other byte must be the stock (or Quick Slay) one. */
@@ -248,7 +271,8 @@ static int rules_check(const opence_settings_t *s, unsigned profile, int loose, 
         if (profile != OPENCE_PROFILE_SLAYER && i == 48) wanted = 1;
         if (short_slayer && i == 24) wanted = 90;
         if (short_slayer && i == 40) wanted = 10;
-        if (s->map_rules[156 + i] != wanted) return 0;
+        if (s->map_rules[156 + i] != wanted)
+            return rules_fail('V', i, s->map_rules[156 + i], wanted);
     }
     for (unsigned i = 0; i < sizeof(options); ++i) {
         if (loose && host_owned_option_byte(i)) continue;
@@ -262,7 +286,8 @@ static int rules_check(const opence_settings_t *s, unsigned profile, int loose, 
             if (i == 10 || i == 11) wanted = 1;
             if (i == 24 && s->ending[8 + i] == 1) wanted = 1;
         }
-        if (s->ending[8 + i] != wanted) return 0;
+        if (s->ending[8 + i] != wanted)
+            return rules_fail('O', i, s->ending[8 + i], wanted);
     }
     /* [236] is Chupathingy's cooperative_flags (bit 0 no player collisions, bit 1 no ally damage; network_server_manager.c:5415-5433): bits 0 and 1
      * taken, any other bit refused (Lead 12-03, networking is Chupathingy only; was OpenCE's "dedicated" 4). A dedicated host (opence_session_dedicated:
@@ -272,16 +297,26 @@ static int rules_check(const opence_settings_t *s, unsigned profile, int loose, 
      * on it, b34 refused it (profile=3 BAD_RULES, no PRECACHE, no start). Non-Delta (v41, untagged v42): 0, 4, or Chupathingy's bits 0-1; Delta keeps bits 0-1 only.
      * Value 4 is a player-less machine too. */
     if (stock && s->map_rules[236] == 4u) dedicated = 1u;
-    return (!(s->map_rules[236] & ~3u) || (stock && s->map_rules[236] == 4u)) && s->map_rules[237] <= 2 &&
-        s->map_rules[238] >= 2 && s->map_rules[238] <= 128 && s->map_rules[239] <= 2 &&
-        le16(s->map_rules + 240) <= 3 &&
-        le16(s->map_rules + 242) >= 1 && le16(s->map_rules + 242) <= OPENCE_SESSION_PLAYERS + dedicated;
+    if ((s->map_rules[236] & ~3u) && !(stock && s->map_rules[236] == 4u))
+        return rules_fail('R', 236, s->map_rules[236], 3);
+    if (s->map_rules[237] > 2)
+        return rules_fail('R', 237, s->map_rules[237], 2);
+    if (s->map_rules[238] < 2 || s->map_rules[238] > 128)
+        return rules_fail('R', 238, s->map_rules[238], 128);
+    if (s->map_rules[239] > 2)
+        return rules_fail('R', 239, s->map_rules[239], 2);
+    if (le16(s->map_rules + 240) > 3)
+        return rules_fail('R', 240, le16(s->map_rules + 240), 3);
+    const unsigned most = OPENCE_SESSION_PLAYERS + dedicated;
+    if (le16(s->map_rules + 242) < 1 || le16(s->map_rules + 242) > most)
+        return rules_fail('R', 242, le16(s->map_rules + 242), most);
+    return 1;
 }
 static int rules_match(const opence_settings_t *s, unsigned profile, unsigned dedicated, int stock) { return rules_check(s, profile, 0, dedicated, stock); }
 /* rules_match with the host-owned values free (within their ranges), compared in place: no copy of the settings (a copy
  * was 562 B of game-thread stack plus a 562 B memcpy per admission check; the lobby re-checks its ticket every frame). */
 static int rules_match_loose(const opence_settings_t *s, unsigned profile, unsigned dedicated, int stock) {
-    return host_owned_values_fit(s) && rules_check(s, profile, 1, dedicated, stock);
+    return host_owned_values_fit_diag(s) && rules_check(s, profile, 1, dedicated, stock);
 }
 /* L4 (Chupathingy LOBBY rules, main 254bbf11): a dedicated host starts with 1 player (dedicated.c:449-456; its own player-less machine is the 2nd,
  * network_server_manager.c:4155-4195); a player host needs 2 (nsm.c:5530, :4160-4163). Dedicated: the advertisement's flag or the list's hosting only
@@ -289,6 +324,25 @@ static int rules_match_loose(const opence_settings_t *s, unsigned profile, unsig
 unsigned opence_content_min_players(const opence_session_t *s) {
     return opence_session_dedicated(s) || (!opence_session_delta(s) && s->settings_valid && s->settings.map_rules[236] == 4u) ? 1u : 2u;   /* #503: stock [236] = 4 is dedicated too */
 }
+/* One serial row for a refused rule set, again only when the failing clause changes: the clause
+ * and the raw values (have, want), the session's player cap and the compiled player limit. */
+static void rules_log_refusal(const opence_session_t *s, unsigned strict_kind, unsigned strict_at) {
+    static rules_fail_t shown;
+    static unsigned shown_strict;
+    const rules_fail_t *f = &rules_fail_last;
+    const unsigned strict = (strict_kind << 16) | strict_at;
+    if (shown.kind == f->kind && shown.at == f->at && shown.have == f->have &&
+        shown.want == f->want && shown_strict == strict)
+        return;
+    shown = *f;
+    shown_strict = strict;
+    printf("LOBBY rules refused: last clause %c at %u, have %u, want at most %u;"
+           " first clause %c at %u; player cap %u, session players %u, dedicated %u\n",
+           f->kind, f->at, f->have, f->want, (char)strict_kind, strict_at,
+           opence_session_player_cap(s), (unsigned)OPENCE_SESSION_PLAYERS,
+           (unsigned)opence_session_dedicated(s));
+}
+
 int opence_content_profile(const opence_session_t *s, unsigned profile,
                            uint32_t implemented, opence_profile_t *out) {
     if (!out) return OPENCE_CONTENT_BAD_STATE;
@@ -297,11 +351,20 @@ int opence_content_profile(const opence_session_t *s, unsigned profile,
     const opence_settings_t *v = &s->settings;
     const opence_stock_map_t *map = opence_content_session_map(s);
     if (!map) return OPENCE_CONTENT_BAD_MAP;
-    if ((profile != OPENCE_PROFILE_SLAYER && profile != OPENCE_PROFILE_ON_FOOT &&
-         profile != OPENCE_PROFILE_ON_FOOT_WEAPONS) ||
-        !(rules_match(v, profile, (unsigned)opence_session_dedicated(s), !opence_session_delta(s)) ||
-          (opence_session_player_cap(s) > OPENCE_XP_MODEM_PLAYERS && rules_match_loose(v, profile, (unsigned)opence_session_dedicated(s), !opence_session_delta(s)))))
+    if (profile != OPENCE_PROFILE_SLAYER && profile != OPENCE_PROFILE_ON_FOOT &&
+        profile != OPENCE_PROFILE_ON_FOOT_WEAPONS)
         return OPENCE_CONTENT_BAD_RULES;
+    const unsigned dedicated = (unsigned)opence_session_dedicated(s);
+    const int stock = !opence_session_delta(s);
+    if (!rules_match(v, profile, dedicated, stock)) {
+        const rules_fail_t first = rules_fail_last;
+        const int loose = opence_session_player_cap(s) > OPENCE_XP_MODEM_PLAYERS &&
+                          rules_match_loose(v, profile, dedicated, stock);
+        if (!loose) {
+            rules_log_refusal(s, (unsigned)first.kind, first.at);
+            return OPENCE_CONTENT_BAD_RULES;
+        }
+    }
     /* The minimum (opence_content_min_players) to the session's cap of players (a modem: 2), one machine each, one of them this console's. */
     const unsigned count = v->player_count;
     if (count < opence_content_min_players(s) || count > opence_session_player_cap(s) || s->player_count != count || s->machine >= 128)
