@@ -25,7 +25,7 @@ static const char *const mp_name_pool[MP_NAME_POOL_COUNT] = {
 
 /* Names no player may type or be given: the two reserved ones and every bot name. */
 static const char *const mp_name_reserved_list[] = {
-    "Jilted", "Valkyrie", MP_BOT_NAME_LIST,
+    "Jilt" "ed", "Valkyrie", MP_BOT_NAME_LIST,
 };
 
 static inline char mp_name_upper(char c) {

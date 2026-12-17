@@ -5188,9 +5188,10 @@ static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
 }
 
 static int load_models(const char *name);
-#if DCE_MULTIPLAYER
-static void prop_bake_map(void);   /* prop_mesh.h: the match props' baked meshes */
+static void prop_bake_map(void);
 static void prop_free(void);
+#if !DCE_MULTIPLAYER && __has_include(<ksma_mesh.h>)
+static void prop_draw_note(void);
 #endif
 static void load_sky_mesh(int sky, const char *name);
 static void gsky_free(void);
@@ -6381,7 +6382,8 @@ static int load_assets(const char *name) {
     if (!mp_mode) sxfar_load_meshes();   /* SUPER XFAR (#265): the characters' third geometry, counted in the same RAM row (a match loads it last: MP_XFAR_RAM_FREE) */
     ram_step_row(RAM_STEP_XFAR_MESHES);
 #if DCE_MULTIPLAYER
-    prop_bake_map();   /* after every model and the XFAR meshes: the props take what is left */
+    if (mp_mode)
+        prop_bake_map();   /* after every model and the XFAR meshes: the props take what is left */
 #endif
     if (firefight_mode) firefight_bsp_arena_after_models();   /* ... its props as objcoll instances and the arena's hook over the level's collision */
     load_phase("models");
@@ -10707,9 +10709,10 @@ static void mc_cache_free(void);   /* #378: below, with draw_part */
 static void aimf_free(void);   /* AIMED DETAIL: below, with sxfar_mesh */
 static void unload_models(void) {
     mc_cache_free();   /* #378 */
-#if DCE_MULTIPLAYER
-    prop_free();
+#if !DCE_MULTIPLAYER && __has_include(<ksma_mesh.h>)
+    prop_draw_note();
 #endif
+    prop_free();
     perm_pick_reset();   /* F-HEAD-DEFAULTS: the next map's models[] may sit at these addresses */
     aimf_free();   /* AIMED DETAIL: the aimed enemy's Fidelity meshes go with the level's models */
 #if DCE_MULTIPLAYER
@@ -16464,7 +16467,7 @@ static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : galler
  * plus the pass's ~0.15 us a lit vertex: 1.95 ms when every object has 2 lights (3,000 vertices), 2.4 ms with 1 light each (6,000 vertices). Taken nearest first in the
  * opaque pass's distance order (placement_order); the object that crosses it is still lit whole, the ones after keep the fold. RAM: cine_lv, 4 B. */
 #define CINE_LIT_BUDGET 6000u
-enum { CINE_LIT_PICK = 1, CINE_LIT_FOLDED = 2 };   /* placement_light_t.cine_lit: this frame's pick; the pick the lamp fold was queried with */
+enum { CINE_LIT_PICK = 1, CINE_LIT_FOLDED = 2, CINE_LIT_MESH_TAIL = 4 };   /* cine_lit bits */
 static uint32_t cine_lv;
 static int cine_point_lights(void) { return player_lighting_full && object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && (CINE_DYN_LIGHTS || chief_knob(GH_CH_PTL) > 0.5f); }
 static int cine_light_kind(const model_t *m) { return CINE_DYN_LIGHTS || m->character || m->chief; }
@@ -17090,6 +17093,8 @@ static inline int pose_part_culled(const model_t *m, const uint8_t *part) {
 }
 
 #include "prop_mesh.h"   /* a match's lit rigid props: baked meshes */
+#include "bone_mesh.h"   /* far match characters' rigid-bone parts */
+#include "bone_mesh_draw.h"
 
 /* draw_part's base pass (not object detail), one forced-inline copy per (skinned, colour mode) so the loop carries no per-vertex branches
  * on loop-invariant state and keeps its constants in registers (Boot E PARTS: the vertex loop was 75% of model time, about 1.8 us a
@@ -17101,6 +17106,12 @@ static inline int pose_part_culled(const model_t *m, const uint8_t *part) {
 /* A look level, below the sun term's mean of about 0.725 (0.45 + 0.55 * max(0, n . l)). */
 #define RANK_GREY_LEVEL 0.62f
 static uint8_t draw_grey;
+#if __has_include(<ksma_mesh.h>)
+/* 1: this placement has a live light; baked colours must not be used. */
+static uint8_t draw_dyn_lit;
+/* The placement's own scale (its view matrix is a turn), the stretch bound of its baked meshes. */
+static float draw_stretch;
+#endif
 enum { PV_FLAT, PV_SHADE, PV_FLASH, PV_LIT, PV_LIT_FLASH };   /* PV_LIT: OpenCE's ambient + light 0 + light 1 (draw_ctx.lit), one FIPR pair */
 
 /* A skinned part's view-space positions, SKIN_CHUNK vertices at a time, which part_vertices reads back (KOSMOS Maths' two-bone skin:
@@ -18563,13 +18574,31 @@ static __attribute__((noinline, cold)) void asset_mark_part(uint32_t tag, uint32
     if (ar) ar->passes |= (uint16_t)(asset_pass_bits() | (receiver ? ASSET_PASS_SHADOW : 0u));
 }
 #endif
-#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+#if DCE_PROP_MESH_DRAW
+#if !DCE_MULTIPLAYER
+static uint32_t prop_draw_tries;
+static uint32_t prop_draw_sent;
+static uint32_t prop_draw_culled;
+static uint32_t prop_draw_fallback;
+
+/* Count one map; report only when its models unload. */
+static void prop_draw_note(void) {
+    if (campaign_mode && prop_draw_tries) {
+        printf("PROP DRAW: %lu sent, %lu culled, %lu fallback / %lu tries\n",
+               (unsigned long)prop_draw_sent, (unsigned long)prop_draw_culled,
+               (unsigned long)prop_draw_fallback, (unsigned long)prop_draw_tries);
+    }
+    prop_draw_tries = prop_draw_sent = prop_draw_culled = prop_draw_fallback = 0;
+}
+#endif
 /* 1 when a pass besides the plain lit colour touches this part, so only the per-vertex path
  * may draw it. Every test is one draw_part's base pass would apply after the lit colour. */
 static int prop_part_blocked(const model_t *m, uint16_t part_flags,
-                             const pvr_poly_hdr_t *receiver_header) {
+                             const pvr_poly_hdr_t *receiver_header, int sun) {
     const draw_ctx_t *c = &draw_ctx;
-    if (!mp_mode || !prop_hdr || receiver_header)
+    if (receiver_header || (!mp_mode && draw_kind != 0))
+        return 1;
+    if ((!sun && draw_dyn_lit) || (flash_models && flash.power > 0.0f))
         return 1;
     if (c->skinned || c->jig_on || c->body_on || c->body_soft_on || dyn_obj.count)
         return 1;
@@ -18588,12 +18617,67 @@ static int prop_part_blocked(const model_t *m, uint16_t part_flags,
 
 /* Draw a lit part by its baked mesh. 1: done. 0: draw_part goes on as before. */
 static int prop_part_try(const model_t *m, const uint8_t *part, int cull, uint16_t part_flags,
-                         const pvr_poly_hdr_t *receiver_header) {
-    const prop_part_t *pp = prop_of(m, part);
-    if (!pp || prop_part_blocked(m, part_flags, receiver_header))
+                         const pvr_poly_hdr_t *receiver_header, int sun,
+                         float sh_base, float sh_mul) {
+    if (!prop_hdr)
         return 0;
-    return prop_part_draw(pp, cull, (uint32_t)draw_alpha << 24);
+    const prop_part_t *pp = prop_of(m, part);
+    if (!pp)
+        return 0;
+#if !DCE_MULTIPLAYER
+    prop_draw_tries++;
+#endif
+    if (prop_part_blocked(m, part_flags, receiver_header, sun)) {
+#if !DCE_MULTIPLAYER
+        prop_draw_fallback++;
+#endif
+        return 0;
+    }
+    const int result = prop_part_draw(pp, cull, (uint32_t)draw_alpha << 24,
+                                     draw_stretch, sun, sh_base, sh_mul);
+#if !DCE_MULTIPLAYER
+    if (result == 2)
+        prop_draw_sent++;
+    else if (result == 1)
+        prop_draw_culled++;
+    else
+        prop_draw_fallback++;
+#endif
+    return result != 0;
 }
+
+#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+/* Far match characters use baked rigid-bone parts only when other part effects be absent. */
+static int character_part_try(const model_t *m, const uint8_t *part, int cull,
+                              uint16_t part_flags,
+                              const pvr_poly_hdr_t *receiver_header, int mode,
+                              float sh_base, float sh_mul) {
+    const draw_ctx_t *c = &draw_ctx;
+    const int sun = arena_single_light && mode == PV_SHADE;
+    if (!prop_hdr)
+        return 0;
+    if (!mp_mode || !draw_preskin || !c->skinned || (!sun && mode != PV_LIT))
+        return 0;
+    if (draw_kind != 0)
+        return 0;
+    if ((!sun && (c->c1[0] != 0.0f || c->c1[1] != 0.0f || c->c1[2] != 0.0f)) || m->ta)
+        return 0;
+    if ((!sun && draw_dyn_lit) || (flash_models && flash.power > 0.0f) ||
+        receiver_header || c->jig_on || c->body_on || c->body_soft_on)
+        return 0;
+    if (chief_part_on || draw_cc || draw_grey || draw_sh4der || draw_beam || head_ss.on)
+        return 0;
+    if (env_mode || detail_mode || bump_pass_on || screen_feather || mc_store_part || rain_hdr)
+        return 0;
+    if (ta_mod2 || prim_mod_cmd || part_z_scale != 1.0f || holo_flip_active || pfog_mode)
+        return 0;
+    if (dyn_obj.count || draw_matcap || draw_veh_matcap ||
+        (part_flags & (PART_PAD_GLOW | PART_PAD_PACKED)))
+        return 0;
+    return bone_mesh_part_draw(m, part, cull, (uint32_t)draw_alpha << 24,
+                               sun, sh_base, sh_mul);
+}
+#endif
 #endif
 LEVEL_HOT
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {
@@ -18608,6 +18692,9 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
     dce_memcpy(&first_index, part + 12, 4);
     dce_memcpy(&index_count, part + 16, 4);
     const draw_ctx_t *c = &draw_ctx;
+    const pvr_poly_hdr_t *mesh_receiver_header =
+        receiver_header && prim_mod_cmd && MESH_WORLD_SERIES && m->ws_head_nodes
+        ? receiver_header : NULL;
     const uint8_t *src = m->data + m->off[7] + first_vertex * 24;
     const float us = m->uscale * (1.0f / 32767.0f), vs_ = m->vscale * (1.0f / 32767.0f);
     float du = 0.0f, dv = 0.0f, fu = 0.0f, fv = 0.0f;
@@ -18645,9 +18732,19 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
                 fr = fg = fb = RANK_GREY_LEVEL * brightness;
             }
         }
-#if DCE_MULTIPLAYER && DCE_MESH_DRAW
-        if (mode == PV_LIT && prop_part_try(m, part, cull, part_flags, receiver_header)) {
+#if DCE_PROP_MESH_DRAW
+        const int sun_mesh = arena_single_light && mode == PV_SHADE;
+        if ((mode == PV_LIT || sun_mesh) &&
+            prop_part_try(m, part, cull, part_flags, mesh_receiver_header,
+                          sun_mesh, sh_base, sh_mul)) {
             frame_transforms -= vertex_count;   /* nothing was transformed on the CPU */
+            return;
+        }
+#endif
+#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+        if (character_part_try(m, part, cull, part_flags,
+                               mesh_receiver_header, mode, sh_base, sh_mul)) {
+            frame_transforms -= vertex_count;
             return;
         }
 #endif
@@ -19450,7 +19547,8 @@ static void cine_lit_mark(uint32_t index, const model_t *m, const placement_t *p
     if (!placement_light || index >= placement_capacity) return;
     placement_light_t *L = &placement_light[index];
     if (translucent && L->frame == light_frame) return;
-    L->cine_lit = (uint8_t)((L->cine_lit & CINE_LIT_FOLDED) | (cine_lit_now(m, pl) ? CINE_LIT_PICK : 0));
+    L->cine_lit = (uint8_t)((L->cine_lit & (CINE_LIT_FOLDED | CINE_LIT_MESH_TAIL)) |
+                            (cine_lit_now(m, pl) ? CINE_LIT_PICK : 0));
 }
 /* #299: the class of what a placement is, for a light's object mask (dynlight.h DYNLIGHT_CLASS_*; the editor's 'This light affects' row). Decided once per object, never per vertex. The
  * kinds are convert_placements KINDS (scenery 0, biped 1, vehicle 2, equipment 3, weapon 4, machine 5): a character is a character model, the Chief or an actor, a vehicle is
@@ -19461,13 +19559,32 @@ static inline uint32_t dyn_class_of(const model_t *m, const placement_t *pl) {
     if (pl->kind == 3 || pl->kind == 4) return DYNLIGHT_CLASS_WEAPON;
     return DYNLIGHT_CLASS_SCENERY;
 }
+/* 1 when placement_lighting finds a live source or unsettled light. */
+#if __has_include(<ksma_mesh.h>)
+static uint8_t placement_dyn_now;
+/* Keep baked lighting off while OpenCE's smoothed object light still changes. */
+static int placement_light_transition(const objlight_lighting_t *a,
+                                      const objlight_lighting_t *b) {
+    for (unsigned k = 0; k < 3u; k++) {
+        if (a->ambient[k] != b->ambient[k] || a->light0_color[k] != b->light0_color[k] ||
+            a->light0_dir[k] != b->light0_dir[k] || a->light1_color[k] != b->light1_color[k] ||
+            a->light1_dir[k] != b->light1_dir[k])
+            return 1;
+    }
+    return 0;
+}
+#endif
 static const objlight_lighting_t *placement_lighting(uint32_t index, const model_t *m, const placement_t *pl) {
     { const objlight_lighting_t *room = chief_room_lighting(m); if (room) return room; }   /* the CHIEF tuning room's ROOM (the viewer only) */
     if (!light_grid.layer_count || !placement_light || index >= placement_capacity)
         return NULL;
     placement_light_t *L = &placement_light[index];
-    if (L->st.primed && L->frame == light_frame)
+    if (L->st.primed && L->frame == light_frame) {
+#if __has_include(<ksma_mesh.h>)
+        placement_dyn_now = 1;   /* a second query this frame: not known, treated as dynamic */
+#endif
         return &L->st.lighting;
+    }
     float c[3];
     float r = object_sphere(m, pl, c);
     shz_vec3_t moved = shz_vec3_sub(shz_vec3_init(c[0], c[1], c[2]), shz_vec3_init(L->centre[0], L->centre[1], L->centre[2]));
@@ -19475,7 +19592,8 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     const int sword = sword_reaches(c, r) || muzzle_reaches(c, r);   /* a moving sword's light, a shot's muzzle light (#182): the query follows it, not only the object's own movement */
     const int live = (L->cine_lit & CINE_LIT_PICK) != 0;   /* #318: the live lights light it, no fold; a changed pick queries again (the fold follows the budget) */
     const int relit = live != ((L->cine_lit & CINE_LIT_FOLDED) != 0);
-    L->cine_lit = (uint8_t)(live ? CINE_LIT_PICK | CINE_LIT_FOLDED : 0);
+    L->cine_lit = (uint8_t)((L->cine_lit & CINE_LIT_MESH_TAIL) |
+                            (live ? CINE_LIT_PICK | CINE_LIT_FOLDED : 0));
     if (!L->st.primed || moved2 > LIGHT_JUMP * LIGHT_JUMP) {
         objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
         lamp_glow_object(c, r, &L->desired, live, dyn_class_of(m, pl));   /* ROOM LIGHT: the baked lamps (lamp_bake); not on a character that takes the live point lights */
@@ -19493,6 +19611,13 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
         uint32_t ticks = gameplay.tick - L->tick;
         objlight_state_update(&L->st, &L->desired, ticks < 1 ? 1 : ticks > 30 ? 30 : ticks); /* no SH4ZAM equivalent: integer clamp */
     }
+#if __has_include(<ksma_mesh.h>)
+    const int dyn_tail = (L->cine_lit & CINE_LIT_MESH_TAIL) != 0;
+    const int keep_tail = dyn_tail && placement_light_transition(&L->st.lighting, &L->desired);
+    L->cine_lit = (uint8_t)((L->cine_lit & (CINE_LIT_PICK | CINE_LIT_FOLDED)) |
+                            ((sword || live || keep_tail) ? CINE_LIT_MESH_TAIL : 0u));
+    placement_dyn_now = (uint8_t)(sword || live || keep_tail);
+#endif
     L->sword = (uint8_t)sword;
     L->frame = light_frame;
     L->tick = gameplay.tick;
@@ -21475,7 +21600,11 @@ static int far_visor_shader(const model_t *m, int shader) {
 }
 
 LEVEL_HOT
-static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
+static void draw_regions(const model_t *m, int lod, int translucent, int variant,
+                         int placement_mesh_scope) {
+#if DCE_PROP_MESH_DRAW
+    prop_hdr = NULL;
+#endif
     int sh4der_bloomed = 0;   /* the sword's bloom is drawn once this draw (sh4der_bloom_draw) */
 #if DCE_H2_SWORD
     int glow_due = 0;   /* a sword blade was drawn: its glow follows the region loop */
@@ -21744,11 +21873,12 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             chief_part_set(m, (unsigned)shader, translucent);   /* CHARM */
             mc_store_part = !translucent && (draw_veh_matcap || draw_matcap) && !lod && !detail_mode && m->env && kind == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) &&
                             (draw_veh_matcap || (draw_matcap && m->env[shader].min_level == ENV_LEVEL_SHEEN)) ? part : NULL;   /* #378: the part the matcap pass will redraw */
-#if DCE_MULTIPLAYER && DCE_MESH_DRAW
-            prop_hdr = header;   /* draw_part may send this part by its baked mesh */
+#if DCE_PROP_MESH_DRAW
+            prop_hdr = placement_mesh_scope ? header : NULL;
+            /* Only draw_models owns placement lighting and scale. */
 #endif
             draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
-#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+#if DCE_PROP_MESH_DRAW
             prop_hdr = NULL;
 #endif
             mc_store_part = NULL;
@@ -21874,7 +22004,7 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
         sm_begin_cell(&w->mesh, sm_cell_size(level, unit));
         ws_cur = &w->mesh;
         shield_swap.m = NULL;   /* no build_ctx here: the swap left by the last draw is not this model's */
-        draw_regions(m, 1, 0, pl_variant_key(pl));
+        draw_regions(m, 1, 0, pl_variant_key(pl), 0);
         ws_cur = NULL;
         ok = sm_light(&w->mesh, w->dir) != 0;
         if (ok || !w->mesh.full || unit <= 0.0f || level + 1 >= SM_CELL_LEVELS) break;
@@ -24419,7 +24549,7 @@ static void xfar_draw_in(const model_t *m, const placement_t *pl, float dist2, i
         build_ctx(x, pl, NULL, NULL);
         draw_fade = alpha < 1.0f ? alpha : 0.0f;
         draw_tier = hero_tier;
-        draw_regions(x, 0, translucent, pl_variant_key(pl));
+        draw_regions(x, 0, translucent, pl_variant_key(pl), 0);
         draw_fade = 0.0f;
         xfar_meshes_drawn++;
         return;
@@ -24931,6 +25061,10 @@ static void draw_models(int translucent) {
         const placement_t *pl = &placements[placement_order[k].i];
         mesh_kind_tick(pl->kind, pl->bot);
         draw_grey = 0;
+#if __has_include(<ksma_mesh.h>)
+        draw_dyn_lit = 1;
+        draw_stretch = shz_fabsf(pl->scale);
+#endif
         const model_t *m = &models[pl->model];
         float dist2 = placement_order[k].d;
         if (door_open_hidden(pl)) continue;   /* a fully open door: not drawn until it starts to close (door_open_hidden) */
@@ -25257,8 +25391,14 @@ static void draw_models(int translucent) {
         const int lit_here = lightmap_lit && !draw_grey && !arena_single_light;
         const int needs_light = lit_here || m->has_env || m->has_sheen;
         const objlight_lighting_t *light = NULL;
+#if __has_include(<ksma_mesh.h>)
+        placement_dyn_now = 1;   /* no query: treated as dynamic */
+#endif
         if (needs_light)
             light = placement_lighting(placement_order[k].i, m, pl);
+#if __has_include(<ksma_mesh.h>)
+        draw_dyn_lit = (uint8_t)(placement_dyn_now || (flash_models && flash.power > 0.0f));
+#endif
         /* VEHICLE REFLECTIONS BASIC: the ridden vehicle gets the matcap pass (draw_matcap_part, the shared chrome); MEDIUM / FULL keep the real pass.
          * Dreamcast departure (CPU, VRAM): matcap.h. */
         draw_veh_matcap = pl->vehicle && m->has_env && vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle;
@@ -25385,7 +25525,8 @@ static void draw_models(int translucent) {
         const float far_keep = frame_far_z;
         if (BEAM_ANY(m)) frame_far_z = shz_fmaxf(frame_far_z, BEAM_FAR_WU);   /* #194c: its triangles never cut at the DRAW DISTANCE far clip */
 #endif
-        draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl_variant_key(pl));
+        draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent,
+                     pl_variant_key(pl), 1);
         draw_hide_mask = 0;
         if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
 #undef sx_dm
@@ -25594,7 +25735,7 @@ static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lo
      * OUTPOST / FIREFIGHT keep WEAPON_MESH_NEAR. The first person weapon and the ONI DATABASE never come here. */
     /* her follow-up (2026-10-28): the map editor wins: its per-placement LOD of the carrier (held_card_t.lod) HIGH draws the near mesh, LOW the low one; AUTO the default above */
     const int low = firefight_mode ? shz_mag_sqr3f(dx, dy, dz) > WEAPON_MESH_NEAR * WEAPON_MESH_NEAR : lod != PLACEMENT_LOD_HIGH;
-    draw_regions(m, low, 1, 0);
+    draw_regions(m, low, 1, 0, 0);
     draw_fade = 0.0f;
 }
 
@@ -26478,7 +26619,7 @@ static void draw_shield_arms(const model_t *arms) {
     draw_alpha = 255;
     draw_kind = 0;
     shield_overlay = 1;
-    draw_regions(arms, 0, 1, 0);
+    draw_regions(arms, 0, 1, 0, 0);
     shield_overlay = 0;
     draw_alpha = alpha;
     draw_kind = kind;
@@ -26508,7 +26649,7 @@ static void skull_hand_draw(int arms, int translucent, const objlight_lighting_t
     draw_tier = hero_tier;
     viewmodel_env(sk, &spl, light);
     build_ctx(sk, &spl, NULL, light);
-    draw_regions(sk, 0, translucent, 0);
+    draw_regions(sk, 0, translucent, 0, 0);
 #if SERIAL_VERBOSE
     static uint8_t skull_hand_logged;
     if (!skull_hand_logged && !translucent) {   /* once a boot: proves the draw (b1: nothing showed) */
@@ -26580,14 +26721,14 @@ static void draw_viewmodel(int translucent) {
         if (!skull) {
             viewmodel_env(viewmodel, &pl, light);
             build_ctx(viewmodel, &pl, fp_skin_gun, light);
-            draw_regions(viewmodel, 0, translucent, 0);
+            draw_regions(viewmodel, 0, translucent, 0, 0);
 #if WPN_H2_FULL
             if (fp_pair()) {   /* #530: the left gun at the arms' low level (895 / 767 vertices a gun, the gun's own cheaper cut) */
                 model_t *lm = gun_models[weapon.off.kind];
                 viewmodel_env(lm, &pl, light);
                 build_ctx(lm, &pl, fp_skin_left, light);
                 draw_tier = fp_arms_tier;
-                draw_regions(lm, 0, translucent, 0);
+                draw_regions(lm, 0, translucent, 0, 0);
                 draw_tier = hero_tier;
             }
 #endif
@@ -26602,7 +26743,7 @@ static void draw_viewmodel(int translucent) {
 #if DCE_MULTIPLAYER
             fp_arms_shine_set();
 #endif
-            draw_regions(armsmodel, 0, translucent, 0);
+            draw_regions(armsmodel, 0, translucent, 0, 0);
 #if DCE_MULTIPLAYER
             draw_spartan_shine = 1;
 #endif
@@ -26617,7 +26758,7 @@ static void draw_viewmodel(int translucent) {
             pl.pos[i] = view_eye[i] + fwd_axis[i] * 0.30f + right_axis[i] * 0.11f - up_axis[i] * 0.085f;
         viewmodel_env(viewmodel, &pl, light);
         build_ctx(viewmodel, &pl, NULL, light);
-        draw_regions(viewmodel, 0, translucent, 0);
+        draw_regions(viewmodel, 0, translucent, 0, 0);
     }
     draw_fade = 0.0f;   /* the camo fade (above) is this draw's only */
     near_z = world_near_z;
@@ -30756,7 +30897,7 @@ static void draw_model_detail(int heroes) {
         build_ctx(m, pl, q->skin ? model_detail_skin[q->skin - 1] : NULL, NULL);   /* the detail layer has no lighting (the base pass has it) */
         draw_tier = q->tier;   /* the geometry the opaque pass drew */
         draw_hide_mask = interior_hide_mask(m, placement_cam_dist2(pl));
-        draw_regions(m, q->lod, 0, pl_variant_key(pl));
+        draw_regions(m, q->lod, 0, pl_variant_key(pl), 0);
         draw_hide_mask = 0;
         draw_tier = hero_tier;
     }
@@ -31264,7 +31405,7 @@ static void draw_planar_fog(void) {
         build_ctx(m, pl, q->skin ? pfog_skin[q->skin - 1] : NULL, NULL);
         draw_tier = q->tier;
         draw_hide_mask = interior_hide_mask(m, placement_cam_dist2(pl));
-        draw_regions(m, q->lod, 0, pl_variant_key(pl));
+        draw_regions(m, q->lod, 0, pl_variant_key(pl), 0);
         draw_hide_mask = 0;
         draw_tier = hero_tier;
     }
@@ -50777,6 +50918,10 @@ resident_fallback:
     if (mp_mode)
         tex_spill_begin();   /* the floor and wall maps that may go to RAM in play */
 #endif
+#if DCE_PROP_MESH_DRAW
+    if (campaign_mode && !mp_mode && !firefight_mode && !cinema_mode)
+        prop_bake_map();
+#endif
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();
         char frag[112];
@@ -55196,7 +55341,7 @@ static void gallery_bump_pass(void) {
     draw_tier = gallery_tier();
     bump_pass_on = 1;
     emit_z_scale = GALLERY_BUMP_Z_BIAS;   /* its own rung of the depth ladder (env_reflect.h): separate triangles over the base pass's strips tie at 1.0, and the other layers have theirs */
-    draw_regions(m, 0, 1, pl->variant);
+    draw_regions(m, 0, 1, pl->variant, 0);
     emit_z_scale = 1.0f;
     bump_pass_on = 0;
     bump_parameters = 0;
@@ -55528,7 +55673,7 @@ static void gallery_model_pass(int translucent) {
     }
     if (!translucent && !pose_skip) gallery_shadow_capture(m, pl, dist2);
     draw_tier = gallery_tier();
-    if (!pose_skip) draw_regions(m, 0, translucent, pl->variant);
+    if (!pose_skip) draw_regions(m, 0, translucent, pl->variant, 0);
     if (translucent && !pose_skip && CORTANA2 && m->cortana) cortana_halos_draw(m, gallery_halo);   /* her halos: after her body, while her draw_ctx is current */
     if (translucent && !pose_skip && m->chip) chip_halo_draw(m, gallery_halo);
     if (translucent && !pose_skip && gallery_ui.has_car_lights) gallery_car_lights_draw(m);   /* HEADLT / TAILLT: the Warthog's lights, on (2026-10-30) */   /* the chip's halo (CHIP knobs; the viewer always shows it) */
@@ -56193,7 +56338,7 @@ static void gallery_held_pass(void) {
     draw_part_missing = 0;
     draw_fade = 0.996f;   /* draw_weapon_mesh's fade: the translucent list draws every part, nearly opaque */
     sh4der_white = gallery_glow == GALLERY_GLOW_MAX_WHITE;   /* GLOW MAX WHITE: the blades white-hot with their structure, the big bloom (gallery_ui.h) */
-    draw_regions(w, 0, 1, 0);
+    draw_regions(w, 0, 1, 0, 0);
     sh4der_white = 0;
     draw_fade = 0.0f;
 }

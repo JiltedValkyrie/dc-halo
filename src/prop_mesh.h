@@ -1,16 +1,22 @@
-/* Baked meshes for the lit parts of a match map's rigid props (KOSMOS Maths ksma_mesh, strip
-   form, lit by ksma_light2_pass). A part with a mesh is lit into its records, then sent by one
-   ksma_mesh_send call, instead of the per-vertex transform, light and strip walk.
-   Multiplayer only. Included by level.c after bsp_mesh.h and before draw_part. */
+/* Baked meshes for lit rigid props. Campaign uses indexed records when they save RAM. */
 #ifndef DCE_PROP_MESH_H
 #define DCE_PROP_MESH_H
 
-#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+#if __has_include(<ksma_mesh.h>) && (!DCE_MULTIPLAYER || DCE_MESH_DRAW)
+#define DCE_PROP_MESH_DRAW 1
+#else
+#define DCE_PROP_MESH_DRAW 0
+#endif
 
+#if DCE_PROP_MESH_DRAW
+
+#include <ksma_mesh.h>
 #include <ksma_light2_pass.h>
 #include <stdlib.h>
 
 #define PROP_CAP_BYTES (150u * 1024u)   /* most baked data a map may hold, normals included */
+#define PROP_BONE_RESERVE_BYTES (96u * 1024u)
+#define PROP_RAM_SLACK (64u * 1024u)
 #define PROP_NO_SLOT 0xffffu            /* prop_slot: this part has no mesh */
 #define PROP_NO_MODEL 0xffffffffu       /* prop_model_at: this model has no baked part */
 #define PROP_NO_VERTEX 0xffffffffu
@@ -24,6 +30,14 @@
 #define PROP_NORMAL_BYTES 16u           /* one float[4] normal */
 #define PROP_STRIP_ENTRIES_PER_TRI 4u   /* a strip list holds a count and three indices */
 #define PROP_KIND_COUNT 3u
+#define PROP_CULL_SHIFT 27u
+
+#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+#define PROP_BLANK_HDR mesh_blank_hdr
+#else
+static ksma_mesh_hdr_t prop_blank_hdr;
+#define PROP_BLANK_HDR prop_blank_hdr
+#endif
 
 typedef struct prop_part {
     ksma_mesh_t mesh;
@@ -40,6 +54,9 @@ typedef struct prop_plan {
 typedef struct prop_cand {
     uint16_t model;
     uint32_t lit_vertices;
+    uint16_t placements;
+    uint32_t bytes;
+    uint32_t score;
 } prop_cand_t;
 
 typedef struct prop_info {
@@ -49,16 +66,27 @@ typedef struct prop_info {
     uint32_t index_count;
 } prop_info_t;
 
+#include "prop_mesh_indexed.h"
+
 static prop_part_t *prop_parts;        /* the baked parts */
 static uint16_t *prop_slot;            /* per baked model and part: index into prop_parts */
 static uint32_t *prop_model_at;        /* per models[] entry: its first prop_slot or none */
 static uint8_t *prop_arena;
 static uint32_t prop_model_n;
+static uint32_t prop_indexed_count;
+static uint32_t prop_strips_count;
+static uint32_t prop_indexed_bytes;
+static uint32_t prop_strips_bytes;
 static const pvr_poly_hdr_t *prop_hdr; /* the part's texture header while draw_regions draws it */
 static ksma_mesh_view_t prop_view;
 static float prop_view_key[7];
+#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+static void bone_mesh_free(void);
+static void bone_mesh_bake_map(uint32_t budget);
+static uint32_t bone_mesh_used_bytes(void);
+#endif
 
-static void prop_free(void) {
+static void prop_static_free(void) {
     free(prop_arena);
     free(prop_parts);
     free(prop_slot);
@@ -68,16 +96,36 @@ static void prop_free(void) {
     prop_slot = NULL;
     prop_model_at = NULL;
     prop_model_n = 0;
+    prop_indexed_count = 0;
+    prop_strips_count = 0;
+    prop_indexed_bytes = 0;
+    prop_strips_bytes = 0;
+}
+
+static void prop_free(void) {
+#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+    bone_mesh_free();
+#endif
+    prop_static_free();
 }
 
 static uint32_t prop_round(uint32_t n) {
     return (n + PROP_LINE - 1u) & ~(PROP_LINE - 1u);
 }
 
-/* Bytes one baked part takes: its records, its strip list and its normals. */
+/* Bytes one baked part takes: its records, strip list and normals. */
 static uint32_t prop_cost(uint32_t vtx_n, uint32_t strips_n) {
     return vtx_n * (uint32_t)sizeof(ksma_mesh_vtx_t) + prop_round(strips_n * 2u)
            + prop_round(vtx_n * PROP_NORMAL_BYTES);
+}
+
+static uint32_t prop_mesh_form(const prop_info_t *info, uint32_t strip_vertices) {
+    return prop_indexed_form(strip_vertices, info->vertex_count, mp_mode);
+}
+
+static uint32_t prop_mesh_vertex_count(const prop_info_t *info, uint32_t form,
+                                       uint32_t strip_vertices) {
+    return form == KSMA_MESH_INDEXED ? info->vertex_count : strip_vertices;
 }
 
 static int prop_kind_lit(unsigned kind) {
@@ -101,7 +149,8 @@ static int prop_part_ok(const model_t *m, const uint8_t *part) {
     dce_memcpy(&flags, part + 2, 2);
     if (shader >= m->shaders || shader >= 32u)
         return 0;
-    if (!prop_kind_lit(m->kind[shader]) || m->cc[shader])
+    if ((!mp_mode && m->kind[shader] != 0u) ||
+        (mp_mode && !prop_kind_lit(m->kind[shader])) || m->cc[shader])
         return 0;
     return !(flags & (PART_PAD_GLOW | PART_PAD_PACKED));
 }
@@ -265,8 +314,10 @@ static uint32_t prop_part_bytes(const model_t *m, const uint8_t *part, int cull)
     uint16_t *list = prop_part_strips(&info, cull, &entries, &vtx_n);
     if (!list)
         return 0;
+    const uint32_t form = prop_mesh_form(&info, vtx_n);
+    const uint32_t mesh_vtx_n = prop_mesh_vertex_count(&info, form, vtx_n);
     free(list);
-    return prop_cost(vtx_n, entries);
+    return prop_cost(mesh_vtx_n, entries);
 }
 
 /* Bakes one part into the arena at *at, and moves *at on. */
@@ -286,17 +337,37 @@ static int prop_bake_part(prop_part_t *out, const model_t *m, const uint8_t *par
     }
     prop_convert(src, m, &info);
     const ksma_mesh_src_t from = { src, info.vertex_count, list, entries };
+    const uint32_t form = prop_mesh_form(&info, vtx_n);
+    uint32_t mesh_vtx_n;
+    uint32_t mesh_strip_n;
+    if (!ksma_mesh_bake_size(&from, form, &mesh_vtx_n, &mesh_strip_n) ||
+        mesh_strip_n != entries) {
+        free(list);
+        free(src);
+        return 0;
+    }
     ksma_mesh_vtx_t *rec = (ksma_mesh_vtx_t *)*at;
-    uint16_t *strips = (uint16_t *)(*at + vtx_n * sizeof(ksma_mesh_vtx_t));
+    uint16_t *strips = (uint16_t *)(*at + mesh_vtx_n * sizeof(ksma_mesh_vtx_t));
     float (*nrm)[4] = (float (*)[4])((uint8_t *)strips + prop_round(entries * 2u));
-    const int ok = ksma_mesh_bake(&out->mesh, rec, vtx_n, strips, entries, &from,
-                                  KSMA_MESH_STRIPS, &mesh_blank_hdr);
+    const int ok = ksma_mesh_bake(&out->mesh, rec, mesh_vtx_n, strips, entries, &from,
+                                  form, &PROP_BLANK_HDR);
     if (ok) {
-        prop_normals(nrm, &info, list, entries);
+        if (form == KSMA_MESH_INDEXED)
+            prop_normals_indexed(nrm, &info);
+        else
+            prop_normals(nrm, &info, list, entries);
         out->rec = rec;
         out->nrm = nrm;
         out->cull = (uint8_t)(cull != 0);
-        *at += prop_cost(vtx_n, entries);
+        const uint32_t bytes = prop_cost(mesh_vtx_n, entries);
+        if (form == KSMA_MESH_INDEXED) {
+            prop_indexed_count++;
+            prop_indexed_bytes += bytes;
+        } else {
+            prop_strips_count++;
+            prop_strips_bytes += bytes;
+        }
+        *at += bytes;
     }
     free(list);
     free(src);
@@ -320,48 +391,68 @@ static int prop_part_cull(const model_t *m, const uint8_t *part) {
     return m->cull[shader] != 0;
 }
 
+static uint32_t prop_model_bytes(const model_t *m) {
+    uint32_t total = 0;
+    for (uint32_t q = 0; q < m->parts; q++) {
+        const uint8_t *part = prop_part_at(m, q);
+        if (prop_part_ok(m, part))
+            total += prop_part_bytes(m, part, prop_part_cull(m, part));
+    }
+    return total;
+}
+
 /* The placed models that can bake, heaviest first. Returns how many. */
 static uint32_t prop_candidates(prop_cand_t *cand) {
-    uint8_t *used = calloc(model_count ? model_count : 1u, 1);
-    if (!used)
+    uint16_t *placements_per_model = calloc(model_count ? model_count : 1u,
+                                            sizeof(*placements_per_model));
+    if (!placements_per_model)
         return 0;
     for (uint32_t i = 0; i < (uint32_t)placement_count; i++) {
         const placement_t *pl = &placements[i];
-        if (!pl->hidden && !pl->nodraw && !pl->absent && pl->model < model_count)
-            used[pl->model] = 1;
+        if (!pl->hidden && !pl->nodraw && !pl->absent && pl->model < model_count &&
+            placements_per_model[pl->model] < UINT16_MAX)
+            placements_per_model[pl->model]++;
     }
     uint32_t n = 0;
     for (uint32_t mi = 0; mi < model_count; mi++) {
-        if (!used[mi] || !prop_model_ok(&models[mi]))
+        if (!placements_per_model[mi] || !prop_model_ok(&models[mi]))
             continue;
         const uint32_t lit = prop_lit_vertices(&models[mi]);
-        if (!lit)
+        const uint32_t bytes = mp_mode ? 0u : prop_model_bytes(&models[mi]);
+        if (!lit || (!mp_mode && !bytes))
             continue;
         uint32_t k = n++;
-        while (k && cand[k - 1].lit_vertices < lit) {
+        uint32_t score = lit;
+        if (!mp_mode) {
+            const uint64_t weighted = (uint64_t)lit * placements_per_model[mi] * 1024u;
+            const uint64_t ratio = weighted / bytes;
+            score = ratio > UINT32_MAX ? UINT32_MAX : (uint32_t)ratio;
+        }
+        while (k && cand[k - 1].score < score) {
             cand[k] = cand[k - 1];
             k--;
         }
         cand[k].model = (uint16_t)mi;
         cand[k].lit_vertices = lit;
+        cand[k].placements = placements_per_model[mi];
+        cand[k].bytes = bytes;
+        cand[k].score = score;
     }
-    free(used);
+    free(placements_per_model);
     return n;
 }
 
-/* Walks the candidates heaviest first and plans every part that still fits under cap. Stops
-   at the first part that does not. Returns the parts planned; *left is the candidates not
-   wholly planned and *bytes the arena they take. */
+/* Plans repeated placements first, by estimated vertices saved per arena byte. */
 static uint32_t prop_plan_parts(const prop_cand_t *cand, uint32_t cand_n, uint32_t cap,
                                 prop_plan_t *plan, uint32_t *bytes, uint32_t *left) {
     uint32_t n = 0;
     uint32_t used = 0;
     uint32_t done = 0;
-    int full = 0;
-    for (uint32_t c = 0; c < cand_n && !full; c++) {
+    for (uint32_t c = 0; c < cand_n; c++) {
         const model_t *m = &models[cand[c].model];
         const uint32_t first = n;
-        for (uint32_t q = 0; q < m->parts && !full; q++) {
+        int skipped = 0;
+        for (uint32_t q = 0; q < m->parts; q++) {
             const uint8_t *part = prop_part_at(m, q);
             if (!prop_part_ok(m, part))
                 continue;
@@ -369,28 +460,68 @@ static uint32_t prop_plan_parts(const prop_cand_t *cand, uint32_t cand_n, uint32
             if (!cost)
                 continue;
             if (used + cost > cap) {
-                full = 1;
-                break;
+                if (mp_mode) {
+                    *bytes = used;
+                    *left = cand_n - done;
+                    return n;
+                }
+                skipped = 1;
+                continue;
             }
             plan[n].model = cand[c].model;
             plan[n].part = (uint16_t)q;
             n++;
             used += cost;
         }
-        done += !full && n > first;
+        done += !skipped && n > first;
     }
     *bytes = used;
     *left = cand_n - done;
     return n;
 }
 
-/* The bytes a map may give the props: the cap, less what keeps the free RAM at the match
-   floor. */
+/* Bytes left above the RAM floor, slack, and every bake allocation outside the arena. */
 static uint32_t prop_room(void) {
+    uint64_t total_parts = 0;
+    uint64_t overhead;
+    uint32_t max_vertex_count = 0;
+    uint32_t max_index_count = 0;
     const size_t free_ram = sys_free_ram();
-    const size_t keep = (size_t)RAM_FLOOR_MATCH + MESH_RAM_SLACK;
+    if (mp_mode) {
+        const size_t keep = RAM_FLOOR_MATCH + PROP_RAM_SLACK;
+        const uint32_t match_room = free_ram > keep ? (uint32_t)(free_ram - keep) : 0;
+        return match_room < PROP_CAP_BYTES ? match_room : PROP_CAP_BYTES;
+    }
+    for (uint32_t i = 0; i < model_count; i++) {
+        const model_t *m = &models[i];
+        if (!prop_model_ok(m))
+            continue;
+        total_parts += m->parts;
+        for (uint32_t q = 0; q < m->parts; q++) {
+            const uint8_t *part = prop_part_at(m, q);
+            prop_info_t info;
+            if (!prop_part_ok(m, part) || !prop_part_info(m, part, &info))
+                continue;
+            if (info.vertex_count > max_vertex_count)
+                max_vertex_count = info.vertex_count;
+            if (info.index_count > max_index_count)
+                max_index_count = info.index_count;
+        }
+    }
+    overhead = (uint64_t)model_count * (sizeof(prop_cand_t) + sizeof(uint32_t) +
+                                        sizeof(uint16_t)) +
+                total_parts * (sizeof(prop_plan_t) + sizeof(uint16_t) +
+                               sizeof(prop_part_t)) +
+                (uint64_t)max_vertex_count * sizeof(ksma_mesh_vtx_t) +
+                (((uint64_t)max_index_count / 3u * PROP_STRIP_ENTRIES_PER_TRI + 1u) *
+                 sizeof(uint16_t));
+    size_t keep = (size_t)RAM_FLOOR_CAMPAIGN + PROP_RAM_SLACK;
+    if (overhead > SIZE_MAX || overhead > free_ram ||
+        (size_t)overhead > SIZE_MAX - keep)
+        return 0;
+    keep += (size_t)overhead;
     const uint32_t room = free_ram > keep ? (uint32_t)(free_ram - keep) : 0;
-    return room < PROP_CAP_BYTES ? room : PROP_CAP_BYTES;
+    return room;
 }
 
 static int prop_alloc(uint32_t plan_n, uint32_t bytes, const prop_plan_t *plan) {
@@ -417,15 +548,28 @@ static int prop_alloc(uint32_t plan_n, uint32_t bytes, const prop_plan_t *plan) 
     return 1;
 }
 
-/* After the models load: bake the map's lit rigid props, heaviest first, up to the cap.
-   One serial row. */
+/* After models and texture RAM load: bake repeated rigid props within the spare heap. */
 static void prop_bake_map(void) {
     prop_free();
-    if (!mp_mode || !models || !model_count || model_count >= PROP_NO_SLOT)
+    if ((!mp_mode && !campaign_mode) || !models || !model_count ||
+        model_count >= PROP_NO_SLOT)
         return;
-    const uint32_t cap = prop_room();
-    if (!cap)
+    const uint32_t room = prop_room();
+    if (!room)
         return;
+#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+    uint32_t bone_bytes = 0;
+    if (mp_mode) {
+        const uint32_t bone_budget = room < PROP_BONE_RESERVE_BYTES
+                                         ? room
+                                         : PROP_BONE_RESERVE_BYTES;
+        bone_mesh_bake_map(bone_budget);
+        bone_bytes = bone_mesh_used_bytes();
+    }
+#else
+    const uint32_t bone_bytes = 0;
+#endif
+    const uint32_t cap = room > bone_bytes ? room - bone_bytes : 0;
     const uint64_t t0 = timer_us_gettime64();
     prop_cand_t *cand = malloc(model_count * sizeof(prop_cand_t));
     uint32_t cand_n = cand ? prop_candidates(cand) : 0;
@@ -448,11 +592,14 @@ static void prop_bake_map(void) {
         }
     }
     if (plan_n && !baked)
-        prop_free();
-    printf("PROP BAKE: %u parts of %u models, %lu KB of %lu KB, %u models left on the old path,"
-           " %lu ms\n",
-           (unsigned)baked, (unsigned)cand_n, (unsigned long)(bytes / 1024u),
-           (unsigned long)(PROP_CAP_BYTES / 1024u), (unsigned)left,
+        prop_static_free();
+    printf("PROP BAKE: %u parts, %u indexed/%lu KB, %u strips/%lu KB, "
+           "%lu KB arena of %lu KB, %u old, %lu ms\n",
+           (unsigned)baked, (unsigned)prop_indexed_count,
+           (unsigned long)(prop_indexed_bytes / 1024u),
+           (unsigned)prop_strips_count, (unsigned long)(prop_strips_bytes / 1024u),
+           (unsigned long)(bytes / 1024u), (unsigned long)(room / 1024u),
+           (unsigned)left,
            (unsigned long)((timer_us_gettime64() - t0) / 1000u));
     free(plan);
     free(cand);
@@ -506,8 +653,8 @@ static const pvr_poly_hdr_t *prop_cull_header(pvr_poly_hdr_t *fogged, pvr_poly_h
     if (mod2)
         return NULL;
     *culled = *h;
-    culled->mode1 = (culled->mode1 & ~(3u << MESH_CULL_SHIFT))
-                    | ((uint32_t)PVR_CULLING_CW << MESH_CULL_SHIFT);
+    culled->mode1 = (culled->mode1 & ~(3u << PROP_CULL_SHIFT))
+                    | ((uint32_t)PVR_CULLING_CW << PROP_CULL_SHIFT);
     return culled;
 }
 
@@ -520,10 +667,30 @@ static void prop_light(const prop_part_t *pp, uint32_t alpha) {
                      pp->mesh.vtx_count);
 }
 
+/* Match the fixed sun loop's ambient and diffuse terms. */
+static void prop_light_sun(const prop_part_t *pp, uint32_t alpha, float ambient,
+                           float diffuse) {
+    const float amb[3] = { ambient, ambient, ambient };
+    const float c0[3] = { diffuse, diffuse, diffuse };
+    const float zero[3] = { 0.0f, 0.0f, 0.0f };
+    ksma_mesh_light2_t light;
+    ksma_mesh_light2_make(&light, draw_ctx.light[0], shz_vec3_init(0, 0, 0), 1.0f,
+                          amb, c0, zero, alpha);
+    ksma_light2_pass(&pp->rec->argb, sizeof(ksma_mesh_vtx_t), pp->nrm, &light,
+                     pp->mesh.vtx_count);
+}
+
+/* The caller supplies placement scale only when its transform guarantees uniform scale. */
+static float prop_stretch(float scale) {
+    return scale > 0.0f ? scale : 0.0f;
+}
+
 /* Draw the part by its mesh. Returns 1 when it is done (sent, or wholly out of view) and 0 when
    the caller draws it as before: the mesh crosses the near plane or the guard band, or the
-   list has no room. XMTRX ends holding the node matrix. */
-static int prop_part_draw(const prop_part_t *pp, int cull, uint32_t alpha) {
+   list has no room. scale: the placement's own scale, 0 when not known. XMTRX ends holding the
+   node matrix. */
+static int prop_part_draw(const prop_part_t *pp, int cull, uint32_t alpha, float scale,
+                          int sun, float sh_base, float sh_mul) {
     const ksma_mesh_t *mesh = &pp->mesh;
     if (cull != pp->cull || scr_sx != scr_sy || verts_left < mesh->send_count)
         return 0;
@@ -531,7 +698,7 @@ static int prop_part_draw(const prop_part_t *pp, int cull, uint32_t alpha) {
     prop_view.zs = 1.0f;
     prop_view.oargb = ship_fog_oargb;
     shz_xmtrx_load_3x4(&draw_ctx.node[0]);
-    const int path = ksma_mesh_classify(mesh, &prop_view, 0.0f);
+    const int path = ksma_mesh_classify(mesh, &prop_view, prop_stretch(scale));
     if (path == KSMA_MESH_CULLED)
         return 1;
     if (path != KSMA_MESH_FAST)
@@ -541,7 +708,10 @@ static int prop_part_draw(const prop_part_t *pp, int cull, uint32_t alpha) {
     const pvr_poly_hdr_t *hdr = pp->cull ? prop_cull_header(&fogged, &culled) : NULL;
     if (pp->cull && !hdr)
         return 0;
-    prop_light(pp, alpha);
+    if (sun)
+        prop_light_sun(pp, alpha, sh_base, sh_mul);
+    else
+        prop_light(pp, alpha);
     shz_xmtrx_load_3x4(&draw_ctx.node[0]);
     uint32_t sq = ksma_sqsend_begin();
     if (hdr)
@@ -552,7 +722,7 @@ static int prop_part_draw(const prop_part_t *pp, int cull, uint32_t alpha) {
     verts_left -= mesh->send_count;
     frame_vertices += mesh->send_count;
     frame_triangles += mesh->send_count - 2u * mesh->strip_count;
-    return 1;
+    return 2;
 }
 
 #else   /* not a match build, or no KOSMOS Maths mesh header */
