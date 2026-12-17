@@ -927,8 +927,9 @@ class MpHudSource(unittest.TestCase):
     def test_pure(self):
         self.assertNotRegex(self.text, r"#include <(kos|dc/|arch/)")
         self.assertNotRegex(self.text, r'#include "(level|gameplay|hud\w*|sfx)\.h"')
-        self.assertEqual(re.findall(r"^static (?!inline|__attribute__)(.*)", self.text, re.M), ["const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1] = {",
-                         'const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { "Gad8008", "AceReddick", "Baronmind", "Knuckles", "Amy", "Belladonna", "Valkyrie",'],
+        statics = [re.sub(r"\s*/\*.*", "", t) for t in re.findall(r"^static (?!inline|__attribute__)(.*)", self.text, re.M)]
+        self.assertEqual(statics, ["const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1] = {",
+                         "const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { MP_BOT_NAME_LIST };"],
                          "only the words and the names are static data; every state is the caller's")
         self.assertIn('#define MP_HUD_HUMAN_NAME "Spartan"', self.text)   # Scholar's pick, docs/archive/multiplayer/MP_BOT_NAMES.md
         for cite in ("text/text_group.c fallback_multiplayer_game_text_strings", "game/game_engine.c:5224-5327", "game/game_engine.c:9404 game_engine_get_state_message",
