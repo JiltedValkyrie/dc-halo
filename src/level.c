@@ -5188,6 +5188,10 @@ static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
 }
 
 static int load_models(const char *name);
+#if DCE_MULTIPLAYER
+static void prop_bake_map(void);   /* prop_mesh.h: the match props' baked meshes */
+static void prop_free(void);
+#endif
 static void load_sky_mesh(int sky, const char *name);
 static void gsky_free(void);
 static void gsky_load(int sky);
@@ -6376,6 +6380,9 @@ static int load_assets(const char *name) {
     xfar_load_meshes();   /* XFAR: the far-far props' meshes (gameplay only, optional; the cards after every texture, below) */
     if (!mp_mode) sxfar_load_meshes();   /* SUPER XFAR (#265): the characters' third geometry, counted in the same RAM row (a match loads it last: MP_XFAR_RAM_FREE) */
     ram_step_row(RAM_STEP_XFAR_MESHES);
+#if DCE_MULTIPLAYER
+    prop_bake_map();   /* after every model and the XFAR meshes: the props take what is left */
+#endif
     if (firefight_mode) firefight_bsp_arena_after_models();   /* ... its props as objcoll instances and the arena's hook over the level's collision */
     load_phase("models");
     dyn_bind();   /* the dynamic lights' placements and creation poses (the static placements exist now) */
@@ -10665,6 +10672,9 @@ static void mc_cache_free(void);   /* #378: below, with draw_part */
 static void aimf_free(void);   /* AIMED DETAIL: below, with sxfar_mesh */
 static void unload_models(void) {
     mc_cache_free();   /* #378 */
+#if DCE_MULTIPLAYER
+    prop_free();
+#endif
     perm_pick_reset();   /* F-HEAD-DEFAULTS: the next map's models[] may sit at these addresses */
     aimf_free();   /* AIMED DETAIL: the aimed enemy's Fidelity meshes go with the level's models */
 #if DCE_MULTIPLAYER
@@ -17044,6 +17054,8 @@ static inline int pose_part_culled(const model_t *m, const uint8_t *part) {
     return 1;
 }
 
+#include "prop_mesh.h"   /* a match's lit rigid props: baked meshes */
+
 /* draw_part's base pass (not object detail), one forced-inline copy per (skinned, colour mode) so the loop carries no per-vertex branches
  * on loop-invariant state and keeps its constants in registers (Boot E PARTS: the vertex loop was 75% of model time, about 1.8 us a
  * vertex, with the frustum constants spilled to the stack). Colour modes: PV_FLAT a constant (glass, Cortana's additive glow, or white
@@ -18516,6 +18528,38 @@ static __attribute__((noinline, cold)) void asset_mark_part(uint32_t tag, uint32
     if (ar) ar->passes |= (uint16_t)(asset_pass_bits() | (receiver ? ASSET_PASS_SHADOW : 0u));
 }
 #endif
+#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+/* 1 when a pass besides the plain lit colour touches this part, so only the per-vertex path
+ * may draw it. Every test is one draw_part's base pass would apply after the lit colour. */
+static int prop_part_blocked(const model_t *m, uint16_t part_flags,
+                             const pvr_poly_hdr_t *receiver_header) {
+    const draw_ctx_t *c = &draw_ctx;
+    if (!mp_mode || !prop_hdr || receiver_header)
+        return 1;
+    if (c->skinned || c->jig_on || c->body_on || c->body_soft_on || dyn_obj.count)
+        return 1;
+    if (chief_part_on || draw_cc || draw_grey || draw_sh4der || draw_beam || head_ss.on)
+        return 1;
+    if (env_mode || detail_mode || bump_pass_on || screen_feather || mc_store_part || rain_hdr)
+        return 1;
+    if (ta_mod2 || prim_mod_cmd || part_z_scale != 1.0f || holo_flip_active || pfog_mode)
+        return 1;
+    if (m->ta || m->distant || draw_no_far)
+        return 1;
+    if (skull_art_model >= 0 && m == &models[skull_art_model])
+        return 1;
+    return (part_flags & (PART_PAD_GLOW | PART_PAD_PACKED)) != 0;
+}
+
+/* Draw a lit part by its baked mesh. 1: done. 0: draw_part goes on as before. */
+static int prop_part_try(const model_t *m, const uint8_t *part, int cull, uint16_t part_flags,
+                         const pvr_poly_hdr_t *receiver_header) {
+    const prop_part_t *pp = prop_of(m, part);
+    if (!pp || prop_part_blocked(m, part_flags, receiver_header))
+        return 0;
+    return prop_part_draw(pp, cull, (uint32_t)draw_alpha << 24);
+}
+#endif
 LEVEL_HOT
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
@@ -18566,6 +18610,12 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
                 fr = fg = fb = RANK_GREY_LEVEL * brightness;
             }
         }
+#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+        if (mode == PV_LIT && prop_part_try(m, part, cull, part_flags, receiver_header)) {
+            frame_transforms -= vertex_count;   /* nothing was transformed on the CPU */
+            return;
+        }
+#endif
         const int mc_hit = env_mode == 3 && part == mc_use_part && mc_cache_restore(part, vertex_count);   /* #378: the opaque pass's transform of this part */
         float keep_amb[3], keep_c0[3], keep_c1[3];
         if (chief_part_on) {   /* CHARM: this part's colour gain on the lit colours (the lit loop reads draw_ctx once on entry); the mono fixed sun takes the mean */
@@ -21659,7 +21709,13 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             chief_part_set(m, (unsigned)shader, translucent);   /* CHARM */
             mc_store_part = !translucent && (draw_veh_matcap || draw_matcap) && !lod && !detail_mode && m->env && kind == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) &&
                             (draw_veh_matcap || (draw_matcap && m->env[shader].min_level == ENV_LEVEL_SHEEN)) ? part : NULL;   /* #378: the part the matcap pass will redraw */
+#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+            prop_hdr = header;   /* draw_part may send this part by its baked mesh */
+#endif
             draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
+#if DCE_MULTIPLAYER && DCE_MESH_DRAW
+            prop_hdr = NULL;
+#endif
             mc_store_part = NULL;
             chief_part_on = 0;
             /* F127 (a30 cave shot 2026-11-02: stripes and tiled orange over the bridge control): a holo shader's band / readout layers follow the HOLO knobs by the
