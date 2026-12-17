@@ -211,6 +211,19 @@ static inline const char *mp_hud_text(int index) {   /* LH: the word in the lang
     return index >= MP_HUD_TEXT_FIRST && index <= MP_HUD_TEXT_LAST ? LH(mp_hud_strings[index - MP_HUD_TEXT_FIRST]) : NULL;
 }
 
+/* The place word for place 0..MP_MAX_PLAYERS-1: OpenCE's strings to 16th, then 17th..32nd. */
+static inline const char *mp_hud_place(int place) {
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+    static const char *const late[16] = {
+        "17th", "18th", "19th", "20th", "21st", "22nd", "23rd", "24th",
+        "25th", "26th", "27th", "28th", "29th", "30th", "31st", "32nd",
+    };
+    if (place > 15 && place < 32)
+        return late[place - 16];
+#endif
+    return mp_hud_text(MP_STR_PLACE_1ST + (place > 15 ? 15 : place));
+}
+
 /* usnprintf(ustring_format_checked(format, types), ...): each %s / %d takes the next argument (s: text, d: number); a missing argument prints nothing.
  * Trailing spaces are cut (the title's empty secondary string leaves one). Returns the length. */
 typedef struct { const char *s; int32_t d; } mp_hud_arg_t;
@@ -471,7 +484,7 @@ static inline int mp_hud_score_line(char *out, int cap, const mp_game_t *g, int 
     int tied;
     const int place = mp_rank_place(g, i, &tied);
     mp_hud_score_text(g, g->p[i].score, 0, b);   /* format_player_score: the individual score */
-    arg[0].s = mp_hud_text(MP_STR_PLACE_1ST + (place > 15 ? 15 : place));   /* MP_MAX_PLAYERS 8: never past 16th */
+    arg[0].s = mp_hud_place(place);
     arg[1].s = b; arg[2].s = "";
     return mp_hud_format(out, cap, mp_hud_text(tied ? MP_STR_TIED_FOR_PLACE : MP_STR_IN_PLACE), arg, 3);
 }

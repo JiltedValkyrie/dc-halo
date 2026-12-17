@@ -22,11 +22,28 @@ static inline unsigned net_rate_period(int role, int local_link, int peer_link) 
 
 static inline void net_rate_reset(net_rate_t *r) { r->last = 0; r->valid = 0; }
 
-static inline int net_rate_due(net_rate_t *r, int role, int local_link, int peer_link, uint32_t tick) {
-    const unsigned period = net_rate_period(role, local_link, peer_link);
+/* A match of more than 8 players: the host sends SNAP (and its SNAP_MORE parts) at 7.5 Hz on
+ * every link, so 31 guests stay within the adapter's bandwidth. */
+#define NET_RATE_FULL_PLAYERS 8u
+#define NET_RATE_LARGE_PERIOD 4u
+static inline unsigned net_rate_period_for(int role, int local_link, int peer_link,
+                                           unsigned players) {
+    if (role == NET_ROLE_HOST && players > NET_RATE_FULL_PLAYERS)
+        return NET_RATE_LARGE_PERIOD;
+    return net_rate_period(role, local_link, peer_link);
+}
+
+static inline int net_rate_due_for(net_rate_t *r, int role, int local_link, int peer_link,
+                                   unsigned players, uint32_t tick) {
+    const unsigned period = net_rate_period_for(role, local_link, peer_link, players);
     const uint32_t elapsed = tick - r->last;
     if (!period || (r->valid && (elapsed < period || elapsed >= 0x80000000u))) return 0;
     r->last = tick; r->valid = 1;
     return 1;
+}
+
+static inline int net_rate_due(net_rate_t *r, int role, int local_link, int peer_link,
+                               uint32_t tick) {
+    return net_rate_due_for(r, role, local_link, peer_link, 0u, tick);
 }
 #endif

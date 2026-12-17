@@ -186,26 +186,34 @@ int main(void) {
         b[NET_ROSTER_HEAD_BYTES + 2u * NET_ROSTER_ENTRY_BYTES] |= 0x60;   /* bits 5-6 (b27's quality) never leak into the link */
         CHECK(net_roster_take(&r, 7, 9, b, n) && r.p[2].link == NET_LINK_MODEM && !r.p[2].ready);
     }
-    {   /* colours: free for all, each human's own row on every console; a later joiner with the same row takes the next free one; a leave gives it back; saves untouched */
+    {   /* colours: free for all, each human keeps its own row on every console, a clash too;
+         * saves untouched */
         reset();
         names[0].colour = 5; names[1].colour = 5; names[2].colour = 6; names[3].colour = 9;
         host(NET_LINK_BBA, 0); join(1, NET_LINK_BBA);
-        CHECK(l[0].roster.p[0].colour == 5 && l[0].roster.p[1].colour == 6 && l[1].roster.p[1].colour == 6 && l[1].roster.p[0].colour == 5);
-        CHECK(l[1].play.me.colour == 5);   /* its own choice: only the match's view moved */
-        join(2, NET_LINK_BBA);             /* picked 6: its own, so the earlier clash moves on to 7 */
-        CHECK(l[0].roster.p[2].colour == 6 && l[0].roster.p[1].colour == 7 && l[2].roster.p[1].colour == 7 && l[1].roster.p[2].colour == 6);
+        CHECK(l[0].roster.p[0].colour == 5 && l[0].roster.p[1].colour == 5 &&
+              l[1].roster.p[1].colour == 5 && l[1].roster.p[0].colour == 5);
+        CHECK(l[1].play.me.colour == 5);
+        join(2, NET_LINK_BBA);
+        CHECK(l[0].roster.p[2].colour == 6 && l[0].roster.p[1].colour == 5 &&
+              l[2].roster.p[1].colour == 5 && l[1].roster.p[2].colour == 6);
         leave(2);
-        CHECK(l[0].roster.humans == 2 && l[0].roster.p[1].colour == 6 && l[1].roster.p[1].colour == 6);
+        CHECK(l[0].roster.humans == 2 && l[0].roster.p[1].colour == 5 &&
+              l[1].roster.p[1].colour == 5);
         leave(1); join(1, NET_LINK_BBA); join(3, NET_LINK_BBA);   /* slot by place, order by join */
-        CHECK(l[0].roster.p[0].colour == 5 && on_roster(&l[0].roster, names[3].name)->colour == 9 && on_roster(&l[0].roster, names[1].name)->colour == 6);
+        CHECK(l[0].roster.p[0].colour == 5 &&
+              on_roster(&l[0].roster, names[3].name)->colour == 9 &&
+              on_roster(&l[0].roster, names[1].name)->colour == 5);
         net_roster_t t; memset(&t, 0, sizeof t); t.humans = 3;
         const uint8_t order[3] = { 0, 2, 1 };
         t.p[0].colour = 2; t.p[1].colour = 2; t.p[2].colour = 2;
         net_roster_resolve_colours(&t, order, 0);
-        CHECK(t.p[0].colour == 2 && t.p[2].colour == 3 && t.p[1].colour == 4);   /* slot 2 joined before slot 1 */
+        /* each keeps its choice */
+        CHECK(t.p[0].colour == 2 && t.p[2].colour == 2 && t.p[1].colour == 2);
         t.p[0].colour = 17; t.p[1].colour = 17; t.p[2].colour = 31;
         net_roster_resolve_colours(&t, order, 0);
-        CHECK(t.p[0].colour == 17 && t.p[2].colour == 0 && t.p[1].colour == 1);   /* wraps; a bad row clamps */
+        /* a bad row clamps */
+        CHECK(t.p[0].colour == 17 && t.p[2].colour == 17 && t.p[1].colour == 17);
         t.p[0].colour = 5; t.p[1].colour = 5 | NET_COLOUR_BLUE; t.p[2].colour = 5;
         net_roster_resolve_colours(&t, order, 1);
         CHECK(t.p[0].colour == NET_COLOUR_TEAM_GAME && t.p[1].colour == (NET_COLOUR_TEAM_GAME | NET_COLOUR_BLUE) && t.p[2].colour == NET_COLOUR_TEAM_GAME);   /* team game: teams only */
@@ -216,7 +224,8 @@ int main(void) {
         const uint8_t order[2] = { 0, 1 };
         t.p[0].colour = 5; t.p[1].colour = 5 | NET_COLOUR_FEMALE;
         net_roster_resolve_colours(&t, order, 0);
-        CHECK(t.p[0].colour == 5 && t.p[1].colour == (6 | NET_COLOUR_FEMALE) && net_colour_row(t.p[1].colour) == 6);
+        CHECK(t.p[0].colour == 5 && t.p[1].colour == (5 | NET_COLOUR_FEMALE) &&
+              net_colour_row(t.p[1].colour) == 5);
         uint8_t b[NET_ROSTER_BYTES]; net_roster_t back; memset(&back, 0, sizeof back);
         const unsigned w = net_roster_put(b, &t, 1, 1, 2);
         CHECK(net_roster_take(&back, 1, 2, b, w) && (back.p[1].colour & NET_COLOUR_FEMALE) && !(back.p[0].colour & NET_COLOUR_FEMALE));
@@ -283,7 +292,7 @@ int main(void) {
         strcpy(t.p[0].name, "ANN"); t.p[0].colour = 2; strcpy(t.p[1].name, "BEA"); t.p[1].colour = 3; strcpy(t.p[2].name, "OLD"); t.p[2].colour = 5;
         net_roster_seat(&t, 2, 3u, "ANN", 3 | NET_COLOUR_FEMALE, NET_LINK_BBA, 0);   /* slot 2 was free: its old row 5 goes */
         CHECK(!strcmp(t.p[2].name, "ANN-2") && !strcmp(t.p[0].name, "ANN") && t.p[0].colour == 2 && t.p[1].colour == 3);
-        CHECK((t.p[2].colour & NET_COLOUR_ROW_MASK) == 4 && (t.p[2].colour & NET_COLOUR_FEMALE));
+        CHECK((t.p[2].colour & NET_COLOUR_ROW_MASK) == 3 && (t.p[2].colour & NET_COLOUR_FEMALE));
         /* a late copy of an older list is refused, the newest stands */
         uint8_t w[NET_ROSTER_BYTES]; net_roster_t got; memset(&got, 0, sizeof got);
         t.version = 200; unsigned wn = net_roster_put(w, &t, 2, 1, 2); CHECK(net_roster_take(&got, 1, 2, w, wn) && got.version == 200);

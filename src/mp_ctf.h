@@ -53,12 +53,16 @@ typedef struct {
     uint8_t warn[2];                 /* team t's flag is taken */
     int32_t warn_ticks[2];
     int32_t next_fail, next_fail_far[MP_MAX_PLAYERS];
-    uint8_t fail_to;                 /* out: a player not on this console touched in vain (network match: its console plays the failure sound); flush clears */
+    /* out: a player not on this console touched in vain (network match: its console plays the
+     * failure sound); flush clears */
+    mp_player_mask_t fail_to;
     int8_t carrying[MP_MAX_PLAYERS]; /* the owner team of the flag the player carries, MP_NONE */
     uint16_t flag_scores[MP_MAX_PLAYERS], flag_grabs[MP_MAX_PLAYERS], flag_returns[MP_MAX_PLAYERS];
     /* out: the touch / death calls and mp_ctf_tick ADD to them in OpenCE's order (item scan, player update, engine update); the level reads them after the tick and
      * calls mp_ctf_flush. depower is recomputed by each tick. */
-    uint8_t nsound, nmsg, depower;   /* depower: bit mask of the carriers whose active camo drops to 0.5 (game_engine_player_depower_active_camo) */
+    uint8_t nsound, nmsg;
+    /* the carriers whose active camo drops to 0.5 (game_engine_player_depower_active_camo) */
+    mp_player_mask_t depower;
     uint8_t sound[MP_CTF_MAX_SOUNDS];
     mp_ctf_msg_t msg[MP_CTF_MAX_MSGS];
 } mp_ctf_t;
@@ -154,7 +158,13 @@ static inline void mp_ctf_reset_flag(mp_ctf_t *c, int t, int32_t tick) {   /* ct
 static inline int mp_ctf_local(int player) { return player == 0; }   /* the human is slot 0: the only local player (sounds "for a local player") */
 
 static inline void mp_ctf_failure(mp_ctf_t *c, const mp_game_t *g, int player) {   /* ctf_flag_failure_sound (:1306-1321) */
-    if (!mp_ctf_local(player)) { if (g->tick > c->next_fail_far[player]) { c->fail_to |= (uint8_t)(1u << player); c->next_fail_far[player] = g->tick + MP_CTF_FAILURE_TICKS; } return; }
+    if (!mp_ctf_local(player)) {
+        if (g->tick > c->next_fail_far[player]) {
+            c->fail_to |= (mp_player_mask_t)(1u << player);
+            c->next_fail_far[player] = g->tick + MP_CTF_FAILURE_TICKS;
+        }
+        return;
+    }
     if (g->tick > c->next_fail) { mp_ctf_sound(c, MP_CTF_SND_FLAG_FAILURE); c->next_fail = g->tick + MP_CTF_FAILURE_TICKS; }
 }
 
@@ -220,7 +230,7 @@ static inline void mp_ctf_tick(mp_ctf_t *c, mp_game_t *g, const float (*pos)[3],
     for (int i = 0; i < g->count; i++) {   /* B: ctf_engine_player_update */
         const int f = c->carrying[i];
         if (f == MP_NONE) continue;
-        c->depower |= (uint8_t)(1u << i);
+        c->depower |= (mp_player_mask_t)(1u << i);
         if (!alive[i] || !can_score) continue;
         const int team = g->p[i].team;
         if (mp_ctf_dist2(pos[i], c->home[team]) > MP_CTF_CAPTURE_DIST2) continue;

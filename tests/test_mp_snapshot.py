@@ -35,7 +35,9 @@ class MatchSnapshot(unittest.TestCase):
         helpers = level[begin:level.index('#include "vmu_leaderboard.h"', begin)]
         functions = "static unsigned mp_level_vehicles_put(mp_run_t *r, const mp_remote_t *o, unsigned g, uint8_t *out, uint32_t tick) { (void)r; (void)o; (void)g; (void)out; (void)tick; return 0; }\n"
         functions += "\n".join(function(level, name) for name in (
-            "mp_level_receive", "mp_level_poll", "mp_level_snapshot_players", "mp_level_snapshot_authority", "mp_level_snapshot_send"))
+            "mp_level_receive", "mp_level_poll", "mp_level_snapshot_players",
+            "mp_level_snapshot_authority", "mp_level_snapshot_more",
+            "mp_level_snapshot_send"))
         generated = online + """
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"a network match costs less than the bots' A* work");
 typedef struct {uint8_t held;} mp_bot_trigger_t;

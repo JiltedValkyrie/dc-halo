@@ -24,7 +24,8 @@
 #define MP_MODE_NO_SOUND 0xFFu
 #define MP_MODE_POS_SCALE 32.0f   /* s16: +-1023 wu at 1/32 wu; it draws a lying object, the host owns the touch */
 #define MP_MODE_MAX_BYTES (MP_MODE_HEAD_BYTES + MP_MODE_OBJECTS * MP_MODE_POS_BYTES + MP_MODE_EXTRA_MAX + MP_MODE_EV_WIRE * MP_MODE_EV_BYTES)
-_Static_assert(MP_RULES_BYTES(NET_MAX_PLAYERS) + MP_MODE_MAX_BYTES <= NET_MAX_PAYLOAD, "RULES with its trailer fits one packet");
+_Static_assert(MP_RULES_BYTES(MP_RULES_SHOWN_MAX) + MP_MODE_MAX_BYTES <= NET_MAX_PAYLOAD,
+               "RULES with its trailer fits one packet");
 
 typedef struct { uint8_t seq, sound, str; int8_t a; int16_t b; } mp_mode_ev_t;   /* a, b: as the mode's message: wire slot, a score, a lap and its hundredths */
 typedef struct { mp_mode_ev_t ev; uint8_t to; uint32_t ms; } mp_mode_tx_ev_t;
@@ -67,8 +68,10 @@ static inline unsigned mp_mode_put(uint8_t *o, const mp_mode_state_wire_t *s, co
 
 /* RULES with its trailer, whole or not at all. extra: the mode's own bytes, MP_MODE_KING_EXTRA or 0. */
 static inline int mp_mode_rules_take(mp_authority_t *a, mp_mode_rx_t *rx, unsigned n, uint32_t tag, const uint8_t *data, unsigned len, unsigned extra) {
-    if (!data || n > NET_MAX_PLAYERS || extra > MP_MODE_EXTRA_MAX || len < MP_RULES_BYTES(n) + MP_MODE_HEAD_BYTES) return 0;
-    const unsigned base = MP_RULES_BYTES(n);
+    const unsigned base = MP_RULES_BYTES(mp_rules_shown(n));
+    if (!data || n > NET_MAX_PLAYERS || extra > MP_MODE_EXTRA_MAX ||
+            len < base + MP_MODE_HEAD_BYTES)
+        return 0;
     const uint8_t *o = data + base;
     const unsigned events = o[0] & 15u, lying = o[0] >> 4, away = o[1];
     if (events > MP_MODE_EV_WIRE || lying > 3u || away > 3u || (lying & ~away)) return 0;

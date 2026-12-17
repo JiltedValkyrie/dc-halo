@@ -213,9 +213,9 @@ static int bios_width(void *user, mw_font_t font, const char *s, int pct) {
 /* Pixels and native connection never coexist. The 12-byte DIF1 header is
  * transient now: 8960+4 generation +4 menu_net pointer <= old8972B blob.
  * Generation lives outside the resettable loan. High bit means loan active. */
-static union { opence_lobby_t native; uint16_t pixels[MENU_NATIVE_ARENA_BYTES / 2u]; } native_arena;
+static union { opence_lobby_t native; uint16_t pixels[MENU_NATIVE_LOAN_BYTES / 2u]; } native_arena;
 static uint32_t native_arena_generation;
-_Static_assert(sizeof native_arena == MENU_NATIVE_ARENA_BYTES, "icon loan size");
+_Static_assert(sizeof native_arena == MENU_NATIVE_LOAN_BYTES, "icon loan size");
 _Static_assert(_Alignof(native_arena) >= _Alignof(uint32_t), "native loan alignment");
 static void difficulty_icons_load(void) {
     if (native_arena_generation & 0x80000000u) return;
@@ -807,7 +807,12 @@ int main(int argc, char **argv) {
     if (menu.train_report.merged) outpost_store();   /* a merge is written now, at the quiet start (a card with no room keeps the RAM copy) */
     menu.op = outpost;   /* the menu edits its own copy; it is written back below */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (!(menu.mp_armour & MENU_MP_ARMOUR_BITS)) { menu.mp_armour = (uint8_t)((menu.mp_armour & ~MENU_MP_ARMOUR_BITS) | (1u + (unsigned)((timer_us_gettime64() ^ (uint64_t)rtc_unix_secs()) % 3u))); menu.dirty = 1; }   /* UI-09: first run, CE's "good random" first three shades (WHITE, BLACK, RED: player_profile.c:131; BLACK is one of them); the clock joins the boot timer, which alone is nearly the same every start; kept on the VMU */
+    /* UI-09: first run, fixed default row; kept on the VMU */
+    if (!(menu.mp_armour & MENU_MP_ARMOUR_BITS)) {
+        const unsigned keep = menu.mp_armour & ~MENU_MP_ARMOUR_BITS;
+        menu.mp_armour = (uint8_t)(keep | (1u + MENU_MP_ARMOUR_DEFAULT));
+        menu.dirty = 1;
+    }
 #endif
     /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     MODE_ONLY uint8_t ff_flags_card = menu.ff_table.flags;

@@ -25,8 +25,27 @@
 #define MP_RULES_REPEAT_MS 1000u
 #define MP_RULES_MIN_MS 200u
 #define MP_RULES_MODEM_MIN_MS 500u
-_Static_assert(MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) == 270 && MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) <= NET_MAX_PAYLOAD, "match state fits one packet");
-_Static_assert(MP_RULES_BYTES(NET_MAX_PLAYERS) <= NET_MAX_PAYLOAD, "scoreboard fits one packet");
+/* A match of more than MP_AUTH_SHOWN_MAX players: the SNAP carries the first others, and SNAP_MORE
+ * packets carry the rest, each with the SNAP's tick. A match of up to 8 sends exactly as before. */
+#define MP_AUTH_SHOWN_MAX 8u
+#define MP_MORE_HEAD_BYTES 12u
+#define MP_MORE_MAX_ENTRIES ((NET_MAX_PAYLOAD - MP_MORE_HEAD_BYTES) / NET_SNAP_COMPACT_BYTES)
+#define MP_MORE_BYTES(count) (MP_MORE_HEAD_BYTES + (count) * NET_SNAP_COMPACT_BYTES)
+_Static_assert(MP_AUTH_SNAP_BYTES(MP_AUTH_SHOWN_MAX) == 270 &&
+               MP_AUTH_SNAP_BYTES(MP_AUTH_SHOWN_MAX) <= NET_MAX_PAYLOAD,
+               "match state fits one packet");
+_Static_assert(MP_MORE_BYTES(MP_MORE_MAX_ENTRIES) <= NET_MAX_PAYLOAD,
+               "a SNAP_MORE fits one packet");
+/* RULES carries the first 16 players' scores; a larger match sends the rest in RULES_MORE,
+ * with the RULES tick. Wire: tag u32, tick u32, first u8, count u8, then count player rows. */
+#define MP_RULES_SHOWN_MAX 16u
+#define MP_RULES_MORE_HEAD_BYTES 10u
+#define MP_RULES_MORE_BYTES(count) (MP_RULES_MORE_HEAD_BYTES + (count) * MP_RULES_PLAYER_BYTES)
+_Static_assert(MP_RULES_BYTES(MP_RULES_SHOWN_MAX) <= NET_MAX_PAYLOAD, "scoreboard fits one packet");
+#define MP_RULES_MORE_CAP (NET_MAX_PLAYERS > MP_RULES_SHOWN_MAX ? \
+                           NET_MAX_PLAYERS - MP_RULES_SHOWN_MAX : 0u)
+_Static_assert(MP_RULES_MORE_BYTES(MP_RULES_MORE_CAP) <= NET_MAX_PAYLOAD,
+               "RULES_MORE fits one packet");
 _Static_assert(WPN_TYPES <= 0x1f, "the weapon kind of the own block is 5 bits (bits 5 and 6 reserved, bit 7 overheated), and 0xff is no weapon");
 
 typedef struct {
@@ -130,6 +149,22 @@ static inline int mp_authority_own_valid(const mp_authority_player_t *p, const n
     return 1;
 }
 
+/* Players in the SNAP itself: all of them up to 8, else the first 8 (the receiver and 7 others). */
+static inline unsigned mp_auth_shown(unsigned n) {
+    return n < MP_AUTH_SHOWN_MAX ? n : MP_AUTH_SHOWN_MAX;
+}
+
+/* SNAP_MORE packets a guest gets after each SNAP: none for 8 players or fewer. */
+static inline unsigned mp_more_parts(unsigned n) {
+    const unsigned rest = n - mp_auth_shown(n);
+    return (rest + MP_MORE_MAX_ENTRIES - 1u) / MP_MORE_MAX_ENTRIES;
+}
+
+/* The k-th other player of the guest in wire slot me: every slot but me, in slot order. */
+static inline unsigned mp_auth_other(unsigned me, unsigned k) {
+    return k < me ? k : k + 1u;
+}
+
 /* Host: the SNAP for the guest in wire slot me. pose: wire order, n players. 0 refused. */
 static inline unsigned mp_authority_put(uint8_t *out, uint32_t tick, const net_snap_player_t *pose, unsigned n,
         const mp_authority_t *a, unsigned me, uint32_t tag) {
@@ -153,19 +188,50 @@ static inline unsigned mp_authority_put(uint8_t *out, uint32_t tick, const net_s
     b[32] = p->team; b[33] = (uint8_t)(p->grenades | (p->plasma << 4)); b[34] = p->grenade_type; b[35] = (uint8_t)p->zoom; b[36] = pose[me].events;
     net_snap_put_one(out + MP_AUTH_HEAD_BYTES + MP_AUTH_OWN_BYTES, &pose[me]);
     uint8_t *e = out + MP_AUTH_HEAD_BYTES + MP_AUTH_OWN_BYTES + NET_SNAP_PLAYER_BYTES;
-    for (unsigned i = 0; i < n; i++) {
-        if (i == me) continue;
+    const unsigned shown = mp_auth_shown(n);
+    for (unsigned k = 0; k + 1u < shown; k++) {
+        const unsigned i = mp_auth_other(me, k);
         net_snap_compact_put(e, &pose[i], (uint8_t)a->player[i].life);
         e += NET_SNAP_COMPACT_BYTES;
     }
-    return MP_AUTH_SNAP_BYTES(n);
+    return MP_AUTH_SNAP_BYTES(shown);
+}
+
+/* Host: SNAP_MORE part of the guest in wire slot me, after the SNAP of the same tick. Wire:
+ * tick u32, tag u32, part u8, n u8, first other u8, count u8, then count compact entries.
+ * 0: no such part. */
+static inline unsigned mp_more_put(uint8_t *out, uint32_t tick, uint32_t tag,
+                                   const net_snap_player_t *pose, unsigned n,
+                                   const mp_authority_t *a, unsigned me, unsigned part) {
+    if (n > NET_MAX_PLAYERS || me >= n || part >= mp_more_parts(n))
+        return 0;
+    const unsigned first = mp_auth_shown(n) - 1u + part * MP_MORE_MAX_ENTRIES;
+    const unsigned others = n - 1u;
+    unsigned count = others - first;
+    if (count > MP_MORE_MAX_ENTRIES)
+        count = MP_MORE_MAX_ENTRIES;
+    net_put32(out, tick);
+    net_put32(out + 4, tag);
+    out[8] = (uint8_t)part;
+    out[9] = (uint8_t)n;
+    out[10] = (uint8_t)first;
+    out[11] = (uint8_t)count;
+    uint8_t *e = out + MP_MORE_HEAD_BYTES;
+    for (unsigned k = 0; k < count; k++) {
+        const unsigned i = mp_auth_other(me, first + k);
+        net_snap_compact_put(e, &pose[i], (uint8_t)a->player[i].life);
+        e += NET_SNAP_COMPACT_BYTES;
+    }
+    return MP_MORE_BYTES(count);
 }
 
 /* Guest: pose, own life and inventory share one tick and one commit. A malformed packet cannot poison the clock;
  * a delayed prior match fails the tag. Every player of the roster present exactly once. */
 static inline int mp_authority_take(mp_snapshot_t *pose, mp_authority_t *a, unsigned me, unsigned n, uint32_t tag,
         const uint8_t *data, unsigned len) {
-    if (!data || n < 2 || n > NET_MAX_PLAYERS || me >= n || !me || len != MP_AUTH_SNAP_BYTES(n) ||
+    const unsigned shown = mp_auth_shown(n);
+    if (!data || n < 2 || n > NET_MAX_PLAYERS || me >= n || !me ||
+            len != MP_AUTH_SNAP_BYTES(shown) ||
             net_get32(data + 4) != tag || data[11] != n) return 0;
     const uint32_t tick = net_get32(data);
     if (pose->clock.valid && (int32_t)(tick - pose->clock.tick) <= 0) return 0;
@@ -205,9 +271,9 @@ static inline int mp_authority_take(mp_snapshot_t *pose, mp_authority_t *a, unsi
     next_pose.wire[me] = entry;
     if (!mp_authority_own_valid(p, &entry, me)) return 0;
 
-    unsigned seen = 1u << me;
+    uint32_t seen = 1u << me;
     const uint8_t *e = data + MP_AUTH_HEAD_BYTES + MP_AUTH_OWN_BYTES + NET_SNAP_PLAYER_BYTES;
-    for (unsigned i = 1; i < n; i++, e += NET_SNAP_COMPACT_BYTES) {
+    for (unsigned i = 1; i < shown; i++, e += NET_SNAP_COMPACT_BYTES) {
         uint8_t life;
         if (!net_snap_compact_get(&entry, &life, e) || entry.player >= n || (seen & (1u << entry.player))) return 0;
         if (entry.kind != NET_SNAP_NO_KIND && entry.kind >= WPN_TYPES) return 0;
@@ -220,9 +286,46 @@ static inline int mp_authority_take(mp_snapshot_t *pose, mp_authority_t *a, unsi
         if (p->life != old && (!p->life || (int32_t)(p->life - old) <= 0)) return 0;
         if (old && p->life == old && !(pose->wire[me].flags & NET_SNAP_ALIVE) && (next_pose.wire[me].flags & NET_SNAP_ALIVE)) return 0;
     }
+    /* the SNAP_MORE players keep their last pose */
+    for (unsigned i = 0; i < n && shown < n; i++) {
+        if (!(seen & (1u << i)))
+            next_pose.wire[i] = pose->wire[i];
+    }
     next.over = over; next.end_ticks = end_ticks; next.rules_tick = (int32_t)(tick - end_ticks);
     next_pose.clock.valid = 1; next_pose.clock.tick = tick; next_pose.count = (uint8_t)n;
     *pose = next_pose; *a = next;
+    return 1;
+}
+
+/* Guest: a SNAP_MORE part. Taken only for the tick of the SNAP last committed, so a late or
+ * reordered part is dropped; a lost part leaves those players on their last pose. */
+static inline int mp_more_take(mp_snapshot_t *pose, mp_authority_t *a, unsigned me, unsigned n,
+                               uint32_t tag, const uint8_t *data, unsigned len) {
+    if (!data || len < MP_MORE_HEAD_BYTES || n > NET_MAX_PLAYERS || me >= n || !me)
+        return 0;
+    const unsigned count = data[11];
+    const unsigned first = data[10];
+    if (data[9] != n || data[8] >= mp_more_parts(n) || count > MP_MORE_MAX_ENTRIES ||
+            len != MP_MORE_BYTES(count) || first + count > n - 1u ||
+            first < mp_auth_shown(n) - 1u)
+        return 0;
+    if (net_get32(data + 4) != tag || !pose->clock.valid || net_get32(data) != pose->clock.tick)
+        return 0;
+    net_snap_player_t got[MP_MORE_MAX_ENTRIES];
+    uint8_t life[MP_MORE_MAX_ENTRIES];
+    const uint8_t *e = data + MP_MORE_HEAD_BYTES;
+    for (unsigned k = 0; k < count; k++, e += NET_SNAP_COMPACT_BYTES) {
+        if (!net_snap_compact_get(&got[k], &life[k], e))
+            return 0;
+        if (got[k].player != mp_auth_other(me, first + k))
+            return 0;
+        if (got[k].kind != NET_SNAP_NO_KIND && got[k].kind >= WPN_TYPES)
+            return 0;
+    }
+    for (unsigned k = 0; k < count; k++) {
+        pose->wire[got[k].player] = got[k];
+        a->player[got[k].player].life = life[k];
+    }
     return 1;
 }
 
@@ -243,32 +346,93 @@ static inline int mp_blast_take(const uint8_t *d, unsigned len, uint32_t tag, fl
 }
 
 /* RULES. The scores of all and the in-game mask; team score 0 and 1 (free for all: each player's score is its own). */
+/* Players whose scores ride in RULES itself: all of them up to 16. */
+static inline unsigned mp_rules_shown(unsigned n) {
+    return n < MP_RULES_SHOWN_MAX ? n : MP_RULES_SHOWN_MAX;
+}
+
+static inline void mp_rules_row_put(uint8_t *b, const mp_authority_player_t *p) {
+    net_put32(b, (uint32_t)p->score);
+    net_put16(b + 4, p->kills);
+    net_put16(b + 6, p->deaths);
+    net_put16(b + 8, p->suicides);
+    net_put16(b + 10, p->betrayals);
+    b[12] = p->team;
+}
+
+static inline void mp_rules_row_get(mp_authority_player_t *p, const uint8_t *b) {
+    p->score = (int32_t)net_get32(b);
+    p->kills = net_get16(b + 4);
+    p->deaths = net_get16(b + 6);
+    p->suicides = net_get16(b + 8);
+    p->betrayals = net_get16(b + 10);
+    p->team = b[12];
+}
+
 static inline unsigned mp_rules_put(uint8_t *out, const mp_authority_t *a, unsigned n, uint32_t tick, uint32_t tag) {
     if (n > NET_MAX_PLAYERS) return 0;
+    const unsigned shown = mp_rules_shown(n);
     net_put32(out, tag); net_put32(out + 4, tick); out[8] = a->in_game; out[9] = (uint8_t)n;
     net_put32(out + 10, (uint32_t)a->team_score[0]); net_put32(out + 14, (uint32_t)a->team_score[1]);
-    for (unsigned i = 0; i < n; i++) {
-        const mp_authority_player_t *p = &a->player[i];
-        uint8_t *b = out + MP_RULES_HEAD_BYTES + i * MP_RULES_PLAYER_BYTES;
-        net_put32(b, (uint32_t)p->score);
-        net_put16(b + 4, p->kills); net_put16(b + 6, p->deaths); net_put16(b + 8, p->suicides); net_put16(b + 10, p->betrayals);
-        b[12] = p->team;
+    for (unsigned i = 0; i < shown; i++)
+        mp_rules_row_put(out + MP_RULES_HEAD_BYTES + i * MP_RULES_PLAYER_BYTES, &a->player[i]);
+    return MP_RULES_BYTES(shown);
+}
+
+/* Host: the scores of players 16 and up, after a RULES of the same tick. 0: none to send. */
+static inline unsigned mp_rules_more_put(uint8_t *out, const mp_authority_t *a, unsigned n,
+                                         uint32_t tick, uint32_t tag) {
+    const unsigned first = mp_rules_shown(n);
+    if (n > NET_MAX_PLAYERS || first >= n)
+        return 0;
+    const unsigned count = n - first;
+    net_put32(out, tag);
+    net_put32(out + 4, tick);
+    out[8] = (uint8_t)first;
+    out[9] = (uint8_t)count;
+    for (unsigned k = 0; k < count; k++) {
+        uint8_t *b = out + MP_RULES_MORE_HEAD_BYTES + k * MP_RULES_PLAYER_BYTES;
+        mp_rules_row_put(b, &a->player[first + k]);
     }
-    return MP_RULES_BYTES(n);
+    return MP_RULES_MORE_BYTES(count);
 }
 static inline int mp_rules_take(mp_authority_t *a, unsigned n, uint32_t tag, const uint8_t *data, unsigned len) {
-    if (!data || n > NET_MAX_PLAYERS || len != MP_RULES_BYTES(n) || net_get32(data) != tag || data[9] != n) return 0;
+    const unsigned shown = mp_rules_shown(n);
+    if (!data || n > NET_MAX_PLAYERS || len != MP_RULES_BYTES(shown) || net_get32(data) != tag ||
+            data[9] != n)
+        return 0;
     const uint32_t tick = net_get32(data + 4);
     if (a->rules_valid && (int32_t)(tick - a->rules_seen) < 0) return 0;
-    for (unsigned i = 0; i < n; i++) if (data[MP_RULES_HEAD_BYTES + i * MP_RULES_PLAYER_BYTES + 12] >= NET_MAX_PLAYERS) return 0;
+    for (unsigned i = 0; i < shown; i++) {
+        if (data[MP_RULES_HEAD_BYTES + i * MP_RULES_PLAYER_BYTES + 12] >= NET_MAX_PLAYERS)
+            return 0;
+    }
     a->rules_seen = tick; a->rules_valid = 1; a->in_game = data[8];
     a->team_score[0] = (int32_t)net_get32(data + 10); a->team_score[1] = (int32_t)net_get32(data + 14);
-    for (unsigned i = 0; i < n; i++) {
-        mp_authority_player_t *p = &a->player[i];
-        const uint8_t *b = data + MP_RULES_HEAD_BYTES + i * MP_RULES_PLAYER_BYTES;
-        p->score = (int32_t)net_get32(b);
-        p->kills = net_get16(b + 4); p->deaths = net_get16(b + 6); p->suicides = net_get16(b + 8); p->betrayals = net_get16(b + 10);
-        p->team = b[12];
+    for (unsigned i = 0; i < shown; i++)
+        mp_rules_row_get(&a->player[i], data + MP_RULES_HEAD_BYTES + i * MP_RULES_PLAYER_BYTES);
+    return 1;
+}
+
+/* Guest: RULES_MORE, taken only for the tick of the RULES last taken; a late one is dropped and
+ * a lost one is repaired by the next repeat. */
+static inline int mp_rules_more_take(mp_authority_t *a, unsigned n, uint32_t tag,
+                                     const uint8_t *data, unsigned len) {
+    if (!data || len < MP_RULES_MORE_HEAD_BYTES || n > NET_MAX_PLAYERS)
+        return 0;
+    const unsigned first = data[8];
+    const unsigned count = data[9];
+    if (first != mp_rules_shown(n) || first + count != n || len != MP_RULES_MORE_BYTES(count))
+        return 0;
+    if (net_get32(data) != tag || !a->rules_valid || net_get32(data + 4) != a->rules_seen)
+        return 0;
+    for (unsigned k = 0; k < count; k++) {
+        if (data[MP_RULES_MORE_HEAD_BYTES + k * MP_RULES_PLAYER_BYTES + 12] >= NET_MAX_PLAYERS)
+            return 0;
+    }
+    for (unsigned k = 0; k < count; k++) {
+        const uint8_t *b = data + MP_RULES_MORE_HEAD_BYTES + k * MP_RULES_PLAYER_BYTES;
+        mp_rules_row_get(&a->player[first + k], b);
     }
     return 1;
 }

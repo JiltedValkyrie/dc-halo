@@ -33,6 +33,9 @@ MP_CUT_OBJS = build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_sha
 MP_OBJS      = $(filter-out $(MP_CUT_OBJS),$(patsubst build/%,build/mp/%,$(OBJS)))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1   # TORCH_BUMP is 0 here by src/pvr_fx.h (F-MP-TORCHBUMP-BUILD: the muzzle normal-map code is campaign only; a match draws no torch normal map)
+# Up to 32 players in a network match (mp_engine.h MP_LARGE_MATCH). MP_LARGE_MATCH=0 keeps 16.
+MP_LARGE_MATCH ?= 1
+MP_FLAGS += -DMP_LARGE_MATCH=$(MP_LARGE_MATCH)
 # Experimental, direct native client. Requires both compile-time and menu opt-in.
 MP_CHUPATHINGY ?= 0
 # Exactly one word, 0 or 1: yes, "0 1" and an empty value are refused too (tests/test_nw_mp_gate.py pins each; the gate had lost its test)

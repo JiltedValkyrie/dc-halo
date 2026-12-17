@@ -732,7 +732,8 @@ static void native_tick(menu_t *m) {
                         if (!cp) break;
                         whole[c] = cp >= 32 && cp < 127 ? (char)cp : '?';
                     }
-                    if (xp_name_tag(whole) != XP_NAME_NONE) next.dreamcast |= (uint16_t)(1u << i);
+                    if (xp_name_tag(whole) != XP_NAME_NONE)
+                        next.dreamcast |= (menu_xp_mask_t)(1u << i);
                 }
                 next.you = 255;
                 for (unsigned i = 0; i < next.players; i++) {

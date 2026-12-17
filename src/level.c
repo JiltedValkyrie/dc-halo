@@ -24225,6 +24225,19 @@ static int mp_character_far(const model_t *m, const placement_t *pl, uint32_t in
     return (*near_given)++ > 0u;
 }
 
+/* In a match, a character shorter than this on screen holds no weapon: too small to show one. */
+#define MP_HELD_MIN_PX 24.0f
+#define MP_CHARACTER_HEIGHT 0.70f   /* wu, feet to head (MPM_HEAD) */
+
+/* 1: a match character at squared distance dist2 is under MP_HELD_MIN_PX tall on screen.
+ * Compared squared, so no divide and no square root. */
+static int mp_character_small(float dist2) {
+    if (!mp_mode)
+        return 0;
+    const float px_at_1 = scr_sy * MP_CHARACTER_HEIGHT;
+    return px_at_1 * px_at_1 < MP_HELD_MIN_PX * MP_HELD_MIN_PX * dist2;
+}
+
 /* A character drawn as its super xfar mesh holds no weapon: it is too small to show one. */
 static int placement_is_sxfar(uint32_t index) {
     return placement_floor_far && (placement_floor_far[index] & SXFAR_STATE) != 0;
@@ -25307,7 +25320,8 @@ static void draw_models(int translucent) {
                 hot_model[slot].tag = m->tag; hot_model[slot].tris = tris; hot_model[slot].dist = shz_sqrtf(dist2); hot_model[slot].cluster = pl->cluster;
             }
         }
-        const int held_shown = !placement_is_sxfar(placement_order[k].i);
+        const int held_shown = !placement_is_sxfar(placement_order[k].i)
+                               && !mp_character_small(dist2);
         if (!translucent && pl->actor >= 0 && !cinema_mode) {
             if (held_shown)
                 capture_held(m, pl, posed ? skin : NULL);
@@ -57162,7 +57176,12 @@ typedef struct {
 _Static_assert(GP_MP_FACTION0 + MP_MAX_PLAYERS - 1 <= GP_MP_FACTION_SLOTS,
                "every game slot's faction has a team row (gameplay.h)");
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+/* 32 native players: 122,496 B on the SH-4, taken from the heap for the match only. */
+_Static_assert(sizeof(mp_native_t) <= 120u * 1024u, "native POC match-state ceiling");
+#else
 _Static_assert(sizeof(mp_native_t)<=96u*1024u,"native POC match-state ceiling");
+#endif
 _Static_assert(OPENCE_XP_PLAYERS<=MP_MAX_PLAYERS,"a native player is a game slot");
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
@@ -57645,6 +57664,13 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
         int accepted = 0;
         if (kind == NET_K_SNAP) accepted = mp_nv_snap_take(&r->online.snapshot, &r->online.authority, me, n, tag, data, len, &r->online.nv_rx, &r->online.nv_fresh);
         if (kind == NET_K_RULES) accepted = mp_level_mode_online(r) ? mp_mode_rules_take(&r->online.authority, &r->online.mode_rx, n, tag, data, len, r->match.game.v.mode == MP_MODE_KING ? MP_MODE_KING_EXTRA : 0u) : mp_rules_take(&r->online.authority, n, tag, data, len);
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+        if (kind == NET_K_SNAP_MORE)
+            accepted = mp_more_take(&r->online.snapshot, &r->online.authority, me, n, tag, data,
+                                    len);
+        if (kind == NET_K_RULES_MORE)
+            accepted = mp_rules_more_take(&r->online.authority, n, tag, data, len);
+#endif
         if (kind == NET_K_BLAST) {   /* never through mp_net_playing: it proves nothing about the stream */
             float pos[3], radius;
             if (mp_blast_take(data, len, tag, pos, &radius)) mp_fx_show_blast(pos, radius);
@@ -58655,10 +58681,14 @@ static void mp_level_human_fired(void) {
  * (src/mp_colours.h, DEPARTURE), the human his CUSTOMISE ARMOUR row (UI-09; player_profile_get_rgb_color, a shared shade is allowed as in CE), with none
  * get_unique_random_color against them (network_server_manager.c:4443-4480, a profile colour NONE). One row a match. */
 static void mp_level_colours(mp_run_t *r, int human_row) {
-    uint32_t used = 0;
     const int n = r->match.game.count < MP_MAX_PLAYERS ? r->match.game.count : MP_MAX_PLAYERS;
-    for (int p = 1; p < n; p++) { mp_colour_row[p] = (uint8_t)mp_bot_colour_row(r->bot[p - 1].persona); used |= 1u << mp_colour_row[p]; }
-    mp_colour_row[0] = (uint8_t)(human_row >= 0 && human_row < MP_PROFILE_COLOURS ? (unsigned)human_row : mp_unique_colour(used, mp_level_rand, r));
+    for (int p = 1; p < n; p++)
+        mp_colour_row[p] = (uint8_t)mp_bot_colour_row(r->bot[p - 1].persona);
+    /* a player with no row: the fixed default, never random */
+    unsigned human = MENU_MP_ARMOUR_DEFAULT;
+    if (human_row >= 0 && human_row < MP_PROFILE_COLOURS)
+        human = (unsigned)human_row;
+    mp_colour_row[0] = (uint8_t)human;
     if (mp_mode == 2) {   /* a network match: each human's row from the host's roster (net_roster.h), the same on every console; the bots keep theirs */
         const mp_net_ticket_t *t = &r->online.ticket;
         for (int p = 0; p < n; p++) { const int w = mp_snapshot_slot(t->me, (unsigned)p); if (w >= 0 && (unsigned)w < t->humans) mp_colour_row[p] = (uint8_t)net_colour_row(t->player[w].colour); }
@@ -59794,6 +59824,29 @@ static void mp_ceil_update(const mp_run_t *r) {
 }
 #endif
 static unsigned mp_level_mode_put(const mp_run_t *r, uint8_t *out, unsigned g, uint32_t now);   /* below, with the type's other helpers */
+/* A match of more than 8 players: the SNAP_MORE parts that follow the guest's SNAP. */
+static void mp_level_snapshot_more(mp_run_t *r, const mp_net_ticket_t *t,
+                                   const net_snap_player_t *state, unsigned n, unsigned g,
+                                   uint32_t tick, uint8_t *data) {
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+    const unsigned parts = mp_more_parts(n);
+    for (unsigned part = 0; part < parts; part++) {
+        const unsigned len = mp_more_put(data, tick, mp_level_tag(r, g), state, n,
+                                         &r->online.authority, g, part);
+        if (len)
+            (void)mp_net_send(t, g, NET_K_SNAP_MORE, data, len);
+    }
+#else
+    (void)r;
+    (void)t;
+    (void)state;
+    (void)n;
+    (void)g;
+    (void)tick;
+    (void)data;
+#endif
+}
+
 static void mp_level_snapshot_send(const controls_out_t *co) {
     mp_run_t *r = mp_run;
     const mp_net_ticket_t *t = r ? &r->online.ticket : NULL;
@@ -59811,13 +59864,16 @@ static void mp_level_snapshot_send(const controls_out_t *co) {
                 !(mp_ceil_on(t, g) ? net_ceiling_due(&mp_ceiling[g], tick) : net_rate_due(&o->snapshot_rate, NET_ROLE_HOST, t->local_link, t->link[g], tick))) continue;
 #else
         if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g) ||
-                !net_rate_due(&o->snapshot_rate, NET_ROLE_HOST, t->local_link, t->link[g], tick)) continue;
+                !net_rate_due_for(&o->snapshot_rate, NET_ROLE_HOST, t->local_link, t->link[g], n,
+                                  tick))
+            continue;
 #endif
         if (!built) { mp_level_snapshot_players(r, co, state); mp_level_snapshot_authority(r); for (unsigned k = 0; k < n; k++) state[k].events = r->online.fx_ev[k]; built = 1; }
         unsigned len = mp_authority_put(data, tick, state, n, &r->online.authority, g, mp_level_tag(r, g));
         if (!len) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: invalid host state"); mp_leave = 1; return; }
         len += mp_level_vehicles_put(r, o, g, data + len, tick);
         (void)mp_net_send(t, g, NET_K_SNAP, data, len);
+        mp_level_snapshot_more(r, t, state, n, g, tick, data);
     }
     /* RULES: the scoreboard, on its own bounded clock per guest. */
     mp_level_snapshot_authority(r);
@@ -59827,9 +59883,22 @@ static void mp_level_snapshot_send(const controls_out_t *co) {
         if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g)) continue;
         unsigned len = mp_rules_put(data, &r->online.authority, n, tick, mp_level_tag(r, g));
         if (mp_level_mode_online(r)) len += mp_level_mode_put(r, data + len, g, now);
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+        uint8_t more[NET_MAX_PAYLOAD];
+        const unsigned more_len = mp_rules_more_put(more, &r->online.authority, n, tick,
+                                                    mp_level_tag(r, g));
+        uint32_t sig = mp_rules_sig(data, len);
+        if (more_len)
+            sig ^= mp_rules_sig(more, more_len);
+#else
         const uint32_t sig = mp_rules_sig(data, len);
+#endif
         if (!mp_rules_due(o->rules_valid, o->rules_sig, sig, o->rules_ms, now, t->local_link != NET_LINK_BBA || t->link[g] != NET_LINK_BBA)) continue;
         (void)mp_net_send(t, g, NET_K_RULES, data, len);
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+        if (more_len)
+            (void)mp_net_send(t, g, NET_K_RULES_MORE, more, more_len);
+#endif
         o->rules_valid = 1; o->rules_sig = sig; o->rules_ms = now;
     }
 }
@@ -61608,7 +61677,13 @@ static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t
             for (int p = 0; p < g->count; p++) {
                 int stowed;
                 if (!alive[p]) continue;
-                if (mp_level_in_seat(p, &stowed)) { if (stowed) o->stowed |= (uint16_t)(1u << p); continue; }   /* #577: no pickup from a seat (players.c:4609); a driver or gunner seat puts the ball away */
+                /* #577: no pickup from a seat (players.c:4609); a driver or gunner seat
+                 * puts the ball away */
+                if (mp_level_in_seat(p, &stowed)) {
+                    if (stowed)
+                        o->stowed |= (mp_player_mask_t)(1u << p);
+                    continue;
+                }
                 for (int i = 0; i < o->ball_count; i++)
                     if ((o->created >> i & 1u) && o->owner[i] == MP_NONE && mp_level_near(pos[p], o->pos[i]) && (i >= 4 || mp_level_carry_may_touch(p, i)) &&
                             mp_oddball_touch(o, g, p, i) == MP_ODDBALL_TAKE) break;
@@ -61628,7 +61703,8 @@ static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t
         mp_race_tick(rc, g, &r->ng, pos, alive, driving, mp_level_rand, r);
         for (unsigned k = 0; k < rc->nsound; k++) {   /* the toucher's console only */
             if (rc->sound_to[k] & 1u) mp_level_sound(r, rc->sound[k]);
-            if (rc->sound_to[k] & 0xFEu) mp_level_mode_note(r, rc->sound[k], 0, rc->sound_to[k], 0, 0);
+            if (rc->sound_to[k] & ~1u)
+                mp_level_mode_note(r, rc->sound[k], 0, rc->sound_to[k], 0, 0);
         }
         for (unsigned k = 0; k < rc->nmsg; k++) mp_level_mode_msg(r, rc->msg[k].str, rc->msg[k].to, rc->msg[k].a, rc->msg[k].b);
         mp_race_flush(rc);
@@ -61647,14 +61723,18 @@ static int mp_level_mode_state(const mp_run_t *r, char *out, int cap) {
     case MP_MODE_ODDBALL: {
         const mp_oddball_state_t *s = &r->mode_st.oddball.state[0];
         if (!s->str) return 0;
-        mp_hud_arg_t a[2] = { { mp_hud_text(MP_STR_PLACE_1ST + (s->a > 15 ? 15 : s->a)), 0 }, { NULL, s->b } };
+        mp_hud_arg_t a[2] = { { mp_hud_place(s->a), 0 }, { NULL, s->b } };
         return mp_hud_format(out, cap, mp_hud_text(s->str), a, 2);
     }
     case MP_MODE_RACE: {
         const mp_race_t *rc = &r->mode_st.race;
         int tied;
         const int place = mp_rank_place(g, 0, &tied);
-        mp_hud_arg_t a[3] = { { mp_hud_text(MP_STR_PLACE_1ST + (place > 15 ? 15 : place)), 0 }, { NULL, 0 }, { NULL, g->v.score_to_win } };
+        mp_hud_arg_t a[3] = {
+            { mp_hud_place(place), 0 },
+            { NULL, 0 },
+            { NULL, g->v.score_to_win },
+        };
         if (rc->type == MP_RACE_RALLY) {   /* flags, not laps */
             a[1].d = rc->laps[0];
             return mp_hud_format(out, cap, mp_hud_text(rc->laps[0] == 1 ? MP_RACE_STR_PLACE_1_FLAG : MP_RACE_STR_PLACE_N_FLAGS), a, 2);

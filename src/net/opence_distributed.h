@@ -181,7 +181,11 @@ typedef struct {
 /* #544: the King state (Chupathingy pin 93e5a61c source/game/game_engine_king.h king_globals, 1436 B at 128 slots after the 4 B postgame prefix).
  * score[i]: the host's score (ticks on the hill) of roster slot i's team (free for all: the player's own team). on_the_hill and the hill's state
  * are not taken: a client works them out from what it sees (game_engine_king_read_network_state). */
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+#define OPENCE_KING_SLOTS 32u
+#else
 #define OPENCE_KING_SLOTS 16u
+#endif
 typedef struct { int32_t postgame_state, hill_id, score[OPENCE_KING_SLOTS]; } opence_king_state_t;
 /* #543: the Oddball state (Chupathingy pin 93e5a61c source/game/game_engine_oddball.c oddball_network_state, 1108 B at 128 slots after the 4 B postgame
  * prefix). Scores in ticks, by roster slot: team (the slot's host team) and individual (the slot's player). Balls by index: the spawn timer, the carrier

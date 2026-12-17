@@ -57,12 +57,19 @@ typedef struct {
 /* A PC host's roster past two players (crossplay broadband, up to MENU_XP_ROSTER_MAX = OPENCE_XP_PLAYERS, 16): names, Team Slayer teams (0 red / 1 blue), yours. Kept by
  * menu_net.c beside the view (whose size is fixed); src/menu_xp_lobby.h places it. players 0: the two plates as ever. capacity: the slots of the game being joined as the
  * list gave them (0: not joined from the list): past the tested 8 the JOIN page says the match is experimental. */
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+#define MENU_XP_ROSTER_MAX 32
+typedef uint32_t menu_xp_mask_t;
+#else
 #define MENU_XP_ROSTER_MAX 16
+typedef uint16_t menu_xp_mask_t;
+#endif
 typedef struct menu_xp_roster {
     uint8_t players, teams, you, revision;
     uint8_t capacity;
     uint8_t time_limit;   /* C5: the host's time limit in minutes (variant_options.time_limit, 0 none, 1..120); in the padding before dreamcast */
-    uint16_t dreamcast;   /* bit i: roster player i is a Dreamcast console (src/xp_name.h): "DC" after the name */
+    /* bit i: roster player i is a Dreamcast console (src/xp_name.h): "DC" after the name */
+    menu_xp_mask_t dreamcast;
     uint8_t team[MENU_XP_ROSTER_MAX];
     uint8_t colour[MENU_XP_ROSTER_MAX];   /* each player's armour colour as the host's record says it (network_player primary_color_index, record byte 24): 0..17 a CUSTOMISE row, XP_COLOUR_NONE past it; the lobby draws the FFA card's 3 px edge in it (F-LOBBY16) */
     char name[MENU_XP_ROSTER_MAX][NET_NAME_LEN + 1];
@@ -1109,6 +1116,7 @@ enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 enum { MP_CUSTOM_NAME, MP_CUSTOM_COLOUR, MP_CUSTOM_SEX, MP_CUSTOM_DONE, MP_CUSTOM_ROWS };   /* 11-04: NAME, COLOUR, SEX */
 #define MENU_MP_ARMOURS 18   /* OpenCE profile_color_table rows (src/mp_colours.h MP_PROFILE_COLOURS; main.c asserts it) */
 #define MENU_MP_ARMOUR_BITS 63u
+#define MENU_MP_ARMOUR_DEFAULT 0u   /* the fixed first-run ARMOUR row (white); never random */
 enum { MENU_MP_SEX_UNSET, MENU_MP_SEX_MALE, MENU_MP_SEX_FEMALE };   /* mp_armour >> 6 (3 reads as MALE) */
 static inline int menu_mp_female(const menu_t *m) { return m->mp_armour >> 6 ? m->mp_armour >> 6 == MENU_MP_SEX_FEMALE : m->op.gender == OPS_GENDER_FEMALE; }
 static inline int menu_mp_armour(const menu_t *m) { return m->mp_armour & MENU_MP_ARMOUR_BITS ? (m->mp_armour & MENU_MP_ARMOUR_BITS) - 1 : 0; }   /* the row; main.c seeds an unset one at boot (0-2 random, the brief) */

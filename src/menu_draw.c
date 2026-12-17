@@ -2174,13 +2174,20 @@ static const char *net_diag_st(const char *st) {
  * the players are quiet cards with no word. No READY words and no signal bars: the wire has neither (Lead 2026-11-03, the ready plan). */
 static void xp_lobby_draw(const page_t *p, const menu_xp_roster_t *xr) {
     const mw_sink_t *s = p->s;
-    const unsigned cap = xr->capacity > xr->players ? xr->capacity : xr->players;   /* the room's slots; 0 (not joined from the list): the players */
+    /* the room's slots; 0 (not joined from the list): the players */
+    unsigned cap = xr->capacity > xr->players ? xr->capacity : xr->players;
+    if (cap > XP_LOBBY_MAX)
+        cap = XP_LOBBY_MAX;
     xp_lobby_cell_t cell[XP_LOBBY_MAX];
     xp_lobby_layout(xr->players, cap, xr->teams, xr->team, XP_LOBBY_X, XP_LOBBY_W, XP_LOBBY_TOP, cell);
     char head[32];
     lang_snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)xr->players, cap);
     s->text(s->user, MW_FONT_SMALL, XP_LOBBY_X, XP_LOBBY_HEADER_Y, head, MW_WHITE, 100);
-    if (xr->capacity == XP_LOBBY_EXPERIMENTAL_CAP) s->text(s->user, MW_FONT_SMALL, XP_LOBBY_X, XP_LOBBY_NOTE_Y, "Experimental: 16 players.", 0xffb29669u, 100);   /* amber at 70 %, no box */
+    if (xr->capacity > XP_LOBBY_EXP_CAP)
+        s->text(s->user, MW_FONT_SMALL, XP_LOBBY_X, XP_LOBBY_NOTE_Y, "EXP", MP_TEAM_HEAD_RED, 100);
+    else if (xr->capacity == XP_LOBBY_EXPERIMENTAL_CAP)   /* amber at 70 %, no box */
+        s->text(s->user, MW_FONT_SMALL, XP_LOBBY_X, XP_LOBBY_NOTE_Y, "Experimental: 16 players.",
+                0xffb29669u, 100);
     for (unsigned i = 0; i < cap; i++) {
         const xp_lobby_cell_t *c = &cell[i];
         if (c->open) { s->rect(s->user, c->x, c->y, c->w, c->h, XP_LOBBY_OPEN_ARGB); continue; }
@@ -2852,6 +2859,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
                           r->reason == CP_REASON_VERSION && r->version > highest ? "Needs a newer Chupathingy." :
                           r->reason == CP_REASON_VERSION && r->version < lowest ? "The host is on an older version." :
                           r->official && r->joinable ? "OFFICIAL SERVER" :
+                          r->joinable && r->capacity > XP_LOBBY_EXP_CAP ? "EXP" :
                           r->joinable && r->capacity > OPENCE_XP_TESTED_PLAYERS ? "EXPERIMENTAL 16" :   /* 2026-11-19: more slots than a console has proven */
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
         lang_snprintf(note, size, "%s  %s  v%u%s%s", r->map, r->mode, r->version, why ? "  " : "", why ? why : "");

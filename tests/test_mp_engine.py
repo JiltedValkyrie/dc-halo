@@ -761,7 +761,9 @@ class MpFemale(unittest.TestCase):
         for at in (lv.index("static int mp_player_female(int p)"), lv.index("static void mp_female_load(void) {"), lv.index("static const model_t *mp_body_pick("),
                    lv.index("    if (mp_mode) { mp_female_load(); mp_h2body_load(); }"), lv.index("static void mp_h2body_load(void) {"), lv.index("    mp_female_free();\n#endif\n    placed_decals_free();")):
             self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(lv, at))   # MP ELF only
-        self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("static int level_multiplayer_run("))   # each match, after the bots' personas
+        # each match, after the bots' personas
+        self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("),
+                           lv.index("static int level_multiplayer_body("))
         # F-MP-HUMAN-GENDER part A (2026-11-03): the human's bit from main.c, the OUTPOST profile's gender (set on CUSTOMISE, UI-09, 11-04)
         self.assertIn("int32_t score_to_win, int human_female, int human_armour) {", lv)
         self.assertIn("mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);", lv)
@@ -1054,12 +1056,13 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertLess(start, lv.index("if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap"))
         self.assertIn("mp_pause_toggle();\n            } else\n#endif\n            if (firefight_mode && pause_menu && pause_draw)", lv)   # a match never reaches resident_pause
         self.assertIn("if(mp_pause_open) dce_memset(&co,0,sizeof(co));", lv)
-        self.assertIn("if(mp_pa==1) { paused=6;break; }", lv)
+        self.assertIn('if(mp_pa==1) { mp_leave_by="pause quit";paused=6;break; }', lv)
         self.assertIn("    mp_pause_draw();", lv)
         body = lv[lv.index("static void mp_pause_close(void) {"):lv.index("static void mp_pause_draw(void) {")]
         for stall in ("pause_active", "hud_game_silence", "ambient_set_paused", "render_drain", "settings_save", "pvr_wait_ready"):
             self.assertNotIn(stall, body)   # none of resident_pause: the world, the bots, the sound and the clock run on
-        self.assertIn("mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0;", lv)
+        self.assertIn("mp_mode = native_probe ? 3 : online ? 2 : 1;\n"
+                      "    mp_leave = 0;\n    mp_pause_open = 0;", lv)
         for ifdef in ("static uint8_t mp_pause_open;", "static void mp_pause_close(void) {"):
             at = lv.index(ifdef)
             self.assertGreater(at, lv.rindex("#if DCE_MULTIPLAYER", 0, at))

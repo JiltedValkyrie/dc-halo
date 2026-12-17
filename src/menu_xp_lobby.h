@@ -9,7 +9,15 @@
 #include <stdint.h>
 #include "xp_name.h"   /* MP_DC_MARK: the lobby list draws it */
 
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+#define XP_LOBBY_MAX 32u          /* OPENCE_XP_PLAYERS: the cards and open slots of one room */
+#else
 #define XP_LOBBY_MAX 16u          /* OPENCE_XP_PLAYERS (menu_net.c asserts it): the cards and the open slots of one room */
+#endif
+#define XP_LOBBY_COLUMN_ROWS 16u  /* past this many slots the cards go in two narrow columns */
+#define XP_LOBBY_NARROW_W 131     /* a card in two-column mode */
+#define XP_LOBBY_NARROW_STEP 139  /* left edge of the second column: x 334 and 473 */
+#define XP_LOBBY_EXP_CAP 16u      /* past this many slots the lobby shows the red EXP label */
 #define XP_LOBBY_CARD_H 20        /* a card: one ITEM line (cap height 10) with air above and below */
 #define XP_LOBBY_PITCH 22         /* card + 2 px */
 #define XP_LOBBY_TOP 74           /* the first card: the header line at baseline 52, the experimental line at 66 */
@@ -33,6 +41,9 @@ static inline int xp_lobby_layout(unsigned n, unsigned cap, int teams, const uin
     if (n > XP_LOBBY_MAX) n = XP_LOBBY_MAX;
     if (cap > XP_LOBBY_MAX) cap = XP_LOBBY_MAX;
     if (cap < n) cap = n;
+    const int two_columns = cap > XP_LOBBY_COLUMN_ROWS;
+    if (two_columns)
+        w = XP_LOBBY_NARROW_W;
     int y = top, end = top, placed = 0;
     for (unsigned g = 0; g < 3u; ++g) {   /* group 0: red players (all of them free for all), 1: blue players, 2: open slots */
         unsigned members = 0;
@@ -40,11 +51,21 @@ static inline int xp_lobby_layout(unsigned n, unsigned cap, int teams, const uin
             const int open = i >= n;
             const unsigned c = open ? 2u : (teams ? (team[i] & 1u) : 0u);
             if (c != g) continue;
-            if (!members && placed && teams) y += XP_LOBBY_TEAM_GAP;
+            if (!members && placed && teams && !two_columns) y += XP_LOBBY_TEAM_GAP;
             members++;
-            out[i].x = (int16_t)x; out[i].y = (int16_t)y; out[i].w = (int16_t)w; out[i].h = XP_LOBBY_CARD_H;
+            int cx = x;
+            if (two_columns) {
+                const unsigned row = (unsigned)placed % XP_LOBBY_COLUMN_ROWS;
+                cx = x + (int)((unsigned)placed / XP_LOBBY_COLUMN_ROWS) * XP_LOBBY_NARROW_STEP;
+                y = top + (int)row * XP_LOBBY_PITCH;
+            }
+            out[i].x = (int16_t)cx;
+            out[i].y = (int16_t)y;
+            out[i].w = (int16_t)w;
+            out[i].h = XP_LOBBY_CARD_H;
             out[i].column = (uint8_t)(g < 2u ? g : 0u); out[i].open = (uint8_t)open;
-            end = y + XP_LOBBY_CARD_H;
+            if (y + XP_LOBBY_CARD_H > end)
+                end = y + XP_LOBBY_CARD_H;
             y += XP_LOBBY_PITCH;
             placed++;
         }

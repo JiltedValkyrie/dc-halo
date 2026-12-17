@@ -61,7 +61,10 @@ static inline const char *mp_carnage_type_name(const mp_game_t *g) {
                          : m == MP_MODE_RACE ? MP_TYPE_RACE : g->v.teams ? MP_TYPE_TEAM_SLAYER : MP_TYPE_SLAYER];
 }
 
-static inline const char *mp_carnage_place(int place) { const char *t = mp_hud_text(MP_STR_PLACE_1ST + (place < 15 ? place : 15)); return t ? t : ""; }
+static inline const char *mp_carnage_place(int place) {
+    const char *t = mp_hud_place(place);
+    return t ? t : "";
+}
 
 /* A player's card (SPEC 2026-11-20, sec. 2 and 3): MW_CARD, then in a team game the team hue's wash (one gradient quad, alpha 150 -> 0, wash_w px wide; no gradient
  * sink, no wash) and a 2 px edge in the heading hue; free for all a 2 px edge in MP_TEAM_FFA_EDGE, the human's row in white. team -1: free for all. */
@@ -88,6 +91,98 @@ static inline void mp_carnage_card(const mw_sink_t *s, int x, int y, int w, int 
 #define MP_CARNAGE_WASH_TEAM 139 /* 25 % of 556: the team wash ends inside the Name column, the numbers sit on the plain card */
 #define MP_CARNAGE_RULE_Y 404    /* the foot's hairline, x 42..598 */
 #define MP_CARNAGE_HINT_Y 424    /* the hints' baseline under it */
+#define MP_CARNAGE_FULL_ROWS 16   /* up to this many rows the report lists every player */
+#define MP_CARNAGE_HEAD_ROWS 3    /* past it: the top 3 places ... */
+#define MP_CARNAGE_AROUND 3       /* ... and the viewer with 3 places either side */
+#define MP_CARNAGE_WINDOW (2 * MP_CARNAGE_AROUND + 1)
+#define MP_CARNAGE_VIS_MAX (MP_CARNAGE_FULL_ROWS + 2)
+#define MP_CARNAGE_GAP (-1)       /* a ". . ." row */
+
+/* The rows the report shows, in order (MP_CARNAGE_GAP for a ". . ." row). Returns the count. */
+static inline int mp_carnage_visible(const mp_carnage_row_t *rows, int n, int16_t *vis) {
+    int nv = 0;
+    if (n <= MP_CARNAGE_FULL_ROWS) {
+        for (int i = 0; i < n; i++)
+            vis[nv++] = (int16_t)i;
+        return nv;
+    }
+    int me = 0;
+    for (int i = 0; i < n; i++)
+        if (rows[i].player == 0)
+            me = i;
+    int w0 = me - MP_CARNAGE_AROUND;
+    if (w0 > n - MP_CARNAGE_WINDOW)
+        w0 = n - MP_CARNAGE_WINDOW;
+    if (w0 < MP_CARNAGE_HEAD_ROWS)
+        w0 = MP_CARNAGE_HEAD_ROWS;
+    for (int i = 0; i < MP_CARNAGE_HEAD_ROWS; i++)
+        vis[nv++] = (int16_t)i;
+    if (w0 > MP_CARNAGE_HEAD_ROWS)
+        vis[nv++] = MP_CARNAGE_GAP;
+    for (int i = w0; i < w0 + MP_CARNAGE_WINDOW; i++)
+        vis[nv++] = (int16_t)i;
+    if (w0 + MP_CARNAGE_WINDOW < n)
+        vis[nv++] = MP_CARNAGE_GAP;
+    return nv;
+}
+
+#define MP_CARNAGE_TEAM_COL_X0 42    /* team game past 16 rows: red column x 42, blue x 324 */
+#define MP_CARNAGE_TEAM_COL_X1 324
+#define MP_CARNAGE_TEAM_COL_W 274
+#define MP_CARNAGE_TEAM_COL_WASH 69  /* 25 % of the column */
+
+/* One team column's tab stops from its left edge: place, name, score, kills, assists, deaths. */
+static const int16_t mp_carnage_team_stop[7] = { 6, 36, 146, 196, 222, 248, 272 };
+
+/* A team game past 16 rows: red on the left, blue on the right, 16 rows each at most. */
+static inline void mp_carnage_team_columns(const mw_sink_t *s, const mp_game_t *g,
+                                           const mp_carnage_row_t *rows, int n, uint32_t paper,
+                                           mw_font_t nface, int npct, int32_t best_score,
+                                           const unsigned best[3]) {
+    const char *head[6] = { mp_hud_text(67), mp_hud_text(68), mp_carnage_score_name(g),
+                            mp_hud_text(69), mp_hud_text(70), mp_hud_text(71) };
+    int at[2] = { 0, 0 };
+    char value[16];
+    for (int t = 0; t < 2; t++) {
+        const int x = t ? MP_CARNAGE_TEAM_COL_X1 : MP_CARNAGE_TEAM_COL_X0;
+        for (int c = 0; c < 6; c++) {
+            const int cx = x + mp_carnage_team_stop[c];
+            const int cw = mp_carnage_team_stop[c + 1] - mp_carnage_team_stop[c] - 4;
+            const char *h = head[c] ? head[c] : "";
+            mw_text_fit(s, MW_FONT_SMALL, cx, 122, h, MW_MUTE, cw, 100, 70, 0);
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        const int who = rows[i].player;
+        const mp_player_t *p = &g->p[who];
+        const int team = p->team & 1;
+        if (at[team] >= MP_CARNAGE_FULL_ROWS)
+            continue;
+        const int x = team ? MP_CARNAGE_TEAM_COL_X1 : MP_CARNAGE_TEAM_COL_X0;
+        const int y = MP_CARNAGE_ROW_TOP + at[team]++ * MP_CARNAGE_ROW_PITCH;
+        const int b = y + 12;
+        const int16_t *st = mp_carnage_team_stop;
+        mp_carnage_card(s, x, y, MP_CARNAGE_TEAM_COL_W, MP_CARNAGE_ROW_H, team,
+                        MP_CARNAGE_TEAM_COL_WASH, who == 0);
+        if (who == 0)
+            s->rect(s->user, x, y, MP_CARNAGE_TEAM_COL_W, MP_CARNAGE_ROW_H, MP_CARNAGE_YOU);
+        mw_text_fit(s, nface, x + st[0], b, mp_carnage_place(rows[i].place), paper,
+                    st[1] - st[0] - 4, npct, 70, 0);
+        mw_text_fit(s, nface, x + st[1], b, mp_hud_name(g, who), MW_WHITE, st[2] - st[1] - 4,
+                    npct, 70, 0);
+        mp_hud_score_text(g, p->score, 0, value);
+        const uint32_t sc = p->score == best_score ? MW_WHITE : paper;
+        mw_text_fit(s, nface, x + st[2], b, value, sc, st[3] - st[2] - 4, npct, 70, 0);
+        const unsigned stat[3] = { p->kills, p->assists, p->deaths };
+        for (int c = 0; c < 3; c++) {
+            snprintf(value, sizeof(value), "%u", stat[c]);
+            const uint32_t vc = stat[c] == best[c] ? MW_WHITE : paper;
+            mw_text_fit(s, nface, x + st[3 + c], b, value, vc, st[4 + c] - st[3 + c] - 4, npct,
+                        70, 0);
+        }
+    }
+}
+
 static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const char *map_title, int mode, int theme, int rec_room) {
     enum { RIGHT = 590 };
     const int LINE = rec_room ? MP_CARNAGE_REC_LINE : MP_CARNAGE_ROW_PITCH;
@@ -120,12 +215,13 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
         }
     }
     const char *head[6] = { mp_hud_text(67), mp_hud_text(68), mp_carnage_score_name(g), mp_hud_text(69), mp_hud_text(70), mp_hud_text(71) };
-    for (int c = 0; c < 6; c++) {
+    mp_carnage_row_t rows[MP_MAX_PLAYERS];
+    const int n = mp_carnage_rows(g, rows);
+    const int team_columns = !rec_room && g->v.teams && n > MP_CARNAGE_FULL_ROWS;
+    for (int c = 0; c < 6 && !team_columns; c++) {
         if (rec_room) mw_text_fit(s, MW_FONT_ITEM, col[c], 7 * LINE, head[c] ? head[c] : "", paper, col[c + 1] - col[c] - 6, pct, 70, 0);
         else mw_text_fit(s, MW_FONT_SMALL, col[c], 122, head[c] ? head[c] : "", MW_MUTE, col[c + 1] - col[c] - 6, 100, 70, 0);   /* SMALL, MW_MUTE, baseline 122 */
     }
-    mp_carnage_row_t rows[MP_MAX_PLAYERS];
-    const int n = mp_carnage_rows(g, rows);
     int32_t best_score = INT32_MIN;
     unsigned best[3] = { 0, 0, ~0u };   /* the most kills, the most assists, the fewest deaths */
     for (int i = 0; i < n; i++) {
@@ -135,17 +231,32 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
         if (p->assists > best[1]) best[1] = p->assists;
         if (p->deaths < best[2]) best[2] = p->deaths;
     }
-    for (int i = 0; i < n; i++) {
+    int16_t vis[MP_CARNAGE_VIS_MAX];
+    int nv = mp_carnage_visible(rows, n, vis);
+    if (team_columns) {
+        mp_carnage_team_columns(s, g, rows, n, paper, nface, npct, best_score, best);
+        nv = 0;
+    }
+    for (int k = 0; k < nv; k++) {
+        const int i = vis[k];
+        if (i == MP_CARNAGE_GAP) {
+            int gap_y = MP_CARNAGE_ROW_TOP + k * MP_CARNAGE_ROW_PITCH + 12;
+            if (rec_room)
+                gap_y = (8 + k) * LINE;
+            mw_text_fit(s, nface, col[1], gap_y, ". . .", MW_MUTE, col[2] - col[1] - 6,
+                        npct, 70, 0);
+            continue;
+        }
         const int who = rows[i].player;
         const mp_player_t *p = &g->p[who];
         const int team = g->v.teams ? (p->team & 1) : -1;
         int b;   /* the text baseline of the row */
         if (rec_room) {
-            const int y = (8 + i) * LINE;
+            const int y = (8 + k) * LINE;
             b = y;
             if (who == 0) s->rect(s->user, col[0] - 8, y - LINE + 4, RIGHT - col[0] + 16, LINE, MP_CARNAGE_YOU);
         } else {
-            const int y = MP_CARNAGE_ROW_TOP + i * MP_CARNAGE_ROW_PITCH;
+            const int y = MP_CARNAGE_ROW_TOP + k * MP_CARNAGE_ROW_PITCH;
             b = y + 12;
             mp_carnage_card(s, MP_CARNAGE_CARD_X, y, MP_CARNAGE_CARD_W, MP_CARNAGE_ROW_H, team, MP_CARNAGE_WASH_TEAM, who == 0);
             if (who == 0) s->rect(s->user, MP_CARNAGE_CARD_X, y, MP_CARNAGE_CARD_W, MP_CARNAGE_ROW_H, MP_CARNAGE_YOU);   /* the human's row: white 12 % over the card */
@@ -192,6 +303,13 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
 #define MP_SCOREBOARD_LINE 17        /* SPEC 2026-11-20: the line pitch 17 (was 16) */
 #define MP_SCOREBOARD_CARD_H 15      /* the row's card (the report's) */
 #define MP_SCOREBOARD_COL_W 262      /* place 41 + name 112 + score 71 + ping 30 + 8 px of text inset: one team column */
+#define MP_SCOREBOARD_COLUMN_ROWS 16   /* free for all past this many rows: a second column */
+/* The column of row i: the team in a team game, else the first 16 places left, the rest right. */
+static inline int mp_scoreboard_column(const mp_game_t *g, const mp_carnage_row_t *rows, int i) {
+    if (g->v.teams)
+        return g->p[rows[i].player].team & 1;
+    return i >= MP_SCOREBOARD_COLUMN_ROWS;
+}
 #define MP_SCOREBOARD_WASH 117       /* 45 % of the column: the name area; the team wash and its edge (mp_carnage_card) */
 static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, int theme, int rec_room) {
     enum { W_PLACE = 41, W_SCORE = 71, W_PING = 30, GAP = 30 };   /* :1718-1723 at 0.75; ping counts for the width */
@@ -202,8 +320,9 @@ static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, in
     mp_carnage_row_t rows[MP_MAX_PLAYERS];
     const int n = mp_carnage_rows(g, rows);
     int per[2] = { 0, 0 };
-    for (int i = 0; i < n; i++) per[g->v.teams ? (g->p[rows[i].player].team & 1) : 0]++;
-    const int cols = g->v.teams ? 2 : 1, shown = per[0] > per[1] ? per[0] : per[1];
+    for (int i = 0; i < n; i++)
+        per[mp_scoreboard_column(g, rows, i)]++;
+    const int cols = g->v.teams || per[1] ? 2 : 1, shown = per[0] > per[1] ? per[0] : per[1];
     const int width = cols * W_COL + (cols - 1) * GAP, x0 = (640 - width) / 2;
     int pct;
     mw_font_t f = mw_saira14_or_small(&pct);   /* F-MP-SAIRA (Gouache 11-05): the rows (place, name, score) on Saira 14 px while the match holds the pak; the title line, the heading and the DC mark are SMALL (ff9ab7e7, lobby16 spec); REC ROOM below takes ITEM for all */
@@ -233,7 +352,7 @@ static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, in
     }
     int at[2] = { 0, 0 };
     for (int i = 0; i < n; i++) {
-        const int who = rows[i].player, c = g->v.teams ? (g->p[who].team & 1) : 0;
+        const int who = rows[i].player, c = mp_scoreboard_column(g, rows, i);
         const int x = x0 + c * (W_COL + GAP);
         if (!rec_room) {
             const int y = top + 2 * LH + 2 + at[c]++ * LH;   /* the card top: the heading's row, then 2 px, then 17 px a row */

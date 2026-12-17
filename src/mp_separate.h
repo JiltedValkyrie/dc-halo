@@ -12,7 +12,11 @@
 #include <stdint.h>
 #include "sh4zam/shz_sh4zam.h"
 
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+#define MP_SEP_MAX 32            /* MP_MAX_PLAYERS: the human and the bots */
+#else
 #define MP_SEP_MAX 16            /* MP_MAX_PLAYERS: the human and the bots */
+#endif
 #define MP_SEP_STEP 0.05f        /* wu a frame at most (FF_SEP_STEP) */
 #define MP_SEP_DZ_WU 1.0f        /* bodies further apart in height than this are on different floors */
 

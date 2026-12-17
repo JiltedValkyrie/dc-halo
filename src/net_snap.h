@@ -61,7 +61,8 @@ static inline uint8_t net_snap_ev_add(uint8_t ev, unsigned which) {
 #define NET_SNAP_COMPACT_SHIELD 85.0f     /* u8: shield fraction 0..3 */
 #define NET_SNAP_NO_KIND 0xFFu            /* compact: nothing held */
 
-_Static_assert(NET_SNAP_MAX_ENTRIES >= NET_MAX_PLAYERS, "every player's entry fits one SNAP");
+/* An 8-player match's full entries fit one SNAP; a larger match splits (mp_authority.h). */
+_Static_assert(NET_SNAP_MAX_ENTRIES >= 8u, "every player's entry fits one SNAP");
 
 /* flags: OpenCE's bits in OpenCE's order (NDc:207-224) */
 enum {

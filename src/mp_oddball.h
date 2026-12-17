@@ -58,7 +58,9 @@ typedef struct {
     int8_t owner[MP_ODDBALL_MAX_BALLS];        /* current_ball_owner: player, MP_NONE */
     uint8_t touched[MP_ODDBALL_OBJECTS];       /* away from its spawn: taken since the last reset */
     uint16_t created;                          /* bit i: ball i's object exists (type 0) */
-    uint16_t stowed;                           /* bit p: the level says player p's ball is put away (a driver or gunner seat, units.c:7684-7692): not the current weapon, so no time, no speed, no depower (:655-678) */
+    /* bit p: the level says player p's ball is put away (a driver or gunner seat,
+     * units.c:7684-7692): not the current weapon, so no time, no speed, no depower (:655-678) */
+    mp_player_mask_t stowed;
     int32_t last_owned[MP_ODDBALL_OBJECTS];
     float pos[MP_ODDBALL_OBJECTS][3];          /* where it lies / is drawn: the holder's position while held */
     /* play: the players */
@@ -66,7 +68,9 @@ typedef struct {
     mp_oddball_state_t state[MP_MAX_PLAYERS];
     /* out: the kill call and mp_oddball_tick ADD to sound[] / msg[] (kill hook before the tick, as in OpenCE); the level reads them after the tick and calls
      * mp_oddball_flush. depower, appeared, reset, speed, state are recomputed by each tick. */
-    uint8_t nsound, nmsg, depower;             /* depower: bit mask of the holders whose active camo drops (game_engine_player_depower_active_camo) */
+    uint8_t nsound, nmsg;
+    /* the holders whose active camo drops (game_engine_player_depower_active_camo) */
+    mp_player_mask_t depower;
     uint16_t appeared, reset;                  /* balls made / put back this tick (bit i) */
     uint8_t sound[MP_ODDBALL_MAX_SOUNDS];
     mp_oddball_msg_t msg[MP_ODDBALL_MAX_MSGS];
@@ -282,7 +286,7 @@ static inline void mp_oddball_tick(mp_oddball_t *o, mp_game_t *g, const mp_netga
         o->state[p].str = 0;
         const int held = (o->stowed >> p & 1u) ? 0 : mp_oddball_held(o, p);   /* oddball.c:655-678: the owner counts only while the ball is the current weapon */
         if (held > 0) {
-            if (o->trait_with_ball != MP_TRAIT_INVISIBLE) o->depower |= (uint8_t)(1u << p);
+            if (o->trait_with_ball != MP_TRAIT_INVISIBLE) o->depower |= (mp_player_mask_t)(1u << p);
         }
         if (!g->over && mp_oddball_accumulates(o) && held > 0) {
             for (int k = 0; k < held; k++) {   /* oddball_add_time_with_ball */
