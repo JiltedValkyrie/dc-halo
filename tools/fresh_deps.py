@@ -41,7 +41,7 @@ REPOS = {
 # The submodules of the pinned SH4DER-PVR commit that the game builds from (its dc-forerunner folder is plain content, nothing to initialise):
 # folder inside SH4DER-PVR -> (the commit SH4DER-PVR records for it, the file that proves it is there). Moving SH4DER-PVR's pin moves these.
 SUBMODULES = {
-    "third_party/kosmaths": ("9f86b29fe77598269cf86afd7020444a1a6b6e33", "include/ksma.h"),
+    "third_party/kosmaths": ("026cad788a378c08b7676016acad064367c46367", "include/ksma.h"),
     "third_party/sh4zam": ("60eda9edcba941c4f9e0be57aeae9a1c5e24d8ee", "include/sh4zam/shz_sh4zam.h"),
 }
 # sha256 (tree_digest) of the parts of each pinned tree the game compiles or its tests read: a copy without .git is checked by its content.

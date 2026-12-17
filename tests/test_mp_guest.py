@@ -60,11 +60,12 @@ def function(source, signature):
 #   level.c 9db3dc78 (#590): the charged plasma shot's camera kick, campaign tokens on purpose;
 #   level.c 7d264ee9: larger matches (mp_character_small, placement_is_sxfar helpers outside the MP guard; campaign behaviour unchanged)
 #   level.c afb07ef2: draw_preskin helper for far match characters (outside the MP guard; campaign behaviour unchanged)
+#   level.c 4d74d1c8: verbose-only XPPORTAL diagnostic; one no-op call in the release build (portal_diag_row expands to nothing)
 #   before it 0df26d27.
 #   gameplay.c, gameplay.h 0d1ae2a5 (#580): explosive props take damage on the host; the
 #   vehicle info's pad becomes prop and the campaign owner loses its const (the commit says
 #   campaign identical); before it be7354ab.
-BASELINES = {"src/level.c": "afb07ef2", "src/gameplay.c": "09437eaf", "src/gameplay.h": "0d1ae2a5"}
+BASELINES = {"src/level.c": "4d74d1c8", "src/gameplay.c": "09437eaf", "src/gameplay.h": "0d1ae2a5"}
 
 
 def campaign_tokens(cc, text, file):
