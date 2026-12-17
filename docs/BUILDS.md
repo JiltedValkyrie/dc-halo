@@ -219,3 +219,4 @@ Next image (b49) bake notes (#530): the multiplayer ELF now reads three Halo 2 w
 | 1.00 | 11 | abc1e48 | test-loadset-full-20261215-PARITYTEST.cdi | 81e4bec5e7329f36defddb25a838fbd169be913c184c3513be8f94e9b8cb71ec | 2026-12-15 |
 | 1.00 | 12 | 52c9525 | test-meshcut-full-20261216-PARITYTEST.cdi | 871a623afed145e8ff68f4687816c46df766f5561abb7e96792a679739063b48 | 2026-12-16 |
 | 1.00 | 13 | f224b85 | test-32join-20261216-PARITYTEST.cdi | e2378f52c0bb7a1a5c2c35e39c8af27220965759358993a18739ac6c171420e2 | 2026-12-16 |
+| 1.00 | 14 | 6d91b27 | test-props-cap-20261216-PARITYTEST.cdi | d823719906c51a73fea2b85afa9714e6715373c382eb1eb8454c4a89d2167559 | 2026-12-16 |
