@@ -1143,6 +1143,7 @@ static int host_open(menu_t *m) {
     lobby.bots_wanted = (uint8_t)menu_mp_net_bots(m);   /* 0 while locked (a phone line host, crossplay), else 0..6 (#532) */
     lobby.vehicles_wanted = (uint8_t)menu_net_match_vehicles(m);
     lobby.allow_modem_wanted = (uint8_t)(m->mp_allow_modem != 0 && !modem_host);   /* a BBA room that takes dial-up players (a phone line host takes whoever fits already) */
+    lobby.cap_wanted = (uint8_t)menu_mp_cap(m);
     lobby.late_wanted = (uint8_t)menu_mp_late(m);   /* JOIN IN PROGRESS, default ON, always on with bots (#532); a rejoin into a held slot is always on */
     lan_host = (uint8_t)(m->mp_kind == MP_KIND_LAN && !menu_mp_crossplay_on(m) && !modem_host); lan_host_logged = 0; lan_beacon_next = 0;   /* LOCAL (LAN) on the BBA sends the beacon */
     const int opened = mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);

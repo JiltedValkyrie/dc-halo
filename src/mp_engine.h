@@ -28,13 +28,9 @@
 #include "sh4zam/shz_sh4zam.h"
 #include "dce_mem.h"
 
-/* A match this console runs itself seats the player and 7 bots. A bench image
- * (MP_BENCH_BOTS, PARITYTEST names only) seats 15 offline; a network match keeps its cap. */
-#if defined(MP_BENCH_BOTS) && MP_BENCH_BOTS
-#define MP_LOCAL_PLAYERS 16
-#else
+/* A match this console runs itself seats the player and 7 bots, on every image: more bots
+ * than that overload the console's AI. */
 #define MP_LOCAL_PLAYERS 8
-#endif
 /* The slot tables. A crossplay image also seats a PC host's native roster in them (level.c: a native player is a game slot; src/net/opence_players.h OPENCE_XP_PLAYERS, 16,
  * EXPERIMENTAL): its tables are 16 long, its own matches still seat MP_LOCAL_PLAYERS. Every other build is as it was, byte for byte. */
 /* MP_LARGE_MATCH (off by default): the slot tables hold 32 players for a large network match.

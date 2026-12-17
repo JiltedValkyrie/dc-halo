@@ -3076,6 +3076,12 @@ static void page_mp(page_t *p, const menu_t *m) {
     list_row_ex(p, k++, "SCORE", score_value, m->mp_row == MP_ROW_SCORE, modem_host ? LIST_VALUE_DIM : 0);
     list_row_ex(p, k++, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL, locked ? LIST_DIM : 0);
     {
+        const int cap_live = m->mp_kind != MP_KIND_OFFLINE && !m->mp_round_edit && net_ok && !menu_mp_crossplay_on(m);
+        char cap_value[16];
+        lang_snprintf(cap_value, sizeof(cap_value), "< %d >", menu_mp_cap(m));
+        list_row_ex(p, k++, "PLAYERS", cap_live ? cap_value : NULL, m->mp_row == MP_ROW_CAP, cap_live ? 0 : LIST_DIM);
+    }
+    {
         const int late_live = menu_mp_net_rules(m) && !menu_mp_crossplay_on(m), late_lock = late_live && menu_mp_late_locked(m);   /* on and locked while bots play (#532) */
         list_row_ex(p, k++, "JOIN IN PROGRESS", late_live ? (late_lock ? "ON" : m->mp_late ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_LATE, late_live ? (late_lock ? LIST_VALUE_DIM : 0) : LIST_DIM);   /* faint when the match is not a network match (the cursor skips it) */
     }
@@ -3113,6 +3119,16 @@ static void page_mp(page_t *p, const menu_t *m) {
     case MP_ROW_SKILL:
         if (locked) { c.name = "BOT SKILL"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
         c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill];
+        break;
+    case MP_ROW_CAP:
+        c.name = "PLAYERS";
+        lang_snprintf(note, sizeof(note), "< %d >", menu_mp_cap(m));
+        c.value = note;
+        c.note = menu_mp_modem_host(m) ? "Most players in the room, you included." : "Most players in the room, you included. Bots fill empty places.";
+        if (menu_mp_cap(m) > MENU_MP_CAP_SAFE) {
+            c.status = "(EXP) Experimental: more than 16 players may lag or fail.";
+            c.status_colour = MW_WARN;
+        }
         break;
     case MP_ROW_LATE:
         if (menu_mp_late_locked(m)) { c.name = "JOIN IN PROGRESS"; c.adjustable = 0; c.note = "Always on with bots, so players can join."; faint = 1; break; }   /* #532 */

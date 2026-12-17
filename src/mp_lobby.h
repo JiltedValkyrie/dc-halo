@@ -34,6 +34,7 @@ typedef struct {
     uint8_t peer_age[NET_MAX_GUESTS], age_next;                       /* host: join order per peer, 0 not in the room (roster: the later joiner gives way) */
     uint8_t allow_modem_wanted;                                       /* host: this BBA room takes modem players (menu_net.c host_open; F-DC-HOST-BBA-LIST) */
     uint8_t vehicles_wanted;                                          /* host: this match places vehicles (menu_net.c host_open) */
+    uint8_t cap_wanted;                                               /* host: the PLAYERS row, 0 none (menu_net.c host_open) */
     uint8_t late_wanted;                                              /* host: a new console may join a running match */
     uint8_t roster_left[NET_MAX_GUESTS];                              /* host, RUN: copies of this change still to send */
     uint32_t late_ms[NET_MAX_GUESTS];                                 /* host: when this late console was told LOAD */
@@ -264,7 +265,12 @@ static inline void mp_lobby_join_order(mp_lobby_t *l, unsigned humans, uint8_t *
  * JOIN IN PROGRESS is on and the room takes more consoles (#532). */
 static inline unsigned mp_lobby_bots(const mp_lobby_t *l, unsigned humans) {
     const unsigned spare = l->late_wanted && humans < net_play_capacity(&l->play) ? 1u : 0u;
-    return net_limit_bots(l->bots_wanted, humans + spare, net_play_limit_flags(&l->play));
+    const unsigned flags = net_play_limit_flags(&l->play);
+    unsigned bots = net_limit_bots(l->bots_wanted, humans + spare, flags);
+    const unsigned cap = l->play.cap;
+    const unsigned seated = humans + spare;
+    if (cap && seated + bots > cap) bots = cap > seated ? cap - seated : 0u;
+    return bots;
 }
 /* Host: the plates as the wire shows them. Before START it follows the room; START locks it, so slots stay the ticket's. */
 static inline void mp_lobby_roster_build(mp_lobby_t *l) {
@@ -457,7 +463,7 @@ static inline int mp_lobby_poll(mp_lobby_t *l, net_play_data_fn on_data, void *u
                     net_play_host(p, d.build, &l->opening.request, &l->opening.me, l->verbose) :
                     net_play_join(p, d.build, &l->opening.me, l->opening.host_ip, l->opening.host_port, l->verbose);
                 if (r >= 0 && l->role == NET_ROLE_GUEST) p->last_nonce = l->last_nonce;
-                if (r >= 0 && l->role == NET_ROLE_HOST) { p->vehicles = l->vehicles_wanted; p->allow_modem = l->allow_modem_wanted; }   /* before any HELLO is read: the limits depend on them */
+                if (r >= 0 && l->role == NET_ROLE_HOST) { p->vehicles = l->vehicles_wanted; p->allow_modem = l->allow_modem_wanted; p->cap = l->cap_wanted; }   /* before any HELLO is read: the limits depend on them */
                 if (r < 0) l->data_error = NET_R_CLOSED;
                 else l->checked = (uint8_t)(l->role == NET_ROLE_HOST);
             }
@@ -529,7 +535,7 @@ static inline int mp_lobby_can_start(const mp_lobby_t *l) {
         if (l->game[i].phase != NET_PRE_READY || l->game[i].peer_phase != NET_PRE_READY || !l->game[i].peer_ready) return 0;   /* v8: checked AND set */
         joined++;
     }
-    return joined || (l->late_wanted && mp_lobby_bots(l, 1u));   /* #531: one ready guest at least; alone only with bots and JOIN IN PROGRESS (#532) */
+    return joined || mp_lobby_bots(l, 1u);   /* one ready guest at least; alone only with bots */
 }
 static inline int mp_lobby_start(mp_lobby_t *l) {
     if (!mp_lobby_can_start(l)) return 0;

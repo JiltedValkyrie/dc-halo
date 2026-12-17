@@ -1012,6 +1012,10 @@ static void mp_map_step(menu_t *m, int r) {
 static int mp_modem_row_live(const menu_t *m) {
     return m->mp_kind != MP_KIND_OFFLINE && !m->mp_round_edit && menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) && !menu_mp_modem_host(m);
 }
+/* PLAYERS: a network host that is not a crossplay or round-edit room */
+static int mp_cap_row_live(const menu_t *m) {
+    return m->mp_kind != MP_KIND_OFFLINE && !m->mp_round_edit && menu_mp_net_rules(m) && !menu_mp_crossplay_on(m);
+}
 /* A phone line hosts Slayer to 10, no bots (2026-11-23; DEPARTURE F-DC-HOST-BBA-LIST-D1: OpenCE's Quick Slay 3 s respawn and 5 min clock are not game options, so the match keeps the retail rules) */
 static void mp_modem_host_rules(menu_t *m) {
     if (!menu_mp_modem_host(m)) return;
@@ -1022,7 +1026,7 @@ static void mp_modem_host_rules(menu_t *m) {
 /* SET UP MATCH's rows: TEAM only in a team type, PC CROSSPLAY only from LOCAL (LAN); the others always (a faint one takes the cursor) */
 static int mp_row_shown(const menu_t *m, int row) {
     if (row == MP_ROW_XPLAY && m->mp_round_edit) return 0;   /* a room's guests stay on this protocol */
-    return row == MP_ROW_TEAM ? mp_type_teams(m->mp_type) : row == MP_ROW_XPLAY ? m->mp_kind == MP_KIND_LAN : row == MP_ROW_LATE ? menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) : row == MP_ROW_MODEM ? mp_modem_row_live(m) : row == MP_ROW_VEHICLES ? map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + m->mp_map))) && !menu_mp_dialup_room(m) : 1;   /* a dial-up room has no vehicles: the row is faint and OFF */
+    return row == MP_ROW_TEAM ? mp_type_teams(m->mp_type) : row == MP_ROW_XPLAY ? m->mp_kind == MP_KIND_LAN : row == MP_ROW_CAP ? mp_cap_row_live(m) : row == MP_ROW_LATE ? menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) : row == MP_ROW_MODEM ? mp_modem_row_live(m) : row == MP_ROW_VEHICLES ? map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + m->mp_map))) && !menu_mp_dialup_room(m) : 1;   /* a dial-up room has no vehicles: the row is faint and OFF */
 }
 #endif
 
@@ -2676,6 +2680,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case MP_ROW_TEAM: m->mp_team ^= 1; return MENU_MOVE;
             case MP_ROW_SCORE: if (menu_mp_modem_host(m)) return MENU_SILENT; { const int n = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + r + n) % n; return MENU_MOVE; }
             case MP_ROW_SKILL: if (locked) return MENU_SILENT; m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
+            case MP_ROW_CAP: if (!mp_cap_row_live(m)) return MENU_SILENT; m->mp_cap = menu_mp_cap_step(m, r); return MENU_MOVE;
             case MP_ROW_LATE: if (menu_mp_late_locked(m)) return MENU_SILENT; m->mp_late = !m->mp_late; return MENU_MOVE;   /* on while bots play (#532) */
             case MP_ROW_MODEM: if (!mp_modem_row_live(m)) return MENU_SILENT; m->mp_allow_modem = !m->mp_allow_modem; return MENU_MOVE;
             case MP_ROW_VEHICLES: if (menu_mp_dialup_room(m)) return MENU_SILENT; mpo_vehicles_flip(m->mp_type); return MENU_MOVE;

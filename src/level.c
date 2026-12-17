@@ -57791,6 +57791,21 @@ static int mp_native_postgame_poll(mp_run_t *r) {
     return 1;
 }
 #endif /* POC-ONLY END */
+/* A stall between two polls of the network is what a dedicated server reports as "console not responding". Print each gap over the limit, at most MP_POLL_GAP_ROWS times a boot. */
+#define MP_POLL_GAP_MS 1500u
+#define MP_POLL_GAP_ROWS 8u
+static void mp_poll_gap_note(unsigned finished, unsigned phase) {
+    static uint32_t last_ms;
+    static unsigned said;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    const uint32_t gap = now - last_ms;
+    if (last_ms && gap > MP_POLL_GAP_MS && said < MP_POLL_GAP_ROWS) {
+        said++;
+        printf("XPGAP: network not polled for %lu ms (finished %u, phase %u)\n",
+               (unsigned long)gap, finished, phase);
+    }
+    last_ms = now;
+}
 static void mp_level_poll(void) {
 #if DCE_OPENCE_WORLD_PROBE
     if (mp_mode==3 && mp_run) {
@@ -57799,6 +57814,7 @@ static void mp_level_poll(void) {
 #else /* POC-ONLY BASELINE */
         opence_lobby_t *l=mp_run->native.lobby;
 #endif /* POC-ONLY END */
+        mp_poll_gap_note((unsigned)l->finished, (unsigned)l->phase);
         opence_lobby_poll(l);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         /* Host-ended match: the report, not CONNECTION LOST. #244 D1: an orderly close leaves no failure (opence_lobby.c postgame_end, F-XP-POSTGAME-EXIT);

@@ -859,6 +859,7 @@ typedef struct {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
     uint32_t mp_lan_revision;   /* the LOCAL (LAN) list's change counter (src/net/menu_net.c): the title menu redraws only when menu_t changes, so a new row bumps it */
     int mp_allow_modem;   /* ALLOW MODEM (F-DC-HOST-BBA-LIST): 1 a BBA host takes dial-up players, then 4 players at most and no vehicles; 0 (default) broadband only; not saved */
+    int mp_cap;    /* PLAYERS: most consoles in the room, host included; 0 = the link default (BBA 8, modem 2); menu_mp_cap() clamps it */
     int mp_late;   /* JOIN IN PROGRESS: 1 a new console may join a running match (default, F-NET-REJOIN); a rejoin into a held slot is always on */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*, or the browser's), MP_TYPE_* (SLAYER 0 ... RACE 6), the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
     uint8_t mp_custom_row;            /* CUSTOMISE: the row (MP_CUSTOM_*) */
@@ -1044,7 +1045,7 @@ unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four d
 #define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
 /* UI-13 (docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): PAGE_MP is SET UP MATCH, reached from a FIND MATCH, LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST; its START opens the
  * lobby (PAGE_MP_HOST). PC CROSSPLAY shows from LOCAL (LAN) only (the type page's own bit); START over a map crossplay cannot play does nothing. */
-enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_LATE, MP_ROW_MODEM, MP_ROW_VEHICLES, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, JOIN IN PROGRESS (network rules only), GAME OPTIONS, START */
+enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_CAP, MP_ROW_LATE, MP_ROW_MODEM, MP_ROW_VEHICLES, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, JOIN IN PROGRESS (network rules only), GAME OPTIONS, START */
 /* the MULTIPLAYER hub (MAIN's row) and the FIND MATCH / LOCAL (LAN) page; HEAD-TO-HEAD (IP) is PAGE_MP_JOIN with a HOST row (MP_JOIN_HOST). OpenCE: LOCAL (LAN) = "LAN"
  * (strings.xml join_game_mode); HEAD-TO-HEAD (IP) ADAPTs its SERVER ADDRESS page; FIND MATCH is the signed directory (PAGE_MP_BROWSER, and a listed host). */
 #define PAGE_MP_HUB ((menu_page_t)(PAGE_DEBUG + 9))
@@ -1243,13 +1244,9 @@ menu_sound_t menu_mp_fail(menu_t *m, int why);
 #if defined(MP_SPECTATE) && MP_SPECTATE
 extern int menu_mp_spectate;   /* a dev image: Y on START watches the offline match (level.c) */
 #endif
-#if defined(MP_BENCH_BOTS) && MP_BENCH_BOTS
-#define MENU_MP_BOTS_MAX 15    /* MP_LOCAL_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
-#else
 #define MENU_MP_BOTS_MAX 7     /* MP_LOCAL_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
-#endif
 /* a network match: one of the 8 places stays open for a player who joins */
-#define MENU_MP_NET_BOTS_MAX 6
+#define MENU_MP_NET_BOTS_MAX 7
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */
 #include "mp_types.h"   /* the GAME TYPE row and each type's SCORE row (F15.mode) */
 #define MENU_MP_TYPES MP_TYPE_COUNT   /* SLAYER, TEAM SLAYER, CTF, KING, CRAZY KING, ODDBALL, RACE */
@@ -1270,8 +1267,32 @@ static inline int menu_mp_net_rules(const menu_t *m) {
  * The saved mp_bots / mp_late are kept; these are what the match gets. */
 static inline int menu_mp_bots_max(const menu_t *m) { return menu_mp_offline(m) ? MENU_MP_BOTS_MAX : MENU_MP_NET_BOTS_MAX; }
 static inline int menu_mp_net_bots(const menu_t *m) { return menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots > MENU_MP_NET_BOTS_MAX ? MENU_MP_NET_BOTS_MAX : m->mp_bots; }
-static inline int menu_mp_late_locked(const menu_t *m) { return !menu_mp_offline(m) && menu_mp_net_bots(m) > 0; }
-static inline int menu_mp_late(const menu_t *m) { return m->mp_late || menu_mp_late_locked(m); }
+/* PLAYERS: the room size a host picks. A BBA room: 2..32 in steps of 2, default 8; a phone line room: 2..4, default 2.
+ * Above MENU_MP_CAP_SAFE the menu warns (EXP). */
+#define MENU_MP_CAP_BBA_DEFAULT 8
+#define MENU_MP_CAP_BBA_MAX 32
+#define MENU_MP_CAP_MODEM_DEFAULT 2
+#define MENU_MP_CAP_MODEM_MAX 4
+#define MENU_MP_CAP_SAFE 16
+static inline int menu_mp_cap(const menu_t *m) {
+    const int modem = menu_mp_modem_host(m);
+    const int max = modem ? MENU_MP_CAP_MODEM_MAX : MENU_MP_CAP_BBA_MAX;
+    int cap = m->mp_cap > 0 ? m->mp_cap : (modem ? MENU_MP_CAP_MODEM_DEFAULT : MENU_MP_CAP_BBA_DEFAULT);
+    if (cap > max) cap = max;
+    if (cap < 2) cap = 2;
+    return modem ? cap : cap & ~1;
+}
+static inline int menu_mp_cap_step(const menu_t *m, int dir) {
+    const int modem = menu_mp_modem_host(m);
+    const int step = modem ? 1 : 2;
+    const int max = modem ? MENU_MP_CAP_MODEM_MAX : MENU_MP_CAP_BBA_MAX;
+    const int count = (max - 2) / step + 1;
+    const int at = (menu_mp_cap(m) - 2) / step;
+    return 2 + ((at + dir + count) % count) * step;
+}
+/* JOIN IN PROGRESS is an ordinary option, ON by default, with or without bots */
+static inline int menu_mp_late_locked(const menu_t *m) { (void)m; return 0; }
+static inline int menu_mp_late(const menu_t *m) { return m->mp_late != 0; }
 /* A match's pause page (b3 note 7): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3803-3806, 8268-8293 ui\shell\multiplayer_game\pause_game\1p_pause_game) and
  * only its player's input is cleared (game/player_control.c:611-626, :655-659). No checkpoint, no level restart, no main menu: CARNAGE REPORT (launch 18, F15.e), RESUME GAME (2), SETTINGS, QUIT MATCH (4). */
 enum { MP_PAUSE_CARNAGE, MP_PAUSE_RESUME, MP_PAUSE_SETTINGS, MP_PAUSE_QUIT, MP_PAUSE_ROWS, MP_PAUSE_LAUNCH_CARNAGE = 18 };
