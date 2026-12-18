@@ -1333,9 +1333,14 @@ def object_collision(mp, kinds=("scenery", "crate"), skip=()):
     return out
 
 
-# Footstep / impact material of a Halo 2 collision shader, by its name (Halo: DCE DEPARTURE, no OpenCE counterpart: the cache drops the shader's material name, so this is a keyword read of the SHADER NAME;
-# the result is a CE material type (globals material list: 0 dirt, 1 sand, 2 stone, 4 wood, 5 metal hollow, 6 metal thin, 7 metal thick, 9 glass, 28 water). First match wins; no match = NONE (silent, as before).
-# CONFIRMED from the 36 collision shader names of zanzibar.map (2026-11-19): the names say what the floor is; UNVERIFIED against Halo 2's own material tags (not in the cache).
+# Footstep material of a Halo 2 collision shader, read from its NAME. Halo: DCE DEPARTURE,
+# no OpenCE counterpart: the cache drops the shader's material name, so this matches keywords.
+# The result is a CE material type (globals list: 0 dirt, 1 sand, 2 stone, 4 wood, 5 metal
+# hollow, 6 metal thin, 7 metal thick, 9 glass, 28 water). The first match wins. A rule that
+# gives None (invisible walls, campfire ash) is NONE: silent, as in OpenCE. A name that no
+# rule matches takes H2_FOOT_DEFAULT.
+# The rules were confirmed on the 36 collision shader names of zanzibar.map. Most names of
+# the other arenas match no rule. UNVERIFIED against Halo 2's own material tags (not cached).
 H2_FOOT_RULES = (
     ("invisible", None), ("campfromansign", None),
     ("puddle", 28), ("shallow", 28),
@@ -1345,18 +1350,26 @@ H2_FOOT_RULES = (
     ("steel", 7), ("metal", 7), ("matte", 7), ("rebar", 7), ("pipe", 7), ("nosecone", 7), ("hazard", 7), ("panel", 7), ("crane", 7), ("spindle", 7),
     ("concrete", 2), ("cliff", 2), ("seawall", 2), ("massive", 2), ("floor", 2), ("block", 2), ("chunks", 2),
 )
+# Stone: the default floor type. FIREFIGHT loads only the stone and water sounds of its host
+# (level.c footstep_preload_surfaces).
+H2_FOOT_DEFAULT = 2
 
 
 def h2_foot_material(shader):
-    """CE material type of a Halo 2 collision shader name (H2_FOOT_RULES), cc.MATERIAL_NONE when no rule matches."""
+    """CE material type of a Halo 2 collision shader name: the type of the first rule key
+    found in its leaf name (H2_FOOT_RULES), else H2_FOOT_DEFAULT."""
     leaf = (shader or "").split(chr(92))[-1].lower()
     for key, mat in H2_FOOT_RULES:
         if key in leaf:
             return cc.MATERIAL_NONE if mat is None else mat
-    return cc.MATERIAL_NONE
+    return H2_FOOT_DEFAULT
 
 
-H2_FOOT_MAPS = ("zanzibar",)   # the maps whose .dcc carries the name-mapped footstep material (2026-11-19: Zanzibar's footsteps are the game's own now); every other Halo 2 arena keeps NONE, byte for byte
+def h2_foot_types(shaders):
+    """Footstep type of each collision shader of an arena, then one more entry for a level
+    surface with no shader (raw index -1). h2_collision.py gives such a surface the index one
+    past the shader list, so that last entry is its type."""
+    return [h2_foot_material(s) for s in shaders] + [H2_FOOT_DEFAULT]
 
 
 DESTRUCTIBLE_PROPS = {"waterworks": ("fusion_coil",)}   # arena -> the crates a match can destroy: left out of the level collision, an object collision entry each
@@ -1429,16 +1442,21 @@ def destructible_files(mp, short, report):
 
 
 def collision_files(b, instances=True, phys=b"", extra=(), foot_map=None):
-    """(.dcc bytes, .dcm bytes, report): the level collision with the placed instances merged in (h2_collision.py), through convert_collision.py's DCCB v4
-    writer (two-sided sheets) and collision_features.py's DCMF writer. Footstep / impact material types come from the shader NAME for the maps in H2_FOOT_MAPS (Zanzibar; h2_foot_material, 2026-11-19:
-    the Halo 2 collision materials are shader references and the cache keeps no material name), NONE where no rule matches."""
-    h2c.SURFACE_MATERIALS = foot_map in H2_FOOT_MAPS   # the level's surface material indices, for the name map below; the default (and the .dcm of every call) sees -1
+    """(.dcc bytes, .dcm bytes, report): the level collision with the placed instances merged
+    in (h2_collision.py), through convert_collision.py's DCCB v4 writer (two-sided sheets) and
+    collision_features.py's DCMF writer. With foot_map (the arena's short name) each floor gets
+    its footstep type from its shader name (h2_foot_types). Without it every surface is NONE:
+    the .dcm always, and the tests."""
+    named = foot_map is not None
+    # The level's surface material indices, for h2_foot_types below. The .dcm sees -1.
+    h2c.SURFACE_MATERIALS = named
     try:
         t, stats = h2c.merged_tables(b, instances, extra)
     finally:
         h2c.SURFACE_MATERIALS = False
     blob = h2c.pack(t)
-    dcc, nodes, planes = cc.convert_bsp(blob, 0, ([h2_foot_material(n) for n in b.coll_shaders] if foot_map in H2_FOOT_MAPS else [cc.MATERIAL_NONE] * len(b.coll_shaders)) or [cc.MATERIAL_NONE], {})
+    types = h2_foot_types(b.coll_shaders) if named else [cc.MATERIAL_NONE]
+    dcc, nodes, planes = cc.convert_bsp(blob, 0, types, {})
     bsp = cf.Bsp(blob, 0)
     dcm, info = cf.encode(cf.build_model(bsp), len(bsp.n3), len(bsp.pl), phys)
     return dcc, dcm, dict(merge=stats, nodes=nodes, planes=planes, surfaces=len(t["surf"]), leaves=len(t["leaf"]), dcc_bytes=len(dcc), dcm_bytes=len(dcm),

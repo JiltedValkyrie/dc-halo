@@ -269,5 +269,20 @@ class CyclotronSlabs(unittest.TestCase):   # #75 her report: the broken concrete
         self.assertEqual((len(dcc), len(dcm)), (323412, 214900))   # +10,372 / +4,844 B on 313,040 / 210,056
 
 
+class FootstepTypes(unittest.TestCase):
+    """h2_foot_types: a grate name gives the grating type, an invisible name gives NONE, and a
+    name no rule matches gives the stone default. The last entry, for a surface with no shader,
+    is the stone default too."""
+
+    def test_named_floors_none_and_default(self):
+        shaders = [
+            "levels\\x\\floor_grate",
+            "levels\\x\\invisible_wall",
+            "levels\\x\\cyclotron_ground",
+        ]
+        expected = [5, cc.MATERIAL_NONE, c2.H2_FOOT_DEFAULT, c2.H2_FOOT_DEFAULT]
+        self.assertEqual(c2.h2_foot_types(shaders), expected)
+
+
 if __name__ == "__main__":
     unittest.main()
