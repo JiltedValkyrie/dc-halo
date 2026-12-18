@@ -15708,6 +15708,9 @@ static void pickups_settle_placed(void) {
         placement_visibility(p);
     }
     printf("PICKUP SETTLE %u placed pickups on their floors\n", pickup_settled_count);
+    printf("PICKUP REACH: unit %.2f campaign, %.2f match, pelvis %.4f (OpenCE objects_in_sphere)\n",
+           (double)PICKUP_UNIT_RADIUS_CAMPAIGN, (double)PICKUP_UNIT_RADIUS_MATCH,
+           (double)PICKUP_UNIT_PELVIS_HEIGHT);
 }
 
 static void jet_cache_reset(void);   /* JET GLOW, below with jet_nozzles_of */

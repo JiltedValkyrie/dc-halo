@@ -5837,6 +5837,85 @@ int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
     return gameplay_collect_inventory(g, pos, &room, out, world);
 }
 
+/* Reach of a weapon or equipment pickup (OpenCE players.c player_examine_nearby_objects).
+ * The unit's bounding sphere must touch the item's (objects.c objects_in_sphere). An item's
+ * radius is the bounding radius of the object it is placed as: its Halo CE tag, or for a
+ * Halo 2 kind the CE object it is swapped onto (tools/assets/export_netgame_h2.py H2_TO_CE).
+ * A kind with no measured radius keeps the old reach. */
+#define PICKUP_RADIUS_UNRATED (-1.0f)
+#define PICKUP_RADIUS_HEALTH 0.17f   /* powerups\health pack */
+#define PICKUP_RADIUS_POWERUP 0.10f  /* over shield, active camouflage */
+#define PICKUP_RADIUS_GRENADE 0.10f  /* frag and plasma grenade */
+#define PICKUP_OLD_REACH 0.55f       /* the old reach: 0.55 wu around the floor point */
+
+/* Halo CE weapon tags, by weapon kind (weapon.h WPN_*). */
+static const float pickup_weapon_radius[WPN_TYPES] = {
+    [WPN_PISTOL] = 0.10f,
+    [WPN_RIFLE] = 0.60f,
+    [WPN_PLASMA_PISTOL] = 0.20f,
+    [WPN_PLASMA_RIFLE] = 0.20f,
+    [WPN_SNIPER] = 0.4125f,
+    [WPN_SHOTGUN] = 0.20f,
+    [WPN_ROCKET] = 0.2875f,
+    [WPN_NEEDLER] = 0.20f,
+#if WPN_H2_KINDS == 1
+    [WPN_H2_ENERGY_SWORD] = 0.15f,      /* weapons\energy sword\energy sword */
+#endif
+#if WPN_H2_KINDS == 12
+    [WPN_H2_BATTLE_RIFLE] = 0.10f,      /* placed as the pistol */
+    [WPN_H2_MAGNUM] = 0.10f,            /* the pistol */
+    [WPN_H2_SMG] = 0.60f,               /* the assault rifle */
+    [WPN_H2_SHOTGUN] = 0.20f,           /* the shotgun */
+    [WPN_H2_SNIPER_RIFLE] = 0.4125f,    /* the sniper rifle */
+    [WPN_H2_PLASMA_RIFLE] = 0.20f,      /* the plasma rifle */
+    [WPN_H2_NEEDLER] = 0.20f,           /* the needler */
+    [WPN_H2_PLASMA_PISTOL] = 0.20f,     /* the plasma pistol */
+    [WPN_H2_CARBINE] = 0.20f,           /* the plasma rifle */
+    [WPN_H2_ROCKET_LAUNCHER] = 0.2875f, /* the rocket launcher */
+    [WPN_H2_BEAM_RIFLE] = 0.4125f,      /* the sniper rifle */
+    [WPN_H2_ENERGY_SWORD] = 0.20f,      /* the shotgun (the Halo 2 blade's own tag is 0.25) */
+#endif
+};
+
+/* Halo CE ammunition tags, by weapon kind. The Halo 2 kinds have no measured ammunition radius. */
+static const float pickup_ammo_radius[WPN_CE_TYPES] = {
+    [WPN_PISTOL] = 0.20f,
+    [WPN_RIFLE] = 0.20f,
+    [WPN_PLASMA_PISTOL] = PICKUP_RADIUS_UNRATED,
+    [WPN_PLASMA_RIFLE] = PICKUP_RADIUS_UNRATED,
+    [WPN_SNIPER] = 0.10f,
+    [WPN_SHOTGUN] = 0.20f,
+    [WPN_ROCKET] = 0.2875f,
+    [WPN_NEEDLER] = 0.20f,
+};
+
+/* The bounding radius of the object an item of this pickup kind is placed as.
+ * PICKUP_RADIUS_UNRATED when not measured. */
+static float pickup_object_radius(unsigned kind) {
+    const unsigned weapon = kind - GP_PICKUP_WEAPON;
+    const unsigned ammo = kind - GP_PICKUP_AMMO;
+    if (kind == GP_PICKUP_HEALTH) return PICKUP_RADIUS_HEALTH;
+    if (kind == GP_PICKUP_SHIELD || kind == GP_PICKUP_CAMO) return PICKUP_RADIUS_POWERUP;
+    if (kind >= GP_PICKUP_GRENADE && kind < GP_PICKUP_WEAPON) return PICKUP_RADIUS_GRENADE;
+    if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO) return pickup_weapon_radius[weapon];
+    if (kind >= GP_PICKUP_AMMO && ammo < WPN_CE_TYPES) return pickup_ammo_radius[ammo];
+    return PICKUP_RADIUS_UNRATED;
+}
+
+/* The unit's bounding radius: the match body in a match, the campaign cyborg otherwise. */
+static float pickup_unit_radius(void) {
+    return gameplay_mp_get() ? PICKUP_UNIT_RADIUS_MATCH : PICKUP_UNIT_RADIUS_CAMPAIGN;
+}
+
+/* 1 when the item is in reach of a unit whose feet point (the floor under it) is `feet`. */
+static int pickup_in_reach(const float feet[3], const gameplay_pickup_t *p) {
+    const float object = pickup_object_radius(p->kind);
+    if (object < 0.0f) return distance2(feet, p->pos) <= PICKUP_OLD_REACH * PICKUP_OLD_REACH;
+    const float reach = pickup_unit_radius() + object;
+    const float pelvis[3] = { feet[0], feet[1], feet[2] + PICKUP_UNIT_PELVIS_HEIGHT };
+    return distance2(pelvis, p->pos) <= reach * reach;
+}
+
 #if DCE_MULTIPLAYER
 typedef struct { const float *eye; uint8_t *frags, *plasmas; gameplay_actor_t *actor; int owner; } pickup_inventory_peer_t;
 static int collect_inventory(gameplay_t *g, const float pos[3], const gameplay_inventory_room_t *room,
@@ -5868,7 +5947,7 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             if (distance2(centre, p->pos) > reach * reach) continue;
             if (gameplay_pickup_trace) printf("PICKUP contact: kind %u in the reach\n", p->kind);   /* DEBUG INFO >= 2 (level.c populate_pickups sets the flag) */
         } else {
-            if (distance2(pos, p->pos) > 0.55f * 0.55f) continue;
+            if (!pickup_in_reach(pos, p)) continue;
             float from[3] = { pos[0], pos[1], pos[2] + player_eye_height(g) };
 #if DCE_MULTIPLAYER
             if (peer) dce_memcpy(from, peer->eye, sizeof from);

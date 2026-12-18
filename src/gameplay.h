@@ -56,6 +56,11 @@
 #define GP_PLAYER_ACCELERATION_SCALE 0.7f   /* the cyborg biped's `acceleration scale` (damage.c :1050); a tag field the port does not export for the player yet */
 #define GP_GRENADE_TYPES 2         /* matg grenades: 0 human fragmentation, 1 covenant plasma */
 #define GP_GRENADE_MAX 4           /* matg grenades[].maximum count (a10: 4 of each) */
+/* Weapon and equipment reach: the unit's bounding sphere touches the item's bounding sphere. The
+ * sphere's centre is the cyborg's pelvis (node 0), PICKUP_UNIT_PELVIS_HEIGHT above the feet. */
+#define PICKUP_UNIT_PELVIS_HEIGHT 0.3944f   /* characters\cyborg\cyborg, node 0 translation z */
+#define PICKUP_UNIT_RADIUS_CAMPAIGN 0.45f   /* characters\cyborg\cyborg bounding radius */
+#define PICKUP_UNIT_RADIUS_MATCH 0.42f      /* characters\cyborg_mp\cyborg_mp bounding radius */
 #define GP_ACTOR_DANGER 2u   /* transient danger goal; separate from player ownership (ai/actor_type_elite.c:82 -> ai/actions.c:4433). Cleared when src/ai.c rebuilds the actor orders */
 #define GP_ACTOR_INVULNERABLE 1u   /* _object_cannot_take_damage_bit (damage.c:764): damage does nothing; scripted kills still work */
 /* gameplay_actor_t.ai_flags: set by src/ai.c from the scripted orders (ai.h) and the squad logic */
