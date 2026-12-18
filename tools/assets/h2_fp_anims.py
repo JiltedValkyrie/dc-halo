@@ -16,9 +16,11 @@ game blends clips linearly, so each node keeps one sign (the one closest to its 
 The graph has 41 nodes: the 37 arm nodes, then the weapon's own nodes (gun, magazine, ophandle, safety for the battle rifle). Halo 2's camera_control node is dropped.
 The gun model's nodes are named after the weapon's world model, whose bind pose is the bind of the weapon nodes here (gun at the origin, the others at fixed offsets).
 
-Clips kept (the slot numbers are src/anim.h ANIM_SLOT_*): idle 0, moving 3 (overlay), overlays 4 (the 9 look and move overlays), reload empty 7, reload full 8, ready
-10, put away 11, melee 13, primary fire 2 (the first fire variant). Left out: the other fire variants, posing, sprint, throw grenade (the game has no slot for sprint, and
-the grenade throw is not played with a first person arm clip in multiplayer)."""
+Clips kept (the slot numbers are src/anim.h ANIM_SLOT_*): idle 0, moving 3 (overlay), overlays 4
+(the 9 look and move overlays), reload empty 7, reload full 8, ready 10, put away 11, melee 13,
+primary fire 2 (the first fire variant), throw grenade 16 (OpenCE first_person_weapons.c:2333, the
+arms' grenade throw). Left out: the other fire variants, posing, sprint (the game has no slot for
+sprint) and the overheated throw (first:throw_overheated, which has no slot in src/anim.h)."""
 import struct
 import sys
 from pathlib import Path
@@ -37,6 +39,7 @@ HAND_NODES = h2_weapon.HAND_NODES
 SLOTS = {   # first person weapon animation slot -> the Halo 2 clip
     0: "first_person:idle", 2: "first_person:fire_1:var1", 3: "first_person:moving", 4: "first_person:overlays", 7: "first_person:reload_empty",
     8: "first_person:reload_full", 10: "first_person:ready", 11: "first_person:put_away", 13: "first_person:melee_strike_1",
+    16: "first_person:throw_grenade",   # the grenade throw (OpenCE first_person_weapons.c:2333)
 }
 CONJUGATE = np.array([-1.0, -1.0, -1.0, 1.0])
 
