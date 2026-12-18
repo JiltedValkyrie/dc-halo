@@ -23311,10 +23311,33 @@ static int vehicle_reach_exempt(int slot) {
     return 0;
 }
 
+/* A fixed gun turret with an enemy unit in a seat, and that unit, are drawn out to
+ * TURRET_RIDER_REACH_WU (or the OBJECT DISTANCE slider if further, never past the far clip),
+ * so the turret and its rider show and fade together.
+ */
+#define TURRET_RIDER_REACH_WU 50.0f
+static int vehicle_turret_enemy_manned(int slot) {
+    const vehicle_t *v = &vehicles.v[slot];
+    if (v->type >= vehicle_defs.type_count) return 0;
+    if (!vehicle_type_fixed(&vehicle_defs.types[v->type])) return 0;
+    for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
+        if (v->rider[s] != 2 || !v->rider_actor[s]) continue;
+        if (v->rider_actor[s] > GP_MAX_ACTORS) continue;
+        if (faction_hostile_to_player(gameplay.actors[v->rider_actor[s] - 1].faction)) return 1;
+    }
+    return 0;
+}
+/* The reach of a vehicle placement and of an AI rider in it (see TURRET_RIDER_REACH_WU).
+ * The result is min(max(slider, TURRET_RIDER_REACH_WU), far clip). FIREFIGHT keeps the slider. */
+static float vehicle_seat_reach(int slot) {
+    if (firefight_mode || !vehicle_turret_enemy_manned(slot)) return object_reach();
+    return shz_fminf(shz_fmaxf(object_reach(), TURRET_RIDER_REACH_WU), far_gameplay);
+}
+
 /* The reach the OBJECT DISTANCE rules give a placement, in wu; 0 when none applies (then MODEL_FAR / CARD_FAR / the .pl cull stand). *fades: 1 when
  * the last REACH_FADE share is an alpha ramp. Vehicles and the Chief in a vehicle first (placement_reach is vehicle, then the rest).
  *  - vehicle: the slider, or the far clip without a fade when vehicle_reach_exempt (a gameplay vehicle is a mesh out to the far plane, never a card;
- *    its pixel cutoffs cull it, vehicle_lod);
+ *    its pixel cutoffs cull it, vehicle_lod); a turret with an enemy rider: vehicle_seat_reach;
  *  - the seated Chief: his vehicle's, so the far clip (he was far scenery: faded and went low past 16 wu);
  *  - an AI rider (actor_vehicle): the vehicle's reach and exemption, so the crew is drawn while the Warthog is;
  *  - an actor that is not hostile to the player and not a shooter (marines, neutrals): the slider; hostile ones keep MODEL_FAR;
@@ -23352,7 +23375,7 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
 #endif
         if (firefight_mode ? vehicle_player_aboard(pl->vehicle - 1) : vehicle_reach_exempt(pl->vehicle - 1)) return far_gameplay;   /* FIREFIGHT fades a shooting vehicle too (it is inside the arena) */
         *fades = 1;
-        return object_reach();
+        return vehicle_seat_reach(pl->vehicle - 1);
     }
     if (pl->seated) return far_gameplay;
     /* A body (corpse_pool placement, no actor row) fades out at the object reach like a prop. It used to fall through to the last return (0: MODEL_FAR, a hard cull),
@@ -23372,7 +23395,7 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
         if (veh) {
             if (firefight_mode ? vehicle_player_aboard(veh - 1) : vehicle_reach_exempt(veh - 1)) return far_gameplay;
             *fades = 1;
-            return object_reach();
+            return vehicle_seat_reach(veh - 1);
         }
         if ((!firefight_mode && (actor_shooter(pl->actor) || faction_hostile_to_player(gameplay.actors[pl->actor].faction))) || placement_may_card(m, pl)) return 0.0f;   /* FIREFIGHT: enemies fade like everything else */
         *fades = 1;
