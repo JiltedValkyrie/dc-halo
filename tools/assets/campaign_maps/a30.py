@@ -72,13 +72,19 @@ SKIPPED_STATICS = {}
 # cinematic_skip_start there, so it is not skippable. The campaign keeps what is not picture and sound: the AI and the player's input are switched off, the players are teleported
 # to player0_bridge_base before and to player0_bridge_done after, save_cave_bridge is woken (game_save_totally_unsafe), the input and the AI come back.
 CINEMATIC_SCENES = (("bridge", "cutscene_bridge", {"bsp": 0, "vm": ("ai", "player_enable_input", "object_teleport", "wake"), "movie_at": "cinematic_start"}),)
+# Bypass of the bridge scene (tracker F-CAVE-BRIDGE-BYPASS). True: the scene plays no picture
+# and no movie. The bridge is set out at once: the scene's device_set_position becomes a snap
+# before the `if` that guards the scene. The campaign keeps the statements the scene's VM runs
+# inside that `if`. False: the scene plays as before (rebuild the a30 campaign package after it).
+CUTSCENE_BRIDGE_BYPASS = True
+CINEMATIC_BYPASS = ("cutscene_bridge",) if CUTSCENE_BRIDGE_BYPASS else ()
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of a30 through the generic compiler; unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
     "The Warthog is real (create, destroy, enterable, teleport, seat tests, volume tests, enter, exit, rider freeing: vehicles spec P-B5); the Pelican is real since P-C2 (baked recording paths, recording_time, hover, cargo seat, player load_magic); dropship, Banshee and lifepod ops, recorded unit control and unload are skipped and logged until phase C",
     "The marines board (work item E): ai_go_to_vehicle / ai_going_to_vehicle are real for the resident units of the reference (they walk to the floor under the seat and sit down, no enter clip, no facing test); the Warthog gunner seat holds a marine (the named biped gunner) that fires nothing",
-    "cutscene_bridge is skipped and logged; cutscene_intro (P-C5, F3, A2) plays its camera (relative camera with OpenCE's penetration check), fades, sounds, the two pods and the Chief's first person last shot (his seat is invisible, his recording drives the aim), and skips the pilot attach / detach and the three custom animations (the pilot's x30 cinematic clips are not in anims.pak, the runtime has no vehicle custom animation state)",
+    "cutscene_bridge plays no picture while CUTSCENE_BRIDGE_BYPASS is on (the bridge is set out at once, its campaign statements run); cutscene_intro (P-C5, F3, A2) plays its camera (relative camera with OpenCE's penetration check), fades, sounds, the two pods and the Chief's first person last shot (his seat is invisible, his recording drives the aim), and skips the pilot attach / detach and the three custom animations (the pilot's x30 cinematic clips are not in anims.pak, the runtime has no vehicle custom animation state)",
 ]
 
 

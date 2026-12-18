@@ -514,6 +514,8 @@ class Compiler:
         self.gated = []              # waits whose condition is only skipped predicates and constants
         self.gate = None             # (not parity, only logic between the wait and the leaf) while a sleep_until condition compiles
         self.inline_stack = []       # static scripts being inlined, outermost first
+        # calls of bypassed scenes whose bridge snap the `if` before them emitted
+        self.bypass_snapped = set()
         self.random_sites = 0        # begin_random sites that took a mask global
         self.track_overflow = 0      # non-strict only: tracks past MAX_TRACKS (a dry run reports it, a real write refuses)
         self.sfx_loop_rows = dict(sfx_loops) if isinstance(sfx_loops, dict) else {}   # #363: lsnd tag -> (name, start snd!, loop snd!, gain)
@@ -1259,6 +1261,10 @@ class Compiler:
         statements before options["movie_at"] run, the scene plays where that statement stands (the camera, the cast, the fades, the sounds and the sleeps are in the scene), the
         ones after run. A teleport counts only when it moves a player (object_teleport (player0) ...): the cast's teleports are the scene's."""
         keep = set(options["vm"])
+        bypass = name in getattr(self.map, "CINEMATIC_BYPASS", ())
+        if bypass and datum not in self.bypass_snapped:
+            raise ValueError(f"{self.owner}: bypassed scene {name} is not the body of an if, "
+                             f"so its bridge snap has no place")
         inline = tuple(getattr(self.map, "CINEMATIC_WAKE_VM_SKIP", ()))
         _, statements, _ = self.parse(self.roots[name]["root"])
         played, taken = False, []
@@ -1267,8 +1273,9 @@ class Compiler:
             for a in statements:
                 function, arguments, _ = self.parse(a)
                 if function == options["movie_at"] and not played:
-                    self.movie_settle()
-                    self.movie_events(name)
+                    if not bypass:
+                        self.movie_settle()
+                        self.movie_events(name)
                     played = True
                 if function not in keep:
                     continue
@@ -1282,7 +1289,28 @@ class Compiler:
             self.inline_stack.pop()
         if not played:
             raise ValueError(f"{self.owner}: scene script {name} has no {options['movie_at']} statement")
-        self.note(datum, f"{name}: scene delegated to the in-engine cinematic, the campaign runs {', '.join(taken)} around it")
+        if bypass:
+            self.note(datum, f"{name}: scene BYPASSED (CUTSCENE_BRIDGE_BYPASS), no picture; "
+                             f"the campaign runs {', '.join(taken)}")
+        else:
+            self.note(datum, f"{name}: scene delegated to the in-engine cinematic, the campaign runs {', '.join(taken)} around it")
+
+    def bypass_scene_snaps(self, name, datum):
+        """A bypassed scene's device_set_position (top level statements) becomes a snap.
+
+        The device is at its end position at once, where the scene would slide it. This runs
+        before the `if` that guards the scene, so the device is out whether or not the
+        condition holds. The scene's own statements stay behind the `if`, as in OpenCE."""
+        _, statements, _ = self.parse(self.roots[name]["root"])
+        for a in statements:
+            function, arguments, _ = self.parse(a)
+            if function != "device_set_position":
+                continue
+            device = self.nodes[arguments[0]]["data"] & 0xffff
+            value = self.constant(arguments[1])
+            self.event("door", device, DEVICE_AUX["device_set_position_immediate"], value)
+            self.note(a, f"{name}: device_set_position becomes a snap (bypassed scene)")
+        self.bypass_snapped.add(datum)
 
     def inline_static(self, name, datum, value=False):
         """A call of a static script runs its body in the caller's thread (hs_runtime.c: a static script is a procedure): compiled again at every
@@ -1652,6 +1680,8 @@ class Compiler:
                 self.movie_events(movie)
                 self.note(datum, f"{movie} body delegated to acknowledged in-engine cinematic")
                 return
+            if self.parse(args[1])[0] in getattr(self.map, "CINEMATIC_BYPASS", ()):
+                self.bypass_scene_snaps(self.parse(args[1])[0], args[1])
             start, length = self.expr_range(args[0])
             branch = self.emit("branch", start, length)
             self.statement(args[1])

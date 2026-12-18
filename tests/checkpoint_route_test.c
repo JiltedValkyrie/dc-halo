@@ -350,10 +350,16 @@ static int die_continue(campaign_t *c, ckpt_t *last) {
 }
 
 /* the checks */
-static void check_cave_before_the_pull(campaign_t *c, const ckpt_t *last) {   /* died right after the pull; the checkpoint is from before it */
+static int bridge_bypassed;   /* argv[5] "bypass": the cave scene is bypassed, so its save (the bridge checkpoint) is written at the pull */
+static void check_cave_before_the_pull(campaign_t *c, const ckpt_t *last) {   /* died right after the pull; the checkpoint is from before it (with the scene) or from the pull (bypassed) */
     CHECK(at_death.group1 == 1.0f);                                          /* the pull had happened */
-    CHECK(dev.groups[1].value == 0.0f && !(dev.groups[1].flags & DEVICE_GROUP_CHANGED) && dev.dev[bridge_name].position == 0.0f);   /* and is undone: the control is whole again */
-    CHECK(device_can_change_position(&dev, controls.c[0].id));
+    if (bridge_bypassed) {   /* the revert keeps the pull: the bridge is out and the control is spent */
+        CHECK(dev.groups[1].value == 1.0f && (dev.groups[1].flags & DEVICE_GROUP_CHANGED) && dev.dev[bridge_name].position == 1.0f);
+        CHECK(!device_can_change_position(&dev, controls.c[0].id));
+    } else {   /* and is undone: the control is whole again */
+        CHECK(dev.groups[1].value == 0.0f && !(dev.groups[1].flags & DEVICE_GROUP_CHANGED) && dev.dev[bridge_name].position == 0.0f);
+        CHECK(device_can_change_position(&dev, controls.c[0].id));
+    }
     CHECK(c->state.pc[a30_track(c, "mission_cave")] == last->script.pc[a30_track(c, "mission_cave")]);   /* the cave script is where the checkpoint left it */
 }
 static void check_cave_after_the_pull(campaign_t *c, const ckpt_t *last) {    /* died in the cave floor exit, after the pull; the checkpoint is from after it */
@@ -397,7 +403,8 @@ static int run_scenario(campaign_t *c, final_t *a, const char *name, int (*when)
 
 #ifndef CHECKPOINT_ROUTE_LIBRARY   /* tests/a30_full_route_test.c includes this file for its device layer, route and checkpoints and runs its own main */
 int main(int argc, char **argv) {
-    if (argc < 5) { fprintf(stderr, "usage: checkpoint_route_test <a30.dccp> <vehicles.bin> <vehpaths.bin> <controls.bin>\n"); return 2; }
+    if (argc < 5) { fprintf(stderr, "usage: checkpoint_route_test <a30.dccp> <vehicles.bin> <vehpaths.bin> <controls.bin> [scene|bypass]\n"); return 2; }
+    bridge_bypassed = argc > 5 && strcmp(argv[5], "bypass") == 0;
     size_t vsize, psize, csize;
     void *vblob = slurp(argv[2], &vsize), *pblob = slurp(argv[3], &psize), *cblob = slurp(argv[4], &csize);
     if (!vblob || !pblob || !cblob || vehicles_load(&defs, vblob, vsize) != VEHICLE_LOAD_OK || vehicle_paths_load(&defs, pblob, psize) != VEHICLE_LOAD_OK ||
@@ -446,9 +453,10 @@ int main(int argc, char **argv) {
     }
     final_take(&c, &a);
 
-    /* B: the player dies three frames after he pulled the control; the revert is to the cave floor checkpoint, before the pull */
+    /* B: the player dies three frames after he pulled the control; the revert is to the cave floor checkpoint, before the pull (bypassed: to the bridge checkpoint, after it) */
     run_scenario(&c, &a, "death right after the bridge control", after_press, die_revert, check_cave_before_the_pull, 1);
-    CHECK(presses == 2);   /* the pull was undone, so the route pulls again and the cave lets him through */
+    /* the pull was undone, so the route pulls again and the cave lets him through; bypassed, the pull stayed and there is no second press */
+    CHECK(presses == (bridge_bypassed ? 1 : 2));
     /* C: the player dies after the checkpoint that was written once the bridge was out */
     run_scenario(&c, &a, "death after the bridge checkpoint", late_after_bridge, die_revert, check_cave_after_the_pull, 1);
     CHECK(presses == 1);
