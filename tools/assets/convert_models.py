@@ -68,6 +68,7 @@ import json
 import math
 import struct
 import sys
+from collections import Counter
 import zlib
 from pathlib import Path
 
@@ -430,6 +431,109 @@ def rejected_geometries(tag):
     rejects = CUT_REJECTS.get(tag.path, set())
     return {p[slot] for r in tag.node["regions"] for p in r["permutations"] for region, perm, slot in rejects
             if r["name"] == region and p["name"] == perm and p[slot] >= 0}
+
+
+# Far hole seal: a far geometry of these models gets each hole loop closed with a fan over the
+# loop's own vertices. A loop is left open when it is a seam to another region (a far geometry of
+# another region has a boundary vertex there) or when the near geometry has the same opening.
+FAR_SEAL_MODELS = {"characters\\marine\\marine", "characters\\marine_armored\\marine_armored"}
+FAR_SEAL_DIGITS = 3        # vertices closer than 1e-3 wu are one corner when the loops are traced
+FAR_SEAL_MIN_EDGES = 3     # a 2 edge loop is a sliver between two copies of one edge, no hole
+
+
+def weld_keys(points):
+    """One rounded position tuple per vertex: vertices at one place share a key."""
+    return [tuple(np.round(p, FAR_SEAL_DIGITS)) for p in points]
+
+
+def boundary_loops(keys, tris):
+    """Closed loops of the edges only one triangle uses. tris: [(a, b, c)] of indices into keys.
+    -> [[vertex index, ...]], each loop in the order the triangles wind its edges."""
+    count = Counter()
+    directed = {}
+    for t in tris:
+        for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            u, v = keys[a], keys[b]
+            if u == v:
+                continue
+            count[frozenset((u, v))] += 1
+            directed[(u, v)] = a
+    out_edges = {}   # corner -> [(next corner, vertex index)]; two loops may share a corner
+    for (u, v), a in directed.items():
+        if count[frozenset((u, v))] == 1:
+            out_edges.setdefault(u, []).append((v, a))
+    loops = []
+    for start in list(out_edges):
+        while out_edges.get(start):
+            loop, u = [], start
+            while out_edges.get(u):
+                v, a = out_edges[u].pop()
+                loop.append(a)
+                u = v
+                if u == start:
+                    break
+            if len(loop) >= FAR_SEAL_MIN_EDGES and u == start:
+                loops.append(loop)
+    return loops
+
+
+def pieces_flat(pieces):
+    """[(part, v, tris)] -> (positions (N, 3), nodes (N,), [(piece, local index)], triangles).
+    The triangles index the flat vertex list."""
+    points, nodes, where, tris = [], [], [], []
+    for k, (_, v, t) in enumerate(pieces):
+        base = len(where)
+        points.extend(v["p"].astype(np.float64))
+        nodes.extend(int(n) for n in v["n0"])
+        where.extend((k, i) for i in range(len(v)))
+        for j in range(0, len(t) - 2, 3):
+            tris.append((base + t[j], base + t[j + 1], base + t[j + 2]))
+    return points, nodes, where, tris
+
+
+def loop_nodes(pieces):
+    """The node set of every boundary loop of a geometry's pieces."""
+    points, nodes, _, tris = pieces_flat(pieces)
+    return {frozenset(nodes[i] for i in loop) for loop in boundary_loops(weld_keys(points), tris)}
+
+
+def boundary_keys(pieces):
+    """The welded positions of every boundary loop vertex of a geometry's pieces."""
+    points, _, _, tris = pieces_flat(pieces)
+    keys = weld_keys(points)
+    return {keys[i] for loop in boundary_loops(keys, tris) for i in loop}
+
+
+def seal_far_holes(pieces, near_nodes, seam_keys):
+    """Close the hole loops of one far geometry.
+    pieces: [(part, v, tris)]; near_nodes: loop_nodes of the near geometry; seam_keys:
+    boundary_keys of the other regions' far geometries. A loop over several pieces is filled in
+    the piece holding most of it, the other vertices copied in.
+    -> (pieces, triangles added, vertices added)."""
+    points, nodes, where, tris = pieces_flat(pieces)
+    keys = weld_keys(points)
+    out = [(p, v, list(t)) for p, v, t in pieces]
+    added_tris = added_verts = 0
+    for loop in boundary_loops(keys, tris):
+        if frozenset(nodes[i] for i in loop) in near_nodes:
+            continue
+        if any(keys[i] in seam_keys for i in loop):
+            continue
+        host = Counter(where[i][0] for i in loop).most_common(1)[0][0]
+        p, v, t = out[host]
+        local = []
+        for i in loop:
+            k, j = where[i]
+            if k != host:
+                v = np.concatenate([v, pieces[k][1][j:j + 1]])
+                j = len(v) - 1
+                added_verts += 1
+            local.append(j)
+        for m in range(1, len(local) - 1):   # wound against the rim edges, so the fill faces out
+            t.extend((local[0], local[m + 1], local[m]))
+            added_tris += 1
+        out[host] = (p, v, t)
+    return out, added_tris, added_verts
 
 
 def floor_head(m, tag):
@@ -1176,6 +1280,30 @@ def convert(m, tag, only_low=False):
     for gi, role in sorted(need):
         if role == "far" and not biped and (gi, "near") in need and not has_far_cut(gi) and (target_for(gi, "far") >= 0.9 * target_for(gi, "near") or (vehicle and (tag.index in VEHICLE_UNLOCK or tag.path in VEHICLE_FAR_IS_NEAR))):
             alias[(gi, role)] = (gi, "near")
+    far_seal_report = []   # FAR_SEAL_MODELS: per far geometry the fill it got
+
+    def far_sealed(gi, pieces):
+        """seal_far_holes over far geometry gi. Its near twin: the near geometry of the
+        permutations that draw gi far. Its seams: the other regions' far geometries."""
+        near_nodes, own_regions = set(), set()
+        for r, (_, first, count) in enumerate(regions):
+            for _, b, low, _, _ in perms[first:first + count]:
+                if low == gi:
+                    own_regions.add(r)
+                    if b >= 0:
+                        near_nodes |= loop_nodes(parts_of(b))
+        seam_keys = set()
+        for r, (_, first, count) in enumerate(regions):
+            if r in own_regions:
+                continue
+            for other in {low for _, _, low, _, _ in perms[first:first + count] if low >= 0}:
+                seam_keys |= boundary_keys(parts_of(other, far=True))
+        sealed, added_tris, added_verts = seal_far_holes(pieces, near_nodes, seam_keys)
+        if added_tris:
+            row = {"geometry": gi, "triangles": added_tris, "vertices": added_verts}
+            far_seal_report.append(row)
+        return sealed
+
     geom_map, out_geoms, parts, V, I = {}, [], [], [], []
     tess_jobs = []   # (part index, shader, vertices, triangles) of the parts that get tessellated alternatives (env_reflect.EnvSpec.tess)
     wind = {}   # shader -> [weakly wound triangles, triangles]: a shader whose normals do not tell front from back stays two sided
@@ -1285,7 +1413,10 @@ def convert(m, tag, only_low=False):
         first_part = len(parts)
         total = sum(len(t) // 3 for _, _, t in parts_of(gi, far=role == "far"))
         target = target_for(gi, role)
-        for k, (p, v, tris) in enumerate(parts_of(gi, far=role == "far")):
+        pieces = parts_of(gi, far=role == "far")
+        if role == "far" and tag.path in FAR_SEAL_MODELS and not GALLERY and not only_low:
+            pieces = far_sealed(gi, pieces)
+        for k, (p, v, tris) in enumerate(pieces):
             n = len(tris) // 3
             if target < total and n > 8 and not blended_exempt(blended, p, f"{tag.path} G{gi}", n, max(8, target * n // total), far=role == "far"):   # the version read as role's far flag (parts_of)
                 share = max(8, target * n // total)
@@ -1566,6 +1697,8 @@ def convert(m, tag, only_low=False):
         stats["cut_two_sided"] = sorted(shaders[i]["shader"].path for i in cut_two_sided if shaders[i]["shader"])
     if cut_base:   # lily_quads.py: the baked top-down bitmap the quad draws instead of the shader's own base map
         stats["baked_base"] = {shaders[i]["shader"].path if shaders[i]["shader"] else str(i): b for i, b in sorted(cut_base.items())}
+    if far_seal_report:
+        stats["far_seal"] = far_seal_report
     if biped and tag.path in CHARACTER_SLOT_LODS:
         near_slot, far_slot = CHARACTER_SLOT_LODS[tag.path]
         stats["slot_lods"] = {"near_slot": near_slot, "far_slot": far_slot, "near_tris": model_total,
