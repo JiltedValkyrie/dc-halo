@@ -2670,6 +2670,9 @@ int vehicle_pop_pilot_kill(vehicles_t *vs) {
     return -1;
 }
 
+/* Our fall limit (no OpenCE value): a fall that gets this low stops there. */
+#define VEHICLE_WORLD_BOTTOM (-500.0f)
+
 /* A fighter with no pilot (P-C4): ballistic fall under VEHICLE_GRAVITY with the velocity it had (units/vehicles.c update_alien_fighter_physics_new gives a ship with seat_power 0 no antigrav).
  * One sphere sweep of the tick's step; a hit puts the centre where the sphere touched and the wreck rests for good.  No tumble, no bounce, no damage: DEPARTURE (docs/archive/feature/VEHICLES.md "Banshees"). */
 static void fall_tick(vehicle_t *v, const vehicle_world_t *w) {
@@ -2683,7 +2686,8 @@ static void fall_tick(vehicle_t *v, const vehicle_world_t *w) {
         const float f = shz_saturatef(hit.fraction);
         vput(v->com, shz_vec3_lerp(a, b, f));
         dce_memset(v->ang, 0, 12);
-        if (hit.normal[2] >= VEHICLE_WRECK_FLOOR_NZ || v->com[2] < -500.0f) {   /* a floor (or the world's bottom): it stays */
+        /* a floor (or the world's bottom): it stays */
+        if (hit.normal[2] >= VEHICLE_WRECK_FLOOR_NZ || v->com[2] < VEHICLE_WORLD_BOTTOM) {
             dce_memset(v->vel, 0, 12);
             v->at_rest = 1;
             return;
@@ -2696,6 +2700,25 @@ static void fall_tick(vehicle_t *v, const vehicle_world_t *w) {
         return;
     }
     dce_memcpy(v->com, to, 12);
+    /* no floor under it at all: it stops at the world's bottom, as a hit there does */
+    if (v->com[2] < VEHICLE_WORLD_BOTTOM) {
+        v->vel[0] = 0.0f;
+        v->vel[1] = 0.0f;
+        v->vel[2] = 0.0f;
+        v->at_rest = 1;
+    }
+}
+
+/* True for a Banshee (new alien fighter law) that nobody flies and no path drives: it has no
+ * lift, so it falls. A driver, a seated pilot or a player keeps it up. */
+static int fighter_unflown(const vehicle_defs_t *d, const vehicle_t *v) {
+    if (!v->created || v->parent || v->type >= d->type_count) return 0;
+    const dcvh_type_t *t = &d->types[v->type];
+    if (t->vehicle_type != DCVH_VEHICLE_ALIEN_FIGHTER) return 0;
+    if (t->type_flags & DCVH_TYPE_PHYS_OLD) return 0;
+    if (v->pilot == VEH_PILOT_SEATED || v->driver >= 0) return 0;
+    if (v->flags & VEH_F_PLAYER_FLOWN) return 0;
+    return v->path_state != VEH_PATH_PLAY;
 }
 
 /* recorded_animations_update for one ship: pose(path_tick) this tick, the thread ends the tick after the last pose (hs_object_destroy for a delete, vehicle_hover(TRUE) else). */
@@ -2706,6 +2729,8 @@ static void ship_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi) {
     if ((uint32_t)v->path_tick >= path_header(d, row)->ticks) {
         const int mode = v->path_mode, placement = v->placement;
         v->path_state = VEH_PATH_NONE; v->path_index = 0;
+        /* a landed Banshee that nobody flies may fall now (fighter_unflown); other ships keep it */
+        if (fighter_unflown(d, v)) v->at_rest = 0;
         if (mode == VEH_REC_PILOT_DIES) {                /* P-C4: command list `die`: the pilot dies now (the level kills him), the ship keeps the velocity of the last pose and falls */
             if (v->pilot == VEH_PILOT_SEATED) { v->pilot = VEH_PILOT_LOST; v->at_rest = 0; }
             for (int i = 0; i < 4; i++) if (vs->pilot_kill[i] < 0) { vs->pilot_kill[i] = (int16_t)vi; break; }
@@ -2755,7 +2780,14 @@ static void kinematic_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicl
         vehicle_t *v = &vs->v[i];
         if (v->created && v->door_state && v->door_tick < 65535u) v->door_tick++;
     }
-    for (int i = 0; i < VEHICLE_MAX; i++) if (vs->v[i].created && vs->v[i].pilot == VEH_PILOT_LOST && !vs->v[i].parent) fall_tick(&vs->v[i], world);   /* P-C4 */
+    /* P-C4: a wreck, or a Banshee nobody flies, falls */
+    for (int i = 0; i < VEHICLE_MAX; i++) {
+        vehicle_t *v = &vs->v[i];
+        if (!v->created || v->parent) continue;
+        const int lost = v->pilot == VEH_PILOT_LOST;
+        const int unflown = world && world->trace && fighter_unflown(d, v);
+        if (lost || unflown) fall_tick(v, world);
+    }
     if (!d->path_count) {
         /* no paths: nothing plays, but a cargo link may still exist (tests, a map with seats and no paths) */
     } else {
