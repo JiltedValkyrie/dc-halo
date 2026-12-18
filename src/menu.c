@@ -1790,6 +1790,7 @@ void menu_show_load_error(menu_t *m, const char *text) {
     m->direction = 0;
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 /* FIND MATCH's rules complaint: one serial row with the mode, score and map. It is printed on
  * each START press that the rules fail and again on its release (mp_find_rules_held). */
 static uint8_t mp_find_rules_held;
@@ -1798,9 +1799,12 @@ static void mp_find_rules_row(const menu_t *m, const char *when) {
     printf("MPFIND rules off mode=%d score=%d map=%d when=%s\n",
            m->mp_type, score, m->mp_map, when);
 }
+#endif
 
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->page != PAGE_MP) mp_find_rules_held = 0;   /* the page changed: no release row for it */
+#endif
     unsigned pressed = input & ~m->previous;
     unsigned direction = input & (INPUT_UP|INPUT_DOWN|INPUT_LEFT|INPUT_RIGHT);
     m->previous = input;
