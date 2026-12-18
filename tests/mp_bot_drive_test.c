@@ -53,6 +53,27 @@ int main(void) {
     CHECK(near(c.facing[0], 1.0f) && near(c.facing[1], 0.0f) && near(c.throttle_i, a.throttle_i) && near(c.throttle_j, a.throttle_j) && c.flags == 0);
     CHECK(c.throttle_i * c.throttle_i + c.throttle_j * c.throttle_j <= 1.0001f);
 
+    /* The Banshee: the nose to the goal, MP_BOT_FLY_ALT_WU above it, the climb capped, the
+     * throttle by distance, none while holding. */
+    memset(&o, 0, sizeof o);
+    o.move = 1;
+    o.move_to[0] = 10.0f;
+    o.move_to[1] = 0.0f;
+    mp_bot_fly(com, &o, &a);
+    CHECK(near(a.yaw, 0.0f) && near(a.pitch, shz_atan2f(MP_BOT_FLY_ALT_WU, 10.0f))
+          && a.throttle_i == 1.0f);
+    o.move_to[0] = 0.5f;
+    o.move_to[2] = -MP_BOT_FLY_ALT_WU;
+    mp_bot_fly(com, &o, &a);
+    CHECK(near(a.pitch, 0.0f) && near(a.throttle_i, MP_BOT_FLY_MIN));
+    o.move_to[0] = 1.0f;
+    o.move_to[2] = 50.0f;
+    mp_bot_fly(com, &o, &a);
+    CHECK(near(a.pitch, MP_BOT_FLY_PITCH_MAX));
+    o.move = 0;
+    mp_bot_fly(com, &o, &a);
+    CHECK(a.throttle_i == 0.0f && a.flags == 0);
+
     printf("mp_bot_drive: %d failures\n", failures);
     return failures != 0;
 }

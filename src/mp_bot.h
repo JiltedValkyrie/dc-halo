@@ -78,6 +78,36 @@ enum { MP_ITEM_WEAPON, MP_ITEM_POWER, MP_ITEM_HEALTH, MP_ITEM_AMMO, MP_ITEM_FLIP
 enum { MP_SEAT_FOOT, MP_SEAT_DRIVE, MP_SEAT_RIDE };   /* #209 mp_bot_self_t.seat: on foot, at the wheel, in a gun or passenger seat */
 #define MP_BOT_AMMO_VALUE 150u       /* a low bot's want of an ammo pack of one of its guns (HYPOTHESIS: above a weapon 80, under a power item 200) */
 
+/* Bot fire, aim and panic numbers. Near human values, set by hand; there is no OpenCE
+ * counterpart. The aim error is an angle in degrees: it grows with the range and with the
+ * target's speed, the skill and the persona's accuracy scale it, and a panic doubles it. A
+ * fresh aim can miss outright. Shots come in bursts with pauses. A grenade throw has its own
+ * error. */
+#define MP_BOT_DEG_TO_RAD 0.01745329f
+/* the NORMAL skill's aim_error: the skill multiplies the angle by aim_error / this */
+#define MP_BOT_AIM_SKILL_REF 0.08f
+#define MP_BOT_AIM_BASE_DEG 1.5f          /* the error at point blank */
+#define MP_BOT_AIM_RANGE_DEG 0.25f        /* more per wu of range: 10 wu adds 2.5 degrees */
+/* more per wu a second of the target's speed: a runner at 5 wu/s adds 4 degrees */
+#define MP_BOT_AIM_SPEED_DEG 0.8f
+#define MP_BOT_AIM_MAX_DEG 14.0f          /* the angle stops growing here */
+#define MP_BOT_MISS_CHANCE 0.06f          /* a fresh aim misses this often ... */
+/* ... by this much sideways (a chest is about 0.4 wu across) */
+#define MP_BOT_MISS_WU 1.2f
+#define MP_BOT_PANIC_AIM_MUL 2.0f         /* the aim error while panicking */
+#define MP_BOT_BURST_MIN_TICKS 12         /* a burst of fire lasts 0.4 s to 1 s */
+#define MP_BOT_BURST_MAX_TICKS 30
+#define MP_BOT_PAUSE_MIN_TICKS 10         /* then no fire for 0.33 s to 0.8 s */
+#define MP_BOT_PAUSE_MAX_TICKS 24
+#define MP_BOT_GRENADE_ERR_DEG 4.0f       /* the error of a throw */
+#define MP_BOT_GRENADE_POOR_CHANCE 0.3f   /* this share of throws is poor: the error grows by ... */
+#define MP_BOT_GRENADE_POOR_DEG 12.0f     /* ... this many degrees */
+/* a drop of this much health (of 1) in one tick starts a panic */
+#define MP_BOT_PANIC_HIT 0.2f
+#define MP_BOT_PANIC_SHIELD 0.25f         /* or a hit with the shield under this */
+#define MP_BOT_PANIC_TICKS 30             /* 1 s of panic: strafe away, back off, aim worse */
+#define MP_BOT_PANIC_BACK_WU 1.0f         /* a panic also steps this far back from the target */
+
 typedef struct {
     int16_t react_ticks, aim_ticks;     /* first shot after a fresh sighting; the aim error is drawn again this often */
     int16_t repos_min, repos_max;       /* a strafe (firing position) is held this many ticks (action_fight.c:84-93 firing_position_timer) */
@@ -290,6 +320,14 @@ typedef struct {
     uint8_t watch_present;          /* its present of the last tick */
     int8_t steal;                   /* the enemy that took it (mp_bot_steal), MP_NONE; hunted first until steal_until */
     int32_t steal_until;
+    /* Fire rhythm, panic and grenade error. */
+    /* the burst of fire under way ends here; then no fire until pause_until */
+    int32_t burst_until, pause_until;
+    int32_t panic_until;                /* panicking until this tick */
+    float last_health;                  /* the health of the last tick (a drop starts a panic) */
+    int8_t panic_side;                  /* -1 or 1: the side a panic strafes to */
+    /* the error of the grenade throw in hand, added to where the target was known */
+    float throw_off[3];
     int16_t route_from;             /* the node its route starts from (the first link's near end) */
     uint16_t shut[MP_NAV_SHUT];     /* route links it was BLOCKED on this life, link index + 1 */
     uint16_t route[MP_BOT_ROUTE];
@@ -929,6 +967,84 @@ static inline void mp_bot_hop_roll(mp_bot_t *b, int32_t tick, mp_bot_out_t *o) {
 }
 
 /* Aim at the target (with this skill's error), fire and throw when allowed. Shared by ENGAGE and RETREAT (a retreat fires back). */
+/* 1 while the bot is panicking at this tick. */
+static inline int mp_bot_panicking(const mp_bot_t *b, int32_t tick) {
+    return tick < b->panic_until;
+}
+
+/* The target's speed in wu a second; 0 with no target. */
+static inline float mp_bot_target_speed(const mp_bot_t *b, const mp_bot_world_t *w) {
+    if (b->target == MP_NONE || b->target < 0 || b->target >= w->count) {
+        return 0.0f;
+    }
+    return shz_vec3_magnitude(mp_bot_v(w->body[b->target].vel));
+}
+
+/* The aim error of a fresh aim, in wu per axis. The angle in degrees grows with the range and
+ * the target's speed, up to a cap. The skill and the persona's accuracy scale the distance it
+ * lands at. `strange` is the gun factor. A panic multiplies. */
+static inline float mp_bot_aim_span_wu(const mp_bot_t *b, const mp_bot_world_t *w,
+                                       float d, float strange) {
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    float deg = MP_BOT_AIM_BASE_DEG + MP_BOT_AIM_RANGE_DEG * d
+                + MP_BOT_AIM_SPEED_DEG * mp_bot_target_speed(b, w);
+    if (deg > MP_BOT_AIM_MAX_DEG) {
+        deg = MP_BOT_AIM_MAX_DEG;
+    }
+    const float skill = mp_bot_skill(b->skill).aim_error * (1.0f / MP_BOT_AIM_SKILL_REF);
+    const float acc = p ? (float)p->accuracy * 0.01f : 1.0f;
+    const float panic = mp_bot_panicking(b, w->tick) ? MP_BOT_PANIC_AIM_MUL : 1.0f;
+    return d * deg * MP_BOT_DEG_TO_RAD * skill * acc * strange * panic;
+}
+
+/* A fresh aim draws its error: a random offset inside the span, and a small chance of a miss
+ * by MP_BOT_MISS_WU sideways. */
+static inline void mp_bot_draw_aim_error(mp_bot_t *b, const mp_bot_world_t *w, float d,
+                                         float strange) {
+    const float span = mp_bot_aim_span_wu(b, w, d, strange);
+    for (int k = 0; k < 3; k++) {
+        b->aim_err[k] = (mp_bot_rand(b) * 2.0f - 1.0f) * span;
+    }
+    if (mp_bot_rand(b) < MP_BOT_MISS_CHANCE) {
+        const int axis = mp_bot_rand(b) < 0.5f ? 0 : 1;
+        b->aim_err[axis] += (mp_bot_rand(b) < 0.5f ? -1.0f : 1.0f) * MP_BOT_MISS_WU;
+    }
+}
+
+/* A burst of fire, then a pause. Returns 1 when the trigger may be held this tick. A new burst
+ * starts when the last pause is over. */
+static inline int mp_bot_burst_ok(mp_bot_t *b, int32_t tick) {
+    if (tick < b->pause_until) {
+        return 0;
+    }
+    if (b->burst_until == 0) {
+        b->burst_until = tick + MP_BOT_BURST_MIN_TICKS
+            + (int32_t)(mp_bot_rand(b) * (float)(MP_BOT_BURST_MAX_TICKS - MP_BOT_BURST_MIN_TICKS));
+        return 1;
+    }
+    if (tick < b->burst_until) {
+        return 1;
+    }
+    b->burst_until = 0;
+    b->pause_until = tick + MP_BOT_PAUSE_MIN_TICKS
+        + (int32_t)(mp_bot_rand(b) * (float)(MP_BOT_PAUSE_MAX_TICKS - MP_BOT_PAUSE_MIN_TICKS));
+    return 0;
+}
+
+/* The error of a grenade throw in hand. A good throw is MP_BOT_GRENADE_ERR_DEG; a poor one
+ * (MP_BOT_GRENADE_POOR_CHANCE) adds MP_BOT_GRENADE_POOR_DEG. The level adds throw_off to where
+ * the target was known when it releases the throw. */
+static inline void mp_bot_throw_error(mp_bot_t *b, float d) {
+    float deg = MP_BOT_GRENADE_ERR_DEG;
+    if (mp_bot_rand(b) < MP_BOT_GRENADE_POOR_CHANCE) {
+        deg += MP_BOT_GRENADE_POOR_DEG;
+    }
+    const float span = d * deg * MP_BOT_DEG_TO_RAD;
+    b->throw_off[0] = (mp_bot_rand(b) * 2.0f - 1.0f) * span;
+    b->throw_off[1] = (mp_bot_rand(b) * 2.0f - 1.0f) * span;
+    b->throw_off[2] = 0.0f;
+}
+
 static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, mp_bot_out_t *o) {
     const float *me = w->body[b->self].pos;
     const float d = shz_vec3_distance(mp_bot_v(me), mp_bot_v(b->known));
@@ -938,8 +1054,7 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
         const mp_bot_persona_t *p = mp_bot_persona(b);
         const float strange = p && b->gun[0] != WPN_RIFLE && b->gun[0] != WPN_PISTOL && b->gun[0] != w->kit[0] && b->gun[0] != w->kit[1] &&
                               mp_bot_pref_mul(p, b->gun[0]) == 1.0f ? 1.5f : 1.0f;   /* #230: a gun it picked up and does not prefer (not the spawn kit: #560 a Halo 2 arena's own too): x1.5 */
-        const float e = sk.aim_error * d * (p ? (float)p->accuracy * 0.01f : 1.0f) * strange;   /* small angle: error distance = angle x range; a persona's accuracy % */
-        for (int k = 0; k < 3; k++) b->aim_err[k] = (mp_bot_rand(b) * 2.0f - 1.0f) * e;
+        mp_bot_draw_aim_error(b, w, d, strange);
     }
     o->aim = 1;
     for (int k = 0; k < 3; k++) o->aim_at[k] = b->known[k] + b->aim_err[k];
@@ -947,7 +1062,8 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
     const int fresh = w->tick - b->eyes_tick <= MP_BOT_FIRE_FRESH_TICKS;
     const int splash = mp_bot_kind_ce(b->gun[0]) == WPN_ROCKET && d < MP_BOT_ROCKET_MIN_WU;
     /* not inside its own splash */
-    if (fresh && d <= s->range && w->tick >= b->react_tick && !splash) {
+    if (fresh && d <= s->range && w->tick >= b->react_tick && !splash
+        && mp_bot_burst_ok(b, w->tick)) {
         const shz_vec3_t to = shz_vec3_sub(mp_bot_v(o->aim_at), mp_bot_eye(me));
         const float len = shz_vec3_magnitude(to);
         o->fire = len < 0.01f || shz_vec3_dot(to, mp_bot_v(s->facing)) >= MP_BOT_FIRE_COS * len;
@@ -960,8 +1076,47 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
     }
     if (o->grenade) {
         b->grenade_tick = w->tick + MP_BOT_GRENADE_TICKS;
+        mp_bot_throw_error(b, d);
     }
     return d;
+}
+
+/* A panic starts on a health drop of MP_BOT_PANIC_HIT in one tick, or on a hit with the shield
+ * under MP_BOT_PANIC_SHIELD, and lasts MP_BOT_PANIC_TICKS from the last such hit. The first
+ * panic of a run picks the strafe side. Called once a tick, before the state moves. */
+static inline void mp_bot_panic_check(mp_bot_t *b, const mp_bot_world_t *w,
+                                       const mp_bot_self_t *s) {
+    const float drop = b->last_health - s->health;
+    b->last_health = s->health;
+    const int hit_hard = drop >= MP_BOT_PANIC_HIT;
+    const int low_shield = s->hurt && s->shield < MP_BOT_PANIC_SHIELD;
+    if (!hit_hard && !low_shield) {
+        return;
+    }
+    if (!mp_bot_panicking(b, w->tick)) {
+        b->panic_side = mp_bot_rand(b) < 0.5f ? -1 : 1;
+    }
+    b->panic_until = w->tick + MP_BOT_PANIC_TICKS;
+}
+
+/* Panic move: strafe to the panic side and step back from the target. Writes the move. */
+static inline void mp_bot_panic_move(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
+    const float *me = w->body[b->self].pos;
+    const float dx = b->known[0] - me[0];
+    const float dy = b->known[1] - me[1];
+    const float len = shz_sqrtf(dx * dx + dy * dy);
+    float ux = 1.0f;
+    float uy = 0.0f;
+    if (len > 1.0e-3f) {
+        const float inv = shz_invf(len);
+        ux = dx * inv;
+        uy = dy * inv;
+    }
+    const float side = (float)b->panic_side * MP_BOT_STRAFE_WU;
+    o->move = 1;
+    o->move_to[0] = me[0] - uy * side - ux * MP_BOT_PANIC_BACK_WU;
+    o->move_to[1] = me[1] + ux * side - uy * MP_BOT_PANIC_BACK_WU;
+    o->move_to[2] = me[2];
 }
 
 /* #40 cause 2 (Junior's bot log read: the sidestep 2.5 wu, the back-off 2 wu and the grenade run 3.5 wu steer straight, no wall check, no stuck rule short of
@@ -1025,6 +1180,11 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
         const float stop = sword ? MP_BOT_SWORD_WU : MP_BOT_MELEE_WU;
         if (d > stop && w->tick >= b->wall_until)
             mp_bot_go(b, w, b->known, o);
+        return;
+    }
+    /* Hit hard or low shield: strafe off the line and step back, aiming worse. */
+    if (mp_bot_panicking(b, w->tick) && !in_splash) {
+        mp_bot_panic_move(b, w, o);
         return;
     }
     if (!fresh || d > s->range || d > s->fight * 1.5f) {
@@ -1423,6 +1583,9 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     }
     if (b->state == MP_BOT_DEAD) {
         b->state = MP_BOT_SPAWN; b->state_tick = w->tick; b->goal_pos[0] = 3.4e38f; mp_bot_set_anchor(b, w);
+        /* A new life starts calm. */
+        b->last_health = s->health;
+        b->panic_until = 0;
         b->stuck_ref[0] = w->body[b->self].pos[0]; b->stuck_ref[1] = w->body[b->self].pos[1]; b->stuck_tick = w->tick;   /* #40: the 2 s count from the spawn */
     }
     b->gun[0] = s->gun[0]; b->gun[1] = s->gun[1]; b->low = s->low; b->seat = s->seat; b->carry = s->carry;
@@ -1431,6 +1594,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     mp_bot_steal(b, w);
     if (b->target == MP_NONE && s->hurt && mp_bot_q(b, MP_Q_RECKLESS) && (!b->blind_until || w->tick >= b->blind_until + MP_BOT_BLIND_REARM_TICKS)) b->blind_until = w->tick + MP_BOT_BLIND_TICKS;   /* a clown hit from nowhere looks the other way a moment */
     if (!(b->target == MP_NONE && w->tick < b->blind_until)) mp_bot_sense(b, w, s, rays);
+    mp_bot_panic_check(b, w, s);   /* a hard hit or a low shield starts a panic */
     const int target = b->target != MP_NONE;
     int next = b->state;
     if (b->state == MP_BOT_SPAWN && !target && w->tick - b->state_tick < MP_BOT_SPAWN_TICKS) next = MP_BOT_SPAWN;

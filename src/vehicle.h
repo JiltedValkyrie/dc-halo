@@ -376,6 +376,9 @@ typedef struct {
 } vehicle_control_t;
 #define VEHICLE_CTL_JUMP 1u                             /* the handbrake: _unit_control_jump_bit */
 #define VEHICLE_CTL_CROUCH 2u
+/* A bot in the fighter's driver seat flies it (level.c mp_level_vehicle_ctl). The driver is an
+ * actor, not the player. */
+#define VEHICLE_CTL_FLY 4u
 
 /* World access for the solver, supplied by the caller.  A sphere of `radius` (0 = a point) sweeps from a to b; return 1 on a hit with fraction in
  * [0,1) and the unit surface normal facing the mover; fraction 1 and return 0 on a miss.  A trace that starts inside solid reports a miss (coll_trace) or fraction 0; the solver copes with both. */

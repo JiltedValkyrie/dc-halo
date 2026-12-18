@@ -3269,7 +3269,11 @@ static void player_fighter_pass(vehicles_t *vs, const vehicle_defs_t *d, const v
             v->flags &= ~VEH_F_PLAYER_FLOWN;
             continue;
         }
-        if (v->driver == 0 && v->pilot != VEH_PILOT_SEATED && v->path_state != VEH_PATH_PLAY) {
+        /* A bot in the driver seat flies the fighter (VEHICLE_CTL_FLY). */
+        const int bot_flown = ctl && (ctl[i].flags & VEHICLE_CTL_FLY)
+            && vehicle_driver_actor(v) >= 0;
+        if ((v->driver == 0 || bot_flown) && v->pilot != VEH_PILOT_SEATED
+            && v->path_state != VEH_PATH_PLAY) {
             if (v->pilot == VEH_PILOT_LOST) v->pilot = VEH_PILOT_NONE;                                     /* a Banshee that fell (its pilot died, or he left it) is flyable again: OpenCE gives an unoccupied one seat power as soon as a driver sits in it */
             v->flags |= VEH_F_PLAYER_FLOWN;
             float goal[3], throttle = 0.0f;

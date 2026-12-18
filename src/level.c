@@ -58065,14 +58065,51 @@ MP_NV_SMALL static unsigned mp_level_seat_kind(const vehicle_t *v, int s) {   /*
     if (s == vehicle_driver_seat(&vehicle_defs, v->type) || (f & DCVH_SEAT_DRIVER)) return MP_RIDE_WHEEL;
     return (f & DCVH_SEAT_GUNNER) ? MP_RIDE_GUN : MP_RIDE_PASS;
 }
-static unsigned mp_level_bot_rideable(const vehicle_t *v) {   /* upright, alive, a ground type a player drives or guns (the Banshee flies: no): its free seats (MP_RIDE_*), 0 none */
+/* The vehicle types a bot may board: the ground vehicles a player drives or guns, and the
+ * Banshee (an alien fighter on the new physics law, flown by its driver through mp_bot_fly). */
+static int mp_level_bot_type_boardable(const dcvh_type_t *t) {
+    if (t->vehicle_type == DCVH_VEHICLE_HUMAN_JEEP || t->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT ||
+            t->vehicle_type == DCVH_VEHICLE_HUMAN_TANK || t->vehicle_type == DCVH_VEHICLE_TURRET)
+        return 1;
+    return t->vehicle_type == DCVH_VEHICLE_ALIEN_FIGHTER && !(t->type_flags & DCVH_TYPE_PHYS_OLD);
+}
+/* upright, alive, a boardable type: its free seats (MP_RIDE_*), 0 none */
+static unsigned mp_level_bot_rideable(const vehicle_t *v) {
     if (!v->created || v->parent || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count || vehicle_model[v->type] < 0 || (v->flags & (VEH_F_DEAD | VEH_F_UPEND)) ||
         v->up[2] <= VEHICLE_FLIP_MIN_UP_Z) return 0;
     const dcvh_type_t *t = &vehicle_defs.types[v->type];
-    if (t->vehicle_type != DCVH_VEHICLE_HUMAN_JEEP && t->vehicle_type != DCVH_VEHICLE_ALIEN_SCOUT && t->vehicle_type != DCVH_VEHICLE_HUMAN_TANK && t->vehicle_type != DCVH_VEHICLE_TURRET) return 0;
+    if (!mp_level_bot_type_boardable(t)) {
+        return 0;
+    }
     unsigned free = 0;
     for (int s = 0; s < t->seat_count && s < (int)MP_NV_SEATS; s++) if (!v->rider[s]) free |= mp_level_seat_kind(v, s);
     return free;
+}
+/* Where a bot walks to board ride row vi: the entry of the free seat it would take first (the
+ * wheel, else any free seat), so it stands beside the door. The bounding centre is no goal: on a
+ * big hull (the Scorpion 2.2 wu, the Wraith 1.7 wu) a bot that walks to the centre stands outside
+ * the hull, too far from the door for the board check (VEHICLE_ENTER_DISTANCE, 1 wu). */
+static void mp_level_bot_ride_point(const vehicle_t *v, float out[3]) {
+    const dcvh_type_t *t = &vehicle_defs.types[v->type];
+    const int count = t->seat_count < (int)MP_NV_SEATS ? t->seat_count : (int)MP_NV_SEATS;
+    int seat = -1;
+    for (int s = 0; s < count && seat < 0; s++) {
+        if (!v->rider[s] && mp_level_seat_kind(v, s) == MP_RIDE_WHEEL) {
+            seat = s;
+        }
+    }
+    for (int s = 0; s < count && seat < 0; s++) {
+        if (!v->rider[s]) {
+            seat = s;
+        }
+    }
+    float seat_pos[3];
+    if (seat >= 0
+            && vehicle_seat_points(&vehicle_defs, v, seat, &vehicle_seat_marker[v->type][seat],
+                                   out, seat_pos)) {
+        return;
+    }
+    vehicle_bounding_centre(&vehicle_defs, v, out);
 }
 __attribute__((noinline)) static int mp_level_bot_flips(mp_run_t *r, int n, int base, int players) {
     for (int k = 0; k < MP_BOT_FLIP_ROWS && k < VEHICLE_MAX; k++) {
@@ -58091,7 +58128,11 @@ __attribute__((noinline)) static int mp_level_bot_flips(mp_run_t *r, int n, int 
         dce_memset(it, 0, sizeof(*it));
         it->kind = ride ? MP_ITEM_RIDE : MP_ITEM_FLIP; it->wpn = ride ? (uint8_t)free : MP_PREF_NONE;   /* #229: a ride row's free seats */
         if (none) continue;
-        vehicle_bounding_centre(&vehicle_defs, v, it->pos);
+        if (ride) {
+            mp_level_bot_ride_point(v, it->pos);
+        } else {
+            vehicle_bounding_centre(&vehicle_defs, v, it->pos);
+        }
         it->present = 1; it->value = ride ? MP_BOT_ITEM_RIDE_VALUE : MP_BOT_ITEM_FLIP_VALUE;
         it->respawn_tick = c >= 0 ? c + 2 : 0;   /* the claimer's match player + 1 (mp_bot_t.self = r->bot index + 1), 0 none */
     }
@@ -60380,7 +60421,10 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     const int throwing = gthrow_busy(gt);
     if (throwing && gthrow_step(gt, now) == GTHROW_EV_RELEASE) {
         const float *k = r->bot[b].known;
-        const float to[3] = { k[0], k[1], k[2] + 0.2f };   /* the body + 0.2, as actor_combat.c:805 find_grenade_target (gameplay.c grenade_consider) */
+        /* the body + 0.2, as actor_combat.c:805 find_grenade_target (gameplay.c
+         * grenade_consider), plus the throw's error. */
+        const float to[3] = { k[0] + r->bot[b].throw_off[0], k[1] + r->bot[b].throw_off[1],
+            k[2] + 0.2f };
         const unsigned type = r->gren[b] ? 0u : 1u;   /* a bot carries one kind: the arena's */
         uint8_t *left = type ? &r->plasma[b] : &r->gren[b];
         if (*left && gameplay_mp_bot_throw(&gameplay, s, eye, to, type)) {
@@ -61061,6 +61105,13 @@ MP_NV_SMALL static void mp_level_vehicle_ctl(void) {
         if (vehicle_driver_actor(v) != slot) continue;
         const int scout = vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT;
         net_action_t pad;
+        /* A fighter is flown by its bot driver toward the brain's goal. */
+        if (vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_ALIEN_FIGHTER) {
+            mp_bot_fly(v->com, &r->out[p - 1], &pad);
+            mp_nv_control(&pad, 0, &vehicle_ctl[vi]);
+            vehicle_ctl[vi].flags |= VEHICLE_CTL_FLY;
+            continue;
+        }
         mp_bot_drive(v->com, v->forward, &r->out[p - 1], scout, &pad);
         mp_nv_control(&pad, scout, &vehicle_ctl[vi]);
     }
