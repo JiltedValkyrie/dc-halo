@@ -671,6 +671,27 @@ def apply_command(map_id, kind, key, tag_index=None):
     return [sys.executable, f"{tools}/{script}", "--map", map_id, opt, str(int(tag_index)), *flags]
 
 
+def far_recipe_file(f):
+    """The recipe beside a far OBJ: <name>_far.obj -> <name>_far.recipe.json (far_recipe.py).
+    When it exists the far mesh is rebuilt from it and the model's own near part, and the OBJ is
+    not read."""
+    return f.with_name(f.stem + ".recipe.json")
+
+
+def rebuild_far_recipe(m, n, path):
+    """(v, vt, vn, groups) of a far recipe, as parse_obj_groups gives them for an OBJ."""
+    import convert_models as cm
+    import far_recipe
+    recipe = far_recipe.load(path)
+    src = recipe["source"]
+    part = n["geometries"][src["geometry"]]["parts"][src["part"]]
+    near_v, near_tris = cm.read_part(m, part)
+    try:
+        return far_recipe.rebuild(near_v, near_tris, recipe)
+    except far_recipe.RecipeRefused as e:
+        raise ImportMaterialError(f"{path.name}: {e}") from e
+
+
 def model_far_file(map_id, key):
     """The far-only hand cut of a model (tools/assets/blender_cut_vehicle.py): convert_models draws it for the far geometry alone."""
     return import_root(map_id) / key / f"{key.split('/')[-1]}_far.obj"
@@ -745,12 +766,18 @@ def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=Fa
     original parts (drop_part, attribute `dropped`) and make an imported part's shader two sided (the callable's attribute `two_sided`)."""
     d = names[tag.index]
     f = model_xfar_file(map_id, d) if xfar else model_arena_file(map_id, d) if arena else model_far_file(map_id, d) if far else model_file(map_id, d)
-    if cut_held(map_id, d) or not f.exists() or not override_enabled(map_id, "model", d, True):
+    recipe = far_recipe_file(f) if far else None
+    has_recipe = recipe is not None and recipe.exists()
+    has_source = f.exists() or has_recipe
+    if cut_held(map_id, d) or not has_source or not override_enabled(map_id, "model", d, True):
         return {}
     n = tag.node
     us, vs = n["base map u scale"] or 1.0, n["base map v scale"] or 1.0
     res = {}
-    v, vt, vn, groups = parse_obj_groups(f)
+    if has_recipe:
+        v, vt, vn, groups = rebuild_far_recipe(m, n, recipe)
+    else:
+        v, vt, vn, groups = parse_obj_groups(f)
     resolved = resolve_parts(n, f, groups, xfar)
     parts = original_parts(n)
     blends = load_skin_blends(f)

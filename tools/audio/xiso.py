@@ -63,6 +63,15 @@ class XIso:
                 return start, length
         raise FileNotFoundError(path)
 
+    def close(self):
+        self.f.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
     def read_file(self, path, offset=0, size=None):
         start, length = self.find(path)
         size = length - offset if size is None else size

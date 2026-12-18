@@ -209,6 +209,12 @@ class Sources:
             self._h2 = h2map.H2Map(h2map.require_maps(H2_MAP)[H2_MAP])
         return self._h2
 
+    def close(self):
+        """Closes the Halo 2 map (and the shared maps it opened); the Halo 1 map holds no file."""
+        if self._h2 is not None:
+            self._h2.close()
+            self._h2 = None
+
 
 def h1_tag(src, path):
     return next(t for t in src.h1().find("mode") if t.path == path)
@@ -268,9 +274,9 @@ def female_levels(src):
     table = check_h2_bones(names, parents)
     W2 = hc.bind_worlds(rm["nodes"])
     poses = hc.load_poses()
-    cmp_ = hc.open_maps()
-    cn = [n["name"] for n in cmp_.render_model(hc.CHIEF)["nodes"]]
-    cnodes = cmp_.render_model(hc.CHIEF)["nodes"]
+    with hc.open_maps() as chief_map:
+        cnodes = chief_map.render_model(hc.CHIEF)["nodes"]
+    cn = [n["name"] for n in cnodes]
     cp = [n["parent"] for n in cnodes]
     Wc = hc.bind_worlds(cnodes)
     AIMc = hc.pose_frames(next(p for p in poses["poses"] if p["name"] == hc.GRIP_POSE))
@@ -633,6 +639,62 @@ def small(img):
     return img if k >= 1 else img.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
 
 
+# The marine bodies' far geometry (#683): a cut of the body's own near mesh at bake time
+# (far_cut.py, numpy only), about 400 vertices drawn; it keeps the near mesh's openings and
+# opens no new hole.
+# Drawn past the marine's near floor, as the campaign marines (model_tier.h model_tier_far).
+FAR_BODY_CUTS = {
+    "marine_m": {"ratio": 0.55, "maxerr": 1.0, "uv_tol": 1.0, "collapse_area_tol": 1.0,
+                 "piece_floor": 0.0},
+    "marine_f": {"ratio": 0.4, "maxerr": 1.0, "uv_tol": 1.0, "collapse_area_tol": 1.0,
+                 "piece_floor": 0.0},
+}
+# the marine's super low cutoff (OpenCE models.c:1059-1063), when the tag gives none
+FAR_FLOOR_PIXELS = 30.0
+
+
+def far_cut_parts(parts, normals, spec):
+    """The far cut of a body's near parts -> [(key, part dict)] with each part's near rows kept
+    (position, UV, normal, skin), and far_cut's report."""
+    import far_cut
+    cut_in = []
+    for (_key, p), nrm in zip(parts, normals):
+        w = np.asarray(p["w"], np.float64)
+        two_nodes = (np.asarray(p["n1"]) != np.asarray(p["n0"])) & (w < 1.0)
+        cut_in.append(dict(positions=p["positions"], uvs=p["uvs"], normals=nrm,
+                           triangles=p["triangles"], bones=p["n0"], blended=two_nodes))
+    result, report = far_cut.cut(cut_in, spec)
+    out = []
+    for (key, p), nrm, (rows, tris) in zip(parts, normals, result):
+        far = {name: np.asarray(p[name])[rows] for name in ("positions", "uvs", "n0", "n1", "w")}
+        far["mask"] = None if p["mask"] is None else np.asarray(p["mask"])[rows]
+        far["normals"] = nrm[rows]
+        far["triangles"] = tris
+        out.append((key, far))
+    return out, report
+
+
+def far_checksum(far):
+    """sha1 over every far part's positions (float32) and triangles (uint32): the cut's pin."""
+    import hashlib
+    h = hashlib.sha1()
+    for _key, fp in far:
+        h.update(np.asarray(fp["positions"], "<f4").tobytes())
+        h.update(np.asarray(fp["triangles"], "<u4").tobytes())
+    return h.hexdigest()
+
+
+def far_floor_head(src):
+    """(far_pixels, radius) of the marine's near floor (convert_models.floor_head's numbers)."""
+    import convert_models as cm
+    tag = h1_tag(src, MARINE)
+    slot = cm.SLOT_NAMES[len(cm.SLOT_NAMES) - 1 - cm.FLOOR_SLOT]
+    far_pixels = float(tag.node[f"{slot} detail cutoff"] or 0.0) or FAR_FLOOR_PIXELS
+    radius = next(float(t.node["bounding radius"]) for t in src.h1().tags
+                  if t.cls == "bipd" and t.node["model"] and t.node["model"].tag.index == tag.index)
+    return far_pixels, radius
+
+
 def build_body(src, body, F=None):
     """-> one build_gallery item: (entry, map, model tag, DCMD blob, stats, maps, upgrades)."""
     import convert_models as cm
@@ -670,6 +732,7 @@ def build_body(src, body, F=None):
         ids["sphere " + key] = 0x7D3000 + len(ids)
         maps[ids["sphere " + key]] = (ids["sphere " + key],) + hc.encode_raw(cbm, er.sphere_for_tag(src.h1(), cube)) + (None,)
     tess = []
+    near_shader, near_normals = [], []
     for key, p in parts:
         tid = ids.get(key, ids.get("armor"))
         sh = next((i for i, s in enumerate(model.shaders) if s[0] == tid and flags[i][0] == key), None)
@@ -686,6 +749,8 @@ def build_body(src, body, F=None):
                 fl = SHADER_CC_MAP
             flags.append((key, fl))
         nrm = vertex_normals(p["positions"], p["triangles"])
+        near_shader.append(sh)
+        near_normals.append(nrm)
         v = hc.vout(cm, p["positions"], nrm, p["uvs"], p["n0"].astype(np.uint8), p["n1"].astype(np.uint8),
                     np.clip(np.rint(p["w"] * 32767), 0, 32767).astype(np.uint16), us, vs)
         if p["mask"] is not None:
@@ -701,12 +766,34 @@ def build_body(src, body, F=None):
     for (index, v, tris), mask_fn in tess:
         if er.ENV_SPECS[er.VISOR].tess:
             model.tessellate(index, v, np.asarray(tris), mask_fn)
-    blob = bytearray(model.blob(geometry_parts, markers=src.markers))
+    far_stats = None
+    if kind in FAR_BODY_CUTS:
+        far, report = far_cut_parts(parts, near_normals, FAR_BODY_CUTS[kind])
+        first = len(model.parts)
+        for (_key, fp), sh in zip(far, near_shader):
+            if not len(fp["triangles"]):
+                continue
+            w = np.clip(np.rint(fp["w"] * 32767), 0, 32767).astype(np.uint16)
+            v = hc.vout(cm, fp["positions"], fp["normals"], fp["uvs"], fp["n0"].astype(np.uint8),
+                        fp["n1"].astype(np.uint8), w, us, vs)
+            if fp["mask"] is not None:
+                v["pad"] = fp["mask"]
+            model.part(sh, v, fp["triangles"])
+        geoms = [(0, geometry_parts), (first, len(model.parts) - first)]
+        blob = bytearray(model.blob(geoms, tiers=[(-1,)], lods=(0, 1), markers=src.markers,
+                                    tier_head=far_floor_head(src)))
+        far_stats = dict(triangles=sum(len(fp["triangles"]) for _, fp in far),
+                         vertices=sum(len(fp["positions"]) for _, fp in far), cut=report,
+                         sha1=far_checksum(far))
+    else:
+        blob = bytearray(model.blob(geometry_parts, markers=src.markers))
     sh_off = struct.unpack_from("<9I", blob, 36)[4]
     for i, (_key, fl) in enumerate(flags):
         struct.pack_into("<I", blob, sh_off + i * 16 + 12, fl)
     stats = dict(triangles=sum(len(p["triangles"]) for _, p in parts), vertices=sum(len(p["positions"]) for _, p in parts),
                  row_flags=4 | ROW_BODY, anims=[], name=label, id_base=ID_BASE + body * ID_STRIDE, body=body, info=info)
+    if far_stats:
+        stats["far"] = far_stats
     if copies:
         stats["copies"] = {(ids["armor"], row): (ids["armor"],) + hc.encode_vq_small(cbm, small(img)) + (None,) for row, img in copies.items()}
     entry = dict(index=CATALOG_BODY | body, tab="HEROES", sub=0, label=label, tag=f"outpost\\bodies\\{kind}_{body}", alt=None, maps=0, h2=True, hidden=True)

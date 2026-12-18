@@ -256,7 +256,9 @@ class Model:
     def blob(self, geometry_parts, tiers=None, lods=(0, 0), markers=(b"", 0), tier_head=None, extra=(-1, -1)) -> bytes:
         """geometry_parts: the part count of the one geometry (an int, parts 0..n-1) or [(first part, count), ...] one per geometry. tiers: None, or one
         (balanced, fidelity, xtreme) geometry index per permutation (the DCMD tier table, model_tier.h, words 3). lods: the permutation's (lod0, lod1);
-        markers: (the marker section bytes, count); tier_head: None (no far switch), or (far_pixels, radius, (ladder x3)) for a MODEL_TIER_LADDER head.
+        markers: (the marker section bytes, count); tier_head: None (no far switch),
+        (far_pixels, radius) for a floor head (rows of one word), or
+        (far_pixels, radius, (ladder x3)) for a MODEL_TIER_LADDER head.
         extra: (extra far, bot near) geometries, -1 none, in the permutation's last two bytes as index + 1 (level.c PERM_LOD2_BYTE / PERM_BOT_BYTE; 0 none,
         which every other blob's padding already reads as)."""
         cm, er = self.cm, self.er
@@ -281,9 +283,16 @@ class Model:
         if any(self.envs):
             sec["env"] = b"".join(er.ENV_ENTRY.pack(*(e if e else er.ENV_EMPTY)) for e in self.envs)
             order.append("env")
-        if tiers:   # the tier table: far_pixels f32, radius f32 (both 0: no far switch) [+ the ladder, 3 f32], then per permutation s16 balanced, fidelity, xtreme
-            head = struct.pack("<ff", 0.0, 0.0) if tier_head is None else struct.pack("<5f", tier_head[0], tier_head[1], *tier_head[2])
-            sec["tier"] = head + b"".join(struct.pack("<3h", *row) for row in tiers)
+        # the tier table: far_pixels f32, radius f32 (both 0: no far switch) [+ the ladder, 3 f32],
+        # then per permutation one s16 per word
+        if tiers:
+            if tier_head is None:
+                head = struct.pack("<ff", 0.0, 0.0)
+            elif len(tier_head) == 2:   # a floor head (convert_models CHARACTER_FLOOR): rows of -1
+                head = struct.pack("<ff", *tier_head)
+            else:
+                head = struct.pack("<5f", tier_head[0], tier_head[1], *tier_head[2])
+            sec["tier"] = head + b"".join(struct.pack(f"<{len(row)}h", *row) for row in tiers)
             order.append("tier")
         pos, offs = 96, []
         for k in order:
@@ -299,7 +308,9 @@ class Model:
         if "env" in sec:
             out[80:88] = struct.pack("<II", offs[order.index("env")], len(self.shaders))
         if "tier" in sec:   # @88 tier_off, @92 tier_count: low 16 bits permutations, high 16 bits geometries per row (3)
-            out[88:96] = struct.pack("<II", offs[order.index("tier")], (3 << 16) | (0 if tier_head is None else LADDER_FLAG << 16) | len(tiers))
+            ladder = tier_head is not None and len(tier_head) == 3
+            flags = len(tiers[0]) | (LADDER_FLAG if ladder else 0)
+            out[88:96] = struct.pack("<II", offs[order.index("tier")], flags << 16 | len(tiers))
         return bytes(out)
 
 

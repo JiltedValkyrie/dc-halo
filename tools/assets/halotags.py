@@ -319,7 +319,8 @@ def load_map(name="a10"):
     image = config().get("HALO_XISO")
     if not image:
         raise MissingConfig("HALO_XISO not set (environment variable, or config/config.local: the launcher's setup writes it)")
-    return HaloMap(XIso(image).read_file(f"maps/{name}.map"))
+    with XIso(image) as iso:
+        return HaloMap(iso.read_file(f"maps/{name}.map"))
 
 
 def reachable(m, skip_classes=("sbsp",)):
