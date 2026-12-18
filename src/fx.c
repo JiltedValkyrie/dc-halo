@@ -1353,13 +1353,13 @@ void fx_frame_from_forward(const float fwd[3], float r[9]) {
         dce_memcpy(r, id, sizeof(id));
         return;
     }
-    const float inv = 1.0f / shz_sqrtf(m2);
+    const float inv = shz_inv_sqrtf_fsrra(m2);   /* 1 / |fwd| */
     const float f[3] = { fwd[0] * inv, fwd[1] * inv, fwd[2] * inv };
     /* left = ref x forward, ref world Z (X when the flight is nearly vertical, where Z x forward is short) */
     const shz_vec3_t fv = shz_vec3_init(f[0], f[1], f[2]);
     shz_vec3_t left = f[2] * f[2] < 0.81f ? shz_vec3_init(-f[1], f[0], 0.0f) : shz_vec3_init(0.0f, -f[2], f[1]);
-    const float lm = shz_sqrtf(shz_mag_sqr3f(left.x, left.y, left.z));
-    left = shz_vec3_scale(left, 1.0f / lm);
+    const float inv_lm = shz_inv_sqrtf_fsrra(shz_mag_sqr3f(left.x, left.y, left.z));
+    left = shz_vec3_scale(left, inv_lm);
     const shz_vec3_t up = shz_vec3_init(f[1] * left.z - f[2] * left.y, f[2] * left.x - f[0] * left.z, f[0] * left.y - f[1] * left.x);   /* forward x left */
     r[0] = fv.x; r[3] = fv.y; r[6] = fv.z;
     r[1] = left.x; r[4] = left.y; r[7] = left.z;

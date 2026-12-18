@@ -9955,6 +9955,14 @@ static unsigned held_extra_count;
 /* A thrown grenade is a card of its equipment model (weapon_grenade()->model, docs/archive/graphics/IMPOSTORS.md grenades), -1 none: the old dark ball / blue glow stays. */
 static int16_t grenade_models[2] = { -1, -1 };
 #if DCE_MULTIPLAYER
+/* The rocket's own model: the model of the projectile on the rocket launcher's first trigger.
+ * draw_rocket_model draws it in flight. -1 none. */
+static int16_t rocket_model = -1;
+/* The rocket's projectile tag: a projectile with this tag is a rocket, the Halo 2 launcher's copy
+ * included. */
+static uint32_t rocket_tag = WPN_NONE;
+/* Rockets drawn as their model in one frame; the rest draw their light and exhaust only. */
+#define ROCKET_MODEL_DRAW_MAX 8
 #define GRENADE_DIAG_TICK 300u   /* match ticks before the row: ten seconds of drawing */
 static uint8_t grenade_diag_done;
 
@@ -15714,6 +15722,46 @@ static void pickups_settle_placed(void) {
 }
 
 static void jet_cache_reset(void);   /* JET GLOW, below with jet_nozzles_of */
+#if DCE_MULTIPLAYER
+/* The rocket: an explosive projectile (area damage) with a model tag. */
+static int rocket_def_of(const wpn_projectile_def_t *d) {
+    return d && d->render_class == WPN_RENDER_MODEL && d->area_cutoff > 0.0f &&
+           d->model_tag != WPN_NONE;
+}
+
+/* The rocket: the projectile on the rocket launcher's first trigger. NULL when the map has none. */
+static const wpn_projectile_def_t *rocket_projectile(void) {
+    const wpn_trigger_def_t *trigger = weapon_trigger(WPN_ROCKET, 0);
+    return trigger ? weapon_projectile(trigger->projectile_def) : NULL;
+}
+
+/* Loads the rocket's model from this BSP's pak, as a grenade's model is loaded. */
+static void rocket_model_load(FILE *pakf, const uint32_t *table, uint32_t mcount,
+                              int16_t *loaded_as) {
+    const wpn_projectile_def_t *d = rocket_projectile();
+    if (!rocket_def_of(d)) {
+        printf("ROCKET MODEL: the rocket launcher's trigger has no rocket\n");
+        return;
+    }
+    rocket_tag = d->tag;
+    for (uint32_t slot = 0; slot < mcount; slot++) {
+        if (table[slot * 3] != d->model_tag)
+            continue;
+        if (loaded_as[slot] < 0) {
+            model_t *m = load_slot(pakf, table, slot, d->model_tag);
+            if (m)
+                loaded_as[slot] = (int16_t)(m - models);
+        }
+        if (loaded_as[slot] >= 0)
+            rocket_model = loaded_as[slot];
+        printf("ROCKET MODEL: tag %lu %s\n", (unsigned long)d->model_tag,
+               rocket_model >= 0 ? "loaded" : "did not load");
+        return;
+    }
+    printf("ROCKET MODEL: tag %lu not in this BSP's pak, not drawn\n",
+           (unsigned long)d->model_tag);
+}
+#endif
 LEVEL_COLD
 static int load_models(const char *name) {
     jet_cache_reset();   /* a new map refills the models[] slots: no nozzles of the last one */
@@ -15803,6 +15851,8 @@ static int load_models(const char *name) {
     grenade_models[0] = grenade_models[1] = -1;
 #if DCE_MULTIPLAYER
     grenade_diag_done = 0;
+    rocket_model = -1;
+    rocket_tag = WPN_NONE;
 #endif
     placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1 + 2 * VEHICLE_MAX + (firefight_mode ? FF_PROPS_ALL : 0) + (mp_mode ? MP_ART_PLACE : 0) + (skull_art_tag != UINT32_MAX ? SKULL_ART_PLACE : 0);   /* the gameplay vehicles and their seated riders (sync_vehicle_placements); FIREFIGHT: every prop of the arena (b2: all live) */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -16063,6 +16113,9 @@ static int load_models(const char *name) {
                 break;
             }
         }
+#if DCE_MULTIPLAYER
+        rocket_model_load(pakf, table, mcount, loaded_as);   /* the rocket's model */
+#endif
     }
     for (uint32_t i = 0; i < placement_count; i++)   /* objects are drawn with the clusters their bounding sphere reaches (placement_visibility) */
         placement_visibility(&placements[i]);
@@ -28156,6 +28209,15 @@ static void energy_history_reset(void) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 static int proj_tagged(uint32_t tag);
 static void draw_proj_light(uint32_t i, uint32_t tag, const gameplay_projectile_t *pr, const float head[3]);
+static void proj_flight_dir(uint32_t i, const gameplay_projectile_t *pr, float out[3]);
+/* The rocket's model, drawn as a mesh like a held weapon (draw_weapon_mesh).
+ * The frame's forward axis (column 0) follows the flight; a stuck rocket keeps its last one. */
+static void draw_rocket_model(uint32_t i, const gameplay_projectile_t *pr, const float head[3]) {
+    float fwd[3], r[9];
+    proj_flight_dir(i, pr, fwd);
+    fx_frame_from_forward(fwd, r);
+    draw_weapon_mesh(rocket_model, head, r, PLACEMENT_LOD_AUTO, 1.0f);
+}
 #endif
 static void draw_projectiles(void) {
     streak_min_px = firefight_mode ? FFB_MIN_PX : 0.6f;   /* reset at the end of this function (the tracers below use it too) */
@@ -28174,6 +28236,9 @@ static void draw_projectiles(void) {
     draw_wing_ribbons();         /* the Banshee wingtips */
     float frac = gameplay.accumulator * 30.0f;   /* between the last tick and the next: GP_STEP seconds */
     if (frac > 1.0f) frac = 1.0f;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    unsigned rockets_drawn = 0;   /* this frame, capped at ROCKET_MODEL_DRAW_MAX */
+#endif
     for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
         const gameplay_projectile_t *p = &gameplay.projectiles[i];
         const wpn_projectile_def_t *d = p->active ? weapon_projectile(p->def) : NULL;
@@ -28182,6 +28247,10 @@ static void draw_projectiles(void) {
         float head[3], tail[3];
         for (int k = 0; k < 3; k++) head[k] = shz_lerpf(p->prev[k], p->pos[k], frac);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (rocket_model >= 0 && d->tag == rocket_tag && rockets_drawn < ROCKET_MODEL_DRAW_MAX) {
+            draw_rocket_model(i, p, head);   /* the model; exhaust and light: from the tag */
+            rockets_drawn++;
+        }
         if (proj_tagged(d->tag)) {   /* #593: a tag with its own attachment effect draws its look from the tag (proj_att_update and the light volume): no streak, glow, pulse or energy shot */
             if (d->render_class == WPN_RENDER_GRENADE) draw_grenade_card(p, i, head);   /* the grenade's card (its equipment model) stays */
             draw_proj_light(i, d->tag, p, head);
@@ -28381,8 +28450,11 @@ static const float att_reach_by_tier[4] = { 15.0f, 25.0f, 19.7f, 0.0f };   /* wu
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 /* Projectile attachments (owner_kind 5: tools/assets/export_attachments.py PROJECTILE_EMITTERS; proj_att_update). One slot per live projectile that has a
- * template, after the cinematic slots. PROJ_EMIT_SLOTS 2: a Wraith mortar makes about 110 particles at full rate (its generators' counts times their lifetimes,
- * the tag values), so two in flight fill about 220 of the pool's FX_MAX 256; a projectile that finds no free slot draws no effect. */
+ * template, after the cinematic slots. PROJ_EMIT_SLOTS 6 slots are shared by every tagged
+ * projectile: a rocket takes 2 (its two templates), a grenade or a charged bolt takes 1.
+ * A Wraith mortar makes about 110 particles at full rate (its generators' counts times
+ * their lifetimes, the tag values), so two in flight fill about 220 of the pool's FX_MAX 256.
+ * A projectile that finds no free slot draws no exhaust (serial row PROJ SLOTS). */
 #define ATT_OWNER_PROJECTILE 5
 #define PROJ_EMIT_SLOTS 6
 #define PROJ_TEMPLATES 12
@@ -28391,6 +28463,8 @@ static uint32_t att_proj_tag[PROJ_TEMPLATES], att_proj_def[PROJ_TEMPLATES];   /*
 static uint16_t att_proj_light[PROJ_TEMPLATES];   /* per template: the light volume's first points row (FX_LIGHT_ROWS), 0xFFFF none */
 static struct { uint32_t serial, stamp; int16_t owner; uint8_t live, tmpl; float dir[3]; } proj_slot[PROJ_EMIT_SLOTS];   /* owner: the gameplay projectile slot; tmpl: the template; stamp: the last frame it ran; dir: the flight direction */
 static uint32_t proj_stamp;
+/* the slot rows of a load, below with proj_run */
+static void proj_slot_stats_reset(void);
 
 #endif
 static void att_free(void) {
@@ -28480,6 +28554,7 @@ static void att_bind(void) {
     for (uint32_t i = 0; i < n; i++) att_templates += att_set.insts[i].owner_kind == 1;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     att_proj_n = 0;
+    proj_slot_stats_reset();
     for (uint32_t i = 0; i < n; i++)
         if (att_set.insts[i].owner_kind == ATT_OWNER_PROJECTILE && att_proj_n < PROJ_TEMPLATES) {
             att_proj_tag[att_proj_n] = att_set.insts[i].owner_model;
@@ -28750,6 +28825,34 @@ static void proj_flight_dir(uint32_t i, const gameplay_projectile_t *pr, float o
     out[0] = 1.0f; out[1] = out[2] = 0.0f;
 }
 
+/* Serial rows of the projectile slots, reset at each load.
+ * Peak: the most slots in use at once; a row each time it rises (at most PROJ_EMIT_SLOTS rows).
+ * Refused: attempts that found every slot full; a row for the first PROJ_SLOT_DROP_ROWS. */
+#define PROJ_SLOT_DROP_ROWS 4u
+static unsigned proj_slot_peak, proj_slot_drops;
+
+static void proj_slot_stats_reset(void) {
+    proj_slot_peak = 0;
+    proj_slot_drops = 0;
+}
+
+/* A slot was taken: a row when the count in use is the highest of this load. */
+static void proj_slot_stats_taken(void) {
+    unsigned used = 0;
+    for (uint32_t q = 0; q < PROJ_EMIT_SLOTS; q++) used += proj_slot[q].live;
+    if (used <= proj_slot_peak) return;
+    proj_slot_peak = used;
+    printf("PROJ SLOTS: %u of %u in use (peak this load)\n", used, (unsigned)PROJ_EMIT_SLOTS);
+}
+
+/* An attempt found every slot full: the first few of the load get a row. */
+static void proj_slot_stats_dropped(uint32_t projectile) {
+    proj_slot_drops++;
+    if (proj_slot_drops > PROJ_SLOT_DROP_ROWS) return;
+    printf("PROJ SLOTS: all %u in use, projectile %lu no exhaust (refused %u)\n",
+           (unsigned)PROJ_EMIT_SLOTS, (unsigned long)projectile, proj_slot_drops);
+}
+
 /* One slot of projectile i for its attachment template k (def: the template's instance). Starts it when the projectile is new to the slot. */
 static void proj_run(uint32_t i, const gameplay_projectile_t *pr, uint32_t k, unsigned def, float dt, float rate, uint32_t stamp) {
     int s = -1;
@@ -28757,7 +28860,10 @@ static void proj_run(uint32_t i, const gameplay_projectile_t *pr, uint32_t k, un
         if (proj_slot[q].live && proj_slot[q].owner == (int16_t)i && proj_slot[q].tmpl == (uint8_t)k && proj_slot[q].serial == pr->serial) s = (int)q;
     if (s < 0) {   /* a new projectile (or template): a free slot starts its effect where it is */
         for (uint32_t q = 0; q < PROJ_EMIT_SLOTS && s < 0; q++) if (!proj_slot[q].live) s = (int)q;
-        if (s < 0) return;   /* every slot in use: this attachment draws nothing until one frees (PROJ_EMIT_SLOTS) */
+        if (s < 0) { /* every slot in use: this attachment draws nothing until one frees */
+            proj_slot_stats_dropped(i);
+            return;
+        }
         fx_emitter_t *em = &att_em[att_proj0 + (uint32_t)s];
         dce_memcpy(em->pos, pr->pos, sizeof(em->pos));
         if (shz_mag_sqr3f(pr->vel[0], pr->vel[1], pr->vel[2]) > 1e-8f) dce_memcpy(proj_slot[s].dir, pr->vel, sizeof(float) * 3);
@@ -28775,6 +28881,7 @@ static void proj_run(uint32_t i, const gameplay_projectile_t *pr, uint32_t k, un
         proj_slot[s].owner = (int16_t)i;
         proj_slot[s].tmpl = (uint8_t)k;
         proj_slot[s].serial = pr->serial;
+        proj_slot_stats_taken();
     }
     proj_slot[s].stamp = stamp;
     fx_emitter_t *em = &att_em[att_proj0 + (uint32_t)s];
@@ -49341,6 +49448,10 @@ static int keep_build_set(const char *next_name, int next_bsp) {
     for (int i = 0; i < VEHICLE_TYPES_MAX; i++) if (vehicle_model[i] >= 0 && (uint32_t)vehicle_model[i] < model_count) keep_set[vehicle_model[i]] = 1;
     for (unsigned k = 0; k < WPN_TYPES; k++) if (held_models[k] >= 0 && (uint32_t)held_models[k] < model_count) keep_set[held_models[k]] = 1;
     for (unsigned g = 0; g < 2; g++) if (grenade_models[g] >= 0 && (uint32_t)grenade_models[g] < model_count) keep_set[grenade_models[g]] = 1;
+#if DCE_MULTIPLAYER
+    if (rocket_model >= 0 && (uint32_t)rocket_model < model_count)
+        keep_set[rocket_model] = 1;   /* kept across a BSP change */
+#endif
     keep_mark_ptr(viewmodel); keep_mark_ptr(armsmodel);
     keep_mark_ptr(ball_gun); keep_mark_ptr(ball_hands);
 #if DCE_MULTIPLAYER
