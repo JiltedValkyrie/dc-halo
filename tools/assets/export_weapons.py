@@ -213,10 +213,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht  # noqa: E402
 import collision_parts as cp  # noqa: E402   (bind pose matrices of a model's nodes)
 import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: one rule with convert_campaign.py)
+import projectile_effects  # noqa: E402   (projectiles with a detonation effect the runtime starts)
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 19   # 19: then one muzzle flash card per trigger and a glow and smoke card per
+VERSION = 20   # 20: then one detonation effect tag per projectile (u32, NONE for the projectiles
+              # projectile_effects.py does not list, and for a projectile with no effect);
+              # 19: then one muzzle flash card per trigger and a glow and smoke card per
               # projectile (CARD);
               # 18: the sounds block ends with one shock wave row per projectile (SHOCK);
               # 17: the trigger's rounds_between_tracers byte (#172, was pad);
@@ -780,6 +783,7 @@ class Projectiles:
         self.trigger_sounds = []   # v6 sounds block: per trigger record (in trigger block order), its `charging effect` snd!
         self.trigger_cards = []    # v19 sounds block: per trigger record, its muzzle flash card
         self.projectile_cards = [] # v19 sounds block: per projectile, its glow and smoke cards
+        self.effect_tags = []      # v20 sounds block: per projectile, its effect tag (NONE if none)
 
     def spatter_index(self, dep):
         """Index of the effect's wpn_spatter_t record (v11), NO_SPATTER when it has none."""
@@ -880,6 +884,8 @@ class Projectiles:
         self.damage_rows.append(struct.pack(PROJDMG, *slots))
         self.super_sounds.append(effect_sound(p["super detonation"]))
         self.shocks.append(effect_shock(p["effect"]))
+        listed = dep.tag.path in projectile_effects.DETONATION_EFFECT_PROJECTILES
+        self.effect_tags.append(idx(p["effect"]) if listed else NONE)
         self.projectile_cards.extend(projectile_cards(p))
         self.infos.append(dict(tag=dep.tag.index, path=dep.tag.path, damage_effects=slots, v0=v0, vf=vf, vmin=float(p["minimum velocity"]),
                                max_range=float(p["maximum range"]), decel=decel, damage_range=(float(lo), float(hi)),
@@ -2008,7 +2014,8 @@ def build(m):
               [difficulty], aifire, reg.damage.records, reg.damage_rows, bodies.records, [*melees, melee_materials(m)],
               vfire, mounts, [struct.pack("<%dI" % len(reg.trigger_sounds), *reg.trigger_sounds),
                               struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds),
-                              *reg.shocks, *reg.trigger_cards, *reg.projectile_cards],
+                              *reg.shocks, *reg.trigger_cards, *reg.projectile_cards,
+                              struct.pack("<%dI" % len(reg.effect_tags), *reg.effect_tags)],
               defenses.records, appear, tints.records, picks, palette.records,
               link_rows, reg.spatter, percep)
     off = struct.calcsize(HEADER)
@@ -2021,6 +2028,7 @@ def build(m):
     assert len(reg.super_sounds) == len(reg.shocks) == len(reg.records)
     assert len(reg.trigger_cards) == len(triggers)
     assert len(reg.projectile_cards) == 2 * len(reg.records)
+    assert len(reg.effect_tags) == len(reg.records)
     assert len(link_rows) == len(reg.records) * SPATTER_COLUMNS and len(reg.spatter) <= MAX_SPATTER
     out = struct.pack(HEADER, b"DCWP", VERSION, len(weapons), len(triggers), len(grenades), len(variants), len(items),
                       *offs[:5], len(reg.records), len(reg.responses), offs[5], offs[6],

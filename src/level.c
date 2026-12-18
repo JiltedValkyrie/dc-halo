@@ -28714,6 +28714,17 @@ static void att_effect_start(uint32_t tag, const float pos[3], float yaw_, float
     if (warned != tag + 1) { warned = tag + 1; printf("ATT effect tag %lu has no scripted instance in this BSP (rerun export_attachments)\n", (unsigned long)tag); }
 }
 
+/* A projectile's own detonation effect (weapons.bin v20, the Wraith mortar: projectile_effects.py),
+ * started where it bursts through the scripted effect path above. OpenCE items/projectiles.c
+ * :1358 reads the effect, :1438-1439 starts it. A projectile with none (WPN_NONE) draws only
+ * the fireball of fx_blast. */
+static void projectile_effect_start(uint32_t def, const float pos[3]) {
+    const wpn_projectile_def_t *p = weapon_projectile(def);
+    const uint32_t tag = p ? wpn_projectile_effect_tag(p) : WPN_NONE;
+    if (tag != WPN_NONE)
+        att_effect_start(tag, pos, 0.0f, 0.0f);
+}
+
 /* Cutscene effects (the holo flash of Cortana's emitter, cortana on off): the sprite textures of the particle parts of the scripted instance of effect
  * `tag` in this BSP are uploaded before the scene (preload_scene_models), not at the first particle. A lazy upload there can miss VRAM, and the sprite
  * is then not drawn (fx_tag_header now retries, but the first frames of an effect would still be bare). Sprites of part gens only; a few KB. */
@@ -43637,6 +43648,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         /* F-DECAL-SURFACE: the scorch sits ON the surface the decal's 1 wu ray meets (OpenCE decals.c:2273-2330 decal_new), none in the open; the flash and smoke stay at the centre.
          * F-DECAL-CENTRE: the ray sees the structure only and the quad shrinks to fit the surface (fx_blast) */
         fx_blast(pos,into,target[0]>0 ? target[0] : 2.5f);
+        projectile_effect_start(id & ~GP_EXPLOSION_SKULL,pos);
         blast_light_note(id & ~GP_EXPLOSION_SKULL,pos,(id & GP_EXPLOSION_SKULL)!=0u);
         if(id & GP_EXPLOSION_SKULL) boom_skull_note(pos);   /* #473: the boom-skull sound 0.2 s after (boom_skull_update) */   /* #470: a grenade's blast light (none for any other projectile); #473: bit 16 is a skull grenade (the id is the definition index without it) */
 #if DCE_MULTIPLAYER
@@ -57931,9 +57943,17 @@ static void mp_level_arena_loops(void) {
     const uint32_t budget = sfx_budget_bytes();
     const uint32_t used = sfx_resident_bytes();
     const uint32_t free_bytes = budget > used ? budget - used : 0;
-    printf("MP ARENA LOOPS: %s, %lu B, AICA %lu KB free\n",
-           state == VEHSND_LATE_LOADED ? "loaded" : "refused", (unsigned long)bytes,
-           (unsigned long)(free_bytes / 1024));
+    if (state == VEHSND_LATE_LOADED) {
+        printf("MP ARENA LOOPS: loaded, %lu B, AICA %lu KB free\n", (unsigned long)bytes,
+               (unsigned long)(free_bytes / 1024));
+        return;
+    }
+    /* One row a load: the arena loop block that did not fit, the headroom it had to leave and
+     * the free AICA KB. "NOT loaded" keeps the row on the error tier. */
+    printf("MP ARENA LOOPS: %s NOT loaded (%u KB headroom kept), "
+           "%lu B resident, AICA %lu KB free\n",
+           vehsound_late_refused(), (unsigned)(MP_ARENA_LOOP_HEADROOM / 1024u),
+           (unsigned long)bytes, (unsigned long)(free_bytes / 1024));
 }
 #endif
 static const char *mp_arena_file(const char *base, const char *ext) {

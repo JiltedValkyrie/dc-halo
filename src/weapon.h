@@ -880,6 +880,9 @@ typedef struct {
 } wpn_shock_t;
 /* NULL when the projectile has none or the file is older than v18. */
 const wpn_shock_t *wpn_projectile_shock(const wpn_projectile_def_t *p);
+/* The detonation effect tag a projectile starts where it bursts (weapons.bin v20): WPN_NONE
+   when it has none, is not listed in projectile_effects.py, or the file is older. */
+uint32_t wpn_projectile_effect_tag(const wpn_projectile_def_t *p);
 /* One sprite of a tag's particle drawn on the flat card path (weapons.bin v19): a trigger's
    muzzle flash, a projectile's glow or smoke. */
 #define WPN_CARD_NONE 0xFFFFu

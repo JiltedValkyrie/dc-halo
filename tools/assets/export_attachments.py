@@ -42,6 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cutscene_profiles as cp  # noqa: E402
 import export_dynamic_lights as edl  # noqa: E402  (object incoming values, phase B2)
 import object_functions as of  # noqa: E402
+import projectile_effects  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 MAGIC, VERSION = b"DCAT", 2
@@ -669,6 +670,15 @@ def build(name, root=None, strict=False, donor_projectiles=(), arena=None):
                     dep = response["detonation effect"]
                     if dep and dep.cls == "effe" and dep.tag.index not in effect_tags:
                         effect_tags.append(dep.tag.index)
+    # The detonation effect of a projectile listed in projectile_effects.py (the Wraith mortar).
+    # The runtime starts it where the shell bursts (level.c projectile_effect_start).
+    # OpenCE: items/projectiles.c:1358 (the effect index), :1438-1439 (its start).
+    for proj in m.find("proj"):
+        if proj.path not in projectile_effects.DETONATION_EFFECT_PROJECTILES:
+            continue
+        dep = proj.node["effect"]
+        if dep and dep.cls == "effe" and dep.tag.index not in effect_tags:
+            effect_tags.append(dep.tag.index)
     identity = np.eye(4)
     for ti in sorted(effect_tags):
         t = m.tags[ti]

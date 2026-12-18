@@ -530,6 +530,7 @@ static uint32_t vs_preload_shots(void) {
 }
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static char vs_late_refused[17];   /* the first late block the last preload refused, "" none */
 /* One late block (row `i` of the table's block names): whole, only when the AICA budget keeps
  * `headroom` bytes free afterwards. *bytes is what it made resident. */
 static int vs_preload_late_row(uint32_t i, uint32_t headroom, uint32_t *bytes) {
@@ -544,8 +545,11 @@ static int vs_preload_late_row(uint32_t i, uint32_t headroom, uint32_t *bytes) {
     sfx_set_preload_headroom(headroom);
     const int loaded = sfx_preload_block(blk.first, blk.count) > 0;
     sfx_set_preload_headroom(0);
-    if (!loaded)
+    if (!loaded) {
+        if (!vs_late_refused[0])
+            dce_memcpy(vs_late_refused, name, sizeof(name));
         return VEHSND_LATE_REFUSED;
+    }
     vs_block_first[i] = blk.first;
     *bytes = sfx_resident_bytes() - before;
     vs_loaded_bytes += *bytes;
@@ -556,6 +560,7 @@ static int vs_preload_late_row(uint32_t i, uint32_t headroom, uint32_t *bytes) {
  * and none was refused; REFUSED: one did not fit (the others stay); *bytes is the total. */
 int vehsound_preload_late(uint32_t headroom, uint32_t *bytes) {
     *bytes = 0;
+    vs_late_refused[0] = 0;
     int state = VEHSND_LATE_NONE;
     if (!vs_ready || !vs_names)
         return state;
@@ -571,6 +576,10 @@ int vehsound_preload_late(uint32_t headroom, uint32_t *bytes) {
             state = VEHSND_LATE_LOADED;
     }
     return state;
+}
+/* The late block the last vehsound_preload_late refused, NULL when none. */
+const char *vehsound_late_refused(void) {
+    return vs_late_refused[0] ? vs_late_refused : NULL;
 }
 #endif
 

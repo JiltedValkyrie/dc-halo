@@ -115,6 +115,8 @@ enum {
  * other sound, whole, when `headroom` AICA bytes stay free; *bytes is what they made resident.
  * REFUSED when any block did not fit. */
 int vehsound_preload_late(uint32_t headroom, uint32_t *bytes);
+/* The arena loop block the last vehsound_preload_late refused ("vehl2"), NULL when none. */
+const char *vehsound_late_refused(void);
 #endif
 uint32_t vehsound_preload_shots(void);  /* with a mask: the masked types' impulse one-shots; the bytes it made resident (0 without a mask or a loaded table) */
 uint32_t vehsound_loaded_bytes(void);   /* the sfx bytes the last vehsound_load (+ vehsound_preload_shots) made resident (its serial line); 0 after a refused load */
