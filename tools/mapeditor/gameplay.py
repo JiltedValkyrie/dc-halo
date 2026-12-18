@@ -34,7 +34,8 @@ from .catalog import Entity  # noqa: E402
 
 NONE = 0xFFFFFFFF
 LAYERS = (("encounters", "Encounters (AI spawns)"), ("triggers", "Trigger volumes"), ("events", "Script events"),
-          ("doors", "Doors and devices"), ("starts", "Start points and flags"), ("skulls", "Skull places"))
+          ("doors", "Doors and devices"), ("starts", "Start points and flags"), ("skulls", "Skull places"),
+          ("mpstarts", "Multiplayer starts"))
 LAYER_TITLE = dict(LAYERS)
 EVENT_NAMES = tuple(cc.EVENT)                      # index = CAMP_* event type
 OP_NAMES = tuple(cc.OPS)
@@ -45,7 +46,7 @@ KIND_NAMES = ("crew", "marine", "grunt", "jackal", "elite", "hunter")          #
 FACTION_NAMES = {0: "neutral", 1: "human", 2: "covenant"}
 COLOR = {"human": (120, 200, 255), "covenant": (255, 130, 120), "neutral": (210, 210, 220),
          "triggers": (90, 220, 230), "switch": (250, 200, 90), "events": (230, 160, 255), "doors": (255, 210, 120),
-         "starts": (160, 255, 160), "skulls": (255, 120, 220)}
+         "starts": (160, 255, 160), "skulls": (255, 120, 220), "mpstarts": (255, 200, 90)}
 # src/level.c populate_pickups: the first substring that matches the model's tag name decides the pickup kind.
 PICKUP_RULES = (("health", "health pack"), ("grenade", "grenades"), ("assault rifle ammo", "rifle ammo"),
                 ("pistol ammo", "pistol ammo"), ("assault rifle", "assault rifle"), ("pistol", "pistol"))

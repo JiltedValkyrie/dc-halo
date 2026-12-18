@@ -42,17 +42,40 @@ def build_command(map_id, steps):
     return (BUILD if map_id == DEFAULT_MAP else BUILD_MAP.replace("{map_id}", map_id)).format(steps=steps)
 
 
+H2_PREFIX = "h2/"
+
+
+def is_h2_id(map_id):
+    """True for a Halo 2 map id: 'h2/<name>'."""
+    return str(map_id).startswith(H2_PREFIX)
+
+
+def h2_name(map_id):
+    """'midship' from 'h2/midship'."""
+    return str(map_id)[len(H2_PREFIX):]
+
+
+def _natural(name):
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name)]
+
+
 def available_maps(root):
-    """Ids of every assets_build/<id> the editor can open (models.pak + bsp/bsp_index.json): a10 first, then natural order."""
+    """Ids of every map the editor can open.
+
+    Halo CE: assets_build/<id> with models.pak + bsp/bsp_index.json (a10 first, then natural order).
+    Halo 2: assets_build/h2/<name> with <name>.dcb, listed as 'h2/<name>' after the Halo CE maps.
+    """
     base = Path(root) / "assets_build"
     found = []
     if base.is_dir():
         for d in base.iterdir():
             if d.is_dir() and (d / "models.pak").is_file() and (d / "bsp" / "bsp_index.json").is_file():
                 found.append(d.name)
-    def natural(name):
-        return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name)]
-    found.sort(key=lambda n: (n != DEFAULT_MAP, natural(n)))
+    found.sort(key=lambda n: (n != DEFAULT_MAP, _natural(n)))
+    h2_base = base / "h2"
+    if h2_base.is_dir():
+        h2 = [d.name for d in h2_base.iterdir() if d.is_dir() and (d / f"{d.name}.dcb").is_file()]
+        found += [H2_PREFIX + n for n in sorted(h2, key=_natural)]
     return found
 
 
@@ -91,20 +114,35 @@ class Paths:
         a = Path(self.root) / "assets_build" / self.map_id
         object.__setattr__(self, "assets", a)
         object.__setattr__(self, "campaign", a / "campaign")
-        object.__setattr__(self, "bsp", a / "bsp")
+        # A Halo 2 map keeps its .dcb/.dcc files beside each other, with no bsp/ folder.
+        object.__setattr__(self, "bsp", a if self.is_h2 else a / "bsp")
         object.__setattr__(self, "export_textures", self._export_base() / "textures")
         object.__setattr__(self, "preview", a / "preview")
         profiles = Path(self.root) / "assets_editable" / "dce-map-editor"
-        object.__setattr__(self, "profiles", profiles if self.is_a10 else profiles / "maps" / self.map_id)
+        object.__setattr__(self, "profiles", profiles if self.is_a10 else profiles / "maps" / self.storage_name)
 
     @property
     def is_a10(self):
         return self.map_id == DEFAULT_MAP
 
+    @property
+    def is_h2(self):
+        return is_h2_id(self.map_id)
+
+    @property
+    def storage_name(self):
+        """Folder name under maps/: the map id, with 'h2/midship' stored as 'h2_midship'."""
+        return self.map_id.replace("/", "_")
+
+    @property
+    def map_name(self):
+        """The map's own name: 'midship' for 'h2/midship', else the id."""
+        return h2_name(self.map_id) if self.is_h2 else self.map_id
+
     def _export_base(self):
         """export/3d (a10, legacy flat) or export/3d/<map>: where export_3d.py writes (import_3d.export_root)."""
         base = Path(self.root) / "export" / "3d"
-        return base if self.is_a10 else base / self.map_id
+        return base if self.is_a10 else base / self.storage_name
 
     @property
     def reflection_file(self):
@@ -134,6 +172,11 @@ class Paths:
     def scan(self):
         """-> (missing_required, missing_optional): lists of (label, path, command)."""
         required, optional = [], []
+        if self.is_h2:
+            dcb = self.bsp / f"{self.map_name}.dcb"
+            if not dcb.is_file():
+                required.append((f"{self.map_name}.dcb", dcb, f"python tools/assets/convert_h2bsp.py {self.map_name}"))
+            return required, optional
         for label, rel, must, cmd in _files(self.map_id):
             if not (self.assets / rel).exists():
                 (required if must else optional).append((label, self.assets / rel, cmd))

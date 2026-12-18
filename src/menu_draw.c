@@ -2976,7 +2976,7 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     footer(p,setup==1?hints_select+1:setup==2?ONLINE_HINTS:hints_select,setup==1?1:2,NULL,0);
 }
 
-#define MP_NOTE_SCORES "Online needs one of the listed scores."
+#define MP_NOTE_SCORES "Online needs a listed score and a supported map."
 
 /* The note of the match setup page's START (or DONE) row. */
 static const char *mp_start_note(const menu_t *m, int net_ok, int find_off, int map_off,
@@ -3042,7 +3042,11 @@ static void page_mp(page_t *p, const menu_t *m) {
     const char *const *const types = mp_type_names;
     const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
     const int locked = menu_mp_bots_locked(m), xplay = menu_mp_crossplay(m) != 0, map_off = xplay && !menu_mp_map_shared(map), lan = m->mp_kind == MP_KIND_LAN, off = menu_mp_offline(m);
-    const int lx = lan ? menu_mp_lan_xplay(m) : MENU_LAN_NONE, net_ok = menu_mp_net_rules(m), find_off = m->mp_kind == MP_KIND_FIND && !net_ok, no_start = map_off || find_off;   /* a listed match must be one the network match can carry */
+    /* find_off: the note only; START stays lit and the press goes on (menu.c). */
+    const int lx = lan ? menu_mp_lan_xplay(m) : MENU_LAN_NONE;
+    const int net_ok = menu_mp_net_rules(m);
+    const int find_off = m->mp_kind == MP_KIND_FIND && !net_ok;
+    const int no_start = map_off;
     const int bots_max = menu_mp_bots_max(m);   /* OFFLINE (BOTS) 7, a network match 6 (#532) */
     const int bots = locked ? 0 : m->mp_bots >= off && m->mp_bots <= MENU_MP_BOTS_MAX ? (m->mp_bots > bots_max ? bots_max : m->mp_bots) : off ? 3 : 0, team = m->mp_team & 1;   /* OFFLINE (BOTS): 1..7 */   /* the saved count is kept; locked shows 0 */
     const int score_n = menu_mp_score_count(type), score = m->mp_score >= 0 && m->mp_score < score_n ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;

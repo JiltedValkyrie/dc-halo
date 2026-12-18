@@ -60,6 +60,7 @@ Layout (little endian, every section 32-byte aligned):
 World units are Halo world units (1 wu = 10 feet); the engine scales."""
 import json
 import math
+import re
 import struct
 import sys
 from pathlib import Path
@@ -863,6 +864,62 @@ def torch_bump_layer(n, base_size, layers):
     return layers
 
 
+# Terrain words start a word (so "street" is not "tree"); a few compounds are named out.
+TERRAIN_NAME = re.compile(
+    r"(?<![a-z])(?:ground|cliff|rock|boulder|riverbed|beach|swamp|water|tree|fungal|terrain"
+    r"|debris|ice|highland|cave floor|coolant|river|snow)"
+    r"|underwater|(?:beast|crash|fallen)tree")
+GRAIN_KEEP_NAMES = ("decal",)           # decal sheets are never touched
+GRAIN_WALL_NAMES = ("b40_cliffmetal",)  # named like terrain, built like a wall
+# Every structure grain layer of these maps is left out of the bake.
+GRAIN_PERMAKILL_MAPS = ("a30",)
+# Func flag: a structure grain layer the game skips below the Fidelity preset.
+DETAIL_LAYER_STRUCTURE = 0x20000000
+GRAIN_KEEP, GRAIN_PRESET, GRAIN_PERMAKILL = range(3)
+
+
+def grain_class(shader, map_name):
+    """What the grain (detail) layers of a material become.
+    GRAIN_PERMAKILL: left out of the bake (structure of the permakill maps, and wall-like
+    cliff metal).
+    GRAIN_PRESET: other structure (metal, panels, plating, pipes, ramps ...): baked, marked with
+    DETAIL_LAYER_STRUCTURE; the game drops it below the Fidelity preset.
+    GRAIN_KEEP: terrain (ground, cliffs, rock, water, trees, ice) and decals.
+    Decided by the shader's own name."""
+    path = str(shader.path).replace("/", "\\") if shader and shader.path else ""
+    name = path.rsplit("\\", 1)[-1].lower()
+    if any(k in name for k in GRAIN_KEEP_NAMES):
+        return GRAIN_KEEP
+    if any(k in name for k in GRAIN_WALL_NAMES):
+        return GRAIN_PERMAKILL
+    if TERRAIN_NAME.search(name):
+        return GRAIN_KEEP
+    return GRAIN_PERMAKILL if map_name in GRAIN_PERMAKILL_MAPS else GRAIN_PRESET
+
+
+def is_grain(layer):
+    """True for a real detail texture: not empty, not a normal map, not a lightmap page."""
+    return layer[0] != DETAIL_NONE[0] and not layer[4] & (DETAIL_LAYER_BUMP | DETAIL_LAYER_LIGHTMAP)
+
+
+def without_grain(layers):
+    """The layers with every grain layer removed; a native normal-map layer is kept as it is."""
+    return [DETAIL_NONE if is_grain(ly) else ly for ly in layers]
+
+
+def mark_structure(layers):
+    """The layers with every grain layer flagged DETAIL_LAYER_STRUCTURE."""
+    return [ly[:4] + (ly[4] | DETAIL_LAYER_STRUCTURE,) if is_grain(ly) else ly for ly in layers]
+
+
+def grain_by_class(layers, shader):
+    """The material's layers after the grain rule of its class."""
+    kind = grain_class(shader, TORCH_MAP)
+    if kind == GRAIN_PERMAKILL:
+        return without_grain(layers)
+    return mark_structure(layers) if kind == GRAIN_PRESET else layers
+
+
 def detail_layers(shader, kind, ratio):
     """[layer 0, layer 1] (DETAIL_LAYER tuples) for one BSP material. OpenCE _rasterizer_environment_diffuse_texture_draw
     (rasterizer_xbox_environment.c:1469-1754): D = mix(secondary, primary) by the secondary map's alpha (type normal,
@@ -909,7 +966,8 @@ def detail_layers(shader, kind, ratio):
     first = layer(pick[0], pick[1], n["detail map function"]) if pick[0] else DETAIL_NONE
     micro = layer(n["micro detail map"], n["micro detail map scale"], n["micro detail map function"])
     if first[0] != DETAIL_NONE[0] or micro[0] != DETAIL_NONE[0]:
-        return torch_bump_layer(n, base_size, [first, micro])
+        layers = torch_bump_layer(n, base_size, [first, micro])
+        return grain_by_class(layers, shader)
 
     # Pillar of Autumn has no OpenCE primary, secondary, or micro detail maps,
     # but does have P8 bump maps for its bumped-cube environment reflections.

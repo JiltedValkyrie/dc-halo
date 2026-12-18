@@ -787,13 +787,39 @@ menu_sound_t menu_mp_fail(menu_t *m, int why) {
     m->load_error_back = mp_fails[why].kind;
     return MENU_MOVE;
 }
-/* PLAY ONLINE > GO ONLINE (2026-11-30): what the hub's FIND MATCH (CROSSPLAY ON: the Chupathingy list, native admission on) or CONSOLE LIST (OFF: the signed console list) opened before. */
+/* The online match list, opened on its own and fetched at once (GO ONLINE, a match left,
+ * B from a joined room). */
+void menu_mp_open_list(menu_t *m) {
+    m->mp_kind = MP_KIND_FIND;
+    m->mp_kind_row = MP_KIND_JOIN;
+    m->page = PAGE_MP_BROWSER;
+    m->mp_row = 0;
+    m->mp_start_wait = 0;
+    if (menu_directory_refresh) menu_directory_refresh(m);
+}
+/* Back from a room or a list: the online list again (crossplay on), else the kind page,
+ * else the hub (head-to-head). */
+static void mp_return_to_list(menu_t *m) {
+    if (m->mp_kind == MP_KIND_FIND && menu_mp_crossplay_on(m)) {
+        menu_mp_open_list(m);
+        return;
+    }
+    if (m->mp_kind == MP_KIND_H2H) {
+        m->page = PAGE_MP_HUB;
+        return;
+    }
+    m->page = PAGE_MP_KIND;
+    m->mp_kind_row = MP_KIND_JOIN;
+}
+/* PLAY ONLINE > GO ONLINE (2026-11-30): what the hub's FIND MATCH (CROSSPLAY ON: the
+ * Chupathingy list, native admission on) or CONSOLE LIST (OFF: the signed console list)
+ * opened before. */
 static menu_sound_t mp_go_online(menu_t *m) {
     if (menu_mp_online_xplay(m)) {
 #if DCE_OPENCE
         if (!m->mp_native && (!menu_net_crossplay || menu_net_crossplay(m, 1)))   /* F-NET-STARTING-REFUSAL: refused while the held link dials: the pop-up says so; any other refusal stays silent */
             return menu_net_connecting && menu_net_connecting() ? menu_mp_fail(m, MP_FAIL_STILL_CONNECTING) : MENU_SILENT;
-        m->mp_kind = MP_KIND_FIND; m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_first(m);
+        menu_mp_open_list(m);
         return MENU_ACCEPT;
 #else
         return MENU_SILENT;
@@ -803,7 +829,10 @@ static menu_sound_t mp_go_online(menu_t *m) {
 #if DCE_OPENCE
     if (m->mp_native && (!menu_net_crossplay || menu_net_crossplay(m, 0))) return MENU_SILENT;   /* a native session is still open: B on the hub asks to leave it */
 #endif
-    m->mp_kind = MP_KIND_FIND; m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_first(m);
+    /* CONSOLE LIST: its page keeps ONLINE SETUP, JOIN and HOST */
+    m->mp_kind = MP_KIND_FIND;
+    m->page = PAGE_MP_KIND;
+    m->mp_kind_row = (uint8_t)menu_mp_kind_first(m);
     return MENU_ACCEPT;
 }
 /* The list's pick `row` (its slots are counted by the list): JOIN page on success. A room of more than MP_BIG_ROOM players asks first (PAGE_MP_BIG), unless `asked`. */
@@ -1761,7 +1790,17 @@ void menu_show_load_error(menu_t *m, const char *text) {
     m->direction = 0;
 }
 
+/* FIND MATCH's rules complaint: one serial row with the mode, score and map. It is printed on
+ * each START press that the rules fail and again on its release (mp_find_rules_held). */
+static uint8_t mp_find_rules_held;
+static void mp_find_rules_row(const menu_t *m, const char *when) {
+    const int score = mp_type_score_value(m->mp_type, m->mp_score);
+    printf("MPFIND rules off mode=%d score=%d map=%d when=%s\n",
+           m->mp_type, score, m->mp_map, when);
+}
+
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
+    if (m->page != PAGE_MP) mp_find_rules_held = 0;   /* the page changed: no release row for it */
     unsigned pressed = input & ~m->previous;
     unsigned direction = input & (INPUT_UP|INPUT_DOWN|INPUT_LEFT|INPUT_RIGHT);
     m->previous = input;
@@ -2024,13 +2063,23 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (m->page == PAGE_MP_BROWSER) {
             if (menu_directory_cancel) menu_directory_cancel();
+            if (m->mp_kind == MP_KIND_FIND && menu_mp_crossplay_on(m)) {
+                /* FIND MATCH's list: back to PLAY ONLINE, where CROSSPLAY picks the other list */
+#if DCE_OPENCE
+                if (m->mp_native && menu_net_crossplay)
+                    menu_net_crossplay(m, 0);   /* the native admission ends with the list */
+#endif
+                m->page = PAGE_MP_ONLINE;
+                m->mp_online_row = MP_ONLINE_GO;
+                return MENU_BACK;
+            }
             m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_JOIN;
             return MENU_BACK;
         }
         if (m->page == PAGE_MP_HOST) { if (menu_net_end) menu_net_end(); m->mp_start_wait = 0; m->mp_host_row = 0; m->mp_lobby_page = 0; m->page = PAGE_MP; return MENU_BACK; }   /* the session ends, the link stays (no redial); a START waiting for the close is off */
         if (m->page == PAGE_MP_JOIN) {   /* JOIN back to FIND MATCH / LOCAL (LAN) on JOIN; HEAD-TO-HEAD (IP) back to the hub. #484: a join under way is B CANCEL (menu_net_end logs it, its close is bounded) */
             if (menu_net_end) menu_net_end();
-            if (m->mp_kind != MP_KIND_H2H) { m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_JOIN; } else m->page = PAGE_MP_HUB;
+            mp_return_to_list(m);   /* the online list fetched again, the kind page or the hub */
             return MENU_BACK;
         }
         if (m->page == PAGE_MP) {   /* SET UP MATCH back to the HOST row it came from; a START waiting for the link to close is cancelled */
@@ -2693,6 +2742,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if ((pressed & INPUT_DEFAULT) && menu_mp_spectate)
             pressed |= INPUT_ACCEPT;   /* Y starts the offline match as a spectator */
 #endif
+        if (mp_find_rules_held && !(input & INPUT_ACCEPT)) {   /* the press is let go */
+            mp_find_rules_held = 0;
+            mp_find_rules_row(m, "release");
+        }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->mp_row == MP_ROW_XPLAY) { mp_lan_xplay_step(m, 1); m->dirty = 1; return MENU_MOVE; }
         if (m->mp_row == MP_ROW_OPTIONS) { m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 1; return MENU_ACCEPT; }   /* UI-12 */
@@ -2709,11 +2762,22 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->mp_round_edit = 0; m->mp_host_row = 0; m->mp_lobby_page = 0; m->page = PAGE_MP_HOST;
             return MENU_ACCEPT;
         }
-        if (m->mp_kind == MP_KIND_FIND && (!net_ok || menu_mp_crossplay_on(m) || !menu_net_host)) {   /* a listed match is one the network match can carry; the row is faint and says why */
+        /* FIND MATCH with rules the listing cannot carry: the press is not refused. The serial row
+         * says what was set, and the host goes on as if the rules were fine (the lobby refuses them
+         * with its own reason on the HOST page). */
+        const int find_rules_off = m->mp_kind == MP_KIND_FIND && !net_ok;
+        if (find_rules_off) {
+            mp_find_rules_row(m, "press");
+            mp_find_rules_held = 1;
+        }
+        /* A listed match is refused with PC crossplay on or without the menu link. */
+        if (m->mp_kind == MP_KIND_FIND && (menu_mp_crossplay_on(m) || !menu_net_host)) {
             if (menu_net_host_refused) menu_net_host_refused(m, menu_mp_crossplay_on(m) ? "pc_hosting" : "rules");
             return MENU_SILENT;
         }
-        if (!menu_net_host || !net_ok) {   /* LOCAL (LAN) / HEAD-TO-HEAD (IP) with a setup the network match cannot carry (or a build without the link): the match with bots at once */
+        /* LOCAL (LAN) / HEAD-TO-HEAD (IP) with a setup the network match cannot carry (or a build
+         * without the link): the match with bots at once. */
+        if (!menu_net_host || (!net_ok && !find_rules_off)) {
             if (m->mp_net.busy) { if (menu_net_leave) menu_net_leave(); m->mp_start_wait = 1; return MENU_ACCEPT; }   /* the link closes first (its heap back before the load), then menu_update starts it */
             m->launch_level = 17; m->page = PAGE_MAIN;
             return MENU_ACCEPT;
@@ -2778,7 +2842,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         m->mp_host_row = 0; m->mp_lobby_page = 0;
         if (menu_net_end) menu_net_end();
-        if (m->mp_kind != MP_KIND_H2H) { m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_JOIN; } else m->page = PAGE_MP_HUB;
+        mp_return_to_list(m);   /* a room left: the list it came from */
         return MENU_BACK;
     }
     if (m->page == PAGE_MP_JOIN && m->mp_join_listed) return MENU_SILENT;   /* the row already asked; BACK to the list to try again */

@@ -1194,6 +1194,7 @@ int menu_mp_map_shared(int map);   /* the map index (MAP_MP_FIRST + map) is one 
 void menu_net_tick(menu_t *m) MENU_NET_OPTIONAL;    /* every frame (menu_update): poll, then m->mp_net; LINK FAILED closes the link (Senior) */
 struct directory_browser_view;
 void menu_directory_refresh(menu_t *m) MENU_NET_OPTIONAL;
+void menu_mp_open_list(menu_t *m);   /* menu.c: the online match list, fetched at once */
 void menu_directory_cancel(void) MENU_NET_OPTIONAL;
 const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL;
 const menu_xp_roster_t *menu_xp_roster(void) MENU_NET_OPTIONAL;

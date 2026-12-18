@@ -397,6 +397,9 @@ def _hash_files(assets: Path, files, domain: bytes = b"") -> str:
 
 def source_fingerprint(assets: Path) -> str:
     """Identity fingerprint: the scenario the object indices come from. Cards/models/bitmaps are NOT part of it."""
+    h2_bsp = f"{Path(assets).name}.dcb"
+    if not (Path(assets) / IDENTITY_FILES[0]).is_file() and (Path(assets) / h2_bsp).is_file():
+        return _hash_files(assets, (h2_bsp,), b"cutscene-identity-h2\0")   # a Halo 2 map has no campaign files
     return _hash_files(assets, IDENTITY_FILES, b"cutscene-identity-v2\0")
 
 

@@ -30,6 +30,20 @@
 #define MP_SCOREBOARD_BG 0x96101010u           /* game_engine.c:1754-1794 display.scoreboard_background 16 / 16 / 16 / 150 */
 enum { MP_CARNAGE_PAUSE, MP_CARNAGE_WAIT, MP_CARNAGE_PROMPT, MP_CARNAGE_PROMPT_ROOM };   /* the pause's (B back); the postgame's first 5 s (no prompt, :5215-5220); then its prompt */
 
+#define MP_CARNAGE_NEXT_LEN 96   /* the next-match line's buffer, the caller's */
+#define MP_CARNAGE_NEXT_CHIP_W 140   /* px kept free at the left of the foot for the LEAVE chip */
+
+/* The words of the next-match line: the map and mode with the seconds when the host announced
+ * all three, the seconds alone when only the count is known, else a plain wait. Never a name
+ * that was not announced. */
+static inline void mp_carnage_next_text(char *out, size_t n, const char *map, const char *mode,
+                                        unsigned secs) {
+    const int named = map && map[0] && mode && mode[0];
+    if (secs && named) snprintf(out, n, LH("Next match %s (%s) starts in %us"), map, mode, secs);
+    else if (secs) snprintf(out, n, LH("Next match starts in %us"), secs);
+    else snprintf(out, n, "%s", LH("Waiting for the next match"));
+}
+
 typedef struct { int8_t player; uint8_t place, tied; } mp_carnage_row_t;
 
 /* The players in the game, in rank order (a shared place keeps slot order). Returns the count. */
@@ -183,7 +197,11 @@ static inline void mp_carnage_team_columns(const mw_sink_t *s, const mp_game_t *
     }
 }
 
-static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const char *map_title, int mode, int theme, int rec_room) {
+/* next_line: the line on the report's foot, right of the LEAVE chip (mp_carnage_next_text);
+ * NULL for none. */
+static inline void mp_carnage_draw_next(const mw_sink_t *s, const mp_game_t *g,
+                                        const char *map_title, int mode, int theme, int rec_room,
+                                        const char *next_line) {
     enum { RIGHT = 590 };
     const int LINE = rec_room ? MP_CARNAGE_REC_LINE : MP_CARNAGE_ROW_PITCH;
     static const int16_t col[7] = { 50, 125, 250, 350, 410, 500, RIGHT };   /* the tab stops, then the right edge */
@@ -284,14 +302,21 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
         if (who == 0 && !rec_room) mw_text_fit(s, MW_FONT_SMALL, RIGHT + 2, b, "YOU", MW_MUTE, 40, 100, 70, 1);   /* YOU: SMALL, MW_MUTE, right-aligned at x 592 */
     }
     if (!rec_room) s->rect(s->user, MP_CARNAGE_CARD_X, MP_CARNAGE_RULE_Y, MP_CARNAGE_CARD_W, 1, MW_RULE);
+    const int foot_y = rec_room ? 410 : MP_CARNAGE_HINT_Y;
+    if (next_line && mode != MP_CARNAGE_PAUSE)
+        mw_text_fit(s, MW_FONT_SMALL, RIGHT, foot_y, next_line, MW_MUTE,
+                    RIGHT - col[0] - MP_CARNAGE_NEXT_CHIP_W, 100, 70, 1);
     if (mode == MP_CARNAGE_WAIT) return;
     /* OpenCE's string 72 "%b-button =quit    %a-button =pick game" (the DC player hosts his own match); the pause's report goes back. Drawn as the menus'
      * help strip, the OUTPOST debrief's chips (2026-11-09: no '=' on a screen; Gouache: A first, B last, the old baseline and left edge); strip_y 480: no band.
      * SPEC 2026-11-20: baseline 424 under the 404 hairline; REC ROOM keeps the 410 strip. */
-    static const mw_hint_t back[1] = { { MW_BTN_B, "BACK" } }, room[2] = { { MW_BTN_A, "BACK TO ROOM" }, { MW_BTN_B, "QUIT" } },
-                           pick[2] = { { MW_BTN_A, "PICK GAME" }, { MW_BTN_B, "QUIT" } };
-    mw_help_strip(s, mode == MP_CARNAGE_PAUSE ? back : mode == MP_CARNAGE_PROMPT_ROOM ? room : pick, mode == MP_CARNAGE_PAUSE ? 1 : 2, col[0], RIGHT,
-                  rec_room ? 410 : MP_CARNAGE_HINT_Y, 480, 640);
+    static const mw_hint_t back[1] = { { MW_BTN_B, "BACK" } }, leave[1] = { { MW_BTN_B, "LEAVE" } };
+    mw_help_strip(s, mode == MP_CARNAGE_PAUSE ? back : leave, 1, col[0], RIGHT, foot_y, 480, 640);
+}
+
+static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const char *map_title,
+                                   int mode, int theme, int rec_room) {
+    mp_carnage_draw_next(s, g, map_title, mode, theme, rec_room, NULL);
 }
 
 /* The in-game SCOREBOARD (START held; the 7 s postgame delay, the outcome its title). theme: the menus'. rec_room: as the report's (#231, 11-10): the heading and the

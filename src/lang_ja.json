@@ -3142,8 +3142,8 @@
    "tr": "1-4文字: A-Z、0-9、2文字目か3文字目にハイフン。仲間はこの名で呼ぶ。"
   },
   {
-   "text": "Online needs a listed score and a Halo CE map.",
-   "tr": "オンライン対戦には一覧のスコアとHalo CEマップが必要。"
+   "text": "Online needs a listed score and a supported map.",
+   "tr": "オンライン対戦には一覧のスコアと対応マップが必要。"
   },
   {
    "text": "Online play is not set up on this console.",
@@ -20741,6 +20741,18 @@
 {
 "text": "[Tap %s]",
 "tr": "[%s タップ]"
+},
+{
+"text": "Next match %s (%s) starts in %us",
+"tr": "次の試合 %s (%s) まで %u秒"
+},
+{
+"text": "Next match starts in %us",
+"tr": "次の試合まで %u秒"
+},
+{
+"text": "Waiting for the next match",
+"tr": "次の試合を待っています"
 }
 ]
 }

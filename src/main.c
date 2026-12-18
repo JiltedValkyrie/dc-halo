@@ -1110,6 +1110,10 @@ int main(int argc, char **argv) {
                 (void)level_mp_quit();
                 if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());
                 { const int room=menu_net_room?menu_net_room():0; menu.page=room==1?PAGE_MP_HOST:room==2?PAGE_MP_JOIN:PAGE_MP_HUB; }   /* F-MP-REMATCH: back in the room */
+                /* no room left: the online list, fetched again */
+                if (menu.page == PAGE_MP_HUB && menu.mp_kind == MP_KIND_FIND
+                    && menu_mp_crossplay_on(&menu))
+                    menu_mp_open_list(&menu);
 #endif
             } else if(action==19) {   /* F15.exec: the other half's binary (exec_hop.h): INSERT DISC 3 / 1 on a release disc, at once on the single image of both; returns only when nothing started */
                 const char *hop_err=exec_hop(menu_main_id(&menu,menu.main_row));

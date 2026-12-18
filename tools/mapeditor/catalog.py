@@ -589,6 +589,8 @@ class Catalog:
     @property
     def bsp_names(self):
         """BSP names in scenario order (the index every cinematic BSP event and placement uses)."""
+        if self._bsp_names is None and getattr(self.paths, "is_h2", False):
+            self._bsp_names = [self.paths.map_name]     # a Halo 2 map is one BSP named like the map
         if self._bsp_names is None:
             rows = self.inventory.get("structure bsps", [])
             names = [r["structure bsp"]["path"].split("\\")[-1] for r in rows]
@@ -1049,7 +1051,9 @@ class Catalog:
             from PIL import Image
             with Image.open(png) as im:
                 img = np.asarray(im.convert("RGBA")).copy()
-        if img is None and source != "export":
+        # A Halo 2 map has no bitmaps.pak: no texture here, so the view shows the missing-bitmap look.
+        has_pak = self.paths.file("bitmaps.pak").is_file()
+        if img is None and source != "export" and has_pak:
             img = self.bitmap_pak.decode(int(bitmap_tag), index)
         if img is None:
             return None

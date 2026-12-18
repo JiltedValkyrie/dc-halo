@@ -48,6 +48,7 @@ from . import camera_edit as CE  # noqa: E402
 from . import charlod  # noqa: E402
 from .catalog import context_entities  # noqa: E402
 from .gameplay import LAYERS, LAYER_TITLE, pickup_kind  # noqa: E402
+from . import mpstarts as MS  # noqa: E402
 
 REP_LABEL = {None: "Default", "mesh": "Model", "card": "Card"}
 REP_PLAIN = {None: "Automatic", "mesh": "3D model", "card": "Flat picture (card)"}
@@ -98,11 +99,11 @@ HIDE_NOTE = {("cutscene",): HIDDEN_TEXT["cutscene"] + _HIDE_SAVES,
              ("cutscene", "placement"): "Hidden things are not drawn in cutscenes; the game still draws level objects." + _HIDE_SAVES}
 # Outliner categories, in the order they are listed
 CATEGORIES = ("People", "Enemies & allies", "Vehicles", "Doors & switches", "Props", "Weapons & pickups", "Lights", "Triggers",
-              "Script events", "Start points", "Skull places")
+              "Script events", "Start points", "Skull places", "Multiplayer starts")
 KIND_CATEGORY = {"biped": "People", "vehicle": "Vehicles", "machine": "Doors & switches", "control": "Doors & switches",
                  "scenery": "Props", "equipment": "Weapons & pickups", "weapon": "Weapons & pickups", "light_fixture": "Lights"}
 LAYER_CATEGORY = {"encounters": "Enemies & allies", "triggers": "Triggers", "events": "Script events", "doors": "Doors & switches",
-                  "starts": "Start points", "skulls": "Skull places"}
+                  "starts": "Start points", "skulls": "Skull places", "mpstarts": "Multiplayer starts"}
 FACTION_TITLE = {"covenant": "Enemies (Covenant)", "human": "Allies (humans)", "neutral": "Others"}
 STATE_TEXT = {cp.READY: "Ready", cp.NEEDS_STATIC_BAKE: "Needs card bake", cp.NEEDS_SCRIPTED_BAKE: "Needs clip bake",
               cp.EXCLUDED: "Cannot be a card", cp.HERO_UNBAKED: "Hero clips not baked"}
@@ -351,7 +352,6 @@ class SharedFields:
     model: Field                     # model swap (cutscene actors that share one model)
     variant: Field
     cards: list                      # [CardRequirement]
-    bake_all: Field
     notes: list
     cull: Field = field(default_factory=lambda: Field(False))      # placements: draw distance override (wu, None = Default, MIXED)
     enabled: Field = field(default_factory=lambda: Field(False))   # placements / spawns: in the game (True/False/MIXED)
@@ -390,8 +390,6 @@ class SharedFields:
             names.add("variant")
         if self.cards:
             names.add("cards")
-        if self.bake_all.visible:
-            names.add("bake_all")
         if self.cull.visible:
             names.add("cull")
         if self.enabled.visible:
@@ -560,7 +558,7 @@ class _Command:
         self.label, self.changes, self.whole, self.coalesce, self.stamp = label, changes, whole, coalesce, stamp
 
 
-CONTENT_PARTS = ("actors", "placements", "spawns", "cameras", "camera_inserts")   # a camera edit is an edit like any other (#319): it must show as unsaved
+CONTENT_PARTS = ("actors", "placements", "spawns", "cameras", "camera_inserts", "mp_starts")   # a camera edit is an edit like any other (#319): it must show as unsaved
 
 
 def profile_content(profile) -> tuple:
@@ -637,6 +635,8 @@ class EditorState:
         self.layers = {key: True for key, _ in LAYERS}     # View > Show: gameplay layers of a level view
         self._world, self._other_scenes = None, {}
         self._context_cache = (None, [])
+        self._mp_source_cache = None     # the map's unedited multiplayer starts (mpstarts.source_starts)
+        self._mp_signature = None        # the mp_starts rows the scene's start entities were built from
         first_level = next((s for s in self.scenes if s.kind == "level"), self.scenes[0] if self.scenes else None)
         if first_level is not None:
             self._enter_scene(first_level)
@@ -689,9 +689,97 @@ class EditorState:
             self._enter_scene(self.scene)
         self._emit("reload")
 
+    # ---------------------------------------------------------------------------------- multiplayer start points
+    def mp_source(self) -> list:
+        """The map's unedited multiplayer starts, read once."""
+        if self._mp_source_cache is None:
+            paths = self.catalog.paths
+            self._mp_source_cache = MS.source_starts(paths.root, paths.map_id)
+        return self._mp_source_cache
+
+    def mp_rows(self) -> list:
+        """The valid `mp_starts` rows of the working profile."""
+        return MS.ms.rows_of(self.profile)
+
+    def mp_views(self) -> list:
+        """Every multiplayer start as the editor shows it (edits applied, removed ones flagged)."""
+        return MS.view(self.mp_source(), self.mp_rows())
+
+    def mp_start(self, key):
+        """The StartView of an entity key, or None."""
+        return next((v for v in self.mp_views() if v.key == key), None)
+
+    def _mp_scene_entities(self, ref) -> list:
+        """Start entities that belong to a level scene (a start with no valid BSP shows in every BSP)."""
+        names = list(self.catalog.bsp_names)
+        self._mp_signature = json.dumps(self.mp_rows(), sort_keys=True)
+        out = []
+        for e in MS.entities(self.mp_views(), names):
+            if e.bsp is None or e.bsp == ref.bsp or len(names) == 1:
+                out.append(e)
+        return out
+
+    def _sync_mp_entities(self):
+        """Rebuild the start entities of the open level scene when the profile's start rows changed."""
+        if self.scene is None or self.scene.kind != "level":
+            return
+        if json.dumps(self.mp_rows(), sort_keys=True) == self._mp_signature:
+            return
+        for key in [k for k in self._order if k.startswith(MS.KEY_PREFIX)]:
+            self._base.pop(key, None)
+        self._order = [k for k in self._order if not k.startswith(MS.KEY_PREFIX)]
+        for e in self._mp_scene_entities(self.scene):
+            self._base[e.key] = e
+            self._order.append(e.key)
+        self.selection = [k for k in self.selection if k in self._base]
+
+    def _set_mp_rows(self, label, rows) -> bool:
+        """Replace the profile's start rows as one undo step; False when nothing changed."""
+        before = copy.deepcopy(self.profile)
+        if rows:
+            self.profile[MS.ms.PROFILE_KEY] = rows
+        else:
+            self.profile.pop(MS.ms.PROFILE_KEY, None)
+        after = copy.deepcopy(self.profile)
+        if before == after:
+            return False
+        self._undo.append(_Command(label, whole=(before, after), stamp=self._clock()))
+        del self._undo[:-UNDO_LIMIT]
+        self._redo.clear()
+        self._bump([MS.KEY_PREFIX])
+        return True
+
+    def set_mp_start(self, key, **fields) -> bool:
+        """Change fields (pos, facing, team, bsp, types) of one start."""
+        if MS.parse_key(key) is None or self.mp_start(key) is None:
+            return False
+        rows = MS.with_fields(self.mp_rows(), self.mp_source(), key, **fields)
+        return self._set_mp_rows("Edit multiplayer start", rows)
+
+    def remove_mp_start(self, key) -> bool:
+        """Take a start out of the game (an added start is deleted)."""
+        if MS.parse_key(key) is None or self.mp_start(key) is None:
+            return False
+        return self._set_mp_rows("Remove multiplayer start", MS.with_removed(self.mp_rows(), self.mp_source(), key))
+
+    def reset_mp_start(self, key) -> bool:
+        """Forget every edit of a source start (puts a removed one back)."""
+        if MS.parse_key(key) is None:
+            return False
+        return self._set_mp_rows("Reset multiplayer start", MS.with_reset(self.mp_rows(), key))
+
+    def add_mp_start(self, pos, bsp=0, facing=0.0):
+        """Add a start at `pos`; returns its key."""
+        rows = MS.with_added(self.mp_rows(), pos, facing=facing, bsp=bsp)
+        if not self._set_mp_rows("Add multiplayer start", rows):
+            return None
+        added = sum(1 for r in rows if "index" not in r)
+        return f"{MS.KEY_PREFIX}{MS.NEW_PREFIX}{added - 1}"
+
     def _bump(self, keys=()):
         self.revision += 1
         self._issue_cache = None
+        self._sync_mp_entities()
         if self.autosave:
             self._autosave()
         self._emit("profile", list(keys))
@@ -721,6 +809,7 @@ class EditorState:
             gameplay = getattr(self.catalog, "gameplay", None)
             if gameplay is not None:
                 ents += list(gameplay(ref.bsp))
+            ents += self._mp_scene_entities(ref)
         else:
             self._timeline = self.catalog.timeline(ref.name)
             ents = self._timeline.all_entities()
@@ -1023,7 +1112,8 @@ class EditorState:
             e.disabled = bool(row.get("disabled")) if row else False
         elif e.source == "gameplay":
             e.override = None
-            e.disabled = bool(row.get("disabled")) if row else False
+            if e.kind != "mpstart":      # a start's removal is its own profile row (mp_starts)
+                e.disabled = bool(row.get("disabled")) if row else False
             if row and row.get("model_tag") is not None:      # an AI spawn drawn with another model
                 e.model_tag = int(row["model_tag"])
                 e.model_name = self.catalog.model_name(e.model_tag) or row.get("model_name", "")
@@ -2232,12 +2322,6 @@ class EditorState:
         bad = {k for r in (*need, *excl) for k in r.keys}
         return ConvertPlan(move, need, excl, [k for k in move if k not in bad])
 
-    def bake_plan(self, requirements):
-        """BakePlanSet (bake.py) for the bakeable requirements, from this working profile."""
-        from . import bake
-        return bake.plan_bakes(self.ctx, [r for r in requirements if r.can_bake], self.profile, assets=self.assets,
-                               working_is_pinned=not self.dirty_vs_pinned)
-
     # --------------------------------------------------------------------------------------------- shared fields
     def swap_candidates(self, tag, kind=None, show_all=False) -> list:
         """[(tag, name)] models a cutscene actor may be swapped to: the families the actor's kind normally uses
@@ -2261,7 +2345,7 @@ class EditorState:
         mixed_sources = len(sources) > 1
         none_field = Field(False)
         if n == 0:
-            return SharedFields(0, header, (), False, [], [], Field(False), MIXED, none_field, Field(False), [], Field(False), [])
+            return SharedFields(0, header, (), False, [], [], Field(False), MIXED, none_field, Field(False), [], [])
 
         def common(values):
             values = list(values)
@@ -2330,7 +2414,7 @@ class EditorState:
                 notes.append("Gameplay markers are what the Dreamcast package holds (campaign/<map>.dccp); they are read only here. "
                              "Removing a spawn is your choice, not OpenCE's (scripts see the squad member as never placed).")
             return SharedFields(n, header, sources, mixed_sources, info, [], Field(False), shown, model_f, Field(False),
-                                [], Field(False), notes, Field(False), enabled_f, lod_f,
+                                [], notes, Field(False), enabled_f, lod_f,
                                 lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
         info = [("What", common(category_of(e) for e in ents)), ("Name", common(e.label for e in ents)),
                 ("Kind", common(e.kind for e in ents)), ("Model", common(short_name(e.model_name) or "(no model)" for e in ents))]
@@ -2479,14 +2563,8 @@ class EditorState:
 
         # -- cards
         cards = self.card_requirements(keys)
-        bakeable = [r for r in cards if r.can_bake]
-        bake_all = Field(bool(bakeable), True, len(bakeable))
-        if not bakeable:
-            blocked = [r for r in cards if r.excluded]
-            if blocked:
-                bake_all = Field(True, False, 0, blocked[0].reason)
         return SharedFields(n, header, sources, mixed_sources, info, extras, representation, shown, model_f, variant_f,
-                            cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f, hero_f, halo_f,
+                            cards, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f, hero_f, halo_f,
                             nodraw=nodraw_f, lights=lights_f, lightmask=lightmask_f, lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
 
     # ------------------------------------------------------------------------------------------------ outliner
@@ -2567,7 +2645,9 @@ class EditorState:
         where = e.scene if e.source == "cutscene" else e.bsp_name
         if where:
             parts.append(where)
-        if e.source == "gameplay" and (e.marker is None or e.marker.spawn_id is None):
+        if e.kind == "mpstart":
+            parts.append("removed from the game" if e.disabled else "multiplayer start")
+        elif e.source == "gameplay" and (e.marker is None or e.marker.spawn_id is None):
             parts.append("mission marker (read only)")
         elif e.model_tag is not None:
             look = "flat picture (card)" if e.shown_as == "card" else "3D model"

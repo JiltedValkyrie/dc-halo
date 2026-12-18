@@ -10386,8 +10386,8 @@
    "tr": "Un."
   },
   {
-   "text": "Online needs a listed score and a Halo CE map.",
-   "tr": "En ligne : score répertorié et carte Halo CE requis."
+   "text": "Online needs a listed score and a supported map.",
+   "tr": "En ligne : score répertorié et carte prise en charge requis."
   },
   {
    "text": "Online play is not set up on this console.",
@@ -21337,6 +21337,18 @@
 {
 "text": "[Tap %s]",
 "tr": "[Appuyer %s]"
+},
+{
+"text": "Next match %s (%s) starts in %us",
+"tr": "Prochain match %s (%s) dans %us"
+},
+{
+"text": "Next match starts in %us",
+"tr": "Prochain match dans %us"
+},
+{
+"text": "Waiting for the next match",
+"tr": "En attente du prochain match"
 }
 ]
 }

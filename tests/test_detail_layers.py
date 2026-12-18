@@ -181,7 +181,9 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(cb.DETAIL_LAYER.unpack_from(data, off + 20), cb.DETAIL_NONE)
 
     def read(self, data):
-        with tempfile.TemporaryDirectory() as d:
+        scratch = Path(r"J:\dev\kosmos-scratch\tmp")
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as d:
             p = Path(d) / "t.dcb"
             p.write_bytes(bytes(data))
             return F.read_dcb(p)
@@ -212,6 +214,49 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(len(out), len(data))
         self.assertEqual(struct.unpack_from("<IH", out, 128 + 8), (30, 0))
         self.assertEqual(out[108:], data[108:128] + out[128:128 + 16] + data[144:])   # header spare words + blob untouched
+
+
+class GrainKillTests(unittest.TestCase):
+    def layers(self, name, map_name):
+        sh = senv(primary=bitmap(5), base=bitmap(4), micro=bitmap(7))
+        sh.path = "levels\\test\\shaders\\" + name
+        with mock.patch.object(cb, "TORCH_MAP", map_name):
+            return cb.detail_layers(sh, 0, 1.0)
+
+    def test_a30_structure_is_left_out(self):
+        for name in ("metal panels generic ext", "tubes ext", "metal plate floor ext"):
+            self.assertEqual(self.layers(name, "a30"), [cb.DETAIL_NONE, cb.DETAIL_NONE], name)
+
+    def test_cliff_metal_is_left_out_everywhere(self):
+        for map_name in ("a30", "b40", "c40"):
+            layers = self.layers("b40_cliffmetal", map_name)
+            self.assertEqual(layers, [cb.DETAIL_NONE, cb.DETAIL_NONE])
+
+    def test_other_structure_is_marked_for_the_preset(self):
+        for name in ("metal panels generic ext", "covenant cor floor", "b40_bridgeramp"):
+            l0, l1 = self.layers(name, "b40")
+            self.assertEqual(l0[0], 5, name)
+            self.assertTrue(l0[4] & cb.DETAIL_LAYER_STRUCTURE, name)
+            self.assertTrue(l1[4] & cb.DETAIL_LAYER_STRUCTURE, name)
+
+    def test_terrain_and_decals_are_untouched(self):
+        for map_name in ("a30", "b40"):
+            names = ("cliff rock", "cell01_ground", "swamp_b_underwater",
+                     "sidewinder ice", "deckdecals")
+            for name in names:
+                l0 = self.layers(name, map_name)[0]
+                self.assertEqual(l0[0], 5, name)
+                self.assertFalse(l0[4] & cb.DETAIL_LAYER_STRUCTURE, name)
+
+    def test_a_word_inside_a_word_is_not_terrain(self):
+        self.assertEqual(self.layers("street lamp", "b40"), self.layers("metal plate floor", "b40"))
+        self.assertEqual(self.layers("street lamp", "a30"), [cb.DETAIL_NONE, cb.DETAIL_NONE])
+
+    def test_normal_map_layer_survives(self):
+        bump = (9, 1.0, 1.0, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_LAYER_BUMP)
+        layers = [(5, 1.0, 1.0, 0.0, 0), bump]
+        self.assertEqual(cb.without_grain(layers), [cb.DETAIL_NONE, bump])
+        self.assertEqual(cb.mark_structure(layers)[1], bump)
 
 
 if __name__ == "__main__":

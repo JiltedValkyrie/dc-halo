@@ -199,7 +199,7 @@ LEVEL_LINES = (
     "#define SI_NEUTRAL 0.5f",
     "#define SI_OFFSET_ARGB 0x00808080u",
     "#define SI_VERTEX_BUDGET 1500u",
-    "PROFILE_JOB(FP_DETAIL, draw_self_illum());",
+    "DETAIL_SPLIT(DS_SELFILLUM, draw_self_illum());",
     "if (si_mode) si_fill(c);",
     "if (si_oargb) return si_oargb;",
     "out->oargb = bump_parameters ? bump_parameters : si_oargb ? si_oargb : detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : ship_fog_oargb;",
