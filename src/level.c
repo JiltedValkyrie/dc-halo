@@ -9963,6 +9963,8 @@ static int16_t rocket_model = -1;
 static uint32_t rocket_tag = WPN_NONE;
 /* Rockets drawn as their model in one frame; the rest draw their light and exhaust only. */
 #define ROCKET_MODEL_DRAW_MAX 8
+/* Words per row of the pak's model table: tag, offset, size. */
+#define PAK_MODEL_ROW_WORDS 3
 #define GRENADE_DIAG_TICK 300u   /* match ticks before the row: ten seconds of drawing */
 static uint8_t grenade_diag_done;
 
@@ -10001,6 +10003,9 @@ static void grenade_diag_row(void) {
 typedef struct { uint16_t model; int16_t actor; float pos[3], r[9], scale; uint8_t lod, veil; } held_card_t;   /* actor: the holder's gameplay actor, -1 none (a drop, the player's seat, a cutscene hand); scale: the weapon object's own (a cutscene's object_set_scale, 1 else);
                                                                                                     * lod: the map editor's per-placement LOD of the carrier (PLACEMENT_LOD_*, draw_weapon_mesh) */
 static held_card_t held_cards[GP_MAX_ACTORS + GP_MAX_PICKUPS];   /* the actors' weapons, then the dropped ones (draw_held_cards) */
+#define HELD_VEIL_HIDDEN 0u   /* veil of a weapon whose holder drew nothing this frame */
+#include "held_follow.h"   /* weapons of a body with no opaque triangle */
+static held_follow_t held_follow;
 static uint32_t held_count;
 static int player_foot_placement = -1;   /* FIREFIGHT third person: the player's own body on foot this frame (firefight_player_body), -1 none: it holds his weapon (capture_player_held) */
 #define SWORD_LIGHTS_MAX 8
@@ -15745,7 +15750,7 @@ static void rocket_model_load(FILE *pakf, const uint32_t *table, uint32_t mcount
     }
     rocket_tag = d->tag;
     for (uint32_t slot = 0; slot < mcount; slot++) {
-        if (table[slot * 3] != d->model_tag)
+        if (table[slot * PAK_MODEL_ROW_WORDS] != d->model_tag)
             continue;
         if (loaded_as[slot] < 0) {
             model_t *m = load_slot(pakf, table, slot, d->model_tag);
@@ -19507,6 +19512,7 @@ static void sword_lights_update(void) {
     sword_light_count = 0;
     for (uint32_t k = 0; k < held_count && k < GP_MAX_ACTORS && sword_light_count < SWORD_LIGHTS_MAX; k++) {
         const held_card_t *h = &held_cards[k];
+        if (h->actor >= 0 && h->veil == HELD_VEIL_HIDDEN) continue;   /* no blade light */
         if (h->model >= model_count || !models[h->model].sh4der_mask) continue;
         sh4der_blade_frame_t f;
         if (!sh4der_blade_prepare(&f, sh4der_blade_params_now(), sh4der_tick() + (h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u), 1.0f)) continue;   /* the light breathes with her tuned pulse */
@@ -23185,6 +23191,20 @@ static float held_veil(const held_card_t *h) {
     return (float)h->veil * HELD_VEIL_SCALE;
 }
 
+/* Hides the weapons held_cards[from .. to) of a body that drew nothing this frame.
+ * OpenCE draws an attached weapon inside its parent's object entry (render_objects.c:696-701). */
+static void held_hide_range(uint32_t from, uint32_t to) {
+    for (uint32_t k = from; k < to; k++)
+        held_cards[k].veil = HELD_VEIL_HIDDEN;
+}
+
+/* End of the translucent pass: hide the weapons of every body left on the list (held_follow.h). */
+static void held_follow_hide(void) {
+    for (uint32_t i = 0; i < held_follow.count; i++)
+        held_hide_range(held_follow.entry[i].from, held_follow.entry[i].to);
+    held_follow.count = 0;
+}
+
 /* How far a placement is considered: a card-capable placement with a resident atlas out to CARD_FAR, the rest MODEL_FAR,
  * unless the .pl row carries its own draw distance (placement_t.cull, tenths of a wu; cinematics ignore it, draw_models
  * never applies reach there). */
@@ -23316,12 +23336,14 @@ static int vehicle_reach_exempt(int slot) {
  * so the turret and its rider show and fade together.
  */
 #define TURRET_RIDER_REACH_WU 50.0f
+/* vehicle.h rider[]: the value of an actor in a seat (1 the player, 3 a cargo vehicle). */
+#define VEHICLE_RIDER_ACTOR 2
 static int vehicle_turret_enemy_manned(int slot) {
     const vehicle_t *v = &vehicles.v[slot];
     if (v->type >= vehicle_defs.type_count) return 0;
     if (!vehicle_type_fixed(&vehicle_defs.types[v->type])) return 0;
     for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
-        if (v->rider[s] != 2 || !v->rider_actor[s]) continue;
+        if (v->rider[s] != VEHICLE_RIDER_ACTOR || !v->rider_actor[s]) continue;
         if (v->rider_actor[s] > GP_MAX_ACTORS) continue;
         if (faction_hostile_to_player(gameplay.actors[v->rider_actor[s] - 1].faction)) return 1;
     }
@@ -23331,7 +23353,7 @@ static int vehicle_turret_enemy_manned(int slot) {
  * The result is min(max(slider, TURRET_RIDER_REACH_WU), far clip). FIREFIGHT keeps the slider. */
 static float vehicle_seat_reach(int slot) {
     if (firefight_mode || !vehicle_turret_enemy_manned(slot)) return object_reach();
-    return shz_fminf(shz_fmaxf(object_reach(), TURRET_RIDER_REACH_WU), far_gameplay);
+    return shz_clampf(object_reach(), TURRET_RIDER_REACH_WU, far_gameplay);
 }
 
 /* The reach the OBJECT DISTANCE rules give a placement, in wu; 0 when none applies (then MODEL_FAR / CARD_FAR / the .pl cull stand). *fades: 1 when
@@ -23873,6 +23895,15 @@ static void capture_bot_held(model_t *m, const placement_t *pl, const anim_mat_t
     dce_memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
     held_muzzle_capture(&models[w], &world, skin != NULL, b->actor, a->weapon);
+}
+
+/* The weapon in the hand of another unit: a campaign or match actor (capture_held), or a
+ * Firefight bot (capture_bot_held). */
+static void capture_other_held(const placement_t *pl, const anim_mat_t *skin) {
+    if (pl->actor >= 0)
+        capture_held(&models[pl->model], pl, skin);
+    else
+        capture_bot_held(&models[pl->model], pl, skin);
 }
 
 /* An armed actor drawn as its own card (or whose pose is the bind pose, far away): the weapon still goes to the hand of the bind pose. */
@@ -24524,6 +24555,7 @@ static void draw_models(int translucent) {
         door_stamp++;   /* the door gate asks the previous pass's stamp of door_drawn */
         card_count = 0;
         held_diag_frame();   /* last frame's armed bodies (the console row), then count again */
+        held_follow.count = 0;
         held_count = 0;
         monitor_eyes.count = 0;   /* #102 this frame's Spark eyes (monitor_eye_capture) */
         vehicle_tris_frame = 0;
@@ -25144,6 +25176,10 @@ static void draw_models(int translucent) {
         if (BEAM_ANY(m)) frame_far_z = shz_fmaxf(frame_far_z, BEAM_FAR_WU);   /* #194c: its triangles never cut at the DRAW DISTANCE far clip */
 #endif
         draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl_variant_key(pl));
+        /* No triangle of the body went out: culled, over budget or no texture. */
+        const int body_drew = frame_triangles != tris_before;
+        if (translucent && body_drew)
+            held_follow_drew(&held_follow, placement_order[k].i);
         draw_hide_mask = 0;
         if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
 #undef sx_dm
@@ -25186,10 +25222,23 @@ static void draw_models(int translucent) {
                 hot_model[slot].tag = m->tag; hot_model[slot].tris = tris; hot_model[slot].dist = shz_sqrtf(dist2); hot_model[slot].cluster = pl->cluster;
             }
         }
-        if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held(m, pl, posed ? skin : NULL);
-        else if (!translucent && pl->bot && !cinema_mode) capture_bot_held(&models[pl->model], pl, posed ? skin : NULL);
+        /* A weapon held by another unit is drawn only with its body. The body draws in the opaque
+         * pass, or, when it fades (a cloak, a fade-in), in the translucent pass only. */
+        const int other_held = !cinema_mode && (pl->actor >= 0 || pl->bot) &&
+                               (!translucent || fade < 1.0f);
+        const uint32_t held_from = held_count;
+        if (other_held)
+            capture_other_held(pl, posed ? skin : NULL);
         else if (!translucent && pl->seated && (int)placement_order[k].i == player_seat_placement && !cinema_mode) capture_player_held(&models[pl->model], pl, posed ? skin : NULL, 1);   /* 9c_hog_passenger_fire */
         else if (!translucent && (int)placement_order[k].i == player_foot_placement && !pl->corpse && !cinema_mode) capture_player_held(&models[pl->model], pl, posed ? skin : NULL, 0);   /* the third person player on foot */
+        if (other_held && !body_drew) {
+            if (translucent) {
+                held_hide_range(held_from, held_count);
+            } else if (!held_follow_add(&held_follow, placement_order[k].i, held_from,
+                                        held_count)) {
+                held_hide_range(held_from, held_count);
+            }
+        }
 #if DETAIL_PASS
         /* Object detail: only a placement drawn whole (verts_left never fell to draw_part's stop, else the layer would land on
          * whatever lies behind a missing triangle), opaque (not fading) and unposed (draw_detail rebuilds the bind-pose draw_ctx: same z), as far as
@@ -25448,6 +25497,7 @@ static void draw_held_cards(uint32_t argb) {
 static void ff_draw_missing_sprites(void);
 static void ff_loot_collect(void);
 static void draw_cards(void) {
+    held_follow_hide();   /* bodies that drew nothing lose their weapons */
     frame_cards = 0;
     float b = brightness < 1.0f ? brightness : 1.0f;
     uint32_t grey = (uint32_t)(b * 255.0f);
@@ -28236,7 +28286,8 @@ static void proj_flight_dir(uint32_t i, const gameplay_projectile_t *pr, float o
 /* The rocket's model, drawn as a mesh like a held weapon (draw_weapon_mesh).
  * The frame's forward axis (column 0) follows the flight; a stuck rocket keeps its last one. */
 static void draw_rocket_model(uint32_t i, const gameplay_projectile_t *pr, const float head[3]) {
-    float fwd[3], r[9];
+    float fwd[3];
+    float r[9];
     proj_flight_dir(i, pr, fwd);
     fx_frame_from_forward(fwd, r);
     draw_weapon_mesh(rocket_model, head, r, PLACEMENT_LOD_AUTO, 1.0f);
@@ -28475,8 +28526,7 @@ static const float att_reach_by_tier[4] = { 15.0f, 25.0f, 19.7f, 0.0f };   /* wu
 /* Projectile attachments (owner_kind 5: tools/assets/export_attachments.py PROJECTILE_EMITTERS; proj_att_update). One slot per live projectile that has a
  * template, after the cinematic slots. PROJ_EMIT_SLOTS 6 slots are shared by every tagged
  * projectile: a rocket takes 2 (its two templates), a grenade or a charged bolt takes 1.
- * A Wraith mortar makes about 110 particles at full rate (its generators' counts times
- * their lifetimes, the tag values), so two in flight fill about 220 of the pool's FX_MAX 256.
+ * The pool is FX_MAX 256 particles; a Wraith mortar at full rate makes about 110 of them.
  * A projectile that finds no free slot draws no exhaust (serial row PROJ SLOTS). */
 #define ATT_OWNER_PROJECTILE 5
 #define PROJ_EMIT_SLOTS 6
@@ -28486,7 +28536,7 @@ static uint32_t att_proj_tag[PROJ_TEMPLATES], att_proj_def[PROJ_TEMPLATES];   /*
 static uint16_t att_proj_light[PROJ_TEMPLATES];   /* per template: the light volume's first points row (FX_LIGHT_ROWS), 0xFFFF none */
 static struct { uint32_t serial, stamp; int16_t owner; uint8_t live, tmpl; float dir[3]; } proj_slot[PROJ_EMIT_SLOTS];   /* owner: the gameplay projectile slot; tmpl: the template; stamp: the last frame it ran; dir: the flight direction */
 static uint32_t proj_stamp;
-/* the slot rows of a load, below with proj_run */
+/* Clears the slot row counts at each load; defined above proj_run. */
 static void proj_slot_stats_reset(void);
 
 #endif
@@ -28737,10 +28787,9 @@ static void att_effect_start(uint32_t tag, const float pos[3], float yaw_, float
     if (warned != tag + 1) { warned = tag + 1; printf("ATT effect tag %lu has no scripted instance in this BSP (rerun export_attachments)\n", (unsigned long)tag); }
 }
 
-/* A projectile's own detonation effect (weapons.bin v20, the Wraith mortar: projectile_effects.py),
- * started where it bursts through the scripted effect path above. OpenCE items/projectiles.c
- * :1358 reads the effect, :1438-1439 starts it. A projectile with none (WPN_NONE) draws only
- * the fireball of fx_blast. */
+/* A projectile's own detonation effect, started where it bursts (the scripted effect path
+ * above). OpenCE items/projectiles.c:1358 reads it, :1438-1439 starts it. With none
+ * (WPN_NONE) only the fx_blast fireball draws. */
 static void projectile_effect_start(uint32_t def, const float pos[3]) {
     const wpn_projectile_def_t *p = weapon_projectile(def);
     const uint32_t tag = p ? wpn_projectile_effect_tag(p) : WPN_NONE;
@@ -28863,7 +28912,8 @@ static void proj_flight_dir(uint32_t i, const gameplay_projectile_t *pr, float o
  * Peak: the most slots in use at once; a row each time it rises (at most PROJ_EMIT_SLOTS rows).
  * Refused: attempts that found every slot full; a row for the first PROJ_SLOT_DROP_ROWS. */
 #define PROJ_SLOT_DROP_ROWS 4u
-static unsigned proj_slot_peak, proj_slot_drops;
+static unsigned proj_slot_peak;
+static unsigned proj_slot_drops;
 
 static void proj_slot_stats_reset(void) {
     proj_slot_peak = 0;
@@ -28894,7 +28944,8 @@ static void proj_run(uint32_t i, const gameplay_projectile_t *pr, uint32_t k, un
         if (proj_slot[q].live && proj_slot[q].owner == (int16_t)i && proj_slot[q].tmpl == (uint8_t)k && proj_slot[q].serial == pr->serial) s = (int)q;
     if (s < 0) {   /* a new projectile (or template): a free slot starts its effect where it is */
         for (uint32_t q = 0; q < PROJ_EMIT_SLOTS && s < 0; q++) if (!proj_slot[q].live) s = (int)q;
-        if (s < 0) { /* every slot in use: this attachment draws nothing until one frees */
+        if (s < 0) {
+            /* every slot in use: this attachment draws nothing until one frees */
             proj_slot_stats_dropped(i);
             return;
         }
@@ -57973,9 +58024,10 @@ static void mp_level_arena_loops(void) {
     }
     /* One row a load: the arena loop block that did not fit, the headroom it had to leave and
      * the free AICA KB. "NOT loaded" keeps the row on the error tier. */
+    const char *reason = vehsound_late_refused();
     printf("MP ARENA LOOPS: %s NOT loaded (%u KB headroom kept), "
            "%lu B resident, AICA %lu KB free\n",
-           vehsound_late_refused(), (unsigned)(MP_ARENA_LOOP_HEADROOM / 1024u),
+           reason ? reason : "refused", (unsigned)(MP_ARENA_LOOP_HEADROOM / 1024u),
            (unsigned long)bytes, (unsigned long)(free_bytes / 1024));
 }
 #endif
@@ -58089,7 +58141,8 @@ MP_NV_SMALL static unsigned mp_level_seat_kind(const vehicle_t *v, int s) {   /*
     return (f & DCVH_SEAT_GUNNER) ? MP_RIDE_GUN : MP_RIDE_PASS;
 }
 /* The vehicle types a bot may board: the ground vehicles a player drives or guns, and the
- * Banshee (an alien fighter on the new physics law, flown by its driver through mp_bot_fly). */
+ * alien fighter (the Banshee) unless its type keeps the old flight physics. A bot flies it
+ * through mp_bot_fly. */
 static int mp_level_bot_type_boardable(const dcvh_type_t *t) {
     if (t->vehicle_type == DCVH_VEHICLE_HUMAN_JEEP || t->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT ||
             t->vehicle_type == DCVH_VEHICLE_HUMAN_TANK || t->vehicle_type == DCVH_VEHICLE_TURRET)
@@ -58108,10 +58161,9 @@ static unsigned mp_level_bot_rideable(const vehicle_t *v) {
     for (int s = 0; s < t->seat_count && s < (int)MP_NV_SEATS; s++) if (!v->rider[s]) free |= mp_level_seat_kind(v, s);
     return free;
 }
-/* Where a bot walks to board ride row vi: the entry of the free seat it would take first (the
- * wheel, else any free seat), so it stands beside the door. The bounding centre is no goal: on a
- * big hull (the Scorpion 2.2 wu, the Wraith 1.7 wu) a bot that walks to the centre stands outside
- * the hull, too far from the door for the board check (VEHICLE_ENTER_DISTANCE, 1 wu). */
+/* Where a bot walks to board vehicle v: the entry of the first free seat (the wheel, else any
+ * free seat), so it stands by the door. Not the bounding centre: on a big hull the centre is
+ * outside it, past the board reach (VEHICLE_ENTER_DISTANCE). */
 static void mp_level_bot_ride_point(const vehicle_t *v, float out[3]) {
     const dcvh_type_t *t = &vehicle_defs.types[v->type];
     const int count = t->seat_count < (int)MP_NV_SEATS ? t->seat_count : (int)MP_NV_SEATS;
@@ -60371,6 +60423,9 @@ static void mp_level_bot_sight_row(mp_run_t *r, int b, const gameplay_actor_t *a
            ff_bot_los(NULL, pa, pb) ? "clear" : "blocked");
 }
 
+/* Height above the target's known position that a bot's grenade aims at (OpenCE
+ * actor_combat.c:805 find_grenade_target). */
+#define BOT_GRENADE_AIM_LIFT 0.2f
 static void mp_level_bot_act(mp_run_t *r, int p) {
     const int s = mp_level_bot_slot(p), b = p - 1;
     if (s < 0) {   /* a death in the wind-up cancels the throw (units.c:2856-2857) */
@@ -60444,10 +60499,10 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     const int throwing = gthrow_busy(gt);
     if (throwing && gthrow_step(gt, now) == GTHROW_EV_RELEASE) {
         const float *k = r->bot[b].known;
-        /* the body + 0.2, as actor_combat.c:805 find_grenade_target (gameplay.c
-         * grenade_consider), plus the throw's error. */
+        /* the body plus BOT_GRENADE_AIM_LIFT (gameplay.c grenade_consider), plus the
+         * throw's error. */
         const float to[3] = { k[0] + r->bot[b].throw_off[0], k[1] + r->bot[b].throw_off[1],
-            k[2] + 0.2f };
+            k[2] + BOT_GRENADE_AIM_LIFT };
         const unsigned type = r->gren[b] ? 0u : 1u;   /* a bot carries one kind: the arena's */
         uint8_t *left = type ? &r->plasma[b] : &r->gren[b];
         if (*left && gameplay_mp_bot_throw(&gameplay, s, eye, to, type)) {

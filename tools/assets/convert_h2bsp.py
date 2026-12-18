@@ -1333,14 +1333,15 @@ def object_collision(mp, kinds=("scenery", "crate"), skip=()):
     return out
 
 
-# Footstep material of a Halo 2 collision shader, read from its NAME. Halo: DCE DEPARTURE,
-# no OpenCE counterpart: the cache drops the shader's material name, so this matches keywords.
+# Footstep material of a Halo 2 collision shader, read from its NAME. There is no OpenCE
+# counterpart: the cache drops the shader's material name, so this matches keywords.
 # The result is a CE material type (globals list: 0 dirt, 1 sand, 2 stone, 4 wood, 5 metal
 # hollow, 6 metal thin, 7 metal thick, 9 glass, 28 water). The first match wins. A rule that
 # gives None (invisible walls, campfire ash) is NONE: silent, as in OpenCE. A name that no
 # rule matches takes H2_FOOT_DEFAULT.
-# The rules were confirmed on the 36 collision shader names of zanzibar.map. Most names of
-# the other arenas match no rule. UNVERIFIED against Halo 2's own material tags (not cached).
+# The keywords were checked against the 36 collision shader names of zanzibar.map. Most names
+# of the other arenas match no rule. Halo 2's own material tags are not in the cache, so the
+# types are not checked against them.
 H2_FOOT_RULES = (
     ("invisible", None), ("campfromansign", None),
     ("puddle", 28), ("shallow", 28),

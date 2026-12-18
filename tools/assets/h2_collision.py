@@ -33,6 +33,7 @@ NONE32, LEAF = 0xFFFFFFFF, 0x80000000
 EPS = 1e-3
 TOUCH = 1e-4   # a region this close to a plane counts as touching it
 SURFACE_MATERIALS = False   # on only inside convert_h2bsp.collision_files for an arena bake
+SURFACE_FLAGS_KEPT = 0x7   # surface flag bits kept: 1 two sided, 2 invisible, 4 climbable
 CE_SIZES = (12, 16, 8, 8, 20, 12, 24, 16)   # nodes, planes, leaves, refs, bsp2d nodes, surfaces, edges, vertices (collision_features.Bsp.SIZES)
 
 
@@ -62,6 +63,15 @@ def _surface_material(raw: int, b: "h2bsp.Bsp", level: bool) -> int:
     if not (SURFACE_MATERIALS and level):
         return -1
     return len(b.coll_shaders) if raw == -1 else raw
+
+
+def _surface_row(r, b: "h2bsp.Bsp", level: bool) -> tuple:
+    """The surf row (plane, first edge, flags, breakable, material) of one 8 byte surface record."""
+    plane = _plane(int(r[0:2].view("<i2")[0]))
+    first_edge = int(r[2:4].view("<i2")[0])
+    flags = int(r[4]) & SURFACE_FLAGS_KEPT
+    material = _surface_material(int(r[6:8].view("<i2")[0]), b, level)
+    return (plane, first_edge, flags, 0, material)
 
 
 def read_tables(b: "h2bsp.Bsp", element: int, level: bool = False) -> dict:
@@ -96,9 +106,7 @@ def read_tables(b: "h2bsp.Bsp", element: int, level: bool = False) -> dict:
     t["n2"] = [(float(a), float(b_), float(d), _child16(l), _child16(r)) for (a, b_, d), (l, r) in zip(f3, ch)]
     n, o = blk(0x28)
     sf = np.frombuffer(m, np.uint8, n * 8, o).reshape(-1, 8) if n else np.zeros((0, 8), np.uint8)
-    t["surf"] = [(_plane(int(r[0:2].view("<i2")[0])), int(r[2:4].view("<i2")[0]),
-                  int(r[4]) & 0x7, 0, _surface_material(int(r[6:8].view("<i2")[0]), b, level))
-                 for r in sf]
+    t["surf"] = [_surface_row(r, b, level) for r in sf]
     # The arena's .dcc reads these indices: each names a shader, or the one past the list.
     if SURFACE_MATERIALS and level:
         bad = sum(1 for x in t["surf"] if not (x[4] == -1 or 0 <= x[4] <= len(b.coll_shaders)))

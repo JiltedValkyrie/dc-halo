@@ -200,93 +200,134 @@ static void test_flights(void) {
     CHECK(vehicle_record_play(&vs, &defs, mid, 902, VEH_REC_PILOT_DIES) == 0 && vs.v[mid].path_state == VEH_PATH_NONE, "no flight for a mid banshee");
 }
 
+#define UNFLOWN_SETTLE_TICKS 5000        /* the cap for a flight or a fall to finish */
+#define UNFLOWN_DROP_TICKS 1000          /* a ship dropped from the air lands within this */
+#define UNFLOWN_REST_TOL 0.01f           /* how close a resting centre is to floor + sphere */
+#define UNFLOWN_HELD_TICKS 200           /* a piloted ship is run this long: it must not move */
+#define UNFLOWN_PILOT_SPAWN 41           /* the spawn index of the actor in the seat */
+#define UNFLOWN_FLIGHT_REC 900           /* a hover flight for a Banshee */
+#define UNFLOWN_SECOND_FLIGHT_REC 901    /* a second hover flight, from the floor */
+#define UNFLOWN_PELICAN_REC 51           /* a hover flight for a Pelican */
+
+static const float unflown_zero[3] = { 0.0f, 0.0f, 0.0f };
+static const float unflown_high[3] = { 0.0f, 0.0f, 80.0f };
+
+/* Run the world until the ship rests, or cap ticks pass. Returns the ticks run. */
+static int run_until_rest(vehicle_t *v, int cap) {
+    int ticks = 0;
+    while (!v->at_rest && ticks < cap) {
+        vehicles_update(&vs, &defs, &world, NULL, NULL);
+        ticks++;
+    }
+    return ticks;
+}
+
+/* Run the world while the ship flies its path, or cap ticks pass. Returns the ticks run. */
+static int run_while_flying(vehicle_t *v, int cap) {
+    int ticks = 0;
+    while (v->path_state == VEH_PATH_PLAY && ticks < cap) {
+        vehicles_update(&vs, &defs, &world, NULL, NULL);
+        ticks++;
+    }
+    return ticks;
+}
+
+/* A parked Banshee, nobody in its seat, drops onto the floor at z 20. Returns its index. */
+static int check_parked_ship_drops(void) {
+    floor_z = 20.0f;
+    const int parked = vehicle_create(&vs, &defs, &world, placement_of_name("pass1"),
+                                      unflown_high, unflown_zero, 0);
+    vehicle_t *p = &vs.v[parked];
+    const int ticks = run_until_rest(p, UNFLOWN_DROP_TICKS);
+    CHECK(p->at_rest && shz_fabsf(p->com[2] - (floor_z + VEHICLE_WRECK_RADIUS)) < UNFLOWN_REST_TOL,
+          "a parked Banshee nobody flies drops to the floor: z %.3f, %d ticks", p->com[2], ticks);
+    return parked;
+}
+
+/* A pilot in the seat holds the ship where it is. Returns its index; the ship stays alive. */
+static int check_piloted_ship_holds(void) {
+    const uint16_t spawn = UNFLOWN_PILOT_SPAWN;
+    const int held = vehicle_create(&vs, &defs, &world, placement_of_name("pass2"),
+                                    unflown_high, unflown_zero, 0);
+    CHECK(vehicle_ride_load(&vs, &defs, held, 1u, &spawn, 1) == 1, "pilot for the held ship");
+    const float held_z = vs.v[held].com[2];
+    for (int k = 0; k < UNFLOWN_HELD_TICKS; k++) {
+        vehicles_update(&vs, &defs, &world, NULL, NULL);
+    }
+    CHECK(vs.v[held].com[2] == held_z && vs.v[held].pilot == VEH_PILOT_SEATED,
+          "with a pilot in the seat it holds: z %.3f", vs.v[held].com[2]);
+    return held;
+}
+
+/* A flight for an empty ship ends in a hold, then the ship drops. Returns its index. */
+static int check_flight_then_drop(void) {
+    const int pl = placement_of_name("pass1");
+    const int flown = vehicle_create(&vs, &defs, &world, pl, NULL, NULL, 0);
+    vehicle_t *f = &vs.v[flown];
+    float first[3];
+    vehicle_path_start(&defs, row_of(pl, UNFLOWN_FLIGHT_REC), first);
+    vehicle_teleport(&vs, flown, first, 0.0f, 0.0f);
+    CHECK(vehicle_record_play(&vs, &defs, flown, UNFLOWN_FLIGHT_REC, VEH_REC_HOVER) > 0,
+          "a flight for the empty ship");
+    run_while_flying(f, UNFLOWN_SETTLE_TICKS);
+    CHECK(f->path_state == VEH_PATH_NONE && (f->flags & VEH_F_HOVER), "the flight ends in a hold");
+    floor_z = f->com[2] - 30.0f;
+    const int ticks = run_until_rest(f, UNFLOWN_SETTLE_TICKS);
+    CHECK(f->at_rest && shz_fabsf(f->com[2] - (floor_z + VEHICLE_WRECK_RADIUS)) < UNFLOWN_REST_TOL,
+          "the hold ends with nobody in the seat: z %.3f, %d ticks", f->com[2], ticks);
+    return flown;
+}
+
+/* A landed Banshee that flies a hold path drops again when the path ends. */
+static void check_landed_flight_drops_again(void) {
+    floor_z = 20.0f;
+    const int landed = vehicle_create(&vs, &defs, &world, placement_of_name("pass2"),
+                                      unflown_high, unflown_zero, 0);
+    vehicle_t *l = &vs.v[landed];
+    run_until_rest(l, UNFLOWN_DROP_TICKS);
+    CHECK(l->at_rest, "the second empty ship lands first");
+    CHECK(vehicle_record_play(&vs, &defs, landed, UNFLOWN_SECOND_FLIGHT_REC, VEH_REC_HOVER) > 0,
+          "a hold flight from the floor");
+    run_while_flying(l, UNFLOWN_SETTLE_TICKS);
+    run_until_rest(l, UNFLOWN_SETTLE_TICKS);
+    CHECK(l->at_rest && shz_fabsf(l->com[2] - (floor_z + VEHICLE_WRECK_RADIUS)) < UNFLOWN_REST_TOL,
+          "after its hold it drops again: z %.3f", l->com[2]);
+}
+
+/* The path end resets the landing of a Banshee only: a Pelican keeps its at_rest. */
+static void check_pelican_keeps_landing(void) {
+    int pelican_pl = -1;
+    for (unsigned k = 0; k < defs.placement_count && pelican_pl < 0; k++) {
+        if (defs.placements[k].type == PELICAN) {
+            pelican_pl = (int)k;
+        }
+    }
+    const int pv = vehicle_create(&vs, &defs, &world, pelican_pl, NULL, NULL, 0);
+    CHECK(pv >= 0, "a Pelican placement");
+    if (pv < 0) {
+        return;
+    }
+    vs.v[pv].at_rest = 1;
+    CHECK(vehicle_record_play(&vs, &defs, pv, UNFLOWN_PELICAN_REC, VEH_REC_HOVER) > 0,
+          "a Pelican flight");
+    run_while_flying(&vs.v[pv], UNFLOWN_SETTLE_TICKS);
+    CHECK(vs.v[pv].at_rest == 1, "a Pelican keeps its landing when its path ends");
+}
+
 /* A Banshee that nobody flies drops (seat power: units/units.c:6094-6124; the law:
  * update_alien_fighter_physics_new). A parked one, and one whose flight ends with the seat
  * empty. A pilot in the seat holds it. */
 static void test_unflown_ship_falls(void) {
     vehicles_init(&vs);
     wall_x = 1.0e9f;
-    const float zero[3] = { 0.0f, 0.0f, 0.0f };
-    const float high[3] = { 0.0f, 0.0f, 80.0f };
-    const int pl = placement_of_name("pass1");
-
-    /* parked, nobody in it: it drops onto a floor at z 20 */
-    floor_z = 20.0f;
-    const int parked = vehicle_create(&vs, &defs, &world, pl, high, zero, 0);
-    vehicle_t *p = &vs.v[parked];
-    int ticks = 0;
-    while (!p->at_rest && ticks < 1000) {
-        vehicles_update(&vs, &defs, &world, NULL, NULL);
-        ticks++;
-    }
-    CHECK(p->at_rest && fabsf(p->com[2] - (floor_z + VEHICLE_WRECK_RADIUS)) < 0.01f,
-          "a parked Banshee nobody flies drops to the floor: z %.3f, %d ticks", p->com[2], ticks);
-
-    /* a pilot in the seat holds it where it is */
-    const uint16_t spawn = 41;
-    const int held = vehicle_create(&vs, &defs, &world, placement_of_name("pass2"), high, zero, 0);
-    CHECK(vehicle_ride_load(&vs, &defs, held, 1u, &spawn, 1) == 1, "pilot for the held ship");
-    const float held_z = vs.v[held].com[2];
-    for (int k = 0; k < 200; k++) vehicles_update(&vs, &defs, &world, NULL, NULL);
-    CHECK(vs.v[held].com[2] == held_z && vs.v[held].pilot == VEH_PILOT_SEATED,
-          "with a pilot in the seat it holds: z %.3f", vs.v[held].com[2]);
-
-    /* a flight for an empty ship ends in a hold, then the ship drops */
+    const int parked = check_parked_ship_drops();
+    const int held = check_piloted_ship_holds();
     vehicle_destroy(&vs, parked);                        /* one live ship per placement */
-    const int flown = vehicle_create(&vs, &defs, &world, pl, NULL, NULL, 0);
-    vehicle_t *f = &vs.v[flown];
-    float first[3];
-    vehicle_path_start(&defs, row_of(pl, 900), first);
-    vehicle_teleport(&vs, flown, first, 0.0f, 0.0f);
-    CHECK(vehicle_record_play(&vs, &defs, flown, 900, VEH_REC_HOVER) > 0,
-          "a flight for the empty ship");
-    for (ticks = 0; f->path_state == VEH_PATH_PLAY && ticks < 5000; ticks++) {
-        vehicles_update(&vs, &defs, &world, NULL, NULL);
-    }
-    CHECK(f->path_state == VEH_PATH_NONE && (f->flags & VEH_F_HOVER), "the flight ends in a hold");
-    floor_z = f->com[2] - 30.0f;
-    for (ticks = 0; !f->at_rest && ticks < 5000; ticks++) {
-        vehicles_update(&vs, &defs, &world, NULL, NULL);
-    }
-    CHECK(f->at_rest && fabsf(f->com[2] - (floor_z + VEHICLE_WRECK_RADIUS)) < 0.01f,
-          "the hold ends with nobody in the seat: z %.3f, %d ticks", f->com[2], ticks);
-
-    /* a landed Banshee that flies a hold path drops again when the path ends */
+    const int flown = check_flight_then_drop();
     vehicle_destroy(&vs, flown);
     vehicle_destroy(&vs, held);
-    floor_z = 20.0f;
-    const int landed =
-        vehicle_create(&vs, &defs, &world, placement_of_name("pass2"), high, zero, 0);
-    vehicle_t *l = &vs.v[landed];
-    for (ticks = 0; !l->at_rest && ticks < 1000; ticks++) {
-        vehicles_update(&vs, &defs, &world, NULL, NULL);
-    }
-    CHECK(l->at_rest, "the second empty ship lands first");
-    CHECK(vehicle_record_play(&vs, &defs, landed, 901, VEH_REC_HOVER) > 0,
-          "a hold flight from the floor");
-    for (ticks = 0; l->path_state == VEH_PATH_PLAY && ticks < 5000; ticks++) {
-        vehicles_update(&vs, &defs, &world, NULL, NULL);
-    }
-    for (ticks = 0; !l->at_rest && ticks < 5000; ticks++) {
-        vehicles_update(&vs, &defs, &world, NULL, NULL);
-    }
-    CHECK(l->at_rest && fabsf(l->com[2] - (floor_z + VEHICLE_WRECK_RADIUS)) < 0.01f,
-          "after its hold it drops again: z %.3f", l->com[2]);
-
-    /* the path end resets the landing of a Banshee only: a Pelican keeps its at_rest */
-    int pelican_pl = -1;
-    for (unsigned k = 0; k < defs.placement_count && pelican_pl < 0; k++) {
-        if (defs.placements[k].type == PELICAN) pelican_pl = (int)k;
-    }
-    const int pv = vehicle_create(&vs, &defs, &world, pelican_pl, NULL, NULL, 0);
-    CHECK(pv >= 0, "a Pelican placement");
-    if (pv < 0) return;
-    vs.v[pv].at_rest = 1;
-    CHECK(vehicle_record_play(&vs, &defs, pv, 51, VEH_REC_HOVER) > 0, "a Pelican flight");
-    for (ticks = 0; vs.v[pv].path_state == VEH_PATH_PLAY && ticks < 5000; ticks++) {
-        vehicles_update(&vs, &defs, &world, NULL, NULL);
-    }
-    CHECK(vs.v[pv].at_rest == 1, "a Pelican keeps its landing when its path ends");
+    check_landed_flight_drops_again();
+    check_pelican_keeps_landing();
 }
 
 int main(int argc, char **argv) {

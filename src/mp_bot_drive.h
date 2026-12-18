@@ -43,10 +43,10 @@ static inline void mp_bot_drive(const float com[3], const float forward[3], cons
  * MP_BOT_FLY_PITCH_MAX and throttles up with the distance. The fighter's own flight law
  * (vehicle.c player_fighter_pass, fly_step) does the rest. A brain that holds (move 0) sends
  * no throttle, so the ship slows where it is. */
-#define MP_BOT_FLY_ALT_WU 3.0f
-#define MP_BOT_FLY_PITCH_MAX 0.6f
-#define MP_BOT_FLY_SLOW_WU 6.0f
-#define MP_BOT_FLY_MIN 0.35f
+#define MP_BOT_FLY_ALT_WU 3.0f          /* the nose aims this far above the goal */
+#define MP_BOT_FLY_PITCH_MAX 0.6f       /* the steepest climb or dive, in radians */
+#define MP_BOT_FLY_SLOW_WU 6.0f         /* the throttle is full from this distance on */
+#define MP_BOT_FLY_MIN 0.35f            /* the least throttle while a goal is set */
 
 static inline void mp_bot_fly(const float com[3], const mp_bot_out_t *o, net_action_t *a) {
     a->flags = 0;
@@ -64,8 +64,8 @@ static inline void mp_bot_fly(const float com[3], const mp_bot_out_t *o, net_act
     const float dx = o->move_to[0] - com[0];
     const float dy = o->move_to[1] - com[1];
     const float dz = o->move_to[2] + MP_BOT_FLY_ALT_WU - com[2];
-    const float horiz = shz_sqrtf(dx * dx + dy * dy);
-    const float dist = shz_sqrtf(horiz * horiz + dz * dz);
+    const float horiz = shz_vec2_magnitude(shz_vec2_init(dx, dy));
+    const float dist = shz_vec2_magnitude(shz_vec2_init(horiz, dz));
     a->yaw = shz_atan2f(dy, dx);
     a->pitch = shz_clampf(shz_atan2f(dz, horiz), -MP_BOT_FLY_PITCH_MAX, MP_BOT_FLY_PITCH_MAX);
     a->throttle_i = shz_clampf(dist * (1.0f / MP_BOT_FLY_SLOW_WU), MP_BOT_FLY_MIN, 1.0f);

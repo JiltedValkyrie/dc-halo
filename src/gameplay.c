@@ -5837,56 +5837,74 @@ int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
     return gameplay_collect_inventory(g, pos, &room, out, world);
 }
 
-/* Reach of a weapon or equipment pickup (OpenCE players.c player_examine_nearby_objects).
- * The unit's bounding sphere must touch the item's (objects.c objects_in_sphere). An item's
- * radius is the bounding radius of the object it is placed as: its Halo CE tag, or for a
- * Halo 2 kind the CE object it is swapped onto (tools/assets/export_netgame_h2.py H2_TO_CE).
- * A kind with no measured radius keeps the old reach. */
-#define PICKUP_RADIUS_UNRATED (-1.0f)
-#define PICKUP_RADIUS_HEALTH 0.17f   /* powerups\health pack */
-#define PICKUP_RADIUS_POWERUP 0.10f  /* over shield, active camouflage */
-#define PICKUP_RADIUS_GRENADE 0.10f  /* frag and plasma grenade */
-#define PICKUP_OLD_REACH 0.55f       /* the old reach: 0.55 wu around the floor point */
+/* Reach of a weapon or equipment pickup (OpenCE players.c player_examine_nearby_objects,
+ * objects.c objects_in_sphere): the unit's bounding sphere must touch the item's. The item's
+ * radius is the bounding radius of the object it is placed as, from the tables below. */
+#define PICKUP_RADIUS_UNRATED (-1.0f)   /* no measured radius: the old reach applies */
+#define PICKUP_RADIUS_HEALTH 0.17f      /* powerups\health pack */
+#define PICKUP_RADIUS_POWERUP 0.10f     /* over shield, active camouflage */
+#define PICKUP_RADIUS_GRENADE 0.10f     /* frag and plasma grenade */
+#define PICKUP_OLD_REACH 0.55f          /* the old reach: 0.55 wu around the floor point */
 
-/* Halo CE weapon tags, by weapon kind (weapon.h WPN_*). */
+/* Halo CE weapon tags, one radius per weapon kind. */
+#define PICKUP_RADIUS_PISTOL 0.10f
+#define PICKUP_RADIUS_RIFLE 0.60f
+#define PICKUP_RADIUS_PLASMA_PISTOL 0.20f
+#define PICKUP_RADIUS_PLASMA_RIFLE 0.20f
+#define PICKUP_RADIUS_SNIPER 0.4125f
+#define PICKUP_RADIUS_SHOTGUN 0.20f
+#define PICKUP_RADIUS_ROCKET 0.2875f
+#define PICKUP_RADIUS_NEEDLER 0.20f
+#define PICKUP_RADIUS_ENERGY_SWORD 0.15f   /* campaign sword: weapons\energy sword\energy sword */
+
+/* Halo CE ammunition tags, one radius per weapon kind. */
+#define PICKUP_RADIUS_AMMO_PISTOL 0.20f
+#define PICKUP_RADIUS_AMMO_RIFLE 0.20f
+#define PICKUP_RADIUS_AMMO_SNIPER 0.10f
+#define PICKUP_RADIUS_AMMO_SHOTGUN 0.20f
+#define PICKUP_RADIUS_AMMO_ROCKET 0.2875f
+#define PICKUP_RADIUS_AMMO_NEEDLER 0.20f
+
+/* Pickup radius of each weapon kind (weapon.h WPN_*). A Halo 2 kind is placed as the Halo CE
+ * object it is swapped onto (tools/assets/export_netgame_h2.py H2_TO_CE). */
 static const float pickup_weapon_radius[WPN_TYPES] = {
-    [WPN_PISTOL] = 0.10f,
-    [WPN_RIFLE] = 0.60f,
-    [WPN_PLASMA_PISTOL] = 0.20f,
-    [WPN_PLASMA_RIFLE] = 0.20f,
-    [WPN_SNIPER] = 0.4125f,
-    [WPN_SHOTGUN] = 0.20f,
-    [WPN_ROCKET] = 0.2875f,
-    [WPN_NEEDLER] = 0.20f,
+    [WPN_PISTOL] = PICKUP_RADIUS_PISTOL,
+    [WPN_RIFLE] = PICKUP_RADIUS_RIFLE,
+    [WPN_PLASMA_PISTOL] = PICKUP_RADIUS_PLASMA_PISTOL,
+    [WPN_PLASMA_RIFLE] = PICKUP_RADIUS_PLASMA_RIFLE,
+    [WPN_SNIPER] = PICKUP_RADIUS_SNIPER,
+    [WPN_SHOTGUN] = PICKUP_RADIUS_SHOTGUN,
+    [WPN_ROCKET] = PICKUP_RADIUS_ROCKET,
+    [WPN_NEEDLER] = PICKUP_RADIUS_NEEDLER,
 #if WPN_H2_KINDS == 1
-    [WPN_H2_ENERGY_SWORD] = 0.15f,      /* weapons\energy sword\energy sword */
+    [WPN_H2_ENERGY_SWORD] = PICKUP_RADIUS_ENERGY_SWORD,
 #endif
 #if WPN_H2_KINDS == 12
-    [WPN_H2_BATTLE_RIFLE] = 0.10f,      /* placed as the pistol */
-    [WPN_H2_MAGNUM] = 0.10f,            /* the pistol */
-    [WPN_H2_SMG] = 0.60f,               /* the assault rifle */
-    [WPN_H2_SHOTGUN] = 0.20f,           /* the shotgun */
-    [WPN_H2_SNIPER_RIFLE] = 0.4125f,    /* the sniper rifle */
-    [WPN_H2_PLASMA_RIFLE] = 0.20f,      /* the plasma rifle */
-    [WPN_H2_NEEDLER] = 0.20f,           /* the needler */
-    [WPN_H2_PLASMA_PISTOL] = 0.20f,     /* the plasma pistol */
-    [WPN_H2_CARBINE] = 0.20f,           /* the plasma rifle */
-    [WPN_H2_ROCKET_LAUNCHER] = 0.2875f, /* the rocket launcher */
-    [WPN_H2_BEAM_RIFLE] = 0.4125f,      /* the sniper rifle */
-    [WPN_H2_ENERGY_SWORD] = 0.20f,      /* the shotgun (the Halo 2 blade's own tag is 0.25) */
+    [WPN_H2_BATTLE_RIFLE] = PICKUP_RADIUS_PISTOL,
+    [WPN_H2_MAGNUM] = PICKUP_RADIUS_PISTOL,
+    [WPN_H2_SMG] = PICKUP_RADIUS_RIFLE,
+    [WPN_H2_SHOTGUN] = PICKUP_RADIUS_SHOTGUN,
+    [WPN_H2_SNIPER_RIFLE] = PICKUP_RADIUS_SNIPER,
+    [WPN_H2_PLASMA_RIFLE] = PICKUP_RADIUS_PLASMA_RIFLE,
+    [WPN_H2_NEEDLER] = PICKUP_RADIUS_NEEDLER,
+    [WPN_H2_PLASMA_PISTOL] = PICKUP_RADIUS_PLASMA_PISTOL,
+    [WPN_H2_CARBINE] = PICKUP_RADIUS_PLASMA_RIFLE,
+    [WPN_H2_ROCKET_LAUNCHER] = PICKUP_RADIUS_ROCKET,
+    [WPN_H2_BEAM_RIFLE] = PICKUP_RADIUS_SNIPER,
+    [WPN_H2_ENERGY_SWORD] = PICKUP_RADIUS_SHOTGUN,   /* its own tag is 0.25 */
 #endif
 };
 
 /* Halo CE ammunition tags, by weapon kind. The Halo 2 kinds have no measured ammunition radius. */
 static const float pickup_ammo_radius[WPN_CE_TYPES] = {
-    [WPN_PISTOL] = 0.20f,
-    [WPN_RIFLE] = 0.20f,
+    [WPN_PISTOL] = PICKUP_RADIUS_AMMO_PISTOL,
+    [WPN_RIFLE] = PICKUP_RADIUS_AMMO_RIFLE,
     [WPN_PLASMA_PISTOL] = PICKUP_RADIUS_UNRATED,
     [WPN_PLASMA_RIFLE] = PICKUP_RADIUS_UNRATED,
-    [WPN_SNIPER] = 0.10f,
-    [WPN_SHOTGUN] = 0.20f,
-    [WPN_ROCKET] = 0.2875f,
-    [WPN_NEEDLER] = 0.20f,
+    [WPN_SNIPER] = PICKUP_RADIUS_AMMO_SNIPER,
+    [WPN_SHOTGUN] = PICKUP_RADIUS_AMMO_SHOTGUN,
+    [WPN_ROCKET] = PICKUP_RADIUS_AMMO_ROCKET,
+    [WPN_NEEDLER] = PICKUP_RADIUS_AMMO_NEEDLER,
 };
 
 /* The bounding radius of the object an item of this pickup kind is placed as.

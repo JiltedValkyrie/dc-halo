@@ -2780,7 +2780,7 @@ static void kinematic_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicl
         vehicle_t *v = &vs->v[i];
         if (v->created && v->door_state && v->door_tick < 65535u) v->door_tick++;
     }
-    /* P-C4: a wreck, or a Banshee nobody flies, falls */
+    /* A wreck, or a Banshee nobody flies, falls */
     for (int i = 0; i < VEHICLE_MAX; i++) {
         vehicle_t *v = &vs->v[i];
         if (!v->created || v->parent) continue;

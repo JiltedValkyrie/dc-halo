@@ -577,6 +577,17 @@ static void rumble_load(const uint8_t *s, uint32_t bytes, unsigned projectiles) 
     printf("H2 RUMBLE: %u effects, %u B\n", rumble_u16(table.h2_rmb, RMB_ROWS_AT), (unsigned)bytes);
 }
 #endif
+/* Byte offset of the detonation effect tags in the sound block (weapons.bin v20): after the
+ * trigger and projectile sound words, the shock rows and the card rows. */
+static uint32_t effect_tags_offset(const header_t *h) {
+    const uint32_t sounds = (uint32_t)sizeof(uint32_t) * (h->trigger_count + h->projectile_count);
+    const uint32_t shocks = (uint32_t)sizeof(wpn_shock_t) * h->projectile_count;
+    const uint32_t trigger_cards = (uint32_t)sizeof(wpn_card_t) * h->trigger_count;
+    const uint32_t projectile_cards =
+        (uint32_t)sizeof(table.projectile_cards[0]) * h->projectile_count;
+    return h->sound_off + sounds + shocks + trigger_cards + projectile_cards;
+}
+
 int weapon_defs_load(const void *data, uint32_t size) {
     header_t h;
     const uint32_t v10_size = offsetof(header_t, spatter_link_off);
@@ -877,12 +888,9 @@ int weapon_defs_load(const void *data, uint32_t size) {
     }
     table.effect_tags_loaded = has_effect_tags;
     if (has_effect_tags) {
-        const uint32_t effect_off = h.sound_off + 4u * (h.trigger_count + h.projectile_count) +
-                                    (uint32_t)sizeof(wpn_shock_t) * h.projectile_count +
-                                    (uint32_t)sizeof(wpn_card_t) * h.trigger_count +
-                                    (uint32_t)sizeof(table.projectile_cards[0]) *
-                                        h.projectile_count;
-        dce_memcpy(table.effect_tags, p + effect_off, 4u * h.projectile_count);
+        const uint32_t effect_off = effect_tags_offset(&h);
+        dce_memcpy(table.effect_tags, p + effect_off,
+                   sizeof(table.effect_tags[0]) * h.projectile_count);
     }
     dce_memcpy(table.defenses, p + h.defense_off, sizeof(wpn_defense_t) * h.defense_count);
     table.defense_count = h.defense_count;

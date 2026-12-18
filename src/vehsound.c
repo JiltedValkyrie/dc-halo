@@ -530,7 +530,10 @@ static uint32_t vs_preload_shots(void) {
 }
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-static char vs_late_refused[17];   /* the first late block the last preload refused, "" none */
+/* A block name is 16 characters; the copy keeps its NUL too. */
+#define VS_LATE_NAME_BUF 17
+/* The first late block the last preload refused, as its name; empty when none. */
+static char vs_late_refused[VS_LATE_NAME_BUF];
 /* One late block (row `i` of the table's block names): whole, only when the AICA budget keeps
  * `headroom` bytes free afterwards. *bytes is what it made resident. */
 static int vs_preload_late_row(uint32_t i, uint32_t headroom, uint32_t *bytes) {

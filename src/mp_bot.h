@@ -83,7 +83,7 @@ enum { MP_SEAT_FOOT, MP_SEAT_DRIVE, MP_SEAT_RIDE };   /* #209 mp_bot_self_t.seat
  * target's speed, the skill and the persona's accuracy scale it, and a panic doubles it. A
  * fresh aim can miss outright. Shots come in bursts with pauses. A grenade throw has its own
  * error. */
-#define MP_BOT_DEG_TO_RAD 0.01745329f
+#define MP_BOT_DEG_TO_RAD 0.01745329f    /* one degree in radians */
 /* the NORMAL skill's aim_error: the skill multiplies the angle by aim_error / this */
 #define MP_BOT_AIM_SKILL_REF 0.08f
 #define MP_BOT_AIM_BASE_DEG 1.5f          /* the error at point blank */
@@ -107,6 +107,9 @@ enum { MP_SEAT_FOOT, MP_SEAT_DRIVE, MP_SEAT_RIDE };   /* #209 mp_bot_self_t.seat
 #define MP_BOT_PANIC_SHIELD 0.25f         /* or a hit with the shield under this */
 #define MP_BOT_PANIC_TICKS 30             /* 1 s of panic: strafe away, back off, aim worse */
 #define MP_BOT_PANIC_BACK_WU 1.0f         /* a panic also steps this far back from the target */
+#define MP_BOT_PERCENT_SCALE 0.01f        /* a percent (0 to 100) as a fraction */
+#define MP_BOT_HALF_CHANCE 0.5f           /* a fair coin: a draw under this picks the first side */
+#define MP_BOT_DIR_MIN_WU 1.0e-3f         /* a step shorter than this has no direction */
 
 typedef struct {
     int16_t react_ticks, aim_ticks;     /* first shot after a fresh sighting; the aim error is drawn again this often */
@@ -321,8 +324,10 @@ typedef struct {
     int8_t steal;                   /* the enemy that took it (mp_bot_steal), MP_NONE; hunted first until steal_until */
     int32_t steal_until;
     /* Fire rhythm, panic and grenade error. */
-    /* the burst of fire under way ends here; then no fire until pause_until */
-    int32_t burst_until, pause_until;
+    /* the burst of fire under way ends here, 0 when none is under way */
+    int32_t burst_until;
+    /* no fire before this tick, after a burst */
+    int32_t pause_until;
     int32_t panic_until;                /* panicking until this tick */
     float last_health;                  /* the health of the last tick (a drop starts a panic) */
     int8_t panic_side;                  /* -1 or 1: the side a panic strafes to */
@@ -966,7 +971,6 @@ static inline void mp_bot_hop_roll(mp_bot_t *b, int32_t tick, mp_bot_out_t *o) {
     if (mp_bot_rand(b) * 100.0f < (float)p->hop) o->hop = 1;
 }
 
-/* Aim at the target (with this skill's error), fire and throw when allowed. Shared by ENGAGE and RETREAT (a retreat fires back). */
 /* 1 while the bot is panicking at this tick. */
 static inline int mp_bot_panicking(const mp_bot_t *b, int32_t tick) {
     return tick < b->panic_until;
@@ -988,11 +992,9 @@ static inline float mp_bot_aim_span_wu(const mp_bot_t *b, const mp_bot_world_t *
     const mp_bot_persona_t *p = mp_bot_persona(b);
     float deg = MP_BOT_AIM_BASE_DEG + MP_BOT_AIM_RANGE_DEG * d
                 + MP_BOT_AIM_SPEED_DEG * mp_bot_target_speed(b, w);
-    if (deg > MP_BOT_AIM_MAX_DEG) {
-        deg = MP_BOT_AIM_MAX_DEG;
-    }
+    deg = shz_fminf(deg, MP_BOT_AIM_MAX_DEG);
     const float skill = mp_bot_skill(b->skill).aim_error * (1.0f / MP_BOT_AIM_SKILL_REF);
-    const float acc = p ? (float)p->accuracy * 0.01f : 1.0f;
+    const float acc = p ? (float)p->accuracy * MP_BOT_PERCENT_SCALE : 1.0f;
     const float panic = mp_bot_panicking(b, w->tick) ? MP_BOT_PANIC_AIM_MUL : 1.0f;
     return d * deg * MP_BOT_DEG_TO_RAD * skill * acc * strange * panic;
 }
@@ -1006,8 +1008,8 @@ static inline void mp_bot_draw_aim_error(mp_bot_t *b, const mp_bot_world_t *w, f
         b->aim_err[k] = (mp_bot_rand(b) * 2.0f - 1.0f) * span;
     }
     if (mp_bot_rand(b) < MP_BOT_MISS_CHANCE) {
-        const int axis = mp_bot_rand(b) < 0.5f ? 0 : 1;
-        b->aim_err[axis] += (mp_bot_rand(b) < 0.5f ? -1.0f : 1.0f) * MP_BOT_MISS_WU;
+        const int axis = mp_bot_rand(b) < MP_BOT_HALF_CHANCE ? 0 : 1;
+        b->aim_err[axis] += (mp_bot_rand(b) < MP_BOT_HALF_CHANCE ? -1.0f : 1.0f) * MP_BOT_MISS_WU;
     }
 }
 
@@ -1045,6 +1047,8 @@ static inline void mp_bot_throw_error(mp_bot_t *b, float d) {
     b->throw_off[2] = 0.0f;
 }
 
+/* Aim at the target (with this skill's error), fire and throw when allowed.
+ * Shared by ENGAGE and RETREAT (a retreat fires back). */
 static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, mp_bot_out_t *o) {
     const float *me = w->body[b->self].pos;
     const float d = shz_vec3_distance(mp_bot_v(me), mp_bot_v(b->known));
@@ -1094,7 +1098,7 @@ static inline void mp_bot_panic_check(mp_bot_t *b, const mp_bot_world_t *w,
         return;
     }
     if (!mp_bot_panicking(b, w->tick)) {
-        b->panic_side = mp_bot_rand(b) < 0.5f ? -1 : 1;
+        b->panic_side = mp_bot_rand(b) < MP_BOT_HALF_CHANCE ? -1 : 1;
     }
     b->panic_until = w->tick + MP_BOT_PANIC_TICKS;
 }
@@ -1104,10 +1108,10 @@ static inline void mp_bot_panic_move(mp_bot_t *b, const mp_bot_world_t *w, mp_bo
     const float *me = w->body[b->self].pos;
     const float dx = b->known[0] - me[0];
     const float dy = b->known[1] - me[1];
-    const float len = shz_sqrtf(dx * dx + dy * dy);
+    const float len = shz_vec2_magnitude(shz_vec2_init(dx, dy));
     float ux = 1.0f;
     float uy = 0.0f;
-    if (len > 1.0e-3f) {
+    if (len > MP_BOT_DIR_MIN_WU) {
         const float inv = shz_invf(len);
         ux = dx * inv;
         uy = dy * inv;

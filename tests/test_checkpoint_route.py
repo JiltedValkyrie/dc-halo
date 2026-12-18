@@ -15,10 +15,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
-import campaign_maps
+import campaign_maps  # noqa: E402
 
 A30 = ROOT / "assets_build/a30"
-# The cave bridge scene is bypassed when campaign_maps/a30.py CUTSCENE_BRIDGE_BYPASS is True: its save is then written at the pull, not after the scene.
+# With CUTSCENE_BRIDGE_BYPASS on (campaign_maps/a30.py), the bridge checkpoint is taken at the pull.
 BRIDGE_MODE = "bypass" if campaign_maps.load("a30").CINEMATIC_BYPASS else "scene"
 CC = shutil.which(os.environ.get("CC", "gcc")) or ("C:/msys64/mingw64/bin/gcc.exe" if Path("C:/msys64/mingw64/bin/gcc.exe").exists() else None)
 FILES = [A30 / "campaign/a30.dccp", A30 / "vehicles.bin", A30 / "vehpaths.bin", A30 / "campaign/controls.bin"]
@@ -40,7 +40,8 @@ class CheckpointRouteTests(unittest.TestCase):
     def test_deaths_and_continue_leave_the_route_where_it_was(self):
         with tempfile.TemporaryDirectory() as folder:
             exe, env = self.build(folder, "checkpoint_route_test")
-            run = subprocess.run([str(exe), *map(str, FILES), BRIDGE_MODE], capture_output=True, text=True, cwd=ROOT, env=env)
+            args = [str(exe), *map(str, FILES), BRIDGE_MODE]
+            run = subprocess.run(args, capture_output=True, text=True, cwd=ROOT, env=env)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             out = run.stdout
             self.assertIn("checkpoint route: passed", out)

@@ -158,8 +158,12 @@ class Bin:
                       for i in range(nt + 2 * npj)] if card_size else []
         # v20: one detonation effect tag per projectile ends the sounds, after the card rows
         effect_at = cards_at + card_size * (nt + 2 * npj)
-        self.effect_tags = list(struct.unpack_from("<%dI" % npj, d, effect_at)) if version >= 20 else []
-        assert dfn_off == effect_at + 4 * npj * (version >= 20)   # v7: the defense block follows
+        self.effect_tags = []
+        effect_bytes = 0
+        if version >= 20:
+            self.effect_tags = list(struct.unpack_from("<%dI" % npj, d, effect_at))
+            effect_bytes = struct.calcsize("<%dI" % npj)
+        assert dfn_off == effect_at + effect_bytes   # v7: the defense block follows
         self.defenses = [struct.unpack_from(ex.DEFENSE, d, dfn_off + 76 * i) for i in range(ndef)]
         assert appear_off == dfn_off + 76 * ndef and tint_off == appear_off + 16 * nv   # v8: appear (per variant), then the tints
         self.appear = [struct.unpack_from(ex.APPEAR, d, appear_off + 16 * i) for i in range(nv)]
@@ -473,7 +477,8 @@ class WeaponsBinV4Tests(unittest.TestCase):
         self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 224, 164, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
         self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
-        # 20: the detonation effect tags; 19: the card rows; 18: the shock rows; 17: the trigger's rounds_between_tracers byte;
+        # 20: the detonation effect tags; 19: the card rows; 18: the shock rows;
+        # 17: the trigger's rounds_between_tracers byte;
         # 16: the decal size bytes (F-DECAL-SIZES)
         self.assertEqual((ex.VERSION, struct.calcsize(ex.PERCEP_V14)), (20, 52))
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
@@ -761,7 +766,7 @@ class FreshWeaponsBinTests(unittest.TestCase):
 
     def test_v11_layout(self):
         b = self.bin
-        self.assertIn(b.version, (14, 15, 16, 17, 18, 19, 20))   # v16 once assets_build is re-exported
+        self.assertIn(b.version, (14, 15, 16, 17, 18, 19, 20))
         self.assertEqual(struct.calcsize(ex.HEADER), 164)
         self.assertEqual(b.header[0:2], (b"DCWP", b.version))
         self.assertEqual(len(b.data), b.end)
@@ -1413,19 +1418,22 @@ class VehicleWeaponTests(unittest.TestCase):
         self.assertTrue(out.rstrip().endswith("ok"), out)
 
 
-# b40 tag indices: the Wraith mortar projectile and its detonation effect (vehicles\wraith\effects\wraith mortar explosion)
+# Tag indices in b40: the Wraith mortar projectile, and its detonation effect
+# (vehicles\wraith\effects\wraith mortar explosion).
 WRAITH_MORTAR_PROJECTILE_TAG = 2620
 WRAITH_MORTAR_EXPLOSION_TAG = 2626
 
 
 class WraithDetonationEffectTests(unittest.TestCase):
-    """The Wraith mortar starts its own detonation effect (weapons.bin v20); no other projectile of b40 has one."""
+    """The Wraith mortar starts its own detonation effect (weapons.bin v20). No other projectile
+    of b40 has one."""
 
     def test_wraith_mortar_has_its_detonation_effect(self):
         b = bin_of_bytes(fresh_weapons("b40"))
         self.assertEqual(b.version, ex.VERSION)
         tags = [row[0] for row in b.projectiles]
-        self.assertEqual(b.effect_tags[tags.index(WRAITH_MORTAR_PROJECTILE_TAG)], WRAITH_MORTAR_EXPLOSION_TAG)
+        index = tags.index(WRAITH_MORTAR_PROJECTILE_TAG)
+        self.assertEqual(b.effect_tags[index], WRAITH_MORTAR_EXPLOSION_TAG)
         self.assertEqual({t for t in b.effect_tags if t != NONE}, {WRAITH_MORTAR_EXPLOSION_TAG})
 
 

@@ -230,6 +230,23 @@ class MpEngineHost(unittest.TestCase):
             self.assertIn(word, t)
 
 
+class HeldFollow(MpEngineHost):
+    """A body that drew no opaque triangle keeps its held weapons until its translucent pass.
+
+    The list in src/held_follow.h is checked by tests/held_follow_test.c. The level.c wiring is
+    checked by the tests below."""
+
+    def test_pending_list(self):
+        self.run_c([], test="held_follow_test.c", tag="held_follow")
+
+    def test_wiring_in_level(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("held_follow.count = 0;", lv)
+        self.assertIn("held_follow_drew(&held_follow, placement_order[k].i);", lv)
+        draw_cards = lv[lv.index("static void draw_cards(void) {"):]
+        self.assertIn("held_follow_hide();", draw_cards[:200])
+
+
 class MpCamo(MpEngineHost):
     """F15.k (her camo check: shooting reveals the player over a gradient): src/mp_camo.h on the host (game_engine.c:5512-5551, units.c:5657-5706), the MP-only
     wiring in gameplay.c / level.c, and tools/assets/mp_weapons.py's mpcamo.bin rows (retail maps, HALO_XISO; skipped without them)."""
@@ -1054,12 +1071,12 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertLess(start, lv.index("if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap"))
         self.assertIn("mp_pause_toggle();\n            } else\n#endif\n            if (firefight_mode && pause_menu && pause_draw)", lv)   # a match never reaches resident_pause
         self.assertIn("if(mp_pause_open) dce_memset(&co,0,sizeof(co));", lv)
-        self.assertIn("if(mp_pa==1) { paused=6;break; }", lv)
+        self.assertIn('if(mp_pa==1) { mp_leave_by="pause quit";paused=6;break; }', lv)
         self.assertIn("    mp_pause_draw();", lv)
         body = lv[lv.index("static void mp_pause_close(void) {"):lv.index("static void mp_pause_draw(void) {")]
         for stall in ("pause_active", "hud_game_silence", "ambient_set_paused", "render_drain", "settings_save", "pvr_wait_ready"):
             self.assertNotIn(stall, body)   # none of resident_pause: the world, the bots, the sound and the clock run on
-        self.assertIn("mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0;", lv)
+        self.assertIn("mp_mode = native_probe ? 3 : online ? 2 : 1;\n    mp_leave = 0;\n    mp_pause_open = 0;", lv)
         for ifdef in ("static uint8_t mp_pause_open;", "static void mp_pause_close(void) {"):
             at = lv.index(ifdef)
             self.assertGreater(at, lv.rindex("#if DCE_MULTIPLAYER", 0, at))

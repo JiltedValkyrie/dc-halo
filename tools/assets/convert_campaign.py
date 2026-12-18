@@ -1293,7 +1293,8 @@ class Compiler:
             self.note(datum, f"{name}: scene BYPASSED (CUTSCENE_BRIDGE_BYPASS), no picture; "
                              f"the campaign runs {', '.join(taken)}")
         else:
-            self.note(datum, f"{name}: scene delegated to the in-engine cinematic, the campaign runs {', '.join(taken)} around it")
+            self.note(datum, f"{name}: scene delegated to the in-engine cinematic, "
+                             f"the campaign runs {', '.join(taken)} around it")
 
     def bypass_scene_snaps(self, name, datum):
         """A bypassed scene's device_set_position (top level statements) becomes a snap.
@@ -1680,8 +1681,9 @@ class Compiler:
                 self.movie_events(movie)
                 self.note(datum, f"{movie} body delegated to acknowledged in-engine cinematic")
                 return
-            if self.parse(args[1])[0] in getattr(self.map, "CINEMATIC_BYPASS", ()):
-                self.bypass_scene_snaps(self.parse(args[1])[0], args[1])
+            scene_name = self.parse(args[1])[0]
+            if scene_name in getattr(self.map, "CINEMATIC_BYPASS", ()):
+                self.bypass_scene_snaps(scene_name, args[1])
             start, length = self.expr_range(args[0])
             branch = self.emit("branch", start, length)
             self.statement(args[1])

@@ -180,7 +180,7 @@ def export(source, tagindex, weapons, info, definitions=None, map_name=None):
     appended = port_appended_tags(map_name) if len(rows) > len(expected) else PORT_APPENDED_TAGS
     if rows[:len(expected)] != expected or any(r not in appended for r in rows[len(expected):]):
         raise ValueError("complete source/DCTI class/path mapping differs")
-    # v18, v19 and v20 add shock, card and detonation effect tag rows to the sounds block, not read here;
+    # v18 to v20 add shock, card and effect tag rows to the sounds block, not read here;
     # v15..v17 (#424) change the percep
     # record, a response record's pad bytes and a trigger byte; the blocks read below (header
     # offsets 36..68, projectile 200 B, damage 164 B, link 4 B) are as in v14

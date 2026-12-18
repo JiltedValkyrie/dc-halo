@@ -96,6 +96,77 @@ static void grid(void) {
     nav.nodes = nodes; nav.links = links; nav.node_count = GW * GW; nav.link_count = (uint16_t)nl;
 }
 
+/* Fire rhythm and panic checks: the first tick and the number of ticks sampled. */
+#define FIRE_TEST_FIRST_TICK 100
+#define FIRE_TEST_TICKS 200
+#define FIRE_TEST_SPAN_RATIO 5.0f        /* far spread at least this times the near one */
+#define FIRE_TEST_BODIES 2
+
+/* A bot with an enemy (body 1) in a two-body world, at tick FIRE_TEST_FIRST_TICK. */
+static void fire_test_setup(mp_body_t *bodies, mp_bot_world_t *fw, mp_bot_t *fb) {
+    memset(bodies, 0, sizeof(mp_body_t) * FIRE_TEST_BODIES);
+    memset(fw, 0, sizeof *fw);
+    mp_bot_init(fb, 0, MP_SKILL_NORMAL, 7u);
+    bodies[1].alive = 1;
+    bodies[1].team = 1;
+    fw->body = bodies;
+    fw->count = FIRE_TEST_BODIES;
+    fw->tick = FIRE_TEST_FIRST_TICK;
+    fb->target = 1;
+}
+
+/* The aim spread grows with range and with the target's speed. */
+static void test_aim_spread_grows(void) {
+    mp_body_t bodies[FIRE_TEST_BODIES];
+    mp_bot_world_t fw;
+    mp_bot_t fb;
+    fire_test_setup(bodies, &fw, &fb);
+    const float near_span = mp_bot_aim_span_wu(&fb, &fw, 3.0f, 1.0f);
+    const float far_span = mp_bot_aim_span_wu(&fb, &fw, 30.0f, 1.0f);
+    bodies[1].vel[0] = 5.0f;
+    const float fast_span = mp_bot_aim_span_wu(&fb, &fw, 30.0f, 1.0f);
+    CHECK(far_span > near_span * FIRE_TEST_SPAN_RATIO && fast_span > far_span,
+          "aim spread grows with range and target speed");
+}
+
+/* Fire comes in bursts with pauses. */
+static void test_fire_comes_in_bursts(void) {
+    mp_body_t bodies[FIRE_TEST_BODIES];
+    mp_bot_world_t fw;
+    mp_bot_t fb;
+    fire_test_setup(bodies, &fw, &fb);
+    int fired = 0;
+    int paused = 0;
+    for (int32_t t = FIRE_TEST_FIRST_TICK; t < FIRE_TEST_FIRST_TICK + FIRE_TEST_TICKS; t++) {
+        if (mp_bot_burst_ok(&fb, t)) {
+            fired++;
+        } else {
+            paused++;
+        }
+    }
+    CHECK(fired >= MP_BOT_BURST_MIN_TICKS && paused >= MP_BOT_PAUSE_MIN_TICKS
+          && fired < FIRE_TEST_TICKS, "fire comes in bursts with pauses");
+}
+
+/* A hard hit starts a panic, and no health drop means no panic. */
+static void test_hard_hit_panics(void) {
+    mp_body_t bodies[FIRE_TEST_BODIES];
+    mp_bot_world_t fw;
+    mp_bot_t fb;
+    mp_bot_self_t hit;
+    fire_test_setup(bodies, &fw, &fb);
+    memset(&hit, 0, sizeof hit);
+    fb.last_health = 1.0f;
+    hit.health = 0.7f;
+    mp_bot_panic_check(&fb, &fw, &hit);
+    CHECK(mp_bot_panicking(&fb, fw.tick)
+          && !mp_bot_panicking(&fb, fw.tick + MP_BOT_PANIC_TICKS), "a hard hit starts a panic");
+    fb.panic_until = 0;
+    hit.health = 0.7f;
+    mp_bot_panic_check(&fb, &fw, &hit);
+    CHECK(!mp_bot_panicking(&fb, fw.tick), "no drop and no hit: no panic");
+}
+
 int main(void) {
     mp_bot_t b;
     mp_bot_out_t o;
@@ -1509,49 +1580,9 @@ int main(void) {
         CHECK(mp_bot_seek_node(&b, &world) == -1, "no living enemy: the home wander");
         world.nav = NULL;
     }
-    /* The aim spread grows with range and with the target's speed. Fire comes in bursts with
-     * pauses. A hard hit starts a panic. */
-    {
-        mp_body_t bodies[2];
-        mp_bot_world_t fw;
-        mp_bot_self_t hit;
-        mp_bot_t fb;
-        memset(bodies, 0, sizeof bodies);
-        memset(&fw, 0, sizeof fw);
-        memset(&hit, 0, sizeof hit);
-        mp_bot_init(&fb, 0, MP_SKILL_NORMAL, 7u);
-        bodies[1].alive = 1;
-        bodies[1].team = 1;
-        fw.body = bodies;
-        fw.count = 2;
-        fw.tick = 100;
-        fb.target = 1;
-        const float near_span = mp_bot_aim_span_wu(&fb, &fw, 3.0f, 1.0f);
-        const float far_span = mp_bot_aim_span_wu(&fb, &fw, 30.0f, 1.0f);
-        bodies[1].vel[0] = 5.0f;
-        const float fast_span = mp_bot_aim_span_wu(&fb, &fw, 30.0f, 1.0f);
-        CHECK(far_span > near_span * 5.0f && fast_span > far_span,
-              "aim spread grows with range and target speed");
-        int fired = 0, paused = 0;
-        for (int32_t t = 100; t < 300; t++) {
-            if (mp_bot_burst_ok(&fb, t)) {
-                fired++;
-            } else {
-                paused++;
-            }
-        }
-        CHECK(fired >= MP_BOT_BURST_MIN_TICKS && paused >= MP_BOT_PAUSE_MIN_TICKS
-              && fired < 200, "fire comes in bursts with pauses");
-        fb.last_health = 1.0f;
-        hit.health = 0.7f;
-        mp_bot_panic_check(&fb, &fw, &hit);
-        CHECK(mp_bot_panicking(&fb, fw.tick)
-              && !mp_bot_panicking(&fb, fw.tick + MP_BOT_PANIC_TICKS), "a hard hit starts a panic");
-        fb.panic_until = 0;
-        hit.health = 0.7f;
-        mp_bot_panic_check(&fb, &fw, &hit);
-        CHECK(!mp_bot_panicking(&fb, fw.tick), "no drop and no hit: no panic");
-    }
+    test_aim_spread_grows();
+    test_fire_comes_in_bursts();
+    test_hard_hit_panics();
     printf("mp_bot: %d failures (mp_bot_t %u B)\n", failures, (unsigned)sizeof(mp_bot_t));
     return failures != 0;
 }
