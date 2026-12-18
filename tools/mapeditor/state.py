@@ -603,7 +603,7 @@ class EditorState:
         self.assets = Path(catalog.paths.assets)
         self.project_dir = Path(project_dir) if project_dir else Path(catalog.paths.profiles)
         self.store = store or cp.ProfileStore(self.assets, project_dir=self.project_dir, use_recommended=recommended)   # recommended: a NEW profile starts from Recommended Settings
-        self.ctx = ctx or cp.ProfileContext.from_assets(self.assets)
+        self.ctx = ctx or self._profile_context()
         self.autosave = autosave
         self._clock = clock or time.monotonic
         self._listeners = []
@@ -663,10 +663,19 @@ class EditorState:
             profile = cp.default_profile("", self.store.fingerprint, "Defaults (working copy)")
         return copy.deepcopy(profile)
 
+    def _profile_context(self, object_models=None):
+        """The profile context of this map.
+
+        A Halo 2 map has no models.json or inventory.json: its prop models are passed in."""
+        if not getattr(self.catalog, "is_h2", False):
+            return cp.ProfileContext.from_assets(self.assets, object_models=object_models)
+        return cp.ProfileContext(assets=self.assets, object_models=object_models, inventory={},
+                                 model_rows=self.catalog.model_rows_json())
+
     def reload(self):
         """After a bake or a rebuild: drop every cache derived from assets_build and re-read the scene."""
         object_models = getattr(self.ctx, "object_models", None) if "object_models" in self.ctx.__dict__ else None
-        self.ctx = cp.ProfileContext.from_assets(self.assets, object_models=object_models)
+        self.ctx = self._profile_context(object_models)
         self.ctx_generation += 1
         self._card_cache.clear()
         self._issue_cache = None
@@ -1488,6 +1497,9 @@ class EditorState:
                 continue
             if rep == "card" and e.source != "cutscene" and e.kind in cp.NEVER_CARD_KINDS:
                 result.skipped.append((key, f"a {e.kind} (door, gate ...) is never a card"))
+                continue
+            if rep == "card" and getattr(self.catalog, "is_h2", False):
+                result.skipped.append((key, "a Halo 2 prop has no flat picture yet"))
                 continue
             before = self._row_copy(key)
             cur = cp.normalize_representation(before.get("representation")) if before else None

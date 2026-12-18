@@ -443,7 +443,7 @@ class Catalog:
         self._lock = threading.RLock()
         self._reset()
         t = time.time()
-        rows = F.load_json(paths.file("models.json"), [])
+        rows = self.model_rows_json()
         self.models = {int(r["tag"]): ModelInfo(int(r["tag"]), r["name"], r.get("nodes", 0), r.get("regions", 0),
                                                 r.get("perms", 0), r.get("markers", 0), r.get("parts", 0),
                                                 r.get("vertices", 0), r.get("triangles", 0), r.get("bytes", 0),
@@ -469,6 +469,10 @@ class Catalog:
 
     def _reset(self):
         self._imported_pngs = None
+        # a Halo 2 map's BSP and prop texture packs
+        for p in getattr(self, "_h2_paks", {}).values():
+            p.close()
+        self._h2_paks = {}
         self._model_pak = self._impostor_pak = self._scripted_pak = self._bitmap_pak = self._tags = None
         self._anims = None
         self._model_cache = {}
@@ -508,7 +512,7 @@ class Catalog:
             raise P.AssetsMissing([(l, p) for l, p, _ in required], sorted({c for *_, c in required}))
         self._optional_missing = optional
         self.warnings = P.optional_hints(optional)
-        rows = F.load_json(self.paths.file("models.json"), [])
+        rows = self.model_rows_json()
         self.models = {int(r["tag"]): ModelInfo(int(r["tag"]), r["name"], r.get("nodes", 0), r.get("regions", 0),
                                                 r.get("perms", 0), r.get("markers", 0), r.get("parts", 0),
                                                 r.get("vertices", 0), r.get("triangles", 0), r.get("bytes", 0),
@@ -526,6 +530,9 @@ class Catalog:
         for p in (self._model_pak, self._impostor_pak, self._scripted_pak, self._bitmap_pak, self._tags):
             if p is not None:
                 p.close()
+        for p in self._h2_paks.values():
+            p.close()
+        self._h2_paks = {}
         self._model_pak = self._impostor_pak = self._scripted_pak = self._bitmap_pak = self._tags = None
 
     def release_files(self):
@@ -553,7 +560,43 @@ class Catalog:
 
     @property
     def model_pak(self):
+        """The model archive: models.pak, or a Halo 2 map's <map>.objects.props.pak."""
+        if self.is_h2:
+            return self._pak("_model_pak", f"{self.paths.map_name}.objects.props.pak", b"DCMP")
         return self._pak("_model_pak", "models.pak", b"DCMP")
+
+    @property
+    def is_h2(self):
+        return bool(getattr(self.paths, "is_h2", False))
+
+    def model_rows_json(self):
+        """The model rows the editor names models with.
+
+        A Halo 2 map has no models.json: it gets one row per prop model in its prop pak."""
+        if not self.is_h2:
+            return F.load_json(self.paths.file("models.json"), [])
+        pak = self.model_pak
+        if pak is None:
+            return []
+        return [{"tag": int(tag), "name": f"halo 2 prop {int(tag) & 0xFFFF}"}
+                for tag in sorted(pak.keys())]
+
+    def _texture_paks(self):
+        """The bitmap packs a texture is looked up in, in order.
+
+        A Halo CE map has bitmaps.pak. A Halo 2 map has its BSP's <map>.h2bm and its props'
+        <map>.objects.h2bm; the same tag names the same picture in both."""
+        if not self.is_h2:
+            return [self.bitmap_pak] if self.paths.file("bitmaps.pak").is_file() else []
+        out = []
+        for rel in (f"{self.paths.map_name}.h2bm", f"{self.paths.map_name}.objects.h2bm"):
+            path = self.paths.file(rel)
+            if not path.is_file():
+                continue
+            if rel not in self._h2_paks:
+                self._h2_paks[rel] = F.BitmapPak(path)
+            out.append(self._h2_paks[rel])
+        return out
 
     @property
     def impostor_pak(self):
@@ -1051,10 +1094,11 @@ class Catalog:
             from PIL import Image
             with Image.open(png) as im:
                 img = np.asarray(im.convert("RGBA")).copy()
-        # A Halo 2 map has no bitmaps.pak: no texture here, so the view shows the missing-bitmap look.
-        has_pak = self.paths.file("bitmaps.pak").is_file()
-        if img is None and source != "export" and has_pak:
-            img = self.bitmap_pak.decode(int(bitmap_tag), index)
+        if img is None and source != "export":
+            for pak in self._texture_paks():
+                if (int(bitmap_tag), index) in pak.entries:
+                    img = pak.decode(int(bitmap_tag), index)
+                    break
         if img is None:
             return None
         img.flags.writeable = False                 # shared cache entry: copy before editing
@@ -1279,6 +1323,21 @@ class Catalog:
                       name_index=d["name_index"] if d.get("name_index") is not None and d["name_index"] >= 0 else None,
                       placement_flags=int(d.get("placement_flags", 0)))
 
+    def _h2_placement_rows(self):
+        """The props of a Halo 2 map: the rows of <map>.objects.pl (DCPL, 48 B rows).
+
+        Each row becomes a scenery placement. Each row names its model by tag."""
+        path = self.paths.file(f"{self.paths.map_name}.objects.pl")
+        if not path.is_file():
+            return []
+        rows = F.parse_dcpl(path.read_bytes())
+        return [dict(kind="scenery", block_index=i, model_tag=int(r["model"]),
+                     position=tuple(float(v) for v in r["pos"]),
+                     rotation=tuple(float(v) for v in r["rot"]),
+                     variant=0, name=None, name_index=None, not_automatic=False,
+                     placement_flags=0, bsp_flags=None)
+                for i, r in enumerate(rows)]
+
     def _load_placements(self):
         """All placements once: placements.json (written by the placements build step) when present, else straight from
         inventory.json. Both give the same Entity list; ids are (kind, block index) = the scenario block order."""
@@ -1288,6 +1347,8 @@ class Catalog:
         pj = self.paths.placements_json
         if self.use_placements_json and pj.exists():
             rows = _rows_from_placements_json(json.loads(pj.read_text(encoding="utf-8")), self)
+        if rows is None and self.is_h2:
+            rows = self._h2_placement_rows()
         if rows is None:
             rows = []
             for kind, blocks, palette in self._kind_blocks():
