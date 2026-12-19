@@ -68,6 +68,7 @@ static const pass_size_t pass_size[PASS_COUNT] = {
 typedef struct {
     float world[3];
     float radius;
+    float max_src_px;   /* the disc's largest radius in source pixels; 0: no cap */
     uint32_t argb;
 } bloom_light_t;
 
@@ -288,7 +289,8 @@ void hacc_bloom_forget(unsigned tiles_x, unsigned tiles_y) {
 
 /* ---- the lights ---- */
 
-void hacc_bloom_light(const float world[3], float radius, uint32_t argb) {
+void hacc_bloom_light_capped(const float world[3], float radius, uint32_t argb,
+                             float max_src_px) {
     if (!row_on || light_count >= LIGHTS_MAX || !(radius > 0.0f))
         return;
     bloom_light_t *l = &lights[light_count++];
@@ -296,7 +298,12 @@ void hacc_bloom_light(const float world[3], float radius, uint32_t argb) {
     l->world[1] = world[1];
     l->world[2] = world[2];
     l->radius = radius;
+    l->max_src_px = max_src_px;
     l->argb = argb;
+}
+
+void hacc_bloom_light(const float world[3], float radius, uint32_t argb) {
+    hacc_bloom_light_capped(world, radius, argb, 0.0f);
 }
 
 /* A disc in screen pixels, kept in source pixels for the replay's first pass. */
@@ -310,8 +317,9 @@ void hacc_bloom_disc(float x, float y, float radius_px, uint32_t argb) {
     d->argb = argb;
 }
 
-/* Last frame's lights through this frame's camera. */
-static void project_lights(hacc_bloom_project_fn project) {
+/* Last frame's lights through this frame's camera. screen_per_src: screen pixels per source
+ * pixel, for the capped lights. */
+static void project_lights(hacc_bloom_project_fn project, float screen_per_src) {
     for (uint32_t i = 0u; i < light_count && disc_count < DISCS_MAX; i++) {
         const bloom_light_t *l = &lights[i];
         float x;
@@ -319,6 +327,8 @@ static void project_lights(hacc_bloom_project_fn project) {
         float r;
         if (!project(l->world, l->radius, &x, &y, &r))
             continue;
+        if (l->max_src_px > 0.0f)
+            r = shz_fminf(r, l->max_src_px * screen_per_src);
         hacc_bloom_disc(x, y, r, l->argb);
     }
     light_count = 0u;
@@ -361,7 +371,7 @@ void hacc_bloom_render(hacc_bloom_project_fn project, float w, float h) {
     }
     disc_sx = (float)src->w * shz_invf(w);
     disc_sy = (float)src->h * shz_invf(h);
-    project_lights(project);
+    project_lights(project, w * shz_invf((float)src->w));
     hacc_bloomret_set_discs(&fx, discs, disc_count);
 #if SERIAL_VERBOSE
     status_row();

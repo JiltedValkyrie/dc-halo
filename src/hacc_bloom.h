@@ -39,6 +39,10 @@ void hacc_bloom_forget(unsigned tiles_x, unsigned tiles_y);
  * through that frame's camera. argb: its colour, the alpha byte its strength. */
 void hacc_bloom_light(const float world[3], float radius, uint32_t argb);
 
+/* hacc_bloom_light whose disc is at most max_src_px source pixels in radius (96 x 64 picture). */
+void hacc_bloom_light_capped(const float world[3], float radius, uint32_t argb,
+                             float max_src_px);
+
 /* A bright thing already on this frame's screen (the sun), in screen pixels. */
 void hacc_bloom_disc(float x, float y, float radius_px, uint32_t argb);
 

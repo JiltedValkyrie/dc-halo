@@ -172,6 +172,11 @@ static void cone(fx_t *fx, const float n[3], float spread, float speed, float ou
 #define FX_MUZZLE_PLASMA_CORE 0.15f   /* s, a plasma bolt's core */
 #define FX_AI_FLASH_R0 0.047f         /* wu, an AI shot's flash: 2/3 of the first person petal */
 #define FX_AI_FLASH_R1 0.067f
+/* The muzzle flash's size share: 1.0 the tag's size; less while the bloom adds its own glow. */
+static float flash_scale = 1.0f;
+void fx_set_flash_scale(float scale) {
+    flash_scale = scale > 0.0f && scale <= 1.0f ? scale : 1.0f;
+}
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, FX_MUZZLE_LIFE,
@@ -221,7 +226,7 @@ static void sprite_on(fx_particle_t *p, const fx_sprite_t *sprite) {
 
 void fx_muzzle_sprite(fx_t *fx, const float pos[3], int plasma, const fx_sprite_t *sprite) {
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, FX_MUZZLE_LIFE,
-                             FX_MUZZLE_PETAL0, FX_MUZZLE_PETAL1);
+                             FX_MUZZLE_PETAL0 * flash_scale, FX_MUZZLE_PETAL1 * flash_scale);
     sprite_on(f, sprite);
     f->spin = frange(fx, -4.0f, 4.0f);
     if (plasma)
@@ -230,7 +235,7 @@ void fx_muzzle_sprite(fx_t *fx, const float pos[3], int plasma, const fx_sprite_
         tint(f, 1.0f, 0.85f, 0.55f);
     const float core_life = plasma ? FX_MUZZLE_PLASMA_CORE : FX_MUZZLE_LIFE;
     fx_particle_t *core = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE | FX_FP, pos, core_life,
-                                FX_MUZZLE_CORE, FX_MUZZLE_CORE1);
+                                FX_MUZZLE_CORE * flash_scale, FX_MUZZLE_CORE1 * flash_scale);
     sprite_on(core, sprite);
     if (plasma)
         tint(core, 0.85f, 0.95f, 1.0f);
@@ -246,7 +251,7 @@ void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
 
 void fx_ai_flash_sprite(fx_t *fx, const float pos[3], int plasma, const fx_sprite_t *sprite) {
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, FX_MUZZLE_LIFE,
-                             FX_AI_FLASH_R0, FX_AI_FLASH_R1);
+                             FX_AI_FLASH_R0 * flash_scale, FX_AI_FLASH_R1 * flash_scale);
     sprite_on(f, sprite);
     f->spin = frange(fx, -4.0f, 4.0f);
     if (plasma)

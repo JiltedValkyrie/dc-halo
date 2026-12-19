@@ -35012,6 +35012,13 @@ static const video_t *video_live(video_t *dst, const video_t *src) {
 #endif
     return dst;
 }
+#if PVR_FX_SUBSET
+/* With the BLOOM row on, the bloom adds the muzzle's glow, so the flash quads shrink to this
+ * share of the tag's size, and the muzzle's bloom disc stays small and dim. */
+#define BLOOM_MUZZLE_SCALE 0.25f
+#define BLOOM_MUZZLE_MAX_SRC_PX 2.0f   /* source pixels of the 96 x 64 picture: 13 on screen */
+#define BLOOM_MUZZLE_LEVEL 0.35f       /* the muzzle light's colour share in its disc */
+#endif
 static void video_apply_options(const video_t *video) {
     const video_t *const saved = video;
     video_t live;
@@ -35039,6 +35046,7 @@ static void video_apply_options(const video_t *video) {
          * the frame-read bloom, rays and SH4FTS stay idle. */
         sh4der_fx_set(0, 0, video ? video->fx_curve : 0, 0);
         hacc_bloom_set(bloom_on);
+        fx_set_flash_scale(bloom_on ? BLOOM_MUZZLE_SCALE : 1.0f);
 #endif
         film_grain_set(video && video->fx_grain == 1);
         sh4der_fx_set_box(video ? video->fx_box : 0, video ? video->fx_edge : 0, video ? video->fx_copies : 0, video ? video->fx_halo : 0);   /* #132 */
@@ -37088,7 +37096,8 @@ static void bloom_frame_lights(void) {
         if (!m->live || gameplay.tick - m->tick > BLOOM_MUZZLE_TICKS)
             continue;
         const float rad = muzzle_light_def[m->kind].radius * BLOOM_LIGHT_K;
-        hacc_bloom_light(m->pos, rad, bloom_argb(muzzle_light_def[m->kind].rgb, 1.0f));
+        const uint32_t argb = bloom_argb(muzzle_light_def[m->kind].rgb, BLOOM_MUZZLE_LEVEL);
+        hacc_bloom_light_capped(m->pos, rad, argb, BLOOM_MUZZLE_MAX_SRC_PX);
     }
     for (int k = 0; k < BLAST_LIGHTS_MAX; k++) {
         const blast_light_t *b = &blast_lights[k];

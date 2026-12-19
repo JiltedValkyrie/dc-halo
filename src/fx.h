@@ -78,6 +78,8 @@ void fx_init(fx_t *fx);      /* cap = FX_MAX, Balanced decals */
 /* Pool size (clamped to 1..FX_MAX). Particles at or past the new cap die; new ones take the slots below it. */
 void fx_set_cap(fx_t *fx, unsigned cap);
 void fx_set_spark_scale(float scale);     /* FIREFIGHT only (DEPARTURE, src/ff_pickup_tags.h FFP_SPARK_SCALE): the bullet impact sparks' size, and a redder tint below 1; 1.0 (OpenCE's size and colour) elsewhere */
+/* The campaign muzzle flashes' size share (player, vehicle, turret and AI): 1.0 the tag's size. */
+void fx_set_flash_scale(float scale);
 void fx_set_gravity_scale(float scale);   /* the arena's gravity (FIREFIGHT TERMINUS; DEPARTURE, OpenCE's global_gravity is a constant): casings, sparks, debris and dust fall at this share; 1.0 elsewhere */
 /* 0 Performance / 1 Balanced / 2 Fidelity: visible count and lifetime. Clamped. Extra stamps die. */
 void fx_set_decal_quality(fx_t *fx, int level);
