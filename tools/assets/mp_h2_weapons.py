@@ -950,11 +950,15 @@ def build(data, h2=None, tags=None, scopes=None, limits=MP_LIMITS):
     supers_end = 4 * tcount + 4 * h["projectile_count"]   # v18: the shock rows follow
     card_trig_at = cards_at(h)
     card_proj_at = card_trig_at + CARD_SIZE * tcount
+    # v20: the detonation effect tags follow the projectile cards; a new projectile has none
+    effects_at = card_proj_at + 2 * CARD_SIZE * h["projectile_count"]
+    no_effect = struct.pack("<I", NONE) * (len(cat("sound_projectile")) // 4)
     nb["sound"] = (b["sound"][:4 * tcount] + cat("sound_trigger")
                    + b["sound"][4 * tcount:supers_end] + cat("sound_projectile")
                    + b["sound"][supers_end:card_trig_at] + cat("sound_shock")
                    + b["sound"][card_trig_at:card_proj_at] + cat("card_trigger")
-                   + b["sound"][card_proj_at:] + cat("card_projectile"))
+                   + b["sound"][card_proj_at:effects_at] + cat("card_projectile")
+                   + b["sound"][effects_at:] + no_effect)
     mounts = bytearray(b["mount"])
     mound = struct.calcsize(ew.MOUNT)
     for i in range(h["mount_count"]):   # the vehicle guns come after the Halo 2 kinds now

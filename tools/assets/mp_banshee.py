@@ -117,6 +117,7 @@ SHOCK_WORDS = struct.calcsize(ew.SHOCK) // 4   # v18: a projectile's shock row, 
 CARD_SIZE = mh.CARD_SIZE   # v19: a muzzle flash card row, at the end of the sounds block
 NO_CARD = mh.NO_CARD
 CARDS_PER_PROJECTILE = 2   # v19: a glow card and a smoke card
+EFFECT_TAG_WORDS = 1   # v20: a projectile's detonation effect tag, after the card rows
 RESPONSE_SIZE = struct.calcsize(ew.RESPONSE)
 SPATTER_SIZE = struct.calcsize(ew.SPATTER)
 SPATTER_LINK_PER_PROJECTILE = 26   # weapon.h WPN_SPATTER_COLUMNS x 2 bytes (default, potential) per column
@@ -545,8 +546,9 @@ def rows(block, size):
 
 def sound_block_size(trigger_count, projectile_count):
     """Bytes of the sounds block: a charge sound per trigger, a super sound and a shock row per
-    projectile, then the v19 card rows (one per trigger, two per projectile)."""
-    words = trigger_count + projectile_count * (1 + SHOCK_WORDS)
+    projectile, then the v19 card rows (one per trigger, two per projectile), then the v20
+    detonation effect tag per projectile."""
+    words = trigger_count + projectile_count * (1 + SHOCK_WORDS + EFFECT_TAG_WORDS)
     cards = trigger_count + CARDS_PER_PROJECTILE * projectile_count
     return 4 * words + CARD_SIZE * cards
 
@@ -555,18 +557,23 @@ def append_sounds(sound, h, trigger_words, projectile_words):
     """The host's sounds block with new rows added: the new triggers' charge sounds after the
     host's, the new projectiles' super sounds after the host's, an empty shock row per new
     projectile after the host's, then an empty card per new trigger and two per new projectile
-    after the host's cards (a donor shock tag or card names the donor's tags, not the host's)."""
+    after the host's cards, then no detonation effect per new projectile after the host's
+    effect tags (a donor shock tag, card or effect names the donor's tags, not the host's)."""
     new_triggers = len(trigger_words) // 4
     new_projectiles = len(projectile_words) // 4
     triggers, projectiles = h["trigger_count"], h["projectile_count"]
     supers_end = 4 * triggers + 4 * projectiles
     cards_trigger_at = mh.cards_at(h)
     cards_projectile_at = cards_trigger_at + CARD_SIZE * triggers
+    effects_at = cards_projectile_at + CARD_SIZE * CARDS_PER_PROJECTILE * projectiles
     no_shock = struct.pack(ew.SHOCK, NONE, 0.0, 0.0) * new_projectiles
+    no_effect = struct.pack("<I", NONE) * new_projectiles
     return (sound[:4 * triggers] + trigger_words + sound[4 * triggers:supers_end]
             + projectile_words + sound[supers_end:cards_trigger_at] + no_shock
             + sound[cards_trigger_at:cards_projectile_at] + NO_CARD * new_triggers
-            + sound[cards_projectile_at:] + NO_CARD * (CARDS_PER_PROJECTILE * new_projectiles))
+            + sound[cards_projectile_at:effects_at]
+            + NO_CARD * (CARDS_PER_PROJECTILE * new_projectiles)
+            + sound[effects_at:] + no_effect)
 
 
 def donor_kinds(dh):
