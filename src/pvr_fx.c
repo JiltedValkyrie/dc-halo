@@ -242,7 +242,7 @@ static void halo_packed(const sh4der_glow_t *g, float w, float h, float strength
     for (int kind = 0; kind < 2; kind++)
         for (int pass = 0; total[kind] - (float)pass > 0.001f && pass < 3; pass++) {
             const float wt = shz_fminf(total[kind] - (float)pass, 1.0f), z = FX_BLOOM_Z + 0.75f * (float)pass;
-            if (feathered) feather_layer(kind ? &g->hdr_small : &g->hdr_big, kind, wt, &b, w, h, z + (kind ? 0.5f : 0.25f));
+            if (feathered) feather_layer(kind ? &g->hdr_small[g->shown_small] : &g->hdr_big[g->shown_big], kind, wt, &b, w, h, z + (kind ? 0.5f : 0.25f));
             else sh4der_glow_draw_halo(g, 0.0f, 0.0f, w, h, z, wt, kind ? 1.0f : 0.0f, 0.0f);
         }
 }
@@ -283,7 +283,7 @@ static void rays_merged(const sh4der_glow_t *g, float w, float h, float su, floa
             const float z = FX_BLOOM_Z + 3.0f + 0.5f * (float)layer + 0.05f * (float)i;
             for (int gy = 0; gy + 1 < b.ny; gy++) {
                 if (wi * shz_fmaxf(row_max[gy], row_max[gy + 1]) - (float)layer <= 1.0f / 255.0f) continue;   /* the whole strip 0 in this layer */
-                pvr_prim((void *)&g->hdr_big, sizeof(g->hdr_big));
+                pvr_prim((void *)&g->hdr_big[g->shown_big], sizeof(g->hdr_big[0]));
                 for (int gx = 0; gx < b.nx; gx++)
                     for (int k = 0; k < 2; k++) {
                         const float cu = b.lx[gx], cv = b.ly[gy + k];
@@ -353,7 +353,7 @@ static void want_bloom(int on) {
         return;
     }
     if (fx->bloom_ok || !fx_wake) return;
-    if (vram_fits(17) && sh4der_glow_init(&fx->bloom)) {
+    if (vram_fits(34) && sh4der_glow_init(&fx->bloom)) {   /* two maps and two shrinks */
         fx->bloom_ok = 1;
         fx->bloom.keep = 128;   /* each upload half way to the new map: no pulse from a read that is one or two frames old (the demo's) */
         sh4der_glow_curve(fx->bloom.lut, 0.80f, row_curve);
@@ -446,7 +446,7 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int paused) 
 #if SH4DER_FX_SMOOTH
         smooth_grid(grid);   /* #308: after the unfeed and the degain, before the threshold */
 #endif
-        sh4der_glow_upload(&s->bloom, grid);
+        sh4der_glow_upload(&s->bloom, grid, NULL);
         s->bloom_have = 1;
     } else {
         s->bloom_have = 0;
@@ -472,7 +472,7 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int paused) 
         float left = row_bloom ? s->bloom_now * fade : 0.0f;
         drawn = shz_fminf(left, (float)sh4der_fx_halo_passes(row_halo));   /* #132: what the passes below can draw (a pass adds at most 1.0), the strength the next read unfeeds; outside the box nothing is drawn and the cells are never seen */
         const int feathered = row_box && row_edge;   /* #132 BOX EDGE: the grid covers only the box, no tile clip */
-        pvr_poly_hdr_t *const bh[3] = { &s->bloom.hdr_big, &s->bloom.hdr_small, &s->bloom.hdr_darken };
+        pvr_poly_hdr_t *const bh[3] = { &s->bloom.hdr_big[s->bloom.shown_big], &s->bloom.hdr_small[s->bloom.shown_small], &s->bloom.hdr_darken };
         box_clip(bh, 3, w, h, !feathered);   /* #132 the box (HARD edge: the PVR tile clip) */
         if (drawn > 0.001f) halo_packed(&s->bloom, w, h, drawn, feathered);
         left = row_rays && sun_share > 0.0f ? sun_share * sh4der_fx_rays_value(row_rays) * fade : 0.0f;

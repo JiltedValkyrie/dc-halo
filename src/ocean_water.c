@@ -7,6 +7,7 @@
 #include "ocean_water.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "sh4der_water.h"
+#include <ksma_exp.h>
 #include "dce_mem.h"
 
 /* The demo's waves (demo/ocean_scene.h of SH4DER-PVR b10): four swells that move the geometry, three ripples that bend the normals only. */
@@ -57,7 +58,7 @@ static void ocean_sky_rgb(const ocean_sky_t *sky, const float d[3], const float 
     const float middle = sh4dow_smooth01(altitude * (1.0f / 0.17f));                          /* hand: one constant scale */
     const float upper = sh4dow_smooth01(sh4der_fma_(altitude, 1.0f / 0.40f, -0.17f / 0.40f));
     const float distance2 = sh4der_len3_(d[0] - sd[0], d[1] - sd[1], d[2] - sd[2]);
-    const float halo = sh4der_water_exp(-distance2 * 32.5f) * sh4dow_smooth01(altitude * 40.0f);   /* hand: constant scales */
+    const float halo = ksma_expf(-distance2 * 32.5f) * sh4dow_smooth01(altitude * 40.0f);   /* hand: constant scales */
     const float disc = 1.0f - sh4dow_smooth01(sh4der_fma_(distance2, 1.0f / 0.00018f, -0.00022f / 0.00018f));
     unsigned c;
     for (c = 0; c < 3; ++c) {
@@ -275,8 +276,8 @@ static float ocean_row_raw(float e, unsigned z, unsigned rows) {
     const unsigned n1 = (3u * rows + 2u) / 5u, n2 = rows / 4u, n3 = rows - n1 - n2;
     const float n0 = 0.25f * e, b = 4.8f * e;
     if (z <= n1) return sh4der_div_(n0, sh4der_fma_(ocean_uf(z), -(1.0f - n0 / b) / ocean_uf(n1), 1.0f));
-    if (z <= n1 + n2) return b * sh4der_water_exp(sh4der_div_(ocean_uf(z - n1) * 2.302585093f, ocean_uf(n2)));
-    return 10.0f * b * sh4der_water_exp(sh4der_div_(ocean_uf(z - n1 - n2) * 3.14988295f, ocean_uf(n3 ? n3 : 1u)));
+    if (z <= n1 + n2) return b * ksma_expf(sh4der_div_(ocean_uf(z - n1) * 2.302585093f, ocean_uf(n2)));
+    return 10.0f * b * ksma_expf(sh4der_div_(ocean_uf(z - n1 - n2) * 3.14988295f, ocean_uf(n3 ? n3 : 1u)));
 }
 
 unsigned ocean_water_build(const ocean_sky_t *sky, const ocean_view_t *view, ocean_vertex_t *out) {
@@ -374,7 +375,7 @@ unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, c
             light = sh4der_sat_(sh4der_dot3_(n, sd));
             base = (1.0f - weight) * p->body_gain;
             flat = weight * (1.0f - sky_share);   /* the flat horizon colour's part of the reflection, added (the texture carries the sky picture's part) */
-            lobe = glint * sh4der_water_exp(sh4der_fma_(sh4der_sat_(sh4der_dot3_(r, sd)), p->glint_width, -p->glint_width));   /* the sun's glitter, a broad lobe (a 1,000 triangle quad is metres wide) */
+            lobe = glint * ksma_expf(sh4der_fma_(sh4der_sat_(sh4der_dot3_(r, sd)), p->glint_width, -p->glint_width));   /* the sun's glitter, a broad lobe (a 1,000 triangle quad is metres wide) */
             for (unsigned c = 0; c < 3; ++c) trans[c] = sh4der_fma_(lobe, sky->sun_rgb[c], sh4der_fma_(flat, sky->horizon[c], trans[c] * p->transmission));
             rgb[0] = sh4der_fma_(base, sh4der_fma_(0.020f, light, 0.014f), trans[0]);
             rgb[1] = sh4der_fma_(base, sh4der_fma_(0.032f, light, 0.039f), trans[1]);
