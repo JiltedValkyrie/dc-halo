@@ -17,6 +17,10 @@ void film_grain_set(int on);
 /* The PowerVR was reset: the tile went with its textures. */
 void film_grain_forget(void);
 
+/* Between scenes, before the frame's scene: makes the tile when the row is on. Its upload goes
+ * by PVR DMA and waits for the last render, so it never runs inside an open list. */
+void film_grain_prepare(void);
+
 /* In the frame's translucent list, over the bloom and under the HUD. frame moves the tile. */
 void film_grain_draw(uint32_t frame, float w, float h);
 

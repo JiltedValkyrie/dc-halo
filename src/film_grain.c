@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include "sh4der_pvrx.h"
 #include "sh4der_lens.h"
+#include "dce_mem.h"
 
 #define GRAIN_VRAM_KB 8u
 #define GRAIN_TEXEL_PX 1u
@@ -60,8 +61,13 @@ void film_grain_forget(void) {
     refusal_said = 0;
 }
 
+void film_grain_prepare(void) {
+    if (row_on)
+        ensure_grain();
+}
+
 void film_grain_draw(uint32_t frame, float w, float h) {
-    if (!row_on || !ensure_grain())
+    if (!row_on || !grain_ok)
         return;
     sh4der_lens_grain_draw(&grain, frame, 0.0f, 0.0f, w, h, GRAIN_Z, GRAIN_AMP, GRAIN_NEUTRAL);
 }

@@ -37134,6 +37134,7 @@ static void bloom_frame(void) {
     bloom_frame_lights();
     bloom_frame_bolts();
     hacc_bloom_render(bloom_project, bloom_screen_w(), bloom_screen_h());
+    film_grain_prepare();
 }
 
 /* In the translucent list, under the HUD: the glow, then the film grain. */
