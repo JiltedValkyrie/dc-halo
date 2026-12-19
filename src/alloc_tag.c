@@ -170,7 +170,6 @@ void alloc_owner_rows(const char *where) {
  * allocations that follow each other in VRAM merge into one run row (a load fills the pool in order: a few rows, not one a texture). At most VRAM_MAP_ROWS rows a PVR start
  * (alloc_vram_new_pvr, level.c level_pvr_start / menu_pvr_start), the cap said once; a run still open is printed at the end of a load (alloc_vram_flush) or by the next row. */
 #include <kos.h>
-pvr_ptr_t __real_pvr_mem_malloc(size_t n);
 #define VRAM_MAP_ROWS 400u
 #define VRAM_MAP_GAP 64u   /* a dlmalloc chunk header and the 32 B rounding: the next allocation of a run starts within this of the last one's end */
 static unsigned vram_rows, vram_capped;
@@ -195,18 +194,19 @@ void alloc_vram_new_pvr(void) {   /* the pool starts empty again: nothing of the
     run_n = 0; vram_rows = vram_capped = 0;
     printf("VRAMMAP: PVR start, %lu KB free\n",(unsigned long)(pvr_mem_available() / 1024));
 }
-pvr_ptr_t __wrap_pvr_mem_malloc(size_t n) {
-    pvr_ptr_t p = __real_pvr_mem_malloc(n);
-    const uintptr_t a = (uintptr_t)p, caller = (uintptr_t)__builtin_return_address(0);
+/* The row of an allocation: vram_watch.c's pvr_mem_malloc wrap calls it with the block
+ * (NULL: refused). */
+void alloc_vram_malloc_row(void *p, size_t n, void *caller_ptr) {
+    const uintptr_t a = (uintptr_t)p, caller = (uintptr_t)caller_ptr;
     if (!p) {
         alloc_vram_flush();
         if (!tag_busy && vram_row()) { tag_busy = 1; printf("VRAMMAP ! %lu B refused from %08lx, %lu KB free\n",(unsigned long)n, (unsigned long)caller, (unsigned long)(pvr_mem_available() / 1024)); tag_busy = 0; }
-        return p;
+        return;
     }
-    if (run_n && a >= run_end && a - run_end < VRAM_MAP_GAP) { run_end = a + n; run_bytes += (uint32_t)n; run_n++; return p; }
+    if (run_n && a >= run_end && a - run_end < VRAM_MAP_GAP) { run_end = a + n; run_bytes += (uint32_t)n; run_n++; return; }
     alloc_vram_flush();
     run_first = a; run_end = a + n; run_bytes = (uint32_t)n; run_n = 1; run_caller = caller;
-    return p;
+    return;
 }
 /* The row of a freed block: vram_copy.c's pvr_mem_free wrap calls it before the free. */
 void alloc_vram_free_row(void *p, void *caller) {

@@ -26,7 +26,11 @@
 
 /* ---- wire constants ---------------------------------------------------------------------------------------------------------------------------------------- */
 #define NET_MAGIC 0x4E44u            /* "DN" first two bytes: anything else on the port is dropped */
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+#define NET_PROTO 12u                /* v12: up to 32 players, SNAP_MORE after each SNAP above 8 */
+#else
 #define NET_PROTO 11u                /* v3 added PREGAME; v4 ITEMS; v5 N players (per-guest SNAP, ROSTER, RULES, relay channel in the flags byte) and, on another branch, the vehicle trailer: never compatible, so neither stays; v6 both together; v7 CTF and Oddball (RULES trailer, SNAP carrier bit, mp_net_modes.h) and rejoin and late join (HELLO + last nonce, ROSTER during RUN). WELCOME retains its v2 layout. v8 the READY toggle (F-LOBBY16): PREGAME byte 3 bit 0 and the ROSTER entry's link byte bit 7. v9 Halo 2 dual wield (#530): the own block of the match SNAP grows 9 B (the left hand's gun) and INPUT flag bit 15 is the left trigger. v10 (#569) ITEMS grows to three mask words (24 B): spots past 64 (Zanzibar's 65) and bit 72 Zanzibar's gate. v11 (#580) ITEMS grows to four mask words (28 B): bits 73 on are explosive props destroyed. An older HELLO is refused with NET_R_OLD, a newer one NET_R_NEW (a clear DIFFERENT VERSION). No automatic downgrade. */
+#endif
 #define NET_DIRECTORY_VERSION 4u     /* directory catalog family, separate from the wire: build ID still gates join. v4: capacity 2..8, flags field */
 #define NET_PROTO_V2 2u              /* explicit upstream-v2 compatibility, without PREGAME */
 #define NET_PROTO_LEGACY 1u          /* explicit compatibility mode only; no automatic downgrade */
@@ -38,8 +42,13 @@
 #define NET_PORT_DEFAULT 5150u       /* the host listens here: OpenCE NETWORK_GAME_SERVER_PORT 0x141E (networking/network_game_protocol.h:15); editable on the JOIN / HOST page */
 #define NET_PORT_CLIENT 5151u        /* the guest binds here: OpenCE NETWORK_GAME_CLIENT_PORT 0x141F (:16); distinct ports also keep two Flycasts on one PC apart */
 #define NET_ACK_BITS 16u             /* ack bits cover the 16 seqs before `ack`: bit n = seq ack - 1 - n */
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+#define NET_MAX_PLAYERS 32u          /* a large match: wire slots, host and bots included */
+#define NET_MAX_HUMANS 32u           /* a large match: consoles, host included */
+#else
 #define NET_MAX_PLAYERS 8u           /* wire slots, host and bots included: mp_engine.h MP_MAX_PLAYERS. Host 0, humans 1.., bots after */
 #define NET_MAX_HUMANS 4u            /* consoles in one match, host included (RAM and bytes allow 8; raise with console CPU numbers). Compile time: buffers sized from it */
+#endif
 #define NET_MAX_GUESTS (NET_MAX_HUMANS - 1u)
 #define NET_NAME_LEN 12u             /* callsign bytes on the wire (the player's profile name), zero padded */
 #define NET_NAME_MAX 11u             /* ... at most 11 characters + a NUL: OpenCE's network player name (players.c:1249-1250, max 0xB; empty L"" :1246) */
@@ -65,7 +74,28 @@ enum { NET_O_MAGIC = 0, NET_O_KIND = 2, NET_O_FLAGS = 3, NET_O_SEQ = 4, NET_O_AC
 _Static_assert(NET_DROP_MS <= 0xFFFFu, "rtt samples (<= NET_DROP_MS) are stored in a u16");
 
 /* ---- enums ------------------------------------------------------------------------------------------------------------------------------------------------- */
-enum { NET_K_HELLO = 1, NET_K_WELCOME, NET_K_REJECT, NET_K_PING, NET_K_PONG, NET_K_BYE, NET_K_INPUT, NET_K_SNAP, NET_K_PREGAME, NET_K_DAMAGE, NET_K_DAMAGE_ACK, NET_K_ITEMS, NET_K_ROSTER, NET_K_RULES, NET_K_BLAST, NET_K_COUNT };   /* packet kinds, wire value = enum value */
+enum {
+    NET_K_HELLO = 1,
+    NET_K_WELCOME,
+    NET_K_REJECT,
+    NET_K_PING,
+    NET_K_PONG,
+    NET_K_BYE,
+    NET_K_INPUT,
+    NET_K_SNAP,
+    NET_K_PREGAME,
+    NET_K_DAMAGE,
+    NET_K_DAMAGE_ACK,
+    NET_K_ITEMS,
+    NET_K_ROSTER,
+    NET_K_RULES,
+    NET_K_BLAST,
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+    NET_K_SNAP_MORE,
+    NET_K_RULES_MORE,
+    NET_K_ROSTER_MORE,
+#endif
+    NET_K_COUNT };   /* packet kinds, wire value = enum value */
 enum { NET_ROLE_HOST = 1, NET_ROLE_GUEST };
 /* session state. Host: WAITING -> JOINED -> (LOST | CLOSED) and back to taking a guest; guest: JOINING -> JOINED | REFUSED | TIMEOUT, then LOST | CLOSED. */
 enum { NET_S_IDLE = 0, NET_S_JOINING, NET_S_WAITING, NET_S_JOINED, NET_S_REFUSED, NET_S_TIMEOUT, NET_S_LOST, NET_S_CLOSED };
@@ -159,9 +189,20 @@ static inline int net_session_protocol(net_session_t *s, uint8_t proto) {
 /* This machine's player (callsign, colour), sent in HELLO / WELCOME. Set after init, before the first tick. */
 static inline void net_session_set_me(net_session_t *s, const net_player_t *me) { s->me = *me; s->me.name[NET_NAME_LEN] = 0; }
 
+/* Kinds only this exact protocol sends or takes. */
+static inline int net_kind_needs_proto(int k) {
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+    if (k == NET_K_SNAP_MORE || k == NET_K_RULES_MORE || k == NET_K_ROSTER_MORE)
+        return 1;
+#endif
+    return k == NET_K_PREGAME || k == NET_K_DAMAGE || k == NET_K_DAMAGE_ACK || k == NET_K_ITEMS ||
+           k == NET_K_ROSTER || k == NET_K_RULES || k == NET_K_BLAST;
+}
+
 /* Wraps payload (len <= NET_MAX_PAYLOAD) into out (NET_MAX_PACKET bytes); returns the packet length, 0 if too long. Every packet carries seq / ack / ack bits. */
 static inline unsigned net_session_wrap(net_session_t *s, int kind, const void *payload, unsigned len, uint8_t *out) {
-    if (len > NET_MAX_PAYLOAD || ((kind == NET_K_PREGAME || kind == NET_K_DAMAGE || kind == NET_K_DAMAGE_ACK || kind == NET_K_ITEMS || kind == NET_K_ROSTER || kind == NET_K_RULES || kind == NET_K_BLAST) && s->proto != NET_PROTO)) return 0;
+    if (len > NET_MAX_PAYLOAD || (net_kind_needs_proto(kind) && s->proto != NET_PROTO))
+        return 0;
     net_put16(out + NET_O_MAGIC, NET_MAGIC); out[NET_O_KIND] = (uint8_t)kind; out[NET_O_FLAGS] = s->peer_chan;
     net_put16(out + NET_O_SEQ, ++s->seq_out); net_put16(out + NET_O_ACK, s->seq_in); net_put16(out + NET_O_ACK_BITS, s->in_bits);
     if (len) dce_memcpy(out + NET_HDR_BYTES, payload, len);
@@ -221,7 +262,14 @@ static inline int net_kind_for(int role, int state, int k) {
     if (k == NET_K_BYE) return 1;
     if (state == NET_S_JOINING) return k == NET_K_WELCOME || k == NET_K_REJECT;
     if (k == NET_K_PING || k == NET_K_PONG || k == NET_K_PREGAME) return 1;
-    return role == NET_ROLE_HOST ? (k == NET_K_INPUT || k == NET_K_HELLO || k == NET_K_DAMAGE_ACK) : (k == NET_K_SNAP || k == NET_K_DAMAGE || k == NET_K_ITEMS || k == NET_K_ROSTER || k == NET_K_RULES || k == NET_K_BLAST);
+    if (role == NET_ROLE_HOST)
+        return k == NET_K_INPUT || k == NET_K_HELLO || k == NET_K_DAMAGE_ACK;
+    return k == NET_K_SNAP || k == NET_K_DAMAGE || k == NET_K_ITEMS || k == NET_K_ROSTER ||
+           k == NET_K_RULES || k == NET_K_BLAST
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+           || k == NET_K_SNAP_MORE || k == NET_K_RULES_MORE || k == NET_K_ROSTER_MORE
+#endif
+           ;
 }
 
 /* A datagram is ours when it is long enough, short enough and starts with the magic; returns its kind, 0 if not. */
@@ -336,6 +384,11 @@ static inline int net_rx_dispatch(net_session_t *s, int k, const uint8_t *b, uns
     case NET_K_BYE:
         s->state = NET_S_CLOSED; s->reason = n ? b[0] : NET_R_QUIT;
         return NET_RX_CONTROL;
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+    case NET_K_SNAP_MORE:
+    case NET_K_RULES_MORE:
+    case NET_K_ROSTER_MORE:
+#endif
     case NET_K_INPUT: case NET_K_SNAP: case NET_K_PREGAME: case NET_K_DAMAGE: case NET_K_DAMAGE_ACK: case NET_K_ITEMS: case NET_K_ROSTER: case NET_K_RULES: case NET_K_BLAST:
         *kind = k; *data = b; *data_len = n;
         return NET_RX_DATA;
@@ -364,7 +417,8 @@ static inline int net_session_recv(net_session_t *s, const uint8_t *pkt, unsigne
         return net_host_join_request(s, seq, len, b, n, ip, port, chan, now, reply, reply_len);
     }
     if (!from_peer) return NET_RX_DROP;
-    if ((k == NET_K_PREGAME || k == NET_K_DAMAGE || k == NET_K_DAMAGE_ACK || k == NET_K_ITEMS || k == NET_K_ROSTER || k == NET_K_RULES || k == NET_K_BLAST) && s->proto != NET_PROTO) return NET_RX_DROP;
+    if (net_kind_needs_proto(k) && s->proto != NET_PROTO)
+        return NET_RX_DROP;
     if (s->state != NET_S_JOINED && s->state != NET_S_JOINING) return NET_RX_DROP;   /* refused, lost, closed: nothing more */
     if (!net_kind_for(s->role, s->state, k)) return NET_RX_DROP;   /* checked before the window moves: a stray kind never shifts the acks */
     if (!net_ack_window_update(s, seq)) return NET_RX_DROP;

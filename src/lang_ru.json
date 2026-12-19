@@ -10234,8 +10234,8 @@
    "tr": "Один."
   },
   {
-   "text": "Online needs a listed score and a Halo CE map.",
-   "tr": "Для онлайна нужен счёт из списка и карта Halo CE."
+   "text": "Online needs a listed score and a supported map.",
+   "tr": "Для онлайна нужен счёт из списка и поддерживаемая карта."
   },
   {
    "text": "Online play is not set up on this console.",
@@ -21349,6 +21349,18 @@
   {
    "text": "[Tap %s]",
    "tr": "[Нажать %s]"
+  },
+  {
+   "text": "Next match %s (%s) starts in %us",
+   "tr": "Следующий матч %s (%s) начнётся через %uс"
+  },
+  {
+   "text": "Next match starts in %us",
+   "tr": "Следующий матч начнётся через %uс"
+  },
+  {
+   "text": "Waiting for the next match",
+   "tr": "Ожидание следующего матча"
   }
- ]
+]
 }

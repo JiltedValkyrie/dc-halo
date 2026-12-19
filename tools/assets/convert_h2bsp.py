@@ -50,7 +50,7 @@ TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron":
              "dune": 58000, "warlock": 58500, "deltatap": 59000, "gemini": 59500, "elongation": 60000, "containment": 60500, "triplicate": 61000, "turf": 61500, "backwash": 62000,
              "coagulation": 62500, "headlong": 63000, "waterworks": 63500, "h2_beavercreek": 64000}   # #594: 500 ids each, up to 64499
 SHORT_NAMES = {"turf_bsp0": "turf", "beavercreek": "h2_beavercreek"}   # a BSP whose name is not its map's: its files are named after the map, as every build step names the arena
-CONVERT_VERSION = 7   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
+CONVERT_VERSION = 8   # in <short>.h2b.json; h2_maps.convert redoes an arena on a change
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 # #101 (Halo: DCE DEPARTURE, look only; Gouache yes, Lead cost call 2026-11-07): the base maps with the most world area get 256 px, within each arena's VRAM
@@ -85,6 +85,10 @@ H2_DETAIL = {
         "main_cell_exterior",
     },
 }
+# Arenas whose world draws in one pass: no detail layer and no bump shade layer on any surface
+# (a second pass over the same triangles z-fights). The base keeps its baked relief and the
+# vertex colours keep the baked light; near surfaces lose the detail map's fine grain.
+ONE_PASS_ARENAS = {"zanzibar", "lockout"}
 INSTANCE_SAMPLES = 24
 LIT_STATS = {"page": 0, "bucket": 0, "fallback": 0}   # instances lit from a lightmap page / from their geometry bucket's vertex colours / from their home cluster's mean
 FALLBACK = []   # instances no sampled vertex of which fell in a leaf (nearest box used)
@@ -1006,7 +1010,8 @@ def material_table(b, mp, limit, tag_base, shaders=None, details=None, uvx=None,
     base_sides = {}
     shaded = []   # (base tag, base, base side) of each detail base, for its shade layer
     short = b.name.split(BS)[-1]
-    hires, detail = H2_HIRES.get(short, set()), H2_DETAIL.get(short, {})
+    hires = H2_HIRES.get(short, set())
+    detail = {} if short in ONE_PASS_ARENAS else H2_DETAIL.get(short, {})
     for i, sh in enumerate(b.shaders if shaders is None else shaders):
         r = roles.role(mp, sh) if sh else dict(template="", bitmaps=[], base=None, kind=0, two_sided=False, guessed=True)
         tag = NONE

@@ -16,18 +16,40 @@ void hud_sensor_reset(hud_sensor_t *s) {
 
 static float dist2d_sqr(const float a[3], const float b[3]) { return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]); }
 
+/* Index of the blip with the largest squared distance. */
+static int farthest_blip(const float *dist, int count) {
+    int far = 0;
+    for (int i = 1; i < count; i++)
+        if (dist[i] > dist[far])
+            far = i;
+    return far;
+}
+
 static void scan(hud_sensor_slot_t *slot, const hud_sensor_in_t *in) {   /* motion_sensor_update :374-471 */
     int count = 0;
+    float dist[SENSOR_MAX_BLIPS];
     for (int i = 0; i < SENSOR_MAX_BLIPS; i++) { slot->blip[i].type = BLIP_NONE; slot->blip[i].unit = -1; }
-    for (int u = 0; u < in->unit_count && count < SENSOR_MAX_BLIPS; u++) {
+    for (int u = 0; u < in->unit_count; u++) {
         const hud_sensor_unit_t *unit = &in->units[u];
         if (!unit->valid || !unit->moving) continue;   /* should_track_object, should_draw_object */
         float d[3] = { unit->pos[0] - in->eye[0], unit->pos[1] - in->eye[1], unit->pos[2] - in->eye[2] };
-        if (shz_mag_sqr3f(d[0], d[1], d[2]) > in->range * in->range) continue;
-        slot->blip[count].type = (int8_t)(unit->self ? BLIP_SELF : unit->enemy ? BLIP_ENEMY : BLIP_FRIEND);
-        slot->blip[count].size = (int8_t)unit->size;
-        slot->blip[count].unit = (int16_t)u;
-        count++;
+        const float d2 = shz_mag_sqr3f(d[0], d[1], d[2]);
+        if (d2 > in->range * in->range) continue;
+        int at = count;
+        if (count == SENSOR_MAX_BLIPS)
+            at = farthest_blip(dist, count);   /* full: the nearest units keep a blip */
+        if (count == SENSOR_MAX_BLIPS && d2 >= dist[at]) continue;
+        dist[at] = d2;
+        int8_t type = BLIP_FRIEND;
+        if (unit->self)
+            type = BLIP_SELF;
+        else if (unit->enemy)
+            type = BLIP_ENEMY;
+        slot->blip[at].type = type;
+        slot->blip[at].size = (int8_t)unit->size;
+        slot->blip[at].unit = (int16_t)u;
+        if (count < SENSOR_MAX_BLIPS)
+            count++;
     }
 }
 

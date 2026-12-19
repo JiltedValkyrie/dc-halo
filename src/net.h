@@ -44,6 +44,8 @@ int net_link_state(void);
 int net_link_error(void);   /* NET_E_*, meaningful once NET_L_FAILED */
 int net_link_trying(void);   /* while NET_L_STARTING: the NET_LINK_* being brought up (MODEM = dialling), else NONE */
 uint32_t net_link_tx_dropped(void);   /* modem sends dropped since open (the ring was full or no carrier); 0 on the BBA */
+int net_link_ether(void);   /* NET_ETHER_*: 0 BBA, 1 Sega LAN adapter, 2 W5500 (while NET_L_UP and the link is Ethernet) */
+int net_link_w5500(void);   /* 1 when the Ethernet found is a W5500 on the serial port: net_link_type() says NET_LINK_BBA then, every broadband rule applies; the room limits below differ (net_limits.h) */
 int net_link_type(void);    /* NET_LINK_*: the adapter found (sent in HELLO); NONE unless NET_L_UP */
 /* This console's IPv4 address (host byte order, a.b.c.d = a << 24 | ...) once NET_L_UP, else 0; the HOST page shows it with the port. */
 uint32_t net_link_ip(void);

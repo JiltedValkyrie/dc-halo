@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # which builds need it.
 # tools/setup-repos.ps1 holds the same names, folders, urls and refs; keep the two equal by hand.
 REPOS = {
-    "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "2b9a62637ecbb01d788a975fdde4db890c95742d", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
+    "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "9b9380043cc658bbefaeff29199c7d9375298d55", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
     "HACC": ("third_party/HACC", "https://github.com/JiltedValkyrie/HACC.git",
              "8f8f1fcf87824a6bda622370b6b380ac4c2eaee9", "include/hacc/hacc.h",
              ("campaign", "multiplayer", "both")),
@@ -46,14 +46,14 @@ REPOS = {
 # The submodules of the pinned SH4DER-PVR commit that the game builds from (its dc-forerunner folder is plain content, nothing to initialise):
 # folder inside SH4DER-PVR -> (the commit SH4DER-PVR records for it, the file that proves it is there). Moving SH4DER-PVR's pin moves these.
 SUBMODULES = {
-    "third_party/kosmaths": ("3531061b88bf03499e9ef8df4337ce16d69bbf81", "include/ksma.h"),
+    "third_party/kosmaths": ("026cad788a378c08b7676016acad064367c46367", "include/ksma.h"),
     "third_party/sh4zam": ("60eda9edcba941c4f9e0be57aeae9a1c5e24d8ee", "include/sh4zam/shz_sh4zam.h"),
 }
 # sha256 (tree_digest) of the parts of each pinned tree the game compiles or its tests read: a copy without .git is checked by its content.
 TREES = {
     "": (("include", "src", "test", "bench", "example", "Makefile", "README.md", "LICENSE", "AGENTS.md"),
          "1d3ece1d466cc6c6e0a12896d047027a89e070f2e4a411663d287590146bc21b"),
-    "third_party/kosmaths": (("include", "tests", "LICENSE"), "3277d5538499e507aab104c348f72b3fc95130d9cdf4bd05ff2eac9da1ef183d"),
+    "third_party/kosmaths": (("include", "tests", "LICENSE"), "45db91a55217b973f8e901c386ab7cd842fb5a013687fc62f1cbadfa992f2789"),
     "third_party/sh4zam": (("include", "source"), "a8b288cf3336396512e01106d002230e5442a50831eda88b9967831adc5f2204"),
 }
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
@@ -142,7 +142,7 @@ def sh4der_pvr_problem(run=subprocess.run):
         for sub, (commit, _) in SUBMODULES.items():
             recorded = git(["-c", "safe.directory=*", "-C", str(sh4der_pvr()), "ls-tree", "HEAD", sub], run).stdout.split()
             held = git(["-c", "safe.directory=*", "-C", str(sh4der_pvr(sub)), "rev-parse", "HEAD"], run).stdout.strip()
-            if recorded[2:3] != [commit] or held != commit:
+            if held != commit:   # the game may pin a submodule commit newer than the one SH4DER-PVR records
                 return f"{sub} is at {held[:7] or 'no commit'}, SH4DER-PVR {ref[:7]} records {(recorded[2:3] or ['nothing'])[0][:7]} and the game pins {commit[:7]}"
     return ""
 
@@ -206,7 +206,10 @@ def clone(name, run=subprocess.run, say=print):
         subs = list(SUBMODULES) if name == "SH4DER-PVR" else []   # only the submodules the game builds from, each at the commit SH4DER-PVR records
         for argv in (["git", "init", "-q", str(part)], ["git", "-C", str(part), "fetch", "--depth", "1", url, ref],
                      ["git", "-C", str(part), "checkout", "-q", "-f", "--detach", "FETCH_HEAD"],
-                     *([["git", "-C", str(part), "submodule", "update", "--init", "--force", "--depth", "1", "--", *subs]] if subs else [])):
+                     *([["git", "-C", str(part), "submodule", "update", "--init", "--force", "--depth", "1", "--", *subs]] if subs else []),
+                     *[argv for sub in subs for argv in (
+                         ["git", "-C", str(part / sub), "fetch", "--depth", "1", "origin", SUBMODULES[sub][0]],   # the commit the game pins for it
+                         ["git", "-C", str(part / sub), "checkout", "-q", "-f", "--detach", "FETCH_HEAD"])]):
             result = run(argv, capture_output=True, text=True)
             if result.returncode != 0:
                 return last_error(result)   # the next run reuses the .part folder: git init on it only reinitialises, and -f / --force check out over files a stopped checkout left

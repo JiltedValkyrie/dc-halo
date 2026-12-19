@@ -11,7 +11,6 @@
 #include <dc/cdrom.h>
 #include <kos/thread.h>
 #include <arch/timer.h>
-#include "gd_read.h"
 #endif
 
 #define DISC_SECTOR 2048u
@@ -171,8 +170,6 @@ static void stream_transfer_wait(size_t size) {
 int __real_cdrom_stream_request(void *buffer, size_t size, bool block);
 int __wrap_cdrom_stream_request(void *buffer, size_t size, bool block);
 int __wrap_cdrom_stream_request(void *buffer, size_t size, bool block) {
-    if (vram_gd_read_begin())
-        return ERR_TIMEOUT;   /* a PVR copy kept the channel: no transfer was started */
     int rv = __real_cdrom_stream_request(buffer, size, block);
     for (unsigned i = 0; rv == ERR_SYS && i < DISC_STREAM_TRIES; i++) {
         if (disc_retry_rows < DISC_RETRY_ROWS) {
@@ -184,7 +181,6 @@ int __wrap_cdrom_stream_request(void *buffer, size_t size, bool block) {
     }
     if (rv == ERR_OK && !block)
         stream_transfer_wait(size);
-    vram_gd_read_end();
     return rv;
 }
 #endif

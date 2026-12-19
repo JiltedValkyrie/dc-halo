@@ -37,6 +37,8 @@ except ImportError as _error:   # pragma: no cover - message for machines withou
 
 from . import state as S
 from . import bake as B
+from . import groups as MG
+from . import mpstarts as MS_KEYS
 from . import viewstats as VS
 from . import charlod
 from .paths import AssetsMissing
@@ -1306,8 +1308,7 @@ class OutlinerPanel(QWidget):
 
 # -------------------------------------------------------------------------------------------------------------- details
 class CardRow(QFrame):
-    """One model's card status: state, VRAM, clips, reason and its Bake button (disabled with the reason when excluded)."""
-    bakeRequested = Signal(object)
+    """One model's card status: state, VRAM, clips and the reason."""
 
     def __init__(self, req: S.CardRequirement, parent=None):
         super().__init__(parent)
@@ -1340,15 +1341,6 @@ class CardRow(QFrame):
             lay.addWidget(make_label(req.reason, "dim", wrap=True))
         elif req.ready and req.stale:
             lay.addWidget(make_label("Baked from an older version of this model; rebake recommended.", "dim", wrap=True))
-        if req.can_bake or req.excluded:
-            btn = QPushButton(icon("bake", C["warn"]), " " + (req.bake_label if req.can_bake else "Cannot be baked"))
-            btn.setEnabled(req.can_bake)
-            if req.excluded:
-                btn.setToolTip(req.disabled_reason)
-            else:
-                btn.setToolTip("Runs the bake commands for this model. You see a live log and can cancel.")
-            btn.clicked.connect(lambda: self.bakeRequested.emit(self.req))
-            lay.addWidget(btn)
 
 
 INFO_HELP = {
@@ -1461,10 +1453,10 @@ class DetailsPanel(QWidget):
     offsetChanged = Signal(str, float)  # axis 'x' | 'y' | 'z' (wu) | 'yaw' (degrees) | 'reset' (all four to 0)
     haloChanged = Signal(str, object)   # field name ('brightness'|'size'|'feather'|'depth'|'hue'|'x'|'y'|'z'|'top') and its new value, or ('reset', None)
     skullFieldChanged = Signal(str, float)   # the selected skull place: 'x' | 'y' | 'z' (wu) | 'bsp' (index)
+    mpStartFieldChanged = Signal(str, float)   # the selected multiplayer start: 'x' | 'y' | 'z' (wu) | 'facing' (degrees) | 'bsp' | 'team'
+    mpStartAction = Signal(str)                # 'remove' | 'reset'
     haloCopyRequested = Signal()
     haloPasteRequested = Signal()
-    bakeRequested = Signal(object)
-    bakeAllRequested = Signal()
     showAllModelsChanged = Signal(bool)
     reflectionToggled = Signal(str, bool)      # shader key, wanted
     reflectionsChanged = Signal(list)          # [(shader key, wanted)] written in one save (a group master)
@@ -1765,6 +1757,7 @@ class DetailsPanel(QWidget):
         kb.addWidget(self.skull_reach, 3, 0, 1, 4)
         self.lay.addWidget(self.skull_box)
         self.skull_box.setVisible(False)
+        self._build_mp_start_box(SK)
         # FX: Dreamcast-only per-object effects (a camera-facing glow disc today; more may follow under this heading)
         self.fx_box = QWidget()
         fb = QVBoxLayout(self.fx_box)
@@ -1835,7 +1828,7 @@ class DetailsPanel(QWidget):
         self.notes = make_label("", "dim", wrap=True)
         self.lay.addWidget(self.notes)
         self.lay.addStretch(1)
-        # cards: a footer pinned under the scrolling controls, so the card state and the Bake button are never below the fold
+        # cards: a footer pinned under the scrolling controls, so the card state is never below the fold
         self.footer = QFrame()
         self.footer.setObjectName("detailsFooter")
         self.footer.setStyleSheet(f"QFrame#detailsFooter {{ border-top: 1px solid {C['border']}; }}")
@@ -1843,7 +1836,7 @@ class DetailsPanel(QWidget):
         fl.setContentsMargins(12, 8, 12, 10)
         fl.setSpacing(6)
         self.cards_title = make_label("FLAT PICTURE (CARD) STATUS", "section")
-        self.cards_title.setToolTip("A flat picture must be baked once per model before the game can show it.")
+        self.cards_title.setToolTip("A flat picture must exist once per model before the game can show it.")
         fl.addWidget(self.cards_title)
         self.cards_host = QWidget()
         self.cards_lay = QVBoxLayout(self.cards_host)
@@ -1855,9 +1848,6 @@ class DetailsPanel(QWidget):
         self.cards_scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
         self.cards_scroll.setWidget(self.cards_host)
         fl.addWidget(self.cards_scroll)
-        self.bake_all = QPushButton(icon("bake", C["warn"]), " Bake all missing for selection")
-        self.bake_all.clicked.connect(self.bakeAllRequested)
-        fl.addWidget(self.bake_all)
         outer.addWidget(self.footer)
         self.footer.setVisible(False)
         self._variant_source = 0
@@ -1906,6 +1896,75 @@ class DetailsPanel(QWidget):
     def _skull_field_changed(self, field_name, value):
         if not self._updating:
             self.skullFieldChanged.emit(field_name, float(value))
+
+    # -- multiplayer start point (Details > MULTIPLAYER START)
+    MP_START_FIELDS = (("x", "X", "wu", 2), ("y", "Y", "wu", 2), ("z", "Z (up)", "wu", 2),
+                       ("facing", "Facing", " deg", 1), ("bsp", "BSP", "", 0))
+    MP_TEAMS = ((-1, "No team"), (0, "Red"), (1, "Blue"))
+
+    def _build_mp_start_box(self, SK):
+        """Where the selected multiplayer start stands and faces: typed, scrubbed or set with Move start here. Each change is one undo step."""
+        self.mp_box = QWidget()
+        box = QtWidgets.QGridLayout(self.mp_box)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(4)
+        title = make_label("MULTIPLAYER START", "section")
+        title.setToolTip("A place a player can start a multiplayer match. Edits are part of your saved version and reach the game build.")
+        box.addWidget(title, 0, 0, 1, 5)
+        self.mp_spins = {}
+        for col, (name, text, suffix, decimals) in enumerate(self.MP_START_FIELDS):
+            spin = ScrubDoubleSpinBox()
+            limit = 360.0 if name == "facing" else 255.0 if name == "bsp" else SK.FIELD_LIMIT
+            spin.setRange(-limit if name not in ("bsp",) else 0.0, limit)
+            spin.setDecimals(decimals)
+            spin.setSingleStep(SK.STEP if name in ("x", "y", "z") else 1.0)
+            spin.setSuffix(suffix if suffix.startswith(" ") or not suffix else " " + suffix)
+            spin.setKeyboardTracking(False)
+            spin.valueChanged.connect(lambda value, f=name: self._mp_start_field_changed(f, value))
+            self.mp_spins[name] = spin
+            label = make_label(text, "dim")
+            spin.attach_scrub_label(label)
+            box.addWidget(label, 1, col)
+            box.addWidget(spin, 2, col)
+        self.mp_team = NoWheelComboBox()
+        for value, text in self.MP_TEAMS:
+            self.mp_team.addItem(text, value)
+        self.mp_team.activated.connect(lambda i: self._mp_start_field_changed("team", self.mp_team.itemData(i)))
+        box.addWidget(make_label("Team", "dim"), 3, 0)
+        box.addWidget(self.mp_team, 3, 1, 1, 2)
+        self.mp_remove = QPushButton("Remove start")
+        self.mp_remove.clicked.connect(lambda: self.mpStartAction.emit("remove"))
+        self.mp_reset = QPushButton("Put back")
+        self.mp_reset.clicked.connect(lambda: self.mpStartAction.emit("reset"))
+        box.addWidget(self.mp_remove, 4, 0, 1, 2)
+        box.addWidget(self.mp_reset, 4, 2, 1, 2)
+        self.mp_note = make_label("", "dim", wrap=True)
+        box.addWidget(self.mp_note, 5, 0, 1, 5)
+        self.lay.addWidget(self.mp_box)
+        self.mp_box.setVisible(False)
+
+    def _mp_start_field_changed(self, name, value):
+        if not self._updating:
+            self.mpStartFieldChanged.emit(name, float(value))
+
+    def show_mp_start(self, view, note=""):
+        """The MULTIPLAYER START boxes for one start (a mpstarts.StartView), or hidden for None. Filled without saving."""
+        self.mp_box.setVisible(view is not None)
+        if view is None:
+            return
+        self._updating = True
+        try:
+            x, y, z = view.pos
+            values = {"x": x, "y": y, "z": z, "facing": math.degrees(view.facing), "bsp": view.bsp}
+            for name, spin in self.mp_spins.items():
+                spin.setValue(float(values[name]))
+            self.mp_team.setCurrentIndex(max(0, self.mp_team.findData(view.team)))
+            self.mp_remove.setEnabled(not view.removed)
+            self.mp_reset.setEnabled(not view.added)
+            self.mp_reset.setText("Put back" if view.removed else "Reset")
+            self.mp_note.setText(note)
+        finally:
+            self._updating = False
 
     def show_skull(self, place, reach_text=""):
         """The SKULL PLACE boxes for one skull place (a skull_places.json row), or hidden for None. The boxes are filled without saving."""
@@ -2407,19 +2466,13 @@ class DetailsPanel(QWidget):
         rows_height = 0
         for req in f.cards[:40]:
             row = CardRow(req)
-            row.bakeRequested.connect(self.bakeRequested)
             self.cards_lay.addWidget(row)
             rows_height += row.sizeHint().height() + self.cards_lay.spacing()
         if len(f.cards) > 40:
             self.cards_lay.addWidget(make_label(f"... and {len(f.cards) - 40} more models", "dim"))
             rows_height += 24
         self.cards_scroll.setFixedHeight(max(0, min(rows_height, self.CARDS_MAX_HEIGHT)))      # the card list scrolls inside the footer
-        self.bake_all.setVisible(f.bake_all.visible)
-        self.bake_all.setEnabled(f.bake_all.enabled)
-        self.bake_all.setToolTip(f.bake_all.reason or "Bake every model above that needs it, in one run.")
-        n = f.bake_all.value if isinstance(f.bake_all.value, int) else 0
-        self.bake_all.setText(f" Bake all missing for selection ({n})" if n else " Bake all missing for selection")
-        self.footer.setVisible(bool(f.cards) or f.bake_all.visible)
+        self.footer.setVisible(bool(f.cards))
         self.notes.setText("\n".join(f.notes))
         self.notes.setVisible(bool(f.notes))
         if one:
@@ -2878,7 +2931,7 @@ CONTROLS_ROWS = (
     ("Right click (no drag)", "Menu for the thing under the cursor: remove from game, put back, show as, detail..."),
     ("Delete", "Remove the selection from the game (Ctrl+Z or Edit > Put back brings it back)"),
     ("H", "Hide the selection in cutscenes, or show it again (it still exists; cutscene props are clickable for this)"),
-    ("Ctrl + S  /  Ctrl + B", "Save (the next game build uses it)  /  Build the game"),
+    ("Ctrl + S", "Save (the next game build uses it)"),
     ("Hold Right Mouse", "Fly mode: the cursor hides, the mouse looks (drag right turns right, drag up looks up). Release ends it, Esc cancels."),
     ("W / S / A / D (while flying)", "Forward / back / strafe left / strafe right"),
     ("E or Space / Q or C (while flying)", "Up / down"),
@@ -2927,7 +2980,7 @@ class ControlsDialog(QDialog):
 
 
 class ConvertCardDialog(QDialog):
-    """'N models have no card': Bake now / Keep as Model / Cancel."""
+    """'N models have no card': Keep as Model / Cancel."""
 
     def __init__(self, plan: S.ConvertPlan, parent=None):
         super().__init__(parent)
@@ -2940,7 +2993,7 @@ class ConvertCardDialog(QDialog):
         head = make_label(f"{n} model{'s' if n != 1 else ''} {'has' if n == 1 else 'have'} no usable card", "title")
         lay.addWidget(head)
         lay.addWidget(make_label("A model without a card is drawn as a model on the Dreamcast even when it is set to Card. "
-                                 "Bake the card now, or keep these as Model and convert only the rest.", "dim", wrap=True))
+                                 "Keep these as Model and convert only the rest.", "dim", wrap=True))
         lst = QListWidget()
         lst.setSelectionMode(QAbstractItemView.NoSelection)
         for r in reqs:
@@ -2957,98 +3010,27 @@ class ConvertCardDialog(QDialog):
             lay.addWidget(make_label("Models that can never be cards stay as Model.", "dim", wrap=True))
         row = QHBoxLayout()
         row.addStretch(1)
-        self.bake = QPushButton(icon("bake", "#ffffff"), " Bake now")
-        self.bake.setProperty("primary", True)
-        self.bake.setVisible(bool(reqs))
         self.keep = QPushButton("Keep as Model")
+        self.keep.setProperty("primary", True)
         cancel = QPushButton("Cancel")
-        for b, c in ((self.bake, "bake"), (self.keep, "keep"), (cancel, "cancel")):
+        for b, c in ((self.keep, "keep"), (cancel, "cancel")):
             b.clicked.connect(lambda _=False, c=c: self._pick(c))
             row.addWidget(b)
         lay.addLayout(row)
-        (self.bake if reqs else self.keep).setDefault(True)
+        self.keep.setDefault(True)
 
     def _pick(self, choice):
         self.choice = choice
         self.accept()
 
 
-class BakeDialog(QDialog):
-    """Live bake log with progress and Cancel. Closes itself on success; stays open with the error on failure."""
-
-    def __init__(self, plan: B.BakePlanSet, parent=None):
-        super().__init__(parent)
-        self.plan = plan
-        self.result = (False, "Cancelled")
-        self.setWindowTitle("Baking cards")
-        self.resize(760, 480)
-        lay = QVBoxLayout(self)
-        self.title = make_label("Baking " + ", ".join(plan.models[:4]) + (" ..." if len(plan.models) > 4 else ""), "title")
-        lay.addWidget(self.title)
-        self.step = make_label("Starting...", "dim")
-        lay.addWidget(self.step)
-        self.warning = make_label("\n".join(plan.notes), wrap=True)     # e.g. cinematics.bin comes from the working profile
-        self.warning.setStyleSheet(f"color:{C['warn']};")
-        self.warning.setVisible(bool(plan.notes))
-        lay.addWidget(self.warning)
-        self.bar = QProgressBar()
-        self.bar.setRange(0, 1000)
-        lay.addWidget(self.bar)
-        self.log = QPlainTextEdit()
-        self.log.setProperty("role", "log")
-        self.log.setReadOnly(True)
-        self.log.setMaximumBlockCount(5000)
-        lay.addWidget(self.log, 1)
-        row = QHBoxLayout()
-        self.note = make_label("", "dim", wrap=True)
-        row.addWidget(self.note, 1)
-        self.button = QPushButton("Cancel")
-        self.button.clicked.connect(self._button)
-        row.addWidget(self.button)
-        lay.addLayout(row)
-        self.runner = B.BakeRunner(self)
-        self.runner.stepStarted.connect(lambda i, n, label: self.step.setText(f"Step {i + 1} of {n}: {label}"))
-        self.runner.log.connect(self._log)
-        self.runner.progress.connect(lambda f, text: (self.bar.setValue(int(f * 1000)), self.note.setText(text)))
-        self.runner.finished.connect(self._finished)
-        self._done = False
-        QTimer.singleShot(0, lambda: self.runner.start(plan.steps))
-
-    def _log(self, text):
-        self.log.appendPlainText(text)
-
-    def _button(self):
-        if self._done:
-            self.accept()
-        else:
-            self.button.setEnabled(False)
-            self.runner.cancel()
-
-    def _finished(self, ok, message):
-        self._done = True
-        self.result = (ok, message)
-        self.button.setEnabled(True)
-        self.button.setText("Close")
-        self.bar.setValue(1000 if ok else self.bar.value())
-        self.step.setText(message)
-        if ok:
-            QTimer.singleShot(500, self.accept)
-
-    def reject(self):
-        if not self._done:
-            self._button()
-            return
-        super().reject()
-
-
 class GettingStartedPanel(QFrame):
-    """A dismissable strip above the viewport on the first run (and from Help > Getting started): the five steps."""
+    """A dismissable strip above the viewport on the first run (and from Help > Getting started): the four steps."""
     dismissed = Signal()
     STEPS = ("Click a thing in the 3D view, or in the list on the right.",
              "Change it on the right: Show as, Detail, In the game. Hover any field for help.",
              "Press Delete to remove it from the game (Ctrl+Z brings it back). Right click opens a menu.",
-             "Press Save (Ctrl+S): the next game build uses your changes.",
-             "Press Build game (Ctrl+B) to make the game image, then try it in the emulator.")
+             "Press Save (Ctrl+S): the next game build uses your changes.")
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -3290,11 +3272,6 @@ class DialogProvider:
         dlg.exec()
         return dlg.choice
 
-    def run_bake(self, parent, plan) -> tuple:
-        dlg = BakeDialog(plan, parent)
-        dlg.exec()
-        return dlg.result
-
     def run_command(self, parent, title, argv, cwd) -> tuple:
         """Run a converter command with a live log; (ok, output)."""
         dlg = CommandDialog(title, argv, cwd, parent)
@@ -3396,12 +3373,9 @@ class MainWindow(QMainWindow):
         self._loop = False
         self._pilot = False
         self._pilot_key = None            # (key index, insert row id, tick) of the Cameras-list key the Pilot camera looks through (#324)
-        self._bake_busy = False
         self._status_cache = ""
         self._wanted_map = None
         self._base_tips = {}
-        self.launcher_command = None     # argv that opens the game launcher (tests inject a fake; never the real launcher there); None: B.launcher_command()
-        self.launcher_proc = None        # the launcher this window started (Build game never starts a second one while it is open)
         self._build_central(force_fallback)
         self._build_docks()
         self._build_actions()
@@ -3553,6 +3527,8 @@ class MainWindow(QMainWindow):
         d.enabledChanged.connect(self.slot_arg(self._enabled_chosen))
         d.offsetChanged.connect(self.slot_arg(lambda axis, v: self._report(self._set_offset(axis, v))))
         d.skullFieldChanged.connect(self.slot_arg(self.set_skull_field))
+        d.mpStartFieldChanged.connect(self.slot_arg(self.set_mp_start_field))
+        d.mpStartAction.connect(self.slot_arg(self.mp_start_action))
         d.haloChanged.connect(self.slot_arg(lambda field, v: self._report(self._set_halo(field, v))))
         d.haloCopyRequested.connect(self.slot_arg(lambda: self._copy_halo()))
         d.haloPasteRequested.connect(self.slot_arg(lambda: self._report(self.state.paste_halo(self.state.selection))))
@@ -3561,8 +3537,6 @@ class MainWindow(QMainWindow):
         d.lightMaskChanged.connect(self.slot_arg(lambda ticked: self._report(self.state.set_light_mask(self.state.selection, ticked))))
         d.hiddenChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_cutscene_hidden(self.state.selection, on))))
         d.drawOffChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_draw_off(self.state.selection, on))))
-        d.bakeRequested.connect(self.slot_arg(lambda req: self.bake([req])))
-        d.bakeAllRequested.connect(self.slot_arg(self.bake_selection))
         d.showAllModelsChanged.connect(self.slot_arg(self._set_show_all_models))
         d.reflectionToggled.connect(self.slot_arg(self._reflection_toggled))
         d.reflectionsChanged.connect(self.slot_arg(self._reflections_changed))
@@ -3612,8 +3586,6 @@ class MainWindow(QMainWindow):
                             "Forget every change and go back to the level as it comes (asks first; Ctrl+Z undoes it). Saved versions are untouched.")
         self.a_pin = A("Use this version for the game build", self.pin_working, None, "pin",
                        "Make the next game build use the version you work on (Save does this for you)")
-        self.a_build = A("Build game", self.build_game, "Ctrl+B", "disc",
-                         "Open the game launcher on its BUILD page (saves first): the launcher bakes every map and writes a new numbered halo-dce-v<NN>-b<N>.cdi, so it is a long build. Nothing is built until you press BUILD there.")
         self.a_remove = A("Remove from game", self.remove_selection, "Delete", "x",
                           "Leave the selection out of the game (Delete). Ctrl+Z or Put back brings it back.", color=C["error"])
         self.a_restore = A("Put back", self.restore_selection, None, "reset", "Bring removed things back into the game")
@@ -3643,9 +3615,7 @@ class MainWindow(QMainWindow):
                          "Draw the selection as real 3D models", color=C["model"])
         self.a_default = A("Show as Automatic", self.convert_selection_to_default, "Ctrl+Shift+D", "default",
                            "Forget the show-as choice: the game decides (it draws the 3D model)")
-        self.a_bake = A("Bake cards for selection...", self.bake_selection, None, "bake",
-                        "Make the flat pictures (cards) the selected models still need", color=C["warn"])
-        self.a_getting_started = A("Getting started", self.show_getting_started, None, "help", "The five steps of the editor")
+        self.a_getting_started = A("Getting started", self.show_getting_started, None, "help", "The four steps of the editor")
         self.detail_group = QActionGroup(self)
         self.detail_actions = {}
         for mode, text in (("auto", "Automatic (the game's rules)"), ("chosen", "As chosen per thing"), ("high", "Always high"), ("low", "Always low")):
@@ -3686,7 +3656,7 @@ class MainWindow(QMainWindow):
         self.a_box_tool.setToolTip("Plain left-drag selects a region instead of moving the camera (B in the viewport)")
         for a in (self.a_select_all, self.a_select_none, self.a_undo, self.a_redo, self.a_play, self.a_step_back, self.a_step_fwd,
                   self.a_save, self.a_versions, self.a_pin, self.a_reload, self.a_card, self.a_model, self.a_default, self.a_controls,
-                  self.a_build, self.a_remove):
+                  self.a_remove):
             self.addAction(a)
         self.light_group = QActionGroup(self)
         self.light_actions = {}
@@ -3729,7 +3699,7 @@ class MainWindow(QMainWindow):
                 f.addSeparator() if a is None else f.addAction(a)
         e = mb.addMenu("&Edit")
         for a in (self.a_undo, self.a_redo, None, self.a_remove, self.a_restore, self.a_hide, self.a_skull, None, self.a_select_all, self.a_select_none, None,
-                  self.a_model, self.a_card, self.a_default, None, self.a_bake):
+                  self.a_model, self.a_card, self.a_default):
             e.addSeparator() if a is None else e.addAction(a)
         self.menu_edit = e
         v = mb.addMenu("&View")
@@ -3766,11 +3736,6 @@ class MainWindow(QMainWindow):
         for a in (self.a_play, self.a_step_back, self.a_step_fwd, None, self.a_pilot):
             c.addSeparator() if a is None else c.addAction(a)
         self.menu_cutscene = c
-        b = mb.addMenu("&Build")
-        self.a_build_menu = b.addAction(icon("disc"), "Build game")
-        self.a_build_menu.setToolTip(self.a_build.toolTip())
-        self.a_build_menu.triggered.connect(self.slot(self.build_game))
-        self.menu_build = b
         h = mb.addMenu("&Help")
         h.addAction(self.a_getting_started)
         h.addAction(self.a_controls)
@@ -3791,17 +3756,22 @@ class MainWindow(QMainWindow):
         tb.addSeparator()
         tb.addAction(self.a_remove)
         tb.addAction(self.a_restore)
-        tb.addSeparator()
-        tb.addAction(self.a_build)
         self.addToolBar(Qt.TopToolBarArea, tb)
         self.addToolBarBreak(Qt.TopToolBarArea)
         vb = QToolBar("View", self)
         vb.setObjectName("tb_view")
         vb.setMovable(False)
         vb.setIconSize(QSize(18, 18))
+        self._map_ids = []
+        self.group_combo = NoWheelComboBox()
+        self.group_combo.setMinimumWidth(90)
+        self.group_combo.setToolTip("Which group of maps the list shows: Halo CE, Halo CE MP, Halo 2 MP or Halo 2 MP+ (the downloadable Halo 2 maps)")
+        self.group_combo.activated.connect(self.slot_arg(lambda i: self._choose_group(self.group_combo.itemData(i))))
+        vb.addWidget(make_label("  Group "))
+        vb.addWidget(self.group_combo)
         self.map_combo = NoWheelComboBox()
         self.map_combo.setMinimumWidth(70)
-        self.map_combo.setToolTip("Which map's assets (assets_build/<map>) the editor shows; each map has its own scenes and saved versions")
+        self.map_combo.setToolTip("Which map the editor shows; each map has its own scenes and saved versions. Halo 2 maps are listed as h2/<name>")
         self.map_combo.activated.connect(self.slot_arg(lambda i: self._switch_map(self.map_combo.itemData(i))))
         vb.addWidget(make_label("  Map "))
         vb.addWidget(self.map_combo)
@@ -4021,12 +3991,13 @@ class MainWindow(QMainWindow):
             a.setEnabled(False)
         self.scene_combo.setEnabled(False)
         self.map_combo.setEnabled(False)
+        self.group_combo.setEnabled(False)
 
     def _state_actions(self):
         """Every action that dereferences the editor state: disabled (with its shortcut) while no assets are open."""
         return (self.a_save, self.a_save_named, self.a_versions, self.a_recommended, self.a_defaults, self.a_pin, self.a_reload, self.a_card,
-                self.a_model, self.a_default, self.a_bake, self.a_undo, self.a_redo, self.a_focus, self.a_frame_all,
-                self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_menu,
+                self.a_model, self.a_default, self.a_undo, self.a_redo, self.a_focus, self.a_frame_all,
+                self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd,
                 self.a_remove, self.a_restore, self.a_hide, self.a_export_map, self.a_export_textures)
 
     def retry_open(self):
@@ -4053,7 +4024,7 @@ class MainWindow(QMainWindow):
             d.setVisible(True)
         self.a_recommended.setEnabled(self.state.has_recommended)
         for a in (self.a_save, self.a_save_named, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_frame_all,
-                  self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_menu,
+                  self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd,
                   self.a_export_map, self.a_export_textures):
             a.setEnabled(True)
         self._fill_map_combo()
@@ -4129,23 +4100,52 @@ class MainWindow(QMainWindow):
         return maps
 
     def _fill_map_combo(self):
+        self._map_ids = self._available_maps()
+        self.group_combo.blockSignals(True)
+        self.group_combo.clear()
+        for group in MG.GROUPS:
+            self.group_combo.addItem(group, group)
+        self.group_combo.blockSignals(False)
+        self.group_combo.setEnabled(True)
+        self._show_map_in_combos(self._map_id())
+        self.map_combo.setEnabled(True)
+
+    def _show_map_in_combos(self, map_id):
+        """Select the group of `map_id` and list that group's maps with `map_id` chosen."""
+        self._fill_group_maps(MG.group_of(map_id), map_id)
+
+    def _choose_group(self, group):
+        """Group list picked: list that group's maps and open the first one (Scene and View follow)."""
+        maps = MG.maps_by_group(self._map_ids).get(group, [])
+        if not maps:
+            self.say(f"No maps in {group}.")
+            self._show_map_in_combos(self._map_id())
+            return False
+        self._fill_group_maps(group, maps[0])
+        return self._switch_map(maps[0])
+
+    def _fill_group_maps(self, group, selected=None):
+        """List the maps of `group` in the map combo; `selected` is chosen when it is in the group."""
+        maps = MG.maps_by_group(self._map_ids)[group]
+        self.group_combo.blockSignals(True)
+        self.group_combo.setCurrentIndex(max(0, self.group_combo.findData(group)))
+        self.group_combo.blockSignals(False)
         self.map_combo.blockSignals(True)
         self.map_combo.clear()
-        for m in self._available_maps():
+        for m in maps:
             self.map_combo.addItem(m, m)
-        self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(self._map_id())))
-        self.map_combo.setEnabled(True)
+        self.map_combo.setCurrentIndex(self.map_combo.findData(selected) if selected in maps else -1)
         self.map_combo.blockSignals(False)
 
     MAP_LIMIT_TIP = "Only the a10 map can do this (it needs the a10 build, the a10 campaign package or the a10 cutscenes)."
 
     def _apply_map_limits(self):
-        """Bake, game build and actor import work on the a10 pipeline only: off (with the reason) for other maps."""
+        """Actor import and export work on the a10 pipeline only: off (with the reason) for other maps."""
         a10 = self._is_a10()
-        for a in (self.a_build, self.a_build_menu, self.a_bake, self.a_export_actor, self.a_import_actor):
+        for a in (self.a_export_actor, self.a_import_actor):
             tip = self._base_tips.setdefault(a, a.toolTip())
             a.setToolTip(tip if a10 else f"{tip}\n\n{self.MAP_LIMIT_TIP}".strip())
-            a.setEnabled(a10 and a is not self.a_bake)
+            a.setEnabled(a10)
         self._update_actions()
 
     def _switch_map(self, map_id):
@@ -4153,19 +4153,19 @@ class MainWindow(QMainWindow):
         if self.state is None:
             return False
         if not map_id or map_id == cur:
-            self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(cur)))
+            self._show_map_in_combos(cur)
             return False
-        if self._bake_busy or B.build_lock_holder():
-            self.ui.warn(self, "Busy", "A bake or a game build is running. Wait for it to finish (or stop it) before switching map.")
-            self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(cur)))
+        if B.build_lock_holder():
+            self.ui.warn(self, "Busy", "A game build is running. Wait for it to finish before switching map.")
+            self._show_map_in_combos(cur)
             return False
         if self._confirm_discard("Switch without saving") is not True:
-            self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(cur)))
+            self._show_map_in_combos(cur)
             return False
         from .catalog import Catalog
         new = self._run(lambda: Catalog.open(self.workspace, map_id=map_id))
         if new is None:
-            self.map_combo.setCurrentIndex(max(0, self.map_combo.findData(cur)))
+            self._show_map_in_combos(cur)
             return False
         self._stop_play()
         old = self.catalog
@@ -4409,7 +4409,102 @@ class MainWindow(QMainWindow):
     def _refresh_details(self):
         self.details.show_fields(self.state.shared_fields(), self._show_all_models)
         self._refresh_skull_box()
+        self._refresh_mp_start_box()
         self._refresh_reflections()
+
+    # -- multiplayer starts
+    def _selected_mp_start(self):
+        """The mpstarts.StartView of the one selected multiplayer start, else None."""
+        keys = list(self.state.selection)
+        if len(keys) != 1 or MS_KEYS.parse_key(keys[0]) is None:
+            return None
+        return self.state.mp_start(keys[0])
+
+    def _refresh_mp_start_box(self):
+        view = self._selected_mp_start()
+        views = self.state.mp_views()
+        kept = MS_KEYS.count_kept(views)
+        note = f"{kept} starts in the game." + (f" A match keeps the first {MS_KEYS.MAX_STARTS} of its game type." if kept > MS_KEYS.MAX_STARTS else "")
+        self.details.show_mp_start(view, note)
+
+    def set_mp_start_field(self, name, value):
+        """Details > MULTIPLAYER START: one field of the selected start, as one undo step."""
+        view = self._selected_mp_start()
+        if view is None:
+            return False
+        key = view.key
+        if name in ("x", "y", "z"):
+            pos = list(view.pos)
+            pos["xyz".index(name)] = float(value)
+            fields = {"pos": pos}
+        elif name == "facing":
+            fields = {"facing": math.radians(value)}
+        else:
+            fields = {name: int(value)}
+        changed = self.state.set_mp_start(key, **fields)
+        if changed:
+            self.say("Multiplayer start changed (Ctrl+Z undoes it). Save to keep it for the game build.", 8000)
+        return changed
+
+    def mp_start_action(self, action):
+        """Details > MULTIPLAYER START buttons: Remove start, Put back / Reset."""
+        view = self._selected_mp_start()
+        if view is None:
+            return False
+        done = self.state.remove_mp_start(view.key) if action == "remove" else self.state.reset_mp_start(view.key)
+        self._refresh_details()
+        return done
+
+    def _remove_mp_starts(self, keys, others):
+        """Delete on multiplayer starts: a source start is taken out of the game, an added one is deleted."""
+        removed = sum(1 for k in keys if self.state.remove_mp_start(k))
+        self.say(f"Removed {removed} multiplayer start{'s' if removed != 1 else ''} (Ctrl+Z or Edit > Put back brings back a start of the map).")
+        return self.remove_selection(others) if others else None
+
+    def _mp_floor_spot(self, ray, bsp_name):
+        """The collision floor point under a world ray in a BSP, or None (and why in the status bar)."""
+        path = self.catalog.paths.bsp / f"{bsp_name}.dcc"
+        if not path.is_file():
+            self.say(f"No collision for {bsp_name} ({path.name} is not built).")
+            return None
+        import arena_bake
+        spot = MS_KEYS.spot_from_ray(arena_bake.Coll(path), ray[0], ray[1])
+        if spot is None:
+            self.say(f"No floor under that point in {bsp_name}.")
+        return spot
+
+    def move_mp_start_here(self, ray):
+        """K over the floor, or right click > Move start here: the selected start goes to the floor under the cursor."""
+        view = self._selected_mp_start()
+        if view is None:
+            self.say("Select one multiplayer start first, then K over the floor.")
+            return None
+        if ray is None:
+            self.say("Put the cursor over the floor, then press K.")
+            return None
+        names = list(self.catalog.bsp_names)
+        bsp_name = names[view.bsp] if 0 <= view.bsp < len(names) else names[0]
+        spot = self._mp_floor_spot(ray, bsp_name)
+        if spot is not None and self.state.set_mp_start(view.key, pos=spot):
+            self.say(f"Start moved to {spot[0]:g} {spot[1]:g} {spot[2]:g} (Ctrl+Z undoes it).")
+        return spot
+
+    def add_mp_start_here(self, ray):
+        """Right click the floor > Add multiplayer start here."""
+        sc = self.state.scene
+        names = list(self.catalog.bsp_names)
+        if sc is None or sc.kind != "level" or ray is None or not names:
+            self.say("Right click the floor of a level to add a multiplayer start.")
+            return None
+        bsp = sc.bsp if sc.bsp is not None else 0
+        spot = self._mp_floor_spot(ray, names[bsp])
+        if spot is None:
+            return None
+        key = self.state.add_mp_start(spot, bsp=bsp)
+        if key:
+            self.state.set_selection([key])
+            self.say(f"Multiplayer start added at {spot[0]:g} {spot[1]:g} {spot[2]:g} (Ctrl+Z removes it).")
+        return key
 
     def _selected_skull(self):
         """(Entity, skull_places.json row) of the one selected skull place, else (None, None)."""
@@ -4778,7 +4873,6 @@ class MainWindow(QMainWindow):
         hidden = s.shared_fields(s.selection).hidden if has else None
         self.a_hide.setEnabled(bool(hidden and hidden.visible and hidden.enabled))
         self.a_hide.setText("Show in cutscene" if hidden is not None and hidden.value is True else "Hide in cutscene")
-        self.a_bake.setEnabled(has and self._is_a10() and any(r.can_bake for r in s.card_requirements(s.selection)))
         self.a_undo.setEnabled(s.can_undo)
         self.a_redo.setEnabled(s.can_redo)
         self.a_undo.setText(f"Undo {s.undo_label}" if s.can_undo else "Undo")
@@ -4823,7 +4917,7 @@ class MainWindow(QMainWindow):
                                      "Press Save (Ctrl+S) so the game gets them.")
         else:
             self.pin_chip.set(self.SAVED_TEXT, C["ok"])
-            self.pin_chip.setToolTip(f"Saved as '{name}'. Press Build game (Ctrl+B) to make the game image.")
+            self.pin_chip.setToolTip(f"Saved as '{name}'. The next game build uses it.")
         self.a_pin.setEnabled(True)
         self.setWindowTitle(self._title())
 
@@ -4877,7 +4971,7 @@ class MainWindow(QMainWindow):
         self._report(self.state.convert_to_default(list(self.state.selection)))
 
     def convert_to_card(self, keys):
-        """Convert to Card; models without a card get the 'Bake now / Keep as Model / Cancel' choice first."""
+        """Convert to Card; models without a card get the 'Keep as Model / Cancel' choice first."""
         s = self.state
         plan = s.plan_convert_to_card(keys)
         if not plan.keys:
@@ -4890,56 +4984,14 @@ class MainWindow(QMainWindow):
         if choice == "cancel":
             self.say("Convert to Card cancelled")
             return None
-        if choice == "bake":
-            if not self.bake(plan.requirements):
-                self.say("Bake did not finish; nothing was converted.")
-                return None
-            plan = s.plan_convert_to_card(keys)
-            unresolved = [*plan.requirements, *plan.excluded]
         skip = {r.model_tag for r in unresolved}
         return self._report(s.convert_to_card(keys, skip_models=skip))
 
-    def bake_selection(self):
-        reqs = [r for r in self.state.card_requirements(self.state.selection) if r.can_bake]
-        if not reqs:
-            self.say("Every selected model already has a card.")
-            return False
-        return self.bake(reqs)
-
-    def bake(self, requirements) -> bool:
-        """Run the bake commands for these requirements (prerequisites are checked before anything launches)."""
-        if self._bake_busy:
-            self.say("A bake is already running.")
-            return False
-        holder = B.build_lock_holder()
-        if holder:   # the launcher's full build writes the same assets_build and build folders (tools/build_lock.py)
-            self.ui.warn(self, "A build is running", f"A build is already running: {holder}. Wait for it to finish, then bake again.")
-            return False
-        plan = self.state.bake_plan(requirements)
-        if not plan.steps:
-            self.ui.warn(self, "Nothing to bake", "\n".join(plan.problems) or "These models cannot be baked.")
-            return False
-        if plan.problems:
-            self.ui.warn(self, "The bake cannot start", B.prerequisite_text(plan.problems), plan.describe())
-            return False
-        self._bake_busy = True
-        try:
-            ok, message = self.ui.run_bake(self, plan)
-        finally:
-            self._bake_busy = False
-        if ok:
-            self.state.reload()
-            self.say(f"Baked: {', '.join(plan.models)}" + (f". Note: {' '.join(plan.notes)}" if plan.notes else ""), 20000)
-            return True
-        if message != "Cancelled":
-            self.ui.error(self, "Bake failed", message, plan.describe())
-        else:
-            self.say("Bake cancelled")
-        self.state.reload()      # a cancelled bake may still have written some cards
-        return False
-
     def _move_skull_signal(self, ray):
-        self._run(self.move_skull_here, ray)
+        if self._selected_mp_start() is not None:
+            self._run(self.move_mp_start_here, ray)
+        else:
+            self._run(self.move_skull_here, ray)
 
     def move_skull_here(self, ray):
         """Move the selected skull place to the collision floor under a world ray (right click > Move skull here, or K over the view): the floor point the ray hits
@@ -5143,7 +5195,7 @@ class MainWindow(QMainWindow):
         except ValueError as error:
             self.ui.warn(self, "Cannot save", str(error))
             return None
-        self.say(f"Saved as '{info.name}': the next game build uses it. Press Build game (Ctrl+B) to make the disc image.", 12000)
+        self.say(f"Saved as '{info.name}': the next game build uses it.", 12000)
         return info
 
     def save_version(self):
@@ -5245,6 +5297,9 @@ class MainWindow(QMainWindow):
         if not keys:
             self.say("Nothing selected: click a thing first, then press Delete.")
             return None
+        mp_keys = [k for k in keys if MS_KEYS.parse_key(k) is not None]
+        if mp_keys:
+            return self._remove_mp_starts(mp_keys, [k for k in keys if k not in mp_keys])
         plan = s.can_delete(keys)
         if not plan.removable:
             if plan.refused:
@@ -5302,42 +5357,12 @@ class MainWindow(QMainWindow):
         return self._report(s.set_cutscene_hidden(s.selection, f.hidden.value is not True))
 
     def restore_selection(self):
+        for key in [k for k in self.state.selection if MS_KEYS.parse_key(k) is not None]:
+            self.state.reset_mp_start(key)
         result = self.state.restore(self.state.selection)
         n = len(result.changed)
         self.say(f"Put back {n} thing{'s' if n != 1 else ''} into the game." if n else "Nothing selected was removed.")
         return result
-
-    # -- the game build (Build > Build game)
-    def build_game(self):
-        """Build > Build game (Ctrl+B): the launcher is the one build path (2026-11-12, #316 / #317), so this opens it on its BUILD page and starts NO build itself.
-        Saves first and says which saved profile the launcher will bake (the pinned one, tools/build-game.ps1) and the image it will write; refuses while any build holds the one
-        build lock (tools/build_lock.py: the launcher's full build and this editor's Bake cards write the same assets_build and build folders); a launcher this window
-        already opened is not started twice."""
-        holder = B.build_lock_holder()
-        if holder:
-            self.ui.warn(self, "A build is running", f"A build is already running: {holder}. Wait for it to finish; the launcher shows it on its BUILD page.")
-            return False
-        proc = self.launcher_proc
-        if proc is not None and proc.poll() is None:
-            self.say("The game launcher is already open: switch to its window and press BUILD there. Nothing was started.", 12000)
-            return False
-        if self.state is not None and not self.state.saved_for_build:
-            if self.save() is None:
-                self.say("The launcher was not opened: your changes could not be saved.")
-                return False
-        argv = self.launcher_command or B.launcher_command()
-        if not argv:
-            self.ui.warn(self, "The game launcher is not here", "The game launcher was not found in the dc-halo folder. Double-click dc-halo.bat there once (it makes dc-halo.exe and opens it), then press Build game again.")
-            return False
-        try:
-            self.launcher_proc = B.open_launcher(argv)
-        except OSError as error:
-            self.ui.warn(self, "The launcher did not start", f"{error}\n\nDouble-click dc-halo.bat in the dc-halo folder instead.")
-            return False
-        pinned = next((v for v in self.state.versions() if v.pinned), None) if self.state is not None else None
-        profile = f" It bakes your saved profile '{pinned.name}'." if pinned else ""
-        self.say(f"Opened the game launcher on its BUILD page: press BUILD there. It bakes every map at once, so it is a long build.{profile} It writes {B.game_image_path()}.", 30000)
-        return True
 
     # -- getting started, detail preview
     def show_getting_started(self):
@@ -5401,8 +5426,9 @@ class MainWindow(QMainWindow):
 
     def _open_menu(self, pos, keys):
         s = self.state
+        ray = getattr(self.viewport, "last_context_ray", None)
         if not keys:
-            return None
+            return self._open_add_start_menu(pos, ray)
         m = QMenu(self)
         title = s.describe(keys[0]) if len(keys) == 1 else f"{len(keys)} things selected"
         head = m.addAction(title if len(title) <= 90 else title[:87] + "...")
@@ -5412,8 +5438,10 @@ class MainWindow(QMainWindow):
         if any((e := s.lookup(k)) is not None and e.disabled for k in keys):
             m.addAction(self.a_restore)
         m.addAction(self.a_hide)
-        if len(keys) == 1 and keys[0].startswith("gp:skull:"):
-            ray = getattr(self.viewport, "last_context_ray", None)
+        if len(keys) == 1 and MS_KEYS.parse_key(keys[0]) is not None:
+            if ray is not None:
+                m.addAction("Move start here (to the floor under the cursor)", self.slot(self.move_mp_start_here, ray))
+        elif len(keys) == 1 and keys[0].startswith("gp:skull:"):
             if ray is not None:   # only a right click in the view has a point on the floor
                 m.addAction("Move skull here (to the floor under the cursor)", self.slot(self.move_skull_here, ray))
             m.addAction(self.a_skull)
@@ -5439,12 +5467,26 @@ class MainWindow(QMainWindow):
         sel_model.setEnabled(len(tags) == 1 and None not in tags)
         sel_model.triggered.connect(self.slot(lambda: s.select_model(next(iter(tags)))))
         m.addAction(self.a_focus)
-        if any(r.can_bake for r in s.card_requirements(keys)):
-            m.addSeparator()
-            m.addAction(self.a_bake)
         if len(tags) == 1 and None not in tags:
             self._add_reflection_menu(m, next(iter(tags)))
             self._add_3d_menus(m, next(iter(tags)))
+        if ray is not None and self._can_add_start():
+            m.addSeparator()
+            m.addAction("Add multiplayer start here", self.slot(self.add_mp_start_here, ray))
+        self.last_menu = m
+        self.ui.popup(self, m, pos)
+        return m
+
+    def _can_add_start(self):
+        sc = self.state.scene
+        return sc is not None and sc.kind == "level"
+
+    def _open_add_start_menu(self, pos, ray):
+        """Right click the floor with nothing selected: the one thing to do there is add a start."""
+        if ray is None or not self._can_add_start():
+            return None
+        m = QMenu(self)
+        m.addAction("Add multiplayer start here", self.slot(self.add_mp_start_here, ray))
         self.last_menu = m
         self.ui.popup(self, m, pos)
         return m
@@ -5922,7 +5964,7 @@ def main(argv=None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     if args.check:
         return check_install(args.workspace, args.map)
-    install_quiet_children()   # before any Bake card or helper child exists
+    install_quiet_children()   # before any helper child exists
     from .catalog import Catalog
     if hasattr(QtCore.Qt, "HighDpiScaleFactorRoundingPolicy"):
         QApplication.setHighDpiScaleFactorRoundingPolicy(QtCore.Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)

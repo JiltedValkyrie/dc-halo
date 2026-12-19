@@ -344,6 +344,9 @@ Maps without a movement file keep the old numbers.
 
 ## Video settings (main menu > VIDEO)
 
+In a match only screen shape, resolution and field of view can change; the other rows are greyed
+and the frame rate is fixed at 30 fps.
+
 The page is five tabs (`menu.c video_tab_rows`, drawn from the same table in `menu_draw.c`), switched with the **LT and RT triggers** (`INPUT_TAB_PREV` / `INPUT_TAB_NEXT`, `controls_dc.c`; keyboard Q / PgUp and E / PgDn), wrapping at the ends. A tab starts at its top row. **QUALITY is only in DISPLAY**; other tabs start on their own first setting. No tab scrolls (five rows at most). The selected row's name, value, every choice (chips) and its note show in the card to the right of the list (docs/archive/ui/MENU_LAYOUT.md); a chevron at the end of the tab strip says more tabs hide that way. The tab you leave is remembered while the menu is open; it is not saved. B leaves to the main menu from any tab.
 
 | Tab | Rows |

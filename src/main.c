@@ -13,6 +13,8 @@
 #include "version.h"
 #include "audio.h"
 #include "dce_mem.h"
+#include "mp_player_name.h"   /* the first-run name pool */
+#include <time.h>
 #if defined(DCE_DISC_GATE) && DCE_DISC_GATE
 #include "dialogue.h"   /* DISCOGRAPHY: the fight copies (discog_host) */
 #endif
@@ -224,9 +226,9 @@ static int bios_width(void *user, mw_font_t font, const char *s, int pct) {
 /* Pixels and native connection never coexist. The 12-byte DIF1 header is
  * transient now: 8960+4 generation +4 menu_net pointer <= old8972B blob.
  * Generation lives outside the resettable loan. High bit means loan active. */
-static union { opence_lobby_t native; uint16_t pixels[MENU_NATIVE_ARENA_BYTES / 2u]; } native_arena;
+static union { opence_lobby_t native; uint16_t pixels[MENU_NATIVE_LOAN_BYTES / 2u]; } native_arena;
 static uint32_t native_arena_generation;
-_Static_assert(sizeof native_arena == MENU_NATIVE_ARENA_BYTES, "icon loan size");
+_Static_assert(sizeof native_arena == MENU_NATIVE_LOAN_BYTES, "icon loan size");
 _Static_assert(_Alignof(native_arena) >= _Alignof(uint32_t), "native loan alignment");
 static void difficulty_icons_load(void) {
     if (native_arena_generation & 0x80000000u) return;
@@ -815,7 +817,7 @@ int main(int argc, char **argv) {
 #if PVR_FX_SUBSET
     sh4der_pvrx_wait_hook(1);
 #endif
-    vram_dma_on();   /* the PVR DMA queue owns the copy channel from here */
+    vram_dma_on();   /* after pvr_init: the copy table and the texture pool bounds */
     sfx_aica_reclaim();   /* R2: +60 KB AICA (KOS reserve 0x21004-0x2FFFF): before ANY sound loads, so the pool is whole; prints "AICA pool N KB" */
     menu_t menu;
     {   /* a dev image (6f's build writes /cd/devmode.bin 'DEVM'; promote_image.py patches the release copy to 'RELS'): the DEBUG tab and '-dev' in the version */
@@ -837,7 +839,16 @@ int main(int argc, char **argv) {
     if (menu.train_report.merged) outpost_store();   /* a merge is written now, at the quiet start (a card with no room keeps the RAM copy) */
     menu.op = outpost;   /* the menu edits its own copy; it is written back below */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (!(menu.mp_armour & MENU_MP_ARMOUR_BITS)) { menu.mp_armour = (uint8_t)((menu.mp_armour & ~MENU_MP_ARMOUR_BITS) | (1u + (unsigned)((timer_us_gettime64() ^ (uint64_t)rtc_unix_secs()) % 3u))); menu.dirty = 1; }   /* UI-09: first run, CE's "good random" first three shades (WHITE, BLACK, RED: player_profile.c:131; BLACK is one of them); the clock joins the boot timer, which alone is nearly the same every start; kept on the VMU */
+    /* First run: one random colour row and, with no saved name, one random name from the pool.
+     * Both are written to the VMU, so they are never rolled again. */
+    if (!(menu.mp_armour & MENU_MP_ARMOUR_BITS)) {
+        const uint32_t roll = (uint32_t)time(NULL) ^ (uint32_t)timer_us_gettime64();
+        const unsigned keep = menu.mp_armour & ~MENU_MP_ARMOUR_BITS;
+        menu.mp_armour = (uint8_t)(keep | (1u + roll % MENU_MP_ARMOURS));
+        if (!menu.mp_name[0])
+            mp_name_pick(menu.mp_name, roll / MENU_MP_ARMOURS);
+        menu.dirty = 1;
+    }
 #endif
     /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     MODE_ONLY uint8_t ff_flags_card = menu.ff_table.flags;
@@ -970,6 +981,7 @@ int main(int argc, char **argv) {
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();
+            vram_load_begin();   /* a level or scene starts: before its first disc read */
             /* the viewer, and the OUTPOST opening preview (below, campaign program only),
                play on the title music's stream */
             const int god = menu.video.debug_bits & MENU_DBG_GOD;
@@ -1128,6 +1140,10 @@ int main(int argc, char **argv) {
                 (void)level_mp_quit();
                 if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());
                 { const int room=menu_net_room?menu_net_room():0; menu.page=room==1?PAGE_MP_HOST:room==2?PAGE_MP_JOIN:PAGE_MP_HUB; }   /* F-MP-REMATCH: back in the room */
+                /* no room left: the online list, fetched again */
+                if (menu.page == PAGE_MP_HUB && menu.mp_kind == MP_KIND_FIND
+                    && menu_mp_crossplay_on(&menu))
+                    menu_mp_open_list(&menu);
 #endif
             } else if(action==19) {   /* F15.exec: the other half's binary (exec_hop.h): INSERT DISC 3 / 1 on a release disc, at once on the single image of both; returns only when nothing started */
                 const char *hop_err=exec_hop(menu_main_id(&menu,menu.main_row));
@@ -1177,6 +1193,7 @@ int main(int argc, char **argv) {
             }
             if(!keep_audio) { audio_init(); om_last = -1; }   /* ... and it was never stopped (OUTPOST: the page asks for its song again) */
             else if(!audio_music_ready()) { audio_shutdown(); audio_init(); om_last = -1; }   /* unless the stream died in the viewer (a read error): start it again */
+            vram_load_release();   /* back in the menu: its copies are over */
         }
     }
 }

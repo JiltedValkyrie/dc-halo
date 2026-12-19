@@ -213,3 +213,13 @@ Next image (b49) bake notes (#530): the multiplayer ELF now reads three Halo 2 w
 | 1.00 | 6 | 8f503d9 | halo-dce-v1.00-b6-full-mp0.82-PARITYTEST.cdi | 385521b0ccc78a4305e26310de3e1b484167df97fd174ae942d36f59a472b5a1 | 2026-12-13 | feature/dec10-fixes; full image, PARITYTEST; test image for the campaign disc read freezes (a10 opening, a50 interior): campaign music reads unbuffered and the stream-request retry runs in both programs, the PVR DMA queue pauses around every disc read (SH4DER-PVR a45b54b, #644); the INSERT DISC prompt keeps drawing and its drive check has a time limit (#648). DISC DMA and DISC RETRY rows at SERIAL LOG FULL. First image built without the multiplayer bake refusal (#645). 1,784,499,401 B: GDemu only. Not booted. |
 | 1.00 | 7 | d6ac2d6 | halo-dce-v1.00-b7-full-mp0.82-PARITYTEST.cdi | c21e2f8519e9a83ecc4bdfe5abac15f4d95a2845387a900037730f0afca4358d | 2026-12-14 |
 | 1.00 | 7 | d6ac2d6 | halo-dce-v1.00-b7-full-mp0.82.cdi | 48ba3351ee04de81f88fb55862f1bf0ac0f3c064f88e11b333dad7beda65a1ca | 2026-12-14 |
+| 1.00 | 8 | 2a8df70 | test-a10-mp-20261214-2037.cdi | c6441f4009d9bf783d6bdf3a622f7b0453527b994ee14865b3221894d8a43fa9 | 2026-12-14 |
+| 1.00 | 9 | 1ea4799 | test-b6copy-20261214-PARITYTEST.cdi | 30b0944f733eb773734049d73d73f5588c42c896b9f32dcb91b4867eb1d67634 | 2026-12-15 |
+| 1.00 | 10 | b84414f | test-nodmaq-full-20261215-PARITYTEST.cdi | 1c3fdf9b8f8f1949acd56b9c9fd5bd59e6823489e1053fddfcc9c3de4cc870f0 | 2026-12-15 |
+| 1.00 | 11 | abc1e48 | test-loadset-full-20261215-PARITYTEST.cdi | 81e4bec5e7329f36defddb25a838fbd169be913c184c3513be8f94e9b8cb71ec | 2026-12-15 |
+| 1.00 | 12 | 52c9525 | test-meshcut-full-20261216-PARITYTEST.cdi | 871a623afed145e8ff68f4687816c46df766f5561abb7e96792a679739063b48 | 2026-12-16 |
+| 1.00 | 13 | f224b85 | test-32join-20261216-PARITYTEST.cdi | e2378f52c0bb7a1a5c2c35e39c8af27220965759358993a18739ac6c171420e2 | 2026-12-16 |
+| 1.00 | 14 | 6d91b27 | test-props-cap-20261216-PARITYTEST.cdi | d823719906c51a73fea2b85afa9714e6715373c382eb1eb8454c4a89d2167559 | 2026-12-16 |
+| 1.00 | 15 | 1db220f | test-adapters-20261216-PARITYTEST.cdi | 2f6e9d30931f15fdd83d8c2e12bad43ec30fcac7d84f8389e836bb7122af6ce0 | 2026-12-16 |
+| 1.00 | 16 | 7c01afd | test-meshdraw-20261217-PARITYTEST.cdi | e6d2593e7b444272832b205cf5de23a22fa31cc6a85ffbf9454e7ad6283f8db3 | 2026-12-17 |
+| 1.00 | 17 | 2a8a053 | test-gate-cave-20261217-PARITYTEST.cdi | 805b5b1a36f0477363331f1d2fdf82799c9fe3e860ff74399c1aab81e055d63b | 2026-12-18 |

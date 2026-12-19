@@ -6,6 +6,7 @@
 #include "loading.h"
 #include "dce_mem.h"
 #include "vram_copy.h"
+#include "crash_screen.h"
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 #include "loading_service.h"
 #else
@@ -193,7 +194,7 @@ static void text_copy_failed(int result) {
         return;
     said=1;
     printf("LOADING: text sheet did not copy to VRAM (%s)\n",
-           result==VRAM_COPY_BUSY ? "PVR DMA busy" : "failed");
+           result==VRAM_COPY_BUSY ? "busy" : "failed");
 }
 
 static void progress_draw(size_t done,size_t total,int known) {
@@ -328,6 +329,7 @@ static void progress_draw(size_t done,size_t total,int known) {
     if(texture && texture!=held_sheet) pvr_mem_free(texture);
     const unsigned ms=(unsigned)(timer_ms_gettime64()-t0);
     session_draws++;
+    crash_loading_draw();
     if(ms>session_worst_ms) session_worst_ms=ms;
 }
 
@@ -343,6 +345,7 @@ void loading_set_stage_hook(void (*hook)(const char *stage, const char *asset)) 
 void alloc_owner_stage(const char *stage, const char *asset);   /* alloc_tag.c HEAPOWNER (PARITYTEST only): the big chunks taken from here on belong to this asset */
 #endif
 void loading_show(const char *stage,const char *asset) {
+    vram_load_begin();   /* the video memory watch stands down while a load runs */
 #if SERIAL_VERBOSE
     alloc_owner_stage(stage ? stage : "Loading",asset ? asset : "");   /* every asset, not once per stage: a run of one stage's assets is many owners */
 #endif

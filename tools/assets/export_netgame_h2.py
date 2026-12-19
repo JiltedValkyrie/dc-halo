@@ -561,6 +561,10 @@ def main(argv):
         rows = from_h2(m, spread=argv[0] in SPREAD_MAPS)
         lifts = lift_rows(m) if argv[0] not in H2_RETAIL_MAPS else []   # a retail map's lifts are in src/mp_h2_lifts.h; a Map Pack map's ride in its own file (#589)
         kills = kill_rows(m)
+    import mp_starts
+    mp_starts.write_source(argv[1], rows[0])
+    h2_assets = Path(__file__).resolve().parents[2] / "assets_build" / "h2" / argv[0]
+    rows = mp_starts.apply_to_rows(rows, "h2/" + argv[0], h2_assets, "export_netgame_h2")
     data = en.pack(*rows, lifts=lifts, kills=kills)
     Path(argv[1]).write_bytes(data)
     s, f, i, c, p = rows

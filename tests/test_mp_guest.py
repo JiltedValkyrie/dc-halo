@@ -58,11 +58,15 @@ def function(source, signature):
 #   reader stop, release rows, vehicle gun shake, NET LOG floor, frame divides, FIREFIGHT
 #   wave plate) change campaign tokens on purpose; before them 6ce54fff.
 #   level.c 9db3dc78 (#590): the charged plasma shot's camera kick, campaign tokens on purpose;
+#   level.c 7d264ee9: larger matches (mp_character_small, placement_is_sxfar helpers outside the MP guard; campaign behaviour unchanged)
+#   level.c afb07ef2: draw_preskin helper for far match characters (outside the MP guard; campaign behaviour unchanged)
+#   level.c 4d74d1c8: verbose-only XPPORTAL diagnostic; one no-op call in the release build (portal_diag_row expands to nothing)
+#   level.c 30456f72: detail structure grain pass, far draw distance in caves, the detail pass timing split (campaign change on purpose; mesh draw for props in campaign and bone meshes in multiplayer before it, 31377694)
 #   before it 0df26d27.
 #   gameplay.c, gameplay.h 0d1ae2a5 (#580): explosive props take damage on the host; the
 #   vehicle info's pad becomes prop and the campaign owner loses its const (the commit says
 #   campaign identical); before it be7354ab.
-BASELINES = {"src/level.c": "eaf450af", "src/gameplay.c": "0d1ae2a5", "src/gameplay.h": "0d1ae2a5"}
+BASELINES = {"src/level.c": "30456f72", "src/gameplay.c": "09437eaf", "src/gameplay.h": "0d1ae2a5"}
 
 
 def campaign_tokens(cc, text, file):

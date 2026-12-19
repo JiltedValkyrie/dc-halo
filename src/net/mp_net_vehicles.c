@@ -118,8 +118,9 @@ unsigned mp_nv_pick(mp_nv_host_t *h, const mp_nv_entry_t *c, unsigned n, unsigne
 int mp_nv_snap_take(mp_snapshot_t *pose, mp_authority_t *a, unsigned me, unsigned n, uint32_t tag,
         const uint8_t *data, unsigned len, mp_nv_packet_t *trailer, uint8_t *fresh) {
     mp_nv_packet_t next;
-    if (!data || n < 2 || n > NET_MAX_PLAYERS || len < MP_AUTH_SNAP_BYTES(n)) return 0;
-    const unsigned state = MP_AUTH_SNAP_BYTES(n);
+    if (!data || n < 2 || n > NET_MAX_PLAYERS || len < MP_AUTH_SNAP_BYTES(mp_auth_shown(n)))
+        return 0;
+    const unsigned state = MP_AUTH_SNAP_BYTES(mp_auth_shown(n));
     const int has = len > state;
     if (has && !mp_nv_take(&next, data + state, len - state)) return 0;
     if (!mp_authority_take(pose, a, me, n, tag, data, state)) return 0;

@@ -838,7 +838,7 @@ static const char *h2hud_take_widgets(const uint8_t *buf, const h2hud_header_t *
     return NULL;
 }
 
-/* RAM to video memory through the DMA queue, waited for: the loads (src 32 byte aligned,
+/* RAM to video memory by vram_copy, between scenes: the loads (src 32 byte aligned,
  * bytes a multiple of 32). 0 copied, -1 not. */
 static int h2_upload_now(pvr_ptr_t vram, const void *src, uint32_t bytes) {
     if (vram_copy(vram, src, bytes) != VRAM_COPY_DONE)
@@ -1664,7 +1664,7 @@ static void h2guns_upload(int s, unsigned b) {
     const uint32_t bytes = h2_4bpp_bytes(k->w, k->h);
     if (h2guns_backing_off() || h2guns_any_filling())
         return;
-    const int got = vram_job_start(&slot->copy, slot->mem, h2g->file + k->at, bytes, NULL);
+    const int got = vram_job_start_lazy(&slot->copy, slot->mem, h2g->file + k->at, bytes, NULL);
     if (got == VRAM_COPY_BUSY)
         return;
     if (got != VRAM_COPY_RUNNING) {

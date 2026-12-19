@@ -232,8 +232,12 @@ def main(argv):
     m = halotags.load_map(argv[0])
     scn = m.tags[m.scenario_id & 0xFFFF].node
     rows = from_scenario(scn)
+    import mp_starts
+    out_path = Path(argv[1])
+    mp_starts.write_source(out_path, rows[0])
+    rows = mp_starts.apply_to_rows(rows, out_path.parent.name, out_path.parent, "export_netgame")
     data = pack(*rows)
-    Path(argv[1]).write_bytes(data)
+    out_path.write_bytes(data)
     s, f, i, c, p = rows
     print(f"export_netgame: {argv[0]}: {len(s)} starts ({sum(1 for x in s if slayer_start(x))} Slayer), {len(f)} flags ({len(teleporter_pairs(f))} teleporter pairs), {len(i)} items, {len(c)} collections, "
           f"{len(p)} item paths -> {argv[1]} {len(data)} B")

@@ -1,4 +1,4 @@
-# XFAR Spartan hand cut v3 (Cortana 11-03): 9 rigid per-bone segments (knee split), characters\cyborg\cyborg, part G0_P2; skin cyborg_xfar.skin.json, tint pad cyborg_xfar.pad.json
+# XFAR Spartan hand cut v3 (Cortana 11-03): 9 rigid per-bone segments (knee split), characters\cyborg\cyborg, parts G0_P2 (armour) and G0_P3 (visor quad); skin cyborg_xfar.skin.json, tint pad cyborg_xfar.pad.json
 mtllib cyborg_xfar.mtl
 o G0_P2
 usemtl armor
@@ -171,3 +171,16 @@ f 19/7/1 62/7/1 61/7/1
 f 23/7/9 63/7/9 62/7/9
 f 22/7/11 64/7/11 63/7/11
 f 20/7/3 61/7/3 64/7/3
+o G0_P3
+usemtl visor
+v 0.064000 -0.030000 0.636000
+v 0.064000 -0.030000 0.672000
+v 0.064000 0.030000 0.672000
+v 0.064000 0.030000 0.636000
+vt 0.600000 0.708000
+vt 0.600000 0.785000
+vt 0.680000 0.785000
+vt 0.680000 0.708000
+vn 1.000000 0.000000 0.000000
+f 68/11/15 66/9/15 65/8/15
+f 68/11/15 67/10/15 66/9/15

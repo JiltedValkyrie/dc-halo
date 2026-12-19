@@ -252,6 +252,53 @@ HERO_MODELS = {"characters\\cortana\\cortana", "characters\\cortana\\halo_enhanc
 HALO_LODS = {"characters\\cyborg\\cyborg": ("low", "super low", ("medium", "high", "super high"))}
 HALO_VEHICLE_LODS = ("low", "super low", ("medium", "high", "super high"))
 HALO_LODS_EXCLUDED = {"vehicles\\lifepod\\lifepod"}
+# The Chief's far geometry (Halo's super low) has no visor part: its face triangles sit in the
+# armour part over the visor's texels, which are near black because the visor's colour is its
+# reflection pass. Those triangles move to a visor-shader part of their own, with the reflection
+# mask in the pad byte, so the far mesh can draw the plain visor reflection. No new triangles.
+FAR_VISOR_MODELS = {"characters\\cyborg\\cyborg"}
+FAR_VISOR_KEY = "far visor"
+FAR_VISOR_UV_MARGIN = 64   # uv units (1/32767 of the map's scale) around the near visors' uv box
+
+
+def far_visor_box(tag, shaders, need, alias, parts_of):
+    """(visor shader index, uv min, uv max) of the near visor parts of a FAR_VISOR_MODELS model, else None."""
+    if tag.path not in FAR_VISOR_MODELS:
+        return None
+    visor = [i for i, s in enumerate(shaders) if s["shader"] and s["shader"].path == er.VISOR]
+    if len(visor) != 1:
+        raise ValueError(f"{tag.path}: {len(visor)} visor shaders (one expected)")
+    uvs = [v["uv"][np.unique(np.asarray(t, np.int64))]
+           for gi, role in sorted(need) if role == "near" and (gi, role) not in alias
+           for p, v, t in parts_of(gi) if p["shader index"] == visor[0]]
+    if not uvs:
+        raise ValueError(f"{tag.path}: no near visor part to take the far visor's uv box from")
+    uv = np.concatenate(uvs).astype(np.int64)
+    return visor[0], uv.min(0) - FAR_VISOR_UV_MARGIN, uv.max(0) + FAR_VISOR_UV_MARGIN
+
+
+def compact_part(v, tris):
+    """The vertices a triangle list uses, and the list re-indexed to them."""
+    t = np.asarray(tris, np.int64)
+    used = np.unique(t)
+    remap = np.full(len(v), -1, np.int64)
+    remap[used] = np.arange(len(used))
+    return v[used], remap[t].astype(np.uint16)
+
+
+def split_far_visor(p, v, tris, box):
+    """[(part, vertices, triangles)]: a far part with its visor triangles (all three corners'
+    uv inside the near visors' uv box) moved to a visor-shader part; other parts unchanged."""
+    visor_sh, lo, hi = box
+    t = np.asarray(tris, np.int64).reshape(-1, 3)
+    uv = v["uv"].astype(np.int64)[t]
+    inside = ((uv >= lo) & (uv <= hi)).all(axis=(1, 2))
+    if p["shader index"] == visor_sh or not inside.any():
+        return [(p, v, tris)]
+    rest = compact_part(v, t[~inside].ravel())
+    face = compact_part(v, t[inside].ravel())
+    visor_p = dict(p, **{"shader index": visor_sh, FAR_VISOR_KEY: True})
+    return [(p, *rest), (visor_p, *face)]
 # Warthog glass on the low LODs (issue #176, Lead's GO step 1): the Warthog's low geometry (G10 = the super low slot too, vehicle_slots -> 10, 10)
 # has its windshield (shader 4, node 0, 6 vertices / 4 triangles) at u 1.745..1.879 only, so the column u 1.678..1.745 is missing there. Its pane is
 # the Balanced geometry's (G7 P3: 18 vertices / 22 triangles, same shader, node 0 and bounds), stored in its place on both low slots. Tier geometries
@@ -1366,7 +1413,8 @@ def convert(m, tag, only_low=False):
             v, tris = cloud_vertex_alpha(v, tris, cloud_mask[sh], uscale, vscale)
         v, tris = bone_sorted(v, tris)
         nv = len(v)
-        if sh in env_src and role == "near":   # the reflection mask at each vertex (PVR: no second texture; the runtime interpolates it), in the pad byte; the far mesh draws no reflection
+        far_visor = p.get(FAR_VISOR_KEY, False)
+        if sh in env_src and (role == "near" or far_visor):   # the reflection mask at each vertex (PVR: no second texture; the runtime interpolates it), in the pad byte
             v = v.copy()
             v["pad"] = er.part_vertex_mask(m, env_src[sh][0], v, tris, uscale, vscale)
         elif sh in mask_src:   # the masked detail layer's RED (MASKED_DETAIL_MODELS), the far mesh too
@@ -1376,7 +1424,7 @@ def convert(m, tag, only_low=False):
         if cloud_part:
             flags |= PART_SKY_CLOUD
         if sh in cc_src:
-            v, packed = cc_pad(v, tris, sh, (sh in env_src and role == "near") or sh in mask_src)
+            v, packed = cc_pad(v, tris, sh, (sh in env_src and (role == "near" or far_visor)) or sh in mask_src)
             flags |= packed
         elif tag.path in GLOW_VERTEX_MODELS and not only_low and 0 <= sh < len(shaders) and shaders[sh]["shader"] and shaders[sh]["shader"].cls == "soso" \
                 and shaders[sh]["shader"].tag.node["multipurpose map"]:   # #102: RED (the reflection mask) high nibble, the glow low
@@ -1404,6 +1452,8 @@ def convert(m, tag, only_low=False):
         icount += len(tris)
         if sh in star_of and not tier:   # the stars layer of d40's space shader: the same triangles again under the second shader entry (own vertices, own uv scale)
             emit_part(dict(p, **{"shader index": star_of[sh]}), v_in, tris_in, role, tier)
+
+    visor_box = far_visor_box(tag, shaders, need, alias, parts_of)
 
     for key in sorted(need):
         if key in alias:
@@ -1454,6 +1504,10 @@ def convert(m, tag, only_low=False):
                     v, tris = decimate_by_bone(v, tris, share, keep_seams, VEHICLE_DEVIATION if tag.index in VEHICLE_UNLOCK else None)
                 else:
                     v, tris = decimate_to(v, tris, share, keep_seams, VEHICLE_DEVIATION if vehicle and tag.index in VEHICLE_UNLOCK else None)
+            if role == "far" and visor_box is not None:
+                for split_p, split_v, split_tris in split_far_visor(p, v, tris, visor_box):
+                    emit_part(split_p, split_v, split_tris, role)
+                continue
             emit_part(p, v, tris, role)
         out_geoms.append((first_part, len(parts) - first_part))
     for k, v in alias.items():

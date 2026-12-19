@@ -1,5 +1,5 @@
 /* The Halo 2 energy sword's moving blade (blade_plasma.h): the plasma record read at load, the
- * blade texture made on the SH-4 and sent by PVR DMA, two video memory copies. */
+ * blade texture made on the SH-4 and copied to video memory, two video memory copies. */
 #include "blade_plasma.h"
 #include "dce_mem.h"
 
@@ -306,8 +306,8 @@ static void next_frame(float t) {
     if (plasma.frame - plasma.drawn[back] < PLASMA_SETTLE_FRAMES || !vram_channel_free())
         return;
     make_texture(t);
-    const int got = vram_job_start(&plasma.job, plasma.vram[back], plasma.ram,
-                                   plasma.texture_bytes, NULL);
+    const int got = vram_job_start_lazy(&plasma.job, plasma.vram[back], plasma.ram,
+                                        plasma.texture_bytes, NULL);
     if (got == VRAM_COPY_RUNNING)
         plasma.sending = (int8_t)back;
 }

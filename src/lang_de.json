@@ -3562,8 +3562,8 @@
 "tr": "Ein bis vier Zeichen: A-Z, 0-9, ein Bindestrich an Stelle 2 oder 3. Dein Trupp ruft dich damit."
 },
 {
-"text": "Online needs a listed score and a Halo CE map.",
-"tr": "Online braucht einen gelisteten Punktestand und eine Halo-CE-Karte."
+"text": "Online needs a listed score and a supported map.",
+"tr": "Online braucht einen gelisteten Punktestand und eine unterstützte Karte."
 },
 {
 "text": "Online play is not set up on this console.",
@@ -21345,6 +21345,18 @@
 {
 "text": "[Tap %s]",
 "tr": "[Tippen %s]"
+},
+{
+"text": "Next match %s (%s) starts in %us",
+"tr": "Nächstes Spiel %s (%s) startet in %us"
+},
+{
+"text": "Next match starts in %us",
+"tr": "Nächstes Spiel startet in %us"
+},
+{
+"text": "Waiting for the next match",
+"tr": "Warte auf das nächste Spiel"
 }
 ]
 }

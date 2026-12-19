@@ -31,6 +31,7 @@ static void ks_frame(void) {
     if (map != ks_map) {
         ks_map = map;
         ks_arena = (uint8_t)mp_hosted_arena();
+        mesh_frame(ks_arena);
 #if SERIAL_VERBOSE
         ks_check_reset();
 #endif
@@ -495,6 +496,7 @@ static void ks_ab_window(void) {
     if (!ks_arena)
         return;
     ks_ab_off ^= 1u;
+    mesh_ab_window();
     printf("KSMA STRIPS: next CPERF window %s\n", ks_ab_off ? "OFF (chunk_strips)" : "ON");
 }
 #endif

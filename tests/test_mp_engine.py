@@ -778,7 +778,9 @@ class MpFemale(unittest.TestCase):
         for at in (lv.index("static int mp_player_female(int p)"), lv.index("static void mp_female_load(void) {"), lv.index("static const model_t *mp_body_pick("),
                    lv.index("    if (mp_mode) { mp_female_load(); mp_h2body_load(); }"), lv.index("static void mp_h2body_load(void) {"), lv.index("    mp_female_free();\n#endif\n    placed_decals_free();")):
             self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(lv, at))   # MP ELF only
-        self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("static int level_multiplayer_run("))   # each match, after the bots' personas
+        # each match, after the bots' personas
+        self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("),
+                           lv.index("static int level_multiplayer_body("))
         # F-MP-HUMAN-GENDER part A (2026-11-03): the human's bit from main.c, the OUTPOST profile's gender (set on CUSTOMISE, UI-09, 11-04)
         self.assertIn("int32_t score_to_win, int human_female, int human_armour) {", lv)
         self.assertIn("mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);", lv)
@@ -803,7 +805,8 @@ class MpFemale(unittest.TestCase):
         self.assertIn("return (int)a->id + 1;", pick)   # actor row b is match player b + 1
         self.assertIn("#else\n#define mp_dm m   /* the campaign ELF", lv)   # a macro: no new declaration in draw_models (SH-4: lamp_bake_apply moved with one)
         self.assertIn("build_ctx(sx_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);", lv)
-        self.assertIn("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl_variant_key(pl));", lv)
+        self.assertIn("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent,\n"
+                      "                     pl_variant_key(pl), 1);", lv)
         self.assertIn("const int pose_skip = pose_cull_setup(sx_dm, pl);", lv)
         # #43 (Cortana's shot: a pale male rim round her outline): the detail layer and the planar fog pass lie on the mesh the opaque pass drew, MP ELF only
         for fn in ("static void draw_model_detail(int heroes) {", "static void draw_planar_fog(void) {"):
@@ -942,8 +945,9 @@ class MpHudSource(unittest.TestCase):
     def test_pure(self):
         self.assertNotRegex(self.text, r"#include <(kos|dc/|arch/)")
         self.assertNotRegex(self.text, r'#include "(level|gameplay|hud\w*|sfx)\.h"')
-        self.assertEqual(re.findall(r"^static (?!inline|__attribute__)(.*)", self.text, re.M), ["const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1] = {",
-                         'const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { "Gad8008", "AceReddick", "Baronmind", "Knuckles", "Amy", "Belladonna", "Valkyrie",'],
+        statics = [re.sub(r"\s*/\*.*", "", t) for t in re.findall(r"^static (?!inline|__attribute__)(.*)", self.text, re.M)]
+        self.assertEqual(statics, ["const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1] = {",
+                         "const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { MP_BOT_NAME_LIST };"],
                          "only the words and the names are static data; every state is the caller's")
         self.assertIn('#define MP_HUD_HUMAN_NAME "Spartan"', self.text)   # Scholar's pick, docs/archive/multiplayer/MP_BOT_NAMES.md
         for cite in ("text/text_group.c fallback_multiplayer_game_text_strings", "game/game_engine.c:5224-5327", "game/game_engine.c:9404 game_engine_get_state_message",
@@ -1076,7 +1080,8 @@ class LevelMatchWiring(unittest.TestCase):
         body = lv[lv.index("static void mp_pause_close(void) {"):lv.index("static void mp_pause_draw(void) {")]
         for stall in ("pause_active", "hud_game_silence", "ambient_set_paused", "render_drain", "settings_save", "pvr_wait_ready"):
             self.assertNotIn(stall, body)   # none of resident_pause: the world, the bots, the sound and the clock run on
-        self.assertIn("mp_mode = native_probe ? 3 : online ? 2 : 1;\n    mp_leave = 0;\n    mp_pause_open = 0;", lv)
+        self.assertIn("mp_mode = native_probe ? 3 : online ? 2 : 1;\n"
+                      "    mp_leave = 0;\n    mp_pause_open = 0;", lv)
         for ifdef in ("static uint8_t mp_pause_open;", "static void mp_pause_close(void) {"):
             at = lv.index(ifdef)
             self.assertGreater(at, lv.rindex("#if DCE_MULTIPLAYER", 0, at))

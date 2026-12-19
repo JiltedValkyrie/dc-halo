@@ -34,6 +34,7 @@ typedef struct {
     uint8_t peer_age[NET_MAX_GUESTS], age_next;                       /* host: join order per peer, 0 not in the room (roster: the later joiner gives way) */
     uint8_t allow_modem_wanted;                                       /* host: this BBA room takes modem players (menu_net.c host_open; F-DC-HOST-BBA-LIST) */
     uint8_t vehicles_wanted;                                          /* host: this match places vehicles (menu_net.c host_open) */
+    uint8_t cap_wanted;                                               /* host: the PLAYERS row, 0 none (menu_net.c host_open) */
     uint8_t late_wanted;                                              /* host: a new console may join a running match */
     uint8_t roster_left[NET_MAX_GUESTS];                              /* host, RUN: copies of this change still to send */
     uint32_t late_ms[NET_MAX_GUESTS];                                 /* host: when this late console was told LOAD */
@@ -177,6 +178,33 @@ static inline net_pregame_t *mp_lobby_game_of(mp_lobby_t *l, unsigned from) { re
 static inline const net_session_t *mp_lobby_session_of(const mp_lobby_t *l, unsigned from) {
     return l->play.role == NET_ROLE_HOST ? &l->play.peer[from < NET_MAX_GUESTS ? from : 0u] : &l->play.s;
 }
+/* ROSTER_MORE: the rest of a roster of more than 24 humans. */
+static inline int mp_lobby_roster_more_kind(int kind) {
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+    return kind == NET_K_ROSTER_MORE;
+#else
+    (void)kind;
+    return 0;
+#endif
+}
+
+/* Host: after a ROSTER, its ROSTER_MORE for the same peer when the roster has more than 24. */
+static inline void mp_lobby_roster_more_send(net_play_t *p, unsigned peer, const net_roster_t *r,
+                                             uint32_t nonce, uint32_t seed, uint8_t *data) {
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+    const unsigned n = net_roster_more_put(data, r, nonce, seed);
+    if (n)
+        net_play_send_to(p, peer, NET_K_ROSTER_MORE, data, n);
+#else
+    (void)p;
+    (void)peer;
+    (void)r;
+    (void)nonce;
+    (void)seed;
+    (void)data;
+#endif
+}
+
 static inline void mp_lobby_data(void *user, int kind, const uint8_t *data, unsigned len) {
     mp_lobby_t *l = user;
     const unsigned from = l->play.rx_from;
@@ -186,18 +214,31 @@ static inline void mp_lobby_data(void *user, int kind, const uint8_t *data, unsi
     /* The newest list: in a running match the level follows it (mp_net_roster_sync). net_roster_take refuses an older copy, so a late repeat cannot change a taken load. */
     else if (kind == NET_K_ROSTER && l->play.role == NET_ROLE_GUEST)
         net_roster_take(&l->roster, l->play.s.nonce, l->play.s.match.seed, data, len);
+    else if (mp_lobby_roster_more_kind(kind) && l->play.role == NET_ROLE_GUEST)
+        net_roster_more_take(&l->roster, l->play.s.nonce, l->play.s.match.seed, data, len);
 }
 /* A frame-local dispatcher avoids retaining a game callback or user pointer in
  * the resident controller. Rebinding before dispatch rejects gameplay from a
  * replacement connection in the same receive drain as its HELLO/WELCOME. */
 typedef struct { mp_lobby_t *lobby; net_play_data_fn game; void *user; } mp_lobby_dispatch_t;
+/* The kinds a running match's game takes. */
+static inline int mp_lobby_game_kind(int kind) {
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+    if (kind == NET_K_SNAP_MORE || kind == NET_K_RULES_MORE)
+        return 1;
+#endif
+    return kind == NET_K_INPUT || kind == NET_K_SNAP || kind == NET_K_DAMAGE ||
+           kind == NET_K_DAMAGE_ACK || kind == NET_K_ITEMS || kind == NET_K_RULES ||
+           kind == NET_K_BLAST;
+}
 static inline void mp_lobby_dispatch(void *user, int kind, const uint8_t *data, unsigned len) {
     mp_lobby_dispatch_t *d = user;
     mp_lobby_t *l = d->lobby;
     const unsigned from = l->play.rx_from;
-    if (kind == NET_K_PREGAME || kind == NET_K_ROSTER) mp_lobby_data(l, kind, data, len);
+    if (kind == NET_K_PREGAME || kind == NET_K_ROSTER || mp_lobby_roster_more_kind(kind))
+        mp_lobby_data(l, kind, data, len);
     else if (d->game && l->checked && !l->preparing && !l->data_error &&
-             (kind == NET_K_INPUT || kind == NET_K_SNAP || kind == NET_K_DAMAGE || kind == NET_K_DAMAGE_ACK || kind == NET_K_ITEMS || kind == NET_K_RULES || kind == NET_K_BLAST) &&
+             mp_lobby_game_kind(kind) &&
              net_pregame_bind(mp_lobby_game_of(l, from), mp_lobby_session_of(l, from)) && mp_lobby_game_of(l, from)->phase == NET_PRE_RUN)
         d->game(d->user, kind, data, len);
 }
@@ -224,7 +265,12 @@ static inline void mp_lobby_join_order(mp_lobby_t *l, unsigned humans, uint8_t *
  * JOIN IN PROGRESS is on and the room takes more consoles (#532). */
 static inline unsigned mp_lobby_bots(const mp_lobby_t *l, unsigned humans) {
     const unsigned spare = l->late_wanted && humans < net_play_capacity(&l->play) ? 1u : 0u;
-    return net_limit_bots(l->bots_wanted, humans + spare, net_play_limit_flags(&l->play));
+    const unsigned flags = net_play_limit_flags(&l->play);
+    unsigned bots = net_limit_bots(l->bots_wanted, humans + spare, flags);
+    const unsigned cap = l->play.cap;
+    const unsigned seated = humans + spare;
+    if (cap && seated + bots > cap) bots = cap > seated ? cap - seated : 0u;
+    return bots;
 }
 /* Host: the plates as the wire shows them. Before START it follows the room; START locks it, so slots stay the ticket's. */
 static inline void mp_lobby_roster_build(mp_lobby_t *l) {
@@ -375,6 +421,7 @@ static inline void mp_lobby_host_tick(mp_lobby_t *l) {
             if (you) {
                 const unsigned n = net_roster_put(data, &own, you, o->peer_nonce, o->match.seed);
                 net_play_send_to(p, i, NET_K_ROSTER, data, n);
+                mp_lobby_roster_more_send(p, i, &own, o->peer_nonce, o->match.seed, data);
                 l->roster_sent[i] = l->roster.version; l->roster_ms[i] = now;
                 if (l->roster_left[i]) l->roster_left[i]--;
             }
@@ -416,7 +463,7 @@ static inline int mp_lobby_poll(mp_lobby_t *l, net_play_data_fn on_data, void *u
                     net_play_host(p, d.build, &l->opening.request, &l->opening.me, l->verbose) :
                     net_play_join(p, d.build, &l->opening.me, l->opening.host_ip, l->opening.host_port, l->verbose);
                 if (r >= 0 && l->role == NET_ROLE_GUEST) p->last_nonce = l->last_nonce;
-                if (r >= 0 && l->role == NET_ROLE_HOST) { p->vehicles = l->vehicles_wanted; p->allow_modem = l->allow_modem_wanted; }   /* before any HELLO is read: the limits depend on them */
+                if (r >= 0 && l->role == NET_ROLE_HOST) { p->vehicles = l->vehicles_wanted; p->allow_modem = l->allow_modem_wanted; p->cap = l->cap_wanted; }   /* before any HELLO is read: the limits depend on them */
                 if (r < 0) l->data_error = NET_R_CLOSED;
                 else l->checked = (uint8_t)(l->role == NET_ROLE_HOST);
             }
@@ -488,7 +535,7 @@ static inline int mp_lobby_can_start(const mp_lobby_t *l) {
         if (l->game[i].phase != NET_PRE_READY || l->game[i].peer_phase != NET_PRE_READY || !l->game[i].peer_ready) return 0;   /* v8: checked AND set */
         joined++;
     }
-    return joined || (l->late_wanted && mp_lobby_bots(l, 1u));   /* #531: one ready guest at least; alone only with bots and JOIN IN PROGRESS (#532) */
+    return joined || mp_lobby_bots(l, 1u);   /* one ready guest at least; alone only with bots */
 }
 static inline int mp_lobby_start(mp_lobby_t *l) {
     if (!mp_lobby_can_start(l)) return 0;

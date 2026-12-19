@@ -51,18 +51,27 @@ typedef struct {
     net_match_t match;                      /* JOIN: the host's setup from WELCOME */
     net_play_slot_t slots[NET_MAX_HUMANS];
     uint8_t capacity, vehicles;       /* humans this lobby takes (net_limits.h); this match has vehicles */
+    uint8_t ether;                    /* 0 BBA, 1 LAN adapter, 2 W5500 (net_link_ether): the link word on the connection line */
+    uint8_t w5500;                    /* the Ethernet found is a W5500 (net_link_w5500): the PLAYERS row stops at 8 */
     uint8_t round_room;               /* host: this room came back from a match with its guests (CHANGE GAME row) */
     uint8_t held;                     /* F-NET-CONNECT-FIRST: the MULTIPLAYER menus hold an UP (or dialling) link with no session on it: B on the hub disconnects at once, CROSSPLAY stays free */
 } menu_net_view_t;
 /* A PC host's roster past two players (crossplay broadband, up to MENU_XP_ROSTER_MAX = OPENCE_XP_PLAYERS, 16): names, Team Slayer teams (0 red / 1 blue), yours. Kept by
  * menu_net.c beside the view (whose size is fixed); src/menu_xp_lobby.h places it. players 0: the two plates as ever. capacity: the slots of the game being joined as the
  * list gave them (0: not joined from the list): past the tested 8 the JOIN page says the match is experimental. */
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+#define MENU_XP_ROSTER_MAX 32
+typedef uint32_t menu_xp_mask_t;
+#else
 #define MENU_XP_ROSTER_MAX 16
+typedef uint16_t menu_xp_mask_t;
+#endif
 typedef struct menu_xp_roster {
     uint8_t players, teams, you, revision;
     uint8_t capacity;
     uint8_t time_limit;   /* C5: the host's time limit in minutes (variant_options.time_limit, 0 none, 1..120); in the padding before dreamcast */
-    uint16_t dreamcast;   /* bit i: roster player i is a Dreamcast console (src/xp_name.h): "DC" after the name */
+    /* bit i: roster player i is a Dreamcast console (src/xp_name.h): "DC" after the name */
+    menu_xp_mask_t dreamcast;
     uint8_t team[MENU_XP_ROSTER_MAX];
     uint8_t colour[MENU_XP_ROSTER_MAX];   /* each player's armour colour as the host's record says it (network_player primary_color_index, record byte 24): 0..17 a CUSTOMISE row, XP_COLOUR_NONE past it; the lobby draws the FFA card's 3 px edge in it (F-LOBBY16) */
     char name[MENU_XP_ROSTER_MAX][NET_NAME_LEN + 1];
@@ -731,6 +740,8 @@ void video_apply_preset(video_t *video, int preset);
  * 60: the saved ones with every QUALITY knob set to PERFORMANCE (video_apply_preset) and the frame paced to every vblank (frame_rate UNCAPPED); what no preset sets
  * (screen shape, HUD margin, AGE) stays the player's. In memory only: level_firefight hands it to the run and puts the saved set back (HALOCFG is not written for it). */
 void video_firefight_profile(const video_t *saved, int rate60, video_t *out);
+void video_match_profile(const video_t *saved, video_t *out);
+int menu_match_video_locked(int row);
 
 #define DEBUG_INFO_FOGGY 4   /* the Foggy Hill shadow screen: tubes and times, nothing else */
 #define DEBUG_INFO_KOS 5     /* the KOS panel: Pie, Memory and the SH4 performance counters (level.c perf overlay); after FOGGY so a saved 0..4 keeps its meaning */
@@ -854,6 +865,7 @@ typedef struct {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
     uint32_t mp_lan_revision;   /* the LOCAL (LAN) list's change counter (src/net/menu_net.c): the title menu redraws only when menu_t changes, so a new row bumps it */
     int mp_allow_modem;   /* ALLOW MODEM (F-DC-HOST-BBA-LIST): 1 a BBA host takes dial-up players, then 4 players at most and no vehicles; 0 (default) broadband only; not saved */
+    int mp_cap;    /* PLAYERS: most consoles in the room, host included; 0 = the link default (BBA 8, modem 2); menu_mp_cap() clamps it */
     int mp_late;   /* JOIN IN PROGRESS: 1 a new console may join a running match (default, F-NET-REJOIN); a rejoin into a held slot is always on */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*, or the browser's), MP_TYPE_* (SLAYER 0 ... RACE 6), the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
     uint8_t mp_custom_row;            /* CUSTOMISE: the row (MP_CUSTOM_*) */
@@ -1039,7 +1051,7 @@ unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four d
 #define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
 /* UI-13 (docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): PAGE_MP is SET UP MATCH, reached from a FIND MATCH, LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST; its START opens the
  * lobby (PAGE_MP_HOST). PC CROSSPLAY shows from LOCAL (LAN) only (the type page's own bit); START over a map crossplay cannot play does nothing. */
-enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_LATE, MP_ROW_MODEM, MP_ROW_VEHICLES, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, JOIN IN PROGRESS (network rules only), GAME OPTIONS, START */
+enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_CAP, MP_ROW_LATE, MP_ROW_MODEM, MP_ROW_VEHICLES, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, JOIN IN PROGRESS (network rules only), GAME OPTIONS, START */
 /* the MULTIPLAYER hub (MAIN's row) and the FIND MATCH / LOCAL (LAN) page; HEAD-TO-HEAD (IP) is PAGE_MP_JOIN with a HOST row (MP_JOIN_HOST). OpenCE: LOCAL (LAN) = "LAN"
  * (strings.xml join_game_mode); HEAD-TO-HEAD (IP) ADAPTs its SERVER ADDRESS page; FIND MATCH is the signed directory (PAGE_MP_BROWSER, and a listed host). */
 #define PAGE_MP_HUB ((menu_page_t)(PAGE_DEBUG + 9))
@@ -1111,6 +1123,8 @@ enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 enum { MP_CUSTOM_NAME, MP_CUSTOM_COLOUR, MP_CUSTOM_SEX, MP_CUSTOM_DONE, MP_CUSTOM_ROWS };   /* 11-04: NAME, COLOUR, SEX */
 #define MENU_MP_ARMOURS 18   /* OpenCE profile_color_table rows (src/mp_colours.h MP_PROFILE_COLOURS; main.c asserts it) */
 #define MENU_MP_ARMOUR_BITS 63u
+#define MENU_MP_ARMOUR_DEFAULT 0u   /* the row a match uses when none is stored (white); a new player gets a random row at boot (main.c) */
+int menu_mp_name_rejected(void);   /* 1 while the last typed name was refused as reserved (the NAME note says so) */
 enum { MENU_MP_SEX_UNSET, MENU_MP_SEX_MALE, MENU_MP_SEX_FEMALE };   /* mp_armour >> 6 (3 reads as MALE) */
 static inline int menu_mp_female(const menu_t *m) { return m->mp_armour >> 6 ? m->mp_armour >> 6 == MENU_MP_SEX_FEMALE : m->op.gender == OPS_GENDER_FEMALE; }
 static inline int menu_mp_armour(const menu_t *m) { return m->mp_armour & MENU_MP_ARMOUR_BITS ? (m->mp_armour & MENU_MP_ARMOUR_BITS) - 1 : 0; }   /* the row; main.c seeds an unset one at boot (0-2 random, the brief) */
@@ -1184,6 +1198,7 @@ int menu_mp_map_shared(int map);   /* the map index (MAP_MP_FIRST + map) is one 
 void menu_net_tick(menu_t *m) MENU_NET_OPTIONAL;    /* every frame (menu_update): poll, then m->mp_net; LINK FAILED closes the link (Senior) */
 struct directory_browser_view;
 void menu_directory_refresh(menu_t *m) MENU_NET_OPTIONAL;
+void menu_mp_open_list(menu_t *m);   /* menu.c: the online match list, fetched at once */
 void menu_directory_cancel(void) MENU_NET_OPTIONAL;
 const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL;
 const menu_xp_roster_t *menu_xp_roster(void) MENU_NET_OPTIONAL;
@@ -1236,13 +1251,9 @@ menu_sound_t menu_mp_fail(menu_t *m, int why);
 #if defined(MP_SPECTATE) && MP_SPECTATE
 extern int menu_mp_spectate;   /* a dev image: Y on START watches the offline match (level.c) */
 #endif
-#if defined(MP_BENCH_BOTS) && MP_BENCH_BOTS
-#define MENU_MP_BOTS_MAX 15    /* MP_LOCAL_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
-#else
 #define MENU_MP_BOTS_MAX 7     /* MP_LOCAL_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
-#endif
 /* a network match: one of the 8 places stays open for a player who joins */
-#define MENU_MP_NET_BOTS_MAX 6
+#define MENU_MP_NET_BOTS_MAX 7
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */
 #include "mp_types.h"   /* the GAME TYPE row and each type's SCORE row (F15.mode) */
 #define MENU_MP_TYPES MP_TYPE_COUNT   /* SLAYER, TEAM SLAYER, CTF, KING, CRAZY KING, ODDBALL, RACE */
@@ -1263,8 +1274,32 @@ static inline int menu_mp_net_rules(const menu_t *m) {
  * The saved mp_bots / mp_late are kept; these are what the match gets. */
 static inline int menu_mp_bots_max(const menu_t *m) { return menu_mp_offline(m) ? MENU_MP_BOTS_MAX : MENU_MP_NET_BOTS_MAX; }
 static inline int menu_mp_net_bots(const menu_t *m) { return menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots > MENU_MP_NET_BOTS_MAX ? MENU_MP_NET_BOTS_MAX : m->mp_bots; }
-static inline int menu_mp_late_locked(const menu_t *m) { return !menu_mp_offline(m) && menu_mp_net_bots(m) > 0; }
-static inline int menu_mp_late(const menu_t *m) { return m->mp_late || menu_mp_late_locked(m); }
+/* PLAYERS: the room size a host picks. A BBA room: 2..32 in steps of 2, default 8; a phone line room: 2..4, default 2.
+ * Above MENU_MP_CAP_SAFE the menu warns (EXP). */
+#define MENU_MP_CAP_BBA_DEFAULT 8
+#define MENU_MP_CAP_BBA_MAX 32
+#define MENU_MP_CAP_MODEM_DEFAULT 2
+#define MENU_MP_CAP_MODEM_MAX 4
+#define MENU_MP_CAP_SAFE 16
+static inline int menu_mp_cap(const menu_t *m) {
+    const int modem = menu_mp_modem_host(m);
+    const int max = modem ? MENU_MP_CAP_MODEM_MAX : m->mp_net.w5500 ? 8 : MENU_MP_CAP_BBA_MAX;
+    int cap = m->mp_cap > 0 ? m->mp_cap : (modem ? MENU_MP_CAP_MODEM_DEFAULT : MENU_MP_CAP_BBA_DEFAULT);
+    if (cap > max) cap = max;
+    if (cap < 2) cap = 2;
+    return modem ? cap : cap & ~1;
+}
+static inline int menu_mp_cap_step(const menu_t *m, int dir) {
+    const int modem = menu_mp_modem_host(m);
+    const int step = modem ? 1 : 2;
+    const int max = modem ? MENU_MP_CAP_MODEM_MAX : m->mp_net.w5500 ? 8 : MENU_MP_CAP_BBA_MAX;
+    const int count = (max - 2) / step + 1;
+    const int at = (menu_mp_cap(m) - 2) / step;
+    return 2 + ((at + dir + count) % count) * step;
+}
+/* JOIN IN PROGRESS is an ordinary option, ON by default, with or without bots */
+static inline int menu_mp_late_locked(const menu_t *m) { (void)m; return 0; }
+static inline int menu_mp_late(const menu_t *m) { return m->mp_late != 0; }
 /* A match's pause page (b3 note 7): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3803-3806, 8268-8293 ui\shell\multiplayer_game\pause_game\1p_pause_game) and
  * only its player's input is cleared (game/player_control.c:611-626, :655-659). No checkpoint, no level restart, no main menu: CARNAGE REPORT (launch 18, F15.e), RESUME GAME (2), SETTINGS, QUIT MATCH (4). */
 enum { MP_PAUSE_CARNAGE, MP_PAUSE_RESUME, MP_PAUSE_SETTINGS, MP_PAUSE_QUIT, MP_PAUSE_ROWS, MP_PAUSE_LAUNCH_CARNAGE = 18 };

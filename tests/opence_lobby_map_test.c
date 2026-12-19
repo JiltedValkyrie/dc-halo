@@ -19,6 +19,8 @@ int net_link_open(uint16_t p,const net_static_t *s){(void)p;(void)s;opens++;link
 
 int net_link_error(void){return 0;}
 int net_link_type(void){return NET_LINK_BBA;}
+int net_link_w5500(void){return 0;}
+int net_link_ether(void) { return 0; }
 static uint32_t now_ms=1000;
 uint32_t net_link_ms(void){return now_ms;}
 int mp_data_begin_native(int map,opence_verified_content_t *out){CHECK(job<0);job=map;job_out=out;begun++;job_ticks=2;memset(out,0,sizeof *out);return 0;}

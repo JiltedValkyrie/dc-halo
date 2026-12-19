@@ -83,10 +83,10 @@ OBJS    += build/sh4dow_dc.o
 OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o build/sh4der_torch.o
 # The PVR-DMA copies between RAM and video memory (sh4der_pvrx.c); the link keeps only the calls used.
 OBJS    += build/sh4der_pvrx.o
-# The PVR DMA queue (sh4der_dmaq.c) owns the DMA channel; it opens its gate at every scene
-# finish and shuts it at every begin, which the two link-time wraps report. vram_copy.c wraps
-# pvr_mem_free: a block a copy still writes into is freed only once that copy has ended.
-OBJS    += build/sh4der_dmaq.o build/sh4der_pvrx_wrap.o build/sh4der_pvrx_wrap_begin.o
+# Every scene begin and finish is reported to sh4der_pvrx (two link-time wraps): vram_copy.c
+# writes its copies in the gap between two scenes. vram_copy.c wraps pvr_mem_free: a block a
+# copy still writes into is freed only once that copy has run.
+OBJS    += build/sh4der_pvrx_wrap.o build/sh4der_pvrx_wrap_begin.o
 # Every file the game reads from /cd goes through SH4DER-PVR's file opener (src/asset_open.h). ASSET_PC_ROOT
 # empty (the default, and every release image): disc only, the PC side is not compiled. ASSET_PC_ROOT set
 # to a PC folder written as /pc/<drive letter>/..., for a development build: a file missing from the disc
@@ -98,12 +98,13 @@ $(ASSET_STAMP): FORCE
 	@mkdir -p build
 	@echo "$(ASSET_FLAGS)" | cmp -s - $@ || echo "$(ASSET_FLAGS)" > $@
 OBJS    += build/sh4der_assetopen.o
-DMAQ_WRAPS = -Wl$(comma)--wrap=pvr_scene_begin$(comma)--wrap=pvr_scene_begin_txr
-DMAQ_WRAPS += -Wl$(comma)--wrap=pvr_scene_begin_rtt$(comma)--wrap=pvr_scene_finish
-DMAQ_WRAPS += -Wl$(comma)--wrap=pvr_mem_free
-# vram_copy.c wraps the GD-ROM reads too: the queue is empty before each one starts.
-DMAQ_WRAPS += -Wl$(comma)--wrap=cdrom_read_sectors_ex
-# discio.c's stream-request retry and read bracket; mk/mp.mk links its own.
+SCENE_WRAPS = -Wl$(comma)--wrap=pvr_scene_begin$(comma)--wrap=pvr_scene_begin_txr
+SCENE_WRAPS += -Wl$(comma)--wrap=pvr_scene_begin_rtt$(comma)--wrap=pvr_scene_finish
+SCENE_WRAPS += -Wl$(comma)--wrap=pvr_mem_free
+# vram_watch.c (a SERIAL_VERBOSE=1 link only): every VRAM allocation and texture load is
+# checked against the live blocks.
+VRAM_WATCH_WRAPS = $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc$(comma)--wrap=pvr_txr_load$(comma)--wrap=pvr_txr_load_ex)
+# discio.c's stream-request retry; mk/mp.mk links its own.
 CAMP_DISC_WRAPS = -Wl$(comma)--wrap=cdrom_stream_request
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
@@ -221,15 +222,8 @@ $(SERIAL_STAMP): FORCE
 	@echo "$(SERIAL_VERBOSE) $(PVR_FX) $(DEV_OVERLAYS) $(SERIAL_BOOT) $(NET_LOG)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/bipmove.o: $(SERIAL_STAMP)   # DEV_OVERLAYS (bipmove_decode_bench): here, not with the flag above, because a prerequisite is expanded where the rule is read and SERIAL_STAMP is empty before its definition
-build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o \
-  build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o \
-  build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o \
-  build/menu_sink_hud.o build/hacc_bloom.o: $(SERIAL_STAMP)
-build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o \
-  build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o \
-  build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o \
-  build/menu_sink_hud.o build/pvrx_bench.o \
-  build/hacc_bloom.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
+build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o build/vram_copy.o build/vram_watch.o build/crash_screen.o build/hacc_bloom.o: $(SERIAL_STAMP)
+build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o build/vram_copy.o build/vram_watch.o build/crash_screen.o build/hacc_bloom.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
 build/main.o build/serial_out.o build/level.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_BOOT=$(SERIAL_BOOT)
 build/bbalog.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DNET_LOG=$(NET_LOG)
 build/bbalog.o: $(SERIAL_STAMP)
@@ -450,7 +444,7 @@ build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c $(MATH_STAMP)
 
 $(TARGET): $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 	@mkdir -p $(DC_OUT)
-	kos-cc -Wl$(comma)--wrap=pvr_prim $(DMAQ_WRAPS) $(CAMP_DISC_WRAPS) $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc) $(if $(filter 1,$(NET_LOG)),-Wl$(comma)--wrap=net_input$(comma)--wrap=net_reg_device) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
+	kos-cc -Wl$(comma)--wrap=pvr_prim $(SCENE_WRAPS) $(VRAM_WATCH_WRAPS) $(CAMP_DISC_WRAPS) $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(NET_LOG)),-Wl$(comma)--wrap=net_input$(comma)--wrap=net_reg_device) -o $@ $(OBJS) $(SH4ZAM_LIB) $(LINK_EXTRA)
 
 # TC-1 (Parity 4.1a audit): a numbered image's name decides SERIAL_VERBOSE, the dev screens and the PVR tier, and a TESTER name (no PARITYTEST) keeps every test and A/B switch at its default.
 # Every switch above is `?=`, so an environment variable or a make argument of the same name beats the name; this prerequisite (first, before the compile) refuses a numbered CDI_OUT whose switches

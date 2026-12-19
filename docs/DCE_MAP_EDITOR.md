@@ -42,8 +42,6 @@ them again):
 3. **Delete removes it from the game** (Ctrl+Z brings it back). **Right click** (without moving the mouse) opens a menu.
 4. **Press Save** (Ctrl+S). The big chip turns green: *Saved - next game build uses it*. Orange means *Unsaved changes - not
    in the game yet*.
-5. **Press Build game** (Ctrl+B, or *Build > Build game*): it saves, then opens the game launcher on its BUILD page (the launcher is the one build path, #316 / #317); press BUILD there. The launcher bakes every map at once, so it is a long build, and it writes a new numbered file
-   `out/halo-dce-v<M.m.p>-b<N>.cdi` (the name the window shows), then try it in the emulator. Earlier numbered images are never overwritten.
 
 ## Workflow
 
@@ -64,14 +62,11 @@ them again):
 3. **Change it** in the Inspector (Details): **Show as** *3D model / Flat picture (card) / Automatic*, **Detail** *Automatic /
    Always high / Always low*, **In the game** (untick = removed), **Visible up to** (metres; 1 world unit = 3.048 m), **Move** (X / Y / Z in world units and a turn in degrees), **Look
    variant**. Or use the Edit menu or the right-click menu. Every change is one undo step. If a model has no card yet the editor
-   asks: **Bake now / Keep as Model / Cancel**.
+   asks: **Keep as Model / Cancel**.
    Number boxes and dropdowns take the mouse wheel only after a click into them (or Tab): over an unfocused box the wheel
    scrolls the panel. To change a number with the mouse, drag sideways on its label (MOVE: *X*, *Y*, *Z (up)*, *Turn*) or
    Alt + drag in the box: one step (0.1 wu, 1 degree, 5 m...) per 10 px, Shift = 10x finer (one step per 100 px), Ctrl = 10
    steps at a time. A drag is one undo step; a plain drag in the box still selects its text.
-4. **Bake** (only when asked, or press *Bake card* in Details): a live log, a progress bar, cancel. When it succeeds the
-   catalog reloads and the conversion is applied. Models that can never be cards (skies, first-person rigs, Cortana, effects,
-   markers) say so and their bake button is disabled with the reason.
 5. **Check** the Budget and Issues dock: per scene/BSP card VRAM against the caps (green, yellow within the 768 KB reserve,
    red over) and the validator's findings; click one to select the offenders.
    **View cost (#319):** a small readout in the viewport corner (View > View cost, on by default) says how many triangles and vertices the view puts on screen (world and models), the chunks in view, models and cards drawn, lights (blank until the editor has the light data) and an estimate in milliseconds, red when over the 6,000-triangle budget. The **Cameras** tab of the Budget and Issues dock lists every camera keyframe of the cutscene with the same numbers at the pose the shot arrives at, so the dear shots (the sweeps) stand out; click one to look through it. EVERYTHING there is an ESTIMATE counted from the data, not measured: frustum only (the game also walks the portals, so indoors the editor reads high), no strip clipping, extra passes, effects or shadows; the milliseconds are vertices times the per-vertex costs of PERF_NOTES (a range). Calibration against the game needs a PARITYTEST serial row (CINE VIEW tick N Tris T Verts V).
@@ -80,13 +75,19 @@ them again):
    14:03`) and makes it the version the next game build uses. *File > Save as named version...* does the same with a name you
    pick; *File > Versions...* loads an older version or picks which one the build uses. Spawn changes count like every other
    change. Closing the window with unsaved changes asks *Save / Close without saving / Cancel*. *File > Reset to source
-   defaults...* (asks first, undoable) forgets every change. A bake that has to rebuild `cinematics.bin` (a model swap) does it
-   from your **unsaved work**, and the bake dialog and the status line warn: a normal build bakes it again from the saved
-   version, but `-SkipProfileBake` / `PROFILE_BAKED=1` would ship the unsaved file, so Save before using them.
-7. **Build game** (Ctrl+B, *Build > Build game*): saves first if needed, then opens the game launcher on its BUILD page (`dc-halo.exe --page build`; else `dc-halo.bat`, else `python launcher/launcher.py --page build`) and builds nothing itself.
-   The status line names the saved profile the launcher bakes (the pinned version) and the image it writes, `<DC_OUT>/halo-dce-v<M.m.p>-b<N>.cdi`. The launcher bakes every map at once (a long build). No launcher in the folder: the editor says to double-click `dc-halo.bat` once.
-   One build at a time: the launcher's build and this editor's **Bake cards** share one lock file (`build/build.lock`, `tools/build_lock.py`), so a card bake is refused while the launcher builds and the launcher refuses while cards bake (a lock left by a crashed process is taken over). A launcher this window already opened is not started twice. The editor never copies or promotes an image. `make disc` and `python tools/assets/build_map.py --map a10` still work as before; the build
-   writes placement overrides into `.pl` byte 29 and cutscene overrides into `cinematics.bin`.
+   defaults...* (asks first, undoable) forgets every change.
+   The game launcher builds the game from the saved version; the editor has no Bake or Build buttons.
+
+## Map groups and multiplayer starts
+
+The **Group** list above the map list holds *Halo CE*, *Halo CE MP*, *Halo 2 MP* and *Halo 2 MP+* (the downloadable Halo 2
+maps); the **Map** list shows the maps of the chosen group. A Halo 2 map is listed as `h2/<name>`, edits are saved under
+`assets_editable/dce-map-editor/maps/h2_<name>`, and it opens with its level geometry and start points.
+
+Every map has a **Multiplayer starts** layer (*View > Show*, and the same name in the outliner). Click a start to edit its
+position, facing, team and BSP in Details, press K over the floor (or right click > *Move start here*) to move it, Delete to
+remove it, and right click the floor > *Add multiplayer start here*. The edits are `mp_starts` rows in the saved version
+(`tools/assets/mp_starts.py` describes them); `export_netgame.py` and `export_netgame_h2.py` apply them when they write `mpgame*.bin`.
 
 ## Position readout and object IDs (#121)
 

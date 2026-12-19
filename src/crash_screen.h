@@ -24,6 +24,12 @@ void crash_crumb(const char *what, uint32_t ram_kb, uint32_t vram_kb);
 void crash_scene_tick(unsigned scene, uint32_t ms);
 void crash_scene_event(unsigned event, uint32_t tag);
 void crash_log_row(const char *row);   /* a console row (level_printf), the last 7 are on the page */
+/* After every pvr_init (vram_dma_on): the TA error events are counted from here, and the
+   loading screen draws start again at 0. Before every pvr_shutdown (vram_dma_off) the
+   hook is taken off. */
+void crash_pvr_start(void);
+void crash_pvr_stop(void);
+void crash_loading_draw(void);   /* a loading screen was drawn (two scenes) */
 void crash_audio_row(const char *row); /* #492: the audio state (46 characters kept), its own line on the page; once a second (level.c) */
 
 #endif

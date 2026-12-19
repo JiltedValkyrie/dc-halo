@@ -12,6 +12,7 @@ static volatile uint32_t cs_row_next;
 static char cs_crumb[CS_COLS + 1u];
 static volatile uint32_t cs_crumb_ram, cs_crumb_vram;
 static volatile uint32_t cs_scene_at[4];   /* scene, ms, event, tag */
+static volatile uint32_t cs_loading_draws;   /* loading screens drawn since the PVR started */
 static char cs_audio[CS_COLS + 1u];        /* #492: the audio state row (crash_audio_row), refreshed once a second */
 
 void crash_crumb(const char *what, uint32_t ram_kb, uint32_t vram_kb) {
@@ -54,18 +55,37 @@ void crash_log_row(const char *row) {
 #include <dc/pvr.h>
 #include <dc/net/broadband_adapter.h>   /* #504: RT_ register names */
 #include "loading.h"   /* loading_last_stage / loading_last_asset: the load step a hang during a load stopped in */
+#include "vram_copy.h"   /* the last CPU writes into video memory */
+
+#ifndef SERIAL_VERBOSE
+#define SERIAL_VERBOSE 0
+#endif
+#if SERIAL_VERBOSE
+static sh4der_pvrx_ta_t cs_ta_base;   /* the TA event counts when the PVR started */
+#endif
 
 #define CS_W      640
 #define CS_SCALE  3
 #define CS_ADV    (4 * CS_SCALE)    /* 3 px glyph + 1 px gap */
 #define CS_X0     36                /* the TV's overscan eats the outer 5 %: text stays inside */
 #define CS_Y0     24
-#define CS_LINE   20
+#define CS_LINE   17
 #define CS_BG     0x3000u           /* RGB565 dark red */
 #define CS_FG     0xffffu
-#define CS_LOG_ROWS 5u              /* console rows the page shows: the newest */
+#define CS_LOG_ROWS 2u              /* console rows the page shows: the newest */
 #define CS_LOG_LINE 15              /* the page line of the oldest of them */
-#define CS_DMAC_LINE 20             /* the two DMA controller lines */
+#define CS_DMAC_LINE 17             /* the two DMA controller lines */
+#define CS_IRQ_LINE 19              /* the four lines of interrupt and PVR state under them */
+#define CS_COPY_LINE 23             /* the two lines of last CPU writes */
+#define CS_COPY_PER_LINE 2u
+#if SERIAL_VERBOSE
+#define CS_COPY_LINES 1u            /* one line: the newest two writes */
+#else
+#define CS_COPY_LINES 2u            /* two lines: the newest four writes */
+#endif
+#define CS_TA_LINE 24               /* TA error events and loading screen draws */
+#define CS_COPY_COLUMN 23            /* characters from one copy's column to the next */
+#define CS_WAIT_WORDS 4u            /* words read around the main thread's wait object */
 #define CS_WAIT_CHARS 10u           /* characters of the main thread's wait message */
 #define CS_MAIN_TID 1               /* KallistiOS's kernel thread: the game's main() */
 
@@ -78,6 +98,16 @@ void crash_log_row(const char *row) {
 #define CS_CHCR2 0x2cu
 #define CS_DMAOR 0x40u
 #define CS_ISTERR (*(volatile uint32_t *)0xa05f6908u)   /* Holly's DMA and bus error bits */
+/* Holly's interrupt status and mask registers (event bits: KOS asic.h) and the PVR's render
+   start register. KOS keeps the PVR events on mask 9 (IML2) by default. */
+#define CS_HOLLY(off) (*(volatile uint32_t *)(0xa05f6900u + (off)))
+#define CS_ISTNRM 0x00u
+#define CS_ISTEXT 0x04u
+#define CS_IML2NRM 0x10u
+#define CS_IML2EXT 0x14u
+#define CS_IML4NRM 0x20u
+#define CS_IML4EXT 0x24u
+#define CS_STARTRENDER (*(volatile uint32_t *)0xa05f8014u)
 
 typedef struct {
     uint32_t dmaor;
@@ -87,6 +117,19 @@ typedef struct {
     uint32_t dar2;
     uint32_t isterr;
 } cs_dmac_t;
+
+/* What the page shows of the interrupt state when it opens. */
+typedef struct {
+    uint32_t istnrm;
+    uint32_t istext;
+    uint32_t startrender;
+    uint32_t iml2nrm;
+    uint32_t iml2ext;
+    uint32_t iml4nrm;
+    uint32_t iml4ext;
+    uint32_t frames;                    /* pages flipped so far */
+    uint32_t wait[CS_WAIT_WORDS];       /* the words from one before the wait object to two after */
+} cs_irq_t;
 
 /* 3 x 5 glyphs, one octal digit a row (bit 2 = the left column), top row first. Same order as cs_chars. */
 static const char cs_chars[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.,-_/=()%+?";
@@ -127,6 +170,11 @@ static int cs_hex(int x, int y, uint32_t v) {
     return x;
 }
 
+static int cs_hex6(int x, int y, uint32_t v) {
+    for (int k = 5; k >= 0; k--, x += CS_ADV) cs_char(x, y, cs_chars[(v >> (k * 4)) & 15u]);
+    return x;
+}
+
 static int cs_dec(int x, int y, uint32_t v) {
     char t[10];
     int n = 0;
@@ -145,6 +193,28 @@ static void cs_dmac_read(cs_dmac_t *d) {
     d->sar2 = CS_DMAC(CS_SAR2);
     d->dar2 = CS_DMAC(CS_DAR2);
     d->isterr = CS_ISTERR;
+}
+
+static void cs_irq_read(cs_irq_t *s, const kthread_t *waiter) {
+    s->istnrm = CS_HOLLY(CS_ISTNRM);
+    s->istext = CS_HOLLY(CS_ISTEXT);
+    s->startrender = CS_STARTRENDER;
+    s->iml2nrm = CS_HOLLY(CS_IML2NRM);
+    s->iml2ext = CS_HOLLY(CS_IML2EXT);
+    s->iml4nrm = CS_HOLLY(CS_IML4NRM);
+    s->iml4ext = CS_HOLLY(CS_IML4EXT);
+    pvr_stats_t stats;
+    s->frames = pvr_get_stats(&stats) == 0 ? (uint32_t)stats.frame_count : 0xffffffffu;
+    for (unsigned i = 0; i < CS_WAIT_WORDS; i++)
+        s->wait[i] = 0;
+    if (!waiter || !waiter->wait_obj)
+        return;
+    const uintptr_t at = (uintptr_t)waiter->wait_obj;
+    if ((at & 3u) || !arch_valid_address(at - 4u) || !arch_valid_address(at + 8u))
+        return;
+    const volatile uint32_t *w = (const volatile uint32_t *)(at - 4u);
+    for (unsigned i = 0; i < CS_WAIT_WORDS; i++)
+        s->wait[i] = w[i];
 }
 
 /* label, a gap, 8 hex digits; returns the next column after a gap */
@@ -170,6 +240,62 @@ static const char *cs_class(uint32_t evt) {
     }
 }
 #endif
+/* Interrupt state: status, masks, the render start register, the pages flipped, and the
+   words around the wait object (W-1 .. W+2: for a PVR wait the ready, busy and done flags). */
+static void cs_irq_lines(const cs_irq_t *s) {
+    int x = cs_pair(CS_X0, CS_IRQ_LINE, "ISTN", s->istnrm);
+    x = cs_pair(x, CS_IRQ_LINE, "ISTE", s->istext);
+    cs_pair(x, CS_IRQ_LINE, "STRT", s->startrender);
+    x = cs_pair(CS_X0, CS_IRQ_LINE + 1, "I2N", s->iml2nrm);
+    x = cs_pair(x, CS_IRQ_LINE + 1, "I2E", s->iml2ext);
+    cs_pair(x, CS_IRQ_LINE + 1, "I4N", s->iml4nrm);
+    x = cs_pair(CS_X0, CS_IRQ_LINE + 2, "W-1", s->wait[0]);
+    x = cs_pair(x, CS_IRQ_LINE + 2, "W+0", s->wait[1]);
+    cs_pair(x, CS_IRQ_LINE + 2, "W+1", s->wait[2]);
+    x = cs_pair(CS_X0, CS_IRQ_LINE + 3, "W+2", s->wait[3]);
+    x = cs_pair(x, CS_IRQ_LINE + 3, "FRM", s->frames);
+    cs_pair(x, CS_IRQ_LINE + 3, "I4E", s->iml4ext);
+}
+
+/* The last CPU writes into video memory, newest first: the low 24 bits of the video address,
+   the length and the caller. */
+static void cs_copy_lines(const vram_copy_note_t *c, unsigned count) {
+    for (unsigned i = 0; i < count; i++) {
+        const int line = CS_COPY_LINE + (int)(i / CS_COPY_PER_LINE);
+        int x = CS_X0 + (int)(i % CS_COPY_PER_LINE) * CS_COPY_COLUMN * CS_ADV;
+        const char label[3] = { 'C', cs_chars[i], 0 };
+        x = cs_text(x, cs_y(line), label, 2u) + CS_ADV;
+        x = cs_hex6(x, cs_y(line), c[i].vram) + CS_ADV;
+        x = cs_hex6(x, cs_y(line), c[i].bytes) + CS_ADV;
+        cs_hex6(x, cs_y(line), c[i].caller);
+    }
+}
+
+#if SERIAL_VERBOSE
+#define CS_TA_COUNT_MAX 999u        /* a count shows at most 3 digits: the line stays on screen */
+
+static uint32_t cs_clamp(uint32_t v) {
+    return v < CS_TA_COUNT_MAX ? v : CS_TA_COUNT_MAX;
+}
+
+/* TA error events since the PVR started, then the loading screens drawn since. A full vertex
+   buffer (PRM), a full bin pool (OPB) or a full input queue (OVF) is silent otherwise. */
+static void cs_ta_line(const sh4der_pvrx_ta_t *t, uint32_t draws) {
+    static const char *const name[SH4DER_PVRX_TA_EVENTS] = {
+        "ISP", "STR", "PRM", "OPB", "ERR", "OVF"
+    };
+    const int y = cs_y(CS_TA_LINE);
+    int x = CS_X0;
+    for (unsigned i = 0; i < SH4DER_PVRX_TA_EVENTS; i++) {
+        x = cs_text(x, y, name[i], 3u) + CS_ADV;
+        x = cs_dec(x, y, cs_clamp(t->n[i])) + CS_ADV;
+    }
+    x = cs_text(x, y, "LD", 2u) + CS_ADV;
+    cs_dec(x, y, cs_clamp(draws));
+}
+
+#endif
+
 /* One page: hang 0 = exception (evt = the EXPEVT KOS dispatched), 1 = hang (evt = the vertical blanks with no page flip). ctx is the stopped thread's registers. Interrupts are off
  * from here on and it never returns. */
 static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t tea,
@@ -178,6 +304,16 @@ static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t t
     int n = 0;
     cs_dmac_t dmac;
     cs_dmac_read(&dmac);
+    cs_irq_t irq;
+    cs_irq_read(&irq, waiter);
+    vram_copy_note_t copies[CS_COPY_PER_LINE * CS_COPY_LINES];
+    const unsigned copy_count = vram_copy_recent(copies, CS_COPY_PER_LINE * CS_COPY_LINES);
+#if SERIAL_VERBOSE
+    sh4der_pvrx_ta_t ta_now;
+    sh4der_pvrx_ta_t ta_new;
+    sh4der_pvrx_ta_errors(&ta_now);
+    sh4der_pvrx_ta_since(&ta_now, &cs_ta_base, &ta_new);
+#endif
     const uint32_t sp = ctx->r[15], pr = ctx->pr;
     /* stack words inside .text = return-address candidates. sp is read only when 4-aligned and in main RAM (arch_valid_address): a bad r15 must not fault again in here
      * (a fault inside the handler resets the console) */
@@ -251,6 +387,11 @@ static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t t
         x = cs_pair(CS_X0, CS_DMAC_LINE + 1, "SAR2", dmac.sar2);
         x = cs_pair(x, CS_DMAC_LINE + 1, "DAR2", dmac.dar2);
         cs_pair(x, CS_DMAC_LINE + 1, "ISTERR", dmac.isterr);
+        cs_irq_lines(&irq);
+        cs_copy_lines(copies, copy_count);
+#if SERIAL_VERBOSE
+        cs_ta_line(&ta_new, cs_loading_draws);
+#endif
         vid_waitvbl();
     }
 }
@@ -335,6 +476,24 @@ static void cs_dmte0(irq_t code, irq_context_t *c, void *d) {
     if (!said) { said = 1; dbgio_printf("DMTE0 acked step=%s chcr=%08lx pc=%08lx pr=%08lx\n", cs_crumb, (unsigned long)v, (unsigned long)c->pc, (unsigned long)c->pr); }   /* once a boot */
 }
 #endif
+void crash_pvr_start(void) {
+#if SERIAL_VERBOSE
+    sh4der_pvrx_ta_errors_hook(1);
+    sh4der_pvrx_ta_errors(&cs_ta_base);
+#endif
+    cs_loading_draws = 0;
+}
+
+void crash_pvr_stop(void) {
+#if SERIAL_VERBOSE
+    sh4der_pvrx_ta_errors_hook(0);
+#endif
+}
+
+void crash_loading_draw(void) {
+    cs_loading_draws++;
+}
+
 void crash_screen_init(void) {
     static int done;
     if (done) return;
@@ -351,4 +510,7 @@ void crash_screen_init(void) {
 }
 #else
 void crash_screen_init(void) {}
+void crash_pvr_start(void) {}
+void crash_pvr_stop(void) {}
+void crash_loading_draw(void) {}
 #endif

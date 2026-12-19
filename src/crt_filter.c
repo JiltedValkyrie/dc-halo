@@ -16,7 +16,7 @@
 #include "dce_mem.h"
 #include "vram_copy.h"
 
-#define CRT_COPY_ALIGN 32u          /* the PVR DMA's source alignment */
+#define CRT_COPY_ALIGN 32u          /* the copy's source alignment */
 #define CRT_BLEED_NEUTRAL 0x8410u   /* the bleed map's x1.0 texel */
 #define CRT_BAND_INV (1.0f / CRT_BAND_TILE)   /* one band tile texel in u and v */
 #define CRT_LINE_INV (1.0f / CRT_LINE_SIDE)   /* one line texture texel in u and v */
@@ -436,7 +436,8 @@ static int bleed_unstarted(int got) {
 
 /* The map's copy from its RAM copy started in the background: BLEED_COPYING while it runs. */
 static int bleed_start(size_t bytes) {
-    const int got = vram_job_start(&bleed_job, bleed_mem, bleed_ram, (uint32_t)bytes, NULL);
+    const int got = vram_job_start_lazy(&bleed_job, bleed_mem, bleed_ram, (uint32_t)bytes,
+                                        NULL);
     if (got == VRAM_COPY_RUNNING)
         return BLEED_COPYING;
     return bleed_unstarted(got);
@@ -628,8 +629,8 @@ static void bleed_send(unsigned first, unsigned cols) {
         end = CRT_BLEED_ROWS + 1u;
     const uint32_t row_bytes = cols * sizeof(*bleed_ram);
     uint8_t *vram = (uint8_t *)bleed_mem + top * row_bytes;
-    const int got = vram_job_start(&bleed_job, vram, bleed_ram + top * cols,
-                                   (end - top) * row_bytes, NULL);
+    const int got = vram_job_start_lazy(&bleed_job, vram, bleed_ram + top * cols,
+                                        (end - top) * row_bytes, NULL);
     if (got == VRAM_COPY_BUSY && bleed_waits < BLEED_WAITS_MAX)
         bleed_waits++;
     if (got != VRAM_COPY_RUNNING)

@@ -81,7 +81,7 @@ typedef struct {
 #endif /* POC-ONLY END */
 #endif
 } opence_lobby_t;
-_Static_assert(sizeof(opence_lobby_t) <= MENU_NATIVE_ARENA_BYTES,
+_Static_assert(sizeof(opence_lobby_t) <= MENU_NATIVE_LOAN_BYTES,
                "native lobby must fit existing difficulty pixels");
 /* Fresh loan only; caller keeps it alive until poll returns CLOSED. */
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,

@@ -314,7 +314,7 @@ void directory_runtime_poll(void) {
                     clean_text(row->map,sizeof row->map,map?map->info.title:"UNAVAILABLE");
                     clean_text(row->mode,sizeof row->mode,net_game_name(e->mode));
                     row->players=e->players;row->capacity=e->capacity;row->protocol=DB_PROTOCOL_DCE;
-                    row->joinable=job->compatible[i]&&net_limit_row_open(e->players,e->capacity,e->flags,net_link_type());
+                    row->joinable=job->compatible[i]&&net_limit_row_open(e->players,e->capacity,e->flags,net_link_type())&&net_limit_w5500_room_ok(e->capacity,net_link_w5500());
                 }
                 else for(unsigned i=0;i<job->request.result.count;i++) {
                     const directory_entry_t *entry=&job->request.result.entries[i];

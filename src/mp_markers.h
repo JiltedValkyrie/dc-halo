@@ -109,6 +109,29 @@ static inline float mpm_enemy_alpha(float distance, float range) {
     return shz_saturatef(a);
 }
 
+/* The players sorted nearest the camera first, so the name cap keeps the nearest names. */
+#define MPM_ORDER_MAX 32
+static inline int mpm_nearest_order(const fft_view_t *v, const mpm_player_t *p, int count,
+                                    uint8_t *order) {
+    float d2[MPM_ORDER_MAX];
+    if (count > MPM_ORDER_MAX)
+        count = MPM_ORDER_MAX;
+    for (int i = 0; i < count; i++) {
+        const shz_vec3_t d = shz_vec3_init(p[i].feet[0] - v->cam[0], p[i].feet[1] - v->cam[1],
+                                           p[i].feet[2] - v->cam[2]);
+        const float key = shz_vec3_dot(d, d);
+        int k = i;
+        while (k > 0 && d2[k - 1] > key) {
+            d2[k] = d2[k - 1];
+            order[k] = order[k - 1];
+            k--;
+        }
+        d2[k] = key;
+        order[k] = (uint8_t)i;
+    }
+    return count;
+}
+
 enum { MPM_NAMES_NONE, MPM_NAMES_ALL, MPM_NAMES_FRIENDS };   /* game_engine_draw_object_in_motion_sensor: the variant's radar off, on, friends only (a team game) */
 /* The triangles and the names of one frame, for the viewer `self` (hud.c:962-994, :1224-1257). triangles: game_engine_display_team_indicators; names: MPM_NAMES_*;
  * team_argb: the triangle's colour per team (0 red, 1 blue); enemy_range: the motion sensor's range; seen: the caller's line of sight to a player's head (asked last, only of
@@ -118,7 +141,10 @@ static inline int mpm_draw(const mw_sink_t *s, mpm_tri_fn tri, void *tri_user, c
     int drawn = 0, pct;
     if (self < 0 || self >= count) return 0;
     const mw_font_t font = mpm_name_font(&pct);
-    for (int i = 0; i < count; i++) {
+    uint8_t order[MPM_ORDER_MAX];
+    const int sorted = mpm_nearest_order(v, p, count, order);
+    for (int k = 0; k < sorted; k++) {
+        const int i = order[k];
         if (i == self || !p[i].alive) continue;   /* hud.c:1253: a player with a body */
         const int ally = p[i].team == p[self].team;   /* :1247 */
         const int name = names == MPM_NAMES_ALL || (names == MPM_NAMES_FRIENDS && ally);   /* :1252, game_engine.c:5430-5449 */

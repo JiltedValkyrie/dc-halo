@@ -201,17 +201,20 @@ def convert(assets=ASSETS, maps=MAPS, run=subprocess.run):
     jobs.append(("gallery theme", assets / "menu" / THEME_NAME, [sys.executable, str(ROOT / "tools" / "extract-h2-music.py"), "--output", str(assets / "menu")]))
     import h2_level_cut
     import convert_h2bsp
+    import h2_card_cut
     made = []
     for name, product, argv in jobs:
         arena = product.name.endswith(".h2b.json")
         objects_ok = "--objects" not in argv or objects_current(product, name, h2_level_cut)
         current = product.is_file() and objects_ok and not uncut(name, product, h2_level_cut)
         if current and not (arena and old_convert(product, convert_h2bsp.CONVERT_VERSION)):
+            h2_card_cut.ensure(product.parent, name)   # foliage cards dropped or thinned (h2_card_cut.CUTS)
             continue
         print(f"Halo 2 conversion: {name} ...", flush=True)
         result = run(argv, env=env)
         if result.returncode or not product.is_file():
             raise SystemExit(f"Halo 2 conversion of {name} failed (exit {result.returncode}); expected {product.name}; the lines above say why")
+        h2_card_cut.ensure(product.parent, name)
         made.append(name)
     return made
 

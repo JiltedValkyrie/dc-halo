@@ -32,6 +32,7 @@
 #include <string.h>
 #include "lang.h"   /* LH: the table's words (H, read with the match: level.c lang_level_open) */
 #include "mp_engine.h"
+#include "mp_player_name.h"   /* MP_BOT_NAME_LIST */
 #include "dce_mem.h"
 
 /* ---- the words (text/text_group.c fallback_multiplayer_game_text_strings, indices 36..101) ---- */
@@ -211,6 +212,19 @@ static inline const char *mp_hud_text(int index) {   /* LH: the word in the lang
     return index >= MP_HUD_TEXT_FIRST && index <= MP_HUD_TEXT_LAST ? LH(mp_hud_strings[index - MP_HUD_TEXT_FIRST]) : NULL;
 }
 
+/* The place word for place 0..MP_MAX_PLAYERS-1: OpenCE's strings to 16th, then 17th..32nd. */
+static inline const char *mp_hud_place(int place) {
+#if defined(MP_LARGE_MATCH) && MP_LARGE_MATCH
+    static const char *const late[16] = {
+        "17th", "18th", "19th", "20th", "21st", "22nd", "23rd", "24th",
+        "25th", "26th", "27th", "28th", "29th", "30th", "31st", "32nd",
+    };
+    if (place > 15 && place < 32)
+        return late[place - 16];
+#endif
+    return mp_hud_text(MP_STR_PLACE_1ST + (place > 15 ? 15 : place));
+}
+
 /* usnprintf(ustring_format_checked(format, types), ...): each %s / %d takes the next argument (s: text, d: number); a missing argument prints nothing.
  * Trailing spaces are cut (the title's empty secondary string leaves one). Returns the length. */
 typedef struct { const char *s; int32_t d; } mp_hud_arg_t;
@@ -250,8 +264,7 @@ static inline int mp_hud_format(char *out, int cap, const char *format, const mp
  * so each side mixes Covenant and UNSC names. A side with more bots than its rows (7 bots, the human on red: 4 blue bots) takes the first row nobody has. */
 #define MP_BOT_NAME_ROWS 14   /* = MP_PERSONA_COUNT (mp_bot.h): name row = persona row */
 /* LANG DEV BEGIN: the bot names, never translated (no table rows) */
-static const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { "Gad8008", "AceReddick", "Baronmind", "Knuckles", "Amy", "Belladonna", "Valkyrie",
-                                                                "Hazuki", "Sandbagger", "Tails", "Kitten", "Razorwind", "Sonic", "Asmonbald" };   /* her names (2026-11-09, handles and characters), by persona row:
+static const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { MP_BOT_NAME_LIST };   /* her names (2026-11-09, handles and characters), by persona row:
     * Zealot, Ultra, Ranger, Bravo, Echo, Kilo, Tango, Foxtrot, Major, Yankee, Delta, Razorwind, Hog, Grunt. 10 characters at most (the human callsign takes 12, NET_NAME_LEN):
     * the scoreboard name column is 108 px, Belladonna 74 px in the SMALL font, 73 in Saira 14 */
 /* LANG DEV END */
@@ -471,7 +484,7 @@ static inline int mp_hud_score_line(char *out, int cap, const mp_game_t *g, int 
     int tied;
     const int place = mp_rank_place(g, i, &tied);
     mp_hud_score_text(g, g->p[i].score, 0, b);   /* format_player_score: the individual score */
-    arg[0].s = mp_hud_text(MP_STR_PLACE_1ST + (place > 15 ? 15 : place));   /* MP_MAX_PLAYERS 8: never past 16th */
+    arg[0].s = mp_hud_place(place);
     arg[1].s = b; arg[2].s = "";
     return mp_hud_format(out, cap, mp_hud_text(tied ? MP_STR_TIED_FOR_PLACE : MP_STR_IN_PLACE), arg, 3);
 }

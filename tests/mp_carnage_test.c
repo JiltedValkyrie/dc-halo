@@ -74,7 +74,9 @@ int main(void) {
     CHECK(said_c[find("5")] == MW_WHITE && said_c[find("Gad8008")] == MW_WHITE);   /* the best of a column white; the names white (the wash carries the team) */
     CHECK(said_c[find_at("0", 500)] == MW_WHITE);   /* the fewest deaths */
     { int lit = 0; for (int i = 0; i < said_n; i++) if (said_x[i] == 410 && !strcmp(said[i], "1")) lit += said_c[i] == MW_WHITE; CHECK(lit == 2); }   /* every tied best */
-    CHECK(find("PICK GAME") >= 0 && said_y[find("PICK GAME")] == 424 && find("QUIT") > find("PICK GAME") && said_y[find("QUIT")] == 424);   /* the help strip: A first, B last, under the 404 hairline */
+    /* the help strip: B only, under the 404 hairline */
+    CHECK(find("LEAVE") >= 0 && said_y[find("LEAVE")] == 424);
+    CHECK(find("PICK GAME") < 0 && find("QUIT") < 0);
     { int eq = 0; for (int i = 0; i < said_n; i++) eq += strchr(said[i], '=') != NULL; CHECK(eq == 0); }   /* her order 2026-11-09: no '=' on the report */
     CHECK(accent == 0 && you_bar == 1 && scrim == 1);
     CHECK(card_rects == 4 && washes == 0);   /* free for all: 4 cards, no wash */
@@ -84,17 +86,19 @@ int main(void) {
     CHECK(card_rects == 4 && washes == 0 && said_y[find("Place")] == 122);   /* no gradient sink: the cards and the text, no wash */
     reset();
     mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_WAIT, 1, 0);
-    CHECK(find("PICK GAME") < 0 && find("QUIT") < 0 && find("BACK") < 0 && said_c[find("Gad8008")] == MW_WHITE);   /* the first 5 s: no prompt */
+    /* the first 5 s: no prompt */
+    CHECK(find("LEAVE") < 0 && find("QUIT") < 0 && find("BACK") < 0);
+    CHECK(said_c[find("Gad8008")] == MW_WHITE);
     reset();
     mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PAUSE, 0, 0);
     CHECK(find("BACK") >= 0 && said_y[find("BACK")] == 424 && find("QUIT") < 0);
     reset();
     mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PROMPT_ROOM, 0, 0);
-    CHECK(find("BACK TO ROOM") >= 0 && find("QUIT") > find("BACK TO ROOM"));
+    CHECK(find("LEAVE") >= 0 && find("BACK TO ROOM") < 0);
     reset();   /* #231 REC ROOM: rows MP_CARNAGE_REC_LINE apart (Gouache B), the strip where it was: the legacy geometry, no cards */
     mp_carnage_draw(&sink, &g, "BLOOD GULCH", MP_CARNAGE_PROMPT, 0, 1);
     CHECK(said_y[find("Place")] == 7 * MP_CARNAGE_REC_LINE && said_y[find("Gad8008")] == 8 * MP_CARNAGE_REC_LINE && said_y[find("Baronmind")] == 9 * MP_CARNAGE_REC_LINE);
-    CHECK(said_y[find("PICK GAME")] == 410 && you_bar == 1 && card_rects == 0 && washes == 0);
+    CHECK(said_y[find("LEAVE")] == 410 && you_bar == 1 && card_rects == 0 && washes == 0);
 
     /* the scoreboard: place, name, score only; the viewer's place and score white; the panel behind */
     reset();
@@ -150,7 +154,7 @@ int main(void) {
         mp_carnage_draw(&sink, &gn, "BLOOD GULCH", MP_CARNAGE_PROMPT, 0, 0);
         CHECK(card_rects == N && washes == 0);
         CHECK(said_y[find(mp_carnage_place(N - 1))] == 128 + (N - 1) * 17 + 12 && 128 + (N - 1) * 17 + 15 <= 404);   /* the last card ends at 398 at 16 */
-        CHECK(find("PICK GAME") >= 0 && said_y[find("PICK GAME")] == 424);
+        CHECK(find("LEAVE") >= 0 && said_y[find("LEAVE")] == 424);
         reset();
         mp_scoreboard_draw(&sink, &gn, 0, 0);
         CHECK(card_rects == N && board == 1);
