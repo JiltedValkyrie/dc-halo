@@ -389,6 +389,7 @@ static int wide_live_test(menu_t *m) {
     title_buffers_shutdown();
     vram_dma_off();
 #if PVR_FX_SUBSET
+    hacc_bloom_suspend();   /* the replay leaves the render-done chain first */
     sh4der_pvrx_wait_hook(0);
 #endif
     pvr_shutdown();
@@ -433,6 +434,7 @@ static int wide_live_test(menu_t *m) {
     title_buffers_shutdown();
     vram_dma_off();
 #if PVR_FX_SUBSET
+    hacc_bloom_suspend();   /* the replay leaves the render-done chain first */
     sh4der_pvrx_wait_hook(0);
 #endif
     pvr_shutdown();

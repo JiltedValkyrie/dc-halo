@@ -35283,6 +35283,7 @@ static void level_pvr_start(const video_t *video) {
     vram_dma_off();
     tex_lazy_forget();
 #if PVR_FX_SUBSET
+    hacc_bloom_suspend();   /* the replay leaves the render-done chain first */
     sh4der_pvrx_wait_hook(0);
 #endif
     pvr_shutdown();
@@ -35376,6 +35377,7 @@ static void menu_pvr_start(void) {
     vram_dma_off();
     tex_lazy_forget();
 #if PVR_FX_SUBSET
+    hacc_bloom_suspend();   /* the replay leaves the render-done chain first */
     sh4der_pvrx_wait_hook(0);
 #endif
     pvr_shutdown();
