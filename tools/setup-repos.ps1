@@ -15,12 +15,12 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $Repos = @(
     @{ Name = 'KallistiOS'; Destination = (Join-Path $Root 'third_party/KallistiOS'); Url = 'https://github.com/KallistiOS/KallistiOS.git'; Note = 'SDK and dc-chain source' },
-    @{ Name = 'SH4DER-PVR'; Destination = (Join-Path $Root 'third_party/SH4DER-PVR'); Url = 'https://github.com/JiltedValkyrie/SH4DER-PVR.git'; Ref = '9b9380043cc658bbefaeff29199c7d9375298d55'; Submodules = @('third_party/kosmaths', 'third_party/sh4zam'); Note = 'effect library, pinned by commit, with the two submodules it records: KOSMOS Maths and SH4ZAM (the game builds from these copies only; tools/fresh_deps.py checks them)' },
+    @{ Name = 'SH4DER-PVR'; Destination = (Join-Path $Root 'third_party/SH4DER-PVR'); Url = 'https://github.com/JiltedValkyrie/SH4DER-PVR.git'; Ref = 'a2059d3c10d140e437074b901d3bfafc24b81bf2'; Submodules = @('third_party/kosmaths', 'third_party/sh4zam'); Note = 'effect library, pinned by commit, with the two submodules it records: KOSMOS Maths and SH4ZAM (the game builds from these copies only; tools/fresh_deps.py checks them)' },
     @{
         Name = 'HACC'
         Destination = (Join-Path $Root 'third_party/HACC')
         Url = 'https://github.com/JiltedValkyrie/HACC.git'
-        Ref = '8f8f1fcf87824a6bda622370b6b380ac4c2eaee9'
+        Ref = '049ae845c6782407ae23780fd20720bf74784de5'
         Note = 'PowerVR pixel-maths library for the bloom, pinned by commit, used whole'
     },
     @{ Name = 'Invader definitions'; Destination = (Join-Path $Root 'third_party/invader'); Url = 'https://github.com/SnowyMouse/invader.git'; Note = 'GPLv3 build-time tag schema reference; never shipped' },

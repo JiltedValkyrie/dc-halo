@@ -34,9 +34,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # which builds need it.
 # tools/setup-repos.ps1 holds the same names, folders, urls and refs; keep the two equal by hand.
 REPOS = {
-    "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "9b9380043cc658bbefaeff29199c7d9375298d55", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
+    "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "a2059d3c10d140e437074b901d3bfafc24b81bf2", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
     "HACC": ("third_party/HACC", "https://github.com/JiltedValkyrie/HACC.git",
-             "8f8f1fcf87824a6bda622370b6b380ac4c2eaee9", "include/hacc/hacc.h",
+             "049ae845c6782407ae23780fd20720bf74784de5", "include/hacc/hacc.h",
              ("campaign", "multiplayer", "both")),
     "Invader definitions": ("third_party/invader", "https://github.com/SnowyMouse/invader.git", None, "src/tag/hek/definition", ("campaign", "multiplayer", "both")),
     "OpenCE": ("third_party/OpenCE", "https://github.com/OpenCommunityEdition/OpenCE.git", None, ".git", ("multiplayer", "both")),
@@ -46,14 +46,14 @@ REPOS = {
 # The submodules of the pinned SH4DER-PVR commit that the game builds from (its dc-forerunner folder is plain content, nothing to initialise):
 # folder inside SH4DER-PVR -> (the commit SH4DER-PVR records for it, the file that proves it is there). Moving SH4DER-PVR's pin moves these.
 SUBMODULES = {
-    "third_party/kosmaths": ("026cad788a378c08b7676016acad064367c46367", "include/ksma.h"),
+    "third_party/kosmaths": ("e119f73691e4b59d9bdec7110d7090ff1862ab1c", "include/ksma.h"),
     "third_party/sh4zam": ("60eda9edcba941c4f9e0be57aeae9a1c5e24d8ee", "include/sh4zam/shz_sh4zam.h"),
 }
 # sha256 (tree_digest) of the parts of each pinned tree the game compiles or its tests read: a copy without .git is checked by its content.
 TREES = {
     "": (("include", "src", "test", "bench", "example", "Makefile", "README.md", "LICENSE", "AGENTS.md"),
-         "1d3ece1d466cc6c6e0a12896d047027a89e070f2e4a411663d287590146bc21b"),
-    "third_party/kosmaths": (("include", "tests", "LICENSE"), "45db91a55217b973f8e901c386ab7cd842fb5a013687fc62f1cbadfa992f2789"),
+         "ffa203407373b04331e1781f486b51c707a0bb8f618155816c4fe2b756053a31"),
+    "third_party/kosmaths": (("include", "tests", "LICENSE"), "86451ef9be5b32518493110a2042c09082665f3f977f20c8b268a8fac61cb662"),
     "third_party/sh4zam": (("include", "source"), "a8b288cf3336396512e01106d002230e5442a50831eda88b9967831adc5f2204"),
 }
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
