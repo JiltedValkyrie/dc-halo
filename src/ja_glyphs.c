@@ -40,6 +40,8 @@ static struct {
     uint8_t state[GLYPH_POOL_SLOTS];
     glyph_pool_t pool;
 } *st;
+_Static_assert(offsetof(__typeof__(*st), state) % 8u == 0, "shz_memset8 clears state");
+_Static_assert(sizeof(st->state) % 8u == 0, "shz_memset8 clears state");
 static vram_job_t copy_job;     /* the one copy of slots to video memory */
 static unsigned dirty_first;    /* the slots changed since the last copy: first .. last */
 static unsigned dirty_last;

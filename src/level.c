@@ -2792,7 +2792,9 @@ static void sample_resource_peaks(void);
  * to detail_split_us (shown on the CPERF row). */
 enum { DS_LM, DS_DETAIL, DS_REFLECT, DS_SELFILLUM, DS_SPACEGLOW, DS_FOG, DS_COUNT };
 #if SERIAL_VERBOSE
-static uint64_t detail_split_us[DS_COUNT];
+/* 8-aligned for shz_memset8, which the CPERF row uses to clear it. */
+static uint64_t detail_split_us[DS_COUNT] __attribute__((aligned(8)));
+_Static_assert(sizeof(detail_split_us) % 8u == 0, "shz_memset8 clears it");
 #define DETAIL_SPLIT(slot, statement) do { \
     const uint64_t split_t0 = timer_us_gettime64(); \
     PROFILE_JOB(FP_DETAIL, statement); \
