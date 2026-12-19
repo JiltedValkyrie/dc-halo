@@ -16,6 +16,13 @@ $Root = Split-Path -Parent $PSScriptRoot
 $Repos = @(
     @{ Name = 'KallistiOS'; Destination = (Join-Path $Root 'third_party/KallistiOS'); Url = 'https://github.com/KallistiOS/KallistiOS.git'; Note = 'SDK and dc-chain source' },
     @{ Name = 'SH4DER-PVR'; Destination = (Join-Path $Root 'third_party/SH4DER-PVR'); Url = 'https://github.com/JiltedValkyrie/SH4DER-PVR.git'; Ref = '2b9a62637ecbb01d788a975fdde4db890c95742d'; Submodules = @('third_party/kosmaths', 'third_party/sh4zam'); Note = 'effect library, pinned by commit, with the two submodules it records: KOSMOS Maths and SH4ZAM (the game builds from these copies only; tools/fresh_deps.py checks them)' },
+    @{
+        Name = 'HACC'
+        Destination = (Join-Path $Root 'third_party/HACC')
+        Url = 'https://github.com/JiltedValkyrie/HACC.git'
+        Ref = '8f8f1fcf87824a6bda622370b6b380ac4c2eaee9'
+        Note = 'PowerVR pixel-maths library for the bloom, pinned by commit, used whole'
+    },
     @{ Name = 'Invader definitions'; Destination = (Join-Path $Root 'third_party/invader'); Url = 'https://github.com/SnowyMouse/invader.git'; Note = 'GPLv3 build-time tag schema reference; never shipped' },
     @{ Name = 'OpenCE'; Destination = (Join-Path $Root 'third_party/OpenCE'); Url = 'https://github.com/OpenCommunityEdition/OpenCE.git'; Note = 'behavior reference source' },
     @{ Name = 'mkdcdisc'; Destination = (Join-Path $Root 'third_party/mkdcdisc'); Url = 'https://gitlab.com/simulant/mkdcdisc.git'; Note = 'Dreamcast disc-image builder source' },

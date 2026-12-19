@@ -294,6 +294,47 @@ static int preset_of_v13(const video_t *v) {
     return VIDEO_PRESET_CUSTOM;
 }
 
+#if PVR_FX_SUBSET
+/* Byte SETTINGS_SIZE_FX: the effect rows' On / Off bits (settings.h SETTINGS_FX_*). */
+static uint8_t settings_fx_byte(const video_t *v) {
+    uint8_t bits = SETTINGS_FX_WRITTEN | SETTINGS_FX_HACC;
+    if (v->fx_bloom_on == 1)
+        bits |= SETTINGS_FX_BLOOM;
+    if (v->fx_rays_on == 1)
+        bits |= SETTINGS_FX_RAYS;
+    if (v->fx_grain == 1)
+        bits |= SETTINGS_FX_GRAIN;
+    if (v->fx_normal == 1)
+        bits |= SETTINGS_FX_NORMAL;
+    if (v->fx_diffraction == 1)
+        bits |= SETTINGS_FX_DIFFRACTION;
+    return bits;
+}
+
+/* The effect fields of a save from before the HACC bloom, or one without the effect byte:
+ * BLOOM and FILM GRAIN ON, GODRAYS, DIFFRACTION and NORMAL MAPS OFF. */
+static void settings_fx_defaults(video_t *v) {
+    v->fx_bloom_on = 1;
+    v->fx_grain = 1;
+    v->fx_rays_on = 0;
+    v->fx_diffraction = 0;
+    v->fx_normal = 0;
+}
+
+/* A written byte. With the HACC bit its bits are read; without it, the defaults. */
+static void settings_fx_read(video_t *v, uint8_t bits) {
+    if (!(bits & SETTINGS_FX_HACC)) {
+        settings_fx_defaults(v);
+        return;
+    }
+    v->fx_bloom_on = (bits & SETTINGS_FX_BLOOM) != 0;
+    v->fx_grain = (bits & SETTINGS_FX_GRAIN) != 0;
+    v->fx_rays_on = (bits & SETTINGS_FX_RAYS) != 0;
+    v->fx_normal = (bits & SETTINGS_FX_NORMAL) != 0;
+    v->fx_diffraction = (bits & SETTINGS_FX_DIFFRACTION) != 0;
+}
+#endif
+
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     dce_memset(out, 0, SETTINGS_SIZE);
     out[324] = (uint8_t)m->video.campaign_fov;
@@ -311,7 +352,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[SETTINGS_SIZE_ROD] = (uint8_t)((m->controls.rod_on != 0) | (m->controls.rod_level != 0) << 1 | (m->controls.second_stick > 0 && m->controls.second_stick < STICK2_MODES ? m->controls.second_stick : 0) << 2);   /* FISHING ROD (EXP); #442 SECOND STICK */
     for (int i = 0; i < 3; i++) out[SETTINGS_SIZE_ROD + 1 + i] = (uint8_t)m->controls.rod_rest[i];
 #if PVR_FX_SUBSET
-    out[SETTINGS_SIZE_FX] = (uint8_t)(128 | (m->video.fx_bloom_on == 1) | (m->video.fx_rays_on == 1) << 1 | 0 << 2 | 0 << 3 |   /* #511: VIGNETTE / GRAIN bits written 0 */  (m->video.fx_normal == 1) << 4 | (m->video.fx_diffraction == 1) << 5);   /* BLOOM / GODRAYS / VIGNETTE / GRAIN: bit 7 = written; v44: bit 4 NORMAL MAPS, bit 5 DIFFRACTION */
+    out[SETTINGS_SIZE_FX] = settings_fx_byte(&m->video);
 #endif
     out[343] = (uint8_t)(m->video.crt_filter >= 0 && m->video.crt_filter < VIDEO_CRT_COUNT ? m->video.crt_filter : VIDEO_CRT_OFF);   /* FILTER (#155): byte 343, optional, no version step */
     dce_memcpy(out, "HALO", 4);
@@ -420,13 +461,11 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.eye_adapt = 0;   /* #218 EYE ADAPT: the row is gone (2026-11-20); an old save's bits 2-3 are ignored */
     m->video.grade_brightness = m->video.grade_contrast = 0;   /* #510 (2026-12-05): BRIGHTNESS / CONTRAST removed; a saved 60 is ignored, the two bytes stay in the layout */
 #if PVR_FX_SUBSET
-    m->video.fx_vig = m->video.fx_grain = 0;   /* #511 (2026-12-05): VIGNETTE and GRAIN removed; a saved ON is ignored (byte 363 bits 2-3) */
-    if (size > SETTINGS_SIZE_FX && (data[SETTINGS_SIZE_FX] & 128)) {   /* 2026-11-12: the player's On / Off rows */
-        m->video.fx_bloom_on = data[SETTINGS_SIZE_FX] & 1; m->video.fx_rays_on = data[SETTINGS_SIZE_FX] >> 1 & 1;
-        m->video.fx_normal = data[SETTINGS_SIZE_FX] >> 4 & 1; m->video.fx_diffraction = data[SETTINGS_SIZE_FX] >> 5 & 1;   /* v44 */
-    } else {   /* a save without them: BLOOM / GODRAYS take the QUALITY preset's (below), VIGNETTE and GRAIN OFF (2026-11-12) */
-        m->video.fx_bloom_on = m->video.fx_rays_on = VIDEO_EYE_ANY;
-        m->video.fx_normal = m->video.fx_diffraction = VIDEO_EYE_ANY;   /* v44: the preset's column (below) */
+    m->video.fx_vig = 0;   /* VIGNETTE removed: a saved ON (bit 2) is ignored */
+    if (size > SETTINGS_SIZE_FX && (data[SETTINGS_SIZE_FX] & SETTINGS_FX_WRITTEN)) {
+        settings_fx_read(&m->video, data[SETTINGS_SIZE_FX]);
+    } else {
+        settings_fx_defaults(&m->video);
     }
 #endif
     m->subtitles = size > SETTINGS_SIZE_SUBS && data[SETTINGS_SIZE_SUBS] <= MENU_SUBS_ON ? data[SETTINGS_SIZE_SUBS] : MENU_SUBS_FOLLOW;   /* a shorter save: follow the language */
@@ -776,17 +815,6 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         m->video.campaign_fov = preset == VIDEO_PRESET_CUSTOM ? 70 : video_preset_fov(preset);
     }
     /* #218 EYE ADAPT: no row, always OFF (2026-11-20): nothing to resolve */
-#if PVR_FX_SUBSET
-    if (m->video.fx_bloom_on == VIDEO_EYE_ANY || m->video.fx_rays_on == VIDEO_EYE_ANY) {   /* a save without them: the preset's (Performance OFF, the rest ON), any mix ON */
-        const int on = video_preset_of(&m->video) != VIDEO_PRESET_PERFORMANCE;
-        m->video.fx_bloom_on = m->video.fx_rays_on = (int8_t)on;
-    }
-    if (m->video.fx_normal == VIDEO_EYE_ANY || m->video.fx_diffraction == VIDEO_EYE_ANY) {   /* v44 NORMAL MAPS, DIFFRACTION: a save without the bits takes its preset's column (CUSTOM reads as Balanced's) */
-        const int pr = video_preset_of(&m->video), p = pr == VIDEO_PRESET_CUSTOM ? VIDEO_PRESET_DEFAULT : pr;
-        if (m->video.fx_normal == VIDEO_EYE_ANY) m->video.fx_normal = (int8_t)video_preset_rows[p].fx_normal;
-        if (m->video.fx_diffraction == VIDEO_EYE_ANY) m->video.fx_diffraction = (int8_t)video_preset_rows[p].fx_diffraction;
-    }
-#endif
     video_preset_rows = rows_in_force;
     if (!lighting_marked) video_lighting_from_preset(&m->video);   /* #437: a save of this build keeps the player's value; an older one takes the preset's */
     video_shine_lock(&m->video);   /* 2026-11-12: the three SHINE rows are gone, an old save's values read as the locked ones (so the preset below can match) */

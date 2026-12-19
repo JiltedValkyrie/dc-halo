@@ -37,7 +37,7 @@ or anti-aliasing change applies only after exiting to the menu and loading again
 
 ### Presets (what QUALITY sets)
 
-There are three presets: Performance, Balanced (default), and Fidelity. FIDELITY enables sun rays, light streaks, and relief; frame rate can drop. Every row climbs from Performance to Fidelity: Performance uses DYNAMIC (STRONG) draw distance (30 to 90%), DYNAMIC object detail, 27 m detail maps, and full armour shine; Balanced uses DYNAMIC draw distance (50 to 90%) and turns BLOOM and GODRAYS off; every preset uses DYNAMIC object detail (the Performance models, lowering far characters on slow frames, while the enemy you aim at is shown in full detail). VIGNETTE and GRAIN are not present. A save keeps the values it stored: one made with older Performance or Balanced values reads CUSTOM until a preset is picked.
+There are three presets: Performance, Balanced (default), and Fidelity. FIDELITY turns on normal maps (relief); frame rate can drop. Every row climbs from Performance to Fidelity: Performance uses DYNAMIC (STRONG) draw distance (30 to 90%), DYNAMIC object detail, no detail maps, and the base visor shine; Balanced uses DYNAMIC draw distance (50 to 90%); every preset uses DYNAMIC object detail (the Performance models, lowering far characters on slow frames, while the enemy you aim at is shown in full detail). Bloom and Grain are on in every preset. A save made before Bloom and Grain had their own rows starts with both on.
 
 **First start.** After the control and theme questions, a new profile is asked **WHAT KIND OF EXPERIENCE DO YOU WANT?**: PERFORMANCE, BALANCED (highlighted) or FIDELITY, the same three QUALITY presets. B goes back to the theme. A save from an older version is never asked.
 
@@ -76,8 +76,8 @@ There are three presets: Performance, Balanced (default), and Fidelity. FIDELITY
 | Moving beach surf (Silent Cartographer) | 1 wave layer | 2 | 2 |
 | TEXTURE FILTER | FAKE AF | FAKE AF | FAKE AF |
 
-| Bloom, Godrays | off | off | on, on |
-| Diffraction (sun shafts, needs Godrays) | off | off | on |
+| Bloom (a soft glow round the sun, lights, glowing swords, plasma and muzzle flashes; it spills round walls) | on | on | on |
+| Grain (fine film grain over the picture) | on | on | on |
 | NORMAL MAPS: Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them. The light comes from your flashlight and from the nearest muzzle flash of any shooter close by, enemies and allies included. Flashlight off and nobody firing: no effect. Up to 3 blended passes on a surface, 2 when the row is ON. Off: the baked relief as before. Takes effect at a load. | off | off | on |
 
 Weapon battery percentage and heat follow the held weapon. Ammo/grenade digits use Halo's own size at Halo anchors, with solid colour and a one-pixel dark shadow for TV readability; empty counts show zero. Plasma pistol hold keeps its charging hum and green glow. Overheated plasma weapons vent at up to 12 puffs/s on all presets.
@@ -113,12 +113,12 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 | Tab | Rows |
 |---|---|
 | DISPLAY | Quality, Screen shape, Resolution, Frame rate, Texture filter, HUD margin, HUD size, Restore defaults (Anti-aliasing 2X was removed on 2026-12-05: always off, a saved 2X reads off) |
-| CAMERA | Field of view (Brightness, Contrast, Vignette and Grain were removed on 2026-12-05: no picture pass of that kind in any mode; a saved value is ignored) |
+| CAMERA | Field of view, Grain (On / Off, on by default). Brightness, Contrast and Vignette have no row; a saved value is ignored. |
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
 | OBJECTS | Object detail, Cutscene detail, Shadows, Chest motion |
-| EFFECTS | Particles, Vehicle particles, Weapon shake, Bloom (On / Off, off by default), Godrays (On / Off, off by default), Filter |
+| EFFECTS | Particles, Vehicle particles, Weapon shake, Bloom (On / Off, on by default), Filter |
 
-Godrays: the rays fade as the sun is blocked (by terrain or a building, in play and in cutscenes). There are none in a vehicle cockpit view, the gallery or fly mode, and none in Multiplayer or Firefight.
+Godrays and Diffraction have no row and draw nothing; a saved value stays in the save. Bloom and Grain are off in Multiplayer.
 
 
 | Setting | Values | What it does |
@@ -496,7 +496,7 @@ TEAM games: a small triangle in your team's colour floats over every teammate at
 
 Video in a match: draw distance fixed at 100%, whatever the preset (see [Video settings](#video-settings)).
 
-Effects in a match and in Firefight (#354): the EFFECTS rows (Particles, Vehicle particles, Bloom, Godrays, Filter) are not used in Multiplayer and Firefight. They show dim with your saved value; the lights and Field of view keep working. Your settings come back in the campaign. OUTPOST runs are Firefight, so they follow the same rule.
+Effects in a match and in Firefight (#354): the EFFECTS rows (Particles, Vehicle particles, Filter) are not used in Multiplayer and Firefight. Bloom and Grain work in Firefight as in the campaign, at 60 fps too, and are off in Multiplayer. The other rows show dim with your saved value; the lights and Field of view keep working. Your settings come back in the campaign. OUTPOST runs are Firefight, so they follow the same rule.
 
 ## RECORDINGS (extras: scene replay)
 

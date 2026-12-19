@@ -137,12 +137,18 @@ const credits_line_t credits_lines[] = {
     H("Licences"), B,
     N("KallistiOS"), N("(c) 1997-2024 KallistiOS Contributors"), N("KOS License (BSD)"), B,
     N("SH4ZAM"), N("(c) 2025, 2026 Falco Girgis"), N("and SH4ZAM Contributors, MIT License"), B,
+    N("KOSMOS Maths"), N("(c) 2026 Jilted Valkyrie"), N("MIT License"), B,
     N("mkdcdisc"), N("(c) 2022-2026 Simulant"), N("and contributors, MIT License"), B,   /* one line "... Simulant and contributors" is 279 px, the column 266 */
     N("newlib"), N("BSD-style notices"), B,
     N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),   /* one library credit (2026-11-27: SH4DOW-DC is part of SH4DER-PVR, no line of its own) */
 #if DCE_LICENSES_TXT
     N("Attribution licence, text on the disc"),
 #endif
+    B,
+    N("HACC (Holly ACC2)"), N("(Bloom)"), N("Copyright (c) 2026 Jilted Valkyrie,"),
+    N("under its LICENSE, text in the"), N("source repository"),
+    N("(not MIT; complete-repository"),
+    N("distribution, not sold standalone)"),
     B,
 #if MW_DOSSIER_SAIRA   /* F-DOSSIER-SAIRA-DISC: the typeface licence rolls only when the typeface ships (see the Typeface block above) */
     N("Saira Semi Condensed"), N("(c) 2016 The Saira Project Authors"), N("SIL Open Font License 1.1"), B,

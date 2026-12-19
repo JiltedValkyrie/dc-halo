@@ -45,6 +45,13 @@
 #include "blade_glow.h"     /* the Halo 2 sword's glow particles (multiplayer) */
 #include "crt_filter.h"   /* #155 VIDEO FILTER */
 #include "pvr_fx.h"   /* #303 SH4DER-PVR effects (DEBUG > SH4DER): PVR_FX_LIVE is 1 only in a PARITYTEST / dev campaign image (plain header) */
+#include "hacc_bloom.h"   /* the BLOOM row */
+#include "film_grain.h"   /* the FILM GRAIN row */
+#if PVR_FX_SUBSET
+#include "sh4der_pvrx.h"   /* render-done IRQ wake hook for timed PVR waits */
+static void bloom_view_to_world(const float v[3], float w[3]);   /* the BLOOM row's source */
+static uint32_t bloom_argb(const float rgb[3], float level);
+#endif
 #include "tex_dedup.h"   /* upload once: byte-identical pictures share one VRAM copy (2026-12-02) */
 #include "aim_tags.h"
 #include "aim_line.h"   /* the player's shot goes where the reticle is: player_aim_projectile's camera trace */
@@ -24313,6 +24320,12 @@ static void placement_halo_draw(const placement_t *pl, const placement_halo_t *h
     const unsigned nt = sh4der_bloom_disc_feather_tris(PL_HALO_RIM, tris);
     gallery_hue_rgb(h->hue, hue);
     sh4der_ramp_colours(hue, 0.0f, edge, core);
+#if PVR_FX_SUBSET
+    {   /* the BLOOM row: this halo glows from the next frame on */
+        const float world[3] = { wx, wy, wz };
+        hacc_bloom_light(world, h->size, bloom_argb(core, h->brightness * pixel_fade));
+    }
+#endif
     float vx[1 + 2 * PL_HALO_RIM][XF_STRIDE];
     for (int i = 0; i <= 2 * PL_HALO_RIM; i++) {
         float col[3];
@@ -27538,6 +27551,13 @@ static void vlight_halo(const float c[3], float radius, const float rgb[3], floa
     sh4der_bloom_disc_feather(xyz, lv, c, radius, vlight_feather, eye, 1.0f, rim);
     sh4der_ramp_colours(rgb, 0.0f, edge, core);
     if (vlight_flat) for (int a = 0; a < 3; a++) edge[a] = core[a] = rgb[a];
+#if PVR_FX_SUBSET
+    {   /* the BLOOM row: this light glows from the next frame on */
+        float world[3];
+        bloom_view_to_world(c, world);
+        hacc_bloom_light(world, radius, bloom_argb(core, level));
+    }
+#endif
     uint32_t argb[1 + 2 * VLIGHT_RIM_MAX];
     for (unsigned i = 0; i <= 2 * rim; i++) {
         if (xyz[i][2] < near_z || xyz[i][2] > FAR_Z) return;   /* a corner behind the near plane: skip the light (as glow_quad) */
@@ -28293,6 +28313,13 @@ static void draw_rocket_model(uint32_t i, const gameplay_projectile_t *pr, const
     draw_weapon_mesh(rocket_model, head, r, PLACEMENT_LOD_AUTO, 1.0f);
 }
 #endif
+/* A plasma bolt's glowing core, world units. A charged pistol bolt (guided) keeps the CE size. */
+static float bolt_core_wu(const wpn_projectile_def_t *d) {
+    if (d->guided_rad_per_tick > 0.0f)
+        return 0.07f;
+    return (d->vf < d->v0 ? 0.035f : 0.028f) * PLASMA_BOLT_SIZE_K;
+}
+
 static void draw_projectiles(void) {
     streak_min_px = firefight_mode ? FFB_MIN_PX : 0.6f;   /* reset at the end of this function (the tracers below use it too) */
     energy_shots_drawn = energy_verts_used = energy_drop_core = energy_drop_halo = energy_drop_tip = energy_drop_trail = 0;   /* the VERBOSE ENERGY row: this frame */
@@ -28353,7 +28380,7 @@ static void draw_projectiles(void) {
         if (d->render_class == WPN_RENDER_BULLET) {   /* FIREFIGHT: an actor's plain bullet, orange-red when it is an enemy's, yellow when a friend's */
             draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.012f, ffb_color(gameplay_factions_hostile(&gameplay, GP_PLAYER_FACTION, p->faction)));
         } else if (d->render_class == WPN_RENDER_BOLT) {   /* plasma bolts: the exported light colour, the charged bolt larger; the shared energy shot (src/energy_glow.h) */
-            size = d->guided_rad_per_tick > 0.0f ? 0.07f : (d->vf < d->v0 ? 0.035f : 0.028f) * PLASMA_BOLT_SIZE_K;   /* a charged pistol bolt (guided) keeps the CE size */
+            size = bolt_core_wu(d);
             const uint32_t before = verts_left;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #else
@@ -34389,10 +34416,14 @@ static float dd_map_ceiling(void) {
     return 100.0f;
 }
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
-/* #354 (2026-11-14: "Multiplayer and Firefight MUST RUN FAST. Nothing from the Effects tab is allowed on multiplayer or firefight and settings will be ignored"; Halo: DCE DEPARTURE):
- * in a match and in FIREFIGHT (OUTPOST runs as one) every non-light effect row takes the Performance row's value, whatever the saved video_t says: PARTICLES, VEHICLE PARTICLES, WATER RIPPLES,
- * VIDEO FILTER, EYE ADAPT, BLOOM, GODRAYS, VIGNETTE, GRAIN (BRIGHTNESS / CONTRAST are gone everywhere, #510). One place: `dst` is a stack copy, the saved settings are never written. Dynamic lights keep the player's setting (OBJECT LIGHTING, the flashlight
- * and muzzle lights: flash_objects), confirmation the same day (a match is not dense with triangles). The campaign gets `src` itself. The preset test (surf_layers, tex_cap) reads the SAVED video_t. */
+/* In a match and in FIREFIGHT (OUTPOST runs as one) the effect rows take the Performance
+ * row's value, whatever the saved video_t says: PARTICLES, VEHICLE PARTICLES, WATER RIPPLES,
+ * VIDEO FILTER, EYE ADAPT, GODRAYS. BLOOM and GRAIN keep the saved value in FIREFIGHT; the
+ * multiplayer image has neither.
+ * One place: `dst` is a stack copy, the saved settings are never written. Dynamic lights
+ * keep the player's setting (OBJECT LIGHTING, the flashlight and muzzle lights:
+ * flash_objects). The campaign gets `src` itself. The preset test (surf_layers, tex_cap)
+ * reads the SAVED video_t. */
 static const video_t *video_live(video_t *dst, const video_t *src) {
     if (!src || !(DCE_MULTIPLAYER || firefight_mode)) return src;
     const video_preset_t *p = &video_presets[VIDEO_PRESET_PERFORMANCE];
@@ -34402,7 +34433,8 @@ static const video_t *video_live(video_t *dst, const video_t *src) {
     dst->object_shadows = VIDEO_SHADOW_FAIRY;   /* 2026-11-30 (docs/EXECUTIVEACTIONS.md): a match and FIREFIGHT always get the foot cones, never a volume or mask; the row shows the saved value dim (menu_fx_row_forced) */
     if (MP_FB_OFF()) dst->anti_aliasing = VIDEO_AA_OFF;   /* #504 DEPARTURE (Lead call 2026-12-04): a match never renders AA 2X; its 16-word bins ran out of OPB (asic OPB out of memory, render never ended, b34/b39); menus and FIREFIGHT keep the setting */
 #if PVR_FX_SUBSET
-    dst->fx_bloom_on = dst->fx_rays_on = 0;
+    /* BLOOM and GRAIN keep the saved value in FIREFIGHT (the multiplayer image has neither). */
+    dst->fx_rays_on = 0;
     dst->fx_normal = dst->fx_diffraction = 0;   /* 2026-11-20: the match and FIREFIGHT run the Performance column (no torch bump pass, no SH4FTS) */
 #endif
     return dst;
@@ -34423,10 +34455,19 @@ static void video_apply_options(const video_t *video) {
 #if PVR_FX_SUBSET
     {   /* #303 / #132, 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): BLOOM and GODRAYS their value,
          * SH4FTS follows GODRAYS (VIGNETTE and GRAIN removed #511; EYE, CA, TAA, FOCUS, CAVITY, THERMAL removed 2026-12-02, removal (B)) */
-        const int bloom_on = video && video->fx_bloom_on == 1, rays_on = video && video->fx_rays_on == 1;
+        const int bloom_on = video && video->fx_bloom_on == 1;
+#if PVR_FX_OLD_BLOOM
+        const int rays_on = video && video->fx_rays_on == 1;
         const int diff_on = video && video->fx_diffraction == 1;   /* DIFFRACTION (2026-11-20): the SH4FTS pass at step 13 (0.65) with GODRAYS on, OFF otherwise */
         const int shafts = rays_on && diff_on ? (menu_dev_image && video->fx_shafts ? video->fx_shafts : SH4DER_FX_SHAFTS_DIFFRACTION) : 0;   /* a dev image's DEBUG SH4FTS row, when set, replaces the 0.65 */
         sh4der_fx_set(bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0, video ? video->fx_curve : 0, shafts);
+#else
+        /* BLOOM is HACC's (hacc_bloom.c); GODRAYS and DIFFRACTION are hidden and draw nothing:
+         * the frame-read bloom, rays and SH4FTS stay idle. */
+        sh4der_fx_set(0, 0, video ? video->fx_curve : 0, 0);
+        hacc_bloom_set(bloom_on);
+#endif
+        film_grain_set(video && video->fx_grain == 1);
         sh4der_fx_set_box(video ? video->fx_box : 0, video ? video->fx_edge : 0, video ? video->fx_copies : 0, video ? video->fx_halo : 0);   /* #132 */
         sh4der_fx_set_read(video ? video->fx_read : 0);   /* #303 FRAME READ */
     }
@@ -34644,10 +34685,27 @@ static void video_setup_target(const video_t *video) {
     (void)video;
 }
 
+/* The screen in the PVR's 32 pixel tiles (240 lines round up to 8 rows). */
+static unsigned screen_tiles_x(void) {
+    unsigned px = 640u;
+    if (screen_low)
+        px = 320u;
+    else if (screen_wide)
+        px = 768u;
+    const unsigned fsaa = screen_fsaa ? 2u : 1u;
+    return px / 32u * fsaa;
+}
+static unsigned screen_tiles_y(void) {
+    return screen_low ? 8u : 15u;
+}
+
 /* Level PVR set-up and tear-down: the video mode first (pvr_shutdown before vid_set_mode), then the PVR. */
 static void level_pvr_start(const video_t *video) {
     vram_dma_off();
     tex_lazy_forget();
+#if PVR_FX_SUBSET
+    sh4der_pvrx_wait_hook(0);
+#endif
     pvr_shutdown();
     loading_forget_text_sheet();   /* F121: the pool is gone with the PVR */
     video_t live;
@@ -34682,6 +34740,9 @@ static void level_pvr_start(const video_t *video) {
         }
 #endif
         pvr_init(&p);
+#if PVR_FX_SUBSET
+        sh4der_pvrx_wait_hook(1);
+#endif
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE && !DCE_MULTIPLAYER
         pvrx_bench_once();   /* a campaign test image's PVR-DMA copy check, once a boot */
 #endif
@@ -34719,6 +34780,8 @@ static void level_pvr_start(const video_t *video) {
 #endif
 #if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303: the bloom map went with the PVR's textures */
+    hacc_bloom_forget(screen_tiles_x(), screen_tiles_y());
+    film_grain_forget();
 #endif
     VRAM_MAP_NEW_PVR();   /* #340 */
     vram_pool = pvr_mem_available();
@@ -34736,6 +34799,9 @@ static void level_pvr_start(const video_t *video) {
 static void menu_pvr_start(void) {
     vram_dma_off();
     tex_lazy_forget();
+#if PVR_FX_SUBSET
+    sh4der_pvrx_wait_hook(0);
+#endif
     pvr_shutdown();
     loading_forget_text_sheet();
     screen_low = screen_wide = 0;
@@ -34743,6 +34809,9 @@ static void menu_pvr_start(void) {
     scr_off = hud_off = 0.0f; scr_mid = view_half_w = 320.0f;
     vid_set_mode(DM_640x480, PM_RGB565);
     pvr_init_defaults();
+#if PVR_FX_SUBSET
+    sh4der_pvrx_wait_hook(1);
+#endif
     vram_dma_on();
     shadow_mod_on = 0;   /* KOS defaults: no modifier list */
     shadow_mod_cmd = prim_mod_cmd = mod_vertex_charge = 0;
@@ -34762,6 +34831,8 @@ static void menu_pvr_start(void) {
 #endif
 #if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303: the bloom map went with the PVR's textures */
+    hacc_bloom_forget(screen_tiles_x(), screen_tiles_y());
+    film_grain_forget();
 #endif
     VRAM_MAP_NEW_PVR();   /* #340 */
     fog_sent_valid = 0;
@@ -36248,6 +36319,152 @@ static void sh4der_fx_hook(void) {
     }
     sh4der_fx_sun(su, sv, share, facing);
     sh4der_fx_draw(640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale, screen_low ? 320u : screen_wide ? 768u : 640u, screen_low ? 240u : 480u, pause_active);
+}
+
+/* ---- The BLOOM row's source (hacc_bloom.h): the bright things, this frame's camera ---- */
+
+/* A light's glow disc in the source picture: this share of the light's reach. A plasma bolt's:
+ * its drawn core times BLOOM_BOLT_K. */
+#define BLOOM_LIGHT_K 0.1f
+#define BLOOM_BOLT_K 3.0f
+/* A muzzle light glows while its last shot is at most this many ticks old (as its lamp). */
+#define BLOOM_MUZZLE_TICKS 1u
+#define BLOOM_SUN_CORNERS 4
+
+static float bloom_screen_w(void) {
+    return 640.0f * hud_scale_x + 2.0f * hud_off;
+}
+
+static float bloom_screen_h(void) {
+    return 480.0f * hud_scale;
+}
+
+/* A view-space point to screen pixels, the projection the halos use (vlight_halo). */
+static int bloom_project_view(const float v[3], float radius, float *x, float *y, float *r) {
+    if (v[2] < near_z || v[2] > FAR_Z)
+        return 0;
+    const float k = shz_invf(v[2]) * focal * rscale;
+    *x = 320.0f * rscale + scr_off + v[0] * k * xsq;
+    *y = 240.0f * rscale - v[1] * k;
+    *r = radius * k;
+    return 1;
+}
+
+/* A world point into this frame's view space (view_mat, as placement_halo_draw). */
+static void bloom_world_to_view(const float w[3], float v[3]) {
+    const float *ve = view_mat.elem;
+    shz_vec3_t c = shz_vec3_add(shz_vec3_scale(view_mat.col[0], w[0]),
+                                shz_vec3_scale(view_mat.col[1], w[1]));
+    c = shz_vec3_add(c, shz_vec3_scale(view_mat.col[2], w[2]));
+    c = shz_vec3_add(c, shz_vec3_init(ve[9], ve[10], ve[11]));
+    v[0] = c.x;
+    v[1] = c.y;
+    v[2] = c.z;
+}
+
+/* A view-space point back to the world: the rotation is orthonormal, so its transpose. */
+static void bloom_view_to_world(const float v[3], float w[3]) {
+    const float *ve = view_mat.elem;
+    const shz_vec3_t d = shz_vec3_init(v[0] - ve[9], v[1] - ve[10], v[2] - ve[11]);
+    w[0] = shz_vec3_dot(view_mat.col[0], d);
+    w[1] = shz_vec3_dot(view_mat.col[1], d);
+    w[2] = shz_vec3_dot(view_mat.col[2], d);
+}
+
+static int bloom_project(const float world[3], float radius, float *x, float *y, float *r) {
+    float v[3];
+    bloom_world_to_view(world, v);
+    return bloom_project_view(v, radius, x, y, r);
+}
+
+static uint32_t bloom_channel(float c) {
+    return (uint32_t)(shz_saturatef(c) * 255.0f);
+}
+
+/* A light colour times its level, opaque. */
+static uint32_t bloom_argb(const float rgb[3], float level) {
+    return 0xff000000u
+           | bloom_channel(rgb[0] * level) << 16
+           | bloom_channel(rgb[1] * level) << 8
+           | bloom_channel(rgb[2] * level);
+}
+
+/* The sun's corona card, at the strength draw_sun shows it. */
+static void bloom_sun(void) {
+    float corner[BLOOM_SUN_CORNERS][5];
+    float rgb[3];
+    float alpha;
+    if (!sun_glow_eval(map_current(), sky_index, right_axis, up_axis, fwd_axis, corner, rgb,
+                       &alpha))
+        return;
+    const int occl = sun_occl_here();
+    const float seen = occl ? (float)sun_occ.visibility * (1.0f / 255.0f) : 1.0f;
+    float c[3] = { 0.0f, 0.0f, 0.0f };
+    for (int i = 0; i < BLOOM_SUN_CORNERS; i++)
+        for (int a = 0; a < 3; a++)
+            c[a] += corner[i][a] * (1.0f / (float)BLOOM_SUN_CORNERS);
+    float x;
+    float y;
+    float r;
+    if (bloom_project_view(c, SUN_GLOW_HALF * c[2], &x, &y, &r))
+        hacc_bloom_disc(x, y, r, bloom_argb(rgb, alpha * seen));
+}
+
+/* This frame's swords, muzzle flashes and grenade blasts (their lights, from the tags). */
+static void bloom_frame_lights(void) {
+    for (int k = 0; k < sword_light_count; k++) {
+        const dynlight_frame_light_t *l = &sword_lights[k];
+        hacc_bloom_light(l->pos, l->radius * BLOOM_LIGHT_K, bloom_argb(l->colour, 1.0f));
+    }
+    for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) {
+        const muzzle_light_t *m = &muzzle_lights[k];
+        if (!m->live || gameplay.tick - m->tick > BLOOM_MUZZLE_TICKS)
+            continue;
+        const float rad = muzzle_light_def[m->kind].radius * BLOOM_LIGHT_K;
+        hacc_bloom_light(m->pos, rad, bloom_argb(muzzle_light_def[m->kind].rgb, 1.0f));
+    }
+    for (int k = 0; k < BLAST_LIGHTS_MAX; k++) {
+        const blast_light_t *b = &blast_lights[k];
+        const float lv = b->live ? blast_level(b) : 0.0f;
+        if (lv > 0.0f)
+            hacc_bloom_light(b->pos, blast_def[b->kind].radius * BLOOM_LIGHT_K,
+                             bloom_argb(blast_def[b->kind].rgb, lv));
+    }
+}
+
+/* This frame's plasma bolts, where draw_projectiles puts them. */
+static void bloom_frame_bolts(void) {
+    if (!walk_mode || cinema_mode || !campaign_mode)
+        return;
+    const float frac = shz_fminf(gameplay.accumulator * shz_invf(GP_STEP), 1.0f);
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
+        const gameplay_projectile_t *p = &gameplay.projectiles[i];
+        const wpn_projectile_def_t *d = p->active ? weapon_projectile(p->def) : NULL;
+        if (!d || d->render_class != WPN_RENDER_BOLT)
+            continue;
+        float head[3];
+        for (int k = 0; k < 3; k++)
+            head[k] = shz_lerpf(p->prev[k], p->pos[k], frac);
+        const int handheld = bolt_is_handheld_plasma(p->def);
+        const uint16_t base = handheld ? PLASMA_BOLT_RGB565 : d->light_rgb565;
+        const uint32_t rgb = energy_shot_rgb(0, base, 1.0f);
+        hacc_bloom_light(head, bolt_core_wu(d) * BLOOM_BOLT_K, 0xff000000u | rgb);
+    }
+}
+
+/* Before the frame's scene: the source picture and HACC's passes. */
+static void bloom_frame(void) {
+    bloom_sun();
+    bloom_frame_lights();
+    bloom_frame_bolts();
+    hacc_bloom_render(bloom_project, bloom_screen_w(), bloom_screen_h());
+}
+
+/* In the translucent list, under the HUD: the glow, then the film grain. */
+static void bloom_grain_draw(void) {
+    static uint32_t grain_frame;
+    hacc_bloom_composite(bloom_screen_w(), bloom_screen_h());
+    film_grain_draw(grain_frame++, bloom_screen_w(), bloom_screen_h());
 }
 #endif
 
@@ -37927,6 +38144,9 @@ static void render_world(void) {
 #endif
     vram_job_pump();
     tex_lazy_settle();
+#if PVR_FX_SUBSET
+    bloom_frame();   /* the BLOOM row's source picture and blurs, before this frame's scene */
+#endif
     PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
     ja_glyphs_frame();   /* F-LANG-JA: the glyph pool's line is this frame (HUD text, subtitles, pause) */
     scene_first_list(PVR_LIST_OP_POLY);   /* waits for last frame's render, which ran during update() */
@@ -37972,6 +38192,7 @@ static void render_world(void) {
     lh_frame_end();   /* #217: after the world's translucent list, under the HUD (#218 EYE ADAPT's darkening was here, removed 2026-12-02) */
 #if PVR_FX_SUBSET
     sh4der_fx_hook();   /* #303: the frame read, EYE / BLOOM / RAYS / SH4FTS (the SH4DER subset; VIGNETTE / GRAIN removed #511; the DEBUG rows move the values in a dev image) */
+    bloom_grain_draw();   /* the BLOOM row's glow and the FILM GRAIN, under the HUD */
 #endif
 #endif
     firefight_draw(1);   /* FIREFIGHT: the barrier */

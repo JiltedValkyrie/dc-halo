@@ -6,7 +6,28 @@
 #include <stdint.h>
 #include "menu.h"
 
-#define SETTINGS_SIZE 371   /* byte 370: TEXTURE FILTER (SETTINGS_SIZE_TEXFILTER). bytes 366-369: FISHING ROD (EXP) (SETTINGS_SIZE_ROD). byte 365: SUBTITLES (SETTINGS_SIZE_SUBS). byte 364: the LANGUAGE (SETTINGS_SIZE_LANG). byte 363: the SH4DER subset's On / Off rows (SETTINGS_SIZE_FX). bytes 361-362: VIDEO BRIGHTNESS / CONTRAST (SETTINGS_SIZE_GRADE). bytes 345..360: #276 the FLASHLIGHT action's two bindings per scheme, 16 bit ids (optional, no version step; a shorter save takes the scheme's reload button, KEYBOARD + MOUSE Q). 128 B VMU header + 364 = 492 of 512: one block. Before: byte 344: #173 WEAPON SHAKE, bit 0 set = OFF (no version step; a shorter save reads ON). byte 343: FILTER (#155, the picture's screen look: menu.h VIDEO_CRT_*; optional, no version step; a shorter save, or a byte past the last value: OFF). bytes 335..342: UI-09 MULTIPLAYER CUSTOMISE NAME (menu_t mp_name, 8 characters, a 0 ends it; optional, no version step; a shorter save: empty = SPARTAN). 463 -> 471 of 512 B. byte 334: UI-09 MULTIPLAYER CUSTOMISE ARMOUR (menu_t mp_armour: 0 not set, 1 + the profile_color_table row; optional, no version step; a shorter save: not set; both ELFs keep it). bytes 330-333: RECORDINGS, the scenes seen, u32 little endian (optional, no version step; a shorter save: none seen). Bytes 328, 329: the test image's GRASS, SNOW (v42), 0 in a release. 128 B VMU header + 345 = 473 of 512: one block */
+#define SETTINGS_SIZE 371   /* 128 B VMU header + 371 = 499 of 512: one block. byte 363 bit 0x40
+                             * (SETTINGS_FX_HACC): BLOOM and GRAIN bits are stored. byte 370:
+                             * TEXTURE FILTER (SETTINGS_SIZE_TEXFILTER). bytes 366-369: FISHING ROD
+                             * (EXP) (SETTINGS_SIZE_ROD). byte 365: SUBTITLES (SETTINGS_SIZE_SUBS).
+                             * byte 364: the LANGUAGE (SETTINGS_SIZE_LANG). byte 363: the SH4DER
+                             * subset's On / Off rows (SETTINGS_SIZE_FX). bytes 361-362: VIDEO
+                             * BRIGHTNESS / CONTRAST (SETTINGS_SIZE_GRADE). bytes 345..360: #276 the
+                             * FLASHLIGHT action's two bindings per scheme, 16 bit ids (optional, no
+                             * version step; a shorter save takes the scheme's reload button,
+                             * KEYBOARD + MOUSE Q). Before: byte 344: #173 WEAPON SHAKE, bit 0 set =
+                             * OFF (no version step; a shorter save reads ON). byte 343: FILTER
+                             * (#155, the picture's screen look: menu.h VIDEO_CRT_*; optional, no
+                             * version step; a shorter save, or a byte past the last value: OFF).
+                             * bytes 335..342: UI-09 MULTIPLAYER CUSTOMISE NAME (menu_t mp_name, 8
+                             * characters, a 0 ends it; optional, no version step; a shorter save:
+                             * empty = SPARTAN). 463 -> 471 of 512 B. byte 334: UI-09 MULTIPLAYER
+                             * CUSTOMISE ARMOUR (menu_t mp_armour: 0 not set, 1 + the
+                             * profile_color_table row; optional, no version step; a shorter save:
+                             * not set; both ELFs keep it). bytes 330-333: RECORDINGS, the scenes
+                             * seen, u32 little endian (optional, no version step; a shorter save:
+                             * none seen). Bytes 328, 329: the test image's GRASS, SNOW (v42), 0 in
+                             * a release. 128 B VMU header + 345 = 473 of 512: one block */
 #define SETTINGS_SIZE_RECORDINGS 334
 #define SETTINGS_SIZE_OPTIONAL_SHAKE 344   /* #173: the byte index, the save's length must be past it. Bit 6: RETIRED (#276 AUTO FLASHLIGHT, removed: written 0, ignored on read). Bit 7: HEARTBEAT = OFF (F-RUMBLE-HEARTBEAT, inverted) */
 #define SETTINGS_SIZE_ROD 366   /* FISHING ROD (EXP): byte 366 bit 0 ON, bit 1 LEVEL ROD pressed, bits 2-3 SECOND STICK (#442: 0 AUTO, 1 ON, 2 OFF; 3 reads AUTO); 367-369 the level X, Y, Z (int8 counts). Optional, no version step; a shorter save: OFF,
@@ -17,7 +38,18 @@
                                  * RESTORE ALL DEFAULTS sets 0 */
 #define SETTINGS_SIZE_LANG 364   /* F-LANG-TABLE (2026-11-13): lang.h lang_t, one byte, optional, no version step; a shorter save or a value past LANG_COUNT: English.
                                  * RESTORE DEFAULTS and RESTORE ALL DEFAULTS keep it (a language is who reads, not a setting to reset) */
-#define SETTINGS_SIZE_FX 363   /* the SH4DER subset's player rows (2026-11-12), one byte (optional, no version step): bit 0 BLOOM, 1 GODRAYS, 2 VIGNETTE, 3 GRAIN, 4 NORMAL MAPS, 5 DIFFRACTION (v44; a save without them: the preset's), bit 7 = written; a shorter save or no bit 7: BLOOM / GODRAYS take the QUALITY preset's, VIGNETTE and GRAIN OFF (2026-11-12). 128 B VMU header + 364 = 492 of 512: one block. A build without the subset writes 0 and ignores it */
+/* The effect rows' On / Off bits, one byte (optional, no version step). A shorter save, no
+ * WRITTEN bit or no HACC bit: BLOOM and FILM GRAIN ON, GODRAYS, DIFFRACTION and NORMAL MAPS
+ * OFF. VIGNETTE (bit 2) is written 0 and ignored. A build without the effects writes 0 and
+ * ignores it. */
+#define SETTINGS_SIZE_FX 363
+#define SETTINGS_FX_BLOOM 0x01u
+#define SETTINGS_FX_RAYS 0x02u
+#define SETTINGS_FX_GRAIN 0x08u
+#define SETTINGS_FX_NORMAL 0x10u
+#define SETTINGS_FX_DIFFRACTION 0x20u
+#define SETTINGS_FX_HACC 0x40u
+#define SETTINGS_FX_WRITTEN 0x80u
 #define SETTINGS_SIZE_GRADE 361   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): bytes 361 and 362 = step + 10 (0 .. 20), optional, no version step; a shorter save, or a byte past 20: the default 50 / 60 (10 / 12); a save holding 10 / 10 keeps 50 / 50, 6 / 14 keeps 30 / 70. 128 B VMU header + 363 = 491 of 512: one block */
 #define SETTINGS_SIZE_FLASH_KEYS 345   /* #276: the FLASHLIGHT bindings start here, 4 schemes x 2 slots x 2 B */
 #define SETTINGS_SIZE_TEST 330   /* a test image's save before RECORDINGS: GRASS and SNOW are in it */

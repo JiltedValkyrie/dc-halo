@@ -70,10 +70,15 @@ static const row_cost_t table[] = {
      * SOURCE: README presets table (32 / 64 / 128 / 256); the emitters and scorches are not weighed. */
     { VROW_PARTICLES, 4, "README presets table: sprite counts", { { 1, 1, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 4, 4, 0 } } },
 #if PVR_FX_SUBSET
-    /* The On / Off effect rows (2026-11-12; #311: all five are OFF on Performance, so the preset draws no full-screen layer). Off = nothing; On by the VRAM and passes of docs/plans/FEATURE_GAPS.md
-     * F-EFFECTS-CAMERA-LIGHTING (Cortana's estimates, none measured on hardware): BLOOM the 17 KB glow map and its box passes, GODRAYS the ray copies (they read the frame back: CPU 1; the 16 KB SH4FTS map is DIFFRACTION's row),
-     * VIGNETTE one mesh of quads, GRAIN the 8 KB tile and one full-screen quad. VRAM 1 = under 20 KB (the 8 KB matcap is 1 too); AICA 0. */
-    { VROW_BLOOM_ON, 2, "F-EFFECTS-CAMERA-LIGHTING: 17 KB glow map, box passes; an estimate", { { 0, 0, 0 }, { 1, 2, 1 } } },
+    /* The On / Off effect rows: Off costs nothing. VRAM 1 = under 20 KB; AICA 0. GODRAYS and
+     * DIFFRACTION have no row; their figures stay for the table. */
+    /* BLOOM (HACC, F-HACC-BLOOM): 30 KB of render targets, five small passes before the frame
+     * (1.33 ms GPU in HACC's own demo, not yet measured in the game) and one full-screen add. */
+    { VROW_BLOOM_ON, 2, "F-HACC-BLOOM: 30 KB targets, 1.33 ms GPU (HACC demo)",
+      { { 0, 0, 0 }, { 1, 1, 2 } } },
+    /* FILM GRAIN: the 8 KB tile and one full-screen translucent layer. */
+    { VROW_FX_GRAIN, 2, "F-HACC-BLOOM: 8 KB grain tile, one full-screen layer",
+      { { 0, 0, 0 }, { 0, 1, 1 } } },
     { VROW_GODRAYS_ON, 2, "F-EFFECTS-CAMERA-LIGHTING: ray copies and the frame read; an estimate", { { 0, 0, 0 }, { 1, 2, 0 } } },
     /* DIFFRACTION (2026-11-20): the SH4FTS pass at 0.65 with GODRAYS on: its 16 KB shade map and one more pass over the frame. An estimate, none measured.
      * (2026-11-20: the SH4FTS map is counted here only, not in the GODRAYS row). */
@@ -139,6 +144,9 @@ int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
         case VROW_GODRAYS_ON: value = v->fx_rays_on == 1; break;
         case VROW_DIFFRACTION: value = v->fx_rays_on == 1 && v->fx_diffraction == 1; break;   /* 2026-11-20: only with GODRAYS */
         case VROW_NORMAL_MAPS: value = v->fx_normal == 1; break;
+        case VROW_FX_GRAIN:
+            value = v->fx_grain == 1;
+            break;
 #endif
         default: return 0;
     }

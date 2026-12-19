@@ -20,6 +20,12 @@
 #include "scene.h"
 #include "crt_filter.h"   /* #155 VIDEO FILTER */
 #include "pvr_fx.h"   /* #303: PVR_FX_LIVE (plain header) */
+#include "hacc_bloom.h"
+#include "film_grain.h"
+#if PVR_FX_SUBSET
+#include "sh4der_pvrx.h"
+#endif
+
 #include "stack_peak.h"   /* STACK PEAK row (PARITYTEST image only) */
 #include "firefight_vmu.h"
 #include "outpost_save.h"
@@ -69,6 +75,11 @@ _Static_assert(MENU_MP_BOTS_MAX == MP_LOCAL_PLAYERS - 1 && MENU_MP_SKILLS == MP_
 #include "vram_copy.h"     /* background copies stop before the PVR restarts */
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
+
+/* The menu's screens in the PVR's 32 pixel tiles: 640 x 480, and the 768 x 480 wide test. */
+#define SCREEN_TILES_X 20u
+#define WIDE_TILES_X 24u
+#define SCREEN_TILES_Y 15u
 
 /* The release multiplayer program hands FIREFIGHT, OUTPOST and the campaign to the
    campaign program (menu.c, launch 19), so their launches are not built into it.
@@ -375,13 +386,21 @@ static int wide_live_test(menu_t *m) {
     scene_shutdown();
     title_buffers_shutdown();
     vram_dma_off();
+#if PVR_FX_SUBSET
+    sh4der_pvrx_wait_hook(0);
+#endif
     pvr_shutdown();
     vid_set_mode(DM_768x480, PM_RGB565);
     pvr_init_defaults();
+#if PVR_FX_SUBSET
+    sh4der_pvrx_wait_hook(1);
+#endif
     vram_dma_on();
     crt_filter_forget();   /* #155: the PVR's textures went */
 #if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303 */
+    hacc_bloom_forget(WIDE_TILES_X, SCREEN_TILES_Y);
+    film_grain_forget();
 #endif
     printf("WIDE TEST: DM_768x480, %u tiles (24 x 15), %lu KB texture RAM free after init (the menu's PVR defaults; a level's own set-up logs its own)\n", 24u * 15u,
            (unsigned long)(pvr_mem_available() / 1024));
@@ -411,13 +430,21 @@ static int wide_live_test(menu_t *m) {
     scene_shutdown();
     title_buffers_shutdown();
     vram_dma_off();
+#if PVR_FX_SUBSET
+    sh4der_pvrx_wait_hook(0);
+#endif
     pvr_shutdown();
     vid_set_mode(DM_640x480, PM_RGB565);
     pvr_init_defaults();
+#if PVR_FX_SUBSET
+    sh4der_pvrx_wait_hook(1);
+#endif
     vram_dma_on();
     crt_filter_forget();   /* #155 */
 #if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303 */
+    hacc_bloom_forget(SCREEN_TILES_X, SCREEN_TILES_Y);
+    film_grain_forget();
 #endif
     return result;
 }
@@ -785,6 +812,9 @@ int main(int argc, char **argv) {
     stack_peak_start();   /* PARITYTEST image only; the row is printed with HEAP after load (level.c) */
 #endif
     pvr_init_defaults();
+#if PVR_FX_SUBSET
+    sh4der_pvrx_wait_hook(1);
+#endif
     vram_dma_on();   /* the PVR DMA queue owns the copy channel from here */
     sfx_aica_reclaim();   /* R2: +60 KB AICA (KOS reserve 0x21004-0x2FFFF): before ANY sound loads, so the pool is whole; prints "AICA pool N KB" */
     menu_t menu;

@@ -1,6 +1,10 @@
 {
  "strings": [
   {
+   "text": "Fine film grain over the picture.",
+   "tr": "Мелкое плёночное зерно поверх картинки."
+  },
+  {
    "text": "GAME",
    "tr": "ИГРА"
   },
@@ -11,6 +15,10 @@
   {
    "text": "GO ONLINE",
    "tr": "В СЕТЬ"
+  },
+  {
+   "text": "GRAIN",
+   "tr": "ЗЕРНО"
   },
   {
    "text": "Host or join an online lobby.",

@@ -11,6 +11,8 @@ Fresh-clone dependency audit (who provides each, what happens when it is missing
                         (third_party/SH4DER-PVR/third_party/kosmaths) and SH4ZAM (.../third_party/sh4zam): the game's only copy of each. Fetched by commit;
                         an existing folder is checked: each of the three trees is that commit's, byte for byte (TREES), each submodule is the commit
                         SH4DER-PVR records (when the folder is a git checkout), and every tools/sh4zam_lib.mk source is there,
+                        HACC at one pinned commit (the PowerVR pixel-maths library the bloom uses;
+                        whole repository, its LICENSE kept),
                         OpenCE + pinned commit (MP directory), Invader definitions (tag schema; existence only): --ensure clones / fetches
   launcher install      KallistiOS + sh-elf toolchain (install kos; build_problem stops first), mkdcdisc (install mkdcdisc; prepare_build_env asks)
   launcher automatic    build Python packages (tools/setup_build_venv.py; numpy, Pillow, pymeshlab), numba (build-game.ps1: speed only)
@@ -33,6 +35,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # tools/setup-repos.ps1 holds the same names, folders, urls and refs; keep the two equal by hand.
 REPOS = {
     "SH4DER-PVR": ("third_party/SH4DER-PVR", "https://github.com/JiltedValkyrie/SH4DER-PVR.git", "2b9a62637ecbb01d788a975fdde4db890c95742d", "include/sh4der_core.h", ("campaign", "multiplayer", "both")),
+    "HACC": ("third_party/HACC", "https://github.com/JiltedValkyrie/HACC.git",
+             "8f8f1fcf87824a6bda622370b6b380ac4c2eaee9", "include/hacc/hacc.h",
+             ("campaign", "multiplayer", "both")),
     "Invader definitions": ("third_party/invader", "https://github.com/SnowyMouse/invader.git", None, "src/tag/hek/definition", ("campaign", "multiplayer", "both")),
     "OpenCE": ("third_party/OpenCE", "https://github.com/OpenCommunityEdition/OpenCE.git", None, ".git", ("multiplayer", "both")),
 }

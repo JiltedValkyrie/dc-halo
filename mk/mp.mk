@@ -29,7 +29,8 @@ MP_OUTPOST_CUT = $(if $(MP_OUTPOST_FF),,$(MP_OUTPOST_OBJS))
 # campaign OCEAN flag (Makefile CAMPAIGN_OCEAN) never reaches the match ELF, mp.mk
 # OCEAN_GALLERY adds its own.
 MP_CUT_OBJS = build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o \
-              build/mp/pvr_fx.o build/mp/ocean_water.o $(MP_OUTPOST_CUT)
+              build/mp/pvr_fx.o build/mp/ocean_water.o build/mp/sh4der_lens.o \
+              build/mp/hacc_bloom.o build/mp/film_grain.o $(MP_OUTPOST_CUT)
 MP_OBJS      = $(filter-out $(MP_CUT_OBJS),$(patsubst build/%,build/mp/%,$(OBJS)))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1   # TORCH_BUMP is 0 here by src/pvr_fx.h (F-MP-TORCHBUMP-BUILD: the muzzle normal-map code is campaign only; a match draws no torch normal map)

@@ -1141,6 +1141,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         /* LANG DEV END */
 #if PVR_FX_SUBSET
         case VROW_BLOOM_ON: *label = "BLOOM"; *note = "Glow round bright spots."; lang_snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */
+        case VROW_FX_GRAIN:
+            *label = "GRAIN";
+            *note = "Fine film grain over the picture.";
+            lang_snprintf(value, cap, "%s", v->fx_grain == 1 ? "ON" : "OFF");
+            break;
         case VROW_GODRAYS_ON: *label = "GODRAYS"; *note = "Streaks of light from the sun."; lang_snprintf(value, cap, "%s", v->fx_rays_on == 1 ? "ON" : "OFF"); break;
         case VROW_DIFFRACTION: *label = "DIFFRACTION"; *note = "Colour fringes on the light streaks. Needs GODRAYS."; lang_snprintf(value, cap, "%s", v->fx_diffraction == 1 ? "ON" : "OFF"); break;   /* 2026-11-20: SH4FTS 0.65 with GODRAYS on; the strength is fixed */
         case VROW_NORMAL_MAPS: *label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
@@ -4786,6 +4791,9 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_GODRAYS_ON: chips_from(c, off_on, 2, v->fx_rays_on == 1); break;
         case VROW_DIFFRACTION: chips_from(c, off_on, 2, v->fx_diffraction == 1); break;
         case VROW_NORMAL_MAPS: chips_from(c, off_on, 2, v->fx_normal == 1); break;
+        case VROW_FX_GRAIN:
+            chips_from(c, off_on, 2, v->fx_grain == 1);
+            break;
 #endif
         case VROW_OBJECT_DETAIL: {   /* in video_object_order (the strings are by stored value) */
             const char *names[VIDEO_OBJECT_MENU];

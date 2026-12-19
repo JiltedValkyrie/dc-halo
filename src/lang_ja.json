@@ -2,6 +2,10 @@
  "lang": "ja",
  "strings": [
   {
+   "text": "Fine film grain over the picture.",
+   "tr": "映像に細かいフィルムグレイン。"
+  },
+  {
    "text": "GAME",
    "tr": "ゲーム"
   },
@@ -12,6 +16,10 @@
   {
    "text": "GO ONLINE",
    "tr": "オンラインへ"
+  },
+  {
+   "text": "GRAIN",
+   "tr": "グレイン"
   },
   {
    "text": "Host or join an online lobby.",

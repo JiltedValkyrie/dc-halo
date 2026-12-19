@@ -2,6 +2,10 @@
  "lang": "el",
  "strings": [
   {
+   "text": "Fine film grain over the picture.",
+   "tr": "Λεπτός κόκκος φιλμ πάνω στην εικόνα."
+  },
+  {
    "text": "GAME",
    "tr": "ΠΑΙΧΝΙΔΙ"
   },
@@ -12,6 +16,10 @@
   {
    "text": "GO ONLINE",
    "tr": "ΣΥΝΔΕΣΗ ONLINE"
+  },
+  {
+   "text": "GRAIN",
+   "tr": "ΚΟΚΚΟΣ"
   },
   {
    "text": "Host or join an online lobby.",

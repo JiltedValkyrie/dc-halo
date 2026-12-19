@@ -2,6 +2,10 @@
 "lang": "de",
 "strings": [
 {
+"text": "Fine film grain over the picture.",
+"tr": "Feines Filmkorn über dem Bild."
+},
+{
 "text": "GAME",
 "tr": "SPIEL"
 },
@@ -12,6 +16,10 @@
 {
 "text": "GO ONLINE",
 "tr": "ONLINE GEHEN"
+},
+{
+"text": "GRAIN",
+"tr": "KORN"
 },
 {
 "text": "Host or join an online lobby.",

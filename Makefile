@@ -72,6 +72,10 @@ SH4DER_CORE = $(SH4DER_PVR)
 SH4DOW_COLUMNS = 16
 MATHFLAGS += -I$(SH4DER_CORE)/include -DSH4DOW_COLUMN_MAX=$(SH4DOW_COLUMNS)
 MATHFLAGS += -I$(SH4DER_CORE)/tools/netload
+# HACC (third_party/HACC, fetched at one pinned commit by tools/fresh_deps.py, git-ignored, used
+# whole with its LICENSE): the PowerVR pixel maths the BLOOM row runs on (src/hacc_bloom.c)
+HACC ?= third_party/HACC
+MATHFLAGS += -I$(HACC)/include
 OBJS    += build/sh4dow_dc.o
 # The effect parts of that library, the same client arrangement: the shared parts (sh4der_core.o: breath, glint), the blade effect (the energy sword, docs/archive/graphics/SH4DER_DC.md) and the holo effect (Cortana's
 # chest core, CORTANA2, docs/archive/graphics/SH4DER_CORTANA.md); no size macro shared with level.c
@@ -205,18 +209,27 @@ DEV_OVERLAYS ?= $(SERIAL_VERBOSE)
 MATHFLAGS += -DDCE_PVR_FX=$(PVR_FX)
 ifeq ($(PVR_FX),2)
 OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o
+OBJS    += build/sh4der_lens.o   # FILM GRAIN (src/film_grain.c)
 endif
 ifeq ($(PVR_FX),1)
 # pvr_fx.o is already in OBJS (src/pvr_fx.c is in the src/*.c wildcard; it compiles to an empty object when PVR_FX_LIVE is 0): listing it again here made the PARITYTEST link fail with multiple definitions (found by the first b2 image build).
 OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o   # CA, FOCUS, VISOR objects left with removal (B), 2026-12-02: both tiers link the same four
+OBJS    += build/sh4der_lens.o   # FILM GRAIN (src/film_grain.c)
 endif
 $(SERIAL_STAMP): FORCE
 	@mkdir -p build
 	@echo "$(SERIAL_VERBOSE) $(PVR_FX) $(DEV_OVERLAYS) $(SERIAL_BOOT) $(NET_LOG)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/bipmove.o: $(SERIAL_STAMP)   # DEV_OVERLAYS (bipmove_decode_bench): here, not with the flag above, because a prerequisite is expanded where the rule is read and SERIAL_STAMP is empty before its definition
-build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: $(SERIAL_STAMP)
-build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o build/pvrx_bench.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
+build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o \
+  build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o \
+  build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o \
+  build/menu_sink_hud.o build/hacc_bloom.o: $(SERIAL_STAMP)
+build/controls_dc.o build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o \
+  build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o \
+  build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o \
+  build/menu_sink_hud.o build/pvrx_bench.o \
+  build/hacc_bloom.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
 build/main.o build/serial_out.o build/level.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_BOOT=$(SERIAL_BOOT)
 build/bbalog.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DNET_LOG=$(NET_LOG)
 build/bbalog.o: $(SERIAL_STAMP)

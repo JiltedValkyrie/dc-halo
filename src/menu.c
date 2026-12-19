@@ -301,7 +301,8 @@ int menu_fx_row_forced(int row) {   /* #354 (2026-11-14): see menu.h; the same l
     switch (row) {
         case VROW_PARTICLES: case VROW_VEHICLE_PARTICLES: case VROW_FILTER: case VROW_EYE_ADAPT: case VROW_OBJECT_SHADOWS:   /* OBJECT SHADOWS: the foot cones in a match (level.c video_live) */
 #if PVR_FX_SUBSET
-        case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS:
+        /* BLOOM and GRAIN stay live in FIREFIGHT; the multiplayer image has neither. */
+        case VROW_GODRAYS_ON: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS:
 #endif
             return 1;
         default: return 0;
@@ -328,10 +329,13 @@ int menu_dbg_row_locked(int row) {   /* 2026-11-05: a match shows debug informat
 }
 int (*menu_debug_cluster_valid)(int cluster);
 #if PVR_FX_SUBSET
-#define PVR_FX_CAMERA_ROWS   /* VIGNETTE and GRAIN removed (#511, 2026-12-05): CAMERA is FIELD OF VIEW alone */
-#define PVR_FX_CAMERA_N 0
-#define PVR_FX_EFFECTS_ROWS , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_DIFFRACTION, VROW_NORMAL_MAPS   /* EFFECTS: BLOOM and GODRAYS On / Off, DIFFRACTION (child of GODRAYS, greyed with it off), NORMAL MAPS (2026-11-20) */
-#define PVR_FX_EFFECTS_N 4
+/* CAMERA: FIELD OF VIEW and FILM GRAIN. VIGNETTE stays removed. */
+#define PVR_FX_CAMERA_ROWS , VROW_FX_GRAIN
+#define PVR_FX_CAMERA_N 1
+/* EFFECTS: BLOOM (its own row) and NORMAL MAPS. GODRAYS and its DIFFRACTION child are hidden:
+ * their values stay in the save and nothing draws them. */
+#define PVR_FX_EFFECTS_ROWS , VROW_BLOOM_ON, VROW_NORMAL_MAPS
+#define PVR_FX_EFFECTS_N 2
 #else
 #define PVR_FX_CAMERA_ROWS
 #define PVR_FX_CAMERA_N 0
@@ -475,11 +479,24 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * sheen on the nearest 8 enemies (level.c MATCAP_SHEEN_NEAREST) and the cutscene 512 px maps for the main characters only (hero512.h). DETAIL DISTANCE stays 49 m and
  * ANTI-ALIASING stays 2X (she is CPU bound). Performance unchanged. A save of the old Balanced takes the new one (settings.c settings_unpack). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC, 0, 1, VIDEO_DETAIL_DISTANCE_PERFORMANCE, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_LIGHTMAP, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET(0) },   /* OBJECT DISTANCE 16 wu (2026-10-27; 24 wu before): enemies past it hid until #265 (level.c ENEMY HIDE: the hide reach is ENEMY_FADE_WU now, at every OBJECT DISTANCE) */
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT, VIDEO_PARTICLE_BALANCED, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
-      VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_BALANCED, VIDEO_AA_2X,
-      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_BALANCED, VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET_QUIET },   /* #333: BLOOM / GODRAYS OFF (b6); settings diet: VEHICLE PARTICLES 50 % */
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, 1, 0 PVR_FX_PRESET_FIDELITY },   /* #437: no preset sets FULL LIGHTING; 2026-11-20: Fidelity is a preset again */
+    /* Performance. OBJECT DISTANCE 16 wu; enemies are hidden at ENEMY_FADE_WU at every
+     * OBJECT DISTANCE (level.c ENEMY HIDE). */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC, 0, 1,
+      VIDEO_DETAIL_DISTANCE_PERFORMANCE, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC,
+      VIDEO_LIGHTING_LIGHTMAP, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE,
+      VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET_PERFORMANCE },
+    /* Balanced: BLOOM ON, VEHICLE PARTICLES 50 %. */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT,
+      VIDEO_PARTICLE_BALANCED, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
+      VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR,
+      VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_BALANCED, VIDEO_AA_2X,
+      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_BALANCED, VIDEO_CUT_DEFAULT, 1, 1,
+      0 PVR_FX_PRESET_QUIET },
+    /* Fidelity. No preset sets FULL LIGHTING. */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 6, 3,
+      VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR,
+      VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1,
+      VIDEO_VEH_FIDELITY, 2, 1, 1, 0 PVR_FX_PRESET_FIDELITY },
 };
 
 
@@ -601,6 +618,7 @@ void video_apply_preset(video_t *v, int preset) {
 #if PVR_FX_SUBSET
     v->fx_bloom_on = (int8_t)p->fx_bloom_on; v->fx_rays_on = (int8_t)p->fx_rays_on;
     v->fx_normal = (int8_t)p->fx_normal; v->fx_diffraction = (int8_t)p->fx_diffraction;   /* 2026-11-20 */
+    v->fx_grain = 1;   /* GRAIN: ON in every preset */
 #endif
 }
 
@@ -618,6 +636,11 @@ void video_firefight_profile(const video_t *saved, int rate60, video_t *out) {
     if (!rate60) return;
     video_apply_preset(out, VIDEO_PRESET_PERFORMANCE);
     out->frame_rate = VIDEO_FPS_UNCAPPED;
+#if PVR_FX_SUBSET
+    /* BLOOM and GRAIN keep the player's value: ON by default, a saved OFF stays OFF. */
+    out->fx_bloom_on = saved->fx_bloom_on;
+    out->fx_grain = saved->fx_grain;
+#endif
 }
 
 #if PVR_FX_SUBSET
@@ -633,7 +656,8 @@ static void video_fx_sanitize(video_t *v) {
         video_fx_values(v);   /* a release image, or a value past its row: her defaults */
     if (v->fx_bloom_on != VIDEO_EYE_ANY) v->fx_bloom_on = v->fx_bloom_on != 0;   /* VIDEO_EYE_ANY: settings_unpack's wildcard for a save without them (the preset's) */
     if (v->fx_rays_on != VIDEO_EYE_ANY) v->fx_rays_on = v->fx_rays_on != 0;
-    v->fx_vig = v->fx_grain = 0;   /* #511: VIGNETTE and GRAIN removed, a saved ON never comes back */
+    v->fx_vig = 0;   /* VIGNETTE stays removed: a saved ON never comes back */
+    v->fx_grain = v->fx_grain != 0;
 }
 #endif
 
@@ -647,7 +671,8 @@ static void video_defaults(menu_t *m) {
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 #if PVR_FX_SUBSET
     video_fx_values(&m->video);
-    m->video.fx_vig = m->video.fx_grain = 0;   /* #511 (2026-12-05): VIGNETTE and GRAIN removed, nothing draws them */
+    m->video.fx_vig = 0;   /* VIGNETTE removed: nothing draws it */
+    m->video.fx_grain = 1;   /* FILM GRAIN: ON by default */
 #endif
 }
 
@@ -1221,7 +1246,8 @@ static void video_restore(menu_t *m) {
     video_request(m, &pending);
     m->weapon_shake = 1;   /* #197: WEAPON SHAKE sits on EFFECTS now; no preset sets it */
 #if PVR_FX_SUBSET
-    m->video.fx_vig = m->video.fx_grain = 0;   /* #511: removed */
+    m->video.fx_vig = 0;   /* VIGNETTE removed */
+    m->video.fx_grain = 1;   /* FILM GRAIN: ON by default */
 #endif
 }
 
@@ -3036,6 +3062,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 else m->video.fx_normal = m->video.fx_normal != 1;
                 break;
             }
+            case VROW_FX_GRAIN:   /* FILM GRAIN: LEFT / RIGHT / A flip, applies at once */
+                m->video.fx_grain = m->video.fx_grain != 1;
+                break;
 #endif
 #if PVR_FX_LIVE
             case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: {   /* #303: LEFT / RIGHT step, A steps up and wraps; applies at once (level.c video_apply_options), never saved */
@@ -3129,7 +3158,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if !PVR_FX_SUBSET
             case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS: break;   /* never listed without the SH4DER subset */
 #else
-            case VROW_FX_VIG: case VROW_FX_GRAIN: break;   /* #511: VIGNETTE / GRAIN rows removed (2026-12-05); the ids stay, nothing to step */
+            case VROW_FX_VIG: break;   /* VIGNETTE row removed; the id stays, nothing to step */
 #endif
             case VROW_FLASH_BEAM:   /* the four ready shapes: sets CORE, EDGE and REACH (SPOT C also AMBER and POWER) */
                 if (!menu_dev_image || accept || !flt_beam_move(m->video.flash_tune, (movement & INPUT_LEFT) ? -1 : 1)) return MENU_SILENT;

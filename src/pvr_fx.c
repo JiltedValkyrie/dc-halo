@@ -66,11 +66,22 @@ static int vram_fits(unsigned kb) {
     fx_lazy_kb = lazy / 1024u;
     return pvr_mem_available() >= (unsigned long)(kb + SH4DER_FX_VRAM_MARGIN_KB) * 1024ul + lazy;
 }
+int sh4der_fx_vram_fits(unsigned kb) {
+    return vram_fits(kb);
+}
+/* Counts sh4der_fx_wake calls: the other frame effects ask again when it moves. */
+static uint32_t fx_wakes;
+uint32_t sh4der_fx_wake_count(void) {
+    return fx_wakes;
+}
 /* #496 (2026-12-03: "get rid of that retry thing"): no timer. A refused part waits for a WAKE, set where the answer can have changed (a load, a row change, a lazy texture that landed or
  * failed in play: level.c): sh4der_fx_draw lets every pending part test its VRAM gate once while the flag is up, then clears it. Nothing asks twice for the same state, and the lazy walk
  * (level_lazy_left, every texture entry) runs only on a wake. */
 static uint8_t fx_wake = 1;
-void sh4der_fx_wake(void) { fx_wake = 1; }
+void sh4der_fx_wake(void) {
+    fx_wake = 1;
+    fx_wakes++;
+}
 
 void sh4der_fx_set(int bloom, int rays, int curve, int shafts) {
     row_shafts = shafts > 0 && shafts < SH4DER_FX_SHAFTS_STEPS ? shafts : 0;

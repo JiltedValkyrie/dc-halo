@@ -28,6 +28,8 @@ third_party/mkdcdisc/
 third_party/dcload-ip/
 third_party/SH4DER-PVR/
 third_party/SH4DER-PVR.part/
+third_party/HACC/
+third_party/HACC.part/
 # the old layout's fetched SH4ZAM: the build no longer reads it and tests/test_kosmaths.py fails while it is on disk (Recycle Bin), but a leftover is never committed
 third_party/sh4zam/
 tools/bin/

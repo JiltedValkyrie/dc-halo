@@ -49,6 +49,10 @@
 uint32_t level_lazy_left(void);
 /* A pending effect part tests its VRAM gate once on the next draw (a load and a row change wake it themselves). */
 void sh4der_fx_wake(void);
+/* The VRAM gate above for `kb` KB: 1 when it fits now. */
+int sh4der_fx_vram_fits(unsigned kb);
+/* Counts the wakes: an effect that was refused asks the gate again when this moves. */
+uint32_t sh4der_fx_wake_count(void);
 
 /* The rows' steps: 0 is OFF (CURVE: straight). The first ON step of each is her demo preset. */
 #define SH4DER_FX_BLOOM_STEPS 31   /* OFF, then 0.05 .. 1.50 in 0.05 steps (her preset 1.00 = step 20) */
@@ -89,6 +93,11 @@ void sh4der_fx_set_box(int box, int edge, int copies, int halo);
 #else
 #define PVR_FX_SUBSET 0
 #endif
+#endif
+/* 1: the BLOOM row runs this frame-read bloom and GODRAYS draws again. 0 (the game): BLOOM is
+ * HACC's (src/hacc_bloom.c), GODRAYS and DIFFRACTION draw nothing. The code stays. */
+#ifndef PVR_FX_OLD_BLOOM
+#define PVR_FX_OLD_BLOOM 0
 #endif
 #define SH4DER_FX_BLOOM_DEFAULT 10    /* BLOOM 0.50 */
 #define SH4DER_FX_RAYS_DEFAULT 10     /* GODRAYS 0.50 */

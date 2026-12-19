@@ -26,22 +26,32 @@ int main(void) {
             video_cost_t c;
             CHECK(!video_cost_value(row, n, &c) && !video_cost_value(row, -1, &c));
         }
-    CHECK(listed == 12 + (PVR_FX_SUBSET ? 4 : 0));   /* the rows with a figure (ANTI-ALIASING left the tabs with #510/#511, 2026-12-07; #307: the SHINE rows left the menu; OBJECT LIGHTING is back, #437; BLOOM, GODRAYS, VIGNETTE, GRAIN are On / Off rows (EYE ADAPT's figure left with #218, 2026-12-02) of the SH4DER subset); QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL, BRIGHTNESS, CONTRAST, FOV have none */
+    /* The rows with a figure: 12, and the effect subset's BLOOM, GRAIN and DIFFRACTION. */
+    CHECK(listed == 12 + (PVR_FX_SUBSET ? 3 : 0));
     { video_cost_t c; CHECK(!video_cost_value(VROW_AGE, 0, &c) && !video_cost_value(VROW_QUALITY, 0, &c) && !video_cost_value(VROW_FLASHLIGHT, 0, &c)); }
 
 #if PVR_FX_SUBSET
-    {   /* the On / Off effect rows: Off costs nothing, On costs something, and PERFORMANCE holds every one Off (#311: no full-screen layer, so no pip) */
-        static const video_row_id_t fx[] = { VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_FX_VIG, VROW_FX_GRAIN };
-        video_t perf; memset(&perf, 0, sizeof perf); video_apply_preset(&perf, VIDEO_PRESET_PERFORMANCE);
-        for (unsigned k = 0; k < sizeof(fx) / sizeof(fx[0]); k++) {
-            video_cost_t off, on, now;
-            CHECK(video_cost_values(fx[k]) == 2 && video_cost_value(fx[k], 0, &off) && video_cost_value(fx[k], 1, &on));
-            CHECK(off.cpu == 0 && off.gpu == 0 && off.vram == 0);
-            CHECK(on.cpu + on.gpu + on.vram > 0 && on.cpu <= 4 && on.vram <= 1);   /* the maps are 8 - 17 KB: VRAM 1 */
-            CHECK(video_cost_of(&perf, fx[k], &now) && now.cpu == 0 && now.gpu == 0 && now.vram == 0);
+    {   /* BLOOM and GRAIN: Off costs nothing, On costs something, ON in every preset. */
+        static const video_row_id_t fx[] = { VROW_BLOOM_ON, VROW_FX_GRAIN };
+        for (int p = 0; p < VIDEO_PRESETS; p++) {
+            video_t v;
+            memset(&v, 0, sizeof v);
+            video_apply_preset(&v, p);
+            for (unsigned k = 0; k < sizeof(fx) / sizeof(fx[0]); k++) {
+                video_cost_t off;
+                video_cost_t on;
+                video_cost_t now;
+                CHECK(video_cost_values(fx[k]) == 2);
+                CHECK(video_cost_value(fx[k], 0, &off) && video_cost_value(fx[k], 1, &on));
+                CHECK(off.cpu == 0 && off.gpu == 0 && off.vram == 0);
+                CHECK(on.cpu + on.gpu + on.vram > 0 && on.cpu <= 4 && on.vram <= 2);
+                CHECK(video_cost_of(&v, fx[k], &now) && now.cpu == on.cpu);
+                CHECK(now.gpu == on.gpu && now.vram == on.vram);
+            }
         }
-        video_t on = perf; on.fx_bloom_on = 1; on.fx_vig = 1;
-        { video_cost_t c; CHECK(video_cost_of(&on, VROW_BLOOM_ON, &c) && c.gpu == 2 && video_cost_of(&on, VROW_FX_VIG, &c) && c.gpu == 1 && video_cost_of(&on, VROW_GODRAYS_ON, &c) && c.gpu == 0); }
+        video_cost_t c;
+        CHECK(video_cost_value(VROW_BLOOM_ON, 1, &c) && c.gpu == 1 && c.vram == 2);
+        CHECK(video_cost_value(VROW_FX_GRAIN, 1, &c) && c.gpu == 1 && c.vram == 1);
     }
 #endif
     /* the distance rows are their area rule */

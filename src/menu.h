@@ -188,7 +188,8 @@ typedef struct {
     uint8_t fx_bloom, fx_rays, fx_curve, fx_shafts;
     uint8_t fx_box, fx_edge, fx_copies, fx_halo, fx_read;   /* (last) #132 DEBUG > SH4DER BOX (0 OFF, 1..15 = size 0.30..1.00), RAY COPIES and GLOW PASSES (stored inverted: 0 = the old 6 copies / 3 passes, so a zeroed video_t keeps the old picture); this session only */
     int8_t fx_normal, fx_diffraction;   /* (last, 2026-11-20) EFFECTS NORMAL MAPS (the torch bump pass, F-TORCH-BUMP-B40: b40 only) and DIFFRACTION (the SH4FTS pass 0.65, only with GODRAYS): 1 ON, 0 OFF, VIDEO_EYE_ANY = a save without the bits takes the preset's. HALOCFG byte 363 bits 4-5 */
-    uint8_t fx_vig, fx_grain;   /* CAMERA VIGNETTE / GRAIN: player rows, both ON by default (VIGNETTE #333, GRAIN 2026-11-15), held OFF on Performance (#311), HALOCFG byte 363 */
+    uint8_t fx_vig, fx_grain;   /* VIGNETTE: no row, always 0. GRAIN: ON in every preset.
+                                 * HALOCFG byte 363 */
 #endif
 #if PVR_FX_LIVE
     uint8_t fx_fog_colour, fx_fog_dist;   /* (last) #312 DEBUG > LENS FOG COLOUR (0 DEFAULT, 1 TAG, 2 BLACK, 3..5 GREY 12 / 25 / 50 %) and FOG DISTANCE (0 = 90 % of the far clip, then 100, 80, 70, 60, 50 %): dev images, this session only */
@@ -694,18 +695,21 @@ typedef struct { int res_index, draw_distance, object_detail, particles, flash_o
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
                  reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, texture_filter, eye_adapt;
 #if PVR_FX_SUBSET
-                 /* BLOOM / GODRAYS: QUALITY knobs since 2026-11-12 (OFF on Performance and,
-                  * #333, Balanced; ON on Fidelity); fx_lens_off: VIGNETTE and GRAIN must be OFF
-                  * too (Performance, #311: no full-screen layer at all) */
+                 /* BLOOM ON in every preset; GODRAYS (no row) ON only on Fidelity;
+                  * fx_lens_off 0 everywhere (GRAIN is ON in every preset) */
                  int fx_bloom_on, fx_rays_on, fx_lens_off, fx_normal, fx_diffraction;
 #endif
                } video_preset_t;
 #if PVR_FX_SUBSET
 #define PVR_FX_PRESET(on) , on, on, !(on), 0, 0   /* a preset row's BLOOM / GODRAYS columns, and VIGNETTE / GRAIN held OFF where those are; NORMAL MAPS and DIFFRACTION OFF */
-#define PVR_FX_PRESET_QUIET , 0, 0, 0, 0, 0     /* #333 (b6): BLOOM and GODRAYS OFF, VIGNETTE / GRAIN free (Balanced); NORMAL MAPS and DIFFRACTION OFF */
+/* Performance and Balanced: BLOOM ON, GODRAYS (hidden) OFF, GRAIN free, NORMAL MAPS and
+ * DIFFRACTION OFF */
+#define PVR_FX_PRESET_PERFORMANCE , 1, 0, 0, 0, 0
+#define PVR_FX_PRESET_QUIET , 1, 0, 0, 0, 0
 #define PVR_FX_PRESET_FIDELITY , 1, 1, 0, 1, 1   /* Fidelity (2026-11-20): BLOOM ON as before, GODRAYS, NORMAL MAPS and DIFFRACTION ON */
 #else
 #define PVR_FX_PRESET(on)
+#define PVR_FX_PRESET_PERFORMANCE
 #define PVR_FX_PRESET_QUIET
 #define PVR_FX_PRESET_FIDELITY
 #endif
