@@ -17,6 +17,7 @@ vocalizations (aivox, AICA RAM) 11025 Hz. The settings go into audio_manifest.js
 """
 import argparse
 import array
+import functools
 import math
 import json
 import os
@@ -112,8 +113,17 @@ def even_wav(wav, channels):
     return wav[:4] + struct.pack("<I", struct.unpack_from("<I", wav, 4)[0] + len(pad)) + wav[8:40] + struct.pack("<I", struct.unpack_from("<I", wav, 40)[0] + len(pad)) + wav[44:] + pad
 
 
-def convert_one(job, ffmpeg, wav2adpcm, tmp, soxr=True):
-    """job: (key, raw, compression, rate, source channels, max rate[, output channels]). An output of one channel from a stereo source is ffmpeg's L+R downmix."""
+@functools.lru_cache(maxsize=None)
+def ffmpeg_soxr(ffmpeg):
+    """Whether this ffmpeg was built with the soxr resampler (asked once per ffmpeg)."""
+    return disc_profile.ffmpeg_has_soxr(ffmpeg)
+
+
+def convert_one(job, ffmpeg, wav2adpcm, tmp, soxr=None):
+    """job: (key, raw, compression, rate, source channels, max rate[, output channels]). An output of one channel from a stereo source is ffmpeg's L+R downmix.
+    soxr: the caller's answer to ffmpeg_has_soxr; None asks here, so a caller that does not know never asks an ffmpeg without soxr for it."""
+    if soxr is None:
+        soxr = ffmpeg_soxr(str(ffmpeg))
     key, raw, comp, rate, channels, max_rate, *extra = job
     out_channels = extra[0] if extra else channels
     src, pcm, out = (tmp / f"{key}.{e}" for e in ("src.wav", "pcm.wav", "adpcm"))
