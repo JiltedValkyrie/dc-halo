@@ -20,9 +20,9 @@ Threads: only the build, the update and the update check run on workers; they ta
 runs on the window thread."""
 from __future__ import annotations
 
+import collections
 import contextlib
 import importlib.util
-import io
 import os
 import queue
 import re
@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 
 
-HINT = "Build and check output shows here. The black console window shows the progress of downloads.\n"
+HINT = "Fetch, install and build output shows here. Copy log puts all of it on the clipboard.\n"
 
 
 def _sibling(name):
@@ -49,6 +49,63 @@ SKIPPED = {"gdemu": "Skipped: you play on GDemu.", "gdrom": "Skipped: you play o
 LONG_BUILD = "A full build bakes every map at once and takes a long time, often hours. More cores make it faster."
 BACKGROUND = "It runs in the background. Keep using the PC. Closing the launcher stops the build."
 STEP_LINE = re.compile(r"== Build step (\d+) of (\d+): (.*?)( \(second try\))? ==")
+STEP_HEADER = re.compile(r"^\s*={2,3} (.+?) ={2,3}\s*$")   # the line that opens a step of a fetch or an install
+GIT_PROGRESS = re.compile(r"^\s*(?:remote: )?(?:Counting|Compressing|Receiving|Resolving|Updating|Checking out)[^:]*:\s+\d+%")
+
+
+METER_TOKEN = re.compile(r"^(\d+(\.\d+)?[kKMGTP]?|\d+:\d\d(:\d\d)?|-+(:-+)*)$")   # a number, a size, a time or dashes: what a curl meter row holds
+SKIPPED_PACKAGE = re.compile(r"^warning: \S+ is up to date -- skipping$")   # pacman, once for every package already there
+CHILD_LINE = "\x1f"   # the mark launcher.run_command puts before each line a child printed
+# A line that says something went wrong: the word stands alone, so -Wno-error, strerror and error.o do not count.
+ERROR_LINE = re.compile(r"(?<![-\w./=])(error|errors|fatal|failed|failure|cannot|unable|not found|no such file|traceback|exception"
+                        r"|denied|refused|unexpected|timed out|timeout|too slow)(?![\w/=-]|\.\w)|\*\*\*", re.IGNORECASE)
+QUIET_TAIL = 20     # quiet lines kept to show when a step fails
+PANEL_CHARS = 110   # the longest line the working panel shows
+RAW_LOG_NAME = "launcher-work-last.log"   # beside the serial logs: every line of the last fetch, install or check
+
+
+def is_error_line(line):
+    """True for a child's line the log keeps: it reports an error. Configure's "checking ..." lines are never errors."""
+    return not line.startswith("checking ") and ERROR_LINE.search(line) is not None
+
+
+def progress_report(line):
+    """What a line that only reports a transfer means, in one short sentence (curl's meter row, git's percent counter);
+    "" for a line that says nothing new (curl's column titles, a meter row with no size yet, pacman's up-to-date notes);
+    None for a line the log should keep."""
+    text = line.strip()
+    parts = text.split()
+    if text.startswith("% Total") or text.startswith("Dload  Upload") or SKIPPED_PACKAGE.match(text):
+        return ""
+    if len(parts) >= 7 and all(METER_TOKEN.match(part) for part in parts):
+        if not parts[1][-1].isalpha():   # no size yet, or the few bytes of a redirect page
+            return ""
+        speed = f"{int(parts[6]) / 1024:.0f} KB/s" if parts[6].isdigit() else f"{parts[6]}/s"
+        report = f"Downloading: {parts[2]}% of {parts[1]}, {parts[3]} so far, {speed} on average"
+        return report + (", nothing arriving right now" if parts[-1] == "0" else "")
+    if GIT_PROGRESS.match(line) and ", done" not in line:
+        return text
+    return None
+
+
+class _LineWriter:
+    """The text sink of a check: redirect_stdout / redirect_stderr write here; each complete line goes to emit (the window's log)."""
+
+    def __init__(self, emit):
+        self.emit = emit
+        self.rest = ""
+
+    def write(self, text):
+        parts = (self.rest + text).split("\n")
+        self.rest = parts.pop()
+        for line in parts:
+            self.emit(line + "\n")
+        return len(text)
+
+    def flush(self):
+        if self.rest:
+            self.emit(self.rest)
+            self.rest = ""
 
 
 class Controller:
@@ -83,6 +140,15 @@ class Controller:
         self.bba = {"proc": None, "log": None}    # F-BBA-BOOT: tools/bba_boot.py, the game on a Dreamcast over the Broadband Adapter
         self.updating = False
         self.checking = False
+        self.worker_busy = False    # an install, a fetch or a check runs on its worker thread (_run_worker)
+        self.worker_thread = None
+        self._work = None           # (name, failure text) of the running worker
+        self._work_t0 = 0.0         # when it started, the step its log is on now, and what a transfer reports right now
+        self._work_step = ""
+        self._work_report = ""
+        self._work_lines = None
+        self._work_tail = collections.deque(maxlen=QUIET_TAIL)   # the last quiet lines of the step, shown when it fails
+        self._work_log = ""         # the file that holds every line of the run, quiet ones too
         self.badge = ""
         self.auto_update = L.update_choice(self.file_cfg) is True
         self.shown = self.fields()   # what each field showed when it was last filled or saved: a field that differs was edited on hardware
@@ -106,6 +172,8 @@ class Controller:
 
     def grab(self):
         L = self.L
+        if self.worker_busy:   # an install or a check is writing config.local now: nothing is saved over its writes; _finish_work saves the window's edits
+            return L.load()
         now = self.fields()
         c = L.gui_config_to_save(self.file_cfg, now, self.image, L.built_image({**self.cfg, **{k: v for k, v in now.items() if v.strip()}}),
                                  edited={k for k, v in now.items() if v != self.shown.get(k)})
@@ -165,7 +233,12 @@ class Controller:
         m = {"title": "Building" if self.building else "Build an image", "building": self.building, "error": self.build_error,
              "content": {"options": [(k, L.CONTENT_NAMES[k]) for k in L.CONTENTS], "selected": content, "enabled": not self.building},
              "cores": self.cores_model(), "long": LONG_BUILD, "background": BACKGROUND, "last": self.last_build_text(), "button": "BUILD",
+             "button_enabled": not (self.worker_busy or self.updating),   # a fetch, an install or a check runs: Build waits for it
              "subtitle": (L.CONTENT_NAMES[content].split(" +")[0] + ".") if self.building else "Makes a disc image from your discs."}
+        m["work"] = self.work_model()
+        if m["work"]:
+            m["title"] = "Working"
+            m["subtitle"] = f"{self._work[0]} is running. Build waits for it."
         if self.building and self.progress:
             p = self.progress
             m["progress"] = {"label": p["label"], "step": p["step"], "total": p["total"], "elapsed": self.elapsed_text(), "fraction": (max(1, p["step"]) - 1) / max(1, p["total"]),
@@ -213,7 +286,7 @@ class Controller:
                   ("Output", [item("DC_OUT", "Images"), item("FLYCAST_LOG_DIR", "Serial log folder", self.file_cfg.get("FLYCAST_LOG_DIR") or log_dir)]),
                   ("Dreamcast (BBA)", [dict(item("DC_IP", "Console IP", self.file_cfg.get("DC_IP", "")), text=True)])]
         return {"groups": [{"title": t, "items": its} for t, its in groups], "auto_update": self.auto_update, "badge": self.badge, "updating": self.updating,
-                "actions": [("Check everything", lambda: self.run_check(L.cmd_doctor)), ("Fetch source repos", self.fetch_repos), ("Get missing tools", self.get_tools)]}
+                "actions": [("Check everything", self.check_everything), ("Fetch source repos", self.fetch_repos), ("Fetch Tools", self.get_tools)]}
 
     def setup_model(self):
         """The seven (eight with How will you play) steps in the order a player does them: done / current / skipped / pending, each with its actions."""
@@ -229,18 +302,33 @@ class Controller:
             if s is None and sid != "emulator":
                 continue
             if s is None:   # the emulator step does not exist for GDemu / GD-ROM / build only: shown skipped
-                rows.append({"id": sid, "title": "Emulator", "detail": SKIPPED.get(mode, "Skipped."), "state": "skipped", "actions": [{"label": "Set one up anyway", "fn": self.get_flycast, "enabled": True}]})
+                rows.append({"id": sid, "title": "Emulator", "detail": SKIPPED.get(mode, "Skipped."), "state": "skipped", "actions": [{"label": "Set one up anyway", "fn": self.get_flycast, "enabled": not self.worker_busy}]})
                 continue
             state = "done" if s["ok"] else "current" if s is nxt else "pending"
             row = {"id": sid, "title": s["title"], "detail": s["detail"], "state": state,
-                   "actions": [{"label": a, "fn": fn, "enabled": fn is not None and not (self.building and sid == "play")} for a, fn in self.actions_for(s, mode)]}
+                   "actions": [{"label": a, "fn": fn, "enabled": fn is not None and not (self.building and sid == "play") and not self.worker_blocks(fn)} for a, fn in self.actions_for(s, mode)]}
             if sid == "mode":
                 row["options"] = [(m, PLAY_LABELS.get(m, m), m == mode) for m in L.MODES]
                 row["detail"] = None
                 row["actions"] = []
             rows.append(row)
+        steps_count = len(rows)   # the optional Map Pack step below is not one of the steps counted
+        at = next((i for i, r in enumerate(rows) if r["id"] == "disc_h2"), None)
+        if at is not None:
+            rows.insert(at + 1, self.map_pack_row(c))
         return {"title": "Set up", "rows": rows, "next_id": nxt["id"] if nxt else None, "next": f"Next: {nxt['title']}" if nxt else "Everything is ready.",
-                "subtitle": f"{'Eight' if len(rows) == 8 else str(len(rows))} steps, once."}
+                "subtitle": f"{'Eight' if steps_count == 8 else str(steps_count)} steps, once.",
+                "queue": {"label": "Set up everything", "fn": self.set_up_everything, "enabled": not (self.worker_busy or self.building or self.updating)}}
+
+    def map_pack_row(self, cfg):
+        """The optional Halo 2 Map Pack disc as an indented step under Halo 2: filled dot and its path when chosen, a dash when not
+        (the Map Pack maps then stay out of the build and the menu)."""
+        path = cfg.get("HALO2_MMP_XISO", "").strip().strip('"')
+        chosen = bool(path)
+        return {"id": "disc_mmp", "sub": True, "title": "Map Pack (optional)", "state": "done" if chosen else "skipped",
+                "detail": (path if len(path) <= 36 else "..." + path[-33:]) if chosen else "Not chosen: its maps are left out.",
+                "actions": [{"label": "Change..." if chosen else "Choose...", "fn": lambda: self.choose("HALO2_MMP_XISO"), "enabled": True},
+                            {"label": "Folder...", "fn": lambda: self.choose("HALO2_MMP_XISO", True), "enabled": True}]}
 
     def built_text(self):   # the file is the truth: a build finishing, or the emulator holding the old image, shows here
         return "Image " + self.L.image_built(self.image.strip().strip('"'))
@@ -259,7 +347,7 @@ class Controller:
             return (("Xbox ISO...", lambda: self.choose(key)), ("Xbox folder...", lambda: self.choose(key, True))) + pack + (
                     ("MCC (PC): not supported", None),)
         if sid == "tools":
-            return (("Get missing tools", self.get_tools),)
+            return (("Fetch Tools", self.get_tools),)
         if sid == "mode":
             return tuple((L.MODE_NAMES[m] + (" *" if step["ok"] and m == mode else ""), lambda m=m: self.set_setting("PLAY_MODE", m)) for m in L.MODES)
         if sid == "content":
@@ -336,51 +424,229 @@ class Controller:
         return "y" if self.ui.yes_no("Halo: DCE", prompt.replace(" [y/N] ", "")) else "n"
 
     def reload_after_install(self):
-        """Installers write config.local themselves: take their values into the window before anything saves again."""
+        """Installers write config.local themselves: take their values into the window, then save what the window kept while they ran
+        (self.shown still holds what was last saved, so those edits show up as edits)."""
         old, self.file_cfg = self.file_cfg, self.L.load_file()
         for k, v in self.L.installed_values(old, self.file_cfg, self.fields()).items():
             self.values[k] = v
-        self.shown.update(self.fields())
+        self.grab()
+        self.ui.refresh()
+
+    # ---- the workers: an install, a fetch or a check runs on its own thread; the window never waits for it -------------------
+    def worker_blocks(self, fn):
+        """True while a worker runs and `fn` must wait for it: another fetch or install, and the build (the SETUP and BUILD buttons read this)."""
+        return self.worker_busy and fn in (self.get_tools, self.get_flycast, self.start_build)
+
+    def work_model(self):
+        """What the Build page shows while a fetch, an install or a check runs: the step it is on and how long it has run."""
+        if not (self.worker_busy and self._work):
+            return None
+        seconds = max(0, int(self.now() - self._work_t0))
+        hours, rest = divmod(seconds, 3600)
+        clock = f"{hours}:{rest // 60:02d}:{rest % 60:02d}" if hours else f"{rest // 60}:{rest % 60:02d}"
+        return {"name": self._work[0], "label": self._work_step or self._work[0], "text": f"Running {clock}", "report": self._work_report}
+
+    def _can_start_work(self):
+        if self.building or self.updating or self.worker_busy:
+            self.ui.info("Halo: DCE", "Something else is running. Wait for it to finish, then try again.")
+            return False
+        return True
+
+    def _run_worker(self, name, work, failed=None):
+        """Run work(emit, ask) on a worker thread; it returns an exit code (None counts as 0). Its lines go to the log and its questions
+        open as dialogs on the window thread, through a queue the window pumps (the build's shape), so the window keeps moving."""
+        if not self._can_start_work():
+            return
+        self.worker_busy = True
+        self._work = (name, failed)
+        self._work_t0, self._work_step, self._work_report = self.now(), name, ""
+        self._work_tail.clear()
+        self.ui.select_page("build")   # the log drawer is drawn on the Build page only
+        self.ui.clear_log()
+        self.ui.show_log(True)
+        self.set_status(f"{name}...")
+        lines = self._work_lines = queue.Queue()
+
+        def ask_from_worker(prompt):   # a dialog must open on the window thread: the pump below shows it and wakes the worker
+            box = {"answer": "n", "done": threading.Event()}
+            lines.put(("ask", prompt, box))
+            box["done"].wait()
+            return box["answer"]
+
+        raw = self._open_raw_log()
+
+        def emit(text):
+            if raw:
+                raw.write(text[1:] if text.startswith(CHILD_LINE) else text)
+            lines.put(("text", text))
+        emit.marks_children = True   # run_command sends a child's lines behind CHILD_LINE: the pump keeps the errors only
+
+        def run():
+            code = 1
+            try:
+                code = work(emit, ask_from_worker) or 0
+            except Exception as exc:   # a missing tool or a bad path must not leave the window stuck in "busy"
+                emit(f"\n{name} could not run: {exc}\n")
+            finally:
+                if raw:
+                    raw.close()
+                lines.put(("done", code))
+        self.worker_thread = threading.Thread(target=run, daemon=True)
+        self.worker_thread.start()
+        self.ui.refresh()
+        self._pump_work()
+
+    def _pump_work(self):
+        """Take what the worker queued: its text, its questions (dialogs open here, on the window thread), its end. The pump is scheduled
+        again even when one dialog or line fails, and a failed question still wakes the worker (with the default answer)."""
+        lines = self._work_lines
+        finished = False
+        try:
+            while True:
+                try:
+                    kind, value, *extra = lines.get_nowait()
+                except queue.Empty:
+                    break
+                if kind == "ask":
+                    try:
+                        extra[0]["answer"] = self.ask(value)
+                    finally:
+                        extra[0]["done"].set()
+                elif kind == "text":
+                    self._take_text(value)
+                else:
+                    finished = True
+                    self._finish_work(value)
+                    break
+        finally:
+            if not finished:
+                self.ui.after(self.PUMP_MS, self._pump_work)
+
+    def _open_raw_log(self):
+        """The file every line of the run goes to (the window shows errors and results only); None when it cannot be written."""
+        try:
+            folder = Path(self.L.serial_log_dir(self.current()))
+            folder.mkdir(parents=True, exist_ok=True)
+            self._work_log = str(folder / RAW_LOG_NAME)
+            return open(self._work_log, "w", encoding="utf-8", errors="replace", buffering=1)
+        except (AttributeError, OSError, TypeError, ValueError):
+            self._work_log = ""
+            return None
+
+    def _take_text(self, text):
+        """One piece of worker text. The log shows the launcher's own lines (steps, results, questions) and a child's error lines.
+        What a child printed otherwise only moves the panel: a transfer reports its progress, any other line is what it works on."""
+        if text.startswith(CHILD_LINE):
+            self._take_child_line(text[1:])
+            return
+        header = STEP_HEADER.match(text)
+        if header and ": failed" in header.group(1):
+            self._show_tail()
+        self.ui.say(text)
+        if header and ": " not in header.group(1):   # "== X: done ==" closes a step, it does not open one
+            self._work_step, self._work_report = header.group(1), ""
+            self._work_tail.clear()
+
+    def _take_child_line(self, line):
+        report = progress_report(line)
+        if report is not None:   # a transfer meter: the panel keeps the latest
+            self._work_report = report or self._work_report
+            return
+        if is_error_line(line):
+            self.ui.say(line)
+            return
+        quiet = line.strip()
+        if quiet:
+            self._work_report = quiet[:PANEL_CHARS]
+            self._work_tail.append(line)
+
+    def _show_tail(self):
+        """A step failed: the quiet lines just before it are the context its error lines need."""
+        if self._work_tail:
+            self.ui.say("\n--- the last output before it failed ---\n" + "".join(self._work_tail) + "---\n")
+            self._work_tail.clear()
+
+    def _finish_work(self, code):
+        name, failed = self._work
+        self.worker_busy = False
+        self._work_lines = None
+        self.reload_after_install()
+        if code == 0:
+            self.ui.say(f"\n== {name}: done ==\n")
+            self.set_status("Done.")
+        else:
+            self.ui.say(f"\n== {name}: failed, exit code {code}. The lines above say why. ==\n")
+            if self._work_log:
+                self.ui.say(f"Every line it printed: {self._work_log}\n")
+            self.set_status(f"{name} failed (exit {code}). The reason is in the log.")
+            if failed:
+                self.ui.error("Halo: DCE", failed)
         self.ui.refresh()
 
     def get_tools(self):
-        try:
-            self.L.offer_missing(self.grab(), self.ask)
-            if not self.L.bba_tool(self.current()) and self.ui.yes_no("Halo: DCE", "Get dc-tool-ip and the dcload-ip loader disc, to boot on a Dreamcast over the Broadband Adapter?"):
-                self.set_status("Building dc-tool-ip and the loader disc...")
-                rc = self.L.bba_setup()
-                self.set_status("dc-tool-ip ready; the loader disc is dcload-ip.cdi in the output folder." if rc == 0 else "dc-tool-ip was not built: see build/bba/*.log.")
-        finally:
-            self.reload_after_install()
+        if not self._can_start_work():
+            return
+        cfg = self.grab()
+
+        def work(emit, ask):   # the missing tools, then staging's Broadband Adapter step: asked and built on the worker, its output in the log
+            code = self.L.install_missing(cfg, emit) or 0   # every missing tool, no question per tool; what is there is skipped
+            if not self.L.bba_tool(cfg) and ask("Get dc-tool-ip and the dcload-ip loader disc, to boot on a Dreamcast over the Broadband Adapter?") == "y":
+                rc = self.L.bba_setup(emit)
+                emit("dc-tool-ip ready; the loader disc is dcload-ip.cdi in the output folder.\n" if rc == 0
+                     else "dc-tool-ip or its loader disc was not built: the line above names the step and its log in build/bba.\n")
+                code = code or (0 if rc == 0 else 1)
+            return code
+        self._run_worker("Fetch Tools", work)
 
     def get_flycast(self):
-        c = self.grab()
-        try:
-            if self.L.run_installer("flycast", c, self.ask):
-                self.ui.error("Halo: DCE", "Flycast was not installed; the reason is in the black console window.")
-        finally:
-            self.reload_after_install()
+        if not self._can_start_work():
+            return
+        cfg = self.grab()
+        self._run_worker("Install Flycast", lambda emit, ask: self.L.run_installer("flycast", cfg, self.L.auto_yes, emit),
+                         failed="Flycast was not installed. The reason is in the log below.")
 
     def fetch_repos(self):
+        if not self._can_start_work():
+            return
         self.grab()
-        if self.ui.yes_no("Halo: DCE", "Clone the public source repos (KallistiOS, SH4DER-PVR with SH4ZAM and KOSMOS Maths, Invader, OpenCE, mkdcdisc) into third_party/?\nNo BIOS or game files are involved."):
-            try:
-                self.L.cmd_repos(None, self.ask)
-            finally:
-                self.reload_after_install()
+
+        def work(emit, ask):
+            emit("Cloning the public source repos (KallistiOS, SH4DER-PVR with SH4ZAM and KOSMOS Maths, Invader, OpenCE, mkdcdisc) "
+                 "into third_party/. No BIOS or game files are involved.\n")
+            return self.L.cmd_repos(None, None, emit, offer_tools=False)
+        self._run_worker("Fetch source repos", work)
+
+    def set_up_everything(self):
+        """One question for the whole queue (the repos, then every missing tool), then the worker runs it with no more dialogs."""
+        if not self._can_start_work():
+            return
+        cfg = self.grab()
+        steps = ["Fetch the source repos"] + [why for _, why in self.L.setup_plan(cfg)]
+        text = ("Set up everything now? These run one after the other and ask nothing more:\n\n- " + "\n- ".join(steps)
+                + "\n\nSome take long: the toolchain build can run an hour or more. The log shows every line.")
+        if self.ui.yes_no("Halo: DCE", text):
+            self._run_worker("Set up everything", lambda emit, ask: self.L.setup_everything(cfg, emit))
+
+    def check_everything(self):
+        self.run_check(self.L.cmd_doctor)
 
     def run_check(self, fn):
+        if not self._can_start_work():
+            return
         self.grab()
-        self.ui.clear_log()
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            try:
-                fn(None)
-            except SystemExit as exc:
-                print(exc)
-        self.ui.say(out.getvalue())
-        self.ui.show_log(True)
-        self.ui.refresh()
+
+        def work(emit, ask):
+            out = _LineWriter(emit)
+            code = 0
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                try:
+                    code = fn(None) or 0   # cmd_doctor returns 1 when a check failed: the status line says so
+                except SystemExit as exc:
+                    print(exc)
+                    code = exc.code if isinstance(exc.code, int) else 1
+            out.flush()
+            return code
+        self._run_worker("Check everything", work)
 
     # ---- the GDemu menu's cover (F-GDEMU-COVER, tools/gdemu_cover.py) ----------------------------------------------------
     def cover_region(self, cfg=None):
@@ -422,6 +688,9 @@ class Controller:
     def start_build(self):
         L = self.L
         if self.building:
+            return
+        if self.worker_busy:
+            self.ui.info("Halo: DCE", "A tool install or check is running. Wait for it to finish, then build.")
             return
         self.set_threads(self.threads())   # what the Build page shows is what the build uses: a build without a saved value would reserve its own default
         c = self.grab()
@@ -533,6 +802,10 @@ class Controller:
             if not self.ui.yes_no("Stop the build?", "Closing the launcher stops the build. Files it is writing may be incomplete: build again before you play."):
                 return False
             self.L.stop_build_now(self.stop)
+        if self.worker_busy:
+            if not self.ui.yes_no("Stop the install or check?", "Closing the launcher stops the tool install or check that is running. What it was writing may be incomplete: run it again."):
+                return False
+            self.L.stop_children()
         self.ui.close()
         return True
 

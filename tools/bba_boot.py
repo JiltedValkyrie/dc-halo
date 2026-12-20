@@ -89,6 +89,7 @@ def setup(cfg):
          f"|| test -f 1st_read/loader.bin", "loader", dict(os.environ))   # the last step (scramble) needs KOS's utils; mkdcdisc scrambles loader.bin itself
     out = Path(cfg.get("DC_OUT") or ROOT / "out") / "dcload-ip.cdi"
     if not out.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)   # mkdcdisc writes the image but does not make its folder
         mk = ROOT / "third_party" / "mkdcdisc" / "build" / "mkdcdisc.exe"
         run([str(mk), "-b", str(DCLOAD / "target-src" / "1st_read" / "loader.bin"), "-n", "DCLOAD-IP", "-o", str(out), "-v", "1"], "loader_disc")
     print(f"bba_boot: dc-tool-ip {TOOL}; loader disc {out} (put it on the GDemu or burn it, boot it, and note the IP it shows)")
@@ -113,7 +114,7 @@ def main(argv=None):
         raise SystemExit("bba_boot: --image and --log are needed")
     tool = Path(cfg.get("DC_TOOL_IP") or TOOL)
     if not tool.is_file():
-        raise SystemExit(f"bba_boot: no dc-tool-ip at {tool}: run python tools/bba_boot.py --setup (the launcher's Get missing tools)")
+        raise SystemExit(f"bba_boot: no dc-tool-ip at {tool}: run python tools/bba_boot.py --setup (the launcher's Fetch Tools)")
     name = Path(a.image).name
     content = a.content or ("both" if "-full-" in name else "multiplayer" if "-mp" in name else "campaign" if name.startswith("halo-dce-v") else cfg.get("BUILD_CONTENT") or "both")   # the image's own name first
     disc = DISC[content]

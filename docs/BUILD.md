@@ -61,7 +61,7 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
    **The window (2026-11-06, F-LAUNCHER-WINDOW):** dark, one accent, a rail (PLAY, BUILD, SETUP, SETTINGS) and the title-screen logo. One fixed size, 1000 x 720 at 100 % (smaller when the desktop is smaller); the log drawer is on the Build page. `launcher/gui_tk.py` draws it, `launcher/controller.py` decides (no Tk), `launcher/launcher_cores.py` holds the cores rules. It has its own minimise and close buttons (a borderless window; any failure keeps the normal frame). The Build page shows **Cores** (`BAKE_RESERVE_THREADS` = logical cores minus the cores used, saved as you press - / +, counted from every logical processor as the bake counts them; the recommendation keeps 4 free from 12 cores up, 2 from 6 to 11, 1 below), the note that a full build takes hours, and after a successful build `Last build on this PC: <time>, <N> cores` (`LAST_BUILD_SECONDS`, `LAST_BUILD_CORES`). A running build shows the step (`Step 4 of 9`) and the elapsed time, never a time left. The rail footer reads the campaign percent from `src/version.h`.
    CLI: `python launcher/launcher.py run` (asks Flycast or Demul when both are found and `EMU` is not saved), `run --emu demul`, `run --console` (Flycast with its serial console saved to a log file, this run only), `run --km` (Flycast with a Dreamcast mouse and keyboard, this run only), or `run "path/to/game.cdi"`.
    Config keys: `EMU=flycast|demul`, `FLYCAST_EXE`, `DC_EMU` (Demul), `FLYCAST_CONSOLE=1|0` (the serial log tick), `FLYCAST_KM=1|0` (the keyboard + mouse tick), `FLYCAST_LOG_DIR` (where those logs go); `setup` finds sibling `flycast*` and `demul*` folders.
-   **Missing tools:** `python launcher/launcher.py install` (or the **Get missing tools** button, or `doctor`'s hints) offers, one question at a time and
+   **Missing tools:** the **Fetch Tools** button installs every missing tool in order with no question and skips what is already there. `python launcher/launcher.py install` (or `doctor`'s hints) offers, one question at a time and
    never silently, to fetch Flycast (the official release zip, or `git clone --recursive` plus cmake), to explain where to get Demul (closed source: no automatic download; official site
    https://demul.emulation64.com/), and to clone and build KallistiOS with its toolchain, SH4DER-PVR and mkdcdisc with the scripts above. Existing folders are never overwritten or deleted. It never downloads a BIOS:
    with `DC_BIOS_DIR` set it offers to COPY your own `dc_boot.bin` into Flycast's `data/`.
@@ -272,7 +272,7 @@ A fresh clone needs no manual git or pip step. Build runs `tools/fresh_deps.py -
 First start on a new PC (#317):
 
 - `dc-halo.bat` needs Python 3.12 or newer. When it is missing, the bat offers winget (`Python.Python.3.12`, for this user; that accepts the Python licence and the winget source terms). Then it makes `dc-halo.exe` (MinGW when present, else Windows' own C# compiler, `launcher/exe/Stub.cs`) and starts it.
-- SETUP > **Get missing tools** asks once for each missing item, in this order:
+- SETUP > **Fetch Tools** installs each missing item with no question (an item that is already there is skipped), in this order:
   - MSYS2 (winget, `C:\msys64`) plus one pacman line (make, git, gcc; plus meson, ninja, autotools, libtool, libiconv and libpng while mkdcdisc is not built);
   - the build Python (`requirements.txt`, with Numba);
   - FFmpeg (winget; the launcher reads the new PATH itself, so no relaunch);

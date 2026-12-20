@@ -14,8 +14,12 @@ Usage:
   python launcher/launcher.py build     # menu assets, then compile and write the disc image
   python launcher/launcher.py run       # start emulator on built image (Flycast first, or --emu demul; --console: Flycast's serial console to a log file; --km: Dreamcast mouse + keyboard)
 """
+import bz2
+import gzip
+import lzma
 import os
 import re
+import zlib
 import hashlib
 import importlib.util
 import json
@@ -23,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -31,6 +36,12 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def console_emit(text):
+    """The console's emit: the text as it is (every line the fetches and installs send already ends in a newline). Defined before its
+    first use: the default argument of emit=console_emit is read when each function is defined."""
+    print(text, end="")
 
 
 _LOCK_MODULES = {}
@@ -646,9 +657,10 @@ def bba_tool(cfg):
     return p if p.is_file() else None
 
 
-def bba_setup():
-    """tools/bba_boot.py --setup, hidden: dcload-ip's source, dc-tool-ip.exe and the loader disc. Its exit code."""
-    return subprocess.call([build_python(), str(BBA_BOOT), "--setup"], cwd=ROOT, creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+def bba_setup(emit=console_emit):
+    """tools/bba_boot.py --setup, hidden: dcload-ip's source, dc-tool-ip.exe and the loader disc. Its lines go to emit, so the step that
+    failed and its log file are named in the window. Its exit code."""
+    return run_command("dc-tool-ip and the loader disc", [build_python(), str(BBA_BOOT), "--setup"], emit)
 
 
 def bba_boot(image, log):
@@ -782,17 +794,18 @@ def refresh_path(read=None):
     os.environ["PATH"] = ";".join(have + [x for x in fresh if x not in have])
 
 
-def winget(package, what, run=subprocess.call):
-    """winget install of one package; raises ValueError naming what failed."""
+def winget(package, what, run=None, emit=console_emit):
+    """winget install of one package; raises ValueError naming what failed. Its lines go to emit (the window's log)."""
     if not shutil.which("winget"):
-        raise ValueError(f"winget is not on this PC: install {what} by hand, then Get missing tools again.")
-    code = run(["winget", "install", "--id", package, "-e", "--accept-package-agreements", "--accept-source-agreements"])
+        raise ValueError(f"winget is not on this PC: install {what} by hand, then Fetch Tools again.")
+    argv = ["winget", "install", "--id", package, "-e", "--accept-package-agreements", "--accept-source-agreements"]
+    code = run(argv) if run else run_command(f"winget install {package}", argv, emit)
     if code:
         raise ValueError(f"winget stopped with exit code {code}: {what} was not installed.")
     refresh_path()
 
 
-def install_msys2(cfg, ask=input):
+def install_msys2(cfg, ask=input, emit=console_emit):
     """One question: MSYS2 (winget, default C:/msys64) when it is missing, then MSYS2_PACKAGES with one pacman line."""
     root = msys2_root()
     missing = msys2_missing_packages(root)
@@ -804,37 +817,57 @@ def install_msys2(cfg, ask=input):
     if not confirm(question, ask):
         return None
     if not bash_there:
-        winget("MSYS2.MSYS2", "MSYS2")
+        winget("MSYS2.MSYS2", "MSYS2", emit=emit)
         if not (root / "usr" / "bin" / "bash.exe").is_file():
-            raise ValueError(f"MSYS2 is not at {root} after winget: install it from https://www.msys2.org, then Get missing tools again.")
-    code = msys_bash("pacman -S --needed --noconfirm " + " ".join(missing if bash_there else MSYS2_PACKAGES), kos_env(cfg))
+            raise ValueError(f"MSYS2 is not at {root} after winget: install it from https://www.msys2.org, then Fetch Tools again.")
+    code = msys_bash("pacman -S --needed --noconfirm " + " ".join(missing if bash_there else MSYS2_PACKAGES), kos_env(cfg), emit, label="pacman (MSYS2 packages)")
     if code:
         raise ValueError(f"pacman stopped with exit code {code}: the lines above say why.")
     return None
 
 
-def install_build_python(cfg, ask=input):
+def install_build_python(cfg, ask=input, emit=console_emit):
     if build_env_ready():
         return None
     if confirm("Set up the build Python now (tools/setup_build_venv.py: requirements.txt, with Numba for a faster bake)?", ask):
-        if subprocess.call([sys.executable, str(BUILD_VENV_SETUP)]):
+        if run_command("Set up the build Python", [sys.executable, str(BUILD_VENV_SETUP)], emit):
             raise ValueError("The build Python setup failed: the lines above say why.")
     return None
 
 
-def install_ffmpeg(cfg, ask=input):
+def install_ffmpeg(cfg, ask=input, emit=console_emit):
     if shutil.which("ffmpeg"):
         return None
     if confirm("Install FFmpeg with winget (winget install Gyan.FFmpeg)?", ask):
-        winget("Gyan.FFmpeg", "FFmpeg")
+        winget("Gyan.FFmpeg", "FFmpeg", emit=emit)
     return None
 
 
-def install_exe(cfg, ask=input):
+def install_git(cfg, ask=input, emit=console_emit):
+    """Git for Windows (winget): fetching the source repos needs it. Asked first."""
+    if shutil.which("git"):
+        return None
+    if confirm("Install Git with winget (winget install Git.Git)?", ask):
+        winget("Git.Git", "Git", emit=emit)
+        if not shutil.which("git"):
+            raise ValueError("Git was installed, but this window cannot see it yet: close the launcher, open it again, then run Fetch Tools.")
+    return None
+
+
+def install_gh(cfg, ask=input, emit=console_emit):
+    """GitHub CLI (gh), for updates from GitHub. Offered by Fetch Tools, never required; winget, asked first."""
+    if shutil.which("gh"):
+        return None
+    if confirm("Install the GitHub CLI (gh) with winget (winget install GitHub.cli)?", ask):
+        winget("GitHub.cli", "GitHub CLI", emit=emit)
+    return None
+
+
+def install_exe(cfg, ask=input, emit=console_emit):
     if (ROOT / "dc-halo.exe").is_file():
         return None
     if confirm("Make dc-halo.exe (tools/build_launcher_exe.py: no download)?", ask):
-        if subprocess.call([sys.executable, str(BUILD_LAUNCHER_EXE)]):
+        if run_command("Make dc-halo.exe", [sys.executable, str(BUILD_LAUNCHER_EXE)], emit):
             raise ValueError("dc-halo.exe was not made: build/launcher-exe/build.log says why. dc-halo.bat works meanwhile.")
     return None
 
@@ -859,7 +892,7 @@ def safe_members(names):
     return list(names)
 
 
-def install_flycast_release(dest, ask=input, fetch_json=_fetch_json, download=_download):
+def install_flycast_release(dest, ask=input, fetch_json=_fetch_json, download=_download, emit=console_emit):
     """Download the official Windows release zip of Flycast into `dest` (a portable install). Returns flycast.exe.
 
     The zip is fetched into a new temp folder, listed and hashed, and only extracted after a yes; a file that already
@@ -875,12 +908,12 @@ def install_flycast_release(dest, ask=input, fetch_json=_fetch_json, download=_d
     work = Path(tempfile.mkdtemp(prefix="flycast-dl-"))
     try:
         archive = work / asset["name"]
-        print(f"Downloading {release.get('tag_name', '?')}: {asset['browser_download_url']}")
+        emit(f"Downloading {release.get('tag_name', '?')}: {asset['browser_download_url']}\n")
         try:
             download(asset["browser_download_url"], archive)
         except (urllib.error.URLError, OSError) as exc:
             raise ValueError(f"The Flycast download failed ({exc}). Check your internet connection and try again.") from exc
-        print("sha256", hashlib.sha256(archive.read_bytes()).hexdigest(), "(not signed by the project; compare with the release page)")
+        emit(f"sha256 {hashlib.sha256(archive.read_bytes()).hexdigest()} (not signed by the project; compare with the release page)\n")
         try:
             archive_file = zipfile.ZipFile(archive)
         except zipfile.BadZipFile as exc:
@@ -894,22 +927,23 @@ def install_flycast_release(dest, ask=input, fetch_json=_fetch_json, download=_d
             clash = [n for n in names if (dest / n).exists()]
             if clash:
                 raise ValueError(f"{dest} already has {', '.join(clash[:3])}: not overwriting. Choose another folder.")
-            print("Contents:", ", ".join(names))
+            emit("Contents: " + ", ".join(names) + "\n")
             if not confirm(f"Extract into {dest}?", ask):
                 raise ValueError("Cancelled; nothing installed.")
             dest.mkdir(parents=True, exist_ok=True)
             for n in names:
                 z.extract(n, dest)
-        print(f"Archive kept in {work} (recycle it by hand when you like).")
+        emit(f"Archive kept in {work} (recycle it by hand when you like).\n")
         return dest / exe_name
     except ValueError:
-        print(f"The download is kept in {work} (recycle it by hand when you like).")
+        emit(f"The download is kept in {work} (recycle it by hand when you like).\n")
         raise
 
 
-def install_flycast_build(dest, ask=input, run=subprocess.call):
+def install_flycast_build(dest, ask=input, run=None, emit=console_emit):
     """Clone Flycast with its submodules and build it with CMake (long; needs a C++ compiler). Returns the exe or None."""
     dest = Path(dest)
+    run = run or (lambda argv: run_command("Flycast source build", argv, emit))
     if not shutil.which("git") or not shutil.which("cmake"):
         raise ValueError("A source build needs git and cmake on PATH (and Visual Studio 2022 or MinGW). Use the release download instead.")
     if not confirm(f"Build Flycast from source in {dest}? Fetches many submodules (hundreds of MB) and takes a long time.", ask):
@@ -928,7 +962,7 @@ def install_flycast_build(dest, ask=input, run=subprocess.call):
     return next(build.rglob("flycast.exe"), None) or next(build.rglob("flycast"), None)
 
 
-def offer_flycast_bios(exe, cfg, ask=input):
+def offer_flycast_bios(exe, cfg, ask=input, emit=console_emit):
     """Offer to COPY the maintainer's own Dreamcast boot ROM into Flycast's data/ (never moves, never overwrites)."""
     exe = Path(exe)
     if flycast_bios(exe):
@@ -936,7 +970,7 @@ def offer_flycast_bios(exe, cfg, ask=input):
     src_dir = cfg.get("DC_BIOS_DIR") or ""
     src = next((Path(src_dir) / n for n in FLYCAST_BIOS if src_dir and (Path(src_dir) / n).is_file()), None)
     if not src:
-        print(f"Flycast: put YOUR OWN Dreamcast boot ROM named dc_boot.bin in {exe.parent / 'data'} (the launcher never downloads a BIOS).")
+        emit(f"Flycast: put YOUR OWN Dreamcast boot ROM named dc_boot.bin in {exe.parent / 'data'} (the launcher never downloads a BIOS).\n")
         return None
     target = exe.parent / "data" / "dc_boot.bin"
     if confirm(f"Copy {src} to {target}?", ask):
@@ -946,14 +980,14 @@ def offer_flycast_bios(exe, cfg, ask=input):
     return None
 
 
-def explain_demul():
-    print("Demul is closed source and cannot be fetched automatically by this launcher.\n"
-          f"  Download it yourself from {DEMUL_URL}\n"
-          f"  and unpack it beside this repository (e.g. {ROOT.parent / 'demul'}), then set DC_EMU to demul.exe in setup.")
+def explain_demul(emit=console_emit):
+    emit("Demul is closed source and cannot be fetched automatically by this launcher.\n"
+         f"  Download it yourself from {DEMUL_URL}\n"
+         f"  and unpack it beside this repository (e.g. {ROOT.parent / 'demul'}), then set DC_EMU to demul.exe in setup.\n")
 
 
-def msys_bash(command, env=None):
-    """Run a shell command in MSYS2 MINGW64 (the build scripts need it); returns the exit code."""
+def msys_bash(command, env=None, emit=console_emit, label="MSYS2 command"):
+    """Run a shell command in MSYS2 MINGW64 (the build scripts need it); returns the exit code. Its lines go to emit."""
     root = Path((env or {}).get("MSYS2_ROOT") or os.environ.get("MSYS2_ROOT") or "C:/msys64")
     bash = root / "usr" / "bin" / "bash.exe"
     if not bash.is_file():
@@ -961,89 +995,126 @@ def msys_bash(command, env=None):
     full = dict(os.environ)
     full.update(env or {})
     full.update({"MSYSTEM": "MINGW64", "CHERE_INVOKING": "1", "LANG": "C"})
-    return subprocess.call([str(bash), "-lc", command], env=full)
+    return run_command(label, [str(bash), "-lc", command], emit, env=full)
 
 
-def clone_repo(name):
-    """Clone one public source repo with tools/setup-repos.ps1 (it keeps existing folders and never overwrites)."""
+def clone_repo(name, emit=console_emit):
+    """Clone one public source repo with tools/setup-repos.ps1 (it keeps existing folders and never overwrites). Its lines go to emit."""
     script = ROOT / "tools" / "setup-repos.ps1"
-    return subprocess.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Only", name])
+    return run_command(f"Clone {name}", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Only", name], emit)
 
 
-def _ps(script, cfg):
-    return subprocess.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools" / script)], env=kos_env(cfg))
+def _ps(script, cfg, emit=console_emit):
+    return run_command(f"tools/{script}", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools" / script)], emit, env=kos_env(cfg))
 
 
-def install_kos(cfg, ask=input):
+def archive_is_complete(path):
+    """True when the archive reads to its end. A download that was stopped leaves a short file, and the toolchain build takes any
+    file that exists for a finished download: it never fetches the rest, it only fails to unpack it."""
+    opener = {".xz": lzma.open, ".gz": gzip.open, ".bz2": bz2.open}.get(Path(path).suffix)
+    if opener is None:
+        return True
+    try:
+        with opener(path, "rb") as stream:
+            while stream.read(1 << 20):
+                pass
+    except (EOFError, OSError, lzma.LZMAError, zlib.error):
+        return False
+    return True
+
+
+def set_aside_incomplete_downloads(folder, emit=console_emit):
+    """Rename every incomplete archive in `folder` to NAME.partial (nothing is deleted), so the build downloads it again."""
+    folder = Path(folder)
+    for path in sorted(folder.glob("*.tar.*")) if folder.is_dir() else []:
+        if archive_is_complete(path):
+            continue
+        moved, n = path.with_name(path.name + ".partial"), 1
+        while moved.exists():
+            moved, n = path.with_name(f"{path.name}.partial{n}"), n + 1
+        size = path.stat().st_size / 1e6
+        path.rename(moved)
+        emit(f"{path.name} is incomplete ({size:.1f} MB: an earlier download was stopped). Moved to {moved.name}; it downloads again.\n")
+
+
+def install_kos(cfg, ask=input, emit=console_emit):
     kos = ROOT / "third_party" / "KallistiOS"
     if not (kos / "kernel").is_dir() and confirm("Clone KallistiOS into third_party/?", ask):
-        clone_repo("KallistiOS")
+        if clone_repo("KallistiOS", emit):
+            raise ValueError("Cloning KallistiOS failed: the lines above say why.")
     if not (kos / "kernel").is_dir():
         return None
     cfg = dict(cfg, KOS_BASE=str(kos))
     if not guess(cfg).get("KOS_CC_BASE") and confirm(
             "Build the sh-elf toolchain (dc-chain, MSYS2)? It downloads and compiles GCC: a very long run (an hour or more).", ask):
-        _ps("build-toolchain.ps1", cfg)
+        set_aside_incomplete_downloads(kos / "utils" / "kos-chain", emit)
+        if _ps("build-toolchain.ps1", cfg, emit):
+            raise ValueError("The sh-elf toolchain build failed: the lines above say why.")
     cfg.update({k: v for k, v in guess(cfg).items() if k == "KOS_CC_BASE"})
     if cfg.get("KOS_CC_BASE") and not (kos / "lib" / "dreamcast" / "libkallisti.a").exists() and confirm(
             "Build KallistiOS (tools/build-kos.ps1)?", ask):
-        _ps("build-kos.ps1", cfg)
+        if _ps("build-kos.ps1", cfg, emit):
+            raise ValueError("The KallistiOS build failed: the lines above say why.")
     return cfg
 
 
-def install_sh4zam(cfg, ask=input):
+def install_sh4zam(cfg, ask=input, emit=console_emit):
     if not (ROOT / "third_party" / "SH4DER-PVR" / "third_party" / "sh4zam" / "source").is_dir() and confirm("Clone SH4DER-PVR (with its SH4ZAM and KOSMOS Maths) into third_party/?", ask):
-        clone_repo("SH4DER-PVR")
+        if clone_repo("SH4DER-PVR", emit):
+            raise ValueError("Cloning SH4DER-PVR failed: the lines above say why.")
     if not cfg.get("KOS_BASE"):
         raise ValueError("SH4ZAM builds with KallistiOS: run 'install kos' first (KOS_BASE is not set).")
     if confirm("Build SH4ZAM (tools/build-sh4zam.sh, MSYS2)?", ask):
         script = (ROOT / "tools" / "build-sh4zam.sh").as_posix()
-        msys_bash(f"bash \"$(cygpath -u '{script}')\"", {k: v for k, v in cfg.items() if v})
+        if msys_bash(f"bash \"$(cygpath -u '{script}')\"", {k: v for k, v in cfg.items() if v}, emit, label="Build SH4ZAM"):
+            raise ValueError("The SH4ZAM build failed: the lines above say why.")
     return None
 
 
-def install_mkdcdisc(cfg, ask=input):
+def install_mkdcdisc(cfg, ask=input, emit=console_emit):
     src = ROOT / "third_party" / "mkdcdisc"
     if not (src / "meson.build").is_file() and confirm("Clone mkdcdisc into third_party/?", ask):
-        clone_repo("mkdcdisc")
+        if clone_repo("mkdcdisc", emit):
+            raise ValueError("Cloning mkdcdisc failed: the lines above say why.")
     if not (src / "meson.build").is_file():
         return None
     if (src / "build").exists():
-        print(f"mkdcdisc: {src / 'build'} exists; not touching it.")
+        emit(f"mkdcdisc: {src / 'build'} exists; not touching it.\n")
         return None
     if confirm("Build mkdcdisc with meson and ninja (MSYS2 MINGW64; needs meson and libisofs, see its BUILDING.md)?", ask):
-        msys_bash(f"cd \"$(cygpath -u '{src.as_posix()}')\" && meson setup build && ninja -C build")
+        if msys_bash(f"cd \"$(cygpath -u '{src.as_posix()}')\" && meson setup build && ninja -C build", emit=emit, label="Build mkdcdisc"):
+            raise ValueError("The mkdcdisc build failed: the lines above say why.")
     return None
 
 
-def install_flycast(cfg, ask=input):
+def install_flycast(cfg, ask=input, emit=console_emit):
     """Offer the release download (default) or a source build; records FLYCAST_EXE in config/config.local."""
     dest = ROOT.parent / "flycast"
-    print("Flycast is the default emulator (open source, GPL-2.0).")
+    emit("Flycast is the default emulator (open source, GPL-2.0).\n")
     choice = ask("Install Flycast: 1) official release zip (small, recommended)  2) build from source (long)  3) cancel [1]: ").strip() or "1"
     exe = None
     if choice == "1":
         if dest.exists() and any(dest.iterdir()):
-            print(f"{dest} exists; the release is extracted into it only if no file clashes.")
-        exe = install_flycast_release(dest, ask)
+            emit(f"{dest} exists; the release is extracted into it only if no file clashes.\n")
+        exe = install_flycast_release(dest, ask, emit=emit)
     elif choice == "2":
-        exe = install_flycast_build(dest, ask)
+        exe = install_flycast_build(dest, ask, emit=emit)
     if exe:
         cfg["FLYCAST_EXE"] = str(exe)
         save({**load_file(), "FLYCAST_EXE": str(exe)})
-        offer_flycast_bios(exe, cfg, ask)
+        offer_flycast_bios(exe, cfg, ask, emit)
     return exe
 
 
 INSTALLERS = {"msys2": install_msys2, "build-python": install_build_python, "ffmpeg": install_ffmpeg, "flycast": install_flycast, "kos": install_kos,
-              "sh4zam": install_sh4zam, "mkdcdisc": install_mkdcdisc, "exe": install_exe}
+              "sh4zam": install_sh4zam, "mkdcdisc": install_mkdcdisc, "exe": install_exe, "gh": install_gh, "git": install_git}
 
 
-def run_installer(name, cfg, ask=input):
+def run_installer(name, cfg, ask=input, emit=console_emit):
     try:
-        result = INSTALLERS[name](cfg, ask)
+        result = INSTALLERS[name](cfg, ask, emit)
     except (OSError, ValueError, urllib.error.URLError) as exc:
-        print(f"install {name} failed: {exc}", file=sys.stderr)
+        emit(f"install {name} failed: {exc}\n")
         return 1
     if isinstance(result, dict):   # KOS: remember the paths it found
         found = {k: v for k, v in result.items() if k in ("KOS_BASE", "KOS_CC_BASE")}
@@ -1052,16 +1123,69 @@ def run_installer(name, cfg, ask=input):
     return 0
 
 
-def offer_missing(cfg, ask=input):
-    """Walk the missing tools and ask about each one; never silent."""
-    todo = missing_tools(cfg)
+def offer_missing(cfg, ask=input, emit=console_emit):
+    """Walk the missing tools and ask about each one; never silent. Every line goes to emit (the window's log, or the console).
+    Returns 1 when an install failed, else 0. GitHub CLI (gh) comes last: offered while it is missing, never required."""
+    todo = setup_plan(cfg)
     if not todo:
-        print("Nothing missing that the launcher can fetch.")
+        emit("Nothing missing that the launcher can fetch.\n")
+    code = 0
     for name, why in todo:
         if confirm(f"Missing: {why}. Set up {name} now?", ask):
-            run_installer(name, cfg, ask)
+            code |= run_installer(name, cfg, ask, emit)
     if not any(emulator_exe(cfg, e) for e in EMULATORS):
-        explain_demul()
+        explain_demul(emit)
+    return code
+
+
+def setup_plan(cfg):
+    """(install name, why) for every tool Set up everything installs, in order: Git (the repos need it), the missing tools, GitHub CLI (gh)."""
+    git = [] if shutil.which("git") else [("git", "Git, which fetching the source repos needs")]
+    gh = [] if shutil.which("gh") else [("gh", "GitHub CLI (gh), for updates from GitHub")]
+    return git + missing_tools(cfg) + gh
+
+
+def auto_yes(prompt):
+    """The answer to every question an installer asks when it runs without one: yes; Flycast takes the release zip, never the long source build."""
+    return "1" if prompt.startswith("Install Flycast") else "y"
+
+
+def install_missing(cfg, emit=console_emit, skip=()):
+    """Install every tool that is missing, one after the other, with no questions. A tool that is already there is not in the plan, so it is
+    skipped. Stops at the first install that fails. Returns 0 or that install's exit code."""
+    plan = [(name, why) for name, why in setup_plan(cfg) if name not in skip]
+    if not plan:
+        emit("Every tool the launcher can fetch is already set up.\n")
+        return 0
+    for name, why in plan:
+        emit(f"\n=== {why} ===\n")
+        code = run_installer(name, cfg, auto_yes, emit)
+        if code:
+            emit(f"\nStopped at: {why}. The lines above say why.\n")
+            return code
+    emit("\nEvery tool the launcher can fetch is set up.\n")
+    return 0
+
+
+def setup_everything(cfg, emit=console_emit):
+    """The queue behind Set up everything: fetch the repos, then install every missing tool, one after the other with no questions
+    (the caller asked once for the whole queue). Stops at the first step that fails. Returns 0 or that step's exit code."""
+    if not shutil.which("git"):   # the repos come from git: it goes first
+        emit("\n=== Git, which fetching the source repos needs ===\n")
+        code = run_installer("git", cfg, auto_yes, emit)
+        if code:
+            emit("\nSet up stopped: Git is not installed. The lines above say why.\n")
+            return code
+    script = ROOT / "tools" / "setup-repos.ps1"
+    code = run_command("Fetch source repos", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)], emit)
+    if code:
+        emit("\nSet up stopped: the source repos were not fetched. The lines above say why.\n")
+        return code
+    cfg = load()
+    for k, v in guess(cfg).items():
+        if not cfg.get(k):
+            cfg[k] = v
+    return install_missing(cfg, emit, skip=("git",))   # git is done above; this window may not see it on PATH yet
 
 
 def cmd_install(args):
@@ -1072,8 +1196,7 @@ def cmd_install(args):
             cfg[k] = v
     names = [a.lower() for a in args or []]
     if not names:
-        offer_missing(cfg)
-        return 0
+        return offer_missing(cfg)
     code = 0
     for n in names:
         if n == "demul":
@@ -1087,22 +1210,25 @@ def cmd_install(args):
 
 
 
-def cmd_repos(_, ask=None):
-    """Fetch public source dependencies only; game images and BIOS stay user supplied. `ask` replaces input() (the window passes its dialogs)."""
+def cmd_repos(_, ask=None, emit=console_emit, offer_tools=True):
+    """Fetch public source dependencies only; game images and BIOS stay user supplied. `ask` replaces input() (the window passes its dialogs);
+    `emit` gets every line of the fetch (the window's log, or the console). offer_tools=False: the repos only, no questions after them."""
     script = ROOT / "tools" / "setup-repos.ps1"
-    code = subprocess.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                            "-File", str(script)])
-    if code == 0 and (ask or sys.stdin.isatty()):
-        print("\nThe libraries are cloned. The launcher can also build them and fetch an emulator; it asks before every step.")
-        offer_missing(load(), ask or input)
+    code = run_command("Fetch source repos", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)], emit)
+    if code == 0 and offer_tools and (ask or sys.stdin.isatty()):
+        emit("\nThe libraries are cloned. The launcher can also build them and fetch an emulator; it asks before every step.\n")
+        return offer_missing(load(), ask or input, emit)   # 1 when an offered install failed
     return code
 
 
 def missing_build_deps(cfg):
     """[(install name, why)] of what a build step needs and this machine lacks: Python packages, FFmpeg, mkdcdisc.
-    The names are `pip:<package>`, `ffmpeg` or an INSTALLERS key."""
-    out = [(f"pip:{package}", f"Python package {package}") for module, package in PY_REQUIREMENTS
-           if importlib.util.find_spec(module) is None]
+    The names are `pip:<package>`, `ffmpeg` or an INSTALLERS key. The Python packages are the build Python's: while it imports them
+    all, the launcher's own interpreter (which runs no asset tool) is not asked."""
+    out = []
+    if not build_env_ready():
+        out = [(f"pip:{package}", f"Python package {package}") for module, package in PY_REQUIREMENTS
+               if importlib.util.find_spec(module) is None]
     if not shutil.which("ffmpeg"):
         out.append(("ffmpeg", "FFmpeg"))
     if not mkdcdisc_found():
@@ -1144,7 +1270,7 @@ def install_build_dep(name, cfg, ask=input, say=print):
         if not confirm("The asset bake needs the host gcc (MinGW). Install it with MSYS2's pacman (pacman -S --needed mingw-w64-x86_64-gcc)?", ask):
             return False
         try:
-            code = msys_bash("pacman -S --needed --noconfirm mingw-w64-x86_64-gcc", kos_env(cfg))
+            code = msys_bash("pacman -S --needed --noconfirm mingw-w64-x86_64-gcc", kos_env(cfg), emit=say, label="pacman (mingw gcc)")
         except ValueError as exc:
             say(f"{exc}\n")
             return False
@@ -1152,7 +1278,7 @@ def install_build_dep(name, cfg, ask=input, say=print):
     if name == "mkdcdisc":
         if not confirm("A build step needs mkdcdisc. Set it up now (clone and build)?", ask):
             return False
-        return run_installer("mkdcdisc", cfg, ask) == 0 and mkdcdisc_found()
+        return run_installer("mkdcdisc", cfg, ask, say) == 0 and mkdcdisc_found()
     if name == "ffmpeg" and shutil.which("winget"):
         if not confirm("A build step needs FFmpeg. Install it with winget (winget install Gyan.FFmpeg)?", ask):
             return False
@@ -1324,9 +1450,32 @@ def cap_cores(say=print):
     return n
 
 
+CURL_RC = """# written by the launcher for every toolchain download: one that stops moving is dropped and tried again from where it was
+# (curl -C -), the script's next mirror follows, and after that the step fails with curl's message instead of waiting for ever
+speed-limit = 20480
+speed-time = 30
+connect-timeout = 20
+retry = 6
+retry-delay = 3
+retry-all-errors
+"""
+
+
+def curl_home():
+    """The folder curl reads its .curlrc from (CURL_HOME): the toolchain build downloads GCC and more with plain curl, which has no
+    stall timeout of its own."""
+    folder = ROOT / "build" / "curl-home"
+    rc = folder / ".curlrc"
+    if not rc.is_file() or rc.read_text(encoding="utf-8") != CURL_RC:
+        folder.mkdir(parents=True, exist_ok=True)
+        rc.write_text(CURL_RC, encoding="utf-8", newline="\n")
+    return folder.as_posix()
+
+
 def kos_env(cfg):
     env = dict(os.environ)
     env.update({k: v for k, v in cfg.items() if v})
+    env.setdefault("CURL_HOME", curl_home())
     try:
         n = bake_limits().budget(reserve=env.get("BAKE_RESERVE_THREADS") or None)
     except ValueError:
@@ -1388,7 +1537,7 @@ def prepare_build_env(cfg, ask=input, say=print, run_step=None):
             say(f"Not installed: {why}. Fix by hand: {build_dep_fix(name)}\n")
     left = [why for name, why in missing_build_deps(cfg) if not (name.startswith("pip:") and use_venv)]
     if left:   # #317: never a build with something missing (it would stop after a long step); SETUP offers each one
-        raise RuntimeError(f"The build needs {', '.join(left)}. SETUP > Get missing tools installs them, then Build again.")
+        raise RuntimeError(f"The build needs {', '.join(left)}. SETUP > Fetch Tools installs them, then Build again.")
 
 
 def build_problem(cfg):
@@ -1408,7 +1557,7 @@ def build_problem(cfg):
         return f"KallistiOS at {cfg['KOS_BASE']} is not built yet. Run: {L} install kos"
     if os.name == "nt" and msys2_missing_packages():   # #317: the build never starts with a prerequisite missing; SETUP offers it in one question
         return (f"MSYS2 or its build packages are missing ({', '.join(msys2_missing_packages()[:3])}, ...). "
-                f"SETUP > Get missing tools installs them (or: {L} install msys2).")
+                f"SETUP > Fetch Tools installs them (or: {L} install msys2).")
     content = build_content(cfg)
     campaign, multiplayer = content in ("campaign", "both"), content in ("multiplayer", "both")
     discs = ROOT / "assets_build" / "discs"
@@ -1761,6 +1910,53 @@ def _run_step(argv, env, emit, popen, on_proc, stopped):
     return proc.wait()
 
 
+_CHILDREN = set()   # the children run_command started and has not finished: closing the window ends them
+_CHILDREN_LOCK = threading.Lock()
+
+
+def _popen(argv, **kw):
+    """subprocess.Popen for the fetches and installs. On Windows no black console window opens: the lines come back through the pipe."""
+    if os.name == "nt":
+        kw.setdefault("creationflags", subprocess.CREATE_NO_WINDOW)
+    return subprocess.Popen(argv, **kw)
+
+
+CHILD_LINE = "\x1f"   # starts every line a child printed, for an emit that sets marks_children: the window keeps errors and drops the rest
+
+
+def run_command(label, argv, emit=console_emit, env=None, popen=None):
+    """Run one command and send each output line to emit(text); returns its exit code. The window has no console, so a child started
+    without a pipe showed nothing: every fetch and install goes through here. GIT_TERMINAL_PROMPT=0: git never waits for a password.
+    An emit with marks_children set gets the child's lines behind CHILD_LINE; the header and the result line carry no mark."""
+    full = dict(os.environ)
+    full.update(env or {})
+    full["GIT_TERMINAL_PROMPT"] = "0"
+    started = {}
+
+    def register(proc):
+        started["proc"] = proc
+        with _CHILDREN_LOCK:
+            _CHILDREN.add(proc)
+    emit(f"\n== {label} ==\n")
+    child_emit = (lambda line: emit(CHILD_LINE + line)) if getattr(emit, "marks_children", False) else emit
+    try:
+        code = _run_step(argv, full, child_emit, popen or _popen, register, lambda: False)
+    finally:
+        with _CHILDREN_LOCK:
+            _CHILDREN.discard(started.get("proc"))
+    outcome = "done" if code == 0 else f"failed, exit code {code}"
+    emit(f"== {label}: {outcome} ==\n")
+    return code
+
+
+def stop_children():
+    """Closing the window: end every child a fetch or an install still runs, with its whole tree (taskkill /T on Windows)."""
+    with _CHILDREN_LOCK:
+        procs = list(_CHILDREN)
+    for proc in procs:
+        stop_tree(proc)
+
+
 def run_streaming(steps, env, emit, popen=subprocess.Popen, on_proc=None, stopped=lambda: False, recover=None, guard=None):
     """Run [(label, argv)] one after another, sending every output line to emit(text). Returns 0, the first failing exit
     code, or STOPPED when `stopped()` turned true (on_proc(proc) hands the running process to whoever may stop it).
@@ -1874,7 +2070,21 @@ def cmd_gui(args):
                 return globals()[name]
             except KeyError:
                 raise AttributeError(name) from None
-    return view.run(lambda ui: controller.Controller(Logic(), ui), version_text=controller.version_label(ROOT / "src" / "version.h"), hidden=GUI_HIDDEN, page=page)
+    code = view.run(lambda ui: controller.Controller(Logic(), ui), version_text=controller.version_label(ROOT / "src" / "version.h"), hidden=GUI_HIDDEN, page=page)
+    if not GUI_HIDDEN:
+        _end_process(code)
+    return code
+
+
+def _end_process(code):
+    """The window is closed: the process ends with it. pythonw has no console to show a hang, and a thread or handle left behind
+    kept the process alive after its window was gone."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except (AttributeError, OSError, ValueError):
+            pass
+    os._exit(code)
 
 
 HELP = f"""Halo: DCE launcher. First time? Run 'setup', then follow the line that says Next.

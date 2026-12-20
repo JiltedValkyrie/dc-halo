@@ -287,6 +287,16 @@ class FootstepTypes(unittest.TestCase):
         expected = [GRATE_TYPE, cc.MATERIAL_NONE, c2.H2_FOOT_DEFAULT, c2.H2_FOOT_DEFAULT]
         self.assertEqual(c2.h2_foot_types(shaders), expected)
 
+    def test_more_shaders_than_the_material_field_holds_keep_every_surface_type(self):
+        kinds = [GRATE_TYPE, cc.MATERIAL_NONE, c2.H2_FOOT_DEFAULT]
+        types = [kinds[n % 3] for n in range(64)] + [c2.H2_FOOT_DEFAULT]
+        surf = [(n, 0, 0, 0, n) for n in range(65)] + [(9, 0, 0, 0, -1)]
+        table, rows = c2.compact_foot_types(types, surf)
+        self.assertLess(len(table), cf.MAT_NONE)
+        self.assertEqual([table[row[4]] for row in rows[:65]], types)   # each surface keeps its type
+        self.assertEqual(rows[65][4], -1)                                 # a surface with no material stays none
+        self.assertEqual([row[:4] for row in rows], [row[:4] for row in surf])
+
 
 if __name__ == "__main__":
     unittest.main()

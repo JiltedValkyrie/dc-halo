@@ -53,11 +53,11 @@ foreach ($Repo in $Repos) {
         if ($Repo.Ref -match '^[0-9a-f]{40}$') {   # a commit: --branch cannot name it; fetch that one commit and check it out (tools/fresh_deps.py clone)
             $Part = "$Destination.part"   # built beside the folder, renamed into place only when the checkout worked; a failed run leaves only .part, reused next time
             & git init -q $Part
-            if ($LASTEXITCODE -eq 0) { & git -C $Part fetch --depth 1 $Repo.Url $Repo.Ref }
+            if ($LASTEXITCODE -eq 0) { & git -C $Part fetch --progress --depth 1 $Repo.Url $Repo.Ref }
             if ($LASTEXITCODE -eq 0) { & git -C $Part checkout -q -f --detach FETCH_HEAD }   # -f / --force: check out over files a stopped run left in .part
-            if ($LASTEXITCODE -eq 0 -and $Repo.Submodules) { & git -C $Part submodule update --init --force --depth 1 -- @($Repo.Submodules) }   # only these, each at the commit the pinned commit records
+            if ($LASTEXITCODE -eq 0 -and $Repo.Submodules) { & git -C $Part submodule update --progress --init --force --depth 1 -- @($Repo.Submodules) }   # only these, each at the commit the pinned commit records
             if ($LASTEXITCODE -eq 0) { Rename-Item -LiteralPath $Part -NewName (Split-Path -Leaf $Destination) }
-        } elseif ($Repo.Ref) { & git clone --depth 1 --branch $Repo.Ref $Repo.Url $Destination } else { & git clone --depth 1 $Repo.Url $Destination }
+        } elseif ($Repo.Ref) { & git clone --progress --depth 1 --branch $Repo.Ref $Repo.Url $Destination } else { & git clone --progress --depth 1 $Repo.Url $Destination }
         if ($LASTEXITCODE -ne 0) {
             if (Test-Path -LiteralPath "$Destination.part") { throw "Clone failed: $($Repo.Name). Run again; if the same git error comes back, move $Destination.part away (Recycle Bin)." }
             throw "Clone failed: $($Repo.Name)"

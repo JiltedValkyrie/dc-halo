@@ -17,6 +17,7 @@ from pathlib import Path
 PAL = dict(PAGE="#15181d", RAIL="#1a1f26", SURF="#1f252d", LINE="#2c343d", TXT="#e6e9ed", SEC="#9aa4b0", ACC="#8fb8d8", ONACC="#15181d", ERR="#e06c6c")
 W, H, RAIL_W, GUTTER = 1000, 720, 180, 56   # Gouache 2026-11-06: 1000 x 720 fixed (her Settings shot: the last row sat under the log drawer at 600)
 DRAWER_SHUT, DRAWER_OPEN = 44, 280   # the log drawer, BUILD page only; PLAY, SETUP and SETTINGS get the full height
+LOG_LINES_MAX = 4000                 # the log keeps the newest lines of a long run
 TASKBAR = 48   # the work area when Windows cannot say: the screen less a taskbar
 PAGES = ("play", "build", "setup", "settings")
 DIALOG_BUTTONS = {   # title -> (accept label, cancel label, the accept is the quiet red link)
@@ -163,6 +164,7 @@ class TkView:
         self._build_frame()
         self.c = make_controller(self)
         self._timer = False
+        self._work_timer, self._work_phase = False, 0   # the moving bar of the Build page while a fetch or an install runs
         root.protocol("WM_DELETE_WINDOW", self.c.request_close)
         root.bind("<Alt-F4>", lambda e: (self.c.request_close(), "break")[1])
         first = self.c.start()
@@ -186,8 +188,25 @@ class TkView:
     def say(self, text):
         self.log.configure(state="normal")
         self.log.insert("end", text)
+        extra = int(self.log.index("end-1c").split(".")[0]) - LOG_LINES_MAX
+        if extra > 0:   # a long run never makes the window slow: the oldest lines go first
+            self.log.delete("1.0", f"{extra + 1}.0")
         self.log.see("end")
         self.log.configure(state="disabled")
+
+    def copy_log(self):
+        """The whole log to the clipboard, so it can be pasted into a message."""
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.log.get("1.0", "end-1c"))
+        self.root.update_idletasks()
+        self.copy_link.configure(text="Copied")
+        self.root.after(1500, self._copy_label_back)
+
+    def _copy_label_back(self):
+        try:
+            self.copy_link.configure(text="Copy log")
+        except tk.TclError:
+            pass
 
     def clear_log(self):
         self.log.configure(state="normal")
@@ -221,6 +240,9 @@ class TkView:
         if self.c.building and not self._timer:
             self._timer = True
             self.root.after(1000, self._tick_progress)
+        if self.c.worker_busy and not self._work_timer:
+            self._work_timer = True
+            self.root.after(100, self._tick_work)
 
     def close(self):
         self.root.destroy()
@@ -278,6 +300,8 @@ class TkView:
         self.drawer_line.pack(fill="x")
         self.drawer_head = self._link(self.drawer, ">  Log", lambda: self.show_log(not self.log_open), font="small", fg="SEC", underline=False)
         self.drawer_head.pack(anchor="w", padx=(px(GUTTER), 0), pady=(px(10), 0))
+        self.copy_link = self._link(self.drawer, "Copy log", self.copy_log, font="small", fg="SEC", underline=False)
+        self.copy_link.place(relx=1.0, x=-px(GUTTER), y=px(10), anchor="ne")
         self.log = tk.Text(self.drawer, bg=PAL["SURF"], fg=PAL["SEC"], bd=0, highlightthickness=0, font=self.fonts["small"], wrap="word", state="disabled", padx=px(GUTTER - 10), pady=px(8))
         self.status = ""
         self.min_btn = self._wbtn("min", px(W - 92))
@@ -563,7 +587,16 @@ class TkView:
             self._label(f, m["error"][0], fg="ERR").place(x=px(GUTTER), y=px(y))
             self._label(f, m["error"][1]).place(x=px(GUTTER), y=px(y + 20))
             y += 64
-        if not m["building"]:
+        work = m.get("work")
+        if work:   # a fetch, an install or a check runs: what it does now, for how long, and to wait
+            y = 150
+            self.prog = tk.Canvas(f, width=px(520), height=px(64), bg=PAL["PAGE"], highlightthickness=0, bd=0)
+            self.prog.place(x=px(GUTTER), y=px(y))
+            self._paint_work(work)
+            self._label(f, "Wait here until it says done. Closing the launcher stops it.", fg="TXT").place(x=px(GUTTER), y=px(y + 78))
+            self._label(f, "A slow step can be quiet for minutes. The bar keeps moving while it runs.", font="small", fg="SEC").place(x=px(GUTTER), y=px(y + 104))
+            y += 140
+        elif not m["building"]:
             self._label(f, "Content", font="small", fg="SEC").place(x=px(GUTTER), y=px(y))
             row = tk.Frame(f, bg=PAL["PAGE"])
             row.place(x=px(GUTTER), y=px(y + 20))
@@ -581,13 +614,14 @@ class TkView:
             self._link(f, "Stop", c.stop_build, font="body", fg="SEC").place(x=px(GUTTER), y=px(y + 58))
             self._label(f, p["started"], font="small", fg="SEC").place(x=px(GUTTER), y=px(y + 86))
             y += 114
-        self._label(f, m["long"], fg="TXT" if not m["building"] else "SEC", font="body" if not m["building"] else "small").place(x=px(GUTTER), y=px(y))
-        self._label(f, m["background"], font="small", fg="SEC").place(x=px(GUTTER), y=px(y + 18))
-        if m["last"] and not m["building"]:
+        if not work:   # the long-build note does not belong under a fetch or an install
+            self._label(f, m["long"], fg="TXT" if not m["building"] else "SEC", font="body" if not m["building"] else "small").place(x=px(GUTTER), y=px(y))
+            self._label(f, m["background"], font="small", fg="SEC").place(x=px(GUTTER), y=px(y + 18))
+        if m["last"] and not m["building"] and not work:
             self._label(f, m["last"], font="small", fg="SEC").place(x=px(GUTTER), y=px(y + 36))
             y += 18
         if not m["building"]:
-            self._button(f, m["button"], c.start_build).place(x=px(GUTTER), y=px(y + 66))
+            self._button(f, m["button"], c.start_build, enabled=m["button_enabled"]).place(x=px(GUTTER), y=px(y + 66))
 
     def _cores(self, f, m, y):
         px, c = self.px, self.c
@@ -632,47 +666,89 @@ class TkView:
         self._timer = True
         self.root.after(1000, self._tick_progress)
 
+    def _paint_work(self, w):
+        """The panel of a running fetch or install: its step and running time, a bar that keeps moving, and what it reports right now."""
+        px, c = self.px, self.prog
+        c.delete("all")
+        self._round(c, 0, 0, px(520), px(40), px(6), PAL["SURF"])
+        c.create_text(px(16), px(18), text=w["label"], font=self.fonts["button"], fill=PAL["TXT"], anchor="w")
+        c.create_text(px(504), px(18), text=w["text"], font=self.fonts["body"], fill=PAL["TXT"], anchor="e")
+        c.create_line(px(16), px(34), px(504), px(34), fill=PAL["LINE"], width=px(3))
+        seg = px(120)
+        start = (self._work_phase * px(12)) % (px(488) + seg) - seg
+        c.create_line(px(16) + max(0, start), px(34), px(16) + min(px(488), start + seg), px(34), fill=PAL["ACC"], width=px(3))
+        if w["report"]:
+            c.create_text(px(16), px(54), text=w["report"], font=self.fonts["small"], fill=PAL["SEC"], anchor="w")
+
+    def _tick_work(self):   # moves the bar ten times a second, only while a fetch or an install runs
+        self._work_timer = False
+        if not self.c.worker_busy:
+            return
+        self._work_phase += 1
+        w = self.c.work_model()
+        if w and self.page == "build" and getattr(self, "prog", None) is not None:
+            try:
+                self._paint_work(w)
+            except tk.TclError:
+                pass
+        self._work_timer = True
+        self.root.after(100, self._tick_work)
+
     def _page_setup(self, f):
         px, c = self.px, self.c
         m = c.setup_model()
         self._page_head(f, m["title"], m["subtitle"])
         y = 136
         rows = m["rows"]
+        main_state = "pending"   # the state of the last main step: the line through an indented step follows it
         for i, r in enumerate(rows):
-            cv = tk.Canvas(f, width=px(24), height=px(48), bg=PAL["PAGE"], highlightthickness=0, bd=0)
+            sub = bool(r.get("sub"))   # an optional step under the one above: indented, a small dot of its own
+            ind = px(30) if sub else 0
+            cv = tk.Canvas(f, width=px(24) + ind, height=px(48), bg=PAL["PAGE"], highlightthickness=0, bd=0)
             cv.place(x=px(GUTTER), y=px(y))
             cx, st = px(7), r["state"]
-            if i < len(rows) - 1:
-                cv.create_line(cx, px(18), cx, px(48), fill=PAL["ACC"] if st in ("done", "skipped") else PAL["LINE"])
-            box = (cx - px(6), px(4), cx + px(6), px(16))
+            if sub:
+                line = PAL["ACC"] if main_state in ("done", "skipped") else PAL["LINE"]
+                cv.create_line(cx, 0, cx, px(48), fill=line)
+                cv.create_line(cx, px(10), cx + ind - px(4), px(10), fill=PAL["ACC"] if st == "done" else PAL["LINE"])
+                box = (cx + ind - px(4), px(6), cx + ind + px(4), px(14))
+            else:
+                main_state = st
+                if i < len(rows) - 1:
+                    cv.create_line(cx, px(18), cx, px(48), fill=PAL["ACC"] if st in ("done", "skipped") else PAL["LINE"])
+                box = (cx - px(6), px(4), cx + px(6), px(16))
+            dash = (box[0] + px(2), (box[1] + box[3]) // 2, box[2] - px(2), (box[1] + box[3]) // 2)
             if st == "done":
                 cv.create_oval(*box, fill=PAL["ACC"], outline="")
             elif st == "current":
                 cv.create_oval(*box, outline=PAL["ACC"], width=2)
             elif st == "skipped":
                 cv.create_oval(*box, outline=PAL["ACC"])
-                cv.create_line(cx - px(3), px(10), cx + px(3), px(10), fill=PAL["ACC"], width=2)
+                cv.create_line(*dash, fill=PAL["ACC"], width=2)
             else:
                 cv.create_oval(cx - px(5), px(5), cx + px(5), px(15), outline=PAL["LINE"])
-            self._label(f, r["title"], fg="TXT" if st != "pending" else "SEC").place(x=px(GUTTER + 28), y=px(y - 1))
+            self._label(f, r["title"], fg="TXT" if st != "pending" else "SEC").place(x=px(GUTTER + 28) + ind, y=px(y - 1))
             if r.get("options") is not None:
                 orow = tk.Frame(f, bg=PAL["PAGE"])
                 orow.place(x=px(GUTTER + 28), y=px(y + 18))
                 for mode, label, on in r["options"]:
                     self._radio(orow, label, on, lambda mo=mode: c.set_setting("PLAY_MODE", mo), font="small").pack(side="left", padx=(0, px(22)))
             elif r["detail"]:
-                self._label(f, r["detail"].split("\n")[0], font="small", fg="SEC").place(x=px(GUTTER + 28), y=px(y + 17))
+                self._label(f, r["detail"].split("\n")[0], font="small", fg="SEC").place(x=px(GUTTER + 28) + ind, y=px(y + 17))
             acts = [a for a in r["actions"] if a["fn"] is not None]
-            if acts and st in ("current", "skipped") and r["id"] not in ("mode",):
+            if acts and (st in ("current", "skipped") or sub) and r["id"] not in ("mode",):
                 first, rest = acts[0], acts[1:]
-                if st == "skipped":
+                if st == "skipped" and not sub:
                     self._link(f, first["label"], first["fn"], fg="SEC").place(x=px(GUTTER + 380), y=px(y + 6))
                 else:
-                    b = self._button(f, first["label"], first["fn"], w=90, h=28, font="body")
+                    b = self._button(f, first["label"], first["fn"], w=90, h=28, enabled=not c.worker_blocks(first["fn"]), font="body")
                     b.place(x=px(GUTTER + 380), y=px(y))
                     for j, a in enumerate(rest[:1]):
                         self._link(f, a["label"], a["fn"], fg="SEC").place(x=px(GUTTER + 490), y=px(y + 6))
             y += 48
+        queue = m.get("queue")
+        if queue:   # one button for every step the launcher can do itself: it asks once, then runs them all
+            self._button(f, queue["label"], queue["fn"], w=200, h=40, enabled=queue["enabled"], font="button").place(x=px(GUTTER), y=px(y + 14))
 
     def _page_settings(self, f):
         px, c = self.px, self.c

@@ -1378,6 +1378,19 @@ def h2_foot_types(shaders):
     return [h2_foot_material(s) for s in shaders] + [H2_FOOT_DEFAULT]
 
 
+def compact_foot_types(types, surf):
+    """(types, surf) with equal footstep types sharing one entry. The .dcm keeps a surface's
+    material in 6 bits (0..62), and an arena can name more shaders than that (Headlong has 64).
+    Every surface keeps its footstep type; only the index into the list changes."""
+    table = []
+    for kind in types:
+        if kind not in table:
+            table.append(kind)
+    index = [table.index(kind) for kind in types]
+    rows = [row if row[4] < 0 else (*row[:4], index[row[4]]) for row in surf]
+    return table, rows
+
+
 DESTRUCTIBLE_PROPS = {"waterworks": ("fusion_coil",)}   # arena -> the crates a match can destroy: left out of the level collision, an object collision entry each
 
 
@@ -1460,8 +1473,10 @@ def collision_files(b, instances=True, phys=b"", extra=(), foot_map=None):
         t, stats = h2c.merged_tables(b, instances, extra)
     finally:
         h2c.SURFACE_MATERIALS = False
-    blob = h2c.pack(t)
     types = h2_foot_types(b.coll_shaders) if named else [cc.MATERIAL_NONE]
+    if len(types) > cf.MAT_NONE:
+        types, t["surf"] = compact_foot_types(types, t["surf"])
+    blob = h2c.pack(t)
     dcc, nodes, planes = cc.convert_bsp(blob, 0, types, {})
     bsp = cf.Bsp(blob, 0)
     dcm, info = cf.encode(cf.build_model(bsp), len(bsp.n3), len(bsp.pl), phys)
