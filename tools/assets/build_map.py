@@ -356,6 +356,17 @@ def step_phase(step):
     return PHASE.get(step, "P0")
 
 
+def placements_need_campaign(name):
+    """True when the map's placements read its campaign package first: a map with an editor pin (its own folder or the shipped Recommended
+    Settings) fingerprints campaign/inventory.json and scripts.json before the pin applies (cutscene_profiles.map_pin). The campaign step
+    that writes them is phase P2b, so a first bake, with no earlier one, must run it before the placements."""
+    import cutscene_profiles as cp
+    pdir = cp.PROJECT / "maps" / name
+    has_pin = (pdir / "project.json").is_file() or bool(cp.recommended_map_of(pdir))
+    missing = not all((B / name / "campaign" / f).is_file() for f in ("inventory.json", "scripts.json"))
+    return name != "a10" and has_pin and missing
+
+
 def chunk_vis_locked(name):
     """#310 (docs/archive/build/STATIC_BAKES_PLAN.md): the lock (tools/assets/static_bakes/chunkvis.json) reuses or restores every locked BSP of the map and
     returns the outdoor BSPs it does not cover ([] = the exporter must not run), None with no lock or no bsp step yet (the exporter runs as it always did).
@@ -527,6 +538,9 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
         if step == "impostors" and not card_only and not only and not rebake_impostors and impostors_current(name):
             print(f"== {name} impostors: kept (every pack is byte-identical to the last bake's; --bake-impostors rebakes them)", flush=True)
             continue
+        if step == "placements" and "campaign" in table and placements_need_campaign(name):
+            print(f"== {phase + ' ' if phase else ''}{name} campaign (the placements read its inventory; none baked yet)", flush=True)
+            run(table["campaign"])
         t = time.time()
         LAST_STEP[name] = step
         print(f"== {phase + ' ' if phase else ''}{name} {step}", flush=True)
