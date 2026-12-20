@@ -1738,6 +1738,8 @@ def refresh_stale(only=None):
             continue
         if not (B / name / "models.pak").is_file():
             continue   # never built here: nothing to refresh
+        if name != FULL_CAMPAIGN and not bake_reuse.read(B / name).get("complete"):
+            continue   # a bake that stopped half way (no whole bake recorded): --all rebakes it whole; one step alone would run without its inputs
         steps = vbi.stale_bake_steps(B, name, ROOT)
         if not steps:
             continue
