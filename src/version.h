@@ -5,8 +5,8 @@
 #ifndef VERSION_H
 #define VERSION_H
 
-#define HALO_VERSION_MAJOR 1
-#define HALO_VERSION_MINOR 0
+#define HALO_VERSION_MAJOR 0
+#define HALO_VERSION_MINOR 9
 #define HALO_VERSION_PATCH 0
 /* #411 (2026-11-15: a clone built elsewhere showed "b0"): the build number the next numbered image of this code carries, committed. dc-halo-lead sets it before
  * each image (the next number after docs/BUILDS.md's highest row for this version; 1 after a version change) and commits it with the code; a local image never moves it

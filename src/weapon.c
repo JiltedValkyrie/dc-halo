@@ -1955,6 +1955,9 @@ static void ramp(float *value, float per_tick, float dt) {
 }
 
 #define WPN_TYPE_SHOTGUN 1   /* weapon_definitions.h weapon type */
+#if WPN_H2_KINDS
+#define WPN_H2_SMG_RELOAD_TICKS 45   /* 1.5 s at 30 Hz: matches the SMG reload animation */
+#endif
 
 /* initial: the player's reload command, not a chained cycle (weapons.c:1725 `unknown`). */
 static int start_reload(weapon_t *w, int initial) {
@@ -1964,6 +1967,10 @@ static int start_reload(weapon_t *w, int initial) {
     if (d->type == WPN_TYPE_SHOTGUN)
         ticks = initial && d->fp_ticks[WFP_SHOTGUN_ENTER] > 1 ? d->fp_ticks[WFP_SHOTGUN_ENTER] : d->fp_ticks[WFP_RELOAD_EMPTY];
     if (ticks <= 1) ticks = 67;   /* no first person reload animation: the pistol's */
+#if DCE_MULTIPLAYER && WPN_H2_KINDS
+    if (w->kind == WPN_H2_SMG && ticks > WPN_H2_SMG_RELOAD_TICKS)
+        ticks = WPN_H2_SMG_RELOAD_TICKS;
+#endif
     /* weapons.c:1363: the timer is the reload animation's length; finish_reload runs when state_timer - 1 reaches 0 */
     w->reload_total = w->reload_t = (float)(ticks - 1) * TICK;
     w->trigger_state = WPN_TRIGGER_IDLE;

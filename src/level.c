@@ -48654,7 +48654,30 @@ static void chase_camera_frame(float dt) {
         if (v->created && vehicle_player_seat(v) == player_seat && v->type < VEHICLE_TYPES_MAX && player_seat < VEHICLE_MAX_SEATS) {
             seated = seat_view_follows(vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + player_seat].flags, v->seat_phase == VEHICLE_PHASE_SEATED);   /* director.c :328: only a seat that asks for the follow camera */
             if (seated) {
-                vehicle_camera_command(&vehicle_defs, v, player_seat, &vehicle_cam_marker[v->type][player_seat], pitch, &cmd);
+                const dcvh_seat_t *srow =
+                    &vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + player_seat];
+                vehicle_camera_command(&vehicle_defs, v, player_seat,
+                                       &vehicle_cam_marker[v->type][player_seat], pitch, &cmd);
+                if (vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_TURRET &&
+                    srow->camera_track < 0) {
+                    const float fwd_off = 0.65f;
+                    const float up_off = 0.15f;
+                    float eye_to[3] = {
+                        cmd.focus[0] + aim_fwd[0] * fwd_off,
+                        cmd.focus[1] + aim_fwd[1] * fwd_off,
+                        cmd.focus[2] + aim_fwd[2] * fwd_off + up_off
+                    };
+                    coll_trace_t t;
+                    if (coll_trace(cmd.focus, eye_to, 0.05f, &t) && t.fraction < 1.0f) {
+                        const float k = t.fraction * 0.9f;
+                        for (int i = 0; i < 3; i++)
+                            eye_to[i] = shz_lerpf(cmd.focus[i], eye_to[i], k);
+                    }
+                    dce_memcpy(chase_view_pos, eye_to, 12);
+                    chase_view_on = 1;
+                    chase_view_seated = 1;
+                    return;
+                }
                 crouched = (vehicle_ctl[player_vehicle].flags & (VEHICLE_CTL_CROUCH | VEHICLE_CTL_JUMP)) != 0;   /* crouch modifier or jump */
             }
         }

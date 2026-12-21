@@ -126,9 +126,9 @@ void vehsound_defer_shots(int on) { vs_defer_shots = on != 0; }
 #else
 #define VS_DEFER 0
 #endif
-/* An arena's own loops, one block for each imported vehicle (the Banshee, the Wraith): loaded
- * last, each only when it fits. */
-static const char *const vs_late_blocks[] = { "vehl2", "vehl3" };
+/* An arena's own loops, one block for each imported vehicle (the Wraith): loaded
+ * last, each only when it fits. The Banshee (vehl2) loads early with the other loops. */
+static const char *const vs_late_blocks[] = { "vehl3" };
 #define VS_LATE_COUNT ((uint32_t)(sizeof(vs_late_blocks) / sizeof(vs_late_blocks[0])))
 static int vs_is_late_block(const char *name) {
     for (uint32_t k = 0; k < VS_LATE_COUNT; k++) {
