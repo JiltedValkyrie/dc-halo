@@ -356,6 +356,19 @@ def step_phase(step):
     return PHASE.get(step, "P0")
 
 
+SKULL_DONOR = "bloodgulch"   # skull_model.SOURCE_MAP: the map whose tags.pak the skull model's ball animations are read from
+SKULL_DONOR_LOCK = threading.Lock()   # the maps of a phase bake side by side (threads of one process): the donor's tags step runs once
+
+
+def ensure_skull_donor():
+    """skull_model.py reads the ball's first person animations from bloodgulch's tags.pak. A PC that has baked no bloodgulch yet has none:
+    its tags step runs first, once, whichever map's skull-model step asks first."""
+    with SKULL_DONOR_LOCK:
+        if not (B / SKULL_DONOR / "tags.pak").is_file():
+            print(f"== {SKULL_DONOR} tags (the skull model reads it; none baked yet)", flush=True)
+            run(steps(SKULL_DONOR)["tags"])
+
+
 def placements_need_campaign(name):
     """True when the map's placements read its campaign package first: a map with an editor pin (its own folder or the shipped Recommended
     Settings) fingerprints campaign/inventory.json and scripts.json before the pin applies (cutscene_profiles.map_pin). The campaign step
@@ -538,6 +551,8 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
         if step == "impostors" and not card_only and not only and not rebake_impostors and impostors_current(name):
             print(f"== {name} impostors: kept (every pack is byte-identical to the last bake's; --bake-impostors rebakes them)", flush=True)
             continue
+        if step == "skull-model":
+            ensure_skull_donor()
         if step == "placements" and "campaign" in table and placements_need_campaign(name):
             print(f"== {phase + ' ' if phase else ''}{name} campaign (the placements read its inventory; none baked yet)", flush=True)
             run(table["campaign"])
