@@ -34,6 +34,7 @@ Staging copies only what the runtime reads, and leaves the sbsp blobs out of tag
 bsp/*.dcb / .dcc / .dcv, only the host collision converter reads sbsp from tags.pak (about 30 MB on a10, 10 MB on a30).
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -361,16 +362,20 @@ DONE_DIR = ".step_done"   # <map>/.step_done/<step>.txt: the step finished with 
 NEVER_KEPT = ("custom-models", "preferred-models", "ff-terminal", "skull-model")
 
 
-def done_key():
-    """The cache key of a finished step: the git tree ids of tools/ and import/. An update changes them and every step runs once;
-    nothing else does. "" when git cannot tell (no step is then kept)."""
-    out = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD:tools", "HEAD:import"], capture_output=True, text=True)
-    return " ".join(out.stdout.split()) if out.returncode == 0 else ""
+def done_key(command):
+    """The cache key of a finished step: its command line and the bytes of its own script. A fix in that script (or an update that
+    changes it) runs the step once more; a change anywhere else (this driver, another step's script) runs nothing again."""
+    script = ROOT / command[0]
+    try:
+        body = script.read_bytes()
+    except OSError:
+        return ""
+    return hashlib.sha256(json.dumps(command).encode("utf-8") + b"\0" + body).hexdigest()
 
 
-def step_done(name, step):
-    """True when this step of this map finished with exit 0 under the current cache key."""
-    key = done_key()
+def step_done(name, step, command):
+    """True when this step of this map finished with exit 0 under its current key."""
+    key = done_key(command)
     if not key or step in NEVER_KEPT:
         return False
     try:
@@ -379,8 +384,8 @@ def step_done(name, step):
         return False
 
 
-def mark_done(name, step):
-    key = done_key()
+def mark_done(name, step, command):
+    key = done_key(command)
     if key and step not in NEVER_KEPT:
         folder = B / name / DONE_DIR
         folder.mkdir(parents=True, exist_ok=True)
@@ -582,7 +587,7 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
         if step == "impostors" and not card_only and not only and not rebake_impostors and impostors_current(name):
             print(f"== {name} impostors: kept (every pack is byte-identical to the last bake's; --bake-impostors rebakes them)", flush=True)
             continue
-        if step_done(name, step):
+        if step_done(name, step, command):
             print(f"   {name} {step}: kept (finished with exit 0 before)", flush=True)
             continue
         if step == "skull-model":
@@ -631,7 +636,7 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
                 else:
                     break   # sfx converged
         record_bake(name, step, t)
-        mark_done(name, step)
+        mark_done(name, step, command)
         step_stamps.record(B / name, step, before, t, time.time() - t)   # #315 S1: what this step ran from and wrote
         if step == "impostors" and card_only:
             (B / name / IMPOSTOR_CARD_INPUTS).write_text(json.dumps(impostor_card_record(name), indent=1))   # what the next card check compares with
