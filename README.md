@@ -10,7 +10,7 @@ Official **Halo: Dreamcast Evolved** box art, rendered on real Dreamcast hardwar
 | :---: | :---: | :---: |
 | ![Halo: Dreamcast Evolved NA Box Art](docs/images/boxart-na.jpg) | ![Halo: Dreamcast Evolved EU Box Art](docs/images/boxart-eu.jpg) | ![Halo: Dreamcast Evolved JP Box Art](docs/images/boxart-jp.jpg) |
 
-Current version: **v1.00** (campaign, the number is the percent done) and **MP 0.80** (multiplayer, its own percent). Both show on the title screen with the build number.
+Current version: **v0.90** (campaign, the number is the percent done) and **MP 0.80** (multiplayer, its own percent). Both show on the title screen with the build number.
 
 Status and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md). Controls: [docs/CONTROLS.md](docs/CONTROLS.md). What the settings and extras do: the in-game menus, and [docs/GAME_GUIDE.md](docs/GAME_GUIDE.md).
 
