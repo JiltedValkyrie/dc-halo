@@ -39952,7 +39952,17 @@ static void pause_fonts_sync(int open) {
     if (loaded_pak && loaded_pak != pak && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* the page changed to one with another pak: this one goes, that one comes */
     if (loaded_pak != pak) refused = 0;
     if (want && !mw_dossier_loaded && !refused) vram_check("pause open", 0);
-    if (want && !mw_dossier_loaded && !refused) { render_drain(); refused = menu_hud_dossier_open(1, pak) != 0; }   /* no upload under a frame in flight */
+    if (want && !mw_dossier_loaded && !refused) {
+        render_drain();   /* no upload under a frame in flight */
+        refused = menu_hud_dossier_open(1, pak) != 0;
+#if PVR_FX_SUBSET
+        if (refused) {   /* the bloom's video memory goes while paused, then the pak gets another try */
+            hacc_bloom_suspend();
+            render_drain();
+            refused = menu_hud_dossier_open(1, pak) != 0;
+        }
+#endif
+    }
     else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* both TA banks may still hold the atlases */
     if (closing) vram_check("pause close", 1);
     if (!open) refused = 0;
@@ -40842,7 +40852,7 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
      * the other way. The heights are the biped tag's (amove_player_height); the mover gates it on the air and clips it with the level like any step (a ceiling or a ledge stops it). */
     const float crouch_change=player_crouch_delta;
     player_crouch_delta=0.0f;
-    const float tick_change=crouch_change*shz_invf(dt*PM_TICKS);   /* per 30 Hz tick, the unit of OpenCE's 0.01 */
+    const float tick_change = dt > 1.0e-6f ? crouch_change * shz_invf(dt * PM_TICKS) : 0.0f;   /* per 30 Hz tick, the unit of OpenCE's 0.01 */
     const float lift_total=(tick_change>0.01f || tick_change<-0.01f) ? (amove_player_height(0.0f)-amove_player_height(1.0f))*crouch_change : 0.0f;
     int blocked=0;
     float worst=0.0f;
@@ -40862,8 +40872,9 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
         const float moved[2]={feet[0],feet[1]};
         amove_player_clip(origin,feet,crouch,player_clip,NULL,&clip);
         if(limits && (feet[0]!=moved[0] || feet[1]!=moved[1])) {   /* #50: a panel is a machine's feature in OpenCE (collisions.c :1778+), so its clip is the velocity's clip too: what the step really moved */
-            const float inv=shz_invf(piece_dt);
-            vel[0]=(feet[0]-origin[0])*inv;vel[1]=(feet[1]-origin[1])*inv;
+            const float inv = piece_dt > 1.0e-6f ? shz_invf(piece_dt) : 0.0f;
+            vel[0]=(feet[0]-origin[0])*inv;
+            vel[1]=(feet[1]-origin[1])*inv;
         }
         if(clip.on_floor) {   /* a floor the mover does not know: a panel, the bridge */
             if(!out.grounded) *impact=*fall_speed>0.0f ? *fall_speed : 0.0f;
@@ -49465,7 +49476,7 @@ static void vehicle_runover_frame(void) {
             if (!vehicle_runover(&vehicles, &vehicle_defs, vi, base, height > 0.0f ? height : 0.0f, width, gameplay.player_vel, &r)) continue;
             if (hull && !vehicle_pill_hits_hull(vi, base, height > 0.0f ? height : 0.0f, width)) continue;
             if (!hull && !moving) r.damage = 0;
-            if (hull) {   /* biped_accelerate + collision_fix_pill (physics.c :1113-1131): the hull that moved into him pushes him out, as it pushes the actors; the BSP stops the push */
+            if (hull && finite_f32(r.move[0]) && finite_f32(r.move[1]) && finite_f32(r.move[2])) {   /* biped_accelerate + collision_fix_pill (physics.c :1113-1131): the hull that moved into him pushes him out, as it pushes the actors; the BSP stops the push */
                 const float eye = coll_eye_offset(player_head);
                 float from[3] = { cam[0], cam[1], cam[2] - eye }, to[3] = { from[0] + r.move[0], from[1] + r.move[1], from[2] + r.move[2] };
                 coll_trace_t t;
@@ -49843,6 +49854,24 @@ static void voice_frame(void) {
  * it last was (its persistent record) or where it starts. Then the campaign runs. */
 static float (*campaign_spawn_pos)[3];   /* campaign_spawn_pos_rows entries, on the heap (spawn_tables_reserve); NULL: the predicates use the start positions */
 static uint32_t campaign_spawn_pos_rows;
+/* The player centre the scripts see. A non-finite centre or step would end the level
+ * ("Campaign invalid simulation input"): keep the last good centre instead, log once. */
+static const float *campaign_centre_checked(float centre[3], float dt) {
+    static float last_good[3];
+    static uint8_t reported;
+    const int dt_ok = finite_f32(dt) && dt >= 0.0f;
+    const int pos_ok = finite_f32(centre[0]) && finite_f32(centre[1]) && finite_f32(centre[2]);
+    if (pos_ok && dt_ok) {
+        dce_memcpy(last_good, centre, sizeof last_good);
+        return centre;
+    }
+    if (!reported) {
+        reported = 1;
+        printf("CAMPAIGN: non-finite player centre or step, last good centre kept\n");
+    }
+    return last_good;
+}
+
 static void campaign_step(float dt,const float player[3]) {
     const uint32_t rows=campaign_spawn_pos && campaign.spawn_count<=campaign_spawn_pos_rows ? campaign.spawn_count : 0;
     for(uint32_t i=0;i<rows;i++) campaign_spawn_start_pos(&campaign,i,campaign_spawn_pos[i]);
@@ -49881,8 +49910,12 @@ static void campaign_step(float dt,const float player[3]) {
     /* F109: the player's volume tests (CAMP_P_VOLUME, the switch volumes, players.c:5227) use the unit's bounding sphere centre (scenario.c:901; the bip01 pelvis, objects.c:3085), not the eye: down by the crouch aware eye height over
      * it (0.226 standing, crouched UNVERIFIED). Seated in a vehicle the eye is the vehicle's seat view: unchanged (its own predicates read the vehicle). */
     float centre[3]={player[0],player[1],player[2]};
-    if(player_vehicle<0) centre[2]-=coll_eye_over_body_centre(player_head);
-    campaign_update(&campaign,dt,centre);
+    if(player_vehicle<0) {
+        const float eye_over=coll_eye_over_body_centre(player_head);
+        if(finite_f32(eye_over)) centre[2]-=eye_over;
+    }
+    const float safe_dt = finite_f32(dt) && dt >= 0.0f ? dt : 0.0f;
+    campaign_update(&campaign, safe_dt, campaign_centre_checked(centre, dt));
 }
 
 /* units_set_current_vitality on an actor (unit_scripting_commands.c:93): the absolute value over the UNSCALED maximum (the variant's
@@ -52166,7 +52199,16 @@ resident_fallback:
                         }
                     }
                 }
-                cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
+                if (finite_f32(feet[0]) && finite_f32(feet[1]) && finite_f32(feet[2])
+                    && finite_f32(eye)) {
+                    cam[0] = feet[0];
+                    cam[1] = feet[1];
+                    cam[2] = feet[2] + eye;
+                } else {
+                    walk_vel[0] = 0.0f;
+                    walk_vel[1] = 0.0f;
+                    fall_speed = 0.0f;
+                }
             } else if (walk_mode) {
                 /* no collision file: eye 0.55 wu (~1.7 m) above the highest floor under the camera */
                 float flat2 = shz_vec2_magnitude_sqr(shz_vec2_init(aim_fwd[0], aim_fwd[1]));

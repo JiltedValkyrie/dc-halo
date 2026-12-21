@@ -713,9 +713,9 @@ typedef struct { int res_index, draw_distance, object_detail, particles, flash_o
 #define PVR_FX_PRESET(on) , on, on, !(on), 0, 0   /* a preset row's BLOOM / GODRAYS columns, and VIGNETTE / GRAIN held OFF where those are; NORMAL MAPS and DIFFRACTION OFF */
 /* Performance and Balanced: BLOOM ON, GODRAYS (hidden) OFF, GRAIN free, NORMAL MAPS and
  * DIFFRACTION OFF */
-#define PVR_FX_PRESET_PERFORMANCE , 1, 0, 0, 0, 0
-#define PVR_FX_PRESET_QUIET , 1, 0, 0, 0, 0
-#define PVR_FX_PRESET_FIDELITY , 1, 1, 0, 1, 1   /* Fidelity (2026-11-20): BLOOM ON as before, GODRAYS, NORMAL MAPS and DIFFRACTION ON */
+#define PVR_FX_PRESET_PERFORMANCE , 0, 0, 0, 0, 0
+#define PVR_FX_PRESET_QUIET , 0, 0, 0, 0, 0
+#define PVR_FX_PRESET_FIDELITY , 0, 1, 0, 1, 1   /* BLOOM is experimental and OFF in every preset; GODRAYS, NORMAL MAPS and DIFFRACTION as Fidelity set them */
 #else
 #define PVR_FX_PRESET(on)
 #define PVR_FX_PRESET_PERFORMANCE

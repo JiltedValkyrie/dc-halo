@@ -40,6 +40,7 @@
 #include "actor_mover.h"
 #include "bipmove.h"
 #include "collision.h"
+#include "finite_f32.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 static float fall_limit = AMOVE_MAX_FALL_VELOCITY;   /* #530: amove_set_fall_limit */
 #define AMOVE_FALL_LIMIT fall_limit
@@ -1291,6 +1292,16 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
         b->st = st0;
         dce_memcpy(origin, origin0, sizeof origin);
         frame.wall_redos++;
+    }
+    if (!finite_f32(origin[0]) || !finite_f32(origin[1]) || !finite_f32(origin[2])) {
+        dce_memcpy(origin, origin0, sizeof origin);
+        b->st.velocity[0] = 0.0f;
+        b->st.velocity[1] = 0.0f;
+        b->st.velocity[2] = 0.0f;
+    }
+    for (int a = 0; a < 3; a++) {
+        if (!finite_f32(b->st.velocity[a]))
+            b->st.velocity[a] = 0.0f;
     }
     feet[0] = origin[0]; feet[1] = origin[1]; feet[2] = origin[2] + k->collision_radius;
     dce_memcpy(b->last, origin, sizeof origin);

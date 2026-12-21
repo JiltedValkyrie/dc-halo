@@ -313,9 +313,9 @@ static uint8_t settings_fx_byte(const video_t *v) {
 }
 
 /* The effect fields of a save from before the HACC bloom, or one without the effect byte:
- * BLOOM and FILM GRAIN ON, GODRAYS, DIFFRACTION and NORMAL MAPS OFF. */
+ * FILM GRAIN ON, BLOOM (experimental), GODRAYS, DIFFRACTION and NORMAL MAPS OFF. */
 static void settings_fx_defaults(video_t *v) {
-    v->fx_bloom_on = 1;
+    v->fx_bloom_on = 0;
     v->fx_grain = 1;
     v->fx_rays_on = 0;
     v->fx_diffraction = 0;

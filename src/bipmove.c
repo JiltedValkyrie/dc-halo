@@ -1061,6 +1061,8 @@ static inline void xf_vec(const float *m, const float *d, float *o) {
 static void append_part(const bipmove_object_t *o, const float *center, float radius, float height, float width, flist_t *f) {
     bipmove_bsp_t *pb = o->part;
     float nc[3];
+    if (!(o->scale > 1.0e-6f))
+        return;
     xf_point(o->to_node, center, nc);
     run_query_mode(pb, nc, radius * shz_invf(o->scale), 0.0f, 0.0f, 1);
     for (int i = 0; i < Q.nv; i++) {                  /* collision_features_from_vertex */
@@ -1255,12 +1257,14 @@ static int sphere_test_vector(const sphere_t *s, const float *pt, const float *v
         float projection = dot3(w, vec);
         if (projection > 0.0f) {
             float vs = mag2(vec);
-            float disc = projection * projection - vs * distance;
-            if (disc >= 0.0f) {
-                projection -= shz_sqrtf(disc);
-                if (projection <= vs) {
-                    *t = shz_divf(projection, vs);
-                    result = 1;
+            if (vs > 1.0e-12f) {
+                float disc = projection * projection - vs * distance;
+                if (disc >= 0.0f) {
+                    projection -= shz_sqrtf(disc);
+                    if (projection <= vs) {
+                        *t = shz_divf(projection, vs);
+                        result = 1;
+                    }
                 }
             }
         }
@@ -1277,7 +1281,7 @@ static int sphere_test_vector(const sphere_t *s, const float *pt, const float *v
 static int cylinder_test_vector(const cyl_t *c, const float *pt, const float *vec, float *t, bipmove_plane_t *pl) {
     float hs = mag2(c->h), hv = dot3(c->h, vec), vs = mag2(vec);
     float qa = hs * vs - hv * hv;
-    if (qa == 0.0f)
+    if (!(qa > 1.0e-12f) || !(hs > 1.0e-12f))
         return 0;
     float w[3];
     sub3(pt, c->base, w);
@@ -1292,7 +1296,7 @@ static int cylinder_test_vector(const cyl_t *c, const float *pt, const float *ve
         return 0;
     if (mn < 0.0f) mn = 0.0f;
     if (mx > 1.0f) mx = 1.0f;
-    if (hv != 0.0f) {
+    if (shz_fabsf(hv) > 1.0e-12f) {
         float bottom = shz_divf(-hw, hv), top = shz_divf(hs - hw, hv);
         if (hv > 0.0f) { if (mn < bottom) mn = bottom; mx = mx < top ? mx : top; }
         else { if (mn < top) mn = top; mx = mx < bottom ? mx : bottom; }
@@ -1317,7 +1321,7 @@ static int prism_test_vector(const prism_t *p, const float *pt, const float *vec
     float t_out = 0.0f, t_in = 1.0f;
     float d = dot3(pt, p->n) - p->d;
     float vn = dot3(p->n, vec);
-    if (vn != 0.0f) {
+    if (shz_fabsf(vn) > 1.0e-12f) {
         float oovn = shz_invf(vn), t0 = -oovn * d, t1 = -oovn * (d - p->h);
         if (vn > 0.0f) { if (t_out < t0) t_out = t0; t_in = t_in < t1 ? t_in : t1; }
         else { if (t_out < t1) t_out = t1; t_in = t_in < t0 ? t_in : t0; }
@@ -1337,7 +1341,7 @@ static int prism_test_vector(const prism_t *p, const float *pt, const float *vec
         const float *a = p->pt[i], *e = p->pt[ni];
         shz_vec2_t w = shz_vec2_init(e[0] - a[0], e[1] - a[1]), x = shz_vec2_init(p2[0] - a[0], p2[1] - a[1]);
         float vw = shz_vec2_cross(shz_vec2_init(v2[0], v2[1]), w), wx = shz_vec2_cross(w, x);
-        if (vw != 0.0f) {
+        if (shz_fabsf(vw) > 1.0e-12f) {
             float te = shz_divf(wx, vw);
             if (vw < 0.0f) { if (t_out < te) t_out = te; } else { if (t_in > te) t_in = te; }
             if (t_out > t_in)

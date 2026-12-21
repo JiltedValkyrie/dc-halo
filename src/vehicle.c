@@ -2556,7 +2556,7 @@ static __attribute__((noinline)) void path_eval(const vehicle_defs_t *d, vehicle
     }
     const dcvp_key_t *a = &k[n], *c = &k[n + 1];
     const int t0 = n * stride, t1 = (n + 1 == last) ? (int)h->ticks - 1 : (n + 1) * stride;
-    const float u = (float)(t - t0) * shz_invf((float)(t1 - t0));
+    const float u = t1 > t0 ? (float)(t - t0) * shz_invf((float)(t1 - t0)) : 0.0f;
     shz_vec3_t p0 = vget(v->path_kpos);
     shz_vec3_t step = shz_vec3_scale(shz_vec3_init((float)c->d[0], (float)c->d[1], (float)c->d[2]), 1.0f / 128.0f);
     shz_vec3_t p = shz_vec3_add(shz_vec3_lerp(p0, shz_vec3_add(p0, step), u), vget(v->path_off));

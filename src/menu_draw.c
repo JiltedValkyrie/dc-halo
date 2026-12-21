@@ -1140,7 +1140,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         }
         /* LANG DEV END */
 #if PVR_FX_SUBSET
-        case VROW_BLOOM_ON: *label = "BLOOM"; *note = "Glow round bright spots."; lang_snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */
+        case VROW_BLOOM_ON: *label = "BLOOM (EXP)"; *note = "Experimental glow round bright spots."; lang_snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */
         case VROW_FX_GRAIN:
             *label = "GRAIN";
             *note = "Fine film grain over the picture.";

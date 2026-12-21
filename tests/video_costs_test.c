@@ -31,7 +31,7 @@ int main(void) {
     { video_cost_t c; CHECK(!video_cost_value(VROW_AGE, 0, &c) && !video_cost_value(VROW_QUALITY, 0, &c) && !video_cost_value(VROW_FLASHLIGHT, 0, &c)); }
 
 #if PVR_FX_SUBSET
-    {   /* BLOOM and GRAIN: Off costs nothing, On costs something, ON in every preset. */
+    {   /* BLOOM (EXP): OFF in every preset; GRAIN: ON in every preset. */
         static const video_row_id_t fx[] = { VROW_BLOOM_ON, VROW_FX_GRAIN };
         for (int p = 0; p < VIDEO_PRESETS; p++) {
             video_t v;
@@ -41,12 +41,13 @@ int main(void) {
                 video_cost_t off;
                 video_cost_t on;
                 video_cost_t now;
+                const video_cost_t *expect = fx[k] == VROW_BLOOM_ON ? &off : &on;
                 CHECK(video_cost_values(fx[k]) == 2);
                 CHECK(video_cost_value(fx[k], 0, &off) && video_cost_value(fx[k], 1, &on));
                 CHECK(off.cpu == 0 && off.gpu == 0 && off.vram == 0);
                 CHECK(on.cpu + on.gpu + on.vram > 0 && on.cpu <= 4 && on.vram <= 2);
-                CHECK(video_cost_of(&v, fx[k], &now) && now.cpu == on.cpu);
-                CHECK(now.gpu == on.gpu && now.vram == on.vram);
+                CHECK(video_cost_of(&v, fx[k], &now) && now.cpu == expect->cpu);
+                CHECK(now.gpu == expect->gpu && now.vram == expect->vram);
             }
         }
         video_cost_t c;

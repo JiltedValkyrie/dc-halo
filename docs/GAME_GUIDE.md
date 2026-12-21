@@ -76,7 +76,7 @@ There are three presets: Performance, Balanced (default), and Fidelity. FIDELITY
 | Moving beach surf (Silent Cartographer) | 1 wave layer | 2 | 2 |
 | TEXTURE FILTER | FAKE AF | FAKE AF | FAKE AF |
 
-| Bloom (a soft glow round the sun, lights, glowing swords, plasma and muzzle flashes; it spills round walls) | on | on | on |
+| Bloom (EXP, experimental: a soft glow round the sun, lights, glowing swords, plasma and muzzle flashes) | off | off | off |
 | Grain (fine film grain over the picture) | on | on | on |
 | NORMAL MAPS: Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them. The light comes from your flashlight and from the nearest muzzle flash of any shooter close by, enemies and allies included. Flashlight off and nobody firing: no effect. Up to 3 blended passes on a surface, 2 when the row is ON. Off: the baked relief as before. Takes effect at a load. | off | off | on |
 
@@ -116,7 +116,7 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 | CAMERA | Field of view, Grain (On / Off, on by default). Brightness, Contrast and Vignette have no row; a saved value is ignored. |
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
 | OBJECTS | Object detail, Cutscene detail, Shadows, Chest motion |
-| EFFECTS | Particles, Vehicle particles, Weapon shake, Bloom (On / Off, on by default), Filter |
+| EFFECTS | Particles, Vehicle particles, Weapon shake, Bloom (EXP, On / Off, off by default), Filter |
 
 Godrays and Diffraction have no row and draw nothing; a saved value stays in the save. Bloom and Grain are off in Multiplayer.
 

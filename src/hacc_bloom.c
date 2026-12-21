@@ -1,69 +1,74 @@
-/* The BLOOM row's glow on HACC's retained bloom (src/hacc_bloom.h). The passes are captured
- * once into video memory and replayed by the PowerVR after each frame's render, so the frame
- * never waits for a render-to-texture scene. */
+/* The BLOOM row's glow on HACC (src/hacc_bloom.h). Pass layout and blur weights follow
+ * HACC's 3-octave bloom_wide; the source picture is the game's own bright things. */
 #include "hacc_bloom.h"
 
 #if PVR_FX_SUBSET
 #include <kos.h>
+#include <dc/sq.h>
 #include <stdio.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "sh4der_pvrx.h"
+#include "sh4der_tilecut.h"
 #include "sh4der_sqsend.h"
-#include "hacc/effects/post/bloom_retained.h"
+#include "hacc/core/pass.h"
 #include "hacc/effects/post/bloom_wide.h"
 #include "serial_tier.h"
-#include "dce_mem.h"
 
-/* The five passes: the light discs, three blurs down, one back up. Drawn size, then the
- * texture's size (powers of two, at least 32 wide so each row is a whole render stride). */
-enum {
-    PASS_SOURCE,
-    PASS_MID,
-    PASS_LO,
-    PASS_ULTRA,
-    PASS_COMBINE,
-    PASS_COUNT
-};
-
-typedef struct {
-    uint32_t w;
-    uint32_t h;
-    uint32_t tw;
-    uint32_t th;
-} pass_size_t;
-
-static const pass_size_t pass_size[PASS_COUNT] = {
-    { 96u, 64u, 128u, 64u },
-    { 48u, 32u, 64u, 32u },
-    { 24u, 16u, 32u, 16u },
-    { 12u, 8u, 32u, 8u },
-    { 48u, 32u, 64u, 32u },
-};
-
-/* Two spare rows under each target: the renderer may write two rows past the pass. */
+/* The five render targets: drawn size, then the texture's size (powers of two). */
+#define SRC_W 96u
+#define SRC_H 64u
+#define SRC_TW 128u
+#define SRC_TH 64u
+#define MID_W 48u
+#define MID_H 32u
+#define MID_TW 64u
+#define MID_TH 32u
+#define LO_W 24u
+#define LO_H 16u
+#define LO_TW 32u
+#define LO_TH 32u
+#define ULTRA_W 12u
+#define ULTRA_H 8u
+#define ULTRA_TW 32u
+#define ULTRA_TH 32u
+#define COMB_W 48u
+#define COMB_H 32u
+#define COMB_TW 64u
+#define COMB_TH 32u
+/* HACC's pass renders two rows past the target's height (PVR-021), so each target keeps
+ * two spare rows under it. */
 #define TARGET_GUARD_ROWS 2u
-#define BYTES_PER_PX 2u
-/* What the bloom takes from the texture pool while it runs: HACC's private block (two copies
- * of HACC_BLOOMRET_BLOCK_BYTES, as its reserve step asks for) and the five targets. */
-#define TARGETS_BYTES 27392u
-#define BLOCK_POOL_BYTES (2u * HACC_BLOOMRET_BLOCK_BYTES + 2u * HACC_BLOOMRET_SQ_BYTES)
-#define BLOOM_VRAM_KB ((TARGETS_BYTES + BLOCK_POOL_BYTES + 1023u) / 1024u)
+#define TARGET_BYTES(tw, th) ((tw) * ((th) + TARGET_GUARD_ROWS) * 2u)
+#define BLOOM_VRAM_KB 30u
+#define TILE_PX 32u
 
-/* Bright things a frame: the source pass has HACC_BLOOMRET_DISC_SLOTS slots, four kept for the
- * sun's discs. */
-#define DISCS_MAX HACC_BLOOMRET_DISC_SLOTS
-#define LIGHTS_MAX (DISCS_MAX - 4u)
-/* A far light still leaves a glow a source pixel wide. */
+/* Bright things a frame: past this, the rest of the frame's lights are left out. The cap also
+ * bounds the source pass: 52 discs x 12 triangles = 624 one-triangle strips. */
+#define LIGHTS_MAX 48u
+#define DISCS_MAX (LIGHTS_MAX + 4u)
+/* Rim points of a source disc, and its smallest radius in source pixels. */
+#define DISC_RIM 12u
 #define DISC_MIN_PX 1.0f
-/* The added glow: over the torch (432) and the world, under the film grain and the HUD. */
-#define COMPOSITE_Z 447.0f
+/* Depth keys inside the source picture: the discs over the clear (sh4der_pvrx_over). */
+#define DISC_Z 8.0f
+#define EXTRACT_Z 10.0f
+
+/* The bright cut: each channel less 0x30 (about 19 %), no extra gain. */
+#define EXTRACT_THRESHOLD 0xff303030u
+#define EXTRACT_GAIN_SHIFTS 0u
+/* Blur weights: centre and each of the four corner taps, neutral grey. */
+#define BLUR_CENTRE 0x44444444u
+#define BLUR_CORNER 0x2f2f2f2fu
+/* How much of each octave goes into the combined picture. */
+#define COMBINE_MID 0x72727272u
+#define COMBINE_LO 0x94949494u
+#define COMBINE_ULTRA 0xb8b8b8b8u
+/* The added glow's colour at the top and the bottom of the screen. */
 #define COMPOSITE_TINT 0xffffffffu
-/* The glow fades out over this many screen pixels at every screen edge. */
-#define COMPOSITE_FEATHER_PX HACC_BLOOM_FEATHER_DEFAULT
-/* The composite adds a bloom at most this many frames old; older means the replay stopped. */
-#define STALE_FRAMES_MAX 1u
-/* The status row prints at most this often (test images only). */
-#define STATUS_ROW_MS 1000u
+/* Over the torch (432) and the world, under the film grain and the HUD. */
+#define COMPOSITE_Z 447.0f
+/* The timing row prints at most this often. */
+#define TIME_ROW_MS 1000u
 
 typedef struct {
     float world[3];
@@ -72,58 +77,62 @@ typedef struct {
     uint32_t argb;
 } bloom_light_t;
 
-static hacc_bloomret_t fx;
-static pvr_ptr_t target[PASS_COUNT];
+typedef struct {
+    float x;
+    float y;
+    float r;
+    uint32_t argb;
+} bloom_disc_t;
+
+static hacc_bloom_wide_t bloom;
+static sh4der_tilecut_t cut;
+static pvr_ptr_t target_src;
+static pvr_ptr_t target_mid;
+static pvr_ptr_t target_lo;
+static pvr_ptr_t target_ultra;
+static pvr_ptr_t target_comb;
+static pvr_poly_hdr_t hdr_clear;
 static pvr_poly_hdr_t hdr_disc;
-static pvr_poly_hdr_t hdr_pass[PASS_COUNT];
-static pvr_poly_hdr_t hdr_comp;
+static float rim_cos[DISC_RIM + 1u];
+static float rim_sin[DISC_RIM + 1u];
 
 static bloom_light_t lights[LIGHTS_MAX];
 static uint32_t light_count;
-static hacc_bloomret_disc_t discs[DISCS_MAX];
+static bloom_disc_t discs[DISCS_MAX];
 static uint32_t disc_count;
 
 static uint8_t row_on;
-static uint8_t live;           /* captured and on the render-done chain */
-static uint8_t gave_up;        /* init failed or a replay faulted: off for the rest of the run */
+static uint8_t targets_ok;
 static uint8_t refusal_said;
-static uint32_t wake_seen;     /* sh4der_fx_wake_count at the last VRAM refusal */
-static uint32_t replays_seen;  /* hacc_bloomret_replays at the last composite */
-static uint32_t stale_frames;  /* composites since the replay count last moved */
-static float disc_sx = 1.0f;   /* source pixels per screen pixel, this frame */
-static float disc_sy = 1.0f;
+static uint8_t drawn;          /* this frame's passes ran: composite may add their picture */
+static uint8_t tiles_said;
+static uint8_t cut_ready;      /* hacc_bloom_forget gave the screen's tile layout */
+static uint8_t cost_said;      /* the passes' cost row, once a load */
+static uint8_t cut_broken;     /* a pass faulted: no bloom until the next load */
+static uint32_t wake_seen;     /* sh4der_fx_wake_count at the last refusal */
+static unsigned screen_tx = 20u;
+static unsigned screen_ty = 15u;
+static uint32_t last_gpu_us;
+static uint32_t last_cpu_us;
+static uint32_t last_src_gpu_us;
 #if SERIAL_VERBOSE
-static uint64_t status_row_ms;
+static uint64_t time_row_ms;   /* when the last timing row was printed */
 #endif
 
-/* ---- the targets and headers ---- */
-
-static uint32_t target_bytes(const pass_size_t *s) {
-    return s->tw * (s->th + TARGET_GUARD_ROWS) * BYTES_PER_PX;
-}
-
-static void free_targets(void) {
-    for (unsigned i = 0u; i < PASS_COUNT; i++) {
-        if (target[i])
-            pvr_mem_free(target[i]);
-        target[i] = NULL;
+/* The unit circle of a source disc, once. */
+static void rim_table(void) {
+    const float step = (2.0f * SHZ_F_PI) / (float)DISC_RIM;
+    for (unsigned i = 0u; i <= DISC_RIM; i++) {
+        const shz_sincos_t sc = shz_sincosf((float)i * step);
+        rim_cos[i] = sc.cos;
+        rim_sin[i] = sc.sin;
     }
 }
 
-static int alloc_targets(void) {
-    for (unsigned i = 0u; i < PASS_COUNT; i++) {
-        target[i] = pvr_mem_malloc(target_bytes(&pass_size[i]));
-        if (!target[i]) {
-            free_targets();
-            return 0;
-        }
-    }
-    return 1;
-}
-
-/* The light discs: untextured, each added with its alpha as its strength. */
-static void compile_disc_hdr(void) {
+/* The source picture's headers: the clear, and the additive soft discs. */
+static void compile_headers(void) {
     pvr_poly_cxt_t cxt;
+    sh4der_pvrx_clear_hdr(&hdr_clear, PVR_LIST_OP_POLY);
     pvr_poly_cxt_col(&cxt, PVR_LIST_TR_POLY);
     cxt.gen.culling = PVR_CULLING_NONE;
     cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
@@ -133,161 +142,119 @@ static void compile_disc_hdr(void) {
     pvr_poly_compile(&hdr_disc, &cxt);
 }
 
-/* A header reading pass src's target, bilinear and clamped, with the given blend. */
-static void compile_tex_hdr(pvr_poly_hdr_t *hdr, unsigned src, int dst_blend) {
-    const int fmt = PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED;
-    const pass_size_t *s = &pass_size[src];
-    pvr_poly_cxt_t cxt;
-    pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY, fmt, (int)s->tw, (int)s->th, target[src],
-                     PVR_FILTER_BILINEAR);
-    cxt.gen.culling = PVR_CULLING_NONE;
-    cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
-    cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
-    cxt.blend.src = PVR_BLEND_ONE;
-    cxt.blend.dst = dst_blend;
-    cxt.txr.uv_clamp = PVR_UVCLAMP_UV;
-    cxt.txr.env = PVR_TXRENV_MODULATE;
-    pvr_poly_compile(hdr, &cxt);
-}
-
-static void compile_headers(void) {
-    compile_disc_hdr();
-    for (unsigned i = PASS_MID; i < PASS_COUNT; i++)
-        compile_tex_hdr(&hdr_pass[i], i - 1u, PVR_BLEND_ZERO);
-    compile_tex_hdr(&hdr_comp, PASS_COMBINE, PVR_BLEND_ONE);
-}
-
-/* The far edge of what pass i reads from pass i - 1, inset so the bilinear taps stay inside
- * the drawn part (HACC's bloom_wide range). */
-static void pass_read_end(unsigned i, float *u1, float *v1) {
-    const pass_size_t *src = &pass_size[i - 1u];
-    const pass_size_t *dst = &pass_size[i];
-    float lo;
-    hacc_bloom_wide_range((float)src->w, (float)src->tw, (float)dst->w, 0.0f, &lo, u1);
-    hacc_bloom_wide_range((float)src->h, (float)src->th, (float)dst->h, 0.0f, &lo, v1);
-}
-
-static void fill_passes(hacc_bloomret_pass_t *ps) {
-    for (unsigned i = 0u; i < PASS_COUNT; i++) {
-        const pass_size_t *s = &pass_size[i];
-        ps[i].tex = target[i];
-        ps[i].tex_stride_px = s->tw;
-        ps[i].tex_h = s->th;
-        ps[i].w = s->w;
-        ps[i].h = s->h;
-        ps[i].hdr = i == PASS_SOURCE ? &hdr_disc : &hdr_pass[i];
-        ps[i].u1 = 0.0f;
-        ps[i].v1 = 0.0f;
-        if (i != PASS_SOURCE)
-            pass_read_end(i, &ps[i].u1, &ps[i].v1);
+static void free_targets(void) {
+    pvr_ptr_t *const all[5] = {
+        &target_src,
+        &target_mid,
+        &target_lo,
+        &target_ultra,
+        &target_comb
+    };
+    for (unsigned i = 0u; i < 5u; i++) {
+        if (*all[i])
+            pvr_mem_free(*all[i]);
+        *all[i] = NULL;
     }
+    targets_ok = 0;
 }
 
-/* ---- start and stop ---- */
-
-static void say_init_fail(void) {
-    const hacc_bloomret_diag_t *d = &fx.diag;
-    printf("HACC BLOOM: init FAILED step %u a=%lu b=%lu c=%lu: off this run\n",
-           (unsigned)d->fail, (unsigned long)d->a, (unsigned long)d->b, (unsigned long)d->c);
-}
-
-/* Capture the passes and put the replay on the render-done chain. KallistiOS must be idle.
- * The capture runs with SH4DER-PVR's hook off; the replay handler goes on top after it. */
-static int start_retained(void) {
-    hacc_bloomret_pass_t ps[PASS_COUNT];
-    compile_headers();
-    fill_passes(ps);
-    sh4der_pvrx_wait_hook(0);
-    const bool ok = hacc_bloomret_init(&fx, ps, PASS_COUNT, false);
-    sh4der_pvrx_wait_hook(1);
-    if (!ok) {
-        say_init_fail();
-        return 0;
-    }
-    if (!hacc_bloomret_start(&fx)) {
-        hacc_bloomret_stop(&fx);
-        printf("HACC BLOOM: replay handler not added: off this run\n");
-        return 0;
-    }
-    hacc_bloomret_set_enabled(&fx, true);
-    return 1;
-}
-
-/* Take the replay off the chain and give its video memory back. */
-static void stop_retained(void) {
-    if (live) {
-        sh4der_pvrx_wait_idle();
-        hacc_bloomret_stop(&fx);
+static int alloc_targets(void) {
+    target_src = pvr_mem_malloc(TARGET_BYTES(SRC_TW, SRC_TH));
+    target_mid = pvr_mem_malloc(TARGET_BYTES(MID_TW, MID_TH));
+    target_lo = pvr_mem_malloc(TARGET_BYTES(LO_TW, LO_TH));
+    target_ultra = pvr_mem_malloc(TARGET_BYTES(ULTRA_TW, ULTRA_TH));
+    target_comb = pvr_mem_malloc(TARGET_BYTES(COMB_TW, COMB_TH));
+    if (target_src && target_mid && target_lo && target_ultra && target_comb) {
+        /* Clear padding and PVR-021 guard rows so stale VRAM never leaks into edges. */
+        sq_clr(target_src, (int)TARGET_BYTES(SRC_TW, SRC_TH));
+        sq_clr(target_mid, (int)TARGET_BYTES(MID_TW, MID_TH));
+        sq_clr(target_lo, (int)TARGET_BYTES(LO_TW, LO_TH));
+        sq_clr(target_ultra, (int)TARGET_BYTES(ULTRA_TW, ULTRA_TH));
+        sq_clr(target_comb, (int)TARGET_BYTES(COMB_TW, COMB_TH));
+        return 1;
     }
     free_targets();
-    live = 0;
-    replays_seen = 0u;
-    stale_frames = 0u;
+    return 0;
 }
 
-/* The VRAM fit gate. A refusal asks again on the next wake (a texture freed or landed). */
-static int targets_fit(unsigned long free_before) {
+static void init_bloom(void) {
+    hacc_bloom_wide_init(&bloom,
+                         target_src, (int)SRC_W, (int)SRC_H, (int)SRC_TW, (int)SRC_TH,
+                         target_mid, (int)MID_W, (int)MID_H, (int)MID_TW, (int)MID_TH,
+                         target_lo, (int)LO_W, (int)LO_H, (int)LO_TW, (int)LO_TH,
+                         target_ultra, (int)ULTRA_W, (int)ULTRA_H, (int)ULTRA_TW, (int)ULTRA_TH,
+                         target_comb, (int)COMB_W, (int)COMB_H, (int)COMB_TW, (int)COMB_TH);
+    /* No dark edge feather: hacc_bloom_wide_range and zeroed targets keep edges clean. */
+    hacc_bloom_wide_set_feather(&bloom, 0.0f);
+}
+
+/* The render targets, under the frame effects' VRAM gate. A refusal asks again on the next
+ * wake (a texture freed or landed). */
+static int ensure_targets(void) {
+    if (targets_ok)
+        return 1;
     if (refusal_said && wake_seen == sh4der_fx_wake_count())
         return 0;
     if (sh4der_fx_vram_fits(BLOOM_VRAM_KB) && alloc_targets()) {
+        init_bloom();
+        compile_headers();
+        targets_ok = 1;
         refusal_said = 0;
+        printf("HACC BLOOM: on, %u KB VRAM, %lu KB free\n", BLOOM_VRAM_KB,
+               (unsigned long)(pvr_mem_available() / 1024u));
         return 1;
     }
     if (!refusal_said)
         printf("HACC BLOOM: needs %u KB VRAM, %lu KB free: idle, asks again\n", BLOOM_VRAM_KB,
-               free_before / 1024u);
+               (unsigned long)(pvr_mem_available() / 1024u));
     refusal_said = 1;
     wake_seen = sh4der_fx_wake_count();
     return 0;
 }
 
-/* The fit gate, then the capture. A failed capture leaves the bloom off for the run. */
-static void try_start(void) {
-    const unsigned long free_before = (unsigned long)pvr_mem_available();
-    if (!targets_fit(free_before))
-        return;
-    if (sh4der_pvrx_wait_idle() < 0 || !start_retained()) {
-        free_targets();
-        gave_up = 1;
-        return;
-    }
-    live = 1;
-    printf("HACC BLOOM: on, %lu KB VRAM, %lu KB free\n",
-           (free_before - (unsigned long)pvr_mem_available()) / 1024u,
-           (unsigned long)pvr_mem_available() / 1024u);
-}
-
 void hacc_bloom_set(int on) {
     row_on = on != 0;
+    if (!row_on && targets_ok) {
+        sh4der_pvrx_wait_idle();
+        free_targets();
+        drawn = 0;
+    }
     if (!row_on) {
-        stop_retained();
         light_count = 0u;
         disc_count = 0u;
     }
 }
 
 void hacc_bloom_suspend(void) {
-    stop_retained();
+    if (targets_ok) {
+        sh4der_pvrx_wait_idle();
+        free_targets();
+    }
+    drawn = 0;
     light_count = 0u;
     disc_count = 0u;
 }
 
 void hacc_bloom_forget(unsigned tiles_x, unsigned tiles_y) {
-    (void)tiles_x;
-    (void)tiles_y;
-    if (live)
-        printf("HACC BLOOM: PowerVR restarted without hacc_bloom_suspend\n");
-    for (unsigned i = 0u; i < PASS_COUNT; i++)
-        target[i] = NULL;
-    live = 0;
+    target_src = NULL;
+    target_mid = NULL;
+    target_lo = NULL;
+    target_ultra = NULL;
+    target_comb = NULL;
+    targets_ok = 0;
     refusal_said = 0;
-    replays_seen = 0u;
-    stale_frames = 0u;
+    drawn = 0;
     light_count = 0u;
     disc_count = 0u;
+    screen_tx = tiles_x;
+    screen_ty = tiles_y;
+    sh4der_tilecut_init(&cut, tiles_x, tiles_y);
+    cut_ready = 1;
+    cut_broken = 0;
+    tiles_said = 0;
+    cost_said = 0;
+    rim_table();
 }
-
-/* ---- the lights ---- */
 
 void hacc_bloom_light_capped(const float world[3], float radius, uint32_t argb,
                              float max_src_px) {
@@ -306,19 +273,17 @@ void hacc_bloom_light(const float world[3], float radius, uint32_t argb) {
     hacc_bloom_light_capped(world, radius, argb, 0.0f);
 }
 
-/* A disc in screen pixels, kept in source pixels for the replay's first pass. */
 void hacc_bloom_disc(float x, float y, float radius_px, uint32_t argb) {
     if (!row_on || disc_count >= DISCS_MAX || !(radius_px > 0.0f))
         return;
-    hacc_bloomret_disc_t *d = &discs[disc_count++];
-    d->x = x * disc_sx;
-    d->y = y * disc_sy;
-    d->radius = shz_fmaxf(radius_px * disc_sx, DISC_MIN_PX);
+    bloom_disc_t *d = &discs[disc_count++];
+    d->x = x;
+    d->y = y;
+    d->r = radius_px;
     d->argb = argb;
 }
 
-/* Last frame's lights through this frame's camera. screen_per_src: screen pixels per source
- * pixel, for the capped lights. */
+/* Last frame's lights through this frame's camera, into source pixels. */
 static void project_lights(hacc_bloom_project_fn project, float screen_per_src) {
     for (uint32_t i = 0u; i < light_count && disc_count < DISCS_MAX; i++) {
         const bloom_light_t *l = &lights[i];
@@ -334,109 +299,220 @@ static void project_lights(hacc_bloom_project_fn project, float screen_per_src) 
     light_count = 0u;
 }
 
-/* ---- each frame ---- */
+/* One soft disc: a fan from its full colour at the centre to nothing at the rim. */
+static uint32_t send_disc(uint32_t sq, const bloom_disc_t *d, float sx, float sy) {
+    const float cx = d->x * sx;
+    const float cy = d->y * sy;
+    const float r = shz_fmaxf(d->r * sx, DISC_MIN_PX);
+    const uint32_t rim = d->argb & 0x00ffffffu;
+    for (unsigned i = 0u; i < DISC_RIM; i++) {
+        sq = sh4der_sqsend_vtx(sq, PVR_CMD_VERTEX, cx + r * rim_cos[i], cy + r * rim_sin[i],
+                               DISC_Z, 0.0f, 0.0f, rim);
+        sq = sh4der_sqsend_vtx(sq, PVR_CMD_VERTEX, cx, cy, DISC_Z, 0.0f, 0.0f, d->argb);
+        sq = sh4der_sqsend_vtx(sq, PVR_CMD_VERTEX_EOL, cx + r * rim_cos[i + 1u],
+                               cy + r * rim_sin[i + 1u], DISC_Z, 0.0f, 0.0f, rim);
+    }
+    return sq;
+}
 
-/* A replay that faulted: one row, then the bloom is off for the run. */
-static int faulted(void) {
-    if (hacc_bloomret_faults(&fx) == 0u)
+/* Pass 0: black, the discs, then HACC's bright cut. */
+static void draw_source(float sx, float sy) {
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    sh4der_pvrx_clear(&hdr_clear, 0.0f, 0.0f, (float)SRC_W, (float)SRC_H, 0xff000000u);
+    pvr_list_finish();
+    pvr_list_begin(PVR_LIST_TR_POLY);
+    uint32_t sq = sh4der_sqsend_begin();
+    sq = sh4der_sqsend_hdr(sq, &hdr_disc);
+    for (uint32_t i = 0u; i < disc_count; i++)
+        sq = send_disc(sq, &discs[i], sx, sy);
+    sh4der_sqsend_end(sq);
+    hacc_bloom_wide_extract(&bloom, (float)SRC_W, (float)SRC_H, EXTRACT_Z, EXTRACT_THRESHOLD,
+                            EXTRACT_GAIN_SHIFTS);
+    pvr_list_finish();
+}
+
+/* 1 when sh4der_tilecut_begin will take a cw x ch cut: the same checks it makes, so
+ * a pass never renders uncut past its target. */
+static int cut_will_take(unsigned cw, unsigned ch) {
+    if (cut.on || cut.n < cut.need || cw > cut.tw || ch > cut.th)
         return 0;
-    printf("HACC BLOOM: replay FAULT pass %lu after %lu us: off this run\n",
-           (unsigned long)fx.fault_pass, (unsigned long)fx.fault_us);
-    stop_retained();
-    gave_up = 1;
+    if (cw * ch > SH4DER_TILECUT_MAX)
+        return 0;
+    for (unsigned k = 0u; k < cut.n; k++) {
+        if (!sh4der_tilecut_ends_ok_(&cut, k))
+            return 0;
+    }
     return 1;
 }
 
+/* After a pass: both tables must read back as taken. If not, the bloom stops for this load
+ * and the full check says whether the screen's tables are whole. */
+static int cut_came_back(void) {
+    for (unsigned k = 0u; k < cut.n; k++) {
+        if (!sh4der_tilecut_ends_ok_(&cut, k)) {
+            cut_broken = 1;
+            printf("HACC BLOOM: tile table %u not restored (full check %s): off this load\n", k,
+                   sh4der_tilecut_check(&cut) ? "ok" : "FAILED");
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* The five passes, in order: the source, three blurs, the combine. */
+enum {
+    PASS_SOURCE,
+    PASS_BLUR_MID,
+    PASS_BLUR_LO,
+    PASS_BLUR_ULTRA,
+    PASS_COMBINE,
+    PASS_COUNT
+};
+
+typedef struct {
+    pvr_ptr_t *target;
+    uint32_t w;
+    uint32_t h;
+    uint32_t tw;
+    uint32_t th;
+} pass_target_t;
+
+static const pass_target_t pass_targets[PASS_COUNT] = {
+    { &target_src, SRC_W, SRC_H, SRC_TW, SRC_TH },
+    { &target_mid, MID_W, MID_H, MID_TW, MID_TH },
+    { &target_lo, LO_W, LO_H, LO_TW, LO_TH },
+    { &target_ultra, ULTRA_W, ULTRA_H, ULTRA_TW, ULTRA_TH },
+    { &target_comb, COMB_W, COMB_H, COMB_TW, COMB_TH },
+};
+
+/* What one pass draws into its target. */
+static void draw_pass_body(unsigned i, float sx, float sy) {
+    switch (i) {
+        case PASS_SOURCE:
+            draw_source(sx, sy);
+            break;
+        case PASS_BLUR_MID:
+            hacc_bloom_wide_blur1(&bloom, (float)MID_W, (float)MID_H, BLUR_CENTRE, BLUR_CORNER);
+            break;
+        case PASS_BLUR_LO:
+            hacc_bloom_wide_blur2(&bloom, (float)LO_W, (float)LO_H, BLUR_CENTRE, BLUR_CORNER);
+            break;
+        case PASS_BLUR_ULTRA:
+            hacc_bloom_wide_blur3(&bloom, (float)ULTRA_W, (float)ULTRA_H, BLUR_CENTRE,
+                                  BLUR_CORNER);
+            break;
+        default:
+            hacc_bloom_wide_combine(&bloom, (float)COMB_W, (float)COMB_H, COMBINE_MID,
+                                    COMBINE_LO, COMBINE_ULTRA);
+            break;
+    }
+}
+
+/* After hacc_rtt_end: 0 when its wait for the GPU timed out or tile tables failed. */
+static int pass_end_ok(unsigned pass_idx, bool end_ok, hacc_rtt_fault_t fault,
+                       unsigned long timeouts_before) {
+    if (end_ok && sh4der_pvrx_wait_timeouts() == timeouts_before)
+        return 1;
+    cut_broken = 1;
+    printf("HACC BLOOM: pass %u fault %d: off this load\n", pass_idx, (int)fault);
+    return 0;
+}
+
+/* Every pass, each inside its own tile cut. 0 when a cut would be refused, a GPU wait times
+ * out, or a table did not come back: remaining passes are skipped and composite adds nothing. */
+static int draw_all_passes(float sx, float sy, uint32_t *cpu, uint32_t *gpu) {
+    hacc_rtt_pass_t pass;
+    for (unsigned i = 0u; i < PASS_COUNT; i++) {
+        const pass_target_t *t = &pass_targets[i];
+        const unsigned cw = t->tw / TILE_PX;
+        const unsigned ch = t->th / TILE_PX;
+        if (!cut_will_take(cw, ch))
+            return 0;
+        uint32_t c = 0u;
+        uint32_t g = 0u;
+        const unsigned long timeouts = sh4der_pvrx_wait_timeouts();
+        if (!hacc_rtt_begin(&cut, &pass, *t->target, t->w, t->h, t->tw, cw, ch))
+            return 0;
+        draw_pass_body(i, sx, sy);
+        const bool end_ok = hacc_rtt_end(&cut, &pass, &c, &g);
+        if (!pass_end_ok(i, end_ok, pass.fault, timeouts) || !cut_came_back())
+            return 0;
+        if (i == PASS_SOURCE)
+            last_src_gpu_us = g;
+        *cpu += c;
+        *gpu += g;
+    }
+    return 1;
+}
+
+/* The tile tables come from the game's own frames: one each render until both are known. The
+ * passes never run without them (a cut keeps the passes to their few tiles). */
+static int tables_known(void) {
+    if (cut.n >= SH4DER_TILECUT_TABLES)
+        return 1;
+    sh4der_tilecut_find(&cut);
+    if (cut.n >= SH4DER_TILECUT_TABLES && !tiles_said) {
+        tiles_said = 1;
+        printf("HACC BLOOM: tile tables found (%u x %u tiles)\n", screen_tx, screen_ty);
+    }
+    return 0;
+}
+
 #if SERIAL_VERBOSE
-static void status_row(void) {
+/* The source pass and the whole bloom's GPU time, once a second at most. Test images
+ * (SERIAL_VERBOSE 1) only. */
+static void time_row(void) {
     const uint64_t now = timer_ms_gettime64();
-    if (status_row_ms && now - status_row_ms < STATUS_ROW_MS)
+    if (time_row_ms && now - time_row_ms < TIME_ROW_MS)
         return;
-    status_row_ms = now;
-    printf("HACC BLOOM: replays %lu, faults %lu, %lu discs\n",
-           (unsigned long)hacc_bloomret_replays(&fx), (unsigned long)hacc_bloomret_faults(&fx),
-           (unsigned long)disc_count);
+    time_row_ms = now;
+    printf("HACC BLOOM TIME: source %lu us, all passes %lu us GPU\n",
+           (unsigned long)last_src_gpu_us, (unsigned long)last_gpu_us);
 }
 #endif
 
 void hacc_bloom_render(hacc_bloom_project_fn project, float w, float h) {
-    const pass_size_t *src = &pass_size[PASS_SOURCE];
-    const int usable = row_on && !gave_up && w > 0.0f && h > 0.0f;
-    if (usable && !live)
-        try_start();
-    if (!usable || !live || faulted()) {
+    drawn = 0;
+    if (!row_on || !cut_ready || cut_broken || !(w > 0.0f) || !(h > 0.0f)) {
         disc_count = 0u;
         light_count = 0u;
         return;
     }
-    disc_sx = (float)src->w * shz_invf(w);
-    disc_sy = (float)src->h * shz_invf(h);
-    project_lights(project, w * shz_invf((float)src->w));
-    hacc_bloomret_set_discs(&fx, discs, disc_count);
+    const float sx = (float)SRC_W * shz_invf(w);
+    const float sy = (float)SRC_H * shz_invf(h);
+    project_lights(project, w * shz_invf((float)SRC_W));
+    if (sh4der_pvrx_wait_idle() < 0) {
+        cut_broken = 1;
+        printf("HACC BLOOM: GPU wait timed out before passes: off this load\n");
+        disc_count = 0u;
+        return;
+    }
+    if (!tables_known() || !ensure_targets()) {
+        disc_count = 0u;
+        return;
+    }
+    uint32_t cpu = 0u;
+    uint32_t gpu = 0u;
+    const int done = draw_all_passes(sx, sy, &cpu, &gpu);
+    last_cpu_us = cpu;
+    last_gpu_us = gpu;
 #if SERIAL_VERBOSE
-    status_row();
+    if (done)
+        time_row();
 #endif
+    if (done && !cost_said) {
+        cost_said = 1;
+        printf("HACC BLOOM: %u passes GPU %lu us, CPU %lu us, %lu discs\n", (unsigned)PASS_COUNT,
+               (unsigned long)gpu, (unsigned long)cpu, (unsigned long)disc_count);
+    }
     disc_count = 0u;
-}
-
-/* 1 when the last finished replay is at most STALE_FRAMES_MAX frames old. */
-static int bloom_fresh(void) {
-    const uint32_t replays = hacc_bloomret_replays(&fx);
-    if (replays == 0u)
-        return 0;
-    if (replays == replays_seen)
-        stale_frames++;
-    else
-        stale_frames = 0u;
-    replays_seen = replays;
-    return stale_frames <= STALE_FRAMES_MAX;
-}
-
-/* The glow as a 3 x 3 grid whose screen-edge vertices are black, so it fades out across the
- * border (HACC's bloom_wide feather). */
-static void composite_feathered(float w, float h, float ulo, float vlo, float uhi, float vhi) {
-    float xs[HACC_BLOOM_FEATHER_LINES];
-    float ys[HACC_BLOOM_FEATHER_LINES];
-    float down[HACC_BLOOM_FEATHER_LINES];
-    float us[HACC_BLOOM_FEATHER_LINES];
-    float vs[HACC_BLOOM_FEATHER_LINES];
-    const float inv_w = shz_invf(w);
-    hacc_bloom_wide_feather_grid(w, h, COMPOSITE_FEATHER_PX, xs, ys, down);
-    for (unsigned i = 0u; i < HACC_BLOOM_FEATHER_LINES; i++) {
-        us[i] = shz_lerpf(ulo, uhi, xs[i] * inv_w);
-        vs[i] = shz_lerpf(vlo, vhi, down[i]);
-    }
-    uint32_t sq = sh4der_sqsend_begin();
-    sq = sh4der_sqsend_hdr(sq, &hdr_comp);
-    for (unsigned row = 0u; row + 1u < HACC_BLOOM_FEATHER_LINES; row++) {
-        for (unsigned i = 0u; i < HACC_BLOOM_FEATHER_LINES; i++) {
-            const bool inner_x = hacc_bloom_wide_feather_inner(i);
-            const bool inner_a = inner_x && hacc_bloom_wide_feather_inner(row);
-            const bool inner_b = inner_x && hacc_bloom_wide_feather_inner(row + 1u);
-            const bool last = i + 1u == HACC_BLOOM_FEATHER_LINES;
-            const uint32_t flags_b = last ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-            const uint32_t argb_a = inner_a ? COMPOSITE_TINT : 0u;
-            const uint32_t argb_b = inner_b ? COMPOSITE_TINT : 0u;
-            sq = sh4der_sqsend_vtx(sq, PVR_CMD_VERTEX, xs[i], ys[row], COMPOSITE_Z, us[i],
-                                   vs[row], argb_a);
-            sq = sh4der_sqsend_vtx(sq, flags_b, xs[i], ys[row + 1u], COMPOSITE_Z, us[i],
-                                   vs[row + 1u], argb_b);
-        }
-    }
-    sh4der_sqsend_end(sq);
+    drawn = (uint8_t)done;
 }
 
 void hacc_bloom_composite(float w, float h) {
-    if (!live || hacc_bloomret_faults(&fx) != 0u || !bloom_fresh())
+    if (!drawn)
         return;
-    const pass_size_t *comb = &pass_size[PASS_COMBINE];
-    float ulo;
-    float uhi;
-    float vlo;
-    float vhi;
-    hacc_bloom_wide_range((float)comb->w, (float)comb->tw, w, 0.0f, &ulo, &uhi);
-    hacc_bloom_wide_range((float)comb->h, (float)comb->th, h, 0.0f, &vlo, &vhi);
-    composite_feathered(w, h, ulo, vlo, uhi, vhi);
+    hacc_bloom_wide_composite(&bloom, w, h, COMPOSITE_Z, COMPOSITE_TINT, COMPOSITE_TINT);
 }
 
 #endif /* PVR_FX_SUBSET */
