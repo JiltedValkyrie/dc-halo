@@ -587,6 +587,10 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
             continue
         if step == "skull-model":
             ensure_skull_donor()
+        if step == "bitmaps" and "models" in table and command[0].endswith("mp_bitmaps.py") and not (B / name / "models.pak").is_file():
+            # mp_bitmaps.py reads the host's own cyborg row from models.pak (mp_h2_body), and the models step comes after it: a first bake makes it first
+            print(f"== {phase + ' ' if phase else ''}{name} models (the multiplayer bitmaps read its cyborg; none baked yet)", flush=True)
+            run(table["models"])
         if step == "placements" and "campaign" in table and placements_need_campaign(name):
             print(f"== {phase + ' ' if phase else ''}{name} campaign (the placements read its inventory; none baked yet)", flush=True)
             run(table["campaign"])
