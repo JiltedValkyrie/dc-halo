@@ -553,7 +553,7 @@ def impostor_card_args(name):
     return ["--only-model", ",".join(map(str, record["tags"]))]
 
 
-def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None, skip=()):
+def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None, skip=(), ignore_done=False):
     """phase: only the steps of that PHASES entry (build_batches runs every phase over all the maps); None = the whole table in its own order.
     skip: steps another job of the same map runs (#315: a hosted arena's own job, mp_jobs)."""
     if name == FULL_CAMPAIGN:
@@ -587,7 +587,7 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
         if step == "impostors" and not card_only and not only and not rebake_impostors and impostors_current(name):
             print(f"== {name} impostors: kept (every pack is byte-identical to the last bake's; --bake-impostors rebakes them)", flush=True)
             continue
-        if step_done(name, step, command):
+        if not ignore_done and step_done(name, step, command):   # ignore_done: refresh_stale found the output stale, the marker cannot overrule it
             print(f"   {name} {step}: kept (finished with exit 0 before)", flush=True)
             continue
         if step == "skull-model":
@@ -1585,7 +1585,7 @@ A10_DISC = DISC / FULL_CAMPAIGN
 
 
 def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=False,
-                  force_audio=False, bake_impostors=False, disc_maps=None):
+                  force_audio=False, bake_impostors=False, disc_maps=None, ignore_done=False):
     """a10's build (the former build_a10.py main, unchanged): the steps of `only` (names or groups, every A10_STEPS step when None), the
     profile pin around them, then the disc staging (stage_a10_disc), which always runs."""
     only = [] if stage_only else expand_steps(only) if only else list(A10_STEPS)
@@ -1603,7 +1603,7 @@ def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=Fa
         if s == "audio" and (B / "audio" / "audio_manifest.json").exists() and not force_audio:
             print("== audio (already converted, --force-audio to redo)")
             continue
-        if step_done(FULL_CAMPAIGN, s, A10_STEPS[s]):
+        if not ignore_done and step_done(FULL_CAMPAIGN, s, A10_STEPS[s]):
             print(f"   {FULL_CAMPAIGN} {s}: kept (finished with exit 0 before)", flush=True)
             continue
         if s == "cinematics" and profile_path and bake_missing:
@@ -1825,9 +1825,9 @@ def refresh_stale(only=None):
             continue
         print(f"== {name}: stale {', '.join(steps)} (baked by other generator files): rebaking {', '.join(want)}", flush=True)
         if name == FULL_CAMPAIGN:
-            build_a10_map(want, force_audio="audio" in want)   # a10 skips an already converted audio folder otherwise: a stale fanfare would never be redone
+            build_a10_map(want, force_audio="audio" in want, ignore_done=True)   # a10 skips an already converted audio folder otherwise: a stale fanfare would never be redone
         else:
-            build(name, set(want))
+            build(name, set(want), ignore_done=True)
         refreshed.append(name)
     print(f"refresh-stale: {', '.join(refreshed) if refreshed else 'nothing stale'}", flush=True)
     return refreshed
