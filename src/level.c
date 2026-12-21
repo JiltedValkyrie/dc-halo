@@ -14510,6 +14510,148 @@ static int vehicle_posable(const model_t *m) {
  * 9c AIM: before them the gun turret's aiming screen (units.c:11528-11603 unit_preprocess_node_orientations runs before vehicle_preprocess_node_orientations,
  * objects/object_types.c:874-886 walks the unit part first): the cell vehicle_aim_pose chose (vehicle_pose_with_aim). */
 static int vehicle_gun_angles(int vi, const vehicle_pose_t *vp, float *yaw, float *pitch);
+static int vehicle_marker_named(const model_t *m, const char *name, unsigned *node,
+                                anim_mat_t *local);
+static void pose_vehicle(const model_t *m, const vehicle_pose_t *vp, anim_mat_t skin[]);
+
+/* Halo 2 gun turret (h_turret_ap) ships with no animation graph: find its yaw ("arm", carrying
+ * the gunner marker) and pitch ("gun", carrying primary_trigger) nodes from the markers. */
+static int h2_turret_nodes(int vi, const model_t *m, unsigned *arm_out, unsigned *gun_out) {
+    static uint32_t cached_tag;
+    static uint8_t cached_ok;
+    static unsigned cached_arm;
+    static unsigned cached_gun;
+    if (!m || !m->data || m->graph || m->nodes < 3 || m->nodes > ANIM_MAX_NODES)
+        return 0;
+    if (vi < 0 || vi >= VEHICLE_MAX || vehicles.v[vi].type >= vehicle_defs.type_count)
+        return 0;
+    if (vehicle_defs.types[vehicles.v[vi].type].vehicle_type != DCVH_VEHICLE_TURRET)
+        return 0;
+    if (cached_tag != m->tag) {
+        unsigned arm = 0;
+        unsigned gun = 0;
+        anim_mat_t local;
+        int ok = vehicle_marker_named(m, "gunner", &arm, &local) &&
+                 (vehicle_marker_named(m, "primary_trigger", &gun, &local) ||
+                  vehicle_marker_named(m, "primary trigger", &gun, &local));
+        ok = ok && arm < m->nodes && gun < m->nodes && arm != gun;
+        if (ok) {
+            int cur = (int)gun;
+            int found = 0;
+            while (cur >= 0 && (unsigned)cur < m->nodes) {
+                int16_t parent = -1;
+                dce_memcpy(&parent, m->data + m->off[0] + 44u * (unsigned)cur, 2);
+                if (parent == (int)arm) {
+                    found = 1;
+                    break;
+                }
+                cur = parent;
+            }
+            ok = found;
+        }
+        cached_tag = m->tag;
+        cached_ok = (uint8_t)ok;
+        cached_arm = arm;
+        cached_gun = gun;
+    }
+    if (!cached_ok)
+        return 0;
+    if (arm_out)
+        *arm_out = cached_arm;
+    if (gun_out)
+        *gun_out = cached_gun;
+    return 1;
+}
+
+static int vehicle_has_pose(int vi, const model_t *m) {
+    return m && (vehicle_posable(m) || h2_turret_nodes(vi, m, NULL, NULL));
+}
+
+/* Rigid inverse of column-major 3x4 transform (matches rig_init in anim.c). */
+static void h2_turret_inv_bind(const anim_mat_t *w, anim_mat_t *inv) {
+    const float *m = w->elem;
+    float *r = inv->elem;
+    r[0] = m[0];
+    r[1] = m[3];
+    r[2] = m[6];
+    r[3] = m[1];
+    r[4] = m[4];
+    r[5] = m[7];
+    r[6] = m[2];
+    r[7] = m[5];
+    r[8] = m[8];
+    r[9] = -shz_dot6f(r[0], r[3], r[6], m[9], m[10], m[11]);
+    r[10] = -shz_dot6f(r[1], r[4], r[7], m[9], m[10], m[11]);
+    r[11] = -shz_dot6f(r[2], r[5], r[8], m[9], m[10], m[11]);
+}
+
+/* Procedural yaw (arm, about +Z) and pitch (gun, +pitch tilts +X toward +Z) skin matrices. */
+static void pose_h2_turret(const model_t *m, unsigned arm, unsigned gun, float yaw, float pitch,
+                           anim_mat_t skin[]) {
+    const uint8_t *nodes = m->data + m->off[0];
+    const shz_sincos_t sy = shz_sincosf(yaw);
+    const shz_sincos_t sp = shz_sincosf(pitch);
+    anim_mat_t rz;
+    anim_mat_t ry;
+    anim_mat_identity(&rz);
+    rz.elem[0] = sy.cos;
+    rz.elem[1] = sy.sin;
+    rz.elem[3] = -sy.sin;
+    rz.elem[4] = sy.cos;
+    anim_mat_identity(&ry);
+    ry.elem[0] = sp.cos;
+    ry.elem[2] = sp.sin;
+    ry.elem[6] = -sp.sin;
+    ry.elem[8] = sp.cos;
+    anim_mat_t bind_world[ANIM_MAX_NODES];
+    anim_mat_t posed_world[ANIM_MAX_NODES];
+    for (unsigned i = 0; i < m->nodes; i++) {
+        const uint8_t *row = nodes + 44u * i;
+        int16_t parent = -1;
+        float t[3];
+        float q[4];
+        anim_mat_t bind_local;
+        anim_mat_t posed_local;
+        anim_mat_t inv_bind;
+        dce_memcpy(&parent, row, 2);
+        dce_memcpy(t, row + 8, 12);
+        dce_memcpy(q, row + 20, 16);
+        anim_mat_from(q, t, &bind_local);
+        if (i == arm)
+            anim_mat_mul(&bind_local, &rz, &posed_local);
+        else if (i == gun)
+            anim_mat_mul(&bind_local, &ry, &posed_local);
+        else
+            posed_local = bind_local;
+        if (parent >= 0 && (unsigned)parent < i) {
+            anim_mat_mul(&bind_world[parent], &bind_local, &bind_world[i]);
+            anim_mat_mul(&posed_world[parent], &posed_local, &posed_world[i]);
+        } else {
+            bind_world[i] = bind_local;
+            posed_world[i] = posed_local;
+        }
+        h2_turret_inv_bind(&bind_world[i], &inv_bind);
+        anim_mat_mul(&posed_world[i], &inv_bind, &skin[i]);
+    }
+}
+
+static int vehicle_pose_skin(int vi, const model_t *m, const vehicle_pose_t *vp,
+                             anim_mat_t skin[]) {
+    if (vehicle_posable(m)) {
+        pose_vehicle(m, vp, skin);
+        return 1;
+    }
+    unsigned arm = 0;
+    unsigned gun = 0;
+    if (h2_turret_nodes(vi, m, &arm, &gun)) {
+        float yaw = 0.0f;
+        float pitch = 0.0f;
+        vehicle_gun_angles(vi, vp, &yaw, &pitch);
+        pose_h2_turret(m, arm, gun, yaw, pitch, skin);
+        return 1;
+    }
+    return 0;
+}
 /* vehicle_node_pose plus the turret's aiming screen cell at the gun's aiming vector (9c AIM) */
 static void vehicle_pose_with_aim(int vi, vehicle_pose_t *vp) {
     const vehicle_t *v = &vehicles.v[vi];
@@ -15338,11 +15480,10 @@ static void sync_vehicle_placements(void) {
             if ((v->rider[s] != 1 && bot < 0) || !d->ok || placement_count >= placement_capacity) continue;
             if (!have_skin) {
                 vehicle_world_matrix(&vp, &place);
-                if (vehicle_posable(vm)) pose_vehicle(vm, &vp, skin);
-                have_skin = 1;
+                have_skin = vehicle_pose_skin(slot, vm, &vp, skin) ? 2 : 1;
             }
             anim_mat_t local, world;
-            if (vehicle_posable(vm)) anim_mat_mul(&skin[d->node], &d->local, &local);
+            if (have_skin == 2) anim_mat_mul(&skin[d->node], &d->local, &local);
             else local = d->local;
             anim_mat_mul(&place, &local, &world);
             placement_t *c = &placements[placement_count++];
@@ -22480,7 +22621,7 @@ static int vehicle_seat_world(int vi, int seat, anim_mat_t *world) {
     const vehicle_t *v = &vehicles.v[vi];
     if (!v->created || v->type >= VEHICLE_TYPES_MAX || seat < 0 || seat >= VEHICLE_MAX_SEATS || !vehicle_seat_marker[v->type][seat].ok) return 0;
     const model_t *vm = vehicle_model[v->type] >= 0 ? &models[vehicle_model[v->type]] : NULL;
-    if (vm && vehicle_posable(vm) && vehicle_seat_node[v->type][seat] < vm->nodes) {
+    if (vm && vehicle_has_pose(vi, vm) && vehicle_seat_node[v->type][seat] < vm->nodes) {
         int k = 0;
         while (k < SEAT_POSE_SLOTS && !(seat_pose[k].frame == seat_pose_frame && seat_pose[k].vi == vi)) k++;
         if (k < SEAT_POSE_SLOTS && seat_pose[k].tick != vehicles.tick && seat_pose_stale_logged < 40u) {
@@ -22496,7 +22637,7 @@ static int vehicle_seat_world(int vi, int seat, anim_mat_t *world) {
             anim_mat_t place, skin[ANIM_MAX_NODES], local;
             vehicle_pose_with_aim(vi, &vp);
             vehicle_world_matrix(&vp, &place);
-            pose_vehicle(vm, &vp, skin);
+            vehicle_pose_skin(vi, vm, &vp, skin);
             const dcvh_type_t *ty = &vehicle_defs.types[v->type];
             for (unsigned s = 0; s < ty->seat_count && s < VEHICLE_MAX_SEATS; s++) {
                 if (!vehicle_seat_marker[v->type][s].ok || vehicle_seat_node[v->type][s] >= vm->nodes) continue;
@@ -25274,7 +25415,8 @@ static void draw_models(int translucent) {
         anim_mat_t skin[ANIM_MAX_NODES];
         /* A machine off its bind pose (device_posed) is posed at any range: an open door far away stays open. */
         int posed_device = (!cinema_mode || cinema_devices) && device_posed(m, pl);
-        int posed_vehicle = pl->vehicle && vehicle_posable(m);   /* at any range: a parked Warthog far away keeps its wheels, as an open door stays open */
+        /* Pose at any range: a parked Warthog keeps its wheels, a turret its aim. */
+        int posed_vehicle = pl->vehicle && vehicle_has_pose(pl->vehicle - 1, m);
         int posed = posed_device || posed_vehicle || (pl->anim.anim >= 0 &&
                     (pl->cinema_anim ? m->cinema_rig != NULL : m->graph && m->rig) &&
                     (cinema_mode || pl->corpse || pl->seated || placement_enemy(pl) || pl->bot || (pl->actor >= 0 && object_reach_wu > 0.0f) || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));   /* pl->bot: a FIREFIGHT bot is drawn to FF_OBJECT_REACH, past MODEL_ANIM_FAR */   /* a body never falls back to the bind pose (a standing T-pose popping in); nor does an ally or rider inside its OBJECT DISTANCE (its reach passes MODEL_ANIM_FAR) */
@@ -25498,7 +25640,7 @@ static void draw_models(int translucent) {
         else if (posed_vehicle) {
             vehicle_pose_t vp;
             vehicle_pose_with_aim(pl->vehicle - 1, &vp);
-            PROFILE_JOB(FP_ANIMATION, pose_vehicle(m, &vp, skin));
+            PROFILE_JOB(FP_ANIMATION, vehicle_pose_skin(pl->vehicle - 1, m, &vp, skin));
         } else if (posed_device)
             PROFILE_JOB(FP_ANIMATION, pose_device(m, &devices.dev[pl->device], skin));
         else if (posed && pl->corpse)
@@ -49093,18 +49235,24 @@ static void vehicle_gun_frame(const vehicle_t *v, vehweapon_frame_t *f) {
  * screen: about one vehicle pose (~20 nodes of anim_world) per firing frame. */
 static void vehicle_gun_posed(int vi, vehweapon_frame_t *f) {
     const vehicle_t *v = &vehicles.v[vi];
-    if (v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || !vehicle_defs.aims || vehicle_defs.aims[v->type].clip < 0) return;
+    if (v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0) return;
     const model_t *m = &models[vehicle_model[v->type]];
-    if (!vehicle_posable(m)) return;
+    const int aim_screen = vehicle_defs.aims && vehicle_defs.aims[v->type].clip >= 0;
+    const int turret_pose = h2_turret_nodes(vi, m, NULL, NULL);
+    if ((!aim_screen || !vehicle_posable(m)) && !turret_pose) return;
     static anim_mat_t skin[ANIM_MAX_NODES];   /* static: 64 matrices are too many for the Dreamcast stack next to the frame's callers */
     vehicle_pose_t vp;
     vehicle_pose_with_aim(vi, &vp);
-    pose_vehicle(m, &vp, skin);
+    if (!vehicle_pose_skin(vi, m, &vp, skin)) return;
     static const char *const names[2] = { "primary trigger", "secondary trigger" };
+    static const char *const names_alt[2] = { "primary_trigger", "secondary_trigger" };
     for (int t = 0; t < 2; t++) {
         unsigned node;
         anim_mat_t local;
-        if (!vehicle_marker_named(m, names[t], &node, &local) || node >= m->nodes) continue;
+        if (!vehicle_marker_named(m, names[t], &node, &local) &&
+            !vehicle_marker_named(m, names_alt[t], &node, &local))
+            continue;
+        if (node >= m->nodes) continue;
         const float *e = skin[node].elem;   /* column major 3x3, then the translation */
         for (int r = 0; r < 3; r++) {
             f->posed[t][r * 4 + 0] = e[0 + r]; f->posed[t][r * 4 + 1] = e[3 + r]; f->posed[t][r * 4 + 2] = e[6 + r]; f->posed[t][r * 4 + 3] = e[9 + r];

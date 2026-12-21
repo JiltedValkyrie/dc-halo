@@ -22,7 +22,7 @@ What is read from the map (h2map.py readers; offsets cited where they are used):
              Halo 2's multiplier against it in the turret's hull material column
              (mp_h2_weapons.MAT_TURRET_HULL).
 
-Not read (each a tracker row): the animation graph (the gun is drawn in its bind pose), the
+Not read (each a tracker row): the animation graph (the runtime yaws `arm` and pitches `gun` from the gun's aim, src/level.c pose_h2_turret), the
 Halo 2 enter clip (the player enters at the seat marker), the seat's yaw fields (the seat turns
 freely: +0x88 / +0x8C, +-5 degrees, is the seated AI actor's aiming cone, unknown_050650.cpp
 :355-362, not a gunner's limit; +0x9C / +0xA0, 90 and 60 degrees, are the entry cone and facing
