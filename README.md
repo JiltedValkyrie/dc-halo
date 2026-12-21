@@ -12,7 +12,7 @@ Official **Halo: Dreamcast Evolved** box art, rendered on real Dreamcast hardwar
 
 Current version: **v0.90** (campaign, the number is the percent done) and **MP 0.80** (multiplayer, its own percent). Both show on the title screen with the build number.
 
-Status and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md). Controls: [docs/CONTROLS.md](docs/CONTROLS.md). What the settings and extras do: the in-game menus, and [docs/GAME_GUIDE.md](docs/GAME_GUIDE.md).
+Controls: [docs/CONTROLS.md](docs/CONTROLS.md). What the settings and extras do: the in-game menus, and [docs/GAME_GUIDE.md](docs/GAME_GUIDE.md).
 
 ## Build
 
@@ -78,4 +78,4 @@ The repository root is AGPL-3.0-or-later (`LICENSE`). Third-party code keeps its
 - The same names, and the Halo credits as the Xbox movie shows them, roll in the in-game credits.
 
 ## Approach
-A DC-native KallistiOS engine (`src/`) plus asset converters (`tools/assets/`) that read YOUR disc. The OpenCE Xbox decomp is the authoritative reference for game behaviour; the engine follows it and records each Dreamcast departure (see [AGENTS.md](AGENTS.md), [docs/DESIGN.md](docs/DESIGN.md)).
+A DC-native KallistiOS engine (`src/`) plus asset converters (`tools/assets/`) that read YOUR disc. The OpenCE Xbox decomp is the authoritative reference for game behaviour; the engine follows it and records each Dreamcast departure (see [AGENTS.md](AGENTS.md)).

@@ -1,6 +1,6 @@
 # Docs index
 
-Start with [ROADMAP.md](ROADMAP.md) (live status tables). One INDEX per category. Each row link to agent-only detail.
+One INDEX per category. Each row link to agent-only detail.
 
 - [feature/INDEX.md](feature/INDEX.md): Built mechanics and their specs (23 rows)
 - [bug/INDEX.md](bug/INDEX.md): Tester reports and open bug analyses (9 rows)

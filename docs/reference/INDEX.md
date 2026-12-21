@@ -5,8 +5,6 @@ Asset pipeline, design overview, OpenCE traces, halo-64 notes, surveys, handoffs
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
 | REF-01 | a10 (Pillar of Autumn) asset pipeline | a10 asset pipeline, pak formats, cutscene patches | LIVING | 2026-10-30 | [ASSETS.md](../archive/reference/ASSETS.md) |
-| REF-02 | Halo: Dreamcast Evolved (Halo: DCE) - Design | Design overview; README links it; links PHASE0. OpenCE bible pinned at 899219cc (2026-11-07; was 8102e711) | LIVING | 2026-10-16 | [DESIGN.md](../archive/reference/DESIGN.md) |
-| REF-02 | Halo: Dreamcast Evolved (Halo: DCE) - Design | Design overview; README links it; links PHASE0 | LIVING | 2026-10-16 | [DESIGN.md](../archive/reference/DESIGN.md) |
 | REF-06 | halo-64 (N64 port) notes | halo-64 reference notes (technique source only) | LIVING | 2026-10-26 | [N64_PORT_NOTES.md](../archive/reference/N64_PORT_NOTES.md) |
 | REF-10 | Start here (new contributors) | New-contributor start; no inbound link today | LIVING | 2026-10-30 | [START_HERE.md](../archive/reference/START_HERE.md) |
 | REF-12 | Player inventory and first person: spec for adding all 8 player weapons | Read-only inventory survey 2026-10-19; SPEC cites it | ARCHIVED (cited by a spec) | 2026-10-19 | [WEAPONS_inventory_survey.md](../archive/reference/WEAPONS_inventory_survey.md) |
