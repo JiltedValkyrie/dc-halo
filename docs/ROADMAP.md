@@ -7,7 +7,7 @@ Updated 2026-12-09. Live gap tracker: [plans/FEATURE_GAPS.md](plans/FEATURE_GAPS
 
 | Item | State | Date |
 |---|---|---|
-| Campaign version | v1.00 = 100 % (campaign percent log); all 10 levels beaten start to finish (2026-11-16 boot) | 2026-12-09 |
+| Campaign version | v0.90 = 90 %; all 10 levels beaten start to finish (2026-11-16 boot) | 2026-12-21 |
 | Multiplayer version | MP 0.80 = 80 %: all maps and modes played, online host/join + live Chupathingy server list proven; the Halo 2 arena content (guns, arms, props, dual wield, CTF single flag) counted before its first boot by a project decision | 2026-12-10 |
 | Current beta image | v1.00 b47 (`halo-dce-v1.00-b47-full-mp0.77.cdi` + EU `HALODCE002` copy, sent 2026-12-08 to closed beta testers; next build number in `src/version.h` is `b48`) | 2026-12-08 |
 
@@ -57,7 +57,7 @@ Remaining unproven items from MP percent log and basis:
 
 | ID | Area | Status | Date |
 |---|---|---|---|
-| FA1 | Campaign | v1.00: all 10 levels beaten start to finish; closed beta b47 | 2026-12-09 |
+| FA1 | Campaign | v0.90: all 10 levels beaten start to finish; closed beta b47 | 2026-12-21 |
 | FA2 | Multiplayer | MP 0.80: all maps and modes played, online host/join + live list proven; Halo 2 arena content coded, first boot in v1.00 b1 (MP 0.80) | 2026-12-10 |
 | FA3 | Performance and resources | SH4ZAM + KOSMOS Maths store-queue paths active; per-build RAM/VRAM audits | 2026-12-09 |
 | FA4 | Cutscenes | all scenes wired and completable; cutscene parity tracked in cutscene parity table | 2026-12-09 |
