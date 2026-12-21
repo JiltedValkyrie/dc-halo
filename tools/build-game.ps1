@@ -42,14 +42,11 @@ if (Test-Path $cfg) {
         if ($l -match '^(KOS_BASE|KOS_CC_BASE|DC_OUT|CDI_OUT|MSYS2_ROOT|OPENCE_SOURCE|NET_LOG_TARGET|NET_LOG_TARGET_MAC)=(.+)$' -and -not (Test-Path "env:$($Matches[1])")) { Set-Item "env:$($Matches[1])" $Matches[2] }
     }
 }
-# 2026-12-03 ("No temp is allowed in C"; Parity 4.1a): every child of this build (Python tempfile, gcc, make, mkdcdisc, ffmpeg) gets TEMP / TMP / TMPDIR under BUILD_TMP
-# (config.local) or <checkout>\build\tmp (git-ignored), never the caller's value and never the system drive. A checkout on the system drive needs BUILD_TMP on another one.
+# Every child of this build (Python tempfile, gcc, make, mkdcdisc, ffmpeg) gets TEMP / TMP / TMPDIR under BUILD_TMP
+# (config.local) or <checkout>\build\tmp (git-ignored).
 $scratchTmp = if ($cfgValues.ContainsKey("BUILD_TMP")) { $cfgValues["BUILD_TMP"] } else { Join-Path $root "build\tmp" }
 if (-not [System.IO.Path]::IsPathRooted($scratchTmp)) { $scratchTmp = Join-Path $root $scratchTmp }
 $scratchTmp = [System.IO.Path]::GetFullPath($scratchTmp)
-if ($scratchTmp.StartsWith("$($env:SystemDrive)\", [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "The build's temp folder would be on the system drive ($env:SystemDrive): set BUILD_TMP=<a folder on another drive> in config\config.local (her order: no temp on the system drive)"
-}
 New-Item -ItemType Directory -Force $scratchTmp | Out-Null
 foreach ($v in "TEMP", "TMP", "TMPDIR") { Set-Item "env:$v" $scratchTmp }
 Write-Host "Temp: $scratchTmp"

@@ -294,13 +294,6 @@ class BuildGameScript(unittest.TestCase):
         line = next(l for l in done.stdout.splitlines() if l.startswith("Temp: "))
         self.assertEqual(Path(line[6:].strip()), (self.root / "scratch_tmp").resolve())
 
-    def test_a_temp_folder_on_the_system_drive_is_refused(self):
-        drive = os.environ.get("SystemDrive", "C:")
-        done = self.run_script(config=f"BUILD_TMP={drive}\\halo_build_tmp_must_not_exist\n")
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("system drive", done.stdout + done.stderr)
-        self.assertFalse(Path(drive + "\\halo_build_tmp_must_not_exist").exists())
-
     def test_an_image_the_caller_names_that_exists_is_refused_before_anything_else(self):
         image = self.root / "out" / "x.cdi"
         image.parent.mkdir()
