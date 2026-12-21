@@ -94,11 +94,12 @@ def image_name(ver=None, build=None, content="campaign", mp=None, tester=False):
     """The numbered image file name for the next build: halo-dce-v<NN>-b<N><suffix>.cdi (docs/VERSIONING.md "CDI file names"). The campaign name
     is the percent spelling now; an MP / full name carries the MP version label (mp, default src/version.h), and -PARITYTEST is always last.
     tester=True (Lead, on ; `name --tester`): the MP-carrying name WITHOUT -PARITYTEST, the image the testers get. It is not MP_APPROVED: that stays False,
-    so every other name (and the launcher, mk/mp.mk's mp-disc guard) keeps treating MP images as Parity test images. build: the number (default src/version.h HALO_BUILD)."""
+    build: the number (default effective_build())."""
     ver = key(ver) if ver else version()
     label = (key(mp) if mp else mp_version()) if content != "campaign" else ""
     suffix = CONTENT_SUFFIX[content].format(mp=label) + ("-PARITYTEST" if content != "campaign" and not MP_APPROVED and not tester else "")
-    return "halo-dce-v%s-b%d%s.cdi" % (ver, committed_build() if build is None else int(build), suffix)
+    n = effective_build(ver, label or None) if build is None else int(build)
+    return "halo-dce-v%s-b%d%s.cdi" % (ver, n, suffix)
 
 
 def key(ver):
@@ -141,8 +142,7 @@ def same_counter(row_image, mp, unlabelled):
 
 
 def recorded_next(ver=None, text=None, mp=None):
-    """The number after docs/BUILDS.md's highest row for the campaign and MP version pair (1 for a pair with no row): what dc-halo-lead sets HALO_BUILD to
-    before the next image."""
+    """The number after docs/BUILDS.md's highest row for the campaign and MP version pair (1 for a pair with no row)."""
     ver = key(ver) if ver else version()
     mp = key(mp) if mp else mp_version()
     text = BUILDS.read_text(encoding="utf-8") if text is None and BUILDS.exists() else (text or "")
@@ -151,12 +151,17 @@ def recorded_next(ver=None, text=None, mp=None):
     return max(found or [0]) + 1
 
 
+def effective_build(ver=None, mp=None, text=None):
+    """The build number this image takes: max(src/version.h HALO_BUILD, latest recorded row + 1), so a stale HALO_BUILD never stops a build."""
+    return max(committed_build(), recorded_next(ver, text=text, mp=mp))
+
+
 def taken(ver=None, build=None, commit=None, text=None, mp=None):
     """The docs/BUILDS.md rows [(commit, image)] that already hold this campaign and MP version pair and build number from ANOTHER commit (the PARITYTEST and
     TESTER images of one tree share a number: same commit, not taken). Empty: the number is free for this code."""
     ver = key(ver) if ver else version()
     mp = key(mp) if mp else mp_version()
-    build = committed_build() if build is None else int(build)
+    build = effective_build(ver, mp, text=text) if build is None else int(build)
     text = BUILDS.read_text(encoding="utf-8") if text is None and BUILDS.exists() else (text or "")
     found = []
     for m in re.finditer(r"^\| (\d+\.\d+(?:\.\d+)?) \| (\d+) \| ([^|]*) \| ([^|]*) \|", text, re.M):
@@ -193,7 +198,7 @@ def record(cdi, commit=None, ver=None, today=None, number=None, strict=False):
     sn, sh = stamped(cdi)
     if commit is None:
         commit = sh or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip() or "nogit"
-    n = number if number is not None else (sn if sn is not None else committed_build())
+    n = number if number is not None else (sn if sn is not None else effective_build(ver, text=text))
     text = BUILDS.read_text(encoding="utf-8") if BUILDS.exists() else HEADER
     if any(m.group(1) == cdi.name for m in re.finditer(r"^\|[^|]*\|[^|]*\|[^|]*\| ([^|]*?) \|", text, re.M)):
         sys.exit("%s is already recorded: refusing a second row" % cdi.name)
@@ -225,13 +230,14 @@ if __name__ == "__main__":
     if a.tester and a.cmd != "name":
         sys.exit("--tester only goes with name")
     if a.cmd == "next":
-        print(committed_build())
+        print(effective_build())
     elif a.cmd == "check":
         head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip()
-        rows_taken = taken(commit=head)
-        if rows_taken:
-            sys.exit("src/version.h HALO_BUILD %d of %s is taken by %s: set it to %d and commit before the image" % (committed_build(), version(), rows_taken[0][1], recorded_next()))
-        print("build %d of %s is free for %s" % (committed_build(), version(), head or "nogit"))
+        cb = committed_build()
+        eb = effective_build()
+        if eb != cb:
+            print("src/version.h HALO_BUILD %d is taken; this image uses %d (latest recorded + 1)" % (cb, eb))
+        print("build %d of %s for %s" % (eb, version(), head or "nogit"))
     elif a.cmd == "name":
         print(image_name(content=a.content, tester=a.tester))
     elif a.cmd == "mpversion":

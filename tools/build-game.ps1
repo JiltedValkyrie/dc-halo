@@ -105,9 +105,8 @@ else {
         # An image is built from a clean committed tree (no -dirty image, no BUILDS row for one): tools/release_gate.py tree counts tracked changes and untracked files under the build inputs
         & $py (Join-Path $PSScriptRoot "release_gate.py") tree
         if ($LASTEXITCODE -ne 0) { throw "The tree is not clean (the line above says what); nothing was baked or built (exit $LASTEXITCODE)" }
-        # The build number must be free for this commit: a number already recorded for other code stops here, loudly, not as a skipped row after the image (src/version.h HALO_BUILD is Lead's)
+        # Report the build number this image will use: max(src/version.h HALO_BUILD, latest recorded + 1). Never stops a build.
         & $py (Join-Path $PSScriptRoot "build_number.py") check
-        if ($LASTEXITCODE -ne 0) { throw "The build number is taken (the line above says by which image and what to set); nothing was baked or built (exit $LASTEXITCODE)" }
         # TC-1 (Parity 4.1a audit): a numbered image's name decides SERIAL_VERBOSE, the dev screens and the PVR tier, and a TESTER name keeps every test / A-B switch at its default. The Makefile reads them with `?=`,
         # so an environment variable or a make argument beats the name; tools/release_gate.py switches refuses that here, before the bake (make runs it again as the first prerequisite of disc / mp-disc).
         $switchKey = if ($MakeArgs -contains "mp-disc") { "MP_CDI_OUT" } else { "CDI_OUT" }

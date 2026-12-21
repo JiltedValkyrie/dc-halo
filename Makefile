@@ -119,10 +119,10 @@ DISC_SORT_FILE = $(basename $(CDI_OUT)).sort.txt
 
 all: h2-map $(TARGET)
 
-# The version's build metadata (src/version.h): the build number (HALO_BUILD, committed: #411, a clone shows the same build; read with sed, no Python; tools/build_number.py reads the same line) and short hash from git, into src/version.c only. The stamp is rewritten only when it
+# The version's build metadata (src/version.h): the build number is max(HALO_BUILD, latest recorded in docs/BUILDS.md + 1) from tools/build_number.py next, so a stale HALO_BUILD never stops a build. Short hash from git, into src/version.c only. The stamp is rewritten only when it
 # changes, so only version.o recompiles (a commit or a dirty tree changes it). No git: hash "nogit". Dirty = a changed tracked file (docs/BUILDS.md aside) or an untracked file under src, mk, Makefile, tools, import
 # (tools/release_gate.py INPUT_PREFIXES keeps the same list); tools/build_number.py record writes no BUILDS row for a -dirty stamp.
-BUILD_NUMBER := $(shell sed -n 's/^.define HALO_BUILD \([0-9][0-9]*\).*/\1/p' src/version.h)
+BUILD_NUMBER := $(shell "$(PYTHON)" tools/build_number.py next)
 BUILD_HASH := $(shell h=$$(git rev-parse --short=7 HEAD 2>/dev/null) || h=nogit; [ "$$h" = nogit ] || { git diff --quiet HEAD -- . ':(exclude)docs/BUILDS.md' 2>/dev/null && [ -z "$$(git ls-files --others --exclude-standard -- src mk Makefile tools import 2>/dev/null)" ]; } || h="$$h-dirty"; echo "$$h")
 VERSION_STAMP = build/version_stamp.h
 $(VERSION_STAMP): FORCE
