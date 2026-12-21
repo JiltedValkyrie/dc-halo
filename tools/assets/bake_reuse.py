@@ -41,7 +41,7 @@ B = step_stamps.B
 # folder entries that are bookkeeping, not bake output: never part of the folder digest
 VOLATILE_NAMES = {RECORD, RECORD + ".tmp", "bake_record.json", "bake_record.json.tmp", step_stamps.STAMPS, step_stamps.STAMPS + ".tmp",
                   "impostors_inputs.json", "impostor_cards_inputs.json"}
-VOLATILE_DIRS = {step_stamps.CACHE_DIR, "__pycache__"}
+VOLATILE_DIRS = {step_stamps.CACHE_DIR, "__pycache__", ".step_done"}   # .step_done: build_map.py DONE_DIR, bookkeeping
 VOLATILE_SUFFIXES = (".tmp", ".restore")
 # tracked data the bake scripts read by name (not by import). Their .py files are keyed per step through the closure, so a code change only
 # moves the maps whose steps run it; a data change moves every map (no per-step data inventory exists for the undeclared steps).

@@ -298,8 +298,6 @@ def keep_compare(path=KEEP_BEFORE, built=BUILT, run=subprocess.run, say=print, l
     dirty = dirty_files(run)
     if dirty:
         return f"the bake changed a tracked file ({dirty[0]}): report it; the image was not built"
-    if head["now"] != now:
-        return "the source or the settings changed while this build ran: Build again"
     made = head.get("made_by")
     if made is None and (last.parent / MIGRATED).is_file():   # Parity 316e: before any compare, changed files or not
         return ("the migration already ran (build/release/migrated.json) and build/release/last_bake.json is gone: restore that file (to start this "

@@ -356,6 +356,37 @@ def step_phase(step):
     return PHASE.get(step, "P0")
 
 
+DONE_DIR = ".step_done"   # <map>/.step_done/<step>.txt: the step finished with exit 0 under this cache key (PC only: .txt is never staged)
+# Steps that edit an earlier step's packs in place: kept by their own rules (step stamps restore bitmaps / models first), never by a done marker.
+NEVER_KEPT = ("custom-models", "preferred-models", "ff-terminal", "skull-model")
+
+
+def done_key():
+    """The cache key of a finished step: the git tree ids of tools/ and import/. An update changes them and every step runs once;
+    nothing else does. "" when git cannot tell (no step is then kept)."""
+    out = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD:tools", "HEAD:import"], capture_output=True, text=True)
+    return " ".join(out.stdout.split()) if out.returncode == 0 else ""
+
+
+def step_done(name, step):
+    """True when this step of this map finished with exit 0 under the current cache key."""
+    key = done_key()
+    if not key or step in NEVER_KEPT:
+        return False
+    try:
+        return (B / name / DONE_DIR / f"{step}.txt").read_text(encoding="utf-8") == key
+    except OSError:
+        return False
+
+
+def mark_done(name, step):
+    key = done_key()
+    if key and step not in NEVER_KEPT:
+        folder = B / name / DONE_DIR
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{step}.txt").write_text(key, encoding="utf-8")
+
+
 SKULL_DONOR = "bloodgulch"   # skull_model.SOURCE_MAP: the map whose tags.pak the skull model's ball animations are read from
 SKULL_DONOR_LOCK = threading.Lock()   # the maps of a phase bake side by side (threads of one process): the donor's tags step runs once
 
@@ -551,6 +582,9 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
         if step == "impostors" and not card_only and not only and not rebake_impostors and impostors_current(name):
             print(f"== {name} impostors: kept (every pack is byte-identical to the last bake's; --bake-impostors rebakes them)", flush=True)
             continue
+        if step_done(name, step):
+            print(f"   {name} {step}: kept (finished with exit 0 before)", flush=True)
+            continue
         if step == "skull-model":
             ensure_skull_donor()
         if step == "placements" and "campaign" in table and placements_need_campaign(name):
@@ -593,6 +627,7 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
                 else:
                     break   # sfx converged
         record_bake(name, step, t)
+        mark_done(name, step)
         step_stamps.record(B / name, step, before, t, time.time() - t)   # #315 S1: what this step ran from and wrote
         if step == "impostors" and card_only:
             (B / name / IMPOSTOR_CARD_INPUTS).write_text(json.dumps(impostor_card_record(name), indent=1))   # what the next card check compares with
