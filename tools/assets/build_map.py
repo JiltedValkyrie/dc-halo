@@ -1185,6 +1185,17 @@ def expand_steps(only):
     return out
 
 
+def ensure_a10_campaign():
+    """The a10 pin (freeze_pin) fingerprints a10's campaign/inventory.json and scripts.json, which its own tags and campaign steps write later
+    in A10_STEPS. A first bake, with no earlier one, runs those two steps first."""
+    if all((B / FULL_CAMPAIGN / "campaign" / f).is_file() for f in ("inventory.json", "scripts.json")):
+        return
+    print(f"== {FULL_CAMPAIGN} tags and campaign (the pin reads its inventory; none baked yet)", flush=True)
+    if not (B / FULL_CAMPAIGN / "tags.pak").is_file():
+        run_a10_step("tags")
+    run_a10_step("campaign")
+
+
 def freeze_pin(path=None):
     """Snapshot the pinned editor version for this build (read-only on the project). None when no editor project exists."""
     from cutscene_profiles import load_selected_build_profile
@@ -1585,14 +1596,20 @@ def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=Fa
         only = [s for s in only if s != "audio"]
     if only:
         check_cs_patch(FULL_CAMPAIGN)
+    if any(s in only for s in A10_PROFILE_STEPS):
+        ensure_a10_campaign()
     profile_path = freeze_pin() if any(s in only for s in A10_PROFILE_STEPS) else None
     for s in only:
         if s == "audio" and (B / "audio" / "audio_manifest.json").exists() and not force_audio:
             print("== audio (already converted, --force-audio to redo)")
             continue
+        if step_done(FULL_CAMPAIGN, s, A10_STEPS[s]):
+            print(f"   {FULL_CAMPAIGN} {s}: kept (finished with exit 0 before)", flush=True)
+            continue
         if s == "cinematics" and profile_path and bake_missing:
             bake_missing_cards(profile_path)
         run_a10_step(s, profile_path, bake_impostors)
+        mark_done(FULL_CAMPAIGN, s, A10_STEPS[s])
     if profile_path and "scripted-impostors" in only:
         card_report(profile_path)
     stage_a10_disc(disc_maps)
