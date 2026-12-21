@@ -14,7 +14,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $Repos = @(
-    @{ Name = 'KallistiOS'; Destination = (Join-Path $Root 'third_party/KallistiOS'); Url = 'https://github.com/KallistiOS/KallistiOS.git'; Note = 'SDK and dc-chain source' },
+    @{ Name = 'KallistiOS'; Destination = (Join-Path $Root 'third_party/KallistiOS'); Url = 'https://github.com/KallistiOS/KallistiOS.git'; Ref = '80e4493c28ad4a1ed777cb1c1529a78bad05bac7'; Note = 'SDK and dc-chain source, pinned: the next commit (fa96ffd, 2026-12-15) changes the vblank handle that HACC and src/ use' },
     @{ Name = 'SH4DER-PVR'; Destination = (Join-Path $Root 'third_party/SH4DER-PVR'); Url = 'https://github.com/JiltedValkyrie/SH4DER-PVR.git'; Ref = 'a2059d3c10d140e437074b901d3bfafc24b81bf2'; Submodules = @('third_party/kosmaths', 'third_party/sh4zam'); Note = 'effect library, pinned by commit, with the two submodules it records: KOSMOS Maths and SH4ZAM (the game builds from these copies only; tools/fresh_deps.py checks them)' },
     @{
         Name = 'HACC'
