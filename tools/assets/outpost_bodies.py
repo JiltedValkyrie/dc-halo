@@ -78,7 +78,7 @@ def check_h2_bones(names, parents):
 BODIES = [("MARINE M MARCUS", "marine_m", "head_marcus"), ("MARINE M CHARLES", "marine_m", "head_charles"), ("MARINE M CAP", "marine_m", "head_marcus_cap"),
           ("MARINE F LAURA", "marine_f", "laura"), ("MARINE F LORRAINE", "marine_f", "lorraine"), ("MARINE F MICHELLE", "marine_f", "michelle"),
           ("SPARTAN F", "spartan_f", None), ("SPARTAN F MARK VI", "mark_vi_f", None), ("GRUNT", "grunt", None)]
-GRUNT = "characters\grunt\grunt"      # the Covenant grunt's biped model tag (Halo 1 a30)
+GRUNT = "characters\\grunt\\grunt"      # the Covenant grunt's biped model tag (Halo 1 a30)
 GRUNT_PERM = "base00"                  # the bare permutation (342 super low triangles; "shellback" carries the methane tank's shell)
 GRUNT_PINK_ARGB = 0xFFFF10F0           # the fixed neon pink the grunt is baked in (2026-10-28): no player swatch, no change colour copies
 GRUNT_SCALE_PM = 756                   # src/outpost_bodies.h OB_GRUNT_SCALE_PM: the per mille the bent body is scaled about the feet to be the grunt's real height (grunt() measures it and prints it; tests/test_outpost_bodies.py pins the two together)

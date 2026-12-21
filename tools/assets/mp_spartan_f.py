@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import outpost_bodies as ob  # noqa: E402  (SPARTAN_V4, CYB_NAMES, CYB_PARENTS: data only)
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-CYBORG = "characters\cyborg\cyborg"
+CYBORG = "characters\\cyborg\\cyborg"
 HEAD = struct.Struct("<4s8H2I2f9I2I2I2I")   # convert_models.py DCMD header (96 B): magic, 8 counts, vertex / index counts, u / v scale, 9 offsets, detail, env, tier
 V4, NAMES, PARENTS = ob.SPARTAN_V4, ob.CYB_NAMES, ob.CYB_PARENTS
 SPINE = {NAMES.index(x) for x in ("bip01 pelvis", "bip01 spine", "bip01 spine1")}

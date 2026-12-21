@@ -1,4 +1,4 @@
-﻿"""Lighter level shell and scenery for chosen multiplayer maps, without editing the shared converters.
+"""Lighter level shell and scenery for chosen multiplayer maps, without editing the shared converters.
 
 The shell cut reuses the Halo 2 arena cut (h2_level_cut.cut): quadric edge collapse, open
 edges and chunk outline locked, ground never cut (a triangle within 60 degrees of straight
