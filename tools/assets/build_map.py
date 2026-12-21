@@ -358,8 +358,20 @@ def step_phase(step):
 
 
 DONE_DIR = ".step_done"   # <map>/.step_done/<step>.txt: the step finished with exit 0 under this cache key (PC only: .txt is never staged)
-# Steps that edit an earlier step's packs in place: kept by their own rules (step stamps restore bitmaps / models first), never by a done marker.
-NEVER_KEPT = ("custom-models", "preferred-models", "ff-terminal", "skull-model")
+# Maps where a step really ran in this process (build_batches runs every phase in one process): every later step of such a map runs too, so a
+# step that edits an earlier step's packs in place (preferred-models, ff-terminal, skull-model, the audio fanfare row) always follows a fresh one.
+RAN = set()
+RAN_LOCK = threading.Lock()
+
+
+def keep_step(name, step, command, ignore_done=False):
+    """True when the step finished with exit 0 before and nothing earlier in this map ran again in this build; else the map is marked as
+    running, so every later step of it runs."""
+    with RAN_LOCK:
+        if not ignore_done and name not in RAN and step_done(name, step, command):
+            return True
+        RAN.add(name)
+        return False
 
 
 def done_key(command):
@@ -376,7 +388,7 @@ def done_key(command):
 def step_done(name, step, command):
     """True when this step of this map finished with exit 0 under its current key."""
     key = done_key(command)
-    if not key or step in NEVER_KEPT:
+    if not key:
         return False
     try:
         return (B / name / DONE_DIR / f"{step}.txt").read_text(encoding="utf-8") == key
@@ -386,7 +398,7 @@ def step_done(name, step, command):
 
 def mark_done(name, step, command):
     key = done_key(command)
-    if key and step not in NEVER_KEPT:
+    if key:
         folder = B / name / DONE_DIR
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{step}.txt").write_text(key, encoding="utf-8")
@@ -587,7 +599,7 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
         if step == "impostors" and not card_only and not only and not rebake_impostors and impostors_current(name):
             print(f"== {name} impostors: kept (every pack is byte-identical to the last bake's; --bake-impostors rebakes them)", flush=True)
             continue
-        if not ignore_done and step_done(name, step, command):   # ignore_done: refresh_stale found the output stale, the marker cannot overrule it
+        if keep_step(name, step, command, ignore_done):   # ignore_done: refresh_stale found the output stale, the marker cannot overrule it
             print(f"   {name} {step}: kept (finished with exit 0 before)", flush=True)
             continue
         if step == "skull-model":
@@ -1603,7 +1615,7 @@ def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=Fa
         if s == "audio" and (B / "audio" / "audio_manifest.json").exists() and not force_audio:
             print("== audio (already converted, --force-audio to redo)")
             continue
-        if not ignore_done and step_done(FULL_CAMPAIGN, s, A10_STEPS[s]):
+        if keep_step(FULL_CAMPAIGN, s, A10_STEPS[s], ignore_done):
             print(f"   {FULL_CAMPAIGN} {s}: kept (finished with exit 0 before)", flush=True)
             continue
         if s == "cinematics" and profile_path and bake_missing:
