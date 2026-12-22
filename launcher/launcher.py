@@ -794,10 +794,27 @@ def refresh_path(read=None):
     os.environ["PATH"] = ";".join(have + [x for x in fresh if x not in have])
 
 
+GET_WINGET = "https://aka.ms/getwinget"   # Microsoft Store: App Installer
+MANUAL_DOWNLOADS = {   # what: where to get it without winget
+    "Git": "https://git-scm.com/download/win",
+    "MSYS2": "https://www.msys2.org (install it into C:\\msys64, the default folder, so the launcher finds it)",
+    "FFmpeg": "https://www.gyan.dev/ffmpeg/builds/ (the release essentials zip; put ffmpeg.exe on the PATH)",
+    "GitHub CLI": "https://cli.github.com",
+}
+
+
+def winget_missing_text(what):
+    """The message when winget is absent: the two ways on, each with its address."""
+    text = f"winget is not on this PC: install {what} by hand, then Fetch Tools again."
+    if what in MANUAL_DOWNLOADS:
+        text += f" Get {what} from {MANUAL_DOWNLOADS[what]}."
+    return text + f" Or get winget (Microsoft Store, App Installer: {GET_WINGET}) and run Fetch Tools again."
+
+
 def winget(package, what, run=None, emit=console_emit):
     """winget install of one package; raises ValueError naming what failed. Its lines go to emit (the window's log)."""
     if not shutil.which("winget"):
-        raise ValueError(f"winget is not on this PC: install {what} by hand, then Fetch Tools again.")
+        raise ValueError(winget_missing_text(what))
     argv = ["winget", "install", "--id", package, "-e", "--accept-package-agreements", "--accept-source-agreements"]
     code = run(argv) if run else run_command(f"winget install {package}", argv, emit)
     if code:
