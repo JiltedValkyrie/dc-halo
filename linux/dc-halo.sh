@@ -8,6 +8,7 @@ KOS="$ROOT/third_party/KallistiOS"
 TOOLCHAIN="$ROOT/tools/bin/sh-elf"
 MKDCDISC="$ROOT/third_party/mkdcdisc"
 IMAGE=dc-halo-build
+LOG="$ROOT/build/linux-build.log"
 BUILD_CONTAINER="dc-halo-build-$(printf %s "$ROOT" | cksum | cut -d" " -f1)"
 ENGINE="${ENGINE:-$(command -v podman || command -v docker || true)}"
 DISC_KEYS=(HALO_XISO HALO2_XISO HALO2_MMP_XISO)
@@ -96,19 +97,83 @@ clear_stale_locks() {
   rm -f "$ROOT/build/build.lock" "$ROOT"/build/chunk_slots/slot*
 }
 
+# Move the paths that exist into a new dated folder. Nothing is deleted.
+put_aside() {   # FOLDER PATH...
+  local dest path
+  dest="$1/old-$(date +%F-%H%M%S)"
+  while [ -e "$dest" ]; do dest="${dest}b"; done
+  shift
+  for path in "$@"; do
+    [ -e "$path" ] || continue
+    mkdir -p "$dest"
+    mv "$path" "$dest/"
+    echo "Moved $path to $dest/"
+  done
+}
+
+out_dir() {
+  local out
+  out="$(config_get DC_OUT)"
+  echo "${out:-$ROOT/out}"
+}
+
+run_launcher() {
+  clear_stale_locks
+  mkdir -p "$ROOT/build"
+  CONTAINER_NAME="$BUILD_CONTAINER" in_container python3 -u launcher/launcher.py build 2>&1 | tee "$LOG"
+}
+
+# On a first build some maps are converted before the files they read from another map exist, and the
+# final check refuses them. A second run converts those maps again.
+build_with_retry() {   # [COMMAND to run before each try]
+  "$@"
+  run_launcher && return
+  grep -q "REFUSING TO BUILD" "$LOG" || die "the build stopped; the log is $LOG"
+  echo "Some maps are out of date after the first pass. Building again."
+  "$@"
+  run_launcher || die "the build stopped; the log is $LOG"
+}
+
+check_ready() {
+  [ -n "$(config_get HALO2_XISO)" ] || die "no discs set: run 'dc-halo.sh discs' first"
+  [ -x "$MKDCDISC/build/mkdcdisc" ] || die "build tools missing: run 'dc-halo.sh tools' first"
+  local reserve
+  reserve="$(config_get BAKE_RESERVE_THREADS)"
+  JOBS="${JOBS:-$(( $(nproc) > ${reserve:-2} ? $(nproc) - ${reserve:-2} : 1 ))}"
+}
+
+# One image.
 cmd_build() {
   case "${1:-}" in
     "") ;;
     campaign|multiplayer|both) config_set BUILD_CONTENT "$1" ;;
     *) die "usage: dc-halo.sh build [campaign|multiplayer|both]" ;;
   esac
-  [ -n "$(config_get HALO2_XISO)" ] || die "no discs set: run 'dc-halo.sh discs' first"
-  [ -x "$MKDCDISC/build/mkdcdisc" ] || die "build tools missing: run 'dc-halo.sh tools' first"
-  local reserve
-  reserve="$(config_get BAKE_RESERVE_THREADS)"
-  JOBS="${JOBS:-$(( $(nproc) > ${reserve:-2} ? $(nproc) - ${reserve:-2} : 1 ))}"
-  clear_stale_locks
-  CONTAINER_NAME="$BUILD_CONTAINER" in_container python3 launcher/launcher.py build
+  check_ready
+  [ "$(config_get PLAY_MODE)" != gdrom ] || config_set PLAY_MODE build
+  build_with_retry put_aside "$ROOT/build" "$ROOT/assets_build/disc_mp"
+}
+
+# What the three-disc build does not overwrite, and the multiplayer maps a single image of both left in
+# the campaign's folder.
+clear_for_discs() {
+  local file maps=()
+  for file in "$ROOT"/assets_build/disc/*/mpgame.bin; do maps+=("$(dirname "$file")"); done
+  put_aside "$ROOT/build" "$ROOT/assets_build/discs" "${maps[@]}"
+  put_aside "$(out_dir)" "$(out_dir)"/halo-dce-disc[123]*
+}
+
+# Three CD-R images: the campaign on discs 1 and 2, multiplayer on disc 3.
+cmd_cdi() {
+  check_ready
+  if [ ! -f "$ROOT/assets_build/disc/a10/map.bin" ]; then   # the launcher splits a campaign that is already built
+    cmd_build campaign
+  fi
+  config_set PLAY_MODE gdrom
+  config_set BUILD_CONTENT both
+  build_with_retry clear_for_discs
+  echo "Ready to burn:"
+  ls "$(out_dir)"/halo-dce-disc[123]*.cdi
 }
 
 [ -n "$ENGINE" ] || die "podman or docker is needed"
@@ -118,7 +183,8 @@ case "$command" in
   tools) cmd_tools ;;
   discs) cmd_discs "$@" ;;
   build) cmd_build "$@" ;;
+  cdi) cmd_cdi ;;
   shell) in_container "${@:-bash}" ;;
-  *) echo "usage: dc-halo.sh tools | discs HALO_CE HALO_2 [MAP_PACK] | build [campaign|multiplayer|both] | shell [COMMAND...]" >&2
+  *) echo "usage: dc-halo.sh tools | discs HALO_CE HALO_2 [MAP_PACK] | build [campaign|multiplayer|both] | cdi | shell [COMMAND...]" >&2
      exit 2 ;;
 esac
