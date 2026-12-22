@@ -43,6 +43,9 @@ VOLATILE_NAMES = {RECORD, RECORD + ".tmp", "bake_record.json", "bake_record.json
                   "impostors_inputs.json", "impostor_cards_inputs.json"}
 VOLATILE_DIRS = {step_stamps.CACHE_DIR, "__pycache__", ".step_done"}   # .step_done: build_map.py DONE_DIR, bookkeeping
 VOLATILE_SUFFIXES = (".tmp", ".restore")
+# Written into a host's folder by the stage (build_map.stage_mp_hosted) when missing, after the host's record: a new one is no change
+# of the bake. One the record already holds is still compared. Not in rules_part, so adding a name rebakes no map.
+STAGE_MADE = ("sky_zanzibar.bin",)
 # tracked data the bake scripts read by name (not by import). Their .py files are keyed per step through the closure, so a code change only
 # moves the maps whose steps run it; a data change moves every map (no per-step data inventory exists for the undeclared steps).
 DATA_DIRS = ("tools/assets", "tools/audio", "tools/mapeditor", "import", "assets_editable")
@@ -464,7 +467,7 @@ def check(name: str, table: dict, flags: dict, root=None, built=None, stale_step
     missing = sorted(set(was) - set(now))
     if missing:
         return False, f"output missing: {missing[0]}" + (f" (+{len(missing) - 1})" if len(missing) > 1 else ""), fp, hasher
-    moved = sorted(k for k in now if was.get(k) != now[k])
+    moved = sorted(k for k in now if was.get(k) != now[k] and not (k in STAGE_MADE and k not in was))
     if moved:
         return False, f"output changed since its bake: {moved[0]}" + (f" (+{len(moved) - 1})" if len(moved) > 1 else ""), fp, hasher
     if stale_steps is None:

@@ -231,13 +231,16 @@ def write_gallery_record(out_dir: Path, hashes: dict) -> None:
 
 class SourceTimes:
     """When a source file's content last changed: its file time, or for a clean tracked file the earlier of that and its last commit time
-    (a fresh clone stamps every file with the clone time, which would make every asset look older than its tools)."""
+    (a fresh clone stamps every file with the clone time, which would make every asset look older than its tools).
+    A ZIP download (no .git) stamps every file with the archive time, so its file times say nothing: every source reads 0 (never newer
+    than a bake). The hash records (bake_record.json, bake_reuse.json, gallery record) still judge those trees."""
 
     def __init__(self, root: Path, use_git: bool = True):
         self.root = Path(root)
         self.cache = {}
         self.dirty = None   # None: no git (file times only)
-        if not use_git:
+        self.zip_tree = use_git and not (self.root / ".git").exists()
+        if not use_git or self.zip_tree:
             return
         try:
             r = subprocess.run(["git", "-C", str(self.root), "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, timeout=60)
@@ -247,6 +250,8 @@ class SourceTimes:
             self.dirty = None
 
     def __call__(self, rel: str) -> float:
+        if self.zip_tree:
+            return 0.0
         if rel in self.cache:
             return self.cache[rel]
         path = self.root / rel
