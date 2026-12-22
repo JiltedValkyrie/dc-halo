@@ -31,6 +31,8 @@ NUMBERED = re.compile(r"^halo-dce-v\d+\.\d+(?:\.\d+)?-b\d+", re.I)   # docs/VERS
 
 def tree_problem(run=subprocess.run, root=ROOT):
     """'' when the tree is clean for an image, else one line: tracked changes (docs/BUILDS.md aside) or untracked files under the build inputs."""
+    if not (Path(root) / ".git").exists():
+        return ""   # ZIP extract: no git metadata to check
     done = run(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=all"], capture_output=True, text=True)
     if done.returncode:
         return "git status failed: an image is built from a committed tree and the tree cannot be read"

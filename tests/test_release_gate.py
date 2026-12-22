@@ -55,6 +55,10 @@ class TreeGate(unittest.TestCase):
     def test_a_clean_tree_passes(self):
         self.assertEqual(self.problem(), "")
 
+    def test_a_zip_tree_without_git_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(rg.tree_problem(root=tmp), "")
+
     def test_a_changed_tracked_file_refuses(self):
         (self.root / "src/a.c").write_text("changed\n", encoding="utf-8")
         self.assertIn("1 changed tracked file(s) (first: src/a.c)", self.problem())
