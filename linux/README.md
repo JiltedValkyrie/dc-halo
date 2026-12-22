@@ -70,7 +70,7 @@ may announce that it is building again; that is normal.
 
 **Three CDIs:** burn each to an ordinary 80-minute (700 MB) CD-R with a program that burns CDI (DiscJuggler)
 images. Each disc takes about 655 MB; the files look bigger because the format stores extra bytes with each
-sector.
+sector. The campaign-only CDI beside them is made along the way; you do not need it.
 
 **Two GDIs:** copy each folder to the SD card as its own game, and keep its files together. A GDI cannot be burned
 to a CD-R. The three CDIs are made along the way.
@@ -78,10 +78,10 @@ to a CD-R. The three CDIs are made along the way.
 ## Build again
 
 ```sh
-git pull --autostash
+git pull
 ```
 
-Then run the same command from step 5. Older disc and GDI sets are not deleted: they move to a dated `old-` folder in
+Then run the same command from step 5. Older images are not deleted: they move to dated `old-` folders in
 `out/` and `build/`. Delete those yourself when you no longer need them.
 
 ## If it stops
@@ -96,7 +96,8 @@ Then run the same command from step 5. Older disc and GDI sets are not deleted: 
 
 ## For developers
 
-- The log of the last build is `build/linux-build.log`.
+- The log of the last build is `build/linux-build.log`. The list of images made here is `out/builds.md`: the
+  script moves the rows there from `docs/BUILDS.md`, where they would block the next build.
 - `build campaign` or `build multiplayer` makes one image of only that half.
 - `build` runs the project's own launcher (`launcher/launcher.py build`) with the same steps and checks as on
   Windows. The container replaces only MSYS2 and Windows PowerShell.

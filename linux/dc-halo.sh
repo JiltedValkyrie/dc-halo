@@ -118,6 +118,29 @@ out_dir() {
   echo "${out:-$ROOT/out}"
 }
 
+# The build logs its images in docs/BUILDS.md and refuses a name that is already there, so a second
+# build would stop. The rows made here move to builds.md beside the images; other edits stay.
+keep_rows() {
+  local git=(git -C "$ROOT") lines
+  lines="$("${git[@]}" diff --no-ext-diff --no-color -U0 -- docs/BUILDS.md | sed '1,/^@@/d; /^@@/d; /^\\/d')"
+  [ -n "$lines" ] || return 0
+  if grep -qv '^+| ' <<< "$lines"; then
+    echo "docs/BUILDS.md has other edits: left as it is"
+    return 0
+  fi
+  mkdir -p "$(out_dir)"
+  sed 's/^+//' <<< "$lines" >> "$(out_dir)/builds.md"
+  "${git[@]}" checkout -q -- docs/BUILDS.md
+}
+
+# Make room for the next single image: its name depends only on the version.
+clear_for_image() {   # CONTENT
+  local name
+  keep_rows
+  name="$(in_container python3 tools/build_number.py name --content "$1" | tr -d '\r')"
+  put_aside "$(out_dir)" "$(out_dir)/$name" "$(out_dir)/${name%.cdi}.sort.txt"
+}
+
 run_launcher() {
   clear_stale_locks
   mkdir -p "$ROOT/build"
@@ -128,11 +151,15 @@ run_launcher() {
 # final check refuses them. A second run converts those maps again.
 build_with_retry() {   # [COMMAND to run before each try]
   "$@"
-  run_launcher && return
+  if run_launcher; then
+    keep_rows
+    return
+  fi
   grep -q "REFUSING TO BUILD" "$LOG" || die "the build stopped; the log is $LOG"
   echo "Some maps are out of date after the first pass. Building again."
   "$@"
   run_launcher || die "the build stopped; the log is $LOG"
+  keep_rows
 }
 
 check_ready() {
@@ -141,6 +168,13 @@ check_ready() {
   local reserve
   reserve="$(config_get BAKE_RESERVE_THREADS)"
   JOBS="${JOBS:-$(( $(nproc) > ${reserve:-2} ? $(nproc) - ${reserve:-2} : 1 ))}"
+}
+
+clear_for_single() {
+  local content
+  content="$(config_get BUILD_CONTENT)"
+  clear_for_image "${content:-campaign}"
+  put_aside "$ROOT/build" "$ROOT/assets_build/disc_mp"
 }
 
 # One image.
@@ -153,13 +187,14 @@ cmd_build() {
   check_ready
   [ "$(config_get PLAY_MODE)" != gdrom ] || config_set PLAY_MODE build
   rm -f "$DISCS_BUILT"
-  build_with_retry put_aside "$ROOT/build" "$ROOT/assets_build/disc_mp"
+  build_with_retry clear_for_single
 }
 
 # What the three-disc build does not overwrite, and the multiplayer maps a single image of both left in
 # the campaign's folder.
 clear_for_discs() {
   local file maps=()
+  clear_for_image campaign   # the launcher makes this image before it splits the campaign
   for file in "$ROOT"/assets_build/disc/*/mpgame.bin; do maps+=("$(dirname "$file")"); done
   put_aside "$ROOT/build" "$ROOT/assets_build/discs" "${maps[@]}"
   put_aside "$(out_dir)" "$(out_dir)"/halo-dce-disc[123]*
