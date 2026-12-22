@@ -55,79 +55,34 @@ With the Map Pack, add its file as a third name.
 
 ## 5. Build
 
-```sh
-linux/dc-halo.sh build both
-```
+Pick what you want to play on and run that one command:
 
-Use `build campaign` or `build multiplayer` for only one half. The build can be silent for up to half an hour
-while it works out the bot routes of a large map.
+| For | Command | Result, in `out/` |
+|---|---|---|
+| **GDEMU or emulator** | `linux/dc-halo.sh build both` | One CDI with everything |
+| **CD-R** | `linux/dc-halo.sh cdi` | Three CDIs: `halo-dce-disc1`, `disc2` (campaign) and `disc3` (multiplayer) |
+| **GDI** (GDEMU or emulator) | `linux/dc-halo.sh gdi` | Two folders: `halo-dce-gdi-campaign` and `halo-dce-gdi-multiplayer` |
 
-**If the first build of both stops with "REFUSING TO BUILD", run the same command again.** Some maps are
-converted before the files they read from another map exist; the second run fixes them.
+The build can be silent for up to half an hour while it works out the bot routes of a large map. The first one
+may announce that it is building again; that is normal.
 
-The finished image is `out/halo-dce-v<version>-b<number>....cdi`.
+**One CDI:** copy it to the GDEMU's SD card like any other game, or open it in the emulator.
 
-## 6. Play it
+**Three CDIs:** burn each to an ordinary 80-minute (700 MB) CD-R with a program that burns CDI (DiscJuggler)
+images. Each disc takes about 655 MB; the files look bigger because the format stores extra bytes with each
+sector.
 
-- **GDEMU or emulator:** use this one CDI file. On a GDEMU, copy it to the SD card like any other game.
-- **CD-R:** the image is too big for one disc. See [Three CD-Rs](#three-cd-rs).
-- **GDI:** see [Two GDI images](#two-gdi-images).
-
-## Three CD-Rs
-
-Discs 1 and 2 are the campaign, disc 3 is multiplayer. Ordinary 80-minute (700 MB) CD-Rs are
-enough: each disc takes about 655 MB. The CDI files look bigger, about 740 MB, because the format stores extra
-bytes with each sector. If a later version outgrows them, the build warns that the disc is past 80 minutes.
-
-1. Finish step 5 with `build both` first. The discs are split from its files.
-2. Move the multiplayer maps out of the single image's folder:
-
-   ```sh
-   mkdir -p build/old-maps
-   mv assets_build/disc/{beavercreek,bloodgulch,boardingaction,carousel,chillout,damnation,hangemhigh,longest,prisoner,putput,ratrace,sidewinder,wizard} build/old-maps/
-   ```
-
-3. Switch to disc mode and build:
-
-   ```sh
-   sed -i 's/^PLAY_MODE=.*/PLAY_MODE=gdrom/' config/config.local
-   linux/dc-halo.sh build both
-   ```
-
-4. Burn `out/halo-dce-disc1.cdi`, `disc2` and `disc3` with a program that burns CDI (DiscJuggler) images.
-
-To go back to one image, set `PLAY_MODE=build` the same way.
-
-## Two GDI images
-
-GDI images are for a GDEMU or an emulator; they cannot be burned to CD-R. One holds the whole campaign, the
-other multiplayer.
-
-1. Make the [three CD-R images](#three-cd-rs) first, without burning them. The GDIs are packed from their files.
-2. Run:
-
-   ```sh
-   linux/dc-halo.sh gdi
-   ```
-
-3. Copy the folders `out/halo-dce-gdi-campaign` and `out/halo-dce-gdi-multiplayer` to the SD card, each as its
-   own game. Keep the files of a folder together.
+**Two GDIs:** copy each folder to the SD card as its own game, and keep its files together. A GDI cannot be burned
+to a CD-R. The three CDIs are made along the way.
 
 ## Build again
 
-Get the newest version with `git pull --autostash`, then repeat step 5. The build adds a row to
-`docs/BUILDS.md`; `--autostash` keeps it.
-
-Old three-disc files are never overwritten. Move them away first:
-
 ```sh
-old=build/old-$(date +%F-%H%M)
-mkdir -p "$old"
-mv out/halo-dce-disc* assets_build/discs "$old"/
+git pull --autostash
 ```
 
-Before another `gdi`, move the `out/halo-dce-gdi-*` folders away the same way. Before another
-`build multiplayer`, move `assets_build/disc_mp` away.
+Then run the same command from step 5. Older disc and GDI sets are not deleted: they move to a dated `old-` folder in
+`out/` and `build/`. Delete those yourself when you no longer need them.
 
 ## If it stops
 
@@ -136,18 +91,16 @@ Before another `gdi`, move the `out/halo-dce-gdi-*` folders away the same way. B
 | `podman or docker is needed` | Do step 1. |
 | `build tools missing` | Do step 3. |
 | `no discs set` | Do step 4. |
-| `REFUSING TO BUILD` on the first build of both | Run the same command again. |
-| `already exists` | Move the named file or folder away, then build again. |
-| `run a build of both with PLAY_MODE=gdrom first` | Make the three CD-R images first. |
-| `assets_build/disc/a10/map.bin is not there` | Make the single image first (step 5), then the three discs. |
 | `a build is already running` | Wait for it, or stop it with `podman stop` and the container name shown. |
 | A complaint about uncommitted changes | You edited files under `src`, `mk`, `tools` or `import`. Commit or undo the edits. |
 
 ## For developers
 
+- The log of the last build is `build/linux-build.log`.
+- `build campaign` or `build multiplayer` makes one image of only that half.
 - `build` runs the project's own launcher (`launcher/launcher.py build`) with the same steps and checks as on
   Windows. The container replaces only MSYS2 and Windows PowerShell.
 - `linux/dc-halo.sh shell` opens a shell in the container; `shell COMMAND` runs one command.
-- `JOBS=8 linux/dc-halo.sh build` limits the compile jobs. `BAKE_RESERVE_THREADS` in `config/config.local`
+- `JOBS=8` before a command limits the compile jobs. `BAKE_RESERVE_THREADS` in `config/config.local`
   sets how many threads the asset conversion leaves free.
 - `DC_OUT` in `config/config.local` puts the images in another folder.
