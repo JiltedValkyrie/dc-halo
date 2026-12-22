@@ -75,7 +75,9 @@ The finished image is `out/halo-dce-v<version>-b<number>....cdi`.
 
 ## Three CD-Rs
 
-Discs 1 and 2 are the campaign, disc 3 is multiplayer. You need 90-minute (800 MB) CD-Rs.
+Discs 1 and 2 are the campaign, disc 3 is multiplayer. Ordinary 80-minute (700 MB) CD-Rs are
+enough: each disc takes about 655 MB. The CDI files look bigger, about 740 MB, because the format stores extra
+bytes with each sector. If a later version outgrows them, the build warns that the disc is past 80 minutes.
 
 1. Finish step 5 with `build both` first. The discs are split from its files.
 2. Move the multiplayer maps out of the single image's folder:
