@@ -107,7 +107,7 @@ def disc_problem(folder, cdi, crossplay="", directory=""):
     if staged != wanted and NUMBERED.match(Path(str(cdi)).name):
         return (f"{folder} is staged for a {CONTENT_NAME[staged]} image but {Path(str(cdi)).name} is named for a {CONTENT_NAME[wanted]} one: stage again with the same "
                 f"-Content (tools/build-game.ps1 -Content {CONTENT_NAME[staged]}) or name the image for what it holds")
-    if staged == 3:
+    if staged == 3 and read_single(folder) != 0:   # a release disc (single 0) names what the set holds; disc 1 and 2 have no multiplayer map
         missing = [flag for flag, value in (("MP_CHUPATHINGY=1", crossplay), ("DIRECTORY_CONSOLE_SETUP=1", directory)) if str(value) != "1"]
         if missing:
             return (f"{folder} holds both halves, so the image carries crossplay and the console online setup (rule #249) and `make disc` was run without "
