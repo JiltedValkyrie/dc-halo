@@ -19,7 +19,11 @@ GUARDED["pvp_manifest.bin"] = "opence_content_kos.c and net_manifest_io.h open i
 GUARDED["tagindex.bin"] = "assets.c asset_tagindex_open (aim_tags.c, the level load): discio_route.h makes its fopen / fread disc_fopen / disc_fread; the MP join digest (opence_content_kos.c file_digest) reads it through disc_fopen / disc_fread directly"
 GUARDED_SUFFIXES[".dcc"] = "collision.c coll_load: discio_route.h makes its fopen disc_fopen"
 GUARDED_SUFFIXES[".dcb"] = "level.c load_bsp (and the FIREFIGHT arena probe): discio_route.h makes its fopen disc_fopen"
-GUARDED_PATTERNS = (("lang_*.bin", "lang.c (menu / HUD / level tables): discio_route.h makes its fopen disc_fopen"),
+GUARDED["tags.pak"] = "assets.c asset_pak_open: discio_route.h makes its fopen disc_fopen"
+GUARDED["spartan_f.bin"] = "level.c mp_female_load: discio_route.h makes its fopen disc_fopen"
+GUARDED_SUFFIXES[".dco"] = "level.c load_bsp: discio_route.h makes its fopen disc_fopen"
+GUARDED_PATTERNS = (("mpnav*.bin", "level.c mp_level_read: discio_route.h makes its fopen disc_fopen"),
+                    ("lang_*.bin", "lang.c (menu / HUD / level tables): discio_route.h makes its fopen disc_fopen"),
                     ("ja_*.pak", "font.c read_pak / font_pak_size (the Japanese pause page fonts, lang.c lang_pause_pak): discio_route.h makes its fopen disc_fopen"))
 READERS = {   # the files that must keep reading through the guard: "route" = includes discio_route.h, "direct" = calls disc_fopen and has no bare fopen
     "src/assets.c": "route",
