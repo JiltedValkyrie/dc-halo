@@ -46,6 +46,7 @@
 #include "outpost_profile.h"
 #include "level.h"
 #include "disc_prompt.h"
+#include "gdrom_toc.h"
 #include "exec_hop.h"   /* F15.exec: MAIN > MULTIPLAYER (campaign ELF) / CAMPAIGN, FIREFIGHT (MP ELF) hand over to the other binary (launch 19) */
 #include "theatre.h"
 #include "settings.h"
@@ -860,6 +861,8 @@ int main(int argc, char **argv) {
     menu.con_present = contracts_present();
 #endif
     menu.single_image = (uint8_t)disc_single_image();   /* SINGLE-IMAGE RULE (disc_prompt.c): all maps here -> no prompt, no disc numbers; prints the "Disc swap:" row once */
+    if (gdrom_mounted())
+        menu.single_image = 1;   /* one GD-ROM holds the whole campaign: no disc numbers */
     saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
     font_load("/cd/fonts.pak");   /* optional: without it the BIOS font is used */
