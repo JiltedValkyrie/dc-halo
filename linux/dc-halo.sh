@@ -111,6 +111,20 @@ cmd_build() {
   CONTAINER_NAME="$BUILD_CONTAINER" in_container python3 launcher/launcher.py build
 }
 
+# Two GD-ROM images from the last three-disc build: the whole campaign, and multiplayer.
+cmd_gdi() {
+  local discs="$ROOT/assets_build/discs" out dir
+  out="$(config_get DC_OUT)"; out="${out:-$ROOT/out}"
+  for dir in "$discs/disc1/a10" "$discs/disc3" "$ROOT/assets_build/disc/d40"; do
+    [ -d "$dir" ] || die "$dir is missing: run a build of both with PLAY_MODE=gdrom first"
+  done
+  for dir in "$out/halo-dce-gdi-campaign" "$out/halo-dce-gdi-multiplayer"; do
+    [ ! -e "$dir" ] || die "$dir exists: move it away first"
+  done
+  clear_stale_locks
+  CONTAINER_NAME="$BUILD_CONTAINER" in_container bash linux/make-gdi.sh "$out"
+}
+
 [ -n "$ENGINE" ] || die "podman or docker is needed"
 command="${1:-}"
 [ $# -eq 0 ] || shift
@@ -118,7 +132,8 @@ case "$command" in
   tools) cmd_tools ;;
   discs) cmd_discs "$@" ;;
   build) cmd_build "$@" ;;
+  gdi) cmd_gdi ;;
   shell) in_container "${@:-bash}" ;;
-  *) echo "usage: dc-halo.sh tools | discs HALO_CE HALO_2 [MAP_PACK] | build [campaign|multiplayer|both] | shell [COMMAND...]" >&2
+  *) echo "usage: dc-halo.sh tools | discs HALO_CE HALO_2 [MAP_PACK] | build [campaign|multiplayer|both] | gdi | shell [COMMAND...]" >&2
      exit 2 ;;
 esac

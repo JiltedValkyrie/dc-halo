@@ -23,6 +23,8 @@ The image is `out/halo-dce-v<0.PP>-b<N>.cdi`. Set `DC_OUT` in `config/config.loc
   Before each three-disc build, move `out/halo-dce-disc*` and `assets_build/discs` away: nothing is
   overwritten. After a single image of both, also move the multiplayer map folders out of
   `assets_build/disc`.
+- `linux/dc-halo.sh gdi` packs the last three-disc build as two GDI images: the whole campaign, and
+  multiplayer. One GD-ROM is too small for both. Move old `out/halo-dce-gdi-*` folders away first.
 - If the first build of both stops with "REFUSING TO BUILD", run it again: some maps bake before the
   files they read from a10 exist.
 - `linux/dc-halo.sh shell` opens a shell in the container.
