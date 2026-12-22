@@ -1616,7 +1616,8 @@ def build_steps(cfg):
         bake = f"& {quote(str(script))} {' '.join(rb.RELEASE_BAKE_ARGS)}; exit $LASTEXITCODE"
         steps += [("Check the tree and note what the bake must not change", [py, str(RELEASE), "preflight"]),
                   ("Bake both halves", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", bake]),
-                  ("Check the bake", [py, str(RELEASE), "gates"]),
+                  # VQ k-means SHA256 locks depend on CPU/OpenBLAS float32 sgemm; run them in release_build.py gates without --skip-locks.
+                  ("Check the bake", [py, str(RELEASE), "gates", "--skip-locks"]),
                   ("Compile the game and write the disc image", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", image])]
         return steps
     if content in ("campaign", "both"):

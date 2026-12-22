@@ -477,11 +477,12 @@ def unit_problem(name, run=subprocess.run, say=print):
     return ""
 
 
-def gates(run=subprocess.run, say=print):
-    """Every release gate after the bake, in Parity's order; '' = all passed, else the line of the first that stopped."""
+def gates(run=subprocess.run, say=print, include_locks=True):
+    """Every release gate after the bake, in order; '' = all passed, else the line of the first that stopped."""
     verdict = {}
+    tests = (LOCK_TESTS if include_locks else ()) + CENSUS_TESTS + OPTIONAL_CENSUS
     for gate in (lambda: stale_gate(say), lambda: keep_compare(run=run, say=say, verdict=verdict), lambda: audio_problem(say),   # #329: the stale refresh first, so the keep check sees its files
-                 *(lambda n=n: unit_problem(n, run, say) for n in LOCK_TESTS + CENSUS_TESTS + OPTIONAL_CENSUS)):
+                 *(lambda n=n: unit_problem(n, run, say) for n in tests)):
         line = gate()
         if line:
             return line
@@ -599,7 +600,8 @@ def main(argv=None):
     pf.add_argument("--content", choices=("campaign", "multiplayer", "both"), default="both")
     keep = sub.add_parser("keep")
     keep.add_argument("what", choices=("save", "compare"))
-    sub.add_parser("gates")
+    gp = sub.add_parser("gates")
+    gp.add_argument("--skip-locks", action="store_true")
     ia = sub.add_parser("image-args")
     ia.add_argument("--parity-test", action="store_true")
     pc = sub.add_parser("plan")
@@ -620,7 +622,7 @@ def main(argv=None):
             return 0
         line = keep_compare()
     elif a.cmd == "gates":
-        line = gates()
+        line = gates(include_locks=not a.skip_locks)
     elif a.cmd == "image-args":
         print("\n".join(PARITYTEST_IMAGE_ARGS if a.parity_test else RELEASE_IMAGE_ARGS))
         return 0
