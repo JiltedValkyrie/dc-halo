@@ -144,22 +144,21 @@ clear_for_image() {   # CONTENT
 run_launcher() {
   clear_stale_locks
   mkdir -p "$ROOT/build"
-  CONTAINER_NAME="$BUILD_CONTAINER" in_container python3 -u launcher/launcher.py build 2>&1 | tee "$LOG"
+  local result=0
+  CONTAINER_NAME="$BUILD_CONTAINER" in_container python3 -u launcher/launcher.py build 2>&1 | tee "$LOG" || result=$?
+  keep_rows
+  return "$result"
 }
 
 # On a first build some maps are converted before the files they read from another map exist, and the
 # final check refuses them. A second run converts those maps again.
-build_with_retry() {   # [COMMAND to run before each try]
+build_with_retry() {   # COMMAND to run before each try
   "$@"
-  if run_launcher; then
-    keep_rows
-    return
-  fi
+  run_launcher && return
   grep -q "REFUSING TO BUILD" "$LOG" || die "the build stopped; the log is $LOG"
   echo "Some maps are out of date after the first pass. Building again."
   "$@"
   run_launcher || die "the build stopped; the log is $LOG"
-  keep_rows
 }
 
 check_ready() {
