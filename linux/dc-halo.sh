@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Build Halo: DCE on Linux, in a podman (or docker) container. See linux/README.md.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+CONFIG="$ROOT/config/config.local"
+KOS="$ROOT/third_party/KallistiOS"
+TOOLCHAIN="$ROOT/tools/bin/sh-elf"
+MKDCDISC="$ROOT/third_party/mkdcdisc"
+IMAGE=dc-halo-build
+BUILD_CONTAINER="dc-halo-build-$(printf %s "$ROOT" | cksum | cut -d" " -f1)"
+ENGINE="${ENGINE:-$(command -v podman || command -v docker || true)}"
+DISC_KEYS=(HALO_XISO HALO2_XISO HALO2_MMP_XISO)
+
+die() { echo "dc-halo.sh: $*" >&2; exit 1; }
+
+config_get() {
+  [ -f "$CONFIG" ] || return 0
+  sed -n "s/^$1=//p" "$CONFIG" | tail -n 1
+}
+
+config_set() {
+  local kept=""
+  [ -f "$CONFIG" ] && kept="$(grep -v "^$1=" "$CONFIG" || true)"
+  { [ -z "$kept" ] || printf '%s\n' "$kept"; printf '%s=%s\n' "$1" "$2"; } > "$CONFIG.new"
+  mv "$CONFIG.new" "$CONFIG"
+}
+
+# Run a command in the container: the repository at its own path, each disc read-only.
+in_container() {
+  local path="$TOOLCHAIN/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  local args=(run --rm --init --security-opt label=disable -w "$ROOT"
+              --mount "type=bind,src=$ROOT,dst=$ROOT"
+              -e "PATH=$path" -e "DCE_PATH=$path" -e "TOOLCHAIN_PATH=$TOOLCHAIN"
+              -e "KOS_BASE=$KOS" -e "KOS_CC_BASE=$TOOLCHAIN")
+  case "$(basename "$ENGINE")" in
+    podman) args+=(--userns=keep-id) ;;
+    *) args+=(--user "$(id -u):$(id -g)") ;;
+  esac
+  [ -t 0 ] && [ -t 1 ] && args+=(-it)
+  local key value out
+  for key in "${DISC_KEYS[@]}"; do
+    value="$(config_get "$key")"
+    [ -z "$value" ] || args+=(--mount "type=bind,src=$value,dst=$value,ro")
+  done
+  out="$(config_get DC_OUT)"
+  case "$out" in
+    ""|"$ROOT"|"$ROOT"/*) ;;
+    *) mkdir -p "$out"; args+=(--mount "type=bind,src=$out,dst=$out") ;;
+  esac
+  [ -z "${CONTAINER_NAME:-}" ] || args+=(--name "$CONTAINER_NAME")
+  [ -z "${JOBS:-}" ] || args+=(-e "MAKEFLAGS=-j$JOBS")
+  "$ENGINE" "${args[@]}" "$IMAGE" "$@"
+}
+
+fetch() { in_container pwsh -NoProfile -File tools/setup-repos.ps1 -Only "$1"; }
+
+cmd_tools() {
+  "$ENGINE" build -t "$IMAGE" - < "$ROOT/linux/Containerfile"   # no build context: discs may be in linux/
+  [ -d "$KOS" ] || fetch KallistiOS
+  [ -d "$MKDCDISC" ] || fetch mkdcdisc
+  [ -x "$TOOLCHAIN/bin/sh-elf-g++" ] || in_container bash tools/build-toolchain.sh
+  [ -f "$KOS/lib/dreamcast/libkallisti.a" ] || in_container bash tools/build-kos.sh
+  # The converters look for the Windows file name.
+  ln -sf wav2adpcm "$KOS/utils/wav2adpcm/wav2adpcm.exe"
+  if [ ! -x "$MKDCDISC/build/mkdcdisc" ]; then
+    in_container bash -c 'cd "$1" && meson setup build && ninja -C build' _ "$MKDCDISC"
+  fi
+  ln -sf mkdcdisc "$MKDCDISC/build/mkdcdisc.exe"
+  in_container python3 tools/fresh_deps.py --ensure --content both
+  in_container python3 tools/setup_build_venv.py
+  echo "Build tools ready."
+}
+
+cmd_discs() {
+  [ $# -ge 2 ] || die "usage: dc-halo.sh discs HALO_CE HALO_2 [HALO_2_MAP_PACK]"
+  local n=0 disc
+  for disc in "$@"; do
+    [ -e "$disc" ] || die "not found: $disc"
+    config_set "${DISC_KEYS[$n]}" "$(realpath "$disc")"
+    n=$((n + 1))
+  done
+  config_set KOS_BASE "$KOS"
+  config_set KOS_CC_BASE "$TOOLCHAIN"
+  [ -n "$(config_get PLAY_MODE)" ] || config_set PLAY_MODE build
+  [ -n "$(config_get DC_OUT)" ] || config_set DC_OUT "$ROOT/out"
+  echo "Saved in $CONFIG"
+}
+
+# The build's locks name process IDs, and those repeat from one container to the next, so a killed
+# build's locks would look live. The container name is what keeps a second build out.
+clear_stale_locks() {
+  if "$ENGINE" container inspect "$BUILD_CONTAINER" >/dev/null 2>&1; then
+    die "a build is already running (container $BUILD_CONTAINER)"
+  fi
+  rm -f "$ROOT/build/build.lock" "$ROOT"/build/chunk_slots/slot*
+}
+
+cmd_build() {
+  case "${1:-}" in
+    "") ;;
+    campaign|multiplayer|both) config_set BUILD_CONTENT "$1" ;;
+    *) die "usage: dc-halo.sh build [campaign|multiplayer|both]" ;;
+  esac
+  [ -n "$(config_get HALO2_XISO)" ] || die "no discs set: run 'dc-halo.sh discs' first"
+  [ -x "$MKDCDISC/build/mkdcdisc" ] || die "build tools missing: run 'dc-halo.sh tools' first"
+  local reserve
+  reserve="$(config_get BAKE_RESERVE_THREADS)"
+  JOBS="${JOBS:-$(( $(nproc) > ${reserve:-2} ? $(nproc) - ${reserve:-2} : 1 ))}"
+  clear_stale_locks
+  CONTAINER_NAME="$BUILD_CONTAINER" in_container python3 launcher/launcher.py build
+}
+
+[ -n "$ENGINE" ] || die "podman or docker is needed"
+command="${1:-}"
+[ $# -eq 0 ] || shift
+case "$command" in
+  tools) cmd_tools ;;
+  discs) cmd_discs "$@" ;;
+  build) cmd_build "$@" ;;
+  shell) in_container "${@:-bash}" ;;
+  *) echo "usage: dc-halo.sh tools | discs HALO_CE HALO_2 [MAP_PACK] | build [campaign|multiplayer|both] | shell [COMMAND...]" >&2
+     exit 2 ;;
+esac
