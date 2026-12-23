@@ -29,6 +29,10 @@ Normal maps are always built in: no setting, no environment variable. The result
 
 Your choices are saved in `config/config.local` (git-ignored), by key: `HALO_XISO`, `HALO2_XISO`, `HALO2_MMP_XISO` (discs; the Map Pack disc is optional), `KOS_BASE`, `KOS_CC_BASE` (build tools), `FLYCAST_EXE`, `DC_EMU`, `EMU` (emulators), `DC_OUT` (images folder), `PLAY_MODE` (how you play), `BUILD_CONTENT` (what the image holds).
 
+### Linux
+
+The steps above are for Windows. On Linux, a script builds the same images in a podman or docker container, without Wine: see [linux/README.md](linux/README.md).
+
 ## Launcher
 
 One quiet window, four pages on the left rail: **PLAY**, **BUILD**, **SETUP**, **SETTINGS**. Nothing is downloaded without a question.
