@@ -34,7 +34,8 @@ in_container() {
   local args=(run --rm --init --security-opt label=disable -w "$ROOT"
               --mount "type=bind,src=$ROOT,dst=$ROOT"
               -e "PATH=$path" -e "DCE_PATH=$path" -e "TOOLCHAIN_PATH=$TOOLCHAIN"
-              -e "KOS_BASE=$KOS" -e "KOS_CC_BASE=$TOOLCHAIN")
+              -e "KOS_BASE=$KOS" -e "KOS_CC_BASE=$TOOLCHAIN"
+              -e "PYTHONPATH=$ROOT/linux/pylib")
   case "$(basename "$ENGINE")" in
     podman) args+=(--userns=keep-id) ;;
     *) args+=(--user "$(id -u):$(id -g)") ;;
