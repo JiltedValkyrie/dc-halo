@@ -21,8 +21,7 @@ class StreamRequestRefused(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = str(Path(cls.tmp.name) / "t")
         subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-D_arch_dreamcast", "-DDCE_MULTIPLAYER=1",
-                        "-Isrc", "-Itests/fixtures/mp_data_kos", "-Ithird_party/SH4DER-PVR/tools/netload",
-                        "tests/discio_retry_test.c", "-o", cls.exe], check=True, cwd=ROOT)
+                        "-Isrc", "-Itests/fixtures/mp_data_kos", "tests/discio_retry_test.c", "-o", cls.exe], check=True, cwd=ROOT)
 
     @classmethod
     def tearDownClass(cls):
