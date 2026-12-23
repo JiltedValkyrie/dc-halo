@@ -1,5 +1,4 @@
 #include "vehsound.h"
-#include "asset_open.h"
 #include "sndclass.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -628,7 +627,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     vs_horn_in = vs_horn_loop = -1; vs_horn_want = vs_horn_ticks = 0;
     dce_memset(vs_marker_pos, 0, sizeof(vs_marker_pos));
     if (!path) return -1;
-    FILE *f = sh4der_asset_fopen(path, "rb");
+    FILE *f = fopen(path, "rb");
     if (!f) return -1;
     fseek(f, 0, SEEK_END);
     long size = ftell(f);

@@ -1,5 +1,4 @@
 #include "credits_art_load.h"
-#include "asset_open.h"
 #include "credits_art.h"
 #include <stdio.h>
 #include <string.h>
@@ -37,7 +36,7 @@ unsigned credits_art_open(const char *path, credits_motion_t motion[CREDITS_ART_
     dce_memset(slot, 0, sizeof(slot));
     all_chunks = all_ms = worst_chunk_ms = pictures_loaded = 0;
     last_chunk_ms = 0;
-    file = sh4der_asset_fopen(path ? path : "/cd/credits_art.pak", "rb");
+    file = fopen(path ? path : "/cd/credits_art.pak", "rb");
     if (!file) return 0;
     uint8_t head[CREDITS_ART_HEADER_BYTES] __attribute__((aligned(32)));   /* 1,296 B on the stack for the one read (was a static) */
     fseek(file, 0, SEEK_END);

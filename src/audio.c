@@ -2,7 +2,6 @@
  * The music is a DCM file (src/musicstream.h) read through a 256 KB read-ahead in main RAM, so a CD that is busy with something else for a while (the model viewer
  * loading a pak) does not starve the AICA buffer; tracks (the title theme, the viewer's songs) play on the one stream. docs/archive/audio/AUDIO.md "Music streaming for the model viewer". */
 #include <kos.h>
-#include "asset_open.h"
 #include <dc/sound/stream.h>
 #include <dc/sound/sfxmgr.h>
 #include <malloc.h>
@@ -18,7 +17,7 @@
 /* fopen timed for the IO tab (an open walks the iso9660 directories on the game thread). */
 static FILE *music_fopen(const char *path, const char *mode) {
     const uint64_t io_t = IO_T0();
-    FILE *f = sh4der_asset_fopen(path, mode);
+    FILE *f = fopen(path, mode);
     if (!f) printf("AUDIO: fopen %s failed, errno %d\n", path, errno);   /* #461: why (ENODEV / ENOENT: the iso9660 root is not read) */
     /* KOS iso9660 advertises 512 B stdio blocks. The music ring already owns
      * aligned 64 KiB buffers: let newlib fread pass those buffers to iso_read

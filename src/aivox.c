@@ -1,5 +1,4 @@
 #include "aivox.h"
-#include "asset_open.h"
 #include <stdio.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
@@ -124,7 +123,7 @@ int aivox_parse(aivox_t *a, const uint8_t *data, size_t size) {
 
 int aivox_load(aivox_t *a, const char *path) {
     aivox_reset(a);
-    FILE *f = sh4der_asset_fopen(path, "rb");
+    FILE *f = fopen(path, "rb");
     if (!f) return -1;
     uint8_t buf[20 + AIVOX_MAX_VOICES * 24 + AIVOX_MAX_SLOTS * 8 + AIVOX_MAX_VARIANTS * 12 + 1];
     size_t n = fread(buf, 1, sizeof(buf), f);

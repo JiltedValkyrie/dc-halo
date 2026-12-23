@@ -421,10 +421,6 @@ build/mp/sh4dow_dc.o: $(SH4DER_CORE)/src/sh4dow_dc.c
 
 build/mp/sh4der_pvrx_wrap_begin.o: MATHFLAGS += -DSH4DER_PVRX_HAVE_RTT
 
-build/mp/sh4der_assetopen.o: $(SH4DER_CORE)/tools/netload/sh4der_assetopen.c $(ASSET_STAMP)
-	@mkdir -p build/mp
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) $(ASSET_FLAGS) -MMD -MP -c $< -o $@
-
 build/mp/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@

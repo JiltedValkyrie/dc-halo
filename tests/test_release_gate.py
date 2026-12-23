@@ -555,7 +555,7 @@ class SwitchGate(unittest.TestCase):
         out = {}
         for rel in ("Makefile", *sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "mk").glob("*.mk"))):
             for line in (ROOT / rel).read_text(encoding="utf-8").splitlines():
-                m = re.match(r"^([A-Z0-9_]+) \?= ?(.*)$", line)
+                m = re.match(r"^([A-Z0-9_]+) \?= (.*)$", line)
                 if m:
                     out.setdefault(m.group(1), []).append(m.group(2).strip())
         return out
@@ -615,7 +615,7 @@ class SwitchGate(unittest.TestCase):
         lines = []
         for text in (mk, mp):
             for ln in text.splitlines():
-                m = re.match(r"^([A-Z0-9_]+) \?= ?", ln)
+                m = re.match(r"^([A-Z0-9_]+) \?= ", ln)
                 if m and m.group(1) in (*listed, *rg.MP_SWITCHES) and m.group(1) not in rg.CROSSPLAY_TIED:
                     lines.append(ln)
         lines.append(re.search(r"^OCEAN_GALLERY := [^\n]*$", mp, re.M).group(0))   # make's final OCEAN_GALLERY is the normalised one

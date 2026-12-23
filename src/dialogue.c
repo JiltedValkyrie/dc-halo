@@ -3,7 +3,6 @@
  * carry the wrong predictor into the next clip. */
 #ifdef _arch_dreamcast
 #include <kos.h>
-#include "asset_open.h"
 #include <dc/sound/stream.h>
 #include <dc/sound/sound.h>   /* #492: snd_mem_available (the crash page audio row) */
 #endif
@@ -384,7 +383,7 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     char path[192];
     snprintf(path, sizeof(path), "%s/%s.bin", directory, pak_names[entry->pak & PAK_MASK]);
     const uint64_t io_t = IO_T0();
-    FILE *file = sh4der_asset_fopen(path, "rb");
+    FILE *file = fopen(path, "rb");
     io_open_done(IOS_DIALOGUE, io_t);
     if (!file) return last_error = DIALOGUE_MISSING;
 #if DIALOGUE_READAHEAD
@@ -442,7 +441,7 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
 size_t dialogue_index_read(const char *base_dir, uint8_t *out, size_t cap) {
     char path[192];
     snprintf(path, sizeof(path), "%s/dialogue_index.bin", base_dir);
-    FILE *file = sh4der_asset_fopen(path, "rb");
+    FILE *file = fopen(path, "rb");
     if (!file) return 0;
     const size_t got = fread(out, 1, cap, file);
     fclose(file);
@@ -459,7 +458,7 @@ int dialogue_init(const char *base_dir) {
     strcpy(directory, base);
     char path[192];
     snprintf(path, sizeof(path), "%s/dialogue_index.bin", directory);
-    FILE *file = sh4der_asset_fopen(path, "rb");
+    FILE *file = fopen(path, "rb");
     if (!file) return last_error = DIALOGUE_MISSING;
     uint32_t head[6];
     if (fread(head, 1, sizeof(head), file) != sizeof(head) || memcmp(head, "DCDL", 4) ||

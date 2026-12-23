@@ -1,5 +1,4 @@
 #include "discio.h"
-#include "asset_open.h"
 #include "map.h"
 #include <malloc.h>
 #include <stdio.h>
@@ -243,7 +242,7 @@ int sfx_init(void) {
      * so disc_fread's tail guard sees the read. */
     FILE *f = disc_fopen(index_path, "rb");
 #else
-    FILE *f = sh4der_asset_fopen(index_path, "rb");
+    FILE *f = fopen(index_path, "rb");
 #endif
     io_open_done(IOS_SFX, io_t);
     if (!f) {
@@ -367,7 +366,7 @@ static FILE *group_stream(unsigned group) {
         char path[64];
         snprintf(path, sizeof(path), "%s/sfx/sfx_%s.bin", map_root(), group_names[group]);
         const uint64_t io_t = IO_T0();
-        group_file[group] = sh4der_asset_fopen(path, "rb");
+        group_file[group] = fopen(path, "rb");
         io_open_done(IOS_SFX, io_t);
     }
     return group_file[group];
@@ -929,7 +928,7 @@ int sfx_ram_open(const char *name) {
         return 0;
     char path[64];
     sfx_file_path(path, sizeof(path), name);
-    FILE *f = sh4der_asset_fopen(path, "rb");
+    FILE *f = fopen(path, "rb");
     if (!f)
         return 0;
     fseek(f, 0, SEEK_END);

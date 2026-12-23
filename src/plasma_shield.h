@@ -25,7 +25,6 @@
 #define HALO_PLASMA_SHIELD_H
 
 #include <stdint.h>
-#include "asset_open.h"
 #include <stdio.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
@@ -76,7 +75,7 @@ static inline int plasma_shield_parse(plasma_shield_t *out, const uint8_t *blob,
 
 static inline int plasma_shield_load(plasma_shield_t *out, const char *path) {
     uint8_t blob[PLASMA_SHIELD_SIZE + 1];
-    FILE *f = sh4der_asset_fopen(path, "rb");
+    FILE *f = fopen(path, "rb");
     if (!f) return -1;
     size_t n = fread(blob, 1, sizeof(blob), f);
     fclose(f);

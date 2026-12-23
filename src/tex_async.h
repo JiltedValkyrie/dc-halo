@@ -13,7 +13,6 @@
 #include <malloc.h>
 #include <string.h>
 #include "stack_peak.h"
-#include "asset_open.h"
 #include "dce_mem.h"
 
 #define TEX_ASYNC_SLOTS 16u                      /* requests queued or in flight: an effect asks for a few pictures at once, a gun pickup about 10 */
@@ -126,7 +125,7 @@ static void tex_async_start(void) {
     for (unsigned s = 0; s < TEX_ASYNC_SOURCES; s++) tex_async.fd[s] = -1;
     if (!(tex_async.stack = memalign(32, TEX_ASYNC_STACK))) { printf("TEX async: no thread (no heap for its stack): in-play pictures read in the frame\n"); return; }
     for (unsigned i = 0; i < TEX_ASYNC_STACK / 4u; i++) tex_async.stack[i] = STACK_PEAK_PATTERN;
-    for (unsigned s = 0; s < TEX_ASYNC_SOURCES; s++) if (tex_async.path[s][0]) tex_async.fd[s] = sh4der_asset_open(tex_async.path[s], O_RDONLY);   /* here, never on the reader's stack */
+    for (unsigned s = 0; s < TEX_ASYNC_SOURCES; s++) if (tex_async.path[s][0]) tex_async.fd[s] = fs_open(tex_async.path[s], O_RDONLY);   /* here, never on the reader's stack */
     kthread_attr_t attr = { .create_detached = false, .stack_size = TEX_ASYNC_STACK, .stack_ptr = tex_async.stack, .prio = TEX_ASYNC_PRIO, .label = "tex_async" };
     tex_async.thd = thd_create_ex(&attr, tex_async_main, NULL);
     if (!tex_async.thd) {

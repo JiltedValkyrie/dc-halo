@@ -1,5 +1,4 @@
 #include "ambient.h"
-#include "asset_open.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -587,7 +586,7 @@ int ambient_init(const char *bsp_name, const char *bank_path, ambient_cluster_fn
     amb_bed_lsnd = -1; amb_cam_cluster = -2; amb_rng = 0x1234567u;
     dce_memset(amb_live_until, 0, sizeof(amb_live_until));
     if (!bsp_name || !bank_path) return -1;
-    FILE *f = sh4der_asset_fopen(bank_path, "rb");
+    FILE *f = fopen(bank_path, "rb");
     if (!f) return -1;
     fseek(f, 0, SEEK_END);
     long size = ftell(f);
