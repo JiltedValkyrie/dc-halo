@@ -1,10 +1,10 @@
 """Bake RAM guard (#315 sharding 2b, Parity 2026-11-12): how many extra processes a bake step may start, counted ACROSS every map baking at once.
 A chunked bitmaps step holds one copy of its map per process (convert_bitmaps.py CHUNK_RAM_MB); on an 8 or 16 GB PC the budget of threads (bake_limits) alone would
 start more than the PC holds. Two bounds, both here:
-  free RAM now      afford(): (free - RESERVE_MB) // per-process MB, read with GlobalMemoryStatusEx (Windows; ctypes, no dependency) or /proc/meminfo (Linux);
+  free RAM now      afford(): (free - RESERVE_MB) // per-process MB, read with GlobalMemoryStatusEx (Windows; ctypes, no dependency);
   slots, all maps   Slots: capacity (total RAM - RESERVE_MB) // per-process MB, one file per slot in SLOT_DIR, owned by the process that took it (a dead
                     owner's slot is taken over, with build_lock's race-safe code), so total chunk processes x per-process MB <= RAM - RESERVE_MB whatever number of maps bake side by side.
-Where the RAM cannot be read (another system, or the call fails) FALLBACK_TOTAL_MB / FALLBACK_FREE_MB stand in: a PC that small gets one process at most."""
+Where the RAM cannot be read (not Windows, or the call fails) FALLBACK_TOTAL_MB / FALLBACK_FREE_MB stand in: a PC that small gets one process at most."""
 import json
 import os
 import sys
@@ -37,13 +37,6 @@ def ram_mb():
             if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)):
                 return int(s.ullTotalPhys >> 20), int(s.ullAvailPhys >> 20)
         except (AttributeError, OSError):
-            pass
-    else:
-        try:
-            with open("/proc/meminfo", encoding="ascii") as f:
-                kb = {name: int(rest.split()[0]) for name, rest in (line.split(":", 1) for line in f)}
-            return kb["MemTotal"] >> 10, kb["MemAvailable"] >> 10
-        except (OSError, ValueError, KeyError, IndexError):
             pass
     return FALLBACK_TOTAL_MB, FALLBACK_FREE_MB
 

@@ -14,9 +14,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 ARG PWSH=7.5.4
+ARG PWSH_SHA256=1fd7983fe56ca9e6233f126925edb24bf6b6b33e356b69996d925c4db94e2fef
 RUN mkdir -p /opt/pwsh \
-    && curl -fsSL "https://github.com/PowerShell/PowerShell/releases/download/v${PWSH}/powershell-${PWSH}-linux-x64.tar.gz" \
-       | tar -xz -C /opt/pwsh \
+    && curl -fsSL -o /tmp/pwsh.tar.gz \
+      "https://github.com/PowerShell/PowerShell/releases/download/v${PWSH}/powershell-${PWSH}-linux-x64.tar.gz" \
+    && echo "${PWSH_SHA256}  /tmp/pwsh.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/pwsh.tar.gz -C /opt/pwsh \
+    && rm /tmp/pwsh.tar.gz \
     && chmod +x /opt/pwsh/pwsh \
     && ln -s /opt/pwsh/pwsh /usr/local/bin/pwsh \
     && ln -s /opt/pwsh/pwsh /usr/local/bin/powershell
