@@ -200,6 +200,10 @@ else {
 }
 
 $pin = Join-Path $root "assets_editable\dce-map-editor\project.json"
+$profilePath = Join-Path $root "assets_build\cutscene-profile-build.json"
+$profileBefore = if (Test-Path $profilePath) { (Get-FileHash $profilePath -Algorithm SHA256).Hash } else { "" }
+$a10WasFresh = $false
+$bakeWhich = $null
 if (-not $SkipProfileBake -and ($BakeOnly -or ($MakeArgs -contains "disc"))) {
     $mapBuilder = Join-Path $root "tools\assets\build_map.py"
     if ($DryRun) { Write-Host "[dry run] <Windows Python> $mapBuilder $(if ($listedMaps.Count -eq 0) { '--all' } elseif ($otherMaps.Count -gt 0) { "--maps $($otherMaps -join ',')" } else { '(no other map)' }) --effort $BakeEffort, then --map a10 (full when assets_build\a10 is missing, else --stage-only)" }
@@ -209,7 +213,8 @@ if (-not $SkipProfileBake -and ($BakeOnly -or ($MakeArgs -contains "disc"))) {
         if ($LASTEXITCODE -ne 0) { throw "Campaign map bake failed (exit $LASTEXITCODE)" }
         # a10 is the full campaign and is never part of --all (docs/BUILD.md step 7). A fresh checkout has no assets_build\a10 yet: bake it now,
         # last and alone (it also stages the whole disc). With a10 already built it only restages, as before; --refresh-stale keeps it current.
-        if (Test-Path (Join-Path $root "assets_build\a10\campaign\a10.dccp")) { $a10Args = @("--map", "a10", "--stage-only"); $a10Why = "Disc staging after map bake" }
+        $a10WasFresh = -not (Test-Path (Join-Path $root "assets_build\a10\campaign\a10.dccp"))
+        if (-not $a10WasFresh) { $a10Args = @("--map", "a10", "--stage-only"); $a10Why = "Disc staging after map bake" }
         else { $a10Args = @("--map", "a10"); $a10Why = "a10 full campaign bake (first build in this checkout)"; Write-Host "a10 has not been built here yet: baking the full campaign (long)" }
         & $py $mapBuilder @a10Args @discMapsArgs
         if ($LASTEXITCODE -ne 0) { throw "$a10Why failed (exit $LASTEXITCODE)" }
@@ -232,6 +237,19 @@ if ($wantBake) {
     }
 }
 elseif ($BakeOnly) { Write-Host "Nothing to bake: no dce-map-editor project at $pin" }
+# Maps baked in the first --all pass read a10 packs and cutscene-profile-build.json, which are written after --all on a fresh checkout or
+# after a profile update. Re-run without --rebake-all so bake_reuse only rebakes maps whose external inputs moved, then restage.
+$profileAfter = if (Test-Path $profilePath) { (Get-FileHash $profilePath -Algorithm SHA256).Hash } else { "" }
+if (-not $DryRun -and $bakeWhich -and ($a10WasFresh -or ($profileBefore -ne $profileAfter))) {
+    $whySettle = @()
+    if ($a10WasFresh) { $whySettle += "a10 baked fresh" }
+    if ($profileBefore -ne $profileAfter) { $whySettle += "cutscene-profile-build.json changed" }
+    Write-Host "Settling maps whose external inputs moved ($($whySettle -join ', '))"
+    & $py $mapBuilder @bakeWhich @(if ($Content -eq "both") { "--mp-all" }) --effort $BakeEffort
+    if ($LASTEXITCODE -ne 0) { throw "Settle map bake failed (exit $LASTEXITCODE)" }
+    & $py $mapBuilder --map a10 --stage-only @discMapsArgs
+    if ($LASTEXITCODE -ne 0) { throw "Disc staging after settle bake failed (exit $LASTEXITCODE)" }
+}
 # Whatever happened above, make must not run its own (MSYS python) bake step.
 $env:PROFILE_BAKED = "1"
 if ($BakeOnly) { exit 0 }

@@ -357,6 +357,17 @@ class BuildGameScript(unittest.TestCase):
         self.assertIn("a build number already recorded for other code is exit 3", self.ps)
         self.assertIn("exit 1 }", self.ps[self.ps.index("a build number already recorded"):][:400])
 
+    def test_settle_pass_runs_after_a10_and_profile_bake_before_bake_only_exit(self):
+        ps = self.ps
+        settle = ps.index("Settling maps whose external inputs moved")
+        self.assertGreater(settle, ps.index('"--only", "profile-bake"'))
+        self.assertLess(settle, ps.index("if ($BakeOnly) { exit 0 }"))
+        block = ps[ps.rindex("$profileAfter =", 0, settle):ps.index("if ($BakeOnly) { exit 0 }")]
+        self.assertIn("$a10WasFresh -or ($profileBefore -ne $profileAfter)", block)
+        self.assertIn('--effort $BakeEffort', block)
+        self.assertNotIn("--rebake-all", block)
+        self.assertIn("--map a10 --stage-only @discMapsArgs", block)
+
 
 class VerifyWiring(unittest.TestCase):
     """Item 6: profile_problems and the torch check are called by check(); torch_bump.py is an input of the models and bitmaps stale gate."""
