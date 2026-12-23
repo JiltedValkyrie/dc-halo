@@ -162,9 +162,11 @@ EMU_CHOICES = (*EMULATORS, "ask")   # EMU in config.local; "ask" asks which one 
 # How the player runs the game: what the build makes for each (the words are the maintainer's own).
 MODES = ("emulator", "gdemu", "gdrom", "build")
 MODE_NAMES = {"emulator": "Emulator", "gdemu": "GDemu", "gdrom": "GD-ROM (CD-R)", "build": "Just build"}
+GDROM_WARNING = ("CD-R is for testing only and does not work yet: the game crashes at the start of every mission. "
+                 "Use Flycast for now.")   # shown wherever the CD-R option is chosen or built; set to "" once CD-R works
 MODE_TEXT = {"emulator": "creates a single image, no disc swap",
              "gdemu": "creates a single image, no disc swap",
-             "gdrom": "creates two disc images, the game is split between them, disc swapping",
+             "gdrom": "creates two disc images, the game is split between them, disc swapping. Testing only, does not work yet: use Flycast",
              "build": "creates a single image and stops: no emulator step, you play it your own way"}
 # What the build holds (F15.content, Lead 2026-11-03; docs/archive/multiplayer/MP_PORT_PLAN.md sec 14): a person who wants one half stores or burns only it.
 # The game's menu keeps every row: a half that is not on the image says so (single image) or asks for its disc (GD-ROM). Sizes from the 2026-11-03 stage.
@@ -311,15 +313,21 @@ def mode_menu():
     return "\n".join(f"  {i}) {MODE_NAMES[m]}: {MODE_TEXT[m]}" for i, m in enumerate(MODES, 1))
 
 
-def choose_mode(cfg, ask=input):
-    """The 'How do you want to play?' question; Enter keeps the saved choice (Emulator the first time)."""
+def cdr_notice(cfg):
+    """The CD-R warning with its newline when the saved mode is CD-R, else ''."""
+    return GDROM_WARNING + "\n" if GDROM_WARNING and play_mode(cfg) == "gdrom" else ""
+
+
+def choose_mode(cfg, ask=input, say=print):
+    """The 'How do you want to play?' question; Enter keeps the saved choice (Emulator the first time). Choosing CD-R prints its warning."""
     default = play_mode(cfg)
     answer = ask(f"How do you want to play?\n{mode_menu()}\n  [{MODES.index(default) + 1}]: ").strip().lower()
-    if answer in MODES:
-        return answer
     if answer.isdigit() and 1 <= int(answer) <= len(MODES):
-        return MODES[int(answer) - 1]
-    return default
+        answer = MODES[int(answer) - 1]
+    picked = answer if answer in MODES else default
+    if picked == "gdrom" and GDROM_WARNING:
+        say(GDROM_WARNING)
+    return picked
 
 
 def choose_emu_setting(cfg, ask=input):
@@ -1666,6 +1674,7 @@ def cmd_build(_):
     if problem:
         print(f"Cannot build yet. '{L} status' shows what is left; '{L} setup' sets the paths.", file=sys.stderr)
         sys.exit(problem)
+    print(cdr_notice(cfg), end="")
     try:
         prepare_build_env(cfg, input if sys.stdin.isatty() else lambda _q: "n", print)
     except RuntimeError as exc:
