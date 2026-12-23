@@ -30,8 +30,15 @@ class Model(unittest.TestCase):
         self.assertEqual(stage_discs.CD_80MIN_SECTORS, 360_000)
         self.assertEqual(stage_discs.CDR_SECTORS, 405_000)   # 800 MB class CD-R (90 minutes), her ruling 2026-10-28
         self.assertEqual(stage_discs.DISC_LIMIT, 392_850)
-        self.assertEqual(stage_discs.SESSION1, 11_700)
-        self.assertEqual(stage_discs.SESSION2, 6_902)
+        self.assertEqual(stage_discs.SESSION1, 11_402)
+        self.assertEqual(stage_discs.SESSION2, 7_202)
+
+    def test_mkdcdisc_uses_data_data_layout(self):
+        mk = (ROOT / "Makefile").read_text(encoding="utf-8")
+        mp = (ROOT / "mk" / "mp.mk").read_text(encoding="utf-8")
+        self.assertIn('"$(MKDCDISC)" -L data-data -e "$(TARGET)" -D "$(DISC_ASSETS)"', mk)
+        self.assertIn('"$(MKDCDISC)" -L data-data -e "$(TARGET)" -D "$(GALLERY_STAGE)"', mk)
+        self.assertIn('"$(MKDCDISC)" -L data-data -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)"', mp)
 
     def test_mkdcdisc_source(self):
         """The constants are mkdcdisc's (third_party/mkdcdisc, when checked out)."""

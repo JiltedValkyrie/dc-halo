@@ -60,15 +60,15 @@ ROOT_ONE_DISC = {
 # Root FOLDERS that go to both discs whole (any other root folder is a map's and goes with its map): FIREFIGHT's fight music (tools/assets/outpost_music.py, level.c FF_MUSIC_DIR).
 ROOT_DIRS = ("ffmusic",)
 
-# mkdcdisc's count (third_party/mkdcdisc/src/disc_image/disc_image.c cd_session_length_in_sectors, disc_layout.cpp): the default Audio/Data layout.
+# mkdcdisc's count (third_party/mkdcdisc/src/disc_image/disc_image.c cd_session_length_in_sectors, disc_layout.cpp): Data/Data layout (-L data-data).
 SECTOR = 2048
 CD_80MIN_SECTORS = 360_000                  # disc_layout.hpp: the warning "It will not burn to standard media"
 CD_74MIN_SECTORS = 333_000                  # disc_layout.cpp estimate_padding_sectors: a smaller disc is padded up to this
 CD_90MIN_SECTORS = 405_000                  # a 90-minute (800 MB class) CD-R: 90 * 60 * 75 sectors; mkdcdisc still prints its 80-minute warning past 360,000
 CDR_SECTORS = CD_90MIN_SECTORS              # 2026-10-28: the release discs require 800 MB CD-Rs (Dreamcast-Talk reports they work); was the 80-minute disc
 DISC_LIMIT = CDR_SECTORS * 97 // 100        # the release keeps 3 % free: 392,850 sectors
-SESSION1 = 4500 + 6750 + 150 + 300          # the audio session: lead-in, first lead-out, pregap, the 4 s silence track
-SESSION2 = 4500 + 2250 + 150 + 2            # the data session: lead-in, lead-out, pregap, postgap; the ISO comes on top
+SESSION1 = 4500 + 6750 + 150 + 2            # data session overhead: lead-in, first lead-out, pregap, postgap; the ISO comes on top
+SESSION2 = 4500 + 2250 + 150 + 300 + 2      # boot-head session: lead-in, lead-out, pregap, 300-sector boot head, postgap
 ISO_PADDING_GUESS = 10 * 1024 * 1024 // SECTOR   # estimate_padding_sectors' own allowance for the ISO structures
 BOOT_BYTES = 2 << 20                        # 1ST_READ.BIN when no ELF is given (the ELF's loaded segments are about 1.6 MB)
 
@@ -88,7 +88,7 @@ def iso_meta_sectors(paths):
 def disc_sectors(sizes, boot_bytes=BOOT_BYTES):
     """{disc path: bytes} -> the whole disc in sectors as mkdcdisc counts it for the 80-minute warning (both sessions, the boot file, the padding)."""
     data = sum(-(-b // SECTOR) for b in sizes.values()) + -(-boot_bytes // SECTOR) + iso_meta_sectors(list(sizes) + ["/1ST_READ.BIN"])
-    used = SESSION1 + (sum(sizes.values()) + boot_bytes) // SECTOR + ISO_PADDING_GUESS
+    used = (sum(sizes.values()) + boot_bytes) // SECTOR + ISO_PADDING_GUESS
     pad = CD_74MIN_SECTORS - used if used < CD_74MIN_SECTORS else 0
     return SESSION1 + SESSION2 + data + pad
 

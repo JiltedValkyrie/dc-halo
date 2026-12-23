@@ -459,7 +459,7 @@ ifeq ($(MP_CHUPATHINGY),1)
 endif
 	$(if $(filter 1,$(DIRECTORY_CONSOLE_SETUP)),"$(PYTHON)" tools/net/stage_directory_config.py --disc "$(MP_DISC_ASSETS)" build/mp/directory --config "$(DIRECTORY_CONFIG_FILE)" >> build/mp/exec_files.txt)   # #339: DIRDCE.CFG, warns when unset
 	$(PYTHON) tools/check_disc_tail.py "$(MP_DISC_ASSETS)"
-	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite $$(tr -d '\r' < build/mp/exec_files.txt)
+	"$(MKDCDISC)" -L data-data -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite $$(tr -d '\r' < build/mp/exec_files.txt)
 	mv -f "$(MP_CDI_TMP)" "$(MP_CDI_OUT)"
 
 # The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output
