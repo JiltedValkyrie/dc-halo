@@ -134,12 +134,17 @@ keep_rows() {
   "${git[@]}" checkout -q -- docs/BUILDS.md
 }
 
-# Make room for the next single image: its name depends only on the version.
+# Make room for the next single image: its name depends only on the version. The launcher leaves
+# -PARITYTEST out of some names, so both spellings are moved.
 clear_for_image() {   # CONTENT
-  local name
+  local name plain
   keep_rows
   name="$(in_container python3 tools/build_number.py name --content "$1" | tr -d '\r')"
-  put_aside "$(out_dir)" "$(out_dir)/$name" "$(out_dir)/${name%.cdi}.sort.txt"
+  name="${name%.cdi}"
+  plain="${name%-PARITYTEST}"
+  local paths=("$(out_dir)/$name.cdi" "$(out_dir)/$name.sort.txt")
+  [ "$plain" = "$name" ] || paths+=("$(out_dir)/$plain.cdi" "$(out_dir)/$plain.sort.txt")
+  put_aside "$(out_dir)" "${paths[@]}"
 }
 
 run_launcher() {
