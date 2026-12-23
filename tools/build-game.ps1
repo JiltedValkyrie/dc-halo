@@ -158,10 +158,16 @@ else {
     & $py $h2prep --no-preview --out $fresh
     if ($LASTEXITCODE -ne 0) { throw "Cortana package generation failed (exit $LASTEXITCODE)" }
     if (-not (Test-Path $tracked)) { throw "Cortana package: import\prefer\characters\cortana\cortana.dcactor is missing. Run: python tools/assets/h2_cortana.py --no-preview, then commit the regenerated package." }
+    $packageMatch = "byte for byte"
     if ((Get-FileHash $fresh -Algorithm SHA1).Hash -ne (Get-FileHash $tracked -Algorithm SHA1).Hash) {
-        throw "Cortana package: tools/assets/h2_cortana.py now makes a different package than the tracked import\prefer\characters\cortana\cortana.dcactor (fresh copy: build\cortana_check.dcactor). Run: python tools/assets/h2_cortana.py --no-preview, then commit the regenerated package, and build again."
+        # Another zlib or system packs the same content into other bytes: compare the content.
+        & $py (Join-Path $root "tools\assets\dcactor_same.py") $fresh $tracked
+        if ($LASTEXITCODE -eq 0) { $packageMatch = "same content, packed by another zlib" }
+        else {
+            throw "Cortana package: tools/assets/h2_cortana.py now makes a different package than the tracked import\prefer\characters\cortana\cortana.dcactor (fresh copy: build\cortana_check.dcactor). Run: python tools/assets/h2_cortana.py --no-preview, then commit the regenerated package, and build again."
+        }
     }
-    Write-Host "Cortana package: the tracked package is what the code makes (byte for byte)"
+    Write-Host "Cortana package: the tracked package is what the code makes ($packageMatch)"
 
     # Self-repair (docs/BUILD.md "Build self-checks"): a pack baked by other generator files than this tree's (a10's models.pak / bitmaps.pak after a converter
     # change: --all never rebakes a10) is rebaked here, first, so make disc's stale-bake refusal cannot come after the long compile.

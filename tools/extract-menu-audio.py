@@ -53,7 +53,7 @@ def read_ui(source):
                 raise ValueError("Truncated disc")
             return data
 
-        for base in (0, 0xFD90000, 0x2080000):
+        for base in (0, 0x18300000, 0xFD90000, 0x2080000):
             if base + 33 * 2048 > length:
                 continue
             header = read(base + 32 * 2048, 2048)

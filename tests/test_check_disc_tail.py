@@ -38,6 +38,11 @@ class DiscTail(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(self.run_on({"a/lang_it.json": 2048 - 4}).returncode, 1)   # only the guarded readers' names
 
+    def test_the_match_body_tag_pack_and_hosted_arena_readers_are_guarded(self):
+        r = self.run_on({"wizard/spartan_f.bin": 2048 * 40 - 6, "chillout/tags.pak": 2048 * 9 - 4,
+                         "bloodgulch/bsp/headlong.dco": 2048 - 24, "bloodgulch/mpnav_headlong.bin": 2048 * 5 - 20})
+        self.assertEqual(r.returncode, 0, r.stdout)
+
     def test_a_reader_that_loses_the_guard_fails_the_check(self):
         sys.path.insert(0, str(ROOT / "tools"))
         import check_disc_tail

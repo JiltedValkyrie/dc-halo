@@ -4,6 +4,8 @@ Need: Python 3, MSYS2 (make, git), KallistiOS + sh-elf toolchain built,
 mkdcdisc 0.0.4, FFmpeg with Xbox ADPCM decoding, Pillow 12.3+, own Halo CE and
 Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
 
+On Linux, build in a container instead: [linux/README.md](../linux/README.md).
+
 **First run (`dc-halo.bat`, F-FIRST-RUN-317):** the batch file checks for Python 3.12 or newer and, when there is none, offers one winget install (`Python.Python.3.12`). It then builds `dc-halo.exe`: with MinGW (gcc) on the PATH it uses that; otherwise it builds the small C# stub with `csc.exe` from the .NET Framework that Windows ships. No exe is committed to the repo. Once built, it starts the launcher window.
 
 1. Fetch public source/reference repos: double-click `setup-repos.bat` or run `python launcher/launcher.py repos`. It clones KallistiOS, SH4DER-PVR (with its SH4ZAM and KOSMOS Maths submodules), Invader (build-time schema reference), OpenCE, and mkdcdisc into ignored `third_party/` folders. No download of BIOS, Halo image, game data, build output. Existing folders left untouched.

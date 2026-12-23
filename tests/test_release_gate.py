@@ -160,6 +160,14 @@ class DiscGate(unittest.TestCase):
             line = rg.disc_problem(self.staged(3, tmp), "out/halo-dce-v1.00-b5.cdi", "1", "1")
         self.assertIn("staged for a both image", line)
 
+    def test_a_release_disc_of_the_set_needs_no_crossplay_switches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp, "image.bin")
+            for single, refused in ((0, False), (1, True)):   # 0: disc 1 or 2 of the set
+                marker.write_bytes(b"DCEIMG" + bytes((1, single, 3)) + bytes(7))
+                problem = rg.disc_problem(tmp, "out/halo-dce-disc1.cdi", "0", "0")
+                self.assertEqual(bool(problem), refused, problem)
+
     def test_a_both_stage_without_the_crossplay_switches_refuses_and_names_them(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self.staged(3, tmp)
