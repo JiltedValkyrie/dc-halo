@@ -61,6 +61,7 @@ Pick what you want to play on and run that one command:
 |---|---|---|
 | **GDEMU or emulator** | `linux/dc-halo.sh build both` | One CDI with everything |
 | **CD-R** | `linux/dc-halo.sh cdi` | Three CDIs: `halo-dce-disc1`, `disc2` (campaign) and `disc3` (multiplayer) |
+| **GDI** (GDEMU or emulator) | `linux/dc-halo.sh gdi` | Two folders: `halo-dce-gdi-campaign` and `halo-dce-gdi-multiplayer` |
 
 The build can be silent for up to half an hour while it works out the bot routes of a large map. The first one
 may announce that it is building again; that is normal.
@@ -70,6 +71,9 @@ may announce that it is building again; that is normal.
 **Three CDIs:** burn each to an ordinary 80-minute (700 MB) CD-R with a program that burns CDI (DiscJuggler)
 images. Each disc takes about 655 MB; the files look bigger because the format stores extra bytes with each
 sector. The campaign-only CDI beside them is made along the way; you do not need it.
+
+**Two GDIs:** copy each folder to the SD card as its own game, and keep its files together. A GDI cannot be burned
+to a CD-R. The three CDIs are made along the way.
 
 ## Build again
 

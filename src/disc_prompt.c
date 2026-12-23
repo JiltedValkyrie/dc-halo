@@ -17,6 +17,7 @@
 #include <sys/stat.h>
 #include "disc_swap.h"
 #include "disc_prompt.h"
+#include "gdrom_toc.h"
 #include "level.h"
 #include "loading.h"
 #include "map.h"
@@ -217,7 +218,7 @@ static char prompt_stage[24];   /* the prompt on screen ("" none): each frame dr
 static void prompt_draw(const char *title, unsigned disc, int wrong) {   /* the map's prompt and F15.exec's file prompt */
     (void)wrong;   /* 2026-12-04: the prompt never tells the player the disc in the drive is wrong; it asks again, same words */
     const unsigned at = text_put(prompt_stage, 0, sizeof(prompt_stage), "INSERT DISC ");
-    text_put_unsigned(prompt_stage, at, sizeof(prompt_stage), disc);
+    text_put_unsigned(prompt_stage, at, sizeof(prompt_stage), gdrom_disc_number(disc));
     loading_set_banner("B: BACK TO MENU");
     loading_title(title);   /* G7 (Gouache 11-03): the screen's title is the level asked for, its name not repeated under it */
     loading_show_now(prompt_stage, "");   /* drawn at once */
@@ -376,7 +377,8 @@ static void gate_show(void *u, unsigned map, int wrong) {
     const map_info_t *mi = g->ask.path ? NULL : map_info(map);
     (void)wrong;
     g->shown = 1;
-    g->ui->show(g->ui->user, g->ask.path ? g->ask.disc : mi ? (unsigned)mi->disc : 1u);
+    const unsigned disc = g->ask.path ? g->ask.disc : mi ? (unsigned)mi->disc : 1u;
+    g->ui->show(g->ui->user, gdrom_disc_number(disc));
 }
 static void gate_wait(void *u) { gate_t *g = u; if (g->ui->frame(g->ui->user)) g->cancelled = 1; }
 static int gate_cancel(void *u) { return ((gate_t *)u)->cancelled; }

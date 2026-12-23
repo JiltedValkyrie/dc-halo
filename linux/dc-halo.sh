@@ -9,6 +9,7 @@ TOOLCHAIN="$ROOT/tools/bin/sh-elf"
 MKDCDISC="$ROOT/third_party/mkdcdisc"
 IMAGE=dc-halo-build
 LOG="$ROOT/build/linux-build.log"
+DISCS_BUILT="$ROOT/build/linux-discs-built"   # the commit of the last complete three-disc build
 BUILD_CONTAINER="dc-halo-build-$(printf %s "$ROOT" | cksum | cut -d" " -f1)"
 ENGINE="${ENGINE:-$(command -v podman || command -v docker || true)}"
 DISC_KEYS=(HALO_XISO HALO2_XISO HALO2_MMP_XISO)
@@ -190,6 +191,7 @@ cmd_build() {
   esac
   check_ready
   [ "$(config_get PLAY_MODE)" != gdrom ] || config_set PLAY_MODE build
+  rm -f "$DISCS_BUILT"
   build_with_retry clear_for_single
 }
 
@@ -211,9 +213,26 @@ cmd_cdi() {
   fi
   config_set PLAY_MODE gdrom
   config_set BUILD_CONTENT both
+  rm -f "$DISCS_BUILT"
   build_with_retry clear_for_discs
+  git -C "$ROOT" rev-parse HEAD > "$DISCS_BUILT"
   echo "Ready to burn:"
   ls "$(out_dir)"/halo-dce-disc[123]*.cdi
+}
+
+# Two GDI images, packed from the three-disc build: the whole campaign, and multiplayer.
+cmd_gdi() {
+  local out
+  check_ready
+  out="$(out_dir)"
+  if [ "$(cat "$DISCS_BUILT" 2>/dev/null)" != "$(git -C "$ROOT" rev-parse HEAD)" ] ||
+     [ ! -d "$ROOT/assets_build/discs/disc3" ]; then
+    cmd_cdi
+  fi
+  put_aside "$out" "$out/halo-dce-gdi-campaign" "$out/halo-dce-gdi-multiplayer"
+  config_set PLAY_MODE gdrom
+  clear_stale_locks
+  CONTAINER_NAME="$BUILD_CONTAINER" in_container bash linux/make-gdi.sh "$out"
 }
 
 [ -n "$ENGINE" ] || die "podman or docker is needed"
@@ -224,7 +243,8 @@ case "$command" in
   discs) cmd_discs "$@" ;;
   build) cmd_build "$@" ;;
   cdi) cmd_cdi ;;
+  gdi) cmd_gdi ;;
   shell) in_container "${@:-bash}" ;;
-  *) echo "usage: dc-halo.sh tools | discs HALO_CE HALO_2 [MAP_PACK] | build [campaign|multiplayer|both] | cdi | shell [COMMAND...]" >&2
+  *) echo "usage: dc-halo.sh tools | discs HALO_CE HALO_2 [MAP_PACK] | build [campaign|multiplayer|both] | cdi | gdi | shell [COMMAND...]" >&2
      exit 2 ;;
 esac

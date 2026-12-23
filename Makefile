@@ -104,8 +104,8 @@ SCENE_WRAPS += -Wl$(comma)--wrap=pvr_mem_free
 # vram_watch.c (a SERIAL_VERBOSE=1 link only): every VRAM allocation and texture load is
 # checked against the live blocks.
 VRAM_WATCH_WRAPS = $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc$(comma)--wrap=pvr_txr_load$(comma)--wrap=pvr_txr_load_ex)
-# discio.c's stream-request retry; mk/mp.mk links its own.
-CAMP_DISC_WRAPS = -Wl$(comma)--wrap=cdrom_stream_request
+# discio.c's stream-request retry and gdrom_toc.c; mk/mp.mk links its own.
+CAMP_DISC_WRAPS = -Wl$(comma)--wrap=cdrom_stream_request$(comma)--wrap=cdrom_read_toc
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_map.py --map a10 stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
