@@ -3,6 +3,9 @@
 #define TEST_GDROM_TOC_CDROM_H
 #include <stdint.h>
 #define ERR_OK 0
+#define ERR_NO_DISC 1
+#define ERR_DISC_CHG 2
+#define ERR_SYS 3
 #define CD_CDROM_XA 0x20
 #define CD_GDROM 0x80
 typedef struct {
