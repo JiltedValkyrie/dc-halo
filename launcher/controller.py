@@ -186,12 +186,9 @@ class Controller:
         return L.load()
 
     def set_setting(self, key, value):
-        was = self.values.get(key)
         self.values[key] = value
         self.grab()
         self.ui.refresh()
-        if key == "PLAY_MODE" and value == "gdrom" and was != "gdrom" and self.L.GDROM_WARNING:
-            self.ui.info("Halo: DCE", self.L.GDROM_WARNING)
 
     def set_status(self, text):
         self.status = text
@@ -273,7 +270,7 @@ class Controller:
         elif mode == "gdemu":
             m.update(state="gdemu", line="You play on GDemu.", button="OPEN IMAGE FOLDER", action="folder", note="Copy it to your GDemu.", link=None)
         elif mode == "gdrom":
-            m.update(state="gdrom", line="You play on GD-ROM.", button="OPEN DISC FOLDER", action="folder", note="Testing only: CD-R does not work yet. Use Flycast." if L.GDROM_WARNING else "Burn both images to CD-R.", link=None)
+            m.update(state="gdrom", line="You play on GD-ROM.", button="OPEN DISC FOLDER", action="folder", note="Burn both images to CD-R.", link=None)
         else:
             m.update(state="build", line="You build only.", button="OPEN IMAGE FOLDER", action="folder", note="Your image is in the output folder.", link=None)
         return m
@@ -731,9 +728,6 @@ class Controller:
                 code = 1
                 try:
                     say = lambda t: lines.put(("text", t))
-                    notice = L.cdr_notice(c)
-                    if notice:
-                        say(notice)
                     L.prepare_build_env(c, ask_from_worker, say,
                                         lambda argv: L.run_streaming([("Set up the build Python", argv)], L.kos_env(c), say,
                                                                      on_proc=lambda p: stop.update(proc=p), stopped=lambda: stop["on"]))
