@@ -292,7 +292,7 @@ def steps(name):
         order = list(table)
         mp = mp_maps.mp_step_commands(name, T)
         order.insert(order.index("map-info") + 1, "netgame")
-        order.insert(order.index("collision") + 1, "mp-nav")
+        order.insert(order.index("object-collision") + 1, "mp-nav")
         order.insert(order.index("collision") + 1, "dco-touch")   # F-MP-DCO-TOUCH: the .dco owners gain every cluster a chunk's triangles touch (needs the .dcc and the .dcv)
         table["dco-touch"] = [T + "dco_touch.py", *m]
         order += [k for k in mp if k not in order]   # a hosted Halo 2 map's netgame / nav steps (mp_maps.MP_H2_HOSTED): last, after the host's own

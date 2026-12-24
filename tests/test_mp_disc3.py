@@ -38,6 +38,8 @@ class MpSteps(unittest.TestCase):
             order = list(build_map.steps(name))
             self.assertEqual(order.index("netgame"), order.index("map-info") + 1, name)
             self.assertGreater(order.index("mp-nav"), order.index("collision"), name)
+            self.assertGreater(order.index("mp-nav"), order.index("object-collision"), name)
+            self.assertGreater(order.index("mp-nav"), order.index("placements"), name)
             self.assertGreater(order.index("mp-nav"), order.index("netgame"), name)
             t = build_map.steps(name)
             self.assertEqual(t["netgame"], ["tools/assets/export_netgame.py", name, f"assets_build/{name}/mpgame.bin"])
