@@ -126,7 +126,7 @@ def bind_worlds(nodes: list, conjugate: bool) -> np.ndarray:
 
 def prepare_map(source=None) -> Path:
     """Ensure the user-supplied Halo 2 Cortana map is in the ignored export cache."""
-    if H2_SOURCE.is_file():
+    if H2_SOURCE.is_file() and H2_SOURCE.stat().st_size > 0:
         return H2_SOURCE
     raw_source = source if source is not None else os.environ.get("HALO2_XISO", "")
     if not raw_source:
@@ -136,19 +136,21 @@ def prepare_map(source=None) -> Path:
         raise SystemExit("HALO2_XISO does not name a readable Halo 2 Xbox XISO or extracted disc folder.")
     if disc.is_dir():
         candidates = (disc / "maps" / H2_MAP_NAME, disc / H2_MAP_NAME)
-        source_map = next((p for p in candidates if p.is_file()), None)
+        source_map = next((p for p in candidates if p.is_file() and p.stat().st_size > 0), None)
         if source_map is None:
-            raise SystemExit("HALO2_XISO extracted disc is missing maps/01b_spacestation.map.")
+            raise SystemExit("HALO2_XISO extracted disc is missing a non-empty maps/01b_spacestation.map.")
         H2_SOURCE.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source_map, H2_SOURCE)
+        part = H2_SOURCE.with_suffix(H2_SOURCE.suffix + ".part")
+        shutil.copyfile(source_map, part)
+        os.replace(part, H2_SOURCE)
     else:
         H2_SOURCE.parent.mkdir(parents=True, exist_ok=True)
         result = subprocess.run([sys.executable, str(ROOT / "tools" / "audio" / "xiso.py"), "extract",
                                  str(disc), f"maps/{H2_MAP_NAME}", str(H2_SOURCE)])
         if result.returncode:
             raise SystemExit(f"Halo 2 map extraction failed (exit {result.returncode}).")
-    if not H2_SOURCE.is_file():
-        raise SystemExit("Halo 2 map extraction did not produce export/h2/maps/01b_spacestation.map.")
+    if not H2_SOURCE.is_file() or H2_SOURCE.stat().st_size == 0:
+        raise SystemExit("Halo 2 map extraction produced no usable export/h2/maps/01b_spacestation.map (0 bytes): check HALO2_XISO.")
     return H2_SOURCE
 
 

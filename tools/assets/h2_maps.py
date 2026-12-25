@@ -40,11 +40,11 @@ def _folders(dest):
 
 
 def present(name, dest=MAPS):
-    return any((d / name).is_file() for d in _folders(dest))
+    return any((d / name).is_file() and (d / name).stat().st_size > 0 for d in _folders(dest))
 
 
 def _from_folder(disc, name):
-    return next((p for p in (disc / "maps" / name, disc / name) if p.is_file()), None)
+    return next((p for p in (disc / "maps" / name, disc / name) if p.is_file() and p.stat().st_size > 0), None)
 
 
 def ensure(source=None, dest=MAPS, names=H2_MAPS):

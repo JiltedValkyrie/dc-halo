@@ -4,6 +4,7 @@
   python tools/audio/xiso.py list <image>
   python tools/audio/xiso.py extract <image> <path-in-image> <out-file>
 """
+import os
 import struct
 import sys
 
@@ -83,6 +84,11 @@ if __name__ == "__main__":
         for name, length, start, d in XIso(sys.argv[2]).walk():
             print(f"{length:12d}  {name}")
     elif len(sys.argv) == 5 and sys.argv[1] == "extract":
-        open(sys.argv[4], "wb").write(XIso(sys.argv[2]).read_file(sys.argv[3]))
+        with XIso(sys.argv[2]) as iso:
+            data = iso.read_file(sys.argv[3])
+        part = sys.argv[4] + ".part"
+        with open(part, "wb") as out:
+            out.write(data)
+        os.replace(part, sys.argv[4])
     else:
         print(__doc__)
