@@ -18,7 +18,7 @@ void film_grain_set(int on);
 void film_grain_forget(void);
 
 /* Between scenes, before the frame's scene: makes the tile when the row is on. Its upload goes
- * by PVR DMA and waits for the last render, so it never runs inside an open list. */
+ * by CPU (vram_copy) between scenes after render done, never PVR-DMA. */
 void film_grain_prepare(void);
 
 /* In the frame's translucent list, over the bloom and under the HUD. frame moves the tile. */

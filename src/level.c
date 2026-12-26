@@ -38973,6 +38973,15 @@ static void zoom_sound_frame(void) {
 static void hitchm_row(void);         /* F-HITCH-PROBES (defined with ai_body_trace_for) */
 static void hitchm_frame_end(void);
 #endif
+static uint8_t pvr_wait_stalled;
+
+static void pvr_wait_stall_note(const char *what) {
+    if (pvr_wait_stalled)
+        return;
+    pvr_wait_stalled = 1;
+    printf("PVR: %s timed out, holding frame\n", what);
+}
+
 LEVEL_HOT
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
@@ -39064,9 +39073,16 @@ static void render_world(void) {
     frame_counters_reset();
     frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
     uint64_t t_wait = timer_us_gettime64();
-    PROFILE_JOB(FP_WAIT, pvr_wait_ready());
+    int pvr_ready = 0;
+    PROFILE_JOB(FP_WAIT, pvr_ready = pvr_wait_ready());
     uint64_t t_submit = timer_us_gettime64();
     prof_wait_us = (uint32_t)(t_submit - t_wait);
+    if (pvr_ready < 0) {
+        pvr_wait_stall_note("wait ready");
+        upd_n = 0;
+        return;
+    }
+    pvr_wait_stalled = 0;
     pvr_stats_t gpu_stats;
     uint64_t gpu_ns=0;
     int gpu_valid=pvr_get_stats(&gpu_stats)==0 && gpu_stats.rnd_last_time<1000000000ULL;
@@ -39075,6 +39091,15 @@ static void render_world(void) {
 #if OCEAN_GALLERY
     og_env_render();   /* F-OCEAN-GALLERY: the sky dome into the water's reflection, once, before this frame's scene */
 #endif
+    if (vram_pending() > 0u) {
+        int rnd_ok = 0;
+        PROFILE_JOB(FP_WAIT, rnd_ok = pvr_wait_render_done());
+        if (rnd_ok < 0) {
+            pvr_wait_stall_note("render done before VRAM copy");
+            upd_n = 0;
+            return;
+        }
+    }
     vram_job_pump();
     tex_lazy_settle();
 #if PVR_FX_SUBSET
@@ -57206,10 +57231,13 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
         gallery_key_dir(&gallery_key_eff, key);
         gallery_shadow_dir_of(key, gallery_shadow_light.shadow_dir);   /* the key's travel direction, leant at most 45 degrees (gallery_ui.h) */
     }
-    pvr_wait_ready();
+    if (pvr_wait_ready() < 0)
+        return;
 #if SHADOW_BENCH
     sb_frame_begin();
 #endif
+    if (vram_pending() > 0u && pvr_wait_render_done() < 0)
+        return;
     vram_job_pump();
     pvr_scene_begin();
     ja_glyphs_frame();   /* the glyph pool's line; its changed slots start their copy */
