@@ -102,7 +102,7 @@ size_t vehcoll_bytes(const vehcoll_t *vc) {
 
 /* The parts of one solid vehicle that a sphere reaches, posed (vehcoll_gather's body). */
 static int gather_one(const vehcoll_t *vc, const vehicle_t *v, const vehicle_defs_t *defs, shz_vec3_t c, float radius, bipmove_object_t *out, int count, int cap) {
-    if (!v->created || v->parent || !vehicle_collideable(v) || v->type >= vc->type_count || v->type >= defs->type_count) return count;
+    if (!v->created || v->parent || vehicle_outside_bsp(v) || !vehicle_collideable(v) || v->type >= vc->type_count || v->type >= defs->type_count) return count;
     const vehcoll_type_t *t = &vc->types[v->type];
     if (!t->part_count) return count;
     {
@@ -160,7 +160,7 @@ int vehcoll_trace(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs_
     const float half = 0.5f * shz_sqrtf(shz_vec3_distance_sqr(pa, pb));
     for (int vi = 0; vi < VEHICLE_MAX; vi++) {
         const vehicle_t *v = &vs->v[vi];
-        if (ignore == VEHCOLL_IGNORE_BASE + vi || ((skip >> vi) & 1u) || !v->created || v->parent || !vehicle_collideable(v) || v->type >= vc->type_count || v->type >= defs->type_count) continue;
+        if (ignore == VEHCOLL_IGNORE_BASE + vi || ((skip >> vi) & 1u) || !v->created || v->parent || vehicle_outside_bsp(v) || !vehicle_collideable(v) || v->type >= vc->type_count || v->type >= defs->type_count) continue;
         const vehcoll_type_t *ty = &vc->types[v->type];
         if (!ty->part_count) continue;
         float w[12];   /* model -> world (gather_one) */

@@ -314,6 +314,30 @@ static void check_pelican_keeps_landing(void) {
     CHECK(vs.v[pv].at_rest == 1, "a Pelican keeps its landing when its path ends");
 }
 
+/* A Banshee parked outside the loaded BSP (VEH_F_OUTSIDE_BSP) must not fall into the void. */
+static void check_outside_bsp_ship_holds(void) {
+    floor_z = 20.0f;
+    const int sv = vehicle_create(&vs, &defs, &world, placement_of_name("pass1"),
+                                  unflown_high, unflown_zero, 0);
+    CHECK(sv >= 0, "an outside-BSP Banshee");
+    if (sv < 0) {
+        return;
+    }
+    vehicle_t *v = &vs.v[sv];
+    const float start_z = v->com[2];
+    v->flags |= VEH_F_OUTSIDE_BSP;
+    for (int i = 0; i < 60; i++) {
+        vehicles_update(&vs, &defs, &world, NULL, NULL);
+    }
+    CHECK(v->com[2] == start_z && v->vel[2] == 0.0f && !v->at_rest,
+          "outside-BSP Banshee stays put: z %.3f vz %.3f", v->com[2], v->vel[2]);
+    v->flags &= ~VEH_F_OUTSIDE_BSP;
+    run_until_rest(v, UNFLOWN_SETTLE_TICKS);
+    CHECK(v->at_rest && shz_fabsf(v->com[2] - (floor_z + VEHICLE_WRECK_RADIUS)) < UNFLOWN_REST_TOL,
+          "after re-entering BSP it drops to the floor: z %.3f", v->com[2]);
+    vehicle_destroy(&vs, sv);
+}
+
 /* A Banshee that nobody flies drops (seat power: units/units.c:6094-6124; the law:
  * update_alien_fighter_physics_new). A parked one, and one whose flight ends with the seat
  * empty. A pilot in the seat holds it. */
@@ -328,6 +352,7 @@ static void test_unflown_ship_falls(void) {
     vehicle_destroy(&vs, held);
     check_landed_flight_drops_again();
     check_pelican_keeps_landing();
+    check_outside_bsp_ship_holds();
 }
 
 int main(int argc, char **argv) {

@@ -1039,7 +1039,9 @@ static uint64_t select_awake(vehicles_t *vs, const vehicle_defs_t *defs) {   /* 
     float cd[VEHICLE_MAX];
     for (int i = 0; i < VEHICLE_MAX; i++) {
         vehicle_t *v = &vs->v[i];
-        if (!v->created || v->parent || !vehicle_type_simulated(&defs->types[v->type])) continue;
+        if (!v->created || v->parent || vehicle_outside_bsp(v) ||
+            !vehicle_type_simulated(&defs->types[v->type]))
+            continue;
         if (v->driver >= 0) { mask |= 1ull << i; slots--; v->air_ticks = 0; continue; }
         if (v->at_rest || ((pvs_inactive >> i) & 1ull)) continue;   /* deactivated: objects.c:4662-4680 updates active objects only */
         float d2 = dist2_focus(vs, v);
@@ -1083,7 +1085,8 @@ int vehicles_update_budget(vehicles_t *vs, const vehicle_defs_t *defs, const veh
     for (int pass = 0; pass < 2; pass++) {               /* pass 0: the player's vehicle, which is charged first; pass 1: the rest, which the budget can hold */
         for (int i = 0; i < VEHICLE_MAX; i++) {
             vehicle_t *v = &vs->v[i];
-            if (!v->created || budget_exempt(v) != (pass == 0)) continue;
+            if (!v->created || vehicle_outside_bsp(v) || budget_exempt(v) != (pass == 0))
+                continue;
             int run = (int)((awake >> i) & 1ull);
             int before = sim.traces;
             seat_tick(vs, i);
@@ -1121,10 +1124,19 @@ int vehicles_advance(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_w
 
 static int pick_eviction(const vehicles_t *vs, uint32_t protect) {
     int best = -1;
+    int best_out = 0;
     for (int i = 0; i < VEHICLE_MAX; i++) {
         const vehicle_t *v = &vs->v[i];
-        if (!v->created || vehicle_occupied(v) || v->parent || is_carrier(vs, i) || (i < 32 && ((protect >> i) & 1u))) continue;   /* protect: the first 32 slots (G0: VEHICLE_MAX 36) */
-        if (best < 0 || v->serial < vs->v[best].serial) best = i;
+        if (!v->created || vehicle_occupied(v) || v->parent || is_carrier(vs, i))
+            continue;
+        if (i < 32 && ((protect >> i) & 1u))
+            continue;
+        const int out = vehicle_outside_bsp(v);
+        if (best < 0 || (out && !best_out) ||
+            (out == best_out && v->serial < vs->v[best].serial)) {
+            best = i;
+            best_out = out;
+        }
     }
     return best;
 }
@@ -1466,7 +1478,7 @@ int vehicle_examine_player(const vehicle_defs_t *defs, const vehicle_t *v, int o
  * (object.position, the centre of mass) as player_set_action_result measures it. */
 int vehicle_examine_player_for(const vehicle_defs_t *defs, const vehicle_t *v, int object, const vehicle_marker_t markers[], const float centre[3],
                                float player_speed2, const vehicle_entrant_t *entrant, vehicle_action_t *action) {
-    if (!v->created || (v->flags & VEH_F_DEAD)) return 0;          /* players.c :4094: nothing for a dead vehicle */
+    if (!v->created || vehicle_outside_bsp(v) || (v->flags & VEH_F_DEAD)) return 0;          /* players.c :4094: nothing for a dead vehicle */
     if (!(v->up[2] > VEHICLE_FLIP_MIN_UP_Z)) {                     /* players.c :4161-4168 (G / V2): not upright, not upending, no driver: flip it */
         const dcvh_type_t *t = &defs->types[v->type];
         if ((v->flags & VEH_F_UPEND) || v->driver >= 0 || !vehicle_type_simulated(t)) return 0;
@@ -1578,7 +1590,7 @@ int vehicle_runover(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, co
                     vehicle_runover_t *out) {   /* physics.c :1059-1195, see vehicle.h */
     if (!vs || !defs || !base || !out || vi < 0 || vi >= VEHICLE_MAX) return 0;
     const vehicle_t *v = &vs->v[vi];
-    if (!v->created || v->parent || v->at_rest || v->type >= defs->type_count || !vehicle_runs_over(&defs->types[v->type])) return 0;
+    if (!v->created || vehicle_outside_bsp(v) || v->parent || v->at_rest || v->type >= defs->type_count || !vehicle_runs_over(&defs->types[v->type])) return 0;
     const dcvh_type_t *t = &defs->types[v->type];
     if (!defs->spheres || !t->sphere_count || (uint32_t)t->first_sphere + t->sphere_count > defs->sphere_total) return 0;
     float bc[3];
@@ -1975,7 +1987,7 @@ int vehicle_ride_unload(vehicles_t *vs, int vi, unsigned mask, vehicle_unloaded_
 int vehicle_ride_spawns(const vehicles_t *vs, uint16_t *out, int max) {
     int n = 0;
     for (int i = 0; i < VEHICLE_MAX; i++) {
-        if (!vs->v[i].created) continue;
+        if (!vs->v[i].created || vehicle_outside_bsp(&vs->v[i])) continue;
         for (int s = 0; s < VEHICLE_MAX_SEATS && n < max; s++)
             if (vs->v[i].rider[s] == 2 && vs->v[i].rider_spawn[s]) out[n++] = (uint16_t)(vs->v[i].rider_spawn[s] - 1u);
     }
@@ -2082,7 +2094,14 @@ int vehicle_board_dest(const vehicles_t *vs, unsigned spawn, float out[3]) {
 
 int vehicle_board_spawns(const vehicles_t *vs, uint16_t *out, int max) {
     int n = 0;
-    for (int r = 0; r < VEHICLE_BOARD_MAX && n < max; r++) if (vs->board[r].spawn) out[n++] = (uint16_t)(vs->board[r].spawn - 1u);
+    for (int r = 0; r < VEHICLE_BOARD_MAX && n < max; r++) {
+        if (!vs->board[r].spawn)
+            continue;
+        const int vi = vs->board[r].vehicle;
+        if (vi >= 0 && vi < VEHICLE_MAX && vehicle_outside_bsp(&vs->v[vi]))
+            continue;
+        out[n++] = (uint16_t)(vs->board[r].spawn - 1u);
+    }
     return n;
 }
 
@@ -2130,7 +2149,8 @@ void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicl
         const unsigned spawn = e->spawn - 1u;
         vehicle_t *v = (e->vehicle >= 0 && e->vehicle < VEHICLE_MAX) ? &vs->v[e->vehicle] : NULL;
         const dcvh_seat_t *row = v && v->created ? seat_row(defs, v, e->seat) : NULL;
-        int fail = !v || !v->created || !row || v->up[2] < 0.5f || !seat_is_free(v, row, e->seat) || e->age >= VEHICLE_BOARD_MAX_TICKS;   /* action_vehicle_desirable, evaluate_seat (unit_seat_filled) */
+        int fail = !v || !v->created || vehicle_outside_bsp(v) || !row || v->up[2] < 0.5f ||
+                   !seat_is_free(v, row, e->seat) || e->age >= VEHICLE_BOARD_MAX_TICKS;
         float pos[3] = { 0, 0, 0 };
         int resident = 0;
         if (!fail) {
@@ -2466,7 +2486,7 @@ void vehicle_bounding_centre(const vehicle_defs_t *defs, const vehicle_t *v, flo
 int vehicle_moving_near(const vehicles_t *vs, const vehicle_defs_t *defs, const float centre[3]) {
     for (int i = 0; i < VEHICLE_MAX; i++) {
         const vehicle_t *v = &vs->v[i];
-        if (!v->created) continue;
+        if (!v->created || vehicle_outside_bsp(v)) continue;
         float c[3];
         vehicle_bounding_centre(defs, v, c);
         if (shz_vec3_distance_sqr(vget(c), vget(centre)) < VEHICLE_NEAR_SAVE_DISTANCE2 &&
@@ -2783,7 +2803,7 @@ static void kinematic_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicl
     /* A wreck, or a Banshee nobody flies, falls */
     for (int i = 0; i < VEHICLE_MAX; i++) {
         vehicle_t *v = &vs->v[i];
-        if (!v->created || v->parent) continue;
+        if (!v->created || v->parent || vehicle_outside_bsp(v)) continue;
         const int lost = v->pilot == VEH_PILOT_LOST;
         const int unflown = world && world->trace && fighter_unflown(d, v);
         if (lost || unflown) fall_tick(v, world);
@@ -2837,7 +2857,7 @@ void vehicle_cargo_unload(vehicles_t *vs, int cargo) {
  * ai/actor_firing_position.c, no SH4ZAM equivalent). */
 
 int vehicle_hittable(const vehicle_defs_t *defs, const vehicle_t *v) {
-    if (!v->created || (v->flags & VEH_F_DEAD) || v->type >= defs->type_count || !defs->spheres) return 0;
+    if (!v->created || vehicle_outside_bsp(v) || (v->flags & VEH_F_DEAD) || v->type >= defs->type_count || !defs->spheres) return 0;
     const dcvh_type_t *t = &defs->types[v->type];
     return (t->body_vitality > 0.0f || t->child_damage_fraction > 0.0f) && t->sphere_count > 0;   /* OpenCE: every vehicle with a collision model has a hull that stops shots; one with no body vitality (Warthog, Scorpion, turret) still passes its rider damage fraction to the driver and the player (damage.c :1588-1630) */
 }
@@ -2973,7 +2993,7 @@ static const vehicle_fighter_ops_t *fighter_ops;
 void vehicle_set_fighter_ops(const vehicle_fighter_ops_t *ops) { fighter_ops = ops; }
 
 static int fighter_ai_flown(const vehicle_defs_t *d, const vehicle_t *v) {
-    if (!fighter_ops || !v->created || v->pilot != VEH_PILOT_SEATED || v->parent || (v->flags & VEH_F_DEAD) || v->type >= d->type_count) return 0;
+    if (!fighter_ops || !v->created || vehicle_outside_bsp(v) || v->pilot != VEH_PILOT_SEATED || v->parent || (v->flags & VEH_F_DEAD) || v->type >= d->type_count) return 0;
     const dcvh_type_t *t = &d->types[v->type];
     return t->vehicle_type == 5 && !(t->type_flags & DCVH_TYPE_PHYS_OLD);   /* an alien fighter on the new law (vehicles.c:2402); the lifepods are old-law fighters nobody pilots */
 }
@@ -3261,7 +3281,7 @@ static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const 
 static void player_fighter_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicle_control_t ctl[VEHICLE_MAX], const vehicle_world_t *world) {
     for (int i = 0; i < VEHICLE_MAX; i++) {
         vehicle_t *v = &vs->v[i];
-        if (!v->created || v->parent || v->type >= d->type_count) continue;
+        if (!v->created || v->parent || vehicle_outside_bsp(v) || v->type >= d->type_count) continue;
         const dcvh_type_t *t = &d->types[v->type];
         if (t->vehicle_type != 5 || (t->type_flags & DCVH_TYPE_PHYS_OLD)) continue;                      /* the alien fighter on the new law (the Banshee), not the lifepods */
         if (v->flags & VEH_F_DEAD) {                                                                       /* depleted while he flew it (he is killed with it, then leaves): it falls */

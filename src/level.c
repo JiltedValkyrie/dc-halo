@@ -14271,22 +14271,41 @@ static void vehicle_markers_setup(unsigned t) {
 /* The model of each palette type that this BSP's placements use (load_models, campaign gameplay only), one load_slot each. A gameplay vehicle
  * is never a card: no atlas is looked for and its textures load like any mesh (trim_scene_textures and preload_model_textures follow the
  * plain rule). */
-/* vehicle_switch_rows: the rows of the kept table that come across this gameplay BSP switch. A row whose placement is in the new BSP is ordinary; any other
- * row stays (vehicle_carried) while its centre of mass is inside a cluster of the new BSP (OpenCE scenario_location_from_point at reconnect), else it is
- * destroyed here and comes back at its placement when its own BSP loads (the departure in the comment above). Runs before the models: a carried type needs its model. */
+/* vehicle_reconnect_row: OpenCE objects.c:2446 / :2063 reconnect of one vehicle slot against bsp.
+ * Keeps the row alive; marks VEH_F_OUTSIDE_BSP when its centre of mass lies in no cluster. */
+static void vehicle_reconnect_row(int i, int bsp, int coll) {
+    vehicle_t *v = &vehicles.v[i];
+    vehicle_carried[i] = 0;
+    if (!v->created)
+        return;
+    const dcvh_placement_t *pl = v->placement < vehicle_defs.placement_count
+                                 ? &vehicle_defs.placements[v->placement]
+                                 : NULL;
+    const int own_bsp = pl && pl->bsp_mask != 0xFFFF && bsp >= 0 && bsp < 16
+                        && ((pl->bsp_mask >> bsp) & 1);
+    const int inside = !coll || cluster_at(v->com) >= 0;
+    if (inside)
+        v->flags &= ~VEH_F_OUTSIDE_BSP;
+    else
+        v->flags |= VEH_F_OUTSIDE_BSP;
+    if (!own_bsp)
+        vehicle_carried[i] = 1;
+}
+
+/* vehicle_switch_rows: reconnects every live vehicle against the new BSP (OpenCE objects.c:2446).
+ * A row whose centre is outside every cluster stays alive and parked (VEH_F_OUTSIDE_BSP). */
 static void vehicle_switch_rows(void) {
     const int coll = coll_loaded();
     for (int i = 0; i < VEHICLE_MAX; i++) {
-        vehicle_carried[i] = 0;
-        if (!vehicles.v[i].created) continue;
-        const dcvh_placement_t *pl = vehicles.v[i].placement < vehicle_defs.placement_count ? &vehicle_defs.placements[vehicles.v[i].placement] : NULL;
-        if (pl && pl->bsp_mask != 0xFFFF && loading_bsp >= 0 && loading_bsp < 16 && (pl->bsp_mask >> loading_bsp & 1)) continue;   /* its own BSP */
-        if (coll && cluster_at(vehicles.v[i].com) >= 0) {
-            vehicle_carried[i] = 1;
-            printf("Vehicle: slot %d (type %u) carried into BSP %d by the switch\n", i, (unsigned)vehicles.v[i].type, loading_bsp);
-        } else {
-            printf("VEH DEL vi%d: outside BSP %d at the switch, comes back at its placement\n", i, loading_bsp);
-            vehicle_destroy(&vehicles, i);
+        vehicle_reconnect_row(i, loading_bsp, coll);
+        if (!vehicles.v[i].created)
+            continue;
+        if (vehicle_outside_bsp(&vehicles.v[i])) {
+            printf("Vehicle: slot %d (type %u) parked outside BSP %d by the switch\n",
+                   i, (unsigned)vehicles.v[i].type, loading_bsp);
+        } else if (vehicle_carried[i]) {
+            printf("Vehicle: slot %d (type %u) carried into BSP %d by the switch\n",
+                   i, (unsigned)vehicles.v[i].type, loading_bsp);
         }
     }
 }
@@ -14295,7 +14314,9 @@ static void vehicle_switch_rows(void) {
  * else on foot with the table's rider flag cleared (vehicle_table_put_back's rule). Runs after the models: the seats' markers are set. */
 static void vehicle_switch_seats(void) {
     const int slot = vehicle_switch_slot, seat = vehicle_switch_seat;
-    if (slot >= 0 && slot < VEHICLE_MAX && seat >= 0 && seat < VEHICLE_MAX_SEATS && vehicles.v[slot].created && vehicles.v[slot].rider[seat] == 1) {
+    if (slot >= 0 && slot < VEHICLE_MAX && seat >= 0 && seat < VEHICLE_MAX_SEATS &&
+        vehicles.v[slot].created && !vehicle_outside_bsp(&vehicles.v[slot]) &&
+        vehicles.v[slot].rider[seat] == 1) {
         player_vehicle = slot; player_seat = seat;
         float feet[3];
         vehicle_player_frame(feet);
@@ -14365,9 +14386,14 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
             const dcvh_placement_t *pl = &vehicle_defs.placements[p];
             used = pl->type == t && pl->bsp_mask != 0xFFFF && loading_bsp >= 0 && loading_bsp < 16 && (pl->bsp_mask >> loading_bsp & 1) && MP_VEH_OK(p);
         }
-        for (int i = 0; carry && !used && i < VEHICLE_MAX; i++) used = vehicles.v[i].created && vehicles.v[i].type == t;   /* a vehicle the switch carried needs its model here */
-        for (int i = 0; vehicle_checkpoint_pending && checkpoint.vehicles_bsp == loading_bsp && !used && i < VEHICLE_MAX; i++)   /* #406: and one the revert / Continue puts back */
-            used = checkpoint.vehicles.v[i].created && checkpoint.vehicles.v[i].type == t;
+        for (int i = 0; carry && !used && i < VEHICLE_MAX; i++)
+            used = vehicles.v[i].created && !vehicle_outside_bsp(&vehicles.v[i]) &&
+                   vehicles.v[i].type == t;
+        for (int i = 0; vehicle_checkpoint_pending && checkpoint.vehicles_bsp == loading_bsp &&
+             !used && i < VEHICLE_MAX; i++)
+            used = checkpoint.vehicles.v[i].created &&
+                   !vehicle_outside_bsp(&checkpoint.vehicles.v[i]) &&
+                   checkpoint.vehicles.v[i].type == t;
         if (!used) continue;
         uint32_t slot = 0;
         while (slot < mcount && table[slot * 3] != ty->model_tag) slot++;
@@ -14778,7 +14804,12 @@ static void vehicles_reconcile(void) {
     if (firefight_mode) { vehicle_lost_riders(); return; }   /* FFVEH: FIREFIGHT makes and removes its vehicles itself (firefight_vehicles_tick); no placement is in a BSP */
     for (unsigned pi = 0; pi < vehicle_defs.placement_count; pi++) {
         const dcvh_placement_t *pl = &vehicle_defs.placements[pi];
+        int live = vehicle_find_placement(&vehicles, (int)pi);
         if (pl->type >= VEHICLE_TYPES_MAX || vehicle_model[pl->type] < 0) {
+            if (live >= 0 && !vehicle_placement_alive(pi)) {
+                vehicle_carried[live] = 0;
+                vehicle_delete(&vehicles, live);
+            }
             if (pi < 64 && !(vehicle_row_warned >> pi & 1u) && vehicle_placement_alive(pi)) {   /* R2: a script made it, but its type has no model here: never created */
                 vehicle_row_warned |= 1ull << pi;
                 const int here = pl->bsp_mask == 0xFFFF || (vehicle_bsp >= 0 && vehicle_bsp < 16 && (pl->bsp_mask >> vehicle_bsp & 1));   /* b30b's n6: a b30a-only warthog, harmless */
@@ -14787,7 +14818,6 @@ static void vehicles_reconcile(void) {
             continue;
         }
         int in_bsp = pl->bsp_mask != 0xFFFF && vehicle_bsp >= 0 && vehicle_bsp < 16 && (pl->bsp_mask >> vehicle_bsp & 1);
-        int live = vehicle_find_placement(&vehicles, (int)pi);
         int carried = live >= 0 && vehicle_carried[live];   /* a BSP switch carried this row here (vehicle_switch_rows): it is alive, its placement is not in this BSP */
         int exists = (carried && vehicle_placement_alive(pi)) || (in_bsp && (vehicle_placement_alive(pi) || (vehicle_preview && (live >= 0 || vehicle_placement_grounded(pi)))));
         /* a match keeps a fixed vehicle at any distance; the campaign only near the player */
@@ -14804,6 +14834,9 @@ static void vehicles_reconcile(void) {
         float pos[3], rot[3];
         int moved = vehicle_preview && !vehicle_preview_placed && vehicle_preview_pose(pos, rot);
         int vi = vehicle_create(&vehicles, &vehicle_defs, &(vehicle_world_t){ vehicle_trace, NULL }, (int)pi, moved ? pos : NULL, moved ? rot : NULL, 0);
+        if (vi >= 0 && coll_loaded() && !firefight_mode && !mp_mode &&
+            cluster_at(vehicles.v[vi].com) < 0)
+            vehicles.v[vi].flags |= VEH_F_OUTSIDE_BSP;
         if (vi >= 0 || (pi < 64 && !(vehicle_row_warned >> pi & 1u))) printf("VEH NEW n%d ty%u vi%d\n", (int)pl->name_index, (unsigned)pl->type, vi);   /* R2; a full table (-1) once */
         if (vi < 0 && pi < 64) vehicle_row_warned |= 1ull << pi;
         if (vi >= 0 && vi < 64) vehicle_drawn_rows &= ~(1ull << vi);   /* R6: its first draw mode is reported again */
@@ -15453,7 +15486,7 @@ static void sync_vehicle_placements(void) {
     uint32_t now = gameplay.tick;
     for (int slot = 0; slot < VEHICLE_MAX; slot++) {
         const vehicle_t *v = &vehicles.v[slot];
-        if (!v->created || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0) continue;
+        if (!v->created || vehicle_outside_bsp(v) || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0) continue;
         if (placement_count >= placement_capacity) return;
         placement_t *p = &placements[placement_count++];
         dce_memset(p, 0, sizeof(*p));
@@ -28397,7 +28430,7 @@ static float vlamp_power[VEHICLE_MAX];
 static int vlamps_tick(int toggle) {
     int clicked = 0;
     for (int slot = 0; slot < VEHICLE_MAX; slot++) {
-        if (!vehicles.v[slot].created) { vlamp_on[slot] = 0; vlamp_power[slot] = 0.0f; continue; }
+        if (!vehicles.v[slot].created || vehicle_outside_bsp(&vehicles.v[slot])) { vlamp_on[slot] = 0; vlamp_power[slot] = 0.0f; continue; }
         if (toggle && slot == player_vehicle) { vlamp_on[slot] ^= 1u; clicked = 1; }
         if (vlamp_on[slot]) { if (vlamp_power[slot] != 1.0f) { vlamp_power[slot] += 1.0f / 6.0f; if (vlamp_power[slot] > 1.0f) vlamp_power[slot] = 1.0f; } }
         else if (vlamp_power[slot] != 0.0f) { vlamp_power[slot] -= 1.0f / 24.0f; if (vlamp_power[slot] < 0.0f) vlamp_power[slot] = 0.0f; }
@@ -28474,7 +28507,7 @@ static void draw_vehicle_lights(void) {
     if (!vehicle_ready || verts_left <= 24) return;
     for (int slot = 0; slot < VEHICLE_MAX; slot++) {
         const vehicle_t *v = &vehicles.v[slot];
-        if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count) continue;
+        if (!v->created || vehicle_outside_bsp(v) || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count) continue;
         const dcvh_type_t *t = &vehicle_defs.types[v->type];
         const float seat = v->seat_power[0] < 0.0f ? 0.0f : v->seat_power[0] > 1.0f ? 1.0f : v->seat_power[0];
         const float head = (t->marker_headlight >= 0 && vlamp_power[slot] > 0.0f) ? seat * vlamp_power[slot] : 0.0f;   /* b5: the player's switch (vlamps_tick), no longer the luminance switch */
@@ -34966,7 +34999,7 @@ static void draw_weapon_effects(void) {
         for (int i = 0; i < VEHICLE_MAX; i++, units++) {
             const vehicle_t *v = &vehicles.v[i];
             unit_flag[units] = 0;
-            if (!v->created || (v->flags & VEH_F_DEAD)) continue;   /* should_track_object :935: a dead object is not tracked */
+            if (!v->created || vehicle_outside_bsp(v) || (v->flags & VEH_F_DEAD)) continue;   /* should_track_object :935: a dead object is not tracked */
             vehicle_bounding_centre(&vehicle_defs, v, unit_pos[units]);
             int seat = v->gunner > 0 ? v->gunner : v->driver > 0 ? v->driver : 0;   /* 0 player or empty, else an actor slot + 1 */
             int hostile = seat > 0 && seat <= GP_MAX_ACTORS && gameplay.actors[seat - 1].occupied && faction_hostile_to_player(gameplay.actors[seat - 1].faction);
@@ -39632,7 +39665,7 @@ static void vehicle_sound_frame(float dt) {
     int count = 0;
     for (int slot = 0; slot < VEHICLE_MAX; slot++) {
         const vehicle_t *v = &vehicles.v[slot];
-        if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count) continue;
+        if (!v->created || vehicle_outside_bsp(v) || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count) continue;
         vehsnd_source_t *s = &src[count++];
         vehicle_pose_t vp;
         vehicle_node_pose(&vehicle_defs, v, &vp);
@@ -47833,7 +47866,7 @@ static void vehicle_offer_update(float dt, const float feet[3]) {
     vehicle_body_centre(centre);
     for (int i = 0; i < VEHICLE_MAX; i++) {
         const vehicle_t *v = &vehicles.v[i];
-        if (!v->created || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || v->parent) continue;
+        if (!v->created || vehicle_outside_bsp(v) || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || v->parent) continue;
         if (shz_vec3_distance_sqr(shz_vec3_init(centre[0], centre[1], centre[2]), shz_vec3_init(v->com[0], v->com[1], v->com[2])) >
             VEHICLE_OFFER_RADIUS * VEHICLE_OFFER_RADIUS) continue;
         vehicle_entrant_t rule;
@@ -48411,13 +48444,8 @@ static void vehicle_checkpoint_apply(void) {
  * mass in a cluster of this one); a row outside every cluster is left to vehicles_reconcile as before. OpenCE: game_state_revert puts every object back (objects.c object data). */
 static void vehicle_carried_mark(void) {
     const int coll = coll_loaded();
-    for (int i = 0; i < VEHICLE_MAX; i++) {
-        vehicle_carried[i] = 0;
-        if (!vehicles.v[i].created) continue;
-        const dcvh_placement_t *pl = vehicles.v[i].placement < vehicle_defs.placement_count ? &vehicle_defs.placements[vehicles.v[i].placement] : NULL;
-        if (pl && pl->bsp_mask != 0xFFFF && vehicle_bsp >= 0 && vehicle_bsp < 16 && (pl->bsp_mask >> vehicle_bsp & 1)) continue;   /* its own BSP */
-        vehicle_carried[i] = (uint8_t)(coll && cluster_at(vehicles.v[i].com) >= 0);
-    }
+    for (int i = 0; i < VEHICLE_MAX; i++)
+        vehicle_reconnect_row(i, vehicle_bsp, coll);
 }
 
 static void vehicle_table_put_back(const vehicles_t *table, int slot, int seat) {
@@ -49486,6 +49514,8 @@ static void vehicle_guns_frame(float dt) {
     while (vehicle_gun_accum + 0.000001f >= 1.0f / 30.0f && ticks < 4) { vehicle_gun_accum -= 1.0f / 30.0f; ticks++; }
     for (int vi = 0; vi < VEHICLE_MAX && ticks; vi++) {
         const vehicle_t *v = &vehicles.v[vi];
+        if (vehicle_outside_bsp(v))
+            continue;
         const wpn_mount_t *m = vehicle_mount(v);
         if (!m) continue;
         const int player = v->gunner == 0 && vehicle_player_seat(v) >= 0;
@@ -49620,7 +49650,7 @@ static void vehicle_runover_frame(void) {
     const float damage = 0.5f * (amount[1] + amount[2]);   /* damage.c:1487 with scale 1: random(lo, hi); the data has lo == hi */
     for (int vi = 0; vi < VEHICLE_MAX; vi++) {
         const vehicle_t *v = &vehicles.v[vi];
-        if (!v->created || v->at_rest || v->parent || v->type >= vehicle_defs.type_count || !vehicle_runs_over(&vehicle_defs.types[v->type])) continue;   /* VEHICLES B: the Banshee too */
+        if (!v->created || vehicle_outside_bsp(v) || v->at_rest || v->parent || v->type >= vehicle_defs.type_count || !vehicle_runs_over(&vehicle_defs.types[v->type])) continue;   /* VEHICLES B: the Banshee too */
         const int hull = vehicle_hull_solid(v->type);
         /* No hull parts (a stale vehcoll.pak, a type not baked solid): the spheres stand in for the hull and reach past it, so they hurt only a vehicle that moves
          * (physics.c:1145 vehicle_speed > 1/15); OpenCE's relative-speed clause (:1146-1149) needs the real hull contact. Dreamcast adaptation, see above. */
@@ -49770,6 +49800,12 @@ static void vehicle_script_event(const campaign_event_t *e) {
         if (vi < 0 || e->arg >= campaign.point_count) return;
         const campaign_point_t *flag = &campaign.points[e->arg];
         vehicle_teleport(&vehicles, vi, flag->pos, flag->yaw, flag->pitch);   /* a seated player rides along: vehicle_player_frame follows the seat */
+        if (coll_loaded() && !firefight_mode && !mp_mode) {
+            if (cluster_at(vehicles.v[vi].com) >= 0)
+                vehicles.v[vi].flags &= ~VEH_F_OUTSIDE_BSP;
+            else
+                vehicles.v[vi].flags |= VEH_F_OUTSIDE_BSP;
+        }
         return;
     }
     if (op == CAMP_VEH_FREE_RIDERS) {   /* ai_scripting_free_units over vehicle_riders: the actors seated in it leave AI control (the player is no actor) */
@@ -49845,6 +49881,7 @@ static void vehicle_script_event(const campaign_event_t *e) {
         const int mode = (int)((uint32_t)e->value & 3u), head = (int)((uint32_t)e->value >> 2);   /* campaign.c: mode + 4 x the head start */
         if (vi >= 0 && !vehicle_record_play(&vehicles, &vehicle_defs, vi, (int)e->arg, mode)) printf("Vehicle: no baked path for recording %u of object %u\n", (unsigned)e->arg, (unsigned)name);
         else if (vi >= 0) {
+            vehicles.v[vi].flags &= ~VEH_F_OUTSIDE_BSP;
             printf("VEH REC n%u r%u m%d\n", name, (unsigned)e->arg, mode);   /* R4 */
             if (head) vehicle_record_head_start(&vehicles, &vehicle_defs, vi, head);
         }
@@ -62504,7 +62541,7 @@ MP_NV_SMALL static int mp_level_remote_seat(mp_run_t *r, mp_remote_t *o, int p, 
     vehicle_action_reset(&offer);
     for (int i = 0; i < VEHICLE_MAX; i++) {
         const vehicle_t *v = &vehicles.v[i];
-        if (!v->created || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || v->parent) continue;
+        if (!v->created || vehicle_outside_bsp(v) || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || v->parent) continue;
         vehicle_entrant_t rule;
         mp_level_seat_rule(i, p, &rule);
         vehicle_examine_player_for(&vehicle_defs, v, i, vehicle_seat_marker[v->type], centre, speed2, &rule, &offer);
@@ -63227,6 +63264,8 @@ MP_NV_SMALL static void mp_level_guest_turrets(mp_run_t *r, unsigned ticks) {
     const unsigned me = mp_level_me(r);
     for (int vi = 0; vi < VEHICLE_MAX; vi++) {
         const vehicle_t *v = &vehicles.v[vi];
+        if (vehicle_outside_bsp(v))
+            continue;
         const wpn_mount_t *m = vehicle_mount(v);
         if (!m) continue;
         float want[3];

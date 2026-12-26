@@ -156,6 +156,8 @@ static void vehicle_switch_clear(void) {}      /* the kept seat of a gameplay BS
 static void objpvs_refresh(void) {}            /* OBJPVS: every vehicle steps here, none is out of a PVS */
 static uint8_t vehicle_carried[VEHICLE_MAX];   /* 1: a row the BSP switch carried into this BSP (vehicle_switch_rows); the reconcile reads it */
 static int loading_bsp;                        /* level.c: the BSP being loaded */
+static int firefight_mode;                     /* level.c: 0 in campaign */
+static int mp_mode;                            /* level.c: 0 in campaign */
 static int g_cluster_split;   /* 5b only: x > 0 is inside the new BSP; else every point is in a cluster (#377: vehicle_exit_fit takes a spot only in one) */
 static int cluster_at(const float p[3]) { return !g_cluster_split || p[0] > 0.0f ? 1 : -1; }   /* level.c: the new BSP's cluster of a point; this harness has no structure */
 static void vehicle_table_put_back(const vehicles_t *table, int slot, int seat);
@@ -205,7 +207,7 @@ static void vehicle_riders_frame(void) {}   /* P-B5: tests/test_vehicle_scripts.
 static void vehicle_lost_riders(void) {}    /* work item E: the units of a deleted vehicle (vehicles_reconcile ends with it); tests/test_vehicle_scripts.py runs the real one */
 static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) { (void)vi; memset(rule, 0, sizeof(*rule)); }   /* 9c P1: no actors here; tests/test_vehicle_scripts.py runs the real one */
 ''' + "\n".join(function(n) for n in ("vehicle_trace", "vehicle_placement_alive", "vehicle_placement_grounded", "vehicle_preview_far_pose", "vehicle_preview_pose", "vehicles_reconcile",
-          "vehicle_switch_rows", "vehicle_player_clear", "vehicle_clip_ticks", "vehicle_body_centre", "vehicle_offer_update", "vehicle_player_enter", "vehicle_player_action", "vehicle_exit_hint",
+          "vehicle_reconnect_row", "vehicle_switch_rows", "vehicle_player_clear", "vehicle_clip_ticks", "vehicle_body_centre", "vehicle_offer_update", "vehicle_player_enter", "vehicle_player_action", "vehicle_exit_hint",
           "vehicle_exit_sphere_touches", "vehicle_exit_fit", "vehicle_exit_spot_of", "vehicle_player_exit_point", "vehicle_player_leave", "vehicle_checkpoint_eye", "vehicle_checkpoint_save", "vehicle_checkpoint_restore", "vehicle_checkpoint_apply", "vehicle_carried_mark", "vehicle_table_put_back", "vehicle_player_frame", "vehicle_player_request_exit", "vehicle_seated_input",
           "vehicle_view_position", "vehicles_frame")) + r'''
 
@@ -275,7 +277,8 @@ int main(int argc, char **argv) {
     vehicles_reconcile();
     assert(live_count() == 0);   /* leaving the BSP removes it */
 
-    /* 5b. a BSP switch (vehicle_switch_rows, level.c): a vehicle whose placement is in the old BSP stays while its centre is inside the new one, else it goes */
+    /* 5b. a BSP switch (vehicle_switch_rows, level.c): a vehicle whose placement is in the old BSP stays alive while its centre is inside the new one,
+     * and stays alive parked (VEH_F_OUTSIDE_BSP) when outside every cluster (OpenCE objects.c:2446 / :2079) */
     g_cluster_split = 1;
     reset();
     create_object(12, 1);
@@ -286,9 +289,9 @@ int main(int argc, char **argv) {
     vehicles.v[slot].com[0] = 5.0f;   /* driven across the switch: inside the new BSP */
     vehicle_bsp = 1; loading_bsp = 1;
     vehicle_switch_rows();
-    assert(vehicle_carried[slot] == 1 && vehicles.v[slot].created);
+    assert(vehicle_carried[slot] == 1 && vehicles.v[slot].created && !vehicle_outside_bsp(&vehicles.v[slot]));
     vehicles_reconcile();
-    assert(vehicles.v[slot].created && vehicle_find_placement(&vehicles, jeep) == slot && vehicle_carried[slot] == 1);
+    assert(vehicles.v[slot].created && vehicle_find_placement(&vehicles, jeep) == slot && vehicle_carried[slot] == 1 && !vehicle_outside_bsp(&vehicles.v[slot]));
     {   /* #406 (her v0.86 b1 d40 run): a revert to a checkpoint taken after the switch keeps the carried jeep (it was destroyed as "another BSP") */
         const int ready = vehicle_ready;
         vehicle_ready = 1;
@@ -296,7 +299,7 @@ int main(int argc, char **argv) {
         vehicle_checkpoint_restore();
         memset(vehicle_carried, 0, sizeof(vehicle_carried));   /* vehicle_models_load clears the flags before the table comes back */
         vehicle_checkpoint_apply();
-        assert(vehicles.v[slot].created && vehicle_carried[slot] == 1);
+        assert(vehicles.v[slot].created && vehicle_carried[slot] == 1 && !vehicle_outside_bsp(&vehicles.v[slot]));
         vehicles_reconcile();
         assert(vehicles.v[slot].created && vehicle_find_placement(&vehicles, jeep) == slot && live_count() == 1);
         vehicle_ready = ready;
@@ -306,12 +309,51 @@ int main(int argc, char **argv) {
     vehicle_bsp = 0; loading_bsp = 0;
     vehicles_reconcile();
     slot = vehicle_find_placement(&vehicles, jeep);
-    vehicles.v[slot].com[0] = -5.0f;   /* outside the new BSP: it does not come across */
+    vehicles.v[slot].com[0] = -5.0f;   /* outside the new BSP: stays alive, parked */
     vehicle_bsp = 1; loading_bsp = 1;
     vehicle_switch_rows();
-    assert(!vehicles.v[slot].created && live_count() == 0 && vehicle_carried[slot] == 0);
+    assert(vehicles.v[slot].created && live_count() == 1 && vehicle_carried[slot] == 1 && vehicle_outside_bsp(&vehicles.v[slot]));
     vehicles_reconcile();
-    assert(live_count() == 0);   /* the jeep is not in BSP 1 */
+    assert(vehicles.v[slot].created && live_count() == 1 && vehicle_outside_bsp(&vehicles.v[slot]));
+    {   /* checkpoint revert while parked in BSP 1 keeps it parked */
+        const int ready = vehicle_ready;
+        vehicle_ready = 1;
+        vehicle_checkpoint_save();
+        vehicle_checkpoint_restore();
+        memset(vehicle_carried, 0, sizeof(vehicle_carried));
+        vehicle_checkpoint_apply();
+        assert(vehicles.v[slot].created && vehicle_carried[slot] == 1 && vehicle_outside_bsp(&vehicles.v[slot]));
+        vehicle_ready = ready;
+    }
+    /* returning to BSP 0 (where com[0] == -5.0f is in a cluster) clears VEH_F_OUTSIDE_BSP and vehicle_carried, keeping parked position */
+    g_cluster_split = 0;
+    vehicle_bsp = 0; loading_bsp = 0;
+    vehicle_switch_rows();
+    assert(vehicles.v[slot].created && !vehicle_outside_bsp(&vehicles.v[slot]) && vehicle_carried[slot] == 0);
+    assert(vehicles.v[slot].com[0] == -5.0f);
+    /* object_destroy while parked in BSP 1 (even with model unloaded) deletes it */
+    g_cluster_split = 1;
+    vehicle_bsp = 1; loading_bsp = 1;
+    vehicle_switch_rows();
+    assert(vehicle_outside_bsp(&vehicles.v[slot]));
+    vehicle_model[0] = -1;
+    create_object(12, 0);
+    vehicles_reconcile();
+    assert(live_count() == 0);
+    vehicle_model[0] = 0;
+    /* creating a vehicle whose bsp_mask holds the loaded BSP but com is outside every cluster starts parked */
+    reset();
+    create_object(12, 1);
+    vehicle_bsp = 0; loading_bsp = 0;
+    {
+        dcvh_placement_t *rows = (dcvh_placement_t *)vehicle_defs.placements;
+        const float old_x = rows[jeep].pos[0];
+        rows[jeep].pos[0] = -5.0f;
+        vehicles_reconcile();
+        slot = vehicle_find_placement(&vehicles, jeep);
+        assert(slot >= 0 && vehicle_outside_bsp(&vehicles.v[slot]));
+        rows[jeep].pos[0] = old_x;
+    }
     vehicle_bsp = 0; loading_bsp = 0;
     g_cluster_split = 0;
 

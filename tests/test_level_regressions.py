@@ -192,12 +192,17 @@ int main(void) {
         load = self._function(source, "static void vehicle_models_load(")
         self.assertIn("if (!carry) vehicles_init(&vehicles);", load)            # the table is kept in place across the switch
         self.assertLess(load.index("if (carry) vehicle_switch_rows();"), load.index("for (unsigned t = 0; t < vehicle_defs.type_count; t++)"))   # before the models: a carried type needs its model
-        self.assertIn("used = vehicles.v[i].created && vehicles.v[i].type == t;", load)   # a carried vehicle's model is loaded here
+        self.assertIn("used = vehicles.v[i].created && !vehicle_outside_bsp(&vehicles.v[i]) &&", load)   # a carried vehicle's model is loaded here
         self.assertLess(load.index("vehicle_markers_setup(t);"), load.index("if (carry) vehicle_switch_seats();"))   # the seat after the seats' markers
+        recon = self._function(source, "static void vehicle_reconnect_row(int i, int bsp, int coll) {")
+        self.assertIn("cluster_at(v->com)", recon)
+        self.assertIn("VEH_F_OUTSIDE_BSP", recon)
+        self.assertNotIn("malloc", recon)
+        self.assertNotIn("vehicle_destroy", recon)
         rows = self._function(source, "static void vehicle_switch_rows(void) {")
-        self.assertIn("cluster_at(vehicles.v[i].com)", rows)
+        self.assertIn("vehicle_reconnect_row(i, loading_bsp, coll);", rows)
         self.assertNotIn("malloc", rows)
-        self.assertIn("vehicle_destroy(&vehicles, i);", rows)
+        self.assertNotIn("vehicle_destroy", rows)
         seats = self._function(source, "static void vehicle_switch_seats(void) {")
         self.assertIn("vehicle_player_frame(feet);", seats)
         self.assertNotIn("malloc", seats)

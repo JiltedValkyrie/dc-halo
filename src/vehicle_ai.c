@@ -58,7 +58,7 @@ int vehicle_ai_dce_kind_hook(void *user, const vehicle_t *v, int opence_kind) {
 }
 
 int vehicle_ai_kind_of(const vehicle_defs_t *defs, const vehicle_t *v) {
-    if (!v->created || v->type >= defs->type_count) return VAI_DRIVER_NONE;
+    if (!v->created || vehicle_outside_bsp(v) || v->type >= defs->type_count) return VAI_DRIVER_NONE;
     const int kind = vehicle_ai_driver_kind(&defs->types[v->type]);
     return kind_hook ? kind_hook(kind_hook_user, v, kind) : kind;
 }
@@ -578,7 +578,7 @@ int vehicle_ai_frame(const vehicles_t *vs, const vehicle_defs_t *defs, const veh
     int traces = 0;
     for (int vi = 0; vi < VEHICLE_MAX; vi++) {
         const vehicle_t *v = &vs->v[vi];
-        if (!v->created || v->parent || (v->flags & VEH_F_DEAD)) continue;
+        if (!v->created || v->parent || vehicle_outside_bsp(v) || (v->flags & VEH_F_DEAD)) continue;
         const int slot = vehicle_driver_actor(v);
         if (slot < 0) continue;                         /* no driver, the player (vehicle_seated_input), or a reserved unit not resident yet */
         const int kind = vehicle_ai_kind_of(defs, v);

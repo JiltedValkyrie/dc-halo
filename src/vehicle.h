@@ -279,6 +279,11 @@ typedef struct {
 #define VEH_F_FLY_LIST (1u << 7)                        /* a live command list flies the fighter: the save writes fly_list, fly_atom, fly_radius */
 #define VEH_F_DEAD (1u << 8)                            /* the body was depleted (damage.c:569 object_deplete_body: _object_dead_bit); no more damage */
 #define VEH_F_PLAYER_FLOWN (1u << 9)                    /* the player drove this alien fighter (his driver seat, vehicle_player_fighter_pass); when he leaves it loses its antigrav and falls (seat_power 0) */
+/* OpenCE _object_outside_of_map_bit (objects.c:2079): alive, parked outside current BSP. */
+#define VEH_F_OUTSIDE_BSP (1u << 10)
+static inline int vehicle_outside_bsp(const vehicle_t *v) {
+    return (v->flags & VEH_F_OUTSIDE_BSP) != 0u;
+}
 enum { VEH_FLY_NONE = 0, VEH_FLY_LIST = 1, VEH_FLY_FIGHT = 2, VEH_FLY_STRAFE = 3 };
 enum { VEH_DOOR_IDLE = 0, VEH_DOOR_OPENING = 1, VEH_DOOR_CLOSING = 2 };
 #define VEHICLE_DOOR_BLEND_TICKS 6                      /* units.c:10074-10097 unit_animation_compute_interpolation_frame_count: every state change but idle <-> turn blends over 6 ticks */
