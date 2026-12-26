@@ -1,5 +1,6 @@
 /* KOS side of console setup: silent key pool (#271), TLS worker, VMU files. Menu only, all heap, freed at the end. */
 #include "directory_console_kos.h"
+#include "../vmu_save_icon.h"
 #include "directory_console.h"
 #include "directory_fetch.h"
 #include "directory_dce.h"
@@ -108,6 +109,7 @@ static int file_write(void *context,const char *name,const uint8_t *body,size_t 
     dce_memset(&package,0,sizeof package);
     strcpy(package.desc_short,key?"Halo host key":"Halo network RNG");
     strcpy(package.desc_long,key?"Private directory host identity":"Private device network seed");strcpy(package.app_id,"HaloDCE");
+    vmu_halo_icon_apply(&package);
     package.data=(uint8_t *)body;package.data_len=(int)size;
     if((void *)maple_enum_type(0,MAPLE_FUNC_MEMCARD)!=context||vmu_pkg_build(&package,&data,&length)<0)return 0;
     if(!mutex_lock_timed(directory_platform_lock(),3000)) {

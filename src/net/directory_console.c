@@ -79,12 +79,14 @@ int directory_console_setup(const directory_console_ops_t *o,const uint8_t root[
     const int seed_good=seed_file==1&&directory_seed_intact(seed_record);
     const int key_bad=key_file==-2||(key_file==1&&!key_intact(key_body,secret,public_key));
     if(key_bad&&hosting){result=DCON_KEY_BAD;goto done;}
-    /* Checked before any network or write. A replaced bad seed keeps its block. */
+    /* Checked before any network or write. A replaced bad seed keeps its blocks.
+     * Each package carries a 1-frame VMU icon (512 B) + header (128 B) + body = 2 blocks. */
     const int blocks=o->free_blocks(o->context);
     if(blocks<0)goto done;
-    const int seed_block=seed_file==0;
-    const int make_key=key_file==0&&(hosting||blocks>=seed_block+1);
-    if(blocks<seed_block+make_key){result=DCON_FULL;goto done;}
+    const int seed_blocks=seed_file==0?2:0;
+    const int make_key=key_file==0&&(hosting||blocks>=seed_blocks+2);
+    const int key_blocks=make_key?2:0;
+    if(blocks<seed_blocks+key_blocks){result=DCON_FULL;goto done;}
     if(seed_good) {
         result=directory_console_sync(o,root,32);if(result)goto done;
         result=DCON_VERIFY;

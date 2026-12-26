@@ -8,6 +8,7 @@
 #include <kos.h>
 #include <dc/vmu_pkg.h>
 #include <dc/vmufs.h>
+#include "vmu_save_icon.h"
 #include <stdlib.h>
 
 static maple_device_t *card(void) { return maple_enum_type(0, MAPLE_FUNC_MEMCARD); }
@@ -40,6 +41,7 @@ int firefight_vmu_save(const ffr_table_t *t) {
     strcpy(pkg.desc_short, "Halo OUTPOST");
     strcpy(pkg.desc_long, "OUTPOST FIREFIGHT high scores");
     strcpy(pkg.app_id, "HaloDCE");
+    vmu_halo_icon_apply(&pkg);
     pkg.data = blob;
     pkg.data_len = (int)n;
     uint8_t *out = NULL;

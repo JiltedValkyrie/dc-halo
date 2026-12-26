@@ -1,6 +1,7 @@
 /* KOS owner-thread/worker boundary. OpenCE master_list.c's authenticated fetch,
  * adapted to bounded menu-only storage and KOS sockets/VMU entropy. */
 #include "directory_runtime.h"
+#include "../vmu_save_icon.h"
 #include "directory_fetch.h"
 #include "directory_seed.h"
 #include "directory_platform.h"
@@ -76,7 +77,7 @@ void directory_platform_check(int hosting,directory_setup_result_t *out) {
     for(unsigned i=0;i<(hosting?2u:1u);i++) {
         void *data=NULL;int length=0;vmu_pkg_t package;
         int result=vmufs_read(device,names[i],&data,&length);
-        if(result==-2){out->needed++;continue;}
+        if(result==-2){out->needed+=2;continue;}
         if(result<0){out->state=DSET_IO;break;}
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
         /* The ONLINE SETUP page's "valid until": the seed record's expiry, whatever else this check finds. */
@@ -135,6 +136,7 @@ static int seed_write(void *context,const uint8_t in[DIRECTORY_SEED_BYTES]) {
     vmu_pkg_t package={0};uint8_t *data=NULL;int length=0;
     strcpy(package.desc_short,"Halo network RNG");
     strcpy(package.desc_long,"Private device network seed");strcpy(package.app_id,"HaloDCE");
+    vmu_halo_icon_apply(&package);
     package.data=(uint8_t *)in;package.data_len=DIRECTORY_SEED_BYTES;
     if(vmu_pkg_build(&package,&data,&length)<0)return 0;
     int result=vmufs_write(context,SEED_FILE,data,length,VMUFS_OVERWRITE)>=0;

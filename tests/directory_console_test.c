@@ -20,7 +20,7 @@ static int vmu_write(void *c,const char *n,const uint8_t *b,size_t s,int replace
     file_t *f=find(n);
     if(fail_write_at==writes++){f->present=1;f->bad_package=1;return 0;} /* power loss mid-write */
     if(f->present&&!replace)return 0;
-    if(!f->present){if(blocks<1)return 0;blocks--;}
+    if(!f->present){if(blocks<2)return 0;blocks-=2;}
     f->present=1;f->bad_package=0;f->size=s;memcpy(f->body,b,s);if(corrupt_readback)f->body[9]^=1;return 1;}
 static int vmu_free(void *c){(void)c;return blocks;}
 static int get_time(void *c,const uint8_t r[64],uint32_t *u,uint8_t salt[32]){(void)c;time_calls++;memcpy(tls_seen,r,64);
@@ -70,7 +70,7 @@ int main(int argc,char **argv) {
     /* Fresh card: both written, read back, other save intact, clock and session set. */
     reset(200);
     assert(directory_console_setup(&ops,root,0)==DCON_OK);
-    assert(find("HALONETK")->present&&find("HALONETR")->present&&writes==2&&time_calls==1&&blocks==198);
+    assert(find("HALONETK")->present&&find("HALONETR")->present&&writes==2&&time_calls==1&&blocks==196);
     assert(files[2].body[0]==0xee&&files[2].size==16&&clock_set==(int)server_utc&&armed==1&&armed_expiry==server_utc+DCON_WINDOW_SECONDS);
     const uint8_t *rec=find("HALONETR")->body;
     assert(directory_seed_intact(rec)&&rd32(rec+44)==2&&rd32(rec+48)==server_utc&&rd32(rec+56)==server_utc+DCON_WINDOW_SECONDS);
@@ -105,8 +105,8 @@ int main(int argc,char **argv) {
     assert(directory_console_setup(&ops,root,1)==DCON_OK&&directory_seed_intact(rec)&&!memcmp(key,find("HALONETK")->body,104));
     /* Refusals. */
     reset(0);time_calls=0;assert(directory_console_setup(&ops,root,0)==DCON_FULL&&!writes&&!time_calls);
-    reset(1);assert(directory_console_setup(&ops,root,1)==DCON_FULL&&!writes&&!time_calls);
-    reset(1);assert(directory_console_setup(&ops,root,0)==DCON_OK&&!find("HALONETK")->present&&find("HALONETR")->present); /* join only */
+    reset(3);assert(directory_console_setup(&ops,root,1)==DCON_FULL&&!writes&&!time_calls);
+    reset(2);assert(directory_console_setup(&ops,root,0)==DCON_OK&&!find("HALONETK")->present&&find("HALONETR")->present); /* join only */
     assert(directory_console_enroll(&ops)==DCON_KEY_BAD&&!posts);
     reset(200);read_error=1;assert(directory_console_setup(&ops,root,0)==DCON_IO&&!writes);
     reset(200);time_error=1;assert(directory_console_setup(&ops,root,0)==DCON_NET&&!writes&&!find("HALONETR")->present);

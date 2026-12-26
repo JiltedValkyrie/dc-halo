@@ -12,6 +12,7 @@
 #include <kos.h>
 #include <dc/vmu_pkg.h>
 #include <dc/vmufs.h>
+#include "vmu_save_icon.h"
 #include <stdlib.h>
 
 static const char *file_name(int slot) { return slot ? PRF_FILE_B : PRF_FILE_A; }
@@ -45,6 +46,7 @@ static int card_write(void *user, int slot, const uint8_t *buf, unsigned n) {
     strcpy(pkg.desc_short, "Halo Profile");
     strcpy(pkg.desc_long, "Achievements and skulls");
     strcpy(pkg.app_id, "HaloDCE");
+    vmu_halo_icon_apply(&pkg);
     pkg.data = buf;
     pkg.data_len = (int)n;
     uint8_t *out = NULL;

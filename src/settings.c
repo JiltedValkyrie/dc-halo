@@ -878,6 +878,7 @@ int settings_apply_saved(menu_t *m, const uint8_t *data, size_t size) {
 #include <kos.h>
 #include <dc/vmu_pkg.h>
 #include <dc/vmufs.h>
+#include "vmu_save_icon.h"
 #include <stdlib.h>
 
 #define FILE_NAME "HALOCFG"
@@ -912,6 +913,7 @@ int settings_save(const menu_t *m) {
     strcpy(pkg.desc_short, "Halo DCE");
     strcpy(pkg.desc_long, "Halo settings");
     strcpy(pkg.app_id, "HaloDCE");
+    vmu_halo_icon_apply(&pkg);
     pkg.data = blob;
     pkg.data_len = sizeof(blob);
     uint8_t *out = NULL;
