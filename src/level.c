@@ -45510,6 +45510,20 @@ static void player_melee_blow(void) {
         dash = *m; dash.damage_min = lunge->dash_min; dash.damage_lo = lunge->dash_lo; dash.damage_hi = lunge->dash_hi;
         m = &dash; scale = 1.0f;
     }
+    if (campaign_mode && !firefight_mode && !mp_mode && !BALL_IN_HAND() &&
+        weapon.kind == WPN_H2_ENERGY_SWORD) {
+        /* Single-player campaign sword: 500 on lunge, 250 on regular swing. */
+        static const float CAMPAIGN_SWORD_LUNGE_DAMAGE = 500.0f;
+        static const float CAMPAIGN_SWORD_SWING_DAMAGE = 250.0f;
+        const float dmg = (lunge && lunge_blow) ? CAMPAIGN_SWORD_LUNGE_DAMAGE
+                                                : CAMPAIGN_SWORD_SWING_DAMAGE;
+        dash = *m;
+        dash.damage_min = dmg;
+        dash.damage_lo = dmg;
+        dash.damage_hi = dmg;
+        m = &dash;
+        scale = 1.0f;
+    }
     lunge_blow = 0; lunge_left = 0.0f;
 #endif
     float dir[3];
